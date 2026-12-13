@@ -9,11 +9,13 @@
 //! capped by [`MAX_EXPAND_TERMS`].
 
 pub(crate) mod eval;
+mod log_rules;
 mod normalize;
 mod normalize_collect;
 mod normalize_m3;
 mod normalize_m4;
 mod powers_logs;
+mod sqrt_fold;
 mod trig;
 mod trig_special;
 
@@ -21,6 +23,7 @@ pub mod interval;
 pub mod surd;
 
 pub use surd::{QuadSurd, Surd};
+pub(crate) use trig::rewrite_reciprocals;
 
 use crate::ast::{Expr, Unsupported};
 

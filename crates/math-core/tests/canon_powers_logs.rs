@@ -1,8 +1,9 @@
 //! Exact powers, roots, logarithms and `abs` canonicalization (`M2-04`).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use math_core::ast::{Expr, FuncKind, MathConst};
+use math_core::ast::{Answer, Expr, FuncKind, MathConst, Opts};
 use math_core::canon::canon;
+use math_core::{parse_protocol, solve, to_expr_for_solve, verify};
 
 fn i(value: i64) -> Expr {
     Expr::int(value)
@@ -132,6 +133,38 @@ fn root_odd_of_odd_power_is_identity() {
     check(root(3, power(sym("x"), i(3))), sym("x"));
 }
 
+#[test]
+fn root_square_of_even_power_is_abs() {
+    check(root(2, power(sym("x"), i(2))), abs(sym("x")));
+    check(root(2, power(sym("x"), i(4))), power(sym("x"), i(2)));
+    check(root(2, power(sym("x"), i(6))), abs(power(sym("x"), i(3))));
+}
+
+#[test]
+fn root_square_of_perfect_square_trinomial() {
+    let radicand = sum(vec![
+        power(sym("x"), i(2)),
+        product(vec![i(2), sym("x")]),
+        i(1),
+    ]);
+    check(root(2, radicand), abs(sum(vec![i(1), sym("x")])));
+}
+
+#[test]
+fn root_square_splits_square_factor() {
+    let radicand = product(vec![power(sym("x"), i(2)), sym("y")]);
+    check(
+        root(2, radicand),
+        product(vec![sqrt_of(sym("y")), abs(sym("x"))]),
+    );
+}
+
+#[test]
+fn root_square_of_positive_constant_square() {
+    check(sqrt_of(power(pi(), i(2))), pi());
+    check(sqrt_of(power(e(), i(2))), e());
+}
+
 // --- logarithms -------------------------------------------------------------
 
 #[test]
@@ -242,16 +275,14 @@ fn collapses_zero_times_odd_root() {
 }
 
 #[test]
-fn never_drops_domain_of_e_to_ln_symbol() {
-    check(power(e(), ln(sym("x"))), power(e(), ln(sym("x"))));
+fn folds_e_to_ln_symbol() {
+    check(power(e(), ln(sym("x"))), sym("x"));
 }
 
 #[test]
 fn folds_e_to_ln_positive_constant() {
     check(power(e(), ln(i(5))), i(5));
 }
-
-// --- exponentials -----------------------------------------------------------
 
 #[test]
 fn exp_zero_and_one() {
@@ -283,6 +314,19 @@ fn combines_rational_exponents_of_positive_base() {
     );
 }
 
+#[test]
+fn combines_powers_of_pi() {
+    check(product(vec![power(pi(), i(2)), power(pi(), i(-2))]), i(1));
+    check(product(vec![pi(), power(pi(), i(-1))]), i(1));
+    check(product(vec![i(2), pi(), power(pi(), i(-1))]), i(2));
+}
+
+#[test]
+fn sqrt_of_positive_constant_squared_is_constant() {
+    check(product(vec![sqrt_of(pi()), sqrt_of(pi())]), pi());
+    check(product(vec![sqrt_of(e()), sqrt_of(e())]), e());
+}
+
 // --- absolute value ---------------------------------------------------------
 
 #[test]
@@ -303,6 +347,13 @@ fn abs_of_square_is_square() {
 }
 
 #[test]
+fn even_power_of_abs_drops_abs() {
+    check(power(abs(sym("x")), i(2)), power(sym("x"), i(2)));
+    let shifted = sum(vec![sym("x"), product(vec![i(-1), sym("a")])]);
+    check(power(abs(shifted.clone()), i(2)), power(shifted, i(2)));
+}
+
+#[test]
 fn abs_is_idempotent() {
     check(abs(abs(sym("x"))), abs(sym("x")));
 }
@@ -315,6 +366,67 @@ fn abs_of_negative_symbol() {
 #[test]
 fn abs_of_pi_stays_symbolic() {
     check(abs(pi()), abs(pi()));
+}
+
+#[test]
+fn solve_simplifies_radical_and_absolute_identities() {
+    let cases = [
+        ("{root2({x^2})}", "{abs({x})}"),
+        ("{root({2},{x^2})}", "{abs({x})}"),
+        ("{root2({x^2+2*x+1})}", "{abs({x+1})}"),
+        ("{root2({x^2*y})}", "{root2({y})*abs({x})}"),
+        ("{root2({pi^2})}", "{pi}"),
+        ("{root2({pi})*root2({pi})}", "{pi}"),
+        ("{abs({x})^2}", "{x^2}"),
+        ("{abs({x-a})^2}", "{(x-a)^2}"),
+        ("{pi*frac({1},{pi})}", "{1}"),
+        ("{pi^2*pi^(-2)}", "{1}"),
+        ("{frac({e^2},{e^2})}", "{1}"),
+        ("{frac({2*pi},{pi})}", "{2}"),
+    ];
+    for (input, expected) in cases {
+        let expr = to_expr_for_solve(&parse_protocol(input).unwrap()).unwrap();
+        let solution = solve(&expr, &Opts::new()).unwrap();
+        assert!(verify(&solution).passed(), "{input}");
+        let Answer::Expr(answer) = &solution.answer else {
+            panic!("expected expression answer for {input}");
+        };
+        let expected =
+            canon(&to_expr_for_solve(&parse_protocol(expected).unwrap()).unwrap()).unwrap();
+        assert_eq!(answer, &expected, "{input}");
+    }
+}
+
+#[test]
+fn solve_cancels_constant_products_in_quotients_and_powers() {
+    let cases = [
+        ("{frac({2*pi},{4*pi})}", "{frac({1},{2})}"),
+        ("{frac({4*pi*3^2},{4*pi*2^2})}", "{frac({9},{4})}"),
+        ("{(2*pi)^2}", "{4*pi^2}"),
+    ];
+    for (input, expected) in cases {
+        let expr = to_expr_for_solve(&parse_protocol(input).unwrap()).unwrap();
+        let solution = solve(&expr, &Opts::new()).unwrap();
+        assert!(verify(&solution).passed(), "{input}");
+        let Answer::Expr(answer) = &solution.answer else {
+            panic!("expected expression answer for {input}");
+        };
+        let expected =
+            canon(&to_expr_for_solve(&parse_protocol(expected).unwrap()).unwrap()).unwrap();
+        assert_eq!(answer, &expected, "{input}");
+    }
+}
+
+#[test]
+fn solve_proves_constant_power_identity() {
+    let input = "{((2*pi)^2=4*pi^2)}";
+    let expr = to_expr_for_solve(&parse_protocol(input).unwrap()).unwrap();
+    let solution = solve(&expr, &Opts::new()).unwrap();
+    assert!(verify(&solution).passed(), "{input}");
+    assert!(
+        matches!(solution.answer, Answer::Identity(_)),
+        "{input}: expected an identity answer"
+    );
 }
 
 #[test]

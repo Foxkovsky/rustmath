@@ -242,3 +242,25 @@ fn idempotence_holds_across_a_mixed_corpus() {
         assert_eq!(canon(&once).unwrap(), once, "input: {input}");
     }
 }
+
+#[test]
+fn pi_twelfth_grid_values() {
+    check(
+        "{cos({frac({pi},{12})})}",
+        "{frac({1},{4})*(root2({6})+root2({2}))}",
+    );
+    check(
+        "{sin({frac({pi},{12})})}",
+        "{frac({1},{4})*(root2({6})-root2({2}))}",
+    );
+    check("{tan({frac({pi},{12})})}", "{2-root2({3})}");
+    check("{tan({frac({pi},{12})})^-1}", "{2+root2({3})}");
+    check(
+        "{cos({frac({pi},{3})-frac({pi},{4})})}",
+        "{frac({1},{4})*(root2({6})+root2({2}))}",
+    );
+    check(
+        "{sin({deg({15})})}",
+        "{frac({1},{4})*(root2({6})-root2({2}))}",
+    );
+}

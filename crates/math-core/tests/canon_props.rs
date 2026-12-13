@@ -87,9 +87,9 @@ fn canon_zero_times_polynomial_is_zero() {
 }
 
 #[test]
-fn canon_does_not_drop_symbolic_zero_power() {
+fn canon_folds_symbolic_zero_power() {
     let expr = Expr::pow(sym("x"), i(0));
-    assert_eq!(canon(&expr).unwrap(), expr);
+    assert_eq!(canon(&expr).unwrap(), i(1));
 }
 
 #[test]

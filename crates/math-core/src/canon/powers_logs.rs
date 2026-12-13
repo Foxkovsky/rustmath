@@ -26,7 +26,7 @@ const ROOT_TRIAL_PRIMES: [u64; 25] = [
 /// unchanged.
 pub(crate) fn canon_func(kind: FuncKind, args: &[Expr]) -> Result<Option<Expr>, Unsupported> {
     match kind {
-        FuncKind::Sqrt => canon_sqrt(args),
+        FuncKind::Sqrt => super::sqrt_fold::canon_sqrt(args),
         FuncKind::Abs => canon_abs(args),
         FuncKind::Root => canon_root(args),
         FuncKind::Ln => canon_ln(args),
@@ -45,29 +45,107 @@ pub(crate) fn canon_pow(base: &Expr, exponent: &Expr) -> Result<Option<Expr>, Un
     if let Some(folded) = super::normalize_m4::canon_i_power(base, exponent) {
         return Ok(Some(folded));
     }
-    if !is_e(base) {
-        return Ok(None);
-    }
     if let Some(value) = as_int(exponent) {
         if value.is_zero() {
-            return Ok(Some(Expr::int(1)));
+            return Ok((is_combining_base(base)
+                || (!is_provably_zero(base) && is_safe_zero_power_base(base)))
+            .then(|| Expr::int(1)));
         }
-        if value.is_one() {
+        if let Some(folded) = abs_even_power(base, value) {
+            return Ok(Some(folded));
+        }
+        if let Some(folded) = sqrt_constant_square(base, value) {
+            return Ok(Some(folded));
+        }
+        if value.is_one() && is_e(base) {
             return Ok(Some(base.clone()));
         }
+        if let Some(distributed) = distribute_const_power(base, value) {
+            return Ok(Some(distributed));
+        }
     }
-    if let Expr::Func(FuncKind::Ln, args) = exponent
-        && let [arg] = args.as_slice()
-        && is_positive_const(arg)
-    {
-        return Ok(Some(arg.clone()));
+    if let Some(folded) = super::log_rules::nested_power(base, exponent) {
+        return Ok(Some(folded));
     }
-    Ok(None)
+    super::log_rules::fold_log_power(base, exponent)
+}
+
+/// `|u|^(2k) -> u^(2k)` for a positive even integer exponent on a real argument.
+fn abs_even_power(base: &Expr, exponent: &Int) -> Option<Expr> {
+    let Expr::Func(FuncKind::Abs, args) = base else {
+        return None;
+    };
+    let [inner] = args.as_slice() else {
+        return None;
+    };
+    if contains_imaginary(inner) {
+        return None;
+    }
+    let power = exponent.to_i64().filter(|n| *n > 0 && *n % 2 == 0)?;
+    Some(Expr::pow(inner.clone(), Expr::int(power)))
+}
+
+fn contains_imaginary(expr: &Expr) -> bool {
+    matches!(expr, Expr::Const(MathConst::I)) || expr.any_child(contains_imaginary)
+}
+
+fn is_safe_zero_power_base(expr: &Expr) -> bool {
+    match expr {
+        Expr::Int(v) => !v.is_zero(),
+        Expr::Rat(v) => !v.is_zero(),
+        Expr::Const(MathConst::E | MathConst::Pi | MathConst::I) | Expr::Symbol(_) => true,
+        Expr::Add(items) | Expr::Mul(items) => {
+            !items.is_empty() && items.iter().all(is_safe_zero_power_base)
+        }
+        Expr::Pow(base, exp) => {
+            as_int(exp).is_some_and(Int::is_positive) && is_safe_zero_power_base(base)
+        }
+        _ => false,
+    }
+}
+
+/// `sqrt(c)^2 -> c` for a provably non-negative constant `c` such as `pi`.
+fn sqrt_constant_square(base: &Expr, exponent: &Int) -> Option<Expr> {
+    let Expr::Func(FuncKind::Sqrt, args) = base else {
+        return None;
+    };
+    let [radicand] = args.as_slice() else {
+        return None;
+    };
+    if exponent.to_i64() != Some(2) {
+        return None;
+    }
+    (is_positive_const(radicand) || as_rat(radicand).is_some_and(|value| value.is_zero()))
+        .then(|| radicand.clone())
 }
 
 /// True when `Pow(base, a) * Pow(base, b) -> Pow(base, a + b)` is exact.
 pub(crate) fn is_combining_base(expr: &Expr) -> bool {
-    is_e(expr) || as_rat(expr).is_some_and(|value| value.is_positive())
+    is_e(expr)
+        || matches!(expr, Expr::Const(MathConst::Pi))
+        || as_rat(expr).is_some_and(|value| value.is_positive())
+}
+
+/// `(c1*c2*...)^n -> c1^n*c2^n*...` when every factor is a constant numeral, `pi` or `e`.
+fn distribute_const_power(base: &Expr, exponent: &Int) -> Option<Expr> {
+    let Expr::Mul(factors) = base else {
+        return None;
+    };
+    if factors.len() < 2 || exponent.is_zero() || exponent.is_one() {
+        return None;
+    }
+    if !factors
+        .iter()
+        .all(|factor| as_rat(factor).is_some() || split_combining_power(factor).is_some())
+    {
+        return None;
+    }
+    Some(Expr::mul(
+        factors
+            .iter()
+            .map(|factor| Expr::pow(factor.clone(), Expr::Int(exponent.clone())))
+            .collect(),
+    ))
 }
 
 /// Splits a factor into a combining base and its exact rational exponent.
@@ -88,13 +166,14 @@ pub(crate) fn split_combining_power(expr: &Expr) -> Option<(Expr, Rat)> {
 fn is_e(expr: &Expr) -> bool {
     matches!(expr, Expr::Const(MathConst::E))
 }
-fn canon_sqrt(args: &[Expr]) -> Result<Option<Expr>, Unsupported> {
-    match args {
-        [radicand] => try_sqrt(radicand),
-        _ => Ok(None),
+fn is_provably_zero(expr: &Expr) -> bool {
+    match expr {
+        Expr::Int(value) => value.is_zero(),
+        Expr::Rat(value) => value.is_zero(),
+        Expr::Mul(items) => items.iter().any(is_provably_zero),
+        _ => false,
     }
 }
-
 fn canon_root(args: &[Expr]) -> Result<Option<Expr>, Unsupported> {
     let [degree, radicand] = args else {
         return Ok(None);
@@ -238,7 +317,10 @@ fn fold_ln(arg: &Expr) -> Result<Option<Expr>, Unsupported> {
     {
         return Ok(Some((**exponent).clone()));
     }
-    Ok(None)
+    if let Some(folded) = super::log_rules::ln_power(arg) {
+        return Ok(Some(folded));
+    }
+    Ok(super::log_rules::ln_product(arg))
 }
 
 fn canon_log10(args: &[Expr]) -> Result<Option<Expr>, Unsupported> {

@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use crate::ast::{Expr, FuncKind, MathConst, Unsupported};
 use crate::num::{Int, Rat};
 
-use super::eval::{as_int, fold_pow, is_total, rat_to_expr, to_unsupported};
+use super::eval::{as_int, as_rat, fold_pow, is_total, rat_to_expr, to_unsupported};
 use super::normalize_collect::{collect_product, collect_sum};
 use super::powers_logs;
 use super::{MAX_EXPAND_TERMS, MAX_EXPR_DEPTH};
@@ -130,29 +130,25 @@ fn canon_mul(items: &[Expr], depth: usize) -> Result<Expr, Unsupported> {
     }
     let mut coefficient = Rat::one();
     let mut powers: BTreeMap<Expr, Rat> = BTreeMap::new();
+    let mut symbolic: BTreeMap<Expr, Vec<Expr>> = BTreeMap::new();
     let mut others = Vec::new();
     let mut total = true;
     for factor in flat {
-        match factor {
-            Expr::Int(value) => {
-                coefficient = coefficient
-                    .checked_mul(&Rat::from_int(value))
-                    .map_err(to_unsupported)?;
-            }
-            Expr::Rat(value) => {
-                coefficient = coefficient.checked_mul(&value).map_err(to_unsupported)?;
-            }
-            other => {
-                total = total && is_total(&other);
-                match powers_logs::split_combining_power(&other) {
-                    Some((base, exponent)) => accumulate(&mut powers, base, exponent)?,
-                    None => match other {
-                        Expr::Pow(base, exponent) => match positive_power(&exponent) {
-                            Some(power) => accumulate(&mut powers, *base, power)?,
-                            None => others.push(Expr::Pow(base, exponent)),
-                        },
-                        leaf => accumulate(&mut powers, leaf, Rat::one())?,
-                    },
+        reduce_factor(
+            factor,
+            &mut coefficient,
+            &mut powers,
+            &mut symbolic,
+            &mut others,
+            &mut total,
+        )?;
+    }
+    for (base, exponents) in symbolic {
+        match symbolic_power(&base, &exponents, depth)? {
+            Some(factor) => others.push(factor),
+            None => {
+                for exponent in exponents {
+                    others.push(Expr::pow(base.clone(), exponent));
                 }
             }
         }
@@ -173,6 +169,51 @@ fn canon_mul(items: &[Expr], depth: usize) -> Result<Expr, Unsupported> {
     }
     factors.sort();
     Ok(collect_product(factors))
+}
+
+fn reduce_factor(
+    factor: Expr,
+    coefficient: &mut Rat,
+    powers: &mut BTreeMap<Expr, Rat>,
+    symbolic: &mut BTreeMap<Expr, Vec<Expr>>,
+    others: &mut Vec<Expr>,
+    total: &mut bool,
+) -> Result<(), Unsupported> {
+    match factor {
+        Expr::Int(value) => {
+            *coefficient = coefficient
+                .checked_mul(&Rat::from_int(value))
+                .map_err(to_unsupported)?;
+        }
+        Expr::Rat(value) => {
+            *coefficient = coefficient.checked_mul(&value).map_err(to_unsupported)?;
+        }
+        other => {
+            *total = *total && is_total(&other);
+            match powers_logs::split_combining_power(&other) {
+                Some((base, exponent)) => accumulate(powers, base, exponent)?,
+                None => match other {
+                    Expr::Pow(base, exponent) => match as_rat(&exponent) {
+                        Some(power)
+                            if power.is_positive()
+                                && is_even_denom(&power)
+                                && (!base.free_symbols().is_empty()
+                                    || is_nonneg_real_const(&base)) =>
+                        {
+                            accumulate(powers, *base, power)?;
+                        }
+                        Some(_) => match positive_power(&exponent) {
+                            Some(power) => accumulate(powers, *base, power)?,
+                            None => others.push(Expr::Pow(base, exponent)),
+                        },
+                        None => symbolic.entry(*base).or_default().push(*exponent),
+                    },
+                    leaf => accumulate(powers, leaf, Rat::one())?,
+                },
+            }
+        }
+    }
+    Ok(())
 }
 
 fn absorb(value: Expr, coefficient: &mut Rat, factors: &mut Vec<Expr>) -> Result<(), Unsupported> {
@@ -196,6 +237,33 @@ fn accumulate(powers: &mut BTreeMap<Expr, Rat>, base: Expr, power: Rat) -> Resul
     Ok(())
 }
 
+fn symbolic_power(
+    base: &Expr,
+    exponents: &[Expr],
+    depth: usize,
+) -> Result<Option<Expr>, Unsupported> {
+    if exponents.len() < 2
+        || !exponents.iter().all(|item| item == &exponents[0])
+        || (!powers_logs::is_combining_base(base) && !matches!(base, Expr::Symbol(_)))
+    {
+        return Ok(None);
+    }
+    let sum = canon_at(&Expr::add(exponents.to_vec()), depth)?;
+    Ok(Some(Expr::pow(base.clone(), sum)))
+}
+
+fn is_even_denom(value: &Rat) -> bool {
+    value
+        .denom()
+        .checked_rem_euclid(&Int::from_i64(2))
+        .is_ok_and(|rem| rem.is_zero())
+}
+
+fn is_nonneg_real_const(expr: &Expr) -> bool {
+    matches!(expr, Expr::Const(MathConst::Pi | MathConst::E))
+        || as_rat(expr).is_some_and(|value| !value.is_negative())
+}
+
 fn is_finite_real_const(expr: &Expr, depth: usize) -> bool {
     if depth > 64 {
         return false;
@@ -209,6 +277,28 @@ fn is_finite_real_const(expr: &Expr, depth: usize) -> bool {
         Expr::Pow(base, exp) => {
             is_finite_real_const(base, next)
                 && is_finite_real_const(exp, next)
+                && (is_positive_const_literal(base, next) || is_pos_int_literal(exp))
+        }
+        _ => false,
+    }
+}
+
+fn is_finite_real_expr(expr: &Expr, depth: usize) -> bool {
+    if depth > 64 {
+        return false;
+    }
+    let next = depth + 1;
+    match expr {
+        Expr::Int(_)
+        | Expr::Rat(_)
+        | Expr::Symbol(_)
+        | Expr::Const(MathConst::Pi | MathConst::E) => true,
+        Expr::Add(items) | Expr::Mul(items) => {
+            items.iter().all(|item| is_finite_real_expr(item, next))
+        }
+        Expr::Pow(base, exp) => {
+            is_finite_real_expr(base, next)
+                && is_finite_real_expr(exp, next)
                 && (is_positive_const_literal(base, next) || is_pos_int_literal(exp))
         }
         _ => false,
@@ -245,7 +335,7 @@ fn positive_power(exponent: &Expr) -> Option<Rat> {
 
 fn canon_pow(base: &Expr, exponent: &Expr, depth: usize) -> Result<Expr, Unsupported> {
     let base = canon_at(base, depth)?;
-    if matches!(&base, Expr::Int(value) if value.is_one()) && is_finite_real_const(exponent, 0) {
+    if matches!(&base, Expr::Int(value) if value.is_one()) && is_finite_real_expr(exponent, 0) {
         return Ok(Expr::int(1));
     }
     if matches!(&base, Expr::Int(value) if value.is_zero())
@@ -261,7 +351,7 @@ fn canon_pow(base: &Expr, exponent: &Expr, depth: usize) -> Result<Expr, Unsuppo
         return Ok(folded);
     }
     if let Some(folded) = powers_logs::canon_pow(&base, &exponent)? {
-        return Ok(folded);
+        return canon_at(&folded, depth);
     }
     if matches!(&exponent, Expr::Int(value) if value.is_one()) {
         return Ok(base);
