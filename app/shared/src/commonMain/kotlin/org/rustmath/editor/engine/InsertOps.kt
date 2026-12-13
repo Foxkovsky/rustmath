@@ -260,6 +260,7 @@ internal object InsertOps {
 
     fun insertPostfixFunction(state: EditorState, name: String): EditorState = when (name) {
         "factorial" -> insertPostfix(state, "!")
+        "percent" -> insertPostfix(state, "%")
         "deg" -> insertPostfix(state, "°")
         "derivation_prime" -> insertPostfix(state, "′")
         "derivation2_prime" -> insertPostfix(state, "″")

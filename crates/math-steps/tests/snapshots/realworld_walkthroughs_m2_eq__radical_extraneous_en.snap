@@ -28,12 +28,12 @@ step 2 [Conclusion]: Isolate the radical and square both sides | -x^2 + 3x = 0 -
       summary: 0, 3
   case split:
     branch: Eq(x,0) | Standard linear method | 0
-      step 0 [Conclusion]: Solve the linear factor: root is 0 | x = 0 -> x = 0
-        text: Solve the linear factor: root is 0
+      step 0 [Conclusion]: Solve the linear equation: root is 0 | x = 0 -> x = 0
+        text: Solve the linear equation: root is 0
         summary: 0
     branch: Eq(x+Neg(3),0) | Standard linear method | 3
-      step 0 [Conclusion]: Solve the linear factor: root is 3 | x - 3 = 0 -> x = 3
-        text: Solve the linear factor: root is 3
+      step 0 [Conclusion]: Solve the linear equation: root is 3 | x - 3 = 0 -> x = 3
+        text: Solve the linear equation: root is 3
         summary: 3
 step 3 [Conclusion]: Isolate the radical and square both sides | -x^2 + 3x = 0 -> -x^2 + 3x = 0
   text: Isolate the radical and square both sides

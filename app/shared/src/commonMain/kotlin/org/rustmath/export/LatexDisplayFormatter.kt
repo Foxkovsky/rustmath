@@ -8,46 +8,48 @@ import org.rustmath.model.DisplayNodeKindDto
 import org.rustmath.model.EndpointDto
 import org.rustmath.model.IntervalItemDto
 import org.rustmath.model.LimitDirDto
+import org.rustmath.model.LocaleDto
 import org.rustmath.model.MatrixDelimDto
 import org.rustmath.model.RelOpDto
 import org.rustmath.model.StackDelimDto
 import org.rustmath.model.TextSpanDto
 import org.rustmath.model.UnaryOpDto
+import org.rustmath.ui.math.MathNotation
 
 /** Converts the read-only display tree into a deterministic LaTeX fragment. */
 internal object LatexDisplayFormatter {
-    fun node(node: DisplayNodeDto): String = when (val kind = node.node) {
+    fun node(node: DisplayNodeDto, locale: LocaleDto = LocaleDto.EN): String = when (val kind = node.node) {
         is DisplayNodeKindDto.Atom -> atom(kind)
-        is DisplayNodeKindDto.Sub -> "{${node(kind.base)}}_{${node(kind.index)}}"
-        is DisplayNodeKindDto.Unary -> unary(kind)
-        is DisplayNodeKindDto.PlusMinus -> "${node(kind.left)} \\pm ${node(kind.right)}"
-        is DisplayNodeKindDto.Add -> kind.terms.mapIndexed { index, term -> addTerm(index, term) }.joinToString("")
-        is DisplayNodeKindDto.Mul -> mul(kind.factors)
-        is DisplayNodeKindDto.Frac -> "\\frac{${node(kind.num)}}{${node(kind.den)}}"
-        is DisplayNodeKindDto.Mixed -> "${node(kind.whole)}\\frac{${node(kind.num)}}{${node(kind.den)}}"
-        is DisplayNodeKindDto.Pow -> "{${node(kind.base)}}^{${node(kind.exp)}}"
-        is DisplayNodeKindDto.Root -> root(kind)
-        is DisplayNodeKindDto.Delimited -> delimited(kind)
-        is DisplayNodeKindDto.Func -> func(kind)
-        is DisplayNodeKindDto.Deriv -> deriv(kind)
-        is DisplayNodeKindDto.Prime -> node(kind.base) + "'".repeat(kind.order.coerceAtLeast(1))
-        is DisplayNodeKindDto.Limit -> limit(kind)
-        is DisplayNodeKindDto.Integral -> integral(kind)
+        is DisplayNodeKindDto.Sub -> "{${node(kind.base, locale)}}_{${node(kind.index, locale)}}"
+        is DisplayNodeKindDto.Unary -> unary(kind, locale)
+        is DisplayNodeKindDto.PlusMinus -> "${node(kind.left, locale)} \\pm ${node(kind.right, locale)}"
+        is DisplayNodeKindDto.Add -> kind.terms.mapIndexed { index, term -> addTerm(index, term, locale) }.joinToString("")
+        is DisplayNodeKindDto.Mul -> mul(kind.factors, locale)
+        is DisplayNodeKindDto.Frac -> "\\frac{${node(kind.num, locale)}}{${node(kind.den, locale)}}"
+        is DisplayNodeKindDto.Mixed -> "${node(kind.whole, locale)}\\frac{${node(kind.num, locale)}}{${node(kind.den, locale)}}"
+        is DisplayNodeKindDto.Pow -> "{${node(kind.base, locale)}}^{${node(kind.exp, locale)}}"
+        is DisplayNodeKindDto.Root -> root(kind, locale)
+        is DisplayNodeKindDto.Delimited -> delimited(kind, locale)
+        is DisplayNodeKindDto.Func -> func(kind, locale)
+        is DisplayNodeKindDto.Deriv -> deriv(kind, locale)
+        is DisplayNodeKindDto.Prime -> node(kind.base, locale) + "'".repeat(kind.order.coerceAtLeast(1))
+        is DisplayNodeKindDto.Limit -> limit(kind, locale)
+        is DisplayNodeKindDto.Integral -> integral(kind, locale)
         is DisplayNodeKindDto.EvalBar ->
-            "\\left.${node(kind.body)}\\right|_{${node(kind.lower)}}^{${node(kind.upper)}}"
+            "\\left.${node(kind.body, locale)}\\right|_{${node(kind.lower, locale)}}^{${node(kind.upper, locale)}}"
         is DisplayNodeKindDto.Sigma ->
-            "\\sum_{${kind.variable}=${node(kind.lower)}}^{${node(kind.upper)}} ${node(kind.body)}"
-        is DisplayNodeKindDto.Matrix -> matrix(kind)
-        is DisplayNodeKindDto.Stack -> stack(kind)
-        is DisplayNodeKindDto.IntervalSet -> kind.items.joinToString(" \\cup ") { interval(it) }
-        is DisplayNodeKindDto.Binom -> binom(kind)
-        is DisplayNodeKindDto.Rel -> "${node(kind.left)} ${relOp(kind.op)} ${node(kind.right)}"
+            "\\sum_{${kind.variable}=${node(kind.lower, locale)}}^{${node(kind.upper, locale)}} ${node(kind.body, locale)}"
+        is DisplayNodeKindDto.Matrix -> matrix(kind, locale)
+        is DisplayNodeKindDto.Stack -> stack(kind, locale)
+        is DisplayNodeKindDto.IntervalSet -> kind.items.joinToString(" \\cup ") { interval(it, locale) }
+        is DisplayNodeKindDto.Binom -> binom(kind, locale)
+        is DisplayNodeKindDto.Rel -> "${node(kind.left, locale)} ${relOp(kind.op)} ${node(kind.right, locale)}"
     }
 
-    fun spans(spans: List<TextSpanDto>): String = spans.joinToString("") { span ->
+    fun spans(spans: List<TextSpanDto>, locale: LocaleDto = LocaleDto.EN): String = spans.joinToString("") { span ->
         when (span) {
             is TextSpanDto.Text -> escape(span.text)
-            is TextSpanDto.Math -> "\$${node(span.display)}\$"
+            is TextSpanDto.Math -> "\$${node(span.display, locale)}\$"
         }
     }
 
@@ -66,15 +68,15 @@ internal object LatexDisplayFormatter {
         else -> kind.text
     }
 
-    private fun unary(kind: DisplayNodeKindDto.Unary): String = when (kind.op) {
-        UnaryOpDto.NEG -> "-${node(kind.arg)}"
-        UnaryOpDto.PLUS_MINUS -> "\\pm ${node(kind.arg)}"
-        UnaryOpDto.FACTORIAL -> "${node(kind.arg)}!"
-        UnaryOpDto.OVERLINE -> "\\overline{${node(kind.arg)}}"
-        UnaryOpDto.PERCENT -> "${node(kind.arg)}\\%"
+    private fun unary(kind: DisplayNodeKindDto.Unary, locale: LocaleDto): String = when (kind.op) {
+        UnaryOpDto.NEG -> "-${node(kind.arg, locale)}"
+        UnaryOpDto.PLUS_MINUS -> "\\pm ${node(kind.arg, locale)}"
+        UnaryOpDto.FACTORIAL -> "${node(kind.arg, locale)}!"
+        UnaryOpDto.OVERLINE -> "\\overline{${node(kind.arg, locale)}}"
+        UnaryOpDto.PERCENT -> "${node(kind.arg, locale)}\\%"
     }
 
-    private fun mul(factors: List<DisplayNodeDto>): String = buildString {
+    private fun mul(factors: List<DisplayNodeDto>, locale: LocaleDto): String = buildString {
         factors.forEachIndexed { idx, factor ->
             if (idx > 0) {
                 val prev = factors[idx - 1].node
@@ -89,7 +91,7 @@ internal object LatexDisplayFormatter {
                     append(' ')
                 }
             }
-            append(node(factor))
+            append(node(factor, locale))
         }
     }
 
@@ -104,37 +106,41 @@ internal object LatexDisplayFormatter {
         return nextIsNum || prev is DisplayNodeKindDto.Frac || prev is DisplayNodeKindDto.Mixed || prev is DisplayNodeKindDto.Matrix
     }
 
-    private fun addTerm(index: Int, term: DisplayNodeDto): String {
+    private fun addTerm(index: Int, term: DisplayNodeDto, locale: LocaleDto): String {
         val negated = (term.node as? DisplayNodeKindDto.Unary)?.takeIf { it.op == UnaryOpDto.NEG }
-        if (negated == null) return if (index == 0) node(term) else " + ${node(term)}"
-        return if (index == 0) "-${node(negated.arg)}" else " - ${node(negated.arg)}"
+        if (negated == null) return if (index == 0) node(term, locale) else " + ${node(term, locale)}"
+        return if (index == 0) "-${node(negated.arg, locale)}" else " - ${node(negated.arg, locale)}"
     }
 
-    private fun root(kind: DisplayNodeKindDto.Root): String = kind.degree
-        ?.let { "\\sqrt[${node(it)}]{${node(kind.radicand)}}" }
-        ?: "\\sqrt{${node(kind.radicand)}}"
+    private fun root(kind: DisplayNodeKindDto.Root, locale: LocaleDto): String = kind.degree
+        ?.let { "\\sqrt[${node(it, locale)}]{${node(kind.radicand, locale)}}" }
+        ?: "\\sqrt{${node(kind.radicand, locale)}}"
 
-    private fun delimited(kind: DisplayNodeKindDto.Delimited): String =
+    private fun delimited(kind: DisplayNodeKindDto.Delimited, locale: LocaleDto): String =
         if (kind.kind == DelimKindDto.ABS) {
-            "\\left|${node(kind.inner)}\\right|"
+            "\\left|${node(kind.inner, locale)}\\right|"
         } else {
-            "\\left(${node(kind.inner)}\\right)"
+            "\\left(${node(kind.inner, locale)}\\right)"
         }
 
-    private fun func(kind: DisplayNodeKindDto.Func): String {
-        val base = kind.base?.let { "_{${node(it)}}" }.orEmpty()
-        val exp = kind.exp?.let { "^{${node(it)}}" }.orEmpty()
+    private fun func(kind: DisplayNodeKindDto.Func, locale: LocaleDto): String {
+        val display = if (kind.order == 0) MathNotation.displayFuncHead(kind.name, locale) else null
+        val base = kind.base?.let { "_{${node(it, locale)}}" }
+            ?: display?.subscript?.let { "_{$it}" }.orEmpty()
+        val exp = kind.exp?.let { "^{${node(it, locale)}}" }
+            ?: display?.superscript?.let { "^{${it.replace('−', '-')}}" }.orEmpty()
         val order = if (kind.order > 0) "^{(${kind.order})}" else ""
-        val args = kind.args.joinToString(", ") { node(it) }
-        val head = if (kind.order > 0 && kind.name.length == 1) {
-            escape(kind.name)
+        val args = kind.args.joinToString(", ") { node(it, locale) }
+        val headName = display?.base ?: kind.name
+        val head = if (headName.length == 1) {
+            escape(headName)
         } else {
-            "\\operatorname{${escape(kind.name)}}"
+            "\\operatorname{${escape(headName)}}"
         }
         return "$head$base$exp$order\\left($args\\right)"
     }
 
-    private fun deriv(kind: DisplayNodeKindDto.Deriv): String {
+    private fun deriv(kind: DisplayNodeKindDto.Deriv, locale: LocaleDto): String {
         val variable = kind.variable ?: "x"
         val order = kind.order.coerceAtLeast(1)
         val head = if (order == 1) {
@@ -142,27 +148,27 @@ internal object LatexDisplayFormatter {
         } else {
             "\\frac{d^{$order}}{d $variable^{$order}}"
         }
-        return "$head ${node(kind.body)}"
+        return "$head ${node(kind.body, locale)}"
     }
 
-    private fun limit(kind: DisplayNodeKindDto.Limit): String {
+    private fun limit(kind: DisplayNodeKindDto.Limit, locale: LocaleDto): String {
         val mark = when (kind.dir) {
             LimitDirDto.LEFT -> "^{-}"
             LimitDirDto.RIGHT -> "^{+}"
             LimitDirDto.BOTH -> ""
         }
-        return "\\lim_{${kind.variable ?: "x"} \\to ${node(kind.point)}$mark} ${node(kind.body)}"
+        return "\\lim_{${kind.variable ?: "x"} \\to ${node(kind.point, locale)}$mark} ${node(kind.body, locale)}"
     }
 
-    private fun integral(kind: DisplayNodeKindDto.Integral): String {
-        val lower = kind.lower?.let { "_{${node(it)}}" }.orEmpty()
-        val upper = kind.upper?.let { "^{${node(it)}}" }.orEmpty()
+    private fun integral(kind: DisplayNodeKindDto.Integral, locale: LocaleDto): String {
+        val lower = kind.lower?.let { "_{${node(it, locale)}}" }.orEmpty()
+        val upper = kind.upper?.let { "^{${node(it, locale)}}" }.orEmpty()
         val differential = kind.variable?.let { "\\,d$it" }.orEmpty()
-        return "\\int$lower$upper ${node(kind.body)}$differential"
+        return "\\int$lower$upper ${node(kind.body, locale)}$differential"
     }
 
-    private fun matrix(kind: DisplayNodeKindDto.Matrix): String {
-        val body = kind.rows.joinToString(" \\\\ ") { row -> row.joinToString(" & ") { node(it) } }
+    private fun matrix(kind: DisplayNodeKindDto.Matrix, locale: LocaleDto): String {
+        val body = kind.rows.joinToString(" \\\\ ") { row -> row.joinToString(" & ") { node(it, locale) } }
         val augmented = kind.augmentedCol
         if (augmented != null) {
             val columns = kind.rows.maxOfOrNull { it.size } ?: 0
@@ -175,8 +181,8 @@ internal object LatexDisplayFormatter {
         return "\\begin{$env}$body\\end{$env}"
     }
 
-    private fun stack(kind: DisplayNodeKindDto.Stack): String {
-        val body = kind.rows.joinToString(" \\\\ ") { node(it) }
+    private fun stack(kind: DisplayNodeKindDto.Stack, locale: LocaleDto): String {
+        val body = kind.rows.joinToString(" \\\\ ") { node(it, locale) }
         return when (kind.delim) {
             StackDelimDto.BRACE -> "\\begin{cases}$body\\end{cases}"
             StackDelimDto.BRACKET -> "\\left[\\begin{array}{l}$body\\end{array}\\right]"
@@ -184,24 +190,24 @@ internal object LatexDisplayFormatter {
         }
     }
 
-    private fun interval(item: IntervalItemDto): String =
-        "${lowerEndpoint(item.lower)}, ${upperEndpoint(item.upper)}"
+    private fun interval(item: IntervalItemDto, locale: LocaleDto): String =
+        "${lowerEndpoint(item.lower, locale)}, ${upperEndpoint(item.upper, locale)}"
 
-    private fun lowerEndpoint(endpoint: EndpointDto): String = when (endpoint) {
-        is EndpointDto.Finite -> "${if (endpoint.inclusive) "[" else "("}${node(endpoint.value)}"
+    private fun lowerEndpoint(endpoint: EndpointDto, locale: LocaleDto): String = when (endpoint) {
+        is EndpointDto.Finite -> "${if (endpoint.inclusive) "[" else "("}${node(endpoint.value, locale)}"
         EndpointDto.NegInf -> "(-\\infty"
         EndpointDto.PosInf -> "(+\\infty"
     }
 
-    private fun upperEndpoint(endpoint: EndpointDto): String = when (endpoint) {
-        is EndpointDto.Finite -> "${node(endpoint.value)}${if (endpoint.inclusive) "]" else ")"}"
+    private fun upperEndpoint(endpoint: EndpointDto, locale: LocaleDto): String = when (endpoint) {
+        is EndpointDto.Finite -> "${node(endpoint.value, locale)}${if (endpoint.inclusive) "]" else ")"}"
         EndpointDto.NegInf -> "-\\infty)"
         EndpointDto.PosInf -> "+\\infty)"
     }
 
-    private fun binom(kind: DisplayNodeKindDto.Binom): String = when (kind.kind) {
-        BinomKindDto.CHOOSE -> "\\binom{${node(kind.n)}}{${node(kind.r)}}"
-        BinomKindDto.PERM -> "P(${node(kind.n)},${node(kind.r)})"
+    private fun binom(kind: DisplayNodeKindDto.Binom, locale: LocaleDto): String = when (kind.kind) {
+        BinomKindDto.CHOOSE -> "\\binom{${node(kind.n, locale)}}{${node(kind.r, locale)}}"
+        BinomKindDto.PERM -> "P(${node(kind.n, locale)},${node(kind.r, locale)})"
     }
 
     private fun relOp(op: RelOpDto): String = when (op) {

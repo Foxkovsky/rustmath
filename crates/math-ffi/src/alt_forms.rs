@@ -50,10 +50,15 @@ fn expr_forms(expr: &Expr) -> Vec<String> {
             }
             forms
         }
-        _ => eval_f64(expr)
-            .and_then(format_f64_digits)
-            .map(|dec| vec![format!("≈ {dec}")])
-            .unwrap_or_default(),
+        _ => {
+            if let Ok(Expr::Int(exact)) = math_core::canon::canon(expr) {
+                return vec![exact.to_string()];
+            }
+            eval_f64(expr)
+                .and_then(format_f64_digits)
+                .map(|dec| vec![format!("≈ {dec}")])
+                .unwrap_or_default()
+        }
     }
 }
 

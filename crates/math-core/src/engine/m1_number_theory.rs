@@ -138,8 +138,37 @@ fn gcd_form(left: &Int, right: &Int) -> Expr {
 }
 
 fn lcm_chain(problem: &Expr, args: &[Expr]) -> Option<Vec<ChainStep>> {
+    let values = arguments(args)?;
     let value = lcm_of(args)?;
-    let lines = vec![line_chain(vec![problem.clone(), Expr::Int(value.clone())])];
+    if values.len() < 2 {
+        return None;
+    }
+    let mut lines = Vec::new();
+    let mut acc = values[0].abs();
+    for next in &values[1..] {
+        let rhs = next.abs();
+        let g = acc.gcd(&rhs);
+        let lhs = Expr::func(
+            FuncKind::Lcm,
+            vec![Expr::Int(acc.clone()), Expr::Int(rhs.clone())],
+        );
+        if !g.is_zero() {
+            let step_lcm = acc.checked_div_exact(&g).ok()??.checked_mul(&rhs).ok()?;
+            let ratio = Expr::mul(vec![
+                Expr::Int(acc),
+                Expr::Int(rhs),
+                Expr::pow(Expr::Int(g), Expr::int(-1)),
+            ]);
+            lines.push(line_chain(vec![lhs, ratio, Expr::Int(step_lcm.clone())]));
+            acc = step_lcm;
+        } else {
+            lines.push(line_chain(vec![lhs, Expr::int(0)]));
+            acc = Int::zero();
+        }
+    }
+    if lines.is_empty() {
+        lines.push(line_chain(vec![problem.clone(), Expr::Int(value.clone())]));
+    }
     Some(vec![terminal(
         "arith_lcm_from_gcd",
         Expr::Int(value),

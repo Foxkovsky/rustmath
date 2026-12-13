@@ -94,6 +94,7 @@ object StepsAutoLinter {
         } else {
             checkPlaintextLeak(slide.descriptionText, "$loc.description", out)
             checkLocaleLeak(slide.descriptionText, locale, "$loc.description", out)
+            checkDuplicateWords(slide.descriptionText, "$loc.description", out)
         }
         checkSpans(slide.summarySpans, locale, "$loc.summary", out)
 
@@ -132,7 +133,10 @@ object StepsAutoLinter {
             }
             if (theory != null) {
                 checkSpans(theory.explanationSpans, locale, "$loc.why.explanation", out)
-                if (theory.explanationSpans.isEmpty()) checkLocaleLeak(theory.explanation, locale, "$loc.why.explanation", out)
+                if (theory.explanationSpans.isEmpty()) {
+                    checkLocaleLeak(theory.explanation, locale, "$loc.why.explanation", out)
+                    checkDuplicateWords(theory.explanation, "$loc.why.explanation", out)
+                }
             }
         }
     }
@@ -143,6 +147,7 @@ object StepsAutoLinter {
                 is TextSpanDto.Text -> {
                     checkPlaintextLeak(span.text, "$loc[$idx]", out)
                     checkLocaleLeak(span.text, locale, "$loc[$idx]", out)
+                    checkDuplicateWords(span.text, "$loc[$idx]", out)
                 }
                 is TextSpanDto.Math -> checkSignArtifact(LatexDisplayFormatter.node(span.display), "$loc[$idx]", out)
             }
@@ -170,6 +175,12 @@ object StepsAutoLinter {
                 }
             }
         }
+    }
+
+    private fun checkDuplicateWords(text: String, loc: String, out: MutableList<LintFinding>) {
+        if (text.isBlank()) return
+        val hit = DUPLICATE_PHRASE_REGEX.find(text) ?: return
+        out.add(LintFinding("LINT_DUPLICATE_WORDS", "P1", loc, "Repeated phrase '${hit.value}' in '$text'"))
     }
 
     private fun checkSignArtifact(formula: String, loc: String, out: MutableList<LintFinding>) {
@@ -230,4 +241,5 @@ object StepsAutoLinter {
     private val CYRILLIC_REGEX = Regex("""[А-Яа-яЁё]""")
     private val EN_PROSE_LEAK_REGEX = Regex("""\b(?:Solve|Substitute|Factor|Divide both sides|Multiply both sides|Simplify|Collect like terms|Domain|No real solutions|Quadratic formula|Integrate|Differentiate|Evaluate|Verify)\b""")
     private val SIGN_ARTIFACT_REGEX = Regex("""\+\s*-|--|\b1\s*\\cdot\s*[a-zA-Z]|\\e\b|\b0\s*\+\s*""")
+    private val DUPLICATE_PHRASE_REGEX = Regex("""\b([a-zA-Zа-яА-ЯёЁ]{3,}(?:\s+[a-zA-Zа-яА-ЯёЁ]{2,}){0,3})\s+\1\b""", RegexOption.IGNORE_CASE)
 }

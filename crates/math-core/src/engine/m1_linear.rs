@@ -73,7 +73,7 @@ fn normalize_sides(current: &Expr, var: &SymbolId) -> Result<Option<KernelOutcom
         let after = scale(&current, factor)?;
         if after != current {
             steps.push(step(
-                "kernel_normalize_sides",
+                "linear_clear_denominators",
                 after.clone(),
                 Obligation::EqScale {
                     factor: Expr::int(factor),
@@ -140,13 +140,10 @@ fn cancel_higher_degree_terms(
     let collapsed = Expr::rel(RelOp::Eq, linear_lhs, Expr::int(0));
     if collapsed != expanded {
         steps.push(step(
-            "combine_linear_terms",
+            "kernel_combine_like_terms",
             collapsed,
             Obligation::EqAddSub,
-            vec![
-                rat_expr(&coefficient(&coeffs, 1)),
-                rat_expr(&coefficient(&coeffs, 0)),
-            ],
+            Vec::new(),
             StepKind::Transform,
         ));
     }
@@ -234,24 +231,22 @@ fn combine_like_terms(
     let Some((left, right)) = sides(current) else {
         return Ok(None);
     };
-    let (after, args) = if let (Some((lv, lc)), Some((rv, rc))) =
+    let after = if let (Some((lv, lc)), Some((rv, rc))) =
         (side_coeffs(left, var)?, side_coeffs(right, var)?)
     {
-        let after = Expr::rel(
+        Expr::rel(
             RelOp::Eq,
             canon(&linear_side(&lv, &lc, var))?,
             canon(&linear_side(&rv, &rc, var))?,
-        );
-        (after, vec![rat_expr(&lv), rat_expr(&lc)])
+        )
     } else if let (Some((lv, lc)), Some((rv, rc))) =
         (surd_side_coeffs(left, var)?, surd_side_coeffs(right, var)?)
     {
-        let after = Expr::rel(
+        Expr::rel(
             RelOp::Eq,
             surd_linear_side(&lv, &lc, var)?,
             surd_linear_side(&rv, &rc, var)?,
-        );
-        (after, vec![canon(&lv.to_expr())?, canon(&lc.to_expr())?])
+        )
     } else {
         return Ok(None);
     };
@@ -260,10 +255,10 @@ fn combine_like_terms(
     }
     Ok(single(
         step(
-            "combine_linear_terms",
+            "kernel_combine_like_terms",
             after,
             Obligation::EqAddSub,
-            args,
+            Vec::new(),
             StepKind::Transform,
         ),
         None,

@@ -318,3 +318,71 @@ fn surd_root_set(roots: &[(QuadSurd, u8)]) -> Answer {
             .collect(),
     )
 }
+
+pub(super) fn factored(var: &SymbolId, a: &Rat, roots: &[(Rat, u8)]) -> Expr {
+    let Some((scalar, factors)) = integer_factors(var, a, roots) else {
+        return plan::factored_product(var, a, roots);
+    };
+    product_with_scalar(scalar, factors)
+}
+
+/// Absorbs each rational root denominator into an integer linear factor.
+fn integer_factors(
+    var: &SymbolId,
+    a: &Rat,
+    roots: &[(Rat, u8)],
+) -> Option<(Option<Rat>, Vec<Expr>)> {
+    let mut denominator = Rat::one();
+    let mut factors = Vec::new();
+    for (root, multiplicity) in roots {
+        let root_denom = root.denom();
+        let denom = Rat::from_int(root_denom.clone());
+        for _ in 0..*multiplicity {
+            denominator = denominator.checked_mul(&denom).ok()?;
+        }
+        let factor = m1_quad::integer_linear(var, root);
+        match *multiplicity {
+            1 => factors.push((root_denom, factor)),
+            2 => factors.push((root_denom, Expr::pow(factor, Expr::int(2)))),
+            _ => {
+                for _ in 0..*multiplicity {
+                    factors.push((root_denom.clone(), factor.clone()));
+                }
+            }
+        }
+    }
+    // Higher-denominator factors lead, so integer coefficients read first.
+    factors.sort_by(|(left, _), (right, _)| right.cmp(left));
+    let factors = factors.into_iter().map(|(_, factor)| factor).collect();
+    let scale = a.checked_div(&denominator).ok()?;
+    if !scale.is_integer() {
+        return None;
+    }
+    let scalar = (!scale.is_one()).then_some(scale);
+    Some((scalar, factors))
+}
+
+fn product_with_scalar(scalar: Option<Rat>, factors: Vec<Expr>) -> Expr {
+    let mut items = factors;
+    if let Some(scalar) = scalar {
+        items.insert(0, rat_expr(&scalar));
+    }
+    product_expr(items)
+}
+
+fn product_expr(mut factors: Vec<Expr>) -> Expr {
+    factors.retain(|factor| !is_one_factor(factor));
+    match factors.len() {
+        0 => Expr::int(1),
+        1 => factors.remove(0),
+        _ => Expr::mul(factors),
+    }
+}
+
+fn is_one_factor(expr: &Expr) -> bool {
+    match expr {
+        Expr::Int(value) => value.is_one(),
+        Expr::Rat(value) => value.is_one(),
+        _ => false,
+    }
+}

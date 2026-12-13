@@ -43,4 +43,31 @@ class StrictKeyboardSessionTest {
         assertTrue(res.protocol.contains("a") && res.protocol.contains("θ"), res.protocol)
         assertEquals(1, res.metrics.flicks)
     }
+
+    @Test
+    fun supportsPercentAndNumberTheoryKeysInRuAndEn() {
+        val pct = StrictKeyboardSession(LocaleDto.RU).executeSequence(
+            "TAP:DIGIT_1 TAP:DIGIT_5 LP:DECIMAL:1 TAP:MUL TAP:DIGIT_2 TAP:DIGIT_4 TAP:DIGIT_0",
+        )
+        assertTrue(pct.ok, pct.error ?: "")
+        assertEquals("{percent({15})*240}", pct.protocol)
+
+        val gcd = StrictKeyboardSession(LocaleDto.RU).executeSequence(
+            "TAB:FUNCTIONS LP:FACTORIAL:2 TAP:DIGIT_4 TAP:DIGIT_8 LP:DECIMAL:0 TAP:DIGIT_1 TAP:DIGIT_8",
+        )
+        assertTrue(gcd.ok, gcd.error ?: "")
+        assertEquals("{gcd({48},{18})}", gcd.protocol)
+
+        val lcm = StrictKeyboardSession(LocaleDto.EN).executeSequence(
+            "TAB:FUNCTIONS LP:FACTORIAL:3 TAP:DIGIT_1 TAP:DIGIT_2 LP:DECIMAL:0 TAP:DIGIT_1 TAP:DIGIT_8 LP:DECIMAL:0 TAP:DIGIT_3 TAP:DIGIT_0",
+        )
+        assertTrue(lcm.ok, lcm.error ?: "")
+        assertEquals("{lcm({12},{18},{30})}", lcm.protocol)
+
+        val pf = StrictKeyboardSession(LocaleDto.RU).executeSequence(
+            "TAB:FUNCTIONS LP:FACTORIAL:5 TAP:DIGIT_3 TAP:DIGIT_6 TAP:DIGIT_0",
+        )
+        assertTrue(pf.ok, pf.error ?: "")
+        assertEquals("{prime_factor({360})}", pf.protocol)
+    }
 }

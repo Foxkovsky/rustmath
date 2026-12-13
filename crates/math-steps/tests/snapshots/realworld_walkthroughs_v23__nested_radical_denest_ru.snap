@@ -14,4 +14,4 @@ step 1 [Transform]: Выделим полный квадрат под корне
 step 2 [Conclusion]: Запишем окончательный канонический вид | 1 + sqrt(2) -> 1 + sqrt(2)
   text: Запишем окончательный канонический вид
   summary: 1+sqrt(2)
-  calc: 1+sqrt(2) = 1+sqrt(2)
+  calc: 1+sqrt(2)

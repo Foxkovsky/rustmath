@@ -982,7 +982,7 @@
     "example_after_spans_en": [
       {
         "k": "math",
-        "proto": "{x=frac({12},{3})}"
+        "proto": "{x=12*3^(-1)}"
       },
       {
         "k": "text",
@@ -996,7 +996,7 @@
     "example_after_spans_ru": [
       {
         "k": "math",
-        "proto": "{x=frac({12},{3})}"
+        "proto": "{x=12*3^(-1)}"
       },
       {
         "k": "text",
@@ -1053,8 +1053,8 @@
       }
     ],
     "text": {
-      "en": "Dividing both sides by the same nonzero coefficient isolates the variable without changing the solution set. A zero leading coefficient is not a division case and must be handled separately.",
-      "ru": "Деление обеих частей на один и тот же ненулевой коэффициент изолирует переменную и не меняет множество решений. Нулевой старший коэффициент — не случай деления, его разбирают отдельно."
+      "en": "Dividing both sides by the same nonzero coefficient isolates the variable without changing the solution set. If the coefficient is zero, division is not allowed and that case is handled separately.",
+      "ru": "Деление обеих частей на один и тот же ненулевой коэффициент изолирует переменную и не меняет множество решений. Если коэффициент равен нулю, делить нельзя — такой случай разбирают отдельно."
     }
   },
   "eval_bar_solve": {
@@ -1261,8 +1261,8 @@
       }
     ],
     "text": {
-      "en": "Multiplication distributes over addition, so the common factor the common factor multiplies every term inside the parentheses. Expand before collecting like terms to keep the equality transparent.",
-      "ru": "Умножение распределяется по сложению, поэтому общий множитель умножает каждое слагаемое в скобках. Раскрывают скобки до приведения подобных, чтобы равенство оставалось прозрачным."
+      "en": "Multiplication distributes over addition, so the common factor multiplies every term inside the parentheses. Expand first so like terms become visible and can be combined.",
+      "ru": "Умножение распределяется по сложению, поэтому общий множитель умножает каждое слагаемое в скобках. Сначала раскрываем скобки — после этого видны подобные слагаемые, которые можно привести."
     }
   },
   "func_analyze_properties": {
@@ -1623,13 +1623,13 @@
     "formula_spans_en": [
       {
         "k": "math",
-        "proto": "{integral({u*dv})=u*v-integral({v*du})}"
+        "proto": "{integral({u},{v})=u*v-integral({v},{u})}"
       }
     ],
     "formula_spans_ru": [
       {
         "k": "math",
-        "proto": "{integral({u*dv})=u*v-integral({v*du})}"
+        "proto": "{integral({u},{v})=u*v-integral({v},{u})}"
       }
     ],
     "text": {
@@ -2616,8 +2616,8 @@
       }
     ],
     "text": {
-      "en": "Subtracting the same constant from both sides keeps the equality while moving that constant to the other side. This is the balanced-operation form of transposition.",
-      "ru": "Вычитание одной и той же константы из обеих частей сохраняет равенство и переносит её на другую сторону. Это и есть перенос через равенство в виде уравновешенной операции."
+      "en": "Adding or subtracting the same constant on both sides preserves equality and moves that term to the opposite side with the opposite sign.",
+      "ru": "Прибавление или вычитание одной и той же константы к обеим частям сохраняет равенство. Поэтому слагаемое можно перенести в другую часть уравнения, поменяв его знак на противоположный."
     }
   },
   "move_var_left": {

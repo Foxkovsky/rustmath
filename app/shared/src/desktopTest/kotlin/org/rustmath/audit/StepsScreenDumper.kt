@@ -37,7 +37,6 @@ object StepsScreenDumper {
         appendLine("- **Locale**: `${locale.name}`")
         appendLine("- **Action**: `$actionLabel`")
         appendLine("- **Input Protocol**: `$inputProtocol`")
-        appendLine("- **Problem Display**: `${response.problem}`")
         appendLine("- **OK**: `${response.ok}`")
         if (!response.ok) {
             appendLine("## Error State")
@@ -64,8 +63,8 @@ object StepsScreenDumper {
 
         appendLine("## Vertical Spine (Collapsed Overview)")
         rows.forEachIndexed { idx, row ->
-            val formula = row.collapsedDisplay?.let(::formatWithDiffs) ?: row.collapsedText
-            val summary = if (row.collapsedSummarySpans.isNotEmpty()) " | Summary: ${formatSpansTagged(row.collapsedSummarySpans)}" else ""
+            val formula = row.collapsedDisplay?.let { formatWithDiffs(it, locale) } ?: row.collapsedText
+            val summary = if (row.collapsedSummarySpans.isNotEmpty()) " | Summary: ${formatSpansTagged(row.collapsedSummarySpans, locale)}" else ""
             appendLine("${idx + 1}. `$formula`$summary")
         }
         appendLine()
@@ -75,7 +74,7 @@ object StepsScreenDumper {
             appendLine("### Step ${rIdx + 1} (`${row.step.ruleId}`, kind=`${row.step.kind}`)")
             row.slides.forEachIndexed { sIdx, slide ->
                 if (row.slides.size > 1) appendLine("#### Slide ${sIdx + 1}/${row.slides.size}")
-                appendSlide(slide, response.theoryCards)
+                appendSlide(slide, response.theoryCards, locale)
             }
             appendLine()
         }
@@ -85,7 +84,7 @@ object StepsScreenDumper {
             active.structuredSections.forEach { sec ->
                 appendLine("### ${sec.title} (`${sec.id}`)")
                 sec.rows.forEach { r ->
-                    appendLine("- **${r.label}**: ${formatSpansTagged(r.valueSpans)}")
+                    appendLine("- **${r.label}**: ${formatSpansTagged(r.valueSpans, locale)}")
                 }
             }
             appendLine()
@@ -94,19 +93,19 @@ object StepsScreenDumper {
         if (active.branches.isNotEmpty()) {
             appendLine("## Conditional Branches (${active.branches.size})")
             active.branches.forEachIndexed { idx, br ->
-                appendLine("- **Branch ${idx + 1}** when ${formatSpansTagged(br.conditionSpans)} -> ${formatSpansTagged(br.answerSpans)} (domain: ${formatSpansTagged(br.domainSpans).ifBlank { br.domain }}, steps=${br.steps.size})")
+                appendLine("- **Branch ${idx + 1}** when ${formatSpansTagged(br.conditionSpans, locale)} -> ${formatSpansTagged(br.answerSpans, locale)} (domain: ${formatSpansTagged(br.domainSpans, locale).ifBlank { br.domain }}, steps=${br.steps.size})")
             }
             appendLine()
         }
 
         appendLine("## Solution Footer")
-        appendLine("- **Answer**: ${formatSpansTagged(active.answerSpans).ifBlank { "`${active.answer}`" }}")
+        appendLine("- **Answer**: ${formatSpansTagged(active.answerSpans, locale).ifBlank { "`${active.answer}`" }}")
         if (active.alternativeFormSpans.isNotEmpty()) {
-            appendLine("- **Alternative Forms**: ${active.alternativeFormSpans.joinToString(" ; ") { formatSpansTagged(it) }}")
+            appendLine("- **Alternative Forms**: ${active.alternativeFormSpans.joinToString(" ; ") { formatSpansTagged(it, locale) }}")
         } else if (active.alternativeForms.isNotEmpty()) {
             appendLine("- **Alternative Forms**: ${active.alternativeForms.joinToString(" ; ")}")
         }
-        val domRendered = formatSpansTagged(active.domainSpans).ifBlank { active.domain.ifBlank { response.domain } }
+        val domRendered = formatSpansTagged(active.domainSpans, locale).ifBlank { active.domain.ifBlank { response.domain } }
         if (domRendered.isNotBlank()) appendLine("- **Domain**: $domRendered")
         appendLine("- **Verification**: passed=`${response.verify.passed}`, confidence=`${active.confidence.ifBlank { response.verify.overallConfidence }}` (${active.confidenceLabel.ifBlank { response.verify.confidenceLabel }}), steps=`${response.verify.stepCount}`")
 
@@ -121,16 +120,16 @@ object StepsScreenDumper {
         appendLintSection(lints)
     }
 
-    private fun StringBuilder.appendSlide(slide: StepSlide, theoryCards: Map<String, TheoryCardDto>) {
-        val beforeStr = slide.beforeDisplay?.let(::formatWithDiffs) ?: "[FALLBACK_TEXT: ${slide.beforeText}]"
-        val afterStr = slide.afterDisplay?.let(::formatWithDiffs) ?: "[FALLBACK_TEXT: ${slide.afterText}]"
+    private fun StringBuilder.appendSlide(slide: StepSlide, theoryCards: Map<String, TheoryCardDto>, locale: LocaleDto) {
+        val beforeStr = slide.beforeDisplay?.let { formatWithDiffs(it, locale) } ?: "[FALLBACK_TEXT: ${slide.beforeText}]"
+        val afterStr = slide.afterDisplay?.let { formatWithDiffs(it, locale) } ?: "[FALLBACK_TEXT: ${slide.afterText}]"
         appendLine("- **Before**: `$beforeStr`")
-        val desc = if (slide.descriptionSpans.isNotEmpty()) formatSpansTagged(slide.descriptionSpans) else "[RAW_TEXT: ${slide.descriptionText}]"
+        val desc = if (slide.descriptionSpans.isNotEmpty()) formatSpansTagged(slide.descriptionSpans, locale) else "[RAW_TEXT: ${slide.descriptionText}]"
         appendLine("- **Description**: $desc")
         if (slide.summarySpans.isNotEmpty()) {
-            appendLine("- **Summary**: ${formatSpansTagged(slide.summarySpans)}")
+            appendLine("- **Summary**: ${formatSpansTagged(slide.summarySpans, locale)}")
         }
-        slide.inlineFigure?.let { appendInlineFigure(it) }
+        slide.inlineFigure?.let { appendInlineFigure(it, locale) }
         appendLine("- **After**: `$afterStr`")
 
         val whyStep = slide.whyStep
@@ -138,13 +137,13 @@ object StepsScreenDumper {
             val theory = resolveTheory(whyStep, theoryCards)
             appendLine("- **Why?**: [WHY: visible] rule=`${theory?.ruleId ?: whyStep.ruleId}`")
             if (theory != null) {
-                val exp = if (theory.explanationSpans.isNotEmpty()) formatSpansTagged(theory.explanationSpans) else "[TEXT: ${theory.explanation}]"
-                val form = if (theory.formulaSpans.isNotEmpty()) formatSpansTagged(theory.formulaSpans) else "[RAW_FORMULA: ${theory.formula}]"
+                val exp = if (theory.explanationSpans.isNotEmpty()) formatSpansTagged(theory.explanationSpans, locale) else "[TEXT: ${theory.explanation}]"
+                val form = if (theory.formulaSpans.isNotEmpty()) formatSpansTagged(theory.formulaSpans, locale) else "[RAW_FORMULA: ${theory.formula}]"
                 appendLine("  - Explanation: $exp")
                 if (theory.formulaSpans.isNotEmpty() || theory.formula.isNotBlank()) appendLine("  - Formula: $form")
-                val exBefore = theory.exampleBeforeDisplay?.let(LatexDisplayFormatter::node) ?: theory.exampleBefore
-                val exAfter = if (theory.exampleAfterSpans.isNotEmpty()) formatSpansTagged(theory.exampleAfterSpans)
-                else theory.exampleAfterDisplay?.let(LatexDisplayFormatter::node) ?: theory.exampleAfter
+                val exBefore = theory.exampleBeforeDisplay?.let { LatexDisplayFormatter.node(it, locale) } ?: theory.exampleBefore
+                val exAfter = if (theory.exampleAfterSpans.isNotEmpty()) formatSpansTagged(theory.exampleAfterSpans, locale)
+                else theory.exampleAfterDisplay?.let { LatexDisplayFormatter.node(it, locale) } ?: theory.exampleAfter
                 if (exBefore.isNotBlank() || exAfter.isNotBlank()) {
                     appendLine("  - Example: `$exBefore` -> $exAfter")
                 }
@@ -157,76 +156,76 @@ object StepsScreenDumper {
             null -> appendLine("- **Explain how**: [DRILLDOWN: none]")
             is StepDrilldownTarget.SubProofTarget -> {
                 appendLine("- **Explain how**: [DRILLDOWN: SubProof] (${dd.proof.methodLabel}, ${dd.proof.steps.size} steps)")
-                appendSubProof(dd.proof, indent = "  ")
+                appendSubProof(dd.proof, indent = "  ", locale = locale)
             }
             is StepDrilldownTarget.CaseSplitTarget -> {
                 appendLine("- **Explain how**: [DRILLDOWN: CaseSplit] (connector=${dd.detail.connector}, items=${dd.detail.items.size})")
-                dd.detail.items.forEachIndexed { i, item -> appendCaseItem(item, i + 1, "  ") }
+                dd.detail.items.forEachIndexed { i, item -> appendCaseItem(item, i + 1, "  ", locale) }
             }
             is StepDrilldownTarget.CalculationsTarget -> {
                 appendLine("- **Explain how**: [DRILLDOWN: Calculations] (${dd.lines.size} lines)")
-                dd.lines.forEach { appendLine("  - `${formatCalcLine(it)}`") }
+                dd.lines.forEach { appendLine("  - `${formatCalcLine(it, locale)}`") }
             }
             is StepDrilldownTarget.NestedStepsTarget -> {
                 appendLine("- **Explain how**: [DRILLDOWN: NestedSteps] (${dd.steps.size} steps)")
                 dd.steps.forEachIndexed { i, st ->
-                    appendLine("  - ${i + 1}. ${formatSpansTagged(st.titleSpans).ifBlank { st.text }}: `${st.beforeDisplay?.let(LatexDisplayFormatter::node) ?: st.before}` -> `${st.afterDisplay?.let(LatexDisplayFormatter::node) ?: st.after}`")
+                    appendLine("  - ${i + 1}. ${formatSpansTagged(st.titleSpans, locale).ifBlank { st.text }}: `${st.beforeDisplay?.let { LatexDisplayFormatter.node(it, locale) } ?: st.before}` -> `${st.afterDisplay?.let { LatexDisplayFormatter.node(it, locale) } ?: st.after}`")
                 }
             }
         }
     }
 
-    private fun StringBuilder.appendInlineFigure(fig: InlineStepFigure) {
+    private fun StringBuilder.appendInlineFigure(fig: InlineStepFigure, locale: LocaleDto) {
         when (fig) {
             is InlineStepFigure.Calculations -> {
                 appendLine("- **InlineFigure (Calculations)**:")
-                fig.lines.forEach { appendLine("  - `${formatCalcLine(it)}`") }
+                fig.lines.forEach { appendLine("  - `${formatCalcLine(it, locale)}`") }
             }
             is InlineStepFigure.DomainGuards -> {
                 appendLine("- **InlineFigure (DomainGuards)**:")
                 fig.items.forEach { g ->
-                    val simp = if (g.simplified.isEmpty()) "" else " => " + g.simplified.joinToString(" => ") { LatexDisplayFormatter.node(it) }
-                    appendLine("  - `${LatexDisplayFormatter.node(g.constraint)}$simp`")
+                    val simp = if (g.simplified.isEmpty()) "" else " => " + g.simplified.joinToString(" => ") { LatexDisplayFormatter.node(it, locale) }
+                    appendLine("  - `${LatexDisplayFormatter.node(g.constraint, locale)}$simp`")
                 }
             }
             is InlineStepFigure.RootChecks -> {
                 appendLine("- **InlineFigure (RootChecks)**:")
                 fig.checks.forEach { rc ->
-                    val lhs = rc.lhsEval?.let(LatexDisplayFormatter::node).orEmpty()
-                    val rhs = rc.rhsEval?.let(LatexDisplayFormatter::node).orEmpty()
-                    appendLine("  - candidate=`${LatexDisplayFormatter.node(rc.candidate)}`, verdict=`${rc.verdict}`, lhs=`$lhs`, rhs=`$rhs`")
+                    val lhs = rc.lhsEval?.let { LatexDisplayFormatter.node(it, locale) }.orEmpty()
+                    val rhs = rc.rhsEval?.let { LatexDisplayFormatter.node(it, locale) }.orEmpty()
+                    appendLine("  - candidate=`${LatexDisplayFormatter.node(rc.candidate, locale)}`, verdict=`${rc.verdict}`, lhs=`$lhs`, rhs=`$rhs`")
                 }
             }
             is InlineStepFigure.SignChart -> {
                 appendLine("- **InlineFigure (SignChart var=`${fig.chart.variable}`)**:")
-                val pts = fig.chart.points.joinToString(", ") { "${LatexDisplayFormatter.node(it.value)}(pole=${it.isPole},inc=${it.included})" }
+                val pts = fig.chart.points.joinToString(", ") { "${LatexDisplayFormatter.node(it.value, locale)}(pole=${it.isPole},inc=${it.included})" }
                 appendLine("  - points: [$pts]")
                 fig.chart.intervals.forEach { iv ->
-                    appendLine("  - (${formatEndpoint(iv.lower)}, ${formatEndpoint(iv.upper)}): sign=${iv.sign}, selected=${iv.selected}")
+                    appendLine("  - (${formatEndpoint(iv.lower, locale)}, ${formatEndpoint(iv.upper, locale)}): sign=${iv.sign}, selected=${iv.selected}")
                 }
             }
         }
     }
 
-    private fun StringBuilder.appendSubProof(proof: SubProofDto, indent: String) {
-        appendLine("${indent}- problem: `${LatexDisplayFormatter.node(proof.problemDisplay)}`")
+    private fun StringBuilder.appendSubProof(proof: SubProofDto, indent: String, locale: LocaleDto) {
+        appendLine("${indent}- problem: `${LatexDisplayFormatter.node(proof.problemDisplay, locale)}`")
         proof.steps.forEachIndexed { idx, st ->
-            val desc = formatSpansTagged(st.titleSpans).ifBlank { st.text }
-            appendLine("${indent}- ${idx + 1}. $desc (`${st.beforeDisplay?.let(LatexDisplayFormatter::node) ?: st.before}` -> `${st.afterDisplay?.let(LatexDisplayFormatter::node) ?: st.after}`)")
+            val desc = formatSpansTagged(st.titleSpans, locale).ifBlank { st.text }
+            appendLine("${indent}- ${idx + 1}. $desc (`${st.beforeDisplay?.let { LatexDisplayFormatter.node(it, locale) } ?: st.before}` -> `${st.afterDisplay?.let { LatexDisplayFormatter.node(it, locale) } ?: st.after}`)")
         }
-        appendLine("${indent}- answer: ${formatSpansTagged(proof.answerSpans)}")
+        appendLine("${indent}- answer: ${formatSpansTagged(proof.answerSpans, locale)}")
     }
 
-    private fun StringBuilder.appendCaseItem(item: CaseItemDto, num: Int, indent: String) {
+    private fun StringBuilder.appendCaseItem(item: CaseItemDto, num: Int, indent: String, locale: LocaleDto) {
         when (item) {
             is CaseItemDto.Branch -> {
-                val guard = item.guard?.let(LatexDisplayFormatter::node) ?: "otherwise"
-                appendLine("${indent}- Case $num (`$guard`):")
-                appendSubProof(item.subproof, "$indent  ")
+                val guardLabel = item.guard?.let { " (`${LatexDisplayFormatter.node(it, locale)}`)" }.orEmpty()
+                appendLine("${indent}- Case $num$guardLabel:")
+                appendSubProof(item.subproof, "$indent  ", locale)
             }
             is CaseItemDto.Group -> {
-                appendLine("${indent}- Group $num (${formatSpansTagged(item.guard)}):")
-                item.children.forEachIndexed { idx, child -> appendCaseItem(child, idx + 1, "$indent  ") }
+                appendLine("${indent}- Group $num (${formatSpansTagged(item.guard, locale)}):")
+                item.children.forEachIndexed { idx, child -> appendCaseItem(child, idx + 1, "$indent  ", locale) }
             }
             is CaseItemDto.ConditionalLeaf -> appendLine("${indent}- Leaf $num -> branch #${item.branchIndex + 1}")
         }
@@ -244,30 +243,30 @@ object StepsScreenDumper {
         }
     }
 
-    private fun formatCalcLine(line: CalcLineDto): String {
+    private fun formatCalcLine(line: CalcLineDto, locale: LocaleDto): String {
         val parts = mutableListOf<String>()
-        line.lhs?.let { parts.add(LatexDisplayFormatter.node(it)) }
-        line.formula?.let { parts.add(LatexDisplayFormatter.node(it)) }
-        line.chain.forEach { parts.add(LatexDisplayFormatter.node(it)) }
+        line.lhs?.let { parts.add(LatexDisplayFormatter.node(it, locale)) }
+        line.formula?.let { parts.add(LatexDisplayFormatter.node(it, locale)) }
+        line.chain.forEach { parts.add(LatexDisplayFormatter.node(it, locale)) }
         val base = parts.joinToString(" = ")
         return if (line.indeterminate != null) "$base [indeterminate: ${line.indeterminate}]" else base
     }
 
-    private fun formatEndpoint(ep: EndpointDto): String = when (ep) {
-        is EndpointDto.Finite -> "${LatexDisplayFormatter.node(ep.value)}${if (ep.inclusive) "]" else ")"}"
+    private fun formatEndpoint(ep: EndpointDto, locale: LocaleDto): String = when (ep) {
+        is EndpointDto.Finite -> "${LatexDisplayFormatter.node(ep.value, locale)}${if (ep.inclusive) "]" else ")"}"
         EndpointDto.NegInf -> "-inf"
         EndpointDto.PosInf -> "+inf"
     }
 
-    private fun formatSpansTagged(spans: List<TextSpanDto>): String = spans.joinToString("") { span ->
+    private fun formatSpansTagged(spans: List<TextSpanDto>, locale: LocaleDto): String = spans.joinToString("") { span ->
         when (span) {
             is TextSpanDto.Text -> "[TEXT:${span.text}]"
-            is TextSpanDto.Math -> "[MATH:${formatWithDiffs(span.display)}]"
+            is TextSpanDto.Math -> "[MATH:${formatWithDiffs(span.display, locale)}]"
         }
     }
 
-    private fun formatWithDiffs(node: DisplayNodeDto): String {
-        val base = LatexDisplayFormatter.node(node)
+    private fun formatWithDiffs(node: DisplayNodeDto, locale: LocaleDto): String {
+        val base = LatexDisplayFormatter.node(node, locale)
         val roles = collectDiffRoles(node)
         return if (roles.isEmpty()) base else "$base {DIFF:${roles.joinToString(",")}}"
     }

@@ -290,13 +290,13 @@
     "formula_spans_en": [
       {
         "k": "math",
-        "proto": "{integral({u*dv})=u*v-integral({v*du})}"
+        "proto": "{integral({u},{v})=u*v-integral({v},{u})}"
       }
     ],
     "formula_spans_ru": [
       {
         "k": "math",
-        "proto": "{integral({u*dv})=u*v-integral({v*du})}"
+        "proto": "{integral({u},{v})=u*v-integral({v},{u})}"
       }
     ],
     "text": {
@@ -3537,6 +3537,208 @@
     "text": {
       "en": "The Euclidean norm equals the square root of the sum of squared coordinates, generalizing the Pythagorean theorem to any dimension.",
       "ru": "Евклидова норма вектора равна квадратному корню из суммы квадратов его координат — это обобщение теоремы Пифагора на любую размерность."
+    }
+  },
+  "arith_common_denominator": {
+    "example": {
+      "after": "{frac({a*d},{b*d})+frac({b*c},{b*d})}",
+      "before": "{frac({a},{b})+frac({c},{d})}"
+    },
+    "formula": "a/b = (a*k)/(b*k)",
+    "formula_spans_en": [
+      {
+        "k": "math",
+        "proto": "{frac({a},{b})=frac({a*k},{b*k})}"
+      }
+    ],
+    "formula_spans_ru": [
+      {
+        "k": "math",
+        "proto": "{frac({a},{b})=frac({a*k},{b*k})}"
+      }
+    ],
+    "text": {
+      "en": "Multiplying a fraction's numerator and denominator by the same nonzero factor leaves its value unchanged while giving all terms a shared denominator.",
+      "ru": "Умножение числителя и знаменателя дроби на один и тот же ненулевой множитель не меняет её значения и приводит дроби к общему знаменателю."
+    }
+  },
+  "linear_clear_denominators": {
+    "example": {
+      "after": "{3x+2=6}",
+      "before": "{frac({x},{2})+frac({1},{3})=1}"
+    },
+    "formula": "A = B <=> k*A = k*B (k != 0)",
+    "formula_spans_en": [
+      {
+        "k": "math",
+        "proto": "{A=B}"
+      },
+      {
+        "k": "text",
+        "text": " ⇔ "
+      },
+      {
+        "k": "math",
+        "proto": "{k*A=k*B}"
+      },
+      {
+        "k": "text",
+        "text": ", "
+      },
+      {
+        "k": "math",
+        "proto": "{k!=0}"
+      }
+    ],
+    "formula_spans_ru": [
+      {
+        "k": "math",
+        "proto": "{A=B}"
+      },
+      {
+        "k": "text",
+        "text": " ⇔ "
+      },
+      {
+        "k": "math",
+        "proto": "{k*A=k*B}"
+      },
+      {
+        "k": "text",
+        "text": ", "
+      },
+      {
+        "k": "math",
+        "proto": "{k!=0}"
+      }
+    ],
+    "text": {
+      "en": "Multiplying both sides of an equation by the least common denominator eliminates all fractions without changing the solution set.",
+      "ru": "Умножение обеих частей уравнения на наименьший общий знаменатель избавляет от дробей и сохраняет множество решений."
+    }
+  },
+  "quad_factor_split": {
+    "example": {
+      "after": "{x^2-2x-3x+6=0}",
+      "before": "{x^2-5x+6=0}"
+    },
+    "formula": "b*x = p*x + q*x, p + q = b, p*q = a*c",
+    "formula_spans_en": [
+      {
+        "k": "math",
+        "proto": "{p+q=b}"
+      },
+      {
+        "k": "text",
+        "text": ", "
+      },
+      {
+        "k": "math",
+        "proto": "{p*q=a*c}"
+      }
+    ],
+    "formula_spans_ru": [
+      {
+        "k": "math",
+        "proto": "{p+q=b}"
+      },
+      {
+        "k": "text",
+        "text": ", "
+      },
+      {
+        "k": "math",
+        "proto": "{p*q=a*c}"
+      }
+    ],
+    "text": {
+      "en": "Split the middle coefficient into two numbers whose sum is b and whose product equals ac so the four terms can be grouped.",
+      "ru": "Представим средний коэффициент в виде суммы двух чисел, произведение которых равно произведению крайних коэффициентов, чтобы затем сгруппировать слагаемые."
+    }
+  },
+  "quad_factor_group": {
+    "example": {
+      "after": "{x*(x-2)-3*(x-2)=0}",
+      "before": "{x^2-2x-3x+6=0}"
+    },
+    "formula": "a*u + a*v = a*(u + v)",
+    "formula_spans_en": [
+      {
+        "k": "math",
+        "proto": "{a*u+a*v=a*(u+v)}"
+      }
+    ],
+    "formula_spans_ru": [
+      {
+        "k": "math",
+        "proto": "{a*u+a*v=a*(u+v)}"
+      }
+    ],
+    "text": {
+      "en": "Factor out the greatest common factor from each pair of terms to reveal a matching binomial factor.",
+      "ru": "Вынесем общий множитель из каждой пары слагаемых, чтобы получить одинаковый двучлен в скобках."
+    }
+  },
+  "quad_factor_common": {
+    "example": {
+      "after": "{(x-3)*(x-2)=0}",
+      "before": "{x*(x-2)-3*(x-2)=0}"
+    },
+    "formula": "u*B + v*B = (u + v)*B",
+    "formula_spans_en": [
+      {
+        "k": "math",
+        "proto": "{u*B+v*B=(u+v)*B}"
+      }
+    ],
+    "formula_spans_ru": [
+      {
+        "k": "math",
+        "proto": "{u*B+v*B=(u+v)*B}"
+      }
+    ],
+    "text": {
+      "en": "Pull the shared binomial factor out of both grouped terms to finish factoring the quadratic into two linear factors.",
+      "ru": "Вынесем общий двучлен за скобки, завершив разложение квадратного трёхчлена на линейные множители."
+    }
+  },
+  "quad_zero_product_double": {
+    "example": {
+      "after": "{x-2=0}",
+      "before": "{(x-2)^2=0}"
+    },
+    "formula": "A^2 = 0 <=> A = 0",
+    "formula_spans_en": [
+      {
+        "k": "math",
+        "proto": "{A^2=0}"
+      },
+      {
+        "k": "text",
+        "text": " ⇔ "
+      },
+      {
+        "k": "math",
+        "proto": "{A=0}"
+      }
+    ],
+    "formula_spans_ru": [
+      {
+        "k": "math",
+        "proto": "{A^2=0}"
+      },
+      {
+        "k": "text",
+        "text": " ⇔ "
+      },
+      {
+        "k": "math",
+        "proto": "{A=0}"
+      }
+    ],
+    "text": {
+      "en": "The square of a real expression equals zero if and only if the expression itself is zero, yielding a single repeated root.",
+      "ru": "Квадрат выражения равен нулю тогда и только тогда, когда само выражение равно нулю, что даёт один кратный корень."
     }
   }
 }

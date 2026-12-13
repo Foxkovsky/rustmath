@@ -110,10 +110,19 @@ fn case_items_count(items: &[CaseItem]) -> usize {
 }
 
 fn calc_line_card(line: &math_core::CalcLine, locale: Locale) -> CalcLineCard {
+    let lhs = line.lhs.as_ref().map(expr_to_display);
+    let mut chain: Vec<DisplayNode> = line.chain.iter().map(expr_to_display).collect();
+    chain.dedup();
+    if let Some(lhs_node) = lhs.as_ref()
+        && chain.len() > 1
+        && chain.first() == Some(lhs_node)
+    {
+        chain.remove(0);
+    }
     CalcLineCard {
-        lhs: line.lhs.as_ref().map(expr_to_display),
+        lhs,
         formula: line.formula.as_ref().map(expr_to_display),
-        chain: line.chain.iter().map(expr_to_display).collect(),
+        chain,
         indeterminate: match line.kind {
             CalcKind::Limit {
                 indeterminate: Some(form),

@@ -34,6 +34,13 @@
       "ru": "Кривая второго порядка"
     }
   },
+  "arith_common_denominator": {
+    "arity": 1,
+    "templates": {
+      "default": "Rewrite fractions with the common denominator ARG1",
+      "ru": "Приведём дроби к общему знаменателю ARG1"
+    }
+  },
   "answer_eigen": {
     "arity": 0,
     "templates": {
@@ -611,8 +618,8 @@
   "kernel_combine_fractions": {
     "arity": 0,
     "templates": {
-      "default": "Combine fractions over a common denominator",
-      "ru": "Приведём дроби к общему знаменателю"
+      "default": "Combine numerators over the common denominator",
+      "ru": "Запишем числители под общим знаменателем"
     }
   },
   "kernel_combine_like_terms": {
@@ -905,8 +912,8 @@
   "kernel_solve_linear_factors": {
     "arity": 0,
     "templates": {
-      "default": "Solve each linear factor",
-      "ru": "Решим каждый линейный множитель"
+      "default": "Solve each factor equation",
+      "ru": "Решим уравнение для каждого множителя"
     }
   },
   "kernel_split_at_zeros": {
@@ -1126,11 +1133,18 @@
       "ru": "Разложим в усечённый ряд Тейлора"
     }
   },
+  "linear_clear_denominators": {
+    "arity": 1,
+    "templates": {
+      "default": "Multiply both sides by the common denominator ARG1",
+      "ru": "Умножим обе части уравнения на общий знаменатель ARG1"
+    }
+  },
   "linear_isolate": {
     "arity": 1,
     "templates": {
-      "default": "Solve the linear factor: root is ARG1",
-      "ru": "Решим линейный множитель: корень равен ARG1"
+      "default": "Solve the linear equation: root is ARG1",
+      "ru": "Решим линейное уравнение: корень равен ARG1"
     }
   },
   "literal_clear_denom": {
@@ -1959,11 +1973,32 @@
       "ru": "Вычислим дискриминант"
     }
   },
+  "quad_factor_common": {
+    "arity": 0,
+    "templates": {
+      "default": "Factor out the common binomial factor",
+      "ru": "Вынесем общий двучлен за скобки"
+    }
+  },
+  "quad_factor_group": {
+    "arity": 0,
+    "templates": {
+      "default": "Group terms in pairs and factor out the common factor",
+      "ru": "Сгруппируем слагаемые попарно и вынесем общие множители"
+    }
+  },
   "quad_factor_rational": {
     "arity": 0,
     "templates": {
       "default": "Factor the quadratic into linear factors",
       "ru": "Разложим квадратный трёхчлен на линейные множители"
+    }
+  },
+  "quad_factor_split": {
+    "arity": 0,
+    "templates": {
+      "default": "Split the middle term into two terms",
+      "ru": "Разложим средний член на два слагаемых"
     }
   },
   "quad_formula_double_root": {
@@ -2013,6 +2048,13 @@
     "templates": {
       "default": "Set each factor equal to zero",
       "ru": "Приравняем каждый множитель к нулю"
+    }
+  },
+  "quad_zero_product_double": {
+    "arity": 0,
+    "templates": {
+      "default": "A square equals zero only when its base is zero",
+      "ru": "Квадрат выражения равен нулю только тогда, когда само выражение равно нулю"
     }
   },
   "radical_denest": {

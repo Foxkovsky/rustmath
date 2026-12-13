@@ -14,4 +14,4 @@ step 1 [Transform]: Complete the square under the root and remove the nested rad
 step 2 [Conclusion]: Write the final canonical form | 1 + sqrt(2) -> 1 + sqrt(2)
   text: Write the final canonical form
   summary: 1+sqrt(2)
-  calc: 1+sqrt(2) = 1+sqrt(2)
+  calc: 1+sqrt(2)

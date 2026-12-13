@@ -113,7 +113,7 @@ expression: stdout(&output)
           "obligation": {
             "kind": "eq_add_sub"
           },
-          "rule": "quad_factor_rational",
+          "rule": "quad_factor_split",
           "verify_ok": true
         },
         {
@@ -125,7 +125,7 @@ expression: stdout(&output)
           "obligation": {
             "kind": "eq_add_sub"
           },
-          "rule": "quad_factor_rational",
+          "rule": "quad_factor_group",
           "verify_ok": true
         },
         {
@@ -137,7 +137,7 @@ expression: stdout(&output)
           "obligation": {
             "kind": "eq_add_sub"
           },
-          "rule": "quad_factor_rational",
+          "rule": "quad_factor_common",
           "verify_ok": true
         }
       ],

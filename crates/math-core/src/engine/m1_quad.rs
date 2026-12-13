@@ -56,8 +56,18 @@ pub(crate) fn phase(
     if a.is_zero() {
         return Ok(None);
     }
+    let cleared = matches!(
+        method,
+        MethodId::QuadraticFactoring | MethodId::QuadraticFormula
+    )
+    .then(|| m1_quad_steps::clear_rational_coeffs(&a, &b, &c))
+    .flatten();
+    let (lcd, (a, b, c)) = match cleared {
+        Some((lcd, scaled)) => (Some(lcd), scaled),
+        None => (None, (a, b, c)),
+    };
     match phase {
-        PhaseId::NormalizeStandardForm => normalize(method, current, var, &a, &b, &c),
+        PhaseId::NormalizeStandardForm => normalize(method, current, var, lcd, &a, &b, &c),
         PhaseId::FactorQuadratic if method == MethodId::QuadraticFactoring => {
             factor(current, var, &a, &b, &c)
         }
@@ -66,10 +76,10 @@ pub(crate) fn phase(
         }
         PhaseId::IdentifyCoeffs => m1_quad_steps::identify(method, current, problem, &a, &b, &c),
         PhaseId::ComputeDiscriminant if method == MethodId::QuadraticFormula => {
-            m1_quad_steps::discriminant(current, problem, var)
+            m1_quad_steps::discriminant(current, problem, &a, &b, &c)
         }
         PhaseId::ApplyQuadraticFormula if method == MethodId::QuadraticFormula => {
-            m1_quad_steps::formula(current, problem, var)
+            m1_quad_steps::formula(current, problem, var, &a, &b, &c)
         }
         PhaseId::ApplyVieta if method == MethodId::QuadraticVieta => {
             m1_quad_forms::vieta(current, problem, var, &a, &b, &c)
@@ -164,6 +174,7 @@ fn normalize(
     method: MethodId,
     current: &Expr,
     var: &SymbolId,
+    lcd: Option<i64>,
     a: &Rat,
     b: &Rat,
     c: &Rat,
@@ -179,16 +190,27 @@ fn normalize(
     let surd_factor =
         super::surd_scale::scaled_equation_coeffs(current, var)?.and_then(|(_, factor)| factor);
     if display(current) != display(&standard) {
-        let (rule, obligation) = match surd_factor {
-            Some(factor) => ("kernel_clear_denominators", Obligation::EqScale { factor }),
-            None => ("quad_standard_form", Obligation::EqAddSub),
+        let (rule, obligation, args) = match (surd_factor, lcd) {
+            (Some(factor), _) => (
+                "kernel_clear_denominators",
+                Obligation::EqScale { factor },
+                Vec::new(),
+            ),
+            (None, Some(factor)) => (
+                "linear_clear_denominators",
+                Obligation::EqScale {
+                    factor: Expr::int(factor),
+                },
+                vec![Expr::int(factor)],
+            ),
+            (None, None) => ("quad_standard_form", Obligation::EqAddSub, Vec::new()),
         };
         steps.push(step(
             rule,
             standard.clone(),
             StepKind::Transform,
             obligation,
-            Vec::new(),
+            args,
             None,
         ));
     }
@@ -224,7 +246,11 @@ fn factor(
     let Some(roots) = rational_roots(a, b, c)? else {
         return Ok(None);
     };
-    let after = Expr::rel(RelOp::Eq, factored(var, a, &roots), Expr::int(0));
+    let after = Expr::rel(
+        RelOp::Eq,
+        m1_quad_forms::factored(var, a, &roots),
+        Expr::int(0),
+    );
     if crate::display_ast::expr_to_display(&after) == crate::display_ast::expr_to_display(current) {
         return Ok(None);
     }
@@ -256,7 +282,8 @@ fn factor_substeps(
     if !a.is_integer() || !b.is_integer() || !c.is_integer() {
         return None;
     }
-    let (scale, p, q) = factor_split_plan(a, roots)?;
+    let plan = factor_split_plan(a, roots)?;
+    let (scale, ordered_roots, p, q) = (plan.scale, plan.roots, plan.p, plan.q);
     let split = Expr::rel(
         RelOp::Eq,
         Expr::add(vec![
@@ -286,26 +313,33 @@ fn factor_substeps(
         }
     }
     let split_detail = StepDetail::Calculations(split_lines);
-    let (first, second) = factor_grouping(var, roots, &scale)?;
+    let (first, second) = factor_grouping(var, &ordered_roots, &scale)?;
     let grouped = Expr::rel(RelOp::Eq, Expr::add(vec![first, second]), Expr::int(0));
     if same_display(&split, &grouped) || same_display(&grouped, after) {
         return None;
     }
     Some(vec![
         transform_step(
-            "quad_factor_rational",
+            "quad_factor_split",
             current.clone(),
             split.clone(),
             Some(split_detail),
         ),
-        transform_step("quad_factor_rational", split, grouped.clone(), None),
-        transform_step("quad_factor_rational", grouped, after.clone(), None),
+        transform_step("quad_factor_group", split, grouped.clone(), None),
+        transform_step("quad_factor_common", grouped, after.clone(), None),
     ])
 }
 
-fn factor_split_plan(a: &Rat, roots: &[(Rat, u8)]) -> Option<(Rat, Rat, Rat)> {
-    let (root1, _) = roots.first()?;
-    let (root2, _) = roots.get(1)?;
+struct SplitPlan {
+    scale: Rat,
+    roots: Vec<(Rat, u8)>,
+    p: Rat,
+    q: Rat,
+}
+
+fn factor_split_plan(a: &Rat, roots: &[(Rat, u8)]) -> Option<SplitPlan> {
+    let (root1, m1) = roots.first()?;
+    let (root2, m2) = roots.get(1)?;
     let denominator = Rat::from_int(root1.denom())
         .checked_mul(&Rat::from_int(root2.denom()))
         .ok()?;
@@ -325,7 +359,22 @@ fn factor_split_plan(a: &Rat, roots: &[(Rat, u8)]) -> Option<(Rat, Rat, Rat)> {
         .checked_mul(&Rat::from_int(root1.denom()))
         .ok()?
         .neg_val();
-    Some((scale, p, q))
+    // Match display_ast's positive-before-negative linear term order so grouping mirrors the split.
+    if p.is_negative() && q.is_positive() {
+        Some(SplitPlan {
+            scale,
+            roots: vec![(root2.clone(), *m2), (root1.clone(), *m1)],
+            p: q,
+            q: p,
+        })
+    } else {
+        Some(SplitPlan {
+            scale,
+            roots: vec![(root1.clone(), *m1), (root2.clone(), *m2)],
+            p,
+            q,
+        })
+    }
 }
 
 fn factor_grouping(var: &SymbolId, roots: &[(Rat, u8)], scale: &Rat) -> Option<(Expr, Expr)> {
@@ -344,23 +393,6 @@ fn factor_grouping(var: &SymbolId, roots: &[(Rat, u8)], scale: &Rat) -> Option<(
         .neg_val();
     let second = Expr::mul(vec![rat_expr(&second_coefficient), factor]);
     Some((first, second))
-}
-
-fn product_expr(mut factors: Vec<Expr>) -> Expr {
-    factors.retain(|factor| !is_one_factor(factor));
-    match factors.len() {
-        0 => Expr::int(1),
-        1 => factors.remove(0),
-        _ => Expr::mul(factors),
-    }
-}
-
-fn is_one_factor(expr: &Expr) -> bool {
-    match expr {
-        Expr::Int(value) => value.is_one(),
-        Expr::Rat(value) => value.is_one(),
-        _ => false,
-    }
 }
 
 fn transform_step(
@@ -417,55 +449,4 @@ pub(super) fn rational_roots(
         return Ok(None);
     };
     Ok(Some(plan::rational_roots(a, b, &root)?))
-}
-
-fn factored(var: &SymbolId, a: &Rat, roots: &[(Rat, u8)]) -> Expr {
-    let Some((scalar, factors)) = integer_factors(var, a, roots) else {
-        return plan::factored_product(var, a, roots);
-    };
-    product_with_scalar(scalar, factors)
-}
-
-/// Absorbs each rational root denominator into an integer linear factor.
-fn integer_factors(
-    var: &SymbolId,
-    a: &Rat,
-    roots: &[(Rat, u8)],
-) -> Option<(Option<Rat>, Vec<Expr>)> {
-    let mut denominator = Rat::one();
-    let mut factors = Vec::new();
-    for (root, multiplicity) in roots {
-        let root_denom = root.denom();
-        let denom = Rat::from_int(root_denom.clone());
-        for _ in 0..*multiplicity {
-            denominator = denominator.checked_mul(&denom).ok()?;
-        }
-        let factor = integer_linear(var, root);
-        match *multiplicity {
-            1 => factors.push((root_denom, factor)),
-            2 => factors.push((root_denom, Expr::pow(factor, Expr::int(2)))),
-            _ => {
-                for _ in 0..*multiplicity {
-                    factors.push((root_denom.clone(), factor.clone()));
-                }
-            }
-        }
-    }
-    // Higher-denominator factors lead, so integer coefficients read first.
-    factors.sort_by(|(left, _), (right, _)| right.cmp(left));
-    let factors = factors.into_iter().map(|(_, factor)| factor).collect();
-    let scale = a.checked_div(&denominator).ok()?;
-    if !scale.is_integer() {
-        return None;
-    }
-    let scalar = (!scale.is_one()).then_some(scale);
-    Some((scalar, factors))
-}
-
-fn product_with_scalar(scalar: Option<Rat>, factors: Vec<Expr>) -> Expr {
-    let mut items = factors;
-    if let Some(scalar) = scalar {
-        items.insert(0, rat_expr(&scalar));
-    }
-    product_expr(items)
 }

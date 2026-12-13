@@ -52,9 +52,14 @@ pub(super) fn zero_product(
         connector: BranchConnector::Or,
         items,
     };
+    let rule = if roots.len() == 1 {
+        "quad_zero_product_double"
+    } else {
+        "quad_zero_product"
+    };
     Ok(Some(one(
         step(
-            "quad_zero_product",
+            rule,
             current.clone(),
             StepKind::Conclusion,
             Obligation::RootIsolation { degree: 2 },
@@ -229,15 +234,30 @@ pub(super) fn root_meta_symbols(current: &Expr, problem: &Expr, var: &SymbolId) 
     .collect()
 }
 
+/// Scales rational quadratic coefficients by their denominator LCM when any is fractional.
+pub(super) fn clear_rational_coeffs(a: &Rat, b: &Rat, c: &Rat) -> Option<(i64, m1_quad::Coeffs)> {
+    let da = a.denom().to_i64()?;
+    let db = b.denom().to_i64()?;
+    let dc = c.denom().to_i64()?;
+    let lcd = super::steps_m1_arith::lcm(super::steps_m1_arith::lcm(da, db), dc);
+    if lcd <= 1 {
+        return None;
+    }
+    let scale = Rat::from_i64(lcd);
+    let sa = a.checked_mul(&scale).ok()?;
+    let sb = b.checked_mul(&scale).ok()?;
+    let sc = c.checked_mul(&scale).ok()?;
+    Some((lcd, (sa, sb, sc)))
+}
+
 pub(super) fn discriminant(
     current: &Expr,
     problem: &Expr,
-    var: &SymbolId,
+    a: &Rat,
+    b: &Rat,
+    c: &Rat,
 ) -> Result<Option<KernelOutcome>, Unsupported> {
-    let Some((a, b, c)) = plan::quadratic_coefficients(problem, var)? else {
-        return Ok(None);
-    };
-    let value = plan::discriminant(&a, &b, &c)?;
+    let value = plan::discriminant(a, b, c)?;
     let Some(syms) = meta_fixed(current, problem, a_symbols(), 3) else {
         return Ok(None);
     };
@@ -254,9 +274,9 @@ pub(super) fn discriminant(
         ]),
     ]);
     let bindings = BTreeMap::from([
-        (a_sym.clone(), rat_expr(&a)),
-        (b_sym.clone(), rat_expr(&b)),
-        (c_sym.clone(), rat_expr(&c)),
+        (a_sym.clone(), rat_expr(a)),
+        (b_sym.clone(), rat_expr(b)),
+        (c_sym.clone(), rat_expr(c)),
     ]);
     let value_expr = rat_expr(&value);
     let chain = eval_chain::subst_eval_chain(&formula, &bindings, &value_expr);
@@ -278,11 +298,11 @@ pub(super) fn formula(
     current: &Expr,
     problem: &Expr,
     var: &SymbolId,
+    a: &Rat,
+    b: &Rat,
+    c: &Rat,
 ) -> Result<Option<KernelOutcome>, Unsupported> {
-    let Some((a, b, c)) = plan::quadratic_coefficients(problem, var)? else {
-        return Ok(None);
-    };
-    let discriminant = plan::discriminant(&a, &b, &c)?;
+    let discriminant = plan::discriminant(a, b, c)?;
     if discriminant.is_negative() {
         return Ok(Some(one(
             step(
@@ -298,8 +318,8 @@ pub(super) fn formula(
             }),
         )));
     }
-    let roots = plan::quadratic_roots(&a, &b, &discriminant)?;
-    let coefficients = (&a, &b, &c, &discriminant);
+    let roots = plan::quadratic_roots(a, b, &discriminant)?;
+    let coefficients = (a, b, c, &discriminant);
     let Some((answer, lines)) = root_answer(current, problem, var, coefficients, &roots) else {
         return Ok(None);
     };

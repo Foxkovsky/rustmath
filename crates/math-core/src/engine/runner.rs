@@ -129,8 +129,12 @@ fn exact_start(method: MethodId) -> bool {
     method.is_integral() || is_m4_textbook(method)
 }
 
-/// M2 expressions start from the canonical form; equations keep flat sums.
-fn flatten_start(method: MethodId) -> bool {
+/// M2 expressions start from the canonical form; equations and closed power/root
+/// evaluations keep flat sums so stepwise reductions stay visible.
+fn flatten_start(method: MethodId, problem: &Expr) -> bool {
+    if method == MethodId::PowersLogsStandard && problem.free_symbols().is_empty() {
+        return true;
+    }
     is_textbook_method(method)
         && !matches!(
             method,
@@ -178,7 +182,7 @@ pub(crate) fn run_method(
     };
     let current = if exact_start(method) {
         classification.problem.clone()
-    } else if flatten_start(method) {
+    } else if flatten_start(method, &classification.problem) {
         flatten_assoc(&classification.problem)
     } else {
         canon(&classification.problem).map_err(RunError::Unsupported)?

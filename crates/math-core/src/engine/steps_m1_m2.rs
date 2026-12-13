@@ -197,7 +197,7 @@ fn add_chain(terms: &[Expr]) -> Result<Vec<ChainStep>, Unsupported> {
             .map(|numer| fraction(rat_expr(numer), Expr::int(common)))
             .collect::<Vec<_>>();
         steps.push(chain(
-            "kernel_combine_fractions",
+            "arith_common_denominator",
             Expr::add(terms),
             vec![Expr::int(common)],
         ));

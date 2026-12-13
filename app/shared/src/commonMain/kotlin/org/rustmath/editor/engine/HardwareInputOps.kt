@@ -39,6 +39,7 @@ internal object HardwareInputOps {
         ch == ')' -> handleHardwareCloseParen(state)
         ch == '|' -> TemplateInsertOps.insertAbs(state)
         ch == '!' -> InsertOps.insertPostfix(state, "!")
+        ch == '%' -> InsertOps.insertPostfix(state, "%")
         ch == '°' -> InsertOps.insertPostfix(state, "°")
         ch == '\'' || ch == '′' -> InsertOps.insertPostfix(state, "′")
         ch == '″' -> InsertOps.insertPostfix(state, "″")

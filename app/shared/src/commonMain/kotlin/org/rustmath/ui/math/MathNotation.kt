@@ -32,6 +32,9 @@ object MathNotation {
             "log10" -> if (ru) FuncHeadDisplay("lg") else FuncHeadDisplay("log", subscript = "10")
             "re", "real" -> FuncHeadDisplay("Re")
             "im", "imag" -> FuncHeadDisplay("Im")
+            "gcd" -> FuncHeadDisplay(if (ru) "НОД" else "gcd")
+            "lcm" -> FuncHeadDisplay(if (ru) "НОК" else "lcm")
+            "prime_factor", "primefactor" -> FuncHeadDisplay(if (ru) "разлож." else "factor")
             else -> FuncHeadDisplay(name)
         }
     }

@@ -35,7 +35,7 @@ enum class KeyId {
     SIN, COS, TAN, COT, SEC, CSC,
     ASIN, ACOS, ATAN, ACOT,
     SINH, COSH, TANH,
-    FACTORIAL, DEGREE, CHOOSE, PERMUTATION,
+    FACTORIAL, PERCENT, DEGREE, CHOOSE, PERMUTATION, GCD, LCM, MOD, PRIME_FACTOR,
     REAL_PART, IMAG_PART, CONJUGATE,
     DERIV, NTH_DERIV, PRIME, DOUBLE_PRIME,
     LIMIT, LIMIT_LEFT, LIMIT_RIGHT,
@@ -160,9 +160,14 @@ internal object KeyCommands {
         KeyId.COSH -> EditorCommand.InsertFunction("cosh", 1)
         KeyId.TANH -> EditorCommand.InsertFunction("tanh", 1)
         KeyId.FACTORIAL -> EditorCommand.InsertPostfix("!")
+        KeyId.PERCENT -> EditorCommand.InsertPostfix("%")
         KeyId.DEGREE -> EditorCommand.InsertPostfix("°")
         KeyId.CHOOSE -> EditorCommand.InsertBinom(BinomKind.CHOOSE)
         KeyId.PERMUTATION -> EditorCommand.InsertBinom(BinomKind.PERMUTATION)
+        KeyId.GCD -> EditorCommand.InsertFunction("gcd", 2)
+        KeyId.LCM -> EditorCommand.InsertFunction("lcm", 2)
+        KeyId.MOD -> EditorCommand.InsertFunction("mod", 2)
+        KeyId.PRIME_FACTOR -> EditorCommand.InsertFunction("prime_factor", 1)
         KeyId.REAL_PART -> EditorCommand.InsertFunction("real", 1)
         KeyId.IMAG_PART -> EditorCommand.InsertFunction("imag", 1)
         KeyId.CONJUGATE -> EditorCommand.InsertFunction("conj", 1)

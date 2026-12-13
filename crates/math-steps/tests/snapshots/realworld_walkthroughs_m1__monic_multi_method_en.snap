@@ -9,25 +9,25 @@ domain: ℝ
 status: Symbolically proved
 step 0 [Transform]: Factor the quadratic into linear factors | x^2 - 5x + 6 = 0 -> (x - 3)(x - 2) = 0
   text: Factor the quadratic into linear factors
-  step 0 [Transform]: Factor the quadratic into linear factors | x^2 - 5x + 6 = 0 -> x^2 - 3x - 2x + 6 = 0
-    text: Factor the quadratic into linear factors
+  step 0 [Transform]: Split the middle term into two terms | x^2 - 5x + 6 = 0 -> x^2 - 3x - 2x + 6 = 0
+    text: Split the middle term into two terms
   calc: Neg(3)+Neg(2) = Neg(5)
   calc: 2*3 = 6
-  step 1 [Transform]: Factor the quadratic into linear factors | x^2 - 3x - 2x + 6 = 0 -> x*(x - 3) - 2(x - 3) = 0
-    text: Factor the quadratic into linear factors
-  step 2 [Transform]: Factor the quadratic into linear factors | x*(x - 3) - 2(x - 3) = 0 -> (x - 3)(x - 2) = 0
-    text: Factor the quadratic into linear factors
+  step 1 [Transform]: Group terms in pairs and factor out the common factor | x^2 - 3x - 2x + 6 = 0 -> x*(x - 3) - 2(x - 3) = 0
+    text: Group terms in pairs and factor out the common factor
+  step 2 [Transform]: Factor out the common binomial factor | x*(x - 3) - 2(x - 3) = 0 -> (x - 3)(x - 2) = 0
+    text: Factor out the common binomial factor
 step 1 [Conclusion]: Set each factor equal to zero | (x - 3)(x - 2) = 0 -> (x - 3)(x - 2) = 0
   text: Set each factor equal to zero
   summary: 2, 3
   case split:
     branch: Eq(x+Neg(3),0) | Standard linear method | 3
-      step 0 [Conclusion]: Solve the linear factor: root is 3 | x - 3 = 0 -> x = 3
-        text: Solve the linear factor: root is 3
+      step 0 [Conclusion]: Solve the linear equation: root is 3 | x - 3 = 0 -> x = 3
+        text: Solve the linear equation: root is 3
         summary: 3
     branch: Eq(x+Neg(2),0) | Standard linear method | 2
-      step 0 [Conclusion]: Solve the linear factor: root is 2 | x - 2 = 0 -> x = 2
-        text: Solve the linear factor: root is 2
+      step 0 [Conclusion]: Solve the linear equation: root is 2 | x - 2 = 0 -> x = 2
+        text: Solve the linear equation: root is 2
         summary: 2
 
 alternative: Quadratic formula

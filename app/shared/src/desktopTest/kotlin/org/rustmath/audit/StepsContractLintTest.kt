@@ -53,4 +53,36 @@ class StepsContractLintTest {
         assertTrue("LINT_DEAD_WHY" in codes, "Expected dead why in $codes")
         assertTrue("LINT_DISPLAY_FALLBACK" in codes, "Expected display fallback in $codes")
     }
+
+    @Test
+    fun linterDetectsDuplicateWordTyposAndFormatterRespectsRuNotation() {
+        val dup = SolveResponse(
+            ok = true,
+            methodId = "linear",
+            methodLabel = "Линейное уравнение",
+            answer = "4",
+            steps = listOf(
+                StepCardDto(
+                    index = 0,
+                    ruleId = "fake",
+                    text = "Вычислим выражение",
+                    before = "2x = 8",
+                    after = "x = 4",
+                    titleSpans = listOf(TextSpanDto.Text("Вычислим выражение")),
+                    why = TheoryCardDto(
+                        ruleId = "fake",
+                        explanation = "Это the common factor the common factor ошибка.",
+                        formula = "a = b",
+                    ),
+                ),
+            ),
+        )
+        val codes = StepsAutoLinter.lint(dup, LocaleDto.EN).map { it.code }.toSet()
+        assertTrue("LINT_DUPLICATE_WORDS" in codes, "Expected duplicate words lint in $codes")
+
+        val gcdRu = NativeSolverClient.solve(SolveRequest(protocolInput = "{gcd({48},{18})}", locale = LocaleDto.RU))
+        assertTrue(gcdRu.ok)
+        val md = StepsScreenDumper.dumpMarkdown(gcdRu, LocaleDto.RU, "solve", "{gcd({48},{18})}", emptyList())
+        assertTrue(md.contains("НОД"), "Expected RU localized НОД in transcript:\n$md")
+    }
 }

@@ -45,12 +45,32 @@ fn collect_add_terms<'a>(terms: &'a [Expr], out: &mut Vec<&'a Expr>) {
 }
 
 /// Sorts product factors into coefficients, constants, symbols, then compounds.
+/// Pure positive integer power products (such as prime factorizations) sort by ascending base.
 pub(crate) fn sort_product_factors(factors: &mut [Expr]) {
+    if factors.len() >= 2 && factors.iter().all(|f| positive_int_power_base(f).is_some()) {
+        factors.sort_by(|left, right| {
+            positive_int_power_base(left)
+                .cmp(&positive_int_power_base(right))
+                .then_with(|| left.cmp(right))
+        });
+        return;
+    }
     factors.sort_by(|left, right| {
         factor_class(left)
             .cmp(&factor_class(right))
             .then_with(|| left.cmp(right))
     });
+}
+
+fn positive_int_power_base(expr: &Expr) -> Option<&crate::num::Int> {
+    match expr {
+        Expr::Int(n) if n.is_positive() => Some(n),
+        Expr::Pow(base, exp) => match (base.as_ref(), exp.as_ref()) {
+            (Expr::Int(b), Expr::Int(e)) if b.is_positive() && e.is_positive() => Some(b),
+            _ => None,
+        },
+        _ => None,
+    }
 }
 
 fn term_key(term: &Expr) -> TermKey {

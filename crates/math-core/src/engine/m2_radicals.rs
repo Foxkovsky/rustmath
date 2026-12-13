@@ -181,8 +181,15 @@ fn rationalize_two_sqrts(numerator: &Expr, denominator: &Expr) -> Option<Expr> {
     crate::canon::canon(&Expr::add(vec![t1, t2])).ok()
 }
 
+fn contains_sqrt(expr: &Expr) -> bool {
+    matches!(expr, Expr::Func(FuncKind::Sqrt, _)) || expr.any_child(contains_sqrt)
+}
+
 fn rationalize_chain(problem: &Expr) -> Option<Vec<ChainStep>> {
     let (numerator, denominator) = split_quotient(problem)?;
+    if !contains_sqrt(&denominator) {
+        return None;
+    }
     let conjugate = conjugate_of(&denominator)?;
     let final_form = QuadSurd::try_from_expr(problem)
         .ok()

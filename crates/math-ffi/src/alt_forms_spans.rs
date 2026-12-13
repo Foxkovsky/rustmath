@@ -66,10 +66,16 @@ fn expr_form_spans(expr: &Expr) -> Vec<(String, Vec<TextSpanDto>)> {
             }
             forms
         }
-        _ => eval_f64(expr)
-            .and_then(format_f64_digits)
-            .map(|dec| vec![(format!("≈ {dec}"), decimal_spans(&dec, true))])
-            .unwrap_or_default(),
+        _ => {
+            if let Ok(Expr::Int(exact)) = math_core::canon::canon(expr) {
+                let text = exact.to_string();
+                return vec![(text.clone(), decimal_spans(&text, false))];
+            }
+            eval_f64(expr)
+                .and_then(format_f64_digits)
+                .map(|dec| vec![(format!("≈ {dec}"), decimal_spans(&dec, true))])
+                .unwrap_or_default()
+        }
     }
 }
 
