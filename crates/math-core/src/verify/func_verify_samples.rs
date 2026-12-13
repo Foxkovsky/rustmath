@@ -301,6 +301,11 @@ pub(super) fn check_intercepts(
                 return Err(VerifyFailure::FunctionAnalysisMismatch);
             }
         }
+        (Some(claimed), None) => {
+            if claimed != &at_zero && !super::trig_equiv::equivalent(claimed, &at_zero) {
+                return Err(VerifyFailure::FunctionAnalysisMismatch);
+            }
+        }
         (None, None) => {}
         _ => return Err(VerifyFailure::FunctionAnalysisMismatch),
     }

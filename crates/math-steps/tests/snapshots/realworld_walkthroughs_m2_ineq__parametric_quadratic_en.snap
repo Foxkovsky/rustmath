@@ -32,18 +32,18 @@ answer: 2/2 (multiplicity 2)
 step 0 [Conclusion]: Split the parametric equation into cases | x^2 - 2x + 1 = 0 -> x^2 - 2x + 1 = 0
   text: Split the parametric equation into cases
   summary: 2/2 (multiplicity 2)
-  calc: Neg(4*a)+4
+  calc: D = Neg(4*a)+(Neg(2))^2 = Neg(4*a)+4
 
 branch: if if Neq(a,0) and Lt(a+Neg(1),0)
 answer: Neg(sqrt(Neg(4*a)+4))+2/2*a, sqrt(Neg(4*a)+4)+2/2*a
 step 0 [Conclusion]: Split the parametric equation into cases | a*x^2 - 2x + 1 = 0 -> a*x^2 - 2x + 1 = 0
   text: Split the parametric equation into cases
   summary: Neg(sqrt(Neg(4*a)+4))+2/2*a, sqrt(Neg(4*a)+4)+2/2*a
-  calc: Neg(4*a)+4
+  calc: D = Neg(4*a)+(Neg(2))^2 = Neg(4*a)+4
 
 branch: if if Neq(a,0) and Gt(a+Neg(1),0)
 answer: ∅
 step 0 [Conclusion]: Split the parametric equation into cases | a*x^2 - 2x + 1 = 0 -> a*x^2 - 2x + 1 = 0
   text: Split the parametric equation into cases
   summary: ∅
-  calc: Neg(4*a)+4
+  calc: D = Neg(4*a)+(Neg(2))^2 = Neg(4*a)+4

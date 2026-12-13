@@ -12,8 +12,8 @@ step 0 [Transform]: Применим правило Лопиталя | lim((-cos
   calc: lim_{x->0}(Neg(cos(2*x))+1/x^2)
 step 1 [Transform]: Применим правило Лопиталя | lim(2*sin(2x)/(2x), x->0) -> lim(2*cos(2x), x->0)
   text: Применим правило Лопиталя
-step 2 [Conclusion]: Применим правило Лопиталя | lim(2*cos(2x), x->0) -> 2
-  text: Применим правило Лопиталя
+step 2 [Conclusion]: Подставим точку предела | lim(2*cos(2x), x->0) -> 2
+  text: Подставим точку предела
   summary: 2
 
 alternative: Вычислим предел с помощью ряда Тейлора

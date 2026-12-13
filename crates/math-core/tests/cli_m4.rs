@@ -190,7 +190,9 @@ fn cli_ode_first_order_json_and_text() {
     assert!(val["answer"]["relation"].is_object());
     let text = solve_text(&["{derivation_diff({x},{y})=y}"]);
     assert!(text.contains("form: explicit"), "{text}");
-    assert!(text.contains("singular: "), "{text}");
+    assert!(!text.contains("singular: "), "{text}");
+    let singular_text = solve_text(&["{derivation_diff({x},{y})=y^2}"]);
+    assert!(singular_text.contains("singular: "), "{singular_text}");
 }
 
 #[test]

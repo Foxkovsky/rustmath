@@ -10,9 +10,9 @@ status: Symbolically proved
 step 0 [Conclusion]: Expand the function into its Taylor polynomial at the center | taylor(sin(x),x,0,5) -> (1/120)*x^5 - (1/6)*x^3 + x
   text: Expand the function into its Taylor polynomial at the center
   summary: x^5/120+Neg(x^3/6)+x
-  calc: sin(x) = 0
-  calc: d/dx(sin(x)) = 1
-  calc: d^2/dx^2(sin(x)) = 0
-  calc: d^3/dx^3(sin(x)) = Neg(1/6)
-  calc: d^4/dx^4(sin(x)) = 0
-  calc: d^5/dx^5(sin(x)) = 1/120
+  calc: c_0 = 0
+  calc: c_1 = 1
+  calc: c_2 = 0
+  calc: c_3 = Neg(1/Factorial(3)) = Neg(1/6)
+  calc: c_4 = 0
+  calc: c_5 = 1/Factorial(5) = 1/120

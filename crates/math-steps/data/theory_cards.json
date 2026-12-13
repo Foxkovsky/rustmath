@@ -226,27 +226,19 @@
   "area_split_zeros": {
     "example": {
       "after": "{frac({1},{2})}",
-      "before": "{integral_def({-1},{1},{x^3})}"
+      "before": "{integral_def({-1},{1},{abs({x^3})},{x})}"
     },
     "formula": "area = integral(a, b, |f(x)| dx), split at every zero of f in (a, b)",
     "formula_spans_en": [
       {
-        "k": "text",
-        "text": "S = "
-      },
-      {
         "k": "math",
-        "proto": "{integral_def({a},{b},{abs({function({f},{x})})})=integral_def({a},{c},{abs({function({f},{x})})})+integral_def({c},{b},{abs({function({f},{x})})})}"
+        "proto": "{S=integral_def({a},{b},{abs({function({f},{x})})},{x})=abs({integral_def({a},{c},{function({f},{x})},{x})})+abs({integral_def({c},{b},{function({f},{x})},{x})})}"
       }
     ],
     "formula_spans_ru": [
       {
-        "k": "text",
-        "text": "S = "
-      },
-      {
         "k": "math",
-        "proto": "{integral_def({a},{b},{abs({function({f},{x})})})=integral_def({a},{c},{abs({function({f},{x})})})+integral_def({c},{b},{abs({function({f},{x})})})}"
+        "proto": "{S=integral_def({a},{b},{abs({function({f},{x})})},{x})=abs({integral_def({a},{c},{function({f},{x})},{x})})+abs({integral_def({c},{b},{function({f},{x})},{x})})}"
       }
     ],
     "text": {
@@ -1617,7 +1609,7 @@
   "integrate_by_parts": {
     "example": {
       "after": "{(x-1)*exp({x})}",
-      "before": "{integral({x*exp({x})})}"
+      "before": "{integral({x*exp({x})},{x})}"
     },
     "formula": "integral(u dv) = u*v - integral(v du)",
     "formula_spans_en": [
@@ -1646,13 +1638,13 @@
     "formula_spans_en": [
       {
         "k": "math",
-        "proto": "{integral_def({a},{b},{function({f},{x})})=function({F},{b})-function({F},{a})}"
+        "proto": "{integral_def({a},{b},{function({f},{x})},{x})=function({F},{b})-function({F},{a})}"
       }
     ],
     "formula_spans_ru": [
       {
         "k": "math",
-        "proto": "{integral_def({a},{b},{function({f},{x})})=function({F},{b})-function({F},{a})}"
+        "proto": "{integral_def({a},{b},{function({f},{x})},{x})=function({F},{b})-function({F},{a})}"
       }
     ],
     "text": {
@@ -1665,28 +1657,28 @@
       "after": "{frac({1},{2})}",
       "before": "{integralrightdash({-frac({1},{x})},{1},{2})}"
     },
-    "formula": "integral(a, inf, f) = limit of integral(a, t, f) as t tends to infinity",
+    "formula": "integral(a, inf, f(x) dx) = lim_{t -> inf} integral(a, t, f(x) dx)",
     "formula_spans_en": [
       {
         "k": "math",
-        "proto": "{integral_def({a},{inf},{function({f},{x})})=lim({inf},{integral_def({a},{t},{function({f},{x})})})}"
+        "proto": "{integral_def({a},{inf},{function({f},{x})},{x})=lim({t},{inf},{integral_def({a},{t},{function({f},{x})},{x})})}"
       }
     ],
     "formula_spans_ru": [
       {
         "k": "math",
-        "proto": "{integral_def({a},{inf},{function({f},{x})})=lim({inf},{integral_def({a},{t},{function({f},{x})})})}"
+        "proto": "{integral_def({a},{inf},{function({f},{x})},{x})=lim({t},{inf},{integral_def({a},{t},{function({f},{x})},{x})})}"
       }
     ],
     "text": {
-      "en": "An improper integral is defined as a limit of proper integrals, so it may converge or diverge. Evaluate the prudent limit and state divergence explicitly when the limit does not exist.",
+      "en": "An improper integral is defined as a limit of proper integrals, so it may converge or diverge. Evaluate the resulting limit and state divergence explicitly when the limit does not exist.",
       "ru": "Несобственный интеграл определяется как предел собственных интегралов, поэтому он может сходиться или расходиться. Вычисляют этот предел и явно указывают расходимость, если предела нет."
     }
   },
   "integrate_partial_fractions": {
     "example": {
-      "after": "{frac({ln({abs({x-1})})-ln({abs({x+1})})},{2})}",
-      "before": "{integral({frac({1},{x^2-1})})}"
+      "after": "{frac({ln({abs({x-1})})-ln({abs({x+1})})},{2})+C}",
+      "before": "{integral({frac({1},{x^2-1})},{x})}"
     },
     "formula": "P/Q = A1/(x - r1) + ... + An/(x - rn)",
     "formula_spans_en": [
@@ -1709,13 +1701,13 @@
   "integrate_substitution": {
     "example": {
       "after": "{frac({-cos({2x})},{2})}",
-      "before": "{integral({sin({2x})})}"
+      "before": "{integral({sin({2x})},{x})}"
     },
     "formula": "integral(f(g(x))*g'(x) dx) = integral(f(u) du) with u = g(x)",
     "formula_spans_en": [
       {
         "k": "math",
-        "proto": "{integral({function({f},{function({g},{x})})*derivation_diff({x},{function({g},{x})})})=integral({function({f},{u})})}"
+        "proto": "{integral({function({f},{function({g},{x})})*derivation_diff({x},{function({g},{x})})},{x})=integral({function({f},{u})},{u})}"
       },
       {
         "k": "text",
@@ -1729,7 +1721,7 @@
     "formula_spans_ru": [
       {
         "k": "math",
-        "proto": "{integral({function({f},{function({g},{x})})*derivation_diff({x},{function({g},{x})})})=integral({function({f},{u})})}"
+        "proto": "{integral({function({f},{function({g},{x})})*derivation_diff({x},{function({g},{x})})},{x})=integral({function({f},{u})},{u})}"
       },
       {
         "k": "text",
@@ -1748,19 +1740,43 @@
   "integrate_table": {
     "example": {
       "after": "{frac({x^3},{3})}",
-      "before": "{integral({x^2})}"
+      "before": "{integral({x^2},{x})}"
     },
     "formula": "integral(x^n dx) = x^(n+1)/(n+1) for n != -1",
     "formula_spans_en": [
       {
         "k": "math",
-        "proto": "{integral({x^n})=frac({x^(n+1)},{n+1})}"
+        "proto": "{integral({x^n},{x})=frac({x^(n+1)},{n+1})+C}"
+      },
+      {
+        "k": "text",
+        "text": " ("
+      },
+      {
+        "k": "math",
+        "proto": "{neq({n},{-1})}"
+      },
+      {
+        "k": "text",
+        "text": ")"
       }
     ],
     "formula_spans_ru": [
       {
         "k": "math",
-        "proto": "{integral({x^n})=frac({x^(n+1)},{n+1})}"
+        "proto": "{integral({x^n},{x})=frac({x^(n+1)},{n+1})+C}"
+      },
+      {
+        "k": "text",
+        "text": " ("
+      },
+      {
+        "k": "math",
+        "proto": "{neq({n},{-1})}"
+      },
+      {
+        "k": "text",
+        "text": ")"
       }
     ],
     "text": {
@@ -2298,7 +2314,7 @@
     "formula_spans_en": [
       {
         "k": "math",
-        "proto": "{A*v=lambda*v}"
+        "proto": "{A*v=\\lambda*v}"
       },
       {
         "k": "text",
@@ -2306,13 +2322,13 @@
       },
       {
         "k": "math",
-        "proto": "{det({A-lambda*I})=0}"
+        "proto": "{det({A-\\lambda*I})=0}"
       }
     ],
     "formula_spans_ru": [
       {
         "k": "math",
-        "proto": "{A*v=lambda*v}"
+        "proto": "{A*v=\\lambda*v}"
       },
       {
         "k": "text",
@@ -2320,7 +2336,7 @@
       },
       {
         "k": "math",
-        "proto": "{det({A-lambda*I})=0}"
+        "proto": "{det({A-\\lambda*I})=0}"
       }
     ],
     "text": {
@@ -2330,11 +2346,11 @@
     "text_spans_en": [
       {
         "k": "text",
-        "text": "An eigenvector is a direction that the matrix only stretches, and its eigenvalue is the stretch factor. The characteristic polynomial "
+        "text": "An eigenvector is a direction that the matrix only stretches, and its eigenvalue is the stretch factor. The characteristic equation "
       },
       {
         "k": "math",
-        "proto": "{det({A-lambda*I})=0}"
+        "proto": "{det({A-\\lambda*I})=0}"
       },
       {
         "k": "text",
@@ -2344,11 +2360,11 @@
     "text_spans_ru": [
       {
         "k": "text",
-        "text": "Собственный вектор — направление, которое матрица только растягивает, а собственное значение — коэффициент растяжения. Характеристический многочлен "
+        "text": "Собственный вектор — направление, которое матрица только растягивает, а собственное значение — коэффициент растяжения. Характеристическое уравнение "
       },
       {
         "k": "math",
-        "proto": "{det({A-lambda*I})=0}"
+        "proto": "{det({A-\\lambda*I})=0}"
       },
       {
         "k": "text",
@@ -2440,8 +2456,8 @@
       }
     ],
     "text": {
-      "en": "Partial pivoting swaps the largest available pivot into place, records the swap in P, and eliminates below the diagonal. The multipliers collected below the diagonal form the unit lower-triangular factor L, while the eliminated matrix is the upper-triangular factor U.",
-      "ru": "Частичный выбор ведущего элемента переносит наибольший доступный элемент на диагональ, записывает перестановку в P и обнуляет элементы ниже диагонали. Собранные множители образуют нижнюю треугольную матрицу L с единицами на диагонали, а преобразованная матрица — верхнюю треугольную U."
+      "en": "Exact row pivoting swaps in a nonzero pivot whenever the current diagonal entry is zero, records the swap in P, and eliminates below the diagonal. The multipliers collected below the diagonal form the unit lower-triangular factor L, while the eliminated matrix is the upper-triangular factor U.",
+      "ru": "Точный выбор ведущего элемента переставляет строки при нулевом диагональном элементе, записывает перестановку в P и обнуляет элементы ниже диагонали. Собранные множители образуют нижнюю треугольную матрицу L с единицами на диагонали, а преобразованная матрица — верхнюю треугольную U."
     }
   },
   "matrix_nullspace": {
@@ -3077,7 +3093,7 @@
       },
       {
         "k": "math",
-        "proto": "{mu*y}"
+        "proto": "{\\mu*y}"
       },
       {
         "k": "text",
@@ -3091,7 +3107,7 @@
       },
       {
         "k": "math",
-        "proto": "{mu*y}"
+        "proto": "{\\mu*y}"
       },
       {
         "k": "text",
@@ -3116,7 +3132,7 @@
       },
       {
         "k": "math",
-        "proto": "{integral({frac({1},{function({h},{y})})})=integral({function({g},{x})})}"
+        "proto": "{integral({frac({1},{function({h},{y})})},{y})=integral({function({g},{x})},{x})}"
       }
     ],
     "formula_spans_ru": [
@@ -3130,7 +3146,7 @@
       },
       {
         "k": "math",
-        "proto": "{integral({frac({1},{function({h},{y})})})=integral({function({g},{x})})}"
+        "proto": "{integral({frac({1},{function({h},{y})})},{y})=integral({function({g},{x})},{x})}"
       }
     ],
     "text": {
@@ -4495,33 +4511,33 @@
       "after": null,
       "before": "{sigma_def({n},{0},{inf},{(frac({1},{2}))^n})}"
     },
-    "formula": "a series converges when a valid test, such as ratio or p-series, certifies it",
+    "formula": "ratio test L = lim_{n -> inf} |a_(n+1)/a_n| or root test L = lim_{n -> inf} root(n, |a_n|)",
     "formula_spans_en": [
       {
         "k": "math",
-        "proto": "{sigma_def({n},{1},{inf},{function({a},{n})})}"
+        "proto": "{L=lim({n},{inf},{abs({frac({function({a},{n+1})},{function({a},{n})})})})}"
       },
       {
         "k": "text",
-        "text": ", "
+        "text": " or "
       },
       {
         "k": "math",
-        "proto": "{L=lim({inf},{abs({frac({function({a},{n+1})},{function({a},{n})})})})}"
+        "proto": "{L=lim({n},{inf},{root({n},{abs({function({a},{n})})})})}"
       }
     ],
     "formula_spans_ru": [
       {
         "k": "math",
-        "proto": "{sigma_def({n},{1},{inf},{function({a},{n})})}"
+        "proto": "{L=lim({n},{inf},{abs({frac({function({a},{n+1})},{function({a},{n})})})})}"
       },
       {
         "k": "text",
-        "text": ", "
+        "text": " или "
       },
       {
         "k": "math",
-        "proto": "{L=lim({inf},{abs({frac({function({a},{n+1})},{function({a},{n})})})})}"
+        "proto": "{L=lim({n},{inf},{root({n},{abs({function({a},{n})})})})}"
       }
     ],
     "text": {
@@ -4619,17 +4635,49 @@
       "after": "{15}",
       "before": "{sigma_def({i},{1},{5},{i})}"
     },
-    "formula": "sum from k = m to n of a_k, evaluated exactly",
+    "formula": "sum from k = m to n of a_k = a(m) + a(m+1) + ... + a(n)",
     "formula_spans_en": [
       {
         "k": "math",
-        "proto": "{sigma_def({k},{m},{n},{function({a},{k})})=function({a},{m})+function({a},{m+1})+function({a},{n})}"
+        "proto": "{sigma_def({k},{m},{n},{function({a},{k})})=function({a},{m})}"
+      },
+      {
+        "k": "text",
+        "text": " + "
+      },
+      {
+        "k": "math",
+        "proto": "{function({a},{m+1})}"
+      },
+      {
+        "k": "text",
+        "text": " + … + "
+      },
+      {
+        "k": "math",
+        "proto": "{function({a},{n})}"
       }
     ],
     "formula_spans_ru": [
       {
         "k": "math",
-        "proto": "{sigma_def({k},{m},{n},{function({a},{k})})=function({a},{m})+function({a},{m+1})+function({a},{n})}"
+        "proto": "{sigma_def({k},{m},{n},{function({a},{k})})=function({a},{m})}"
+      },
+      {
+        "k": "text",
+        "text": " + "
+      },
+      {
+        "k": "math",
+        "proto": "{function({a},{m+1})}"
+      },
+      {
+        "k": "text",
+        "text": " + … + "
+      },
+      {
+        "k": "math",
+        "proto": "{function({a},{n})}"
       }
     ],
     "text": {
@@ -5006,17 +5054,73 @@
       "after": "{1+x+frac({x^2},{2})+frac({x^3},{6})}",
       "before": "{taylor({\\e^x},{x},{0},{3})}"
     },
-    "formula": "P(x) = sum over k = 0..n of f^(k)(x0)/k! * (x - x0)^k",
+    "formula": "P(x) = sum over k = 0..n of f_k/k! * (x - x0)^k where f_k is the k-th derivative at x0",
     "formula_spans_en": [
       {
         "k": "math",
-        "proto": "{function({P},{x})=sigma_def({k},{0},{n},{frac({function({f},{x_0})},{factorial({k})})*(x-x_0)^k})}"
+        "proto": "{function({P},{x})=sigma_def({k},{0},{n},{frac({f_k},{factorial({k})})*(x-x_0)^k})}"
+      },
+      {
+        "k": "text",
+        "text": " ("
+      },
+      {
+        "k": "math",
+        "proto": "{f_k}"
+      },
+      {
+        "k": "text",
+        "text": " is the "
+      },
+      {
+        "k": "math",
+        "proto": "{k}"
+      },
+      {
+        "k": "text",
+        "text": "-th derivative at "
+      },
+      {
+        "k": "math",
+        "proto": "{x_0}"
+      },
+      {
+        "k": "text",
+        "text": ")"
       }
     ],
     "formula_spans_ru": [
       {
         "k": "math",
-        "proto": "{function({P},{x})=sigma_def({k},{0},{n},{frac({function({f},{x_0})},{factorial({k})})*(x-x_0)^k})}"
+        "proto": "{function({P},{x})=sigma_def({k},{0},{n},{frac({f_k},{factorial({k})})*(x-x_0)^k})}"
+      },
+      {
+        "k": "text",
+        "text": " ("
+      },
+      {
+        "k": "math",
+        "proto": "{f_k}"
+      },
+      {
+        "k": "text",
+        "text": " — "
+      },
+      {
+        "k": "math",
+        "proto": "{k}"
+      },
+      {
+        "k": "text",
+        "text": "-я производная в "
+      },
+      {
+        "k": "math",
+        "proto": "{x_0}"
+      },
+      {
+        "k": "text",
+        "text": ")"
       }
     ],
     "text": {
@@ -5032,7 +5136,7 @@
     "formula_spans_en": [
       {
         "k": "math",
-        "proto": "{a*sin({u})+b*cos({u})=R*sin({u+phi})}"
+        "proto": "{a*sin({u})+b*cos({u})=R*sin({u+\\phi})}"
       },
       {
         "k": "text",
@@ -5046,7 +5150,7 @@
     "formula_spans_ru": [
       {
         "k": "math",
-        "proto": "{a*sin({u})+b*cos({u})=R*sin({u+phi})}"
+        "proto": "{a*sin({u})+b*cos({u})=R*sin({u+\\phi})}"
       },
       {
         "k": "text",
@@ -5342,19 +5446,19 @@
   "vector_ops_eval": {
     "example": {
       "after": "{32}",
-      "before": "{mat({mat_row({1},{2},{3})},{mat_row({4},{5},{6})})}"
+      "before": "{mat({mat_row({1},{2},{3})})*mat({mat_row({4},{5},{6})})}"
     },
-    "formula": "u . v = sum of u_i*v_i and |u| = sqrt(u . u)",
+    "formula": "u . v = sum of u_i*v_i and |u| = sqrt(u_1^2 + u_2^2 + u_3^2)",
     "formula_spans_en": [
       {
         "k": "math",
-        "proto": "{abs({u})=root2({u*u})}"
+        "proto": "{abs({u})=root2({u_1^2+u_2^2+u_3^2})}"
       }
     ],
     "formula_spans_ru": [
       {
         "k": "math",
-        "proto": "{abs({u})=root2({u*u})}"
+        "proto": "{abs({u})=root2({u_1^2+u_2^2+u_3^2})}"
       }
     ],
     "text": {

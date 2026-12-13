@@ -9,4 +9,4 @@ domain: ℝ
 status: Symbolically proved
 step 0 [Conclusion]: Solve the higher-order constant-coefficient equation | d^3/dx^3(y) - 6*d^2/dx^2(y) + 11*d/dx(y) - 6y = 0 -> y = C1*e^(3x) + C2*e^(2x) + C3*e^x
   text: Solve the higher-order constant-coefficient equation
-  summary: explicit solution: Eq(y,C1*e^3*x+C2*e^2*x+C3*e^x) (sound only)
+  summary: General solution: Eq(y,C1*e^3*x+C2*e^2*x+C3*e^x)

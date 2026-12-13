@@ -197,12 +197,21 @@ pub(crate) fn sum_step(after: Expr, rule: &'static str) -> KernelStep {
 /// Builds a derivative calculation line for function analysis.
 pub(crate) fn derivative_detail(function: &Expr, var: &SymbolId) -> Option<StepDetail> {
     let (first, _) = super::deriv_rules::differentiate(function, var).ok()?;
+    let simplified = super::poly_extract::rational_rewrite(&first, var)
+        .ok()
+        .flatten()
+        .map(|rw| rw.after)
+        .filter(|expr| expr != &first);
+    let mut chain = vec![first];
+    if let Some(s) = simplified {
+        chain.push(s);
+    }
     Some(StepDetail::Calculations(vec![CalcLine {
         kind: CalcKind::Deriv,
         lhs: None,
         var: Some(var.clone()),
         formula: Some(Expr::deriv(function.clone(), Some(var.clone()), 1)),
-        chain: vec![first],
+        chain,
         confidence: Confidence::Proved,
     }]))
 }

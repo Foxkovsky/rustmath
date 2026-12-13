@@ -50,12 +50,12 @@ fn fold_mul(items: &[Expr], depth: usize) -> Result<Option<Matrix>, Unsupported>
     let mut total = Product::Scalar(Expr::int(1));
     for item in items {
         total = match (total, cellwise(item, depth)?) {
-            (Product::Scalar(factor), Some(matrix)) => {
-                Product::Matrix(matrix_ops::scale(&factor, &matrix))
-            }
-            (Product::Matrix(left), Some(right)) => {
-                Product::Matrix(matrix_ops::multiply(&left, &right)?)
-            }
+            (Product::Scalar(factor), Some(matrix)) => Product::Matrix(if factor == Expr::int(1) {
+                matrix
+            } else {
+                matrix_ops::scale(&factor, &matrix)
+            }),
+            (Product::Matrix(left), Some(right)) => Product::Matrix(multiply_clean(&left, &right)?),
             (Product::Matrix(left), None) => Product::Matrix(matrix_ops::scale(item, &left)),
             (Product::Scalar(left), None) => Product::Scalar(Expr::mul(vec![left, item.clone()])),
         };
@@ -79,9 +79,51 @@ fn power_cells(base: &Expr, exponent: &Expr, depth: usize) -> Result<Option<Matr
     matrix_ops::square(&matrix)?;
     let mut result = matrix_ops::identity(matrix.len());
     for _ in 0..power {
-        result = matrix_ops::multiply(&result, &matrix)?;
+        result = multiply_clean(&result, &matrix)?;
     }
     Ok(Some(result))
+}
+
+fn multiply_clean(left: &Matrix, right: &Matrix) -> Result<Matrix, Unsupported> {
+    let raw = matrix_ops::multiply(left, right)?;
+    let cleaned: Matrix = raw
+        .iter()
+        .map(|row| row.iter().cloned().map(clean_cell_sum).collect())
+        .collect();
+    if cleaned.iter().flatten().any(has_visible_op) {
+        Ok(cleaned)
+    } else {
+        Ok(raw)
+    }
+}
+
+fn has_visible_op(expr: &Expr) -> bool {
+    match expr {
+        Expr::Add(terms) => terms.len() >= 2,
+        Expr::Mul(factors) => factors.iter().filter(|f| **f != Expr::int(1)).count() >= 2,
+        _ => false,
+    }
+}
+
+fn clean_cell_sum(cell: Expr) -> Expr {
+    let Expr::Add(terms) = cell else {
+        return cell;
+    };
+    let nonzero: Vec<Expr> = terms.into_iter().filter(|t| !is_zero_term(t)).collect();
+    match nonzero.len() {
+        0 => Expr::int(0),
+        1 => nonzero.into_iter().next().unwrap_or_else(|| Expr::int(0)),
+        _ => Expr::add(nonzero),
+    }
+}
+
+fn is_zero_term(expr: &Expr) -> bool {
+    match expr {
+        Expr::Int(v) => v.is_zero(),
+        Expr::Rat(v) => v.is_zero(),
+        Expr::Mul(items) => items.iter().any(is_zero_term),
+        _ => false,
+    }
 }
 
 fn as_u32(expr: &Expr) -> Option<u32> {

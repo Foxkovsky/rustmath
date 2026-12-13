@@ -322,7 +322,7 @@ fn c2_polynomial_derivatives_are_directly_canonical_without_post_canon() {
 #[test]
 fn m1_composite_derivative_fires_product_quotient_chain_rule() {
     let sol = solve(&expr("{derivation_diff({x},{x*sin({x})})}"), &Opts::new()).unwrap();
-    assert_eq!(sol.steps[0].rule.as_str(), "deriv_product_quotient_chain");
+    assert_eq!(sol.steps[0].rule.as_str(), "deriv_product");
     let basic = solve(&expr("{derivation_diff({x},{x^2})}"), &Opts::new()).unwrap();
     assert_eq!(basic.steps[0].rule.as_str(), "deriv_basic");
 }

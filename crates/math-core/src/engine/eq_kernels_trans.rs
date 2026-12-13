@@ -63,10 +63,13 @@ fn scaled_injective(current: &Expr, var: &SymbolId) -> Result<Option<KernelOutco
 }
 
 pub(super) fn log_injective(
+    current: &Expr,
     problem: &Expr,
     var: &SymbolId,
 ) -> Result<Option<KernelOutcome>, Unsupported> {
-    Ok(log_eq::log_apply_step(problem, var).map(|step| match step {
+    let step =
+        log_eq::log_apply_step(current, var).or_else(|| log_eq::log_apply_step(problem, var));
+    Ok(step.map(|step| match step {
         LogStep::Lift(after) => injective_outcome(after, InjectiveKind::LogLift),
         LogStep::SameBase(after) => injective_outcome(after, InjectiveKind::LogSameBase),
     }))
@@ -116,8 +119,8 @@ pub(super) fn final_from(
                 &discarded,
             )
         }
-        TransSolution::Roots { kept, discarded } => super::eq_kernels::with_root_checks(
-            outcome(
+        TransSolution::Roots { kept, discarded } => {
+            let base = outcome(
                 current.clone(),
                 Obligation::DomainFilter {
                     discarded: discarded.clone(),
@@ -127,13 +130,9 @@ pub(super) fn final_from(
                     completeness: super::eq_kernels::filter_completeness(current, var),
                 }),
                 discarded.clone(),
-            ),
-            problem,
-            var,
-            guards,
-            &kept,
-            &discarded,
-        ),
+            );
+            super::eq_kernels::with_root_checks(base, problem, var, guards, &kept, &discarded)
+        }
     }))
 }
 

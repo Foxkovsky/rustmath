@@ -63,6 +63,54 @@ pub fn extract_rational(expr: &Expr, var: &SymbolId) -> Result<Option<RationalFo
     }))
 }
 
+/// Combines a univariate rational expression over its polynomial LCD without
+/// cancelling common factors between numerator and denominator.
+pub fn lcd_cleared_numerator(expr: &Expr, var: &SymbolId) -> Result<Option<UniPoly>, Unsupported> {
+    if expr.node_count() > MAX_EXPR_NODES {
+        return Err(Unsupported::OutOfScope("expr_node_budget_exceeded"));
+    }
+    let Some(collected) = collect_lcd(expr, var)? else {
+        return Ok(None);
+    };
+    if collected.denom.is_zero() {
+        return Err(Unsupported::OutOfScope("division_by_zero"));
+    }
+    let Some(leading) = collected.denom.leading_coeff() else {
+        return Err(Unsupported::OutOfScope("division_by_zero"));
+    };
+    let numer = if leading.is_one() {
+        collected.numer
+    } else {
+        let inverse = leading.checked_recip().map_err(to_unsupported)?;
+        collected.numer.checked_scale(&inverse)?
+    };
+    Ok(Some(numer))
+}
+
+fn collect_lcd(expr: &Expr, var: &SymbolId) -> Result<Option<Collected>, Unsupported> {
+    let Expr::Add(items) = expr else {
+        return collect(expr, var);
+    };
+    let mut acc = Collected {
+        numer: UniPoly::zero(),
+        denom: UniPoly::one(),
+        guards: Vec::new(),
+    };
+    for item in items {
+        let Some(term) = collect_lcd(item, var)? else {
+            return Ok(None);
+        };
+        let gcd = acc.denom.checked_gcd(&term.denom)?;
+        let term_scale = term.denom.checked_div_rem(&gcd)?.0;
+        let acc_scale = acc.denom.checked_div_rem(&gcd)?.0;
+        let left = acc.numer.checked_mul(&term_scale)?;
+        let right = term.numer.checked_mul(&acc_scale)?;
+        acc.numer = left.checked_add(&right)?;
+        acc.denom = acc.denom.checked_mul(&term_scale)?;
+    }
+    Ok(Some(acc))
+}
+
 /// Renders a rational form as `numer` or `numer * denom^(-1)`.
 pub fn rational_to_expr(form: &RationalForm, var: &SymbolId) -> Expr {
     let numer = form.numer.to_expr(var);

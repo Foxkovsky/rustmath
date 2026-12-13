@@ -141,7 +141,7 @@ pub(super) fn missing_singular_failure(solution: &Solution) -> Option<VerifyFail
 }
 
 fn missing_singular_solution(problem: &Expr, steps: &[Step], ode: &OdeSolution) -> bool {
-    let Some((equation, _)) = split_equations(problem) else {
+    let Some((equation, conditions)) = split_equations(problem) else {
         return false;
     };
     for step in steps {
@@ -160,19 +160,66 @@ fn missing_singular_solution(problem: &Expr, steps: &[Step], ode: &OdeSolution) 
             return true;
         };
         for root in roots {
-            if !solves_constant(&equation, &root, dependent) {
+            if !solves_constant(&equation, &root, dependent)
+                || (ode.form == crate::ast::OdeForm::Particular
+                    && !conditions.is_empty()
+                    && !constant_satisfies_ic(&conditions, &root, dependent))
+            {
                 continue;
             }
             if !ode
                 .singular_solutions
                 .iter()
                 .any(|singular| same(singular, &root))
+                && !family_contains_constant(ode, &root, dependent)
             {
                 return true;
             }
         }
     }
     false
+}
+
+fn constant_satisfies_ic(conditions: &[Expr], root: &Expr, dependent: &SymbolId) -> bool {
+    conditions.iter().all(|cond| {
+        let Expr::Rel(crate::ast::RelOp::Eq, left, right) = cond else {
+            return true;
+        };
+        let (call, val) = match (left.as_ref(), right.as_ref()) {
+            (Expr::FuncCall { name, order, .. }, v) if name == dependent => (*order, v),
+            (v, Expr::FuncCall { name, order, .. }) if name == dependent => (*order, v),
+            _ => return true,
+        };
+        if call == 0 {
+            same(root, val)
+        } else {
+            is_zero(val)
+        }
+    })
+}
+
+fn family_contains_constant(ode: &OdeSolution, root: &Expr, dependent: &SymbolId) -> bool {
+    if !matches!(
+        ode.form,
+        crate::ast::OdeForm::Explicit | crate::ast::OdeForm::Particular
+    ) {
+        return false;
+    }
+    let Expr::Rel(crate::ast::RelOp::Eq, left, right) = &ode.relation else {
+        return false;
+    };
+    let rhs = if matches!(left.as_ref(), Expr::Symbol(s) if s == dependent) {
+        right.as_ref()
+    } else if matches!(right.as_ref(), Expr::Symbol(s) if s == dependent) {
+        left.as_ref()
+    } else {
+        return false;
+    };
+    let mut evaluated = rhs.clone();
+    for constant in &ode.constants {
+        evaluated = super::domain_check::substitute_expr(&evaluated, constant, &zero());
+    }
+    same(&evaluated, root)
 }
 
 fn solves_constant(equation: &Expr, root: &Expr, dependent: &SymbolId) -> bool {

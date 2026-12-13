@@ -1,10 +1,8 @@
 //! Shared algebra for the independent compositional ODE step checker.
 
-use crate::ast::{Expr, FuncKind, MathConst, RelOp, SymbolId};
-
 use super::m4_support::is_zero;
 use super::{diff, trig_equiv};
-
+use crate::ast::{Expr, FuncKind, MathConst, RelOp, SymbolId};
 /// Splits a problem or step into its leading equation and trailing conditions.
 pub(super) fn split_equations(expr: &Expr) -> Option<(Expr, Vec<Expr>)> {
     match expr {
@@ -45,15 +43,12 @@ pub(super) fn mul(items: Vec<Expr>) -> Expr {
 pub(super) fn pow(base: Expr, exponent: Expr) -> Expr {
     Expr::Pow(Box::new(base), Box::new(exponent))
 }
-
 /// True for arbitrary ODE integration constant symbols (`C`, `C1`, `C_1`, ...).
 pub(super) fn is_constant_symbol(name: &SymbolId) -> bool {
-    let Some(rest) = name.as_str().strip_prefix('C') else {
-        return false;
-    };
-    !rest.ends_with('_') && rest.chars().all(|ch| ch.is_ascii_digit() || ch == '_')
+    name.as_str()
+        .strip_prefix('C')
+        .is_some_and(|r| !r.ends_with('_') && r.chars().all(|c| c.is_ascii_digit() || c == '_'))
 }
-
 /// True when `expr` contains a formal derivative or prime call.
 pub(super) fn contains_deriv(expr: &Expr) -> bool {
     match expr {
@@ -236,9 +231,16 @@ fn diff_function(
     ind: &SymbolId,
     depth: usize,
 ) -> Option<Expr> {
-    let [argument] = args else {
-        return None;
-    };
+    let [argument] = args else { return None };
+    if kind == FuncKind::Ln
+        && let Expr::Func(FuncKind::Abs, inner) = argument
+        && let [inner_arg] = inner.as_slice()
+    {
+        return Some(mul(vec![
+            pow(inner_arg.clone(), Expr::int(-1)),
+            diff_depth(inner_arg, dep, ind, depth)?,
+        ]));
+    }
     let fresh = SymbolId::new("#u");
     let outer =
         diff::differentiate(&Expr::func(kind, vec![Expr::Symbol(fresh.clone())]), &fresh).ok()?;

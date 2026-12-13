@@ -259,6 +259,22 @@ fn two_roots(
         return Ok(root_set(roots));
     }
     let denominator = a.checked_scale(&Rat::from_i64(2))?;
+    if let Some(value) = discriminant.as_constant()
+        && !value.is_negative()
+        && let (Ok(Some(ns)), Ok(Some(ds))) = (
+            value.numer().checked_exact_sqrt(),
+            value.denom().checked_exact_sqrt(),
+        )
+        && let Ok(root_rat) = Rat::new(ns, ds)
+    {
+        let root_poly = MultiPoly::constant(root_rat);
+        let neg_b = b.checked_neg()?;
+        let plus = poly_ratio(&neg_b.checked_add(&root_poly)?, &denominator)?;
+        let minus = poly_ratio(&neg_b.checked_sub(&root_poly)?, &denominator)?;
+        let mut roots = vec![(plus, 1), (minus, 1)];
+        roots.sort_by(|left, right| left.0.cmp(&right.0));
+        return Ok(root_set(roots));
+    }
     let minus_b = b.checked_neg()?.to_expr();
     let root = Expr::func(FuncKind::Sqrt, vec![discriminant.to_expr()]);
     let plus = ratio_expr(

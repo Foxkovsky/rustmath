@@ -126,7 +126,14 @@ pub(crate) fn polynomial_final(
     if has_poles(&form) {
         return Ok(None);
     }
-    polynomial_outcome(current, problem, var, &form.numer, Vec::new())
+    polynomial_outcome(
+        MethodId::InequalitySignChart,
+        current,
+        problem,
+        var,
+        &form.numer,
+        Vec::new(),
+    )
 }
 
 /// Terminal rational sign-chart kernel.
@@ -165,11 +172,12 @@ pub(crate) fn build_sign_chart(
     if has_poles(&form) {
         rational_outcome(current, problem, var, &form)
     } else {
-        polynomial_outcome(current, problem, var, &form.numer, Vec::new())
+        polynomial_outcome(method, current, problem, var, &form.numer, Vec::new())
     }
 }
 
 fn polynomial_outcome(
+    method: MethodId,
     current: &Expr,
     problem: &Expr,
     var: &SymbolId,
@@ -188,7 +196,21 @@ fn polynomial_outcome(
     )?;
     let chart_guards = guards.clone();
     let result = with_critical_points(finish(current, var, intervals, guards)?, &critical)?;
-    m2_sign_chart::attach(result, problem, var, op, chart_points, &chart_guards)
+    let (chart_expr, chart_op) = if method == MethodId::InequalityLinear
+        && let Some((cur_op, _, _)) = relation(current)
+    {
+        (current, cur_op)
+    } else {
+        (problem, op)
+    };
+    m2_sign_chart::attach(
+        result,
+        chart_expr,
+        var,
+        chart_op,
+        chart_points,
+        &chart_guards,
+    )
 }
 
 fn rational_outcome(

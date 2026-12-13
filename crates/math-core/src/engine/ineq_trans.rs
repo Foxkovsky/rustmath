@@ -197,7 +197,8 @@ fn radical(
     let Some(rhs) = UniPoly::from_expr(other, var)? else {
         return Ok(None);
     };
-    let mut critical = roots_of(&inner)?;
+    let domain_roots = roots_of(&inner)?;
+    let mut critical = domain_roots.clone();
     critical.extend(roots_of(&rhs)?);
     let squared = Expr::add(vec![
         radicand.clone(),
@@ -206,14 +207,24 @@ fn radical(
     let Some(shifted) = UniPoly::from_expr(&squared, var)? else {
         return Ok(None);
     };
-    critical.extend(roots_of(&shifted)?);
+    let shifted_roots = roots_of(&shifted)?;
+    critical.extend(shifted_roots.iter().cloned());
     let critical = sorted_roots(critical)?;
     let intervals = intervals_from_checks(
         &critical,
         |point| radical_holds(op, &inner, &rhs, point),
         |point| radical_holds(op, &inner, &rhs, point),
     )?;
-    let chart_points = super::m2_sign_chart::points_of(critical.iter().cloned());
+    // Keep only domain endpoints and true zeros of sqrt(radicand) - other on the chart.
+    let mut chart_roots = domain_roots;
+    for root in shifted_roots {
+        if inner.eval_surd(&root)?.sign_real()? != Ordering::Less
+            && rhs.eval_surd(&root)?.sign_real()? != Ordering::Less
+        {
+            chart_roots.push(root);
+        }
+    }
+    let chart_points = super::m2_sign_chart::points_of(sorted_roots(chart_roots)?);
     let chart_guards = vec![Constraint::non_negative(radicand.clone())];
     let result = finish(current, var, intervals, chart_guards.clone())?;
     super::m2_sign_chart::attach(

@@ -10,7 +10,7 @@ use crate::canon::canon;
 
 use super::integrate;
 use super::kernels::KernelStep;
-use super::m4_ode_support::{kernel, kernel_with_detail, log_without_abs, wrap};
+use super::m4_ode_support::{kernel, kernel_with_detail, wrap};
 use super::ode::{self, OdeProblem};
 use super::{ode_first, ode_ivp};
 
@@ -126,12 +126,10 @@ pub(super) fn trace(
 ) -> Result<Option<Vec<KernelStep>>, Unsupported> {
     let x = &problem.independent;
     let y = &problem.dependent;
-    let Some(lhs) = integrate::basic(&sep.dep_integrand, y, 0)?.map(|e| log_without_abs(&e, y))
-    else {
+    let Some(lhs) = integrate::basic(&sep.dep_integrand, y, 0)? else {
         return Ok(None);
     };
-    let Some(rhs) = integrate::basic(&sep.indep_integrand, x, 0)?.map(|e| log_without_abs(&e, x))
-    else {
+    let Some(rhs) = integrate::basic(&sep.indep_integrand, x, 0)? else {
         return Ok(None);
     };
     let detail = StepDetail::Calculations(vec![

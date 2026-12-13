@@ -257,16 +257,20 @@ fn solve_kernel(problem: &Expr) -> Result<Option<KernelOutcome>, Unsupported> {
             "conic_classify_canonical",
         ));
     }
+    let mut final_eq = props.canonical_eq.clone();
     if let Some((coeffs, x, y)) = &parsed
         && let Some(completed) = super::m4_series_conic_steps::completed_square_eq(coeffs, x, y)
         && distinct(&completed, problem)
         && super::m4_series_conic_steps::same_residual(problem, &completed)
     {
-        steps.push(algebra_step(
+        final_eq = completed.clone();
+        let mut step = algebra_step(
             completed,
             calculations(vec![props.canonical_eq.clone()]),
             "conic_classify_canonical",
-        ));
+        );
+        step.detail = None;
+        steps.push(step);
     } else if distinct(&props.canonical_eq, problem)
         && super::m4_series_conic_steps::same_residual(problem, &props.canonical_eq)
     {
@@ -279,7 +283,7 @@ fn solve_kernel(problem: &Expr) -> Result<Option<KernelOutcome>, Unsupported> {
         steps.push(step);
     }
     let mut last = conclusion(
-        props.canonical_eq.clone(),
+        final_eq,
         Obligation::ConicCheck,
         None,
         "conic_classify_canonical",

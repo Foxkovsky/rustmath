@@ -96,15 +96,19 @@ pub(crate) fn filter_domain_roots(
     match method {
         MethodId::RationalEqStandard => rational_final(current, problem, var),
         MethodId::RadicalEqIsolateSquare => radical_final(current, problem, var),
-        MethodId::ExponentialEqStandard => final_from(
+        MethodId::ExponentialEqStandard => Ok(final_from(
             current,
             problem,
             var,
             &guards,
             transcendental_eq::exp_solution,
-        ),
+        )?
+        .map(|res| m2_radical_steps::with_reduced_subproof(res, current, var))),
         MethodId::LogarithmicEqStandard => {
-            final_from(current, problem, var, &guards, log_eq::log_solution)
+            Ok(
+                final_from(current, problem, var, &guards, log_eq::log_solution)?
+                    .map(|res| m2_radical_steps::with_reduced_subproof(res, current, var)),
+            )
         }
         MethodId::AbsoluteEqSplit => {
             final_from(current, problem, var, &guards, abs_eq::abs_solution)
@@ -133,7 +137,7 @@ pub(crate) fn apply_injective(
     match method {
         MethodId::HigherPolyRationalRoots => higher_poly_injective(problem, target),
         MethodId::ExponentialEqStandard => exp_injective(current, problem, var),
-        MethodId::LogarithmicEqStandard => log_injective(problem, var),
+        MethodId::LogarithmicEqStandard => log_injective(current, problem, var),
         _ => Ok(None),
     }
 }

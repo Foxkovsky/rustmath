@@ -464,8 +464,8 @@
   "int_definite": {
     "arity": 0,
     "templates": {
-      "default": "Apply the fundamental theorem of calculus",
-      "ru": "Применим основную теорему анализа"
+      "default": "Evaluate the antiderivative at the limits",
+      "ru": "Вычислим приращение первообразной на пределах интегрирования"
     }
   },
   "int_eval_bar": {
@@ -513,8 +513,8 @@
   "integrate_ftc_bar": {
     "arity": 0,
     "templates": {
-      "default": "Rewrite with the fundamental theorem",
-      "ru": "Перепишем по основной теореме"
+      "default": "Find the antiderivative and write with integration limits",
+      "ru": "Найдём первообразную и запишем подстановку пределов"
     }
   },
   "integrate_linearity": {
@@ -1213,8 +1213,8 @@
   "matrix_eigen_charpoly": {
     "arity": 0,
     "templates": {
-      "default": "Form the characteristic equation [[{det({A-lambda*I})=0}]]",
-      "ru": "Составим характеристическое уравнение [[{det({A-lambda*I})=0}]]"
+      "default": "Form the characteristic equation [[{det({A-\\lambda*I})=0}]]",
+      "ru": "Составим характеристическое уравнение [[{det({A-\\lambda*I})=0}]]"
     }
   },
   "matrix_eigen_eval": {

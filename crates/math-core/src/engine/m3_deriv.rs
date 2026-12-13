@@ -47,22 +47,22 @@ fn first_order(body: &Expr, var: &SymbolId, canonical: bool) -> Result<FirstOrde
     let final_after = if canonical { canon(&raw)? } else { raw };
     super::deriv::structural_guards(&final_after, &mut guards);
     let shape = deriv_rule_shape(body, var).unwrap_or_else(|| final_after.clone());
-    let final_step = kernel_step(
+    let mut final_step = kernel_step(
         final_after.clone(),
         Obligation::DerivativeCheck,
         vec![shape],
         log_differentiation_detail(body, var),
     );
     let expanded = expansion(body, var);
-    if let Some(value) = &expanded {
+    if let Some((value, _)) = &expanded {
         super::deriv::structural_guards(value, &mut guards);
     }
     let steps = match expanded {
-        Some(value) if !same_visible(&value, &final_after) => {
-            vec![
-                kernel_step(value, Obligation::DerivStep, Vec::new(), None),
-                final_step,
-            ]
+        Some((value, exp_rule)) if !same_visible(&value, &final_after) => {
+            let mut first = kernel_step(value, Obligation::DerivStep, Vec::new(), None);
+            first.rule = Some(exp_rule);
+            final_step.rule = Some("deriv_table");
+            vec![first, final_step]
         }
         _ => vec![final_step],
     };
@@ -185,19 +185,20 @@ fn log_differentiation_detail(body: &Expr, var: &SymbolId) -> Option<StepDetail>
     })))
 }
 
-fn expansion(expr: &Expr, var: &SymbolId) -> Option<Expr> {
+fn expansion(expr: &Expr, var: &SymbolId) -> Option<(Expr, &'static str)> {
     match expr {
-        Expr::Add(items) if items.len() >= 2 => Some(Expr::add(
-            items.iter().map(|item| deriv_of(item, var)).collect(),
+        Expr::Add(items) if items.len() >= 2 => Some((
+            Expr::add(items.iter().map(|item| deriv_of(item, var)).collect()),
+            "deriv_sum",
         )),
         Expr::Mul(items) => mul_expansion(items, var),
-        Expr::Pow(base, exponent) => pow_expansion(base, exponent, var),
-        Expr::Func(kind, args) => func_expansion(*kind, args, var),
+        Expr::Pow(base, exponent) => pow_expansion(base, exponent, var).map(|e| (e, "deriv_chain")),
+        Expr::Func(kind, args) => func_expansion(*kind, args, var).map(|e| (e, "deriv_chain")),
         _ => None,
     }
 }
 
-fn mul_expansion(items: &[Expr], var: &SymbolId) -> Option<Expr> {
+fn mul_expansion(items: &[Expr], var: &SymbolId) -> Option<(Expr, &'static str)> {
     let mut reciprocal = None;
     let mut dependent = 0;
     for (index, item) in items.iter().enumerate() {
@@ -216,8 +217,15 @@ fn mul_expansion(items: &[Expr], var: &SymbolId) -> Option<Expr> {
         }
     }
     match reciprocal {
-        Some(index) => quotient_expansion(items, var, index),
-        None => product_expansion(items, var, dependent),
+        Some(index) => quotient_expansion(items, var, index).map(|e| (e, "deriv_quotient")),
+        None => {
+            let rule = if dependent <= 1 {
+                "deriv_table"
+            } else {
+                "deriv_product"
+            };
+            product_expansion(items, var, dependent).map(|e| (e, rule))
+        }
     }
 }
 

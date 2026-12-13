@@ -9,8 +9,8 @@ domain: ℝ; x + 1 >= 0
 status: Symbolically proved
 step 0 [Conclusion]: Collect the domain restrictions | sqrt(x + 1) = x - 1 -> sqrt(x + 1) = x - 1
   text: Collect the domain restrictions
-  summary: Ge(x+1,0)
-  guard: Ge(x+1,0)
+  summary: Ge(x,Neg(1))
+  guard: Ge(x+1,0) [Ge(x,Neg(1))]
 step 1 [Transform]: Raise both sides to a power | sqrt(x + 1) = x - 1 -> -x^2 + 3x = 0
   text: Raise both sides to a power
   step 0 [Transform]: Isolate the radical and square both sides | sqrt(x + 1) = x - 1 -> x + 1 = (x - 1)^2

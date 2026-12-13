@@ -9,9 +9,9 @@ domain: ℝ; x >= 0; 2x - 1 >= 0
 status: Symbolically proved
 step 0 [Conclusion]: Collect the domain restrictions | sqrt(3)*sqrt(x) + sqrt(2x - 1) = 9 -> sqrt(3)*sqrt(x) + sqrt(2x - 1) = 9
   text: Collect the domain restrictions
-  summary: Ge(x,0), Ge(2*x+Neg(1),0)
+  summary: Ge(x,0), Ge(x,1/2)
   guard: Ge(x,0)
-  guard: Ge(2*x+Neg(1),0)
+  guard: Ge(2*x+Neg(1),0) [Ge(x,1/2)]
 step 1 [Transform]: Isolate the radical | sqrt(3)*sqrt(x) + sqrt(2x - 1) = 9 -> sqrt(2x - 1) = -sqrt(3)*sqrt(x) + 9
   text: Isolate the radical
 step 2 [Transform]: Raise both sides to a power | sqrt(2x - 1) = -sqrt(3)*sqrt(x) + 9 -> x^2 - 808x + 6724 = 0

@@ -9,4 +9,4 @@ domain: ℝ
 status: Символически доказано
 step 0 [Conclusion]: Решим эквидистанционное уравнение | x^2*d^2/dx^2(y) + x*d/dx(y) + y = 0 -> y = C1*cos(ln(x)) + C2*sin(ln(x))
   text: Решим эквидистанционное уравнение
-  summary: явное решение: Eq(y,C1*cos(ln(x))+C2*sin(ln(x))) (частичное)
+  summary: Общее решение: Eq(y,C1*cos(ln(x))+C2*sin(ln(x)))

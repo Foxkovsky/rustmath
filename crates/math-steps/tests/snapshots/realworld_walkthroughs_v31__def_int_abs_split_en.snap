@@ -14,7 +14,7 @@ step 0 [Conclusion]: Find the antiderivative and interior zeros | integral(abs(x
     step 0 [Conclusion]: Use a table integral | integral(x - 1, x) -> (1/2)*x^2 - x
       text: Use a table integral
       summary: x^2/2+Neg(x)+C
-step 1 [Conclusion]: Apply the fundamental theorem of calculus | integral(abs(x - 1), x, 0, 2) -> 1
-  text: Apply the fundamental theorem of calculus
+step 1 [Conclusion]: Evaluate the antiderivative at the limits | integral(abs(x - 1), x, 0, 2) -> 1
+  text: Evaluate the antiderivative at the limits
   summary: 1
   calc: 1/2+1/2 = 1

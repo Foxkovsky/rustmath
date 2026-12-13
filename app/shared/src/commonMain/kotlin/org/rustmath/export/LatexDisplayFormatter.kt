@@ -65,7 +65,14 @@ internal object LatexDisplayFormatter {
             "inf", "∞" -> "\\infty"
             else -> escape(kind.text)
         }
+        AtomKindDto.SYMBOL -> formatSymbol(kind.text)
         else -> kind.text
+    }
+
+    private fun formatSymbol(text: String): String = when {
+        text in GREEK_SYMBOLS -> "\\$text"
+        text.length >= 2 && text[0] == 'C' && text.drop(1).all { it.isDigit() } -> "C_{${text.drop(1)}}"
+        else -> text
     }
 
     private fun unary(kind: DisplayNodeKindDto.Unary, locale: LocaleDto): String = when (kind.op) {
@@ -77,11 +84,16 @@ internal object LatexDisplayFormatter {
     }
 
     private fun mul(factors: List<DisplayNodeDto>, locale: LocaleDto): String = buildString {
+        val isCrossProduct = factors.size == 2 &&
+            isColumnVector3(factors[0].node) &&
+            isColumnVector3(factors[1].node)
         factors.forEachIndexed { idx, factor ->
             if (idx > 0) {
                 val prev = factors[idx - 1].node
                 val cur = factor.node
-                if (needsMulDot(prev, cur)) {
+                if (isCrossProduct) {
+                    append(" \\times ")
+                } else if (needsMulDot(prev, cur)) {
                     append(" \\cdot ")
                 } else if (prev is DisplayNodeKindDto.Atom && prev.kind == AtomKindDto.NUMBER &&
                     (cur is DisplayNodeKindDto.Atom || cur is DisplayNodeKindDto.Pow)
@@ -94,6 +106,11 @@ internal object LatexDisplayFormatter {
             append(node(factor, locale))
         }
     }
+
+    private fun isColumnVector3(kind: DisplayNodeKindDto): Boolean =
+        kind is DisplayNodeKindDto.Matrix &&
+            kind.rows.size == 3 &&
+            kind.rows.all { it.size == 1 }
 
     private fun needsMulDot(prev: DisplayNodeKindDto, next: DisplayNodeKindDto): Boolean {
         val nextIsNum = when (next) {
@@ -149,7 +166,12 @@ internal object LatexDisplayFormatter {
             "\\frac{d^{$order}}{d $variable^{$order}}"
         }
         val bodyTex = node(kind.body, locale)
-        val wrapped = if (kind.body.node is DisplayNodeKindDto.Add || kind.body.node is DisplayNodeKindDto.Rel) {
+        val wrapped = if (
+            kind.body.node is DisplayNodeKindDto.Add ||
+            kind.body.node is DisplayNodeKindDto.Rel ||
+            kind.body.node is DisplayNodeKindDto.Unary ||
+            kind.body.node is DisplayNodeKindDto.Mul
+        ) {
             "\\left($bodyTex\\right)"
         } else {
             bodyTex
@@ -163,14 +185,26 @@ internal object LatexDisplayFormatter {
             LimitDirDto.RIGHT -> "^{+}"
             LimitDirDto.BOTH -> ""
         }
-        return "\\lim_{${kind.variable ?: "x"} \\to ${node(kind.point, locale)}$mark} ${node(kind.body, locale)}"
+        val bodyTex = node(kind.body, locale)
+        val wrapped = if (kind.body.node is DisplayNodeKindDto.Add || kind.body.node is DisplayNodeKindDto.Rel) {
+            "\\left($bodyTex\\right)"
+        } else {
+            bodyTex
+        }
+        return "\\lim_{${kind.variable ?: "x"} \\to ${node(kind.point, locale)}$mark} $wrapped"
     }
 
     private fun integral(kind: DisplayNodeKindDto.Integral, locale: LocaleDto): String {
         val lower = kind.lower?.let { "_{${node(it, locale)}}" }.orEmpty()
         val upper = kind.upper?.let { "^{${node(it, locale)}}" }.orEmpty()
         val differential = kind.variable?.let { "\\,d$it" }.orEmpty()
-        return "\\int$lower$upper ${node(kind.body, locale)}$differential"
+        val bodyTex = node(kind.body, locale)
+        val wrapped = if (kind.body.node is DisplayNodeKindDto.Add || kind.body.node is DisplayNodeKindDto.Rel) {
+            "\\left($bodyTex\\right)"
+        } else {
+            bodyTex
+        }
+        return "\\int$lower$upper $wrapped$differential"
     }
 
     private fun matrix(kind: DisplayNodeKindDto.Matrix, locale: LocaleDto): String {
@@ -224,6 +258,11 @@ internal object LatexDisplayFormatter {
         RelOpDto.GT -> ">"
         RelOpDto.GE -> "\\ge"
     }
+
+    private val GREEK_SYMBOLS = setOf(
+        "alpha", "beta", "gamma", "delta", "epsilon", "theta",
+        "lambda", "mu", "sigma", "omega", "phi", "psi", "rho", "tau",
+    )
 
     private val ESCAPES = mapOf(
         '\\' to "\\textbackslash{}",

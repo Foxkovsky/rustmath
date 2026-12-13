@@ -10,8 +10,8 @@ status: Symbolically proved
 step 0 [Transform]: Divide numerator and denominator by the highest power | lim((2*x^2 + 1)/(x^2 + 3), x->inf) -> lim((1/x^2 + 2)/(3/x^2 + 1), x->inf)
   text: Divide numerator and denominator by the highest power
   calc: lim_{x->inf}(2*x^2+1/x^2+3)
-step 1 [Conclusion]: Simplify the limit expression algebraically | lim((1/x^2 + 2)/(3/x^2 + 1), x->inf) -> 2
-  text: Simplify the limit expression algebraically
+step 1 [Conclusion]: Evaluate the limit at infinity | lim((1/x^2 + 2)/(3/x^2 + 1), x->inf) -> 2
+  text: Evaluate the limit at infinity
   summary: 2
 
 alternative: Evaluate the limit with L'Hopital's rule
@@ -21,6 +21,6 @@ step 0 [Transform]: Apply L'Hopital's rule | lim((2*x^2 + 1)/(x^2 + 3), x->inf) 
   calc: lim_{x->inf}(2*x^2+1/x^2+3)
 step 1 [Transform]: Apply L'Hopital's rule | lim(4x/(2x), x->inf) -> lim(2, x->inf)
   text: Apply L'Hopital's rule
-step 2 [Conclusion]: Apply L'Hopital's rule | lim(2, x->inf) -> 2
-  text: Apply L'Hopital's rule
+step 2 [Conclusion]: Evaluate the limit at infinity | lim(2, x->inf) -> 2
+  text: Evaluate the limit at infinity
   summary: 2

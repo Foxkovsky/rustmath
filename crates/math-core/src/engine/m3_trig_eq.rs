@@ -103,11 +103,13 @@ pub(crate) fn solve_equation(
         Some(answer),
         Vec::new(),
     );
-    if let TrigEqForm::Quadratic { argument, .. } = &form
-        && let Some(detail) = substitution_detail(current, argument)
+    if let TrigEqForm::Quadratic { func, argument, .. } = &form
+        && let Some(detail) =
+            substitution_detail(current, &Expr::func(*func, vec![argument.clone()]))
     {
         result.step.detail = Some(detail);
     }
+    result.guards = trig_domain_guards(problem);
     Ok(Some(result))
 }
 
@@ -412,4 +414,43 @@ fn no_solution(current: &Expr) -> KernelOutcome {
 
 fn zero() -> QuadSurd {
     QuadSurd::from_rat(&Rat::zero())
+}
+
+fn trig_domain_guards(expr: &Expr) -> Vec<crate::ast::Constraint> {
+    let mut guards = Vec::new();
+    collect_trig_guards(expr, &mut guards);
+    guards
+}
+
+fn collect_trig_guards(expr: &Expr, out: &mut Vec<crate::ast::Constraint>) {
+    match expr {
+        Expr::Func(FuncKind::Tan, args) if args.len() == 1 => {
+            let guard = crate::ast::Constraint::non_zero(Expr::func(FuncKind::Cos, args.clone()));
+            if !out.contains(&guard) {
+                out.push(guard);
+            }
+            collect_trig_guards(&args[0], out);
+        }
+        Expr::Func(FuncKind::Cot, args) if args.len() == 1 => {
+            let guard = crate::ast::Constraint::non_zero(Expr::func(FuncKind::Sin, args.clone()));
+            if !out.contains(&guard) {
+                out.push(guard);
+            }
+            collect_trig_guards(&args[0], out);
+        }
+        Expr::Add(items) | Expr::Mul(items) | Expr::System(items) | Expr::Func(_, items) => {
+            for item in items {
+                collect_trig_guards(item, out);
+            }
+        }
+        Expr::Pow(base, exp) => {
+            collect_trig_guards(base, out);
+            collect_trig_guards(exp, out);
+        }
+        Expr::Rel(_, left, right) => {
+            collect_trig_guards(left, out);
+            collect_trig_guards(right, out);
+        }
+        _ => {}
+    }
 }

@@ -1,9 +1,8 @@
 //! Absolute-value equation case splitting for the M2 engine.
 
 use crate::ast::{
-    Answer, Bound, BranchConnector, CaseItem, CaseSplitKind, Completeness, Condition, Confidence,
-    Domain, Endpoint, Expr, FuncKind, Interval, MethodId, Obligation, RelOp, Root, RuleId, Step,
-    StepDetail, SubProof, SubProofRole, SymbolId, Unsupported,
+    Answer, Bound, BranchConnector, CaseItem, CaseSplitKind, Condition, Confidence, Endpoint, Expr,
+    FuncKind, Interval, RelOp, Root, StepDetail, SubProof, SubProofRole, SymbolId, Unsupported,
 };
 use crate::canon::interval::coalesce_intervals;
 use crate::canon::surd::QuadSurd;
@@ -421,51 +420,29 @@ pub(crate) fn split_items(problem: &Expr, var: &SymbolId) -> Option<Vec<CaseItem
 fn split_branch(inner: &Expr, target: &Expr, var: &SymbolId) -> Option<CaseItem> {
     let residual = difference(inner, target);
     let poly = alg_eq::expression_root_unipoly(&residual, var).ok()??;
-    if poly.is_zero() {
-        return None;
-    }
-    let degree = poly.degree()?;
-    if !(1..=2).contains(&degree) {
-        return None;
-    }
-    let extraction = alg_eq::real_roots(&poly).ok()?;
-    if extraction.unresolved_real {
-        return None;
-    }
-    let roots: Vec<Root> = extraction
-        .roots
-        .into_iter()
-        .map(|(expr, multiplicity)| Root { expr, multiplicity })
-        .collect();
-    if roots.is_empty() {
+    if poly.is_zero() || !(1..=2).contains(&poly.degree()?) {
         return None;
     }
     let problem = Expr::rel(RelOp::Eq, inner.clone(), target.clone());
-    let answer = Answer::RootSet {
-        roots,
-        completeness: Completeness::Complete,
-    };
-    let step = Step::conclusion(
-        RuleId::new("abs_branch_root"),
-        problem.clone(),
-        problem.clone(),
-        Obligation::RootIsolation {
-            degree: u8::try_from(degree).ok()?,
-        },
-        Confidence::Proved,
-        Vec::new(),
-    );
+    let opts = crate::ast::Opts::new().with_target_var(var.clone());
+    let solved = super::solve(&problem, &opts).ok()?;
+    if solved.confidence != Confidence::Proved
+        || !matches!(&solved.answer, Answer::RootSet { .. })
+        || solved.steps.is_empty()
+    {
+        return None;
+    }
     Some(CaseItem::Branch {
         guard: None,
         subproof: Box::new(SubProof {
             role: SubProofRole::ReducedEquation,
-            problem,
-            method: MethodId::AbsoluteEqSplit,
+            problem: solved.problem,
+            method: solved.method,
             target_vars: vec![var.clone()],
-            domain: Domain::real(),
-            steps: vec![step],
-            answer,
-            confidence: Confidence::Proved,
+            domain: solved.domain,
+            steps: solved.steps,
+            answer: solved.answer,
+            confidence: solved.confidence,
         }),
     })
 }

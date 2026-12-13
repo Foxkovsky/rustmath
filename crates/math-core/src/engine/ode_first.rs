@@ -235,7 +235,12 @@ fn separable(slope: &Expr, problem: &OdeProblem) -> Result<Option<OdeSolution>, 
         let q = Expr::mul(vec![f, b]);
         if let Some(rhs) = linear_rhs(&p, &q, x)? {
             let roots = ode_ivp::flatten_negative_powers(&g);
-            let singular: Vec<Expr> = ode::solve_for_symbol(&roots, y).into_iter().collect();
+            let zero_branch =
+                canon(&ode::substitute(&rhs, &ode_ivp::constant(), &Expr::int(0))).ok();
+            let singular: Vec<Expr> = ode::solve_for_symbol(&roots, y)
+                .into_iter()
+                .filter(|root| zero_branch.as_ref() != Some(root))
+                .collect();
             return Ok(Some(ode_ivp::separated_solution(problem, rhs, singular)));
         }
         return Ok(None);

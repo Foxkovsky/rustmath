@@ -7,12 +7,12 @@ method: Вычислим определённый интеграл
 answer: 0
 domain: ℝ
 status: Символически доказано
-step 0 [Transform]: Перепишем по основной теореме | integral(2*cos(x), x, 0, pi) -> evalbar(2*sin(x), x, 0, pi)
-  text: Перепишем по основной теореме
+step 0 [Transform]: Найдём первообразную и запишем подстановку пределов | integral(2*cos(x), x, 0, pi) -> evalbar(2*sin(x), x, 0, pi)
+  text: Найдём первообразную и запишем подстановку пределов
   subproof: integral(2*cos(x)) dx | Проинтегрируем по таблице | 2*sin(x)+C
     step 0 [Conclusion]: Используем табличный интеграл | integral(2*cos(x), x) -> 2*sin(x)
       text: Используем табличный интеграл
       summary: 2*sin(x)+C
-step 1 [Conclusion]: Применим основную теорему анализа | evalbar(2*sin(x), x, 0, pi) -> 0
-  text: Применим основную теорему анализа
+step 1 [Conclusion]: Вычислим приращение первообразной на пределах интегрирования | evalbar(2*sin(x), x, 0, pi) -> 0
+  text: Вычислим приращение первообразной на пределах интегрирования
   summary: 0

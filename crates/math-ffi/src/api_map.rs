@@ -26,11 +26,19 @@ pub(crate) fn map_didactic(
 ) -> SolveResponse {
     let theory_cards = map_theory_cards(&didactic.theory_cards, request.locale);
     let steps = map_steps(&didactic.steps, request.locale, &theory_cards);
+    let hide_constant_domain = solution.method == math_core::MethodId::ConicClassify
+        || (solution.problem.free_symbols().is_empty() && solution.domain.constraints.is_empty());
+    let (domain, domain_spans) = if hide_constant_domain {
+        (String::new(), Vec::new())
+    } else {
+        (didactic.domain, didactic.domain_spans)
+    };
     let alternatives = map_alternatives(
         &solution.alternatives,
         &didactic.alternatives,
         request.locale,
         &theory_cards,
+        hide_constant_domain,
     );
     let branches = map_branches(&didactic.branches, request.locale, &theory_cards);
     let alternative_forms = crate::alt_forms::alternative_forms(&solution.answer, &didactic.answer);
@@ -49,8 +57,8 @@ pub(crate) fn map_didactic(
         answer: didactic.answer,
         alternative_forms,
         alternative_form_spans,
-        domain: didactic.domain,
-        domain_spans: didactic.domain_spans,
+        domain,
+        domain_spans,
         steps,
         alternatives,
         verify: VerifySummaryDto {
@@ -191,6 +199,7 @@ fn map_alternatives(
     cards: &[AlternativeCard],
     locale: LocaleDto,
     theory_cards: &BTreeMap<String, TheoryCardDto>,
+    hide_constant_domain: bool,
 ) -> Vec<AlternativeDto> {
     cards
         .iter()
@@ -214,8 +223,16 @@ fn map_alternatives(
                 alternative_forms,
                 alternative_form_spans,
                 answer_spans: card.answer_spans.clone(),
-                domain: card.domain.clone(),
-                domain_spans: card.domain_spans.clone(),
+                domain: if hide_constant_domain {
+                    String::new()
+                } else {
+                    card.domain.clone()
+                },
+                domain_spans: if hide_constant_domain {
+                    Vec::new()
+                } else {
+                    card.domain_spans.clone()
+                },
                 verified: card.verified,
                 confidence: confidence_label(Some(card.confidence)),
                 confidence_label: card.confidence_label.clone(),

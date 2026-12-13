@@ -9,9 +9,9 @@ domain: ℝ; x >= 0; 2x - 1 >= 0
 status: Символически доказано
 step 0 [Conclusion]: Соберём ограничения области определения | sqrt(3)*sqrt(x) + sqrt(2x - 1) = 9 -> sqrt(3)*sqrt(x) + sqrt(2x - 1) = 9
   text: Соберём ограничения области определения
-  summary: Ge(x,0), Ge(2*x+Neg(1),0)
+  summary: Ge(x,0), Ge(x,1/2)
   guard: Ge(x,0)
-  guard: Ge(2*x+Neg(1),0)
+  guard: Ge(2*x+Neg(1),0) [Ge(x,1/2)]
 step 1 [Transform]: Выделим корень | sqrt(3)*sqrt(x) + sqrt(2x - 1) = 9 -> sqrt(2x - 1) = -sqrt(3)*sqrt(x) + 9
   text: Выделим корень
 step 2 [Transform]: Возведём обе части в степень | sqrt(2x - 1) = -sqrt(3)*sqrt(x) + 9 -> x^2 - 808x + 6724 = 0

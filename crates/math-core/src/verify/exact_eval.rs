@@ -204,6 +204,14 @@ fn eval_function(
                 .checked_div(&QuadSurd::from_rat(&Rat::from_i64(100)))
                 .ok()
         }
+        FuncKind::Factorial if args.len() == 1 => {
+            let n = as_int(&args[0]).and_then(Int::to_i64)?;
+            if !(0..=20).contains(&n) {
+                return None;
+            }
+            let fact = (1..=n).try_fold(1i64, i64::checked_mul)?;
+            Some(QuadSurd::from_rat(&Rat::from_i64(fact)))
+        }
         _ => None,
     }
 }

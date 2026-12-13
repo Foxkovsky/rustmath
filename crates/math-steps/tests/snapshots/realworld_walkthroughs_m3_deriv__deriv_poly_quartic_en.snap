@@ -7,8 +7,8 @@ method: Differentiate the expression
 answer: 12*x^3 - 2x
 domain: ℝ
 status: Symbolically proved
-step 0 [Transform]: Apply the power rule | d/dx(3*x^4 - x^2 + 5) -> d/dx(5) + d/dx(-x^2) + d/dx(3*x^4)
-  text: Apply the power rule
-step 1 [Conclusion]: Apply the power rule | d/dx(5) + d/dx(-x^2) + d/dx(3*x^4) -> 12*x^3 - 2x
-  text: Apply the power rule
+step 0 [Transform]: Differentiate the sum term by term | d/dx(3*x^4 - x^2 + 5) -> d/dx(5) + d/dx(-x^2) + d/dx(3*x^4)
+  text: Differentiate the sum term by term
+step 1 [Conclusion]: Use a derivative table entry | d/dx(5) + d/dx(-x^2) + d/dx(3*x^4) -> 12*x^3 - 2x
+  text: Use a derivative table entry
   summary: 12*x^3+Neg(2*x)

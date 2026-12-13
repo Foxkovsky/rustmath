@@ -11,8 +11,8 @@ step 0 [Conclusion]: Найдём радиус и интервал сходим�
   text: Найдём радиус и интервал сходимости
   summary: sum_{n=0}^{inf}(x^n)
   subproof: lim_{n->inf}(1) | Вычислим предел напрямую | 1
-    step 0 [Conclusion]: Подставим точку предела | lim(1, n->inf) -> 1
-      text: Подставим точку предела
+    step 0 [Conclusion]: Вычислим предел на бесконечности | lim(1, n->inf) -> 1
+      text: Вычислим предел на бесконечности
       summary: 1
   calc: lim_{n->inf}(1) = 1
 step 1 [Conclusion]: Найдём радиус и интервал сходимости | sum(x^n, n, 0, inf) -> sum(x^n, n, 0, inf)

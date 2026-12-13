@@ -4,7 +4,8 @@
 //! returns only steps whose obligations the compositional verifier can replay.
 
 use crate::ast::{
-    Expr, FuncKind, Obligation, OdeForm, OdeSolution, OdeStepKind, RelOp, SymbolId, Unsupported,
+    Expr, FuncKind, Obligation, OdeForm, OdeSolution, OdeStepKind, RelOp, StepDetail, SymbolId,
+    Unsupported,
 };
 use crate::canon::canon;
 use crate::num::Rat;
@@ -12,8 +13,8 @@ use crate::num::Rat;
 use super::integrate;
 use super::kernels::KernelStep;
 use super::m4_ode_support::{
-    derivative, equation, homogeneous_difference, integrating_factor_pair, kernel,
-    linear_parameters, log_without_abs, push_normalize, wrap,
+    self, derivative, equation, homogeneous_difference, integrating_factor_pair, kernel,
+    kernel_with_detail, linear_parameters, log_without_abs, push_normalize, wrap,
 };
 use super::ode::{self, OdeProblem};
 use super::ode_first::{self, FirstClass};
@@ -112,7 +113,8 @@ fn separable_steps(
         Expr::mul(vec![Expr::int(-1), f.clone()]),
     ]);
     if g != Expr::int(1) {
-        steps.push(kernel(
+        let guard_detail = separator_guard_detail(solution, &g);
+        steps.push(kernel_with_detail(
             rule,
             wrap(problem, equation(separated)),
             Obligation::OdeStep {
@@ -120,12 +122,11 @@ fn separable_steps(
                 independent: problem.independent.clone(),
                 kind: OdeStepKind::Separate { divisor: g },
             },
+            guard_detail,
         ));
     }
-    let left_eval = integrate::basic(&inv_g, &problem.dependent, 0)?
-        .map(|expr| log_without_abs(&expr, &problem.dependent));
-    let right_eval = integrate::basic(&f, &problem.independent, 0)?
-        .map(|expr| log_without_abs(&expr, &problem.independent));
+    let left_eval = integrate::basic(&inv_g, &problem.dependent, 0)?;
+    let right_eval = integrate::basic(&f, &problem.independent, 0)?;
     if let (Some(lhs), Some(rhs)) = (left_eval, right_eval) {
         let rhs_with_c = Expr::add(vec![rhs, Expr::Symbol(ode_ivp::constant())]);
         let integrated = Expr::rel(RelOp::Eq, lhs.clone(), rhs_with_c);
@@ -150,6 +151,19 @@ fn separable_steps(
     ]);
     steps.push(integrate_step(problem, rule, left, right));
     Ok(())
+}
+
+fn separator_guard_detail(solution: &OdeSolution, g: &Expr) -> Option<StepDetail> {
+    if !solution.excluded_values.is_empty() || !solution.singular_solutions.is_empty() {
+        return None;
+    }
+    let constraint = m4_ode_support::separator_guard(g)?;
+    Some(StepDetail::DomainGuards(vec![
+        crate::ast::DomainGuardItem {
+            constraint,
+            simplified: Vec::new(),
+        },
+    ]))
 }
 
 fn has_dep_ln(expr: &Expr, dep: &SymbolId) -> bool {

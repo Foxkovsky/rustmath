@@ -9,10 +9,16 @@ domain: ℝ; x > 0; x - 1 > 0
 status: Symbolically proved
 step 0 [Conclusion]: Collect the domain restrictions | ln(x) + ln(x - 1) = ln(6) -> ln(x) + ln(x - 1) = ln(6)
   text: Collect the domain restrictions
-  summary: Gt(x,0), Gt(x+Neg(1),0)
+  summary: Gt(x,0), Gt(x,1)
   guard: Gt(x,0)
-  guard: Gt(x+Neg(1),0)
-step 1 [Conclusion]: Exponentiate the logarithmic equation | ln(x) + ln(x - 1) = ln(6) -> ln(x) + ln(x - 1) = ln(6)
+  guard: Gt(x+Neg(1),0) [Gt(x,1)]
+step 1 [Transform]: Apply logarithm rules | ln(x) + ln(x - 1) = ln(6) -> ln(x*(x - 1)) = ln(6)
+  text: Apply logarithm rules
+step 2 [Transform]: Apply the injective function | ln(x*(x - 1)) = ln(6) -> x*(x - 1) = 6
+  text: Apply the injective function
+step 3 [Transform]: Write the equation in standard form | x*(x - 1) = 6 -> x^2 - x - 6 = 0
+  text: Write the equation in standard form
+step 4 [Conclusion]: Exponentiate the logarithmic equation | x^2 - x - 6 = 0 -> x^2 - x - 6 = 0
   text: Exponentiate the logarithmic equation
   summary: 3
   check: Neg(2) -> DomainViolation [violated=Gt(x,0)]

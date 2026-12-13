@@ -203,20 +203,18 @@ fn equation_kernel(
             m1_kernels::simplify_radicals(problem, current, target)
         }
         PhaseId::SimplifyRadicals => powers_or_radicals(current),
+        PhaseId::ApplyLogRules if method == MethodId::LogarithmicEqStandard => {
+            steps_m2_sys::combine_log_eq_step(current, target)
+        }
         PhaseId::ApplyLogRules => logs_or_canon(current),
         PhaseId::FinalCanonical => steps_m1_m2::arithmetic_final(current),
         PhaseId::NormalizeSides => {
             normalize_equation(current).and_then(|after| expression_step(current, after))
         }
-        PhaseId::MoveVarsLeft | PhaseId::MoveConstsRight | PhaseId::CombineLikeTerms
-            if method == MethodId::InequalityLinear =>
-        {
-            steps_m2_sys::linear_inequality_phase(phase, current, problem, target)
-        }
-        PhaseId::MoveVarsLeft | PhaseId::MoveConstsRight | PhaseId::CombineLikeTerms => {
-            normalize_equation(current).and_then(|after| expression_step(current, after))
-        }
-        PhaseId::DivideLeadingCoeff => m1_kernels::divide_leading(current, target),
+        PhaseId::MoveVarsLeft
+        | PhaseId::MoveConstsRight
+        | PhaseId::CombineLikeTerms
+        | PhaseId::DivideLeadingCoeff => linear_move_phase(phase, method, current, problem, target),
         PhaseId::NormalizeStandardForm if method == MethodId::HigherPolyRationalRoots => Ok(None),
         PhaseId::NormalizeStandardForm => standard_form(current),
         PhaseId::IdentifyCoeffs => m1_kernels::identify_coeffs(current, problem, target),
@@ -236,6 +234,28 @@ fn equation_kernel(
         _ => return None,
     };
     Some(result)
+}
+
+fn linear_move_phase(
+    phase: PhaseId,
+    method: MethodId,
+    current: &Expr,
+    problem: &Expr,
+    target: Option<&SymbolId>,
+) -> Result<Option<KernelOutcome>, Unsupported> {
+    if matches!(
+        method,
+        MethodId::ExponentialEqStandard | MethodId::LogarithmicEqStandard
+    ) {
+        return super::m1_linear::phase(phase, current, target);
+    }
+    if phase == PhaseId::DivideLeadingCoeff {
+        return m1_kernels::divide_leading(current, target);
+    }
+    if method == MethodId::InequalityLinear {
+        return steps_m2_sys::linear_inequality_phase(phase, current, problem, target);
+    }
+    normalize_equation(current).and_then(|after| expression_step(current, after))
 }
 
 fn powers_or_radicals(current: &Expr) -> Result<Option<KernelOutcome>, Unsupported> {
@@ -355,6 +375,30 @@ pub(super) fn combine_fractions(
     if after == *current || crate::verify::is_no_op(current, &after) {
         return Ok(None);
     }
+    if let Some(factored) = factored_single_fraction(current, var)?
+        && factored != *current
+        && factored != after
+        && !crate::verify::is_no_op(current, &factored)
+        && !crate::verify::is_no_op(&factored, &after)
+    {
+        let ob = super::m2_domain::relation_obligation(current);
+        let mut result = outcome(factored, ob.clone(), None, Vec::new());
+        result.step.rule = Some("kernel_factor_polynomial");
+        result.guards = guards;
+        result.extra_steps.push((
+            None,
+            KernelStep {
+                after,
+                obligation: ob,
+                args: Vec::new(),
+                kind: StepKind::Transform,
+                rule: Some("kernel_reduce_fractions"),
+                detail: None,
+                substeps: Vec::new(),
+            },
+        ));
+        return Ok(Some(result));
+    }
     let mut result = outcome(
         after,
         super::m2_domain::relation_obligation(current),
@@ -363,6 +407,42 @@ pub(super) fn combine_fractions(
     );
     result.guards = guards;
     Ok(Some(result))
+}
+
+fn factored_single_fraction(current: &Expr, var: &SymbolId) -> Result<Option<Expr>, Unsupported> {
+    let Expr::Mul(factors) = current else {
+        return Ok(None);
+    };
+    let (mut numer, mut denom) = (Vec::new(), None);
+    for factor in factors {
+        if let Expr::Pow(base, exp) = factor
+            && matches!(exp.as_ref(), Expr::Int(v) if v.to_i64() == Some(-1))
+            && denom.is_none()
+        {
+            denom = Some(base.as_ref().clone());
+        } else {
+            numer.push(factor.clone());
+        }
+    }
+    let Some(den) = denom else {
+        return Ok(None);
+    };
+    let num = match numer.len() {
+        0 => Expr::int(1),
+        1 => numer.remove(0),
+        _ => Expr::mul(numer),
+    };
+    let num_f = poly_extract::factored_expression(&num, var)?;
+    let den_f = poly_extract::factored_expression(&den, var)?;
+    if num_f.is_none() && den_f.is_none() {
+        return Ok(None);
+    }
+    let new_num = num_f.unwrap_or(num);
+    let new_den = den_f.unwrap_or(den);
+    Ok(Some(Expr::mul(vec![
+        new_num,
+        Expr::pow(new_den, Expr::int(-1)),
+    ])))
 }
 pub(super) fn factor_polynomial(
     current: &Expr,

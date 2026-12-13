@@ -145,6 +145,190 @@
       "ru": "Непрерывная функция может менять знак только в своих нулях. Нахождение внутренних нулей разбивает отрезок на части постоянного знака для вычисления геометрической площади."
     }
   },
+  "arith_combine_like_radicals": {
+    "example": {
+      "after": "{8*root2({2})}",
+      "before": "{5*root2({2})+3*root2({2})}"
+    },
+    "formula": "a*sqrt(r) + b*sqrt(r) = (a + b)*sqrt(r)",
+    "formula_spans_en": [
+      {
+        "k": "math",
+        "proto": "{a*root2({r})+b*root2({r})=(a+b)*root2({r})}"
+      }
+    ],
+    "formula_spans_ru": [
+      {
+        "k": "math",
+        "proto": "{a*root2({r})+b*root2({r})=(a+b)*root2({r})}"
+      }
+    ],
+    "text": {
+      "en": "Terms sharing the exact same radical behave as like terms: add or subtract their coefficients while keeping the common radical factor.",
+      "ru": "Слагаемые с одинаковым корнем приводятся как подобные: их коэффициенты складываются или вычитаются, а общий корень остаётся неизменным."
+    }
+  },
+  "arith_common_denominator": {
+    "example": {
+      "after": "{frac({a*d},{b*d})+frac({b*c},{b*d})}",
+      "before": "{frac({a},{b})+frac({c},{d})}"
+    },
+    "formula": "a/b = (a*k)/(b*k)",
+    "formula_spans_en": [
+      {
+        "k": "math",
+        "proto": "{frac({a},{b})=frac({a*k},{b*k})}"
+      }
+    ],
+    "formula_spans_ru": [
+      {
+        "k": "math",
+        "proto": "{frac({a},{b})=frac({a*k},{b*k})}"
+      }
+    ],
+    "text": {
+      "en": "Multiplying a fraction's numerator and denominator by the same nonzero factor leaves its value unchanged while giving all terms a shared denominator.",
+      "ru": "Умножение числителя и знаменателя дроби на один и тот же ненулевой множитель не меняет её значения и приводит дроби к общему знаменателю."
+    }
+  },
+  "arith_simplify_radicals": {
+    "example": {
+      "after": "{5*root2({2})}",
+      "before": "{root2({50})}"
+    },
+    "formula": "sqrt(a^2 * b) = a * sqrt(b)",
+    "formula_spans_en": [
+      {
+        "k": "math",
+        "proto": "{root2({a^2*b})=a*root2({b})}"
+      }
+    ],
+    "formula_spans_ru": [
+      {
+        "k": "math",
+        "proto": "{root2({a^2*b})=a*root2({b})}"
+      }
+    ],
+    "text": {
+      "en": "Factoring out the largest perfect square from a radicand puts every radical in simplest form so matching radicals can be combined.",
+      "ru": "Вынесение наибольшего полного квадрата из-под знака корня приводит радикалы к простейшему виду и позволяет складывать подобные корни."
+    }
+  },
+  "deriv_chain": {
+    "example": {
+      "before": "{derivation_diff({x},{sin({x^2})})}",
+      "after": "{2*x*cos({x^2})}"
+    },
+    "formula": "d/dx f(g(x)) = f'(g(x)) * g'(x)",
+    "formula_spans_en": [
+      {
+        "k": "math",
+        "proto": "{derivation_diff({x},{sin({u})})=cos({u})*derivation_diff({x},{u})}"
+      }
+    ],
+    "formula_spans_ru": [
+      {
+        "k": "math",
+        "proto": "{derivation_diff({x},{sin({u})})=cos({u})*derivation_diff({x},{u})}"
+      }
+    ],
+    "text": {
+      "en": "To differentiate a composite function, differentiate the outer function at the inner argument and multiply by the derivative of the inner function.",
+      "ru": "Чтобы продифференцировать сложную функцию, найдите производную внешней функции от внутреннего аргумента и умножьте её на производную внутренней функции."
+    }
+  },
+  "deriv_product": {
+    "example": {
+      "before": "{derivation_diff({x},{x*sin({x})})}",
+      "after": "{sin({x})+x*cos({x})}"
+    },
+    "formula": "d/dx (u * v) = u * dv/dx + v * du/dx",
+    "formula_spans_en": [
+      {
+        "k": "math",
+        "proto": "{derivation_diff({x},{u*v})=u*derivation_diff({x},{v})+v*derivation_diff({x},{u})}"
+      }
+    ],
+    "formula_spans_ru": [
+      {
+        "k": "math",
+        "proto": "{derivation_diff({x},{u*v})=u*derivation_diff({x},{v})+v*derivation_diff({x},{u})}"
+      }
+    ],
+    "text": {
+      "en": "The derivative of a product is not the product of derivatives; differentiate one factor at a time while keeping the other fixed, then add both terms.",
+      "ru": "Производная произведения равна сумме двух слагаемых: производной первого множителя на второй плюс первого множителя на производную второго."
+    }
+  },
+  "deriv_quotient": {
+    "example": {
+      "before": "{derivation_diff({x},{frac({x},{x+1})})}",
+      "after": "{frac({1},{(x+1)^2})}"
+    },
+    "formula": "d/dx (u / v) = (u' * v - u * v') / v^2",
+    "formula_spans_en": [
+      {
+        "k": "math",
+        "proto": "{derivation_diff({x},{frac({u},{v})})=frac({v*derivation_diff({x},{u})-u*derivation_diff({x},{v})},{v^2})}"
+      }
+    ],
+    "formula_spans_ru": [
+      {
+        "k": "math",
+        "proto": "{derivation_diff({x},{frac({u},{v})})=frac({v*derivation_diff({x},{u})-u*derivation_diff({x},{v})},{v^2})}"
+      }
+    ],
+    "text": {
+      "en": "Differentiate the numerator times the denominator minus the numerator times the derivative of the denominator, all divided by the denominator squared.",
+      "ru": "Производная частного равна разности произведения производной числителя на знаменатель и числителя на производную знаменателя, делённой на квадрат знаменателя."
+    }
+  },
+  "deriv_sum": {
+    "example": {
+      "before": "{derivation_diff({x},{x^2+sin({x})})}",
+      "after": "{2*x+cos({x})}"
+    },
+    "formula": "d/dx (u + v) = du/dx + dv/dx",
+    "formula_spans_en": [
+      {
+        "k": "math",
+        "proto": "{derivation_diff({x},{u+v})=derivation_diff({x},{u})+derivation_diff({x},{v})}"
+      }
+    ],
+    "formula_spans_ru": [
+      {
+        "k": "math",
+        "proto": "{derivation_diff({x},{u+v})=derivation_diff({x},{u})+derivation_diff({x},{v})}"
+      }
+    ],
+    "text": {
+      "en": "Differentiation is linear, so the derivative of a sum or difference equals the sum or difference of the derivatives of its individual terms.",
+      "ru": "Операция дифференцирования линейна, поэтому производная суммы или разности равна сумме или разности производных каждого слагаемого."
+    }
+  },
+  "deriv_table": {
+    "example": {
+      "before": "{derivation_diff({x},{x^3})}",
+      "after": "{3*x^2}"
+    },
+    "formula": "d/dx (x^n) = n * x^(n - 1)",
+    "formula_spans_en": [
+      {
+        "k": "math",
+        "proto": "{derivation_diff({x},{x^n})=n*x^(n-1)}"
+      }
+    ],
+    "formula_spans_ru": [
+      {
+        "k": "math",
+        "proto": "{derivation_diff({x},{x^n})=n*x^(n-1)}"
+      }
+    ],
+    "text": {
+      "en": "Evaluate each elementary derivative directly using standard differentiation formulas (power, exponential, logarithmic, and trigonometric rules) and simplify.",
+      "ru": "Вычислим каждую элементарную производную по таблице стандартных производных (степенной, показательной, логарифмической и тригонометрических функций) и упростим результат."
+    }
+  },
   "factor_branch_root": {
     "example": {
       "after": "{x=3}",
@@ -187,7 +371,7 @@
   "integrate_ftc_bar": {
     "example": {
       "after": "{4}",
-      "before": "{integral_def({0},{2},{2*x})}"
+      "before": "{integral_def({0},{2},{2*x},{x})}"
     },
     "example_after_spans_en": [
       {
@@ -205,29 +389,13 @@
     "formula_spans_en": [
       {
         "k": "math",
-        "proto": "{integral_def({a},{b},{function({f},{x})})=integralrightdash({function({F},{x})},{a},{b})}"
-      },
-      {
-        "k": "text",
-        "text": " = "
-      },
-      {
-        "k": "math",
-        "proto": "{function({F},{b})-function({F},{a})}"
+        "proto": "{integral_def({a},{b},{function({f},{x})},{x})=integralrightdash({function({F},{x})},{a},{b})=function({F},{b})-function({F},{a})}"
       }
     ],
     "formula_spans_ru": [
       {
         "k": "math",
-        "proto": "{integral_def({a},{b},{function({f},{x})})=integralrightdash({function({F},{x})},{a},{b})}"
-      },
-      {
-        "k": "text",
-        "text": " = "
-      },
-      {
-        "k": "math",
-        "proto": "{function({F},{b})-function({F},{a})}"
+        "proto": "{integral_def({a},{b},{function({f},{x})},{x})=integralrightdash({function({F},{x})},{a},{b})=function({F},{b})-function({F},{a})}"
       }
     ],
     "text": {
@@ -1841,20 +2009,20 @@
   },
   "kernel_matrix_char_poly": {
     "example": {
-      "after": "{(2-lambda)*(3-lambda)=0}",
+      "after": "{(2-\\lambda)*(3-\\lambda)=0}",
       "before": "{mat({mat_row({2},{0})},{mat_row({0},{3})})}"
     },
     "formula": "p(lambda) = det(A - lambda*I) = 0",
     "formula_spans_en": [
       {
         "k": "math",
-        "proto": "{det({A-lambda*I})=0}"
+        "proto": "{det({A-\\lambda*I})=0}"
       }
     ],
     "formula_spans_ru": [
       {
         "k": "math",
-        "proto": "{det({A-lambda*I})=0}"
+        "proto": "{det({A-\\lambda*I})=0}"
       }
     ],
     "text": {
@@ -3025,6 +3193,131 @@
       "ru": "Прямая подстановка даёт неопределённость, значение которой нельзя определить сразу без алгебраического преобразования, правила Лопиталя или разложения в ряд."
     }
   },
+  "limit_infinity": {
+    "example": {
+      "before": "{lim({inf},{frac({2*x+1},{x})})}",
+      "after": "{2}"
+    },
+    "formula": "lim_{x -> inf} (1 / x^k) = 0 (k > 0)",
+    "formula_spans_en": [
+      {
+        "k": "math",
+        "proto": "{lim({inf},{frac({1},{x^k})})=0}"
+      },
+      {
+        "k": "text",
+        "text": " ("
+      },
+      {
+        "k": "math",
+        "proto": "{k>0}"
+      },
+      {
+        "k": "text",
+        "text": ")"
+      }
+    ],
+    "formula_spans_ru": [
+      {
+        "k": "math",
+        "proto": "{lim({inf},{frac({1},{x^k})})=0}"
+      },
+      {
+        "k": "text",
+        "text": " ("
+      },
+      {
+        "k": "math",
+        "proto": "{k>0}"
+      },
+      {
+        "k": "text",
+        "text": ")"
+      }
+    ],
+    "text": {
+      "en": "As the variable grows without bound, every reciprocal power term vanishes, leaving the ratio of the dominant terms.",
+      "ru": "При неограниченном росте переменной все обратные степенные слагаемые стремятся к нулю, и предел определяется отношением старших членов."
+    }
+  },
+  "limit_one_sided": {
+    "example": {
+      "before": "{lim_right({0},{frac({1},{x})})}",
+      "after": "{inf}"
+    },
+    "formula": "c / 0^+ = +inf (c > 0)",
+    "formula_spans_en": [
+      {
+        "k": "math",
+        "proto": "{lim_right({0},{frac({1},{x})})=inf}"
+      }
+    ],
+    "formula_spans_ru": [
+      {
+        "k": "math",
+        "proto": "{lim_right({0},{frac({1},{x})})=inf}"
+      }
+    ],
+    "text": {
+      "en": "When the denominator tends to zero while the numerator approaches a nonzero constant, the magnitude grows without bound; the side of approach determines the sign of infinity.",
+      "ru": "Если знаменатель стремится к нулю, а числитель — к ненулевой константе, величина неограниченно возрастает; сторона приближения определяет знак бесконечности."
+    }
+  },
+  "linear_clear_denominators": {
+    "example": {
+      "after": "{3x+2=6}",
+      "before": "{frac({x},{2})+frac({1},{3})=1}"
+    },
+    "formula": "A = B <=> k*A = k*B (k != 0)",
+    "formula_spans_en": [
+      {
+        "k": "math",
+        "proto": "{A=B}"
+      },
+      {
+        "k": "text",
+        "text": " ⇔ "
+      },
+      {
+        "k": "math",
+        "proto": "{k*A=k*B}"
+      },
+      {
+        "k": "text",
+        "text": ", "
+      },
+      {
+        "k": "math",
+        "proto": "{k!=0}"
+      }
+    ],
+    "formula_spans_ru": [
+      {
+        "k": "math",
+        "proto": "{A=B}"
+      },
+      {
+        "k": "text",
+        "text": " ⇔ "
+      },
+      {
+        "k": "math",
+        "proto": "{k*A=k*B}"
+      },
+      {
+        "k": "text",
+        "text": ", "
+      },
+      {
+        "k": "math",
+        "proto": "{k!=0}"
+      }
+    ],
+    "text": {
+      "en": "Multiplying both sides of an equation by the least common denominator eliminates all fractions without changing the solution set.",
+      "ru": "Умножение обеих частей уравнения на наименьший общий знаменатель избавляет от дробей и сохраняет множество решений."
+    }
+  },
   "linear_isolate": {
     "example": {
       "after": "{x=3}",
@@ -3128,20 +3421,20 @@
   },
   "matrix_eigen_charpoly": {
     "example": {
-      "after": "{(2-lambda)*(5-lambda)=0}",
+      "after": "{(2-\\lambda)*(5-\\lambda)=0}",
       "before": "{mat({mat_row({2},{0})},{mat_row({0},{5})})}"
     },
     "formula": "det(A - lambda*I) = 0",
     "formula_spans_en": [
       {
         "k": "math",
-        "proto": "{det({A-lambda*I})=0}"
+        "proto": "{det({A-\\lambda*I})=0}"
       }
     ],
     "formula_spans_ru": [
       {
         "k": "math",
-        "proto": "{det({A-lambda*I})=0}"
+        "proto": "{det({A-\\lambda*I})=0}"
       }
     ],
     "text": {
@@ -3155,7 +3448,7 @@
       },
       {
         "k": "math",
-        "proto": "{(A-lambda*I)*v=0}"
+        "proto": "{A*v=\\lambda*v}"
       },
       {
         "k": "text",
@@ -3163,7 +3456,7 @@
       },
       {
         "k": "math",
-        "proto": "{det({A-lambda*I})=0}"
+        "proto": "{det({A-\\lambda*I})=0}"
       },
       {
         "k": "text",
@@ -3173,11 +3466,11 @@
     "text_spans_ru": [
       {
         "k": "text",
-        "text": "Собственное значение обеспечивает ненулевое решение системы "
+        "text": "Собственное значение обеспечивает ненулевое решение уравнения "
       },
       {
         "k": "math",
-        "proto": "{(A-lambda*I)*v=0}"
+        "proto": "{A*v=\\lambda*v}"
       },
       {
         "k": "text",
@@ -3185,7 +3478,7 @@
       },
       {
         "k": "math",
-        "proto": "{det({A-lambda*I})=0}"
+        "proto": "{det({A-\\lambda*I})=0}"
       },
       {
         "k": "text",
@@ -3315,6 +3608,176 @@
     "text": {
       "en": "Exponent, radical, and logarithm laws cancel inverse operations and combine matching bases into an exact simplified form.",
       "ru": "Законы степеней, корней и логарифмов сокращают взаимно обратные операции и объединяют одинаковые основания в точный упрощённый вид."
+    }
+  },
+  "quad_factor_common": {
+    "example": {
+      "after": "{(x-3)*(x-2)=0}",
+      "before": "{x*(x-2)-3*(x-2)=0}"
+    },
+    "formula": "u*B + v*B = (u + v)*B",
+    "formula_spans_en": [
+      {
+        "k": "math",
+        "proto": "{u*B+v*B=(u+v)*B}"
+      }
+    ],
+    "formula_spans_ru": [
+      {
+        "k": "math",
+        "proto": "{u*B+v*B=(u+v)*B}"
+      }
+    ],
+    "text": {
+      "en": "Pull the shared binomial factor out of both grouped terms to finish factoring the quadratic into two linear factors.",
+      "ru": "Вынесем общий двучлен за скобки, завершив разложение квадратного трёхчлена на линейные множители."
+    }
+  },
+  "quad_factor_group": {
+    "example": {
+      "after": "{x*(x-2)-3*(x-2)=0}",
+      "before": "{x^2-2x-3x+6=0}"
+    },
+    "formula": "a*u + a*v = a*(u + v)",
+    "formula_spans_en": [
+      {
+        "k": "math",
+        "proto": "{a*u+a*v=a*(u+v)}"
+      }
+    ],
+    "formula_spans_ru": [
+      {
+        "k": "math",
+        "proto": "{a*u+a*v=a*(u+v)}"
+      }
+    ],
+    "text": {
+      "en": "Factor out the greatest common factor from each pair of terms to reveal a matching binomial factor.",
+      "ru": "Вынесем общий множитель из каждой пары слагаемых, чтобы получить одинаковый двучлен в скобках."
+    }
+  },
+  "quad_factor_split": {
+    "example": {
+      "after": "{x^2-2x-3x+6=0}",
+      "before": "{x^2-5x+6=0}"
+    },
+    "formula": "b*x = p*x + q*x, p + q = b, p*q = a*c",
+    "formula_spans_en": [
+      {
+        "k": "math",
+        "proto": "{p+q=b}"
+      },
+      {
+        "k": "text",
+        "text": ", "
+      },
+      {
+        "k": "math",
+        "proto": "{p*q=a*c}"
+      }
+    ],
+    "formula_spans_ru": [
+      {
+        "k": "math",
+        "proto": "{p+q=b}"
+      },
+      {
+        "k": "text",
+        "text": ", "
+      },
+      {
+        "k": "math",
+        "proto": "{p*q=a*c}"
+      }
+    ],
+    "text": {
+      "en": "Split the middle coefficient into two numbers whose sum is b and whose product equals ac so the four terms can be grouped.",
+      "ru": "Представим средний коэффициент в виде суммы двух чисел, произведение которых равно произведению крайних коэффициентов, чтобы затем сгруппировать слагаемые."
+    }
+  },
+  "quad_zero_product_double": {
+    "example": {
+      "after": "{x-2=0}",
+      "before": "{(x-2)^2=0}"
+    },
+    "formula": "A^2 = 0 <=> A = 0",
+    "formula_spans_en": [
+      {
+        "k": "math",
+        "proto": "{A^2=0}"
+      },
+      {
+        "k": "text",
+        "text": " ⇔ "
+      },
+      {
+        "k": "math",
+        "proto": "{A=0}"
+      }
+    ],
+    "formula_spans_ru": [
+      {
+        "k": "math",
+        "proto": "{A^2=0}"
+      },
+      {
+        "k": "text",
+        "text": " ⇔ "
+      },
+      {
+        "k": "math",
+        "proto": "{A=0}"
+      }
+    ],
+    "text": {
+      "en": "The square of a real expression equals zero if and only if the expression itself is zero, yielding a single repeated root.",
+      "ru": "Квадрат выражения равен нулю тогда и только тогда, когда само выражение равно нулю, что даёт один кратный корень."
+    }
+  },
+  "radical_eval_denom": {
+    "example": {
+      "after": "{a-b}",
+      "before": "{(root2({a})-root2({b}))*(root2({a})+root2({b}))}"
+    },
+    "formula": "(sqrt(a) - sqrt(b))*(sqrt(a) + sqrt(b)) = a - b",
+    "formula_spans_en": [
+      {
+        "k": "math",
+        "proto": "{(root2({a})-root2({b}))*(root2({a})+root2({b}))=a-b}"
+      }
+    ],
+    "formula_spans_ru": [
+      {
+        "k": "math",
+        "proto": "{(root2({a})-root2({b}))*(root2({a})+root2({b}))=a-b}"
+      }
+    ],
+    "text": {
+      "en": "By the difference-of-squares identity, the product of two conjugate square-root binomials reduces directly to the difference of their radicands.",
+      "ru": "По формуле разности квадратов произведение сопряжённых выражений с квадратными корнями сразу упрощается до разности подкоренных выражений."
+    }
+  },
+  "radical_rationalize_conjugate": {
+    "example": {
+      "after": "{frac({root2({a})+root2({b})},{(root2({a})-root2({b}))*(root2({a})+root2({b}))})}",
+      "before": "{frac({1},{root2({a})-root2({b})})}"
+    },
+    "formula": "1/(sqrt(a) - sqrt(b)) = (sqrt(a) + sqrt(b))/(a - b)",
+    "formula_spans_en": [
+      {
+        "k": "math",
+        "proto": "{frac({1},{root2({a})-root2({b})})=frac({root2({a})+root2({b})},{a-b})}"
+      }
+    ],
+    "formula_spans_ru": [
+      {
+        "k": "math",
+        "proto": "{frac({1},{root2({a})-root2({b})})=frac({root2({a})+root2({b})},{a-b})}"
+      }
+    ],
+    "text": {
+      "en": "Multiplying numerator and denominator by the conjugate turns a binomial radical denominator into a difference of squares without radicals.",
+      "ru": "Умножение числителя и знаменателя на сопряжённое выражение преобразует знаменатель в разность квадратов и избавляет его от иррациональности."
     }
   },
   "rational_together": {
@@ -3537,300 +4000,6 @@
     "text": {
       "en": "The Euclidean norm equals the square root of the sum of squared coordinates, generalizing the Pythagorean theorem to any dimension.",
       "ru": "Евклидова норма вектора равна квадратному корню из суммы квадратов его координат — это обобщение теоремы Пифагора на любую размерность."
-    }
-  },
-  "arith_common_denominator": {
-    "example": {
-      "after": "{frac({a*d},{b*d})+frac({b*c},{b*d})}",
-      "before": "{frac({a},{b})+frac({c},{d})}"
-    },
-    "formula": "a/b = (a*k)/(b*k)",
-    "formula_spans_en": [
-      {
-        "k": "math",
-        "proto": "{frac({a},{b})=frac({a*k},{b*k})}"
-      }
-    ],
-    "formula_spans_ru": [
-      {
-        "k": "math",
-        "proto": "{frac({a},{b})=frac({a*k},{b*k})}"
-      }
-    ],
-    "text": {
-      "en": "Multiplying a fraction's numerator and denominator by the same nonzero factor leaves its value unchanged while giving all terms a shared denominator.",
-      "ru": "Умножение числителя и знаменателя дроби на один и тот же ненулевой множитель не меняет её значения и приводит дроби к общему знаменателю."
-    }
-  },
-  "linear_clear_denominators": {
-    "example": {
-      "after": "{3x+2=6}",
-      "before": "{frac({x},{2})+frac({1},{3})=1}"
-    },
-    "formula": "A = B <=> k*A = k*B (k != 0)",
-    "formula_spans_en": [
-      {
-        "k": "math",
-        "proto": "{A=B}"
-      },
-      {
-        "k": "text",
-        "text": " ⇔ "
-      },
-      {
-        "k": "math",
-        "proto": "{k*A=k*B}"
-      },
-      {
-        "k": "text",
-        "text": ", "
-      },
-      {
-        "k": "math",
-        "proto": "{k!=0}"
-      }
-    ],
-    "formula_spans_ru": [
-      {
-        "k": "math",
-        "proto": "{A=B}"
-      },
-      {
-        "k": "text",
-        "text": " ⇔ "
-      },
-      {
-        "k": "math",
-        "proto": "{k*A=k*B}"
-      },
-      {
-        "k": "text",
-        "text": ", "
-      },
-      {
-        "k": "math",
-        "proto": "{k!=0}"
-      }
-    ],
-    "text": {
-      "en": "Multiplying both sides of an equation by the least common denominator eliminates all fractions without changing the solution set.",
-      "ru": "Умножение обеих частей уравнения на наименьший общий знаменатель избавляет от дробей и сохраняет множество решений."
-    }
-  },
-  "quad_factor_split": {
-    "example": {
-      "after": "{x^2-2x-3x+6=0}",
-      "before": "{x^2-5x+6=0}"
-    },
-    "formula": "b*x = p*x + q*x, p + q = b, p*q = a*c",
-    "formula_spans_en": [
-      {
-        "k": "math",
-        "proto": "{p+q=b}"
-      },
-      {
-        "k": "text",
-        "text": ", "
-      },
-      {
-        "k": "math",
-        "proto": "{p*q=a*c}"
-      }
-    ],
-    "formula_spans_ru": [
-      {
-        "k": "math",
-        "proto": "{p+q=b}"
-      },
-      {
-        "k": "text",
-        "text": ", "
-      },
-      {
-        "k": "math",
-        "proto": "{p*q=a*c}"
-      }
-    ],
-    "text": {
-      "en": "Split the middle coefficient into two numbers whose sum is b and whose product equals ac so the four terms can be grouped.",
-      "ru": "Представим средний коэффициент в виде суммы двух чисел, произведение которых равно произведению крайних коэффициентов, чтобы затем сгруппировать слагаемые."
-    }
-  },
-  "quad_factor_group": {
-    "example": {
-      "after": "{x*(x-2)-3*(x-2)=0}",
-      "before": "{x^2-2x-3x+6=0}"
-    },
-    "formula": "a*u + a*v = a*(u + v)",
-    "formula_spans_en": [
-      {
-        "k": "math",
-        "proto": "{a*u+a*v=a*(u+v)}"
-      }
-    ],
-    "formula_spans_ru": [
-      {
-        "k": "math",
-        "proto": "{a*u+a*v=a*(u+v)}"
-      }
-    ],
-    "text": {
-      "en": "Factor out the greatest common factor from each pair of terms to reveal a matching binomial factor.",
-      "ru": "Вынесем общий множитель из каждой пары слагаемых, чтобы получить одинаковый двучлен в скобках."
-    }
-  },
-  "quad_factor_common": {
-    "example": {
-      "after": "{(x-3)*(x-2)=0}",
-      "before": "{x*(x-2)-3*(x-2)=0}"
-    },
-    "formula": "u*B + v*B = (u + v)*B",
-    "formula_spans_en": [
-      {
-        "k": "math",
-        "proto": "{u*B+v*B=(u+v)*B}"
-      }
-    ],
-    "formula_spans_ru": [
-      {
-        "k": "math",
-        "proto": "{u*B+v*B=(u+v)*B}"
-      }
-    ],
-    "text": {
-      "en": "Pull the shared binomial factor out of both grouped terms to finish factoring the quadratic into two linear factors.",
-      "ru": "Вынесем общий двучлен за скобки, завершив разложение квадратного трёхчлена на линейные множители."
-    }
-  },
-  "quad_zero_product_double": {
-    "example": {
-      "after": "{x-2=0}",
-      "before": "{(x-2)^2=0}"
-    },
-    "formula": "A^2 = 0 <=> A = 0",
-    "formula_spans_en": [
-      {
-        "k": "math",
-        "proto": "{A^2=0}"
-      },
-      {
-        "k": "text",
-        "text": " ⇔ "
-      },
-      {
-        "k": "math",
-        "proto": "{A=0}"
-      }
-    ],
-    "formula_spans_ru": [
-      {
-        "k": "math",
-        "proto": "{A^2=0}"
-      },
-      {
-        "k": "text",
-        "text": " ⇔ "
-      },
-      {
-        "k": "math",
-        "proto": "{A=0}"
-      }
-    ],
-    "text": {
-      "en": "The square of a real expression equals zero if and only if the expression itself is zero, yielding a single repeated root.",
-      "ru": "Квадрат выражения равен нулю тогда и только тогда, когда само выражение равно нулю, что даёт один кратный корень."
-    }
-  },
-  "arith_simplify_radicals": {
-    "example": {
-      "after": "{5*root2({2})}",
-      "before": "{root2({50})}"
-    },
-    "formula": "sqrt(a^2 * b) = a * sqrt(b)",
-    "formula_spans_en": [
-      {
-        "k": "math",
-        "proto": "{root2({a^2*b})=a*root2({b})}"
-      }
-    ],
-    "formula_spans_ru": [
-      {
-        "k": "math",
-        "proto": "{root2({a^2*b})=a*root2({b})}"
-      }
-    ],
-    "text": {
-      "en": "Factoring out the largest perfect square from a radicand puts every radical in simplest form so matching radicals can be combined.",
-      "ru": "Вынесение наибольшего полного квадрата из-под знака корня приводит радикалы к простейшему виду и позволяет складывать подобные корни."
-    }
-  },
-  "arith_combine_like_radicals": {
-    "example": {
-      "after": "{8*root2({2})}",
-      "before": "{5*root2({2})+3*root2({2})}"
-    },
-    "formula": "a*sqrt(r) + b*sqrt(r) = (a + b)*sqrt(r)",
-    "formula_spans_en": [
-      {
-        "k": "math",
-        "proto": "{a*root2({r})+b*root2({r})=(a+b)*root2({r})}"
-      }
-    ],
-    "formula_spans_ru": [
-      {
-        "k": "math",
-        "proto": "{a*root2({r})+b*root2({r})=(a+b)*root2({r})}"
-      }
-    ],
-    "text": {
-      "en": "Terms sharing the exact same radical behave as like terms: add or subtract their coefficients while keeping the common radical factor.",
-      "ru": "Слагаемые с одинаковым корнем приводятся как подобные: их коэффициенты складываются или вычитаются, а общий корень остаётся неизменным."
-    }
-  },
-  "radical_rationalize_conjugate": {
-    "example": {
-      "after": "{frac({root2({a})+root2({b})},{(root2({a})-root2({b}))*(root2({a})+root2({b}))})}",
-      "before": "{frac({1},{root2({a})-root2({b})})}"
-    },
-    "formula": "1/(sqrt(a) - sqrt(b)) = (sqrt(a) + sqrt(b))/(a - b)",
-    "formula_spans_en": [
-      {
-        "k": "math",
-        "proto": "{frac({1},{root2({a})-root2({b})})=frac({root2({a})+root2({b})},{a-b})}"
-      }
-    ],
-    "formula_spans_ru": [
-      {
-        "k": "math",
-        "proto": "{frac({1},{root2({a})-root2({b})})=frac({root2({a})+root2({b})},{a-b})}"
-      }
-    ],
-    "text": {
-      "en": "Multiplying numerator and denominator by the conjugate turns a binomial radical denominator into a difference of squares without radicals.",
-      "ru": "Умножение числителя и знаменателя на сопряжённое выражение преобразует знаменатель в разность квадратов и избавляет его от иррациональности."
-    }
-  },
-  "radical_eval_denom": {
-    "example": {
-      "after": "{a-b}",
-      "before": "{(root2({a})-root2({b}))*(root2({a})+root2({b}))}"
-    },
-    "formula": "(sqrt(a) - sqrt(b))*(sqrt(a) + sqrt(b)) = a - b",
-    "formula_spans_en": [
-      {
-        "k": "math",
-        "proto": "{(root2({a})-root2({b}))*(root2({a})+root2({b}))=a-b}"
-      }
-    ],
-    "formula_spans_ru": [
-      {
-        "k": "math",
-        "proto": "{(root2({a})-root2({b}))*(root2({a})+root2({b}))=a-b}"
-      }
-    ],
-    "text": {
-      "en": "By the difference-of-squares identity, the product of two conjugate square-root binomials reduces directly to the difference of their radicands.",
-      "ru": "По формуле разности квадратов произведение сопряжённых выражений с квадратными корнями сразу упрощается до разности подкоренных выражений."
     }
   }
 }

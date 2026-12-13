@@ -117,6 +117,26 @@ fn branch(factor: &Factor, var: &SymbolId) -> Option<CaseItem> {
         return None;
     }
     let problem = Expr::rel(RelOp::Eq, factor.poly.to_expr(var), Expr::int(0));
+    let opts = crate::ast::Opts::new().with_target_var(var.clone());
+    if let Ok(solved) = super::solve(&problem, &opts)
+        && solved.confidence == Confidence::Proved
+        && matches!(&solved.answer, Answer::RootSet { .. })
+        && !solved.steps.is_empty()
+    {
+        return Some(CaseItem::Branch {
+            guard: None,
+            subproof: Box::new(SubProof {
+                role: SubProofRole::FactorBranch,
+                problem: solved.problem,
+                method: solved.method,
+                target_vars: vec![var.clone()],
+                domain: solved.domain,
+                steps: solved.steps,
+                answer: solved.answer,
+                confidence: solved.confidence,
+            }),
+        });
+    }
     let root = rat_expr(&factor.poly.coeff(0).neg_val().checked_div(&lead).ok()?);
     let step = Step {
         rule: RuleId::new("factor_branch_root"),
@@ -178,7 +198,7 @@ mod tests {
                 panic!("expected a branch");
             };
             assert_eq!(subproof.role, SubProofRole::FactorBranch);
-            assert_eq!(subproof.steps.len(), 1);
+            assert!(!subproof.steps.is_empty());
         }
     }
 

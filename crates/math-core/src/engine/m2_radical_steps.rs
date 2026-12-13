@@ -140,6 +140,14 @@ fn verified(problem: &Expr, var: &SymbolId, steps: &[Step]) -> bool {
 
 /// Wraps the solution of an already-reduced linear or quadratic equation.
 pub(crate) fn reduced_equation_step(current: &Expr, var: &SymbolId) -> Option<KernelStep> {
+    if let Expr::Rel(RelOp::Eq, left, right) = current
+        && ((matches!(left.as_ref(), Expr::Symbol(s) if s == var)
+            && !right.free_symbols().contains(var))
+            || (matches!(right.as_ref(), Expr::Symbol(s) if s == var)
+                && !left.free_symbols().contains(var)))
+    {
+        return None;
+    }
     let residual = super::poly_extract::equation_residual(current)?;
     let Ok(Some(poly)) = alg_eq::expression_unipoly(&residual, var) else {
         return None;

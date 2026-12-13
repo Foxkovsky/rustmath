@@ -11,7 +11,9 @@ step 0 [Conclusion]: Collect the domain restrictions | log(x,2) + log(x,4) + log
   text: Collect the domain restrictions
   summary: Gt(x,0)
   guard: Gt(x,0)
-step 1 [Conclusion]: Exponentiate the logarithmic equation | log(x,2) + log(x,4) + log(x,16) = 7 -> log(x,2) + log(x,4) + log(x,16) = 7
+step 1 [Transform]: Write the equation in standard form | log(x,2) + log(x,4) + log(x,16) = 7 -> log(x,2) + log(x,4) + log(x,16) - 7 = 0
+  text: Write the equation in standard form
+step 2 [Conclusion]: Exponentiate the logarithmic equation | log(x,2) + log(x,4) + log(x,16) - 7 = 0 -> log(x,2) + log(x,4) + log(x,16) - 7 = 0
   text: Exponentiate the logarithmic equation
   summary: 16
   check: 16 -> Valid [lhs=7 / rhs=7]

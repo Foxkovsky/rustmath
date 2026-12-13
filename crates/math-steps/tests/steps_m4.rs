@@ -157,7 +157,7 @@ fn function_analysis_en_and_ru() {
 
 #[test]
 fn ode_explicit_labels_completeness_and_singular() {
-    let problem = expr("{derivation_diff({x},{y})=y}");
+    let problem = expr("{derivation_diff({x},{y})=y^2}");
     let en = rendered(&problem, &Opts::new(), Locale::En).answer;
     let ru = rendered(&problem, &Opts::new(), Locale::Ru).answer;
     assert!(en.contains("explicit solution"), "{en}");

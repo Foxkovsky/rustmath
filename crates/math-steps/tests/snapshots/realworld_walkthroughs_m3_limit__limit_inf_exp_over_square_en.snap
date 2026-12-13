@@ -12,6 +12,6 @@ step 0 [Transform]: Apply L'Hopital's rule | lim(e^x/x^2, x->inf) -> lim(e^x/(2x
   calc: lim_{x->inf}(e^x/x^2)
 step 1 [Transform]: Apply L'Hopital's rule | lim(e^x/(2x), x->inf) -> lim((1/2)*e^x, x->inf)
   text: Apply L'Hopital's rule
-step 2 [Conclusion]: Apply L'Hopital's rule | lim((1/2)*e^x, x->inf) -> inf
-  text: Apply L'Hopital's rule
+step 2 [Conclusion]: Evaluate the limit at infinity | lim((1/2)*e^x, x->inf) -> inf
+  text: Evaluate the limit at infinity
   summary: +∞

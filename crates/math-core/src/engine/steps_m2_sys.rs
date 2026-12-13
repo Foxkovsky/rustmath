@@ -18,6 +18,73 @@ fn equation_parts(expr: &Expr) -> Option<(&Expr, &Expr)> {
     }
 }
 
+pub(crate) fn combine_log_eq_step(
+    current: &Expr,
+    _target: Option<&SymbolId>,
+) -> Result<Option<KernelOutcome>, Unsupported> {
+    let Some((left, right)) = equation_parts(current) else {
+        return Ok(None);
+    };
+    let Expr::Add(items) = left else {
+        return Ok(None);
+    };
+    if items.len() < 2 {
+        return Ok(None);
+    }
+    let Some((base, pos, neg)) = collect_same_base_logs(items) else {
+        return Ok(None);
+    };
+    let fold_mul = |mut v: Vec<Expr>| match v.len() {
+        0 => Expr::int(1),
+        1 => v.remove(0),
+        _ => Expr::mul(v),
+    };
+    let arg = if neg.is_empty() {
+        fold_mul(pos)
+    } else {
+        Expr::mul(vec![fold_mul(pos), Expr::pow(fold_mul(neg), Expr::int(-1))])
+    };
+    let combined = match &base {
+        Expr::Const(crate::ast::MathConst::E) => Expr::ln(arg),
+        Expr::Int(v) if v.to_i64() == Some(10) => Expr::log10(arg),
+        other => Expr::log(arg, other.clone()),
+    };
+    Ok(Some(outcome(
+        Expr::rel(RelOp::Eq, combined, right.clone()),
+        Obligation::EqAddSub,
+        None,
+        Vec::new(),
+    )))
+}
+
+fn collect_same_base_logs(items: &[Expr]) -> Option<(Expr, Vec<Expr>, Vec<Expr>)> {
+    let mut base: Option<Expr> = None;
+    let (mut pos, mut neg) = (Vec::new(), Vec::new());
+    for item in items {
+        let (negated, inner) = match item {
+            Expr::Mul(f)
+                if f.len() == 2 && matches!(&f[0], Expr::Int(v) if v.to_i64() == Some(-1)) =>
+            {
+                (true, &f[1])
+            }
+            other => (false, other),
+        };
+        let (arg, term_base) = super::log_eq_ext::normalized_log_parts(inner)?;
+        if !super::transcendental_eq::is_valid_base(&term_base)
+            || base.as_ref().is_some_and(|b| b != &term_base)
+        {
+            return None;
+        }
+        base = Some(term_base);
+        if negated {
+            neg.push(arg.clone());
+        } else {
+            pos.push(arg.clone());
+        }
+    }
+    Some((base?, pos, neg))
+}
+
 pub(crate) fn align_exp_base(
     current: &Expr,
     problem: &Expr,
@@ -32,7 +99,8 @@ pub(crate) fn align_exp_base(
     let Some((exponent, value)) = equation_parts(&relation) else {
         return Ok(None);
     };
-    let Some((left, right)) = equation_parts(problem) else {
+    let canonical = canon(problem)?;
+    let Some((left, right)) = equation_parts(&canonical) else {
         return Ok(None);
     };
     let base = match (left, right) {
@@ -169,7 +237,7 @@ pub(crate) fn substitute_exponential(
     if super::eq_kernels::quadratic_exp_solution(problem, var)?.is_none() {
         return Ok(None);
     }
-    let Some(base) = super::transcendental_eq::substitution_base(problem, var) else {
+    let Some(sub_expr) = super::transcendental_eq::substitution_expr(problem, var) else {
         return Ok(None);
     };
     let line = CalcLine {
@@ -179,7 +247,7 @@ pub(crate) fn substitute_exponential(
         lhs: Some(Expr::sym("t")),
         var: Some(var.clone()),
         formula: None,
-        chain: vec![base],
+        chain: vec![sub_expr],
         confidence: Confidence::Proved,
     };
     let mut result = outcome(current.clone(), Obligation::EqAddSub, None, Vec::new());

@@ -71,6 +71,9 @@ fn simplification_equivalent(constraint: &Constraint, simplified: &[Expr]) -> bo
     if simplified.is_empty() {
         return true;
     }
+    if relations_match(constraint, simplified) {
+        return true;
+    }
     let target = constraint_expr(constraint);
     if simplified
         .iter()
@@ -95,6 +98,87 @@ fn simplification_equivalent(constraint: &Constraint, simplified: &[Expr]) -> bo
         Constraint::NonZero(_) | Constraint::Zero(_) => true,
         Constraint::NonNegative(_) | Constraint::Positive(_) | Constraint::Negative(_) => {
             simplified.len() == 1 && ratio.sign_real().ok() == Some(Ordering::Greater)
+        }
+    }
+}
+
+fn relations_match(constraint: &Constraint, simplified: &[Expr]) -> bool {
+    let Some(target_poly) = residual_polynomial(constraint_expr(constraint)) else {
+        return false;
+    };
+    let Some((factors, flip_sign)) = collect_relation_factors(constraint, simplified) else {
+        return false;
+    };
+    let product = if factors.len() == 1 {
+        factors.into_iter().next().unwrap_or_else(|| Expr::int(1))
+    } else {
+        Expr::mul(factors)
+    };
+    let Some(product_poly) = residual_polynomial(&product) else {
+        return false;
+    };
+    if let Some(ratio) = scalar_ratio(&product_poly, &target_poly) {
+        return !ratio.is_zero()
+            && relation_ratio_ok(constraint, simplified.len(), flip_sign, &ratio);
+    }
+    matches!(constraint, Constraint::NonZero(_) | Constraint::Zero(_))
+        && simplified.len() == 1
+        && eval::mul_poly(&product_poly, &product_poly)
+            .ok()
+            .and_then(|sq| scalar_ratio(&sq, &target_poly))
+            .is_some_and(|ratio| !ratio.is_zero())
+}
+
+fn collect_relation_factors(
+    constraint: &Constraint,
+    simplified: &[Expr],
+) -> Option<(Vec<Expr>, bool)> {
+    use crate::ast::RelOp;
+    let mut factors = Vec::with_capacity(simplified.len());
+    let mut flip_sign = false;
+    for item in simplified {
+        let Expr::Rel(op, left, right) = item else {
+            return None;
+        };
+        let (ok, flipped) = match (constraint, op) {
+            (Constraint::NonZero(_), RelOp::Neq) | (Constraint::Zero(_), RelOp::Eq) => {
+                (true, false)
+            }
+            (Constraint::Positive(_), RelOp::Gt)
+            | (Constraint::NonNegative(_), RelOp::Ge)
+            | (Constraint::Negative(_), RelOp::Lt) => (true, false),
+            (Constraint::Positive(_), RelOp::Lt)
+            | (Constraint::NonNegative(_), RelOp::Le)
+            | (Constraint::Negative(_), RelOp::Gt) => (true, true),
+            _ => (false, false),
+        };
+        if !ok {
+            return None;
+        }
+        flip_sign = flipped;
+        factors.push(Expr::add(vec![
+            left.as_ref().clone(),
+            Expr::mul(vec![Expr::int(-1), right.as_ref().clone()]),
+        ]));
+    }
+    Some((factors, flip_sign))
+}
+
+fn relation_ratio_ok(
+    constraint: &Constraint,
+    len: usize,
+    flip_sign: bool,
+    ratio: &crate::canon::surd::QuadSurd,
+) -> bool {
+    match constraint {
+        Constraint::NonZero(_) | Constraint::Zero(_) => true,
+        Constraint::NonNegative(_) | Constraint::Positive(_) | Constraint::Negative(_) => {
+            let expected = if flip_sign {
+                Ordering::Less
+            } else {
+                Ordering::Greater
+            };
+            len == 1 && ratio.sign_real().ok() == Some(expected)
         }
     }
 }

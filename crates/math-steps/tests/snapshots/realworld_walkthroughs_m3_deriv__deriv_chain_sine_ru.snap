@@ -9,6 +9,6 @@ domain: ℝ
 status: Символически доказано
 step 0 [Transform]: Применим цепное правило | d/dx(sin(2x)) -> cos(2x)*d/dx(2x)
   text: Применим цепное правило
-step 1 [Conclusion]: Применим цепное правило | cos(2x)*d/dx(2x) -> 2*cos(2x)
-  text: Применим цепное правило
+step 1 [Conclusion]: Используем табличную производную | cos(2x)*d/dx(2x) -> 2*cos(2x)
+  text: Используем табличную производную
   summary: 2*cos(2*x)

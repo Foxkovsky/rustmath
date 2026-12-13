@@ -68,6 +68,7 @@ pub(super) fn check_eq_add_sub(
                 eval::eval_diff_is_zero_in(&left, &right, BaseSet::Complex)
             } else {
                 identity_holds(&left, &right)
+                    || super::log_normal::identity_under(&left, &right, ctx.active_domain)
             };
             if ok {
                 None

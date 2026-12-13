@@ -84,26 +84,37 @@ fn polynomial(var: &SymbolId, center: &Rat, coefficients: &[Expr]) -> Result<Exp
     canon(&Expr::add(terms))
 }
 
-fn coefficient_table(function: &Expr, var: &SymbolId, coefficients: &[Expr]) -> Vec<CalcLine> {
+fn coefficient_table(_function: &Expr, var: &SymbolId, coefficients: &[Expr]) -> Vec<CalcLine> {
     coefficients
         .iter()
         .enumerate()
         .map(|(index, coefficient)| {
-            let formula = if index == 0 {
-                function.clone()
-            } else {
-                Expr::deriv(
-                    function.clone(),
-                    Some(var.clone()),
-                    u8::try_from(index).unwrap_or(u8::MAX),
-                )
-            };
+            let mut chain = Vec::new();
+            if index >= 2
+                && *coefficient != Expr::int(0)
+                && let Ok(n) = i64::try_from(index)
+            {
+                let fact = (1..=n).product::<i64>();
+                if let Ok(deriv_val) = canon(&Expr::mul(vec![coefficient.clone(), Expr::int(fact)]))
+                    && as_rat(&deriv_val).is_some()
+                {
+                    let ratio = Expr::mul(vec![
+                        deriv_val,
+                        Expr::pow(
+                            Expr::func(FuncKind::Factorial, vec![Expr::int(n)]),
+                            Expr::int(-1),
+                        ),
+                    ]);
+                    chain.push(ratio);
+                }
+            }
+            chain.push(coefficient.clone());
             CalcLine {
                 kind: CalcKind::ExprChain,
-                lhs: None,
+                lhs: Some(Expr::Symbol(SymbolId::new(format!("c_{index}")))),
                 var: Some(var.clone()),
-                formula: Some(formula),
-                chain: vec![coefficient.clone()],
+                formula: None,
+                chain,
                 confidence: Confidence::Proved,
             }
         })

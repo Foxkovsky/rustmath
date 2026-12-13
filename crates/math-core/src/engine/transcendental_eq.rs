@@ -442,34 +442,38 @@ pub(crate) fn linear_target_root(
     ]))?))
 }
 
-pub(crate) fn substitution_base(problem: &Expr, var: &SymbolId) -> Option<Expr> {
-    let mut bases = Vec::new();
-    collect_bases(problem, var, &mut bases);
-    bases.sort();
-    bases.into_iter().next()
+pub(crate) fn substitution_expr(problem: &Expr, var: &SymbolId) -> Option<Expr> {
+    let mut powers = Vec::new();
+    collect_exp_powers(problem, var, &mut powers);
+    powers.sort_by(|(b1, e1), (b2, e2)| b1.cmp(b2).then_with(|| e1.cmp(e2)));
+    powers
+        .into_iter()
+        .next()
+        .map(|(base, exp)| Expr::pow(base, exp))
 }
 
-fn collect_bases(expr: &Expr, var: &SymbolId, bases: &mut Vec<Expr>) {
+fn collect_exp_powers(expr: &Expr, var: &SymbolId, powers: &mut Vec<(Expr, Expr)>) {
     match expr {
         Expr::Pow(base, exponent)
-            if base.free_symbols().is_empty()
-                && exponent.free_symbols().contains(var)
-                && !bases.contains(base) =>
+            if base.free_symbols().is_empty() && exponent.free_symbols().contains(var) =>
         {
-            bases.push(base.as_ref().clone());
+            let pair = (base.as_ref().clone(), exponent.as_ref().clone());
+            if !powers.contains(&pair) {
+                powers.push(pair);
+            }
         }
         Expr::Pow(base, exponent) => {
-            collect_bases(base, var, bases);
-            collect_bases(exponent, var, bases);
+            collect_exp_powers(base, var, powers);
+            collect_exp_powers(exponent, var, powers);
         }
         Expr::Add(items) | Expr::Mul(items) => {
             for item in items {
-                collect_bases(item, var, bases);
+                collect_exp_powers(item, var, powers);
             }
         }
         Expr::Rel(_, left, right) => {
-            collect_bases(left, var, bases);
-            collect_bases(right, var, bases);
+            collect_exp_powers(left, var, powers);
+            collect_exp_powers(right, var, powers);
         }
         _ => {}
     }

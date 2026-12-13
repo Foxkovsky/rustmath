@@ -35,13 +35,64 @@ pub(crate) fn render_domain_spans(domain: &Domain, _locale: Locale) -> Vec<TextS
         AtomKind::Const,
         domain_base_symbol(domain.base_set),
     ))];
+    let mut seen = Vec::new();
     for constraint in &domain.constraints {
+        if domain.base_set == BaseSet::Real && is_tautological_real_constraint(constraint) {
+            continue;
+        }
         if let Some(rel) = constraint_expr(constraint) {
-            spans.push(TextSpan::text(", "));
-            spans.push(TextSpan::math(expr_to_display(&rel)));
+            let disp = expr_to_display(&rel);
+            if !seen.contains(&disp) {
+                seen.push(disp.clone());
+                spans.push(TextSpan::text(", "));
+                spans.push(TextSpan::math(disp));
+            }
         }
     }
     spans
+}
+
+fn is_tautological_real_constraint(constraint: &Constraint) -> bool {
+    match constraint {
+        Constraint::Positive(expr) | Constraint::NonNegative(expr) | Constraint::NonZero(expr) => {
+            is_strictly_positive_over_reals(expr)
+        }
+        _ => false,
+    }
+}
+
+fn is_strictly_positive_over_reals(expr: &Expr) -> bool {
+    match expr {
+        Expr::Int(v) => v.is_positive(),
+        Expr::Rat(v) => v.is_positive(),
+        Expr::Pow(base, exp) => {
+            if matches!(exp.as_ref(), Expr::Int(v) if v.to_i64().is_some_and(|n| n > 0)) {
+                is_strictly_positive_over_reals(base)
+            } else {
+                false
+            }
+        }
+        Expr::Add(items) if !items.is_empty() => {
+            items
+                .iter()
+                .all(|t| is_nonnegative_over_reals(t) || is_strictly_positive_over_reals(t))
+                && items.iter().any(is_strictly_positive_over_reals)
+        }
+        _ => false,
+    }
+}
+
+fn is_nonnegative_over_reals(expr: &Expr) -> bool {
+    match expr {
+        Expr::Int(v) => !v.is_negative(),
+        Expr::Rat(v) => !v.is_negative(),
+        Expr::Pow(_, exp) => matches!(
+            exp.as_ref(),
+            Expr::Int(v) if v.to_i64().is_some_and(|n| n > 0 && n % 2 == 0)
+        ),
+        Expr::Mul(items) if !items.is_empty() => items.iter().all(is_nonnegative_over_reals),
+        _ => false,
+    }
 }
 
 fn domain_base_symbol(base_set: BaseSet) -> &'static str {
@@ -61,7 +112,28 @@ fn constraint_expr(constraint: &Constraint) -> Option<Expr> {
         Constraint::Zero(expr) => (RelOp::Eq, expr),
         _ => return None,
     };
-    Some(Expr::rel(op, expr.clone(), Expr::int(0)))
+    Some(simplify_simple_constraint(expr, op))
+}
+
+fn simplify_simple_constraint(expr: &Expr, op: RelOp) -> Expr {
+    if let Expr::Add(items) = expr
+        && items.len() == 2
+    {
+        let pair = match (&items[0], &items[1]) {
+            (Expr::Symbol(var), c @ (Expr::Int(_) | Expr::Rat(_)))
+            | (c @ (Expr::Int(_) | Expr::Rat(_)), Expr::Symbol(var)) => Some((var, c)),
+            _ => None,
+        };
+        if let Some((var, c)) = pair {
+            let rhs = match c {
+                Expr::Int(v) => Expr::Int(v.neg_val()),
+                Expr::Rat(v) => Expr::Rat(v.neg_val()),
+                _ => Expr::int(0),
+            };
+            return Expr::rel(op, Expr::Symbol(var.clone()), rhs);
+        }
+    }
+    Expr::rel(op, expr.clone(), Expr::int(0))
 }
 
 fn render_constraint(constraint: &Constraint) -> String {

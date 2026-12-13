@@ -9,10 +9,16 @@ domain: ℝ; x > 0; x - 1 > 0
 status: Символически доказано
 step 0 [Conclusion]: Соберём ограничения области определения | ln(x) + ln(x - 1) = ln(6) -> ln(x) + ln(x - 1) = ln(6)
   text: Соберём ограничения области определения
-  summary: Gt(x,0), Gt(x+Neg(1),0)
+  summary: Gt(x,0), Gt(x,1)
   guard: Gt(x,0)
-  guard: Gt(x+Neg(1),0)
-step 1 [Conclusion]: Потенцируем логарифмическое уравнение | ln(x) + ln(x - 1) = ln(6) -> ln(x) + ln(x - 1) = ln(6)
+  guard: Gt(x+Neg(1),0) [Gt(x,1)]
+step 1 [Transform]: Применим свойства логарифмов | ln(x) + ln(x - 1) = ln(6) -> ln(x*(x - 1)) = ln(6)
+  text: Применим свойства логарифмов
+step 2 [Transform]: Применим инъективную функцию | ln(x*(x - 1)) = ln(6) -> x*(x - 1) = 6
+  text: Применим инъективную функцию
+step 3 [Transform]: Запишем уравнение в стандартном виде | x*(x - 1) = 6 -> x^2 - x - 6 = 0
+  text: Запишем уравнение в стандартном виде
+step 4 [Conclusion]: Потенцируем логарифмическое уравнение | x^2 - x - 6 = 0 -> x^2 - x - 6 = 0
   text: Потенцируем логарифмическое уравнение
   summary: 3
   check: Neg(2) -> DomainViolation [violated=Gt(x,0)]

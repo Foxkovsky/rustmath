@@ -164,18 +164,25 @@ fn calculations_for(problem: &Expr, var: &SymbolId, obligation: &Obligation) -> 
     ) {
         return None;
     }
-    let discriminant = discriminant_expr(problem, var)?;
+    let (expanded_formula, discriminant) = discriminant_parts(problem, var)?;
+    let disc_sym = SymbolId::new("D");
+    let lhs = (!problem.free_symbols().contains(&disc_sym)).then_some(Expr::Symbol(disc_sym));
+    let mut chain = Vec::new();
+    if expanded_formula != discriminant {
+        chain.push(expanded_formula);
+    }
+    chain.push(discriminant);
     Some(StepDetail::Calculations(vec![CalcLine {
         kind: CalcKind::ExprChain,
-        lhs: None,
+        lhs,
         var: Some(var.clone()),
         formula: None,
-        chain: vec![discriminant],
+        chain,
         confidence: Confidence::Proved,
     }]))
 }
 
-fn discriminant_expr(problem: &Expr, var: &SymbolId) -> Option<Expr> {
+fn discriminant_parts(problem: &Expr, var: &SymbolId) -> Option<(Expr, Expr)> {
     let residual = super::poly_extract::equation_residual(problem)?;
     let poly = MultiPoly::from_expr(&residual).ok().flatten()?;
     let coefficients = poly.coeffs_in(var);
@@ -191,12 +198,17 @@ fn discriminant_expr(problem: &Expr, var: &SymbolId) -> Option<Expr> {
     let a = coefficient(2);
     let b = coefficient(1);
     let c = coefficient(0);
+    let raw = Expr::add(vec![
+        Expr::pow(b.to_expr(), Expr::int(2)),
+        Expr::mul(vec![Expr::int(-4), a.to_expr(), c.to_expr()]),
+    ]);
     let square = b.checked_mul(&b).ok()?;
     let four = MultiPoly::constant(Rat::from_i64(4));
-    square
+    let simplified = square
         .checked_sub(&four.checked_mul(&a.checked_mul(&c).ok()?).ok()?)
-        .ok()
-        .map(|value| value.to_expr())
+        .ok()?
+        .to_expr();
+    Some((raw, simplified))
 }
 
 /// Groups sorted branches by their shared guard prefixes into a decision tree.

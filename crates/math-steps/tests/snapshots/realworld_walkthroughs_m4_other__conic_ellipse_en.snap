@@ -16,4 +16,4 @@ step 1 [Transform]: Classify the conic and complete the square | x^2/4 + y^2/9 =
   text: Classify the conic and complete the square
 step 2 [Conclusion]: Classify the conic and complete the square | (1/4)*x^2 + (1/9)*y^2 - 1 = 0 -> (1/4)*x^2 + (1/9)*y^2 - 1 = 0
   text: Classify the conic and complete the square
-  summary: ellipse: Eq(x^2/4+y^2/9+Neg(1),0); center (0, 0); Eq(e,sqrt(5)/3)
+  summary: ellipse: Eq(x^2/4+y^2/9,1); center (0, 0); Eq(e,sqrt(5)/3)

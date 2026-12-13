@@ -59,9 +59,10 @@ fn row_expr(en: &str, ru: &str, expr: &Expr, locale: Locale) -> PropertyRow {
 }
 
 fn conic_sections(props: &ConicProperties, locale: Locale) -> Vec<PropertySection> {
+    let eq = crate::render_m4_spans::conic_display_eq(props);
     let mut rows = vec![
         row_text("Kind", "Вид", conic_kind_text(props.kind, locale), locale),
-        row_expr("Canonical", "Каноническое", &props.canonical_eq, locale),
+        row_expr("Canonical", "Каноническое", &eq, locale),
     ];
     if let Some((x, y)) = &props.center {
         rows.push(row_spans("Center", "Центр", point_spans(x, y), locale));

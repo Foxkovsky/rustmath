@@ -27,9 +27,12 @@ pub(crate) fn collect_domain(
     let items = guards
         .iter()
         .cloned()
-        .map(|constraint| DomainGuardItem {
-            constraint,
-            simplified: Vec::new(),
+        .map(|constraint| {
+            let simplified = simplify_guard(&constraint, target);
+            DomainGuardItem {
+                constraint,
+                simplified,
+            }
         })
         .collect();
     Ok(Some(KernelOutcome {
@@ -228,4 +231,84 @@ fn extend_guards(guards: &mut Vec<Constraint>, extra: impl IntoIterator<Item = C
             guards.push(guard);
         }
     }
+}
+
+fn simplify_guard(constraint: &Constraint, target: Option<&SymbolId>) -> Vec<Expr> {
+    let (expr, base_op, flip_op) = match constraint {
+        Constraint::NonZero(e) => (e, RelOp::Neq, RelOp::Neq),
+        Constraint::Zero(e) => (e, RelOp::Eq, RelOp::Eq),
+        Constraint::Positive(e) => (e, RelOp::Gt, RelOp::Lt),
+        Constraint::NonNegative(e) => (e, RelOp::Ge, RelOp::Le),
+        Constraint::Negative(e) => (e, RelOp::Lt, RelOp::Gt),
+    };
+    let Some(var) = guard_var(expr, target) else {
+        return Vec::new();
+    };
+    let Ok(Some(coeffs)) = poly_extract::expression_coefficients(expr, &var) else {
+        return Vec::new();
+    };
+    match coeffs.keys().next_back().copied().unwrap_or(0) {
+        1 => simplify_linear_guard(&coeffs, &var, base_op, flip_op),
+        2 if matches!(constraint, Constraint::NonZero(_)) => simplify_quad_nonzero(&coeffs, &var),
+        _ => Vec::new(),
+    }
+}
+
+fn guard_var(expr: &Expr, target: Option<&SymbolId>) -> Option<SymbolId> {
+    if let Some(v) = target {
+        return Some(v.clone());
+    }
+    let syms = expr.free_symbols();
+    (syms.len() == 1).then(|| syms.into_iter().next()).flatten()
+}
+
+fn simplify_linear_guard(
+    coeffs: &std::collections::BTreeMap<u32, crate::num::Rat>,
+    var: &SymbolId,
+    base_op: RelOp,
+    flip_op: RelOp,
+) -> Vec<Expr> {
+    let a = coeffs
+        .get(&1)
+        .cloned()
+        .unwrap_or_else(crate::num::Rat::zero);
+    let b = coeffs
+        .get(&0)
+        .cloned()
+        .unwrap_or_else(crate::num::Rat::zero);
+    if a.is_zero() || (a.is_one() && b.is_zero()) {
+        return Vec::new();
+    }
+    let Ok(bound) = b.neg_val().checked_div(&a) else {
+        return Vec::new();
+    };
+    let op = if a.is_negative() { flip_op } else { base_op };
+    vec![Expr::rel(
+        op,
+        Expr::Symbol(var.clone()),
+        poly_extract::rat_expr(&bound),
+    )]
+}
+
+fn simplify_quad_nonzero(
+    coeffs: &std::collections::BTreeMap<u32, crate::num::Rat>,
+    var: &SymbolId,
+) -> Vec<Expr> {
+    let Ok(poly) = super::alg_eq::unipoly_from_map(coeffs) else {
+        return Vec::new();
+    };
+    let Ok(extraction) = super::alg_eq::real_roots(&poly) else {
+        return Vec::new();
+    };
+    if extraction.unresolved_real
+        || !(extraction.roots.len() == 2
+            || (extraction.roots.len() == 1 && extraction.roots[0].1 == 2))
+    {
+        return Vec::new();
+    }
+    extraction
+        .roots
+        .into_iter()
+        .map(|(root, _)| Expr::rel(RelOp::Neq, Expr::Symbol(var.clone()), root))
+        .collect()
 }

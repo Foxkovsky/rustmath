@@ -9,9 +9,9 @@ domain: ℝ; x - 4 >= 0; 2x - 1 >= 0
 status: Символически доказано
 step 0 [Conclusion]: Соберём ограничения области определения | sqrt(2x - 1) - sqrt(x - 4) = 2 -> sqrt(2x - 1) - sqrt(x - 4) = 2
   text: Соберём ограничения области определения
-  summary: Ge(2*x+Neg(1),0), Ge(x+Neg(4),0)
-  guard: Ge(2*x+Neg(1),0)
-  guard: Ge(x+Neg(4),0)
+  summary: Ge(x,1/2), Ge(x,4)
+  guard: Ge(2*x+Neg(1),0) [Ge(x,1/2)]
+  guard: Ge(x+Neg(4),0) [Ge(x,4)]
 step 1 [Transform]: Выделим корень | sqrt(2x - 1) - sqrt(x - 4) = 2 -> sqrt(2x - 1) = sqrt(x - 4) + 2
   text: Выделим корень
 step 2 [Transform]: Возведём обе части в степень | sqrt(2x - 1) = sqrt(x - 4) + 2 -> x^2 - 18x + 65 = 0

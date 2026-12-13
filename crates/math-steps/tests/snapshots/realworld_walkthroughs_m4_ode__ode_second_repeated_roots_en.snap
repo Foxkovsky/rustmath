@@ -27,4 +27,4 @@ step 0 [Transform]: Solve the constant-coefficient equation | d^2/dx^2(y) + 2*d/
   calc: r_1 = Neg(b/2*a) = Neg(2/2) = Neg(1)
 step 1 [Conclusion]: Solve the constant-coefficient equation | y = e^(-x)*(C2*x + C1) -> y = e^(-x)*(C2*x + C1)
   text: Solve the constant-coefficient equation
-  summary: explicit solution: Eq(y,e^Neg(x)*(C2*x+C1)) (complete)
+  summary: General solution: Eq(y,e^Neg(x)*(C2*x+C1))

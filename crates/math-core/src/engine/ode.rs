@@ -215,7 +215,12 @@ fn assemble(
     if steps.is_empty() {
         return None;
     }
-    let mut guards = steps.iter().filter_map(separator_guard).collect::<Vec<_>>();
+    let mut guards =
+        if solution.excluded_values.is_empty() && solution.singular_solutions.is_empty() {
+            Vec::new()
+        } else {
+            steps.iter().filter_map(separator_guard).collect::<Vec<_>>()
+        };
     if let Some(sep) = &parsed.separated_integrals {
         guards.extend(super::ode_integral::guards(sep));
     }

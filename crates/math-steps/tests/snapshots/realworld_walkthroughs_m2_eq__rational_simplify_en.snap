@@ -9,10 +9,12 @@ domain: ℝ; x - 1 != 0
 status: Symbolically proved
 step 0 [Conclusion]: Collect the domain restrictions | (x^2 - 1)/(x - 1) -> (x^2 - 1)/(x - 1)
   text: Collect the domain restrictions
-  summary: Neq(x+Neg(1),0)
-  guard: Neq(x+Neg(1),0)
-step 1 [Transform]: Combine the rational expression over one denominator | (x^2 - 1)/(x - 1) -> x + 1
-  text: Combine the rational expression over one denominator
-step 2 [Conclusion]: Write the final canonical form | x + 1 -> x + 1
+  summary: Neq(x,1)
+  guard: Neq(x+Neg(1),0) [Neq(x,1)]
+step 1 [Transform]: Factor the polynomial | (x^2 - 1)/(x - 1) -> (x - 1)(x + 1)/(x - 1)
+  text: Factor the polynomial
+step 2 [Transform]: Reduce the fractions | (x - 1)(x + 1)/(x - 1) -> x + 1
+  text: Reduce the fractions
+step 3 [Conclusion]: Write the final canonical form | x + 1 -> x + 1
   text: Write the final canonical form
   summary: x+1

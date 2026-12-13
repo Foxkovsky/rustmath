@@ -9,8 +9,8 @@ domain: ℝ
 status: Symbolically proved
 step 0 [Conclusion]: Substitute the common exponential | 2^(x + 1) + 4^x - 3 = 0 -> 2^(x + 1) + 4^x - 3 = 0
   text: Substitute the common exponential
-  summary: Eq(t,2)
-  calc: t = 2
+  summary: Eq(t,2^x+1)
+  calc: t = 2^x+1
 step 1 [Conclusion]: Rewrite the exponential equation with a common base | 2^(x + 1) + 4^x - 3 = 0 -> 2^(x + 1) + 4^x - 3 = 0
   text: Rewrite the exponential equation with a common base
   summary: 0

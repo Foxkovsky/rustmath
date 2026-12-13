@@ -136,13 +136,13 @@ fn ffi_function_mode_en_and_ru() {
 
 #[test]
 fn ffi_ode_forms_and_completeness() {
-    let explicit = ffi_solve(&req("{derivation_diff({x},{y})=y}", LocaleDto::En));
+    let explicit = ffi_solve(&req("{derivation_diff({x},{y})=y^2}", LocaleDto::En));
     assert_ok(&explicit);
     assert_eq!(explicit.method_id, "ode_first_order");
     assert!(explicit.answer.contains("explicit solution"));
     assert!(explicit.answer.contains("sound only"));
     assert!(explicit.answer.contains("singular solutions"));
-    let ru = ffi_solve(&req("{derivation_diff({x},{y})=y}", LocaleDto::Ru));
+    let ru = ffi_solve(&req("{derivation_diff({x},{y})=y^2}", LocaleDto::Ru));
     assert_ok(&ru);
     assert!(ru.answer.contains("явное решение"));
     assert!(ru.answer.contains("особые решения"));

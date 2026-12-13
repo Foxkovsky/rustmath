@@ -13,4 +13,4 @@ step 1 [Transform]: Apply the integrating factor | e^(x^2)*(d/dx(y) + 2x*y - x*e
   text: Apply the integrating factor
 step 2 [Conclusion]: Apply the integrating factor | e^(x^2)*y - ((1/2)*x^2 + C1) = 0 -> y = (1/2)*e^(-x^2)*x^2 + C1*e^(-x^2)
   text: Apply the integrating factor
-  summary: explicit solution: Eq(y,x^2*e^Neg(x^2)/2+C1*e^Neg(x^2)) (complete)
+  summary: General solution: Eq(y,x^2*e^Neg(x^2)/2+C1*e^Neg(x^2))

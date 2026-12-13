@@ -84,6 +84,10 @@ pub(crate) fn logs_guarded(expr: &Expr, domain: &Domain, depth: usize) -> bool {
 fn positive_under(domain: &Domain, expr: &Expr) -> bool {
     super::domain_check::covers(domain, &Constraint::positive(expr.clone()))
         || super::exact_eval::is_provably_positive_const(expr)
+        || matches!(
+            expr,
+            Expr::Mul(items) if !items.is_empty() && items.iter().all(|item| positive_under(domain, item))
+        )
 }
 
 fn nonzero_under(domain: &Domain, expr: &Expr) -> bool {
@@ -176,6 +180,12 @@ fn linear_at(expr: &Expr, domain: Option<&Domain>, depth: usize) -> Option<Pair>
         Expr::Add(items) => sum(items, domain, depth),
         Expr::Mul(items) => product(items, domain, depth),
         Expr::Func(FuncKind::Ln, args) if args.len() == 1 => ln_expand(&args[0], domain, depth),
+        Expr::Func(FuncKind::Log10, args) if args.len() == 1 => {
+            base_log_expand(&args[0], &Expr::int(10), domain, depth)
+        }
+        Expr::Func(FuncKind::Log, args) if args.len() == 2 && args[1].free_symbols().is_empty() => {
+            base_log_expand(&args[0], &args[1], domain, depth)
+        }
         Expr::Pow(base, exponent) if matches!(base.as_ref(), Expr::Const(MathConst::E)) => {
             let pair = linear_at(exponent, domain, depth + 1)?;
             let (constant, coeffs) = normalize(pair)?;
@@ -317,6 +327,42 @@ fn atom(arg: &Expr) -> Option<Pair> {
     let mut coeffs = Coeffs::new();
     coeffs.insert(arg.clone(), Rat::one());
     Some((Rat::zero(), coeffs))
+}
+
+fn base_log_expand(arg: &Expr, base: &Expr, domain: Option<&Domain>, depth: usize) -> Option<Pair> {
+    if depth > MAX_DEPTH || !as_rat(base).is_some_and(|b| b.is_positive() && !b.is_one()) {
+        return None;
+    }
+    if matches!(arg, Expr::Int(value) if value.is_one()) {
+        return Some((Rat::zero(), Coeffs::new()));
+    }
+    if arg == base {
+        return Some((Rat::one(), Coeffs::new()));
+    }
+    match arg {
+        Expr::Mul(items) if domain.is_some_and(|d| items.iter().all(|i| positive_under(d, i))) => {
+            let mut constant = Rat::zero();
+            let mut coeffs = Coeffs::new();
+            for item in items {
+                let (value, map) = base_log_expand(item, base, domain, depth + 1)?;
+                constant = constant.checked_add(&value).ok()?;
+                add_scaled(&mut coeffs, &map, &Rat::one())?;
+            }
+            Some((constant, coeffs))
+        }
+        Expr::Pow(inner, exp)
+            if domain.is_some_and(|d| positive_under(d, inner))
+                && as_rat(exp).is_some_and(|r| r.is_integer()) =>
+        {
+            let power = as_rat(exp)?;
+            scale(base_log_expand(inner, base, domain, depth + 1)?, &power)
+        }
+        _ => {
+            let mut coeffs = Coeffs::new();
+            coeffs.insert(Expr::log(arg.clone(), base.clone()), Rat::one());
+            Some((Rat::zero(), coeffs))
+        }
+    }
 }
 
 fn abs_expr(expr: &Expr) -> Expr {

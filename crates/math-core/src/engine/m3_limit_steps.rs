@@ -35,18 +35,37 @@ pub(super) fn build(
     }
 }
 
+fn conclusion_rule(
+    data: &LimitData,
+    value: &LimitValue,
+    default_rule: &'static str,
+    has_transforms: bool,
+) -> &'static str {
+    let at_inf = data.point.is_pos_infinity() || data.point.is_neg_infinity();
+    if !matches!(value, LimitValue::Finite(_)) {
+        return if at_inf {
+            "limit_infinity"
+        } else {
+            "limit_one_sided"
+        };
+    }
+    if at_inf {
+        return "limit_infinity";
+    }
+    if has_transforms {
+        return "limit_direct";
+    }
+    default_rule
+}
+
 fn direct(current: &Expr, data: &LimitData, value: LimitValue, args: Vec<Expr>) -> KernelOutcome {
+    let rule = conclusion_rule(data, &value, "limit_direct", false);
     let detail = match &value {
         LimitValue::Finite(finite) => Some(evaluation_detail(finite, current, data)),
         _ => None,
     };
     let (after, answer) = value_parts(value, current);
-    finish(
-        Vec::new(),
-        conclude(after, "limit_direct", detail),
-        answer,
-        &args,
-    )
+    finish(Vec::new(), conclude(after, rule, detail), answer, &args)
 }
 
 fn algebraic(
@@ -75,10 +94,11 @@ fn algebraic(
             )),
         ));
     }
+    let rule = conclusion_rule(data, &value, "limit_algebraic", !transforms.is_empty());
     let (after, answer) = value_parts(value, current);
     Ok(finish(
         transforms,
-        conclude(after, "limit_algebraic", None),
+        conclude(after, rule, None),
         answer,
         &args,
     ))
@@ -197,10 +217,11 @@ fn lhopital(
         denom = bottom;
         before = next;
     }
+    let rule = conclusion_rule(data, &value, "limit_lhopital", !transforms.is_empty());
     let (after, answer) = value_parts(value, current);
     Ok(finish(
         transforms,
-        conclude(after, "limit_lhopital", None),
+        conclude(after, rule, None),
         answer,
         &args,
     ))

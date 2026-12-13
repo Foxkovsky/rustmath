@@ -221,7 +221,17 @@ fn answer_pair(
 }
 
 fn display_sides(step: &Step) -> (DisplayNode, DisplayNode) {
-    let mut before = display_step(&step.before, step);
+    let before_owned = if step.rule.as_str() == "vector_norm_expand"
+        && matches!(step.before, math_core::Expr::Matrix(_))
+    {
+        Some(math_core::Expr::func(
+            math_core::FuncKind::Abs,
+            vec![step.before.clone()],
+        ))
+    } else {
+        None
+    };
+    let mut before = display_step(before_owned.as_ref().unwrap_or(&step.before), step);
     let mut after = display_step(&step.after, step);
     if step.kind == StepKind::Transform {
         annotate_step_diff(&mut before, &mut after, &step.obligation);

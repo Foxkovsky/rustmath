@@ -52,18 +52,36 @@ pub(super) fn calc_answer(
     }
 }
 pub(crate) fn exact_area(parts: &IntegralParts, claimed: &Expr, step: &Step) -> Option<bool> {
+    if let Expr::Func(FuncKind::Abs, args) = &parts.body
+        && args.len() == 1
+    {
+        if let Some(matched) = exact_abs_definite(parts, claimed) {
+            return Some(matched);
+        }
+        let poly = UniPoly::from_expr(&args[0], &parts.var).ok().flatten()?;
+        let prim = poly_antiderivative(&poly)?;
+        return exact_poly_area(&poly, &prim.to_expr(&parts.var), parts, claimed);
+    }
     let (f, Confidence::Proved) = primitive(parts, step)? else {
         return None;
     };
     let poly = UniPoly::from_expr(&parts.body, &parts.var).ok().flatten()?;
+    exact_poly_area(&poly, &f, parts, claimed)
+}
+fn exact_poly_area(
+    poly: &UniPoly,
+    f: &Expr,
+    parts: &IntegralParts,
+    claimed: &Expr,
+) -> Option<bool> {
     let (mut start, mut end) = (quad_bound(&parts.lower)?, quad_bound(&parts.upper)?);
     if start.cmp_real(&end).ok()? == Ordering::Greater {
         std::mem::swap(&mut start, &mut end);
     }
-    let mut all_roots = interval_roots::roots_of(&poly)?;
+    let mut all_roots = interval_roots::roots_of(poly)?;
     all_roots.sort_by(|l, r| l.cmp_real(r).unwrap_or(Ordering::Equal));
     all_roots.dedup_by(|l, r| l.cmp_real(r).ok() == Some(Ordering::Equal));
-    if sturm::real_root_count(&poly).ok()? != all_roots.len() {
+    if sturm::real_root_count(poly).ok()? != all_roots.len() {
         return None;
     }
     let mut points = vec![start.clone()];
@@ -72,7 +90,7 @@ pub(crate) fn exact_area(parts: &IntegralParts, claimed: &Expr, step: &Step) -> 
     let mut total = QuadSurd::from_rat(&Rat::zero());
     for pair in points.windows(2) {
         total = total
-            .checked_add(&area_piece(&f, &parts.var, &pair[0], &pair[1])?)
+            .checked_add(&area_piece(f, &parts.var, &pair[0], &pair[1])?)
             .ok()?;
     }
     Some(eval::eval_diff_is_zero(&total.to_expr(), claimed))

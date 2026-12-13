@@ -13,7 +13,7 @@ use math_core::{
 use crate::card::{Locale, TextSpan};
 use crate::catalog::Catalog;
 use crate::render_m4_text::{
-    completeness_text, conic_kind_text, ode_form_text, parity_text, series_test_text, verdict_text,
+    conic_kind_text, ode_form_text, parity_text, series_test_text, verdict_text,
 };
 use crate::render_spans::localized;
 
@@ -175,10 +175,106 @@ fn eigen_spans(result: &EigenResult, locale: Locale) -> Vec<TextSpan> {
     spans
 }
 
+pub(crate) fn conic_display_eq(props: &ConicProperties) -> Expr {
+    let shifted = if props.rotation.is_none()
+        && let Some((h, k)) = &props.center
+        && (h != &Expr::int(0) || k != &Expr::int(0))
+    {
+        let vars: Vec<_> = props.canonical_eq.free_symbols().into_iter().collect();
+        if let [x, y] = vars.as_slice() {
+            shift_conic_vars(&props.canonical_eq, x, h, y, k)
+        } else {
+            props.canonical_eq.clone()
+        }
+    } else {
+        props.canonical_eq.clone()
+    };
+    move_neg_const_right(shifted)
+}
+
+fn shift_conic_vars(expr: &Expr, x: &SymbolId, h: &Expr, y: &SymbolId, k: &Expr) -> Expr {
+    let shift = |var: &SymbolId, c: &Expr| {
+        if c == &Expr::int(0) {
+            Expr::Symbol(var.clone())
+        } else {
+            let neg_c = match c {
+                Expr::Int(v) => Expr::Int(v.neg_val()),
+                Expr::Rat(v) => Expr::Rat(v.neg_val()),
+                other => Expr::mul(vec![Expr::int(-1), other.clone()]),
+            };
+            Expr::add(vec![Expr::Symbol(var.clone()), neg_c])
+        }
+    };
+    match expr {
+        Expr::Symbol(s) if s == x => shift(x, h),
+        Expr::Symbol(s) if s == y => shift(y, k),
+        Expr::Add(items) => Expr::add(
+            items
+                .iter()
+                .map(|i| shift_conic_vars(i, x, h, y, k))
+                .collect(),
+        ),
+        Expr::Mul(items) => Expr::mul(
+            items
+                .iter()
+                .map(|i| shift_conic_vars(i, x, h, y, k))
+                .collect(),
+        ),
+        Expr::Pow(b, e) => Expr::pow(
+            shift_conic_vars(b, x, h, y, k),
+            shift_conic_vars(e, x, h, y, k),
+        ),
+        Expr::Rel(op, l, r) => Expr::rel(
+            *op,
+            shift_conic_vars(l, x, h, y, k),
+            shift_conic_vars(r, x, h, y, k),
+        ),
+        other => other.clone(),
+    }
+}
+
+fn move_neg_const_right(expr: Expr) -> Expr {
+    if let Expr::Rel(RelOp::Eq, left, right) = &expr
+        && matches!(right.as_ref(), Expr::Int(v) if v.is_zero())
+        && let Expr::Add(terms) = left.as_ref()
+        && terms.len() >= 2
+    {
+        let mut rest = Vec::new();
+        let mut rhs: Option<Expr> = None;
+        for term in terms {
+            if rhs.is_none()
+                && let Some(pos) = negative_const_abs(term)
+            {
+                rhs = Some(pos);
+            } else {
+                rest.push(term.clone());
+            }
+        }
+        if let Some(pos) = rhs {
+            let lhs = if rest.len() == 1 {
+                rest.remove(0)
+            } else {
+                Expr::add(rest)
+            };
+            return Expr::rel(RelOp::Eq, lhs, pos);
+        }
+    }
+    expr
+}
+
+fn negative_const_abs(expr: &Expr) -> Option<Expr> {
+    match expr {
+        Expr::Int(v) if v.is_negative() => Some(Expr::Int(v.neg_val())),
+        Expr::Rat(v) if v.is_negative() => Some(Expr::Rat(v.neg_val())),
+        _ => None,
+    }
+}
+
 fn conic_spans(props: &ConicProperties, locale: Locale) -> Vec<TextSpan> {
+    let eq = conic_display_eq(props);
     let mut spans = vec![
         TextSpan::text(format!("{}: ", conic_kind_text(props.kind, locale))),
-        TextSpan::math(expr_to_display(&props.canonical_eq)),
+        TextSpan::math(expr_to_display(&eq)),
     ];
     if let Some((x, y)) = &props.center {
         spans.push(TextSpan::text(localized(locale, "; center ", "; центр ")));
@@ -218,29 +314,35 @@ fn function_spans(analysis: &FunctionAnalysis, catalog: &Catalog, locale: Locale
 }
 
 fn ode_spans(solution: &OdeSolution, locale: Locale) -> Vec<TextSpan> {
+    let label = match solution.form {
+        math_core::OdeForm::Explicit => localized(locale, "General solution", "Общее решение"),
+        math_core::OdeForm::Implicit => localized(locale, "Implicit solution", "Неявное решение"),
+        math_core::OdeForm::Particular => {
+            localized(locale, "Particular solution", "Частное решение")
+        }
+        _ => ode_form_text(solution.form, locale),
+    };
     let mut spans = vec![
-        TextSpan::text(format!("{}: ", ode_form_text(solution.form, locale))),
+        TextSpan::text(format!("{label}: ")),
         TextSpan::math(expr_to_display(&solution.relation)),
-        TextSpan::text(format!(
-            " ({})",
-            completeness_text(solution.completeness, locale)
-        )),
     ];
-    if !solution.singular_solutions.is_empty() {
-        spans.push(TextSpan::text(localized(
-            locale,
-            "; singular: ",
-            "; особые: ",
-        )));
-        spans.extend(math_list_spans(&solution.singular_solutions));
-    }
-    if !solution.excluded_values.is_empty() {
-        spans.push(TextSpan::text(localized(
-            locale,
-            "; excluded: ",
-            "; исключены: ",
-        )));
-        spans.extend(math_list_spans(&solution.excluded_values));
+    if solution.form != math_core::OdeForm::Particular {
+        if !solution.singular_solutions.is_empty() {
+            spans.push(TextSpan::text(localized(
+                locale,
+                "; singular: ",
+                "; особые: ",
+            )));
+            spans.extend(math_list_spans(&solution.singular_solutions));
+        }
+        if !solution.excluded_values.is_empty() {
+            spans.push(TextSpan::text(localized(
+                locale,
+                "; excluded: ",
+                "; исключены: ",
+            )));
+            spans.extend(math_list_spans(&solution.excluded_values));
+        }
     }
     spans
 }

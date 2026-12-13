@@ -336,6 +336,17 @@ fn implies_positive(active: &Domain, expr: &Expr, depth: usize) -> bool {
         return true;
     }
     match expr {
+        Expr::Mul(items) => {
+            !items.is_empty()
+                && items
+                    .iter()
+                    .all(|item| implies(active, &Constraint::Positive(item.clone()), depth))
+        }
+        Expr::Pow(base, exp)
+            if exact_eval::constant_rational(exp).is_some_and(|v| v.is_integer()) =>
+        {
+            implies(active, &Constraint::Positive(base.as_ref().clone()), depth)
+        }
         Expr::Add(items) => {
             !items.is_empty()
                 && items

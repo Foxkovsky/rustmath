@@ -352,7 +352,14 @@ fn analysis(function: &Expr, var: &SymbolId) -> Result<FunctionAnalysis, Unsuppo
         x_intercepts = sorted_values(x_intercepts);
     }
     let y_intercept = if in_domain(&domain, var, &Expr::int(0)) {
-        value_at(function, var, &Expr::int(0)).map(|value| value.to_expr())
+        value_at(function, var, &Expr::int(0))
+            .map(|value| value.to_expr())
+            .or_else(|| {
+                let mut bindings = std::collections::BTreeMap::new();
+                bindings.insert(var.clone(), Expr::int(0));
+                let sub = super::parametric_helpers::substitute_into(function, &bindings);
+                crate::canon::canon(&sub).ok()
+            })
     } else {
         None
     };
@@ -445,6 +452,7 @@ fn solve_kernel(problem: &Expr) -> Result<Option<KernelOutcome>, Unsupported> {
         return Ok(None);
     };
     let result = analysis(&function, &var)?;
+    let guards: Vec<_> = result.domain.constraints.iter().cloned().collect();
     let detail = derivative_detail(&function, &var);
     let step = conclusion(
         problem.clone(),
@@ -452,7 +460,11 @@ fn solve_kernel(problem: &Expr) -> Result<Option<KernelOutcome>, Unsupported> {
         detail,
         "func_analyze_properties",
     );
-    Ok(assemble(vec![step], Some(Answer::FunctionAnalysis(result))))
+    let mut outcome = assemble(vec![step], Some(Answer::FunctionAnalysis(result)));
+    if let Some(out) = outcome.as_mut() {
+        out.guards = guards;
+    }
+    Ok(outcome)
 }
 
 /// Ordered phases for function analysis.

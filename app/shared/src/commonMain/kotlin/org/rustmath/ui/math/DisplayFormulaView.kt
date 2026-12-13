@@ -159,6 +159,7 @@ private fun DisplayNodeKindView(kind: DisplayNodeKindDto, style: DisplayStyle) {
         is DisplayNodeKindDto.Atom -> {
             val glyph = when (kind.kind) {
                 AtomKindDto.CONST -> MathTypography.displayConstantGlyph(kind.text)
+                AtomKindDto.SYMBOL -> GREEK_GLYPHS[kind.text.removePrefix("\\")] ?: kind.text
                 else -> kind.text
             }
             val italic = when (kind.kind) {
@@ -186,9 +187,16 @@ private fun DisplayNodeKindView(kind: DisplayNodeKindDto, style: DisplayStyle) {
         is DisplayNodeKindDto.Add -> DisplayAddView(kind, style)
 
         is DisplayNodeKindDto.Mul -> MathAxisRowLayout {
+            val isCrossProduct = kind.factors.size == 2 &&
+                isColumnVector3(kind.factors[0].node) &&
+                isColumnVector3(kind.factors[1].node)
             kind.factors.forEachIndexed { index, factor ->
-                if (index > 0 && needsMulDot(kind.factors[index - 1].node, factor.node)) {
-                    DisplayText(" ⋅ ", style)
+                if (index > 0) {
+                    if (isCrossProduct) {
+                        DisplayText(" × ", style)
+                    } else if (needsMulDot(kind.factors[index - 1].node, factor.node)) {
+                        DisplayText(" ⋅ ", style)
+                    }
                 }
                 DisplayNodeView(factor, style)
             }
@@ -319,6 +327,18 @@ private fun DisplayAddView(kind: DisplayNodeKindDto.Add, style: DisplayStyle) {
         }
     }
 }
+
+private fun isColumnVector3(kind: DisplayNodeKindDto): Boolean =
+    kind is DisplayNodeKindDto.Matrix &&
+        kind.rows.size == 3 &&
+        kind.rows.all { it.size == 1 }
+
+private val GREEK_GLYPHS = mapOf(
+    "alpha" to "α", "beta" to "β", "gamma" to "γ", "delta" to "δ",
+    "epsilon" to "ε", "theta" to "θ", "lambda" to "λ", "mu" to "μ",
+    "sigma" to "σ", "omega" to "ω", "phi" to "φ", "psi" to "ψ",
+    "rho" to "ρ", "tau" to "τ",
+)
 
 private fun needsMulDot(prev: DisplayNodeKindDto, next: DisplayNodeKindDto): Boolean {
     val nextIsNum = when (next) {

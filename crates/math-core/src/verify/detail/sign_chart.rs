@@ -15,7 +15,7 @@ use super::{DetailOutcome, eval};
 /// Verifies point ordering, interval partitioning and every interval sign.
 pub(super) fn verify(
     ctx: &VerificationContext<'_>,
-    _step: &Step,
+    step: &Step,
     var: &SymbolId,
     points: &[CriticalPoint],
     intervals: &[SignInterval],
@@ -31,9 +31,17 @@ pub(super) fn verify(
             "sign_chart_partition_mismatch",
         ));
     }
-    for interval in intervals {
-        if let Some(failure) = check_interval(ctx, var, interval) {
-            failures.push(failure);
+    let orig_failures: Vec<_> = intervals
+        .iter()
+        .filter_map(|iv| check_interval(ctx, ctx.original_problem, var, iv))
+        .collect();
+    if !orig_failures.is_empty() {
+        let before_ok = matches!(step.before, Expr::Rel(_, _, _))
+            && intervals
+                .iter()
+                .all(|iv| check_interval(ctx, &step.before, var, iv).is_none());
+        if !before_ok {
+            failures.extend(orig_failures);
         }
     }
     let confidence = failures.is_empty().then_some(Confidence::Proved);
@@ -80,6 +88,7 @@ fn endpoint_matches(endpoint: &Endpoint, value: &Expr) -> bool {
 
 fn check_interval(
     ctx: &VerificationContext<'_>,
+    target_rel: &Expr,
     var: &SymbolId,
     interval: &SignInterval,
 ) -> Option<VerifyFailure> {
@@ -89,11 +98,11 @@ fn check_interval(
             "sign_chart_test_point_outside",
         ));
     }
-    let body = super::residual_expr(ctx.original_problem);
+    let body = super::residual_expr(target_rel);
     let substituted = domain_check::substitute_expr(&body, var, test_point);
     let value = eval::constant_value(&substituted);
     let violated = eval::constant_value(test_point).and_then(|point| {
-        domain_check::violated_constraint(ctx.active_domain, ctx.original_problem, var, &point)
+        domain_check::violated_constraint(ctx.active_domain, target_rel, var, &point)
     });
     let sign = computed_sign(value.as_ref(), &substituted, violated.is_some());
     if sign != interval.sign {

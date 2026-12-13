@@ -204,7 +204,9 @@ pub(crate) fn rational_diff_is_zero(left: &Expr, right: &Expr) -> bool {
     residual_numerator(left, right).is_some_and(|poly| poly.is_empty())
 }
 
-/// True when two equations have the same numerator after clearing denominators.
+/// True when two equations have the same numerator after clearing denominators,
+/// or when `right` is a univariate LCD-cleared polynomial multiple of `left`'s
+/// reduced numerator dividing `left`'s unreduced numerator.
 pub(crate) fn numerators_equal(left: (&Expr, &Expr), right: (&Expr, &Expr)) -> bool {
     let (Some(first), Some(second)) = (
         residual_numerator(left.0, left.1),
@@ -212,7 +214,47 @@ pub(crate) fn numerators_equal(left: (&Expr, &Expr), right: (&Expr, &Expr)) -> b
     ) else {
         return false;
     };
-    eval::sub_poly(&first, &second).is_ok_and(|poly| poly.is_empty())
+    if eval::sub_poly(&first, &second).is_ok_and(|poly| poly.is_empty()) {
+        return true;
+    }
+    lcd_cleared_matches(left, right)
+}
+
+fn lcd_cleared_matches(left: (&Expr, &Expr), right: (&Expr, &Expr)) -> bool {
+    let mut syms = left.0.free_symbols();
+    syms.extend(left.1.free_symbols());
+    syms.extend(right.0.free_symbols());
+    syms.extend(right.1.free_symbols());
+    if syms.len() != 1 {
+        return false;
+    }
+    let Some(var) = syms.into_iter().next() else {
+        return false;
+    };
+    let (Some((n1, d1)), Some((n2, d2))) = (
+        univariate_fraction(left.0, left.1, &var),
+        univariate_fraction(right.0, right.1, &var),
+    ) else {
+        return false;
+    };
+    if n2.is_zero() || d2.degree() != Some(0) {
+        return false;
+    }
+    let Ok(g) = n1.checked_gcd(&d1) else {
+        return false;
+    };
+    let Ok((n_red, rem_g)) = n1.checked_div_rem(&g) else {
+        return false;
+    };
+    if !rem_g.is_zero() || n_red.is_zero() {
+        return false;
+    }
+    let divides = |dividend: &UniPoly, divisor: &UniPoly| {
+        dividend
+            .checked_div_rem(divisor)
+            .is_ok_and(|(_, rem)| rem.is_zero())
+    };
+    divides(&n2, &n_red) && divides(&n1, &n2)
 }
 
 /// Splits `left - right` into univariate `(numerator, denominator)`.

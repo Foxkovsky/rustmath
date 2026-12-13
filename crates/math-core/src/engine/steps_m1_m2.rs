@@ -172,7 +172,50 @@ pub(crate) fn arithmetic_chain(problem: &Expr) -> Result<Vec<ChainStep>, Unsuppo
     Ok(steps)
 }
 
+fn exact_rat_value(expr: &Expr) -> Option<Rat> {
+    match expr {
+        Expr::Int(value) => Some(Rat::from_int(value.clone())),
+        Expr::Rat(value) => Some(value.clone()),
+        Expr::Pow(base, exp) if matches!(exp.as_ref(), Expr::Int(v) if v.to_i64() == Some(-1)) => {
+            let value = exact_rat_value(base)?;
+            (!value.is_zero())
+                .then(|| Rat::one().checked_div(&value).ok())
+                .flatten()
+        }
+        Expr::Mul(items) => items.iter().try_fold(Rat::one(), |total, item| {
+            total.checked_mul(&exact_rat_value(item)?).ok()
+        }),
+        _ => None,
+    }
+}
+
+fn simplify_mul_terms(terms: &[Expr]) -> Option<Expr> {
+    let mut changed = false;
+    let mut next = Vec::with_capacity(terms.len());
+    for term in terms {
+        if matches!(term, Expr::Mul(_))
+            && let Some(val) = exact_rat_value(term)
+            && val.is_integer()
+        {
+            next.push(rat_expr(&val));
+            changed = true;
+        } else {
+            next.push(term.clone());
+        }
+    }
+    changed.then(|| Expr::add(next))
+}
+
 fn add_chain(terms: &[Expr]) -> Result<Vec<ChainStep>, Unsupported> {
+    if let Some(simplified) = simplify_mul_terms(terms) {
+        let mut steps = vec![chain(
+            "kernel_eval_exact_arith",
+            simplified.clone(),
+            Vec::new(),
+        )];
+        steps.extend(arithmetic_chain(&simplified)?);
+        return Ok(steps);
+    }
     let Some(parts) = terms.iter().map(split_fraction).collect::<Option<Vec<_>>>() else {
         return Ok(Vec::new());
     };

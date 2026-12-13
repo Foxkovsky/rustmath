@@ -306,16 +306,9 @@ pub(crate) fn require_positive(active: &Domain, expr: &Expr) -> Result<(), Verif
     {
         return Ok(());
     }
-    let guarded = active.constraints.iter().any(|constraint| {
-        matches!(constraint, Constraint::Positive(inner) if eval::equivalent(inner, expr))
-    });
-    if guarded {
-        Ok(())
-    } else {
-        Err(VerifyFailure::MissingDomainGuard(Constraint::Positive(
-            expr.clone(),
-        )))
-    }
+    let mut required = BTreeSet::new();
+    required.insert(Constraint::Positive(expr.clone()));
+    super::domain_check_imply::covers_set(active, &required)
 }
 /// Returns true when both the scope and the problem themselves impose no guards.
 pub(crate) fn has_no_domain_guards(domain: &Domain, problem: &Expr) -> bool {

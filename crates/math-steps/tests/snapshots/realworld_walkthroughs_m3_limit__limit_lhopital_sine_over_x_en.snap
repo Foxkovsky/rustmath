@@ -10,8 +10,8 @@ status: Symbolically proved
 step 0 [Transform]: Apply L'Hopital's rule | lim(sin(3x)/x, x->0) -> lim(3*cos(3x), x->0)
   text: Apply L'Hopital's rule
   calc: lim_{x->0}(sin(3*x)/x)
-step 1 [Conclusion]: Apply L'Hopital's rule | lim(3*cos(3x), x->0) -> 3
-  text: Apply L'Hopital's rule
+step 1 [Conclusion]: Substitute the limit point | lim(3*cos(3x), x->0) -> 3
+  text: Substitute the limit point
   summary: 3
 
 alternative: Evaluate the limit with a Taylor series

@@ -222,7 +222,14 @@ fn rejects_method_mismatch() {
 fn separable_relation_matches_expected_family() {
     let value = assert_ode(&eq(dx(1), y()), OdeForm::Explicit, Completeness::SoundOnly);
     assert!(value.constants.contains(&sid("C1")));
-    assert_eq!(value.singular_solutions, vec![i(0)]);
+    assert!(value.singular_solutions.is_empty());
+    assert!(value.excluded_values.is_empty());
+    let nonlinear = assert_ode(
+        &eq(dx(1), pow(y(), i(2))),
+        OdeForm::Explicit,
+        Completeness::SoundOnly,
+    );
+    assert_eq!(nonlinear.singular_solutions, vec![i(0)]);
 }
 #[test]
 fn linear_solution_is_proved_and_complete() {

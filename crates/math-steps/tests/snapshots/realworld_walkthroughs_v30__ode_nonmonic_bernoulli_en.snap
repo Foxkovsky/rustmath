@@ -15,4 +15,4 @@ step 2 [Transform]: Linearize the Bernoulli equation | x*(-1)*(d/dx(y) + (x*y^2 
   text: Linearize the Bernoulli equation
 step 3 [Conclusion]: Linearize the Bernoulli equation | x/y - ((1/2)*x^2 + C1) = 0 -> y = 1/(C1/x + (1/2)*x)
   text: Linearize the Bernoulli equation
-  summary: explicit solution: Eq(y,1/C1/x+x/2) (sound only); singular: 0
+  summary: General solution: Eq(y,1/C1/x+x/2); singular: 0

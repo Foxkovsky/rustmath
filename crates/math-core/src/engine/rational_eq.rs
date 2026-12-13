@@ -1,7 +1,7 @@
 //! Rational-equation denominator clearing, candidate solving and pole filtering.
 
 use crate::ast::{Constraint, Domain, Expr, RelOp, Root, SymbolId, Unsupported};
-use crate::poly::rational::extract_rational;
+use crate::poly::rational::{extract_rational, lcd_cleared_numerator};
 use crate::poly::unipoly::UniPoly;
 
 use super::alg_eq::{self, difference, equation_parts};
@@ -63,9 +63,12 @@ pub(crate) fn rational_implication(
     if form.numer.is_zero() {
         return Ok(None);
     }
+    let cleared = lcd_cleared_numerator(&residual, var)?
+        .filter(|poly| !poly.is_zero())
+        .unwrap_or(form.numer);
     Ok(Some(Expr::rel(
         RelOp::Eq,
-        form.numer.to_expr(var),
+        cleared.to_expr(var),
         Expr::int(0),
     )))
 }
@@ -92,7 +95,11 @@ pub(crate) fn rational_solution(
         }
         return Ok(RationalSolution::Identity(domain));
     }
-    let extraction = alg_eq::real_roots(&form.numer)?;
+    let residual = difference(left, right);
+    let candidate_poly = lcd_cleared_numerator(&residual, var)?
+        .filter(|poly| !poly.is_zero())
+        .unwrap_or_else(|| form.numer.clone());
+    let extraction = alg_eq::real_roots(&candidate_poly)?;
     if extraction.unresolved_real {
         return Err(Unsupported::OutOfScope("irreducible_high_degree_poly"));
     }
@@ -108,8 +115,10 @@ pub(crate) fn rational_solution(
             discarded.push(expr);
         }
     }
-    for guard in &guards {
-        collect_guard_roots(guard, var, &kept, &mut discarded)?;
+    if !(kept.is_empty() && !discarded.is_empty()) {
+        for guard in &guards {
+            collect_guard_roots(guard, var, &kept, &mut discarded)?;
+        }
     }
     discarded.sort();
     discarded.dedup();

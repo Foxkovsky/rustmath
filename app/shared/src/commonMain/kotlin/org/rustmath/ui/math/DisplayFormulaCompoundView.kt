@@ -97,7 +97,7 @@ internal fun DisplayDerivView(kind: DisplayNodeKindDto.Deriv, style: DisplayStyl
                 }
             },
         )
-        DisplayBodyWithParens(kind.body, style)
+        DisplayBodyWithParens(kind.body, style, wrapMulUnary = true)
     }
 }
 
@@ -280,8 +280,15 @@ internal fun DisplayBinomView(kind: DisplayNodeKindDto.Binom, style: DisplayStyl
 }
 
 @Composable
-private fun DisplayBodyWithParens(body: DisplayNodeDto, style: DisplayStyle) {
-    if (body.node is DisplayNodeKindDto.Add || body.node is DisplayNodeKindDto.Rel) {
+private fun DisplayBodyWithParens(
+    body: DisplayNodeDto,
+    style: DisplayStyle,
+    wrapMulUnary: Boolean = false,
+) {
+    val needsParens = body.node is DisplayNodeKindDto.Add ||
+        body.node is DisplayNodeKindDto.Rel ||
+        (wrapMulUnary && (body.node is DisplayNodeKindDto.Unary || body.node is DisplayNodeKindDto.Mul))
+    if (needsParens) {
         DelimitedBox(strokeColor = style.textColor, isAbs = false) {
             DisplayNodeView(body, style)
         }
