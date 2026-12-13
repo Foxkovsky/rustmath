@@ -93,6 +93,16 @@ mod tests {
     }
 
     #[test]
+    fn digit_suffix_stays_numeric() {
+        let node = parse("{x2}");
+        assert_eq!(node.kind, CoreNodeType::MultiplyImplicit);
+        assert_eq!(node.children[0].kind, CoreNodeType::Variable);
+        assert_eq!(node.children[0].value.as_deref(), Some("x"));
+        assert_eq!(node.children[1].kind, CoreNodeType::Constant);
+        assert_eq!(node.children[1].value.as_deref(), Some("2"));
+    }
+
+    #[test]
     fn function_name_with_parens_stays_whole() {
         let node = parse("{sin({x})}");
         assert_eq!(node.kind, CoreNodeType::Sin);

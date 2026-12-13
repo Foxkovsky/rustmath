@@ -18,7 +18,7 @@ pub(crate) fn precedence(op: &str) -> Option<u8> {
     Some(match op {
         "=" | "<" | "<=" | ">" | ">=" | "!=" => 1,
         "+" | "-" => 2,
-        "*" | "/" => 3,
+        "*" | "/" | "mod" => 3,
         IMPLICIT_MUL => 4,
         "^" => 5,
         _ => return None,
@@ -28,6 +28,9 @@ pub(crate) fn precedence(op: &str) -> Option<u8> {
 pub(crate) fn operator_type(op: &str) -> Option<CoreNodeType> {
     if op == IMPLICIT_MUL {
         return Some(CoreNodeType::MultiplyImplicit);
+    }
+    if op == "mod" {
+        return Some(CoreNodeType::Sequence);
     }
     keywords::symbol_type(op)
 }
@@ -128,7 +131,11 @@ impl Infix<'_> {
             let right = self.parse(next_min, depth + 1)?;
             let kind = operator_type(&op)
                 .ok_or_else(|| ParseError::new("unknown_operator", 0, "unknown operator"))?;
-            left = CoreNode::branch(kind, vec![left, right]);
+            let mut node = CoreNode::branch(kind, vec![left, right]);
+            if op == "mod" {
+                node.value = Some(op);
+            }
+            left = node;
         }
         Ok(left)
     }
@@ -176,6 +183,14 @@ mod tests {
         let node = parse("{2+3*4}");
         assert_eq!(node.kind, CoreNodeType::Add);
         assert_eq!(node.children[1].kind, CoreNodeType::Multiply);
+    }
+
+    #[test]
+    fn infix_mod_builds_sequence_call() {
+        let node = parse("{100 mod 7}");
+        assert_eq!(node.kind, CoreNodeType::Sequence);
+        assert_eq!(node.children[0].value.as_deref(), Some("100"));
+        assert_eq!(node.children[1].value.as_deref(), Some("7"));
     }
 
     #[test]

@@ -40,6 +40,29 @@ fn push_node(items: &mut Vec<Item>, node: CoreNode) {
     items.push(Item::Node(node));
 }
 
+/// Splits a multi-letter identifier into single letters and numeric suffixes.
+///
+/// Digits must stay numeric: treating `x2` as `x * variable("2")` silently
+/// produced a variable named "2" instead of the number.
+fn push_split_identifier(items: &mut Vec<Item>, chunk: &str) {
+    let mut chars = chunk.chars().peekable();
+    while let Some(ch) = chars.next() {
+        if ch.is_ascii_digit() {
+            let mut digits = String::from(ch);
+            while let Some(digit) = chars.peek().filter(|next| next.is_ascii_digit()) {
+                digits.push(*digit);
+                chars.next();
+            }
+            push_node(items, CoreNode::leaf(CoreNodeType::Constant, digits));
+        } else {
+            push_node(
+                items,
+                CoreNode::leaf(CoreNodeType::Variable, ch.to_string()),
+            );
+        }
+    }
+}
+
 struct Parser {
     tokens: Vec<Token>,
     index: usize,
@@ -147,18 +170,46 @@ impl Parser {
                 push_node(&mut items, CoreNode::leaf(CoreNodeType::Constant, constant));
                 continue;
             }
-            if let Some(chunk) = self.take_split_identifier() {
-                for letter in chunk.chars() {
-                    push_node(
-                        &mut items,
-                        CoreNode::leaf(CoreNodeType::Variable, letter.to_string()),
-                    );
+            if value == "mod" && matches!(items.last(), Some(Item::Node(_))) {
+                let is_call = self.next_paren_has_comma();
+                if !is_call {
+                    self.take();
+                    items.push(Item::Sign(value));
+                    continue;
                 }
+            }
+            if let Some(chunk) = self.take_split_identifier() {
+                push_split_identifier(&mut items, &chunk);
                 continue;
             }
             let part = self.parse_name(depth)?;
             push_node(&mut items, part);
         }
+    }
+
+    fn next_paren_has_comma(&self) -> bool {
+        if !self
+            .tokens
+            .get(self.index + 1)
+            .is_some_and(|token| token.value == "(")
+        {
+            return false;
+        }
+        let mut depth = 0usize;
+        for token in self.tokens.iter().skip(self.index + 1) {
+            match token.value.as_str() {
+                "(" | "{" | "[" => depth += 1,
+                ")" | "}" | "]" => {
+                    depth = depth.saturating_sub(1);
+                    if depth == 0 {
+                        return false;
+                    }
+                }
+                "," if depth == 1 => return true,
+                _ => {}
+            }
+        }
+        false
     }
 
     fn parse_paren(&mut self, items: &mut Vec<Item>, depth: usize) -> Result<CoreNode, ParseError> {
@@ -191,16 +242,38 @@ impl Parser {
     fn parse_operand_list(&mut self, sign: &str, depth: usize) -> Result<CoreNode, ParseError> {
         check_depth(depth)?;
         self.expect("(")?;
-        let mut args = vec![self.parse_group(depth + 1)?];
+        let mut args = vec![self.parse_argument(depth + 1)?];
         while self.peek().is_some_and(|token| token.value == ",") {
             self.take();
-            args.push(self.parse_group(depth + 1)?);
+            args.push(self.parse_argument(depth + 1)?);
         }
         self.expect(")")?;
         let kind = keywords::symbol_type(sign).ok_or_else(|| {
             ParseError::new("unknown_operator", 0, format!("unknown operator {sign:?}"))
         })?;
         Ok(CoreNode::branch(kind, args))
+    }
+
+    /// Parses a braced argument or a bare signed integer such as `(-360)`.
+    fn parse_argument(&mut self, depth: usize) -> Result<CoreNode, ParseError> {
+        let signed_number = self.peek().is_some_and(|token| token.value == "-")
+            && self
+                .tokens
+                .get(self.index + 1)
+                .is_some_and(|token| keywords::is_number(&token.value));
+        if signed_number {
+            self.take();
+            let Some(number) = self.take() else {
+                return Err(ParseError::new(
+                    "unexpected_end",
+                    0,
+                    "expected a number after '-'",
+                ));
+            };
+            let constant = CoreNode::leaf(CoreNodeType::Constant, number.value);
+            return Ok(CoreNode::branch(CoreNodeType::Negative, vec![constant]));
+        }
+        self.parse_group(depth)
     }
 
     fn parse_bracket(&mut self, depth: usize) -> Result<CoreNode, ParseError> {
@@ -259,10 +332,10 @@ impl Parser {
 
     fn parse_call(&mut self, token: &Token, depth: usize) -> Result<CoreNode, ParseError> {
         self.expect("(")?;
-        let mut args = vec![self.parse_group(depth + 1)?];
+        let mut args = vec![self.parse_argument(depth + 1)?];
         while self.peek().is_some_and(|next| next.value == ",") {
             self.take();
-            args.push(self.parse_group(depth + 1)?);
+            args.push(self.parse_argument(depth + 1)?);
         }
         self.expect(")")?;
         let kind = keywords::resolve_keyword(&token.value).ok_or_else(|| {
@@ -343,6 +416,7 @@ mod tests {
     #[test] fn empty_group_is_empty_node() { assert_eq!(parse("{}").kind, CoreNodeType::Empty); }
     #[test] fn single_number_group() { let node = parse("{42}"); assert_eq!(node.kind, CoreNodeType::Constant); assert_eq!(node.value.as_deref(), Some("42")); }
     #[test] fn function_call_arguments() { let node = parse("{frac({1},{2})}"); assert_eq!(node.kind, CoreNodeType::Fraction); assert_eq!(node.children.len(), 2); }
+    #[test] fn bare_signed_function_argument() { let node = parse("{prime_factor(-360)}"); assert_eq!(node.children.len(), 1); assert_eq!(node.children[0].kind, CoreNodeType::Negative); }
     #[test] fn nested_function_calls() { let node = parse("{root2({frac({1},{2})})}"); assert_eq!(node.kind, CoreNodeType::Root2); assert_eq!(node.children[0].kind, CoreNodeType::Fraction); }
     #[test] fn keyword_without_arguments() { let node = parse("{sin}"); assert_eq!(node.kind, CoreNodeType::MultiplyImplicit); assert_eq!(node.children.len(), 2); }
     #[test] fn keyword_with_empty_group_argument() { let node = parse("{imag({})}"); assert_eq!(node.kind, CoreNodeType::Imaginary); assert_eq!(node.children[0].kind, CoreNodeType::Empty); }
