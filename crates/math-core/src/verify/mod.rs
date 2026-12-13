@@ -21,7 +21,7 @@ mod diagnostics;
 mod diff;
 mod diff_outer;
 mod domain_check;
-mod domain_check_const;
+pub(crate) mod domain_check_const;
 mod domain_check_imply;
 mod domain_check_m3;
 mod domain_filter;

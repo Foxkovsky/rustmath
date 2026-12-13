@@ -47,6 +47,15 @@ fn collect_add_terms<'a>(terms: &'a [Expr], out: &mut Vec<&'a Expr>) {
 /// Sorts product factors into coefficients, constants, symbols, then compounds.
 /// Pure positive integer power products (such as prime factorizations) sort by ascending base.
 pub(crate) fn sort_product_factors(factors: &mut [Expr]) {
+    if factors
+        .iter()
+        .filter(|f| matches!(f, Expr::Matrix(_)))
+        .count()
+        >= 2
+    {
+        // Matrix and vector products are non-commutative: preserve factor order.
+        return;
+    }
     if factors.len() >= 2 && factors.iter().all(|f| positive_int_power_base(f).is_some()) {
         factors.sort_by(|left, right| {
             positive_int_power_base(left)

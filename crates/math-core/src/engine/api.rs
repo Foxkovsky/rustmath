@@ -65,6 +65,22 @@ pub fn solve_with_report(input: &Expr, opts: &Opts) -> Result<(Solution, Report)
         }
     }
     if verified.is_empty() {
+        if matches!(
+            last_verification,
+            Some((_, VerifyFailure::MissingDomainGuard(_)))
+        ) && !matches!(input, Expr::Rel(_, _, _) | Expr::System(_))
+            && crate::verify::domain_check_const::reject_unsatisfiable_const(
+                &classification.problem,
+                if opts.allow_complex() {
+                    crate::ast::BaseSet::Complex
+                } else {
+                    crate::ast::BaseSet::Real
+                },
+            )
+            .is_err()
+        {
+            return Err(Unsupported::OutOfScope("expression_undefined_over_reals"));
+        }
         return Err(empty_error(last_verification, last_limit, last_unsupported));
     }
     finalize_solution(&classification, opts, verified, &target_vars)

@@ -22,6 +22,9 @@ class LatexPasteTest {
         assertEquals("{tan({x})+cot({x})}", toProto("""\tg(x) + \ctg(x)"""))
         assertEquals("{log10({100})}", toProto("""\lg(100)"""))
         assertEquals("{atan({1})}", toProto("""\arctg(1)"""))
+        assertEquals("{atan({3x})}", toProto("""\arctan(3x)"""))
+        assertEquals("{derivation_diff({x},{atan({3x})})}", toProto("""\frac{d}{dx}(\arctan(3x))"""))
+        assertEquals("{sin({deg({30})})+cos({deg({60})})}", toProto("""\sin(30^{\circ}) + \cos(60^{\circ})"""))
         assertEquals("{asin({frac({1},{2})})}", toProto("""\sin^{-1}\left(\frac{1}{2}\right)"""))
         assertEquals("{log({8},{2})}", toProto("""\log_{2}(8)"""))
     }

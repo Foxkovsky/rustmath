@@ -245,10 +245,7 @@ fn solve_kernel(problem: &Expr) -> Result<Option<KernelOutcome>, Unsupported> {
     };
     let parsed = parse(problem)?;
     let invariant_detail = match &parsed {
-        Some((coeffs, _, _)) => {
-            let (delta, big_delta) = invariants(coeffs)?;
-            Some(calculations(vec![qexpr(&delta), qexpr(&big_delta)]))
-        }
+        Some((coeffs, _, _)) => Some(invariant_calc_detail(coeffs)?),
         None => None,
     };
     let mut steps = Vec::new();
@@ -273,11 +270,13 @@ fn solve_kernel(problem: &Expr) -> Result<Option<KernelOutcome>, Unsupported> {
     } else if distinct(&props.canonical_eq, problem)
         && super::m4_series_conic_steps::same_residual(problem, &props.canonical_eq)
     {
-        steps.push(algebra_step(
+        let mut step = algebra_step(
             props.canonical_eq.clone(),
             calculations(vec![props.canonical_eq.clone()]),
             "conic_classify_canonical",
-        ));
+        );
+        step.detail = None;
+        steps.push(step);
     }
     let mut last = conclusion(
         props.canonical_eq.clone(),
@@ -288,6 +287,22 @@ fn solve_kernel(problem: &Expr) -> Result<Option<KernelOutcome>, Unsupported> {
     last.args = super::steps_m4_series::conic_shapes(problem);
     steps.push(last);
     Ok(assemble(steps, Some(Answer::Conic(props))))
+}
+
+fn invariant_calc_detail(coeffs: &Coeffs) -> Result<crate::ast::StepDetail, Unsupported> {
+    let (delta, big_delta) = invariants(coeffs)?;
+    let line = |name: &str, value: &crate::canon::surd::QuadSurd| crate::ast::CalcLine {
+        kind: crate::ast::CalcKind::ExprChain,
+        lhs: Some(Expr::Symbol(SymbolId::new(name))),
+        var: None,
+        formula: None,
+        chain: vec![qexpr(value)],
+        confidence: crate::ast::Confidence::Proved,
+    };
+    Ok(crate::ast::StepDetail::Calculations(vec![
+        line("I_2", &delta),
+        line("Δ", &big_delta),
+    ]))
 }
 
 /// Routes conic inputs selected by `--conic` or `--method conic_classify`.

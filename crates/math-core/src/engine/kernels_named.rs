@@ -67,7 +67,13 @@ pub(crate) fn apply_named(
         "poly_expand" => expression_step(current, canon_expand(current)?),
         "poly_factor_rational_roots" => factor_polynomial(current, target),
         "rational_together" | "rational_cancel_gcd" => combine_fractions(current, target),
-        "powers_logs_simplify" => expression_step(current, canon(current)?),
+        "powers_logs_simplify" => {
+            if let Some(outcome) = super::powers_logs_eval::powers_roots_step(current)? {
+                Ok(Some(outcome))
+            } else {
+                expression_step(current, canon(current)?)
+            }
+        }
         "higher_poly_solve" | "rational_eq_solve" | "radical_eq_solve" | "exp_eq_solve"
         | "log_eq_solve" | "abs_eq_solve" => {
             eq_kernels::equation_solve_named(name, method, current, problem, target)

@@ -39,8 +39,8 @@ enum class KeyId {
     REAL_PART, IMAG_PART, CONJUGATE,
     DERIV, NTH_DERIV, PRIME, DOUBLE_PRIME,
     LIMIT, LIMIT_LEFT, LIMIT_RIGHT,
-    INTEGRAL, INTEGRAL_DEF, SIGMA,
-    MATRIX_2X2, DET, SUBSCRIPT,
+    INTEGRAL, INTEGRAL_DEF, SIGMA, TAYLOR,
+    MATRIX_2X2, DET, LU, SUBSCRIPT,
 
     SHIFT, LEFT, RIGHT, UP, DOWN, NEXT_SLOT,
     BACKSPACE, DELETE_FORWARD, CLEAR_ALL,
@@ -181,8 +181,10 @@ internal object KeyCommands {
         KeyId.INTEGRAL -> EditorCommand.InsertIntegral(definite = false)
         KeyId.INTEGRAL_DEF -> EditorCommand.InsertIntegral(definite = true)
         KeyId.SIGMA -> EditorCommand.InsertSigma
+        KeyId.TAYLOR -> EditorCommand.InsertFunction("taylor", 4)
         KeyId.MATRIX_2X2 -> EditorCommand.InsertMatrix2x2
         KeyId.DET -> EditorCommand.InsertFunction("det", 1)
+        KeyId.LU -> EditorCommand.InsertFunction("lu", 1)
         KeyId.SUBSCRIPT -> EditorCommand.InsertSubscript
         else -> navCommandFor(keyId)
     }

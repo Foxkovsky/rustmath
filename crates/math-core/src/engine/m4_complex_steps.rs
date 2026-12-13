@@ -234,13 +234,13 @@ fn conjugate_split(problem: &Expr) -> Option<(Expr, Expr)> {
         }
     }
     let divisor = divisor?;
-    let conjugate = Expr::func(FuncKind::Conj, vec![divisor.clone()]);
+    let (re, im) = split(&divisor, 0)?;
+    let conjugate = rect(re.clone(), neg_expr(im.clone()));
     let mut top = numerator;
     top.push(conjugate.clone());
     let top = product(top);
     let raw_denominator = product(vec![divisor.clone(), conjugate]);
     let after_expand = product(vec![top.clone(), Expr::pow(raw_denominator, Expr::int(-1))]);
-    let (re, im) = split(&divisor, 0)?;
     let norm = add_expr(product(vec![re.clone(), re]), product(vec![im.clone(), im]));
     let after_eval = product(vec![top, Expr::pow(norm, Expr::int(-1))]);
     Some((after_expand, after_eval))

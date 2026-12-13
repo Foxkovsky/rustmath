@@ -187,7 +187,7 @@ fn nonzero_quadratic(
             )
         } else {
             (
-                two_roots(a, b, &discriminant)?,
+                two_roots(a, b, c, &discriminant)?,
                 crate::ast::Obligation::RootIsolation { degree: 2 },
             )
         };
@@ -215,7 +215,7 @@ fn nonzero_quadratic(
         },
         Branch {
             condition: condition(base, Some(positive)),
-            answer: two_roots(a, b, &discriminant)?,
+            answer: two_roots(a, b, c, &discriminant)?,
             obligation: crate::ast::Obligation::RootIsolation { degree: 2 },
         },
     ])
@@ -237,8 +237,27 @@ fn double_root(a: &MultiPoly, b: &MultiPoly) -> Result<Answer, Unsupported> {
 fn two_roots(
     a: &MultiPoly,
     b: &MultiPoly,
+    c: &MultiPoly,
     discriminant: &MultiPoly,
 ) -> Result<Answer, Unsupported> {
+    if b.is_zero() {
+        let mut num = c.checked_neg()?;
+        let mut den = a.clone();
+        if let Some(scale) = positive_den_scale(&den) {
+            num = num.checked_scale(&scale)?;
+            den = den.checked_scale(&scale)?;
+        }
+        let root = if let Some(quotient) = num.exact_div_by(&den)? {
+            Expr::func(FuncKind::Sqrt, vec![quotient.to_expr()])
+        } else {
+            let radicand = num.checked_mul(&den)?;
+            ratio_expr(&Expr::func(FuncKind::Sqrt, vec![radicand.to_expr()]), &den)?
+        };
+        let neg_root = Expr::mul(vec![Expr::int(-1), root.clone()]);
+        let mut roots = vec![(neg_root, 1), (root, 1)];
+        roots.sort_by(|left, right| left.0.cmp(&right.0));
+        return Ok(root_set(roots));
+    }
     let denominator = a.checked_scale(&Rat::from_i64(2))?;
     let minus_b = b.checked_neg()?.to_expr();
     let root = Expr::func(FuncKind::Sqrt, vec![discriminant.to_expr()]);
@@ -279,6 +298,20 @@ fn poly_ratio(numerator: &MultiPoly, denominator: &MultiPoly) -> Result<Expr, Un
 fn ratio_expr(numerator: &Expr, denominator: &MultiPoly) -> Result<Expr, Unsupported> {
     let inverse = Expr::pow(denominator.to_expr(), Expr::int(-1));
     canon(&Expr::mul(vec![numerator.clone(), inverse]))
+}
+
+fn positive_den_scale(den: &MultiPoly) -> Option<Rat> {
+    let lead = den.terms().values().next()?;
+    if lead.is_negative() || !lead.is_integer() {
+        let scale = Rat::from_int(lead.denom());
+        Some(if lead.is_negative() {
+            scale.neg_val()
+        } else {
+            scale
+        })
+    } else {
+        None
+    }
 }
 
 fn guard(op: RelOp, poly: &MultiPoly) -> Result<Guard, Unsupported> {

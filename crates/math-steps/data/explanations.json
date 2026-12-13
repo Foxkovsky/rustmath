@@ -34,6 +34,13 @@
       "ru": "Кривая второго порядка"
     }
   },
+  "arith_combine_like_radicals": {
+    "arity": 0,
+    "templates": {
+      "default": "Combine like radicals",
+      "ru": "Приведём подобные слагаемые с одинаковым радикалом"
+    }
+  },
   "arith_common_denominator": {
     "arity": 1,
     "templates": {
@@ -107,8 +114,15 @@
   "arith_percent_to_frac": {
     "arity": 0,
     "templates": {
-      "default": "Rewrite the percentage as a fraction over one hundred",
-      "ru": "Запишем процент обыкновенной дробью со знаменателем сто"
+      "default": "Rewrite the percentage as a fraction over 100",
+      "ru": "Запишем процент в виде дроби со знаменателем 100"
+    }
+  },
+  "arith_simplify_radicals": {
+    "arity": 0,
+    "templates": {
+      "default": "Factor perfect squares out of each square root",
+      "ru": "Вынесем полные квадраты из-под знака корня"
     }
   },
   "arith_prime_factor": {
@@ -619,7 +633,7 @@
     "arity": 0,
     "templates": {
       "default": "Combine numerators over the common denominator",
-      "ru": "Запишем числители под общим знаменателем"
+      "ru": "Запишем числители над общим знаменателем"
     }
   },
   "kernel_combine_like_terms": {
@@ -2069,6 +2083,20 @@
     "templates": {
       "default": "Isolate the radical and square both sides",
       "ru": "Выделим корень и возведём обе части в квадрат"
+    }
+  },
+  "radical_eval_denom": {
+    "arity": 0,
+    "templates": {
+      "default": "Apply the difference of squares in the denominator",
+      "ru": "Упростим знаменатель по формуле разности квадратов"
+    }
+  },
+  "radical_rationalize_conjugate": {
+    "arity": 0,
+    "templates": {
+      "default": "Multiply numerator and denominator by the conjugate",
+      "ru": "Умножим числитель и знаменатель на сопряжённое выражение"
     }
   },
   "rational_cancel_gcd": {

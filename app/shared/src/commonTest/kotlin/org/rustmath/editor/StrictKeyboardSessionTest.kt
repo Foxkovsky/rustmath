@@ -69,5 +69,17 @@ class StrictKeyboardSessionTest {
         )
         assertTrue(pf.ok, pf.error ?: "")
         assertEquals("{prime_factor({360})}", pf.protocol)
+
+        val lu = StrictKeyboardSession(LocaleDto.RU).executeSequence(
+            "TAB:FUNCTIONS LP:MATRIX_2X2:1 TAB:FUNCTIONS TAP:MATRIX_2X2 TAP:DIGIT_2 CTRL:RIGHT TAP:DIGIT_3 CTRL:RIGHT TAP:DIGIT_4 CTRL:RIGHT TAP:DIGIT_7",
+        )
+        assertTrue(lu.ok, lu.error ?: "")
+        assertEquals("{lu({mat({mat_row({2},{3})},{mat_row({4},{7})})})}", lu.protocol)
+
+        val taylor = StrictKeyboardSession(LocaleDto.EN).executeSequence(
+            "TAB:FUNCTIONS FLICK:SIGMA TAB:FUNCTIONS TAP:SIN TAP:VAR_X CTRL:RIGHT LP:DECIMAL:0 TAP:VAR_X LP:DECIMAL:0 TAP:DIGIT_0 LP:DECIMAL:0 TAP:DIGIT_5",
+        )
+        assertTrue(taylor.ok, taylor.error ?: "")
+        assertEquals("{taylor({sin({x})},{x},{0},{5})}", taylor.protocol)
     }
 }

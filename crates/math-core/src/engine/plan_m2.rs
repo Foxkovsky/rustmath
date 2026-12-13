@@ -37,6 +37,7 @@ pub(super) fn m2_phases(method: MethodId) -> &'static [PhaseId] {
         ],
         MethodId::PowersLogsStandard => &[
             PhaseId::CollectDomain,
+            PhaseId::SimplifyRadicals,
             PhaseId::NormalizeExpr,
             PhaseId::SimplifyRadicals,
             PhaseId::ApplyLogRules,

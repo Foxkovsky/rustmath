@@ -1,12 +1,13 @@
 //! Expansion of constant products that contain radical sums.
 
-use crate::ast::{Expr, FuncKind, Unsupported};
+use crate::ast::{Answer, Expr, FuncKind, Obligation, StepKind, Unsupported};
 
-use super::kernels::{KernelOutcome, expression_step};
+use super::kernels::{KernelOutcome, KernelStep, expression_step};
 
 /// Expands a closed product of sums holding an exact radical, such as
-/// `(sqrt(2)+1)(sqrt(2)-1)`, or extracts square factors from constant surd sums
-/// like `sqrt(50) + sqrt(18) - 2*sqrt(8)`.
+/// `(sqrt(2)+1)(sqrt(2)-1)`, extracts square factors from constant surd sums
+/// like `sqrt(50) + sqrt(18) - 2*sqrt(8)`, or steps through closed constant
+/// power/root/abs evaluations.
 pub(crate) fn surd_product_step(current: &Expr) -> Result<Option<KernelOutcome>, Unsupported> {
     if is_surd_product(current) {
         let expanded = crate::canon::canon_expand(current)?;
@@ -14,7 +15,10 @@ pub(crate) fn surd_product_step(current: &Expr) -> Result<Option<KernelOutcome>,
             return expression_step(current, expanded);
         }
     }
-    surd_extract_step(current)
+    if let Some(outcome) = surd_extract_step(current)? {
+        return Ok(Some(outcome));
+    }
+    const_eval_chain_step(current)
 }
 
 /// Extracts perfect square factors from constant square roots before combining like surds.
@@ -32,9 +36,65 @@ fn surd_extract_step(current: &Expr) -> Result<Option<KernelOutcome>, Unsupporte
         && !crate::verify::is_no_op(current, &extracted)
         && !crate::verify::is_no_op(&extracted, &after)
     {
-        return expression_step(current, extracted);
+        return Ok(Some(KernelOutcome {
+            step: expr_kernel_step("arith_simplify_radicals", extracted),
+            answer: Some(Answer::Expr(after.clone())),
+            guards: Vec::new(),
+            extra_steps: vec![(None, expr_kernel_step("arith_combine_like_radicals", after))],
+        }));
     }
-    expression_step(current, after)
+    Ok(Some(KernelOutcome {
+        step: expr_kernel_step("arith_simplify_radicals", after.clone()),
+        answer: Some(Answer::Expr(after)),
+        guards: Vec::new(),
+        extra_steps: Vec::new(),
+    }))
+}
+
+fn const_eval_chain_step(current: &Expr) -> Result<Option<KernelOutcome>, Unsupported> {
+    if !current.free_symbols().is_empty() {
+        return Ok(None);
+    }
+    let mut chain = Vec::new();
+    let mut cursor = current.clone();
+    while let Some(next) = super::steps_m1_arith::one_eval_step(&cursor) {
+        if chain.len() >= 12 || crate::verify::is_no_op(&cursor, &next) {
+            break;
+        }
+        chain.push(next.clone());
+        cursor = next;
+    }
+    let final_val = crate::canon::canon(&cursor)?;
+    if final_val != cursor && !crate::verify::is_no_op(&cursor, &final_val) {
+        chain.push(final_val.clone());
+    }
+    if chain.len() < 2 {
+        return Ok(None);
+    }
+    let final_answer = chain.last().cloned().map(Answer::Expr);
+    let first = chain.remove(0);
+    let extra_steps = chain
+        .into_iter()
+        .map(|expr| (None, expr_kernel_step("kernel_eval_exact_arith", expr)))
+        .collect();
+    Ok(Some(KernelOutcome {
+        step: expr_kernel_step("kernel_eval_exact_arith", first),
+        answer: final_answer,
+        guards: Vec::new(),
+        extra_steps,
+    }))
+}
+
+fn expr_kernel_step(rule: &'static str, after: Expr) -> KernelStep {
+    KernelStep {
+        after,
+        obligation: Obligation::ExprIdentity,
+        args: Vec::new(),
+        kind: StepKind::Transform,
+        rule: Some(rule),
+        detail: None,
+        substeps: Vec::new(),
+    }
 }
 
 fn extract_squares(expr: &Expr) -> Expr {

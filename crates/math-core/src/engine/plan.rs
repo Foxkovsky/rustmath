@@ -172,6 +172,7 @@ fn m1_phases(method: MethodId) -> Option<&'static [PhaseId]> {
         ],
         MethodId::LinearStandard => &[
             PhaseId::NormalizeSides,
+            PhaseId::CombineLikeTerms,
             PhaseId::MoveVarsLeft,
             PhaseId::MoveConstsRight,
             PhaseId::CombineLikeTerms,

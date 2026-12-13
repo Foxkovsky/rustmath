@@ -132,11 +132,17 @@ internal fun SolutionFooterRow(
                     }
 
                     val hasMathAnswer = answerSpans.any { it is TextSpanDto.Math }
-                    val isLongProse = !hasMathAnswer && (
-                        answer.length > 24 ||
-                            answerSpans.filterIsInstance<TextSpanDto.Text>().sumOf { it.text.length } > 24
-                        )
+                    val proseLen = answerSpans.filterIsInstance<TextSpanDto.Text>().sumOf { it.text.length }
+                    val isMixedProseAnswer = hasMathAnswer && proseLen > 20
+                    val isLongProse = !hasMathAnswer && (answer.length > 24 || proseLen > 24)
                     when {
+                        isMixedProseAnswer -> TextSpansView(
+                            spans = answerSpans,
+                            textStyle = MaterialTheme.typography.titleMedium,
+                            mathFontSize = 18.sp,
+                            textColor = scheme.onSurface,
+                            mathFontWeight = FontWeight.SemiBold,
+                        )
                         hasMathAnswer -> Box(Modifier.horizontalScroll(rememberScrollState())) {
                             TextSpansView(
                                 spans = answerSpans,
@@ -171,7 +177,7 @@ internal fun SolutionFooterRow(
                             if (alternativeFormSpans.isNotEmpty()) {
                                 val joined = buildList {
                                     alternativeFormSpans.forEachIndexed { idx, form ->
-                                        if (idx > 0) add(TextSpanDto.Text("  ·  "))
+                                        if (idx > 0) add(TextSpanDto.Text("  |  "))
                                         addAll(form)
                                     }
                                 }
@@ -184,7 +190,7 @@ internal fun SolutionFooterRow(
                                 )
                             } else {
                                 Text(
-                                    text = alternativeForms.joinToString("  ·  "),
+                                    text = alternativeForms.joinToString("  |  "),
                                     style = MaterialTheme.typography.bodyLarge,
                                     color = scheme.onSurface,
                                 )

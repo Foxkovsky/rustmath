@@ -186,6 +186,9 @@ pub(crate) fn ordered_args(rule: &CompiledRule, step: &Step) -> Vec<Expr> {
 /// Renders a structured unsupported error as a localized sentence.
 #[must_use]
 pub fn render_unsupported(err: &Unsupported, locale: Locale) -> String {
+    if let Some(specific) = specific_unsupported_message(err, locale) {
+        return specific.to_owned();
+    }
     let key = match err {
         Unsupported::OutOfScope(_) => "err_out_of_scope",
         Unsupported::NeedsAssumption { .. } => "err_needs_assumption",
@@ -197,6 +200,60 @@ pub fn render_unsupported(err: &Unsupported, locale: Locale) -> String {
     Catalog::embedded_ref()
         .and_then(|catalog| catalog.render(key, &[], locale))
         .unwrap_or_else(|_| key.to_owned())
+}
+
+fn specific_unsupported_message(err: &Unsupported, locale: Locale) -> Option<&'static str> {
+    let ru = locale == Locale::Ru;
+    match err {
+        Unsupported::OutOfScope(reason) => match *reason {
+            "division_by_zero" => Some(if ru {
+                "Деление на ноль не определено"
+            } else {
+                "Division by zero is undefined"
+            }),
+            "expression_undefined_over_reals" => Some(if ru {
+                "Выражение не определено на множестве действительных чисел"
+            } else {
+                "Expression is undefined over the real numbers"
+            }),
+            "singular_matrix" => Some(if ru {
+                "Матрица вырождена (определитель равен нулю), обратной матрицы не существует"
+            } else {
+                "The matrix is singular (determinant is zero) and has no inverse"
+            }),
+            "non_elementary_integral" => Some(if ru {
+                "Этот интеграл не выражается в элементарных функциях"
+            } else {
+                "This integral has no elementary antiderivative"
+            }),
+            "irreducible_high_degree_poly" => Some(if ru {
+                "Многочлен высокой степени не имеет точного решения в радикалах"
+            } else {
+                "This high-degree polynomial has no closed-form radical solution"
+            }),
+            "prime_factor_domain" => Some(if ru {
+                "Разложение на простые множители определено для целых чисел больше 1"
+            } else {
+                "Prime factorization requires an integer greater than 1"
+            }),
+            "combinatorics_budget" => Some(if ru {
+                "Факториал и комбинаторные функции определены для неотрицательных целых чисел"
+            } else {
+                "Factorial and combinatorics require non-negative integers within bounds"
+            }),
+            _ => None,
+        },
+        Unsupported::NeedsAssumption { reason, .. }
+            if *reason == "multiple_variables_specify_target" =>
+        {
+            Some(if ru {
+                "Уравнение содержит несколько переменных — выберите переменную для решения"
+            } else {
+                "Multiple variables detected — choose which variable to solve for"
+            })
+        }
+        _ => None,
+    }
 }
 
 #[cfg(test)]

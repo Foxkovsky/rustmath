@@ -43,6 +43,7 @@ internal object LatexPastePreprocessor {
             .replace("\\text{d}", "d")
             .replace("\\operatorname{", "\\opwrap{")
         s = OPWRAP_REGEX.replace(s) { m -> m.groupValues[1].trim() }
+        s = DEGREE_CMD_REGEX.replace(s, "°")
         s = LAYOUT_MACRO_REGEX.replace(s, " ")
         s = SPACING_CMD_REGEX.replace(s, " ")
         return s
@@ -185,6 +186,7 @@ internal object LatexPastePreprocessor {
     }
 
     private val OPWRAP_REGEX = Regex("""\\opwrap\{([^}]*)\}""")
+    private val DEGREE_CMD_REGEX = Regex("""\^\s*\{\s*\\circ\s*\}|\^\s*\\circ\b|\\degree\b""")
     private val LAYOUT_MACRO_REGEX = Regex("""\\(?:displaystyle|textstyle|scriptstyle|scriptscriptstyle|qquad|quad|Bigl|Bigr|Big|bigl|bigr|big|biggl|biggr|bigg|Bigg)\b""")
     private val SPACING_CMD_REGEX = Regex("""(?<!\\)\\[,;:! ]""")
     private val MIXED_FRAC_REGEX = Regex("""(?<![a-zA-Z0-9_])(\d+)\s*\\frac\{\s*(\d+)\s*\}\{\s*(\d+)\s*\}""")
@@ -200,7 +202,21 @@ internal object LatexPastePreprocessor {
         "tg", "ctg", "arctg", "arcctg", "lg", "Re", "Im",
     )
 
-    private val FUNC_RENAME = mapOf("arccot" to "acot", "Re" to "real", "Im" to "imag")
+    private val FUNC_RENAME = mapOf(
+        "arcsin" to "asin",
+        "arccos" to "acos",
+        "arctan" to "atan",
+        "arccot" to "acot",
+        "arcsec" to "asec",
+        "arccsc" to "acsc",
+        "arctg" to "atan",
+        "arcctg" to "acot",
+        "tg" to "tan",
+        "ctg" to "cot",
+        "lg" to "log10",
+        "Re" to "real",
+        "Im" to "imag",
+    )
 
     private val COMMAND_REPLACEMENTS = mapOf(
         "cdot" to "·", "times" to "·", "ast" to "·", "div" to "÷",

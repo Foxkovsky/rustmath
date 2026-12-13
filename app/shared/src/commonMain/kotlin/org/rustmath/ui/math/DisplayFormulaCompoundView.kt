@@ -97,7 +97,7 @@ internal fun DisplayDerivView(kind: DisplayNodeKindDto.Deriv, style: DisplayStyl
                 }
             },
         )
-        DisplayNodeView(kind.body, style)
+        DisplayBodyWithParens(kind.body, style)
     }
 }
 
@@ -137,7 +137,7 @@ internal fun DisplayLimitView(kind: DisplayNodeKindDto.Limit, style: DisplayStyl
         ) {
             DisplayText("lim", limStyle)
         }
-        DisplayNodeView(kind.body, style)
+        DisplayBodyWithParens(kind.body, style)
     }
 }
 
@@ -152,7 +152,7 @@ internal fun DisplayIntegralView(kind: DisplayNodeKindDto.Integral, style: Displ
                 BoundsColumn(kind.upper, kind.lower, style.script)
             }
         }
-        DisplayNodeView(kind.body, style)
+        DisplayBodyWithParens(kind.body, style)
         kind.variable?.let {
             Spacer(Modifier.width(4.dp))
             DisplayText("d", style)
@@ -168,7 +168,7 @@ internal fun DisplayEvalBarView(kind: DisplayNodeKindDto.EvalBar, style: Display
         upper = { DisplayNodeView(kind.upper, style.script) },
         lower = { DisplayNodeView(kind.lower, style.script) },
     ) {
-        DisplayNodeView(kind.body, style)
+        DisplayBodyWithParens(kind.body, style)
     }
 }
 
@@ -189,7 +189,7 @@ internal fun DisplaySigmaView(kind: DisplayNodeKindDto.Sigma, style: DisplayStyl
         ) {
             DisplayText("Σ", sigma)
         }
-        DisplayNodeView(kind.body, style)
+        DisplayBodyWithParens(kind.body, style)
     }
 }
 
@@ -276,5 +276,16 @@ internal fun DisplayBinomView(kind: DisplayNodeKindDto.Binom, style: DisplayStyl
                 DisplayText(letter, style)
             }
         }
+    }
+}
+
+@Composable
+private fun DisplayBodyWithParens(body: DisplayNodeDto, style: DisplayStyle) {
+    if (body.node is DisplayNodeKindDto.Add || body.node is DisplayNodeKindDto.Rel) {
+        DelimitedBox(strokeColor = style.textColor, isAbs = false) {
+            DisplayNodeView(body, style)
+        }
+    } else {
+        DisplayNodeView(body, style)
     }
 }

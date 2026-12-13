@@ -148,7 +148,13 @@ internal object LatexDisplayFormatter {
         } else {
             "\\frac{d^{$order}}{d $variable^{$order}}"
         }
-        return "$head ${node(kind.body, locale)}"
+        val bodyTex = node(kind.body, locale)
+        val wrapped = if (kind.body.node is DisplayNodeKindDto.Add || kind.body.node is DisplayNodeKindDto.Rel) {
+            "\\left($bodyTex\\right)"
+        } else {
+            bodyTex
+        }
+        return "$head $wrapped"
     }
 
     private fun limit(kind: DisplayNodeKindDto.Limit, locale: LocaleDto): String {

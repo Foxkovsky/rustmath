@@ -15,8 +15,10 @@ step 2 [Transform]: Expand the parentheses with factor 3 | 3(x - 2) + 4(x + 1) =
   text: Expand the parentheses with factor 3
 step 3 [Transform]: Expand the parentheses with factor 4 | 3x + 4(x + 1) - 6 = 24 -> 3x + 4x + 4 - 6 = 24
   text: Expand the parentheses with factor 4
-step 4 [Transform]: Move Neg(2) to the right side, changing its sign | 3x + 4x + 4 - 6 = 24 -> 7x = 26
+step 4 [Transform]: Combine like terms | 3x + 4x + 4 - 6 = 24 -> 7x - 2 = 24
+  text: Combine like terms
+step 5 [Transform]: Move Neg(2) to the right side, changing its sign | 7x - 2 = 24 -> 7x = 26
   text: Move -2 to the right side, changing its sign
-step 5 [Conclusion]: Divide both sides by the leading coefficient 7 | 7x = 26 -> x = 26/7
+step 6 [Conclusion]: Divide both sides by the leading coefficient 7 | 7x = 26 -> x = 26/7
   text: Divide both sides by the leading coefficient 7
   summary: 26/7

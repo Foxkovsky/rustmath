@@ -43,8 +43,22 @@ fn denest_chain(problem: &Expr) -> Option<Vec<ChainStep>> {
     }
     let rhs = denested_rhs(&plus, &minus, &b)?;
     let squared = Expr::pow(rhs.clone(), Expr::int(2));
-    let middle = Expr::func(FuncKind::Sqrt, vec![squared]);
-    let mut steps = vec![transform("radical_denest", middle)];
+    let middle = Expr::func(FuncKind::Sqrt, vec![squared.clone()]);
+    let cross = Expr::mul(vec![
+        rat_expr(&b),
+        Expr::func(FuncKind::Sqrt, vec![Expr::Int(c)]),
+    ]);
+    let expanded_sum = Expr::add(vec![rat_expr(&plus), cross, rat_expr(&minus)]);
+    let mut first_step = transform("radical_denest", middle);
+    first_step.detail = Some(StepDetail::Calculations(vec![CalcLine {
+        kind: CalcKind::ExprChain,
+        lhs: None,
+        var: None,
+        formula: None,
+        chain: vec![radicand.clone(), expanded_sum, squared],
+        confidence: Confidence::Proved,
+    }]));
+    let mut steps = vec![first_step];
     steps.push(transform("radical_denest", rhs));
     Some(steps)
 }
@@ -198,9 +212,9 @@ fn rationalize_chain(problem: &Expr) -> Option<Vec<ChainStep>> {
         .or_else(|| rationalize_two_sqrts(&numerator, &denominator))?;
     let product = Expr::mul(vec![denominator.clone(), conjugate.clone()]);
     let middle = Expr::mul(vec![
-        numerator,
-        conjugate,
-        Expr::pow(product, Expr::int(-1)),
+        numerator.clone(),
+        conjugate.clone(),
+        Expr::pow(product.clone(), Expr::int(-1)),
     ]);
     if crate::display_ast::expr_to_display(&middle) == crate::display_ast::expr_to_display(problem)
         || crate::display_ast::expr_to_display(&final_form)
@@ -208,18 +222,25 @@ fn rationalize_chain(problem: &Expr) -> Option<Vec<ChainStep>> {
     {
         return None;
     }
-    let line = CalcLine {
-        kind: CalcKind::ExprChain,
-        lhs: None,
-        var: None,
-        formula: None,
-        chain: vec![problem.clone(), middle.clone()],
-        confidence: Confidence::Proved,
-    };
     let mut steps = Vec::new();
-    let mut first = chain("kernel_eval_exact_arith", middle, Vec::new());
-    first.detail = Some(StepDetail::Calculations(vec![line]));
-    steps.push(first);
+    steps.push(transform("radical_rationalize_conjugate", middle.clone()));
+    if let Ok(denom_val) = crate::canon::canon_expand(&product)
+        && crate::display_ast::expr_to_display(&denom_val)
+            != crate::display_ast::expr_to_display(&product)
+    {
+        let reduced_denom = Expr::mul(vec![
+            numerator,
+            conjugate,
+            Expr::pow(denom_val, Expr::int(-1)),
+        ]);
+        if crate::display_ast::expr_to_display(&reduced_denom)
+            != crate::display_ast::expr_to_display(&middle)
+            && crate::display_ast::expr_to_display(&reduced_denom)
+                != crate::display_ast::expr_to_display(&final_form)
+        {
+            steps.push(transform("radical_eval_denom", reduced_denom));
+        }
+    }
     steps.push(transform("kernel_eval_exact_arith", final_form));
     Some(steps)
 }

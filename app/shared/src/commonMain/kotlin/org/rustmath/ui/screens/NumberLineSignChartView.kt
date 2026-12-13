@@ -7,8 +7,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -185,16 +188,36 @@ private fun SignTable(chart: SignChartDto) {
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             ) {
                 IntervalBoundsLabel(interval)
-                Text(
-                    text = signSymbol(interval.sign),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = when (interval.sign) {
-                        SignValueDto.POS -> scheme.primary
-                        SignValueDto.NEG -> scheme.error
-                        SignValueDto.UNDEFINED -> scheme.onSurfaceVariant
-                    },
-                )
-                interval.testPoint?.let { DisplayFormulaView(it, 14.sp, scheme.onSurfaceVariant) }
+                val signColor = when (interval.sign) {
+                    SignValueDto.POS -> scheme.primary
+                    SignValueDto.NEG -> scheme.error
+                    SignValueDto.UNDEFINED -> scheme.onSurfaceVariant
+                }
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = signColor.copy(alpha = 0.12f),
+                ) {
+                    Text(
+                        text = signSymbol(interval.sign),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = signColor,
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 1.dp),
+                    )
+                }
+                interval.testPoint?.let { point ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            text = "${chart.variable} =",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = scheme.onSurfaceVariant,
+                        )
+                        DisplayFormulaView(point, 14.sp, scheme.onSurfaceVariant)
+                    }
+                }
                 if (interval.testPoint != null && interval.testValue != null) {
                     Text("\u2192", style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
                 }

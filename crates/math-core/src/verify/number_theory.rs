@@ -10,24 +10,26 @@ const MAX_PRIME_FACTOR_VALUE: i128 = 1_000_000_000_000;
 
 /// Verifies a GCD, LCM, mod or prime-factorization step.
 pub(super) fn check(step: &Step) -> Result<Confidence, VerifyFailure> {
-    let value = match &step.before {
+    if let Expr::Func(FuncKind::PrimeFactor, args) = &step.before {
+        return prime_factor_result(args, &step.after);
+    }
+    let Some(expected) = nt_value(&step.before) else {
+        return Err(VerifyFailure::NumberTheoryMismatch);
+    };
+    let actual = integer_of(&step.after).or_else(|| nt_value(&step.after));
+    if actual.as_ref() == Some(&expected) {
+        Ok(Confidence::Proved)
+    } else {
+        Err(VerifyFailure::NumberTheoryMismatch)
+    }
+}
+
+fn nt_value(expr: &Expr) -> Option<Int> {
+    match expr {
         Expr::Func(FuncKind::Gcd, args) => gcd_value(args, 0),
         Expr::Func(FuncKind::Lcm, args) => lcm_value(args, 0),
         Expr::Func(FuncKind::Mod, args) => mod_value(args, 0),
-        Expr::Func(FuncKind::PrimeFactor, args) => {
-            return prime_factor_result(args, &step.after);
-        }
         _ => None,
-    };
-    match value {
-        Some(expected) => {
-            if integer_of(&step.after).as_ref() == Some(&expected) {
-                Ok(Confidence::Proved)
-            } else {
-                Err(VerifyFailure::NumberTheoryMismatch)
-            }
-        }
-        None => Err(VerifyFailure::NumberTheoryMismatch),
     }
 }
 

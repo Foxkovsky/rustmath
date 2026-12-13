@@ -9,12 +9,11 @@ domain: ℝ
 status: Symbolically proved
 step 0 [Conclusion]: Classify the conic and complete the square | y^2 - 2x = 0 -> y^2 - 2x = 0
   text: Classify the conic and complete the square
-  summary: Eq(y^2+Neg(2*x),0)
-  calc: 0
-  calc: Neg(1)
+  summary: Eq(I_2,0), Eq(Δ,Neg(1))
+  calc: I_2 = 0
+  calc: Δ = Neg(1)
 step 1 [Transform]: Classify the conic and complete the square | y^2 - 2x = 0 -> -2x + (y - 0)^2 = 0
   text: Classify the conic and complete the square
-  calc: Eq(Neg(2*x)+(y+Neg(0))^2,0)
 step 2 [Conclusion]: Classify the conic and complete the square | -2x + (y - 0)^2 = 0 -> -2x + (y - 0)^2 = 0
   text: Classify the conic and complete the square
   summary: parabola: Eq(Neg(2*x)+(y+Neg(0))^2,0); Eq(e,1)

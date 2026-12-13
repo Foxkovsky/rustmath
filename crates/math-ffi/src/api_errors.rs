@@ -39,9 +39,35 @@ pub(super) fn error_response(
 }
 
 pub(super) fn parse_message(error: &ParseError, locale: LocaleDto) -> String {
-    match locale {
-        LocaleDto::En => format!("Parse error: {error}"),
-        LocaleDto::Ru => format!("Ошибка разбора: {error}"),
+    let ru = locale == LocaleDto::Ru;
+    let detail = match error.code {
+        "empty_input" => Some(if ru {
+            "пустой ввод"
+        } else {
+            "empty input"
+        }),
+        "expected_operand" => Some(if ru {
+            "неполное выражение — ожидается число или переменная"
+        } else {
+            "incomplete expression — expected a number or variable"
+        }),
+        "unclosed_group" | "unclosed_brace" | "unclosed_paren" => Some(if ru {
+            "незакрытая скобка"
+        } else {
+            "unclosed bracket or parenthesis"
+        }),
+        "unexpected_token" | "trailing_tokens" => Some(if ru {
+            "неожиданный символ в выражении"
+        } else {
+            "unexpected symbol in expression"
+        }),
+        _ => None,
+    };
+    match (locale, detail) {
+        (LocaleDto::En, Some(text)) => format!("Parse error: {text}"),
+        (LocaleDto::Ru, Some(text)) => format!("Ошибка разбора: {text}"),
+        (LocaleDto::En, None) => format!("Parse error: {}", error.message),
+        (LocaleDto::Ru, None) => "Ошибка разбора: проверьте синтаксис выражения".to_owned(),
     }
 }
 

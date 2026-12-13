@@ -276,13 +276,18 @@ fn factor_substeps(
     roots: &[(Rat, u8)],
     after: &Expr,
 ) -> Option<Vec<Step>> {
-    if b.is_zero() || c.is_zero() || roots.len() != 2 {
+    if b.is_zero() || c.is_zero() {
         return None;
     }
+    let expanded_roots: Vec<(Rat, u8)> = match roots {
+        [(r, 2)] => vec![(r.clone(), 1), (r.clone(), 1)],
+        [r1, r2] => vec![r1.clone(), r2.clone()],
+        _ => return None,
+    };
     if !a.is_integer() || !b.is_integer() || !c.is_integer() {
         return None;
     }
-    let plan = factor_split_plan(a, roots)?;
+    let plan = factor_split_plan(a, &expanded_roots)?;
     let (scale, ordered_roots, p, q) = (plan.scale, plan.roots, plan.p, plan.q);
     let split = Expr::rel(
         RelOp::Eq,

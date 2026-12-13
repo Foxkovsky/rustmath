@@ -119,6 +119,11 @@ fn radical_step(current: &Expr) -> Option<KernelOutcome> {
     );
     result.step.rule = Some(first.rule);
     result.step.detail = first.detail;
+    let final_answer = steps
+        .last()
+        .and_then(|s| s.answer.clone())
+        .or(first.answer.clone());
+    result.answer = final_answer;
     result.extra_steps = steps
         .into_iter()
         .map(|step| {

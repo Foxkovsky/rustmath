@@ -3740,5 +3740,97 @@
       "en": "The square of a real expression equals zero if and only if the expression itself is zero, yielding a single repeated root.",
       "ru": "Квадрат выражения равен нулю тогда и только тогда, когда само выражение равно нулю, что даёт один кратный корень."
     }
+  },
+  "arith_simplify_radicals": {
+    "example": {
+      "after": "{5*root2({2})}",
+      "before": "{root2({50})}"
+    },
+    "formula": "sqrt(a^2 * b) = a * sqrt(b)",
+    "formula_spans_en": [
+      {
+        "k": "math",
+        "proto": "{root2({a^2*b})=a*root2({b})}"
+      }
+    ],
+    "formula_spans_ru": [
+      {
+        "k": "math",
+        "proto": "{root2({a^2*b})=a*root2({b})}"
+      }
+    ],
+    "text": {
+      "en": "Factoring out the largest perfect square from a radicand puts every radical in simplest form so matching radicals can be combined.",
+      "ru": "Вынесение наибольшего полного квадрата из-под знака корня приводит радикалы к простейшему виду и позволяет складывать подобные корни."
+    }
+  },
+  "arith_combine_like_radicals": {
+    "example": {
+      "after": "{8*root2({2})}",
+      "before": "{5*root2({2})+3*root2({2})}"
+    },
+    "formula": "a*sqrt(r) + b*sqrt(r) = (a + b)*sqrt(r)",
+    "formula_spans_en": [
+      {
+        "k": "math",
+        "proto": "{a*root2({r})+b*root2({r})=(a+b)*root2({r})}"
+      }
+    ],
+    "formula_spans_ru": [
+      {
+        "k": "math",
+        "proto": "{a*root2({r})+b*root2({r})=(a+b)*root2({r})}"
+      }
+    ],
+    "text": {
+      "en": "Terms sharing the exact same radical behave as like terms: add or subtract their coefficients while keeping the common radical factor.",
+      "ru": "Слагаемые с одинаковым корнем приводятся как подобные: их коэффициенты складываются или вычитаются, а общий корень остаётся неизменным."
+    }
+  },
+  "radical_rationalize_conjugate": {
+    "example": {
+      "after": "{frac({root2({a})+root2({b})},{(root2({a})-root2({b}))*(root2({a})+root2({b}))})}",
+      "before": "{frac({1},{root2({a})-root2({b})})}"
+    },
+    "formula": "1/(sqrt(a) - sqrt(b)) = (sqrt(a) + sqrt(b))/(a - b)",
+    "formula_spans_en": [
+      {
+        "k": "math",
+        "proto": "{frac({1},{root2({a})-root2({b})})=frac({root2({a})+root2({b})},{a-b})}"
+      }
+    ],
+    "formula_spans_ru": [
+      {
+        "k": "math",
+        "proto": "{frac({1},{root2({a})-root2({b})})=frac({root2({a})+root2({b})},{a-b})}"
+      }
+    ],
+    "text": {
+      "en": "Multiplying numerator and denominator by the conjugate turns a binomial radical denominator into a difference of squares without radicals.",
+      "ru": "Умножение числителя и знаменателя на сопряжённое выражение преобразует знаменатель в разность квадратов и избавляет его от иррациональности."
+    }
+  },
+  "radical_eval_denom": {
+    "example": {
+      "after": "{a-b}",
+      "before": "{(root2({a})-root2({b}))*(root2({a})+root2({b}))}"
+    },
+    "formula": "(sqrt(a) - sqrt(b))*(sqrt(a) + sqrt(b)) = a - b",
+    "formula_spans_en": [
+      {
+        "k": "math",
+        "proto": "{(root2({a})-root2({b}))*(root2({a})+root2({b}))=a-b}"
+      }
+    ],
+    "formula_spans_ru": [
+      {
+        "k": "math",
+        "proto": "{(root2({a})-root2({b}))*(root2({a})+root2({b}))=a-b}"
+      }
+    ],
+    "text": {
+      "en": "By the difference-of-squares identity, the product of two conjugate square-root binomials reduces directly to the difference of their radicands.",
+      "ru": "По формуле разности квадратов произведение сопряжённых выражений с квадратными корнями сразу упрощается до разности подкоренных выражений."
+    }
   }
 }
