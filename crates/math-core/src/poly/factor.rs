@@ -1,5 +1,6 @@
 //! Exact univariate factorization over `Q` with budgeted rational-root search
 //! and exact biquadratic/cube-pattern splittings.
+use super::factor_split::split_special;
 use super::unipoly::UniPoly;
 use crate::ast::{Expr, SymbolId, Unsupported};
 use crate::canon::eval::{rat_to_expr, to_unsupported};
@@ -223,112 +224,6 @@ fn positive_divisors(n: i64) -> Vec<i64> {
 }
 fn linear_factor(root: &Rat) -> Result<UniPoly, Unsupported> {
     UniPoly::from_coeffs(vec![root.neg_val(), Rat::one()])
-}
-fn split_special(p: UniPoly) -> Result<Vec<Factor>, Unsupported> {
-    if p.degree().is_none_or(|degree| degree == 0) {
-        return Ok(Vec::new());
-    }
-    if p.degree() == Some(4)
-        && p.coeff(3).is_zero()
-        && p.coeff(1).is_zero()
-        && let Some(parts) = split_biquadratic(&p)?
-    {
-        return split_parts(parts);
-    }
-    if p.degree() == Some(6)
-        && is_sextic_pattern(&p)
-        && let Some(parts) = split_sextic(&p)?
-    {
-        return split_parts(parts);
-    }
-    Ok(vec![Factor {
-        poly: p,
-        multiplicity: 1,
-    }])
-}
-fn split_parts(parts: Vec<UniPoly>) -> Result<Vec<Factor>, Unsupported> {
-    let mut factors = Vec::new();
-    for part in parts {
-        factors.extend(split_special(part)?);
-    }
-    Ok(factors)
-}
-fn split_biquadratic(p: &UniPoly) -> Result<Option<Vec<UniPoly>>, Unsupported> {
-    let in_u = UniPoly::from_coeffs(vec![p.coeff(0), p.coeff(2), Rat::one()])?;
-    let roots = rational_roots(&in_u)?;
-    if !roots.is_empty() {
-        return Ok(Some(divide_roots(p, &roots, quadratic_factor)?));
-    }
-    let Some(s) = exact_sqrt(&p.coeff(0))? else {
-        return Ok(None);
-    };
-    let t_squared = Rat::from_i64(2)
-        .checked_mul(&s)
-        .map_err(to_unsupported)?
-        .checked_sub(&p.coeff(2))
-        .map_err(to_unsupported)?;
-    let Some(t) = exact_sqrt(&t_squared)? else {
-        return Ok(None);
-    };
-    let left = UniPoly::from_coeffs(vec![s.clone(), t.neg_val(), Rat::one()])?;
-    let right = UniPoly::from_coeffs(vec![s, t, Rat::one()])?;
-    Ok(Some(vec![left, right]))
-}
-fn split_sextic(p: &UniPoly) -> Result<Option<Vec<UniPoly>>, Unsupported> {
-    let constant = p.coeff(0);
-    let cube = p.coeff(3);
-    let in_u = UniPoly::from_coeffs(vec![constant.clone(), cube.clone(), Rat::one()])?;
-    let roots = rational_roots(&in_u)?;
-    if !roots.is_empty() {
-        return Ok(Some(divide_roots(p, &roots, cubic_factor)?));
-    }
-    if !cube.is_zero() {
-        return Ok(None);
-    }
-    let in_square = UniPoly::from_coeffs(vec![constant, Rat::zero(), Rat::zero(), Rat::one()])?;
-    let roots = rational_roots(&in_square)?;
-    if roots.is_empty() {
-        return Ok(None);
-    }
-    Ok(Some(divide_roots(p, &roots, quadratic_factor)?))
-}
-fn divide_roots(
-    p: &UniPoly,
-    roots: &[(Rat, u32)],
-    make: impl Fn(&Rat) -> Result<UniPoly, Unsupported>,
-) -> Result<Vec<UniPoly>, Unsupported> {
-    let mut remaining = p.clone();
-    let mut parts = Vec::new();
-    for (root, multiplicity) in roots {
-        let factor = make(root)?;
-        for _ in 0..*multiplicity {
-            let (quotient, remainder) = remaining.checked_div_rem(&factor)?;
-            if !remainder.is_zero() {
-                return Err(Unsupported::OutOfScope("factor_internal_error"));
-            }
-            parts.push(factor.clone());
-            remaining = quotient;
-        }
-    }
-    if remaining.degree().is_some_and(|degree| degree > 0) {
-        parts.push(remaining);
-    }
-    Ok(parts)
-}
-fn is_sextic_pattern(p: &UniPoly) -> bool {
-    p.coeff(5).is_zero() && p.coeff(4).is_zero() && p.coeff(2).is_zero() && p.coeff(1).is_zero()
-}
-fn quadratic_factor(root: &Rat) -> Result<UniPoly, Unsupported> {
-    UniPoly::from_coeffs(vec![root.neg_val(), Rat::zero(), Rat::one()])
-}
-fn cubic_factor(root: &Rat) -> Result<UniPoly, Unsupported> {
-    UniPoly::from_coeffs(vec![root.neg_val(), Rat::zero(), Rat::zero(), Rat::one()])
-}
-fn exact_sqrt(value: &Rat) -> Result<Option<Rat>, Unsupported> {
-    if value.is_negative() {
-        return Ok(None);
-    }
-    value.checked_exact_sqrt().map_err(to_unsupported)
 }
 fn sort_and_coalesce(mut factors: Vec<Factor>) -> Vec<Factor> {
     factors.sort_by(|left, right| {

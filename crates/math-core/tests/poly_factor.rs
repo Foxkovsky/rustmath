@@ -161,6 +161,27 @@ case!(factor_quartic_partial, {
     assert_eq!(multiplicity(&result, &[1, 1]), 1);
     assert_eq!(multiplicity(&result, &[-3, 0, 1]), 1);
 });
+case!(factor_quartic_quadratic_split, {
+    let result = factor(&[4, 6, 7, 3, 1]);
+    assert_eq!(multiplicity(&result, &[1, 1, 1]), 1);
+    assert_eq!(multiplicity(&result, &[4, 2, 1]), 1);
+});
+case!(factor_quintic_quadratic_split, {
+    let result = factor(&[1, 1, 0, 0, 0, 1]);
+    assert_eq!(multiplicity(&result, &[1, 1, 1]), 1);
+    assert_eq!(multiplicity(&result, &[1, 0, -1, 1]), 1);
+});
+case!(factor_even_sextic, {
+    let result = factor(&[1, 0, 1, 0, 1, 0, 1]);
+    assert_eq!(multiplicity(&result, &[1, 0, 1]), 1);
+    assert_eq!(multiplicity(&result, &[1, 0, 0, 0, 1]), 1);
+});
+case!(factor_even_octic, {
+    let result = factor(&[1, 0, 0, 0, 1, 0, 0, 0, 1]);
+    assert_eq!(multiplicity(&result, &[1, 1, 1]), 1);
+    assert_eq!(multiplicity(&result, &[1, -1, 1]), 1);
+    assert_eq!(multiplicity(&result, &[1, 0, -1, 0, 1]), 1);
+});
 case!(factor_quartic_irreducible, {
     let result = factor(&[1, 1, 0, 0, 1]);
     assert_eq!(result.factors.len(), 1);

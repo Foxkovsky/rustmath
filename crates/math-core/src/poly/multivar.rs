@@ -314,6 +314,50 @@ impl MultiPoly {
         Ok(Self { terms })
     }
 }
+/// True when the polynomial has only even-exponent monomials and a definite sign.
+pub fn provably_nonzero(expr: &Expr) -> bool {
+    let Ok(Some(poly)) = MultiPoly::from_expr(expr) else {
+        return false;
+    };
+    if poly.is_zero() || !even_monomials(&poly) {
+        return false;
+    }
+    let constant = constant_term(&poly);
+    if constant.is_positive() {
+        poly.terms().values().all(|value| !value.is_negative())
+    } else if constant.is_negative() {
+        poly.terms().values().all(|value| !value.is_positive())
+    } else {
+        false
+    }
+}
+
+/// True when the polynomial is zero or a sum of even monomials with nonnegative coefficients.
+pub fn provably_nonnegative(expr: &Expr) -> bool {
+    let Ok(Some(poly)) = MultiPoly::from_expr(expr) else {
+        return false;
+    };
+    if poly.is_zero() {
+        return true;
+    }
+    even_monomials(&poly)
+        && !constant_term(&poly).is_negative()
+        && poly.terms().values().all(|value| !value.is_negative())
+}
+
+fn even_monomials(poly: &MultiPoly) -> bool {
+    poly.terms()
+        .keys()
+        .all(|monomial| monomial.values().all(|exponent| exponent % 2 == 0))
+}
+
+fn constant_term(poly: &MultiPoly) -> Rat {
+    poly.terms()
+        .get(&Monomial::new())
+        .cloned()
+        .unwrap_or_else(Rat::zero)
+}
+
 fn parse_expr(expr: &Expr) -> Result<Option<MultiPoly>, Unsupported> {
     match expr {
         Expr::Int(value) => Ok(Some(MultiPoly::constant(Rat::from_int(value.clone())))),
