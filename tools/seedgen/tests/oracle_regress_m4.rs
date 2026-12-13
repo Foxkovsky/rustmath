@@ -212,9 +212,9 @@ fn m4_func_pass_and_parity_flip_killed() -> TestResult {
 #[test]
 fn m4_ode_ivp_pass_and_probe_shift_killed() -> TestResult {
     let o = ProblemOpts::default();
-    let t = od(OdeForm::Particular, vec![(0.5, E), (1.0, E * E)], vec![0.0]);
+    let t = od(OdeForm::Particular, vec![(0.5, E), (1.0, E * E)], vec![]);
     ck(P_IVP, o, AnswerKind::Ode, t, None)?;
-    let t = od(OdeForm::Particular, vec![(0.5, 999.0)], vec![0.0]);
+    let t = od(OdeForm::Particular, vec![(0.5, 999.0)], vec![]);
     ck(
         P_IVP,
         ProblemOpts::default(),
@@ -222,7 +222,7 @@ fn m4_ode_ivp_pass_and_probe_shift_killed() -> TestResult {
         t,
         Some(MC::Residual),
     )?;
-    let t = od(OdeForm::Explicit, vec![], vec![0.0]);
+    let t = od(OdeForm::Explicit, vec![], vec![]);
     ck(
         P_IVP,
         ProblemOpts::default(),
@@ -235,7 +235,7 @@ fn m4_ode_ivp_pass_and_probe_shift_killed() -> TestResult {
 #[test]
 fn m4_ode_tamper_is_caught() -> TestResult {
     use math_core::ast::RelOp;
-    let t = od(OdeForm::Particular, vec![(1.0, E * E)], vec![0.0]);
+    let t = od(OdeForm::Particular, vec![(1.0, E * E)], vec![]);
     let mut c = BuiltCase::blank();
     c.protocol = P_IVP.into();
     c.expected = ExpectedOutcome::Solved(AnswerKind::Ode);

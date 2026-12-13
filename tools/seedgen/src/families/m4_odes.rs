@@ -203,8 +203,8 @@ fn build_first_ivp(ctx: &mut GenCtx) -> BuiltCase {
                     -bmag
                 };
                 let point = Box::new(move |x: f64| b as f64 * (a as f64 * x).exp());
-                // Separated solutions report the divided-out root in both lists.
-                (coeff_y(a), point, b, vec![0.0], vec![0.0])
+                // `y = 0` is absorbed into `C_1 = 0` of `y = C_1 e^(a x)`.
+                (coeff_y(a), point, b, Vec::new(), Vec::new())
             }
             1 => {
                 let amag = 1 + (index % 3) as i64;
@@ -222,9 +222,7 @@ fn build_first_ivp(ctx: &mut GenCtx) -> BuiltCase {
                 let point = Box::new(move |x: f64| {
                     k as f64 / p as f64 + (c as f64 - k as f64 / p as f64) * (-p as f64 * x).exp()
                 });
-                let zero = if k == 0 { vec![0.0] } else { Vec::new() };
-                let excl = if k == 0 && c != 0 { vec![0.0] } else { vec![] };
-                (sub(k, &coeff_y(-p)), point, c, zero, excl)
+                (sub(k, &coeff_y(-p)), point, c, Vec::new(), Vec::new())
             }
         };
     let protocol = ivp_system(&deriv1(), &rhs, &[ic_row(init.to_string())]);
