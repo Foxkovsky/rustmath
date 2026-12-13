@@ -306,15 +306,24 @@ object StepsAutoLinter {
     }
 
     private val RATCHETED_MULTI_STEP_METHODS = setOf(
-        // Wave 1 enrolled methods (expand as Waves 2-4 land)
+        // Wave 1 enrolled methods
         "complex_arith",
         "complex_poly_roots",
         "quadratic_completing_square",
         "quadratic_formula",
+        // Wave 2 enrolled methods
+        "inequality_sign_chart",
+        "inequality_abs_split",
+        "inequality_transcendental",
+        "trig_equation",
+        "trig_inequality",
+        "system_nonlinear",
+        "parametric_standard",
+        "inequality_parametric",
+        "absolute_eq_split",
     )
     private val COMPOUND_OP_REGEX = Regex("""\^|\\frac|\\cdot|\)\s*\(|\\sqrt""")
     private val ITERATIVE_RULE_ALLOWLIST = setOf(
-        "system_gaussian_rref",
         "matrix_inverse_eval",
         "eval_exact",
         "arith_eval",

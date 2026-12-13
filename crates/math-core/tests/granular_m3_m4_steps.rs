@@ -215,7 +215,7 @@ fn trig_exact_sum_substitutes_table_values_before_arithmetic() {
         substituted.after,
         Expr::add(vec![Expr::rat(1, 2), Expr::rat(1, 2)])
     );
-    let combined = step_by_rule(&solution, "trig_standard_eval");
+    let combined = step_by_rule(&solution, "kernel_trig_evaluate");
     assert_eq!(combined.after, Expr::int(1));
     assert_eq!(solution.answer, Answer::Expr(Expr::int(1)));
 }
@@ -229,7 +229,7 @@ fn inverse_trig_sum_substitutes_principal_values_before_arithmetic() {
         Expr::add(vec![pi_frac(1, 3), pi_frac(1, 4)])
     );
     assert_eq!(
-        step_by_rule(&solution, "trig_standard_eval").after,
+        step_by_rule(&solution, "kernel_trig_evaluate").after,
         pi_frac(7, 12)
     );
 }
