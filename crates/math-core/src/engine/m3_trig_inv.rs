@@ -4,12 +4,12 @@
 
 use core::cmp::Ordering;
 
-use crate::ast::{Answer, Expr, FuncKind, MathConst, Obligation, Step, Unsupported};
+use crate::ast::{Expr, FuncKind, MathConst, Unsupported};
 use crate::canon::canon;
 use crate::canon::surd::QuadSurd;
 use crate::num::{Int, Rat};
 
-use super::kernels::{KernelOutcome, KernelStep};
+use super::kernels::KernelOutcome;
 
 const PI_LO_NUM: i64 = 3_141_592_653_589_793;
 const PI_HI_NUM: i64 = 3_141_592_653_589_794;
@@ -19,63 +19,14 @@ const PI_DEN: i64 = 1_000_000_000_000_000;
 /// or rational-angle inverse-trig range reductions.
 pub(crate) fn evaluate_exact(current: &Expr) -> Result<Option<KernelOutcome>, Unsupported> {
     if let Some((rule, intermediate)) = rewrite_top(current)? {
-        return build_outcome(current, rule, intermediate);
+        return super::m3_trig_steps::inverse_evaluation_outcome(current, intermediate, rule);
     }
     let mut used_rule: Option<&'static str> = None;
     let rewritten = rewrite_nested(current, &mut used_rule)?;
     let Some(rule) = used_rule else {
         return Ok(None);
     };
-    build_outcome(current, rule, rewritten)
-}
-
-fn build_outcome(
-    current: &Expr,
-    rule: &'static str,
-    intermediate: Expr,
-) -> Result<Option<KernelOutcome>, Unsupported> {
-    let simplified = crate::canon::canon_expand(&intermediate)?;
-    if simplified == *current {
-        return Ok(None);
-    }
-    let mut steps = Vec::new();
-    let mid_differs = intermediate != simplified
-        && crate::display_ast::expr_to_display(&intermediate)
-            != crate::display_ast::expr_to_display(&simplified);
-    if mid_differs {
-        steps.push(trig_step(intermediate, Some(rule), vec![current.clone()]));
-        steps.push(trig_step(
-            simplified.clone(),
-            Some("kernel_trig_evaluate"),
-            Vec::new(),
-        ));
-    } else {
-        steps.push(trig_step(
-            simplified.clone(),
-            Some(rule),
-            vec![current.clone()],
-        ));
-    }
-    let step = steps.remove(0);
-    let extra_steps = steps.into_iter().map(|s| (s.rule, s)).collect();
-    Ok(Some(KernelOutcome {
-        step,
-        answer: Some(Answer::Expr(simplified)),
-        guards: Vec::new(),
-        extra_steps,
-    }))
-}
-
-fn trig_step(after: Expr, rule: Option<&'static str>, args: Vec<Expr>) -> KernelStep {
-    KernelStep {
-        after,
-        obligation: Obligation::TrigIdentity,
-        args,
-        kind: Step::default_kind_for(&Obligation::TrigIdentity),
-        rule,
-        detail: None,
-        substeps: Vec::new(),
-    }
+    super::m3_trig_steps::inverse_evaluation_outcome(current, rewritten, rule)
 }
 
 fn rewrite_nested(expr: &Expr, used_rule: &mut Option<&'static str>) -> Result<Expr, Unsupported> {

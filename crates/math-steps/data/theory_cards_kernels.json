@@ -4657,5 +4657,287 @@
       "en": "A logarithm is defined only for a positive argument. Recording this guard first excludes values where the inequality has no meaning before the sign chart is built.",
       "ru": "Логарифм определён только при положительном аргументе. Запись этого ограничения заранее исключает значения, где неравенство не имеет смысла, ещё до построения знаковой диаграммы."
     }
+  },
+  "trig_eq_principal_angle": {
+    "example": {
+      "after": "{x=frac({\\pi},{6})}",
+      "before": "{sin({x})=frac({1},{2})}"
+    },
+    "formula": "sin(u) = a gives the principal angle alpha and the family pi - alpha",
+    "formula_spans_en": [
+      {
+        "k": "math",
+        "proto": "{sin({u})=a}"
+      },
+      {
+        "k": "text",
+        "text": " ⇒ "
+      },
+      {
+        "k": "math",
+        "proto": "{u=\\alpha+2*\\pi*k}"
+      },
+      {
+        "k": "text",
+        "text": ", "
+      },
+      {
+        "k": "math",
+        "proto": "{u=\\pi-\\alpha+2*\\pi*k}"
+      }
+    ],
+    "formula_spans_ru": [
+      {
+        "k": "math",
+        "proto": "{sin({u})=a}"
+      },
+      {
+        "k": "text",
+        "text": " ⇒ "
+      },
+      {
+        "k": "math",
+        "proto": "{u=\\alpha+2*\\pi*k}"
+      },
+      {
+        "k": "text",
+        "text": ", "
+      },
+      {
+        "k": "math",
+        "proto": "{u=\\pi-\\alpha+2*\\pi*k}"
+      }
+    ],
+    "text": {
+      "en": "The principal angle is the smallest solution on one period. Every further solution repeats it with the period of the function or reflects it to the symmetric angle of the same value.",
+      "ru": "Главный угол — наименьшее решение на одном периоде. Остальные решения повторяют его с периодом функции либо отражают в симметричный угол с тем же значением."
+    }
+  },
+  "trig_eq_quad_roots": {
+    "example": {
+      "after": "{t_1=1}",
+      "before": "{2*t^2-3*t+1=0}"
+    },
+    "formula": "the roots of A t^2 + B t + C = 0 are (-B ± sqrt(D)) / (2A)",
+    "formula_spans_en": [
+      {
+        "k": "math",
+        "proto": "{A*t^2+B*t+C=0}"
+      },
+      {
+        "k": "text",
+        "text": " ⇒ "
+      },
+      {
+        "k": "math",
+        "proto": "{t=frac({-B+root2({D})},{2*A})}"
+      }
+    ],
+    "formula_spans_ru": [
+      {
+        "k": "math",
+        "proto": "{A*t^2+B*t+C=0}"
+      },
+      {
+        "k": "text",
+        "text": " ⇒ "
+      },
+      {
+        "k": "math",
+        "proto": "{t=frac({-B+root2({D})},{2*A})}"
+      }
+    ],
+    "text": {
+      "en": "A non-negative discriminant gives one or two real roots of the quadratic. Each root is then returned to the original trigonometric variable.",
+      "ru": "Неотрицательный дискриминант даёт один или два действительных корня квадратного уравнения. Затем каждый корень возвращается к исходной тригонометрической переменной."
+    }
+  },
+  "trig_eq_scale_period": {
+    "example": {
+      "after": "{x=frac({-\\pi},{8})}",
+      "before": "{tan({2x})=-1}"
+    },
+    "formula": "u = k x + b gives x = (u - b) / k and the period T / |k|",
+    "formula_spans_en": [
+      {
+        "k": "math",
+        "proto": "{u=k*x+b}"
+      },
+      {
+        "k": "text",
+        "text": " ⇒ "
+      },
+      {
+        "k": "math",
+        "proto": "{x=frac({u-b},{k})}"
+      },
+      {
+        "k": "text",
+        "text": ", "
+      },
+      {
+        "k": "math",
+        "proto": "{T_1=frac({T},{abs({k})})}"
+      }
+    ],
+    "formula_spans_ru": [
+      {
+        "k": "math",
+        "proto": "{u=k*x+b}"
+      },
+      {
+        "k": "text",
+        "text": " ⇒ "
+      },
+      {
+        "k": "math",
+        "proto": "{x=frac({u-b},{k})}"
+      },
+      {
+        "k": "text",
+        "text": ", "
+      },
+      {
+        "k": "math",
+        "proto": "{T_1=frac({T},{abs({k})})}"
+      }
+    ],
+    "text": {
+      "en": "The linear argument is inverted to isolate the variable, and the period shrinks by the same slope, so the shown families cover the whole solution set.",
+      "ru": "Линейный аргумент обращается, чтобы выразить переменную, а период сжимается во столько же раз, поэтому показанные серии покрывают всё множество решений."
+    }
+  },
+  "trig_eq_subst_quad": {
+    "example": {
+      "after": "{2*t^2-3*t+1=0}",
+      "before": "{2*cos({x})^2-3*cos({x})+1=0}"
+    },
+    "formula": "A f(u)^2 + B f(u) + C = 0 becomes A t^2 + B t + C = 0",
+    "formula_spans_en": [
+      {
+        "k": "math",
+        "proto": "{A*sin({u})^2+B*sin({u})+C=0}"
+      },
+      {
+        "k": "text",
+        "text": " ⇒ "
+      },
+      {
+        "k": "math",
+        "proto": "{A*t^2+B*t+C=0}"
+      }
+    ],
+    "formula_spans_ru": [
+      {
+        "k": "math",
+        "proto": "{A*sin({u})^2+B*sin({u})+C=0}"
+      },
+      {
+        "k": "text",
+        "text": " ⇒ "
+      },
+      {
+        "k": "math",
+        "proto": "{A*t^2+B*t+C=0}"
+      }
+    ],
+    "text": {
+      "en": "One trigonometric value plays the role of an unknown, so the equation becomes an ordinary quadratic. Its discriminant then decides how many values the function may take.",
+      "ru": "Одно тригонометрическое значение играет роль неизвестного, поэтому уравнение становится обычным квадратным. Его дискриминант затем определяет, сколько значений может принять функция."
+    }
+  },
+  "trig_eval_special_angles": {
+    "example": {
+      "after": "{frac({1},{2})+frac({1},{2})}",
+      "before": "{sin({frac({\\pi},{6})})+cos({frac({\\pi},{3})})}"
+    },
+    "formula": "special angles have exact values",
+    "formula_spans_en": [
+      {
+        "k": "math",
+        "proto": "{sin({frac({\\pi},{6})})=frac({1},{2})}"
+      },
+      {
+        "k": "text",
+        "text": " and "
+      },
+      {
+        "k": "math",
+        "proto": "{cos({frac({\\pi},{3})})=frac({1},{2})}"
+      }
+    ],
+    "formula_spans_ru": [
+      {
+        "k": "math",
+        "proto": "{sin({frac({\\pi},{6})})=frac({1},{2})}"
+      },
+      {
+        "k": "text",
+        "text": " и "
+      },
+      {
+        "k": "math",
+        "proto": "{cos({frac({\\pi},{3})})=frac({1},{2})}"
+      }
+    ],
+    "text": {
+      "en": "Special angles have exact algebraic values. Replacing each call by its table value leaves a purely numeric expression, which is then simplified without rounding.",
+      "ru": "Табличные углы имеют точные алгебраические значения. Замена каждого вызова его значением оставляет чисто числовое выражение, которое затем упрощается без округления."
+    }
+  },
+  "trig_ineq_boundary_angles": {
+    "example": {
+      "after": "{x>frac({\\pi},{6})}",
+      "before": "{sin({x})>frac({1},{2})}"
+    },
+    "formula": "sin(u) > a on one period gives alpha < u < pi - alpha",
+    "formula_spans_en": [
+      {
+        "k": "math",
+        "proto": "{sin({u})>a}"
+      },
+      {
+        "k": "text",
+        "text": " ⇒ "
+      },
+      {
+        "k": "math",
+        "proto": "{u>\\alpha}"
+      },
+      {
+        "k": "text",
+        "text": ", "
+      },
+      {
+        "k": "math",
+        "proto": "{u<\\pi-\\alpha}"
+      }
+    ],
+    "formula_spans_ru": [
+      {
+        "k": "math",
+        "proto": "{sin({u})>a}"
+      },
+      {
+        "k": "text",
+        "text": " ⇒ "
+      },
+      {
+        "k": "math",
+        "proto": "{u>\\alpha}"
+      },
+      {
+        "k": "text",
+        "text": ", "
+      },
+      {
+        "k": "math",
+        "proto": "{u<\\pi-\\alpha}"
+      }
+    ],
+    "text": {
+      "en": "The boundary angles split the principal period into arcs of constant sign. The answer keeps the arc where the inequality holds and repeats it with the period.",
+      "ru": "Граничные углы разбивают главный период на дуги постоянного знака. В ответ попадает дуга, где неравенство выполнено, и она повторяется с периодом."
+    }
   }
 }

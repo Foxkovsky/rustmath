@@ -84,19 +84,19 @@ pub(crate) fn solve_equation(
     if shifted.is_empty() {
         return Ok(Some(no_solution(current)));
     }
-    let param = fresh_symbol("k", problem);
-    let answer = Answer::PeriodicSet {
-        var: var.clone(),
-        families: shifted
-            .into_iter()
-            .map(|(base, period)| PeriodicFamily {
-                base,
-                period,
-                param: param.clone(),
-            })
-            .collect(),
-        completeness: Completeness::Complete,
-    };
+    let answer = periodic_answer(problem, var, &shifted);
+    if let Some(mut result) = super::m3_trig_steps_eq::equation_outcome(
+        &form,
+        &families,
+        &shifted,
+        &k,
+        &b,
+        current,
+        answer.clone(),
+    )? {
+        result.guards = trig_domain_guards(problem);
+        return Ok(Some(result));
+    }
     let mut result = outcome(
         current.clone(),
         Obligation::TrigEquationProof,
@@ -132,10 +132,11 @@ pub(crate) fn solve_inequality(
     let Some(solution) = m3_trig_ineq::solve(&form) else {
         return Ok(None);
     };
-    let intervals = match solution {
-        IneqSolution::NoSolution => Vec::new(),
+    let param = fresh_symbol("k", problem);
+    let (intervals, boundary) = match solution {
+        IneqSolution::NoSolution => (Vec::new(), None),
         IneqSolution::Periodic(bounds) => {
-            let param = fresh_symbol("k", problem);
+            let boundary = super::m3_trig_steps::inequality_step(current, &bounds, &form.k)?;
             let Some(converted) = bounds
                 .into_iter()
                 .map(|bound| shift_bound(bound, &form.k, &form.b, &param))
@@ -143,7 +144,7 @@ pub(crate) fn solve_inequality(
             else {
                 return Ok(None);
             };
-            converted
+            (converted, boundary)
         }
     };
     if intervals.is_empty() {
@@ -153,12 +154,48 @@ pub(crate) fn solve_inequality(
         var: var.clone(),
         intervals,
     };
-    Ok(Some(outcome(
+    if let Some(boundary) = boundary {
+        let mut result = outcome(
+            current.clone(),
+            Obligation::InequalityPreserved {
+                scale: None,
+                flipped: false,
+            },
+            Some(answer),
+            Vec::new(),
+        );
+        result.step = boundary;
+        result.guards = trig_domain_guards(problem);
+        result
+            .extra_steps
+            .push((None, super::m3_trig_steps::inequality_final(current)));
+        return Ok(Some(result));
+    }
+    let mut result = outcome(
         current.clone(),
         Obligation::TrigInequalityProof,
         Some(answer),
         Vec::new(),
-    )))
+    );
+    result.guards = trig_domain_guards(problem);
+    Ok(Some(result))
+}
+
+fn periodic_answer(problem: &Expr, var: &SymbolId, shifted: &[(Expr, Expr)]) -> Answer {
+    let param = fresh_symbol("k", problem);
+    Answer::PeriodicSet {
+        var: var.clone(),
+        families: shifted
+            .iter()
+            .cloned()
+            .map(|(base, period)| PeriodicFamily {
+                base,
+                period,
+                param: param.clone(),
+            })
+            .collect(),
+        completeness: Completeness::Complete,
+    }
 }
 
 fn form_solution(form: &TrigEqForm) -> Option<(m3_trig_eq_values::Families, Rat, Expr)> {
@@ -177,9 +214,9 @@ fn form_solution(form: &TrigEqForm) -> Option<(m3_trig_eq_values::Families, Rat,
             ..
         } => quadratic_families(*func, a, linear, constant)
             .map(|families| (families, k.clone(), b.clone())),
-        TrigEqForm::Homogeneous { k, b, a, cosine } => {
-            homogeneous_families(a, cosine).map(|families| (families, k.clone(), b.clone()))
-        }
+        TrigEqForm::Homogeneous {
+            k, b, a, cosine, ..
+        } => homogeneous_families(a, cosine).map(|families| (families, k.clone(), b.clone())),
         TrigEqForm::Auxiliary {
             k,
             b,
@@ -419,6 +456,7 @@ fn zero() -> QuadSurd {
 fn trig_domain_guards(expr: &Expr) -> Vec<crate::ast::Constraint> {
     let mut guards = Vec::new();
     collect_trig_guards(expr, &mut guards);
+    super::m2_domain::collect_pow_guards(expr, &mut guards);
     guards
 }
 

@@ -31,6 +31,11 @@ fn exact(current: &Expr, canonical: Expr) -> Result<Option<KernelOutcome>, Unsup
         }
         return Err(Unsupported::OutOfScope("trig_not_exact"));
     }
+    if let Some(outcome) =
+        super::m3_trig_steps::evaluation_outcome(current, &canonical, "trig_standard_eval")?
+    {
+        return Ok(Some(outcome));
+    }
     let answer = Answer::Expr(canonical.clone());
     Ok(Some(kernels::outcome(
         canonical,

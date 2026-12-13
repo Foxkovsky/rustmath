@@ -113,6 +113,8 @@ mod m3_trig_ineq;
 mod m3_trig_inv;
 mod m3_trig_rat;
 mod m3_trig_rat_poly;
+mod m3_trig_steps;
+mod m3_trig_steps_eq;
 mod m4_complex_arith_steps;
 mod m4_complex_pow_steps;
 mod m4_complex_steps;

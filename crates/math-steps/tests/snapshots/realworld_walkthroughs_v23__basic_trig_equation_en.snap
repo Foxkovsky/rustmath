@@ -7,6 +7,13 @@ method: Solve the trigonometric equation and write the periodic solution
 answer: x = 2*pi*k + (1/6)*pi or x = 2*pi*k + (5/6)*pi, k ∈ ℤ
 domain: ℝ
 status: Symbolically proved
-step 0 [Conclusion]: Reduce to the basic trigonometric equation and add the period | sin(x) = 1/2 -> sin(x) = 1/2
-  text: Reduce to the basic trigonometric equation and add the period
+step 0 [Conclusion]: Find the principal angle and base periodic families | sin(x) = 1/2 -> sin(x) = 1/2
+  text: Find the principal angle and base periodic families
+  summary: Eq(alpha,pi/6), Eq(u_1,pi/6), Eq(u_2,5*pi/6), Eq(T,2*pi)
+  calc: alpha = asin(1/2) = pi/6
+  calc: u_1 = pi/6
+  calc: u_2 = 5*pi/6
+  calc: T = 2*pi
+step 1 [Conclusion]: Write the general periodic solution families | sin(x) = 1/2 -> sin(x) = 1/2
+  text: Write the general periodic solution families
   summary: Eq(x,2*pi*k+pi/6) or Eq(x,2*pi*k+5*pi/6), k∈ℤ

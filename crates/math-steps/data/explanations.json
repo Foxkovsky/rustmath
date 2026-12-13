@@ -2466,8 +2466,8 @@
   "trig_eq_basic": {
     "arity": 0,
     "templates": {
-      "default": "Reduce to the basic trigonometric equation and add the period",
-      "ru": "Сведём к простейшему тригонометрическому уравнению и добавим период"
+      "default": "Write the general periodic solution families",
+      "ru": "Запишем общую формулу серий корней с учётом периода"
     }
   },
   "trig_eq_homogeneous": {
@@ -2484,11 +2484,39 @@
       "ru": "Тригонометрическая функция не принимает такого значения"
     }
   },
+  "trig_eq_principal_angle": {
+    "arity": 0,
+    "templates": {
+      "default": "Find the principal angle and base periodic families",
+      "ru": "Найдём главный угол и базовые серии решений"
+    }
+  },
+  "trig_eq_quad_roots": {
+    "arity": 0,
+    "templates": {
+      "default": "Find the roots of the quadratic equation in the substituted variable",
+      "ru": "Найдём корни квадратного уравнения относительно новой переменной"
+    }
+  },
   "trig_eq_quadratic": {
     "arity": 0,
     "templates": {
-      "default": "Substitute t for the trigonometric function and solve the quadratic",
-      "ru": "Сделаем замену t на тригонометрическую функцию и решим квадратное уравнение"
+      "default": "Substitute back and write the periodic solution families",
+      "ru": "Выполним обратную замену и запишем серии корней"
+    }
+  },
+  "trig_eq_scale_period": {
+    "arity": 0,
+    "templates": {
+      "default": "Solve for the variable and rescale the period",
+      "ru": "Выразим переменную и масштабируем период"
+    }
+  },
+  "trig_eq_subst_quad": {
+    "arity": 0,
+    "templates": {
+      "default": "Introduce a trigonometric substitution and compute the discriminant",
+      "ru": "Введём замену и вычислим дискриминант квадратного уравнения"
     }
   },
   "trig_eval": {
@@ -2498,11 +2526,25 @@
       "ru": "Вычислим тригонометрическое выражение"
     }
   },
+  "trig_eval_special_angles": {
+    "arity": 0,
+    "templates": {
+      "default": "Substitute exact trigonometric values for special angles",
+      "ru": "Подставим табличные значения тригонометрических функций"
+    }
+  },
   "trig_ineq_basic": {
     "arity": 0,
     "templates": {
       "default": "Read the solution interval from the principal period",
       "ru": "Выпишем промежуток решения на главном периоде"
+    }
+  },
+  "trig_ineq_boundary_angles": {
+    "arity": 0,
+    "templates": {
+      "default": "Find the boundary angles and period on the unit circle",
+      "ru": "Найдём граничные углы и период на единичной окружности"
     }
   },
   "vector_cross_expand": {

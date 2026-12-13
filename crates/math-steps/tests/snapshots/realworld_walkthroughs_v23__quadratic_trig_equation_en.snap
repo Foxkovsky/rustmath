@@ -7,7 +7,16 @@ method: Solve the trigonometric equation and write the periodic solution
 answer: x = 2*pi*k + 0 or x = 2*pi*k + (2/3)*pi or x = 2*pi*k + (4/3)*pi, k ∈ ℤ
 domain: ℝ
 status: Symbolically proved
-step 0 [Conclusion]: Substitute t for the trigonometric function and solve the quadratic | 2*cos(x)^2 - cos(x) - 1 = 0 -> 2*cos(x)^2 - cos(x) - 1 = 0
-  text: Substitute t for the trigonometric function and solve the quadratic
-  summary: Eq(x,2*pi*k+0) or Eq(x,2*pi*k+2*pi/3) or Eq(x,2*pi*k+4*pi/3), k∈ℤ
+step 0 [Conclusion]: Introduce a trigonometric substitution and compute the discriminant | 2*cos(x)^2 - cos(x) - 1 = 0 -> 2*cos(x)^2 - cos(x) - 1 = 0
+  text: Introduce a trigonometric substitution and compute the discriminant
+  summary: Eq(t,cos(x)), Eq(D,9)
   calc: t = cos(x)
+  calc: D = (Neg(1))^2+2*4 = 1+8 = 9
+step 1 [Conclusion]: Find the roots of the quadratic equation in the substituted variable | 2*cos(x)^2 - cos(x) - 1 = 0 -> 2*cos(x)^2 - cos(x) - 1 = 0
+  text: Find the roots of the quadratic equation in the substituted variable
+  summary: Eq(t_1,1), Eq(t_2,Neg(1/2))
+  calc: t_1 = 1+sqrt(9)/4 = 1
+  calc: t_2 = 1+Neg(sqrt(9))/4 = Neg(1/2)
+step 2 [Conclusion]: Substitute back and write the periodic solution families | 2*cos(x)^2 - cos(x) - 1 = 0 -> 2*cos(x)^2 - cos(x) - 1 = 0
+  text: Substitute back and write the periodic solution families
+  summary: Eq(x,2*pi*k+0) or Eq(x,2*pi*k+2*pi/3) or Eq(x,2*pi*k+4*pi/3), k∈ℤ

@@ -45,6 +45,7 @@ pub(crate) enum TrigEqForm {
         b: Expr,
         a: QuadSurd,
         cosine: QuadSurd,
+        argument: Expr,
     },
     Auxiliary {
         k: Rat,
@@ -165,6 +166,7 @@ pub(super) fn from_expanded(expanded: &Expr, var: &SymbolId) -> Option<TrigEqFor
             b,
             a: sine,
             cosine,
+            argument,
         });
     }
     let radius = sine

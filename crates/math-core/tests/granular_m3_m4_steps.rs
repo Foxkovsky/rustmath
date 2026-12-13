@@ -3,7 +3,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use math_core::ast::{
-    AnalysisMode, CalcKind, Confidence, Expr, MathConst, MethodId, Opts, Solution, Step, StepDetail,
+    AnalysisMode, Answer, CalcKind, Confidence, Expr, MathConst, MethodId, Opts, Solution, Step,
+    StepDetail, SymbolId,
 };
 use math_core::{parse_protocol, solve, to_expr, verify};
 
@@ -192,6 +193,163 @@ fn complex_quadratic_has_textbook_steps_and_completing_square_alternative() {
             .iter()
             .any(|s| s.rule.as_str() == "complex_substitute_i_sq")
     );
+}
+
+fn pi_frac(numer: i64, denom: i64) -> Expr {
+    Expr::mul(vec![Expr::rat(numer, denom), Expr::constant(MathConst::Pi)])
+}
+
+fn line_with_lhs(step: &Step, name: &str) -> math_core::ast::CalcLine {
+    lines(step)
+        .iter()
+        .find(|line| line.lhs == Some(Expr::Symbol(SymbolId::new(name))))
+        .unwrap_or_else(|| panic!("missing line {name} on {}", step.rule))
+        .clone()
+}
+
+#[test]
+fn trig_exact_sum_substitutes_table_values_before_arithmetic() {
+    let solution = solved("{sin({pi/6})+cos({pi/3})}", &Opts::new());
+    let substituted = step_by_rule(&solution, "trig_eval_special_angles");
+    assert_eq!(
+        substituted.after,
+        Expr::add(vec![Expr::rat(1, 2), Expr::rat(1, 2)])
+    );
+    let combined = step_by_rule(&solution, "trig_standard_eval");
+    assert_eq!(combined.after, Expr::int(1));
+    assert_eq!(solution.answer, Answer::Expr(Expr::int(1)));
+}
+
+#[test]
+fn inverse_trig_sum_substitutes_principal_values_before_arithmetic() {
+    let solution = solved("{asin({frac({root2({3})},{2})})+atan({1})}", &Opts::new());
+    let substituted = step_by_rule(&solution, "trig_eval_special_angles");
+    assert_eq!(
+        substituted.after,
+        Expr::add(vec![pi_frac(1, 3), pi_frac(1, 4)])
+    );
+    assert_eq!(
+        step_by_rule(&solution, "trig_standard_eval").after,
+        pi_frac(7, 12)
+    );
+}
+
+#[test]
+fn linear_argument_equation_shows_principal_angle_and_scaled_period() {
+    let solution = solved("{tan({2x})=-1}", &Opts::new());
+    let principal = step_by_rule(&solution, "trig_eq_principal_angle");
+    assert_eq!(
+        line_with_lhs(principal, "alpha").chain.last(),
+        Some(&pi_frac(-1, 4))
+    );
+    let scale = step_by_rule(&solution, "trig_eq_scale_period");
+    assert_eq!(
+        line_with_lhs(scale, "T_1").chain.last(),
+        Some(&pi_frac(1, 2))
+    );
+    assert_eq!(
+        line_with_lhs(scale, "x_1").chain.last(),
+        Some(&pi_frac(-1, 8))
+    );
+    assert_eq!(
+        line_with_lhs(scale, "x_1").chain.first(),
+        Some(&Expr::mul(vec![pi_frac(-1, 4), Expr::rat(1, 2)]))
+    );
+    match &solution.answer {
+        Answer::PeriodicSet { families, .. } => {
+            assert_eq!(families.len(), 1);
+            assert_eq!(families[0].base, pi_frac(-1, 8));
+            assert_eq!(families[0].period, pi_frac(1, 2));
+        }
+        other => panic!("unexpected answer: {other:?}"),
+    }
+}
+
+#[test]
+fn cosine_linear_argument_equation_rescales_both_families() {
+    let solution = solved("{cos({2x})=frac({-root2({2})},{2})}", &Opts::new());
+    let scale = step_by_rule(&solution, "trig_eq_scale_period");
+    assert_eq!(
+        line_with_lhs(scale, "x_1").chain.last(),
+        Some(&pi_frac(3, 8))
+    );
+    assert_eq!(
+        line_with_lhs(scale, "x_2").chain.last(),
+        Some(&pi_frac(5, 8))
+    );
+    match &solution.answer {
+        Answer::PeriodicSet { families, .. } => {
+            assert_eq!(families.len(), 2);
+            assert_eq!(families[0].period, Expr::constant(MathConst::Pi));
+        }
+        other => panic!("unexpected answer: {other:?}"),
+    }
+}
+
+#[test]
+fn quadratic_trig_equation_shows_substitution_discriminant_and_roots() {
+    let solution = solved("{2*cos({x})^2-3*cos({x})+1=0}", &Opts::new());
+    let substitution = step_by_rule(&solution, "trig_eq_subst_quad");
+    assert_eq!(
+        line_with_lhs(substitution, "t").chain,
+        vec![Expr::func(
+            math_core::ast::FuncKind::Cos,
+            vec![Expr::sym("x")]
+        )]
+    );
+    assert_eq!(
+        line_with_lhs(substitution, "D").chain.last(),
+        Some(&Expr::int(1))
+    );
+    let roots = step_by_rule(&solution, "trig_eq_quad_roots");
+    assert_eq!(
+        line_with_lhs(roots, "t_1").chain.last(),
+        Some(&Expr::int(1))
+    );
+    assert_eq!(
+        line_with_lhs(roots, "t_2").chain.last(),
+        Some(&Expr::rat(1, 2))
+    );
+    assert!(
+        solution
+            .steps
+            .iter()
+            .any(|step| step.rule.as_str() == "trig_eq_quadratic")
+    );
+}
+
+#[test]
+fn homogeneous_equation_shows_clean_tangent_line() {
+    let solution = solved("{sin({x})+cos({x})=0}", &Opts::new());
+    let principal = step_by_rule(&solution, "trig_eq_principal_angle");
+    let tangent = lines(principal)
+        .iter()
+        .find(|line| {
+            line.lhs
+                == Some(Expr::func(
+                    math_core::ast::FuncKind::Tan,
+                    vec![Expr::sym("x")],
+                ))
+        })
+        .unwrap_or_else(|| panic!("missing tangent line on {}", principal.rule));
+    assert_eq!(tangent.chain, vec![Expr::int(-1)]);
+}
+
+#[test]
+fn trig_inequality_shows_boundary_angles_before_periodic_answer() {
+    let input = "{sin({x})>frac({1},{2})}";
+    let solution = solve(&expression(input), &Opts::new()).unwrap();
+    assert!(verify(&solution).passed(), "{input}");
+    let boundary = step_by_rule(&solution, "trig_ineq_boundary_angles");
+    assert_eq!(line_with_lhs(boundary, "u_1").chain, vec![pi_frac(1, 6)]);
+    assert_eq!(line_with_lhs(boundary, "u_2").chain, vec![pi_frac(5, 6)]);
+    assert_eq!(line_with_lhs(boundary, "T").chain, vec![pi_frac(2, 1)]);
+    let index = solution
+        .steps
+        .iter()
+        .position(|step| step.rule.as_str() == "trig_ineq_boundary_angles")
+        .unwrap();
+    assert_eq!(solution.steps[index + 1].rule.as_str(), "trig_ineq_basic");
 }
 
 #[test]
