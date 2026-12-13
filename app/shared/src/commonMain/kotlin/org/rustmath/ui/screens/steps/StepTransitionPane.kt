@@ -3,7 +3,7 @@ package org.rustmath.ui.screens.steps
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -11,7 +11,6 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.animateScrollBy
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -38,16 +37,13 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
@@ -56,6 +52,12 @@ import org.rustmath.ui.i18n.UiStrings
 import org.rustmath.ui.icons.RustMathIcons
 import org.rustmath.ui.math.DisplayFormulaView
 import org.rustmath.ui.math.TextSpansView
+import org.rustmath.ui.motion.FluidMotion
+import org.rustmath.ui.motion.LocalMotionScale
+import org.rustmath.ui.motion.pressBounce
+import org.rustmath.ui.motion.rememberFluidHaptics
+import org.rustmath.ui.theme.FluidShapes
+import org.rustmath.ui.theme.LocalFluidPalette
 
 internal val M3EmphasizedEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 
@@ -97,7 +99,7 @@ private suspend fun LazyListState.scrollVisibleIntoBand(
         else -> 0
     }
     if (delta != 0) {
-        animateScrollBy(delta.toFloat(), tween(240, easing = M3EmphasizedEasing))
+        animateScrollBy(delta.toFloat(), FluidMotion.HeaderChrome.spec())
     }
 }
 
@@ -120,33 +122,13 @@ internal fun StepTransitionBodyPane(
 ) {
     val safeSlide = activeSlideIndex.coerceIn(0, row.slides.lastIndex.coerceAtLeast(0))
     val hasMultipleSlides = row.slides.size > 1
-    var dragAccum by remember(row.index, safeSlide) { mutableFloatStateOf(0f) }
+    val motionScale = LocalMotionScale.current
+    val haptics = rememberFluidHaptics()
 
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .then(
-                if (hasMultipleSlides) {
-                    Modifier.pointerInput(row.index, safeSlide, row.slides.size) {
-                        detectHorizontalDragGestures(
-                            onDragStart = { dragAccum = 0f },
-                            onHorizontalDrag = { _, dragAmount -> dragAccum += dragAmount },
-                            onDragEnd = {
-                                val threshold = 56f
-                                when {
-                                    dragAccum < -threshold && safeSlide < row.slides.lastIndex ->
-                                        onSelectSlide(safeSlide + 1)
-                                    dragAccum > threshold && safeSlide > 0 ->
-                                        onSelectSlide(safeSlide - 1)
-                                }
-                                dragAccum = 0f
-                            },
-                        )
-                    }
-                } else {
-                    Modifier
-                },
-            ),
+            .substepSwipe(row.index, safeSlide, row.slides.size, onSelectSlide),
     ) {
         AnimatedContent(
             targetState = safeSlide,
@@ -154,11 +136,11 @@ internal fun StepTransitionBodyPane(
                 val forward = targetState >= initialState
                 val enterOffset = { w: Int -> if (forward) w / 3 else -w / 3 }
                 val exitOffset = { w: Int -> if (forward) -w / 3 else w / 3 }
-                (slideInHorizontally(tween(220, easing = M3EmphasizedEasing), enterOffset) + fadeIn(tween(180)))
-                    .togetherWith(
-                        slideOutHorizontally(tween(200, easing = M3EmphasizedEasing), exitOffset) + fadeOut(tween(140)),
-                    )
-                    .using(SizeTransform(clip = false) { _, _ -> tween(220, easing = M3EmphasizedEasing) })
+                val slide = FluidMotion.NavSlide.spec(motionScale, IntOffset.VisibilityThreshold)
+                val fade = FluidMotion.NavFade.float(motionScale)
+                (slideInHorizontally(slide, enterOffset) + fadeIn(fade))
+                    .togetherWith(slideOutHorizontally(slide, exitOffset) + fadeOut(fade))
+                    .using(SizeTransform(clip = false) { _, _ -> FluidMotion.Morph.spec(motionScale, IntSize.VisibilityThreshold) })
             },
             label = "substep_slide",
         ) { slideIdx ->
@@ -167,7 +149,7 @@ internal fun StepTransitionBodyPane(
                 slide = slide,
                 strings = strings,
                 onOpenWhy = onOpenWhy,
-                onOpenDrilldown = onOpenDrilldown,
+                onOpenDrilldown = { target -> haptics.confirm(); onOpenDrilldown(target) },
             )
         }
 
@@ -195,6 +177,7 @@ private fun SlideTransitionBody(
     onOpenDrilldown: (StepDrilldownTarget) -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
+    val palette = LocalFluidPalette.current
     Column(
         verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier
@@ -228,10 +211,10 @@ private fun SlideTransitionBody(
                     Text(
                         text = slide.confidenceLabel.ifBlank { strings.verifiedNumeric },
                         style = MaterialTheme.typography.labelMedium,
-                        color = scheme.onSecondaryContainer,
+                        color = palette.onContainer,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(scheme.secondaryContainer)
+                            .clip(FluidShapes.Pill)
+                            .background(palette.container)
                             .padding(horizontal = 10.dp, vertical = 3.dp),
                     )
                 }
@@ -245,7 +228,7 @@ private fun SlideTransitionBody(
                             containerColor = scheme.primaryContainer,
                             contentColor = scheme.onPrimaryContainer,
                         ),
-                        modifier = Modifier.defaultMinSize(minHeight = 44.dp),
+                        modifier = Modifier.defaultMinSize(minHeight = 44.dp).pressBounce(),
                     ) {
                         Text(strings.explainHow, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium)
                         Spacer(Modifier.width(6.dp))
@@ -271,7 +254,7 @@ private fun WhyTonalAction(label: String, description: String, onClick: () -> Un
                 containerColor = scheme.secondaryContainer,
                 contentColor = scheme.onSecondaryContainer,
             ),
-            modifier = Modifier.size(40.dp),
+            modifier = Modifier.size(40.dp).pressBounce(),
         ) {
             Icon(RustMathIcons.QuestionMark, contentDescription = description, modifier = Modifier.size(18.dp))
         }

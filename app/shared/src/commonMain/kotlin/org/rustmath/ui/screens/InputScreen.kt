@@ -1,15 +1,14 @@
 package org.rustmath.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,33 +20,33 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import org.rustmath.editor.engine.EditorCommand
-import org.rustmath.editor.model.IncompleteReason
 import org.rustmath.editor.model.InputValidation
 import org.rustmath.state.RustMathController
 import org.rustmath.ui.i18n.UiStrings
 import org.rustmath.ui.icons.RustMathIcons
 import org.rustmath.ui.keyboard.MathKeyboard
 import org.rustmath.ui.math.FormulaViewport
+import org.rustmath.ui.motion.FluidMotion
+import org.rustmath.ui.motion.LocalMotionScale
+import org.rustmath.ui.motion.lazyAnimateFloatAsState
+import org.rustmath.ui.motion.rememberFluidHaptics
 
 @Composable
 fun InputScreen(
@@ -59,6 +58,7 @@ fun InputScreen(
     onPasteFromSystemClipboard: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val motionScale = LocalMotionScale.current
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
@@ -77,8 +77,10 @@ fun InputScreen(
         bottomBar = {
             AnimatedVisibility(
                 visible = controller.keyboardVisible,
-                enter = expandVertically() + fadeIn(),
-                exit = shrinkVertically() + fadeOut(),
+                enter = expandVertically(FluidMotion.Sheet.spec(motionScale, IntSize.VisibilityThreshold)) +
+                    fadeIn(FluidMotion.NavFade.float(motionScale)),
+                exit = shrinkVertically(FluidMotion.Sheet.spec(motionScale, IntSize.VisibilityThreshold)) +
+                    fadeOut(FluidMotion.NavFade.float(motionScale)),
             ) {
                 MathKeyboard(
                     activeTab = controller.activeTab,
@@ -122,6 +124,8 @@ private fun InputContentBody(
     val editorState = controller.editorState
     val validation = controller.validation
     val liveSolve = controller.liveSolve
+    val haptics = rememberFluidHaptics()
+    val staleAlpha = lazyAnimateFloatAsState(if (controller.isLiveSolveStale) 0.45f else 1f, FluidMotion.Snappy)
 
     Column(modifier = modifier) {
         InputStatusHeader(
@@ -135,7 +139,7 @@ private fun InputContentBody(
         Spacer(Modifier.height(8.dp))
 
         if (validation is InputValidation.Incomplete && !controller.keyboardVisible) {
-            IncompleteHintBanner(validation.reason, strings) { controller.jumpToFirstEmptySlot() }
+            IncompleteHintBanner(validation.reason, strings) { haptics.tick(); controller.jumpToFirstEmptySlot() }
         }
         if (liveSolve != null) {
             LiveResultCard(
@@ -145,7 +149,7 @@ private fun InputContentBody(
                 strings = strings,
                 onSelectTargetVar = { controller.selectTargetVariable(it) },
                 onApplyActionHint = { controller.applyActionHint(it) },
-                modifier = Modifier.alpha(if (controller.isLiveSolveStale) 0.45f else 1f),
+                modifier = Modifier.graphicsLayer { alpha = staleAlpha.value.coerceIn(0f, 1f) },
             )
         }
         if (liveSolve != null && liveSolve.ok) {
@@ -154,7 +158,7 @@ private fun InputContentBody(
                 label = strings.showSteps,
                 enabled = !controller.isOpeningSteps &&
                     (!controller.isLiveSolveStale || validation is InputValidation.Ready),
-                onClick = { controller.openSteps() },
+                onClick = { haptics.confirm(); controller.openSteps() },
             )
         }
         Spacer(Modifier.height(16.dp))
@@ -282,68 +286,4 @@ private fun InputTopBar(
             }
         },
     )
-}
-
-@Composable
-private fun IncompleteHintBanner(
-    reason: IncompleteReason,
-    strings: UiStrings,
-    onClick: () -> Unit,
-) {
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
-    ) {
-        Text(
-            text = when (reason) {
-                IncompleteReason.EMPTY_SLOT,
-                IncompleteReason.MISSING_BASE,
-                IncompleteReason.EMPTY_GROUP,
-                -> strings.fillEmptySlotHint
-
-                else -> strings.finishExpressionHint
-            },
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-        )
-    }
-}
-
-@Composable
-private fun ShowStepsButton(
-    label: String,
-    enabled: Boolean,
-    onClick: () -> Unit,
-) {
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Button(
-            onClick = onClick,
-            enabled = enabled,
-            shape = RoundedCornerShape(28.dp),
-            contentPadding = PaddingValues(horizontal = 28.dp, vertical = 14.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-            ),
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Spacer(Modifier.width(8.dp))
-            Icon(
-                imageVector = RustMathIcons.ArrowForward,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
-            )
-        }
-    }
 }

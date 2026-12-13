@@ -1,7 +1,5 @@
 package org.rustmath.ui.screens.steps
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,13 +10,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -26,9 +22,9 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.rustmath.model.ConditionalBranchDto
@@ -38,6 +34,12 @@ import org.rustmath.model.StepCardDto
 import org.rustmath.model.TextSpanDto
 import org.rustmath.ui.i18n.UiStrings
 import org.rustmath.ui.icons.RustMathIcons
+import org.rustmath.ui.motion.FluidMotion
+import org.rustmath.ui.motion.PRESS_SCALE_ROW
+import org.rustmath.ui.motion.lazyAnimateFloatAsState
+import org.rustmath.ui.motion.pressBounce
+import org.rustmath.ui.motion.rememberFluidHaptics
+import org.rustmath.ui.theme.FluidShapes
 
 internal data class MethodOption(
     val methodId: String,
@@ -103,6 +105,7 @@ internal fun MethodStripRow(
     onOpenPicker: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
+    val haptics = rememberFluidHaptics()
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -121,7 +124,8 @@ internal fun MethodStripRow(
             )
             if (methodCount > 1) {
                 AssistChip(
-                    onClick = onOpenPicker,
+                    onClick = { haptics.tick(); onOpenPicker() },
+                    modifier = Modifier.pressBounce(),
                     label = { Text("${selectedIndex + 1}/$methodCount", style = MaterialTheme.typography.labelLarge) },
                     leadingIcon = {
                         Icon(
@@ -134,15 +138,14 @@ internal fun MethodStripRow(
                 )
             }
         }
-        val dividerAlpha by animateFloatAsState(
-            targetValue = if (showBottomDivider) 0.45f else 0f,
-            animationSpec = tween(200),
-            label = "method_strip_divider",
-        )
-        HorizontalDivider(
-            thickness = 1.dp,
-            color = scheme.outlineVariant.copy(alpha = dividerAlpha),
-            modifier = Modifier.padding(horizontal = 16.dp),
+        val dividerAlpha = lazyAnimateFloatAsState(if (showBottomDivider) 0.45f else 0f, FluidMotion.Snappy)
+        val dividerColor = scheme.outlineVariant
+        Box(
+            modifier = Modifier
+                .padding(horizontal = 16.dp)
+                .fillMaxWidth()
+                .height(1.dp)
+                .drawBehind { drawRect(dividerColor.copy(alpha = dividerAlpha.value.coerceIn(0f, 1f))) },
         )
     }
 }
@@ -157,7 +160,8 @@ internal fun MethodPickerSheet(
     onDismiss: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    val haptics = rememberFluidHaptics()
+    ModalBottomSheet(onDismissRequest = onDismiss, shape = FluidShapes.Sheet) {
         Column(
             verticalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier
@@ -168,11 +172,12 @@ internal fun MethodPickerSheet(
             methods.forEachIndexed { idx, option ->
                 val selected = idx == selectedIndex
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
+                    shape = FluidShapes.CardCompact,
                     color = if (selected) scheme.primaryContainer else scheme.surfaceContainerLow,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { onSelect(idx) },
+                        .pressBounce(pressedScale = PRESS_SCALE_ROW)
+                        .clickable { haptics.confirm(); onSelect(idx) },
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,

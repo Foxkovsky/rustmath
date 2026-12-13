@@ -7,6 +7,8 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -135,11 +137,16 @@ fun RustMathTheme(
         ThemeMode.DARK -> true
     }
     val dynamic = if (useDynamicColor) platformDynamicColorScheme(darkTheme) else null
-    val colorScheme = dynamic ?: if (darkTheme) RustMathDarkColors else RustMathLightColors
+    val baseScheme = dynamic ?: if (darkTheme) RustMathDarkColors else RustMathLightColors
+    // Tuned palettes keep their identity; only on-colors failing WCAG AA are corrected.
+    val colorScheme = remember(baseScheme) { baseScheme.withGuaranteedContrast() }
+    val palette = remember(colorScheme.primary, darkTheme) { fluidPaletteFromSeed(colorScheme.primary, darkTheme) }
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = RustMathTypography,
-        content = content,
-    )
+    CompositionLocalProvider(LocalFluidPalette provides palette) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = RustMathTypography,
+            content = content,
+        )
+    }
 }

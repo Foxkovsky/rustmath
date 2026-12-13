@@ -1,5 +1,7 @@
 package org.rustmath.ui.screens
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -16,7 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -35,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
@@ -46,6 +48,11 @@ import org.rustmath.model.extractCandidateVariables
 import org.rustmath.ui.i18n.UiStrings
 import org.rustmath.ui.icons.RustMathIcons
 import org.rustmath.ui.math.TextSpansView
+import org.rustmath.ui.motion.FluidMotion
+import org.rustmath.ui.motion.LocalMotionScale
+import org.rustmath.ui.motion.pressBounce
+import org.rustmath.ui.motion.rememberFluidHaptics
+import org.rustmath.ui.theme.FluidShapes
 
 @Composable
 internal fun LiveResultCard(
@@ -64,10 +71,14 @@ internal fun LiveResultCard(
         else -> MaterialTheme.colorScheme.error
     }
 
+    val motionScale = LocalMotionScale.current
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = FluidShapes.CardCompact,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = modifier.fillMaxWidth(),
+        // Result changes morph height with a spring instead of jumping; the keyboard below is unaffected.
+        modifier = modifier
+            .fillMaxWidth()
+            .animateContentSize(FluidMotion.Morph.spec(motionScale, IntSize.VisibilityThreshold)),
     ) {
         Row(modifier = Modifier.height(IntrinsicSize.Min)) {
             Box(
@@ -148,12 +159,14 @@ private fun ActionHintChips(
     isStale: Boolean,
     onApplyActionHint: (ActionHintDto) -> Unit,
 ) {
+    val haptics = rememberFluidHaptics()
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         actions.forEach { action ->
             FilterChip(
                 selected = action.active,
                 enabled = !isStale,
-                onClick = { onApplyActionHint(action) },
+                onClick = { haptics.tick(); onApplyActionHint(action) },
+                modifier = Modifier.pressBounce(enabled = !isStale),
                 label = { Text(action.label) },
                 trailingIcon = if (action.active) {
                     {
@@ -235,6 +248,7 @@ private fun LiveErrorBody(
 ) {
     val err = response.error
     val candidates = remember(err) { err?.extractCandidateVariables().orEmpty() }
+    val haptics = rememberFluidHaptics()
     Text(
         text = err?.message.orEmpty(),
         style = MaterialTheme.typography.bodyLarge,
@@ -251,7 +265,8 @@ private fun LiveErrorBody(
                 FilterChip(
                     selected = selectedTargetVar == variable,
                     enabled = !isStale,
-                    onClick = { onSelectTargetVar(variable) },
+                    onClick = { haptics.tick(); onSelectTargetVar(variable) },
+                    modifier = Modifier.pressBounce(enabled = !isStale),
                     label = { Text(variable, fontWeight = FontWeight.SemiBold) },
                 )
             }

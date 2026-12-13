@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -32,6 +31,7 @@ import org.rustmath.ui.i18n.UiStrings
 import org.rustmath.ui.math.DisplayFormulaView
 import org.rustmath.ui.math.TextSpansView
 import org.rustmath.ui.screens.steps.StepDownArrow
+import org.rustmath.ui.theme.FluidShapes
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -46,6 +46,7 @@ fun WhySheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        shape = FluidShapes.Sheet,
     ) {
         WhySheetContent(
             step = step,
@@ -94,7 +95,7 @@ internal fun WhySheetContent(
 private fun CurrentStepContextCard(step: StepCardDto, strings: UiStrings) {
     val scheme = MaterialTheme.colorScheme
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = FluidShapes.CardCompact,
         color = scheme.surfaceContainer,
         border = BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.45f)),
         modifier = Modifier.fillMaxWidth(),
@@ -191,7 +192,7 @@ private fun TheoryFormulaCard(theory: TheoryCardDto, strings: UiStrings) {
     if (theory.formulaSpans.isEmpty() && theory.formula.isBlank()) return
     val scheme = MaterialTheme.colorScheme
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = FluidShapes.CardCompact,
         color = scheme.surfaceContainer,
         border = BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.45f)),
         modifier = Modifier.fillMaxWidth(),
@@ -234,7 +235,7 @@ private fun TheoryExampleCard(theory: TheoryCardDto, strings: UiStrings) {
         !(afterSpans.size == 1 && singleAfterNode == before)
 
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = FluidShapes.CardCompact,
         color = scheme.surfaceContainer,
         border = BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.45f)),
         modifier = Modifier.fillMaxWidth(),

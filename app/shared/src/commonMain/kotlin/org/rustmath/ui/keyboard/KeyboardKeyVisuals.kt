@@ -40,6 +40,7 @@ import androidx.compose.ui.window.PopupProperties
 import org.rustmath.editor.headless.KeyId
 import org.rustmath.editor.headless.KeySpec
 import org.rustmath.editor.headless.KeyStyle
+import org.rustmath.ui.theme.FluidShapes
 import kotlin.math.roundToInt
 
 internal val KEY_HEIGHT = 48.dp
@@ -168,7 +169,7 @@ internal fun KeyPreviewBubble(
         properties = PopupProperties(focusable = false),
     ) {
         Surface(
-            shape = RoundedCornerShape(14.dp),
+            shape = FluidShapes.Popup,
             color = MaterialTheme.colorScheme.inverseSurface,
             shadowElevation = 6.dp,
             modifier = Modifier.size(BUBBLE_SIZE),
@@ -201,7 +202,7 @@ internal fun VariantSlidePopup(press: ActiveKeyPress) {
         properties = PopupProperties(focusable = false),
     ) {
         Surface(
-            shape = RoundedCornerShape(14.dp),
+            shape = FluidShapes.Popup,
             color = MaterialTheme.colorScheme.surfaceContainerHighest,
             tonalElevation = 8.dp,
             shadowElevation = 8.dp,

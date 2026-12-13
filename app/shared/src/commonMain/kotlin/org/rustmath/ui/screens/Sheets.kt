@@ -12,16 +12,18 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
@@ -41,6 +43,10 @@ import org.rustmath.ui.math.LocalMathFonts
 import org.rustmath.ui.math.MathFormulaView
 import org.rustmath.ui.math.TextSpansView
 import org.rustmath.ui.math.rememberMathFontSet
+import org.rustmath.ui.motion.PRESS_SCALE_ROW
+import org.rustmath.ui.motion.pressBounce
+import org.rustmath.ui.motion.rememberFluidHaptics
+import org.rustmath.ui.theme.FluidShapes
 import org.rustmath.ui.theme.ThemeMode
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -50,8 +56,10 @@ fun ExamplesSheet(
     strings: UiStrings,
     onSelect: (ExampleItem) -> Unit,
     onDismiss: () -> Unit,
+    sheetState: SheetState = rememberModalBottomSheetState(),
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    val haptics = rememberFluidHaptics()
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, shape = FluidShapes.Sheet) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -63,14 +71,20 @@ fun ExamplesSheet(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                items(BuiltinExamples.all) { item ->
+                itemsIndexed(
+                    BuiltinExamples.all,
+                    key = { idx, item -> "example_${idx}_${item.protocol}" },
+                    contentType = { _, _ -> "example" },
+                ) { _, item ->
                     val ast = remember(item.protocol) { TextToAstParser.parse(item.protocol) }
                     Surface(
-                        shape = RoundedCornerShape(14.dp),
+                        shape = FluidShapes.CardCompact,
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
                         modifier = Modifier
                             .fillMaxWidth()
+                            .pressBounce(pressedScale = PRESS_SCALE_ROW)
                             .clickable {
+                                haptics.confirm()
                                 onSelect(item)
                                 onDismiss()
                             },
@@ -90,7 +104,7 @@ fun ExamplesSheet(
                         }
                     }
                 }
-                item { Spacer(Modifier.height(24.dp)) }
+                item(key = "examples_tail", contentType = "spacer") { Spacer(Modifier.height(24.dp)) }
             }
         }
     }
@@ -104,8 +118,10 @@ fun HistorySheet(
     onSelect: (HistoryEntry) -> Unit,
     onClear: () -> Unit,
     onDismiss: () -> Unit,
+    sheetState: SheetState = rememberModalBottomSheetState(),
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    val haptics = rememberFluidHaptics()
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, shape = FluidShapes.Sheet) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -118,7 +134,7 @@ fun HistorySheet(
             ) {
                 Text(text = strings.historyTitle, style = MaterialTheme.typography.titleLarge)
                 if (entries.isNotEmpty()) {
-                    TextButton(onClick = onClear) { Text(strings.clearHistory) }
+                    TextButton(onClick = { haptics.confirm(); onClear() }) { Text(strings.clearHistory) }
                 }
             }
             Spacer(Modifier.height(8.dp))
@@ -134,13 +150,15 @@ fun HistorySheet(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    items(entries, key = { it.protocol }) { entry ->
+                    items(entries, key = { it.protocol }, contentType = { "history_entry" }) { entry ->
                         Surface(
-                            shape = RoundedCornerShape(14.dp),
+                            shape = FluidShapes.CardCompact,
                             color = MaterialTheme.colorScheme.surfaceContainerLow,
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .pressBounce(pressedScale = PRESS_SCALE_ROW)
                                 .clickable {
+                                    haptics.confirm()
                                     onSelect(entry)
                                     onDismiss()
                                 },
@@ -180,7 +198,7 @@ fun HistorySheet(
                             }
                         }
                     }
-                    item { Spacer(Modifier.height(24.dp)) }
+                    item(key = "history_tail", contentType = "spacer") { Spacer(Modifier.height(24.dp)) }
                 }
             }
         }
@@ -193,8 +211,9 @@ fun SettingsSheet(
     controller: RustMathController,
     strings: UiStrings,
     onDismiss: () -> Unit,
+    sheetState: SheetState = rememberModalBottomSheetState(),
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, shape = FluidShapes.Sheet) {
         Column(
             verticalArrangement = Arrangement.spacedBy(16.dp),
             modifier = Modifier

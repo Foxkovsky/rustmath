@@ -1,11 +1,5 @@
 package org.rustmath.ui.screens
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -48,10 +42,10 @@ import org.rustmath.ui.icons.RustMathIcons
 import org.rustmath.ui.plot.InteractivePlotCard
 import org.rustmath.ui.screens.steps.ActiveSpineTarget
 import org.rustmath.ui.screens.steps.ExportMenuButton
-import org.rustmath.ui.screens.steps.M3EmphasizedEasing
 import org.rustmath.ui.screens.steps.MAX_DRILLDOWN_DEPTH
 import org.rustmath.ui.screens.steps.MethodPickerSheet
 import org.rustmath.ui.screens.steps.MethodStripRow
+import org.rustmath.ui.screens.steps.SlideOverOverlayHost
 import org.rustmath.ui.screens.steps.SolutionFooterRow
 import org.rustmath.ui.screens.steps.SpineWalkState
 import org.rustmath.ui.screens.steps.StepDrilldownOverlay
@@ -97,6 +91,7 @@ fun StepsScreen(
     var showPicker by remember { mutableStateOf(false) }
     var exportMenuOpen by remember { mutableStateOf(false) }
     var whyStep by remember { mutableStateOf<StepCardDto?>(null) }
+    val retainedDrilldown = remember { arrayOfNulls<StepDrilldownTarget>(1) }
 
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
@@ -142,190 +137,191 @@ fun StepsScreen(
         }
     }
 
-    Box(modifier = modifier.fillMaxSize()) {
-        Scaffold(
-            modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
-            containerColor = MaterialTheme.colorScheme.background,
-            topBar = {
-                TopAppBar(
-                    scrollBehavior = scrollBehavior,
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.background,
-                        scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                    ),
-                    navigationIcon = {
-                        IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                            Icon(RustMathIcons.ArrowBack, contentDescription = strings.previousStep)
+    SlideOverOverlayHost(
+        overlayVisible = drilldownStack.isNotEmpty(),
+        modifier = modifier,
+        background = {
+            Scaffold(
+                modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
+                containerColor = MaterialTheme.colorScheme.background,
+                topBar = {
+                    TopAppBar(
+                        scrollBehavior = scrollBehavior,
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = MaterialTheme.colorScheme.background,
+                            scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        ),
+                        navigationIcon = {
+                            IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
+                                Icon(RustMathIcons.ArrowBack, contentDescription = strings.previousStep)
+                            }
+                        },
+                        title = { Text(strings.stepsTitle, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        actions = {
+                            if (response.plot != null) {
+                                IconButton(
+                                    onClick = {
+                                        scope.launch {
+                                            walkState = walkState.collapse()
+                                            listState.animateScrollToItem(plotItemIndex)
+                                        }
+                                    },
+                                    modifier = Modifier.size(48.dp),
+                                ) {
+                                    Icon(RustMathIcons.Graph, contentDescription = strings.jumpToGraph)
+                                }
+                            }
+                            if (onOpenInEditor != null && response.editorProtocol.isNotBlank()) {
+                                TextButton(onClick = { onOpenInEditor(response.editorProtocol) }) {
+                                    Text(strings.openInEditor, style = MaterialTheme.typography.labelLarge)
+                                }
+                            }
+                            ExportMenuButton(
+                                expanded = exportMenuOpen,
+                                strings = strings,
+                                onExpand = { exportMenuOpen = true },
+                                onDismiss = { exportMenuOpen = false },
+                                onUnicode = {
+                                    onCopySolution(SolutionExporter.exportUnicode(response, safeIdx, strings))
+                                    exportMenuOpen = false
+                                },
+                                onMarkdown = {
+                                    onCopySolution(SolutionExporter.exportMarkdown(response, safeIdx, strings))
+                                    exportMenuOpen = false
+                                },
+                                onLatex = {
+                                    onCopySolution(SolutionExporter.exportLatex(response, safeIdx, strings))
+                                    exportMenuOpen = false
+                                },
+                            )
+                        },
+                    )
+                },
+            ) { padding ->
+                Box(modifier = Modifier.fillMaxSize().padding(padding)) {
+                    LazyColumn(
+                        state = listState,
+                        contentPadding = PaddingValues(top = 4.dp, bottom = 104.dp),
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        if (hasMethodStrip) {
+                            item(key = "method_strip", contentType = "method_strip") {
+                                val firstRowElevated = rows.isNotEmpty() && (expandAll || walkState.isStepExpanded(0))
+                                MethodStripRow(
+                                    methodLabel = method.label,
+                                    methodCount = methods.size,
+                                    selectedIndex = safeIdx,
+                                    strings = strings,
+                                    showBottomDivider = !firstRowElevated,
+                                    onOpenPicker = { showPicker = true },
+                                )
+                            }
                         }
-                    },
-                    title = { Text(strings.stepsTitle, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    actions = {
-                        if (response.plot != null) {
-                            IconButton(
-                                onClick = {
-                                    scope.launch {
-                                        walkState = walkState.collapse()
-                                        listState.animateScrollToItem(plotItemIndex)
+
+                        items(rows, key = { "${method.methodId}_step_${it.index}" }, contentType = { "step_row" }) { row ->
+                            val expanded = expandAll || walkState.isStepExpanded(row.index)
+                            val slideIndex = if (expandAll) {
+                                (expandAllSlides[row.index] ?: 0).coerceIn(0, row.slides.lastIndex.coerceAtLeast(0))
+                            } else {
+                                walkState.activeSubstepFor(row.index, row.slides.size)
+                            }
+                            VerticalStepRow(
+                                row = row,
+                                isExpanded = expanded,
+                                isDimmed = !expandAll && walkState.hasSpotlight() && !expanded,
+                                activeSlideIndex = slideIndex,
+                                hasNextMainStep = row.index < rows.lastIndex,
+                                showCloseButton = !expandAll,
+                                strings = strings,
+                                onExpand = { navigateWalk(walkState.openStep(row.index, rows)) },
+                                onCollapse = { walkState = walkState.collapse() },
+                                onSelectSlide = { sub ->
+                                    if (expandAll) {
+                                        expandAllSlides = expandAllSlides + (row.index to sub)
+                                    } else {
+                                        navigateWalk(walkState.selectSubstep(row.index, sub, rows))
                                     }
                                 },
-                                modifier = Modifier.size(48.dp),
-                            ) {
-                                Icon(RustMathIcons.Graph, contentDescription = strings.jumpToGraph)
-                            }
-                        }
-                        if (onOpenInEditor != null && response.editorProtocol.isNotBlank()) {
-                            TextButton(onClick = { onOpenInEditor(response.editorProtocol) }) {
-                                Text(strings.openInEditor, style = MaterialTheme.typography.labelLarge)
-                            }
-                        }
-                        ExportMenuButton(
-                            expanded = exportMenuOpen,
-                            strings = strings,
-                            onExpand = { exportMenuOpen = true },
-                            onDismiss = { exportMenuOpen = false },
-                            onUnicode = {
-                                onCopySolution(SolutionExporter.exportUnicode(response, safeIdx, strings))
-                                exportMenuOpen = false
-                            },
-                            onMarkdown = {
-                                onCopySolution(SolutionExporter.exportMarkdown(response, safeIdx, strings))
-                                exportMenuOpen = false
-                            },
-                            onLatex = {
-                                onCopySolution(SolutionExporter.exportLatex(response, safeIdx, strings))
-                                exportMenuOpen = false
-                            },
-                        )
-                    },
-                )
-            },
-        ) { padding ->
-            Box(modifier = Modifier.fillMaxSize().padding(padding)) {
-                LazyColumn(
-                    state = listState,
-                    contentPadding = PaddingValues(top = 4.dp, bottom = 104.dp),
-                    modifier = Modifier.fillMaxSize(),
-                ) {
-                    if (hasMethodStrip) {
-                        item(key = "method_strip") {
-                            val firstRowElevated = rows.isNotEmpty() && (expandAll || walkState.isStepExpanded(0))
-                            MethodStripRow(
-                                methodLabel = method.label,
-                                methodCount = methods.size,
-                                selectedIndex = safeIdx,
-                                strings = strings,
-                                showBottomDivider = !firstRowElevated,
-                                onOpenPicker = { showPicker = true },
+                                onAdvancePastLastSlide = {
+                                    if (!expandAll) navigateWalk(walkState.advance(rows))
+                                },
+                                onOpenWhy = { whyStep = it },
+                                onOpenDrilldown = { target -> drilldownStack = listOf(target) },
                             )
                         }
-                    }
 
-                    items(rows, key = { "${method.methodId}_step_${it.index}" }) { row ->
-                        val expanded = expandAll || walkState.isStepExpanded(row.index)
-                        val slideIndex = if (expandAll) {
-                            (expandAllSlides[row.index] ?: 0).coerceIn(0, row.slides.lastIndex.coerceAtLeast(0))
-                        } else {
-                            walkState.activeSubstepFor(row.index, row.slides.size)
-                        }
-                        VerticalStepRow(
-                            row = row,
-                            isExpanded = expanded,
-                            isDimmed = !expandAll && walkState.hasSpotlight() && !expanded,
-                            activeSlideIndex = slideIndex,
-                            hasNextMainStep = row.index < rows.lastIndex,
-                            showCloseButton = !expandAll,
-                            strings = strings,
-                            onExpand = { navigateWalk(walkState.openStep(row.index, rows)) },
-                            onCollapse = { walkState = walkState.collapse() },
-                            onSelectSlide = { sub ->
-                                if (expandAll) {
-                                    expandAllSlides = expandAllSlides + (row.index to sub)
-                                } else {
-                                    navigateWalk(walkState.selectSubstep(row.index, sub, rows))
+                        if (method.structuredSections.isNotEmpty()) {
+                            item(key = "structured_sections", contentType = "structured_sections") {
+                                val sectionAlpha = if (!expandAll && walkState.hasSpotlight()) 0.38f else 1f
+                                Box(modifier = Modifier.alpha(sectionAlpha).padding(horizontal = 12.dp, vertical = 8.dp)) {
+                                    StructuredSectionsView(method.structuredSections, expandAll)
                                 }
-                            },
-                            onAdvancePastLastSlide = {
-                                if (!expandAll) navigateWalk(walkState.advance(rows))
-                            },
-                            onOpenWhy = { whyStep = it },
-                            onOpenDrilldown = { target -> drilldownStack = listOf(target) },
-                        )
-                    }
+                            }
+                        }
 
-                    if (method.structuredSections.isNotEmpty()) {
-                        item(key = "structured_sections") {
-                            val sectionAlpha = if (!expandAll && walkState.hasSpotlight()) 0.38f else 1f
-                            Box(modifier = Modifier.alpha(sectionAlpha).padding(horizontal = 12.dp, vertical = 8.dp)) {
-                                StructuredSectionsView(method.structuredSections, expandAll)
+                        if (method.branches.isNotEmpty()) {
+                            item(key = "conditional_branches", contentType = "conditional_branches") {
+                                val branchAlpha = if (!expandAll && walkState.hasSpotlight()) 0.38f else 1f
+                                Box(modifier = Modifier.alpha(branchAlpha).padding(horizontal = 12.dp, vertical = 8.dp)) {
+                                    ConditionalBranchesView(
+                                        branches = method.branches,
+                                        strings = strings,
+                                        expandAllByDefault = expandAll,
+                                        theoryCards = response.theoryCards,
+                                    ) { whyStep = it }
+                                }
+                            }
+                        }
+
+                        item(key = "solution_footer", contentType = "solution_footer") {
+                            val focused = !expandAll && walkState.isSolutionFocused()
+                            SolutionFooterRow(
+                                answer = method.answer,
+                                answerSpans = method.answerSpans,
+                                alternativeForms = method.alternativeForms,
+                                alternativeFormSpans = method.alternativeFormSpans,
+                                domain = method.domain.ifBlank { response.domain },
+                                domainSpans = method.domainSpans.ifEmpty { response.domainSpans },
+                                verified = method.verified,
+                                confidence = method.confidence.ifBlank { response.verify.overallConfidence },
+                                confidenceLabel = method.confidenceLabel,
+                                verifiedStepCount = method.steps.size.coerceAtLeast(
+                                    if (method.methodId == response.methodId) response.verify.stepCount else 0,
+                                ),
+                                isSpotlighted = focused,
+                                isDimmed = !expandAll && walkState.hasSpotlight() && !focused,
+                                strings = strings,
+                                onClick = { if (!expandAll) navigateWalk(SpineWalkState(ActiveSpineTarget.Solution, 0)) },
+                                onDismissSpotlight = { walkState = walkState.collapse() },
+                            )
+                        }
+
+                        response.plot?.let { plot ->
+                            item(key = "interactive_plot_${plot.kind.name}_${plot.title}", contentType = "interactive_plot") {
+                                Box(modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
+                                    InteractivePlotCard(plot = plot, strings = strings)
+                                }
                             }
                         }
                     }
 
-                    if (method.branches.isNotEmpty()) {
-                        item(key = "conditional_branches") {
-                            val branchAlpha = if (!expandAll && walkState.hasSpotlight()) 0.38f else 1f
-                            Box(modifier = Modifier.alpha(branchAlpha).padding(horizontal = 12.dp, vertical = 8.dp)) {
-                                ConditionalBranchesView(
-                                    branches = method.branches,
-                                    strings = strings,
-                                    expandAllByDefault = expandAll,
-                                    theoryCards = response.theoryCards,
-                                ) { whyStep = it }
-                            }
-                        }
-                    }
-
-                    item(key = "solution_footer") {
-                        val focused = !expandAll && walkState.isSolutionFocused()
-                        SolutionFooterRow(
-                            answer = method.answer,
-                            answerSpans = method.answerSpans,
-                            alternativeForms = method.alternativeForms,
-                            alternativeFormSpans = method.alternativeFormSpans,
-                            domain = method.domain.ifBlank { response.domain },
-                            domainSpans = method.domainSpans.ifEmpty { response.domainSpans },
-                            verified = method.verified,
-                            confidence = method.confidence.ifBlank { response.verify.overallConfidence },
-                            confidenceLabel = method.confidenceLabel,
-                            verifiedStepCount = method.steps.size.coerceAtLeast(
-                                if (method.methodId == response.methodId) response.verify.stepCount else 0,
-                            ),
-                            isSpotlighted = focused,
-                            isDimmed = !expandAll && walkState.hasSpotlight() && !focused,
-                            strings = strings,
-                            onClick = { if (!expandAll) navigateWalk(SpineWalkState(ActiveSpineTarget.Solution, 0)) },
-                            onDismissSpotlight = { walkState = walkState.collapse() },
-                        )
-                    }
-
-                    response.plot?.let { plot ->
-                        item(key = "interactive_plot_${plot.kind.name}_${plot.title}") {
-                            Box(modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
-                                InteractivePlotCard(plot = plot, strings = strings)
-                            }
-                        }
-                    }
+                    StepGuideControls(
+                        mode = walkState.guideMode(rows, expandAll),
+                        strings = strings,
+                        onPrevious = { navigateWalk(walkState.retreat(rows)) },
+                        onNext = { navigateWalk(walkState.advance(rows)) },
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                    )
                 }
-
-                StepGuideControls(
-                    mode = walkState.guideMode(rows, expandAll),
-                    strings = strings,
-                    onPrevious = { navigateWalk(walkState.retreat(rows)) },
-                    onNext = { navigateWalk(walkState.advance(rows)) },
-                    modifier = Modifier.align(Alignment.BottomCenter),
-                )
             }
-        }
-
-        AnimatedVisibility(
-            visible = drilldownStack.isNotEmpty(),
-            enter = slideInHorizontally(tween(240, easing = M3EmphasizedEasing)) { it } + fadeIn(tween(180)),
-            exit = slideOutHorizontally(tween(200, easing = M3EmphasizedEasing)) { it } + fadeOut(tween(140)),
-        ) {
-            drilldownStack.lastOrNull()?.let { activeTarget ->
+        },
+        overlay = {
+            // Keep the last target mounted while the overlay slides out after the stack empties.
+            drilldownStack.lastOrNull()?.let { retainedDrilldown[0] = it }
+            retainedDrilldown[0]?.let { activeTarget ->
                 StepDrilldownOverlay(
                     target = activeTarget,
-                    depth = drilldownStack.size,
+                    depth = drilldownStack.size.coerceAtLeast(1),
                     strings = strings,
                     onPop = { drilldownStack = drilldownStack.dropLast(1) },
                     onCloseAll = { drilldownStack = emptyList() },
@@ -337,8 +333,8 @@ fun StepsScreen(
                     theoryCards = response.theoryCards,
                 )
             }
-        }
-    }
+        },
+    )
 
     if (showPicker) {
         MethodPickerSheet(

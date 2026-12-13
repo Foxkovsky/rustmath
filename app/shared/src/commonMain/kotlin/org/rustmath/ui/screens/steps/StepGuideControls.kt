@@ -7,7 +7,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -30,9 +29,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import org.rustmath.ui.i18n.UiStrings
 import org.rustmath.ui.icons.RustMathIcons
+import org.rustmath.ui.motion.FluidMotion
+import org.rustmath.ui.motion.LocalMotionScale
+import org.rustmath.ui.motion.pressBounce
+import org.rustmath.ui.motion.rememberFluidHaptics
+import org.rustmath.ui.theme.FluidShapes
 
 /**
  * Floating bottom Material 3 walkthrough bar guiding the learner across steps and substeps.
@@ -52,11 +57,16 @@ internal fun StepGuideControls(
     val visible = mode != GuideControlsMode.HIDDEN
     val showBack = mode == GuideControlsMode.WALKING || mode == GuideControlsMode.AT_SOLUTION
     val showPrimary = mode == GuideControlsMode.INITIAL || mode == GuideControlsMode.WALKING
+    val motionScale = LocalMotionScale.current
+    val haptics = rememberFluidHaptics()
+    val chrome = FluidMotion.HeaderChrome.spec(motionScale, IntOffset.VisibilityThreshold)
+    val snappy = FluidMotion.Snappy.float(motionScale)
+    val fade = FluidMotion.NavFade.float(motionScale)
 
     AnimatedVisibility(
         visible = visible,
-        enter = slideInVertically(tween(240, easing = M3EmphasizedEasing)) { it / 2 } + fadeIn(tween(180)),
-        exit = slideOutVertically(tween(200, easing = M3EmphasizedEasing)) { it / 2 } + fadeOut(tween(140)),
+        enter = slideInVertically(chrome) { it / 2 } + fadeIn(fade),
+        exit = slideOutVertically(chrome) { it / 2 } + fadeOut(fade),
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
@@ -69,18 +79,18 @@ internal fun StepGuideControls(
         ) {
             AnimatedVisibility(
                 visible = showBack,
-                enter = scaleIn(tween(180, easing = M3EmphasizedEasing)) + fadeIn(tween(150)),
-                exit = scaleOut(tween(150)) + fadeOut(tween(120)),
+                enter = scaleIn(snappy) + fadeIn(fade),
+                exit = scaleOut(snappy) + fadeOut(fade),
                 modifier = Modifier.align(Alignment.CenterStart),
             ) {
                 Surface(
-                    onClick = onPrevious,
+                    onClick = { haptics.tick(); onPrevious() },
                     shape = CircleShape,
                     color = scheme.surfaceContainerHigh,
                     contentColor = scheme.onSurface,
                     shadowElevation = 4.dp,
                     border = BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.5f)),
-                    modifier = Modifier.size(48.dp),
+                    modifier = Modifier.size(48.dp).pressBounce(),
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
@@ -94,21 +104,21 @@ internal fun StepGuideControls(
 
             AnimatedVisibility(
                 visible = showPrimary,
-                enter = scaleIn(tween(200, easing = M3EmphasizedEasing)) + fadeIn(tween(160)),
-                exit = scaleOut(tween(160)) + fadeOut(tween(120)),
+                enter = scaleIn(snappy) + fadeIn(fade),
+                exit = scaleOut(snappy) + fadeOut(fade),
                 modifier = Modifier.align(Alignment.Center),
             ) {
                 val isInitial = mode == GuideControlsMode.INITIAL
                 Button(
-                    onClick = onNext,
-                    shape = RoundedCornerShape(28.dp),
+                    onClick = { haptics.tick(); onNext() },
+                    shape = FluidShapes.Pill,
                     elevation = ButtonDefaults.buttonElevation(defaultElevation = 5.dp, pressedElevation = 2.dp),
                     contentPadding = PaddingValues(horizontal = 24.dp, vertical = 13.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = scheme.primary,
                         contentColor = scheme.onPrimary,
                     ),
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).pressBounce(),
                 ) {
                     Text(
                         text = if (isInitial) strings.explainSteps else strings.nextStepGuide,

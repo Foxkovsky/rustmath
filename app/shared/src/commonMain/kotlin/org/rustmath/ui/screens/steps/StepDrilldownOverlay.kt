@@ -16,7 +16,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -52,6 +51,7 @@ import org.rustmath.ui.i18n.UiStrings
 import org.rustmath.ui.icons.RustMathIcons
 import org.rustmath.ui.math.DisplayFormulaView
 import org.rustmath.ui.math.TextSpansView
+import org.rustmath.ui.theme.FluidShapes
 
 /** Guards nested drill-down recursion depth. */
 internal const val MAX_DRILLDOWN_DEPTH = 4
@@ -141,7 +141,7 @@ internal fun StepDrilldownOverlay(
                     contentPadding = PaddingValues(16.dp),
                     modifier = Modifier.fillMaxSize(),
                 ) {
-                    item { CalculationLinesBlock(target.lines) }
+                    item(key = "calc_lines", contentType = "calc_lines") { CalculationLinesBlock(target.lines) }
                 }
             }
         }
@@ -186,7 +186,7 @@ private fun GuidedNestedStepsList(
             modifier = Modifier.fillMaxSize(),
         ) {
             if (proofHeader != null) {
-                item(key = "subproof_header") {
+                item(key = "subproof_header", contentType = "subproof_header") {
                     Column(
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
@@ -213,7 +213,7 @@ private fun GuidedNestedStepsList(
                 }
             }
 
-            items(rows, key = { "nested_${it.index}" }) { row ->
+            items(rows, key = { "nested_${it.index}" }, contentType = { "step_row" }) { row ->
                 val expanded = walk.isStepExpanded(row.index)
                 VerticalStepRow(
                     row = row,
@@ -233,7 +233,7 @@ private fun GuidedNestedStepsList(
             }
 
             if (proofHeader != null && proofHeader.answerSpans.isNotEmpty()) {
-                item(key = "subproof_footer") {
+                item(key = "subproof_footer", contentType = "solution_footer") {
                     SolutionFooterRow(
                         answer = "",
                         answerSpans = proofHeader.answerSpans,
@@ -281,15 +281,15 @@ private fun CaseSplitDrilldownContent(
     ) {
         detail.items.forEachIndexed { idx, item ->
             if (idx > 0) {
-                item(key = "conn_$idx") {
+                item(key = "conn_$idx", contentType = "connector") {
                     Text(connector, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
                 }
             }
-            item(key = "case_$idx") {
+            item(key = "case_$idx", contentType = "case_item") {
                 CaseItemBlock(item, branches, theoryCards, 0, false, strings, onOpenWhy, onPushDrilldown)
             }
         }
-        item { Spacer(Modifier.height(24.dp)) }
+        item(key = "case_tail_spacer", contentType = "spacer") { Spacer(Modifier.height(24.dp)) }
     }
 }
 
@@ -307,7 +307,7 @@ private fun CaseItemBlock(
     val scheme = MaterialTheme.colorScheme
     when (item) {
         is CaseItemDto.Branch -> Surface(
-            shape = RoundedCornerShape(14.dp),
+            shape = FluidShapes.CardCompact,
             color = scheme.surfaceContainerLow,
             modifier = Modifier.fillMaxWidth(),
         ) {
@@ -362,7 +362,7 @@ private fun ConditionalLeafCard(
 ) {
     val scheme = MaterialTheme.colorScheme
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = FluidShapes.CardCompact,
         color = scheme.surfaceContainerLow,
         modifier = Modifier.fillMaxWidth(),
     ) {

@@ -1,13 +1,8 @@
 package org.rustmath.ui.screens.steps
 
 import androidx.compose.animation.Crossfade
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
+import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -15,39 +10,59 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.State
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.sp
 import org.rustmath.model.StepCardDto
 import org.rustmath.ui.i18n.UiStrings
 import org.rustmath.ui.icons.RustMathIcons
 import org.rustmath.ui.math.DisplayFormulaView
 import org.rustmath.ui.math.TextSpansView
+import org.rustmath.ui.motion.FluidMotion
+import org.rustmath.ui.motion.LocalMotionScale
+import org.rustmath.ui.motion.PRESS_SCALE_ROW
+import org.rustmath.ui.motion.lazyAnimateFloatAsState
+import org.rustmath.ui.motion.pressBounce
+import org.rustmath.ui.motion.rememberFluidHaptics
+import org.rustmath.ui.theme.FluidShapes
+import org.rustmath.ui.theme.washOverlay
+import kotlin.math.roundToInt
 
 /**
  * One flat divider-separated row on the vertical derivation spine.
  *
  * Keeps a single stable top formula header mounted across collapsed and expanded states while
- * smoothly animating only the body below it via [animateContentSize], preventing double-stack
- * height spikes or zero-height collapses when transitioning between adjacent steps.
+ * smoothly animating only the body below it via [animateContentSize]. Card chrome (inset,
+ * corners, elevation, border, tint, dim scrim) is driven by two lazily animated progress values
+ * read only in layout/draw phases, so mounted rows hold no idle animation coroutines and the
+ * spring frames never recompose the row.
  */
 @Composable
 internal fun VerticalStepRow(
@@ -67,23 +82,14 @@ internal fun VerticalStepRow(
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val animSpec = tween<androidx.compose.ui.unit.Dp>(240, easing = M3EmphasizedEasing)
-    val elevation by animateDpAsState(if (isExpanded) 3.dp else 0.dp, animSpec, label = "step_elevation")
-    val horizontalInset by animateDpAsState(if (isExpanded) 8.dp else 0.dp, animSpec, label = "step_h_inset")
-    val verticalInset by animateDpAsState(if (isExpanded) 4.dp else 0.dp, animSpec, label = "step_v_inset")
-    val cornerRadius by animateDpAsState(if (isExpanded) 16.dp else 0.dp, animSpec, label = "step_corner")
-    val dividerAlpha by animateFloatAsState(if (isExpanded) 0f else 0.45f, tween(200), label = "step_divider")
-    val borderAlpha by animateFloatAsState(if (isExpanded) 0.45f else 0f, tween(220), label = "step_border")
-    val containerColor by animateColorAsState(
-        targetValue = if (isExpanded) scheme.surfaceContainerLowest else scheme.background,
-        animationSpec = tween(220),
-        label = "step_surface",
-    )
-    val scrimColor by animateColorAsState(
-        targetValue = if (isDimmed) scheme.background.copy(alpha = 0.62f) else Color.Transparent,
-        animationSpec = tween(240),
-        label = "step_scrim",
-    )
+    val motionScale = LocalMotionScale.current
+    val haptics = rememberFluidHaptics()
+    val expand = lazyAnimateFloatAsState(if (isExpanded) 1f else 0f, FluidMotion.Morph)
+    val dim = lazyAnimateFloatAsState(if (isDimmed) 0.62f else 0f, FluidMotion.Morph)
+    val restColor = scheme.background
+    val cardColor = scheme.surfaceContainerLowest
+    val outlineColor = scheme.outlineVariant
+    val expandWithCue = { haptics.tick(); onExpand() }
 
     val safeSlide = activeSlideIndex.coerceIn(0, row.slides.lastIndex.coerceAtLeast(0))
     val currentSlide = row.slides[safeSlide]
@@ -91,82 +97,111 @@ internal fun VerticalStepRow(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = horizontalInset, vertical = verticalInset),
+            .progressInset({ expand.value }, horizontal = 8.dp, vertical = 4.dp)
+            .washOverlay(restColor) { dim.value },
     ) {
-        Surface(
-            shape = RoundedCornerShape(cornerRadius),
-            color = containerColor,
-            shadowElevation = elevation,
-            border = BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = borderAlpha)),
-            modifier = Modifier.fillMaxWidth(),
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .stepCardChrome(expand, restColor, cardColor, outlineColor)
+                .then(
+                    if (!isExpanded && row.isExpandable) {
+                        Modifier
+                            .pressBounce(pressedScale = PRESS_SCALE_ROW)
+                            .clickable(
+                                role = Role.Button,
+                                onClickLabel = strings.expandStepLabel,
+                                onClick = expandWithCue,
+                            )
+                            .semantics { stateDescription = strings.expandStepLabel }
+                    } else {
+                        Modifier
+                    },
+                ),
         ) {
-            Column(
+            StepRowHeader(
+                row = row,
+                slide = currentSlide,
+                isExpanded = isExpanded,
+                showCloseButton = showCloseButton,
+                strings = strings,
+                onCollapse = { haptics.release(); onCollapse() },
+            )
+
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .then(
-                        if (!isExpanded && row.isExpandable) {
-                            Modifier
-                                .clickable(
-                                    role = Role.Button,
-                                    onClickLabel = strings.expandStepLabel,
-                                    onClick = onExpand,
-                                )
-                                .semantics { stateDescription = strings.expandStepLabel }
-                        } else {
-                            Modifier
-                        },
-                    ),
+                    .animateContentSize(FluidMotion.Morph.spec(motionScale, IntSize.VisibilityThreshold)),
             ) {
-                StepRowHeader(
-                    row = row,
-                    slide = currentSlide,
-                    isExpanded = isExpanded,
-                    showCloseButton = showCloseButton,
-                    strings = strings,
-                    onCollapse = onCollapse,
-                )
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .animateContentSize(animationSpec = tween(240, easing = M3EmphasizedEasing)),
-                ) {
-                    if (!isExpanded) {
-                        CollapsedStepDescription(row = row)
-                    } else {
-                        StepTransitionBodyPane(
-                            row = row,
-                            activeSlideIndex = safeSlide,
-                            hasNextMainStep = hasNextMainStep,
-                            strings = strings,
-                            onSelectSlide = onSelectSlide,
-                            onAdvancePastLastSlide = onAdvancePastLastSlide,
-                            onOpenWhy = onOpenWhy,
-                            onOpenDrilldown = onOpenDrilldown,
-                        )
-                    }
+                if (!isExpanded) {
+                    CollapsedStepDescription(row = row)
+                } else {
+                    StepTransitionBodyPane(
+                        row = row,
+                        activeSlideIndex = safeSlide,
+                        hasNextMainStep = hasNextMainStep,
+                        strings = strings,
+                        onSelectSlide = onSelectSlide,
+                        onAdvancePastLastSlide = onAdvancePastLastSlide,
+                        onOpenWhy = onOpenWhy,
+                        onOpenDrilldown = onOpenDrilldown,
+                    )
                 }
-
-                HorizontalDivider(
-                    thickness = 1.dp,
-                    color = scheme.outlineVariant.copy(alpha = dividerAlpha),
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                )
             }
+
+            Box(
+                modifier = Modifier
+                    .padding(horizontal = 16.dp)
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .drawBehind { drawRect(outlineColor.copy(alpha = (1f - expand.value.coerceIn(0f, 1f)) * 0.45f)) },
+            )
         }
 
         if (isDimmed) {
             Box(
                 modifier = Modifier
                     .matchParentSize()
-                    .background(scrimColor)
                     .clickable(
                         role = Role.Button,
                         onClickLabel = strings.expandStepLabel,
-                        onClick = onExpand,
+                        onClick = expandWithCue,
                     ),
             )
         }
+    }
+}
+
+/** Animated outer inset measured in the layout phase (no recomposition per frame). */
+private fun Modifier.progressInset(progress: () -> Float, horizontal: Dp, vertical: Dp): Modifier =
+    layout { measurable, constraints ->
+        val p = progress().coerceIn(0f, 1f)
+        val h = (horizontal.toPx() * p).roundToInt()
+        val v = (vertical.toPx() * p).roundToInt()
+        val placeable = measurable.measure(constraints.offset(-2 * h, -2 * v))
+        layout(constraints.constrainWidth(placeable.width + 2 * h), constraints.constrainHeight(placeable.height + 2 * v)) {
+            placeable.place(h, v)
+        }
+    }
+
+/** Card corners, elevation, tint, and hairline border interpolated in layer/draw phases. */
+private fun Modifier.stepCardChrome(
+    expand: State<Float>,
+    restColor: Color,
+    cardColor: Color,
+    outlineColor: Color,
+): Modifier = graphicsLayer {
+    val p = expand.value.coerceIn(0f, 1f)
+    shape = FluidShapes.cardForProgress(p)
+    clip = p > 0f
+    shadowElevation = 3.dp.toPx() * p
+}.drawBehind {
+    val p = expand.value.coerceIn(0f, 1f)
+    drawRect(lerp(restColor, cardColor, p))
+    if (p > 0.01f) {
+        // A 2 dp centered stroke clipped by the layer leaves a crisp 1 dp inner border.
+        val outline = FluidShapes.cardForProgress(p).createOutline(size, layoutDirection, this)
+        drawOutline(outline, outlineColor.copy(alpha = 0.45f * p), style = Stroke(2.dp.toPx()))
     }
 }
 
@@ -200,7 +235,7 @@ private fun StepRowHeader(
         ) {
             Crossfade(
                 targetState = Triple(display, text, isExpanded),
-                animationSpec = tween(180),
+                animationSpec = FluidMotion.NavFade.float(LocalMotionScale.current),
                 label = "step_header_formula",
             ) { (node, rawText, expanded) ->
                 when {

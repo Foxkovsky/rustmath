@@ -1,8 +1,17 @@
 package org.rustmath.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -17,11 +26,18 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.IntOffset
 import org.rustmath.editor.engine.EditorCommand
 import org.rustmath.state.ActiveScreen
 import org.rustmath.state.RustMathController
 import org.rustmath.ui.i18n.uiStringsFor
 import org.rustmath.ui.math.LocalFormulaLocale
+import org.rustmath.ui.motion.FluidMotion
+import org.rustmath.ui.motion.LocalMotionScale
+import org.rustmath.ui.motion.ProvideFluidMotion
+import org.rustmath.ui.motion.SheetTransitionTracker
+import org.rustmath.ui.motion.recedeWhileTransitioning
+import org.rustmath.ui.motion.rememberTrackedSheetState
 import org.rustmath.ui.screens.ExamplesSheet
 import org.rustmath.ui.screens.HistorySheet
 import org.rustmath.ui.screens.InputScreen
@@ -29,6 +45,7 @@ import org.rustmath.ui.screens.SettingsSheet
 import org.rustmath.ui.screens.StepsScreen
 import org.rustmath.ui.theme.RustMathTheme
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Suppress("DEPRECATION")
 @Composable
 fun RustMathApp(
@@ -43,6 +60,7 @@ fun RustMathApp(
     var showExamples by remember { mutableStateOf(false) }
     var showHistory by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
+    val sheetTracker = remember { SheetTransitionTracker() }
 
     LaunchedEffect(controller.activeScreen, showExamples, showHistory, showSettings) {
         if (controller.activeScreen == ActiveScreen.INPUT && !showExamples && !showHistory && !showSettings) {
@@ -50,87 +68,144 @@ fun RustMathApp(
         }
     }
 
+    var lastStepsResponse by remember { mutableStateOf<org.rustmath.model.SolveResponse?>(null) }
+    val currentSolve = controller.liveSolve
+    if (currentSolve != null && currentSolve.ok && !currentSolve.isPreview) {
+        lastStepsResponse = currentSolve
+    }
+
     RustMathTheme(
         themeMode = controller.themeMode,
         useDynamicColor = controller.useDynamicColor,
     ) {
-        CompositionLocalProvider(LocalFormulaLocale provides controller.locale) {
-            Box(
-                modifier = modifier
-                    .fillMaxSize()
-                    .focusRequester(focusRequester)
-                    .focusable()
-                    .onPreviewKeyEvent { event ->
-                        handleHardwareKeyEvent(
-                            event = event,
-                            controller = controller,
-                            readClipboard = { clipboard.getText()?.text },
-                        )
-                    },
-            ) {
-                when (controller.activeScreen) {
-                    ActiveScreen.INPUT -> {
-                        InputScreen(
-                            controller = controller,
-                            strings = strings,
-                            onOpenExamples = { showExamples = true },
-                            onOpenHistory = { showHistory = true },
-                            onOpenSettings = { showSettings = true },
-                            onPasteFromSystemClipboard = {
-                                val text = clipboard.getText()?.text
-                                if (!text.isNullOrBlank()) {
-                                    controller.dispatch(EditorCommand.PasteText(text))
-                                }
-                            },
-                        )
-                    }
-
-                    ActiveScreen.STEPS -> {
-                        val response = controller.liveSolve
-                        if (response != null && response.ok && !response.isPreview) {
-                            StepsScreen(
-                                response = response,
-                                selectedMethodIndex = controller.selectedMethodIndex,
-                                strings = strings,
-                                onSelectMethod = { controller.selectedMethodIndex = it },
-                                onCopySolution = { text -> clipboard.setText(AnnotatedString(text)) },
-                                onBack = { controller.closeSteps() },
-                                expandAllSubstepsByDefault = controller.expandAllSubstepsByDefault,
-                                stepDetailLevel = controller.stepDetailLevel,
-                                onStepDetailLevelChange = { controller.updateStepDetailLevel(it) },
-                                onOpenInEditor = { proto -> controller.openInEditor(proto) },
+        ProvideFluidMotion(obscured = showExamples || showHistory || showSettings) {
+            CompositionLocalProvider(LocalFormulaLocale provides controller.locale) {
+                Box(
+                    modifier = modifier
+                        .fillMaxSize()
+                        .focusRequester(focusRequester)
+                        .focusable()
+                        .onPreviewKeyEvent { event ->
+                            handleHardwareKeyEvent(
+                                event = event,
+                                controller = controller,
+                                readClipboard = { clipboard.getText()?.text },
                             )
-                        } else {
-                            controller.closeSteps()
+                        },
+                ) {
+                    ScreenHost(
+                        activeScreen = controller.activeScreen,
+                        // Freeze the shell into one texture while a modal sheet slides over it.
+                        modifier = Modifier.recedeWhileTransitioning { sheetTracker.inTransition() },
+                    ) { screen ->
+                        when (screen) {
+                            ActiveScreen.INPUT -> InputScreen(
+                                controller = controller,
+                                strings = strings,
+                                onOpenExamples = { showExamples = true },
+                                onOpenHistory = { showHistory = true },
+                                onOpenSettings = { showSettings = true },
+                                onPasteFromSystemClipboard = {
+                                    val text = clipboard.getText()?.text
+                                    if (!text.isNullOrBlank()) {
+                                        controller.dispatch(EditorCommand.PasteText(text))
+                                    }
+                                },
+                            )
+
+                            ActiveScreen.STEPS -> {
+                                val live = controller.liveSolve
+                                val response = when {
+                                    live != null && live.ok && !live.isPreview -> live
+                                    controller.activeScreen != ActiveScreen.STEPS -> lastStepsResponse
+                                    else -> null
+                                }
+                                if (response != null) {
+                                    StepsScreen(
+                                        response = response,
+                                        selectedMethodIndex = controller.selectedMethodIndex,
+                                        strings = strings,
+                                        onSelectMethod = { controller.selectedMethodIndex = it },
+                                        onCopySolution = { text -> clipboard.setText(AnnotatedString(text)) },
+                                        onBack = { controller.closeSteps() },
+                                        expandAllSubstepsByDefault = controller.expandAllSubstepsByDefault,
+                                        stepDetailLevel = controller.stepDetailLevel,
+                                        onStepDetailLevelChange = { controller.updateStepDetailLevel(it) },
+                                        onOpenInEditor = { proto -> controller.openInEditor(proto) },
+                                    )
+                                } else if (controller.activeScreen == ActiveScreen.STEPS) {
+                                    controller.closeSteps()
+                                }
+                            }
                         }
                     }
-                }
 
-                if (showExamples) {
-                    ExamplesSheet(
-                        locale = controller.locale,
-                        strings = strings,
-                        onSelect = { controller.loadExample(it) },
-                        onDismiss = { showExamples = false },
-                    )
-                }
-                if (showHistory) {
-                    HistorySheet(
-                        entries = controller.history,
-                        strings = strings,
-                        onSelect = { controller.loadHistoryEntry(it) },
-                        onClear = { controller.clearHistory() },
-                        onDismiss = { showHistory = false },
-                    )
-                }
-                if (showSettings) {
-                    SettingsSheet(
-                        controller = controller,
-                        strings = strings,
-                        onDismiss = { showSettings = false },
-                    )
+                    if (showExamples) {
+                        ExamplesSheet(
+                            locale = controller.locale,
+                            strings = strings,
+                            onSelect = { controller.loadExample(it) },
+                            onDismiss = { showExamples = false },
+                            sheetState = rememberTrackedSheetState(sheetTracker),
+                        )
+                    }
+                    if (showHistory) {
+                        HistorySheet(
+                            entries = controller.history,
+                            strings = strings,
+                            onSelect = { controller.loadHistoryEntry(it) },
+                            onClear = { controller.clearHistory() },
+                            onDismiss = { showHistory = false },
+                            sheetState = rememberTrackedSheetState(sheetTracker),
+                        )
+                    }
+                    if (showSettings) {
+                        SettingsSheet(
+                            controller = controller,
+                            strings = strings,
+                            onDismiss = { showSettings = false },
+                            sheetState = rememberTrackedSheetState(sheetTracker),
+                        )
+                    }
                 }
             }
+        }
+    }
+}
+
+/**
+ * Screen push/pop with locked `NavSlide` + `NavFade` springs. Both screens are cached in
+ * offscreen layers only while the transition runs, returning to normal compositing at rest.
+ */
+@Composable
+private fun ScreenHost(
+    activeScreen: ActiveScreen,
+    modifier: Modifier = Modifier,
+    content: @Composable (ActiveScreen) -> Unit,
+) {
+    val motionScale = LocalMotionScale.current
+    AnimatedContent(
+        targetState = activeScreen,
+        modifier = modifier.fillMaxSize(),
+        transitionSpec = {
+            val forward = targetState.ordinal > initialState.ordinal
+            val slide = FluidMotion.NavSlide.spec(motionScale, IntOffset.VisibilityThreshold)
+            val fade = FluidMotion.NavFade.float(motionScale)
+            val enterFrom = { w: Int -> if (forward) w / 4 else -w / 4 }
+            val exitTo = { w: Int -> if (forward) -w / 4 else w / 4 }
+            (slideInHorizontally(slide, enterFrom) + fadeIn(fade))
+                .togetherWith(slideOutHorizontally(slide, exitTo) + fadeOut(fade))
+                .using(SizeTransform(clip = false))
+        },
+        label = "screen_host",
+    ) { screen ->
+        val running = transition
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .recedeWhileTransitioning { running.currentState != running.targetState },
+        ) {
+            content(screen)
         }
     }
 }

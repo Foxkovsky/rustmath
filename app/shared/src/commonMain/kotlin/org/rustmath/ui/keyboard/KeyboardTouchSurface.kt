@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -19,7 +20,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
@@ -28,7 +28,6 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -40,6 +39,8 @@ import kotlinx.coroutines.launch
 import org.rustmath.editor.headless.KeyRowSpec
 import org.rustmath.editor.headless.KeySpec
 import org.rustmath.editor.headless.KeyVariant
+import org.rustmath.ui.motion.FluidHaptic
+import org.rustmath.ui.motion.rememberFluidHaptics
 import kotlin.math.abs
 
 private const val POPUP_HOLD_DELAY_MS = 280L
@@ -84,7 +85,7 @@ internal fun KeyboardTouchSurface(
     modifier: Modifier = Modifier,
     onInspectKeyBounds: ((String, Rect) -> Unit)? = null,
 ) {
-    val haptics = LocalHapticFeedback.current
+    val haptics = rememberFluidHaptics()
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val cfg = remember(density) {
@@ -103,6 +104,10 @@ internal fun KeyboardTouchSurface(
     val surfaceRef = remember { SurfaceCoordsRef() }
     val registry = remember(rows) { GridSlotsRegistry(surfaceRef) }
     var activePress by remember(rows) { mutableStateOf<ActiveKeyPress?>(null) }
+    val pressFeedback = remember(rows, scope) { KeyPressFeedback(scope) }
+    DisposableEffect(pressFeedback) {
+        onDispose { pressFeedback.clear() }
+    }
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Box(
@@ -122,8 +127,11 @@ internal fun KeyboardTouchSurface(
                         registry = registry,
                         cfg = cfg,
                         getActive = { activePress },
-                        setActive = { activePress = it },
-                        onHaptic = { haptics.performHapticFeedback(it) },
+                        setActive = {
+                            activePress = it
+                            pressFeedback.onActivePress(it)
+                        },
+                        onHaptic = { haptics.perform(it) },
                         onCommit = { spec, variant, now -> latestOnCommit(spec, variant, now) },
                     )
                 },
@@ -131,7 +139,10 @@ internal fun KeyboardTouchSurface(
             Column(verticalArrangement = Arrangement.spacedBy(GRID_SPACING), modifier = Modifier.fillMaxWidth()) {
                 var slotCounter = 0
                 rows.forEach { rowSpec ->
-                    KeyGridRow(rowSpec, slotCounter, registry, activePress, selectionActive, shiftMode, onInspectKeyBounds) { spec ->
+                    KeyGridRow(
+                        rowSpec, slotCounter, registry, activePress, pressFeedback.highlightedSlot,
+                        selectionActive, shiftMode, onInspectKeyBounds,
+                    ) { spec ->
                         latestOnCommit(spec, null, 0L)
                     }
                     slotCounter += rowSpec.keys.size
@@ -155,6 +166,7 @@ private fun KeyGridRow(
     startSlotId: Int,
     registry: GridSlotsRegistry,
     activePress: ActiveKeyPress?,
+    highlightedSlot: Int?,
     selectionActive: Boolean,
     shiftMode: ShiftMode,
     onInspectKeyBounds: ((String, Rect) -> Unit)?,
@@ -171,7 +183,7 @@ private fun KeyGridRow(
             val isPressed = activePress?.slotId == slotId
             KeyCapCell(
                 spec = spec,
-                isPressed = isPressed,
+                isPressed = isPressed || highlightedSlot == slotId,
                 isFlickActive = isPressed && activePress?.flickActive == true,
                 selectionActive = selectionActive,
                 shiftMode = shiftMode,
@@ -197,7 +209,7 @@ private suspend fun PointerInputScope.handleGridTouchLoop(
     cfg: GridTouchConfig,
     getActive: () -> ActiveKeyPress?,
     setActive: (ActiveKeyPress?) -> Unit,
-    onHaptic: (HapticFeedbackType) -> Unit,
+    onHaptic: (FluidHaptic) -> Unit,
     onCommit: (KeySpec, KeyVariant?, Long) -> Unit,
 ) {
     var holdJob: Job? = null
@@ -226,7 +238,7 @@ private suspend fun PointerInputScope.handleGridTouchLoop(
                         holdJob?.cancel()
                         commitActivePress(cur, change.uptimeMillis, setActive, onHaptic, onCommit)
                     } else {
-                        updateActiveDrag(cur, change.position, cfg, holdJob, setActive)
+                        updateActiveDrag(cur, change.position, cfg, holdJob, setActive, onHaptic)
                     }
                 }
             }
@@ -238,7 +250,7 @@ private fun commitActivePress(
     press: ActiveKeyPress,
     nowMs: Long,
     setActive: (ActiveKeyPress?) -> Unit,
-    onHaptic: (HapticFeedbackType) -> Unit,
+    onHaptic: (FluidHaptic) -> Unit,
     onCommit: (KeySpec, KeyVariant?, Long) -> Unit,
 ) {
     setActive(null)
@@ -247,7 +259,8 @@ private fun commitActivePress(
         press.flickActive -> press.hitBox.spec.flickUp
         else -> null
     }
-    onHaptic(HapticFeedbackType.TextHandleMove)
+    // Plain keys tap; flick and popup variants confirm a deliberate gesture.
+    onHaptic(if (chosen != null) FluidHaptic.Confirm else FluidHaptic.KeyTap)
     onCommit(press.hitBox.spec, chosen, nowMs)
 }
 
@@ -260,7 +273,7 @@ private fun scheduleVariantPopup(
     cfg: GridTouchConfig,
     getActive: () -> ActiveKeyPress?,
     setActive: (ActiveKeyPress?) -> Unit,
-    onHaptic: (HapticFeedbackType) -> Unit,
+    onHaptic: (FluidHaptic) -> Unit,
 ): Job? {
     val popupVariants = hit.spec.longPressVariants()
     if (popupVariants.isEmpty()) return null
@@ -276,7 +289,7 @@ private fun scheduleVariantPopup(
                 itemWidthPx = cfg.popupItemWidthPx,
                 count = popupVariants.size,
             )
-            onHaptic(HapticFeedbackType.LongPress)
+            onHaptic(FluidHaptic.LongPress)
             setActive(cur.copy(popupOpen = true, popupLeftPx = popupLeft, popupSelectedIndex = idx))
         }
     }
@@ -288,6 +301,7 @@ private fun updateActiveDrag(
     cfg: GridTouchConfig,
     holdJob: Job?,
     setActive: (ActiveKeyPress?) -> Unit,
+    onHaptic: (FluidHaptic) -> Unit,
 ) {
     if (cur.popupOpen) {
         val nextIdx = KeyboardGeometry.selectPopupVariantIndex(
@@ -296,7 +310,10 @@ private fun updateActiveDrag(
             itemWidthPx = cfg.popupItemWidthPx,
             count = cur.hitBox.spec.longPressVariants().size,
         )
-        if (nextIdx != cur.popupSelectedIndex) setActive(cur.copy(popupSelectedIndex = nextIdx))
+        if (nextIdx != cur.popupSelectedIndex) {
+            onHaptic(FluidHaptic.Tick)
+            setActive(cur.copy(popupSelectedIndex = nextIdx))
+        }
         return
     }
     val dy = pos.y - cur.downPos.y
@@ -304,6 +321,7 @@ private fun updateActiveDrag(
     if (abs(dx) > cfg.popupSlopPx || abs(dy) > cfg.popupSlopPx) holdJob?.cancel()
     if (cur.hitBox.spec.flickUp != null) {
         if (!cur.flickActive && dy <= -cfg.flickUpPx) {
+            onHaptic(FluidHaptic.Threshold)
             setActive(cur.copy(flickActive = true))
         } else if (cur.flickActive && dy > -cfg.flickCancelPx) {
             setActive(cur.copy(flickActive = false))

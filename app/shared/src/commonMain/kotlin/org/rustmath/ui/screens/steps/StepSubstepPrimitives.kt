@@ -1,10 +1,6 @@
 package org.rustmath.ui.screens.steps
 
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,22 +14,21 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -47,6 +42,11 @@ import org.rustmath.ui.math.DisplayFormulaView
 import org.rustmath.ui.math.DisplayText
 import org.rustmath.ui.math.LocalMathFonts
 import org.rustmath.ui.math.rememberMathFontSet
+import org.rustmath.ui.motion.FluidMotion
+import org.rustmath.ui.motion.lazyAnimateFloatAsState
+import org.rustmath.ui.motion.pressBounce
+import org.rustmath.ui.motion.rememberElasticPill
+import org.rustmath.ui.motion.rememberFluidHaptics
 import org.rustmath.ui.screens.NumberLineSignChartView
 import org.rustmath.ui.screens.RootCheckView
 
@@ -165,7 +165,7 @@ internal fun DomainGuardLinesBlock(items: List<DomainGuardItemDto>, strings: UiS
     }
 }
 
-/** Inline previous/next controls and animated Material 3 dot indicator for substep slides. */
+/** Inline previous/next controls and elastic dual-spring pill indicator for substep slides. */
 @Composable
 internal fun SubstepCarouselBar(
     currentIndex: Int,
@@ -176,11 +176,11 @@ internal fun SubstepCarouselBar(
     onNext: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
+    val haptics = rememberFluidHaptics()
     val isLastSlide = currentIndex >= totalCount - 1
-    val nextRotation by animateFloatAsState(
+    val nextRotation = lazyAnimateFloatAsState(
         targetValue = if (isLastSlide && hasNextMainStep) 90f else 0f,
-        animationSpec = tween(200, easing = M3EmphasizedEasing),
-        label = "substep_next_rotation",
+        token = FluidMotion.Snappy,
     )
 
     Row(
@@ -192,7 +192,10 @@ internal fun SubstepCarouselBar(
             .semantics { contentDescription = strings.substepOf(currentIndex + 1, totalCount) },
     ) {
         if (currentIndex > 0) {
-            IconButton(onClick = onPrev, modifier = Modifier.size(48.dp)) {
+            IconButton(
+                onClick = { haptics.tick(); onPrev() },
+                modifier = Modifier.size(48.dp).pressBounce(),
+            ) {
                 Icon(
                     imageVector = RustMathIcons.ChevronLeft,
                     contentDescription = strings.previousStep,
@@ -207,14 +210,17 @@ internal fun SubstepCarouselBar(
         StepDotsIndicator(count = totalCount, selectedIndex = currentIndex)
 
         if (!isLastSlide || hasNextMainStep) {
-            IconButton(onClick = onNext, modifier = Modifier.size(48.dp)) {
+            IconButton(
+                onClick = { haptics.tick(); onNext() },
+                modifier = Modifier.size(48.dp).pressBounce(),
+            ) {
                 Icon(
                     imageVector = RustMathIcons.ChevronRight,
                     contentDescription = strings.nextStepGuide,
                     tint = scheme.primary,
                     modifier = Modifier
                         .size(22.dp)
-                        .rotate(nextRotation),
+                        .graphicsLayer { rotationZ = nextRotation.value },
                 )
             }
         } else {
@@ -223,36 +229,48 @@ internal fun SubstepCarouselBar(
     }
 }
 
+private val DOT_SIZE = 6.dp
+private val DOT_GAP = 8.dp
+private val PILL_WIDTH = 18.dp
+
+/**
+ * Static dots plus one elastic pill drawn in the draw phase: the leading edge springs ahead
+ * (`PillLead`) while the trailing edge follows (`PillTrail`), with zero per-dot coroutines.
+ */
 @Composable
 private fun StepDotsIndicator(
     count: Int,
     selectedIndex: Int,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val visibleCount = count.coerceAtMost(9)
+    val visibleCount = count.coerceIn(1, 9)
     val activeDot = if (count <= visibleCount) {
         selectedIndex.coerceIn(0, visibleCount - 1)
     } else {
         ((selectedIndex.toFloat() / (count - 1).coerceAtLeast(1)) * (visibleCount - 1)).toInt()
     }
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    val pill = rememberElasticPill(activeDot)
+    val dotColor = scheme.outlineVariant
+    val pillColor = scheme.primary
+    val overhang = (PILL_WIDTH - DOT_SIZE) / 2
+    val width = DOT_SIZE * visibleCount + DOT_GAP * (visibleCount - 1) + overhang * 2
+
+    Canvas(modifier = Modifier.width(width).height(DOT_SIZE)) {
+        val dot = DOT_SIZE.toPx()
+        val step = dot + DOT_GAP.toPx()
+        val firstCenter = overhang.toPx() + dot / 2f
+        val cy = size.height / 2f
         repeat(visibleCount) { idx ->
-            val selected = idx == activeDot
-            val dotWidth by animateDpAsState(
-                targetValue = if (selected) 18.dp else 6.dp,
-                animationSpec = tween(200, easing = M3EmphasizedEasing),
-                label = "dot_width_$idx",
-            )
-            Box(
-                modifier = Modifier
-                    .height(6.dp)
-                    .width(dotWidth)
-                    .clip(CircleShape)
-                    .background(if (selected) scheme.primary else scheme.outlineVariant),
-            )
+            drawCircle(dotColor, radius = dot / 2f, center = Offset(firstCenter + idx * step, cy))
         }
+        val halfPill = PILL_WIDTH.toPx() / 2f
+        val left = firstCenter + pill.start * step - halfPill
+        val right = firstCenter + pill.end * step + halfPill
+        drawRoundRect(
+            color = pillColor,
+            topLeft = Offset(left, 0f),
+            size = Size(right - left, size.height),
+            cornerRadius = CornerRadius(size.height / 2f),
+        )
     }
 }

@@ -29,6 +29,8 @@ import org.rustmath.editor.model.ContextCapabilities
 import org.rustmath.editor.model.InputValidation
 import org.rustmath.ui.i18n.UiStrings
 import org.rustmath.ui.icons.RustMathIcons
+import org.rustmath.ui.motion.pressBounce
+import org.rustmath.ui.motion.rememberFluidHaptics
 
 /**
  * Fixed `40.dp` top strip (never swaps content when selection changes):
@@ -49,6 +51,7 @@ internal fun KeyboardTopStrip(
     modifier: Modifier = Modifier,
 ) {
     val hasEmptySlot = validation is InputValidation.Incomplete && validation.firstEmptySlot != null
+    val haptics = rememberFluidHaptics()
     val statusText = when {
         !errorStatusText.isNullOrBlank() -> errorStatusText
         hasEmptySlot -> strings.fillSlotShortHint
@@ -75,7 +78,13 @@ internal fun KeyboardTopStrip(
                 .weight(1f)
                 .fillMaxHeight()
                 .clip(RoundedCornerShape(8.dp))
-                .then(if (hasEmptySlot) Modifier.clickable(onClick = onJumpEmptySlot) else Modifier)
+                .then(
+                    if (hasEmptySlot) {
+                        Modifier.pressBounce().clickable { haptics.tick(); onJumpEmptySlot() }
+                    } else {
+                        Modifier
+                    },
+                )
                 .padding(horizontal = 6.dp),
         ) {
             if (statusText.isNotEmpty()) {
@@ -94,7 +103,7 @@ internal fun KeyboardTopStrip(
                 TopStripIconButton(
                     enabled = true,
                     contentDesc = strings.toggleKeyboardLabel,
-                    onClick = onExpandKeyboard,
+                    onClick = { haptics.tick(); onExpandKeyboard() },
                 ) {
                     Icon(RustMathIcons.KeyboardToggle, contentDescription = null, modifier = Modifier.size(19.dp))
                 }
@@ -102,21 +111,21 @@ internal fun KeyboardTopStrip(
             TopStripIconButton(
                 enabled = capabilities.canUndo,
                 contentDesc = strings.undoLabel,
-                onClick = { onCommand(EditorCommand.Undo) },
+                onClick = { haptics.tick(); onCommand(EditorCommand.Undo) },
             ) {
                 Icon(RustMathIcons.Undo, contentDescription = null, modifier = Modifier.size(19.dp))
             }
             TopStripIconButton(
                 enabled = capabilities.canRedo,
                 contentDesc = strings.redoLabel,
-                onClick = { onCommand(EditorCommand.Redo) },
+                onClick = { haptics.tick(); onCommand(EditorCommand.Redo) },
             ) {
                 Icon(RustMathIcons.Redo, contentDescription = null, modifier = Modifier.size(19.dp))
             }
             TopStripIconButton(
                 enabled = !isFormulaEmpty,
                 contentDesc = strings.clearAllLabel,
-                onClick = { onCommand(EditorCommand.ClearAll) },
+                onClick = { haptics.confirm(); onCommand(EditorCommand.ClearAll) },
             ) {
                 Icon(RustMathIcons.Close, contentDescription = null, modifier = Modifier.size(18.dp))
             }
@@ -138,6 +147,7 @@ private fun TopStripIconButton(
             .fillMaxHeight()
             .clip(RoundedCornerShape(10.dp))
             .alpha(if (enabled) 1f else 0.35f)
+            .pressBounce(enabled = enabled)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = contentDesc },
     ) {

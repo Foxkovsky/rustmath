@@ -1,8 +1,5 @@
 package org.rustmath.ui.screens.steps
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -19,18 +16,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -38,6 +33,13 @@ import org.rustmath.model.TextSpanDto
 import org.rustmath.ui.i18n.UiStrings
 import org.rustmath.ui.icons.RustMathIcons
 import org.rustmath.ui.math.TextSpansView
+import org.rustmath.ui.motion.FluidMotion
+import org.rustmath.ui.motion.PRESS_SCALE_ROW
+import org.rustmath.ui.motion.lazyAnimateFloatAsState
+import org.rustmath.ui.motion.pressBounce
+import org.rustmath.ui.motion.rememberFluidHaptics
+import org.rustmath.ui.theme.FluidShapes
+import org.rustmath.ui.theme.washOverlay
 import org.rustmath.ui.screens.VerificationTooltipIcon
 
 /**
@@ -66,16 +68,11 @@ internal fun SolutionFooterRow(
     domainSpans: List<TextSpanDto> = emptyList(),
 ) {
     val scheme = MaterialTheme.colorScheme
-    val elevation by animateDpAsState(
-        targetValue = if (isSpotlighted) 4.dp else 0.dp,
-        animationSpec = tween(240, easing = M3EmphasizedEasing),
-        label = "solution_elevation",
-    )
-    val scrimColor by animateColorAsState(
-        targetValue = if (isDimmed) scheme.background.copy(alpha = 0.62f) else Color.Transparent,
-        animationSpec = tween(240),
-        label = "solution_scrim",
-    )
+    val haptics = rememberFluidHaptics()
+    val spotlight = lazyAnimateFloatAsState(if (isSpotlighted) 1f else 0f, FluidMotion.Morph)
+    val dim = lazyAnimateFloatAsState(if (isDimmed) 0.62f else 0f, FluidMotion.Morph)
+    val dimHue = scheme.background
+    val selectWithCue = { haptics.tick(); onClick() }
 
     Box(
         modifier = modifier
@@ -83,14 +80,19 @@ internal fun SolutionFooterRow(
             .padding(horizontal = 12.dp, vertical = 12.dp),
     ) {
         Surface(
-            shape = RoundedCornerShape(14.dp),
+            shape = FluidShapes.CardCompact,
             color = scheme.surfaceContainerLow,
-            shadowElevation = elevation,
             border = if (isSpotlighted) BorderStroke(1.dp, scheme.primary.copy(alpha = 0.45f)) else null,
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .clickable(enabled = !isSpotlighted, onClick = onClick),
+                .graphicsLayer {
+                    shape = FluidShapes.CardCompact
+                    clip = true
+                    shadowElevation = 4.dp.toPx() * spotlight.value.coerceIn(0f, 1f)
+                }
+                .washOverlay(dimHue) { dim.value }
+                .pressBounce(enabled = !isSpotlighted, pressedScale = PRESS_SCALE_ROW)
+                .clickable(enabled = !isSpotlighted, onClick = selectWithCue),
         ) {
             Row(modifier = Modifier.height(IntrinsicSize.Min)) {
                 Box(
@@ -241,9 +243,8 @@ internal fun SolutionFooterRow(
             Box(
                 modifier = Modifier
                     .matchParentSize()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(scrimColor)
-                    .clickable(onClick = onClick),
+                    .clip(FluidShapes.CardCompact)
+                    .clickable(onClick = selectWithCue),
             )
         }
     }
