@@ -3,8 +3,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use math_core::ast::{
-    Answer, CalcKind, Confidence, Expr, MethodId, Obligation, Opts, RootVerdict, Solution, Step,
-    StepDetail, SubProof, SubProofRole, SymbolId,
+    Answer, CalcKind, Confidence, Expr, MatrixStepKind, MethodId, Obligation, Opts, RootVerdict,
+    Solution, Step, StepDetail, SubProof, SubProofRole, SymbolId,
 };
 use math_core::{parse_protocol, solve, to_expr, verify};
 
@@ -12,6 +12,8 @@ const RADICAL_DIFFERENCE: &str = "{root2({2x-1})-root2({x-4})=2}";
 const RADICAL_SINGLE: &str = "{root2({x+6})=x}";
 const RATIONAL_SUM: &str = "{frac({1},{x-1})+frac({1},{x+1})=2}";
 const SYSTEM_2X2: &str = "{system({=({3x-y},{7})},{=({2x+3y},{1})})}";
+const SYSTEM_SWAP: &str = "{system({=({y},{2})},{=({x+y},{3})})}";
+const NONLINEAR_CIRCLE_LINE: &str = "{system({=({x^2+y^2},{25})},{=({x+y},{7})})}";
 
 fn expression(input: &str) -> Expr {
     to_expr(&parse_protocol(input).unwrap()).unwrap()
@@ -268,4 +270,87 @@ fn exponential_inequality_rewrites_to_a_common_base() {
     let compare = if_rule(&solution, "ineq_exp_compare_exponents");
     assert!(calculation_lines(compare).len() >= 2);
     assert_interval_sign_terminal(&solution);
+}
+
+fn gaussian_solution(input: &str) -> Solution {
+    let opts = Opts::new()
+        .with_method(MethodId::SystemGaussian)
+        .with_system_vars(vec![SymbolId::new("x"), SymbolId::new("y")]);
+    let solution = solve(&expression(input), &opts).unwrap();
+    assert!(verify(&solution).passed(), "{input}");
+    solution
+}
+
+#[test]
+fn gaussian_elimination_emits_explicit_row_operations() {
+    let solution = gaussian_solution(SYSTEM_2X2);
+    assert!(has_rule(&solution, "system_row_scale"));
+    assert!(has_rule(&solution, "system_row_add"));
+    let scale = if_rule(&solution, "system_row_scale");
+    assert_eq!(scale.args.len(), 2);
+    assert!(matches!(
+        scale.obligation,
+        Obligation::MatrixStep {
+            kind: MatrixStepKind::RowOp
+        }
+    ));
+    let add = if_rule(&solution, "system_row_add");
+    assert_eq!(add.args.len(), 3);
+    assert!(matches!(add.args[2], Expr::Rat(_) | Expr::Int(_)));
+}
+
+#[test]
+fn gaussian_swap_names_both_rows() {
+    let solution = gaussian_solution(SYSTEM_SWAP);
+    let step = if_rule(&solution, "system_row_swap");
+    assert_eq!(step.args, vec![Expr::int(1), Expr::int(2)]);
+}
+
+#[test]
+fn nonlinear_system_nests_a_real_reduced_equation_proof() {
+    let solution = solved(NONLINEAR_CIRCLE_LINE);
+    let step = step_by_rule(&solution, "system_nonlinear_solve_reduced");
+    assert_eq!(step.args, vec![Expr::Symbol(SymbolId::new("y"))]);
+    let Some(StepDetail::SubProof(proof)) = &step.detail else {
+        panic!("missing reduced-equation sub-proof");
+    };
+    assert_eq!(proof.role, SubProofRole::ReducedEquation);
+    assert!(
+        proof.steps.len() > 1,
+        "a one-step placeholder is not a real sub-proof"
+    );
+    assert!(
+        !proof
+            .steps
+            .iter()
+            .any(|inner| inner.rule.as_str() == "kernel_verify_answer")
+    );
+    let mut found = roots(&proof.answer);
+    found.sort();
+    assert_eq!(found, vec![Expr::int(3), Expr::int(4)]);
+}
+
+#[test]
+fn nonlinear_system_back_substitution_lists_every_coordinate() {
+    let solution = solved(NONLINEAR_CIRCLE_LINE);
+    let step = step_by_rule(&solution, "system_nonlinear_back_sub");
+    let lines = calculation_lines(step);
+    let labels: Vec<_> = lines
+        .iter()
+        .map(|line| line.lhs.as_ref().unwrap().to_string())
+        .collect();
+    assert_eq!(labels, vec!["x_1", "y_1", "x_2", "y_2"]);
+    let values: Vec<_> = lines
+        .iter()
+        .map(|line| line.chain.first().unwrap().clone())
+        .collect();
+    assert_eq!(
+        values,
+        vec![Expr::int(3), Expr::int(4), Expr::int(4), Expr::int(3)]
+    );
+    assert!(
+        lines
+            .iter()
+            .all(|line| matches!(line.kind, CalcKind::ExprChain) && line.chain.len() == 1)
+    );
 }

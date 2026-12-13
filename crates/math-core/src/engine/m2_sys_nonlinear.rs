@@ -7,8 +7,7 @@
 #![forbid(unsafe_code)]
 
 use crate::ast::{
-    Answer, BaseSet, Completeness, Confidence, Domain, Expr, MethodId, Obligation, PhaseId, Root,
-    RuleId, Step, StepDetail, StepKind, SubProof, SubProofRole, SymbolId, Unsupported,
+    Answer, BaseSet, Completeness, Expr, Obligation, PhaseId, StepKind, SymbolId, Unsupported,
 };
 
 use std::collections::BTreeMap;
@@ -16,8 +15,9 @@ use std::collections::BTreeMap;
 use crate::num::Rat;
 use crate::poly::multivar::MultiPoly;
 
-use super::kernels::{KernelOutcome, KernelStep, outcome};
+use super::kernels::{KernelOutcome, outcome};
 use super::m2_sys_nonlinear_forms::{self, Family, Reduction};
+use super::m2_sys_nonlinear_steps;
 use super::poly_extract::{num_error, rat_expr};
 
 /// Dispatches the nonlinear system phase.
@@ -51,7 +51,7 @@ pub(crate) fn phase(
     main.step.rule = Some(rule);
     main.guards = reduction.guards.clone();
     main.answer = Some(answer);
-    main.extra_steps.push((Some(rule), final_step(&reduction)));
+    main.extra_steps = m2_sys_nonlinear_steps::conclusion_steps(&reduction);
     Ok(Some(main))
 }
 
@@ -77,73 +77,8 @@ fn no_solution_outcome(reduction: Reduction) -> KernelOutcome {
     main.answer = Some(Answer::NoSolution {
         base_set: BaseSet::Real,
     });
-    main.extra_steps.push((Some(rule), final_step(&reduction)));
+    main.extra_steps = m2_sys_nonlinear_steps::conclusion_steps(&reduction);
     main
-}
-
-fn final_step(reduction: &Reduction) -> KernelStep {
-    let mut step = outcome(
-        reduction.reduced.clone(),
-        Obligation::NonlinearSystemProof,
-        None,
-        vec![Expr::Symbol(reduction.var.clone())],
-    )
-    .step;
-    step.kind = StepKind::Conclusion;
-    step.rule = Some(reduction.family.rule());
-    step.detail = proof(reduction).map(|proof| StepDetail::SubProof(Box::new(proof)));
-    step
-}
-
-/// Builds the nested proof of the reduced univariate equation.
-fn proof(reduction: &Reduction) -> Option<SubProof> {
-    if reduction.degree > 2 || !reduction.guards.is_empty() {
-        return None;
-    }
-    let (answer, obligation) = if reduction.roots.is_empty() {
-        (
-            Answer::NoSolution {
-                base_set: BaseSet::Real,
-            },
-            Obligation::NoSolutionProof,
-        )
-    } else {
-        let double = reduction.degree == 2 && reduction.roots.len() == 1;
-        (
-            Answer::RootSet {
-                roots: reduction
-                    .roots
-                    .iter()
-                    .map(|expr| Root {
-                        expr: expr.clone(),
-                        multiplicity: if double { 2 } else { 1 },
-                    })
-                    .collect(),
-                completeness: Completeness::Complete,
-            },
-            Obligation::RootIsolation {
-                degree: reduction.degree,
-            },
-        )
-    };
-    let step = Step::conclusion(
-        RuleId::new("kernel_verify_answer"),
-        reduction.reduced.clone(),
-        reduction.reduced.clone(),
-        obligation,
-        Confidence::Proved,
-        Vec::new(),
-    );
-    Some(SubProof {
-        role: SubProofRole::ReducedEquation,
-        problem: reduction.reduced.clone(),
-        method: MethodId::SystemNonlinear,
-        target_vars: vec![reduction.var.clone()],
-        domain: Domain::real(),
-        steps: vec![step],
-        answer,
-        confidence: Confidence::Proved,
-    })
 }
 
 /// Reduces a 3x3 system with two linear equations and one nonlinear equation.

@@ -13,6 +13,7 @@ use crate::num::Rat;
 
 use super::kernels::{KernelOutcome, KernelStep, outcome};
 use super::m2_sys_proof::{matrix_expr, reduced_detail};
+use super::m2_sys_rref;
 use super::poly_extract::{num_error, rat_expr};
 use super::systems::{Rref, extract, solved_system, system_expr};
 use super::systems_methods::{choose_pivot, rref_trace};
@@ -95,15 +96,14 @@ fn kernel_step(after: Expr, obligation: Obligation, rule: &'static str) -> Kerne
     result.step
 }
 
-fn row_op(after: Expr) -> KernelStep {
-    // The YAML kernel rule supplies the fallback rule id for Gaussian row steps.
+fn row_op(after: Expr, args: Vec<Expr>) -> KernelStep {
     outcome(
         after,
         Obligation::MatrixStep {
             kind: MatrixStepKind::RowOp,
         },
         None,
-        Vec::new(),
+        args,
     )
     .step
 }
@@ -116,7 +116,7 @@ pub(crate) fn gaussian(
     let Some(dense) = extract(problem, vars)? else {
         return Ok(None);
     };
-    let (_reduced, trace) = rref_trace(dense.rows.clone(), vars.len())?;
+    let (_reduced, trace) = m2_sys_rref::trace(dense.rows.clone(), vars.len())?;
     let mut result = outcome(
         matrix_expr(&dense.rows),
         Obligation::MatrixStep {
@@ -126,8 +126,12 @@ pub(crate) fn gaussian(
         Vec::new(),
     );
     result.step.rule = Some(AUGMENT);
-    for rows in trace {
-        result.extra_steps.push((None, row_op(matrix_expr(&rows))));
+    for op in trace {
+        let rule = op.desc.rule();
+        let args = op.desc.args();
+        result
+            .extra_steps
+            .push((Some(rule), row_op(matrix_expr(&op.rows), args)));
     }
     Ok(Some(result))
 }

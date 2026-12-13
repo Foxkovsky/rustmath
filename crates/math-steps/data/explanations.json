@@ -2428,6 +2428,20 @@
       "ru": "Противоречивая строка доказывает отсутствие решений"
     }
   },
+  "system_nonlinear_back_sub": {
+    "arity": 0,
+    "templates": {
+      "default": "Substitute back to find the remaining coordinates of each solution",
+      "ru": "Подставим найденные значения и вычислим остальные координаты решений"
+    }
+  },
+  "system_nonlinear_solve_reduced": {
+    "arity": 1,
+    "templates": {
+      "default": "Solve the reduced equation for ARG1",
+      "ru": "Решим полученное уравнение относительно ARG1"
+    }
+  },
   "system_parametric_split": {
     "arity": 0,
     "templates": {
@@ -2435,11 +2449,32 @@
       "ru": "Разобьём систему с параметром на случаи"
     }
   },
+  "system_row_add": {
+    "arity": 3,
+    "templates": {
+      "default": "Add ARG3 times row ARG2 to row ARG1",
+      "ru": "Прибавим к строке ARG1 строку ARG2, умноженную на ARG3"
+    }
+  },
   "system_row_op": {
     "arity": 0,
     "templates": {
       "default": "Apply an elementary row operation",
       "ru": "Применим элементарное преобразование строк"
+    }
+  },
+  "system_row_scale": {
+    "arity": 2,
+    "templates": {
+      "default": "Multiply row ARG1 by ARG2",
+      "ru": "Умножим строку ARG1 на ARG2"
+    }
+  },
+  "system_row_swap": {
+    "arity": 2,
+    "templates": {
+      "default": "Swap row ARG1 and row ARG2",
+      "ru": "Поменяем местами строки ARG1 и ARG2"
     }
   },
   "system_substitution": {

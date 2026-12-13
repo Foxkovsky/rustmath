@@ -11,14 +11,14 @@ step 0 [Transform]: Normalize both sides of the equation | system(15x/sqrt(2) + 
   text: Normalize both sides of the equation
 step 1 [Transform]: Write the system as an augmented matrix | system(15x + 7y = 11, 15x - 3y = 31) -> mat({mat_row({15},{7},{11})},{mat_row({15},{-3},{31})})
   text: Write the system as an augmented matrix
-step 2 [Transform]: Reduce the system with Gaussian elimination | mat({mat_row({15},{7},{11})},{mat_row({15},{-3},{31})}) -> mat({mat_row({1},{7/15},{11/15})},{mat_row({15},{-3},{31})})
-  text: Reduce the system with Gaussian elimination
-step 3 [Transform]: Reduce the system with Gaussian elimination | mat({mat_row({1},{7/15},{11/15})},{mat_row({15},{-3},{31})}) -> mat({mat_row({1},{7/15},{11/15})},{mat_row({0},{-10},{20})})
-  text: Reduce the system with Gaussian elimination
-step 4 [Transform]: Reduce the system with Gaussian elimination | mat({mat_row({1},{7/15},{11/15})},{mat_row({0},{-10},{20})}) -> mat({mat_row({1},{7/15},{11/15})},{mat_row({0},{1},{-2})})
-  text: Reduce the system with Gaussian elimination
-step 5 [Transform]: Reduce the system with Gaussian elimination | mat({mat_row({1},{7/15},{11/15})},{mat_row({0},{1},{-2})}) -> mat({mat_row({1},{0},{5/3})},{mat_row({0},{1},{-2})})
-  text: Reduce the system with Gaussian elimination
+step 2 [Transform]: Multiply row 1 by 1/15 | mat({mat_row({15},{7},{11})},{mat_row({15},{-3},{31})}) -> mat({mat_row({1},{7/15},{11/15})},{mat_row({15},{-3},{31})})
+  text: Multiply row 1 by 1/15
+step 3 [Transform]: Add Neg(15) times row 1 to row 2 | mat({mat_row({1},{7/15},{11/15})},{mat_row({15},{-3},{31})}) -> mat({mat_row({1},{7/15},{11/15})},{mat_row({0},{-10},{20})})
+  text: Add -15 times row 1 to row 2
+step 4 [Transform]: Multiply row 2 by Neg(1/10) | mat({mat_row({1},{7/15},{11/15})},{mat_row({0},{-10},{20})}) -> mat({mat_row({1},{7/15},{11/15})},{mat_row({0},{1},{-2})})
+  text: Multiply row 2 by -1/10
+step 5 [Transform]: Add Neg(7/15) times row 2 to row 1 | mat({mat_row({1},{7/15},{11/15})},{mat_row({0},{1},{-2})}) -> mat({mat_row({1},{0},{5/3})},{mat_row({0},{1},{-2})})
+  text: Add -7/15 times row 2 to row 1
 step 6 [Transform]: Read the solution off the reduced matrix | mat({mat_row({1},{0},{5/3})},{mat_row({0},{1},{-2})}) -> system(x = 5/3, y = -2)
   text: Read the solution off the reduced matrix
 step 7 [Conclusion]: Verify the answer | system(x = 5/3, y = -2) -> system(x = 5/3, y = -2)

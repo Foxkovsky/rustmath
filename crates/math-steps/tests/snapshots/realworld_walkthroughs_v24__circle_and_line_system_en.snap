@@ -9,10 +9,36 @@ domain: ℝ
 status: Symbolically proved
 step 0 [Transform]: Isolate one unknown from a linear equation and substitute it into the other equation | system(x^2 + y^2 = 25, x + y = 7) -> 2*y^2 - 14y + 24 = 0
   text: Isolate one unknown from a linear equation and substitute it into the other equation
-step 1 [Conclusion]: Isolate one unknown from a linear equation and substitute it into the other equation | 2*y^2 - 14y + 24 = 0 -> 2*y^2 - 14y + 24 = 0
-  text: Isolate one unknown from a linear equation and substitute it into the other equation
-  summary: (Eq(x,3), Eq(y,4)), (Eq(x,4), Eq(y,3))
-  subproof: Eq(2*y^2+Neg(14*y)+24,0) | Nonlinear system by substitution and elimination | 3, 4
-    step 0 [Conclusion]: Verify the answer | 2*y^2 - 14y + 24 = 0 -> 2*y^2 - 14y + 24 = 0
-      text: Verify the answer
+step 1 [Conclusion]: Solve the reduced equation for y | 2*y^2 - 14y + 24 = 0 -> 2*y^2 - 14y + 24 = 0
+  text: Solve the reduced equation for y
+  summary: Eq(2*y^2+Neg(14*y)+24,0)
+  subproof: Eq(2*y^2+Neg(14*y)+24,0) | Factoring | 3, 4
+    step 0 [Transform]: Factor the quadratic into linear factors | 2*y^2 - 14y + 24 = 0 -> 2(y - 4)(y - 3) = 0
+      text: Factor the quadratic into linear factors
+      step 0 [Transform]: Split the middle term into two terms | 2*y^2 - 14y + 24 = 0 -> 2*y^2 - 8y - 6y + 24 = 0
+        text: Split the middle term into two terms
+  calc: Neg(8)+Neg(6) = Neg(14)
+  calc: 6*8 = 48
+      step 1 [Transform]: Group terms in pairs and factor out the common factor | 2*y^2 - 8y - 6y + 24 = 0 -> 2y*(y - 4) - 6(y - 4) = 0
+        text: Group terms in pairs and factor out the common factor
+      step 2 [Transform]: Factor out the common binomial factor | 2y*(y - 4) - 6(y - 4) = 0 -> 2(y - 4)(y - 3) = 0
+        text: Factor out the common binomial factor
+    step 1 [Conclusion]: Set each factor equal to zero | 2(y - 4)(y - 3) = 0 -> 2(y - 4)(y - 3) = 0
+      text: Set each factor equal to zero
       summary: 3, 4
+  case split:
+    branch: Eq(y+Neg(4),0) | Standard linear method | 4
+      step 0 [Conclusion]: Solve the linear equation: root is 4 | y - 4 = 0 -> y = 4
+        text: Solve the linear equation: root is 4
+        summary: 4
+    branch: Eq(y+Neg(3),0) | Standard linear method | 3
+      step 0 [Conclusion]: Solve the linear equation: root is 3 | y - 3 = 0 -> y = 3
+        text: Solve the linear equation: root is 3
+        summary: 3
+step 2 [Conclusion]: Substitute back to find the remaining coordinates of each solution | 2*y^2 - 14y + 24 = 0 -> 2*y^2 - 14y + 24 = 0
+  text: Substitute back to find the remaining coordinates of each solution
+  summary: (Eq(x,3), Eq(y,4)), (Eq(x,4), Eq(y,3))
+  calc: x_1 = 3
+  calc: y_1 = 4
+  calc: x_2 = 4
+  calc: y_2 = 3

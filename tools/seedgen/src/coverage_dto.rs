@@ -54,6 +54,9 @@ pub const RULE_ZERO_HIT_ALLOWLIST: &[&str] = &[
     "root_nth_exact",
     "sqrt_perfect_square",
     "sub_int",
+    // The Gaussian kernel now labels every row operation with a specific
+    // elementary rule, so the umbrella rule id itself is never emitted.
+    "system_gaussian_rref",
 ];
 
 /// Per-tier latency summary in microseconds.

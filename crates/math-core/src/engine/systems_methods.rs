@@ -326,54 +326,11 @@ pub(crate) fn choose_pivot(rows: &[Vec<Rat>], columns: usize) -> Option<(usize, 
     None
 }
 
-/// Exact Gauss-Jordan reduction that records every non-trivial row operation.
-pub(crate) fn rref_trace(
-    mut matrix: Rows,
-    columns: usize,
-) -> Result<(Rref, Vec<Rows>), Unsupported> {
-    let mut trace = Vec::new();
-    let mut pivots = Vec::new();
-    let mut rank = 0;
-    for column in 0..columns {
-        let Some(pivot) = (rank..matrix.len()).find(|row| !matrix[*row][column].is_zero()) else {
-            continue;
-        };
-        if pivot != rank {
-            matrix.swap(rank, pivot);
-            trace.push(matrix.clone());
-        }
-        let divisor = matrix[rank][column].clone();
-        if !divisor.is_one() {
-            for value in matrix[rank].iter_mut().skip(column) {
-                *value = value.checked_div(&divisor).map_err(num_error)?;
-            }
-            trace.push(matrix.clone());
-        }
-        for row in 0..matrix.len() {
-            if row == rank || matrix[row][column].is_zero() {
-                continue;
-            }
-            let factor = matrix[row][column].clone();
-            for index in column..=columns {
-                let term = factor
-                    .checked_mul(&matrix[rank][index])
-                    .map_err(num_error)?;
-                matrix[row][index] = matrix[row][index].checked_sub(&term).map_err(num_error)?;
-            }
-            trace.push(matrix.clone());
-        }
-        pivots.push(column);
-        rank += 1;
-    }
-    let inconsistent = matrix
-        .iter()
-        .any(|row| row[..columns].iter().all(Rat::is_zero) && !row[columns].is_zero());
-    Ok((
-        Rref {
-            matrix,
-            pivots,
-            inconsistent,
-        },
-        trace,
-    ))
+/// Exact Gauss-Jordan reduction that records each matrix snapshot in order.
+///
+/// Callers that need the elementary operation labels use
+/// [`super::m2_sys_rref::trace`] directly.
+pub(crate) fn rref_trace(matrix: Rows, columns: usize) -> Result<(Rref, Vec<Rows>), Unsupported> {
+    let (reduced, trace) = super::m2_sys_rref::trace(matrix, columns)?;
+    Ok((reduced, trace.into_iter().map(|op| op.rows).collect()))
 }
