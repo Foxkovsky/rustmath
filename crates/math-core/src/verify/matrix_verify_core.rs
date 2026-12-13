@@ -12,6 +12,8 @@ pub(super) type CheckResult<T> = Result<T, VerifyFailure>;
 
 /// Widest accepted matrix, enough for `[A | I]` and `[A | b]` at 5x5.
 pub(super) const MAX_AUGMENTED_WIDTH: usize = 10;
+const MAX_MATRIX_DEPTH: usize = 32;
+const MAX_MATRIX_NODES: usize = 8192;
 
 pub(super) fn validate(rows: &[Vec<Expr>]) -> CheckResult<Matrix> {
     if rows.is_empty() || rows.len() > MAX_MATRIX_DIM {
@@ -36,23 +38,49 @@ pub(super) fn matrix_expr(expr: &Expr) -> CheckResult<Matrix> {
 }
 
 pub(super) fn eval_matrix_expr(expr: &Expr) -> CheckResult<Option<Matrix>> {
+    let mut budget = MAX_MATRIX_NODES;
+    eval_matrix_inner(expr, 0, &mut budget)
+}
+
+fn charge_matrix(matrix: &Matrix, budget: &mut usize) -> CheckResult<()> {
+    let cost: usize = matrix
+        .iter()
+        .flat_map(|row| row.iter())
+        .map(|cell| cell.node_count())
+        .sum();
+    if cost > *budget {
+        return Err(VerifyFailure::BudgetExceeded("matrix_eval_budget"));
+    }
+    *budget -= cost;
+    Ok(())
+}
+
+fn eval_matrix_inner(expr: &Expr, depth: usize, budget: &mut usize) -> CheckResult<Option<Matrix>> {
+    if depth > MAX_MATRIX_DEPTH {
+        return Err(VerifyFailure::BudgetExceeded("matrix_eval_depth"));
+    }
     match expr {
-        Expr::Matrix(rows) => validate(rows).map(Some),
-        Expr::Add(items) => fold_add(items),
-        Expr::Mul(items) => fold_mul(items),
-        Expr::Pow(base, exponent) => eval_power(base, exponent),
+        Expr::Matrix(rows) => {
+            let matrix = validate(rows)?;
+            charge_matrix(&matrix, budget)?;
+            Ok(Some(matrix))
+        }
+        Expr::Add(items) => fold_add(items, depth + 1, budget),
+        Expr::Mul(items) => fold_mul(items, depth + 1, budget),
+        Expr::Pow(base, exponent) => eval_power(base, exponent, depth + 1, budget),
         _ => Ok(None),
     }
 }
 
-fn fold_add(items: &[Expr]) -> CheckResult<Option<Matrix>> {
+fn fold_add(items: &[Expr], depth: usize, budget: &mut usize) -> CheckResult<Option<Matrix>> {
     let mut total: Option<Matrix> = None;
     for item in items {
-        let current = eval_matrix_expr(item)?;
+        let current = eval_matrix_inner(item, depth, budget)?;
         match (&mut total, current) {
             (None, Some(matrix)) => total = Some(matrix),
             (Some(left), Some(right)) if same_shape(left, &right) => {
                 add_assign(left, &right);
+                charge_matrix(left, budget)?;
             }
             (Some(_), Some(_)) => return Ok(None),
             _ => return Ok(None),
@@ -61,20 +89,27 @@ fn fold_add(items: &[Expr]) -> CheckResult<Option<Matrix>> {
     Ok(total)
 }
 
-fn fold_mul(items: &[Expr]) -> CheckResult<Option<Matrix>> {
+fn fold_mul(items: &[Expr], depth: usize, budget: &mut usize) -> CheckResult<Option<Matrix>> {
     let mut total = Product::Scalar(Expr::int(1));
     for item in items {
-        total = match (total, eval_matrix_expr(item)?) {
+        total = match (total, eval_matrix_inner(item, depth, budget)?) {
             (Product::Scalar(scale), Some(matrix)) => {
-                Product::Matrix(scale_matrix(&scale, &matrix))
+                let scaled = scale_matrix(&scale, &matrix);
+                charge_matrix(&scaled, budget)?;
+                Product::Matrix(scaled)
             }
             (Product::Matrix(left), Some(right)) => {
                 let Some(product) = multiply(&left, &right) else {
                     return Ok(None);
                 };
+                charge_matrix(&product, budget)?;
                 Product::Matrix(product)
             }
-            (Product::Matrix(left), None) => Product::Matrix(scale_matrix(item, &left)),
+            (Product::Matrix(left), None) => {
+                let scaled = scale_matrix(item, &left);
+                charge_matrix(&scaled, budget)?;
+                Product::Matrix(scaled)
+            }
             (Product::Scalar(left), None) => Product::Scalar(Expr::mul(vec![left, item.clone()])),
         };
     }
@@ -89,14 +124,19 @@ enum Product {
     Matrix(Matrix),
 }
 
-fn eval_power(base: &Expr, exponent: &Expr) -> CheckResult<Option<Matrix>> {
-    let Some(matrix) = eval_matrix_expr(base)? else {
+fn eval_power(
+    base: &Expr,
+    exponent: &Expr,
+    depth: usize,
+    budget: &mut usize,
+) -> CheckResult<Option<Matrix>> {
+    let Some(matrix) = eval_matrix_inner(base, depth, budget)? else {
         return Ok(None);
     };
     let Some(power) = int_u32(exponent) else {
         return Ok(None);
     };
-    Ok(matrix_power(&matrix, power))
+    matrix_power(&matrix, power, budget)
 }
 
 pub(super) fn int_u32(expr: &Expr) -> Option<u32> {
@@ -148,21 +188,34 @@ pub(super) fn multiply(left: &Matrix, right: &Matrix) -> Option<Matrix> {
     Some(out)
 }
 
-fn matrix_power(base: &Matrix, exponent: u32) -> Option<Matrix> {
+const MAX_MATRIX_POWER: u32 = 16;
+
+fn matrix_power(base: &Matrix, exponent: u32, budget: &mut usize) -> CheckResult<Option<Matrix>> {
+    if base.is_empty() || base.len() != base[0].len() || exponent > MAX_MATRIX_POWER {
+        return Ok(None);
+    }
     let size = base.len();
     let mut result = identity(size);
     let mut square = base.clone();
     let mut power = exponent;
     while power > 0 {
         if power & 1 == 1 {
-            result = multiply(&result, &square)?;
+            let Some(next) = multiply(&result, &square) else {
+                return Ok(None);
+            };
+            charge_matrix(&next, budget)?;
+            result = next;
         }
         power >>= 1;
         if power > 0 {
-            square = multiply(&square, &square)?;
+            let Some(next) = multiply(&square, &square) else {
+                return Ok(None);
+            };
+            charge_matrix(&next, budget)?;
+            square = next;
         }
     }
-    Some(result)
+    Ok(Some(result))
 }
 
 pub(super) fn identity(size: usize) -> Matrix {
@@ -176,11 +229,20 @@ pub(super) fn identity(size: usize) -> Matrix {
 }
 
 pub(super) fn matrix_equal(left: &Matrix, right: &Matrix) -> bool {
+    matrix_equal_in(left, right, crate::ast::BaseSet::Real)
+}
+
+pub(super) fn matrix_equal_in(
+    left: &Matrix,
+    right: &Matrix,
+    base_set: crate::ast::BaseSet,
+) -> bool {
     same_shape(left, right)
-        && left
-            .iter()
-            .zip(right)
-            .all(|(a, b)| a.iter().zip(b).all(|(x, y)| eval::eval_diff_is_zero(x, y)))
+        && left.iter().zip(right).all(|(a, b)| {
+            a.iter()
+                .zip(b)
+                .all(|(x, y)| eval::eval_diff_is_zero_in(x, y, base_set))
+        })
 }
 
 pub(super) fn is_zero(expr: &Expr) -> bool {

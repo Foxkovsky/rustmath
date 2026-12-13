@@ -11,7 +11,7 @@ use super::system_verify;
 use super::tcb_gates::{
     no_solution_base_set_allowed, no_solution_constant_verdict, quadratic_discriminant_negative_i64,
 };
-use crate::ast::{Answer, BaseSet, Domain, Expr, RelOp, SymbolId, VerifyFailure};
+use crate::ast::{Answer, BaseSet, Domain, Expr, FuncKind, RelOp, SymbolId, VerifyFailure};
 use crate::canon::surd::QuadSurd;
 use crate::num::Rat;
 
@@ -19,14 +19,23 @@ pub(crate) fn check_no_solution(ctx: &VerificationContext<'_>) -> Option<VerifyF
     if matches!(ctx.original_problem, Expr::System(_)) {
         return system_verify::check_system_no_solution(ctx);
     }
-    let residual = eval::equation_residual(ctx.original_problem).ok().flatten();
-    if let Some(value) = residual.as_ref().and_then(eval::constant_of) {
-        return no_solution_constant_verdict(value.is_zero());
-    }
     let claimed = match ctx.answer {
         Some(Answer::NoSolution { base_set }) => Some(*base_set),
         _ => None,
     };
+    let same_base = claimed.is_none_or(|b| b == ctx.active_domain.base_set);
+    if ctx.active_domain.base_set == BaseSet::Complex
+        && eval::contains_real_only_op(ctx.original_problem)
+    {
+        return Some(VerifyFailure::NoSolutionUnproved);
+    }
+    let residual = eval::equation_residual(ctx.original_problem).ok().flatten();
+    if same_base && let Some(value) = residual.as_ref().and_then(eval::constant_of) {
+        return no_solution_constant_verdict(value.is_zero());
+    }
+    if same_base && rational_all_roots_excluded(ctx) {
+        return None;
+    }
     if !no_solution_base_set_allowed(ctx.active_domain.base_set, claimed) {
         return Some(VerifyFailure::NoSolutionUnproved);
     }
@@ -116,6 +125,11 @@ fn empty_numerator(ctx: &VerificationContext<'_>) -> bool {
     let Expr::Rel(RelOp::Eq, left, right) = ctx.original_problem else {
         return false;
     };
+    if ctx.active_domain.base_set == BaseSet::Complex
+        && (eval::contains_real_only_op(left) || eval::contains_real_only_op(right))
+    {
+        return false;
+    }
     let Some(var) = target_symbol(ctx, ctx.original_problem) else {
         return false;
     };
@@ -178,31 +192,200 @@ fn negative_quadratic_discriminant(poly: &eval::Polynomial, var: &SymbolId) -> b
         == Some(core::cmp::Ordering::Less)
 }
 
+/// Proves a rational equation has no solutions over ℝ or ℂ when every root of
+/// its cleared numerator divides a power of its denominator.
+fn rational_all_roots_excluded(ctx: &VerificationContext<'_>) -> bool {
+    let Expr::Rel(RelOp::Eq, left, right) = ctx.original_problem else {
+        return false;
+    };
+    if ctx.active_domain.base_set == BaseSet::Complex
+        && (eval::contains_real_only_op(left) || eval::contains_real_only_op(right))
+    {
+        return false;
+    }
+    let Some(var) = target_symbol(ctx, ctx.original_problem) else {
+        return false;
+    };
+    let Some((mut numer, denom)) = super::rational_eval::univariate_fraction(left, right, &var)
+    else {
+        return false;
+    };
+    if numer.is_zero() || denom.degree().is_none_or(|d| d == 0) {
+        return false;
+    }
+    for _ in 0..=16 {
+        let Ok(gcd) = numer.checked_gcd(&denom) else {
+            return false;
+        };
+        if gcd.degree().is_none_or(|d| d == 0) {
+            break;
+        }
+        let Ok((quot, rem)) = numer.checked_div_rem(&gcd) else {
+            return false;
+        };
+        if !rem.is_zero() {
+            return false;
+        }
+        numer = quot;
+    }
+    numer.degree() == Some(0) && !numer.is_zero()
+}
+
 /// Symbolic identity check reducing every coefficient modulo `Zero` guards.
 pub(crate) fn check_symbolic_identity(
     problem: &Expr,
     domain: &Domain,
     var: &SymbolId,
 ) -> Option<VerifyFailure> {
-    let Some(coeffs) = sym_surd::equation_coeffs(problem, var) else {
-        return Some(VerifyFailure::IdentityUnproved);
-    };
-    let zeros = sym_surd::zero_constraints(domain);
-    let ok = coeffs
-        .values()
-        .all(|poly| poly.is_zero() || zeros.iter().any(|zero| sym_surd::divisible(poly, zero)));
-    if ok {
+    if let Expr::Rel(RelOp::Eq, left, right) = problem
+        && super::log_normal::identity_under(left, right, domain)
+    {
+        return None;
+    }
+    if zero_product_identity(problem, domain) {
+        return None;
+    }
+    if radical_identity(problem, domain, var) {
+        return None;
+    }
+    if identity_by_coefficients(problem, domain, var) {
         None
     } else {
         Some(VerifyFailure::IdentityUnproved)
     }
 }
+
+fn identity_by_coefficients(problem: &Expr, domain: &Domain, var: &SymbolId) -> bool {
+    let Some(coeffs) = sym_surd::equation_coeffs(problem, var) else {
+        return false;
+    };
+    let zeros = sym_surd::zero_constraints(domain);
+    coeffs
+        .values()
+        .all(|poly| poly.is_zero() || zeros.iter().any(|zero| sym_surd::divisible(poly, zero)))
+}
+
+/// True when zero factors collapse the equation to a tautology for all reals.
+fn zero_product_identity(problem: &Expr, domain: &Domain) -> bool {
+    let Expr::Rel(RelOp::Eq, left, right) = problem else {
+        return false;
+    };
+    if domain.base_set == BaseSet::Complex
+        || super::domain_check::check_domain(domain, left, right).is_err()
+        || !super::log_normal::logs_guarded(left, domain, 0)
+        || !super::log_normal::logs_guarded(right, domain, 0)
+    {
+        return false;
+    }
+    let left = super::zero_simplify::normalize(left, domain);
+    let right = super::zero_simplify::normalize(right, domain);
+    left == right || eval::eval_diff_is_zero_in(&left, &right, domain.base_set)
+}
+
+fn sqrt_side<'a>(left: &'a Expr, right: &'a Expr) -> Option<(&'a Expr, &'a Expr)> {
+    let root_radicand = |expr: &'a Expr| match expr {
+        Expr::Func(FuncKind::Sqrt, args) if args.len() == 1 => Some(&args[0]),
+        Expr::Func(FuncKind::Root, args) if args.len() == 2 && args[0] == Expr::int(2) => {
+            Some(&args[1])
+        }
+        _ => None,
+    };
+    if let Some(radicand) = root_radicand(right) {
+        return Some((left, radicand));
+    }
+    root_radicand(left).map(|radicand| (right, radicand))
+}
+
+/// `u = sqrt(v)` is an identity when `u >= 0`, `v >= 0` and `u^2 = v`.
+fn radical_identity(problem: &Expr, domain: &Domain, var: &SymbolId) -> bool {
+    let Expr::Rel(RelOp::Eq, left, right) = problem else {
+        return false;
+    };
+    let Some((side, radicand)) = sqrt_side(left, right) else {
+        return false;
+    };
+    let side = super::zero_simplify::normalize(side, domain);
+    let radicand = super::zero_simplify::normalize(radicand, domain);
+    if !super::zero_simplify::provably_nonnegative(domain, &side)
+        || !super::zero_simplify::provably_nonnegative(domain, &radicand)
+    {
+        return false;
+    }
+    let squared = Expr::rel(RelOp::Eq, Expr::pow(side, Expr::int(2)), radicand);
+    identity_by_coefficients(&squared, domain, var)
+}
+
+/// True when zero-collapsing reduces an equation to a violated nonzero statement.
+fn zero_product_no_solution(problem: &Expr, domain: &Domain) -> bool {
+    let Expr::Rel(RelOp::Eq, left, right) = problem else {
+        return false;
+    };
+    let left = super::zero_simplify::normalize(left, domain);
+    let right = super::zero_simplify::normalize(right, domain);
+    if left == right {
+        return false;
+    }
+    let residual = super::zero_simplify::normalize(
+        &Expr::add(vec![left, Expr::mul(vec![Expr::int(-1), right])]),
+        domain,
+    );
+    if let Some(value) = super::exact_eval::constant_rational(&residual) {
+        return !value.is_zero();
+    }
+    super::zero_simplify::provably_nonzero(domain, &residual)
+}
+
+/// `u = sqrt(v)` has no solution when `u < 0` or `u^2 != v` on the domain.
+fn radical_no_solution(problem: &Expr, domain: &Domain) -> bool {
+    let Expr::Rel(RelOp::Eq, left, right) = problem else {
+        return false;
+    };
+    let Some((side, radicand)) = sqrt_side(left, right) else {
+        return false;
+    };
+    let side = super::zero_simplify::normalize(side, domain);
+    let radicand = super::zero_simplify::normalize(radicand, domain);
+    if super::zero_simplify::provably_negative(domain, &side) {
+        return true;
+    }
+    let gap = super::zero_simplify::normalize(
+        &Expr::add(vec![
+            Expr::pow(side, Expr::int(2)),
+            Expr::mul(vec![Expr::int(-1), radicand]),
+        ]),
+        domain,
+    );
+    super::zero_simplify::provably_nonzero(domain, &gap)
+}
+
+/// True when the two sides have provably opposite signs, so equality is empty.
+fn opposite_sign_no_solution(problem: &Expr, domain: &Domain) -> bool {
+    let Expr::Rel(RelOp::Eq, left, right) = problem else {
+        return false;
+    };
+    let left = super::zero_simplify::normalize(left, domain);
+    let right = super::zero_simplify::normalize(right, domain);
+    (super::zero_simplify::provably_negative(domain, &left)
+        && super::zero_simplify::provably_nonnegative(domain, &right))
+        || (super::zero_simplify::provably_nonnegative(domain, &left)
+            && super::zero_simplify::provably_negative(domain, &right))
+}
+
 /// Symbolic no-solution check for degree-`<= 2` equations.
 pub(crate) fn check_symbolic_no_solution(
     problem: &Expr,
     domain: &Domain,
     var: &SymbolId,
 ) -> Option<VerifyFailure> {
+    if domain.base_set != BaseSet::Real {
+        return Some(VerifyFailure::NoSolutionUnproved);
+    }
+    if zero_product_no_solution(problem, domain)
+        || radical_no_solution(problem, domain)
+        || opposite_sign_no_solution(problem, domain)
+    {
+        return None;
+    }
     let Some(coeffs) = sym_surd::equation_coeffs(problem, var) else {
         return Some(VerifyFailure::NoSolutionUnproved);
     };
@@ -214,16 +397,24 @@ pub(crate) fn check_symbolic_no_solution(
         .map(|(degree, _)| *degree)
         .unwrap_or(0);
     match effective {
-        0 => match sym_surd::sign_of(domain, &sym_surd::coeff(&coeffs, 0)) {
-            Some(Sign::Zero) | None => Some(VerifyFailure::NoSolutionUnproved),
-            Some(_) => None,
-        },
+        0 => {
+            if sym_surd::nonzero(domain, &sym_surd::coeff(&coeffs, 0)) {
+                None
+            } else {
+                Some(VerifyFailure::NoSolutionUnproved)
+            }
+        }
         1 => {
             let leading = sym_surd::coeff(&coeffs, 1);
+            let constant = sym_surd::coeff(&coeffs, 0);
             if sym_surd::nonzero(domain, &leading) {
-                Some(VerifyFailure::NoSolutionUnproved)
+                if linear_root_hits_pole(domain, var, &leading, &constant, &zeros) {
+                    None
+                } else {
+                    Some(VerifyFailure::NoSolutionUnproved)
+                }
             } else {
-                match sym_surd::sign_of(domain, &sym_surd::coeff(&coeffs, 0)) {
+                match sym_surd::sign_of(domain, &constant) {
                     Some(Sign::Zero) | None => Some(VerifyFailure::NoSolutionUnproved),
                     Some(_) => None,
                 }
@@ -243,6 +434,32 @@ pub(crate) fn check_symbolic_no_solution(
         }
         _ => Some(VerifyFailure::NoSolutionUnproved),
     }
+}
+
+fn linear_root_hits_pole(
+    domain: &Domain,
+    var: &SymbolId,
+    leading: &crate::poly::multivar::MultiPoly,
+    constant: &crate::poly::multivar::MultiPoly,
+    zeros: &[crate::poly::multivar::MultiPoly],
+) -> bool {
+    let root = Expr::mul(vec![
+        Expr::int(-1),
+        constant.to_expr(),
+        Expr::pow(leading.to_expr(), Expr::int(-1)),
+    ]);
+    domain.constraints.iter().any(|constraint| {
+        let crate::ast::Constraint::NonZero(guard) = constraint else {
+            return false;
+        };
+        if !guard.free_symbols().contains(var) {
+            return false;
+        }
+        let substituted = super::domain_check::substitute_expr(guard, var, &root);
+        sym_surd::sym_expr(&substituted).is_some_and(|value| {
+            sym_surd::nonzero(domain, value.den()) && value.is_zero_mod(zeros).unwrap_or(false)
+        })
+    })
 }
 
 fn zero_mod(

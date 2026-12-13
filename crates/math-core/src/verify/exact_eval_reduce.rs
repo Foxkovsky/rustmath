@@ -18,28 +18,31 @@ pub(crate) fn reduction(expr: &Expr) -> Option<Expr> {
     match expr {
         Expr::Pow(base, exponent) => power_reduction(base, exponent),
         Expr::Add(items) => super::exact_eval_power::log_sum_reduction(items),
+        Expr::Mul(items) => super::exact_eval_root::sqrt_square_product(items)
+            .or_else(|| super::power_product::power_product_reduction(items)),
         Expr::Func(kind, args) => match kind {
             FuncKind::Ln => ln_reduction(args),
             FuncKind::Log10 => log10_reduction(args),
             FuncKind::Log => log_reduction(args),
             FuncKind::Abs => abs_reduction(args),
             FuncKind::Root => super::exact_eval_root::root_reduction(args),
+            FuncKind::Sqrt => super::exact_eval_root::sqrt_reduction(args),
             FuncKind::Mixed => Expr::mixed_to_sum(args),
             FuncKind::Percent => percent_reduction(args),
-            FuncKind::Gcd => gcd_reduction(args),
-            FuncKind::Lcm => lcm_reduction(args),
-            FuncKind::Mod => mod_reduction(args),
-            _ => None,
+            FuncKind::Gcd => super::exact_eval_int::gcd_reduction(args),
+            FuncKind::Lcm => super::exact_eval_int::lcm_reduction(args),
+            FuncKind::Mod => super::exact_eval_int::mod_reduction(args),
+            _ => super::exact_eval_trig::origin_reduction(*kind, args),
         },
         _ => None,
     }
 }
 
 pub(crate) fn power_reduction(base: &Expr, exponent: &Expr) -> Option<Expr> {
-    if let Some(one) = super::exact_eval_power::unit_base_power_reduction(base, exponent) {
-        return Some(one);
-    }
-    if let Some(reduced) = super::exact_eval_root::power_root_or_zero_reduction(base, exponent) {
+    if let Some(reduced) = super::exact_eval_power::unit_base_power_reduction(base, exponent)
+        .or_else(|| super::exact_eval_root::power_root_or_zero_reduction(base, exponent))
+        .or_else(|| super::power_product::nested_power_reduction(base, exponent))
+    {
         return Some(reduced);
     }
     if let Some(simplified) = simplify_arg(exponent) {
@@ -48,17 +51,30 @@ pub(crate) fn power_reduction(base: &Expr, exponent: &Expr) -> Option<Expr> {
     if base == &Expr::Const(MathConst::E)
         && let Expr::Func(FuncKind::Ln, args) = exponent
         && let [argument] = args.as_slice()
+        && valid_log_reduction_arg(argument)
+    {
+        return Some(argument.clone());
+    }
+    if base == &Expr::Const(MathConst::E)
+        && let Expr::Add(items) = exponent
+        && let Some(Expr::Func(FuncKind::Ln, args)) =
+            super::exact_eval_power::log_sum_reduction(items)
+        && let [argument] = args.as_slice()
+        && valid_log_reduction_arg(argument)
     {
         return Some(argument.clone());
     }
     if matches!(base, Expr::Int(value) if *value == Int::from_u64(10))
         && let Expr::Func(FuncKind::Log10, args) = exponent
         && let [argument] = args.as_slice()
+        && valid_log_reduction_arg(argument)
     {
         return Some(argument.clone());
     }
     if let Expr::Func(FuncKind::Log, args) = exponent
         && let [argument, log_base] = args.as_slice()
+        && super::exact_eval::valid_exp_base(log_base)
+        && valid_log_reduction_arg(argument)
     {
         if log_base == base {
             return Some(argument.clone());
@@ -66,6 +82,9 @@ pub(crate) fn power_reduction(base: &Expr, exponent: &Expr) -> Option<Expr> {
         if let Some(power) = super::exact_eval_power::exact_base_power(base, log_base) {
             return Some(Expr::pow(argument.clone(), Expr::int(power)));
         }
+    }
+    if let Some(reduced) = super::exact_eval_power::free_log_power_reduction(base, exponent) {
+        return Some(reduced);
     }
     if let Some(reduced) = super::exact_eval_power::scaled_log_power_reduction(base, exponent) {
         return Some(reduced);
@@ -88,15 +107,30 @@ fn int_power_reduction(base: &Expr, power: i64) -> Option<Expr> {
         return Some(Expr::int(1));
     }
     match base {
+        Expr::Func(FuncKind::Abs, args)
+            if args.len() == 1 && power > 0 && power % 2 == 0 && !contains_imaginary(&args[0]) =>
+        {
+            Some(Expr::pow(args[0].clone(), Expr::int(power)))
+        }
         Expr::Func(FuncKind::Root, args) if args.len() == 2 => {
             let degree = as_int(&args[0]).and_then(Int::to_i64)?;
-            (degree == power).then(|| args[1].clone())
+            let valid_rad = degree % 2 != 0
+                || !args[1].free_symbols().is_empty()
+                || is_provably_non_negative_const(&args[1]);
+            (degree >= 2 && degree == power && valid_rad).then(|| args[1].clone())
         }
-        Expr::Func(FuncKind::Sqrt, args) if args.len() == 1 => {
-            if power == 2 {
-                return Some(args[0].clone());
-            }
-            (power > 0 && power % 2 == 0).then(|| Expr::pow(args[0].clone(), Expr::int(power / 2)))
+        Expr::Func(FuncKind::Sqrt, args)
+            if args.len() == 1
+                && power > 0
+                && power % 2 == 0
+                && (!args[0].free_symbols().is_empty()
+                    || is_provably_non_negative_const(&args[0])) =>
+        {
+            Some(if power == 2 {
+                args[0].clone()
+            } else {
+                Expr::pow(args[0].clone(), Expr::int(power / 2))
+            })
         }
         Expr::Mul(items)
             if (2..=8).contains(&power)
@@ -113,6 +147,17 @@ fn int_power_reduction(base: &Expr, power: i64) -> Option<Expr> {
         }
         _ => None,
     }
+}
+
+fn valid_log_reduction_arg(arg: &Expr) -> bool {
+    !arg.free_symbols().is_empty()
+        || super::exact_eval::constant_expr_value(arg)
+            .is_some_and(|v| v.sign_real().ok() == Some(core::cmp::Ordering::Greater))
+        || super::exact_eval::is_provably_positive_const(arg)
+}
+
+fn contains_imaginary(expr: &Expr) -> bool {
+    matches!(expr, Expr::Const(MathConst::I)) || expr.any_child(contains_imaginary)
 }
 
 fn simplify_arg(argument: &Expr) -> Option<Expr> {
@@ -254,17 +299,20 @@ pub(crate) fn is_provably_positive_const(expr: &Expr) -> bool {
 }
 
 fn is_positive_atom(expr: &Expr) -> bool {
-    if is_positive_arg(expr) {
-        return true;
-    }
-    match expr {
-        Expr::Pow(base, exponent) => {
-            valid_exp_base(base)
-                && exponent.free_symbols().is_empty()
-                && constant_expr_value(exponent).is_some()
+    is_positive_arg(expr)
+        || match expr {
+            Expr::Const(MathConst::Pi) => true,
+            Expr::Func(FuncKind::Factorial, args) if args.len() == 1 => {
+                as_int(&args[0]).is_some_and(|v| !v.is_negative())
+            }
+            Expr::Mul(items) if !items.is_empty() => items.iter().all(is_positive_atom),
+            Expr::Pow(base, exp) => {
+                valid_exp_base(base)
+                    && exp.free_symbols().is_empty()
+                    && constant_expr_value(exp).is_some()
+            }
+            _ => false,
         }
-        _ => false,
-    }
 }
 fn constant_atom(expr: &Expr) -> Option<Expr> {
     expr.free_symbols()
@@ -410,67 +458,17 @@ fn log_reduction(args: &[Expr]) -> Option<Expr> {
 }
 
 fn percent_reduction(args: &[Expr]) -> Option<Expr> {
-    let [argument] = args else {
-        return None;
-    };
+    let [argument] = args else { return None };
     Some(Expr::mul(vec![
         argument.clone(),
         Expr::pow(Expr::int(100), Expr::int(-1)),
     ]))
 }
 
-fn int_pair(args: &[Expr]) -> Option<(Int, Int)> {
-    let [left, right] = args else {
-        return None;
-    };
-    Some((signed_int(left)?, signed_int(right)?))
-}
-
-/// Reads a signed integer literal or a product of literals.
-fn signed_int(expr: &Expr) -> Option<Int> {
-    match expr {
-        Expr::Int(value) => Some(value.clone()),
-        Expr::Rat(value) if value.is_integer() => Some(value.numer()),
-        Expr::Mul(items) => items.iter().try_fold(Int::one(), |total, item| {
-            total.checked_mul(&signed_int(item)?).ok()
-        }),
-        _ => None,
-    }
-}
-
-fn gcd_reduction(args: &[Expr]) -> Option<Expr> {
-    let (left, right) = int_pair(args)?;
-    (!left.is_zero() || !right.is_zero()).then(|| Expr::Int(left.gcd(&right)))
-}
-
-fn lcm_reduction(args: &[Expr]) -> Option<Expr> {
-    let (left, right) = int_pair(args)?;
-    if left.is_zero() || right.is_zero() {
-        return None;
-    }
-    let divisor = left.gcd(&right);
-    let product = left.abs().checked_mul(&right.abs()).ok()?;
-    product
-        .checked_div_exact(&divisor)
-        .ok()
-        .flatten()
-        .map(Expr::Int)
-}
-
-fn mod_reduction(args: &[Expr]) -> Option<Expr> {
-    let (dividend, divisor) = int_pair(args)?;
-    divisor
-        .is_positive()
-        .then(|| dividend.checked_rem_euclid(&divisor).ok())
-        .flatten()
-        .map(Expr::Int)
-}
-
 fn abs_reduction(args: &[Expr]) -> Option<Expr> {
-    let [argument] = args else {
-        return None;
-    };
-    if let Expr::Pow(_, exponent) = argument
+    let [argument] = args else { return None };
+    if let Expr::Pow(base, exponent) = argument
+        && !contains_imaginary(base)
         && let Some(power) = as_int(exponent)
         && power.is_positive()
         && power.to_i64().is_some_and(|value| value % 2 == 0)

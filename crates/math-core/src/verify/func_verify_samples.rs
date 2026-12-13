@@ -263,3 +263,120 @@ fn fixed_rat(sample: i64) -> Option<Rat> {
         .checked_div(&Rat::from_i64(fixed_eval::SCALE))
         .ok()
 }
+
+/// Checks `x`- and `y`-intercepts, ensuring every claimed intercept lies inside the domain.
+pub(super) fn check_intercepts(
+    function: &Expr,
+    var: &SymbolId,
+    analysis: &crate::ast::FunctionAnalysis,
+) -> Result<(), VerifyFailure> {
+    for intercept in &analysis.x_intercepts {
+        if !super::func_verify::point_in_domain(&analysis.domain, var, intercept)
+            || !super::func_verify::value_is(function, var, intercept, &Expr::int(0))
+        {
+            return Err(VerifyFailure::FunctionAnalysisMismatch);
+        }
+    }
+    let mut intrinsic_req = std::collections::BTreeSet::new();
+    super::domain_check::collect_required(function, crate::ast::BaseSet::Real, &mut intrinsic_req);
+    let intrinsic = crate::ast::Domain {
+        base_set: crate::ast::BaseSet::Real,
+        constraints: intrinsic_req,
+    };
+    if point_violates_domain(&intrinsic, var, &Expr::int(0)) {
+        return analysis
+            .y_intercept
+            .is_none()
+            .then_some(())
+            .ok_or(VerifyFailure::FunctionAnalysisMismatch);
+    }
+    if !super::func_verify::point_in_domain(&intrinsic, var, &Expr::int(0)) {
+        return Err(VerifyFailure::FunctionAnalysisMismatch);
+    }
+    let at_zero = super::domain_check::substitute_expr(function, var, &Expr::int(0));
+    let value = super::eval::constant_value(&at_zero);
+    match (analysis.y_intercept.as_ref(), value) {
+        (Some(claimed), Some(actual)) => {
+            if super::eval::constant_value(claimed) != Some(actual) {
+                return Err(VerifyFailure::FunctionAnalysisMismatch);
+            }
+        }
+        (None, None) => {}
+        _ => return Err(VerifyFailure::FunctionAnalysisMismatch),
+    }
+    Ok(())
+}
+
+fn point_violates_domain(domain: &crate::ast::Domain, var: &SymbolId, point: &Expr) -> bool {
+    use core::cmp::Ordering;
+    domain.constraints.iter().any(|constraint| {
+        let inner = match constraint {
+            crate::ast::Constraint::NonZero(e)
+            | crate::ast::Constraint::Positive(e)
+            | crate::ast::Constraint::NonNegative(e)
+            | crate::ast::Constraint::Negative(e)
+            | crate::ast::Constraint::Zero(e) => e,
+        };
+        let sign = super::func_verify::exact_sign(&super::domain_check::substitute_expr(
+            inner, var, point,
+        ));
+        match constraint {
+            crate::ast::Constraint::NonZero(_) => sign == Some(Ordering::Equal),
+            crate::ast::Constraint::Positive(_) => {
+                matches!(sign, Some(Ordering::Less | Ordering::Equal))
+            }
+            crate::ast::Constraint::NonNegative(_) => sign == Some(Ordering::Less),
+            crate::ast::Constraint::Negative(_) => {
+                matches!(sign, Some(Ordering::Greater | Ordering::Equal))
+            }
+            crate::ast::Constraint::Zero(_) => {
+                matches!(sign, Some(Ordering::Less | Ordering::Greater))
+            }
+        }
+    })
+}
+
+/// Verifies inflection points via domain membership, `f''(p) = 0`, and odd-order sign change.
+pub(super) fn check_inflections(
+    domain: &crate::ast::Domain,
+    function: &Expr,
+    second: &Expr,
+    var: &SymbolId,
+    points: &[Expr],
+) -> Result<(), VerifyFailure> {
+    use core::cmp::Ordering;
+    for point in points {
+        if !super::func_verify::point_in_domain(domain, var, point)
+            || super::func_verify::is_abs_corner(function, var, point, 0)
+            || !super::func_verify::value_is(second, var, point, &Expr::int(0))
+        {
+            return Err(VerifyFailure::FunctionAnalysisMismatch);
+        }
+        let mut deriv = second.clone();
+        let mut proved = false;
+        for step in 1..=4 {
+            let Ok(next) = super::diff::differentiate(&deriv, var) else {
+                break;
+            };
+            deriv = next;
+            let at = super::domain_check::substitute_expr(&deriv, var, point);
+            match super::m4_support::sign_of(&at) {
+                Some(Ordering::Greater | Ordering::Less) => {
+                    proved = step % 2 == 1;
+                    break;
+                }
+                Some(Ordering::Equal) => {}
+                None => {
+                    if super::domain_filter_log_ext::is_interval_nonzero(&at) {
+                        proved = step % 2 == 1;
+                    }
+                    break;
+                }
+            }
+        }
+        if !proved {
+            return Err(VerifyFailure::FunctionAnalysisMismatch);
+        }
+    }
+    Ok(())
+}

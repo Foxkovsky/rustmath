@@ -10,6 +10,7 @@ use std::collections::BTreeSet;
 
 use crate::ast::{BaseSet, Constraint, Domain, Expr, FuncKind, MathConst, VerifyFailure};
 use crate::num::Int;
+use crate::poly::multivar;
 
 use super::domain_check;
 use super::{eval, exact_eval};
@@ -99,7 +100,24 @@ fn implies_nonzero(active: &Domain, expr: &Expr, depth: usize) -> bool {
     {
         return true;
     }
-    constant_nonzero(expr)
+    let real_like = matches!(active.base_set, BaseSet::Real | BaseSet::Integer);
+    (real_like && (matrix_provably_nonzero(expr) || multivar::provably_nonzero(expr)))
+        || constant_nonzero(expr)
+}
+
+/// Proves `A != 0` for a matrix whose determinant is provably nonzero.
+fn matrix_provably_nonzero(expr: &Expr) -> bool {
+    let Expr::Matrix(rows) = expr else {
+        return false;
+    };
+    let Ok(matrix) = super::matrix_verify_core::validate(rows) else {
+        return false;
+    };
+    if matrix.is_empty() || matrix.len() != matrix[0].len() {
+        return false;
+    }
+    super::matrix_verify::determinant(&matrix)
+        .is_some_and(|value| multivar::provably_nonzero(&value))
 }
 
 /// Proves `P(x) != 0` when `P` divides a guarded polynomial (`A*B != 0 => A != 0`)
@@ -339,6 +357,9 @@ fn implies_nonnegative(active: &Domain, expr: &Expr, depth: usize) -> bool {
         return true;
     }
     if constant_nonnegative(expr) || is_square(expr) {
+        return true;
+    }
+    if multivar::provably_nonnegative(expr) {
         return true;
     }
     match expr {

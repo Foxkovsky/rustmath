@@ -28,7 +28,9 @@ pub(super) fn verify(
     let (reports, mut cross_failures) =
         obligations::verify_steps_at_depth(&subctx, &proof.steps, depth + 1);
     failures.append(&mut cross_failures);
-    if let Some(failure) = super::super::solution::check_answer(&proof.steps, &proof.answer) {
+    if let Some(failure) =
+        super::super::solution::check_answer(&proof.steps, &proof.answer, proof.domain.base_set)
+    {
         failures.push(failure);
     }
     if let Some(failure) = super::super::solution::implication_closure(&proof.problem, &proof.steps)

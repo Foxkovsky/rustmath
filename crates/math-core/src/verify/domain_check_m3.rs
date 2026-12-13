@@ -161,7 +161,12 @@ pub(super) fn collect_m4(expr: &Expr, base_set: BaseSet, out: &mut BTreeSet<Cons
             upper,
         } => {
             let mut inner = BTreeSet::new();
-            super::domain_check::collect_required(body, base_set, &mut inner);
+            super::domain_check::collect_required_with_int_var(
+                body,
+                base_set,
+                Some(var),
+                &mut inner,
+            );
             for constraint in inner {
                 if !constraint_expr(&constraint).free_symbols().contains(var) {
                     out.insert(constraint);

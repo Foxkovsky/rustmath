@@ -102,9 +102,15 @@ fn finite_direct(ctx: &super::obligations::VerificationContext<'_>, step: &Step)
     if span > MAX_FINITE_SUM_DIRECT {
         return Err(VerifyFailure::BudgetExceeded("finite_sum_direct"));
     }
-    let terms: Vec<Expr> = (lower..=upper)
-        .map(|k| substitute_expr(&parts.body, &parts.var, &Expr::int(k)))
-        .collect();
+    let real = crate::ast::Domain::real();
+    let mut terms = Vec::new();
+    for k in lower..=upper {
+        let term = substitute_expr(&parts.body, &parts.var, &Expr::int(k));
+        if super::domain_check::check_domain(&real, &term, &Expr::int(0)).is_err() {
+            return Err(VerifyFailure::SeriesMismatch);
+        }
+        terms.push(term);
+    }
     let total = super::sum_step::add_terms_flat(terms).unwrap_or_else(|| Expr::int(0));
     if super::series_sums::same_with_const_sqrts(&total, &claimed(ctx, step, None)) {
         Ok(Confidence::Proved)
@@ -126,10 +132,21 @@ fn telescoping(ctx: &super::obligations::VerificationContext<'_>, step: &Step) -
             Err(VerifyFailure::SeriesMismatch)
         };
     }
-    let index = match &parts.upper {
-        Expr::Symbol(name) => name.clone(),
-        _ => parts.var.clone(),
+    if let Some(lower) = int_value(&parts.lower)
+        && super::series_classical_sums::body_has_pole_from(&parts.body, &parts.var, lower)
+    {
+        return Err(VerifyFailure::SeriesMismatch);
+    }
+    let Expr::Symbol(index) = &parts.upper else {
+        return Err(VerifyFailure::SeriesMismatch);
     };
+    if index == &parts.var
+        || parts.body.free_symbols().contains(index)
+        || parts.lower.free_symbols().contains(index)
+    {
+        return Err(VerifyFailure::SeriesMismatch);
+    }
+    let index = index.clone();
     let body_at_index = substitute_expr(&parts.body, &parts.var, &Expr::Symbol(index.clone()));
     let previous = Expr::add(vec![
         Expr::Symbol(index.clone()),
@@ -188,6 +205,9 @@ pub(super) fn constant_ratio(body: &Expr, var: &SymbolId, sample: &Expr) -> Opti
 }
 
 pub(super) fn geometric_ratio(body: &Expr, var: &SymbolId) -> Option<Expr> {
+    if super::m4_support::is_zero(body) {
+        return None;
+    }
     if !body.free_symbols().contains(var) {
         return Some(Expr::int(1));
     }
@@ -243,6 +263,9 @@ pub(super) fn linear_slope(expr: &Expr, var: &SymbolId) -> Option<crate::num::Ra
                     slope = slope.checked_mul(&m4_support::rat_value(item)?).ok()?;
                 }
             }
+            if !seen {
+                return Some(crate::num::Rat::zero());
+            }
             Some(slope)
         }
         _ => None,
@@ -272,6 +295,11 @@ fn geometric_sum(
     let a0 = substitute_expr(&parts.body, &parts.var, &parts.lower);
     let value = claimed(ctx, step, series);
     if parts.upper.is_pos_infinity() {
+        if let Some(lower) = int_value(&parts.lower)
+            && super::series_classical_sums::body_has_pole_from(&parts.body, &parts.var, lower)
+        {
+            return Err(VerifyFailure::SeriesMismatch);
+        }
         if !matches!(sign_of(&one_minus_square(&r)), Some(Ordering::Greater)) {
             return Err(VerifyFailure::SeriesMismatch);
         }
@@ -288,29 +316,50 @@ fn geometric_sum(
     let (Some(lower), Some(upper)) = (int_value(&parts.lower), int_value(&parts.upper)) else {
         return Err(VerifyFailure::SeriesMismatch);
     };
-    if upper < lower {
+    finite_geometric_sum(&parts, lower, upper, &a0, &r, &value)
+}
+
+fn finite_geometric_sum(
+    parts: &SumParts,
+    lower: i64,
+    upper: i64,
+    a0: &Expr,
+    r: &Expr,
+    value: &Expr,
+) -> Check {
+    if upper < lower
+        || super::series_classical_sums::body_has_pole_on(
+            &parts.body,
+            &parts.var,
+            lower,
+            Some(upper),
+        )
+    {
         return Err(VerifyFailure::SeriesMismatch);
     }
     let count = upper
         .checked_sub(lower)
         .and_then(|span| span.checked_add(1))
         .ok_or(VerifyFailure::BudgetExceeded("sum_direct_budget"))?;
-    let expected = if sign_of(&r) == Some(Ordering::Equal) {
-        Expr::mul(vec![Expr::int(count), a0])
+    let expected = if same(r, &Expr::int(1)) {
+        Expr::mul(vec![Expr::int(count), a0.clone()])
     } else {
         Expr::mul(vec![
-            a0,
+            a0.clone(),
             Expr::add(vec![
                 Expr::int(1),
                 Expr::mul(vec![Expr::int(-1), Expr::pow(r.clone(), Expr::int(count))]),
             ]),
             Expr::pow(
-                Expr::add(vec![Expr::int(1), Expr::mul(vec![Expr::int(-1), r])]),
+                Expr::add(vec![
+                    Expr::int(1),
+                    Expr::mul(vec![Expr::int(-1), r.clone()]),
+                ]),
                 Expr::int(-1),
             ),
         ])
     };
-    if same(&expected, &value) {
+    if same(&expected, value) {
         Ok(Confidence::Proved)
     } else {
         Err(VerifyFailure::SeriesMismatch)

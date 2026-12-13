@@ -315,3 +315,47 @@ fn flip_op(op: RelOp) -> RelOp {
         other => other,
     }
 }
+
+/// Rewrites `c*F op r` as `F op' r/c` for a negative rational `c`.
+///
+/// Exact and domain-preserving: division by a nonzero constant needs no guard.
+pub(super) fn normalize_negative_scale(problem: &Expr) -> Option<Expr> {
+    let (op, left, right) = rel_parts(problem)?;
+    let (coefficient, rest) = split_negative_scale(left)?;
+    let inverse = Rat::one().checked_div(&coefficient).ok()?;
+    let scaled = if let Some(value) = exact_eval::constant_rational(right) {
+        let product = value.checked_mul(&inverse).ok()?;
+        if product.is_integer() {
+            Expr::Int(product.numer())
+        } else {
+            Expr::Rat(product)
+        }
+    } else {
+        Expr::mul(vec![Expr::Rat(inverse), right.clone()])
+    };
+    Some(Expr::rel(flip_op(op), rest, scaled))
+}
+
+fn split_negative_scale(expr: &Expr) -> Option<(Rat, Expr)> {
+    let Expr::Mul(factors) = expr else {
+        return None;
+    };
+    let mut coefficient = Rat::one();
+    let mut rest = Vec::new();
+    for factor in factors {
+        if let Some(value) = exact_eval::constant_rational(factor) {
+            coefficient = coefficient.checked_mul(&value).ok()?;
+        } else {
+            rest.push(factor.clone());
+        }
+    }
+    if !coefficient.is_negative() || rest.is_empty() {
+        return None;
+    }
+    let rest = if rest.len() == 1 {
+        rest.remove(0)
+    } else {
+        Expr::mul(rest)
+    };
+    Some((coefficient, rest))
+}

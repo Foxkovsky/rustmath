@@ -180,7 +180,7 @@ fn higher_degree_roots(poly: &UniPoly) -> Option<Vec<QuadSurd>> {
     }
     let deriv = poly.derivative().ok()?;
     let gcd = poly.checked_gcd(&deriv).ok()?;
-    let (mut sqfree, _) = poly.checked_div_rem(&gcd).ok()?;
+    let (sqfree, _) = poly.checked_div_rem(&gcd).ok()?;
     if sqfree.degree()? <= 2 {
         return roots_of(&sqfree);
     }
@@ -189,19 +189,94 @@ fn higher_degree_roots(poly: &UniPoly) -> Option<Vec<QuadSurd>> {
     } else {
         Vec::new()
     };
-    for root in &found {
-        if root.b().is_zero() {
-            let linear = UniPoly::from_coeffs(vec![root.a().neg_val(), Rat::one()]).ok()?;
-            while let Ok((quot, rem)) = sqfree.checked_div_rem(&linear)
-                && rem.is_zero()
-            {
-                sqfree = quot;
+    // Pull out rational roots so a cubic such as (x-1)(x^2-2) stays exact.
+    let mut remaining = sqfree;
+    loop {
+        if let 0..=2 = remaining.degree()? {
+            found.extend(roots_of(&remaining)?);
+            break;
+        }
+        let Some(root) = rational_root(&remaining) else {
+            break;
+        };
+        let linear = UniPoly::from_coeffs(vec![root.neg_val(), Rat::one()]).ok()?;
+        let (quotient, remainder) = remaining.checked_div_rem(&linear).ok()?;
+        if !remainder.is_zero() {
+            break;
+        }
+        found.push(QuadSurd::from_rat(&root));
+        remaining = quotient;
+    }
+    if remaining.degree().is_some_and(|degree| degree > 2)
+        && sturm::real_root_count(&remaining).ok()? != 0
+    {
+        return None;
+    }
+    Some(unique_roots(found))
+}
+
+/// Finds one rational root by the rational-root theorem, if it is cheap.
+fn rational_root(poly: &UniPoly) -> Option<Rat> {
+    let (_, coeffs) = poly.primitive_int_coeffs().ok()?;
+    let constant = coeffs.first()?;
+    let leading = coeffs.last()?;
+    if constant.is_zero() {
+        return Some(Rat::zero());
+    }
+    // shortcut: only small constant/leading terms are enumerated, otherwise fail closed.
+    let limit = 1_000_000i64;
+    let constant = constant
+        .abs()
+        .to_i64()
+        .filter(|v| (1..=limit).contains(v))?;
+    let leading = leading.abs().to_i64().filter(|v| (1..=limit).contains(v))?;
+    let constant = u64::try_from(constant).ok()?;
+    let leading = u64::try_from(leading).ok()?;
+    let mut budget = 2_048usize;
+    for denominator in divisors(leading) {
+        for numerator in divisors(constant) {
+            for sign in [1i64, -1] {
+                if budget == 0 {
+                    return None;
+                }
+                budget -= 1;
+                let numer = sign.checked_mul(i64::try_from(numerator).ok()?)?;
+                let candidate = Rat::new(
+                    Int::from_i64(numer),
+                    Int::from_i64(i64::try_from(denominator).ok()?),
+                )
+                .ok()?;
+                if poly.eval_rat(&candidate).ok()?.is_zero() {
+                    return Some(candidate);
+                }
             }
         }
     }
-    if sqfree.degree().is_some_and(|d| d <= 2) {
-        found.extend(roots_of(&sqfree)?);
-        return Some(found);
+    None
+}
+
+fn divisors(value: u64) -> Vec<u64> {
+    let mut out = Vec::new();
+    let mut candidate = 1u64;
+    while candidate * candidate <= value {
+        if value.is_multiple_of(candidate) {
+            out.push(candidate);
+            let paired = value / candidate;
+            if paired != candidate {
+                out.push(paired);
+            }
+        }
+        candidate += 1;
     }
-    (sturm::real_root_count(&sqfree).ok()? == 0).then_some(found)
+    out
+}
+
+fn unique_roots(roots: Vec<QuadSurd>) -> Vec<QuadSurd> {
+    let mut unique = Vec::with_capacity(roots.len());
+    for root in roots {
+        if !unique.contains(&root) {
+            unique.push(root);
+        }
+    }
+    unique
 }

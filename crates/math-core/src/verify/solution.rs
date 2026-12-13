@@ -28,7 +28,7 @@ pub fn verify(solution: &Solution) -> Report {
     let (step_reports, mut cross_step_failures) = verify_steps(&context, &solution.steps);
     let mut branch_reports = Vec::new();
     let extra = [
-        check_answer(&solution.steps, &solution.answer),
+        check_answer(&solution.steps, &solution.answer, solution.domain.base_set),
         super::ode_step_linear::missing_singular_failure(solution),
     ];
     cross_step_failures.extend(extra.into_iter().flatten());
@@ -111,21 +111,32 @@ pub(crate) fn verify_steps_at_depth(
         reports.push(report);
     }
     let mut failures = Vec::new();
+    let step_eq = |a: &Expr, b: &Expr| {
+        if ctx.active_domain.base_set == crate::ast::BaseSet::Complex {
+            eval::eval_diff_is_zero_in(a, b, crate::ast::BaseSet::Complex)
+        } else {
+            chain_equiv(a, b) || super::log_normal::identity_under(a, b, ctx.active_domain)
+        }
+    };
     for (index, pair) in steps.windows(2).enumerate() {
-        if !chain_equiv(&pair[0].after, &pair[1].before) {
+        if !step_eq(&pair[0].after, &pair[1].before) {
             failures.push(VerifyFailure::StepChainBroken { index: index + 1 });
         }
     }
     if steps
         .first()
-        .is_some_and(|first| !chain_equiv(&first.before, ctx.original_problem))
+        .is_some_and(|first| !step_eq(&first.before, ctx.original_problem))
     {
         failures.push(VerifyFailure::StepChainBroken { index: 0 });
     }
     (reports, failures)
 }
 #[allow(clippy::too_many_lines)]
-pub(crate) fn check_answer(steps: &[Step], answer: &Answer) -> Option<VerifyFailure> {
+pub(crate) fn check_answer(
+    steps: &[Step],
+    answer: &Answer,
+    base_set: crate::ast::BaseSet,
+) -> Option<VerifyFailure> {
     let Some(last) = steps.last().filter(|step| is_answer_step(step)) else {
         return Some(VerifyFailure::NonZeroResidual);
     };
@@ -133,7 +144,7 @@ pub(crate) fn check_answer(steps: &[Step], answer: &Answer) -> Option<VerifyFail
         Obligation::ComplexIdentity { .. }
         | Obligation::CombinatoricsCheck
         | Obligation::MatrixCheck { .. } => {
-            super::matrix_verify::check_m4_answer(&last.obligation, answer, &last.after)
+            super::matrix_verify::check_m4_answer(&last.obligation, answer, &last.after, base_set)
         }
         Obligation::MatrixDecompCheck { .. } => match answer {
             Answer::Expr(value) if value == &last.after => None,
@@ -141,13 +152,16 @@ pub(crate) fn check_answer(steps: &[Step], answer: &Answer) -> Option<VerifyFail
         },
         Obligation::SeriesCheck { kind } => check_series_answer(kind, answer, &last.after),
         Obligation::ExprIdentity | Obligation::TrigIdentity | Obligation::NumberTheoryCheck => {
-            match answer {
-                Answer::Expr(value)
-                    if eval::equivalent(value, &last.after)
-                        || super::trig_equiv::equivalent(value, &last.after) =>
-                {
-                    None
+            let eq = |value: &Expr| {
+                if base_set == crate::ast::BaseSet::Complex {
+                    eval::eval_diff_is_zero_in(value, &last.after, base_set)
+                } else {
+                    eval::equivalent(value, &last.after)
+                        || super::trig_equiv::equivalent(value, &last.after)
                 }
+            };
+            match answer {
+                Answer::Expr(value) if eq(value) => None,
                 _ => Some(VerifyFailure::NonZeroResidual),
             }
         }
@@ -324,7 +338,12 @@ pub(crate) fn check_identity(ctx: &VerificationContext<'_>) -> Option<VerifyFail
     let Expr::Rel(RelOp::Eq, left, right) = ctx.original_problem else {
         return Some(VerifyFailure::IdentityUnproved);
     };
-    if eval::eval_diff_is_zero(left, right) {
+    if super::domain_check::check_domain(ctx.active_domain, left, right).is_err() {
+        return Some(VerifyFailure::IdentityUnproved);
+    }
+    if eval::eval_diff_is_zero_in(left, right, ctx.active_domain.base_set)
+        || super::log_normal::identity_under(left, right, ctx.active_domain)
+    {
         return None;
     }
     let Some(var) = target_symbol(ctx, ctx.original_problem) else {

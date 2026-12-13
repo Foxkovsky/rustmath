@@ -12,27 +12,33 @@ use super::exact_eval::{as_rat, constant_expr_value};
 pub(crate) fn unit_base_power_reduction(base: &Expr, exponent: &Expr) -> Option<Expr> {
     let base_is_one =
         matches!(base, Expr::Int(v) if v.is_one()) || matches!(base, Expr::Rat(v) if v.is_one());
-    if base_is_one && is_finite_real_const(exponent, 0) {
+    if base_is_one && is_finite_real_const(exponent, true, 0) {
         return Some(Expr::int(1));
     }
     let base_is_zero =
         matches!(base, Expr::Int(v) if v.is_zero()) || matches!(base, Expr::Rat(v) if v.is_zero());
-    (base_is_zero && is_positive_const(exponent, 0)).then(|| Expr::int(0))
+    (base_is_zero && (is_positive_const(exponent, 0) || is_pos_infinity(exponent)))
+        .then(|| Expr::int(0))
 }
 
-fn is_finite_real_const(expr: &Expr, depth: usize) -> bool {
+fn is_pos_infinity(expr: &Expr) -> bool {
+    matches!(expr, Expr::Const(MathConst::Infinity))
+}
+
+fn is_finite_real_const(expr: &Expr, allow_sym: bool, depth: usize) -> bool {
     if depth > 64 {
         return false;
     }
     let next = depth + 1;
     match expr {
         Expr::Int(_) | Expr::Rat(_) | Expr::Const(MathConst::Pi | MathConst::E) => true,
-        Expr::Add(items) | Expr::Mul(items) => {
-            items.iter().all(|item| is_finite_real_const(item, next))
-        }
+        Expr::Symbol(_) => allow_sym,
+        Expr::Add(items) | Expr::Mul(items) => items
+            .iter()
+            .all(|item| is_finite_real_const(item, allow_sym, next)),
         Expr::Pow(base, exp) => {
-            is_finite_real_const(base, next)
-                && is_finite_real_const(exp, next)
+            is_finite_real_const(base, allow_sym, next)
+                && is_finite_real_const(exp, allow_sym, next)
                 && (is_positive_const(base, next)
                     || matches!(exp.as_ref(), Expr::Int(v) if v.is_positive()))
         }
@@ -49,7 +55,7 @@ fn is_positive_const(expr: &Expr, depth: usize) -> bool {
         Expr::Rat(v) => v.is_positive(),
         Expr::Const(MathConst::Pi | MathConst::E) => true,
         Expr::Pow(base, exp) => {
-            is_positive_const(base, depth + 1) && is_finite_real_const(exp, depth + 1)
+            is_positive_const(base, depth + 1) && is_finite_real_const(exp, false, depth + 1)
         }
         _ => false,
     }
@@ -89,7 +95,9 @@ pub(crate) fn scaled_log_power_reduction(base: &Expr, exponent: &Expr) -> Option
         {
             (&args[0], 1i64)
         }
-        Expr::Func(FuncKind::Log, args) if args.len() == 2 => {
+        Expr::Func(FuncKind::Log, args)
+            if args.len() == 2 && super::exact_eval::valid_exp_base(&args[1]) =>
+        {
             if &args[1] == base {
                 (&args[0], 1i64)
             } else {
@@ -106,11 +114,64 @@ pub(crate) fn scaled_log_power_reduction(base: &Expr, exponent: &Expr) -> Option
     (total_exp.abs() <= 16).then(|| Expr::pow(argument.clone(), Expr::int(total_exp)))
 }
 
-fn flatten_mul_refs<'a>(expr: &'a Expr, out: &mut Vec<&'a Expr>) {
-    match expr {
-        Expr::Mul(items) => items.iter().for_each(|i| flatten_mul_refs(i, out)),
-        other => out.push(other),
+/// `b^(c*log_b(a)) -> a^c` for positive rational `a` and arbitrary `c`.
+pub(crate) fn free_log_power_reduction(base: &Expr, exponent: &Expr) -> Option<Expr> {
+    let items = match exponent {
+        Expr::Mul(items) => items.as_slice(),
+        other => core::slice::from_ref(other),
+    };
+    let mut coefficient = Vec::new();
+    let mut argument = None;
+    for item in items {
+        if argument.is_none()
+            && let Some(log_argument) = log_argument_of_base(item, base)
+        {
+            argument = Some(log_argument);
+        } else {
+            coefficient.push(item.clone());
+        }
     }
+    let value = constant_expr_value(argument?)?;
+    if !value.b().is_zero() || value.sign_real().ok() != Some(core::cmp::Ordering::Greater) {
+        return None;
+    }
+    let coefficient = match coefficient.len() {
+        0 => Expr::int(1),
+        1 => coefficient.remove(0),
+        _ => Expr::mul(coefficient),
+    };
+    Some(Expr::pow(value.to_expr(), coefficient))
+}
+
+fn log_argument_of_base<'a>(item: &'a Expr, base: &Expr) -> Option<&'a Expr> {
+    match item {
+        Expr::Func(FuncKind::Ln, args) if args.len() == 1 && base == &Expr::Const(MathConst::E) => {
+            Some(&args[0])
+        }
+        Expr::Func(FuncKind::Log10, args)
+            if args.len() == 1 && matches!(small_int(base), Some(10)) =>
+        {
+            Some(&args[0])
+        }
+        Expr::Func(FuncKind::Log, args)
+            if args.len() == 2
+                && &args[1] == base
+                && super::exact_eval::valid_exp_base(&args[1]) =>
+        {
+            Some(&args[0])
+        }
+        _ => None,
+    }
+}
+
+fn flatten_mul_refs<'a>(expr: &'a Expr, out: &mut Vec<&'a Expr>) {
+    fn walk<'a>(e: &'a Expr, out: &mut Vec<&'a Expr>, d: usize) {
+        match e {
+            Expr::Mul(items) if d < 64 => items.iter().for_each(|i| walk(i, out, d + 1)),
+            other => out.push(other),
+        }
+    }
+    walk(expr, out, 0);
 }
 
 fn small_int(expr: &Expr) -> Option<i64> {

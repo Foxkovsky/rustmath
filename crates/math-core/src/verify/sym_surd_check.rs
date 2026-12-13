@@ -6,7 +6,7 @@ use crate::ast::{Domain, Expr, FuncKind, RelOp, Root, SymbolId, Unsupported, Ver
 use crate::num::{Int, Rat};
 use crate::poly::multivar::MultiPoly;
 
-use super::sym_surd::{Sign, SymQuadSurd, negate, poly_of};
+use super::sym_surd::{Sign, SymQuadSurd, negate, poly_of, root_satisfies_domain};
 
 pub(crate) fn sign_of(domain: &Domain, poly: &MultiPoly) -> Option<Sign> {
     if poly.is_zero() {
@@ -48,24 +48,55 @@ pub(crate) fn sign_of(domain: &Domain, poly: &MultiPoly) -> Option<Sign> {
     None
 }
 pub(crate) fn nonzero(domain: &Domain, poly: &MultiPoly) -> bool {
+    if poly.is_zero() {
+        return false;
+    }
     if matches!(
         sign_of(domain, poly),
         Some(Sign::Positive | Sign::Negative | Sign::NonZero)
     ) {
         return true;
     }
-    domain.constraints.iter().any(|constraint| {
-        let crate::ast::Constraint::NonZero(expr) = constraint else {
-            return false;
-        };
-        poly_of(expr).is_some_and(|known| {
-            !known.is_zero()
-                && (known == *poly
-                    || poly
-                        .exact_div_by(&known)
-                        .is_ok_and(|quotient| quotient.is_some()))
+    let knowns: Vec<MultiPoly> = domain
+        .constraints
+        .iter()
+        .filter_map(|constraint| match constraint {
+            crate::ast::Constraint::NonZero(expr)
+            | crate::ast::Constraint::Positive(expr)
+            | crate::ast::Constraint::Negative(expr) => poly_of(expr).filter(|p| !p.is_zero()),
+            _ => None,
         })
-    })
+        .collect();
+    if knowns.iter().any(|known| {
+        known == poly
+            || known
+                .exact_div_by(poly)
+                .is_ok_and(|quotient| quotient.is_some())
+    }) {
+        return true;
+    }
+    // A product of provably nonzero factors is nonzero.
+    let deg = |p: &MultiPoly| {
+        p.terms()
+            .keys()
+            .map(|m| m.values().sum::<u32>())
+            .max()
+            .unwrap_or(0)
+    };
+    let mut rem = poly.clone();
+    for _ in 0..16 {
+        if rem.as_constant().is_some_and(|c| !c.is_zero()) {
+            return true;
+        }
+        let Some(next) = knowns.iter().find_map(|known| {
+            let q = rem.exact_div_by(known).ok()??;
+            (deg(&q) < deg(&rem)).then_some(q)
+        }) else {
+            break;
+        };
+        rem = next;
+    }
+    rem.as_constant().is_some_and(|c| !c.is_zero())
 }
 
 /// Sign of a polynomial built only from positive transcendental atoms.
@@ -237,7 +268,9 @@ fn roots_inner(
     let zeros = zero_constraints(domain);
     let mut values = Vec::new();
     for root in roots {
-        if has_negative_radicand(&root.expr, domain) {
+        if has_negative_radicand(&root.expr, domain)
+            || !root_satisfies_domain(domain, var, &root.expr)
+        {
             return Err(VerifyFailure::InvalidRoot(root.expr.clone()));
         }
         let value =

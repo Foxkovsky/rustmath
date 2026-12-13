@@ -34,7 +34,11 @@ fn verify_alternative(
     );
     let (step_reports, mut cross_step_failures) = verify_steps(&context, &alternative.steps);
     let mut branch_reports = Vec::new();
-    if let Some(failure) = check_answer(&alternative.steps, &alternative.answer) {
+    if let Some(failure) = check_answer(
+        &alternative.steps,
+        &alternative.answer,
+        alternative.domain.base_set,
+    ) {
         cross_step_failures.push(failure);
     }
     if let Answer::Conditional { branches } = &alternative.answer {

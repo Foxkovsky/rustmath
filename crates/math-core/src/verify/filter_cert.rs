@@ -65,17 +65,152 @@ pub(crate) fn completeness_failure(
     if completeness != Completeness::Complete {
         return None;
     }
-    let numer = completeness_numerator(ctx, step, var)?;
-    let Ok(count) = sturm::real_root_count(&numer) else {
-        return Some(VerifyFailure::VietaMismatch);
+    if let Some(numer) = completeness_numerator(ctx, step, var) {
+        let Ok(count) = sturm::real_root_count(&numer) else {
+            return Some(VerifyFailure::VietaMismatch);
+        };
+        let matched = distinct_root_count(
+            ctx,
+            var,
+            &numer,
+            roots.iter().map(|root| &root.expr).chain(discarded.iter()),
+        );
+        return (matched < count).then_some(VerifyFailure::VietaMismatch);
+    }
+    if non_rational_complete(ctx, step, var, roots, discarded) {
+        None
+    } else {
+        Some(VerifyFailure::VietaMismatch)
+    }
+}
+
+fn non_rational_complete(
+    ctx: &VerificationContext<'_>,
+    step: &Step,
+    var: &SymbolId,
+    roots: &[Root],
+    discarded: &[Expr],
+) -> bool {
+    let Some((RelOp::Eq, left, right)) = rel_parts(&step.before) else {
+        return false;
     };
-    let matched = distinct_root_count(
-        ctx,
-        var,
-        &numer,
-        roots.iter().map(|root| &root.expr).chain(discarded.iter()),
-    );
-    (matched < count).then_some(VerifyFailure::VietaMismatch)
+    let diff = Expr::add(vec![
+        left.clone(),
+        Expr::mul(vec![Expr::int(-1), right.clone()]),
+    ]);
+    let Some((c2, c1, c0)) = poly_coeffs_in_var(&diff, var) else {
+        return false;
+    };
+    let expected = if !eval::eval_diff_is_zero(&c2, &Expr::int(0)) {
+        if !const_nonzero(&c2) {
+            return false;
+        }
+        let disc = Expr::add(vec![
+            Expr::pow(c1, Expr::int(2)),
+            Expr::mul(vec![Expr::int(-4), c2, c0]),
+        ]);
+        match super::m4_support::sign_of(&disc) {
+            Some(Ordering::Greater) => 2,
+            Some(Ordering::Equal) => 1,
+            Some(Ordering::Less) => 0,
+            None => return false,
+        }
+    } else if const_nonzero(&c1) {
+        1
+    } else {
+        return false;
+    };
+    let mut distinct: Vec<&Expr> = Vec::new();
+    for candidate in roots.iter().map(|r| &r.expr).chain(discarded.iter()) {
+        if !distinct
+            .iter()
+            .any(|seen| eval::equivalent(seen, candidate))
+            && domain_check::substituted_residual_is_zero(&step.before, var, candidate)
+        {
+            distinct.push(candidate);
+        }
+    }
+    let _ = ctx;
+    distinct.len() >= expected
+}
+
+fn const_nonzero(expr: &Expr) -> bool {
+    super::m4_support::sign_of(expr).is_some_and(|s| s != Ordering::Equal)
+        || super::domain_filter_log_ext::is_interval_nonzero(expr)
+}
+
+fn poly_coeffs_in_var(expr: &Expr, var: &SymbolId) -> Option<(Expr, Expr, Expr)> {
+    let mut c = [Vec::new(), Vec::new(), Vec::new()];
+    collect_poly_terms(expr, var, &mut c, 0)?;
+    let sum = |terms: Vec<Expr>| match terms.len() {
+        0 => Expr::int(0),
+        1 => terms.into_iter().next().unwrap_or_else(|| Expr::int(0)),
+        _ => Expr::add(terms),
+    };
+    Some((sum(c[2].clone()), sum(c[1].clone()), sum(c[0].clone())))
+}
+
+fn collect_poly_terms(
+    expr: &Expr,
+    var: &SymbolId,
+    out: &mut [Vec<Expr>; 3],
+    depth: usize,
+) -> Option<()> {
+    if depth > 32 {
+        return None;
+    }
+    if !expr.free_symbols().contains(var) {
+        out[0].push(expr.clone());
+        return Some(());
+    }
+    match expr {
+        Expr::Symbol(s) if s == var => {
+            out[1].push(Expr::int(1));
+            Some(())
+        }
+        Expr::Add(items) => {
+            for item in items {
+                collect_poly_terms(item, var, out, depth + 1)?;
+            }
+            Some(())
+        }
+        Expr::Mul(items) => {
+            let mut deg = 0usize;
+            let mut coeff = Vec::new();
+            for item in items {
+                if !item.free_symbols().contains(var) {
+                    coeff.push(item.clone());
+                } else if matches!(item, Expr::Symbol(s) if s == var) {
+                    deg += 1;
+                } else if let Expr::Pow(b, e) = item
+                    && matches!(b.as_ref(), Expr::Symbol(s) if s == var)
+                    && matches!(e.as_ref(), Expr::Int(v) if *v == crate::num::Int::from_i64(2))
+                {
+                    deg += 2;
+                } else {
+                    return None;
+                }
+            }
+            if deg > 2 {
+                return None;
+            }
+            let factor = match coeff.len() {
+                0 => Expr::int(1),
+                1 => coeff.into_iter().next()?,
+                _ => Expr::mul(coeff),
+            };
+            out[deg].push(factor);
+            Some(())
+        }
+        Expr::Pow(b, e)
+            if matches!(b.as_ref(), Expr::Symbol(s) if s == var)
+                && matches!(e.as_ref(), Expr::Int(v) if *v == crate::num::Int::from_i64(2)) =>
+        {
+            out[2].push(Expr::int(1));
+            Some(())
+        }
+        _ => None,
+    }
 }
 
 fn completeness_numerator(
@@ -84,13 +219,116 @@ fn completeness_numerator(
     var: &SymbolId,
 ) -> Option<UniPoly> {
     for problem in [ctx.original_problem, &step.before] {
-        if let Some((RelOp::Eq, left, right)) = rel_parts(problem)
-            && let Some((numer, _)) = rational_eval::univariate_fraction(left, right, var)
-        {
-            return Some(numer);
+        if let Some((RelOp::Eq, left, right)) = rel_parts(problem) {
+            if let Some((numer, _)) = rational_eval::univariate_fraction(left, right, var) {
+                return Some(numer);
+            }
+            if let Some((a, b)) = injective_log_args(left, right, var)
+                && let Some((numer, _)) = rational_eval::univariate_fraction(&a, &b, var)
+            {
+                return Some(numer);
+            }
+            if let Some((a, b)) = single_sqrt_square_args(left, right)
+                && let Some((numer, _)) = rational_eval::univariate_fraction(&a, &b, var)
+            {
+                return Some(numer);
+            }
         }
     }
     None
+}
+
+fn single_sqrt_square_args(left: &Expr, right: &Expr) -> Option<(Expr, Expr)> {
+    use crate::ast::FuncKind;
+    match (left, right) {
+        (Expr::Func(FuncKind::Sqrt, a), other) | (other, Expr::Func(FuncKind::Sqrt, a))
+            if a.len() == 1 =>
+        {
+            Some((a[0].clone(), Expr::pow(other.clone(), Expr::int(2))))
+        }
+        _ => None,
+    }
+}
+
+fn injective_log_args(left: &Expr, right: &Expr, var: &SymbolId) -> Option<(Expr, Expr)> {
+    let mut base: Option<Option<Expr>> = None;
+    let mut lhs_pos = Vec::new();
+    let mut lhs_neg = Vec::new();
+    collect_log_terms(left, 1, var, &mut base, &mut lhs_pos, &mut lhs_neg)?;
+    collect_log_terms(right, -1, var, &mut base, &mut lhs_pos, &mut lhs_neg)?;
+    base?;
+    let prod = |mut items: Vec<Expr>| match items.len() {
+        0 => Expr::int(1),
+        1 => items.remove(0),
+        _ => Expr::mul(items),
+    };
+    Some((prod(lhs_pos), prod(lhs_neg)))
+}
+
+fn collect_log_terms(
+    expr: &Expr,
+    sign: i32,
+    var: &SymbolId,
+    base: &mut Option<Option<Expr>>,
+    pos: &mut Vec<Expr>,
+    neg: &mut Vec<Expr>,
+) -> Option<()> {
+    use crate::ast::FuncKind;
+    match expr {
+        Expr::Add(items) => {
+            for item in items {
+                collect_log_terms(item, sign, var, base, pos, neg)?;
+            }
+            Some(())
+        }
+        Expr::Mul(items)
+            if items.len() == 2
+                && matches!(&items[0], Expr::Int(v) if *v == crate::num::Int::from_i64(-1)) =>
+        {
+            collect_log_terms(&items[1], -sign, var, base, pos, neg)
+        }
+        Expr::Func(FuncKind::Ln, a) if a.len() == 1 => {
+            match base {
+                None => *base = Some(None),
+                Some(None) => {}
+                _ => return None,
+            }
+            if sign > 0 {
+                pos.push(a[0].clone());
+            } else {
+                neg.push(a[0].clone());
+            }
+            Some(())
+        }
+        Expr::Func(FuncKind::Log10, a) if a.len() == 1 => {
+            let ten = Expr::int(10);
+            match base {
+                None => *base = Some(Some(ten)),
+                Some(Some(b)) if eval::equivalent(b, &ten) => {}
+                _ => return None,
+            }
+            if sign > 0 {
+                pos.push(a[0].clone());
+            } else {
+                neg.push(a[0].clone());
+            }
+            Some(())
+        }
+        Expr::Func(FuncKind::Log, a) if a.len() == 2 && !a[1].free_symbols().contains(var) => {
+            match base {
+                None => *base = Some(Some(a[1].clone())),
+                Some(Some(b)) if eval::equivalent(b, &a[1]) => {}
+                _ => return None,
+            }
+            if sign > 0 {
+                pos.push(a[0].clone());
+            } else {
+                neg.push(a[0].clone());
+            }
+            Some(())
+        }
+        _ => None,
+    }
 }
 
 fn distinct_root_count<'a>(
@@ -105,10 +343,16 @@ fn distinct_root_count<'a>(
         if let Some(value) = exact_eval::constant_expr_value(candidate) {
             if numer.eval_surd(&value).is_ok_and(|value| value.is_zero())
                 && !numeric.contains(&value)
+                && !symbolic
+                    .iter()
+                    .any(|existing| eval::equivalent(existing, &value.to_expr()))
             {
                 numeric.push(value);
             }
         } else if domain_check::substituted_residual_is_zero(ctx.original_problem, var, candidate)
+            && !numeric
+                .iter()
+                .any(|existing| eval::equivalent(&existing.to_expr(), candidate))
             && !symbolic
                 .iter()
                 .any(|existing| eval::equivalent(existing, candidate))

@@ -1,0 +1,114 @@
+//! Exact symbolic rank certificate: a nonzero `r`-minor and vanishing `(r+1)`-minors.
+
+#![forbid(unsafe_code)]
+
+use crate::ast::Expr;
+use crate::poly::multivar::MultiPoly;
+
+use super::matrix_verify::determinant;
+use super::matrix_verify_core::{Matrix, is_zero};
+
+/// Checks `expected` rank exactly, including symbolic matrix entries.
+pub(super) fn check_rank(matrix: &Matrix, expected: usize, base_set: crate::ast::BaseSet) -> bool {
+    let rows = matrix.len();
+    let Some(width) = matrix.first().map(Vec::len) else {
+        return false;
+    };
+    if matrix.iter().any(|row| row.len() != width) || expected > rows.min(width) {
+        return false;
+    }
+    lower_bound(matrix, expected) && upper_bound(matrix, expected, width, base_set)
+}
+
+fn lower_bound(matrix: &Matrix, rank: usize) -> bool {
+    if rank == 0 {
+        return true;
+    }
+    submatrices(matrix, rank)
+        .iter()
+        .filter_map(determinant)
+        .any(|value| proven_nonzero(&value))
+}
+
+fn upper_bound(matrix: &Matrix, rank: usize, width: usize, base_set: crate::ast::BaseSet) -> bool {
+    let next = rank + 1;
+    if next > matrix.len().min(width) {
+        return true;
+    }
+    submatrices(matrix, next)
+        .iter()
+        .all(|minor| determinant(minor).is_some_and(|value| proven_zero(&value, base_set)))
+}
+
+/// A minor certifies rank only when it is positively proven nonzero.
+fn proven_nonzero(expr: &Expr) -> bool {
+    if !expr.free_symbols().is_empty() {
+        return false;
+    }
+    super::exact_eval::constant_expr_value(expr).is_some_and(|value| !value.is_zero())
+        || super::domain_filter_log_ext::is_interval_nonzero(expr)
+}
+
+fn proven_zero(expr: &Expr, base_set: crate::ast::BaseSet) -> bool {
+    match MultiPoly::from_expr(expr) {
+        Ok(Some(poly)) => poly.is_zero(),
+        _ if base_set == crate::ast::BaseSet::Complex => {
+            super::eval::eval_diff_is_zero_in(expr, &Expr::int(0), base_set)
+        }
+        _ => is_zero(expr),
+    }
+}
+
+fn submatrices(matrix: &Matrix, size: usize) -> Vec<Matrix> {
+    let width = matrix.first().map(Vec::len).unwrap_or(0);
+    let row_sets = combinations(matrix.len(), size);
+    let column_sets = combinations(width, size);
+    let mut out = Vec::new();
+    for rows in &row_sets {
+        for columns in &column_sets {
+            out.push(
+                rows.iter()
+                    .map(|row| {
+                        columns
+                            .iter()
+                            .map(|column| matrix[*row][*column].clone())
+                            .collect()
+                    })
+                    .collect(),
+            );
+        }
+    }
+    out
+}
+
+fn combinations(total: usize, size: usize) -> Vec<Vec<usize>> {
+    if size == 0 {
+        return vec![Vec::new()];
+    }
+    if size > total {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    let mut current = Vec::with_capacity(size);
+    collect(total, size, 0, &mut current, &mut out);
+    out
+}
+
+fn collect(
+    total: usize,
+    size: usize,
+    start: usize,
+    current: &mut Vec<usize>,
+    out: &mut Vec<Vec<usize>>,
+) {
+    if current.len() == size {
+        out.push(current.clone());
+        return;
+    }
+    let remaining = size - current.len();
+    for index in start..=total - remaining {
+        current.push(index);
+        collect(total, size, index + 1, current, out);
+        current.pop();
+    }
+}

@@ -39,7 +39,12 @@ pub(crate) fn sign_of(expr: &Expr) -> Option<Ordering> {
     if let Some(value) = rat_value(expr) {
         return Some(value.cmp(&Rat::zero()));
     }
-    eval::constant_value(expr)?.sign_real().ok()
+    if let Some(value) = eval::constant_value(expr) {
+        return value.sign_real().ok();
+    }
+    super::exact_eval::constant_expr_value(expr)?
+        .sign_real()
+        .ok()
 }
 
 /// True when `expr` is provably zero.

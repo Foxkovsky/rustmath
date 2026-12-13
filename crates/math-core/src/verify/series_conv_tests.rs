@@ -191,7 +191,7 @@ fn tail_sign(poly: &BTreeMap<u32, QuadSurd>) -> Option<Ordering> {
     }
 }
 
-fn alternating_base(body: &Expr, var: &SymbolId) -> Option<Expr> {
+pub(super) fn alternating_base(body: &Expr, var: &SymbolId) -> Option<Expr> {
     let Expr::Mul(items) = body else {
         return None;
     };
@@ -253,27 +253,27 @@ pub(super) fn radius_and_interval(
     series: Option<&SeriesConvergence>,
 ) -> Result<Confidence, VerifyFailure> {
     let parts = sum_parts(ctx, step).ok_or(VerifyFailure::SeriesMismatch)?;
+    if !parts.upper.is_pos_infinity() {
+        return Err(VerifyFailure::SeriesMismatch);
+    }
     let series = series.ok_or(VerifyFailure::SeriesMismatch)?;
     let radius = series.radius.clone().ok_or(VerifyFailure::SeriesMismatch)?;
-    let coefficient = coefficient_of(&parts.body, &parts.var);
-    let expected = if let Some(r) = constant_ratio(&coefficient, &parts.var, &Expr::int(0)) {
-        match sign_of(&r) {
-            Some(Ordering::Equal) => Expr::infinity(),
-            Some(Ordering::Greater) => Expr::pow(r, Expr::int(-1)),
-            Some(Ordering::Less) => Expr::pow(Expr::mul(vec![Expr::int(-1), r]), Expr::int(-1)),
-            None => return Err(VerifyFailure::SeriesMismatch),
-        }
+    let (coefficient, x_var, center, scale) =
+        extract_power_parts(&parts.body, &parts.var, &parts.lower)
+            .ok_or(VerifyFailure::SeriesMismatch)?;
+    if let Some(lower) = int_value(&parts.lower)
+        && super::series_classical_sums::body_has_pole_from(&coefficient, &parts.var, lower)
+    {
+        return Err(VerifyFailure::SeriesMismatch);
+    }
+    let base_radius = power_coeff_radius(&coefficient, &parts.var)?;
+    let expected = if base_radius.is_pos_infinity() || is_zero(&base_radius) || scale.is_one() {
+        base_radius
     } else {
-        let quotient = ratio(&coefficient, &parts.var);
-        match rational_limit(&quotient, &parts.var) {
-            Some(limit) if is_zero(&limit) => Expr::infinity(),
-            Some(limit) => Expr::pow(limit, Expr::int(-1)),
-            None => match degree_class(&quotient, &parts.var) {
-                Some(Ordering::Greater) => Expr::int(0),
-                Some(Ordering::Less) => Expr::infinity(),
-                _ => return Err(VerifyFailure::SeriesMismatch),
-            },
-        }
+        Expr::mul(vec![
+            base_radius,
+            Expr::pow(super::numeric_eval::rat_expr(&scale), Expr::int(-1)),
+        ])
     };
     if !same(&expected, &radius) {
         return Err(VerifyFailure::SeriesMismatch);
@@ -281,20 +281,79 @@ pub(super) fn radius_and_interval(
     let Some(interval) = series.interval.as_ref() else {
         return Ok(Confidence::Proved);
     };
-    let Some(x_var) = series_variable(&parts.body, &parts.var) else {
+    check_power_interval(interval, &center, &expected, &x_var, &parts)?;
+    Ok(Confidence::Proved)
+}
+
+fn power_coeff_radius(coefficient: &Expr, var: &SymbolId) -> Result<Expr, VerifyFailure> {
+    if is_zero(coefficient) {
+        return Ok(Expr::infinity());
+    }
+    if let Some(r) = constant_ratio(coefficient, var, &Expr::int(0)) {
+        return match sign_of(&r) {
+            Some(Ordering::Equal) => Ok(Expr::infinity()),
+            Some(Ordering::Greater) => Ok(Expr::pow(r, Expr::int(-1))),
+            Some(Ordering::Less) => Ok(Expr::pow(Expr::mul(vec![Expr::int(-1), r]), Expr::int(-1))),
+            None => Err(VerifyFailure::SeriesMismatch),
+        };
+    }
+    let quotient = ratio(coefficient, var);
+    match rational_limit(&quotient, var) {
+        Some(limit) if is_zero(&limit) => Ok(Expr::infinity()),
+        Some(limit) => Ok(Expr::pow(limit, Expr::int(-1))),
+        None => match degree_class(&quotient, var) {
+            Some(Ordering::Greater) => Ok(Expr::int(0)),
+            Some(Ordering::Less) => Ok(Expr::infinity()),
+            _ => Err(VerifyFailure::SeriesMismatch),
+        },
+    }
+}
+
+fn check_power_interval(
+    interval: &crate::ast::Interval,
+    center: &Expr,
+    radius: &Expr,
+    x_var: &SymbolId,
+    parts: &SumParts,
+) -> Result<(), VerifyFailure> {
+    if radius.is_pos_infinity() {
+        let full = matches!(interval.lower().endpoint(), Endpoint::NegInf)
+            && !interval.lower().is_inclusive()
+            && matches!(interval.upper().endpoint(), Endpoint::PosInf)
+            && !interval.upper().is_inclusive();
+        return full.then_some(()).ok_or(VerifyFailure::SeriesMismatch);
+    }
+    let (Endpoint::Finite(lo), Endpoint::Finite(hi)) =
+        (interval.lower().endpoint(), interval.upper().endpoint())
+    else {
         return Err(VerifyFailure::SeriesMismatch);
     };
+    if is_zero(radius) {
+        let ok = interval.lower().is_inclusive()
+            && interval.upper().is_inclusive()
+            && same(lo, center)
+            && same(hi, center);
+        return ok.then_some(()).ok_or(VerifyFailure::SeriesMismatch);
+    }
+    let expected_lo = Expr::add(vec![
+        center.clone(),
+        Expr::mul(vec![Expr::int(-1), radius.clone()]),
+    ]);
+    let expected_hi = Expr::add(vec![center.clone(), radius.clone()]);
+    if !same(lo, &expected_lo) || !same(hi, &expected_hi) {
+        return Err(VerifyFailure::SeriesMismatch);
+    }
     for bound in [interval.lower(), interval.upper()] {
         let Endpoint::Finite(point) = bound.endpoint() else {
-            continue;
+            return Err(VerifyFailure::SeriesMismatch);
         };
-        let term = substitute_expr(&parts.body, &x_var, point);
-        let converges = endpoint_convergence(&term, &parts).ok_or(VerifyFailure::SeriesMismatch)?;
+        let term = substitute_expr(&parts.body, x_var, point);
+        let converges = endpoint_convergence(&term, parts).ok_or(VerifyFailure::SeriesMismatch)?;
         if converges != bound.is_inclusive() {
             return Err(VerifyFailure::SeriesMismatch);
         }
     }
-    Ok(Confidence::Proved)
+    Ok(())
 }
 
 pub(super) fn degree_class(expr: &Expr, var: &SymbolId) -> Option<Ordering> {
@@ -304,28 +363,60 @@ pub(super) fn degree_class(expr: &Expr, var: &SymbolId) -> Option<Ordering> {
     Some(top.keys().next_back()?.cmp(bottom.keys().next_back()?))
 }
 
-fn coefficient_of(body: &Expr, var: &SymbolId) -> Expr {
-    let series_var = series_variable(body, var);
-    let Some(series_var) = series_var else {
-        return body.clone();
+fn extract_power_parts(
+    body: &Expr,
+    index: &SymbolId,
+    lower: &Expr,
+) -> Option<(Expr, SymbolId, Expr, crate::num::Rat)> {
+    let lower_val = int_value(lower)?;
+    let x_var = series_variable(body, index)?;
+    let factors: Vec<&Expr> = match body {
+        Expr::Mul(items) => items.iter().collect(),
+        other => vec![other],
     };
-    if let Expr::Pow(base, _) = body
-        && base.free_symbols().contains(&series_var)
-    {
-        return Expr::int(1);
+    let mut kept = Vec::new();
+    let mut linear_pow: Option<(Expr, crate::num::Rat)> = None;
+    for factor in factors {
+        if !factor.free_symbols().contains(&x_var) {
+            kept.push(factor.clone());
+            continue;
+        }
+        if linear_pow.is_some() {
+            return None;
+        }
+        let Expr::Pow(base, exp) = factor else {
+            return None;
+        };
+        let shift = shifted_index_offset(exp, index)?;
+        if lower_val.checked_add(shift)? < 0 || base.free_symbols().contains(index) {
+            return None;
+        }
+        let poly = crate::poly::unipoly::UniPoly::from_expr(base, &x_var).ok()??;
+        if poly.degree() != Some(1) {
+            return None;
+        }
+        let slope = poly.coeff(1);
+        let center_rat = poly.coeff(0).neg_val().checked_div(&slope).ok()?;
+        linear_pow = Some((super::numeric_eval::rat_expr(&center_rat), slope.abs()));
     }
-    let Expr::Mul(items) = body else {
-        return body.clone();
-    };
-    let kept: Vec<Expr> = items
-        .iter()
-        .filter(|item| !item.free_symbols().contains(&series_var))
-        .cloned()
-        .collect();
-    match kept.len() {
+    let (center, scale) = linear_pow?;
+    let coeff = match kept.len() {
         0 => Expr::int(1),
-        1 => kept.into_iter().next().unwrap_or_else(|| Expr::int(1)),
+        1 => kept.into_iter().next()?,
         _ => Expr::mul(kept),
+    };
+    Some((coeff, x_var, center, scale))
+}
+
+fn shifted_index_offset(exp: &Expr, index: &SymbolId) -> Option<i64> {
+    if matches!(exp, Expr::Symbol(sym) if sym == index) {
+        return Some(0);
+    }
+    let poly = crate::poly::unipoly::UniPoly::from_expr(exp, index).ok()??;
+    if poly.degree() == Some(1) && poly.coeff(1).is_one() && poly.coeff(0).is_integer() {
+        poly.coeff(0).numer().to_i64()
+    } else {
+        None
     }
 }
 

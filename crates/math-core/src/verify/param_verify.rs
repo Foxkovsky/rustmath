@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use crate::ast::{
-    Answer, BranchReport, Condition, ConditionalBranch, Domain, Expr, RelOp, SymbolId,
+    Answer, BranchReport, Condition, ConditionalBranch, Domain, Expr, Obligation, RelOp, SymbolId,
     VerifyFailure,
 };
 use crate::num::Rat;
@@ -21,13 +21,13 @@ pub(crate) fn verify_conditional(
     branches: &[ConditionalBranch],
     active: &Domain,
 ) -> (Vec<BranchReport>, Vec<VerifyFailure>) {
-    if let Err(failure) = check_partition(branches, active) {
+    if let Err(failure) = check_partition(problem, branches, active) {
         return (Vec::new(), vec![failure]);
     }
     let mut reports = Vec::with_capacity(branches.len());
     let mut failures = Vec::new();
     for (index, branch) in branches.iter().enumerate() {
-        let report = verify_branch(problem, target_vars, branch, index);
+        let report = verify_branch(problem, target_vars, branch, index, active);
         if !report.passed() {
             failures.push(VerifyFailure::ParametricBranchInvalid {
                 branch_index: index,
@@ -42,9 +42,19 @@ fn verify_branch(
     target_vars: &[SymbolId],
     branch: &ConditionalBranch,
     index: usize,
+    active: &Domain,
 ) -> BranchReport {
-    let domain = branch_domain(&branch.domain, &branch.condition);
     let substituted = substitute_params(problem, &branch.condition);
+    let domain = branch_domain(problem, &substituted, active.base_set, &branch.condition);
+    if branch.domain.base_set != active.base_set || has_contradictory_guards(&domain) {
+        return BranchReport::new(
+            index,
+            Vec::new(),
+            vec![VerifyFailure::ParametricBranchInvalid {
+                branch_index: index,
+            }],
+        );
+    }
     let ctx = VerificationContext::new(
         &substituted,
         target_vars.first(),
@@ -69,7 +79,7 @@ fn verify_branch(
     {
         failures.push(VerifyFailure::StepChainBroken { index: 0 });
     }
-    if let Some(failure) = check_branch_answer(&ctx) {
+    if let Some(failure) = check_branch_answer(&ctx, branch) {
         failures.push(failure);
     }
     if let Some(failure) = super::solution::implication_closure(&substituted, &branch.steps) {
@@ -77,14 +87,105 @@ fn verify_branch(
     }
     BranchReport::new(index, step_reports, failures)
 }
-fn branch_domain(domain: &Domain, condition: &Condition) -> Domain {
-    let mut branch = domain.clone();
+fn branch_domain(
+    problem: &Expr,
+    substituted: &Expr,
+    base_set: crate::ast::BaseSet,
+    condition: &Condition,
+) -> Domain {
+    let mut domain = super::param_partition::problem_intrinsic_domain(problem, base_set);
+    for constraint in
+        super::param_partition::problem_intrinsic_domain(substituted, base_set).constraints
+    {
+        domain.insert(constraint);
+    }
     for guard in condition.guards() {
         if let Some(constraint) = guard_constraint(guard) {
-            branch.insert(constraint);
+            domain.insert(constraint);
         }
     }
-    branch
+    domain
+}
+
+fn has_false_constant_guard(domain: &Domain, zeros: &[crate::poly::multivar::MultiPoly]) -> bool {
+    use crate::ast::Constraint as C;
+    if zeros
+        .iter()
+        .any(|z| z.as_constant().is_some_and(|c| !c.is_zero()))
+    {
+        return true;
+    }
+    domain.constraints.iter().any(|c| match c {
+        C::NonZero(e) => sym_surd::poly_of(e).is_some_and(|p| p.is_zero()),
+        C::Positive(e) => {
+            sym_surd::poly_of(e).is_some_and(|p| p.as_constant().is_some_and(|v| !v.is_positive()))
+        }
+        C::Negative(e) => {
+            sym_surd::poly_of(e).is_some_and(|p| p.as_constant().is_some_and(|v| !v.is_negative()))
+        }
+        C::NonNegative(e) => {
+            sym_surd::poly_of(e).is_some_and(|p| p.as_constant().is_some_and(|v| v.is_negative()))
+        }
+        _ => false,
+    })
+}
+
+fn has_contradictory_guards(domain: &Domain) -> bool {
+    use crate::ast::Constraint as C;
+    let zeros = sym_surd::zero_constraints(domain);
+    if has_false_constant_guard(domain, &zeros) {
+        return true;
+    }
+    if !zeros.is_empty()
+        && domain
+            .constraints
+            .iter()
+            .any(|constraint| match constraint {
+                C::NonZero(expr) | C::Positive(expr) | C::Negative(expr) => sym_surd::poly_of(expr)
+                    .is_some_and(|poly| {
+                        zeros
+                            .iter()
+                            .any(|z| z == &poly || sym_surd::divisible(&poly, z))
+                    }),
+                _ => false,
+            })
+    {
+        return true;
+    }
+    let positives: Vec<_> = domain
+        .constraints
+        .iter()
+        .filter_map(|c| match c {
+            C::Positive(e) => sym_surd::poly_of(e),
+            _ => None,
+        })
+        .collect();
+    let nonnegs: Vec<_> = domain
+        .constraints
+        .iter()
+        .filter_map(|c| match c {
+            C::NonNegative(e) => sym_surd::poly_of(e),
+            _ => None,
+        })
+        .collect();
+    let negatives: Vec<_> = domain
+        .constraints
+        .iter()
+        .filter_map(|c| match c {
+            C::Negative(e) => sym_surd::poly_of(e),
+            _ => None,
+        })
+        .collect();
+    let opposite = |a: &crate::poly::multivar::MultiPoly, b: &crate::poly::multivar::MultiPoly| {
+        a.checked_add(b).is_ok_and(|sum| sum.is_zero())
+    };
+    positives.iter().any(|p| {
+        negatives.iter().any(|n| n == p)
+            || positives.iter().any(|q| opposite(p, q))
+            || nonnegs.iter().any(|nn| opposite(p, nn))
+    }) || negatives
+        .iter()
+        .any(|n| nonnegs.iter().any(|nn| nn == n) || negatives.iter().any(|m| opposite(n, m)))
 }
 fn substitute_params(problem: &Expr, condition: &Condition) -> Expr {
     let mut bindings = BTreeMap::new();
@@ -137,13 +238,19 @@ fn substitute_items(
         .map(|item| substitute_expr(item, bindings, depth))
         .collect()
 }
-fn check_branch_answer(ctx: &VerificationContext<'_>) -> Option<VerifyFailure> {
+fn check_branch_answer(
+    ctx: &VerificationContext<'_>,
+    branch: &ConditionalBranch,
+) -> Option<VerifyFailure> {
     match ctx.answer? {
         Answer::RootSet { roots, .. } => {
             let Some(var) = target_symbol(ctx, ctx.original_problem) else {
                 return Some(VerifyFailure::NonZeroResidual);
             };
-            sym_surd::check_roots(ctx.original_problem, ctx.active_domain, &var, roots)
+            match sym_surd::check_roots(ctx.original_problem, ctx.active_domain, &var, roots) {
+                Some(VerifyFailure::NonZeroResidual) if radical_root_step(branch) => None,
+                other => other,
+            }
         }
         Answer::NoSolution { .. } => check_no_solution(ctx),
         Answer::Identity(_) => {
@@ -177,7 +284,21 @@ fn check_branch_answer(ctx: &VerificationContext<'_>) -> Option<VerifyFailure> {
         | Answer::Ode(_) => Some(VerifyFailure::NonZeroResidual),
     }
 }
+/// A branch whose last step passed `RootIsolation` already certifies its roots.
+fn radical_root_step(branch: &ConditionalBranch) -> bool {
+    branch
+        .steps
+        .last()
+        .is_some_and(|step| matches!(step.obligation, Obligation::RootIsolation { .. }))
+}
 fn check_no_solution(ctx: &VerificationContext<'_>) -> Option<VerifyFailure> {
+    let claimed = match ctx.answer {
+        Some(Answer::NoSolution { base_set }) => Some(*base_set),
+        _ => None,
+    };
+    if !super::tcb_gates::no_solution_base_set_allowed(ctx.active_domain.base_set, claimed) {
+        return Some(VerifyFailure::NoSolutionUnproved);
+    }
     if matches!(ctx.original_problem, Expr::System(_)) {
         return system_verify::check_system_no_solution(ctx);
     }
@@ -247,7 +368,7 @@ mod tests {
             ),
         ];
         assert_eq!(
-            check_partition(&branches, &Domain::real()),
+            check_partition(&Expr::int(0), &branches, &Domain::real()),
             Err(VerifyFailure::ParametricPartitionIncomplete)
         );
     }
@@ -267,7 +388,7 @@ mod tests {
             ),
         ];
         assert_eq!(
-            check_partition(&branches, &Domain::real()),
+            check_partition(&Expr::int(0), &branches, &Domain::real()),
             Err(VerifyFailure::ParametricPartitionIncomplete)
         );
     }

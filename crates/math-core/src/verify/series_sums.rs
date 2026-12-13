@@ -1,21 +1,15 @@
 //! Independent exact sums for convergent infinite series.
-//!
-//! Only geometric, telescoping and identically-zero bodies are recomputed here.
-//! Any claimed sum that cannot be reproduced fails closed.
-
-use core::cmp::Ordering;
-
-use crate::ast::{Expr, FuncKind, SymbolId, VerifyFailure};
-use crate::num::Rat;
-use crate::poly::rational::extract_rational;
-use crate::poly::unipoly::UniPoly;
-
 use super::domain_check::substitute_expr;
 use super::exact_eval_root::normalize_const_sqrts;
 use super::m4_support::{int_value, is_zero, rat_value, same, sign_of};
 use super::numeric_eval::rat_expr;
 use super::series_conv_tests::pseries_power;
 use super::series_verify::{SumParts, constant_ratio, one_minus_square};
+use crate::ast::{Expr, FuncKind, SymbolId, VerifyFailure};
+use crate::num::Rat;
+use crate::poly::rational::extract_rational;
+use crate::poly::unipoly::UniPoly;
+use core::cmp::Ordering;
 
 /// Shifts of `c / ((k + a)(k + b))` with an exact factor.
 pub(super) struct TeleParts {
@@ -24,10 +18,18 @@ pub(super) struct TeleParts {
     shift_b: i64,
 }
 
-/// Detects a telescoping fraction with integer shifts.
-pub(super) fn telescope_parts(body: &Expr, var: &SymbolId) -> Option<TeleParts> {
+/// Detects a telescoping fraction with integer shifts and no pole on `[lower, upper]`.
+pub(super) fn telescope_parts(
+    body: &Expr,
+    var: &SymbolId,
+    lower: i64,
+    upper: Option<i64>,
+) -> Option<TeleParts> {
     let form = extract_rational(body, var).ok()??;
-    if form.numer.degree().is_some_and(|degree| degree > 0) || form.denom.degree() != Some(2) {
+    if super::series_classical_sums::has_rational_pole_on(&form, var, lower, upper)
+        || form.numer.degree().is_some_and(|d| d > 0)
+        || form.denom.degree() != Some(2)
+    {
         return None;
     }
     let coeff = form.numer.leading_coeff()?.clone();
@@ -73,7 +75,23 @@ pub(super) fn absolute_base_converges(base: &Expr, var: &SymbolId, lower: i64) -
             Expr::mul(vec![Expr::int(-1), Expr::int(1)]),
         ])) == Some(Ordering::Greater);
     }
-    telescope_parts(base, var).is_some() && lower >= 1
+    if let Ok(Some(form)) = extract_rational(base, var)
+        && !super::series_classical_sums::has_rational_pole_from(&form, var, lower)
+        && let (Some(numer), Some(denom)) = (form.numer.degree(), form.denom.degree())
+        && denom > numer.saturating_add(1)
+        && let Ok(power) = i64::try_from(denom - numer)
+    {
+        let scaled = Expr::mul(vec![
+            base.clone(),
+            Expr::pow(Expr::Symbol(var.clone()), Expr::int(power)),
+        ]);
+        if let Some(limit) = super::m4_support::rational_limit(&scaled, var)
+            && sign_of(&limit) == Some(Ordering::Greater)
+        {
+            return true;
+        }
+    }
+    telescope_parts(base, var, lower, None).is_some() && lower >= 1
 }
 
 /// Recomputes the exact infinite sum and rejects any mismatch.
@@ -104,12 +122,14 @@ fn expected_sum(parts: &SumParts) -> Option<Expr> {
         );
         return Some(Expr::mul(vec![first, decay]));
     }
-    telescope_sum(parts)
+    super::series_classical_sums::classical_sum(parts)
+        .or_else(|| telescope_sum(parts))
+        .or_else(|| super::series_telescope_sums::expected_sum(parts))
 }
 
 fn telescope_sum(parts: &SumParts) -> Option<Expr> {
-    let tel = telescope_parts(&parts.body, &parts.var)?;
     let lower = int_value(&parts.lower)?;
+    let tel = telescope_parts(&parts.body, &parts.var, lower, None)?;
     let gap = tel.shift_b.checked_sub(tel.shift_a)?;
     if gap <= 0 {
         return None;
@@ -236,7 +256,7 @@ fn faulhaber(power: usize, n: i64) -> Option<Rat> {
 }
 
 fn concrete_rational_boundary(body: &Expr, var: &SymbolId, lower: i64, upper: i64) -> Option<Expr> {
-    let tel = telescope_parts(body, var)?;
+    let tel = telescope_parts(body, var, lower, Some(upper))?;
     let gap = tel.shift_b.checked_sub(tel.shift_a)?;
     if !(1..=MAX_CONCRETE_TELESCOPE_GAP).contains(&gap) {
         return None;
@@ -442,26 +462,23 @@ fn split_scaled_diff(expr: &Expr) -> Option<(Rat, &Expr, &Expr)> {
     let [a, b] = terms.as_slice() else {
         return None;
     };
-    if let Some(pos_b) = strip_neg_one(b) {
-        return Some((scale, a, pos_b));
-    }
-    if let Some(pos_a) = strip_neg_one(a) {
-        return Some((scale, b, pos_a));
-    }
-    None
+    strip_neg_one(b)
+        .map(|pos| (scale.clone(), a, pos))
+        .or_else(|| strip_neg_one(a).map(|pos| (scale, b, pos)))
 }
 
 fn strip_neg_one(expr: &Expr) -> Option<&Expr> {
-    let Expr::Mul(items) = expr else {
+    let Expr::Mul(items) = expr else { return None };
+    let [first, second] = items.as_slice() else {
         return None;
     };
-    if items.len() == 2 && rat_value(&items[0]) == Some(Rat::from_i64(-1)) {
-        return Some(&items[1]);
+    if rat_value(first) == Some(Rat::from_i64(-1)) {
+        Some(second)
+    } else if rat_value(second) == Some(Rat::from_i64(-1)) {
+        Some(first)
+    } else {
+        None
     }
-    if items.len() == 2 && rat_value(&items[1]) == Some(Rat::from_i64(-1)) {
-        return Some(&items[0]);
-    }
-    None
 }
 
 fn eval_lin(slope: &Rat, offset: &Rat, pt: i64) -> Option<Rat> {

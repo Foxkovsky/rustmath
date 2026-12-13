@@ -54,6 +54,50 @@ pub(crate) fn equation_residual(problem: &Expr) -> Result<Option<Polynomial>, Un
     }
 }
 
+/// True when `expr` uses an operator whose real-domain rewrite rules are unsound on `C`.
+pub(crate) fn contains_real_only_op(expr: &Expr) -> bool {
+    match expr {
+        Expr::Func(
+            FuncKind::Abs
+            | FuncKind::Sqrt
+            | FuncKind::Root
+            | FuncKind::Sign
+            | FuncKind::Ln
+            | FuncKind::Log10
+            | FuncKind::Log,
+            _,
+        ) => true,
+        Expr::Pow(base, exp) => {
+            !matches!(exp.as_ref(), Expr::Int(_))
+                || contains_real_only_op(base)
+                || contains_real_only_op(exp)
+        }
+        _ => expr.any_child(contains_real_only_op),
+    }
+}
+
+/// Base-set-aware algebraic equality check; never applies real-only reductions on `C`.
+pub(crate) fn eval_diff_is_zero_in(
+    left: &Expr,
+    right: &Expr,
+    base_set: crate::ast::BaseSet,
+) -> bool {
+    if base_set != crate::ast::BaseSet::Complex {
+        return eval_diff_is_zero(left, right);
+    }
+    if left == right {
+        return true;
+    }
+    if contains_real_only_op(left) || contains_real_only_op(right) {
+        return false;
+    }
+    match difference(left, right) {
+        Ok(Some(poly)) if poly.is_empty() => true,
+        Ok(None) => rational_eval::rational_diff_is_zero(left, right),
+        _ => false,
+    }
+}
+
 /// True when the two expressions are algebraically equal, including after
 /// clearing rational denominators.
 pub(crate) fn eval_diff_is_zero(left: &Expr, right: &Expr) -> bool {
@@ -70,6 +114,13 @@ pub(crate) fn eval_diff_is_zero(left: &Expr, right: &Expr) -> bool {
         exact_eval::power_normal_form(left),
         exact_eval::power_normal_form(right),
     ) && a == b
+    {
+        return true;
+    }
+    if let (Some(left), Some(right)) = (
+        super::log_normal::linear(left),
+        super::log_normal::linear(right),
+    ) && left == right
     {
         return true;
     }

@@ -100,6 +100,6 @@ rejects! {
     vector_bad_norm: row(vec![i(3), i(4)]), answer(i(6)), Domain::real(), norm_obligation(), row(vec![i(3), i(4)]), i(6), Vec::new(), VerifyFailure::MatrixMismatch;
     vector_negative_norm: row(vec![i(3), i(4)]), answer(i(-5)), Domain::real(), norm_obligation(), row(vec![i(3), i(4)]), i(-5), Vec::new(), VerifyFailure::MatrixMismatch;
     vector_dimension_mismatch: vec3((1, 2, 3)), answer(i(0)), Domain::real(), dot_obligation(), vec3((1, 2, 3)), i(0), vec![vec3((1, 2, 3)), row(vec![i(1), i(2)])], VerifyFailure::MatrixMismatch;
-    symbolic_pivot_rank_rejected: matrix(vec![vec![x(), i(0)], vec![i(0), i(0)]]), answer(i(1)), Domain::real(), rank_obligation(), matrix(vec![vec![x(), i(0)], vec![i(0), i(0)]]), i(1), Vec::new(), VerifyFailure::MatrixMismatch;
+    symbolic_rank_overclaim_rejected: matrix(vec![vec![x(), i(0)], vec![i(0), i(0)]]), answer(i(2)), Domain::real(), rank_obligation(), matrix(vec![vec![x(), i(0)], vec![i(0), i(0)]]), i(2), Vec::new(), VerifyFailure::MatrixMismatch;
     cubic_claims_degree_two: eq(pow(x(), i(3)), i(0)), root_set(vec![root(i(0), 1), root(i(0), 1)]), complex_domain(), Obligation::RootIsolation { degree: 2 }, eq(pow(x(), i(3)), i(0)), i(0), Vec::new(), VerifyFailure::VietaMismatch;
 }

@@ -35,6 +35,15 @@ impl SymQuadSurd {
             d: Some(radicand),
         }
     }
+    pub(crate) fn a(&self) -> &MultiPoly {
+        &self.a
+    }
+    pub(crate) fn b(&self) -> &MultiPoly {
+        &self.b
+    }
+    pub(crate) fn den(&self) -> &MultiPoly {
+        &self.den
+    }
     pub(crate) fn from_expr(expr: &Expr) -> Result<Option<Self>, Unsupported> {
         parse(expr, 0)
     }
@@ -360,4 +369,68 @@ pub(super) fn poly_of(expr: &Expr) -> Option<MultiPoly> {
     MultiPoly::from_expr(&rewrite_constants(expr))
         .ok()
         .flatten()
+}
+
+/// Verifies that substituting `var -> root` violates no target-dependent domain guard.
+pub(crate) fn root_satisfies_domain(
+    domain: &crate::ast::Domain,
+    var: &crate::ast::SymbolId,
+    root: &Expr,
+) -> bool {
+    use crate::ast::Constraint as C;
+    let zeros = zero_constraints(domain);
+    for constraint in &domain.constraints {
+        let inner = match constraint {
+            C::NonZero(e) | C::Positive(e) | C::NonNegative(e) | C::Negative(e) | C::Zero(e) => e,
+        };
+        if !inner.free_symbols().contains(var) {
+            continue;
+        }
+        let Some(value) = sym_expr(&super::domain_check::substitute_expr(inner, var, root)) else {
+            return false;
+        };
+        if !nonzero(domain, value.den()) {
+            return false;
+        }
+        let (num, den) = if value.b().is_zero()
+            && let Ok(Some(q)) = value.a().exact_div_by(value.den())
+        {
+            (q, MultiPoly::one())
+        } else {
+            (value.a().clone(), value.den().clone())
+        };
+        let pos_den = sign_of(domain, &den) == Some(Sign::Positive);
+        let ok = match constraint {
+            C::NonZero(_) => {
+                !value.is_zero_mod(&zeros).unwrap_or(true)
+                    && (value.b().is_zero() && nonzero(domain, &num)
+                        || value.a().is_zero() && nonzero(domain, value.b()))
+            }
+            C::Positive(_) => {
+                value.b().is_zero() && pos_den && sign_of(domain, &num) == Some(Sign::Positive)
+            }
+            C::NonNegative(_) => {
+                value.b().is_zero()
+                    && pos_den
+                    && (matches!(
+                        sign_of(domain, &num),
+                        Some(Sign::Positive | Sign::NonNegative | Sign::Zero)
+                    ) || poly_is_even_nonneg(&num))
+            }
+            C::Negative(_) => {
+                value.b().is_zero() && pos_den && sign_of(domain, &num) == Some(Sign::Negative)
+            }
+            C::Zero(_) => value.is_zero_mod(&zeros).unwrap_or(false),
+        };
+        if !ok {
+            return false;
+        }
+    }
+    true
+}
+
+fn poly_is_even_nonneg(poly: &MultiPoly) -> bool {
+    poly.terms()
+        .iter()
+        .all(|(monomial, coeff)| !coeff.is_negative() && monomial.values().all(|exp| exp % 2 == 0))
 }

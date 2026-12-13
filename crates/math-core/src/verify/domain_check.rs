@@ -48,26 +48,44 @@ pub(crate) fn check_domain(
 }
 /// Collects every domain guard required by `expr`.
 pub(crate) fn collect_required(expr: &Expr, base_set: BaseSet, out: &mut BTreeSet<Constraint>) {
+    collect_required_in(expr, base_set, None, out);
+}
+
+pub(crate) fn collect_required_with_int_var(
+    expr: &Expr,
+    base_set: BaseSet,
+    int_var: Option<&crate::ast::SymbolId>,
+    out: &mut BTreeSet<Constraint>,
+) {
+    collect_required_in(expr, base_set, int_var, out);
+}
+
+fn collect_required_in(
+    expr: &Expr,
+    base_set: BaseSet,
+    int_var: Option<&crate::ast::SymbolId>,
+    out: &mut BTreeSet<Constraint>,
+) {
     match expr {
         Expr::Pow(base, exponent) => {
-            power_required(base, exponent, base_set, out);
-            collect_required(base, base_set, out);
-            collect_required(exponent, base_set, out);
+            power_required(base, exponent, base_set, int_var, out);
+            collect_required_in(base, base_set, int_var, out);
+            collect_required_in(exponent, base_set, int_var, out);
         }
         Expr::Func(kind, args) => {
             function_required(kind, args, base_set, out);
             for arg in args {
-                collect_required(arg, base_set, out);
+                collect_required_in(arg, base_set, int_var, out);
             }
         }
         Expr::Mul(items) | Expr::Add(items) | Expr::System(items) => {
             for item in items {
-                collect_required(item, base_set, out);
+                collect_required_in(item, base_set, int_var, out);
             }
         }
         Expr::Rel(_, left, right) => {
-            collect_required(left, base_set, out);
-            collect_required(right, base_set, out);
+            collect_required_in(left, base_set, int_var, out);
+            collect_required_in(right, base_set, int_var, out);
         }
         Expr::Int(_) | Expr::Rat(_) | Expr::Const(_) | Expr::Symbol(_) | Expr::Opaque(_) => {}
         Expr::Deriv { .. } | Expr::Limit { .. } | Expr::Integral { .. } | Expr::EvalBar { .. } => {
@@ -78,23 +96,79 @@ pub(crate) fn collect_required(expr: &Expr, base_set: BaseSet, out: &mut BTreeSe
         }
     }
 }
-fn power_required(base: &Expr, exponent: &Expr, base_set: BaseSet, out: &mut BTreeSet<Constraint>) {
+fn is_integer_index_expr(expr: &Expr, var: &crate::ast::SymbolId) -> bool {
+    match expr {
+        Expr::Int(_) => true,
+        Expr::Symbol(s) => s == var,
+        Expr::Add(items) | Expr::Mul(items) => {
+            !items.is_empty() && items.iter().all(|item| is_integer_index_expr(item, var))
+        }
+        _ => false,
+    }
+}
+fn power_required(
+    base: &Expr,
+    exponent: &Expr,
+    base_set: BaseSet,
+    int_var: Option<&crate::ast::SymbolId>,
+    out: &mut BTreeSet<Constraint>,
+) {
     let symbolic = !base.free_symbols().is_empty();
+    let real_like = matches!(base_set, BaseSet::Real | BaseSet::Integer);
     let Some(power) = exact_eval::constant_rational(exponent) else {
+        let int_indexed = int_var.is_some_and(|v| is_integer_index_expr(exponent, v));
+        let needs_pos = real_like
+            && !int_indexed
+            && if symbolic {
+                symbolic_exponent_needs_positive(exponent, base)
+            } else {
+                !matches!(exponent, Expr::Const(MathConst::Infinity))
+                    && !const_is_positive(base)
+                    && !(exact_eval::constant_expr_value(base).is_some_and(|v| v.is_zero())
+                        && exact_eval::is_provably_positive_const(exponent))
+            };
+        if needs_pos {
+            out.insert(Constraint::Positive(base.clone()));
+        }
         return;
     };
-    if power.is_negative() {
+    if power.is_negative() || power.is_zero() {
         if symbolic {
             out.insert(Constraint::NonZero(base.clone()));
         } else if exact_eval::constant_expr_value(base).is_some_and(|value| value.is_zero()) {
             out.insert(Constraint::NonZero(Expr::int(0)));
         }
     }
-    let real_like = matches!(base_set, BaseSet::Real | BaseSet::Integer);
-    if real_like && symbolic && power.denom().to_i64().is_some_and(|denom| denom % 2 == 0) {
+    if real_like
+        && power
+            .denom()
+            .checked_rem_euclid(&crate::num::Int::from_i64(2))
+            .is_ok_and(|rem| rem.is_zero())
+        && (symbolic || !const_is_nonnegative(base))
+    {
         out.insert(Constraint::NonNegative(base.clone()));
     }
 }
+
+fn const_is_positive(expr: &Expr) -> bool {
+    exact_eval::is_provably_positive_const(expr)
+        || exact_eval::constant_expr_value(expr)
+            .is_some_and(|value| surd_sign(&value) == Some(Ordering::Greater))
+}
+
+fn const_is_nonnegative(expr: &Expr) -> bool {
+    exact_eval::is_provably_non_negative_const(expr)
+        || exact_eval::constant_expr_value(expr)
+            .is_some_and(|value| surd_sign(&value).is_some_and(|sign| sign != Ordering::Less))
+}
+
+fn symbolic_exponent_needs_positive(exponent: &Expr, base: &Expr) -> bool {
+    match exponent {
+        Expr::Symbol(_) => base == exponent || !base.free_symbols().is_empty(),
+        _ => true,
+    }
+}
+
 fn function_required(
     kind: &FuncKind,
     args: &[Expr],
@@ -110,7 +184,7 @@ fn function_required(
     match kind {
         FuncKind::Sqrt => {
             if let [argument] = args
-                && !argument.free_symbols().is_empty()
+                && (!argument.free_symbols().is_empty() || !const_is_nonnegative(argument))
             {
                 out.insert(Constraint::NonNegative(argument.clone()));
             }
@@ -143,7 +217,7 @@ fn root_required(args: &[Expr], out: &mut BTreeSet<Constraint>) {
     let even = exact_eval::constant_rational(degree)
         .and_then(|value| value.is_integer().then(|| value.numer().to_i64()).flatten())
         .is_none_or(|value| value < 2 || value % 2 == 0);
-    if even && !radicand.free_symbols().is_empty() {
+    if even && (!radicand.free_symbols().is_empty() || !const_is_nonnegative(radicand)) {
         out.insert(Constraint::NonNegative(radicand.clone()));
     }
 }
@@ -213,7 +287,11 @@ fn constraint_expr(c: &Constraint) -> &Expr {
 }
 pub(crate) fn covers(active: &Domain, needed: &Constraint) -> bool {
     let direct = active.constraints.iter().any(|present| {
-        let eq = eval::equivalent(constraint_expr(present), constraint_expr(needed));
+        let eq = eval::eval_diff_is_zero_in(
+            constraint_expr(present),
+            constraint_expr(needed),
+            active.base_set,
+        );
         constraint_kind_implies(present, needed, eq)
     });
     direct

@@ -3,7 +3,12 @@
 //! Finite integer bounds are expanded exactly; symbolic bounds are licensed by
 //! recursive base-case + finite-difference induction over the full step expressions.
 
-use crate::ast::{Confidence, Expr, MAX_FINITE_SUM_DIRECT, Step, SymbolId, VerifyFailure};
+use crate::ast::{
+    Confidence, Expr, FuncKind, MAX_BINOMIAL_EXP, MAX_FACTORIAL_N, MAX_FINITE_SUM_DIRECT, Step,
+    SymbolId, VerifyFailure,
+};
+use crate::canon::surd::QuadSurd;
+use crate::num::{Int, Rat};
 
 use super::domain_check::substitute_expr;
 use super::m4_support::{gate, int_value, same};
@@ -117,7 +122,10 @@ fn symbolic_bounds(before: &Expr, after: &Expr) -> Option<(SymbolId, Expr)> {
 fn collect_bounds(expr: &Expr, acc: &mut Option<(SymbolId, Expr)>) -> Option<()> {
     match expr {
         Expr::Sum {
-            body, lower, upper, ..
+            body,
+            var,
+            lower,
+            upper,
         } => {
             if contains_sum(body) || contains_sum(lower) || contains_sum(upper) {
                 return None;
@@ -125,7 +133,16 @@ fn collect_bounds(expr: &Expr, acc: &mut Option<(SymbolId, Expr)>) -> Option<()>
             let Expr::Symbol(index) = upper.as_ref() else {
                 return None;
             };
-            int_value(lower)?;
+            if index == var
+                || body.free_symbols().contains(index)
+                || lower.free_symbols().contains(index)
+            {
+                return None;
+            }
+            let lo = int_value(lower)?;
+            if super::series_classical_sums::body_has_pole_from(body, var, lo) {
+                return None;
+            }
             match acc {
                 Some((seen_idx, seen_lo)) if seen_idx == index && same(seen_lo, lower) => {}
                 Some(_) => return None,
@@ -317,7 +334,7 @@ fn add_terms(terms: Vec<Expr>) -> Option<Expr> {
     let mut constant = super::eval::zero_surd();
     let mut rest = Vec::new();
     for term in terms {
-        if let Some(value) = super::eval::constant_value(&term) {
+        if let Some(value) = closed_value(&term) {
             constant = constant.checked_add(&value).ok()?;
         } else {
             rest.push(term);
@@ -327,4 +344,94 @@ fn add_terms(terms: Vec<Expr>) -> Option<Expr> {
         rest.push(constant.to_expr());
     }
     Some(Expr::add(rest))
+}
+
+/// Folds closed arithmetic and combinatorial calls without calling the engine.
+fn closed_value(expr: &Expr) -> Option<QuadSurd> {
+    closed_value_at(expr, 0)
+}
+
+fn closed_value_at(expr: &Expr, depth: usize) -> Option<QuadSurd> {
+    if depth > 64 {
+        return None;
+    }
+    if let Some(value) = super::eval::constant_value(expr) {
+        return Some(value);
+    }
+    let next = depth + 1;
+    match expr {
+        Expr::Add(items) => items
+            .iter()
+            .try_fold(super::eval::zero_surd(), |total, item| {
+                total.checked_add(&closed_value_at(item, next)?).ok()
+            }),
+        Expr::Mul(items) => items
+            .iter()
+            .try_fold(super::eval::one_surd(), |total, item| {
+                total.checked_mul(&closed_value_at(item, next)?).ok()
+            }),
+        Expr::Pow(base, exponent) => closed_pow(base, exponent, next),
+        Expr::Func(FuncKind::Factorial, args) => {
+            let [arg] = args.as_slice() else {
+                return None;
+            };
+            let n = int_value(arg)?;
+            let n = u32::try_from(n)
+                .ok()
+                .filter(|n| u64::from(*n) <= MAX_FACTORIAL_N)?;
+            Int::factorial(n).ok().map(surd)
+        }
+        Expr::Func(FuncKind::Choose, args) => {
+            let [n, k] = args.as_slice() else {
+                return None;
+            };
+            let n = int_value(n).and_then(|v| u32::try_from(v).ok())?;
+            let k = int_value(k).and_then(|v| u32::try_from(v).ok())?;
+            if n > MAX_BINOMIAL_EXP {
+                return None;
+            }
+            Int::choose(n, k).ok().map(surd)
+        }
+        Expr::Func(FuncKind::Perm, args) => {
+            let [n, k] = args.as_slice() else {
+                return None;
+            };
+            let n = int_value(n).and_then(|v| u32::try_from(v).ok())?;
+            let k = int_value(k).and_then(|v| u32::try_from(v).ok())?;
+            if n > MAX_BINOMIAL_EXP {
+                return None;
+            }
+            Int::perm(n, k).ok().map(surd)
+        }
+        Expr::Func(FuncKind::Gcd, args) => reduced_int(super::exact_eval_int::gcd_reduction(args)),
+        Expr::Func(FuncKind::Lcm, args) => reduced_int(super::exact_eval_int::lcm_reduction(args)),
+        Expr::Func(FuncKind::Mod, args) => reduced_int(super::exact_eval_int::mod_reduction(args)),
+        _ => None,
+    }
+}
+
+fn closed_pow(base: &Expr, exponent: &Expr, depth: usize) -> Option<QuadSurd> {
+    let power = int_value(exponent)?;
+    let value = closed_value_at(base, depth)?;
+    if power == 0 && value.is_zero() {
+        return None;
+    }
+    let abs_power = u32::try_from(power.unsigned_abs()).ok()?;
+    let powered = value.checked_pow(abs_power).ok()?;
+    if power >= 0 {
+        Some(powered)
+    } else {
+        super::eval::one_surd().checked_div(&powered).ok()
+    }
+}
+
+fn surd(value: Int) -> QuadSurd {
+    QuadSurd::from_rat(&Rat::from_int(value))
+}
+
+fn reduced_int(value: Option<Expr>) -> Option<QuadSurd> {
+    match value? {
+        Expr::Int(value) => Some(surd(value)),
+        _ => None,
+    }
 }

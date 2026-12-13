@@ -20,6 +20,175 @@ mod support;
 
 use support::*;
 
+use math_core::ast::MathConst;
+
+fn e() -> Expr {
+    Expr::constant(MathConst::E)
+}
+
+fn ident() -> Obligation {
+    Obligation::ExprIdentity
+}
+
+#[test]
+fn verifies_nested_power_reductions() {
+    let a = s("a");
+    pass(
+        &a,
+        &d_with(vec![positive(a.clone())]),
+        None,
+        pow(pow(a.clone(), a.clone()), i(2)),
+        pow(a.clone(), mul(vec![i(2), a.clone()])),
+        ident(),
+    );
+    pass(
+        &a,
+        &d_with(vec![positive(a.clone())]),
+        None,
+        mul(vec![pow(a.clone(), a.clone()), pow(a.clone(), a.clone())]),
+        pow(a.clone(), mul(vec![i(2), a.clone()])),
+        ident(),
+    );
+    pass(
+        &i(2),
+        &d0(),
+        None,
+        pow(pow(i(2), Expr::rat(1, 3)), i(3)),
+        i(2),
+        ident(),
+    );
+    pass(
+        &x(),
+        &d_with(vec![non_negative(x())]),
+        None,
+        mul(vec![pow(x(), Expr::rat(1, 2)), pow(x(), Expr::rat(1, 2))]),
+        x(),
+        ident(),
+    );
+}
+
+#[test]
+fn verifies_log_power_reductions() {
+    pass(
+        &i(7),
+        &d0(),
+        None,
+        pow(i(10), Expr::log10(i(7))),
+        i(7),
+        ident(),
+    );
+    pass(
+        &i(3),
+        &d0(),
+        None,
+        pow(i(2), log(i(3), i(2))),
+        i(3),
+        ident(),
+    );
+    pass(&x(), &d0(), None, pow(i(1), x()), i(1), ident());
+    pass(
+        &i(0),
+        &d0(),
+        None,
+        pow(i(0), Expr::infinity()),
+        i(0),
+        ident(),
+    );
+}
+
+#[test]
+fn verifies_exponential_reductions() {
+    let a = s("a");
+    pass(
+        &i(6),
+        &d0(),
+        None,
+        pow(e(), add(vec![ln(i(2)), ln(i(3))])),
+        i(6),
+        ident(),
+    );
+    pass(
+        &i(9),
+        &d0(),
+        None,
+        pow(e(), mul(vec![i(2), ln(i(3))])),
+        i(9),
+        ident(),
+    );
+    pass(
+        &Expr::rat(1, 5),
+        &d0(),
+        None,
+        pow(e(), mul(vec![i(-1), ln(i(5))])),
+        Expr::rat(1, 5),
+        ident(),
+    );
+    pass(
+        &a,
+        &d_with(vec![positive(a.clone())]),
+        None,
+        pow(e(), ln(a.clone())),
+        a.clone(),
+        ident(),
+    );
+}
+
+#[test]
+fn verifies_logarithm_reductions() {
+    let a = s("a");
+    pass(
+        &i(3),
+        &d0(),
+        None,
+        ln(mul(vec![pow(e(), i(5)), pow(pow(e(), i(2)), i(-1))])),
+        i(3),
+        ident(),
+    );
+    pass(
+        &i(-3),
+        &d0(),
+        None,
+        ln(pow(pow(e(), i(3)), i(-1))),
+        i(-3),
+        ident(),
+    );
+    pass(
+        &a,
+        &d_with(vec![
+            positive(pow(a.clone(), i(2))),
+            positive(abs(a.clone())),
+        ]),
+        None,
+        ln(pow(a.clone(), i(2))),
+        mul(vec![i(2), ln(abs(a.clone()))]),
+        ident(),
+    );
+    pass(
+        &a,
+        &d_with(vec![
+            positive(mul(vec![a.clone(), s("b")])),
+            positive(a.clone()),
+            positive(s("b")),
+        ]),
+        None,
+        ln(mul(vec![a.clone(), s("b")])),
+        add(vec![ln(a.clone()), ln(s("b"))]),
+        ident(),
+    );
+    pass(
+        &a,
+        &d_with(vec![
+            positive(mul(vec![a.clone(), pow(s("b"), i(-1))])),
+            positive(a.clone()),
+            positive(s("b")),
+        ]),
+        None,
+        ln(mul(vec![a.clone(), pow(s("b"), i(-1))])),
+        add(vec![ln(a.clone()), mul(vec![i(-1), ln(s("b"))])]),
+        ident(),
+    );
+}
+
 // ---- Domain derivation -------------------------------------------------
 
 #[test]

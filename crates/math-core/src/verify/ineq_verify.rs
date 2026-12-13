@@ -124,6 +124,18 @@ fn factor_sign(ctx: &VerificationContext<'_>, factor: &Expr) -> Result<Ordering,
 /// Verifies an interval sign chart against the untouched original inequality.
 pub(crate) fn check_interval_sign_proof(
     ctx: &VerificationContext<'_>,
+    step: &crate::ast::Step,
+) -> Option<VerifyFailure> {
+    // A negated side such as `-ln(x) < 0` is checked as `ln(x) > 0`.
+    let normalized = super::ineq_trans_verify::normalize_negative_scale(ctx.original_problem);
+    match normalized.as_ref() {
+        Some(problem) => check_normalized(&ctx.with_problem(problem), step),
+        None => check_normalized(ctx, step),
+    }
+}
+
+fn check_normalized(
+    ctx: &VerificationContext<'_>,
     _step: &crate::ast::Step,
 ) -> Option<VerifyFailure> {
     let Some(Answer::IntervalSet { var, intervals }) = ctx.answer else {

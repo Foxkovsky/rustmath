@@ -126,19 +126,21 @@ pub(super) fn check_no_solution(
     let Some(Answer::NoSolution { base_set }) = ctx.answer else {
         return None;
     };
-    if *base_set != BaseSet::Real {
+    if *base_set != BaseSet::Real || ctx.active_domain.base_set != BaseSet::Real {
         return None;
     }
     match ctx.original_problem {
         Expr::Rel(RelOp::Eq, left, right) => {
             if let Some(value) = basic_value(left, right).or_else(|| basic_value(right, left)) {
-                return Some(if outside_unit(&value) {
-                    Ok(Confidence::Proved)
-                } else {
-                    Err(VerifyFailure::NoSolutionUnproved)
-                });
+                return Some(
+                    outside_unit(&value)
+                        .then_some(Confidence::Proved)
+                        .ok_or(VerifyFailure::NoSolutionUnproved),
+                );
             }
-            if super::trig_eq_verify_poles::tan_cot_pair_all_poles(left, right) {
+            if super::trig_eq_verify_poles::tan_cot_pair_all_poles(left, right)
+                || super::trig_eq_verify_poles::nonzero_reciprocal_eq_zero(left, right)
+            {
                 return Some(Ok(Confidence::Proved));
             }
             let residual = residual_expr(ctx.original_problem);
@@ -150,11 +152,9 @@ pub(super) fn check_no_solution(
                     .ok()?;
                 let square = constant.checked_mul(&constant).ok()?;
                 return Some(
-                    if square.cmp_real(&radius).ok()? == core::cmp::Ordering::Greater {
-                        Ok(Confidence::Proved)
-                    } else {
-                        Err(VerifyFailure::NoSolutionUnproved)
-                    },
+                    (square.cmp_real(&radius).ok()? == core::cmp::Ordering::Greater)
+                        .then_some(Confidence::Proved)
+                        .ok_or(VerifyFailure::NoSolutionUnproved),
                 );
             }
             None
@@ -164,17 +164,19 @@ pub(super) fn check_no_solution(
                 Some(value) => (value, *op),
                 None => (constant_func(right, left)?, flip(*op)),
             };
-            let order = value.cmp_real(&one()).ok()?;
+            let neg_one = QuadSurd::from_rat(&Rat::from_i64(-1));
             let empty = match op {
-                RelOp::Gt | RelOp::Ge => order == core::cmp::Ordering::Greater,
-                RelOp::Lt | RelOp::Le => order == core::cmp::Ordering::Less,
+                RelOp::Gt => value.cmp_real(&one()).ok()? != core::cmp::Ordering::Less,
+                RelOp::Ge => value.cmp_real(&one()).ok()? == core::cmp::Ordering::Greater,
+                RelOp::Lt => value.cmp_real(&neg_one).ok()? != core::cmp::Ordering::Greater,
+                RelOp::Le => value.cmp_real(&neg_one).ok()? == core::cmp::Ordering::Less,
                 RelOp::Eq | RelOp::Neq => false,
             };
-            Some(if empty {
-                Ok(Confidence::Proved)
-            } else {
-                Err(VerifyFailure::NoSolutionUnproved)
-            })
+            Some(
+                empty
+                    .then_some(Confidence::Proved)
+                    .ok_or(VerifyFailure::NoSolutionUnproved),
+            )
         }
         _ => None,
     }

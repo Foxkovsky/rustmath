@@ -17,12 +17,13 @@ pub(super) const MAX_GUARDS_PER_BRANCH: usize = 16;
 pub(crate) fn check_partition_ctx(ctx: &VerificationContext<'_>) -> Option<VerifyFailure> {
     match ctx.answer {
         Some(Answer::Conditional { branches }) => {
-            check_partition(branches, ctx.active_domain).err()
+            check_partition(ctx.original_problem, branches, ctx.active_domain).err()
         }
         _ => Some(VerifyFailure::ParametricPartitionIncomplete),
     }
 }
 pub(super) fn check_partition(
+    problem: &Expr,
     branches: &[ConditionalBranch],
     active: &Domain,
 ) -> Result<(), VerifyFailure> {
@@ -32,27 +33,65 @@ pub(super) fn check_partition(
     if branches.len() > MAX_CONDITIONAL_BRANCHES {
         return Err(VerifyFailure::BudgetExceeded("conditional_branch_budget"));
     }
+    let problem_domain = problem_intrinsic_domain(problem, active.base_set);
     for (index, branch) in branches.iter().enumerate() {
         if matches!(*branch.answer, Answer::Conditional { .. }) {
             return Err(VerifyFailure::ParametricPartitionIncomplete);
+        }
+        if branch.domain.base_set != active.base_set
+            || matches!(
+                *branch.answer,
+                Answer::NoSolution { base_set }
+                    if active.base_set != crate::ast::BaseSet::Real || base_set != active.base_set
+            )
+        {
+            return Err(VerifyFailure::ParametricBranchInvalid {
+                branch_index: index,
+            });
         }
         if !domain_covers(&branch.domain, &branch.condition) {
             return Err(VerifyFailure::ParametricBranchInvalid {
                 branch_index: index,
             });
         }
-        if !domain_within(active, &branch.domain, &branch.condition) {
+        if !domain_within(&problem_domain, &branch.domain, &branch.condition) {
             return Err(VerifyFailure::ParametricPartitionIncomplete);
         }
     }
     let conditions = branches
         .iter()
-        .map(|b| b.condition.guards().clone())
+        .map(|b| active_implied_stripped(&b.condition, &problem_domain))
         .collect::<Vec<_>>();
     let mut budget = MAX_PARTITION_STEPS;
     partition_complete(&conditions, &mut budget)
         .then_some(())
         .ok_or(VerifyFailure::ParametricPartitionIncomplete)
+}
+
+/// Derives the intrinsic domain from `problem` alone, never trusting solver-added guards.
+pub(super) fn problem_intrinsic_domain(problem: &Expr, base_set: crate::ast::BaseSet) -> Domain {
+    let mut required = BTreeSet::new();
+    super::domain_check::collect_required(problem, base_set, &mut required);
+    Domain {
+        base_set,
+        constraints: required,
+    }
+}
+
+/// Removes guards already guaranteed by the original problem's intrinsic domain.
+fn active_implied_stripped(condition: &Condition, problem_domain: &Domain) -> BTreeSet<Guard> {
+    condition
+        .guards()
+        .iter()
+        .filter(|guard| {
+            let Some(constraint) = guard_constraint(guard) else {
+                return true;
+            };
+            super::domain_check_imply::covers_set(problem_domain, &BTreeSet::from([constraint]))
+                .is_err()
+        })
+        .cloned()
+        .collect()
 }
 fn domain_within(active: &Domain, domain: &Domain, condition: &Condition) -> bool {
     let mut extended = active.clone();
@@ -61,17 +100,107 @@ fn domain_within(active: &Domain, domain: &Domain, condition: &Condition) -> boo
             extended.insert(constraint);
         }
     }
+    let bindings = condition_bindings(condition);
+    for present in &active.constraints {
+        extended.insert(specialized_constraint(present, &bindings));
+    }
     domain.constraints.iter().all(|added| {
         extended
             .constraints
             .iter()
             .any(|present| compatible_constraint(present, added))
+            || matches!(
+                added,
+                Constraint::NonZero(expr)
+                    if super::sym_surd::poly_of(expr)
+                        .is_some_and(|poly| super::sym_surd::nonzero(&extended, &poly))
+            )
     })
 }
+
+fn condition_bindings(condition: &Condition) -> BTreeMap<SymbolId, Rat> {
+    let mut bindings = BTreeMap::new();
+    for guard in condition.guards() {
+        if guard.op() == RelOp::Eq
+            && let Some((symbol, value)) = constant_root(guard.lhs())
+        {
+            bindings.insert(symbol, value);
+        }
+    }
+    bindings
+}
+
+fn specialized_constraint(
+    constraint: &Constraint,
+    bindings: &BTreeMap<SymbolId, Rat>,
+) -> Constraint {
+    if bindings.is_empty() {
+        return constraint.clone();
+    }
+    let substitute = |expr: &Expr| substitute_rat(expr, bindings, 0);
+    match constraint {
+        Constraint::NonZero(expr) => Constraint::NonZero(substitute(expr)),
+        Constraint::NonNegative(expr) => Constraint::NonNegative(substitute(expr)),
+        Constraint::Positive(expr) => Constraint::Positive(substitute(expr)),
+        Constraint::Negative(expr) => Constraint::Negative(substitute(expr)),
+        Constraint::Zero(expr) => Constraint::Zero(substitute(expr)),
+    }
+}
+
+fn substitute_rat(expr: &Expr, bindings: &BTreeMap<SymbolId, Rat>, depth: usize) -> Expr {
+    if depth > 64 {
+        return expr.clone();
+    }
+    let next = depth + 1;
+    match expr {
+        Expr::Symbol(name) => bindings.get(name).map_or_else(
+            || expr.clone(),
+            |value| {
+                if value.is_integer() {
+                    Expr::Int(value.numer())
+                } else {
+                    Expr::Rat(value.clone())
+                }
+            },
+        ),
+        Expr::Add(items) => Expr::add(
+            items
+                .iter()
+                .map(|item| substitute_rat(item, bindings, next))
+                .collect(),
+        ),
+        Expr::Mul(items) => Expr::mul(
+            items
+                .iter()
+                .map(|item| substitute_rat(item, bindings, next))
+                .collect(),
+        ),
+        Expr::Pow(base, exponent) => Expr::pow(
+            substitute_rat(base, bindings, next),
+            substitute_rat(exponent, bindings, next),
+        ),
+        Expr::Func(kind, args) => Expr::func(
+            *kind,
+            args.iter()
+                .map(|arg| substitute_rat(arg, bindings, next))
+                .collect(),
+        ),
+        Expr::Rel(op, left, right) => Expr::rel(
+            *op,
+            substitute_rat(left, bindings, next),
+            substitute_rat(right, bindings, next),
+        ),
+        Expr::System(items) => Expr::system(
+            items
+                .iter()
+                .map(|item| substitute_rat(item, bindings, next))
+                .collect(),
+        ),
+        _ => expr.clone(),
+    }
+}
 fn compatible_constraint(present: &Constraint, added: &Constraint) -> bool {
-    same_constraint(present, added)
-        || constraint_implies(present, added)
-        || constraint_implies(added, present)
+    same_constraint(present, added) || constraint_implies(present, added)
 }
 fn constraint_implies(from: &Constraint, to: &Constraint) -> bool {
     let (subject_from, subject_to) = match (from, to) {

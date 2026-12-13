@@ -4,11 +4,12 @@
 
 use std::collections::BTreeSet;
 
-use crate::ast::{BaseSet, Constraint, Root, SymbolId, VerifyFailure};
+use crate::ast::{BaseSet, Constraint, Expr, Root, SymbolId, VerifyFailure};
 
 use super::eval;
 use super::obligations::VerificationContext;
 use super::rational_eval::univariate;
+use super::rational_eval::univariate_fraction;
 use super::{complex_verify, domain_check};
 
 pub(super) fn check_roots(
@@ -102,21 +103,78 @@ pub(super) fn complex_root_isolation(
     if total != u32::from(degree) {
         return Some(VerifyFailure::VietaMismatch);
     }
-    let poly = match eval::equation_residual(ctx.original_problem) {
-        Ok(Some(poly)) => poly,
-        _ => return Some(VerifyFailure::VietaMismatch),
-    };
-    let Some(coefficients) = univariate(&poly, var) else {
+    check_complex_completeness(ctx, var, roots)
+}
+
+/// Verifies distinctness, positive multiplicities, derivative vanishing `P^(k)(r)=0`
+/// for `0 <= k < m`, and `sum(m) == deg(P_reduced)`.
+pub(super) fn check_complex_completeness(
+    ctx: &VerificationContext<'_>,
+    var: &SymbolId,
+    roots: &[Root],
+) -> Option<VerifyFailure> {
+    if roots.iter().any(|root| root.multiplicity == 0) {
+        return Some(VerifyFailure::VietaMismatch);
+    }
+    for (i, left) in roots.iter().enumerate() {
+        for right in &roots[i + 1..] {
+            if complex_verify::equivalent(&left.expr, &right.expr) {
+                return Some(VerifyFailure::VietaMismatch);
+            }
+        }
+    }
+    let Some(poly) = reduced_unipoly(ctx, var) else {
         return Some(VerifyFailure::VietaMismatch);
     };
-    let actual = coefficients.keys().next_back().copied().unwrap_or(0);
-    if actual != u32::from(degree) {
+    let Some(actual) = poly.degree().and_then(|d| u32::try_from(d).ok()) else {
         return Some(VerifyFailure::VietaMismatch);
+    };
+    let total: u32 = roots.iter().map(|root| u32::from(root.multiplicity)).sum();
+    if total != actual {
+        return Some(VerifyFailure::VietaMismatch);
+    }
+    for root in roots {
+        let mut deriv = poly.clone();
+        for _ in 1..root.multiplicity {
+            let Ok(next) = deriv.derivative() else {
+                return Some(VerifyFailure::VietaMismatch);
+            };
+            deriv = next;
+            if !complex_verify::vanishes_at(&deriv.to_expr(var), var, &root.expr) {
+                return Some(VerifyFailure::VietaMismatch);
+            }
+        }
     }
     None
 }
 
-fn complex_nonzero_guard(
+/// Pole-reduced univariate numerator polynomial over `Q[var]` (rejects real-only ops).
+fn reduced_unipoly(
+    ctx: &VerificationContext<'_>,
+    var: &SymbolId,
+) -> Option<crate::poly::unipoly::UniPoly> {
+    if eval::contains_real_only_op(ctx.original_problem) {
+        return None;
+    }
+    let Expr::Rel(crate::ast::RelOp::Eq, left, right) = ctx.original_problem else {
+        return None;
+    };
+    let (mut reduced, denom) = univariate_fraction(left, right, var)?;
+    for _ in 0..=16 {
+        let gcd = reduced.checked_gcd(&denom).ok()?;
+        if gcd.degree().is_none_or(|d| d == 0) {
+            break;
+        }
+        let (quot, rem) = reduced.checked_div_rem(&gcd).ok()?;
+        if !rem.is_zero() {
+            return None;
+        }
+        reduced = quot;
+    }
+    Some(reduced)
+}
+
+pub(super) fn complex_nonzero_guard(
     ctx: &VerificationContext<'_>,
     var: &SymbolId,
     root: &crate::ast::Expr,

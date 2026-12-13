@@ -74,6 +74,9 @@ pub(crate) fn nth_root_value(value: &QuadSurd, degree: u32) -> Option<QuadSurd> 
     if negative && degree.is_multiple_of(2) {
         return None;
     }
+    if degree == 2 {
+        return QuadSurd::from_sqrt_rat(rational).ok();
+    }
     let numer = exact_root_int(&rational.numer().abs(), degree)?;
     let denom = exact_root_int(&rational.denom(), degree)?;
     let root = Rat::new(numer, denom).ok()?;
@@ -170,6 +173,9 @@ fn fraction_power(base: &Expr, exponent: &Expr) -> Option<(Polynomial, Polynomia
     let (numer, denom) = fraction(base)?;
     let magnitude = power.unsigned_abs();
     if power >= 0 {
+        if power == 0 && numer.is_empty() {
+            return None;
+        }
         Some((
             eval::pow_poly(&numer, magnitude).ok()?,
             eval::pow_poly(&denom, magnitude).ok()?,
@@ -186,6 +192,9 @@ fn fraction_power(base: &Expr, exponent: &Expr) -> Option<(Polynomial, Polynomia
 pub(crate) fn residual_numerator(left: &Expr, right: &Expr) -> Option<Polynomial> {
     let (left_numer, left_denom) = fraction(left)?;
     let (right_numer, right_denom) = fraction(right)?;
+    if left_denom.is_empty() || right_denom.is_empty() {
+        return None;
+    }
     let first = eval::mul_poly(&left_numer, &right_denom).ok()?;
     let second = eval::mul_poly(&right_numer, &left_denom).ok()?;
     eval::sub_poly(&first, &second).ok()
@@ -214,6 +223,9 @@ pub(crate) fn univariate_fraction(
 ) -> Option<(UniPoly, UniPoly)> {
     let (left_numer, left_denom) = fraction(left)?;
     let (right_numer, right_denom) = fraction(right)?;
+    if left_denom.is_empty() || right_denom.is_empty() {
+        return None;
+    }
     let first = eval::mul_poly(&left_numer, &right_denom).ok()?;
     let second = eval::mul_poly(&right_numer, &left_denom).ok()?;
     let numer = eval::sub_poly(&first, &second).ok()?;

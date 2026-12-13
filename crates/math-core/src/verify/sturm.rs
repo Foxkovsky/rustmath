@@ -49,6 +49,20 @@ pub(crate) fn real_root_count_in(p: &UniPoly, low: &Rat, high: &Rat) -> Result<u
     Ok(at_low.saturating_sub(at_high))
 }
 
+/// Counts distinct real roots of `p` inside the open ray `(low, +infinity)`.
+pub(crate) fn real_root_count_above(p: &UniPoly, low: &Rat) -> Result<usize, Unsupported> {
+    let mut stripped = square_free_part(p)?;
+    if stripped.degree().is_some_and(|d| d > 0) && stripped.eval_rat(low)?.is_zero() {
+        let linear = UniPoly::from_coeffs(vec![low.neg_val(), Rat::one()])?;
+        let (quotient, _) = stripped.checked_div_rem(&linear)?;
+        stripped = quotient;
+    }
+    let chain = sturm_chain(&stripped)?;
+    let at_low = variations(&chain, |poly| sign_at_rat(poly, low))?;
+    let at_pos = variations(&chain, |poly| sign_at(poly, false))?;
+    Ok(at_low.saturating_sub(at_pos))
+}
+
 /// Returns true when a multivariate polynomial is a nonzero constant or a
 /// univariate polynomial with no real root at all.
 pub(crate) fn poly_has_no_real_roots(poly: &MultiPoly) -> bool {

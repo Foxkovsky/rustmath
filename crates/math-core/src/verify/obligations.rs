@@ -56,6 +56,22 @@ impl<'a> VerificationContext<'a> {
             prior_bindings: BTreeMap::new(),
         }
     }
+
+    /// Reuses the context facts with an equivalent rewritten problem.
+    #[must_use]
+    pub fn with_problem<'b>(&self, original_problem: &'b Expr) -> VerificationContext<'b>
+    where
+        'a: 'b,
+    {
+        VerificationContext {
+            original_problem,
+            target_var: self.target_var,
+            target_vars: self.target_vars,
+            active_domain: self.active_domain,
+            answer: self.answer,
+            prior_bindings: self.prior_bindings.clone(),
+        }
+    }
 }
 
 /// Verifies one step without calling `rules` or `engine`.
@@ -278,8 +294,11 @@ fn check_step(ctx: &VerificationContext<'_>, step: &Step) -> Option<VerifyFailur
         return calc_gate(step, result);
     }
     match &step.obligation {
-        Obligation::ExprIdentity => check_expr_identity(step),
-        Obligation::EqAddSub => check_eq_add_sub(step),
+        Obligation::ExprIdentity => check_expr_identity(ctx, step).and_then(|failure| {
+            (!super::log_normal::identity_under(&step.before, &step.after, ctx.active_domain))
+                .then_some(failure)
+        }),
+        Obligation::EqAddSub => check_eq_add_sub(ctx, step),
         Obligation::EqScale { factor } => check_eq_scale(ctx, step, factor),
         Obligation::Substitution => check_substitution(ctx, step),
         Obligation::RootIsolation { degree } => check_root_isolation(ctx, step, *degree),

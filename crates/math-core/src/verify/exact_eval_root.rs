@@ -1,12 +1,21 @@
 //! Exact integer roots of constant radicands.
 
-use crate::ast::{Expr, FuncKind};
+use crate::ast::{Expr, FuncKind, MathConst};
 use crate::canon::surd::QuadSurd;
 use crate::num::Rat;
+use crate::poly::unipoly::UniPoly;
 
 /// Simplifies constant non-negative `sqrt(q)` subexpressions into canonical
 /// `a * sqrt(d)` surds while leaving symbolic and negative radicands untouched.
 pub(crate) fn normalize_const_sqrts(expr: &Expr) -> Expr {
+    normalize_const_sqrts_at(expr, 0)
+}
+
+fn normalize_const_sqrts_at(expr: &Expr, depth: usize) -> Expr {
+    if depth > 64 {
+        return expr.clone();
+    }
+    let next = depth + 1;
     match expr {
         Expr::Func(FuncKind::Sqrt, args) if args.len() == 1 => {
             if let Some(value) = const_nonneg_rat(&args[0])
@@ -14,14 +23,33 @@ pub(crate) fn normalize_const_sqrts(expr: &Expr) -> Expr {
             {
                 return surd.to_expr();
             }
-            Expr::func(FuncKind::Sqrt, vec![normalize_const_sqrts(&args[0])])
+            Expr::func(
+                FuncKind::Sqrt,
+                vec![normalize_const_sqrts_at(&args[0], next)],
+            )
         }
-        Expr::Add(items) => Expr::add(items.iter().map(normalize_const_sqrts).collect()),
-        Expr::Mul(items) => Expr::mul(items.iter().map(normalize_const_sqrts).collect()),
-        Expr::Pow(base, exp) => Expr::pow(normalize_const_sqrts(base), normalize_const_sqrts(exp)),
-        Expr::Func(kind, args) => {
-            Expr::func(*kind, args.iter().map(normalize_const_sqrts).collect())
-        }
+        Expr::Add(items) => Expr::add(
+            items
+                .iter()
+                .map(|i| normalize_const_sqrts_at(i, next))
+                .collect(),
+        ),
+        Expr::Mul(items) => Expr::mul(
+            items
+                .iter()
+                .map(|i| normalize_const_sqrts_at(i, next))
+                .collect(),
+        ),
+        Expr::Pow(base, exp) => Expr::pow(
+            normalize_const_sqrts_at(base, next),
+            normalize_const_sqrts_at(exp, next),
+        ),
+        Expr::Func(kind, args) => Expr::func(
+            *kind,
+            args.iter()
+                .map(|a| normalize_const_sqrts_at(a, next))
+                .collect(),
+        ),
         other => other.clone(),
     }
 }
@@ -49,14 +77,202 @@ pub(crate) fn root_reduction(args: &[Expr]) -> Option<Expr> {
     let degree = u32::try_from(as_i64(degree)?).ok()?;
     if let Expr::Pow(base, exponent) = radicand
         && degree > 1
-        && !degree.is_multiple_of(2)
         && as_i64(exponent) == Some(i64::from(degree))
         && !contains_imaginary(base)
     {
-        return Some(base.as_ref().clone());
+        return Some(if degree.is_multiple_of(2) {
+            Expr::func(FuncKind::Abs, vec![base.as_ref().clone()])
+        } else {
+            base.as_ref().clone()
+        });
     }
     let value = radicand_value(radicand)?;
     exact_i64_root(value, degree).map(Expr::int)
+}
+
+/// Reduces `sqrt(u^(2k))`, `sqrt(prod)` and perfect-square polynomial radicands.
+pub(crate) fn sqrt_reduction(args: &[Expr]) -> Option<Expr> {
+    let [radicand] = args else {
+        return None;
+    };
+    if let Some(rooted) = square_root_of_power(radicand) {
+        return Some(rooted);
+    }
+    if let Some(base) = perfect_square_base(radicand) {
+        return Some(Expr::func(FuncKind::Abs, vec![base]));
+    }
+    let Expr::Mul(factors) = radicand else {
+        return None;
+    };
+    sqrt_of_product(factors)
+}
+
+/// `sqrt(u^(2k)) = |u|^k`, matching the canonical rewrite independently.
+fn square_root_of_power(radicand: &Expr) -> Option<Expr> {
+    let Expr::Pow(base, exponent) = radicand else {
+        return None;
+    };
+    if contains_imaginary(base) {
+        return None;
+    }
+    let power = as_i64(exponent).filter(|n| *n >= 2 && *n % 2 == 0)? / 2;
+    let rooted = if power == 1 {
+        base.as_ref().clone()
+    } else {
+        Expr::pow(base.as_ref().clone(), Expr::int(power))
+    };
+    if power % 2 == 0 || positive_constant(base) {
+        Some(rooted)
+    } else {
+        Some(Expr::func(FuncKind::Abs, vec![rooted]))
+    }
+}
+
+fn sqrt_of_product(factors: &[Expr]) -> Option<Expr> {
+    let mut outside = Vec::new();
+    let mut inside = Vec::new();
+    for factor in factors {
+        match square_root_of_power(factor) {
+            Some(root) => outside.push(root),
+            None => inside.push(factor.clone()),
+        }
+    }
+    if outside.is_empty() || residual_is_negative(&inside) {
+        return None;
+    }
+    if !inside.is_empty() {
+        let out_syms: std::collections::BTreeSet<_> =
+            outside.iter().flat_map(Expr::free_symbols).collect();
+        let shares_var = inside
+            .iter()
+            .any(|item| item.free_symbols().iter().any(|sym| out_syms.contains(sym)));
+        if shares_var && !inside.iter().all(positive_constant) {
+            return None;
+        }
+        outside.push(Expr::func(FuncKind::Sqrt, vec![product(inside)]));
+    }
+    outside.sort();
+    Some(Expr::mul(outside))
+}
+
+fn product(mut factors: Vec<Expr>) -> Expr {
+    match factors.len() {
+        0 => Expr::int(1),
+        1 => factors.remove(0),
+        _ => Expr::mul(factors),
+    }
+}
+
+fn residual_is_negative(factors: &[Expr]) -> bool {
+    if factors.is_empty() {
+        return false;
+    }
+    let mut sign = 1i8;
+    for factor in factors {
+        if let Some(value) = literal_rat(factor) {
+            if value.is_zero() {
+                return false;
+            }
+            if value.is_negative() {
+                sign = -sign;
+            }
+        } else if let Some(value) = super::exact_eval::constant_expr_value(factor) {
+            match value.sign_real().ok() {
+                Some(core::cmp::Ordering::Equal) => return false,
+                Some(core::cmp::Ordering::Less) => sign = -sign,
+                Some(core::cmp::Ordering::Greater) => {}
+                None => return true,
+            }
+        } else if !positive_constant(factor) {
+            return factor.free_symbols().is_empty();
+        }
+    }
+    sign < 0
+}
+
+/// `sqrt(c) * sqrt(c) = c` for a provably non-negative constant `c`.
+pub(crate) fn sqrt_square_product(items: &[Expr]) -> Option<Expr> {
+    let [left, right] = items else {
+        return None;
+    };
+    let (Expr::Func(FuncKind::Sqrt, left_args), Expr::Func(FuncKind::Sqrt, right_args)) =
+        (left, right)
+    else {
+        return None;
+    };
+    let ([left_arg], [right_arg]) = (left_args.as_slice(), right_args.as_slice()) else {
+        return None;
+    };
+    if left_arg != right_arg {
+        return None;
+    }
+    let non_negative =
+        positive_constant(left_arg) || literal_rat(left_arg).is_some_and(|value| value.is_zero());
+    non_negative.then(|| left_arg.clone())
+}
+
+fn positive_constant(expr: &Expr) -> bool {
+    match expr {
+        Expr::Int(value) => value.is_positive(),
+        Expr::Rat(value) => value.is_positive(),
+        Expr::Const(MathConst::E | MathConst::Pi) => true,
+        _ => false,
+    }
+}
+
+fn perfect_square_base(radicand: &Expr) -> Option<Expr> {
+    if !matches!(radicand, Expr::Add(_)) || contains_imaginary(radicand) {
+        return None;
+    }
+    let symbols = radicand.free_symbols();
+    if symbols.len() != 1 {
+        return None;
+    }
+    let var = symbols.iter().next()?;
+    let poly = UniPoly::from_expr(radicand, var).ok().flatten()?;
+    Some(poly_square_root(&poly)?.to_expr(var))
+}
+
+/// Returns the rational polynomial `q` with `q*q == p`, when it exists.
+fn poly_square_root(p: &UniPoly) -> Option<UniPoly> {
+    let degree = p.degree()?;
+    if !degree.is_multiple_of(2) {
+        return None;
+    }
+    let half = degree / 2;
+    let lead = QuadSurd::from_sqrt_rat(&p.coeff(degree)).ok()?;
+    if !lead.b().is_zero() {
+        return None;
+    }
+    let two_lead = lead
+        .checked_mul(&QuadSurd::from_rat(&Rat::from_i64(2)))
+        .ok()?;
+    if two_lead.is_zero() {
+        return None;
+    }
+    let mut root = vec![QuadSurd::from_rat(&Rat::zero()); half + 1];
+    root[half] = lead;
+    for k in (0..half).rev() {
+        let mut sum = QuadSurd::from_rat(&Rat::zero());
+        for i in (k + 1)..half {
+            let term = root[i].checked_mul(&root[half + k - i]).ok()?;
+            sum = sum.checked_add(&term).ok()?;
+        }
+        let numerator = QuadSurd::from_rat(&p.coeff(half + k))
+            .checked_sub(&sum)
+            .ok()?;
+        let value = numerator.checked_div(&two_lead).ok()?;
+        if !value.b().is_zero() {
+            return None;
+        }
+        root[k] = value;
+    }
+    let coeffs = root
+        .iter()
+        .map(|value| value.a().clone())
+        .collect::<Vec<_>>();
+    let candidate = UniPoly::from_coeffs(coeffs).ok()?;
+    (candidate.checked_mul(&candidate).ok()? == *p).then_some(candidate)
 }
 
 /// Reduces `(u^n)^(1/n)` to `u` (odd `n`) or `|u|` (even `n`), and `u^0 -> 1`

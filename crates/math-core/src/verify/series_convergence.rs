@@ -34,9 +34,17 @@ pub(super) fn convergence_test(
     series: Option<&SeriesConvergence>,
 ) -> Check {
     let parts = sum_parts(ctx, step).ok_or(VerifyFailure::SeriesMismatch)?;
+    if !parts.upper.is_pos_infinity() {
+        return Err(VerifyFailure::SeriesMismatch);
+    }
     let Some(series) = series else {
         return Err(VerifyFailure::SeriesMismatch);
     };
+    if let Some(lower) = super::m4_support::int_value(&parts.lower)
+        && super::series_classical_sums::body_has_pole_from(&parts.body, &parts.var, lower)
+    {
+        return Err(VerifyFailure::SeriesMismatch);
+    }
     if is_zero(&parts.body) {
         if series.verdict != ConvergenceVerdict::ConvergesAbsolutely {
             return Err(VerifyFailure::SeriesMismatch);

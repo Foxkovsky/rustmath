@@ -35,26 +35,41 @@ fn exact_constant_identity(left: &Expr, right: &Expr) -> bool {
     }
 }
 
-pub(super) fn check_expr_identity(step: &Step) -> Option<VerifyFailure> {
+pub(super) fn check_expr_identity(
+    ctx: &VerificationContext<'_>,
+    step: &Step,
+) -> Option<VerifyFailure> {
     let relational =
         matches!(step.before, Expr::Rel(_, _, _)) || matches!(step.after, Expr::Rel(_, _, _));
-    if relational
-        || !(eval::eval_diff_is_zero(&step.before, &step.after)
+    let base_set = ctx.active_domain.base_set;
+    let ok = if base_set == BaseSet::Complex {
+        eval::eval_diff_is_zero_in(&step.before, &step.after, base_set)
+    } else {
+        eval::eval_diff_is_zero(&step.before, &step.after)
             || exact_constant_identity(&step.before, &step.after)
-            || super::trig_equiv::equivalent(&step.before, &step.after))
-    {
+            || super::trig_equiv::equivalent(&step.before, &step.after)
+    };
+    if relational || !ok {
         Some(VerifyFailure::NonZeroResidual)
     } else {
         None
     }
 }
 
-pub(super) fn check_eq_add_sub(step: &Step) -> Option<VerifyFailure> {
+pub(super) fn check_eq_add_sub(
+    ctx: &VerificationContext<'_>,
+    step: &Step,
+) -> Option<VerifyFailure> {
     match (&step.before, &step.after) {
         (Expr::Rel(RelOp::Eq, l1, r1), Expr::Rel(RelOp::Eq, l2, r2)) => {
             let left = difference_expr(l1, r1);
             let right = difference_expr(l2, r2);
-            if identity_holds(&left, &right) {
+            let ok = if ctx.active_domain.base_set == BaseSet::Complex {
+                eval::eval_diff_is_zero_in(&left, &right, BaseSet::Complex)
+            } else {
+                identity_holds(&left, &right)
+            };
+            if ok {
                 None
             } else {
                 Some(VerifyFailure::NonZeroResidual)
@@ -78,8 +93,9 @@ pub(super) fn check_eq_scale(
             let right = difference_expr(l2, r2);
             let scaled_right = Expr::mul(vec![factor.clone(), right.clone()]);
             let scaled_left = Expr::mul(vec![factor.clone(), left.clone()]);
-            if eval::eval_diff_is_zero(&left, &scaled_right)
-                || eval::eval_diff_is_zero(&scaled_left, &right)
+            let base_set = ctx.active_domain.base_set;
+            if eval::eval_diff_is_zero_in(&left, &scaled_right, base_set)
+                || eval::eval_diff_is_zero_in(&scaled_left, &right, base_set)
             {
                 None
             } else {
@@ -199,8 +215,25 @@ fn radical_root_isolation(
     let [root] = roots else {
         return Some(Some(VerifyFailure::VietaMismatch));
     };
-    if degree != 1 || root.multiplicity != 1 || !rhs_nonnegative(ctx, other) {
+    let Some((numer, denom)) = linear_radicand_parts(radicand, var) else {
         return Some(Some(VerifyFailure::VietaMismatch));
+    };
+    if degree != 1
+        || root.multiplicity != 1
+        || other.free_symbols().contains(var)
+        || !rhs_nonnegative(ctx, other)
+        || !linear_squared_has_nonzero_lead(ctx, var, &numer, &denom, other)
+    {
+        return Some(Some(VerifyFailure::VietaMismatch));
+    }
+    if !sym_surd::root_satisfies_domain(ctx.active_domain, var, &root.expr) {
+        return Some(Some(VerifyFailure::InvalidRoot(root.expr.clone())));
+    }
+    let denom_at_root = domain_check::substitute_expr(&denom, var, &root.expr);
+    if !sym_surd::sym_expr(&denom_at_root)
+        .is_some_and(|v| v.b().is_zero() && sym_surd::nonzero(ctx.active_domain, v.a()))
+    {
+        return Some(Some(VerifyFailure::InvalidRoot(root.expr.clone())));
     }
     let radicand = domain_check::substitute_expr(radicand, var, &root.expr);
     let other = domain_check::substitute_expr(other, var, &root.expr);
@@ -209,6 +242,53 @@ fn radical_root_isolation(
         return Some(Some(VerifyFailure::InvalidRoot(root.expr.clone())));
     }
     Some(None)
+}
+
+fn linear_radicand_parts(radicand: &Expr, var: &SymbolId) -> Option<(Expr, Expr)> {
+    if let Some(poly) = sym_surd::poly_of(radicand) {
+        return (poly.degree_in(var) == 1).then(|| (radicand.clone(), Expr::int(1)));
+    }
+    let Expr::Mul(items) = radicand else {
+        return None;
+    };
+    let mut numer = Vec::new();
+    let mut denom = Vec::new();
+    let mut numer_deg = 0u32;
+    let mut denom_deg = 0u32;
+    for item in items {
+        if let Expr::Pow(base, exp) = item
+            && matches!(exp.as_ref(), Expr::Int(v) if v.to_i64() == Some(-1))
+        {
+            denom_deg = denom_deg.saturating_add(sym_surd::poly_of(base)?.degree_in(var));
+            denom.push((**base).clone());
+        } else {
+            numer_deg = numer_deg.saturating_add(sym_surd::poly_of(item)?.degree_in(var));
+            numer.push(item.clone());
+        }
+    }
+    (numer_deg.max(denom_deg) == 1).then(|| (Expr::mul(numer), Expr::mul(denom)))
+}
+
+fn linear_squared_has_nonzero_lead(
+    ctx: &VerificationContext<'_>,
+    var: &SymbolId,
+    numer: &Expr,
+    denom: &Expr,
+    other: &Expr,
+) -> bool {
+    let squared = Expr::rel(
+        RelOp::Eq,
+        numer.clone(),
+        Expr::mul(vec![Expr::pow(other.clone(), Expr::int(2)), denom.clone()]),
+    );
+    let Some(coeffs) = sym_surd::equation_coeffs(&squared, var) else {
+        return false;
+    };
+    let degree = *coeffs.keys().next_back().unwrap_or(&0);
+    degree == 1
+        && coeffs
+            .get(&1)
+            .is_some_and(|lead| sym_surd::nonzero(ctx.active_domain, lead))
 }
 
 fn rhs_nonnegative(ctx: &VerificationContext<'_>, expr: &Expr) -> bool {
