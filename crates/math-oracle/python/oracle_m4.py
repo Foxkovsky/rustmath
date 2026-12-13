@@ -62,7 +62,13 @@ def _vector_expected(node: dict[str, Any], core: Any) -> sp.Expr:
     if "mul" in node:
         left, right = (core._to_sympy(item) for item in node["mul"])
         a, b = _as_vector(left), _as_vector(right)
-        if len(a) == 3 and len(b) == 3:
+        is_col = (
+            isinstance(left, sp.MatrixBase)
+            and left.cols == 1
+            and isinstance(right, sp.MatrixBase)
+            and right.cols == 1
+        )
+        if is_col and len(a) == 3 and len(b) == 3:
             return sp.Matrix([a[1] * b[2] - a[2] * b[1],
                               a[2] * b[0] - a[0] * b[2],
                               a[0] * b[1] - a[1] * b[0]])

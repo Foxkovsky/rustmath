@@ -267,7 +267,7 @@ fn vec_ops(
             "m4.vector.cross_norm",
             "vector_cross_3d",
             format!(
-                "mat({{mat_row({{{a}}},{{{b}}},{{{c}}})}})*mat({{mat_row({{{d}}},{{{e}}},{{{f}}})}})"
+                "mat({{mat_row({{{a}}})}},{{mat_row({{{b}}})}},{{mat_row({{{c}}})}})*mat({{mat_row({{{d}}})}},{{mat_row({{{e}}})}},{{mat_row({{{f}}})}})"
             ),
             Some("vector_ops"),
         ),

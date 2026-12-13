@@ -190,9 +190,9 @@ fn editor_protocol_echoes_request_input() {
 
 #[test]
 fn active_function_mode_stays_toggleable_even_when_solve_fails() {
-    // Non-differentiable `abs(x)` fails function analysis, yet the active chip must remain
-    // on the error response so the UI can toggle back to default evaluation.
-    let proto = "{abs({x})}";
+    // A discontinuous single-variable input fails function analysis, yet the active
+    // chip must remain on the error response so the UI can toggle back to evaluation.
+    let proto = "{sign({x})}";
     let mut req = request(proto);
     req.analysis_mode = Some("function".to_owned());
     let failed = ffi_solve(&req);

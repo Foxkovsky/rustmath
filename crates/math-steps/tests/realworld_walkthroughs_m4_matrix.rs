@@ -66,7 +66,7 @@ const CASES: &[Case] = &[
     ),
     (
         "vector_cross",
-        "{mat({mat_row({1},{2},{3})})*mat({mat_row({4},{5},{6})})}",
+        "{mat({mat_row({1})},{mat_row({2})},{mat_row({3})})*mat({mat_row({4})},{mat_row({5})},{mat_row({6})})}",
         Some(MethodId::VectorOps),
     ),
     ("vector_norm", "{abs({mat({mat_row({3},{4})})})}", None),

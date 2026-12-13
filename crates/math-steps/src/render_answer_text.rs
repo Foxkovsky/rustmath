@@ -78,9 +78,12 @@ pub(crate) fn render_answer_text(
             })
             .collect::<Vec<_>>()
             .join(", "),
-        Answer::NoSolution { .. } => {
-            localized(locale, "No real solution", "Действительных корней нет")
-        }
+        Answer::NoSolution { base_set } => match base_set {
+            math_core::ast::BaseSet::Complex => {
+                localized(locale, "No complex solution", "Комплексных корней нет")
+            }
+            _ => localized(locale, "No real solution", "Действительных корней нет"),
+        },
         Answer::PeriodicSet { var, families, .. } => {
             crate::render_periodic::family_text(var, families, locale)
         }
@@ -132,9 +135,9 @@ fn render_conditional(
     locale: Locale,
     mixed: bool,
 ) -> String {
-    let (when, otherwise) = match locale {
-        Locale::En => ("if", "otherwise"),
-        Locale::Ru => ("если", "иначе"),
+    let (when, otherwise, conj) = match locale {
+        Locale::En => ("if", "otherwise", " and "),
+        Locale::Ru => ("если", "иначе", " и "),
     };
     branches
         .iter()
@@ -144,7 +147,14 @@ fn render_conditional(
             if branch.condition.is_empty() {
                 format!("{otherwise}: {answer}")
             } else {
-                format!("{when} {}: {answer}", branch.condition)
+                let cond = branch
+                    .condition
+                    .guards()
+                    .iter()
+                    .map(ToString::to_string)
+                    .collect::<Vec<_>>()
+                    .join(conj);
+                format!("{when} {cond}: {answer}")
             }
         })
         .collect::<Vec<_>>()

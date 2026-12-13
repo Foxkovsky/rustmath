@@ -2,12 +2,12 @@
 source: crates/math-steps/tests/realworld_walkthroughs_m4_matrix.rs
 expression: rendered
 ---
-problem: mat({mat_row({1},{2},{3})})*mat({mat_row({4},{5},{6})})
+problem: mat({mat_row({1})},{mat_row({2})},{mat_row({3})})*mat({mat_row({4})},{mat_row({5})},{mat_row({6})})
 method: Vector operations
 answer: [[-3], [6], [-3]]
 domain: ℝ
 status: Symbolically proved
-step 0 [Transform]: Expand the cross product componentwise | [1 2 3]*[4 5 6] -> [2*6+Neg(3*5); 3*4+Neg(6); 5+Neg(2*4)]
+step 0 [Transform]: Expand the cross product componentwise | [1; 2; 3]*[4; 5; 6] -> [2*6+Neg(3*5); 3*4+Neg(6); 5+Neg(2*4)]
   text: Expand the cross product componentwise
 step 1 [Conclusion]: Evaluate the vector operation | [2*6+Neg(3*5); 3*4+Neg(6); 5+Neg(2*4)] -> [Neg(3); 6; Neg(3)]
   text: Evaluate the vector operation

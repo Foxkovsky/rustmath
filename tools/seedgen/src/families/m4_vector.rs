@@ -65,8 +65,13 @@ fn build_cross_norm(ctx: &mut GenCtx) -> BuiltCase {
             left[0] * right[1] - left[1] * right[0],
         ];
         let values = cross.into_iter().map(|v| vec![v as f64]).collect();
+        let as_column = |values: &[i64]| values.iter().map(|&v| vec![v]).collect::<Vec<_>>();
         matrix_case(
-            format!("{}*{}", mat_proto(&[left]), mat_proto(&[right])),
+            format!(
+                "{}*{}",
+                mat_proto(&as_column(&left)),
+                mat_proto(&as_column(&right))
+            ),
             values,
             Some("vector_ops"),
         )
