@@ -13,6 +13,13 @@
       "ru": "Разобьём уравнение с модулем на случаи"
     }
   },
+  "abs_sum_critical_points": {
+    "arity": 0,
+    "templates": {
+      "default": "Find the breakpoints of both moduli",
+      "ru": "Найдём точки излома обоих модулей"
+    }
+  },
   "add": {
     "arity": 0,
     "templates": {
@@ -419,6 +426,13 @@
       "ru": "Перепишем показательное уравнение с общим основанием"
     }
   },
+  "exp_quad_roots": {
+    "arity": 0,
+    "templates": {
+      "default": "Compute the discriminant and substitution roots",
+      "ru": "Вычислим дискриминант и корни подстановки"
+    }
+  },
   "factor_branch_root": {
     "arity": 0,
     "templates": {
@@ -529,6 +543,13 @@
     "templates": {
       "default": "Split the parametric inequality into cases",
       "ru": "Разобьём неравенство с параметром на случаи"
+    }
+  },
+  "ineq_param_critical_values": {
+    "arity": 0,
+    "templates": {
+      "default": "Find the parameter values where the leading coefficient vanishes",
+      "ru": "Найдём значения параметра, при которых старший коэффициент обращается в нуль"
     }
   },
   "ineq_poly_sign_chart": {
@@ -1978,6 +1999,20 @@
     "templates": {
       "default": "Split the parametric equation into cases",
       "ru": "Разобьём уравнение с параметром на случаи"
+    }
+  },
+  "param_group_var": {
+    "arity": 0,
+    "templates": {
+      "default": "Group the like terms that multiply the variable",
+      "ru": "Сгруппируем подобные слагаемые при переменной"
+    }
+  },
+  "param_quad_discriminant": {
+    "arity": 0,
+    "templates": {
+      "default": "Identify the coefficients and compute the discriminant",
+      "ru": "Определим коэффициенты и вычислим дискриминант"
     }
   },
   "poly_collect_like_terms": {

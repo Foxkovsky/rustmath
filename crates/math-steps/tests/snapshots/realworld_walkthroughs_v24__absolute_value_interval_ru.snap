@@ -7,6 +7,11 @@ method: Решим уравнение с модулем разбором слу�
 answer: x ∈ [0, 1]
 domain: ℝ
 status: Символически доказано
-step 0 [Conclusion]: Разобьём уравнение с модулем на случаи | abs(x) + abs(x - 1) = 1 -> abs(x) + abs(x - 1) = 1
+step 0 [Conclusion]: Найдём точки излома обоих модулей | abs(x) + abs(x - 1) = 1 -> abs(x) + abs(x - 1) = 1
+  text: Найдём точки излома обоих модулей
+  summary: Eq(x_1,0), Eq(x_2,1)
+  calc: x_1 = 0
+  calc: x_2 = 1
+step 1 [Conclusion]: Разобьём уравнение с модулем на случаи | abs(x) + abs(x - 1) = 1 -> abs(x) + abs(x - 1) = 1
   text: Разобьём уравнение с модулем на случаи
   summary: x∈(0 (in), 1 (in))

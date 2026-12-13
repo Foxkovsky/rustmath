@@ -31,7 +31,7 @@ pub(crate) fn solve(
         _ => return Ok(None),
     };
     let finished = finish(var, branches, problem, &[])?;
-    Ok(Some(KernelOutcome {
+    let mut result = KernelOutcome {
         step: KernelStep {
             after: finished.after,
             obligation: finished.obligation,
@@ -44,7 +44,14 @@ pub(crate) fn solve(
         answer: Some(finished.answer),
         guards: Vec::new(),
         extra_steps: Vec::new(),
-    }))
+    };
+    if let Some(prefix) =
+        super::param_steps::equation_prefix(current, problem, var, degree, &coefficients)
+    {
+        let terminal = core::mem::replace(&mut result.step, prefix);
+        result.extra_steps.push((None, terminal));
+    }
+    Ok(Some(result))
 }
 
 fn coefficients(

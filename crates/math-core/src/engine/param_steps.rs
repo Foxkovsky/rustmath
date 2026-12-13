@@ -1,0 +1,344 @@
+//! Intermediate calculation steps for parametric, absolute and exponential kernels.
+
+use std::collections::BTreeSet;
+
+use crate::ast::{
+    CalcKind, CalcLine, Confidence, Expr, Obligation, RelOp, StepDetail, StepKind, SymbolId,
+    Unsupported,
+};
+use crate::num::Rat;
+use crate::poly::multivar::MultiPoly;
+
+use super::kernels::KernelStep;
+use super::poly_extract::rat_expr;
+
+/// Builds the coefficient-grouping or discriminant step of a parametric equation.
+pub(super) fn equation_prefix(
+    current: &Expr,
+    problem: &Expr,
+    var: &SymbolId,
+    degree: u32,
+    coefficients: &[MultiPoly],
+) -> Option<KernelStep> {
+    match degree {
+        1 => grouped_step(current, var, coefficients),
+        2 => {
+            let lines = quadratic_lines(current, problem, var, coefficients)?;
+            Some(conclusion(
+                current,
+                Obligation::EqAddSub,
+                "param_quad_discriminant",
+                StepDetail::Calculations(lines),
+            ))
+        }
+        _ => None,
+    }
+}
+
+/// Groups the variable coefficient of a linear parametric equation.
+fn grouped_step(current: &Expr, var: &SymbolId, coefficients: &[MultiPoly]) -> Option<KernelStep> {
+    let leading = coefficients.get(1)?;
+    if leading.terms().len() < 2 {
+        return None;
+    }
+    let mut terms = vec![Expr::mul(vec![
+        leading.to_expr(),
+        Expr::Symbol(var.clone()),
+    ])];
+    if let Some(constant) = coefficients.first().filter(|value| !value.is_zero()) {
+        terms.push(constant.to_expr());
+    }
+    let grouped = Expr::rel(RelOp::Eq, Expr::add(terms), Expr::int(0));
+    if crate::display_ast::expr_to_display(&grouped) == crate::display_ast::expr_to_display(current)
+        || crate::verify::is_no_op(current, &grouped)
+    {
+        return None;
+    }
+    Some(KernelStep {
+        after: grouped,
+        obligation: Obligation::EqAddSub,
+        args: Vec::new(),
+        kind: StepKind::Transform,
+        rule: Some("param_group_var"),
+        detail: None,
+        substeps: Vec::new(),
+    })
+}
+
+fn quadratic_lines(
+    current: &Expr,
+    problem: &Expr,
+    var: &SymbolId,
+    coefficients: &[MultiPoly],
+) -> Option<Vec<CalcLine>> {
+    let [c, b, a] = coefficients else {
+        return None;
+    };
+    let reserved = reserved_symbols(current, problem);
+    let labels = coefficient_labels(&reserved)?;
+    Some(vec![
+        line(Some(labels.0), var, vec![a.to_expr()]),
+        line(Some(labels.1), var, vec![b.to_expr()]),
+        line(Some(labels.2), var, vec![c.to_expr()]),
+        discriminant_line(&reserved, var, coefficients)?,
+    ])
+}
+
+/// Builds the leading-coefficient step of a linear parametric inequality.
+pub(super) fn inequality_prefix(
+    current: &Expr,
+    problem: &Expr,
+    var: &SymbolId,
+    degree: u32,
+    coefficients: &[MultiPoly],
+) -> Option<KernelStep> {
+    let reserved = reserved_symbols(current, problem);
+    let lines = match degree {
+        1 => linear_inequality_lines(&reserved, var, coefficients)?,
+        2 => vec![discriminant_line(&reserved, var, coefficients)?],
+        _ => return None,
+    };
+    Some(conclusion(
+        current,
+        Obligation::InequalityPreserved {
+            scale: None,
+            flipped: false,
+        },
+        "ineq_param_critical_values",
+        StepDetail::Calculations(lines),
+    ))
+}
+
+fn linear_inequality_lines(
+    reserved: &BTreeSet<SymbolId>,
+    var: &SymbolId,
+    coefficients: &[MultiPoly],
+) -> Option<Vec<CalcLine>> {
+    let leading = coefficients.get(1)?;
+    let mut lines = vec![line(label(reserved, "A"), var, vec![leading.to_expr()])];
+    if let Some(root) = parameter_root(leading) {
+        let lhs = label(reserved, "p_0")?;
+        lines.push(line(Some(lhs), var, vec![root]));
+    }
+    Some(lines)
+}
+
+/// Lists the breakpoints of `|a1*x + b1| + |a2*x + b2| = c`.
+pub(super) fn abs_sum_step(
+    current: &Expr,
+    problem: &Expr,
+    var: &SymbolId,
+) -> Result<Option<KernelStep>, Unsupported> {
+    if super::abs_eq::split_items(problem, var).is_some() {
+        return Ok(None);
+    }
+    let Some(points) = abs_breakpoints(problem, var) else {
+        return Ok(None);
+    };
+    let reserved = reserved_symbols(current, problem);
+    let mut lines = Vec::new();
+    for (index, point) in points.iter().enumerate() {
+        let Some(lhs) = label(&reserved, &format!("x_{}", index + 1)) else {
+            return Ok(None);
+        };
+        lines.push(line(Some(lhs), var, vec![point.clone()]));
+    }
+    Ok(Some(conclusion(
+        current,
+        Obligation::EqAddSub,
+        "abs_sum_critical_points",
+        StepDetail::Calculations(lines),
+    )))
+}
+
+/// Lists the zeros of both moduli of a two-modulus sum.
+fn abs_breakpoints(problem: &Expr, var: &SymbolId) -> Option<Vec<Expr>> {
+    let (left, right) = equation_parts(problem)?;
+    let terms = match (left, right) {
+        (Expr::Add(items), _) if items.len() == 2 => items,
+        (_, Expr::Add(items)) if items.len() == 2 => items,
+        _ => return None,
+    };
+    let mut points = Vec::new();
+    for term in terms {
+        let (_, inner) = super::abs_eq::scaled_abs(term)?;
+        let coefficients = super::poly_extract::expression_coefficients(inner, var).ok()??;
+        if coefficients.keys().any(|degree| *degree > 1) {
+            return None;
+        }
+        let slope = coefficients.get(&1)?;
+        if slope.is_zero() {
+            return None;
+        }
+        let intercept = coefficients.get(&0).cloned().unwrap_or_else(Rat::zero);
+        let root = intercept.neg_val().checked_div(slope).ok()?;
+        points.push(rat_expr(&root));
+    }
+    points.sort();
+    points.dedup();
+    Some(points)
+}
+
+fn equation_parts(expr: &Expr) -> Option<(&Expr, &Expr)> {
+    match expr {
+        Expr::Rel(RelOp::Eq, left, right) => Some((left, right)),
+        _ => None,
+    }
+}
+
+/// Shows the discriminant and positive substitution roots of `A*t^2 + B*t + C = 0`.
+pub(super) fn exp_quad_step(current: &Expr, problem: &Expr, var: &SymbolId) -> Option<KernelStep> {
+    // Rational exponential equations need the cleared denominator guard on this
+    // step, which the terminal filtering step already carries.
+    if super::trans_steps::has_exp_denominator(problem) {
+        return None;
+    }
+    let (_, coefficients, _) = super::trans_steps::quadratic_candidate(problem, var).ok()??;
+    let [c, b, a] = coefficients.as_slice() else {
+        return None;
+    };
+    let disc = super::trans_steps::quadratic_discriminant(a, b, c)?;
+    if disc.is_negative() {
+        return None;
+    }
+    let roots = super::trans_steps::positive_quadratic_roots(a, b, &disc).unwrap_or_default();
+    let reserved = reserved_symbols(current, problem);
+    let mut lines = vec![numeric_discriminant_line(&reserved, var, a, b, c, &disc)?];
+    for (index, root) in roots.iter().enumerate() {
+        let lhs = label(&reserved, &format!("t_{}", index + 1))?;
+        lines.push(line(Some(lhs), var, vec![rat_expr(root)]));
+    }
+    Some(conclusion(
+        current,
+        Obligation::EqAddSub,
+        "exp_quad_roots",
+        StepDetail::Calculations(lines),
+    ))
+}
+
+fn numeric_discriminant_line(
+    reserved: &BTreeSet<SymbolId>,
+    var: &SymbolId,
+    a: &Rat,
+    b: &Rat,
+    c: &Rat,
+    disc: &Rat,
+) -> Option<CalcLine> {
+    let raw = Expr::add(vec![
+        Expr::pow(rat_expr(b), Expr::int(2)),
+        Expr::mul(vec![Expr::int(-4), rat_expr(a), rat_expr(c)]),
+    ]);
+    let lhs = label(reserved, "D")?;
+    Some(line(Some(lhs), var, vec![raw, rat_expr(disc)]))
+}
+
+fn discriminant_line(
+    reserved: &BTreeSet<SymbolId>,
+    var: &SymbolId,
+    coefficients: &[MultiPoly],
+) -> Option<CalcLine> {
+    let [c, b, a] = coefficients else {
+        return None;
+    };
+    let raw = Expr::add(vec![
+        Expr::pow(b.to_expr(), Expr::int(2)),
+        Expr::mul(vec![Expr::int(-4), a.to_expr(), c.to_expr()]),
+    ]);
+    let square = b.checked_mul(b).ok()?;
+    let product = a.checked_mul(c).ok()?;
+    let four = MultiPoly::constant(Rat::from_i64(4));
+    let simplified = square
+        .checked_sub(&four.checked_mul(&product).ok()?)
+        .ok()?
+        .to_expr();
+    let lhs = label(reserved, "D")?;
+    Some(line(Some(lhs), var, vec![raw, simplified]))
+}
+
+/// Finds the single parameter root where a leading coefficient vanishes.
+fn parameter_root(poly: &MultiPoly) -> Option<Expr> {
+    let mut symbol: Option<SymbolId> = None;
+    let mut linear = Rat::zero();
+    let mut constant = Rat::zero();
+    for (monomial, coefficient) in poly.terms() {
+        match monomial.len() {
+            0 => constant = coefficient.clone(),
+            1 => {
+                let (name, exponent) = monomial.iter().next()?;
+                if *exponent != 1 || symbol.as_ref().is_some_and(|prev| prev != name) {
+                    return None;
+                }
+                symbol = Some(name.clone());
+                linear = coefficient.clone();
+            }
+            _ => return None,
+        }
+    }
+    if symbol.is_none() || linear.is_zero() {
+        return None;
+    }
+    let root = constant.neg_val().checked_div(&linear).ok()?;
+    Some(rat_expr(&root))
+}
+
+fn coefficient_labels(reserved: &BTreeSet<SymbolId>) -> Option<(Expr, Expr, Expr)> {
+    let lower = ["a", "b", "c"]
+        .iter()
+        .all(|name| !reserved.contains(&SymbolId::new(*name)));
+    let bases = if lower {
+        ["a", "b", "c"]
+    } else {
+        ["A", "B", "C"]
+    };
+    Some((
+        label(reserved, bases[0])?,
+        label(reserved, bases[1])?,
+        label(reserved, bases[2])?,
+    ))
+}
+
+fn reserved_symbols(current: &Expr, problem: &Expr) -> BTreeSet<SymbolId> {
+    let mut reserved = problem.free_symbols();
+    reserved.extend(current.free_symbols());
+    reserved
+}
+
+fn label(reserved: &BTreeSet<SymbolId>, base: &str) -> Option<Expr> {
+    (0..=3)
+        .map(|index| match index {
+            0 => SymbolId::new(base),
+            suffix => SymbolId::new(format!("{base}_{suffix}")),
+        })
+        .find(|symbol| !reserved.contains(symbol))
+        .map(Expr::Symbol)
+}
+
+fn line(lhs: Option<Expr>, var: &SymbolId, chain: Vec<Expr>) -> CalcLine {
+    let mut chain = chain;
+    chain.dedup();
+    CalcLine {
+        kind: CalcKind::ExprChain,
+        lhs,
+        var: Some(var.clone()),
+        formula: None,
+        chain,
+        confidence: Confidence::Proved,
+    }
+}
+
+fn conclusion(
+    current: &Expr,
+    obligation: Obligation,
+    rule: &'static str,
+    detail: StepDetail,
+) -> KernelStep {
+    KernelStep {
+        after: current.clone(),
+        obligation,
+        args: Vec::new(),
+        kind: StepKind::Conclusion,
+        rule: Some(rule),
+        detail: Some(detail),
+        substeps: Vec::new(),
+    }
+}

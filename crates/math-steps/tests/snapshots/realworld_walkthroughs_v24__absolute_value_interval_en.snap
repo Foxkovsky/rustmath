@@ -7,6 +7,11 @@ method: Solve the absolute-value equation by cases
 answer: x ∈ [0, 1]
 domain: ℝ
 status: Symbolically proved
-step 0 [Conclusion]: Split the absolute-value equation into cases | abs(x) + abs(x - 1) = 1 -> abs(x) + abs(x - 1) = 1
+step 0 [Conclusion]: Find the breakpoints of both moduli | abs(x) + abs(x - 1) = 1 -> abs(x) + abs(x - 1) = 1
+  text: Find the breakpoints of both moduli
+  summary: Eq(x_1,0), Eq(x_2,1)
+  calc: x_1 = 0
+  calc: x_2 = 1
+step 1 [Conclusion]: Split the absolute-value equation into cases | abs(x) + abs(x - 1) = 1 -> abs(x) + abs(x - 1) = 1
   text: Split the absolute-value equation into cases
   summary: x∈(0 (in), 1 (in))

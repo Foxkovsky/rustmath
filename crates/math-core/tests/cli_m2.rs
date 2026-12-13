@@ -309,8 +309,11 @@ fn m2_obligations_render_named_kinds() {
             .iter()
             .any(|step| step["obligation"]["kind"] == "system_substitution")
     );
+    let parametric = solve_json_var("{a*x^2+b*x+c=0}", "x");
+    let param_steps = parametric["steps"].as_array().unwrap();
+    assert_eq!(param_steps[0]["rule"], "param_quad_discriminant");
     assert_eq!(
-        solve_json_var("{a*x^2+b*x+c=0}", "x")["steps"][0]["obligation"]["kind"],
+        param_steps.last().unwrap()["obligation"]["kind"],
         "parametric_case_split"
     );
 }

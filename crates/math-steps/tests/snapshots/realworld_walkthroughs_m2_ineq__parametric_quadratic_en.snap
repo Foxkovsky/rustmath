@@ -7,7 +7,14 @@ method: Solve the equation with a parameter
 answer: if a = 0: 1/2; if a - 1 = 0 and a != 0: 2/(2) (multiplicity 2); if a != 0 and a - 1 < 0: (-sqrt(-4a + 4) + 2)/(2a), (sqrt(-4a + 4) + 2)/(2a); if a != 0 and a - 1 > 0: No real solution
 domain: ℝ
 status: Symbolically proved
-step 0 [Conclusion]: Split the parametric equation into cases | a*x^2 - 2x + 1 = 0 -> a*x^2 - 2x + 1 = 0
+step 0 [Conclusion]: Identify the coefficients and compute the discriminant | a*x^2 - 2x + 1 = 0 -> a*x^2 - 2x + 1 = 0
+  text: Identify the coefficients and compute the discriminant
+  summary: Eq(A,a), Eq(B,Neg(2)), Eq(C,1), Eq(D,Neg(4*a)+4)
+  calc: A = a
+  calc: B = Neg(2)
+  calc: C = 1
+  calc: D = Neg(4*a)+(Neg(2))^2 = Neg(4*a)+4
+step 1 [Conclusion]: Split the parametric equation into cases | a*x^2 - 2x + 1 = 0 -> a*x^2 - 2x + 1 = 0
   text: Split the parametric equation into cases
   summary: if Eq(a,0): 1/2; if Eq(a+Neg(1),0) and Neq(a,0): 2/2 (multiplicity 2); if Neq(a,0) and Lt(a+Neg(1),0): Neg(sqrt(Neg(4*a)+4))+2/2*a, sqrt(Neg(4*a)+4)+2/2*a; if Neq(a,0) and Gt(a+Neg(1),0): ∅
   case split:

@@ -5134,5 +5134,184 @@
       "en": "The boundary angles split the principal period into arcs of constant sign. The answer keeps the arc where the inequality holds and repeats it with the period.",
       "ru": "Граничные углы разбивают главный период на дуги постоянного знака. В ответ попадает дуга, где неравенство выполнено, и она повторяется с периодом."
     }
+  },
+  "param_group_var": {
+    "example": {
+      "after": "{(k-2)*x-4=0}",
+      "before": "{k*x-2*x-4=0}"
+    },
+    "formula": "a*x + b*x = (a + b)*x",
+    "formula_spans_en": [
+      {
+        "k": "math",
+        "proto": "{a*x+b*x}"
+      },
+      {
+        "k": "text",
+        "text": " = "
+      },
+      {
+        "k": "math",
+        "proto": "{(a+b)*x}"
+      }
+    ],
+    "formula_spans_ru": [
+      {
+        "k": "math",
+        "proto": "{a*x+b*x}"
+      },
+      {
+        "k": "text",
+        "text": " = "
+      },
+      {
+        "k": "math",
+        "proto": "{(a+b)*x}"
+      }
+    ],
+    "text": {
+      "en": "Terms that share the unknown are collected into one coefficient before the equation is split into parameter cases. That grouped coefficient decides whether the equation stays linear or degenerates.",
+      "ru": "Слагаемые с одной и той же неизвестной собираются в один коэффициент до разбора на случаи по параметру. Именно этот коэффициент решает, останется уравнение линейным или выродится."
+    }
+  },
+  "param_quad_discriminant": {
+    "example": {
+      "after": "{D=a^2-4}",
+      "before": "{x^2+a*x+1=0}"
+    },
+    "formula": "D = B^2 - 4*A*C",
+    "formula_spans_en": [
+      {
+        "k": "math",
+        "proto": "{A*x^2+B*x+C=0}"
+      },
+      {
+        "k": "text",
+        "text": " ⇒ "
+      },
+      {
+        "k": "math",
+        "proto": "{D=B^2-4*A*C}"
+      }
+    ],
+    "formula_spans_ru": [
+      {
+        "k": "math",
+        "proto": "{A*x^2+B*x+C=0}"
+      },
+      {
+        "k": "text",
+        "text": " ⇒ "
+      },
+      {
+        "k": "math",
+        "proto": "{D=B^2-4*A*C}"
+      }
+    ],
+    "text": {
+      "en": "For a quadratic in the unknown the coefficients and the discriminant decide how many real branches the parameter case split must handle. Writing them down first makes the sign cases explicit.",
+      "ru": "Для квадратного уравнения относительно неизвестной коэффициенты и дискриминант определяют, сколько действительных ветвей должен разобрать разбор по параметру. Явная запись коэффициентов делает случаи знака прозрачными."
+    }
+  },
+  "ineq_param_critical_values": {
+    "example": {
+      "after": "{p_0=0}",
+      "before": "{a*x>4}"
+    },
+    "formula": "A*x + B > 0 changes type when A = 0",
+    "formula_spans_en": [
+      {
+        "k": "math",
+        "proto": "{A*x+B>0}"
+      },
+      {
+        "k": "text",
+        "text": ", "
+      },
+      {
+        "k": "math",
+        "proto": "{A=0}"
+      }
+    ],
+    "formula_spans_ru": [
+      {
+        "k": "math",
+        "proto": "{A*x+B>0}"
+      },
+      {
+        "k": "text",
+        "text": ", "
+      },
+      {
+        "k": "math",
+        "proto": "{A=0}"
+      }
+    ],
+    "text": {
+      "en": "The leading coefficient controls the direction of a parametric inequality. The parameter values where it vanishes are the boundaries that later split the inequality into cases.",
+      "ru": "Старший коэффициент задаёт направление неравенства с параметром. Значения параметра, при которых он обращается в нуль, служат границами последующего разбора на случаи."
+    }
+  },
+  "abs_sum_critical_points": {
+    "example": {
+      "after": "{x_1=-2}",
+      "before": "{abs({x-1})+abs({x+2})=5}"
+    },
+    "formula": "|x - x_1| + |x - x_2| = c",
+    "formula_spans_en": [
+      {
+        "k": "math",
+        "proto": "{abs({x-x_1})+abs({x-x_2})=c}"
+      }
+    ],
+    "formula_spans_ru": [
+      {
+        "k": "math",
+        "proto": "{abs({x-x_1})+abs({x-x_2})=c}"
+      }
+    ],
+    "text": {
+      "en": "Each modulus of a two-modulus sum changes its linear expression only at its own zero. The breakpoints order those pieces before the piecewise solution is assembled.",
+      "ru": "Каждый модуль суммы двух модулей меняет линейное выражение только в своём нуле. Точки излома упорядочивают эти куски до сборки кусочного решения."
+    }
+  },
+  "exp_quad_roots": {
+    "example": {
+      "after": "{t=3}",
+      "before": "{9^x-4*3^x+3=0}"
+    },
+    "formula": "A*t^2 + B*t + C = 0 with t = b^x",
+    "formula_spans_en": [
+      {
+        "k": "math",
+        "proto": "{A*t^2+B*t+C=0}"
+      },
+      {
+        "k": "text",
+        "text": ", "
+      },
+      {
+        "k": "math",
+        "proto": "{t=b^x}"
+      }
+    ],
+    "formula_spans_ru": [
+      {
+        "k": "math",
+        "proto": "{A*t^2+B*t+C=0}"
+      },
+      {
+        "k": "text",
+        "text": ", "
+      },
+      {
+        "k": "math",
+        "proto": "{t=b^x}"
+      }
+    ],
+    "text": {
+      "en": "After substituting a power of the base for t the equation becomes quadratic. Its discriminant and positive roots show which powers remain before the logarithms are taken.",
+      "ru": "После подстановки степени основания вместо t уравнение становится квадратным. Его дискриминант и положительные корни показывают, какие степени остаются до перехода к логарифмам."
+    }
   }
 }

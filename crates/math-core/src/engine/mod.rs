@@ -150,6 +150,7 @@ mod ode_system;
 mod ode_system_eigen;
 mod ode_system_ivp;
 mod ode_variation;
+mod param_steps;
 mod parametric;
 mod parametric_guards;
 mod parametric_helpers;
@@ -190,6 +191,7 @@ mod systems_param;
 mod systems_param_helpers;
 mod taylor;
 mod taylor_series;
+mod trans_steps;
 mod transcendental_eq;
 mod vector;
 

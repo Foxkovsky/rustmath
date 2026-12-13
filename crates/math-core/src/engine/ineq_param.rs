@@ -312,5 +312,22 @@ pub(crate) fn solve(
         }
         _ => return Ok(None),
     };
-    finish(current, problem, branches)
+    let Some(mut result) = finish(current, problem, branches)? else {
+        return Ok(None);
+    };
+    let ordered = (0..=degree)
+        .map(|index| {
+            coefficients
+                .get(&index)
+                .cloned()
+                .unwrap_or_else(MultiPoly::zero)
+        })
+        .collect::<Vec<_>>();
+    if let Some(prefix) =
+        super::param_steps::inequality_prefix(current, problem, var, degree, &ordered)
+    {
+        let terminal = core::mem::replace(&mut result.step, prefix);
+        result.extra_steps.push((None, terminal));
+    }
+    Ok(Some(result))
 }

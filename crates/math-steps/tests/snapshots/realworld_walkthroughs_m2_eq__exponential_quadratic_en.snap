@@ -11,7 +11,13 @@ step 0 [Conclusion]: Substitute the common exponential | 4^x - 3*2^x + 2 = 0 -> 
   text: Substitute the common exponential
   summary: Eq(t,2^x)
   calc: t = 2^x
-step 1 [Conclusion]: Rewrite the exponential equation with a common base | 4^x - 3*2^x + 2 = 0 -> 4^x - 3*2^x + 2 = 0
+step 1 [Conclusion]: Compute the discriminant and substitution roots | 4^x - 3*2^x + 2 = 0 -> 4^x - 3*2^x + 2 = 0
+  text: Compute the discriminant and substitution roots
+  summary: Eq(D,1), Eq(t_1,1), Eq(t_2,2)
+  calc: D = (Neg(3))^2+Neg(2*4) = 1
+  calc: t_1 = 1
+  calc: t_2 = 2
+step 2 [Conclusion]: Rewrite the exponential equation with a common base | 4^x - 3*2^x + 2 = 0 -> 4^x - 3*2^x + 2 = 0
   text: Rewrite the exponential equation with a common base
   summary: 0, 1
   check: 0 -> Valid [lhs=0 / rhs=0]
