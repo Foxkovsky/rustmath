@@ -109,6 +109,23 @@ tasks.named("check") {
     dependsOn("checkKotlinModularity")
 }
 
+tasks.register("exportAuditClasspath") {
+    group = "verification"
+    description = "Writes the desktop test runtime classpath for standalone headless verification."
+    dependsOn("compileTestKotlinDesktop", "desktopProcessResources", "desktopTestProcessResources")
+    doLast {
+        val outPath = (project.findProperty("auditClasspathOut") as? String)
+            ?: layout.buildDirectory.file("audit-classpath.txt").get().asFile.absolutePath
+        val desktopComp = kotlin.targets.getByName("desktop").compilations.getByName("test")
+        val runtimeFiles = desktopComp.runtimeDependencyFiles ?: files()
+        val cp = (desktopComp.output.allOutputs + runtimeFiles).asPath
+        val outFile = file(outPath)
+        outFile.parentFile?.mkdirs()
+        outFile.writeText(cp)
+        logger.lifecycle("Exported desktop audit classpath to ${outFile.absolutePath}")
+    }
+}
+
 tasks.withType<Test>().configureEach {
     val nativeDir = rootProject.file("desktopApp/native")
     systemProperty("rustmath.native.dir", nativeDir.absolutePath)

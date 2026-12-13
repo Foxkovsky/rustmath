@@ -35,6 +35,14 @@ internal object AstCallBuilders {
         "sinh", "cosh", "tanh", "coth", "sech", "csch",
         "asinh", "acosh", "atanh", "acoth", "asech", "acsch",
         "det", "real", "imag", "conj",
+        "gcd", "lcm", "mod", "prime_factor", "factor", "polydiv",
+        "grad", "taylor", "maclaurin", "laplace", "ilaplace",
+        "lu", "qr", "gram_schmidt", "nullspace", "colspace",
+        "floor", "ceil",
+    )
+
+    val MULTI_ARG_FUNCS = setOf(
+        "gcd", "lcm", "mod", "polydiv", "grad", "taylor", "maclaurin", "laplace", "ilaplace",
     )
 
     val KNOWN_FUNCS = PREFIX_FUNC_NAMES + RU_FUNC_ALIASES.keys + setOf(
@@ -43,7 +51,7 @@ internal object AstCallBuilders {
         "integral", "integral_def",
         "derivation_diff", "nderivation_diff", "derivation_prime", "derivation2_prime",
         "sigma_def", "mat", "mat_row",
-        "factorial", "choose", "permutation", "deg",
+        "factorial", "percent", "choose", "permutation", "deg",
         "function", "eval_expr", "evaluate_expr",
     )
 
@@ -92,6 +100,7 @@ internal object AstCallBuilders {
         "mat_row" -> listOf(MathNode.MatrixNode(listOf(if (args.isEmpty()) listOf(RowNode()) else args)))
 
         "factorial" -> buildPostfixNodes(args.getOrElse(0) { RowNode() }, listOf(postfixToken("!")))
+        "percent" -> buildPostfixNodes(args.getOrElse(0) { RowNode() }, listOf(postfixToken("%")))
         "deg" -> buildPostfixNodes(args.getOrElse(0) { RowNode() }, listOf(postfixToken("°")))
         "derivation_prime" -> buildPostfixNodes(args.getOrElse(0) { RowNode() }, listOf(postfixToken("′")))
         "derivation2_prime" -> buildPostfixNodes(
@@ -180,8 +189,17 @@ internal object AstCallBuilders {
         }
 
         else -> {
-            val arg = args.getOrElse(0) { RowNode() }
-            listOf(MathNode.FuncHead(name), lparenToken()) + arg.children + rparenToken()
+            if (name in MULTI_ARG_FUNCS && args.size > 1) {
+                val joined = mutableListOf<MathNode>()
+                args.forEachIndexed { idx, row ->
+                    if (idx > 0) joined.add(MathNode.Token(TokenKind.COMMA, ","))
+                    joined.addAll(row.children)
+                }
+                listOf(MathNode.FuncHead(name), lparenToken()) + joined + rparenToken()
+            } else {
+                val arg = args.getOrElse(0) { RowNode() }
+                listOf(MathNode.FuncHead(name), lparenToken()) + arg.children + rparenToken()
+            }
         }
     }
 

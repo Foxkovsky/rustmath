@@ -23,19 +23,20 @@ internal object SmartPasteNormalizer {
     )
 
     fun normalizePlaintext(input: String): String {
-        val sb = StringBuilder(input.length + 8)
+        val pre = LatexPastePreprocessor.preprocess(input)
+        val sb = StringBuilder(pre.length + 8)
         var i = 0
-        while (i < input.length) {
-            val ch = input[i]
-            if (ch == '\\' && i + 1 < input.length && input[i + 1] in THIN_SPACE_CMDS) {
+        while (i < pre.length) {
+            val ch = pre[i]
+            if (ch == '\\' && i + 1 < pre.length && pre[i + 1] in THIN_SPACE_CMDS) {
                 sb.append(' ')
                 i += 2
                 continue
             }
             if (ch in SUPERSCRIPT_MAP) {
                 val run = StringBuilder()
-                while (i < input.length && input[i] in SUPERSCRIPT_MAP) {
-                    run.append(SUPERSCRIPT_MAP.getValue(input[i]))
+                while (i < pre.length && pre[i] in SUPERSCRIPT_MAP) {
+                    run.append(SUPERSCRIPT_MAP.getValue(pre[i]))
                     i++
                 }
                 sb.append("^(").append(run).append(')')
@@ -43,8 +44,8 @@ internal object SmartPasteNormalizer {
             }
             if (ch in SUBSCRIPT_MAP) {
                 val run = StringBuilder()
-                while (i < input.length && input[i] in SUBSCRIPT_MAP) {
-                    run.append(SUBSCRIPT_MAP.getValue(input[i]))
+                while (i < pre.length && pre[i] in SUBSCRIPT_MAP) {
+                    run.append(SUBSCRIPT_MAP.getValue(pre[i]))
                     i++
                 }
                 // `log₂(x)` -> `log2(x)`, `log₁₀(x)` -> `log10(x)`, general `a₁` -> `a_1`.
@@ -62,6 +63,8 @@ internal object SmartPasteNormalizer {
         }
         return normalizeIntegrals(sb.toString())
     }
+
+    internal fun splitIntegralSpanExternal(span: String): Pair<String, String>? = splitIntegralSpan(span)
 
     /** Rewrites pasted indefinite LaTeX/Unicode integrals (`\int dy/y`, `∫ (x^2+e^x) dx`) to `integral(body, var)`. */
     private fun normalizeIntegrals(text: String): String {

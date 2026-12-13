@@ -176,10 +176,20 @@ object RowAnalyzer {
     private fun splitSegments(children: List<MathNode>): List<RowSegment> {
         val out = mutableListOf<RowSegment>()
         var segStart = 0
+        var parenDepth = 0
         for ((i, node) in children.withIndex()) {
-            if (isSegmentBoundary(node)) {
-                out.add(RowSegment(segStart, i))
-                segStart = i + 1
+            when {
+                node.isLParen() -> parenDepth++
+                node.isRParen() -> if (parenDepth > 0) parenDepth--
+                node is MathNode.Token && node.kind == TokenKind.RELATION -> {
+                    out.add(RowSegment(segStart, i))
+                    segStart = i + 1
+                    parenDepth = 0
+                }
+                node is MathNode.Token && node.kind == TokenKind.COMMA && parenDepth == 0 -> {
+                    out.add(RowSegment(segStart, i))
+                    segStart = i + 1
+                }
             }
         }
         out.add(RowSegment(segStart, children.size))
@@ -354,7 +364,4 @@ object RowAnalyzer {
         }
         return out
     }
-
-    private fun isSegmentBoundary(node: MathNode): Boolean =
-        node is MathNode.Token && (node.kind == TokenKind.RELATION || node.kind == TokenKind.COMMA)
 }

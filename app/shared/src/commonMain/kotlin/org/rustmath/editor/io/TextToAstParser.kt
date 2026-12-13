@@ -179,9 +179,9 @@ object TextToAstParser {
                         raw.add(postfixToken("′"))
                     }
 
-                    ch == '°' -> {
+                    ch == '°' || ch == '%' -> {
                         pos++
-                        raw.add(postfixToken("°"))
+                        raw.add(postfixToken(ch.toString()))
                     }
 
                     ch == ',' -> {

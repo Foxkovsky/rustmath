@@ -22,7 +22,7 @@ internal object LatexDisplayFormatter {
         is DisplayNodeKindDto.Unary -> unary(kind)
         is DisplayNodeKindDto.PlusMinus -> "${node(kind.left)} \\pm ${node(kind.right)}"
         is DisplayNodeKindDto.Add -> kind.terms.mapIndexed { index, term -> addTerm(index, term) }.joinToString("")
-        is DisplayNodeKindDto.Mul -> kind.factors.joinToString(" \\cdot ") { node(it) }
+        is DisplayNodeKindDto.Mul -> mul(kind.factors)
         is DisplayNodeKindDto.Frac -> "\\frac{${node(kind.num)}}{${node(kind.den)}}"
         is DisplayNodeKindDto.Mixed -> "${node(kind.whole)}\\frac{${node(kind.num)}}{${node(kind.den)}}"
         is DisplayNodeKindDto.Pow -> "{${node(kind.base)}}^{${node(kind.exp)}}"
@@ -72,6 +72,36 @@ internal object LatexDisplayFormatter {
         UnaryOpDto.FACTORIAL -> "${node(kind.arg)}!"
         UnaryOpDto.OVERLINE -> "\\overline{${node(kind.arg)}}"
         UnaryOpDto.PERCENT -> "${node(kind.arg)}\\%"
+    }
+
+    private fun mul(factors: List<DisplayNodeDto>): String = buildString {
+        factors.forEachIndexed { idx, factor ->
+            if (idx > 0) {
+                val prev = factors[idx - 1].node
+                val cur = factor.node
+                if (needsMulDot(prev, cur)) {
+                    append(" \\cdot ")
+                } else if (prev is DisplayNodeKindDto.Atom && prev.kind == AtomKindDto.NUMBER &&
+                    (cur is DisplayNodeKindDto.Atom || cur is DisplayNodeKindDto.Pow)
+                ) {
+                    // Tight juxtaposition for `2x`, `3x^2`.
+                } else {
+                    append(' ')
+                }
+            }
+            append(node(factor))
+        }
+    }
+
+    private fun needsMulDot(prev: DisplayNodeKindDto, next: DisplayNodeKindDto): Boolean {
+        val nextIsNum = when (next) {
+            is DisplayNodeKindDto.Atom -> next.kind == AtomKindDto.NUMBER
+            is DisplayNodeKindDto.Pow -> (next.base.node as? DisplayNodeKindDto.Atom)?.kind == AtomKindDto.NUMBER
+            is DisplayNodeKindDto.Frac, is DisplayNodeKindDto.Mixed, is DisplayNodeKindDto.Unary,
+            is DisplayNodeKindDto.Binom, is DisplayNodeKindDto.Matrix -> true
+            else -> false
+        }
+        return nextIsNum || prev is DisplayNodeKindDto.Frac || prev is DisplayNodeKindDto.Mixed || prev is DisplayNodeKindDto.Matrix
     }
 
     private fun addTerm(index: Int, term: DisplayNodeDto): String {

@@ -164,6 +164,7 @@ internal object ProtocolHeadSerializer {
         }
         val wrapped = when (symbol) {
             "!" -> WireItem(wire = "factorial({${prev.wire}})", isAtomicForPower = false, explicitMulBefore = true)
+            "%" -> WireItem(wire = "percent({${prev.wire}})", isAtomicForPower = false, explicitMulBefore = true)
             "°" -> WireItem(wire = "deg({${prev.wire}})", isAtomicForPower = false, explicitMulBefore = true)
             "′" -> if (prev.primeBase != null && prev.primeOrder == 1) {
                 WireItem(
@@ -222,8 +223,34 @@ internal object ProtocolHeadSerializer {
                 return WireItem(wire = "$invName({$argWire})", isAtomicForPower = false)
             }
         }
+        if (head.name in AstCallBuilders.MULTI_ARG_FUNCS && group.hasArg) {
+            val argSlice = row.children.subList(group.argStart, group.argEnd)
+            val argParts = splitTopLevelCommas(argSlice).map { part ->
+                "{${ProtocolSerializer.serializeRow(RowNode(part), boundVars, odeFuncs)}}"
+            }
+            val call = "${head.name}(${argParts.joinToString(",")})"
+            return applyHeadSupIfPresent(call, supRow, boundVars, odeFuncs)
+        }
         val call = "${head.name}({$argWire})"
         return applyHeadSupIfPresent(call, supRow, boundVars, odeFuncs)
+    }
+
+    private fun splitTopLevelCommas(nodes: List<MathNode>): List<List<MathNode>> {
+        val parts = mutableListOf<List<MathNode>>()
+        var start = 0
+        var depth = 0
+        for ((i, n) in nodes.withIndex()) {
+            when {
+                n is MathNode.Token && n.kind == TokenKind.LPAREN -> depth++
+                n is MathNode.Token && n.kind == TokenKind.RPAREN -> if (depth > 0) depth--
+                n is MathNode.Token && n.kind == TokenKind.COMMA && depth == 0 -> {
+                    parts.add(nodes.subList(start, i).toList())
+                    start = i + 1
+                }
+            }
+        }
+        parts.add(nodes.subList(start, nodes.size).toList())
+        return parts
     }
 
     private fun applyHeadSupIfPresent(

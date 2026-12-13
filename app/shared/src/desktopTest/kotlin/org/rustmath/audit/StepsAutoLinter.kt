@@ -1,0 +1,233 @@
+package org.rustmath.audit
+
+import kotlinx.serialization.Serializable
+import org.rustmath.export.LatexDisplayFormatter
+import org.rustmath.model.DisplayNodeDto
+import org.rustmath.model.DisplayNodeKindDto
+import org.rustmath.model.LocaleDto
+import org.rustmath.model.SolveResponse
+import org.rustmath.model.StepCardDto
+import org.rustmath.model.StepDetailDto
+import org.rustmath.model.TextSpanDto
+import org.rustmath.ui.screens.hasSubstantiveWhy
+import org.rustmath.ui.screens.resolveTheory
+import org.rustmath.ui.screens.steps.InlineStepFigure
+import org.rustmath.ui.screens.steps.StepSlide
+import org.rustmath.ui.screens.steps.StepSpineMapper
+import org.rustmath.ui.screens.steps.buildMethodOptions
+import kotlin.math.abs
+
+@Serializable
+data class LintFinding(
+    val code: String,
+    val severity: String,
+    val location: String,
+    val message: String,
+)
+
+/**
+ * Deterministic contract linter for [SolveResponse] and rendered [StepsScreen] spine rows.
+ */
+object StepsAutoLinter {
+    fun lint(response: SolveResponse, locale: LocaleDto): List<LintFinding> {
+        val findings = mutableListOf<LintFinding>()
+        if (!response.ok) {
+            val errMsg = response.error?.message.orEmpty()
+            checkLocaleLeak(errMsg, locale, "error.message", findings)
+            return findings
+        }
+        val methods = buildMethodOptions(response)
+        val active = methods.firstOrNull() ?: return findings
+        val rows = StepSpineMapper.buildRows(active.steps, response.theoryCards)
+
+        checkSpans(active.answerSpans, locale, "footer.answer", findings)
+        checkSpans(active.domainSpans, locale, "footer.domain", findings)
+        checkLocaleLeak(active.label, locale, "method.label", findings)
+
+        rows.forEachIndexed { rIdx, row ->
+            val stepTag = "step_${rIdx + 1}"
+            row.slides.forEachIndexed { sIdx, slide ->
+                val loc = if (row.slides.size > 1) "${stepTag}.slide_${sIdx + 1}" else stepTag
+                lintSlide(slide, response, locale, loc, findings)
+            }
+        }
+        return findings
+    }
+
+    /** Evaluates whether visual layout complexity or lint findings warrant a Skia PNG snapshot. */
+    fun shouldRenderPng(
+        response: SolveResponse,
+        findings: List<LintFinding>,
+        caseId: String,
+    ): List<String> {
+        val triggers = mutableListOf<String>()
+        if (response.plot != null) triggers.add("has_plot")
+        if (findings.any { it.code == "LINT_DISPLAY_FALLBACK" || it.code == "LINT_SIGN_ARTIFACT" }) {
+            triggers.add("display_or_sign_lint")
+        }
+        val allSteps = response.steps + response.steps.flatMap { it.substeps }
+        if (allSteps.any { it.detail is StepDetailDto.SignChart || it.detail is StepDetailDto.CaseSplit }) {
+            triggers.add("sign_chart_or_case_split")
+        }
+        val displays = allSteps.flatMap { listOfNotNull(it.beforeDisplay, it.afterDisplay) }
+        if (displays.any { hasDeepFracOrMatrix(it, fracDepth = 0) }) {
+            triggers.add("deep_frac_or_matrix")
+        }
+        if (displays.any { LatexDisplayFormatter.node(it).length > 96 }) {
+            triggers.add("wide_formula")
+        }
+        if (abs(caseId.hashCode()) % 10 == 0) {
+            triggers.add("spot_check_10pct")
+        }
+        return triggers
+    }
+
+    private fun lintSlide(
+        slide: StepSlide,
+        response: SolveResponse,
+        locale: LocaleDto,
+        loc: String,
+        out: MutableList<LintFinding>,
+    ) {
+        if (slide.descriptionSpans.isNotEmpty()) {
+            checkSpans(slide.descriptionSpans, locale, "$loc.description", out)
+        } else {
+            checkPlaintextLeak(slide.descriptionText, "$loc.description", out)
+            checkLocaleLeak(slide.descriptionText, locale, "$loc.description", out)
+        }
+        checkSpans(slide.summarySpans, locale, "$loc.summary", out)
+
+        if (!slide.isConclusion && (slide.beforeDisplay == null || slide.afterDisplay == null)) {
+            out.add(LintFinding("LINT_DISPLAY_FALLBACK", "P2", loc, "Missing structured DisplayNodeDto (UI falls back to text parsing)"))
+        }
+
+        val beforeTex = slide.beforeDisplay?.let(LatexDisplayFormatter::node) ?: slide.beforeText
+        val afterTex = slide.afterDisplay?.let(LatexDisplayFormatter::node) ?: slide.afterText
+        checkSignArtifact(beforeTex, "$loc.before", out)
+        checkSignArtifact(afterTex, "$loc.after", out)
+
+        val normBefore = normalizeFormula(beforeTex)
+        val normAfter = normalizeFormula(afterTex)
+        if (!slide.isConclusion && normBefore.isNotEmpty() && normBefore == normAfter &&
+            slide.inlineFigure == null && slide.drilldown == null
+        ) {
+            out.add(LintFinding("LINT_NOOP_STEP", "P2", loc, "Identical before/after ('$beforeTex') with no figure or drilldown"))
+        }
+
+        if (!slide.isConclusion && slide.beforeDisplay != null && slide.afterDisplay != null &&
+            normBefore != normAfter &&
+            !hasAnyDiffRole(slide.beforeDisplay) && !hasAnyDiffRole(slide.afterDisplay)
+        ) {
+            out.add(LintFinding("LINT_MISSING_DIFF", "P3", loc, "Algebraic rewrite has no DiffRoleDto highlight annotations"))
+        }
+
+        val whyStep = slide.whyStep
+        if (whyStep != null && hasSubstantiveWhy(whyStep, response.theoryCards)) {
+            val theory = resolveTheory(whyStep, response.theoryCards)
+            val expText = theory?.let { renderSpanPlain(it.explanationSpans).ifBlank { it.explanation } }.orEmpty().trim()
+            val formulaText = theory?.let { renderSpanPlain(it.formulaSpans).ifBlank { it.formula } }.orEmpty().trim()
+            val titleText = renderSpanPlain(slide.descriptionSpans).ifBlank { slide.descriptionText }.trim()
+            if ((expText.isBlank() && formulaText.isBlank()) || (expText.equals(titleText, ignoreCase = true) && formulaText.isBlank())) {
+                out.add(LintFinding("LINT_DEAD_WHY", "P1", "$loc.why", "Visible Why? sheet has blank or verbatim-duplicate content"))
+            }
+            if (theory != null) {
+                checkSpans(theory.explanationSpans, locale, "$loc.why.explanation", out)
+                if (theory.explanationSpans.isEmpty()) checkLocaleLeak(theory.explanation, locale, "$loc.why.explanation", out)
+            }
+        }
+    }
+
+    private fun checkSpans(spans: List<TextSpanDto>, locale: LocaleDto, loc: String, out: MutableList<LintFinding>) {
+        spans.forEachIndexed { idx, span ->
+            when (span) {
+                is TextSpanDto.Text -> {
+                    checkPlaintextLeak(span.text, "$loc[$idx]", out)
+                    checkLocaleLeak(span.text, locale, "$loc[$idx]", out)
+                }
+                is TextSpanDto.Math -> checkSignArtifact(LatexDisplayFormatter.node(span.display), "$loc[$idx]", out)
+            }
+        }
+    }
+
+    private fun checkPlaintextLeak(text: String, loc: String, out: MutableList<LintFinding>) {
+        if (text.isBlank()) return
+        val hit = PLAINTEXT_MATH_REGEX.find(text) ?: return
+        out.add(LintFinding("LINT_PLAINTEXT_LEAK", "P1", loc, "Raw formula syntax '${hit.value}' inside prose text '$text'"))
+    }
+
+    private fun checkLocaleLeak(text: String, locale: LocaleDto, loc: String, out: MutableList<LintFinding>) {
+        if (text.isBlank()) return
+        when (locale) {
+            LocaleDto.EN -> {
+                if (CYRILLIC_REGEX.containsMatchIn(text)) {
+                    out.add(LintFinding("LINT_LOCALE_LEAK", "P1", loc, "Cyrillic characters in EN output: '$text'"))
+                }
+            }
+            LocaleDto.RU -> {
+                val enHit = EN_PROSE_LEAK_REGEX.find(text)
+                if (enHit != null) {
+                    out.add(LintFinding("LINT_LOCALE_LEAK", "P1", loc, "Untranslated English phrase '${enHit.value}' in RU output: '$text'"))
+                }
+            }
+        }
+    }
+
+    private fun checkSignArtifact(formula: String, loc: String, out: MutableList<LintFinding>) {
+        if (formula.isBlank()) return
+        val hit = SIGN_ARTIFACT_REGEX.find(formula) ?: return
+        out.add(LintFinding("LINT_SIGN_ARTIFACT", "P2", loc, "Typography artifact '${hit.value}' in '$formula'"))
+    }
+
+    private fun hasAnyDiffRole(node: DisplayNodeDto): Boolean {
+        if (node.diff != null) return true
+        return childNodes(node).any(::hasAnyDiffRole)
+    }
+
+    private fun hasDeepFracOrMatrix(node: DisplayNodeDto, fracDepth: Int): Boolean = when (val k = node.node) {
+        is DisplayNodeKindDto.Matrix, is DisplayNodeKindDto.Stack -> true
+        is DisplayNodeKindDto.Frac -> if (fracDepth + 1 >= 2) true else {
+            hasDeepFracOrMatrix(k.num, fracDepth + 1) || hasDeepFracOrMatrix(k.den, fracDepth + 1)
+        }
+        else -> childNodes(node).any { hasDeepFracOrMatrix(it, fracDepth) }
+    }
+
+    private fun childNodes(node: DisplayNodeDto): List<DisplayNodeDto> = when (val k = node.node) {
+        is DisplayNodeKindDto.Atom -> emptyList()
+        is DisplayNodeKindDto.Sub -> listOf(k.base, k.index)
+        is DisplayNodeKindDto.Unary -> listOf(k.arg)
+        is DisplayNodeKindDto.PlusMinus -> listOf(k.left, k.right)
+        is DisplayNodeKindDto.Add -> k.terms
+        is DisplayNodeKindDto.Mul -> k.factors
+        is DisplayNodeKindDto.Frac -> listOf(k.num, k.den)
+        is DisplayNodeKindDto.Mixed -> listOf(k.whole, k.num, k.den)
+        is DisplayNodeKindDto.Pow -> listOf(k.base, k.exp)
+        is DisplayNodeKindDto.Root -> listOfNotNull(k.degree, k.radicand)
+        is DisplayNodeKindDto.Delimited -> listOf(k.inner)
+        is DisplayNodeKindDto.Func -> listOfNotNull(k.base, k.exp) + k.args
+        is DisplayNodeKindDto.Deriv -> listOf(k.body)
+        is DisplayNodeKindDto.Prime -> listOf(k.base)
+        is DisplayNodeKindDto.Limit -> listOf(k.point, k.body)
+        is DisplayNodeKindDto.Integral -> listOfNotNull(k.lower, k.upper, k.body)
+        is DisplayNodeKindDto.EvalBar -> listOf(k.body, k.lower, k.upper)
+        is DisplayNodeKindDto.Sigma -> listOf(k.lower, k.upper, k.body)
+        is DisplayNodeKindDto.Matrix -> k.rows.flatten()
+        is DisplayNodeKindDto.Stack -> k.rows
+        is DisplayNodeKindDto.IntervalSet -> emptyList()
+        is DisplayNodeKindDto.Binom -> listOf(k.n, k.r)
+        is DisplayNodeKindDto.Rel -> listOf(k.left, k.right)
+    }
+
+    private fun normalizeFormula(raw: String): String = raw.replace(Regex("\\s+"), "")
+
+    private fun renderSpanPlain(spans: List<TextSpanDto>): String = spans.joinToString("") { span ->
+        when (span) {
+            is TextSpanDto.Text -> span.text
+            is TextSpanDto.Math -> LatexDisplayFormatter.node(span.display)
+        }
+    }
+
+    private val PLAINTEXT_MATH_REGEX = Regex("""\b(?:sqrt|frac|mfrac|root2|sigma_def|integral_def|derivation_diff|mat_row)\(|<=|>=|!=|\^[\d(]|\{[^{}]*\}|\\e\b""")
+    private val CYRILLIC_REGEX = Regex("""[А-Яа-яЁё]""")
+    private val EN_PROSE_LEAK_REGEX = Regex("""\b(?:Solve|Substitute|Factor|Divide both sides|Multiply both sides|Simplify|Collect like terms|Domain|No real solutions|Quadratic formula|Integrate|Differentiate|Evaluate|Verify)\b""")
+    private val SIGN_ARTIFACT_REGEX = Regex("""\+\s*-|--|\b1\s*\\cdot\s*[a-zA-Z]|\\e\b|\b0\s*\+\s*""")
+}
