@@ -7,7 +7,21 @@ method: Solve the transcendental inequality
 answer: x ∈ [-3, 1)
 domain: ℝ; x + 3 >= 0
 status: Symbolically proved
-step 0 [Conclusion]: Build the sign chart | sqrt(x + 3) < 2 -> sqrt(x + 3) < 2
+step 0 [Conclusion]: State the domain of the radical | sqrt(x + 3) < 2 -> sqrt(x + 3) < 2
+  text: State the domain of the radical
+  summary: Ge(x,Neg(3))
+  guard: Ge(x+3,0) [Ge(x,Neg(3))]
+step 1 [Conclusion]: Find the critical points of the inequality | sqrt(x + 3) < 2 -> sqrt(x + 3) < 2
+  text: Find the critical points of the inequality
+  summary: Eq(x_1,Neg(3)), Eq(x_2,1)
+  calc: x_1 = Neg(3)
+  calc: x_2 = 1
+step 2 [Conclusion]: Test one sample point per interval | sqrt(x + 3) < 2 -> sqrt(x + 3) < 2
+  text: Test one sample point per interval
+  summary: Eq(f(Neg(1)),sqrt(2)+Neg(2)), Eq(f(2),sqrt(5)+Neg(2))
+  calc: f(Neg(1)) = sqrt(2)+Neg(2)
+  calc: f(2) = sqrt(5)+Neg(2)
+step 3 [Conclusion]: Build the sign chart | sqrt(x + 3) < 2 -> sqrt(x + 3) < 2
   text: Build the sign chart
   summary: x∈(Neg(3) (in), 1 (out))
   sign_chart(x): points=[Neg(3) (root, mult 1, included), 1 (root, mult 1, excluded)], intervals=[(-inf, Neg(3) (out)) undefined test=Neg(4), (Neg(3) (out), 1 (out)) - selected test=Neg(1), (1 (out), +inf) + test=2]

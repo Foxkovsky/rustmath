@@ -353,5 +353,6 @@ pub(crate) fn abs_solve(
     )?;
     let chart_points = super::m2_sign_chart::points_of(critical.iter().cloned());
     let result = finish(current, var, intervals, Vec::new())?;
-    super::m2_sign_chart::attach(result, problem, var, original_op, chart_points, &[])
+    let steps = super::ineq_steps::sign_chart_steps(current, var, problem, &critical);
+    super::ineq_steps::attach_chart(result, problem, var, original_op, chart_points, &[], steps)
 }

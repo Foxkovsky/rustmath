@@ -7,7 +7,20 @@ method: Solve the transcendental inequality
 answer: x ∈ (0, 1/2)
 domain: ℝ; x > 0
 status: Symbolically proved
-step 0 [Conclusion]: Build the sign chart | log(x,1/2) > 1 -> log(x,1/2) > 1
+step 0 [Conclusion]: State the domain of the logarithm | log(x,1/2) > 1 -> log(x,1/2) > 1
+  text: State the domain of the logarithm
+  summary: Gt(x,0)
+  guard: Gt(x,0) [Gt(x,0)]
+step 1 [Conclusion]: Find the critical points of the inequality | log(x,1/2) > 1 -> log(x,1/2) > 1
+  text: Find the critical points of the inequality
+  summary: Eq(x_1,0), Eq(x_2,1/2)
+  calc: x_1 = 0
+  calc: x_2 = 1/2
+step 2 [Conclusion]: Test one sample point per interval | log(x,1/2) > 1 -> log(x,1/2) > 1
+  text: Test one sample point per interval
+  summary: Eq(f(1/4),1)
+  calc: f(1/4) = 1
+step 3 [Conclusion]: Build the sign chart | log(x,1/2) > 1 -> log(x,1/2) > 1
   text: Build the sign chart
   summary: x∈(0 (out), 1/2 (out))
   sign_chart(x): points=[0 (root, mult 1, excluded), 1/2 (root, mult 1, excluded)], intervals=[(-inf, 0 (out)) undefined test=Neg(1), (0 (out), 1/2 (out)) + selected test=1/4, (1/2 (out), +inf) - test=3/2]

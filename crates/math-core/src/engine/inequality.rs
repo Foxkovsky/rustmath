@@ -9,7 +9,7 @@ use crate::poly::rational::{RationalForm, extract_rational};
 use crate::poly::unipoly::UniPoly;
 
 use super::ineq_roots::{finish, intervals_from_checks, roots_of, sorted_roots};
-use super::kernels::{KernelOutcome, outcome};
+use super::kernels::{KernelOutcome, KernelStep, outcome};
 use super::m2_sign_chart;
 use super::poly_extract::{self, coefficient, num_error, rat_expr};
 
@@ -133,6 +133,7 @@ pub(crate) fn polynomial_final(
         var,
         &form.numer,
         Vec::new(),
+        true,
     )
 }
 
@@ -149,7 +150,8 @@ pub(crate) fn rational_final(
     if !has_poles(&form) {
         return Ok(None);
     }
-    rational_outcome(current, problem, var, &form)
+    let with_steps = matches!(relation(problem), Some((op, _, _)) if op != RelOp::Eq);
+    rational_outcome(current, problem, var, &form, with_steps)
 }
 
 /// Final kernel dispatched by the plan's `BuildSignChart` phase.
@@ -170,9 +172,23 @@ pub(crate) fn build_sign_chart(
         return Ok(None);
     };
     if has_poles(&form) {
-        rational_outcome(current, problem, var, &form)
+        rational_outcome(
+            current,
+            problem,
+            var,
+            &form,
+            method == MethodId::InequalitySignChart,
+        )
     } else {
-        polynomial_outcome(method, current, problem, var, &form.numer, Vec::new())
+        polynomial_outcome(
+            method,
+            current,
+            problem,
+            var,
+            &form.numer,
+            Vec::new(),
+            method == MethodId::InequalitySignChart,
+        )
     }
 }
 
@@ -183,6 +199,7 @@ fn polynomial_outcome(
     var: &SymbolId,
     poly: &UniPoly,
     guards: Vec<Constraint>,
+    with_steps: bool,
 ) -> Result<Option<KernelOutcome>, Unsupported> {
     let Some((op, _, _)) = relation(problem) else {
         return Ok(None);
@@ -203,14 +220,36 @@ fn polynomial_outcome(
     } else {
         (problem, op)
     };
-    m2_sign_chart::attach(
+    let chart = m2_sign_chart::attach(
         result,
         chart_expr,
         var,
         chart_op,
         chart_points,
         &chart_guards,
-    )
+    )?;
+    if !with_steps {
+        return Ok(chart);
+    }
+    let steps = sign_chart_steps(current, var, &critical);
+    Ok(chart.map(|outcome| super::ineq_steps::prepend(outcome, steps)))
+}
+
+fn sign_chart_steps(
+    current: &Expr,
+    var: &SymbolId,
+    critical: &[QuadSurd],
+) -> Vec<(Option<&'static str>, KernelStep)> {
+    let mut steps = Vec::new();
+    if let Some(step) = super::ineq_steps::critical_points(current, var, critical) {
+        steps.push(step);
+    }
+    if let Some(residual) = super::ineq_steps::residual_expr(current)
+        && let Some(step) = super::ineq_steps::interval_tests(current, var, &residual, critical)
+    {
+        steps.push(step);
+    }
+    steps
 }
 
 fn rational_outcome(
@@ -218,6 +257,7 @@ fn rational_outcome(
     problem: &Expr,
     var: &SymbolId,
     form: &RationalForm,
+    with_steps: bool,
 ) -> Result<Option<KernelOutcome>, Unsupported> {
     let Some((op, _, _)) = relation(problem) else {
         return Ok(None);
@@ -256,7 +296,12 @@ fn rational_outcome(
     )?;
     let chart_guards = guards.clone();
     let result = with_critical_points(finish(current, var, intervals, guards)?, &critical)?;
-    m2_sign_chart::attach(result, problem, var, op, chart_points, &chart_guards)
+    let chart = m2_sign_chart::attach(result, problem, var, op, chart_points, &chart_guards)?;
+    if !with_steps {
+        return Ok(chart);
+    }
+    let steps = sign_chart_steps(current, var, &critical);
+    Ok(chart.map(|outcome| super::ineq_steps::prepend(outcome, steps)))
 }
 
 fn with_critical_points(

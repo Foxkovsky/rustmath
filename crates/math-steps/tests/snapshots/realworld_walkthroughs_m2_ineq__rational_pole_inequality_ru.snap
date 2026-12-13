@@ -11,7 +11,20 @@ step 0 [Conclusion]: Соберём ограничения области опр
   text: Соберём ограничения области определения
   summary: Neq(x,1)
   guard: Neq(x+Neg(1),0) [Neq(x,1)]
-step 1 [Conclusion]: Решим рациональное неравенство методом интервалов | (x^2 - 4)/(x - 1) >= 0 -> (x^2 - 4)/(x - 1) >= 0
+step 1 [Conclusion]: Найдём критические точки неравенства | (x^2 - 4)/(x - 1) >= 0 -> (x^2 - 4)/(x - 1) >= 0
+  text: Найдём критические точки неравенства
+  summary: Eq(x_1,Neg(2)), Eq(x_2,1), Eq(x_3,2)
+  calc: x_1 = Neg(2)
+  calc: x_2 = 1
+  calc: x_3 = 2
+step 2 [Conclusion]: Проверим по одной точке в каждом промежутке | (x^2 - 4)/(x - 1) >= 0 -> (x^2 - 4)/(x - 1) >= 0
+  text: Проверим по одной точке в каждом промежутке
+  summary: Eq(f(Neg(3)),Neg(5/4)), Eq(f(Neg(1/2)),5/2), Eq(f(3/2),Neg(7/2)), Eq(f(3),5/2)
+  calc: f(Neg(3)) = Neg(5/4)
+  calc: f(Neg(1/2)) = 5/2
+  calc: f(3/2) = Neg(7/2)
+  calc: f(3) = 5/2
+step 3 [Conclusion]: Решим рациональное неравенство методом интервалов | (x^2 - 4)/(x - 1) >= 0 -> (x^2 - 4)/(x - 1) >= 0
   text: Решим рациональное неравенство методом интервалов
   summary: x∈(Neg(2) (in), 1 (out)) U (2 (in), +inf)
   sign_chart(x): points=[Neg(2) (root, mult 1, included), 1 (pole, mult 1, excluded), 2 (root, mult 1, included)], intervals=[(-inf, Neg(2) (out)) - test=Neg(3), (Neg(2) (out), 1 (out)) + selected test=Neg(1/2), (1 (out), 2 (out)) - test=3/2, (2 (out), +inf) + selected test=3]

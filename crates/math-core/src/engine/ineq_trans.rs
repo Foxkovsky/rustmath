@@ -216,28 +216,25 @@ fn radical(
         |point| radical_holds(op, &inner, &rhs, point),
     )?;
     // Keep only domain endpoints and true zeros of sqrt(radicand) - other on the chart.
-    let mut chart_roots = domain_roots;
-    for root in shifted_roots {
-        if inner.eval_surd(&root)?.sign_real()? != Ordering::Less
-            && rhs.eval_surd(&root)?.sign_real()? != Ordering::Less
-        {
-            chart_roots.push(root);
-        }
-    }
-    let chart_points = super::m2_sign_chart::points_of(sorted_roots(chart_roots)?);
+    let chart_roots =
+        super::ineq_steps::radical_chart_roots(domain_roots, shifted_roots, &inner, &rhs)?;
+    let chart_points = super::m2_sign_chart::points_of(chart_roots.iter().cloned());
     let chart_guards = vec![Constraint::non_negative(radicand.clone())];
     let result = finish(current, var, intervals, chart_guards.clone())?;
-    super::m2_sign_chart::attach(
+    let steps = super::ineq_steps::radical_steps(current, var, radicand, &chart_roots);
+    super::ineq_steps::attach_chart(
         result,
         problem,
         var,
         original_op,
         chart_points,
         &chart_guards,
+        steps,
     )
 }
 fn exponential(
     current: &Expr,
+    problem: &Expr,
     op: RelOp,
     base: &Expr,
     exponent: &Expr,
@@ -279,22 +276,14 @@ fn exponential(
         return Ok(None);
     };
     let critical = sorted_roots(roots_of(&shifted)?)?;
-    let base_order = radix
-        .checked_sub(&QuadSurd::from_rat(&Rat::one()))?
-        .sign_real()?;
-    let effective = if base_order == Ordering::Greater {
-        op
-    } else {
-        super::ineq_extra::flip_op(op)
+    let intervals = super::ineq_steps::exponential_intervals(op, &radix, &log, &poly, &critical)?;
+    let chart_points = super::m2_sign_chart::points_of(critical.iter().cloned());
+    let Some((original_op, _, _)) = relation(problem) else {
+        return Ok(None);
     };
-    let check = |point: &QuadSurd| {
-        Ok(holds(
-            effective,
-            poly.eval_surd(point)?.checked_sub(&log)?.sign_real()?,
-        ))
-    };
-    let intervals = intervals_from_checks(&critical, check, check)?;
-    finish(current, var, intervals, Vec::new())
+    let result = finish(current, var, intervals, Vec::new())?;
+    let steps = super::ineq_steps::exponential_steps(current, var, base, constant, &log, &critical);
+    super::ineq_steps::attach_chart(result, problem, var, original_op, chart_points, &[], steps)
 }
 fn logarithmic(
     current: &Expr,
@@ -345,7 +334,7 @@ fn logarithmic(
     } else {
         super::ineq_extra::flip_op(op)
     };
-    super::ineq_trans_cmp::finish_log_poly(
+    let result = super::ineq_trans_cmp::finish_log_poly(
         current,
         problem,
         original_op,
@@ -354,7 +343,12 @@ fn logarithmic(
         &poly,
         &bound,
         var,
-    )
+    )?;
+    let Some(critical) = super::ineq_steps::log_critical(&poly, argument, &bound, var)? else {
+        return Ok(result);
+    };
+    let steps = super::ineq_steps::log_steps(current, var, argument, &critical);
+    Ok(result.map(|outcome| super::ineq_steps::prepend(outcome, steps)))
 }
 
 /// Solves `log_b(a*x + c) op k` when `b^k` is a positive non-surd constant (such as `e^(-2)`).
@@ -403,12 +397,21 @@ fn linear_symbolic_log(
         super::ineq_extra::flip_op(op)
     };
     let intervals = linear_log_intervals(a.is_positive(), effective, x0, x1)?;
-    finish(
+    let simplified =
+        super::ineq_steps::simplified_linear_guard(argument, var, RelOp::Gt, RelOp::Lt);
+    let result = finish(
         current,
         var,
         intervals,
         vec![Constraint::positive(argument.clone())],
-    )
+    )?;
+    let guard = super::ineq_steps::domain_guard(
+        current,
+        "ineq_log_domain",
+        Constraint::positive(argument.clone()),
+        simplified,
+    );
+    Ok(result.map(|outcome| super::ineq_steps::prepend(outcome, vec![guard])))
 }
 
 fn linear_log_intervals(
@@ -475,7 +478,7 @@ pub(crate) fn transcendental_solve(
             base,
             exponent,
             constant,
-        } => exponential(current, op, &base, &exponent, &constant, var),
+        } => exponential(current, problem, op, &base, &exponent, &constant, var),
         Form::SameBaseLog {
             left_arg,
             right_arg,

@@ -60,15 +60,14 @@ pub(crate) fn solve(
     }
     let critical = sorted_roots(critical)?;
     let check = |point: &QuadSurd| -> Result<bool, Unsupported> {
-        let value = form.eval_surd(point)?;
-        Ok(holds(op, value.sign_real()?))
+        Ok(holds(op, form.eval_surd(point)?.sign_real()?))
     };
     let intervals = intervals_from_checks(&critical, check, check)?;
-    let chart_points = super::m2_sign_chart::points_of(critical);
+    let chart_points = super::m2_sign_chart::points_of(critical.iter().cloned());
     let result = finish(current, var, intervals, Vec::new())?;
-    super::m2_sign_chart::attach(result, problem, var, op, chart_points, &[])
+    let steps = super::ineq_steps::sign_chart_steps(current, var, problem, &critical);
+    super::ineq_steps::attach_chart(result, problem, var, op, chart_points, &[], steps)
 }
-
 impl LinearAbsSum {
     fn cell_root(&self, sample: &Rat) -> Result<Option<Rat>, Unsupported> {
         let mut slope = self.slope.clone();
@@ -300,17 +299,22 @@ fn solve_rational_abs(
     let Some(critical) = rational_abs_critical(&residual, &abs_args, var)? else {
         return Ok(None);
     };
-    let guards = super::multivar_rat::collect_denom_guards(problem);
+    let mut guards = super::multivar_rat::collect_denom_guards(&residual);
+    super::ineq_steps::merge_guards(
+        &mut guards,
+        super::multivar_rat::collect_denom_guards(problem),
+    );
     let check = |point: &QuadSurd| -> Result<bool, Unsupported> {
-        let Some(val) = eval_surd_expr(&residual, var, point)? else {
-            return Ok(false);
-        };
-        Ok(holds(op, val.sign_real()?))
+        match eval_surd_expr(&residual, var, point)? {
+            Some(val) => Ok(holds(op, val.sign_real()?)),
+            None => Ok(false),
+        }
     };
     let intervals = intervals_from_checks(&critical, check, check)?;
-    let chart_points = super::m2_sign_chart::points_of(critical);
+    let chart_points = super::m2_sign_chart::points_of(critical.iter().cloned());
     let result = finish(current, var, intervals, guards.clone())?;
-    super::m2_sign_chart::attach(result, problem, var, op, chart_points, &guards)
+    let steps = super::ineq_steps::sign_chart_steps(current, var, problem, &critical);
+    super::ineq_steps::attach_chart(result, problem, var, op, chart_points, &guards, steps)
 }
 
 fn rational_abs_critical(

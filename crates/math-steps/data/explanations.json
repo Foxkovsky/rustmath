@@ -475,6 +475,41 @@
       "ru": "Решим неравенство с модулем разбором случаев"
     }
   },
+  "ineq_exp_compare_exponents": {
+    "arity": 0,
+    "templates": {
+      "default": "Compare the exponents of a common base",
+      "ru": "Сравним показатели степеней с одинаковым основанием"
+    }
+  },
+  "ineq_exp_same_base": {
+    "arity": 0,
+    "templates": {
+      "default": "Rewrite the constant as a power of the base",
+      "ru": "Запишем число как степень основания"
+    }
+  },
+  "ineq_factor_poly": {
+    "arity": 0,
+    "templates": {
+      "default": "Factor the polynomial before building the sign chart",
+      "ru": "Разложим многочлен на множители перед методом интервалов"
+    }
+  },
+  "ineq_find_critical_points": {
+    "arity": 0,
+    "templates": {
+      "default": "Find the critical points of the inequality",
+      "ru": "Найдём критические точки неравенства"
+    }
+  },
+  "ineq_log_domain": {
+    "arity": 0,
+    "templates": {
+      "default": "State the domain of the logarithm",
+      "ru": "Запишем область определения логарифма"
+    }
+  },
   "ineq_linear_flip_negative": {
     "arity": 0,
     "templates": {
@@ -522,6 +557,20 @@
     "templates": {
       "default": "Intersect the solution intervals of all members",
       "ru": "Пересечём промежутки решений всех неравенств"
+    }
+  },
+  "ineq_radical_domain": {
+    "arity": 0,
+    "templates": {
+      "default": "State the domain of the radical",
+      "ru": "Запишем область определения корня"
+    }
+  },
+  "ineq_test_intervals": {
+    "arity": 0,
+    "templates": {
+      "default": "Test one sample point per interval",
+      "ru": "Проверим по одной точке в каждом промежутке"
     }
   },
   "int_by_parts": {

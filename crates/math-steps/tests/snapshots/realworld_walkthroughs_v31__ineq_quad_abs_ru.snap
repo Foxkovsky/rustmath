@@ -7,7 +7,20 @@ method: Решим неравенство с модулем разбором с�
 answer: x ∈ (-2, 2)
 domain: ℝ
 status: Символически доказано
-step 0 [Conclusion]: Решим неравенство с модулем разбором случаев | x^2 - abs(x) - 2 < 0 -> x^2 - abs(x) - 2 < 0
+step 0 [Conclusion]: Найдём критические точки неравенства | x^2 - abs(x) - 2 < 0 -> x^2 - abs(x) - 2 < 0
+  text: Найдём критические точки неравенства
+  summary: Eq(x_1,Neg(2)), Eq(x_2,0), Eq(x_3,2)
+  calc: x_1 = Neg(2)
+  calc: x_2 = 0
+  calc: x_3 = 2
+step 1 [Conclusion]: Проверим по одной точке в каждом промежутке | x^2 - abs(x) - 2 < 0 -> x^2 - abs(x) - 2 < 0
+  text: Проверим по одной точке в каждом промежутке
+  summary: Eq(f(Neg(3)),4), Eq(f(Neg(1)),Neg(2)), Eq(f(1),Neg(2)), Eq(f(3),4)
+  calc: f(Neg(3)) = 4
+  calc: f(Neg(1)) = Neg(2)
+  calc: f(1) = Neg(2)
+  calc: f(3) = 4
+step 2 [Conclusion]: Решим неравенство с модулем разбором случаев | x^2 - abs(x) - 2 < 0 -> x^2 - abs(x) - 2 < 0
   text: Решим неравенство с модулем разбором случаев
   summary: x∈(Neg(2) (out), 2 (out))
   sign_chart(x): points=[Neg(2) (root, mult 1, excluded), 0 (root, mult 1, included), 2 (root, mult 1, excluded)], intervals=[(-inf, Neg(2) (out)) + test=Neg(3), (Neg(2) (out), 0 (out)) - selected test=Neg(1), (0 (out), 2 (out)) - selected test=1, (2 (out), +inf) + test=3]

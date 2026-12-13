@@ -183,7 +183,9 @@ fn equation_kernel(
             super::m2_domain::collect_domain(current, problem, method, target)
         }
         PhaseId::CombineFractions => combine_fractions(current, target),
-        PhaseId::FactorPolynomial if method == MethodId::InequalitySignChart => Ok(None),
+        PhaseId::FactorPolynomial if method == MethodId::InequalitySignChart => {
+            super::ineq_steps::factor_poly_ineq(current, target)
+        }
         PhaseId::FactorPolynomial if method == MethodId::HigherPolyRationalRoots => {
             m2_higher_poly::factor_step(current, target)
         }

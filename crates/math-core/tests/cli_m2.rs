@@ -291,8 +291,10 @@ fn solve_conditional_also_includes_branch_reports() {
 
 #[test]
 fn m2_obligations_render_named_kinds() {
+    let inequality = solve_json("{x^2-5x+6<0}");
+    let inequality_steps = inequality["steps"].as_array().unwrap();
     assert_eq!(
-        solve_json("{x^2-5x+6<0}")["steps"][0]["obligation"]["kind"],
+        inequality_steps.last().unwrap()["obligation"]["kind"],
         "interval_sign_proof"
     );
     let system = solve_json("{system({=({x+y},{3})},{=({x-y},{1})})}");

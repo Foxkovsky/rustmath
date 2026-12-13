@@ -187,3 +187,85 @@ fn cramer_ratios_show_the_division_chain() {
         );
     }
 }
+
+fn has_rule(solution: &Solution, rule: &str) -> bool {
+    solution.steps.iter().any(|step| step.rule.as_str() == rule)
+}
+
+fn if_rule<'a>(solution: &'a Solution, rule: &str) -> &'a Step {
+    solution
+        .steps
+        .iter()
+        .find(|step| step.rule.as_str() == rule)
+        .unwrap_or_else(|| panic!("missing rule {rule}"))
+}
+
+fn calculation_lines(step: &Step) -> &[math_core::ast::CalcLine] {
+    match &step.detail {
+        Some(StepDetail::Calculations(lines)) => lines,
+        _ => panic!("missing calculations for {}", step.rule),
+    }
+}
+
+fn assert_interval_sign_terminal(solution: &Solution) {
+    assert!(matches!(
+        solution.steps.last().map(|step| &step.obligation),
+        Some(Obligation::IntervalSignProof)
+    ));
+}
+
+#[test]
+fn polynomial_inequality_shows_factor_critical_and_sample_steps() {
+    let solution = solved("{x^2-5x+6<0}");
+    assert!(has_rule(&solution, "ineq_factor_poly"));
+    let critical = if_rule(&solution, "ineq_find_critical_points");
+    assert_eq!(calculation_lines(critical).len(), 2);
+    let tests = if_rule(&solution, "ineq_test_intervals");
+    assert!(!calculation_lines(tests).is_empty());
+    assert_interval_sign_terminal(&solution);
+}
+
+#[test]
+fn rational_inequality_marks_poles_and_samples() {
+    let solution = solved("{frac({x^2-4},{x-1})>=0}");
+    assert!(has_rule(&solution, "ineq_find_critical_points"));
+    assert!(has_rule(&solution, "ineq_test_intervals"));
+    assert_interval_sign_terminal(&solution);
+}
+
+#[test]
+fn absolute_value_inequality_shows_boundaries_and_samples() {
+    let solution = solved("{abs({2x+1})<=5}");
+    let critical = if_rule(&solution, "ineq_find_critical_points");
+    let values: Vec<_> = calculation_lines(critical)
+        .iter()
+        .map(|line| line.chain[0].to_string())
+        .collect();
+    assert_eq!(values, vec!["-3", "-1/2", "2"]);
+    let tests = if_rule(&solution, "ineq_test_intervals");
+    assert!(calculation_lines(tests).len() >= 2);
+    assert_interval_sign_terminal(&solution);
+}
+
+#[test]
+fn radical_inequality_guards_the_domain_and_tests_intervals() {
+    let solution = solved("{root2({x+2})>x}");
+    assert!(has_rule(&solution, "ineq_radical_domain"));
+    let critical = if_rule(&solution, "ineq_find_critical_points");
+    let values: Vec<_> = calculation_lines(critical)
+        .iter()
+        .map(|line| line.chain[0].to_string())
+        .collect();
+    assert_eq!(values, vec!["-2", "2"]);
+    assert!(has_rule(&solution, "ineq_test_intervals"));
+    assert_interval_sign_terminal(&solution);
+}
+
+#[test]
+fn exponential_inequality_rewrites_to_a_common_base() {
+    let solution = solved("{2^x>8}");
+    assert!(has_rule(&solution, "ineq_exp_same_base"));
+    let compare = if_rule(&solution, "ineq_exp_compare_exponents");
+    assert!(calculation_lines(compare).len() >= 2);
+    assert_interval_sign_terminal(&solution);
+}

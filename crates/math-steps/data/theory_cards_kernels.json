@@ -4432,5 +4432,230 @@
       "en": "The Euclidean norm equals the square root of the sum of squared coordinates, generalizing the Pythagorean theorem to any dimension.",
       "ru": "Евклидова норма вектора равна квадратному корню из суммы квадратов его координат — это обобщение теоремы Пифагора на любую размерность."
     }
+  },
+  "ineq_factor_poly": {
+    "example": {
+      "after": "{(x-2)*(x-3)<0}",
+      "before": "{x^2-5x+6<0}"
+    },
+    "formula": "P(x) op 0 is equivalent to a product of linear factors op 0",
+    "formula_spans_en": [
+      {
+        "k": "math",
+        "proto": "{function({P},{x})=0}"
+      },
+      {
+        "k": "text",
+        "text": " ⇔ "
+      },
+      {
+        "k": "math",
+        "proto": "{(x-r_1)*(x-r_2)=0}"
+      }
+    ],
+    "formula_spans_ru": [
+      {
+        "k": "math",
+        "proto": "{function({P},{x})=0}"
+      },
+      {
+        "k": "text",
+        "text": " ⇔ "
+      },
+      {
+        "k": "math",
+        "proto": "{(x-r_1)*(x-r_2)=0}"
+      }
+    ],
+    "text": {
+      "en": "Factoring the polynomial replaces the original expression with a product of lower-degree factors. The product has exactly the same zeros and the same sign on every interval, so the solution set of the inequality does not change.",
+      "ru": "Разложение многочлена заменяет исходное выражение произведением множителей меньшей степени. У произведения те же нули и тот же знак на каждом промежутке, поэтому множество решений неравенства не меняется."
+    }
+  },
+  "ineq_find_critical_points": {
+    "example": {
+      "after": "{x=2}",
+      "before": "{x^2-5x+6<0}"
+    },
+    "formula": "zeros and poles split the real line into constant-sign intervals",
+    "formula_spans_en": [
+      {
+        "k": "math",
+        "proto": "{function({f},{x})=0}"
+      },
+      {
+        "k": "text",
+        "text": " , "
+      },
+      {
+        "k": "math",
+        "proto": "{neq({function({g},{x})},{0})}"
+      }
+    ],
+    "formula_spans_ru": [
+      {
+        "k": "math",
+        "proto": "{function({f},{x})=0}"
+      },
+      {
+        "k": "text",
+        "text": " , "
+      },
+      {
+        "k": "math",
+        "proto": "{neq({function({g},{x})},{0})}"
+      }
+    ],
+    "text": {
+      "en": "The zeros of the numerator and the zeros of the denominator are the only places where the residual can change sign. Listing them in increasing order marks every boundary the sign chart must respect.",
+      "ru": "Нули числителя и нули знаменателя — единственные точки, где остаток может изменить знак. Расположенные по возрастанию, они задают все границы знаковой диаграммы."
+    }
+  },
+  "ineq_test_intervals": {
+    "example": {
+      "after": "{-1/4<0}",
+      "before": "{x^2-5x+6<0}"
+    },
+    "formula": "the sign on an interval equals the sign at any interior sample",
+    "formula_spans_en": [
+      {
+        "k": "math",
+        "proto": "{function({f},{s})}"
+      }
+    ],
+    "formula_spans_ru": [
+      {
+        "k": "math",
+        "proto": "{function({f},{s})}"
+      }
+    ],
+    "text": {
+      "en": "One sample point per interval is enough: on an interval with no zeros or poles the residual keeps a constant sign, so evaluating it at the sample decides the whole interval.",
+      "ru": "Достаточно одной точки в каждом промежутке: там, где нет нулей и полюсов, остаток сохраняет знак, поэтому значение в пробной точке решает судьбу всего промежутка."
+    }
+  },
+  "ineq_exp_same_base": {
+    "example": {
+      "after": "{2^3=8}",
+      "before": "{2^x>8}"
+    },
+    "formula": "C = b^k rewrites the comparison as powers of one base",
+    "formula_spans_en": [
+      {
+        "k": "math",
+        "proto": "{c=b^k}"
+      }
+    ],
+    "formula_spans_ru": [
+      {
+        "k": "math",
+        "proto": "{c=b^k}"
+      }
+    ],
+    "text": {
+      "en": "Expressing the constant as a power of the same base puts both sides in one exponential family. Then the inequality depends only on the order of the exponents.",
+      "ru": "Запись числа степенью того же основания сводит обе части к одному семейству показательных функций. Тогда неравенство зависит только от порядка показателей."
+    }
+  },
+  "ineq_exp_compare_exponents": {
+    "example": {
+      "after": "{x>3}",
+      "before": "{2^x>2^3}"
+    },
+    "formula": "for b > 1, b^u op b^v is equivalent to u op v",
+    "formula_spans_en": [
+      {
+        "k": "math",
+        "proto": "{b^u>b^v}"
+      }
+    ],
+    "formula_spans_ru": [
+      {
+        "k": "math",
+        "proto": "{b^u>b^v}"
+      }
+    ],
+    "text": {
+      "en": "An exponential with a base greater than one is strictly increasing, so comparing two powers of that base is the same as comparing their exponents. A base between zero and one reverses the comparison.",
+      "ru": "Показательная функция с основанием больше единицы строго возрастает, поэтому сравнение двух степеней равносильно сравнению показателей. Основание от нуля до единицы меняет знак сравнения."
+    }
+  },
+  "ineq_radical_domain": {
+    "example": {
+      "after": "{x>=-2}",
+      "before": "{root2({x+2})>x}"
+    },
+    "formula": "sqrt(A) requires A >= 0",
+    "formula_spans_en": [
+      {
+        "k": "math",
+        "proto": "{root2({A})}"
+      },
+      {
+        "k": "text",
+        "text": " ⇒ "
+      },
+      {
+        "k": "math",
+        "proto": "{A>=0}"
+      }
+    ],
+    "formula_spans_ru": [
+      {
+        "k": "math",
+        "proto": "{root2({A})}"
+      },
+      {
+        "k": "text",
+        "text": " ⇒ "
+      },
+      {
+        "k": "math",
+        "proto": "{A>=0}"
+      }
+    ],
+    "text": {
+      "en": "A square root is real only when its radicand is nonnegative. This domain guard must be satisfied before any interval test, otherwise the residual is undefined there.",
+      "ru": "Квадратный корень действителен только при неотрицательном подкоренном выражении. Это ограничение области определения нужно проверить до испытания промежутков, иначе остаток там не определён."
+    }
+  },
+  "ineq_log_domain": {
+    "example": {
+      "after": "{x>1}",
+      "before": "{log({x-1},{2})>3}"
+    },
+    "formula": "log_b(A) requires A > 0",
+    "formula_spans_en": [
+      {
+        "k": "math",
+        "proto": "{log({A},{b})}"
+      },
+      {
+        "k": "text",
+        "text": " ⇒ "
+      },
+      {
+        "k": "math",
+        "proto": "{A>0}"
+      }
+    ],
+    "formula_spans_ru": [
+      {
+        "k": "math",
+        "proto": "{log({A},{b})}"
+      },
+      {
+        "k": "text",
+        "text": " ⇒ "
+      },
+      {
+        "k": "math",
+        "proto": "{A>0}"
+      }
+    ],
+    "text": {
+      "en": "A logarithm is defined only for a positive argument. Recording this guard first excludes values where the inequality has no meaning before the sign chart is built.",
+      "ru": "Логарифм определён только при положительном аргументе. Запись этого ограничения заранее исключает значения, где неравенство не имеет смысла, ещё до построения знаковой диаграммы."
+    }
   }
 }
