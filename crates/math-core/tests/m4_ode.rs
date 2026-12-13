@@ -454,3 +454,16 @@ fn separable_ode_with_non_enumerable_singular_divisor_is_out_of_scope() {
         );
     }
 }
+
+#[test]
+fn variation_of_parameters_keeps_homogeneous_constants() {
+    let problem = eq(add(vec![dx(2), y()]), mul(vec![x(), cos(x())]));
+    let solution = assert_ode(&problem, OdeForm::Explicit, Completeness::Complete);
+    assert_eq!(solution.constants.len(), 2);
+    let problem = eq(
+        add(vec![dx(2), neg(mul(vec![i(4), y()]))]),
+        mul(vec![x(), exp(x())]),
+    );
+    let solution = assert_ode(&problem, OdeForm::Explicit, Completeness::Complete);
+    assert_eq!(solution.constants.len(), 2);
+}

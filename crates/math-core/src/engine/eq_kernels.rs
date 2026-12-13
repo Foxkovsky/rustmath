@@ -162,6 +162,96 @@ pub(crate) fn equation_solve_named(
     }
 }
 
+/// Claims `Complete` only when `current` is a univariate rational/polynomial equation
+/// whose root count can be independently certified by Sturm's theorem.
+pub(super) fn filter_completeness(current: &Expr, var: &SymbolId) -> Completeness {
+    if let Expr::Rel(crate::ast::RelOp::Eq, left, right) = current {
+        let (a, b) = log_sum_product_args(left, right, var)
+            .unwrap_or_else(|| (left.as_ref().clone(), right.as_ref().clone()));
+        let diff = Expr::add(vec![a, Expr::mul(vec![Expr::int(-1), b])]);
+        if crate::poly::rational::extract_rational(&diff, var)
+            .ok()
+            .flatten()
+            .is_some()
+        {
+            return Completeness::Complete;
+        }
+    }
+    Completeness::SoundOnly
+}
+
+fn log_sum_product_args(left: &Expr, right: &Expr, var: &SymbolId) -> Option<(Expr, Expr)> {
+    let mut base: Option<Option<Expr>> = None;
+    let (mut pos, mut neg) = (Vec::new(), Vec::new());
+    collect_engine_log_terms(left, 1, var, &mut base, &mut pos, &mut neg)?;
+    collect_engine_log_terms(right, -1, var, &mut base, &mut pos, &mut neg)?;
+    base?;
+    let prod = |mut items: Vec<Expr>| match items.len() {
+        0 => Expr::int(1),
+        1 => items.remove(0),
+        _ => Expr::mul(items),
+    };
+    Some((prod(pos), prod(neg)))
+}
+
+fn collect_engine_log_terms(
+    expr: &Expr,
+    sign: i32,
+    var: &SymbolId,
+    base: &mut Option<Option<Expr>>,
+    pos: &mut Vec<Expr>,
+    neg: &mut Vec<Expr>,
+) -> Option<()> {
+    use crate::ast::FuncKind;
+    let push = |arg: &Expr, pos: &mut Vec<Expr>, neg: &mut Vec<Expr>| {
+        if sign > 0 {
+            pos.push(arg.clone());
+        } else {
+            neg.push(arg.clone());
+        }
+    };
+    match expr {
+        Expr::Add(items) => {
+            for item in items {
+                collect_engine_log_terms(item, sign, var, base, pos, neg)?;
+            }
+            Some(())
+        }
+        Expr::Mul(items)
+            if items.len() == 2
+                && matches!(&items[0], Expr::Int(v) if *v == crate::num::Int::from_i64(-1)) =>
+        {
+            collect_engine_log_terms(&items[1], -sign, var, base, pos, neg)
+        }
+        Expr::Func(FuncKind::Ln, a) if a.len() == 1 => {
+            if matches!(base, Some(Some(_))) {
+                return None;
+            }
+            *base = Some(None);
+            push(&a[0], pos, neg);
+            Some(())
+        }
+        Expr::Func(FuncKind::Log10, a) if a.len() == 1 => {
+            let ten = Expr::int(10);
+            if matches!(base, Some(None)) || matches!(base, Some(Some(b)) if b != &ten) {
+                return None;
+            }
+            *base = Some(Some(ten));
+            push(&a[0], pos, neg);
+            Some(())
+        }
+        Expr::Func(FuncKind::Log, a) if a.len() == 2 && !a[1].free_symbols().contains(var) => {
+            if matches!(base, Some(None)) || matches!(base, Some(Some(b)) if b != &a[1]) {
+                return None;
+            }
+            *base = Some(Some(a[1].clone()));
+            push(&a[0], pos, neg);
+            Some(())
+        }
+        _ => None,
+    }
+}
+
 fn root_set_outcome(current: &Expr, roots: Vec<Root>, discarded: Vec<Expr>) -> KernelOutcome {
     let obligation = Obligation::DomainFilter {
         discarded: discarded.clone(),

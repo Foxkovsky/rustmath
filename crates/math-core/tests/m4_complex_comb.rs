@@ -196,15 +196,30 @@ fn polar_neg_real() {
     let problem = Expr::add(vec![Expr::int(-2), Expr::mul(vec![Expr::int(0), ii()])]);
     let solution = solved(&problem, &polar_opts());
     let (_, modulus, argument, _, _) = polar_parts(&solution);
-    assert_eq!(modulus, Expr::func(FuncKind::Sqrt, vec![Expr::int(4)]));
+    assert_eq!(modulus, Expr::int(2));
     assert_eq!(argument, pi());
 }
 #[test]
 fn polar_imag_axis() {
     let solution = solved(&Expr::mul(vec![Expr::int(3), ii()]), &polar_opts());
     let (_, modulus, argument, _, _) = polar_parts(&solution);
-    assert_eq!(modulus, Expr::func(FuncKind::Sqrt, vec![Expr::int(9)]));
+    assert_eq!(modulus, Expr::int(3));
     assert_eq!(argument, pi_frac(1, 2));
+}
+
+#[test]
+fn polar_abs_of_integer_pair() {
+    let problem = Expr::func(
+        FuncKind::Abs,
+        vec![Expr::add(vec![
+            Expr::int(5),
+            Expr::mul(vec![Expr::int(12), ii()]),
+        ])],
+    );
+    let solution = solved(&problem, &polar_opts());
+    let (_, modulus, argument, _, _) = polar_parts(&solution);
+    assert_eq!(modulus, Expr::int(13));
+    assert_eq!(argument, Expr::int(0));
 }
 #[test]
 fn polar_zero() {
@@ -270,6 +285,12 @@ fn roots_real_with_complex() {
     assert_eq!(solution.method, MethodId::ComplexPolyRoots);
     assert_eq!(solution.domain.base_set, BaseSet::Complex);
     assert_roots(&solution, vec![Expr::int(-2), Expr::int(2)]);
+}
+#[test]
+fn roots_linear_with_complex() {
+    let solution = solved(&expr("{2*x+1=5}"), &cplx_opts());
+    assert_eq!(solution.method, MethodId::ComplexPolyRoots);
+    assert_roots(&solution, vec![Expr::int(2)]);
 }
 #[test]
 fn roots_double() {

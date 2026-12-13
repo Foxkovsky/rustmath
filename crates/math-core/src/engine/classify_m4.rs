@@ -50,26 +50,24 @@ pub(super) fn m4_conflict(opts: &Opts) -> Option<Unsupported> {
 }
 
 /// Returns the pending-M4 or conflict error for the selected options.
+///
+/// `allow_complex` is deliberately absent: it only enables complex roots, so
+/// real-domain methods keep their answers instead of reporting a mismatch.
 pub(super) fn options_error(opts: &Opts) -> Option<Unsupported> {
-    if let Some(mode) = opts.analysis_mode() {
-        if opts.area_mode() {
-            return Some(Unsupported::OutOfScope(
-                if mode == AnalysisMode::ConicSection {
-                    "area_conic_conflict"
-                } else {
-                    "area_m4_conflict"
-                },
-            ));
-        }
-        if opts.deriv_order().is_some() {
-            return Some(Unsupported::OutOfScope("deriv_order_m4_conflict"));
-        }
-        return Some(Unsupported::OutOfScope("method_problem_mismatch"));
+    let mode = opts.analysis_mode()?;
+    if opts.area_mode() {
+        return Some(Unsupported::OutOfScope(
+            if mode == AnalysisMode::ConicSection {
+                "area_conic_conflict"
+            } else {
+                "area_m4_conflict"
+            },
+        ));
     }
-    if opts.allow_complex() {
-        return Some(Unsupported::OutOfScope("method_problem_mismatch"));
+    if opts.deriv_order().is_some() {
+        return Some(Unsupported::OutOfScope("deriv_order_m4_conflict"));
     }
-    None
+    Some(Unsupported::OutOfScope("method_problem_mismatch"))
 }
 
 /// Returns `method_problem_mismatch` when a forced M4 matrix/vector method
@@ -263,20 +261,23 @@ fn poly_roots_forced(input: &Expr, opts: &Opts) -> Result<Classification, Unsupp
     })
 }
 
-/// Auto-detects degree `2..=8` polynomial equations when complex roots apply.
+/// Auto-detects degree `1..=8` polynomial equations when complex roots apply.
 fn poly_roots_auto(input: &Expr, opts: &Opts) -> Option<Classification> {
     let Expr::Rel(crate::ast::RelOp::Eq, _, _) = input else {
         return None;
     };
+    if contains_real_only_func(input) {
+        return None;
+    }
     let target = opts.target_var().cloned().or_else(|| {
         let symbols = input.free_symbols();
         (symbols.len() == 1)
             .then(|| symbols.into_iter().next())
             .flatten()
     })?;
-    let coefficients = poly_extract::polynomial_coefficients(input, &target).ok()??;
+    let coefficients = poly_extract::rational_numerator_coefficients(input, &target).ok()??;
     let degree = poly_extract::degree_of(&coefficients);
-    if !(2..=8).contains(&degree) {
+    if !(1..=8).contains(&degree) {
         return None;
     }
     Some(Classification {
@@ -287,6 +288,22 @@ fn poly_roots_auto(input: &Expr, opts: &Opts) -> Option<Classification> {
         target_vars: vec![target.clone()],
         target: Some(target),
     })
+}
+
+fn contains_real_only_func(expr: &Expr) -> bool {
+    matches!(
+        expr,
+        Expr::Func(
+            crate::ast::FuncKind::Abs
+                | crate::ast::FuncKind::Sqrt
+                | crate::ast::FuncKind::Root
+                | crate::ast::FuncKind::Sign
+                | crate::ast::FuncKind::Ln
+                | crate::ast::FuncKind::Log10
+                | crate::ast::FuncKind::Log,
+            _
+        )
+    ) || expr.any_child(contains_real_only_func)
 }
 
 /// Old pending-topic gate, now reached only for non-M4-06 inputs.
@@ -303,6 +320,11 @@ fn pending_or_conflict(input: &Expr, opts: &Opts) -> Option<Unsupported> {
             }));
         }
         return Some(Unsupported::OutOfScope(reason));
+    }
+    // Equations, inequalities and systems outside the complex polynomial solver
+    // must fail closed instead of silently answering over R.
+    if opts.allow_complex() && matches!(input, Expr::Rel(..) | Expr::System(_)) {
+        return Some(Unsupported::OutOfScope("method_problem_mismatch"));
     }
     options_error(opts)
 }

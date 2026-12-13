@@ -201,3 +201,11 @@ fn disjoint_parabolas_prove_no_real_solution() {
     );
     assert!(verify(&solution).passed());
 }
+
+#[test]
+fn squared_factor_keeps_the_zero_branch() {
+    let solution = solve_ok("{system({x^2*y=0},{x+y=2})}");
+    assert_pairs(&solution, &[(0, 2), (2, 0)]);
+    let solution = solve_ok("{system({x^2*y=0},{x^2+y=1})}");
+    assert_pairs(&solution, &[(-1, 0), (0, 1), (1, 0)]);
+}

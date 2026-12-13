@@ -33,11 +33,19 @@ pub(super) fn variation(problem: &OdeProblem) -> Result<Option<OdeSolution>, Uns
         return Ok(None);
     };
     let particular = canon(&Expr::add(vec![
-        Expr::mul(vec![Expr::int(-1), y1, first_integral]),
-        Expr::mul(vec![y2, second_integral]),
+        Expr::mul(vec![Expr::int(-1), y1.clone(), first_integral]),
+        Expr::mul(vec![y2.clone(), second_integral]),
     ]))?;
-    Ok(Some(solution(problem, particular)))
+    let homogeneous = Expr::add(vec![
+        Expr::mul(vec![Expr::Symbol(SymbolId::new(C1)), y1]),
+        Expr::mul(vec![Expr::Symbol(SymbolId::new(C2)), y2]),
+    ]);
+    let value = canon(&Expr::add(vec![homogeneous, particular]))?;
+    Ok(Some(solution(problem, value)))
 }
+
+const C1: &str = "C1";
+const C2: &str = "C2";
 
 fn fundamental_pair(p: &Rat, disc: &Rat, x: Expr) -> Result<(Expr, Expr, Expr), Unsupported> {
     if disc.is_zero() {
@@ -111,10 +119,10 @@ fn solution(problem: &OdeProblem, value: Expr) -> OdeSolution {
         independent_var: problem.independent.clone(),
         form: OdeForm::Explicit,
         relation: Expr::rel(RelOp::Eq, Expr::Symbol(problem.dependent.clone()), value),
-        constants: Vec::new(),
+        constants: vec![SymbolId::new(C1), SymbolId::new(C2)],
         singular_solutions: Vec::new(),
         excluded_values: Vec::new(),
-        completeness: crate::ast::Completeness::SoundOnly,
+        completeness: crate::ast::Completeness::Complete,
     }
 }
 

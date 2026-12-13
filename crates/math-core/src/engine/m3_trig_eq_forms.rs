@@ -83,20 +83,45 @@ pub(crate) fn classify(problem: &Expr, var: &SymbolId) -> Option<TrigEqForm> {
         return None;
     };
     let residual = crate::engine::poly_extract::equation_residual(problem)?;
+    let raw = crate::canon::canon(&residual).ok()?;
+    let mut recip_args = Vec::new();
+    collect_reciprocal_args(&raw, &mut recip_args);
+    let residual = crate::canon::rewrite_reciprocals(&raw);
     if !pure_trig(&residual, var, false) {
         return None;
     }
     let expanded = canon_expand(&residual).ok()?;
-    if let Some(form) = from_expanded(&expanded, var) {
-        return Some(form);
-    }
-    if let Some(rewritten) = pythagorean(&expanded, var)
+    let form = if let Some(form) = from_expanded(&expanded, var) {
+        Some(form)
+    } else if let Some(rewritten) = pythagorean(&expanded, var)
         && let Some(form) = from_expanded(&canon_expand(&rewritten).ok()?, var)
     {
-        return Some(form);
+        Some(form)
+    } else {
+        super::m3_trig_eq_double::classify_double_angle(&expanded, var)
+            .or_else(|| super::m3_trig_eq_equal::classify_equal_trig(&expanded, var))
+    }?;
+    super::m3_trig_eq_equal::filter_reciprocal_poles(form, &recip_args, var)
+}
+
+fn collect_reciprocal_args(expr: &Expr, out: &mut Vec<(FuncKind, Expr)>) {
+    if let Expr::Pow(base, exp) = expr
+        && matches!(exp.as_ref(), Expr::Int(v) if v.to_i64() == Some(-1))
+        && let Expr::Func(kind @ (FuncKind::Tan | FuncKind::Cot), args) = base.as_ref()
+        && let [arg] = args.as_slice()
+    {
+        out.push((*kind, arg.clone()));
     }
-    super::m3_trig_eq_double::classify_double_angle(&expanded, var)
-        .or_else(|| super::m3_trig_eq_equal::classify_equal_trig(&expanded, var))
+    match expr {
+        Expr::Add(items) | Expr::Mul(items) | Expr::Func(_, items) => {
+            items.iter().for_each(|i| collect_reciprocal_args(i, out));
+        }
+        Expr::Pow(b, e) => {
+            collect_reciprocal_args(b, out);
+            collect_reciprocal_args(e, out);
+        }
+        _ => {}
+    }
 }
 
 pub(super) fn from_expanded(expanded: &Expr, var: &SymbolId) -> Option<TrigEqForm> {

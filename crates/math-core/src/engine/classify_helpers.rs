@@ -74,6 +74,12 @@ pub(crate) fn contains_radical(expr: &Expr, var: &SymbolId) -> bool {
     }
 }
 
+/// True when the expression contains any square or nth root, regardless of target.
+pub(crate) fn contains_any_radical(expr: &Expr) -> bool {
+    matches!(expr, Expr::Func(FuncKind::Sqrt | FuncKind::Root, _))
+        || expr.any_child(contains_any_radical)
+}
+
 pub(crate) fn transcendental_kind(
     input: &Expr,
     var: &SymbolId,
@@ -289,6 +295,16 @@ pub(crate) fn classify_parametric_equation(
     };
     let supported = (1..=2).contains(&degree) || super::m2_literal::supported(input, target)?;
     if !supported {
+        if contains_any_radical(input) {
+            return Err(Unsupported::NeedsAssumption {
+                reason: "parametric_radical_requires_domain_assumption",
+                symbols: input
+                    .free_symbols()
+                    .into_iter()
+                    .filter(|symbol| symbol != target)
+                    .collect(),
+            });
+        }
         return Err(Unsupported::OutOfScope("parametric_form_not_supported"));
     }
     Ok(Classification {

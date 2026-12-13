@@ -45,6 +45,20 @@ pub(super) fn classify_expression(
     input: &Expr,
     target: Option<SymbolId>,
 ) -> Result<Classification, Unsupported> {
+    if let Expr::Func(FuncKind::Mod, args) = input
+        && let [_, divisor] = args.as_slice()
+        && matches!(divisor, Expr::Int(value) if value.is_zero())
+    {
+        return Err(Unsupported::OutOfScope("division_by_zero"));
+    }
+    if let Expr::Func(FuncKind::PrimeFactor, args) = input
+        && let [argument] = args.as_slice()
+        && let Some(value) = super::steps_m1_arith::numeric(argument)
+        && value.is_integer()
+        && value.numer().is_zero()
+    {
+        return Err(Unsupported::OutOfScope("prime_factor_domain"));
+    }
     if matches!(
         input,
         Expr::Func(

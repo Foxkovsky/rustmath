@@ -63,16 +63,40 @@ fn lcm_uses_the_gcd() {
 }
 
 #[test]
+fn number_theory_is_nary_and_zero_safe() {
+    assert_answer("{gcd({0},{0})}", "{0}");
+    assert_answer("{gcd({12},{18},{24})}", "{6}");
+    assert_answer("{lcm({4},{6},{8})}", "{24}");
+    assert_answer("{lcm({0},{5})}", "{0}");
+    assert_answer("{gcd({mod({12},{5})},{lcm({2},{3})})}", "{2}");
+    assert_answer("{gcd({-9223372036854775808},{6})}", "{2}");
+}
+
+#[test]
 fn mod_stays_non_negative() {
     assert_answer("{mod({17},{5})}", "{2}");
     assert_answer("{mod({-7},{3})}", "{2}");
     assert_answer("{mod({20},{5})}", "{0}");
+    assert_answer("{mod({7},{-1})}", "{0}");
+    assert_answer("{mod({7},{-3})}", "{-2}");
+}
+
+#[test]
+fn undefined_number_theory_fails_closed() {
+    for input in ["{mod({5},{0})}", "{prime_factor({0})}"] {
+        let err = solve(&expr(input), &Opts::default()).unwrap_err();
+        assert!(
+            matches!(err, math_core::ast::Unsupported::OutOfScope(_)),
+            "{input} returned {err:?}"
+        );
+    }
 }
 
 #[test]
 fn prime_factorization_is_prime_powered() {
     assert_answer("{prime_factor({72})}", "{2^3*3^2}");
     assert_answer("{prime_factor({360})}", "{2^3*3^2*5}");
+    assert_answer("{prime_factor({-360})}", "{-1*2^3*3^2*5}");
     assert_answer("{prime_factor({97})}", "{97}");
 }
 
@@ -80,6 +104,11 @@ fn prime_factorization_is_prime_powered() {
 fn nested_radicals_denest() {
     assert_answer("{root2({3+2*root2({2})})}", "{root2({2})+1}");
     assert_answer("{root2({7-4*root2({3})})}", "{2-root2({3})}");
+}
+
+#[test]
+fn conjugate_surd_products_cancel() {
+    assert_answer("{(root2({2})+1)*(root2({2})-1)}", "{1}");
 }
 
 #[test]

@@ -24,6 +24,9 @@ pub(crate) fn one_const_power_abs_step(expr: &Expr) -> Option<Expr> {
 
 /// Simplifies all constant rational roots, `(u^n)^(1/n)`, `u^0`, and `|const|` subterms.
 pub(crate) fn powers_roots_step(current: &Expr) -> Result<Option<KernelOutcome>, Unsupported> {
+    if let Some(outcome) = super::powers_logs_radical::surd_product_step(current)? {
+        return Ok(Some(outcome));
+    }
     let mid_raw = rewrite_powers_roots(current, 0, false);
     let rewritten = rewrite_powers_roots(current, 0, true);
     if rewritten == *current {

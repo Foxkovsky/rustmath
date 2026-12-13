@@ -10,6 +10,7 @@ use crate::ast::{
 use crate::num::Rat;
 use crate::poly::multivar::MultiPoly;
 
+use super::parametric_guards::{prune_condition, specialize_guards};
 use super::poly_extract::rat_expr;
 
 pub(super) struct Branch {
@@ -31,58 +32,30 @@ pub(super) fn finish(
     var: &SymbolId,
     mut branches: Vec<Branch>,
     problem: &Expr,
+    guards: &[Constraint],
 ) -> Result<Finished, Unsupported> {
     if branches.len() > MAX_CONDITIONAL_BRANCHES {
         return Err(Unsupported::OutOfScope("conditional_branch_budget"));
     }
     branches.sort_by(|left, right| left.condition.cmp(&right.condition));
-    if branches.len() == 1 && branches[0].condition.is_empty() {
-        let branch = branches.remove(0);
-        let bindings = parameter_bindings(&branch.condition);
-        let substituted = substitute_into(problem, &bindings);
-        let answer = substitute_answer(&branch.answer, &bindings);
-        let (after, kind) = step_shape(var, &answer, &branch.obligation, &substituted);
-        let detail = calculations_for(problem, var, &branch.obligation);
-        return Ok(Finished {
-            answer,
-            obligation: branch.obligation,
-            after,
-            kind,
-            detail,
-        });
+    let mut kept = specialize_branches(branches, guards)?;
+    if kept.is_empty() {
+        return Err(Unsupported::OutOfScope("no_feasible_branch"));
     }
-    let entries = branches
+    if kept.len() == 1 && kept[0].0.condition.is_empty() {
+        let Some((branch, _guards)) = kept.pop() else {
+            return Err(Unsupported::OutOfScope("no_feasible_branch"));
+        };
+        return Ok(plain_finished(var, &branch, problem));
+    }
+    let entries = kept
         .iter()
         .enumerate()
-        .map(|(index, branch)| (branch.condition.clone(), index))
+        .map(|(index, (branch, _guards))| (branch.condition.clone(), index))
         .collect();
-    let leaves = branches
+    let leaves = kept
         .into_iter()
-        .map(|branch| {
-            let bindings = parameter_bindings(&branch.condition);
-            let substituted = substitute_into(problem, &bindings);
-            let answer = substitute_answer(&branch.answer, &bindings);
-            let (after, kind) = step_shape(var, &answer, &branch.obligation, &substituted);
-            let detail = calculations_for(problem, var, &branch.obligation);
-            let reader = Step {
-                rule: RuleId::new("param_eq_case_split"),
-                before: substituted,
-                after,
-                obligation: branch.obligation,
-                confidence: Confidence::Proved,
-                args: Vec::new(),
-                kind,
-                detail,
-                substeps: Vec::new(),
-            };
-            crate::ast::ConditionalBranch::new(
-                branch.condition.clone(),
-                vec![reader],
-                answer,
-                domain_of(&branch.condition),
-                Confidence::Proved,
-            )
-        })
+        .map(|(branch, specialized)| conditional_leaf(var, branch, specialized, problem))
         .collect();
     Ok(Finished {
         answer: Answer::Conditional { branches: leaves },
@@ -91,6 +64,75 @@ pub(super) fn finish(
         kind: StepKind::Conclusion,
         detail: Some(case_split_detail(entries)),
     })
+}
+
+fn specialize_branches(
+    branches: Vec<Branch>,
+    guards: &[Constraint],
+) -> Result<Vec<(Branch, Vec<Constraint>)>, Unsupported> {
+    let mut kept = Vec::new();
+    for mut branch in branches {
+        let bindings = parameter_bindings(&branch.condition);
+        let Some(specialized) = specialize_guards(guards, &bindings)? else {
+            continue;
+        };
+        let Some(condition) = prune_condition(&branch.condition, &specialized) else {
+            continue;
+        };
+        branch.condition = condition;
+        kept.push((branch, specialized));
+    }
+    Ok(kept)
+}
+
+fn plain_finished(var: &SymbolId, branch: &Branch, problem: &Expr) -> Finished {
+    let bindings = parameter_bindings(&branch.condition);
+    let substituted = substitute_into(problem, &bindings);
+    let answer = substitute_answer(&branch.answer, &bindings);
+    let (after, kind) = step_shape(var, &answer, &branch.obligation, &substituted);
+    let detail = calculations_for(problem, var, &branch.obligation);
+    Finished {
+        answer,
+        obligation: branch.obligation.clone(),
+        after,
+        kind,
+        detail,
+    }
+}
+
+fn conditional_leaf(
+    var: &SymbolId,
+    branch: Branch,
+    specialized: Vec<Constraint>,
+    problem: &Expr,
+) -> crate::ast::ConditionalBranch {
+    let bindings = parameter_bindings(&branch.condition);
+    let substituted = substitute_into(problem, &bindings);
+    let answer = substitute_answer(&branch.answer, &bindings);
+    let (after, kind) = step_shape(var, &answer, &branch.obligation, &substituted);
+    let detail = calculations_for(problem, var, &branch.obligation);
+    let reader = Step {
+        rule: RuleId::new("param_eq_case_split"),
+        before: substituted,
+        after,
+        obligation: branch.obligation,
+        confidence: Confidence::Proved,
+        args: Vec::new(),
+        kind,
+        detail,
+        substeps: Vec::new(),
+    };
+    let mut domain = domain_of(&branch.condition);
+    for constraint in specialized {
+        domain.insert(constraint);
+    }
+    crate::ast::ConditionalBranch::new(
+        branch.condition.clone(),
+        vec![reader],
+        answer,
+        domain,
+        Confidence::Proved,
+    )
 }
 
 /// Per-branch `before`/`after` shape of a parametric terminal step.

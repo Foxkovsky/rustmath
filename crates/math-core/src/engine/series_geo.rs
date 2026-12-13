@@ -35,6 +35,9 @@ fn linear_slope(expr: &Expr, var: &SymbolId) -> Option<Rat> {
                     slope = slope.checked_mul(&rat_value(item)?).ok()?;
                 }
             }
+            if !seen {
+                return Some(Rat::zero());
+            }
             Some(slope)
         }
         _ => None,

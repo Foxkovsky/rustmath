@@ -1,12 +1,13 @@
 //! Logarithmic equation solving for the M2 engine.
 
 use super::alg_eq::{self, equation_parts};
+use super::log_eq_ext::normalized_log_parts;
 use super::poly_extract::rat_expr;
 use super::transcendental_eq::{
     PolyRoots, TransSolution, const_rational, is_valid_base, linear_target_root, log_target,
     roots_of_expression,
 };
-use crate::ast::{Constraint, Expr, FuncKind, MathConst, RelOp, Root, SymbolId, Unsupported};
+use crate::ast::{Constraint, Expr, MathConst, RelOp, Root, SymbolId, Unsupported};
 use crate::canon::canon;
 use crate::canon::surd::QuadSurd;
 use crate::num::{Int, Rat};
@@ -17,19 +18,8 @@ pub(crate) enum LogStep {
     SameBase(Expr),
 }
 
-fn log_parts(expr: &Expr) -> Option<(&Expr, Expr)> {
-    match expr {
-        Expr::Func(FuncKind::Ln, args) => {
-            args.first().map(|arg| (arg, Expr::constant(MathConst::E)))
-        }
-        Expr::Func(FuncKind::Log10, args) => args.first().map(|arg| (arg, Expr::int(10))),
-        Expr::Func(FuncKind::Log, args) if args.len() == 2 => Some((&args[0], args[1].clone())),
-        _ => None,
-    }
-}
-
 fn collect_log_guards(expr: &Expr, var: &SymbolId, out: &mut Vec<Constraint>) {
-    if let Some((argument, _)) = log_parts(expr)
+    if let Some((argument, _)) = normalized_log_parts(expr)
         && argument.free_symbols().contains(var)
         && !out.contains(&Constraint::positive(argument.clone()))
     {
@@ -82,7 +72,7 @@ pub(crate) fn powers_logs_guards(
 }
 
 fn first_log_base(expr: &Expr) -> Option<Expr> {
-    if let Some((_, base)) = log_parts(expr) {
+    if let Some((_, base)) = normalized_log_parts(expr) {
         return Some(base);
     }
     match expr {
@@ -96,7 +86,7 @@ fn first_log_base(expr: &Expr) -> Option<Expr> {
 }
 
 fn single_log<'a>(expr: &'a Expr, base: &Expr) -> Option<&'a Expr> {
-    let (argument, found) = log_parts(expr)?;
+    let (argument, found) = normalized_log_parts(expr)?;
     (found == *base).then_some(argument)
 }
 
@@ -123,7 +113,7 @@ fn signed_log(term: &Expr, common: &Expr) -> Option<(Rat, Expr)> {
 }
 
 fn log_term(term: &Expr, common: &Expr) -> Option<(Rat, Expr)> {
-    let (argument, base) = log_parts(term)?;
+    let (argument, base) = normalized_log_parts(term)?;
     if base == *common {
         return Some((Rat::one(), argument.clone()));
     }
@@ -467,7 +457,13 @@ pub(crate) fn log_solution(problem: &Expr, var: &SymbolId) -> Result<TransSoluti
     };
     let candidates = match roots_of_expression(&residual, var)? {
         PolyRoots::Roots(candidates) => candidates,
-        PolyRoots::ZeroPoly => return Err(Unsupported::OutOfScope("transcendental_identity")),
+        PolyRoots::ZeroPoly => {
+            let guards = log_guards(problem, var);
+            let Some(domain) = super::log_identity::identity_domain(&guards, var) else {
+                return Err(Unsupported::OutOfScope("transcendental_identity"));
+            };
+            return Ok(TransSolution::Identity(domain));
+        }
         PolyRoots::NonPoly => {
             if let Some(solution) = single_log_symbolic(problem, var)? {
                 return Ok(solution);

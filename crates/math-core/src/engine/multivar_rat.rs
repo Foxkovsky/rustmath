@@ -94,6 +94,14 @@ fn collect_denoms(expr: &Expr, out: &mut Vec<Constraint>) {
     }
 }
 
+/// Extracts `(numerator, denominator)` polynomials for a pure rational expression.
+pub(crate) fn extract_fraction(expr: &Expr) -> Result<Option<(MultiPoly, MultiPoly)>, Unsupported> {
+    if !is_pure_algebraic_expr(expr) {
+        return Ok(None);
+    }
+    to_fraction(expr, 0)
+}
+
 /// Simplifies a pure multivariate/high-degree algebraic or rational expression.
 pub(crate) fn simplify(expr: &Expr) -> Result<Option<(Expr, Vec<Constraint>)>, Unsupported> {
     if !is_pure_algebraic_expr(expr) {

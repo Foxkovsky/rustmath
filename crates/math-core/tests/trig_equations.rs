@@ -141,6 +141,32 @@ fn pythagorean_normalization_is_used() {
 }
 
 #[test]
+fn reciprocal_tangent_equations_use_cot_families() {
+    let solution = solved("{frac({1},{tan({x})})=2}");
+    assert_eq!(solution.method, MethodId::TrigEquation);
+    let Answer::PeriodicSet { families, .. } = solution.answer else {
+        panic!("expected a periodic set");
+    };
+    assert_eq!(families.len(), 1);
+    assert!(same(&families[0].base, "acot({2})"));
+    assert!(same(&families[0].period, "pi"));
+    assert_families("{tan({x})^-1=2}", &[("acot({2})", "pi")]);
+    assert_families("{cot({x})^-1=2}", &[("atan({2})", "pi")]);
+    // Reciprocal poles stay excluded: no finite solution may be reported.
+    let no_tan = solved("{frac({1},{tan({x})})=0}");
+    assert!(matches!(no_tan.answer, Answer::NoSolution { .. }));
+    assert!(matches!(
+        solve(&expr("{frac({1},{sin({x})})=0}"), &Opts::new()),
+        Err(_)
+            | Ok(math_core::Solution {
+                answer: Answer::NoSolution { .. },
+                ..
+            })
+    ));
+    assert_families("{tan({x})=0}", &[("0", "pi")]);
+}
+
+#[test]
 fn homogeneous_and_auxiliary_forms() {
     assert_families("{sin({x})+cos({x})=0}", &[("-pi/4", "pi")]);
     assert_families("{sin({x})+cos({x})=1}", &[("0", "2*pi"), ("pi/2", "2*pi")]);

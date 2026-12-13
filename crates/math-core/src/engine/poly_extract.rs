@@ -6,6 +6,8 @@ use crate::ast::{Constraint, Expr, SymbolId, Unsupported};
 use crate::canon::canon_expand;
 use crate::num::{NumError, Rat};
 use crate::poly::factor::{factor_unipoly, factorization_to_expr};
+use crate::poly::mfactor::factor_multipoly;
+use crate::poly::multivar::MultiPoly;
 use crate::poly::rational::{extract_rational, rational_to_expr};
 use crate::poly::unipoly::UniPoly;
 
@@ -36,6 +38,30 @@ pub(crate) fn expression_coefficients(
 ) -> Result<Option<BTreeMap<u32, Rat>>, Unsupported> {
     let expanded = canon_expand(expr)?;
     polynomial_map(&expanded, var, 0)
+}
+
+/// Expands an equation into coefficients after clearing rational denominators.
+///
+/// # Errors
+///
+/// Propagates canonicalization and numeric failures.
+pub(crate) fn rational_numerator_coefficients(
+    problem: &Expr,
+    var: &SymbolId,
+) -> Result<Option<BTreeMap<u32, Rat>>, Unsupported> {
+    if let Some(map) = polynomial_coefficients(problem, var)? {
+        return Ok(Some(map));
+    }
+    let Some(residual) = equation_residual(problem) else {
+        return Ok(None);
+    };
+    let Some(form) = extract_rational(&residual, var)? else {
+        return Ok(None);
+    };
+    if form.numer.is_zero() {
+        return Ok(None);
+    }
+    expression_coefficients(&form.numer.to_expr(var), var)
 }
 
 pub(crate) fn equation_residual(problem: &Expr) -> Option<Expr> {
@@ -229,15 +255,18 @@ pub(crate) fn has_nontrivial_factorization(
     var: &SymbolId,
 ) -> Result<bool, Unsupported> {
     let expanded = canon_expand(expr)?;
-    let Some(poly) = UniPoly::from_expr(&expanded, var)? else {
+    if let Some(poly) = UniPoly::from_expr(&expanded, var)? {
+        let factorization = factor_unipoly(&poly)?;
+        return Ok(factorization.factors.len() >= 2
+            || factorization
+                .factors
+                .iter()
+                .any(|factor| factor.multiplicity >= 2));
+    }
+    let Some(poly) = MultiPoly::from_expr(&expanded)? else {
         return Ok(false);
     };
-    let factorization = factor_unipoly(&poly)?;
-    Ok(factorization.factors.len() >= 2
-        || factorization
-            .factors
-            .iter()
-            .any(|factor| factor.multiplicity >= 2))
+    Ok(factor_multipoly(&poly)?.is_some())
 }
 
 /// Renders the exact factorization of an expanded polynomial expression.
@@ -246,19 +275,22 @@ pub(crate) fn factored_expression(
     var: &SymbolId,
 ) -> Result<Option<Expr>, Unsupported> {
     let expanded = canon_expand(expr)?;
-    let Some(poly) = UniPoly::from_expr(&expanded, var)? else {
+    if let Some(poly) = UniPoly::from_expr(&expanded, var)? {
+        let factorization = factor_unipoly(&poly)?;
+        let nontrivial = factorization.factors.len() >= 2
+            || factorization
+                .factors
+                .iter()
+                .any(|factor| factor.multiplicity >= 2);
+        if !nontrivial {
+            return Ok(None);
+        }
+        return Ok(Some(factorization_to_expr(&factorization, var)));
+    }
+    let Some(poly) = MultiPoly::from_expr(&expanded)? else {
         return Ok(None);
     };
-    let factorization = factor_unipoly(&poly)?;
-    let nontrivial = factorization.factors.len() >= 2
-        || factorization
-            .factors
-            .iter()
-            .any(|factor| factor.multiplicity >= 2);
-    if !nontrivial {
-        return Ok(None);
-    }
-    Ok(Some(factorization_to_expr(&factorization, var)))
+    Ok(factor_multipoly(&poly)?.map(|factorization| factorization.to_expr()))
 }
 
 /// One rational rewrite together with the guards it requires.

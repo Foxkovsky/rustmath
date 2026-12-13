@@ -58,7 +58,15 @@ pub(crate) fn apply(
             {
                 step.guards = guards;
                 Ok(Some(step))
-            } else if let Some(step) = expression_step(current, canon_expand(current)?)? {
+            } else if let Some(mut step) = expression_step(current, canon_expand(current)?)? {
+                let mut guards = super::multivar_rat::collect_denom_guards(current);
+                for g in super::multivar_rat::collect_denom_guards(&step.step.after) {
+                    if !guards.contains(&g) {
+                        guards.push(g);
+                    }
+                }
+                super::m2_domain::collect_pow_guards(current, &mut guards);
+                step.guards = guards;
                 Ok(Some(step))
             } else if method == MethodId::PolyStandard
                 && let Some((after, guards)) = super::multivar_rat::simplify(current)?

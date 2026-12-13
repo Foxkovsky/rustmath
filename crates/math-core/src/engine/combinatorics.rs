@@ -68,12 +68,17 @@ fn func_int(kind: FuncKind, args: &[Expr]) -> Result<Int, Unsupported> {
             check_bound(n)?;
             Int::perm(n, k).map_err(|_| budget())
         }
+        (FuncKind::Gcd, args) => super::number_theory_eval::gcd_int(args),
+        (FuncKind::Lcm, args) => super::number_theory_eval::lcm_int(args),
+        (FuncKind::Mod, [dividend, divisor]) => {
+            super::number_theory_eval::mod_int(dividend, divisor)
+        }
         _ => Err(budget()),
     }
 }
 
 /// Evaluates a closed combinatorial expression to an exact rational number.
-fn eval_rat(expr: &Expr, depth: usize) -> Result<Rat, Unsupported> {
+pub(crate) fn eval_rat(expr: &Expr, depth: usize) -> Result<Rat, Unsupported> {
     if depth > MAX_DEPTH {
         return Err(Unsupported::OutOfScope("expr_depth_exceeded"));
     }

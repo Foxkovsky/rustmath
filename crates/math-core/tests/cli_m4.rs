@@ -87,6 +87,26 @@ fn cli_complex_roots_with_complex_flag() {
 }
 
 #[test]
+fn cli_complex_roots_clear_rational_denominator() {
+    let val = solve_json(&["{z+frac({1},{z})=0}", "--var", "z", "--complex"]);
+    assert_eq!(val["method"], "complex_poly_roots");
+    let root_count = val["answer"]["roots"].as_array().map(Vec::len);
+    assert_eq!(root_count, Some(2));
+    assert_eq!(val["domain"]["base_set"], "complex");
+    assert!(
+        val["domain"]["constraints"]
+            .as_array()
+            .is_some_and(|items| items.iter().any(|item| item["kind"] == "nonzero")),
+        "{}",
+        val["domain"]
+    );
+    let text = solve_text(&["{z+frac({1},{z})=0}", "--var", "z", "--complex"]);
+    assert!(text.contains("{i, -i}"), "{text}");
+    let real = solve_json(&["{z+frac({1},{z})=0}", "--var", "z"]);
+    assert_eq!(real["answer"]["kind"], "no_solution");
+}
+
+#[test]
 fn cli_combinatorics_eval_and_binomial() {
     let val = solve_json(&["{factorial({5})}"]);
     assert_eq!(val["method"], "combinatorics_eval");

@@ -6,6 +6,7 @@ use math_core::ast::{
 };
 use math_core::poly::rational::{extract_rational, rational_to_expr};
 use math_core::rules::{CompiledRule, RuleRegistry};
+use math_core::verify::fixtures::verify_trig_equiv;
 use math_core::{canon, canon_expand, parse_protocol, solve, to_expr, verify};
 
 #[rustfmt::skip]
@@ -35,6 +36,15 @@ mod helpers {
     pub fn assert_method(input: &str, method: MethodId) { assert_eq!(solve_ok(input).method, method, "{input}"); }
     pub fn assert_alternative(input: &str, method: MethodId) { let solution = solve_ok(input); assert_eq!(solution.alternatives.len(), 1, "{input}"); assert_eq!(solution.alternatives[0].method, method, "{input}"); }
     pub fn assert_guard(input: &str, guard: Expr) { assert!(solve_ok(input).domain.constraints.contains(&Constraint::non_zero(guard)), "{input}"); }
+    pub fn solve_factored(input: &str) -> Solution { let solution = solve(&expr(input), &Opts::default().with_method(MethodId::PolyFactoring)).unwrap(); assert!(verify(&solution).passed(), "{input}"); assert_eq!(solution.confidence, Confidence::Proved, "{input}"); assert_eq!(solution.method, MethodId::PolyFactoring, "{input}"); solution }
+    pub fn assert_factored(input: &str, expected: &str) {
+        let solution = solve_factored(input);
+        let expected = canon(&expr(expected)).unwrap();
+        assert_eq!(solution.answer, Answer::Expr(expected.clone()), "{input}");
+        let Answer::Expr(actual) = &solution.answer else { panic!("expected expression answer") };
+        assert!(verify_trig_equiv(actual, &expected), "{input}");
+        assert_eq!(canon_expand(actual).unwrap(), canon_expand(&expected).unwrap(), "{input}");
+    }
 }
 use helpers::*;
 
@@ -368,4 +378,53 @@ fn multivariate_poly_rational_and_high_degree_monomials_verify() {
             "{input}"
         );
     }
+}
+
+#[test]
+fn multivariate_perfect_square_trinomials_factor() {
+    assert_factored("{x^2+2*x*y+y^2}", "{(x+y)^2}");
+    assert_factored("{4*x^2+12*x*y+9*y^2}", "{(2*x+3*y)^2}");
+    assert_alternative("{x^2+2*x*y+y^2}", MethodId::PolyFactoring);
+}
+
+#[test]
+fn multivariate_difference_of_squares_factors() {
+    assert_factored("{x^2-4*y^2}", "{(x-2*y)*(x+2*y)}");
+    assert_factored("{9*x^2-16*y^2}", "{(3*x-4*y)*(3*x+4*y)}");
+    assert_alternative("{x^2-4*y^2}", MethodId::PolyFactoring);
+}
+
+#[test]
+fn multivariate_sum_and_difference_of_cubes_factor() {
+    assert_factored("{a^3+b^3}", "{(a+b)*(a^2-a*b+b^2)}");
+    assert_factored("{a^3-b^3}", "{(a-b)*(a^2+a*b+b^2)}");
+}
+
+#[test]
+fn three_cube_identity_factors() {
+    assert_factored(
+        "{a^3+b^3+c^3-3*a*b*c}",
+        "{(a+b+c)*(a^2+b^2+c^2-a*b-a*c-b*c)}",
+    );
+}
+
+#[test]
+fn partial_factoring_recurses_into_the_quotient() {
+    assert_factored("{x^2*y-y}", "{y*(x-1)*(x+1)}");
+}
+
+#[test]
+fn higher_degree_univariate_factorizations_from_poly_factoring() {
+    assert_factored("{x^4+3*x^3+7*x^2+6*x+4}", "{(x^2+x+1)*(x^2+2*x+4)}");
+    assert_factored("{x^5+x+1}", "{(x^2+x+1)*(x^3-x^2+1)}");
+    assert_factored("{x^6+x^4+x^2+1}", "{(x^2+1)*(x^4+1)}");
+    assert_factored("{x^8+x^4+1}", "{(x^2+x+1)*(x^2-x+1)*(x^4-x^2+1)}");
+}
+
+#[test]
+fn existing_special_factorizations_do_not_regress() {
+    assert_factored("{x^2-1}", "{(x-1)*(x+1)}");
+    assert_factored("{x^4+4}", "{(x^2-2*x+2)*(x^2+2*x+2)}");
+    assert_factored("{x^6+1}", "{(x^2+1)*(x^4-x^2+1)}");
+    assert_factored("{x^3-1}", "{(x-1)*(x^2+x+1)}");
 }

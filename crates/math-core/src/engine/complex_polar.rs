@@ -128,7 +128,12 @@ pub(crate) fn polar_kernel(
     let (cos, sin) = special_pair(num, den)
         .ok_or(Unsupported::OutOfScope("complex_polar_nonspecial_argument"))?;
     let rect = rect_expr(&value)?;
-    let modulus = Expr::func(FuncKind::Sqrt, vec![norm_surd(&value)?.to_expr()]);
+    let norm = norm_surd(&value)?;
+    let modulus = if norm.b().is_zero() {
+        QuadSurd::from_sqrt_rat(norm.a())?.to_expr()
+    } else {
+        Expr::func(FuncKind::Sqrt, vec![norm.to_expr()])
+    };
     let argument = coeff_pi(num, den);
     let unit = Expr::constant(MathConst::I);
     let polar = Expr::mul(vec![

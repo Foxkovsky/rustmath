@@ -10,7 +10,7 @@ use crate::ast::{
 };
 use crate::num::Int;
 
-use super::steps_m1_arith::{ChainStep, chain, integer_value};
+use super::steps_m1_arith::{ChainStep, chain, numeric};
 
 const MAX_PRIME_FACTOR: i64 = 1_000_000_000_000;
 
@@ -79,118 +79,135 @@ pub(crate) fn percent_step(problem: &Expr) -> Option<ChainStep> {
 }
 
 fn gcd_chain(problem: &Expr, args: &[Expr]) -> Option<Vec<ChainStep>> {
-    let (left, right) = integer_pair(args)?;
-    if left == 0 && right == 0 {
-        return None;
+    let values = arguments(args)?;
+    let value = gcd_of(args)?;
+    if values.len() == 2 {
+        let divisions = euclid_divisions(&values[0], &values[1])?;
+        let mut forms = vec![problem.clone()];
+        for (_, y, _, remainder) in &divisions {
+            forms.push(gcd_form(y, remainder));
+        }
+        forms.push(Expr::Int(value.clone()));
+        let mut lines = vec![line_chain(forms)];
+        for (x, y, quotient, remainder) in &divisions {
+            let subtraction = Expr::add(vec![
+                Expr::Int(x.clone()),
+                Expr::mul(vec![
+                    Expr::int(-1),
+                    Expr::Int(quotient.clone()),
+                    Expr::Int(y.clone()),
+                ]),
+            ]);
+            lines.push(line(subtraction, Expr::Int(remainder.clone())));
+        }
+        return Some(vec![terminal(
+            "arith_gcd_euclid",
+            Expr::Int(value),
+            Vec::new(),
+            lines,
+        )]);
     }
-    let divisions = euclid_divisions(left, right)?;
-    let value = divisions
-        .last()
-        .map_or_else(|| i128::from(left).abs(), |(_, y, _, _)| *y);
-    let value = i64::try_from(value).ok()?;
-    let mut forms = vec![problem.clone()];
-    for (_, y, _, remainder) in &divisions {
-        forms.push(gcd_form(*y, *remainder));
-    }
-    forms.push(Expr::int(value));
-    let mut lines = vec![line_chain(forms)];
-    for (x, y, quotient, remainder) in &divisions {
-        let (x, y, quotient, remainder) = (
-            i64::try_from(*x).ok()?,
-            i64::try_from(*y).ok()?,
-            i64::try_from(*quotient).ok()?,
-            i64::try_from(*remainder).ok()?,
-        );
-        let subtraction = Expr::add(vec![
-            Expr::int(x),
-            Expr::mul(vec![Expr::int(-1), Expr::int(quotient), Expr::int(y)]),
-        ]);
-        lines.push(line(subtraction, Expr::int(remainder)));
-    }
+    let lines = vec![line_chain(vec![problem.clone(), Expr::Int(value.clone())])];
     Some(vec![terminal(
-        "arith_gcd_euclid",
-        Expr::int(value),
+        "arith_gcd_eval",
+        Expr::Int(value),
         Vec::new(),
         lines,
     )])
 }
 
-fn euclid_divisions(left: i64, right: i64) -> Option<Vec<(i128, i128, i128, i128)>> {
-    let mut x = i128::from(left).abs();
-    let mut y = i128::from(right).abs();
+fn euclid_divisions(left: &Int, right: &Int) -> Option<Vec<(Int, Int, Int, Int)>> {
+    let mut x = left.abs();
+    let mut y = right.abs();
     let mut divisions = Vec::new();
-    while y != 0 {
-        let quotient = x / y;
-        let remainder = x % y;
-        divisions.push((x, y, quotient, remainder));
+    while !y.is_zero() {
+        let quotient = x.checked_div_euclid(&y).ok()?;
+        let remainder = x.checked_rem_euclid(&y).ok()?;
+        divisions.push((x.clone(), y.clone(), quotient, remainder.clone()));
         x = y;
         y = remainder;
     }
     Some(divisions)
 }
 
-fn gcd_form(left: i128, right: i128) -> Expr {
-    let left = i64::try_from(left).map_or(Expr::int(0), Expr::int);
-    let right = i64::try_from(right).map_or(Expr::int(0), Expr::int);
-    Expr::func(FuncKind::Gcd, vec![left, right])
+fn gcd_form(left: &Int, right: &Int) -> Expr {
+    Expr::func(
+        FuncKind::Gcd,
+        vec![Expr::Int(left.clone()), Expr::Int(right.clone())],
+    )
 }
 
 fn lcm_chain(problem: &Expr, args: &[Expr]) -> Option<Vec<ChainStep>> {
-    let (left, right) = integer_pair(args)?;
-    if left == 0 || right == 0 {
-        return None;
-    }
-    let divisor = Int::from_i64(left).gcd(&Int::from_i64(right)).to_i64()?;
-    let product = Int::from_i64(left)
-        .abs()
-        .checked_mul(&Int::from_i64(right).abs())
-        .ok()?
-        .to_i64()?;
-    let value = product.checked_div(divisor)?;
-    let ratio = Expr::mul(vec![
-        Expr::int(product),
-        Expr::pow(Expr::int(divisor), Expr::int(-1)),
-    ]);
-    let lines = vec![line_chain(vec![problem.clone(), ratio, Expr::int(value)])];
+    let value = lcm_of(args)?;
+    let lines = vec![line_chain(vec![problem.clone(), Expr::Int(value.clone())])];
     Some(vec![terminal(
         "arith_lcm_from_gcd",
-        Expr::int(value),
-        vec![Expr::int(divisor)],
+        Expr::Int(value),
+        Vec::new(),
         lines,
     )])
 }
 
 fn mod_chain(problem: &Expr, args: &[Expr]) -> Option<Vec<ChainStep>> {
-    let (dividend, divisor) = integer_pair(args)?;
-    if divisor <= 0 {
+    let [dividend_expr, divisor_expr] = args else {
+        return None;
+    };
+    let dividend = closed_int(dividend_expr)?;
+    let divisor = closed_int(divisor_expr)?;
+    if divisor.is_zero() {
         return None;
     }
-    let quotient = dividend.checked_div_euclid(divisor)?;
-    let remainder = dividend.checked_rem_euclid(divisor)?;
+    let magnitude = divisor.abs();
+    let mut remainder = dividend.checked_rem_euclid(&magnitude).ok()?;
+    if divisor.is_negative() && !remainder.is_zero() {
+        remainder = remainder.checked_sub(&magnitude).ok()?;
+    }
+    let quotient = dividend
+        .checked_sub(&remainder)
+        .ok()?
+        .checked_div_exact(&divisor)
+        .ok()
+        .flatten()?;
     let subtraction = Expr::add(vec![
-        Expr::int(dividend),
-        Expr::mul(vec![Expr::int(-1), Expr::int(quotient), Expr::int(divisor)]),
+        Expr::Int(dividend),
+        Expr::mul(vec![
+            Expr::int(-1),
+            Expr::Int(quotient.clone()),
+            Expr::Int(divisor),
+        ]),
     ]);
     let lines = vec![line_chain(vec![
         problem.clone(),
         subtraction,
-        Expr::int(remainder),
+        Expr::Int(remainder.clone()),
     ])];
     Some(vec![terminal(
         "arith_mod_eval",
-        Expr::int(remainder),
-        vec![Expr::int(quotient), Expr::int(remainder)],
+        Expr::Int(remainder.clone()),
+        vec![Expr::Int(quotient), Expr::Int(remainder)],
         lines,
     )])
 }
 
 fn prime_factor_chain(args: &[Expr]) -> Option<Vec<ChainStep>> {
-    let value = args.first().and_then(integer_value)?;
-    if !(2..=MAX_PRIME_FACTOR).contains(&value) {
+    let value = args.first().and_then(closed_int)?.to_i64()?;
+    let magnitude = value.checked_abs()?;
+    if !(2..=MAX_PRIME_FACTOR).contains(&magnitude) {
         return None;
     }
-    let factors = factorize(value)?;
+    let factors = factorize(magnitude)?;
     let final_form = prime_power_product(&factors);
+    let final_form = if value < 0 {
+        match final_form {
+            Expr::Mul(mut items) => {
+                items.insert(0, Expr::int(-1));
+                Expr::mul(items)
+            }
+            other => Expr::mul(vec![Expr::int(-1), other]),
+        }
+    } else {
+        final_form
+    };
     let forms = trial_division_forms(value, &factors, &final_form);
     let lines = vec![line_chain(forms)];
     Some(vec![terminal(
@@ -269,11 +286,69 @@ fn product_of(mut items: Vec<Expr>) -> Expr {
     }
 }
 
-fn integer_pair(args: &[Expr]) -> Option<(i64, i64)> {
-    let [left, right] = args else {
+fn arguments(args: &[Expr]) -> Option<Vec<Int>> {
+    args.iter().map(closed_int).collect()
+}
+
+/// Evaluates a closed number-theory expression to an exact integer.
+fn closed_int(expr: &Expr) -> Option<Int> {
+    if let Some(value) = numeric(expr) {
+        return value.is_integer().then(|| value.numer());
+    }
+    match expr {
+        Expr::Func(FuncKind::Gcd, args) => gcd_of(args),
+        Expr::Func(FuncKind::Lcm, args) => lcm_of(args),
+        Expr::Func(FuncKind::Mod, args) => {
+            let [dividend, divisor] = args.as_slice() else {
+                return None;
+            };
+            let dividend = closed_int(dividend)?;
+            let divisor = closed_int(divisor)?;
+            if divisor.is_zero() {
+                return None;
+            }
+            let magnitude = divisor.abs();
+            let mut remainder = dividend.checked_rem_euclid(&magnitude).ok()?;
+            if divisor.is_negative() && !remainder.is_zero() {
+                remainder = remainder.checked_sub(&magnitude).ok()?;
+            }
+            Some(remainder)
+        }
+        _ => None,
+    }
+}
+
+fn gcd_of(args: &[Expr]) -> Option<Int> {
+    let values = arguments(args)?;
+    if values.is_empty() {
         return None;
-    };
-    Some((integer_value(left)?, integer_value(right)?))
+    }
+    Some(
+        values
+            .into_iter()
+            .fold(Int::zero(), |total, value| total.gcd(&value)),
+    )
+}
+
+fn lcm_of(args: &[Expr]) -> Option<Int> {
+    let values = arguments(args)?;
+    if values.is_empty() {
+        return None;
+    }
+    let mut total = Int::one();
+    for value in values {
+        if value.is_zero() {
+            return Some(Int::zero());
+        }
+        let divisor = total.gcd(&value);
+        total = total
+            .checked_div_exact(&divisor)
+            .ok()
+            .flatten()?
+            .checked_mul(&value.abs())
+            .ok()?;
+    }
+    Some(total)
 }
 
 fn terminal(rule: &'static str, after: Expr, args: Vec<Expr>, lines: Vec<CalcLine>) -> ChainStep {

@@ -175,10 +175,15 @@ fn lu_decompose(matrix: &Matrix) -> Result<(Matrix, Matrix, Matrix, Vec<Matrix>)
     for column in 0..size {
         let mut found = None;
         for (row, cells) in upper.iter().enumerate().skip(column) {
-            if !matrix_ops::is_zero(&cells[column])? {
+            if matrix_ops::is_zero(&cells[column])? {
+                continue;
+            }
+            // Prefer a provably nonzero pivot so elimination needs no inverse guard.
+            if crate::poly::multivar::provably_nonzero(&canon(&cells[column])?) {
                 found = Some(row);
                 break;
             }
+            found.get_or_insert(row);
         }
         let Some(found) = found else {
             continue;

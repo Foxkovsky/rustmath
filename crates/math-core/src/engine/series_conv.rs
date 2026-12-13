@@ -26,6 +26,62 @@ use super::series_power::{comparison_term, decreasing};
 
 pub(crate) use super::series_geo::{GeoParts, geometric_parts};
 
+/// True when some term at an integer index in `[lower, lower+64]` or a
+/// rational pole is undefined. Any hit makes the series undefined, not divergent.
+pub(crate) fn undefined_in_range(
+    body: &Expr,
+    var: &SymbolId,
+    lower: i64,
+) -> Result<bool, Unsupported> {
+    if let Some(form) = extract_rational(body, var)? {
+        if poly_has_int_root_from(&form.denom, lower) {
+            return Ok(true);
+        }
+        for guard in &form.guards {
+            if let Some(poly) = crate::poly::unipoly::UniPoly::from_expr(guard, var)?
+                && poly_has_int_root_from(&poly, lower)
+            {
+                return Ok(true);
+            }
+        }
+    } else if let Some(base) = alternating_base(body, var)
+        && undefined_in_range(&base, var, lower)?
+    {
+        return Ok(true);
+    }
+    for offset in 0..=64u8 {
+        let index = lower.saturating_add(i64::from(offset));
+        if let Err(err) = canon(&substitute(body, var, &Expr::int(index)))
+            && is_domain_undef(&err)
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+fn poly_has_int_root_from(poly: &crate::poly::unipoly::UniPoly, lower: i64) -> bool {
+    if !poly.degree().is_some_and(|degree| degree > 0) {
+        return false;
+    }
+    let Ok(roots) = super::functions::roots_from_poly(poly) else {
+        return false;
+    };
+    roots.into_iter().any(|root| {
+        crate::canon::eval::as_rat(&root).is_some_and(|value| {
+            value.is_integer() && value.numer().to_i64().is_some_and(|k| k >= lower)
+        })
+    })
+}
+
+fn is_domain_undef(err: &Unsupported) -> bool {
+    matches!(
+        err,
+        Unsupported::OutOfScope(reason)
+            if !reason.contains("budget") && !reason.contains("exceeded")
+    )
+}
+
 /// Exact integer literal.
 pub(crate) fn int_value(expr: &Expr) -> Option<i64> {
     let value = rat_value(expr)?;
@@ -56,6 +112,19 @@ pub(crate) fn npow(var: &SymbolId, k: i64) -> Expr {
 
 /// Infinite telescoping series with its exact sum, via limit comparison.
 pub(crate) fn telescoping_term(body: &Expr, var: &SymbolId, lower: i64) -> Option<ConvResult> {
+    if let Some(result) = quadratic_telescoping(body, var, lower) {
+        return Some(result);
+    }
+    let closed = super::series_telescope_closed::closed_telescope(body, var, lower)?;
+    Some(ConvResult {
+        verdict: ConvergenceVerdict::ConvergesAbsolutely,
+        test: SeriesTestKind::LimitComparison,
+        sum: Some(rat_expr(&closed.sum)),
+        comparison: Some(npow(var, -closed.power)),
+    })
+}
+
+fn quadratic_telescoping(body: &Expr, var: &SymbolId, lower: i64) -> Option<ConvResult> {
     let parts = super::series_power::telescope_parts(body, var)?;
     if !parts.coeff.is_positive() {
         return None;
@@ -157,6 +226,7 @@ pub(crate) fn solve_term(body: &Expr, var: &SymbolId, lower: i64) -> Option<Conv
     geometric_term(body, var, lower)
         .or_else(|| nth_term(body, var))
         .or_else(|| telescoping_term(body, var, lower))
+        .or_else(|| super::series_classical::classical_term(body, var, lower))
         .or_else(|| pseries_term(body, var))
         .or_else(|| comparison_term(body, var))
         .or_else(|| alternating_term(body, var, lower))
@@ -271,6 +341,9 @@ fn base_converges_absolutely(base: &Expr, var: &SymbolId, lower: i64) -> bool {
             .checked_sub(&Rat::one())
             .is_ok_and(|gap| gap.is_positive());
     }
+    if let Some(result) = comparison_term(base, var) {
+        return result.verdict == ConvergenceVerdict::ConvergesAbsolutely;
+    }
     super::series_power::telescope_parts(base, var).is_some() && lower >= 1
 }
 
@@ -369,6 +442,9 @@ pub(crate) fn kernel(problem: &Expr, current: &Expr) -> Result<Option<KernelOutc
     let Some(lower) = int_value(lower) else {
         return Ok(None);
     };
+    if undefined_in_range(body, var, lower)? {
+        return Err(Unsupported::OutOfScope("series_undefined_term"));
+    }
     let Some(found) = solve_term(body, var, lower) else {
         return Ok(None);
     };

@@ -5,10 +5,15 @@ use math_core::ast::{
     Answer, Confidence, Expr, FuncKind, MathConst, MethodId, Opts, Solution, Unsupported,
 };
 use math_core::canon::canon;
+use math_core::poly::rational::extract_rational;
 use math_core::{solve, verify};
 
 fn i(value: i64) -> Expr {
     Expr::int(value)
+}
+
+fn s(name: &str) -> Expr {
+    Expr::sym(name)
 }
 
 fn mat(rows: Vec<Vec<i64>>) -> Expr {
@@ -42,6 +47,33 @@ fn diag(values: &[i64]) -> Expr {
 
 fn norm(value: Expr) -> Expr {
     canon(&value).unwrap()
+}
+
+fn assert_rational_identity(cell: &Expr, target: &Expr) {
+    let Expr::Symbol(var) = s("a") else {
+        panic!("expected symbol");
+    };
+    let left = extract_rational(cell, &var);
+    let right = extract_rational(target, &var);
+    let (Ok(Some(left)), Ok(Some(right))) = (left, right) else {
+        panic!("expected rational expressions");
+    };
+    assert_eq!(
+        left.numer.checked_mul(&right.denom).unwrap(),
+        right.numer.checked_mul(&left.denom).unwrap()
+    );
+}
+
+fn assert_identity(matrix: &Expr) {
+    let Expr::Matrix(rows) = matrix else {
+        panic!("expected matrix");
+    };
+    for (row_index, row) in rows.iter().enumerate() {
+        for (column, cell) in row.iter().enumerate() {
+            let target = i(if row_index == column { 1 } else { 0 });
+            assert_rational_identity(cell, &target);
+        }
+    }
 }
 
 fn solved(problem: &Expr, opts: &Opts) -> Solution {
@@ -208,16 +240,19 @@ expression_cases! {
     dot_columns: MethodId::VectorOps,
         Expr::mul(vec![column(vec![1, 2]), column(vec![5, 6])]),
         forced(MethodId::VectorOps), i(17);
+    dot_3d_row: MethodId::VectorOps,
+        Expr::mul(vec![left(vec![1, 2, 3]), left(vec![4, 5, 6])]),
+        forced(MethodId::VectorOps), i(32);
     dot_stacked: MethodId::VectorOps,
         mat(vec![vec![1, 2, 3], vec![4, 5, 6]]), forced(MethodId::VectorOps), i(32);
     cross_standard: MethodId::VectorOps,
-        Expr::mul(vec![left(vec![1, 2, 3]), left(vec![4, 5, 6])]),
+        Expr::mul(vec![column(vec![1, 2, 3]), column(vec![4, 5, 6])]),
         forced(MethodId::VectorOps), column(vec![-3, 6, -3]);
     cross_basis: MethodId::VectorOps,
-        Expr::mul(vec![left(vec![1, 0, 0]), left(vec![0, 1, 0])]),
+        Expr::mul(vec![column(vec![1, 0, 0]), column(vec![0, 1, 0])]),
         forced(MethodId::VectorOps), column(vec![0, 0, 1]);
     cross_negative: MethodId::VectorOps,
-        Expr::mul(vec![left(vec![0, 1, 0]), left(vec![1, 0, 0])]),
+        Expr::mul(vec![column(vec![0, 1, 0]), column(vec![1, 0, 0])]),
         forced(MethodId::VectorOps), column(vec![0, 0, -1]);
     norm_2d: MethodId::VectorOps,
         Expr::func(FuncKind::Abs, vec![left(vec![3, 4])]), Opts::new(), i(5);
@@ -310,6 +345,97 @@ fn inverse_multiplies_to_identity() {
     let inverse = answer_expr(&solution);
     let product = solved(&Expr::mul(vec![matrix, inverse]), &Opts::new());
     assert_eq!(norm(answer_expr(&product)), diag(&[1, 1]));
+}
+
+#[test]
+fn rank_symbolic_dependent_rows() {
+    let a = s("a");
+    let matrix = Expr::matrix(vec![
+        vec![i(1), a.clone()],
+        vec![a.clone(), Expr::pow(a, i(2))],
+    ]);
+    let solution = solved(&matrix, &forced(MethodId::MatrixRank));
+    assert_eq!(norm(answer_expr(&solution)), i(1));
+}
+
+#[test]
+fn rank_symbolic_zero_row() {
+    let a = s("a");
+    let matrix = Expr::matrix(vec![vec![i(1), a], vec![i(0), i(0)]]);
+    let solution = solved(&matrix, &forced(MethodId::MatrixRank));
+    assert_eq!(norm(answer_expr(&solution)), i(1));
+}
+
+#[test]
+fn rank_symbolic_vanishing_minor_stays_unproved() {
+    let a = s("a");
+    let matrix = Expr::matrix(vec![vec![a, i(0)], vec![i(0), i(0)]]);
+    assert!(solve(&matrix, &forced(MethodId::MatrixRank)).is_err());
+}
+
+#[test]
+fn rank_symbolic_full_rank() {
+    let a = s("a");
+    let matrix = Expr::matrix(vec![vec![i(1), a], vec![i(0), i(1)]]);
+    let solution = solved(&matrix, &forced(MethodId::MatrixRank));
+    assert_eq!(norm(answer_expr(&solution)), i(2));
+}
+
+#[test]
+fn lu_symbolic_swap_has_no_domain_guard() {
+    let a = s("a");
+    let matrix = Expr::matrix(vec![vec![a, i(0)], vec![i(1), i(2)]]);
+    let solution = solved(
+        &Expr::func(FuncKind::Lu, vec![matrix]),
+        &forced(MethodId::MatrixLu),
+    );
+    assert_eq!(solution.method, MethodId::MatrixLu);
+    assert!(solution.domain.constraints.is_empty());
+}
+
+#[test]
+fn inverse_symbolic_unit_triangular_verifies() {
+    let a = s("a");
+    let matrix = Expr::matrix(vec![vec![i(1), a], vec![i(0), i(1)]]);
+    let solution = solved(&matrix, &forced(MethodId::MatrixInverse));
+    let inverse = answer_expr(&solution);
+    let product = solved(&Expr::mul(vec![matrix, inverse]), &Opts::new());
+    assert_identity(&answer_expr(&product));
+}
+
+#[test]
+fn inverse_symbolic_rotation_verifies() {
+    let a = s("a");
+    let matrix = Expr::matrix(vec![
+        vec![i(1), a.clone()],
+        vec![Expr::mul(vec![i(-1), a]), i(1)],
+    ]);
+    let solution = solved(&matrix, &forced(MethodId::MatrixInverse));
+    let inverse = answer_expr(&solution);
+    let product = solved(&Expr::mul(vec![matrix, inverse]), &Opts::new());
+    assert_identity(&answer_expr(&product));
+}
+
+#[test]
+fn inverse_symbolic_singular_stays_out_of_scope() {
+    let a = s("a");
+    let matrix = Expr::matrix(vec![vec![a.clone(), a.clone()], vec![a.clone(), a]]);
+    assert_eq!(
+        solve(&matrix, &forced(MethodId::MatrixInverse)).unwrap_err(),
+        Unsupported::OutOfScope("singular_matrix")
+    );
+}
+
+#[test]
+fn norm_symbolic_sum_of_squares_verifies() {
+    let a = s("a");
+    let matrix = Expr::matrix(vec![vec![a.clone(), i(1)]]);
+    let solution = solved(&matrix, &forced(MethodId::VectorOps));
+    let expected = Expr::func(
+        FuncKind::Sqrt,
+        vec![Expr::add(vec![i(1), Expr::pow(a, i(2))])],
+    );
+    assert_eq!(norm(answer_expr(&solution)), norm(expected));
 }
 
 #[test]

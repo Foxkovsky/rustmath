@@ -317,3 +317,12 @@ fn scaled_and_reordered_two_sqrt_equations_solve_and_verify() {
     let scaled_neg = solve_ok("{root2({5})*root2({-x})+root2({-14*x-14})=8}");
     assert_eq!(roots(&scaled_neg).len(), 1);
 }
+
+#[test]
+fn nested_radical_denests_to_one_plus_root_two() {
+    let solution = solve_ok("{root2({3+2*root({2},{2})})}");
+    assert_eq!(
+        solution.answer,
+        Answer::Expr(Expr::add(vec![num(1), sqrt(2)]))
+    );
+}

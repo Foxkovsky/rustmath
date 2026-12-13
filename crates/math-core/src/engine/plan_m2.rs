@@ -18,12 +18,14 @@ pub(super) fn m2_phases(method: MethodId) -> &'static [PhaseId] {
     }
     match method {
         MethodId::PolyStandard => &[
+            PhaseId::CollectDomain,
             PhaseId::NormalizeExpr,
             PhaseId::EvalExactArith,
             PhaseId::FinalCanonical,
         ],
         MethodId::PolyFactoring => &[
             PhaseId::NormalizeExpr,
+            PhaseId::FactorPolynomial,
             PhaseId::FactorPolynomial,
             PhaseId::FinalCanonical,
         ],

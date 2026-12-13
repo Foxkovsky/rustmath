@@ -33,6 +33,31 @@ fn rejects_opaque_input() {
 }
 
 #[test]
+fn complex_flag_keeps_real_method_answers() {
+    for input in [
+        "{integral_def({0},{1},{x},{x})}",
+        "{derivation_diff({x},{x^2})}",
+        "{gcd({12},{18})}",
+    ] {
+        let plain = solve(&expr(input), &Opts::new()).unwrap();
+        let complex = solve(&expr(input), &Opts::new().with_allow_complex(true)).unwrap();
+        assert_eq!(plain.method, complex.method, "{input}");
+        assert_eq!(plain.answer, complex.answer, "{input}");
+        assert!(passes(&complex), "{input}");
+    }
+}
+
+#[test]
+fn complex_flag_keeps_radical_equations_fail_closed() {
+    let error = solve(
+        &expr("{root2({x})+1=0}"),
+        &Opts::new().with_allow_complex(true),
+    )
+    .unwrap_err();
+    assert_eq!(error, Unsupported::OutOfScope("method_problem_mismatch"));
+}
+
+#[test]
 fn complex_roots_with_allow_complex() {
     let opts = Opts::new().with_allow_complex(true);
     let solution = solve(&expr("{x^2+1=0}"), &opts).unwrap();

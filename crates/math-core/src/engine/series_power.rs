@@ -196,9 +196,15 @@ pub(crate) fn kernel(problem: &Expr, current: &Expr) -> Result<Option<KernelOutc
     let Some(lower) = int_value(lower) else {
         return Ok(None);
     };
+    if super::series_conv::undefined_in_range(body, var, lower)? {
+        return Err(Unsupported::OutOfScope("series_undefined_term"));
+    }
     let Some((coeff, center)) = split_power(body, var, &center_var) else {
         return Ok(None);
     };
+    if super::series_conv::undefined_in_range(&coeff, var, lower)? {
+        return Err(Unsupported::OutOfScope("series_undefined_term"));
+    }
     let Some(radius) = radius_of(&coeff, var) else {
         return Ok(None);
     };

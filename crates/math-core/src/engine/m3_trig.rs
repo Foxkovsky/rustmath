@@ -18,7 +18,7 @@ pub(crate) fn evaluate(
     if current.free_symbols().is_empty() {
         return exact(current, canonical);
     }
-    symbolic(current)
+    symbolic(current, canonical)
 }
 
 fn exact(current: &Expr, canonical: Expr) -> Result<Option<KernelOutcome>, Unsupported> {
@@ -40,7 +40,7 @@ fn exact(current: &Expr, canonical: Expr) -> Result<Option<KernelOutcome>, Unsup
     )))
 }
 
-fn symbolic(current: &Expr) -> Result<Option<KernelOutcome>, Unsupported> {
+fn symbolic(current: &Expr, canonical: Expr) -> Result<Option<KernelOutcome>, Unsupported> {
     if let Some(rewritten) = rewrite_all(current) {
         let after = canon(&rewritten)?;
         if !same_visible(current, &after) {
@@ -57,7 +57,7 @@ fn symbolic(current: &Expr) -> Result<Option<KernelOutcome>, Unsupported> {
     if let Some(outcome) = super::m3_trig_rat::simplify(current)? {
         return Ok(Some(outcome));
     }
-    Err(Unsupported::OutOfScope("trig_not_exact"))
+    Ok(Some(super::m3_trig_fallback::identity(current, canonical)))
 }
 
 fn same_visible(left: &Expr, right: &Expr) -> bool {

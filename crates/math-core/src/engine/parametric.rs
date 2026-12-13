@@ -30,7 +30,7 @@ pub(crate) fn solve(
         2 => quadratic_branches(&coefficients[2], &coefficients[1], &coefficients[0], &[])?,
         _ => return Ok(None),
     };
-    let finished = finish(var, branches, problem)?;
+    let finished = finish(var, branches, problem, &[])?;
     Ok(Some(KernelOutcome {
         step: KernelStep {
             after: finished.after,

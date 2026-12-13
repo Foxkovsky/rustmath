@@ -271,11 +271,41 @@ singular_cases! {
 }
 
 #[test]
-fn c1_symbolic_and_off_grid_trig_do_not_emit_noop_proved() {
-    for input in ["{sin({x})}", "{sin({1})}", "{sinh({x})}"] {
+fn c1_symbolic_trig_returns_the_canonical_expr_and_off_grid_constants_fail() {
+    for input in ["{sin({x})}", "{sinh({x})}"] {
+        let solution = solve(&expr(input), &Opts::new()).unwrap();
         assert_eq!(
-            solve(&expr(input), &Opts::new()).unwrap_err(),
-            Unsupported::OutOfScope("trig_not_exact"),
+            solution.answer,
+            Answer::Expr(canon(&expr(input)).unwrap()),
+            "{input}"
+        );
+    }
+    assert_eq!(
+        solve(&expr("{sin({1})}"), &Opts::new()).unwrap_err(),
+        Unsupported::OutOfScope("trig_not_exact")
+    );
+}
+
+#[test]
+fn c1b_symbolic_trig_without_identity_returns_the_canonical_expr() {
+    for input in [
+        "{sin({x})}",
+        "{tan({x})}",
+        "{asin({x})}",
+        "{atan({x})}",
+        "{cosh({x})}",
+        "{frac({sin({x})},{x})}",
+        "{x*sin({x})}",
+        "{x+sin({x})}",
+        "{x^2+cos({x})}",
+        "{x^3+sin({x})}",
+        "{exp({-x})*sin({x})}",
+    ] {
+        let solution = solve(&expr(input), &Opts::new()).unwrap();
+        assert!(verify(&solution).passed(), "{input}");
+        assert_eq!(
+            solution.answer,
+            Answer::Expr(canon(&expr(input)).unwrap()),
             "{input}"
         );
     }

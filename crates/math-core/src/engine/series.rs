@@ -224,12 +224,17 @@ fn direct_sum(body: &Expr, var: &SymbolId, lower: i64, upper: i64) -> Result<Exp
     let mut k = lower;
     while k <= upper {
         let term = canon(&substitute(body, var, &Expr::int(k)))?;
+        let term = match super::combinatorics::eval_rat(&term, 0) {
+            Ok(value) => crate::canon::eval::rat_to_expr(&value),
+            Err(err @ Unsupported::OutOfScope("division_by_zero")) => return Err(err),
+            Err(_) => term,
+        };
         total = canon(&Expr::add(vec![total, term]))?;
         k = k
             .checked_add(1)
             .ok_or_else(|| out_of_scope("sum_direct_budget"))?;
     }
-    Ok(total)
+    Ok(super::series_log_fold::fold_const_logs(&total).unwrap_or(total))
 }
 fn prefix_sum(power: usize, point: Expr, compact: bool) -> Option<Expr> {
     let shifted = Expr::add(vec![point.clone(), Expr::int(1)]);

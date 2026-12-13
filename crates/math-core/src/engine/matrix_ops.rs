@@ -49,6 +49,12 @@ pub(crate) fn is_zero(expr: &Expr) -> Result<bool, Unsupported> {
     {
         return Ok(complex.re.is_zero() && complex.im.is_zero());
     }
+    if !value.free_symbols().is_empty()
+        && let Ok(Some((simplified, _))) = super::multivar_rat::simplify(&value)
+        && simplified == Expr::int(0)
+    {
+        return Ok(true);
+    }
     Ok(false)
 }
 
@@ -286,8 +292,16 @@ pub(crate) fn inverse(matrix: &Matrix) -> Result<Matrix, Unsupported> {
             if !is_zero(&Expr::add(vec![cells[column].clone(), negate(&target)]))? {
                 return Err(Unsupported::OutOfScope(SINGULAR));
             }
-            inverse[row][column] = cells[size + column].clone();
+            inverse[row][column] = simplify_cell(&cells[size + column])?;
         }
     }
     Ok(inverse)
+}
+
+fn simplify_cell(expr: &Expr) -> Result<Expr, Unsupported> {
+    let value = canon(expr)?;
+    match super::multivar_rat::simplify(&value)? {
+        Some((simplified, guards)) if guards.is_empty() => Ok(simplified),
+        _ => Ok(value),
+    }
 }

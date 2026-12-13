@@ -4,7 +4,7 @@ use super::classifier::{Classification, ProblemKind};
 use super::functions_asym::{asymptotes, collect_breaks, feature_values};
 use super::functions_domain::{collect_domain, in_domain, minus_one};
 use super::functions_extrema::{
-    derivative_numerators, extrema, inflections, rational_points, value_at, verifier_constant_shape,
+    derivative_numerators, extrema, inflections, rational_points, value_at,
 };
 use super::graph_sample;
 use super::ineq_roots::roots_of;
@@ -118,7 +118,12 @@ pub(super) fn zeros(expr: &Expr, var: &SymbolId) -> Result<Vec<Expr>, Unsupporte
     }
     let mut values = Vec::new();
     match expr {
-        Expr::Func(FuncKind::Sqrt, args) if args.len() == 1 => {
+        Expr::Func(FuncKind::Sqrt | FuncKind::Abs, args) if args.len() == 1 => {
+            values = zeros(&args[0], var)?;
+        }
+        Expr::Func(FuncKind::Asin | FuncKind::Atan | FuncKind::Sinh | FuncKind::Tanh, args)
+            if args.len() == 1 =>
+        {
             values = zeros(&args[0], var)?;
         }
         Expr::Func(FuncKind::Ln | FuncKind::Log10, args) if args.len() == 1 => {
@@ -131,6 +136,11 @@ pub(super) fn zeros(expr: &Expr, var: &SymbolId) -> Result<Vec<Expr>, Unsupporte
             if args.len() == 1 && args[0] == Expr::Symbol(var.clone()) =>
         {
             values.push(Expr::int(0));
+        }
+        Expr::Add(_) => {
+            if let Some(roots) = super::functions_extrema::piecewise_abs_roots(expr, var)? {
+                values = roots;
+            }
         }
         Expr::Mul(items) => {
             for item in items {
@@ -170,28 +180,10 @@ fn forms_opposite(left: &(UniPoly, UniPoly), right: &(UniPoly, UniPoly)) -> bool
     matches!(right.0.checked_neg(), Ok(negated) if negated == left.0) && left.1 == right.1
 }
 
-fn contains_transcendental(expr: &Expr) -> bool {
-    match expr {
-        Expr::Func(
-            FuncKind::Sin
-            | FuncKind::Cos
-            | FuncKind::Tan
-            | FuncKind::Cot
-            | FuncKind::Sec
-            | FuncKind::Csc
-            | FuncKind::Sinh
-            | FuncKind::Cosh
-            | FuncKind::Tanh
-            | FuncKind::Asin
-            | FuncKind::Acos
-            | FuncKind::Atan,
-            _,
-        ) => true,
-        other => other.any_child(contains_transcendental),
-    }
-}
-
 fn parity(function: &Expr, var: &SymbolId) -> Result<Parity, Unsupported> {
+    if let Some(parity) = structural_parity(function, var, 0) {
+        return Ok(parity);
+    }
     let reflected = super::ode::substitute(function, var, &neg(Expr::Symbol(var.clone())));
     if let (Some(base), Some(flipped)) =
         (rational_form(function, var), rational_form(&reflected, var))
@@ -202,9 +194,6 @@ fn parity(function: &Expr, var: &SymbolId) -> Result<Parity, Unsupported> {
         if forms_opposite(&flipped, &base) {
             return Ok(Parity::Odd);
         }
-        return Ok(Parity::Neither);
-    }
-    if contains_transcendental(function) {
         return Ok(Parity::Neither);
     }
     let reflected = crate::canon::canon(&reflected)?;
@@ -219,7 +208,134 @@ fn parity(function: &Expr, var: &SymbolId) -> Result<Parity, Unsupported> {
     }
 }
 
+fn exponent_even(exponent: &Expr) -> Option<bool> {
+    let value = match exponent {
+        Expr::Int(value) => value.to_i64()?,
+        Expr::Rat(value) if value.is_integer() => value.numer().to_i64()?,
+        _ => return None,
+    };
+    Some(value % 2 == 0)
+}
+
+fn structural_parity(expr: &Expr, var: &SymbolId, depth: usize) -> Option<Parity> {
+    if depth > 64 {
+        return None;
+    }
+    if !expr.free_symbols().contains(var) {
+        return Some(Parity::Even);
+    }
+    let next = depth + 1;
+    match expr {
+        Expr::Symbol(name) if name == var => Some(Parity::Odd),
+        Expr::Add(items) => {
+            let parities = items
+                .iter()
+                .map(|item| structural_parity(item, var, next))
+                .collect::<Option<Vec<_>>>()?;
+            if parities.iter().all(|item| *item == Parity::Even) {
+                Some(Parity::Even)
+            } else if parities.iter().all(|item| *item == Parity::Odd) {
+                Some(Parity::Odd)
+            } else {
+                None
+            }
+        }
+        Expr::Mul(items) => mul_parity(items, var, next),
+        Expr::Pow(base, exponent) => {
+            if !base.free_symbols().contains(var) {
+                return (structural_parity(exponent, var, next) == Some(Parity::Even))
+                    .then_some(Parity::Even);
+            }
+            let base_parity = structural_parity(base, var, next)?;
+            match exponent_even(exponent) {
+                Some(true) if matches!(base_parity, Parity::Even | Parity::Odd) => {
+                    Some(Parity::Even)
+                }
+                Some(false) if matches!(base_parity, Parity::Even | Parity::Odd) => {
+                    Some(base_parity)
+                }
+                _ => None,
+            }
+        }
+        Expr::Func(FuncKind::Abs, args) if args.len() == 1 => {
+            match structural_parity(&args[0], var, next)? {
+                Parity::Even | Parity::Odd => Some(Parity::Even),
+                Parity::Neither => None,
+            }
+        }
+        Expr::Func(kind, args) => func_parity(*kind, args, var, next),
+        _ => None,
+    }
+}
+
+fn mul_parity(items: &[Expr], var: &SymbolId, depth: usize) -> Option<Parity> {
+    let mut odd = 0usize;
+    for item in items {
+        if !item.free_symbols().contains(var) {
+            continue;
+        }
+        match structural_parity(item, var, depth)? {
+            Parity::Even => {}
+            Parity::Odd => odd += 1,
+            Parity::Neither => return None,
+        }
+    }
+    Some(if odd % 2 == 1 {
+        Parity::Odd
+    } else {
+        Parity::Even
+    })
+}
+
+fn func_parity(kind: FuncKind, args: &[Expr], var: &SymbolId, depth: usize) -> Option<Parity> {
+    if args.len() != 1 {
+        let parities = args
+            .iter()
+            .map(|arg| structural_parity(arg, var, depth))
+            .collect::<Option<Vec<_>>>()?;
+        return parities
+            .iter()
+            .all(|item| *item == Parity::Even)
+            .then_some(Parity::Even);
+    }
+    let inner = structural_parity(&args[0], var, depth)?;
+    let odd = matches!(
+        kind,
+        FuncKind::Sin
+            | FuncKind::Tan
+            | FuncKind::Cot
+            | FuncKind::Sinh
+            | FuncKind::Tanh
+            | FuncKind::Asin
+            | FuncKind::Atan
+            | FuncKind::Csc
+            | FuncKind::Sign
+    );
+    let even = matches!(kind, FuncKind::Cos | FuncKind::Sec | FuncKind::Cosh);
+    if odd {
+        return matches!(inner, Parity::Even | Parity::Odd).then_some(inner);
+    }
+    if even {
+        return matches!(inner, Parity::Even | Parity::Odd).then_some(Parity::Even);
+    }
+    (inner == Parity::Even).then_some(Parity::Even)
+}
+
+fn contains_sign(expr: &Expr) -> bool {
+    match expr {
+        Expr::Func(FuncKind::Sign, _) => true,
+        Expr::Add(items) | Expr::Mul(items) | Expr::Func(_, items) => {
+            items.iter().any(contains_sign)
+        }
+        Expr::Pow(base, exp) => contains_sign(base) || contains_sign(exp),
+        _ => false,
+    }
+}
+
 fn analysis(function: &Expr, var: &SymbolId) -> Result<FunctionAnalysis, Unsupported> {
+    if contains_sign(function) {
+        return Err(Unsupported::OutOfScope("function_discontinuous"));
+    }
     let mut domain = Domain::real();
     let mut guards = BTreeSet::new();
     collect_domain(function, &mut guards);
@@ -228,13 +344,14 @@ fn analysis(function: &Expr, var: &SymbolId) -> Result<FunctionAnalysis, Unsuppo
     }
     let (asymptotes, poles) = asymptotes(function, var)?;
     let pole_points = poles.iter().map(QuadSurd::to_expr).collect::<Vec<_>>();
-    let x_intercepts = filtered_roots(function, var, &domain)?
-        .into_iter()
-        .filter(|root| verifier_constant_shape(&super::ode::substitute(function, var, root)))
-        .collect::<Vec<Expr>>();
-    let at_zero = super::ode::substitute(function, var, &Expr::int(0));
-    let y_intercept = if in_domain(&domain, var, &Expr::int(0)) && verifier_constant_shape(&at_zero)
+    let mut x_intercepts = filtered_roots(function, var, &domain)?;
+    if in_domain(&domain, var, &Expr::int(0))
+        && value_at(function, var, &Expr::int(0)).is_some_and(|value| value.is_zero())
     {
+        x_intercepts.push(Expr::int(0));
+        x_intercepts = sorted_values(x_intercepts);
+    }
+    let y_intercept = if in_domain(&domain, var, &Expr::int(0)) {
         value_at(function, var, &Expr::int(0)).map(|value| value.to_expr())
     } else {
         None
@@ -276,7 +393,9 @@ fn derivative_features(
     }
     let first = super::deriv_rules::differentiate(function, var)?.0;
     let second = super::deriv_rules::differentiate(&first, var)?.0;
-    let critical = filtered_roots(&first, var, domain)?;
+    let mut critical = filtered_roots(&first, var, domain)?;
+    collect_abs_corners(function, var, domain, &mut critical)?;
+    critical = sorted_values(critical);
     let second_roots = filtered_roots(&second, var, domain)?;
     let mut critical_neighbors = critical.clone();
     critical_neighbors.extend(pole_points.iter().cloned());
@@ -292,6 +411,33 @@ fn derivative_features(
         &critical_neighbors,
     );
     Ok((critical, inflections, extrema))
+}
+
+fn collect_abs_corners(
+    expr: &Expr,
+    var: &SymbolId,
+    domain: &Domain,
+    out: &mut Vec<Expr>,
+) -> Result<(), Unsupported> {
+    match expr {
+        Expr::Func(FuncKind::Abs, args) if args.len() == 1 => {
+            if args[0].free_symbols().contains(var) {
+                out.extend(filtered_roots(&args[0], var, domain)?);
+            }
+            collect_abs_corners(&args[0], var, domain, out)?;
+        }
+        Expr::Add(items) | Expr::Mul(items) | Expr::Func(_, items) => {
+            for item in items {
+                collect_abs_corners(item, var, domain, out)?;
+            }
+        }
+        Expr::Pow(base, exp) => {
+            collect_abs_corners(base, var, domain, out)?;
+            collect_abs_corners(exp, var, domain, out)?;
+        }
+        _ => {}
+    }
+    Ok(())
 }
 
 fn solve_kernel(problem: &Expr) -> Result<Option<KernelOutcome>, Unsupported> {

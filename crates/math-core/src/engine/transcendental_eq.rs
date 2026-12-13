@@ -2,7 +2,7 @@
 
 use super::alg_eq::{self, difference, equation_parts};
 use super::poly_extract::{self, num_error, rat_expr};
-use crate::ast::{Expr, Interval, MathConst, RelOp, Root, SymbolId, Unsupported};
+use crate::ast::{Domain, Expr, Interval, MathConst, RelOp, Root, SymbolId, Unsupported};
 use crate::canon::canon;
 use crate::canon::surd::QuadSurd;
 use crate::num::Rat;
@@ -22,6 +22,8 @@ pub(crate) enum TransSolution {
         var: SymbolId,
         intervals: Vec<Interval>,
     },
+    /// Holds on every point of the guarded domain.
+    Identity(Domain),
     NoSolution,
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -227,6 +229,8 @@ fn const_sign(expr: &Expr) -> Option<core::cmp::Ordering> {
     const_surd(expr)?.sign_real().ok()
 }
 pub(crate) fn exp_apply(problem: &Expr, _var: &SymbolId) -> Result<Option<ExpStep>, Unsupported> {
+    let canonical = canon(problem)?;
+    let problem = &canonical;
     if let Some((base, exponent, constant)) = single_exp(problem) {
         let sign = const_sign(&constant)
             .ok_or(Unsupported::OutOfScope("mixed_transcendental_equation"))?;
@@ -302,6 +306,8 @@ fn aligned_solution(
     )
 }
 pub(crate) fn exp_solution(problem: &Expr, var: &SymbolId) -> Result<TransSolution, Unsupported> {
+    let canonical = canon(problem)?;
+    let problem = &canonical;
     if let Some((base, exponent, constant)) = single_exp(problem) {
         return form_solution(&base, &exponent, &constant, var);
     }

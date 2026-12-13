@@ -164,6 +164,7 @@ pub(crate) fn phases(method: MethodId) -> &'static [PhaseId] {
 fn m1_phases(method: MethodId) -> Option<&'static [PhaseId]> {
     Some(match method {
         MethodId::ArithmeticStandard => &[
+            PhaseId::CollectDomain,
             PhaseId::NormalizeExpr,
             PhaseId::EvalExactArith,
             PhaseId::ReduceFractions,

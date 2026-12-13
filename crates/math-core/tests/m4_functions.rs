@@ -4,7 +4,10 @@
 mod m4_support;
 
 use m4_support::*;
-use math_core::ast::{AnalysisMode, Expr, ExtremumKind, MethodId, Opts, Parity, Unsupported};
+use math_core::ast::{
+    AnalysisMode, Constraint, Expr, ExtremumKind, FuncKind, MathConst, MethodId, Opts, Parity,
+    Unsupported,
+};
 use math_core::solve;
 
 #[test]
@@ -108,10 +111,63 @@ fn function_log_domain_and_pole() {
 #[test]
 fn function_trig_parity_and_intercept() {
     let result = analysis(&sin(x()), &func_opts());
-    assert_eq!(result.parity, Parity::Neither);
-    assert!(result.x_intercepts.is_empty());
-    assert_eq!(result.y_intercept, None);
+    assert_eq!(result.parity, Parity::Odd);
+    assert_eq!(result.x_intercepts, vec![i(0)]);
+    assert_eq!(result.y_intercept, Some(i(0)));
     assert!(result.asymptotes.is_empty());
+}
+
+#[test]
+fn function_even_trig_composition() {
+    let problem = add(vec![
+        Expr::func(FuncKind::Abs, vec![sin(x())]),
+        Expr::func(FuncKind::Abs, vec![Expr::func(FuncKind::Cos, vec![x()])]),
+    ]);
+    let result = analysis(&problem, &func_opts());
+    assert_eq!(result.parity, Parity::Even);
+}
+
+#[test]
+fn function_mixed_odd_has_origin_zero() {
+    let problem = add(vec![x(), sin(x())]);
+    let result = analysis(&problem, &func_opts());
+    assert_eq!(result.parity, Parity::Odd);
+    assert_eq!(result.x_intercepts, vec![i(0)]);
+    assert_eq!(result.y_intercept, Some(i(0)));
+}
+
+#[test]
+fn function_symbolic_exponent_domain_is_positive() {
+    let problem = Expr::pow(x(), x());
+    let result = analysis(&problem, &func_opts());
+    assert!(
+        result
+            .domain
+            .constraints
+            .contains(&Constraint::positive(x()))
+    );
+}
+
+#[test]
+fn function_log_of_even_polynomial_is_even() {
+    let problem = ln(add(vec![pow(x(), 2), i(1)]));
+    let result = analysis(&problem, &func_opts());
+    assert_eq!(result.parity, Parity::Even);
+}
+
+#[test]
+fn function_exp_of_sin_has_y_intercept() {
+    let problem = Expr::pow(Expr::Const(MathConst::E), sin(x()));
+    let result = analysis(&problem, &func_opts());
+    assert_eq!(result.y_intercept, Some(i(1)));
+}
+
+#[test]
+fn function_abs_shift_has_zero() {
+    let problem = Expr::func(FuncKind::Abs, vec![add(vec![x(), i(-3)])]);
+    let result = analysis(&problem, &func_opts());
+    assert_eq!(result.x_intercepts, vec![i(3)]);
+    assert_eq!(result.y_intercept, Some(i(3)));
 }
 
 #[test]

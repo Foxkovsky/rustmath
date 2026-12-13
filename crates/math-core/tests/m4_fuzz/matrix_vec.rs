@@ -149,8 +149,8 @@ fn vector_case(rng: &mut Rng, index: usize) -> CaseSpec {
             CaseSpec::valid(mul(vec![left, right]), forced(MethodId::VectorOps))
         }
         1 => {
-            let left = row((0..3).map(|_| rng.range(-4, 4)).collect());
-            let right = row((0..3).map(|_| rng.range(-4, 4)).collect());
+            let left = column((0..3).map(|_| rng.range(-4, 4)).collect());
+            let right = column((0..3).map(|_| rng.range(-4, 4)).collect());
             CaseSpec::valid(mul(vec![left, right]), forced(MethodId::VectorOps))
         }
         _ => {

@@ -143,10 +143,14 @@ pub(super) fn extrema(
 ) -> Vec<Extremum> {
     let mut extrema = Vec::new();
     for point in critical {
-        let kind = match sign_at(second, var, point) {
-            Some(Ordering::Greater) => Some(ExtremumKind::LocalMin),
-            Some(Ordering::Less) => Some(ExtremumKind::LocalMax),
-            _ => sign_change(first, var, point, neighbors),
+        let kind = if is_abs_corner(function, var, point) {
+            local_corner_extremum(function, var, point)
+        } else {
+            match sign_at(second, var, point) {
+                Some(Ordering::Greater) => Some(ExtremumKind::LocalMin),
+                Some(Ordering::Less) => Some(ExtremumKind::LocalMax),
+                _ => sign_change(first, var, point, neighbors),
+            }
         };
         let Some(kind) = kind else {
             continue;
@@ -161,6 +165,16 @@ pub(super) fn extrema(
         });
     }
     extrema
+}
+
+fn is_abs_corner(expr: &Expr, var: &SymbolId, point: &Expr) -> bool {
+    match expr {
+        Expr::Func(crate::ast::FuncKind::Abs, args) if args.len() == 1 => {
+            value_at(&args[0], var, point).is_some_and(|v| v.is_zero())
+                || is_abs_corner(&args[0], var, point)
+        }
+        other => other.any_child(|child| is_abs_corner(child, var, point)),
+    }
 }
 
 pub(super) fn inflections(
@@ -295,4 +309,180 @@ pub(super) fn rational_points(
         }
     }
     Ok((critical, inflections, extrema))
+}
+
+/// Exact local one-sided derivative classification at an `abs` corner.
+fn local_corner_extremum(function: &Expr, var: &SymbolId, point: &Expr) -> Option<ExtremumKind> {
+    let fl = local_abs_branch(function, var, point, false, 0)?;
+    let fr = local_abs_branch(function, var, point, true, 0)?;
+    let sl = branch_slope_sign(&fl, var, point, false)?;
+    let sr = branch_slope_sign(&fr, var, point, true)?;
+    match (sl, sr) {
+        (Ordering::Less, Ordering::Greater) => Some(ExtremumKind::LocalMin),
+        (Ordering::Greater, Ordering::Less) => Some(ExtremumKind::LocalMax),
+        _ => None,
+    }
+}
+
+fn branch_slope_sign(branch: &Expr, var: &SymbolId, point: &Expr, right: bool) -> Option<Ordering> {
+    let mut current = branch.clone();
+    for order in 1..=4usize {
+        current = super::deriv_rules::differentiate(&current, var).ok()?.0;
+        let sign = sign_at(&current, var, point)?;
+        if sign == Ordering::Equal {
+            continue;
+        }
+        return Some(if !right && order % 2 == 0 {
+            sign.reverse()
+        } else {
+            sign
+        });
+    }
+    None
+}
+
+fn local_abs_branch(
+    expr: &Expr,
+    var: &SymbolId,
+    point: &Expr,
+    right: bool,
+    depth: usize,
+) -> Option<Expr> {
+    if depth > 64 {
+        return None;
+    }
+    let next = depth + 1;
+    match expr {
+        Expr::Func(crate::ast::FuncKind::Abs, args) if args.len() == 1 => {
+            let inner = local_abs_branch(&args[0], var, point, right, next)?;
+            let sign = local_expr_sign(&inner, var, point, right)?;
+            Some(if sign == Ordering::Less {
+                Expr::mul(vec![Expr::int(-1), inner])
+            } else {
+                inner
+            })
+        }
+        Expr::Add(items) => items
+            .iter()
+            .map(|i| local_abs_branch(i, var, point, right, next))
+            .collect::<Option<Vec<_>>>()
+            .map(Expr::add),
+        Expr::Mul(items) => items
+            .iter()
+            .map(|i| local_abs_branch(i, var, point, right, next))
+            .collect::<Option<Vec<_>>>()
+            .map(Expr::mul),
+        Expr::Pow(b, e) => Some(Expr::pow(
+            local_abs_branch(b, var, point, right, next)?,
+            local_abs_branch(e, var, point, right, next)?,
+        )),
+        Expr::Func(kind, args) => args
+            .iter()
+            .map(|a| local_abs_branch(a, var, point, right, next))
+            .collect::<Option<Vec<_>>>()
+            .map(|a| Expr::func(*kind, a)),
+        other => Some(other.clone()),
+    }
+}
+
+fn local_expr_sign(expr: &Expr, var: &SymbolId, point: &Expr, right: bool) -> Option<Ordering> {
+    let mut current = expr.clone();
+    for order in 0..=4usize {
+        let sign = sign_at(&current, var, point)?;
+        if sign != Ordering::Equal {
+            return Some(if !right && order % 2 == 1 {
+                sign.reverse()
+            } else {
+                sign
+            });
+        }
+        current = super::deriv_rules::differentiate(&current, var).ok()?.0;
+    }
+    None
+}
+
+/// Finds exact roots of single-`abs`/`sign` piecewise polynomial sums like `|x| - 2x^2` or `sign(x) - 4x`.
+pub(super) fn piecewise_abs_roots(
+    expr: &Expr,
+    var: &SymbolId,
+) -> Result<Option<Vec<Expr>>, Unsupported> {
+    let mut target: Option<Expr> = None;
+    if !single_piecewise_arg(expr, var, &mut target) {
+        return Ok(None);
+    }
+    let Some(arg) = target else {
+        return Ok(None);
+    };
+    let mut out = Vec::new();
+    for (sign_val, ord) in [(1i64, Ordering::Greater), (-1i64, Ordering::Less)] {
+        let branch = replace_piecewise(expr, &arg, sign_val);
+        let Some(form) = crate::poly::rational::extract_rational(&branch, var)? else {
+            return Ok(None);
+        };
+        for root in roots_from_poly(&form.numer)? {
+            if sign_at(&arg, var, &root) == Some(ord) {
+                out.push(root);
+            }
+        }
+    }
+    Ok(Some(out))
+}
+
+fn single_piecewise_arg(expr: &Expr, var: &SymbolId, slot: &mut Option<Expr>) -> bool {
+    match expr {
+        Expr::Func(crate::ast::FuncKind::Abs | crate::ast::FuncKind::Sign, args)
+            if args.len() == 1 && args[0].free_symbols().contains(var) =>
+        {
+            match slot {
+                None => {
+                    *slot = Some(args[0].clone());
+                    true
+                }
+                Some(existing) => existing == &args[0],
+            }
+        }
+        Expr::Add(items) | Expr::Mul(items) | Expr::Func(_, items) => items
+            .iter()
+            .all(|item| single_piecewise_arg(item, var, slot)),
+        Expr::Pow(b, e) => single_piecewise_arg(b, var, slot) && single_piecewise_arg(e, var, slot),
+        _ => true,
+    }
+}
+
+fn replace_piecewise(expr: &Expr, arg: &Expr, sign_val: i64) -> Expr {
+    match expr {
+        Expr::Func(crate::ast::FuncKind::Abs, args) if args.len() == 1 && &args[0] == arg => {
+            if sign_val < 0 {
+                Expr::mul(vec![Expr::int(-1), arg.clone()])
+            } else {
+                arg.clone()
+            }
+        }
+        Expr::Func(crate::ast::FuncKind::Sign, args) if args.len() == 1 && &args[0] == arg => {
+            Expr::int(sign_val)
+        }
+        Expr::Add(items) => Expr::add(
+            items
+                .iter()
+                .map(|i| replace_piecewise(i, arg, sign_val))
+                .collect(),
+        ),
+        Expr::Mul(items) => Expr::mul(
+            items
+                .iter()
+                .map(|i| replace_piecewise(i, arg, sign_val))
+                .collect(),
+        ),
+        Expr::Pow(b, e) => Expr::pow(
+            replace_piecewise(b, arg, sign_val),
+            replace_piecewise(e, arg, sign_val),
+        ),
+        Expr::Func(k, args) => Expr::func(
+            *k,
+            args.iter()
+                .map(|a| replace_piecewise(a, arg, sign_val))
+                .collect(),
+        ),
+        other => other.clone(),
+    }
 }

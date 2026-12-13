@@ -4,7 +4,9 @@
 
 use std::collections::BTreeMap;
 
-use crate::ast::{Answer, Completeness, Expr, Obligation, RelOp, Root, SymbolId, Unsupported};
+use crate::ast::{
+    Answer, Completeness, Constraint, Expr, Obligation, RelOp, Root, SymbolId, Unsupported,
+};
 use crate::canon::surd::QuadSurd;
 use crate::num::Rat;
 use crate::poly::factor::factor_unipoly;
@@ -85,7 +87,27 @@ fn factor_roots(poly: &UniPoly) -> Result<Vec<(Expr, u8)>, Unsupported> {
     Ok(roots)
 }
 
-/// Emits the complete complex root set for a degree `2..=8` polynomial.
+/// Returns the cleared polynomial and whether the equation was polynomial as-is.
+fn cleared_polynomial(
+    problem: &Expr,
+    var: &SymbolId,
+) -> Result<Option<(UniPoly, bool)>, Unsupported> {
+    let Some(residual) = equation_residual(problem) else {
+        return Ok(None);
+    };
+    if let Some(poly) = expression_unipoly(&residual, var)? {
+        return Ok(Some((poly, true)));
+    }
+    let Some(form) = crate::poly::rational::extract_rational(&residual, var)? else {
+        return Ok(None);
+    };
+    if form.numer.is_zero() {
+        return Ok(None);
+    }
+    Ok(expression_unipoly(&form.numer.to_expr(var), var)?.map(|poly| (poly, false)))
+}
+
+/// Emits the complete complex root set for a degree `1..=8` polynomial.
 pub(crate) fn poly_roots_kernel(
     problem: &Expr,
     current: &Expr,
@@ -94,43 +116,46 @@ pub(crate) fn poly_roots_kernel(
     let Some(var) = target else {
         return Ok(None);
     };
-    let Some(residual) = equation_residual(problem) else {
-        return Ok(None);
-    };
-    let Some(poly) = expression_unipoly(&residual, var)? else {
+    let Some((poly, direct)) = cleared_polynomial(problem, var)? else {
         return Ok(None);
     };
     let Some(degree) = poly.degree() else {
         return Ok(None);
     };
-    if !(2..=8).contains(&degree) {
+    if !(1..=8).contains(&degree) {
         return Ok(None);
     }
     let degree_u8 =
         u8::try_from(degree).map_err(|_| Unsupported::OutOfScope("equation_degree_or_form: M2"))?;
-    let mut merged: BTreeMap<Expr, u8> = BTreeMap::new();
-    for (expr, multiplicity) in factor_roots(&poly)? {
-        let entry = merged.entry(expr).or_insert(0);
-        *entry = entry
-            .checked_add(multiplicity)
-            .ok_or(Unsupported::OutOfScope("equation_degree_or_form: M2"))?;
+    let raw_guards = super::rational_eq::rational_guards(problem, var)?;
+    let (roots, discarded) = collect_filtered_roots(&poly, &raw_guards, var)?;
+    let guards: Vec<Constraint> = raw_guards.into_iter().map(Constraint::non_zero).collect();
+    if roots.is_empty() {
+        let mut result = outcome(
+            current.clone(),
+            Obligation::NoSolutionProof,
+            Some(Answer::NoSolution {
+                base_set: crate::ast::BaseSet::Complex,
+            }),
+            Vec::new(),
+        );
+        result.step.rule = Some("complex_poly_roots");
+        result.guards = guards;
+        return Ok(Some(result));
     }
-    let roots: Vec<Root> = merged
-        .into_iter()
-        .map(|(expr, multiplicity)| Root { expr, multiplicity })
-        .collect();
+    let obligation = if discarded.is_empty() {
+        Obligation::RootIsolation { degree: degree_u8 }
+    } else {
+        Obligation::DomainFilter { discarded }
+    };
     let answer = Answer::RootSet {
         roots,
         completeness: Completeness::Complete,
     };
-    let mut result = outcome(
-        current.clone(),
-        Obligation::RootIsolation { degree: degree_u8 },
-        Some(answer),
-        Vec::new(),
-    );
+    let mut result = outcome(current.clone(), obligation, Some(answer), Vec::new());
     result.step.rule = Some("complex_poly_roots");
-    if let Some(first) = discriminant_step(&poly, &residual, current)? {
+    result.guards = guards;
+    if direct && let Some(first) = discriminant_step(&poly, &poly.to_expr(var), current)? {
         let settled = first.after.clone();
         let mut last = result.step;
         last.after = settled;
@@ -138,6 +163,38 @@ pub(crate) fn poly_roots_kernel(
         result.extra_steps = vec![(None, last)];
     }
     Ok(Some(result))
+}
+
+fn collect_filtered_roots(
+    poly: &UniPoly,
+    raw_guards: &[Expr],
+    var: &SymbolId,
+) -> Result<(Vec<Root>, Vec<Expr>), Unsupported> {
+    let mut merged: BTreeMap<Expr, u8> = BTreeMap::new();
+    let mut discarded = Vec::new();
+    for (expr, multiplicity) in factor_roots(poly)? {
+        if is_excluded_pole(raw_guards, var, &expr) {
+            discarded.push(expr);
+            continue;
+        }
+        let entry = merged.entry(expr).or_insert(0);
+        *entry = entry
+            .checked_add(multiplicity)
+            .ok_or(Unsupported::OutOfScope("equation_degree_or_form: M2"))?;
+    }
+    let roots = merged
+        .into_iter()
+        .map(|(expr, multiplicity)| Root { expr, multiplicity })
+        .collect();
+    Ok((roots, discarded))
+}
+
+fn is_excluded_pole(guards: &[Expr], var: &SymbolId, root: &Expr) -> bool {
+    guards.iter().any(|guard| {
+        let substituted = super::ode::substitute(guard, var, root);
+        super::complex::eval(&substituted, 0)
+            .is_ok_and(|value| value.re.is_zero() && value.im.is_zero())
+    })
 }
 
 /// Emits the standard form and negative discriminant of a quadratic.

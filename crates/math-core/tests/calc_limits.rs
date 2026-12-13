@@ -278,3 +278,13 @@ fn laurent_cot_finite_one_to_inf_and_infinity_limits_are_proved() {
     assert_eq!(inf.answer, Answer::Expr(Expr::rat(1, 2)));
     assert!(verify(&inf).passed());
 }
+
+#[test]
+fn one_sided_radical_outside_domain_is_rejected() {
+    for input in [
+        "{lim_left({x},{0},{root2({x})})}",
+        "{lim_right({x},{2},{root2({2-x})})}",
+    ] {
+        assert!(solve(&expr(input), &Opts::new()).is_err(), "{input}");
+    }
+}

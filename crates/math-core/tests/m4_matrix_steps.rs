@@ -199,7 +199,7 @@ fn vector_operations_expand_then_evaluate() {
         }
     )));
     let cross = trace(
-        &Expr::mul(vec![left(vec![1, 2, 3]), left(vec![4, 5, 6])]),
+        &Expr::mul(vec![column(vec![1, 2, 3]), column(vec![4, 5, 6])]),
         &forced(MethodId::VectorOps),
     );
     assert_eq!(answer(&cross), column(vec![-3, 6, -3]));

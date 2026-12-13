@@ -57,6 +57,9 @@ pub(crate) fn solve(
     let Some(data) = limits_helpers::extract(current, target) else {
         return Ok(None);
     };
+    if radical_outside_domain(&data.body, &data.var, &data.point, data.dir) {
+        return Err(Unsupported::OutOfScope("limit_outside_real_domain"));
+    }
     let value = match name {
         "limit_direct" => direct(&data)?,
         "limit_algebraic" => algebraic(&data)?,
@@ -121,6 +124,118 @@ fn direct(data: &LimitData) -> Result<Option<LimitValue>, Unsupported> {
         };
     }
     Ok(None)
+}
+
+/// True when a square/even root is negative on the approached side.
+fn radical_outside_domain(
+    expr: &Expr,
+    var: &SymbolId,
+    point: &Expr,
+    dir: crate::ast::LimitDir,
+) -> bool {
+    let Some(center) = point_rat(point) else {
+        return false;
+    };
+    radical_violation(expr, var, &center, dir)
+}
+
+fn is_even_int(v: &crate::num::Int) -> bool {
+    v.checked_rem_euclid(&crate::num::Int::from_i64(2))
+        .is_ok_and(|r| r.is_zero())
+}
+
+fn radical_violation(expr: &Expr, var: &SymbolId, center: &Rat, dir: crate::ast::LimitDir) -> bool {
+    match expr {
+        Expr::Func(FuncKind::Sqrt, args) if args.len() == 1 => {
+            side_negative(&args[0], var, center, dir)
+                || radical_violation(&args[0], var, center, dir)
+        }
+        Expr::Func(FuncKind::Root, args) if args.len() == 2 => {
+            let even = super::steps_m1_arith::numeric(&args[0])
+                .is_some_and(|v| v.is_integer() && is_even_int(&v.numer()));
+            (even && side_negative(&args[1], var, center, dir))
+                || radical_violation(&args[1], var, center, dir)
+        }
+        Expr::Add(items) | Expr::Mul(items) | Expr::System(items) | Expr::Func(_, items) => items
+            .iter()
+            .any(|item| radical_violation(item, var, center, dir)),
+        Expr::Pow(base, exponent) => {
+            let even_root =
+                super::steps_m1_arith::numeric(exponent).is_some_and(|v| is_even_int(&v.denom()));
+            (even_root && side_negative(base, var, center, dir))
+                || radical_violation(base, var, center, dir)
+                || radical_violation(exponent, var, center, dir)
+        }
+        Expr::Rel(_, left, right) => {
+            radical_violation(left, var, center, dir) || radical_violation(right, var, center, dir)
+        }
+        _ => false,
+    }
+}
+
+fn side_negative(argument: &Expr, var: &SymbolId, center: &Rat, dir: crate::ast::LimitDir) -> bool {
+    if let Some(neg) = poly_side_negative(argument, var, center, dir) {
+        return neg;
+    }
+    if matches!(
+        super::functions_extrema::sign_at(argument, var, &limits_helpers::rat_expr(center)),
+        Some(core::cmp::Ordering::Greater)
+    ) {
+        return false;
+    }
+    use crate::ast::LimitDir::{Both, Left, Right};
+    let probes: &[i64] = match dir {
+        Left => &[-1],
+        Right => &[1],
+        Both => &[-1, 1],
+    };
+    let Ok(epsilon) = Rat::new(
+        crate::num::Int::from_i64(1),
+        crate::num::Int::from_i64(1024),
+    ) else {
+        return false;
+    };
+    probes.iter().any(|sign| {
+        let delta = epsilon.checked_mul(&Rat::from_i64(*sign)).ok();
+        let Some(probe) = delta.and_then(|delta| center.checked_add(&delta).ok()) else {
+            return false;
+        };
+        matches!(
+            super::functions_extrema::sign_at(argument, var, &limits_helpers::rat_expr(&probe)),
+            Some(core::cmp::Ordering::Less)
+        )
+    })
+}
+
+/// Exact local sign of a polynomial `p(center + h)` as `h -> 0` from `dir`.
+fn poly_side_negative(
+    argument: &Expr,
+    var: &SymbolId,
+    center: &Rat,
+    dir: crate::ast::LimitDir,
+) -> Option<bool> {
+    let poly = crate::poly::UniPoly::from_expr(argument, var).ok()??;
+    let deg = poly.degree().unwrap_or(0);
+    let mut deriv = poly;
+    for order in 0..=deg {
+        let value = deriv.eval_rat(center).ok()?;
+        if !value.is_zero() {
+            let neg = value.is_negative();
+            return Some(match dir {
+                crate::ast::LimitDir::Right => neg,
+                crate::ast::LimitDir::Left => {
+                    if order % 2 == 0 {
+                        neg
+                    } else {
+                        !neg
+                    }
+                }
+                crate::ast::LimitDir::Both => neg || order % 2 == 1,
+            });
+        }
+        deriv = deriv.derivative().ok()?;
+    }
+    Some(false)
 }
 
 fn linear_zero_slope(expr: &Expr, var: &SymbolId, x0: &Rat) -> Option<Rat> {

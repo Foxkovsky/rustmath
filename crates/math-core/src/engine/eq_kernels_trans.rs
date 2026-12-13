@@ -1,8 +1,8 @@
 //! Transcendental, logarithmic and absolute kernel adapters for equation solving.
 
 use crate::ast::{
-    Answer, BaseSet, Completeness, Constraint, Expr, InjectiveKind, Obligation, RelOp, Root,
-    SymbolId, Unsupported,
+    Answer, BaseSet, Constraint, Expr, InjectiveKind, Obligation, RelOp, Root, SymbolId,
+    Unsupported,
 };
 use crate::canon::canon;
 use crate::canon::canon_expand;
@@ -86,6 +86,16 @@ pub(super) fn final_from(
     let solution = solver(problem, var)?;
     Ok(Some(match solution {
         TransSolution::NoSolution => trans_no_solution(current),
+        TransSolution::Identity(domain) => {
+            let mut result = outcome(
+                current.clone(),
+                Obligation::IdentityProof,
+                Some(Answer::Identity(domain.clone())),
+                Vec::new(),
+            );
+            result.guards = domain.constraints.into_iter().collect();
+            result
+        }
         TransSolution::Interval { var, intervals } => {
             let mut result = outcome(
                 current.clone(),
@@ -114,7 +124,7 @@ pub(super) fn final_from(
                 },
                 Some(Answer::RootSet {
                     roots: kept.clone(),
-                    completeness: Completeness::Complete,
+                    completeness: super::eq_kernels::filter_completeness(current, var),
                 }),
                 discarded.clone(),
             ),

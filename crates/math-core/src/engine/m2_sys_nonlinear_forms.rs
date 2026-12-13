@@ -245,7 +245,7 @@ fn isolate(residual: &Expr, vars: &[SymbolId]) -> Option<(SymbolId, Expr)> {
         let Some(linear) = coefficients.get(&1) else {
             continue;
         };
-        if linear.is_zero() {
+        if linear.is_zero() || !linear.to_expr().free_symbols().is_empty() {
             continue;
         }
         let constant = coefficients

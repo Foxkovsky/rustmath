@@ -60,6 +60,9 @@ fn power_guard(base: &Expr, exponent: &Expr, out: &mut BTreeSet<Constraint>) {
                 out.insert(Constraint::non_zero(base.clone()));
             }
         }
+        _ if symbolic(base) && symbolic(exponent) => {
+            out.insert(Constraint::positive(base.clone()));
+        }
         _ => {}
     }
 }

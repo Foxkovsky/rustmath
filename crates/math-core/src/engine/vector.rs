@@ -90,14 +90,19 @@ fn stacked(expr: &Expr) -> Option<Operands> {
     None
 }
 
-fn product_operands(expr: &Expr) -> Option<Operands> {
+fn is_column(expr: &Expr) -> bool {
+    matches!(expr, Expr::Matrix(rows) if rows.len() > 1 && rows.iter().all(|row| row.len() == 1))
+}
+
+fn product_operands(expr: &Expr) -> Option<(Operands, bool)> {
     let Expr::Mul(factors) = expr else {
         return None;
     };
     let [left, right] = factors.as_slice() else {
         return None;
     };
-    Some((vector(left).ok()?, vector(right).ok()?))
+    let columns = is_column(left) && is_column(right);
+    Some(((vector(left).ok()?, vector(right).ok()?), columns))
 }
 
 fn single_operand(problem: &Expr, current: &Expr) -> Option<Vec<Expr>> {
@@ -122,10 +127,11 @@ fn operation(problem: &Expr, current: &Expr) -> Result<Option<Operation>, Unsupp
             vector_dim(&right)?;
             return Ok(Some((Kind::Dot, left, right)));
         }
-        if let Some((left, right)) = product_operands(expr) {
+        if let Some(((left, right), columns)) = product_operands(expr) {
             vector_dim(&left)?;
             vector_dim(&right)?;
-            let kind = if left.len() == 3 && right.len() == 3 {
+            // Row-vector products are dot products; cross stays on 3x1 operands.
+            let kind = if columns && left.len() == 3 && right.len() == 3 {
                 Kind::Cross
             } else {
                 Kind::Dot

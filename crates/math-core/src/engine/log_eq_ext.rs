@@ -432,3 +432,28 @@ fn flatten_mul<'a>(expr: &'a Expr, out: &mut Vec<&'a Expr>) {
         other => out.push(other),
     }
 }
+
+/// Folds a constant log base such as `2^3` to its exact rational value.
+pub(super) fn normalized_base(base: &Expr) -> Expr {
+    if const_rational(base).is_some() {
+        return base.clone();
+    }
+    canon(base)
+        .ok()
+        .and_then(|value| const_rational(&value))
+        .map_or_else(|| base.clone(), |value| poly_extract::rat_expr(&value))
+}
+
+/// Reads `ln`, `log10` or `log` with its constant base folded.
+pub(super) fn normalized_log_parts(expr: &Expr) -> Option<(&Expr, Expr)> {
+    match expr {
+        Expr::Func(FuncKind::Ln, args) => {
+            args.first().map(|arg| (arg, Expr::constant(MathConst::E)))
+        }
+        Expr::Func(FuncKind::Log10, args) => args.first().map(|arg| (arg, Expr::int(10))),
+        Expr::Func(FuncKind::Log, args) if args.len() == 2 => {
+            Some((&args[0], normalized_base(&args[1])))
+        }
+        _ => None,
+    }
+}

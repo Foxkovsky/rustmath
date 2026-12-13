@@ -337,4 +337,47 @@ fn contains_sqrt(expr: &Expr) -> bool {
         assert!(report.branch_reports.iter().all(math_core::ast::BranchReport::passed), "{input}");
     }
 }
+
+#[test] fn radical_parametric_zero_keeps_the_degenerate_branch() {
+    let solution = solve_for("{root2({a*x})=0}", "x");
+    assert!(verify(&solution).passed());
+    assert!(!matches!(solution.answer, Answer::RootSet { .. }), "a zero coefficient must not collapse to a complete singleton");
+    let all = branches(&solution);
+    assert_eq!(all.len(), 2);
+    assert!(matches!(&*matching(all, &values(&[("a", 0)])).answer, Answer::Identity(_)));
+    let nonzero = matching(all, &values(&[("a", 2)]));
+    assert_eq!(root_values(&nonzero.answer, &values(&[("a", 2)])).unwrap(), vec![(QuadSurd::from_rat(&Rat::from_i64(0)), 1)]);
+}
+
+#[test] fn radical_parametric_direction_needs_an_assumption() {
+    let error = solve(&expr("{root2({a})=x}"), &Opts::new().with_target_var(SymbolId::new("x"))).unwrap_err();
+    assert!(matches!(error, Unsupported::NeedsAssumption { reason: "parametric_radical_requires_domain_assumption", .. }), "{error:?}");
+}
+
+#[test] fn pi_literal_quadratic_branch_verifies() {
+    let solution = solve_for("{A=pi*(r+R)^2}", "r");
+    assert!(verify(&solution).passed());
+}
+
+#[test] fn rational_literal_undefined_denominator_branch_is_excluded() {
+    for var in ["x", "y"] {
+        let solution = solve_for("{frac({x},{a})+frac({y},{b})=1}", var);
+        assert!(verify(&solution).passed(), "{var}");
+    }
+}
+
+#[test] fn radical_literal_degenerate_branches_verify() {
+    for (input, var) in [
+        ("{x=root2({a*b+c})}", "b"),
+        ("{x=root2({a^2+b*c})}", "b"),
+        ("{x=root2({a/b})}", "b"),
+        ("{x=root2({a+b*c})}", "c"),
+        ("{x=root2({a*b-c})}", "b"),
+    ] {
+        let solution = solve_for(input, var);
+        assert!(verify(&solution).passed(), "{input} for {var}");
+    }
+}
+
+
 }

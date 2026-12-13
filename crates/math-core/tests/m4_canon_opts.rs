@@ -219,13 +219,11 @@ fn analysis_modes_report_mismatch_for_unclassified_input() {
 }
 
 #[test]
-fn allow_complex_on_unclassified_input_is_mismatch() {
-    let opts = Opts::new().with_allow_complex(true);
-    let error = solve(&Expr::sym("x"), &opts).unwrap_err();
-    assert_eq!(
-        error,
-        math_core::Unsupported::OutOfScope("method_problem_mismatch")
-    );
+fn allow_complex_is_ignored_for_a_real_arithmetic_input() {
+    let plain = solve(&Expr::sym("x"), &Opts::new()).unwrap();
+    let complex = solve(&Expr::sym("x"), &Opts::new().with_allow_complex(true)).unwrap();
+    assert_eq!(plain.answer, complex.answer);
+    assert_eq!(plain.method, complex.method);
 }
 
 #[test]

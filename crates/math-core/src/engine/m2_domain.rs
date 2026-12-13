@@ -17,10 +17,10 @@ pub(crate) fn collect_domain(
     method: MethodId,
     target: Option<&SymbolId>,
 ) -> Result<Option<KernelOutcome>, Unsupported> {
-    let Some(var) = target else {
-        return Ok(None);
+    let guards = match target {
+        Some(var) => domain_guards(method, current, problem, var)?,
+        None => targetless_guards(method, current, problem),
     };
-    let guards = domain_guards(method, current, problem, var)?;
     if guards.is_empty() {
         return Ok(None);
     }
@@ -107,26 +107,57 @@ fn domain_guards(
         MethodId::InequalitySignChart => inequality_guards(current, problem, var)?,
         MethodId::ExponentialEqStandard => exp_guards(current, problem, var)?,
         MethodId::ParametricStandard => super::m2_literal::guards(problem, var)?,
+        MethodId::ArithmeticStandard | MethodId::PolyStandard => {
+            let mut guards = Vec::new();
+            collect_pow_guards(problem, &mut guards);
+            collect_pow_guards(current, &mut guards);
+            guards
+        }
         _ => return Ok(Vec::new()),
     })
 }
 
-fn collect_pow_guards(expr: &Expr, out: &mut Vec<Constraint>) {
+fn targetless_guards(method: MethodId, current: &Expr, problem: &Expr) -> Vec<Constraint> {
+    let mut guards = Vec::new();
+    match method {
+        MethodId::PowersLogsStandard => {
+            for sym in problem.free_symbols().union(&current.free_symbols()) {
+                extend_guards(
+                    &mut guards,
+                    log_eq::powers_logs_guards(problem, current, sym),
+                );
+            }
+            collect_pow_guards(problem, &mut guards);
+            collect_pow_guards(current, &mut guards);
+        }
+        MethodId::ArithmeticStandard | MethodId::PolyStandard => {
+            collect_pow_guards(problem, &mut guards);
+            collect_pow_guards(current, &mut guards);
+        }
+        _ => {}
+    }
+    guards
+}
+
+pub(crate) fn collect_pow_guards(expr: &Expr, out: &mut Vec<Constraint>) {
     match expr {
         Expr::Pow(base, exp) => {
             if !base.free_symbols().is_empty() {
-                let exp_rat = match exp.as_ref() {
-                    Expr::Int(v) => Some(crate::num::Rat::from_int(v.clone())),
-                    Expr::Rat(r) => Some(r.clone()),
-                    _ => None,
-                };
-                if let Some(r) = exp_rat {
-                    if r.is_negative() {
+                if let Some(value) = super::steps_m1_arith::numeric(exp) {
+                    if value.is_zero() || value.is_negative() {
                         extend_guards(out, [Constraint::non_zero(base.as_ref().clone())]);
                     }
-                    if r.denom().to_i64().is_some_and(|d| d % 2 == 0) {
+                    if value
+                        .denom()
+                        .checked_rem_euclid(&crate::num::Int::from_i64(2))
+                        .is_ok_and(|rem| rem.is_zero())
+                    {
                         extend_guards(out, [Constraint::non_negative(base.as_ref().clone())]);
                     }
+                } else if symbolic_exponent_needs_positive(exp, base) {
+                    // A non-rational exponent needs a positive real base, except
+                    // for an unrelated plain index such as `x^n`.
+                    extend_guards(out, [Constraint::positive(base.as_ref().clone())]);
                 }
             }
             collect_pow_guards(base, out);
@@ -142,6 +173,13 @@ fn collect_pow_guards(expr: &Expr, out: &mut Vec<Constraint>) {
             collect_pow_guards(right, out);
         }
         _ => {}
+    }
+}
+
+fn symbolic_exponent_needs_positive(exponent: &Expr, base: &Expr) -> bool {
+    match exponent {
+        Expr::Symbol(_) => base == exponent,
+        _ => true,
     }
 }
 

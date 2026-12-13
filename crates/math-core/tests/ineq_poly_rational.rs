@@ -110,6 +110,7 @@ mod cases {
         (quad_scaled, "{2x^2-8<=0}", ["[-2, 2]"]),
         (quad_roots_plus_minus, "{x^2-9>0}", ["(-inf, -3)", "(3, +inf)"]),
         (quad_double_singleton, "{x^2-6x+9<=0}", ["[3, 3]"]),
+        (trans_negated_log, "{-ln({x})<0}", ["(1, +inf)"]),
         (cubic_positive, "{x^3-6x^2+11x-6>0}", ["(1, 2)", "(3, +inf)"]),
         (cubic_negative, "{x^3-6x^2+11x-6<0}", ["(-inf, 1)", "(2, 3)"]),
         (cubic_closed, "{x^3-6x^2+11x-6<=0}", ["(-inf, 1]", "[2, 3]"]),
@@ -119,6 +120,9 @@ mod cases {
         (quartic_inside_open, "{x^4-5x^2+4<0}", ["(-2, -1)", "(1, 2)"]),
         (quartic_ge, "{x^4-5x^2+4>=0}", ["(-inf, -2]", "[-1, 1]", "[2, +inf)"]),
         (quartic_neq, "{x^4-5x^2+4!=0}", ["(-inf, -2)", "(-2, -1)", "(-1, 1)", "(1, 2)", "(2, +inf)"]),
+        (even_product_strict, "{(x^2-2)^2*(x-1)>0}", ["(1, sqrt(2))", "(sqrt(2), +inf)"]),
+        (repeated_square_strict, "{(x-1)^2>0}", ["(-inf, 1)", "(1, +inf)"]),
+        (repeated_fourth_strict, "{(x-1)^4>0}", ["(-inf, 1)", "(1, +inf)"]),
         (rational_lt, "{1/(x-1)<2}", ["(-inf, 1)", "(3/2, +inf)"]),
         (rational_gt, "{1/(x-1)>2}", ["(1, 3/2)"]),
         (rational_ge, "{1/(x-1)>=2}", ["(1, 3/2]"]),
@@ -158,6 +162,8 @@ mod cases {
         (quad_always_true, "{x^2+1>0}"),
         (quad_always_true_ge, "{x^2+4>0}"),
         (rational_always_true, "{1/(x^2+1)>0}"),
+        (repeated_square_all_reals, "{(x-1)^2>=0}"),
+        (cubic_square_all_reals, "{(x^3-1)^2>=0}"),
     );
 
     #[test]

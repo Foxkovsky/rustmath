@@ -2,8 +2,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use math_core::ast::{
-    Answer, Bound, ConvergenceVerdict, Endpoint, Expr, FuncKind, Interval, MethodId, Opts,
-    SeriesTestKind, Solution, SymbolId, Unsupported,
+    Answer, Bound, ConvergenceVerdict, Endpoint, Expr, FuncKind, Interval, MathConst, MethodId,
+    Opts, SeriesTestKind, Solution, SymbolId, Unsupported,
 };
 use math_core::canon::canon;
 use math_core::{solve, verify};
@@ -25,6 +25,9 @@ fn inv(expr: Expr) -> Expr {
 }
 fn inf() -> Expr {
     Expr::infinity()
+}
+fn pi_sq() -> Expr {
+    Expr::pow(Expr::constant(MathConst::Pi), int(2))
 }
 fn ksum(body: Expr, lower: i64, upper: Expr) -> Expr {
     Expr::sum(body, var("k"), int(lower), upper)
@@ -137,6 +140,15 @@ finite_cases! {
     sum_const_1_4: int(5), 1, int(4), int(20);
     sum_geo_0_3: Expr::pow(int(2), sym("k")), 0, int(3), int(15);
     sum_geo_half_0_2: Expr::pow(Expr::rat(1, 2), sym("k")), 0, int(2), Expr::rat(7, 4);
+    sum_choose_0_3: Expr::func(FuncKind::Choose, vec![int(3), sym("k")]), 0, int(3), int(8);
+    sum_factorial_0_3: Expr::func(FuncKind::Factorial, vec![sym("k")]), 0, int(3), int(10);
+    sum_gcd_1_4: Expr::func(FuncKind::Gcd, vec![sym("k"), int(6)]), 1, int(4), int(8);
+    sum_mod_1_5: Expr::func(FuncKind::Mod, vec![sym("k"), int(3)]), 1, int(5), int(6);
+    sum_surjections_0_3: Expr::mul(vec![
+        Expr::pow(int(-1), sym("k")),
+        Expr::func(FuncKind::Choose, vec![int(3), sym("k")]),
+        Expr::pow(Expr::add(vec![int(3), neg(sym("k"))]), int(5)),
+    ]), 0, int(3), int(150);
     sum_tele_1_4: inv(Expr::mul(vec![sym("k"), Expr::add(vec![sym("k"), int(1)])])), 1, int(4), Expr::rat(4, 5);
     sum_k_sym: sym("k"), 1, sym("n"), Expr::mul(vec![sym("n"), Expr::add(vec![sym("n"), int(1)]), inv(int(2))]);
     sum_k2_sym: Expr::pow(sym("k"), int(2)), 1, sym("n"), Expr::mul(vec![sym("n"), Expr::add(vec![sym("n"), int(1)]), Expr::add(vec![Expr::mul(vec![int(2), sym("n")]), int(1)]), inv(int(6))]);
@@ -164,22 +176,33 @@ reject_cases! {
 infinite_cases! {
     geo_half: Expr::pow(Expr::rat(1, 2), sym("n")), 0, ConvergenceVerdict::ConvergesAbsolutely, SeriesTestKind::RootTest, Some(int(2));
     geo_scaled: Expr::mul(vec![int(3), Expr::pow(Expr::rat(1, 4), sym("n"))]), 1, ConvergenceVerdict::ConvergesAbsolutely, SeriesTestKind::Geometric, Some(int(1));
+    geo_shift_neg: Expr::pow(int(2), Expr::add(vec![neg(sym("n")), int(-1)])), 0, ConvergenceVerdict::ConvergesAbsolutely, SeriesTestKind::Geometric, Some(int(1));
+    geo_shift_neg3: Expr::pow(int(3), Expr::add(vec![neg(sym("n")), int(-1)])), 0, ConvergenceVerdict::ConvergesAbsolutely, SeriesTestKind::Geometric, Some(Expr::rat(1, 2));
     geo_div: Expr::pow(int(2), sym("n")), 0, ConvergenceVerdict::Diverges, SeriesTestKind::RootTest, None;
     geo_neg_div: Expr::pow(int(-2), sym("n")), 0, ConvergenceVerdict::Diverges, SeriesTestKind::RootTest, None;
     root_frac: Expr::pow(Expr::rat(3, 4), sym("n")), 0, ConvergenceVerdict::ConvergesAbsolutely, SeriesTestKind::RootTest, Some(int(4));
     root_neg: Expr::pow(neg(Expr::rat(1, 2)), sym("n")), 0, ConvergenceVerdict::ConvergesAbsolutely, SeriesTestKind::RootTest, Some(Expr::rat(2, 3));
-    pseries_2: Expr::pow(sym("n"), int(-2)), 1, ConvergenceVerdict::ConvergesAbsolutely, SeriesTestKind::PSeries, None;
+    pseries_2: Expr::pow(sym("n"), int(-2)), 1, ConvergenceVerdict::ConvergesAbsolutely, SeriesTestKind::PSeries, Some(Expr::mul(vec![Expr::rat(1, 6), pi_sq()]));
+    pseries_odd_2: inv(Expr::pow(Expr::add(vec![Expr::mul(vec![int(2), sym("n")]), int(-1)]), int(2))), 1, ConvergenceVerdict::ConvergesAbsolutely, SeriesTestKind::LimitComparison, Some(Expr::mul(vec![Expr::rat(1, 8), pi_sq()]));
     pseries_3: Expr::mul(vec![int(2), Expr::pow(sym("n"), int(-3))]), 1, ConvergenceVerdict::ConvergesAbsolutely, SeriesTestKind::PSeries, None;
     pseries_1: inv(sym("n")), 1, ConvergenceVerdict::Diverges, SeriesTestKind::PSeries, None;
-    pseries_neg: neg(Expr::pow(sym("n"), int(-2))), 1, ConvergenceVerdict::ConvergesAbsolutely, SeriesTestKind::PSeries, None;
+    pseries_neg: neg(Expr::pow(sym("n"), int(-2))), 1, ConvergenceVerdict::ConvergesAbsolutely, SeriesTestKind::PSeries, Some(Expr::mul(vec![Expr::rat(-1, 6), pi_sq()]));
+    factorial_inv_0: inv(Expr::func(FuncKind::Factorial, vec![sym("n")])), 0, ConvergenceVerdict::ConvergesAbsolutely, SeriesTestKind::RatioTest, Some(Expr::constant(MathConst::E));
+    factorial_inv_1: inv(Expr::func(FuncKind::Factorial, vec![sym("n")])), 1, ConvergenceVerdict::ConvergesAbsolutely, SeriesTestKind::RatioTest, Some(Expr::add(vec![Expr::constant(MathConst::E), int(-1)]));
+    aritho_geo_linear: Expr::mul(vec![Expr::add(vec![sym("n"), int(1)]), inv(Expr::pow(int(2), sym("n")))]), 1, ConvergenceVerdict::ConvergesAbsolutely, SeriesTestKind::RatioTest, Some(int(3));
+    aritho_geo_quadratic: Expr::mul(vec![Expr::pow(sym("n"), int(2)), inv(Expr::pow(int(2), sym("n")))]), 1, ConvergenceVerdict::ConvergesAbsolutely, SeriesTestKind::RatioTest, Some(int(6));
     nth_lin: Expr::mul(vec![sym("n"), inv(Expr::add(vec![sym("n"), int(1)]))]), 1, ConvergenceVerdict::Diverges, SeriesTestKind::NthTermDivergence, None;
     nth_sq: Expr::pow(sym("n"), int(2)), 1, ConvergenceVerdict::Diverges, SeriesTestKind::NthTermDivergence, None;
     leibniz_harm: Expr::mul(vec![Expr::pow(int(-1), sym("n")), inv(sym("n"))]), 1, ConvergenceVerdict::ConvergesConditionally, SeriesTestKind::AlternatingLeibniz, None;
     leibniz_sq: Expr::mul(vec![Expr::pow(int(-1), sym("n")), Expr::pow(sym("n"), int(-2))]), 1, ConvergenceVerdict::ConvergesAbsolutely, SeriesTestKind::AlternatingLeibniz, None;
     leibniz_shift: Expr::mul(vec![Expr::pow(int(-1), sym("n")), inv(Expr::add(vec![sym("n"), int(1)]))]), 1, ConvergenceVerdict::ConvergesConditionally, SeriesTestKind::AlternatingLeibniz, None;
+    leibniz_quad_abs: Expr::mul(vec![Expr::pow(int(-1), sym("n")), inv(Expr::add(vec![Expr::pow(sym("n"), int(2)), Expr::mul(vec![int(2), sym("n")]), int(2)]))]), 1, ConvergenceVerdict::ConvergesAbsolutely, SeriesTestKind::AlternatingLeibniz, None;
+    leibniz_cubic_abs: Expr::mul(vec![Expr::pow(int(-1), sym("n")), inv(Expr::add(vec![Expr::pow(sym("n"), int(3)), int(1)]))]), 1, ConvergenceVerdict::ConvergesAbsolutely, SeriesTestKind::AlternatingLeibniz, None;
     comp_quad: Expr::mul(vec![Expr::add(vec![sym("n"), int(1)]), inv(Expr::add(vec![Expr::pow(sym("n"), int(3)), Expr::mul(vec![int(2), sym("n")]), int(1)]))]), 1, ConvergenceVerdict::ConvergesAbsolutely, SeriesTestKind::LimitComparison, None;
     comp_lin: Expr::mul(vec![Expr::add(vec![Expr::mul(vec![int(2), sym("n")]), int(1)]), inv(Expr::add(vec![Expr::pow(sym("n"), int(2)), int(1)]))]), 1, ConvergenceVerdict::Diverges, SeriesTestKind::LimitComparison, None;
     tele_inf: inv(Expr::mul(vec![sym("n"), Expr::add(vec![sym("n"), int(1)])])), 1, ConvergenceVerdict::ConvergesAbsolutely, SeriesTestKind::LimitComparison, Some(int(1));
+    tele_consecutive_three: inv(Expr::mul(vec![sym("n"), Expr::add(vec![sym("n"), int(1)]), Expr::add(vec![sym("n"), int(2)])])), 1, ConvergenceVerdict::ConvergesAbsolutely, SeriesTestKind::LimitComparison, Some(Expr::rat(1, 4));
+    tele_odd_progression: inv(Expr::mul(vec![Expr::add(vec![Expr::mul(vec![int(2), sym("n")]), int(-1)]), Expr::add(vec![Expr::mul(vec![int(2), sym("n")]), int(1)])])), 1, ConvergenceVerdict::ConvergesAbsolutely, SeriesTestKind::LimitComparison, Some(Expr::rat(1, 2));
     tele2_inf: inv(Expr::mul(vec![Expr::add(vec![sym("n"), int(1)]), Expr::add(vec![sym("n"), int(3)])])), 1, ConvergenceVerdict::ConvergesAbsolutely, SeriesTestKind::LimitComparison, Some(Expr::rat(5, 12));
     comp_shift: inv(Expr::pow(Expr::add(vec![Expr::mul(vec![int(2), sym("n")]), int(1)]), int(2))), 1, ConvergenceVerdict::ConvergesAbsolutely, SeriesTestKind::LimitComparison, None;
 }
@@ -193,6 +216,48 @@ power_cases! {
     pow_const: Expr::mul(vec![int(5), Expr::pow(sym("x"), sym("n"))]), 0, int(1), int(-1), false, int(1), false;
     pow_cube: Expr::mul(vec![Expr::pow(sym("x"), sym("n")), Expr::pow(sym("n"), int(-3))]), 1, int(1), int(-1), true, int(1), true;
     pow_const_half: Expr::mul(vec![Expr::rat(1, 2), Expr::pow(sym("x"), sym("n"))]), 0, int(1), int(-1), false, int(1), false;
+}
+
+#[test]
+fn consecutive_telescope_lower_pole_is_rejected() {
+    let body = inv(Expr::mul(vec![
+        sym("n"),
+        Expr::add(vec![sym("n"), int(1)]),
+        Expr::add(vec![sym("n"), int(2)]),
+    ]));
+    let problem = Expr::sum(body, var("n"), int(0), inf());
+    assert!(matches!(
+        solve(&problem, &Opts::new()),
+        Err(Unsupported::OutOfScope("series_undefined_term"))
+    ));
+}
+
+#[test]
+fn undefined_lower_term_is_rejected() {
+    let body = inv(Expr::mul(vec![
+        sym("k"),
+        Expr::add(vec![sym("k"), int(-1)]),
+    ]));
+    let problem = Expr::sum(body, var("k"), int(1), inf());
+    assert!(matches!(
+        solve(&problem, &Opts::new()),
+        Err(Unsupported::OutOfScope("series_undefined_term"))
+    ));
+    let pole = inv(Expr::pow(Expr::add(vec![sym("k"), int(-3)]), int(2)));
+    let problem = Expr::sum(pole, var("k"), int(1), inf());
+    assert!(matches!(
+        solve(&problem, &Opts::new()),
+        Err(Unsupported::OutOfScope("series_undefined_term"))
+    ));
+    let power = Expr::mul(vec![
+        Expr::pow(sym("x"), sym("k")),
+        inv(Expr::pow(sym("k"), int(2))),
+    ]);
+    let problem = Expr::sum(power, var("k"), int(0), inf());
+    assert!(matches!(
+        solve(&problem, &Opts::new()),
+        Err(Unsupported::OutOfScope("series_undefined_term"))
+    ));
 }
 
 #[test]
@@ -395,4 +460,39 @@ fn root_test_proves_rational_base_powers() {
         sym("k"),
     );
     assert!(solve(&ksum(inc_body, 1, inf()), &Opts::new()).is_err());
+}
+
+#[test]
+fn shifted_pseries_keeps_sum_unset() {
+    let problem = Expr::sum(Expr::pow(sym("n"), int(-2)), var("n"), int(2), inf());
+    let solution = solved(&problem, &Opts::new());
+    assert_eq!(
+        series_answer(&solution),
+        (
+            ConvergenceVerdict::ConvergesAbsolutely,
+            SeriesTestKind::PSeries
+        )
+    );
+    assert_eq!(series_sum(&solution), None);
+}
+
+#[test]
+fn arithmetico_geometric_from_zero_is_exact() {
+    let body = Expr::mul(vec![
+        Expr::pow(sym("n"), int(2)),
+        inv(Expr::pow(int(3), sym("n"))),
+    ]);
+    let problem = Expr::sum(body, var("n"), int(0), inf());
+    let solution = solved(&problem, &Opts::new());
+    assert_eq!(
+        series_answer(&solution),
+        (
+            ConvergenceVerdict::ConvergesAbsolutely,
+            SeriesTestKind::RatioTest
+        )
+    );
+    assert_eq!(
+        series_sum(&solution).map(|value| norm(&value)),
+        Some(norm(&Expr::rat(3, 2)))
+    );
 }

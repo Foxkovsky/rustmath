@@ -121,10 +121,10 @@ fn complex_polar_modulus_shows_squares_and_root() {
     assert!(chain.len() >= 4, "collapsed modulus chain: {chain:?}");
     assert_eq!(
         chain.last(),
-        Some(&Expr::func(
-            math_core::ast::FuncKind::Sqrt,
-            vec![Expr::int(18)]
-        ))
+        Some(&Expr::mul(vec![
+            Expr::int(3),
+            Expr::func(math_core::ast::FuncKind::Sqrt, vec![Expr::int(2)]),
+        ]))
     );
     assert!(contains(chain, "3^2"));
     assert!(contains(chain, "9 + 9"));

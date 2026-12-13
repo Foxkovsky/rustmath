@@ -1,7 +1,9 @@
 //! Exponential, logarithmic and absolute-value equation coverage for M2-09.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use math_core::ast::{Answer, BaseSet, Confidence, Expr, Obligation, Opts, Solution, Unsupported};
+use math_core::ast::{
+    Answer, BaseSet, Confidence, Constraint, Expr, Obligation, Opts, Solution, Unsupported,
+};
 use math_core::{parse_protocol, solve, to_expr, verify};
 
 fn expr(input: &str) -> Expr {
@@ -99,6 +101,12 @@ fn exp_ten_to_seven() {
 }
 
 #[test]
+fn exp_free_coefficient_log_power_equation() {
+    assert_roots("{exp({x*ln({2})})=8}", &[num(3)]);
+    assert_unsupported("{exp({x*ln({-2})})=8}", "mixed_transcendental_equation");
+}
+
+#[test]
 fn exp_negative_constant_has_no_solution() {
     assert_no_solution("{2^x=-1}");
 }
@@ -191,6 +199,11 @@ fn exp_four_to_negative_has_no_solution() {
 #[test]
 fn log_base_two_cubed() {
     assert_roots("{log({x},{2})=3}", &[num(8)]);
+}
+
+#[test]
+fn log_base_cubed_power() {
+    assert_roots("{log({x},{2^3})=2}", &[num(64)]);
 }
 
 #[test]
@@ -356,4 +369,31 @@ fn shifted_exp_negative_degree_and_mixed_log_equations() {
         );
         assert_eq!(roots(&sol).len(), 1, "{symbolic}");
     }
+}
+
+#[test]
+fn log_identity_over_positive_domain_is_proved() {
+    let solution = solve_ok("{ln({x^2})+ln({x})=3*ln({x})}");
+    let Answer::Identity(domain) = &solution.answer else {
+        panic!("expected an identity, got {:?}", solution.answer);
+    };
+    assert!(
+        domain
+            .constraints
+            .contains(&Constraint::positive(Expr::sym("x"))),
+        "{domain:?}"
+    );
+    assert_eq!(solution.domain, *domain);
+}
+
+#[test]
+fn log_non_identity_still_yields_roots() {
+    assert_roots("{ln({x^2})+ln({x})=2*ln({x})}", &[num(1)]);
+}
+
+#[test]
+fn log_fraction_simplification_stays_fail_closed() {
+    // Log-ratio cancellation needs a symbolic-fraction layer; refuse rather than guess.
+    let result = solve(&expr("{frac({ln({x^3})},{ln({x^2})})}"), &Opts::new());
+    assert!(result.is_err(), "must stay fail-closed: {result:?}");
 }

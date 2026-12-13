@@ -336,3 +336,121 @@ fn pi_multiple(expr: &Expr) -> Option<Rat> {
         _ => None,
     }
 }
+
+/// Drops roots where `cot(u)=0` (pole of `1/tan(u)`) or `tan(u)=0` (pole of `1/cot(u)`).
+pub(super) fn filter_reciprocal_poles(
+    form: TrigEqForm,
+    recip_args: &[(FuncKind, Expr)],
+    var: &SymbolId,
+) -> Option<TrigEqForm> {
+    if recip_args.is_empty() {
+        return Some(form);
+    }
+    let has_tan = recip_args.iter().any(|(k, _)| *k == FuncKind::Tan);
+    let has_cot = recip_args.iter().any(|(k, _)| *k == FuncKind::Cot);
+    let is_pole = |func: FuncKind, value: &crate::canon::surd::QuadSurd| -> bool {
+        value.is_zero()
+            && ((func == FuncKind::Cot && has_tan) || (func == FuncKind::Tan && has_cot))
+    };
+    match form {
+        TrigEqForm::Basic {
+            func, ref value, ..
+        } if is_pole(func, value) => Some(TrigEqForm::NoSolution),
+        TrigEqForm::FactoredProduct { k, b, branches } => {
+            let kept: Vec<_> = branches
+                .into_iter()
+                .filter(|(func, value)| !is_pole(*func, value))
+                .collect();
+            Some(if kept.is_empty() {
+                TrigEqForm::NoSolution
+            } else {
+                TrigEqForm::FactoredProduct {
+                    k,
+                    b,
+                    branches: kept,
+                }
+            })
+        }
+        TrigEqForm::Quadratic {
+            func,
+            k,
+            b,
+            a,
+            linear,
+            constant,
+            ..
+        } if constant.is_zero()
+            && ((func == FuncKind::Cot && has_tan) || (func == FuncKind::Tan && has_cot)) =>
+        {
+            Some(drop_quadratic_zero_branch(func, k, b, &a, &linear))
+        }
+        TrigEqForm::LinearFamilies { families } => {
+            filter_linear_family_poles(families, recip_args, var)
+        }
+        other => Some(other),
+    }
+}
+
+fn drop_quadratic_zero_branch(
+    func: FuncKind,
+    k: Rat,
+    b: Expr,
+    a: &Rat,
+    linear: &Rat,
+) -> TrigEqForm {
+    let Ok(root) = Rat::zero()
+        .checked_sub(linear)
+        .and_then(|n| n.checked_div(a))
+    else {
+        return TrigEqForm::NoSolution;
+    };
+    if root.is_zero() {
+        TrigEqForm::NoSolution
+    } else {
+        TrigEqForm::Basic {
+            func,
+            k,
+            b,
+            value: crate::canon::surd::QuadSurd::from_rat(&root),
+        }
+    }
+}
+
+fn filter_linear_family_poles(
+    families: Vec<(Expr, Expr)>,
+    recip_args: &[(FuncKind, Expr)],
+    var: &SymbolId,
+) -> Option<TrigEqForm> {
+    let mut kept = Vec::new();
+    for (base, period) in families {
+        let next = Expr::add(vec![base.clone(), period.clone()]);
+        let mut all_pole = false;
+        for (kind, arg) in recip_args {
+            let denom = if *kind == FuncKind::Tan {
+                FuncKind::Cos
+            } else {
+                FuncKind::Sin
+            };
+            let hit = |pt: &Expr| {
+                let u = super::ode::substitute(arg, var, pt);
+                canon(&Expr::func(denom, vec![u])).is_ok_and(|v| v == Expr::int(0))
+            };
+            let (h0, h1) = (hit(&base), hit(&next));
+            if h0 && h1 {
+                all_pole = true;
+                break;
+            }
+            if h0 || h1 {
+                return None;
+            }
+        }
+        if !all_pole {
+            kept.push((base, period));
+        }
+    }
+    Some(if kept.is_empty() {
+        TrigEqForm::NoSolution
+    } else {
+        TrigEqForm::LinearFamilies { families: kept }
+    })
+}
