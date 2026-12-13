@@ -1,8 +1,8 @@
 //! Projects verified `math-core` solutions into deterministic 2D [`PlotDataDto`] payloads.
 
 use math_core::ast::{
-    Answer, AsymptoteKind, Expr, ExtremumKind, FunctionAnalysis, MethodId, RelOp, Solution,
-    SymbolId,
+    Answer, AsymptoteKind, BaseSet, Expr, ExtremumKind, FunctionAnalysis, MethodId, RelOp,
+    Solution, SymbolId,
 };
 use math_core::num::fixed_eval;
 
@@ -30,6 +30,9 @@ pub(crate) fn build_plot(solution: &Solution, locale: LocaleDto) -> Option<PlotD
                 build_definite_area_plot(solution, locale)
             }
             MethodId::ComplexArith | MethodId::ComplexPolar | MethodId::ComplexPolyRoots => {
+                crate::plot_argand::build_complex_solution_plot(solution, locale)
+            }
+            _ if solution.domain.base_set == BaseSet::Complex => {
                 crate::plot_argand::build_complex_solution_plot(solution, locale)
             }
             _ => None,

@@ -1,0 +1,19 @@
+---
+source: crates/math-steps/tests/realworld_walkthroughs_m4_other.rs
+expression: rendered
+---
+problem: (1 + i)^4
+method: Complex arithmetic
+answer: -4
+domain: ℝ
+status: Symbolically proved
+step 0 [Transform]: Rewrite the complex power using smaller factors | (1 + i)^4 -> ((1 + i)^2)^2
+  text: Rewrite the complex power using smaller factors
+step 1 [Transform]: Expand the product of complex numbers term by term | ((1 + i)^2)^2 -> (1 + i + i + i^2)^2
+  text: Expand the product of complex numbers term by term
+step 2 [Transform]: Substitute Eq(i^2,Neg(1)) and combine like terms | (1 + i + i + i^2)^2 -> (2*i)^2
+  text: Substitute i^2 = -1 and combine like terms
+  calc: i^2 = Neg(1)
+step 3 [Conclusion]: Evaluate the complex expression in rectangular form | (2*i)^2 -> -4
+  text: Evaluate the complex expression in rectangular form
+  summary: Neg(4)

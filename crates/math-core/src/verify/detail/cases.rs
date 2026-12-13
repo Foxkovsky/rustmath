@@ -2,8 +2,8 @@
 use super::super::obligations::VerificationContext;
 use super::{DetailOutcome, eval, nonzero_scalar_multiple, residual_expr, residual_polynomial};
 use crate::ast::{
-    Answer, BranchConnector, CaseItem, CaseSplitKind, Confidence, Expr, Root, Step, SubProof,
-    VerifyFailure,
+    Answer, BaseSet, BranchConnector, CaseItem, CaseSplitKind, Confidence, Expr, Root, Step,
+    SubProof, VerifyFailure,
 };
 use std::collections::BTreeMap;
 /// Verifies every case item and the split-specific structural claims.
@@ -132,7 +132,7 @@ fn check_zero_product(
         ));
     }
     if let Some(Answer::RootSet { roots, .. }) = ctx.answer
-        && !roots_match(&proofs, multiplicities, roots)
+        && !roots_match(&proofs, multiplicities, roots, ctx.active_domain.base_set)
     {
         failures.push(VerifyFailure::InvalidStepDetail(
             "zero_product_roots_mismatch",
@@ -163,7 +163,12 @@ fn product_expr(factors: &[Expr], multiplicities: &[u8]) -> Expr {
             .collect(),
     )
 }
-fn roots_match(proofs: &[&SubProof], multiplicities: &[u8], expected: &[Root]) -> bool {
+fn roots_match(
+    proofs: &[&SubProof],
+    multiplicities: &[u8],
+    expected: &[Root],
+    base_set: BaseSet,
+) -> bool {
     let mut actual = Vec::new();
     for (proof, multiplicity) in proofs.iter().zip(multiplicities) {
         let Some(roots) = branch_roots(&proof.answer) else {
@@ -179,7 +184,7 @@ fn roots_match(proofs: &[&SubProof], multiplicities: &[u8], expected: &[Root]) -
             });
         }
     }
-    multiset_matches(&actual, expected)
+    multiset_matches(&actual, expected, base_set)
 }
 fn branch_roots(answer: &Answer) -> Option<Vec<Root>> {
     match answer {
@@ -191,7 +196,7 @@ fn branch_roots(answer: &Answer) -> Option<Vec<Root>> {
         _ => None,
     }
 }
-fn multiset_matches(actual: &[Root], expected: &[Root]) -> bool {
+fn multiset_matches(actual: &[Root], expected: &[Root], base_set: BaseSet) -> bool {
     if actual.len() != expected.len() {
         return false;
     }
@@ -203,7 +208,12 @@ fn multiset_matches(actual: &[Root], expected: &[Root]) -> bool {
             .position(|(index, candidate)| {
                 !used[index]
                     && root.multiplicity == candidate.multiplicity
-                    && eval::equivalent(&root.expr, &candidate.expr)
+                    && (eval::equivalent(&root.expr, &candidate.expr)
+                        || (base_set == BaseSet::Complex
+                            && super::super::complex_verify_core::equivalent(
+                                &root.expr,
+                                &candidate.expr,
+                            )))
             })
             .is_some_and(|index| {
                 used[index] = true;

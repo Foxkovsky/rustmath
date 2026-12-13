@@ -133,11 +133,7 @@ fn complex_polar_modulus_shows_squares_and_root() {
 #[test]
 fn complex_product_shows_imaginary_square() {
     let solution = solved("{(1+2*imag({}))*(3-imag({}))}", &Opts::new());
-    let step = solution
-        .steps
-        .iter()
-        .find(|step| step.rule.as_str() == "complex_arith_eval")
-        .expect("complex step");
+    let step = step_by_rule(&solution, "complex_substitute_i_sq");
     let square = Expr::pow(Expr::constant(MathConst::I), Expr::int(2));
     assert!(
         lines(step)
@@ -145,6 +141,56 @@ fn complex_product_shows_imaginary_square() {
             .any(|line| line.chain.first() == Some(&square)),
         "missing i^2 chain on {}",
         step.rule
+    );
+}
+
+#[test]
+fn complex_quadratic_has_textbook_steps_and_completing_square_alternative() {
+    let opts = Opts::new().with_allow_complex(true);
+    let general = solved("{x^2+2*x=-5}", &opts);
+    assert!(
+        general
+            .steps
+            .iter()
+            .any(|s| s.rule.as_str() == "quad_identify_coeffs")
+    );
+    assert!(
+        general
+            .steps
+            .iter()
+            .any(|s| s.rule.as_str() == "quad_discriminant_complex")
+    );
+    let formula = step_by_rule(&general, "complex_quad_formula");
+    assert_eq!(lines(formula).len(), 3);
+    assert!(
+        general
+            .alternatives
+            .iter()
+            .any(|alt| alt.method == MethodId::QuadraticCompletingSquare),
+        "expected completing-the-square alternative in C"
+    );
+
+    let pure = solved("{x^2+4=0}", &opts);
+    assert!(
+        pure.steps
+            .iter()
+            .any(|s| s.rule.as_str() == "move_const_right")
+    );
+    let pure_sqrt = step_by_rule(&pure, "complex_quad_pure_sqrt");
+    assert_eq!(lines(pure_sqrt).len(), 3);
+
+    let power = solved("{(1+imag({}))^4}", &Opts::new());
+    assert!(
+        power
+            .steps
+            .iter()
+            .any(|s| s.rule.as_str() == "complex_power_split")
+    );
+    assert!(
+        power
+            .steps
+            .iter()
+            .any(|s| s.rule.as_str() == "complex_substitute_i_sq")
     );
 }
 

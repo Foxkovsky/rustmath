@@ -4,12 +4,45 @@ expression: rendered
 ---
 problem: x^2 + 2x = -5
 method: Complex polynomial roots
-answer: -1 - 2*i, 2*i - 1
+answer: -1 - 2*i, -1 + 2*i
 domain: ℂ
 status: Symbolically proved
-step 0 [Transform]: Find the complex roots of the polynomial | x^2 + 2x = -5 -> x^2 + 2x + 5 = 0
-  text: Find the complex roots of the polynomial
-  calc: Neg(16)
-step 1 [Conclusion]: Find the complex roots of the polynomial | x^2 + 2x + 5 = 0 -> x^2 + 2x + 5 = 0
-  text: Find the complex roots of the polynomial
+step 0 [Transform]: Move all terms to the left side | x^2 + 2x = -5 -> x^2 + 2x + 5 = 0
+  text: Move all terms to the left side
+step 1 [Conclusion]: Identify the coefficients a, b and c | x^2 + 2x + 5 = 0 -> x^2 + 2x + 5 = 0
+  text: Identify the coefficients a, b and c
+  summary: Eq(a,1), Eq(b,2), Eq(c,5)
+  calc: a = 1
+  calc: b = 2
+  calc: c = 5
+step 2 [Conclusion]: Compute the discriminant | x^2 + 2x + 5 = 0 -> x^2 + 2x + 5 = 0
+  text: Compute the discriminant
+  summary: Lt(Eq(D,Neg(16)),0) (2 roots in ℂ)
+  calc: D = b^2+Neg(4*a*c) = 2^2+Neg(4*5) = 4+Neg(4*5) = 4+Neg(20) = Neg(16)
+step 3 [Conclusion]: Apply the quadratic formula over the complex numbers | x^2 + 2x + 5 = 0 -> x^2 + 2x + 5 = 0
+  text: Apply the quadratic formula over the complex numbers
   summary: Neg(1)+Neg(2*i), Neg(1)+2*i
+  calc: sqrt(D) = sqrt(Neg(16)) = 4*i
+  calc: x_1 = Neg(b)+sqrt(D)/2*a = sqrt(Neg(16))+Neg(2)/2 = Neg(2)+4*i/2 = Neg(1)+2*i
+  calc: x_2 = Neg(b)+Neg(sqrt(D))/2*a = Neg(2)+Neg(sqrt(Neg(16)))/2 = Neg(2)+Neg(4*i)/2 = Neg(1)+Neg(2*i)
+
+alternative: Completing the square
+answer: -1 - 2*i, -1 + 2*i
+step 0 [Transform]: Move all terms to the left side | x^2 + 2x = -5 -> x^2 + 2x + 5 = 0
+  text: Move all terms to the left side
+step 1 [Transform]: Complete the square in the monic quadratic | x^2 + 2x + 5 = 0 -> (x + 1)^2 = -4
+  text: Complete the square in the monic quadratic
+  calc: 1^2 = 1
+  step 0 [Transform]: Move 5 to the right side, changing its sign | x^2 + 2x + 5 = 0 -> x^2 + 2x = -5
+    text: Move 5 to the right side, changing its sign
+  step 1 [Transform]: Add the square of half the linear coefficient to both sides | x^2 + 2x = -5 -> x^2 + 2x + 1 = 1 - 5
+    text: Add the square of half the linear coefficient to both sides
+  calc: 1^2 = 1
+  step 2 [Transform]: Rewrite the left-hand side as the square of a binomial | x^2 + 2x + 1 = 1 - 5 -> (x + 1)^2 = -4
+    text: Rewrite the left-hand side as the square of a binomial
+step 2 [Conclusion]: Take the complex square root of both sides and solve for the variable | (x + 1)^2 = -4 -> (x + 1)^2 = -4
+  text: Take the complex square root of both sides and solve for the variable
+  summary: Neg(1)+Neg(2*i), Neg(1)+2*i
+  calc: sqrt(Neg(4)) = i*sqrt(4) = 2*i
+  calc: x_1 = sqrt(Neg(4))+Neg(1) = Neg(1)+2*i
+  calc: x_2 = Neg(1)+Neg(sqrt(Neg(4))) = Neg(1)+Neg(2*i)

@@ -453,3 +453,24 @@ fn rejects_constant_undefined_summand_in_telescoping_sum() {
     );
     assert!(verify_step(&s_ctx, &s_step, 0).failure.is_some());
 }
+
+#[test]
+fn complex_completing_square_rejects_ineq_and_forged_zero_product_roots() {
+    let opts = Opts::new()
+        .with_allow_complex(true)
+        .with_method(math_core::MethodId::QuadraticCompletingSquare);
+    assert!(solve(&parse_solve("{x^2+1>0}"), &opts).is_err());
+    let sys = Expr::System(vec![parse_solve("{x+y=1}"), parse_solve("{x-y=1}")]);
+    assert!(solve(&sys, &opts).is_err());
+
+    let mut sol = solve(
+        &parse_solve("{x^3-1=0}"),
+        &Opts::new().with_allow_complex(true),
+    )
+    .unwrap();
+    assert!(verify(&sol).passed());
+    if let Answer::RootSet { roots, .. } = &mut sol.answer {
+        roots[0].expr = Expr::int(42);
+    }
+    assert!(!verify(&sol).passed());
+}

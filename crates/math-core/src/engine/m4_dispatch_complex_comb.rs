@@ -16,7 +16,17 @@ const EXPAND: &[PhaseId] = &[PhaseId::BinomialExpand, PhaseId::VerifyAnswer];
 pub(crate) fn candidate_methods(kind: &ProblemKind) -> Option<Vec<MethodId>> {
     match kind {
         ProblemKind::M4Direct(method) => Some(vec![*method]),
-        ProblemKind::ComplexPolyRoots { .. } => Some(vec![MethodId::ComplexPolyRoots]),
+        ProblemKind::ComplexPolyRoots {
+            quad_completable: true,
+            ..
+        } => Some(vec![
+            MethodId::ComplexPolyRoots,
+            MethodId::QuadraticCompletingSquare,
+        ]),
+        ProblemKind::ComplexPolyRoots {
+            quad_completable: false,
+            ..
+        } => Some(vec![MethodId::ComplexPolyRoots]),
         _ => None,
     }
 }

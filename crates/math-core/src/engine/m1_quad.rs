@@ -46,6 +46,7 @@ pub(crate) fn phase(
     current: &Expr,
     problem: &Expr,
     target: Option<&SymbolId>,
+    allow_complex: bool,
 ) -> Result<Option<KernelOutcome>, Unsupported> {
     let Some(var) = target else {
         return Ok(None);
@@ -88,7 +89,7 @@ pub(crate) fn phase(
             m1_quad_forms::complete(current, var, &a, &b, &c)
         }
         PhaseId::SolveLinearFactors if method == MethodId::QuadraticCompletingSquare => {
-            m1_quad_forms::complete_solve(current, problem, var, &a, &b, &c)
+            m1_quad_forms::complete_solve(current, problem, var, &a, &b, &c, allow_complex)
         }
         _ => Ok(None),
     }

@@ -4,13 +4,14 @@ expression: rendered
 ---
 problem: (1 + 2*i)(3 + 4*i)
 method: Complex arithmetic
-answer: 10*i - 5
+answer: -5 + 10*i
 domain: ℝ
 status: Symbolically proved
-step 0 [Conclusion]: Evaluate the complex expression in rectangular form | (1 + 2*i)(3 + 4*i) -> 3 + (4 + 2*3)*i - 2*4
-  text: Evaluate the complex expression in rectangular form
-  summary: 3+Neg(2*4)+i*(4+2*3)
+step 0 [Transform]: Expand the product of complex numbers term by term | (1 + 2*i)(3 + 4*i) -> 3 + 4*i + 6*i + 8*i^2
+  text: Expand the product of complex numbers term by term
+step 1 [Transform]: Substitute Eq(i^2,Neg(1)) and combine like terms | 3 + 4*i + 6*i + 8*i^2 -> 3 - 8 + (4 + 6)*i
+  text: Substitute i^2 = -1 and combine like terms
   calc: i^2 = Neg(1)
-step 1 [Conclusion]: Evaluate the complex expression in rectangular form | 3 + (4 + 2*3)*i - 2*4 -> 10*i - 5
+step 2 [Conclusion]: Evaluate the complex expression in rectangular form | 3 - 8 + (4 + 6)*i -> -5 + 10*i
   text: Evaluate the complex expression in rectangular form
   summary: Neg(5)+10*i

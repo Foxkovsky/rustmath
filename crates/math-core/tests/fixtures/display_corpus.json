@@ -1474,7 +1474,7 @@
       "id": "complex_03",
       "category": "complex",
       "input": "{-2+3*imag({})}",
-      "display": "3*i - 2",
+      "display": "-2 + 3*i",
       "roundtrip": false
     },
     {

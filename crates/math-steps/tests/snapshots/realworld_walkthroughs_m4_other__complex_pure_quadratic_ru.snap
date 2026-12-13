@@ -1,0 +1,17 @@
+---
+source: crates/math-steps/tests/realworld_walkthroughs_m4_other.rs
+expression: rendered
+---
+problem: x^2 + 4 = 0
+method: Комплексные корни многочлена
+answer: -2*i, 2*i
+domain: ℂ
+status: Символически доказано
+step 0 [Transform]: Перенесём 4 в правую часть с противоположным знаком | x^2 + 4 = 0 -> x^2 = -4
+  text: Перенесём 4 в правую часть с противоположным знаком
+step 1 [Conclusion]: Извлечём комплексный квадратный корень из обеих частей | x^2 = -4 -> x^2 = -4
+  text: Извлечём комплексный квадратный корень из обеих частей
+  summary: Neg(2*i), 2*i
+  calc: sqrt(Neg(4)) = i*sqrt(4) = 2*i
+  calc: x_1 = sqrt(Neg(4)) = 2*i
+  calc: x_2 = Neg(sqrt(Neg(4))) = Neg(2*i)

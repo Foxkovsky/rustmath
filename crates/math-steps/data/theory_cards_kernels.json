@@ -214,10 +214,294 @@
       "ru": "Вынесение наибольшего полного квадрата из-под знака корня приводит радикалы к простейшему виду и позволяет складывать подобные корни."
     }
   },
+  "complex_expand_quotient": {
+    "example": {
+      "after": "{frac({1+2*imag({})+imag({})^2},{1^2+1^2})}",
+      "before": "{frac({(1+imag({}))*(1+imag({}))},{(1-imag({}))*(1+imag({}))})}"
+    },
+    "formula": "(c + d*i)(c - d*i) = c^2 + d^2",
+    "formula_spans_en": [
+      {
+        "k": "math",
+        "proto": "{(c+d*imag({}))*(c-d*imag({}))=c^2+d^2}"
+      }
+    ],
+    "formula_spans_ru": [
+      {
+        "k": "math",
+        "proto": "{(c+d*imag({}))*(c-d*imag({}))=c^2+d^2}"
+      }
+    ],
+    "text": {
+      "en": "The product of a complex number with its conjugate equals the sum of squares of its real and imaginary parts, while the numerator expands by FOIL.",
+      "ru": "Произведение комплексного числа на сопряжённое равно сумме квадратов его действительной и мнимой частей, а числитель раскрывается почленно."
+    }
+  },
+  "complex_foil_expand": {
+    "example": {
+      "after": "{3+imag({})+6*imag({})+2*imag({})^2}",
+      "before": "{(1+2*imag({}))*(3+imag({}))}"
+    },
+    "formula": "(a + b*i)(c + d*i) = a*c + a*d*i + b*c*i + b*d*i^2",
+    "formula_spans_en": [
+      {
+        "k": "math",
+        "proto": "{(a+b*imag({}))*(c+d*imag({}))=a*c+a*d*imag({})+b*c*imag({})+b*d*imag({})^2}"
+      }
+    ],
+    "formula_spans_ru": [
+      {
+        "k": "math",
+        "proto": "{(a+b*imag({}))*(c+d*imag({}))=a*c+a*d*imag({})+b*c*imag({})+b*d*imag({})^2}"
+      }
+    ],
+    "text": {
+      "en": "Multiply each term of the first complex number by each term of the second using the distributive law before replacing the squared imaginary unit with minus one.",
+      "ru": "Умножим каждое слагаемое первого комплексного числа на каждое слагаемое второго по распределительному закону, прежде чем заменять квадрат мнимой единицы на минус единицу."
+    }
+  },
+  "complex_group_parts": {
+    "example": {
+      "after": "{(1+3)+(2+4)*imag({})}",
+      "before": "{(1+2*imag({}))+(3+4*imag({}))}"
+    },
+    "formula": "(a + b*i) + (c + d*i) = (a + c) + (b + d)*i",
+    "formula_spans_en": [
+      {
+        "k": "math",
+        "proto": "{(a+b*imag({}))+(c+d*imag({}))=(a+c)+(b+d)*imag({})}"
+      }
+    ],
+    "formula_spans_ru": [
+      {
+        "k": "math",
+        "proto": "{(a+b*imag({}))+(c+d*imag({}))=(a+c)+(b+d)*imag({})}"
+      }
+    ],
+    "text": {
+      "en": "Complex addition combines real parts with real parts and imaginary parts with imaginary parts independently.",
+      "ru": "При сложении комплексных чисел действительные и мнимые части складываются отдельно."
+    }
+  },
+  "complex_mul_conjugate": {
+    "example": {
+      "after": "{frac({(1+imag({}))*(1+imag({}))},{(1-imag({}))*(1+imag({}))})}",
+      "before": "{frac({1+imag({})},{1-imag({})})}"
+    },
+    "formula": "(a + b*i)/(c + d*i) = ((a + b*i)(c - d*i))/((c + d*i)(c - d*i))",
+    "formula_spans_en": [
+      {
+        "k": "math",
+        "proto": "{frac({a+b*imag({})},{c+d*imag({})})=frac({(a+b*imag({}))*(c-d*imag({}))},{(c+d*imag({}))*(c-d*imag({}))})}"
+      }
+    ],
+    "formula_spans_ru": [
+      {
+        "k": "math",
+        "proto": "{frac({a+b*imag({})},{c+d*imag({})})=frac({(a+b*imag({}))*(c-d*imag({}))},{(c+d*imag({}))*(c-d*imag({}))})}"
+      }
+    ],
+    "text": {
+      "en": "Multiplying numerator and denominator by the complex conjugate of the denominator leaves the value unchanged while making the denominator real.",
+      "ru": "Умножение числителя и знаменателя на комплексно-сопряжённое знаменателя не меняет дробь, но делает знаменатель действительным числом."
+    }
+  },
+  "complex_poly_factor": {
+    "example": {
+      "after": "{(x-1)*(x^2+x+1)=0}",
+      "before": "{x^3-1=0}"
+    },
+    "formula": "P(x) = Q_1(x)*Q_2(x) = 0",
+    "formula_spans_en": [
+      {
+        "k": "math",
+        "proto": "{function({P},{x})=function({Q},{x})*function({R},{x})=0}"
+      }
+    ],
+    "formula_spans_ru": [
+      {
+        "k": "math",
+        "proto": "{function({P},{x})=function({Q},{x})*function({R},{x})=0}"
+      }
+    ],
+    "text": {
+      "en": "Factoring a higher-degree polynomial into linear and quadratic factors over the rationals lets us solve each factor separately over the complex numbers.",
+      "ru": "Разложение многочлена старшей степени на линейные и квадратичные множители позволяет решить каждый множитель отдельно в комплексных числах."
+    }
+  },
+  "complex_power_split": {
+    "example": {
+      "after": "{((1+imag({}))^2)^2}",
+      "before": "{(1+imag({}))^4}"
+    },
+    "formula": "z^(2*k) = (z^2)^k",
+    "formula_spans_en": [
+      {
+        "k": "math",
+        "proto": "{z^(2*k)=(z^2)^k}"
+      }
+    ],
+    "formula_spans_ru": [
+      {
+        "k": "math",
+        "proto": "{z^(2*k)=(z^2)^k}"
+      }
+    ],
+    "text": {
+      "en": "Factoring a higher integer exponent into repeated squares or smaller powers reduces complex exponentiation to simple multiplications.",
+      "ru": "Разбиение высокой целой степени на последовательные квадраты или меньшие множители сводит возведение в степень к простым умножениям."
+    }
+  },
+  "complex_quad_formula": {
+    "example": {
+      "after": null,
+      "before": "{x^2+2*x+5=0}",
+      "opts": {
+        "allow_complex": true
+      }
+    },
+    "formula": "x = (-b +- sqrt(D)) / (2*a) = (-b +- i*sqrt(|D|)) / (2*a)",
+    "formula_spans_en": [
+      {
+        "k": "math",
+        "proto": "{x=frac({-b+root2({D})},{2*a})}"
+      },
+      {
+        "k": "text",
+        "text": ", "
+      },
+      {
+        "k": "math",
+        "proto": "{x=frac({-b-root2({D})},{2*a})}"
+      }
+    ],
+    "formula_spans_ru": [
+      {
+        "k": "math",
+        "proto": "{x=frac({-b+root2({D})},{2*a})}"
+      },
+      {
+        "k": "text",
+        "text": ", "
+      },
+      {
+        "k": "math",
+        "proto": "{x=frac({-b-root2({D})},{2*a})}"
+      }
+    ],
+    "text": {
+      "en": "Substitute the coefficients and the imaginary square root of the discriminant into the quadratic formula, then simplify both roots into standard rectangular form.",
+      "ru": "Подставим коэффициенты и комплексный корень из дискриминанта в формулу корней квадратного уравнения, затем упростим оба корня к алгебраической форме."
+    }
+  },
+  "complex_quad_pure_sqrt": {
+    "example": {
+      "after": null,
+      "before": "{x^2+4=0}",
+      "opts": {
+        "allow_complex": true
+      }
+    },
+    "formula": "x^2 = -k => x = +-i*sqrt(k)",
+    "formula_spans_en": [
+      {
+        "k": "math",
+        "proto": "{x^2=-k}"
+      },
+      {
+        "k": "text",
+        "text": " ⇒ "
+      },
+      {
+        "k": "math",
+        "proto": "{x=root2({k})*imag({})}"
+      },
+      {
+        "k": "text",
+        "text": ", "
+      },
+      {
+        "k": "math",
+        "proto": "{x=-root2({k})*imag({})}"
+      }
+    ],
+    "formula_spans_ru": [
+      {
+        "k": "math",
+        "proto": "{x^2=-k}"
+      },
+      {
+        "k": "text",
+        "text": " ⇒ "
+      },
+      {
+        "k": "math",
+        "proto": "{x=root2({k})*imag({})}"
+      },
+      {
+        "k": "text",
+        "text": ", "
+      },
+      {
+        "k": "math",
+        "proto": "{x=-root2({k})*imag({})}"
+      }
+    ],
+    "text": {
+      "en": "Over the complex numbers, the square root of a negative real number -k (with k > 0) is ±i·√k, giving two purely imaginary conjugate roots.",
+      "ru": "В комплексных числах квадратный корень из отрицательного числа -k (при k > 0) равен ±i·√k, что даёт два чисто мнимых сопряжённых корня."
+    }
+  },
+  "complex_simplify_quotient": {
+    "example": {
+      "after": "{-1+2*imag({})}",
+      "before": "{frac({-5+10*imag({})},{5})}"
+    },
+    "formula": "(u + v*i)/k = u/k + (v/k)*i",
+    "formula_spans_en": [
+      {
+        "k": "math",
+        "proto": "{frac({u+v*imag({})},{k})=frac({u},{k})+frac({v},{k})*imag({})}"
+      }
+    ],
+    "formula_spans_ru": [
+      {
+        "k": "math",
+        "proto": "{frac({u+v*imag({})},{k})=frac({u},{k})+frac({v},{k})*imag({})}"
+      }
+    ],
+    "text": {
+      "en": "Once the denominator is a nonzero real number, divide the real and imaginary parts of the numerator separately to write a + bi.",
+      "ru": "Когда знаменатель стал ненулевым действительным числом, разделим на него действительную и мнимую части числителя по отдельности, получив форму a + bi."
+    }
+  },
+  "complex_substitute_i_sq": {
+    "example": {
+      "after": "{1+7*imag({})}",
+      "before": "{3+7*imag({})+2*imag({})^2}"
+    },
+    "formula": "i^2 = -1",
+    "formula_spans_en": [
+      {
+        "k": "math",
+        "proto": "{imag({})^2=-1}"
+      }
+    ],
+    "formula_spans_ru": [
+      {
+        "k": "math",
+        "proto": "{imag({})^2=-1}"
+      }
+    ],
+    "text": {
+      "en": "By definition of the imaginary unit, the square of i equals minus one, turning the squared imaginary term into a real number that combines with the real part.",
+      "ru": "По определению мнимой единицы квадрат i равен минус единице, поэтому соответствующее слагаемое становится действительным и объединяется с действительной частью."
+    }
+  },
   "deriv_chain": {
     "example": {
-      "before": "{derivation_diff({x},{sin({x^2})})}",
-      "after": "{2*x*cos({x^2})}"
+      "after": "{2*x*cos({x^2})}",
+      "before": "{derivation_diff({x},{sin({x^2})})}"
     },
     "formula": "d/dx f(g(x)) = f'(g(x)) * g'(x)",
     "formula_spans_en": [
@@ -239,8 +523,8 @@
   },
   "deriv_product": {
     "example": {
-      "before": "{derivation_diff({x},{x*sin({x})})}",
-      "after": "{sin({x})+x*cos({x})}"
+      "after": "{sin({x})+x*cos({x})}",
+      "before": "{derivation_diff({x},{x*sin({x})})}"
     },
     "formula": "d/dx (u * v) = u * dv/dx + v * du/dx",
     "formula_spans_en": [
@@ -262,8 +546,8 @@
   },
   "deriv_quotient": {
     "example": {
-      "before": "{derivation_diff({x},{frac({x},{x+1})})}",
-      "after": "{frac({1},{(x+1)^2})}"
+      "after": "{frac({1},{(x+1)^2})}",
+      "before": "{derivation_diff({x},{frac({x},{x+1})})}"
     },
     "formula": "d/dx (u / v) = (u' * v - u * v') / v^2",
     "formula_spans_en": [
@@ -285,8 +569,8 @@
   },
   "deriv_sum": {
     "example": {
-      "before": "{derivation_diff({x},{x^2+sin({x})})}",
-      "after": "{2*x+cos({x})}"
+      "after": "{2*x+cos({x})}",
+      "before": "{derivation_diff({x},{x^2+sin({x})})}"
     },
     "formula": "d/dx (u + v) = du/dx + dv/dx",
     "formula_spans_en": [
@@ -308,8 +592,8 @@
   },
   "deriv_table": {
     "example": {
-      "before": "{derivation_diff({x},{x^3})}",
-      "after": "{3*x^2}"
+      "after": "{3*x^2}",
+      "before": "{derivation_diff({x},{x^3})}"
     },
     "formula": "d/dx (x^n) = n * x^(n - 1)",
     "formula_spans_en": [
@@ -3195,8 +3479,8 @@
   },
   "limit_infinity": {
     "example": {
-      "before": "{lim({inf},{frac({2*x+1},{x})})}",
-      "after": "{2}"
+      "after": "{2}",
+      "before": "{lim({inf},{frac({2*x+1},{x})})}"
     },
     "formula": "lim_{x -> inf} (1 / x^k) = 0 (k > 0)",
     "formula_spans_en": [
@@ -3242,8 +3526,8 @@
   },
   "limit_one_sided": {
     "example": {
-      "before": "{lim_right({0},{frac({1},{x})})}",
-      "after": "{inf}"
+      "after": "{inf}",
+      "before": "{lim_right({0},{frac({1},{x})})}"
     },
     "formula": "c / 0^+ = +inf (c > 0)",
     "formula_spans_en": [
@@ -3608,6 +3892,153 @@
     "text": {
       "en": "Exponent, radical, and logarithm laws cancel inverse operations and combine matching bases into an exact simplified form.",
       "ru": "Законы степеней, корней и логарифмов сокращают взаимно обратные операции и объединяют одинаковые основания в точный упрощённый вид."
+    }
+  },
+  "quad_complete_add_half_sq": {
+    "example": {
+      "after": "{x^2+2*x+1=-5+1}",
+      "before": "{x^2+2*x=-5}"
+    },
+    "formula": "x^2 + p*x + (p/2)^2 = c + (p/2)^2",
+    "formula_spans_en": [
+      {
+        "k": "math",
+        "proto": "{x^2+p*x+(frac({p},{2}))^2=c+(frac({p},{2}))^2}"
+      }
+    ],
+    "formula_spans_ru": [
+      {
+        "k": "math",
+        "proto": "{x^2+p*x+(frac({p},{2}))^2=c+(frac({p},{2}))^2}"
+      }
+    ],
+    "text": {
+      "en": "Adding the square of half the linear coefficient to both sides preserves equality and completes the left-hand side into a perfect square trinomial.",
+      "ru": "Прибавление квадрата половины коэффициента при переменной к обеим частям сохраняет равенство и дополняет левую часть до полного квадрата."
+    }
+  },
+  "quad_complete_factor_square": {
+    "example": {
+      "after": "{(x+1)^2=-4}",
+      "before": "{x^2+2*x+1=-4}"
+    },
+    "formula": "x^2 + 2*a*x + a^2 = (x + a)^2",
+    "formula_spans_en": [
+      {
+        "k": "math",
+        "proto": "{x^2+2*a*x+a^2=(x+a)^2}"
+      }
+    ],
+    "formula_spans_ru": [
+      {
+        "k": "math",
+        "proto": "{x^2+2*a*x+a^2=(x+a)^2}"
+      }
+    ],
+    "text": {
+      "en": "The completed perfect-square trinomial on the left-hand side collapses directly into the square of a binomial.",
+      "ru": "Полученный полный квадрат в левой части сворачивается непосредственно в квадрат двучлена."
+    }
+  },
+  "quad_complete_square_complex": {
+    "example": {
+      "after": null,
+      "before": "{x^2+2*x+5=0}",
+      "opts": {
+        "allow_complex": true,
+        "method": "quadratic_completing_square"
+      }
+    },
+    "formula": "(x + p)^2 = -k => x = -p +- i*sqrt(k)",
+    "formula_spans_en": [
+      {
+        "k": "math",
+        "proto": "{(x+p)^2=-k}"
+      },
+      {
+        "k": "text",
+        "text": " ⇒ "
+      },
+      {
+        "k": "math",
+        "proto": "{x=-p+root2({k})*imag({})}"
+      },
+      {
+        "k": "text",
+        "text": ", "
+      },
+      {
+        "k": "math",
+        "proto": "{x=-p-root2({k})*imag({})}"
+      }
+    ],
+    "formula_spans_ru": [
+      {
+        "k": "math",
+        "proto": "{(x+p)^2=-k}"
+      },
+      {
+        "k": "text",
+        "text": " ⇒ "
+      },
+      {
+        "k": "math",
+        "proto": "{x=-p+root2({k})*imag({})}"
+      },
+      {
+        "k": "text",
+        "text": ", "
+      },
+      {
+        "k": "math",
+        "proto": "{x=-p-root2({k})*imag({})}"
+      }
+    ],
+    "text": {
+      "en": "Taking the complex square root of both sides yields two conjugate imaginary values, and isolating the variable gives both roots in rectangular form.",
+      "ru": "Извлечение комплексного квадратного корня из обеих частей даёт два сопряжённых мнимых значения, после чего перенос свободного члена даёт оба корня в алгебраической форме."
+    }
+  },
+  "quad_discriminant_complex": {
+    "example": {
+      "after": null,
+      "before": "{x^2+2*x+5=0}",
+      "opts": {
+        "allow_complex": true
+      }
+    },
+    "formula": "D = b^2 - 4*a*c < 0 => 2 complex conjugate roots",
+    "formula_spans_en": [
+      {
+        "k": "math",
+        "proto": "{D=b^2-4*a*c}"
+      },
+      {
+        "k": "text",
+        "text": ", "
+      },
+      {
+        "k": "math",
+        "proto": "{D<0}"
+      }
+    ],
+    "formula_spans_ru": [
+      {
+        "k": "math",
+        "proto": "{D=b^2-4*a*c}"
+      },
+      {
+        "k": "text",
+        "text": ", "
+      },
+      {
+        "k": "math",
+        "proto": "{D<0}"
+      }
+    ],
+    "text": {
+      "en": "When the discriminant is negative, the quadratic has no real roots, but over the complex numbers it has two conjugate complex roots with an imaginary square root.",
+      "ru": "Когда дискриминант отрицателен, действительных корней нет, но в комплексных числах уравнение имеет два сопряжённых комплексных корня."
     }
   },
   "quad_factor_common": {

@@ -289,11 +289,17 @@ fn calculation_summary(
     lines: &[math_core::CalcLine],
     locale: Locale,
 ) -> Vec<TextSpan> {
-    if step.rule.as_str() == "quad_discriminant"
-        && let Some(line) = lines.first()
+    if matches!(
+        step.rule.as_str(),
+        "quad_discriminant" | "quad_discriminant_complex"
+    ) && let Some(line) = lines.first()
         && line.lhs.is_some()
         && let Some(value) = line.chain.last()
-        && let Some(spans) = discriminant_summary(value, locale)
+        && let Some(spans) = discriminant_summary(
+            value,
+            step.rule.as_str() == "quad_discriminant_complex",
+            locale,
+        )
     {
         return spans;
     }
@@ -311,7 +317,7 @@ fn calculation_summary(
     spans
 }
 
-fn discriminant_summary(value: &Expr, locale: Locale) -> Option<Vec<TextSpan>> {
+fn discriminant_summary(value: &Expr, complex: bool, locale: Locale) -> Option<Vec<TextSpan>> {
     let sign = constant_sign(value)?;
     let d_eq = expr_to_display(&Expr::rel(
         RelOp::Eq,
@@ -319,45 +325,42 @@ fn discriminant_summary(value: &Expr, locale: Locale) -> Option<Vec<TextSpan>> {
         value.clone(),
     ));
     let zero = DisplayNode::atom(AtomKind::Number, "0");
-    let mut spans = Vec::new();
-    match sign {
-        Ordering::Greater => {
-            spans.push(TextSpan::math(DisplayNode::new(DisplayNodeKind::Rel {
-                op: RelOpDto::Gt,
-                left: Box::new(d_eq),
-                right: Box::new(zero),
-            })));
-            spans.push(TextSpan::text(localized(
-                locale,
-                " (2 roots in ",
-                " (2 корня в ",
-            )));
-            spans.push(TextSpan::math(DisplayNode::atom(AtomKind::Const, "ℝ")));
-            spans.push(TextSpan::text(")"));
-        }
-        Ordering::Equal => {
-            spans.push(TextSpan::math(d_eq));
-            spans.push(TextSpan::text(localized(
+    let rel = |op| {
+        DisplayNode::new(DisplayNodeKind::Rel {
+            op,
+            left: Box::new(d_eq.clone()),
+            right: Box::new(zero.clone()),
+        })
+    };
+    let sym = |s| TextSpan::math(DisplayNode::atom(AtomKind::Const, s));
+    let spans = match sign {
+        Ordering::Greater => vec![
+            TextSpan::math(rel(RelOpDto::Gt)),
+            TextSpan::text(localized(locale, " (2 roots in ", " (2 корня в ")),
+            sym("ℝ"),
+            TextSpan::text(")"),
+        ],
+        Ordering::Equal => vec![
+            TextSpan::math(d_eq),
+            TextSpan::text(localized(
                 locale,
                 " (1 repeated root)",
                 " (1 кратный корень)",
-            )));
-        }
-        Ordering::Less => {
-            spans.push(TextSpan::math(DisplayNode::new(DisplayNodeKind::Rel {
-                op: RelOpDto::Lt,
-                left: Box::new(d_eq),
-                right: Box::new(zero),
-            })));
-            spans.push(TextSpan::text(localized(
-                locale,
-                " (no roots in ",
-                " (нет корней в ",
-            )));
-            spans.push(TextSpan::math(DisplayNode::atom(AtomKind::Const, "ℝ")));
-            spans.push(TextSpan::text(")"));
-        }
-    }
+            )),
+        ],
+        Ordering::Less if complex => vec![
+            TextSpan::math(rel(RelOpDto::Lt)),
+            TextSpan::text(localized(locale, " (2 roots in ", " (2 корня в ")),
+            sym("ℂ"),
+            TextSpan::text(")"),
+        ],
+        Ordering::Less => vec![
+            TextSpan::math(rel(RelOpDto::Lt)),
+            TextSpan::text(localized(locale, " (no roots in ", " (нет корней в ")),
+            sym("ℝ"),
+            TextSpan::text(")"),
+        ],
+    };
     Some(spans)
 }
 

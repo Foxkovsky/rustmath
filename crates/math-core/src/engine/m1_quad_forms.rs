@@ -1,8 +1,8 @@
 //! Vieta and completing-the-square quadratic step details.
 
 use crate::ast::{
-    Answer, AssignRole, CalcKind, CalcLine, Confidence, Expr, FuncKind, Obligation, RelOp, Root,
-    RuleId, Step, StepDetail, StepKind, SymbolId, Unsupported,
+    Answer, AssignRole, CalcKind, CalcLine, Confidence, Expr, FuncKind, MathConst, Obligation,
+    RelOp, Root, RuleId, Step, StepDetail, StepKind, SymbolId, Unsupported,
 };
 use crate::canon::surd::QuadSurd;
 use crate::num::Rat;
@@ -190,14 +190,14 @@ fn complete_substeps(
             None,
         ),
         complete_step(
-            "quad_complete_square_step",
+            "quad_complete_add_half_sq",
             moved,
             added.clone(),
             Vec::new(),
             Some(detail),
         ),
         complete_step(
-            "quad_complete_square_step",
+            "quad_complete_factor_square",
             added,
             after.clone(),
             Vec::new(),
@@ -238,9 +238,13 @@ pub(super) fn complete_solve(
     a: &Rat,
     b: &Rat,
     c: &Rat,
+    allow_complex: bool,
 ) -> Result<Option<KernelOutcome>, Unsupported> {
     let (half, _, rhs) = half_and_rhs(a, b, c)?;
     if rhs.is_negative() {
+        if allow_complex {
+            return complete_solve_complex(current, problem, var, &half, &rhs);
+        }
         return Ok(Some(one(
             step(
                 "quad_complete_square_no_real",
@@ -265,6 +269,70 @@ pub(super) fn complete_solve(
             StepKind::Conclusion,
             Obligation::RootIsolation { degree: 2 },
             roots.iter().map(|(root, _)| root.to_expr()).collect(),
+            Some(StepDetail::Calculations(lines)),
+        ),
+        Some(answer),
+    )))
+}
+
+fn complete_solve_complex(
+    current: &Expr,
+    problem: &Expr,
+    var: &SymbolId,
+    half: &Rat,
+    rhs: &Rat,
+) -> Result<Option<KernelOutcome>, Unsupported> {
+    let x_syms = root_meta_symbols(current, problem, var);
+    let abs_rhs = rhs.neg_val();
+    let imag_surd = QuadSurd::from_sqrt_rat(&abs_rhs)?;
+    let zero_surd = QuadSurd::from_rat(&Rat::zero());
+    let re_surd = QuadSurd::from_rat(&half.neg_val());
+    let sqrt_rhs = Expr::func(FuncKind::Sqrt, vec![rat_expr(rhs)]);
+    let imag_expr = super::complex::complex_expr(&zero_surd, &imag_surd);
+    let mut sqrt_chain = vec![sqrt_rhs.clone()];
+    if !abs_rhs.is_one() {
+        sqrt_chain.push(Expr::mul(vec![
+            Expr::func(FuncKind::Sqrt, vec![rat_expr(&abs_rhs)]),
+            Expr::constant(MathConst::I),
+        ]));
+    }
+    sqrt_chain.push(imag_expr);
+    let plus_root = super::complex::complex_expr(&re_surd, &imag_surd);
+    let minus_root = super::complex::complex_expr(&re_surd, &super::complex::neg_surd(&imag_surd)?);
+    let neg_half = rat_expr(&half.neg_val());
+    let plus_form = Expr::add(vec![neg_half.clone(), sqrt_rhs.clone()]);
+    let minus_form = Expr::add(vec![
+        neg_half,
+        Expr::mul(vec![Expr::int(-1), sqrt_rhs.clone()]),
+    ]);
+    let lines = vec![
+        calc_line(None, sqrt_chain),
+        calc_line(
+            x_syms.first().cloned().map(Expr::Symbol),
+            vec![plus_form, plus_root.clone()],
+        ),
+        calc_line(
+            x_syms.get(1).cloned().map(Expr::Symbol),
+            vec![minus_form, minus_root.clone()],
+        ),
+    ];
+    let answer = root_set(vec![
+        Root {
+            expr: plus_root.clone(),
+            multiplicity: 1,
+        },
+        Root {
+            expr: minus_root.clone(),
+            multiplicity: 1,
+        },
+    ]);
+    Ok(Some(one(
+        step(
+            "quad_complete_square_complex",
+            current.clone(),
+            StepKind::Conclusion,
+            Obligation::RootIsolation { degree: 2 },
+            vec![plus_root, minus_root],
             Some(StepDetail::Calculations(lines)),
         ),
         Some(answer),

@@ -30,11 +30,11 @@ step 1 [Transform]: Complete the square in the monic quadratic | x^2 + 3x + 7/2 
   calc: (3/2)^2 = 9/4
   step 0 [Transform]: Move 7/2 to the right side, changing its sign | x^2 + 3x + 7/2 = 0 -> x^2 + 3x = -7/2
     text: Move 7/2 to the right side, changing its sign
-  step 1 [Transform]: Complete the square in the monic quadratic | x^2 + 3x = -7/2 -> x^2 + 3x + 9/4 = 9/4 - 7/2
-    text: Complete the square in the monic quadratic
+  step 1 [Transform]: Add the square of half the linear coefficient to both sides | x^2 + 3x = -7/2 -> x^2 + 3x + 9/4 = 9/4 - 7/2
+    text: Add the square of half the linear coefficient to both sides
   calc: (3/2)^2 = 9/4
-  step 2 [Transform]: Complete the square in the monic quadratic | x^2 + 3x + 9/4 = 9/4 - 7/2 -> (x + 3/2)^2 = -5/4
-    text: Complete the square in the monic quadratic
+  step 2 [Transform]: Rewrite the left-hand side as the square of a binomial | x^2 + 3x + 9/4 = 9/4 - 7/2 -> (x + 3/2)^2 = -5/4
+    text: Rewrite the left-hand side as the square of a binomial
 step 2 [Conclusion]: The completed square is negative, so there are no real roots | (x + 3/2)^2 = -5/4 -> (x + 3/2)^2 = -5/4
   text: The completed square is negative, so there are no real roots
   summary: ∅

@@ -255,7 +255,10 @@ fn poly_roots_forced(input: &Expr, opts: &Opts) -> Result<Classification, Unsupp
     };
     Ok(Classification {
         problem: input.clone(),
-        kind: ProblemKind::ComplexPolyRoots { var: var.clone() },
+        kind: ProblemKind::ComplexPolyRoots {
+            var: var.clone(),
+            quad_completable: false,
+        },
         target_vars: vec![var.clone()],
         target: Some(var),
     })
@@ -280,10 +283,16 @@ fn poly_roots_auto(input: &Expr, opts: &Opts) -> Option<Classification> {
     if !(1..=8).contains(&degree) {
         return None;
     }
+    let quad_completable = degree == 2
+        && super::plan::quadratic_coefficients(input, &target)
+            .ok()
+            .flatten()
+            .is_some_and(|(a, b, _)| !a.is_zero() && !b.is_zero());
     Some(Classification {
         problem: input.clone(),
         kind: ProblemKind::ComplexPolyRoots {
             var: target.clone(),
+            quad_completable,
         },
         target_vars: vec![target.clone()],
         target: Some(target),
@@ -323,7 +332,14 @@ fn pending_or_conflict(input: &Expr, opts: &Opts) -> Option<Unsupported> {
     }
     // Equations, inequalities and systems outside the complex polynomial solver
     // must fail closed instead of silently answering over R.
-    if opts.allow_complex() && matches!(input, Expr::Rel(..) | Expr::System(_)) {
+    let allow_complex_complete_sq = matches!(input, Expr::Rel(crate::ast::RelOp::Eq, _, _))
+        && opts
+            .method()
+            .is_some_and(|m| m == MethodId::QuadraticCompletingSquare);
+    if opts.allow_complex()
+        && matches!(input, Expr::Rel(..) | Expr::System(_))
+        && !allow_complex_complete_sq
+    {
         return Some(Unsupported::OutOfScope("method_problem_mismatch"));
     }
     options_error(opts)

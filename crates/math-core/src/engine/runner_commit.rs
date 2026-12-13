@@ -92,6 +92,7 @@ impl State<'_> {
             &self.current,
             &self.classification.problem,
             self.classification.target.as_ref(),
+            self.allow_complex,
         )
         .map_err(RunError::Unsupported)?;
         let Some(outcome) = outcome else {
@@ -173,7 +174,9 @@ impl State<'_> {
         for guard in guards {
             next_domain.insert(guard.clone());
         }
-        if self.method == MethodId::ComplexPolyRoots {
+        if self.method == MethodId::ComplexPolyRoots
+            || (self.allow_complex && m1_quad::is_quadratic(self.method))
+        {
             next_domain.base_set = BaseSet::Complex;
         }
         let key = (step.after.clone(), next_domain.clone());

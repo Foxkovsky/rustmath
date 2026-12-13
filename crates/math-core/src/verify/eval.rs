@@ -88,6 +88,11 @@ pub(crate) fn eval_diff_is_zero_in(
     if left == right {
         return true;
     }
+    if let (Expr::Rel(op1, l1, r1), Expr::Rel(op2, l2, r2)) = (left, right) {
+        return op1 == op2
+            && eval_diff_is_zero_in(l1, l2, base_set)
+            && eval_diff_is_zero_in(r1, r2, base_set);
+    }
     if contains_real_only_op(left) || contains_real_only_op(right) {
         return false;
     }

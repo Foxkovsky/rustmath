@@ -44,7 +44,13 @@ fn flatten_add(items: &[Expr], out: &mut Vec<Expr>) {
 }
 
 fn sum_key(item: &Expr) -> SumKey {
-    let bucket = if item.free_symbols().is_empty() { 1 } else { 0 };
+    let bucket = if contains_imaginary(item) {
+        2
+    } else if !item.free_symbols().is_empty() {
+        0
+    } else {
+        1
+    };
     SumKey {
         bucket,
         derivative: derivative_order(item),
@@ -57,6 +63,10 @@ fn sum_key(item: &Expr) -> SumKey {
             .next()
             .map(|symbol| symbol.as_str().to_owned()),
     }
+}
+
+fn contains_imaginary(expr: &Expr) -> bool {
+    matches!(expr, Expr::Const(MathConst::I)) || expr.any_child(contains_imaginary)
 }
 
 fn sum_key_cmp(left: &SumKey, right: &SumKey) -> Ordering {

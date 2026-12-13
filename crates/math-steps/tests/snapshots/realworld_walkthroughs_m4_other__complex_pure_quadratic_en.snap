@@ -1,0 +1,17 @@
+---
+source: crates/math-steps/tests/realworld_walkthroughs_m4_other.rs
+expression: rendered
+---
+problem: x^2 + 4 = 0
+method: Complex polynomial roots
+answer: -2*i, 2*i
+domain: ℂ
+status: Symbolically proved
+step 0 [Transform]: Move 4 to the right side, changing its sign | x^2 + 4 = 0 -> x^2 = -4
+  text: Move 4 to the right side, changing its sign
+step 1 [Conclusion]: Take the complex square root of both sides | x^2 = -4 -> x^2 = -4
+  text: Take the complex square root of both sides
+  summary: Neg(2*i), 2*i
+  calc: sqrt(Neg(4)) = i*sqrt(4) = 2*i
+  calc: x_1 = sqrt(Neg(4)) = 2*i
+  calc: x_2 = Neg(sqrt(Neg(4))) = Neg(2*i)

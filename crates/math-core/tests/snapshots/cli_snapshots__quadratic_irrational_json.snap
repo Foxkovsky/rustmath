@@ -161,7 +161,7 @@ expression: stdout(&output)
               "obligation": {
                 "kind": "eq_add_sub"
               },
-              "rule": "quad_complete_square_step",
+              "rule": "quad_complete_add_half_sq",
               "verify_ok": true
             },
             {
@@ -173,7 +173,7 @@ expression: stdout(&output)
               "obligation": {
                 "kind": "eq_add_sub"
               },
-              "rule": "quad_complete_square_step",
+              "rule": "quad_complete_factor_square",
               "verify_ok": true
             }
           ],

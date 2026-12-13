@@ -83,7 +83,10 @@ pub(crate) enum ProblemKind {
     /// Direct M4 method selected by classification.
     M4Direct(MethodId),
     /// M4-06 polynomial equation solved over the complex numbers.
-    ComplexPolyRoots { var: SymbolId },
+    ComplexPolyRoots {
+        var: SymbolId,
+        quad_completable: bool,
+    },
 }
 
 /// A classified problem together with its resolved target.

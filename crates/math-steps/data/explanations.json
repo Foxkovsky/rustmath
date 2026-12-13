@@ -34,20 +34,6 @@
       "ru": "Кривая второго порядка"
     }
   },
-  "arith_combine_like_radicals": {
-    "arity": 0,
-    "templates": {
-      "default": "Combine like radicals",
-      "ru": "Приведём подобные слагаемые с одинаковым радикалом"
-    }
-  },
-  "arith_common_denominator": {
-    "arity": 1,
-    "templates": {
-      "default": "Rewrite fractions with the common denominator ARG1",
-      "ru": "Приведём дроби к общему знаменателю ARG1"
-    }
-  },
   "answer_eigen": {
     "arity": 0,
     "templates": {
@@ -90,6 +76,20 @@
       "ru": "Разобьём интеграл площади в действительных нулях"
     }
   },
+  "arith_combine_like_radicals": {
+    "arity": 0,
+    "templates": {
+      "default": "Combine like radicals",
+      "ru": "Приведём подобные слагаемые с одинаковым радикалом"
+    }
+  },
+  "arith_common_denominator": {
+    "arity": 1,
+    "templates": {
+      "default": "Rewrite fractions with the common denominator ARG1",
+      "ru": "Приведём дроби к общему знаменателю ARG1"
+    }
+  },
   "arith_gcd_euclid": {
     "arity": 0,
     "templates": {
@@ -118,18 +118,18 @@
       "ru": "Запишем процент в виде дроби со знаменателем 100"
     }
   },
-  "arith_simplify_radicals": {
-    "arity": 0,
-    "templates": {
-      "default": "Factor perfect squares out of each square root",
-      "ru": "Вынесем полные квадраты из-под знака корня"
-    }
-  },
   "arith_prime_factor": {
     "arity": 0,
     "templates": {
       "default": "Factor the number into prime powers by trial division",
       "ru": "Разложим число на простые множители перебором делителей"
+    }
+  },
+  "arith_simplify_radicals": {
+    "arity": 0,
+    "templates": {
+      "default": "Factor perfect squares out of each square root",
+      "ru": "Вынесем полные квадраты из-под знака корня"
     }
   },
   "comb_binomial_expand": {
@@ -160,6 +160,34 @@
       "ru": "Вычислим комплексное выражение в алгебраической форме"
     }
   },
+  "complex_expand_quotient": {
+    "arity": 0,
+    "templates": {
+      "default": "Expand the numerator and denominator using [[{imag({})^2=-1}]]",
+      "ru": "Раскроем числитель и знаменатель, используя [[{imag({})^2=-1}]]"
+    }
+  },
+  "complex_foil_expand": {
+    "arity": 0,
+    "templates": {
+      "default": "Expand the product of complex numbers term by term",
+      "ru": "Раскроем произведение комплексных чисел почленно"
+    }
+  },
+  "complex_group_parts": {
+    "arity": 0,
+    "templates": {
+      "default": "Group the real and imaginary parts separately",
+      "ru": "Сгруппируем действительную и мнимую части отдельно"
+    }
+  },
+  "complex_mul_conjugate": {
+    "arity": 0,
+    "templates": {
+      "default": "Multiply numerator and denominator by the complex conjugate",
+      "ru": "Умножим числитель и знаменатель на комплексно-сопряжённое выражение"
+    }
+  },
   "complex_polar_form": {
     "arity": 0,
     "templates": {
@@ -167,11 +195,53 @@
       "ru": "Запишем комплексное число в тригонометрической форме"
     }
   },
+  "complex_poly_factor": {
+    "arity": 0,
+    "templates": {
+      "default": "Factor the polynomial into simpler factors",
+      "ru": "Разложим многочлен на более простые множители"
+    }
+  },
   "complex_poly_roots": {
     "arity": 0,
     "templates": {
       "default": "Find the complex roots of the polynomial",
       "ru": "Найдём комплексные корни многочлена"
+    }
+  },
+  "complex_power_split": {
+    "arity": 0,
+    "templates": {
+      "default": "Rewrite the complex power using smaller factors",
+      "ru": "Представим степень комплексного числа через более простые степени"
+    }
+  },
+  "complex_quad_formula": {
+    "arity": 0,
+    "templates": {
+      "default": "Apply the quadratic formula over the complex numbers",
+      "ru": "Применим формулу корней квадратного уравнения в комплексных числах"
+    }
+  },
+  "complex_quad_pure_sqrt": {
+    "arity": 0,
+    "templates": {
+      "default": "Take the complex square root of both sides",
+      "ru": "Извлечём комплексный квадратный корень из обеих частей"
+    }
+  },
+  "complex_simplify_quotient": {
+    "arity": 0,
+    "templates": {
+      "default": "Simplify the numerator and real denominator",
+      "ru": "Упростим числитель и действительный знаменатель"
+    }
+  },
+  "complex_substitute_i_sq": {
+    "arity": 0,
+    "templates": {
+      "default": "Substitute [[{imag({})^2=-1}]] and combine like terms",
+      "ru": "Подставим [[{imag({})^2=-1}]] и приведём подобные слагаемые"
     }
   },
   "conic_classify_canonical": {
@@ -1952,6 +2022,27 @@
       "ru": "Упростим степени, корни и логарифмы"
     }
   },
+  "quad_complete_add_half_sq": {
+    "arity": 0,
+    "templates": {
+      "default": "Add the square of half the linear coefficient to both sides",
+      "ru": "Прибавим квадрат половины коэффициента при переменной к обеим частям"
+    }
+  },
+  "quad_complete_factor_square": {
+    "arity": 0,
+    "templates": {
+      "default": "Rewrite the left-hand side as the square of a binomial",
+      "ru": "Свернём левую часть в квадрат двучлена"
+    }
+  },
+  "quad_complete_square_complex": {
+    "arity": 0,
+    "templates": {
+      "default": "Take the complex square root of both sides and solve for the variable",
+      "ru": "Извлечём комплексный квадратный корень из обеих частей и найдём корни"
+    }
+  },
   "quad_complete_square_no_real": {
     "arity": 0,
     "templates": {
@@ -1981,6 +2072,13 @@
     }
   },
   "quad_discriminant": {
+    "arity": 0,
+    "templates": {
+      "default": "Compute the discriminant",
+      "ru": "Вычислим дискриминант"
+    }
+  },
+  "quad_discriminant_complex": {
     "arity": 0,
     "templates": {
       "default": "Compute the discriminant",

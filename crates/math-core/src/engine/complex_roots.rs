@@ -4,9 +4,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::ast::{
-    Answer, Completeness, Constraint, Expr, Obligation, RelOp, Root, SymbolId, Unsupported,
-};
+use crate::ast::{Answer, Completeness, Constraint, Expr, Obligation, Root, SymbolId, Unsupported};
 use crate::canon::surd::QuadSurd;
 use crate::num::Rat;
 use crate::poly::factor::factor_unipoly;
@@ -26,7 +24,7 @@ fn linear_root(poly: &UniPoly) -> Result<Expr, Unsupported> {
 }
 
 /// Solves one irreducible quadratic factor, real or complex.
-fn quad_roots(poly: &UniPoly) -> Result<Vec<(Expr, u8)>, Unsupported> {
+pub(super) fn quad_roots(poly: &UniPoly) -> Result<Vec<(Expr, u8)>, Unsupported> {
     let a = poly.coeff(2);
     let b = poly.coeff(1);
     let c = poly.coeff(0);
@@ -51,7 +49,11 @@ fn quad_roots(poly: &UniPoly) -> Result<Vec<(Expr, u8)>, Unsupported> {
 }
 
 /// Builds the conjugate pair `(-b +/- i*sqrt(|D|)) / 2a`.
-fn complex_pair(a: &Rat, b: &Rat, discriminant: &Rat) -> Result<Vec<(Expr, u8)>, Unsupported> {
+pub(super) fn complex_pair(
+    a: &Rat,
+    b: &Rat,
+    discriminant: &Rat,
+) -> Result<Vec<(Expr, u8)>, Unsupported> {
     let two_a = a.checked_mul(&Rat::from_i64(2)).map_err(num_error)?;
     let re = QuadSurd::from_rat(&b.neg_val().checked_div(&two_a).map_err(num_error)?);
     let imag = QuadSurd::from_sqrt_rat(&discriminant.neg_val())?
@@ -152,16 +154,21 @@ pub(crate) fn poly_roots_kernel(
         roots,
         completeness: Completeness::Complete,
     };
+    if let Some(rich) = super::complex_quad_steps::build_steps(
+        &poly,
+        var,
+        current,
+        problem,
+        direct,
+        guards.clone(),
+        obligation.clone(),
+        answer.clone(),
+    )? {
+        return Ok(Some(rich));
+    }
     let mut result = outcome(current.clone(), obligation, Some(answer), Vec::new());
     result.step.rule = Some("complex_poly_roots");
     result.guards = guards;
-    if direct && let Some(first) = discriminant_step(&poly, &poly.to_expr(var), current)? {
-        let settled = first.after.clone();
-        let mut last = result.step;
-        last.after = settled;
-        result.step = first;
-        result.extra_steps = vec![(None, last)];
-    }
     Ok(Some(result))
 }
 
@@ -195,41 +202,4 @@ fn is_excluded_pole(guards: &[Expr], var: &SymbolId, root: &Expr) -> bool {
         super::complex::eval(&substituted, 0)
             .is_ok_and(|value| value.re.is_zero() && value.im.is_zero())
     })
-}
-
-/// Emits the standard form and negative discriminant of a quadratic.
-fn discriminant_step(
-    poly: &UniPoly,
-    residual: &Expr,
-    current: &Expr,
-) -> Result<Option<super::kernels::KernelStep>, Unsupported> {
-    if poly.degree() != Some(2) {
-        return Ok(None);
-    }
-    let (a, b, c) = (poly.coeff(2), poly.coeff(1), poly.coeff(0));
-    let discriminant = b
-        .checked_mul(&b)
-        .map_err(num_error)?
-        .checked_sub(
-            &crate::num::Rat::from_i64(4)
-                .checked_mul(&a.checked_mul(&c).map_err(num_error)?)
-                .map_err(num_error)?,
-        )
-        .map_err(num_error)?;
-    let standard = crate::canon::canon_expand(residual)?;
-    let standard_eq = Expr::rel(RelOp::Eq, standard, Expr::int(0));
-    let detail = super::m4_complex_steps::calculation(rat_expr(&discriminant));
-    if super::m4_complex_steps::meaningful(&standard_eq, current) {
-        return Ok(Some(super::m4_complex_steps::algebra_step(
-            standard_eq,
-            detail,
-            "complex_poly_roots",
-        )));
-    }
-    Ok(Some(super::m4_series_conic_steps::conclusion(
-        current.clone(),
-        Obligation::EqAddSub,
-        Some(detail),
-        "complex_poly_roots",
-    )))
 }

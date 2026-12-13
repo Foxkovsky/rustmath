@@ -7,7 +7,7 @@
 
 use crate::ast::{
     Answer, CalcKind, CalcLine, Confidence, Expr, FuncKind, MathConst, Obligation, StepDetail,
-    StepKind,
+    StepKind, SymbolId,
 };
 
 use super::eval_chain;
@@ -45,16 +45,16 @@ pub(crate) fn distinct(left: &Expr, right: &Expr) -> bool {
         && left.to_string() != right.to_string()
 }
 
-fn zero() -> Expr {
+pub(super) fn zero() -> Expr {
     Expr::int(0)
 }
 
-fn is_zero(expr: &Expr) -> bool {
+pub(super) fn is_zero(expr: &Expr) -> bool {
     matches!(expr, Expr::Int(value) if value.is_zero())
         || matches!(expr, Expr::Rat(value) if value.is_zero())
 }
 
-fn add_expr(left: Expr, right: Expr) -> Expr {
+pub(super) fn add_expr(left: Expr, right: Expr) -> Expr {
     if is_zero(&left) {
         return right;
     }
@@ -64,11 +64,19 @@ fn add_expr(left: Expr, right: Expr) -> Expr {
     Expr::add(vec![left, right])
 }
 
-fn neg_expr(expr: Expr) -> Expr {
+pub(super) fn neg_expr(expr: Expr) -> Expr {
     if is_zero(&expr) {
-        expr
-    } else {
-        Expr::mul(vec![Expr::int(-1), expr])
+        return expr;
+    }
+    match expr {
+        Expr::Int(value) => Expr::Int(value.neg_val()),
+        Expr::Rat(value) => Expr::Rat(value.neg_val()),
+        Expr::Mul(mut items) if matches!(items.first(), Some(Expr::Int(v)) if v.to_i64() == Some(-1)) =>
+        {
+            items.remove(0);
+            product(items)
+        }
+        other => Expr::mul(vec![Expr::int(-1), other]),
     }
 }
 
@@ -76,7 +84,7 @@ fn sub_expr(left: Expr, right: Expr) -> Expr {
     add_expr(left, neg_expr(right))
 }
 
-fn product(factors: Vec<Expr>) -> Expr {
+pub(super) fn product(factors: Vec<Expr>) -> Expr {
     let mut kept = Vec::new();
     for factor in factors {
         if is_zero(&factor) {
@@ -93,7 +101,7 @@ fn product(factors: Vec<Expr>) -> Expr {
     }
 }
 
-fn rect(re: Expr, im: Expr) -> Expr {
+pub(super) fn rect(re: Expr, im: Expr) -> Expr {
     if is_zero(&im) {
         return re;
     }
@@ -102,7 +110,7 @@ fn rect(re: Expr, im: Expr) -> Expr {
 }
 
 /// Splits a closed real/imaginary expression without evaluating it fully.
-fn split(expr: &Expr, depth: usize) -> Option<(Expr, Expr)> {
+pub(super) fn split(expr: &Expr, depth: usize) -> Option<(Expr, Expr)> {
     if depth > 32 {
         return None;
     }
@@ -186,101 +194,9 @@ fn inversed(parts: &(Expr, Expr), norm: &Expr) -> (Expr, Expr) {
     )
 }
 
-/// Groups an additive complex expression into `(a + c) + (b + d) i`.
-fn grouping(problem: &Expr) -> Option<Expr> {
-    let Expr::Add(items) = problem else {
-        return None;
-    };
-    let mut parts = (zero(), zero());
-    for item in items {
-        let (re, im) = split(item, 0)?;
-        parts = (add_expr(parts.0, re), add_expr(parts.1, im));
-    }
-    Some(rect(parts.0, parts.1))
-}
-
-/// Applies FOIL to a product, keeping `i^2 = -1` visible before evaluation.
-fn foil(problem: &Expr) -> Option<Expr> {
-    let Expr::Mul(items) = problem else {
-        return None;
-    };
-    if items.len() < 2 {
-        return None;
-    }
-    let mut parts = (Expr::int(1), zero());
-    for item in items {
-        parts = multiply(&parts, &split(item, 0)?);
-    }
-    Some(rect(parts.0, parts.1))
-}
-
-/// Multiplies numerator and denominator by the conjugate of the divisor.
-fn conjugate_split(problem: &Expr) -> Option<(Expr, Expr)> {
-    let Expr::Mul(items) = problem else {
-        return None;
-    };
-    let mut numerator: Vec<Expr> = Vec::new();
-    let mut divisor = None;
-    for item in items {
-        match item {
-            Expr::Pow(base, exponent) if matches!(exponent.as_ref(), Expr::Int(value) if value.to_i64() == Some(-1)) =>
-            {
-                if divisor.is_some() {
-                    return None;
-                }
-                divisor = Some(base.as_ref().clone());
-            }
-            _ => numerator.push(item.clone()),
-        }
-    }
-    let divisor = divisor?;
-    let (re, im) = split(&divisor, 0)?;
-    let conjugate = rect(re.clone(), neg_expr(im.clone()));
-    let mut top = numerator;
-    top.push(conjugate.clone());
-    let top = product(top);
-    let raw_denominator = product(vec![divisor.clone(), conjugate]);
-    let after_expand = product(vec![top.clone(), Expr::pow(raw_denominator, Expr::int(-1))]);
-    let norm = add_expr(product(vec![re.clone(), re]), product(vec![im.clone(), im]));
-    let after_eval = product(vec![top, Expr::pow(norm, Expr::int(-1))]);
-    Some((after_expand, after_eval))
-}
-
 /// Emits the didactic chain for one complex arithmetic problem plus the answer.
 pub(crate) fn arith_steps(problem: &Expr, rectangle: &Expr) -> Vec<KernelStep> {
-    let mut steps = Vec::new();
-    let push = |candidate: Expr, steps: &mut Vec<KernelStep>| {
-        if distinct(&candidate, problem) && distinct(&candidate, rectangle) {
-            steps.push(complex_step(candidate, false, "complex_arith_eval"));
-        }
-    };
-    let square_detail = || StepDetail::Calculations(vec![imaginary_square()]);
-    if let Some((expanded, evaluated)) = conjugate_split(problem) {
-        let start = steps.len();
-        push(expanded, &mut steps);
-        push(evaluated, &mut steps);
-        for step in &mut steps[start..] {
-            step.detail = Some(square_detail());
-        }
-    } else if let Some(candidate) = foil(problem) {
-        let start = steps.len();
-        push(candidate, &mut steps);
-        if steps.len() > start {
-            steps[start].detail = Some(square_detail());
-        }
-    } else if let Some(candidate) = grouping(problem) {
-        push(candidate, &mut steps);
-    }
-    let mut last = complex_step(rectangle.clone(), false, "complex_arith_eval");
-    last.obligation = Obligation::ComplexIdentity { check_polar: false };
-    last.kind = StepKind::Conclusion;
-    steps.push(last);
-    steps
-}
-
-/// Builds one display-only calculation line around one exact value.
-pub(crate) fn calculation(value: Expr) -> StepDetail {
-    calculations(vec![value])
+    super::m4_complex_arith_steps::arith_steps(problem, rectangle)
 }
 
 /// Builds one calculation detail around an explicit verified chain.
@@ -325,7 +241,7 @@ pub(crate) fn polar_detail(re: &Expr, im: &Expr, modulus: &Expr, argument: &Expr
     StepDetail::Calculations(vec![
         CalcLine {
             kind: CalcKind::ExprChain,
-            lhs: None,
+            lhs: Some(Expr::Symbol(SymbolId::new("r"))),
             var: None,
             formula: None,
             chain,
@@ -333,7 +249,7 @@ pub(crate) fn polar_detail(re: &Expr, im: &Expr, modulus: &Expr, argument: &Expr
         },
         CalcLine {
             kind: CalcKind::ExprChain,
-            lhs: None,
+            lhs: Some(Expr::Symbol(SymbolId::new("phi"))),
             var: None,
             formula: None,
             chain: vec![argument.clone()],
@@ -368,9 +284,4 @@ pub(crate) fn algebra_step(after: Expr, detail: StepDetail, rule: &'static str) 
         detail: Some(detail),
         substeps: Vec::new(),
     }
-}
-
-/// Rejects a step that would not move the trace.
-pub(crate) fn meaningful(candidate: &Expr, current: &Expr) -> bool {
-    distinct(candidate, current) && !crate::verify::is_no_op(candidate, current)
 }
