@@ -44,8 +44,28 @@ object StepsAutoLinter {
         checkSpans(active.domainSpans, locale, "footer.domain", findings)
         checkLocaleLeak(active.label, locale, "method.label", findings)
 
+        checkShallowBlackBox(active.methodId, rows, findings)
+
+        var prevRuleId: String? = null
+        var prevDesc: String? = null
         rows.forEachIndexed { rIdx, row ->
             val stepTag = "step_${rIdx + 1}"
+            val desc = renderSpanPlain(row.collapsedDescriptionSpans).ifBlank { row.collapsedDescriptionText }.trim()
+            val rule = row.step.ruleId
+            if (prevRuleId != null && rule == prevRuleId && desc.isNotBlank() && desc == prevDesc &&
+                rule !in ITERATIVE_RULE_ALLOWLIST
+            ) {
+                findings.add(
+                    LintFinding(
+                        "LINT_DUPLICATE_STEP_DESC",
+                        "P2",
+                        stepTag,
+                        "Consecutive steps repeat identical rule '$rule' and description '$desc'",
+                    ),
+                )
+            }
+            prevRuleId = rule
+            prevDesc = desc
             row.slides.forEachIndexed { sIdx, slide ->
                 val loc = if (row.slides.size > 1) "${stepTag}.slide_${sIdx + 1}" else stepTag
                 lintSlide(slide, response, locale, loc, findings)
@@ -113,6 +133,31 @@ object StepsAutoLinter {
             slide.inlineFigure == null && slide.drilldown == null
         ) {
             out.add(LintFinding("LINT_NOOP_STEP", "P2", loc, "Identical before/after ('$beforeTex') with no figure or drilldown"))
+        }
+
+        val summaryTex = renderSpanPlain(slide.summarySpans)
+        if (slide.isConclusion && normBefore.isNotEmpty() && normBefore == normAfter &&
+            normalizeFormula(summaryTex) == normBefore &&
+            slide.inlineFigure == null && slide.drilldown == null
+        ) {
+            out.add(LintFinding("LINT_OPAQUE_CONCLUSION", "P1", loc, "Conclusion step repeats '$beforeTex' in before/after/summary with no calculations or drilldown"))
+        }
+
+        val calcLines = when (val detail = slide.sourceStep.detail) {
+            is StepDetailDto.Calculations -> detail.lines
+            else -> emptyList()
+        }
+        calcLines.forEachIndexed { cIdx, line ->
+            if (line.lhs == null && line.formula == null && line.chain.size <= 1) {
+                out.add(
+                    LintFinding(
+                        "LINT_BARE_CALC_LINE",
+                        "P1",
+                        "$loc.calc[$cIdx]",
+                        "Calculation line displays a bare value with no '=' equation or label",
+                    ),
+                )
+            }
         }
 
         if (!slide.isConclusion && slide.beforeDisplay != null && slide.afterDisplay != null &&
@@ -237,6 +282,48 @@ object StepsAutoLinter {
         }
     }
 
+    private fun checkShallowBlackBox(
+        methodId: String,
+        rows: List<org.rustmath.ui.screens.steps.VerticalStepRowModel>,
+        out: MutableList<LintFinding>,
+    ) {
+        if (methodId !in RATCHETED_MULTI_STEP_METHODS || rows.size != 1) return
+        val only = rows.first()
+        if (only.slides.size > 1) return
+        val slide = only.slides.firstOrNull() ?: return
+        if (slide.inlineFigure != null || slide.drilldown != null) return
+        val beforeTex = slide.beforeDisplay?.let(LatexDisplayFormatter::node) ?: slide.beforeText
+        if (COMPOUND_OP_REGEX.containsMatchIn(beforeTex)) {
+            out.add(
+                LintFinding(
+                    "LINT_SHALLOW_BLACKBOX",
+                    "P1",
+                    "step_1",
+                    "Ratcheted method '$methodId' collapsed compound problem '$beforeTex' into a single opaque step with no calculations or drilldown",
+                ),
+            )
+        }
+    }
+
+    private val RATCHETED_MULTI_STEP_METHODS = setOf(
+        // Wave 1 enrolled methods (expand as Waves 2-4 land)
+        "complex_arith",
+        "complex_poly_roots",
+        "quadratic_completing_square",
+        "quadratic_formula",
+    )
+    private val COMPOUND_OP_REGEX = Regex("""\^|\\frac|\\cdot|\)\s*\(|\\sqrt""")
+    private val ITERATIVE_RULE_ALLOWLIST = setOf(
+        "system_gaussian_rref",
+        "matrix_inverse_eval",
+        "eval_exact",
+        "arith_eval",
+        "frac_reduce",
+        "combine_like_terms",
+        "distribute_mul",
+        "limit_lhopital",
+        "deriv_higher_order",
+    )
     private val PLAINTEXT_MATH_REGEX = Regex("""\b(?:sqrt|frac|mfrac|root2|sigma_def|integral_def|derivation_diff|mat_row)\(|<=|>=|!=|\^[\d(]|\{[^{}]*\}|\\e\b""")
     private val CYRILLIC_REGEX = Regex("""[А-Яа-яЁё]""")
     private val EN_PROSE_LEAK_REGEX = Regex("""\b(?:Solve|Substitute|Factor|Divide both sides|Multiply both sides|Simplify|Collect like terms|Domain|No real solutions|Quadratic formula|Integrate|Differentiate|Evaluate|Verify)\b""")

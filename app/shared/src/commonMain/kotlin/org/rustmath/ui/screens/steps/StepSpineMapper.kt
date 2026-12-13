@@ -13,7 +13,7 @@ import org.rustmath.model.TheoryCardDto
 import org.rustmath.ui.screens.hasSubstantiveWhy
 
 /** Maximum inline calculation lines rendered directly inside an expanded transition band. */
-private const val MAX_INLINE_CALC_LINES = 2
+private const val MAX_INLINE_CALC_LINES = 6
 
 /** Full-width third-level drill-down destination opened by the "Explain how" button. */
 internal sealed interface StepDrilldownTarget {
@@ -209,8 +209,13 @@ internal object StepSpineMapper {
         theoryCards: Map<String, TheoryCardDto>?,
     ): VerticalStepRowModel {
         val isConclusion = step.kind == "conclusion"
-        val collapsedDisplay = step.beforeDisplay ?: step.afterDisplay
-        val collapsedText = step.before.ifBlank { step.after }
+        val unchangedEquation =
+            (step.beforeDisplay != null && step.beforeDisplay == step.afterDisplay) ||
+                (step.before.isNotBlank() && step.before == step.after)
+        val promoteSummaryInSpine =
+            index > 0 && isConclusion && unchangedEquation && step.summarySpans.isNotEmpty()
+        val collapsedDisplay = if (promoteSummaryInSpine) null else (step.beforeDisplay ?: step.afterDisplay)
+        val collapsedText = if (promoteSummaryInSpine) "" else step.before.ifBlank { step.after }
         val slides = buildSlides(step, theoryCards)
         return VerticalStepRowModel(
             index = index,

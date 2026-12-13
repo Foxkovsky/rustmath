@@ -110,7 +110,7 @@ class StepSpineMapperTest {
                 ),
             ),
         )
-        val threeCalc = StepCardDto(
+        val longCalc = StepCardDto(
             index = 1,
             text = "Long calculation",
             detail = StepDetailDto.Calculations(
@@ -118,6 +118,10 @@ class StepSpineMapperTest {
                     CalcLineDto(lhs = sym("a"), formula = num("1")),
                     CalcLineDto(lhs = sym("b"), formula = num("2")),
                     CalcLineDto(lhs = sym("c"), formula = num("3")),
+                    CalcLineDto(lhs = sym("d"), formula = num("4")),
+                    CalcLineDto(lhs = sym("e"), formula = num("5")),
+                    CalcLineDto(lhs = sym("f"), formula = num("6")),
+                    CalcLineDto(lhs = sym("g"), formula = num("7")),
                 ),
             ),
         )
@@ -162,14 +166,14 @@ class StepSpineMapperTest {
             ),
         )
 
-        val rows = StepSpineMapper.buildRows(listOf(twoCalc, threeCalc, guards, checks, signChart, caseSplit, nested))
+        val rows = StepSpineMapper.buildRows(listOf(twoCalc, longCalc, guards, checks, signChart, caseSplit, nested))
 
         assertIs<InlineStepFigure.Calculations>(rows[0].slides[0].inlineFigure)
         assertNull(rows[0].slides[0].drilldown)
 
         assertNull(rows[1].slides[0].inlineFigure)
         val calcTarget = assertIs<StepDrilldownTarget.CalculationsTarget>(rows[1].slides[0].drilldown)
-        assertEquals(3, calcTarget.lines.size)
+        assertEquals(7, calcTarget.lines.size)
 
         assertIs<InlineStepFigure.DomainGuards>(rows[2].slides[0].inlineFigure)
         assertIs<InlineStepFigure.RootChecks>(rows[3].slides[0].inlineFigure)

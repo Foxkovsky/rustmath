@@ -64,8 +64,12 @@ object StepsScreenDumper {
         appendLine("## Vertical Spine (Collapsed Overview)")
         rows.forEachIndexed { idx, row ->
             val formula = row.collapsedDisplay?.let { formatWithDiffs(it, locale) } ?: row.collapsedText
-            val summary = if (row.collapsedSummarySpans.isNotEmpty()) " | Summary: ${formatSpansTagged(row.collapsedSummarySpans, locale)}" else ""
-            appendLine("${idx + 1}. `$formula`$summary")
+            if (formula.isBlank() && row.collapsedSummarySpans.isNotEmpty()) {
+                appendLine("${idx + 1}. ${formatSpansTagged(row.collapsedSummarySpans, locale)}")
+            } else {
+                val summary = if (row.collapsedSummarySpans.isNotEmpty()) " | Summary: ${formatSpansTagged(row.collapsedSummarySpans, locale)}" else ""
+                appendLine("${idx + 1}. `$formula`$summary")
+            }
         }
         appendLine()
 
