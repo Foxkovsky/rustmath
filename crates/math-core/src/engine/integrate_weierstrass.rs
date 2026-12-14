@@ -194,6 +194,39 @@ fn trig_term(expr: &Expr, var: &SymbolId) -> Option<(Rat, Option<(FuncKind, Expr
 
 /// Matches a rational function of `x` and `sqrt(a*x + b)` and substitutes `u = sqrt(a*x + b)`.
 fn rationalizing(body: &Expr, var: &SymbolId) -> Result<Option<Expr>, Unsupported> {
+    let Some((trace, primitive)) = rationalizing_solved(body, var)? else {
+        return Ok(None);
+    };
+    let value = limits_helpers::substitute(&primitive, &trace.var, &trace.inner);
+    Ok(Some(canon(&value)?))
+}
+
+/// Forward `u = sqrt(a*x + b)` trace, gated on the rationalized integrand actually solving.
+pub(crate) fn rationalizing_step_trace(
+    body: &Expr,
+    var: &SymbolId,
+) -> Result<Option<integrate::ForwardTrace>, Unsupported> {
+    Ok(rationalizing_solved(body, var)?.map(|(trace, _)| trace))
+}
+
+fn rationalizing_solved(
+    body: &Expr,
+    var: &SymbolId,
+) -> Result<Option<(integrate::ForwardTrace, Expr)>, Unsupported> {
+    let Some(trace) = rationalizing_trace(body, var)? else {
+        return Ok(None);
+    };
+    let Ok(Some(primitive)) = integrate_frac::integrate(&trace.reduced, &trace.var) else {
+        return Ok(None);
+    };
+    Ok(Some((trace, primitive)))
+}
+
+/// Forward `u = sqrt(a*x + b)` trace with the reduced integrand it produces.
+fn rationalizing_trace(
+    body: &Expr,
+    var: &SymbolId,
+) -> Result<Option<integrate::ForwardTrace>, Unsupported> {
     let mut roots = Vec::new();
     collect_roots(body, var, &mut roots);
     let Some(first) = roots.first().cloned() else {
@@ -230,13 +263,67 @@ fn rationalizing(body: &Expr, var: &SymbolId) -> Result<Option<Expr>, Unsupporte
         rat_to_expr(&slope.checked_recip().map_err(num)?),
     ]);
     let reduced = canon(&Expr::mul(vec![substituted, jacobian]))?;
-    let Ok(primitive) = integrate_frac::integrate(&reduced, &u) else {
+    // `d/dx sqrt(a*x + b) = slope / (2*sqrt(a*x + b))`, kept in radical form for display.
+    let differential = Expr::mul(vec![
+        rat_to_expr(&slope.checked_div(&Rat::from_i64(2)).map_err(num)?),
+        Expr::pow(first.clone(), Expr::int(-1)),
+    ]);
+    Ok(Some(integrate::ForwardTrace {
+        var: u,
+        inner: first,
+        differential,
+        reduced,
+    }))
+}
+
+/// Half-angle form of `c / (a + b*sin(u) + d*cos(u))`, the integrand that the
+/// `t = tan(u/2)` substitution rationalizes. Algebraically identical to `body`.
+pub(crate) fn half_angle_rewrite(body: &Expr, var: &SymbolId) -> Result<Option<Expr>, Unsupported> {
+    let Some((scale, base)) = split_scaled_recip(body, var)? else {
         return Ok(None);
     };
-    let Some(primitive) = primitive else {
+    let Some((constant, sine, cosine)) = trig_decomposition(&base, var)? else {
         return Ok(None);
     };
-    let value = limits_helpers::substitute(&primitive, &u, &first);
+    if sine.is_none() && cosine.is_none() {
+        return Ok(None);
+    }
+    let Some((slope, shift)) = sine
+        .as_ref()
+        .or(cosine.as_ref())
+        .and_then(|(_, argument)| integrate::linear_slope(argument, var))
+    else {
+        return Ok(None);
+    };
+    let argument = Expr::add(vec![
+        Expr::mul(vec![rat_to_expr(&slope), Expr::Symbol(var.clone())]),
+        rat_to_expr(&shift),
+    ]);
+    let half = Expr::mul(vec![Expr::rat(1, 2), argument]);
+    let sine_half = Expr::func(FuncKind::Sin, vec![half.clone()]);
+    let cosine_half = Expr::func(FuncKind::Cos, vec![half]);
+    let cosine_sq = Expr::pow(cosine_half.clone(), Expr::int(2));
+    let sine_sq = Expr::pow(sine_half.clone(), Expr::int(2));
+    let mut denominator = vec![
+        Expr::mul(vec![
+            rat_to_expr(&constant.checked_add(&cosine_coeff(&cosine)).map_err(num)?),
+            cosine_sq,
+        ]),
+        Expr::mul(vec![
+            rat_to_expr(&constant.checked_sub(&cosine_coeff(&cosine)).map_err(num)?),
+            sine_sq,
+        ]),
+    ];
+    let cross = sine_coeff(&sine)
+        .checked_mul(&Rat::from_i64(2))
+        .map_err(num)?;
+    if !cross.is_zero() {
+        denominator.push(Expr::mul(vec![rat_to_expr(&cross), sine_half, cosine_half]));
+    }
+    let value = Expr::mul(vec![
+        rat_to_expr(&scale),
+        Expr::pow(Expr::add(denominator), Expr::int(-1)),
+    ]);
     Ok(Some(canon(&value)?))
 }
 

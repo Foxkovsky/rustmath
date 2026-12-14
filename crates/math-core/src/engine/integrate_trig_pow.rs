@@ -264,6 +264,16 @@ fn recip_even_subst_trace(
     }))
 }
 
+pub(crate) type EvenTrigPow = (Expr, Rat, Rat, i64, i64);
+/// Even, non-negative `sin(arg)^m * cos(arg)^n` descriptor for power-reduction rewrites.
+pub(crate) fn even_powers(body: &Expr, var: &SymbolId) -> Result<Option<EvenTrigPow>, Unsupported> {
+    let Some(tp) = parse(body, var)? else {
+        return Ok(None);
+    };
+    let even = tp.m >= 0 && tp.n >= 0 && tp.m.rem_euclid(2) == 0 && tp.n.rem_euclid(2) == 0;
+    Ok((even && (tp.m >= 2 || tp.n >= 2)).then_some((tp.arg, tp.slope, tp.scale, tp.m, tp.n)))
+}
+
 /// Integrates `u^p * (1 - u^2)^k` for arbitrary integers `p, k` (`|p|, |k| <= 10`).
 fn integrate_u_pow_one_minus_u2(p: i64, k: i64, u: &Expr) -> Result<Expr, Unsupported> {
     if k >= 0 {
@@ -404,7 +414,7 @@ fn flat_mul(expr: &Expr) -> Vec<Expr> {
 }
 
 fn within_exp_cap(exp: i64) -> bool {
-    exp.unsigned_abs() <= u64::try_from(MAX_ABS_EXP).unwrap_or(10)
+    exp.unsigned_abs() <= MAX_ABS_EXP.unsigned_abs()
 }
 
 fn handled_by_table_trig(m: i64, n: i64) -> bool {

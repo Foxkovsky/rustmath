@@ -913,6 +913,29 @@
       "ru": "Приравнивание каждого линейного множителя к нулю даёт простое уравнение, корень которого обращает в ноль всё произведение."
     }
   },
+  "integrate_expand": {
+    "example": {
+      "after": "{x^2+x}",
+      "before": "{x*(x+1)}"
+    },
+    "formula": "(a + b)*c = a*c + b*c",
+    "formula_spans_en": [
+      {
+        "k": "math",
+        "proto": "{(a+b)*c=a*c+b*c}"
+      }
+    ],
+    "formula_spans_ru": [
+      {
+        "k": "math",
+        "proto": "{(a+b)*c=a*c+b*c}"
+      }
+    ],
+    "text": {
+      "en": "Expanding products and rational terms rewrites the integrand into a sum of elementary powers that can be integrated term by term.",
+      "ru": "Раскрытие произведений и деление многочленов преобразуют подынтегральное выражение в сумму степенных слагаемых, которые интегрируются почленно."
+    }
+  },
   "integrate_ftc_bar": {
     "example": {
       "after": "{4}",
@@ -969,6 +992,29 @@
     "text": {
       "en": "Integration is a linear operator: the integral of a sum equals the sum of the integrals, and constant multipliers pull outside.",
       "ru": "Интеграл линеен: интеграл от суммы равен сумме интегралов, а постоянные множители выносятся за знак интеграла."
+    }
+  },
+  "integrate_ostrogradsky": {
+    "example": {
+      "after": "{frac({1},{2})*x*root2({x^2+1})-frac({1},{2})*integral({frac({1},{root2({x^2+1})})},{x})}",
+      "before": "{integral({frac({x^2},{root2({x^2+1})})},{x})}"
+    },
+    "formula": "int P(x)/sqrt(Q(x)) dx = R(x)*sqrt(Q(x)) + c_0 * int 1/sqrt(Q(x)) dx",
+    "formula_spans_en": [
+      {
+        "k": "math",
+        "proto": "{integral({frac({P},{root2({Q})})},{x})=R*root2({Q})+c*integral({frac({1},{root2({Q})})},{x})}"
+      }
+    ],
+    "formula_spans_ru": [
+      {
+        "k": "math",
+        "proto": "{integral({frac({P},{root2({Q})})},{x})=R*root2({Q})+c*integral({frac({1},{root2({Q})})},{x})}"
+      }
+    ],
+    "text": {
+      "en": "Any polynomial divided by the square root of a quadratic decomposes into an algebraic multiple of the radical plus a constant multiple of the basic inverse-radical integral.",
+      "ru": "Интеграл от многочлена, делённого на квадратный корень из квадратного трёхчлена, представляется в виде произведения многочлена на корень и базового интеграла с константой."
     }
   },
   "integrate_partial_decomp": {

@@ -12,6 +12,8 @@ use crate::canon::eval::rat_to_expr;
 use crate::num::{Int, NumError, Rat};
 use crate::poly::unipoly::UniPoly;
 
+use super::integrate;
+
 /// Integrates a quadratic-radical form, or returns `None` when it does not apply.
 pub(crate) fn integrate(body: &Expr, var: &SymbolId) -> Result<Option<Expr>, Unsupported> {
     let Some(form) = parse(body, var) else {
@@ -23,6 +25,77 @@ pub(crate) fn integrate(body: &Expr, var: &SymbolId) -> Result<Option<Expr>, Uns
     let mut factors = form.constant;
     factors.push(value);
     Ok(Some(canon(&Expr::mul(factors))?))
+}
+
+/// Linear-shift or scaling substitution behind the closed forms below: `u = x - shift`
+/// when the radicand needs completing the square, otherwise `u = sqrt(|a|)*x`.
+pub(crate) fn subst_trace(
+    body: &Expr,
+    var: &SymbolId,
+) -> Result<Option<integrate::ForwardTrace>, Unsupported> {
+    let Some(form) = parse(body, var) else {
+        return Ok(None);
+    };
+    if closed_form(&form, var)?.is_none() {
+        return Ok(None);
+    }
+    let Some(completed) = complete(&form.q, var)? else {
+        return Ok(None);
+    };
+    let u = integrate::fresh(var, &[body]);
+    let symbol = Expr::Symbol(u.clone());
+    let Some((inner, differential, x_of_u, coefficient)) = shift_or_scale(&completed, var, &symbol)
+    else {
+        return Ok(None);
+    };
+    let radicand = Expr::add(vec![
+        Expr::mul(vec![
+            rat_to_expr(&coefficient),
+            Expr::pow(symbol, Expr::int(2)),
+        ]),
+        rat_to_expr(&completed.k0),
+    ]);
+    let substituted_q = super::limits_helpers::substitute(&form.q, var, &x_of_u);
+    let jacobian = Expr::pow(differential.clone(), Expr::int(-1));
+    let substituted = super::limits_helpers::substitute(body, var, &x_of_u);
+    let substituted = integrate::replace(&substituted, &substituted_q, &radicand);
+    let reduced = crate::canon::canon_expand(&Expr::mul(vec![substituted, jacobian]))?;
+    Ok(Some(integrate::ForwardTrace {
+        var: u,
+        inner,
+        differential,
+        reduced,
+    }))
+}
+
+fn shift_or_scale(
+    completed: &Completed,
+    var: &SymbolId,
+    symbol: &Expr,
+) -> Option<(Expr, Expr, Expr, Rat)> {
+    if !completed.shift.is_zero() {
+        let inner = Expr::add(vec![
+            Expr::Symbol(var.clone()),
+            rat_to_expr(&completed.shift.neg_val()),
+        ]);
+        let x_of_u = Expr::add(vec![symbol.clone(), rat_to_expr(&completed.shift)]);
+        return Some((inner, Expr::int(1), x_of_u, completed.alpha.clone()));
+    }
+    if completed.s_sq == Rat::one() {
+        return None;
+    }
+    let scale = completed.s.clone();
+    let inner = Expr::mul(vec![scale.clone(), Expr::Symbol(var.clone())]);
+    let x_of_u = Expr::mul(vec![
+        Expr::pow(scale.clone(), Expr::int(-1)),
+        symbol.clone(),
+    ]);
+    let coeff = if completed.alpha.is_negative() {
+        Rat::from_i64(-1)
+    } else {
+        Rat::one()
+    };
+    Some((inner, scale, x_of_u, coeff))
 }
 
 struct Form {

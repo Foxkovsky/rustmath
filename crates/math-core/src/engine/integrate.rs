@@ -51,6 +51,20 @@ pub(crate) struct SubstTrace {
     pub(crate) result: Expr,
 }
 
+/// Forward substitution `u := g(x)` whose reduced integrand is known but whose
+/// primitive comes from the closed form of the original integrand.
+#[derive(Clone, Debug)]
+pub(crate) struct ForwardTrace {
+    /// Substitution variable `u`.
+    pub(crate) var: SymbolId,
+    /// Inner expression `g(x)`.
+    pub(crate) inner: Expr,
+    /// Differential `du = g'(x) dx` as an expression.
+    pub(crate) differential: Expr,
+    /// Reduced integrand `h(u)`.
+    pub(crate) reduced: Expr,
+}
+
 /// Runs one named method, returning `None` when it does not apply.
 pub(crate) fn solve(
     method: MethodId,

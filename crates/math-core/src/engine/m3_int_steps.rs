@@ -111,6 +111,12 @@ fn structural_guards(
             let back = integrate::replace(&trace.reduced, &Expr::Symbol(trace.var), &trace.inner);
             super::deriv::structural_guards(&back, &mut guards);
             collect_trig_pole_guards(&back, &mut guards);
+        } else if let Ok(Some(trace)) =
+            super::integrate_weierstrass::rationalizing_step_trace(body, var)
+        {
+            super::deriv::structural_guards(&trace.differential, &mut guards);
+            let back = integrate::replace(&trace.reduced, &Expr::Symbol(trace.var), &trace.inner);
+            super::deriv::structural_guards(&back, &mut guards);
         }
     }
     let Answer::Antiderivative { expr, .. } = answer else {

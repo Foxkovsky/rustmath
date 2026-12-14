@@ -7,6 +7,10 @@ method: Integrate by substitution
 answer: 2*sqrt(x) - 2*ln(abs(sqrt(x) + 1)) + C
 domain: ℝ; 2*sqrt(x) != 0; sqrt(x) + 1 != 0; sqrt(x) != 0; x >= 0; x > 0
 status: Symbolically proved
-step 0 [Conclusion]: Apply the substitution rule | integral(1/(sqrt(x) + 1), x) -> 2*sqrt(x) - 2*ln(abs(sqrt(x) + 1))
+step 0 [Transform]: Substitute u = sqrt(x) with differential 1/2*sqrt(x) | integral(1/(sqrt(x) + 1), x) -> integral(2u/(u + 1), u)
+  text: Substitute u = sqrt(x) with differential (1/2)/sqrt(x)
+  calc: u = sqrt(x)
+  calc: d/dx(sqrt(x)) = 1/2*sqrt(x)
+step 1 [Conclusion]: Apply the substitution rule | integral(2u/(u + 1), u) -> 2*sqrt(x) - 2*ln(abs(sqrt(x) + 1))
   text: Apply the substitution rule
   summary: 2*sqrt(x)+Neg(2*ln(|sqrt(x)+1|))+C

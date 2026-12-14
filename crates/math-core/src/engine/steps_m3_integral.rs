@@ -6,10 +6,7 @@
 
 #![forbid(unsafe_code)]
 
-use crate::ast::{
-    AssignRole, CalcKind, CalcLine, Confidence, Expr, FuncKind, MethodId, Obligation, StepDetail,
-    SymbolId, Unsupported,
-};
+use crate::ast::{Expr, FuncKind, MethodId, Obligation, SymbolId, Unsupported};
 use crate::canon::canon;
 use crate::num::Rat;
 use crate::poly::unipoly::UniPoly;
@@ -50,7 +47,7 @@ pub(crate) fn table_steps(
             super::m3_int_steps::step(
                 Expr::integral(expanded.clone(), Some(var.clone()), None),
                 Obligation::IntegralStep { subst: None },
-                "integrate_linearity",
+                "integrate_expand",
                 vec![expanded],
                 None,
             ),
@@ -79,7 +76,7 @@ pub(crate) fn table_steps(
     ])
 }
 
-fn linearity_rewrite(body: &Expr, var: &SymbolId) -> Option<Expr> {
+pub(crate) fn linearity_rewrite(body: &Expr, var: &SymbolId) -> Option<Expr> {
     match body {
         Expr::Add(items) if items.len() >= 2 => Some(Expr::add(
             items.iter().map(|term| term_integral(term, var)).collect(),
@@ -148,12 +145,133 @@ pub(crate) fn substitution_steps(
     var: &SymbolId,
     antiderivative: &Expr,
 ) -> Result<Vec<KernelStep>, Unsupported> {
-    let Some(trace) = integrate::substitution_trace(body, var, 0)? else {
-        return Ok(Vec::new());
+    if let Some(trace) = integrate::substitution_trace(body, var, 0)? {
+        return Ok(subst_chain(body, var, antiderivative, &trace));
+    }
+    if let Some(rewritten) = super::integrate_trig_pow_even::trig_power_rewrite(body, var)? {
+        return Ok(rewrite_chain(
+            integral_of(rewritten, var),
+            antiderivative,
+            "integrate_trig_rewrite",
+        ));
+    }
+    if let Some(intermediate) = super::integrate_quad_rad::ostrogradsky_step(body, var)? {
+        return Ok(rewrite_chain(
+            intermediate,
+            antiderivative,
+            "integrate_ostrogradsky",
+        ));
+    }
+    if let Some(trace) = super::integrate_trig_sub::subst_trace(body, var)? {
+        return Ok(forward_chain(body, var, antiderivative, &trace));
+    }
+    if let Some(rewritten) = super::integrate_weierstrass::half_angle_rewrite(body, var)? {
+        return Ok(rewrite_chain(
+            integral_of(rewritten, var),
+            antiderivative,
+            "integrate_trig_rewrite",
+        ));
+    }
+    if let Some(trace) = super::integrate_weierstrass::rationalizing_step_trace(body, var)? {
+        return Ok(forward_chain(body, var, antiderivative, &trace));
+    }
+    expand_chain(body, var, antiderivative)
+}
+
+fn expand_chain(
+    body: &Expr,
+    var: &SymbolId,
+    antiderivative: &Expr,
+) -> Result<Vec<KernelStep>, Unsupported> {
+    let Some(expanded) = super::integrate_expand::expand_for_integration(body, var)? else {
+        return Ok(
+            linearity_rewrite(body, var).map_or_else(Vec::new, |rewrite| {
+                rewrite_chain(rewrite, antiderivative, "integrate_linearity")
+            }),
+        );
     };
-    let reduced = Expr::integral(trace.reduced.clone(), Some(trace.var.clone()), None);
+    let mut steps = vec![super::m3_int_steps::step(
+        integral_of(expanded.clone(), var),
+        Obligation::IntegralStep { subst: None },
+        "integrate_expand",
+        vec![expanded.clone()],
+        None,
+    )];
+    if let Some(rewrite) = linearity_rewrite(&expanded, var) {
+        steps.push(super::m3_int_steps::step(
+            rewrite.clone(),
+            Obligation::IntegralStep { subst: None },
+            "integrate_linearity",
+            vec![rewrite],
+            None,
+        ));
+    }
+    steps.push(substitution_final(antiderivative));
+    Ok(steps)
+}
+
+fn integral_of(body: Expr, var: &SymbolId) -> Expr {
+    Expr::integral(body, Some(var.clone()), None)
+}
+
+fn substitution_final(antiderivative: &Expr) -> KernelStep {
+    super::m3_int_steps::final_step(antiderivative.clone(), "integrate_substitution", Vec::new())
+}
+
+/// One verified integrand rewrite followed by the terminal antiderivative.
+fn rewrite_chain(after: Expr, antiderivative: &Expr, rule: &'static str) -> Vec<KernelStep> {
+    vec![
+        super::m3_int_steps::step(
+            after.clone(),
+            Obligation::IntegralStep { subst: None },
+            rule,
+            vec![after],
+            None,
+        ),
+        substitution_final(antiderivative),
+    ]
+}
+
+/// Special-substitution `u`-integral followed by the terminal antiderivative.
+fn forward_chain(
+    body: &Expr,
+    var: &SymbolId,
+    antiderivative: &Expr,
+    trace: &integrate::ForwardTrace,
+) -> Vec<KernelStep> {
+    vec![
+        super::m3_int_steps::step(
+            integral_of(trace.reduced.clone(), &trace.var),
+            Obligation::IntegralStep {
+                subst: Some(crate::ast::IntegralSubst::Forward {
+                    var: trace.var.clone(),
+                    expr: trace.inner.clone(),
+                }),
+            },
+            "integrate_subst_forward",
+            vec![trace.inner.clone(), trace.differential.clone()],
+            Some(super::m3_int_steps_detail::substitution_detail(
+                body,
+                var,
+                &trace.var,
+                &trace.inner,
+                &trace.differential,
+            )),
+        ),
+        substitution_final(antiderivative),
+    ]
+}
+
+/// Forward `u := g(x)` trace, `u`-integral and back-substitution steps.
+fn subst_chain(
+    body: &Expr,
+    var: &SymbolId,
+    antiderivative: &Expr,
+    trace: &integrate::SubstTrace,
+) -> Vec<KernelStep> {
+    let reduced = integral_of(trace.reduced.clone(), &trace.var);
     let back_inner = trace.inner.clone();
-    Ok(vec![
+    vec![
         super::m3_int_steps::step(
             reduced,
             Obligation::IntegralStep {
@@ -164,7 +282,13 @@ pub(crate) fn substitution_steps(
             },
             "integrate_subst_forward",
             vec![trace.inner.clone(), trace.differential.clone()],
-            Some(substitution_detail(body, var, &trace)),
+            Some(super::m3_int_steps_detail::substitution_detail(
+                body,
+                var,
+                &trace.var,
+                &trace.inner,
+                &trace.differential,
+            )),
         ),
         super::m3_int_steps::step(
             trace.primitive.clone(),
@@ -176,43 +300,14 @@ pub(crate) fn substitution_steps(
         super::m3_int_steps::step(
             antiderivative.clone(),
             Obligation::AntiderivativeBackSubst {
-                var: trace.var,
-                expr: trace.inner,
+                var: trace.var.clone(),
+                expr: trace.inner.clone(),
             },
             "integrate_subst_back",
             vec![back_inner],
             None,
         ),
-    ])
-}
-
-/// `u = g(x)` and `du/dx = g'(x)` shown next to the forward substitution.
-fn substitution_detail(body: &Expr, var: &SymbolId, trace: &integrate::SubstTrace) -> StepDetail {
-    let mut lines = Vec::with_capacity(2);
-    if super::m3_int_steps::occurs(body, &trace.inner)
-        && *var != trace.var
-        && !body.free_symbols().contains(&trace.var)
-    {
-        lines.push(CalcLine {
-            kind: CalcKind::Assign {
-                role: AssignRole::SubExpr,
-            },
-            lhs: Some(Expr::Symbol(trace.var.clone())),
-            var: None,
-            formula: None,
-            chain: vec![trace.inner.clone()],
-            confidence: Confidence::Proved,
-        });
-    }
-    lines.push(CalcLine {
-        kind: CalcKind::Deriv,
-        lhs: None,
-        var: Some(var.clone()),
-        formula: Some(Expr::deriv(trace.inner.clone(), Some(var.clone()), 1)),
-        chain: vec![trace.differential.clone()],
-        confidence: Confidence::Proved,
-    });
-    StepDetail::Calculations(lines)
+    ]
 }
 
 /// Method-specific indefinite-integral intermediates for step `args`.

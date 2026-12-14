@@ -168,3 +168,81 @@ fn integrate_nonneg_even(
     }
     crate::canon::canon_expand(&Expr::add(terms))
 }
+
+/// Power-reduction or Pythagorean rewrite of one squared even trig factor.
+pub(crate) fn trig_power_rewrite(body: &Expr, var: &SymbolId) -> Result<Option<Expr>, Unsupported> {
+    let Some((arg, slope, scale, m, n)) = super::integrate_trig_pow::even_powers(body, var)? else {
+        return Ok(None);
+    };
+    let int_a = slope
+        .is_integer()
+        .then(|| slope.numer().abs().to_i64())
+        .flatten();
+    let can_double = is_direct_sin_cos_product(body)
+        && ((m <= 4 && n <= 4)
+            || slope.denom() == crate::num::Int::from_i64(2)
+            || int_a == Some(1)
+            || (int_a == Some(2) && m + 2 * n <= 16)
+            || (int_a == Some(3) && 3 * m + 2 * n <= 14));
+    let one_minus = |e: Expr| Expr::add(vec![Expr::int(1), Expr::mul(vec![Expr::int(-1), e])]);
+    let mut factors = Vec::new();
+    if can_double {
+        let doubled = Expr::mul(vec![Expr::int(2), arg.clone()]);
+        if m >= 2 && n >= 2 {
+            let s2 = Expr::func(FuncKind::Sin, vec![doubled]);
+            factors.push(Expr::mul(vec![
+                Expr::rat(1, 4),
+                Expr::pow(s2, Expr::int(2)),
+            ]));
+            push_power(&mut factors, FuncKind::Sin, &arg, m - 2);
+            push_power(&mut factors, FuncKind::Cos, &arg, n - 2);
+        } else if m >= 2 {
+            let c2 = Expr::func(FuncKind::Cos, vec![doubled]);
+            factors.push(Expr::mul(vec![Expr::rat(1, 2), one_minus(c2)]));
+            push_power(&mut factors, FuncKind::Sin, &arg, m - 2);
+        } else {
+            let c2 = Expr::func(FuncKind::Cos, vec![doubled]);
+            factors.push(Expr::mul(vec![
+                Expr::rat(1, 2),
+                Expr::add(vec![Expr::int(1), c2]),
+            ]));
+            push_power(&mut factors, FuncKind::Cos, &arg, n - 2);
+        }
+    } else if m >= 2 {
+        let c = Expr::func(FuncKind::Cos, vec![arg.clone()]);
+        factors.push(one_minus(Expr::pow(c, Expr::int(2))));
+        push_power(&mut factors, FuncKind::Sin, &arg, m - 2);
+        push_power(&mut factors, FuncKind::Cos, &arg, n);
+    } else {
+        let s = Expr::func(FuncKind::Sin, vec![arg.clone()]);
+        factors.push(one_minus(Expr::pow(s, Expr::int(2))));
+        push_power(&mut factors, FuncKind::Cos, &arg, n - 2);
+    }
+    let product = if factors.len() == 1 {
+        factors.remove(0)
+    } else {
+        Expr::mul(factors)
+    };
+    Ok(Some(crate::canon::canon(&scaled(product, &scale))?))
+}
+
+fn push_power(factors: &mut Vec<Expr>, kind: FuncKind, arg: &Expr, power: i64) {
+    if power > 0 {
+        factors.push(pow_expr(Expr::func(kind, vec![arg.clone()]), power));
+    }
+}
+
+/// True only for flat products of rational scalars and direct positive integer
+/// powers of `sin`/`cos` (excluding `tan`/`cot`/`sec`/`csc` and `Pow(Mul(..))`).
+fn is_direct_sin_cos_product(expr: &Expr) -> bool {
+    match expr {
+        Expr::Int(_) | Expr::Rat(_) => true,
+        Expr::Func(FuncKind::Sin | FuncKind::Cos, args) => args.len() == 1,
+        Expr::Pow(base, exp) => {
+            matches!(base.as_ref(), Expr::Func(FuncKind::Sin | FuncKind::Cos, args) if args.len() == 1)
+                && matches!(exp.as_ref(), Expr::Int(v) if v.to_i64().is_some_and(|k| k > 0))
+        }
+        Expr::Mul(items) => items.iter().all(is_direct_sin_cos_product),
+        _ => false,
+    }
+}

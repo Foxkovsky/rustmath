@@ -21,6 +21,53 @@ pub(crate) fn integrate(body: &Expr, var: &SymbolId) -> Result<Option<Expr>, Uns
 
 /// Ostrogradsky reduction: `∫ P(x)/sqrt(Q) dx = R(x)*sqrt(Q) + c_0 * ∫ 1/sqrt(Q) dx`.
 fn poly_over_sqrt_quad(body: &Expr, var: &SymbolId) -> Result<Option<Expr>, Unsupported> {
+    let Some((r_poly, quad_expr, c0)) = reduce_poly_over_sqrt_quad(body, var)? else {
+        return Ok(None);
+    };
+    let sqrt_q = Expr::func(FuncKind::Sqrt, vec![quad_expr.clone()]);
+    let mut parts = Vec::new();
+    if !r_poly.is_zero() {
+        parts.push(Expr::mul(vec![r_poly.to_expr(var), sqrt_q]));
+    }
+    if !c0.is_zero() {
+        let base_integrand = Expr::pow(Expr::func(FuncKind::Sqrt, vec![quad_expr]), Expr::int(-1));
+        let Some(base_int) = integrate_trig_sub::integrate(&base_integrand, var)? else {
+            return Ok(None);
+        };
+        parts.push(scaled(base_int, &c0));
+    }
+    Ok(Some(canon(&Expr::add(parts))?))
+}
+
+/// The Ostrogradsky intermediate `R(x)*sqrt(Q) + c_0 * ∫ 1/sqrt(Q) dx`, when both parts exist.
+pub(crate) fn ostrogradsky_step(body: &Expr, var: &SymbolId) -> Result<Option<Expr>, Unsupported> {
+    let Some((r_poly, quad_expr, c0)) = reduce_poly_over_sqrt_quad(body, var)? else {
+        return Ok(None);
+    };
+    if r_poly.is_zero() || c0.is_zero() {
+        return Ok(None);
+    }
+    let base_integrand = Expr::pow(
+        Expr::func(FuncKind::Sqrt, vec![quad_expr.clone()]),
+        Expr::int(-1),
+    );
+    if integrate_trig_sub::integrate(&base_integrand, var)?.is_none() {
+        return Ok(None);
+    }
+    let sqrt_q = Expr::func(FuncKind::Sqrt, vec![quad_expr]);
+    let algebraic = Expr::mul(vec![r_poly.to_expr(var), sqrt_q]);
+    let remainder = Expr::mul(vec![
+        rat_to_expr(&c0),
+        Expr::integral(base_integrand, Some(var.clone()), None),
+    ]);
+    Ok(Some(canon(&Expr::add(vec![algebraic, remainder]))?))
+}
+
+/// Rational part `R` and constant `c_0` of the Ostrogradsky reduction of `P(x)/sqrt(Q)`.
+fn reduce_poly_over_sqrt_quad(
+    body: &Expr,
+    var: &SymbolId,
+) -> Result<Option<(UniPoly, Expr, Rat)>, Unsupported> {
     let Some((num_poly, quad_expr, quad_poly)) = parse_poly_over_sqrt_quad(body, var)? else {
         return Ok(None);
     };
@@ -63,21 +110,11 @@ fn poly_over_sqrt_quad(body: &Expr, var: &SymbolId) -> Result<Option<Expr>, Unsu
             rem[k - 2] = rem[k - 2].checked_sub(&sub_c).map_err(num)?;
         }
     }
-    let r_poly = UniPoly::from_coeffs(r_coeffs)?;
-    let sqrt_q = Expr::func(FuncKind::Sqrt, vec![quad_expr.clone()]);
-    let mut parts = Vec::new();
-    if !r_poly.is_zero() {
-        parts.push(Expr::mul(vec![r_poly.to_expr(var), sqrt_q]));
-    }
-    let c0 = rem[0].clone();
-    if !c0.is_zero() {
-        let base_integrand = Expr::pow(Expr::func(FuncKind::Sqrt, vec![quad_expr]), Expr::int(-1));
-        let Some(base_int) = integrate_trig_sub::integrate(&base_integrand, var)? else {
-            return Ok(None);
-        };
-        parts.push(scaled(base_int, &c0));
-    }
-    Ok(Some(canon(&Expr::add(parts))?))
+    Ok(Some((
+        UniPoly::from_coeffs(r_coeffs)?,
+        quad_expr,
+        rem[0].clone(),
+    )))
 }
 
 fn parse_poly_over_sqrt_quad(

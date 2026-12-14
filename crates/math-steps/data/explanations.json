@@ -713,6 +713,13 @@
       "ru": "Используем табличный интеграл"
     }
   },
+  "integrate_expand": {
+    "arity": 0,
+    "templates": {
+      "default": "Expand and simplify the integrand",
+      "ru": "Раскроем и упростим подынтегральное выражение"
+    }
+  },
   "integrate_ftc_bar": {
     "arity": 0,
     "templates": {
@@ -725,6 +732,13 @@
     "templates": {
       "default": "Split the integral by linearity",
       "ru": "Разобьём интеграл по линейности"
+    }
+  },
+  "integrate_ostrogradsky": {
+    "arity": 0,
+    "templates": {
+      "default": "Separate the algebraic part from the quadratic radical integral",
+      "ru": "Выделим алгебраическую часть интеграла с квадратным корнем"
     }
   },
   "integrate_partial_decomp": {

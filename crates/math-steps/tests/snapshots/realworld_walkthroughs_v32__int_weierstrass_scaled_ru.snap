@@ -7,6 +7,8 @@ method: Проинтегрируем подстановкой
 answer: (3/7)*sqrt(7)*atan((1/7)*(2*tan(x) + 1)*sqrt(7)) + C
 domain: ℝ; 2*sqrt(7) != 0; ((1/7)*(2*tan(x) + 1)*sqrt(7))^2 + 1 != 0; sin(2x) + cos(2x) + 3 != 0; cos(x) != 0; 7 > 0
 status: Символически доказано
-step 0 [Conclusion]: Применим правило подстановки | integral(3/(sin(2x) + cos(2x) + 3), x) -> (3/7)*sqrt(7)*atan((1/7)*(2*tan(x) + 1)*sqrt(7))
+step 0 [Transform]: Применим тригонометрическое тождество | integral(3/(sin(2x) + cos(2x) + 3), x) -> integral(3/(2*sin(x)^2 + 2*sin(x)*cos(x) + 4*cos(x)^2), x)
+  text: Применим тригонометрическое тождество
+step 1 [Conclusion]: Применим правило подстановки | integral(3/(2*sin(x)^2 + 2*sin(x)*cos(x) + 4*cos(x)^2), x) -> (3/7)*sqrt(7)*atan((1/7)*(2*tan(x) + 1)*sqrt(7))
   text: Применим правило подстановки
   summary: 3*sqrt(7)*atan((2*tan(x)+1)*sqrt(7)/7)/7+C
