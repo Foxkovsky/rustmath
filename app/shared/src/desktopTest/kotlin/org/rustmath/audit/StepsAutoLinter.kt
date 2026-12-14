@@ -330,6 +330,16 @@ object StepsAutoLinter {
         "ode_first_order",
         "ode_second_order",
         "function_analyze",
+        // Wave 4 enrolled methods
+        "conic_classify",
+        "series_convergence",
+        "taylor_expand",
+        "combinatorics_eval",
+        "vector_ops",
+        "matrix_det",
+        "matrix_eigen",
+        "matrix_lu",
+        "matrix_qr",
     )
     private val COMPOUND_OP_REGEX = Regex("""\^|\\frac|\\cdot|\)\s*\(|\\sqrt""")
     private val ITERATIVE_RULE_ALLOWLIST = setOf(
