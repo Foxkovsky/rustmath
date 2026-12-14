@@ -7,10 +7,12 @@ method: Проинтегрируем подстановкой
 answer: ln(abs(ln(-(7/2)*x^3 - 1))) + C
 domain: ℝ; (7*x^3 + 2)*ln(-(7/2)*x^3 - 1) != 0; -(7/2)*x^3 - 1 != 0; 7*x^3 + 2 != 0; ln(-(7/2)*x^3 - 1) != 0; -(7/2)*x^3 - 1 > 0
 status: Символически доказано
-step 0 [Transform]: Подставим Eq(u,g(x)) и Eq(u',g(x)') | integral(21*x^2/((7*x^3 + 2)*ln(-(7/2)*x^3 - 1)), x) -> integral(1/u, u)
-  text: Подставим u = g(x) и d(u) = d(g(x))
+step 0 [Transform]: Подставим u = ln(Neg(7*x^3/2)+Neg(1)) с дифференциалом Neg(21*x^2/2*(Neg(7*x^3/2)+Neg(1))) | integral(21*x^2/((7*x^3 + 2)*ln(-(7/2)*x^3 - 1)), x) -> integral(1/u, u)
+  text: Подставим u = ln(-(7/2)*x^3 - 1) с дифференциалом -21/2*x^2/(-(7/2)*x^3 - 1)
+  calc: u = ln(Neg(7*x^3/2)+Neg(1))
+  calc: d/dx(ln(Neg(7*x^3/2)+Neg(1))) = Neg(21*x^2/2*(Neg(7*x^3/2)+Neg(1)))
 step 1 [Transform]: Используем табличный интеграл | integral(1/u, u) -> ln(abs(u))
   text: Используем табличный интеграл
-step 2 [Conclusion]: Применим правило подстановки | ln(abs(u)) -> ln(abs(ln(-(7/2)*x^3 - 1)))
-  text: Применим правило подстановки
+step 2 [Conclusion]: Выполним обратную замену u = ln(Neg(7*x^3/2)+Neg(1)) | ln(abs(u)) -> ln(abs(ln(-(7/2)*x^3 - 1)))
+  text: Выполним обратную замену u = ln(-(7/2)*x^3 - 1)
   summary: ln(|ln(Neg(7*x^3/2)+Neg(1))|)+C

@@ -7,12 +7,14 @@ method: Проинтегрируем подстановкой
 answer: (1/4)*sin(2x)^2 + C
 domain: ℝ
 status: Символически доказано
-step 0 [Transform]: Подставим Eq(u,g(x)) и Eq(u',g(x)') | integral(sin(2x)*cos(2x), x) -> integral((1/2)*u, u)
-  text: Подставим u = g(x) и d(u) = d(g(x))
+step 0 [Transform]: Подставим u = sin(2*x) с дифференциалом 2*cos(2*x) | integral(sin(2x)*cos(2x), x) -> integral((1/2)*u, u)
+  text: Подставим u = sin(2x) с дифференциалом 2*cos(2x)
+  calc: u = sin(2*x)
+  calc: d/dx(sin(2*x)) = 2*cos(2*x)
 step 1 [Transform]: Используем табличный интеграл | integral((1/2)*u, u) -> (1/4)*u^2
   text: Используем табличный интеграл
-step 2 [Conclusion]: Применим правило подстановки | (1/4)*u^2 -> (1/4)*sin(2x)^2
-  text: Применим правило подстановки
+step 2 [Conclusion]: Выполним обратную замену u = sin(2*x) | (1/4)*u^2 -> (1/4)*sin(2x)^2
+  text: Выполним обратную замену u = sin(2x)
   summary: sin^2(2*x)/4+C
 
 alternative: Проинтегрируем по частям

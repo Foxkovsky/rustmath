@@ -17,3 +17,7 @@ step 0 [Conclusion]: Найдём первообразную и внутренн
 step 1 [Conclusion]: Разобьём интеграл площади в действительных нулях | integral(-x^2 + 2, x, -3, 3) -> (8/3)*sqrt(2) - 2(-3 - (4/3)*sqrt(2))
   text: Разобьём интеграл площади в действительных нулях
   summary: 8*sqrt(2)/3+Neg(2*(Neg(3)+Neg(4*sqrt(2)/3)))
+  calc: |Neg(2*sqrt(2))+Neg((Neg(sqrt(2)))^3/3)+Neg((Neg(2*3)+Neg((Neg(3))^3/3)))| = Neg((Neg(3)+Neg(4*sqrt(2)/3)))
+  calc: 2*sqrt(2)+Neg((sqrt(2))^3/3)+Neg((Neg(2*sqrt(2))+Neg((Neg(sqrt(2)))^3/3))) = 8*sqrt(2)/3
+  calc: |2*3+Neg(3^3/3)+Neg((2*sqrt(2)+Neg((sqrt(2))^3/3)))| = Neg((Neg(3)+Neg(4*sqrt(2)/3)))
+  calc: 8*sqrt(2)/3+Neg((Neg(3)+Neg(4*sqrt(2)/3)))+Neg((Neg(3)+Neg(4*sqrt(2)/3))) = 8*sqrt(2)/3+Neg(2*(Neg(3)+Neg(4*sqrt(2)/3)))

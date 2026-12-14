@@ -92,10 +92,11 @@ fn usub_exposes_forward_and_back_substitution() {
 #[test]
 fn parts_standard_has_remainder_subproof() {
     let solution = forced(MethodId::IntegralByParts, "{integral({x*\\e^(6*x)},{x})}");
-    assert_eq!(solution.steps.len(), 2);
-    assert_eq!(solution.steps[0].rule.as_str(), "integrate_parts_apply");
-    assert!(subproof(&solution.steps[0], SubProofRole::IntegralRemainder).is_some());
-    assert_eq!(solution.steps[1].rule.as_str(), "integrate_by_parts");
+    assert_eq!(solution.steps.len(), 3);
+    assert_eq!(solution.steps[0].rule.as_str(), "integrate_parts_choose");
+    assert_eq!(solution.steps[1].rule.as_str(), "integrate_parts_apply");
+    assert!(subproof(&solution.steps[1], SubProofRole::IntegralRemainder).is_some());
+    assert_eq!(solution.steps[2].rule.as_str(), "integrate_by_parts");
 }
 
 #[test]

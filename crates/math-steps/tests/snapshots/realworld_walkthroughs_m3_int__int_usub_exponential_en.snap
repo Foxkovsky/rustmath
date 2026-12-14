@@ -7,10 +7,12 @@ method: Integrate by substitution
 answer: e^(x^2) + C
 domain: ℝ
 status: Symbolically proved
-step 0 [Transform]: Substitute Eq(u,g(x)) and Eq(u',g(x)') | integral(2x*e^(x^2), x) -> integral(e^u, u)
-  text: Substitute u = g(x) and d(u) = d(g(x))
+step 0 [Transform]: Substitute u = x^2 with differential 2*x | integral(2x*e^(x^2), x) -> integral(e^u, u)
+  text: Substitute u = x^2 with differential 2x
+  calc: u = x^2
+  calc: d/dx(x^2) = 2*x
 step 1 [Transform]: Use a table integral | integral(e^u, u) -> e^u
   text: Use a table integral
-step 2 [Conclusion]: Apply the substitution rule | e^u -> e^(x^2)
-  text: Apply the substitution rule
+step 2 [Conclusion]: Substitute back u = x^2 | e^u -> e^(x^2)
+  text: Substitute back u = x^2
   summary: e^x^2+C

@@ -13,6 +13,7 @@ use crate::ast::{
 use super::eval_chain;
 use super::integrate;
 use super::kernels::{KernelOutcome, KernelStep};
+use super::limits_helpers;
 
 /// Shared bounds, primitive and method of one definite-integral chain.
 pub(crate) struct Chain<'a> {
@@ -57,12 +58,15 @@ pub(crate) fn improper_outcome(
 }
 
 /// Area chain: isolate zeros, then sum the piecewise magnitudes.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn area_outcome(
     current: &Expr,
     var: &SymbolId,
     body: &Expr,
     primitive: &Expr,
     method: MethodId,
+    lower: &Expr,
+    upper: &Expr,
     zeros: &[Expr],
     value: Expr,
 ) -> KernelOutcome {
@@ -76,19 +80,91 @@ pub(crate) fn area_outcome(
         detail: Some(detail),
         substeps: Vec::new(),
     };
+    let chain = Chain {
+        var,
+        body,
+        primitive,
+        method,
+        lower,
+        upper,
+    };
+    let mut rest = Vec::with_capacity(2);
+    if zeros.is_empty() {
+        rest.push(bar_step(&chain, step_args(&chain)));
+    }
     let mut args = vec![primitive.clone()];
     args.extend(zeros.iter().cloned());
     args.push(super::steps_m3_integral::split_marker(zeros.len() + 2));
-    let last = KernelStep {
+    rest.push(KernelStep {
         after: value.clone(),
         obligation: Obligation::AreaCheck,
         args,
         kind: Step::default_kind_for(&Obligation::AreaCheck),
         rule: Some("area_split_zeros"),
-        detail: None,
+        detail: area_calculations(primitive, var, lower, upper, zeros, &value),
         substeps: Vec::new(),
-    };
-    wrap(first, Answer::Expr(value), last)
+    });
+    wrap_chain(first, Answer::Expr(value), rest)
+}
+
+/// Explicit `|F(b) - F(a)|` evaluation of every zero-split subinterval.
+fn area_calculations(
+    primitive: &Expr,
+    var: &SymbolId,
+    lower: &Expr,
+    upper: &Expr,
+    zeros: &[Expr],
+    value: &Expr,
+) -> Option<StepDetail> {
+    let (start, end) = super::area::ordered(lower, upper);
+    let mut points = vec![start.clone()];
+    points.extend(zeros.iter().cloned());
+    points.push(end.clone());
+    let mut lines = Vec::new();
+    let mut magnitudes = Vec::new();
+    for pair in points.windows(2) {
+        let magnitude = super::area::piece_magnitude(primitive, var, &pair[0], &pair[1])?;
+        let signed = Expr::add(vec![
+            limits_helpers::substitute(primitive, var, &pair[1]),
+            Expr::mul(vec![
+                Expr::int(-1),
+                limits_helpers::substitute(primitive, var, &pair[0]),
+            ]),
+        ]);
+        let exact = if arithmetic_only(&signed) {
+            signed
+        } else {
+            crate::canon::canon(&signed).ok()?
+        };
+        let head = if canon_equals(&exact, &magnitude) {
+            exact
+        } else {
+            Expr::func(FuncKind::Abs, vec![exact])
+        };
+        if head != magnitude {
+            lines.push(expr_line(vec![head, magnitude.clone()], var));
+        }
+        magnitudes.push(magnitude);
+    }
+    if magnitudes.len() > 1 {
+        lines.push(expr_line(vec![Expr::add(magnitudes), value.clone()], var));
+    }
+    (!lines.is_empty()).then_some(StepDetail::Calculations(lines))
+}
+
+fn canon_equals(left: &Expr, right: &Expr) -> bool {
+    crate::canon::canon(left).ok() == crate::canon::canon(right).ok()
+}
+
+fn expr_line(chain: Vec<Expr>, var: &SymbolId) -> CalcLine {
+    CalcLine {
+        kind: CalcKind::ExprChain,
+        lhs: None,
+        var: Some(var.clone()),
+        formula: None,
+        chain,
+        confidence: Confidence::Proved,
+    }
 }
 
 /// Piecewise definite integral of `rest(x) + c * |p(x)|` split at zeros of `p`.
@@ -144,11 +220,15 @@ pub(crate) fn definite_abs_outcome(
 }
 
 fn wrap(first: KernelStep, answer: Answer, last: KernelStep) -> KernelOutcome {
+    wrap_chain(first, answer, vec![last])
+}
+
+fn wrap_chain(first: KernelStep, answer: Answer, rest: Vec<KernelStep>) -> KernelOutcome {
     KernelOutcome {
         step: first,
         answer: Some(answer),
         guards: Vec::new(),
-        extra_steps: vec![(None, last)],
+        extra_steps: rest.into_iter().map(|step| (None, step)).collect(),
     }
 }
 
@@ -159,20 +239,69 @@ fn step_args(chain: &Chain<'_>) -> Vec<Expr> {
 /// Stepwise arithmetic evaluation of `F(b) - F(a)` down to the value.
 fn evaluation_detail(chain: &Chain<'_>, value: &Expr) -> Option<StepDetail> {
     let difference = ftc_difference(chain);
-    if !arithmetic_only(&difference) {
+    let items = if arithmetic_only(&difference) {
+        eval_chain::arith_eval_chain(&difference, value)
+    } else if closed_endpoint(&difference) {
+        constant_terms(&difference, value)?
+    } else {
         return None;
-    }
-    let eval_chain = eval_chain::arith_eval_chain(&difference, value);
-    (eval_chain.len() >= 2).then(|| {
+    };
+    (items.len() >= 2).then(|| {
         StepDetail::Calculations(vec![CalcLine {
             kind: CalcKind::ExprChain,
             lhs: None,
             var: Some(chain.var.clone()),
             formula: None,
-            chain: eval_chain,
+            chain: items,
             confidence: Confidence::Proved,
         }])
     })
+}
+
+/// True for endpoint values built from constants the verifier reduces exactly.
+fn closed_endpoint(expr: &Expr) -> bool {
+    match expr {
+        Expr::Int(_) | Expr::Rat(_) | Expr::Const(_) => true,
+        Expr::Pow(base, exponent) => closed_endpoint(base) && closed_endpoint(exponent),
+        Expr::Mul(items) | Expr::Add(items) => items.iter().all(closed_endpoint),
+        Expr::Func(kind, args) => {
+            matches!(
+                kind,
+                FuncKind::Sqrt
+                    | FuncKind::Abs
+                    | FuncKind::Ln
+                    | FuncKind::Log10
+                    | FuncKind::Log
+                    | FuncKind::Sin
+                    | FuncKind::Cos
+                    | FuncKind::Tan
+                    | FuncKind::Sinh
+                    | FuncKind::Cosh
+                    | FuncKind::Tanh
+            ) && matches!(args.len(), 1..=2)
+                && args.iter().all(closed_endpoint)
+        }
+        _ => false,
+    }
+}
+
+/// `F(b) - F(a) -> simplified terms -> value` for closed-form endpoints.
+fn constant_terms(difference: &Expr, value: &Expr) -> Option<Vec<Expr>> {
+    let simplified = crate::canon::canon(difference).ok()?;
+    if crate::canon::canon(&simplified).ok()? != crate::canon::canon(value).ok()? {
+        return None;
+    }
+    let mut items = vec![difference.clone()];
+    if simplified != *value
+        && crate::display_ast::expr_to_display(&simplified)
+            != crate::display_ast::expr_to_display(difference)
+    {
+        items.push(simplified);
+    }
+    if items.last() != Some(value) {
+        items.push(value.clone());
+    }
+    Some(items)
 }
 
 /// True when the tree is built only from exact arithmetic and square roots.

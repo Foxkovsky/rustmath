@@ -756,6 +756,100 @@
       "ru": "Интегрирование по частям обращает правило производной произведения: один множитель дифференцируют, другой интегрируют, получая более простой интеграл."
     }
   },
+  "integrate_parts_choose": {
+    "example": {
+      "after": "{u=x}",
+      "before": "{integral({x*sin({x})})}"
+    },
+    "formula": "choose u by LIATE, dv is the remaining factor",
+    "formula_spans_en": [
+      {
+        "k": "math",
+        "proto": "{u=x}"
+      },
+      {
+        "k": "text",
+        "text": ", "
+      },
+      {
+        "k": "math",
+        "proto": "{dv=sin({x})}"
+      }
+    ],
+    "formula_spans_ru": [
+      {
+        "k": "math",
+        "proto": "{u=x}"
+      },
+      {
+        "k": "text",
+        "text": ", "
+      },
+      {
+        "k": "math",
+        "proto": "{dv=sin({x})}"
+      }
+    ],
+    "text": {
+      "en": "Logarithms, inverse trigonometric functions and polynomials are differentiated first, so the remaining factor is integrated as dv and the new integral is simpler.",
+      "ru": "Логарифмы, обратные тригонометрические функции и многочлены дифференцируют первыми, поэтому оставшийся множитель интегрируют как dv и новый интеграл становится проще."
+    }
+  },
+  "integrate_subst_back": {
+    "example": {
+      "after": "{ln({abs({x^2+4})})}",
+      "before": "{ln({abs({u})})}"
+    },
+    "formula": "F(u) with u = g(x) becomes F(g(x))",
+    "formula_spans_en": [
+      {
+        "k": "math",
+        "proto": "{function({F},{u})}"
+      },
+      {
+        "k": "text",
+        "text": " with "
+      },
+      {
+        "k": "math",
+        "proto": "{u=function({g},{x})}"
+      },
+      {
+        "k": "text",
+        "text": " ⇒ "
+      },
+      {
+        "k": "math",
+        "proto": "{function({F},{function({g},{x})})}"
+      }
+    ],
+    "formula_spans_ru": [
+      {
+        "k": "math",
+        "proto": "{function({F},{u})}"
+      },
+      {
+        "k": "text",
+        "text": " при "
+      },
+      {
+        "k": "math",
+        "proto": "{u=function({g},{x})}"
+      },
+      {
+        "k": "text",
+        "text": " ⇒ "
+      },
+      {
+        "k": "math",
+        "proto": "{function({F},{function({g},{x})})}"
+      }
+    ],
+    "text": {
+      "en": "The antiderivative found in the new variable is only valid for the original problem once every u is replaced by g(x).",
+      "ru": "Первообразная в новой переменной относится к исходной задаче только после замены каждого u на g(x)."
+    }
+  },
   "integrate_subst_forward": {
     "example": {
       "after": "{integral({cos({u})})}",

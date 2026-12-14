@@ -233,7 +233,12 @@ pub(crate) fn trig_zeros(
 }
 
 /// Evaluates `F(high) - F(low)` and returns its magnitude.
-fn piece_magnitude(primitive: &Expr, var: &SymbolId, low: &Expr, high: &Expr) -> Option<Expr> {
+pub(crate) fn piece_magnitude(
+    primitive: &Expr,
+    var: &SymbolId,
+    low: &Expr,
+    high: &Expr,
+) -> Option<Expr> {
     let signed = if let (Ok(Some(poly)), Ok(Some(low)), Ok(Some(high))) = (
         UniPoly::from_expr(primitive, var),
         QuadSurd::try_from_expr(low),
@@ -284,9 +289,7 @@ pub(crate) fn step(
     };
     let (primitive, method) = integrate::find_antiderivative(body, &var)?;
     let (start, end) = ordered(lower, upper);
-    let mut points = vec![start.clone()];
-    points.extend(zeros.clone());
-    points.push(end.clone());
+    let points = [vec![start.clone()], zeros.to_vec(), vec![end.clone()]].concat();
     let mut total = Vec::new();
     for window in points.windows(2) {
         let Some(magnitude) = piece_magnitude(&primitive, &var, &window[0], &window[1]) else {
@@ -296,7 +299,7 @@ pub(crate) fn step(
     }
     let value = canon(&Expr::add(total))?;
     Ok(Some(super::m3_def_area_steps::area_outcome(
-        current, &var, body, &primitive, method, &zeros, value,
+        current, &var, body, &primitive, method, lower, upper, &zeros, value,
     )))
 }
 
@@ -483,7 +486,7 @@ fn finite(expr: &Expr) -> bool {
     !expr.is_pos_infinity() && !expr.is_neg_infinity()
 }
 
-fn ordered<'a>(left: &'a Expr, right: &'a Expr) -> (&'a Expr, &'a Expr) {
+pub(crate) fn ordered<'a>(left: &'a Expr, right: &'a Expr) -> (&'a Expr, &'a Expr) {
     match (approximate(left), approximate(right)) {
         (Some(a), Some(b)) if a > b => (right, left),
         _ => (left, right),

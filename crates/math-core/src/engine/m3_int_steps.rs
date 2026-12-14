@@ -6,14 +6,13 @@
 #![forbid(unsafe_code)]
 
 use crate::ast::{
-    Answer, Confidence, Constraint, Domain, Expr, FuncKind, MethodId, Obligation, RuleId, Step,
-    StepDetail, SubProof, SubProofRole, SymbolId, Unsupported,
+    Answer, Constraint, Expr, FuncKind, MethodId, Obligation, Step, StepDetail, SymbolId,
+    Unsupported,
 };
 
 use crate::canon::canon;
 
 use super::integrate;
-use super::integrate_frac;
 use super::integrate_parts;
 use super::integrate_trig;
 use super::kernels::{KernelOutcome, KernelStep};
@@ -52,8 +51,12 @@ pub(crate) fn outcome(
         MethodId::IntegralSubstitution => {
             super::steps_m3_integral::substitution_steps(body, var, &antiderivative)?
         }
-        MethodId::IntegralByParts => parts_steps(body, var, &antiderivative)?,
-        MethodId::IntegralPartialFractions => fraction_steps(body, var, &antiderivative)?,
+        MethodId::IntegralByParts => {
+            super::m3_int_steps_detail::parts_steps(body, var, &antiderivative)?
+        }
+        MethodId::IntegralPartialFractions => {
+            super::m3_int_steps_detail::fraction_steps(body, var, &antiderivative)?
+        }
         _ => Vec::new(),
     };
     Ok(finish(method, body, var, steps, antiderivative))
@@ -232,69 +235,6 @@ pub(crate) fn final_step(after: Expr, rule: &'static str, args: Vec<Expr>) -> Ke
     step(after, Obligation::AntiderivativeCheck, rule, args, None)
 }
 
-fn parts_steps(
-    body: &Expr,
-    var: &SymbolId,
-    antiderivative: &Expr,
-) -> Result<Vec<KernelStep>, Unsupported> {
-    let Some(trace) = parts_trace(body, var)? else {
-        if let Some(expanded) = super::integrate_expand::expand_for_integration(body, var)? {
-            return Ok(vec![
-                step(
-                    Expr::integral(expanded.clone(), Some(var.clone()), None),
-                    Obligation::IntegralStep { subst: None },
-                    "integrate_linearity",
-                    vec![expanded],
-                    None,
-                ),
-                final_step(antiderivative.clone(), "integrate_by_parts", Vec::new()),
-            ]);
-        }
-        return Ok(Vec::new());
-    };
-    Ok(match trace.kind {
-        PartsKind::Standard(plan) => vec![
-            step(
-                plan.expansion.clone(),
-                Obligation::IntegralStep { subst: None },
-                "integrate_parts_apply",
-                vec![
-                    plan.u.clone(),
-                    plan.dv.clone(),
-                    plan.v.clone(),
-                    plan.du.clone(),
-                ],
-                Some(StepDetail::SubProof(Box::new(remainder_proof(
-                    plan.product,
-                    plan.tail,
-                    var,
-                )))),
-            ),
-            final_step(antiderivative.clone(), "integrate_by_parts", Vec::new()),
-        ],
-        PartsKind::Cyclic { expansion } => vec![
-            step(
-                expansion,
-                Obligation::IntegralStep { subst: None },
-                "integrate_parts_apply",
-                Vec::new(),
-                None,
-            ),
-            final_step(antiderivative.clone(), "integrate_by_parts", Vec::new()),
-        ],
-        PartsKind::Rewrite { rewritten } => vec![
-            step(
-                Expr::integral(rewritten.clone(), Some(var.clone()), None),
-                Obligation::IntegralStep { subst: None },
-                "integrate_trig_rewrite",
-                vec![rewritten],
-                None,
-            ),
-            final_step(antiderivative.clone(), "integrate_by_parts", Vec::new()),
-        ],
-    })
-}
-
 /// Exact trace for a genuinely by-parts-solvable integrand.
 pub(crate) fn parts_trace(body: &Expr, var: &SymbolId) -> Result<Option<PartsTrace>, Unsupported> {
     let merged = integrate_parts::merge_powers(body)?;
@@ -337,82 +277,7 @@ fn parts_expansion(expr: &Expr, var: &SymbolId) -> Result<Option<Expr>, Unsuppor
     Ok(integrate_parts::plan_parts(expr, var, 0)?.map(|plan| plan.expansion))
 }
 
-fn remainder_proof(integrand: Expr, antiderivative: Expr, var: &SymbolId) -> SubProof {
-    let problem = Expr::integral(integrand, Some(var.clone()), None);
-    let step = Step::conclusion(
-        RuleId::new("integrate_by_parts"),
-        problem.clone(),
-        antiderivative.clone(),
-        Obligation::AntiderivativeCheck,
-        Confidence::Proved,
-        Vec::new(),
-    );
-    SubProof {
-        role: SubProofRole::IntegralRemainder,
-        problem,
-        method: MethodId::IntegralByParts,
-        target_vars: vec![var.clone()],
-        domain: Domain::real(),
-        steps: vec![step],
-        answer: integrate::antiderivative_answer(antiderivative, var.clone()),
-        confidence: Confidence::Proved,
-    }
-}
-fn fraction_steps(
-    body: &Expr,
-    var: &SymbolId,
-    antiderivative: &Expr,
-) -> Result<Vec<KernelStep>, Unsupported> {
-    let Some(trace) = integrate_frac::trace(body, var)? else {
-        return Ok(Vec::new());
-    };
-    if same_visible(body, &trace.integrand) {
-        return Ok(Vec::new());
-    }
-    let detail = trace
-        .system
-        .map(|(problem, answer)| StepDetail::SubProof(Box::new(fraction_proof(problem, answer))));
-    Ok(vec![
-        step(
-            Expr::integral(trace.integrand.clone(), Some(var.clone()), None),
-            Obligation::IntegralStep { subst: None },
-            "integrate_partial_decomp",
-            vec![body.clone(), trace.integrand],
-            detail,
-        ),
-        final_step(
-            antiderivative.clone(),
-            "integrate_partial_fractions",
-            vec![body.clone()],
-        ),
-    ])
-}
-/// Visible equality, so a decomposition that restates the integrand is skipped.
-fn same_visible(left: &Expr, right: &Expr) -> bool {
-    left == right
-        || crate::display_ast::expr_to_display(left) == crate::display_ast::expr_to_display(right)
-}
-fn fraction_proof(problem: Expr, answer: Answer) -> SubProof {
-    let target_vars = match &answer {
-        Answer::SystemSolution { assignments, .. } => assignments.keys().cloned().collect(),
-        _ => Vec::new(),
-    };
-    let step = Step::conclusion(
-        RuleId::new("integrate_partial_decomp"),
-        problem.clone(),
-        problem.clone(),
-        Obligation::SystemSubstitution,
-        Confidence::Proved,
-        Vec::new(),
-    );
-    SubProof {
-        role: SubProofRole::PartialFracSystem,
-        problem,
-        method: MethodId::IntegralPartialFractions,
-        target_vars,
-        domain: Domain::real(),
-        steps: vec![step],
-        answer,
-        confidence: Confidence::Proved,
-    }
+/// Structural occurrence test used to keep assignment details honest.
+pub(crate) fn occurs(expr: &Expr, needle: &Expr) -> bool {
+    expr == needle || expr.any_child(|child| occurs(child, needle))
 }

@@ -16,3 +16,4 @@ step 0 [Transform]: Find the antiderivative and write with integration limits | 
 step 1 [Conclusion]: Evaluate the antiderivative at the limits | evalbar(2*sin(x), x, 0, pi) -> 0
   text: Evaluate the antiderivative at the limits
   summary: 0
+  calc: 2*sin(pi)+Neg(2*sin(0)) = 0

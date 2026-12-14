@@ -6,7 +6,10 @@
 
 #![forbid(unsafe_code)]
 
-use crate::ast::{Expr, FuncKind, MethodId, Obligation, SymbolId, Unsupported};
+use crate::ast::{
+    AssignRole, CalcKind, CalcLine, Confidence, Expr, FuncKind, MethodId, Obligation, StepDetail,
+    SymbolId, Unsupported,
+};
 use crate::canon::canon;
 use crate::num::Rat;
 use crate::poly::unipoly::UniPoly;
@@ -149,6 +152,7 @@ pub(crate) fn substitution_steps(
         return Ok(Vec::new());
     };
     let reduced = Expr::integral(trace.reduced.clone(), Some(trace.var.clone()), None);
+    let back_inner = trace.inner.clone();
     Ok(vec![
         super::m3_int_steps::step(
             reduced,
@@ -160,7 +164,7 @@ pub(crate) fn substitution_steps(
             },
             "integrate_subst_forward",
             vec![trace.inner.clone(), trace.differential.clone()],
-            None,
+            Some(substitution_detail(body, var, &trace)),
         ),
         super::m3_int_steps::step(
             trace.primitive.clone(),
@@ -175,11 +179,40 @@ pub(crate) fn substitution_steps(
                 var: trace.var,
                 expr: trace.inner,
             },
-            "integrate_substitution",
-            Vec::new(),
+            "integrate_subst_back",
+            vec![back_inner],
             None,
         ),
     ])
+}
+
+/// `u = g(x)` and `du/dx = g'(x)` shown next to the forward substitution.
+fn substitution_detail(body: &Expr, var: &SymbolId, trace: &integrate::SubstTrace) -> StepDetail {
+    let mut lines = Vec::with_capacity(2);
+    if super::m3_int_steps::occurs(body, &trace.inner)
+        && *var != trace.var
+        && !body.free_symbols().contains(&trace.var)
+    {
+        lines.push(CalcLine {
+            kind: CalcKind::Assign {
+                role: AssignRole::SubExpr,
+            },
+            lhs: Some(Expr::Symbol(trace.var.clone())),
+            var: None,
+            formula: None,
+            chain: vec![trace.inner.clone()],
+            confidence: Confidence::Proved,
+        });
+    }
+    lines.push(CalcLine {
+        kind: CalcKind::Deriv,
+        lhs: None,
+        var: Some(var.clone()),
+        formula: Some(Expr::deriv(trace.inner.clone(), Some(var.clone()), 1)),
+        chain: vec![trace.differential.clone()],
+        confidence: Confidence::Proved,
+    });
+    StepDetail::Calculations(lines)
 }
 
 /// Method-specific indefinite-integral intermediates for step `args`.

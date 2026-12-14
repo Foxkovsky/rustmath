@@ -97,6 +97,7 @@ mod m3_deriv;
 mod m3_deriv_ext;
 mod m3_deriv_implicit;
 mod m3_int_steps;
+mod m3_int_steps_detail;
 mod m3_limit_conjugate;
 mod m3_limit_forms;
 mod m3_limit_laurent;

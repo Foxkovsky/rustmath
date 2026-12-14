@@ -678,11 +678,25 @@
       "ru": "Применим интегрирование по частям"
     }
   },
-  "integrate_subst_forward": {
+  "integrate_parts_choose": {
     "arity": 0,
     "templates": {
-      "default": "Substitute [[{u=function({g},{x})}]] and [[{derivation_prime({u})=derivation_prime({function({g},{x})})}]]",
-      "ru": "Подставим [[{u=function({g},{x})}]] и [[{derivation_prime({u})=derivation_prime({function({g},{x})})}]]"
+      "default": "Choose [[{u}]] and [[{dv}]] for integration by parts",
+      "ru": "Выберем [[{u}]] и [[{dv}]] для интегрирования по частям"
+    }
+  },
+  "integrate_subst_back": {
+    "arity": 1,
+    "templates": {
+      "default": "Substitute back [[{u}]] = ARG1",
+      "ru": "Выполним обратную замену [[{u}]] = ARG1"
+    }
+  },
+  "integrate_subst_forward": {
+    "arity": 2,
+    "templates": {
+      "default": "Substitute [[{u}]] = ARG1 with differential ARG2",
+      "ru": "Подставим [[{u}]] = ARG1 с дифференциалом ARG2"
     }
   },
   "integrate_trig_rewrite": {

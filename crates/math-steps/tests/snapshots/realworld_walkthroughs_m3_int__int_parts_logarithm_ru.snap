@@ -7,12 +7,18 @@ method: Проинтегрируем по частям
 answer: x*ln(3x) - x + C
 domain: ℝ; 3x != 0; 3x > 0
 status: Символически доказано
-step 0 [Transform]: Применим интегрирование по частям | integral(ln(3x), x) -> ln(3x)*x - integral(1, x)
+step 0 [Conclusion]: Выберем u и d*v для интегрирования по частям | integral(ln(3x), x) -> integral(ln(3x), x)
+  text: Выберем u и d*v для интегрирования по частям
+  summary: Eq(u,ln(3*x))
+  calc: u = ln(3*x)
+  calc: d/dx(ln(3*x)) = 3/3*x
+  calc: integral(1) dx = x
+step 1 [Transform]: Применим интегрирование по частям | integral(ln(3x), x) -> ln(3x)*x - integral(1, x)
   text: Применим интегрирование по частям
   subproof: integral(1) dx | Проинтегрируем по частям | x+C
     step 0 [Conclusion]: Применим интегрирование по частям | integral(1, x) -> x
       text: Применим интегрирование по частям
       summary: x+C
-step 1 [Conclusion]: Применим интегрирование по частям | ln(3x)*x - integral(1, x) -> x*ln(3x) - x
+step 2 [Conclusion]: Применим интегрирование по частям | ln(3x)*x - integral(1, x) -> x*ln(3x) - x
   text: Применим интегрирование по частям
   summary: x*ln(3*x)+Neg(x)+C

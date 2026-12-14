@@ -172,7 +172,7 @@ fn cli_indefinite_integral_by_parts_and_partial_fractions() {
     let parts = solve_json(&["{integral({x*\\e^x})}", "--method", "integral_by_parts"]);
     assert_eq!(parts["method"], "integral_by_parts");
     assert_eq!(
-        parts["steps"][1]["obligation"]["kind"],
+        parts["steps"][2]["obligation"]["kind"],
         "antiderivative_check"
     );
     let pf = solve_json(&[
