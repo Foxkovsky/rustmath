@@ -21,8 +21,8 @@ pub(super) fn power_steps(problem: &Expr, rectangle: &Expr) -> Option<Vec<Kernel
     if matches!(base.as_ref(), Expr::Const(MathConst::I)) && power.abs() > 2 {
         return unit_i_power_steps(problem, rectangle, power);
     }
-    let parts = split(base, 0)?;
     if power < 0 {
+        split(base, 0)?;
         let positive = Expr::pow(base.as_ref().clone(), Expr::int(-power));
         let reciprocal = Expr::pow(positive, Expr::int(-1));
         let mut steps = Vec::new();
@@ -36,17 +36,78 @@ pub(super) fn power_steps(problem: &Expr, rectangle: &Expr) -> Option<Vec<Kernel
         );
         return (!steps.is_empty()).then_some(steps);
     }
-    if !(2..=8).contains(&power) {
+    if !(2..=64).contains(&power) {
         return None;
     }
-    let steps = if power == 2 {
-        square_power_steps(problem, rectangle, &parts)
+    let mut prepared = prepare_base(problem, rectangle, base, power)?;
+    let chain = if power == 2 {
+        square_power_steps(&prepared.start, rectangle, &prepared.parts)
     } else if power % 2 == 0 {
-        even_power_steps(problem, rectangle, base, &parts, power)?
+        even_power_steps(
+            &prepared.start,
+            rectangle,
+            &prepared.base,
+            &prepared.parts,
+            power,
+        )?
     } else {
-        odd_power_steps(problem, rectangle, base, power)?
+        odd_power_steps(&prepared.start, rectangle, &prepared.base, power)?
     };
-    (!steps.is_empty()).then_some(steps)
+    prepared.steps.extend(chain);
+    (!prepared.steps.is_empty()).then_some(prepared.steps)
+}
+
+struct PreparedBase {
+    base: Expr,
+    parts: (Expr, Expr),
+    start: Expr,
+    steps: Vec<KernelStep>,
+}
+
+fn prepare_base(problem: &Expr, rectangle: &Expr, base: &Expr, power: i64) -> Option<PreparedBase> {
+    if let Some(parts) = split(base, 0) {
+        return Some(PreparedBase {
+            base: base.clone(),
+            parts,
+            start: problem.clone(),
+            steps: Vec::new(),
+        });
+    }
+    let value = complex::eval(base, 0).ok()?;
+    let base_rect = complex::complex_expr(&value.re, &value.im);
+    let parts = (value.re.to_expr(), value.im.to_expr());
+    let simplified = Expr::pow(base_rect.clone(), Expr::int(power));
+    let mut steps = Vec::new();
+    let rule = if has_negative_power(base) {
+        "complex_simplify_quotient"
+    } else {
+        "complex_group_parts"
+    };
+    if crate::display_ast::expr_to_display(&simplified)
+        != crate::display_ast::expr_to_display(problem)
+    {
+        push_if_new(
+            &mut steps,
+            problem,
+            rectangle,
+            simplified.clone(),
+            rule,
+            None,
+        );
+    }
+    Some(PreparedBase {
+        base: base_rect,
+        parts,
+        start: simplified,
+        steps,
+    })
+}
+
+fn has_negative_power(expr: &Expr) -> bool {
+    match expr {
+        Expr::Pow(_, exp) => matches!(exp.as_ref(), Expr::Int(v) if v.is_negative()),
+        other => other.any_child(has_negative_power),
+    }
 }
 
 fn square_power_steps(problem: &Expr, rectangle: &Expr, parts: &(Expr, Expr)) -> Vec<KernelStep> {

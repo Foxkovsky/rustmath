@@ -182,3 +182,89 @@ fn rewrite_recip_inner(expr: &Expr) -> Expr {
         other => other.clone(),
     }
 }
+
+/// Splits a canonical product into positive-power numerator and denominator factors,
+/// matching the verifier's `split_quotient` (including `e^(-k*x)` negative-product exponents).
+pub(super) fn split_quotient_factors(expr: &Expr) -> (Expr, Expr) {
+    let Expr::Mul(items) = expr else {
+        return match positive_denom_factor(expr) {
+            Some(pos) => (Expr::int(1), pos),
+            None => (expr.clone(), Expr::int(1)),
+        };
+    };
+    let (mut top, mut bottom) = (Vec::new(), Vec::new());
+    for item in items {
+        if let Some(pos) = positive_denom_factor(item) {
+            bottom.push(pos);
+        } else {
+            top.push(item.clone());
+        }
+    }
+    let num = match top.len() {
+        0 => Expr::int(1),
+        1 => top.remove(0),
+        _ => Expr::mul(top),
+    };
+    let den = match bottom.len() {
+        0 => Expr::int(1),
+        1 => bottom.remove(0),
+        _ => Expr::mul(bottom),
+    };
+    (num, den)
+}
+
+fn positive_denom_factor(expr: &Expr) -> Option<Expr> {
+    let Expr::Pow(base, exponent) = expr else {
+        return None;
+    };
+    let positive = negate_negative_exponent(exponent)?;
+    Some(if positive == Expr::int(1) {
+        base.as_ref().clone()
+    } else {
+        Expr::pow(base.as_ref().clone(), positive)
+    })
+}
+
+fn negate_negative_exponent(exponent: &Expr) -> Option<Expr> {
+    match exponent {
+        Expr::Int(v) if v.is_negative() => Some(Expr::Int(v.neg_val())),
+        Expr::Rat(v) if v.is_negative() => Some(Expr::Rat(v.neg_val())),
+        Expr::Mul(items) => {
+            let mut negated = false;
+            let mut out = Vec::with_capacity(items.len());
+            for item in items {
+                if !negated {
+                    match item {
+                        Expr::Int(v) if v.is_negative() => {
+                            negated = true;
+                            let pos = v.neg_val();
+                            if pos != crate::num::Int::from_i64(1) {
+                                out.push(Expr::Int(pos));
+                            }
+                            continue;
+                        }
+                        Expr::Rat(v) if v.is_negative() => {
+                            negated = true;
+                            let pos = v.neg_val();
+                            if !pos.is_one() {
+                                out.push(Expr::Rat(pos));
+                            }
+                            continue;
+                        }
+                        _ => {}
+                    }
+                }
+                out.push(item.clone());
+            }
+            if !negated {
+                return None;
+            }
+            Some(match out.len() {
+                0 => Expr::int(1),
+                1 => out.remove(0),
+                _ => Expr::mul(out),
+            })
+        }
+        _ => None,
+    }
+}

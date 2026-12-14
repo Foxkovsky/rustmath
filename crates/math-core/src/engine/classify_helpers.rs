@@ -222,8 +222,8 @@ pub(crate) fn classify_system(
             });
         }
     };
-    if equations.len() > 3 || unknowns.len() > 3 || unknowns.is_empty() {
-        return Err(Unsupported::OutOfScope("systems_over_3x3: M4"));
+    if equations.len() > 5 || unknowns.len() > 5 || unknowns.is_empty() {
+        return Err(Unsupported::OutOfScope("systems_over_5x5"));
     }
     let all_linear = equations
         .iter()
@@ -241,6 +241,9 @@ pub(crate) fn classify_system(
             });
         }
         return Err(Unsupported::OutOfScope("nonlinear_systems: M4"));
+    }
+    if (equations.len() > 3 || unknowns.len() > 3) && !params.is_empty() {
+        return Err(Unsupported::OutOfScope("systems_over_3x3: M4"));
     }
     match params.len() {
         1 if equations.len() != unknowns.len() => {

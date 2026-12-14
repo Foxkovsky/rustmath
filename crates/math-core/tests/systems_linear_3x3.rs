@@ -240,9 +240,9 @@ fn overdetermined_3x2_inconsistent_is_no_solution() {
 
 rejects!(
     (
-        four_by_four_system_is_out_of_scope,
-        "{system({=({a+b},{1})},{=({b+c},{1})},{=({c+d},{1})},{=({d+a},{1})})}",
-        Unsupported::OutOfScope("systems_over_3x3: M4")
+        six_by_six_system_is_out_of_scope,
+        "{system({=({a+b+c+d+e+f},{6})},{=({b+c+d+e+f},{5})},{=({c+d+e+f},{4})},{=({d+e+f},{3})},{=({e+f},{2})},{=({f},{1})})}",
+        Unsupported::OutOfScope("systems_over_5x5")
     ),
     (
         parametric_system_needs_unknowns,

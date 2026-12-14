@@ -69,7 +69,10 @@ pub(crate) fn alternative_eligible_count(
                 .iter()
                 .any(|symbol| !vars.contains(symbol));
             Ok(
-                if !parametric && systems::nonsingular(&classification.problem, vars)? {
+                if !parametric
+                    && !super::systems_methods::large_system(&classification.problem, vars)
+                    && systems::nonsingular(&classification.problem, vars)?
+                {
                     5
                 } else {
                     1
@@ -112,6 +115,8 @@ fn m1_candidate_methods(
                 .any(|symbol| !vars.contains(symbol));
             if parametric {
                 vec![MethodId::SystemParametric]
+            } else if super::systems_methods::large_system(&classification.problem, vars) {
+                vec![MethodId::SystemGaussian]
             } else if systems::nonsingular(&classification.problem, vars)? {
                 vec![
                     MethodId::SystemGaussian,

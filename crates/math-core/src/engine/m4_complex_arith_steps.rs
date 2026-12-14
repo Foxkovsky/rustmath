@@ -27,16 +27,29 @@ fn transform_step(after: Expr, rule: &'static str, detail: Option<StepDetail>) -
 /// Emits distinct textbook steps for complex addition, products, quotients, and powers.
 pub(crate) fn arith_steps(problem: &Expr, rectangle: &Expr) -> Vec<KernelStep> {
     let mut steps = Vec::new();
-    if let Some(chain) = quotient_steps(problem, rectangle) {
-        steps.extend(chain);
-    } else if let Some(chain) = power_steps(problem, rectangle) {
-        steps.extend(chain);
-    } else if let Some(chain) = foil_steps(problem, rectangle) {
-        steps.extend(chain);
-    } else if let Some(grouped) = grouping(problem) {
+    let effective = if let Some(simplified) = simplify_power_factors(problem) {
         push_if_new(
             &mut steps,
             problem,
+            rectangle,
+            simplified.clone(),
+            "complex_power_split",
+            None,
+        );
+        simplified
+    } else {
+        problem.clone()
+    };
+    if let Some(chain) = quotient_steps(&effective, rectangle) {
+        steps.extend(chain);
+    } else if let Some(chain) = power_steps(&effective, rectangle) {
+        steps.extend(chain);
+    } else if let Some(chain) = foil_steps(&effective, rectangle) {
+        steps.extend(chain);
+    } else if let Some(grouped) = grouping(&effective) {
+        push_if_new(
+            &mut steps,
+            &effective,
             rectangle,
             grouped,
             "complex_group_parts",
@@ -50,6 +63,54 @@ pub(crate) fn arith_steps(problem: &Expr, rectangle: &Expr) -> Vec<KernelStep> {
     }
     steps.push(last);
     steps
+}
+
+/// Rewrites positive integer power factors inside a product to rectangular form.
+fn simplify_power_factors(problem: &Expr) -> Option<Expr> {
+    let Expr::Mul(items) = problem else {
+        return None;
+    };
+    let mut changed = false;
+    let mut rewritten = Vec::with_capacity(items.len());
+    for item in items {
+        if let Expr::Pow(base, exp) = item
+            && let Expr::Int(power) = exp.as_ref()
+            && power.to_i64() == Some(-1)
+            && let Some(inner) = simplify_positive_power(base)
+        {
+            changed = true;
+            rewritten.push(Expr::pow(inner, exp.as_ref().clone()));
+            continue;
+        }
+        if let Some(simplified) = simplify_positive_power(item) {
+            changed = true;
+            rewritten.push(simplified);
+        } else {
+            rewritten.push(item.clone());
+        }
+    }
+    changed.then(|| Expr::mul(rewritten))
+}
+
+fn simplify_positive_power(expr: &Expr) -> Option<Expr> {
+    let Expr::Pow(base, exp) = expr else {
+        return None;
+    };
+    let Expr::Int(power) = exp.as_ref() else {
+        return None;
+    };
+    if power.to_i64()? <= 1 || matches!(base.as_ref(), Expr::Const(MathConst::I)) {
+        return None;
+    }
+    let value = complex::eval(expr, 0).ok()?;
+    Some(complex::complex_expr(&value.re, &value.im))
+}
+
+fn split_parts(expr: &Expr) -> Option<(Expr, Expr)> {
+    split(expr, 0).or_else(|| {
+        let value = complex::eval(expr, 0).ok()?;
+        Some((value.re.to_expr(), value.im.to_expr()))
+    })
 }
 
 pub(super) fn push_if_new(
@@ -81,7 +142,7 @@ fn grouping(problem: &Expr) -> Option<Expr> {
     };
     let mut parts = (zero(), zero());
     for item in items {
-        let (re, im) = split(item, 0)?;
+        let (re, im) = split_parts(item)?;
         parts = (add_expr(parts.0, re), add_expr(parts.1, im));
     }
     Some(rect(parts.0, parts.1))
@@ -120,8 +181,8 @@ fn foil_steps(problem: &Expr, rectangle: &Expr) -> Option<Vec<KernelStep>> {
     if items.len() != 2 {
         return None;
     }
-    let left = split(&items[0], 0)?;
-    let right = split(&items[1], 0)?;
+    let left = split_parts(&items[0])?;
+    let right = split_parts(&items[1])?;
     let mut steps = Vec::new();
     let expanded = foil_raw(&left, &right);
     push_if_new(
@@ -147,7 +208,7 @@ fn foil_steps(problem: &Expr, rectangle: &Expr) -> Option<Vec<KernelStep>> {
 
 fn quotient_steps(problem: &Expr, rectangle: &Expr) -> Option<Vec<KernelStep>> {
     let (numerator, divisor) = extract_quotient(problem)?;
-    let (re, im) = split(&divisor, 0)?;
+    let (re, im) = split_parts(&divisor)?;
     if is_zero(&im) {
         return None;
     }
@@ -173,7 +234,7 @@ fn quotient_steps(problem: &Expr, rectangle: &Expr) -> Option<Vec<KernelStep>> {
         Expr::pow(abs_expr(&re), Expr::int(2)),
         Expr::pow(im_mag, Expr::int(2)),
     );
-    let num_parts = split(&num_expr, 0)?;
+    let num_parts = split_parts(&num_expr)?;
     let after_expand = product(vec![
         foil_raw(&num_parts, &conj_parts),
         Expr::pow(norm_sq.clone(), Expr::int(-1)),

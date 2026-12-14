@@ -1,4 +1,4 @@
-//! Five verified strategies for numeric 2x2 and 3x3 linear systems.
+//! Verified strategies for numeric linear systems (Gaussian handles up to 5x5).
 //!
 //! Every strategy emits verified intermediate systems, determinants, or
 //! augmented matrices; the independent verifier re-derives each one.
@@ -52,6 +52,18 @@ pub(crate) fn standard_form(
     Ok(Some(equiv_step(after, Vec::new())))
 }
 
+pub(crate) fn large_system(problem: &Expr, vars: &[SymbolId]) -> bool {
+    vars.len() > 3 || matches!(problem, Expr::System(equations) if equations.len() > 3)
+}
+
+fn reject_large(problem: &Expr, vars: &[SymbolId]) -> Result<(), Unsupported> {
+    if large_system(problem, vars) {
+        Err(Unsupported::OutOfScope("method_problem_mismatch"))
+    } else {
+        Ok(())
+    }
+}
+
 /// Gaussian forward phase: augmented matrix plus every row operation to RREF.
 pub(crate) fn gaussian_eliminate(
     _current: &Expr,
@@ -76,6 +88,7 @@ pub(crate) fn substitution(
     problem: &Expr,
     vars: &[SymbolId],
 ) -> Result<Option<KernelOutcome>, Unsupported> {
+    reject_large(problem, vars)?;
     m2_sys_steps::substitution(current, problem, vars)
 }
 
@@ -85,6 +98,7 @@ pub(crate) fn elimination(
     problem: &Expr,
     vars: &[SymbolId],
 ) -> Result<Option<KernelOutcome>, Unsupported> {
+    reject_large(problem, vars)?;
     m2_sys_steps::elimination(current, problem, vars)
 }
 
@@ -94,6 +108,7 @@ pub(crate) fn cramer(
     problem: &Expr,
     vars: &[SymbolId],
 ) -> Result<Option<KernelOutcome>, Unsupported> {
+    reject_large(problem, vars)?;
     let Some(dense) = extract(problem, vars)? else {
         return Ok(None);
     };
@@ -135,18 +150,16 @@ pub(crate) fn cramer(
     );
     result.step.rule = Some("system_cramer");
     result.step.detail = Some(StepDetail::Calculations(lines));
-    result.extra_steps.push((
-        None,
-        KernelStep {
-            after: result.step.after.clone(),
-            obligation: Obligation::ExprIdentity,
-            args: Vec::new(),
-            kind: StepKind::Conclusion,
-            rule: None,
-            detail: Some(StepDetail::Calculations(ratio_lines)),
-            substeps: Vec::new(),
-        },
-    ));
+    let summary = KernelStep {
+        after: result.step.after.clone(),
+        obligation: Obligation::ExprIdentity,
+        args: Vec::new(),
+        kind: StepKind::Conclusion,
+        rule: None,
+        detail: Some(StepDetail::Calculations(ratio_lines)),
+        substeps: Vec::new(),
+    };
+    result.extra_steps.push((None, summary));
     Ok(Some(result))
 }
 
@@ -235,6 +248,7 @@ pub(crate) fn inverse(
     problem: &Expr,
     vars: &[SymbolId],
 ) -> Result<Option<KernelOutcome>, Unsupported> {
+    reject_large(problem, vars)?;
     let Some(dense) = extract(problem, vars)? else {
         return Ok(None);
     };

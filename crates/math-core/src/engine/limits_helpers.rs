@@ -1,6 +1,6 @@
 //! Limit extraction, substitution and the `1^inf` exponential form.
 
-use crate::ast::{Expr, LimitDir, MathConst, SymbolId};
+use crate::ast::{Expr, FuncKind, LimitDir, MathConst, SymbolId};
 use crate::canon::canon;
 use crate::canon::eval::as_rat;
 use crate::num::Rat;
@@ -137,6 +137,236 @@ pub(crate) fn rat_expr(value: &Rat) -> Expr {
         Expr::Int(value.numer())
     } else {
         Expr::Rat(value.clone())
+    }
+}
+
+pub(super) fn is_even_int(v: &crate::num::Int) -> bool {
+    v.checked_rem_euclid(&crate::num::Int::from_i64(2))
+        .is_ok_and(|r| r.is_zero())
+}
+
+pub(super) fn linear_zero_slope(expr: &Expr, var: &SymbolId, x0: &Rat) -> Option<Rat> {
+    let poly = crate::poly::UniPoly::from_expr(expr, var).ok()??;
+    if poly.degree() != Some(1) {
+        return None;
+    }
+    let a = poly.coeff(1);
+    let b = poly.coeff(0);
+    let at_x0 = a.checked_mul(x0).ok()?.checked_add(&b).ok()?;
+    (at_x0.is_zero() && !a.is_zero()).then_some(a)
+}
+
+/// Exact local sign of a polynomial `p(center + h)` as `h -> 0` from `dir`.
+pub(super) fn poly_side_negative(
+    argument: &Expr,
+    var: &SymbolId,
+    center: &Rat,
+    dir: LimitDir,
+) -> Option<bool> {
+    let poly = crate::poly::UniPoly::from_expr(argument, var).ok()??;
+    let deg = poly.degree().unwrap_or(0);
+    let mut deriv = poly;
+    for order in 0..=deg {
+        let value = deriv.eval_rat(center).ok()?;
+        if !value.is_zero() {
+            let neg = value.is_negative();
+            return Some(match dir {
+                LimitDir::Right => neg,
+                LimitDir::Left => {
+                    if order % 2 == 0 {
+                        neg
+                    } else {
+                        !neg
+                    }
+                }
+                LimitDir::Both => neg || order % 2 == 1,
+            });
+        }
+        deriv = deriv.derivative().ok()?;
+    }
+    Some(false)
+}
+
+pub(crate) fn has_var_abs(expr: &Expr, var: &SymbolId) -> bool {
+    match expr {
+        Expr::Func(FuncKind::Abs, args)
+            if args.iter().any(|arg| arg.free_symbols().contains(var)) =>
+        {
+            true
+        }
+        other => other.any_child(|child| has_var_abs(child, var)),
+    }
+}
+
+/// Builds abs-free limit data for only the requested side(s) at a finite point.
+pub(crate) fn abs_limit_branches(data: &LimitData) -> Option<Vec<LimitData>> {
+    if !has_var_abs(&data.body, &data.var) {
+        return None;
+    }
+    let center = super::limits::point_rat(&data.point)?;
+    let branch = |dir: LimitDir| -> Option<LimitData> {
+        let body = resolve_abs(&data.body, &data.var, &center, dir, 0)?;
+        Some(LimitData {
+            body,
+            var: data.var.clone(),
+            point: data.point.clone(),
+            dir,
+        })
+    };
+    match data.dir {
+        LimitDir::Right => Some(vec![branch(LimitDir::Right)?]),
+        LimitDir::Left => Some(vec![branch(LimitDir::Left)?]),
+        LimitDir::Both => Some(vec![branch(LimitDir::Right)?, branch(LimitDir::Left)?]),
+    }
+}
+
+fn resolve_abs(
+    expr: &Expr,
+    var: &SymbolId,
+    center: &Rat,
+    dir: LimitDir,
+    depth: usize,
+) -> Option<Expr> {
+    if depth > 64 {
+        return None;
+    }
+    let next = depth + 1;
+    Some(match expr {
+        Expr::Func(FuncKind::Abs, args) if args.len() == 1 => {
+            let inner = resolve_abs(&args[0], var, center, dir, next)?;
+            match local_abs_sign(&inner, var, center, dir)? {
+                core::cmp::Ordering::Less => Expr::mul(vec![Expr::int(-1), inner]),
+                core::cmp::Ordering::Greater | core::cmp::Ordering::Equal => inner,
+            }
+        }
+        Expr::Add(items) => Expr::add(
+            items
+                .iter()
+                .map(|item| resolve_abs(item, var, center, dir, next))
+                .collect::<Option<Vec<_>>>()?,
+        ),
+        Expr::Mul(items) => Expr::mul(
+            items
+                .iter()
+                .map(|item| resolve_abs(item, var, center, dir, next))
+                .collect::<Option<Vec<_>>>()?,
+        ),
+        Expr::Pow(base, exponent) => Expr::pow(
+            resolve_abs(base, var, center, dir, next)?,
+            resolve_abs(exponent, var, center, dir, next)?,
+        ),
+        Expr::Func(kind, args) => Expr::func(
+            *kind,
+            args.iter()
+                .map(|arg| resolve_abs(arg, var, center, dir, next))
+                .collect::<Option<Vec<_>>>()?,
+        ),
+        other => other.clone(),
+    })
+}
+
+/// Exact fail-closed local sign of `expr` as `var -> center` from `dir` (Right or Left).
+fn local_abs_sign(
+    expr: &Expr,
+    var: &SymbolId,
+    center: &Rat,
+    dir: LimitDir,
+) -> Option<core::cmp::Ordering> {
+    use core::cmp::Ordering;
+    if contains_sign_func(expr) {
+        return None;
+    }
+    let left = dir == LimitDir::Left;
+    if let Ok(Some(poly)) = crate::poly::UniPoly::from_expr(expr, var) {
+        let deg = poly.degree().unwrap_or(0);
+        let mut deriv = poly;
+        for order in 0..=deg {
+            let value = deriv.eval_rat(center).ok()?;
+            if !value.is_zero() {
+                let sign = if value.is_negative() {
+                    Ordering::Less
+                } else {
+                    Ordering::Greater
+                };
+                return Some(if left && order % 2 == 1 {
+                    sign.reverse()
+                } else {
+                    sign
+                });
+            }
+            deriv = deriv.derivative().ok()?;
+        }
+        return Some(Ordering::Equal);
+    }
+    let point = rat_expr(center);
+    let mut current = expr.clone();
+    for order in 0..=6usize {
+        let sign = super::functions_extrema::sign_at(&current, var, &point)?;
+        if sign != Ordering::Equal {
+            return Some(if left && order % 2 == 1 {
+                sign.reverse()
+            } else {
+                sign
+            });
+        }
+        current = super::deriv_rules::differentiate(&current, var).ok()?.0;
+    }
+    None
+}
+
+fn contains_sign_func(expr: &Expr) -> bool {
+    matches!(expr, Expr::Func(FuncKind::Sign, _)) || expr.any_child(contains_sign_func)
+}
+
+/// Evaluates an abs-containing limit by resolving each requested side exactly.
+pub(crate) fn solve_abs_limit(
+    current: &Expr,
+    data: &LimitData,
+    eval: fn(&str, &LimitData) -> Result<Option<LimitValue>, crate::ast::Unsupported>,
+) -> Result<Option<super::kernels::KernelOutcome>, crate::ast::Unsupported> {
+    let Some(branches) = abs_limit_branches(data) else {
+        return Ok(None);
+    };
+    let mut values = Vec::with_capacity(branches.len());
+    for branch in &branches {
+        let mut found = None;
+        for name in [
+            "limit_direct",
+            "limit_algebraic",
+            "limit_lhopital",
+            "limit_taylor",
+        ] {
+            if let Some(value) = eval(name, branch)? {
+                found = Some(value);
+                break;
+            }
+        }
+        let Some(value) = found else {
+            return Ok(None);
+        };
+        values.push(value);
+    }
+    let Some(value) = combine_abs_sides(&values) else {
+        return Ok(None);
+    };
+    let mut outcome = super::m3_limit_steps::build("limit_direct", current, data, value)?;
+    outcome.step.detail = None;
+    Ok(Some(outcome))
+}
+
+/// Combines one or two side values into the overall limit value.
+pub(crate) fn combine_abs_sides(values: &[LimitValue]) -> Option<LimitValue> {
+    match values {
+        [single] => Some(single.clone()),
+        [first, second] => Some(match (first, second) {
+            (LimitValue::Finite(left), LimitValue::Finite(right)) if matches!((canon(left), canon(right)), (Ok(l), Ok(r)) if l == r) => {
+                LimitValue::Finite(left.clone())
+            }
+            (LimitValue::PosInfinity, LimitValue::PosInfinity) => LimitValue::PosInfinity,
+            (LimitValue::NegInfinity, LimitValue::NegInfinity) => LimitValue::NegInfinity,
+            _ => LimitValue::DoesNotExist,
+        }),
+        _ => None,
     }
 }
 

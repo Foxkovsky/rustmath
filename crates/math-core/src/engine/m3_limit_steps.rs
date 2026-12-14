@@ -16,6 +16,7 @@ use super::limits_helpers::{LimitData, LimitValue};
 use super::m3_limit_conjugate::conjugate_infinity_body;
 use super::m3_limit_forms::{
     conjugate_body, divide_by_power, factored_ratio, indeterminate, ratio, same_visible,
+    split_quotient_factors,
 };
 use super::{limits_asym, steps_m3_calc, taylor_series};
 
@@ -188,16 +189,24 @@ fn lhopital(
     args: Vec<Expr>,
 ) -> Result<KernelOutcome, Unsupported> {
     let (mut numer, mut denom) = taylor_series::fraction(&data.body);
+    if !indeterminate(&numer, &denom, data) {
+        let (n2, d2) = split_quotient_factors(&data.body);
+        if indeterminate(&n2, &d2, data) {
+            numer = n2;
+            denom = d2;
+        }
+    }
     let mut before = current.clone();
     let mut transforms = Vec::new();
+    maybe_combine_fraction(data, &numer, &denom, &mut before, &mut transforms);
     for round in 0..MAX_LHOPITAL_STEPS {
         if !indeterminate(&numer, &denom, data) {
             break;
         }
-        let Some((top, bottom, quotient)) = differentiate_ratio(&numer, &denom, &data.var)? else {
+        let Some((_, _, quotient)) = differentiate_ratio(&numer, &denom, &data.var)? else {
             break;
         };
-        let next = limit_expr(quotient, data);
+        let next = limit_expr(quotient.clone(), data);
         if next == before {
             break;
         }
@@ -213,8 +222,7 @@ fn lhopital(
             "limit_lhopital",
             detail,
         ));
-        numer = top;
-        denom = bottom;
+        (numer, denom) = split_quotient_factors(&quotient);
         before = next;
     }
     let rule = conclusion_rule(data, &value, "limit_lhopital", !transforms.is_empty());
@@ -225,6 +233,36 @@ fn lhopital(
         answer,
         &args,
     ))
+}
+
+fn maybe_combine_fraction(
+    data: &LimitData,
+    numer: &Expr,
+    denom: &Expr,
+    before: &mut Expr,
+    transforms: &mut Vec<KernelStep>,
+) {
+    if crate::canon::canon(denom).ok().as_ref() == Some(&Expr::int(1)) {
+        return;
+    }
+    let (raw_num, raw_den) = split_quotient_factors(&data.body);
+    if indeterminate(&raw_num, &raw_den, data) || !indeterminate(numer, denom, data) {
+        return;
+    }
+    let combined = ratio(numer.clone(), denom.clone());
+    if same_visible(&combined, &data.body) {
+        return;
+    }
+    let detail = matches!(data.body, Expr::Add(_))
+        .then(|| form_detail(IndeterminateForm::InfinityMinusInfinity, before, &data.var));
+    let next = limit_expr(combined, data);
+    transforms.push(transform(
+        next.clone(),
+        LimitStepKind::Algebraic,
+        "limit_algebraic",
+        detail,
+    ));
+    *before = next;
 }
 
 fn taylor(
