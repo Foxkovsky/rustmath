@@ -21,13 +21,14 @@ pub(crate) fn nested_power_reduction(base: &Expr, exponent: &Expr) -> Option<Exp
         {
             return None;
         }
-        if super::exact_eval::constant_rational(inner).is_some_and(|v| v.is_zero()) {
+        if inner.free_symbols().is_empty() && !const_is_provably_nonzero(inner) {
             return None;
         }
     }
     if let Some(value) = super::exact_eval::constant_rational(inner_exp) {
         if value.is_negative()
-            && super::exact_eval::constant_rational(inner).is_some_and(|v| v.is_zero())
+            && inner.free_symbols().is_empty()
+            && !const_is_provably_nonzero(inner)
         {
             return None;
         }
@@ -141,4 +142,107 @@ fn flatten_mul_refs_in<'a>(items: &'a [Expr], out: &mut Vec<&'a Expr>, depth: us
         }
     }
     true
+}
+
+/// Cancels exact rational powers of positive math constants (`e`, `pi`) in a
+/// variable-free product (e.g. `e * e^(-1) -> 1`, `e * (-e)^(-1) -> -1`).
+pub(crate) fn const_power_cancel(expr: &Expr) -> Option<Expr> {
+    let Expr::Mul(items) = expr else {
+        return None;
+    };
+    if !expr.free_symbols().is_empty() {
+        return None;
+    }
+    let mut coeff = Rat::one();
+    let mut consts = std::collections::BTreeMap::<MathConst, Rat>::new();
+    for factor in items {
+        collect_const_factor(factor, &Rat::one(), &mut coeff, &mut consts, 0)?;
+    }
+    if consts.is_empty() || !consts.values().all(Rat::is_zero) {
+        return None;
+    }
+    Some(rat_to_expr(&coeff))
+}
+
+fn const_is_provably_nonzero(expr: &Expr) -> bool {
+    super::exact_eval::constant_expr_value(expr).is_some_and(|v| !v.is_zero())
+        || super::domain_filter_log_ext::is_interval_nonzero(expr)
+}
+
+fn is_strictly_positive_const_base(expr: &Expr, depth: usize) -> bool {
+    if depth > MAX_DEPTH {
+        return false;
+    }
+    match expr {
+        Expr::Const(MathConst::E | MathConst::Pi) => true,
+        Expr::Int(v) => v.is_positive(),
+        Expr::Rat(r) => r.is_positive(),
+        Expr::Mul(items) => {
+            !items.is_empty()
+                && items
+                    .iter()
+                    .all(|item| is_strictly_positive_const_base(item, depth + 1))
+        }
+        Expr::Pow(base, exp) => {
+            is_strictly_positive_const_base(base, depth + 1)
+                && super::exact_eval::as_rat(exp).is_some()
+        }
+        _ => false,
+    }
+}
+
+fn collect_const_factor(
+    factor: &Expr,
+    scale: &Rat,
+    coeff: &mut Rat,
+    consts: &mut std::collections::BTreeMap<MathConst, Rat>,
+    depth: usize,
+) -> Option<()> {
+    if depth > MAX_DEPTH {
+        return None;
+    }
+    if let Some(value) = super::exact_eval::as_rat(factor) {
+        if !scale.is_integer() {
+            return None;
+        }
+        let k = i32::try_from(scale.numer().to_i64()?).ok()?;
+        if k.unsigned_abs() > 16 || (value.is_zero() && (depth > 0 || k <= 0)) {
+            return None;
+        }
+        *coeff = coeff.checked_mul(&value.checked_pow(k).ok()?).ok()?;
+        return Some(());
+    }
+    match factor {
+        Expr::Mul(nested) if scale.is_integer() => {
+            for item in nested {
+                collect_const_factor(item, scale, coeff, consts, depth + 1)?;
+            }
+            Some(())
+        }
+        Expr::Const(c @ (MathConst::E | MathConst::Pi)) => add_const_exp(consts, *c, scale),
+        Expr::Pow(base, exp) => {
+            let e = super::exact_eval::as_rat(exp)?;
+            if !(is_strictly_positive_const_base(base, depth + 1)
+                || (scale.is_integer() && e.is_integer()))
+            {
+                return None;
+            }
+            let next_scale = scale.checked_mul(&e).ok()?;
+            collect_const_factor(base, &next_scale, coeff, consts, depth + 1)
+        }
+        _ => None,
+    }
+}
+
+fn add_const_exp(
+    consts: &mut std::collections::BTreeMap<MathConst, Rat>,
+    constant: MathConst,
+    delta: &Rat,
+) -> Option<()> {
+    let next = match consts.get(&constant) {
+        Some(prev) => prev.checked_add(delta).ok()?,
+        None => delta.clone(),
+    };
+    consts.insert(constant, next);
+    Some(())
 }

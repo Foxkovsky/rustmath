@@ -218,6 +218,11 @@ fn domain_violation(ctx: &VerificationContext<'_>, step: &Step) -> Option<Verify
     if self_guarding(&step.obligation) {
         return None;
     }
+    if matches!(step.obligation, Obligation::ComplexIdentity { .. }) {
+        let mut complex_domain = ctx.active_domain.clone();
+        complex_domain.base_set = crate::ast::BaseSet::Complex;
+        return domain_check::check_domain(&complex_domain, &step.before, &step.after).err();
+    }
     domain_check::check_domain(ctx.active_domain, &step.before, &step.after).err()
 }
 

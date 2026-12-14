@@ -83,6 +83,9 @@ impl Complex {
     }
 
     fn pow(&self, exponent: i64) -> Option<Self> {
+        if self.is_zero() && exponent <= 0 {
+            return None;
+        }
         let exponent = if self.is_unit_axis() {
             exponent.rem_euclid(4)
         } else {

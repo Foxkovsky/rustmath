@@ -186,6 +186,7 @@ fn normalize_key(expr: &Expr, depth: usize) -> Expr {
         return expr.clone();
     }
     if expr.free_symbols().is_empty()
+        && expr.node_count() <= 24
         && let Some(val) = eval::constant_value(expr)
     {
         return val.to_expr();
@@ -264,7 +265,11 @@ pub(super) fn add_expr(items: Vec<Expr>) -> Expr {
 }
 
 pub(super) fn mul_expr(items: Vec<Expr>) -> Expr {
-    if items.iter().any(is_zero) {
+    if items.iter().any(is_zero)
+        && items
+            .iter()
+            .all(|item| super::rat_interval::all_const_subterms_finite(item, 0))
+    {
         return Expr::int(0);
     }
     let mut kept: Vec<Expr> = items.into_iter().filter(|item| !is_one(item)).collect();

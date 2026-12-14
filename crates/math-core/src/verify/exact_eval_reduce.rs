@@ -14,12 +14,13 @@ const MAX_AFFINE_TERMS: usize = 64;
 pub(crate) fn minus_one() -> QuadSurd {
     QuadSurd::from_rat(&Rat::from_i64(-1))
 }
-pub(crate) fn reduction(expr: &Expr) -> Option<Expr> {
+pub(super) fn reduction_body(expr: &Expr) -> Option<Expr> {
     match expr {
-        Expr::Pow(base, exponent) => power_reduction(base, exponent),
+        Expr::Pow(base, exponent) => power_reduction_body(base, exponent),
         Expr::Add(items) => super::exact_eval_power::log_sum_reduction(items),
         Expr::Mul(items) => super::exact_eval_root::sqrt_square_product(items)
-            .or_else(|| super::power_product::power_product_reduction(items)),
+            .or_else(|| super::power_product::power_product_reduction(items))
+            .or_else(|| super::power_product::const_power_cancel(expr)),
         Expr::Func(kind, args) => match kind {
             FuncKind::Ln => ln_reduction(args),
             FuncKind::Log10 => log10_reduction(args),
@@ -38,7 +39,7 @@ pub(crate) fn reduction(expr: &Expr) -> Option<Expr> {
     }
 }
 
-pub(crate) fn power_reduction(base: &Expr, exponent: &Expr) -> Option<Expr> {
+pub(super) fn power_reduction_body(base: &Expr, exponent: &Expr) -> Option<Expr> {
     if let Some(reduced) = super::exact_eval_power::unit_base_power_reduction(base, exponent)
         .or_else(|| super::exact_eval_root::power_root_or_zero_reduction(base, exponent))
         .or_else(|| super::power_product::nested_power_reduction(base, exponent))
@@ -48,6 +49,23 @@ pub(crate) fn power_reduction(base: &Expr, exponent: &Expr) -> Option<Expr> {
     if let Some(simplified) = simplify_arg(exponent) {
         return Some(Expr::pow(base.clone(), simplified));
     }
+    if let Some(reduced) = exp_log_inverse_reduction(base, exponent) {
+        return Some(reduced);
+    }
+    if let Some(reduced) = super::exact_eval_power::free_log_power_reduction(base, exponent)
+        .or_else(|| super::exact_eval_power::scaled_log_power_reduction(base, exponent))
+        .or_else(|| super::domain_filter_log_ext::split_shifted_power(base, exponent))
+    {
+        return Some(reduced);
+    }
+    if matches!(base, Expr::Const(MathConst::E)) && as_int(exponent).is_some_and(Int::is_zero) {
+        return Some(Expr::int(1));
+    }
+    let power = as_int(exponent).and_then(Int::to_i64)?;
+    int_power_reduction(base, power)
+}
+
+fn exp_log_inverse_reduction(base: &Expr, exponent: &Expr) -> Option<Expr> {
     if base == &Expr::Const(MathConst::E)
         && let Expr::Func(FuncKind::Ln, args) = exponent
         && let [argument] = args.as_slice()
@@ -83,20 +101,7 @@ pub(crate) fn power_reduction(base: &Expr, exponent: &Expr) -> Option<Expr> {
             return Some(Expr::pow(argument.clone(), Expr::int(power)));
         }
     }
-    if let Some(reduced) = super::exact_eval_power::free_log_power_reduction(base, exponent) {
-        return Some(reduced);
-    }
-    if let Some(reduced) = super::exact_eval_power::scaled_log_power_reduction(base, exponent) {
-        return Some(reduced);
-    }
-    if let Some(split) = super::domain_filter_log_ext::split_shifted_power(base, exponent) {
-        return Some(split);
-    }
-    if matches!(base, Expr::Const(MathConst::E)) && as_int(exponent).is_some_and(Int::is_zero) {
-        return Some(Expr::int(1));
-    }
-    let power = as_int(exponent).and_then(Int::to_i64)?;
-    int_power_reduction(base, power)
+    None
 }
 
 fn int_power_reduction(base: &Expr, power: i64) -> Option<Expr> {
@@ -167,7 +172,14 @@ fn simplify_arg(argument: &Expr) -> Option<Expr> {
         let simplified = value.to_expr();
         return (simplified != *argument).then_some(simplified);
     }
-    simplify_const_affine(argument).filter(|simplified| simplified != argument)
+    if let Expr::Func(FuncKind::Abs, args) = argument
+        && let Some(reduced) = abs_reduction(args)
+    {
+        return Some(reduced);
+    }
+    simplify_const_affine(argument)
+        .or_else(|| super::power_product::const_power_cancel(argument))
+        .filter(|simplified| simplified != argument)
 }
 
 fn simplify_const_affine(expr: &Expr) -> Option<Expr> {
@@ -196,8 +208,18 @@ fn collect_affine(expr: &Expr, depth: usize) -> Option<(Rat, BTreeMap<Expr, Rat>
         Expr::Int(v) => Some((Rat::from_int(v.clone()), BTreeMap::new())),
         Expr::Rat(q) => Some((q.clone(), BTreeMap::new())),
         Expr::Add(items) => add_affine(items, depth + 1),
-        Expr::Mul(items) => mul_affine(items, depth + 1),
+        Expr::Mul(items) => {
+            if let Some(folded) = super::power_product::const_power_cancel(expr)
+                && let Some(r) = super::exact_eval::as_rat(&folded)
+            {
+                return Some((r, BTreeMap::new()));
+            }
+            mul_affine(items, depth + 1)
+        }
         _ => {
+            if !super::rat_interval::is_finite_real_const(expr, 0) {
+                return None;
+            }
             let mut terms = BTreeMap::new();
             terms.insert(expr.clone(), Rat::one());
             Some((Rat::zero(), terms))
@@ -342,6 +364,14 @@ fn ln_reduction(args: &[Expr]) -> Option<Expr> {
     if matches!(argument, Expr::Int(value) if value.is_one()) {
         return Some(Expr::int(0));
     }
+    if let Some(value) = constant_expr_value(argument) {
+        if value == super::eval::one_surd() {
+            return Some(Expr::int(0));
+        }
+        return (value.sign_real().ok() == Some(core::cmp::Ordering::Greater))
+            .then(|| constant_atom(&Expr::ln(argument.clone())))
+            .flatten();
+    }
     is_positive_arg(argument)
         .then(|| constant_atom(&Expr::ln(argument.clone())))
         .flatten()
@@ -371,54 +401,6 @@ fn log10_reduction(args: &[Expr]) -> Option<Expr> {
         .flatten()
 }
 
-fn exact_rat_power_parts(expr: &Expr) -> Option<(Rat, Rat)> {
-    if let Some(val) = super::exact_eval::constant_rational(expr) {
-        return val.is_positive().then_some((val, Rat::one()));
-    }
-    match expr {
-        Expr::Pow(base, exponent) => {
-            let b = super::exact_eval::constant_rational(base).filter(Rat::is_positive)?;
-            let e = super::exact_eval::constant_rational(exponent)?;
-            Some((b, e))
-        }
-        Expr::Func(FuncKind::Sqrt, args) if args.len() == 1 => {
-            let b = super::exact_eval::constant_rational(&args[0]).filter(Rat::is_positive)?;
-            Some((b, Rat::new(Int::from_i64(1), Int::from_i64(2)).ok()?))
-        }
-        Expr::Func(FuncKind::Root, args) if args.len() == 2 => {
-            let deg = as_int(&args[0])?.to_i64().filter(|&d| d >= 2)?;
-            let b = super::exact_eval::constant_rational(&args[1]).filter(Rat::is_positive)?;
-            Some((b, Rat::new(Int::from_i64(1), Int::from_i64(deg)).ok()?))
-        }
-        _ => None,
-    }
-}
-
-fn log_power_ratio(argument: &Expr, base: &Expr) -> Option<Expr> {
-    let (base_val, base_exp) = exact_rat_power_parts(base)?;
-    if base_val.is_one() || base_exp.is_zero() {
-        return None;
-    }
-    let (arg_val, arg_exp) = exact_rat_power_parts(argument)?;
-    if arg_val.is_one() || arg_exp.is_zero() {
-        return Some(Expr::int(0));
-    }
-    let k = log_value(
-        &QuadSurd::from_rat(&arg_val),
-        &QuadSurd::from_rat(&base_val),
-    )?;
-    if !k.b().is_zero() {
-        return None;
-    }
-    let ratio = k
-        .a()
-        .checked_mul(&arg_exp)
-        .ok()?
-        .checked_div(&base_exp)
-        .ok()?;
-    Some(rat_to_expr(&ratio))
-}
-
 fn log_reduction(args: &[Expr]) -> Option<Expr> {
     let [argument, base] = args else {
         return None;
@@ -435,10 +417,17 @@ fn log_reduction(args: &[Expr]) -> Option<Expr> {
     if let Some(simplified) = simplify_arg(base) {
         return Some(Expr::log(argument.clone(), simplified));
     }
-    if let Some(ratio) = log_power_ratio(argument, base) {
+    if let Some(ratio) = super::exact_eval::log_power_ratio(argument, base) {
         return Some(ratio);
     }
     if !valid_exp_base(base) {
+        let base_minus_one = Expr::add(vec![base.clone(), Expr::int(-1)]);
+        if matches!(argument, Expr::Int(v) if v.is_one())
+            && super::domain_filter_log_ext::is_interval_positive(base)
+            && super::domain_filter_log_ext::is_interval_nonzero(&base_minus_one)
+        {
+            return Some(Expr::int(0));
+        }
         return None;
     }
     if let Expr::Pow(power_base, exponent) = argument

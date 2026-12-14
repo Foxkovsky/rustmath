@@ -404,3 +404,60 @@ fn add_prime_exponents(mut n: i64, mult: i64, out: &mut BTreeMap<i64, i64>) -> O
     }
     Some(())
 }
+
+/// Exact primes tried when pulling out `d`-th power factors of constant integers.
+const HIGHER_ROOT_PRIMES: [u64; 25] = [
+    2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97,
+];
+
+/// Normalizes `root(deg, radicand)` for `deg >= 3` when `radicand` is an exact
+/// rational constant, pulling out `-1` (odd `deg`) and `deg`-th prime factors.
+pub(super) fn const_higher_root_frac(deg: u32, radicand: &Expr) -> Option<Frac> {
+    if deg < 2 {
+        return None;
+    }
+    let val = super::exact_eval::constant_expr_value(radicand)?;
+    if let Some(root) = super::rational_eval::nth_root_value(&val, deg)
+        && root.b().is_zero()
+    {
+        return Some((MultiPoly::constant(root.a().clone()), MultiPoly::one()));
+    }
+    if !val.b().is_zero() || !val.a().is_integer() {
+        return None;
+    }
+    let n = val.a().numer();
+    if n.is_zero() {
+        return Some((MultiPoly::zero(), MultiPoly::one()));
+    }
+    let negative = n.is_negative();
+    if negative && deg.is_multiple_of(2) {
+        return None;
+    }
+    let mut core = n.abs();
+    let mut factor = Int::one();
+    for prime in HIGHER_ROOT_PRIMES {
+        let divisor = Int::from_u64(prime);
+        let mut exp = 0u32;
+        while let Ok(Some(q)) = core.checked_div_exact(&divisor) {
+            core = q;
+            exp += 1;
+        }
+        for _ in 0..(exp % deg) {
+            core = core.checked_mul(&divisor).ok()?;
+        }
+        if exp >= deg {
+            let p = divisor.checked_pow(exp / deg).ok()?;
+            factor = factor.checked_mul(&p).ok()?;
+        }
+    }
+    let signed = if negative { factor.neg_val() } else { factor };
+    let scale = MultiPoly::constant(Rat::from_int(signed));
+    if core.is_one() {
+        return Some((scale, MultiPoly::one()));
+    }
+    let rad_var = MultiPoly::var(atom(&format!("\u{1}root{deg}"), &Expr::Int(core)));
+    Some((
+        bounded(rad_var.checked_mul(&scale).ok()?)?,
+        MultiPoly::one(),
+    ))
+}

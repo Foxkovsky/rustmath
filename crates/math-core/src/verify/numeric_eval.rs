@@ -90,7 +90,7 @@ fn eval(expr: &Expr, env: &BTreeMap<SymbolId, f64>, depth: usize) -> Option<f64>
         Expr::Mul(items) => items
             .iter()
             .try_fold(1.0, |total, item| Some(total * eval(item, env, next)?))?,
-        Expr::Pow(base, exponent) => power(eval(base, env, next)?, eval(exponent, env, next)?)?,
+        Expr::Pow(base, exponent) => eval_power(base, exponent, env, next)?,
         Expr::Func(kind, args) => {
             let values = args
                 .iter()
@@ -125,13 +125,76 @@ fn rat_to_f64(value: &Rat) -> Option<f64> {
     quotient.is_finite().then_some(quotient)
 }
 
+fn eval_power(
+    base_expr: &Expr,
+    exp_expr: &Expr,
+    env: &BTreeMap<SymbolId, f64>,
+    depth: usize,
+) -> Option<f64> {
+    let base = eval(base_expr, env, depth)?;
+    if base < 0.0
+        && let Some(rat) = exact_rat(exp_expr, depth)
+    {
+        let two = Int::from_i64(2);
+        let denom_rem = rat.denom().checked_rem_euclid(&two).ok()?;
+        if denom_rem.is_zero() {
+            return None;
+        }
+        let exp_f64 = rat_to_f64(&rat)?;
+        let magnitude = base.abs().powf(exp_f64);
+        let numer_rem = rat.numer().checked_rem_euclid(&two).ok()?;
+        return finite(if numer_rem.is_zero() {
+            magnitude
+        } else {
+            -magnitude
+        });
+    }
+    let exp_val = eval(exp_expr, env, depth)?;
+    if base < 0.0 && exp_expr.free_symbols().is_empty() && exp_val.fract() != 0.0 {
+        return None;
+    }
+    power(base, exp_val)
+}
+
+fn exact_rat(expr: &Expr, depth: usize) -> Option<Rat> {
+    if depth > MAX_EVAL_DEPTH {
+        return None;
+    }
+    match expr {
+        Expr::Int(value) => Some(Rat::from_int(value.clone())),
+        Expr::Rat(value) => Some(value.clone()),
+        Expr::Add(items) => items.iter().try_fold(Rat::zero(), |acc, item| {
+            acc.checked_add(&exact_rat(item, depth + 1)?).ok()
+        }),
+        Expr::Mul(items) => items.iter().try_fold(Rat::one(), |acc, item| {
+            acc.checked_mul(&exact_rat(item, depth + 1)?).ok()
+        }),
+        Expr::Pow(base, exp) => {
+            let b = exact_rat(base, depth + 1)?;
+            let e = exact_rat(exp, depth + 1)?;
+            if !e.is_integer() {
+                return None;
+            }
+            let k = i32::try_from(e.numer().to_i64()?).ok()?;
+            if k.unsigned_abs() > 32 || (b.is_zero() && k <= 0) {
+                return None;
+            }
+            b.checked_pow(k).ok()
+        }
+        _ => None,
+    }
+}
+
 fn power(base: f64, exponent: f64) -> Option<f64> {
     if base == 0.0 && exponent <= 0.0 {
         return None;
     }
     if base < 0.0 {
         let rounded = exponent.round();
-        if (exponent - rounded).abs() > POLE_EPSILON || rounded.abs() > 1e9 {
+        if (rounded == 0.0 && exponent != 0.0)
+            || (exponent - rounded).abs() > POLE_EPSILON
+            || rounded.abs() > 1e9
+        {
             return None;
         }
         let magnitude = base.abs().powf(rounded);
@@ -312,4 +375,48 @@ pub(crate) fn diverges(values: &[f64], positive: bool) -> bool {
         .all(|pair| (pair[1] - pair[0]) * target > 0.0);
     let (last, previous) = (tail[2].abs(), tail[1].abs());
     signed && monotone && last > 1.0 && (last - previous) >= 0.01 * last
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn negative_base_odd_and_even_rational_powers() {
+        let neg_two = Expr::int(-2);
+        let huge_even =
+            Expr::Rat(Rat::new(Int::from_i64(1), Int::from_i64(10_000_000_000_000)).unwrap());
+        assert_eq!(numeric_value(&Expr::pow(neg_two.clone(), huge_even)), None);
+        let huge_pow_neg = Expr::pow(Expr::int(10_000_000_000_000), Expr::int(-1));
+        assert_eq!(
+            numeric_value(&Expr::pow(neg_two.clone(), huge_pow_neg)),
+            None
+        );
+        let half_huge =
+            Expr::Rat(Rat::new(Int::from_i64(1), Int::from_i64(20_000_000_000_000)).unwrap());
+        let sum_huge = Expr::add(vec![half_huge.clone(), half_huge]);
+        assert_eq!(numeric_value(&Expr::pow(neg_two.clone(), sum_huge)), None);
+        let deep_even = Expr::pow(Expr::int(2), Expr::int(-40));
+        assert_eq!(
+            numeric_value(&Expr::pow(neg_two.clone(), deep_even.clone())),
+            None
+        );
+        let shifted_even = Expr::add(vec![Expr::int(1), deep_even]);
+        assert_eq!(numeric_value(&Expr::pow(neg_two, shifted_even)), None);
+        assert_eq!(
+            numeric_value(&Expr::pow(Expr::int(-8), Expr::rat(1, 2))),
+            None
+        );
+        assert_eq!(
+            numeric_value(&Expr::pow(Expr::int(0), Expr::rat(-1, 3))),
+            None
+        );
+
+        let cube = numeric_value(&Expr::pow(Expr::int(-8), Expr::rat(1, 3))).unwrap();
+        assert!((cube - (-2.0)).abs() < 1e-12);
+
+        let two_thirds = numeric_value(&Expr::pow(Expr::int(-8), Expr::rat(2, 3))).unwrap();
+        assert!((two_thirds - 4.0).abs() < 1e-12);
+    }
 }

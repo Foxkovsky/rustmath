@@ -8,6 +8,7 @@ use crate::ast::{
 };
 
 use super::domain_check::substitute_expr;
+use super::func_verify_poles::local_abs_branch;
 use super::func_verify_samples::{check_asymptotes, check_samples};
 use super::m4_support::{gate, sign_of};
 use super::obligations::VerificationContext;
@@ -93,6 +94,13 @@ fn check_domain_constraints(
 
 pub(super) fn value_is(function: &Expr, var: &SymbolId, point: &Expr, target: &Expr) -> bool {
     let value = substitute_expr(function, var, point);
+    if let (Some(actual), Some(expected)) = (
+        super::exact_eval::constant_expr_value(&value),
+        super::exact_eval::constant_expr_value(target),
+    ) && actual == expected
+    {
+        return true;
+    }
     matches!(eval::constant_value(&value), Some(coefficient) if coefficient.is_zero() && target == &Expr::int(0))
         || eval::equivalent(&value, target)
         || super::trig_equiv::equivalent(&value, target)
@@ -250,6 +258,9 @@ pub(super) fn exact_sign(expr: &Expr) -> Option<Ordering> {
 }
 
 pub(super) fn point_in_domain(domain: &crate::ast::Domain, var: &SymbolId, point: &Expr) -> bool {
+    if !super::func_verify_poles::is_well_defined_real_point(point) {
+        return false;
+    }
     domain.constraints.iter().all(|constraint| {
         let inner = match constraint {
             crate::ast::Constraint::NonZero(e)
@@ -340,6 +351,7 @@ fn check_extrema(
 ) -> Result<(), VerifyFailure> {
     for extremum in extrema {
         if !point_in_domain(domain, var, &extremum.x)
+            || !super::func_verify_poles::is_well_defined_real_point(&extremum.y)
             || !value_is(function, var, &extremum.x, &extremum.y)
         {
             return Err(VerifyFailure::FunctionAnalysisMismatch);
@@ -417,66 +429,6 @@ fn branch_slope_sign(branch: &Expr, var: &SymbolId, point: &Expr, right: bool) -
         } else {
             sign
         });
-    }
-    None
-}
-
-fn local_abs_branch(
-    expr: &Expr,
-    var: &SymbolId,
-    point: &Expr,
-    right: bool,
-    depth: usize,
-) -> Option<Expr> {
-    if depth > 64 {
-        return None;
-    }
-    let next = depth + 1;
-    match expr {
-        Expr::Func(FuncKind::Abs, args) if args.len() == 1 => {
-            let inner = local_abs_branch(&args[0], var, point, right, next)?;
-            let sign = local_expr_sign(&inner, var, point, right)?;
-            Some(if sign == Ordering::Less {
-                negate(&inner)
-            } else {
-                inner
-            })
-        }
-        Expr::Add(items) => items
-            .iter()
-            .map(|i| local_abs_branch(i, var, point, right, next))
-            .collect::<Option<Vec<_>>>()
-            .map(Expr::add),
-        Expr::Mul(items) => items
-            .iter()
-            .map(|i| local_abs_branch(i, var, point, right, next))
-            .collect::<Option<Vec<_>>>()
-            .map(Expr::mul),
-        Expr::Pow(b, e) => Some(Expr::pow(
-            local_abs_branch(b, var, point, right, next)?,
-            local_abs_branch(e, var, point, right, next)?,
-        )),
-        Expr::Func(kind, args) => args
-            .iter()
-            .map(|a| local_abs_branch(a, var, point, right, next))
-            .collect::<Option<Vec<_>>>()
-            .map(|a| Expr::func(*kind, a)),
-        other => Some(other.clone()),
-    }
-}
-
-fn local_expr_sign(expr: &Expr, var: &SymbolId, point: &Expr, right: bool) -> Option<Ordering> {
-    let mut current = expr.clone();
-    for order in 0..=6usize {
-        let sign = sign_of(&substitute_expr(&current, var, point))?;
-        if sign != Ordering::Equal {
-            return Some(if !right && order % 2 == 1 {
-                sign.reverse()
-            } else {
-                sign
-            });
-        }
-        current = diff::differentiate(&current, var).ok()?;
     }
     None
 }

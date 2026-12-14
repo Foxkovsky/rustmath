@@ -1,5 +1,6 @@
 //! Exact point evaluation and inverse reductions for `verify`.
 
+use std::cell::Cell;
 use std::collections::BTreeMap;
 
 use super::eval;
@@ -9,6 +10,52 @@ use crate::canon::surd::QuadSurd;
 use crate::num::{Int, Rat};
 
 const MAX_EVAL_DEPTH: usize = 128;
+const MAX_EVAL_STEPS: usize = 2048;
+
+thread_local! {
+    static EVAL_STATE: Cell<Option<(usize, usize)>> = const { Cell::new(None) };
+}
+
+struct EvalFrame {
+    outer: bool,
+    prev_depth: usize,
+}
+
+impl EvalFrame {
+    fn enter() -> Option<Self> {
+        EVAL_STATE.with(|cell| match cell.get() {
+            None => {
+                cell.set(Some((MAX_EVAL_STEPS - 1, 1)));
+                Some(Self {
+                    outer: true,
+                    prev_depth: 0,
+                })
+            }
+            Some((rem, depth)) => {
+                if rem == 0 || depth > MAX_EVAL_DEPTH {
+                    return None;
+                }
+                cell.set(Some((rem - 1, depth + 1)));
+                Some(Self {
+                    outer: false,
+                    prev_depth: depth,
+                })
+            }
+        })
+    }
+}
+
+impl Drop for EvalFrame {
+    fn drop(&mut self) {
+        EVAL_STATE.with(|cell| {
+            if self.outer {
+                cell.set(None);
+            } else if let Some((rem, _)) = cell.get() {
+                cell.set(Some((rem, self.prev_depth)));
+            }
+        });
+    }
+}
 
 pub(crate) type Values = BTreeMap<SymbolId, QuadSurd>;
 pub(crate) fn as_int(expr: &Expr) -> Option<&Int> {
@@ -28,12 +75,26 @@ pub(crate) fn as_rat(expr: &Expr) -> Option<Rat> {
 
 pub(crate) use super::exact_eval_power::power_normal_form;
 pub(crate) use super::exact_eval_reduce::{
-    is_provably_non_negative_const, is_provably_positive_const, minus_one, power_reduction,
-    reduction,
+    is_provably_non_negative_const, is_provably_positive_const, minus_one,
 };
 
+pub(crate) fn reduction(expr: &Expr) -> Option<Expr> {
+    let _frame = EvalFrame::enter()?;
+    super::exact_eval_reduce::reduction_body(expr)
+}
+
+pub(crate) fn power_reduction(base: &Expr, exponent: &Expr) -> Option<Expr> {
+    let _frame = EvalFrame::enter()?;
+    super::exact_eval_reduce::power_reduction_body(base, exponent)
+}
+
 pub(crate) fn eval_with(expr: &Expr, values: &Values) -> Option<QuadSurd> {
-    eval_depth(expr, values, 0)
+    if let Expr::Rel(RelOp::Eq, left, right) = expr {
+        let left = eval_depth(left, values)?;
+        let right = eval_depth(right, values)?;
+        return left.checked_sub(&right).ok();
+    }
+    eval_depth(expr, values)
 }
 
 pub(crate) fn constant_positive_non_one(expr: &Expr) -> bool {
@@ -52,7 +113,7 @@ pub(crate) fn eval_at_point(expr: &Expr, var: &SymbolId, point: &QuadSurd) -> Op
 }
 
 pub(crate) fn constant_expr_value(expr: &Expr) -> Option<QuadSurd> {
-    eval_with(expr, &Values::new())
+    eval_depth(expr, &Values::new())
 }
 
 /// Exact rational value of a constant expression, when it is rational.
@@ -68,29 +129,26 @@ pub(crate) fn residual_at(problem: &Expr, var: &SymbolId, point: &Expr) -> Optio
     let value = QuadSurd::try_from_expr(point).ok().flatten()?;
     eval_at_point(problem, var, &value)
 }
-fn eval_depth(expr: &Expr, values: &Values, depth: usize) -> Option<QuadSurd> {
-    if depth > MAX_EVAL_DEPTH {
-        return None;
-    }
-    if let Some(simplified) = reduction(expr)
+fn eval_depth(expr: &Expr, values: &Values) -> Option<QuadSurd> {
+    let _frame = EvalFrame::enter()?;
+    let is_leaf = matches!(
+        expr,
+        Expr::Int(_) | Expr::Rat(_) | Expr::Symbol(_) | Expr::Const(_)
+    );
+    if !is_leaf
+        && let Some(simplified) = reduction(expr)
         && &simplified != expr
     {
-        return eval_depth(&simplified, values, depth + 1);
+        return eval_depth(&simplified, values);
     }
-    let next = depth + 1;
     match expr {
         Expr::Int(value) => Some(QuadSurd::from_rat(&Rat::from_int(value.clone()))),
         Expr::Rat(value) => Some(QuadSurd::from_rat(value)),
         Expr::Symbol(name) => values.get(name).cloned(),
-        Expr::Add(items) => fold_sum(items, values, next),
-        Expr::Mul(items) => fold_product(items, values, next),
-        Expr::Pow(base, exponent) => eval_power(base, exponent, values, next),
-        Expr::Func(kind, args) => eval_function(kind, args, values, next),
-        Expr::Rel(RelOp::Eq, left, right) => {
-            let left = eval_depth(left, values, next)?;
-            let right = eval_depth(right, values, next)?;
-            left.checked_sub(&right).ok()
-        }
+        Expr::Add(items) => fold_sum(items, values),
+        Expr::Mul(items) => fold_product(items, values),
+        Expr::Pow(base, exponent) => eval_power(base, exponent, values),
+        Expr::Func(kind, args) => eval_function(kind, args, values),
         Expr::Const(_) | Expr::Rel(_, _, _) | Expr::System(_) | Expr::Opaque(_) => None,
         Expr::Deriv { .. } | Expr::Limit { .. } | Expr::Integral { .. } | Expr::EvalBar { .. } => {
             None
@@ -99,22 +157,22 @@ fn eval_depth(expr: &Expr, values: &Values, depth: usize) -> Option<QuadSurd> {
     }
 }
 
-fn fold_sum(items: &[Expr], values: &Values, depth: usize) -> Option<QuadSurd> {
+fn fold_sum(items: &[Expr], values: &Values) -> Option<QuadSurd> {
     let mut total = QuadSurd::from_rat(&Rat::zero());
     for item in items {
-        total = total.checked_add(&eval_depth(item, values, depth)?).ok()?;
+        total = total.checked_add(&eval_depth(item, values)?).ok()?;
     }
     Some(total)
 }
 
-fn fold_product(items: &[Expr], values: &Values, depth: usize) -> Option<QuadSurd> {
+fn fold_product(items: &[Expr], values: &Values) -> Option<QuadSurd> {
     let mut total = QuadSurd::from_rat(&Rat::one());
     let mut combined_rad: Option<QuadSurd> = None;
     for item in items {
         if let Expr::Func(FuncKind::Sqrt, args) = item
             && let [rad] = args.as_slice()
         {
-            let val = eval_depth(rad, values, depth)?;
+            let val = eval_depth(rad, values)?;
             if val.sign_real().ok() == Some(core::cmp::Ordering::Less) {
                 return None;
             }
@@ -124,27 +182,27 @@ fn fold_product(items: &[Expr], values: &Values, depth: usize) -> Option<QuadSur
             });
             continue;
         }
-        total = total.checked_mul(&eval_depth(item, values, depth)?).ok()?;
+        total = total.checked_mul(&eval_depth(item, values)?).ok()?;
     }
     if let Some(rad) = combined_rad {
         total = total.checked_mul(&rational_eval::sqrt_value(&rad)?).ok()?;
     }
     Some(total)
 }
-fn eval_power(base: &Expr, exponent: &Expr, values: &Values, depth: usize) -> Option<QuadSurd> {
+fn eval_power(base: &Expr, exponent: &Expr, values: &Values) -> Option<QuadSurd> {
     let power = match as_rat(exponent) {
         Some(power) => power,
-        None => rational_value(&eval_depth(exponent, values, depth)?)?,
+        None => rational_value(&eval_depth(exponent, values)?)?,
     };
     if power.is_zero() {
-        let nonzero = eval_depth(base, values, depth)
+        let nonzero = eval_depth(base, values)
             .map(|value| !value.is_zero())
             .unwrap_or_else(|| {
                 values.is_empty() && super::domain_filter_log_ext::is_interval_nonzero(base)
             });
         return nonzero.then(|| QuadSurd::from_rat(&Rat::one()));
     }
-    let value = eval_depth(base, values, depth)?;
+    let value = eval_depth(base, values)?;
     if power.is_integer() {
         return integer_power(&value, i32::try_from(power.numer().to_i64()?).ok()?);
     }
@@ -166,40 +224,35 @@ fn integer_power(value: &QuadSurd, power: i32) -> Option<QuadSurd> {
         QuadSurd::from_rat(&Rat::one()).checked_div(&powered).ok()
     }
 }
-fn eval_function(
-    kind: &FuncKind,
-    args: &[Expr],
-    values: &Values,
-    depth: usize,
-) -> Option<QuadSurd> {
+fn eval_function(kind: &FuncKind, args: &[Expr], values: &Values) -> Option<QuadSurd> {
     match kind {
-        FuncKind::Abs => abs_value(&eval_depth(args.first()?, values, depth)?),
-        FuncKind::Sqrt => rational_eval::sqrt_value(&eval_depth(args.first()?, values, depth)?),
+        FuncKind::Abs => abs_value(&eval_depth(args.first()?, values)?),
+        FuncKind::Sqrt => rational_eval::sqrt_value(&eval_depth(args.first()?, values)?),
         FuncKind::Root if args.len() == 2 => {
             let degree = as_int(&args[0]).and_then(Int::to_i64)?;
             let degree = u32::try_from(degree).ok()?;
-            let radicand = eval_depth(&args[1], values, depth)?;
+            let radicand = eval_depth(&args[1], values)?;
             rational_eval::nth_root_value(&radicand, degree)
         }
-        FuncKind::Ln => ln_value(&eval_depth(args.first()?, values, depth)?),
+        FuncKind::Ln => ln_value(&eval_depth(args.first()?, values)?),
         FuncKind::Log10 => exact_log(
-            &eval_depth(args.first()?, values, depth)?,
+            &eval_depth(args.first()?, values)?,
             &QuadSurd::from_rat(&Rat::from_i64(10)),
         ),
         FuncKind::Log if args.len() == 2 => {
-            let argument = eval_depth(&args[0], values, depth)?;
-            let base = eval_depth(&args[1], values, depth)?;
+            let argument = eval_depth(&args[0], values)?;
+            let base = eval_depth(&args[1], values)?;
             log_value(&argument, &base)
         }
         FuncKind::Mixed if args.len() == 3 => {
-            let whole = eval_depth(&args[0], values, depth)?;
-            let num = eval_depth(&args[1], values, depth)?;
-            let den = eval_depth(&args[2], values, depth)?;
+            let whole = eval_depth(&args[0], values)?;
+            let num = eval_depth(&args[1], values)?;
+            let den = eval_depth(&args[2], values)?;
             let fraction = num.checked_div(&den).ok()?;
             whole.checked_add(&fraction).ok()
         }
         FuncKind::Percent if args.len() == 1 => {
-            let value = eval_depth(&args[0], values, depth)?;
+            let value = eval_depth(&args[0], values)?;
             value
                 .checked_div(&QuadSurd::from_rat(&Rat::from_i64(100)))
                 .ok()
@@ -337,4 +390,56 @@ fn factor_integer(value: i64) -> Option<BTreeMap<i64, u32>> {
 }
 fn rational_value(value: &QuadSurd) -> Option<Rat> {
     value.b().is_zero().then(|| value.a().clone())
+}
+
+fn exact_rat_power_parts(expr: &Expr) -> Option<(Rat, Rat)> {
+    if let Some(val) = constant_rational(expr) {
+        return val.is_positive().then_some((val, Rat::one()));
+    }
+    match expr {
+        Expr::Pow(base, exponent) => {
+            let b = constant_rational(base).filter(Rat::is_positive)?;
+            let e = constant_rational(exponent)?;
+            Some((b, e))
+        }
+        Expr::Func(FuncKind::Sqrt, args) if args.len() == 1 => {
+            let b = constant_rational(&args[0]).filter(Rat::is_positive)?;
+            Some((b, Rat::new(Int::from_i64(1), Int::from_i64(2)).ok()?))
+        }
+        Expr::Func(FuncKind::Root, args) if args.len() == 2 => {
+            let deg = as_int(&args[0])?.to_i64().filter(|&d| d >= 2)?;
+            let b = constant_rational(&args[1]).filter(Rat::is_positive)?;
+            Some((b, Rat::new(Int::from_i64(1), Int::from_i64(deg)).ok()?))
+        }
+        _ => None,
+    }
+}
+
+pub(super) fn log_power_ratio(argument: &Expr, base: &Expr) -> Option<Expr> {
+    let (base_val, base_exp) = exact_rat_power_parts(base)?;
+    if base_val.is_one() || base_exp.is_zero() {
+        return None;
+    }
+    let (arg_val, arg_exp) = exact_rat_power_parts(argument)?;
+    if arg_val.is_one() || arg_exp.is_zero() {
+        return Some(Expr::int(0));
+    }
+    let k = log_value(
+        &QuadSurd::from_rat(&arg_val),
+        &QuadSurd::from_rat(&base_val),
+    )?;
+    if !k.b().is_zero() {
+        return None;
+    }
+    let ratio = k
+        .a()
+        .checked_mul(&arg_exp)
+        .ok()?
+        .checked_div(&base_exp)
+        .ok()?;
+    Some(if ratio.is_integer() {
+        Expr::Int(ratio.numer())
+    } else {
+        Expr::Rat(ratio)
+    })
 }

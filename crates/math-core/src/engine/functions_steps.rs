@@ -69,17 +69,35 @@ fn conclusion_step(
     }
 }
 
-/// Intercept lines: `f_0 = f(0)` plus up to three `x_k = root_k` rows.
-///
-/// These bindings are informative: the terminal `FunctionAnalysisCheck` step
-/// recomputes every intercept from the original problem.
+/// Intercept lines: `f_0 = f(0)` plus `x_k = root_k` rows (capped at 6 total).
+/// When intercepts are absent, shows up to 4 discovered asymptote rows (`x_a*` / `y_a*`)
+/// so the domain/property step is never silently omitted.
 fn intercept_lines(result: &FunctionAnalysis) -> Vec<CalcLine> {
     let mut lines = Vec::new();
     if let Some(intercept) = &result.y_intercept {
         lines.push(chain_line("f_0", intercept));
     }
-    for (index, root) in result.x_intercepts.iter().take(6).enumerate() {
+    let root_cap = 6usize.saturating_sub(lines.len());
+    for (index, root) in result.x_intercepts.iter().take(root_cap).enumerate() {
         lines.push(chain_line(&format!("x_{}", index + 1), root));
+    }
+    if lines.is_empty() {
+        let (mut v_idx, mut h_idx) = (0usize, 0usize);
+        for asym in result.asymptotes.iter().take(4) {
+            if let Expr::Rel(RelOp::Eq, _, rhs) = &asym.expr {
+                let label = match asym.kind {
+                    crate::ast::AsymptoteKind::Vertical => {
+                        v_idx += 1;
+                        format!("x_a{v_idx}")
+                    }
+                    crate::ast::AsymptoteKind::Horizontal | crate::ast::AsymptoteKind::Oblique => {
+                        h_idx += 1;
+                        format!("y_a{h_idx}")
+                    }
+                };
+                lines.push(chain_line(&label, rhs));
+            }
+        }
     }
     lines
 }

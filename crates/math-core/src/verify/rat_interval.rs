@@ -23,6 +23,80 @@ pub(crate) fn is_interval_nonzero(expr: &Expr) -> bool {
     is_interval_positive(expr) || is_interval_negative(expr)
 }
 
+/// Conservatively certifies that a constant expression denotes a finite real number.
+pub(crate) fn is_finite_real_const(expr: &Expr, depth: usize) -> bool {
+    if depth > 16 || expr.node_count() > 24 || !expr.free_symbols().is_empty() {
+        return false;
+    }
+    match expr {
+        Expr::Int(_) | Expr::Rat(_) | Expr::Const(MathConst::E | MathConst::Pi) => true,
+        Expr::Const(MathConst::I | MathConst::Infinity) => false,
+        Expr::Add(items) | Expr::Mul(items) => items
+            .iter()
+            .all(|item| is_finite_real_const(item, depth + 1)),
+        Expr::Pow(base, exp) => {
+            if matches!(base.as_ref(), Expr::Const(MathConst::E | MathConst::Pi))
+                || exact_eval::as_rat(base).is_some_and(|r| r.is_positive())
+            {
+                return is_finite_real_const(exp, depth + 1);
+            }
+            if matches!(exp.as_ref(), Expr::Int(v) if v.is_positive()) {
+                return is_finite_real_const(base, depth + 1);
+            }
+            rat_interval(expr, 0).is_some()
+                || crate::canon::surd::QuadSurd::try_from_expr(expr)
+                    .ok()
+                    .flatten()
+                    .is_some()
+        }
+        Expr::Func(FuncKind::Root, args)
+            if args.len() == 2
+                && exact_eval::as_int(&args[0])
+                    .and_then(Int::to_i64)
+                    .is_some_and(|d| d >= 3 && d % 2 != 0) =>
+        {
+            is_finite_real_const(&args[1], depth + 1)
+        }
+        Expr::Func(
+            FuncKind::Sin
+            | FuncKind::Cos
+            | FuncKind::Atan
+            | FuncKind::Sinh
+            | FuncKind::Cosh
+            | FuncKind::Tanh
+            | FuncKind::Abs,
+            args,
+        ) if args.len() == 1 => is_finite_real_const(&args[0], depth + 1),
+        _ => {
+            rat_interval(expr, 0).is_some()
+                || crate::canon::surd::QuadSurd::try_from_expr(expr)
+                    .ok()
+                    .flatten()
+                    .is_some()
+        }
+    }
+}
+
+/// Conservatively certifies that every constant subexpression inside `expr` is finite real.
+pub(crate) fn all_const_subterms_finite(expr: &Expr, depth: usize) -> bool {
+    if depth > 32 {
+        return false;
+    }
+    if expr.free_symbols().is_empty() {
+        return is_finite_real_const(expr, 0);
+    }
+    match expr {
+        Expr::Symbol(_) => true,
+        Expr::Add(items) | Expr::Mul(items) | Expr::Func(_, items) => items
+            .iter()
+            .all(|child| all_const_subterms_finite(child, depth + 1)),
+        Expr::Pow(base, exp) => {
+            all_const_subterms_finite(base, depth + 1) && all_const_subterms_finite(exp, depth + 1)
+        }
+        _ => false,
+    }
+}
+
 /// Computes certified `[lo, hi]` with `lo <= expr <= hi`, or `None`.
 pub(crate) fn rat_interval(expr: &Expr, depth: usize) -> Option<(Rat, Rat)> {
     if depth > 32 {
@@ -218,7 +292,7 @@ fn interval_real_pow(b_lo: &Rat, b_hi: &Rat, e_lo: &Rat, e_hi: &Rat) -> Option<(
 
 fn interval_pow(lo: &Rat, hi: &Rat, n: i32) -> Option<(Rat, Rat)> {
     if n == 0 {
-        return (!lo.is_negative() || hi.is_negative()).then_some((Rat::one(), Rat::one()));
+        return (lo.is_positive() || hi.is_negative()).then_some((Rat::one(), Rat::one()));
     }
     if n < 0 {
         if !lo.is_positive() && !hi.is_negative() {

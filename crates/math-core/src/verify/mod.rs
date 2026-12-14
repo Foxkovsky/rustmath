@@ -38,6 +38,7 @@ mod exact_eval_root;
 mod exact_eval_trig;
 mod filter_cert;
 mod func_verify;
+mod func_verify_poles;
 mod func_verify_samples;
 mod ineq_quad_exp_verify;
 mod ineq_shapes;

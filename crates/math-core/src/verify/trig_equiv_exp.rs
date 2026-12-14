@@ -16,35 +16,41 @@ pub(super) fn normalize_exp_sum(exponents: Vec<Expr>) -> Expr {
         return poly.to_expr();
     }
     let mut atom_table = BTreeMap::new();
-    let abstracted = abstract_non_poly(&sum, &mut atom_table);
-    if let Ok(Some(poly)) = MultiPoly::from_expr(&abstracted) {
+    if let Some(abstracted) = abstract_non_poly(&sum, &mut atom_table)
+        && let Ok(Some(poly)) = MultiPoly::from_expr(&abstracted)
+    {
         return restore_atoms(&poly.to_expr(), &atom_table);
     }
     sum
 }
 
-fn abstract_non_poly(expr: &Expr, table: &mut BTreeMap<SymbolId, Expr>) -> Expr {
+fn abstract_non_poly(expr: &Expr, table: &mut BTreeMap<SymbolId, Expr>) -> Option<Expr> {
     match expr {
-        Expr::Int(_) | Expr::Rat(_) | Expr::Symbol(_) => expr.clone(),
-        Expr::Add(items) => Expr::add(
-            items
-                .iter()
-                .map(|item| abstract_non_poly(item, table))
-                .collect(),
+        Expr::Int(_) | Expr::Rat(_) | Expr::Symbol(_) => Some(expr.clone()),
+        Expr::Add(items) => items
+            .iter()
+            .map(|item| abstract_non_poly(item, table))
+            .collect::<Option<Vec<_>>>()
+            .map(Expr::add),
+        Expr::Mul(items) => items
+            .iter()
+            .map(|item| abstract_non_poly(item, table))
+            .collect::<Option<Vec<_>>>()
+            .map(Expr::mul),
+        Expr::Pow(base, exp) if trig_equiv_angles::integer(exp).is_some_and(|n| n >= 1) => Some(
+            Expr::pow(abstract_non_poly(base, table)?, exp.as_ref().clone()),
         ),
-        Expr::Mul(items) => Expr::mul(
-            items
-                .iter()
-                .map(|item| abstract_non_poly(item, table))
-                .collect(),
-        ),
-        Expr::Pow(base, exp) if trig_equiv_angles::integer(exp).is_some_and(|n| n >= 0) => {
-            Expr::pow(abstract_non_poly(base, table), exp.as_ref().clone())
-        }
         other => {
-            let key = atom("\u{1}eatom", other);
+            if !super::rat_interval::all_const_subterms_finite(other, 0) {
+                return None;
+            }
+            let key = if other.node_count() <= 24 {
+                atom("\u{1}eatom", other)
+            } else {
+                SymbolId::new(format!("\u{1}eatom\u{1}{other:?}"))
+            };
             table.entry(key.clone()).or_insert_with(|| other.clone());
-            Expr::Symbol(key)
+            Some(Expr::Symbol(key))
         }
     }
 }

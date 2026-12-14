@@ -323,11 +323,9 @@ fn root_frac(deg: i64, radicand: &Expr) -> Option<Frac> {
     }
     if deg >= 3
         && let Ok(d) = u32::try_from(deg)
-        && let Some(val) = super::exact_eval::constant_expr_value(radicand)
-        && let Some(root) = super::rational_eval::nth_root_value(&val, d)
-        && root.b().is_zero()
+        && let Some(normalized) = super::trig_equiv_ext::const_higher_root_frac(d, radicand)
     {
-        return Some(simple(MultiPoly::constant(root.a().clone())));
+        return Some(normalized);
     }
     Some(simple(MultiPoly::var(atom(
         &format!("\u{1}root{deg}"),

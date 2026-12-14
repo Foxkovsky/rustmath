@@ -132,12 +132,10 @@ fn power_required(
         }
         return;
     };
-    if power.is_negative() || power.is_zero() {
-        if symbolic {
-            out.insert(Constraint::NonZero(base.clone()));
-        } else if exact_eval::constant_expr_value(base).is_some_and(|value| value.is_zero()) {
-            out.insert(Constraint::NonZero(Expr::int(0)));
-        }
+    if (power.is_negative() || power.is_zero())
+        && (symbolic || !const_is_nonzero_in(base, base_set))
+    {
+        out.insert(Constraint::NonZero(base.clone()));
     }
     if real_like
         && power
@@ -148,6 +146,15 @@ fn power_required(
     {
         out.insert(Constraint::NonNegative(base.clone()));
     }
+}
+
+fn const_is_nonzero_in(expr: &Expr, base_set: BaseSet) -> bool {
+    if base_set == BaseSet::Complex {
+        return super::complex_verify_core::is_provably_nonzero(expr);
+    }
+    exact_eval::constant_expr_value(expr).is_some_and(|value| !value.is_zero())
+        || exact_eval::is_provably_positive_const(expr)
+        || super::domain_filter_log_ext::is_interval_nonzero(expr)
 }
 
 fn const_is_positive(expr: &Expr) -> bool {

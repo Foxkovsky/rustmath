@@ -31,8 +31,8 @@ pub(super) fn normalize_poly_expr(expr: &Expr) -> Expr {
         return poly.to_expr();
     }
     let mut table = BTreeMap::new();
-    let abstracted = abstract_opaque(&reduced, &mut table);
-    if let Ok(Some(poly)) = MultiPoly::from_expr(&abstracted)
+    if let Some(abstracted) = abstract_opaque(&reduced, &mut table)
+        && let Ok(Some(poly)) = MultiPoly::from_expr(&abstracted)
         && poly.terms().len() <= MAX_NORM_TERMS
     {
         return restore_opaque(&poly.to_expr(), &table);
@@ -52,7 +52,7 @@ pub(super) fn normalize_general_radicand(expr: &Expr) -> Option<(Rat, Expr)> {
         return None;
     }
     let mut table = BTreeMap::new();
-    let abstracted = abstract_opaque(&reduced, &mut table);
+    let abstracted = abstract_opaque(&reduced, &mut table)?;
     let poly = MultiPoly::from_expr(&abstracted).ok()??;
     if poly.is_zero() || poly.as_constant().is_some() || poly.terms().len() > MAX_NORM_TERMS {
         return None;
@@ -70,7 +70,7 @@ pub(super) fn double_general_half_arg(arg: &Expr) -> Option<Expr> {
         return None;
     }
     let mut table = BTreeMap::new();
-    let abstracted = abstract_opaque(arg, &mut table);
+    let abstracted = abstract_opaque(arg, &mut table)?;
     let poly = MultiPoly::from_expr(&abstracted).ok()??;
     if !poly.terms().values().any(|c| c.denom() == Int::from_i64(2)) {
         return None;
@@ -91,7 +91,7 @@ pub(super) fn match_general_half_angle(
         return None;
     }
     let mut table = BTreeMap::new();
-    let abstracted = abstract_opaque(argument, &mut table);
+    let abstracted = abstract_opaque(argument, &mut table)?;
     let poly = MultiPoly::from_expr(&abstracted).ok()??;
     let canonical = restore_opaque(&poly.to_expr(), &table);
     let key = atom("\u{1}half", &canonical);
@@ -191,18 +191,29 @@ fn rat_to_expr(value: &Rat) -> Expr {
     }
 }
 
-fn abstract_opaque(expr: &Expr, table: &mut BTreeMap<SymbolId, Expr>) -> Expr {
+fn abstract_opaque(expr: &Expr, table: &mut BTreeMap<SymbolId, Expr>) -> Option<Expr> {
     match expr {
-        Expr::Int(_) | Expr::Rat(_) | Expr::Symbol(_) => expr.clone(),
-        Expr::Add(items) => Expr::add(items.iter().map(|i| abstract_opaque(i, table)).collect()),
-        Expr::Mul(items) => Expr::mul(items.iter().map(|i| abstract_opaque(i, table)).collect()),
-        Expr::Pow(base, exp) if integer(exp).is_some_and(|n| (0..=8).contains(&n)) => {
-            Expr::pow(abstract_opaque(base, table), exp.as_ref().clone())
-        }
+        Expr::Int(_) | Expr::Rat(_) | Expr::Symbol(_) => Some(expr.clone()),
+        Expr::Add(items) => items
+            .iter()
+            .map(|i| abstract_opaque(i, table))
+            .collect::<Option<Vec<_>>>()
+            .map(Expr::add),
+        Expr::Mul(items) => items
+            .iter()
+            .map(|i| abstract_opaque(i, table))
+            .collect::<Option<Vec<_>>>()
+            .map(Expr::mul),
+        Expr::Pow(base, exp) if integer(exp).is_some_and(|n| (1..=8).contains(&n)) => Some(
+            Expr::pow(abstract_opaque(base, table)?, exp.as_ref().clone()),
+        ),
         other => {
+            if !super::rat_interval::all_const_subterms_finite(other, 0) {
+                return None;
+            }
             let key = SymbolId::new(format!("\u{1}natom\u{1}{other:?}"));
             table.entry(key.clone()).or_insert_with(|| other.clone());
-            Expr::Symbol(key)
+            Some(Expr::Symbol(key))
         }
     }
 }

@@ -4,18 +4,16 @@
 //! claimed analysis.
 
 use crate::ast::{
-    Asymptote, AsymptoteKind, Confidence, Expr, FuncKind, MAX_GRAPH_SAMPLES, RelOp, SymbolId,
-    VerifyFailure,
+    Asymptote, AsymptoteKind, Confidence, Expr, MAX_GRAPH_SAMPLES, RelOp, SymbolId, VerifyFailure,
 };
-use crate::canon::surd::QuadSurd;
 use crate::num::Rat;
 use crate::num::fixed_eval;
 use crate::poly::unipoly::UniPoly;
 
-use super::domain_check::substitute_expr;
+use super::func_verify_poles::{line_value, vertical_pole};
 use super::m4_support::limit_confidence;
 use super::obligations::VerificationContext;
-use super::{eval, numeric_eval, rational_eval, sturm, trig_equiv};
+use super::{numeric_eval, rational_eval, sturm};
 
 pub(super) fn check_asymptotes(
     ctx: &VerificationContext<'_>,
@@ -49,86 +47,6 @@ fn line_expr(expr: &Expr) -> Option<Expr> {
         }
         other => Some(other.clone()),
     }
-}
-
-fn line_value(expr: &Expr, variable: &SymbolId) -> Option<Expr> {
-    match expr {
-        Expr::Rel(RelOp::Eq, left, right) => {
-            if matches!(left.as_ref(), Expr::Symbol(name) if name == variable) {
-                Some(right.as_ref().clone())
-            } else if matches!(right.as_ref(), Expr::Symbol(name) if name == variable) {
-                Some(left.as_ref().clone())
-            } else {
-                None
-            }
-        }
-        other => Some(other.clone()),
-    }
-}
-
-fn vertical_pole(function: &Expr, var: &SymbolId, expr: &Expr) -> bool {
-    let Some(point) = line_value(expr, var) else {
-        return false;
-    };
-    rational_pole_at(function, var, &point) || transcendental_pole_at(function, var, &point)
-}
-
-fn rational_pole_at(function: &Expr, var: &SymbolId, point: &Expr) -> bool {
-    let at = substitute_expr(function, var, point);
-    let Some((numer, denom)) = rational_eval::fraction(&at) else {
-        return false;
-    };
-    matches!(const_quad(&denom), Some(zero) if zero.is_zero())
-        && matches!(const_quad(&numer), Some(value) if !value.is_zero())
-}
-
-fn const_quad(poly: &eval::Polynomial) -> Option<QuadSurd> {
-    if poly.is_empty() {
-        return Some(QuadSurd::from_rat(&Rat::zero()));
-    }
-    if poly.len() != 1 {
-        return None;
-    }
-    let (mon, coeff) = poly.iter().next()?;
-    if mon.is_empty() {
-        Some(coeff.clone())
-    } else {
-        None
-    }
-}
-
-fn transcendental_pole_at(expr: &Expr, var: &SymbolId, point: &Expr) -> bool {
-    match expr {
-        Expr::Func(kind, args) => match kind {
-            FuncKind::Ln | FuncKind::Log10 => args.len() == 1 && vanishes_at(&args[0], var, point),
-            FuncKind::Log => args.len() == 2 && vanishes_at(&args[0], var, point),
-            FuncKind::Tan => args.len() == 1 && trig_zero_at(FuncKind::Cos, &args[0], var, point),
-            FuncKind::Cot => args.len() == 1 && trig_zero_at(FuncKind::Sin, &args[0], var, point),
-            _ => args
-                .iter()
-                .any(|arg| transcendental_pole_at(arg, var, point)),
-        },
-        Expr::Add(items) | Expr::Mul(items) | Expr::System(items) => items
-            .iter()
-            .any(|item| transcendental_pole_at(item, var, point)),
-        Expr::Pow(base, exponent) => {
-            transcendental_pole_at(base, var, point) || transcendental_pole_at(exponent, var, point)
-        }
-        Expr::Rel(_, left, right) => {
-            transcendental_pole_at(left, var, point) || transcendental_pole_at(right, var, point)
-        }
-        _ => false,
-    }
-}
-
-fn vanishes_at(arg: &Expr, var: &SymbolId, point: &Expr) -> bool {
-    let at = substitute_expr(arg, var, point);
-    eval::constant_value(&at).is_some_and(|value| value.is_zero())
-}
-
-fn trig_zero_at(kind: FuncKind, arg: &Expr, var: &SymbolId, point: &Expr) -> bool {
-    let at = substitute_expr(arg, var, point);
-    trig_equiv::equivalent(&Expr::func(kind, vec![at]), &Expr::int(0))
 }
 
 fn horizontal_asymptote(
@@ -297,12 +215,16 @@ pub(super) fn check_intercepts(
     let value = super::eval::constant_value(&at_zero);
     match (analysis.y_intercept.as_ref(), value) {
         (Some(claimed), Some(actual)) => {
-            if super::eval::constant_value(claimed) != Some(actual) {
+            if !super::func_verify_poles::is_well_defined_real_point(claimed)
+                || super::eval::constant_value(claimed) != Some(actual)
+            {
                 return Err(VerifyFailure::FunctionAnalysisMismatch);
             }
         }
         (Some(claimed), None) => {
-            if claimed != &at_zero && !super::trig_equiv::equivalent(claimed, &at_zero) {
+            if !super::func_verify_poles::is_well_defined_real_point(claimed)
+                || (claimed != &at_zero && !super::trig_equiv::equivalent(claimed, &at_zero))
+            {
                 return Err(VerifyFailure::FunctionAnalysisMismatch);
             }
         }

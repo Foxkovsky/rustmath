@@ -2,7 +2,7 @@
 #![allow(clippy::possible_missing_else, clippy::type_complexity)]
 use super::classifier::{Classification, ProblemKind};
 use super::functions_asym::{asymptotes, collect_breaks, feature_values};
-use super::functions_domain::{collect_domain, in_domain, minus_one};
+use super::functions_domain::{collect_domain, in_domain, log_zeros};
 use super::functions_extrema::{
     derivative_numerators, extrema, inflections, rational_points, value_at,
 };
@@ -119,16 +119,25 @@ pub(super) fn zeros(expr: &Expr, var: &SymbolId) -> Result<Vec<Expr>, Unsupporte
         Expr::Func(FuncKind::Sqrt | FuncKind::Abs, args) if args.len() == 1 => {
             values = zeros(&args[0], var)?;
         }
+        Expr::Func(FuncKind::Root, args)
+            if args.len() == 2
+                && matches!(&args[0], Expr::Int(v) if v.to_i64().is_some_and(|d| d >= 2)) =>
+        {
+            values = zeros(&args[1], var)?;
+        }
+        Expr::Pow(base, exponent) if is_positive_exponent(exponent) => {
+            values = zeros(base, var)?;
+        }
         Expr::Func(FuncKind::Asin | FuncKind::Atan | FuncKind::Sinh | FuncKind::Tanh, args)
             if args.len() == 1 =>
         {
             values = zeros(&args[0], var)?;
         }
         Expr::Func(FuncKind::Ln | FuncKind::Log10, args) if args.len() == 1 => {
-            values = zeros(&minus_one(args[0].clone()), var)?;
+            values = log_zeros(&args[0], var)?;
         }
         Expr::Func(FuncKind::Log, args) if args.len() == 2 => {
-            values = zeros(&minus_one(args[0].clone()), var)?;
+            values = log_zeros(&args[0], var)?;
         }
         Expr::Func(FuncKind::Sin | FuncKind::Tan, args)
             if args.len() == 1 && args[0] == Expr::Symbol(var.clone()) =>
@@ -154,8 +163,11 @@ pub(super) fn zeros(expr: &Expr, var: &SymbolId) -> Result<Vec<Expr>, Unsupporte
 }
 
 pub(super) fn is_negative_exponent(exponent: &Expr) -> bool {
-    matches!(exponent, Expr::Int(value) if value.is_negative())
-        || matches!(exponent, Expr::Rat(value) if value.is_negative())
+    super::functions_domain::const_rat_exp(exponent).is_some_and(|v| v.is_negative())
+}
+
+pub(super) fn is_positive_exponent(exponent: &Expr) -> bool {
+    super::functions_domain::const_rat_exp(exponent).is_some_and(|v| v.is_positive())
 }
 
 fn filtered_roots(expr: &Expr, var: &SymbolId, domain: &Domain) -> Result<Vec<Expr>, Unsupported> {
@@ -340,7 +352,7 @@ fn analysis(function: &Expr, var: &SymbolId) -> Result<FunctionAnalysis, Unsuppo
     for guard in guards {
         domain.insert(guard);
     }
-    let (asymptotes, poles) = asymptotes(function, var)?;
+    let (asymptotes, poles) = asymptotes(function, var, &domain)?;
     let pole_points = poles.iter().map(QuadSurd::to_expr).collect::<Vec<_>>();
     let mut x_intercepts = filtered_roots(function, var, &domain)?;
     if in_domain(&domain, var, &Expr::int(0))
@@ -399,6 +411,7 @@ fn derivative_features(
     let first = super::deriv_rules::differentiate(function, var)?.0;
     let second = super::deriv_rules::differentiate(&first, var)?.0;
     let mut critical = filtered_roots(&first, var, domain)?;
+    critical.retain(|point| value_at(&first, var, point).is_some_and(|value| value.is_zero()));
     collect_abs_corners(function, var, domain, &mut critical)?;
     critical = sorted_values(critical);
     let second_roots = filtered_roots(&second, var, domain)?;

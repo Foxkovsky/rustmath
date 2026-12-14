@@ -353,6 +353,9 @@ fn fold_power(base: &Expr, exponent: &Expr, depth: usize) -> Result<Option<QuadS
     let Some(power) = power.to_i64().and_then(|n| i32::try_from(n).ok()) else {
         return Ok(None);
     };
+    if power == 0 && value.is_zero() {
+        return Ok(None);
+    }
     let result = if power >= 0 {
         value.checked_pow(power.unsigned_abs())?
     } else {
