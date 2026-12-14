@@ -30,8 +30,10 @@ pub(crate) fn build(current: &Expr) -> Result<Option<KernelOutcome>, Unsupported
     let mut rows = Vec::with_capacity(vars.len());
     let mut lines = Vec::with_capacity(vars.len());
     for var in &vars {
-        let partial = canon(&deriv_rules::differentiate(function, var)?.0)?;
-        lines.push(partial_line(function, var, &partial));
+        let (raw, _) = deriv_rules::differentiate(function, var)?;
+        let partial = canon(&raw)?;
+        let expanded = trace_intermediate(function, var, &partial, &raw);
+        lines.push(partial_line(function, var, &partial, expanded.as_ref()));
         rows.push(vec![partial]);
     }
     let matrix = Expr::matrix(rows);
@@ -52,13 +54,55 @@ pub(crate) fn build(current: &Expr) -> Result<Option<KernelOutcome>, Unsupported
     }))
 }
 
-fn partial_line(function: &Expr, var: &SymbolId, partial: &Expr) -> CalcLine {
+fn partial_line(
+    function: &Expr,
+    var: &SymbolId,
+    partial: &Expr,
+    expanded: Option<&Expr>,
+) -> CalcLine {
+    let mut chain = Vec::with_capacity(2);
+    if let Some(expanded) = expanded {
+        chain.push(expanded.clone());
+    }
+    chain.push(partial.clone());
     CalcLine {
         kind: CalcKind::Deriv,
         lhs: None,
         var: Some(var.clone()),
         formula: Some(Expr::deriv(function.clone(), Some(var.clone()), 1)),
-        chain: vec![partial.clone()],
+        chain,
         confidence: Confidence::Proved,
     }
+}
+
+/// Returns the last closed rule-expansion step before the simplified partial.
+fn trace_intermediate(function: &Expr, var: &SymbolId, partial: &Expr, raw: &Expr) -> Option<Expr> {
+    let outcome = super::m3_deriv::build(function, var, 1).ok()?;
+    let rule = outcome.step.rule;
+    if matches!(rule, Some("deriv_sum")) {
+        return None;
+    }
+    let closed = std::iter::once(&outcome.step)
+        .chain(outcome.extra_steps.iter().map(|(_, step)| step))
+        .filter(|step| step.obligation == Obligation::DerivStep)
+        .map(|step| step.after.clone())
+        .rfind(|after| !contains_deriv(after) && is_visible_intermediate(after, partial));
+    closed.or_else(|| match rule {
+        Some("deriv_product" | "deriv_quotient" | "deriv_chain" | "deriv_table") => {
+            is_visible_intermediate(raw, partial).then(|| raw.clone())
+        }
+        _ => None,
+    })
+}
+
+fn is_visible_intermediate(candidate: &Expr, partial: &Expr) -> bool {
+    candidate != partial
+        && !crate::verify::is_no_op(candidate, partial)
+        && crate::display_ast::expr_to_display(candidate)
+            != crate::display_ast::expr_to_display(partial)
+        && crate::verify::calc_chain_equiv(candidate, partial)
+}
+
+fn contains_deriv(expr: &Expr) -> bool {
+    matches!(expr, Expr::Deriv { .. }) || expr.any_child(contains_deriv)
 }

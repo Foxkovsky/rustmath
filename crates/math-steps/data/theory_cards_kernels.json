@@ -641,22 +641,38 @@
       "after": "{frac({1-ln({x})},{x^2})}",
       "before": "{derivation_diff({x},{frac({ln({x})},{x})})}"
     },
-    "formula": "d/dx (u/v) = (v*u' - u*v') / v^2, evaluated term by term",
+    "formula": "Evaluate each d/dx(u) and substitute it back before simplifying",
     "formula_spans_en": [
       {
+        "k": "text",
+        "text": "Evaluate each "
+      },
+      {
         "k": "math",
-        "proto": "{derivation_diff({x},{frac({u},{v})})=frac({v*derivation_diff({x},{u})-u*derivation_diff({x},{v})},{v^2})}"
+        "proto": "{derivation_diff({x},{u})}"
+      },
+      {
+        "k": "text",
+        "text": " and substitute it back before simplifying"
       }
     ],
     "formula_spans_ru": [
       {
+        "k": "text",
+        "text": "Вычислите каждое "
+      },
+      {
         "k": "math",
-        "proto": "{derivation_diff({x},{frac({u},{v})})=frac({v*derivation_diff({x},{u})-u*derivation_diff({x},{v})},{v^2})}"
+        "proto": "{derivation_diff({x},{u})}"
+      },
+      {
+        "k": "text",
+        "text": " и подставьте результат до упрощения"
       }
     ],
     "text": {
-      "en": "Differentiate each factor and substitute the derivatives into the rule expression. The intermediate form keeps the terms visible before any cancelling or combining.",
-      "ru": "Вычислим производные отдельных множителей и подставим их в выражение, не выполняя пока сокращений и приведения подобных слагаемых."
+      "en": "Evaluate the component derivatives and substitute them into the rule expression. The intermediate form keeps the terms visible before any cancelling or combining.",
+      "ru": "Вычислим производные отдельных частей и подставим их в выражение, не выполняя пока сокращений и приведения подобных слагаемых."
     }
   },
   "deriv_product": {

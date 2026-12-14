@@ -310,8 +310,8 @@
   "deriv_eval_terms": {
     "arity": 0,
     "templates": {
-      "default": "Differentiate each factor and substitute the derivatives",
-      "ru": "Вычислим производные отдельных множителей и подставим их в выражение"
+      "default": "Evaluate the component derivatives and substitute them",
+      "ru": "Вычислим производные отдельных частей и подставим их в выражение"
     }
   },
   "deriv_grad": {

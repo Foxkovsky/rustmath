@@ -10,6 +10,7 @@ use super::obligations::{self, VerificationContext};
 use super::tcb_gates;
 
 mod calc;
+pub(crate) use calc::calc_chain_equiv;
 mod cases;
 mod domain;
 mod roots;

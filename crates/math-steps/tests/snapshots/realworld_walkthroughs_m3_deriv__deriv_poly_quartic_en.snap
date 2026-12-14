@@ -9,6 +9,8 @@ domain: ℝ
 status: Symbolically proved
 step 0 [Transform]: Differentiate the sum term by term | d/dx(3*x^4 - x^2 + 5) -> d/dx(5) + d/dx(-x^2) + d/dx(3*x^4)
   text: Differentiate the sum term by term
-step 1 [Conclusion]: Evaluate the elementary derivatives and simplify | d/dx(5) + d/dx(-x^2) + d/dx(3*x^4) -> 12*x^3 - 2x
+step 1 [Transform]: Evaluate the component derivatives and substitute them | d/dx(5) + d/dx(-x^2) + d/dx(3*x^4) -> 4*x^3*3 + 2x*(-1) + 0
+  text: Evaluate the component derivatives and substitute them
+step 2 [Conclusion]: Evaluate the elementary derivatives and simplify | 4*x^3*3 + 2x*(-1) + 0 -> 12*x^3 - 2x
   text: Evaluate the elementary derivatives and simplify
   summary: 12*x^3+Neg(2*x)

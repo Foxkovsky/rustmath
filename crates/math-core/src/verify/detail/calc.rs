@@ -338,6 +338,14 @@ fn substitute_bindings(expr: &Expr, bindings: &BTreeMap<SymbolId, Expr>) -> Expr
     current
 }
 
+pub(crate) fn calc_chain_equiv(left: &Expr, right: &Expr) -> bool {
+    !contains_opaque(left) && !contains_opaque(right) && expr_equiv(left, right)
+}
+
+fn contains_opaque(expr: &Expr) -> bool {
+    matches!(expr, Expr::Opaque(_)) || expr.any_child(contains_opaque)
+}
+
 fn expr_equiv(left: &Expr, right: &Expr) -> bool {
     eval::equivalent(left, right)
         || super::super::trig_equiv::equivalent(left, right)

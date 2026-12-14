@@ -10,6 +10,8 @@ status: Symbolically proved
 step 0 [Conclusion]: Expand the function into its Taylor polynomial at the center | taylor(e^(2x),x,1,3) -> 2*e^2*(x - 1)^2 + 2*e^2*(x - 1) + (4/3)*e^2*(x - 1)^3 + e^2
   text: Expand the function into its Taylor polynomial at the center
   summary: 2*e^2*(x+Neg(1))^2+2*e^2*(x+Neg(1))+4*e^2*(x+Neg(1))^3/3+e^2
+  calc: d/dx(e^2*x) = 2*e^2*x
+  calc: d^2/dx^2(e^2*x) = 4*e^2*x
   calc: c_0 = e^2
   calc: c_1 = 2*e^2
   calc: c_2 = 2*e^2

@@ -110,6 +110,7 @@ mod trig_equiv_norm;
 mod trig_equiv_radicals;
 mod zero_simplify;
 pub(crate) use chain_equiv::is_no_op;
+pub(crate) use detail::calc_chain_equiv;
 pub use diagnostics::dump_failure;
 #[cfg(kani)]
 pub(crate) use domain_check::constraint_kind_implies;
