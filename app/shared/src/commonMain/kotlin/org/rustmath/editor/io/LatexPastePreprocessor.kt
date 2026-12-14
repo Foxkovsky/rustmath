@@ -70,7 +70,7 @@ internal object LatexPastePreprocessor {
                 "vmatrix", "Vmatrix" -> convertMatrixEnv(body, asDet = true)
                 else -> body
             }
-            s = s.substring(0, start) + replacement + s.substring(end + endTag.length)
+            s = s.substring(0, start) + " $replacement " + s.substring(end + endTag.length)
         }
         return s
     }
@@ -100,14 +100,20 @@ internal object LatexPastePreprocessor {
             val leftIdx = s.lastIndexOf("\\left|", rightIdx)
             if (leftIdx < 0) break
             val inner = s.substring(leftIdx + 6, rightIdx).trim()
-            s = s.substring(0, leftIdx) + "abs($inner)" + s.substring(rightIdx + 7)
+            val sep = if (leftIdx > 0 && s[leftIdx - 1].isLetterOrDigit()) " " else ""
+            s = s.substring(0, leftIdx) + sep + "abs($inner)" + s.substring(rightIdx + 7)
         }
         s = s.replace("\\left", "").replace("\\right", "")
         val out = StringBuilder(s.length + 8)
         var openAbs = false
         for (ch in s) {
             if (ch == '|') {
-                out.append(if (!openAbs) "abs(" else ")")
+                if (!openAbs) {
+                    if (out.isNotEmpty() && out.last().isLetterOrDigit()) out.append(' ')
+                    out.append("abs(")
+                } else {
+                    out.append(')')
+                }
                 openAbs = !openAbs
             } else {
                 out.append(ch)
@@ -139,12 +145,15 @@ internal object LatexPastePreprocessor {
             val cmd = input.substring(i + 1, j)
             val mapped = COMMAND_REPLACEMENTS[cmd]
             when {
-                mapped != null -> sb.append(mapped)
+                mapped != null -> {
+                    if (mapped.first().isLetter() && sb.isNotEmpty() && sb.last().isLetterOrDigit()) sb.append(' ')
+                    sb.append(mapped)
+                }
                 cmd in PRESERVED_BACKSLASH_CMDS -> sb.append('\\').append(cmd)
                 cmd in FUNC_COMMANDS -> {
                     if (sb.isNotEmpty() && sb.last().isLetterOrDigit()) sb.append(' ')
                     sb.append(FUNC_RENAME[cmd] ?: cmd)
-                    if (j < input.length && input[j].isLetterOrDigit()) sb.append(' ')
+                    if (j < input.length && (input[j].isLetterOrDigit() || input[j] == '\\')) sb.append(' ')
                 }
                 else -> sb.append('\\').append(cmd)
             }
@@ -218,16 +227,28 @@ internal object LatexPastePreprocessor {
         "Im" to "imag",
     )
 
-    private val COMMAND_REPLACEMENTS = mapOf(
+    private val GREEK_COMMANDS = mapOf(
+        "alpha" to "α", "beta" to "β", "gamma" to "γ", "delta" to "δ",
+        "epsilon" to "ε", "varepsilon" to "ε", "zeta" to "ζ", "eta" to "η",
+        "theta" to "θ", "vartheta" to "θ", "iota" to "ι", "kappa" to "κ",
+        "lambda" to "λ", "mu" to "μ", "nu" to "ν", "xi" to "ξ",
+        "rho" to "ρ", "varrho" to "ρ", "sigma" to "σ", "varsigma" to "ς", "tau" to "τ",
+        "upsilon" to "υ", "phi" to "φ", "varphi" to "φ", "chi" to "χ",
+        "psi" to "ψ", "omega" to "ω",
+        "Gamma" to "Γ", "Delta" to "Δ", "Theta" to "Θ", "Lambda" to "Λ",
+        "Xi" to "Ξ", "Pi" to "Π", "Sigma" to "Σ", "Upsilon" to "Υ", "Phi" to "Φ",
+        "Psi" to "Ψ", "Omega" to "Ω",
+    )
+
+    private val COMMAND_REPLACEMENTS = GREEK_COMMANDS + mapOf(
         "cdot" to "·", "times" to "·", "ast" to "·", "div" to "÷",
         "le" to "≤", "leq" to "≤", "leqslant" to "≤",
         "ge" to "≥", "geq" to "≥", "geqslant" to "≥",
         "ne" to "≠", "neq" to "≠", "pm" to "±", "mp" to "∓",
         "bmod" to " mod ", "mod" to " mod ",
-        "alpha" to "α", "beta" to "β", "gamma" to "γ", "delta" to "δ",
-        "theta" to "θ", "lambda" to "λ", "mu" to "μ", "sigma" to "σ",
-        "phi" to "φ", "varphi" to "φ", "omega" to "ω",
     )
+
+    internal fun greekSymbol(cmd: String): String? = GREEK_COMMANDS[cmd]
 
     private val MULTI_ARG_CALLS = setOf(
         "gcd", "lcm", "mod", "log", "choose", "permutation", "polydiv",

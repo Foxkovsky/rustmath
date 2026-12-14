@@ -16,8 +16,13 @@ internal object LatexOperatorNormalizer {
 
     private fun normalizeDerivatives(input: String): String {
         if (!input.contains("\\frac")) return input
-        var s = ODE_DERIV2_REGEX.replace(input) { m -> "${m.groupValues[1]}''" }
-        s = ODE_DERIV1_REGEX.replace(s) { m -> "${m.groupValues[1]}'" }
+        val second = ODE_DERIV2_REGEX.replace(input) { m ->
+            boundarySpace(input, m.range.first) + "${m.groupValues[1]}''"
+        }
+        val first = ODE_DERIV1_REGEX.replace(second) { m ->
+            boundarySpace(second, m.range.first) + "${m.groupValues[1]}'"
+        }
+        var s = first
         s = rewritePrefixOperator(s, OP_DERIV_N_REGEX) { m, body ->
             "nderivation_diff(${m.groupValues[2].trim()}, ${m.groupValues[1].trim()}, $body)"
         }
@@ -58,7 +63,7 @@ internal object LatexOperatorNormalizer {
             val bodyStart = skipWs(input, afterSub)
             val bodyEnd = scanOperatorBodyEnd(input, bodyStart)
             val body = unwrapSingleParens(input.substring(bodyStart, bodyEnd).trim())
-            sb.append("$fnName($variable, $target, $body)")
+            appendSpaced(sb, "$fnName($variable, $target, $body)")
             i = bodyEnd
         }
         return sb.toString()
@@ -95,7 +100,7 @@ internal object LatexOperatorNormalizer {
             val bodyStart = skipWs(input, afterBounds)
             val bodyEnd = scanOperatorBodyEnd(input, bodyStart)
             val body = unwrapSingleParens(input.substring(bodyStart, bodyEnd).trim())
-            sb.append("sigma_def($variable, $lower, $sup, $body)")
+            appendSpaced(sb, "sigma_def($variable, $lower, $sup, $body)")
             i = bodyEnd
         }
         return sb.toString()
@@ -121,7 +126,7 @@ internal object LatexOperatorNormalizer {
             val span = input.substring(bodyStart, bodyEnd).trim()
             val parsed = SmartPasteNormalizer.splitIntegralSpanExternal(span)
             if (parsed != null) {
-                sb.append("integral_def($sub, $sup, ${parsed.first}, ${parsed.second})")
+                appendSpaced(sb, "integral_def($sub, $sup, ${parsed.first}, ${parsed.second})")
                 i = bodyEnd
             } else {
                 sb.append(input, i, afterBounds)
@@ -138,7 +143,7 @@ internal object LatexOperatorNormalizer {
             if (idx < 0) break
             val (n, afterN) = readArg(s, skipWs(s, idx + 6)) ?: break
             val (k, afterK) = readArg(s, skipWs(s, afterN)) ?: break
-            s = s.substring(0, idx) + "choose($n, $k)" + s.substring(afterK)
+            s = s.substring(0, idx) + boundarySpace(s, idx) + "choose($n, $k)" + s.substring(afterK)
         }
         val sb = StringBuilder(s.length + 8)
         var i = 0
@@ -157,9 +162,10 @@ internal object LatexOperatorNormalizer {
                     sb.append(s[i++])
                     continue
                 }
-                val (arg, afterArg) = readCallOrAtom(s, skipWs(s, afterBase))
+                val (arg, afterArg) = readLogArgument(s, skipWs(s, afterBase), 0)
                 if (arg.isNotEmpty()) {
-                    sb.append("log($arg, $base)")
+                    val innerArg = if (arg.contains("log")) normalizeBinomAndLogBase(arg) else arg
+                    appendSpaced(sb, "log($innerArg, $base)")
                     i = afterArg
                     continue
                 }
@@ -180,7 +186,7 @@ internal object LatexOperatorNormalizer {
             val m = regex.find(s) ?: break
             val (body, bodyEnd) = readCallOrAtom(s, skipWs(s, m.range.last + 1))
             if (body.isEmpty()) break
-            s = s.substring(0, m.range.first) + build(m, body) + s.substring(bodyEnd)
+            s = s.substring(0, m.range.first) + boundarySpace(s, m.range.first) + build(m, body) + s.substring(bodyEnd)
         }
         return s
     }
@@ -225,6 +231,67 @@ internal object LatexOperatorNormalizer {
                 text.substring(start, end).trim() to end
             }
         }
+    }
+
+    /** Reads a single `\log` argument (`x`, `2.5`, `x_\alpha`, `abs(x-1)`, `\sqrt[3]{x}`, `\sin x`, `\log_3 x`). */
+    private fun readLogArgument(text: String, start: Int, depth: Int): Pair<String, Int> {
+        if (start >= text.length || depth > 8) return "" to start
+        val ch = text[start]
+        if (ch == '(' || ch == '[' || ch == '{') {
+            return readBalanced(text, start, ch, if (ch == '(') ')' else if (ch == '[') ']' else '}')
+        }
+        var end = start
+        if (ch == '\\') {
+            end++
+            while (end < text.length && text[end].isLetter()) end++
+            if (end == start + 1) return "" to start
+            val cmd = text.substring(start + 1, end)
+            end = consumeSubSup(text, consumeOptionalBracketAndBraces(text, end))
+            val ws = skipWs(text, end)
+            if (ws < text.length && text[ws] == '(') {
+                end = consumeSubSup(text, readBalanced(text, ws, '(', ')').second)
+            } else if (cmd in UNARY_LATEX_FUNCS) {
+                val (arg, argEnd) = readLogArgument(text, ws, depth + 1)
+                if (arg.isNotEmpty()) end = argEnd
+            }
+        } else if (ch.isLetterOrDigit()) {
+            end++
+            while (end < text.length && (text[end].isLetterOrDigit() ||
+                    (text[end] == '.' && end + 1 < text.length && text[end + 1].isDigit()))
+            ) end++
+            end = consumeSubSup(text, end)
+            if (end < text.length && text[end] == '(') {
+                end = consumeSubSup(text, readBalanced(text, end, '(', ')').second)
+            }
+        } else {
+            return "" to start
+        }
+        return text.substring(start, end) to end
+    }
+
+    private fun consumeOptionalBracketAndBraces(text: String, from: Int): Int {
+        var end = from
+        var group = skipWs(text, end)
+        if (group < text.length && text[group] == '[') {
+            end = readBalanced(text, group, '[', ']').second
+            group = skipWs(text, end)
+        }
+        while (group < text.length && text[group] == '{') {
+            end = readBalanced(text, group, '{', '}').second
+            group = skipWs(text, end)
+        }
+        return end
+    }
+
+    private fun consumeSubSup(text: String, from: Int): Int {
+        var end = from
+        repeat(2) {
+            val ws = skipWs(text, end)
+            if (ws < text.length && (text[ws] == '^' || text[ws] == '_')) {
+                end = readArg(text, skipWs(text, ws + 1))?.second ?: return end
+            } else return end
+        }
+        return end
     }
 
     private fun readBalanced(text: String, openIdx: Int, open: Char, close: Char): Pair<String, Int> {
@@ -279,6 +346,20 @@ internal object LatexOperatorNormalizer {
         return i
     }
 
+    /** Keeps a rewritten operator from gluing onto a preceding identifier (`\cdotlog`). */
+    private fun boundarySpace(text: String, idx: Int): String =
+        if (idx > 0 && text[idx - 1].isLetterOrDigit()) " " else ""
+
+    private fun appendSpaced(sb: StringBuilder, text: String) {
+        if (sb.isNotEmpty() && sb.last().isLetterOrDigit()) sb.append(' ')
+        sb.append(text)
+    }
+
+    private val UNARY_LATEX_FUNCS = setOf(
+        "sin", "cos", "tan", "cot", "sec", "csc", "tg", "ctg",
+        "arcsin", "arccos", "arctan", "arccot", "arctg", "arcctg",
+        "sinh", "cosh", "tanh", "coth", "ln", "log", "lg", "exp",
+    )
     private val LIM_ARROW_REGEX = Regex("""\\rightarrow|\\to|→|->""")
     private val ODE_DERIV2_REGEX = Regex("""\\frac\{\s*d\s*\^\s*\{?\s*2\s*\}?\s*([a-zA-Z])\s*\}\{\s*d\s*([a-zA-Z])\s*\^\s*\{?\s*2\s*\}?\s*\}""")
     private val ODE_DERIV1_REGEX = Regex("""\\frac\{\s*d\s*([a-zA-Z])\s*\}\{\s*d\s*([a-zA-Z])\s*\}""")

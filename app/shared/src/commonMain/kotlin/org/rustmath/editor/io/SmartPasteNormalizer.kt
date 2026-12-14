@@ -88,6 +88,7 @@ internal object SmartPasteNormalizer {
             val spanEnd = findIntegralSpanEnd(text, bodyStart)
             val parsed = splitIntegralSpan(text.substring(bodyStart, spanEnd).trim())
             if (parsed != null) {
+                if (sb.isNotEmpty() && sb.last().isLetterOrDigit()) sb.append(' ')
                 sb.append("integral(").append(parsed.first).append(", ").append(parsed.second).append(')')
                 i = spanEnd
             } else {
@@ -140,13 +141,13 @@ internal object SmartPasteNormalizer {
                 return "\\frac{$bodyNum}{$den}" to variable
             }
         }
-        // Leading differential fraction `dy/y` or `dy/(y+1)`.
-        if (span.length >= 4 && span[0] == 'd' && span[1].isAsciiLetter()) {
-            var slash = 2
+        // Leading differential fraction `dy/y`, `dy/(y+1)`, or `d\varphi/y`.
+        leadingDifferential(span)?.let { (symbol, afterVar) ->
+            var slash = afterVar
             while (slash < span.length && span[slash].isWhitespace()) slash++
             if (slash < span.length && span[slash] == '/') {
                 val den = span.substring(slash + 1).trim()
-                if (den.isNotEmpty()) return "1/$den" to span[1].toString()
+                if (den.isNotEmpty()) return "1/$den" to symbol
             }
         }
         return splitTrailingDifferential(span)
@@ -155,15 +156,50 @@ internal object SmartPasteNormalizer {
     private fun splitTrailingDifferential(text: String): Pair<String, String>? {
         val trimmed = text.trim()
         if (trimmed.length < 2) return null
-        val variable = trimmed.last()
-        if (!variable.isAsciiLetter() || trimmed[trimmed.length - 2] != 'd') return null
-        val dIdx = trimmed.length - 2
-        if (dIdx == 0) return "1" to variable.toString()
+        val (variable, dIdx) = trailingDifferential(trimmed) ?: return null
+        if (dIdx == 0) return "1" to variable
         val prev = trimmed[dIdx - 1]
-        if (prev.isLetterOrDigit() || prev == '_') return null
+        if (prev.isLetterOrDigit() || prev == '_' || prev == '\\') return null
         val rawBody = stripTrailingMul(trimmed.substring(0, dIdx).trim())
-        if (rawBody.isEmpty()) return "1" to variable.toString()
-        return unwrapBalancedParens(rawBody) to variable.toString()
+        if (rawBody.isEmpty()) return "1" to variable
+        return unwrapBalancedParens(rawBody) to variable
+    }
+
+    /** Recognizes a leading `dy` / `d y` / `dφ` / `d\varphi` differential and returns its variable. */
+    private fun leadingDifferential(span: String): Pair<String, Int>? {
+        if (span.isEmpty() || span[0] != 'd') return null
+        var idx = 1
+        while (idx < span.length && span[idx].isWhitespace()) idx++
+        if (idx < span.length && span[idx].isLetter()) return span[idx].toString() to idx + 1
+        return greekCommandAt(span, idx)
+    }
+
+    /** Recognizes a trailing `dφ` / `d φ` / `d\varphi` differential and returns its variable and `d` index. */
+    private fun trailingDifferential(text: String): Pair<String, Int>? {
+        val last = text.last()
+        if (!last.isLetter()) return null
+        val cmdStart = text.lastIndexOf('\\')
+        if (cmdStart >= 0) {
+            val symbol = greekCommandAt(text, cmdStart)
+            if (symbol != null && symbol.second == text.length) {
+                var dIdx = cmdStart - 1
+                while (dIdx >= 0 && text[dIdx].isWhitespace()) dIdx--
+                return if (dIdx >= 0 && text[dIdx] == 'd') symbol.first to dIdx else null
+            }
+        }
+        var dIdx = text.length - 2
+        while (dIdx >= 0 && text[dIdx].isWhitespace()) dIdx--
+        if (dIdx < 0 || text[dIdx] != 'd') return null
+        return last.toString() to dIdx
+    }
+
+    /** Parses a Greek LaTeX command at [idx], returning the symbol and the index after it. */
+    private fun greekCommandAt(text: String, idx: Int): Pair<String, Int>? {
+        if (idx >= text.length || text[idx] != '\\') return null
+        var end = idx + 1
+        while (end < text.length && text[end].isLetter()) end++
+        val symbol = LatexPastePreprocessor.greekSymbol(text.substring(idx + 1, end)) ?: return null
+        return symbol to end
     }
 
     private fun stripTrailingMul(text: String): String = when {
@@ -213,8 +249,6 @@ internal object SmartPasteNormalizer {
         }
         return text
     }
-
-    private fun Char.isAsciiLetter(): Boolean = this in 'a'..'z' || this in 'A'..'Z'
 
     /**
      * Splits mixed alphanumeric identifiers (e.g. `x2y` -> `[x, 2, y]`, `x2` -> `[x, 2]`, `xy` -> `[x, y]`)
