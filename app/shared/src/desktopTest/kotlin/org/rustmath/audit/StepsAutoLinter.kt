@@ -321,6 +321,15 @@ object StepsAutoLinter {
         "parametric_standard",
         "inequality_parametric",
         "absolute_eq_split",
+        // Wave 3 enrolled methods
+        "integral_substitution",
+        "integral_by_parts",
+        "integral_partial_fractions",
+        "integral_definite",
+        "integral_improper",
+        "ode_first_order",
+        "ode_second_order",
+        "function_analyze",
     )
     private val COMPOUND_OP_REGEX = Regex("""\^|\\frac|\\cdot|\)\s*\(|\\sqrt""")
     private val ITERATIVE_RULE_ALLOWLIST = setOf(

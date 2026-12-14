@@ -253,7 +253,8 @@ object StepsScreenDumper {
         line.formula?.let { parts.add(LatexDisplayFormatter.node(it, locale)) }
         line.chain.forEach { parts.add(LatexDisplayFormatter.node(it, locale)) }
         val base = parts.joinToString(" = ")
-        return if (line.indeterminate != null) "$base [indeterminate: ${line.indeterminate}]" else base
+        val indetLabel = if (locale == LocaleDto.RU) "неопределённость" else "indeterminate"
+        return if (line.indeterminate != null) "$base [$indetLabel: ${line.indeterminate}]" else base
     }
 
     private fun formatEndpoint(ep: EndpointDto, locale: LocaleDto): String = when (ep) {

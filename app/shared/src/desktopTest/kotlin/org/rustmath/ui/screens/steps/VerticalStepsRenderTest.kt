@@ -278,7 +278,7 @@ class VerticalStepsRenderTest {
 
         val funcRat = NativeSolverClient.solve(SolveRequest("{frac({x^2+1},{x-1})}", analysisMode = "function", locale = LocaleDto.RU))
         assertTrue(funcRat.ok && funcRat.structuredSections.isNotEmpty(), "Function analysis must emit structured sections")
-        val funcDomainRow = funcRat.structuredSections.flatMap { it.rows }.firstOrNull { it.label == "Область" }
+        val funcDomainRow = funcRat.structuredSections.flatMap { it.rows }.firstOrNull { it.label == "Область определения" }
         assertTrue(
             funcDomainRow != null && funcDomainRow.valueSpans.any { it is TextSpanDto.Math },
             "Function analysis domain row must use TeX spans",
