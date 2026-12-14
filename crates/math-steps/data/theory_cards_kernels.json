@@ -521,6 +521,29 @@
       "ru": "Чтобы продифференцировать сложную функцию, найдите производную внешней функции от внутреннего аргумента и умножьте её на производную внутренней функции."
     }
   },
+  "deriv_eval_terms": {
+    "example": {
+      "after": "{frac({1-ln({x})},{x^2})}",
+      "before": "{derivation_diff({x},{frac({ln({x})},{x})})}"
+    },
+    "formula": "d/dx (u/v) = (v*u' - u*v') / v^2, evaluated term by term",
+    "formula_spans_en": [
+      {
+        "k": "math",
+        "proto": "{derivation_diff({x},{frac({u},{v})})=frac({v*derivation_diff({x},{u})-u*derivation_diff({x},{v})},{v^2})}"
+      }
+    ],
+    "formula_spans_ru": [
+      {
+        "k": "math",
+        "proto": "{derivation_diff({x},{frac({u},{v})})=frac({v*derivation_diff({x},{u})-u*derivation_diff({x},{v})},{v^2})}"
+      }
+    ],
+    "text": {
+      "en": "Differentiate each factor and substitute the derivatives into the rule expression. The intermediate form keeps the terms visible before any cancelling or combining.",
+      "ru": "Вычислим производные отдельных множителей и подставим их в выражение, не выполняя пока сокращений и приведения подобных слагаемых."
+    }
+  },
   "deriv_product": {
     "example": {
       "after": "{sin({x})+x*cos({x})}",
@@ -567,6 +590,45 @@
       "ru": "Производная частного равна разности произведения производной числителя на знаменатель и числителя на производную знаменателя, делённой на квадрат знаменателя."
     }
   },
+  "deriv_simplify": {
+    "example": {
+      "after": "{2*x+cos({x})}",
+      "before": "{derivation_diff({x},{x^2})+derivation_diff({x},{sin({x})})}"
+    },
+    "formula": "evaluate every elementary derivative in the expanded expression, then simplify the result",
+    "formula_spans_en": [
+      {
+        "k": "math",
+        "proto": "{derivation_diff({x},{x^2})=2*x}"
+      },
+      {
+        "k": "text",
+        "text": " , "
+      },
+      {
+        "k": "math",
+        "proto": "{derivation_diff({x},{sin({x})})=cos({x})}"
+      }
+    ],
+    "formula_spans_ru": [
+      {
+        "k": "math",
+        "proto": "{derivation_diff({x},{x^2})=2*x}"
+      },
+      {
+        "k": "text",
+        "text": " , "
+      },
+      {
+        "k": "math",
+        "proto": "{derivation_diff({x},{sin({x})})=cos({x})}"
+      }
+    ],
+    "text": {
+      "en": "After the rule has produced the expanded derivative, evaluate the remaining elementary derivatives with the standard table and simplify the expression in one pass.",
+      "ru": "После применения правила производная уже разложена по слагаемым; остаётся вычислить элементарные производные по таблице и упростить полученное выражение."
+    }
+  },
   "deriv_sum": {
     "example": {
       "after": "{2*x+cos({x})}",
@@ -611,6 +673,74 @@
     "text": {
       "en": "Evaluate each elementary derivative directly using standard differentiation formulas (power, exponential, logarithmic, and trigonometric rules) and simplify.",
       "ru": "Вычислим каждую элементарную производную по таблице стандартных производных (степенной, показательной, логарифмической и тригонометрических функций) и упростим результат."
+    }
+  },
+  "func_deriv_extrema": {
+    "example": {
+      "after": null,
+      "before": "{x^3-3*x}",
+      "opts": {
+        "analysis_mode": "function"
+      }
+    },
+    "formula": "critical points solve f'(x) = 0, inflection points solve f''(x) = 0",
+    "formula_spans_en": [
+      {
+        "k": "math",
+        "proto": "{derivation_diff({x},{function({f},{x})})=0}"
+      }
+    ],
+    "formula_spans_ru": [
+      {
+        "k": "math",
+        "proto": "{derivation_diff({x},{function({f},{x})})=0}"
+      }
+    ],
+    "text": {
+      "en": "Differentiate the function and collect the points where the first derivative vanishes; the second derivative separates maxima from minima and marks the inflection points.",
+      "ru": "Найдём производную функции и точки, где она обращается в нуль; вторая производная отличает максимумы от минимумов и отмечает точки перегиба."
+    }
+  },
+  "func_domain_intercepts": {
+    "example": {
+      "after": null,
+      "before": "{x^3-6*x^2+9*x}",
+      "opts": {
+        "analysis_mode": "function"
+      }
+    },
+    "formula": "domain of f, the y-intercept f(0), and the zeros solving f(x) = 0",
+    "formula_spans_en": [
+      {
+        "k": "math",
+        "proto": "{function({f},{x})}"
+      },
+      {
+        "k": "text",
+        "text": " → "
+      },
+      {
+        "k": "math",
+        "proto": "{x=0}"
+      }
+    ],
+    "formula_spans_ru": [
+      {
+        "k": "math",
+        "proto": "{function({f},{x})}"
+      },
+      {
+        "k": "text",
+        "text": " → "
+      },
+      {
+        "k": "math",
+        "proto": "{x=0}"
+      }
+    ],
+    "text": {
+      "en": "First fix where the function is defined, then evaluate it at x = 0 and solve f(x) = 0 to list the points where the graph meets the axes.",
+      "ru": "Сначала определяем область определения, затем вычисляем значение в нуле и решаем уравнение f(x) = 0, чтобы найти точки пересечения графика с осями."
     }
   },
   "factor_branch_root": {

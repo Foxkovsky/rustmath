@@ -7,7 +7,16 @@ method: Analyze the function
 answer: Function analysis: function of x; even parity; x-intercepts [-2, 2]; y-intercept -4; critical points 0; local minimum at x = 0 (y = -4); graph samples 81
 domain: ℝ
 status: Symbolically proved
-step 0 [Conclusion]: Analyze the domain, parity, asymptotes and extrema | y = x^2 - 4 -> y = x^2 - 4
-  text: Analyze the domain, parity, asymptotes and extrema
-  summary: Function analysis (x): even parity; zeros Neg(2), 2; Eq(y_0,Neg(4))
+step 0 [Conclusion]: Find the domain and the intercepts | y = x^2 - 4 -> y = x^2 - 4
+  text: Find the domain and the intercepts
+  summary: Eq(f_0,Neg(4)), Eq(x_1,Neg(2)), Eq(x_2,2)
+  calc: f_0 = Neg(4)
+  calc: x_1 = Neg(2)
+  calc: x_2 = 2
+step 1 [Conclusion]: Differentiate and locate critical and inflection points | y = x^2 - 4 -> y = x^2 - 4
+  text: Differentiate and locate critical and inflection points
+  summary: Eq(y,x^2+Neg(4))
   calc: d/dx(x^2+Neg(4)) = 2*x
+step 2 [Conclusion]: Analyze the domain, parity, asymptotes and extrema | y = x^2 - 4 -> y = x^2 - 4
+  text: Analyze the domain, parity, asymptotes and extrema
+  summary: Function analysis (x): even parity; zeros Neg(2), 2; f(0) = Neg(4)

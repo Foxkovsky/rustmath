@@ -66,6 +66,15 @@ pub(super) fn parity_text(parity: math_core::Parity, locale: Locale) -> String {
     bilingual!(locale, "{en}", "{ru}")
 }
 
+pub(super) fn zeros_text(count: usize, locale: Locale) -> &'static str {
+    match (locale, count == 1) {
+        (Locale::En, true) => "zero",
+        (Locale::Ru, true) => "нуль",
+        (Locale::En, false) => "zeros",
+        (Locale::Ru, false) => "нули",
+    }
+}
+
 pub(super) fn asymptote_text(item: &Asymptote, locale: Locale) -> String {
     let (en, ru) = match item.kind {
         math_core::AsymptoteKind::Vertical => ("vertical asymptote", "вертикальная асимптота"),

@@ -117,6 +117,11 @@ fn function_sections(analysis: &FunctionAnalysis, locale: Locale) -> Vec<Propert
     } else {
         math_list_spans(&analysis.x_intercepts)
     };
+    let (zeros_en, zeros_ru) = if analysis.x_intercepts.len() == 1 {
+        ("Zero", "Нуль")
+    } else {
+        ("Zeros", "Нули")
+    };
     let mut rows = vec![
         row_text(
             "Parity",
@@ -126,11 +131,11 @@ fn function_sections(analysis: &FunctionAnalysis, locale: Locale) -> Vec<Propert
         ),
         row_spans(
             "Domain",
-            "Область",
+            "Область определения",
             render_domain_spans(&analysis.domain, locale),
             locale,
         ),
-        row_spans("Zeros", "Нули", zeros_spans, locale),
+        row_spans(zeros_en, zeros_ru, zeros_spans, locale),
     ];
     push_function_extras(analysis, locale, &mut rows);
     vec![section(
@@ -144,7 +149,12 @@ fn function_sections(analysis: &FunctionAnalysis, locale: Locale) -> Vec<Propert
 
 fn push_function_extras(analysis: &FunctionAnalysis, locale: Locale, rows: &mut Vec<PropertyRow>) {
     if let Some(y_intercept) = &analysis.y_intercept {
-        rows.push(row_expr("y-intercept", "В нуле", y_intercept, locale));
+        rows.push(row_expr(
+            "y-intercept",
+            "Пересечение с осью Oy",
+            y_intercept,
+            locale,
+        ));
     }
     for asym in &analysis.asymptotes {
         rows.push(row_spans(

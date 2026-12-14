@@ -59,10 +59,27 @@ fn first_order(body: &Expr, var: &SymbolId, canonical: bool) -> Result<FirstOrde
     }
     let steps = match expanded {
         Some((value, exp_rule)) if !same_visible(&value, &final_after) => {
-            let mut first = kernel_step(value, Obligation::DerivStep, Vec::new(), None);
+            let mut first = kernel_step(value.clone(), Obligation::DerivStep, Vec::new(), None);
             first.rule = Some(exp_rule);
-            final_step.rule = Some("deriv_table");
-            vec![first, final_step]
+            match substituted_terms(&value) {
+                Some(substituted)
+                    if matches!(exp_rule, "deriv_quotient" | "deriv_product")
+                        && !same_visible(&value, &substituted)
+                        && !same_visible(&substituted, &final_after)
+                        && !crate::verify::is_no_op(&value, &substituted)
+                        && !crate::verify::is_no_op(&substituted, &final_after) =>
+                {
+                    let mut evaluated =
+                        kernel_step(substituted, Obligation::DerivStep, Vec::new(), None);
+                    evaluated.rule = Some("deriv_eval_terms");
+                    final_step.rule = Some("deriv_simplify");
+                    vec![first, evaluated, final_step]
+                }
+                _ => {
+                    final_step.rule = Some(table_rule(exp_rule));
+                    vec![first, final_step]
+                }
+            }
         }
         _ => vec![final_step],
     };
@@ -332,6 +349,53 @@ fn deriv_of(expr: &Expr, var: &SymbolId) -> Expr {
 fn is_minus_one(expr: &Expr) -> bool {
     matches!(expr, Expr::Int(value) if value.to_i64() == Some(-1))
         || matches!(expr, Expr::Rat(value) if value == &crate::num::Rat::from_int(crate::num::Int::from_i64(-1)))
+}
+
+/// Rewrites each first-order `d/dx(body)` node into its raw derivative so the
+/// evaluated terms are visible before simplification.
+fn substituted_terms(expr: &Expr) -> Option<Expr> {
+    let replaced = replace_derivs(expr)?;
+    (replaced.node_count() <= crate::ast::MAX_EXPR_NODES).then_some(replaced)
+}
+
+fn replace_derivs(expr: &Expr) -> Option<Expr> {
+    if let Expr::Deriv {
+        body,
+        var: Some(var),
+        order: 1,
+    } = expr
+    {
+        return deriv_rules::differentiate(body, var)
+            .ok()
+            .map(|(raw, _)| raw);
+    }
+    match expr {
+        Expr::Add(items) => Some(Expr::add(replace_all(items)?)),
+        Expr::Mul(items) => Some(Expr::mul(replace_all(items)?)),
+        Expr::Pow(base, exponent) => {
+            Some(Expr::pow(replace_derivs(base)?, replace_derivs(exponent)?))
+        }
+        Expr::Func(kind, args) => Some(Expr::Func(*kind, replace_all(args)?)),
+        Expr::Rel(op, left, right) => Some(Expr::rel(
+            *op,
+            replace_derivs(left)?,
+            replace_derivs(right)?,
+        )),
+        _ => Some(expr.clone()),
+    }
+}
+
+fn replace_all(items: &[Expr]) -> Option<Vec<Expr>> {
+    items.iter().map(replace_derivs).collect()
+}
+
+/// Keeps `deriv_table` for single table entries; multi-term expansions get the
+/// broader evaluation wording.
+fn table_rule(exp_rule: &'static str) -> &'static str {
+    match exp_rule {
+        "deriv_sum" | "deriv_product" | "deriv_quotient" => "deriv_simplify",
+        _ => "deriv_table",
+    }
 }
 
 fn same_visible(left: &Expr, right: &Expr) -> bool {

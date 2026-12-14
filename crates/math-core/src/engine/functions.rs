@@ -9,11 +9,9 @@ use super::functions_extrema::{
 use super::graph_sample;
 use super::ineq_roots::roots_of;
 use super::kernels::KernelOutcome;
-use super::m4_complex_steps::assemble;
-use super::m4_series_conic_steps::{conclusion, derivative_detail};
 use crate::ast::{
-    AnalysisMode, Answer, Domain, Expr, FuncKind, FunctionAnalysis, MethodId, Obligation, Opts,
-    Parity, PhaseId, RelOp, SymbolId, Unsupported,
+    AnalysisMode, Domain, Expr, FuncKind, FunctionAnalysis, MethodId, Opts, Parity, PhaseId, RelOp,
+    SymbolId, Unsupported,
 };
 use crate::canon::surd::QuadSurd;
 use crate::poly::rational::extract_rational;
@@ -453,14 +451,7 @@ fn solve_kernel(problem: &Expr) -> Result<Option<KernelOutcome>, Unsupported> {
     };
     let result = analysis(&function, &var)?;
     let guards: Vec<_> = result.domain.constraints.iter().cloned().collect();
-    let detail = derivative_detail(&function, &var);
-    let step = conclusion(
-        problem.clone(),
-        Obligation::FunctionAnalysisCheck,
-        detail,
-        "func_analyze_properties",
-    );
-    let mut outcome = assemble(vec![step], Some(Answer::FunctionAnalysis(result)));
+    let mut outcome = super::functions_steps::build_outcome(problem, &function, &var, result);
     if let Some(out) = outcome.as_mut() {
         out.guards = guards;
     }

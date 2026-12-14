@@ -13,7 +13,7 @@ use math_core::{
 use crate::card::{Locale, TextSpan};
 use crate::catalog::Catalog;
 use crate::render_m4_text::{
-    conic_kind_text, ode_form_text, parity_text, series_test_text, verdict_text,
+    conic_kind_text, ode_form_text, parity_text, series_test_text, verdict_text, zeros_text,
 };
 use crate::render_spans::localized;
 
@@ -69,9 +69,9 @@ pub(crate) fn math_list_spans(items: &[Expr]) -> Vec<TextSpan> {
 
 pub(crate) fn asymptote_spans(item: &Asymptote, locale: Locale) -> Vec<TextSpan> {
     let (en, ru) = match item.kind {
-        AsymptoteKind::Vertical => ("vertical ", "вертикальная "),
-        AsymptoteKind::Horizontal => ("horizontal ", "горизонтальная "),
-        AsymptoteKind::Oblique => ("oblique ", "наклонная "),
+        AsymptoteKind::Vertical => ("vertical asymptote ", "вертикальная асимптота "),
+        AsymptoteKind::Horizontal => ("horizontal asymptote ", "горизонтальная асимптота "),
+        AsymptoteKind::Oblique => ("oblique asymptote ", "наклонная асимптота "),
         _ => ("", ""),
     };
     vec![
@@ -298,13 +298,15 @@ fn function_spans(analysis: &FunctionAnalysis, catalog: &Catalog, locale: Locale
         TextSpan::text(format!("): {}", parity_text(analysis.parity, locale))),
     ];
     if !analysis.x_intercepts.is_empty() {
-        spans.push(TextSpan::text(localized(locale, "; zeros ", "; нули ")));
+        spans.push(TextSpan::text(format!(
+            "; {} ",
+            zeros_text(analysis.x_intercepts.len(), locale)
+        )));
         spans.extend(math_list_spans(&analysis.x_intercepts));
     }
     if let Some(y_int) = &analysis.y_intercept {
-        spans.push(TextSpan::text("; "));
-        let eq = Expr::rel(RelOp::Eq, Expr::Symbol(SymbolId::new("y_0")), y_int.clone());
-        spans.push(TextSpan::math(expr_to_display(&eq)));
+        spans.push(TextSpan::text("; f(0) = "));
+        spans.push(TextSpan::math(expr_to_display(y_int)));
     }
     for asym in &analysis.asymptotes {
         spans.push(TextSpan::text("; "));

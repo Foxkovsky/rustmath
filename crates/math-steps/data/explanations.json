@@ -272,6 +272,13 @@
       "ru": "Продифференцируем константу"
     }
   },
+  "deriv_eval_terms": {
+    "arity": 0,
+    "templates": {
+      "default": "Differentiate each factor and substitute the derivatives",
+      "ru": "Вычислим производные отдельных множителей и подставим их в выражение"
+    }
+  },
   "deriv_grad": {
     "arity": 0,
     "templates": {
@@ -319,6 +326,13 @@
     "templates": {
       "default": "Differentiate the sum term by term",
       "ru": "Продифференцируем сумму почленно"
+    }
+  },
+  "deriv_simplify": {
+    "arity": 0,
+    "templates": {
+      "default": "Evaluate the elementary derivatives and simplify",
+      "ru": "Вычислим элементарные производные и упростим результат"
     }
   },
   "deriv_table": {
@@ -480,6 +494,20 @@
     "templates": {
       "default": "Analyze the domain, parity, asymptotes and extrema",
       "ru": "Исследуем область определения, чётность, асимптоты и экстремумы"
+    }
+  },
+  "func_deriv_extrema": {
+    "arity": 0,
+    "templates": {
+      "default": "Differentiate and locate critical and inflection points",
+      "ru": "Найдём производные, критические точки и точки перегиба"
+    }
+  },
+  "func_domain_intercepts": {
+    "arity": 0,
+    "templates": {
+      "default": "Find the domain and the intercepts",
+      "ru": "Найдём область определения и точки пересечения с осями"
     }
   },
   "ineq_abs_split": {
