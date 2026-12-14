@@ -1,0 +1,56 @@
+trig_001	trigonometry	{sin({0})}
+trig_005	trigonometry	{sin({frac({pi},{2})})}
+trig_007	trigonometry	{sin({frac({3*pi},{4})})}
+trig_016	trigonometry	{cos({frac({pi},{2})})}
+trig_024	trigonometry	{sec({frac({pi},{3})})}
+trig_028	trigonometry	{tan({deg({45})})}
+trig_032	trigonometry	{atan({1})}
+trig_035	trigonometry	{sin({frac({pi},{6})})+cos({frac({pi},{3})})}
+deriv_001	derivatives	{derivation_diff({x},{5})}
+deriv_014	derivatives	{derivation_diff({x},{sec({x})})}
+deriv_021	derivatives	{derivation_diff({x},{acos({x})})}
+deriv_035	derivatives	{derivation_diff({x},{frac({sin({x})},{x})})}
+deriv_038	derivatives	{derivation_diff({x},{root2({x^2+1})})}
+deriv_039	derivatives	{derivation_diff({x},{atan({2x})})}
+deriv_040	derivatives	{derivation_diff({x},{x*\e^(-x)})}
+deriv_045	derivatives	{derivation_prime({x^3+2x})}
+hderiv_001	higher_derivatives	{x^3}	{"deriv_order":0}
+hderiv_005	higher_derivatives	{x^3}	{"deriv_order":4}
+hderiv_012	higher_derivatives	{sin({x})}	{"deriv_order":3}
+hderiv_016	higher_derivatives	{cos({x})}	{"deriv_order":4}
+hderiv_017	higher_derivatives	{\e^x}	{"deriv_order":2}
+hderiv_023	higher_derivatives	{ln({x})}	{"deriv_order":2}
+hderiv_028	higher_derivatives	{cosh({x})}	{"deriv_order":3}
+hderiv_030	higher_derivatives	{derivation2_prime({sin({x})})}
+lim_002	limits	{lim({0},{5})}
+lim_008	limits	{lim({2},{frac({x^2-4},{x-2})})}
+lim_016	limits	{lim({0},{frac({tan({x})},{x})})}
+lim_023	limits	{lim({0},{frac({tan({x})-sin({x})},{x^3})})}
+lim_028	limits	{lim({inf},{frac({1},{x})})}
+lim_031	limits	{lim({inf},{(1-frac({1},{x}))^x})}
+lim_034	limits	{lim({inf},{atan({frac({1},{x})})})}
+lim_036	limits	{lim({inf},{\e^(-x)})}
+int_001	indefinite_integrals	{integral({5})}
+int_031	indefinite_integrals	{integral({frac({2x},{x^2+1})})}
+int_033	indefinite_integrals	{integral({frac({cos({x})},{1+sin({x})})})}
+int_034	indefinite_integrals	{integral({x*\e^x})}
+int_035	indefinite_integrals	{integral({x^2*\e^x})}
+int_036	indefinite_integrals	{integral({x*sin({x})})}
+int_039	indefinite_integrals	{integral({x*ln({x})})}
+int_041	indefinite_integrals	{integral({\e^x*sin({x})})}
+defint_001	definite_improper_integrals	{integral_def({0},{1},{x})}
+defint_004	definite_improper_integrals	{integral_def({0},{1},{2x+1})}
+defint_011	definite_improper_integrals	{integral_def({0},{frac({pi},{2})},{cos({x})})}
+defint_017	definite_improper_integrals	{integralrightdash({x^2},{0},{1})}
+defint_024	definite_improper_integrals	{integral_def({1},{inf},{frac({1},{x^3})})}
+defint_026	definite_improper_integrals	{integral_def({0},{inf},{\e^(-2x)})}
+defint_033	definite_improper_integrals	{integral_def({0},{1},{frac({-1},{x})})}
+defint_034	definite_improper_integrals	{integral_def({0},{1},{integral_def({0},{2},{x*y^2})})}
+area_003	area_under_curve	{integral_def({-2},{2},{x^2-1})}	{"area_mode":true}
+area_007	area_under_curve	{integral_def({0},{3},{x-1})}	{"area_mode":true}
+area_012	area_under_curve	{integral_def({0},{1},{x})}	{"area_mode":true}
+area_015	area_under_curve	{integral_def({0},{pi},{sin({x})})}	{"area_mode":true}
+area_016	area_under_curve	{integral_def({0},{frac({pi},{2})},{sin({x})})}	{"area_mode":true}
+area_021	area_under_curve	{integral_def({0},{pi},{cos({2x})})}	{"area_mode":true}
+area_024	area_under_curve	{integral_def({0},{3*pi},{sin({x})})}	{"area_mode":true}
+area_025	area_under_curve	{integral_def({-1},{1},{1-x^2})}	{"area_mode":true}

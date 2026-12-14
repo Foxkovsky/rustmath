@@ -4,13 +4,13 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use seedgen::export::{ExportCase, ExportCorpus, export_stratified_corpus, tier_quota_cap};
+use seedgen::export::{
+    ExportCase, ExportCorpus, export_stratified_corpus, export_stratified_corpus_offset,
+    tier_quota_cap,
+};
 use seedgen::{Tier, find_family};
-use serde_json::Value;
 
 const REFERENCE_SAMPLES: usize = 45;
-const FIXTURE: &str =
-    include_str!("../../../crates/math-oracle/fixtures/m5_stratified_corpus.json");
 const ALLOWED_KEYS: [&str; 10] = [
     "id",
     "topic",
@@ -146,13 +146,13 @@ fn t7_methods_use_the_oracle_field_name() {
 }
 
 #[test]
-fn fixture_matches_the_reference_export() {
-    let exported = serde_json::to_value(reference()).expect("serialize export");
-    let fixture: Value = serde_json::from_str(FIXTURE).expect("fixture JSON");
-    assert_eq!(
-        exported, fixture,
-        "fixture drifted from the reference export"
-    );
+fn offset_export_is_disjoint_from_reference_export() {
+    let base = reference();
+    let shifted = export_stratified_corpus_offset(REFERENCE_SAMPLES, 10_000, None, None, None);
+    let base_ids: BTreeSet<&str> = base.cases.iter().map(|c| c.id.as_str()).collect();
+    let shifted_ids: BTreeSet<&str> = shifted.cases.iter().map(|c| c.id.as_str()).collect();
+    assert!(base_ids.is_disjoint(&shifted_ids));
+    assert!(shifted.cases.len() >= 3_700);
 }
 
 #[test]

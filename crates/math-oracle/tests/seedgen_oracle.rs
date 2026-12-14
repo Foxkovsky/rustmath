@@ -1,21 +1,14 @@
-//! Offline SymPy 1.14.0 differential check for the stratified `seedgen --export-corpus` fixture.
-//!
-//! Comparison rules enforced by `crates/math-oracle/python/oracle.py`:
-//! - Antiderivatives are compared by differentiating the claimed primitive and matching the
-//!   integrand (up to integration constant `C`).
-//! - Roots, interval sets, systems, limits, divergences, definite/improper/iterated integrals,
-//!   and geometric areas are verified symbolically against SymPy 1.14.0 (`acot` uses SymPy's
-//!   standard branch; `real_root(u^3, 3)` `Piecewise` zero-equality branches are verified by
-//!   exact substitution; parametric `Answer::Conditional` is excluded from the wire format).
+//! Offline SymPy 1.14.0 differential check for the stratified in-memory `seedgen` corpus.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use math_oracle::run_corpus;
+mod common;
 
-const CORPUS: &str = include_str!("../fixtures/seedgen_corpus.json");
+use math_oracle::run_cases;
 
 #[test]
 fn seedgen_stratified_corpus_agrees_with_sympy() {
-    let summary = run_corpus(CORPUS).expect("seedgen stratified oracle run should succeed");
+    let cases = common::seedgen_smoke();
+    let summary = run_cases(&cases).expect("seedgen stratified oracle run should succeed");
     assert!(
         summary.total >= 150,
         "expected >= 150 stratified cases, got {}",

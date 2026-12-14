@@ -206,13 +206,17 @@ pub fn corpora_dir() -> PathBuf {
 #[must_use]
 pub fn default_corpus_paths() -> Vec<PathBuf> {
     (1..=4)
-        .map(|m| corpora_dir().join(format!("realworld_m{m}.json")))
+        .map(|m| corpora_dir().join(format!("realworld_m{m}.jsonl")))
         .collect()
 }
 pub fn load_corpus(path: &Path) -> Result<RealWorldCorpus, String> {
     let text = fs::read_to_string(path).map_err(|e| format!("read {}: {e}", path.display()))?;
-    let corpus: RealWorldCorpus =
-        serde_json::from_str(&text).map_err(|e| format!("decode {}: {e}", path.display()))?;
+    let corpus: RealWorldCorpus = if path.extension().and_then(|s| s.to_str()) == Some("jsonl") {
+        crate::eval_compact::decode_jsonl(&text)
+            .map_err(|e| format!("decode {}: {e}", path.display()))?
+    } else {
+        serde_json::from_str(&text).map_err(|e| format!("decode {}: {e}", path.display()))?
+    };
     let mut ids = BTreeSet::new();
     for case in &corpus.cases {
         validate_case(case)?;

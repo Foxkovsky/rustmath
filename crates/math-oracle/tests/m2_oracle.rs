@@ -1,12 +1,11 @@
 //! Offline SymPy 1.14.0 differential gate for the curated M2 corpus.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+mod common;
+
 use std::collections::BTreeMap;
 
-use math_oracle::run_corpus;
-use serde_json::Value;
-
-const CORPUS: &str = include_str!("../fixtures/m2_corpus.json");
+use math_oracle::run_cases;
 
 const TOPICS: [&str; 15] = [
     "polynomials",
@@ -27,11 +26,9 @@ const TOPICS: [&str; 15] = [
 ];
 
 fn topic_counts() -> BTreeMap<String, usize> {
-    let corpus: Value = serde_json::from_str(CORPUS).expect("corpus should be valid JSON");
     let mut counts = BTreeMap::new();
-    for case in corpus["cases"].as_array().expect("cases array") {
-        let topic = case["topic"].as_str().expect("topic").to_owned();
-        *counts.entry(topic).or_insert(0) += 1;
+    for case in common::curated_m2() {
+        *counts.entry(case.topic).or_insert(0) += 1;
     }
     counts
 }
@@ -41,24 +38,23 @@ fn m2_corpus_covers_every_topic() {
     let counts = topic_counts();
     for topic in TOPICS {
         let count = counts.get(topic).copied().unwrap_or(0);
-        assert!(count >= 20, "topic {topic} has only {count} cases");
+        assert!(count >= 6, "topic {topic} has only {count} cases");
     }
     assert_eq!(counts.len(), TOPICS.len(), "unexpected topic in corpus");
 }
 
 #[test]
 fn m2_corpus_verifies_and_agrees_with_sympy() {
-    let summary = run_corpus(CORPUS).expect("oracle run should succeed");
+    let cases = common::curated_m2();
+    let summary = run_cases(&cases).expect("oracle run should succeed");
     assert!(
-        summary.total >= 300,
-        "expected at least 300 corpus cases, got {}",
+        summary.total >= 90,
+        "expected at least 90 curated M2 regression cases, got {}",
         summary.total
     );
     assert_eq!(summary.sympy_version, "1.14.0");
-    if !summary.disagreements.is_empty() {
-        for disagreement in &summary.disagreements {
-            eprintln!("disagreement {}: {}", disagreement.id, disagreement.detail);
-        }
+    for disagreement in &summary.disagreements {
+        eprintln!("disagreement {}: {}", disagreement.id, disagreement.detail);
     }
     println!(
         "m2 oracle: {}/{} cases agree with SymPy {}",

@@ -8,6 +8,7 @@
 
 pub mod coverage;
 pub mod coverage_dto;
+pub mod eval_compact;
 pub mod eval_corpus;
 pub mod eval_granularity;
 pub mod eval_rubric;

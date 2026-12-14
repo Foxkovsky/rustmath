@@ -1,0 +1,56 @@
+complex_0001	complex	{(3+4*imag({}))-(1+2*imag({}))}
+complex_0014	complex	{(1-imag({}))^4}
+complex_0019	complex	{imag({-2+5*imag({})})}	{"allow_complex":true}
+complex_0023	complex	{conj({frac({1},{2})+frac({3},{4})*imag({})})}	{"allow_complex":true}
+complex_0025	complex	{x^2+1=0}	{"allow_complex":true}
+complex_0029	complex	{x^2+x+1=0}	{"allow_complex":true}
+complex_0043	complex	{2+2*imag({})}	{"analysis_mode":"complex_polar"}
+complex_0044	complex	{-2*imag({})}	{"analysis_mode":"complex_polar"}
+combinatorics_0050	combinatorics	{factorial({1})}
+combinatorics_0057	combinatorics	{factorial({8})}
+combinatorics_0065	combinatorics	{choose({5},{2})}
+combinatorics_0072	combinatorics	{choose({12},{4})}
+combinatorics_0080	combinatorics	{permutation({6},{3})}
+combinatorics_0087	combinatorics	{permutation({15},{2})}
+combinatorics_0088	combinatorics	{(x+1)^2}	{"method":"binomial_expansion"}
+combinatorics_0097	combinatorics	{(x-2)^4}	{"method":"binomial_expansion"}
+matrices_vectors_0110	matrices_vectors	{det({mat({mat_row({2},{4})},{mat_row({1},{3})})})}	{"method":"matrix_det"}
+matrices_vectors_0115	matrices_vectors	{det({mat({mat_row({4},{1},{2})},{mat_row({0},{3},{1})},{mat_row({1},{0},{2})})})}	{"method":"matrix_det"}
+matrices_vectors_0121	matrices_vectors	{det({mat({mat_row({1},{2},{0},{0})},{mat_row({0},{1},{0},{0})},{mat_row({0},{0},{2},{1})},{mat_row({0},{0},{0},{2})})})}	{"method":"matrix_det"}
+matrices_vectors_0128	matrices_vectors	{mat({mat_row({0},{1})},{mat_row({1},{0})})}	{"method":"matrix_inverse"}
+matrices_vectors_0137	matrices_vectors	{mat({mat_row({2},{4})},{mat_row({1},{3})})}	{"method":"matrix_inverse"}
+matrices_vectors_0149	matrices_vectors	{mat({mat_row({4},{1})},{mat_row({1},{4})})}	{"method":"matrix_eigen"}
+matrices_vectors_0157	matrices_vectors	{mat({mat_row({2},{3})})*mat({mat_row({5},{7})})}	{"method":"vector_ops"}
+matrices_vectors_0161	matrices_vectors	{abs({mat({mat_row({3},{4})})})}
+sums_series_0165	sums_series	{sigma_def({k},{1},{4},{k})}
+sums_series_0171	sums_series	{sigma_def({k},{1},{100},{k})}
+sums_series_0173	sums_series	{sigma_def({k},{1},{10},{k^2})}
+sums_series_0189	sums_series	{sigma_def({n},{1},{inf},{frac({1},{n^3})})}
+sums_series_0194	sums_series	{sigma_def({n},{1},{inf},{3^(-n)})}
+sums_series_0197	sums_series	{sigma_def({n},{1},{inf},{frac({1},{n*(n+1)*(n+2)})})}
+sums_series_0203	sums_series	{sigma_def({n},{1},{inf},{x^n})}
+sums_series_0204	sums_series	{sigma_def({n},{1},{inf},{frac({x^n},{n})})}
+conics_0207	conics	{x^2+y^2-9=0}	{"analysis_mode":"conic_section"}
+conics_0215	conics	{frac({x^2},{16})+frac({y^2},{1})-1=0}	{"analysis_mode":"conic_section"}
+conics_0219	conics	{2*x^2+3*y^2-6=0}	{"analysis_mode":"conic_section"}
+conics_0221	conics	{frac({(x-1)^2},{16})+frac({(y+1)^2},{4})-1=0}	{"analysis_mode":"conic_section"}
+conics_0228	conics	{x*y-1=0}	{"analysis_mode":"conic_section"}
+conics_0234	conics	{y^2+2*x=0}	{"analysis_mode":"conic_section"}
+conics_0237	conics	{(y-1)^2-4*x=0}	{"analysis_mode":"conic_section"}
+conics_0240	conics	{5*x^2+6*x*y+5*y^2-8=0}	{"analysis_mode":"conic_section"}
+function_properties_0251	function_properties	{x^3}	{"analysis_mode":"function_properties"}
+function_properties_0258	function_properties	{x^4-4*x^3}	{"analysis_mode":"function_properties"}
+function_properties_0263	function_properties	{x^3-2*x^2+x}	{"analysis_mode":"function_properties"}
+function_properties_0264	function_properties	{x^4-1}	{"analysis_mode":"function_properties"}
+function_properties_0269	function_properties	{frac({1},{x^2})}	{"analysis_mode":"function_properties"}
+function_properties_0275	function_properties	{frac({1},{x^2+4})}	{"analysis_mode":"function_properties"}
+function_properties_0282	function_properties	{frac({2*x^2-2},{x})}	{"analysis_mode":"function_properties"}
+function_properties_0287	function_properties	{frac({3*x^2},{x^2-4})}	{"analysis_mode":"function_properties"}
+odes_0288	odes	{derivation_diff({x},{y})=y}
+odes_0291	odes	{derivation_diff({x},{y})=x*y^2}
+odes_0307	odes	{derivation_diff({x},{y})+4*y=x^2}
+odes_0308	odes	{derivation_diff({x},{y})+y=x+\e^(2*x)}
+odes_0314	odes	{derivation_diff({x},{y})=frac({y^2},{x^2})}
+odes_0321	odes	{2*x+2*y*derivation_diff({x},{y})=0}
+odes_0327	odes	{nderivation_diff({x},{2},{y})+2*derivation_diff({x},{y})+y=0}
+odes_0351	odes	{system({=({nderivation_diff({x},{2},{y})-y},{0})},{=({function({y},{0})},{1})},{=({eval_expr({y},{1},{0})},{1})})}

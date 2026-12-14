@@ -558,6 +558,7 @@ name = "math-oracle"
 version = "3.0.0"
 dependencies = [
  "math-core",
+ "seedgen",
  "serde",
  "serde_json",
 ]
