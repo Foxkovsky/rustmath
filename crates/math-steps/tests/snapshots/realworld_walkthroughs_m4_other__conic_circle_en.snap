@@ -7,11 +7,11 @@ method: Classify the conic section
 answer: Conic section: circle; x^2 + y^2 - 1 = 0; center (0, 0); foci (0, 0); vertices (-1, 0), (0, -1), (0, 1), (1, 0); eccentricity 0
 domain: ℝ
 status: Symbolically proved
-step 0 [Conclusion]: Classify the conic and complete the square | x^2 + y^2 - 1 = 0 -> x^2 + y^2 - 1 = 0
-  text: Classify the conic and complete the square
+step 0 [Conclusion]: Compute the conic invariants to classify the curve | x^2 + y^2 - 1 = 0 -> x^2 + y^2 - 1 = 0
+  text: Compute the conic invariants to classify the curve
   summary: Eq(I_2,1), Eq(Δ,Neg(1))
   calc: I_2 = 1
   calc: Δ = Neg(1)
-step 1 [Conclusion]: Classify the conic and complete the square | x^2 + y^2 - 1 = 0 -> x^2 + y^2 - 1 = 0
-  text: Classify the conic and complete the square
+step 1 [Conclusion]: Identify the conic type and read its geometric parameters | x^2 + y^2 - 1 = 0 -> x^2 + y^2 - 1 = 0
+  text: Identify the conic type and read its geometric parameters
   summary: circle: Eq(x^2+y^2,1); center (0, 0); Eq(e,0)

@@ -7,10 +7,13 @@ method: Evaluate the combinatorial expression
 answer: 10
 domain: ℝ
 status: Symbolically proved
-step 0 [Conclusion]: Evaluate the binomial coefficient or permutation | choose(5,2) -> 2*5
-  text: Evaluate the binomial coefficient or permutation
+step 0 [Conclusion]: Substitute into the factorial formula | choose(5,2) -> factorial(5)/(factorial(2)*factorial(3))
+  text: Substitute into the factorial formula
+  summary: Factorial(5)/Factorial(2)*Factorial(3)
+step 1 [Conclusion]: Cancel the common factorial factors | factorial(5)/(factorial(2)*factorial(3)) -> 2*5
+  text: Cancel the common factorial factors
   summary: 2*5
-step 1 [Conclusion]: Evaluate the binomial coefficient or permutation | 2*5 -> 10
+step 2 [Conclusion]: Evaluate the binomial coefficient or permutation | 2*5 -> 10
   text: Evaluate the binomial coefficient or permutation
   summary: 10
-  calc: 4*5/2 = 20/2 = 10
+  calc: 2*5 = 10

@@ -186,6 +186,28 @@ fn expand_rule(kind: Kind) -> &'static str {
     }
 }
 
+/// Component products before and after exact evaluation, deduplicated.
+fn dot_chain(expanded: &Expr, left: &[Expr], right: &[Expr], after: &Expr) -> Option<Vec<Expr>> {
+    let products = left
+        .iter()
+        .zip(right)
+        .map(|(a, b)| canon(&Expr::mul(vec![a.clone(), b.clone()])).ok())
+        .collect::<Option<Vec<_>>>()?;
+    let summed = match products.as_slice() {
+        [] => Expr::int(0),
+        [single] => single.clone(),
+        _ => Expr::add(products),
+    };
+    let mut chain = vec![expanded.clone()];
+    if chain.last() != Some(&summed) {
+        chain.push(summed);
+    }
+    if chain.last() != Some(after) {
+        chain.push(after.clone());
+    }
+    Some(chain)
+}
+
 /// Evaluates one vector operation selected by the classified input shape.
 pub(crate) fn kernel(problem: &Expr, current: &Expr) -> Result<Option<KernelOutcome>, Unsupported> {
     let Some((kind, left, right)) = operation(problem, current)? else {
@@ -193,12 +215,11 @@ pub(crate) fn kernel(problem: &Expr, current: &Expr) -> Result<Option<KernelOutc
     };
     let expanded = value_expr(kind, &left, &right)?;
     let after = canon(&expanded)?;
-    let chain = eval_chain::arith_eval_chain(&expanded, &after);
     let args = args_for(kind, &left, &right);
     let mut steps = Vec::new();
     if distinct(&expanded, current) && distinct(&expanded, &after) {
         let mut first = step(
-            expanded,
+            expanded.clone(),
             Obligation::MatrixCheck {
                 kind: check_kind(kind),
             },
@@ -220,8 +241,15 @@ pub(crate) fn kernel(problem: &Expr, current: &Expr) -> Result<Option<KernelOutc
         .iter()
         .chain(right.iter())
         .all(|value| value.free_symbols().is_empty());
-    if numeric && chain.len() >= 2 && !matches!(kind, Kind::Cross) {
-        last.detail = Some(calculation(chain));
+    if numeric && !matches!(kind, Kind::Cross) {
+        let chain = match kind {
+            Kind::Dot => dot_chain(&expanded, &left, &right, &after)
+                .unwrap_or_else(|| eval_chain::arith_eval_chain(&expanded, &after)),
+            _ => eval_chain::arith_eval_chain(&expanded, &after),
+        };
+        if chain.len() >= 2 {
+            last.detail = Some(calculation(chain));
+        }
     }
     last.args = args;
     steps.push(last);

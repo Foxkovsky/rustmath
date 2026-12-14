@@ -281,7 +281,7 @@ pub(crate) fn factorial_kernel(
         detail = Some(calculation_chain(eval_chain::arith_eval_chain(
             &expanded, &after,
         )));
-        steps.push(step(expanded, None, "comb_factorial_eval"));
+        steps.push(step(expanded, None, "comb_factorial_expand"));
     }
     steps.push(step(after.clone(), detail, "comb_factorial_eval"));
     Ok(assemble(steps, Some(Answer::Expr(after))))
@@ -298,15 +298,21 @@ pub(crate) fn choose_perm_kernel(
     let after = Expr::Int(eval_int(current, 0)?);
     let mut steps = Vec::new();
     let mut detail = None;
-    if let Some(expansion) = ratio_expansion(problem)?
-        && distinct(&expansion.0, &after)
-    {
-        let chain = match expanded_ratio(problem)? {
-            Some(expanded) => eval_chain::arith_eval_chain(&expanded, &after),
-            None => vec![expansion.1],
-        };
-        detail = Some(calculation_chain(chain));
-        steps.push(step(expansion.0, None, "comb_choose_perm_eval"));
+    if let Some((cancelled_prod, factorial_ratio)) = ratio_expansion(problem)? {
+        if distinct(&factorial_ratio, &after) {
+            steps.push(step(
+                factorial_ratio.clone(),
+                None,
+                "comb_factorial_formula",
+            ));
+        }
+        if distinct(&factorial_ratio, &cancelled_prod) && distinct(&cancelled_prod, &after) {
+            steps.push(step(cancelled_prod.clone(), None, "comb_cancel_factors"));
+        }
+        let chain = eval_chain::arith_eval_chain(&cancelled_prod, &after);
+        if chain.len() >= 2 {
+            detail = Some(calculation_chain(chain));
+        }
     }
     steps.push(step(after.clone(), detail, "comb_choose_perm_eval"));
     Ok(assemble(steps, Some(Answer::Expr(after))))
@@ -342,40 +348,6 @@ fn ratio_expansion(problem: &Expr) -> Result<Option<(Expr, Expr)>, Unsupported> 
         }
         _ => Ok(None),
     }
-}
-
-/// Unreduced `n! / (k! (n-k)!)` or `n! / (n-k)!` product for `n <= 8`.
-fn expanded_ratio(problem: &Expr) -> Result<Option<Expr>, Unsupported> {
-    let (choose, n, k) = match problem {
-        Expr::Func(FuncKind::Choose, args) if args.len() == 2 => {
-            (true, as_u32(&args[0])?, as_u32(&args[1])?)
-        }
-        Expr::Func(FuncKind::Perm, args) if args.len() == 2 => {
-            (false, as_u32(&args[0])?, as_u32(&args[1])?)
-        }
-        _ => return Ok(None),
-    };
-    check_bound(n)?;
-    if n > 8 || k == 0 || k > n {
-        return Ok(None);
-    }
-    let numerator = (0..k)
-        .map(|index| Expr::int(i64::from(n - index)))
-        .collect::<Vec<_>>();
-    let mut expanded = Expr::mul(numerator);
-    if choose {
-        let denominator = (1..=k).try_fold(Int::one(), |total, value| {
-            total.checked_mul(&Int::from_u64(u64::from(value)))
-        });
-        let denominator = denominator.map_err(|_| budget())?;
-        if !denominator.is_one() {
-            expanded = Expr::mul(vec![
-                expanded,
-                Expr::pow(Expr::Int(denominator), Expr::int(-1)),
-            ]);
-        }
-    }
-    Ok(Some(expanded))
 }
 
 /// Returns the exponent when `expr` is an exact non-negative integer.

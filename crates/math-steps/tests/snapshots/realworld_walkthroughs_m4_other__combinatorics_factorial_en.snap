@@ -7,8 +7,8 @@ method: Evaluate the combinatorial expression
 answer: 120
 domain: ℝ
 status: Symbolically proved
-step 0 [Conclusion]: Evaluate the factorial | factorial(5) -> 2*3*4*5
-  text: Evaluate the factorial
+step 0 [Conclusion]: Expand the factorial into a product | factorial(5) -> 2*3*4*5
+  text: Expand the factorial into a product
   summary: 2*3*4*5
 step 1 [Conclusion]: Evaluate the factorial | 2*3*4*5 -> 120
   text: Evaluate the factorial

@@ -146,6 +146,13 @@
       "ru": "Разложим степень бинома"
     }
   },
+  "comb_cancel_factors": {
+    "arity": 0,
+    "templates": {
+      "default": "Cancel the common factorial factors",
+      "ru": "Сократим общие множители факториалов"
+    }
+  },
   "comb_choose_perm_eval": {
     "arity": 0,
     "templates": {
@@ -158,6 +165,20 @@
     "templates": {
       "default": "Evaluate the factorial",
       "ru": "Вычислим факториал"
+    }
+  },
+  "comb_factorial_expand": {
+    "arity": 0,
+    "templates": {
+      "default": "Expand the factorial into a product",
+      "ru": "Разложим факториал в произведение"
+    }
+  },
+  "comb_factorial_formula": {
+    "arity": 0,
+    "templates": {
+      "default": "Substitute into the factorial formula",
+      "ru": "Подставим в формулу факториалов"
     }
   },
   "complex_arith_eval": {
@@ -254,8 +275,22 @@
   "conic_classify_canonical": {
     "arity": 0,
     "templates": {
-      "default": "Classify the conic and complete the square",
-      "ru": "Классифицируем кривую второго порядка и выделим полный квадрат"
+      "default": "Identify the conic type and read its geometric parameters",
+      "ru": "Определим тип кривой и её геометрические параметры по каноническому уравнению"
+    }
+  },
+  "conic_complete_square": {
+    "arity": 0,
+    "templates": {
+      "default": "Complete the square to rewrite the equation in standard form",
+      "ru": "Выделим полные квадраты для приведения уравнения к каноническому виду"
+    }
+  },
+  "conic_invariants": {
+    "arity": 0,
+    "templates": {
+      "default": "Compute the conic invariants to classify the curve",
+      "ru": "Вычислим инварианты кривой второго порядка для определения её типа"
     }
   },
   "deriv_chain": {
@@ -2447,6 +2482,13 @@
     "templates": {
       "default": "Test the series for convergence",
       "ru": "Исследуем ряд на сходимость"
+    }
+  },
+  "series_geometric_params": {
+    "arity": 0,
+    "templates": {
+      "default": "Read the first term and ratio of the geometric series",
+      "ru": "Найдём первый член и знаменатель геометрической прогрессии"
     }
   },
   "series_power_radius": {

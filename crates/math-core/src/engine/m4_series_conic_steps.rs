@@ -6,8 +6,8 @@
 #![forbid(unsafe_code)]
 
 use crate::ast::{
-    CalcKind, CalcLine, Confidence, Expr, LimitDir, Obligation, Opts, SeriesConvergence,
-    SeriesTestKind, StepDetail, StepKind, SubProof, SubProofRole, SymbolId,
+    CalcKind, CalcLine, Confidence, ConvergenceVerdict, Expr, LimitDir, Obligation, Opts,
+    SeriesConvergence, SeriesTestKind, StepDetail, StepKind, SubProof, SubProofRole, SymbolId,
 };
 
 use super::kernels::KernelStep;
@@ -162,6 +162,54 @@ pub(crate) fn conclusion(
     }
 }
 
+/// Geometric-series parameter card: first term, ratio and exact sum substitution.
+fn geometric_detail(node: &Expr, answer: &SeriesConvergence) -> Option<StepDetail> {
+    let Expr::Sum {
+        body, var, lower, ..
+    } = node
+    else {
+        return None;
+    };
+    let parts = super::series_conv::geometric_parts(body, var)?;
+    let first = crate::canon::canon(&substitute(body, var, lower)).ok()?;
+    let ratio = crate::canon::canon(&parts.ratio).ok()?;
+    // Constant-zero series and ratio-1 degenerate shapes have no closed-form a_1/(1-r) quotient.
+    if first == Expr::int(0) || ratio == Expr::int(1) {
+        return None;
+    }
+    let mut lines = vec![
+        geometric_line("a_1", vec![first.clone()]),
+        geometric_line("r", vec![parts.ratio.clone()]),
+    ];
+    if !matches!(answer.verdict, ConvergenceVerdict::Diverges)
+        && let Some(total) = &answer.sum
+    {
+        let denominator = Expr::add(vec![
+            Expr::int(1),
+            Expr::mul(vec![Expr::int(-1), parts.ratio]),
+        ]);
+        if matches!(crate::canon::canon(&denominator), Ok(ref d) if *d != Expr::int(0)) {
+            let formula = Expr::mul(vec![first, Expr::pow(denominator, Expr::int(-1))]);
+            lines.push(geometric_line(
+                "S",
+                super::eval_chain::arith_eval_chain(&formula, total),
+            ));
+        }
+    }
+    Some(StepDetail::Calculations(lines))
+}
+
+fn geometric_line(name: &str, chain: Vec<Expr>) -> CalcLine {
+    CalcLine {
+        kind: CalcKind::ExprChain,
+        lhs: Some(Expr::Symbol(SymbolId::new(name))),
+        var: None,
+        formula: None,
+        chain,
+        confidence: Confidence::Proved,
+    }
+}
+
 /// Builds a two-step series derivation: test proof/detail, then final check.
 pub(crate) fn two_step_series(
     node: &Expr,
@@ -171,7 +219,14 @@ pub(crate) fn two_step_series(
     rule: &'static str,
     answer: SeriesConvergence,
 ) -> Option<super::kernels::KernelOutcome> {
-    let mut test_step = conclusion(node.clone(), Obligation::ExprIdentity, detail, rule);
+    let (test_rule, detail) = match answer.test {
+        SeriesTestKind::Geometric => match geometric_detail(node, &answer) {
+            Some(geo) => ("series_geometric_params", Some(geo)),
+            None => (rule, detail),
+        },
+        _ => (rule, detail),
+    };
+    let mut test_step = conclusion(node.clone(), Obligation::ExprIdentity, detail, test_rule);
     test_step.args = args.clone();
     let mut final_step = conclusion(node.clone(), Obligation::SeriesCheck { kind }, None, rule);
     final_step.args = args;

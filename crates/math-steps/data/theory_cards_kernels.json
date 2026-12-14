@@ -214,6 +214,75 @@
       "ru": "Вынесение наибольшего полного квадрата из-под знака корня приводит радикалы к простейшему виду и позволяет складывать подобные корни."
     }
   },
+  "comb_cancel_factors": {
+    "example": {
+      "after": "{7*3*10}",
+      "before": "{frac({factorial({10})},{factorial({4})*factorial({6})})}"
+    },
+    "formula": "Cancel equal factors of n! against k! and (n-k)! before multiplying",
+    "formula_spans_en": [
+      {
+        "k": "math",
+        "proto": "{frac({factorial({n})},{factorial({k})*factorial({n-k})})}"
+      }
+    ],
+    "formula_spans_ru": [
+      {
+        "k": "math",
+        "proto": "{frac({factorial({n})},{factorial({k})*factorial({n-k})})}"
+      }
+    ],
+    "text": {
+      "en": "Expanding the factorial ratio into descending products makes the shared factors visible. Cancelling them leaves only the integers that actually contribute to the coefficient.",
+      "ru": "Разложение отношения факториалов в убывающие произведения делает общие множители видимыми. После сокращения остаются только числа, которые действительно дают коэффициент."
+    }
+  },
+  "comb_factorial_expand": {
+    "example": {
+      "after": "{2*3*4*5}",
+      "before": "{factorial({5})}"
+    },
+    "formula": "n! = 1*2*...*n",
+    "formula_spans_en": [
+      {
+        "k": "math",
+        "proto": "{factorial({n})=n*factorial({n-1})}"
+      }
+    ],
+    "formula_spans_ru": [
+      {
+        "k": "math",
+        "proto": "{factorial({n})=n*factorial({n-1})}"
+      }
+    ],
+    "text": {
+      "en": "Writing a factorial as an explicit product turns a single symbol into a sequence of integer factors, which can then be multiplied or cancelled step by step.",
+      "ru": "Запись факториала в виде явного произведения превращает один символ в последовательность целых множителей, которую затем можно перемножать или сокращать по шагам."
+    }
+  },
+  "comb_factorial_formula": {
+    "example": {
+      "after": "{frac({factorial({10})},{factorial({4})*factorial({6})})}",
+      "before": "{choose({10},{4})}"
+    },
+    "formula": "C(n, k) = n!/(k!*(n-k)!) and P(n, k) = n!/(n-k)!",
+    "formula_spans_en": [
+      {
+        "k": "math",
+        "proto": "{choose({n},{k})=frac({factorial({n})},{factorial({k})*factorial({n-k})})}"
+      }
+    ],
+    "formula_spans_ru": [
+      {
+        "k": "math",
+        "proto": "{choose({n},{k})=frac({factorial({n})},{factorial({k})*factorial({n-k})})}"
+      }
+    ],
+    "text": {
+      "en": "The factorial formula reduces a binomial coefficient or permutation to ordinary integers. Substituting n and k first keeps the cancellation that follows fully visible.",
+      "ru": "Формула факториалов сводит число сочетаний или размещений к обычным целым числам. Подстановка n и k сразу делает последующее сокращение полностью видимым."
+    }
+  },
   "complex_expand_quotient": {
     "example": {
       "after": "{frac({1+2*imag({})+imag({})^2},{1^2+1^2})}",
@@ -496,6 +565,52 @@
     "text": {
       "en": "By definition of the imaginary unit, the square of i equals minus one, turning the squared imaginary term into a real number that combines with the real part.",
       "ru": "По определению мнимой единицы квадрат i равен минус единице, поэтому соответствующее слагаемое становится действительным и объединяется с действительной частью."
+    }
+  },
+  "conic_complete_square": {
+    "example": {
+      "after": "{(x+1)^2+y^2=4}",
+      "before": "{x^2+2*x+y^2-3=0}"
+    },
+    "formula": "x^2 + p*x = (x + p/2)^2 - (p/2)^2",
+    "formula_spans_en": [
+      {
+        "k": "math",
+        "proto": "{(x+frac({p},{2}))^2-frac({p^2},{4})=x^2+p*x}"
+      }
+    ],
+    "formula_spans_ru": [
+      {
+        "k": "math",
+        "proto": "{(x+frac({p},{2}))^2-frac({p^2},{4})=x^2+p*x}"
+      }
+    ],
+    "text": {
+      "en": "Grouping the quadratic and linear terms of each variable into a shifted square moves the centre to the origin. The remaining constant then fixes the right-hand side of the standard equation.",
+      "ru": "Группировка квадратичных и линейных слагаемых каждой переменной в сдвинутый квадрат переносит центр в начало координат. Оставшаяся константа задаёт правую часть канонического уравнения."
+    }
+  },
+  "conic_invariants": {
+    "example": {
+      "after": "{I_2=1}",
+      "before": "{x^2+2*x+y^2-3=0}"
+    },
+    "formula": "I_2 = A*C - B^2/4, Δ = det of the full 3x3 matrix",
+    "formula_spans_en": [
+      {
+        "k": "math",
+        "proto": "{I_2=A*C-frac({B^2},{4})}"
+      }
+    ],
+    "formula_spans_ru": [
+      {
+        "k": "math",
+        "proto": "{I_2=A*C-frac({B^2},{4})}"
+      }
+    ],
+    "text": {
+      "en": "The invariant I_2 and the full determinant depend only on the equation, not on a choice of axes. Their signs separate ellipses from parabolas and hyperbolas before any rewriting.",
+      "ru": "Инвариант I_2 и полный определитель зависят только от уравнения, а не от выбора осей. Их знаки отличают эллипс от параболы и гиперболы ещё до преобразований."
     }
   },
   "deriv_chain": {
@@ -4456,6 +4571,29 @@
     "text": {
       "en": "Combining rational terms over one common denominator reveals common factors between numerator and denominator and prepares equations for clearing denominators.",
       "ru": "Приведение рациональных дробей к единому знаменателю выявляет общие множители в числителе и знаменателе и подготавливает уравнение к решению."
+    }
+  },
+  "series_geometric_params": {
+    "example": {
+      "after": "{frac({1},{2})}",
+      "before": "{sigma_def({k},{1},{inf},{frac({1},{3^k})})}"
+    },
+    "formula": "S = a_1/(1 - r) for |r| < 1",
+    "formula_spans_en": [
+      {
+        "k": "math",
+        "proto": "{S=frac({a_1},{1-r})}"
+      }
+    ],
+    "formula_spans_ru": [
+      {
+        "k": "math",
+        "proto": "{S=frac({a_1},{1-r})}"
+      }
+    ],
+    "text": {
+      "en": "A geometric series is fixed by its first term and its ratio. Substituting both into the closed form gives the exact sum in one verified arithmetic chain.",
+      "ru": "Геометрический ряд полностью задаётся первым членом и знаменателем. Подстановка обоих в готовую формулу даёт точную сумму одной проверяемой цепочкой вычислений."
     }
   },
   "system_no_solution": {

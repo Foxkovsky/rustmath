@@ -254,7 +254,7 @@ fn solve_kernel(problem: &Expr) -> Result<Option<KernelOutcome>, Unsupported> {
             problem.clone(),
             Obligation::EqAddSub,
             Some(detail),
-            "conic_classify_canonical",
+            "conic_invariants",
         ));
     }
     let mut final_eq = props.canonical_eq.clone();
@@ -267,7 +267,7 @@ fn solve_kernel(problem: &Expr) -> Result<Option<KernelOutcome>, Unsupported> {
         let mut step = algebra_step(
             completed,
             calculations(vec![props.canonical_eq.clone()]),
-            "conic_classify_canonical",
+            "conic_complete_square",
         );
         step.detail = None;
         steps.push(step);
@@ -277,7 +277,7 @@ fn solve_kernel(problem: &Expr) -> Result<Option<KernelOutcome>, Unsupported> {
         let mut step = algebra_step(
             props.canonical_eq.clone(),
             calculations(vec![props.canonical_eq.clone()]),
-            "conic_classify_canonical",
+            "conic_complete_square",
         );
         step.detail = None;
         steps.push(step);
