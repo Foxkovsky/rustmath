@@ -22,7 +22,7 @@ const MAX_NORM_TERMS: usize = 64;
 /// non-polynomial atoms such as `ln(x)` or `sqrt(x + 2)`).
 pub(super) fn normalize_poly_expr(expr: &Expr) -> Expr {
     let reduced = reduce_const_sqrt_squares(expr, 0);
-    if reduced.node_count() > MAX_NORM_NODES {
+    if reduced.node_count() > MAX_NORM_NODES || !poly_within_term_budget(&reduced, MAX_NORM_TERMS) {
         return reduced;
     }
     if let Ok(Some(poly)) = MultiPoly::from_expr(&reduced)
@@ -32,6 +32,7 @@ pub(super) fn normalize_poly_expr(expr: &Expr) -> Expr {
     }
     let mut table = BTreeMap::new();
     if let Some(abstracted) = abstract_opaque(&reduced, &mut table)
+        && poly_within_term_budget(&abstracted, MAX_NORM_TERMS)
         && let Ok(Some(poly)) = MultiPoly::from_expr(&abstracted)
         && poly.terms().len() <= MAX_NORM_TERMS
     {
@@ -53,6 +54,9 @@ pub(super) fn normalize_general_radicand(expr: &Expr) -> Option<(Rat, Expr)> {
     }
     let mut table = BTreeMap::new();
     let abstracted = abstract_opaque(&reduced, &mut table)?;
+    if !poly_within_term_budget(&abstracted, MAX_NORM_TERMS) {
+        return None;
+    }
     let poly = MultiPoly::from_expr(&abstracted).ok()??;
     if poly.is_zero() || poly.as_constant().is_some() || poly.terms().len() > MAX_NORM_TERMS {
         return None;
@@ -71,6 +75,9 @@ pub(super) fn double_general_half_arg(arg: &Expr) -> Option<Expr> {
     }
     let mut table = BTreeMap::new();
     let abstracted = abstract_opaque(arg, &mut table)?;
+    if !poly_within_term_budget(&abstracted, MAX_NORM_TERMS) {
+        return None;
+    }
     let poly = MultiPoly::from_expr(&abstracted).ok()??;
     if !poly.terms().values().any(|c| c.denom() == Int::from_i64(2)) {
         return None;
@@ -92,6 +99,9 @@ pub(super) fn match_general_half_angle(
     }
     let mut table = BTreeMap::new();
     let abstracted = abstract_opaque(argument, &mut table)?;
+    if !poly_within_term_budget(&abstracted, MAX_NORM_TERMS) {
+        return None;
+    }
     let poly = MultiPoly::from_expr(&abstracted).ok()??;
     let canonical = restore_opaque(&poly.to_expr(), &table);
     let key = atom("\u{1}half", &canonical);
@@ -101,6 +111,54 @@ pub(super) fn match_general_half_angle(
     let half = Rat::new(Int::from_i64(1), Int::from_i64(2)).ok()?;
     let halved = poly.checked_scale(&half).ok()?;
     Some(restore_opaque(&halved.to_expr(), &table))
+}
+
+/// Fast upper bound on expanded polynomial term count to prevent factored
+/// power towers from blowing up `MultiPoly::from_expr`.
+pub(super) fn poly_within_term_budget(expr: &Expr, limit: usize) -> bool {
+    est_poly_terms(expr, limit, 0).is_some()
+}
+
+fn est_poly_terms(expr: &Expr, limit: usize, depth: usize) -> Option<usize> {
+    if depth > 32 || limit == 0 {
+        return None;
+    }
+    let count = match expr {
+        Expr::Int(_) | Expr::Rat(_) | Expr::Symbol(_) => 1,
+        Expr::Add(items) => {
+            let mut sum = 0usize;
+            for item in items {
+                sum = sum.checked_add(est_poly_terms(item, limit, depth + 1)?)?;
+                if sum > limit {
+                    return None;
+                }
+            }
+            sum.max(1)
+        }
+        Expr::Mul(items) => {
+            let mut prod = 1usize;
+            for item in items {
+                prod = prod.checked_mul(est_poly_terms(item, limit, depth + 1)?)?;
+                if prod > limit {
+                    return None;
+                }
+            }
+            prod
+        }
+        Expr::Pow(base, exp) => {
+            let base_terms = est_poly_terms(base, limit, depth + 1)?;
+            let k = integer(exp).and_then(|v| u32::try_from(v).ok())?;
+            if k == 0 || base_terms <= 1 {
+                1
+            } else if base_terms == 2 {
+                usize::try_from(k).ok()?.checked_add(1)?
+            } else {
+                base_terms.checked_pow(k)?
+            }
+        }
+        _ => 1,
+    };
+    (count <= limit).then_some(count)
 }
 
 fn positive_poly_content(poly: &MultiPoly) -> Option<Rat> {

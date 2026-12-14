@@ -237,7 +237,7 @@ pub(crate) fn det_kernel(
     current: &Expr,
 ) -> Result<Option<KernelOutcome>, Unsupported> {
     let matrix = det_operand(problem, current)?;
-    let after = canon(&matrix_ops::determinant(&matrix)?)?;
+    let after = super::steps_m4_alg::determinant_value(&matrix)?;
     let steps = super::m4_matrix_steps::det_steps(&matrix, &after)?;
     Ok(super::m4_matrix_steps::assemble(
         steps,

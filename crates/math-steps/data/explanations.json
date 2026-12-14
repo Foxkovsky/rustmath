@@ -1484,10 +1484,10 @@
     }
   },
   "matrix_row_op": {
-    "arity": 0,
+    "arity": 1,
     "templates": {
-      "default": "Apply an elementary row operation",
-      "ru": "Применим элементарное преобразование строк"
+      "default": "Eliminate entries in column ARG1 using elementary row operations",
+      "ru": "Обнулим элементы столбца ARG1 элементарными преобразованиями строк"
     }
   },
   "method_absolute_eq_split": {

@@ -101,8 +101,9 @@ pub(crate) fn det_steps(matrix: &Matrix, after: &Expr) -> Result<Vec<KernelStep>
     let original = matrix_expr(matrix)?;
     let mut args = vec![original.clone()];
     let mut steps = Vec::new();
-    if let Some(expansion) = super::steps_m4_alg::cofactor_expansion(matrix) {
-        if (2..=3).contains(&matrix.len()) && distinct(&expansion, after) {
+    let expansion = determinant_expansion(matrix);
+    if let Some(expansion) = &expansion {
+        if distinct(expansion, after) {
             steps.push(step(
                 expansion.clone(),
                 Obligation::MatrixCheck {
@@ -112,7 +113,7 @@ pub(crate) fn det_steps(matrix: &Matrix, after: &Expr) -> Result<Vec<KernelStep>
                 "matrix_det_expand",
             ));
         }
-        super::steps_m4::push_unique(&mut args, expansion, after);
+        super::steps_m4::push_unique(&mut args, expansion.clone(), after);
     }
     let mut last = step(
         after.clone(),
@@ -122,15 +123,44 @@ pub(crate) fn det_steps(matrix: &Matrix, after: &Expr) -> Result<Vec<KernelStep>
         StepKind::Conclusion,
         "matrix_det_eval",
     );
-    last.detail = determinant_detail(matrix, &original, after);
+    last.detail = determinant_detail(matrix, &original, after, expansion.as_ref());
+    if last.detail.is_none() && matrix.len() >= 4 && steps.is_empty() {
+        last.detail = Some(zero_row_detail(&original, after));
+    }
     last.args = args;
     steps.push(last);
     Ok(steps)
 }
 
-/// Stepwise cofactor-expansion arithmetic for a numeric 2x2/3x3 determinant.
-fn determinant_detail(matrix: &Matrix, matrix_expr: &Expr, after: &Expr) -> Option<StepDetail> {
-    if !(2..=3).contains(&matrix.len())
+/// Calculation line for a determinant that collapsed without an expansion step.
+fn zero_row_detail(original: &Expr, after: &Expr) -> StepDetail {
+    StepDetail::Calculations(vec![CalcLine {
+        kind: CalcKind::Det,
+        lhs: None,
+        var: None,
+        formula: Some(Expr::det(original.clone())),
+        chain: vec![after.clone()],
+        confidence: Confidence::Proved,
+    }])
+}
+
+/// First-row expansion up to 3x3; the zero-sparse row expansion for 4x4/5x5.
+fn determinant_expansion(matrix: &Matrix) -> Option<Expr> {
+    if matrix.len() <= 3 {
+        return super::steps_m4_alg::cofactor_expansion(matrix);
+    }
+    let row = super::steps_m4_alg::best_expansion_row(matrix);
+    super::steps_m4_alg::cofactor_expansion_along(matrix, row)
+}
+
+/// Stepwise cofactor-expansion arithmetic for a numeric 2x2..5x5 determinant.
+fn determinant_detail(
+    matrix: &Matrix,
+    matrix_expr: &Expr,
+    after: &Expr,
+    expansion: Option<&Expr>,
+) -> Option<StepDetail> {
+    if !(2..=5).contains(&matrix.len())
         || !matrix
             .iter()
             .flatten()
@@ -138,8 +168,13 @@ fn determinant_detail(matrix: &Matrix, matrix_expr: &Expr, after: &Expr) -> Opti
     {
         return None;
     }
-    let expansion = super::steps_m4_alg::cofactor_expansion(matrix)?;
-    let chain = eval_chain::arith_eval_chain(&expansion, after);
+    let expansion = expansion?;
+    let chain = eval_chain::arith_eval_chain(expansion, after);
+    let chain = if matrix.len() <= 3 {
+        chain
+    } else {
+        tail(chain, 6)
+    };
     (chain.len() >= 2).then(|| {
         StepDetail::Calculations(vec![CalcLine {
             kind: CalcKind::Det,
@@ -150,6 +185,14 @@ fn determinant_detail(matrix: &Matrix, matrix_expr: &Expr, after: &Expr) -> Opti
             confidence: Confidence::Proved,
         }])
     })
+}
+
+/// Keeps the last `limit` equivalent steps so verification stays adjacent.
+fn tail(mut chain: Vec<Expr>, limit: usize) -> Vec<Expr> {
+    if chain.len() > limit {
+        chain.drain(..chain.len() - limit);
+    }
+    chain
 }
 
 /// Emits the Gauss-Jordan chain `A -> [A | I] -> [I | A^-1] -> A^-1`.
@@ -168,19 +211,21 @@ pub(crate) fn inverse_steps(
         "matrix_inverse_augment",
     )];
     let mut current = augmented;
-    for stage in row_stages(&augment(matrix))? {
+    for (column, stage) in row_stages(&augment(matrix))? {
         let expr = matrix_expr(&stage)?;
         if !distinct(&expr, &current) {
             continue;
         }
-        steps.push(step(
+        let mut row_op = step(
             expr.clone(),
             Obligation::MatrixStep {
                 kind: MatrixStepKind::RowOp,
             },
             StepKind::Transform,
             "matrix_row_op",
-        ));
+        );
+        row_op.args = vec![Expr::int(column_index(column)?)];
+        steps.push(row_op);
         current = expr;
     }
     let inverse_expr = matrix_expr(inverse)?;
@@ -205,19 +250,21 @@ pub(crate) fn rank_steps(matrix: &Matrix, rank: usize) -> Result<Vec<KernelStep>
     let original = matrix_expr(matrix)?;
     let mut steps = Vec::new();
     let mut current = original.clone();
-    for stage in row_stages(matrix)? {
+    for (column, stage) in row_stages(matrix)? {
         let expr = matrix_expr(&stage)?;
         if !distinct(&expr, &current) {
             continue;
         }
-        steps.push(step(
+        let mut row_op = step(
             expr.clone(),
             Obligation::MatrixStep {
                 kind: MatrixStepKind::RowOp,
             },
             StepKind::Transform,
             "matrix_row_op",
-        ));
+        );
+        row_op.args = vec![Expr::int(column_index(column)?)];
+        steps.push(row_op);
         current = expr;
     }
     let value = Expr::int(
@@ -253,8 +300,9 @@ fn augment(matrix: &Matrix) -> Matrix {
         .collect()
 }
 
-/// Rows after each pivot column's normalization and elimination.
-fn row_stages(matrix: &Matrix) -> Result<Vec<Matrix>, Unsupported> {
+/// Rows after each pivot column's normalization and elimination, with the
+/// 1-based pivot column that produced the stage.
+fn row_stages(matrix: &Matrix) -> Result<Vec<(usize, Matrix)>, Unsupported> {
     let Some(width) = matrix.first().map(Vec::len) else {
         return Err(Unsupported::OutOfScope("matrix_dim_or_nesting"));
     };
@@ -289,11 +337,16 @@ fn row_stages(matrix: &Matrix) -> Result<Vec<Matrix>, Unsupported> {
             changed = true;
         }
         if changed {
-            stages.push(rows.clone());
+            stages.push((column + 1, rows.clone()));
         }
         pivot += 1;
     }
     Ok(stages)
+}
+
+/// 1-based pivot column as an integer explanation argument.
+fn column_index(column: usize) -> Result<i64, Unsupported> {
+    i64::try_from(column).map_err(|_| Unsupported::OutOfScope("matrix_dim_or_nesting"))
 }
 
 fn find_pivot(

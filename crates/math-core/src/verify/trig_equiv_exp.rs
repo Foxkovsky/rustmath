@@ -12,11 +12,15 @@ use super::trig_equiv_ext::bounded;
 /// Normalizes a sum of exponential arguments (e.g. `x + x -> 2*x`, `sin(x) - sin(x) -> 0`).
 pub(super) fn normalize_exp_sum(exponents: Vec<Expr>) -> Expr {
     let sum = add_expr(exponents);
+    if !super::trig_equiv_norm::poly_within_term_budget(&sum, 64) {
+        return sum;
+    }
     if let Ok(Some(poly)) = MultiPoly::from_expr(&sum) {
         return poly.to_expr();
     }
     let mut atom_table = BTreeMap::new();
     if let Some(abstracted) = abstract_non_poly(&sum, &mut atom_table)
+        && super::trig_equiv_norm::poly_within_term_budget(&abstracted, 64)
         && let Ok(Some(poly)) = MultiPoly::from_expr(&abstracted)
     {
         return restore_atoms(&poly.to_expr(), &atom_table);
@@ -150,15 +154,41 @@ pub(super) fn reduce_exps(
 
 const MAX_LIN_PASSES: usize = 4;
 const MAX_LIN_TERMS: usize = 64;
+const MAX_LIN_NODES: usize = 2048;
+
+struct LinBudget {
+    rem_nodes: usize,
+    rem_calls: usize,
+}
+
+impl LinBudget {
+    fn spend(&mut self, extra_nodes: usize) -> bool {
+        if self.rem_calls == 0 || extra_nodes > self.rem_nodes {
+            return false;
+        }
+        self.rem_nodes -= extra_nodes;
+        self.rem_calls -= 1;
+        true
+    }
+}
 
 /// Linearizes circular trig powers (`sin^n`/`cos^n` for `2 <= n <= 4`) and
 /// products (`sin*cos`, `cos*cos`, `sin*sin`) into exact sums so high-frequency
 /// and multi-factor trig identities verify in O(1).
 pub(super) fn linearize_trig_products(expr: &Expr) -> Expr {
+    let start_nodes = expr.node_count();
+    if start_nodes > MAX_LIN_NODES {
+        return expr.clone();
+    }
+    let mut budget = LinBudget {
+        rem_nodes: MAX_LIN_NODES - start_nodes,
+        rem_calls: MAX_LIN_TERMS * 4,
+    };
     let mut current = expr.clone();
     for _ in 0..MAX_LIN_PASSES {
-        let next = linearize_pass(&current);
-        if next == current || term_count(&next) > MAX_LIN_TERMS {
+        let next = linearize_pass(&current, &mut budget);
+        if next == current || term_count(&next) > MAX_LIN_TERMS || next.node_count() > MAX_LIN_NODES
+        {
             break;
         }
         current = next;
@@ -173,27 +203,30 @@ fn term_count(expr: &Expr) -> usize {
     }
 }
 
-fn linearize_pass(expr: &Expr) -> Expr {
+fn linearize_pass(expr: &Expr, budget: &mut LinBudget) -> Expr {
     match expr {
-        Expr::Add(items) => Expr::add(items.iter().map(linearize_pass).collect()),
+        Expr::Add(items) => Expr::add(items.iter().map(|i| linearize_pass(i, budget)).collect()),
         Expr::Mul(items) => {
-            let rewritten: Vec<Expr> = items.iter().map(linearize_pass).collect();
-            linearize_mul(rewritten)
+            let rewritten: Vec<Expr> = items.iter().map(|i| linearize_pass(i, budget)).collect();
+            linearize_mul(rewritten, budget)
         }
         Expr::Pow(base, exp) => {
-            let base = linearize_pass(base);
-            let exp = linearize_pass(exp);
-            if let Some(reduced) = lower_trig_power(&base, &exp) {
+            let base = linearize_pass(base, budget);
+            let exp = linearize_pass(exp, budget);
+            if let Some(reduced) = lower_trig_power(&base, &exp, budget) {
                 return reduced;
             }
             Expr::pow(base, exp)
         }
-        Expr::Func(kind, args) => Expr::func(*kind, args.iter().map(linearize_pass).collect()),
+        Expr::Func(kind, args) => Expr::func(
+            *kind,
+            args.iter().map(|a| linearize_pass(a, budget)).collect(),
+        ),
         other => other.clone(),
     }
 }
 
-fn lower_trig_power(base: &Expr, exp: &Expr) -> Option<Expr> {
+fn lower_trig_power(base: &Expr, exp: &Expr, budget: &mut LinBudget) -> Option<Expr> {
     let Expr::Func(kind @ (FuncKind::Sin | FuncKind::Cos), args) = base else {
         return None;
     };
@@ -201,60 +234,91 @@ fn lower_trig_power(base: &Expr, exp: &Expr) -> Option<Expr> {
         return None;
     };
     let n = trig_equiv_angles::integer(exp)?;
-    let two_u = scale_angle(u, 2);
-    let three_u = scale_angle(u, 3);
-    let four_u = scale_angle(u, 4);
-    let sin_fn = |a| Expr::func(FuncKind::Sin, vec![a]);
-    let cos_fn = |a| Expr::func(FuncKind::Cos, vec![a]);
-    let neg = |e| Expr::mul(vec![Expr::int(-1), e]);
-    match (*kind, n) {
-        (FuncKind::Cos, 2) => Some(Expr::mul(vec![
-            Expr::rat(1, 2),
-            Expr::add(vec![Expr::int(1), cos_fn(two_u)]),
-        ])),
-        (FuncKind::Sin, 2) => Some(Expr::mul(vec![
-            Expr::rat(1, 2),
-            Expr::add(vec![Expr::int(1), neg(cos_fn(two_u))]),
-        ])),
-        (FuncKind::Cos, 3) => Some(Expr::mul(vec![
-            Expr::rat(1, 4),
-            Expr::add(vec![
-                Expr::mul(vec![Expr::int(3), cos_fn(u.clone())]),
-                cos_fn(three_u),
-            ]),
-        ])),
-        (FuncKind::Sin, 3) => Some(Expr::mul(vec![
-            Expr::rat(1, 4),
-            Expr::add(vec![
-                Expr::mul(vec![Expr::int(3), sin_fn(u.clone())]),
-                neg(sin_fn(three_u)),
-            ]),
-        ])),
-        (FuncKind::Cos, 4) => Some(Expr::mul(vec![
-            Expr::rat(1, 8),
-            Expr::add(vec![
+    if !(2..=4).contains(&n) {
+        return None;
+    }
+    let extra = u
+        .node_count()
+        .saturating_mul(if n >= 3 { 2 } else { 1 })
+        .saturating_add(12);
+    if !budget.spend(extra) {
+        return None;
+    }
+    let f = |k, a| Expr::func(k, vec![a]);
+    let s = |c, e| Expr::mul(vec![Expr::int(c), e]);
+    let (den, terms) = match (*kind, n) {
+        (FuncKind::Cos, 2) => (2, vec![Expr::int(1), f(FuncKind::Cos, scale_angle(u, 2))]),
+        (FuncKind::Sin, 2) => (
+            2,
+            vec![Expr::int(1), s(-1, f(FuncKind::Cos, scale_angle(u, 2)))],
+        ),
+        (FuncKind::Cos, 3) => (
+            4,
+            vec![
+                s(3, f(FuncKind::Cos, u.clone())),
+                f(FuncKind::Cos, scale_angle(u, 3)),
+            ],
+        ),
+        (FuncKind::Sin, 3) => (
+            4,
+            vec![
+                s(3, f(FuncKind::Sin, u.clone())),
+                s(-1, f(FuncKind::Sin, scale_angle(u, 3))),
+            ],
+        ),
+        (FuncKind::Cos, 4) => (
+            8,
+            vec![
                 Expr::int(3),
-                Expr::mul(vec![Expr::int(4), cos_fn(two_u)]),
-                cos_fn(four_u),
-            ]),
-        ])),
-        (FuncKind::Sin, 4) => Some(Expr::mul(vec![
-            Expr::rat(1, 8),
-            Expr::add(vec![
+                s(4, f(FuncKind::Cos, scale_angle(u, 2))),
+                f(FuncKind::Cos, scale_angle(u, 4)),
+            ],
+        ),
+        (FuncKind::Sin, 4) => (
+            8,
+            vec![
                 Expr::int(3),
-                Expr::mul(vec![Expr::int(-4), cos_fn(two_u)]),
-                cos_fn(four_u),
-            ]),
-        ])),
-        _ => None,
+                s(-4, f(FuncKind::Cos, scale_angle(u, 2))),
+                f(FuncKind::Cos, scale_angle(u, 4)),
+            ],
+        ),
+        _ => return None,
+    };
+    Some(Expr::mul(vec![Expr::rat(1, den), Expr::add(terms)]))
+}
+
+fn is_expanded_angle(expr: &Expr) -> bool {
+    match expr {
+        Expr::Int(_) | Expr::Rat(_) | Expr::Symbol(_) => true,
+        Expr::Add(items) => items.iter().all(is_expanded_angle),
+        Expr::Mul(items) => items.iter().all(is_expanded_factor),
+        Expr::Pow(base, exp) => {
+            trig_equiv_angles::integer(exp) == Some(1) && is_expanded_angle(base)
+        }
+        _ => false,
+    }
+}
+
+fn is_expanded_factor(expr: &Expr) -> bool {
+    match expr {
+        Expr::Int(_) | Expr::Rat(_) | Expr::Symbol(_) => true,
+        Expr::Mul(items) => items.iter().all(is_expanded_factor),
+        Expr::Pow(base, exp) => {
+            trig_equiv_angles::integer(exp) == Some(1) && is_expanded_factor(base)
+        }
+        _ => false,
     }
 }
 
 fn scale_angle(u: &Expr, k: i64) -> Expr {
-    if let Ok(Some(poly)) = MultiPoly::from_expr(u)
+    if is_expanded_angle(u)
+        && let Ok(Some(poly)) = MultiPoly::from_expr(u)
         && let Ok(scaled) = poly.checked_scale(&crate::num::Rat::from_i64(k))
     {
-        return scaled.to_expr();
+        let out = scaled.to_expr();
+        if out.node_count() <= u.node_count().saturating_add(2) {
+            return out;
+        }
     }
     mul_expr(vec![Expr::int(k), u.clone()])
 }
@@ -264,7 +328,16 @@ fn has_circular_trig(expr: &Expr) -> bool {
         || expr.any_child(has_circular_trig)
 }
 
-fn linearize_mul(mut items: Vec<Expr>) -> Expr {
+fn linearize_mul(items: Vec<Expr>, budget: &mut LinBudget) -> Expr {
+    let mut rem_leaves = MAX_LIN_TERMS.saturating_sub(1);
+    linearize_mul_budget(items, &mut rem_leaves, budget)
+}
+
+fn linearize_mul_budget(
+    mut items: Vec<Expr>,
+    rem_leaves: &mut usize,
+    budget: &mut LinBudget,
+) -> Expr {
     let mut flat = Vec::with_capacity(items.len());
     for item in items.drain(..) {
         if let Expr::Mul(inner) = item {
@@ -275,20 +348,44 @@ fn linearize_mul(mut items: Vec<Expr>) -> Expr {
     }
     if let Some(add_pos) = flat.iter().position(|f| matches!(f, Expr::Add(_)))
         && flat.iter().any(has_circular_trig)
-        && let Expr::Add(terms) = &flat[add_pos]
-        && terms.len() <= 12
+        && let Expr::Add(terms_ref) = &flat[add_pos]
+        && !terms_ref.is_empty()
+        && terms_ref.len() <= 12
+        && terms_ref.len().saturating_sub(1) <= *rem_leaves
+        && flat
+            .iter()
+            .try_fold(1usize, |acc, f| acc.checked_mul(term_count(f)))
+            .is_some_and(|total| (1..=MAX_LIN_TERMS).contains(&total))
     {
-        let Expr::Add(terms) = flat.remove(add_pos) else {
-            return Expr::mul(flat);
-        };
-        let mut expanded = Vec::with_capacity(terms.len());
-        for term in terms {
-            let mut factors = flat.clone();
-            factors.push(term);
-            expanded.push(linearize_mul(factors));
+        let other_nodes: usize = flat
+            .iter()
+            .enumerate()
+            .filter(|(idx, _)| *idx != add_pos)
+            .map(|(_, f)| f.node_count())
+            .sum();
+        let added = terms_ref
+            .len()
+            .saturating_sub(1)
+            .saturating_mul(other_nodes.saturating_add(1))
+            .saturating_add(terms_ref.len());
+        if budget.spend(added) {
+            let Expr::Add(terms) = flat.remove(add_pos) else {
+                return Expr::mul(flat);
+            };
+            *rem_leaves = rem_leaves.saturating_sub(terms.len().saturating_sub(1));
+            let mut expanded = Vec::with_capacity(terms.len());
+            for term in terms {
+                let mut factors = flat.clone();
+                factors.push(term);
+                expanded.push(linearize_mul_budget(factors, rem_leaves, budget));
+            }
+            return Expr::add(expanded);
         }
-        return Expr::add(expanded);
     }
+    apply_product_to_sum(flat, budget)
+}
+
+fn apply_product_to_sum(mut flat: Vec<Expr>, budget: &mut LinBudget) -> Expr {
     let mut trig_indices = Vec::new();
     for (idx, item) in flat.iter().enumerate() {
         if matches!(item, Expr::Func(FuncKind::Sin | FuncKind::Cos, args) if args.len() == 1) {
@@ -306,10 +403,11 @@ fn linearize_mul(mut items: Vec<Expr>) -> Expr {
         };
     }
     let (i, j) = (trig_indices[0], trig_indices[1]);
-    let second = flat.remove(j);
-    let first = flat.remove(i);
-    let expanded =
-        product_to_sum(&first, &second).unwrap_or_else(|| Expr::mul(vec![first, second]));
+    let Some(expanded) = product_to_sum(&flat[i], &flat[j], budget) else {
+        return Expr::mul(flat);
+    };
+    flat.remove(j);
+    flat.remove(i);
     if flat.is_empty() {
         expanded
     } else {
@@ -318,13 +416,20 @@ fn linearize_mul(mut items: Vec<Expr>) -> Expr {
     }
 }
 
-fn product_to_sum(left: &Expr, right: &Expr) -> Option<Expr> {
+fn product_to_sum(left: &Expr, right: &Expr, budget: &mut LinBudget) -> Option<Expr> {
     let (Expr::Func(k1, a1), Expr::Func(k2, a2)) = (left, right) else {
         return None;
     };
     let ([u], [v]) = (a1.as_slice(), a2.as_slice()) else {
         return None;
     };
+    let extra = u
+        .node_count()
+        .saturating_add(v.node_count())
+        .saturating_add(10);
+    if !budget.spend(extra) {
+        return None;
+    }
     let sum = combine_linear(u, v, true);
     let diff = combine_linear(u, v, false);
     let half = Expr::rat(1, 2);
@@ -351,14 +456,24 @@ fn product_to_sum(left: &Expr, right: &Expr) -> Option<Expr> {
 }
 
 fn combine_linear(u: &Expr, v: &Expr, plus: bool) -> Expr {
-    if let (Ok(Some(pu)), Ok(Some(pv))) = (MultiPoly::from_expr(u), MultiPoly::from_expr(v)) {
+    if is_expanded_angle(u)
+        && is_expanded_angle(v)
+        && let (Ok(Some(pu)), Ok(Some(pv))) = (MultiPoly::from_expr(u), MultiPoly::from_expr(v))
+    {
         let combined = if plus {
             pu.checked_add(&pv)
         } else {
             pu.checked_sub(&pv)
         };
         if let Ok(poly) = combined {
-            return poly.to_expr();
+            let out = poly.to_expr();
+            if out.node_count()
+                <= u.node_count()
+                    .saturating_add(v.node_count())
+                    .saturating_add(3)
+            {
+                return out;
+            }
         }
     }
     if plus {

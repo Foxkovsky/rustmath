@@ -109,11 +109,18 @@ fn check_determinant(ctx: &VerificationContext<'_>, step: &Step) -> CheckResult<
     let Some(value) = determinant(&matrix) else {
         return Ok(false);
     };
-    Ok(eval::eval_diff_is_zero_in(
-        &value,
-        &step.after,
-        ctx.active_domain.base_set,
-    ))
+    let base_set = ctx.active_domain.base_set;
+    if super::domain_check::check_domain(ctx.active_domain, &value, &step.after).is_err() {
+        return Ok(false);
+    }
+    if eval::eval_diff_is_zero_in(&value, &step.after, base_set) {
+        return Ok(true);
+    }
+    let trig_ok = matches!(base_set, BaseSet::Real | BaseSet::Integer)
+        && value.node_count() <= 1024
+        && step.after.node_count() <= 1024
+        && super::trig_equiv::equivalent(&value, &step.after);
+    Ok(trig_ok)
 }
 
 fn determinant_matrix(ctx: &VerificationContext<'_>, step: &Step) -> CheckResult<Matrix> {

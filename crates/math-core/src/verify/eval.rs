@@ -168,6 +168,10 @@ pub(crate) fn equivalent(left: &Expr, right: &Expr) -> bool {
 
 /// Evaluates an expression to a constant in `Q(sqrt(d))`, if possible.
 pub(crate) fn constant_value(expr: &Expr) -> Option<QuadSurd> {
+    if !expr.free_symbols().is_empty() && !super::trig_equiv_norm::poly_within_term_budget(expr, 32)
+    {
+        return None;
+    }
     let poly = polynomial(expr).ok().flatten()?;
     constant_of(&poly)
 }
@@ -376,8 +380,22 @@ pub(crate) fn mul_poly(left: &Polynomial, right: &Polynomial) -> Result<Polynomi
                 return Err(Unsupported::OutOfScope("verify_exponent_overflow"));
             };
             let coefficient = left_coefficient.checked_mul(right_coefficient)?;
-            let term = constant_poly_with(monomial, coefficient);
-            out = add_poly(&out, &term)?;
+            if coefficient.is_zero() {
+                continue;
+            }
+            match out.get(&monomial) {
+                Some(existing) => {
+                    let sum = existing.checked_add(&coefficient)?;
+                    if sum.is_zero() {
+                        out.remove(&monomial);
+                    } else {
+                        out.insert(monomial, sum);
+                    }
+                }
+                None => {
+                    out.insert(monomial, coefficient);
+                }
+            }
             if out.len() > MAX_POLY_TERMS {
                 return Err(Unsupported::OutOfScope("verify_poly_budget"));
             }

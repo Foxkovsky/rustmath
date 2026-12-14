@@ -7,10 +7,10 @@ method: Matrix rank
 answer: 2
 domain: ℝ
 status: Symbolically proved
-step 0 [Transform]: Apply an elementary row operation | [1 2 3; 2 4 6; 0 1 1] -> [1 2 3; 0 0 0; 0 1 1]
-  text: Apply an elementary row operation
-step 1 [Transform]: Apply an elementary row operation | [1 2 3; 0 0 0; 0 1 1] -> [1 0 1; 0 1 1; 0 0 0]
-  text: Apply an elementary row operation
+step 0 [Transform]: Eliminate entries in column 1 using elementary row operations | [1 2 3; 2 4 6; 0 1 1] -> [1 2 3; 0 0 0; 0 1 1]
+  text: Eliminate entries in column 1 using elementary row operations
+step 1 [Transform]: Eliminate entries in column 2 using elementary row operations | [1 2 3; 0 0 0; 0 1 1] -> [1 0 1; 0 1 1; 0 0 0]
+  text: Eliminate entries in column 2 using elementary row operations
 step 2 [Conclusion]: Find the rank of the matrix | [1 0 1; 0 1 1; 0 0 0] -> 2
   text: Find the rank of the matrix
   summary: 2
