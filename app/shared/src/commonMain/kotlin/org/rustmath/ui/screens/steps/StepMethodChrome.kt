@@ -19,8 +19,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -158,10 +160,11 @@ internal fun MethodPickerSheet(
     strings: UiStrings,
     onSelect: (Int) -> Unit,
     onDismiss: () -> Unit,
+    sheetState: SheetState = rememberModalBottomSheetState(),
 ) {
     val scheme = MaterialTheme.colorScheme
     val haptics = rememberFluidHaptics()
-    ModalBottomSheet(onDismissRequest = onDismiss, shape = FluidShapes.Sheet) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, shape = FluidShapes.Sheet) {
         Column(
             verticalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier

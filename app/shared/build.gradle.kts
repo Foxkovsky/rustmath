@@ -77,6 +77,22 @@ android {
     }
 }
 
+composeCompiler {
+    val isReleaseLike = gradle.startParameter.taskNames.any { name ->
+        val task = name.substringAfterLast(':')
+        task.contains("Release", ignoreCase = true) ||
+            task.contains("Profileable", ignoreCase = true)
+    }
+    includeSourceInformation.set(!isReleaseLike)
+    if (project.hasProperty("composeMetrics")) {
+        metricsDestination.set(layout.buildDirectory.dir("compose-metrics"))
+        reportsDestination.set(layout.buildDirectory.dir("compose-reports"))
+    }
+    stabilityConfigurationFiles.add(
+        rootProject.layout.projectDirectory.file("compose_compiler_config.conf"),
+    )
+}
+
 val kotlinModules = listOf("commonMain", "commonTest", "androidMain", "desktopMain", "desktopTest")
 
 tasks.register("checkKotlinModularity") {

@@ -30,6 +30,8 @@ import androidx.compose.ui.unit.IntOffset
 import org.rustmath.editor.engine.EditorCommand
 import org.rustmath.state.ActiveScreen
 import org.rustmath.state.RustMathController
+import org.rustmath.ui.glass.LocalGlassTier
+import org.rustmath.ui.glass.modalBackdropLayer
 import org.rustmath.ui.i18n.uiStringsFor
 import org.rustmath.ui.math.LocalFormulaLocale
 import org.rustmath.ui.motion.FluidMotion
@@ -78,7 +80,9 @@ fun RustMathApp(
         themeMode = controller.themeMode,
         useDynamicColor = controller.useDynamicColor,
     ) {
-        ProvideFluidMotion(obscured = showExamples || showHistory || showSettings) {
+        val modalOpen = showExamples || showHistory || showSettings
+        ProvideFluidMotion(obscured = modalOpen) {
+            val glassTier = LocalGlassTier.current
             CompositionLocalProvider(LocalFormulaLocale provides controller.locale) {
                 Box(
                     modifier = modifier
@@ -95,8 +99,12 @@ fun RustMathApp(
                 ) {
                     ScreenHost(
                         activeScreen = controller.activeScreen,
-                        // Freeze the shell into one texture while a modal sheet slides over it.
-                        modifier = Modifier.recedeWhileTransitioning { sheetTracker.inTransition() },
+                        // Single stable layer fuses receding texture cache and quantized backdrop blur.
+                        modifier = Modifier.modalBackdropLayer(
+                            inTransition = { sheetTracker.inTransition() },
+                            blurActive = modalOpen,
+                            tier = glassTier,
+                        ),
                     ) { screen ->
                         when (screen) {
                             ActiveScreen.INPUT -> InputScreen(

@@ -37,8 +37,14 @@ import org.rustmath.model.SolveResponse
 import org.rustmath.model.StepCardDto
 import org.rustmath.state.StepDetailLevel
 import org.rustmath.ui.PlatformBackHandler
+import org.rustmath.ui.glass.LocalGlassTier
+import org.rustmath.ui.glass.conditionalEdgeFade
+import org.rustmath.ui.glass.modalBackdropLayer
 import org.rustmath.ui.i18n.UiStrings
 import org.rustmath.ui.icons.RustMathIcons
+import org.rustmath.ui.motion.ProvideBackgroundObscured
+import org.rustmath.ui.motion.SheetTransitionTracker
+import org.rustmath.ui.motion.rememberTrackedSheetState
 import org.rustmath.ui.plot.InteractivePlotCard
 import org.rustmath.ui.screens.steps.ActiveSpineTarget
 import org.rustmath.ui.screens.steps.ExportMenuButton
@@ -91,6 +97,7 @@ fun StepsScreen(
     var showPicker by remember { mutableStateOf(false) }
     var exportMenuOpen by remember { mutableStateOf(false) }
     var whyStep by remember { mutableStateOf<StepCardDto?>(null) }
+    val sheetTracker = remember { SheetTransitionTracker() }
     val retainedDrilldown = remember { arrayOfNulls<StepDrilldownTarget>(1) }
 
     val listState = rememberLazyListState()
@@ -137,10 +144,17 @@ fun StepsScreen(
         }
     }
 
-    SlideOverOverlayHost(
-        overlayVisible = drilldownStack.isNotEmpty(),
-        modifier = modifier,
-        background = {
+    val modalSheetOpen = showPicker || (whyStep?.let { hasSubstantiveWhy(it, response.theoryCards) } == true)
+    val glassTier = LocalGlassTier.current
+    ProvideBackgroundObscured(obscured = modalSheetOpen) {
+        SlideOverOverlayHost(
+            overlayVisible = drilldownStack.isNotEmpty(),
+            modifier = modifier.modalBackdropLayer(
+                inTransition = { sheetTracker.inTransition() },
+                blurActive = modalSheetOpen,
+                tier = glassTier,
+            ),
+            background = {
             Scaffold(
                 modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
                 containerColor = MaterialTheme.colorScheme.background,
@@ -199,10 +213,19 @@ fun StepsScreen(
                 },
             ) { padding ->
                 Box(modifier = Modifier.fillMaxSize().padding(padding)) {
+                    val listBg = MaterialTheme.colorScheme.background
                     LazyColumn(
                         state = listState,
                         contentPadding = PaddingValues(top = 4.dp, bottom = 104.dp),
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .conditionalEdgeFade(
+                                canScrollStart = { listState.canScrollBackward },
+                                canScrollEnd = { listState.canScrollForward },
+                                fadeColor = listBg,
+                                fadeLength = 16.dp,
+                                vertical = true,
+                            ),
                     ) {
                         if (hasMethodStrip) {
                             item(key = "method_strip", contentType = "method_strip") {
@@ -334,7 +357,8 @@ fun StepsScreen(
                 )
             }
         },
-    )
+        )
+    }
 
     if (showPicker) {
         MethodPickerSheet(
@@ -346,8 +370,16 @@ fun StepsScreen(
                 showPicker = false
             },
             onDismiss = { showPicker = false },
+            sheetState = rememberTrackedSheetState(sheetTracker),
         )
     }
-    whyStep?.takeIf { hasSubstantiveWhy(it, response.theoryCards) }
-        ?.let { WhySheet(it, response.theoryCards, strings) { whyStep = null } }
+    whyStep?.takeIf { hasSubstantiveWhy(it, response.theoryCards) }?.let {
+        WhySheet(
+            step = it,
+            theoryCards = response.theoryCards,
+            strings = strings,
+            onDismiss = { whyStep = null },
+            sheetState = rememberTrackedSheetState(sheetTracker, skipPartiallyExpanded = true),
+        )
+    }
 }

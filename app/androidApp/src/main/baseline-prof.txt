@@ -1,0 +1,13 @@
+# Ahead-of-time ART Baseline Profile covering RustMath hot UI, editor, and bridge paths.
+HSPLorg/rustmath/android/**->**(**)**
+Lorg/rustmath/android/**;
+HSPLorg/rustmath/ui/**->**(**)**
+Lorg/rustmath/ui/**;
+HSPLorg/rustmath/editor/**->**(**)**
+Lorg/rustmath/editor/**;
+HSPLorg/rustmath/state/**->**(**)**
+Lorg/rustmath/state/**;
+HSPLorg/rustmath/bridge/**->**(**)**
+Lorg/rustmath/bridge/**;
+HSPLorg/rustmath/model/**->**(**)**
+Lorg/rustmath/model/**;

@@ -35,6 +35,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -45,6 +46,7 @@ import org.rustmath.model.ErrorCodeDto
 import org.rustmath.model.SolveResponse
 import org.rustmath.model.TextSpanDto
 import org.rustmath.model.extractCandidateVariables
+import org.rustmath.ui.glass.opticalGlassChrome
 import org.rustmath.ui.i18n.UiStrings
 import org.rustmath.ui.icons.RustMathIcons
 import org.rustmath.ui.math.TextSpansView
@@ -53,6 +55,7 @@ import org.rustmath.ui.motion.LocalMotionScale
 import org.rustmath.ui.motion.pressBounce
 import org.rustmath.ui.motion.rememberFluidHaptics
 import org.rustmath.ui.theme.FluidShapes
+import org.rustmath.ui.theme.LocalIsDarkTheme
 
 @Composable
 internal fun LiveResultCard(
@@ -72,15 +75,23 @@ internal fun LiveResultCard(
     }
 
     val motionScale = LocalMotionScale.current
+    val darkTheme = LocalIsDarkTheme.current
+    val cardTint = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = if (darkTheme) 0.90f else 0.96f)
+    // Preserve M3 Surface content-color scoping & TalkBack traversal group while drawing optical glass chrome.
     Surface(
         shape = FluidShapes.CardCompact,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        color = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onSurface,
         // Result changes morph height with a spring instead of jumping; the keyboard below is unaffected.
         modifier = modifier
             .fillMaxWidth()
             .animateContentSize(FluidMotion.Morph.spec(motionScale, IntSize.VisibilityThreshold)),
     ) {
-        Row(modifier = Modifier.height(IntrinsicSize.Min)) {
+        Row(
+            modifier = Modifier
+                .height(IntrinsicSize.Min)
+                .opticalGlassChrome(FluidShapes.CardCompact, cardTint, darkTheme, clip = false),
+        ) {
             Box(
                 modifier = Modifier
                     .width(4.dp)

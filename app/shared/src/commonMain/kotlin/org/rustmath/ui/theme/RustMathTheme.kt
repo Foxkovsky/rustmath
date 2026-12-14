@@ -9,11 +9,17 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import org.rustmath.ui.glass.LocalGlassTier
+import org.rustmath.ui.glass.rememberPlatformGlassTier
+
+/** Resolved light/dark mode matching the active [RustMathTheme] (not just system default). */
+val LocalIsDarkTheme = staticCompositionLocalOf { false }
 
 enum class ThemeMode {
     SYSTEM,
@@ -142,7 +148,13 @@ fun RustMathTheme(
     val colorScheme = remember(baseScheme) { baseScheme.withGuaranteedContrast() }
     val palette = remember(colorScheme.primary, darkTheme) { fluidPaletteFromSeed(colorScheme.primary, darkTheme) }
 
-    CompositionLocalProvider(LocalFluidPalette provides palette) {
+    val glassTier = rememberPlatformGlassTier()
+
+    CompositionLocalProvider(
+        LocalFluidPalette provides palette,
+        LocalIsDarkTheme provides darkTheme,
+        LocalGlassTier provides glassTier,
+    ) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = RustMathTypography,

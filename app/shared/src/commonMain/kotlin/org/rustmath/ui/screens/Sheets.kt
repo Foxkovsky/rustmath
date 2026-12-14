@@ -37,6 +37,7 @@ import org.rustmath.state.BuiltinExamples
 import org.rustmath.state.ExampleItem
 import org.rustmath.state.HistoryEntry
 import org.rustmath.state.RustMathController
+import org.rustmath.ui.glass.conditionalEdgeFade
 import org.rustmath.ui.i18n.UiStrings
 import org.rustmath.ui.math.DisplayText
 import org.rustmath.ui.math.LocalMathFonts
@@ -98,7 +99,18 @@ fun ExamplesSheet(
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.primary,
                             )
-                            Box(modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                            val formulaScroll = rememberScrollState()
+                            val cardBg = MaterialTheme.colorScheme.surfaceContainerLow
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .conditionalEdgeFade(
+                                        canScrollStart = { formulaScroll.canScrollBackward },
+                                        canScrollEnd = { formulaScroll.canScrollForward },
+                                        fadeColor = cardBg,
+                                    )
+                                    .horizontalScroll(formulaScroll),
+                            ) {
                                 MathFormulaView(root = ast, baseFontSize = 18.sp)
                             }
                         }
@@ -167,16 +179,35 @@ fun HistorySheet(
                                 verticalArrangement = Arrangement.spacedBy(4.dp),
                                 modifier = Modifier.padding(14.dp),
                             ) {
-                                Box(modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                                val formulaScroll = rememberScrollState()
+                                val cardBg = MaterialTheme.colorScheme.surfaceContainerLow
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .conditionalEdgeFade(
+                                            canScrollStart = { formulaScroll.canScrollBackward },
+                                            canScrollEnd = { formulaScroll.canScrollForward },
+                                            fadeColor = cardBg,
+                                        )
+                                        .horizontalScroll(formulaScroll),
+                                ) {
                                     MathFormulaView(root = entry.root, baseFontSize = 18.sp)
                                 }
                                 if (entry.answerSpans.isNotEmpty()) {
                                     val mathFonts = rememberMathFontSet()
+                                    val answerScroll = rememberScrollState()
                                     CompositionLocalProvider(LocalMathFonts provides mathFonts) {
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .conditionalEdgeFade(
+                                                    canScrollStart = { answerScroll.canScrollBackward },
+                                                    canScrollEnd = { answerScroll.canScrollForward },
+                                                    fadeColor = cardBg,
+                                                )
+                                                .horizontalScroll(answerScroll),
                                         ) {
                                             DisplayText("=", 16.sp, MaterialTheme.colorScheme.primary)
                                             TextSpansView(

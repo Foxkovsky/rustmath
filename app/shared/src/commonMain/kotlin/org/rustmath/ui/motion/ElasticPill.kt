@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -27,6 +28,7 @@ class ElasticPillState internal constructor(initialIndex: Int) {
     private val startEdge = Animatable(initialIndex.toFloat())
     private val endEdge = Animatable(initialIndex.toFloat())
     internal var targetIndex: Int = initialIndex
+    internal var activeJob: Job? = null
 
     /** Leftmost edge (index units). */
     val start: Float get() = min(startEdge.value, endEdge.value)
@@ -52,7 +54,7 @@ class ElasticPillState internal constructor(initialIndex: Int) {
 
 /** Remembers an [ElasticPillState] that animates only when [selectedIndex] changes. */
 @Composable
-fun rememberElasticPill(selectedIndex: Int): ElasticPillState {
+fun rememberElasticPill(selectedIndex: Int, animate: Boolean = true): ElasticPillState {
     val state = remember { ElasticPillState(selectedIndex) }
     val scope = rememberCoroutineScope()
     val motionScale = LocalMotionScale.current
@@ -60,13 +62,18 @@ fun rememberElasticPill(selectedIndex: Int): ElasticPillState {
         val previous = state.targetIndex
         if (previous != selectedIndex) {
             state.targetIndex = selectedIndex
-            scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            // Cancel any in-flight transition first so queued child coroutines cannot overwrite a snap.
+            state.activeJob?.cancel()
+            val effectiveScale = if (animate) motionScale else 0f
+            state.activeJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
                 val base = coroutineContext[MonotonicFrameClock]
                 // Glide protection: a heavy page mount slows the pill instead of teleporting it.
-                if (base != null) {
-                    withContext(CappedFrameClock(base)) { state.animateTo(selectedIndex, selectedIndex > previous, motionScale) }
+                if (base != null && effectiveScale > 0f) {
+                    withContext(CappedFrameClock(base)) {
+                        state.animateTo(selectedIndex, selectedIndex > previous, effectiveScale)
+                    }
                 } else {
-                    state.animateTo(selectedIndex, selectedIndex > previous, motionScale)
+                    state.animateTo(selectedIndex, selectedIndex > previous, effectiveScale)
                 }
             }
         }
