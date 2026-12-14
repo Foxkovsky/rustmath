@@ -1952,6 +1952,13 @@
       "ru": "Решим эквидистанционное уравнение"
     }
   },
+  "ode_char_equation": {
+    "arity": 1,
+    "templates": {
+      "default": "Form and solve the characteristic equation ARG1",
+      "ru": "Составим и решим характеристическое уравнение ARG1"
+    }
+  },
   "ode_first_bernoulli": {
     "arity": 0,
     "templates": {
@@ -1980,6 +1987,20 @@
       "ru": "Применим интегрирующий множитель"
     }
   },
+  "ode_linear_integrating_factor": {
+    "arity": 0,
+    "templates": {
+      "default": "Multiply by the integrating factor to form a total derivative",
+      "ru": "Умножим уравнение на интегрирующий множитель и свернём левую часть в производную произведения"
+    }
+  },
+  "ode_normalize_standard_form": {
+    "arity": 0,
+    "templates": {
+      "default": "Divide by the leading coefficient to normalize the equation",
+      "ru": "Разделим уравнение на старший коэффициент, чтобы привести его к нормальному виду"
+    }
+  },
   "ode_first_separable": {
     "arity": 0,
     "templates": {
@@ -1999,6 +2020,34 @@
     "templates": {
       "default": "Solve the constant-coefficient equation",
       "ru": "Решим уравнение с постоянными коэффициентами"
+    }
+  },
+  "ode_second_general": {
+    "arity": 0,
+    "templates": {
+      "default": "State the general solution",
+      "ru": "Запишем общее решение"
+    }
+  },
+  "ode_sep_integrate": {
+    "arity": 0,
+    "templates": {
+      "default": "Integrate both sides of the equation",
+      "ru": "Проинтегрируем обе части уравнения"
+    }
+  },
+  "ode_sep_separate": {
+    "arity": 0,
+    "templates": {
+      "default": "Separate the variables",
+      "ru": "Разделим переменные"
+    }
+  },
+  "ode_sep_solve_explicit": {
+    "arity": 0,
+    "templates": {
+      "default": "Exponentiate both sides and solve explicitly for the unknown function",
+      "ru": "Потенцируем обе части и выразим искомую функцию явно"
     }
   },
   "ode_system_2x2": {

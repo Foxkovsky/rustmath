@@ -5407,5 +5407,246 @@
       "en": "After substituting a power of the base for t the equation becomes quadratic. Its discriminant and positive roots show which powers remain before the logarithms are taken.",
       "ru": "После подстановки степени основания вместо t уравнение становится квадратным. Его дискриминант и положительные корни показывают, какие степени остаются до перехода к логарифмам."
     }
+  },
+  "ode_char_equation": {
+    "example": {
+      "after": "{r^2+4=0}",
+      "before": "{nderivation_diff({x},{2},{y})+4*y=0}"
+    },
+    "formula": "a*r^2 + b*r + c = 0 with D = b^2 - 4*a*c",
+    "formula_spans_en": [
+      {
+        "k": "math",
+        "proto": "{a*r^2+b*r+c=0}"
+      },
+      {
+        "k": "text",
+        "text": ", "
+      },
+      {
+        "k": "math",
+        "proto": "{D=b^2-4*a*c}"
+      }
+    ],
+    "formula_spans_ru": [
+      {
+        "k": "math",
+        "proto": "{a*r^2+b*r+c=0}"
+      },
+      {
+        "k": "text",
+        "text": ", "
+      },
+      {
+        "k": "math",
+        "proto": "{D=b^2-4*a*c}"
+      }
+    ],
+    "text": {
+      "en": "Replacing each derivative by a power of r turns the constant-coefficient equation into an algebraic one. Its discriminant D classifies the roots: distinct real, repeated, or a complex pair written through alpha and beta.",
+      "ru": "Замена каждой производной степенью r превращает уравнение с постоянными коэффициентами в алгебраическое. Его дискриминант D классифицирует корни: различные действительные, кратный или комплексную пару, записанную через alpha и beta."
+    }
+  },
+  "ode_linear_integrating_factor": {
+    "example": {
+      "after": "{\\e^(2*x)*(derivation_diff({x},{y})+2*y)=6*\\e^(2*x)}",
+      "before": "{derivation_diff({x},{y})+2*y=6}"
+    },
+    "formula": "mu = exp(integral P dx), (mu*y)' = mu*Q",
+    "formula_spans_en": [
+      {
+        "k": "math",
+        "proto": "{\\mu=\\e^(integral({function({P},{x})},{x}))}"
+      },
+      {
+        "k": "text",
+        "text": ", "
+      },
+      {
+        "k": "math",
+        "proto": "{derivation_diff({x},{\\mu*y})=\\mu*function({Q},{x})}"
+      }
+    ],
+    "formula_spans_ru": [
+      {
+        "k": "math",
+        "proto": "{\\mu=\\e^(integral({function({P},{x})},{x}))}"
+      },
+      {
+        "k": "text",
+        "text": ", "
+      },
+      {
+        "k": "math",
+        "proto": "{derivation_diff({x},{\\mu*y})=\\mu*function({Q},{x})}"
+      }
+    ],
+    "text": {
+      "en": "Multiplying every term by the positive integrating factor makes the left side the derivative of the product mu*y. The equation then reduces to one integration, and no solution is lost because the factor never vanishes.",
+      "ru": "Умножение всех членов на положительный интегрирующий множитель превращает левую часть в производную произведения mu*y. После этого остаётся одно интегрирование, и ни одно решение не теряется, поскольку множитель не обращается в ноль."
+    }
+  },
+  "ode_second_general": {
+    "example": {
+      "after": "{y=C1*cos({2*x})+C2*sin({2*x})}",
+      "before": "{nderivation_diff({x},{2},{y})+4*y=0}"
+    },
+    "formula": "y = C_1*y_1 + C_2*y_2",
+    "formula_spans_en": [
+      {
+        "k": "math",
+        "proto": "{y=C_1*y_1+C_2*y_2}"
+      }
+    ],
+    "formula_spans_ru": [
+      {
+        "k": "math",
+        "proto": "{y=C_1*y_1+C_2*y_2}"
+      }
+    ],
+    "text": {
+      "en": "Linearity makes every combination of two independent homogeneous solutions a solution as well. The two free constants C1 and C2 are exactly what a second-order equation requires.",
+      "ru": "Линейность делает решением любую комбинацию двух независимых решений однородного уравнения. Две свободные постоянные C1 и C2 как раз и нужны уравнению второго порядка."
+    }
+  },
+  "ode_sep_integrate": {
+    "example": {
+      "after": "{ln({abs({y})})=3*x+C1}",
+      "before": "{frac({derivation_diff({x},{y})},{y})=3}"
+    },
+    "formula": "integral dy/h(y) = integral g(x) dx + C",
+    "formula_spans_en": [
+      {
+        "k": "math",
+        "proto": "{integral({frac({1},{function({h},{y})})},{y})=integral({function({g},{x})},{x})+C}"
+      }
+    ],
+    "formula_spans_ru": [
+      {
+        "k": "math",
+        "proto": "{integral({frac({1},{function({h},{y})})},{y})=integral({function({g},{x})},{x})+C}"
+      }
+    ],
+    "text": {
+      "en": "With the variables separated each side depends on one variable only, so both sides are integrated independently. Their antiderivatives differ by the arbitrary constant C.",
+      "ru": "После разделения переменных каждая часть зависит только от одной переменной, поэтому обе части интегрируют независимо. Их первообразные отличаются на произвольную постоянную C."
+    }
+  },
+  "ode_sep_separate": {
+    "example": {
+      "after": "{frac({derivation_diff({x},{y})},{y})=3}",
+      "before": "{derivation_diff({x},{y})=3*y}"
+    },
+    "formula": "dy/h(y) = g(x) dx, h(y) != 0",
+    "formula_spans_en": [
+      {
+        "k": "math",
+        "proto": "{frac({derivation_diff({x},{y})},{function({h},{y})})=function({g},{x})}"
+      },
+      {
+        "k": "text",
+        "text": ", "
+      },
+      {
+        "k": "math",
+        "proto": "{neq({function({h},{y})},{0})}"
+      }
+    ],
+    "formula_spans_ru": [
+      {
+        "k": "math",
+        "proto": "{frac({derivation_diff({x},{y})},{function({h},{y})})=function({g},{x})}"
+      },
+      {
+        "k": "text",
+        "text": ", "
+      },
+      {
+        "k": "math",
+        "proto": "{neq({function({h},{y})},{0})}"
+      }
+    ],
+    "text": {
+      "en": "Dividing by the y-factor moves every y to one side and every x to the other. The division is legal only where the divisor is nonzero, and the discarded constant solutions are checked separately.",
+      "ru": "Деление на множитель с y переносит все y на одну сторону, а все x на другую. Деление законно только там, где делитель не равен нулю, а отброшенные постоянные решения проверяют отдельно."
+    }
+  },
+  "ode_sep_solve_explicit": {
+    "example": {
+      "after": "{y=C1*\\e^(3*x)}",
+      "before": "{ln({abs({y})})=3*x+C1}"
+    },
+    "formula": "ln|y| = F(x) + C implies y = C1*exp(F(x))",
+    "formula_spans_en": [
+      {
+        "k": "math",
+        "proto": "{ln({abs({y})})=function({F},{x})+C}"
+      },
+      {
+        "k": "text",
+        "text": ", "
+      },
+      {
+        "k": "math",
+        "proto": "{y=C_1*\\e^(function({F},{x}))}"
+      }
+    ],
+    "formula_spans_ru": [
+      {
+        "k": "math",
+        "proto": "{ln({abs({y})})=function({F},{x})+C}"
+      },
+      {
+        "k": "text",
+        "text": ", "
+      },
+      {
+        "k": "math",
+        "proto": "{y=C_1*\\e^(function({F},{x}))}"
+      }
+    ],
+    "text": {
+      "en": "Exponentiating undoes the logarithm and turns the additive integration constant into a multiplicative one. Solving for y gives the explicit form of the general solution.",
+      "ru": "Потенцирование снимает логарифм и превращает аддитивную постоянную интегрирования в множитель. Выражение y даёт явную форму общего решения."
+    }
+  },
+  "ode_normalize_standard_form": {
+    "example": {
+      "after": "{derivation_diff({x},{y})+y=3}",
+      "before": "{2*derivation_diff({x},{y})+2*y=6}"
+    },
+    "formula": "a*y' + b*y = c becomes y' + (b/a)*y = c/a",
+    "formula_spans_en": [
+      {
+        "k": "math",
+        "proto": "{a*derivation_diff({x},{y})+b*y=c}"
+      },
+      {
+        "k": "text",
+        "text": " \u21d2 "
+      },
+      {
+        "k": "math",
+        "proto": "{derivation_diff({x},{y})+frac({b},{a})*y=frac({c},{a})}"
+      }
+    ],
+    "formula_spans_ru": [
+      {
+        "k": "math",
+        "proto": "{a*derivation_diff({x},{y})+b*y=c}"
+      },
+      {
+        "k": "text",
+        "text": " \u21d2 "
+      },
+      {
+        "k": "math",
+        "proto": "{derivation_diff({x},{y})+frac({b},{a})*y=frac({c},{a})}"
+      }
+    ],
+    "text": {
+      "en": "Dividing the whole equation by the leading coefficient turns the derivative term into the bare y'. The normalized form is required before the class recipe, whether separable, linear, or Bernoulli, can be applied.",
+      "ru": "Деление всего уравнения на старший коэффициент оставляет при производной единицу. Нормальный вид нужен до применения рецепта класса: разделяющихся переменных, линейного или Бернулли."
+    }
   }
 }

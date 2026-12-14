@@ -7,7 +7,13 @@ method: Solve the second-order ODE
 answer: Differential equation solution: explicit solution; y = -x^2 + C1*e^x + C2*e^(-x) - 2; complete; constants C1, C2
 domain: ℝ
 status: Symbolically proved
-step 0 [Transform]: Solve the constant-coefficient equation | d^2/dx^2(y) - y = x^2 -> y = -x^2 + C1*e^x + C2*e^(-x) - 2
+step 0 [Conclusion]: Form and solve the characteristic equation Eq(r^2+Neg(1),0) | d^2/dx^2(y) - y = x^2 -> d^2/dx^2(y) - y = x^2
+  text: Form and solve the characteristic equation r^2 - 1 = 0
+  summary: Eq(D,4), Eq(r_1,1), Eq(r_2,Neg(1))
+  calc: D = 4+0^2 = 4
+  calc: r_1 = 0+2/2 = 1
+  calc: r_2 = 0+Neg(2)/2 = Neg(1)
+step 1 [Transform]: Solve the constant-coefficient equation | d^2/dx^2(y) - y = x^2 -> y = -x^2 + C1*e^x + C2*e^(-x) - 2
   text: Solve the constant-coefficient equation
   subproof: Eq(r^2+Neg(1),0) | Quadratic formula | Neg(1), 1
     step 0 [Conclusion]: Identify the coefficients a, b and c | r^2 - 1 = 0 -> r^2 - 1 = 0
@@ -26,6 +32,6 @@ step 0 [Transform]: Solve the constant-coefficient equation | d^2/dx^2(y) - y = 
   calc: D = 4
   calc: r_1 = Neg(b)+sqrt(D)/2*a = sqrt(4)+Neg(0)/2 = 2+Neg(0)/2 = 0+2/2 = 2/2 = 1
   calc: r_2 = Neg(b)+Neg(sqrt(D))/2*a = Neg(0)+Neg(sqrt(4))/2 = Neg(0)+Neg(2)/2 = 0+Neg(2)/2 = Neg(2/2) = Neg(1)
-step 1 [Conclusion]: Solve the constant-coefficient equation | y = -x^2 + C1*e^x + C2*e^(-x) - 2 -> y = -x^2 + C1*e^x + C2*e^(-x) - 2
-  text: Solve the constant-coefficient equation
+step 2 [Conclusion]: State the general solution | y = -x^2 + C1*e^x + C2*e^(-x) - 2 -> y = -x^2 + C1*e^x + C2*e^(-x) - 2
+  text: State the general solution
   summary: General solution: Eq(y,Neg(x^2)+C1*e^x+C2*e^Neg(x)+Neg(2))

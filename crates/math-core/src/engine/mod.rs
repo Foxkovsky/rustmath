@@ -127,6 +127,7 @@ mod m4_laplace_inv;
 mod m4_matrix_cells;
 mod m4_matrix_decomp;
 mod m4_matrix_steps;
+mod m4_ode_first_steps;
 mod m4_ode_second_steps;
 mod m4_ode_steps;
 mod m4_ode_support;

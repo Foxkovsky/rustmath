@@ -1,8 +1,8 @@
 //! Multi-step textbook traces for constant-coefficient second-order ODEs.
 
 use crate::ast::{
-    Expr, MethodId, Obligation, OdeSolution, OdeStepKind, Opts, RelOp, StepDetail, SubProof,
-    SubProofRole, SymbolId, Unsupported,
+    CalcKind, CalcLine, Confidence, Expr, MethodId, Obligation, OdeSolution, OdeStepKind, Opts,
+    RelOp, StepDetail, StepKind, SubProof, SubProofRole, SymbolId, Unsupported,
 };
 use crate::canon::canon;
 use crate::num::Rat;
@@ -46,7 +46,15 @@ pub(super) fn second_trace(
     let Some(detail) = char_proof(&coeffs, characteristic.clone()) else {
         return Ok(None);
     };
-    let mut steps = vec![kernel_with_detail(
+    let mut steps = Vec::new();
+    // The characteristic-equation conclusion only fits the bare equation shape:
+    // IVP systems are anchored by the IVP sub-proof instead.
+    if problem.conditions.is_empty()
+        && let Some(calculations) = char_detail(&coeffs)
+    {
+        steps.push(char_step(problem, characteristic.clone(), calculations));
+    }
+    steps.push(kernel_with_detail(
         rule,
         wrap(problem, relation),
         Obligation::OdeStep {
@@ -55,20 +63,99 @@ pub(super) fn second_trace(
             kind,
         },
         Some(StepDetail::SubProof(Box::new(detail))),
-    )];
+    ));
+    if let Some(step) = steps.last_mut() {
+        step.args = vec![characteristic, coeffs.forcing.clone()];
+    }
     if problem.conditions.is_empty() {
         steps.push(kernel(
-            rule,
+            "ode_second_general",
             solution.relation.clone(),
             Obligation::OdeCheck {
                 form: solution.form,
             },
         ));
     }
-    if let Some(first) = steps.first_mut() {
-        first.args = vec![characteristic, coeffs.forcing.clone()];
-    }
     Ok(Some(steps))
+}
+
+/// Main-spine conclusion that forms and solves the characteristic equation.
+fn char_step(problem: &OdeProblem, characteristic: Expr, calculations: StepDetail) -> KernelStep {
+    KernelStep {
+        after: wrap(problem, problem.equation.clone()),
+        obligation: Obligation::EqAddSub,
+        args: vec![characteristic],
+        kind: StepKind::Conclusion,
+        rule: Some("ode_char_equation"),
+        detail: Some(calculations),
+        substeps: Vec::new(),
+    }
+}
+
+/// Shows the discriminant and the root classification on the main spine.
+fn char_detail(coeffs: &Coeffs) -> Option<StepDetail> {
+    let b_squared = ode_ivp::mul(&coeffs.b, &coeffs.b).ok()?;
+    let four_ac =
+        ode_ivp::mul(&ode_ivp::mul(&coeffs.a, &coeffs.c).ok()?, &Rat::from_i64(4)).ok()?;
+    let discriminant = ode_ivp::sub(&b_squared, &four_ac).ok()?;
+    let two_a = ode_ivp::mul(&coeffs.a, &Rat::from_i64(2)).ok()?;
+    let inverse = ode_ivp::recip(&two_a).ok()?;
+    let minus_b = coeffs.b.neg_val();
+    let raw_discriminant = Expr::add(vec![
+        Expr::pow(ode::number(&coeffs.b), Expr::int(2)),
+        Expr::mul(vec![
+            Expr::int(-4),
+            ode::number(&coeffs.a),
+            ode::number(&coeffs.c),
+        ]),
+    ]);
+    let mut lines = vec![chain_line(
+        "D",
+        vec![raw_discriminant, ode::number(&discriminant)],
+    )];
+    let scaled = |inner: Expr| Expr::mul(vec![ode::number(&inverse), inner]);
+    if discriminant.is_negative() {
+        let root = ode_ivp::sqrt_expr(&discriminant.neg_val()).ok()?;
+        lines.push(root_line("alpha", scaled(ode::number(&minus_b)))?);
+        lines.push(root_line("beta", scaled(root))?);
+    } else if discriminant.is_zero() {
+        lines.push(root_line("r_1", scaled(ode::number(&minus_b)))?);
+    } else {
+        let root = ode_ivp::sqrt_expr(&discriminant).ok()?;
+        lines.push(root_line(
+            "r_1",
+            scaled(Expr::add(vec![ode::number(&minus_b), root.clone()])),
+        )?);
+        lines.push(root_line(
+            "r_2",
+            scaled(Expr::add(vec![
+                ode::number(&minus_b),
+                Expr::mul(vec![Expr::int(-1), root]),
+            ])),
+        )?);
+    }
+    Some(StepDetail::Calculations(lines))
+}
+
+fn chain_line(name: &str, chain: Vec<Expr>) -> CalcLine {
+    CalcLine {
+        kind: CalcKind::ExprChain,
+        lhs: Some(Expr::sym(name)),
+        var: None,
+        formula: None,
+        chain,
+        confidence: Confidence::Proved,
+    }
+}
+
+fn root_line(name: &str, raw: Expr) -> Option<CalcLine> {
+    let value = canon(&raw).ok()?;
+    let chain = if value == raw {
+        vec![value]
+    } else {
+        vec![raw, value]
+    };
+    Some(chain_line(name, chain))
 }
 
 fn char_proof(coeffs: &Coeffs, characteristic: Expr) -> Option<SubProof> {
