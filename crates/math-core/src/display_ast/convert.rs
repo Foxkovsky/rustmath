@@ -167,24 +167,25 @@ fn mul_kind(factors: &[Expr], opts: DisplayOpts) -> DisplayNodeKind {
         .iter()
         .any(|factor| matches!(factor, Expr::Pow(_, exp) if matches!(exp.as_ref(), Expr::Int(v) if v.is_negative())));
     if rat_count >= 2 && !has_recip {
-        return DisplayNodeKind::Mul {
-            factors: factors
-                .iter()
-                .map(|factor| expr_to_display_with_opts(factor, opts))
-                .collect(),
-        };
+        let mut negative = false;
+        let mut nodes: Vec<DisplayNode> = factors
+            .iter()
+            .map(|factor| expr_to_display_with_opts(factor, opts))
+            .collect();
+        normalize_mul_signs(&mut nodes, &mut negative);
+        return apply_sign(DisplayNodeKind::Mul { factors: nodes }, negative);
     }
-    let (negative, mut numerator, mut denominator) = order::split_product(factors);
+    let (mut negative, mut numerator, mut denominator) = order::split_product(factors);
     order::sort_product_factors(&mut numerator);
     order::sort_product_factors(&mut denominator);
     let unit = denominator
         .iter()
         .all(|factor| matches!(factor, Expr::Int(value) if value.is_one()));
-    let num = product_node(&numerator, opts, !unit);
+    let num = product_node_signed(&numerator, opts, !unit, &mut negative);
     let kind = if unit {
         num.node
     } else {
-        let den = product_node(&denominator, opts, true);
+        let den = product_node_signed(&denominator, opts, true, &mut negative);
         DisplayNodeKind::Frac {
             num: Box::new(num),
             den: Box::new(den),
@@ -193,7 +194,12 @@ fn mul_kind(factors: &[Expr], opts: DisplayOpts) -> DisplayNodeKind {
     apply_sign(kind, negative)
 }
 
-fn product_node(factors: &[Expr], opts: DisplayOpts, in_fraction: bool) -> DisplayNode {
+fn product_node_signed(
+    factors: &[Expr],
+    opts: DisplayOpts,
+    in_fraction: bool,
+    negative: &mut bool,
+) -> DisplayNode {
     let non_unit: Vec<&Expr> = factors
         .iter()
         .filter(|factor| !matches!(factor, Expr::Int(value) if value.is_one()))
@@ -204,29 +210,73 @@ fn product_node(factors: &[Expr], opts: DisplayOpts, in_fraction: bool) -> Displ
     if non_unit.len() == 1 {
         let sole = non_unit[0];
         let node = expr_to_display_with_opts(sole, opts);
+        if !*negative
+            && let DisplayNodeKind::Unary {
+                op: UnaryOp::Neg,
+                arg,
+            } = node.node
+        {
+            *negative = true;
+            return *arg;
+        }
         if matches!(sole, Expr::Add(_)) && !in_fraction {
-            return DisplayNode::new(DisplayNodeKind::Delimited {
-                kind: DelimKind::Paren,
-                inner: Box::new(node),
-            });
+            return paren_node(node);
         }
         return node;
     }
-    let nodes = non_unit
+    let mut nodes: Vec<DisplayNode> = non_unit
         .into_iter()
         .map(|factor| {
             let node = expr_to_display_with_opts(factor, opts);
             if matches!(factor, Expr::Add(_)) {
-                DisplayNode::new(DisplayNodeKind::Delimited {
-                    kind: DelimKind::Paren,
-                    inner: Box::new(node),
-                })
+                paren_node(node)
             } else {
                 node
             }
         })
         .collect();
+    normalize_mul_signs(&mut nodes, negative);
     DisplayNode::new(DisplayNodeKind::Mul { factors: nodes })
+}
+
+fn normalize_mul_signs(nodes: &mut [DisplayNode], negative: &mut bool) {
+    let neg_positions: Vec<usize> = nodes
+        .iter()
+        .enumerate()
+        .filter_map(|(idx, node)| is_neg_unary(node).then_some(idx))
+        .collect();
+    if !*negative
+        && neg_positions.len() == 1
+        && let DisplayNodeKind::Unary {
+            op: UnaryOp::Neg,
+            arg,
+        } = nodes[neg_positions[0]].node.clone()
+    {
+        *negative = true;
+        nodes[neg_positions[0]] = *arg;
+    } else {
+        for idx in neg_positions {
+            let node = nodes[idx].clone();
+            nodes[idx] = paren_node(node);
+        }
+    }
+}
+
+fn is_neg_unary(node: &DisplayNode) -> bool {
+    matches!(
+        node.node,
+        DisplayNodeKind::Unary {
+            op: UnaryOp::Neg,
+            ..
+        }
+    )
+}
+
+fn paren_node(inner: DisplayNode) -> DisplayNode {
+    DisplayNode::new(DisplayNodeKind::Delimited {
+        kind: DelimKind::Paren,
+        inner: Box::new(inner),
+    })
 }
 
 pub(super) fn boxed(expr: &Expr, opts: DisplayOpts) -> Box<DisplayNode> {
@@ -234,13 +284,18 @@ pub(super) fn boxed(expr: &Expr, opts: DisplayOpts) -> Box<DisplayNode> {
 }
 
 fn apply_sign(kind: DisplayNodeKind, negative: bool) -> DisplayNodeKind {
-    if negative {
-        DisplayNodeKind::Unary {
-            op: UnaryOp::Neg,
-            arg: Box::new(DisplayNode::new(kind)),
-        }
+    if !negative {
+        return kind;
+    }
+    let node = DisplayNode::new(kind);
+    let arg = if is_neg_unary(&node) {
+        paren_node(node)
     } else {
-        kind
+        node
+    };
+    DisplayNodeKind::Unary {
+        op: UnaryOp::Neg,
+        arg: Box::new(arg),
     }
 }
 

@@ -7,13 +7,9 @@ method: Standard arithmetic
 answer: 6
 domain: ℝ
 status: Symbolically proved
-step 0 [Transform]: Apply the Euclidean algorithm to find the greatest common divisor | gcd(48,18) -> gcd(18,12)
-  text: Apply the Euclidean algorithm to find the greatest common divisor
-  calc: 48+Neg(2*18) = 12
-step 1 [Transform]: Apply the Euclidean algorithm to find the greatest common divisor | gcd(18,12) -> gcd(12,6)
-  text: Apply the Euclidean algorithm to find the greatest common divisor
-  calc: 18+Neg(12) = 6
-step 2 [Conclusion]: Apply the Euclidean algorithm to find the greatest common divisor | gcd(12,6) -> 6
+step 0 [Conclusion]: Apply the Euclidean algorithm to find the greatest common divisor | gcd(48,18) -> 6
   text: Apply the Euclidean algorithm to find the greatest common divisor
   summary: 6
+  calc: 48+Neg(2*18) = 12
+  calc: 18+Neg(12) = 6
   calc: 12+Neg(2*6) = 0

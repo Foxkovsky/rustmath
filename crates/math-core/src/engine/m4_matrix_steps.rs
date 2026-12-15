@@ -424,14 +424,21 @@ pub(crate) fn labelled_vectors(vectors: &[Vec<Expr>], prefix: &str) -> Result<Ex
     Ok(Expr::system(items))
 }
 
-/// One display-only calculation line per transformation stage.
-pub(crate) fn stage_detail(stages: &[Matrix]) -> Result<StepDetail, Unsupported> {
+/// One display-only calculation line per transformation stage, labelled with `label` or `label_k`.
+pub(crate) fn stage_detail(stages: &[Matrix], label: &str) -> Result<StepDetail, Unsupported> {
+    let multiple = stages.len() > 1;
     let lines = stages
         .iter()
-        .map(|stage| {
+        .enumerate()
+        .map(|(index, stage)| {
+            let name = if multiple {
+                format!("{label}_{}", index + 1)
+            } else {
+                label.to_owned()
+            };
             Ok(CalcLine {
                 kind: CalcKind::ExprChain,
-                lhs: None,
+                lhs: Some(Expr::sym(&name)),
                 var: None,
                 formula: None,
                 chain: vec![matrix_expr(stage)?],

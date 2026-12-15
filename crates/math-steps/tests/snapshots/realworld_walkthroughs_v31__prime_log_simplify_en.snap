@@ -12,3 +12,4 @@ step 0 [Transform]: Apply logarithm rules | log(80,2)/log(2,40) - log(160,2)/log
 step 1 [Conclusion]: Write the final canonical form | 2 -> 2
   text: Write the final canonical form
   summary: 2
+  calc: log_2(80)/log_40(2)+Neg(log_2(160)/log_20(2)) = 2

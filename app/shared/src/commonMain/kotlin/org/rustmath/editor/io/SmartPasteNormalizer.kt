@@ -105,7 +105,7 @@ internal object SmartPasteNormalizer {
         else -> 0
     }
 
-    private fun findIntegralSpanEnd(text: String, start: Int): Int {
+    internal fun findIntegralSpanEnd(text: String, start: Int): Int {
         var j = start
         var parens = 0
         var braces = 0
@@ -136,9 +136,11 @@ internal object SmartPasteNormalizer {
 
     private fun splitIntegralSpan(span: String): Pair<String, String>? {
         if (span.isEmpty()) return null
-        extractFracParts(span)?.let { (num, den) ->
+        extractTrailingFracParts(span)?.let { (prefix, num, den) ->
             splitTrailingDifferential(num)?.let { (bodyNum, variable) ->
-                return "\\frac{$bodyNum}{$den}" to variable
+                val frac = "\\frac{$bodyNum}{$den}"
+                val combined = if (prefix.isEmpty()) frac else "$prefix · $frac"
+                return combined to variable
             }
         }
         // Leading differential fraction `dy/y`, `dy/(y+1)`, or `d\varphi/y`.
@@ -209,15 +211,66 @@ internal object SmartPasteNormalizer {
         else -> text
     }
 
-    private fun extractFracParts(span: String): Pair<String, String>? {
-        if (!span.startsWith("\\frac")) return null
-        var idx = 5
+    private fun extractTrailingFracParts(span: String): Triple<String, String, String>? {
+        var parens = 0
+        var braces = 0
+        var brackets = 0
+        var lastFrac = -1
+        for (i in span.indices) {
+            when (span[i]) {
+                '(' -> parens++
+                ')' -> if (parens > 0) parens--
+                '{' -> braces++
+                '}' -> if (braces > 0) braces--
+                '[' -> brackets++
+                ']' -> if (brackets > 0) brackets--
+                '\\' -> if (parens == 0 && braces == 0 && brackets == 0 &&
+                    span.startsWith("\\frac", i) &&
+                    (i + 5 >= span.length || !span[i + 5].isLetter())
+                ) {
+                    lastFrac = i
+                }
+            }
+        }
+        if (lastFrac < 0) return null
+        var idx = lastFrac + 5
         while (idx < span.length && span[idx].isWhitespace()) idx++
         val (num, afterNum) = readBraceGroup(span, idx) ?: return null
         var denStart = afterNum
         while (denStart < span.length && span[denStart].isWhitespace()) denStart++
         val (den, afterDen) = readBraceGroup(span, denStart) ?: return null
-        return if (afterDen == span.length) num to den else null
+        if (afterDen != span.length) return null
+        val rawPrefix = span.substring(0, lastFrac).trimEnd()
+        if (rawPrefix.isNotEmpty() &&
+            (rawPrefix.last() in "+-−({[" || hasTopLevelIntegralOrSumOp(rawPrefix))
+        ) {
+            return null
+        }
+        val prefix = stripTrailingMul(rawPrefix)
+        return Triple(prefix, num, den)
+    }
+
+    /** Rejects prefixes containing another top-level integral or a binary `+`/`-` sum term. */
+    private fun hasTopLevelIntegralOrSumOp(prefix: String): Boolean {
+        val trimmed = prefix.trimStart()
+        var parens = 0
+        var braces = 0
+        var brackets = 0
+        for (i in trimmed.indices) {
+            when (trimmed[i]) {
+                '(' -> parens++
+                ')' -> if (parens > 0) parens--
+                '{' -> braces++
+                '}' -> if (braces > 0) braces--
+                '[' -> brackets++
+                ']' -> if (brackets > 0) brackets--
+                else -> if (parens == 0 && braces == 0 && brackets == 0) {
+                    if (integralTokenLength(trimmed, i) > 0) return true
+                    if (i > 0 && trimmed[i] in "+-−") return true
+                }
+            }
+        }
+        return false
     }
 
     private fun readBraceGroup(text: String, openIdx: Int): Pair<String, Int>? {

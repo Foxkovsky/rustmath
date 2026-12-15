@@ -305,3 +305,22 @@ fn linearize_trig_products_dos_towers_stay_bounded() {
         );
     }
 }
+
+#[test]
+fn three_by_three_trig_determinants_simplify_to_zero_with_multistep_trace() {
+    for input in [
+        "{det({mat({mat_row({(sin({α}))^2},{cos({2α})},{(cos({α}))^2})},{mat_row({(sin({β}))^2},{cos({2β})},{(cos({β}))^2})},{mat_row({(sin({γ}))^2},{cos({2γ})},{(cos({γ}))^2})})})}",
+        "{det({mat({mat_row({(sin({α}))^2},{1},{(cos({α}))^2})},{mat_row({(sin({β}))^2},{1},{(cos({β}))^2})},{mat_row({(sin({γ}))^2},{1},{(cos({γ}))^2})})})}",
+    ] {
+        let problem = math_core::to_expr(&math_core::parse_protocol(input).unwrap()).unwrap();
+        let sol = solve(&problem, &Opts::new()).unwrap();
+        assert!(verify(&sol).passed(), "verify failed for {input}");
+        assert_eq!(sol.answer, Answer::Expr(i(0)), "expected 0 for {input}");
+        assert!(
+            sol.steps.len() >= 2,
+            "expected >=2 steps for {input}, got {}",
+            sol.steps.len()
+        );
+        assert_eq!(sol.steps[0].rule.as_str(), "matrix_det_expand");
+    }
+}

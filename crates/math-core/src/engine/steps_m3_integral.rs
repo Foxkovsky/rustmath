@@ -165,6 +165,9 @@ pub(crate) fn substitution_steps(
     if let Some(trace) = super::integrate_trig_sub::subst_trace(body, var)? {
         return Ok(forward_chain(body, var, antiderivative, &trace));
     }
+    if let Some(trace) = super::integrate_quad_rad::euler_inv_sqrt_trace(body, var)? {
+        return Ok(forward_chain(body, var, antiderivative, &trace));
+    }
     if let Some(rewritten) = super::integrate_weierstrass::half_angle_rewrite(body, var)? {
         return Ok(rewrite_chain(
             integral_of(rewritten, var),

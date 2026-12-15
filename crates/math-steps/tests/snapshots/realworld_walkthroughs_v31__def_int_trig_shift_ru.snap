@@ -16,4 +16,4 @@ step 0 [Transform]: Найдём первообразную и запишем п
 step 1 [Conclusion]: Вычислим приращение первообразной на пределах интегрирования | evalbar(-sqrt(2)*cos(x + (1/4)*pi), x, 0, (1/2)*pi) -> 2
   text: Вычислим приращение первообразной на пределах интегрирования
   summary: 2
-  calc: Neg(sqrt(2)*cos(pi/2+pi/4))+sqrt(2)*cos(0+pi/4) = 2
+  calc: sqrt(2)*cos(0+pi/4)+Neg(sqrt(2)*cos(pi/2+pi/4)) = 2

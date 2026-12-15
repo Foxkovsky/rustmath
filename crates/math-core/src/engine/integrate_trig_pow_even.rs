@@ -3,10 +3,95 @@
 #![forbid(unsafe_code)]
 
 use crate::ast::{Expr, FuncKind, SymbolId, Unsupported};
+use crate::canon::canon;
+use crate::canon::eval::rat_to_expr;
 use crate::num::Rat;
 
+use super::integrate::{self, SubstTrace};
 use super::integrate_trig_ext;
 use super::integrate_trig_pow::{binom, num, pow_expr, scaled};
+
+fn recip_reduced_and_primitive(
+    u_sym: &Expr,
+    p: i64,
+    k: i64,
+    coeff: &Rat,
+) -> Result<(Expr, Expr), Unsupported> {
+    let one_plus_u2 = Expr::add(vec![Expr::int(1), Expr::pow(u_sym.clone(), Expr::int(2))]);
+    let mut red_factors = Vec::new();
+    if p != 0 {
+        red_factors.push(pow_expr(u_sym.clone(), p));
+    }
+    if k != 0 {
+        red_factors.push(pow_expr(one_plus_u2, k));
+    }
+    let core = match red_factors.len() {
+        0 => Expr::int(1),
+        1 => red_factors.remove(0),
+        _ => Expr::mul(red_factors),
+    };
+    let reduced = canon(&scaled(core, coeff))?;
+    let terms = (0..=k)
+        .map(|j| {
+            let exp = p + 2 * j + 1;
+            let c = binom(k, j)?.checked_div(&Rat::from_i64(exp)).map_err(num)?;
+            Ok(scaled(pow_expr(u_sym.clone(), exp), &c))
+        })
+        .collect::<Result<Vec<_>, Unsupported>>()?;
+    let primitive = canon(&scaled(Expr::add(terms), coeff))?;
+    Ok((reduced, primitive))
+}
+
+/// `u = tan(arg)` (when `n < 0`) or `u = cot(arg)` (when `m < 0 && n >= 0`) trace
+/// for even `sin^m * cos^n` with `m + n <= -2`, introducing no spurious poles.
+pub(super) fn even_recip_subst_trace(
+    body: &Expr,
+    var: &SymbolId,
+    arg: &Expr,
+    slope: &Rat,
+    scale: &Rat,
+    m: i64,
+    n: i64,
+) -> Result<Option<SubstTrace>, Unsupported> {
+    if m.rem_euclid(2) != 0 || n.rem_euclid(2) != 0 || m + n > -2 {
+        return Ok(None);
+    }
+    let use_cot = m < 0 && n >= 0;
+    if !use_cot && n >= 0 {
+        return Ok(None);
+    }
+    let k = -(m + n) / 2 - 1;
+    if !(0..=5).contains(&k) {
+        return Ok(None);
+    }
+    let (p, inner_fn, diff_fn, sign) = if use_cot {
+        (n, FuncKind::Cot, FuncKind::Sin, Rat::from_i64(-1))
+    } else {
+        (m, FuncKind::Tan, FuncKind::Cos, Rat::one())
+    };
+    let u = integrate::fresh(var, &[body]);
+    let u_sym = Expr::Symbol(u.clone());
+    let inner = Expr::func(inner_fn, vec![arg.clone()]);
+    let coeff = scale
+        .checked_div(slope)
+        .map_err(num)?
+        .checked_mul(&sign)
+        .map_err(num)?;
+    let (reduced, primitive) = recip_reduced_and_primitive(&u_sym, p, k, &coeff)?;
+    let result = canon(&integrate::replace(&primitive, &u_sym, &inner))?;
+    let differential = canon(&Expr::mul(vec![
+        rat_to_expr(&slope.checked_mul(&sign).map_err(num)?),
+        Expr::pow(Expr::func(diff_fn, vec![arg.clone()]), Expr::int(-2)),
+    ]))?;
+    Ok(Some(SubstTrace {
+        var: u,
+        inner,
+        differential,
+        reduced,
+        primitive,
+        result,
+    }))
+}
 
 /// Integrates `sin(arg)^m * cos(arg)^n` for even integer exponents `m, n`.
 pub(super) fn integrate_even_pair(

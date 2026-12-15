@@ -37,11 +37,10 @@ pub(crate) fn subst_trace(body: &Expr, var: &SymbolId) -> Result<Option<SubstTra
     if tp.m.rem_euclid(2) == 1 || tp.n.rem_euclid(2) == 1 {
         return odd_subst_trace(body, var, &tp);
     }
-    if tp.m <= -2 && tp.n == 0 {
-        return recip_even_subst_trace(body, var, &tp, true);
-    }
-    if tp.n <= -2 && tp.m == 0 {
-        return recip_even_subst_trace(body, var, &tp, false);
+    if tp.m + tp.n <= -2 {
+        return super::integrate_trig_pow_even::even_recip_subst_trace(
+            body, var, &tp.arg, &tp.slope, &tp.scale, tp.m, tp.n,
+        );
     }
     Ok(None)
 }
@@ -206,62 +205,6 @@ fn choose_cos_sub(m: i64, n: i64) -> bool {
         return false;
     }
     (m - 1).abs() <= (n - 1).abs()
-}
-
-fn recip_even_subst_trace(
-    body: &Expr,
-    var: &SymbolId,
-    tp: &TrigPow,
-    is_sin: bool,
-) -> Result<Option<SubstTrace>, Unsupported> {
-    let exp = if is_sin { -tp.m } else { -tp.n };
-    if exp < 2 || exp % 2 != 0 {
-        return Ok(None);
-    }
-    let k = (exp / 2) - 1;
-    let u = integrate::fresh(var, &[body]);
-    let u_sym = Expr::Symbol(u.clone());
-    let (inner_fn, sign) = if is_sin {
-        (FuncKind::Cot, Rat::from_i64(-1))
-    } else {
-        (FuncKind::Tan, Rat::one())
-    };
-    let inner = Expr::func(inner_fn, vec![tp.arg.clone()]);
-    let coeff = tp
-        .scale
-        .checked_div(&tp.slope)
-        .map_err(num)?
-        .checked_mul(&sign)
-        .map_err(num)?;
-    let one_plus_u2 = Expr::add(vec![Expr::int(1), Expr::pow(u_sym.clone(), Expr::int(2))]);
-    let reduced = canon(&scaled(pow_expr(one_plus_u2, k), &coeff))?;
-    let mut terms = Vec::new();
-    for j in 0..=k {
-        let c = binom(k, j)?
-            .checked_div(&Rat::from_i64(2 * j + 1))
-            .map_err(num)?;
-        terms.push(scaled(pow_expr(u_sym.clone(), 2 * j + 1), &c));
-    }
-    let primitive = canon(&scaled(Expr::add(terms), &coeff))?;
-    let result = canon(&super::integrate::replace(&primitive, &u_sym, &inner))?;
-    let differential = canon(&Expr::mul(vec![
-        rat_to_expr(&tp.slope.checked_mul(&sign).map_err(num)?),
-        Expr::pow(
-            Expr::func(
-                if is_sin { FuncKind::Sin } else { FuncKind::Cos },
-                vec![tp.arg.clone()],
-            ),
-            Expr::int(-2),
-        ),
-    ]))?;
-    Ok(Some(SubstTrace {
-        var: u,
-        inner,
-        differential,
-        reduced,
-        primitive,
-        result,
-    }))
 }
 
 pub(crate) type EvenTrigPow = (Expr, Rat, Rat, i64, i64);

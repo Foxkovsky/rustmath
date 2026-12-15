@@ -10,4 +10,4 @@ status: Символически доказано
 step 0 [Conclusion]: Найдём базис ядра матрицы | nullspace(mat({mat_row({1},{2})},{mat_row({2},{4})})) -> system(v1 = mat({mat_row({-2})},{mat_row({1})}))
   text: Найдём базис ядра матрицы
   summary: {Eq(v1,[Neg(2); 1])}
-  calc: [1 2; 2 4]
+  calc: A = [1 2; 2 4]

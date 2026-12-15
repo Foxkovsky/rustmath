@@ -221,3 +221,61 @@ fn parts_cyclic_stays_one_apply_step() {
     );
     assert_eq!(solution.steps[0].rule.as_str(), "integrate_parts_apply");
 }
+
+#[test]
+fn quadratic_radical_and_trig_power_integrals_emit_multistep_traces() {
+    let cases = [
+        (
+            "{integral({frac({1},{root2({x^2-7})})},{x})}",
+            MethodId::IntegralSubstitution,
+            "integrate_subst_forward",
+        ),
+        (
+            "{integral({frac({(sin({x}))^2},{(cos({x}))^6})},{x})}",
+            MethodId::IntegralSubstitution,
+            "integrate_subst_forward",
+        ),
+        (
+            "{integral({frac({1},{(sin({x}))^4*(cos({x}))^2})},{x})}",
+            MethodId::IntegralSubstitution,
+            "integrate_subst_forward",
+        ),
+        (
+            "{integral({(tan({x}))^3},{x})}",
+            MethodId::IntegralByParts,
+            "integrate_trig_rewrite",
+        ),
+        (
+            "{integral({(cos({x}))^5},{x})}",
+            MethodId::IntegralByParts,
+            "integrate_trig_rewrite",
+        ),
+    ];
+    for (input, expected_method, expected_first_rule) in cases {
+        let solution = solved(input, &Opts::new());
+        assert_eq!(solution.method, expected_method, "method for {input}");
+        assert!(
+            solution.steps.len() >= 2,
+            "expected >=2 steps for {input}, got {}",
+            solution.steps.len()
+        );
+        assert_eq!(
+            solution.steps[0].rule.as_str(),
+            expected_first_rule,
+            "first rule for {input}"
+        );
+    }
+
+    // `cos^2(x)/sin^4(x)` must use `u = cot(x)` so it introduces no spurious pole at `x = pi/2`.
+    let cot_indef = solved(
+        "{integral({frac({(cos({x}))^2},{(sin({x}))^4})},{x})}",
+        &Opts::new(),
+    );
+    assert!(cot_indef.steps.len() >= 2);
+    assert_eq!(cot_indef.steps[0].rule.as_str(), "integrate_subst_forward");
+    let cot_def = solved(
+        "{integral_def({frac({\\pi},{4})},{frac({3\\pi},{4})},{frac({(cos({x}))^2},{(sin({x}))^4})},{x})}",
+        &Opts::new(),
+    );
+    assert!(cot_def.steps.len() >= 2);
+}

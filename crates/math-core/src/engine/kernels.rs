@@ -209,7 +209,7 @@ fn equation_kernel(
             steps_m2_sys::combine_log_eq_step(current, target)
         }
         PhaseId::ApplyLogRules => logs_or_canon(current),
-        PhaseId::FinalCanonical => steps_m1_m2::arithmetic_final(current),
+        PhaseId::FinalCanonical => steps_m1_m2::arithmetic_final(problem, current),
         PhaseId::NormalizeSides => {
             normalize_equation(current).and_then(|after| expression_step(current, after))
         }
@@ -482,7 +482,7 @@ pub(crate) fn terminal(
     target: Option<&SymbolId>,
 ) -> Result<Option<KernelOutcome>, Unsupported> {
     match method {
-        MethodId::ArithmeticStandard => steps_m1_m2::arithmetic_final(current),
+        MethodId::ArithmeticStandard => steps_m1_m2::arithmetic_final(problem, current),
         MethodId::LinearStandard => super::m1_linear::linear_final(problem, current, target),
         MethodId::QuadraticFactoring | MethodId::QuadraticFormula => {
             m1_kernels::quadratic_final(problem, current, target)

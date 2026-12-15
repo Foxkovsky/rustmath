@@ -122,7 +122,7 @@ internal object LatexOperatorNormalizer {
                 continue
             }
             val bodyStart = skipWs(input, afterBounds)
-            val bodyEnd = scanOperatorBodyEnd(input, bodyStart)
+            val bodyEnd = SmartPasteNormalizer.findIntegralSpanEnd(input, bodyStart)
             val span = input.substring(bodyStart, bodyEnd).trim()
             val parsed = SmartPasteNormalizer.splitIntegralSpanExternal(span)
             if (parsed != null) {

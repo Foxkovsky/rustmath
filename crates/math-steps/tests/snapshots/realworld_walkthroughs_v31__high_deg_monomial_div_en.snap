@@ -16,3 +16,4 @@ step 1 [Transform]: Combine the rational expression over one denominator | -2*a^
 step 2 [Conclusion]: Write the final canonical form | -2*a^14 -> -2*a^14
   text: Write the final canonical form
   summary: Neg(2*a^14)
+  calc: Neg(2*a^4*(Neg(a))^2*(Neg(a^5))^4/a^12) = Neg(2*a^14)

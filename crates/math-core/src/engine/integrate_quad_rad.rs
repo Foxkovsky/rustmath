@@ -39,6 +39,47 @@ fn poly_over_sqrt_quad(body: &Expr, var: &SymbolId) -> Result<Option<Expr>, Unsu
     Ok(Some(canon(&Expr::add(parts))?))
 }
 
+/// Euler substitution `u = x + sqrt(x^2 + k)` trace for `c / sqrt(x^2 + k)` (`k != 0`).
+pub(crate) fn euler_inv_sqrt_trace(
+    body: &Expr,
+    var: &SymbolId,
+) -> Result<Option<super::integrate::ForwardTrace>, Unsupported> {
+    let Some((num_poly, quad_expr, quad_poly)) = parse_poly_over_sqrt_quad(body, var)? else {
+        return Ok(None);
+    };
+    if num_poly.degree() != Some(0) {
+        return Ok(None);
+    }
+    let a = quad_poly.coeff(2);
+    let b = quad_poly.coeff(1);
+    let k = quad_poly.coeff(0);
+    if !a.is_one() || !b.is_zero() || k.is_zero() {
+        return Ok(None);
+    }
+    let c = num_poly.coeff(0);
+    if c.is_zero() {
+        return Ok(None);
+    }
+    let u = super::integrate::fresh(var, &[body]);
+    let x = Expr::Symbol(var.clone());
+    let sqrt_q = Expr::func(FuncKind::Sqrt, vec![quad_expr]);
+    let inner = Expr::add(vec![x.clone(), sqrt_q.clone()]);
+    let differential = canon(&Expr::add(vec![
+        Expr::int(1),
+        Expr::mul(vec![x, Expr::pow(sqrt_q, Expr::int(-1))]),
+    ]))?;
+    let reduced = canon(&scaled(
+        Expr::pow(Expr::Symbol(u.clone()), Expr::int(-1)),
+        &c,
+    ))?;
+    Ok(Some(super::integrate::ForwardTrace {
+        var: u,
+        inner,
+        differential,
+        reduced,
+    }))
+}
+
 /// The Ostrogradsky intermediate `R(x)*sqrt(Q) + c_0 * ∫ 1/sqrt(Q) dx`, when both parts exist.
 pub(crate) fn ostrogradsky_step(body: &Expr, var: &SymbolId) -> Result<Option<Expr>, Unsupported> {
     let Some((r_poly, quad_expr, c0)) = reduce_poly_over_sqrt_quad(body, var)? else {

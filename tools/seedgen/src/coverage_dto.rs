@@ -47,7 +47,6 @@ pub const RULE_ZERO_HIT_ALLOWLIST: &[&str] = &[
     "mul_int",
     "poly_diff_squares",
     "poly_factor_common",
-    "pow_int",
     "pow_same_base_mul",
     "quad_degenerate_linear",
     "radical_denest",

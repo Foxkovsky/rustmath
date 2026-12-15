@@ -17,3 +17,4 @@ step 1 [Transform]: Combine the rational expression over one denominator | 2x/(x
 step 2 [Conclusion]: Write the final canonical form | 1/(x + 3y) -> 1/(x + 3y)
   text: Write the final canonical form
   summary: 1/x+3*y
+  calc: 2*x/x^2+Neg(9*y^2)+Neg(1/x+Neg(3*y)) = 1/x+3*y

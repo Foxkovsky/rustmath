@@ -12,7 +12,6 @@ use crate::ast::{
 
 use super::kernels::KernelStep;
 use super::limits_helpers::{rat_expr, substitute};
-use super::m4_complex_steps::calculations;
 
 /// Exact `a(n+1) / a(n)` quotient for a series body.
 pub(crate) fn shifted_ratio(body: &Expr, var: &SymbolId) -> Expr {
@@ -94,7 +93,8 @@ pub(crate) fn alternating_base(body: &Expr, var: &SymbolId) -> Option<Expr> {
 /// Limit setup for a power-series radius, with a calculation fallback.
 pub(crate) fn radius_detail(coeff: &Expr, var: &SymbolId) -> Option<StepDetail> {
     let quotient = crate::canon::canon(&shifted_ratio(coeff, var)).ok()?;
-    limit_proof(quotient.clone(), var).or_else(|| Some(calculations(vec![quotient])))
+    limit_proof(quotient.clone(), var)
+        .or_else(|| Some(super::m4_complex_steps::labelled_calculation("q", quotient)))
 }
 
 /// Faulhaber closed form for a polynomial body with concrete bounds.
@@ -222,18 +222,20 @@ pub(crate) fn two_step_series(
     let (test_rule, detail) = match answer.test {
         SeriesTestKind::Geometric => match geometric_detail(node, &answer) {
             Some(geo) => ("series_geometric_params", Some(geo)),
-            None => (rule, detail),
+            None if matches!(detail, Some(StepDetail::SubProof(_))) => ("limit_infinity", detail),
+            None if rule == "series_power_radius" => ("kernel_series_find_radius", detail),
+            None => ("limit_infinity", detail),
         },
-        _ => (rule, detail),
+        _ if matches!(detail, Some(StepDetail::SubProof(_))) => ("limit_infinity", detail),
+        _ if rule == "series_power_radius" => ("kernel_series_find_radius", detail),
+        _ => ("limit_infinity", detail),
     };
     let mut test_step = conclusion(node.clone(), Obligation::ExprIdentity, detail, test_rule);
     test_step.args = args.clone();
     let mut final_step = conclusion(node.clone(), Obligation::SeriesCheck { kind }, None, rule);
     final_step.args = args;
-    super::m4_complex_steps::assemble(
-        vec![test_step, final_step],
-        Some(crate::ast::Answer::Series(answer)),
-    )
+    let steps = vec![test_step, final_step];
+    super::m4_complex_steps::assemble(steps, Some(crate::ast::Answer::Series(answer)))
 }
 
 /// Builds a finite-sum step certified by `SumStep`.

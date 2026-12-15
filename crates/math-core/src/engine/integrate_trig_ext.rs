@@ -235,14 +235,10 @@ fn power_rewrite(kind: FuncKind, power: i64, arg: &Expr) -> Option<Expr> {
                 Expr::func(FuncKind::Cos, vec![four_u]),
             ]),
         ])),
-        (FuncKind::Tan, 2) => Some(Expr::add(vec![
-            Expr::pow(Expr::func(FuncKind::Sec, vec![arg.clone()]), Expr::int(2)),
-            Expr::int(-1),
-        ])),
-        (FuncKind::Cot, 2) => Some(Expr::add(vec![
-            Expr::pow(Expr::func(FuncKind::Csc, vec![arg.clone()]), Expr::int(2)),
-            Expr::int(-1),
-        ])),
+        (FuncKind::Tan | FuncKind::Cot, 2 | 3) => Some(tan_cot_power_rewrite(kind, power, arg)),
+        (FuncKind::Cos, p @ 5..=10) | (FuncKind::Sin, p @ 5..=10) if p % 2 == 1 => {
+            Some(odd_power_rewrite(kind, p, arg))
+        }
         (FuncKind::Sinh, 2) => Some(Expr::mul(vec![
             Expr::rat(1, 2),
             Expr::add(vec![Expr::func(FuncKind::Cosh, vec![two_u]), Expr::int(-1)]),
@@ -253,6 +249,39 @@ fn power_rewrite(kind: FuncKind, power: i64, arg: &Expr) -> Option<Expr> {
         ])),
         _ => None,
     }
+}
+
+fn tan_cot_power_rewrite(kind: FuncKind, power: i64, arg: &Expr) -> Expr {
+    let sec_or_csc = if kind == FuncKind::Tan {
+        FuncKind::Sec
+    } else {
+        FuncKind::Csc
+    };
+    let sq = Expr::add(vec![
+        Expr::pow(Expr::func(sec_or_csc, vec![arg.clone()]), Expr::int(2)),
+        Expr::int(-1),
+    ]);
+    if power == 2 {
+        sq
+    } else {
+        Expr::mul(vec![Expr::func(kind, vec![arg.clone()]), sq])
+    }
+}
+
+fn odd_power_rewrite(kind: FuncKind, power: i64, arg: &Expr) -> Expr {
+    let co = if kind == FuncKind::Cos {
+        FuncKind::Sin
+    } else {
+        FuncKind::Cos
+    };
+    let one_minus = Expr::add(vec![
+        Expr::int(1),
+        neg(Expr::pow(Expr::func(co, vec![arg.clone()]), Expr::int(2))),
+    ]);
+    Expr::mul(vec![
+        Expr::pow(one_minus, Expr::int((power - 1) / 2)),
+        Expr::func(kind, vec![arg.clone()]),
+    ])
 }
 
 type TrigPair = ((FuncKind, Expr), (FuncKind, Expr), Vec<Expr>);

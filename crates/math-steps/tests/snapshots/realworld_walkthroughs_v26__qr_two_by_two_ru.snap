@@ -10,6 +10,6 @@ status: Символически доказано
 step 0 [Conclusion]: Ортогонализуем столбцы и получим Eq(Q*R,A) | qr(mat({mat_row({1},{1})},{mat_row({1},{0})})) -> system(Q = mat({mat_row({(1/2)*sqrt(2)},{(1/2)*sqrt(2)})},{mat_row({(1/2)*sqrt(2)},{-1/2*sqrt(2)})}), R = mat({mat_row({sqrt(2)},{(1/2)*sqrt(2)})},{mat_row({0},{(1/2)*sqrt(2)})}))
   text: Ортогонализуем столбцы и получим Q*R = A
   summary: {Eq(Q,[sqrt(2)/2 sqrt(2)/2; sqrt(2)/2 Neg(sqrt(2)/2)]); Eq(R,[sqrt(2) sqrt(2)/2; 0 sqrt(2)/2])}
-  calc: [1 1; 1 0]
-  calc: [sqrt(2)/2 0; sqrt(2)/2 0]
-  calc: [sqrt(2)/2 sqrt(2)/2; sqrt(2)/2 Neg(sqrt(2)/2)]
+  calc: Q_1 = [1 1; 1 0]
+  calc: Q_2 = [sqrt(2)/2 0; sqrt(2)/2 0]
+  calc: Q_3 = [sqrt(2)/2 sqrt(2)/2; sqrt(2)/2 Neg(sqrt(2)/2)]

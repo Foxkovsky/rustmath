@@ -143,6 +143,39 @@ class LatexPastePreprocessorTest {
         assertFalse(proto.contains("integral({x \\"), proto)
     }
 
+    @Test
+    fun splitsTrailingDifferentialFractionsInIndefiniteAndDefiniteIntegrals() {
+        val indef = toProto("""\int \sqrt[3]{\frac{x+1}{x-1}} \frac{dx}{(x-1)^3}""")
+        assertEquals(
+            "{integral({root({3},{frac({x+1},{x-1})})*frac({1},{(x-1)^3})},{x})}",
+            indef,
+        )
+
+        val def = toProto("""\int_{0}^{\sqrt{2\pi}} \cos\frac{1}{x^{2}}\cdot\frac{dx}{x^{3}}""")
+        assertEquals(
+            "{integral_def({0},{root2({2\\pi})},{cos({frac({1},{x^2})})*frac({1},{x^3})},{x})}",
+            def,
+        )
+
+        val trigFactor = toProto("""\int \sin x \frac{dx}{x}""")
+        assertEquals(
+            "{integral({sin({x})*frac({1},{x})},{x})}",
+            trigFactor,
+        )
+
+        val logFactor = toProto("""\int \ln x \cdot \frac{dx}{x}""")
+        assertEquals(
+            "{integral({ln({x})*frac({1},{x})},{x})}",
+            logFactor,
+        )
+
+        val sumOfDefs = toProto("""\int_{0}^{1} \frac{1}{x} dx + \int_{1}^{2} \frac{dx}{x}""")
+        assertEquals(
+            "{integral_def({0},{1},{frac({1},{x})},{x})+integral_def({1},{2},{frac({1},{x})},{x})}",
+            sumOfDefs,
+        )
+    }
+
     private companion object {
         val MAT_CALL = Regex("""mat\(""")
     }
