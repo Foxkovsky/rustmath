@@ -98,7 +98,9 @@ fn collect_power_poles(
                 }
             }
             collect_power_poles(base, function, var, domain, poles, list)?;
-            collect_power_poles(exponent, function, var, domain, poles, list)?;
+            if !base.free_symbols().contains(var) {
+                collect_power_poles(exponent, function, var, domain, poles, list)?;
+            }
         }
         Expr::Func(_, args) | Expr::Add(args) | Expr::Mul(args) | Expr::System(args) => {
             for arg in args {

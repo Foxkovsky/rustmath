@@ -29,9 +29,18 @@ pub(crate) fn build(current: &Expr) -> Result<Option<KernelOutcome>, Unsupported
     }
     let mut rows = Vec::with_capacity(vars.len());
     let mut lines = Vec::with_capacity(vars.len());
+    let mut guards = Vec::new();
+    super::m3_trig_fallback::collect_eval_guards(function, &mut guards);
     for var in &vars {
-        let (raw, _) = deriv_rules::differentiate(function, var)?;
+        let (raw, deriv_guards) = deriv_rules::differentiate(function, var)?;
+        for guard in deriv_guards {
+            if !guards.contains(&guard) {
+                guards.push(guard);
+            }
+        }
         let partial = canon(&raw)?;
+        super::deriv::structural_guards(&partial, &mut guards);
+        super::m3_trig_fallback::collect_eval_guards(&partial, &mut guards);
         let expanded = trace_intermediate(function, var, &partial, &raw);
         lines.push(partial_line(function, var, &partial, expanded.as_ref()));
         rows.push(vec![partial]);
@@ -49,7 +58,7 @@ pub(crate) fn build(current: &Expr) -> Result<Option<KernelOutcome>, Unsupported
     Ok(Some(KernelOutcome {
         step,
         answer: Some(Answer::Expr(matrix)),
-        guards: Vec::new(),
+        guards,
         extra_steps: Vec::new(),
     }))
 }

@@ -83,6 +83,11 @@ fn collect_guards(expr: &Expr, var: &SymbolId, guards: &mut Vec<Constraint>) {
                 collect_guards(arg, var, guards);
             }
         }
+        Expr::Func(_, args) => {
+            for arg in args {
+                collect_guards(arg, var, guards);
+            }
+        }
         Expr::Add(items) | Expr::Mul(items) => {
             for item in items {
                 collect_guards(item, var, guards);
@@ -92,7 +97,10 @@ fn collect_guards(expr: &Expr, var: &SymbolId, guards: &mut Vec<Constraint>) {
             collect_guards(left, var, guards);
             collect_guards(right, var, guards);
         }
-        Expr::Pow(base, _) => collect_guards(base, var, guards),
+        Expr::Pow(base, exp) => {
+            collect_guards(base, var, guards);
+            collect_guards(exp, var, guards);
+        }
         _ => {}
     }
 }

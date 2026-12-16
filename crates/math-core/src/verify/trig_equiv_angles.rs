@@ -11,6 +11,12 @@ use super::eval;
 
 /// Evaluates exact `sin`/`cos` on the `pi/12` grid (mod `2*pi`) and `sinh(0)`/`cosh(0)`.
 pub(super) fn special_value(kind: FuncKind, argument: &Expr) -> Option<Expr> {
+    if matches!(
+        kind,
+        FuncKind::Asin | FuncKind::Acos | FuncKind::Atan | FuncKind::Acot
+    ) {
+        return inverse_trig_value(kind, argument);
+    }
     if is_zero(argument) {
         return match kind {
             FuncKind::Sin | FuncKind::Sinh => Some(Expr::int(0)),
@@ -20,12 +26,6 @@ pub(super) fn special_value(kind: FuncKind, argument: &Expr) -> Option<Expr> {
     }
     if matches!(kind, FuncKind::Ln | FuncKind::Log10) && is_one(argument) {
         return Some(Expr::int(0));
-    }
-    if matches!(
-        kind,
-        FuncKind::Asin | FuncKind::Acos | FuncKind::Atan | FuncKind::Acot
-    ) {
-        return inverse_trig_value(kind, argument);
     }
     if !matches!(kind, FuncKind::Sin | FuncKind::Cos) {
         return None;

@@ -69,7 +69,12 @@ fn implies_nonzero(active: &Domain, expr: &Expr, depth: usize) -> bool {
         let Constraint::NonZero(present) = constraint else {
             continue;
         };
-        if super::trig_equiv::equivalent(present, expr) {
+        let same = if active.base_set == crate::ast::BaseSet::Complex {
+            eval::eval_diff_is_zero_in(present, expr, active.base_set)
+        } else {
+            super::trig_equiv::equivalent(present, expr)
+        };
+        if same {
             return true;
         }
         if let Some(factors) = product_factors(present)

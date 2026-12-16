@@ -109,6 +109,58 @@ class MilestoneStepsLintTest {
         assertEquals(emptyList(), failures, failures.joinToString("\n"))
     }
 
+    @Test
+    fun epic2SoundnessDiscrepanciesHaveCleanEnAndRuSteps() {
+        // 2A: derivatives, gradient, radical/log simplification
+        for (input in listOf(
+            "{derivation_diff({x},{frac({a},{root({3},{x^3})})+frac({root({3},{x^2})},{b})})}",
+            "{derivation_diff({x},{asin({2^x})})}",
+            "{grad({(frac({y},{x}))^z},{x},{y},{z})}",
+            "{ln({root2({frac({1+x^2},{1-x^2})})})}",
+            "{log({sin({2\\pi x+frac({\\pi},{2})})},{2})}",
+        )) {
+            assertCleanSolve(input, minSteps = 1)
+        }
+        // 2B: non-smooth and transcendental function analysis
+        for (input in listOf(
+            "{root({3},{(x+1)^2})+root({3},{(x-1)^2})}",
+            "{frac({x},{2})+acot({x})}",
+        )) {
+            assertCleanSolve(input, method = "function_analyze", minSteps = 1)
+        }
+        // 2C: definite, improper, interior-singularity, divergent, and indefinite integrals
+        for (input in listOf(
+            "{integral_def({0},{2},{frac({x},{(x^2-1)^(frac({4},{5}))})},{x})}",
+            "{integral_def({1},{\\e},{frac({1},{x*(ln({x}))^3})},{x})}",
+            "{integral_def({0},{+\\infty},{\\e^(-2x) cos({x})},{x})}",
+            "{integral({frac({ln({x})},{root({3},{x})})},{x})}",
+        )) {
+            assertCleanSolve(input, minSteps = 1)
+        }
+        // 2D: complex det, complex rank, parametric rank, complex 4th root
+        assertCleanSolve(
+            "{det({mat({mat_row({cos({α})+\\i sin({α})},{1})},{mat_row({1},{cos({α})-\\i sin({α})})})})}",
+            allowComplex = true,
+            minSteps = 1,
+        )
+        assertCleanSolve(
+            "{mat({mat_row({1+\\i},{1-\\i},{2+3\\i})},{mat_row({\\i},{1},{2})},{mat_row({1-\\i},{-1-\\i},{3-2\\i})},{mat_row({4},{-4\\i},{10+2\\i})})}",
+            method = "matrix_rank",
+            allowComplex = true,
+            minSteps = 1,
+        )
+        assertCleanSolve(
+            "{mat({mat_row({3},{1},{1},{4})},{mat_row({λ},{4},{10},{1})},{mat_row({1},{7},{17},{3})},{mat_row({2},{2},{4},{3})})}",
+            method = "matrix_rank",
+            minSteps = 1,
+        )
+        assertCleanSolve(
+            "{root({4},{-1})}",
+            allowComplex = true,
+            minSteps = 2,
+        )
+    }
+
     private companion object {
         val DEFAULT_FORBIDDEN = setOf(
             "LINT_SHALLOW_BLACKBOX",

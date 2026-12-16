@@ -266,6 +266,9 @@ pub(crate) fn arith_kernel(
     problem: &Expr,
     current: &Expr,
 ) -> Result<Option<KernelOutcome>, Unsupported> {
+    if let Some(roots) = super::complex_demoivre::demoivre_kernel(problem)? {
+        return Ok(Some(roots));
+    }
     if !contains_complex(problem) {
         return Ok(None);
     }

@@ -18,26 +18,32 @@ pub(crate) enum LogStep {
     SameBase(Expr),
 }
 
+fn push_guard(out: &mut Vec<Constraint>, guard: Constraint) {
+    if !out.contains(&guard) {
+        out.push(guard);
+    }
+}
+
 fn collect_log_guards(expr: &Expr, var: &SymbolId, out: &mut Vec<Constraint>) {
-    if let Some((argument, _)) = normalized_log_parts(expr)
-        && argument.free_symbols().contains(var)
-        && !out.contains(&Constraint::positive(argument.clone()))
-    {
-        out.push(Constraint::positive(argument.clone()));
+    if let Some((argument, base)) = normalized_log_parts(expr) {
+        if argument.free_symbols().contains(var) {
+            push_guard(out, Constraint::positive(argument.clone()));
+        }
+        if base.free_symbols().contains(var) {
+            push_guard(out, Constraint::positive(base.clone()));
+            push_guard(
+                out,
+                Constraint::non_zero(Expr::add(vec![base, Expr::int(-1)])),
+            );
+        }
     }
     match expr {
         Expr::Add(items) | Expr::Mul(items) | Expr::System(items) | Expr::Func(_, items) => {
-            items
-                .iter()
-                .for_each(|item| collect_log_guards(item, var, out));
+            items.iter().for_each(|i| collect_log_guards(i, var, out));
         }
-        Expr::Pow(base, exponent) => {
-            collect_log_guards(base, var, out);
-            collect_log_guards(exponent, var, out);
-        }
-        Expr::Rel(_, left, right) => {
-            collect_log_guards(left, var, out);
-            collect_log_guards(right, var, out);
+        Expr::Pow(a, b) | Expr::Rel(_, a, b) => {
+            collect_log_guards(a, var, out);
+            collect_log_guards(b, var, out);
         }
         _ => {}
     }
@@ -484,7 +490,8 @@ pub(crate) fn log_solution(problem: &Expr, var: &SymbolId) -> Result<TransSoluti
     discarded.sort();
     discarded.dedup();
     if kept.is_empty() {
-        return Ok(TransSolution::NoSolution);
+        Ok(TransSolution::NoSolution)
+    } else {
+        Ok(TransSolution::Roots { kept, discarded })
     }
-    Ok(TransSolution::Roots { kept, discarded })
 }

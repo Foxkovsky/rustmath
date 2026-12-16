@@ -206,6 +206,9 @@ fn parity(function: &Expr, var: &SymbolId) -> Result<Parity, Unsupported> {
         }
         return Ok(Parity::Neither);
     }
+    if let Some(found) = super::functions_cusp::parity_expanded(function, var) {
+        return Ok(found);
+    }
     let reflected = crate::canon::canon(&reflected)?;
     let base = crate::canon::canon(function)?;
     let inverted = crate::canon::canon(&neg(base.clone()))?;
@@ -412,7 +415,7 @@ fn derivative_features(
     let second = super::deriv_rules::differentiate(&first, var)?.0;
     let mut critical = filtered_roots(&first, var, domain)?;
     critical.retain(|point| value_at(&first, var, point).is_some_and(|value| value.is_zero()));
-    collect_abs_corners(function, var, domain, &mut critical)?;
+    super::functions_cusp::collect_cusp_points(function, var, domain, &mut critical)?;
     critical = sorted_values(critical);
     let second_roots = filtered_roots(&second, var, domain)?;
     let mut critical_neighbors = critical.clone();
@@ -429,33 +432,6 @@ fn derivative_features(
         &critical_neighbors,
     );
     Ok((critical, inflections, extrema))
-}
-
-fn collect_abs_corners(
-    expr: &Expr,
-    var: &SymbolId,
-    domain: &Domain,
-    out: &mut Vec<Expr>,
-) -> Result<(), Unsupported> {
-    match expr {
-        Expr::Func(FuncKind::Abs, args) if args.len() == 1 => {
-            if args[0].free_symbols().contains(var) {
-                out.extend(filtered_roots(&args[0], var, domain)?);
-            }
-            collect_abs_corners(&args[0], var, domain, out)?;
-        }
-        Expr::Add(items) | Expr::Mul(items) | Expr::Func(_, items) => {
-            for item in items {
-                collect_abs_corners(item, var, domain, out)?;
-            }
-        }
-        Expr::Pow(base, exp) => {
-            collect_abs_corners(base, var, domain, out)?;
-            collect_abs_corners(exp, var, domain, out)?;
-        }
-        _ => {}
-    }
-    Ok(())
 }
 
 fn solve_kernel(problem: &Expr) -> Result<Option<KernelOutcome>, Unsupported> {

@@ -2,14 +2,16 @@
 
 #![forbid(unsafe_code)]
 
-use crate::ast::Expr;
+use std::collections::BTreeSet;
+
+use crate::ast::{BaseSet, Constraint, Domain, Expr};
 use crate::poly::multivar::MultiPoly;
 
 use super::matrix_verify::determinant;
 use super::matrix_verify_core::{Matrix, is_zero};
 
-/// Checks `expected` rank exactly, including symbolic matrix entries.
-pub(super) fn check_rank(matrix: &Matrix, expected: usize, base_set: crate::ast::BaseSet) -> bool {
+/// Checks `expected` rank exactly, including symbolic and complex matrix entries.
+pub(super) fn check_rank(matrix: &Matrix, expected: usize, domain: &Domain) -> bool {
     let rows = matrix.len();
     let Some(width) = matrix.first().map(Vec::len) else {
         return false;
@@ -17,17 +19,17 @@ pub(super) fn check_rank(matrix: &Matrix, expected: usize, base_set: crate::ast:
     if matrix.iter().any(|row| row.len() != width) || expected > rows.min(width) {
         return false;
     }
-    lower_bound(matrix, expected) && upper_bound(matrix, expected, width, base_set)
+    lower_bound(matrix, expected, domain) && upper_bound(matrix, expected, width, domain.base_set)
 }
 
-fn lower_bound(matrix: &Matrix, rank: usize) -> bool {
+fn lower_bound(matrix: &Matrix, rank: usize, domain: &Domain) -> bool {
     if rank == 0 {
         return true;
     }
     submatrices(matrix, rank)
         .iter()
         .filter_map(determinant)
-        .any(|value| proven_nonzero(&value))
+        .any(|value| proven_nonzero(&value, domain))
 }
 
 fn upper_bound(matrix: &Matrix, rank: usize, width: usize, base_set: crate::ast::BaseSet) -> bool {
@@ -40,10 +42,16 @@ fn upper_bound(matrix: &Matrix, rank: usize, width: usize, base_set: crate::ast:
         .all(|minor| determinant(minor).is_some_and(|value| proven_zero(&value, base_set)))
 }
 
-/// A minor certifies rank only when it is positively proven nonzero.
-fn proven_nonzero(expr: &Expr) -> bool {
+/// A minor certifies rank only when it is positively proven nonzero under `domain`.
+pub(super) fn proven_nonzero(expr: &Expr, domain: &Domain) -> bool {
     if !expr.free_symbols().is_empty() {
-        return false;
+        let mut req = BTreeSet::new();
+        req.insert(Constraint::NonZero(expr.clone()));
+        return super::domain_check_imply::covers_set(domain, &req).is_ok();
+    }
+    if domain.base_set == BaseSet::Complex && super::complex_verify_core::is_provably_nonzero(expr)
+    {
+        return true;
     }
     super::exact_eval::constant_expr_value(expr).is_some_and(|value| !value.is_zero())
         || super::domain_filter_log_ext::is_interval_nonzero(expr)

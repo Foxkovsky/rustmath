@@ -110,9 +110,51 @@ pub(crate) fn determinant_value(matrix: &Matrix) -> Result<Expr, Unsupported> {
     }
     let simplified = match super::multivar_rat::simplify(&value) {
         Ok(Some((simplified, guards))) if guards.is_empty() => simplified,
-        _ => value,
+        _ => simplify_complex_det(&value),
     };
     Ok(simplify_trig_det(&simplified))
+}
+
+fn contains_i(expr: &Expr) -> bool {
+    matches!(expr, Expr::Const(crate::ast::MathConst::I)) || expr.any_child(contains_i)
+}
+
+fn simplify_complex_det(expr: &Expr) -> Expr {
+    if expr.node_count() > 256 || !contains_i(expr) {
+        return expr.clone();
+    }
+    let Ok(expanded) = crate::canon::canon_expand(expr) else {
+        return expr.clone();
+    };
+    let folded = reduce_i_powers(&expanded, 0);
+    crate::canon::canon(&folded).unwrap_or_else(|_| expr.clone())
+}
+
+fn reduce_i_powers(expr: &Expr, depth: usize) -> Expr {
+    if depth > 32 {
+        return expr.clone();
+    }
+    let next = depth + 1;
+    match expr {
+        Expr::Pow(base, exp) if matches!(base.as_ref(), Expr::Const(crate::ast::MathConst::I)) => {
+            if let Expr::Int(k) = exp.as_ref()
+                && let Some(val) = k.to_i64()
+                && val >= 0
+            {
+                return match val.rem_euclid(4) {
+                    0 => Expr::int(1),
+                    1 => Expr::Const(crate::ast::MathConst::I),
+                    2 => Expr::int(-1),
+                    _ => Expr::mul(vec![Expr::int(-1), Expr::Const(crate::ast::MathConst::I)]),
+                };
+            }
+            expr.clone()
+        }
+        Expr::Add(items) => Expr::add(items.iter().map(|e| reduce_i_powers(e, next)).collect()),
+        Expr::Mul(items) => Expr::mul(items.iter().map(|e| reduce_i_powers(e, next)).collect()),
+        Expr::Pow(b, e) => Expr::pow(reduce_i_powers(b, next), reduce_i_powers(e, next)),
+        _ => expr.clone(),
+    }
 }
 
 fn simplify_trig_det(expr: &Expr) -> Expr {

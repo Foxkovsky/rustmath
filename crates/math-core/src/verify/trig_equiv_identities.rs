@@ -21,14 +21,23 @@ pub(crate) fn check_trig_identity(ctx: &Ctx<'_>, step: &Step) -> Result<Confiden
     domain_check::collect_required(&step.before, base_set, &mut required);
     domain_check::collect_required(&step.after, base_set, &mut required);
     covers_set(ctx.active_domain, &required)?;
-    if equivalent_identity(&step.before, &step.after)
-        || trig_equiv_radicals::equivalent_with_radicals(
-            &step.before,
-            &step.after,
-            ctx.active_domain,
-            base_set,
-        )
-    {
+    let ok = if base_set == crate::ast::BaseSet::Complex {
+        eval::eval_diff_is_zero_in(&step.before, &step.after, base_set)
+    } else {
+        equivalent_identity(&step.before, &step.after)
+            || trig_equiv_radicals::equivalent_with_radicals(
+                &step.before,
+                &step.after,
+                ctx.active_domain,
+                base_set,
+            )
+            || super::calc_deriv_equiv::equivalent_in_domain(
+                &step.before,
+                &step.after,
+                ctx.active_domain,
+            )
+    };
+    if ok {
         Ok(Confidence::Proved)
     } else {
         Err(VerifyFailure::IdentityUnproved)

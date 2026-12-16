@@ -86,6 +86,10 @@ pub(super) fn endpoint_limit(
     point: &Expr,
     dir: LimitDir,
 ) -> Result<Option<Endpoint>, Unsupported> {
+    if point.is_pos_infinity() && is_damped_exp_trig_zero(primitive, var) {
+        return Ok(Some(Endpoint::Finite(Expr::int(0))));
+    }
+    let mut saw_dne = false;
     let node = Expr::limit(primitive.clone(), Some(var.clone()), point.clone(), dir);
     for name in [
         "limit_direct",
@@ -97,7 +101,11 @@ pub(super) fn endpoint_limit(
             && let Some(answer) = result.answer
             && let Some(endpoint) = from_answer(answer)
         {
-            return Ok(Some(endpoint));
+            if matches!(endpoint, Endpoint::DoesNotExist) {
+                saw_dne = true;
+            } else {
+                return Ok(Some(endpoint));
+            }
         }
     }
     if !primitive.free_symbols().contains(var) {
@@ -109,7 +117,10 @@ pub(super) fn endpoint_limit(
     if let Some(value) = zero_log_product(primitive, var, point) {
         return Ok(Some(value));
     }
-    structural_limit(primitive, var, point, dir)
+    if let Some(value) = structural_limit(primitive, var, point, dir)? {
+        return Ok(Some(value));
+    }
+    Ok(saw_dne.then_some(Endpoint::DoesNotExist))
 }
 
 fn structural_limit(
@@ -141,6 +152,12 @@ fn structural_limit(
             Endpoint::PosInfinity | Endpoint::NegInfinity => Endpoint::PosInfinity,
             Endpoint::DoesNotExist => Endpoint::DoesNotExist,
         }));
+    }
+    if let Expr::Pow(base, exp) = primitive
+        && let Some(r) = as_rat(exp)
+        && let Some(inner) = endpoint_limit(base, var, point, dir)?
+    {
+        return Ok(pow_endpoint(base, &r, inner, var, point, dir));
     }
     if let Expr::Mul(items) = primitive {
         return finite_product(items, var, point, dir);
@@ -317,4 +334,149 @@ pub(super) fn zero_at(expr: &Expr, var: &SymbolId, point: &Expr) -> bool {
 fn is_zero(expr: &Expr) -> bool {
     matches!(expr, Expr::Int(value) if value.to_i64() == Some(0))
         || matches!(expr, Expr::Rat(value) if value.is_zero())
+}
+
+fn is_damped_exp_trig_zero(expr: &Expr, var: &SymbolId) -> bool {
+    let Expr::Mul(items) = expr else {
+        return false;
+    };
+    let mut has_decay = false;
+    for item in items {
+        if let Expr::Pow(base, exp) = item
+            && matches!(base.as_ref(), Expr::Const(crate::ast::MathConst::E))
+            && let Ok((d, _)) = super::deriv_rules::differentiate(exp, var)
+            && d.free_symbols().is_empty()
+            && canon(&d)
+                .ok()
+                .and_then(|c| as_rat(&c))
+                .is_some_and(|r| r.is_negative())
+        {
+            has_decay = true;
+        } else if !is_bounded_trig(item, var, 0) {
+            return false;
+        }
+    }
+    has_decay
+}
+
+fn is_bounded_trig(expr: &Expr, var: &SymbolId, depth: usize) -> bool {
+    if depth > 16 {
+        return false;
+    }
+    match expr {
+        Expr::Int(_)
+        | Expr::Rat(_)
+        | Expr::Const(crate::ast::MathConst::Pi | crate::ast::MathConst::E) => true,
+        Expr::Func(FuncKind::Sin | FuncKind::Cos, args) if args.len() == 1 => {
+            is_total_real_poly(&args[0], var, 0)
+        }
+        Expr::Add(items) | Expr::Mul(items) => {
+            items.iter().all(|i| is_bounded_trig(i, var, depth + 1))
+        }
+        Expr::Pow(b, e) => {
+            as_rat(e).is_some_and(|r| r.is_integer() && !r.is_negative())
+                && is_bounded_trig(b, var, depth + 1)
+        }
+        _ => false,
+    }
+}
+
+fn is_total_real_poly(expr: &Expr, var: &SymbolId, depth: usize) -> bool {
+    if depth > 16 {
+        return false;
+    }
+    match expr {
+        Expr::Int(_)
+        | Expr::Rat(_)
+        | Expr::Const(crate::ast::MathConst::Pi | crate::ast::MathConst::E) => true,
+        Expr::Symbol(s) => s == var,
+        Expr::Add(items) | Expr::Mul(items) => {
+            items.iter().all(|i| is_total_real_poly(i, var, depth + 1))
+        }
+        Expr::Pow(b, e) => {
+            as_rat(e).is_some_and(|r| r.is_integer() && !r.is_negative())
+                && is_total_real_poly(b, var, depth + 1)
+        }
+        _ => false,
+    }
+}
+
+fn pow_endpoint(
+    base: &Expr,
+    exp: &Rat,
+    inner: Endpoint,
+    var: &SymbolId,
+    point: &Expr,
+    dir: LimitDir,
+) -> Option<Endpoint> {
+    if exp.is_zero() {
+        return None;
+    }
+    let even_num = exp
+        .numer()
+        .checked_rem_euclid(&crate::num::Int::from_i64(2))
+        .is_ok_and(|rem| rem.is_zero());
+    let even_den = exp
+        .denom()
+        .checked_rem_euclid(&crate::num::Int::from_i64(2))
+        .is_ok_and(|rem| rem.is_zero());
+    match inner {
+        Endpoint::Finite(val) if is_zero(&val) => {
+            pow_zero_endpoint(base, exp, even_num, even_den, var, point, dir)
+        }
+        Endpoint::Finite(val) => {
+            if val == Expr::int(-1) && !even_den {
+                return Some(Endpoint::Finite(Expr::int(if even_num { 1 } else { -1 })));
+            }
+            canon(&Expr::pow(val, rat_to_expr(exp)))
+                .ok()
+                .map(Endpoint::Finite)
+        }
+        Endpoint::PosInfinity => Some(if exp.is_negative() {
+            Endpoint::Finite(Expr::int(0))
+        } else {
+            Endpoint::PosInfinity
+        }),
+        Endpoint::NegInfinity if !even_den => Some(if exp.is_negative() {
+            Endpoint::Finite(Expr::int(0))
+        } else if even_num {
+            Endpoint::PosInfinity
+        } else {
+            Endpoint::NegInfinity
+        }),
+        _ => None,
+    }
+}
+
+fn pow_zero_endpoint(
+    base: &Expr,
+    exp: &Rat,
+    even_num: bool,
+    even_den: bool,
+    var: &SymbolId,
+    point: &Expr,
+    dir: LimitDir,
+) -> Option<Endpoint> {
+    let side_opt = match dir {
+        LimitDir::Right => Some(true),
+        LimitDir::Left => Some(false),
+        LimitDir::Both => None,
+    };
+    if exp.is_positive() {
+        if even_den
+            && super::functions_domain::local_side_sign_engine(base, var, point, side_opt?)
+                != Some(core::cmp::Ordering::Greater)
+        {
+            return None;
+        }
+        return Some(Endpoint::Finite(Expr::int(0)));
+    }
+    if even_num && !even_den {
+        return Some(Endpoint::PosInfinity);
+    }
+    match super::functions_domain::local_side_sign_engine(base, var, point, side_opt?)? {
+        core::cmp::Ordering::Greater => Some(Endpoint::PosInfinity),
+        core::cmp::Ordering::Less if !even_den => Some(Endpoint::NegInfinity),
+        _ => None,
+    }
 }

@@ -2,7 +2,7 @@
 
 #![forbid(unsafe_code)]
 
-use crate::ast::{Confidence, Expr, MatrixStepKind, RelOp, Step, SymbolId, VerifyFailure};
+use crate::ast::{BaseSet, Confidence, Expr, MatrixStepKind, RelOp, Step, SymbolId, VerifyFailure};
 use crate::num::Rat;
 use crate::poly::multivar::MultiPoly;
 
@@ -22,7 +22,7 @@ pub(super) fn check_matrix_step(
     let ok = match kind {
         MatrixStepKind::AugmentIdentity => augment_identity(step)?,
         MatrixStepKind::AugmentSystem => augment_system(ctx, step)?,
-        MatrixStepKind::RowOp => row_op(step)?,
+        MatrixStepKind::RowOp => row_op(ctx.active_domain, step)?,
         MatrixStepKind::ExtractSystem => extract_system(ctx, step)?,
     };
     if ok {
@@ -102,7 +102,7 @@ fn extract_system(ctx: &VerificationContext<'_>, step: &Step) -> CheckResult<boo
     Ok(matches)
 }
 
-fn row_op(step: &Step) -> CheckResult<bool> {
+fn row_op(domain: &crate::ast::Domain, step: &Step) -> CheckResult<bool> {
     let before = matrix_expr(&step.before)?;
     let after = matrix_expr(&step.after)?;
     if before.len() != after.len() || before.first().map(Vec::len) != after.first().map(Vec::len) {
@@ -114,15 +114,112 @@ fn row_op(step: &Step) -> CheckResult<bool> {
         };
         return Ok(lr == rr);
     }
-    let (Some(left), Some(right)) = (rref(&before), rref(&after)) else {
+    if domain.base_set == BaseSet::Complex
+        && let (Some(left), Some(right)) = (gauss_rat_matrix(&before), gauss_rat_matrix(&after))
+    {
+        let (Some(lr), Some(rr)) = (rref_gauss_rat(left), rref_gauss_rat(right)) else {
+            return Ok(false);
+        };
+        return Ok(lr == rr);
+    }
+    let (Some(left), Some(right)) = (rref(&before, domain), rref(&after, domain)) else {
         return Ok(false);
     };
     let equal = left.len() == right.len()
-        && left
-            .iter()
-            .zip(&right)
-            .all(|(a, b)| a.iter().zip(b).all(|(x, y)| eval::eval_diff_is_zero(x, y)));
+        && left.iter().zip(&right).all(|(a, b)| {
+            a.iter()
+                .zip(b)
+                .all(|(x, y)| eval::eval_diff_is_zero_in(x, y, domain.base_set))
+        });
     Ok(equal)
+}
+
+type GaussRat = (Rat, Rat);
+
+fn gauss_rat_matrix(matrix: &Matrix) -> Option<Vec<Vec<GaussRat>>> {
+    matrix
+        .iter()
+        .map(|row| row.iter().map(gauss_rat_cell).collect())
+        .collect()
+}
+
+fn gauss_rat_cell(expr: &Expr) -> Option<GaussRat> {
+    let val = super::complex_verify_core::split(expr)?;
+    if !val.re.b().is_zero() || !val.im.b().is_zero() {
+        return None;
+    }
+    Some((val.re.a().clone(), val.im.a().clone()))
+}
+
+fn gauss_is_zero(z: &GaussRat) -> bool {
+    z.0.is_zero() && z.1.is_zero()
+}
+
+fn gauss_mul(a: &GaussRat, b: &GaussRat) -> Option<GaussRat> {
+    let re =
+        a.0.checked_mul(&b.0)
+            .ok()?
+            .checked_sub(&a.1.checked_mul(&b.1).ok()?)
+            .ok()?;
+    let im =
+        a.0.checked_mul(&b.1)
+            .ok()?
+            .checked_add(&a.1.checked_mul(&b.0).ok()?)
+            .ok()?;
+    Some((re, im))
+}
+
+fn gauss_sub(a: &GaussRat, b: &GaussRat) -> Option<GaussRat> {
+    Some((a.0.checked_sub(&b.0).ok()?, a.1.checked_sub(&b.1).ok()?))
+}
+
+fn gauss_inv(z: &GaussRat) -> Option<GaussRat> {
+    let norm =
+        z.0.checked_mul(&z.0)
+            .ok()?
+            .checked_add(&z.1.checked_mul(&z.1).ok()?)
+            .ok()?;
+    if norm.is_zero() {
+        return None;
+    }
+    let re = z.0.checked_div(&norm).ok()?;
+    let neg_im = Rat::zero().checked_sub(&z.1).ok()?;
+    let im = neg_im.checked_div(&norm).ok()?;
+    Some((re, im))
+}
+
+/// Exact Gaussian-rational RREF over `Q(i)` for complex matrix row operations.
+fn rref_gauss_rat(mut rows: Vec<Vec<GaussRat>>) -> Option<Vec<Vec<GaussRat>>> {
+    let width = rows.first()?.len();
+    if rows.iter().any(|row| row.len() != width) {
+        return None;
+    }
+    let mut pivot = 0;
+    for col in 0..width {
+        if pivot >= rows.len() {
+            break;
+        }
+        let Some(found) = (pivot..rows.len()).find(|&r| !gauss_is_zero(&rows[r][col])) else {
+            continue;
+        };
+        rows.swap(pivot, found);
+        let inv = gauss_inv(&rows[pivot][col])?;
+        for cell in rows[pivot].iter_mut().skip(col) {
+            *cell = gauss_mul(cell, &inv)?;
+        }
+        for r in 0..rows.len() {
+            if r == pivot || gauss_is_zero(&rows[r][col]) {
+                continue;
+            }
+            let factor = rows[r][col].clone();
+            for c in col..width {
+                let prod = gauss_mul(&factor, &rows[pivot][c])?;
+                rows[r][c] = gauss_sub(&rows[r][c], &prod)?;
+            }
+        }
+        pivot += 1;
+    }
+    Some(rows)
 }
 
 fn rat_matrix(matrix: &Matrix) -> Option<Vec<Vec<Rat>>> {
@@ -166,8 +263,8 @@ fn rref_rat(mut rows: Vec<Vec<Rat>>) -> Option<Vec<Vec<Rat>>> {
     Some(rows)
 }
 
-/// Exact symbolic reduced row-echelon form with provable-zero pivots.
-fn rref(matrix: &Matrix) -> Option<Matrix> {
+/// Exact symbolic reduced row-echelon form requiring provably nonzero pivots under `domain`.
+fn rref(matrix: &Matrix, domain: &crate::ast::Domain) -> Option<Matrix> {
     let width = matrix.first()?.len();
     if matrix.iter().any(|row| row.len() != width) {
         return None;
@@ -178,7 +275,13 @@ fn rref(matrix: &Matrix) -> Option<Matrix> {
         if pivot >= rows.len() {
             break;
         }
-        let Some(found) = (pivot..rows.len()).find(|row| !is_zero(&rows[*row][column])) else {
+        let found = (pivot..rows.len())
+            .find(|row| super::matrix_verify_rank::proven_nonzero(&rows[*row][column], domain));
+        let Some(found) = found else {
+            // Fail closed if any entry in this column is neither provably zero nor provably nonzero.
+            if (pivot..rows.len()).any(|row| !is_zero(&rows[row][column])) {
+                return None;
+            }
             continue;
         };
         rows.swap(pivot, found);

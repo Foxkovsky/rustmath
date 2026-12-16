@@ -83,7 +83,12 @@ pub(crate) fn eval_diff_is_zero_in(
     base_set: crate::ast::BaseSet,
 ) -> bool {
     if base_set != crate::ast::BaseSet::Complex {
-        return eval_diff_is_zero(left, right);
+        return eval_diff_is_zero(left, right)
+            || super::calc_deriv_equiv::equivalent_in_domain(
+                left,
+                right,
+                &crate::ast::Domain::real(),
+            );
     }
     if left == right {
         return true;
@@ -98,8 +103,11 @@ pub(crate) fn eval_diff_is_zero_in(
     }
     match difference(left, right) {
         Ok(Some(poly)) if poly.is_empty() => true,
-        Ok(None) => rational_eval::rational_diff_is_zero(left, right),
-        _ => false,
+        Ok(None) => {
+            rational_eval::rational_diff_is_zero(left, right)
+                || super::complex_poly_equiv::complex_poly_trig_zero(left, right)
+        }
+        _ => super::complex_poly_equiv::complex_poly_trig_zero(left, right),
     }
 }
 

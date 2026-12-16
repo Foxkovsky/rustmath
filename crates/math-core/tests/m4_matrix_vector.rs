@@ -367,10 +367,17 @@ fn rank_symbolic_zero_row() {
 }
 
 #[test]
-fn rank_symbolic_vanishing_minor_stays_unproved() {
+fn rank_symbolic_vanishing_minor_splits_parametrically() {
     let a = s("a");
     let matrix = Expr::matrix(vec![vec![a, i(0)], vec![i(0), i(0)]]);
-    assert!(solve(&matrix, &forced(MethodId::MatrixRank)).is_err());
+    let solution = solved(&matrix, &forced(MethodId::MatrixRank));
+    let Answer::Conditional { branches } = &solution.answer else {
+        panic!(
+            "expected parametric conditional rank, got {:?}",
+            solution.answer
+        );
+    };
+    assert_eq!(branches.len(), 2);
 }
 
 #[test]

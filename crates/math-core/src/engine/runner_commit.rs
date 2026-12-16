@@ -152,6 +152,22 @@ impl State<'_> {
         }
     }
 
+    fn uses_complex_base_set(&self) -> bool {
+        self.method == MethodId::ComplexPolyRoots
+            || (self.allow_complex
+                && (m1_quad::is_quadratic(self.method)
+                    || matches!(
+                        self.method,
+                        MethodId::ComplexArith
+                            | MethodId::ComplexPolar
+                            | MethodId::MatrixRank
+                            | MethodId::MatrixDet
+                            | MethodId::MatrixArith
+                            | MethodId::MatrixInverse
+                            | MethodId::MatrixEigen
+                    )))
+    }
+
     fn rejects_noop(&self, step: &Step) -> bool {
         is_textbook_method(self.method)
             && step.kind == StepKind::Transform
@@ -174,9 +190,7 @@ impl State<'_> {
         for guard in guards {
             next_domain.insert(guard.clone());
         }
-        if self.method == MethodId::ComplexPolyRoots
-            || (self.allow_complex && m1_quad::is_quadratic(self.method))
-        {
+        if self.uses_complex_base_set() {
             next_domain.base_set = BaseSet::Complex;
         }
         let key = (step.after.clone(), next_domain.clone());

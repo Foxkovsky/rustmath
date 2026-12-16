@@ -1,0 +1,440 @@
+//! Sound real-domain algebraic/radical/exponential normalizer for `verify`.
+//!
+//! Used by `check_derivative`, `check_antiderivative`, and `trig_equiv` to prove
+//! exact symbolic equivalences involving:
+//! - `sqrt(u^(2k)) = |u|^k` (unconditional on `R`)
+//! - `|u|^(2k) = u^(2k)` (unconditional on `R` where defined)
+//! - odd roots `root(d, u^(k*d)) = u^k`, `root(d, u^k) = root(d, u)^k`, and
+//!   polynomial reduction modulo `root(d, u)^d = u` (unconditional on `R`)
+//! - positive constant-base exponentials `a^u = e^(u * ln(a))` (`a > 0`)
+//! - domain-guarded `ln` splits and `b^(e + k) = b^e * b^k` when `domain` proves `b > 0`.
+
+#![forbid(unsafe_code)]
+
+use std::collections::BTreeSet;
+
+use crate::ast::{BaseSet, Constraint, Domain, Expr, FuncKind, MathConst};
+use crate::num::{Int, Rat};
+
+use super::calc_deriv_equiv_rad::odd_root_poly_equiv;
+use super::domain_check_imply::covers_set;
+use super::{eval, exact_eval, trig_equiv};
+
+const MAX_DEPTH: usize = 32;
+
+/// Proves `a == b` over `R` using exact total and domain-guarded identities.
+pub(crate) fn equivalent_in_domain(a: &Expr, b: &Expr, domain: &Domain) -> bool {
+    if !matches!(domain.base_set, BaseSet::Real | BaseSet::Integer)
+        || contains_complex(a)
+        || contains_complex(b)
+    {
+        return false;
+    }
+    let na = normalize_expr(a, Some(domain), 0);
+    let nb = normalize_expr(b, Some(domain), 0);
+    if trig_equiv::equivalent(&na, &nb) {
+        return true;
+    }
+    odd_root_poly_equiv(&na, &nb).unwrap_or(false)
+}
+
+fn contains_complex(expr: &Expr) -> bool {
+    contains_complex_depth(expr, 0)
+}
+
+fn contains_complex_depth(expr: &Expr, depth: usize) -> bool {
+    if depth > MAX_DEPTH {
+        return true;
+    }
+    matches!(expr, Expr::Const(MathConst::I | MathConst::Infinity))
+        || expr.any_child(|c| contains_complex_depth(c, depth + 1))
+}
+
+fn normalize_expr(expr: &Expr, domain: Option<&Domain>, depth: usize) -> Expr {
+    if depth > MAX_DEPTH {
+        return expr.clone();
+    }
+    let next = depth + 1;
+    match expr {
+        Expr::Add(items) => {
+            let mut flat = Vec::new();
+            for item in items {
+                let norm = normalize_expr(item, domain, next);
+                match norm {
+                    Expr::Add(sub) => flat.extend(sub),
+                    Expr::Int(v) if v.is_zero() => {}
+                    other => flat.push(other),
+                }
+            }
+            flat.sort();
+            match flat.len() {
+                0 => Expr::int(0),
+                1 => flat.remove(0),
+                _ => Expr::add(flat),
+            }
+        }
+        Expr::Mul(items) => {
+            let mut flat = Vec::new();
+            for item in items {
+                let norm = normalize_expr(item, domain, next);
+                match norm {
+                    Expr::Mul(sub) => flat.extend(sub),
+                    Expr::Int(v) if v.is_one() => {}
+                    other => flat.push(other),
+                }
+            }
+            flat.sort();
+            match flat.len() {
+                0 => Expr::int(1),
+                1 => flat.remove(0),
+                _ => Expr::mul(flat),
+            }
+        }
+        Expr::Pow(base, exp) => {
+            let b = normalize_expr(base, domain, next);
+            let e = normalize_expr(exp, domain, next);
+            normalize_pow(b, e, domain)
+        }
+        Expr::Func(kind, args) => {
+            let norm: Vec<Expr> = args
+                .iter()
+                .map(|a| normalize_expr(a, domain, next))
+                .collect();
+            normalize_func(*kind, norm, domain)
+        }
+        other => other.clone(),
+    }
+}
+
+fn normalize_func(kind: FuncKind, args: Vec<Expr>, domain: Option<&Domain>) -> Expr {
+    match (kind, args.as_slice()) {
+        (FuncKind::Sqrt, [u]) => {
+            if let Some(reduced) = sqrt_even_power(u) {
+                return reduced;
+            }
+            Expr::func(FuncKind::Sqrt, args)
+        }
+        (FuncKind::Root, [deg, u]) => {
+            if let Some(d) = exact_odd_degree(deg)
+                && let Some(reduced) = odd_root_of_power(d, u)
+            {
+                return reduced;
+            }
+            Expr::func(FuncKind::Root, args)
+        }
+        (FuncKind::Sin | FuncKind::Cos, [u]) => {
+            if let Some(shifted) = phase_shift_half_pi(kind, u) {
+                return shifted;
+            }
+            Expr::func(kind, args)
+        }
+        (FuncKind::Ln, [u]) => {
+            if let Some(dom) = domain
+                && let Some(expanded) = expand_guarded_ln(u, dom)
+            {
+                return expanded;
+            }
+            Expr::func(FuncKind::Ln, args)
+        }
+        _ => Expr::func(kind, args),
+    }
+}
+
+fn normalize_pow(base: Expr, exp: Expr, domain: Option<&Domain>) -> Expr {
+    if let Expr::Func(FuncKind::Abs, args) = &base
+        && let [inner] = args.as_slice()
+        && let Some(n) = exact_int(&exp).filter(|&k| k != 0 && k % 2 == 0)
+    {
+        return Expr::pow(inner.clone(), Expr::int(n));
+    }
+    if let Expr::Pow(inner, inner_exp) = &base
+        && matches!(inner.as_ref(), Expr::Const(MathConst::E))
+        && let Some(outer_k) = exact_int(&exp).filter(|&k| k != 0)
+    {
+        let mut factors = vec![Expr::int(outer_k)];
+        match inner_exp.as_ref() {
+            Expr::Mul(sub) => factors.extend(sub.iter().cloned()),
+            other => factors.push(other.clone()),
+        }
+        factors.sort();
+        return Expr::pow(Expr::constant(MathConst::E), Expr::mul(factors));
+    }
+    if let Expr::Pow(inner, inner_exp) = &base
+        && let Some(outer_k) = exact_int(&exp).filter(|&k| k != 0)
+        && let Some(inner_r) = exact_eval::constant_rational(inner_exp)
+        && is_odd_int(&inner_r.denom())
+        && let Ok(prod) = inner_r.checked_mul(&Rat::from_i64(outer_k))
+    {
+        return normalize_pow((**inner).clone(), rat_to_expr(&prod), domain);
+    }
+    if let Some(r) = exact_eval::constant_rational(&exp)
+        && let Some(d) = r.denom().to_i64().filter(|&d| d >= 3 && d % 2 == 1)
+        && let Some(num) = r.numer().to_i64()
+        && let Some(reduced) = odd_root_of_power(d, &base)
+    {
+        return Expr::pow(reduced, Expr::int(num));
+    }
+    if let Some(r) = exact_eval::constant_rational(&base).filter(|r| r.is_positive() && !r.is_one())
+        && !exp.free_symbols().is_empty()
+    {
+        return exp_of_const_base(&r, exp);
+    }
+    if let Some(dom) = domain
+        && let Some(rewritten) = normalize_guarded_pow(&base, &exp, dom)
+    {
+        return rewritten;
+    }
+    Expr::pow(base, exp)
+}
+
+fn normalize_guarded_pow(base: &Expr, exp: &Expr, domain: &Domain) -> Option<Expr> {
+    // `(1/u)^e -> u^(-e)` when `u > 0` (or `1/u > 0`).
+    if let Expr::Pow(inner, inner_exp) = base
+        && exact_int(inner_exp) == Some(-1)
+        && (positive_under(domain, inner) || positive_under(domain, base))
+    {
+        return Some(Expr::pow(
+            (**inner).clone(),
+            Expr::mul(vec![Expr::int(-1), exp.clone()]),
+        ));
+    }
+    // `b^(e + k) -> b^e * b^k` for integer `k` when `b > 0`.
+    if let Expr::Add(terms) = exp
+        && positive_under(domain, base)
+    {
+        let (mut int_shift, mut rest) = (0i64, Vec::new());
+        for t in terms {
+            if let Some(k) = exact_int(t) {
+                int_shift = int_shift.checked_add(k)?;
+            } else {
+                rest.push(t.clone());
+            }
+        }
+        if int_shift != 0 && !rest.is_empty() {
+            let sym_exp = if rest.len() == 1 {
+                rest.remove(0)
+            } else {
+                Expr::add(rest)
+            };
+            return Some(Expr::mul(vec![
+                Expr::pow(base.clone(), sym_exp),
+                Expr::pow(base.clone(), Expr::int(int_shift)),
+            ]));
+        }
+    }
+    None
+}
+
+fn exp_of_const_base(base: &Rat, exp: Expr) -> Expr {
+    // Pull out exact integer power `b^k` (e.g. `4 = 2^2`, `9 = 3^2`) so `(2^x)^2 == 4^x`.
+    let (root_base, mult) = extract_perfect_power(base);
+    let ln_base = Expr::ln(rat_to_expr(&root_base));
+    let exponent = if mult == 1 {
+        Expr::mul(vec![exp, ln_base])
+    } else {
+        Expr::mul(vec![Expr::int(mult), exp, ln_base])
+    };
+    Expr::pow(Expr::constant(MathConst::E), exponent)
+}
+
+fn extract_perfect_power(r: &Rat) -> (Rat, i64) {
+    if !r.is_integer() {
+        return (r.clone(), 1);
+    }
+    let Some(n) = r.numer().to_i64().filter(|v| (4..=1024).contains(v)) else {
+        return (r.clone(), 1);
+    };
+    for k in (2..=10u32).rev() {
+        let mut b = 2i64;
+        while let Some(p) = b.checked_pow(k) {
+            if p == n {
+                return (Rat::from_i64(b), i64::from(k));
+            }
+            if p > n {
+                break;
+            }
+            b += 1;
+        }
+    }
+    (r.clone(), 1)
+}
+
+fn sqrt_even_power(u: &Expr) -> Option<Expr> {
+    let Expr::Pow(base, exp) = u else {
+        return None;
+    };
+    let n = exact_int(exp).filter(|&k| k >= 2 && k % 2 == 0)?;
+    let half = n / 2;
+    let inner = if half == 1 {
+        (**base).clone()
+    } else {
+        Expr::pow((**base).clone(), Expr::int(half))
+    };
+    Some(if half % 2 == 0 {
+        inner
+    } else {
+        Expr::func(FuncKind::Abs, vec![inner])
+    })
+}
+
+fn odd_root_of_power(d: i64, u: &Expr) -> Option<Expr> {
+    let Expr::Pow(base, exp) = u else {
+        return None;
+    };
+    let k = exact_int(exp)?;
+    if k == 0 {
+        return Some(Expr::int(1));
+    }
+    if k % d == 0 {
+        let q = k / d;
+        return Some(if q == 1 {
+            (**base).clone()
+        } else {
+            Expr::pow((**base).clone(), Expr::int(q))
+        });
+    }
+    let root = Expr::func(FuncKind::Root, vec![Expr::int(d), (**base).clone()]);
+    Some(Expr::pow(root, Expr::int(k)))
+}
+
+fn expand_guarded_ln(u: &Expr, domain: &Domain) -> Option<Expr> {
+    match u {
+        Expr::Pow(base, exp) => {
+            let k = exact_int(exp).filter(|&k| k != 0)?;
+            if k % 2 == 0 {
+                return Some(Expr::mul(vec![
+                    Expr::int(k),
+                    Expr::ln(Expr::func(FuncKind::Abs, vec![(**base).clone()])),
+                ]));
+            }
+            if positive_under(domain, base) || positive_under(domain, u) {
+                return Some(Expr::mul(vec![Expr::int(k), Expr::ln((**base).clone())]));
+            }
+            None
+        }
+        Expr::Mul(factors) if factors.len() >= 2 => {
+            let mut terms = Vec::with_capacity(factors.len());
+            for f in factors {
+                let part = ln_guarded_factor(f, domain)?;
+                terms.push(part);
+            }
+            Some(Expr::add(terms))
+        }
+        _ => None,
+    }
+}
+
+fn ln_guarded_factor(factor: &Expr, domain: &Domain) -> Option<Expr> {
+    if let Expr::Pow(base, exp) = factor
+        && let Some(k) = exact_int(exp).filter(|&k| k != 0)
+    {
+        if k % 2 == 0 {
+            return Some(Expr::mul(vec![
+                Expr::int(k),
+                Expr::ln(Expr::func(FuncKind::Abs, vec![(**base).clone()])),
+            ]));
+        }
+        if positive_under(domain, base) {
+            return Some(Expr::mul(vec![Expr::int(k), Expr::ln((**base).clone())]));
+        }
+        return None;
+    }
+    positive_under(domain, factor).then(|| Expr::ln(factor.clone()))
+}
+
+fn positive_under(domain: &Domain, expr: &Expr) -> bool {
+    if exact_eval::is_provably_positive_const(expr) {
+        return true;
+    }
+    let mut req = BTreeSet::new();
+    req.insert(Constraint::Positive(expr.clone()));
+    if covers_set(domain, &req).is_ok() {
+        return true;
+    }
+    // `1/u > 0` implies `u > 0` on `R`.
+    let mut recip = BTreeSet::new();
+    recip.insert(Constraint::Positive(Expr::pow(expr.clone(), Expr::int(-1))));
+    covers_set(domain, &recip).is_ok()
+}
+
+pub(super) fn exact_int(expr: &Expr) -> Option<i64> {
+    eval::constant_value(expr)
+        .filter(|v| v.b().is_zero() && v.a().is_integer())
+        .and_then(|v| v.a().numer().to_i64())
+}
+
+pub(super) fn exact_odd_degree(expr: &Expr) -> Option<i64> {
+    exact_int(expr).filter(|&d| d >= 3 && d % 2 == 1)
+}
+
+fn is_odd_int(value: &Int) -> bool {
+    value
+        .checked_rem_euclid(&Int::from_i64(2))
+        .is_ok_and(|rem| !rem.is_zero())
+}
+
+fn rat_to_expr(value: &Rat) -> Expr {
+    if value.is_integer() {
+        Expr::Int(value.numer())
+    } else {
+        Expr::Rat(value.clone())
+    }
+}
+
+/// Exact unconditional phase-shift identities `sin(u ± pi/2) = ±cos(u)` and
+/// `cos(u ± pi/2) = ∓sin(u)` over `R`.
+fn phase_shift_half_pi(kind: FuncKind, arg: &Expr) -> Option<Expr> {
+    let Expr::Add(terms) = arg else {
+        return None;
+    };
+    let half = Rat::new(Int::from_i64(1), Int::from_i64(2)).ok()?;
+    let neg_half = Rat::new(Int::from_i64(-1), Int::from_i64(2)).ok()?;
+    let idx = terms
+        .iter()
+        .position(|t| pi_coeff(t).is_some_and(|r| r == half || r == neg_half))?;
+    let plus = pi_coeff(&terms[idx])?.is_positive();
+    let mut rest: Vec<Expr> = terms
+        .iter()
+        .enumerate()
+        .filter(|&(i, _)| i != idx)
+        .map(|(_, e)| e.clone())
+        .collect();
+    let u = match rest.len() {
+        0 => return None,
+        1 => rest.remove(0),
+        _ => Expr::add(rest),
+    };
+    let (co, neg) = match (kind, plus) {
+        (FuncKind::Sin, true) => (FuncKind::Cos, false),
+        (FuncKind::Sin, false) => (FuncKind::Cos, true),
+        (FuncKind::Cos, true) => (FuncKind::Sin, true),
+        (FuncKind::Cos, false) => (FuncKind::Sin, false),
+        _ => return None,
+    };
+    let res = Expr::func(co, vec![u]);
+    Some(if neg {
+        Expr::mul(vec![Expr::int(-1), res])
+    } else {
+        res
+    })
+}
+
+fn pi_coeff(expr: &Expr) -> Option<Rat> {
+    if matches!(expr, Expr::Const(MathConst::Pi)) {
+        return Some(Rat::one());
+    }
+    let Expr::Mul(items) = expr else {
+        return None;
+    };
+    let mut coeff = Rat::one();
+    let mut saw_pi = false;
+    for item in items {
+        if matches!(item, Expr::Const(MathConst::Pi)) && !saw_pi {
+            saw_pi = true;
+        } else {
+            let r = exact_eval::constant_rational(item)?;
+            coeff = coeff.checked_mul(&r).ok()?;
+        }
+    }
+    saw_pi.then_some(coeff)
+}

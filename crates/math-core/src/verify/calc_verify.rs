@@ -24,7 +24,17 @@ pub(crate) fn check_derivative(ctx: &Ctx<'_>, step: &Step) -> Calc {
         derivative_parts(ctx, step).ok_or(VerifyFailure::DerivativeMismatch)?;
     let expected =
         diff::differentiate_n(&body, &var, order).map_err(|_| VerifyFailure::DerivativeMismatch)?;
-    if trig_equiv::equivalent(&expected, &step.after) {
+    let ok = if ctx.active_domain.base_set == crate::ast::BaseSet::Complex {
+        eval::eval_diff_is_zero_in(&expected, &step.after, ctx.active_domain.base_set)
+    } else {
+        trig_equiv::equivalent(&expected, &step.after)
+            || super::calc_deriv_equiv::equivalent_in_domain(
+                &expected,
+                &step.after,
+                ctx.active_domain,
+            )
+    };
+    if ok {
         Ok(Confidence::Proved)
     } else {
         Err(VerifyFailure::DerivativeMismatch)
@@ -39,11 +49,21 @@ pub(crate) fn check_antiderivative(ctx: &Ctx<'_>, step: &Step) -> Calc {
 fn antiderivative(ctx: &Ctx<'_>, step: &Step) -> Option<Confidence> {
     let (integrand, var) = integrand_parts(ctx, step)?;
     let candidate = &step.after;
-    if let Ok(derivative) = diff::differentiate(candidate, &var)
-        && (trig_equiv::equivalent(&derivative, &integrand)
-            || super::trig_equiv_norm::puiseux_equiv(&derivative, &integrand))
-    {
-        return Some(Confidence::Proved);
+    if let Ok(derivative) = diff::differentiate(candidate, &var) {
+        let proved = if ctx.active_domain.base_set == crate::ast::BaseSet::Complex {
+            eval::eval_diff_is_zero_in(&derivative, &integrand, ctx.active_domain.base_set)
+        } else {
+            trig_equiv::equivalent(&derivative, &integrand)
+                || super::trig_equiv_norm::puiseux_equiv(&derivative, &integrand)
+                || super::calc_deriv_equiv::equivalent_in_domain(
+                    &derivative,
+                    &integrand,
+                    ctx.active_domain,
+                )
+        };
+        if proved {
+            return Some(Confidence::Proved);
+        }
     }
     numeric::check_antiderivative_numeric(&integrand, candidate, &var)
         .then_some(Confidence::Numeric)
@@ -213,6 +233,12 @@ pub(crate) fn check_definite(ctx: &Ctx<'_>, step: &Step) -> Calc {
     };
     if numeric::has_interior_discontinuity_for(&parts.body, &parts.var, &parts.lower, &parts.upper)
     {
+        if let Some(claim) = integral_claim(ctx, step)
+            && let Some(conf) =
+                super::calc_improper_verify::verify_interior_split(&parts, &claim, step)
+        {
+            return Ok(conf);
+        }
         return Err(VerifyFailure::DefiniteIntegralDiscontinuity);
     }
     definite(&parts, ctx, step).ok_or(VerifyFailure::DefiniteIntegralMismatch)
@@ -235,7 +261,13 @@ fn is_improper(parts: &IntegralParts, a: f64, b: f64) -> bool {
 pub(crate) fn primitive(parts: &IntegralParts, step: &Step) -> Option<(Expr, Confidence)> {
     let candidate = witness_antiderivative(step).or_else(|| eval_bar_primitive(step))?;
     let derivative = diff::differentiate(&candidate, &parts.var).ok()?;
-    if trig_equiv::equivalent(&derivative, &parts.body) {
+    if trig_equiv::equivalent(&derivative, &parts.body)
+        || super::calc_deriv_equiv::equivalent_in_domain(
+            &derivative,
+            &parts.body,
+            &crate::ast::Domain::real(),
+        )
+    {
         return Some((candidate, Confidence::Proved));
     }
     numeric::check_antiderivative_numeric(&parts.body, &candidate, &parts.var)
@@ -306,6 +338,12 @@ fn improper_integral(
 ) -> Option<Confidence> {
     let (f, confidence) = primitive(parts, step)?;
     let [(lower_point, lower_dir), (upper_point, upper_dir)] = endpoint_descriptors(parts);
+    if confidence == Confidence::Proved
+        && let Some(conf) =
+            super::calc_improper_verify::symbolic_improper(&f, parts, claim, lower_dir, upper_dir)
+    {
+        return Some(conf);
+    }
     match claim {
         IntegralClaim::Value(claimed) => {
             let finite =

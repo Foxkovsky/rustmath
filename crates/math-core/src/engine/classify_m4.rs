@@ -156,6 +156,12 @@ pub(super) fn classify_complex_comb(
             ProblemKind::M4Direct(MethodId::ComplexPolar),
         )));
     }
+    if opts.allow_complex() && super::complex_demoivre::is_complex_nth_root(input) {
+        return Some(Ok(expression_kind(
+            input,
+            ProblemKind::M4Direct(MethodId::ComplexArith),
+        )));
+    }
     if opts.allow_complex()
         && let Some(classification) = poly_roots_auto(input, opts)
     {

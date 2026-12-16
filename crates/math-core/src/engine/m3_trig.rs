@@ -55,7 +55,8 @@ fn symbolic(current: &Expr, canonical: Expr) -> Result<Option<KernelOutcome>, Un
                 Some(Answer::Expr(after)),
                 vec![current.clone()],
             );
-            super::deriv::collect_pole_guards(current, &mut result.guards);
+            super::m3_trig_fallback::collect_eval_guards(current, &mut result.guards);
+            super::m3_trig_fallback::collect_eval_guards(&result.step.after, &mut result.guards);
             return Ok(Some(result));
         }
     }

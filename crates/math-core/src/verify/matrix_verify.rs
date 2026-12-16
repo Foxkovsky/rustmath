@@ -26,6 +26,7 @@ pub(super) fn check_m4_answer(
         Obligation::ComplexIdentity { check_polar } => match answer {
             Answer::Expr(value) if !check_polar && expr_matches_in(value, after, base_set) => None,
             Answer::Complex(_) if *check_polar => None,
+            Answer::RootSet { .. } if !check_polar && base_set == BaseSet::Complex => None,
             _ => Some(VerifyFailure::ComplexMismatch),
         },
         Obligation::CombinatoricsCheck => match answer {
@@ -113,7 +114,9 @@ fn check_determinant(ctx: &VerificationContext<'_>, step: &Step) -> CheckResult<
     if super::domain_check::check_domain(ctx.active_domain, &value, &step.after).is_err() {
         return Ok(false);
     }
-    if eval::eval_diff_is_zero_in(&value, &step.after, base_set) {
+    if eval::eval_diff_is_zero_in(&value, &step.after, base_set)
+        || super::complex_poly_equiv::complex_poly_trig_zero(&value, &step.after)
+    {
         return Ok(true);
     }
     let trig_ok = matches!(base_set, BaseSet::Real | BaseSet::Integer)
@@ -273,7 +276,7 @@ fn check_rank(ctx: &VerificationContext<'_>, step: &Step) -> CheckResult<bool> {
     Ok(super::matrix_verify_rank::check_rank(
         &matrix,
         expected,
-        ctx.active_domain.base_set,
+        ctx.active_domain,
     ))
 }
 

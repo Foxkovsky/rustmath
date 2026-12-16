@@ -207,7 +207,29 @@ fn walk(expr: &Expr, var: &SymbolId, bounds: Option<&Bounds>, depth: usize) -> b
 }
 
 fn root_guard(expr: &Expr, var: &SymbolId, bounds: Option<&Bounds>) -> bool {
-    if let Ok(Some(poly)) = UniPoly::from_expr(expr, var) {
+    root_guard_depth(expr, var, bounds, 0)
+}
+
+fn root_guard_depth(expr: &Expr, var: &SymbolId, bounds: Option<&Bounds>, depth: usize) -> bool {
+    if depth > 64 {
+        return true;
+    }
+    if let Expr::Mul(items) = expr {
+        return items
+            .iter()
+            .any(|item| root_guard_depth(item, var, bounds, depth + 1));
+    }
+    // Unwrap positive rational powers `u^q` (`u^q = 0 <=> u = 0`) so `ln(x)^3` does not
+    // underflow below `1e-9` near an endpoint zero and `(x^2-1)^(4/5)` uses exact Sturm.
+    let mut base = expr;
+    while let Expr::Pow(inner, exp) = base {
+        if super::exact_eval::constant_rational(exp).is_some_and(|r| r.is_positive()) {
+            base = inner;
+        } else {
+            break;
+        }
+    }
+    if let Ok(Some(poly)) = UniPoly::from_expr(base, var) {
         if poly.degree().is_none_or(|degree| degree == 0) {
             return false;
         }
@@ -221,7 +243,7 @@ fn root_guard(expr: &Expr, var: &SymbolId, bounds: Option<&Bounds>) -> bool {
     let Some(bounds) = bounds else {
         return false;
     };
-    has_interior_sign_change(expr, var, bounds.low, bounds.high)
+    has_interior_sign_change(base, var, bounds.low, bounds.high)
 }
 
 fn has_interior_sign_change(expr: &Expr, var: &SymbolId, low: f64, high: f64) -> bool {

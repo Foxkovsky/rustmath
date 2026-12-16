@@ -266,6 +266,9 @@ pub(crate) fn rank_kernel(
     current: &Expr,
 ) -> Result<Option<KernelOutcome>, Unsupported> {
     let matrix = operand(problem, current)?;
+    if let Some(conditional) = super::matrix_rank_param::parametric_rank(problem, &matrix)? {
+        return Ok(Some(conditional));
+    }
     let rank = matrix_ops::rank(&matrix)?;
     let value =
         i64::try_from(rank).map_err(|_| Unsupported::OutOfScope("matrix_rank_out_of_range"))?;
