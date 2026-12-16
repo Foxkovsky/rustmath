@@ -70,7 +70,7 @@ fn detect(input: &Expr) -> Option<MethodId> {
     if contains_det(input) {
         return Some(MethodId::MatrixDet);
     }
-    if abs_of_vector(input) {
+    if super::vector_compound::is_compound_vector_expr(input) || abs_of_vector(input) {
         return Some(MethodId::VectorOps);
     }
     if inverse_power(input) {

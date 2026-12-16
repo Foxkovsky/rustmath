@@ -22,8 +22,20 @@ type Calc = Result<Confidence, VerifyFailure>;
 pub(crate) fn check_derivative(ctx: &Ctx<'_>, step: &Step) -> Calc {
     let (body, var, order) =
         derivative_parts(ctx, step).ok_or(VerifyFailure::DerivativeMismatch)?;
+    let is_leibniz = matches!(body, Expr::Integral { .. });
+    if is_leibniz
+        && !matches!(
+            ctx.active_domain.base_set,
+            crate::ast::BaseSet::Real | crate::ast::BaseSet::Integer
+        )
+    {
+        return Err(VerifyFailure::DerivativeMismatch);
+    }
     let expected =
         diff::differentiate_n(&body, &var, order).map_err(|_| VerifyFailure::DerivativeMismatch)?;
+    if is_leibniz {
+        super::domain_check::check_domain(ctx.active_domain, &expected, &step.after)?;
+    }
     let ok = if ctx.active_domain.base_set == crate::ast::BaseSet::Complex {
         eval::eval_diff_is_zero_in(&expected, &step.after, ctx.active_domain.base_set)
     } else {

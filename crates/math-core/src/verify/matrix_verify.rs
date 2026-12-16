@@ -48,7 +48,13 @@ pub(super) fn check_matrix_answer(
     match (kind, answer) {
         (MatrixCheckKind::Eigen, Answer::Eigen(_)) => None,
         (MatrixCheckKind::Eigen, _) => Some(VerifyFailure::MatrixMismatch),
-        (_, Answer::Expr(value)) if expr_matches_in(value, after, base_set) => None,
+        (_, Answer::Expr(value))
+            if !matches!(after, Expr::Rel(..) | Expr::System(..))
+                && !matches!(value, Expr::Rel(..) | Expr::System(..))
+                && expr_matches_in(value, after, base_set) =>
+        {
+            None
+        }
         _ => Some(VerifyFailure::MatrixMismatch),
     }
 }
@@ -75,9 +81,9 @@ pub(super) fn check_matrix(
         MatrixCheckKind::Inverse => check_inverse(ctx, step)?,
         MatrixCheckKind::Rank => check_rank(ctx, step)?,
         MatrixCheckKind::Eigen => return matrix_verify_eigen::check_eigen(ctx, step),
-        MatrixCheckKind::VectorDot => matrix_verify_vector::check_dot(step)?,
-        MatrixCheckKind::VectorCross => matrix_verify_vector::check_cross(step)?,
-        MatrixCheckKind::VectorNorm => matrix_verify_vector::check_norm(step)?,
+        MatrixCheckKind::VectorDot => matrix_verify_vector::check_dot(ctx, step)?,
+        MatrixCheckKind::VectorCross => matrix_verify_vector::check_cross(ctx, step)?,
+        MatrixCheckKind::VectorNorm => matrix_verify_vector::check_norm(ctx, step)?,
     };
     if ok {
         Ok(Confidence::Proved)
@@ -106,23 +112,169 @@ fn arithmetic_operand(ctx: &VerificationContext<'_>, before: &Expr) -> CheckResu
 }
 
 fn check_determinant(ctx: &VerificationContext<'_>, step: &Step) -> CheckResult<bool> {
+    if let (Expr::Rel(op1, l1, r1), Expr::Rel(op2, l2, r2)) = (&step.before, &step.after) {
+        if op1 != op2 {
+            return Ok(false);
+        }
+        return check_det_relation(ctx, step, l1, r1, l2, r2);
+    }
     let matrix = determinant_matrix(ctx, step)?;
     let Some(value) = determinant(&matrix) else {
         return Ok(false);
     };
+    det_scalar_matches(ctx, &value, &step.after)
+}
+
+fn check_det_relation(
+    ctx: &VerificationContext<'_>,
+    step: &Step,
+    l1: &Expr,
+    r1: &Expr,
+    l2: &Expr,
+    r2: &Expr,
+) -> CheckResult<bool> {
     let base_set = ctx.active_domain.base_set;
-    if super::domain_check::check_domain(ctx.active_domain, &value, &step.after).is_err() {
+    let mut req_before = std::collections::BTreeSet::new();
+    let mut req_after = std::collections::BTreeSet::new();
+    super::domain_check::collect_required(&step.before, base_set, &mut req_before);
+    super::domain_check::collect_required(&step.after, base_set, &mut req_after);
+    let mut after_dom = crate::ast::Domain::real();
+    after_dom.base_set = base_set;
+    for c in req_after {
+        after_dom.insert(c);
+    }
+    if super::domain_check_imply::covers_set(&after_dom, &req_before).is_err() {
         return Ok(false);
     }
-    if eval::eval_diff_is_zero_in(&value, &step.after, base_set)
-        || super::complex_poly_equiv::complex_poly_trig_zero(&value, &step.after)
+    let mut count = 0usize;
+    let Some(exp_l) = expand_det_expr(l1, base_set, &mut count, 0) else {
+        return Ok(false);
+    };
+    let Some(exp_r) = expand_det_expr(r1, base_set, &mut count, 0) else {
+        return Ok(false);
+    };
+    if count == 0 || count > 8 || exp_l.node_count() > 4096 || exp_r.node_count() > 4096 {
+        return Ok(false);
+    }
+    Ok(det_scalar_matches(ctx, &exp_l, l2)? && det_scalar_matches(ctx, &exp_r, r2)?)
+}
+
+fn expand_det_expr(
+    expr: &Expr,
+    base_set: BaseSet,
+    count: &mut usize,
+    depth: usize,
+) -> Option<Expr> {
+    if depth > 48 || *count > 8 {
+        return None;
+    }
+    let next = depth + 1;
+    match expr {
+        Expr::Det(inner) => {
+            let mat = matrix_expr(inner).ok()?;
+            if mat
+                .iter()
+                .flatten()
+                .any(|cell| !is_clean_det_scalar(cell, base_set, next))
+            {
+                return None;
+            }
+            *count += 1;
+            determinant(&mat)
+        }
+        Expr::Add(items) => Some(Expr::add(
+            items
+                .iter()
+                .map(|i| expand_det_expr(i, base_set, count, next))
+                .collect::<Option<Vec<_>>>()?,
+        )),
+        Expr::Mul(items) => Some(Expr::mul(
+            items
+                .iter()
+                .map(|i| expand_det_expr(i, base_set, count, next))
+                .collect::<Option<Vec<_>>>()?,
+        )),
+        Expr::Pow(b, e) => Some(Expr::pow(
+            expand_det_expr(b, base_set, count, next)?,
+            expand_det_expr(e, base_set, count, next)?,
+        )),
+        Expr::Func(k, args) if is_scalar_det_func(*k) => Some(Expr::func(
+            *k,
+            args.iter()
+                .map(|a| expand_det_expr(a, base_set, count, next))
+                .collect::<Option<Vec<_>>>()?,
+        )),
+        Expr::Int(_)
+        | Expr::Rat(_)
+        | Expr::Symbol(_)
+        | Expr::Const(crate::ast::MathConst::Pi | crate::ast::MathConst::E) => Some(expr.clone()),
+        Expr::Const(crate::ast::MathConst::I) if base_set == BaseSet::Complex => Some(expr.clone()),
+        _ => None,
+    }
+}
+
+fn is_clean_det_scalar(expr: &Expr, base_set: BaseSet, depth: usize) -> bool {
+    if depth > 48 {
+        return false;
+    }
+    let next = depth + 1;
+    match expr {
+        Expr::Int(_)
+        | Expr::Rat(_)
+        | Expr::Symbol(_)
+        | Expr::Const(crate::ast::MathConst::Pi | crate::ast::MathConst::E) => true,
+        Expr::Const(crate::ast::MathConst::I) => base_set == BaseSet::Complex,
+        Expr::Add(items) | Expr::Mul(items) => {
+            items.iter().all(|i| is_clean_det_scalar(i, base_set, next))
+        }
+        Expr::Pow(b, e) => {
+            is_clean_det_scalar(b, base_set, next) && is_clean_det_scalar(e, base_set, next)
+        }
+        Expr::Func(k, args) => {
+            is_scalar_det_func(*k) && args.iter().all(|a| is_clean_det_scalar(a, base_set, next))
+        }
+        _ => false,
+    }
+}
+
+fn is_scalar_det_func(kind: crate::ast::FuncKind) -> bool {
+    use crate::ast::FuncKind as F;
+    !matches!(
+        kind,
+        F::Dot
+            | F::Cross
+            | F::Lu
+            | F::Qr
+            | F::Nullspace
+            | F::Colspace
+            | F::Grad
+            | F::Taylor
+            | F::Laplace
+            | F::InvLaplace
+            | F::PrimeFactor
+            | F::PolyDiv
+    )
+}
+
+fn det_scalar_matches(
+    ctx: &VerificationContext<'_>,
+    value: &Expr,
+    after: &Expr,
+) -> CheckResult<bool> {
+    let base_set = ctx.active_domain.base_set;
+    if super::domain_check::check_domain(ctx.active_domain, value, after).is_err() {
+        return Ok(false);
+    }
+    if eval::eval_diff_is_zero_in(value, after, base_set)
+        || (base_set == BaseSet::Complex
+            && super::complex_poly_equiv::complex_poly_trig_zero(value, after))
     {
         return Ok(true);
     }
     let trig_ok = matches!(base_set, BaseSet::Real | BaseSet::Integer)
         && value.node_count() <= 1024
-        && step.after.node_count() <= 1024
-        && super::trig_equiv::equivalent(&value, &step.after);
+        && after.node_count() <= 1024
+        && super::trig_equiv::equivalent(value, after);
     Ok(trig_ok)
 }
 

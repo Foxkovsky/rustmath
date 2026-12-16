@@ -16,6 +16,21 @@ internal object LatexOperatorNormalizer {
 
     private fun normalizeDerivatives(input: String): String {
         if (!input.contains("\\frac")) return input
+        val implicit = IMPLICIT_DERIV_PREFIX_REGEX.matchEntire(input.trim())
+        if (implicit != null) {
+            val dep = implicit.groupValues[1].trim()
+            val indep = implicit.groupValues[2].trim()
+            val eqBody = implicit.groupValues[3].trim()
+            val isImplicitEq = dep != indep &&
+                eqBody.contains('=') &&
+                !eqBody.contains("\\frac") &&
+                !eqBody.contains("$dep(") &&
+                eqBody.contains(indep) &&
+                eqBody.contains(dep)
+            if (isImplicitEq) {
+                return "derivation_diff($indep, {$eqBody})"
+            }
+        }
         val second = ODE_DERIV2_REGEX.replace(input) { m ->
             boundarySpace(input, m.range.first) + "${m.groupValues[1]}''"
         }
@@ -361,6 +376,10 @@ internal object LatexOperatorNormalizer {
         "sinh", "cosh", "tanh", "coth", "ln", "log", "lg", "exp",
     )
     private val LIM_ARROW_REGEX = Regex("""\\rightarrow|\\to|→|->""")
+    private val IMPLICIT_DERIV_PREFIX_REGEX = Regex(
+        """\\frac\{\s*d\s*([a-zA-Z])\s*\}\{\s*d\s*([a-zA-Z])\s*\}\s*[,;]+\s*(.+)""",
+        RegexOption.DOT_MATCHES_ALL,
+    )
     private val ODE_DERIV2_REGEX = Regex("""\\frac\{\s*d\s*\^\s*\{?\s*2\s*\}?\s*([a-zA-Z])\s*\}\{\s*d\s*([a-zA-Z])\s*\^\s*\{?\s*2\s*\}?\s*\}""")
     private val ODE_DERIV1_REGEX = Regex("""\\frac\{\s*d\s*([a-zA-Z])\s*\}\{\s*d\s*([a-zA-Z])\s*\}""")
     private val OP_DERIV_N_REGEX = Regex("""\\frac\{\s*d\s*\^\s*\{?\s*(\d+)\s*\}?\s*\}\{\s*d\s*([a-zA-Z])\s*\^\s*\{?\s*\d+\s*\}?\s*\}""")

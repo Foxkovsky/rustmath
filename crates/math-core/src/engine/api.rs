@@ -29,6 +29,13 @@ pub fn solve(input: &Expr, opts: &Opts) -> Result<Solution, Unsupported> {
 /// Returns [`Unsupported`] for out-of-scope constructs, exhausted step
 /// budgets, or when every candidate method fails independent verification.
 pub fn solve_with_report(input: &Expr, opts: &Opts) -> Result<(Solution, Report), Unsupported> {
+    if super::det_rel::is_det_relation(input) {
+        return super::det_rel::solve_det_relation(input, opts);
+    }
+    solve_inner(input, opts)
+}
+
+pub(super) fn solve_inner(input: &Expr, opts: &Opts) -> Result<(Solution, Report), Unsupported> {
     let classification = classifier::classify(input, opts)?;
     let registry = RuleRegistry::builtin_ref()
         .map_err(|_| Unsupported::OutOfScope("invalid_builtin_rules"))?;

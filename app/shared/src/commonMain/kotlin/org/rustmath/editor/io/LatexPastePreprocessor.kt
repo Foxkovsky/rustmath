@@ -12,6 +12,7 @@ internal object LatexPastePreprocessor {
         s = stripLayoutMacros(s)
         s = normalizeAbsoluteBars(s)
         s = LatexOperatorNormalizer.normalize(s)
+        s = normalizeVectorProducts(s)
         s = normalizeMixedFractions(s)
         s = normalizeLatexCommands(s)
         s = normalizeRegionalSeparators(s)
@@ -126,6 +127,200 @@ internal object LatexPastePreprocessor {
         MIXED_FRAC_REGEX.replace(input) { m ->
             "mfrac(${m.groupValues[1]}, ${m.groupValues[2]}, ${m.groupValues[3]})"
         }
+
+    /**
+     * Rewrites `\times` and `\cdot` into explicit `cross(u, v)` / `dot(u, v)` calls ONLY
+     * when BOTH operands are genuine vector expressions (never scalar calls like `det(...)`,
+     * `abs(...)`, `dot(...)`, scalars like `2`, or 2D `m x n` matrices).
+     */
+    private fun normalizeVectorProducts(input: String): String {
+        if (!input.contains("mat(") || (!input.contains("\\times") && !input.contains("\\cdot"))) {
+            return input
+        }
+        var s = input
+        val limit = (s.length / 4).coerceIn(16, 128)
+        repeat(limit) {
+            val next = rewriteOneVectorProduct(s, "\\times", "cross")
+                ?: rewriteOneVectorProduct(s, "\\cdot", "dot")
+                ?: return s
+            s = next
+        }
+        return s
+    }
+
+    private fun rewriteOneVectorProduct(s: String, op: String, fnName: String): String? {
+        var searchFrom = 0
+        while (searchFrom < s.length) {
+            val opIdx = s.indexOf(op, searchFrom)
+            if (opIdx < 0) return null
+            val opEnd = opIdx + op.length
+            if (!isCommandAt(s, opIdx, op)) {
+                searchFrom = opEnd
+                continue
+            }
+            val leftStart = scanVectorOperandLeft(s, opIdx)
+            val rightEnd = scanVectorOperandRight(s, opEnd)
+            val lhs = s.substring(leftStart, opIdx).trim()
+            val rhs = s.substring(opEnd, rightEnd).trim()
+            val lk = vectorOperandKind(lhs)
+            val rk = vectorOperandKind(rhs)
+            val compatible = lk != 0 && rk != 0 && !(fnName == "dot" && lk == 2 && rk == 1)
+            if (compatible) {
+                val sep = if (leftStart > 0 && s[leftStart - 1].isLetterOrDigit()) " " else ""
+                return s.substring(0, leftStart) + sep + "$fnName($lhs, $rhs)" + s.substring(rightEnd)
+            }
+            searchFrom = opEnd
+        }
+        return null
+    }
+
+    private fun isCommandAt(s: String, idx: Int, op: String): Boolean {
+        if (!s.startsWith(op, idx)) return false
+        val end = idx + op.length
+        return end >= s.length || !s[end].isLetter()
+    }
+
+    /** Returns `1` for row vector (`1xN`), `2` for column vector (`Nx1`), `3` for compound/`cross`, `0` otherwise. */
+    private fun vectorOperandKind(raw: String): Int {
+        var s = raw.trim()
+        var unwrapSteps = 0
+        while (unwrapSteps < 16 && s.length >= 2 && s.first() == '(' && matchingCloseParen(s, 0) == s.lastIndex) {
+            s = s.substring(1, s.lastIndex).trim()
+            unwrapSteps++
+        }
+        if (s.isEmpty()) return 0
+        if (isOuterCall(s, "det") || isOuterCall(s, "abs") || isOuterCall(s, "dot")) return 0
+        if (isOuterCall(s, "cross")) return 3
+        if (isOuterCall(s, "mat")) return matVectorKind(s)
+        // Compound linear combination (e.g. `2 mat(...) - 3 mat(...)` or `u \times w`):
+        // must contain at least one 1D `mat(` or `cross(` not wrapped in `det`/`abs`/`dot`.
+        return if (containsTopLevelVector(s)) 3 else 0
+    }
+
+    private fun isOuterCall(s: String, name: String): Boolean {
+        if (!s.startsWith("$name(")) return false
+        return matchingCloseParen(s, name.length) == s.lastIndex
+    }
+
+    private fun matVectorKind(matCall: String): Int {
+        val inner = matCall.substring(4, matCall.lastIndex)
+        var depth = 0
+        var rows = 0
+        var maxCols = 0
+        var i = 0
+        while (i < inner.length) {
+            if (depth == 0 && inner.startsWith("mat_row(", i)) {
+                rows++
+                val close = matchingCloseParen(inner, i + 7)
+                if (close < 0) return 0
+                val rowBody = inner.substring(i + 8, close)
+                val cols = countTopLevelCommas(rowBody) + 1
+                if (cols > maxCols) maxCols = cols
+                i = close + 1
+                continue
+            }
+            when (inner[i]) {
+                '(' -> depth++
+                ')' -> if (depth > 0) depth--
+            }
+            i++
+        }
+        return when {
+            rows == 1 && maxCols >= 2 -> 1
+            rows >= 2 && maxCols == 1 -> 2
+            else -> 0
+        }
+    }
+
+    private fun countTopLevelCommas(s: String): Int {
+        var depth = 0
+        var count = 0
+        for (ch in s) {
+            when (ch) {
+                '(', '[', '{' -> depth++
+                ')', ']', '}' -> if (depth > 0) depth--
+                ',' -> if (depth == 0) count++
+            }
+        }
+        return count
+    }
+
+    private fun containsTopLevelVector(s: String): Boolean {
+        var i = 0
+        while (i < s.length) {
+            val skipCall = listOf("det(", "abs(", "dot(").firstOrNull { s.startsWith(it, i) && (i == 0 || !s[i - 1].isLetterOrDigit()) }
+            if (skipCall != null) {
+                val close = matchingCloseParen(s, i + skipCall.length - 1)
+                i = if (close >= 0) close + 1 else s.length
+                continue
+            }
+            if (s.startsWith("cross(", i) && (i == 0 || !s[i - 1].isLetterOrDigit())) return true
+            if (s.startsWith("mat(", i) && (i == 0 || !s[i - 1].isLetterOrDigit())) {
+                val close = matchingCloseParen(s, i + 3)
+                if (close >= 0 && matVectorKind(s.substring(i, close + 1)) != 0) return true
+                i = if (close >= 0) close + 1 else s.length
+                continue
+            }
+            i++
+        }
+        return false
+    }
+
+    private fun matchingCloseParen(s: String, openIdx: Int): Int {
+        var depth = 0
+        for (i in openIdx until s.length) {
+            when (s[i]) {
+                '(' -> depth++
+                ')' -> {
+                    depth--
+                    if (depth == 0) return i
+                }
+            }
+        }
+        return -1
+    }
+
+    private fun scanVectorOperandLeft(s: String, opIdx: Int): Int {
+        var i = opIdx - 1
+        while (i >= 0 && s[i].isWhitespace()) i--
+        var depth = 0
+        while (i >= 0) {
+            when (s[i]) {
+                ')', ']', '}' -> depth++
+                '(', '[', '{' -> {
+                    if (depth == 0) return i + 1
+                    depth--
+                }
+                '+', '-', '=', '<', '>', ',' -> if (depth == 0) return i + 1
+            }
+            if (depth == 0 && s[i] == '\\') {
+                if (isCommandAt(s, i, "\\times")) return i + 6
+                if (isCommandAt(s, i, "\\cdot")) return i + 5
+            }
+            i--
+        }
+        return 0
+    }
+
+    private fun scanVectorOperandRight(s: String, opEnd: Int): Int {
+        var i = opEnd
+        while (i < s.length && s[i].isWhitespace()) i++
+        if (i < s.length && (s[i] == '+' || s[i] == '-')) i++
+        var depth = 0
+        while (i < s.length) {
+            when (s[i]) {
+                '(', '[', '{' -> depth++
+                ')', ']', '}' -> {
+                    if (depth == 0) return i
+                    depth--
+                }
+                '+', '-', '=', '<', '>', ',' -> if (depth == 0) return i
+                '\\' -> if (depth == 0 && (isCommandAt(s, i, "\\times") || isCommandAt(s, i, "\\cdot"))) return i
+            }
+            i++
+        }
+        return s.length
+    }
 
     private fun normalizeLatexCommands(input: String): String {
         val sb = StringBuilder(input.length)
@@ -253,7 +448,7 @@ internal object LatexPastePreprocessor {
     private val MULTI_ARG_CALLS = setOf(
         "gcd", "lcm", "mod", "log", "choose", "permutation", "polydiv",
         "taylor", "maclaurin", "grad", "laplace", "ilaplace",
-        "system", "mat", "mat_row", "frac", "mfrac", "root",
+        "system", "mat", "mat_row", "dot", "cross", "frac", "mfrac", "root",
         "lim", "lim_left", "lim_right", "integral", "integral_def",
         "sigma_def", "derivation_diff", "nderivation_diff",
     )

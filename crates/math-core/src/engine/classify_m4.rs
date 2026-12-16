@@ -77,8 +77,8 @@ fn forced_matrix_mismatch(input: &Expr, opts: &Opts) -> Option<Unsupported> {
     if !is_matrix_method(forced) {
         return None;
     }
-    let shaped = matches!(input, Expr::Matrix(_) | Expr::Det(_))
-        || input.any_child(|child| matches!(child, Expr::Matrix(_) | Expr::Det(_)));
+    let shaped =
+        contains_matrix_or_det(input, 0) || super::vector_compound::is_compound_vector_expr(input);
     (!shaped).then_some(Unsupported::OutOfScope("method_problem_mismatch"))
 }
 

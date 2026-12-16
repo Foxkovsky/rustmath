@@ -6,6 +6,8 @@ use crate::ast::{Expr, Step, VerifyFailure};
 
 use super::eval;
 use super::matrix_verify_core::{CheckResult, Matrix, eval_matrix_expr, is_zero, matrix_expr};
+use super::matrix_verify_vector_compound::{check_compound, is_compound_vector};
+use super::obligations::VerificationContext;
 
 fn vector(expr: &Expr) -> CheckResult<Vec<Expr>> {
     let matrix = matrix_expr(expr)?;
@@ -94,15 +96,25 @@ fn difference(a: &Expr, b: &Expr, c: &Expr, d: &Expr) -> Expr {
     ])
 }
 
-pub(super) fn check_dot(step: &Step) -> CheckResult<bool> {
+pub(super) fn check_dot(ctx: &VerificationContext<'_>, step: &Step) -> CheckResult<bool> {
+    if is_compound_vector(&step.before, 0) || is_compound_vector(ctx.original_problem, 0) {
+        return check_compound(ctx, step);
+    }
     let (left, right) = vector_operands(step)?;
     let Some(value) = dot(&left, &right) else {
         return Ok(false);
     };
-    Ok(eval::eval_diff_is_zero(&value, &step.after))
+    Ok(eval::eval_diff_is_zero_in(
+        &value,
+        &step.after,
+        ctx.active_domain.base_set,
+    ))
 }
 
-pub(super) fn check_cross(step: &Step) -> CheckResult<bool> {
+pub(super) fn check_cross(ctx: &VerificationContext<'_>, step: &Step) -> CheckResult<bool> {
+    if is_compound_vector(&step.before, 0) || is_compound_vector(ctx.original_problem, 0) {
+        return check_compound(ctx, step);
+    }
     let (left, right) = vector_operands(step)?;
     let Some(value) = cross(&left, &right) else {
         return Ok(false);
@@ -113,16 +125,26 @@ pub(super) fn check_cross(step: &Step) -> CheckResult<bool> {
     let Some(claimed) = vector_from(claimed).ok() else {
         return Ok(false);
     };
+    let base_set = ctx.active_domain.base_set;
     let matches = value
         .iter()
         .zip(&claimed)
-        .all(|(a, b)| eval::eval_diff_is_zero(a, b));
+        .all(|(a, b)| eval::eval_diff_is_zero_in(a, b, base_set));
     let orthogonal = dot(&left, &value).is_some_and(|d| is_zero(&d))
         && dot(&right, &value).is_some_and(|d| is_zero(&d));
     Ok(matches && orthogonal && claimed.len() == 3)
 }
 
-pub(super) fn check_norm(step: &Step) -> CheckResult<bool> {
+pub(super) fn check_norm(ctx: &VerificationContext<'_>, step: &Step) -> CheckResult<bool> {
+    if is_compound_vector(&step.before, 0) || is_compound_vector(ctx.original_problem, 0) {
+        return check_compound(ctx, step);
+    }
+    if !matches!(
+        ctx.active_domain.base_set,
+        crate::ast::BaseSet::Real | crate::ast::BaseSet::Integer
+    ) {
+        return Ok(false);
+    }
     let operand = vector_operand(step)?;
     let Some(square) = dot(&operand, &operand) else {
         return Ok(false);

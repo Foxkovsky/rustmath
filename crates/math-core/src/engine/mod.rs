@@ -28,8 +28,10 @@ mod definite_embed;
 mod definite_endpoint;
 mod definite_split;
 mod deriv;
+mod deriv_leibniz;
 mod deriv_outer;
 mod deriv_rules;
+mod det_rel;
 mod eq_kernels;
 mod eq_kernels_trans;
 mod eval_chain;
@@ -214,5 +216,7 @@ mod taylor_series;
 mod trans_steps;
 mod transcendental_eq;
 mod vector;
+mod vector_compound;
+mod vector_compound_eval;
 
 pub use api::{solve, solve_with_report};

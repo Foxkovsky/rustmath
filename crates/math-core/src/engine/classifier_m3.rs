@@ -29,7 +29,8 @@ pub(super) fn classify(input: &Expr, opts: &Opts) -> Result<Option<Classificatio
         if opts.deriv_order().is_some() {
             return Err(Unsupported::OutOfScope("conflicting_deriv_order"));
         }
-        if contains_calculus(body) {
+        let leibniz = *order == 1 && super::deriv_leibniz::is_leibniz_body(body);
+        if !leibniz && contains_calculus(body) {
             return Err(Unsupported::OutOfScope("calculus_pending_m3"));
         }
         let var = resolve_var(body, var.as_ref(), opts)?;

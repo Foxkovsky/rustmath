@@ -227,6 +227,31 @@ class MilestoneStepsLintTest {
         )
     }
 
+    @Test
+    fun epic6DetVectorsAndLeibnizHaveCleanEnAndRuTraces() {
+        val u = "mat({mat_row({4},{-2},{-4})})"
+        val v = "mat({mat_row({6},{-3},{2})})"
+        val u3 = "mat({mat_row({3},{-1},{2})})"
+        val v3 = "mat({mat_row({1},{2},{-1})})"
+        for (input in listOf(
+            "{det({mat({mat_row({x},{x+1})},{mat_row({-4},{x+1})})})=0}",
+            "{det({mat({mat_row({cos({8x})},{-sin({5x})})},{mat_row({sin({8x})},{cos({5x})})})})=0}",
+            "{det({mat({mat_row({3},{x},{-x})},{mat_row({2},{-1},{3})},{mat_row({x+10},{1},{1})})})=0}",
+            "{det({mat({mat_row({3},{-2},{1})},{mat_row({1},{x},{-2})},{mat_row({-1},{2},{-1})})})<0}",
+            "{dot({2*$u-3*$v},{$u+2*$v})}",
+            "{abs({$u-$v})^2}",
+            "{abs({2*$u-3*$v})}",
+            "{cross({2*$u3+$v3},{$v3})}",
+            "{derivation_diff({x},{integral_def({x},{x^3},{cos({t^2})},{t})})}",
+        )) {
+            assertCleanSolve(input, minSteps = 2)
+        }
+        assertCleanSolve(
+            "{derivation_diff({x},{integral_def({0},{x^2},{sin({t})},{t})})}",
+            minSteps = 1,
+        )
+    }
+
     private companion object {
         val DEFAULT_FORBIDDEN = setOf(
             "LINT_SHALLOW_BLACKBOX",

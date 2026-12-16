@@ -1,0 +1,197 @@
+#![forbid(unsafe_code)]
+//! Independent TCB Leibniz integral differentiation rule for `verify::diff`.
+
+use std::collections::BTreeSet;
+
+use crate::ast::{
+    BaseSet, Constraint, Domain, Expr, FuncKind, MAX_EXPR_DEPTH, MathConst, SymbolId, Unsupported,
+};
+
+use super::diff::{add, diff, is_zero, mul, spend};
+
+/// Differentiates `∫_{lo}^{hi} body d(dummy)` with respect to `var`.
+///
+/// Fails closed unless `body`, `lo`, `hi` are smooth real elementary expressions,
+/// `body` has no free `var` (when `dummy != var`), and every intrinsic domain guard
+/// of `body` involving `dummy` holds identically on `R`.
+pub(super) fn leibniz_rule(
+    body: &Expr,
+    dummy: &SymbolId,
+    lo: &Expr,
+    hi: &Expr,
+    var: &SymbolId,
+    depth: usize,
+    budget: &mut usize,
+) -> Result<Expr, Unsupported> {
+    if !is_smooth_leibniz_expr(body, 0)
+        || !is_smooth_leibniz_expr(lo, 0)
+        || !is_smooth_leibniz_expr(hi, 0)
+    {
+        return Err(Unsupported::OutOfScope("differentiation_not_supported"));
+    }
+    if dummy != var && body.free_symbols().contains(var) {
+        return Err(Unsupported::OutOfScope("differentiation_not_supported"));
+    }
+    let mut body_req = BTreeSet::new();
+    super::domain_check::collect_required(body, BaseSet::Real, &mut body_req);
+    let dummy_req: BTreeSet<_> = body_req
+        .into_iter()
+        .filter(|c| constraint_expr(c).free_symbols().contains(dummy))
+        .collect();
+    if super::domain_check_imply::covers_set(&Domain::real(), &dummy_req).is_err() {
+        return Err(Unsupported::OutOfScope("differentiation_not_supported"));
+    }
+    let d_hi = diff(hi, var, depth, budget)?;
+    let d_lo = diff(lo, var, depth, budget)?;
+    let mut terms = Vec::new();
+    if !is_zero(&d_hi) {
+        let f_hi = subst_bound(body, dummy, hi, hi.node_count(), hi.depth(), depth, budget)?;
+        terms.push(mul(vec![f_hi, d_hi]));
+    }
+    if !is_zero(&d_lo) {
+        let f_lo = subst_bound(body, dummy, lo, lo.node_count(), lo.depth(), depth, budget)?;
+        terms.push(mul(vec![Expr::int(-1), f_lo, d_lo]));
+    }
+    Ok(add(terms))
+}
+
+fn constraint_expr(c: &Constraint) -> &Expr {
+    match c {
+        Constraint::NonZero(e)
+        | Constraint::NonNegative(e)
+        | Constraint::Positive(e)
+        | Constraint::Negative(e)
+        | Constraint::Zero(e) => e,
+    }
+}
+
+fn subst_list(
+    items: &[Expr],
+    target: &SymbolId,
+    replacement: &Expr,
+    rep: (usize, usize),
+    depth: usize,
+    budget: &mut usize,
+) -> Result<Vec<Expr>, Unsupported> {
+    items
+        .iter()
+        .map(|i| subst_bound(i, target, replacement, rep.0, rep.1, depth, budget))
+        .collect()
+}
+
+fn subst_bound(
+    expr: &Expr,
+    target: &SymbolId,
+    replacement: &Expr,
+    rep_nodes: usize,
+    rep_depth: usize,
+    depth: usize,
+    budget: &mut usize,
+) -> Result<Expr, Unsupported> {
+    if depth > MAX_EXPR_DEPTH {
+        return Err(Unsupported::OutOfScope("diff_depth_budget"));
+    }
+    let next = depth + 1;
+    let rep = (rep_nodes, rep_depth);
+    match expr {
+        Expr::Symbol(s) if s == target => {
+            if depth.saturating_add(rep_depth) > MAX_EXPR_DEPTH {
+                return Err(Unsupported::OutOfScope("diff_depth_budget"));
+            }
+            spend(budget, rep_nodes.max(1))?;
+            Ok(replacement.clone())
+        }
+        Expr::Add(items) => {
+            spend(budget, 1)?;
+            Ok(Expr::add(subst_list(
+                items,
+                target,
+                replacement,
+                rep,
+                next,
+                budget,
+            )?))
+        }
+        Expr::Mul(items) => {
+            spend(budget, 1)?;
+            Ok(Expr::mul(subst_list(
+                items,
+                target,
+                replacement,
+                rep,
+                next,
+                budget,
+            )?))
+        }
+        Expr::Pow(b, e) => {
+            spend(budget, 1)?;
+            Ok(Expr::pow(
+                subst_bound(b, target, replacement, rep_nodes, rep_depth, next, budget)?,
+                subst_bound(e, target, replacement, rep_nodes, rep_depth, next, budget)?,
+            ))
+        }
+        Expr::Func(k, args) => {
+            spend(budget, 1)?;
+            Ok(Expr::func(
+                *k,
+                subst_list(args, target, replacement, rep, next, budget)?,
+            ))
+        }
+        other => {
+            spend(budget, 1)?;
+            Ok(other.clone())
+        }
+    }
+}
+
+fn is_smooth_leibniz_expr(expr: &Expr, depth: usize) -> bool {
+    if depth > MAX_EXPR_DEPTH {
+        return false;
+    }
+    let next = depth + 1;
+    match expr {
+        Expr::Int(_)
+        | Expr::Rat(_)
+        | Expr::Symbol(_)
+        | Expr::Const(MathConst::Pi | MathConst::E) => true,
+        Expr::Add(items) | Expr::Mul(items) => {
+            items.iter().all(|i| is_smooth_leibniz_expr(i, next))
+        }
+        Expr::Pow(b, e) => is_smooth_leibniz_expr(b, next) && is_smooth_leibniz_expr(e, next),
+        Expr::Func(kind, args) => {
+            matches!(
+                kind,
+                FuncKind::Sin
+                    | FuncKind::Cos
+                    | FuncKind::Tan
+                    | FuncKind::Cot
+                    | FuncKind::Sec
+                    | FuncKind::Csc
+                    | FuncKind::Asin
+                    | FuncKind::Acos
+                    | FuncKind::Atan
+                    | FuncKind::Acot
+                    | FuncKind::Asec
+                    | FuncKind::Acsc
+                    | FuncKind::Sinh
+                    | FuncKind::Cosh
+                    | FuncKind::Tanh
+                    | FuncKind::Coth
+                    | FuncKind::Sech
+                    | FuncKind::Csch
+                    | FuncKind::Asinh
+                    | FuncKind::Acosh
+                    | FuncKind::Atanh
+                    | FuncKind::Acoth
+                    | FuncKind::Asech
+                    | FuncKind::Acsch
+                    | FuncKind::Ln
+                    | FuncKind::Log10
+                    | FuncKind::Log
+                    | FuncKind::Sqrt
+                    | FuncKind::Root
+            ) && args.iter().all(|a| is_smooth_leibniz_expr(a, next))
+        }
+        _ => false,
+    }
+}

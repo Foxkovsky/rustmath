@@ -38,11 +38,13 @@ internal object AstCallBuilders {
         "gcd", "lcm", "mod", "prime_factor", "factor", "polydiv",
         "grad", "taylor", "maclaurin", "laplace", "ilaplace",
         "lu", "qr", "gram_schmidt", "nullspace", "colspace",
+        "dot", "cross",
         "floor", "ceil",
     )
 
     val MULTI_ARG_FUNCS = setOf(
         "gcd", "lcm", "mod", "polydiv", "grad", "taylor", "maclaurin", "laplace", "ilaplace",
+        "dot", "cross",
     )
 
     val KNOWN_FUNCS = PREFIX_FUNC_NAMES + RU_FUNC_ALIASES.keys + setOf(

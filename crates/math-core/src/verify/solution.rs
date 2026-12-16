@@ -32,9 +32,10 @@ pub fn verify(solution: &Solution) -> Report {
         super::ode_step_linear::missing_singular_failure(solution),
     ];
     cross_step_failures.extend(extra.into_iter().flatten());
+    let (closure_problem, closure_steps) = closure_slice(solution, &step_reports);
     if let Answer::Conditional { branches } = &solution.answer {
         let (reports, failures) = param_verify::verify_conditional(
-            &solution.problem,
+            closure_problem,
             &solution.target_vars,
             branches,
             &solution.domain,
@@ -51,7 +52,7 @@ pub fn verify(solution: &Solution) -> Report {
     if let Some(failure) = validate_targets(&solution.target_vars, &solution.problem) {
         cross_step_failures.push(failure);
     }
-    if let Some(failure) = implication_closure(&solution.problem, &solution.steps) {
+    if let Some(failure) = implication_closure(closure_problem, closure_steps) {
         cross_step_failures.push(failure);
     }
     if solution.confidence == Confidence::Proved && has_numeric(&step_reports, &branch_reports) {
@@ -97,13 +98,18 @@ pub(crate) fn verify_steps_at_depth(
 ) -> (Vec<StepReport>, Vec<VerifyFailure>) {
     let mut reports = Vec::with_capacity(steps.len());
     let mut prior_bindings = ctx.prior_bindings.clone();
+    let mut effective_problem = ctx.original_problem;
     for (index, step) in steps.iter().enumerate() {
         let step_ctx = VerificationContext {
+            original_problem: effective_problem,
             prior_bindings: prior_bindings.clone(),
             ..*ctx
         };
         let (report, produced) = verify_step_full(&step_ctx, step, index, depth);
         if report.passed() {
+            if index == 0 && is_det_rel_expansion(step, effective_problem) {
+                effective_problem = &step.after;
+            }
             for (sym, value) in produced {
                 prior_bindings.entry(sym).or_insert(value);
             }
@@ -133,6 +139,32 @@ pub(crate) fn verify_steps_at_depth(
     }
     (reports, failures)
 }
+fn closure_slice<'a>(
+    solution: &'a Solution,
+    step_reports: &[StepReport],
+) -> (&'a Expr, &'a [Step]) {
+    match solution.steps.first() {
+        Some(first)
+            if is_det_rel_expansion(first, &solution.problem)
+                && step_reports.first().is_some_and(StepReport::passed) =>
+        {
+            (&first.after, &solution.steps[1..])
+        }
+        _ => (&solution.problem, solution.steps.as_slice()),
+    }
+}
+
+fn is_det_rel_expansion(step: &Step, problem: &Expr) -> bool {
+    matches!(
+        step.obligation,
+        Obligation::MatrixCheck {
+            kind: crate::ast::MatrixCheckKind::Determinant
+        }
+    ) && matches!(step.before, Expr::Rel(..))
+        && matches!(step.after, Expr::Rel(..))
+        && step.before == *problem
+}
+
 fn complex_system_eq(a: &Expr, b: &Expr) -> bool {
     let (Expr::System(xs), Expr::System(ys)) = (a, b) else {
         return false;

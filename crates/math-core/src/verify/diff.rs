@@ -50,7 +50,7 @@ fn check_budget(expr: &Expr) -> Result<(), Unsupported> {
     Ok(())
 }
 
-fn spend(budget: &mut usize, cost: usize) -> Result<(), Unsupported> {
+pub(super) fn spend(budget: &mut usize, cost: usize) -> Result<(), Unsupported> {
     if *budget < cost {
         return Err(Unsupported::OutOfScope("expr_node_budget_exceeded"));
     }
@@ -58,7 +58,7 @@ fn spend(budget: &mut usize, cost: usize) -> Result<(), Unsupported> {
     Ok(())
 }
 
-fn diff(
+pub(super) fn diff(
     expr: &Expr,
     var: &SymbolId,
     depth: usize,
@@ -85,6 +85,11 @@ fn diff(
         Expr::Mul(items) => product_rule(items, var, next, budget),
         Expr::Pow(base, exponent) => power_rule(base, exponent, var, next, budget),
         Expr::Func(kind, args) => function_rule(*kind, args, var, next, budget),
+        Expr::Integral {
+            body,
+            var: Some(dummy),
+            bounds: Some((lo, hi)),
+        } => super::diff_leibniz::leibniz_rule(body, dummy, lo, hi, var, next, budget),
         Expr::Opaque(_)
         | Expr::Rel(_, _, _)
         | Expr::System(_)
@@ -273,14 +278,14 @@ fn zero() -> Expr {
 pub(super) fn one() -> Expr {
     Expr::int(1)
 }
-fn is_zero(expr: &Expr) -> bool {
+pub(super) fn is_zero(expr: &Expr) -> bool {
     matches!(expr, Expr::Int(v) if v.is_zero()) || matches!(expr, Expr::Rat(v) if v.is_zero())
 }
 fn is_one(expr: &Expr) -> bool {
     matches!(expr, Expr::Int(v) if v.is_one()) || matches!(expr, Expr::Rat(v) if v.is_one())
 }
 
-fn add(items: Vec<Expr>) -> Expr {
+pub(super) fn add(items: Vec<Expr>) -> Expr {
     let mut kept: Vec<Expr> = items.into_iter().filter(|item| !is_zero(item)).collect();
     match kept.len() {
         0 => zero(),
