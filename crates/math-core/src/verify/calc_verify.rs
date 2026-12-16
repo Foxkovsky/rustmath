@@ -81,7 +81,7 @@ fn limit(ctx: &Ctx<'_>, step: &Step) -> Option<Confidence> {
         _ => Answer::Expr(step.after.clone()),
     };
     if let Answer::Expr(value) = &claimed
-        && symbolic_limit(&parts, value)
+        && symbolic_limit(ctx, &parts, value)
     {
         return Some(Confidence::Proved);
     }
@@ -100,46 +100,35 @@ fn limit(ctx: &Ctx<'_>, step: &Step) -> Option<Confidence> {
         .then_some(Confidence::Numeric)
 }
 
-fn symbolic_limit(parts: &LimitParts, claimed: &Expr) -> bool {
-    if contains_sign(&parts.body) {
+fn symbolic_limit(ctx: &Ctx<'_>, parts: &LimitParts, claimed: &Expr) -> bool {
+    if contains_sign(&parts.body)
+        || limit_radical_outside_domain(&parts.body, &parts.var, &parts.point, parts.dir)
+    {
         return false;
     }
     let substituted = domain_check::substitute_expr(&parts.body, &parts.var, &parts.point);
-    if !limit_radical_outside_domain(&parts.body, &parts.var, &parts.point, parts.dir)
-        && numeric_value(&substituted).is_some()
-        && trig_equiv::equivalent(&substituted, claimed)
-    {
+    if numeric_value(&substituted).is_some() && trig_equiv::equivalent(&substituted, claimed) {
         return true;
     }
     if parts.point.is_pos_infinity() || parts.point.is_neg_infinity() {
-        return rational_limit(&parts.body, &parts.var)
-            .is_some_and(|v| trig_equiv::equivalent(&v, claimed))
-            || super::limit_infinity::value_matches(
-                &parts.body,
-                &parts.var,
-                &parts.point,
-                claimed,
-            )
-            || super::limit_infinity::radical_conjugate_matches(
-                &parts.body,
-                &parts.var,
-                &parts.point,
-                claimed,
-            )
-            || super::limit_infinity::lhopital_at_infinity(
-                &parts.body,
-                &parts.var,
-                &parts.point,
-                claimed,
-            )
-            || super::limit_taylor::laurent_limit_matches(
-                &parts.body,
-                &parts.var,
-                &parts.point,
-                claimed,
-            );
+        let (b, v, p, d) = (&parts.body, &parts.var, &parts.point, ctx.active_domain);
+        return rational_limit(b, v).is_some_and(|val| trig_equiv::equivalent(&val, claimed))
+            || super::limit_infinity::value_matches(b, v, p, claimed)
+            || super::limit_infinity::radical_conjugate_matches(b, v, p, claimed)
+            || super::limit_infinity::lhopital_at_infinity(b, v, p, claimed)
+            || super::limit_taylor::laurent_limit_matches(b, v, p, claimed)
+            || super::limit_asym_dom::dominant_radical_or_exp_limit(b, v, p, claimed, d)
+            || super::limit_squeeze::certified_squeeze_zero(b, v, p, claimed, d);
     }
     lhopital(&parts.body, &parts.var, &parts.point, claimed, 0)
+        || super::limit_param::symbolic_lhopital(
+            ctx,
+            &parts.body,
+            &parts.var,
+            &parts.point,
+            parts.dir,
+            claimed,
+        )
         || super::limit_taylor::laurent_limit_matches(
             &parts.body,
             &parts.var,

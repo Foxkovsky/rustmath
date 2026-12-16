@@ -67,7 +67,11 @@ pub(crate) fn solve(
         return limits_helpers::solve_abs_limit(current, &data, evaluate);
     }
     let Some(value) = evaluate(name, &data)? else {
-        return Ok(None);
+        return match name {
+            "limit_algebraic" => super::limits_nested_rad::solve_infinity_ext(current, &data),
+            "limit_lhopital" => super::limits_param::solve_param_lhopital(current, &data),
+            _ => Ok(None),
+        };
     };
     Ok(Some(super::m3_limit_steps::build(
         name, current, &data, value,
@@ -257,15 +261,17 @@ fn is_defined_real_const(expr: &Expr) -> bool {
 
 fn algebraic(data: &LimitData) -> Result<Option<LimitValue>, Unsupported> {
     if data.point.is_pos_infinity() || data.point.is_neg_infinity() {
-        let rational = rational::extract_rational(&data.body, &data.var)?.is_some();
-        if !rational && !has_radical(&data.body) {
+        let positive = data.point.is_pos_infinity();
+        let form = rational::extract_rational(&data.body, &data.var)?;
+        if form.is_none() && !has_radical(&data.body) {
             return Ok(None);
         }
-        return Ok(limits_asym::infinity_limit(
-            &data.body,
-            &data.var,
-            data.point.is_pos_infinity(),
-        ));
+        if let Some(val) = limits_asym::infinity_limit(&data.body, &data.var, positive) {
+            return Ok(Some(val));
+        }
+        return Ok(form
+            .as_ref()
+            .and_then(|f| super::limits_nested_rad::rational_infinity_limit(f, positive)));
     }
     let Some(x0) = point_rat(&data.point) else {
         return Ok(None);

@@ -127,11 +127,28 @@ fn infinity_rewrite(
         ));
         return Ok(());
     }
-    let Some((numer, denom)) = divide_by_power(&data.body, &data.var)? else {
+    let mut base_body = data.body.clone();
+    let mut visible = shown.clone();
+    if limits_asym::infinity_limit(&data.body, &data.var, data.point.is_pos_infinity()).is_none()
+        && let Some(form) = rational::extract_rational(&data.body, &data.var)?
+    {
+        let reduced = rational::rational_to_expr(&form, &data.var);
+        if !same_visible(&reduced, &visible) {
+            transforms.push(transform(
+                limit_expr(reduced.clone(), data),
+                LimitStepKind::Algebraic,
+                "limit_algebraic",
+                None,
+            ));
+            visible = reduced.clone();
+        }
+        base_body = reduced;
+    }
+    let Some((numer, denom)) = divide_by_power(&base_body, &data.var)? else {
         return Ok(());
     };
     let rewritten = ratio(numer, denom);
-    if same_visible(&rewritten, shown) {
+    if same_visible(&rewritten, &visible) {
         return Ok(());
     }
     transforms.push(transform(

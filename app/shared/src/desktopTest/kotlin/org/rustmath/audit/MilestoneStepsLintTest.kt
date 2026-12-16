@@ -181,6 +181,29 @@ class MilestoneStepsLintTest {
         }
     }
 
+    @Test
+    fun epic4LimitsHaveCleanMultiStepEnAndRuTraces() {
+        for (input in listOf(
+            "{lim({n},{\\infty},{frac({(n+2)^3-(n-2)^3},{95n^3+39n})})}",
+            "{lim({x},{\\infty},{frac({x^3},{2x^2-1})-frac({x^2},{2x+1})})}",
+            "{lim({h},{0},{frac({(x+h)^3-x^3},{h})})}",
+            "{lim({x},{a},{frac({x^2-(a+1)x+a},{x^3-a^3})})}",
+            "{lim({x},{1},{frac({x^m-1},{x^n-1})})}",
+            "{lim({x},{0},{frac({cos({α x})-cos({β x})},{x^2})})}",
+            "{lim({x},{1},{frac({a^x-a},{x-1})})}",
+            "{lim({x},{+\\infty},{root2({x+root2({x+root2({x})})})-root2({x})})}",
+            "{lim({x},{0},{frac({root2({2+x})-root2({2-x})},{root({3},{2+x})-root({3},{2-x})})})}",
+            "{lim({x},{\\infty},{x^(frac({3},{2}))*(root2({x^3+2})-root2({x^3-2}))})}",
+            "{lim({x},{+\\infty},{frac({root2({2x})},{root2({3x+root2({3x+root2({3x})})})})})}",
+            "{lim({x},{frac({\\pi},{4})},{frac({root2({2})-2 cos({x})},{\\pi-4x})})}",
+            "{lim({x},{frac({\\pi},{2})},{(frac({\\pi},{2})-x)*tan({x})})}",
+            "{lim({n},{\\infty},{frac({2^n+3^n},{2^n-3^n})})}",
+            "{lim({n},{\\infty},{frac({root({3},{n^2}) sin({n^2})},{n-1})})}",
+        )) {
+            assertCleanSolve(input, minSteps = 2)
+        }
+    }
+
     private companion object {
         val DEFAULT_FORBIDDEN = setOf(
             "LINT_SHALLOW_BLACKBOX",
