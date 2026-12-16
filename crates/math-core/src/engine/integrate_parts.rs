@@ -246,7 +246,10 @@ fn is_exponential(expr: &Expr, var: &SymbolId) -> bool {
     }
 }
 pub(crate) fn cyclic(expr: &Expr, var: &SymbolId) -> Result<Option<Expr>, Unsupported> {
-    integrate_trig::cyclic(expr, var)
+    if let Some(value) = integrate_trig::cyclic(expr, var)? {
+        return Ok(Some(value));
+    }
+    super::integrate_cyclic::integrate(expr, var)
 }
 /// Merges integer powers of identical bases so `x^2 * x^(-1)` becomes `x`.
 pub(crate) fn merge_powers(expr: &Expr) -> Result<Expr, Unsupported> {
@@ -286,25 +289,7 @@ impl Accum {
                 self.scale(&Rat::from_int(value.clone()))?;
             }
             Expr::Rat(value) => self.scale(value)?,
-            Expr::Pow(base, exponent) => match exponent.as_ref() {
-                Expr::Int(value) if as_rat(base).is_some() => {
-                    let Some(power) = value.to_i64().and_then(|raw| i32::try_from(raw).ok()) else {
-                        self.others.push(item.clone());
-                        return Ok(());
-                    };
-                    let factor = as_rat(base)
-                        .ok_or(Unsupported::OutOfScope("expression_budget_exceeded"))?
-                        .checked_pow(power)
-                        .map_err(num)?;
-                    self.scale(&factor)?;
-                }
-                other if as_rat(other).is_some() && as_rat(base).is_none() => {
-                    let delta = as_rat(other)
-                        .ok_or(Unsupported::OutOfScope("expression_budget_exceeded"))?;
-                    self.power(base.as_ref().clone(), &delta)?;
-                }
-                _ => self.others.push(item.clone()),
-            },
+            Expr::Pow(base, exponent) => self.add_pow(item, base, exponent)?,
             Expr::Func(FuncKind::Sqrt, args) if args.len() == 1 && as_rat(&args[0]).is_none() => {
                 let half = Rat::new(crate::num::Int::from_i64(1), crate::num::Int::from_i64(2))
                     .map_err(num)?;
@@ -326,6 +311,38 @@ impl Accum {
             }
             Expr::Symbol(_) | Expr::Func(_, _) | Expr::Const(_) => {
                 self.power(item.clone(), &Rat::one())?;
+            }
+            _ => self.others.push(item.clone()),
+        }
+        Ok(())
+    }
+    fn add_pow(&mut self, item: &Expr, base: &Expr, exponent: &Expr) -> Result<(), Unsupported> {
+        match exponent {
+            Expr::Int(value) if as_rat(base).is_some() => {
+                let Some(power) = value.to_i64().and_then(|raw| i32::try_from(raw).ok()) else {
+                    self.others.push(item.clone());
+                    return Ok(());
+                };
+                let factor = as_rat(base)
+                    .ok_or(Unsupported::OutOfScope("expression_budget_exceeded"))?
+                    .checked_pow(power)
+                    .map_err(num)?;
+                self.scale(&factor)?;
+            }
+            other if as_rat(other).is_some() && as_rat(base).is_none() => {
+                let delta =
+                    as_rat(other).ok_or(Unsupported::OutOfScope("expression_budget_exceeded"))?;
+                if let Expr::Func(FuncKind::Sqrt, args) = base
+                    && args.len() == 1
+                    && !matches!(&args[0], Expr::Symbol(_))
+                    && as_rat(&args[0]).is_none()
+                {
+                    let half = Rat::new(crate::num::Int::from_i64(1), crate::num::Int::from_i64(2))
+                        .map_err(num)?;
+                    self.power(args[0].clone(), &delta.checked_mul(&half).map_err(num)?)?;
+                } else {
+                    self.power(base.clone(), &delta)?;
+                }
             }
             _ => self.others.push(item.clone()),
         }

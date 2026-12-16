@@ -161,6 +161,26 @@ class MilestoneStepsLintTest {
         )
     }
 
+    @Test
+    fun epic3AdvancedIntegralsHaveCleanMultiStepEnAndRuTraces() {
+        for (input in listOf(
+            "{integral({\\e^(a*x)*cos({b*x})},{x})}",
+            "{integral({cos({ln({x})})},{x})}",
+            "{integral({\\e^(root({3},{x}))},{x})}",
+            "{integral({frac({x},{root({3},{x+1})})},{x})}",
+            "{integral({(sinh({x}))^3},{x})}",
+            "{integral({(sinh({x}))^2*(cosh({x}))^2},{x})}",
+            "{integral({(tanh({x}))^3},{x})}",
+            "{integral({frac({asin({root2({x})})},{root2({1-x})})},{x})}",
+            "{integral({root2({x^2+a})},{x})}",
+            "{integral({frac({x^2},{root2({a^2-x^2})})},{x})}",
+            "{frac({1},{2})*integral_def({0},{2},{x^2},{x})}",
+            "{2*integral_def({0},{1},{x},{x})+3*integral_def({0},{2},{x^2},{x})}",
+        )) {
+            assertCleanSolve(input, minSteps = 2)
+        }
+    }
+
     private companion object {
         val DEFAULT_FORBIDDEN = setOf(
             "LINT_SHALLOW_BLACKBOX",

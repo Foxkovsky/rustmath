@@ -64,6 +64,16 @@ pub(super) fn classify(input: &Expr, opts: &Opts) -> Result<Option<Classificatio
         let problem = Expr::deriv(input.clone(), Some(var.clone()), order);
         return Ok(Some(derivative(problem, var, order)));
     }
+    if super::definite_embed::is_embedded_definite(input) {
+        let var =
+            super::definite_embed::first_embedded_var(input).unwrap_or_else(|| SymbolId::new("x"));
+        return Ok(Some(Classification {
+            problem: input.clone(),
+            kind: ProblemKind::DefiniteIntegral { var },
+            target: None,
+            target_vars: Vec::new(),
+        }));
+    }
     if contains_calculus(input) {
         return Err(Unsupported::OutOfScope("calculus_pending_m3"));
     }

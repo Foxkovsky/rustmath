@@ -4,11 +4,11 @@
 
 use std::collections::BTreeMap;
 
-use crate::ast::{Expr, FuncKind, SymbolId};
-use crate::num::Rat;
+use crate::ast::{Domain, Expr, FuncKind, MathConst, SymbolId};
+use crate::num::{Int, Rat};
 use crate::poly::multivar::{Monomial, MultiPoly};
 
-use super::calc_deriv_equiv::{exact_int, exact_odd_degree};
+use super::calc_deriv_equiv::{exact_int, exact_odd_degree, nonzero_under};
 use super::exact_eval;
 
 const MAX_DEPTH: usize = 48;
@@ -231,4 +231,141 @@ fn reduce_odd_roots_pass(
         }
     }
     Some((next_num, step_den, changed))
+}
+
+/// Exact real identity (guarded by `c != 0` in `domain`):
+/// - `(u + v / c^2)^(1/2)  = sqrt(u*c^2 + v) / |c|`
+/// - `(u + v / c^2)^(-1/2) = |c| * (u*c^2 + v)^(-1/2)`.
+pub(super) fn sqrt_pull_sq_denom(
+    rad: &Expr,
+    reciprocal: bool,
+    domain: Option<&Domain>,
+) -> Option<Expr> {
+    let dom = domain?;
+    let Expr::Add(terms) = rad else {
+        return None;
+    };
+    let denom_base = terms.iter().find_map(find_neg_square_factor)?;
+    if exact_int(&denom_base) == Some(0) || !nonzero_under(dom, &denom_base) {
+        return None;
+    }
+    let sq = Expr::pow(denom_base.clone(), Expr::int(2));
+    let scaled: Vec<Expr> = terms
+        .iter()
+        .map(|t| cancel_sq_denom(t, &denom_base, &sq))
+        .collect();
+    let num = Expr::add(scaled);
+    let abs_c = Expr::func(FuncKind::Abs, vec![denom_base]);
+    Some(if reciprocal {
+        Expr::mul(vec![
+            abs_c,
+            Expr::pow(Expr::func(FuncKind::Sqrt, vec![num]), Expr::int(-1)),
+        ])
+    } else {
+        Expr::mul(vec![
+            Expr::func(FuncKind::Sqrt, vec![num]),
+            Expr::pow(abs_c, Expr::int(-1)),
+        ])
+    })
+}
+
+fn find_neg_square_factor(term: &Expr) -> Option<Expr> {
+    let factors = match term {
+        Expr::Mul(items) => items.as_slice(),
+        other => std::slice::from_ref(other),
+    };
+    for f in factors {
+        if let Expr::Pow(b, e) = f
+            && exact_int(e) == Some(-2)
+        {
+            return Some((**b).clone());
+        }
+    }
+    None
+}
+
+fn cancel_sq_denom(term: &Expr, base: &Expr, sq: &Expr) -> Expr {
+    let factors = match term {
+        Expr::Mul(items) => items.as_slice(),
+        other => std::slice::from_ref(other),
+    };
+    let mut removed = false;
+    let mut out = Vec::new();
+    for f in factors {
+        if !removed
+            && let Expr::Pow(b, e) = f
+            && b.as_ref() == base
+            && exact_int(e) == Some(-2)
+        {
+            removed = true;
+            continue;
+        }
+        out.push(f.clone());
+    }
+    if removed {
+        return match out.len() {
+            0 => Expr::int(1),
+            1 => out.remove(0),
+            _ => Expr::mul(out),
+        };
+    }
+    Expr::mul(vec![sq.clone(), term.clone()])
+}
+
+/// Exact unconditional phase-shift identities `sin(u ± pi/2) = ±cos(u)` and
+/// `cos(u ± pi/2) = ∓sin(u)` over `R`.
+pub(super) fn phase_shift_half_pi(kind: FuncKind, arg: &Expr) -> Option<Expr> {
+    let Expr::Add(terms) = arg else {
+        return None;
+    };
+    let half = Rat::new(Int::from_i64(1), Int::from_i64(2)).ok()?;
+    let neg_half = Rat::new(Int::from_i64(-1), Int::from_i64(2)).ok()?;
+    let idx = terms
+        .iter()
+        .position(|t| pi_coeff(t).is_some_and(|r| r == half || r == neg_half))?;
+    let plus = pi_coeff(&terms[idx])?.is_positive();
+    let mut rest: Vec<Expr> = terms
+        .iter()
+        .enumerate()
+        .filter(|&(i, _)| i != idx)
+        .map(|(_, e)| e.clone())
+        .collect();
+    let u = match rest.len() {
+        0 => return None,
+        1 => rest.remove(0),
+        _ => Expr::add(rest),
+    };
+    let (co, neg) = match (kind, plus) {
+        (FuncKind::Sin, true) => (FuncKind::Cos, false),
+        (FuncKind::Sin, false) => (FuncKind::Cos, true),
+        (FuncKind::Cos, true) => (FuncKind::Sin, true),
+        (FuncKind::Cos, false) => (FuncKind::Sin, false),
+        _ => return None,
+    };
+    let res = Expr::func(co, vec![u]);
+    Some(if neg {
+        Expr::mul(vec![Expr::int(-1), res])
+    } else {
+        res
+    })
+}
+
+fn pi_coeff(expr: &Expr) -> Option<Rat> {
+    if matches!(expr, Expr::Const(MathConst::Pi)) {
+        return Some(Rat::one());
+    }
+    let Expr::Mul(items) = expr else {
+        return None;
+    };
+    let mut coeff = Rat::one();
+    let mut saw_pi = false;
+    for item in items {
+        if matches!(item, Expr::Const(MathConst::Pi)) && !saw_pi {
+            saw_pi = true;
+        } else {
+            let r = exact_eval::constant_rational(item)?;
+            coeff = coeff.checked_mul(&r).ok()?;
+        }
+    }
+    saw_pi.then_some(coeff)
 }

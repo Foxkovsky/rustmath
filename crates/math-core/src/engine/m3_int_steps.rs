@@ -81,11 +81,24 @@ fn finish(
             substeps: Vec::new(),
         });
     }
+    let mut guards = structural_guards(method, body, &answer, var);
+    let body_syms = body.free_symbols();
+    for item in &steps {
+        let mut step_guards = Vec::new();
+        super::deriv::structural_guards(&item.after, &mut step_guards);
+        guards.extend(step_guards.into_iter().filter(|g| match g {
+            Constraint::NonZero(e)
+            | Constraint::NonNegative(e)
+            | Constraint::Positive(e)
+            | Constraint::Negative(e)
+            | Constraint::Zero(e) => e.free_symbols().is_subset(&body_syms),
+        }));
+    }
     let step = steps.remove(0);
     KernelOutcome {
         step,
-        answer: Some(answer.clone()),
-        guards: structural_guards(method, body, &answer, var),
+        answer: Some(answer),
+        guards,
         extra_steps: steps.into_iter().map(|item| (None, item)).collect(),
     }
 }
@@ -99,6 +112,7 @@ fn structural_guards(
 ) -> Vec<Constraint> {
     let mut guards = Vec::new();
     super::deriv::structural_guards(body, &mut guards);
+    super::m2_domain::collect_pow_guards(body, &mut guards);
     if method == MethodId::IntegralSubstitution {
         collect_trig_pole_guards(body, &mut guards);
         if let Ok(prepared) = super::integrate_usub::prepare_body(body, var)
@@ -122,6 +136,7 @@ fn structural_guards(
     let Answer::Antiderivative { expr, .. } = answer else {
         return guards;
     };
+    super::m2_domain::collect_pow_guards(expr, &mut guards);
     let Ok((derivative, deriv_guards)) = super::deriv_rules::differentiate(expr, var) else {
         return guards;
     };
@@ -264,7 +279,11 @@ pub(crate) fn parts_trace(body: &Expr, var: &SymbolId) -> Result<Option<PartsTra
         }));
     }
     if integrate_parts::cyclic(&merged, var)?.is_some() {
-        let Some(expansion) = parts_expansion(&merged, var)? else {
+        let expansion = match super::integrate_cyclic::cyclic_expansion(&merged, var)? {
+            Some(exp) => Some(exp),
+            None => parts_expansion(&merged, var)?,
+        };
+        let Some(expansion) = expansion else {
             return Ok(None);
         };
         return Ok(Some(PartsTrace {

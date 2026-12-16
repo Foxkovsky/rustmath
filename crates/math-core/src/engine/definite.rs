@@ -179,6 +179,9 @@ pub(crate) fn proper_step(
     current: &Expr,
     target: Option<&SymbolId>,
 ) -> Result<Option<KernelOutcome>, Unsupported> {
+    if super::definite_embed::is_embedded_definite(current) {
+        return super::definite_embed::solve_embedded(current);
+    }
     let reduced = reduce_iterated(current, target)?;
     let node = reduced.as_ref().unwrap_or(current);
     let Some((body, var, lower, upper)) = parts(node, target) else {
