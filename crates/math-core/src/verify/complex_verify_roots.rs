@@ -108,30 +108,59 @@ fn verify_one_polar_root(expr: &Expr, n: i64, target: &Complex, target_r_sq: &Ra
 }
 
 /// Identifies the exact angle `k/12` in `[0, 2)` when `w` lies on a `pi/12` ray.
-fn rect_grid_angle(w: &Complex) -> Option<Rat> {
+///
+/// Matches `w^2 = |w|^2 * (cos(k*pi/6) + i*sin(k*pi/6))` (where `cos/sin(k*pi/6)`
+/// are always single `QuadSurd`s) and disambiguates `k` vs `k + 12` by exact signs.
+pub(super) fn rect_grid_angle(w: &Complex) -> Option<Rat> {
     let r_sq = norm_sq(w)?;
-    let r_surd = QuadSurd::from_sqrt_rat(&r_sq).ok()?;
-    for k in 0..24i64 {
-        let angle = Rat::new(Int::from_i64(k), Int::from_i64(12)).ok()?;
-        let expr = pi_mul_expr(&angle);
+    if !r_sq.is_positive() {
+        return None;
+    }
+    let w_sq = w.mul(w)?;
+    let r_sq_surd = QuadSurd::from_rat(&r_sq);
+    let re_sign = w.re.sign_real().ok()?;
+    let im_sign = w.im.sign_real().ok()?;
+    for k in 0..12i64 {
+        let double_angle = Rat::new(Int::from_i64(k), Int::from_i64(6)).ok()?;
+        let expr = pi_mul_expr(&double_angle);
         let (Some(c), Some(s)) = (
             trig_value(FuncKind::Cos, &expr),
             trig_value(FuncKind::Sin, &expr),
         ) else {
             continue;
         };
-        if r_surd.checked_mul(&c).ok().as_ref() == Some(&w.re)
-            && r_surd.checked_mul(&s).ok().as_ref() == Some(&w.im)
+        if r_sq_surd.checked_mul(&c).ok().as_ref() == Some(&w_sq.re)
+            && r_sq_surd.checked_mul(&s).ok().as_ref() == Some(&w_sq.im)
         {
-            return Some(angle);
+            let idx = disambiguate_half_angle(k, re_sign, im_sign)?;
+            return Rat::new(Int::from_i64(idx), Int::from_i64(12)).ok();
         }
     }
     None
 }
 
+fn disambiguate_half_angle(
+    k: i64,
+    re_sign: core::cmp::Ordering,
+    im_sign: core::cmp::Ordering,
+) -> Option<i64> {
+    use core::cmp::Ordering::{Equal, Greater, Less};
+    match k {
+        0 if re_sign == Greater && im_sign == Equal => Some(0),
+        0 if re_sign == Less && im_sign == Equal => Some(12),
+        1..=5 if re_sign == Greater && im_sign == Greater => Some(k),
+        1..=5 if re_sign == Less && im_sign == Less => Some(k + 12),
+        6 if re_sign == Equal && im_sign == Greater => Some(6),
+        6 if re_sign == Equal && im_sign == Less => Some(18),
+        7..=11 if re_sign == Less && im_sign == Greater => Some(k),
+        7..=11 if re_sign == Greater && im_sign == Less => Some(k + 12),
+        _ => None,
+    }
+}
+
 /// Extracts `(modulus_expr, theta / pi)` from `m * (cos(theta) + i * sin(theta))`
 /// or `cos(theta) + i * sin(theta)`.
-fn extract_polar_or_rect(expr: &Expr) -> Option<(Expr, Rat)> {
+pub(super) fn extract_polar_or_rect(expr: &Expr) -> Option<(Expr, Rat)> {
     if let Some(angle) = extract_cis_angle(expr) {
         return Some((Expr::int(1), angle));
     }
@@ -193,7 +222,7 @@ fn extract_cis_angle(expr: &Expr) -> Option<Rat> {
 }
 
 /// Verifies `m > 0` and `(m^n)^2 == target_r_sq` exactly.
-fn modulus_pow_matches(mod_expr: &Expr, n: i64, target_r_sq: &Rat) -> bool {
+pub(super) fn modulus_pow_matches(mod_expr: &Expr, n: i64, target_r_sq: &Rat) -> bool {
     if let Some(m_surd) = real_value(mod_expr) {
         if m_surd.sign_real().ok() != Some(core::cmp::Ordering::Greater) {
             return false;
@@ -233,7 +262,7 @@ fn modulus_pow_matches(mod_expr: &Expr, n: i64, target_r_sq: &Rat) -> bool {
     false
 }
 
-fn norm_sq(z: &Complex) -> Option<Rat> {
+pub(super) fn norm_sq(z: &Complex) -> Option<Rat> {
     let r2 = z.re.checked_mul(&z.re).ok()?;
     let i2 = z.im.checked_mul(&z.im).ok()?;
     let sum = r2.checked_add(&i2).ok()?;
@@ -297,7 +326,7 @@ fn pi_coeff(expr: &Expr) -> Option<Rat> {
     saw_pi.then_some(coeff)
 }
 
-fn pi_mul_expr(r: &Rat) -> Expr {
+pub(super) fn pi_mul_expr(r: &Rat) -> Expr {
     if r.is_zero() {
         Expr::int(0)
     } else if r.is_one() {
@@ -312,7 +341,7 @@ fn pi_mul_expr(r: &Rat) -> Expr {
     }
 }
 
-fn reduce_mod_two(r: &Rat) -> Result<Rat, ()> {
+pub(super) fn reduce_mod_two(r: &Rat) -> Result<Rat, ()> {
     let period = r.denom().checked_mul(&Int::from_i64(2)).map_err(|_| ())?;
     let rem = r.numer().checked_rem_euclid(&period).map_err(|_| ())?;
     Rat::new(rem, r.denom()).map_err(|_| ())

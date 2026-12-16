@@ -223,17 +223,17 @@ fn extraction_inverse(
 }
 
 fn unwrap_matrix_operand(expr: &Expr) -> Option<Matrix> {
-    match expr {
-        Expr::Matrix(rows) => validate(rows).ok(),
+    let mat = match expr {
+        Expr::Matrix(rows) => validate(rows).ok()?,
         Expr::Pow(base, exp) if eval::eval_diff_is_zero(exp, &Expr::int(-1)) => {
-            if let Expr::Matrix(rows) = base.as_ref() {
-                validate(rows).ok()
-            } else {
-                None
-            }
+            let Expr::Matrix(rows) = base.as_ref() else {
+                return None;
+            };
+            validate(rows).ok()?
         }
-        _ => None,
-    }
+        _ => return None,
+    };
+    (!mat.is_empty() && mat.iter().all(|row| row.len() == mat.len())).then_some(mat)
 }
 
 fn original_inverse_matrix(ctx: &VerificationContext<'_>) -> Option<Matrix> {

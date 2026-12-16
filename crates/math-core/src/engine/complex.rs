@@ -17,29 +17,36 @@ const MAX_DEPTH: usize = 64;
 const MAX_POWER: i64 = 256;
 
 /// Exact complex value with quadratic-surd real and imaginary parts.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct CVal {
     pub(crate) re: QuadSurd,
     pub(crate) im: QuadSurd,
 }
 
 impl CVal {
-    fn new(re: QuadSurd, im: QuadSurd) -> Self {
+    pub(crate) fn new(re: QuadSurd, im: QuadSurd) -> Self {
         Self { re, im }
     }
 
-    fn real(value: QuadSurd) -> Self {
+    pub(crate) fn real(value: QuadSurd) -> Self {
         Self::new(value.clone(), zero())
     }
 
-    fn add(&self, other: &Self) -> Result<Self, Unsupported> {
+    pub(crate) fn add(&self, other: &Self) -> Result<Self, Unsupported> {
         Ok(Self::new(
             self.re.checked_add(&other.re)?,
             self.im.checked_add(&other.im)?,
         ))
     }
 
-    fn mul(&self, other: &Self) -> Result<Self, Unsupported> {
+    pub(crate) fn sub(&self, other: &Self) -> Result<Self, Unsupported> {
+        Ok(Self::new(
+            self.re.checked_sub(&other.re)?,
+            self.im.checked_sub(&other.im)?,
+        ))
+    }
+
+    pub(crate) fn mul(&self, other: &Self) -> Result<Self, Unsupported> {
         let ac = self.re.checked_mul(&other.re)?;
         let bd = self.im.checked_mul(&other.im)?;
         let ad = self.re.checked_mul(&other.im)?;
@@ -47,7 +54,7 @@ impl CVal {
         Ok(Self::new(ac.checked_sub(&bd)?, ad.checked_add(&bc)?))
     }
 
-    fn inverse(&self) -> Result<Self, Unsupported> {
+    pub(crate) fn inverse(&self) -> Result<Self, Unsupported> {
         let norm = norm_surd(self)?;
         if norm.is_zero() {
             return Err(Unsupported::OutOfScope("division_by_zero"));
@@ -207,9 +214,19 @@ fn func_eval(kind: FuncKind, args: &[Expr], depth: usize) -> Result<CVal, Unsupp
 }
 
 fn as_i64(expr: &Expr) -> Option<i64> {
+    as_i64_depth(expr, 0)
+}
+
+fn as_i64_depth(expr: &Expr, depth: usize) -> Option<i64> {
+    if depth > MAX_DEPTH {
+        return None;
+    }
     match expr {
         Expr::Int(value) => value.to_i64(),
         Expr::Rat(value) if value.is_integer() => value.numer().to_i64(),
+        Expr::Mul(items) => items.iter().try_fold(1i64, |acc, item| {
+            acc.checked_mul(as_i64_depth(item, depth + 1)?)
+        }),
         _ => None,
     }
 }

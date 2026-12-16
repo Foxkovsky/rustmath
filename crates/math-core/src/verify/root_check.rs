@@ -96,14 +96,17 @@ pub(super) fn complex_root_isolation(
     roots: &[Root],
     degree: u8,
 ) -> Option<VerifyFailure> {
-    if let Some(failure) = check_roots(ctx, var, roots) {
-        return Some(failure);
+    match check_roots(ctx, var, roots) {
+        None => {
+            let total: u32 = roots.iter().map(|root| u32::from(root.multiplicity)).sum();
+            if total == u32::from(degree) && check_complex_completeness(ctx, var, roots).is_none() {
+                return None;
+            }
+        }
+        Some(failure @ VerifyFailure::MissingDomainGuard(_)) => return Some(failure),
+        Some(_) => {}
     }
-    let total: u32 = roots.iter().map(|root| u32::from(root.multiplicity)).sum();
-    if total != u32::from(degree) {
-        return Some(VerifyFailure::VietaMismatch);
-    }
-    check_complex_completeness(ctx, var, roots)
+    super::complex_eq_verify::check_complex_eq_isolation(ctx, var, roots, degree)
 }
 
 /// Verifies distinctness, positive multiplicities, derivative vanishing `P^(k)(r)=0`

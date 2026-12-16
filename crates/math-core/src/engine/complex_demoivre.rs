@@ -42,7 +42,19 @@ pub(crate) fn is_complex_nth_root(expr: &Expr) -> bool {
     false
 }
 
-/// Solves bare `{root(n, z)}` / `{sqrt(z)}` via De Moivre's formula.
+/// Computes all `n` De Moivre `n`-th roots of a closed nonzero complex value `val`.
+pub(crate) fn demoivre_roots_of_val(val: &CVal, n: i64) -> Result<Vec<Expr>, Unsupported> {
+    if !(2..=MAX_ROOT_DEGREE).contains(&n) {
+        return Err(Unsupported::OutOfScope("complex_unrepresentable"));
+    }
+    if val.re.is_zero() && val.im.is_zero() {
+        return Ok(vec![Expr::int(0)]);
+    }
+    let (r_sq, phi_rat) = polar_sq_and_angle(val)?;
+    let r_mod = exact_modulus_root(&r_sq, n)?;
+    let roots = compute_demoivre_roots(&r_mod, &phi_rat, n)?;
+    Ok(roots.into_iter().map(|r| r.expr).collect())
+}
 pub(crate) fn demoivre_kernel(problem: &Expr) -> Result<Option<KernelOutcome>, Unsupported> {
     let Some((n, z)) = extract_nth_root(problem) else {
         return Ok(None);
@@ -268,9 +280,27 @@ fn exact_modulus_root(r_sq: &Rat, n: i64) -> Result<Expr, Unsupported> {
     if let Ok(r_surd) = QuadSurd::from_sqrt_rat(r_sq)
         && r_surd.b().is_zero()
     {
-        let r_base = r_surd.to_expr();
+        let r_val = r_surd.a();
         if n == 1 {
-            return Ok(r_base);
+            return Ok(r_surd.to_expr());
+        }
+        if n % 2 == 0
+            && let Ok(inner_surd) = QuadSurd::from_sqrt_rat(r_val)
+            && inner_surd.b().is_zero()
+        {
+            let half_n = n / 2;
+            let base = inner_surd.to_expr();
+            if half_n == 1 {
+                return Ok(base);
+            }
+            if half_n == 2 {
+                return canon(&Expr::func(FuncKind::Sqrt, vec![base]));
+            }
+            return canon(&Expr::func(FuncKind::Root, vec![Expr::int(half_n), base]));
+        }
+        let r_base = r_surd.to_expr();
+        if n == 2 {
+            return canon(&Expr::func(FuncKind::Sqrt, vec![r_base]));
         }
         return canon(&Expr::func(FuncKind::Root, vec![Expr::int(n), r_base]));
     }
@@ -292,9 +322,10 @@ fn reduce_angle_rat(theta_over_pi: &Rat) -> Result<Rat, Unsupported> {
 }
 
 fn build_root_expr(modulus: &Expr, angle_over_pi: &Rat) -> Result<Expr, Unsupported> {
-    // Check if `angle_over_pi` is a multiple of `1/12` (so exact cos/sin exist).
+    let higher_root_mod = matches!(modulus, Expr::Func(FuncKind::Root, _));
     let twelve = Rat::from_i64(12);
-    if let Ok(scaled) = angle_over_pi.checked_mul(&twelve)
+    if !higher_root_mod
+        && let Ok(scaled) = angle_over_pi.checked_mul(&twelve)
         && scaled.is_integer()
         && let (Some(c_val), Some(s_val)) = (
             super::m3_trig_angles::special_sin_cos_val(FuncKind::Cos, angle_over_pi),

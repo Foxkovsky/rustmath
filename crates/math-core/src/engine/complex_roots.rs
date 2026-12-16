@@ -119,7 +119,7 @@ pub(crate) fn poly_roots_kernel(
         return Ok(None);
     };
     let Some((poly, direct)) = cleared_polynomial(problem, var)? else {
-        return Ok(None);
+        return super::complex_eq::solve_complex_eq(problem, current, var);
     };
     let Some(degree) = poly.degree() else {
         return Ok(None);
@@ -130,20 +130,19 @@ pub(crate) fn poly_roots_kernel(
     let degree_u8 =
         u8::try_from(degree).map_err(|_| Unsupported::OutOfScope("equation_degree_or_form: M2"))?;
     let raw_guards = super::rational_eq::rational_guards(problem, var)?;
-    let (roots, discarded) = collect_filtered_roots(&poly, &raw_guards, var)?;
+    let (roots, discarded) = match collect_filtered_roots(&poly, &raw_guards, var) {
+        Ok(found) => found,
+        Err(Unsupported::OutOfScope("complex_irreducible_deg_gt_2")) => {
+            if let Some(out) = super::complex_eq::solve_complex_eq(problem, current, var)? {
+                return Ok(Some(out));
+            }
+            return Err(Unsupported::OutOfScope("complex_irreducible_deg_gt_2"));
+        }
+        Err(err) => return Err(err),
+    };
     let guards: Vec<Constraint> = raw_guards.into_iter().map(Constraint::non_zero).collect();
     if roots.is_empty() {
-        let mut result = outcome(
-            current.clone(),
-            Obligation::NoSolutionProof,
-            Some(Answer::NoSolution {
-                base_set: crate::ast::BaseSet::Complex,
-            }),
-            Vec::new(),
-        );
-        result.step.rule = Some("complex_poly_roots");
-        result.guards = guards;
-        return Ok(Some(result));
+        return Ok(Some(no_solution_outcome(current, guards)));
     }
     let obligation = if discarded.is_empty() {
         Obligation::RootIsolation { degree: degree_u8 }
@@ -170,6 +169,20 @@ pub(crate) fn poly_roots_kernel(
     result.step.rule = Some("complex_poly_roots");
     result.guards = guards;
     Ok(Some(result))
+}
+
+fn no_solution_outcome(current: &Expr, guards: Vec<Constraint>) -> KernelOutcome {
+    let mut result = outcome(
+        current.clone(),
+        Obligation::NoSolutionProof,
+        Some(Answer::NoSolution {
+            base_set: crate::ast::BaseSet::Complex,
+        }),
+        Vec::new(),
+    );
+    result.step.rule = Some("complex_poly_roots");
+    result.guards = guards;
+    result
 }
 
 fn collect_filtered_roots(

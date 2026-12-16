@@ -123,7 +123,7 @@ pub(crate) fn phase(
     allow_complex: bool,
 ) -> Result<Option<KernelOutcome>, Unsupported> {
     match phase {
-        PhaseId::MatrixReduce => reduce(method, current, problem),
+        PhaseId::MatrixReduce => reduce(method, current, problem, allow_complex),
         PhaseId::MatrixNullspace => rank_kernel(problem, current),
         PhaseId::MatrixCharPoly => super::matrix_eigen::kernel(problem, current, allow_complex),
         PhaseId::VectorCompute => super::vector::kernel(problem, current),
@@ -135,11 +135,12 @@ fn reduce(
     method: MethodId,
     current: &Expr,
     problem: &Expr,
+    allow_complex: bool,
 ) -> Result<Option<KernelOutcome>, Unsupported> {
     match method {
         MethodId::MatrixArith => arith_kernel(problem, current),
         MethodId::MatrixDet => det_kernel(problem, current),
-        MethodId::MatrixInverse => inverse_kernel(problem, current),
+        MethodId::MatrixInverse => inverse_kernel(problem, current, allow_complex),
         MethodId::MatrixRank => rank_kernel(problem, current),
         MethodId::MatrixLu => super::m4_matrix_decomp::lu_kernel(problem),
         MethodId::MatrixQr => super::m4_matrix_decomp::qr_kernel(problem),
@@ -158,7 +159,7 @@ pub(crate) fn named_kernel(
     Some(match name {
         "matrix_arith_eval" => arith_kernel(problem, current),
         "matrix_det_eval" => det_kernel(problem, current),
-        "matrix_inverse_eval" => inverse_kernel(problem, current),
+        "matrix_inverse_eval" => inverse_kernel(problem, current, allow_complex),
         "matrix_rank_eval" => rank_kernel(problem, current),
         "matrix_eigen_eval" => super::matrix_eigen::kernel(problem, current, allow_complex),
         "vector_ops_eval" => super::vector::kernel(problem, current),
@@ -214,7 +215,23 @@ fn inverse_operand(problem: &Expr, current: &Expr) -> Result<Matrix, Unsupported
 }
 
 fn matrix_expr(matrix: &Matrix) -> Result<Expr, Unsupported> {
-    canon(&Expr::Matrix(matrix.clone()))
+    let mut rows = Vec::with_capacity(matrix.len());
+    for row in matrix {
+        let mut out_row = Vec::with_capacity(row.len());
+        for cell in row {
+            let simplified = if cell.free_symbols().is_empty()
+                && super::complex::contains_complex(cell)
+                && let Ok(val) = super::complex::eval(cell, 0)
+            {
+                super::complex::rect_expr(&val)?
+            } else {
+                canon(cell)?
+            };
+            out_row.push(simplified);
+        }
+        rows.push(out_row);
+    }
+    canon(&Expr::Matrix(rows))
 }
 
 /// Evaluates matrix arithmetic expressions, preserving factor order.
@@ -249,9 +266,10 @@ pub(crate) fn det_kernel(
 pub(crate) fn inverse_kernel(
     problem: &Expr,
     current: &Expr,
+    allow_complex: bool,
 ) -> Result<Option<KernelOutcome>, Unsupported> {
     let matrix = inverse_operand(problem, current)?;
-    let inverse = matrix_ops::inverse(&matrix)?;
+    let inverse = matrix_ops::inverse_in(&matrix, allow_complex)?;
     let after = matrix_expr(&inverse)?;
     let steps = super::m4_matrix_steps::inverse_steps(&matrix, &inverse)?;
     Ok(super::m4_matrix_steps::assemble(

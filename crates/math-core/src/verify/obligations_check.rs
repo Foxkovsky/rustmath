@@ -62,6 +62,9 @@ pub(super) fn check_eq_add_sub(
 ) -> Option<VerifyFailure> {
     match (&step.before, &step.after) {
         (Expr::Rel(RelOp::Eq, l1, r1), Expr::Rel(RelOp::Eq, l2, r2)) => {
+            if l1 == l2 && r1 == r2 {
+                return None;
+            }
             let left = difference_expr(l1, r1);
             let right = difference_expr(l2, r2);
             let ok = if ctx.active_domain.base_set == BaseSet::Complex {

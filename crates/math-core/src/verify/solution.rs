@@ -113,7 +113,9 @@ pub(crate) fn verify_steps_at_depth(
     let mut failures = Vec::new();
     let step_eq = |a: &Expr, b: &Expr| {
         if ctx.active_domain.base_set == crate::ast::BaseSet::Complex {
-            eval::eval_diff_is_zero_in(a, b, crate::ast::BaseSet::Complex)
+            a == b
+                || eval::eval_diff_is_zero_in(a, b, crate::ast::BaseSet::Complex)
+                || complex_system_eq(a, b)
         } else {
             chain_equiv(a, b) || super::log_normal::identity_under(a, b, ctx.active_domain)
         }
@@ -131,6 +133,20 @@ pub(crate) fn verify_steps_at_depth(
     }
     (reports, failures)
 }
+fn complex_system_eq(a: &Expr, b: &Expr) -> bool {
+    let (Expr::System(xs), Expr::System(ys)) = (a, b) else {
+        return false;
+    };
+    xs.len() == ys.len()
+        && xs.iter().zip(ys).all(|(x, y)| match (x, y) {
+            (Expr::Rel(op1, l1, r1), Expr::Rel(op2, l2, r2)) if op1 == op2 => {
+                eval::eval_diff_is_zero_in(l1, l2, crate::ast::BaseSet::Complex)
+                    && eval::eval_diff_is_zero_in(r1, r2, crate::ast::BaseSet::Complex)
+            }
+            _ => false,
+        })
+}
+
 #[allow(clippy::too_many_lines)]
 pub(crate) fn check_answer(
     steps: &[Step],

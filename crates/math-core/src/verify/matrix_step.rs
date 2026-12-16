@@ -7,7 +7,7 @@ use crate::num::Rat;
 use crate::poly::multivar::MultiPoly;
 
 use super::matrix_verify_core::{
-    CheckResult, Matrix, identity, is_zero, matrix_equal, matrix_expr,
+    CheckResult, Matrix, identity, is_zero, matrix_equal_in, matrix_expr,
 };
 use super::obligations::VerificationContext;
 use super::sym_surd::monomial_term;
@@ -20,7 +20,7 @@ pub(super) fn check_matrix_step(
     kind: MatrixStepKind,
 ) -> CheckResult<Confidence> {
     let ok = match kind {
-        MatrixStepKind::AugmentIdentity => augment_identity(step)?,
+        MatrixStepKind::AugmentIdentity => augment_identity(step, ctx.active_domain.base_set)?,
         MatrixStepKind::AugmentSystem => augment_system(ctx, step)?,
         MatrixStepKind::RowOp => row_op(ctx.active_domain, step)?,
         MatrixStepKind::ExtractSystem => extract_system(ctx, step)?,
@@ -32,7 +32,7 @@ pub(super) fn check_matrix_step(
     }
 }
 
-fn augment_identity(step: &Step) -> CheckResult<bool> {
+fn augment_identity(step: &Step, base_set: BaseSet) -> CheckResult<bool> {
     let source = match &step.before {
         Expr::Pow(base, exp)
             if super::m4_support::rat_value(exp)
@@ -53,7 +53,8 @@ fn augment_identity(step: &Step) -> CheckResult<bool> {
     }
     let left: Matrix = after.iter().map(|row| row[..size].to_vec()).collect();
     let right: Matrix = after.iter().map(|row| row[size..].to_vec()).collect();
-    Ok(matrix_equal(&left, &before) && matrix_equal(&right, &identity(size)))
+    Ok(matrix_equal_in(&left, &before, base_set)
+        && matrix_equal_in(&right, &identity(size), base_set))
 }
 
 fn augment_system(ctx: &VerificationContext<'_>, step: &Step) -> CheckResult<bool> {

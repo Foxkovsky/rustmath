@@ -41,7 +41,7 @@ pub(crate) fn apply(
     vars: &[SymbolId],
     allow_complex: bool,
 ) -> Result<Option<KernelOutcome>, Unsupported> {
-    if let Some(result) = system_kernel(phase, method, current, problem, vars) {
+    if let Some(result) = system_kernel(phase, method, current, problem, vars, allow_complex) {
         return result;
     }
     if let Some(result) = equation_kernel(phase, method, current, problem, target) {
@@ -150,6 +150,7 @@ fn system_kernel(
     current: &Expr,
     problem: &Expr,
     vars: &[SymbolId],
+    allow_complex: bool,
 ) -> Option<Result<Option<KernelOutcome>, Unsupported>> {
     if method == MethodId::SystemNonlinear {
         return Some(super::m2_sys_nonlinear::phase(
@@ -165,7 +166,9 @@ fn system_kernel(
         | PhaseId::BackSubstitute
         | PhaseId::ComputeDeterminants
         | PhaseId::InvertMatrix
-        | PhaseId::VerifyAnswer => systems::phase(phase, method, current, problem, vars),
+        | PhaseId::VerifyAnswer => {
+            systems::phase(phase, method, current, problem, vars, allow_complex)
+        }
         _ => return None,
     };
     Some(result)

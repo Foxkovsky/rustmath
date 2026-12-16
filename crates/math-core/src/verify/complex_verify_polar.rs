@@ -102,6 +102,12 @@ pub(super) fn check_complex(
         && ctx.active_domain.base_set == crate::ast::BaseSet::Complex
         && matches!(ctx.answer, Some(Answer::RootSet { .. }))
     {
+        if step.kind != crate::ast::StepKind::Conclusion
+            || step.before != *ctx.original_problem
+            || step.after != *ctx.original_problem
+        {
+            return Err(VerifyFailure::ComplexMismatch);
+        }
         super::complex_verify_roots::check_demoivre_root_set(ctx)?;
         return Ok(Confidence::Proved);
     }

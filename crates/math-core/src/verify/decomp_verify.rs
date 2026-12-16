@@ -6,10 +6,10 @@
 
 #![forbid(unsafe_code)]
 
-use crate::ast::{Confidence, DecompKind, Expr, FuncKind, RelOp, Step, VerifyFailure};
+use crate::ast::{BaseSet, Confidence, DecompKind, Expr, FuncKind, RelOp, Step, VerifyFailure};
 
 use super::matrix_verify_core::{
-    CheckResult, Matrix, identity, is_one, is_permutation, is_zero, is_zero_expr, matrix_equal,
+    CheckResult, Matrix, identity, is_one, is_permutation, is_zero, is_zero_expr, matrix_equal_in,
     matrix_expr, multiply, rank_by, transpose,
 };
 use super::obligations::VerificationContext;
@@ -21,6 +21,10 @@ pub(super) fn check_decomp(
     step: &Step,
     kind: DecompKind,
 ) -> CheckResult<Confidence> {
+    if !matches!(ctx.active_domain.base_set, BaseSet::Real | BaseSet::Integer) {
+        return Err(VerifyFailure::MatrixMismatch);
+    }
+    let base_set = ctx.active_domain.base_set;
     let matrix = problem_matrix(ctx.original_problem)?;
     let factors = extract_after_factors(&step.after, kind)?;
     if !decomp_shape_gate_ok(
@@ -33,10 +37,10 @@ pub(super) fn check_decomp(
         return Err(VerifyFailure::MatrixMismatch);
     }
     let ok = match kind {
-        DecompKind::Lu => check_lu(&matrix, &factors)?,
-        DecompKind::Qr => check_qr(&matrix, &factors)?,
+        DecompKind::Lu => check_lu(&matrix, &factors, base_set)?,
+        DecompKind::Qr => check_qr(&matrix, &factors, base_set)?,
         DecompKind::Nullspace => check_nullspace(&matrix, &factors)?,
-        DecompKind::Colspace => check_colspace(&matrix, &factors)?,
+        DecompKind::Colspace => check_colspace(&matrix, &factors, base_set)?,
     };
     if ok {
         Ok(Confidence::Proved)
@@ -106,7 +110,7 @@ fn square(matrix: &Matrix) -> Option<usize> {
     (size > 0 && matrix.iter().all(|row| row.len() == size)).then_some(size)
 }
 
-fn check_lu(matrix: &Matrix, args: &[Expr]) -> CheckResult<bool> {
+fn check_lu(matrix: &Matrix, args: &[Expr], base_set: BaseSet) -> CheckResult<bool> {
     let Some(size) = square(matrix) else {
         return Ok(false);
     };
@@ -138,11 +142,11 @@ fn check_lu(matrix: &Matrix, args: &[Expr]) -> CheckResult<bool> {
     let Some(right) = multiply(&lower, &upper) else {
         return Ok(false);
     };
-    let ok = matrix_equal(&left, &right);
+    let ok = matrix_equal_in(&left, &right, base_set);
     Ok(ok)
 }
 
-fn check_qr(matrix: &Matrix, args: &[Expr]) -> CheckResult<bool> {
+fn check_qr(matrix: &Matrix, args: &[Expr], base_set: BaseSet) -> CheckResult<bool> {
     let columns = matrix.first().map(Vec::len).unwrap_or(0);
     if columns == 0 || matrix.is_empty() || matrix.iter().any(|row| row.len() != columns) {
         return Ok(false);
@@ -166,13 +170,13 @@ fn check_qr(matrix: &Matrix, args: &[Expr]) -> CheckResult<bool> {
     let Some(gram) = multiply(&transposed, &q) else {
         return Ok(false);
     };
-    if !matrix_equal(&gram, &identity(columns)) {
+    if !matrix_equal_in(&gram, &identity(columns), base_set) {
         return Ok(false);
     }
     let Some(product) = multiply(&q, &r) else {
         return Ok(false);
     };
-    Ok(matrix_equal(&product, matrix))
+    Ok(matrix_equal_in(&product, matrix, base_set))
 }
 
 fn check_nullspace(matrix: &Matrix, args: &[Expr]) -> CheckResult<bool> {
@@ -203,7 +207,7 @@ fn check_nullspace(matrix: &Matrix, args: &[Expr]) -> CheckResult<bool> {
     Ok(independent(&vectors))
 }
 
-fn check_colspace(matrix: &Matrix, args: &[Expr]) -> CheckResult<bool> {
+fn check_colspace(matrix: &Matrix, args: &[Expr], base_set: BaseSet) -> CheckResult<bool> {
     let Some(rank) = rank_by(matrix, is_zero) else {
         return Ok(false);
     };
@@ -217,7 +221,7 @@ fn check_colspace(matrix: &Matrix, args: &[Expr]) -> CheckResult<bool> {
     for vector in &vectors {
         let is_column = (0..width).any(|column| {
             let candidate: Matrix = matrix.iter().map(|row| vec![row[column].clone()]).collect();
-            matrix_equal(vector, &candidate)
+            matrix_equal_in(vector, &candidate, base_set)
         });
         if !is_column {
             return Ok(false);

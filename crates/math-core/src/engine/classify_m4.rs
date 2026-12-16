@@ -146,6 +146,12 @@ pub(super) fn classify_complex_comb(
     if let Some(method) = opts.method() {
         return forced_method(input, opts, method);
     }
+    if opts.allow_complex() && super::complex_demoivre::is_complex_nth_root(input) {
+        return Some(Ok(expression_kind(
+            input,
+            ProblemKind::M4Direct(MethodId::ComplexArith),
+        )));
+    }
     if opts.analysis_mode() == Some(AnalysisMode::ComplexPolar)
         && complex::contains_complex(input)
         && input.free_symbols().is_empty()
@@ -156,18 +162,26 @@ pub(super) fn classify_complex_comb(
             ProblemKind::M4Direct(MethodId::ComplexPolar),
         )));
     }
-    if opts.allow_complex() && super::complex_demoivre::is_complex_nth_root(input) {
-        return Some(Ok(expression_kind(
-            input,
-            ProblemKind::M4Direct(MethodId::ComplexArith),
-        )));
+    if opts.allow_complex()
+        && complex::contains_complex(input)
+        && let Some(vars) = super::complex_sys::extract_complex_sys_vars(input)
+    {
+        return Some(Ok(Classification {
+            problem: input.clone(),
+            kind: ProblemKind::M4Direct(MethodId::SystemGaussian),
+            target_vars: vars,
+            target: None,
+        }));
     }
     if opts.allow_complex()
         && let Some(classification) = poly_roots_auto(input, opts)
     {
         return Some(Ok(classification));
     }
-    if !matches!(input, Expr::Rel(_, _, _) | Expr::Sum { .. }) && input.free_symbols().is_empty() {
+    if !matches!(input, Expr::Rel(_, _, _) | Expr::Sum { .. })
+        && input.free_symbols().is_empty()
+        && !contains_matrix_or_det(input, 0)
+    {
         if complex::contains_complex(input) {
             return Some(Ok(expression_kind(
                 input,
@@ -182,6 +196,14 @@ pub(super) fn classify_complex_comb(
         }
     }
     None
+}
+
+fn contains_matrix_or_det(expr: &Expr, depth: usize) -> bool {
+    if depth > 64 {
+        return true;
+    }
+    matches!(expr, Expr::Matrix(_) | Expr::Det(_))
+        || expr.any_child(|c| contains_matrix_or_det(c, depth + 1))
 }
 
 fn forced_method(
@@ -275,30 +297,40 @@ fn poly_roots_auto(input: &Expr, opts: &Opts) -> Option<Classification> {
     let Expr::Rel(crate::ast::RelOp::Eq, _, _) = input else {
         return None;
     };
-    if contains_real_only_func(input) {
-        return None;
-    }
     let target = opts.target_var().cloned().or_else(|| {
         let symbols = input.free_symbols();
         (symbols.len() == 1)
             .then(|| symbols.into_iter().next())
             .flatten()
     })?;
-    let coefficients = poly_extract::rational_numerator_coefficients(input, &target).ok()??;
-    let degree = poly_extract::degree_of(&coefficients);
-    if !(1..=8).contains(&degree) {
-        return None;
-    }
-    let quad_completable = degree == 2
-        && super::plan::quadratic_coefficients(input, &target)
+    if !contains_real_only_func(input)
+        && let Some(coefficients) = poly_extract::rational_numerator_coefficients(input, &target)
             .ok()
             .flatten()
-            .is_some_and(|(a, b, _)| !a.is_zero() && !b.is_zero());
-    Some(Classification {
+    {
+        let degree = poly_extract::degree_of(&coefficients);
+        if (1..=8).contains(&degree) {
+            let quad_completable = degree == 2
+                && super::plan::quadratic_coefficients(input, &target)
+                    .ok()
+                    .flatten()
+                    .is_some_and(|(a, b, _)| !a.is_zero() && !b.is_zero());
+            return Some(Classification {
+                problem: input.clone(),
+                kind: ProblemKind::ComplexPolyRoots {
+                    var: target.clone(),
+                    quad_completable,
+                },
+                target_vars: vec![target.clone()],
+                target: Some(target),
+            });
+        }
+    }
+    super::complex_eq::is_supported_complex_eq(input, &target).then(|| Classification {
         problem: input.clone(),
         kind: ProblemKind::ComplexPolyRoots {
             var: target.clone(),
-            quad_completable,
+            quad_completable: false,
         },
         target_vars: vec![target.clone()],
         target: Some(target),

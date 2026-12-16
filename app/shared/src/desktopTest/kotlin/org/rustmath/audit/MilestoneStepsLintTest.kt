@@ -204,6 +204,29 @@ class MilestoneStepsLintTest {
         }
     }
 
+    @Test
+    fun epic5ComplexAlgebraHasCleanMultiStepEnAndRuTraces() {
+        for (input in listOf(
+            "{root2({\\i})}",
+            "{root({4},{2 root2({3})+2\\i})}",
+            "{(1+\\i)^8*(1-\\i root2({3}))^(-6)}",
+            "{z^2+(5-2\\i) z+5(1-\\i)=0}",
+            "{(z+1)^4+16=0}",
+            "{z^4-(1+\\i) z^2+2(1+\\i)=0}",
+            "{z^6+4z^3+3=0}",
+            "{abs({z})-z=1+2\\i}",
+            "{abs({z})-z=-1+2\\i}",
+            "{system({=({(3-\\i) z_1+(4+2\\i) z_2},{1+3\\i})},{=({(4+2\\i) z_1-(2+3\\i) z_2},{7})})}",
+            "{(1+\\i) mat({mat_row({1},{\\i})},{mat_row({1},{-\\i})})+(1-\\i) mat({mat_row({\\i},{1})},{mat_row({-\\i},{1})})}",
+        )) {
+            assertCleanSolve(input, allowComplex = true, minSteps = 2)
+        }
+        assertCleanSolve(
+            "{(mat({mat_row({cos({α})},{-sin({α})})},{mat_row({sin({α})},{cos({α})})}))^(-1)}",
+            minSteps = 2,
+        )
+    }
+
     private companion object {
         val DEFAULT_FORBIDDEN = setOf(
             "LINT_SHALLOW_BLACKBOX",
