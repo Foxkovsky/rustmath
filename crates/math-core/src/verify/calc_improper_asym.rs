@@ -8,7 +8,7 @@ use core::cmp::Ordering;
 use crate::ast::{Expr, FuncKind, LimitDir, MathConst, SymbolId};
 use crate::num::{Int, Rat};
 
-use super::calc_improper_verify::{approaches_positive, eval_defined_finite};
+use super::calc_improper_verify::approaches_positive;
 use super::calc_support::IntegralParts;
 use super::{diff, domain_check, eval, exact_eval, m4_support, numeric_eval, trig_equiv_angles};
 
@@ -160,8 +160,22 @@ pub(super) fn is_pow_log_zero_at_zero(expr: &Expr, var: &SymbolId) -> bool {
 }
 
 /// Computes directional endpoint descriptors respecting `lower < upper` vs `lower > upper`.
+/// Uses exact ordering first (mandatory for `Confidence::Proved`), with `f64` fallback only
+/// when `exact_only` is false.
 pub(super) fn endpoint_descriptors(parts: &IntegralParts) -> Option<[(Expr, LimitDir); 2]> {
-    let ord = bound_order(&parts.lower, &parts.upper)?;
+    endpoint_descriptors_mode(parts, false)
+}
+
+pub(super) fn exact_endpoint_descriptors(parts: &IntegralParts) -> Option<[(Expr, LimitDir); 2]> {
+    endpoint_descriptors_mode(parts, true)
+}
+
+fn endpoint_descriptors_mode(
+    parts: &IntegralParts,
+    exact_only: bool,
+) -> Option<[(Expr, LimitDir); 2]> {
+    let ord = exact_bound_order(&parts.lower, &parts.upper)
+        .or_else(|| (!exact_only).then(|| approx_bound_order(&parts.lower, &parts.upper))?)?;
     let (fin_lo, fin_hi) = match ord {
         Ordering::Less => (LimitDir::Right, LimitDir::Left),
         Ordering::Greater => (LimitDir::Left, LimitDir::Right),
@@ -180,19 +194,72 @@ pub(super) fn endpoint_descriptors(parts: &IntegralParts) -> Option<[(Expr, Limi
     Some([(parts.lower.clone(), lower), (parts.upper.clone(), upper)])
 }
 
-fn bound_order(a: &Expr, b: &Expr) -> Option<Ordering> {
-    let rank = |e: &Expr| -> Option<(u8, f64)> {
-        if e.is_neg_infinity() {
-            Some((0, 0.0))
-        } else if e.is_pos_infinity() {
-            Some((2, 0.0))
-        } else {
-            Some((1, numeric_eval::numeric_value(e)?))
-        }
-    };
-    let (ra, va) = rank(a)?;
-    let (rb, vb) = rank(b)?;
-    Some(ra.cmp(&rb).then_with(|| va.total_cmp(&vb)))
+/// Exact comparison of two integration endpoints (handles `±inf`, `m4_support::sign_of`, and
+/// certified `rat_interval` without floating point).
+pub(super) fn exact_bound_order(a: &Expr, b: &Expr) -> Option<Ordering> {
+    let finite_ok =
+        |e: &Expr| e.free_symbols().is_empty() && numeric_eval::numeric_value(e).is_some();
+    if a.is_neg_infinity() {
+        return (b.is_neg_infinity() || b.is_pos_infinity() || finite_ok(b)).then_some(
+            if b.is_neg_infinity() {
+                Ordering::Equal
+            } else {
+                Ordering::Less
+            },
+        );
+    }
+    if a.is_pos_infinity() {
+        return (b.is_neg_infinity() || b.is_pos_infinity() || finite_ok(b)).then_some(
+            if b.is_pos_infinity() {
+                Ordering::Equal
+            } else {
+                Ordering::Greater
+            },
+        );
+    }
+    if b.is_neg_infinity() {
+        return finite_ok(a).then_some(Ordering::Greater);
+    }
+    if b.is_pos_infinity() {
+        return finite_ok(a).then_some(Ordering::Less);
+    }
+    if !(a.free_symbols().is_empty() && b.free_symbols().is_empty()) {
+        return None;
+    }
+    let diff = Expr::add(vec![a.clone(), Expr::mul(vec![Expr::int(-1), b.clone()])]);
+    if let Some(sign) = m4_support::sign_of(&diff) {
+        return Some(sign);
+    }
+    if super::rat_interval::is_interval_positive(&diff) {
+        return Some(Ordering::Greater);
+    }
+    if super::rat_interval::is_interval_negative(&diff) {
+        return Some(Ordering::Less);
+    }
+    None
+}
+
+fn approx_bound_order(a: &Expr, b: &Expr) -> Option<Ordering> {
+    let va = numeric_eval::numeric_value(a)?;
+    let vb = numeric_eval::numeric_value(b)?;
+    Some(va.total_cmp(&vb))
+}
+
+/// True when `expr` contains `Sign` (jump-discontinuous).
+pub(super) fn contains_sign(expr: &Expr, depth: usize) -> bool {
+    if depth > 64 {
+        return true;
+    }
+    matches!(expr, Expr::Func(FuncKind::Sign, _)) || expr.any_child(|c| contains_sign(c, depth + 1))
+}
+
+/// True when `expr` contains `Abs` or `Sign` (non-smooth/discontinuous under `diff`).
+pub(super) fn contains_abs_or_sign(expr: &Expr, depth: usize) -> bool {
+    if depth > 64 {
+        return true;
+    }
+    matches!(expr, Expr::Func(FuncKind::Abs | FuncKind::Sign, _))
+        || expr.any_child(|c| contains_abs_or_sign(c, depth + 1))
 }
 
 /// True when `f` is continuous from the interior approach side at both endpoints.
@@ -287,8 +354,7 @@ fn func_continuous_from_dir(
         ) => true,
         (FuncKind::Tan | FuncKind::Sec | FuncKind::Cot | FuncKind::Csc, [arg]) => {
             let sub = domain_check::substitute_expr(arg, var, point);
-            !trig_equiv_angles::is_closed_pole(kind, &sub)
-                && eval_defined_finite(&Expr::func(kind, vec![sub]))
+            trig_const_avoids_pole(kind, &sub)
         }
         (FuncKind::Coth | FuncKind::Csch | FuncKind::Sign, [arg]) => {
             is_nonzero_const(&domain_check::substitute_expr(arg, var, point))
@@ -371,4 +437,56 @@ fn is_nonzero_const(expr: &Expr) -> bool {
 fn is_zero_const(expr: &Expr) -> bool {
     eval::constant_value(expr).is_some_and(|v| v.is_zero())
         || m4_support::sign_of(expr) == Some(Ordering::Equal)
+}
+
+fn trig_const_avoids_pole(kind: FuncKind, arg: &Expr) -> bool {
+    if !arg.free_symbols().is_empty() {
+        return false;
+    }
+    if let Some(mult) = trig_equiv_angles::pi_multiple(arg) {
+        return if matches!(kind, FuncKind::Tan | FuncKind::Sec) {
+            mult.denom() != Int::from_i64(2)
+        } else {
+            !mult.is_integer()
+        };
+    }
+    let Some((lo, hi)) = super::rat_interval::rat_interval(arg, 0) else {
+        return false;
+    };
+    let Ok(pi_lo) = Rat::new(Int::from_i64(3_141_592_653), Int::from_i64(1_000_000_000)) else {
+        return false;
+    };
+    let Ok(pi_hi) = Rat::new(Int::from_i64(3_141_592_654), Int::from_i64(1_000_000_000)) else {
+        return false;
+    };
+    let shift = if matches!(kind, FuncKind::Tan | FuncKind::Sec) {
+        let Ok(half) = Rat::new(Int::from_i64(1), Int::from_i64(2)) else {
+            return false;
+        };
+        half
+    } else {
+        Rat::zero()
+    };
+    // Exact certified pole-free check: `arg / pi - shift` must stay strictly inside `(k, k + 1)`.
+    let div_pi = |x: &Rat, upper: bool| -> Option<Rat> {
+        let den = if x.is_negative() != upper {
+            &pi_lo
+        } else {
+            &pi_hi
+        };
+        x.checked_div(den).ok()?.checked_sub(&shift).ok()
+    };
+    let (Some(q_lo), Some(q_hi)) = (div_pi(&lo, false), div_pi(&hi, true)) else {
+        return false;
+    };
+    let (Ok(k_lo), Ok(k_hi)) = (
+        q_lo.numer().checked_div_euclid(&q_lo.denom()),
+        q_hi.numer().checked_div_euclid(&q_hi.denom()),
+    ) else {
+        return false;
+    };
+    let Ok(k_next) = k_lo.checked_add(&Int::one()) else {
+        return false;
+    };
+    k_lo == k_hi && q_lo > Rat::from_int(k_lo) && q_hi < Rat::from_int(k_next)
 }

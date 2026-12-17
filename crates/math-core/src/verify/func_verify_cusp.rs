@@ -8,7 +8,7 @@
 
 use core::cmp::Ordering;
 
-use crate::ast::{Domain, Expr, FuncKind, SymbolId};
+use crate::ast::{Domain, Expr, FuncKind, MathConst, SymbolId};
 use crate::num::{Int, Rat};
 
 use super::domain_check::substitute_expr;
@@ -65,6 +65,9 @@ pub(super) fn is_verified_non_smooth_critical(
     ) else {
         return false;
     };
+    if !(is_side_defined(&fl, var, point, false, 0) && is_side_defined(&fr, var, point, true, 0)) {
+        return false;
+    }
     let (Ok(dl), Ok(dr)) = (diff::differentiate(&fl, var), diff::differentiate(&fr, var)) else {
         return false;
     };
@@ -103,6 +106,9 @@ pub(super) fn verified_non_smooth_extremum(
     ) else {
         return false;
     };
+    if !(is_side_defined(&fl, var, point, false, 0) && is_side_defined(&fr, var, point, true, 0)) {
+        return false;
+    }
     let (Some(sl), Some(sr)) = (
         one_sided_slope_sign(&fl, var, point, false),
         one_sided_slope_sign(&fr, var, point, true),
@@ -349,117 +355,131 @@ fn combine_sign(a: Ordering, b: Ordering) -> Ordering {
     }
 }
 
-fn is_side_defined(expr: &Expr, var: &SymbolId, point: &Expr, right: bool, depth: usize) -> bool {
+#[derive(Clone, Copy)]
+struct SideCtx<'a> {
+    var: &'a SymbolId,
+    point: &'a Expr,
+    right: bool,
+}
+
+pub(super) fn is_side_defined(
+    expr: &Expr,
+    var: &SymbolId,
+    point: &Expr,
+    right: bool,
+    depth: usize,
+) -> bool {
+    let ctx = SideCtx { var, point, right };
+    side_defined(expr, ctx, depth)
+}
+
+fn side_defined(expr: &Expr, ctx: SideCtx<'_>, depth: usize) -> bool {
     if depth > 24 {
         return false;
     }
     let next = depth + 1;
     match expr {
-        Expr::Int(_) | Expr::Rat(_) | Expr::Symbol(_) | Expr::Const(_) => true,
-        Expr::Add(items) | Expr::Mul(items) => items
-            .iter()
-            .all(|i| is_side_defined(i, var, point, right, next)),
+        Expr::Int(_)
+        | Expr::Rat(_)
+        | Expr::Symbol(_)
+        | Expr::Const(MathConst::Pi | MathConst::E) => true,
+        Expr::Add(items) | Expr::Mul(items) => items.iter().all(|i| side_defined(i, ctx, next)),
         Expr::Pow(base, exp) => {
-            is_side_defined(base, var, point, right, next)
-                && is_side_defined(exp, var, point, right, next)
-                && pow_side_defined(base, exp, var, point, right, next)
+            side_defined(base, ctx, next)
+                && side_defined(exp, ctx, next)
+                && pow_side_defined(base, exp, ctx, next)
         }
         Expr::Func(kind, args) => {
-            args.iter()
-                .all(|a| is_side_defined(a, var, point, right, next))
-                && func_side_defined(*kind, args, var, point, right, next)
+            args.iter().all(|a| side_defined(a, ctx, next))
+                && func_side_defined(*kind, args, ctx, next)
         }
         _ => false,
     }
 }
 
-fn pow_side_defined(
-    base: &Expr,
-    exp: &Expr,
-    var: &SymbolId,
-    point: &Expr,
-    right: bool,
-    depth: usize,
-) -> bool {
+fn pow_side_defined(base: &Expr, exp: &Expr, ctx: SideCtx<'_>, depth: usize) -> bool {
     let Some(q) = exact_eval::constant_rational(exp) else {
-        return side_strictly_pos(base, var, point, right, depth);
+        return side_pos(base, ctx, depth);
     };
     if q.is_zero() {
-        return side_nonzero(base, var, point, right, depth);
+        return side_nonzero(base, ctx, depth);
     }
-    let even_den = is_even_int(&q.denom());
-    if !even_den {
-        return q.is_positive() || side_nonzero(base, var, point, right, depth);
+    if !is_even_int(&q.denom()) {
+        return q.is_positive() || side_nonzero(base, ctx, depth);
     }
     if q.is_positive() {
-        side_nonneg(base, var, point, right, depth)
+        side_nonneg(base, ctx, depth)
     } else {
-        side_strictly_pos(base, var, point, right, depth)
+        side_pos(base, ctx, depth)
     }
 }
 
-fn func_side_defined(
-    kind: FuncKind,
-    args: &[Expr],
-    var: &SymbolId,
-    point: &Expr,
-    right: bool,
-    depth: usize,
-) -> bool {
+fn func_side_defined(kind: FuncKind, args: &[Expr], ctx: SideCtx<'_>, depth: usize) -> bool {
     match (kind, args) {
-        (FuncKind::Sqrt, [arg]) => side_nonneg(arg, var, point, right, depth),
-        (FuncKind::Root, [deg_expr, arg]) => {
-            let Some(deg) = exact_eval::as_int(deg_expr)
-                .and_then(|v| v.to_i64())
-                .filter(|&d| d >= 2)
-            else {
-                return false;
-            };
-            deg % 2 == 1 || side_nonneg(arg, var, point, right, depth)
-        }
-        (FuncKind::Ln | FuncKind::Log | FuncKind::Log10, [arg]) => {
-            side_strictly_pos(arg, var, point, right, depth)
+        (FuncKind::Sqrt, [arg]) => side_nonneg(arg, ctx, depth),
+        (FuncKind::Root, [deg_expr, arg]) => exact_eval::as_int(deg_expr)
+            .and_then(|v| v.to_i64())
+            .filter(|&d| d >= 2)
+            .is_some_and(|deg| deg % 2 == 1 || side_nonneg(arg, ctx, depth)),
+        (FuncKind::Ln | FuncKind::Log | FuncKind::Log10, [arg]) => side_pos(arg, ctx, depth),
+        (FuncKind::Log, [arg, base]) => {
+            let bm1 = Expr::add(vec![base.clone(), Expr::int(-1)]);
+            side_pos(arg, ctx, depth)
+                && side_pos(base, ctx, depth)
+                && side_nonzero(&bm1, ctx, depth)
         }
         (FuncKind::Asin | FuncKind::Acos, [arg]) => {
-            let hi = Expr::add(vec![
-                Expr::int(1),
-                Expr::mul(vec![Expr::int(-1), arg.clone()]),
-            ]);
-            let lo = Expr::add(vec![Expr::int(1), arg.clone()]);
-            side_nonneg(&hi, var, point, right, depth) && side_nonneg(&lo, var, point, right, depth)
+            let (lo, hi) = unit_bounds(arg);
+            side_nonneg(&hi, ctx, depth) && side_nonneg(&lo, ctx, depth)
         }
-        (FuncKind::Acosh, [arg]) => side_nonneg(
-            &Expr::add(vec![arg.clone(), Expr::int(-1)]),
-            var,
-            point,
-            right,
-            depth,
-        ),
+        (FuncKind::Acosh, [arg]) => {
+            side_nonneg(&Expr::add(vec![arg.clone(), Expr::int(-1)]), ctx, depth)
+        }
         (FuncKind::Atanh, [arg]) => {
-            let hi = Expr::add(vec![
-                Expr::int(1),
-                Expr::mul(vec![Expr::int(-1), arg.clone()]),
-            ]);
-            let lo = Expr::add(vec![Expr::int(1), arg.clone()]);
-            side_strictly_pos(&hi, var, point, right, depth)
-                && side_strictly_pos(&lo, var, point, right, depth)
+            let (lo, hi) = unit_bounds(arg);
+            side_pos(&hi, ctx, depth) && side_pos(&lo, ctx, depth)
         }
-        (FuncKind::Sign, [arg]) => side_nonzero(arg, var, point, right, depth),
-        _ => true,
+        (FuncKind::Coth | FuncKind::Csch | FuncKind::Sign, [arg]) => side_nonzero(arg, ctx, depth),
+        (FuncKind::Tan | FuncKind::Sec, [arg]) => {
+            side_nonzero(&Expr::func(FuncKind::Cos, vec![arg.clone()]), ctx, depth)
+        }
+        (FuncKind::Cot | FuncKind::Csc, [arg]) => {
+            side_nonzero(&Expr::func(FuncKind::Sin, vec![arg.clone()]), ctx, depth)
+        }
+        (
+            FuncKind::Sin
+            | FuncKind::Cos
+            | FuncKind::Sinh
+            | FuncKind::Cosh
+            | FuncKind::Tanh
+            | FuncKind::Atan
+            | FuncKind::Acot
+            | FuncKind::Asinh
+            | FuncKind::Abs,
+            [_],
+        ) => true,
+        _ => false,
     }
 }
 
-fn side_strictly_pos(expr: &Expr, var: &SymbolId, point: &Expr, right: bool, depth: usize) -> bool {
-    leading_term_order_sign(expr, var, point, right, depth)
+fn unit_bounds(arg: &Expr) -> (Expr, Expr) {
+    let neg = Expr::mul(vec![Expr::int(-1), arg.clone()]);
+    (
+        Expr::add(vec![Expr::int(1), arg.clone()]),
+        Expr::add(vec![Expr::int(1), neg]),
+    )
+}
+
+fn side_pos(expr: &Expr, ctx: SideCtx<'_>, depth: usize) -> bool {
+    leading_term_order_sign(expr, ctx.var, ctx.point, ctx.right, depth)
         .is_some_and(|(_, s)| s == Ordering::Greater)
 }
 
-fn side_nonneg(expr: &Expr, var: &SymbolId, point: &Expr, right: bool, depth: usize) -> bool {
-    side_strictly_pos(expr, var, point, right, depth)
-        || eval::eval_diff_is_zero(expr, &Expr::int(0))
+fn side_nonneg(expr: &Expr, ctx: SideCtx<'_>, depth: usize) -> bool {
+    side_pos(expr, ctx, depth) || eval::eval_diff_is_zero(expr, &Expr::int(0))
 }
 
-fn side_nonzero(expr: &Expr, var: &SymbolId, point: &Expr, right: bool, depth: usize) -> bool {
-    leading_term_order_sign(expr, var, point, right, depth)
+fn side_nonzero(expr: &Expr, ctx: SideCtx<'_>, depth: usize) -> bool {
+    leading_term_order_sign(expr, ctx.var, ctx.point, ctx.right, depth)
         .is_some_and(|(_, s)| matches!(s, Ordering::Greater | Ordering::Less))
 }

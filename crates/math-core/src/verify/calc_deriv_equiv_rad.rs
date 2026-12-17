@@ -25,9 +25,12 @@ pub(super) fn odd_root_poly_equiv(a: &Expr, b: &Expr) -> Option<bool> {
         return None;
     }
     for (_, (_, r_den)) in roots.values() {
-        if reduce_odd_roots(r_den, &roots)?.is_zero() {
+        if !is_guaranteed_unit(r_den, &roots, 0) || reduce_odd_roots(r_den, &roots)?.is_zero() {
             return Some(false);
         }
+    }
+    if !is_guaranteed_unit(&lhs.1, &roots, 0) || !is_guaranteed_unit(&rhs.1, &roots, 0) {
+        return None;
     }
     let lhs_den = reduce_odd_roots(&lhs.1, &roots)?;
     let rhs_den = reduce_odd_roots(&rhs.1, &roots)?;
@@ -140,7 +143,7 @@ fn pow_odd_root_frac(
         if np.terms().len() > MAX_TERMS || dp.terms().len() > MAX_TERMS {
             return None;
         }
-        if k < 0 && reduce_odd_roots(&n, roots)?.is_zero() {
+        if k < 0 && (!is_guaranteed_unit(&n, roots, 0) || reduce_odd_roots(&n, roots)?.is_zero()) {
             return None;
         }
         return Some(if k < 0 { (dp, np) } else { (np, dp) });
@@ -154,6 +157,11 @@ fn pow_odd_root_frac(
             .ok()
             .filter(|&p| p <= 12)?;
         let rp = root.checked_pow(p).ok()?;
+        if num < 0
+            && (!is_guaranteed_unit(&rp, roots, 0) || reduce_odd_roots(&rp, roots)?.is_zero())
+        {
+            return None;
+        }
         return Some(if num < 0 {
             (MultiPoly::one(), rp)
         } else {
@@ -173,7 +181,8 @@ fn odd_root_atom(
     depth: usize,
 ) -> Option<MultiPoly> {
     let rad_frac = to_odd_root_frac(radicand, roots, depth)?;
-    if reduce_odd_roots(&rad_frac.1, roots)?.is_zero() {
+    if !is_guaranteed_unit(&rad_frac.1, roots, 0) || reduce_odd_roots(&rad_frac.1, roots)?.is_zero()
+    {
         return None;
     }
     let key = SymbolId::new(format!("r{deg}:{:?}/{:?}", rad_frac.0, rad_frac.1));
@@ -211,13 +220,46 @@ fn reduce_odd_roots_depth(
             break;
         }
     }
-    if !converged || den.is_zero() {
+    if !converged || den.is_zero() || !is_guaranteed_unit(&den, roots, 0) {
         return None;
     }
     if den != MultiPoly::one() && reduce_odd_roots_depth(&den, roots, depth + 1)?.is_zero() {
         return None;
     }
     Some(num)
+}
+
+/// True only when `poly` is provably a unit (non-zero-divisor) in `Q(vars)[r_i]/(r_i^d_i - u_i)`:
+/// either a nonzero root-free polynomial in `Q[vars]`, or a single monomial whose root variables
+/// all have provably unit radicand numerators and denominators.
+fn is_guaranteed_unit(
+    poly: &MultiPoly,
+    roots: &BTreeMap<SymbolId, (u32, Frac)>,
+    depth: usize,
+) -> bool {
+    if depth > 4 || poly.is_zero() {
+        return false;
+    }
+    let has_root = poly
+        .terms()
+        .keys()
+        .any(|mon| mon.keys().any(|v| roots.contains_key(v)));
+    if !has_root {
+        return true;
+    }
+    if poly.terms().len() != 1 {
+        return false;
+    }
+    let Some(mon) = poly.terms().keys().next() else {
+        return false;
+    };
+    mon.keys().all(|v| match roots.get(v) {
+        Some((_, (r_num, r_den))) => {
+            is_guaranteed_unit(r_num, roots, depth + 1)
+                && is_guaranteed_unit(r_den, roots, depth + 1)
+        }
+        None => true,
+    })
 }
 
 fn reduce_odd_roots_pass(

@@ -219,7 +219,10 @@ fn normalize_pow_exp_root(base: Expr, exp: Expr, domain: Option<&Domain>, depth:
     if let Expr::Pow(inner, inner_exp) = &base
         && let Some(outer_k) = exact_int(&exp).filter(|&k| k != 0)
         && let Some(inner_r) = exact_eval::constant_rational(inner_exp)
+        && !inner_r.is_zero()
         && is_odd_int(&inner_r.denom())
+        && (!(inner_r.is_negative() && outer_k < 0)
+            || domain.is_some_and(|dom| nonzero_under(dom, inner)))
         && let Ok(prod) = inner_r.checked_mul(&Rat::from_i64(outer_k))
     {
         return normalize_pow((**inner).clone(), rat_to_expr(&prod), domain, depth + 1);

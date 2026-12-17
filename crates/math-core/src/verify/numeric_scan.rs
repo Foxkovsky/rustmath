@@ -15,8 +15,14 @@ const UNBOUNDED_SCAN_SPAN: f64 = 200.0;
 struct Bounds {
     low: f64,
     high: f64,
-    low_rat: Rat,
-    high_rat: Rat,
+    low_rat: Option<Rat>,
+    high_rat: Option<Rat>,
+}
+
+enum BoundEnd<'a> {
+    NegInf,
+    PosInf,
+    Finite(&'a Expr, f64),
 }
 
 /// Checks for an interior discontinuity using float bounds.
@@ -32,8 +38,8 @@ pub(crate) fn has_interior_discontinuity(integrand: &Expr, var: &SymbolId, a: f6
             Bounds {
                 low,
                 high,
-                low_rat,
-                high_rat,
+                low_rat: Some(low_rat),
+                high_rat: Some(high_rat),
             },
         ),
         _ => true,
@@ -41,7 +47,7 @@ pub(crate) fn has_interior_discontinuity(integrand: &Expr, var: &SymbolId, a: f6
 }
 
 /// Checks for an interior discontinuity, preserving exact rational bounds when
-/// `lower`/`upper` are exact literals and scanning unbounded rays over a finite window.
+/// `lower`/`upper` are exact literals and scanning unbounded rays over the true ray.
 pub(crate) fn has_interior_discontinuity_for(
     integrand: &Expr,
     var: &SymbolId,
@@ -69,10 +75,20 @@ pub(crate) fn has_interior_discontinuity_for(
         Bounds {
             low,
             high,
-            low_rat,
-            high_rat,
+            low_rat: Some(low_rat),
+            high_rat: Some(high_rat),
         },
     )
+}
+
+fn classify_end<'a>(expr: &'a Expr, val: Option<f64>) -> Option<BoundEnd<'a>> {
+    if expr.is_neg_infinity() {
+        Some(BoundEnd::NegInf)
+    } else if expr.is_pos_infinity() {
+        Some(BoundEnd::PosInf)
+    } else {
+        Some(BoundEnd::Finite(expr, val?))
+    }
 }
 
 fn scan_unbounded(
@@ -83,19 +99,26 @@ fn scan_unbounded(
     a: Option<f64>,
     b: Option<f64>,
 ) -> bool {
-    let low_rat = a.map_or(Some(Rat::from_i64(-1_000_000_000)), |v| {
-        endpoint_rat(lower, v, true)
-    });
-    let high_rat = b.map_or(Some(Rat::from_i64(1_000_000_000)), |v| {
-        endpoint_rat(upper, v, false)
-    });
-    let (Some(low_rat), Some(high_rat)) = (low_rat, high_rat) else {
+    let (Some(e1), Some(e2)) = (classify_end(lower, a), classify_end(upper, b)) else {
         return true;
     };
-    let (win_low, win_high) = match (a, b) {
-        (Some(lo), None) => (lo, lo + UNBOUNDED_SCAN_SPAN),
-        (None, Some(hi)) => (hi - UNBOUNDED_SCAN_SPAN, hi),
-        _ => (-UNBOUNDED_SCAN_SPAN, UNBOUNDED_SCAN_SPAN),
+    let (win_low, win_high, low_rat, high_rat) = match (e1, e2) {
+        (BoundEnd::Finite(e, v), BoundEnd::PosInf) | (BoundEnd::PosInf, BoundEnd::Finite(e, v)) => {
+            let Some(r) = endpoint_rat(e, v, true) else {
+                return true;
+            };
+            (v, v + UNBOUNDED_SCAN_SPAN, Some(r), None)
+        }
+        (BoundEnd::NegInf, BoundEnd::Finite(e, v)) | (BoundEnd::Finite(e, v), BoundEnd::NegInf) => {
+            let Some(r) = endpoint_rat(e, v, false) else {
+                return true;
+            };
+            (v - UNBOUNDED_SCAN_SPAN, v, None, Some(r))
+        }
+        (BoundEnd::NegInf, BoundEnd::PosInf) | (BoundEnd::PosInf, BoundEnd::NegInf) => {
+            (-UNBOUNDED_SCAN_SPAN, UNBOUNDED_SCAN_SPAN, None, None)
+        }
+        _ => return true,
     };
     let bounds = Bounds {
         low: win_low,
@@ -115,7 +138,12 @@ fn endpoint_rat(expr: &Expr, value: f64, low: bool) -> Option<Rat> {
 }
 
 fn scan(integrand: &Expr, var: &SymbolId, bounds: Bounds) -> bool {
-    if bounds.low_rat >= bounds.high_rat || is_entire(integrand, 0) {
+    if let (Some(lo), Some(hi)) = (&bounds.low_rat, &bounds.high_rat)
+        && lo >= hi
+    {
+        return false;
+    }
+    if is_entire(integrand, 0) {
         return false;
     }
     walk(integrand, var, Some(&bounds), 0) || blowup_scan(integrand, var, bounds.low, bounds.high)
@@ -166,9 +194,17 @@ fn walk(expr: &Expr, var: &SymbolId, bounds: Option<&Bounds>, depth: usize) -> b
     let next = depth + 1;
     match expr {
         Expr::Pow(base, exponent) => {
-            let neg_exp = matches!(exponent.as_ref(), Expr::Int(v) if v.is_negative())
-                || matches!(exponent.as_ref(), Expr::Rat(v) if v.is_negative());
-            (neg_exp && root_guard(base, var, bounds))
+            let risky_exp = match super::exact_eval::constant_rational(exponent) {
+                Some(r) => {
+                    !r.is_positive()
+                        || (!r.is_integer()
+                            && r.denom()
+                                .checked_rem_euclid(&crate::num::Int::from_i64(2))
+                                .map_or(true, |rem| rem.is_zero()))
+                }
+                None => true,
+            };
+            (risky_exp && root_guard(base, var, bounds))
                 || walk(base, var, bounds, next)
                 || walk(exponent, var, bounds, next)
         }
@@ -179,6 +215,7 @@ fn walk(expr: &Expr, var: &SymbolId, bounds: Option<&Bounds>, depth: usize) -> b
                 | FuncKind::Log10
                 | FuncKind::Log
                 | FuncKind::Sqrt
+                | FuncKind::Sign
                 | FuncKind::Coth
                 | FuncKind::Csch => first.is_some_and(|arg| root_guard(arg, var, bounds)),
                 FuncKind::Root => matches!(args.as_slice(), [degree, radicand]
@@ -233,17 +270,65 @@ fn root_guard_depth(expr: &Expr, var: &SymbolId, bounds: Option<&Bounds>, depth:
         if poly.degree().is_none_or(|degree| degree == 0) {
             return false;
         }
-        return match bounds {
-            Some(bounds) => sturm::real_root_count_in(&poly, &bounds.low_rat, &bounds.high_rat)
-                .map_or(true, |count| count > 0),
-            None => sturm::real_root_count(&poly).map_or(true, |count| count > 0),
-        };
+        return poly_has_root_in(&poly, bounds);
     }
     // Non-polynomial denominator/argument (e.g., e^x - 1): detect interior zeros via IVT sign change.
     let Some(bounds) = bounds else {
         return false;
     };
     has_interior_sign_change(base, var, bounds.low, bounds.high)
+}
+
+fn poly_has_root_in(poly: &UniPoly, bounds: Option<&Bounds>) -> bool {
+    let Some(bounds) = bounds else {
+        return sturm::real_root_count(poly).map_or(true, |count| count > 0);
+    };
+    match (&bounds.low_rat, &bounds.high_rat) {
+        (Some(lo), Some(hi)) => {
+            sturm::real_root_count_in(poly, lo, hi).map_or(true, |count| count > 0)
+        }
+        (Some(lo), None) => {
+            let Some(bound) = cauchy_root_bound(poly) else {
+                return true;
+            };
+            let hi = bound.max(lo.checked_add(&Rat::one()).unwrap_or_else(|_| lo.clone()));
+            sturm::real_root_count_in(poly, lo, &hi).map_or(true, |count| count > 0)
+        }
+        (None, Some(hi)) => {
+            let Some(bound) = cauchy_root_bound(poly) else {
+                return true;
+            };
+            let neg_bound = bound.neg_val();
+            let lo = neg_bound.min(hi.checked_sub(&Rat::one()).unwrap_or_else(|_| hi.clone()));
+            sturm::real_root_count_in(poly, &lo, hi).map_or(true, |count| count > 0)
+        }
+        (None, None) => sturm::real_root_count(poly).map_or(true, |count| count > 0),
+    }
+}
+
+fn rat_abs(r: &Rat) -> Rat {
+    if r.is_negative() {
+        r.neg_val()
+    } else {
+        r.clone()
+    }
+}
+
+/// Strict Cauchy upper bound `2 + max_{i < n} |a_i / a_n|` exceeding every real root of `poly`.
+fn cauchy_root_bound(poly: &UniPoly) -> Option<Rat> {
+    let deg = poly.degree()?;
+    let lead = rat_abs(&poly.coeff(deg));
+    if lead.is_zero() {
+        return None;
+    }
+    let mut max_ratio = Rat::zero();
+    for i in 0..deg {
+        let r = rat_abs(&poly.coeff(i)).checked_div(&lead).ok()?;
+        if r > max_ratio {
+            max_ratio = r;
+        }
+    }
+    max_ratio.checked_add(&Rat::from_i64(2)).ok()
 }
 
 fn has_interior_sign_change(expr: &Expr, var: &SymbolId, low: f64, high: f64) -> bool {
@@ -273,23 +358,32 @@ fn has_interior_sign_change(expr: &Expr, var: &SymbolId, low: f64, high: f64) ->
 }
 
 fn trig_guard(expr: &Expr, var: &SymbolId, bounds: Option<&Bounds>, phase: f64) -> bool {
+    if !expr.free_symbols().contains(var) {
+        return false;
+    }
     let Some(bounds) = bounds else {
-        return expr.free_symbols().contains(var);
+        return true;
     };
     let Ok(Some(poly)) = UniPoly::from_expr(expr, var) else {
-        return false;
+        return true;
     };
-    if poly.degree() != Some(1) {
+    if poly.degree().is_none_or(|d| d == 0) {
         return false;
+    }
+    if poly.degree() != Some(1) {
+        return true;
+    }
+    if bounds.low_rat.is_none() || bounds.high_rat.is_none() {
+        return true;
     }
     let (Some(slope), Some(intercept)) = (
         rat_to_f64_opt(&poly.coeff(1)),
         rat_to_f64_opt(&poly.coeff(0)),
     ) else {
-        return false;
+        return true;
     };
     if slope == 0.0 {
-        return false;
+        return true;
     }
     let (u_lo, u_hi) = if slope > 0.0 {
         (
@@ -305,7 +399,14 @@ fn trig_guard(expr: &Expr, var: &SymbolId, bounds: Option<&Bounds>, phase: f64) 
     let period = std::f64::consts::PI;
     let first = ((u_lo - phase) / period).ceil();
     let last = ((u_hi - phase) / period).floor();
-    if !first.is_finite() || !last.is_finite() || last - first > 1000.0 {
+    if !first.is_finite()
+        || !last.is_finite()
+        || u_lo.abs() > 1e12
+        || u_hi.abs() > 1e12
+        || first.abs() > 1e12
+        || last.abs() > 1e12
+        || last - first > 1000.0
+    {
         return true;
     }
     (first as i64..=last as i64).any(|index| {

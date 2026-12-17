@@ -329,9 +329,11 @@ fn improper_integral(
     }
     let [(lower_point, lower_dir), (upper_point, upper_dir)] =
         super::calc_improper_asym::endpoint_descriptors(parts)?;
+    let exact_dirs = super::calc_improper_asym::exact_endpoint_descriptors(parts);
     if confidence == Confidence::Proved
+        && let Some([(_, lo_d), (_, hi_d)]) = &exact_dirs
         && let Some(conf) =
-            super::calc_improper_verify::symbolic_improper(&f, parts, claim, lower_dir, upper_dir)
+            super::calc_improper_verify::symbolic_improper(&f, parts, claim, *lo_d, *hi_d)
     {
         return Some(conf);
     }
@@ -339,15 +341,17 @@ fn improper_integral(
         IntegralClaim::Value(claimed) => {
             let finite =
                 numeric_value(&parts.lower).is_some() && numeric_value(&parts.upper).is_some();
-            if finite
-                && super::calc_improper_asym::endpoints_continuous(&f, parts, lower_dir, upper_dir)
-                && ftc_finite(&f, parts, claimed)
-            {
-                return Some(if confidence == Confidence::Proved {
-                    Confidence::Proved
-                } else {
-                    Confidence::Numeric
-                });
+            if finite && ftc_finite(&f, parts, claimed) {
+                if confidence == Confidence::Proved
+                    && let Some([(_, lo_d), (_, hi_d)]) = &exact_dirs
+                    && super::calc_improper_asym::endpoints_continuous(&f, parts, *lo_d, *hi_d)
+                {
+                    return Some(Confidence::Proved);
+                }
+                if super::calc_improper_asym::endpoints_continuous(&f, parts, lower_dir, upper_dir)
+                {
+                    return Some(Confidence::Numeric);
+                }
             }
             let upper = endpoint_limit_val(&f, parts, &upper_point, upper_dir)?;
             let lower = endpoint_limit_val(&f, parts, &lower_point, lower_dir)?;
@@ -454,12 +458,18 @@ fn limit_radical_outside_domain(expr: &Expr, var: &SymbolId, point: &Expr, dir: 
 
 fn radicand_side_negative(radicand: &Expr, var: &SymbolId, point: &Expr, dir: LimitDir) -> bool {
     use core::cmp::Ordering::{Equal, Greater, Less};
+    if super::calc_improper_asym::contains_sign(radicand, 0) {
+        return true;
+    }
     let at_pt = domain_check::substitute_expr(radicand, var, point);
     match super::m4_support::sign_of(&at_pt) {
         Some(Greater) => return false,
         Some(Less) => return true,
         Some(Equal) => {}
         None => return !numeric_value(&at_pt).is_some_and(|v| v > 1e-12),
+    }
+    if super::calc_improper_asym::contains_abs_or_sign(radicand, 0) {
+        return true;
     }
     let mut cur = radicand.clone();
     for order in 1..=6usize {

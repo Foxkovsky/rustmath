@@ -22,6 +22,35 @@ const IMAG_ATOM: &str = "\u{1}imag";
 
 type Frac = (MultiPoly, MultiPoly);
 
+/// True when `expr` contains `Infinity`, `Opaque`, `0^k` (`k <= 0`), or a closed trig/hyp pole.
+pub(crate) fn has_undefined_complex_atom(expr: &Expr, depth: usize) -> bool {
+    if depth > 64 {
+        return true;
+    }
+    match expr {
+        Expr::Const(MathConst::Infinity) | Expr::Opaque(_) => true,
+        Expr::Pow(base, exp)
+            if exact_eval::as_int(exp).is_some_and(|k| !k.is_positive())
+                && (super::eval::constant_value(base).is_some_and(|v| v.is_zero())
+                    || to_frac(base, 0)
+                        .and_then(|(n, _)| reduce(&n))
+                        .is_some_and(|p| p.is_zero())) =>
+        {
+            true
+        }
+        Expr::Func(
+            kind @ (FuncKind::Tan
+            | FuncKind::Sec
+            | FuncKind::Cot
+            | FuncKind::Csc
+            | FuncKind::Coth
+            | FuncKind::Csch),
+            args,
+        ) if args.len() == 1 && super::trig_equiv_angles::is_closed_pole(*kind, &args[0]) => true,
+        _ => expr.any_child(|c| has_undefined_complex_atom(c, depth + 1)),
+    }
+}
+
 /// Proves `left == right` over `C` via `i^2 = -1` and holomorphic `sin^2(u) + cos^2(u) = 1`.
 pub(crate) fn complex_poly_trig_zero(left: &Expr, right: &Expr) -> bool {
     if !(contains_i(left) || contains_i(right)) {
@@ -59,14 +88,6 @@ fn contains_i_depth(expr: &Expr, depth: usize) -> bool {
     matches!(expr, Expr::Const(MathConst::I)) || expr.any_child(|c| contains_i_depth(c, depth + 1))
 }
 
-fn contains_infinity(expr: &Expr, depth: usize) -> bool {
-    if depth > MAX_DEPTH {
-        return true;
-    }
-    matches!(expr, Expr::Const(MathConst::Infinity))
-        || expr.any_child(|c| contains_infinity(c, depth + 1))
-}
-
 fn to_frac(expr: &Expr, depth: usize) -> Option<Frac> {
     if depth > MAX_DEPTH {
         return None;
@@ -86,10 +107,12 @@ fn to_frac(expr: &Expr, depth: usize) -> Option<Frac> {
         Expr::Add(items) => add_fracs(items, next),
         Expr::Mul(items) => mul_fracs(items, next),
         Expr::Pow(base, exp) => pow_frac(base, exp, next),
-        Expr::Func(FuncKind::Sin, args) if args.len() == 1 && !contains_infinity(&args[0], 0) => {
+        Expr::Func(FuncKind::Sin, args) if args.len() == 1 => {
+            let _ = to_frac(&args[0], next)?;
             Some(var_frac(&format!("\u{1}sin\u{1}{:?}", args[0])))
         }
-        Expr::Func(FuncKind::Cos, args) if args.len() == 1 && !contains_infinity(&args[0], 0) => {
+        Expr::Func(FuncKind::Cos, args) if args.len() == 1 => {
+            let _ = to_frac(&args[0], next)?;
             Some(var_frac(&format!("\u{1}cos\u{1}{:?}", args[0])))
         }
         _ => None,
@@ -131,6 +154,9 @@ fn pow_frac(base: &Expr, exp: &Expr, depth: usize) -> Option<Frac> {
     let k = exact_eval::as_int(exp)?.to_i64()?;
     let p = u32::try_from(k.unsigned_abs()).ok().filter(|&v| v <= 16)?;
     let (n, d) = to_frac(base, depth)?;
+    if k <= 0 && reduce(&n)?.is_zero() {
+        return None;
+    }
     let np = reduce(&n.checked_pow(p).ok()?)?;
     let dp = reduce(&d.checked_pow(p).ok()?)?;
     if k < 0 {

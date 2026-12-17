@@ -332,12 +332,22 @@ fn is_true_abs_corner(function: &Expr, var: &SymbolId, point: &Expr) -> bool {
     ) else {
         return false;
     };
+    if !(super::func_verify_cusp::is_side_defined(&left, var, point, false, 0)
+        && super::func_verify_cusp::is_side_defined(&right, var, point, true, 0))
+    {
+        return false;
+    }
     let (Ok(dl), Ok(dr)) = (
         diff::differentiate(&left, var),
         diff::differentiate(&right, var),
     ) else {
         return false;
     };
+    if !(super::func_verify_cusp::is_side_defined(&dl, var, point, false, 0)
+        && super::func_verify_cusp::is_side_defined(&dr, var, point, true, 0))
+    {
+        return false;
+    }
     let diff_at = substitute_expr(&Expr::add(vec![dl, negate(&dr)]), var, point);
     sign_of(&diff_at).is_some_and(|s| s != Ordering::Equal)
         || super::domain_filter_log_ext::is_interval_nonzero(&diff_at)
@@ -396,6 +406,11 @@ fn corner_extremum(function: &Expr, var: &SymbolId, point: &Expr, minimum: bool)
     ) else {
         return false;
     };
+    if !(super::func_verify_cusp::is_side_defined(&fl, var, point, false, 0)
+        && super::func_verify_cusp::is_side_defined(&fr, var, point, true, 0))
+    {
+        return false;
+    }
     let (Some(sl), Some(sr)) = (
         branch_slope_sign(&fl, var, point, false),
         branch_slope_sign(&fr, var, point, true),

@@ -108,35 +108,33 @@ fn split_bounds_dirs(
     parts: &IntegralParts,
     split_point: &Expr,
 ) -> Option<(LimitDir, LimitDir, LimitDir, LimitDir)> {
-    let (a_val, c_val, b_val) = (
-        super::numeric_eval::numeric_value(&parts.lower)?,
-        super::numeric_eval::numeric_value(split_point)?,
-        super::numeric_eval::numeric_value(&parts.upper)?,
-    );
-    let (lo, hi, dirs) = if a_val <= b_val {
-        (
-            a_val,
-            b_val,
+    let ord = super::calc_improper_asym::exact_bound_order(&parts.lower, &parts.upper)?;
+    let (lo_expr, hi_expr, dirs) = match ord {
+        Ordering::Less => (
+            &parts.lower,
+            &parts.upper,
             (
                 LimitDir::Right,
                 LimitDir::Left,
                 LimitDir::Right,
                 LimitDir::Left,
             ),
-        )
-    } else {
-        (
-            b_val,
-            a_val,
+        ),
+        Ordering::Greater => (
+            &parts.upper,
+            &parts.lower,
             (
                 LimitDir::Left,
                 LimitDir::Right,
                 LimitDir::Left,
                 LimitDir::Right,
             ),
-        )
+        ),
+        Ordering::Equal => return None,
     };
-    if !(c_val > lo + 1e-9 && c_val < hi - 1e-9)
+    if super::calc_improper_asym::exact_bound_order(lo_expr, split_point) != Some(Ordering::Less)
+        || super::calc_improper_asym::exact_bound_order(split_point, hi_expr)
+            != Some(Ordering::Less)
         || numeric::has_interior_discontinuity_for(
             &parts.body,
             &parts.var,
@@ -408,6 +406,9 @@ pub(super) fn approaches_positive(
 }
 
 fn side_sign(expr: &Expr, var: &SymbolId, point: &Expr, right: bool) -> Option<Ordering> {
+    if super::calc_improper_asym::contains_abs_or_sign(expr, 0) {
+        return None;
+    }
     let mut cur = expr.clone();
     for order in 0..=4usize {
         let at = domain_check::substitute_expr(&cur, var, point);

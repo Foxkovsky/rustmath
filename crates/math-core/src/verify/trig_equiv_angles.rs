@@ -119,9 +119,28 @@ pub(super) fn fold_pi_quadrant(kind: FuncKind, argument: &Expr) -> Option<(Rat, 
     fold_to_first_quadrant(kind, &reduced)
 }
 
-fn pi_multiple(expr: &Expr) -> Option<Rat> {
+pub(super) fn pi_multiple(expr: &Expr) -> Option<Rat> {
+    pi_multiple_depth(expr, 0)
+}
+
+fn pi_multiple_depth(expr: &Expr, depth: usize) -> Option<Rat> {
+    if depth > 16 {
+        return None;
+    }
     if matches!(expr, Expr::Const(MathConst::Pi)) {
         return Some(Rat::one());
+    }
+    if is_zero(expr) {
+        return Some(Rat::zero());
+    }
+    if let Expr::Add(items) = expr {
+        let mut total = Rat::zero();
+        for item in items {
+            total = total
+                .checked_add(&pi_multiple_depth(item, depth + 1)?)
+                .ok()?;
+        }
+        return Some(total);
     }
     let Expr::Mul(items) = expr else {
         return None;
@@ -179,7 +198,11 @@ pub(super) fn atom_normalized(tag: &str, key: &Expr) -> SymbolId {
 /// Normalizes an expression key (constants, commutative order, and bounded
 /// polynomial/constant-surd folding) for exact atom alignment inside `verify`.
 pub(super) fn normalize_key_expr(expr: &Expr) -> Expr {
-    let built = normalize_key(expr, 0);
+    normalize_key_root(expr, 0)
+}
+
+fn normalize_key_root(expr: &Expr, depth: usize) -> Expr {
+    let built = normalize_key(expr, depth);
     super::trig_equiv_norm::normalize_poly_expr(&built)
 }
 
@@ -219,7 +242,10 @@ fn normalize_key(expr: &Expr, depth: usize) -> Expr {
             mul_expr(flat)
         }
         Expr::Pow(base, exp) => Expr::pow(normalize_key(base, next), normalize_key(exp, next)),
-        Expr::Func(kind, args) => Expr::func(*kind, args.iter().map(normalize_key_expr).collect()),
+        Expr::Func(kind, args) => Expr::func(
+            *kind,
+            args.iter().map(|a| normalize_key_root(a, next)).collect(),
+        ),
         other => other.clone(),
     }
 }
@@ -433,44 +459,26 @@ fn asin_angle(val: &crate::canon::surd::QuadSurd) -> Option<(i64, i64)> {
 fn acos_angle(val: &crate::canon::surd::QuadSurd) -> Option<(i64, i64)> {
     let (n, d) = asin_angle(val)?;
     // acos(x) = pi/2 - asin(x) = (d - 2*n) / (2*d) * pi.
-    let num = d - 2 * n;
-    let den = 2 * d;
-    let g = num.unsigned_abs().gcd_u64(den.unsigned_abs()) as i64;
-    Some((num / g, den / g))
-}
-
-trait GcdU64 {
-    fn gcd_u64(self, other: Self) -> Self;
-}
-impl GcdU64 for u64 {
-    fn gcd_u64(mut self, mut other: Self) -> Self {
-        while other != 0 {
-            let r = self % other;
-            self = other;
-            other = r;
-        }
-        self
+    let (num, den) = (d - 2 * n, 2 * d);
+    let (mut a, mut b) = (num.unsigned_abs(), den.unsigned_abs());
+    while b != 0 {
+        (a, b) = (b, a % b);
     }
+    Some((num / a as i64, den / a as i64))
 }
 
 fn atan_angle(val: &crate::canon::surd::QuadSurd) -> Option<(i64, i64)> {
-    if is_rat_surd(val, 0, 1) {
-        Some((0, 1))
-    } else if is_pure_surd(val, 1, 3, 3) {
-        Some((1, 6))
-    } else if is_pure_surd(val, -1, 3, 3) {
-        Some((-1, 6))
-    } else if is_rat_surd(val, 1, 1) {
-        Some((1, 4))
-    } else if is_rat_surd(val, -1, 1) {
-        Some((-1, 4))
-    } else if is_pure_surd(val, 1, 1, 3) {
-        Some((1, 3))
-    } else if is_pure_surd(val, -1, 1, 3) {
-        Some((-1, 3))
-    } else {
-        None
-    }
+    const RAT_TABLE: &[(i64, i64, i64)] = &[(0, 0, 1), (1, 1, 4), (-1, -1, 4)];
+    const SURD_TABLE: &[(i64, i64, i64, i64)] =
+        &[(1, 3, 1, 6), (-1, 3, -1, 6), (1, 1, 1, 3), (-1, 1, -1, 3)];
+    RAT_TABLE
+        .iter()
+        .find_map(|&(x, n, d)| is_rat_surd(val, x, 1).then_some((n, d)))
+        .or_else(|| {
+            SURD_TABLE
+                .iter()
+                .find_map(|&(num, den, n, d)| is_pure_surd(val, num, den, 3).then_some((n, d)))
+        })
 }
 
 fn acot_angle(val: &crate::canon::surd::QuadSurd) -> Option<(i64, i64)> {
@@ -480,9 +488,7 @@ fn acot_angle(val: &crate::canon::surd::QuadSurd) -> Option<(i64, i64)> {
         Some((1, 4))
     } else if is_pure_surd(val, 1, 3, 3) {
         Some((1, 3))
-    } else if is_rat_surd(val, 0, 1) {
-        Some((1, 2))
     } else {
-        None
+        is_rat_surd(val, 0, 1).then_some((1, 2))
     }
 }

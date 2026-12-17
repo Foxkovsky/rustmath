@@ -91,7 +91,7 @@ pub(crate) fn eval_diff_is_zero_in(
             );
     }
     if left == right {
-        return !contains_inf(left, 0);
+        return !super::complex_poly_equiv::has_undefined_complex_atom(left, 0);
     }
     if let (Expr::Rel(op1, l1, r1), Expr::Rel(op2, l2, r2)) = (left, right) {
         return op1 == op2
@@ -151,14 +151,6 @@ pub(crate) fn eval_diff_is_zero(left: &Expr, right: &Expr) -> bool {
         Ok(None) => rational_eval::rational_diff_is_zero(&left, &right),
         Err(_) => false,
     }
-}
-
-fn contains_inf(expr: &Expr, depth: usize) -> bool {
-    if depth > 64 {
-        return true;
-    }
-    matches!(expr, Expr::Const(MathConst::Infinity))
-        || expr.any_child(|c| contains_inf(c, depth + 1))
 }
 
 fn contains_log_call(expr: &Expr) -> bool {
