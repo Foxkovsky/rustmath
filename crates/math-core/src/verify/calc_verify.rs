@@ -318,27 +318,17 @@ fn ftc_finite(f: &Expr, parts: &IntegralParts, claimed: &Expr) -> bool {
     trig_equiv::equivalent(&diff_expr, claimed)
 }
 
-fn endpoint_descriptors(parts: &IntegralParts) -> [(Expr, LimitDir); 2] {
-    let lower = if parts.lower.is_neg_infinity() || parts.lower.is_pos_infinity() {
-        LimitDir::Both
-    } else {
-        LimitDir::Right
-    };
-    let upper = if parts.upper.is_pos_infinity() || parts.upper.is_neg_infinity() {
-        LimitDir::Both
-    } else {
-        LimitDir::Left
-    };
-    [(parts.lower.clone(), lower), (parts.upper.clone(), upper)]
-}
-
 fn improper_integral(
     parts: &IntegralParts,
     claim: &IntegralClaim,
     step: &Step,
 ) -> Option<Confidence> {
     let (f, confidence) = primitive(parts, step)?;
-    let [(lower_point, lower_dir), (upper_point, upper_dir)] = endpoint_descriptors(parts);
+    if numeric::has_interior_discontinuity_for(&f, &parts.var, &parts.lower, &parts.upper) {
+        return None;
+    }
+    let [(lower_point, lower_dir), (upper_point, upper_dir)] =
+        super::calc_improper_asym::endpoint_descriptors(parts)?;
     if confidence == Confidence::Proved
         && let Some(conf) =
             super::calc_improper_verify::symbolic_improper(&f, parts, claim, lower_dir, upper_dir)
@@ -349,7 +339,10 @@ fn improper_integral(
         IntegralClaim::Value(claimed) => {
             let finite =
                 numeric_value(&parts.lower).is_some() && numeric_value(&parts.upper).is_some();
-            if finite && ftc_finite(&f, parts, claimed) {
+            if finite
+                && super::calc_improper_asym::endpoints_continuous(&f, parts, lower_dir, upper_dir)
+                && ftc_finite(&f, parts, claimed)
+            {
                 return Some(if confidence == Confidence::Proved {
                     Confidence::Proved
                 } else {

@@ -25,6 +25,8 @@ const MAX_DEPTH: usize = 32;
 /// Proves `a == b` over `R` using exact total and domain-guarded identities.
 pub(crate) fn equivalent_in_domain(a: &Expr, b: &Expr, domain: &Domain) -> bool {
     if !matches!(domain.base_set, BaseSet::Real | BaseSet::Integer)
+        || a.node_count() > 512
+        || b.node_count() > 512
         || contains_complex(a)
         || contains_complex(b)
     {

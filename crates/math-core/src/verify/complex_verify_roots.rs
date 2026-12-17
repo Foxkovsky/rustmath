@@ -39,6 +39,7 @@ pub(super) fn check_demoivre_root_set(ctx: &VerificationContext<'_>) -> Result<(
     let target = split(z_expr).ok_or(VerifyFailure::ComplexMismatch)?;
     if target.re.is_zero() && target.im.is_zero() {
         return if roots.len() == 1
+            && roots[0].multiplicity == 1
             && split(&roots[0].expr).is_some_and(|w| w.re.is_zero() && w.im.is_zero())
         {
             Ok(())

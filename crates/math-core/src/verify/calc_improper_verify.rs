@@ -72,6 +72,11 @@ pub(super) fn verify_interior_split(
     let (f, Confidence::Proved) = super::calc_verify::primitive(parts, step)? else {
         return None;
     };
+    if numeric::has_interior_discontinuity_for(&f, &parts.var, &parts.lower, split_point)
+        || numeric::has_interior_discontinuity_for(&f, &parts.var, split_point, &parts.upper)
+    {
+        return None;
+    }
     let (SymEnd::Finite(a), SymEnd::Finite(cl), SymEnd::Finite(cr), SymEnd::Finite(b)) = (
         sym_endpoint(&f, &parts.var, &parts.lower, dirs.0, 0)?,
         sym_endpoint(&f, &parts.var, split_point, dirs.1, 0)?,
@@ -163,7 +168,10 @@ fn sym_endpoint(
     if !expr.free_symbols().contains(var) {
         return Some(SymEnd::Finite(expr.clone()));
     }
-    if !point.is_pos_infinity() && !point.is_neg_infinity() {
+    if !point.is_pos_infinity()
+        && !point.is_neg_infinity()
+        && super::calc_improper_asym::is_continuous_from_dir(expr, var, point, dir, 0)
+    {
         let sub = domain_check::substitute_expr(expr, var, point);
         if eval_defined_finite(&sub) {
             return Some(SymEnd::Finite(sub));
@@ -378,14 +386,19 @@ fn pow_zero_endpoint(
     }
 }
 
-fn eval_defined_finite(expr: &Expr) -> bool {
+pub(super) fn eval_defined_finite(expr: &Expr) -> bool {
     expr.free_symbols().is_empty()
         && domain_check::check_domain(&Domain::real(), expr, expr).is_ok()
         && (m4_support::sign_of(expr).is_some()
             || super::numeric_eval::numeric_value(expr).is_some())
 }
 
-fn approaches_positive(expr: &Expr, var: &SymbolId, point: &Expr, dir: LimitDir) -> bool {
+pub(super) fn approaches_positive(
+    expr: &Expr,
+    var: &SymbolId,
+    point: &Expr,
+    dir: LimitDir,
+) -> bool {
     let right = match dir {
         LimitDir::Right => true,
         LimitDir::Left => false,

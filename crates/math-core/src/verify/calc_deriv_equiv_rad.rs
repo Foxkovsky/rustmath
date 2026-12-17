@@ -24,6 +24,11 @@ pub(super) fn odd_root_poly_equiv(a: &Expr, b: &Expr) -> Option<bool> {
     if roots.is_empty() {
         return None;
     }
+    for (_, (_, r_den)) in roots.values() {
+        if reduce_odd_roots(r_den, &roots)?.is_zero() {
+            return Some(false);
+        }
+    }
     let lhs_den = reduce_odd_roots(&lhs.1, &roots)?;
     let rhs_den = reduce_odd_roots(&rhs.1, &roots)?;
     if lhs_den.is_zero() || rhs_den.is_zero() {
@@ -135,6 +140,9 @@ fn pow_odd_root_frac(
         if np.terms().len() > MAX_TERMS || dp.terms().len() > MAX_TERMS {
             return None;
         }
+        if k < 0 && reduce_odd_roots(&n, roots)?.is_zero() {
+            return None;
+        }
         return Some(if k < 0 { (dp, np) } else { (np, dp) });
     }
     if let Some(r) = exact_eval::constant_rational(exp)
@@ -165,6 +173,9 @@ fn odd_root_atom(
     depth: usize,
 ) -> Option<MultiPoly> {
     let rad_frac = to_odd_root_frac(radicand, roots, depth)?;
+    if reduce_odd_roots(&rad_frac.1, roots)?.is_zero() {
+        return None;
+    }
     let key = SymbolId::new(format!("r{deg}:{:?}/{:?}", rad_frac.0, rad_frac.1));
     roots.entry(key.clone()).or_insert((deg, rad_frac));
     Some(MultiPoly::var(key))
@@ -174,17 +185,39 @@ fn reduce_odd_roots(
     poly: &MultiPoly,
     roots: &BTreeMap<SymbolId, (u32, Frac)>,
 ) -> Option<MultiPoly> {
+    reduce_odd_roots_depth(poly, roots, 0)
+}
+
+fn reduce_odd_roots_depth(
+    poly: &MultiPoly,
+    roots: &BTreeMap<SymbolId, (u32, Frac)>,
+    depth: usize,
+) -> Option<MultiPoly> {
+    if depth > 4 {
+        return None;
+    }
     let mut num = poly.clone();
     let mut den = MultiPoly::one();
+    let mut converged = false;
     for _ in 0..8 {
         let (next_num, step_den, changed) = reduce_odd_roots_pass(&num, roots)?;
         num = next_num;
         den = den.checked_mul(&step_den).ok()?;
+        if den.terms().len() > MAX_TERMS {
+            return None;
+        }
         if !changed {
+            converged = true;
             break;
         }
     }
-    (!den.is_zero()).then_some(num)
+    if !converged || den.is_zero() {
+        return None;
+    }
+    if den != MultiPoly::one() && reduce_odd_roots_depth(&den, roots, depth + 1)?.is_zero() {
+        return None;
+    }
+    Some(num)
 }
 
 fn reduce_odd_roots_pass(

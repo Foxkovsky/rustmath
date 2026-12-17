@@ -159,6 +159,7 @@ const MAX_LIN_NODES: usize = 2048;
 struct LinBudget {
     rem_nodes: usize,
     rem_calls: usize,
+    rem_terms: usize,
 }
 
 impl LinBudget {
@@ -170,6 +171,14 @@ impl LinBudget {
         self.rem_calls -= 1;
         true
     }
+
+    fn spend_terms(&mut self, extra_terms: usize) -> bool {
+        if extra_terms > self.rem_terms {
+            return false;
+        }
+        self.rem_terms -= extra_terms;
+        true
+    }
 }
 
 /// Linearizes circular trig powers (`sin^n`/`cos^n` for `2 <= n <= 4`) and
@@ -177,12 +186,14 @@ impl LinBudget {
 /// and multi-factor trig identities verify in O(1).
 pub(super) fn linearize_trig_products(expr: &Expr) -> Expr {
     let start_nodes = expr.node_count();
-    if start_nodes > MAX_LIN_NODES {
+    let start_terms = term_count(expr);
+    if start_nodes > MAX_LIN_NODES || start_terms > MAX_LIN_TERMS {
         return expr.clone();
     }
     let mut budget = LinBudget {
         rem_nodes: MAX_LIN_NODES - start_nodes,
         rem_calls: MAX_LIN_TERMS * 4,
+        rem_terms: MAX_LIN_TERMS - start_terms,
     };
     let mut current = expr.clone();
     for _ in 0..MAX_LIN_PASSES {
@@ -237,11 +248,12 @@ fn lower_trig_power(base: &Expr, exp: &Expr, budget: &mut LinBudget) -> Option<E
     if !(2..=4).contains(&n) {
         return None;
     }
+    let extra_terms = if n == 4 { 2 } else { 1 };
     let extra = u
         .node_count()
         .saturating_mul(if n >= 3 { 2 } else { 1 })
         .saturating_add(12);
-    if !budget.spend(extra) {
+    if !budget.spend_terms(extra_terms) || !budget.spend(extra) {
         return None;
     }
     let f = |k, a| Expr::func(k, vec![a]);

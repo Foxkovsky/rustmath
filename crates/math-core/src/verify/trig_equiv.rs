@@ -17,8 +17,8 @@ use crate::poly::multivar::MultiPoly;
 
 use super::eval;
 use super::trig_equiv_angles::{
-    self, atom, expand_multiple_angle, extract_int_multiple, integer, is_zero_const as is_zero,
-    mul_expr, negated,
+    self, atom, atom_normalized, expand_multiple_angle, extract_int_multiple, integer,
+    is_zero_const as is_zero, mul_expr, negated,
 };
 use super::trig_equiv_exp::{
     collect_exp_atoms, linearize_trig_products, normalize_exp_sum, reduce_exps,
@@ -373,7 +373,7 @@ fn trig_frac_direct(
         FuncKind::Sinh => "\u{1}sinh",
         _ => "\u{1}cosh",
     };
-    Some(simple(MultiPoly::var(atom(tag, argument))))
+    Some(simple(MultiPoly::var(atom_normalized(tag, argument))))
 }
 
 fn trig_frac(

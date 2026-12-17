@@ -59,6 +59,14 @@ fn contains_i_depth(expr: &Expr, depth: usize) -> bool {
     matches!(expr, Expr::Const(MathConst::I)) || expr.any_child(|c| contains_i_depth(c, depth + 1))
 }
 
+fn contains_infinity(expr: &Expr, depth: usize) -> bool {
+    if depth > MAX_DEPTH {
+        return true;
+    }
+    matches!(expr, Expr::Const(MathConst::Infinity))
+        || expr.any_child(|c| contains_infinity(c, depth + 1))
+}
+
 fn to_frac(expr: &Expr, depth: usize) -> Option<Frac> {
     if depth > MAX_DEPTH {
         return None;
@@ -78,10 +86,10 @@ fn to_frac(expr: &Expr, depth: usize) -> Option<Frac> {
         Expr::Add(items) => add_fracs(items, next),
         Expr::Mul(items) => mul_fracs(items, next),
         Expr::Pow(base, exp) => pow_frac(base, exp, next),
-        Expr::Func(FuncKind::Sin, args) if args.len() == 1 => {
+        Expr::Func(FuncKind::Sin, args) if args.len() == 1 && !contains_infinity(&args[0], 0) => {
             Some(var_frac(&format!("\u{1}sin\u{1}{:?}", args[0])))
         }
-        Expr::Func(FuncKind::Cos, args) if args.len() == 1 => {
+        Expr::Func(FuncKind::Cos, args) if args.len() == 1 && !contains_infinity(&args[0], 0) => {
             Some(var_frac(&format!("\u{1}cos\u{1}{:?}", args[0])))
         }
         _ => None,
