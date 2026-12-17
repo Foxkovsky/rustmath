@@ -22,9 +22,31 @@ type Calc = Result<Confidence, VerifyFailure>;
 pub(crate) fn check_derivative(ctx: &Ctx<'_>, step: &Step) -> Calc {
     let (body, var, order) =
         derivative_parts(ctx, step).ok_or(VerifyFailure::DerivativeMismatch)?;
+    let is_leibniz = matches!(body, Expr::Integral { .. });
+    if is_leibniz
+        && !matches!(
+            ctx.active_domain.base_set,
+            crate::ast::BaseSet::Real | crate::ast::BaseSet::Integer
+        )
+    {
+        return Err(VerifyFailure::DerivativeMismatch);
+    }
     let expected =
         diff::differentiate_n(&body, &var, order).map_err(|_| VerifyFailure::DerivativeMismatch)?;
-    if trig_equiv::equivalent(&expected, &step.after) {
+    if is_leibniz {
+        super::domain_check::check_domain(ctx.active_domain, &expected, &step.after)?;
+    }
+    let ok = if ctx.active_domain.base_set == crate::ast::BaseSet::Complex {
+        eval::eval_diff_is_zero_in(&expected, &step.after, ctx.active_domain.base_set)
+    } else {
+        trig_equiv::equivalent(&expected, &step.after)
+            || super::calc_deriv_equiv::equivalent_in_domain(
+                &expected,
+                &step.after,
+                ctx.active_domain,
+            )
+    };
+    if ok {
         Ok(Confidence::Proved)
     } else {
         Err(VerifyFailure::DerivativeMismatch)
@@ -39,11 +61,21 @@ pub(crate) fn check_antiderivative(ctx: &Ctx<'_>, step: &Step) -> Calc {
 fn antiderivative(ctx: &Ctx<'_>, step: &Step) -> Option<Confidence> {
     let (integrand, var) = integrand_parts(ctx, step)?;
     let candidate = &step.after;
-    if let Ok(derivative) = diff::differentiate(candidate, &var)
-        && (trig_equiv::equivalent(&derivative, &integrand)
-            || super::trig_equiv_norm::puiseux_equiv(&derivative, &integrand))
-    {
-        return Some(Confidence::Proved);
+    if let Ok(derivative) = diff::differentiate(candidate, &var) {
+        let proved = if ctx.active_domain.base_set == crate::ast::BaseSet::Complex {
+            eval::eval_diff_is_zero_in(&derivative, &integrand, ctx.active_domain.base_set)
+        } else {
+            trig_equiv::equivalent(&derivative, &integrand)
+                || super::trig_equiv_norm::puiseux_equiv(&derivative, &integrand)
+                || super::calc_deriv_equiv::equivalent_in_domain(
+                    &derivative,
+                    &integrand,
+                    ctx.active_domain,
+                )
+        };
+        if proved {
+            return Some(Confidence::Proved);
+        }
     }
     numeric::check_antiderivative_numeric(&integrand, candidate, &var)
         .then_some(Confidence::Numeric)
@@ -61,7 +93,7 @@ fn limit(ctx: &Ctx<'_>, step: &Step) -> Option<Confidence> {
         _ => Answer::Expr(step.after.clone()),
     };
     if let Answer::Expr(value) = &claimed
-        && symbolic_limit(&parts, value)
+        && symbolic_limit(ctx, &parts, value)
     {
         return Some(Confidence::Proved);
     }
@@ -80,46 +112,35 @@ fn limit(ctx: &Ctx<'_>, step: &Step) -> Option<Confidence> {
         .then_some(Confidence::Numeric)
 }
 
-fn symbolic_limit(parts: &LimitParts, claimed: &Expr) -> bool {
-    if contains_sign(&parts.body) {
+fn symbolic_limit(ctx: &Ctx<'_>, parts: &LimitParts, claimed: &Expr) -> bool {
+    if contains_sign(&parts.body)
+        || limit_radical_outside_domain(&parts.body, &parts.var, &parts.point, parts.dir)
+    {
         return false;
     }
     let substituted = domain_check::substitute_expr(&parts.body, &parts.var, &parts.point);
-    if !limit_radical_outside_domain(&parts.body, &parts.var, &parts.point, parts.dir)
-        && numeric_value(&substituted).is_some()
-        && trig_equiv::equivalent(&substituted, claimed)
-    {
+    if numeric_value(&substituted).is_some() && trig_equiv::equivalent(&substituted, claimed) {
         return true;
     }
     if parts.point.is_pos_infinity() || parts.point.is_neg_infinity() {
-        return rational_limit(&parts.body, &parts.var)
-            .is_some_and(|v| trig_equiv::equivalent(&v, claimed))
-            || super::limit_infinity::value_matches(
-                &parts.body,
-                &parts.var,
-                &parts.point,
-                claimed,
-            )
-            || super::limit_infinity::radical_conjugate_matches(
-                &parts.body,
-                &parts.var,
-                &parts.point,
-                claimed,
-            )
-            || super::limit_infinity::lhopital_at_infinity(
-                &parts.body,
-                &parts.var,
-                &parts.point,
-                claimed,
-            )
-            || super::limit_taylor::laurent_limit_matches(
-                &parts.body,
-                &parts.var,
-                &parts.point,
-                claimed,
-            );
+        let (b, v, p, d) = (&parts.body, &parts.var, &parts.point, ctx.active_domain);
+        return rational_limit(b, v).is_some_and(|val| trig_equiv::equivalent(&val, claimed))
+            || super::limit_infinity::value_matches(b, v, p, claimed)
+            || super::limit_infinity::radical_conjugate_matches(b, v, p, claimed)
+            || super::limit_infinity::lhopital_at_infinity(b, v, p, claimed)
+            || super::limit_taylor::laurent_limit_matches(b, v, p, claimed)
+            || super::limit_asym_dom::dominant_radical_or_exp_limit(b, v, p, claimed, d)
+            || super::limit_squeeze::certified_squeeze_zero(b, v, p, claimed, d);
     }
     lhopital(&parts.body, &parts.var, &parts.point, claimed, 0)
+        || super::limit_param::symbolic_lhopital(
+            ctx,
+            &parts.body,
+            &parts.var,
+            &parts.point,
+            parts.dir,
+            claimed,
+        )
         || super::limit_taylor::laurent_limit_matches(
             &parts.body,
             &parts.var,
@@ -213,6 +234,12 @@ pub(crate) fn check_definite(ctx: &Ctx<'_>, step: &Step) -> Calc {
     };
     if numeric::has_interior_discontinuity_for(&parts.body, &parts.var, &parts.lower, &parts.upper)
     {
+        if let Some(claim) = integral_claim(ctx, step)
+            && let Some(conf) =
+                super::calc_improper_verify::verify_interior_split(&parts, &claim, step)
+        {
+            return Ok(conf);
+        }
         return Err(VerifyFailure::DefiniteIntegralDiscontinuity);
     }
     definite(&parts, ctx, step).ok_or(VerifyFailure::DefiniteIntegralMismatch)
@@ -235,7 +262,13 @@ fn is_improper(parts: &IntegralParts, a: f64, b: f64) -> bool {
 pub(crate) fn primitive(parts: &IntegralParts, step: &Step) -> Option<(Expr, Confidence)> {
     let candidate = witness_antiderivative(step).or_else(|| eval_bar_primitive(step))?;
     let derivative = diff::differentiate(&candidate, &parts.var).ok()?;
-    if trig_equiv::equivalent(&derivative, &parts.body) {
+    if trig_equiv::equivalent(&derivative, &parts.body)
+        || super::calc_deriv_equiv::equivalent_in_domain(
+            &derivative,
+            &parts.body,
+            &crate::ast::Domain::real(),
+        )
+    {
         return Some((candidate, Confidence::Proved));
     }
     numeric::check_antiderivative_numeric(&parts.body, &candidate, &parts.var)
@@ -285,32 +318,31 @@ fn ftc_finite(f: &Expr, parts: &IntegralParts, claimed: &Expr) -> bool {
     trig_equiv::equivalent(&diff_expr, claimed)
 }
 
-fn endpoint_descriptors(parts: &IntegralParts) -> [(Expr, LimitDir); 2] {
-    let lower = if parts.lower.is_neg_infinity() || parts.lower.is_pos_infinity() {
-        LimitDir::Both
-    } else {
-        LimitDir::Right
-    };
-    let upper = if parts.upper.is_pos_infinity() || parts.upper.is_neg_infinity() {
-        LimitDir::Both
-    } else {
-        LimitDir::Left
-    };
-    [(parts.lower.clone(), lower), (parts.upper.clone(), upper)]
-}
-
 fn improper_integral(
     parts: &IntegralParts,
     claim: &IntegralClaim,
     step: &Step,
 ) -> Option<Confidence> {
     let (f, confidence) = primitive(parts, step)?;
-    let [(lower_point, lower_dir), (upper_point, upper_dir)] = endpoint_descriptors(parts);
+    if numeric::has_interior_discontinuity_for(&f, &parts.var, &parts.lower, &parts.upper) {
+        return None;
+    }
+    let [(lower_point, lower_dir), (upper_point, upper_dir)] =
+        super::calc_improper_asym::endpoint_descriptors(parts)?;
+    if confidence == Confidence::Proved
+        && let Some(conf) =
+            super::calc_improper_verify::symbolic_improper(&f, parts, claim, lower_dir, upper_dir)
+    {
+        return Some(conf);
+    }
     match claim {
         IntegralClaim::Value(claimed) => {
             let finite =
                 numeric_value(&parts.lower).is_some() && numeric_value(&parts.upper).is_some();
-            if finite && ftc_finite(&f, parts, claimed) {
+            if finite
+                && super::calc_improper_asym::endpoints_continuous(&f, parts, lower_dir, upper_dir)
+                && ftc_finite(&f, parts, claimed)
+            {
                 return Some(if confidence == Confidence::Proved {
                     Confidence::Proved
                 } else {

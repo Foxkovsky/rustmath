@@ -143,8 +143,9 @@ pub(super) fn extrema(
 ) -> Vec<Extremum> {
     let mut extrema = Vec::new();
     for point in critical {
-        let kind = if is_abs_corner(function, var, point) {
+        let kind = if super::functions_cusp::is_non_smooth_point(function, var, point) {
             local_corner_extremum(function, var, point)
+                .or_else(|| super::functions_cusp::non_smooth_extremum_kind(function, var, point))
         } else {
             match sign_at(second, var, point) {
                 Some(Ordering::Greater) => Some(ExtremumKind::LocalMin),
@@ -155,26 +156,23 @@ pub(super) fn extrema(
         let Some(kind) = kind else {
             continue;
         };
-        let Some(value) = value_at(function, var, point) else {
+        let Some(y) = value_at(function, var, point)
+            .map(|v| v.to_expr())
+            .or_else(|| {
+                let sub = super::ode::substitute(function, var, point);
+                let c = crate::canon::canon(&sub).ok()?;
+                verifier_constant_shape(&c).then_some(c)
+            })
+        else {
             continue;
         };
         extrema.push(Extremum {
             kind,
             x: point.clone(),
-            y: value.to_expr(),
+            y,
         });
     }
     extrema
-}
-
-fn is_abs_corner(expr: &Expr, var: &SymbolId, point: &Expr) -> bool {
-    match expr {
-        Expr::Func(crate::ast::FuncKind::Abs, args) if args.len() == 1 => {
-            value_at(&args[0], var, point).is_some_and(|v| v.is_zero())
-                || is_abs_corner(&args[0], var, point)
-        }
-        other => other.any_child(|child| is_abs_corner(child, var, point)),
-    }
 }
 
 pub(super) fn inflections(
@@ -341,7 +339,7 @@ fn branch_slope_sign(branch: &Expr, var: &SymbolId, point: &Expr, right: bool) -
     None
 }
 
-fn local_abs_branch(
+pub(super) fn local_abs_branch(
     expr: &Expr,
     var: &SymbolId,
     point: &Expr,
@@ -385,7 +383,12 @@ fn local_abs_branch(
     }
 }
 
-fn local_expr_sign(expr: &Expr, var: &SymbolId, point: &Expr, right: bool) -> Option<Ordering> {
+pub(super) fn local_expr_sign(
+    expr: &Expr,
+    var: &SymbolId,
+    point: &Expr,
+    right: bool,
+) -> Option<Ordering> {
     let mut current = expr.clone();
     for order in 0..=4usize {
         let sign = sign_at(&current, var, point)?;

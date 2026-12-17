@@ -35,14 +35,17 @@ pub(crate) fn identity(current: &Expr, canonical: Expr) -> KernelOutcome {
         }]));
     }
     let mut guards = Vec::new();
-    push_function_guards(current, &mut guards);
-    push_function_guards(&result.step.after, &mut guards);
-    super::m2_domain::collect_pow_guards(current, &mut guards);
-    super::m2_domain::collect_pow_guards(&result.step.after, &mut guards);
-    super::deriv::collect_pole_guards(current, &mut guards);
-    super::deriv::collect_pole_guards(&result.step.after, &mut guards);
+    collect_eval_guards(current, &mut guards);
+    collect_eval_guards(&result.step.after, &mut guards);
     result.guards = guards;
     result
+}
+
+/// Collects all evaluation-domain guards (functions, powers, trig poles) in `expr`.
+pub(crate) fn collect_eval_guards(expr: &Expr, guards: &mut Vec<Constraint>) {
+    push_function_guards(expr, guards);
+    super::m2_domain::collect_pow_guards(expr, guards);
+    super::deriv::collect_pole_guards(expr, guards);
 }
 
 /// Collects the evaluation-domain guards of every function and power in the step.

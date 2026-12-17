@@ -24,10 +24,8 @@ pub(crate) fn check_no_solution(ctx: &VerificationContext<'_>) -> Option<VerifyF
         _ => None,
     };
     let same_base = claimed.is_none_or(|b| b == ctx.active_domain.base_set);
-    if ctx.active_domain.base_set == BaseSet::Complex
-        && eval::contains_real_only_op(ctx.original_problem)
-    {
-        return Some(VerifyFailure::NoSolutionUnproved);
+    if let Some(verdict) = check_complex_no_solution_gate(ctx, same_base) {
+        return verdict;
     }
     let residual = eval::equation_residual(ctx.original_problem).ok().flatten();
     if same_base && let Some(value) = residual.as_ref().and_then(eval::constant_of) {
@@ -77,6 +75,23 @@ pub(crate) fn check_no_solution(ctx: &VerificationContext<'_>) -> Option<VerifyF
         Some(VerifyFailure::NoSolutionUnproved)
     }
 }
+fn check_complex_no_solution_gate(
+    ctx: &VerificationContext<'_>,
+    same_base: bool,
+) -> Option<Option<VerifyFailure>> {
+    if ctx.active_domain.base_set != BaseSet::Complex {
+        return None;
+    }
+    if same_base
+        && let Some(var) = target_symbol(ctx, ctx.original_problem)
+        && super::complex_mod_verify::check_complex_modulus_no_solution(ctx, &var)
+    {
+        return Some(None);
+    }
+    eval::contains_real_only_op(ctx.original_problem)
+        .then_some(Some(VerifyFailure::NoSolutionUnproved))
+}
+
 /// True when an inequality is false on every cell and boundary point.
 fn inequality_empty(ctx: &VerificationContext<'_>) -> bool {
     let Some((op, left, right)) = interval_scan::rel_parts(ctx.original_problem) else {

@@ -275,7 +275,9 @@ fn apply(kind: FuncKind, values: &[f64]) -> Option<f64> {
         | FuncKind::Lu
         | FuncKind::Qr
         | FuncKind::Nullspace
-        | FuncKind::Colspace => None,
+        | FuncKind::Colspace
+        | FuncKind::Dot
+        | FuncKind::Cross => None,
     }
 }
 

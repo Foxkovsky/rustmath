@@ -109,6 +109,10 @@ pub enum FuncKind {
     Nullspace,
     /// Column-space basis of a matrix.
     Colspace,
+    /// Explicit vector dot product `dot(u, v)`.
+    Dot,
+    /// Explicit 3D vector cross product `cross(u, v)`.
+    Cross,
 }
 
 /// Direction of a limit.

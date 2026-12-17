@@ -143,6 +143,83 @@ class LatexPastePreprocessorTest {
         assertFalse(proto.contains("integral({x \\"), proto)
     }
 
+    @Test
+    fun splitsTrailingDifferentialFractionsInIndefiniteAndDefiniteIntegrals() {
+        val indef = toProto("""\int \sqrt[3]{\frac{x+1}{x-1}} \frac{dx}{(x-1)^3}""")
+        assertEquals(
+            "{integral({root({3},{frac({x+1},{x-1})})*frac({1},{(x-1)^3})},{x})}",
+            indef,
+        )
+
+        val def = toProto("""\int_{0}^{\sqrt{2\pi}} \cos\frac{1}{x^{2}}\cdot\frac{dx}{x^{3}}""")
+        assertEquals(
+            "{integral_def({0},{root2({2\\pi})},{cos({frac({1},{x^2})})*frac({1},{x^3})},{x})}",
+            def,
+        )
+
+        val trigFactor = toProto("""\int \sin x \frac{dx}{x}""")
+        assertEquals(
+            "{integral({sin({x})*frac({1},{x})},{x})}",
+            trigFactor,
+        )
+
+        val logFactor = toProto("""\int \ln x \cdot \frac{dx}{x}""")
+        assertEquals(
+            "{integral({ln({x})*frac({1},{x})},{x})}",
+            logFactor,
+        )
+
+        val sumOfDefs = toProto("""\int_{0}^{1} \frac{1}{x} dx + \int_{1}^{2} \frac{dx}{x}""")
+        assertEquals(
+            "{integral_def({0},{1},{frac({1},{x})},{x})+integral_def({1},{2},{frac({1},{x})},{x})}",
+            sumOfDefs,
+        )
+    }
+
+    @Test
+    fun normalizesImplicitDerivativePasteWithoutBreakingOdeDerivative() {
+        val implicit = toProto("""\frac{dy}{dx},\ x^4+y^4=x^2y^2""")
+        assertEquals("{derivation_diff({x},{x^4+y^4=x^2 y^2})}", implicit)
+
+        val ode = toProto("""\frac{dy}{dx} + y = x""")
+        assertTrue(ode.contains("derivation_prime"), "Expected ODE prime derivative, got $ode")
+    }
+
+    @Test
+    fun disambiguatesVectorDotAndCrossProductsWhilePreservingScalarOps() {
+        val dotProto = toProto(
+            """(2\begin{pmatrix}4 & -2 & -4\end{pmatrix} - 3\begin{pmatrix}6 & -3 & 2\end{pmatrix}) \cdot (\begin{pmatrix}4 & -2 & -4\end{pmatrix} + 2\begin{pmatrix}6 & -3 & 2\end{pmatrix})""",
+        )
+        assertTrue(dotProto.startsWith("{dot("), "Expected dot(...) call, got $dotProto")
+
+        val crossProto = toProto(
+            """(2\begin{pmatrix}3 & -1 & 2\end{pmatrix} + \begin{pmatrix}1 & 2 & -1\end{pmatrix}) \times \begin{pmatrix}1 & 2 & -1\end{pmatrix}""",
+        )
+        assertTrue(crossProto.startsWith("{cross("), "Expected cross(...) call, got $crossProto")
+
+        val scalarMul = toProto("""2 \cdot 3 + 4 \times 5""")
+        assertFalse(scalarMul.contains("dot("), scalarMul)
+        assertFalse(scalarMul.contains("cross("), scalarMul)
+
+        val scalarVec = toProto("""2 \cdot \begin{pmatrix}1 & 2 & 3\end{pmatrix}""")
+        assertFalse(scalarVec.contains("dot("), scalarVec)
+
+        val scalarTimesVec = toProto("""2 \times \begin{pmatrix}1 & 2 & 3\end{pmatrix}""")
+        assertFalse(scalarTimesVec.contains("cross("), scalarTimesVec)
+
+        val detProd = toProto("""\begin{vmatrix}1 & 2 \\ 3 & 4\end{vmatrix} \cdot \begin{vmatrix}5 & 6 \\ 7 & 8\end{vmatrix}""")
+        assertFalse(detProd.contains("dot("), detProd)
+
+        val matProd = toProto("""\begin{pmatrix}1 & 2 \\ 3 & 4\end{pmatrix} \cdot \begin{pmatrix}5 & 6 \\ 7 & 8\end{pmatrix}""")
+        assertFalse(matProd.contains("dot("), matProd)
+
+        val outerProd = toProto("""\begin{pmatrix}1 \\ 2\end{pmatrix} \cdot \begin{pmatrix}3 & 4\end{pmatrix}""")
+        assertFalse(outerProd.contains("dot("), outerProd)
+
+        val ivp = toProto("""\frac{dy}{dx}, y(0) = 1""")
+        assertFalse(ivp.contains("derivation_diff"), ivp)
+    }
+
     private companion object {
         val MAT_CALL = Regex("""mat\(""")
     }

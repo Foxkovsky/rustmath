@@ -172,6 +172,9 @@ fn special_substitution(expr: &Expr, var: &SymbolId) -> Result<Option<Expr>, Uns
     if let Some(value) = super::integrate_quad_rad::integrate(expr, var)? {
         return Ok(Some(value));
     }
+    if let Some(value) = super::integrate_param_rad::integrate(expr, var)? {
+        return Ok(Some(value));
+    }
     if let Some(value) = integrate_trig_sub::integrate(expr, var)? {
         return Ok(Some(value));
     }
@@ -203,7 +206,10 @@ pub(crate) fn substitution_trace(
     if let Some(trace) = fallback {
         return Ok(Some(trace));
     }
-    super::integrate_trig_pow::subst_trace(expr, var)
+    if let Some(trace) = super::integrate_trig_pow::subst_trace(expr, var)? {
+        return Ok(Some(trace));
+    }
+    super::integrate_roots::rationalizing_root_trace(expr, var, depth)
 }
 
 fn try_candidate_trace(

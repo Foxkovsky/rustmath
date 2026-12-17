@@ -102,6 +102,9 @@ fn trig_pair_atom(
 }
 
 fn table_atom(expr: &Expr, var: &SymbolId) -> Result<Option<Expr>, Unsupported> {
+    if let Some(result) = super::integrate_roots::direct_root_power(expr, var)? {
+        return Ok(Some(result));
+    }
     if let Some(result) = direct_atom(expr, var)? {
         return Ok(Some(result));
     }

@@ -69,7 +69,12 @@ fn implies_nonzero(active: &Domain, expr: &Expr, depth: usize) -> bool {
         let Constraint::NonZero(present) = constraint else {
             continue;
         };
-        if super::trig_equiv::equivalent(present, expr) {
+        let same = if active.base_set == crate::ast::BaseSet::Complex {
+            eval::eval_diff_is_zero_in(present, expr, active.base_set)
+        } else {
+            super::trig_equiv::equivalent(present, expr)
+        };
+        if same {
             return true;
         }
         if let Some(factors) = product_factors(present)
@@ -110,14 +115,17 @@ fn matrix_provably_nonzero(expr: &Expr) -> bool {
     let Expr::Matrix(rows) = expr else {
         return false;
     };
-    let Ok(matrix) = super::matrix_verify_core::validate(rows) else {
+    let Ok(m) = super::matrix_verify_core::validate(rows) else {
         return false;
     };
-    if matrix.is_empty() || matrix.len() != matrix[0].len() {
-        return false;
-    }
-    super::matrix_verify::determinant(&matrix)
-        .is_some_and(|value| multivar::provably_nonzero(&value))
+    !m.is_empty()
+        && m.len() == m[0].len()
+        && super::matrix_verify::determinant(&m).is_some_and(|v| {
+            multivar::provably_nonzero(&v)
+                || (v.node_count() <= 1024
+                    && (super::trig_equiv::equivalent(&v, &Expr::int(1))
+                        || super::trig_equiv::equivalent(&v, &Expr::int(-1))))
+        })
 }
 
 /// Proves `P(x) != 0` when `P` divides a guarded polynomial (`A*B != 0 => A != 0`)

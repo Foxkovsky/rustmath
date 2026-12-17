@@ -57,9 +57,13 @@ pub(crate) fn phase(
     current: &Expr,
     problem: &Expr,
     vars: &[SymbolId],
+    allow_complex: bool,
 ) -> Result<Option<KernelOutcome>, Unsupported> {
     match (phase, method) {
         (PhaseId::NormalizeSides, MethodId::SystemGaussian) => {
+            if allow_complex && super::complex::contains_complex(problem) {
+                return Ok(None);
+            }
             if has_surd_equation(current, vars)? {
                 systems_methods::standard_form(current, vars)
             } else {
@@ -68,6 +72,9 @@ pub(crate) fn phase(
         }
         (PhaseId::NormalizeSides, _) => systems_methods::standard_form(current, vars),
         (PhaseId::EliminateVariable, MethodId::SystemGaussian) => {
+            if allow_complex && super::complex::contains_complex(problem) {
+                return super::complex_sys::solve_complex_system(problem, current, vars);
+            }
             systems_methods::gaussian_eliminate(current, problem, vars)
         }
         (PhaseId::EliminateVariable, MethodId::SystemSubstitution) => {

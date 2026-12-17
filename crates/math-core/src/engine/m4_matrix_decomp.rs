@@ -28,7 +28,7 @@ pub(crate) fn lu_kernel(problem: &Expr) -> Result<Option<KernelOutcome>, Unsuppo
         matrix_expr(&upper)?,
         matrix_expr(&perm)?,
     ];
-    let detail = super::m4_matrix_steps::stage_detail(&stages)?;
+    let detail = super::m4_matrix_steps::stage_detail(&stages, "U")?;
     Ok(conclude(
         after,
         args,
@@ -46,7 +46,7 @@ pub(crate) fn qr_kernel(problem: &Expr) -> Result<Option<KernelOutcome>, Unsuppo
     let (q, r, stages) = gram_schmidt(&matrix)?;
     let after = super::m4_matrix_steps::labelled_matrices(&[("Q", &q), ("R", &r)])?;
     let args = vec![matrix_expr(&q)?, matrix_expr(&r)?];
-    let detail = super::m4_matrix_steps::stage_detail(&stages)?;
+    let detail = super::m4_matrix_steps::stage_detail(&stages, "Q")?;
     Ok(conclude(
         after,
         args,
@@ -94,7 +94,7 @@ pub(crate) fn nullspace_kernel(problem: &Expr) -> Result<Option<KernelOutcome>, 
         .iter()
         .map(|vector| matrix_column(vector))
         .collect::<Result<Vec<_>, _>>()?;
-    let detail = super::m4_matrix_steps::stage_detail(std::slice::from_ref(&matrix))?;
+    let detail = super::m4_matrix_steps::stage_detail(std::slice::from_ref(&matrix), "A")?;
     Ok(conclude(
         after,
         args,
@@ -125,7 +125,7 @@ pub(crate) fn colspace_kernel(problem: &Expr) -> Result<Option<KernelOutcome>, U
         .iter()
         .map(|vector| matrix_column(vector))
         .collect::<Result<Vec<_>, _>>()?;
-    let detail = super::m4_matrix_steps::stage_detail(std::slice::from_ref(&matrix))?;
+    let detail = super::m4_matrix_steps::stage_detail(std::slice::from_ref(&matrix), "A")?;
     Ok(conclude(
         after,
         args,

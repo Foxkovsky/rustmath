@@ -120,82 +120,99 @@ pub(crate) fn eval_exact_arith(expr: &Expr) -> Option<Expr> {
     (after != *expr).then_some(after)
 }
 
-pub(crate) fn eval_children(items: &[Expr], whole: &Expr) -> Option<Expr> {
+pub(crate) fn eval_children(items: &[Expr], whole: &Expr) -> Option<(Expr, &'static str)> {
     for (index, item) in items.iter().enumerate() {
         if leaf_number(item) {
             continue;
         }
-        if let Some(replacement) = one_eval_step(item) {
+        if let Some((replacement, rule)) = one_eval_step_rule(item) {
             let mut next = items.to_vec();
             next[index] = replacement;
-            return Some(match whole {
-                Expr::Add(_) => Expr::add(next),
-                _ => Expr::mul(next),
-            });
+            return Some((
+                match whole {
+                    Expr::Add(_) => Expr::add(next),
+                    _ => Expr::mul(next),
+                },
+                rule,
+            ));
         }
     }
-    items
-        .iter()
-        .all(leaf_number)
-        .then(|| eval_exact_arith(whole))
-        .flatten()
+    if items.iter().all(leaf_number)
+        && let Some(after) = eval_exact_arith(whole)
+    {
+        let rule = match whole {
+            Expr::Add(_) => "add",
+            Expr::Mul(_) => "mul",
+            _ => "kernel_eval_exact_arith",
+        };
+        return Some((after, rule));
+    }
+    None
 }
 
-pub(crate) fn one_eval_step(expr: &Expr) -> Option<Expr> {
+pub(crate) fn one_eval_step_rule(expr: &Expr) -> Option<(Expr, &'static str)> {
     match expr {
         Expr::Add(items) | Expr::Mul(items) => eval_children(items, expr),
         Expr::Pow(base, exponent) => {
             if let Some(reduced) = super::powers_logs_eval::one_const_power_abs_step(expr) {
-                return Some(reduced);
+                return Some((reduced, "kernel_eval_exact_arith"));
             }
             if !leaf_number(base)
-                && let Some(next) = one_eval_step(base)
+                && let Some((next, rule)) = one_eval_step_rule(base)
             {
-                return Some(Expr::pow(next, exponent.as_ref().clone()));
+                return Some((Expr::pow(next, exponent.as_ref().clone()), rule));
             }
             if !leaf_number(exponent)
-                && let Some(next) = one_eval_step(exponent)
+                && let Some((next, rule)) = one_eval_step_rule(exponent)
             {
-                return Some(Expr::pow(base.as_ref().clone(), next));
+                return Some((Expr::pow(base.as_ref().clone(), next), rule));
             }
-            pow_int(base, exponent)
+            pow_int(base, exponent).map(|val| (val, "pow_int"))
         }
         Expr::Func(FuncKind::Abs, args) if args.len() == 1 => {
             super::powers_logs_eval::one_const_power_abs_step(expr)
+                .map(|val| (val, "kernel_eval_exact_arith"))
         }
         Expr::Func(FuncKind::Sqrt, args) if args.len() == 1 => {
             if !leaf_number(&args[0])
-                && let Some(next) = one_eval_step(&args[0])
+                && let Some((next, rule)) = one_eval_step_rule(&args[0])
             {
-                return Some(Expr::func(FuncKind::Sqrt, vec![next]));
+                return Some((Expr::func(FuncKind::Sqrt, vec![next]), rule));
             }
-            sqrt_perfect_square(&args[0])
+            sqrt_perfect_square(&args[0]).map(|val| (val, "sqrt_perfect_square"))
         }
         Expr::Func(FuncKind::Root, args) if args.len() == 2 => {
             if args[0] == Expr::int(2) {
-                return sqrt_perfect_square(&args[1]);
+                return sqrt_perfect_square(&args[1]).map(|val| (val, "sqrt_perfect_square"));
             }
-            eval_exact_arith(expr)
+            eval_exact_arith(expr).map(|val| (val, "kernel_eval_exact_arith"))
         }
         _ => None,
     }
 }
 
+pub(crate) fn one_eval_step(expr: &Expr) -> Option<Expr> {
+    one_eval_step_rule(expr).map(|(next, _)| next)
+}
+
 pub(crate) fn eval_chain(expr: &Expr) -> Result<Vec<ChainStep>, Unsupported> {
     let mut steps = Vec::new();
     let mut current = expr.clone();
-    while let Some(next) = one_eval_step(&current) {
+    while let Some((next, rule)) = one_eval_step_rule(&current) {
         if steps.len() >= 16 {
             break;
         }
-        steps.push(chain("kernel_eval_exact_arith", next.clone(), Vec::new()));
+        steps.push(chain(rule, next.clone(), Vec::new()));
         current = next;
     }
     answer_last(&mut steps);
     Ok(steps)
 }
 
-pub(crate) fn arithmetic_final(current: &Expr) -> Result<Option<KernelOutcome>, Unsupported> {
+pub(crate) fn arithmetic_final(
+    problem: &Expr,
+    current: &Expr,
+) -> Result<Option<KernelOutcome>, Unsupported> {
     let value = canon(current)?;
     let answer = Answer::Expr(value.clone());
     let mut result = outcome(
@@ -204,19 +221,18 @@ pub(crate) fn arithmetic_final(current: &Expr) -> Result<Option<KernelOutcome>, 
         Some(answer),
         Vec::new(),
     );
-    if value == *current {
-        result.step.kind = StepKind::Conclusion;
-    } else if crate::display_ast::expr_to_display(&value)
-        == crate::display_ast::expr_to_display(current)
+    if value == *current
+        || crate::display_ast::expr_to_display(&value)
+            == crate::display_ast::expr_to_display(current)
         || crate::verify::is_no_op(current, &value)
     {
         result.step.kind = StepKind::Conclusion;
         result.step.detail = Some(StepDetail::Calculations(vec![CalcLine {
             kind: CalcKind::ExprChain,
-            lhs: None,
+            lhs: Some(problem.clone()),
             var: None,
             formula: None,
-            chain: vec![current.clone(), value],
+            chain: vec![value],
             confidence: Confidence::Proved,
         }]));
     }

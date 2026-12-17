@@ -7,7 +7,10 @@
 
 use std::collections::BTreeSet;
 
-use crate::ast::{Confidence, Expr, IntegralSubst, LimitStepKind, Step, SymbolId, VerifyFailure};
+use crate::ast::{
+    Answer, Confidence, Expr, IntegralSubst, LimitStepKind, Step, StepDetail, SubProof, SymbolId,
+    VerifyFailure,
+};
 
 use super::calc_step_limit::{
     limit_algebraic, limit_exp_log, limit_lhopital, limit_subst, point_equiv,
@@ -50,9 +53,148 @@ pub(crate) fn check_integral_step(
 ) -> StepResult {
     reject_unsatisfiable_const(&step.before, ctx.active_domain.base_set)?;
     match subst {
-        None => check_integral_derivative(ctx, step),
+        None => {
+            if let Some(StepDetail::SubProof(proof)) = &step.detail
+                && matches!(
+                    proof.problem,
+                    Expr::Integral {
+                        bounds: Some(_),
+                        ..
+                    }
+                )
+            {
+                return check_embedded_definite_subst(ctx, step, proof);
+            }
+            check_integral_derivative(ctx, step)
+        }
         Some(IntegralSubst::Forward { var, expr }) => check_forward_subst(ctx, step, var, expr),
         Some(IntegralSubst::Backward { var, expr }) => check_backward_subst(ctx, step, var, expr),
+    }
+}
+
+/// Verifies replacing one embedded definite integral in `step.before` with its
+/// independently verified `SubProof` answer `Answer::Expr(val)`, enforcing domain
+/// compatibility (no base-set or assumption escalation) and bounded AST recursion.
+fn check_embedded_definite_subst(ctx: &Ctx<'_>, step: &Step, proof: &SubProof) -> StepResult {
+    let Expr::Integral {
+        var: bound_var,
+        bounds: Some(_),
+        ..
+    } = &proof.problem
+    else {
+        return Err(VerifyFailure::DefiniteIntegralMismatch);
+    };
+    let Answer::Expr(val) = &proof.answer else {
+        return Err(VerifyFailure::DefiniteIntegralMismatch);
+    };
+    let base_set = ctx.active_domain.base_set;
+    if proof.domain.base_set != base_set {
+        return Err(VerifyFailure::DefiniteIntegralMismatch);
+    }
+    if let Some(bv) = bound_var
+        && val.free_symbols().contains(bv)
+    {
+        return Err(VerifyFailure::DefiniteIntegralMismatch);
+    }
+    // Every constraint on free variables assumed inside `proof.domain` must be covered by `ctx.active_domain`.
+    let free_proof_guards: BTreeSet<_> = proof
+        .domain
+        .constraints
+        .iter()
+        .filter(|c| {
+            let expr = match c {
+                crate::ast::Constraint::NonZero(e)
+                | crate::ast::Constraint::Positive(e)
+                | crate::ast::Constraint::Negative(e)
+                | crate::ast::Constraint::NonNegative(e)
+                | crate::ast::Constraint::Zero(e) => e,
+            };
+            bound_var
+                .as_ref()
+                .is_none_or(|bv| !expr.free_symbols().contains(bv))
+        })
+        .cloned()
+        .collect();
+    covers_set(ctx.active_domain, &free_proof_guards)?;
+
+    let mut outer_required = BTreeSet::new();
+    collect_outer_required(&step.before, base_set, &mut outer_required, 0);
+    collect_outer_required(&step.after, base_set, &mut outer_required, 0);
+    covers_set(ctx.active_domain, &outer_required)?;
+
+    let mut replaced = false;
+    let expected = replace_exact_once(&step.before, &proof.problem, val, &mut replaced, 0)
+        .ok_or(VerifyFailure::DefiniteIntegralMismatch)?;
+    if !replaced {
+        return Err(VerifyFailure::DefiniteIntegralMismatch);
+    }
+    let mut expected_required = BTreeSet::new();
+    collect_outer_required(&expected, base_set, &mut expected_required, 0);
+    covers_set(ctx.active_domain, &expected_required)?;
+    if expected == step.after || super::eval::eval_diff_is_zero_in(&expected, &step.after, base_set)
+    {
+        Ok(proof.confidence)
+    } else {
+        Err(VerifyFailure::DefiniteIntegralMismatch)
+    }
+}
+
+fn collect_outer_required(
+    expr: &Expr,
+    base_set: crate::ast::BaseSet,
+    out: &mut BTreeSet<crate::ast::Constraint>,
+    depth: usize,
+) {
+    if depth > 64 || matches!(expr, Expr::Integral { .. }) {
+        return;
+    }
+    match expr {
+        Expr::Add(items) | Expr::Mul(items) => {
+            for item in items {
+                collect_outer_required(item, base_set, out, depth + 1);
+            }
+        }
+        Expr::Pow(b, e) if matches!(b.as_ref(), Expr::Integral { .. }) => {
+            collect_outer_required(e, base_set, out, depth + 1);
+        }
+        _ => domain_check::collect_required(expr, base_set, out),
+    }
+}
+
+fn replace_exact_once(
+    expr: &Expr,
+    needle: &Expr,
+    val: &Expr,
+    done: &mut bool,
+    depth: usize,
+) -> Option<Expr> {
+    if depth > 64 {
+        return None;
+    }
+    if *done {
+        return Some(expr.clone());
+    }
+    if expr == needle {
+        *done = true;
+        return Some(val.clone());
+    }
+    let next = depth + 1;
+    match expr {
+        Expr::Add(items) => items
+            .iter()
+            .map(|i| replace_exact_once(i, needle, val, done, next))
+            .collect::<Option<Vec<_>>>()
+            .map(Expr::add),
+        Expr::Mul(items) => items
+            .iter()
+            .map(|i| replace_exact_once(i, needle, val, done, next))
+            .collect::<Option<Vec<_>>>()
+            .map(Expr::mul),
+        Expr::Pow(b, e) => Some(Expr::pow(
+            replace_exact_once(b, needle, val, done, next)?,
+            replace_exact_once(e, needle, val, done, next)?,
+        )),
+        other => Some(other.clone()),
     }
 }
 

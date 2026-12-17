@@ -98,6 +98,19 @@ pub(super) fn check_complex(
     step: &Step,
     check_polar: bool,
 ) -> Result<Confidence, VerifyFailure> {
+    if !check_polar
+        && ctx.active_domain.base_set == crate::ast::BaseSet::Complex
+        && matches!(ctx.answer, Some(Answer::RootSet { .. }))
+    {
+        if step.kind != crate::ast::StepKind::Conclusion
+            || step.before != *ctx.original_problem
+            || step.after != *ctx.original_problem
+        {
+            return Err(VerifyFailure::ComplexMismatch);
+        }
+        super::complex_verify_roots::check_demoivre_root_set(ctx)?;
+        return Ok(Confidence::Proved);
+    }
     if check_polar && let Some(Answer::Complex(form)) = ctx.answer {
         if !equivalent(&step.before, &step.after) {
             return Err(VerifyFailure::ComplexMismatch);

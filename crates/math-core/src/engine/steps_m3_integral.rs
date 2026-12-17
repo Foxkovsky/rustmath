@@ -155,7 +155,9 @@ pub(crate) fn substitution_steps(
             "integrate_trig_rewrite",
         ));
     }
-    if let Some(intermediate) = super::integrate_quad_rad::ostrogradsky_step(body, var)? {
+    if let Some(intermediate) = super::integrate_quad_rad::ostrogradsky_step(body, var)?
+        .or(super::integrate_param_rad::ostrogradsky_step(body, var)?)
+    {
         return Ok(rewrite_chain(
             intermediate,
             antiderivative,
@@ -163,6 +165,11 @@ pub(crate) fn substitution_steps(
         ));
     }
     if let Some(trace) = super::integrate_trig_sub::subst_trace(body, var)? {
+        return Ok(forward_chain(body, var, antiderivative, &trace));
+    }
+    if let Some(trace) = super::integrate_quad_rad::euler_inv_sqrt_trace(body, var)?
+        .or(super::integrate_param_rad::euler_trace(body, var)?)
+    {
         return Ok(forward_chain(body, var, antiderivative, &trace));
     }
     if let Some(rewritten) = super::integrate_weierstrass::half_angle_rewrite(body, var)? {

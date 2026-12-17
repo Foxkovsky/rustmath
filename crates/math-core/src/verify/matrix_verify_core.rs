@@ -228,20 +228,21 @@ pub(super) fn identity(size: usize) -> Matrix {
         .collect()
 }
 
-pub(super) fn matrix_equal(left: &Matrix, right: &Matrix) -> bool {
-    matrix_equal_in(left, right, crate::ast::BaseSet::Real)
-}
-
 pub(super) fn matrix_equal_in(
     left: &Matrix,
     right: &Matrix,
     base_set: crate::ast::BaseSet,
 ) -> bool {
+    let allow_real_trig = matches!(
+        base_set,
+        crate::ast::BaseSet::Real | crate::ast::BaseSet::Integer
+    );
     same_shape(left, right)
         && left.iter().zip(right).all(|(a, b)| {
-            a.iter()
-                .zip(b)
-                .all(|(x, y)| eval::eval_diff_is_zero_in(x, y, base_set))
+            a.iter().zip(b).all(|(x, y)| {
+                eval::eval_diff_is_zero_in(x, y, base_set)
+                    || (allow_real_trig && super::trig_equiv::equivalent(x, y))
+            })
         })
 }
 

@@ -83,10 +83,15 @@ pub(crate) fn eval_diff_is_zero_in(
     base_set: crate::ast::BaseSet,
 ) -> bool {
     if base_set != crate::ast::BaseSet::Complex {
-        return eval_diff_is_zero(left, right);
+        return eval_diff_is_zero(left, right)
+            || super::calc_deriv_equiv::equivalent_in_domain(
+                left,
+                right,
+                &crate::ast::Domain::real(),
+            );
     }
     if left == right {
-        return true;
+        return !contains_inf(left, 0);
     }
     if let (Expr::Rel(op1, l1, r1), Expr::Rel(op2, l2, r2)) = (left, right) {
         return op1 == op2
@@ -98,8 +103,11 @@ pub(crate) fn eval_diff_is_zero_in(
     }
     match difference(left, right) {
         Ok(Some(poly)) if poly.is_empty() => true,
-        Ok(None) => rational_eval::rational_diff_is_zero(left, right),
-        _ => false,
+        Ok(None) => {
+            rational_eval::rational_diff_is_zero(left, right)
+                || super::complex_poly_equiv::complex_poly_trig_zero(left, right)
+        }
+        _ => super::complex_poly_equiv::complex_poly_trig_zero(left, right),
     }
 }
 
@@ -143,6 +151,14 @@ pub(crate) fn eval_diff_is_zero(left: &Expr, right: &Expr) -> bool {
         Ok(None) => rational_eval::rational_diff_is_zero(&left, &right),
         Err(_) => false,
     }
+}
+
+fn contains_inf(expr: &Expr, depth: usize) -> bool {
+    if depth > 64 {
+        return true;
+    }
+    matches!(expr, Expr::Const(MathConst::Infinity))
+        || expr.any_child(|c| contains_inf(c, depth + 1))
 }
 
 fn contains_log_call(expr: &Expr) -> bool {

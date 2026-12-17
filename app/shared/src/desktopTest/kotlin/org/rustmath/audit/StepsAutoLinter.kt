@@ -355,6 +355,6 @@ object StepsAutoLinter {
     private val PLAINTEXT_MATH_REGEX = Regex("""\b(?:sqrt|frac|mfrac|root2|sigma_def|integral_def|derivation_diff|mat_row)\(|<=|>=|!=|\^[\d(]|\{[^{}]*\}|\\e\b""")
     private val CYRILLIC_REGEX = Regex("""[А-Яа-яЁё]""")
     private val EN_PROSE_LEAK_REGEX = Regex("""\b(?:Solve|Substitute|Factor|Divide both sides|Multiply both sides|Simplify|Collect like terms|Domain|No real solutions|Quadratic formula|Integrate|Differentiate|Evaluate|Verify)\b""")
-    private val SIGN_ARTIFACT_REGEX = Regex("""\+\s*-|--|\b1\s*\\cdot\s*[a-zA-Z]|\\e\b|\b0\s*\+\s*""")
+    private val SIGN_ARTIFACT_REGEX = Regex("""\+\s*-|-\s*-|\\cdot\s*-|\b1\s*\\cdot\s*[a-zA-Z]|\\e\b|\b0\s*\+\s*""")
     private val DUPLICATE_PHRASE_REGEX = Regex("""\b([a-zA-Zа-яА-ЯёЁ]{3,}(?:\s+[a-zA-Zа-яА-ЯёЁ]{2,}){0,3})\s+\1\b""", RegexOption.IGNORE_CASE)
 }

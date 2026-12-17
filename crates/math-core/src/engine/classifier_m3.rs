@@ -29,7 +29,8 @@ pub(super) fn classify(input: &Expr, opts: &Opts) -> Result<Option<Classificatio
         if opts.deriv_order().is_some() {
             return Err(Unsupported::OutOfScope("conflicting_deriv_order"));
         }
-        if contains_calculus(body) {
+        let leibniz = *order == 1 && super::deriv_leibniz::is_leibniz_body(body);
+        if !leibniz && contains_calculus(body) {
             return Err(Unsupported::OutOfScope("calculus_pending_m3"));
         }
         let var = resolve_var(body, var.as_ref(), opts)?;
@@ -63,6 +64,16 @@ pub(super) fn classify(input: &Expr, opts: &Opts) -> Result<Option<Classificatio
         let var = resolve_var(input, None, opts)?;
         let problem = Expr::deriv(input.clone(), Some(var.clone()), order);
         return Ok(Some(derivative(problem, var, order)));
+    }
+    if super::definite_embed::is_embedded_definite(input) {
+        let var =
+            super::definite_embed::first_embedded_var(input).unwrap_or_else(|| SymbolId::new("x"));
+        return Ok(Some(Classification {
+            problem: input.clone(),
+            kind: ProblemKind::DefiniteIntegral { var },
+            target: None,
+            target_vars: Vec::new(),
+        }));
     }
     if contains_calculus(input) {
         return Err(Unsupported::OutOfScope("calculus_pending_m3"));

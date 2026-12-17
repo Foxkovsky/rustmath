@@ -104,6 +104,7 @@ pub(super) fn value_is(function: &Expr, var: &SymbolId, point: &Expr, target: &E
     matches!(eval::constant_value(&value), Some(coefficient) if coefficient.is_zero() && target == &Expr::int(0))
         || eval::equivalent(&value, target)
         || super::trig_equiv::equivalent(&value, target)
+        || super::func_verify_cusp::value_matches_with_roots(&value, target)
 }
 
 fn negate(expr: &Expr) -> Expr {
@@ -115,10 +116,13 @@ fn check_parity(function: &Expr, var: &SymbolId, parity: Parity) -> Result<(), V
         return Ok(());
     }
     let reflected = substitute_expr(function, var, &negate(&Expr::Symbol(var.clone())));
+    let real = crate::ast::Domain::real();
     let even = eval::equivalent(&reflected, function)
-        || super::trig_equiv::equivalent(&reflected, function);
+        || super::trig_equiv::equivalent(&reflected, function)
+        || super::calc_deriv_equiv::equivalent_in_domain(&reflected, function, &real);
     let odd = eval::equivalent(&reflected, &negate(function))
-        || super::trig_equiv::equivalent(&reflected, &negate(function));
+        || super::trig_equiv::equivalent(&reflected, &negate(function))
+        || super::calc_deriv_equiv::equivalent_in_domain(&reflected, &negate(function), &real);
     let ok = match parity {
         Parity::Even => even,
         Parity::Odd => odd,
@@ -296,7 +300,9 @@ fn check_critical_points(
         if value_is(derivative, var, point, &Expr::int(0)) {
             continue;
         }
-        if !is_true_abs_corner(function, var, point) {
+        if !is_true_abs_corner(function, var, point)
+            && !super::func_verify_cusp::is_verified_non_smooth_critical(function, var, point)
+        {
             return Err(VerifyFailure::FunctionAnalysisMismatch);
         }
     }
@@ -357,8 +363,14 @@ fn check_extrema(
             return Err(VerifyFailure::FunctionAnalysisMismatch);
         }
         let min = extremum.kind == ExtremumKind::LocalMin;
-        let ok = if is_abs_corner(function, var, &extremum.x, 0) {
+        let ok = if super::func_verify_cusp::is_non_smooth_site(function, var, &extremum.x, 0) {
             corner_extremum(function, var, &extremum.x, min)
+                || super::func_verify_cusp::verified_non_smooth_extremum(
+                    function,
+                    var,
+                    &extremum.x,
+                    min,
+                )
         } else {
             if !value_is(first, var, &extremum.x, &Expr::int(0)) {
                 return Err(VerifyFailure::FunctionAnalysisMismatch);

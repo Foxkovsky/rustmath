@@ -11,13 +11,13 @@ step 0 [Transform]: Factor the polynomial into simpler factors | x^3 - 1 = 0 -> 
   text: Factor the polynomial into simpler factors
 step 1 [Conclusion]: Find the complex roots of the polynomial | (x - 1)(x^2 + x + 1) = 0 -> (x - 1)(x^2 + x + 1) = 0
   text: Find the complex roots of the polynomial
-  summary: 1, Neg(1/2)+i*Neg(sqrt(3)/2), Neg(1/2)+i*sqrt(3)/2
+  summary: 1, Neg(1/2)+Neg(i*sqrt(3)/2), Neg(1/2)+i*sqrt(3)/2
   case split:
     branch: Eq(x+Neg(1),0) | Standard linear method | 1
       step 0 [Conclusion]: Solve the linear equation: root is 1 | x - 1 = 0 -> x = 1
         text: Solve the linear equation: root is 1
         summary: 1
-    branch: Eq(x^2+x+1,0) | Complex polynomial roots | Neg(1/2)+i*Neg(sqrt(3)/2), Neg(1/2)+i*sqrt(3)/2
+    branch: Eq(x^2+x+1,0) | Complex polynomial roots | Neg(1/2)+Neg(i*sqrt(3)/2), Neg(1/2)+i*sqrt(3)/2
       step 0 [Conclusion]: Identify the coefficients a, b and c | x^2 + x + 1 = 0 -> x^2 + x + 1 = 0
         text: Identify the coefficients a, b and c
         summary: Eq(a,1), Eq(b,1), Eq(c,1)
@@ -30,7 +30,7 @@ step 1 [Conclusion]: Find the complex roots of the polynomial | (x - 1)(x^2 + x 
   calc: D = b^2+Neg(4*a*c) = 1^2+Neg(4) = 1+Neg(4) = Neg(3)
       step 2 [Conclusion]: Apply the quadratic formula over the complex numbers | x^2 + x + 1 = 0 -> x^2 + x + 1 = 0
         text: Apply the quadratic formula over the complex numbers
-        summary: Neg(1/2)+i*Neg(sqrt(3)/2), Neg(1/2)+i*sqrt(3)/2
+        summary: Neg(1/2)+Neg(i*sqrt(3)/2), Neg(1/2)+i*sqrt(3)/2
   calc: sqrt(D) = sqrt(Neg(3)) = i*sqrt(3)
   calc: x_1 = Neg(b)+sqrt(D)/2*a = sqrt(Neg(3))+Neg(1)/2 = Neg(1)+i*sqrt(3)/2 = Neg(1/2)+i*sqrt(3)/2
-  calc: x_2 = Neg(b)+Neg(sqrt(D))/2*a = Neg(1)+Neg(sqrt(Neg(3)))/2 = Neg(1)+Neg(i*sqrt(3))/2 = Neg(1/2)+i*Neg(sqrt(3)/2)
+  calc: x_2 = Neg(b)+Neg(sqrt(D))/2*a = Neg(1)+Neg(sqrt(Neg(3)))/2 = Neg(1)+Neg(i*sqrt(3))/2 = Neg(1/2)+Neg(i*sqrt(3)/2)

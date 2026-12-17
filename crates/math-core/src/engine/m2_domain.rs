@@ -17,6 +17,9 @@ pub(crate) fn collect_domain(
     method: MethodId,
     target: Option<&SymbolId>,
 ) -> Result<Option<KernelOutcome>, Unsupported> {
+    if method == MethodId::PowersLogsStandard {
+        reject_ambiguous_symbolic_parity(problem)?;
+    }
     let guards = match target {
         Some(var) => domain_guards(method, current, problem, var)?,
         None => targetless_guards(method, current, problem),
@@ -181,8 +184,63 @@ pub(crate) fn collect_pow_guards(expr: &Expr, out: &mut Vec<Constraint>) {
 
 fn symbolic_exponent_needs_positive(exponent: &Expr, base: &Expr) -> bool {
     match exponent {
-        Expr::Symbol(_) => base == exponent,
+        Expr::Symbol(_) => base == exponent || !base.free_symbols().is_empty(),
         _ => true,
+    }
+}
+
+/// Rejects bare symbolic expressions whose real domain/simplification depends on
+/// unconstrained exponent/root-index parity or sign (`root(m+n, ...)`, `ln(u^m)`).
+fn reject_ambiguous_symbolic_parity(expr: &Expr) -> Result<(), Unsupported> {
+    reject_ambiguous_symbolic_parity_depth(expr, 0)
+}
+
+fn reject_ambiguous_symbolic_parity_depth(expr: &Expr, depth: usize) -> Result<(), Unsupported> {
+    use crate::ast::FuncKind;
+    if depth > 64 {
+        return Ok(());
+    }
+    let next = depth + 1;
+    match expr {
+        Expr::Func(FuncKind::Root, args) if args.len() == 2 => {
+            if !args[0].free_symbols().is_empty() {
+                return Err(Unsupported::NeedsAssumption {
+                    reason: "symbolic_root_degree",
+                    symbols: args[0].free_symbols().into_iter().collect(),
+                });
+            }
+            reject_ambiguous_symbolic_parity_depth(&args[1], next)
+        }
+        Expr::Func(FuncKind::Ln | FuncKind::Log10 | FuncKind::Log, args) => {
+            if let Some(Expr::Pow(base, exp)) = args.first()
+                && !exp.free_symbols().is_empty()
+                && !base.free_symbols().is_empty()
+            {
+                return Err(Unsupported::NeedsAssumption {
+                    reason: "symbolic_exponent_parity",
+                    symbols: exp.free_symbols().into_iter().collect(),
+                });
+            }
+            for arg in args {
+                reject_ambiguous_symbolic_parity_depth(arg, next)?;
+            }
+            Ok(())
+        }
+        Expr::Add(items) | Expr::Mul(items) | Expr::System(items) | Expr::Func(_, items) => {
+            for item in items {
+                reject_ambiguous_symbolic_parity_depth(item, next)?;
+            }
+            Ok(())
+        }
+        Expr::Pow(base, exp) => {
+            reject_ambiguous_symbolic_parity_depth(base, next)?;
+            reject_ambiguous_symbolic_parity_depth(exp, next)
+        }
+        Expr::Rel(_, left, right) => {
+            reject_ambiguous_symbolic_parity_depth(left, next)?;
+            reject_ambiguous_symbolic_parity_depth(right, next)
+        }
+        _ => Ok(()),
     }
 }
 

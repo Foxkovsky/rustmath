@@ -9,8 +9,11 @@ use super::domain_check;
 use super::domain_check_imply::covers_set;
 use super::{diff, eval, trig_equiv, trig_equiv_radicals};
 
-/// Proves equivalence, allowing sound even-radical and Puiseux-power reduction.
+/// Proves equivalence, allowing sound even-radical and Puiseux-power reduction on `R`.
 pub(crate) fn check_equiv(ctx: &Ctx<'_>, a: &Expr, b: &Expr) -> bool {
+    if ctx.active_domain.base_set == crate::ast::BaseSet::Complex {
+        return eval::eval_diff_is_zero_in(a, b, ctx.active_domain.base_set);
+    }
     trig_equiv::equivalent(a, b)
         || trig_equiv_radicals::equivalent_with_radicals(
             a,
@@ -19,6 +22,7 @@ pub(crate) fn check_equiv(ctx: &Ctx<'_>, a: &Expr, b: &Expr) -> bool {
             ctx.active_domain.base_set,
         )
         || super::trig_equiv_norm::puiseux_equiv(a, b)
+        || super::calc_deriv_equiv::equivalent_in_domain(a, b, ctx.active_domain)
 }
 
 pub(crate) fn is_zero(expr: &Expr) -> bool {

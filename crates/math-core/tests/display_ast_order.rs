@@ -226,3 +226,51 @@ fn matrix_determinant_funccall_and_opaque_convert() {
         DisplayNode::atom(AtomKind::Symbol, "TEXT(raw)")
     );
 }
+
+#[test]
+fn nested_negative_fraction_products_avoid_sign_artifacts() {
+    let neg_frac = Expr::mul(vec![
+        Expr::int(-1),
+        Expr::pow(Expr::sym("x"), Expr::int(-2)),
+    ]);
+    // `-1 * (-1/x^2)` wraps inner negation in parens rather than emitting `--`.
+    let double_neg = Expr::mul(vec![Expr::int(-1), neg_frac.clone()]);
+    let DisplayNodeKind::Unary {
+        op: UnaryOp::Neg,
+        arg,
+    } = expr_to_display(&double_neg).node
+    else {
+        panic!("expected outer negation");
+    };
+    assert!(matches!(arg.node, DisplayNodeKind::Delimited { .. }));
+
+    // `2 * (-1/x^2)` hoists the single minus sign outside `Mul` so `2 \cdot -` never occurs.
+    let scaled_neg = Expr::mul(vec![Expr::int(2), neg_frac]);
+    let DisplayNodeKind::Unary {
+        op: UnaryOp::Neg,
+        arg: scaled_inner,
+    } = expr_to_display(&scaled_neg).node
+    else {
+        panic!("expected hoisted negation");
+    };
+    let DisplayNodeKind::Mul { factors } = scaled_inner.node else {
+        panic!("expected inner Mul");
+    };
+    assert!(factors.iter().all(|f| !matches!(
+        f.node,
+        DisplayNodeKind::Unary {
+            op: UnaryOp::Neg,
+            ..
+        }
+    )));
+
+    // Multi-rational products (`(-1/2) * (1/3)`) also hoist the single negation outside `Mul`.
+    let rat_prod = Expr::mul(vec![Expr::rat(-1, 2), Expr::rat(1, 3)]);
+    assert!(matches!(
+        expr_to_display(&rat_prod).node,
+        DisplayNodeKind::Unary {
+            op: UnaryOp::Neg,
+            ..
+        }
+    ));
+}

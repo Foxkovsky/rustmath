@@ -11,7 +11,7 @@ use crate::num::{Int, Rat};
 
 use super::eval_chain;
 use super::kernels::{KernelOutcome, KernelStep};
-use super::m4_complex_steps::{assemble, calculation_chain, calculations, distinct};
+use super::m4_complex_steps::{assemble, calculation_chain, distinct};
 use super::poly_extract::rat_expr;
 
 const BUDGET: &str = "combinatorics_budget";
@@ -408,7 +408,7 @@ pub(crate) fn expand_kernel(
     let after = canon(&expansion)?;
     let mut steps = Vec::new();
     if distinct(&expansion, &after) {
-        let detail = Some(calculations(vec![expansion.clone()]));
+        let detail = Some(calculation_chain(vec![expansion.clone(), after.clone()]));
         steps.push(step(expansion.clone(), detail, "comb_binomial_expand"));
         steps.push(geometry_step(after.clone()));
     } else {
@@ -424,7 +424,7 @@ fn geometry_step(after: Expr) -> KernelStep {
         obligation: Obligation::ExprIdentity,
         args: Vec::new(),
         kind: StepKind::Transform,
-        rule: Some("comb_binomial_expand"),
+        rule: Some("poly_expand"),
         detail: None,
         substeps: Vec::new(),
     }

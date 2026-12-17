@@ -211,6 +211,18 @@ pub(crate) fn calculation_chain(chain: Vec<Expr>) -> StepDetail {
     }])
 }
 
+/// Builds one labelled display-only calculation line `lhs = value`.
+pub(crate) fn labelled_calculation(label: &str, value: Expr) -> StepDetail {
+    StepDetail::Calculations(vec![CalcLine {
+        kind: CalcKind::ExprChain,
+        lhs: Some(Expr::sym(label)),
+        var: None,
+        formula: None,
+        chain: vec![value],
+        confidence: Confidence::Proved,
+    }])
+}
+
 /// Builds display-only calculation lines around several exact values.
 pub(crate) fn calculations(values: Vec<Expr>) -> StepDetail {
     StepDetail::Calculations(

@@ -33,10 +33,20 @@ pub(crate) fn limit_algebraic(ctx: &Ctx<'_>, step: &Step) -> Result<Confidence, 
     {
         return Err(VerifyFailure::LimitMismatch);
     }
+    let is_inf = before_point.is_pos_infinity() || before_point.is_neg_infinity();
+    if is_inf
+        && (super::limit_squeeze::has_invalid_inf_radical(&before_body, &before_var, &before_point)
+            || super::limit_squeeze::has_invalid_inf_radical(
+                &after_body,
+                &before_var,
+                &before_point,
+            ))
+    {
+        return Err(VerifyFailure::LimitMismatch);
+    }
     if check_equiv(ctx, &before_body, &after_body) {
         return Ok(Confidence::Proved);
     }
-    let is_inf = before_point.is_pos_infinity() || before_point.is_neg_infinity();
     let local = local_positive_radicands(
         ctx.active_domain,
         &[&before_body, &after_body],
@@ -51,6 +61,17 @@ pub(crate) fn limit_algebraic(ctx: &Ctx<'_>, step: &Step) -> Result<Confidence, 
             &after_body,
             &local,
             local.base_set,
+        )
+    {
+        return Ok(Confidence::Proved);
+    }
+    if is_inf
+        && super::limit_squeeze::verify_inf_algebraic_step(
+            &before_body,
+            &after_body,
+            &before_var,
+            &before_point,
+            ctx.active_domain,
         )
     {
         return Ok(Confidence::Proved);
@@ -73,7 +94,9 @@ pub(crate) fn limit_lhopital(ctx: &Ctx<'_>, step: &Step) -> Result<Confidence, V
         return Err(VerifyFailure::LimitMismatch);
     }
     let (num, den) = limit_infinity::split_quotient(&body).ok_or(VerifyFailure::LimitMismatch)?;
-    if !indeterminate(&num, &den, &var, &point) {
+    if !indeterminate(&num, &den, &var, &point)
+        && !super::limit_param::step_indeterminate(&num, &den, &var, &point, ctx.active_domain)
+    {
         return Err(VerifyFailure::LimitMismatch);
     }
     let top = diff::differentiate(&num, &var).map_err(|_| VerifyFailure::LimitMismatch)?;

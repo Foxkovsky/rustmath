@@ -70,7 +70,7 @@ step 2 [Conclusion]: Solve the system with Cramer's rule | system(x = 5/3, y = -
   text: Solve the system with Cramer's rule
   summary: Eq(x,5/3), Eq(y,Neg(2))
   calc: x = Neg(250/Neg(150)) = 5/3
-  calc: y = 300/Neg(150) = Neg(2)
+  calc: y = Neg(300/150) = Neg(2)
 step 3 [Conclusion]: Verify the answer | system(x = 5/3, y = -2) -> system(x = 5/3, y = -2)
   text: Verify the answer
   summary: Eq(x,5/3), Eq(y,Neg(2))

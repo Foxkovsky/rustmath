@@ -56,6 +56,8 @@ pub(super) fn func_kind(kind: FuncKind, list: &[Expr], opts: DisplayOpts) -> Dis
         },
         FuncKind::Re => named_func("real", list, opts),
         FuncKind::Im => named_func("imag", list, opts),
+        FuncKind::Dot => named_func("dot", list, opts),
+        FuncKind::Cross => named_func("cross", list, opts),
         _ => named_func(&func_name(kind), list, opts),
     }
 }

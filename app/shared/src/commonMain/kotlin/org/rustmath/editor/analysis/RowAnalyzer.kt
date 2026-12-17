@@ -174,17 +174,33 @@ object RowAnalyzer {
     }
 
     private fun splitSegments(children: List<MathNode>): List<RowSegment> {
+        val matchingClose = computeParenCloseMap(children)
         val out = mutableListOf<RowSegment>()
         var segStart = 0
         var parenDepth = 0
+        val derivOpenIndices = ArrayDeque<Int>()
         for ((i, node) in children.withIndex()) {
             when {
-                node.isLParen() -> parenDepth++
-                node.isRParen() -> if (parenDepth > 0) parenDepth--
+                node.isLParen() -> {
+                    parenDepth++
+                    if (i > 0 && children[i - 1] is MathNode.DerivHead) {
+                        derivOpenIndices.addLast(i)
+                    }
+                }
+                node.isRParen() -> {
+                    if (parenDepth > 0) parenDepth--
+                    if (derivOpenIndices.isNotEmpty() && matchingClose[derivOpenIndices.last()] == i) {
+                        derivOpenIndices.removeLast()
+                    }
+                }
                 node is MathNode.Token && node.kind == TokenKind.RELATION -> {
-                    out.add(RowSegment(segStart, i))
-                    segStart = i + 1
-                    parenDepth = 0
+                    val insideClosedDeriv = derivOpenIndices.any { openIdx -> matchingClose[openIdx] >= 0 }
+                    if (!insideClosedDeriv) {
+                        out.add(RowSegment(segStart, i))
+                        segStart = i + 1
+                        parenDepth = 0
+                        derivOpenIndices.clear()
+                    }
                 }
                 node is MathNode.Token && node.kind == TokenKind.COMMA && parenDepth == 0 -> {
                     out.add(RowSegment(segStart, i))
@@ -194,6 +210,21 @@ object RowAnalyzer {
         }
         out.add(RowSegment(segStart, children.size))
         return out
+    }
+
+    private fun computeParenCloseMap(children: List<MathNode>): IntArray {
+        // Maps each open paren index to its matching close paren index (-1 if unclosed).
+        val closeOf = IntArray(children.size) { -1 }
+        val stack = ArrayDeque<Int>()
+        for ((i, node) in children.withIndex()) {
+            when {
+                node.isLParen() -> stack.addLast(i)
+                node.isRParen() -> if (stack.isNotEmpty()) {
+                    closeOf[stack.removeLast()] = i
+                }
+            }
+        }
+        return closeOf
     }
 
     private fun analyzeSegmentParens(

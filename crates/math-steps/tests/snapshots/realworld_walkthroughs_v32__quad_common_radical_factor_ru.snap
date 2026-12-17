@@ -23,8 +23,8 @@ step 3 [Conclusion]: Применим формулу корней для дву�
   text: Применим формулу корней для двух действительных корней
   summary: Neg(13/14)+Neg(sqrt(113)/14), sqrt(113)/14+Neg(13/14)
   calc: D = 113
-  calc: x_1 = Neg(b)+sqrt(D)/2*a = 13+sqrt(113)/Neg(2*7) = 13+sqrt(113)/Neg(14) = Neg(13/14)+Neg(sqrt(113)/14)
-  calc: x_2 = Neg(b)+Neg(sqrt(D))/2*a = 13+Neg(sqrt(113))/Neg(2*7) = 13+Neg(sqrt(113))/Neg(14) = sqrt(113)/14+Neg(13/14)
+  calc: x_1 = Neg(b)+sqrt(D)/2*a = Neg(13+sqrt(113)/2*7) = Neg(13+sqrt(113)/14) = Neg(13/14)+Neg(sqrt(113)/14)
+  calc: x_2 = Neg(b)+Neg(sqrt(D))/2*a = Neg(13+Neg(sqrt(113))/2*7) = Neg(13+Neg(sqrt(113))/14) = sqrt(113)/14+Neg(13/14)
 
 alternative: Выделение полного квадрата
 answer: -13/14 - (1/14)*sqrt(113), (1/14)*sqrt(113) - 13/14

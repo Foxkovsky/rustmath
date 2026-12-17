@@ -59,7 +59,7 @@ fn denest_chain(problem: &Expr) -> Option<Vec<ChainStep>> {
         confidence: Confidence::Proved,
     }]));
     let mut steps = vec![first_step];
-    steps.push(transform("radical_denest", rhs));
+    steps.push(transform("sqrt_perfect_square", rhs));
     Some(steps)
 }
 

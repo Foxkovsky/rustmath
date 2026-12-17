@@ -11,6 +11,12 @@ use super::eval;
 
 /// Evaluates exact `sin`/`cos` on the `pi/12` grid (mod `2*pi`) and `sinh(0)`/`cosh(0)`.
 pub(super) fn special_value(kind: FuncKind, argument: &Expr) -> Option<Expr> {
+    if matches!(
+        kind,
+        FuncKind::Asin | FuncKind::Acos | FuncKind::Atan | FuncKind::Acot
+    ) {
+        return inverse_trig_value(kind, argument);
+    }
     if is_zero(argument) {
         return match kind {
             FuncKind::Sin | FuncKind::Sinh => Some(Expr::int(0)),
@@ -20,12 +26,6 @@ pub(super) fn special_value(kind: FuncKind, argument: &Expr) -> Option<Expr> {
     }
     if matches!(kind, FuncKind::Ln | FuncKind::Log10) && is_one(argument) {
         return Some(Expr::int(0));
-    }
-    if matches!(
-        kind,
-        FuncKind::Asin | FuncKind::Acos | FuncKind::Atan | FuncKind::Acot
-    ) {
-        return inverse_trig_value(kind, argument);
     }
     if !matches!(kind, FuncKind::Sin | FuncKind::Cos) {
         return None;
@@ -169,18 +169,23 @@ fn negate(expr: Expr) -> Expr {
 
 pub(super) fn atom(tag: &str, argument: &Expr) -> SymbolId {
     let key = normalize_key_expr(argument);
+    atom_normalized(tag, &key)
+}
+
+pub(super) fn atom_normalized(tag: &str, key: &Expr) -> SymbolId {
     SymbolId::new(format!("{tag}\u{1}{key:?}"))
 }
 
 /// Normalizes an expression key (constants, commutative order, and bounded
 /// polynomial/constant-surd folding) for exact atom alignment inside `verify`.
 pub(super) fn normalize_key_expr(expr: &Expr) -> Expr {
-    normalize_key(expr, 0)
+    let built = normalize_key(expr, 0);
+    super::trig_equiv_norm::normalize_poly_expr(&built)
 }
 
-/// Pure local AST key normalizer inside `verify` (folds exact constants,
-/// simplifies bounded polynomials/constant-surd squares, and sorts commutative
-/// `Add`/`Mul` arguments so structurally equivalent atoms align).
+/// Pure local AST key normalizer inside `verify` (folds exact constants and
+/// sorts commutative `Add`/`Mul` arguments; polynomial normalization runs once
+/// at each key root and function argument so factored power towers never blow up).
 fn normalize_key(expr: &Expr, depth: usize) -> Expr {
     if depth > 32 {
         return expr.clone();
@@ -192,7 +197,7 @@ fn normalize_key(expr: &Expr, depth: usize) -> Expr {
         return val.to_expr();
     }
     let next = depth + 1;
-    let built = match expr {
+    match expr {
         Expr::Add(items) => {
             let mut flat = Vec::with_capacity(items.len());
             for item in items {
@@ -214,12 +219,9 @@ fn normalize_key(expr: &Expr, depth: usize) -> Expr {
             mul_expr(flat)
         }
         Expr::Pow(base, exp) => Expr::pow(normalize_key(base, next), normalize_key(exp, next)),
-        Expr::Func(kind, args) => {
-            return Expr::func(*kind, args.iter().map(|a| normalize_key(a, next)).collect());
-        }
-        other => return other.clone(),
-    };
-    super::trig_equiv_norm::normalize_poly_expr(&built)
+        Expr::Func(kind, args) => Expr::func(*kind, args.iter().map(normalize_key_expr).collect()),
+        other => other.clone(),
+    }
 }
 
 pub(super) fn integer(expr: &Expr) -> Option<i64> {

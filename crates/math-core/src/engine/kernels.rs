@@ -41,7 +41,7 @@ pub(crate) fn apply(
     vars: &[SymbolId],
     allow_complex: bool,
 ) -> Result<Option<KernelOutcome>, Unsupported> {
-    if let Some(result) = system_kernel(phase, method, current, problem, vars) {
+    if let Some(result) = system_kernel(phase, method, current, problem, vars, allow_complex) {
         return result;
     }
     if let Some(result) = equation_kernel(phase, method, current, problem, target) {
@@ -150,6 +150,7 @@ fn system_kernel(
     current: &Expr,
     problem: &Expr,
     vars: &[SymbolId],
+    allow_complex: bool,
 ) -> Option<Result<Option<KernelOutcome>, Unsupported>> {
     if method == MethodId::SystemNonlinear {
         return Some(super::m2_sys_nonlinear::phase(
@@ -165,7 +166,9 @@ fn system_kernel(
         | PhaseId::BackSubstitute
         | PhaseId::ComputeDeterminants
         | PhaseId::InvertMatrix
-        | PhaseId::VerifyAnswer => systems::phase(phase, method, current, problem, vars),
+        | PhaseId::VerifyAnswer => {
+            systems::phase(phase, method, current, problem, vars, allow_complex)
+        }
         _ => return None,
     };
     Some(result)
@@ -209,7 +212,7 @@ fn equation_kernel(
             steps_m2_sys::combine_log_eq_step(current, target)
         }
         PhaseId::ApplyLogRules => logs_or_canon(current),
-        PhaseId::FinalCanonical => steps_m1_m2::arithmetic_final(current),
+        PhaseId::FinalCanonical => steps_m1_m2::arithmetic_final(problem, current),
         PhaseId::NormalizeSides => {
             normalize_equation(current).and_then(|after| expression_step(current, after))
         }
@@ -482,7 +485,7 @@ pub(crate) fn terminal(
     target: Option<&SymbolId>,
 ) -> Result<Option<KernelOutcome>, Unsupported> {
     match method {
-        MethodId::ArithmeticStandard => steps_m1_m2::arithmetic_final(current),
+        MethodId::ArithmeticStandard => steps_m1_m2::arithmetic_final(problem, current),
         MethodId::LinearStandard => super::m1_linear::linear_final(problem, current, target),
         MethodId::QuadraticFactoring | MethodId::QuadraticFormula => {
             m1_kernels::quadratic_final(problem, current, target)

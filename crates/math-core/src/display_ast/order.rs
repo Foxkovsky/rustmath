@@ -129,18 +129,14 @@ fn is_signed_unit(expr: &Expr) -> bool {
 
 /// True when a summand carries a leading minus sign.
 fn term_is_negative(term: &Expr) -> bool {
-    match term {
-        Expr::Int(value) => value.is_negative(),
-        Expr::Rat(value) => value.is_negative(),
-        Expr::Mul(items) => items.iter().filter(|item| leading_negative(item)).count() % 2 == 1,
-        _ => false,
-    }
+    leading_negative(term)
 }
 
 fn leading_negative(expr: &Expr) -> bool {
     match expr {
         Expr::Int(value) => value.is_negative(),
         Expr::Rat(value) => value.is_negative(),
+        Expr::Mul(items) => items.iter().filter(|item| leading_negative(item)).count() % 2 == 1,
         _ => false,
     }
 }

@@ -78,7 +78,33 @@ pub(super) fn function_required(
 /// Recurses into a calculus node to collect guards from its subexpressions.
 pub(super) fn collect_calculus(expr: &Expr, base_set: BaseSet, out: &mut BTreeSet<Constraint>) {
     match expr {
-        Expr::Deriv { body, .. } => super::domain_check::collect_required(body, base_set, out),
+        Expr::Deriv { body, .. } => {
+            if let Expr::Integral {
+                body: integrand,
+                var: Some(dummy),
+                bounds: Some((lower, upper)),
+            } = body.as_ref()
+            {
+                let mut inner = BTreeSet::new();
+                super::domain_check::collect_required(integrand, base_set, &mut inner);
+                for c in inner {
+                    let c_expr = match &c {
+                        Constraint::NonZero(e)
+                        | Constraint::NonNegative(e)
+                        | Constraint::Positive(e)
+                        | Constraint::Negative(e)
+                        | Constraint::Zero(e) => e,
+                    };
+                    if !c_expr.free_symbols().contains(dummy) {
+                        out.insert(c);
+                    }
+                }
+                super::domain_check::collect_required(lower, base_set, out);
+                super::domain_check::collect_required(upper, base_set, out);
+            } else {
+                super::domain_check::collect_required(body, base_set, out);
+            }
+        }
         Expr::Limit { body, point, .. } => {
             super::domain_check::collect_required(body, base_set, out);
             super::domain_check::collect_required(point, base_set, out);

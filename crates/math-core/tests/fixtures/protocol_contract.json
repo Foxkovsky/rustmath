@@ -421,5 +421,16 @@
     "script": "x ( x - 3 ) = 0",
     "expected_kind": "EQUALS",
     "expected_answer": "0, 3"
+  },
+  {
+    "id": "vector_dot_explicit",
+    "proto": "{dot({mat({mat_row({1},{2},{3})})},{mat({mat_row({4},{5},{6})})})}",
+    "expected_kind": "FUNCTION",
+    "expected_answer": "32"
+  },
+  {
+    "id": "vector_cross_explicit",
+    "proto": "{cross({mat({mat_row({1},{0},{0})})},{mat({mat_row({0},{1},{0})})})}",
+    "expected_kind": "FUNCTION"
   }
 ]

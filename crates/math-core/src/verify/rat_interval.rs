@@ -61,6 +61,7 @@ pub(crate) fn is_finite_real_const(expr: &Expr, depth: usize) -> bool {
             FuncKind::Sin
             | FuncKind::Cos
             | FuncKind::Atan
+            | FuncKind::Acot
             | FuncKind::Sinh
             | FuncKind::Cosh
             | FuncKind::Tanh

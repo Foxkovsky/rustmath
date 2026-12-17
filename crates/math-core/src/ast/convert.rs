@@ -84,7 +84,15 @@ pub(super) fn convert(node: &CoreNode, depth: usize) -> Result<Expr, ParseError>
                     format!("unknown function {:?}", node.value),
                 ));
             };
-            Ok(Expr::func(kind, convert_children(node, next)?))
+            let args = convert_children(node, next)?;
+            if matches!(kind, FuncKind::Dot | FuncKind::Cross) && args.len() != 2 {
+                return Err(ParseError::new(
+                    "vector_op_arity",
+                    0,
+                    format!("{kind:?} expects 2 arguments, got {}", args.len()),
+                ));
+            }
+            Ok(Expr::func(kind, args))
         }
         CoreNodeType::Positive | CoreNodeType::Bracket => child(node, 0, next),
         CoreNodeType::Negative => Ok(negate(child(node, 0, next)?)),
@@ -236,6 +244,8 @@ fn matrix_decomp_kind(node: &CoreNode) -> Option<FuncKind> {
         "qr" | "gram_schmidt" => FuncKind::Qr,
         "nullspace" => FuncKind::Nullspace,
         "colspace" => FuncKind::Colspace,
+        "dot" => FuncKind::Dot,
+        "cross" => FuncKind::Cross,
         _ => return None,
     })
 }
@@ -350,6 +360,8 @@ pub fn to_core_node(expr: &Expr) -> CoreNode {
             FuncKind::Qr => named_branch(CoreNodeType::Function, "qr", args),
             FuncKind::Nullspace => named_branch(CoreNodeType::Function, "nullspace", args),
             FuncKind::Colspace => named_branch(CoreNodeType::Function, "colspace", args),
+            FuncKind::Dot => named_branch(CoreNodeType::Function, "dot", args),
+            FuncKind::Cross => named_branch(CoreNodeType::Function, "cross", args),
             _ => map_node(func_node_type(*kind), args),
         },
         Expr::Rel(op, left, right) => CoreNode::branch(

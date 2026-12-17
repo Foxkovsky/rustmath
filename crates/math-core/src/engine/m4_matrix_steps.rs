@@ -211,22 +211,24 @@ pub(crate) fn inverse_steps(
         "matrix_inverse_augment",
     )];
     let mut current = augmented;
-    for (column, stage) in row_stages(&augment(matrix))? {
-        let expr = matrix_expr(&stage)?;
-        if !distinct(&expr, &current) {
-            continue;
+    if !matrix.iter().flatten().any(is_symbolic_trig_cell) {
+        for (column, stage) in row_stages(&augment(matrix))? {
+            let expr = matrix_expr(&stage)?;
+            if !distinct(&expr, &current) {
+                continue;
+            }
+            let mut row_op = step(
+                expr.clone(),
+                Obligation::MatrixStep {
+                    kind: MatrixStepKind::RowOp,
+                },
+                StepKind::Transform,
+                "matrix_row_op",
+            );
+            row_op.args = vec![Expr::int(column_index(column)?)];
+            steps.push(row_op);
+            current = expr;
         }
-        let mut row_op = step(
-            expr.clone(),
-            Obligation::MatrixStep {
-                kind: MatrixStepKind::RowOp,
-            },
-            StepKind::Transform,
-            "matrix_row_op",
-        );
-        row_op.args = vec![Expr::int(column_index(column)?)];
-        steps.push(row_op);
-        current = expr;
     }
     let inverse_expr = matrix_expr(inverse)?;
     let mut last = step(
@@ -243,6 +245,22 @@ pub(crate) fn inverse_steps(
     }
     steps.push(last);
     Ok(steps)
+}
+
+fn is_symbolic_trig_cell(cell: &Expr) -> bool {
+    let is_trig = |e: &Expr| {
+        matches!(
+            e,
+            Expr::Func(
+                crate::ast::FuncKind::Sin
+                    | crate::ast::FuncKind::Cos
+                    | crate::ast::FuncKind::Sinh
+                    | crate::ast::FuncKind::Cosh,
+                _
+            )
+        )
+    };
+    !cell.free_symbols().is_empty() && (is_trig(cell) || cell.any_child(is_trig))
 }
 
 /// Emits row-reduction stages then the rank count.
@@ -424,14 +442,21 @@ pub(crate) fn labelled_vectors(vectors: &[Vec<Expr>], prefix: &str) -> Result<Ex
     Ok(Expr::system(items))
 }
 
-/// One display-only calculation line per transformation stage.
-pub(crate) fn stage_detail(stages: &[Matrix]) -> Result<StepDetail, Unsupported> {
+/// One display-only calculation line per transformation stage, labelled with `label` or `label_k`.
+pub(crate) fn stage_detail(stages: &[Matrix], label: &str) -> Result<StepDetail, Unsupported> {
+    let multiple = stages.len() > 1;
     let lines = stages
         .iter()
-        .map(|stage| {
+        .enumerate()
+        .map(|(index, stage)| {
+            let name = if multiple {
+                format!("{label}_{}", index + 1)
+            } else {
+                label.to_owned()
+            };
             Ok(CalcLine {
                 kind: CalcKind::ExprChain,
-                lhs: None,
+                lhs: Some(Expr::sym(&name)),
                 var: None,
                 formula: None,
                 chain: vec![matrix_expr(stage)?],

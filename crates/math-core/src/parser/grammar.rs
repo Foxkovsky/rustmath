@@ -363,6 +363,8 @@ impl Parser {
                         | "gram_schmidt"
                         | "nullspace"
                         | "colspace"
+                        | "dot"
+                        | "cross"
                 ))
         {
             let mut node = CoreNode::branch(kind, args);

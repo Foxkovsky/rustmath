@@ -191,16 +191,15 @@ internal object HeadGroupAnalyzer {
         while (end < segEnd) {
             val cur = children[end]
             if (cur.isAdditiveOrRelationToken() || cur.isRParen()) break
-            if (cur is MathNode.Token && cur.kind == TokenKind.OPERATOR && cur.text != "·" && cur.text != "×" && cur.text != "*") {
-                break
-            }
-            // Do not swallow an explicit multiplication operator (`·`/`×`/`*`) that separates this
-            // implicit argument from a following prefix head (`sin x · cos x` -> `sin({x})*cos({x})`).
-            if (!isCalculusHead && cur is MathNode.Token && cur.kind == TokenKind.OPERATOR &&
-                (cur.text == "·" || cur.text == "×" || cur.text == "*")
-            ) {
+            if (cur is MathNode.Token && cur.kind == TokenKind.OPERATOR && !isMulOp(cur)) break
+            // Stop an implicit FuncHead argument at explicit multiplication before a prefix head
+            // (`sin x · cos x`) or adjacent to a fraction (`cos \frac{1}{x^2} · \frac{1}{x^3}`,
+            // `sin x · \frac{1}{x}`).
+            if (!isCalculusHead && isMulOp(cur)) {
                 val next = children.getOrNull(end + 1)
-                if (next == null || next.isPrefixHead() || next.isAdditiveOrRelationToken() || next.isRParen()) {
+                if (next == null || next.isPrefixHead() || next.isAdditiveOrRelationToken() ||
+                    next.isRParen() || first is MathNode.Fraction || next is MathNode.Fraction
+                ) {
                     break
                 }
             }
@@ -211,20 +210,13 @@ internal object HeadGroupAnalyzer {
                 continue
             }
             end++
-            // Consume any attached postfix modifiers (`x^2`, `30°`, `n!`, `a_1^2`) as part of the atom.
             while (end < segEnd && children[end].isPostfixModifier()) end++
         }
-        // Trim any trailing multiplication operator left dangling at segment end (`sin x·`).
-        while (end > start) {
-            val tail = children[end - 1]
-            if (tail is MathNode.Token && tail.kind == TokenKind.OPERATOR &&
-                (tail.text == "·" || tail.text == "×" || tail.text == "*")
-            ) {
-                end--
-            } else {
-                break
-            }
-        }
+        while (end > start && isMulOp(children[end - 1])) end--
         return if (end > start) start to end else -1 to -1
     }
+
+    private fun isMulOp(node: MathNode): Boolean =
+        node is MathNode.Token && node.kind == TokenKind.OPERATOR &&
+            (node.text == "·" || node.text == "×" || node.text == "*")
 }

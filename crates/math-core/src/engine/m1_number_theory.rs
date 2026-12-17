@@ -91,33 +91,26 @@ fn gcd_chain(problem: &Expr, args: &[Expr]) -> Option<Vec<ChainStep>> {
                 vec![line_chain(vec![problem.clone(), Expr::Int(value)])],
             )]);
         }
-        let mut steps = Vec::new();
-        for (idx, (x, y, quotient, remainder)) in divisions.iter().enumerate() {
-            let subtraction = Expr::add(vec![
-                Expr::Int(x.clone()),
-                Expr::mul(vec![
-                    Expr::int(-1),
-                    Expr::Int(quotient.clone()),
-                    Expr::Int(y.clone()),
-                ]),
-            ]);
-            let calc = line(subtraction, Expr::Int(remainder.clone()));
-            let is_last = idx + 1 == divisions.len() || remainder.is_zero();
-            if is_last {
-                steps.push(terminal(
-                    "arith_gcd_euclid",
-                    Expr::Int(value.clone()),
-                    Vec::new(),
-                    vec![calc],
-                ));
-                break;
-            }
-            let mut step = chain("arith_gcd_euclid", gcd_form(y, remainder), Vec::new());
-            step.obligation = Obligation::NumberTheoryCheck;
-            step.detail = Some(StepDetail::Calculations(vec![calc]));
-            steps.push(step);
-        }
-        return Some(steps);
+        let calcs: Vec<CalcLine> = divisions
+            .iter()
+            .map(|(x, y, quotient, remainder)| {
+                let subtraction = Expr::add(vec![
+                    Expr::Int(x.clone()),
+                    Expr::mul(vec![
+                        Expr::int(-1),
+                        Expr::Int(quotient.clone()),
+                        Expr::Int(y.clone()),
+                    ]),
+                ]);
+                line(subtraction, Expr::Int(remainder.clone()))
+            })
+            .collect();
+        return Some(vec![terminal(
+            "arith_gcd_euclid",
+            Expr::Int(value),
+            Vec::new(),
+            calcs,
+        )]);
     }
     let lines = vec![line_chain(vec![problem.clone(), Expr::Int(value.clone())])];
     Some(vec![terminal(

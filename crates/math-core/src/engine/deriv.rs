@@ -37,6 +37,9 @@ pub(crate) fn differentiate(
     ) {
         return Ok(None);
     }
+    if *order == 1 && matches!(body.as_ref(), Expr::Integral { .. }) {
+        return super::deriv_leibniz::differentiate(body, var);
+    }
     if rule_id == "deriv_higher_order" && *order <= 1 {
         return Ok(None);
     }

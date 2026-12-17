@@ -105,7 +105,11 @@ fn gen_complex(rng: &mut Rng, index: usize) -> CaseSpec {
         }
         _ => {
             let x = sym("x");
-            let problem = Expr::rel(RelOp::Eq, add(vec![pow(x, int(3)), int(-2)]), int(0));
+            let problem = Expr::rel(
+                RelOp::Eq,
+                add(vec![pow(x.clone(), int(3)), x, int(1)]),
+                int(0),
+            );
             CaseSpec::reject(problem, cplx_opts())
         }
     }

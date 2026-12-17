@@ -179,6 +179,9 @@ pub(crate) fn proper_step(
     current: &Expr,
     target: Option<&SymbolId>,
 ) -> Result<Option<KernelOutcome>, Unsupported> {
+    if super::definite_embed::is_embedded_definite(current) {
+        return super::definite_embed::solve_embedded(current);
+    }
     let reduced = reduce_iterated(current, target)?;
     let node = reduced.as_ref().unwrap_or(current);
     let Some((body, var, lower, upper)) = parts(node, target) else {
@@ -191,6 +194,13 @@ pub(crate) fn proper_step(
         return Ok(None);
     }
     if interior_singularity(&body, &var, &lower, &upper)? {
+        let mut risky = Vec::new();
+        collect_risky(&body, &mut risky);
+        if let Some(split) = super::definite_split::split_interior_singularity(
+            node, &body, &var, &lower, &upper, &risky,
+        )? {
+            return Ok(Some(split));
+        }
         return Err(Unsupported::OutOfScope("interior_singularity"));
     }
     if let Some(outcome) = area::definite_abs_step(node, &body, &var, &lower, &upper)? {
@@ -228,6 +238,13 @@ pub(crate) fn improper_step(
     let singular =
         endpoint_singular(&body, &var, &lower)? || endpoint_singular(&body, &var, &upper)?;
     if interior_singularity(&body, &var, &lower, &upper)? {
+        let mut risky = Vec::new();
+        collect_risky(&body, &mut risky);
+        if let Some(split) = super::definite_split::split_interior_singularity(
+            node, &body, &var, &lower, &upper, &risky,
+        )? {
+            return Ok(Some(split));
+        }
         return Err(Unsupported::OutOfScope("interior_singularity"));
     }
     if !infinite && !singular {
@@ -349,6 +366,10 @@ fn collect_risky(expr: &Expr, out: &mut Vec<Expr>) {
                     && let Some(arg) = args.first()
                 {
                     out.push(arg.clone());
+                } else if let Expr::Pow(inner, inner_exp) = base.as_ref()
+                    && as_rat(inner_exp).is_some_and(|v| v.is_positive())
+                {
+                    out.push(inner.as_ref().clone());
                 }
             }
             collect_risky(base, out);

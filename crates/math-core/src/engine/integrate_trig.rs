@@ -12,7 +12,10 @@ pub(crate) fn integrate(expr: &Expr, var: &SymbolId) -> Result<Option<Expr>, Uns
     if let Some(value) = trig_power(expr, var)? {
         return Ok(Some(value));
     }
-    trig_product(expr, var)
+    if let Some(value) = trig_product(expr, var)? {
+        return Ok(Some(value));
+    }
+    super::integrate_hyp::integrate(expr, var)
 }
 
 fn trig_power(expr: &Expr, var: &SymbolId) -> Result<Option<Expr>, Unsupported> {
@@ -217,7 +220,10 @@ pub(crate) fn trig_rewrite(expr: &Expr, var: &SymbolId) -> Result<Option<Expr>, 
         };
         return Ok(Some(value));
     }
-    super::integrate_trig_ext::extended_rewrite(expr, var)
+    if let Some(rewritten) = super::integrate_trig_ext::extended_rewrite(expr, var)? {
+        return Ok(Some(rewritten));
+    }
+    super::integrate_hyp::rewrite(expr, var)
 }
 
 fn cyclic_parts(items: &[Expr], var: &SymbolId) -> Option<(FuncKind, Rat, Rat, Vec<Expr>)> {

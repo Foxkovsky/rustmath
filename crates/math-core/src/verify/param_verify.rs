@@ -67,15 +67,22 @@ fn verify_branch(
         step_reports.push(verify_step(&ctx, step, step_index));
     }
     let mut failures = Vec::new();
+    let chain_ok = |a: &Expr, b: &Expr| {
+        if domain.base_set == crate::ast::BaseSet::Complex {
+            super::eval::eval_diff_is_zero_in(a, b, domain.base_set)
+        } else {
+            chain_equiv(a, b)
+        }
+    };
     for (position, pair) in branch.steps.windows(2).enumerate() {
-        if !chain_equiv(&pair[0].after, &pair[1].before) {
+        if !chain_ok(&pair[0].after, &pair[1].before) {
             failures.push(VerifyFailure::StepChainBroken {
                 index: position + 1,
             });
         }
     }
     if let Some(first) = branch.steps.first()
-        && !chain_equiv(&first.before, &substituted)
+        && !chain_ok(&first.before, &substituted)
     {
         failures.push(VerifyFailure::StepChainBroken { index: 0 });
     }
@@ -225,6 +232,12 @@ fn substitute_expr(expr: &Expr, bindings: &BTreeMap<SymbolId, Expr>, depth: usiz
             substitute_expr(right, bindings, next),
         ),
         Expr::System(items) => Expr::system(substitute_items(items, bindings, next)),
+        Expr::Matrix(rows) => Expr::matrix(
+            rows.iter()
+                .map(|row| substitute_items(row, bindings, next))
+                .collect(),
+        ),
+        Expr::Det(inner) => Expr::det(substitute_expr(inner, bindings, next)),
         _ => expr.clone(),
     }
 }
@@ -269,7 +282,21 @@ fn check_branch_answer(
             branch_ineq::check(ctx.original_problem, ctx.active_domain, &target, intervals)
         }
         Answer::SystemSolution { .. } => system_verify::check_system_answer(ctx),
-        Answer::Expr(_) | Answer::Conditional { .. } => Some(VerifyFailure::NonZeroResidual),
+        Answer::Expr(_) => match branch.steps.last() {
+            Some(last) if matches!(last.obligation, Obligation::MatrixCheck { .. }) => {
+                let Obligation::MatrixCheck { kind } = last.obligation else {
+                    return Some(VerifyFailure::NonZeroResidual);
+                };
+                super::matrix_verify::check_matrix_answer(
+                    kind,
+                    ctx.answer?,
+                    &last.after,
+                    ctx.active_domain.base_set,
+                )
+            }
+            _ => Some(VerifyFailure::NonZeroResidual),
+        },
+        Answer::Conditional { .. } => Some(VerifyFailure::NonZeroResidual),
         Answer::Antiderivative { .. } | Answer::Diverges { .. } => {
             Some(VerifyFailure::NonZeroResidual)
         }

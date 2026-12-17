@@ -21,33 +21,33 @@ pub(super) struct Complex {
 }
 
 impl Complex {
-    fn new(re: QuadSurd, im: QuadSurd) -> Self {
+    pub(super) fn new(re: QuadSurd, im: QuadSurd) -> Self {
         Self { re, im }
     }
 
-    fn real(value: QuadSurd) -> Self {
+    pub(super) fn real(value: QuadSurd) -> Self {
         Self::new(value, zero())
     }
 
-    fn is_zero(&self) -> bool {
+    pub(super) fn is_zero(&self) -> bool {
         self.re.is_zero() && self.im.is_zero()
     }
 
-    fn add(&self, other: &Self) -> Option<Self> {
+    pub(super) fn add(&self, other: &Self) -> Option<Self> {
         Some(Self::new(
             self.re.checked_add(&other.re).ok()?,
             self.im.checked_add(&other.im).ok()?,
         ))
     }
 
-    fn sub(&self, other: &Self) -> Option<Self> {
+    pub(super) fn sub(&self, other: &Self) -> Option<Self> {
         Some(Self::new(
             self.re.checked_sub(&other.re).ok()?,
             self.im.checked_sub(&other.im).ok()?,
         ))
     }
 
-    fn mul(&self, other: &Self) -> Option<Self> {
+    pub(super) fn mul(&self, other: &Self) -> Option<Self> {
         let ac = self.re.checked_mul(&other.re).ok()?;
         let bd = self.im.checked_mul(&other.im).ok()?;
         let ad = self.re.checked_mul(&other.im).ok()?;
@@ -58,7 +58,7 @@ impl Complex {
         ))
     }
 
-    fn inverse(&self) -> Option<Self> {
+    pub(super) fn inverse(&self) -> Option<Self> {
         let norm = self.mul_norm()?;
         if norm.is_zero() {
             return None;
@@ -82,7 +82,7 @@ impl Complex {
         (self.im.is_zero() && re_unit) || (self.re.is_zero() && im_unit)
     }
 
-    fn pow(&self, exponent: i64) -> Option<Self> {
+    pub(super) fn pow(&self, exponent: i64) -> Option<Self> {
         if self.is_zero() && exponent <= 0 {
             return None;
         }
@@ -118,7 +118,7 @@ impl Complex {
         ))
     }
 
-    fn abs(&self) -> Option<QuadSurd> {
+    pub(super) fn abs(&self) -> Option<QuadSurd> {
         rational_eval::sqrt_value(&self.mul_norm()?)
     }
 }
@@ -132,9 +132,19 @@ fn one() -> QuadSurd {
 }
 
 fn expr_int(expr: &Expr) -> Option<i64> {
+    expr_int_depth(expr, 0)
+}
+
+fn expr_int_depth(expr: &Expr, depth: usize) -> Option<i64> {
+    if depth > MAX_COMPLEX_DEPTH {
+        return None;
+    }
     match expr {
         Expr::Int(value) => value.to_i64(),
         Expr::Rat(value) if value.is_integer() => value.numer().to_i64(),
+        Expr::Mul(items) => items.iter().try_fold(1i64, |acc, item| {
+            acc.checked_mul(expr_int_depth(item, depth + 1)?)
+        }),
         _ => None,
     }
 }

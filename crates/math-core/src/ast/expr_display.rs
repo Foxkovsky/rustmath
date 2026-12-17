@@ -254,6 +254,8 @@ fn func_name(kind: FuncKind) -> &'static str {
         FuncKind::Qr => "qr",
         FuncKind::Nullspace => "nullspace",
         FuncKind::Colspace => "colspace",
+        FuncKind::Dot => "dot",
+        FuncKind::Cross => "cross",
     }
 }
 

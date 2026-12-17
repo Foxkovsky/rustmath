@@ -272,9 +272,20 @@ pub(crate) fn rank(matrix: &Matrix) -> Result<usize, Unsupported> {
     Ok(rank)
 }
 
-/// Exact Gauss-Jordan inverse of a square matrix.
+/// Exact Gauss-Jordan inverse of a square matrix (with real-only 2x2 trig adjugate support).
 pub(crate) fn inverse(matrix: &Matrix) -> Result<Matrix, Unsupported> {
+    inverse_in(matrix, false)
+}
+
+/// Exact Gauss-Jordan inverse respecting real vs complex base set.
+pub(crate) fn inverse_in(matrix: &Matrix, allow_complex: bool) -> Result<Matrix, Unsupported> {
     let size = square(matrix)?;
+    if !allow_complex
+        && size == 2
+        && let Some(adj_inv) = inverse_2x2_trig(matrix)?
+    {
+        return Ok(adj_inv);
+    }
     if is_zero(&determinant(matrix)?)? {
         return Err(Unsupported::OutOfScope(SINGULAR));
     }
@@ -304,4 +315,53 @@ fn simplify_cell(expr: &Expr) -> Result<Expr, Unsupported> {
         Some((simplified, guards)) if guards.is_empty() => Ok(simplified),
         _ => Ok(value),
     }
+}
+
+/// Computes the exact 2x2 adjugate inverse when `det = ad - bc` simplifies to a nonzero
+/// constant via trigonometric/hyperbolic identities (e.g., rotation matrix `cos^2 + sin^2 = 1`).
+fn inverse_2x2_trig(matrix: &Matrix) -> Result<Option<Matrix>, Unsupported> {
+    let (a, b, c, d) = (&matrix[0][0], &matrix[0][1], &matrix[1][0], &matrix[1][1]);
+    let has_trig = [a, b, c, d].iter().any(|e| contains_trig(e, 0));
+    if !has_trig {
+        return Ok(None);
+    }
+    let det_raw = canon(&Expr::add(vec![
+        Expr::mul(vec![a.clone(), d.clone()]),
+        negate(&Expr::mul(vec![b.clone(), c.clone()])),
+    ]))?;
+    let det = match super::m3_trig_rat::simplify(&det_raw)? {
+        Some(outcome) => match outcome.answer {
+            Some(crate::ast::Answer::Expr(val)) => canon(&val)?,
+            _ => det_raw,
+        },
+        None => super::m3_trig_identities::symbolic_rewrite(&det_raw)
+            .and_then(|e| canon(&e).ok())
+            .unwrap_or(det_raw),
+    };
+    let Some(det_rat) = crate::canon::eval::as_rat(&det) else {
+        return Ok(None);
+    };
+    if det_rat.is_zero() {
+        return Ok(None);
+    }
+    let inv_det = Expr::pow(det, Expr::int(-1));
+    let scale = |cell: Expr| canon(&Expr::mul(vec![inv_det.clone(), cell]));
+    Ok(Some(vec![
+        vec![scale(d.clone())?, scale(negate(b))?],
+        vec![scale(negate(c))?, scale(a.clone())?],
+    ]))
+}
+
+fn contains_trig(expr: &Expr, depth: usize) -> bool {
+    use crate::ast::FuncKind;
+    if depth > 64 {
+        return false;
+    }
+    matches!(
+        expr,
+        Expr::Func(
+            FuncKind::Sin | FuncKind::Cos | FuncKind::Sinh | FuncKind::Cosh,
+            _
+        )
+    ) || expr.any_child(|c| contains_trig(c, depth + 1))
 }

@@ -122,7 +122,7 @@ err_cases! {
     arith_div_zero: expr("{frac({1},{(1+imag({}))-(1+imag({}))})}"), Opts::new(), Unsupported::OutOfScope("division_by_zero");
     arith_arg_rejected: Expr::func(FuncKind::Arg, vec![cplx(1, 1)]), Opts::new(), Unsupported::OutOfScope("complex_arg_use_polar");
     polar_nonspecial: cplx(3, 4), polar_opts(), Unsupported::OutOfScope("complex_polar_nonspecial_argument");
-    roots_irreducible: expr("{x^3-2=0}"), cplx_opts(), Unsupported::OutOfScope("complex_irreducible_deg_gt_2");
+    roots_irreducible: expr("{x^3+x+1=0}"), cplx_opts(), Unsupported::OutOfScope("complex_irreducible_deg_gt_2");
     comb_budget: Expr::func(FuncKind::Factorial, vec![Expr::int(501)]), Opts::new(), Unsupported::OutOfScope("combinatorics_budget");
     comb_negative: Expr::func(FuncKind::Factorial, vec![Expr::int(-1)]), Opts::new(), Unsupported::OutOfScope("combinatorics_budget");
     comb_noninteger: Expr::func(FuncKind::Choose, vec![Expr::int(5), Expr::rat(1, 2)]), Opts::new(), Unsupported::OutOfScope("combinatorics_budget");

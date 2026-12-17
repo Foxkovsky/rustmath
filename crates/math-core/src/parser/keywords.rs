@@ -84,6 +84,8 @@ pub(crate) fn keyword_type(name: &str) -> Option<T> {
         "gram_schmidt" => T::Function,
         "nullspace" => T::Function,
         "colspace" => T::Function,
+        "dot" => T::Function,
+        "cross" => T::Function,
         // Angle units and complex wrappers.
         "deg" => T::Degree,
         "deg_min" => T::DegreeMinute,

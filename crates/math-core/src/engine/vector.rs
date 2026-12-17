@@ -210,6 +210,9 @@ fn dot_chain(expanded: &Expr, left: &[Expr], right: &[Expr], after: &Expr) -> Op
 
 /// Evaluates one vector operation selected by the classified input shape.
 pub(crate) fn kernel(problem: &Expr, current: &Expr) -> Result<Option<KernelOutcome>, Unsupported> {
+    if super::vector_compound::is_compound_vector_expr(problem) {
+        return super::vector_compound::solve_compound(problem, current);
+    }
     let Some((kind, left, right)) = operation(problem, current)? else {
         return Ok(None);
     };
