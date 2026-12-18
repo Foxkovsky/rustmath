@@ -38,6 +38,12 @@ pub(crate) fn build(current: &Expr) -> Result<KernelOutcome, Unsupported> {
     let center_expr = canon(point)?;
     let center =
         as_rat(&center_expr).ok_or(Unsupported::OutOfScope("taylor_center_not_constant"))?;
+    // Formal polynomial arithmetic can otherwise erase a hole at the expansion point.
+    canon(&super::limits_helpers::substitute(
+        function,
+        var,
+        &center_expr,
+    ))?;
     let coefficients = series_at(function, var, &center, order)
         .ok_or(Unsupported::OutOfScope("taylor_expansion_not_supported"))?;
     let polynomial = polynomial(var, &center, &coefficients)?;

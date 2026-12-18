@@ -32,6 +32,9 @@ pub(crate) fn undefined_in_range(
     var: &SymbolId,
     lower: i64,
 ) -> Result<bool, Unsupported> {
+    if super::series_analytic::unguarded_zero_power(body, var, lower) {
+        return Err(Unsupported::OutOfScope("series_zero_power_domain"));
+    }
     if let Some(form) = extract_rational(body, var)? {
         if poly_has_int_root_from(&form.denom, lower) {
             return Ok(true);

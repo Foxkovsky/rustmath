@@ -59,12 +59,31 @@ pub(super) fn sum_parts(
     else {
         return None;
     };
+    if upper.is_pos_infinity() && zero_power_hole(body, var, int_value(lower)?) {
+        return None;
+    }
     Some(SumParts {
         body: body.as_ref().clone(),
         var: var.clone(),
         lower: lower.as_ref().clone(),
         upper: upper.as_ref().clone(),
     })
+}
+
+// Polynomial extraction treats u^0 as one, even at a zero of u.
+fn zero_power_hole(expr: &Expr, index: &SymbolId, lower: i64) -> bool {
+    if let Expr::Pow(base, exp) = expr
+        && int_value(exp) == Some(0)
+        && crate::poly::unipoly::UniPoly::from_expr(base, index)
+            .ok()
+            .flatten()
+            .is_none_or(|poly| {
+                super::series_classical_sums::poly_has_int_root_on(&poly, lower, None)
+            })
+    {
+        return true;
+    }
+    expr.any_child(|e| zero_power_hole(e, index, lower))
 }
 
 pub(super) struct SumParts {

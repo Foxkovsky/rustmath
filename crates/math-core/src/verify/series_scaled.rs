@@ -4,16 +4,12 @@ use super::numeric_eval::rat_expr;
 use super::series_analytic::rows;
 use super::series_comparison::flatten;
 use super::series_verify::SumParts;
-use crate::ast::{ConvergenceVerdict, Endpoint, Expr, SeriesConvergence, SeriesTestKind, Step};
+use crate::ast::{Endpoint, Expr, SeriesConvergence, Step};
 use crate::num::Rat;
 use crate::poly::unipoly::UniPoly;
 
 pub(super) fn check(parts: &SumParts, step: &Step, series: &SeriesConvergence) -> Option<bool> {
-    if int_value(&parts.lower)? < 1
-        || series.sum.is_some()
-        || series.verdict != ConvergenceVerdict::ConvergesAbsolutely
-        || series.test != SeriesTestKind::RatioTest
-    {
+    if int_value(&parts.lower)? < 1 {
         return None;
     }
     let n = Expr::Symbol(parts.var.clone());

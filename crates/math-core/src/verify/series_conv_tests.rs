@@ -257,6 +257,13 @@ pub(super) fn radius_and_interval(
         return Err(VerifyFailure::SeriesMismatch);
     }
     let series = series.ok_or(VerifyFailure::SeriesMismatch)?;
+    if ctx.active_domain.base_set != crate::ast::BaseSet::Real
+        || series.test != crate::ast::SeriesTestKind::RatioTest
+        || series.verdict != crate::ast::ConvergenceVerdict::ConvergesAbsolutely
+        || series.sum.is_some()
+    {
+        return Err(VerifyFailure::SeriesMismatch);
+    }
     if step.detail.is_some() {
         return super::series_analytic::proved(
             ctx,

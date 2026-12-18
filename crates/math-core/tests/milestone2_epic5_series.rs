@@ -246,3 +246,48 @@ fn rejects_hidden_holes_and_unrelated_derivatives() {
     rows[0].chain = vec![Expr::int(1)];
     assert!(!verify(&s).passed());
 }
+
+#[test]
+fn rejects_zero_power_holes_before_polynomial_extraction() {
+    for (valid, invalid) in [
+        ("1/root2({n*(n+1)})", "1/root2({n*(n+1)*(n-100)^0})"),
+        ("n/factorial({n+1})", "n/factorial({n+(n-100)^0})"),
+        ("(x-2)^n/(n*3^n)", "((x-2)*(x-3)^0)^n/(n*3^n)"),
+    ] {
+        let mut s = solved(&series(valid, 1));
+        s.problem = expr(&series(invalid, 1));
+        assert!(solve(&s.problem, &Opts::new()).is_err());
+        for step in &mut s.steps {
+            step.before = s.problem.clone();
+            step.after = s.problem.clone();
+        }
+        assert!(!verify(&s).passed());
+    }
+    let mut s = solved("{taylor({z+1},{z},{0},{5})}");
+    s.problem = expr("{taylor({z+z^0},{z},{0},{5})}");
+    assert!(solve(&s.problem, &Opts::new()).is_err());
+    s.steps[0].before = s.problem.clone();
+    s.steps[0].detail = None;
+    assert!(!verify(&s).passed());
+}
+
+#[test]
+fn geometric_power_intervals_cannot_certify_arbitrary_sums_or_verdicts() {
+    let solution = solved(&series("x^n", 0));
+    for verdict in [
+        ConvergenceVerdict::Diverges,
+        ConvergenceVerdict::ConvergesConditionally,
+        ConvergenceVerdict::ConvergesAbsolutely,
+    ] {
+        let mut s = solution.clone();
+        let Answer::Series(a) = &mut s.answer else {
+            panic!()
+        };
+        if verdict == a.verdict {
+            a.sum = Some(Expr::int(123));
+        } else {
+            a.verdict = verdict;
+        }
+        assert!(!verify(&s).passed());
+    }
+}
