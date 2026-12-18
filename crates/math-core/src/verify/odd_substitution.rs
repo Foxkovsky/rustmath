@@ -179,6 +179,34 @@ pub(super) fn reciprocal_split(parts: &IntegralParts, step: &Step) -> Option<boo
     )
 }
 
+// A nonzero polynomial is eventually nonzero on either tail, but may vanish at a finite point.
+fn valid_powers(e: &Expr, var: &SymbolId, at_infinity: bool) -> bool {
+    let child = |item: &Expr| valid_powers(item, var, at_infinity);
+    match e {
+        Expr::Int(_) | Expr::Rat(_) | Expr::Symbol(_) => true,
+        Expr::Pow(base, exponent) => {
+            let Some(n) = exact_eval::as_rat(exponent).filter(Rat::is_integer) else {
+                return false;
+            };
+            child(base)
+                && (n.is_positive()
+                    || (at_infinity
+                        && n.is_zero()
+                        && matches!(UniPoly::from_expr(base, var), Ok(Some(p)) if !p.is_zero())))
+        }
+        Expr::Mul(items) | Expr::Add(items) => !items.is_empty() && items.iter().all(child),
+        _ => false,
+    }
+}
+
+// Polynomial extraction alone reduces even an identically undefined 0^0 to one.
+pub(super) fn defined_polynomial(e: &Expr, var: &SymbolId, at_infinity: bool) -> Option<UniPoly> {
+    if !valid_powers(e, var, at_infinity) {
+        return None;
+    }
+    UniPoly::from_expr(e, var).ok()?
+}
+
 /// Over the reals the odd root of a monic square is the 2/d power
 /// of its linear factor, including on the negative half-line.
 pub(super) fn monic_square(rad: &Expr, d: i64) -> Option<Expr> {
@@ -187,7 +215,7 @@ pub(super) fn monic_square(rad: &Expr, d: i64) -> Option<Expr> {
         return None;
     }
     let v = symbols.first()?;
-    let p = UniPoly::from_expr(rad, v).ok()??;
+    let p = defined_polynomial(rad, v, false)?;
     if p.degree() != Some(2) || !p.coeff(2).is_one() {
         return None;
     }

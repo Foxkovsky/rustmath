@@ -249,3 +249,63 @@ fn signed_fractional_growth() {
     assert!(!verify(&s).passed());
     assert_eq!(solved(&negative(2)).answer, Answer::Expr(Expr::int(2)));
 }
+
+#[test]
+fn fractional_growth_checks_every_numerator_factor() {
+    use math_core::DivergenceKind::{NegInfinity, PosInfinity};
+    let plus = LIMITS[1].replace("3*x-4", "2*x");
+    let minus = plus.replace(r"+\infty", r"-\infty");
+    for (input, kind) in [
+        (plus.clone(), PosInfinity),
+        (minus, NegInfinity),
+        (plus.replace("x^2-1", "1-x^2"), NegInfinity),
+        (plus.replace("2*x", "-x*(x+1)"), NegInfinity),
+    ] {
+        let s = solved(&input);
+        assert!(s.steps.len() >= 2);
+        assert_eq!(s.answer, Answer::Diverges { kind });
+    }
+    let input = LIMITS[2].replace("2*x+1", "2*x");
+    let mut s = solved(&input);
+    assert_eq!(s.answer, Answer::Expr(Expr::int(2)));
+    let forged = solved(&input.replace("2*x", "3*x"));
+    s.steps[0].after = forged.steps[0].after.clone();
+    s.steps[1].before = s.steps[0].after.clone();
+    assert!(!verify(&s).passed());
+}
+
+#[test]
+fn real_radicals_do_not_certify_complex_branches() {
+    for input in [PATTERNS[1], PATTERNS[4], LIMITS[0], LIMITS[1], LIMITS[2]] {
+        let mut s = solved(input);
+        s.domain.base_set = math_core::BaseSet::Complex;
+        assert!(!verify(&s).passed(), "{input}");
+    }
+}
+
+#[test]
+fn fractional_growth_requires_defined_polynomials() {
+    assert_eq!(
+        solved(&LIMITS[1].replace("3*x-4", "3*x+x^0")).answer,
+        Answer::Diverges {
+            kind: math_core::DivergenceKind::PosInfinity
+        }
+    );
+    let mut s = solved(LIMITS[1]);
+    let input = LIMITS[1].replace("3*x-4", "3*x-4+(x-x)^0");
+    s.problem = expr(&input);
+    let mut last = s.steps.pop().unwrap();
+    last.before = s.problem.clone();
+    s.steps = vec![last];
+    assert!(!verify(&s).passed());
+}
+
+#[test]
+fn odd_root_requires_a_defined_square() {
+    let mut s = solved(PATTERNS[4]);
+    s.problem = expr(&PATTERNS[4].replace("+1", "+(x-x)^0"));
+    let mut last = s.steps.pop().unwrap();
+    last.before = s.problem.clone();
+    s.steps = vec![last];
+    assert!(!verify(&s).passed());
+}
