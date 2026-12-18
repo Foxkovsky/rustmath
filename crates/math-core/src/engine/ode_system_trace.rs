@@ -52,11 +52,7 @@ pub(super) fn trace(
         ),
     ];
     if !problem.initial.is_empty() {
-        steps.push(step(
-            "ode_second_general",
-            general,
-            OdeStepKind::SystemGeneral,
-        ));
+        steps.push(step("ode_system_2x2", general, OdeStepKind::SystemGeneral));
     }
     Ok(steps)
 }

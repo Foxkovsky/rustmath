@@ -85,6 +85,7 @@ fn systems_include_spectral_data_and_verified_initial_values() {
         assert_eq!(s.steps.len(),if free_vars.is_empty(){4}else{3});
         assert_eq!(s.steps[0].rule.as_str(),"matrix_eigen_charpoly");
         assert_eq!(s.steps[1].rule.as_str(),"matrix_eigen_eval");
+        assert_eq!(s.steps[2].rule.as_str(),"ode_system_2x2");
         assert_eq!(s.steps.last().unwrap().obligation,Obligation::OdeSystemCheck);
     }
 }
