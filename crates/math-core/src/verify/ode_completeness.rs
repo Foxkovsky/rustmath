@@ -280,7 +280,7 @@ fn affine_constant(expr: &Expr, constant: &SymbolId, domain: Option<&Domain>) ->
     }
 }
 
-fn nonzero_multiplier(expr: &Expr, domain: Option<&Domain>) -> bool {
+pub(super) fn nonzero_multiplier(expr: &Expr, domain: Option<&Domain>) -> bool {
     if let Some(sign) = super::m4_support::sign_of(expr) {
         return !sign.is_eq();
     }

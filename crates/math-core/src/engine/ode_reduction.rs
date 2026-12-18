@@ -234,6 +234,10 @@ pub(super) fn reduce(prob: &OdeProblem) -> Option<KernelOutcome> {
 }
 
 fn trace(prob: &OdeProblem, r: Reduced, a: Expr) -> Option<KernelOutcome> {
+    let partial = super::super::deriv_rules::differentiate(&r.argument, &prob.dependent)
+        .ok()?
+        .0;
+    let coefficient = canon(&Expr::mul(vec![r.h.clone(), partial])).ok()?;
     let d = Expr::deriv(r.argument, Some(prob.independent.clone()), 1);
     let differentiated = eq(canon(&Expr::mul(vec![r.h.clone(), d])).ok()?, r.f.clone());
     let step = kernel(
@@ -252,19 +256,11 @@ fn trace(prob: &OdeProblem, r: Reduced, a: Expr) -> Option<KernelOutcome> {
     let (rule, constant, free) = if prob.conditions.is_empty() {
         ("kernel_verify_answer", c, vec![ode_ivp::constant()])
     } else {
-        let (point, v) = ode_ivp_solve::condition(&prob.conditions, &prob.dependent, 0)?;
-        let at = |value: &Expr| {
-            canon(&ode::substitute(
-                &ode::substitute(value, &prob.independent, &point),
-                &prob.dependent,
-                &v,
-            ))
-            .ok()
-        };
-        if ode::is_zero(&at(&a)?) || ode::is_zero(&at(&r.h)?) {
-            return None;
-        }
-        ("ode_apply_ivp", at(&potential)?, Vec::new())
+        (
+            "ode_apply_ivp",
+            initial_constant(prob, &a, &coefficient, &potential)?,
+            Vec::new(),
+        )
     };
     let relation = eq(potential, constant);
     let last = kernel(
@@ -285,6 +281,7 @@ fn trace(prob: &OdeProblem, r: Reduced, a: Expr) -> Option<KernelOutcome> {
     );
     let guards = domain_guards(
         a,
+        coefficient,
         [&prob.equation, &step.after, &mid.after, &solution.relation],
     );
     Some(KernelOutcome {
@@ -295,7 +292,7 @@ fn trace(prob: &OdeProblem, r: Reduced, a: Expr) -> Option<KernelOutcome> {
     })
 }
 
-fn domain_guards(leading: Expr, equations: [&Expr; 4]) -> Vec<Constraint> {
+fn domain_guards(leading: Expr, reduced: Expr, equations: [&Expr; 4]) -> Vec<Constraint> {
     let mut guards = std::collections::BTreeSet::new();
     for expr in equations {
         functions_domain::collect_domain(expr, &mut guards);
@@ -303,5 +300,30 @@ fn domain_guards(leading: Expr, equations: [&Expr; 4]) -> Vec<Constraint> {
     if !leading.free_symbols().is_empty() {
         guards.insert(Constraint::NonZero(leading));
     }
+    // Restrict both differential forms to their regular locus.
+    if !reduced.free_symbols().is_empty() && matches!(reduced, Expr::Mul(_) | Expr::Add(_)) {
+        guards.insert(Constraint::NonZero(reduced));
+    }
     guards.into_iter().map(ode::normalize_guard).collect()
+}
+
+fn initial_constant(
+    prob: &OdeProblem,
+    original: &Expr,
+    reduced: &Expr,
+    potential: &Expr,
+) -> Option<Expr> {
+    let (point, v) = ode_ivp_solve::condition(&prob.conditions, &prob.dependent, 0)?;
+    let at = |value: &Expr| {
+        canon(&ode::substitute(
+            &ode::substitute(value, &prob.independent, &point),
+            &prob.dependent,
+            &v,
+        ))
+        .ok()
+    };
+    if ode::is_zero(&at(original)?) || ode::is_zero(&at(reduced)?) {
+        return None;
+    }
+    at(potential)
 }

@@ -121,12 +121,16 @@ fn contains_integral(expr: &Expr) -> bool {
     matches!(expr, Expr::Integral { .. }) || expr.any_child(contains_integral)
 }
 
-fn relation_value(relation: &Expr, dependent: &SymbolId) -> Result<Expr, VerifyFailure> {
+fn relation_value(
+    relation: &Expr,
+    dependent: &SymbolId,
+    independent: &SymbolId,
+) -> Result<Expr, VerifyFailure> {
     match relation {
         Expr::Rel(RelOp::Eq, left, right) => {
-            if relation_side(left, dependent) {
+            if relation_side(left, dependent, independent) {
                 Ok(right.as_ref().clone())
-            } else if relation_side(right, dependent) {
+            } else if relation_side(right, dependent, independent) {
                 Ok(left.as_ref().clone())
             } else {
                 Err(VerifyFailure::OdeMismatch)
@@ -136,10 +140,14 @@ fn relation_value(relation: &Expr, dependent: &SymbolId) -> Result<Expr, VerifyF
     }
 }
 
-fn relation_side(side: &Expr, dependent: &SymbolId) -> bool {
+fn relation_side(side: &Expr, dependent: &SymbolId, independent: &SymbolId) -> bool {
     match side {
         Expr::Symbol(name) => name == dependent,
-        Expr::FuncCall { name, .. } => name == dependent,
+        Expr::FuncCall {
+            name,
+            order: 0,
+            args,
+        } => name == dependent && matches!(args.as_slice(), [Expr::Symbol(x)] if x == independent),
         _ => false,
     }
 }
@@ -151,7 +159,7 @@ fn check_explicit(
     dependent: &SymbolId,
     independent: &SymbolId,
 ) -> Result<Confidence, VerifyFailure> {
-    let value = relation_value(&solution.relation, dependent)?;
+    let value = relation_value(&solution.relation, dependent, independent)?;
     if value.free_symbols().contains(dependent) {
         return Err(VerifyFailure::OdeMismatch);
     }

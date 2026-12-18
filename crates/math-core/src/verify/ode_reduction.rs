@@ -65,17 +65,22 @@ pub(super) fn reduction(
         return None;
     }
     // A cross product alone loses the equation on the zero set of the leading coefficient.
-    if m4_support::sign_of(&a).is_none_or(|s| s.is_eq())
-        && !super::super::domain_check::covers(ctx.active_domain, &Constraint::NonZero(a.clone()))
-        && !ctx
-            .active_domain
-            .constraints
-            .iter()
-            .any(|guard| matches!(guard, Constraint::NonZero(value) if m4_support::same(&a, value)))
+    if !nonzero(ctx.active_domain, &a)
+        || !(nonzero(ctx.active_domain, &c)
+            || super::super::ode_completeness::nonzero_multiplier(&c, Some(ctx.active_domain)))
     {
         return None;
     }
     Some(m4_support::same(&mul(vec![a, d]), &mul(vec![b, c])))
+}
+
+fn nonzero(domain: &Domain, e: &Expr) -> bool {
+    m4_support::sign_of(e).is_some_and(|s| !s.is_eq())
+        || super::super::domain_check::covers(domain, &Constraint::NonZero(e.clone()))
+        || domain
+            .constraints
+            .iter()
+            .any(|guard| matches!(guard, Constraint::NonZero(value) if m4_support::same(e, value)))
 }
 
 fn initial<'a>(conditions: &'a [Expr], y: &SymbolId) -> Option<(&'a Expr, &'a Expr)> {

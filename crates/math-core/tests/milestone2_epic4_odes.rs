@@ -256,3 +256,25 @@ fn homogeneous_reduction_requires_leading_coefficient_guard() {
     assert_eq!(s.domain.constraints.len() + 1, initial);
     assert!(!verify(&s).passed());
 }
+
+#[test]
+fn explicit_answer_requires_the_correct_function_and_argument() {
+    for (order, arg) in [(0, Expr::int(0)), (1, Expr::sym("x")), (1, Expr::int(0))] {
+        reject_modified_relation(0, |lhs, _| {
+            *lhs = Expr::func_call(SymbolId::new("y"), order, vec![arg])
+        });
+    }
+}
+
+#[test]
+fn reduction_cannot_multiply_by_an_unguarded_zero() {
+    let mut s = solve_protocol(CASES[1]);
+    let Expr::Rel(_, lhs, rhs) = &mut s.steps[0].after else {
+        panic!()
+    };
+    for side in [lhs, rhs] {
+        **side = Expr::mul(vec![Expr::sym("y"), (**side).clone()]);
+    }
+    s.steps[1].before = s.steps[0].after.clone();
+    assert!(!verify(&s).passed());
+}
