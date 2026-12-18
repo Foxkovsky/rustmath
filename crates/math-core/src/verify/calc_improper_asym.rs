@@ -72,7 +72,7 @@ fn is_bounded_trig(expr: &Expr, var: &SymbolId, depth: usize) -> bool {
             items.iter().all(|i| is_bounded_trig(i, var, depth + 1))
         }
         Expr::Pow(b, e) => {
-            exact_eval::constant_rational(e).is_some_and(|r| r.is_integer() && !r.is_negative())
+            exact_eval::constant_rational(e).is_some_and(|r| r.is_integer() && r.is_positive())
                 && is_bounded_trig(b, var, depth + 1)
         }
         _ => false,
@@ -90,7 +90,7 @@ fn is_total_real_poly(expr: &Expr, var: &SymbolId, depth: usize) -> bool {
             items.iter().all(|i| is_total_real_poly(i, var, depth + 1))
         }
         Expr::Pow(b, e) => {
-            exact_eval::constant_rational(e).is_some_and(|r| r.is_integer() && !r.is_negative())
+            exact_eval::constant_rational(e).is_some_and(|r| r.is_integer() && r.is_positive())
                 && is_total_real_poly(b, var, depth + 1)
         }
         _ => false,
@@ -439,7 +439,7 @@ fn is_zero_const(expr: &Expr) -> bool {
         || m4_support::sign_of(expr) == Some(Ordering::Equal)
 }
 
-fn trig_const_avoids_pole(kind: FuncKind, arg: &Expr) -> bool {
+pub(super) fn trig_const_avoids_pole(kind: FuncKind, arg: &Expr) -> bool {
     if !arg.free_symbols().is_empty() {
         return false;
     }

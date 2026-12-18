@@ -294,7 +294,7 @@ fn is_total_real_poly(expr: &Expr, var: &SymbolId, depth: usize) -> bool {
             items.iter().all(|i| is_total_real_poly(i, var, depth + 1))
         }
         Expr::Pow(b, e) => {
-            as_rat(e).is_some_and(|r| r.is_integer() && !r.is_negative())
+            as_rat(e).is_some_and(|r| r.is_integer() && r.is_positive())
                 && is_total_real_poly(b, var, depth + 1)
         }
         _ => false,

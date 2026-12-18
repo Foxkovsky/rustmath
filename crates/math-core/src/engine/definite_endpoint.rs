@@ -344,6 +344,7 @@ fn is_damped_exp_trig_zero(expr: &Expr, var: &SymbolId) -> bool {
     for item in items {
         if let Expr::Pow(base, exp) = item
             && matches!(base.as_ref(), Expr::Const(crate::ast::MathConst::E))
+            && is_total_real_poly(exp, var, 0)
             && let Ok((d, _)) = super::deriv_rules::differentiate(exp, var)
             && d.free_symbols().is_empty()
             && canon(&d)
@@ -374,7 +375,7 @@ fn is_bounded_trig(expr: &Expr, var: &SymbolId, depth: usize) -> bool {
             items.iter().all(|i| is_bounded_trig(i, var, depth + 1))
         }
         Expr::Pow(b, e) => {
-            as_rat(e).is_some_and(|r| r.is_integer() && !r.is_negative())
+            as_rat(e).is_some_and(|r| r.is_integer() && r.is_positive())
                 && is_bounded_trig(b, var, depth + 1)
         }
         _ => false,
@@ -394,7 +395,7 @@ fn is_total_real_poly(expr: &Expr, var: &SymbolId, depth: usize) -> bool {
             items.iter().all(|i| is_total_real_poly(i, var, depth + 1))
         }
         Expr::Pow(b, e) => {
-            as_rat(e).is_some_and(|r| r.is_integer() && !r.is_negative())
+            as_rat(e).is_some_and(|r| r.is_integer() && r.is_positive())
                 && is_total_real_poly(b, var, depth + 1)
         }
         _ => false,

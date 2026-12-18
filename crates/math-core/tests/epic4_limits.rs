@@ -274,3 +274,15 @@ fn epic4_tcb_rejects_forged_algebraic_and_lhopital_steps() {
     let ctx2 = VerificationContext::new(&lh_before, None, &[], &real, None);
     assert!(!verify_step(&ctx2, &lh_step, 0).passed());
 }
+
+#[test]
+fn squeeze_requires_an_everywhere_defined_phase() {
+    let bad = parse_expr(r"{lim({x},{\infty},{frac({sin({(x-x)^0})},{x})})}");
+    assert_limit_rejected(
+        bad.clone(),
+        Expr::int(0),
+        &Domain::real(),
+        "undefined phase",
+    );
+    assert!(solve(&bad, &Opts::new()).is_err());
+}
