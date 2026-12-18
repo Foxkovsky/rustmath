@@ -56,3 +56,17 @@ fn rational_scaling_round_trips() {
     let expr = Expr::Rat(value);
     assert_eq!(eval(&expr, &var(), 0).unwrap(), 125_000);
 }
+
+#[test]
+fn logarithm_preserves_scale_away_from_powers_of_two() {
+    let ln = Expr::ln(Expr::sym("x"));
+    for (x, expected) in [
+        (500_000, -693_147),
+        (750_000, -287_682),
+        (1_500_000, 405_465),
+        (3_000_000, 1_098_612),
+    ] {
+        assert!((eval(&ln, &var(), x).unwrap() - expected).abs() <= 8);
+    }
+    assert!(eval(&Expr::pow(Expr::int(0), Expr::int(0)), &var(), 0).is_err());
+}

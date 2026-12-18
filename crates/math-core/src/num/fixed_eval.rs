@@ -65,7 +65,14 @@ pub fn eval(expr: &Expr, var: &SymbolId, x: i64) -> Result<i64, EvalError> {
             }
             Ok(clamp(product))
         }
-        Expr::Pow(base, exponent) => pow_fixed(eval(base, var, x)?, eval(exponent, var, x)?),
+        Expr::Pow(base, exponent) => {
+            let b = eval(base, var, x)?;
+            // A variable real exponent does not gain an integer domain at isolated samples.
+            if b <= 0 && exponent.free_symbols().contains(var) {
+                return Err(EvalError::Undefined);
+            }
+            pow_fixed(b, eval(exponent, var, x)?)
+        }
         Expr::Func(kind, args) => func_fixed(*kind, args, var, x),
         Expr::System(_)
         | Expr::Rel(..)
@@ -108,6 +115,9 @@ fn func_fixed(kind: FuncKind, args: &[Expr], var: &SymbolId, x: i64) -> Result<i
 }
 
 fn pow_fixed(base: i64, exponent: i64) -> Result<i64, EvalError> {
+    if base == 0 && exponent == 0 {
+        return Err(EvalError::Undefined);
+    }
     if exponent % SCALE == 0 {
         let power = exponent / SCALE;
         return integer_pow(base, power);
@@ -144,6 +154,13 @@ fn integer_pow(base: i64, power: i64) -> Result<i64, EvalError> {
 }
 
 fn exp_fixed(x: i64) -> Result<i64, EvalError> {
+    // Beyond these bounds exp(x) is outside the representable range.
+    if x >= 20 * SCALE {
+        return Ok(LIMIT);
+    }
+    if x <= -20 * SCALE {
+        return Ok(0);
+    }
     let mut scaled = x;
     let mut doublings = 0i64;
     while scaled > 693_147 {
@@ -181,10 +198,11 @@ fn ln_fixed(x: i64) -> Result<i64, EvalError> {
         exponent -= 1;
     }
     let z = div_fixed(value - SCALE, value + SCALE)?;
+    let z_squared = i128::from(z) * i128::from(z);
     let mut term = z;
     let mut total = z;
     for n in 1..=30i64 {
-        term = clamp(i128::from(term) * i128::from(z) / i128::from(SCALE) * i128::from(z));
+        term = clamp(i128::from(term) * z_squared / i128::from(SCALE).pow(2));
         let add = term / (2 * n + 1);
         total = clamp(i128::from(total) + i128::from(add));
         if add == 0 {
