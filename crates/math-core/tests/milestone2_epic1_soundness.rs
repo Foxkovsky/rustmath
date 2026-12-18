@@ -226,3 +226,19 @@ fn symmetric_odd_root_integral_vanishes() {
     assert!(verify(&s).passed());
     assert_eq!(s.answer, Answer::Expr(Expr::int(0)));
 }
+
+#[test]
+fn public_certificates_cannot_reuse_internal_atom_names() {
+    let mut s = checked(13);
+    let mut forged = Expr::add(vec![Expr::int(1), Expr::sym("\u{1}pi")]);
+    if let Expr::Add(items) = &mut forged {
+        items.push(Expr::mul(vec![
+            Expr::int(-1),
+            Expr::constant(math_core::MathConst::Pi),
+        ]));
+    }
+    s.answer = Answer::Expr(forged.clone());
+    assert!(!verify(&s).passed());
+    s.steps.last_mut().unwrap().after = forged;
+    assert!(!verify(&s).passed());
+}

@@ -226,7 +226,34 @@ fn domain_violation(ctx: &VerificationContext<'_>, step: &Step) -> Option<Verify
     domain_check::check_domain(ctx.active_domain, &step.before, &step.after).err()
 }
 
+// Internal polynomial atoms deliberately use control-character prefixes.
+// Public ASTs may also be constructed without going through the parser.
+fn reserved_name(name: &SymbolId) -> bool {
+    name.as_str().chars().any(char::is_control)
+}
+fn reserved_symbol(expr: &Expr) -> bool {
+    let own = match expr {
+        Expr::Symbol(name) | Expr::FuncCall { name, .. } | Expr::Sum { var: name, .. } => {
+            reserved_name(name)
+        }
+        Expr::Deriv { var, .. }
+        | Expr::Integral { var, .. }
+        | Expr::Limit { var, .. }
+        | Expr::EvalBar { var, .. } => var.as_ref().is_some_and(reserved_name),
+        _ => false,
+    };
+    own || expr.any_child(reserved_symbol)
+}
+
 fn precheck_step(ctx: &VerificationContext<'_>, step: &Step) -> Option<VerifyFailure> {
+    if reserved_symbol(ctx.original_problem)
+        || reserved_symbol(&step.before)
+        || reserved_symbol(&step.after)
+        || step.args.iter().any(reserved_symbol)
+        || matches!(ctx.answer,Some(Answer::Expr(e)|Answer::Antiderivative{expr:e,..}) if reserved_symbol(e))
+    {
+        return Some(VerifyFailure::OpaqueNotVerifiable);
+    }
     if let Some(failure) = check_opaque_guard(step) {
         return Some(failure);
     }
