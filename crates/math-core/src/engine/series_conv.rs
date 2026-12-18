@@ -455,6 +455,7 @@ pub(crate) fn kernel(problem: &Expr, current: &Expr) -> Result<Option<KernelOutc
     };
     if found.test == SeriesTestKind::RatioTest
         && found.sum.is_none()
+        && super::series_growth::shifted_factorial(body, var)
         && let Some(out) = super::series_growth::solve(node, body, var, lower)
     {
         return Ok(Some(out));

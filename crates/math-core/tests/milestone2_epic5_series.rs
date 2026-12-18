@@ -314,3 +314,12 @@ fn legacy_ratio_test_cannot_hide_undefined_factorials() {
         assert!(solve(&expr(&series(&term, 2)), &Opts::new()).is_err());
     }
 }
+
+#[test]
+fn ordinary_factorial_ratio_keeps_the_limit_subproof() {
+    let s = solved(&series("frac({2^n},{factorial({n})})", 1));
+    assert!(
+        matches!(&s.steps[0].detail,Some(StepDetail::SubProof(proof))
+        if proof.role == math_core::ast::SubProofRole::SeriesTestLimit)
+    );
+}

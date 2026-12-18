@@ -149,3 +149,11 @@ impl Growth {
         Some(())
     }
 }
+
+// Shifted arguments require the ratio certificate that checks the first index.
+// Keep the independent limit subproof for ordinary n! quotients.
+pub(super) fn shifted_factorial(expr: &Expr, var: &SymbolId) -> bool {
+    matches!(expr,Expr::Func(FuncKind::Factorial,args)
+        if !matches!(args.as_slice(), [Expr::Symbol(index)] if index==var))
+        || expr.any_child(|child| shifted_factorial(child, var))
+}
