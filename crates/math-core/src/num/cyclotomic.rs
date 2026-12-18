@@ -27,6 +27,12 @@ impl Coeff {
             .filter(|(_, v)| **v != 0)
             .map(|(i, v)| (i as i64, *v))
     }
+    // A single basis term has exact modulus equal to its unsigned coefficient.
+    pub fn monomial_norm(self) -> Option<u128> {
+        let mut terms = self.terms();
+        let size = terms.next()?.1.unsigned_abs();
+        terms.next().is_none().then_some(size)
+    }
     pub fn unit(phase: i64, scale: i128) -> Option<Self> {
         let mut c = Self::default();
         c.insert(phase, scale)?;

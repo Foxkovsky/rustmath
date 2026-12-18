@@ -185,3 +185,34 @@ fn critical_value_lines_match_the_checked_sign_chart() {
         assert!(!verify(&s).passed(), "{input}");
     }
 }
+
+#[test]
+fn direct_periodic_claims_require_all_unit_circle_roots() {
+    let mut s = checked("{sin({17*x})=0}");
+    let Answer::PeriodicSet { families, .. } = &mut s.answer else {
+        panic!()
+    };
+    families.pop();
+    assert!(!verify(&s).passed());
+    for text in ["{sin({29*x})=0}", "{sin({x})*(3*cos({x})-1)=0}"] {
+        let mut s = checked("{sin({x})=0}");
+        s.problem = to_expr_for_solve(&parse_protocol(text).unwrap()).unwrap();
+        let mut step = s.steps.pop().unwrap();
+        step.before = s.problem.clone();
+        step.after = s.problem.clone();
+        s.steps = vec![step];
+        assert!(!verify(&s).passed(), "{text}");
+    }
+}
+
+#[test]
+fn sign_charts_must_not_erase_zero_power_holes() {
+    for text in [
+        "{root2({frac({x*x^0},{2-x})})<1}",
+        "{frac({x^2+2},{root2({x^2+x^0})})>=2}",
+        "{2^(x*x^0)<=4^x}",
+    ] {
+        let invalid = to_expr_for_solve(&parse_protocol(text).unwrap()).unwrap();
+        assert!(solve(&invalid, &Opts::new()).is_err(), "{text}");
+    }
+}

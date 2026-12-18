@@ -286,7 +286,7 @@ fn flatten(expr: &Expr) -> Vec<&Expr> {
     }
 }
 
-fn surd(expr: &Expr) -> Option<QuadSurd> {
+pub(super) fn surd(expr: &Expr) -> Option<QuadSurd> {
     super::exact_eval::constant_expr_value(expr)
         .or_else(|| QuadSurd::try_from_expr(expr).ok().flatten())
 }
@@ -425,7 +425,7 @@ fn numeric_span(lower: &Expr, upper: &Expr) -> Option<f64> {
 }
 
 fn positive(expr: &Expr) -> bool {
-    numeric_eval::numeric_value(expr).is_some_and(|value| value > 0.0)
+    super::trig_equiv_angles::pi_multiple(expr).is_some_and(|r| r.is_positive())
 }
 
 fn outside_unit(value: &QuadSurd) -> bool {

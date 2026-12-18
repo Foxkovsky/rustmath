@@ -362,6 +362,18 @@ fn pow_bounded(base: &UniPoly, exponent: u32) -> Result<Option<UniPoly>, Unsuppo
     Ok(Some(result))
 }
 
+fn rational(e: &Expr) -> Option<Rat> {
+    match e {
+        Expr::Int(i) => Some(Rat::from_int(i.clone())),
+        Expr::Rat(v) => Some(v.clone()),
+        Expr::Mul(items) => items
+            .iter()
+            .try_fold(Rat::one(), |s, t| s.checked_mul(&rational(t)?).ok()),
+        Expr::Pow(base, exp) if **exp == Expr::int(-1) => rational(base)?.checked_recip().ok(),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod power_tests {
     use super::*;

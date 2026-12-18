@@ -279,6 +279,9 @@ pub(super) fn detail(
     points: &[CriticalPoint],
     intervals: &[SignInterval],
 ) -> Option<bool> {
+    if crate::poly::unipoly::coordinate::needs_zero_power_guard(problem) {
+        return Some(false);
+    }
     if let Some((op, c)) = coordinates(problem, var) {
         return Some(
             critical(&c)
@@ -336,6 +339,9 @@ fn valid(ctx: &VerificationContext<'_>, var: &SymbolId, c: &C, op: RelOp) -> Opt
     Some(())
 }
 pub(super) fn check(ctx: &VerificationContext<'_>, step: &Step) -> Option<VerifyFailure> {
+    if crate::poly::unipoly::coordinate::needs_zero_power_guard(ctx.original_problem) {
+        return Some(VerifyFailure::IntervalSignMismatch);
+    }
     if let Some(var) = ctx.target_var
         && let Some((op, c)) = coordinates(ctx.original_problem, var)
     {

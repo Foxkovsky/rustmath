@@ -40,17 +40,7 @@ pub(crate) enum Shape {
     },
 }
 
-fn rational(e: &Expr) -> Option<Rat> {
-    match e {
-        Expr::Int(i) => Some(Rat::from_int(i.clone())),
-        Expr::Rat(v) => Some(v.clone()),
-        Expr::Mul(items) => items
-            .iter()
-            .try_fold(Rat::one(), |s, t| s.checked_mul(&rational(t)?).ok()),
-        Expr::Pow(base, exp) if **exp == Expr::int(-1) => rational(base)?.checked_recip().ok(),
-        _ => None,
-    }
-}
+use super::rational;
 
 fn fraction(e: &Expr, x: &SymbolId) -> Option<(P, P)> {
     let mut a = P::one();
@@ -208,8 +198,8 @@ fn radical(l: &Expr, r: &Expr, x: &SymbolId) -> Option<Shape> {
 }
 
 // Polynomial extraction replaces u^0 by 1, dropping the guard u != 0.
-fn needs_zero_power_guard(e: &Expr) -> bool {
-    matches!(e, Expr::Pow(base, k) if **k == Expr::int(0)
+pub(crate) fn needs_zero_power_guard(e: &Expr) -> bool {
+    matches!(e, Expr::Pow(base, k) if rational(k).is_some_and(|n| n.is_zero())
         && rational(base).is_none_or(|n| n.is_zero()))
         || e.any_child(needs_zero_power_guard)
 }

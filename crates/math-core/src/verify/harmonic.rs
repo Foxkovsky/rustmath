@@ -158,10 +158,7 @@ fn complete(
             return None;
         }
         let (base, period) = if direct {
-            let Some(base) = super::trig_equiv_angles::pi_multiple(&family.base) else {
-                // Inverse-function branches do not cover a missing rational phase.
-                continue;
-            };
+            let base = super::trig_equiv_angles::pi_multiple(&family.base)?;
             let period = super::trig_equiv_angles::pi_multiple(&family.period)?;
             (representative(&base, &period)?, period)
         } else {
@@ -221,51 +218,132 @@ fn valid(ctx: &VerificationContext<'_>, step: &Step) -> Option<bool> {
     complete(&factors, &poles, var, ctx.answer?, false)
 }
 // A direct conclusion must still cover every zero, even if its factorization step was removed.
-// Reduce each frequency modulo m to test z^m = w without using the solver's division routine.
-fn divides(p: &Poly, m: i64, phase: i64) -> Option<bool> {
-    let mut rem = Poly::default();
-    for (&k, &c) in &p.0 {
-        rem.insert(k % m, c.times(Coeff::unit((k / m) * phase, 1)?)?)?;
+// Synthetic division from the constant term upward. Each accepted factor
+// removes its full degree, so shared roots cannot disguise a residual factor.
+fn quotient(p: &Poly, degree: i64, m: i64, j: i64) -> Option<Poly> {
+    let inverse = Coeff::unit(-j, 1)?;
+    let mut q = Poly::default();
+    for k in 0..=degree - m {
+        let lower = q.0.get(&(k - m)).copied().unwrap_or_default();
+        let term = p.0.get(&k).copied().unwrap_or_default();
+        q.insert(
+            k,
+            lower
+                .plus(term.times(Coeff::unit(0, -1)?)?)?
+                .times(inverse)?,
+        )?;
     }
-    Some(rem.0.is_empty())
+    let factor = Poly::term(m, 0, 1)?.add(&Poly::term(0, j, -1)?)?;
+    (q.mul(&factor)? == *p).then_some(q)
+}
+
+// On the unit circle a strictly dominant term cannot be cancelled by the rest.
+fn excludes_unit_roots(p: &Poly) -> Option<bool> {
+    if p.0.len() == 1 {
+        return Some(true);
+    }
+    let mut sum = 0u128;
+    let mut largest = 0;
+    for c in p.0.values() {
+        let size = c.monomial_norm()?;
+        largest = largest.max(size);
+        sum = sum.checked_add(size)?;
+    }
+    Some(largest > sum.checked_sub(largest)?)
+}
+
+// Once exact substitution proves membership, count distinct inverse images
+// in a fundamental period. This works even for large or fractional frequencies.
+fn elementary(ctx: &VerificationContext<'_>, left: &Expr, right: &Expr) -> Option<bool> {
+    let Expr::Func(kind, args) = left else {
+        return None;
+    };
+    let [angle] = args.as_slice() else {
+        return None;
+    };
+    let Answer::PeriodicSet {
+        var,
+        families,
+        completeness: Completeness::Complete,
+    } = ctx.answer?
+    else {
+        return None;
+    };
+    if ctx.target_var != Some(var) || !right.free_symbols().is_empty() {
+        return None;
+    }
+    let (a, _) = super::trig_eq_verify_poles::linear_pi_arg(angle, var)?;
+    let target = super::trig_eq_verify::surd(right)?;
+    let (period, expected) = match kind {
+        FuncKind::Sin | FuncKind::Cos => {
+            let square = target.checked_mul(&target).ok()?;
+            let one = crate::canon::surd::QuadSurd::from_rat(&Rat::one());
+            match square.cmp_real(&one).ok()? {
+                std::cmp::Ordering::Greater => return Some(false),
+                std::cmp::Ordering::Equal => (2, 1),
+                std::cmp::Ordering::Less => (2, 2),
+            }
+        }
+        FuncKind::Tan | FuncKind::Cot => (1, 1),
+        _ => return None,
+    };
+    let span = Rat::from_i64(period).checked_div(&a.abs()).ok()?;
+    let mut points = BTreeSet::new();
+    for family in families {
+        let base = super::trig_equiv_angles::pi_multiple(&family.base)?;
+        let step = super::trig_equiv_angles::pi_multiple(&family.period)?;
+        let count = integer(span.checked_div(&step).ok()?, 1)?;
+        if &family.param == var || !(1..=expected).contains(&count) {
+            return Some(false);
+        }
+        for i in 0..count {
+            let x = base
+                .checked_add(&step.checked_mul(&Rat::from_i64(i)).ok()?)
+                .ok()?;
+            points.insert(representative(&x, &span)?);
+        }
+    }
+    Some(points.len() == expected as usize)
 }
 
 fn direct_coverage(ctx: &VerificationContext<'_>) -> Option<bool> {
     let x = ctx.target_var?;
     let problem = ctx.original_problem;
+    if let Expr::Rel(RelOp::Eq, a, b) = problem
+        && let Some(valid) = elementary(ctx, a, b).or_else(|| elementary(ctx, b, a))
+    {
+        return Some(valid);
+    }
     if bounded(problem, x) == Some(true) {
         return complete(&[(4, 0)], &[], x, ctx.answer?, false);
     }
     if super::trig_homogeneous::requires_product(problem, x) {
         return Some(false);
     }
-    let Some((p, poles)) = numerator(problem, x) else {
-        return Some(true);
-    };
-    let degree = *p.0.keys().next_back()?;
-    if degree > 48 || degree == 0 {
-        return Some(true);
+    let (mut p, poles) = numerator(problem, x)?;
+    let mut degree = *p.0.keys().next_back()?;
+    if !(1..=48).contains(&degree) {
+        return None;
     }
     let mut factors = vec![];
     for m in (1..=degree).rev() {
-        // A nonzero constant term needs another term in the same residue class.
-        if !(m..=degree)
-            .step_by(m as usize)
-            .any(|k| p.0.contains_key(&k))
-        {
-            continue;
-        }
         for j in -11..=12 {
-            if divides(&p, m, j)? {
+            while m <= degree
+                && (m..=degree)
+                    .step_by(m as usize)
+                    .any(|k| p.0.contains_key(&k))
+            {
+                let Some(q) = quotient(&p, degree, m, j) else {
+                    break;
+                };
                 factors.push((m, j));
-                if m == degree {
-                    return complete(&factors, &poles, x, ctx.answer?, true);
-                }
+                p = q;
+                degree -= m;
             }
         }
     }
-    if factors.is_empty() {
-        return Some(true);
+    if factors.is_empty() || !excludes_unit_roots(&p)? {
+        return Some(false);
     }
     complete(&factors, &poles, x, ctx.answer?, true)
 }

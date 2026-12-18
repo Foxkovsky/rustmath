@@ -452,6 +452,9 @@ pub(crate) fn transcendental_solve(
     let Some(var) = target else {
         return Ok(None);
     };
+    if crate::poly::unipoly::coordinate::needs_zero_power_guard(problem) {
+        return Err(Unsupported::OutOfScope("inequality_zero_power_domain"));
+    }
     if let Some(out) = super::ineq_chart::solve(current, problem, var) {
         return Ok(Some(out));
     }

@@ -19,17 +19,7 @@ pub(crate) enum Coordinates {
     Log(P, P, Rat, Option<(Rat, Rat)>),
 }
 
-fn literal(e: &Expr) -> Option<Rat> {
-    match e {
-        Expr::Int(i) => Some(Rat::from_int(i.clone())),
-        Expr::Rat(r) => Some(r.clone()),
-        Expr::Mul(items) => items
-            .iter()
-            .try_fold(Rat::one(), |r, x| r.checked_mul(&literal(x)?).ok()),
-        Expr::Pow(base, exp) if **exp == Expr::int(-1) => literal(base)?.checked_recip().ok(),
-        _ => None,
-    }
-}
+use super::rational as literal;
 
 fn fraction(e: &Expr) -> Option<(Expr, Expr)> {
     let terms = match e {
@@ -170,7 +160,7 @@ fn log_polys(l: &Expr, r: &Expr, x: &SymbolId) -> Option<(P, P, Rat)> {
 }
 
 pub(crate) fn coordinates(e: &Expr, x: &SymbolId) -> Option<(RelOp, Coordinates)> {
-    if e.node_count() > 96 || e.depth() > 18 {
+    if e.node_count() > 96 || e.depth() > 18 || super::coordinate::needs_zero_power_guard(e) {
         return None;
     }
     let Expr::Rel(op, l, r) = e else { return None };
