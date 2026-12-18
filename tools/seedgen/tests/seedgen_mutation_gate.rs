@@ -229,3 +229,24 @@ fn check_multiplicity_and_render_traps() -> TestResult {
     assert_eq!(nan_ans, Some(MismatchCode::NanAnswer));
     Ok(())
 }
+
+#[test]
+fn decomposition_mutations_reach_the_value_check() -> TestResult {
+    for id in [
+        "m4_matrix_lu",
+        "m4_matrix_qr",
+        "m4_matrix_nullspace",
+        "m4_matrix_colspace",
+    ] {
+        let spec = seedgen::find_family(id).ok_or_else(|| format!("missing {id}"))?;
+        let mut stats = BTreeMap::new();
+        run_family_seed(spec, 0, SEEDS_PER_FAMILY, &mut stats)?;
+        for class in [MutationClass::ShiftExactValue, MutationClass::NegateAnswer] {
+            let st = stats
+                .get(&class)
+                .ok_or_else(|| format!("{id}: missing {class:?}"))?;
+            assert_eq!((st.applied, st.killed), (1, 1), "{id}: {:?}", st.survivors);
+        }
+    }
+    Ok(())
+}

@@ -292,6 +292,16 @@ fn product_expansion(items: &[Expr], var: &SymbolId, dependent: usize) -> Option
 
 fn pow_expansion(base: &Expr, exponent: &Expr, var: &SymbolId) -> Option<Expr> {
     if exponent.free_symbols().contains(var)
+        && !matches!(exponent, Expr::Symbol(name) if name == var)
+        && crate::canon::eval::as_rat(base).is_some_and(|b| b.is_positive() && !b.is_one())
+    {
+        return Some(Expr::mul(vec![
+            Expr::pow(base.clone(), exponent.clone()),
+            Expr::ln(base.clone()),
+            deriv_of(exponent, var),
+        ]));
+    }
+    if exponent.free_symbols().contains(var)
         || !base.free_symbols().contains(var)
         || matches!(base, Expr::Symbol(name) if name == var)
     {

@@ -75,7 +75,7 @@ fn epic_2b_non_smooth_and_transcendental_function_analysis() {
     for input in cases {
         let ans = assert_verified_solve(input, &opts);
         assert!(
-            matches!(ans, Answer::FunctionAnalysis(_)),
+            matches!(&ans, Answer::FunctionAnalysis(a) if !a.graph_samples.is_empty()),
             "expected FunctionAnalysis for {input}, got {ans:?}"
         );
     }
@@ -305,4 +305,16 @@ fn epic_2_demoivre_mixed_roots_and_forged_multiplicity() {
         Vec::new(),
     );
     assert!(verify_step(&m_ctx, &m_step, 0).failure.is_some());
+}
+
+#[test]
+fn variable_power_graph_respects_domain_and_scale() {
+    let opts = Opts::new().with_analysis_mode(AnalysisMode::FunctionProperties);
+    let Answer::FunctionAnalysis(a) = assert_verified_solve("{x^(frac({1},{x}))}", &opts) else {
+        panic!("missing function analysis");
+    };
+    let samples = a.graph_samples.iter().flatten();
+    assert!(samples.clone().all(|&(x, _)| x > 0));
+    let &(_, y) = samples.into_iter().find(|&&(x, _)| x == 1_250_000).unwrap();
+    assert!((y - 1_195_441).abs() <= 10, "{y}");
 }

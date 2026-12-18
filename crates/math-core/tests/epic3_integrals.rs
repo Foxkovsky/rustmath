@@ -49,9 +49,10 @@ fn epic_3_1_parametric_and_log_trig_cyclic_ibp() {
 #[test]
 fn epic_3_2_fractional_power_and_rationalizing_root_integrands() {
     for (input, min_steps) in [
-        ("{integral({root({3},{x^2})},{x})}", 1),
-        ("{integral({root({4},{x^3})},{x})}", 1),
-        ("{integral({frac({1},{root({n},{x})})},{x})}", 1),
+        ("{integral({root({3},{x^2})},{x})}", 2),
+        ("{integral({root({4},{x^3})},{x})}", 2),
+        ("{integral({root({4},{x^(-1)})},{x})}", 2),
+        ("{integral({frac({1},{root({n},{x})})},{x})}", 2),
         ("{integral({\\e^(root({3},{x}))},{x})}", 3),
         ("{integral({frac({x},{root({3},{x+1})})},{x})}", 3),
     ] {

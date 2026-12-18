@@ -114,8 +114,28 @@ pub fn apply_solved_mutation(
     }
 }
 
+// A decomposition is a system of labelled matrices. Wrapping the system in
+// scalar arithmetic tests only its shape. Change one entry instead, since
+// negating an entire nullspace vector would still give a valid basis.
+fn mutate_factor_entry(items: &mut [Expr], mutate: impl FnOnce(&Expr) -> Expr) -> bool {
+    for item in items {
+        if let Expr::Rel(_, _, rhs) = item
+            && let Expr::Matrix(rows) = rhs.as_mut()
+            && let Some(cell) = rows
+                .iter_mut()
+                .flatten()
+                .find(|e| !is_identically_zero(e, None))
+        {
+            *cell = mutate(cell);
+            return true;
+        }
+    }
+    false
+}
+
 fn shift_exact(answer: &mut Answer) -> bool {
     match answer {
+        Answer::Expr(Expr::System(items)) => mutate_factor_entry(items, |e| plus_int(e, 1)),
         Answer::Expr(Expr::Matrix(rows)) => shift_first_cell(rows, 1),
         Answer::Expr(e) => {
             *e = plus_int(e, 1);
@@ -136,6 +156,7 @@ fn shift_first_cell(rows: &mut [Vec<Expr>], delta: i64) -> bool {
 
 fn negate_answer(answer: &mut Answer, var: Option<&str>) -> bool {
     match answer {
+        Answer::Expr(Expr::System(items)) => mutate_factor_entry(items, negate_expr),
         Answer::Expr(Expr::Matrix(rows)) => {
             for row in rows {
                 for cell in row {

@@ -11,6 +11,23 @@ use crate::num::{Int, Rat};
 use super::deriv_rules;
 use super::integrate::{self, MAX_INTEGRATION_DEPTH, SubstTrace};
 
+/// Expose the power-rule integrand before integrating a root.
+pub(super) fn root_power_rewrite(expr: &Expr, var: &SymbolId) -> Option<Expr> {
+    if matches!(expr, Expr::Pow(_, exp) if **exp != Expr::int(-1)) {
+        return None;
+    }
+    let exponent = if let Some((degree, sign)) = extract_symbolic_root_x(expr, var) {
+        canon(&Expr::mul(vec![
+            Expr::int(sign),
+            Expr::pow(degree, Expr::int(-1)),
+        ]))
+        .ok()?
+    } else {
+        rat_to_expr(&extract_var_root_exponent(expr, var)?)
+    };
+    Some(Expr::pow(Expr::Symbol(var.clone()), exponent))
+}
+
 /// Direct table antiderivative for `root(k, x^m)`, `(root(k, x^m))^p`,
 /// and symbolic `1 / root(n, x)` (`root(n, x)^(-1)`).
 pub(crate) fn direct_root_power(expr: &Expr, var: &SymbolId) -> Result<Option<Expr>, Unsupported> {

@@ -293,18 +293,21 @@ fn pow_complex(w: &Complex, n: i64) -> Option<Complex> {
     Some(acc)
 }
 
-fn extract_root_problem(expr: &Expr) -> Option<(i64, &Expr)> {
+pub(super) fn extract_root_problem(expr: &Expr) -> Option<(i64, &Expr)> {
     match expr {
         Expr::Func(FuncKind::Sqrt, args) if args.len() == 1 => Some((2, &args[0])),
         Expr::Func(FuncKind::Root, args) if args.len() == 2 => {
-            let deg = super::exact_eval::as_int(&args[0])?.to_i64()?;
-            Some((deg, &args[1]))
+            let degree = super::exact_eval::constant_rational(&args[0])?;
+            if !degree.is_integer() {
+                return None;
+            }
+            Some((degree.numer().to_i64()?, &args[1]))
         }
         _ => None,
     }
 }
 
-fn pi_coeff(expr: &Expr) -> Option<Rat> {
+pub(super) fn pi_coeff(expr: &Expr) -> Option<Rat> {
     if super::exact_eval::constant_rational(expr).is_some_and(|r| r.is_zero()) {
         return Some(Rat::zero());
     }

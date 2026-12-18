@@ -65,7 +65,14 @@ pub fn eval(expr: &Expr, var: &SymbolId, x: i64) -> Result<i64, EvalError> {
             }
             Ok(clamp(product))
         }
-        Expr::Pow(base, exponent) => pow_fixed(eval(base, var, x)?, eval(exponent, var, x)?),
+        Expr::Pow(base, exponent) => {
+            let b = eval(base, var, x)?;
+            // A variable real exponent does not gain an integer domain at isolated samples.
+            if b <= 0 && exponent.free_symbols().contains(var) {
+                return Err(EvalError::Undefined);
+            }
+            pow_fixed(b, eval(exponent, var, x)?)
+        }
         Expr::Func(kind, args) => func_fixed(*kind, args, var, x),
         Expr::System(_)
         | Expr::Rel(..)
@@ -90,6 +97,25 @@ fn func_fixed(kind: FuncKind, args: &[Expr], var: &SymbolId, x: i64) -> Result<i
     match kind {
         FuncKind::Abs => Ok(value(0)?.abs().min(LIMIT)),
         FuncKind::Sqrt => sqrt_fixed(value(0)?),
+        FuncKind::Root => {
+            let [Expr::Int(degree), radicand] = args else {
+                return Err(EvalError::UnsupportedForm);
+            };
+            let n = degree.to_i64().ok_or(EvalError::UnsupportedForm)?;
+            let y = eval(radicand, var, x)?;
+            if n < 2 || (y < 0 && n % 2 == 0) {
+                return Err(EvalError::Undefined);
+            }
+            if n == 2 {
+                return sqrt_fixed(y);
+            }
+            if y == 0 {
+                return Ok(0);
+            }
+            Ok(y.signum() * exp_fixed(ln_fixed(y.abs())? / n)?)
+        }
+        FuncKind::Atan => atan_fixed(value(0)?),
+        FuncKind::Acot => Ok(PI / 2 - atan_fixed(value(0)?)?),
         FuncKind::Ln => ln_fixed(value(0)?),
         FuncKind::Log10 => div_fixed(ln_fixed(value(0)?)?, LN10),
         FuncKind::Log => div_fixed(ln_fixed(value(0)?)?, ln_fixed(value(1)?)?),
@@ -108,6 +134,9 @@ fn func_fixed(kind: FuncKind, args: &[Expr], var: &SymbolId, x: i64) -> Result<i
 }
 
 fn pow_fixed(base: i64, exponent: i64) -> Result<i64, EvalError> {
+    if base == 0 && exponent == 0 {
+        return Err(EvalError::Undefined);
+    }
     if exponent % SCALE == 0 {
         let power = exponent / SCALE;
         return integer_pow(base, power);
@@ -144,6 +173,13 @@ fn integer_pow(base: i64, power: i64) -> Result<i64, EvalError> {
 }
 
 fn exp_fixed(x: i64) -> Result<i64, EvalError> {
+    // Beyond these bounds exp(x) is outside the representable range.
+    if x >= 20 * SCALE {
+        return Ok(LIMIT);
+    }
+    if x <= -20 * SCALE {
+        return Ok(0);
+    }
     let mut scaled = x;
     let mut doublings = 0i64;
     while scaled > 693_147 {
@@ -181,10 +217,11 @@ fn ln_fixed(x: i64) -> Result<i64, EvalError> {
         exponent -= 1;
     }
     let z = div_fixed(value - SCALE, value + SCALE)?;
+    let z_squared = i128::from(z) * i128::from(z);
     let mut term = z;
     let mut total = z;
     for n in 1..=30i64 {
-        term = clamp(i128::from(term) * i128::from(z) / i128::from(SCALE) * i128::from(z));
+        term = clamp(i128::from(term) * z_squared / i128::from(SCALE).pow(2));
         let add = term / (2 * n + 1);
         total = clamp(i128::from(total) + i128::from(add));
         if add == 0 {
@@ -194,6 +231,25 @@ fn ln_fixed(x: i64) -> Result<i64, EvalError> {
     Ok(clamp(
         i128::from(2) * i128::from(total) + i128::from(exponent) * i128::from(LN2),
     ))
+}
+
+fn atan_fixed(x: i64) -> Result<i64, EvalError> {
+    // Reduce to |z| <= 1/2 so the alternating series converges quickly.
+    let a = x.abs();
+    let (offset, z) = if a > 2 * SCALE {
+        (PI / 2, -div_fixed(SCALE, a)?)
+    } else if a > SCALE / 2 {
+        (PI / 4, div_fixed(a - SCALE, a + SCALE)?)
+    } else {
+        (0, a)
+    };
+    let mut total = offset + z;
+    let mut term = z;
+    for k in 1..=12 {
+        term = -term * z / SCALE * z / SCALE;
+        total += term / (2 * k + 1);
+    }
+    Ok(x.signum() * total)
 }
 
 fn sin_fixed(x: i64) -> Result<i64, EvalError> {

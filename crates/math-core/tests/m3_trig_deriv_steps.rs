@@ -313,3 +313,16 @@ fn exact_trig_angle_sum_double_angle_and_twelfth_identities() {
         );
     }
 }
+
+#[test]
+fn composite_exponents_show_the_inner_derivative() {
+    for (input, expected) in [
+        ("{derivation_diff({x},{2^(x+2)})}", "{2^(x+2)*ln({2})}"),
+        ("{derivation_diff({x},{3^(x^2)})}", "{2*x*3^(x^2)*ln({3})}"),
+    ] {
+        let sol = solve_verified(input, &Opts::new());
+        assert_steps(&sol, 2);
+        assert_eq!(sol.steps[0].rule.as_str(), "deriv_chain");
+        assert!(same(&answer(&sol), &expr(expected)));
+    }
+}
