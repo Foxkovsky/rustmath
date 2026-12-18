@@ -98,3 +98,90 @@ fn open_endpoints_and_poles_cannot_be_filled() {
         assert!(!verify(&s).passed());
     }
 }
+
+#[test]
+fn a_missing_reduction_cannot_hide_a_partial_periodic_answer() {
+    for input in [
+        PROBLEMS[5],
+        "{cos({x})^2+sin({x})*cos({x})=0}",
+        r"{sin({frac({\pi},{2})+2*x})=0}",
+        "{sin({2*x})+sin({3*x})=0}",
+    ] {
+        let mut s = checked(input);
+        let Answer::PeriodicSet { families, .. } = &mut s.answer else {
+            panic!()
+        };
+        if families.len() > 1 {
+            families.pop();
+        } else {
+            families[0].period = Expr::Const(math_core::ast::MathConst::Pi);
+        }
+        let mut step = s.steps.pop().unwrap();
+        step.after = s.problem.clone();
+        step.before = s.problem.clone();
+        s.steps = vec![step];
+        assert!(!verify(&s).passed(), "{input}");
+    }
+}
+
+#[test]
+fn compound_comparisons_bind_and_verify_each_chart() {
+    for input in &PROBLEMS[6..8] {
+        let mut s = checked(input);
+        let Some(StepDetail::CaseSplit { items, .. }) = &mut s.steps[0].detail else {
+            panic!()
+        };
+        items[1] = items[0].clone();
+        assert!(!verify(&s).passed(), "{input}");
+        let mut s = checked(input);
+        let Some(StepDetail::CaseSplit { items, .. }) = &mut s.steps[0].detail else {
+            panic!()
+        };
+        let math_core::ast::CaseItem::Branch { subproof, .. } = &mut items[0] else {
+            panic!()
+        };
+        let Some(StepDetail::SignChart { intervals, .. }) =
+            &mut subproof.steps.last_mut().unwrap().detail
+        else {
+            panic!()
+        };
+        intervals[0].selected = !intervals[0].selected;
+        assert!(!verify(&s).passed(), "{input}");
+    }
+}
+
+#[test]
+fn domain_is_not_an_extra_assumption() {
+    for input in [PROBLEMS[0], PROBLEMS[5], PROBLEMS[8], PROBLEMS[12]] {
+        let mut s = checked(input);
+        s.domain
+            .constraints
+            .insert(math_core::ast::Constraint::negative(Expr::sym("x")));
+        assert!(!verify(&s).passed(), "{input}");
+    }
+}
+
+#[test]
+fn interval_proof_cannot_replace_the_problem_or_discard_the_chart() {
+    for input in &PROBLEMS[6..] {
+        let mut s = checked(input);
+        let last = s.steps.last_mut().unwrap();
+        last.after = Expr::int(42);
+        assert!(!verify(&s).passed(), "{input}");
+        let mut s = checked(input);
+        s.steps.last_mut().unwrap().detail = None;
+        assert!(!verify(&s).passed(), "{input}");
+    }
+}
+
+#[test]
+fn critical_value_lines_match_the_checked_sign_chart() {
+    for input in &PROBLEMS[8..] {
+        let mut s = checked(input);
+        let Some(StepDetail::Calculations(lines)) = &mut s.steps[1].detail else {
+            panic!()
+        };
+        lines[0].chain = vec![Expr::int(42)];
+        assert!(!verify(&s).passed(), "{input}");
+    }
+}

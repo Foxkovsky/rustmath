@@ -35,7 +35,7 @@ fn formal(e: &Expr, x: &SymbolId) -> Option<MultiPoly> {
         _ => None,
     }
 }
-fn project(e: &Expr, x: &SymbolId) -> Option<(Vec<Q>, bool)> {
+fn project(e: &Expr, x: &SymbolId) -> Option<(Vec<Q>, bool, bool)> {
     if e.node_count() > 96 || e.depth() > 14 {
         return None;
     }
@@ -63,7 +63,18 @@ fn project(e: &Expr, x: &SymbolId) -> Option<(Vec<Q>, bool)> {
     }
     let polynomial = UniPoly::from_coeffs(coeffs).ok()?;
     let pole = polynomial.coeff(degree as usize).is_zero();
-    Some((super::interval_scan::roots_of(&polynomial)?, pole))
+    let mixed = p.terms().keys().any(|m| m.len() == 2);
+    Some((super::interval_scan::roots_of(&polynomial)?, pole, mixed))
+}
+/// A mixed homogeneous sum needs a projective proof, including the point at infinity.
+pub(super) fn requires_product(e: &Expr, x: &SymbolId) -> bool {
+    let Expr::Rel(RelOp::Eq, a, b) = e else {
+        return false;
+    };
+    if !matches!(a.as_ref(), Expr::Add(_)) && !matches!(b.as_ref(), Expr::Add(_)) {
+        return false;
+    }
+    project(e, x).is_some_and(|(_, _, mixed)| mixed)
 }
 fn remove(roots: &mut Vec<Q>, v: &Expr) -> Option<()> {
     let value = Q::try_from_expr(v).ok()??;
@@ -110,7 +121,7 @@ fn product(relation: &Expr, x: &SymbolId, mut roots: Vec<Q>, mut pole: bool) -> 
 
 pub(super) fn valid(ctx: &VerificationContext<'_>, step: &Step) -> Option<bool> {
     let var = ctx.target_var?;
-    let (mut roots, mut pole) = project(ctx.original_problem, var)?;
+    let (mut roots, mut pole, _) = project(ctx.original_problem, var)?;
     product(&step.after, var, roots.clone(), pole)?;
     if step.kind == StepKind::Transform {
         if !super::chain_equiv::chain_equiv(&step.before, ctx.original_problem) {

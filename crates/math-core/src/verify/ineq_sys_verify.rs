@@ -29,12 +29,44 @@ fn members(problem: &Expr) -> Option<&[Expr]> {
     }
 }
 
+/// Each member must appear once with its own proof, without additional assumptions.
+pub(super) fn bound_members(ctx: &VerificationContext<'_>, step: &crate::ast::Step) -> bool {
+    use crate::ast::{BranchConnector, CaseItem, CaseSplitKind, StepDetail, SubProofRole};
+    let Some(rows) = members(ctx.original_problem) else {
+        return false;
+    };
+    let Some(StepDetail::CaseSplit {
+        kind: CaseSplitKind::PiecewiseIntervals,
+        connector: BranchConnector::And,
+        items,
+    }) = &step.detail
+    else {
+        return false;
+    };
+    step.before == step.after
+        && items.len() == rows.len()
+        && items.iter().zip(rows).all(|(item, row)| {
+            let CaseItem::Branch {
+                guard: None,
+                subproof,
+            } = item
+            else {
+                return false;
+            };
+            subproof.role == SubProofRole::SystemEliminated
+                && subproof.problem == *row
+                && subproof.target_vars.len() == 1
+                && subproof.target_vars.first() == ctx.target_var
+                && super::domain_check::intrinsic_only(&subproof.domain, row)
+        })
+}
+
 /// Verifies an interval answer against every member inequality.
 pub(crate) fn check_interval_sign_proof(ctx: &VerificationContext<'_>) -> Option<VerifyFailure> {
     let Some(Answer::IntervalSet { var, intervals }) = ctx.answer else {
         return Some(VerifyFailure::IntervalSignMismatch);
     };
-    if intervals.is_empty() {
+    if intervals.is_empty() || ctx.target_var != Some(var) {
         return Some(VerifyFailure::IntervalSignMismatch);
     }
     matches_system(ctx, var, intervals, VerifyFailure::IntervalSignMismatch)
@@ -42,7 +74,10 @@ pub(crate) fn check_interval_sign_proof(ctx: &VerificationContext<'_>) -> Option
 
 /// Verifies that the member inequalities have an empty intersection.
 pub(crate) fn check_no_solution(ctx: &VerificationContext<'_>) -> Option<VerifyFailure> {
-    let Some(Answer::NoSolution { .. }) = ctx.answer else {
+    let Some(Answer::NoSolution {
+        base_set: crate::ast::BaseSet::Real,
+    }) = ctx.answer
+    else {
         return Some(VerifyFailure::NoSolutionUnproved);
     };
     let Some(var) = super::obligations::target_symbol(ctx, ctx.original_problem) else {
@@ -57,7 +92,7 @@ fn matches_system(
     intervals: &[Interval],
     failure: VerifyFailure,
 ) -> Option<VerifyFailure> {
-    if ctx.active_domain.base_set != crate::ast::BaseSet::Real
+    if !super::domain_check::intrinsic_only(ctx.active_domain, ctx.original_problem)
         || validate_intervals(intervals).is_none()
     {
         return Some(failure);
@@ -65,15 +100,6 @@ fn matches_system(
     let Some(items) = members(ctx.original_problem) else {
         return Some(failure);
     };
-    let mut intrinsic = crate::ast::Domain::real();
-    super::domain_check::collect_required(
-        ctx.original_problem,
-        intrinsic.base_set,
-        &mut intrinsic.constraints,
-    );
-    if super::domain_check_imply::covers_set(&intrinsic, &ctx.active_domain.constraints).is_err() {
-        return Some(failure);
-    }
     let normalized: Vec<_> = items
         .iter()
         .map(|item| monotone(item, var).unwrap_or_else(|| item.clone()))
@@ -109,7 +135,7 @@ fn matches_system(
 }
 
 // Replace each monotone comparison by an equivalent rational one before intersecting.
-fn monotone(item: &Expr, var: &SymbolId) -> Option<Expr> {
+pub(super) fn monotone(item: &Expr, var: &SymbolId) -> Option<Expr> {
     use super::exact_eval::constant_rational;
     use crate::num::Rat;
     let (op, l, r) = rel_parts(item)?;
@@ -118,6 +144,9 @@ fn monotone(item: &Expr, var: &SymbolId) -> Option<Expr> {
     } else {
         (r, l, true)
     };
+    if !rhs.free_symbols().is_empty() {
+        return None;
+    }
     let target = constant_rational(rhs)?;
     let (a, b, reverse) = match lhs {
         Expr::Func(crate::ast::FuncKind::Abs, args) if args.len() == 1 && !target.is_negative() => {
@@ -132,7 +161,7 @@ fn monotone(item: &Expr, var: &SymbolId) -> Option<Expr> {
             if !radix.is_positive() || radix.is_one() || !target.is_positive() {
                 return None;
             }
-            let n = (-32..=32).find(|&n| radix.checked_pow(n).ok().as_ref() == Some(&target))?;
+            let n = (-64..=64).find(|&n| radix.checked_pow(n).ok().as_ref() == Some(&target))?;
             (
                 exp.as_ref().clone(),
                 Expr::int(i64::from(n)),

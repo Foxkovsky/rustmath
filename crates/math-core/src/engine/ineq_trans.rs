@@ -102,6 +102,7 @@ fn left_form(left: &Expr, right: &Expr, var: &SymbolId) -> Option<Form> {
     }
     if let (Expr::Pow(bl, el), Expr::Pow(br, er)) = (left, right)
         && (el.free_symbols().contains(var) || er.free_symbols().contains(var))
+        && !super::ineq_trans_cmp::constant_power_bound(left, right)
         && super::ineq_trans_cmp::common_gt_one_exponents(bl, br).is_some()
     {
         return Some(Form::ExpPowerBases {
@@ -138,7 +139,7 @@ fn left_form(left: &Expr, right: &Expr, var: &SymbolId) -> Option<Form> {
         constant: right.clone(),
     })
 }
-fn exact_log(argument: &QuadSurd, base: &QuadSurd) -> Option<QuadSurd> {
+pub(super) fn exact_log(argument: &QuadSurd, base: &QuadSurd) -> Option<QuadSurd> {
     if !argument.b().is_zero() || !base.b().is_zero() {
         return None;
     }

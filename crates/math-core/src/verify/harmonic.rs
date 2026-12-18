@@ -7,7 +7,7 @@ use crate::ast::{
 };
 use crate::num::{
     Int, Rat,
-    cyclotomic::Poly,
+    cyclotomic::{Coeff, Poly},
     harmonic::{Phase, numerator},
 };
 use std::collections::BTreeSet;
@@ -114,7 +114,19 @@ fn certificate(problem: &Expr, x: &SymbolId, factors: &[Phase]) -> Option<Vec<Ph
     (product == original).then_some(poles)
 }
 
-fn complete(factors: &[Phase], poles: &[Phase], var: &SymbolId, answer: &Answer) -> Option<bool> {
+fn representative(base: &Rat, period: &Rat) -> Option<Rat> {
+    let ratio = base.checked_div(period).ok()?;
+    let rem = ratio.numer().checked_rem_euclid(&ratio.denom()).ok()?;
+    period.checked_mul(&Rat::new(rem, ratio.denom()).ok()?).ok()
+}
+
+fn complete(
+    factors: &[Phase],
+    poles: &[Phase],
+    var: &SymbolId,
+    answer: &Answer,
+    direct: bool,
+) -> Option<bool> {
     let Answer::PeriodicSet {
         var: x,
         families,
@@ -142,11 +154,23 @@ fn complete(factors: &[Phase], poles: &[Phase], var: &SymbolId, answer: &Answer)
     let mut actual = BTreeSet::new();
     let two = Rat::from_i64(2);
     for family in families {
-        let period = pi(&family.period)?;
-        let base = pi(&family.base)?;
-        if &family.param == var || base.is_negative() || base >= period {
+        if &family.param == var {
             return None;
         }
+        let (base, period) = if direct {
+            let Some(base) = super::trig_equiv_angles::pi_multiple(&family.base) else {
+                // Inverse-function branches do not cover a missing rational phase.
+                continue;
+            };
+            let period = super::trig_equiv_angles::pi_multiple(&family.period)?;
+            (representative(&base, &period)?, period)
+        } else {
+            let (base, period) = (pi(&family.base)?, pi(&family.period)?);
+            if base.is_negative() || base >= period {
+                return None;
+            }
+            (base, period)
+        };
         let count = integer(two.checked_div(&period).ok()?, 1)?;
         if !(1..=48).contains(&count) {
             return None;
@@ -166,7 +190,6 @@ fn valid(ctx: &VerificationContext<'_>, step: &Step) -> Option<bool> {
     if ctx.active_domain.base_set != BaseSet::Real {
         return None;
     }
-    super::domain_check::check_domain(ctx.active_domain, ctx.original_problem, &step.after).ok()?;
     let Expr::Rel(RelOp::Eq, l, r) = &step.after else {
         return None;
     };
@@ -195,16 +218,76 @@ fn valid(ctx: &VerificationContext<'_>, step: &Step) -> Option<bool> {
     } else if step.before != step.after {
         return None;
     }
-    complete(&factors, &poles, var, ctx.answer?)
+    complete(&factors, &poles, var, ctx.answer?, false)
 }
+// A direct conclusion must still cover every zero, even if its factorization step was removed.
+// Reduce each frequency modulo m to test z^m = w without using the solver's division routine.
+fn divides(p: &Poly, m: i64, phase: i64) -> Option<bool> {
+    let mut rem = Poly::default();
+    for (&k, &c) in &p.0 {
+        rem.insert(k % m, c.times(Coeff::unit((k / m) * phase, 1)?)?)?;
+    }
+    Some(rem.0.is_empty())
+}
+
+fn direct_coverage(ctx: &VerificationContext<'_>) -> Option<bool> {
+    let x = ctx.target_var?;
+    let problem = ctx.original_problem;
+    if bounded(problem, x) == Some(true) {
+        return complete(&[(4, 0)], &[], x, ctx.answer?, false);
+    }
+    if super::trig_homogeneous::requires_product(problem, x) {
+        return Some(false);
+    }
+    let Some((p, poles)) = numerator(problem, x) else {
+        return Some(true);
+    };
+    let degree = *p.0.keys().next_back()?;
+    if degree > 48 || degree == 0 {
+        return Some(true);
+    }
+    let mut factors = vec![];
+    for m in (1..=degree).rev() {
+        // A nonzero constant term needs another term in the same residue class.
+        if !(m..=degree)
+            .step_by(m as usize)
+            .any(|k| p.0.contains_key(&k))
+        {
+            continue;
+        }
+        for j in -11..=12 {
+            if divides(&p, m, j)? {
+                factors.push((m, j));
+                if m == degree {
+                    return complete(&factors, &poles, x, ctx.answer?, true);
+                }
+            }
+        }
+    }
+    if factors.is_empty() {
+        return Some(true);
+    }
+    complete(&factors, &poles, x, ctx.answer?, true)
+}
+
 pub(super) fn check(
     ctx: &VerificationContext<'_>,
     step: &Step,
 ) -> Result<Confidence, VerifyFailure> {
+    if !super::domain_check::intrinsic_only(ctx.active_domain, ctx.original_problem)
+        || super::domain_check::check_domain(ctx.active_domain, ctx.original_problem, &step.after)
+            .is_err()
+    {
+        return Err(VerifyFailure::NonZeroResidual);
+    }
     if step.kind == StepKind::Conclusion
         && super::chain_equiv::is_no_op(&step.after, ctx.original_problem)
     {
-        return super::trig_eq_verify::check_equation(ctx, step);
+        let confidence = super::trig_eq_verify::check_equation(ctx, step)?;
+        if confidence == Confidence::Proved && direct_coverage(ctx) != Some(true) {
+            return Err(VerifyFailure::NonZeroResidual);
+        }
+        return Ok(confidence);
     }
     (ctx.active_domain.base_set == BaseSet::Real
         && (valid(ctx, step) == Some(true)

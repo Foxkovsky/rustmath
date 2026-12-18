@@ -285,6 +285,9 @@ fn check_no_solution(ctx: &VerificationContext<'_>, step: &Step) -> Option<Verif
         return calc_gate(step, result);
     }
     if super::ineq_sys_verify::is_system(ctx.original_problem) {
+        if !super::ineq_sys_verify::bound_members(ctx, step) {
+            return Some(VerifyFailure::NoSolutionUnproved);
+        }
         return super::ineq_sys_verify::check_no_solution(ctx);
     }
     match super::trig_eq_verify::check_no_solution(ctx) {
@@ -314,6 +317,7 @@ fn check_step(ctx: &VerificationContext<'_>, step: &Step) -> Option<VerifyFailur
         Obligation::IdentityProof => super::solution::check_identity(ctx),
         Obligation::InequalityPreserved { scale, flipped } => {
             ineq_verify::check_inequality_preserved(ctx, step, scale.as_ref(), *flipped)
+                .or_else(|| super::ineq_chart::critical_lines(ctx, step))
         }
         Obligation::ImplicationStep => domain_filter::check_implication_step(ctx, step),
         Obligation::ApplyInjective { kind } => {
@@ -325,6 +329,9 @@ fn check_step(ctx: &VerificationContext<'_>, step: &Step) -> Option<VerifyFailur
         Obligation::IntervalSignProof
             if super::ineq_sys_verify::is_system(ctx.original_problem) =>
         {
+            if !super::ineq_sys_verify::bound_members(ctx, step) {
+                return Some(VerifyFailure::IntervalSignMismatch);
+            }
             super::ineq_sys_verify::check_interval_sign_proof(ctx)
         }
         Obligation::IntervalSignProof => super::ineq_chart::check(ctx, step),

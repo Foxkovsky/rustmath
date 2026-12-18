@@ -33,6 +33,12 @@ fn angle(e: &Expr, var: &SymbolId) -> Option<Phase> {
     for term in terms {
         let (atom, n, d) = match term {
             Expr::Mul(v) => match v.as_slice() {
+                [Expr::Pow(d, k), x] | [x, Expr::Pow(d, k)] if **k == Expr::int(-1) => {
+                    let Expr::Int(i) = d.as_ref() else {
+                        return None;
+                    };
+                    (x, 1, i.to_i64().filter(|v| *v != 0)?)
+                }
                 [Expr::Int(i), x] | [x, Expr::Int(i)] => (x, i.to_i64()?, 1),
                 [Expr::Rat(r), x] | [x, Expr::Rat(r)] => {
                     (x, r.numer().to_i64()?, r.denom().to_i64()?)

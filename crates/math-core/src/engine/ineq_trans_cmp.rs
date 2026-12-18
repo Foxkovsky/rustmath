@@ -16,6 +16,24 @@ use super::kernels::KernelOutcome;
 use super::poly_extract::rat_expr;
 use super::transcendental_eq::is_valid_base;
 
+/// Keep the same-base rewrite and sign chart when one power is a constant bound.
+pub(super) fn constant_power_bound(left: &Expr, right: &Expr) -> bool {
+    let (constant, power) = if left.free_symbols().is_empty() {
+        (left, right)
+    } else if right.free_symbols().is_empty() {
+        (right, left)
+    } else {
+        return false;
+    };
+    let Expr::Pow(base, _) = power else {
+        return false;
+    };
+    let value = |e| QuadSurd::try_from_expr(&canon(e).ok()?).ok().flatten();
+    value(constant)
+        .zip(value(base))
+        .is_some_and(|(target, radix)| super::ineq_trans::exact_log(&target, &radix).is_some())
+}
+
 /// Returns `(p, q)` such that `left = g^p` and `right = g^q` for a real base `g > 1`.
 pub(super) fn common_gt_one_exponents(left: &Expr, right: &Expr) -> Option<(i64, i64)> {
     if matches!(left, Expr::Const(MathConst::E)) && matches!(right, Expr::Const(MathConst::E)) {

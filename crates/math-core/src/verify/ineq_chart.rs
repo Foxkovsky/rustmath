@@ -2,8 +2,8 @@
 //! signs use factor multiplicities after mapping the roots through the base.
 use super::{domain_check, ineq_verify, interval_scan as scan, obligations::VerificationContext};
 use crate::ast::{
-    Answer, BaseSet, CriticalPoint, Endpoint, Expr, RelOp, SignInterval, SignValue, Step,
-    StepDetail, SymbolId, VerifyFailure,
+    Answer, CriticalPoint, Endpoint, Expr, RelOp, SignInterval, SignValue, Step, StepDetail,
+    SymbolId, VerifyFailure,
 };
 use crate::canon::surd::QuadSurd as Q;
 use crate::num::Rat;
@@ -184,17 +184,17 @@ fn value(c: &C, x: &Q) -> Option<Option<Ordering>> {
 }
 
 fn check_points(
-    c: &C,
+    boundaries: Vec<Q>,
+    sign_at: impl Fn(&Q) -> Option<Option<Ordering>>,
     op: RelOp,
     points: &[CriticalPoint],
     intervals: &[SignInterval],
 ) -> Option<()> {
-    let boundaries = critical(c)?;
     if boundaries.len() != points.len() || intervals.len() != points.len() + 1 {
         return None;
     }
     for (x, p) in boundaries.iter().zip(points) {
-        let s = value(c, x)?;
+        let s = sign_at(x)?;
         if Q::try_from_expr(&p.value).ok()?? != *x
             || p.included != s.is_some_and(|v| ineq_verify::holds(op, v))
             || p.is_pole != s.is_none()
@@ -211,7 +211,7 @@ fn check_points(
         {
             return None;
         }
-        let s = value(c, &x)?;
+        let s = sign_at(&x)?;
         let sign = match s {
             Some(Greater) => SignValue::Pos,
             Some(Less) => SignValue::Neg,
@@ -224,14 +224,59 @@ fn check_points(
     }
     Some(())
 }
+/// The displayed critical coordinates must be the same ordered roots as in the chart.
+pub(super) fn critical_lines(ctx: &VerificationContext<'_>, step: &Step) -> Option<VerifyFailure> {
+    let StepDetail::Calculations(lines) = step.detail.as_ref()? else {
+        return None;
+    };
+    let var = ctx.target_var?;
+    let (_, c) = coordinates(ctx.original_problem, var)?;
+    let valid = critical(&c).is_some_and(|roots| {
+        step.rule.as_str() == "ineq_find_critical_points"
+            && lines.len() == roots.len().min(6)
+            && lines.iter().zip(roots).enumerate().all(|(i, (line, x))| {
+                let name = Expr::Symbol(SymbolId::new(format!("{var}_{}", i + 1)));
+                line.lhs.as_ref() == Some(&name)
+                    && line.kind == crate::ast::CalcKind::ExprChain
+                    && line.chain == [x.to_expr()]
+            })
+    });
+    (!valid).then_some(VerifyFailure::InvalidStepDetail(
+        "sign_chart_partition_mismatch",
+    ))
+}
+
 pub(super) fn detail(
     problem: &Expr,
     var: &SymbolId,
     points: &[CriticalPoint],
     intervals: &[SignInterval],
 ) -> Option<bool> {
-    let (op, c) = coordinates(problem, var)?;
-    Some(check_points(&c, op, points, intervals).is_some())
+    if let Some((op, c)) = coordinates(problem, var) {
+        return Some(
+            critical(&c)
+                .and_then(|roots| check_points(roots, |x| value(&c, x), op, points, intervals))
+                .is_some(),
+        );
+    }
+    let Expr::Rel(op, left, right) = problem else {
+        return None;
+    };
+    if ![left, right]
+        .iter()
+        .any(|e| matches!(e.as_ref(),Expr::Pow(_,n) if n.free_symbols().contains(var)))
+    {
+        return None;
+    }
+    // Monotonicity replaces sampling a transcendental value by exact polynomial signs.
+    let normalized = super::ineq_sys_verify::monotone(problem, var)?;
+    let (_, a, b) = scan::rel_parts(&normalized)?;
+    let poly = P::from_expr(&super::solution::difference_expr(a, b), var).ok()??;
+    let valid = scan::roots_of(&poly).and_then(|roots| {
+        let at = |x: &Q| Some(Some(poly.eval_surd(x).ok()?.sign_real().ok()?));
+        check_points(scan::sorted_critical(roots)?, at, *op, points, intervals)
+    });
+    Some(valid.is_some())
 }
 
 fn valid(ctx: &VerificationContext<'_>, var: &SymbolId, c: &C, op: RelOp) -> Option<()> {
@@ -239,7 +284,7 @@ fn valid(ctx: &VerificationContext<'_>, var: &SymbolId, c: &C, op: RelOp) -> Opt
         return None;
     };
     if x != var
-        || ctx.active_domain.base_set != BaseSet::Real
+        || !domain_check::intrinsic_only(ctx.active_domain, ctx.original_problem)
         || intervals.is_empty()
         || intervals.len() > 32
     {
@@ -265,10 +310,11 @@ fn valid(ctx: &VerificationContext<'_>, var: &SymbolId, c: &C, op: RelOp) -> Opt
     Some(())
 }
 pub(super) fn check(ctx: &VerificationContext<'_>, step: &Step) -> Option<VerifyFailure> {
-    if let Some(StepDetail::SignChart { var, .. }) = &step.detail
+    if let Some(var) = ctx.target_var
         && let Some((op, c)) = coordinates(ctx.original_problem, var)
     {
-        return (ctx.target_var != Some(var) || valid(ctx, var, &c, op).is_none())
+        let chart = matches!(&step.detail, Some(StepDetail::SignChart { var: x, .. }) if x == var);
+        return (!chart || step.before != step.after || valid(ctx, var, &c, op).is_none())
             .then_some(VerifyFailure::IntervalSignMismatch);
     }
     ineq_verify::check_interval_sign_proof(ctx, step)

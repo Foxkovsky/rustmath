@@ -46,6 +46,15 @@ pub(crate) fn check_domain(
     collect_required(after, active.base_set, &mut required);
     super::domain_check_imply::covers_set(active, &required)
 }
+/// A complete real solution cannot assume any extra restrictions on its input.
+pub(super) fn intrinsic_only(active: &Domain, problem: &Expr) -> bool {
+    if active.base_set != BaseSet::Real {
+        return false;
+    }
+    let mut intrinsic = Domain::real();
+    collect_required(problem, BaseSet::Real, &mut intrinsic.constraints);
+    super::domain_check_imply::covers_set(&intrinsic, &active.constraints).is_ok()
+}
 /// Collects every domain guard required by `expr`.
 pub(crate) fn collect_required(expr: &Expr, base_set: BaseSet, out: &mut BTreeSet<Constraint>) {
     collect_required_in(expr, base_set, None, out);
