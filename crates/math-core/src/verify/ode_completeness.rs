@@ -236,7 +236,10 @@ pub(super) fn first_family(
     if solution.form == OdeForm::Particular
         || !super::ode_step_support::is_constant_symbol(constant)
         || names.contains(constant)
-        || !relation.free_symbols().contains(constant)
+        // An explicit witness need not use the integration constant when
+        // it certifies only one solution, without a completeness claim.
+        || ((solution.form != OdeForm::Explicit || solution.completeness != Completeness::SoundOnly)
+            && !relation.free_symbols().contains(constant))
     {
         return Err(bad);
     }
