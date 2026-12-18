@@ -1,4 +1,4 @@
-//! Definite, improper, evaluation-bar and rectangular iterated integrals.
+//! Definite, improper, evaluation-bar and iterated integrals.
 
 use crate::ast::{Answer, Expr, FuncKind, Obligation, SymbolId, Unsupported};
 use crate::canon::canon;
@@ -179,6 +179,11 @@ pub(crate) fn proper_step(
     current: &Expr,
     target: Option<&SymbolId>,
 ) -> Result<Option<KernelOutcome>, Unsupported> {
+    if super::definite_iterated::variable_region(current).is_some() {
+        return super::definite_iterated::solve(current)
+            .map(Some)
+            .ok_or(Unsupported::OutOfScope("unsupported_iterated_region"));
+    }
     if super::definite_embed::is_embedded_definite(current) {
         return super::definite_embed::solve_embedded(current);
     }
@@ -229,6 +234,9 @@ pub(crate) fn improper_step(
     current: &Expr,
     target: Option<&SymbolId>,
 ) -> Result<Option<KernelOutcome>, Unsupported> {
+    if super::definite_iterated::variable_region(current).is_some() {
+        return Ok(None);
+    }
     let reduced = reduce_iterated(current, target)?;
     let node = reduced.as_ref().unwrap_or(current);
     let Some((body, var, lower, upper)) = parts(node, target) else {

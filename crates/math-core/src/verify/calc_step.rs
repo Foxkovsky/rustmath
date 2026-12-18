@@ -56,6 +56,9 @@ pub(crate) fn check_integral_step(
     step: &Step,
     subst: Option<&IntegralSubst>,
 ) -> StepResult {
+    if let Some(result) = super::calc_verify_iterated::check(ctx, step) {
+        return result;
+    }
     reject_unsatisfiable_const(&step.before, ctx.active_domain.base_set)?;
     match subst {
         None => {
@@ -232,6 +235,9 @@ pub(crate) fn check_antiderivative_back_subst(
 
 /// Verifies the FTC evaluation-bar transition.
 pub(crate) fn check_ftc_eval_bar(ctx: &Ctx<'_>, step: &Step) -> StepResult {
+    if let Some(result) = super::calc_verify_iterated::check(ctx, step) {
+        return result;
+    }
     reject_unsatisfiable_const(&step.before, ctx.active_domain.base_set)?;
     match (&step.before, &step.after) {
         (Expr::Integral { .. }, Expr::EvalBar { .. }) => ftc_integral_to_bar(ctx, step),

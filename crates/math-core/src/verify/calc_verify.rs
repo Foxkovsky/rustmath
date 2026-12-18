@@ -208,6 +208,9 @@ fn lhopital(body: &Expr, var: &SymbolId, point: &Expr, claimed: &Expr, depth: us
 }
 
 pub(crate) fn check_definite(ctx: &Ctx<'_>, step: &Step) -> Calc {
+    if let Some(result) = super::calc_verify_iterated::check(ctx, step) {
+        return result;
+    }
     if ctx.active_domain.base_set == crate::ast::BaseSet::Complex {
         return Err(VerifyFailure::DefiniteIntegralMismatch);
     }

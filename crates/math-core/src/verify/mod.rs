@@ -12,6 +12,7 @@ mod calc_step_limit;
 mod calc_step_support;
 mod calc_verify;
 mod calc_verify_ext;
+mod calc_verify_iterated;
 mod chain_equiv;
 mod comb_verify;
 mod complex_eq_verify;

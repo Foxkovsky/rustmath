@@ -27,6 +27,7 @@ mod conics_rot;
 mod definite;
 mod definite_embed;
 mod definite_endpoint;
+mod definite_iterated;
 mod definite_split;
 mod deriv;
 mod deriv_leibniz;
