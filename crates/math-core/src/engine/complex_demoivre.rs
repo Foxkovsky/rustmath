@@ -23,10 +23,9 @@ const MAX_ROOT_DEGREE: i64 = 12;
 /// True when `input` is a bare complex `n`-th root `{root(n, z)}` or `{sqrt(z)}`
 /// with constant radicand requiring De Moivre under `--complex`.
 pub(crate) fn is_complex_nth_root(expr: &Expr) -> bool {
-    let Some((n, z)) = extract_nth_root(expr) else {
-        return false;
-    };
-    (2..=MAX_ROOT_DEGREE).contains(&n) && z.free_symbols().is_empty()
+    // Route closed roots before checking the budget. Falling through to the
+    // real solver would silently discard the other complex roots.
+    matches!(expr, Expr::Func(FuncKind::Sqrt | FuncKind::Root, _)) && expr.free_symbols().is_empty()
 }
 
 /// Computes all `n` De Moivre `n`-th roots of a closed nonzero complex value `val`.
@@ -43,12 +42,12 @@ pub(crate) fn demoivre_roots_of_val(val: &CVal, n: i64) -> Result<Vec<Expr>, Uns
     Ok(roots.into_iter().map(|r| r.expr).collect())
 }
 pub(crate) fn demoivre_kernel(problem: &Expr) -> Result<Option<KernelOutcome>, Unsupported> {
-    let Some((n, z)) = extract_nth_root(problem) else {
-        return Ok(None);
-    };
-    if !(2..=MAX_ROOT_DEGREE).contains(&n) || !z.free_symbols().is_empty() {
+    if !is_complex_nth_root(problem) {
         return Ok(None);
     }
+    let (n, z) = extract_nth_root(problem)
+        .filter(|(degree, _)| (2..=MAX_ROOT_DEGREE).contains(degree))
+        .ok_or(Unsupported::OutOfScope("complex_unrepresentable"))?;
     let val = complex::eval(z, 0)?;
     if val.re.is_zero() && val.im.is_zero() {
         return Ok(Some(zero_root_outcome(problem)));
@@ -170,12 +169,11 @@ pub(crate) fn extract_nth_root(expr: &Expr) -> Option<(i64, &Expr)> {
     match expr {
         Expr::Func(FuncKind::Sqrt, args) if args.len() == 1 => Some((2, &args[0])),
         Expr::Func(FuncKind::Root, args) if args.len() == 2 => {
-            let deg = match &args[0] {
-                Expr::Int(v) => v.to_i64()?,
-                Expr::Rat(v) if v.is_integer() => v.numer().to_i64()?,
-                _ => return None,
-            };
-            Some((deg, &args[1]))
+            let degree = QuadSurd::try_from_expr(&args[0]).ok()??;
+            if !degree.b().is_zero() || !degree.a().is_integer() {
+                return None;
+            }
+            Some((degree.a().numer().to_i64()?, &args[1]))
         }
         _ => None,
     }

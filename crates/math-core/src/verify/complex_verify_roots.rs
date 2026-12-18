@@ -297,8 +297,11 @@ pub(super) fn extract_root_problem(expr: &Expr) -> Option<(i64, &Expr)> {
     match expr {
         Expr::Func(FuncKind::Sqrt, args) if args.len() == 1 => Some((2, &args[0])),
         Expr::Func(FuncKind::Root, args) if args.len() == 2 => {
-            let deg = super::exact_eval::as_int(&args[0])?.to_i64()?;
-            Some((deg, &args[1]))
+            let degree = super::exact_eval::constant_rational(&args[0])?;
+            if !degree.is_integer() {
+                return None;
+            }
+            Some((degree.numer().to_i64()?, &args[1]))
         }
         _ => None,
     }

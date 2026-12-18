@@ -60,6 +60,7 @@ fn solve_real(input: &str) -> math_core::Solution {
 fn epic5_demoivre_roots_and_powers() {
     let root_cases = [
         (r"{root({3},{-8})}", 3),
+        (r"{root({2+1},{-8})}", 3),
         (r"{root({4},{16})}", 4),
         (r"{root2({9})}", 2),
         (r"{root({12},{-1})}", 12),
@@ -104,6 +105,16 @@ fn epic5_demoivre_roots_and_powers() {
         power_sol.answer,
         Answer::Expr(parse_expr("{frac({1},{4})}"))
     );
+}
+
+#[test]
+fn complex_root_degree_limit_never_falls_back_to_one_real_value() {
+    let opts = Opts::new().with_allow_complex(true);
+    for input in ["{root({13},{1})}", "{root({7+6},{-1})}", "{root({13},{0})}"] {
+        let expr = parse_expr(input);
+        assert!(solve(&expr, &opts).is_err(), "{input}");
+        assert!(matches!(solve_real(input).answer, Answer::Expr(_)));
+    }
 }
 
 #[test]
