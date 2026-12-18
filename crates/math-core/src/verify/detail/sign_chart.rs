@@ -31,6 +31,17 @@ pub(super) fn verify(
             "sign_chart_partition_mismatch",
         ));
     }
+    if let Some(ok) = super::super::ineq_chart::detail(ctx.original_problem, var, points, intervals)
+    {
+        if !ok {
+            failures.push(VerifyFailure::InvalidStepDetail("sign_chart_sign_mismatch"));
+        }
+        return (
+            failures.is_empty().then_some(Confidence::Proved),
+            failures,
+            BTreeMap::new(),
+        );
+    }
     let orig_failures: Vec<_> = intervals
         .iter()
         .filter_map(|iv| check_interval(ctx, ctx.original_problem, var, iv))

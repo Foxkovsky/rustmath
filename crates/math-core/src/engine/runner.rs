@@ -126,7 +126,7 @@ pub(crate) fn is_m2_textbook(method: MethodId) -> bool {
 /// Integral and ODE methods start from the exact classified problem so the
 /// anchored first step matches the original node without algebraic rewrites.
 fn exact_start(method: MethodId) -> bool {
-    method.is_integral() || is_m4_textbook(method)
+    method.is_integral() || is_m4_textbook(method) || method == MethodId::InequalityTranscendental
 }
 
 /// M2 expressions start from the canonical form; equations and closed power/root

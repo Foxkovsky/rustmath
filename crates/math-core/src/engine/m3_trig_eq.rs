@@ -17,7 +17,6 @@ use super::m3_trig_eq_values::{self, ValueFamilies};
 use super::m3_trig_ineq::{self, IneqSolution};
 use super::poly_extract::rat_expr;
 
-/// Resolves the single target variable of a trigonometric relation.
 fn target_var(input: &Expr, opts: &Opts) -> Option<SymbolId> {
     let symbols = input.free_symbols();
     let var = opts.target_var().cloned().or_else(|| {
@@ -37,7 +36,9 @@ pub(crate) fn classify(input: &Expr, opts: &Opts) -> Result<Option<Classificatio
         return Ok(None);
     };
     let kind = if *op == RelOp::Eq {
-        if m3_trig_eq_forms::classify(input, &var).is_none() {
+        if m3_trig_eq_forms::classify(input, &var).is_none()
+            && super::harmonic::solve(input, &var).is_none()
+        {
             return Ok(None);
         }
         ProblemKind::TrigEq { var: var.clone() }
@@ -65,9 +66,11 @@ pub(crate) fn solve_equation(
     let Some(var) = target else {
         return Ok(None);
     };
-    let Some(form) = m3_trig_eq_forms::classify(problem, var) else {
-        return Ok(None);
-    };
+    let form = m3_trig_eq_forms::classify(problem, var);
+    if let Some(out) = super::harmonic::candidate(rule_id, form.as_ref(), problem, var) {
+        return Ok(Some(out));
+    }
+    let Some(form) = form else { return Ok(None) };
     if form.rule_name() != rule_id {
         return Ok(None);
     }
@@ -113,7 +116,6 @@ pub(crate) fn solve_equation(
     Ok(Some(result))
 }
 
-/// Solves a trigonometric inequality owned by `rule_id`.
 pub(crate) fn solve_inequality(
     rule_id: &str,
     current: &Expr,
@@ -181,7 +183,7 @@ pub(crate) fn solve_inequality(
     Ok(Some(result))
 }
 
-fn periodic_answer(problem: &Expr, var: &SymbolId, shifted: &[(Expr, Expr)]) -> Answer {
+pub(super) fn periodic_answer(problem: &Expr, var: &SymbolId, shifted: &[(Expr, Expr)]) -> Answer {
     let param = fresh_symbol("k", problem);
     Answer::PeriodicSet {
         var: var.clone(),
@@ -453,7 +455,7 @@ fn zero() -> QuadSurd {
     QuadSurd::from_rat(&Rat::zero())
 }
 
-fn trig_domain_guards(expr: &Expr) -> Vec<crate::ast::Constraint> {
+pub(super) fn trig_domain_guards(expr: &Expr) -> Vec<crate::ast::Constraint> {
     let mut guards = Vec::new();
     collect_trig_guards(expr, &mut guards);
     super::m2_domain::collect_pow_guards(expr, &mut guards);

@@ -3,6 +3,8 @@
 //! The backend (Malachite) is fully encapsulated; only [`Int`] and [`Rat`] leave this module.
 
 mod combinatorics;
+pub(crate) mod cyclotomic;
+pub(crate) mod harmonic;
 mod int;
 pub(crate) mod radical;
 mod rat;

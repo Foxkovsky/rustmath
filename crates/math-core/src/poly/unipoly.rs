@@ -9,6 +9,8 @@ use crate::canon::surd::QuadSurd;
 use crate::num::{Int, Rat};
 
 use super::lcm;
+#[path = "unipoly_sign.rs"]
+pub(crate) mod sign;
 /// Highest degree this representation accepts.
 pub const MAX_POLY_DEGREE: usize = 8;
 

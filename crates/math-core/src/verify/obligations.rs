@@ -258,7 +258,7 @@ fn compositional_result(
 ) -> Option<Result<Confidence, VerifyFailure>> {
     Some(match obligation {
         Obligation::TrigIdentity => super::trig_equiv_identities::check_trig_identity(ctx, step),
-        Obligation::TrigEquationProof => super::trig_eq_verify::check_equation(ctx, step),
+        Obligation::TrigEquationProof => super::harmonic::check(ctx, step),
         Obligation::TrigInequalityProof => super::trig_eq_verify::check_inequality(ctx, step),
         Obligation::DerivStep => super::calc_step::check_deriv_step(ctx, step),
         Obligation::IntegralStep { subst } => {
@@ -327,7 +327,7 @@ fn check_step(ctx: &VerificationContext<'_>, step: &Step) -> Option<VerifyFailur
         {
             super::ineq_sys_verify::check_interval_sign_proof(ctx)
         }
-        Obligation::IntervalSignProof => ineq_verify::check_interval_sign_proof(ctx, step),
+        Obligation::IntervalSignProof => super::ineq_chart::check(ctx, step),
         Obligation::ParametricCaseSplit => param_verify::check_partition_ctx(ctx),
         Obligation::SystemEquivStep => system_verify::check_system_equiv_step(ctx, step),
         Obligation::SystemSubstitution => system_verify::check_system_substitution(ctx, step),
