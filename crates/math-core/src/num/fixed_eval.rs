@@ -97,6 +97,25 @@ fn func_fixed(kind: FuncKind, args: &[Expr], var: &SymbolId, x: i64) -> Result<i
     match kind {
         FuncKind::Abs => Ok(value(0)?.abs().min(LIMIT)),
         FuncKind::Sqrt => sqrt_fixed(value(0)?),
+        FuncKind::Root => {
+            let [Expr::Int(degree), radicand] = args else {
+                return Err(EvalError::UnsupportedForm);
+            };
+            let n = degree.to_i64().ok_or(EvalError::UnsupportedForm)?;
+            let y = eval(radicand, var, x)?;
+            if n < 2 || (y < 0 && n % 2 == 0) {
+                return Err(EvalError::Undefined);
+            }
+            if n == 2 {
+                return sqrt_fixed(y);
+            }
+            if y == 0 {
+                return Ok(0);
+            }
+            Ok(y.signum() * exp_fixed(ln_fixed(y.abs())? / n)?)
+        }
+        FuncKind::Atan => atan_fixed(value(0)?),
+        FuncKind::Acot => Ok(PI / 2 - atan_fixed(value(0)?)?),
         FuncKind::Ln => ln_fixed(value(0)?),
         FuncKind::Log10 => div_fixed(ln_fixed(value(0)?)?, LN10),
         FuncKind::Log => div_fixed(ln_fixed(value(0)?)?, ln_fixed(value(1)?)?),
@@ -212,6 +231,25 @@ fn ln_fixed(x: i64) -> Result<i64, EvalError> {
     Ok(clamp(
         i128::from(2) * i128::from(total) + i128::from(exponent) * i128::from(LN2),
     ))
+}
+
+fn atan_fixed(x: i64) -> Result<i64, EvalError> {
+    // Reduce to |z| <= 1/2 so the alternating series converges quickly.
+    let a = x.abs();
+    let (offset, z) = if a > 2 * SCALE {
+        (PI / 2, -div_fixed(SCALE, a)?)
+    } else if a > SCALE / 2 {
+        (PI / 4, div_fixed(a - SCALE, a + SCALE)?)
+    } else {
+        (0, a)
+    };
+    let mut total = offset + z;
+    let mut term = z;
+    for k in 1..=12 {
+        term = -term * z / SCALE * z / SCALE;
+        total += term / (2 * k + 1);
+    }
+    Ok(x.signum() * total)
 }
 
 fn sin_fixed(x: i64) -> Result<i64, EvalError> {

@@ -75,7 +75,7 @@ fn epic_2b_non_smooth_and_transcendental_function_analysis() {
     for input in cases {
         let ans = assert_verified_solve(input, &opts);
         assert!(
-            matches!(ans, Answer::FunctionAnalysis(_)),
+            matches!(&ans, Answer::FunctionAnalysis(a) if !a.graph_samples.is_empty()),
             "expected FunctionAnalysis for {input}, got {ans:?}"
         );
     }
