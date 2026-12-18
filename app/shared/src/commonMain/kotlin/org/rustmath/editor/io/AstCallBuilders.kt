@@ -16,6 +16,8 @@ import org.rustmath.editor.model.varToken
  * Maps recognized protocol/plaintext function calls into structured AST v2 prefix heads & nodes.
  */
 internal object AstCallBuilders {
+    val FUNCTION_SYMBOLS = setOf("f", "g", "h")
+
     val RU_FUNC_ALIASES = mapOf(
         "tg" to "tan",
         "ctg" to "cot",
@@ -178,7 +180,11 @@ internal object AstCallBuilders {
         "function" -> {
             val fn = args.getOrElse(0) { RowNode(listOf(varToken("y"))) }
             val arg = args.getOrElse(1) { RowNode() }
-            fn.children + lparenToken() + arg.children + rparenToken()
+            val symbol = (fn.children.singleOrNull() as? MathNode.Token)?.text
+            val head = if (symbol != null && symbol in FUNCTION_SYMBOLS) {
+                listOf(MathNode.FuncHead(symbol))
+            } else fn.children
+            head + lparenToken() + arg.children + rparenToken()
         }
 
         "eval_expr", "evaluate_expr" -> {

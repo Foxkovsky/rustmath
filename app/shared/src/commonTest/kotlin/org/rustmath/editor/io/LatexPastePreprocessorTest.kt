@@ -1,5 +1,7 @@
 package org.rustmath.editor.io
 
+import org.rustmath.editor.model.InputValidation
+import org.rustmath.editor.model.MathNode
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -218,6 +220,100 @@ class LatexPastePreprocessorTest {
 
         val ivp = toProto("""\frac{dy}{dx}, y(0) = 1""")
         assertFalse(ivp.contains("derivation_diff"), ivp)
+    }
+
+    private fun assertPaste(expected: String, latex: String) {
+        val parsed = TextToAstParser.parse(latex)
+        assertEquals(InputValidation.Ready(expected), ProtocolSerializer.validate(parsed), latex)
+        assertEquals(expected, toProto(expected), "Protocol round trip for $latex")
+    }
+
+    @Test
+    fun splitsDoubleInequalitiesWithoutLosingTheirSharedOperandOrDirection() {
+        assertPaste(
+            "{system({<=({6},{x^2+5x+6})},{<=({x^2+5x+6},{12})})}",
+            """6 \le x^2 + 5x + 6 \le 12""",
+        )
+        assertPaste(
+            "{system({<({0},{abs({3x+1})})},{<({abs({3x+1})},{frac({1},{3})})})}",
+            """0 < |3x + 1| < \frac{1}{3}""",
+        )
+        assertPaste(
+            "{system({<({a},{function({f},{x})})},{<({function({f},{x})},{b})})}",
+            "a < f(x) < b",
+        )
+        assertPaste("{system({>=({5},{(x+2)^2})},{>({(x+2)^2},{1})})}", "5 >= (x+2)² > 1")
+        assertPaste("{system({<({0},{sin({x})})},{<=({sin({x})},{1})})}", """0<\sin(x)\leqslant 1""")
+    }
+
+    @Test
+    fun leavesIncompleteOrNestedRelationsAndExistingProtocolsAlone() {
+        for (text in listOf("0<x", "0<x<", "0<<1", "0<x=1", "0<x<1<2", "0<(x<2)", "x<y,z<2", "{0<x<2}")) {
+            assertFalse(TextToAstParser.parse(text).children.any { it is MathNode.SystemNode }, text)
+        }
+        assertPaste("{system({<({0},{x})},{<=({y},{2})})}", """\begin{cases}0<x\\y\le 2\end{cases}""")
+    }
+
+    @Test
+    fun preservesMatrixUnknownOnEitherSideAndInsideAlignedEquations() {
+        val a = """\begin{pmatrix}1&2\\3&4\end{pmatrix}"""
+        val b = """\begin{bmatrix}3&5\\5&9\end{bmatrix}"""
+        val ma = "mat({mat_row({1},{2})},{mat_row({3},{4})})"
+        val mb = "mat({mat_row({3},{5})},{mat_row({5},{9})})"
+        assertPaste("{$ma X=$mb}", "$a X=$b")
+        assertPaste("{X $ma=$mb}", "X$a=$b")
+        assertPaste("{$ma X $mb=$ma}", """\begin{aligned}$a X$b &= $a\end{aligned}""")
+        assertPaste(
+            "{system({=({$ma X},{$mb})},{=({X $mb},{$ma})})}",
+            """\begin{cases}$a X = $b \\ X $b = $a\end{cases}""",
+        )
+    }
+
+    @Test
+    fun preservesIndependentVariablesAndScopesInitialConditionsToTheOdeSystem() {
+        assertPaste(
+            "{system({=({derivation_diff({t},{x})},{y-x})},{=({derivation_diff({t},{y})},{y-2x})}," +
+                "{=({function({x},{0})},{1})},{=({function({y},{0})},{1})})}",
+            """\begin{cases}
+                \frac{dx}{dt} &= y-x \\
+                \dfrac {\mathrm{d} y} {d t} &= y-2x \\
+                x(0) &= 1 \\ y(0) &= 1
+            \end{cases}""",
+        )
+        assertPaste(
+            "{system({=({derivation_diff({t},{x})},{x})},{=({z*(0)},{1})})}",
+            """\begin{cases}\frac{dx}{dt}=x\\z(0)=1\end{cases}""",
+        )
+    }
+
+    @Test
+    fun distinguishesMixedNumberDivisionFromOrdinaryProducts() {
+        val mixed = "mfrac({11},{1},{9})"
+        assertPaste("{$mixed/2}", """11\frac{1}{9}\div 2""")
+        assertPaste("{2/$mixed}", """2\div11\tfrac {1} {9}""")
+        assertPaste(
+            "{system({<({0},{x/$mixed})},{<=({x/$mixed},{1})})}",
+            """0 < x \div 11\,\frac{1}{9} \le 1""",
+        )
+        assertPaste("{x^2 frac({1},{3})}", """x^2\frac{1}{3}""")
+        assertPaste("{x^2 frac({1},{3})}", """x^ 2\frac{1}{3}""")
+        assertPaste("{1.2 frac({1},{3})}", """1.2\frac{1}{3}""")
+        assertPaste("{1.2 frac({1},{3})}", """1,2\frac{1}{3}""")
+    }
+
+    @Test
+    fun distinguishesLimitSidesFromSignsOfFiniteAndInfiniteTargets() {
+        for (target in listOf("2^+", "2 ^ { + }", "{2 ^ +}", "2⁺", "2 + 0")) {
+            assertPaste("{lim_right({x},{2},{x})}", """\lim_{x \to $target} x""")
+        }
+        for (target in listOf("0^-", "0 ^ { - }", "{0} ^ −", "0⁻", "0 - 0")) {
+            assertPaste("{lim_left({x},{0},{x})}", """\lim_{x \rightarrow $target} x""")
+        }
+        for (target in listOf("""+\infty""", """{ + \infty }""", """{+}\infty""")) {
+            assertPaste("{lim({x},{+\\infty},{x})}", """\lim_{x \to $target} x""")
+        }
+        assertPaste("{lim({x},{-2},{x})}", """\lim_{x \to -2} x""")
+        assertPaste("{lim({x},{-\\infty},{x})}", """\lim_{x \to -\infty} x""")
     }
 
     private companion object {

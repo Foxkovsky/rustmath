@@ -8,14 +8,14 @@ internal object LatexPastePreprocessor {
     fun preprocess(raw: String): String {
         var s = stripMathDelimiters(raw.trim())
         if (s.isEmpty()) return s
-        s = normalizeEnvironments(s)
         s = stripLayoutMacros(s)
+        s = normalizeEnvironments(s)
         s = normalizeAbsoluteBars(s)
         s = LatexOperatorNormalizer.normalize(s)
         s = normalizeVectorProducts(s)
-        s = normalizeMixedFractions(s)
         s = normalizeLatexCommands(s)
         s = normalizeRegionalSeparators(s)
+        s = normalizeMixedFractions(s)
         return s.trim()
     }
 
@@ -54,7 +54,8 @@ internal object LatexPastePreprocessor {
         if (!input.contains("\\begin{")) return input
         var s = input
         while (true) {
-            val start = s.indexOf("\\begin{")
+            // Consume inner matrices before an enclosing alignment can split their rows.
+            val start = s.lastIndexOf("\\begin{")
             if (start < 0) break
             val nameEnd = s.indexOf('}', start + 7)
             if (nameEnd < 0) break
@@ -65,7 +66,7 @@ internal object LatexPastePreprocessor {
             val body = s.substring(nameEnd + 1, end).trim()
             val replacement = when (env) {
                 "cases", "dcases", "rcases", "aligned", "align", "align*", "gathered", "gather" ->
-                    convertCasesEnv(body)
+                    convertCasesEnv(body, env)
                 "pmatrix", "bmatrix", "Bmatrix", "matrix", "smallmatrix" ->
                     convertMatrixEnv(body, asDet = false)
                 "vmatrix", "Vmatrix" -> convertMatrixEnv(body, asDet = true)
@@ -76,12 +77,14 @@ internal object LatexPastePreprocessor {
         return s
     }
 
-    private fun convertCasesEnv(body: String): String {
+    private fun convertCasesEnv(body: String, env: String): String {
         val rows = body.split("\\\\")
             .map { it.replace("&", " ").trim().trimEnd(',', ';').trim() }
             .filter { it.isNotEmpty() }
         if (rows.isEmpty()) return ""
-        return "system(${rows.joinToString(", ") { "{$it}" }})"
+        if (rows.size == 1 && !env.endsWith("cases")) return rows.single()
+        val system = rows.joinToString(", ") { "{$it}" }
+        return LatexOperatorNormalizer.odeDerivatives("system($system)", explicitVariable = true)
     }
 
     private fun convertMatrixEnv(body: String, asDet: Boolean): String {
@@ -104,7 +107,7 @@ internal object LatexPastePreprocessor {
             val sep = if (leftIdx > 0 && s[leftIdx - 1].isLetterOrDigit()) " " else ""
             s = s.substring(0, leftIdx) + sep + "abs($inner)" + s.substring(rightIdx + 7)
         }
-        s = s.replace("\\left", "").replace("\\right", "")
+        s = DELIMITER_MACRO_REGEX.replace(s, "")
         val out = StringBuilder(s.length + 8)
         var openAbs = false
         for (ch in s) {
@@ -125,7 +128,10 @@ internal object LatexPastePreprocessor {
 
     private fun normalizeMixedFractions(input: String): String =
         MIXED_FRAC_REGEX.replace(input) { m ->
-            "mfrac(${m.groupValues[1]}, ${m.groupValues[2]}, ${m.groupValues[3]})"
+            var i = m.range.first - 1
+            while (i >= 0 && input[i].isWhitespace()) i--
+            if (i >= 0 && input[i] in "^_") m.value
+            else "mfrac(${m.groupValues[1]}, ${m.groupValues[2]}, ${m.groupValues[3]})"
         }
 
     /**
@@ -392,8 +398,9 @@ internal object LatexPastePreprocessor {
     private val OPWRAP_REGEX = Regex("""\\opwrap\{([^}]*)\}""")
     private val DEGREE_CMD_REGEX = Regex("""\^\s*\{\s*\\circ\s*\}|\^\s*\\circ\b|\\degree\b""")
     private val LAYOUT_MACRO_REGEX = Regex("""\\(?:displaystyle|textstyle|scriptstyle|scriptscriptstyle|qquad|quad|Bigl|Bigr|Big|bigl|bigr|big|biggl|biggr|bigg|Bigg)\b""")
+    private val DELIMITER_MACRO_REGEX = Regex("""\\(?:left|right)(?![a-zA-Z])""")
     private val SPACING_CMD_REGEX = Regex("""(?<!\\)\\[,;:! ]""")
-    private val MIXED_FRAC_REGEX = Regex("""(?<![a-zA-Z0-9_])(\d+)\s*\\frac\{\s*(\d+)\s*\}\{\s*(\d+)\s*\}""")
+    private val MIXED_FRAC_REGEX = Regex("""(?<![\p{L}\d.])(\d+)\s*\\frac\s*\{\s*(\d+)\s*\}\s*\{\s*(\d+)\s*\}""")
     private val COLON_DIV_REGEX = Regex("""([0-9a-zA-Z)\]}])\s*:\s*([0-9a-zA-Z(\[\\{])""")
 
     private val PRESERVED_BACKSLASH_CMDS = setOf("frac", "sqrt", "pi", "e", "i", "infty", "inf", "int")

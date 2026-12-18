@@ -14,6 +14,20 @@ internal object LatexOperatorNormalizer {
         return s
     }
 
+    // Prime notation would lose the independent variable of each equation.
+    fun odeDerivatives(input: String, explicitVariable: Boolean): String {
+        val second = ODE_DERIV2_REGEX.replace(input) { m ->
+            val (dep, variable) = m.destructured
+            val derivative = if (explicitVariable) "nderivation_diff($variable, 2, $dep)" else "$dep''"
+            boundarySpace(input, m.range.first) + derivative
+        }
+        return ODE_DERIV1_REGEX.replace(second) { m ->
+            val (dep, variable) = m.destructured
+            val derivative = if (explicitVariable) "derivation_diff($variable, $dep)" else "$dep'"
+            boundarySpace(second, m.range.first) + derivative
+        }
+    }
+
     private fun normalizeDerivatives(input: String): String {
         if (!input.contains("\\frac")) return input
         val implicit = IMPLICIT_DERIV_PREFIX_REGEX.matchEntire(input.trim())
@@ -31,13 +45,7 @@ internal object LatexOperatorNormalizer {
                 return "derivation_diff($indep, {$eqBody})"
             }
         }
-        val second = ODE_DERIV2_REGEX.replace(input) { m ->
-            boundarySpace(input, m.range.first) + "${m.groupValues[1]}''"
-        }
-        val first = ODE_DERIV1_REGEX.replace(second) { m ->
-            boundarySpace(second, m.range.first) + "${m.groupValues[1]}'"
-        }
-        var s = first
+        var s = odeDerivatives(input, explicitVariable = false)
         s = rewritePrefixOperator(s, OP_DERIV_N_REGEX) { m, body ->
             "nderivation_diff(${m.groupValues[2].trim()}, ${m.groupValues[1].trim()}, $body)"
         }
@@ -84,14 +92,15 @@ internal object LatexOperatorNormalizer {
         return sb.toString()
     }
 
-    private fun parseLimitDirection(raw: String): Pair<String, String> = when {
-        raw.endsWith("^{+}") -> "lim_right" to raw.removeSuffix("^{+}").trim()
-        raw.endsWith("^{-}") -> "lim_left" to raw.removeSuffix("^{-}").trim()
-        raw.endsWith("^+") -> "lim_right" to raw.removeSuffix("^+").trim()
-        raw.endsWith("^-") -> "lim_left" to raw.removeSuffix("^-").trim()
-        raw.endsWith("+0") && raw.length > 2 -> "lim_right" to raw.removeSuffix("+0").trim()
-        raw.endsWith("-0") && raw.length > 2 -> "lim_left" to raw.removeSuffix("-0").trim()
-        else -> "lim" to raw
+    private fun parseLimitDirection(raw: String): Pair<String, String> {
+        val target = if (raw.startsWith('{') && readArg(raw, 0)?.second == raw.length && raw.endsWith('}')) {
+            raw.substring(1, raw.lastIndex).trim()
+        } else raw
+        val suffix = LIMIT_SIDE.find(target) ?: return "lim" to target
+        val point = target.substring(0, suffix.range.first).trim()
+        if (point.isEmpty()) return "lim" to target
+        val direction = if ('+' in suffix.value || '⁺' in suffix.value) "lim_right" else "lim_left"
+        return direction to point
     }
 
     private fun normalizeSums(input: String): String {
@@ -375,13 +384,14 @@ internal object LatexOperatorNormalizer {
         "arcsin", "arccos", "arctan", "arccot", "arctg", "arcctg",
         "sinh", "cosh", "tanh", "coth", "ln", "log", "lg", "exp",
     )
+    private val LIMIT_SIDE = Regex("""(?:\^\s*(?:\{\s*[+−-]\s*\}|[+−-])|[+−-]\s*0|[⁺⁻])$""")
     private val LIM_ARROW_REGEX = Regex("""\\rightarrow|\\to|→|->""")
     private val IMPLICIT_DERIV_PREFIX_REGEX = Regex(
         """\\frac\{\s*d\s*([a-zA-Z])\s*\}\{\s*d\s*([a-zA-Z])\s*\}\s*[,;]+\s*(.+)""",
         RegexOption.DOT_MATCHES_ALL,
     )
     private val ODE_DERIV2_REGEX = Regex("""\\frac\{\s*d\s*\^\s*\{?\s*2\s*\}?\s*([a-zA-Z])\s*\}\{\s*d\s*([a-zA-Z])\s*\^\s*\{?\s*2\s*\}?\s*\}""")
-    private val ODE_DERIV1_REGEX = Regex("""\\frac\{\s*d\s*([a-zA-Z])\s*\}\{\s*d\s*([a-zA-Z])\s*\}""")
+    private val ODE_DERIV1_REGEX = Regex("""\\frac\s*\{\s*d\s*([a-zA-Z])\s*\}\s*\{\s*d\s*([a-zA-Z])\s*\}""")
     private val OP_DERIV_N_REGEX = Regex("""\\frac\{\s*d\s*\^\s*\{?\s*(\d+)\s*\}?\s*\}\{\s*d\s*([a-zA-Z])\s*\^\s*\{?\s*\d+\s*\}?\s*\}""")
     private val OP_DERIV_1_REGEX = Regex("""\\frac\{\s*d\s*\}\{\s*d\s*([a-zA-Z])\s*\}""")
 }
