@@ -63,6 +63,8 @@ pub enum SeriesTestKind {
     AlternatingLeibniz,
     /// Limit comparison test.
     LimitComparison,
+    /// Integral test for powers of n and its logarithm.
+    IntegralTest,
 }
 
 /// Convergence result for a series.
@@ -283,6 +285,8 @@ pub struct OdeSolution {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[non_exhaustive]
 pub enum MatrixCheckKind {
+    /// Ordered matrix equation, including the full affine solution family.
+    Equation,
     /// Entry-wise arithmetic.
     Arithmetic,
     /// Determinant recomputation.

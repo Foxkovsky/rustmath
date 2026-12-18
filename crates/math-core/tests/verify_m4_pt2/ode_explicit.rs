@@ -3,7 +3,16 @@ use super::support::*;
 #[test]
 fn ode_explicit_first_order_valid() {
     let problem = ode_eq(dy(1), y());
-    let answer = explicit_answer(ode_eq(y(), pow(e(), x())), Completeness::Complete);
+    let answer = ode_answer(
+        "y",
+        "x",
+        OdeForm::Explicit,
+        ode_eq(y(), mul(vec![sym("C1"), pow(e(), x())])),
+        vec!["C1"],
+        Vec::new(),
+        Vec::new(),
+        Completeness::Complete,
+    );
     assert_eq!(
         None,
         check(

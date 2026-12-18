@@ -26,14 +26,28 @@ struct Rref {
 /// Verifies a `SystemSubstitution` step.
 pub(crate) fn check_system_substitution(
     ctx: &VerificationContext<'_>,
-    _step: &Step,
+    step: &Step,
 ) -> Option<VerifyFailure> {
+    if matches!(step.before, Expr::Matrix(_)) {
+        let Some(Answer::SystemSolution { assignments, completeness: Completeness::Complete, .. }) = ctx.answer else {
+            return Some(VerifyFailure::SystemRankMismatch);
+        };
+        let values = assignments.iter().map(|(var, value)| {
+            Expr::rel(RelOp::Eq, Expr::Symbol(var.clone()), value.clone())
+        }).collect();
+        if step.after != Expr::system(values) {
+            return Some(VerifyFailure::SystemRankMismatch);
+        }
+    }
     check_system_answer(ctx)
 }
 /// Verifies an `Answer::SystemSolution` against the untouched problem.
 pub(crate) fn check_system_answer(ctx: &VerificationContext<'_>) -> Option<VerifyFailure> {
     if ctx.active_domain.base_set == crate::ast::BaseSet::Complex {
         return super::super::system_verify_complex::check_complex_system_answer(ctx).err();
+    }
+    if super::super::system_verify_trig::contains_trig(ctx.original_problem) {
+        return super::super::system_verify_trig::check(ctx).is_none().then_some(VerifyFailure::SystemRankMismatch);
     }
     answer_inner(ctx).err()
 }

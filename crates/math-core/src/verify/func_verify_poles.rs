@@ -8,9 +8,12 @@
 use core::cmp::Ordering;
 use std::collections::BTreeSet;
 
-use crate::ast::{BaseSet, Constraint, Expr, FuncKind, MathConst, RelOp, SymbolId};
+use crate::ast::{
+    Asymptote, AsymptoteKind, BaseSet, Constraint, Expr, FuncKind, MathConst, RelOp, SymbolId,
+};
 use crate::canon::surd::QuadSurd;
 use crate::num::Rat;
+use crate::poly::unipoly::UniPoly;
 
 use super::domain_check::substitute_expr;
 use super::func_verify::exact_sign;
@@ -159,7 +162,49 @@ fn arg_nonconstant_on_side(arg: &Expr, var: &SymbolId, point: &Expr, side: bool)
     )
 }
 
+// A proper fraction tends to zero at both ends. Cancel common factors before counting poles.
+pub(super) fn proper_asymptotes_complete(
+    numer: &UniPoly,
+    denom: &UniPoly,
+    var: &SymbolId,
+    lines: &[Asymptote],
+) -> Option<bool> {
+    let gcd = numer.checked_gcd(denom).ok()?;
+    let reduced = denom.checked_div_rem(&gcd).ok()?.0;
+    let count = super::sturm::real_root_count(&reduced).ok()?;
+    let mut poles = BTreeSet::new();
+    let mut horizontal = false;
+    for line in lines {
+        match line.kind {
+            AsymptoteKind::Vertical => {
+                let point = line_value(&line.expr, var)?;
+                let value = super::exact_eval::constant_expr_value(&point)?;
+                if !reduced.eval_surd(&value).ok()?.is_zero() || !poles.insert(value) {
+                    return Some(false);
+                }
+            }
+            AsymptoteKind::Horizontal if !horizontal => {
+                let y = line_value(&line.expr, &SymbolId::new("y"))?;
+                horizontal = super::exact_eval::constant_expr_value(&y)?.is_zero();
+                if !horizontal {
+                    return Some(false);
+                }
+            }
+            _ => return Some(false),
+        }
+    }
+    Some(poles.len() == count && horizontal)
+}
+
 fn rational_pole_at(function: &Expr, var: &SymbolId, point: &Expr) -> bool {
+    if let Some((n, d)) = rational_eval::univariate_fraction(function, &Expr::int(0), var)
+        && let Some(v) = super::exact_eval::constant_expr_value(point)
+        && let Ok(gcd) = n.checked_gcd(&d)
+        && let Ok((reduced, _)) = d.checked_div_rem(&gcd)
+        && reduced.eval_surd(&v).is_ok_and(|r| r.is_zero())
+    {
+        return true;
+    }
     let at = substitute_expr(function, var, point);
     let Some((numer, denom)) = rational_eval::fraction(&at) else {
         return false;

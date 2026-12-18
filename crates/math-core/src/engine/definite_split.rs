@@ -8,6 +8,7 @@ use crate::ast::{
     Answer, CalcKind, CalcLine, Confidence, Expr, LimitDir, Obligation, Step, StepDetail, StepKind,
     SymbolId, Unsupported,
 };
+use crate::canon::eval::{as_rat, rat_to_expr};
 use crate::canon::{canon, canon_expand};
 use crate::poly::rational;
 use crate::poly::unipoly::UniPoly;
@@ -31,9 +32,12 @@ pub(super) fn split_interior_singularity(
         return Ok(None);
     };
     let (primitive, _method) = integrate::find_antiderivative(body, var)?;
-    let forward = area::approximate(lower)
-        .zip(area::approximate(upper))
-        .is_none_or(|(a, b)| a <= b);
+    let forward = match (as_rat(lower), as_rat(upper)) {
+        (Some(a), Some(b)) => a <= b,
+        _ => area::approximate(lower)
+            .zip(area::approximate(upper))
+            .is_none_or(|(a, b)| a <= b),
+    };
     let (dir_lo, dir_cl, dir_cr, dir_hi) = if forward {
         (
             LimitDir::Right,
@@ -57,6 +61,7 @@ pub(super) fn split_interior_singularity(
     ) else {
         return Ok(None);
     };
+    let (a, b) = (even_power_value(a), even_power_value(b));
     let left_val = canon_expand(&Expr::add(vec![cl, Expr::mul(vec![Expr::int(-1), a])]))?;
     let right_val = canon_expand(&Expr::add(vec![b, Expr::mul(vec![Expr::int(-1), cr])]))?;
     let total = canon_expand(&Expr::add(vec![left_val.clone(), right_val.clone()]))
@@ -66,6 +71,23 @@ pub(super) fn split_interior_singularity(
     Ok(Some(build_split_outcome(
         current, body, var, lower, upper, split, primitive, left_val, right_val, total, guards,
     )))
+}
+
+// Even powers of a real odd root agree at opposite arguments.
+fn even_power_value(expr: Expr) -> Expr {
+    if let Expr::Mul(items) = expr {
+        return Expr::mul(items.into_iter().map(even_power_value).collect());
+    }
+    if let Expr::Pow(base, exponent) = &expr
+        && let Some(v) = as_rat(base)
+        && v.is_negative()
+        && let Some(e) = as_rat(exponent)
+        && e.numer().to_i64().is_some_and(|n| n % 2 == 0)
+        && e.denom().to_i64().is_some_and(|d| d % 2 != 0)
+    {
+        return Expr::pow(rat_to_expr(&v.abs()), (**exponent).clone());
+    }
+    expr
 }
 
 fn unique_interior_singularity(

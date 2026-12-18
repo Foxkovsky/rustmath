@@ -61,6 +61,9 @@ fn augment_system(ctx: &VerificationContext<'_>, step: &Step) -> CheckResult<boo
     if ctx.target_vars.is_empty() {
         return Ok(false);
     }
+    if super::system_verify_trig::contains_trig(&step.before) {
+        return Ok(super::system_verify_trig::augment(ctx, step));
+    }
     let Some(rows) = system_rows(&step.before, ctx.target_vars) else {
         return Ok(false);
     };
@@ -231,7 +234,7 @@ fn rat_matrix(matrix: &Matrix) -> Option<Vec<Vec<Rat>>> {
 }
 
 /// Fast exact rational RREF avoiding symbolic AST blowup on 5x10 augmented matrices.
-fn rref_rat(mut rows: Vec<Vec<Rat>>) -> Option<Vec<Vec<Rat>>> {
+pub(super) fn rref_rat(mut rows: Vec<Vec<Rat>>) -> Option<Vec<Vec<Rat>>> {
     let width = rows.first()?.len();
     if rows.iter().any(|row| row.len() != width) {
         return None;

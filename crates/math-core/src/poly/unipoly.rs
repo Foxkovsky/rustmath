@@ -9,6 +9,10 @@ use crate::canon::surd::QuadSurd;
 use crate::num::{Int, Rat};
 
 use super::lcm;
+#[path = "unipoly_coordinate.rs"]
+pub(crate) mod coordinate;
+#[path = "unipoly_sign.rs"]
+pub(crate) mod sign;
 /// Highest degree this representation accepts.
 pub const MAX_POLY_DEGREE: usize = 8;
 
@@ -343,8 +347,40 @@ fn pow_bounded(base: &UniPoly, exponent: u32) -> Result<Option<UniPoly>, Unsuppo
         return Ok(None);
     }
     let mut result = UniPoly::one();
-    for _ in 0..exponent {
-        result = result.checked_mul(base)?;
+    // Degree alone cannot bound work when the base reduces to a constant.
+    let mut power = base.clone();
+    let mut n = exponent;
+    while n != 0 {
+        if n & 1 == 1 {
+            result = result.checked_mul(&power)?;
+        }
+        n >>= 1;
+        if n != 0 {
+            power = power.checked_mul(&power)?;
+        }
     }
     Ok(Some(result))
+}
+
+fn rational(e: &Expr) -> Option<Rat> {
+    match e {
+        Expr::Int(i) => Some(Rat::from_int(i.clone())),
+        Expr::Rat(v) => Some(v.clone()),
+        Expr::Mul(items) => items
+            .iter()
+            .try_fold(Rat::one(), |s, t| s.checked_mul(&rational(t)?).ok()),
+        Expr::Pow(base, exp) if **exp == Expr::int(-1) => rational(base)?.checked_recip().ok(),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod power_tests {
+    use super::*;
+    #[test]
+    fn large_exponents_on_reduced_constants() {
+        for base in [UniPoly::zero(), UniPoly::one()] {
+            assert!(matches!(pow_bounded(&base, u32::MAX), Ok(Some(p)) if p == base));
+        }
+    }
 }

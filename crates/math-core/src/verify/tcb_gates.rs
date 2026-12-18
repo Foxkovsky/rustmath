@@ -71,7 +71,13 @@ fn obligation_contains_opaque(obligation: &Obligation) -> bool {
             OdeStepKind::Superposition { y_h, y_p } => {
                 y_h.contains_opaque() || y_p.contains_opaque()
             }
-            OdeStepKind::IntegrateBothSides | OdeStepKind::ExpLift => false,
+            OdeStepKind::Reduction
+            | OdeStepKind::InitialPoint
+            | OdeStepKind::SystemCharacteristic
+            | OdeStepKind::SystemModes
+            | OdeStepKind::SystemGeneral
+            | OdeStepKind::IntegrateBothSides
+            | OdeStepKind::ExpLift => false,
         },
         _ => false,
     }

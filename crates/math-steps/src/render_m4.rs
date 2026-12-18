@@ -84,7 +84,7 @@ fn render_series(
 ) -> String {
     let head = label(catalog, "answer_series", locale);
     let mut parts = vec![
-        verdict_text(value.verdict, locale),
+        verdict_text(value, locale),
         series_test_text(value.test, locale),
     ];
     if let Some(radius) = &value.radius {

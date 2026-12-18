@@ -270,14 +270,10 @@ fn quadratic_det_witness_answers_match_numeric() {
 }
 
 #[test]
-fn multi_param_system_rejected() {
-    assert_eq!(
-        solve(
-            &expr("{system({=({a*x+b*y},{1})},{=({x+y},{2})})}"),
-            &opts(&["x", "y"])
-        ),
-        Err(Unsupported::OutOfScope("multi_param_system"))
-    );
+fn multi_param_system_is_guarded() {
+    let solution = solve_system("{system({=({a*x+b*y},{1})},{=({x+y},{2})})}", &["x", "y"]);
+    assert!(verify(&solution).passed());
+    assert_eq!(solution.domain.constraints.len(), 1);
 }
 
 #[test]

@@ -129,8 +129,28 @@ pub(crate) fn check_taylor(ctx: &Ctx<'_>, step: &Step) -> Calc {
         .filter(|value| *value >= 0)
         .and_then(|value| usize::try_from(value).ok())
         .ok_or(VerifyFailure::TaylorMismatch)?;
+    if order > 8 || ctx.active_domain.base_set != crate::ast::BaseSet::Real {
+        return Err(VerifyFailure::TaylorMismatch);
+    }
+    let at_center = domain_check::substitute_expr(function, var, point);
+    domain_check::check_domain(ctx.active_domain, &at_center, &Expr::int(0))?;
+    if let Some(valid) = super::taylor_exact::certificate(function, var, point, order, step) {
+        return valid
+            .then_some(Confidence::Proved)
+            .ok_or(VerifyFailure::TaylorMismatch);
+    }
+    compare_derivatives(function, &step.after, var, point, order)
+}
+
+fn compare_derivatives(
+    function: &Expr,
+    polynomial: &Expr,
+    var: &SymbolId,
+    point: &Expr,
+    order: usize,
+) -> Calc {
     let excess_degree = u8::try_from(order + 1).map_err(|_| VerifyFailure::TaylorMismatch)?;
-    let excess = differentiate_order(&step.after, var, excess_degree)?;
+    let excess = differentiate_order(polynomial, var, excess_degree)?;
     let excess_zero =
         eval::equivalent(&excess, &Expr::int(0)) || trig_equiv::equivalent(&excess, &Expr::int(0));
     if !taylor_degree_gate_ok(order, usize::from(u8::MAX - 1), excess_zero) {
@@ -141,7 +161,7 @@ pub(crate) fn check_taylor(ctx: &Ctx<'_>, step: &Step) -> Calc {
     for degree in 0..=order {
         let degree = u8::try_from(degree).map_err(|_| VerifyFailure::TaylorMismatch)?;
         let expected = differentiate_order(function, var, degree)?;
-        let actual = differentiate_order(&step.after, var, degree)?;
+        let actual = differentiate_order(polynomial, var, degree)?;
         let expected = domain_check::substitute_expr(&expected, var, point);
         let actual = domain_check::substitute_expr(&actual, var, point);
         if eval::equivalent(&expected, &actual) || trig_equiv::equivalent(&expected, &actual) {

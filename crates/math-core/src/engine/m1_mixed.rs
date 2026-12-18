@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::ast::{CalcKind, CalcLine, Confidence, Expr, FuncKind, Obligation, StepDetail};
+use crate::ast::{CalcKind, CalcLine, Confidence, Expr, FuncKind, Obligation, RelOp, StepDetail};
 
 use super::steps_m1_arith::{ChainStep, chain, integer_value};
 
@@ -10,6 +10,10 @@ use super::steps_m1_arith::{ChainStep, chain, integer_value};
 ///
 /// Returns `None` when `expr` contains no convertible mixed fraction.
 pub(crate) fn expand_mixed_step(expr: &Expr) -> Option<ChainStep> {
+    // Each inequality member has its own verified conversion in the intersection proof.
+    if super::m2_ineq_system::is_system(expr) {
+        return None;
+    }
     let mut found = Vec::new();
     collect_mixed(expr, &mut found);
     if found.is_empty() {
@@ -43,10 +47,15 @@ pub(crate) fn expand_mixed_step(expr: &Expr) -> Option<ChainStep> {
     }
     let mut step = chain("arith_mixed_to_improper", after, Vec::new());
     step.detail = Some(StepDetail::Calculations(lines));
-    step.obligation = if matches!(expr, Expr::Rel(_, _, _)) {
-        Obligation::EqAddSub
-    } else {
-        Obligation::ExprIdentity
+    step.obligation = match expr {
+        Expr::Rel(RelOp::Eq, _, _) => Obligation::EqAddSub,
+        Expr::Rel(RelOp::Le | RelOp::Lt | RelOp::Ge | RelOp::Gt, _, _) => {
+            Obligation::InequalityPreserved {
+                scale: None,
+                flipped: false,
+            }
+        }
+        _ => Obligation::ExprIdentity,
     };
     Some(step)
 }

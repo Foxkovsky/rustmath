@@ -226,7 +226,34 @@ fn domain_violation(ctx: &VerificationContext<'_>, step: &Step) -> Option<Verify
     domain_check::check_domain(ctx.active_domain, &step.before, &step.after).err()
 }
 
+// Internal polynomial atoms deliberately use control-character prefixes.
+// Public ASTs may also be constructed without going through the parser.
+fn reserved_name(name: &SymbolId) -> bool {
+    name.as_str().chars().any(char::is_control)
+}
+fn reserved_symbol(expr: &Expr) -> bool {
+    let own = match expr {
+        Expr::Symbol(name) | Expr::FuncCall { name, .. } | Expr::Sum { var: name, .. } => {
+            reserved_name(name)
+        }
+        Expr::Deriv { var, .. }
+        | Expr::Integral { var, .. }
+        | Expr::Limit { var, .. }
+        | Expr::EvalBar { var, .. } => var.as_ref().is_some_and(reserved_name),
+        _ => false,
+    };
+    own || expr.any_child(reserved_symbol)
+}
+
 fn precheck_step(ctx: &VerificationContext<'_>, step: &Step) -> Option<VerifyFailure> {
+    if reserved_symbol(ctx.original_problem)
+        || reserved_symbol(&step.before)
+        || reserved_symbol(&step.after)
+        || step.args.iter().any(reserved_symbol)
+        || matches!(ctx.answer,Some(Answer::Expr(e)|Answer::Antiderivative{expr:e,..}) if reserved_symbol(e))
+    {
+        return Some(VerifyFailure::OpaqueNotVerifiable);
+    }
     if let Some(failure) = check_opaque_guard(step) {
         return Some(failure);
     }
@@ -258,7 +285,7 @@ fn compositional_result(
 ) -> Option<Result<Confidence, VerifyFailure>> {
     Some(match obligation {
         Obligation::TrigIdentity => super::trig_equiv_identities::check_trig_identity(ctx, step),
-        Obligation::TrigEquationProof => super::trig_eq_verify::check_equation(ctx, step),
+        Obligation::TrigEquationProof => super::harmonic::check(ctx, step),
         Obligation::TrigInequalityProof => super::trig_eq_verify::check_inequality(ctx, step),
         Obligation::DerivStep => super::calc_step::check_deriv_step(ctx, step),
         Obligation::IntegralStep { subst } => {
@@ -281,7 +308,13 @@ fn compositional_result(
 }
 
 fn check_no_solution(ctx: &VerificationContext<'_>, step: &Step) -> Option<VerifyFailure> {
+    if let Some(result) = super::ode_step::reduction::no_solution(ctx, step) {
+        return calc_gate(step, result);
+    }
     if super::ineq_sys_verify::is_system(ctx.original_problem) {
+        if !super::ineq_sys_verify::bound_members(ctx, step) {
+            return Some(VerifyFailure::NoSolutionUnproved);
+        }
         return super::ineq_sys_verify::check_no_solution(ctx);
     }
     match super::trig_eq_verify::check_no_solution(ctx) {
@@ -311,6 +344,7 @@ fn check_step(ctx: &VerificationContext<'_>, step: &Step) -> Option<VerifyFailur
         Obligation::IdentityProof => super::solution::check_identity(ctx),
         Obligation::InequalityPreserved { scale, flipped } => {
             ineq_verify::check_inequality_preserved(ctx, step, scale.as_ref(), *flipped)
+                .or_else(|| super::ineq_chart::critical_lines(ctx, step))
         }
         Obligation::ImplicationStep => domain_filter::check_implication_step(ctx, step),
         Obligation::ApplyInjective { kind } => {
@@ -322,9 +356,12 @@ fn check_step(ctx: &VerificationContext<'_>, step: &Step) -> Option<VerifyFailur
         Obligation::IntervalSignProof
             if super::ineq_sys_verify::is_system(ctx.original_problem) =>
         {
+            if !super::ineq_sys_verify::bound_members(ctx, step) {
+                return Some(VerifyFailure::IntervalSignMismatch);
+            }
             super::ineq_sys_verify::check_interval_sign_proof(ctx)
         }
-        Obligation::IntervalSignProof => ineq_verify::check_interval_sign_proof(ctx, step),
+        Obligation::IntervalSignProof => super::ineq_chart::check(ctx, step),
         Obligation::ParametricCaseSplit => param_verify::check_partition_ctx(ctx),
         Obligation::SystemEquivStep => system_verify::check_system_equiv_step(ctx, step),
         Obligation::SystemSubstitution => system_verify::check_system_substitution(ctx, step),

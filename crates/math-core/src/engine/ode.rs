@@ -18,6 +18,11 @@ pub(super) use super::ode_classify::{
     OdeProblem, analyze, derivative_form, is_zero, linear_form, residual, split_linear,
 };
 
+#[path = "ode_primitives.rs"]
+mod primitives;
+#[path = "ode_reduction.rs"]
+mod reduction;
+
 fn is_ode_method(method: MethodId) -> bool {
     matches!(method, MethodId::OdeFirstOrder | MethodId::OdeSecondOrder)
 }
@@ -134,6 +139,12 @@ fn first_outcome(
     class: ode_first::FirstClass,
     solution: OdeSolution,
 ) -> Result<Option<KernelOutcome>, Unsupported> {
+    if solution.form == OdeForm::Implicit
+        && !parsed.conditions.is_empty()
+        && let Some(result) = reduction::reduce(parsed)
+    {
+        return Ok(Some(result));
+    }
     let steps = match m4_ode_steps::first_trace(class, parsed, &solution) {
         Ok(Some(steps)) => steps,
         Ok(None) | Err(Unsupported::OutOfScope("ode_step_trace")) => {
@@ -149,14 +160,31 @@ fn single_check(parsed: &OdeProblem, solution: OdeSolution) -> Option<KernelOutc
     if !parsed.conditions.is_empty() {
         return None;
     }
-    let relation = solution.relation.clone();
-    let form = solution.form;
-    Some(outcome(
-        relation,
-        Obligation::OdeCheck { form },
+    let guards = first_guards(parsed, &solution, &[]);
+    let mut result = outcome(
+        solution.relation.clone(),
+        Obligation::OdeCheck {
+            form: solution.form,
+        },
         Some(Answer::Ode(solution)),
         Vec::new(),
-    ))
+    );
+    if parsed.order > 1
+        && let Expr::Rel(crate::ast::RelOp::Eq, left, value) = &result.step.after
+        && **left == Expr::Symbol(parsed.dependent.clone())
+        && value.node_count() <= 96
+    {
+        let rows = super::deriv_rules::derivative_rows(
+            value,
+            &parsed.independent,
+            usize::from(parsed.order),
+        );
+        if !rows.is_empty() {
+            result.step.detail = Some(StepDetail::Calculations(rows));
+        }
+    }
+    result.guards = guards;
+    Some(result)
 }
 
 fn second_general(parsed: &OdeProblem) -> Result<Option<KernelOutcome>, Unsupported> {
@@ -177,7 +205,7 @@ fn general_auto(parsed: &OdeProblem) -> Result<Option<KernelOutcome>, Unsupporte
     match parsed.order {
         1 => {
             let Some((class, solution)) = ode_first::solve(parsed)? else {
-                return Ok(None);
+                return Ok(reduction::reduce(parsed));
             };
             first_outcome(parsed, class, solution)
         }
@@ -201,7 +229,11 @@ fn extended_general(parsed: &OdeProblem) -> Result<Option<KernelOutcome>, Unsupp
         return Ok(single_check(parsed, solution));
     }
     if let Some(solution) = ode_variation::variation(parsed)? {
-        return Ok(single_check(parsed, solution));
+        let mut result = single_check(parsed, solution);
+        if let Some(out) = &mut result {
+            out.step.rule = Some("ode_second_const_coeff");
+        }
+        return Ok(result);
     }
     Ok(None)
 }
@@ -221,6 +253,7 @@ fn assemble(
         } else {
             steps.iter().filter_map(separator_guard).collect::<Vec<_>>()
         };
+    guards.extend(first_guards(parsed, &solution, &steps));
     if let Some(sep) = &parsed.separated_integrals {
         guards.extend(super::ode_integral::guards(sep));
     }
@@ -237,6 +270,36 @@ fn assemble(
         guards,
         extra_steps,
     })
+}
+
+fn first_guards(
+    parsed: &OdeProblem,
+    solution: &OdeSolution,
+    steps: &[KernelStep],
+) -> Vec<Constraint> {
+    if parsed.order != 1 {
+        return Vec::new();
+    }
+    let mut guards = std::collections::BTreeSet::new();
+    super::functions_domain::collect_domain(&parsed.equation, &mut guards);
+    if parsed.conditions.is_empty() || solution.form == OdeForm::Particular {
+        super::functions_domain::collect_domain(&solution.relation, &mut guards);
+    }
+    if solution.completeness == crate::ast::Completeness::Complete {
+        for step in steps {
+            super::functions_domain::collect_domain(&step.after, &mut guards);
+        }
+    }
+    guards.into_iter().map(normalize_guard).collect()
+}
+
+fn normalize_guard(guard: Constraint) -> Constraint {
+    if let Constraint::Positive(Expr::Func(crate::ast::FuncKind::Abs, args)) = &guard
+        && let [argument] = args.as_slice()
+    {
+        return Constraint::NonZero(argument.clone());
+    }
+    guard
 }
 
 fn separator_guard(step: &KernelStep) -> Option<Constraint> {
@@ -262,7 +325,9 @@ fn apply_ivp(parsed: &OdeProblem) -> Result<Option<KernelOutcome>, Unsupported> 
     let Some(particular) = ode_ivp::apply(&solution, parsed) else {
         return Ok(None);
     };
-    let proof = m4_ode_support::ivp_proof(parsed, &particular);
+    let guards = first_guards(parsed, &particular, &[]);
+    let mut proof = m4_ode_support::ivp_proof(parsed, &particular);
+    proof.domain.constraints.extend(guards.iter().cloned());
     let mut result = outcome(
         particular.relation.clone(),
         Obligation::OdeCheck {
@@ -271,6 +336,7 @@ fn apply_ivp(parsed: &OdeProblem) -> Result<Option<KernelOutcome>, Unsupported> 
         Some(Answer::Ode(particular)),
         Vec::new(),
     );
+    result.guards = guards;
     result.step.rule = Some("ode_apply_ivp");
     result.step.detail = Some(StepDetail::SubProof(Box::new(proof)));
     Ok(Some(result))

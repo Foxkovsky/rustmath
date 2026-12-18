@@ -2,7 +2,7 @@ use super::support::*;
 
 fn radius_answer(radius: Expr, bounds: (Bound, Bound)) -> Answer {
     series_answer(
-        ConvergenceVerdict::ConvergesConditionally,
+        ConvergenceVerdict::ConvergesAbsolutely,
         SeriesTestKind::RatioTest,
         Some(radius),
         Some(interval(bounds.0, bounds.1)),

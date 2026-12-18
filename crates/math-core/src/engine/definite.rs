@@ -1,4 +1,4 @@
-//! Definite, improper, evaluation-bar and rectangular iterated integrals.
+//! Definite, improper, evaluation-bar and iterated integrals.
 
 use crate::ast::{Answer, Expr, FuncKind, Obligation, SymbolId, Unsupported};
 use crate::canon::canon;
@@ -37,12 +37,24 @@ pub(crate) fn eval_bar_step(
     if let Some(bar) = super::steps_m3_integral::ftc_bar(body, &var, lower, upper) {
         super::steps_m3::push_unique(&mut args, bar, &value);
     }
-    Ok(Some(outcome(
+    let mut result = outcome(
         value.clone(),
         Obligation::DefiniteIntegralCheck,
-        Some(Answer::Expr(value)),
+        Some(Answer::Expr(value.clone())),
         args,
-    )))
+    );
+    if current.node_count() <= 64 {
+        let high = limits_helpers::substitute(body, &var, upper);
+        let low = limits_helpers::substitute(body, &var, lower);
+        let difference = Expr::add(vec![high, Expr::mul(vec![Expr::int(-1), low])]);
+        if difference.node_count() <= 128 && super::m4_complex_steps::distinct(&difference, &value)
+        {
+            result.step.detail = Some(super::m4_complex_steps::calculation_chain(vec![
+                difference, value,
+            ]));
+        }
+    }
+    Ok(Some(result))
 }
 
 /// Reduces a rectangular iterated integral to one definite integral.
@@ -179,6 +191,11 @@ pub(crate) fn proper_step(
     current: &Expr,
     target: Option<&SymbolId>,
 ) -> Result<Option<KernelOutcome>, Unsupported> {
+    if super::definite_iterated::variable_region(current).is_some() {
+        return super::definite_iterated::solve(current)
+            .map(Some)
+            .ok_or(Unsupported::OutOfScope("unsupported_iterated_region"));
+    }
     if super::definite_embed::is_embedded_definite(current) {
         return super::definite_embed::solve_embedded(current);
     }
@@ -229,6 +246,9 @@ pub(crate) fn improper_step(
     current: &Expr,
     target: Option<&SymbolId>,
 ) -> Result<Option<KernelOutcome>, Unsupported> {
+    if super::definite_iterated::variable_region(current).is_some() {
+        return Ok(None);
+    }
     let reduced = reduce_iterated(current, target)?;
     let node = reduced.as_ref().unwrap_or(current);
     let Some((body, var, lower, upper)) = parts(node, target) else {
@@ -366,6 +386,10 @@ fn collect_risky(expr: &Expr, out: &mut Vec<Expr>) {
                     && let Some(arg) = args.first()
                 {
                     out.push(arg.clone());
+                } else if let Expr::Func(FuncKind::Root, args) = base.as_ref()
+                    && let [_, radicand] = args.as_slice()
+                {
+                    out.push(radicand.clone());
                 } else if let Expr::Pow(inner, inner_exp) = base.as_ref()
                     && as_rat(inner_exp).is_some_and(|v| v.is_positive())
                 {

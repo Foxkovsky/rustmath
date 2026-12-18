@@ -7,6 +7,10 @@ method: Решим линейную систему дифференциальн�
 answer: x = C1*e^(3t) + C2*e^(-t), y = 2C1*e^(3t) - 2C2*e^(-t) (свободные: C1, C2)
 domain: ℝ
 status: Символически доказано
-step 0 [Conclusion]: Решим линейную систему через собственные значения | system(d/dt(x) = x + y, d/dt(y) = 4x + y) -> system(x = C1*e^(3t) + C2*e^(-t), y = 2C1*e^(3t) - 2C2*e^(-t))
+step 0 [Transform]: Составим характеристическое уравнение Eq(det(Neg(I*\lambda)+A),0) | system(d/dt(x) = x + y, d/dt(y) = 4x + y) -> λ^2 - 2λ - 3 = 0
+  text: Составим характеристическое уравнение det(-\lambda*I + A) = 0
+step 1 [Transform]: Найдём собственные значения и векторы | λ^2 - 2λ - 3 = 0 -> system(λ1 = 3, v1 = mat({mat_row({1})},{mat_row({2})}), λ2 = -1, v2 = mat({mat_row({1})},{mat_row({-2})}))
+  text: Найдём собственные значения и векторы
+step 2 [Conclusion]: Решим линейную систему через собственные значения | system(λ1 = 3, v1 = mat({mat_row({1})},{mat_row({2})}), λ2 = -1, v2 = mat({mat_row({1})},{mat_row({-2})})) -> system(x = C1*e^(3t) + C2*e^(-t), y = 2C1*e^(3t) - 2C2*e^(-t))
   text: Решим линейную систему через собственные значения
   summary: Eq(x,C1*e^3*t+C2*e^Neg(t)), Eq(y,2*C1*e^3*t+Neg(2*C2*e^Neg(t))) (свободные: C1, C2)

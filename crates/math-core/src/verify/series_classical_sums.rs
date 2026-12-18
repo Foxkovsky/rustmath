@@ -426,7 +426,7 @@ pub(super) fn has_rational_pole_on(
     })
 }
 
-fn poly_has_int_root_on(poly: &UniPoly, lower: i64, upper: Option<i64>) -> bool {
+pub(super) fn poly_has_int_root_on(poly: &UniPoly, lower: i64, upper: Option<i64>) -> bool {
     let Some(deg) = poly.degree() else {
         return true;
     };

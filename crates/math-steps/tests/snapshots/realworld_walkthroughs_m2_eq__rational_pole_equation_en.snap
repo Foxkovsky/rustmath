@@ -13,8 +13,8 @@ step 0 [Conclusion]: Collect the domain restrictions | (x^2 - 1)/(x - 1) = 0 -> 
   guard: Neq(x+Neg(1),0) [Neq(x,1)]
 step 1 [Transform]: Clear the denominators | (x^2 - 1)/(x - 1) = 0 -> x^2 - 1 = 0
   text: Clear the denominators
-step 2 [Conclusion]: Clear the denominators of the rational equation | x^2 - 1 = 0 -> x^2 - 1 = 0
-  text: Clear the denominators of the rational equation
+step 2 [Conclusion]: Solve the reduced equation to find candidate roots | x^2 - 1 = 0 -> x^2 - 1 = 0
+  text: Solve the reduced equation to find candidate roots
   summary: Eq(x^2+Neg(1),0)
   subproof: Eq(x^2+Neg(1),0) | Factoring | Neg(1), 1
     step 0 [Transform]: Factor the quadratic into linear factors | x^2 - 1 = 0 -> (x - 1)(x + 1) = 0
@@ -31,8 +31,8 @@ step 2 [Conclusion]: Clear the denominators of the rational equation | x^2 - 1 =
       step 0 [Conclusion]: Solve the linear equation: root is Neg(1) | x + 1 = 0 -> x = -1
         text: Solve the linear equation: root is -1
         summary: Neg(1)
-step 3 [Conclusion]: Clear the denominators of the rational equation | x^2 - 1 = 0 -> x^2 - 1 = 0
-  text: Clear the denominators of the rational equation
+step 3 [Conclusion]: Check the candidates in the original equation | x^2 - 1 = 0 -> x^2 - 1 = 0
+  text: Check the candidates in the original equation
   summary: Neg(1)
   check: Neg(1) -> Valid [lhs=0 / rhs=0]
   check: 1 -> DomainViolation [violated=Neq(x+Neg(1),0)]

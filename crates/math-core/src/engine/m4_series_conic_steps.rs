@@ -48,7 +48,9 @@ pub(crate) fn test_quotient(
             Expr::pow(comparison?.clone(), Expr::int(-1)),
         ]),
         SeriesTestKind::AlternatingLeibniz => alternating_base(body, var)?,
-        SeriesTestKind::DirectFinite | SeriesTestKind::Telescoping => return None,
+        SeriesTestKind::IntegralTest
+        | SeriesTestKind::DirectFinite
+        | SeriesTestKind::Telescoping => return None,
     };
     Some(candidate)
 }

@@ -12,11 +12,13 @@ use super::trig_equiv_ext::bounded;
 /// Normalizes a sum of exponential arguments (e.g. `x + x -> 2*x`, `sin(x) - sin(x) -> 0`).
 pub(super) fn normalize_exp_sum(exponents: Vec<Expr>) -> Expr {
     let sum = add_expr(exponents);
-    if !super::trig_equiv_norm::poly_within_term_budget(&sum, 64) {
-        return sum;
-    }
-    if let Ok(Some(poly)) = MultiPoly::from_expr(&sum) {
+    if super::trig_equiv_norm::poly_within_term_budget(&sum, 64)
+        && let Ok(Some(poly)) = MultiPoly::from_expr(&sum)
+    {
         return poly.to_expr();
+    }
+    if sum.depth() > 32 || sum.node_count() > 512 {
+        return sum;
     }
     let mut atom_table = BTreeMap::new();
     if let Some(abstracted) = abstract_non_poly(&sum, &mut atom_table)

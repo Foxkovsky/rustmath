@@ -231,7 +231,9 @@ internal object ProtocolHeadSerializer {
             val call = "${head.name}(${argParts.joinToString(",")})"
             return applyHeadSupIfPresent(call, supRow, boundVars, odeFuncs)
         }
-        val call = "${head.name}({$argWire})"
+        val call = if (head.name in AstCallBuilders.FUNCTION_SYMBOLS) {
+            "function({${head.name}},{$argWire})"
+        } else "${head.name}({$argWire})"
         return applyHeadSupIfPresent(call, supRow, boundVars, odeFuncs)
     }
 

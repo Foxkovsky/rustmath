@@ -53,7 +53,9 @@ pub(super) fn write_mul(f: &mut fmt::Formatter<'_>, items: &[Expr]) -> fmt::Resu
 }
 
 pub(super) fn write_pow(f: &mut fmt::Formatter<'_>, base: &Expr, exponent: &Expr) -> fmt::Result {
-    if let Some(value) = negative_exponent(exponent) {
+    if let Some(value) = negative_exponent(exponent)
+        && !base.is_matrix_valued()
+    {
         f.write_str("1/")?;
         return write_denominator_factor(f, base, &value.abs());
     }

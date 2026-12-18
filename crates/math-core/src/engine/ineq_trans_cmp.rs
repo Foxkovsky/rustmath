@@ -16,6 +16,24 @@ use super::kernels::KernelOutcome;
 use super::poly_extract::rat_expr;
 use super::transcendental_eq::is_valid_base;
 
+/// Keep the same-base rewrite and sign chart when one power is a constant bound.
+pub(super) fn constant_power_bound(left: &Expr, right: &Expr) -> bool {
+    let (constant, power) = if left.free_symbols().is_empty() {
+        (left, right)
+    } else if right.free_symbols().is_empty() {
+        (right, left)
+    } else {
+        return false;
+    };
+    let Expr::Pow(base, _) = power else {
+        return false;
+    };
+    let value = |e| QuadSurd::try_from_expr(&canon(e).ok()?).ok().flatten();
+    value(constant)
+        .zip(value(base))
+        .is_some_and(|(target, radix)| super::ineq_trans::exact_log(&target, &radix).is_some())
+}
+
 /// Returns `(p, q)` such that `left = g^p` and `right = g^q` for a real base `g > 1`.
 pub(super) fn common_gt_one_exponents(left: &Expr, right: &Expr) -> Option<(i64, i64)> {
     if matches!(left, Expr::Const(MathConst::E)) && matches!(right, Expr::Const(MathConst::E)) {
@@ -106,7 +124,35 @@ pub(super) fn exp_power_bases(
     let critical = sorted_roots(roots_of(&diff)?)?;
     let check = |point: &QuadSurd| Ok(holds(op, diff.eval_surd(point)?.sign_real()?));
     let intervals = intervals_from_checks(&critical, check, check)?;
-    finish(current, var, intervals, Vec::new())
+    let mut result = finish(current, var, intervals, Vec::new())?;
+    if let Some(out) = &mut result {
+        let sign = |x: &QuadSurd| Some(Some(diff.eval_surd(x).ok()?.sign_real().ok()?));
+        out.step.detail = super::ineq_chart::display(&critical, sign, var, op);
+    }
+    Ok(result)
+}
+
+pub(super) fn positive_power(
+    current: &Expr,
+    problem: &Expr,
+    var: &SymbolId,
+    op: RelOp,
+) -> Result<Option<KernelOutcome>, Unsupported> {
+    let intervals = if matches!(op, RelOp::Gt | RelOp::Ge | RelOp::Neq) {
+        vec![crate::ast::Interval::all_reals()]
+    } else {
+        Vec::new()
+    };
+    let mut result = finish(current, var, intervals, Vec::new())?;
+    if let (Some(out), Expr::Rel(original, left, _)) = (&mut result, problem) {
+        let sign = if left.free_symbols().contains(var) {
+            Ordering::Greater
+        } else {
+            Ordering::Less
+        };
+        out.step.detail = super::ineq_chart::display(&[], |_| Some(Some(sign)), var, *original);
+    }
+    Ok(result)
 }
 
 /// Solves `log_b(A) op log_b(B)` with matching valid base `b`.

@@ -39,6 +39,7 @@ pub fn func_name_m3(kind: FuncKind) -> &'static str {
         F::Asech => "asech",
         F::Acsch => "acsch",
         F::Sign => "sign",
+        F::Taylor => "taylor",
         _ => "unknown",
     }
 }
@@ -267,11 +268,14 @@ pub fn unsupported_text(error: &Unsupported) -> String {
 pub fn obligation_name_m3(obligation: &Obligation) -> Option<&'static str> {
     Some(match obligation {
         Obligation::TrigIdentity => "trig_identity",
+        Obligation::TrigEquationProof => "trig_equation_proof",
+        Obligation::TrigInequalityProof => "trig_inequality_proof",
         Obligation::DerivStep => "deriv_step",
         Obligation::IntegralStep { .. } => "integral_step",
         Obligation::AntiderivativeBackSubst { .. } => "antiderivative_back_subst",
         Obligation::LimitStep { .. } => "limit_step",
         Obligation::FtcEvalBar => "ftc_eval_bar",
+        Obligation::TaylorCheck => "taylor_check",
         _ => return None,
     })
 }

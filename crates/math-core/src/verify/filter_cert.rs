@@ -69,6 +69,17 @@ pub(crate) fn completeness_failure(
         let Ok(count) = sturm::real_root_count(&numer) else {
             return Some(VerifyFailure::VietaMismatch);
         };
+        if domain_check::has_no_domain_guards(ctx.active_domain, ctx.original_problem)
+            && roots
+                .iter()
+                .any(|r| super::root_check::radical_zero(ctx, var, &r.expr))
+            && (roots.len() != count
+                || roots
+                    .iter()
+                    .any(|r| super::root_check::valid_multiplicity(&numer, r) != Some(true)))
+        {
+            return Some(VerifyFailure::VietaMismatch);
+        }
         let matched = distinct_root_count(
             ctx,
             var,
@@ -337,6 +348,13 @@ fn distinct_root_count<'a>(
     numer: &UniPoly,
     candidates: impl Iterator<Item = &'a Expr>,
 ) -> usize {
+    let candidates: Vec<_> = candidates.collect();
+    if candidates
+        .iter()
+        .any(|e| super::root_check::radical_remainder(numer, e).is_some())
+    {
+        return isolated_count(numer, &candidates);
+    }
     let mut numeric: Vec<QuadSurd> = Vec::new();
     let mut symbolic: Vec<&Expr> = Vec::new();
     for candidate in candidates {
@@ -361,4 +379,23 @@ fn distinct_root_count<'a>(
         }
     }
     numeric.len() + symbolic.len()
+}
+
+// Count a higher radical only after certifying a disjoint isolating interval.
+fn isolated_count(numer: &UniPoly, candidates: &[&Expr]) -> usize {
+    let mut seen = Vec::new();
+    for candidate in candidates {
+        if !exact_eval::constant_expr_value(candidate)
+            .is_some_and(|v| numer.eval_surd(&v).is_ok_and(|r| r.is_zero()))
+            && super::root_check::radical_remainder(numer, candidate) != Some(true)
+        {
+            continue;
+        }
+        if let Some((lo, hi)) = super::rat_interval::rat_interval(candidate, 0)
+            && seen.iter().all(|(a, b)| &lo > b || &hi < a)
+        {
+            seen.push((lo, hi));
+        }
+    }
+    seen.len()
 }

@@ -47,6 +47,16 @@ pub enum LimitStepKind {
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum OdeStepKind {
+    /// Reduce to a differential depending on a substitution.
+    Reduction,
+    /// Evaluate the equation at a prescribed initial point.
+    InitialPoint,
+    /// Form the characteristic polynomial of a two-component system.
+    SystemCharacteristic,
+    /// Check the roots and an eigenbasis or Jordan chain.
+    SystemModes,
+    /// Construct the full general solution before imposing initial conditions.
+    SystemGeneral,
     /// Scale both sides by an optional nonzero factor.
     Algebraic {
         /// Scaling factor, `None` for an unscaled rewrite.
@@ -85,6 +95,11 @@ impl OdeStepKind {
     #[must_use]
     pub fn as_str(&self) -> &'static str {
         match self {
+            Self::SystemCharacteristic => "system_characteristic",
+            Self::SystemModes => "system_modes",
+            Self::SystemGeneral => "system_general",
+            Self::Reduction => "reduction",
+            Self::InitialPoint => "initial_point",
             Self::Algebraic { .. } => "algebraic",
             Self::IntegratingFactor { .. } => "integrating_factor",
             Self::Separate { .. } => "separate",

@@ -98,6 +98,23 @@ fn decomp_method(expr: &Expr) -> Option<MethodId> {
 
 /// Routes matrix and vector inputs to their methods.
 pub(crate) fn classify(input: &Expr, opts: &Opts) -> Option<Result<Classification, Unsupported>> {
+    if matches!(input, Expr::Rel(crate::ast::RelOp::Eq, _, _))
+        && contains_matrix(input)
+        && !contains_det(input)
+        && opts
+            .method()
+            .is_none_or(|method| method == MethodId::MatrixArith)
+    {
+        if let Some(error) = super::classify_m4::m4_conflict(opts) {
+            return Some(Err(error));
+        }
+        if opts.allow_complex() || super::complex::contains_complex(input) {
+            return Some(Err(Unsupported::OutOfScope("complex_matrix_equation")));
+        }
+        let mut plan = classification(input, MethodId::MatrixArith);
+        plan.target_vars.push(crate::ast::SymbolId::new("X"));
+        return Some(Ok(plan));
+    }
     if let Some(method) = opts.method() {
         if !super::classify_m4::is_matrix_method(method) {
             return None;
@@ -139,7 +156,7 @@ fn reduce(
 ) -> Result<Option<KernelOutcome>, Unsupported> {
     match method {
         MethodId::MatrixArith => arith_kernel(problem, current),
-        MethodId::MatrixDet => det_kernel(problem, current),
+        MethodId::MatrixDet => det_kernel(problem, current, allow_complex),
         MethodId::MatrixInverse => inverse_kernel(problem, current, allow_complex),
         MethodId::MatrixRank => rank_kernel(problem, current),
         MethodId::MatrixLu => super::m4_matrix_decomp::lu_kernel(problem),
@@ -158,7 +175,7 @@ pub(crate) fn named_kernel(
 ) -> Option<Result<Option<KernelOutcome>, Unsupported>> {
     Some(match name {
         "matrix_arith_eval" => arith_kernel(problem, current),
-        "matrix_det_eval" => det_kernel(problem, current),
+        "matrix_det_eval" => det_kernel(problem, current, allow_complex),
         "matrix_inverse_eval" => inverse_kernel(problem, current, allow_complex),
         "matrix_rank_eval" => rank_kernel(problem, current),
         "matrix_eigen_eval" => super::matrix_eigen::kernel(problem, current, allow_complex),
@@ -239,6 +256,16 @@ pub(crate) fn arith_kernel(
     problem: &Expr,
     current: &Expr,
 ) -> Result<Option<KernelOutcome>, Unsupported> {
+    if matches!(problem, Expr::Rel(crate::ast::RelOp::Eq, _, _)) {
+        return super::matrix_eq::solve(problem);
+    }
+    if let Expr::Pow(base, exp) = problem
+        && let Some(power) = integer_constant(exp)
+        && (2..=i64::from(MAX_MATRIX_POWER)).contains(&power)
+        && matches!(base.as_ref(), Expr::Matrix(_))
+    {
+        return super::matrix_symbolic::power(base, power);
+    }
     let matrix = operand(problem, current)?;
     let after = matrix_expr(&matrix)?;
     let steps = super::m4_matrix_steps::arith_steps(current, &after)?;
@@ -252,14 +279,13 @@ pub(crate) fn arith_kernel(
 pub(crate) fn det_kernel(
     problem: &Expr,
     current: &Expr,
+    allow_complex: bool,
 ) -> Result<Option<KernelOutcome>, Unsupported> {
     let matrix = det_operand(problem, current)?;
-    let after = super::steps_m4_alg::determinant_value(&matrix)?;
-    let steps = super::m4_matrix_steps::det_steps(&matrix, &after)?;
-    Ok(super::m4_matrix_steps::assemble(
-        steps,
-        Some(Answer::Expr(after)),
-    ))
+    super::matrix_symbolic::determinant(
+        &matrix,
+        allow_complex || super::complex::contains_complex(problem),
+    )
 }
 
 /// Computes an exact inverse or rejects a singular matrix.
@@ -269,6 +295,14 @@ pub(crate) fn inverse_kernel(
     allow_complex: bool,
 ) -> Result<Option<KernelOutcome>, Unsupported> {
     let matrix = inverse_operand(problem, current)?;
+    if let Expr::Pow(_, exp) = problem
+        && integer_constant(exp) != Some(-1)
+    {
+        return Err(Unsupported::OutOfScope("matrix_inverse_exponent"));
+    }
+    if let Some(outcome) = super::matrix_symbolic::inverse(&matrix)? {
+        return Ok(Some(outcome));
+    }
     let inverse = matrix_ops::inverse_in(&matrix, allow_complex)?;
     let after = matrix_expr(&inverse)?;
     let steps = super::m4_matrix_steps::inverse_steps(&matrix, &inverse)?;

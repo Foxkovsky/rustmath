@@ -9,5 +9,5 @@ domain: ℝ
 status: Symbolically proved
 step 0 [Transform]: Evaluate trigonometric values | sin(pi/8)^2 - cos(pi/8)^2 -> -cos((1/4)*pi)
   text: Evaluate trigonometric values
-step 1 [Transform]: Evaluate trigonometric values | -cos((1/4)*pi) -> -1/2*sqrt(2)
-  text: Evaluate trigonometric values
+step 1 [Transform]: Evaluate trigonometric values · Neg(cos(pi/4)) | -cos((1/4)*pi) -> -1/2*sqrt(2)
+  text: Evaluate trigonometric values · -cos((1/4)*pi)

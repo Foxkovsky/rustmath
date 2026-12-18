@@ -250,12 +250,7 @@ fn complex_sections(form: &ComplexForm, locale: Locale) -> Vec<PropertySection> 
 
 fn series_sections(value: &SeriesConvergence, locale: Locale) -> Vec<PropertySection> {
     let mut rows = vec![
-        row_text(
-            "Verdict",
-            "Результат",
-            verdict_text(value.verdict, locale),
-            locale,
-        ),
+        row_text("Verdict", "Результат", verdict_text(value, locale), locale),
         row_text(
             "Test",
             "Признак",

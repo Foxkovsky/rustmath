@@ -1,0 +1,260 @@
+//! Reconstruct necessary equations from the original terms and certify each
+//! preimage. Never use a claimed list of candidates to establish coverage.
+use super::{domain_check, interval_scan, obligations::VerificationContext};
+use crate::ast::{
+    Answer, BaseSet, Completeness, Expr, RelOp, Step, StepDetail, SubProofRole, SymbolId,
+    VerifyFailure,
+};
+use crate::canon::surd::QuadSurd as Q;
+use crate::num::Rat;
+use crate::poly::unipoly::{
+    UniPoly as P,
+    coordinate::{self, Shape as S},
+};
+use std::collections::BTreeSet;
+
+struct Certificate {
+    shape: S,
+    poly: P,
+    atom: Expr,
+}
+fn reduction(s: &S, x: &SymbolId) -> Option<(P, Expr)> {
+    let p = match s {
+        S::Triple(a, b, c) => {
+            // Symmetric form of the twice-squared equation.
+            let sum = a.checked_add(b).ok()?.checked_add(c).ok()?;
+            let mut norm = sum.checked_mul(&sum).ok()?;
+            for (p, q) in [(a, b), (a, c), (b, c)] {
+                norm = norm
+                    .checked_sub(
+                        &p.checked_mul(q)
+                            .ok()?
+                            .checked_scale(&Rat::from_i64(4))
+                            .ok()?,
+                    )
+                    .ok()?;
+            }
+            norm
+        }
+        S::Odd(p, n, a, c) => {
+            let constant = c
+                .checked_pow(*n)
+                .ok()?
+                .checked_div(&a.checked_pow(*n).ok()?)
+                .ok()?;
+            p.checked_add(&P::constant(constant)).ok()?
+        }
+        S::Variable(p, k, d) => {
+            let m = k.checked_sub(&Rat::one()).ok()?;
+            p.checked_mul(p)
+                .ok()?
+                .checked_sub(&d.checked_scale(&m).ok()?.checked_scale(&m).ok()?)
+                .ok()?
+        }
+        S::Reciprocal { atom, a, b, c, .. } => {
+            if b.is_zero() {
+                return None;
+            }
+            return Some((
+                P::from_coeffs(vec![b.clone(), c.clone(), a.clone()]).ok()?,
+                atom.clone(),
+            ));
+        }
+        S::Offset { atom, p, q, u, c } => {
+            let (shift, remainder) = p.checked_sub(u).ok()?.checked_div_rem(q).ok()?;
+            if !remainder.is_zero() || shift.degree().is_some_and(|d| d > 0) {
+                return None;
+            }
+            return Some((
+                P::from_coeffs(vec![
+                    c.neg_val().checked_sub(&shift.coeff(0)).ok()?,
+                    Rat::one(),
+                    Rat::one(),
+                ])
+                .ok()?,
+                atom.clone(),
+            ));
+        }
+        S::Log {
+            polynomial, atom, ..
+        } => return Some((polynomial.clone(), atom.clone())),
+    };
+    Some((p, Expr::Symbol(x.clone())))
+}
+
+fn certificate(ctx: &VerificationContext<'_>, e: &Expr) -> Option<Certificate> {
+    let x = ctx.target_var?;
+    let shape = coordinate::parse(ctx.original_problem, x)?;
+    let (poly, atom) = reduction(&shape, x)?;
+    if !(1..=2).contains(&poly.degree()?) {
+        return None;
+    }
+    let lhs = domain_check::substitute_expr(&poly.to_expr(x), x, &atom);
+    if *e != Expr::rel(RelOp::Eq, lhs, Expr::int(0)) {
+        return None;
+    }
+    Some(Certificate { shape, poly, atom })
+}
+
+fn domain(ctx: &VerificationContext<'_>, e: &Expr) -> bool {
+    domain_check::intrinsic_only(ctx.active_domain, ctx.original_problem)
+        && domain_check::check_domain(ctx.active_domain, ctx.original_problem, e).is_ok()
+}
+pub(super) fn implication(ctx: &VerificationContext<'_>, step: &Step) -> Option<bool> {
+    let _ = certificate(ctx, &step.after)?;
+    Some(
+        domain(ctx, &step.after)
+            && super::chain_equiv::is_no_op(ctx.original_problem, &step.before),
+    )
+}
+
+pub(super) fn proof(ctx: &VerificationContext<'_>, step: &Step) -> Option<bool> {
+    let Some(StepDetail::SubProof(p)) = &step.detail else {
+        return None;
+    };
+    let c = certificate(ctx, &step.after)?;
+    let [t] = p.target_vars.as_slice() else {
+        return Some(false);
+    };
+    Some(
+        p.role == SubProofRole::ReducedEquation
+            && ctx.active_domain.base_set == BaseSet::Real
+            && p.problem == Expr::rel(RelOp::Eq, c.poly.to_expr(t), Expr::int(0))
+            && domain_check::intrinsic_only(&p.domain, &p.problem)
+            && matches!(
+                p.answer,
+                Answer::RootSet {
+                    completeness: Completeness::Complete,
+                    ..
+                }
+            )
+            && step.args == [Expr::Symbol(t.clone())]
+            && (c.atom == Expr::Symbol(t.clone())
+                || (ctx.prior_bindings.get(t) == Some(&c.atom)
+                    && !c.atom.free_symbols().contains(t))),
+    )
+}
+fn direct(s: &S, x: &Q) -> Option<bool> {
+    let at = |p: &P| p.eval_surd(x).ok();
+    match s {
+        S::Odd(p, n, a, c) => {
+            let t = Q::from_rat(&c.neg_val().checked_div(a).ok()?);
+            Some(at(p)? == t.checked_pow(*n as u32).ok()?)
+        }
+        S::Triple(a, b, c) => {
+            let (u, v, w) = (at(a)?, at(b)?, at(c)?);
+            for q in [&u, &v, &w] {
+                if q.sign_real().ok()?.is_lt() {
+                    return Some(false);
+                }
+            }
+            let diff = w.checked_sub(&u).ok()?.checked_sub(&v).ok()?;
+            Some(
+                !diff.sign_real().ok()?.is_lt()
+                    && diff.checked_pow(2).ok()?
+                        == u.checked_mul(&v)
+                            .ok()?
+                            .checked_mul(&Q::from_rat(&Rat::from_i64(4)))
+                            .ok()?,
+            )
+        }
+        S::Variable(p, k, d) => {
+            let base = at(d)?;
+            if !base.sign_real().ok()?.is_gt() || base == Q::from_rat(&Rat::one()) {
+                return Some(false);
+            }
+            let m = Rat::one().checked_sub(k).ok()?;
+            if m.is_zero() {
+                return Some(at(p)?.is_zero());
+            }
+            let v = at(p)?.checked_div(&Q::from_rat(&m)).ok()?;
+            Some(v.sign_real().ok()?.is_gt() && v.checked_pow(2).ok()? == base)
+        }
+        _ => None,
+    }
+}
+
+fn inverse(p: &P, q: &P, n: u32, t: &Q) -> Option<Vec<(Expr, bool)>> {
+    let value = t.checked_pow(n).ok()?;
+    if !value.b().is_zero() {
+        return None;
+    }
+    let equation = q.checked_scale(value.a()).ok()?.checked_sub(p).ok()?;
+    let mut list = vec![];
+    for x in interval_scan::roots_of(&equation)? {
+        let d = q.eval_surd(&x).ok()?;
+        let valid = !d.is_zero()
+            && (n % 2 == 1 || !t.sign_real().ok()?.is_lt())
+            && p.eval_surd(&x).ok()?.checked_div(&d).ok()? == value;
+        list.push((x.to_expr(), valid))
+    }
+    Some(list)
+}
+fn log_preimage(p: &P, b: &Rat, t: &Q) -> Option<Expr> {
+    if p.degree()? != 1 || !b.is_positive() || b.is_one() {
+        return None;
+    }
+    if t.b().is_zero() && t.a().is_integer() {
+        let n = i32::try_from(t.a().numer().to_i64()?)
+            .ok()
+            .filter(|n| (-32..=32).contains(n))?;
+        let line = p.checked_sub(&P::constant(b.checked_pow(n).ok()?)).ok()?;
+        return Some(interval_scan::roots_of(&line)?.pop()?.to_expr());
+    }
+    if !p.coeff(0).is_zero() || !p.coeff(1).is_one() {
+        return None;
+    }
+    Some(Expr::pow(Q::from_rat(b).to_expr(), t.to_expr()))
+}
+fn sets(c: &Certificate) -> Option<(BTreeSet<Expr>, BTreeSet<Expr>)> {
+    let mut keep = BTreeSet::new();
+    let mut rejected = BTreeSet::new();
+    for t in interval_scan::roots_of(&c.poly)? {
+        if !c.poly.eval_surd(&t).ok()?.is_zero() {
+            return None;
+        }
+        let candidates = match &c.shape {
+            S::Reciprocal { p, q, n, .. } if !t.is_zero() => inverse(p, q, *n, &t)?,
+            S::Offset { p, q, .. } => inverse(p, q, 2, &t)?,
+            S::Log { base, argument, .. } => vec![(log_preimage(argument, base, &t)?, true)],
+            _ => vec![(t.to_expr(), direct(&c.shape, &t)?)],
+        };
+        for (x, valid) in candidates {
+            if valid {
+                keep.insert(x);
+            } else {
+                rejected.insert(x);
+            }
+        }
+    }
+    rejected.retain(|v| !keep.contains(v));
+    Some((keep, rejected))
+}
+pub(super) fn filter(
+    ctx: &VerificationContext<'_>,
+    step: &Step,
+    discarded: &[Expr],
+) -> Option<Option<VerifyFailure>> {
+    let cert = certificate(ctx, &step.before)?;
+    let failure = Some(VerifyFailure::NonZeroResidual);
+    let Some(Answer::RootSet {
+        roots,
+        completeness: Completeness::Complete,
+    }) = ctx.answer
+    else {
+        return Some(failure);
+    };
+    let Some((mut keep, mut reject)) = sets(&cert) else {
+        return Some(failure);
+    };
+    let valid = domain(ctx, &step.before)
+        && step.before == step.after
+        && !roots.is_empty()
+        && roots.len() == keep.len()
+        && discarded.len() == reject.len()
+        && roots
+            .iter()
+            .all(|r| r.multiplicity == 1 && keep.remove(&r.expr))
+        && discarded.iter().all(|v| reject.remove(v));
+    Some(if valid { None } else { failure })
+}

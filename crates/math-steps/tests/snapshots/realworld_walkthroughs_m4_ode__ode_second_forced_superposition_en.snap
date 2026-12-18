@@ -11,8 +11,8 @@ step 0 [Conclusion]: Form and solve the characteristic equation Eq(r^2+Neg(1),0)
   text: Form and solve the characteristic equation r^2 - 1 = 0
   summary: Eq(D,4), Eq(r_1,1), Eq(r_2,Neg(1))
   calc: D = 4+0^2 = 4
-  calc: r_1 = 0+2/2 = 1
-  calc: r_2 = 0+Neg(2)/2 = Neg(1)
+  calc: r_1 = 2+0/2 = 1
+  calc: r_2 = Neg(2)+0/2 = Neg(1)
 step 1 [Transform]: Solve the constant-coefficient equation | d^2/dx^2(y) - y = x^2 -> y = -x^2 + C1*e^x + C2*e^(-x) - 2
   text: Solve the constant-coefficient equation
   subproof: Eq(r^2+Neg(1),0) | Quadratic formula | Neg(1), 1
@@ -25,13 +25,13 @@ step 1 [Transform]: Solve the constant-coefficient equation | d^2/dx^2(y) - y = 
     step 1 [Conclusion]: Compute the discriminant | r^2 - 1 = 0 -> r^2 - 1 = 0
       text: Compute the discriminant
       summary: Gt(Eq(D,4),0) (2 roots in ℝ)
-  calc: D = b^2+Neg(4*a*c) = 4+0^2 = 0+4 = 4
+  calc: D = b^2+Neg(4*a*c) = 4+0^2 = 4+0 = 4
     step 2 [Conclusion]: Apply the quadratic formula for two real roots | r^2 - 1 = 0 -> r^2 - 1 = 0
       text: Apply the quadratic formula for two real roots
       summary: Neg(1), 1
   calc: D = 4
-  calc: r_1 = Neg(b)+sqrt(D)/2*a = sqrt(4)+Neg(0)/2 = 2+Neg(0)/2 = 0+2/2 = 2/2 = 1
-  calc: r_2 = Neg(b)+Neg(sqrt(D))/2*a = Neg(0)+Neg(sqrt(4))/2 = Neg(0)+Neg(2)/2 = 0+Neg(2)/2 = Neg(2/2) = Neg(1)
+  calc: r_1 = Neg(b)+sqrt(D)/2*a = sqrt(4)+Neg(0)/2 = 2+Neg(0)/2 = 2+0/2 = 2/2 = 1
+  calc: r_2 = Neg(b)+Neg(sqrt(D))/2*a = Neg(0)+Neg(sqrt(4))/2 = Neg(0)+Neg(2)/2 = Neg(2)+0/2 = Neg(2/2) = Neg(1)
 step 2 [Conclusion]: State the general solution | y = -x^2 + C1*e^x + C2*e^(-x) - 2 -> y = -x^2 + C1*e^x + C2*e^(-x) - 2
   text: State the general solution
   summary: General solution: Eq(y,Neg(x^2)+C1*e^x+C2*e^Neg(x)+Neg(2))

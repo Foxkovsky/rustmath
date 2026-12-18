@@ -406,7 +406,7 @@ fn factor_ratio(factor: &Expr, var: &SymbolId) -> Option<Expr> {
             if let Some(power) = series_conv::int_value(exponent) {
                 if let Expr::Func(crate::ast::FuncKind::Factorial, args) = base.as_ref()
                     && args.len() == 1
-                    && power.abs() <= 4
+                    && power.unsigned_abs() <= 4
                 {
                     let shift = linear_unit_shift(&args[0], var)?;
                     let step = Expr::add(vec![

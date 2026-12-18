@@ -257,6 +257,19 @@ pub(super) fn radius_and_interval(
         return Err(VerifyFailure::SeriesMismatch);
     }
     let series = series.ok_or(VerifyFailure::SeriesMismatch)?;
+    if ctx.active_domain.base_set != crate::ast::BaseSet::Real
+        || series.test != crate::ast::SeriesTestKind::RatioTest
+        || series.verdict != crate::ast::ConvergenceVerdict::ConvergesAbsolutely
+        || series.sum.is_some()
+    {
+        return Err(VerifyFailure::SeriesMismatch);
+    }
+    if step.detail.is_some() {
+        return super::series_analytic::proved(
+            ctx,
+            super::series_scaled::check(&parts, step, series) == Some(true),
+        );
+    }
     let radius = series.radius.clone().ok_or(VerifyFailure::SeriesMismatch)?;
     let (coefficient, x_var, center, scale) =
         extract_power_parts(&parts.body, &parts.var, &parts.lower)
@@ -278,9 +291,10 @@ pub(super) fn radius_and_interval(
     if !same(&expected, &radius) {
         return Err(VerifyFailure::SeriesMismatch);
     }
-    let Some(interval) = series.interval.as_ref() else {
-        return Ok(Confidence::Proved);
-    };
+    let interval = series
+        .interval
+        .as_ref()
+        .ok_or(VerifyFailure::SeriesMismatch)?;
     check_power_interval(interval, &center, &expected, &x_var, &parts)?;
     Ok(Confidence::Proved)
 }

@@ -59,12 +59,50 @@ pub(super) fn sum_parts(
     else {
         return None;
     };
+    if upper.is_pos_infinity() && undefined_term(body, var, int_value(lower)?) {
+        return None;
+    }
     Some(SumParts {
         body: body.as_ref().clone(),
         var: var.clone(),
         lower: lower.as_ref().clone(),
         upper: upper.as_ref().clone(),
     })
+}
+
+// Polynomial extraction treats u^0 as one, even at a zero of u.
+fn undefined_term(expr: &Expr, index: &SymbolId, lower: i64) -> bool {
+    if let Expr::Func(crate::ast::FuncKind::Factorial, args) = expr {
+        let [arg] = args.as_slice() else { return true };
+        let Ok(Some(poly)) = crate::poly::unipoly::UniPoly::from_expr(arg, index) else {
+            return true;
+        };
+        let slope = poly.coeff(1);
+        let start = crate::num::Rat::from_i64(lower);
+        if poly.coeffs().len() > 2
+            || slope.is_negative()
+            || !slope.is_integer()
+            || !poly.coeff(0).is_integer()
+            || !slope
+                .checked_mul(&start)
+                .and_then(|v| v.checked_add(&poly.coeff(0)))
+                .is_ok_and(|v| !v.is_negative())
+        {
+            return true;
+        }
+    }
+    if let Expr::Pow(base, exp) = expr
+        && int_value(exp) == Some(0)
+        && crate::poly::unipoly::UniPoly::from_expr(base, index)
+            .ok()
+            .flatten()
+            .is_none_or(|poly| {
+                super::series_classical_sums::poly_has_int_root_on(&poly, lower, None)
+            })
+    {
+        return true;
+    }
+    expr.any_child(|e| undefined_term(e, index, lower))
 }
 
 pub(super) struct SumParts {
@@ -181,9 +219,8 @@ pub(super) fn ratio(body: &Expr, var: &SymbolId) -> Expr {
 
 pub(super) fn inverse(expr: &Expr) -> Expr {
     if let Expr::Pow(base, exponent) = expr
-        && let Some(power) = int_value(exponent)
+        && let Some(negated) = int_value(exponent).and_then(i64::checked_neg)
     {
-        let negated = -power;
         if negated == 1 {
             return base.as_ref().clone();
         }

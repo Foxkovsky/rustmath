@@ -15,7 +15,13 @@ import org.rustmath.editor.model.rparenToken
  * into a 2D AST v2 [RowNode] tree with fluid parens and postfix scripts.
  */
 object TextToAstParser {
-    fun parse(input: String): RowNode {
+    fun parse(input: String): RowNode = try {
+        if (input.length > 65_536) RowNode() else parseInput(input)
+    } catch (_: PasteLimitExceeded) {
+        RowNode()
+    }
+
+    private fun parseInput(input: String): RowNode {
         val trimmed = input.trim()
         if (trimmed.isEmpty()) return RowNode()
         val isProtocol = trimmed.length >= 2 &&
@@ -24,7 +30,9 @@ object TextToAstParser {
             matchingClose(trimmed, 0, '{', '}') == trimmed.lastIndex
         val unwrapped = stripOuterBraces(trimmed)
         val normalized = if (isProtocol) unwrapped else SmartPasteNormalizer.normalizePlaintext(unwrapped)
-        return Parser(normalized, preserveInlineDivision = isProtocol).parseRow(stopChars = emptySet())
+        val row = Parser(normalized, preserveInlineDivision = isProtocol).parseRow(stopChars = emptySet())
+        val result = if (isProtocol) row else SmartPasteNormalizer.expandInequalityChain(row)
+        return if (SmartPasteNormalizer.withinBudget(result)) result else RowNode()
     }
 
     /**
@@ -87,10 +95,18 @@ object TextToAstParser {
     private class Parser(
         private val src: String,
         private val preserveInlineDivision: Boolean = false,
+        private var depth: Int = 0,
     ) {
         private var pos = 0
 
-        fun parseRow(stopChars: Set<Char>): RowNode {
+        private inline fun nested(block: () -> RowNode): RowNode {
+            if (++depth > 128) throw PasteLimitExceeded()
+            val result = block()
+            depth--
+            return result
+        }
+
+        fun parseRow(stopChars: Set<Char>): RowNode = nested {
             val raw = mutableListOf<MathNode>()
             while (pos < src.length) {
                 val hadSpaces = skipSpaces()
@@ -152,7 +168,7 @@ object TextToAstParser {
                         raw.add(postfixToken("!"))
                     }
 
-                    ch == '<' || ch == '>' || ch == '!' || ch == '=' -> raw.addAll(parseRelation())
+                    ch == '<' || ch == '>' || ch == '!' || ch == '=' -> raw.addAll(parseRelation(raw.isEmpty()))
                     ch == '≤' || ch == '≥' || ch == '≠' -> {
                         pos++
                         raw.add(MathNode.Token(TokenKind.RELATION, ch.toString()))
@@ -206,7 +222,7 @@ object TextToAstParser {
                     }
                 }
             }
-            return RowNode(raw.toList())
+            RowNode(raw.toList())
         }
 
         private fun parseBackslashCommand(): List<MathNode> {
@@ -276,35 +292,27 @@ object TextToAstParser {
             return out
         }
 
-        private fun parseRelation(): List<MathNode> {
+        private fun parseRelation(prefix: Boolean): List<MathNode> {
             val first = src[pos++]
-            if (pos < src.length && src[pos] == '=') {
+            val symbol = if (pos < src.length && src[pos] == '=') {
                 pos++
-                val sym = when (first) {
+                when (first) {
                     '<' -> "≤"
                     '>' -> "≥"
                     '!' -> "≠"
                     else -> "="
                 }
-                if (first == '=' && pos < src.length && src[pos] == '(') {
-                    return listOf(MathNode.Token(TokenKind.RELATION, "="))
-                }
+            } else first.toString()
+            val relation = MathNode.Token(TokenKind.RELATION, symbol)
+            // Only a prefix relation can own the following braced protocol arguments.
+            if (prefix) {
+                skipSpaces()
                 if (pos < src.length && src[pos] == '(' && peekIsBracedCall()) {
                     val args = parseCallArgs()
-                    if (args.size == 2) {
-                        return args[0].children + MathNode.Token(TokenKind.RELATION, sym) + args[1].children
-                    }
-                }
-                return listOf(MathNode.Token(TokenKind.RELATION, sym))
-            }
-            skipSpaces()
-            if (pos < src.length && src[pos] == '(' && peekIsBracedCall()) {
-                val args = parseCallArgs()
-                if (args.size == 2) {
-                    return args[0].children + MathNode.Token(TokenKind.RELATION, first.toString()) + args[1].children
+                    if (args.size == 2) return args[0].children + relation + args[1].children
                 }
             }
-            return listOf(MathNode.Token(TokenKind.RELATION, first.toString()))
+            return listOf(relation)
         }
 
         private fun peekIsBracedCall(): Boolean {
@@ -328,7 +336,7 @@ object TextToAstParser {
             // Handle `log_2(x)` / `log_a(x)` pasted with explicit underscore base.
             if (ident.startsWith("log_") && ident.length > 4) {
                 val baseRaw = ident.substring(4)
-                val baseRow = Parser(baseRaw, preserveInlineDivision).parseRow(emptySet())
+                val baseRow = Parser(baseRaw, preserveInlineDivision, depth).parseRow(emptySet())
                 val head = listOf(MathNode.FuncHead("log"), MathNode.Sub(baseRow))
                 return if (pos < src.length && src[pos] == '(') {
                     val args = parseCallArgs()
@@ -359,7 +367,7 @@ object TextToAstParser {
 
         private fun splitIdentifierTokens(ident: String): List<MathNode> =
             SmartPasteNormalizer.splitAlnumIdentifier(ident) { subRaw ->
-                Parser(subRaw, preserveInlineDivision).parseRow(emptySet())
+                Parser(subRaw, preserveInlineDivision, depth).parseRow(emptySet())
             }
 
         private fun parseCallArgs(): List<RowNode> {
@@ -384,22 +392,22 @@ object TextToAstParser {
             return args
         }
 
-        private fun parseExponentRow(): RowNode {
+        private fun parseExponentRow(): RowNode = nested {
             val primary = parsePrimaryAsRow()
             skipSpaces()
             if (pos < src.length && src[pos] == '^') {
                 pos++
                 val nested = parseExponentRow()
-                return RowNode(primary.children + MathNode.Sup(nested))
+                return@nested RowNode(primary.children + MathNode.Sup(nested))
             }
-            return primary
+            primary
         }
 
-        private fun parsePrimaryAsRow(): RowNode {
+        private fun parsePrimaryAsRow(): RowNode = nested {
             skipSpaces()
-            if (pos >= src.length) return RowNode()
+            if (pos >= src.length) return@nested RowNode()
             val ch = src[pos]
-            return when {
+            when {
                 ch == '(' -> {
                     pos++
                     val inner = parseRow(setOf(')'))

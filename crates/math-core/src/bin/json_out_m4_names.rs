@@ -13,6 +13,7 @@ pub(crate) fn verdict_name(verdict: ConvergenceVerdict) -> &'static str {
 
 pub(crate) fn matrix_check_name(kind: MatrixCheckKind) -> &'static str {
     match kind {
+        MatrixCheckKind::Equation => "equation",
         MatrixCheckKind::Arithmetic => "arithmetic",
         MatrixCheckKind::Determinant => "determinant",
         MatrixCheckKind::Inverse => "inverse",
@@ -47,6 +48,7 @@ pub(crate) fn series_test_name(test: SeriesTestKind) -> &'static str {
         SeriesTestKind::RootTest => "root_test",
         SeriesTestKind::AlternatingLeibniz => "alternating_leibniz",
         SeriesTestKind::LimitComparison => "limit_comparison",
+        SeriesTestKind::IntegralTest => "integral_test",
         _ => "unknown",
     }
 }

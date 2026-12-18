@@ -136,10 +136,10 @@ fn repeated_case(
             Expr::mul(vec![
                 envelope,
                 Expr::add(vec![
-                    Expr::mul(vec![ode::number(&m.neg_val()), c1]),
+                    Expr::mul(vec![ode::number(&m), c1]),
                     Expr::add(vec![
                         c2.clone(),
-                        Expr::mul(vec![Expr::int(-1), c2, ode::number(&m), t.clone()]),
+                        Expr::mul(vec![c2, ode::number(&m), t.clone()]),
                     ]),
                 ]),
             ]),

@@ -31,6 +31,11 @@ type StepResult = Result<Confidence, VerifyFailure>;
 pub(crate) fn check_deriv_step(ctx: &Ctx<'_>, step: &Step) -> StepResult {
     let base_set = ctx.active_domain.base_set;
     reject_unsatisfiable_const(&step.before, base_set)?;
+    if base_set == crate::ast::BaseSet::Complex
+        && super::calc_improper_asym::contains_abs_or_sign(&step.before, 0)
+    {
+        return Err(VerifyFailure::DerivativeMismatch);
+    }
     let before = lower_derivatives(&step.before, ctx)?;
     let after = lower_derivatives(&step.after, ctx)?;
     let mut required = BTreeSet::new();
@@ -51,6 +56,9 @@ pub(crate) fn check_integral_step(
     step: &Step,
     subst: Option<&IntegralSubst>,
 ) -> StepResult {
+    if let Some(result) = super::calc_verify_iterated::check(ctx, step) {
+        return result;
+    }
     reject_unsatisfiable_const(&step.before, ctx.active_domain.base_set)?;
     match subst {
         None => {
@@ -227,6 +235,9 @@ pub(crate) fn check_antiderivative_back_subst(
 
 /// Verifies the FTC evaluation-bar transition.
 pub(crate) fn check_ftc_eval_bar(ctx: &Ctx<'_>, step: &Step) -> StepResult {
+    if let Some(result) = super::calc_verify_iterated::check(ctx, step) {
+        return result;
+    }
     reject_unsatisfiable_const(&step.before, ctx.active_domain.base_set)?;
     match (&step.before, &step.after) {
         (Expr::Integral { .. }, Expr::EvalBar { .. }) => ftc_integral_to_bar(ctx, step),
@@ -326,6 +337,16 @@ fn check_integral_derivative(ctx: &Ctx<'_>, step: &Step) -> StepResult {
         .ok_or(VerifyFailure::AntiderivativeMismatch)?;
     let d_before = differentiate_integrals(&step.before, &var, ctx)?;
     let d_after = differentiate_integrals(&step.after, &var, ctx)?;
+    if matches!(
+        (&step.before, &step.after),
+        (
+            Expr::Integral { bounds: None, .. },
+            Expr::Integral { bounds: None, .. }
+        )
+    ) && step.before == *ctx.original_problem
+    {
+        domain_check::check_domain(ctx.active_domain, &d_before, &d_after)?;
+    }
     if check_equiv(ctx, &d_before, &d_after) {
         Ok(Confidence::Proved)
     } else {

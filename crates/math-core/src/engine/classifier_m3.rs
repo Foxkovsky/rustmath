@@ -78,6 +78,12 @@ pub(super) fn classify(input: &Expr, opts: &Opts) -> Result<Option<Classificatio
     if contains_calculus(input) {
         return Err(Unsupported::OutOfScope("calculus_pending_m3"));
     }
+    if opts
+        .system_vars()
+        .is_some_and(|vars| super::systems_param_cramer::trig_linear(input, vars))
+    {
+        return Ok(None);
+    }
     if contains_transcendental(input) {
         if let Some(classification) = super::m3_trig_eq::classify(input, opts)? {
             return Ok(Some(classification));
@@ -306,6 +312,18 @@ fn bounded_integral(
     opts: &Opts,
     area_mode: bool,
 ) -> Result<Option<Classification>, Unsupported> {
+    if !area_mode && let Some(var) = super::definite_iterated::variable_region(input) {
+        if opts.allow_complex() {
+            return Err(Unsupported::OutOfScope("iterated_real_region_required"));
+        }
+        // Keep the original bounds in the proof, including their domains.
+        return Ok(Some(Classification {
+            problem: input.clone(),
+            kind: ProblemKind::DefiniteIntegral { var: var.clone() },
+            target: Some(var),
+            target_vars: Vec::new(),
+        }));
+    }
     let reduced = super::definite::reduce_iterated(input, opts.target_var())?;
     let problem = reduced.as_ref().unwrap_or(input);
     let Expr::Integral {

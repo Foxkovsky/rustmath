@@ -349,7 +349,12 @@ fn bar_step(chain: &Chain<'_>, args: Vec<Expr>) -> KernelStep {
 }
 
 /// Compact verified proof that `F` is an antiderivative of the integrand.
-fn primitive_proof(body: &Expr, var: &SymbolId, primitive: &Expr, method: MethodId) -> SubProof {
+pub(super) fn primitive_proof(
+    body: &Expr,
+    var: &SymbolId,
+    primitive: &Expr,
+    method: MethodId,
+) -> SubProof {
     let problem = Expr::integral(body.clone(), Some(var.clone()), None);
     let step = Step::conclusion(
         RuleId::new(rules::for_method(method)),

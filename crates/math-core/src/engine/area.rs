@@ -2,7 +2,7 @@
 
 use crate::ast::{Expr, FuncKind, MathConst, SymbolId, Unsupported};
 use crate::canon::canon;
-use crate::canon::eval::rat_to_expr;
+use crate::canon::eval::{as_rat, rat_to_expr};
 use crate::canon::surd::QuadSurd;
 use crate::num::{Int, Rat};
 use crate::poly::factor;
@@ -53,6 +53,9 @@ fn rat_f64(value: &Rat) -> Option<f64> {
 
 /// Returns true when `value` lies strictly between `lower` and `upper`.
 pub(crate) fn strictly_inside(value: &Expr, lower: &Expr, upper: &Expr) -> bool {
+    if let (Some(v), Some(a), Some(b)) = (as_rat(value), as_rat(lower), as_rat(upper)) {
+        return (a < v && v < b) || (b < v && v < a);
+    }
     let (Some(value), Some(first), Some(second)) =
         (approximate(value), approximate(lower), approximate(upper))
     else {

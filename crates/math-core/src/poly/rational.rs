@@ -4,7 +4,7 @@
 //! explicit denominator is remembered as a non-vanishing guard, and the
 //! resulting fraction is reduced to a monic denominator.
 
-use crate::ast::{Expr, MAX_EXPR_NODES, SymbolId, Unsupported};
+use crate::ast::{Expr, FuncKind, MAX_EXPR_NODES, SymbolId, Unsupported};
 use crate::canon::eval::{as_int, to_unsupported};
 use crate::num::Rat;
 
@@ -128,6 +128,21 @@ fn collect(expr: &Expr, var: &SymbolId) -> Result<Option<Collected>, Unsupported
     match expr {
         Expr::Int(value) => constant(Rat::from_int(value.clone())),
         Expr::Rat(value) => constant(value.clone()),
+        // Sign charts read the original operands before the mixed-number step.
+        Expr::Func(FuncKind::Mixed, args) => {
+            let [Expr::Int(w), Expr::Int(n), Expr::Int(d)] = args.as_slice() else {
+                return Ok(None);
+            };
+            if w.is_negative() || n.is_negative() || !d.is_positive() {
+                return Ok(None);
+            }
+            let part = Rat::new(n.clone(), d.clone()).map_err(to_unsupported)?;
+            constant(
+                Rat::from_int(w.clone())
+                    .checked_add(&part)
+                    .map_err(to_unsupported)?,
+            )
+        }
         Expr::Symbol(name) if name == var => Ok(Some(Collected {
             numer: UniPoly::from_coeffs(vec![Rat::zero(), Rat::one()])?,
             denom: UniPoly::one(),

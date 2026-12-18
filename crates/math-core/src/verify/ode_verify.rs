@@ -30,6 +30,16 @@ fn ode(ctx: &VerificationContext<'_>, step: &Step, form: OdeForm) -> Check {
     let dependent = solution.dependent_var.clone();
     let independent = solution.independent_var.clone();
     let equation = effective_ode_equation(&raw_equation, &dependent, &independent)?;
+    if !variables_match(&equation, &dependent, &independent)
+        || dependent == independent
+        || ctx.active_domain.base_set != crate::ast::BaseSet::Real
+        || (form == OdeForm::Explicit && !conditions.is_empty())
+    {
+        return Err(VerifyFailure::OdeMismatch);
+    }
+    if equation_order(&equation, &dependent) == 1 {
+        super::ode_completeness::first_family(ctx.active_domain, &equation, solution, &conditions)?;
+    }
     let mut confidence = Confidence::Proved;
     match form {
         OdeForm::Explicit => {
@@ -44,7 +54,15 @@ fn ode(ctx: &VerificationContext<'_>, step: &Step, form: OdeForm) -> Check {
                 &independent,
             )?;
         }
-        OdeForm::Implicit => check_implicit(&equation, solution, &dependent, &independent)?,
+        OdeForm::Implicit => {
+            check_implicit(&equation, solution, &dependent, &independent)?;
+            if !conditions.is_empty()
+                && super::ode_step::reduction::implicit_ivp(&equation, solution, &conditions)
+                    != Some(true)
+            {
+                return Err(VerifyFailure::OdeIvpMismatch);
+            }
+        }
     }
     check_singular(&equation, solution, &dependent, &independent)?;
     check_completeness(&equation, solution, &dependent, &independent)?;
@@ -52,6 +70,18 @@ fn ode(ctx: &VerificationContext<'_>, step: &Step, form: OdeForm) -> Check {
         return Err(VerifyFailure::OdeMismatch);
     }
     Ok(confidence)
+}
+
+fn variables_match(e: &Expr, dep: &SymbolId, ind: &SymbolId) -> bool {
+    match e {
+        Expr::Deriv { body, var, order } => {
+            *order > 0
+                && var.as_ref().is_none_or(|v| v == ind)
+                && matches!(body.as_ref(),Expr::Symbol(y) if y==dep)
+        }
+        Expr::FuncCall { name, args, .. } => name == dep && args.is_empty(),
+        _ => !e.any_child(|child| !variables_match(child, dep, ind)),
+    }
 }
 
 fn problem_parts(problem: &Expr) -> Result<(Expr, Vec<Expr>), VerifyFailure> {
@@ -91,12 +121,16 @@ fn contains_integral(expr: &Expr) -> bool {
     matches!(expr, Expr::Integral { .. }) || expr.any_child(contains_integral)
 }
 
-fn relation_value(relation: &Expr, dependent: &SymbolId) -> Result<Expr, VerifyFailure> {
+fn relation_value(
+    relation: &Expr,
+    dependent: &SymbolId,
+    independent: &SymbolId,
+) -> Result<Expr, VerifyFailure> {
     match relation {
         Expr::Rel(RelOp::Eq, left, right) => {
-            if relation_side(left, dependent) {
+            if relation_side(left, dependent, independent) {
                 Ok(right.as_ref().clone())
-            } else if relation_side(right, dependent) {
+            } else if relation_side(right, dependent, independent) {
                 Ok(left.as_ref().clone())
             } else {
                 Err(VerifyFailure::OdeMismatch)
@@ -106,10 +140,14 @@ fn relation_value(relation: &Expr, dependent: &SymbolId) -> Result<Expr, VerifyF
     }
 }
 
-fn relation_side(side: &Expr, dependent: &SymbolId) -> bool {
+fn relation_side(side: &Expr, dependent: &SymbolId, independent: &SymbolId) -> bool {
     match side {
         Expr::Symbol(name) => name == dependent,
-        Expr::FuncCall { name, .. } => name == dependent,
+        Expr::FuncCall {
+            name,
+            order: 0,
+            args,
+        } => name == dependent && matches!(args.as_slice(), [Expr::Symbol(x)] if x == independent),
         _ => false,
     }
 }
@@ -121,7 +159,10 @@ fn check_explicit(
     dependent: &SymbolId,
     independent: &SymbolId,
 ) -> Result<Confidence, VerifyFailure> {
-    let value = relation_value(&solution.relation, dependent)?;
+    let value = relation_value(&solution.relation, dependent, independent)?;
+    if value.free_symbols().contains(dependent) {
+        return Err(VerifyFailure::OdeMismatch);
+    }
     let order = equation_order(equation, dependent);
     let mut values = vec![value.clone()];
     for _ in 0..order {
@@ -284,6 +325,9 @@ fn check_implicit(
     dependent: &SymbolId,
     independent: &SymbolId,
 ) -> Result<(), VerifyFailure> {
+    if !matches!(solution.relation, Expr::Rel(RelOp::Eq, ..)) {
+        return Err(VerifyFailure::OdeMismatch);
+    }
     let relation = relation_residual(&solution.relation);
     let df_dx =
         diff::differentiate(&relation, independent).map_err(|_| VerifyFailure::OdeMismatch)?;
@@ -293,7 +337,7 @@ fn check_implicit(
         return Err(VerifyFailure::OdeMismatch);
     }
     let derivative = Expr::mul(vec![Expr::int(-1), df_dx, Expr::pow(df_dy, Expr::int(-1))]);
-    let values = [Expr::Symbol(dependent.clone()), derivative, Expr::int(0)];
+    let values = [Expr::Symbol(dependent.clone()), derivative];
     let residual = substitute_ode(&relation_residual(equation), dependent, &values)
         .ok_or(VerifyFailure::OdeMismatch)?;
     if trig_equiv::equivalent_with_roots(&residual, &Expr::int(0), equation) {

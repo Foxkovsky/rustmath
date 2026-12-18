@@ -166,6 +166,10 @@ fn interval_pow_expr(base: &Expr, exp: &Expr, depth: usize) -> Option<(Rat, Rat)
 
 fn interval_func(kind: FuncKind, args: &[Expr], depth: usize) -> Option<(Rat, Rat)> {
     match (kind, args) {
+        (FuncKind::Root, [degree, radicand]) => nth_root_interval(degree, radicand, depth),
+        (FuncKind::Sin | FuncKind::Cos | FuncKind::Tan | FuncKind::Cot, [angle]) => {
+            circular_bounds(kind, angle)
+        }
         (FuncKind::Sqrt, [arg]) => {
             let (lo, hi) = rat_interval(arg, depth)?;
             interval_sqrt(&lo, &hi)
@@ -280,7 +284,7 @@ fn interval_real_pow(b_lo: &Rat, b_hi: &Rat, e_lo: &Rat, e_hi: &Rat) -> Option<(
             .checked_div_euclid(&e_hi.denom())
             .ok()?
             .to_i64()?
-            + 1;
+            .checked_add(1)?;
         if (0..=16).contains(&hi_exp) {
             return Some((
                 Rat::one(),
@@ -316,5 +320,106 @@ fn interval_pow(lo: &Rat, hi: &Rat, n: i32) -> Option<(Rat, Rat)> {
         Some((a, b))
     } else {
         Some((b, a))
+    }
+}
+
+// Monotone bisection gives outward rational bounds even for irrational roots.
+fn nth_root_interval(degree: &Expr, radicand: &Expr, depth: usize) -> Option<(Rat, Rat)> {
+    let n = i32::try_from(exact_eval::as_int(degree)?.to_i64()?).ok()?;
+    if !(2..=16).contains(&n) {
+        return None;
+    }
+    let (a, b) = rat_interval(radicand, depth)?;
+    if a.is_negative() && n % 2 == 0 {
+        return None;
+    }
+    let bracket = |x: Rat| -> Option<(Rat, Rat)> {
+        let v = x.abs();
+        let mut lo = Rat::zero();
+        let mut hi = v.clone().max(Rat::one());
+        for _ in 0..32 {
+            let mid = lo
+                .checked_add(&hi)
+                .ok()?
+                .checked_div(&Rat::from_i64(2))
+                .ok()?;
+            if mid.checked_pow(n).ok()? <= v {
+                lo = mid;
+            } else {
+                hi = mid;
+            }
+        }
+        Some(if x.is_negative() {
+            (hi.neg_val(), lo.neg_val())
+        } else {
+            (lo, hi)
+        })
+    };
+    Some((bracket(a)?.0, bracket(b)?.1))
+}
+
+// On [0, pi/2], sin(t) lies above its chord and 1-sin(t) = 2 sin²((pi/2-t)/2).
+fn circular_bounds(kind: FuncKind, angle: &Expr) -> Option<(Rat, Rat)> {
+    let r = super::trig_equiv_angles::pi_multiple(angle)?;
+    let two = Rat::from_i64(2);
+    let half = Rat::one().checked_div(&two).ok()?;
+    let sin = |v: &Rat| -> Option<(Rat, Rat)> {
+        let period = v.denom().checked_mul(&Int::from_i64(2)).ok()?;
+        let rem = Rat::new(
+            v.numer().checked_rem_euclid(&period).ok()?,
+            v.denom().clone(),
+        )
+        .ok()?;
+        let neg = rem >= Rat::one();
+        let q = if neg {
+            rem.checked_sub(&Rat::one()).ok()?
+        } else {
+            rem
+        };
+        let u = q.clone().min(Rat::one().checked_sub(&q).ok()?);
+        let lo = u.checked_mul(&two).ok()?;
+        let hi = Rat::one()
+            .checked_sub(
+                &two.checked_mul(&half.checked_sub(&u).ok()?.checked_pow(2).ok()?)
+                    .ok()?,
+            )
+            .ok()?;
+        Some(if neg {
+            (hi.neg_val(), lo.neg_val())
+        } else {
+            (lo, hi)
+        })
+    };
+    let s = sin(&r)?;
+    let c = sin(&r.checked_add(&half).ok()?)?;
+    let ((a, b), (u, v)) = match kind {
+        FuncKind::Sin => return Some(s),
+        FuncKind::Cos => return Some(c),
+        FuncKind::Tan => (s, c),
+        FuncKind::Cot => (c, s),
+        _ => return None,
+    };
+    if !u.is_positive() && !v.is_negative() {
+        return None;
+    }
+    let quotients = [
+        a.checked_div(&u).ok()?,
+        a.checked_div(&v).ok()?,
+        b.checked_div(&u).ok()?,
+        b.checked_div(&v).ok()?,
+    ];
+    Some((
+        quotients.iter().min()?.clone(),
+        quotients.iter().max()?.clone(),
+    ))
+}
+
+#[cfg(test)]
+mod budget_tests {
+    use super::*;
+    #[test]
+    fn excessive_upper_exponents_are_not_certificates() {
+        let power = Expr::pow(Expr::int(2), Expr::int(i64::MAX));
+        assert!(rat_interval(&power, 0).is_none());
     }
 }

@@ -22,8 +22,8 @@ step 2 [Transform]: Raise both sides to a power | sqrt(2x - 1) = -sqrt(3)*sqrt(x
     text: Expand the polynomial
   step 2 [Transform]: Move all terms to the left side | x^2 - 160x + 6400 = 648x - 324 -> x^2 - 808x + 6724 = 0
     text: Move all terms to the left side
-step 3 [Conclusion]: Isolate the radical and square both sides | x^2 - 808x + 6724 = 0 -> x^2 - 808x + 6724 = 0
-  text: Isolate the radical and square both sides
+step 3 [Conclusion]: Solve the reduced equation to find candidate roots | x^2 - 808x + 6724 = 0 -> x^2 - 808x + 6724 = 0
+  text: Solve the reduced equation to find candidate roots
   summary: Eq(x^2+Neg(808*x)+6724,0)
   subproof: Eq(x^2+Neg(808*x)+6724,0) | Quadratic formula | 404+Neg(18*sqrt(483)), 404+18*sqrt(483)
     step 0 [Conclusion]: Identify the coefficients a, b and c | x^2 - 808x + 6724 = 0 -> x^2 - 808x + 6724 = 0

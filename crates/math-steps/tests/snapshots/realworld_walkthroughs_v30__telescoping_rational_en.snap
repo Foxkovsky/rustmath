@@ -11,6 +11,6 @@ step 0 [Transform]: Split the fraction into a telescoping difference | sum(1/(n^
   text: Split the fraction into a telescoping difference
 step 1 [Transform]: Cancel the intermediate terms of the telescoping sum | sum(1/n - 1/(n + 1), n, 1, 1000) -> 1 - 1/1001
   text: Cancel the intermediate terms of the telescoping sum
-step 2 [Conclusion]: Evaluate the finite sum in closed form | 1 - 1/1001 -> 1000/1001
-  text: Evaluate the finite sum in closed form
+step 2 [Conclusion]: Evaluate the resulting expression | 1 - 1/1001 -> 1000/1001
+  text: Evaluate the resulting expression
   summary: 1000/1001

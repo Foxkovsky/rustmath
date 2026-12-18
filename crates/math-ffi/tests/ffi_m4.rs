@@ -107,6 +107,35 @@ fn ffi_series_finite_convergence_radius() {
 }
 
 #[test]
+fn series_integral_test_and_endpoint_labels() {
+    for (locale, test, endpoint) in [
+        (
+            LocaleDto::En,
+            "integral test",
+            "conditionally at the left endpoint",
+        ),
+        (
+            LocaleDto::Ru,
+            "интегральный признак",
+            "на левом конце условно",
+        ),
+    ] {
+        let log = ffi_solve(&req(
+            r"{sigma_def({n},{2},{\infty},{frac({1},{n*(ln({n}))^2})})}",
+            locale,
+        ));
+        assert_ok(&log);
+        assert!(log.answer.contains(test));
+        let shifted = ffi_solve(&req(
+            r"{sigma_def({n},{1},{\infty},{frac({(x-2)^n},{n*3^n})})}",
+            locale,
+        ));
+        assert_ok(&shifted);
+        assert!(shifted.answer.contains(endpoint));
+    }
+}
+
+#[test]
 fn ffi_conic_mode_en_and_ru() {
     let mut r = req("{x^2+y^2-1=0}", LocaleDto::En);
     r.analysis_mode = Some("conic".to_owned());

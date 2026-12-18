@@ -426,3 +426,33 @@ fn zero() -> QuadSurd {
 fn one() -> QuadSurd {
     QuadSurd::from_rat(&Rat::one())
 }
+
+pub(super) fn no_solution_detail(
+    current: &Expr,
+    guards: &[crate::ast::Constraint],
+) -> Option<crate::ast::StepDetail> {
+    use crate::ast::{DomainGuardItem, StepDetail};
+    if !guards.is_empty() {
+        let rows = guards
+            .iter()
+            .map(|constraint| DomainGuardItem {
+                constraint: constraint.clone(),
+                simplified: vec![],
+            })
+            .collect();
+        return Some(StepDetail::DomainGuards(rows));
+    }
+    let expanded = canon_expand(&super::poly_extract::equation_residual(current)?).ok()?;
+    let (a, b, c, _) = sin_cos_poly(&expanded)?;
+    // The squared amplitude must be at least the squared target.
+    let square = |v: QuadSurd| Expr::pow(v.to_expr(), Expr::int(2));
+    let margin = Expr::add(vec![
+        square(a),
+        square(b),
+        Expr::mul(vec![Expr::int(-1), square(c)]),
+    ]);
+    let value = canon(&margin).ok()?;
+    Some(super::m4_complex_steps::calculation_chain(vec![
+        margin, value,
+    ]))
+}

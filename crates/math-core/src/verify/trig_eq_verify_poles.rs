@@ -165,7 +165,7 @@ fn signed_tan_cot(expr: &Expr) -> Option<(bool, FuncKind, &Expr, bool)> {
 }
 
 /// Extracts `(a, b)` from `a*var + b*pi` with rational `a, b`.
-fn linear_pi_arg(expr: &Expr, var: &SymbolId) -> Option<(Rat, Rat)> {
+pub(super) fn linear_pi_arg(expr: &Expr, var: &SymbolId) -> Option<(Rat, Rat)> {
     let mut terms = Vec::new();
     flatten_add(expr, &mut terms);
     let (mut a, mut b) = (Rat::zero(), Rat::zero());

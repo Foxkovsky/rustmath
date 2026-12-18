@@ -310,7 +310,7 @@ macro_rules! string_variants {
 }
 
 string_variants!(parse_matrix_kind, MatrixCheckKind, MatrixCheckKind::Arithmetic,
-    "determinant" => Determinant | "inverse" => Inverse | "rank" => Rank | "eigen" => Eigen
+    "equation" => Equation | "determinant" => Determinant | "inverse" => Inverse | "rank" => Rank | "eigen" => Eigen
     | "vector_dot" => VectorDot | "vector_cross" => VectorCross | "vector_norm" => VectorNorm);
 string_variants!(parse_decomp_kind, DecompKind, DecompKind::Lu,
     "qr" => Qr | "nullspace" => Nullspace | "colspace" => Colspace);

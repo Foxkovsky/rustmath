@@ -260,6 +260,31 @@ fn factorial_ratio_product(problem: &Expr) -> Result<Option<Expr>, Unsupported> 
     Ok(product(&values))
 }
 
+// Keep factorials inside sums and radicals visible as small integer products.
+fn expand_compound(input: &Expr) -> Option<Expr> {
+    fn expand(e: &Expr) -> Option<Expr> {
+        let items = |xs: &[Expr]| xs.iter().map(expand).collect::<Option<Vec<_>>>();
+        match e {
+            Expr::Func(FuncKind::Factorial, args)
+                if args.len() == 1 && (2..=10).contains(&as_u32(&args[0]).ok()?) =>
+            {
+                factorial_product(e).ok()?
+            }
+            Expr::Add(xs) => Some(Expr::add(items(xs)?)),
+            Expr::Mul(xs) => Some(Expr::mul(items(xs)?)),
+            Expr::Pow(b, k) => Some(Expr::pow(expand(b)?, expand(k)?)),
+            Expr::Func(FuncKind::Sqrt, args) => Some(Expr::func(FuncKind::Sqrt, items(args)?)),
+            Expr::Int(_) | Expr::Rat(_) => Some(e.clone()),
+            _ => None,
+        }
+    }
+    if input.node_count() > 48 || matches!(input, Expr::Func(FuncKind::Factorial, _)) {
+        return None;
+    }
+    let expanded = expand(input)?;
+    (expanded.node_count() <= 96 && distinct(input, &expanded)).then_some(expanded)
+}
+
 /// Emits the expansion of a bare factorial or rational factorial expression.
 pub(crate) fn factorial_kernel(
     problem: &Expr,
@@ -273,14 +298,15 @@ pub(crate) fn factorial_kernel(
     let mut detail = None;
     let intermediate = match factorial_product(problem)? {
         Some(expr) => Some(expr),
-        None => factorial_ratio_product(problem)?,
+        None => factorial_ratio_product(problem)?.or_else(|| expand_compound(problem)),
     };
     if let Some(expanded) = intermediate
         && distinct(&expanded, &after)
     {
-        detail = Some(calculation_chain(eval_chain::arith_eval_chain(
-            &expanded, &after,
-        )));
+        let chain = eval_chain::arith_eval_chain(&expanded, &after);
+        if chain.len() > 1 {
+            detail = Some(calculation_chain(chain));
+        }
         steps.push(step(expanded, None, "comb_factorial_expand"));
     }
     steps.push(step(after.clone(), detail, "comb_factorial_eval"));

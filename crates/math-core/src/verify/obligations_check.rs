@@ -39,6 +39,12 @@ pub(super) fn check_expr_identity(
     ctx: &VerificationContext<'_>,
     step: &Step,
 ) -> Option<VerifyFailure> {
+    if matches!(step.before, Expr::Integral { .. })
+        && step.before == step.after
+        && super::odd_substitution::split_identity(ctx, step) == Some(false)
+    {
+        return Some(VerifyFailure::DefiniteIntegralMismatch);
+    }
     let relational =
         matches!(step.before, Expr::Rel(_, _, _)) || matches!(step.after, Expr::Rel(_, _, _));
     let base_set = ctx.active_domain.base_set;
@@ -47,6 +53,8 @@ pub(super) fn check_expr_identity(
     } else {
         eval::eval_diff_is_zero(&step.before, &step.after)
             || exact_constant_identity(&step.before, &step.after)
+            || (base_set == BaseSet::Real
+                && pure_radical_identity(&step.before, &step.after) == Some(true))
             || super::trig_equiv::equivalent(&step.before, &step.after)
     };
     if relational || !ok {
@@ -60,6 +68,9 @@ pub(super) fn check_eq_add_sub(
     ctx: &VerificationContext<'_>,
     step: &Step,
 ) -> Option<VerifyFailure> {
+    if super::equation_coordinates::proof(ctx, step) == Some(false) {
+        return Some(VerifyFailure::NonZeroResidual);
+    }
     match (&step.before, &step.after) {
         (Expr::Rel(RelOp::Eq, l1, r1), Expr::Rel(RelOp::Eq, l2, r2)) => {
             if l1 == l2 && r1 == r2 {
@@ -438,4 +449,16 @@ fn roots_for(ctx: &VerificationContext<'_>, step: &Step, var: &SymbolId) -> Vec<
         ) => Vec::new(),
         None => super::solution::root_from_after(step, var),
     }
+}
+
+// X^12-p is irreducible by Eisenstein. Compare both cross products exactly.
+fn pure_radical_identity(a: &Expr, b: &Expr) -> Option<bool> {
+    use crate::num::radical::{fraction, generator};
+    if a.node_count() + b.node_count() > 256 {
+        return None;
+    }
+    let p = generator(a).or_else(|| generator(b))?;
+    let (x, y) = fraction(a, p, 0)?;
+    let (u, v) = fraction(b, p, 0)?;
+    Some(x.mul(&v, p)?.0 == u.mul(&y, p)?.0)
 }

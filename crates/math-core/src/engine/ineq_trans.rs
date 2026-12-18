@@ -102,6 +102,7 @@ fn left_form(left: &Expr, right: &Expr, var: &SymbolId) -> Option<Form> {
     }
     if let (Expr::Pow(bl, el), Expr::Pow(br, er)) = (left, right)
         && (el.free_symbols().contains(var) || er.free_symbols().contains(var))
+        && !super::ineq_trans_cmp::constant_power_bound(left, right)
         && super::ineq_trans_cmp::common_gt_one_exponents(bl, br).is_some()
     {
         return Some(Form::ExpPowerBases {
@@ -138,7 +139,7 @@ fn left_form(left: &Expr, right: &Expr, var: &SymbolId) -> Option<Form> {
         constant: right.clone(),
     })
 }
-fn exact_log(argument: &QuadSurd, base: &QuadSurd) -> Option<QuadSurd> {
+pub(super) fn exact_log(argument: &QuadSurd, base: &QuadSurd) -> Option<QuadSurd> {
     if !argument.b().is_zero() || !base.b().is_zero() {
         return None;
     }
@@ -252,12 +253,7 @@ fn exponential(
     };
     // Positive exponential base is defined for all real exponents and strictly positive.
     if value.sign_real()? != Ordering::Greater {
-        let intervals = if matches!(op, RelOp::Gt | RelOp::Ge | RelOp::Neq) {
-            vec![Interval::all_reals()]
-        } else {
-            Vec::new()
-        };
-        return finish(current, var, intervals, Vec::new());
+        return super::ineq_trans_cmp::positive_power(current, problem, var, op);
     }
     let Some(radix) = const_surd(base) else {
         return Ok(None);
@@ -456,6 +452,12 @@ pub(crate) fn transcendental_solve(
     let Some(var) = target else {
         return Ok(None);
     };
+    if crate::poly::unipoly::coordinate::needs_zero_power_guard(problem) {
+        return Err(Unsupported::OutOfScope("inequality_zero_power_domain"));
+    }
+    if let Some(out) = super::ineq_chart::solve(current, problem, var) {
+        return Ok(Some(out));
+    }
     let Some((op, form)) = parse_form(problem, var) else {
         return super::ineq_trans_quad::quad_exp_ineq(current, problem, var);
     };

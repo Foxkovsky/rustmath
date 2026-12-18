@@ -3,6 +3,18 @@
 use super::super::Expr;
 use crate::num::Int;
 
+impl Expr {
+    // A determinant is scalar even though its operand is a matrix.
+    pub(crate) fn is_matrix_valued(&self) -> bool {
+        match self {
+            Self::Matrix(_) => true,
+            Self::Pow(base, _) => base.is_matrix_valued(),
+            Self::Add(items) | Self::Mul(items) => items.iter().any(Self::is_matrix_valued),
+            _ => false,
+        }
+    }
+}
+
 pub(super) fn split_leading_sign(items: &[Expr]) -> (bool, Option<Expr>, &[Expr]) {
     match items.split_first() {
         Some((Expr::Int(value), rest)) if value.is_negative() => {
@@ -95,6 +107,7 @@ pub(super) fn split_denominators(factors: &[Expr]) -> (Vec<&Expr>, Vec<(&Expr, &
     for factor in factors {
         if let Expr::Pow(base, exponent) = factor
             && matches!(&**exponent, Expr::Int(value) if value.is_negative())
+            && !base.is_matrix_valued()
         {
             denominators.push((&**base, &**exponent));
         } else {

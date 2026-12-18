@@ -46,14 +46,14 @@ fn reduced_step(reduction: &Reduction) -> KernelStep {
 
 fn back_sub_step(reduction: &Reduction) -> KernelStep {
     let mut step = conclusion(reduction.reduced.clone(), BACK_SUB, Vec::new());
-    step.detail = Some(StepDetail::Calculations(tuple_lines(reduction)));
+    step.detail = Some(StepDetail::Calculations(tuple_lines(&reduction.tuples)));
     step
 }
 
 /// One `x_k = value` line per coordinate across all solution tuples (capped at 6 tuples).
-fn tuple_lines(reduction: &Reduction) -> Vec<CalcLine> {
+pub(super) fn tuple_lines(tuples: &[std::collections::BTreeMap<SymbolId, Expr>]) -> Vec<CalcLine> {
     let mut lines = Vec::new();
-    for (index, tuple) in reduction.tuples.iter().take(6).enumerate() {
+    for (index, tuple) in tuples.iter().take(6).enumerate() {
         for (var, value) in tuple {
             lines.push(CalcLine {
                 kind: CalcKind::ExprChain,

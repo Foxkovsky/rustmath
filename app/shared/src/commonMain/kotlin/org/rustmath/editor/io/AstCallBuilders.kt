@@ -16,6 +16,8 @@ import org.rustmath.editor.model.varToken
  * Maps recognized protocol/plaintext function calls into structured AST v2 prefix heads & nodes.
  */
 internal object AstCallBuilders {
+    val FUNCTION_SYMBOLS = setOf("f", "g", "h")
+
     val RU_FUNC_ALIASES = mapOf(
         "tg" to "tan",
         "ctg" to "cot",
@@ -99,7 +101,10 @@ internal object AstCallBuilders {
         )
 
         "mat" -> listOf(buildMatrix(args))
-        "mat_row" -> listOf(MathNode.MatrixNode(listOf(if (args.isEmpty()) listOf(RowNode()) else args)))
+        "mat_row" -> {
+            if (args.size > MathNode.MatrixNode.MAX_DIM) throw PasteLimitExceeded()
+            listOf(MathNode.MatrixNode(listOf(args.ifEmpty { listOf(RowNode()) })))
+        }
 
         "factorial" -> buildPostfixNodes(args.getOrElse(0) { RowNode() }, listOf(postfixToken("!")))
         "percent" -> buildPostfixNodes(args.getOrElse(0) { RowNode() }, listOf(postfixToken("%")))
@@ -178,7 +183,11 @@ internal object AstCallBuilders {
         "function" -> {
             val fn = args.getOrElse(0) { RowNode(listOf(varToken("y"))) }
             val arg = args.getOrElse(1) { RowNode() }
-            fn.children + lparenToken() + arg.children + rparenToken()
+            val symbol = (fn.children.singleOrNull() as? MathNode.Token)?.text
+            val head = if (symbol != null && symbol in FUNCTION_SYMBOLS) {
+                listOf(MathNode.FuncHead(symbol))
+            } else fn.children
+            head + lparenToken() + arg.children + rparenToken()
         }
 
         "eval_expr", "evaluate_expr" -> {
@@ -206,9 +215,11 @@ internal object AstCallBuilders {
     }
 
     private fun buildMatrix(args: List<RowNode>): MathNode {
-        val parsedRows = args.mapNotNull { row ->
+        // Bound both dimensions before padding ragged rows to the longest one.
+        if (args.size > MathNode.MatrixNode.MAX_DIM) throw PasteLimitExceeded()
+        val parsedRows = args.map { row ->
             val only = row.children.singleOrNull() as? MathNode.MatrixNode
-            if (only != null && only.rowCount == 1) only.rows.first() else null
+            only?.rows?.singleOrNull() ?: return MathNode.MatrixNode()
         }
         if (parsedRows.isEmpty()) return MathNode.MatrixNode()
         val maxCols = parsedRows.maxOf { it.size }.coerceAtLeast(1)

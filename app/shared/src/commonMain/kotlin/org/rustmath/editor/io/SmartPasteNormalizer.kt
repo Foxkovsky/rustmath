@@ -3,6 +3,9 @@ package org.rustmath.editor.io
 import org.rustmath.editor.model.MathNode
 import org.rustmath.editor.model.RowNode
 import org.rustmath.editor.model.TokenKind
+import org.rustmath.editor.model.isLParen
+
+internal class PasteLimitExceeded : RuntimeException()
 
 /**
  * Smart paste preprocessor for non-protocol clipboard text:
@@ -62,6 +65,48 @@ internal object SmartPasteNormalizer {
             i++
         }
         return normalizeIntegrals(sb.toString())
+    }
+
+    // A flat sequence of slash operators can build a deeply nested fraction tree.
+    fun withinBudget(row: RowNode): Boolean {
+        var remaining = 4096
+        fun visit(current: RowNode, depth: Int): Boolean {
+            remaining -= current.size
+            if (remaining < 0 || depth > 64) return false
+            return current.children.all { node ->
+                node.activeSlotIndices().all { visit(node.slotAt(it), depth + 1) }
+            }
+        }
+        return visit(row, 0)
+    }
+
+    // Split only a complete top-level chain. Reuse its parsed middle operand verbatim.
+    fun expandInequalityChain(row: RowNode): RowNode {
+        var depth = 0
+        var first = -1
+        var second = -1
+        for ((i, token) in row.children.withIndex()) {
+            if (token !is MathNode.Token) continue
+            when (token.kind) {
+                TokenKind.LPAREN -> depth++
+                TokenKind.RPAREN -> if (--depth < 0) return row
+                TokenKind.COMMA -> if (depth == 0) return row
+                TokenKind.RELATION -> {
+                    if (depth != 0 || token.text !in INEQUALITIES || second >= 0) return row
+                    if (first < 0) first = i else second = i
+                }
+                else -> Unit
+            }
+        }
+        if (depth != 0 || first <= 0 || second <= first + 1 || second >= row.size - 1) return row
+        val nodes = row.children.mapIndexed { i, node ->
+            if (node is MathNode.Token && node.kind == TokenKind.VARIABLE &&
+                node.text in AstCallBuilders.FUNCTION_SYMBOLS && row.children.getOrNull(i + 1)?.isLParen() == true
+            ) MathNode.FuncHead(node.text) else node
+        }
+        val left = RowNode(nodes.take(second))
+        val right = RowNode(nodes.drop(first + 1))
+        return RowNode(listOf(MathNode.SystemNode(listOf(left, right))))
     }
 
     internal fun splitIntegralSpanExternal(span: String): Pair<String, String>? = splitIntegralSpan(span)
@@ -347,6 +392,7 @@ internal object SmartPasteNormalizer {
         return listOf(MathNode.Token(TokenKind.VARIABLE, ident))
     }
 
+    private val INEQUALITIES = setOf("<", ">", "≤", "≥")
     private val THIN_SPACE_CMDS = setOf(',', ';', ':')
     private val INTEGRAL_DELIMS = setOf('=', '<', '>', '≤', '≥', '≠', ',', ';')
     private val SHORT_FUNC_WORDS = setOf("sin", "cos", "tan", "cot", "sec", "csc", "log", "det")

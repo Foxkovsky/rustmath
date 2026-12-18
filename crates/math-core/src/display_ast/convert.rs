@@ -73,7 +73,7 @@ fn algebra_kind(expr: &Expr, opts: DisplayOpts) -> DisplayNodeKind {
 
 fn pow_kind(base: &Expr, exponent: &Expr, opts: DisplayOpts) -> DisplayNodeKind {
     if let Expr::Int(value) = exponent {
-        if value.is_negative() {
+        if value.is_negative() && !base.is_matrix_valued() {
             return reciprocal_kind(base, value, opts);
         }
         if is_direct_function(base)

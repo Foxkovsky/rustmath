@@ -22,8 +22,8 @@ step 2 [Transform]: Raise both sides to a power | sqrt(3*x^2 + 5x + 8) = sqrt(3*
     text: Expand the polynomial
   step 2 [Transform]: Move all terms to the left side | 36 = 12*x^2 + 20x + 4 -> -12*x^2 - 20x + 32 = 0
     text: Move all terms to the left side
-step 3 [Conclusion]: Isolate the radical and square both sides | -12*x^2 - 20x + 32 = 0 -> -12*x^2 - 20x + 32 = 0
-  text: Isolate the radical and square both sides
+step 3 [Conclusion]: Solve the reduced equation to find candidate roots | -12*x^2 - 20x + 32 = 0 -> -12*x^2 - 20x + 32 = 0
+  text: Solve the reduced equation to find candidate roots
   summary: Eq(Neg(12*x^2)+Neg(20*x)+32,0)
   subproof: Eq(Neg(12*x^2)+Neg(20*x)+32,0) | Factoring | Neg(8/3), 1
     step 0 [Transform]: Factor the quadratic into linear factors | -12*x^2 - 20x + 32 = 0 -> -4(3x + 8)(x - 1) = 0
@@ -50,8 +50,8 @@ step 3 [Conclusion]: Isolate the radical and square both sides | -12*x^2 - 20x +
       step 0 [Conclusion]: Solve the linear equation: root is 1 | x - 1 = 0 -> x = 1
         text: Solve the linear equation: root is 1
         summary: 1
-step 4 [Conclusion]: Isolate the radical and square both sides | -12*x^2 - 20x + 32 = 0 -> -12*x^2 - 20x + 32 = 0
-  text: Isolate the radical and square both sides
+step 4 [Conclusion]: Check the candidates in the original equation | -12*x^2 - 20x + 32 = 0 -> -12*x^2 - 20x + 32 = 0
+  text: Check the candidates in the original equation
   summary: Neg(8/3), 1
   check: 1 -> Valid [lhs=1 / rhs=1]
   check: Neg(8/3) -> Valid [lhs=1 / rhs=1]

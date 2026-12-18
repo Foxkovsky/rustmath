@@ -260,6 +260,16 @@ fn zero_constant(inner: &Series) -> Option<Series> {
 
 /// Returns the symbolic Taylor coefficients `c_k = f^(k)(x0) / k!` for `k <= order`.
 pub(crate) fn series_at(expr: &Expr, var: &SymbolId, x0: &Rat, order: usize) -> Option<Vec<Expr>> {
+    if let Expr::Pow(base, exponent) = expr
+        && let Expr::Symbol(a) = exponent.as_ref()
+        && a != var
+        && base.free_symbols().contains(var)
+    {
+        return binomial_at(base, exponent, var, x0, order);
+    }
+    if let Some(series) = series_of(expr, var, x0, order) {
+        return Some(series.coeffs.iter().map(rat_expr).collect());
+    }
     let x0_expr = rat_expr(x0);
     let mut current = expr.clone();
     let mut factorial = Rat::one();
@@ -291,4 +301,41 @@ pub(crate) fn constant_value(expr: &Expr) -> Option<Rat> {
     }
     let series = series_of(expr, &SymbolId::new("__const_x"), &Rat::zero(), 0)?;
     Some(series.coeff(0))
+}
+
+/// Expand (1 + b(x-x0))^a without repeatedly differentiating a symbolic power.
+fn binomial_at(
+    base: &Expr,
+    exponent: &Expr,
+    var: &SymbolId,
+    x0: &Rat,
+    order: usize,
+) -> Option<Vec<Expr>> {
+    let poly = crate::poly::unipoly::UniPoly::from_expr(base, var).ok()??;
+    let slope = poly.coeff(1);
+    if poly.degree() != Some(1)
+        || !slope
+            .checked_mul(x0)
+            .ok()?
+            .checked_add(&poly.coeff(0))
+            .ok()?
+            .is_one()
+    {
+        return None;
+    }
+    let mut coefficients = vec![Expr::int(1)];
+    for k in 1..=order {
+        let degree = i64::try_from(k).ok()?;
+        let scale = slope.checked_div(&Rat::from_i64(degree)).ok()?;
+        let factor = Expr::add(vec![exponent.clone(), Expr::int(1 - degree)]);
+        coefficients.push(
+            canon(&Expr::mul(vec![
+                coefficients.last()?.clone(),
+                factor,
+                rat_expr(&scale),
+            ]))
+            .ok()?,
+        );
+    }
+    Some(coefficients)
 }

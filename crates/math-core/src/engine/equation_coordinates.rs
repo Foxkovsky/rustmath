@@ -1,0 +1,265 @@
+//! Low-degree reductions in a radical or logarithm. The inverse substitution
+//! is performed for every real root, including rejected sign branches.
+use super::{
+    functions_domain, ineq_roots,
+    kernels::{self, KernelOutcome, KernelStep},
+    poly_extract::rat_expr,
+};
+use crate::ast::{
+    Answer, Completeness, Confidence, Expr, MethodId, Obligation, Opts, RelOp, Root, StepDetail,
+    StepKind, SubProof, SubProofRole, SymbolId,
+};
+use crate::canon::surd::QuadSurd as Q;
+use crate::num::Rat;
+use crate::poly::unipoly::{
+    UniPoly as P,
+    coordinate::{self, Shape as S},
+};
+use std::collections::BTreeSet;
+
+fn reduction(shape: &S, x: &SymbolId) -> Option<(P, Expr)> {
+    let square = |p: &P| p.checked_mul(p).ok();
+    let poly = match shape {
+        S::Triple(a, b, c) => {
+            let delta = c.checked_sub(a).ok()?.checked_sub(b).ok()?;
+            let product = a
+                .checked_mul(b)
+                .ok()?
+                .checked_scale(&Rat::from_i64(4))
+                .ok()?;
+            square(&delta)?.checked_sub(&product).ok()?
+        }
+        S::Odd(p, n, a, c) => {
+            let target = c.neg_val().checked_div(a).ok()?.checked_pow(*n).ok()?;
+            p.checked_sub(&P::constant(target)).ok()?
+        }
+        S::Variable(p, k, d) => {
+            let weight = Rat::one().checked_sub(k).ok()?.checked_pow(2).ok()?;
+            square(p)?
+                .checked_sub(&d.checked_scale(&weight).ok()?)
+                .ok()?
+        }
+        S::Reciprocal { atom, a, b, c, .. } => {
+            return Some((
+                P::from_coeffs(vec![b.clone(), c.clone(), a.clone()]).ok()?,
+                atom.clone(),
+            ));
+        }
+        S::Offset { atom, p, q, u, c } => {
+            let shift = p.coeff(1).checked_div(&q.coeff(1)).ok()?;
+            if p.checked_sub(&q.checked_scale(&shift).ok()?).ok()? != *u {
+                return None;
+            }
+            let constant = shift.checked_add(c).ok()?.neg_val();
+            return Some((
+                P::from_coeffs(vec![constant, Rat::one(), Rat::one()]).ok()?,
+                atom.clone(),
+            ));
+        }
+        S::Log {
+            polynomial, atom, ..
+        } => return Some((polynomial.clone(), atom.clone())),
+    };
+    Some((poly, Expr::Symbol(x.clone())))
+}
+
+fn logarithmic(base: &Rat, argument: &P, t: &Q) -> Option<Expr> {
+    if t.b().is_zero() && t.a().is_integer() {
+        let k = i32::try_from(t.a().numer().to_i64()?)
+            .ok()
+            .filter(|n| (-32..=32).contains(n))?;
+        let x = base
+            .checked_pow(k)
+            .ok()?
+            .checked_sub(&argument.coeff(0))
+            .ok()?
+            .checked_div(&argument.coeff(1))
+            .ok()?;
+        return Some(rat_expr(&x));
+    }
+    (argument.coeff(0).is_zero() && argument.coeff(1).is_one())
+        .then(|| Expr::pow(rat_expr(base), t.to_expr()))
+}
+
+fn back(shape: &S, t: &Q) -> Option<Vec<(Expr, bool)>> {
+    let nonnegative = |v: &Q| Some(!v.sign_real().ok()?.is_lt());
+    let good = match shape {
+        S::Log { argument, base, .. } => {
+            return Some(vec![(logarithmic(base, argument, t)?, true)]);
+        }
+        S::Triple(a, b, c) => {
+            let aa = a.eval_surd(t).ok()?;
+            let bb = b.eval_surd(t).ok()?;
+            let cc = c.eval_surd(t).ok()?;
+            nonnegative(&aa)?
+                && nonnegative(&bb)?
+                && cc.cmp_real(&aa.checked_add(&bb).ok()?).ok()?.is_ge()
+        }
+        S::Variable(p, k, d) => {
+            let base = d.eval_surd(t).ok()?;
+            base.sign_real().ok()?.is_gt()
+                && base != Q::from_rat(&Rat::one())
+                && p.eval_surd(t).ok()?.sign_real().ok()? == Rat::one().cmp(k)
+        }
+        S::Odd(..) => true,
+        S::Reciprocal { p, q, n, .. } => return inverse(p, q, *n, t, !t.is_zero()),
+        S::Offset { p, q, .. } => return inverse(p, q, 2, t, true),
+    };
+    Some(vec![(t.to_expr(), good)])
+}
+fn inverse(p: &P, q: &P, n: u32, t: &Q, allowed: bool) -> Option<Vec<(Expr, bool)>> {
+    let power = t.checked_pow(n).ok()?;
+    if !power.b().is_zero() {
+        return None;
+    }
+    let equation = p.checked_sub(&q.checked_scale(power.a()).ok()?).ok()?;
+    if equation.is_zero() {
+        return None;
+    }
+    let sign = allowed && (n % 2 == 1 || !t.sign_real().ok()?.is_lt());
+    ineq_roots::roots_of(&equation)
+        .ok()?
+        .into_iter()
+        .map(|x| {
+            let valid = sign && !q.eval_surd(&x).ok()?.is_zero();
+            Some((x.to_expr(), valid))
+        })
+        .collect()
+}
+
+fn candidates(shape: &S, p: &P) -> Option<(Answer, Vec<Expr>)> {
+    let mut keep = BTreeSet::new();
+    let mut reject = BTreeSet::new();
+    for t in ineq_roots::roots_of(p).ok()? {
+        for (x, ok) in back(shape, &t)? {
+            if ok {
+                keep.insert(x);
+            } else {
+                reject.insert(x);
+            }
+        }
+    }
+    if keep.is_empty() {
+        return None;
+    }
+    let discarded = reject.difference(&keep).cloned().collect();
+    let roots = keep
+        .into_iter()
+        .map(|expr| Root {
+            expr,
+            multiplicity: 1,
+        })
+        .collect();
+    Some((
+        Answer::RootSet {
+            roots,
+            completeness: Completeness::Complete,
+        },
+        discarded,
+    ))
+}
+fn proof(p: &P, var: &SymbolId) -> Option<StepDetail> {
+    let equation = Expr::rel(RelOp::Eq, p.to_expr(var), Expr::int(0));
+    let s = super::solve(&equation, &Opts::new().with_target_var(var.clone())).ok()?;
+    if s.confidence != Confidence::Proved || !matches!(s.answer, Answer::RootSet { .. }) {
+        return None;
+    }
+    Some(StepDetail::SubProof(Box::new(SubProof {
+        role: SubProofRole::ReducedEquation,
+        problem: s.problem,
+        method: s.method,
+        target_vars: s.target_vars,
+        domain: s.domain,
+        steps: s.steps,
+        answer: s.answer,
+        confidence: s.confidence,
+    })))
+}
+
+pub(super) fn solve(problem: &Expr, var: &SymbolId, method: MethodId) -> Option<KernelOutcome> {
+    if !matches!(
+        method,
+        MethodId::LogarithmicEqStandard | MethodId::RadicalEqIsolateSquare
+    ) {
+        return None;
+    }
+    let shape = coordinate::parse(problem, var)?;
+    let (p, atom) = reduction(&shape, var)?;
+    if !(1..=2).contains(&p.degree()?) {
+        return None;
+    }
+    let symbol = if atom == Expr::Symbol(var.clone()) {
+        var.clone()
+    } else if var.as_str() == "t" {
+        SymbolId::new("u")
+    } else {
+        SymbolId::new("t")
+    };
+    let relation = Expr::rel(
+        RelOp::Eq,
+        super::limits_helpers::substitute(&p.to_expr(&symbol), &symbol, &atom),
+        Expr::int(0),
+    );
+    if crate::verify::is_no_op(problem, &relation) {
+        return None;
+    }
+    let (answer, discarded) = candidates(&shape, &p)?;
+    let mut out = kernels::outcome(
+        relation.clone(),
+        Obligation::ImplicationStep,
+        Some(answer),
+        vec![],
+    );
+    let mut guards = BTreeSet::new();
+    functions_domain::collect_domain(problem, &mut guards);
+    out.guards = guards.into_iter().collect();
+    out.step.rule = Some(if method == MethodId::LogarithmicEqStandard {
+        "kernel_apply_log_rules"
+    } else if matches!(shape, S::Odd(..) | S::Triple(..)) {
+        "kernel_raise_both_sides"
+    } else {
+        "kernel_clear_denominators"
+    });
+    attach_proof(&mut out, &relation, &p, &symbol, &atom, var)?;
+    let mut last = kernels::outcome(
+        relation,
+        Obligation::DomainFilter { discarded },
+        None,
+        vec![],
+    )
+    .step;
+    last.rule = Some("kernel_filter_domain_roots");
+    out.extra_steps.push((None, last));
+    Some(out)
+}
+
+fn attach_proof(
+    out: &mut KernelOutcome,
+    relation: &Expr,
+    p: &P,
+    symbol: &SymbolId,
+    atom: &Expr,
+    var: &SymbolId,
+) -> Option<()> {
+    if symbol != var {
+        let line = super::m3_trig_steps::assignment(symbol.clone(), vec![atom.clone()]);
+        let assign = super::m3_trig_steps::conclusion_step(
+            relation,
+            "int_substitution",
+            Obligation::EqAddSub,
+            vec![line],
+        );
+        out.extra_steps.push((None, assign));
+    }
+    let sub = KernelStep {
+        after: relation.clone(),
+        obligation: Obligation::EqAddSub,
+        kind: StepKind::Conclusion,
+        rule: Some("system_nonlinear_solve_reduced"),
+        args: vec![Expr::Symbol(symbol.clone())],
+        detail: Some(proof(p, symbol)?),
+        substeps: vec![],
+    };
+    out.extra_steps.push((None, sub));
+    Some(())
+}

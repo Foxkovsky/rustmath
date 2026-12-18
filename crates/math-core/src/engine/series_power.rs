@@ -184,13 +184,7 @@ pub(crate) fn kernel(problem: &Expr, current: &Expr) -> Result<Option<KernelOutc
     if !upper.is_pos_infinity() {
         return Ok(None);
     }
-    let Some(center_var) = ({
-        let mut names = body.free_symbols();
-        names.remove(var);
-        (names.len() == 1)
-            .then(|| names.into_iter().next())
-            .flatten()
-    }) else {
+    let Some(center_var) = power_variable(body, var) else {
         return Ok(None);
     };
     let Some(lower) = int_value(lower) else {
@@ -204,6 +198,9 @@ pub(crate) fn kernel(problem: &Expr, current: &Expr) -> Result<Option<KernelOutc
     };
     if super::series_conv::undefined_in_range(&coeff, var, lower)? {
         return Err(Unsupported::OutOfScope("series_undefined_term"));
+    }
+    if let Some(outcome) = super::series_scaled::solve(node, &coeff, var, &center_var, &center) {
+        return Ok(Some(outcome));
     }
     let Some(radius) = radius_of(&coeff, var) else {
         return Ok(None);
@@ -330,4 +327,10 @@ fn interval_of(
         Bound::open(high)
     };
     Interval::new(lo, hi).ok()
+}
+
+fn power_variable(body: &Expr, index: &SymbolId) -> Option<SymbolId> {
+    let mut symbols = body.free_symbols().into_iter().filter(|v| v != index);
+    let variable = symbols.next()?;
+    symbols.next().is_none().then_some(variable)
 }

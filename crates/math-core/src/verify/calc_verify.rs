@@ -23,7 +23,7 @@ pub(crate) fn check_derivative(ctx: &Ctx<'_>, step: &Step) -> Calc {
     let (body, var, order) =
         derivative_parts(ctx, step).ok_or(VerifyFailure::DerivativeMismatch)?;
     let is_leibniz = matches!(body, Expr::Integral { .. });
-    if is_leibniz
+    if (is_leibniz || super::calc_improper_asym::contains_abs_or_sign(&body, 0))
         && !matches!(
             ctx.active_domain.base_set,
             crate::ast::BaseSet::Real | crate::ast::BaseSet::Integer
@@ -98,7 +98,8 @@ fn limit(ctx: &Ctx<'_>, step: &Step) -> Option<Confidence> {
         return Some(Confidence::Proved);
     }
     if let Answer::Diverges { kind } = &claimed
-        && (super::limit_infinity::exponential_divergence(&parts, *kind)
+        && (super::limit_fractional::diverges(&parts, *kind, &step.after, ctx.active_domain)
+            || super::limit_infinity::exponential_divergence(&parts, *kind)
             || super::limit_infinity::radical_conjugate_divergence(
                 &parts.body,
                 &parts.var,
@@ -114,7 +115,13 @@ fn limit(ctx: &Ctx<'_>, step: &Step) -> Option<Confidence> {
 
 fn symbolic_limit(ctx: &Ctx<'_>, parts: &LimitParts, claimed: &Expr) -> bool {
     if contains_sign(&parts.body)
-        || limit_radical_outside_domain(&parts.body, &parts.var, &parts.point, parts.dir)
+        || super::limit_radical_domain::outside(
+            &parts.body,
+            &parts.var,
+            &parts.point,
+            parts.dir,
+            ctx.active_domain,
+        )
     {
         return false;
     }
@@ -124,7 +131,8 @@ fn symbolic_limit(ctx: &Ctx<'_>, parts: &LimitParts, claimed: &Expr) -> bool {
     }
     if parts.point.is_pos_infinity() || parts.point.is_neg_infinity() {
         let (b, v, p, d) = (&parts.body, &parts.var, &parts.point, ctx.active_domain);
-        return rational_limit(b, v).is_some_and(|val| trig_equiv::equivalent(&val, claimed))
+        return super::algebraic_limits::cosine_power(b, v, p, claimed, d)
+            || rational_limit(b, v).is_some_and(|val| trig_equiv::equivalent(&val, claimed))
             || super::limit_infinity::value_matches(b, v, p, claimed)
             || super::limit_infinity::radical_conjugate_matches(b, v, p, claimed)
             || super::limit_infinity::lhopital_at_infinity(b, v, p, claimed)
@@ -201,6 +209,12 @@ fn lhopital(body: &Expr, var: &SymbolId, point: &Expr, claimed: &Expr, depth: us
 }
 
 pub(crate) fn check_definite(ctx: &Ctx<'_>, step: &Step) -> Calc {
+    if let Some(result) = super::calc_verify_iterated::check(ctx, step) {
+        return result;
+    }
+    if ctx.active_domain.base_set == crate::ast::BaseSet::Complex {
+        return Err(VerifyFailure::DefiniteIntegralMismatch);
+    }
     // Bind `EvalBar` verification strictly to `ctx.original_problem` so a forged `EvalBar` step
     // on an `Integral` problem cannot bypass `has_interior_discontinuity_for`.
     if let Expr::EvalBar {
@@ -225,6 +239,15 @@ pub(crate) fn check_definite(ctx: &Ctx<'_>, step: &Step) -> Calc {
             lower: lower.as_ref().clone(),
             upper: upper.as_ref().clone(),
         };
+        if let Some(crate::ast::StepDetail::Calculations(lines)) = &step.detail {
+            let upper = domain_check::substitute_expr(&parts.body, &parts.var, &parts.upper);
+            let lower = domain_check::substitute_expr(&parts.body, &parts.var, &parts.lower);
+            let difference = Expr::add(vec![upper, Expr::mul(vec![Expr::int(-1), lower])]);
+            if !matches!(lines.as_slice(), [line] if line.chain.first()==Some(&difference) && line.chain.last()==Some(&step.after))
+            {
+                return Err(VerifyFailure::DefiniteIntegralMismatch);
+            }
+        }
         return ftc_finite(&parts.body, &parts, &step.after)
             .then_some(Confidence::Proved)
             .ok_or(VerifyFailure::DefiniteIntegralMismatch);
@@ -232,6 +255,11 @@ pub(crate) fn check_definite(ctx: &Ctx<'_>, step: &Step) -> Calc {
     let Some(parts) = integral_parts(ctx, step) else {
         return Err(VerifyFailure::DefiniteIntegralMismatch);
     };
+    if let Some(valid) = super::odd_substitution::reciprocal_split(&parts, step) {
+        return (valid && matches!(ctx.answer, None | Some(Answer::Expr(_))))
+            .then_some(Confidence::Proved)
+            .ok_or(VerifyFailure::DefiniteIntegralMismatch);
+    }
     if numeric::has_interior_discontinuity_for(&parts.body, &parts.var, &parts.lower, &parts.upper)
     {
         if let Some(claim) = integral_claim(ctx, step)
@@ -416,84 +444,4 @@ fn area(ctx: &Ctx<'_>, step: &Step) -> Option<Confidence> {
 
 fn contains_sign(expr: &Expr) -> bool {
     matches!(expr, Expr::Func(crate::ast::FuncKind::Sign, _)) || expr.any_child(contains_sign)
-}
-
-/// True when an even radical or fractional power is negative on the approached side.
-fn limit_radical_outside_domain(expr: &Expr, var: &SymbolId, point: &Expr, dir: LimitDir) -> bool {
-    use crate::ast::FuncKind;
-    if point.is_pos_infinity() || point.is_neg_infinity() {
-        return false;
-    }
-    match expr {
-        Expr::Func(FuncKind::Sqrt, args) if args.len() == 1 => {
-            radicand_side_negative(&args[0], var, point, dir)
-                || limit_radical_outside_domain(&args[0], var, point, dir)
-        }
-        Expr::Func(FuncKind::Root, args) if args.len() == 2 => {
-            let even = super::exact_eval::constant_rational(&args[0]).is_some_and(|v| {
-                v.is_integer()
-                    && v.numer()
-                        .checked_rem_euclid(&crate::num::Int::from_i64(2))
-                        .is_ok_and(|rem| rem.is_zero())
-            });
-            (even && radicand_side_negative(&args[1], var, point, dir))
-                || limit_radical_outside_domain(&args[1], var, point, dir)
-        }
-        Expr::Pow(base, exp) => {
-            let even_root = super::exact_eval::constant_rational(exp).is_some_and(|v| {
-                v.denom()
-                    .checked_rem_euclid(&crate::num::Int::from_i64(2))
-                    .is_ok_and(|rem| rem.is_zero())
-            });
-            (even_root && radicand_side_negative(base, var, point, dir))
-                || limit_radical_outside_domain(base, var, point, dir)
-                || limit_radical_outside_domain(exp, var, point, dir)
-        }
-        Expr::Add(items) | Expr::Mul(items) | Expr::Func(_, items) => items
-            .iter()
-            .any(|item| limit_radical_outside_domain(item, var, point, dir)),
-        _ => false,
-    }
-}
-
-fn radicand_side_negative(radicand: &Expr, var: &SymbolId, point: &Expr, dir: LimitDir) -> bool {
-    use core::cmp::Ordering::{Equal, Greater, Less};
-    if super::calc_improper_asym::contains_sign(radicand, 0) {
-        return true;
-    }
-    let at_pt = domain_check::substitute_expr(radicand, var, point);
-    match super::m4_support::sign_of(&at_pt) {
-        Some(Greater) => return false,
-        Some(Less) => return true,
-        Some(Equal) => {}
-        None => return !numeric_value(&at_pt).is_some_and(|v| v > 1e-12),
-    }
-    if super::calc_improper_asym::contains_abs_or_sign(radicand, 0) {
-        return true;
-    }
-    let mut cur = radicand.clone();
-    for order in 1..=6usize {
-        let Ok(next) = diff::differentiate(&cur, var) else {
-            return true;
-        };
-        cur = next;
-        match super::m4_support::sign_of(&domain_check::substitute_expr(&cur, var, point)) {
-            Some(Equal) => continue,
-            Some(s) => {
-                let neg_right = s == Less;
-                let neg_left = if order % 2 == 1 {
-                    s == Greater
-                } else {
-                    s == Less
-                };
-                return match dir {
-                    LimitDir::Right => neg_right,
-                    LimitDir::Left => neg_left,
-                    LimitDir::Both => neg_left || neg_right,
-                };
-            }
-            None => return true,
-        }
-    }
-    true
 }

@@ -1,6 +1,9 @@
 //! Completeness licensing for the independent ODE checker.
 
-use crate::ast::{Completeness, Expr, MAX_ODE_ORDER, OdeSolution, SymbolId, VerifyFailure};
+use crate::ast::{
+    Completeness, Constraint, Domain, Expr, FuncKind, MAX_ODE_ORDER, MathConst, OdeForm,
+    OdeSolution, SymbolId, VerifyFailure,
+};
 use crate::poly::multivar::MultiPoly;
 
 use super::ode_verify::{relation_residual, substitute_ode};
@@ -172,6 +175,9 @@ fn linear_term(
                 })
         }
         Expr::Pow(base, exponent) => {
+            if contains_marker(exponent, markers) {
+                return false;
+            }
             if !contains_marker(base, markers) {
                 return true;
             }
@@ -179,8 +185,121 @@ fn linear_term(
                 && linear_term(base, markers, independent, second_order)
         }
         Expr::Func(_, args) => !args.iter().any(|arg| contains_marker(arg, markers)),
-        Expr::Symbol(name) => markers.contains(name),
+        Expr::Symbol(_) => true,
         Expr::Int(_) | Expr::Rat(_) | Expr::Const(_) => true,
         _ => !contains_marker(expr, markers),
     }
+}
+
+// Differentiation alone cannot distinguish a family from one particular solution.
+pub(super) fn first_family(
+    domain: &Domain,
+    equation: &Expr,
+    solution: &OdeSolution,
+    conditions: &[Expr],
+) -> Result<(), VerifyFailure> {
+    let relation = &solution.relation;
+    let names = equation.free_symbols();
+    if !matches!(relation, Expr::Rel(crate::ast::RelOp::Eq, ..))
+        || relation.free_symbols().iter().any(|name| {
+            name != &solution.independent_var
+                && name != &solution.dependent_var
+                && !names.contains(name)
+                && !solution.constants.contains(name)
+        })
+        || !real_expression(equation)
+        || !real_expression(relation)
+    {
+        return Err(VerifyFailure::OdeMismatch);
+    }
+    super::domain_check::check_domain(domain, equation, relation)?;
+    super::domain_check_imply::reject_unsatisfiable_const(relation, domain.base_set)?;
+    let bad = VerifyFailure::OdeMismatch;
+    if !conditions.is_empty() {
+        return (solution.constants.is_empty()
+            && super::ode_step::reduction::initial_in_domain(domain, solution, conditions)
+                == Some(true))
+        .then_some(())
+        .ok_or(VerifyFailure::OdeIvpMismatch);
+    }
+    if solution.constants.is_empty()
+        && solution.completeness == Completeness::SoundOnly
+        && let Expr::Rel(_, left, right) = relation
+        && **left == Expr::Symbol(solution.dependent_var.clone())
+        && !right.free_symbols().contains(&solution.dependent_var)
+    {
+        return Ok(());
+    }
+    let [constant] = solution.constants.as_slice() else {
+        return Err(bad);
+    };
+    if solution.form == OdeForm::Particular
+        || !super::ode_step_support::is_constant_symbol(constant)
+        || names.contains(constant)
+        // An explicit witness need not use the integration constant when
+        // it certifies only one solution, without a completeness claim.
+        || ((solution.form != OdeForm::Explicit || solution.completeness != Completeness::SoundOnly)
+            && !relation.free_symbols().contains(constant))
+    {
+        return Err(bad);
+    }
+    let residual = relation_residual(relation);
+    if solution.form == OdeForm::Implicit {
+        if solution.completeness == Completeness::Complete
+            || !affine_constant(&residual, constant, None)
+        {
+            return Err(bad);
+        }
+    } else if solution.completeness == Completeness::Complete
+        && !affine_constant(&residual, constant, Some(domain))
+    {
+        return Err(bad);
+    }
+    Ok(())
+}
+
+// Require one additive constant for first integrals, or one nonvanishing homogeneous mode.
+fn affine_constant(expr: &Expr, constant: &SymbolId, domain: Option<&Domain>) -> bool {
+    match expr {
+        Expr::Symbol(name) => name == constant,
+        Expr::Add(items) | Expr::Mul(items) => {
+            let mut found = false;
+            for term in items {
+                if term.free_symbols().contains(constant) {
+                    if found || !affine_constant(term, constant, domain) {
+                        return false;
+                    }
+                    found = true;
+                } else if matches!(expr, Expr::Mul(_)) && !nonzero_multiplier(term, domain) {
+                    return false;
+                }
+            }
+            found
+        }
+        _ => false,
+    }
+}
+
+pub(super) fn nonzero_multiplier(expr: &Expr, domain: Option<&Domain>) -> bool {
+    if let Some(sign) = super::m4_support::sign_of(expr) {
+        return !sign.is_eq();
+    }
+    let Some(domain) = domain else { return false };
+    match expr {
+        Expr::Pow(base, _) if **base == Expr::constant(MathConst::E) => true,
+        Expr::Pow(base, _) => nonzero_multiplier(base, Some(domain)),
+        Expr::Func(FuncKind::Sqrt, args) if args.len() == 1 => {
+            nonzero_multiplier(&args[0], Some(domain))
+        }
+        _ => super::domain_check_imply::covers_set(
+            domain,
+            &std::collections::BTreeSet::from([Constraint::NonZero(expr.clone())]),
+        )
+        .is_ok(),
+    }
+}
+
+fn real_expression(expr: &Expr) -> bool {
+    !matches!(expr, Expr::Const(MathConst::I | MathConst::Infinity))
+        && !expr.any_child(|child| !real_expression(child))
 }

@@ -284,3 +284,22 @@ fn cli_m2_m3_snapshots_unchanged() {
     assert_eq!(deriv["method"], "deriv_standard");
     assert_eq!(deriv["steps"][0]["obligation"]["kind"], "derivative_check");
 }
+
+#[test]
+fn cli_taylor_obligation_and_conditional_endpoint() {
+    let result = solve_json(&["{taylor({(1+z)^a},{z},{0},{5})}"]);
+    assert_eq!(result["steps"][0]["obligation"]["kind"], "taylor_check");
+    let text = solve_text(&["{sigma_def({n},{1},{inf},{(x-2)^n/(n*3^n)})}"]);
+    assert!(
+        text.contains("left endpoint: converges_conditionally"),
+        "{text}"
+    );
+}
+
+#[test]
+fn cli_guarded_answers_retain_conditions_after_cancellation() {
+    let input = "{system({=({a*x+b*y},{a*d})},{=({b*x+c*y},{b*d})})}";
+    let text = solve_text(&[input, "--vars", "x,y"]);
+    assert!(text.contains("condition: a*c - b^2 != 0"), "{text}");
+    assert!(text.contains("answer: x = d, y = 0"), "{text}");
+}

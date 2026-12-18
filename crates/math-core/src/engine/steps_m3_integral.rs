@@ -238,7 +238,11 @@ fn substitution_final(antiderivative: &Expr) -> KernelStep {
 }
 
 /// One verified integrand rewrite followed by the terminal antiderivative.
-fn rewrite_chain(after: Expr, antiderivative: &Expr, rule: &'static str) -> Vec<KernelStep> {
+pub(super) fn rewrite_chain(
+    after: Expr,
+    antiderivative: &Expr,
+    rule: &'static str,
+) -> Vec<KernelStep> {
     vec![
         super::m3_int_steps::step(
             after.clone(),
@@ -282,7 +286,7 @@ fn forward_chain(
 }
 
 /// Forward `u := g(x)` trace, `u`-integral and back-substitution steps.
-fn subst_chain(
+pub(super) fn subst_chain(
     body: &Expr,
     var: &SymbolId,
     antiderivative: &Expr,

@@ -107,8 +107,16 @@ impl Series {
 
     pub(crate) fn pow_int(&self, power: u32) -> Option<Self> {
         let mut result = Self::constant(Rat::one(), self.coeffs.len());
-        for _ in 0..power {
-            result = result.mul(self)?;
+        let mut exponent = power;
+        let mut factor = self.clone();
+        while exponent != 0 {
+            if exponent & 1 == 1 {
+                result = result.mul(&factor)?;
+            }
+            exponent >>= 1;
+            if exponent != 0 {
+                factor = factor.mul(&factor)?;
+            }
         }
         Some(result)
     }

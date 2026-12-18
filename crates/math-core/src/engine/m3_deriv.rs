@@ -326,6 +326,15 @@ fn func_expansion(kind: crate::ast::FuncKind, args: &[Expr], var: &SymbolId) -> 
     {
         return None;
     }
+    if kind == crate::ast::FuncKind::Ln
+        && let Expr::Func(crate::ast::FuncKind::Abs, inner) = argument
+        && let [u] = inner.as_slice()
+    {
+        return Some(Expr::mul(vec![
+            deriv_of(u, var),
+            Expr::pow(u.clone(), Expr::int(-1)),
+        ]));
+    }
     let outer = deriv_rules::outer_rule(kind, args).ok()?;
     Some(Expr::mul(vec![outer, deriv_of(argument, var)]))
 }

@@ -35,14 +35,22 @@ pub(crate) fn limit_algebraic(ctx: &Ctx<'_>, step: &Step) -> Result<Confidence, 
     }
     let is_inf = before_point.is_pos_infinity() || before_point.is_neg_infinity();
     if is_inf
-        && (super::limit_squeeze::has_invalid_inf_radical(&before_body, &before_var, &before_point)
-            || super::limit_squeeze::has_invalid_inf_radical(
-                &after_body,
-                &before_var,
-                &before_point,
-            ))
+        && [&before_body, &after_body]
+            .into_iter()
+            .any(|e| super::limit_squeeze::has_invalid_inf_radical(e, &before_var, &before_point))
     {
         return Err(VerifyFailure::LimitMismatch);
+    }
+    if is_inf
+        && super::limit_fractional::rewrite(
+            &before_body,
+            &after_body,
+            &before_var,
+            &before_point,
+            ctx.active_domain,
+        )
+    {
+        return Ok(Confidence::Proved);
     }
     if check_equiv(ctx, &before_body, &after_body) {
         return Ok(Confidence::Proved);
@@ -181,6 +189,14 @@ fn base_positive_near_point(ctx: &Ctx<'_>, base: &Expr, var: &SymbolId, point: &
         return true;
     }
     if point.is_pos_infinity() || point.is_neg_infinity() {
+        if ctx.active_domain.base_set == BaseSet::Real
+            && let Expr::Func(FuncKind::Cos, args) = base
+            && let [arg] = args.as_slice()
+            && limit_infinity::finite_rational_at_infinity(arg, var, point)
+                .is_some_and(|r| r.is_zero())
+        {
+            return true;
+        }
         if limit_infinity::finite_rational_at_infinity(base, var, point)
             .is_some_and(|value| value.is_positive())
         {

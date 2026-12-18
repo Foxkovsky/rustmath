@@ -21,6 +21,14 @@ pub(super) fn check_asymptotes(
     var: &SymbolId,
     asymptotes: &[Asymptote],
 ) -> Result<(), VerifyFailure> {
+    if let Some((n, d)) = rational_eval::univariate_fraction(function, &Expr::int(0), var)
+        && !n.is_zero()
+        && n.degree() < d.degree()
+        && super::func_verify_poles::proper_asymptotes_complete(&n, &d, var, asymptotes)
+            != Some(true)
+    {
+        return Err(VerifyFailure::FunctionAnalysisMismatch);
+    }
     for asymptote in asymptotes {
         let ok = match asymptote.kind {
             AsymptoteKind::Vertical => vertical_pole(function, var, &asymptote.expr),

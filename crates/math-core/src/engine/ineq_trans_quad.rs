@@ -62,25 +62,42 @@ pub(super) fn quad_exp_ineq(
     if !monotone_inc {
         x_intervals.reverse();
     }
-    let result = finish(current, var, x_intervals, Vec::new())?;
-    let mut surd_roots = Vec::with_capacity(pos_roots.len());
-    let mut all_surds = true;
-    for root in &pos_roots {
-        let log_t = canon(&log_target(&root.to_expr(), &base))?;
-        let inv_m = Rat::one().checked_div(&slope).map_err(num_error)?;
-        let x_expr = canon(&Expr::mul(vec![rat_expr(&inv_m), log_t]))?;
-        if let Some(surd) = QuadSurd::try_from_expr(&x_expr)? {
-            surd_roots.push(surd);
-        } else {
-            all_surds = false;
-            break;
-        }
-    }
-    if all_surds {
+    let mut result = finish(current, var, x_intervals, Vec::new())?;
+    if let Some(surd_roots) = mapped_roots(&pos_roots, &base, &slope)? {
         let points = super::m2_sign_chart::points_of(surd_roots);
         return super::m2_sign_chart::attach(result, problem, var, op, points, &[]);
     }
+    if let Some(out) = &mut result {
+        let [c, b, a] = [0, 1, 2].map(|i| rat_expr(&poly.coeff(i)));
+        let discriminant = Expr::add(vec![
+            Expr::pow(b, Expr::int(2)),
+            Expr::mul(vec![Expr::int(-4), a, c]),
+        ]);
+        let value = canon(&discriminant)?;
+        out.step.detail = Some(super::m4_complex_steps::calculation_chain(vec![
+            discriminant,
+            value,
+        ]));
+    }
     Ok(result)
+}
+
+fn mapped_roots(
+    roots: &[QuadSurd],
+    base: &Expr,
+    slope: &Rat,
+) -> Result<Option<Vec<QuadSurd>>, Unsupported> {
+    let mut values = Vec::new();
+    for root in roots {
+        let log_t = canon(&log_target(&root.to_expr(), base))?;
+        let inv_m = Rat::one().checked_div(slope).map_err(num_error)?;
+        let x_expr = canon(&Expr::mul(vec![rat_expr(&inv_m), log_t]))?;
+        let Some(surd) = QuadSurd::try_from_expr(&x_expr)? else {
+            return Ok(None);
+        };
+        values.push(surd);
+    }
+    Ok(Some(values))
 }
 
 fn bound_from<F: Fn(&QuadSurd) -> Result<Expr, Unsupported>>(

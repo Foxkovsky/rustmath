@@ -84,6 +84,21 @@ fn ode_implicit_zero_dfdy_rejected() {
     );
 }
 
+fn check_reciprocal_family(problem: &Expr, answer: &Answer) -> Option<VerifyFailure> {
+    let mut domain = Domain::real();
+    domain.insert(Constraint::NonZero(add(vec![sym("C"), neg(x())])));
+    let step = step(
+        "m4",
+        problem.clone(),
+        ode_relation(answer),
+        Obligation::OdeCheck {
+            form: OdeForm::Explicit,
+        },
+    );
+    let ctx = VerificationContext::new(problem, None, &[], &domain, Some(answer));
+    verify_step(&ctx, &step, 0).failure
+}
+
 #[test]
 fn ode_singular_solution_valid() {
     let problem = ode_eq(dy(1), pow(y(), i(2)));
@@ -98,19 +113,7 @@ fn ode_singular_solution_valid() {
         Vec::new(),
         Completeness::SoundOnly,
     );
-    assert_eq!(
-        None,
-        check(
-            &problem,
-            &answer,
-            Obligation::OdeCheck {
-                form: OdeForm::Explicit
-            },
-            ode_relation(&answer),
-            vec![],
-            Confidence::Proved
-        )
-    );
+    assert_eq!(None, check_reciprocal_family(&problem, &answer));
 }
 
 #[test]
@@ -129,16 +132,7 @@ fn ode_singular_solution_forged_rejected() {
     );
     assert_eq!(
         Some(VerifyFailure::OdeMismatch),
-        check(
-            &problem,
-            &answer,
-            Obligation::OdeCheck {
-                form: OdeForm::Explicit
-            },
-            ode_relation(&answer),
-            vec![],
-            Confidence::Proved
-        )
+        check_reciprocal_family(&problem, &answer)
     );
 }
 
@@ -158,16 +152,7 @@ fn ode_nonlinear_complete_rejected() {
     );
     assert_eq!(
         Some(VerifyFailure::OdeMismatch),
-        check(
-            &problem,
-            &answer,
-            Obligation::OdeCheck {
-                form: OdeForm::Explicit
-            },
-            ode_relation(&answer),
-            vec![],
-            Confidence::Proved
-        )
+        check_reciprocal_family(&problem, &answer)
     );
 }
 

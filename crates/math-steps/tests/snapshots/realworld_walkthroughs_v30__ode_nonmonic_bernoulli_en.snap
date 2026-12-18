@@ -5,7 +5,7 @@ expression: rendered
 problem: x*d/dx(y) + x*y^2 - y = 0
 method: Solve the first-order ODE
 answer: Differential equation solution: explicit solution; y = 1/(C1/x + (1/2)*x); sound only; constants C1; singular solutions 0
-domain: ℝ
+domain: ℝ; x != 0; C1/x + (1/2)*x != 0
 status: Symbolically proved
 step 0 [Transform]: Divide by the leading coefficient to normalize the equation | x*d/dx(y) + x*y^2 - y = 0 -> (x*d/dx(y) + x*y^2 - y)/x = 0
   text: Divide by the leading coefficient to normalize the equation

@@ -291,7 +291,27 @@ pub(crate) fn arith_kernel(
     }
     let value = eval(current, 0)?;
     let rect = rect_expr(&value)?;
-    let steps = super::m4_complex_steps::arith_steps(problem, &rect);
+    let mut steps = super::m4_complex_steps::arith_steps(problem, &rect);
+    if let [step] = steps.as_mut_slice()
+        && step.detail.is_none()
+        && matches!(problem, Expr::Add(_) | Expr::Mul(_))
+        && problem.node_count() <= 64
+        && !value.im.is_zero()
+        && !value.re.is_zero()
+    {
+        let projection = |kind, part: &QuadSurd| crate::ast::CalcLine {
+            kind: crate::ast::CalcKind::ExprChain,
+            lhs: None,
+            var: None,
+            formula: None,
+            chain: vec![Expr::func(kind, vec![problem.clone()]), part.to_expr()],
+            confidence: crate::ast::Confidence::Proved,
+        };
+        step.detail = Some(crate::ast::StepDetail::Calculations(vec![
+            projection(FuncKind::Re, &value.re),
+            projection(FuncKind::Im, &value.im),
+        ]));
+    }
     Ok(super::m4_complex_steps::assemble(
         steps,
         Some(Answer::Expr(rect)),

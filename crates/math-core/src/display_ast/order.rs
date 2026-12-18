@@ -47,13 +47,8 @@ fn collect_add_terms<'a>(terms: &'a [Expr], out: &mut Vec<&'a Expr>) {
 /// Sorts product factors into coefficients, constants, symbols, then compounds.
 /// Pure positive integer power products (such as prime factorizations) sort by ascending base.
 pub(crate) fn sort_product_factors(factors: &mut [Expr]) {
-    if factors
-        .iter()
-        .filter(|f| matches!(f, Expr::Matrix(_)))
-        .count()
-        >= 2
-    {
-        // Matrix and vector products are non-commutative: preserve factor order.
+    // A matrix unknown is a symbol, so even one literal can make AX distinct from XA.
+    if factors.iter().any(Expr::is_matrix_valued) {
         return;
     }
     if factors.len() >= 2 && factors.iter().all(|f| positive_int_power_base(f).is_some()) {
@@ -142,7 +137,10 @@ fn leading_negative(expr: &Expr) -> bool {
 }
 
 fn bucket(term: &Expr) -> u8 {
-    if contains_imaginary(term) {
+    // Keep an unevaluated zero summand visible at the end of the sum.
+    if matches!(term, Expr::Int(n) if n.is_zero()) {
+        3
+    } else if contains_imaginary(term) {
         2
     } else if !term.free_symbols().is_empty() {
         0
@@ -262,7 +260,9 @@ fn collect_product_factors(
                 push_rat(&value.abs(), numerator, denominator);
             }
             Expr::Rat(value) => push_rat(value, numerator, denominator),
-            Expr::Pow(base, exponent) => split_pow(base, exponent, numerator, denominator),
+            Expr::Pow(base, exponent) if !base.is_matrix_valued() => {
+                split_pow(base, exponent, numerator, denominator);
+            }
             _ => numerator.push(factor.clone()),
         }
     }

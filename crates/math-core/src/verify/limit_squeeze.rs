@@ -114,6 +114,9 @@ pub(crate) fn verify_inf_algebraic_step(
     {
         return false;
     }
+    if super::algebraic_limits::scaled_exponentials(before, after, var) == Some(true) {
+        return true;
+    }
     let mut local = dom.clone();
     if positive {
         local.insert(Constraint::Positive(Expr::Symbol(var.clone())));

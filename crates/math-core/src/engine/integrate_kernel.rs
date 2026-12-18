@@ -22,6 +22,11 @@ pub(crate) fn step(
     else {
         return Ok(None);
     };
+    if method == MethodId::IntegralSubstitution
+        && let Some(out) = super::integrate_patterns::solve(body, &var)
+    {
+        return Ok(Some(out));
+    }
     match integrate::solve(method, body, &var, 0)? {
         Some((antiderivative, _)) => {
             let antiderivative = crate::canon::canon(&drop_positive_abs(&antiderivative, &var))?;

@@ -89,6 +89,16 @@ pub(super) fn endpoint_limit(
     if point.is_pos_infinity() && is_damped_exp_trig_zero(primitive, var) {
         return Ok(Some(Endpoint::Finite(Expr::int(0))));
     }
+    if finite(point)
+        && let Expr::Func(FuncKind::Root, args) = primitive
+        && let [Expr::Int(degree), arg] = args.as_slice()
+        && degree.to_i64().is_some_and(|n| n >= 3 && n % 2 == 1)
+        && UniPoly::from_expr(arg, var)?.is_some()
+    {
+        return Ok(Some(Endpoint::Finite(canon(&limits_helpers::substitute(
+            primitive, var, point,
+        ))?)));
+    }
     let mut saw_dne = false;
     let node = Expr::limit(primitive.clone(), Some(var.clone()), point.clone(), dir);
     for name in [

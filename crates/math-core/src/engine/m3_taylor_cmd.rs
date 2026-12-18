@@ -1,8 +1,8 @@
 //! Standalone Taylor and Maclaurin polynomial expansion.
 
 use crate::ast::{
-    Answer, CalcKind, CalcLine, Confidence, Domain, Expr, FuncKind, Obligation, RuleId, Step,
-    StepDetail, SymbolId, Unsupported,
+    Answer, CalcKind, CalcLine, Confidence, Expr, FuncKind, Obligation, Step, StepDetail, SymbolId,
+    Unsupported,
 };
 use crate::canon::canon;
 use crate::canon::eval::as_rat;
@@ -38,6 +38,12 @@ pub(crate) fn build(current: &Expr) -> Result<KernelOutcome, Unsupported> {
     let center_expr = canon(point)?;
     let center =
         as_rat(&center_expr).ok_or(Unsupported::OutOfScope("taylor_center_not_constant"))?;
+    // Formal polynomial arithmetic can otherwise erase a hole at the expansion point.
+    canon(&super::limits_helpers::substitute(
+        function,
+        var,
+        &center_expr,
+    ))?;
     let coefficients = series_at(function, var, &center, order)
         .ok_or(Unsupported::OutOfScope("taylor_expansion_not_supported"))?;
     let polynomial = polynomial(var, &center, &coefficients)?;
@@ -92,54 +98,15 @@ fn coefficient_table(function: &Expr, var: &SymbolId, coefficients: &[Expr]) -> 
     let mut rows = coefficient_rows(var, coefficients);
     let order = coefficients.len().saturating_sub(1);
     let room = MAX_CALC_LINES.saturating_sub(rows.len());
-    let mut lines = derivative_rows(function, var, order.min(room));
+    // Keep a representative derivative alongside a full six-coefficient table.
+    let room = if rows.len() == MAX_CALC_LINES {
+        1
+    } else {
+        room
+    };
+    let mut lines = deriv_rules::derivative_rows(function, var, order.min(room));
     lines.append(&mut rows);
     lines
-}
-
-/// Emits verified symbolic derivatives `f'(x), f''(x), ...` behind the coefficients.
-fn derivative_rows(function: &Expr, var: &SymbolId, count: usize) -> Vec<CalcLine> {
-    let mut rows = Vec::with_capacity(count);
-    let mut current = function.clone();
-    for k in 1..=count {
-        let Ok((raw, _)) = deriv_rules::differentiate(&current, var) else {
-            break;
-        };
-        let Ok(order) = u8::try_from(k) else {
-            break;
-        };
-        let formula = Expr::deriv(function.clone(), Some(var.clone()), order);
-        let chosen = match canon(&raw).ok() {
-            Some(next) if derivative_verified(&formula, var, &next) => next,
-            _ if raw.node_count() <= 128 && derivative_verified(&formula, var, &raw) => raw.clone(),
-            _ => break,
-        };
-        rows.push(CalcLine {
-            kind: CalcKind::Deriv,
-            lhs: None,
-            var: Some(var.clone()),
-            formula: Some(formula),
-            chain: vec![chosen.clone()],
-            confidence: Confidence::Proved,
-        });
-        current = chosen;
-    }
-    rows
-}
-
-fn derivative_verified(formula: &Expr, var: &SymbolId, candidate: &Expr) -> bool {
-    let domain = Domain::real();
-    let ctx = crate::verify::VerificationContext::new(formula, Some(var), &[], &domain, None);
-    let step = Step::transform(
-        RuleId::new("detail"),
-        formula.clone(),
-        candidate.clone(),
-        Obligation::DerivativeCheck,
-        Confidence::Proved,
-        vec![candidate.clone()],
-    );
-    let report = crate::verify::verify_step(&ctx, &step, 0);
-    report.failure.is_none() && report.confidence == Some(Confidence::Proved)
 }
 
 fn coefficient_rows(var: &SymbolId, coefficients: &[Expr]) -> Vec<CalcLine> {

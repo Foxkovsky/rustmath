@@ -305,14 +305,16 @@ fn render_with_context(
     final_answer: Option<&Answer>,
     theory_cards: &mut BTreeMap<String, TheoryCard>,
 ) -> Result<Vec<StepCard>, StepsError> {
-    steps
+    let mut cards = steps
         .iter()
         .enumerate()
         .map(|(index, step)| {
             let answer = final_answer.filter(|_| index + 1 == steps.len());
             context.step(index, step, reports, answer, theory_cards)
         })
-        .collect()
+        .collect::<Result<Vec<_>, _>>()?;
+    crate::render_focus::refine(&mut cards, steps, context.locale);
+    Ok(cards)
 }
 
 #[derive(Clone, Copy)]

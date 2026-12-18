@@ -11,6 +11,6 @@ step 0 [Transform]: Rationalize the denominator to write the summand as a telesc
   text: Rationalize the denominator to write the summand as a telescoping difference
 step 1 [Transform]: Cancel the intermediate terms of the telescoping sum | sum(sqrt(n + 2) - sqrt(n), n, 1, 99) -> sqrt(100) + sqrt(101) - sqrt(1) - sqrt(2)
   text: Cancel the intermediate terms of the telescoping sum
-step 2 [Conclusion]: Evaluate the finite sum in closed form | sqrt(100) + sqrt(101) - sqrt(1) - sqrt(2) -> 9 + sqrt(101) - sqrt(2)
-  text: Evaluate the finite sum in closed form
+step 2 [Conclusion]: Evaluate the resulting expression | sqrt(100) + sqrt(101) - sqrt(1) - sqrt(2) -> 9 + sqrt(101) - sqrt(2)
+  text: Evaluate the resulting expression
   summary: 9+sqrt(101)+Neg(sqrt(2))

@@ -116,7 +116,13 @@ impl State<'_> {
         }
         let snapshot = CommitSnapshot::capture(self);
         let step = self.build_step(outcome.step, rule.clone());
-        if !self.try_commit(step, None, false, &guards)? {
+        // The intermediate test and its conclusion certify the same series answer.
+        let witness = if matches!(step.obligation, crate::ast::Obligation::SeriesCheck { .. }) {
+            answer.clone()
+        } else {
+            None
+        };
+        if !self.try_commit(step, witness, false, &guards)? {
             snapshot.restore(self);
             return Ok(false);
         }
