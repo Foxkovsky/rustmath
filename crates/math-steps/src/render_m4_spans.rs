@@ -121,7 +121,7 @@ fn series_spans(
 ) -> Vec<TextSpan> {
     let mut spans = vec![TextSpan::text(format!(
         "{}; {}",
-        verdict_text(value.verdict, locale),
+        verdict_text(value, locale),
         series_test_text(value.test, locale),
     ))];
     if let Some(radius) = &value.radius {

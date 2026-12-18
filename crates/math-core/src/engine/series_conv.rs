@@ -444,8 +444,11 @@ pub(crate) fn kernel(problem: &Expr, current: &Expr) -> Result<Option<KernelOutc
     if undefined_in_range(body, var, lower)? {
         return Err(Unsupported::OutOfScope("series_undefined_term"));
     }
+    if let Some(result) = super::series_analytic::solve(node, body, var, lower) {
+        return Ok(Some(result));
+    }
     let Some(found) = solve_term(body, var, lower) else {
-        return Ok(None);
+        return Ok(super::series_growth::solve(node, body, var, lower));
     };
     let mut args = Vec::new();
     if let Some(reference) = &found.comparison {

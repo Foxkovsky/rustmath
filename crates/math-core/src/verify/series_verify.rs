@@ -181,9 +181,8 @@ pub(super) fn ratio(body: &Expr, var: &SymbolId) -> Expr {
 
 pub(super) fn inverse(expr: &Expr) -> Expr {
     if let Expr::Pow(base, exponent) = expr
-        && let Some(power) = int_value(exponent)
+        && let Some(negated) = int_value(exponent).and_then(i64::checked_neg)
     {
-        let negated = -power;
         if negated == 1 {
             return base.as_ref().clone();
         }

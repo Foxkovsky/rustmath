@@ -207,6 +207,7 @@ fn test_name(value: SeriesTestKind) -> &'static str {
         SeriesTestKind::RootTest => "root_test",
         SeriesTestKind::AlternatingLeibniz => "alternating_leibniz",
         SeriesTestKind::LimitComparison => "limit_comparison",
+        SeriesTestKind::IntegralTest => "integral_test",
         _ => "unknown",
     }
 }

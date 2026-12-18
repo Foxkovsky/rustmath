@@ -1,0 +1,112 @@
+//! Convergence proofs with an explicit test quantity and its exact value.
+use super::kernels::KernelOutcome;
+use super::limits_helpers::rat_expr;
+use super::m4_series_conic_steps::conclusion;
+use crate::ast::{
+    Answer, CalcKind, CalcLine, Confidence, ConvergenceVerdict, Expr, FuncKind, Obligation,
+    SeriesCheckKind, SeriesConvergence, SeriesTestKind, StepDetail, SymbolId,
+};
+use crate::canon::canon;
+use crate::num::{Int, Rat};
+
+type Rows = Vec<(&'static str, Expr)>;
+
+pub(super) fn solve(node: &Expr, body: &Expr, var: &SymbolId, lower: i64) -> Option<KernelOutcome> {
+    let term = canon(body).ok()?;
+    factorial_sum(node, &term, var, lower)
+        .or_else(|| super::series_comparison::solve(node, body, var, lower))
+}
+
+fn factorial_sum(node: &Expr, body: &Expr, var: &SymbolId, lower: i64) -> Option<KernelOutcome> {
+    let n = Expr::Symbol(var.clone());
+    let tail = |x: Expr| Expr::pow(Expr::func(FuncKind::Factorial, vec![x]), Expr::int(-1));
+    let next = tail(Expr::add(vec![n.clone(), Expr::int(1)]));
+    if !(0..=128).contains(&lower)
+        || body != &canon(&Expr::mul(vec![n.clone(), next.clone()])).ok()?
+    {
+        return None;
+    }
+    let sum = rat_expr(
+        &Rat::from_int(Int::factorial(u32::try_from(lower).ok()?).ok()?)
+            .checked_recip()
+            .ok()?,
+    );
+    let diff = |x: Expr, y: Expr| Expr::add(vec![x, Expr::mul(vec![Expr::int(-1), y])]);
+    let first = vec![("a_n", diff(tail(n), next))];
+    let last = vec![
+        (
+            "S_N",
+            diff(
+                sum.clone(),
+                tail(Expr::add(vec![Expr::sym("N"), Expr::int(1)])),
+            ),
+        ),
+        ("S", sum.clone()),
+    ];
+    trace(
+        node,
+        answer(SeriesTestKind::Telescoping, true, Some(sum)),
+        "kernel_sum_telescope_partial_fractions",
+        first,
+        "kernel_sum_telescope_cancel",
+        last,
+    )
+}
+
+pub(super) fn answer(
+    test: SeriesTestKind,
+    converges: bool,
+    sum: Option<Expr>,
+) -> SeriesConvergence {
+    let verdict = if converges {
+        ConvergenceVerdict::ConvergesAbsolutely
+    } else {
+        ConvergenceVerdict::Diverges
+    };
+    SeriesConvergence {
+        verdict,
+        test,
+        radius: None,
+        interval: None,
+        sum,
+    }
+}
+
+pub(super) fn trace(
+    node: &Expr,
+    answer: SeriesConvergence,
+    setup: &'static str,
+    first: Rows,
+    conclude: &'static str,
+    last: Rows,
+) -> Option<KernelOutcome> {
+    let kind = if answer.radius.is_some() {
+        SeriesCheckKind::PowerRadiusAndInterval
+    } else {
+        SeriesCheckKind::ConvergenceTest
+    };
+    let step = |rows: Rows, rule| {
+        let detail = StepDetail::Calculations(
+            rows.into_iter()
+                .map(|(name, value)| CalcLine {
+                    kind: CalcKind::ExprChain,
+                    lhs: Some(Expr::sym(name)),
+                    var: None,
+                    formula: None,
+                    chain: vec![value],
+                    confidence: Confidence::Proved,
+                })
+                .collect(),
+        );
+        conclusion(
+            node.clone(),
+            Obligation::SeriesCheck { kind },
+            Some(detail),
+            rule,
+        )
+    };
+    super::m4_complex_steps::assemble(
+        vec![step(first, setup), step(last, conclude)],
+        Some(Answer::Series(answer)),
+    )
+}

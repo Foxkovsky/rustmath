@@ -129,6 +129,14 @@ pub(crate) fn check_taylor(ctx: &Ctx<'_>, step: &Step) -> Calc {
         .filter(|value| *value >= 0)
         .and_then(|value| usize::try_from(value).ok())
         .ok_or(VerifyFailure::TaylorMismatch)?;
+    if order > 8 || ctx.active_domain.base_set != crate::ast::BaseSet::Real {
+        return Err(VerifyFailure::TaylorMismatch);
+    }
+    if let Some(valid) = super::taylor_exact::certificate(function, var, point, order, step) {
+        return valid
+            .then_some(Confidence::Proved)
+            .ok_or(VerifyFailure::TaylorMismatch);
+    }
     let excess_degree = u8::try_from(order + 1).map_err(|_| VerifyFailure::TaylorMismatch)?;
     let excess = differentiate_order(&step.after, var, excess_degree)?;
     let excess_zero =

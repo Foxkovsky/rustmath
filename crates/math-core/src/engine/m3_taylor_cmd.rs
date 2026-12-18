@@ -92,6 +92,12 @@ fn coefficient_table(function: &Expr, var: &SymbolId, coefficients: &[Expr]) -> 
     let mut rows = coefficient_rows(var, coefficients);
     let order = coefficients.len().saturating_sub(1);
     let room = MAX_CALC_LINES.saturating_sub(rows.len());
+    // Keep a representative derivative alongside a full six-coefficient table.
+    let room = if rows.len() == MAX_CALC_LINES {
+        1
+    } else {
+        room
+    };
     let mut lines = derivative_rows(function, var, order.min(room));
     lines.append(&mut rows);
     lines

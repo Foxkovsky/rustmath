@@ -40,6 +40,9 @@ pub(super) fn convergence_test(
     let Some(series) = series else {
         return Err(VerifyFailure::SeriesMismatch);
     };
+    if let Some(check) = super::series_analytic::verify(ctx, &parts, step, series) {
+        return check;
+    }
     if let Some(lower) = super::m4_support::int_value(&parts.lower)
         && super::series_classical_sums::body_has_pole_from(&parts.body, &parts.var, lower)
     {
@@ -60,7 +63,9 @@ pub(super) fn convergence_test(
         SeriesTestKind::RootTest => root_verdict(&parts)?,
         SeriesTestKind::AlternatingLeibniz => leibniz_verdict(ctx, &parts)?,
         SeriesTestKind::LimitComparison => comparison_verdict(&parts, step)?,
-        SeriesTestKind::DirectFinite | SeriesTestKind::Telescoping => {
+        SeriesTestKind::IntegralTest
+        | SeriesTestKind::DirectFinite
+        | SeriesTestKind::Telescoping => {
             return Err(VerifyFailure::SeriesMismatch);
         }
     };
@@ -174,7 +179,7 @@ fn special_factor_ratio(factor: &Expr, var: &crate::ast::SymbolId) -> Option<Exp
             if let Some(power) = super::m4_support::int_value(exponent) {
                 if let Expr::Func(crate::ast::FuncKind::Factorial, args) = base.as_ref()
                     && args.len() == 1
-                    && power.abs() <= 4
+                    && power.unsigned_abs() <= 4
                 {
                     let shift = unit_linear_shift(&args[0], var)?;
                     let step = Expr::add(vec![

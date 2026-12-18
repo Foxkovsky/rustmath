@@ -12,8 +12,33 @@ macro_rules! bilingual {
     };
 }
 
-pub(super) fn verdict_text(verdict: ConvergenceVerdict, locale: Locale) -> String {
-    let (en, ru) = match verdict {
+pub(super) fn verdict_text(value: &math_core::SeriesConvergence, locale: Locale) -> String {
+    // At opposite ends absolute values agree, so a lone included endpoint is conditional.
+    if value.radius.is_some()
+        && let Some(interval) = &value.interval
+    {
+        match (
+            interval.lower().is_inclusive(),
+            interval.upper().is_inclusive(),
+        ) {
+            (true, false) => {
+                return bilingual!(
+                    locale,
+                    "converges absolutely in the interior and conditionally at the left endpoint",
+                    "внутри интервала сходится абсолютно, на левом конце условно"
+                );
+            }
+            (false, true) => {
+                return bilingual!(
+                    locale,
+                    "converges absolutely in the interior and conditionally at the right endpoint",
+                    "внутри интервала сходится абсолютно, на правом конце условно"
+                );
+            }
+            _ => {}
+        }
+    }
+    let (en, ru) = match value.verdict {
         ConvergenceVerdict::ConvergesAbsolutely => ("converges absolutely", "сходится абсолютно"),
         ConvergenceVerdict::ConvergesConditionally => {
             ("converges conditionally", "сходится условно")
@@ -37,6 +62,7 @@ pub(super) fn series_test_text(test: SeriesTestKind, locale: Locale) -> String {
         SeriesTestKind::RootTest => ("root test", "радикальный признак Коши"),
         SeriesTestKind::AlternatingLeibniz => ("Leibniz test", "признак Лейбница"),
         SeriesTestKind::LimitComparison => ("limit comparison", "предельный признак сравнения"),
+        SeriesTestKind::IntegralTest => ("integral test", "интегральный признак"),
         _ => ("unknown test", "неизвестный признак"),
     };
     bilingual!(locale, "{en}", "{ru}")

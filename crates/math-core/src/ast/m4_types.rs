@@ -63,6 +63,8 @@ pub enum SeriesTestKind {
     AlternatingLeibniz,
     /// Limit comparison test.
     LimitComparison,
+    /// Integral test for powers of n and its logarithm.
+    IntegralTest,
 }
 
 /// Convergence result for a series.
