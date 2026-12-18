@@ -178,3 +178,80 @@ fn rank_one_family_is_not_a_general_solution() {
     );
     assert!(!verify(&s).passed());
 }
+
+#[test]
+fn explicit_family_requires_guard() {
+    let mut unguarded = solve_protocol(CASES[0]);
+    unguarded.domain.constraints.clear();
+    assert!(!verify(&unguarded).passed());
+}
+
+fn reject_modified_relation(case: usize, modify: impl FnOnce(&mut Expr, &mut Expr)) {
+    let mut s = solve_protocol(CASES[case]);
+    let Answer::Ode(value) = &mut s.answer else {
+        panic!()
+    };
+    let Expr::Rel(_, lhs, rhs) = &mut value.relation else {
+        panic!()
+    };
+    modify(lhs, rhs);
+    s.steps.last_mut().unwrap().after = value.relation.clone();
+    assert!(!verify(&s).passed());
+}
+
+#[test]
+fn complete_family_needs_an_unrestricted_constant() {
+    for coefficient in [Expr::int(0), Expr::pow(Expr::sym("C1"), Expr::int(2))] {
+        reject_modified_relation(0, |_, rhs| {
+            *rhs = Expr::add(vec![
+                Expr::mul(vec![coefficient, Expr::pow(Expr::sym("x"), Expr::int(3))]),
+                Expr::mul(vec![Expr::int(-1), Expr::pow(Expr::sym("x"), Expr::int(2))]),
+            ]);
+        });
+    }
+}
+
+#[test]
+fn implicit_relation_requires_declared_constant() {
+    reject_modified_relation(1, |_, rhs| *rhs = Expr::int(0));
+}
+
+#[test]
+fn implicit_ivp_excludes_undefined_offsets() {
+    reject_modified_relation(6, |lhs, rhs| {
+        for side in [lhs, rhs] {
+            *side = Expr::add(vec![side.clone(), Expr::ln(Expr::int(-1))]);
+        }
+    });
+}
+
+#[test]
+fn implicit_ivp_requires_initial_point_in_domain() {
+    let mut s = solve_protocol(CASES[6]);
+    s.domain.insert(Constraint::NonZero(Expr::add(vec![
+        Expr::sym("x"),
+        Expr::int(-1),
+    ])));
+    assert!(!verify(&s).passed());
+}
+
+#[test]
+fn implicit_real_family_rejects_imaginary_offsets() {
+    reject_modified_relation(1, |_, rhs| {
+        *rhs = Expr::add(vec![
+            rhs.clone(),
+            Expr::constant(math_core::ast::MathConst::I),
+        ]);
+    });
+}
+
+#[test]
+fn homogeneous_reduction_requires_leading_coefficient_guard() {
+    let mut s = solve_protocol(CASES[11]);
+    let initial = s.domain.constraints.len();
+    s.domain
+        .constraints
+        .retain(|constraint| !matches!(constraint, Constraint::NonZero(Expr::Add(_))));
+    assert_eq!(s.domain.constraints.len() + 1, initial);
+    assert!(!verify(&s).passed());
+}

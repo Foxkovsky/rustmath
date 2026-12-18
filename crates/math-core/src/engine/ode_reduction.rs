@@ -303,5 +303,5 @@ fn domain_guards(leading: Expr, equations: [&Expr; 4]) -> Vec<Constraint> {
     if !leading.free_symbols().is_empty() {
         guards.insert(Constraint::NonZero(leading));
     }
-    guards.into_iter().collect()
+    guards.into_iter().map(ode::normalize_guard).collect()
 }

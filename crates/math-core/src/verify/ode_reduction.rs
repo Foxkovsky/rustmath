@@ -3,9 +3,10 @@ use super::super::domain_check::substitute_expr;
 use super::super::obligations::VerificationContext;
 use super::super::{diff, eval, m4_support, ode_step_support, ode_verify, trig_equiv};
 use crate::ast::{
-    Answer, BaseSet, Confidence, Expr, FuncKind, OdeSolution, RelOp, Step, SymbolId, VerifyFailure,
+    Answer, BaseSet, Confidence, Constraint, Domain, Expr, FuncKind, OdeSolution, RelOp, Step,
+    SymbolId, VerifyFailure,
 };
-use ode_step_support::{add, expand_formal_derivs, mul, neg, residual, split_equations};
+use ode_step_support::{add, expand_formal_derivs, mul, residual, split_equations};
 
 fn valid(e: &Expr, y: &SymbolId, x: &SymbolId) -> bool {
     match e {
@@ -19,15 +20,19 @@ fn valid(e: &Expr, y: &SymbolId, x: &SymbolId) -> bool {
 
 // Certify A y' + B = 0 by polynomial identity in a fresh slope marker.
 fn coefficients(e: &Expr, y: &SymbolId, x: &SymbolId) -> Option<(Expr, Expr)> {
-    let marker = Expr::sym("#slope");
-    if x == y || !valid(e, y, x) || e.free_symbols().contains(&SymbolId::new("#slope")) {
+    let marker = SymbolId::new("#slope");
+    if x == y || !valid(e, y, x) || e.free_symbols().contains(&marker) {
         return None;
     }
     let at = |slope: Expr| ode_verify::substitute_ode(e, y, &[Expr::Symbol(y.clone()), slope]);
     let b = at(Expr::int(0))?;
-    let a = add(vec![at(Expr::int(1))?, neg(b.clone())]);
-    let linear = add(vec![mul(vec![a.clone(), marker.clone()]), b.clone()]);
-    if !m4_support::same(&linear, &at(marker)?) {
+    let symbolic = at(Expr::Symbol(marker.clone()))?;
+    let a = diff::differentiate(&symbolic, &marker).ok()?;
+    let linear = add(vec![
+        mul(vec![a.clone(), Expr::Symbol(marker.clone())]),
+        b.clone(),
+    ]);
+    if a.free_symbols().contains(&marker) || !m4_support::same(&linear, &symbolic) {
         return None;
     }
     Some((a, b))
@@ -57,6 +62,17 @@ pub(super) fn reduction(
     let expanded = expand_formal_derivs(&residual(&after)?, y, x)?;
     let (c, d) = coefficients(&expanded, y, x)?;
     if m4_support::is_zero(&a) || m4_support::is_zero(&c) {
+        return None;
+    }
+    // A cross product alone loses the equation on the zero set of the leading coefficient.
+    if m4_support::sign_of(&a).is_none_or(|s| s.is_eq())
+        && !super::super::domain_check::covers(ctx.active_domain, &Constraint::NonZero(a.clone()))
+        && !ctx
+            .active_domain
+            .constraints
+            .iter()
+            .any(|guard| matches!(guard, Constraint::NonZero(value) if m4_support::same(&a, value)))
+    {
         return None;
     }
     Some(m4_support::same(&mul(vec![a, d]), &mul(vec![b, c])))
@@ -154,6 +170,30 @@ pub(crate) fn no_solution(
         ok.then_some(Confidence::Proved)
             .ok_or(VerifyFailure::NoSolutionUnproved),
     )
+}
+
+// Even a genuine first integral can be undefined at a specified initial point.
+pub(crate) fn initial_in_domain(
+    domain: &Domain,
+    solution: &OdeSolution,
+    conditions: &[Expr],
+) -> Option<bool> {
+    let (y, x) = (&solution.dependent_var, &solution.independent_var);
+    let (t, v) = initial(conditions, y)?;
+    let sign = |e: &Expr| m4_support::sign_of(&fold_logs(&substitute(e, y, x, t, v)));
+    for constraint in &domain.constraints {
+        let holds = match constraint {
+            Constraint::NonZero(e) => !sign(e)?.is_eq(),
+            Constraint::NonNegative(e) => !sign(e)?.is_lt(),
+            Constraint::Positive(e) => sign(e)?.is_gt(),
+            Constraint::Negative(e) => sign(e)?.is_lt(),
+            Constraint::Zero(e) => sign(e)?.is_eq(),
+        };
+        if !holds {
+            return Some(false);
+        }
+    }
+    Some(true)
 }
 
 pub(crate) fn implicit_ivp(

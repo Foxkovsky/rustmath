@@ -37,6 +37,9 @@ fn ode(ctx: &VerificationContext<'_>, step: &Step, form: OdeForm) -> Check {
     {
         return Err(VerifyFailure::OdeMismatch);
     }
+    if equation_order(&equation, &dependent) == 1 {
+        super::ode_completeness::first_family(ctx.active_domain, &equation, solution, &conditions)?;
+    }
     let mut confidence = Confidence::Proved;
     match form {
         OdeForm::Explicit => {
