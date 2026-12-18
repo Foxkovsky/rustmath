@@ -38,6 +38,7 @@ pub(crate) fn equivalent_in_domain(a: &Expr, b: &Expr, domain: &Domain) -> bool 
         return true;
     }
     odd_root_poly_equiv(&na, &nb).unwrap_or(false)
+        || super::odd_substitution::equivalent(a, b, domain) == Some(true)
 }
 
 fn contains_complex(expr: &Expr) -> bool {

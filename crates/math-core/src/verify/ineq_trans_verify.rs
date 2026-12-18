@@ -57,6 +57,18 @@ pub(super) fn check_linear_log(
     Some((!matched).then_some(VerifyFailure::IntervalSignMismatch))
 }
 
+pub(super) fn shifted_log(problem: &Expr) -> Option<Expr> {
+    let (op, argument, base, rhs) = parse_linear_log(problem)?;
+    if !rhs.free_symbols().is_empty() || !exact_eval::valid_exp_base(&base) {
+        return None;
+    }
+    Some(Expr::rel(
+        op,
+        Expr::func(FuncKind::Log, vec![argument, base]),
+        rhs,
+    ))
+}
+
 fn parse_linear_log(problem: &Expr) -> Option<(RelOp, Expr, Expr, Expr)> {
     let (op, left, right) = rel_parts(problem)?;
     if op == RelOp::Eq {

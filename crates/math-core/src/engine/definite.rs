@@ -366,6 +366,10 @@ fn collect_risky(expr: &Expr, out: &mut Vec<Expr>) {
                     && let Some(arg) = args.first()
                 {
                     out.push(arg.clone());
+                } else if let Expr::Func(FuncKind::Root, args) = base.as_ref()
+                    && let [_, radicand] = args.as_slice()
+                {
+                    out.push(radicand.clone());
                 } else if let Expr::Pow(inner, inner_exp) = base.as_ref()
                     && as_rat(inner_exp).is_some_and(|v| v.is_positive())
                 {

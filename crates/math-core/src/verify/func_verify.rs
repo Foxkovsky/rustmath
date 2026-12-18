@@ -35,32 +35,38 @@ fn func(ctx: &VerificationContext<'_>, _step: &Step) -> Check {
     check_domain_constraints(&function, analysis)?;
     super::func_verify_samples::check_intercepts(&function, &var, analysis)?;
     check_parity(&function, &var, analysis.parity)?;
-    let derivative = diff::differentiate(&function, &var)
-        .map_err(|_| VerifyFailure::FunctionAnalysisMismatch)?;
-    let second = diff::differentiate(&derivative, &var)
-        .map_err(|_| VerifyFailure::FunctionAnalysisMismatch)?;
-    check_critical_points(
-        &analysis.domain,
-        &function,
-        &derivative,
-        &var,
-        &analysis.critical_points,
-    )?;
-    super::func_verify_samples::check_inflections(
-        &analysis.domain,
-        &function,
-        &second,
-        &var,
-        &analysis.inflection_points,
-    )?;
-    check_extrema(
-        &analysis.domain,
-        &function,
-        &var,
-        &derivative,
-        &second,
-        analysis.extrema.as_slice(),
-    )?;
+    if let Some(q) = super::func_radical::quadratic(&function, &var) {
+        if !super::func_radical::valid(&q, analysis).unwrap_or(false) {
+            return Err(VerifyFailure::FunctionAnalysisMismatch);
+        }
+    } else {
+        let derivative = diff::differentiate(&function, &var)
+            .map_err(|_| VerifyFailure::FunctionAnalysisMismatch)?;
+        let second = diff::differentiate(&derivative, &var)
+            .map_err(|_| VerifyFailure::FunctionAnalysisMismatch)?;
+        check_critical_points(
+            &analysis.domain,
+            &function,
+            &derivative,
+            &var,
+            &analysis.critical_points,
+        )?;
+        super::func_verify_samples::check_inflections(
+            &analysis.domain,
+            &function,
+            &second,
+            &var,
+            &analysis.inflection_points,
+        )?;
+        check_extrema(
+            &analysis.domain,
+            &function,
+            &var,
+            &derivative,
+            &second,
+            analysis.extrema.as_slice(),
+        )?;
+    }
     check_asymptotes(ctx, &function, &var, analysis.asymptotes.as_slice())?;
     check_samples(&function, &var, analysis)?;
     Ok(Confidence::Proved)

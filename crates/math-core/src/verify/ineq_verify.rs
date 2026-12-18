@@ -127,7 +127,8 @@ pub(crate) fn check_interval_sign_proof(
     step: &crate::ast::Step,
 ) -> Option<VerifyFailure> {
     // A negated side such as `-ln(x) < 0` is checked as `ln(x) > 0`.
-    let normalized = super::ineq_trans_verify::normalize_negative_scale(ctx.original_problem);
+    let normalized = super::ineq_trans_verify::shifted_log(ctx.original_problem)
+        .or_else(|| super::ineq_trans_verify::normalize_negative_scale(ctx.original_problem));
     match normalized.as_ref() {
         Some(problem) => check_normalized(&ctx.with_problem(problem), step),
         None => check_normalized(ctx, step),

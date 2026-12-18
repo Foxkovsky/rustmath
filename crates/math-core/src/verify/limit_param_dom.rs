@@ -40,7 +40,15 @@ pub(super) fn simplify_defined_point_expr(expr: &Expr, dom: &Domain, depth: usiz
                 .iter()
                 .map(|e| simplify_defined_point_expr(e, dom, next))
                 .collect::<Option<Vec<_>>>()?;
-            Some(Expr::add(mapped))
+            let terms: Vec<_> = mapped
+                .into_iter()
+                .filter(|v| !is_exact_zero_literal(v))
+                .collect();
+            Some(match terms.as_slice() {
+                [] => Expr::int(0),
+                [only] => only.clone(),
+                _ => Expr::add(terms),
+            })
         }
         Expr::Mul(items) => {
             let mapped = items

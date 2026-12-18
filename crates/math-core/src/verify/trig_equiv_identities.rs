@@ -24,7 +24,8 @@ pub(crate) fn check_trig_identity(ctx: &Ctx<'_>, step: &Step) -> Result<Confiden
     let ok = if base_set == crate::ast::BaseSet::Complex {
         eval::eval_diff_is_zero_in(&step.before, &step.after, base_set)
     } else {
-        equivalent_identity(&step.before, &step.after)
+        super::angle_ratios::angle_identity(&step.before, &step.after) == Some(true)
+            || equivalent_identity(&step.before, &step.after)
             || trig_equiv_radicals::equivalent_with_radicals(
                 &step.before,
                 &step.after,

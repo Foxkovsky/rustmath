@@ -4,6 +4,7 @@
 
 mod combinatorics;
 mod int;
+pub(crate) mod radical;
 mod rat;
 
 pub mod fixed_eval;

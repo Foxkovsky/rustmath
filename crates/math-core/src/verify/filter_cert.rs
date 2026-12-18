@@ -337,6 +337,13 @@ fn distinct_root_count<'a>(
     numer: &UniPoly,
     candidates: impl Iterator<Item = &'a Expr>,
 ) -> usize {
+    let candidates: Vec<_> = candidates.collect();
+    if candidates
+        .iter()
+        .any(|e| super::root_check::radical_remainder(numer, e).is_some())
+    {
+        return isolated_count(numer, &candidates);
+    }
     let mut numeric: Vec<QuadSurd> = Vec::new();
     let mut symbolic: Vec<&Expr> = Vec::new();
     for candidate in candidates {
@@ -361,4 +368,23 @@ fn distinct_root_count<'a>(
         }
     }
     numeric.len() + symbolic.len()
+}
+
+// Count a higher radical only after certifying a disjoint isolating interval.
+fn isolated_count(numer: &UniPoly, candidates: &[&Expr]) -> usize {
+    let mut seen = Vec::new();
+    for candidate in candidates {
+        if !exact_eval::constant_expr_value(candidate)
+            .is_some_and(|v| numer.eval_surd(&v).is_ok_and(|r| r.is_zero()))
+            && super::root_check::radical_remainder(numer, candidate) != Some(true)
+        {
+            continue;
+        }
+        if let Some((lo, hi)) = super::rat_interval::rat_interval(candidate, 0)
+            && seen.iter().all(|(a, b)| &lo > b || &hi < a)
+        {
+            seen.push((lo, hi));
+        }
+    }
+    seen.len()
 }

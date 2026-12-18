@@ -47,6 +47,8 @@ pub(super) fn check_expr_identity(
     } else {
         eval::eval_diff_is_zero(&step.before, &step.after)
             || exact_constant_identity(&step.before, &step.after)
+            || (base_set == BaseSet::Real
+                && pure_radical_identity(&step.before, &step.after) == Some(true))
             || super::trig_equiv::equivalent(&step.before, &step.after)
     };
     if relational || !ok {
@@ -438,4 +440,16 @@ fn roots_for(ctx: &VerificationContext<'_>, step: &Step, var: &SymbolId) -> Vec<
         ) => Vec::new(),
         None => super::solution::root_from_after(step, var),
     }
+}
+
+// X^12-p is irreducible by Eisenstein. Compare both cross products exactly.
+fn pure_radical_identity(a: &Expr, b: &Expr) -> Option<bool> {
+    use crate::num::radical::{fraction, generator};
+    if a.node_count() + b.node_count() > 256 {
+        return None;
+    }
+    let p = generator(a).or_else(|| generator(b))?;
+    let (x, y) = fraction(a, p, 0)?;
+    let (u, v) = fraction(b, p, 0)?;
+    Some(x.mul(&v, p)?.0 == u.mul(&y, p)?.0)
 }

@@ -255,6 +255,11 @@ fn structural_parity(expr: &Expr, var: &SymbolId, depth: usize) -> Option<Parity
         }
         Expr::Mul(items) => mul_parity(items, var, next),
         Expr::Pow(base, exponent) => {
+            if !exponent.free_symbols().contains(var)
+                && structural_parity(base, var, next) == Some(Parity::Even)
+            {
+                return Some(Parity::Even);
+            }
             if !base.free_symbols().contains(var) {
                 return (structural_parity(exponent, var, next) == Some(Parity::Even))
                     .then_some(Parity::Even);
@@ -407,6 +412,9 @@ fn derivative_features(
     poles: &[QuadSurd],
     pole_points: &[Expr],
 ) -> Result<(Vec<Expr>, Vec<Expr>, Vec<crate::ast::Extremum>), Unsupported> {
+    if let Some(points) = super::functions_radical::features(function, var) {
+        return Ok(points);
+    }
     if let Some(form) = extract_rational(function, var)? {
         let (first, second) = derivative_numerators(&form)?;
         return rational_points(&first, &second, &form.denom, function, var, domain, poles);

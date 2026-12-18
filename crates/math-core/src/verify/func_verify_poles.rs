@@ -160,6 +160,14 @@ fn arg_nonconstant_on_side(arg: &Expr, var: &SymbolId, point: &Expr, side: bool)
 }
 
 fn rational_pole_at(function: &Expr, var: &SymbolId, point: &Expr) -> bool {
+    if let Some((n, d)) = rational_eval::univariate_fraction(function, &Expr::int(0), var)
+        && let Some(v) = super::exact_eval::constant_expr_value(point)
+        && let Ok(gcd) = n.checked_gcd(&d)
+        && let Ok((reduced, _)) = d.checked_div_rem(&gcd)
+        && reduced.eval_surd(&v).is_ok_and(|r| r.is_zero())
+    {
+        return true;
+    }
     let at = substitute_expr(function, var, point);
     let Some((numer, denom)) = rational_eval::fraction(&at) else {
         return false;

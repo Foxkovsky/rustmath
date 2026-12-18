@@ -297,7 +297,7 @@ fn exp_complete(
     let Ok(Some(poly)) = UniPoly::from_expr(&shifted, var) else {
         return false;
     };
-    if poly.degree().is_none_or(|degree| degree > 2) {
+    if poly.degree().is_none() {
         return false;
     }
     poly_roots_covered(&poly, critical)

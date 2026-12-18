@@ -259,7 +259,9 @@ fn check_complex_domain_filter(
     super::root_check::check_complex_completeness(ctx, var, roots)
 }
 fn root_zero(ctx: &VerificationContext<'_>, var: &SymbolId, root: &Expr) -> bool {
-    if domain_check::substituted_residual_is_zero(ctx.original_problem, var, root) {
+    if super::root_check::radical_zero(ctx, var, root)
+        || domain_check::substituted_residual_is_zero(ctx.original_problem, var, root)
+    {
         return true;
     }
     if substituted_log_residual_is_zero(ctx, var, root) {

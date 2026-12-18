@@ -236,6 +236,9 @@ pub(super) fn collect_nonzero_guards(
             }
         }
         Expr::Pow(base, _) => collect_nonzero_guards(base, var, out, depth + 1),
+        Expr::Func(FuncKind::Sqrt, args) if args.len() == 1 => {
+            out.push(Constraint::positive(args[0].clone()))
+        }
         _ => out.push(Constraint::non_zero(expr.clone())),
     }
 }

@@ -22,6 +22,9 @@ pub(crate) fn evaluate(
 }
 
 fn exact(current: &Expr, canonical: Expr) -> Result<Option<KernelOutcome>, Unsupported> {
+    if let Some(result) = super::angle_ratios::evaluate(current, &canonical) {
+        return Ok(Some(result));
+    }
     if same_visible(current, &canonical) || crate::verify::is_no_op(current, &canonical) {
         if let Some(outcome) = super::m3_trig_inv::evaluate_exact(current)? {
             return Ok(Some(outcome));

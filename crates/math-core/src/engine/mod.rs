@@ -2,6 +2,7 @@
 
 mod abs_eq;
 mod alg_eq;
+mod angle_ratios;
 mod api;
 mod area;
 mod classifier;
@@ -40,6 +41,7 @@ mod functions_asym;
 mod functions_cusp;
 mod functions_domain;
 mod functions_extrema;
+mod functions_radical;
 mod functions_steps;
 mod graph_sample;
 mod ineq_abs_piecewise;
@@ -155,6 +157,7 @@ mod matrix;
 mod matrix_eigen;
 mod matrix_ops;
 mod matrix_rank_param;
+mod mixed_radicals;
 mod multivar_rat;
 mod number_theory_eval;
 mod ode;

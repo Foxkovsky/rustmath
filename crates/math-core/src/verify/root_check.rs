@@ -27,6 +27,9 @@ pub(super) fn check_roots(
             }
             continue;
         }
+        if radical_zero(ctx, var, &root.expr) {
+            continue;
+        }
         let Some(root_val) = eval::constant_value(&root.expr) else {
             return Some(VerifyFailure::InvalidRoot(root.expr.clone()));
         };
@@ -197,4 +200,51 @@ pub(super) fn complex_nonzero_guard(
         }
     }
     None
+}
+
+/// A real signed radical satisfies P whenever X^n - r divides P.
+/// Only unguarded rational polynomials participate in this certificate.
+pub(super) fn radical_zero(ctx: &VerificationContext<'_>, var: &SymbolId, root: &Expr) -> bool {
+    if ctx.active_domain.base_set != BaseSet::Real
+        || !domain_check::has_no_domain_guards(ctx.active_domain, ctx.original_problem)
+    {
+        return false;
+    }
+    let Expr::Rel(crate::ast::RelOp::Eq, a, b) = ctx.original_problem else {
+        return false;
+    };
+    let residual = super::solution::difference_expr(a, b);
+    let Ok(Some(poly)) = crate::poly::unipoly::UniPoly::from_expr(&residual, var) else {
+        return false;
+    };
+    radical_remainder(&poly, root) == Some(true)
+}
+
+pub(super) fn radical_remainder(poly: &crate::poly::unipoly::UniPoly, root: &Expr) -> Option<bool> {
+    let (negative, r) = match root {
+        Expr::Mul(items) => match items.as_slice() {
+            [minus, r] if *minus == Expr::int(-1) => (true, r),
+            _ => return None,
+        },
+        _ => (false, root),
+    };
+    let Expr::Func(crate::ast::FuncKind::Root, args) = r else {
+        return None;
+    };
+    let [degree, value] = args.as_slice() else {
+        return None;
+    };
+    let n = usize::try_from(super::exact_eval::as_int(degree)?.to_i64()?).ok()?;
+    let mut rad = super::exact_eval::as_rat(value)?;
+    if !(2..=8).contains(&n) || (n % 2 == 0 && rad.is_negative()) {
+        return None;
+    }
+    if negative && n % 2 == 1 {
+        rad = rad.neg_val();
+    }
+    let mut coeff = vec![crate::num::Rat::zero(); n + 1];
+    coeff[0] = rad.neg_val();
+    coeff[n] = crate::num::Rat::one();
+    let divisor = crate::poly::unipoly::UniPoly::from_coeffs(coeff).ok()?;
+    Some(poly.checked_div_rem(&divisor).ok()?.1.is_zero())
 }

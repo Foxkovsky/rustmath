@@ -181,6 +181,14 @@ fn base_positive_near_point(ctx: &Ctx<'_>, base: &Expr, var: &SymbolId, point: &
         return true;
     }
     if point.is_pos_infinity() || point.is_neg_infinity() {
+        if ctx.active_domain.base_set == BaseSet::Real
+            && let Expr::Func(FuncKind::Cos, args) = base
+            && let [arg] = args.as_slice()
+            && limit_infinity::finite_rational_at_infinity(arg, var, point)
+                .is_some_and(|r| r.is_zero())
+        {
+            return true;
+        }
         if limit_infinity::finite_rational_at_infinity(base, var, point)
             .is_some_and(|value| value.is_positive())
         {
