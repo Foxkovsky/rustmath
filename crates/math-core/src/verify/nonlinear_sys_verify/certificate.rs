@@ -12,12 +12,15 @@ use std::collections::{BTreeMap, BTreeSet};
 pub(super) fn check(ctx: &VerificationContext<'_>, step: &Step) -> Option<()> {
     let vars: &[SymbolId; 2] = ctx.target_vars.try_into().ok()?;
     let problem = ctx.original_problem;
-    if ctx.active_domain.base_set != BaseSet::Real
+    if !crate::verify::domain_check::intrinsic_only(ctx.active_domain, problem)
         || problem.depth() > 24
         || problem.node_count() > 128
         || step.after.node_count() > 256
         || problem.free_symbols().iter().ne(vars)
     {
+        return None;
+    }
+    if step.rule.as_str() != "system_nonlinear_solve_reduced" && !step.args.is_empty() {
         return None;
     }
     let rows = equations(problem).ok()?;
@@ -51,21 +54,7 @@ pub(super) fn check(ctx: &VerificationContext<'_>, step: &Step) -> Option<()> {
                     }
                 }
             }
-            if let Some(StepDetail::Calculations(lines)) = &step.detail {
-                if lines.len() != 2 * count {
-                    return None;
-                }
-                for (i, (tuple, chunk)) in tuples.iter().zip(lines.as_chunks::<2>().0).enumerate() {
-                    for ((var, value), line) in tuple.iter().zip(chunk) {
-                        let name = Expr::Symbol(SymbolId::new(format!("{var}_{}", i + 1)));
-                        if line.lhs.as_ref() != Some(&name)
-                            || line.chain.as_slice() != std::slice::from_ref(value)
-                        {
-                            return None;
-                        }
-                    }
-                }
-            }
+            super::check_tuple_lines(step, tuples)?;
             Some(())
         }
         _ => None,
@@ -223,6 +212,9 @@ fn algebraic(step: &Step, rows: &[Expr], vars: &[SymbolId; 2], shape: &Shape) ->
     match (step.rule.as_str(), &step.detail) {
         ("kernel_eliminate_variable", None) => {}
         ("system_nonlinear_solve_reduced", Some(StepDetail::SubProof(proof))) => {
+            if step.args != [Expr::Symbol(columns[0].clone())] {
+                return None;
+            }
             bound.check_proof(proof, &columns[0])?
         }
         ("system_nonlinear_back_sub", Some(StepDetail::Calculations(_))) => {}

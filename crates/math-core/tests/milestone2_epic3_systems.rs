@@ -181,3 +181,40 @@ fn reduced_polynomial_proof_must_retain_every_root() {
     roots.pop();
     assert!(!verify(&system).passed());
 }
+
+#[test]
+fn missing_targets_cannot_disable_the_projection_certificate() {
+    for (input, _) in CASES {
+        let mut s = checked(input);
+        let Answer::SolutionTuples { tuples, .. } = &mut s.answer else {
+            panic!()
+        };
+        if tuples.len() < 2 {
+            continue;
+        }
+        tuples.pop();
+        s.target_vars.clear();
+        let mut step = s.steps.remove(0);
+        step.after = Expr::rel(math_core::ast::RelOp::Eq, Expr::sym("x"), Expr::int(0));
+        step.kind = math_core::ast::StepKind::Transform;
+        step.detail = None;
+        s.steps = vec![step];
+        assert!(!verify(&s).passed(), "{input}");
+    }
+}
+
+#[test]
+fn projected_subproof_cannot_change_its_domain_or_displayed_variable() {
+    let mut system = checked(CASES[0].0);
+    system.steps[1].args = vec![Expr::sym("y")];
+    assert!(!verify(&system).passed());
+    let mut system = checked(CASES[0].0);
+    let Some(StepDetail::SubProof(proof)) = &mut system.steps[1].detail else {
+        panic!()
+    };
+    proof
+        .domain
+        .constraints
+        .insert(math_core::ast::Constraint::negative(Expr::sym("x")));
+    assert!(!verify(&system).passed());
+}

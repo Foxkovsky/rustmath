@@ -27,6 +27,15 @@ pub(crate) fn check(
     ctx: &VerificationContext<'_>,
     step: &Step,
 ) -> Result<Confidence, VerifyFailure> {
+    if ctx
+        .original_problem
+        .free_symbols()
+        .iter()
+        .ne(ctx.target_vars)
+        || equations(ctx.original_problem)?.len() != ctx.target_vars.len()
+    {
+        return Err(VerifyFailure::NonlinearTupleMismatch);
+    }
     if requires_projection(ctx, step) {
         return certificate::check(ctx, step)
             .map(|()| Confidence::Proved)
@@ -45,6 +54,30 @@ pub(crate) fn check(
         Some(Answer::NoSolution { base_set }) => check_no_solution(ctx, *base_set),
         _ => Err(VerifyFailure::NonlinearTupleMismatch),
     }
+}
+
+fn check_tuple_lines(step: &Step, tuples: &[BTreeMap<SymbolId, Expr>]) -> Option<()> {
+    use crate::ast::{CalcKind, StepDetail};
+    let Some(StepDetail::Calculations(lines)) = &step.detail else {
+        return Some(());
+    };
+    if lines.len() != 2 * tuples.len() {
+        return None;
+    }
+    for (i, (tuple, chunk)) in tuples.iter().zip(lines.as_chunks::<2>().0).enumerate() {
+        for ((var, value), line) in tuple.iter().zip(chunk) {
+            let name = Expr::Symbol(SymbolId::new(format!("{var}_{}", i + 1)));
+            if line.lhs.as_ref() != Some(&name)
+                || line.kind != CalcKind::ExprChain
+                || line.var.is_some()
+                || line.formula.is_some()
+                || line.chain.as_slice() != std::slice::from_ref(value)
+            {
+                return None;
+            }
+        }
+    }
+    Some(())
 }
 
 fn check_tuples(

@@ -22,6 +22,7 @@ impl Bound {
             || proof.problem != Expr::rel(RelOp::Eq, self.equation.to_expr(x), Expr::int(0))
             || proof.target_vars.as_slice() != std::slice::from_ref(x)
             || proof.domain.base_set != BaseSet::Real
+            || !proof.domain.constraints.is_empty()
             || proof.confidence != Confidence::Proved
             || proof.steps.len() > 32
         {
