@@ -6,7 +6,7 @@ use crate::poly::unipoly::UniPoly;
 
 type Features = (Vec<Expr>, Vec<Expr>, Vec<Extremum>);
 
-pub(super) fn features(f: &Expr, var: &SymbolId) -> Option<Features> {
+pub(super) fn scale(f: &Expr, var: &SymbolId) -> Option<Rat> {
     let Expr::Mul(items) = f else { return None };
     let [Expr::Symbol(x), Expr::Pow(power, inverse)] = items.as_slice() else {
         return None;
@@ -26,6 +26,11 @@ pub(super) fn features(f: &Expr, var: &SymbolId) -> Option<Features> {
     {
         return None;
     }
+    Some(a)
+}
+
+pub(super) fn features(f: &Expr, var: &SymbolId) -> Option<Features> {
+    let a = scale(f, var)?;
     let half = a.checked_div(&Rat::from_i64(2)).ok()?;
     let three = Rat::from_i64(3);
     let root = QuadSurd::from_sqrt_rat(&half).ok()?;

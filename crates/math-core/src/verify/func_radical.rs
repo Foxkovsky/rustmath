@@ -1,5 +1,7 @@
 //! Check the derivative numerators without introducing nested radicals.
-use crate::ast::{Expr, ExtremumKind, FunctionAnalysis, SymbolId};
+use crate::ast::{
+    AsymptoteKind, BaseSet, Domain, Expr, ExtremumKind, FunctionAnalysis, Parity, RelOp, SymbolId,
+};
 use crate::canon::surd::QuadSurd;
 use crate::num::Rat;
 use crate::poly::unipoly::UniPoly;
@@ -56,7 +58,24 @@ fn roots(p: &UniPoly, points: &[Expr]) -> Option<Vec<QuadSurd>> {
     }
     Some(found)
 }
-pub(super) fn valid(q: &UniPoly, a: &FunctionAnalysis) -> Option<bool> {
+
+pub(super) fn valid(q: &UniPoly, f: &Expr, a: &FunctionAnalysis, domain: &Domain) -> Option<bool> {
+    let mut intrinsic = Domain::real();
+    super::domain_check::collect_required(f, BaseSet::Real, &mut intrinsic.constraints);
+    // Q = x² + c > 0, so |x|/Q^(3/2) <= 1/x² away from zero.
+    let [line] = a.asymptotes.as_slice() else {
+        return None;
+    };
+    if domain != &intrinsic
+        || a.domain != intrinsic
+        || a.parity != Parity::Odd
+        || a.x_intercepts != [Expr::int(0)]
+        || line.kind != AsymptoteKind::Horizontal
+        || line.expr != Expr::rel(RelOp::Eq, Expr::sym("y"), Expr::int(0))
+    {
+        return Some(false);
+    }
+
     let x = UniPoly::from_coeffs(vec![Rat::zero(), Rat::one()]).ok()?;
     let first = differentiate(&x, q, 3)?;
     let second = differentiate(&first, q, 5)?;

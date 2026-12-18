@@ -95,3 +95,134 @@ fn turning_points_must_be_complete() {
     a.inflection_points.pop();
     assert!(!verify(&s).passed());
 }
+
+#[test]
+fn forged_radical_multiplicity_fails() {
+    let mut s = checked(1);
+    let Answer::RootSet { roots, .. } = &mut s.answer else {
+        panic!()
+    };
+    roots[0].multiplicity = 2;
+    assert!(!verify(&s).passed());
+}
+
+#[test]
+fn surplus_radical_root_fails() {
+    let mut s = checked(2);
+    let Answer::RootSet { roots, .. } = &mut s.answer else {
+        panic!()
+    };
+    roots.push(roots[0].clone());
+    assert!(!verify(&s).passed());
+}
+
+#[test]
+fn real_certificates_reject_complex_domain() {
+    let mut leaked = vec![];
+    for id in [1, 2, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 19] {
+        let mut s = checked(id);
+        s.domain.base_set = math_core::ast::BaseSet::Complex;
+        if verify(&s).passed() {
+            leaked.push(id);
+        }
+    }
+    assert!(leaked.is_empty(), "{leaked:?}");
+}
+
+#[test]
+fn forged_turning_point_domain_fails() {
+    let mut s = checked(18);
+    let Answer::FunctionAnalysis(a) = &mut s.answer else {
+        panic!()
+    };
+    a.domain.insert(Constraint::NonNegative(Expr::sym("x")));
+    assert!(!verify(&s).passed());
+}
+
+#[test]
+fn required_real_guards_cannot_be_removed() {
+    let mut leaked = vec![];
+    for id in [9, 11, 12, 15, 18, 19] {
+        let mut s = checked(id);
+        s.domain.constraints.clear();
+        if verify(&s).passed() {
+            leaked.push(id);
+        }
+    }
+    assert!(leaked.is_empty(), "{leaked:?}");
+}
+
+#[test]
+fn horizontal_asymptote_must_be_accounted_for() {
+    let mut s = checked(18);
+    let Answer::FunctionAnalysis(a) = &mut s.answer else {
+        panic!()
+    };
+    assert_eq!(a.asymptotes.len(), 1);
+    a.asymptotes.clear();
+    assert!(!verify(&s).passed());
+}
+
+#[test]
+fn improper_integral_requires_correct_split_and_primitive() {
+    for index in 0..=1 {
+        let mut s = checked(16);
+        let step = s.steps.last_mut().unwrap();
+        step.args[index] = if index == 1 {
+            Expr::int(3)
+        } else {
+            Expr::sym("x")
+        };
+        assert!(!verify(&s).passed(), "witness {index}");
+    }
+}
+
+#[test]
+fn rational_pole_is_mandatory() {
+    let mut s = checked(19);
+    let Answer::FunctionAnalysis(a) = &mut s.answer else {
+        panic!()
+    };
+    a.asymptotes
+        .retain(|line| line.kind != math_core::ast::AsymptoteKind::Vertical);
+    assert!(!verify(&s).passed());
+}
+
+#[test]
+fn negative_half_angle_and_zero_denominator_fail() {
+    let mut s = checked(6);
+    let Answer::Expr(tangent) = &s.answer else {
+        panic!()
+    };
+    let wrong = Expr::mul(vec![Expr::int(-1), tangent.clone()]);
+    s.answer = Answer::Expr(wrong.clone());
+    s.steps.last_mut().unwrap().after = wrong;
+    assert!(!verify(&s).passed());
+
+    let zero = r"{frac({1},{root({3},{2})-root({6},{4})})}";
+    let input = to_expr_for_solve(&parse_protocol(zero).unwrap()).unwrap();
+    assert!(solve(&input, &Opts::new()).is_err());
+}
+
+#[test]
+fn an_extra_constraint_cannot_exclude_the_intersection() {
+    let mut s = checked(10);
+    s.domain.insert(Constraint::Positive(Expr::sym("x")));
+    assert!(!verify(&s).passed());
+}
+
+#[test]
+fn odd_root_split_is_anchored() {
+    let mut s = checked(16);
+    s.steps[0].args[0] = Expr::int(3);
+    assert!(!verify(&s).passed());
+}
+
+#[test]
+fn symmetric_odd_root_integral_vanishes() {
+    let input = r"{integral_def({-2},{2},{frac({1},{root({3},{x})})},{x})}";
+    let expr = to_expr_for_solve(&parse_protocol(input).unwrap()).unwrap();
+    let s = solve(&expr, &Opts::new()).unwrap();
+    assert!(verify(&s).passed());
+    assert_eq!(s.answer, Answer::Expr(Expr::int(0)));
+}

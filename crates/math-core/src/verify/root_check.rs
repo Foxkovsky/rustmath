@@ -5,6 +5,7 @@
 use std::collections::BTreeSet;
 
 use crate::ast::{BaseSet, Constraint, Expr, Root, SymbolId, VerifyFailure};
+use crate::poly::unipoly::UniPoly;
 
 use super::eval;
 use super::obligations::VerificationContext;
@@ -214,13 +215,47 @@ pub(super) fn radical_zero(ctx: &VerificationContext<'_>, var: &SymbolId, root: 
         return false;
     };
     let residual = super::solution::difference_expr(a, b);
-    let Ok(Some(poly)) = crate::poly::unipoly::UniPoly::from_expr(&residual, var) else {
+    let Ok(Some(poly)) = UniPoly::from_expr(&residual, var) else {
         return false;
     };
     radical_remainder(&poly, root) == Some(true)
 }
 
-pub(super) fn radical_remainder(poly: &crate::poly::unipoly::UniPoly, root: &Expr) -> Option<bool> {
+pub(super) fn radical_remainder(poly: &UniPoly, root: &Expr) -> Option<bool> {
+    Some(
+        poly.checked_div_rem(&radical_divisor(root)?)
+            .ok()?
+            .1
+            .is_zero(),
+    )
+}
+
+// Derivatives below the claimed order vanish, and the next has no common root.
+pub(super) fn valid_multiplicity(poly: &UniPoly, root: &Root) -> Option<bool> {
+    if root.multiplicity == 0 || usize::from(root.multiplicity) > poly.degree()? {
+        return Some(false);
+    }
+    let mut derived = poly.clone();
+    if let Some(value) = super::exact_eval::constant_expr_value(&root.expr) {
+        for _ in 0..root.multiplicity {
+            if !derived.eval_surd(&value).ok()?.is_zero() {
+                return Some(false);
+            }
+            derived = derived.derivative().ok()?;
+        }
+        return Some(!derived.eval_surd(&value).ok()?.is_zero());
+    }
+    let divisor = radical_divisor(&root.expr)?;
+    for _ in 0..root.multiplicity {
+        if !derived.checked_div_rem(&divisor).ok()?.1.is_zero() {
+            return Some(false);
+        }
+        derived = derived.derivative().ok()?;
+    }
+    Some(derived.checked_gcd(&divisor).ok()?.degree() == Some(0))
+}
+
+fn radical_divisor(root: &Expr) -> Option<UniPoly> {
     let (negative, r) = match root {
         Expr::Mul(items) => match items.as_slice() {
             [minus, r] if *minus == Expr::int(-1) => (true, r),
@@ -245,6 +280,5 @@ pub(super) fn radical_remainder(poly: &crate::poly::unipoly::UniPoly, root: &Exp
     let mut coeff = vec![crate::num::Rat::zero(); n + 1];
     coeff[0] = rad.neg_val();
     coeff[n] = crate::num::Rat::one();
-    let divisor = crate::poly::unipoly::UniPoly::from_coeffs(coeff).ok()?;
-    Some(poly.checked_div_rem(&divisor).ok()?.1.is_zero())
+    UniPoly::from_coeffs(coeff).ok()
 }

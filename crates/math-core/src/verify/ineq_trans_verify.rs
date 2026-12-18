@@ -62,11 +62,11 @@ pub(super) fn shifted_log(problem: &Expr) -> Option<Expr> {
     if !rhs.free_symbols().is_empty() || !exact_eval::valid_exp_base(&base) {
         return None;
     }
-    Some(Expr::rel(
-        op,
-        Expr::func(FuncKind::Log, vec![argument, base]),
-        rhs,
-    ))
+    let log = match base {
+        Expr::Const(MathConst::E) => Expr::func(FuncKind::Ln, vec![argument]),
+        _ => Expr::func(FuncKind::Log, vec![argument, base]),
+    };
+    Some(Expr::rel(op, log, rhs))
 }
 
 fn parse_linear_log(problem: &Expr) -> Option<(RelOp, Expr, Expr, Expr)> {

@@ -69,6 +69,17 @@ pub(crate) fn completeness_failure(
         let Ok(count) = sturm::real_root_count(&numer) else {
             return Some(VerifyFailure::VietaMismatch);
         };
+        if domain_check::has_no_domain_guards(ctx.active_domain, ctx.original_problem)
+            && roots
+                .iter()
+                .any(|r| super::root_check::radical_zero(ctx, var, &r.expr))
+            && (roots.len() != count
+                || roots
+                    .iter()
+                    .any(|r| super::root_check::valid_multiplicity(&numer, r) != Some(true)))
+        {
+            return Some(VerifyFailure::VietaMismatch);
+        }
         let matched = distinct_root_count(
             ctx,
             var,

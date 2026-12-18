@@ -284,7 +284,7 @@ fn interval_real_pow(b_lo: &Rat, b_hi: &Rat, e_lo: &Rat, e_hi: &Rat) -> Option<(
             .checked_div_euclid(&e_hi.denom())
             .ok()?
             .to_i64()?
-            + 1;
+            .checked_add(1)?;
         if (0..=16).contains(&hi_exp) {
             return Some((
                 Rat::one(),
@@ -412,4 +412,14 @@ fn circular_bounds(kind: FuncKind, angle: &Expr) -> Option<(Rat, Rat)> {
         quotients.iter().min()?.clone(),
         quotients.iter().max()?.clone(),
     ))
+}
+
+#[cfg(test)]
+mod budget_tests {
+    use super::*;
+    #[test]
+    fn excessive_upper_exponents_are_not_certificates() {
+        let power = Expr::pow(Expr::int(2), Expr::int(i64::MAX));
+        assert!(rat_interval(&power, 0).is_none());
+    }
 }

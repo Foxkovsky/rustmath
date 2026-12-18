@@ -255,16 +255,14 @@ fn structural_parity(expr: &Expr, var: &SymbolId, depth: usize) -> Option<Parity
         }
         Expr::Mul(items) => mul_parity(items, var, next),
         Expr::Pow(base, exponent) => {
-            if !exponent.free_symbols().contains(var)
-                && structural_parity(base, var, next) == Some(Parity::Even)
-            {
-                return Some(Parity::Even);
-            }
             if !base.free_symbols().contains(var) {
                 return (structural_parity(exponent, var, next) == Some(Parity::Even))
                     .then_some(Parity::Even);
             }
             let base_parity = structural_parity(base, var, next)?;
+            if base_parity == Parity::Even && !exponent.free_symbols().contains(var) {
+                return Some(Parity::Even);
+            }
             match exponent_even(exponent) {
                 Some(true) if matches!(base_parity, Parity::Even | Parity::Odd) => {
                     Some(Parity::Even)
@@ -478,4 +476,18 @@ pub(super) fn named_kernel(
     problem: &Expr,
 ) -> Option<Result<Option<KernelOutcome>, Unsupported>> {
     (name == "func_analyze_properties").then(|| solve_kernel(problem))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nested_odd_powers_preserve_parity() {
+        let x = SymbolId::new("x");
+        let body = (0..36).fold(Expr::Symbol(x.clone()), |base, _| {
+            Expr::pow(base, Expr::int(3))
+        });
+        assert_eq!(structural_parity(&body, &x, 0), Some(Parity::Odd));
+    }
 }

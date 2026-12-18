@@ -28,7 +28,10 @@ fn func(ctx: &VerificationContext<'_>, _step: &Step) -> Check {
     };
     let function =
         function_expr(ctx.original_problem).ok_or(VerifyFailure::FunctionAnalysisMismatch)?;
-    if analysis.domain.base_set != crate::ast::BaseSet::Real || contains_sign(&function) {
+    if ctx.active_domain.base_set != crate::ast::BaseSet::Real
+        || analysis.domain.base_set != crate::ast::BaseSet::Real
+        || contains_sign(&function)
+    {
         return Err(VerifyFailure::FunctionAnalysisMismatch);
     }
     let var = analysis.var.clone();
@@ -36,7 +39,8 @@ fn func(ctx: &VerificationContext<'_>, _step: &Step) -> Check {
     super::func_verify_samples::check_intercepts(&function, &var, analysis)?;
     check_parity(&function, &var, analysis.parity)?;
     if let Some(q) = super::func_radical::quadratic(&function, &var) {
-        if !super::func_radical::valid(&q, analysis).unwrap_or(false) {
+        if !super::func_radical::valid(&q, &function, analysis, ctx.active_domain).unwrap_or(false)
+        {
             return Err(VerifyFailure::FunctionAnalysisMismatch);
         }
     } else {
@@ -66,8 +70,8 @@ fn func(ctx: &VerificationContext<'_>, _step: &Step) -> Check {
             &second,
             analysis.extrema.as_slice(),
         )?;
+        check_asymptotes(ctx, &function, &var, analysis.asymptotes.as_slice())?;
     }
-    check_asymptotes(ctx, &function, &var, analysis.asymptotes.as_slice())?;
     check_samples(&function, &var, analysis)?;
     Ok(Confidence::Proved)
 }

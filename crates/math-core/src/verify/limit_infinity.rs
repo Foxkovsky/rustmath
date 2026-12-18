@@ -150,7 +150,7 @@ fn positive_power_of(expr: &Expr) -> Option<Expr> {
 
 fn negative_power(exponent: &Expr) -> Option<Expr> {
     match exponent {
-        Expr::Int(value) => value.to_i64().filter(|n| *n < 0).map(|n| Expr::int(-n)),
+        Expr::Int(value) => value.is_negative().then(|| Expr::Int(value.neg_val())),
         Expr::Rat(value) if value.is_negative() => Some(Expr::Rat(value.neg_val())),
         Expr::Mul(items) => {
             let mut items = items.clone();
@@ -172,7 +172,7 @@ fn is_negative_const(expr: &Expr) -> bool {
 
 fn flip_sign(expr: &Expr) -> Option<Expr> {
     match expr {
-        Expr::Int(value) => value.to_i64().filter(|n| *n < 0).map(|n| Expr::int(-n)),
+        Expr::Int(value) => value.is_negative().then(|| Expr::Int(value.neg_val())),
         Expr::Rat(value) if value.is_negative() => Some(Expr::Rat(value.neg_val())),
         _ => None,
     }
@@ -206,5 +206,18 @@ fn linear_slope(expr: &Expr, var: &SymbolId) -> Option<Rat> {
             Some(if seen { slope } else { Rat::zero() })
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn splitting_extreme_negative_exponents_cannot_overflow() {
+        let exponent = Expr::int(i64::MIN);
+        let x = Expr::sym("x");
+        let body = Expr::pow(x.clone(), exponent);
+        let denominator = Expr::pow(x, Expr::Int(crate::num::Int::from_u64(1 << 63)));
+        assert_eq!(split_quotient(&body), Some((Expr::int(1), denominator)));
     }
 }

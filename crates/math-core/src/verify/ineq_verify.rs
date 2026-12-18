@@ -126,7 +126,9 @@ pub(crate) fn check_interval_sign_proof(
     ctx: &VerificationContext<'_>,
     step: &crate::ast::Step,
 ) -> Option<VerifyFailure> {
-    // A negated side such as `-ln(x) < 0` is checked as `ln(x) > 0`.
+    if ctx.active_domain.base_set == crate::ast::BaseSet::Complex {
+        return Some(VerifyFailure::IntervalSignMismatch);
+    }
     let normalized = super::ineq_trans_verify::shifted_log(ctx.original_problem)
         .or_else(|| super::ineq_trans_verify::normalize_negative_scale(ctx.original_problem));
     match normalized.as_ref() {
@@ -219,7 +221,7 @@ fn has_parameter_domain(domain: &crate::ast::Domain, var: &SymbolId) -> bool {
         !symbols.is_empty() && !symbols.contains(var)
     })
 }
-fn validate_intervals(intervals: &[Interval]) -> Option<()> {
+pub(super) fn validate_intervals(intervals: &[Interval]) -> Option<()> {
     let condition = Condition::empty();
     for interval in intervals {
         let ordering = cmp_endpoint(

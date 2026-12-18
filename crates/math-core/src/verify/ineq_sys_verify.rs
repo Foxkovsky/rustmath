@@ -57,12 +57,23 @@ fn matches_system(
     intervals: &[Interval],
     failure: VerifyFailure,
 ) -> Option<VerifyFailure> {
-    if validate_intervals(intervals).is_none() {
+    if ctx.active_domain.base_set != crate::ast::BaseSet::Real
+        || validate_intervals(intervals).is_none()
+    {
         return Some(failure);
     }
     let Some(items) = members(ctx.original_problem) else {
         return Some(failure);
     };
+    let mut intrinsic = crate::ast::Domain::real();
+    super::domain_check::collect_required(
+        ctx.original_problem,
+        intrinsic.base_set,
+        &mut intrinsic.constraints,
+    );
+    if super::domain_check_imply::covers_set(&intrinsic, &ctx.active_domain.constraints).is_err() {
+        return Some(failure);
+    }
     let normalized: Vec<_> = items
         .iter()
         .map(|item| monotone(item, var).unwrap_or_else(|| item.clone()))

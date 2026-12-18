@@ -23,7 +23,7 @@ pub(crate) fn check_derivative(ctx: &Ctx<'_>, step: &Step) -> Calc {
     let (body, var, order) =
         derivative_parts(ctx, step).ok_or(VerifyFailure::DerivativeMismatch)?;
     let is_leibniz = matches!(body, Expr::Integral { .. });
-    if is_leibniz
+    if (is_leibniz || super::calc_improper_asym::contains_abs_or_sign(&body, 0))
         && !matches!(
             ctx.active_domain.base_set,
             crate::ast::BaseSet::Real | crate::ast::BaseSet::Integer
@@ -208,6 +208,9 @@ fn lhopital(body: &Expr, var: &SymbolId, point: &Expr, claimed: &Expr, depth: us
 }
 
 pub(crate) fn check_definite(ctx: &Ctx<'_>, step: &Step) -> Calc {
+    if ctx.active_domain.base_set == crate::ast::BaseSet::Complex {
+        return Err(VerifyFailure::DefiniteIntegralMismatch);
+    }
     // Bind `EvalBar` verification strictly to `ctx.original_problem` so a forged `EvalBar` step
     // on an `Integral` problem cannot bypass `has_interior_discontinuity_for`.
     if let Expr::EvalBar {
@@ -239,6 +242,11 @@ pub(crate) fn check_definite(ctx: &Ctx<'_>, step: &Step) -> Calc {
     let Some(parts) = integral_parts(ctx, step) else {
         return Err(VerifyFailure::DefiniteIntegralMismatch);
     };
+    if let Some(valid) = super::odd_substitution::reciprocal_split(&parts, step) {
+        return (valid && matches!(ctx.answer, None | Some(Answer::Expr(_))))
+            .then_some(Confidence::Proved)
+            .ok_or(VerifyFailure::DefiniteIntegralMismatch);
+    }
     if numeric::has_interior_discontinuity_for(&parts.body, &parts.var, &parts.lower, &parts.upper)
     {
         if let Some(claim) = integral_claim(ctx, step)

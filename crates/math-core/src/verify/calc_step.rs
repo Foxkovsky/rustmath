@@ -31,6 +31,11 @@ type StepResult = Result<Confidence, VerifyFailure>;
 pub(crate) fn check_deriv_step(ctx: &Ctx<'_>, step: &Step) -> StepResult {
     let base_set = ctx.active_domain.base_set;
     reject_unsatisfiable_const(&step.before, base_set)?;
+    if base_set == crate::ast::BaseSet::Complex
+        && super::calc_improper_asym::contains_abs_or_sign(&step.before, 0)
+    {
+        return Err(VerifyFailure::DerivativeMismatch);
+    }
     let before = lower_derivatives(&step.before, ctx)?;
     let after = lower_derivatives(&step.after, ctx)?;
     let mut required = BTreeSet::new();

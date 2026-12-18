@@ -57,6 +57,12 @@ pub(super) fn asymptotes(
             _ => {}
         }
     }
+    if super::functions_radical::scale(function, var).is_some() {
+        list.push(Asymptote {
+            kind: AsymptoteKind::Horizontal,
+            expr: line_answer(Expr::int(0)),
+        });
+    }
     if form.is_none() {
         collect_power_poles(function, function, var, domain, &mut poles, &mut list)?;
     }

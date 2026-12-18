@@ -1,6 +1,9 @@
 //! A real odd root is bijective. Replace x by t^d to compare guarded rational functions.
+use super::calc_support::IntegralParts;
 use super::{domain_check, domain_check_imply, eval, exact_eval};
-use crate::ast::{BaseSet, Domain, Expr, FuncKind, SymbolId};
+use crate::ast::{BaseSet, Domain, Expr, FuncKind, Step, StepDetail, SymbolId};
+use crate::num::Rat;
+use crate::poly::unipoly::UniPoly;
 use std::collections::BTreeSet;
 
 pub(super) fn equivalent(a: &Expr, b: &Expr, domain: &Domain) -> Option<bool> {
@@ -66,4 +69,112 @@ fn lift(e: &Expr, x: &SymbolId, d: i64, depth: usize) -> Option<Expr> {
         }
         _ => None,
     }
+}
+
+// For t^d = ax + b and d odd, dx/t = (d/a) t^(d-2) dt on either side of t=0.
+fn reciprocal(parts: &IntegralParts) -> Option<(UniPoly, i64, Rat)> {
+    let inverse = match &parts.body {
+        Expr::Mul(items) => match items.as_slice() {
+            [one, inverse] if *one == Expr::int(1) => inverse,
+            _ => return None,
+        },
+        e => e,
+    };
+    let Expr::Pow(base, exp) = inverse else {
+        return None;
+    };
+    let Expr::Func(FuncKind::Root, args) = base.as_ref() else {
+        return None;
+    };
+    let [Expr::Int(index), u] = args.as_slice() else {
+        return None;
+    };
+    let d = index.to_i64()?;
+    if **exp != Expr::int(-1) || !(3..=9).contains(&d) || d % 2 == 0 {
+        return None;
+    }
+    let poly = UniPoly::from_expr(u, &parts.var).ok()??;
+    if poly.degree() != Some(1) {
+        return None;
+    }
+    let a = poly.coeff(1);
+    let point = poly.coeff(0).neg_val().checked_div(&a).ok()?;
+    let lo = exact_eval::constant_rational(&parts.lower)?;
+    let hi = exact_eval::constant_rational(&parts.upper)?;
+    if !((lo < point && point < hi) || (hi < point && point < lo)) {
+        return None;
+    }
+    Some((poly, d, point))
+}
+
+pub(super) fn split_identity(ctx: &super::calc_support::Ctx<'_>, step: &Step) -> Option<bool> {
+    let parts = super::calc_support::integral_parts(ctx, step)?;
+    let (_, _, point) = reciprocal(&parts)?;
+    let c = super::limit_infinity_radical::rat_expr(&point);
+    let Some(StepDetail::Calculations(lines)) = &step.detail else {
+        return Some(false);
+    };
+    let [line] = lines.as_slice() else {
+        return Some(false);
+    };
+    let integral = |a, b| Expr::integral(parts.body.clone(), Some(parts.var.clone()), Some((a, b)));
+    let sum = Expr::add(vec![
+        integral(parts.lower.clone(), c.clone()),
+        integral(c.clone(), parts.upper.clone()),
+    ]);
+    Some(
+        ctx.active_domain.base_set == BaseSet::Real
+            && step.args == [c]
+            && line.lhs.as_ref() == Some(&step.before)
+            && line.chain == [sum],
+    )
+}
+
+pub(super) fn reciprocal_split(parts: &IntegralParts, step: &Step) -> Option<bool> {
+    let (poly, d, point) = reciprocal(parts)?;
+    let [primitive, split] = step.args.as_slice() else {
+        return Some(false);
+    };
+    if exact_eval::as_rat(split) != Some(point)
+        || !super::rat_interval::is_finite_real_const(&step.after, 0)
+    {
+        return Some(false);
+    }
+    let coefficient = Rat::from_i64(d)
+        .checked_div(&Rat::from_i64(d - 1))
+        .ok()?
+        .checked_div(&poly.coeff(1))
+        .ok()?;
+    let scale = |term| {
+        Expr::mul(vec![
+            super::limit_infinity_radical::rat_expr(&coefficient),
+            term,
+        ])
+    };
+    let u = poly.to_expr(&parts.var);
+    let root = Expr::root(Expr::int(d), u.clone());
+    let radical = *primitive == scale(Expr::pow(root, Expr::int(d - 1)));
+    if !radical && *primitive != scale(Expr::pow(u, Expr::rat(d - 1, d))) {
+        return Some(false);
+    }
+    let at = |v: &Expr| {
+        let r = poly.eval_rat(&exact_eval::constant_rational(v)?).ok()?;
+        let magnitude = super::limit_infinity_radical::rat_expr(&r.abs());
+        Some(if radical {
+            scale(Expr::pow(
+                Expr::root(Expr::int(d), magnitude),
+                Expr::int(d - 1),
+            ))
+        } else {
+            scale(Expr::pow(magnitude, Expr::rat(d - 1, d)))
+        })
+    };
+    let total = Expr::add(vec![
+        at(&parts.upper)?,
+        Expr::mul(vec![Expr::int(-1), at(&parts.lower)?]),
+    ]);
+    Some(
+        super::trig_equiv::equivalent(&total, &step.after)
+            || super::calc_deriv_equiv::equivalent_in_domain(&total, &step.after, &Domain::real()),
+    )
 }

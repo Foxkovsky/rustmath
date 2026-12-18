@@ -39,6 +39,12 @@ pub(super) fn check_expr_identity(
     ctx: &VerificationContext<'_>,
     step: &Step,
 ) -> Option<VerifyFailure> {
+    if matches!(step.before, Expr::Integral { .. })
+        && step.before == step.after
+        && super::odd_substitution::split_identity(ctx, step) == Some(false)
+    {
+        return Some(VerifyFailure::DefiniteIntegralMismatch);
+    }
     let relational =
         matches!(step.before, Expr::Rel(_, _, _)) || matches!(step.after, Expr::Rel(_, _, _));
     let base_set = ctx.active_domain.base_set;
