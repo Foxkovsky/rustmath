@@ -374,17 +374,18 @@ fn implies_nonnegative(active: &Domain, expr: &Expr, depth: usize) -> bool {
     if matches!(expr, Expr::Func(FuncKind::Abs, args) if args.len() == 1) {
         return true;
     }
-    if constant_nonnegative(expr) || is_square(expr) {
-        return true;
-    }
-    if multivar::provably_nonnegative(expr) {
+    if constant_nonnegative(expr) || is_square(expr) || multivar::provably_nonnegative(expr) {
         return true;
     }
     match expr {
         Expr::Add(items) => items
             .iter()
             .all(|item| is_square(item) || constant_nonnegative(item)),
-        Expr::Pow(_, _) => is_positive_square(active, expr, depth),
+        Expr::Pow(base, exponent) => {
+            exact_eval::constant_rational(exponent)
+                .is_some_and(|q| q.is_integer() && q.is_positive())
+                && implies(active, &Constraint::NonNegative((**base).clone()), depth)
+        }
         _ => false,
     }
 }
