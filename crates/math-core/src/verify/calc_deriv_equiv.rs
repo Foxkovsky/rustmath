@@ -138,6 +138,21 @@ fn normalize_func(kind: FuncKind, args: Vec<Expr>, domain: Option<&Domain>, dept
             Expr::func(FuncKind::Sqrt, args)
         }
         (FuncKind::Root, [deg, u]) => {
+            // For even d, only combine powers after establishing the real branch.
+            if let Some(dom) = domain
+                && let Some(d) = exact_int(deg).filter(|d| *d >= 2 && d % 2 == 0)
+                && let Expr::Pow(base, power) = u
+                && let Some(m) = exact_int(power).filter(|m| *m != 0)
+                && (m > 0 || nonzero_under(dom, base))
+                && covers_set(
+                    dom,
+                    &BTreeSet::from([Constraint::NonNegative((**base).clone())]),
+                )
+                .is_ok()
+                && let Ok(q) = Rat::new(Int::from_i64(m), Int::from_i64(d))
+            {
+                return Expr::pow((**base).clone(), rat_to_expr(&q));
+            }
             if let Some(d) = exact_odd_degree(deg)
                 && let Some(reduced) = odd_root_of_power(d, u)
             {

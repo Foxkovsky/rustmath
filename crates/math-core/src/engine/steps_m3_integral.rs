@@ -40,6 +40,18 @@ pub(crate) fn table_steps(
     var: &SymbolId,
     antiderivative: &Expr,
 ) -> Result<Vec<KernelStep>, Unsupported> {
+    if let Some(power) = super::integrate_roots::root_power_rewrite(body, var) {
+        return Ok(vec![
+            super::m3_int_steps::step(
+                integral_of(power.clone(), var),
+                Obligation::IntegralStep { subst: None },
+                "integrate_expand",
+                vec![power],
+                None,
+            ),
+            super::m3_int_steps::final_step(antiderivative.clone(), "integrate_table", Vec::new()),
+        ]);
+    }
     if let Some(expanded) = super::integrate_expand::expand_for_integration(body, var)?
         && let Some(rewrite) = linearity_rewrite(&expanded, var)
     {
