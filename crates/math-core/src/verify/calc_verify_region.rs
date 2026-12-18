@@ -12,25 +12,40 @@ fn exp(x: &Expr) -> Expr {
 }
 
 pub(super) fn safe_scalar(e: &Expr, axis: Option<&Axis<'_>>) -> bool {
-    match e {
+    scalar_cost(e, axis).is_some()
+}
+
+fn scalar_cost(e: &Expr, axis: Option<&Axis<'_>>) -> Option<usize> {
+    let count = match e {
         Expr::Int(_)
         | Expr::Rat(_)
         | Expr::Symbol(_)
-        | Expr::Const(MathConst::E | MathConst::Pi) => true,
-        Expr::Mul(xs) | Expr::Add(xs) => !xs.is_empty() && xs.iter().all(|x| safe_scalar(x, axis)),
+        | Expr::Const(MathConst::E | MathConst::Pi) => 1,
+        Expr::Mul(xs) if !xs.is_empty() => xs
+            .iter()
+            .try_fold(1usize, |n, x| n.checked_mul(scalar_cost(x, axis)?))?,
+        Expr::Add(xs) if !xs.is_empty() => xs
+            .iter()
+            .try_fold(0usize, |n, x| n.checked_add(scalar_cost(x, axis)?))?,
         Expr::Pow(base, n) if base.as_ref() == &Expr::Const(MathConst::E) => {
-            polynomial(n).is_some()
+            polynomial(n)?;
+            1
         }
-        Expr::Pow(base, n) => {
-            matches!(base.as_ref(), Expr::Symbol(_) | Expr::Int(_) | Expr::Rat(_))
-                && matches!(n.as_ref(),Expr::Int(i) if matches!(i.to_i64(),Some(1..=16)))
+        Expr::Pow(base, n)
+            if matches!(base.as_ref(), Expr::Symbol(_) | Expr::Int(_) | Expr::Rat(_))
+                && matches!(n.as_ref(),Expr::Int(i) if matches!(i.to_i64(),Some(1..=16))) =>
+        {
+            1
         }
-        Expr::Func(FuncKind::Sqrt, args) => axis.is_some_and(|a| {
-            args == &[Expr::mul(vec![a.hi.clone(), Expr::Symbol(a.var.clone())])]
-                && matches!(a.hi, Expr::Symbol(_) | Expr::Int(_) | Expr::Rat(_))
-        }),
-        _ => false,
-    }
+        Expr::Func(FuncKind::Sqrt, args) => {
+            let a = axis?;
+            (args == &[Expr::mul(vec![a.hi.clone(), Expr::Symbol(a.var.clone())])]
+                && matches!(a.hi, Expr::Symbol(_) | Expr::Int(_) | Expr::Rat(_)))
+            .then_some(1)?
+        }
+        _ => return None,
+    };
+    (count <= 48).then_some(count)
 }
 
 pub(super) fn validate(axes: &[Axis<'_>]) -> Option<()> {

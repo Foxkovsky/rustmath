@@ -238,7 +238,11 @@ fn substitution_final(antiderivative: &Expr) -> KernelStep {
 }
 
 /// One verified integrand rewrite followed by the terminal antiderivative.
-pub(super) fn rewrite_chain(after: Expr, antiderivative: &Expr, rule: &'static str) -> Vec<KernelStep> {
+pub(super) fn rewrite_chain(
+    after: Expr,
+    antiderivative: &Expr,
+    rule: &'static str,
+) -> Vec<KernelStep> {
     vec![
         super::m3_int_steps::step(
             after.clone(),

@@ -273,6 +273,13 @@ fn polynomial(axis: &Axis<'_>, body: &Expr) -> Option<(Expr, Expr)> {
         }
         _ => (region::poly(body)?, false),
     };
+    // The weighted endpoint formula uses sqrt(h*h) = h and vanishes at zero.
+    if weight
+        && (axis.lo != &Expr::int(0)
+            || !matches!(axis.hi, Expr::Symbol(_) | Expr::Int(_) | Expr::Rat(_)))
+    {
+        return None;
+    }
     if p.terms().len() > 24 || p.degree_in(axis.var) > 10 {
         return None;
     }

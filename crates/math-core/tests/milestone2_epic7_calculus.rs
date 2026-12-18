@@ -153,6 +153,35 @@ fn iterated_rejects_unjustified_steps_and_excessive_powers() {
     ));
 }
 
+#[test]
+fn iterated_rejects_spoofed_constant_and_excessive_expansion() {
+    let factor = expr("{a+1}");
+    for (case, forged) in [
+        (0, Expr::mul(vec![Expr::rat(1, 6), Expr::sym("\u{1}pi")])),
+        (3, Expr::mul(vec![factor; 48])),
+    ] {
+        let mut s = solved(CASES[case].0);
+        s.steps.last_mut().unwrap().after = forged.clone();
+        s.answer = Answer::Expr(forged);
+        assert!(!verify(&s).passed());
+    }
+}
+
+#[test]
+fn weighted_slice_requires_supported_endpoints() {
+    let input = "{integral_def({0},{1},{integral_def({0},{2},{integral_def({0},{root2({2*y})},{1},{z})},{y})},{x})}";
+    assert_eq!(solved(input).answer, Answer::Expr(Expr::rat(8, 3)));
+    for unsupported in [
+        input.replace("{0},{2}", "{1},{2}"),
+        input.replace("{2}", "{2*x}").replace("{2*y}", "{2*x*y}"),
+    ] {
+        assert!(matches!(
+            solve(&expr(&unsupported), &Opts::new()),
+            Err(math_core::Unsupported::OutOfScope(_))
+        ));
+    }
+}
+
 const PATTERNS: [&str; 6] = [
     r"{integral({x*root2({a*x+b})},{x})}",
     r"{integral({(sec({x}))^2*root2({(tan({x}))^3})},{x})}",

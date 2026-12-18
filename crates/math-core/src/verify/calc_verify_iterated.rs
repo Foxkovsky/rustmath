@@ -11,6 +11,7 @@ use crate::poly::multivar::MultiPoly;
 #[path = "calc_verify_region.rs"]
 mod region;
 
+#[derive(PartialEq, Eq)]
 struct Axis<'a> {
     var: &'a SymbolId,
     lo: &'a Expr,
@@ -127,16 +128,9 @@ fn verify(ctx: &Ctx<'_>, step: &Step) -> Option<bool> {
     if let [x, y] = axes.as_slice()
         && let Some(v) = region::wedge(x, y, body)
     {
-        return slice(ctx, step, std::slice::from_ref(x), y, body, &v).or_else(|| {
-            slice(
-                ctx,
-                step,
-                &[],
-                x,
-                &v,
-                &Expr::mul(vec![v.clone(), x.hi.clone()]),
-            )
-        });
+        let total = Expr::mul(vec![v.clone(), x.hi.clone()]);
+        return slice(ctx, step, std::slice::from_ref(x), y, body, &v)
+            .or_else(|| slice(ctx, step, &[], x, &v, &total));
     }
     region::validate(&axes)?;
     let mut current = body.clone();
@@ -164,10 +158,7 @@ fn slice(
     for axis in axes {
         let (lhs, b) = split(before)?;
         let (rhs, c) = split(after)?;
-        if [lhs, rhs]
-            .iter()
-            .any(|s| s.var != axis.var || s.lo != axis.lo || s.hi != axis.hi)
-        {
+        if &lhs != axis || &rhs != axis {
             return None;
         }
         domain.insert(Constraint::Positive(Expr::Symbol(axis.var.clone())));
@@ -193,13 +184,10 @@ fn slice(
             return None;
         };
         let problem = Expr::integral(body.clone(), Some(v.clone()), None);
+        let (source, integrand) = split(before)?;
         return Some(
-            before
-                == &Expr::integral(
-                    body.clone(),
-                    Some(v.clone()),
-                    Some((a.lo.clone(), a.hi.clone())),
-                )
+            &source == a
+                && integrand == body
                 && p.role == SubProofRole::DefinitePrimitive
                 && p.problem == problem
                 && p.domain == domain
@@ -212,6 +200,7 @@ fn slice(
                 && ctx
                     .answer
                     .is_none_or(|ans| matches!(ans,Answer::Expr(e) if e==after))
+                && after.free_symbols().is_subset(&value.free_symbols())
                 && region::safe_scalar(after, None)
                 && trig_equiv::equivalent(value, after),
         )
@@ -221,6 +210,11 @@ fn slice(
 }
 
 fn primitive(axis: &Axis<'_>, body: &Expr, f: &Expr) -> bool {
+    let mut symbols = body.free_symbols();
+    symbols.insert(axis.var.clone());
+    if !f.free_symbols().is_subset(&symbols) {
+        return false;
+    }
     let weighted = matches!(body,Expr::Mul(items)
         if matches!(items.as_slice(),[_,Expr::Func(FuncKind::Sqrt,_)]));
     if let Expr::Func(FuncKind::Atan, args) = f {
