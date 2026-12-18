@@ -6,6 +6,9 @@
 
 #![forbid(unsafe_code)]
 
+mod branches;
+mod project;
+
 use crate::ast::{
     Answer, BaseSet, Completeness, Expr, Obligation, PhaseId, StepKind, SymbolId, Unsupported,
 };
@@ -30,8 +33,14 @@ pub(crate) fn phase(
     if phase != PhaseId::VerifyAnswer {
         return Ok(None);
     }
-    let Some(reduction) = m2_sys_nonlinear_forms::reduce(problem, vars)? else {
-        return Ok(None);
+    let reduction = match m2_sys_nonlinear_forms::reduce(problem, vars) {
+        Ok(Some(reduction)) => reduction,
+        result => {
+            if let Some(expanded) = branches::solve(problem, vars) {
+                return Ok(Some(expanded));
+            }
+            return result.map(|_| None);
+        }
     };
     if reduction.roots.is_empty() {
         return Ok(Some(no_solution_outcome(reduction)));

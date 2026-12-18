@@ -6,6 +6,9 @@
 
 #![forbid(unsafe_code)]
 
+mod certificate;
+mod projection;
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::ast::{
@@ -22,8 +25,13 @@ use super::tcb_gates_v3::nonlinear_tuple_gate_ok;
 /// Checks a `NonlinearSystemProof` obligation.
 pub(crate) fn check(
     ctx: &VerificationContext<'_>,
-    _step: &Step,
+    step: &Step,
 ) -> Result<Confidence, VerifyFailure> {
+    if requires_projection(ctx, step) {
+        return certificate::check(ctx, step)
+            .map(|()| Confidence::Proved)
+            .ok_or(VerifyFailure::NonlinearTupleMismatch);
+    }
     match ctx.answer {
         None => Ok(Confidence::Proved),
         Some(Answer::SolutionTuples {
@@ -352,4 +360,51 @@ fn substitute_at(expr: &Expr, bindings: &BTreeMap<SymbolId, Expr>, depth: usize)
         ),
         _ => expr.clone(),
     }
+}
+
+fn requires_projection(ctx: &VerificationContext<'_>, step: &Step) -> bool {
+    if matches!(step.after, Expr::System(_)) {
+        return true;
+    }
+    let Ok(rows) = equations(ctx.original_problem) else {
+        return false;
+    };
+    if ctx.target_vars.len() != 2 || rows.len() != 2 {
+        return false;
+    }
+    if special(ctx.original_problem) {
+        return true;
+    }
+    // Legacy scalar reductions require a constant-coefficient pivot, a linear
+    // difference, or a sum-of-squares/product pair.
+    let a = residual(&rows[0]);
+    let b = residual(&rows[1]);
+    let diff = Expr::add(vec![a.clone(), Expr::mul(vec![Expr::int(-1), b.clone()])]);
+    if isolate(&a, ctx.target_vars).is_some()
+        || isolate(&b, ctx.target_vars).is_some()
+        || linear(&diff, ctx.target_vars)
+    {
+        return false;
+    }
+    ![a, b].iter().any(|e| {
+        let Ok(Some(poly)) = MultiPoly::from_expr(e) else {
+            return false;
+        };
+        let [x, y] = ctx.target_vars else {
+            return false;
+        };
+        let coef = |v: &SymbolId| {
+            poly.coeffs_in(v)
+                .get(&2)
+                .and_then(|p| p.as_constant())
+                .cloned()
+        };
+        poly.terms().len() <= 3 && coef(x).is_some() && coef(x) == coef(y)
+    })
+}
+
+fn special(expr: &Expr) -> bool {
+    matches!(expr, Expr::Func(crate::ast::FuncKind::Abs, _))
+        || matches!(expr,Expr::Pow(_,p) if !p.free_symbols().is_empty())
+        || expr.any_child(special)
 }
