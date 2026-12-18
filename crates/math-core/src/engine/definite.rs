@@ -37,12 +37,24 @@ pub(crate) fn eval_bar_step(
     if let Some(bar) = super::steps_m3_integral::ftc_bar(body, &var, lower, upper) {
         super::steps_m3::push_unique(&mut args, bar, &value);
     }
-    Ok(Some(outcome(
+    let mut result = outcome(
         value.clone(),
         Obligation::DefiniteIntegralCheck,
-        Some(Answer::Expr(value)),
+        Some(Answer::Expr(value.clone())),
         args,
-    )))
+    );
+    if current.node_count() <= 64 {
+        let high = limits_helpers::substitute(body, &var, upper);
+        let low = limits_helpers::substitute(body, &var, lower);
+        let difference = Expr::add(vec![high, Expr::mul(vec![Expr::int(-1), low])]);
+        if difference.node_count() <= 128 && super::m4_complex_steps::distinct(&difference, &value)
+        {
+            result.step.detail = Some(super::m4_complex_steps::calculation_chain(vec![
+                difference, value,
+            ]));
+        }
+    }
+    Ok(Some(result))
 }
 
 /// Reduces a rectangular iterated integral to one definite integral.

@@ -169,6 +169,20 @@ fn single_check(parsed: &OdeProblem, solution: OdeSolution) -> Option<KernelOutc
         Some(Answer::Ode(solution)),
         Vec::new(),
     );
+    if parsed.order > 1
+        && let Expr::Rel(crate::ast::RelOp::Eq, left, value) = &result.step.after
+        && **left == Expr::Symbol(parsed.dependent.clone())
+        && value.node_count() <= 96
+    {
+        let rows = super::deriv_rules::derivative_rows(
+            value,
+            &parsed.independent,
+            usize::from(parsed.order),
+        );
+        if !rows.is_empty() {
+            result.step.detail = Some(StepDetail::Calculations(rows));
+        }
+    }
     result.guards = guards;
     Some(result)
 }
@@ -215,7 +229,11 @@ fn extended_general(parsed: &OdeProblem) -> Result<Option<KernelOutcome>, Unsupp
         return Ok(single_check(parsed, solution));
     }
     if let Some(solution) = ode_variation::variation(parsed)? {
-        return Ok(single_check(parsed, solution));
+        let mut result = single_check(parsed, solution);
+        if let Some(out) = &mut result {
+            out.step.rule = Some("ode_second_const_coeff");
+        }
+        return Ok(result);
     }
     Ok(None)
 }

@@ -349,3 +349,56 @@ unary!(
     sec => Sec, csc => Csc, sinh => Sinh, cosh => Cosh, tanh => Tanh,
     coth => Coth, sech => Sech, csch => Csch,
 );
+
+/// Check a derivative before including it as an exact calculation line.
+pub(super) fn derivative_verified(formula: &Expr, var: &SymbolId, candidate: &Expr) -> bool {
+    use crate::ast::{Confidence, Domain, Obligation, RuleId, Step};
+    let domain = Domain::real();
+    let ctx = crate::verify::VerificationContext::new(formula, Some(var), &[], &domain, None);
+    let step = Step::transform(
+        RuleId::new("detail"),
+        formula.clone(),
+        candidate.clone(),
+        Obligation::DerivativeCheck,
+        Confidence::Proved,
+        vec![candidate.clone()],
+    );
+    let report = crate::verify::verify_step(&ctx, &step, 0);
+    report.failure.is_none() && report.confidence == Some(Confidence::Proved)
+}
+
+/// Emits verified symbolic derivatives `f'(x), f''(x), ...`.
+pub(super) fn derivative_rows(
+    function: &Expr,
+    var: &SymbolId,
+    count: usize,
+) -> Vec<crate::ast::CalcLine> {
+    use crate::ast::{CalcKind, CalcLine, Confidence};
+    use crate::canon::canon;
+    let mut rows = Vec::with_capacity(count);
+    let mut current = function.clone();
+    for k in 1..=count {
+        let Ok((raw, _)) = differentiate(&current, var) else {
+            break;
+        };
+        let Ok(order) = u8::try_from(k) else {
+            break;
+        };
+        let formula = Expr::deriv(function.clone(), Some(var.clone()), order);
+        let chosen = match canon(&raw).ok() {
+            Some(next) if derivative_verified(&formula, var, &next) => next,
+            _ if raw.node_count() <= 128 && derivative_verified(&formula, var, &raw) => raw.clone(),
+            _ => break,
+        };
+        rows.push(CalcLine {
+            kind: CalcKind::Deriv,
+            lhs: None,
+            var: Some(var.clone()),
+            formula: Some(formula),
+            chain: vec![chosen.clone()],
+            confidence: Confidence::Proved,
+        });
+        current = chosen;
+    }
+    rows
+}

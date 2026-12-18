@@ -239,6 +239,15 @@ pub(crate) fn check_definite(ctx: &Ctx<'_>, step: &Step) -> Calc {
             lower: lower.as_ref().clone(),
             upper: upper.as_ref().clone(),
         };
+        if let Some(crate::ast::StepDetail::Calculations(lines)) = &step.detail {
+            let upper = domain_check::substitute_expr(&parts.body, &parts.var, &parts.upper);
+            let lower = domain_check::substitute_expr(&parts.body, &parts.var, &parts.lower);
+            let difference = Expr::add(vec![upper, Expr::mul(vec![Expr::int(-1), lower])]);
+            if !matches!(lines.as_slice(), [line] if line.chain.first()==Some(&difference) && line.chain.last()==Some(&step.after))
+            {
+                return Err(VerifyFailure::DefiniteIntegralMismatch);
+            }
+        }
         return ftc_finite(&parts.body, &parts, &step.after)
             .then_some(Confidence::Proved)
             .ok_or(VerifyFailure::DefiniteIntegralMismatch);

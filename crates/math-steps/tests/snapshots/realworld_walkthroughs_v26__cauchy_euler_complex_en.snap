@@ -10,3 +10,5 @@ status: Symbolically proved
 step 0 [Conclusion]: Solve the equidimensional equation | x^2*d^2/dx^2(y) + x*d/dx(y) + y = 0 -> y = C1*cos(ln(x)) + C2*sin(ln(x))
   text: Solve the equidimensional equation
   summary: General solution: Eq(y,C1*cos(ln(x))+C2*sin(ln(x)))
+  calc: d/dx(C1*cos(ln(x))+C2*sin(ln(x))) = C2*cos(ln(x))/x+Neg(C1*sin(ln(x))/x)
+  calc: d^2/dx^2(C1*cos(ln(x))+C2*sin(ln(x))) = Neg(C1*cos(ln(x))/x*x)+Neg(C2*sin(ln(x))/x*x)+C1*sin(ln(x))/x^2+Neg(C2*cos(ln(x))/x^2)

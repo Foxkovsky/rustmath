@@ -10,3 +10,5 @@ status: Symbolically proved
 step 0 [Conclusion]: Solve the equidimensional equation | x^2*d^2/dx^2(y) - 2x*d/dx(y) + 2y = 0 -> y = C1*x^2 + C2*x
   text: Solve the equidimensional equation
   summary: General solution: Eq(y,C1*x^2+C2*x)
+  calc: d/dx(C1*x^2+C2*x) = 2*C1*x+C2
+  calc: d^2/dx^2(C1*x^2+C2*x) = 2*C1

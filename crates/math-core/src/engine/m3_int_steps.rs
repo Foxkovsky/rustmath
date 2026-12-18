@@ -77,7 +77,7 @@ fn finish(
             args: super::steps_m3_integral::method_shapes(method, body, var),
             kind: Step::default_kind_for(&Obligation::AntiderivativeCheck),
             rule: Some(rule_for(method)),
-            detail: None,
+            detail: derivative_detail(method, body, var, &answer),
             substeps: Vec::new(),
         });
     }
@@ -305,4 +305,36 @@ fn parts_expansion(expr: &Expr, var: &SymbolId) -> Result<Option<Expr>, Unsuppor
 /// Structural occurrence test used to keep assignment details honest.
 pub(crate) fn occurs(expr: &Expr, needle: &Expr) -> bool {
     expr == needle || expr.any_child(|child| occurs(child, needle))
+}
+
+// For a direct substitution or partial fraction primitive, show the reverse chain rule.
+fn derivative_detail(
+    method: MethodId,
+    body: &Expr,
+    var: &SymbolId,
+    answer: &Answer,
+) -> Option<StepDetail> {
+    if !matches!(
+        method,
+        MethodId::IntegralSubstitution | MethodId::IntegralPartialFractions
+    ) {
+        return None;
+    }
+    let Answer::Antiderivative { expr, .. } = answer else {
+        return None;
+    };
+    if expr.node_count() > 96 || body.node_count() > 96 {
+        return None;
+    }
+    let formula = Expr::deriv(expr.clone(), Some(var.clone()), 1);
+    super::deriv_rules::derivative_verified(&formula, var, body).then(|| {
+        StepDetail::Calculations(vec![crate::ast::CalcLine {
+            kind: crate::ast::CalcKind::Deriv,
+            lhs: None,
+            var: Some(var.clone()),
+            formula: Some(formula),
+            chain: vec![body.clone()],
+            confidence: crate::ast::Confidence::Proved,
+        }])
+    })
 }
