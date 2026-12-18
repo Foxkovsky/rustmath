@@ -1554,7 +1554,7 @@
   },
   "ineq_system_empty": {
     "example": {
-      "after": "{system({x>2},{x<1})}",
+      "after": null,
       "before": "{system({x<1},{x>2})}"
     },
     "formula": "a system has no solution exactly when the intersection of its member solution sets is empty",
@@ -1585,7 +1585,7 @@
   },
   "ineq_system_intersect": {
     "example": {
-      "after": "{system({x>1},{x<5})}",
+      "after": null,
       "before": "{system({x<5},{x>1})}"
     },
     "formula": "the solution set of a system is the intersection of the member solution sets",
