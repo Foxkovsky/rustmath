@@ -145,6 +145,14 @@ fn series_text(value: &math_core::ast::SeriesConvergence) -> String {
     }
     if let Some(interval) = &value.interval {
         parts.push(format!("interval: {interval}"));
+        let (left, right) = (
+            interval.lower().is_inclusive(),
+            interval.upper().is_inclusive(),
+        );
+        if left != right {
+            let endpoint = if left { "left" } else { "right" };
+            parts.push(format!("{endpoint} endpoint: converges_conditionally"));
+        }
     }
     if let Some(sum) = &value.sum {
         parts.push(format!("sum: {sum}"));

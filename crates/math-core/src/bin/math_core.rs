@@ -312,6 +312,18 @@ fn print_text(solution: &Solution, report: &Report, show_steps: bool) {
     if show_steps {
         print_step_trace(&solution.steps);
     }
+    for guard in &solution.domain.constraints {
+        use math_core::ast::Constraint;
+        let (expr, operator) = match guard {
+            Constraint::NonZero(e) => (e, "!="),
+            Constraint::NonNegative(e) => (e, ">="),
+            Constraint::Positive(e) => (e, ">"),
+            Constraint::Negative(e) => (e, "<"),
+            Constraint::Zero(e) => (e, "="),
+            _ => continue,
+        };
+        println!("condition: {expr} {operator} 0");
+    }
     println!("answer: {}", json_out_m3::answer_text(&solution.answer));
     if report.overall_confidence() == Some(Confidence::Numeric) {
         println!("confidence: numeric (numerically checked)");
