@@ -97,7 +97,7 @@ fn certificate(ctx: &VerificationContext<'_>, e: &Expr) -> Option<Certificate> {
 }
 
 fn domain(ctx: &VerificationContext<'_>, e: &Expr) -> bool {
-    ctx.active_domain.base_set == BaseSet::Real
+    domain_check::intrinsic_only(ctx.active_domain, ctx.original_problem)
         && domain_check::check_domain(ctx.active_domain, ctx.original_problem, e).is_ok()
 }
 pub(super) fn implication(ctx: &VerificationContext<'_>, step: &Step) -> Option<bool> {
@@ -118,7 +118,17 @@ pub(super) fn proof(ctx: &VerificationContext<'_>, step: &Step) -> Option<bool> 
     };
     Some(
         p.role == SubProofRole::ReducedEquation
+            && ctx.active_domain.base_set == BaseSet::Real
             && p.problem == Expr::rel(RelOp::Eq, c.poly.to_expr(t), Expr::int(0))
+            && domain_check::intrinsic_only(&p.domain, &p.problem)
+            && matches!(
+                p.answer,
+                Answer::RootSet {
+                    completeness: Completeness::Complete,
+                    ..
+                }
+            )
+            && step.args == [Expr::Symbol(t.clone())]
             && (c.atom == Expr::Symbol(t.clone())
                 || (ctx.prior_bindings.get(t) == Some(&c.atom)
                     && !c.atom.free_symbols().contains(t))),
@@ -133,11 +143,10 @@ fn direct(s: &S, x: &Q) -> Option<bool> {
         }
         S::Triple(a, b, c) => {
             let (u, v, w) = (at(a)?, at(b)?, at(c)?);
-            if [u.clone(), v.clone(), w.clone()]
-                .iter()
-                .any(|q| q.sign_real().is_ok_and(|s| s.is_lt()))
-            {
-                return Some(false);
+            for q in [&u, &v, &w] {
+                if q.sign_real().ok()?.is_lt() {
+                    return Some(false);
+                }
             }
             let diff = w.checked_sub(&u).ok()?.checked_sub(&v).ok()?;
             Some(

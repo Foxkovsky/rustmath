@@ -207,7 +207,23 @@ fn radical(l: &Expr, r: &Expr, x: &SymbolId) -> Option<Shape> {
     })
 }
 
+// Polynomial extraction replaces u^0 by 1, dropping the guard u != 0.
+fn needs_zero_power_guard(e: &Expr) -> bool {
+    matches!(e, Expr::Pow(base, k) if **k == Expr::int(0)
+        && rational(base).is_none_or(|n| n.is_zero()))
+        || e.any_child(needs_zero_power_guard)
+}
+
 pub(crate) fn parse(e: &Expr, x: &SymbolId) -> Option<Shape> {
+    let shape = extract(e, x)?;
+    (!needs_zero_power_guard(e)).then_some(shape)
+}
+
+pub(crate) fn loses_zero_power_guard(e: &Expr, x: &SymbolId) -> bool {
+    needs_zero_power_guard(e) && extract(e, x).is_some()
+}
+
+fn extract(e: &Expr, x: &SymbolId) -> Option<Shape> {
     if e.node_count() > 96 || e.depth() > 18 {
         return None;
     }

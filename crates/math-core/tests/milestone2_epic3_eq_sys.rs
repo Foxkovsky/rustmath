@@ -1,7 +1,8 @@
 //! Candidate completeness after changes of coordinate.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 use math_core::ast::{
-    Answer, BaseSet, Completeness, Confidence, Expr, Obligation, Opts, Solution, StepDetail,
+    Answer, BaseSet, Completeness, Confidence, Constraint, Expr, Obligation, Opts, Solution,
+    StepDetail, Unsupported,
 };
 use math_core::{parse_protocol, solve, to_expr_for_solve, verify};
 const CASES: &[&str] = &[
@@ -102,4 +103,65 @@ fn changes_of_constants_and_variables() {
     ] {
         checked(text);
     }
+}
+
+#[test]
+fn zeroth_powers_cannot_hide_undefined_points() {
+    for text in [
+        "{root({5},{x+x^0})=1}",
+        "{root({5},{x^2-x+x^0})=1}",
+        "{log({log({x+(x-1)^0},{2})},{3})=0}",
+    ] {
+        let expr = to_expr_for_solve(&parse_protocol(text).unwrap()).unwrap();
+        assert!(
+            matches!(solve(&expr, &Opts::new()), Err(Unsupported::OutOfScope(_))),
+            "{text}"
+        );
+    }
+
+    let mut s = checked("{root({5},{x+1})=1}");
+    s.problem = to_expr_for_solve(&parse_protocol("{root({5},{x+x^0})=1}").unwrap()).unwrap();
+    s.steps[0].before = s.problem.clone();
+    s.domain
+        .constraints
+        .insert(Constraint::NonZero(Expr::Symbol(s.target_vars[0].clone())));
+    assert!(!verify(&s).passed());
+    checked("{root({5},{x+2^0})=1}");
+}
+
+#[test]
+fn coordinate_proofs_cannot_restrict_the_domain() {
+    for text in [CASES[0], CASES[1], CASES[7], CASES[10]] {
+        let mut s = checked(text);
+        let x = Expr::Symbol(s.target_vars[0].clone());
+        s.domain.constraints.insert(Constraint::Zero(x));
+        assert!(!verify(&s).passed(), "{text}");
+    }
+}
+
+#[test]
+fn reduced_polynomial_must_be_solved_over_the_reals() {
+    let mut s = checked(CASES[7]);
+    let step = s
+        .steps
+        .iter_mut()
+        .find(|step| matches!(step.detail, Some(StepDetail::SubProof(_))))
+        .unwrap();
+    let Some(StepDetail::SubProof(proof)) = &mut step.detail else {
+        panic!()
+    };
+    proof.domain.base_set = BaseSet::Complex;
+    assert!(!verify(&s).passed());
+}
+
+#[test]
+fn displayed_reduction_variable_matches_its_proof() {
+    let mut s = checked(CASES[7]);
+    let step = s
+        .steps
+        .iter_mut()
+        .find(|step| matches!(step.detail, Some(StepDetail::SubProof(_))))
+        .unwrap();
+    step.args = vec![Expr::Symbol(s.target_vars[0].clone())];
+    assert!(!verify(&s).passed());
 }

@@ -3,6 +3,7 @@
 use crate::ast::{Expr, FuncKind, MathConst, SymbolId, Unsupported};
 use crate::poly::multivar::MultiPoly;
 use crate::poly::rational::extract_rational;
+use crate::poly::unipoly::coordinate;
 
 use super::classifier::{Classification, ProblemKind};
 use super::poly_extract::{self, degree_of};
@@ -87,9 +88,11 @@ pub(crate) fn transcendental_kind(
     if contains_abs(input, var) {
         return Ok(Some(ProblemKind::AbsoluteEq { var: var.clone() }));
     }
+    if coordinate::loses_zero_power_guard(input, var) {
+        return Err(Unsupported::OutOfScope("coordinate_zero_power_domain"));
+    }
     if contains_log(input, var) {
-        if contains_exp(input, var) && crate::poly::unipoly::coordinate::parse(input, var).is_none()
-        {
+        if contains_exp(input, var) && coordinate::parse(input, var).is_none() {
             return Err(Unsupported::OutOfScope("mixed_transcendental_equation"));
         }
         return Ok(Some(ProblemKind::LogarithmicEq { var: var.clone() }));
