@@ -2,7 +2,7 @@
 
 use std::cmp::Ordering;
 
-use crate::ast::{BaseSet, Constraint, Expr, FuncKind, VerifyFailure};
+use crate::ast::{BaseSet, Constraint, Expr, FuncKind, MathConst, VerifyFailure};
 
 use super::{eval, exact_eval, trig_equiv_angles};
 
@@ -164,4 +164,38 @@ fn check_root(args: &[Expr]) -> Option<Constraint> {
     let radicand_value = exact_eval::constant_expr_value(radicand)?;
     (even && radicand_value.sign_real().ok() == Some(Ordering::Less))
         .then(|| Constraint::NonNegative(radicand.clone()))
+}
+
+pub(super) fn constant_positive(expr: &Expr) -> bool {
+    if matches!(expr, Expr::Const(MathConst::E | MathConst::Pi)) {
+        return true;
+    }
+    if exact_eval::is_provably_positive_const(expr) {
+        return true;
+    }
+    if exact_eval::constant_expr_value(expr)
+        .is_some_and(|value| value.sign_real().ok() == Some(Ordering::Greater))
+    {
+        return true;
+    }
+    match expr {
+        Expr::Pow(base, exponent) => {
+            constant_positive(base) && exact_eval::constant_rational(exponent).is_some()
+        }
+        Expr::Func(FuncKind::Root, args) if args.len() == 2 => {
+            exact_eval::constant_rational(&args[0])
+                .is_some_and(|d| d.is_integer() && d.numer().to_i64().is_some_and(|n| n >= 2))
+                && constant_positive(&args[1])
+        }
+        _ => false,
+    }
+}
+
+pub(super) fn constant_nonnegative(expr: &Expr) -> bool {
+    exact_eval::constant_expr_value(expr).is_some_and(|value| {
+        matches!(
+            value.sign_real().ok(),
+            Some(Ordering::Greater | Ordering::Equal)
+        )
+    })
 }

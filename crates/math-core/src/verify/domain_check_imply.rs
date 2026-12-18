@@ -5,10 +5,10 @@
 //! step can reuse facts the scope already established without trusting rule
 //! metadata.
 
-use std::cmp::Ordering;
+use super::domain_check_const::{constant_nonnegative, constant_positive};
 use std::collections::BTreeSet;
 
-use crate::ast::{BaseSet, Constraint, Domain, Expr, FuncKind, MathConst, VerifyFailure};
+use crate::ast::{BaseSet, Constraint, Domain, Expr, FuncKind, VerifyFailure};
 use crate::num::Int;
 use crate::poly::multivar;
 
@@ -382,8 +382,10 @@ fn implies_nonnegative(active: &Domain, expr: &Expr, depth: usize) -> bool {
             .iter()
             .all(|item| is_square(item) || constant_nonnegative(item)),
         Expr::Pow(base, exponent) => {
-            exact_eval::constant_rational(exponent)
-                .is_some_and(|q| q.is_integer() && q.is_positive())
+            let Some(q) = exact_eval::constant_rational(exponent).filter(|q| q.is_integer()) else {
+                return false;
+            };
+            (q.is_positive() || implies(active, &Constraint::NonZero((**base).clone()), depth))
                 && implies(active, &Constraint::NonNegative((**base).clone()), depth)
         }
         _ => false,
@@ -463,38 +465,4 @@ fn constant_positive_power_minus_one(expr: &Expr) -> bool {
         }
         _ => false,
     }
-}
-
-fn constant_positive(expr: &Expr) -> bool {
-    if matches!(expr, Expr::Const(MathConst::E | MathConst::Pi)) {
-        return true;
-    }
-    if exact_eval::is_provably_positive_const(expr) {
-        return true;
-    }
-    if exact_eval::constant_expr_value(expr)
-        .is_some_and(|value| value.sign_real().ok() == Some(Ordering::Greater))
-    {
-        return true;
-    }
-    match expr {
-        Expr::Pow(base, exponent) => {
-            constant_positive(base) && exact_eval::constant_rational(exponent).is_some()
-        }
-        Expr::Func(FuncKind::Root, args) if args.len() == 2 => {
-            exact_eval::constant_rational(&args[0])
-                .is_some_and(|d| d.is_integer() && d.numer().to_i64().is_some_and(|n| n >= 2))
-                && constant_positive(&args[1])
-        }
-        _ => false,
-    }
-}
-
-fn constant_nonnegative(expr: &Expr) -> bool {
-    exact_eval::constant_expr_value(expr).is_some_and(|value| {
-        matches!(
-            value.sign_real().ok(),
-            Some(Ordering::Greater | Ordering::Equal)
-        )
-    })
 }
