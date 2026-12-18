@@ -17,6 +17,9 @@ pub(super) fn scaled_exponentials(lhs: &Expr, rhs: &Expr, var: &SymbolId) -> Opt
         terms.retain(|_, v| !v.is_zero());
         Some(terms)
     };
+    if product(b.clone(), d.clone())?.is_empty() {
+        return Some(false);
+    }
     Some(product(a, d)? == product(b, c)?)
 }
 
@@ -84,12 +87,58 @@ pub(super) fn cosine_power(
         return false;
     };
     let [t] = args.as_slice() else { return false };
+    if !point.is_pos_infinity() && !point.is_neg_infinity() {
+        return false;
+    }
     let tends_to_zero = |v: &Expr| {
-        limit_infinity::finite_rational_at_infinity(v, var, point).is_some_and(|r| r.is_zero())
+        super::rational_eval::univariate_fraction(v, &Expr::int(0), var)
+            .is_some_and(|(n, d)| !d.is_zero() && n.degree() < d.degree())
     };
     tends_to_zero(t)
         && tends_to_zero(&Expr::mul(vec![
             (**g).clone(),
             Expr::pow(t.clone(), Expr::int(2)),
         ]))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ast::{Domain, FuncKind, MathConst};
+    #[test]
+    fn vanishing_exponential_denominator_is_not_a_certificate() {
+        let x = SymbolId::new("x");
+        let u = Expr::pow(Expr::int(2), Expr::Symbol(x.clone()));
+        let zero = Expr::add(vec![u.clone(), Expr::mul(vec![Expr::int(-1), u])]);
+        let ratio = Expr::mul(vec![Expr::int(0), Expr::pow(zero, Expr::int(-1))]);
+        assert_ne!(scaled_exponentials(&ratio, &Expr::int(7), &x), Some(true));
+    }
+    #[test]
+    fn cosine_power_requires_a_proven_small_exponent_product() {
+        let var = SymbolId::new("x");
+        let x = Expr::Symbol(var.clone());
+        let plus = Expr::add(vec![x.clone(), Expr::int(1)]);
+        let shift = Expr::mul(vec![
+            Expr::int(3),
+            x.clone(),
+            Expr::ln(plus.clone()),
+            Expr::pow(plus, Expr::int(-1)),
+        ]);
+        let exp = |v| Expr::pow(Expr::Const(MathConst::E), v);
+        let growing = Expr::mul(vec![
+            exp(Expr::add(vec![x.clone(), shift])),
+            exp(Expr::mul(vec![Expr::int(-1), x.clone()])),
+        ]);
+        let cosine = Expr::func(FuncKind::Cos, vec![Expr::pow(x.clone(), Expr::int(-1))]);
+        for g in [Expr::pow(x, Expr::int(2)), growing] {
+            let body = Expr::pow(cosine.clone(), g);
+            assert!(!cosine_power(
+                &body,
+                &var,
+                &Expr::infinity(),
+                &Expr::int(1),
+                &Domain::real()
+            ));
+        }
+    }
 }
