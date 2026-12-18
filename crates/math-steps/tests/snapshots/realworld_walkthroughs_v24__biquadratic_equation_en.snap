@@ -7,8 +7,8 @@ method: Find rational roots of the polynomial
 answer: -2, -1, 1, 2
 domain: ℝ
 status: Symbolically proved
-step 0 [Transform]: Find the roots of the higher-degree polynomial | x^4 - 5*x^2 + 4 = 0 -> (x - 2)(x - 1)(x + 1)(x + 2) = 0
-  text: Find the roots of the higher-degree polynomial
+step 0 [Transform]: Factor the left side of the equation | x^4 - 5*x^2 + 4 = 0 -> (x - 2)(x - 1)(x + 1)(x + 2) = 0
+  text: Factor the left side of the equation
 step 1 [Conclusion]: Split the zero product | (x - 2)(x - 1)(x + 1)(x + 2) = 0 -> (x - 2)(x - 1)(x + 1)(x + 2) = 0
   text: Split the zero product
   summary: Neg(2), Neg(1), 1, 2

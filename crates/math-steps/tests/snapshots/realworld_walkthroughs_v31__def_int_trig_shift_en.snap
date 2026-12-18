@@ -16,4 +16,4 @@ step 0 [Transform]: Find the antiderivative and write with integration limits | 
 step 1 [Conclusion]: Evaluate the antiderivative at the limits | evalbar(-sqrt(2)*cos(x + (1/4)*pi), x, 0, (1/2)*pi) -> 2
   text: Evaluate the antiderivative at the limits
   summary: 2
-  calc: sqrt(2)*cos(0+pi/4)+Neg(sqrt(2)*cos(pi/2+pi/4)) = 2
+  calc: sqrt(2)*cos(pi/4+0)+Neg(sqrt(2)*cos(pi/2+pi/4)) = 2

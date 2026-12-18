@@ -274,3 +274,16 @@ fn nested_negative_fraction_products_avoid_sign_artifacts() {
         }
     ));
 }
+
+#[test]
+fn matrix_unknown_keeps_its_side_of_the_product() {
+    let a = Expr::matrix(vec![vec![Expr::int(2), Expr::int(3)]]);
+    let x = Expr::sym("X");
+    for pair in [[a.clone(), x.clone()], [x, a]] {
+        let DisplayNodeKind::Mul { factors } = expr_to_display(&Expr::mul(pair.to_vec())).node
+        else {
+            panic!("expected matrix product");
+        };
+        assert_eq!(factors, pair.each_ref().map(expr_to_display));
+    }
+}

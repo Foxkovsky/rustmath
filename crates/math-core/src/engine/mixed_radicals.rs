@@ -17,19 +17,40 @@ pub(super) fn simplify(input: &Expr) -> Option<KernelOutcome> {
     }
     let result = divide(&a, &b, prime)?;
     let after = crate::canon::canon(&render(&result, prime, false)?).ok()?;
-    let mid = render(&result, prime, true)?;
+    let scalar = result.0[1..].iter().all(Rat::is_zero);
+    let mid = if scalar {
+        // Expand each side of the fraction before cancelling its common radical factor.
+        Expr::mul(vec![
+            render(&a, prime, false)?,
+            Expr::pow(render(&b, prime, false)?, Expr::int(-1)),
+        ])
+    } else {
+        render(&result, prime, true)?
+    };
     let mut out = super::kernels::outcome(
         after.clone(),
         Obligation::ExprIdentity,
         Some(Answer::Expr(after.clone())),
         vec![],
     );
-    out.step.rule = Some("arith_combine_like_radicals");
-    if !crate::verify::is_no_op(input, &mid) && !crate::verify::is_no_op(&mid, &after) {
+    out.step.rule = Some(if scalar {
+        "rational_cancel_gcd"
+    } else {
+        "arith_combine_like_radicals"
+    });
+    // Each adjacent pair must fit the exact cross-product certificate.
+    if input.node_count().max(after.node_count()) + mid.node_count() <= 256
+        && !crate::verify::is_no_op(input, &mid)
+        && !crate::verify::is_no_op(&mid, &after)
+    {
         out.extra_steps.push((None, out.step.clone()));
         out.step.after = mid;
     }
-    out.step.rule = Some("arith_simplify_radicals");
+    out.step.rule = Some(if scalar {
+        "arith_combine_like_radicals"
+    } else {
+        "arith_simplify_radicals"
+    });
     Some(out)
 }
 

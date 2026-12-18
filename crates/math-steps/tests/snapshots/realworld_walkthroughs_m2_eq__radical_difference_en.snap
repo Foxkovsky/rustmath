@@ -22,8 +22,8 @@ step 2 [Transform]: Raise both sides to a power | sqrt(2x - 1) = sqrt(x - 4) + 2
     text: Expand the polynomial
   step 2 [Transform]: Move all terms to the left side | x^2 - 2x + 1 = 16x - 64 -> x^2 - 18x + 65 = 0
     text: Move all terms to the left side
-step 3 [Conclusion]: Isolate the radical and square both sides | x^2 - 18x + 65 = 0 -> x^2 - 18x + 65 = 0
-  text: Isolate the radical and square both sides
+step 3 [Conclusion]: Solve the reduced equation to find candidate roots | x^2 - 18x + 65 = 0 -> x^2 - 18x + 65 = 0
+  text: Solve the reduced equation to find candidate roots
   summary: Eq(x^2+Neg(18*x)+65,0)
   subproof: Eq(x^2+Neg(18*x)+65,0) | Factoring | 5, 13
     step 0 [Transform]: Factor the quadratic into linear factors | x^2 - 18x + 65 = 0 -> (x - 13)(x - 5) = 0
@@ -48,8 +48,8 @@ step 3 [Conclusion]: Isolate the radical and square both sides | x^2 - 18x + 65 
       step 0 [Conclusion]: Solve the linear equation: root is 5 | x - 5 = 0 -> x = 5
         text: Solve the linear equation: root is 5
         summary: 5
-step 4 [Conclusion]: Isolate the radical and square both sides | x^2 - 18x + 65 = 0 -> x^2 - 18x + 65 = 0
-  text: Isolate the radical and square both sides
+step 4 [Conclusion]: Check the candidates in the original equation | x^2 - 18x + 65 = 0 -> x^2 - 18x + 65 = 0
+  text: Check the candidates in the original equation
   summary: 5, 13
   check: 5 -> Valid [lhs=2 / rhs=2]
   check: 13 -> Valid [lhs=2 / rhs=2]

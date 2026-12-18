@@ -12,6 +12,6 @@ step 0 [Conclusion]: Write the complex number in polar form | 1 + i -> sqrt(2)*(
   summary: Eq(r,sqrt(2)), Eq(phi,pi/4)
   calc: r = sqrt(1^2+1^2) = sqrt(1+1^2) = sqrt(1+1) = sqrt(2)
   calc: phi = pi/4
-step 1 [Conclusion]: Write the complex number in polar form | sqrt(2)*((1/2)*sqrt(2) + i*(1/2)*sqrt(2)) -> 1 + i
-  text: Write the complex number in polar form
+step 1 [Conclusion]: Write the complex number in polar form · (sqrt(2)/2+i*sqrt(2)/2)*sqrt(2) | sqrt(2)*((1/2)*sqrt(2) + i*(1/2)*sqrt(2)) -> 1 + i
+  text: Write the complex number in polar form · sqrt(2)*((1/2)*sqrt(2) + i*(1/2)*sqrt(2))
   summary: 1+i; modulus sqrt(2), argument pi/4

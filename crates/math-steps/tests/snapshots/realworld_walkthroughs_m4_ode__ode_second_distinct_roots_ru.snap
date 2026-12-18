@@ -11,8 +11,8 @@ step 0 [Conclusion]: Составим и решим характеристиче
   text: Составим и решим характеристическое уравнение r^2 - 1 = 0
   summary: Eq(D,4), Eq(r_1,1), Eq(r_2,Neg(1))
   calc: D = 4+0^2 = 4
-  calc: r_1 = 0+2/2 = 1
-  calc: r_2 = 0+Neg(2)/2 = Neg(1)
+  calc: r_1 = 2+0/2 = 1
+  calc: r_2 = Neg(2)+0/2 = Neg(1)
 step 1 [Transform]: Решим уравнение с постоянными коэффициентами | d^2/dx^2(y) - y = 0 -> y = C1*e^x + C2*e^(-x)
   text: Решим уравнение с постоянными коэффициентами
   subproof: Eq(r^2+Neg(1),0) | Формула корней квадратного уравнения | Neg(1), 1
@@ -25,13 +25,13 @@ step 1 [Transform]: Решим уравнение с постоянными ко
     step 1 [Conclusion]: Вычислим дискриминант | r^2 - 1 = 0 -> r^2 - 1 = 0
       text: Вычислим дискриминант
       summary: Gt(Eq(D,4),0) (2 корня в ℝ)
-  calc: D = b^2+Neg(4*a*c) = 4+0^2 = 0+4 = 4
+  calc: D = b^2+Neg(4*a*c) = 4+0^2 = 4+0 = 4
     step 2 [Conclusion]: Применим формулу корней для двух действительных корней | r^2 - 1 = 0 -> r^2 - 1 = 0
       text: Применим формулу корней для двух действительных корней
       summary: Neg(1), 1
   calc: D = 4
-  calc: r_1 = Neg(b)+sqrt(D)/2*a = sqrt(4)+Neg(0)/2 = 2+Neg(0)/2 = 0+2/2 = 2/2 = 1
-  calc: r_2 = Neg(b)+Neg(sqrt(D))/2*a = Neg(0)+Neg(sqrt(4))/2 = Neg(0)+Neg(2)/2 = 0+Neg(2)/2 = Neg(2/2) = Neg(1)
+  calc: r_1 = Neg(b)+sqrt(D)/2*a = sqrt(4)+Neg(0)/2 = 2+Neg(0)/2 = 2+0/2 = 2/2 = 1
+  calc: r_2 = Neg(b)+Neg(sqrt(D))/2*a = Neg(0)+Neg(sqrt(4))/2 = Neg(0)+Neg(2)/2 = Neg(2)+0/2 = Neg(2/2) = Neg(1)
 step 2 [Conclusion]: Запишем общее решение | y = C1*e^x + C2*e^(-x) -> y = C1*e^x + C2*e^(-x)
   text: Запишем общее решение
   summary: Общее решение: Eq(y,C1*e^x+C2*e^Neg(x))

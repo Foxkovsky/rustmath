@@ -22,8 +22,8 @@ step 1 [Transform]: Differentiate to the requested order | d^2/dx^2(cos(2x)*2) -
   subproof: d/dx(2*cos(2*x)) | Differentiate the expression | Neg(2*2*sin(2*x))
     step 0 [Transform]: Use a derivative table entry | d/dx(cos(2x)*2) -> d/dx(cos(2x))*2
       text: Use a derivative table entry
-    step 1 [Conclusion]: Use a derivative table entry | d/dx(cos(2x))*2 -> -sin(2x)*2*2
-      text: Use a derivative table entry
+    step 1 [Conclusion]: Use a derivative table entry · d/dx(cos(2*x)) | d/dx(cos(2x))*2 -> -sin(2x)*2*2
+      text: Use a derivative table entry · d/dx(cos(2x))
       summary: Neg(2*2*sin(2*x))
 step 2 [Conclusion]: Differentiate to the requested order | d/dx(-sin(2x)*2*2) -> -8*cos(2x)
   text: Differentiate to the requested order
