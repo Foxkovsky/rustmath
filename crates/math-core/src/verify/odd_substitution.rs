@@ -178,3 +178,30 @@ pub(super) fn reciprocal_split(parts: &IntegralParts, step: &Step) -> Option<boo
             || super::calc_deriv_equiv::equivalent_in_domain(&total, &step.after, &Domain::real()),
     )
 }
+
+/// Over the reals the odd root of a monic square is the 2/d power
+/// of its linear factor, including on the negative half-line.
+pub(super) fn monic_square(rad: &Expr, d: i64) -> Option<Expr> {
+    let symbols = rad.free_symbols();
+    if symbols.len() != 1 || !(3..=11).contains(&d) || d % 2 == 0 {
+        return None;
+    }
+    let v = symbols.first()?;
+    let p = UniPoly::from_expr(rad, v).ok()??;
+    if p.degree() != Some(2) || !p.coeff(2).is_one() {
+        return None;
+    }
+    let shift = p.coeff(1).checked_div(&Rat::from_i64(2)).ok()?;
+    if shift.is_zero() || shift.checked_mul(&shift).ok()? != p.coeff(0) {
+        return None;
+    }
+    let c = if shift.is_integer() {
+        Expr::Int(shift.numer())
+    } else {
+        Expr::Rat(shift)
+    };
+    Some(Expr::pow(
+        Expr::add(vec![Expr::Symbol(v.clone()), c]),
+        Expr::rat(2, d),
+    ))
+}

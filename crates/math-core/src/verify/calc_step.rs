@@ -337,6 +337,16 @@ fn check_integral_derivative(ctx: &Ctx<'_>, step: &Step) -> StepResult {
         .ok_or(VerifyFailure::AntiderivativeMismatch)?;
     let d_before = differentiate_integrals(&step.before, &var, ctx)?;
     let d_after = differentiate_integrals(&step.after, &var, ctx)?;
+    if matches!(
+        (&step.before, &step.after),
+        (
+            Expr::Integral { bounds: None, .. },
+            Expr::Integral { bounds: None, .. }
+        )
+    ) && step.before == *ctx.original_problem
+    {
+        domain_check::check_domain(ctx.active_domain, &d_before, &d_after)?;
+    }
     if check_equiv(ctx, &d_before, &d_after) {
         Ok(Confidence::Proved)
     } else {

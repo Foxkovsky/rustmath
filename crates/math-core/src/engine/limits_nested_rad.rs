@@ -66,6 +66,9 @@ pub(super) fn solve_infinity_ext(
     } else {
         return Ok(None);
     };
+    if let Some(out) = super::limits_fractional::solve(current, data, positive) {
+        return Ok(Some(out));
+    }
     if let Some(out) = solve_conjugate_inf(current, data, positive)? {
         return Ok(Some(out));
     }

@@ -68,6 +68,7 @@ mod interval_scan;
 mod laplace_table;
 mod laplace_verify;
 mod limit_asym_dom;
+mod limit_fractional;
 mod limit_infinity;
 mod limit_infinity_class;
 mod limit_infinity_radical;

@@ -131,6 +131,9 @@ fn push_add_term(term: Expr, flat: &mut Vec<Expr>, const_sum: &mut Rat) {
 fn normalize_func(kind: FuncKind, args: Vec<Expr>, domain: Option<&Domain>, depth: usize) -> Expr {
     match (kind, args.as_slice()) {
         (FuncKind::Sqrt, [u]) => {
+            if let Some(power) = guarded_power(u, 2, domain, true) {
+                return power;
+            }
             if let Some(reduced) =
                 sqrt_even_power(u).or_else(|| sqrt_pull_sq_denom(u, false, domain))
             {
@@ -140,22 +143,14 @@ fn normalize_func(kind: FuncKind, args: Vec<Expr>, domain: Option<&Domain>, dept
         }
         (FuncKind::Root, [deg, u]) => {
             // For even d, only combine powers after establishing the real branch.
-            if let Some(dom) = domain
-                && let Some(d) = exact_int(deg).filter(|d| *d >= 2 && d % 2 == 0)
-                && let Expr::Pow(base, power) = u
-                && let Some(m) = exact_int(power).filter(|m| *m != 0)
-                && (m > 0 || nonzero_under(dom, base))
-                && covers_set(
-                    dom,
-                    &BTreeSet::from([Constraint::NonNegative((**base).clone())]),
-                )
-                .is_ok()
-                && let Ok(q) = Rat::new(Int::from_i64(m), Int::from_i64(d))
+            if let Some(d) = exact_int(deg).filter(|d| *d >= 2 && d % 2 == 0)
+                && let Some(power) = guarded_power(u, d, domain, false)
             {
-                return Expr::pow((**base).clone(), rat_to_expr(&q));
+                return power;
             }
             if let Some(d) = exact_odd_degree(deg)
-                && let Some(reduced) = odd_root_of_power(d, u)
+                && let Some(reduced) =
+                    odd_root_of_power(d, u).or_else(|| super::odd_substitution::monic_square(u, d))
             {
                 return reduced;
             }
@@ -474,4 +469,21 @@ fn rat_to_expr(value: &Rat) -> Expr {
     } else {
         Expr::Rat(value.clone())
     }
+}
+
+fn guarded_power(e: &Expr, d: i64, domain: Option<&Domain>, square_root: bool) -> Option<Expr> {
+    let dom = domain?;
+    let Expr::Pow(base, power) = e else {
+        return None;
+    };
+    let n = exact_int(power)?;
+    if n == 0 || (square_root && (n < 0 || n % 2 == 0)) || (n < 0 && !nonzero_under(dom, base)) {
+        return None;
+    }
+    covers_set(
+        dom,
+        &BTreeSet::from([Constraint::NonNegative((**base).clone())]),
+    )
+    .ok()?;
+    Some(Expr::pow((**base).clone(), Expr::rat(n, d)))
 }

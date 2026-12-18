@@ -152,3 +152,71 @@ fn iterated_rejects_unjustified_steps_and_excessive_powers() {
         Err(math_core::Unsupported::OutOfScope(_))
     ));
 }
+
+const PATTERNS: [&str; 6] = [
+    r"{integral({x*root2({a*x+b})},{x})}",
+    r"{integral({(sec({x}))^2*root2({(tan({x}))^3})},{x})}",
+    r"{integral({(frac({sec({x})},{1+tan({x})}))^2},{x})}",
+    r"{integral({(tan({x})+cot({x}))^2},{x})}",
+    r"{integral({root({3},{x^2-2*x+1})},{x})}",
+    r"{integral({frac({1},{sec({x})})},{x})}",
+];
+const LIMITS: [&str; 3] = [
+    r"{lim({x},{+\infty},{frac({7*x-4},{root2({x^3+5})})})}",
+    r"{lim({x},{+\infty},{frac({3*x-4},{root({3},{x^2-1})})})}",
+    r"{lim({x},{+\infty},{frac({2*x+1},{root({3},{x^3-2})})})}",
+];
+#[test]
+fn indefinite_integral_patterns_prove_every_step() {
+    for (index, input) in PATTERNS.iter().enumerate() {
+        let mut s = solved(input);
+        assert!(s.steps.len() >= if index < 3 { 3 } else { 2 }, "{input}");
+        let Answer::Antiderivative { expr, .. } = &mut s.answer else {
+            panic!()
+        };
+        *expr = Expr::int(42);
+        s.steps.last_mut().unwrap().after = expr.clone();
+        assert!(!verify(&s).passed(), "{input}");
+    }
+}
+#[test]
+fn changes_of_variable_preserve_real_domains() {
+    for input in PATTERNS {
+        let mut s = solved(input);
+        if input == PATTERNS[4] {
+            assert!(s.domain.constraints.is_empty());
+        } else {
+            assert!(!s.domain.constraints.is_empty());
+            s.domain.constraints.clear();
+            assert!(!verify(&s).passed(), "{input}");
+        }
+    }
+}
+
+#[test]
+fn signed_fractional_growth() {
+    use math_core::DivergenceKind::{NegInfinity, PosInfinity};
+    for (i, expected) in [
+        (0, Answer::Expr(Expr::int(0))),
+        (1, Answer::Diverges { kind: PosInfinity }),
+        (2, Answer::Expr(Expr::int(2))),
+    ] {
+        let mut s = solved(LIMITS[i]);
+        assert_eq!(s.answer, expected);
+        assert!(s.steps.len() >= 2);
+        let Expr::Limit { body, .. } = &mut s.steps[0].after else {
+            panic!()
+        };
+        **body = Expr::int(5);
+        s.steps[1].before = s.steps[0].after.clone();
+        assert!(!verify(&s).passed());
+    }
+    let negative = |i: usize| LIMITS[i].replace(r"+\infty", r"-\infty");
+    assert!(solve(&expr(&negative(0)), &Opts::new()).is_err());
+    let mut s = solved(&negative(1));
+    assert_eq!(s.answer, Answer::Diverges { kind: NegInfinity });
+    s.answer = Answer::Diverges { kind: PosInfinity };
+    s.steps.last_mut().unwrap().after = Expr::infinity();
+    assert!(!verify(&s).passed());
+    assert_eq!(solved(&negative(2)).answer, Answer::Expr(Expr::int(2)));
+}
