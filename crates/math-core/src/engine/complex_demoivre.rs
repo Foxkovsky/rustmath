@@ -1,7 +1,7 @@
 //! De Moivre `n`-th root sets for closed complex constants (`root(n, z)` / `sqrt(z)`).
 //!
 //! Emits the complete `n`-element `Answer::RootSet` over `BaseSet::Complex`:
-//! roots whose angle `(phi + 2*pi*k)/n` lies on the `pi/12` grid are simplified
+//! roots with representable special angles and moduli are simplified
 //! to exact rectangular `a + bi` form; other angles keep exact polar-trig form
 //! `r^(1/n) * (cos(theta_k) + i * sin(theta_k))`.
 
@@ -26,20 +26,7 @@ pub(crate) fn is_complex_nth_root(expr: &Expr) -> bool {
     let Some((n, z)) = extract_nth_root(expr) else {
         return false;
     };
-    if !(2..=MAX_ROOT_DEGREE).contains(&n) || !z.free_symbols().is_empty() {
-        return false;
-    }
-    if complex::contains_complex(z) {
-        return true;
-    }
-    if n % 2 == 0
-        && let Ok(val) = complex::eval(z, 0)
-        && val.im.is_zero()
-        && val.re.sign_real().ok() == Some(core::cmp::Ordering::Less)
-    {
-        return true;
-    }
-    false
+    (2..=MAX_ROOT_DEGREE).contains(&n) && z.free_symbols().is_empty()
 }
 
 /// Computes all `n` De Moivre `n`-th roots of a closed nonzero complex value `val`.
@@ -141,7 +128,7 @@ fn build_demoivre_outcome(
     ];
     let step0 = make_step(
         problem.clone(),
-        Obligation::ExprIdentity,
+        Obligation::ComplexIdentity { check_polar: true },
         "complex_polar_form",
         Some(StepDetail::Calculations(setup_lines)),
     );
@@ -296,15 +283,26 @@ fn exact_modulus_root(r_sq: &Rat, n: i64) -> Result<Expr, Unsupported> {
             if half_n == 2 {
                 return canon(&Expr::func(FuncKind::Sqrt, vec![base]));
             }
-            return canon(&Expr::func(FuncKind::Root, vec![Expr::int(half_n), base]));
+            return modulus_radical(half_n, base);
         }
         let r_base = r_surd.to_expr();
         if n == 2 {
             return canon(&Expr::func(FuncKind::Sqrt, vec![r_base]));
         }
-        return canon(&Expr::func(FuncKind::Root, vec![Expr::int(n), r_base]));
+        return modulus_radical(n, r_base);
     }
-    canon(&Expr::func(FuncKind::Root, vec![Expr::int(deg), rad_expr]))
+    modulus_radical(deg, rad_expr)
+}
+
+fn modulus_radical(degree: i64, base: Expr) -> Result<Expr, Unsupported> {
+    let radical = Expr::func(FuncKind::Root, vec![Expr::int(degree), base]);
+    let reduced = canon(&radical)?;
+    // Keep one exact radical when partial factorization exceeds the rectangular field.
+    Ok(if complex::eval(&reduced, 0).is_ok() {
+        reduced
+    } else {
+        radical
+    })
 }
 
 /// Reduces `theta/pi` into `[0, 2)` as an exact rational.
@@ -323,10 +321,9 @@ fn reduce_angle_rat(theta_over_pi: &Rat) -> Result<Rat, Unsupported> {
 
 fn build_root_expr(modulus: &Expr, angle_over_pi: &Rat) -> Result<Expr, Unsupported> {
     let higher_root_mod = matches!(modulus, Expr::Func(FuncKind::Root, _));
-    let twelve = Rat::from_i64(12);
+
     if !higher_root_mod
-        && let Ok(scaled) = angle_over_pi.checked_mul(&twelve)
-        && scaled.is_integer()
+        && matches!(angle_over_pi.denom().to_i64(), Some(1 | 2 | 3 | 4 | 6))
         && let (Some(c_val), Some(s_val)) = (
             super::m3_trig_angles::special_sin_cos_val(FuncKind::Cos, angle_over_pi),
             super::m3_trig_angles::special_sin_cos_val(FuncKind::Sin, angle_over_pi),

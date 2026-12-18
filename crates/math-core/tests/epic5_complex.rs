@@ -59,6 +59,12 @@ fn solve_real(input: &str) -> math_core::Solution {
 #[test]
 fn epic5_demoivre_roots_and_powers() {
     let root_cases = [
+        (r"{root({3},{-8})}", 3),
+        (r"{root({4},{16})}", 4),
+        (r"{root2({9})}", 2),
+        (r"{root({12},{-1})}", 12),
+        (r"{root({6},{\i})}", 6),
+        (r"{root({3},{16})}", 3),
         (r"{root2({\i})}", 2usize),
         (r"{root({4},{-1})}", 4),
         (r"{root2({-1+\i root2({3})})}", 2),
@@ -242,4 +248,25 @@ fn epic5_complex_matrix_and_symbolic_trig_inverse() {
     let expected_rot =
         parse_expr(r"{mat({mat_row({cos({α})},{sin({α})})},{mat_row({-sin({α})},{cos({α})})})}");
     assert_eq!(rot_sol.answer, Answer::Expr(expected_rot));
+}
+
+#[test]
+fn demoivre_setup_proves_modulus_and_principal_argument() {
+    for (index, wrong) in [
+        (0, Expr::int(2)),
+        (1, Expr::int(0)),
+        (1, parse_expr(r"{-\pi}")),
+    ] {
+        let mut sol = solve_complex(r"{root({4},{-1})}");
+        let Some(math_core::ast::StepDetail::Calculations(lines)) = &mut sol.steps[0].detail else {
+            panic!("missing polar setup");
+        };
+        lines[index].chain[0] = wrong;
+        assert!(!verify(&sol).passed());
+    }
+    for (input, value) in [("{root({3},{-8})}", -2), ("{root({4},{16})}", 2)] {
+        let sol = solve(&parse_expr(input), &Opts::new()).unwrap();
+        assert_eq!(sol.domain.base_set, BaseSet::Real);
+        assert_eq!(sol.answer, Answer::Expr(Expr::int(value)));
+    }
 }

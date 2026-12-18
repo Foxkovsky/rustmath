@@ -92,15 +92,52 @@ fn verify_polar(form: &crate::ast::ComplexForm, before: &Expr) -> Result<(), Ver
     Ok(())
 }
 
+/// The polar setup describes the radicand, not one of its roots.
+fn check_root_setup(step: &Step) -> Option<()> {
+    use super::complex_verify_roots::{
+        extract_root_problem, modulus_pow_matches, norm_sq, pi_coeff, rect_grid_angle,
+        reduce_mod_two,
+    };
+    use crate::ast::{CalcKind, StepDetail, SymbolId};
+
+    let (n, radicand) = extract_root_problem(&step.before)?;
+    if !(2..=12).contains(&n) || !radicand.free_symbols().is_empty() {
+        return None;
+    }
+    let StepDetail::Calculations(lines) = step.detail.as_ref()? else {
+        return None;
+    };
+    let [radius, angle] = lines.as_slice() else {
+        return None;
+    };
+    for (line, name) in [(radius, "r"), (angle, "φ")] {
+        if line.kind != CalcKind::ExprChain
+            || line.lhs != Some(Expr::Symbol(SymbolId::new(name)))
+            || line.formula.is_some()
+            || line.var.is_some()
+            || line.chain.len() != 1
+        {
+            return None;
+        }
+    }
+    let z = split(radicand)?;
+    let phi = pi_coeff(angle.chain.first()?)?;
+    (phi > Rat::from_i64(-1)
+        && phi <= Rat::one()
+        && reduce_mod_two(&phi).ok()? == rect_grid_angle(&z)?
+        && modulus_pow_matches(radius.chain.first()?, 1, &norm_sq(&z)?))
+    .then_some(())
+}
+
 /// Verifies one complex obligation.
 pub(super) fn check_complex(
     ctx: &VerificationContext<'_>,
     step: &Step,
     check_polar: bool,
 ) -> Result<Confidence, VerifyFailure> {
-    if !check_polar
-        && ctx.active_domain.base_set == crate::ast::BaseSet::Complex
-        && matches!(ctx.answer, Some(Answer::RootSet { .. }))
+    if ctx.active_domain.base_set == crate::ast::BaseSet::Complex
+        && (matches!(ctx.answer, Some(Answer::RootSet { .. }))
+            || (check_polar && ctx.answer.is_none()))
     {
         if step.kind != crate::ast::StepKind::Conclusion
             || step.before != *ctx.original_problem
@@ -108,7 +145,11 @@ pub(super) fn check_complex(
         {
             return Err(VerifyFailure::ComplexMismatch);
         }
-        super::complex_verify_roots::check_demoivre_root_set(ctx)?;
+        if check_polar {
+            check_root_setup(step).ok_or(VerifyFailure::ComplexMismatch)?;
+        } else {
+            super::complex_verify_roots::check_demoivre_root_set(ctx)?;
+        }
         return Ok(Confidence::Proved);
     }
     if check_polar && let Some(Answer::Complex(form)) = ctx.answer {
