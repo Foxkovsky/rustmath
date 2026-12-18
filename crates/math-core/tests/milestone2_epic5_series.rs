@@ -291,3 +291,26 @@ fn geometric_power_intervals_cannot_certify_arbitrary_sums_or_verdicts() {
         assert!(!verify(&s).passed());
     }
 }
+
+#[test]
+fn legacy_ratio_test_cannot_hide_undefined_factorials() {
+    for term in [
+        "frac({factorial({n-2})},{3^n})",
+        "frac({3^n},{factorial({n-2})})",
+    ] {
+        let mut s = solved(&series(term, 2));
+        let invalid = expr(&series(term, 1));
+        assert!(solve(&invalid, &Opts::new()).is_err());
+        s.problem = invalid;
+        for step in &mut s.steps {
+            step.before = s.problem.clone();
+            step.after = s.problem.clone();
+            step.detail = None;
+        }
+        assert!(!verify(&s).passed());
+    }
+    for arg in ["100-n", "n/2"] {
+        let term = format!("factorial({{{arg}}})/3^n");
+        assert!(solve(&expr(&series(&term, 2)), &Opts::new()).is_err());
+    }
+}

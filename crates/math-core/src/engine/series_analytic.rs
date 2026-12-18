@@ -112,7 +112,24 @@ pub(super) fn trace(
 }
 
 // Polynomial extraction erases the excluded zeros of u^0 outside the sampled prefix.
-pub(super) fn unguarded_zero_power(expr: &Expr, var: &SymbolId, lower: i64) -> bool {
+pub(super) fn undefined_on_tail(expr: &Expr, var: &SymbolId, lower: i64) -> bool {
+    if let Expr::Func(FuncKind::Factorial, args) = expr {
+        let [arg] = args.as_slice() else {
+            return true;
+        };
+        let Ok(Some(poly)) = crate::poly::unipoly::UniPoly::from_expr(arg, var) else {
+            return true;
+        };
+        if poly.degree().unwrap_or(0) > 1
+            || !poly.coeff(1).is_integer()
+            || poly.coeff(1).is_negative()
+            || !poly
+                .eval_rat(&Rat::from_i64(lower))
+                .is_ok_and(|v| v.is_integer() && !v.is_negative())
+        {
+            return true;
+        }
+    }
     if let Expr::Pow(base, exp) = expr
         && super::series_conv::int_value(exp) == Some(0)
     {
@@ -128,5 +145,5 @@ pub(super) fn unguarded_zero_power(expr: &Expr, var: &SymbolId, lower: i64) -> b
             return true;
         }
     }
-    expr.any_child(|child| unguarded_zero_power(child, var, lower))
+    expr.any_child(|child| undefined_on_tail(child, var, lower))
 }

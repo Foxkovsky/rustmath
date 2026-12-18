@@ -32,8 +32,8 @@ pub(crate) fn undefined_in_range(
     var: &SymbolId,
     lower: i64,
 ) -> Result<bool, Unsupported> {
-    if super::series_analytic::unguarded_zero_power(body, var, lower) {
-        return Err(Unsupported::OutOfScope("series_zero_power_domain"));
+    if super::series_analytic::undefined_on_tail(body, var, lower) {
+        return Err(Unsupported::OutOfScope("series_term_domain"));
     }
     if let Some(form) = extract_rational(body, var)? {
         if poly_has_int_root_from(&form.denom, lower) {
@@ -453,6 +453,21 @@ pub(crate) fn kernel(problem: &Expr, current: &Expr) -> Result<Option<KernelOutc
     let Some(found) = solve_term(body, var, lower) else {
         return Ok(super::series_growth::solve(node, body, var, lower));
     };
+    if found.test == SeriesTestKind::RatioTest
+        && found.sum.is_none()
+        && let Some(out) = super::series_growth::solve(node, body, var, lower)
+    {
+        return Ok(Some(out));
+    }
+    Ok(convergence_steps(node, body, var, found))
+}
+
+fn convergence_steps(
+    node: &Expr,
+    body: &Expr,
+    var: &SymbolId,
+    found: ConvResult,
+) -> Option<KernelOutcome> {
     let mut args = Vec::new();
     if let Some(reference) = &found.comparison {
         args.push(reference.clone());
@@ -471,12 +486,12 @@ pub(crate) fn kernel(problem: &Expr, current: &Expr) -> Result<Option<KernelOutc
         .unwrap_or_else(|| shifted_ratio(body, var));
     let detail = limit_proof(quotient.clone(), var)
         .or_else(|| Some(super::m4_complex_steps::labelled_calculation("q", quotient)));
-    Ok(two_step_series(
+    two_step_series(
         node,
         SeriesCheckKind::ConvergenceTest,
         detail,
         args,
         "series_convergence_test",
         answer,
-    ))
+    )
 }
