@@ -297,6 +297,8 @@ class LatexPastePreprocessorTest {
         )
         assertPaste("{x^2 frac({1},{3})}", """x^2\frac{1}{3}""")
         assertPaste("{x^2 frac({1},{3})}", """x^ 2\frac{1}{3}""")
+        assertPaste("{x^(-2) frac({1},{3})}", """x^-2\frac{1}{3}""")
+        assertPaste("{x^(-2) frac({1},{3})}", """x^ − 2\frac{1}{3}""")
         assertPaste("{1.2 frac({1},{3})}", """1.2\frac{1}{3}""")
         assertPaste("{1.2 frac({1},{3})}", """1,2\frac{1}{3}""")
     }
@@ -314,6 +316,32 @@ class LatexPastePreprocessorTest {
         }
         assertPaste("{lim({x},{-2},{x})}", """\lim_{x \to -2} x""")
         assertPaste("{lim({x},{-\\infty},{x})}", """\lim_{x \to -\infty} x""")
+    }
+
+    @Test
+    fun keepsGroupedAndLimitOperandsOnBothSidesOfAChain() {
+        assertPaste("{system({<({0},{(x+1)+2})},{<({(x+1)+2},{4})})}", "0 < ({x+1})+2 < 4")
+        val limit = "lim_right({x},{2},{x})"
+        assertPaste("{system({<({0},{$limit})},{<=({$limit},{3})})}", """0 < \lim_{x \to 2^+} x \le 3""")
+    }
+
+    @Test
+    fun rejectsOverBudgetInputsBeforeSerialization() {
+        val deep = """\begin{matrix}""".repeat(150) + "1" + """\end{matrix}""".repeat(150)
+        val log = "log_2(".repeat(80) + "x" + ")".repeat(80)
+        val chain = "0<" + "x+".repeat(1100) + "1<3"
+        for (text in listOf(deep, log, chain, "x^".repeat(200) + "2", "x/".repeat(100) + "x", "x".repeat(65_537))) {
+            assertTrue(TextToAstParser.parse(text).isEmpty)
+        }
+    }
+
+    @Test
+    fun rejectsOversizedOrMalformedMatricesWithoutDroppingRows() {
+        val wide = """\begin{matrix}1&2&3&4&5&6\end{matrix}"""
+        val tall = """\begin{matrix}1\\2\\3\\4\\5\\6\end{matrix}"""
+        for (text in listOf(wide, tall, "{mat({mat_row({1})},{2})}")) {
+            assertFalse(ProtocolSerializer.validate(TextToAstParser.parse(text)) is InputValidation.Ready, text)
+        }
     }
 
     private companion object {

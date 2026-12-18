@@ -9,6 +9,8 @@ internal object LatexPastePreprocessor {
         var s = stripMathDelimiters(raw.trim())
         if (s.isEmpty()) return s
         s = stripLayoutMacros(s)
+        // Calculus body scans must stop at a relation even when written as a macro.
+        s = RELATION_REGEX.replace(s) { COMMAND_REPLACEMENTS.getValue(it.groupValues[1]) }
         s = normalizeEnvironments(s)
         s = normalizeAbsoluteBars(s)
         s = LatexOperatorNormalizer.normalize(s)
@@ -130,6 +132,10 @@ internal object LatexPastePreprocessor {
         MIXED_FRAC_REGEX.replace(input) { m ->
             var i = m.range.first - 1
             while (i >= 0 && input[i].isWhitespace()) i--
+            if (i >= 0 && input[i] in "+-−") {
+                i--
+                while (i >= 0 && input[i].isWhitespace()) i--
+            }
             if (i >= 0 && input[i] in "^_") m.value
             else "mfrac(${m.groupValues[1]}, ${m.groupValues[2]}, ${m.groupValues[3]})"
         }
@@ -398,6 +404,7 @@ internal object LatexPastePreprocessor {
     private val OPWRAP_REGEX = Regex("""\\opwrap\{([^}]*)\}""")
     private val DEGREE_CMD_REGEX = Regex("""\^\s*\{\s*\\circ\s*\}|\^\s*\\circ\b|\\degree\b""")
     private val LAYOUT_MACRO_REGEX = Regex("""\\(?:displaystyle|textstyle|scriptstyle|scriptscriptstyle|qquad|quad|Bigl|Bigr|Big|bigl|bigr|big|biggl|biggr|bigg|Bigg)\b""")
+    private val RELATION_REGEX = Regex("""\\([lg]e(?:q(?:slant)?)?|neq?)(?![a-zA-Z])""")
     private val DELIMITER_MACRO_REGEX = Regex("""\\(?:left|right)(?![a-zA-Z])""")
     private val SPACING_CMD_REGEX = Regex("""(?<!\\)\\[,;:! ]""")
     private val MIXED_FRAC_REGEX = Regex("""(?<![\p{L}\d.])(\d+)\s*\\frac\s*\{\s*(\d+)\s*\}\s*\{\s*(\d+)\s*\}""")

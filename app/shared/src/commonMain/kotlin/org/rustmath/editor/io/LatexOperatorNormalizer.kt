@@ -160,7 +160,8 @@ internal object LatexOperatorNormalizer {
         return sb.toString()
     }
 
-    private fun normalizeBinomAndLogBase(input: String): String {
+    private fun normalizeBinomAndLogBase(input: String, depth: Int = 0): String {
+        if (depth > 64) throw PasteLimitExceeded()
         var s = input
         while (true) {
             val idx = s.indexOf("\\binom")
@@ -188,7 +189,7 @@ internal object LatexOperatorNormalizer {
                 }
                 val (arg, afterArg) = readLogArgument(s, skipWs(s, afterBase), 0)
                 if (arg.isNotEmpty()) {
-                    val innerArg = if (arg.contains("log")) normalizeBinomAndLogBase(arg) else arg
+                    val innerArg = if (arg.contains("log")) normalizeBinomAndLogBase(arg, depth + 1) else arg
                     appendSpaced(sb, "log($innerArg, $base)")
                     i = afterArg
                     continue

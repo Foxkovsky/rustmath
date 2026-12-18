@@ -5,6 +5,8 @@ import org.rustmath.editor.model.RowNode
 import org.rustmath.editor.model.TokenKind
 import org.rustmath.editor.model.isLParen
 
+internal class PasteLimitExceeded : RuntimeException()
+
 /**
  * Smart paste preprocessor for non-protocol clipboard text:
  * - Normalizes Unicode superscript runs (`x²`, `x⁻¹`, `2ⁿ`) into `^(...)`.
@@ -63,6 +65,19 @@ internal object SmartPasteNormalizer {
             i++
         }
         return normalizeIntegrals(sb.toString())
+    }
+
+    // A flat sequence of slash operators can build a deeply nested fraction tree.
+    fun withinBudget(row: RowNode): Boolean {
+        var remaining = 4096
+        fun visit(current: RowNode, depth: Int): Boolean {
+            remaining -= current.size
+            if (remaining < 0 || depth > 64) return false
+            return current.children.all { node ->
+                node.activeSlotIndices().all { visit(node.slotAt(it), depth + 1) }
+            }
+        }
+        return visit(row, 0)
     }
 
     // Split only a complete top-level chain. Reuse its parsed middle operand verbatim.
