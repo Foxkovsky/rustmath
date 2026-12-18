@@ -130,7 +130,15 @@ mod tests {
             exp(Expr::mul(vec![Expr::int(-1), x.clone()])),
         ]);
         let cosine = Expr::func(FuncKind::Cos, vec![Expr::pow(x.clone(), Expr::int(-1))]);
-        for g in [Expr::pow(x, Expr::int(2)), growing] {
+        let zero = Expr::add(vec![x.clone(), Expr::mul(vec![Expr::int(-1), x.clone()])]);
+        let undefined = Expr::pow(zero, Expr::int(-1));
+        let hidden = |n| {
+            Expr::add(vec![
+                Expr::int(1),
+                Expr::pow(undefined.clone(), Expr::int(n)),
+            ])
+        };
+        for g in [Expr::pow(x, Expr::int(2)), growing, hidden(-1), hidden(0)] {
             let body = Expr::pow(cosine.clone(), g);
             assert!(!cosine_power(
                 &body,

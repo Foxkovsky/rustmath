@@ -172,10 +172,10 @@ fn fraction_power(base: &Expr, exponent: &Expr) -> Option<(Polynomial, Polynomia
     let power = i32::try_from(power).ok()?;
     let (numer, denom) = fraction(base)?;
     let magnitude = power.unsigned_abs();
+    if denom.is_empty() || (power <= 0 && numer.is_empty()) {
+        return None;
+    }
     if power >= 0 {
-        if power == 0 && numer.is_empty() {
-            return None;
-        }
         Some((
             eval::pow_poly(&numer, magnitude).ok()?,
             eval::pow_poly(&denom, magnitude).ok()?,
