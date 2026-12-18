@@ -441,14 +441,17 @@ fn fresh_symbol(base: &str, problem: &Expr) -> SymbolId {
 }
 
 fn no_solution(current: &Expr) -> KernelOutcome {
-    outcome(
+    let mut result = outcome(
         current.clone(),
         Obligation::NoSolutionProof,
         Some(Answer::NoSolution {
             base_set: BaseSet::Real,
         }),
         Vec::new(),
-    )
+    );
+    result.guards = trig_domain_guards(current);
+    result.step.detail = m3_trig_eq_forms::no_solution_detail(current, &result.guards);
+    result
 }
 
 fn zero() -> QuadSurd {

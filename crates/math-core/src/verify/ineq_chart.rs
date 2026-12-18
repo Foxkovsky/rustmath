@@ -246,6 +246,33 @@ pub(super) fn critical_lines(ctx: &VerificationContext<'_>, step: &Step) -> Opti
     ))
 }
 
+fn exponential_difference(
+    problem: &Expr,
+    var: &SymbolId,
+    left: &Expr,
+    right: &Expr,
+) -> Option<Expr> {
+    if let (Expr::Pow(bl, el), Expr::Pow(br, er)) = (left, right)
+        && let Some((p, q)) = super::exact_eval_power::common_gt_one_exponents(bl, br)
+    {
+        return Some(super::ineq_shapes::scaled_exp_diff(p, el, q, er));
+    }
+    // A positive base with a polynomial exponent has no poles or zeros.
+    for (power, constant, sign) in [(left, right, 1), (right, left, -1)] {
+        if let Expr::Pow(base, exponent) = power
+            && super::exact_eval::valid_exp_base(base)
+            && P::from_expr(exponent, var).ok()?.is_some()
+            && let Some(v) = super::exact_eval::constant_expr_value(constant)
+            && v.sign_real().ok()? != Greater
+        {
+            return Some(Expr::int(sign));
+        }
+    }
+    let normalized = super::ineq_sys_verify::monotone(problem, var)?;
+    let (_, a, b) = scan::rel_parts(&normalized)?;
+    Some(super::solution::difference_expr(a, b))
+}
+
 pub(super) fn detail(
     problem: &Expr,
     var: &SymbolId,
@@ -269,9 +296,8 @@ pub(super) fn detail(
         return None;
     }
     // Monotonicity replaces sampling a transcendental value by exact polynomial signs.
-    let normalized = super::ineq_sys_verify::monotone(problem, var)?;
-    let (_, a, b) = scan::rel_parts(&normalized)?;
-    let poly = P::from_expr(&super::solution::difference_expr(a, b), var).ok()??;
+    let diff = exponential_difference(problem, var, left, right)?;
+    let poly = P::from_expr(&diff, var).ok()??;
     let valid = scan::roots_of(&poly).and_then(|roots| {
         let at = |x: &Q| Some(Some(poly.eval_surd(x).ok()?.sign_real().ok()?));
         check_points(scan::sorted_critical(roots)?, at, *op, points, intervals)

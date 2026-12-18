@@ -253,12 +253,7 @@ fn exponential(
     };
     // Positive exponential base is defined for all real exponents and strictly positive.
     if value.sign_real()? != Ordering::Greater {
-        let intervals = if matches!(op, RelOp::Gt | RelOp::Ge | RelOp::Neq) {
-            vec![Interval::all_reals()]
-        } else {
-            Vec::new()
-        };
-        return finish(current, var, intervals, Vec::new());
+        return super::ineq_trans_cmp::positive_power(current, problem, var, op);
     }
     let Some(radix) = const_surd(base) else {
         return Ok(None);

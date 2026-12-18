@@ -346,7 +346,7 @@ fn covered_or_identically_zero(expr: &Expr, var: &SymbolId, critical: &[QuadSurd
         .is_some_and(|poly| poly.is_zero() || poly_roots_covered(&poly, critical))
 }
 
-fn scaled_exp_diff(p: i64, exp_l: &Expr, q: i64, exp_r: &Expr) -> Expr {
+pub(super) fn scaled_exp_diff(p: i64, exp_l: &Expr, q: i64, exp_r: &Expr) -> Expr {
     Expr::add(vec![
         Expr::mul(vec![Expr::int(p), exp_l.clone()]),
         Expr::mul(vec![Expr::int(-q), exp_r.clone()]),

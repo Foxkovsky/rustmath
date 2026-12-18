@@ -124,7 +124,35 @@ pub(super) fn exp_power_bases(
     let critical = sorted_roots(roots_of(&diff)?)?;
     let check = |point: &QuadSurd| Ok(holds(op, diff.eval_surd(point)?.sign_real()?));
     let intervals = intervals_from_checks(&critical, check, check)?;
-    finish(current, var, intervals, Vec::new())
+    let mut result = finish(current, var, intervals, Vec::new())?;
+    if let Some(out) = &mut result {
+        let sign = |x: &QuadSurd| Some(Some(diff.eval_surd(x).ok()?.sign_real().ok()?));
+        out.step.detail = super::ineq_chart::display(&critical, sign, var, op);
+    }
+    Ok(result)
+}
+
+pub(super) fn positive_power(
+    current: &Expr,
+    problem: &Expr,
+    var: &SymbolId,
+    op: RelOp,
+) -> Result<Option<KernelOutcome>, Unsupported> {
+    let intervals = if matches!(op, RelOp::Gt | RelOp::Ge | RelOp::Neq) {
+        vec![crate::ast::Interval::all_reals()]
+    } else {
+        Vec::new()
+    };
+    let mut result = finish(current, var, intervals, Vec::new())?;
+    if let (Some(out), Expr::Rel(original, left, _)) = (&mut result, problem) {
+        let sign = if left.free_symbols().contains(var) {
+            Ordering::Greater
+        } else {
+            Ordering::Less
+        };
+        out.step.detail = super::ineq_chart::display(&[], |_| Some(Some(sign)), var, *original);
+    }
+    Ok(result)
 }
 
 /// Solves `log_b(A) op log_b(B)` with matching valid base `b`.

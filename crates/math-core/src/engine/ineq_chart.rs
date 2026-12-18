@@ -174,13 +174,18 @@ fn product(a: Ordering, b: Ordering) -> Ordering {
     }
 }
 
-fn display(chart: &Chart, c: &C, var: &SymbolId, op: RelOp) -> Option<StepDetail> {
+pub(super) fn display(
+    roots: &[Q],
+    sign_at: impl Fn(&Q) -> Option<Option<Ordering>>,
+    var: &SymbolId,
+    op: RelOp,
+) -> Option<StepDetail> {
     let mut points = vec![];
     let mut intervals = vec![];
     let one = Q::from_rat(&Rat::one());
     let endpoint = |q: &Q| Endpoint::Finite(q.to_expr());
-    for x in &chart.roots {
-        let value = chart.sign(c, x)?;
+    for x in roots {
+        let value = sign_at(x)?;
         points.push(CriticalPoint {
             value: x.to_expr(),
             is_pole: value.is_none(),
@@ -189,15 +194,15 @@ fn display(chart: &Chart, c: &C, var: &SymbolId, op: RelOp) -> Option<StepDetail
         });
     }
     for i in 0..=points.len() {
-        let l = i.checked_sub(1).and_then(|j| chart.roots.get(j));
-        let r = chart.roots.get(i);
+        let l = i.checked_sub(1).and_then(|j| roots.get(j));
+        let r = roots.get(i);
         let x = match (l, r) {
             (Some(a), Some(b)) => cells::sample_between(a, b).ok()?,
             (Some(a), None) => a.checked_add(&one).ok()?,
             (None, Some(b)) => b.checked_sub(&one).ok()?,
-            _ => return None,
+            (None, None) => Q::from_rat(&Rat::zero()),
         };
-        let value = chart.sign(c, &x)?;
+        let value = sign_at(&x)?;
         let sign = match value {
             Some(Greater) => SignValue::Pos,
             Some(Less) => SignValue::Neg,
@@ -237,7 +242,7 @@ pub(super) fn solve(current: &Expr, problem: &Expr, var: &SymbolId) -> Option<Ke
     functions_domain::collect_domain(problem, &mut guards);
     let mut out =
         cells::finish(current, var, intervals, guards.iter().cloned().collect()).ok()??;
-    out.step.detail = Some(display(&chart, &c, var, op)?);
+    out.step.detail = Some(display(&chart.roots, |x| chart.sign(&c, x), var, op)?);
     let rule = if matches!(c, C::Log(..) | C::Pair(..)) {
         "ineq_log_domain"
     } else {
