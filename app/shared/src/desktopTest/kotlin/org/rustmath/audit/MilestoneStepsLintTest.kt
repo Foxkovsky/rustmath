@@ -164,6 +164,9 @@ class MilestoneStepsLintTest {
     @Test
     fun epic3AdvancedIntegralsHaveCleanMultiStepEnAndRuTraces() {
         for (input in listOf(
+            "{integral({root({3},{x^2})},{x})}",
+            "{integral({root({4},{x^3})},{x})}",
+            "{integral({frac({1},{root({n},{x})})},{x})}",
             "{integral({\\e^(a*x)*cos({b*x})},{x})}",
             "{integral({cos({ln({x})})},{x})}",
             "{integral({\\e^(root({3},{x}))},{x})}",
@@ -207,6 +210,8 @@ class MilestoneStepsLintTest {
     @Test
     fun epic5ComplexAlgebraHasCleanMultiStepEnAndRuTraces() {
         for (input in listOf(
+            "{root({3},{-8})}",
+            "{root({4},{16})}",
             "{root2({\\i})}",
             "{root({4},{2 root2({3})+2\\i})}",
             "{(1+\\i)^8*(1-\\i root2({3}))^(-6)}",

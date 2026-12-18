@@ -149,4 +149,9 @@ tasks.withType<Test>().configureEach {
     systemProperty("rustmath.corpus.path", corpusFile.absolutePath)
     val contractFile = rootProject.file("../crates/math-core/tests/fixtures/protocol_contract.json")
     systemProperty("rustmath.contract.path", contractFile.absolutePath)
+    if (name == "desktopTest") {
+        // The JVM properties identify paths, while test results depend on the files' contents.
+        val bridge = nativeDir.resolve(System.mapLibraryName("rustmath_bridge"))
+        inputs.files(bridge, corpusFile, contractFile).withPathSensitivity(PathSensitivity.RELATIVE)
+    }
 }
