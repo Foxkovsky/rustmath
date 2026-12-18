@@ -17,6 +17,7 @@ use super::schema::{CompiledRule, ObligationKind, ObligationSpec, RuleSpec};
 pub(crate) fn matrix_check_kind(obligation: &ObligationSpec) -> Option<MatrixCheckKind> {
     Some(match obligation.matrix_kind.as_deref()? {
         "arithmetic" => MatrixCheckKind::Arithmetic,
+        "equation" => MatrixCheckKind::Equation,
         "determinant" => MatrixCheckKind::Determinant,
         "inverse" => MatrixCheckKind::Inverse,
         "rank" => MatrixCheckKind::Rank,

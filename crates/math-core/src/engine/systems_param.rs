@@ -23,6 +23,9 @@ pub(crate) fn solve(
         .into_iter()
         .filter(|symbol| !vars.contains(symbol))
         .collect::<Vec<_>>();
+    if params.len() > 1 || super::systems_param_cramer::trig_linear(problem, vars) {
+        return super::systems_param_cramer::solve(problem, vars);
+    }
     let [param] = params.as_slice() else {
         return Ok(None);
     };
@@ -99,7 +102,7 @@ fn symbolic_outcome(
         extra_steps: Vec::new(),
     })
 }
-fn answer_system(answer: &Answer) -> Option<Expr> {
+pub(super) fn answer_system(answer: &Answer) -> Option<Expr> {
     let Answer::SystemSolution { assignments, .. } = answer else {
         return None;
     };

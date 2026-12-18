@@ -13,6 +13,7 @@ pub(crate) fn verdict_name(verdict: ConvergenceVerdict) -> &'static str {
 
 pub(crate) fn matrix_check_name(kind: MatrixCheckKind) -> &'static str {
     match kind {
+        MatrixCheckKind::Equation => "equation",
         MatrixCheckKind::Arithmetic => "arithmetic",
         MatrixCheckKind::Determinant => "determinant",
         MatrixCheckKind::Inverse => "inverse",

@@ -78,6 +78,12 @@ pub(super) fn classify(input: &Expr, opts: &Opts) -> Result<Option<Classificatio
     if contains_calculus(input) {
         return Err(Unsupported::OutOfScope("calculus_pending_m3"));
     }
+    if opts
+        .system_vars()
+        .is_some_and(|vars| super::systems_param_cramer::trig_linear(input, vars))
+    {
+        return Ok(None);
+    }
     if contains_transcendental(input) {
         if let Some(classification) = super::m3_trig_eq::classify(input, opts)? {
             return Ok(Some(classification));

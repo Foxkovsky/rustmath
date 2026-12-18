@@ -45,6 +45,10 @@ pub(super) fn check_matrix_answer(
     after: &Expr,
     base_set: BaseSet,
 ) -> Option<VerifyFailure> {
+    if kind == MatrixCheckKind::Equation {
+        return (!super::matrix_verify_eq::answer(answer, after, base_set))
+            .then_some(VerifyFailure::MatrixMismatch);
+    }
     match (kind, answer) {
         (MatrixCheckKind::Eigen, Answer::Eigen(_)) => None,
         (MatrixCheckKind::Eigen, _) => Some(VerifyFailure::MatrixMismatch),
@@ -76,6 +80,7 @@ pub(super) fn check_matrix(
     kind: MatrixCheckKind,
 ) -> Result<Confidence, VerifyFailure> {
     let ok = match kind {
+        MatrixCheckKind::Equation => super::matrix_verify_eq::check(ctx, step).unwrap_or(false),
         MatrixCheckKind::Arithmetic => check_arithmetic(ctx, step)?,
         MatrixCheckKind::Determinant => check_determinant(ctx, step)?,
         MatrixCheckKind::Inverse => check_inverse(ctx, step)?,
@@ -271,6 +276,13 @@ fn det_scalar_matches(
     {
         return Ok(true);
     }
+    if base_set == BaseSet::Real
+        && value.node_count() <= 512
+        && let Some(ratio) = super::matrix_verify_core::change_base(value, after)
+        && super::rational_eval::rational_diff_is_zero(&ratio, after)
+    {
+        return Ok(true);
+    }
     let trig_ok = matches!(base_set, BaseSet::Real | BaseSet::Integer)
         && value.node_count() <= 1024
         && after.node_count() <= 1024
@@ -412,7 +424,16 @@ fn inverse_operands(ctx: &VerificationContext<'_>, step: &Step) -> CheckResult<(
     let left = unwrap_matrix_operand(&step.before)
         .or_else(|| original_inverse_matrix(ctx))
         .ok_or(VerifyFailure::MatrixMismatch)?;
-    Ok((left, matrix_expr(&step.after)?))
+    let candidate = match &step.after {
+        Expr::Mul(items)
+            if matches!(items.as_slice(), [Expr::Pow(det,exponent), Expr::Matrix(_)]
+                if **exponent==Expr::int(-1) && matches!(crate::poly::multivar::MultiPoly::from_expr(det),Ok(Some(p)) if !p.is_zero())) =>
+        {
+            eval_matrix_expr(&step.after)?.ok_or(VerifyFailure::MatrixMismatch)?
+        }
+        other => matrix_expr(other)?,
+    };
+    Ok((left, candidate))
 }
 
 fn check_rank(ctx: &VerificationContext<'_>, step: &Step) -> CheckResult<bool> {

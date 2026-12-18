@@ -182,10 +182,37 @@ pub(super) fn multiply(left: &Matrix, right: &Matrix) -> Option<Matrix> {
             let sum = (0..right.len())
                 .map(|k| Expr::mul(vec![left[i][k].clone(), right[k][j].clone()]))
                 .collect::<Vec<_>>();
-            out[i][j] = Expr::add(sum);
+            let entry = Expr::add(sum);
+            out[i][j] = if let Some(value) = rational_cell(&entry) {
+                if value.is_integer() {
+                    Expr::Int(value.numer().clone())
+                } else {
+                    Expr::Rat(value)
+                }
+            } else {
+                entry
+            };
         }
     }
     Some(out)
+}
+
+/// Fold only field operations, so no branch-sensitive identity enters a complex product.
+pub(super) fn rational_cell(expr: &Expr) -> Option<crate::num::Rat> {
+    use crate::num::Rat;
+    match expr {
+        Expr::Int(_) | Expr::Rat(_) => super::exact_eval::as_rat(expr),
+        Expr::Add(items) => items
+            .iter()
+            .try_fold(Rat::zero(), |a, b| a.checked_add(&rational_cell(b)?).ok()),
+        Expr::Mul(items) => items
+            .iter()
+            .try_fold(Rat::one(), |a, b| a.checked_mul(&rational_cell(b)?).ok()),
+        Expr::Pow(base, exp) if **exp == Expr::int(-1) => {
+            Rat::one().checked_div(&rational_cell(base)?).ok()
+        }
+        _ => None,
+    }
 }
 
 const MAX_MATRIX_POWER: u32 = 16;
@@ -357,4 +384,37 @@ fn is_permutation_rows(matrix: &Matrix) -> bool {
         }
     }
     matrix.len() == matrix.first().map(Vec::len).unwrap_or(0)
+}
+
+/// Rationalize guarded real logs using fresh atoms for ln(a) and ln(b).
+pub(super) fn change_base(value: &Expr, after: &Expr) -> Option<Expr> {
+    if value
+        .free_symbols()
+        .union(&after.free_symbols())
+        .any(|s| s.as_str().starts_with('\u{1}'))
+    {
+        return None;
+    }
+    log_fraction(value)
+}
+
+fn log_fraction(value: &Expr) -> Option<Expr> {
+    use crate::ast::FuncKind;
+    match value {
+        Expr::Func(FuncKind::Log, args) if args.len() == 2 => {
+            let [Expr::Symbol(a), Expr::Symbol(b)] = args.as_slice() else {
+                return None;
+            };
+            let ln = |s: &crate::ast::SymbolId| Expr::sym(&format!("\u{1}ln{s}"));
+            Some(Expr::mul(vec![ln(a), Expr::pow(ln(b), Expr::int(-1))]))
+        }
+        Expr::Add(items) => Some(Expr::add(
+            items.iter().map(log_fraction).collect::<Option<_>>()?,
+        )),
+        Expr::Mul(items) => Some(Expr::mul(
+            items.iter().map(log_fraction).collect::<Option<_>>()?,
+        )),
+        Expr::Int(_) | Expr::Rat(_) | Expr::Symbol(_) => Some(value.clone()),
+        _ => None,
+    }
 }

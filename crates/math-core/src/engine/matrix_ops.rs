@@ -101,6 +101,13 @@ pub(crate) fn multiply(left: &Matrix, right: &Matrix) -> Result<Matrix, Unsuppor
         return Err(dim_error());
     }
     let width = right[0].len();
+    let nodes = |m: &Matrix| m.iter().flatten().map(Expr::node_count).sum::<usize>();
+    let cost = width
+        .saturating_mul(nodes(left))
+        .saturating_add(left.len().saturating_mul(nodes(right)));
+    if cost > 32768 {
+        return Err(Unsupported::OutOfScope("matrix_product_budget"));
+    }
     let mut out = vec![vec![Expr::int(0); width]; left.len()];
     for (index, row) in left.iter().enumerate() {
         for column in 0..width {
@@ -140,11 +147,11 @@ fn power_positive(matrix: &Matrix, exponent: u64) -> Result<Matrix, Unsupported>
     let mut remaining = exponent;
     while remaining > 0 {
         if remaining & 1 == 1 {
-            result = multiply(&result, &square)?;
+            result = folded_product(&result, &square)?;
         }
         remaining >>= 1;
         if remaining > 0 {
-            square = multiply(&square, &square)?;
+            square = folded_product(&square, &square)?;
         }
     }
     Ok(result)
@@ -364,4 +371,17 @@ fn contains_trig(expr: &Expr, depth: usize) -> bool {
             _
         )
     ) || expr.any_child(|c| contains_trig(c, depth + 1))
+}
+
+/// Keep powers bounded before the next squaring duplicates each dot product.
+pub(super) fn folded_product(left: &Matrix, right: &Matrix) -> Result<Matrix, Unsupported> {
+    let mut product = multiply(left, right)?;
+    let mut budget = 8192usize;
+    for cell in product.iter_mut().flatten() {
+        *cell = canon(cell)?;
+        budget = budget
+            .checked_sub(cell.node_count())
+            .ok_or(Unsupported::OutOfScope("matrix_power_budget"))?;
+    }
+    Ok(product)
 }

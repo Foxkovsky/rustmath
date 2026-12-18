@@ -225,9 +225,10 @@ pub(crate) fn classify_system(
     if equations.len() > 5 || unknowns.len() > 5 || unknowns.is_empty() {
         return Err(Unsupported::OutOfScope("systems_over_5x5"));
     }
-    let all_linear = equations
-        .iter()
-        .all(|equation| linear_in_unknowns(equation, &unknowns));
+    let all_linear = super::systems_param_cramer::trig_linear(input, &unknowns)
+        || equations
+            .iter()
+            .all(|equation| linear_in_unknowns(equation, &unknowns));
     if !all_linear {
         let square = unknowns.len() == equations.len() && (2..=3).contains(&equations.len());
         if square && params.is_empty() {
@@ -246,10 +247,10 @@ pub(crate) fn classify_system(
         return Err(Unsupported::OutOfScope("systems_over_3x3: M4"));
     }
     match params.len() {
-        1 if equations.len() != unknowns.len() => {
+        1.. if equations.len() != unknowns.len() => {
             Err(Unsupported::OutOfScope("non_square_parametric_system"))
         }
-        0 | 1 => Ok(super::classifier::Classification {
+        _ => Ok(super::classifier::Classification {
             problem: input.clone(),
             kind: ProblemKind::LinearSystem {
                 vars: unknowns.clone(),
@@ -257,7 +258,6 @@ pub(crate) fn classify_system(
             target: None,
             target_vars: unknowns,
         }),
-        _ => Err(Unsupported::OutOfScope("multi_param_system")),
     }
 }
 

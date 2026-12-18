@@ -106,12 +106,12 @@ fn implies_nonzero(active: &Domain, expr: &Expr, depth: usize) -> bool {
         return true;
     }
     let real_like = matches!(active.base_set, BaseSet::Real | BaseSet::Integer);
-    (real_like && (matrix_provably_nonzero(expr) || multivar::provably_nonzero(expr)))
+    (real_like
+        && (matrix_provably_nonzero(active, expr, depth) || multivar::provably_nonzero(expr)))
         || constant_nonzero(expr)
 }
 
-/// Proves `A != 0` for a matrix whose determinant is provably nonzero.
-fn matrix_provably_nonzero(expr: &Expr) -> bool {
+fn matrix_provably_nonzero(active: &Domain, expr: &Expr, depth: usize) -> bool {
     let Expr::Matrix(rows) = expr else {
         return false;
     };
@@ -121,7 +121,7 @@ fn matrix_provably_nonzero(expr: &Expr) -> bool {
     !m.is_empty()
         && m.len() == m[0].len()
         && super::matrix_verify::determinant(&m).is_some_and(|v| {
-            multivar::provably_nonzero(&v)
+            implies(active, &Constraint::NonZero(v.clone()), depth)
                 || (v.node_count() <= 1024
                     && (super::trig_equiv::equivalent(&v, &Expr::int(1))
                         || super::trig_equiv::equivalent(&v, &Expr::int(-1))))
