@@ -10,7 +10,7 @@ use crate::poly::rational::extract_rational;
 use crate::poly::unipoly::UniPoly;
 
 use super::kernels::KernelOutcome;
-use super::poly_extract::num_error;
+use super::poly_extract::{num_error, rat_expr};
 
 const MAX_ROUNDS: usize = 64;
 
@@ -75,22 +75,51 @@ fn subtraction_line(
     before: &UniPoly,
     term: &UniPoly,
     divisor: &Expr,
+    product: &UniPoly,
     next: &UniPoly,
     var: &SymbolId,
 ) -> CalcLine {
     // An expanded product can visually coincide with the dividend after summand sorting.
     let subtrahend = Expr::mul(vec![Expr::int(-1), term.to_expr(var), divisor.clone()]);
+    let mut chain = vec![Expr::add(vec![before.to_expr(var), subtrahend])];
+    if next.degree().unwrap_or(0) == 0 {
+        chain.push(cancel_powers(before, product, var));
+    }
+    chain.push(next.to_expr(var));
     CalcLine {
         kind: CalcKind::ExprChain,
         lhs: None,
         var: Some(var.clone()),
         formula: None,
-        chain: vec![
-            Expr::add(vec![before.to_expr(var), subtrahend]),
-            next.to_expr(var),
-        ],
+        chain,
         confidence: Confidence::Proved,
     }
+}
+
+// Show the remaining constant subtraction or collect the cancelling leading terms.
+fn cancel_powers(before: &UniPoly, product: &UniPoly, var: &SymbolId) -> Expr {
+    let a = before.coeff(0);
+    let b = product.coeff(0);
+    if !a.is_zero() && !b.is_zero() {
+        return Expr::add(vec![rat_expr(&a), rat_expr(&b.neg_val())]);
+    }
+    let degree = before.degree().unwrap_or(1);
+    let x = Expr::Symbol(var.clone());
+    let power = if degree == 1 {
+        x
+    } else {
+        Expr::pow(x, Expr::int(degree as i64))
+    };
+    let pair = Expr::add(vec![
+        rat_expr(&before.coeff(degree)),
+        rat_expr(&product.coeff(degree).neg_val()),
+    ]);
+    let cancelled = Expr::mul(vec![pair, power]);
+    if a.is_zero() && b.is_zero() {
+        return cancelled;
+    }
+    let constant = if b.is_zero() { a } else { b.neg_val() };
+    Expr::add(vec![cancelled, rat_expr(&constant)])
 }
 
 fn divide_rounds(
@@ -124,7 +153,9 @@ fn divide_rounds(
         let term = UniPoly::from_coeffs(coeffs)?;
         let product = term.checked_mul(denom)?;
         let next = remainder.checked_sub(&product)?;
-        rounds.push(subtraction_line(&remainder, &term, &divisor, &next, var));
+        rounds.push(subtraction_line(
+            &remainder, &term, &divisor, &product, &next, var,
+        ));
         quotient = quotient.checked_add(&term)?;
         remainder = next;
     }

@@ -102,8 +102,10 @@ fn monomial_division_shows_each_remainder_after_subtraction() -> Result<(), &'st
             return Err("expected a calculation for each division round");
         };
         assert_eq!(lines.len(), 2);
+        assert_eq!(lines[0].chain.len(), 2);
+        assert_eq!(lines[1].chain.len(), 3);
         for line in lines {
-            assert!(matches!(line.chain.as_slice(), [lhs, rhs] if lhs != rhs));
+            assert!(line.chain.windows(2).all(|pair| pair[0] != pair[1]));
         }
     }
     Ok(())

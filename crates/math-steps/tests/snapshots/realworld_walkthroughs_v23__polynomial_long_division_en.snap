@@ -11,7 +11,7 @@ step 0 [Transform]: Divide the polynomials with a remainder | polydiv(x^3 - 1,x 
   text: Divide the polynomials with a remainder
   calc: x^3+Neg(x^2*(x+Neg(1)))+Neg(1) = x^2+Neg(1)
   calc: x^2+Neg(x*(x+Neg(1)))+Neg(1) = x+Neg(1)
-  calc: x+Neg((x+Neg(1)))+Neg(1) = 0
+  calc: x+Neg((x+Neg(1)))+Neg(1) = 1+Neg(1) = 0
 step 1 [Conclusion]: Write the final canonical form | x^2 + x + 1 -> x^2 + x + 1
   text: Write the final canonical form
   summary: x^2+x+1
