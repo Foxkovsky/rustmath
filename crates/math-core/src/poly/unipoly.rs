@@ -347,8 +347,28 @@ fn pow_bounded(base: &UniPoly, exponent: u32) -> Result<Option<UniPoly>, Unsuppo
         return Ok(None);
     }
     let mut result = UniPoly::one();
-    for _ in 0..exponent {
-        result = result.checked_mul(base)?;
+    // Degree alone cannot bound work when the base reduces to a constant.
+    let mut power = base.clone();
+    let mut n = exponent;
+    while n != 0 {
+        if n & 1 == 1 {
+            result = result.checked_mul(&power)?;
+        }
+        n >>= 1;
+        if n != 0 {
+            power = power.checked_mul(&power)?;
+        }
     }
     Ok(Some(result))
+}
+
+#[cfg(test)]
+mod power_tests {
+    use super::*;
+    #[test]
+    fn large_exponents_on_reduced_constants() {
+        for base in [UniPoly::zero(), UniPoly::one()] {
+            assert!(matches!(pow_bounded(&base, u32::MAX), Ok(Some(p)) if p == base));
+        }
+    }
 }
