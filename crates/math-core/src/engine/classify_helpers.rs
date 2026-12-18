@@ -88,7 +88,8 @@ pub(crate) fn transcendental_kind(
         return Ok(Some(ProblemKind::AbsoluteEq { var: var.clone() }));
     }
     if contains_log(input, var) {
-        if contains_exp(input, var) {
+        if contains_exp(input, var) && crate::poly::unipoly::coordinate::parse(input, var).is_none()
+        {
             return Err(Unsupported::OutOfScope("mixed_transcendental_equation"));
         }
         return Ok(Some(ProblemKind::LogarithmicEq { var: var.clone() }));

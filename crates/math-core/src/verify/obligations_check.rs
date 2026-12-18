@@ -68,6 +68,9 @@ pub(super) fn check_eq_add_sub(
     ctx: &VerificationContext<'_>,
     step: &Step,
 ) -> Option<VerifyFailure> {
+    if super::equation_coordinates::proof(ctx, step) == Some(false) {
+        return Some(VerifyFailure::NonZeroResidual);
+    }
     match (&step.before, &step.after) {
         (Expr::Rel(RelOp::Eq, l1, r1), Expr::Rel(RelOp::Eq, l2, r2)) => {
             if l1 == l2 && r1 == r2 {

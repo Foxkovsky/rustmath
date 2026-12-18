@@ -41,6 +41,7 @@ mod domain_filter_log;
 mod domain_filter_log_ext;
 mod domain_filter_log_quad;
 mod domain_filter_sym;
+mod equation_coordinates;
 mod eval;
 mod exact_eval;
 mod exact_eval_int;

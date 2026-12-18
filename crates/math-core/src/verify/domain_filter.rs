@@ -27,6 +27,9 @@ pub(crate) fn check_implication_step(
     ctx: &VerificationContext<'_>,
     step: &Step,
 ) -> Option<VerifyFailure> {
+    if let Some(ok) = super::equation_coordinates::implication(ctx, step) {
+        return (!ok).then_some(VerifyFailure::NonZeroResidual);
+    }
     let Some((before_op, before_left, before_right)) = rel_parts(&step.before) else {
         return Some(VerifyFailure::NonZeroResidual);
     };
@@ -211,6 +214,9 @@ pub(crate) fn check_domain_filter(
     step: &Step,
     discarded: &[Expr],
 ) -> Option<VerifyFailure> {
+    if let Some(result) = super::equation_coordinates::filter(ctx, step, discarded) {
+        return result;
+    }
     let Some(Answer::RootSet {
         roots,
         completeness,

@@ -247,6 +247,13 @@ fn run_phases(
     registry: &crate::rules::RuleRegistry,
     method: MethodId,
 ) -> Result<(), RunError> {
+    if let Some(var) = state.classification.target.as_ref()
+        && let Some(out) =
+            super::equation_coordinates::solve(&state.classification.problem, var, method)
+        && state.commit_outcome(RuleId::new("kernel_filter_domain_roots"), out, true)?
+    {
+        return Ok(());
+    }
     let phases = super::plan::phases(method);
     for (index, phase) in phases.iter().enumerate() {
         if state.answer.is_some() {

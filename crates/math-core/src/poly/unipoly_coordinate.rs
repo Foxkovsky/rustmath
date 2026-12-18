@@ -1,0 +1,220 @@
+//! Strict syntax for low-degree equations in a radical or logarithmic coordinate.
+use super::UniPoly as P;
+use crate::ast::{Expr, FuncKind, RelOp, SymbolId};
+use crate::num::Rat;
+
+#[path = "unipoly_log.rs"]
+mod logs;
+
+pub(crate) enum Shape {
+    /// a root_n(P) + c = 0.
+    Odd(P, i32, Rat, Rat),
+    /// sqrt(A) + sqrt(B) = sqrt(C).
+    Triple(P, P, P),
+    /// a t + b/t + c = 0, t = root_n(P/Q).
+    Reciprocal {
+        atom: Expr,
+        n: u32,
+        p: P,
+        q: P,
+        a: Rat,
+        b: Rat,
+        c: Rat,
+    },
+    /// sqrt(P/Q) + U/Q = c.
+    Offset {
+        atom: Expr,
+        p: P,
+        q: P,
+        u: P,
+        c: Rat,
+    },
+    /// log_D(P + k sqrt(D)) = 1/2.
+    Variable(P, Rat, P),
+    /// Polynomial in log_b(P), where P is affine.
+    Log {
+        atom: Expr,
+        base: Rat,
+        argument: P,
+        polynomial: P,
+    },
+}
+
+fn rational(e: &Expr) -> Option<Rat> {
+    match e {
+        Expr::Int(i) => Some(Rat::from_int(i.clone())),
+        Expr::Rat(v) => Some(v.clone()),
+        Expr::Mul(items) => items
+            .iter()
+            .try_fold(Rat::one(), |s, t| s.checked_mul(&rational(t)?).ok()),
+        Expr::Pow(base, exp) if **exp == Expr::int(-1) => rational(base)?.checked_recip().ok(),
+        _ => None,
+    }
+}
+
+fn fraction(e: &Expr, x: &SymbolId) -> Option<(P, P)> {
+    let mut a = P::one();
+    let mut b = P::one();
+    let terms = match e {
+        Expr::Mul(v) => v.as_slice(),
+        _ => std::slice::from_ref(e),
+    };
+    for t in terms {
+        if let Expr::Pow(base, k) = t
+            && **k == Expr::int(-1)
+        {
+            b = b.checked_mul(&P::from_expr(base, x).ok()??).ok()?;
+        } else {
+            a = a.checked_mul(&P::from_expr(t, x).ok()??).ok()?
+        }
+    }
+    (!b.is_zero()).then_some((a, b))
+}
+
+fn root(e: &Expr) -> Option<(u32, &Expr)> {
+    let Expr::Func(kind, args) = e else {
+        return None;
+    };
+    match (kind, args.as_slice()) {
+        (FuncKind::Sqrt, [r]) => Some((2, r)),
+        (FuncKind::Root, [Expr::Int(i), r]) => {
+            let n = i.to_i64().filter(|n| (2..=15).contains(n))?;
+            Some((n as u32, r))
+        }
+        _ => None,
+    }
+}
+
+fn collect<'a>(
+    e: &'a Expr,
+    sign: Rat,
+    v: &mut Vec<(Rat, &'a Expr, bool)>,
+    constant: &mut Rat,
+) -> Option<()> {
+    if let Expr::Add(items) = e {
+        for item in items {
+            collect(item, sign.clone(), v, constant)?
+        }
+        return Some(());
+    }
+    let mut k = sign;
+    let mut atom = None;
+    let terms = match e {
+        Expr::Mul(items) => items.as_slice(),
+        _ => std::slice::from_ref(e),
+    };
+    for t in terms {
+        if let Some(value) = rational(t) {
+            k = k.checked_mul(&value).ok()?
+        } else if atom.replace(t).is_some() {
+            return None;
+        }
+    }
+    if let Some(t) = atom {
+        if matches!(t, Expr::Mul(_)) {
+            return collect(t, k, v, constant);
+        }
+        if k.is_zero() {
+            return None;
+        }
+        if let Expr::Pow(base, exp) = t
+            && **exp == Expr::int(-1)
+        {
+            v.push((k, base.as_ref(), true));
+        } else {
+            v.push((k, t, false));
+        }
+    } else {
+        *constant = constant.checked_add(&k).ok()?
+    }
+    Some(())
+}
+
+fn triple(terms: &[(Rat, &Expr, bool)], x: &SymbolId) -> Option<Shape> {
+    let mut pos = vec![];
+    let mut neg = vec![];
+    for (a, e, inv) in terms {
+        let (2, r) = root(e)? else { return None };
+        if *inv {
+            return None;
+        }
+        let p = P::from_expr(r, x)
+            .ok()??
+            .checked_scale(&a.checked_pow(2).ok()?)
+            .ok()?;
+        if a.is_positive() {
+            pos.push(p)
+        } else {
+            neg.push(p)
+        }
+    }
+    if neg.len() == 2 {
+        std::mem::swap(&mut pos, &mut neg)
+    }
+    if pos.len() != 2 || neg.len() != 1 {
+        return None;
+    }
+    Some(Shape::Triple(pos.pop()?, pos.pop()?, neg.pop()?))
+}
+
+fn radical(l: &Expr, r: &Expr, x: &SymbolId) -> Option<Shape> {
+    if let Expr::Add(v) = l
+        && let [first, second] = v.as_slice()
+        && let Some((2, inner)) = root(first)
+        && let Some((u, w)) = fraction(second, x)
+    {
+        let (p, q) = fraction(inner, x)?;
+        if q == w && q.degree()? == 1 && p.degree()? <= 1 && u.degree()? == 0 {
+            return Some(Shape::Offset {
+                atom: first.clone(),
+                p,
+                q,
+                u,
+                c: rational(r)?,
+            });
+        }
+    }
+    let mut terms = vec![];
+    let mut c = Rat::zero();
+    collect(l, Rat::one(), &mut terms, &mut c)?;
+    collect(r, Rat::from_i64(-1), &mut terms, &mut c)?;
+    if terms.len() == 3 && c.is_zero() {
+        return triple(&terms, x);
+    }
+    terms.sort_by_key(|t| t.2);
+    let (a, atom, false) = terms.first()?.clone() else {
+        return None;
+    };
+    let (n, rad) = root(atom)?;
+    let (p, q) = fraction(rad, x)?;
+    if terms.len() == 1 && n % 2 == 1 && q == P::one() {
+        return Some(Shape::Odd(p, n as i32, a, c));
+    }
+    let [_, (b, other, true)] = terms.as_slice() else {
+        return None;
+    };
+    if atom != *other || p.degree()? > 2 || q.degree()? > 2 {
+        return None;
+    }
+    Some(Shape::Reciprocal {
+        atom: atom.clone(),
+        p,
+        q,
+        n,
+        a,
+        b: b.clone(),
+        c,
+    })
+}
+
+pub(crate) fn parse(e: &Expr, x: &SymbolId) -> Option<Shape> {
+    if e.node_count() > 96 || e.depth() > 18 {
+        return None;
+    }
+    let Expr::Rel(RelOp::Eq, a, b) = e else {
+        return None;
+    };
+    radical(a, b, x)
+        .or_else(|| logs::parse(a, b, x))
+        .or_else(|| logs::parse(b, a, x))
+}
