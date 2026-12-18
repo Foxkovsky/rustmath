@@ -1,14 +1,13 @@
 //! M3 trigonometric, hyperbolic and calculus domain guards.
 //!
 //! Every guard here is derived directly from the expression; rule metadata and
-//! canonicalizer behavior are never trusted (closed trig poles are rejected via
-//! `trig_equiv_angles::is_closed_pole`).
+//! canonicalizer behavior are never trusted.
 
 use std::collections::BTreeSet;
 
 use crate::ast::{BaseSet, Constraint, Expr, FuncKind};
 
-use super::trig_equiv_angles;
+use super::calc_improper_asym::trig_const_avoids_pole;
 
 /// Derives the M3 function guards, returning `true` when `kind` was handled.
 pub(super) fn function_required(
@@ -23,13 +22,7 @@ pub(super) fn function_required(
     let Some(argument) = args.first() else {
         return false;
     };
-    if !is_guarded_m3_func(*kind) {
-        return false;
-    }
-    if argument.free_symbols().is_empty() {
-        if trig_equiv_angles::is_closed_pole(*kind, argument) {
-            out.insert(Constraint::NonZero(Expr::int(0)));
-        }
+    if closed_trig_defined(*kind, argument) {
         return true;
     }
     match kind {
@@ -40,7 +33,12 @@ pub(super) fn function_required(
             out.insert(Constraint::NonZero(sin(argument)));
         }
         FuncKind::Coth | FuncKind::Csch => {
-            out.insert(Constraint::NonZero(sinh(argument)));
+            let denom = if argument.free_symbols().is_empty() {
+                argument.clone()
+            } else {
+                sinh(argument)
+            };
+            out.insert(Constraint::NonZero(denom));
         }
         FuncKind::Asin | FuncKind::Acos => {
             out.insert(Constraint::NonNegative(one_minus_square(argument)));
@@ -73,6 +71,27 @@ pub(super) fn function_required(
         _ => return false,
     }
     true
+}
+
+fn closed_trig_defined(kind: FuncKind, argument: &Expr) -> bool {
+    use FuncKind::{Acos, Asin, Cos, Cot, Csc, Sec, Sin, Tan};
+
+    if !argument.free_symbols().is_empty() {
+        return false;
+    }
+    if let Expr::Func(inner, args) = argument
+        && let [u] = args.as_slice()
+    {
+        match (kind, inner) {
+            (Asin | Acos, Sin | Cos) => return super::rat_interval::is_finite_real_const(u, 0),
+            // The inner inverse function's own domain is collected independently.
+            (Tan | Sec, Acos) | (Cot | Csc, Asin) => {
+                return super::exact_eval::constant_rational(u).is_some_and(|r| !r.is_zero());
+            }
+            _ => {}
+        }
+    }
+    matches!(kind, Tan | Sec | Cot | Csc) && trig_const_avoids_pole(kind, argument)
 }
 
 /// Recurses into a calculus node to collect guards from its subexpressions.
@@ -125,27 +144,6 @@ pub(super) fn collect_calculus(expr: &Expr, base_set: BaseSet, out: &mut BTreeSe
         }
         _ => {}
     }
-}
-
-fn is_guarded_m3_func(kind: FuncKind) -> bool {
-    matches!(
-        kind,
-        FuncKind::Tan
-            | FuncKind::Sec
-            | FuncKind::Cot
-            | FuncKind::Csc
-            | FuncKind::Coth
-            | FuncKind::Csch
-            | FuncKind::Asin
-            | FuncKind::Acos
-            | FuncKind::Asec
-            | FuncKind::Acsc
-            | FuncKind::Acosh
-            | FuncKind::Atanh
-            | FuncKind::Acoth
-            | FuncKind::Asech
-            | FuncKind::Acsch
-    )
 }
 
 fn one_minus_square(argument: &Expr) -> Expr {

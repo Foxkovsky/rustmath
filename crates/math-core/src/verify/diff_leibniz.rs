@@ -23,22 +23,7 @@ pub(super) fn leibniz_rule(
     depth: usize,
     budget: &mut usize,
 ) -> Result<Expr, Unsupported> {
-    if !is_smooth_leibniz_expr(body, 0)
-        || !is_smooth_leibniz_expr(lo, 0)
-        || !is_smooth_leibniz_expr(hi, 0)
-    {
-        return Err(Unsupported::OutOfScope("differentiation_not_supported"));
-    }
-    if dummy != var && body.free_symbols().contains(var) {
-        return Err(Unsupported::OutOfScope("differentiation_not_supported"));
-    }
-    let mut body_req = BTreeSet::new();
-    super::domain_check::collect_required(body, BaseSet::Real, &mut body_req);
-    let dummy_req: BTreeSet<_> = body_req
-        .into_iter()
-        .filter(|c| constraint_expr(c).free_symbols().contains(dummy))
-        .collect();
-    if super::domain_check_imply::covers_set(&Domain::real(), &dummy_req).is_err() {
+    if !leibniz_supported(body, dummy, lo, hi, var) {
         return Err(Unsupported::OutOfScope("differentiation_not_supported"));
     }
     let d_hi = diff(hi, var, depth, budget)?;
@@ -53,6 +38,34 @@ pub(super) fn leibniz_rule(
         terms.push(mul(vec![Expr::int(-1), f_lo, d_lo]));
     }
     Ok(add(terms))
+}
+
+/// Check the integral before substitution can erase an undefined bound or integrand.
+pub(crate) fn leibniz_supported(
+    body: &Expr,
+    dummy: &SymbolId,
+    lo: &Expr,
+    hi: &Expr,
+    var: &SymbolId,
+) -> bool {
+    if dummy != var && body.free_symbols().contains(var) {
+        return false;
+    }
+    for expr in [body, lo, hi] {
+        if !is_smooth_leibniz_expr(expr, 0) {
+            return false;
+        }
+        let mut required = BTreeSet::new();
+        super::domain_check::collect_required(expr, BaseSet::Real, &mut required);
+        required.retain(|c| {
+            let symbols = constraint_expr(c).free_symbols();
+            symbols.is_empty() || (expr == body && symbols.contains(dummy))
+        });
+        if super::domain_check_imply::covers_set(&Domain::real(), &required).is_err() {
+            return false;
+        }
+    }
+    true
 }
 
 fn constraint_expr(c: &Constraint) -> &Expr {
@@ -158,39 +171,48 @@ fn is_smooth_leibniz_expr(expr: &Expr, depth: usize) -> bool {
             items.iter().all(|i| is_smooth_leibniz_expr(i, next))
         }
         Expr::Pow(b, e) => is_smooth_leibniz_expr(b, next) && is_smooth_leibniz_expr(e, next),
+        Expr::Func(FuncKind::Root, args) => {
+            matches!(args.as_slice(), [degree, radicand]
+                if super::exact_eval::constant_rational(degree)
+                    .is_some_and(|r| r.is_integer() && r.numer().to_i64().is_some_and(|k| k >= 2))
+                && is_smooth_leibniz_expr(degree, next)
+                && is_smooth_leibniz_expr(radicand, next))
+        }
         Expr::Func(kind, args) => {
-            matches!(
-                kind,
-                FuncKind::Sin
-                    | FuncKind::Cos
-                    | FuncKind::Tan
-                    | FuncKind::Cot
-                    | FuncKind::Sec
-                    | FuncKind::Csc
-                    | FuncKind::Asin
-                    | FuncKind::Acos
-                    | FuncKind::Atan
-                    | FuncKind::Acot
-                    | FuncKind::Asec
-                    | FuncKind::Acsc
-                    | FuncKind::Sinh
-                    | FuncKind::Cosh
-                    | FuncKind::Tanh
-                    | FuncKind::Coth
-                    | FuncKind::Sech
-                    | FuncKind::Csch
-                    | FuncKind::Asinh
-                    | FuncKind::Acosh
-                    | FuncKind::Atanh
-                    | FuncKind::Acoth
-                    | FuncKind::Asech
-                    | FuncKind::Acsch
-                    | FuncKind::Ln
-                    | FuncKind::Log10
-                    | FuncKind::Log
-                    | FuncKind::Sqrt
-                    | FuncKind::Root
-            ) && args.iter().all(|a| is_smooth_leibniz_expr(a, next))
+            let arity = if *kind == FuncKind::Log { 2 } else { 1 };
+            args.len() == arity
+                && matches!(
+                    kind,
+                    FuncKind::Sin
+                        | FuncKind::Cos
+                        | FuncKind::Tan
+                        | FuncKind::Cot
+                        | FuncKind::Sec
+                        | FuncKind::Csc
+                        | FuncKind::Asin
+                        | FuncKind::Acos
+                        | FuncKind::Atan
+                        | FuncKind::Acot
+                        | FuncKind::Asec
+                        | FuncKind::Acsc
+                        | FuncKind::Sinh
+                        | FuncKind::Cosh
+                        | FuncKind::Tanh
+                        | FuncKind::Coth
+                        | FuncKind::Sech
+                        | FuncKind::Csch
+                        | FuncKind::Asinh
+                        | FuncKind::Acosh
+                        | FuncKind::Atanh
+                        | FuncKind::Acoth
+                        | FuncKind::Asech
+                        | FuncKind::Acsch
+                        | FuncKind::Ln
+                        | FuncKind::Log10
+                        | FuncKind::Log
+                        | FuncKind::Sqrt
+                )
+                && args.iter().all(|a| is_smooth_leibniz_expr(a, next))
         }
         _ => false,
     }

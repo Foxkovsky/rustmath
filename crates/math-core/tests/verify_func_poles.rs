@@ -350,6 +350,8 @@ fn verifier_rejects_symbolic_wrapper_undefined_forgeries() {
         &[
             Constraint::non_zero(Expr::sym("x")),
             Constraint::non_zero(f1(FuncKind::Cos, bad_arg)),
+            // Exercise the pole checker even if the forged domain claims asin(2) is defined.
+            Constraint::non_negative(add(Expr::int(1), neg(pow(Expr::int(2), Expr::int(2))))),
         ],
         Parity::Neither,
         half_pi,

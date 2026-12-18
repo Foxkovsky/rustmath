@@ -40,12 +40,8 @@ pub(crate) fn differentiate(
     else {
         return Ok(None);
     };
-    if has_calculus_or_inf(integrand, 0) || has_calculus_or_inf(lo, 0) || has_calculus_or_inf(hi, 0)
-    {
-        return Ok(None);
-    }
-    if dummy != var && integrand.free_symbols().contains(var) {
-        return Ok(None);
+    if !crate::verify::leibniz_supported(integrand, dummy, lo, hi, var) {
+        return Err(Unsupported::OutOfScope("differentiation_not_supported"));
     }
     let (hi_prime, mut guards) = deriv_rules::differentiate(hi, var)?;
     let (lo_prime, lo_guards) = deriv_rules::differentiate(lo, var)?;

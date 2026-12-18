@@ -313,3 +313,53 @@ fn epic6_rejects_forged_vector_and_leibniz_steps() {
     let ctx_leib = VerificationContext::new(&leib, Some(&var), &[], &real_dom, None);
     assert!(verify_step(&ctx_leib, &bad_leib, 0).failure.is_some());
 }
+
+#[test]
+fn leibniz_requires_real_integrands_and_bounds() {
+    let domain = Domain::real();
+    let x = SymbolId::new("x");
+    for (body, claimed) in [
+        ("asin({2})", "asin({2})"),
+        ("acosh({0})", "acosh({0})"),
+        ("atanh({1})", "atanh({1})"),
+        ("root({t},{3})", "root({x},{3})"),
+        ("root({0},{3})", "root({0},{3})"),
+        ("root({-2},{t^2})", "root({-2},{x^2})"),
+        ("frac({1},{t})", "frac({1},{x})"),
+    ] {
+        let input =
+            r"{derivation_diff({x},{integral_def({-1},{x},{BODY},{t})})}".replace("BODY", body);
+        let expr = parse_expr(&input);
+        let ctx = VerificationContext::new(&expr, Some(&x), &[], &domain, None);
+        let forged = step(
+            "deriv_chain",
+            expr.clone(),
+            parse_expr(&format!("{{{claimed}}}")),
+            Obligation::DerivativeCheck,
+        );
+        assert!(verify_step(&ctx, &forged, 0).failure.is_some(), "{body}");
+        assert!(
+            matches!(
+                solve(&expr, &Opts::new()),
+                Err(math_core::ast::Unsupported::OutOfScope(_))
+            ),
+            "{body}"
+        );
+    }
+    let bad = parse_expr(r"{derivation_diff({x},{integral_def({asin({2})},{x},{t},{t})})}");
+    assert!(solve(&bad, &Opts::new()).is_err());
+    solve_proved(
+        r"{derivation_diff({x},{integral_def({0},{x},{asin({1})},{t})})}",
+        &Opts::new(),
+        1,
+    );
+}
+
+#[test]
+fn determinant_expansion_cannot_cancel_undefined_entries() {
+    for entry in ["asin({2})", "tan({asin({1})})", "acosh({0})"] {
+        let input =
+            r"{det({mat({mat_row({x-1},{ENTRY})},{mat_row({0},{1})})})=0}".replace("ENTRY", entry);
+        assert!(solve(&parse_expr(&input), &Opts::new()).is_err(), "{entry}");
+    }
+}
