@@ -25,6 +25,14 @@ fn dimension(expr: &Expr) -> Option<usize> {
     }
 }
 
+fn constant_cell(value: &Expr) -> Option<Expr> {
+    if !value.free_symbols().is_empty() {
+        return None;
+    }
+    super::domain_check::check_domain(&crate::ast::Domain::real(), value, &Expr::int(0)).ok()?;
+    super::exact_eval::constant_rational(value).map(Expr::Rat)
+}
+
 /// Every permitted product is affine in X; reject repeated unknowns even when a factor vanishes.
 fn product(expr: &Expr, x: &Matrix, seen: &mut bool) -> Option<Matrix> {
     match expr {
@@ -34,11 +42,7 @@ fn product(expr: &Expr, x: &Matrix, seen: &mut bool) -> Option<Matrix> {
         }
         Expr::Matrix(m) if m.len() == x.len() && m.iter().all(|row| row.len() == x.len()) => m
             .iter()
-            .map(|row| {
-                row.iter()
-                    .map(|v| super::matrix_verify_core::rational_cell(v).map(Expr::Rat))
-                    .collect()
-            })
+            .map(|row| row.iter().map(constant_cell).collect())
             .collect(),
         Expr::Mul(items) if !items.is_empty() && items.len() <= 3 => {
             let mut out = product(items.first()?, x, seen)?;

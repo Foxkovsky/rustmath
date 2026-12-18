@@ -418,3 +418,19 @@ fn log_fraction(value: &Expr) -> Option<Expr> {
         _ => None,
     }
 }
+
+// Over C, accept only an exact nonzero constant or the guarded determinant polynomial.
+pub(super) fn complex_det_nonzero(domain: &crate::ast::Domain, det: &Expr) -> bool {
+    use crate::poly::multivar::MultiPoly;
+    if super::complex_verify_core::is_provably_nonzero(det) {
+        return true;
+    }
+    let Ok(Some(poly)) = MultiPoly::from_expr(det) else {
+        return false;
+    };
+    !poly.is_zero()
+        && domain.constraints.iter().any(|guard| {
+            matches!(guard, crate::ast::Constraint::NonZero(value)
+            if matches!(MultiPoly::from_expr(value), Ok(Some(known)) if known == poly))
+        })
+}

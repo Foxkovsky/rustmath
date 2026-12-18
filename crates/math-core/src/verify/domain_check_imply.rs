@@ -106,26 +106,25 @@ fn implies_nonzero(active: &Domain, expr: &Expr, depth: usize) -> bool {
         return true;
     }
     let real_like = matches!(active.base_set, BaseSet::Real | BaseSet::Integer);
-    (real_like
-        && (matrix_provably_nonzero(active, expr, depth) || multivar::provably_nonzero(expr)))
+    matrix_provably_nonzero(active, expr, depth)
+        || (real_like && multivar::provably_nonzero(expr))
         || constant_nonzero(expr)
 }
 
 fn matrix_provably_nonzero(active: &Domain, expr: &Expr, depth: usize) -> bool {
-    let Expr::Matrix(rows) = expr else {
+    let Ok(m) = super::matrix_verify_core::matrix_expr(expr) else {
         return false;
     };
-    let Ok(m) = super::matrix_verify_core::validate(rows) else {
+    let Some(det) = super::matrix_verify::determinant(&m) else {
         return false;
     };
-    !m.is_empty()
-        && m.len() == m[0].len()
-        && super::matrix_verify::determinant(&m).is_some_and(|v| {
-            implies(active, &Constraint::NonZero(v.clone()), depth)
-                || (v.node_count() <= 1024
-                    && (super::trig_equiv::equivalent(&v, &Expr::int(1))
-                        || super::trig_equiv::equivalent(&v, &Expr::int(-1))))
-        })
+    if active.base_set == BaseSet::Complex {
+        return super::matrix_verify_core::complex_det_nonzero(active, &det);
+    }
+    implies(active, &Constraint::NonZero(det.clone()), depth)
+        || (det.node_count() <= 1024
+            && (super::trig_equiv::equivalent(&det, &Expr::int(1))
+                || super::trig_equiv::equivalent(&det, &Expr::int(-1))))
 }
 
 /// Proves `P(x) != 0` when `P` divides a guarded polynomial (`A*B != 0 => A != 0`)

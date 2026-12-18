@@ -242,3 +242,27 @@ fn cramer_guards_survive_cancellation() {
         );
     }
 }
+
+#[test]
+fn ordered_products_evaluate_exact_constant_entries() {
+    let input = "{mat({mat_row({1},{2})},{mat_row({3},{4})})*X=mat({mat_row({3^2},{5})},{mat_row({root2({25})},{9})})}";
+    let mut s = proved(&expr(input), &[]);
+    assert_eq!(s.answer, Answer::Expr(mat([[-13, -1], [11, 3]])));
+    s.problem = expr(&input.replace("3^2", "3^2*(0^0)"));
+    s.steps[0].before = s.problem.clone();
+    assert!(!verify(&s).passed());
+}
+
+#[test]
+fn complex_inverse_requires_the_exact_determinant_guard() {
+    let opts = Opts::new().with_allow_complex(true);
+    for (input, count) in [
+        (r"{mat({mat_row({1},{\i})},{mat_row({3},{4})})^(-1)}", 0),
+        ("{mat({mat_row({a},{1})},{mat_row({-1},{a})})^(-1)}", 1),
+    ] {
+        let s = solve(&expr(input), &opts).unwrap();
+        assert_eq!(s.domain.base_set, BaseSet::Complex);
+        assert!(verify(&s).passed());
+        guards(&s, count);
+    }
+}
