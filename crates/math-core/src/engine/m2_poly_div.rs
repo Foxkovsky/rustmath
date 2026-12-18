@@ -15,7 +15,6 @@ use super::poly_extract::num_error;
 const MAX_ROUNDS: usize = 64;
 
 /// Rewrites `P/Q` into `quotient + remainder/denominator` by Euclidean division.
-#[allow(clippy::too_many_lines)]
 pub(crate) fn rewrite_outcome(
     current: &Expr,
     target: Option<&SymbolId>,
@@ -45,22 +44,13 @@ pub(crate) fn rewrite_outcome(
             (form.numer, form.denom)
         }
     };
-    let Some(denom_degree) = denom.degree() else {
+    let (Some(n), Some(d)) = (numer.degree(), denom.degree()) else {
         return Ok(None);
     };
-    if denom_degree == 0 {
+    if d == 0 || n < d || (!explicit && n == d) {
         return Ok(None);
     }
-    let Some(numer_degree) = numer.degree() else {
-        return Ok(None);
-    };
-    if !explicit && numer_degree <= denom_degree {
-        return Ok(None);
-    }
-    if numer_degree < denom_degree {
-        return Ok(None);
-    }
-    let Some((quotient, remainder, rounds)) = divide_rounds(&numer, &denom, var)? else {
+    let Some((quotient, remainder, lines)) = divide_rounds(&numer, &denom, var)? else {
         return Ok(None);
     };
     let denom_expr = denom.to_expr(var);
@@ -69,17 +59,6 @@ pub(crate) fn rewrite_outcome(
     if canon_after == *current {
         return Ok(None);
     }
-    let lines = rounds
-        .into_iter()
-        .map(|(before, product, next)| CalcLine {
-            kind: CalcKind::ExprChain,
-            lhs: None,
-            var: Some(var.clone()),
-            formula: None,
-            chain: vec![before, Expr::add(vec![product, next])],
-            confidence: Confidence::Proved,
-        })
-        .collect::<Vec<_>>();
     let mut outcome =
         super::kernels::outcome(canon_after, Obligation::ExprIdentity, None, Vec::new());
     outcome.step.rule = Some("poly_long_division");
@@ -90,7 +69,29 @@ pub(crate) fn rewrite_outcome(
     Ok(Some(outcome))
 }
 
-type DivisionResult = (UniPoly, UniPoly, Vec<(Expr, Expr, Expr)>);
+type DivisionResult = (UniPoly, UniPoly, Vec<CalcLine>);
+
+fn subtraction_line(
+    before: &UniPoly,
+    term: &UniPoly,
+    divisor: &Expr,
+    next: &UniPoly,
+    var: &SymbolId,
+) -> CalcLine {
+    // An expanded product can visually coincide with the dividend after summand sorting.
+    let subtrahend = Expr::mul(vec![Expr::int(-1), term.to_expr(var), divisor.clone()]);
+    CalcLine {
+        kind: CalcKind::ExprChain,
+        lhs: None,
+        var: Some(var.clone()),
+        formula: None,
+        chain: vec![
+            Expr::add(vec![before.to_expr(var), subtrahend]),
+            next.to_expr(var),
+        ],
+        confidence: Confidence::Proved,
+    }
+}
 
 fn divide_rounds(
     numer: &UniPoly,
@@ -106,6 +107,7 @@ fn divide_rounds(
     let mut remainder = numer.clone();
     let mut quotient = UniPoly::zero();
     let mut rounds = Vec::new();
+    let divisor = denom.to_expr(var);
     for _ in 0..MAX_ROUNDS {
         let Some(degree) = remainder.degree() else {
             break;
@@ -122,11 +124,7 @@ fn divide_rounds(
         let term = UniPoly::from_coeffs(coeffs)?;
         let product = term.checked_mul(denom)?;
         let next = remainder.checked_sub(&product)?;
-        rounds.push((
-            remainder.to_expr(var),
-            product.to_expr(var),
-            next.to_expr(var),
-        ));
+        rounds.push(subtraction_line(&remainder, &term, &divisor, &next, var));
         quotient = quotient.checked_add(&term)?;
         remainder = next;
     }

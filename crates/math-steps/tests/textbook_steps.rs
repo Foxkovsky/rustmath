@@ -86,3 +86,47 @@ fn system_with_a_double_eigenvalue_explains_the_jordan_chain() {
             })));
     }
 }
+
+#[test]
+fn monomial_division_shows_each_remainder_after_subtraction() -> Result<(), &'static str> {
+    for locale in [Locale::En, Locale::Ru] {
+        let cards = render("{frac({x^2+x+1},{x})}", locale);
+        assert!(cards.verified);
+        let division = cards
+            .steps
+            .iter()
+            .find(|step| step.rule_id == "poly_long_division");
+        let Some(StepDetailCard::Calculations { lines }) =
+            division.and_then(|step| step.detail.as_ref())
+        else {
+            return Err("expected a calculation for each division round");
+        };
+        assert_eq!(lines.len(), 2);
+        for line in lines {
+            assert!(matches!(line.chain.as_slice(), [lhs, rhs] if lhs != rhs));
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn symbolic_sum_conclusion_links_the_original_bounds_to_the_closed_form() -> Result<(), &'static str>
+{
+    for locale in [Locale::En, Locale::Ru] {
+        let cards = render("{sigma_def({i},{1},{n},{i})}", locale);
+        assert!(cards.verified);
+        let [first, last] = cards.steps.as_slice() else {
+            return Err("expected a formula and a conclusion");
+        };
+        assert_ne!(first.title_spans, last.title_spans);
+        let [TextSpan::Math { display }] = last.summary_spans.as_slice() else {
+            return Err("expected a closed-form identity");
+        };
+        let DisplayNodeKind::Rel { left, right, .. } = &display.node else {
+            return Err("expected the sum and its closed form");
+        };
+        assert!(matches!(left.node, DisplayNodeKind::Sigma { .. }));
+        assert_eq!(Some(right.as_ref()), last.after_display.as_ref());
+    }
+    Ok(())
+}

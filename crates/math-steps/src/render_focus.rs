@@ -1,7 +1,9 @@
 //! Focus localized titles and summaries on the verified work in each step.
 
 use math_core::display_ast::{AtomKind, DisplayNode, expr_to_display};
-use math_core::{Expr, FuncKind, MathConst, Obligation, OdeStepKind, Step, StepDetail, StepKind};
+use math_core::{
+    Expr, FuncKind, MathConst, Obligation, OdeStepKind, RelOp, Step, StepDetail, StepKind,
+};
 
 use crate::render_spans::localized;
 use crate::{Locale, StepCard, StepDetailCard, TextSpan};
@@ -21,6 +23,9 @@ pub(crate) fn refine(cards: &mut [StepCard], steps: &[Step], locale: Locale) {
         let (previous, current) = cards.split_at_mut(index);
         let last = &previous[index - 1];
         let card = &mut current[0];
+        if card.kind == StepKind::Conclusion && card.rule_id == "sum_finite_eval" {
+            focus_sum(card, &steps[index - 1], step, locale);
+        }
         if card.rule_id != last.rule_id || card.title_spans != last.title_spans {
             continue;
         }
@@ -30,6 +35,24 @@ pub(crate) fn refine(cards: &mut [StepCard], steps: &[Step], locale: Locale) {
             card.title_spans
                 .push(TextSpan::math(expr_to_display(focus)));
         }
+    }
+}
+
+// Keep the summation bounds visible when the verified closed form needs no evaluation.
+fn focus_sum(card: &mut StepCard, previous: &Step, step: &Step, locale: Locale) {
+    if previous.rule == step.rule
+        && matches!(previous.before, Expr::Sum { .. })
+        && previous.after == step.before
+        && step.before == step.after
+    {
+        card.text = localized(
+            locale,
+            "State the closed form of the sum",
+            "Запишем формулу суммы",
+        );
+        card.title_spans = vec![TextSpan::text(&card.text)];
+        let identity = Expr::rel(RelOp::Eq, previous.before.clone(), step.after.clone());
+        card.summary_spans = vec![TextSpan::math(expr_to_display(&identity))];
     }
 }
 
@@ -164,7 +187,8 @@ fn focus_conclusion(card: &mut StepCard, step: &Step, locale: Locale) {
             card.detail = None;
         }
     }
-    if card.detail.is_some()
+    // Keep the rectangular terms in the collapsed summary alongside expanded projections.
+    if (card.detail.is_some() && card.rule_id != "complex_arith_eval")
         || !card.substeps.is_empty()
         || card.before_display != card.after_display
     {

@@ -287,3 +287,38 @@ fn matrix_unknown_keeps_its_side_of_the_product() {
         assert_eq!(factors, pair.each_ref().map(expr_to_display));
     }
 }
+
+#[test]
+fn matrix_powers_and_inverses_preserve_noncommuting_products() {
+    let a = Expr::matrix(vec![
+        vec![Expr::int(2), Expr::int(1)],
+        vec![Expr::int(0), Expr::int(1)],
+    ]);
+    let b = Expr::matrix(vec![
+        vec![Expr::int(1), Expr::int(0)],
+        vec![Expr::int(1), Expr::int(1)],
+    ]);
+    let square = Expr::pow(a.clone(), Expr::int(2));
+    let inverse = Expr::pow(a.clone(), Expr::int(-1));
+    assert_eq!(inverse.to_string(), format!("{a}^(-1)"));
+    assert_eq!(
+        Expr::mul(vec![inverse.clone(), b.clone()]).to_string(),
+        format!("{a}^(-1)*{b}")
+    );
+    let DisplayNodeKind::Pow { base, exp } = expr_to_display(&inverse).node else {
+        panic!("matrix inverse must remain a power");
+    };
+    assert_eq!(*base, expr_to_display(&a));
+    assert_eq!(*exp, expr_to_display(&Expr::int(-1)));
+    for pair in [
+        [square, Expr::pow(b.clone(), Expr::int(2))],
+        [inverse.clone(), b.clone()],
+        [b, inverse],
+    ] {
+        let DisplayNodeKind::Mul { factors } = expr_to_display(&Expr::mul(pair.to_vec())).node
+        else {
+            panic!("expected an ordered matrix product");
+        };
+        assert_eq!(factors, pair.each_ref().map(expr_to_display));
+    }
+}

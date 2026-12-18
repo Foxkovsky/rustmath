@@ -48,7 +48,7 @@ fn collect_add_terms<'a>(terms: &'a [Expr], out: &mut Vec<&'a Expr>) {
 /// Pure positive integer power products (such as prime factorizations) sort by ascending base.
 pub(crate) fn sort_product_factors(factors: &mut [Expr]) {
     // A matrix unknown is a symbol, so even one literal can make AX distinct from XA.
-    if factors.iter().any(|f| matches!(f, Expr::Matrix(_))) {
+    if factors.iter().any(Expr::is_matrix_valued) {
         return;
     }
     if factors.len() >= 2 && factors.iter().all(|f| positive_int_power_base(f).is_some()) {
@@ -260,7 +260,9 @@ fn collect_product_factors(
                 push_rat(&value.abs(), numerator, denominator);
             }
             Expr::Rat(value) => push_rat(value, numerator, denominator),
-            Expr::Pow(base, exponent) => split_pow(base, exponent, numerator, denominator),
+            Expr::Pow(base, exponent) if !base.is_matrix_valued() => {
+                split_pow(base, exponent, numerator, denominator);
+            }
             _ => numerator.push(factor.clone()),
         }
     }

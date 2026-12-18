@@ -1978,7 +1978,7 @@
       "id": "matrices_20",
       "category": "matrices",
       "input": "{mat({mat_row({2},{0})},{mat_row({0},{3})})^-1}",
-      "display": "1/mat({mat_row({2},{0})},{mat_row({0},{3})})",
+      "display": "mat({mat_row({2},{0})},{mat_row({0},{3})})^(-1)",
       "roundtrip": true
     },
     {
