@@ -172,6 +172,9 @@ fn linear_term(
                 })
         }
         Expr::Pow(base, exponent) => {
+            if contains_marker(exponent, markers) {
+                return false;
+            }
             if !contains_marker(base, markers) {
                 return true;
             }
@@ -179,7 +182,7 @@ fn linear_term(
                 && linear_term(base, markers, independent, second_order)
         }
         Expr::Func(_, args) => !args.iter().any(|arg| contains_marker(arg, markers)),
-        Expr::Symbol(name) => markers.contains(name),
+        Expr::Symbol(_) => true,
         Expr::Int(_) | Expr::Rat(_) | Expr::Const(_) => true,
         _ => !contains_marker(expr, markers),
     }

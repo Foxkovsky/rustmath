@@ -55,7 +55,11 @@ fn relation_value(relation: &Expr, dependent: &SymbolId) -> Option<Expr> {
     }
 }
 
-fn condition(conditions: &[Expr], dependent: &SymbolId, order: u8) -> Option<(Expr, Expr)> {
+pub(super) fn condition(
+    conditions: &[Expr],
+    dependent: &SymbolId,
+    order: u8,
+) -> Option<(Expr, Expr)> {
     for condition in conditions {
         let Expr::Rel(RelOp::Eq, left, right) = condition else {
             continue;

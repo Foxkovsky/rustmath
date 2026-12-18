@@ -18,6 +18,11 @@ pub(super) use super::ode_classify::{
     OdeProblem, analyze, derivative_form, is_zero, linear_form, residual, split_linear,
 };
 
+#[path = "ode_primitives.rs"]
+mod primitives;
+#[path = "ode_reduction.rs"]
+mod reduction;
+
 fn is_ode_method(method: MethodId) -> bool {
     matches!(method, MethodId::OdeFirstOrder | MethodId::OdeSecondOrder)
 }
@@ -134,6 +139,12 @@ fn first_outcome(
     class: ode_first::FirstClass,
     solution: OdeSolution,
 ) -> Result<Option<KernelOutcome>, Unsupported> {
+    if solution.form == OdeForm::Implicit
+        && !parsed.conditions.is_empty()
+        && let Some(result) = reduction::reduce(parsed)
+    {
+        return Ok(Some(result));
+    }
     let steps = match m4_ode_steps::first_trace(class, parsed, &solution) {
         Ok(Some(steps)) => steps,
         Ok(None) | Err(Unsupported::OutOfScope("ode_step_trace")) => {
@@ -177,7 +188,7 @@ fn general_auto(parsed: &OdeProblem) -> Result<Option<KernelOutcome>, Unsupporte
     match parsed.order {
         1 => {
             let Some((class, solution)) = ode_first::solve(parsed)? else {
-                return Ok(None);
+                return Ok(reduction::reduce(parsed));
             };
             first_outcome(parsed, class, solution)
         }
@@ -221,6 +232,13 @@ fn assemble(
         } else {
             steps.iter().filter_map(separator_guard).collect::<Vec<_>>()
         };
+    if solution.form == OdeForm::Explicit && parsed.order == 1 {
+        let mut denominators = std::collections::BTreeSet::new();
+        super::functions_domain::collect_domain(&parsed.equation, &mut denominators);
+        guards.extend(denominators.into_iter().filter(
+            |c| matches!(c,Constraint::NonZero(Expr::Symbol(name)) if name==&parsed.independent),
+        ));
+    }
     if let Some(sep) = &parsed.separated_integrals {
         guards.extend(super::ode_integral::guards(sep));
     }

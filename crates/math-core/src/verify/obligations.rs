@@ -281,6 +281,9 @@ fn compositional_result(
 }
 
 fn check_no_solution(ctx: &VerificationContext<'_>, step: &Step) -> Option<VerifyFailure> {
+    if let Some(result) = super::ode_step::reduction::no_solution(ctx, step) {
+        return calc_gate(step, result);
+    }
     if super::ineq_sys_verify::is_system(ctx.original_problem) {
         return super::ineq_sys_verify::check_no_solution(ctx);
     }

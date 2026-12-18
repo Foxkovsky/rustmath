@@ -7,6 +7,9 @@ use super::classifier::{Classification, ProblemKind};
 use super::kernels::{KernelOutcome, outcome};
 use super::ode;
 
+#[path = "ode_system_trace.rs"]
+mod trace;
+
 /// Parsed `x' = a*x + b*y`, `y' = c*x + d*y` system.
 #[derive(Clone, Debug)]
 pub(super) struct SystemProblem {
@@ -54,22 +57,37 @@ pub(super) fn parse(input: &Expr) -> Option<SystemProblem> {
         dependent.swap(0, 1);
         rhs.swap(0, 1);
     }
+    if dependent.contains(&independent)
+        || ["C1", "C2", "λ", "v1", "v2", "λ1", "λ2"]
+            .iter()
+            .any(|name| input.free_symbols().contains(&SymbolId::new(*name)))
+    {
+        return None;
+    }
     let matrix = matrix_coefficients(&rhs, &dependent)?;
-    let initial = initial
-        .into_iter()
-        .filter_map(|(name, value)| {
-            dependent
-                .iter()
-                .position(|item| *item == name)
-                .map(|index| (index, value))
-        })
-        .collect();
+    let initial = index_initial(&dependent, initial)?;
     Some(SystemProblem {
         matrix,
         dependent,
         independent,
         initial,
     })
+}
+
+fn index_initial(
+    names: &[SymbolId; 2],
+    initial: Vec<(SymbolId, Expr)>,
+) -> Option<Vec<(usize, Expr)>> {
+    if !initial.is_empty() && (initial.len() != 2 || initial[0].0 == initial[1].0) {
+        return None;
+    }
+    initial
+        .into_iter()
+        .map(|(name, value)| {
+            let index = names.iter().position(|item| *item == name)?;
+            Some((index, ode::number(&ode::rat(&value)?)))
+        })
+        .collect()
 }
 
 fn var_default() -> SymbolId {
@@ -147,6 +165,18 @@ pub(super) fn solve(input: &Expr) -> Result<Option<KernelOutcome>, Unsupported> 
         return Ok(None);
     };
     let (assignments, constants) = super::ode_system_eigen::eigen_solution(&problem)?;
+    let system = |assignments: &std::collections::BTreeMap<SymbolId, Expr>| {
+        Expr::system(
+            assignments
+                .iter()
+                .map(|(name, value)| {
+                    Expr::rel(RelOp::Eq, Expr::Symbol(name.clone()), value.clone())
+                })
+                .collect(),
+        )
+    };
+    let general = system(&assignments);
+    let mut steps = trace::trace(&problem, general)?;
     let assignments = super::ode_system_ivp::solve_initial(&problem, assignments, &constants)?;
     let free_vars = if problem.initial.len() == 2 {
         Vec::new()
@@ -158,23 +188,19 @@ pub(super) fn solve(input: &Expr) -> Result<Option<KernelOutcome>, Unsupported> 
         free_vars,
         completeness: Completeness::Complete,
     };
-    let mut items = Vec::new();
-    for name in &problem.dependent {
-        items.push(Expr::rel(
-            RelOp::Eq,
-            Expr::Symbol(name.clone()),
-            assignments
-                .get(name)
-                .ok_or(Unsupported::OutOfScope("ode_system_form"))?
-                .clone(),
-        ));
-    }
     let mut result = outcome(
-        Expr::system(items),
+        system(&assignments),
         crate::ast::Obligation::OdeSystemCheck,
         Some(answer),
         Vec::new(),
     );
-    result.step.rule = Some("ode_system_2x2");
+    result.step.rule = Some(if problem.initial.is_empty() {
+        "ode_system_2x2"
+    } else {
+        "ode_apply_ivp"
+    });
+    steps.push(result.step);
+    result.step = steps.remove(0);
+    result.extra_steps = steps.into_iter().map(|step| (step.rule, step)).collect();
     Ok(Some(result))
 }

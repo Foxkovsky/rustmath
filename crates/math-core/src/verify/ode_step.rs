@@ -17,6 +17,9 @@ use super::ode_step_support::{
 };
 use super::{domain_check, trig_equiv};
 
+#[path = "ode_reduction.rs"]
+pub(super) mod reduction;
+
 type Check = Result<Confidence, VerifyFailure>;
 
 /// Entry point for `OdeStep { .. }`.
@@ -37,10 +40,31 @@ fn ode_step(
     independent: &SymbolId,
     kind: &OdeStepKind,
 ) -> Check {
+    if matches!(kind, OdeStepKind::Reduction | OdeStepKind::InitialPoint) {
+        let check = if *kind == OdeStepKind::Reduction {
+            reduction::reduction
+        } else {
+            reduction::point
+        };
+        return (check(ctx, step, dependent, independent) == Some(true))
+            .then_some(Confidence::Proved)
+            .ok_or(VerifyFailure::OdeMismatch);
+    }
+    if matches!(
+        kind,
+        OdeStepKind::SystemCharacteristic | OdeStepKind::SystemModes | OdeStepKind::SystemGeneral
+    ) {
+        return super::ode_system_verify::spectral(ctx, step, dependent, independent, kind);
+    }
     let (before, after) = equations(step).ok_or(VerifyFailure::OdeMismatch)?;
     let before_residual = residual(&before).ok_or(VerifyFailure::OdeMismatch)?;
     let after_residual = residual(&after).ok_or(VerifyFailure::OdeMismatch)?;
     let result = match kind {
+        OdeStepKind::Reduction
+        | OdeStepKind::InitialPoint
+        | OdeStepKind::SystemCharacteristic
+        | OdeStepKind::SystemModes
+        | OdeStepKind::SystemGeneral => Err(VerifyFailure::OdeMismatch),
         OdeStepKind::Algebraic { scale } => {
             algebraic(scale.as_ref(), &before_residual, &after_residual, dependent)
         }

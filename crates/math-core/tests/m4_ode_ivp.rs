@@ -174,12 +174,18 @@ fn ivp_second_polynomial_forcing() {
     );
 }
 #[test]
-fn ivp_implicit_solution_is_rejected() {
+fn ivp_implicit_solution_requires_a_regular_point() {
     let problem = system(vec![
         eq(dx(1), mul(vec![x(), pow(y(), i(-1))])),
         ic(0, 0, i(1)),
     ]);
-    let error = solve(&problem, &Opts::new()).unwrap_err();
+    let answer = assert_ode(&problem, OdeForm::Implicit, Completeness::SoundOnly);
+    assert!(answer.constants.is_empty());
+    let singular = system(vec![
+        eq(dx(1), mul(vec![x(), pow(y(), i(-1))])),
+        ic(0, 0, i(0)),
+    ]);
+    let error = solve(&singular, &Opts::new()).unwrap_err();
     assert_eq!(error, Unsupported::OutOfScope("ode_implicit_ivp"));
 }
 

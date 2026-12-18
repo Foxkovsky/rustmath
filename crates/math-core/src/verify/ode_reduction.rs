@@ -1,0 +1,210 @@
+//! Differential reductions and initial values, independently of the chosen integration method.
+use super::super::domain_check::substitute_expr;
+use super::super::obligations::VerificationContext;
+use super::super::{diff, eval, m4_support, ode_step_support, ode_verify, trig_equiv};
+use crate::ast::{
+    Answer, BaseSet, Confidence, Expr, FuncKind, OdeSolution, RelOp, Step, SymbolId, VerifyFailure,
+};
+use ode_step_support::{add, expand_formal_derivs, mul, neg, residual, split_equations};
+
+fn valid(e: &Expr, y: &SymbolId, x: &SymbolId) -> bool {
+    match e {
+        Expr::Deriv { body, var, order } => {
+            *order == 1 && **body == Expr::Symbol(y.clone()) && var.as_ref().is_none_or(|v| v == x)
+        }
+        Expr::FuncCall { .. } => false,
+        _ => !e.any_child(|child| !valid(child, y, x)),
+    }
+}
+
+// Certify A y' + B = 0 by polynomial identity in a fresh slope marker.
+fn coefficients(e: &Expr, y: &SymbolId, x: &SymbolId) -> Option<(Expr, Expr)> {
+    let marker = Expr::sym("#slope");
+    if x == y || !valid(e, y, x) || e.free_symbols().contains(&SymbolId::new("#slope")) {
+        return None;
+    }
+    let at = |slope: Expr| ode_verify::substitute_ode(e, y, &[Expr::Symbol(y.clone()), slope]);
+    let b = at(Expr::int(0))?;
+    let a = add(vec![at(Expr::int(1))?, neg(b.clone())]);
+    let linear = add(vec![mul(vec![a.clone(), marker.clone()]), b.clone()]);
+    if !m4_support::same(&linear, &at(marker)?) {
+        return None;
+    }
+    Some((a, b))
+}
+
+pub(super) fn reduction(
+    ctx: &VerificationContext<'_>,
+    step: &Step,
+    y: &SymbolId,
+    x: &SymbolId,
+) -> Option<bool> {
+    let (before, conditions) = split_equations(&step.before)?;
+    if !ode_step_support::contains_deriv(&before) || !ode_step_support::contains_deriv(&step.after)
+    {
+        return None;
+    }
+    let (after, rest) = split_equations(&step.after)?;
+    if ctx.active_domain.base_set != BaseSet::Real
+        || conditions != rest
+        || step.before != *ctx.original_problem
+        || after.node_count() > 512
+    {
+        return None;
+    }
+    super::super::domain_check::check_domain(ctx.active_domain, &before, &after).ok()?;
+    let (a, b) = coefficients(&residual(&before)?, y, x)?;
+    let expanded = expand_formal_derivs(&residual(&after)?, y, x)?;
+    let (c, d) = coefficients(&expanded, y, x)?;
+    if m4_support::is_zero(&a) || m4_support::is_zero(&c) {
+        return None;
+    }
+    Some(m4_support::same(&mul(vec![a, d]), &mul(vec![b, c])))
+}
+
+fn initial<'a>(conditions: &'a [Expr], y: &SymbolId) -> Option<(&'a Expr, &'a Expr)> {
+    let [Expr::Rel(RelOp::Eq, a, b)] = conditions else {
+        return None;
+    };
+    for (call, val) in [(a, b), (b, a)] {
+        if let Expr::FuncCall {
+            name,
+            order: 0,
+            args,
+        } = call.as_ref()
+            && name == y
+            && let [point] = args.as_slice()
+            && eval::constant_value(point).is_some()
+            && eval::constant_value(val).is_some()
+        {
+            return Some((point, val));
+        }
+    }
+    None
+}
+
+fn substitute(e: &Expr, y: &SymbolId, x: &SymbolId, t: &Expr, v: &Expr) -> Expr {
+    substitute_expr(&substitute_expr(e, x, t), y, v)
+}
+
+fn contradiction(original: &Expr, y: &SymbolId, x: &SymbolId, claimed: &Expr) -> Option<bool> {
+    let (eq, conditions) = split_equations(original)?;
+    let (t, v) = initial(&conditions, y)?;
+    if !ode_step_support::contains_deriv(&eq) || !valid(&eq, y, x) {
+        return None;
+    }
+    let (a, b) = coefficients(&residual(&eq)?, y, x)?;
+    let a = eval::constant_value(&substitute(&a, y, x, t, v))?;
+    let b = eval::constant_value(&substitute(&b, y, x, t, v))?;
+    let actual = eval::constant_value(&residual(claimed)?)?;
+    Some(a.is_zero() && !b.is_zero() && b == actual)
+}
+
+pub(super) fn point(
+    ctx: &VerificationContext<'_>,
+    step: &Step,
+    y: &SymbolId,
+    x: &SymbolId,
+) -> Option<bool> {
+    let (eq, conditions) = split_equations(&step.after)?;
+    let (_, original) = split_equations(ctx.original_problem)?;
+    if conditions != original
+        || ctx.active_domain.base_set != BaseSet::Real
+        || step.before != *ctx.original_problem
+    {
+        return None;
+    }
+    contradiction(ctx.original_problem, y, x, &eq)
+}
+
+pub(crate) fn no_solution(
+    ctx: &VerificationContext<'_>,
+    step: &Step,
+) -> Option<Result<Confidence, VerifyFailure>> {
+    let Expr::System(rows) = ctx.original_problem else {
+        return None;
+    };
+    let (eq, conditions) = split_equations(ctx.original_problem)?;
+    let [Expr::Rel(RelOp::Eq, a, b)] = conditions.as_slice() else {
+        return None;
+    };
+    let y = [a, b].into_iter().find_map(|e| {
+        if let Expr::FuncCall { name, .. } = e.as_ref() {
+            Some(name)
+        } else {
+            None
+        }
+    })?;
+    let mut names = eq.free_symbols();
+    names.remove(y);
+    let x = names.pop_first()?;
+    let (claim, rest) = split_equations(&step.before)?;
+    let ok = ctx.active_domain.base_set == BaseSet::Real
+        && matches!(
+            ctx.answer,
+            Some(Answer::NoSolution {
+                base_set: BaseSet::Real
+            })
+        )
+        && rows.len() == 2
+        && rest == conditions
+        && claim == step.after
+        && contradiction(ctx.original_problem, y, &x, &claim) == Some(true);
+    Some(
+        ok.then_some(Confidence::Proved)
+            .ok_or(VerifyFailure::NoSolutionUnproved),
+    )
+}
+
+pub(crate) fn implicit_ivp(
+    equation: &Expr,
+    solution: &OdeSolution,
+    conditions: &[Expr],
+) -> Option<bool> {
+    let (y, x) = (&solution.dependent_var, &solution.independent_var);
+    let (t, v) = initial(conditions, y)?;
+    let rel = residual(&solution.relation)?;
+    if !solution.constants.is_empty()
+        || !solution.singular_solutions.is_empty()
+        || rel.free_symbols().iter().any(|s| s != x && s != y)
+    {
+        return None;
+    }
+    let at = |e: &Expr| substitute(e, y, x, t, v);
+    let (a, _) = coefficients(&residual(equation)?, y, x)?;
+    let dy = diff::differentiate(&rel, y).ok()?;
+    for value in [at(&dy), at(&a)] {
+        if m4_support::sign_of(&fold_logs(&value))?.is_eq() {
+            return None;
+        }
+    }
+    let initial = fold_logs(&at(&rel));
+    Some(trig_equiv::equivalent(&initial, &Expr::int(0)))
+}
+
+fn fold_logs(e: &Expr) -> Expr {
+    match e {
+        Expr::Pow(base, t)
+            if **base == Expr::constant(crate::ast::MathConst::E)
+                && eval::equivalent(t, &Expr::int(0)) =>
+        {
+            Expr::int(1)
+        }
+        Expr::Add(items) => add(items.iter().map(fold_logs).collect()),
+        Expr::Mul(items) => mul(items.iter().map(fold_logs).collect()),
+        Expr::Func(FuncKind::Ln, args) if args.len() == 1 => {
+            let argument = if let Expr::Func(FuncKind::Abs, v) = &args[0]
+                && let [inner] = v.as_slice()
+            {
+                inner
+            } else {
+                &args[0]
+            };
+            if eval::equivalent(argument, &Expr::int(1)) {
+                return Expr::int(0);
+            }
+            e.clone()
+        }
+        _ => e.clone(),
+    }
+}
