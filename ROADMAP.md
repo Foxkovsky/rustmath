@@ -220,18 +220,29 @@ The [bilingual audit plan](docs/ROADMAP-v4.md) defines the scenario banks, scori
 
 ## `v4.1.0` → `v5.0.0`: Proof-Carrying Foundations & Problem-Book Mastery
 
+### How solutions should read
+
+Each milestone covers three things together: the problems we solve, the evidence we check, and how the reader can follow the solution.
+
+- Keep one compact walkthrough. Show the operation, the relevant substitution and the result. Keep restrictions, lost cases and checks visible. Put longer calculations in the existing expandable steps and the applicable rule under **Why?**. The earlier three-level selector proposal is retired.
+- Prefer structured formulas, aligned equalities and links between changed terms. Reuse captions across methods. Add translated prose only when the notation alone leaves an important choice unclear. Keep all eight languages available offline on Android and Desktop, with LTR mathematics inside RTL layouts.
+- When a picture explains a step, link its objects to that step. For example, selecting the roots of a quadratic highlights the corresponding intercepts. Let the reader inspect a point and return to the calculation. Keep the solution readable with the graph collapsed, motion disabled or color cues unavailable.
+- Derive exact labels, exclusions and highlighted answers from checked facts. Distinguish sampled coordinates from exact values. Split curves at known gaps and omit geometry that cannot be displayed reliably. A plot cannot certify a claim, infer completeness from a viewport or change the original answer when a parameter moves.
+
 ### `v4.1.0` — Certificate Contract & Trust Boundary
 
 Design and legacy route inventory: [certificate contract](docs/CERTIFICATES.md).
 
 - Specify versioned claims, domains, assumptions, witnesses, and completeness obligations. Separate witness generation from checking. A valid substitution alone cannot certify a complete solution set.
 - Inventory existing proof routes and freeze positive and negative conformance cases. Reject unknown versions, malformed evidence, and missing obligations.
+- Finish the eight-language walkthrough review using the [v4 rubric](docs/ROADMAP-v4.md#stage-d-evidence-and-scoring). Preserve first observations and re-inspect changed transcripts and conditional renders. Fix missing arithmetic transitions, misleading captions and unrelated theory before extending these patterns.
 
 ### `v4.2.0` — Micro-TCB & Lean 4 Pilot
 
 - Deliver one end-to-end slice for univariate polynomial identities over the rationals: independent certificate replay without solver code, bilingual steps, and a Lean 4 proof of checker soundness for the model.
 - Check the same claims in both systems, including mutations of coefficients and conclusions. Require zero false acceptances and zero unexplained differences. Record the remaining gap between the model and the executable checker.
-- From `v4.3.0`, every new proof route must ship with a certificate checker, rejection tests, bilingual derivation, and independent oracle coverage.
+- In parallel, extend the existing formula highlights and 2D plot canvas. Pilot step selection, marker inspection and compact phone / wide-screen layouts on linear and quadratic equations, a cancelled factor with a domain exclusion, and an inequality. Check both navigation directions and reset on method or problem changes.
+- From `v4.3.0`, every new proof route must ship with a certificate checker, rejection tests, a derivation in all eight languages, and independent oracle coverage.
 
 ### Benchmark contract
 
@@ -246,31 +257,43 @@ Report counts and ratios per book, per subject, and overall:
 | Raw coverage | Verified / all items |
 | Eligible coverage | Verified / eligible items |
 | Soundness audit | Wrong / all certified answers; report zero answers as unevaluated |
-| Pedagogical coverage | Verified with complete steps in both languages / eligible items |
+| Pedagogical coverage | Verified with complete steps in all eight languages / eligible items; also report each language separately |
+| Step continuity | Verified walkthroughs with all essential transitions and restrictions visible or accessible / verified walkthroughs reviewed |
+| Visual coverage | Problems with a useful step-linked visualization / eligible problems designated for visualization before the run |
+| Visual correctness | Checked diagrams consistent with the facts, units, exclusions and answer / diagrams reviewed |
+| Presentation quality | Reviewed renders free of clipping, overlap and direction errors / renders reviewed, by platform and locale |
 | Blind generalization | The same measures on sealed books, reported separately before any fixes |
 
-Each subject release requires at least **99% eligible coverage per development book**, complete bilingual steps for every verified answer, zero wrong or uncertified answers shown as proved, and zero unresolved oracle disagreements. Publish every remaining gap. Keep bulk corpora and manifests offline; track only aggregate results, compact clean-room regressions, and deterministic generators per the [repository policy](PHILOSOPHY.md#5-lean-immaculate-repository).
+Each subject release requires at least **99% eligible coverage per development book**, complete steps in all eight languages for every verified answer, zero wrong or uncertified answers shown as proved, and zero unresolved oracle disagreements. Publish every remaining gap. Keep bulk corpora and manifests offline; track only aggregate results, compact clean-room regressions, and deterministic generators per the [repository policy](PHILOSOPHY.md#5-lean-immaculate-repository).
+
+Freeze visualization eligibility by task type alongside the benchmark. Report sample sizes, missing renders and unreviewed cases; an empty denominator is unevaluated. Block release on a misleading diagram, a lost domain condition, a missing essential transition or an unreadable formula. Exercise pan, zoom, reset and selection on touch and desktop, both themes, reduced motion and Arabic RTL. Keep the existing latency budgets.
 
 ### `v4.3.0` — School & Competition Algebra (Problem Books 1–4)
 - Cover school and competition problems involving nested radicals, high-degree, symmetric and reciprocal equations, inequalities, multi-branch parameter analysis, nonlinear systems, trigonometry, and elementary number theory.
+- Connect graphs to equation roots, intersections, sign charts and excluded endpoints. Link the unit circle to trigonometric solutions. Let parameter sliders explore changes in the number of roots, including degenerate cases.
 
 ### `v4.4.0` — Single-Variable Calculus (Problem Books 5–8)
 - Cover sequence and function limits, asymptotic expansions, higher derivatives, Leibniz rules, curve analysis, cyclic and parametric integrals, non-elementary substitutions, improper integrals with parameters, and geometric applications.
 - Require independent symbolic checks and certified interval bounds where applicable.
+- Link one-sided limits, secants and tangents, extrema, monotonicity and asymptotes to their derivations. Show signed integrals, geometric area and adjustable Riemann sums with distinct conventions.
 
 ### `v4.5.0` — Linear Algebra & Analytic Geometry (Problem Books 9–12)
 - Cover symbolic and $n \times n$ determinants, matrix equations, parametric rank, eigenvalues and eigenvectors, Jordan and spectral forms, orthogonalization, projections, bilinear and quadratic forms, conics, quadric surfaces, and 3D geometry.
 - Verify matrix identities exactly and expose row operations and geometric constructions.
+- Highlight row/column products and pivots. Visualize vector projections, plane transformations, eigendirections, foci and directrices.
 
 ### `v4.6.0` — Multivariable Calculus, Series & Differential Equations (Problem Books 13–16)
 - Cover partial and implicit derivatives, Jacobians, constrained extrema, multiple, line and surface integrals, convergence and summation of numerical, functional, Fourier and power series, ODEs and systems, boundary-value problems, and Laplace and Fourier transforms.
 - Require verified substitution and compositional step proofs.
+- Show level curves, integration regions, partial sums, convergence intervals, direction fields and selected initial-value curves where applicable.
 
 ### `v4.7.0` — Complex Analysis, Discrete Mathematics & Probability (Problem Books 17–20)
 - Cover complex algebra, roots, elementary analytic functions, residues, combinatorics, recurrences, modular and discrete structures, symbolic probability, and cross-topic university examinations.
+- Extend the complex plane with rotations and root geometry. Use event diagrams, discrete distributions and cumulative probability plots where they clarify the calculation.
 
 ### `v5.0.0` — Universal Problem-Book Oracle Release
 - Freeze the candidate before opening the five sealed books. Apply the same per-book gates to all 20 books. Preserve first-run results, move opened material into regression, and use fresh unseen replacements for subsequent blind audits, including retries.
+- Repeat the walkthrough and visualization checks on the frozen candidate. Report blind results separately from improvements made after inspection.
 
 ---
 
