@@ -16,6 +16,8 @@ type Check = Result<Confidence, VerifyFailure>;
 mod basis;
 #[path = "ode_cubic.rs"]
 pub(super) mod cubic;
+#[path = "ode_log.rs"]
+mod logarithm;
 #[path = "ode_potential.rs"]
 mod potential;
 #[path = "ode_quotient.rs"]
@@ -53,10 +55,11 @@ fn ode(ctx: &VerificationContext<'_>, step: &Step, form: OdeForm) -> Check {
     let mut confidence = Confidence::Proved;
     match form {
         OdeForm::Explicit => {
-            confidence = check_explicit(&equation, None, solution, &dependent, &independent)?;
+            confidence = check_explicit(ctx, &equation, None, solution, &dependent, &independent)?;
         }
         OdeForm::Particular => {
             confidence = check_explicit(
+                ctx,
                 &equation,
                 Some(&conditions),
                 solution,
@@ -166,6 +169,7 @@ fn relation_side(side: &Expr, dependent: &SymbolId, independent: &SymbolId) -> b
 }
 
 fn check_explicit(
+    ctx: &VerificationContext<'_>,
     equation: &Expr,
     conditions: Option<&[Expr]>,
     solution: &OdeSolution,
@@ -196,6 +200,7 @@ fn check_explicit(
     let residual = substitute_ode(&relation_residual(equation), dependent, &values)
         .ok_or(VerifyFailure::OdeMismatch)?;
     let residual = super::ode_step_support::merge_fractional_powers(&residual);
+    let residual = logarithm::cancel(&residual, ctx.active_domain)?;
     let witness = Expr::add(vec![equation.clone(), solution.relation.clone()]);
     if !trig_equiv::equivalent_with_roots(&residual, &Expr::int(0), &witness) {
         if !numeric_zero(&residual, independent) {

@@ -4,6 +4,17 @@ use math_core::ast::{Answer, Completeness, Expr, Opts};
 use math_core::{parse_protocol, solve, to_expr_for_solve, verify};
 
 #[test]
+fn exponential_isolation_uses_the_positive_log_argument() {
+    let e = to_expr_for_solve(&parse_protocol(r"{(1+x) \e^(3y)*derivation_prime({y})=1}").unwrap())
+        .unwrap();
+    let mut s = solve(&e, &Opts::new()).unwrap();
+    assert_eq!(s.confidence, math_core::Confidence::Proved);
+    s.domain
+        .constraints
+        .retain(|c| !matches!(c, math_core::Constraint::Positive(_)));
+    assert!(!verify(&s).passed());
+}
+#[test]
 fn complete_second_order_requires_independent_modes() -> Result<(), &'static str> {
     for text in [
         r"{derivation2_prime({y})+4y=(cos({x}))^2}",
