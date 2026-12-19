@@ -237,9 +237,17 @@ pub(crate) fn render_branches(
 
 pub(crate) fn method_label(
     method: &str,
+    steps: &[math_core::Step],
     catalog: &Catalog,
     locale: Locale,
 ) -> Result<String, StepsError> {
+    if method == "inequality_transcendental"
+        && steps
+            .iter()
+            .any(|step| step.rule.as_str() == "ineq_radical_domain")
+    {
+        return catalog.render("method_inequality_sign_chart", &[], locale);
+    }
     catalog.render(&format!("method_{method}"), &[], locale)
 }
 
@@ -290,7 +298,12 @@ pub(crate) fn render_alternative(
             .sum::<usize>();
     Ok(AlternativeCard {
         method_id: alternative.method,
-        method_label: method_label(alternative.method.as_str(), catalog, locale)?,
+        method_label: method_label(
+            alternative.method.as_str(),
+            &alternative.steps,
+            catalog,
+            locale,
+        )?,
         answer: render_answer_text(
             &alternative.answer,
             catalog,

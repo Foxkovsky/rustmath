@@ -3,7 +3,7 @@ source: crates/math-steps/tests/realworld_walkthroughs_m2_ineq.rs
 expression: rendered
 ---
 problem: sqrt(x + 3) < 2
-method: Решим трансцендентное неравенство
+method: Решим неравенство методом интервалов
 answer: x ∈ [-3, 1)
 domain: ℝ; x + 3 >= 0
 status: Символически доказано
@@ -14,6 +14,7 @@ step 0 [Conclusion]: Запишем область определения кор
 step 1 [Conclusion]: Найдём критические точки неравенства | sqrt(x + 3) < 2 -> sqrt(x + 3) < 2
   text: Найдём критические точки неравенства
   summary: Eq(x_1,Neg(3)), Eq(x_2,1)
+  calc: {Ge(2,0); Eq(2^2,x+3)}
   calc: x_1 = Neg(3)
   calc: x_2 = 1
 step 2 [Conclusion]: Проверим по одной точке в каждом промежутке | sqrt(x + 3) < 2 -> sqrt(x + 3) < 2

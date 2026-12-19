@@ -31,8 +31,8 @@ pub(crate) fn raise_substeps(
             first,
             second,
             other,
-            ..
-        } => two_sqrt_targets(first, second, other, after),
+            minus,
+        } => two_sqrt_targets(first, second, other, *minus, before, after),
         Form::Root { .. } => Vec::new(),
     };
     let steps = chain_from(before, targets);
@@ -62,6 +62,8 @@ fn two_sqrt_targets(
     first: &Expr,
     second: &Expr,
     other: &Expr,
+    minus: bool,
+    before: &Expr,
     after: &Expr,
 ) -> Vec<(&'static str, Expr, Obligation)> {
     let square = Expr::pow(other.clone(), Expr::int(2));
@@ -72,6 +74,44 @@ fn two_sqrt_targets(
     ])) else {
         return Vec::new();
     };
+    let mut targets = Vec::new();
+    if let Expr::Rel(_, lhs, rhs) = before
+        && let Expr::Func(crate::ast::FuncKind::Sqrt, args) = &**lhs
+        && let [radicand] = args.as_slice()
+        && crate::canon::canon(first).as_ref() == Ok(radicand)
+        && let Ok(cross) = canon_expand(&Expr::mul(vec![
+            Expr::int(if minus { 2 } else { -2 }),
+            other.clone(),
+            Expr::Func(crate::ast::FuncKind::Sqrt, vec![second.clone()]),
+        ]))
+        && let Ok(expanded) = canon_expand(&Expr::add(vec![
+            second.clone(),
+            cross.clone(),
+            square.clone(),
+        ]))
+    {
+        targets.extend([
+            (
+                "radical_eq_isolate_square",
+                Expr::rel(
+                    RelOp::Eq,
+                    radicand.clone(),
+                    Expr::pow(*rhs.clone(), Expr::int(2)),
+                ),
+                Obligation::ImplicationStep,
+            ),
+            (
+                "poly_expand",
+                Expr::rel(RelOp::Eq, radicand.clone(), expanded),
+                Obligation::EqAddSub,
+            ),
+            (
+                "kernel_isolate_radical",
+                Expr::rel(RelOp::Eq, inside.clone(), cross),
+                Obligation::EqAddSub,
+            ),
+        ]);
+    }
     let Ok(right) = canon_expand(&Expr::mul(vec![Expr::int(4), second.clone(), square])) else {
         return Vec::new();
     };
@@ -80,7 +120,7 @@ fn two_sqrt_targets(
     let Ok(expanded_left) = canon_expand(&left) else {
         return Vec::new();
     };
-    vec![
+    targets.extend([
         (
             "radical_eq_isolate_square",
             squared,
@@ -92,7 +132,8 @@ fn two_sqrt_targets(
             Obligation::EqAddSub,
         ),
         ("quad_standard_form", after.clone(), Obligation::EqAddSub),
-    ]
+    ]);
+    targets
 }
 
 /// Materializes the target list, skipping visual and structural no-ops.

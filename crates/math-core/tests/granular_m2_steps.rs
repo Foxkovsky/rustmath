@@ -256,6 +256,7 @@ fn radical_inequality_guards_the_domain_and_tests_intervals() {
     let critical = if_rule(&solution, "ineq_find_critical_points");
     let values: Vec<_> = calculation_lines(critical)
         .iter()
+        .filter(|line| line.lhs.is_some())
         .map(|line| line.chain[0].to_string())
         .collect();
     assert_eq!(values, vec!["-2", "2"]);

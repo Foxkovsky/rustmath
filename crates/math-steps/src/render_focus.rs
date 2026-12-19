@@ -237,15 +237,28 @@ fn phase_caption(card: &StepCard, step: &Step) -> Option<Label> {
         ("matrix_arith_eval", _) if matches!(step.before, Expr::Matrix(_)) && !unchanged => {
             Some(Label::EVALUATE)
         }
+        ("kernel_apply_injective", _) => {
+            if let Expr::Rel(RelOp::Eq, left, right) = &step.before
+                && let (Expr::Pow(a, _), Expr::Pow(b, _)) = (&**left, &**right)
+                && a == b
+            {
+                return Some(Label::EQUATE_EXPONENTS);
+            }
+            Some(Label::INJECTIVITY)
+        }
         ("poly_higher_factor_roots", _) if step.obligation == Obligation::EqAddSub => {
             Some(Label::FACTOR)
         }
         (
-            "radical_eq_isolate_square" | "rational_eq_clear_denom",
+            "radical_eq_isolate_square" | "rational_eq_clear_denom" | "log_eq_exponentiate",
             Some(StepDetail::SubProof(_)),
         ) => Some(Label::CANDIDATES),
         (
-            "radical_eq_isolate_square" | "rational_eq_clear_denom",
+            "radical_eq_isolate_square"
+            | "rational_eq_clear_denom"
+            | "exp_eq_same_base"
+            | "log_eq_exponentiate"
+            | "abs_eq_split_cases",
             Some(StepDetail::RootChecks(_)),
         ) => Some(Label::CHECK_ROOTS),
         ("matrix_eigen_eval", _) if repeated_eigenvalue(step) => Some(Label::EIGENBASIS),

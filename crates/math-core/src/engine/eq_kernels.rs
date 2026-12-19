@@ -158,8 +158,7 @@ pub(crate) fn equation_solve_named(
         "radical_eq_solve" => radical_final(current, problem, var),
         "exp_eq_solve" => final_from(current, problem, var, &[], transcendental_eq::exp_solution),
         "log_eq_solve" => {
-            let guards = log_eq::log_guards(problem, var);
-            final_from(current, problem, var, &guards, log_eq::log_solution)
+            filter_domain_roots(MethodId::LogarithmicEqStandard, current, problem, target)
         }
         "abs_eq_solve" => final_from(current, problem, var, &[], abs_eq::abs_solution),
         _ => Ok(None),

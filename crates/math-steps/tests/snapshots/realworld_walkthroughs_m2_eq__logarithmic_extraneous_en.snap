@@ -14,11 +14,37 @@ step 0 [Conclusion]: Collect the domain restrictions | ln(x) + ln(x - 1) = ln(6)
   guard: Gt(x+Neg(1),0) [Gt(x,1)]
 step 1 [Transform]: Apply logarithm rules | ln(x) + ln(x - 1) = ln(6) -> ln(x*(x - 1)) = ln(6)
   text: Apply logarithm rules
-step 2 [Transform]: Apply the injective function | ln(x*(x - 1)) = ln(6) -> x*(x - 1) = 6
-  text: Apply the injective function
+step 2 [Transform]: Use injectivity | ln(x*(x - 1)) = ln(6) -> x*(x - 1) = 6
+  text: Use injectivity
 step 3 [Transform]: Write the equation in standard form | x*(x - 1) = 6 -> x^2 - x - 6 = 0
   text: Write the equation in standard form
-step 4 [Conclusion]: Exponentiate the logarithmic equation | x^2 - x - 6 = 0 -> x^2 - x - 6 = 0
-  text: Exponentiate the logarithmic equation
+step 4 [Conclusion]: Solve the reduced equation to find candidate roots | x^2 - x - 6 = 0 -> x^2 - x - 6 = 0
+  text: Solve the reduced equation to find candidate roots
+  summary: Eq(x^2+Neg(x)+Neg(6),0)
+  subproof: Eq(x^2+Neg(x)+Neg(6),0) | Factoring | Neg(2), 3
+    step 0 [Transform]: Factor the quadratic into linear factors | x^2 - x - 6 = 0 -> (x - 3)(x + 2) = 0
+      text: Factor the quadratic into linear factors
+      step 0 [Transform]: Split the middle term into two terms | x^2 - x - 6 = 0 -> x^2 + 2x - 3x - 6 = 0
+        text: Split the middle term into two terms
+  calc: 2+Neg(3) = Neg(1)
+  calc: Neg(2*3) = Neg(6)
+      step 1 [Transform]: Group terms in pairs and factor out the common factor | x^2 + 2x - 3x - 6 = 0 -> x*(x + 2) - 3(x + 2) = 0
+        text: Group terms in pairs and factor out the common factor
+      step 2 [Transform]: Factor out the common binomial factor | x*(x + 2) - 3(x + 2) = 0 -> (x - 3)(x + 2) = 0
+        text: Factor out the common binomial factor
+    step 1 [Conclusion]: Set each factor equal to zero | (x - 3)(x + 2) = 0 -> (x - 3)(x + 2) = 0
+      text: Set each factor equal to zero
+      summary: Neg(2), 3
+  case split:
+    branch: Eq(x+Neg(3),0) | Standard linear method | 3
+      step 0 [Conclusion]: Solve the linear equation: root is 3 | x - 3 = 0 -> x = 3
+        text: Solve the linear equation: root is 3
+        summary: 3
+    branch: Eq(x+2,0) | Standard linear method | Neg(2)
+      step 0 [Conclusion]: Solve the linear equation: root is Neg(2) | x + 2 = 0 -> x = -2
+        text: Solve the linear equation: root is -2
+        summary: Neg(2)
+step 5 [Conclusion]: Check the candidates in the original equation | x^2 - x - 6 = 0 -> x^2 - x - 6 = 0
+  text: Check the candidates in the original equation
   summary: 3
   check: Neg(2) -> DomainViolation [violated=Gt(x,0)]

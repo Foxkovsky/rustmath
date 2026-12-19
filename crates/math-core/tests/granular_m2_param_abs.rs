@@ -142,6 +142,7 @@ fn two_modulus_equation_lists_breakpoints() {
     assert_eq!(labels(step), vec!["x_1", "x_2"]);
     let values: Vec<_> = calculations(step)
         .iter()
+        .filter(|line| line.lhs.is_some())
         .map(|line| line.chain[0].clone())
         .collect();
     assert_eq!(values, vec![Expr::int(-2), Expr::int(1)]);
@@ -160,7 +161,7 @@ fn exponential_quadratic_shows_discriminant_and_substitution_roots() {
     let step = step_by_rule(&solution, "exp_quad_roots");
     assert_eq!(step.before, step.after);
     assert_eq!(labels(step), vec!["D", "t_1", "t_2"]);
-    let lines = calculations(step);
+    let lines = &calculations(step)[1..];
     assert_eq!(lines[0].chain.last().unwrap(), &Expr::int(4));
     assert_eq!(lines[1].chain[0], Expr::int(1));
     assert_eq!(lines[2].chain[0], Expr::int(3));
