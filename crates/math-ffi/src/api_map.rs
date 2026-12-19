@@ -17,6 +17,21 @@ use crate::dto::{
 };
 use crate::dto_detail::{ActionHintDto, ConditionalBranchDto, PropertyRowDto, PropertySectionDto};
 
+impl LocaleDto {
+    pub(crate) fn pick(self, [en, ru, es, fr, de, ar, zh, pt]: [&str; 8]) -> &str {
+        match self {
+            Self::En => en,
+            Self::Ru => ru,
+            Self::Es => es,
+            Self::Fr => fr,
+            Self::De => de,
+            Self::Ar => ar,
+            Self::Zh => zh,
+            Self::Pt => pt,
+        }
+    }
+}
+
 /// Projects a fully rendered solution into the wire response.
 pub(crate) fn map_didactic(
     solution: &Solution,
@@ -107,7 +122,14 @@ fn map_theory_cards(
 
 fn map_theory_card(card: &TheoryCard, locale: LocaleDto) -> TheoryCardDto {
     let (explanation, explanation_spans, formula_spans, example_after_spans) = match locale {
-        LocaleDto::En => (
+        // The separate theory catalog currently supplies only English and Russian cards.
+        LocaleDto::En
+        | LocaleDto::Es
+        | LocaleDto::Fr
+        | LocaleDto::De
+        | LocaleDto::Ar
+        | LocaleDto::Zh
+        | LocaleDto::Pt => (
             &card.text_en,
             &card.text_spans_en,
             &card.formula_spans_en,

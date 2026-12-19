@@ -7,7 +7,7 @@ use crate::dto_plot::{
     PLOT_MICRO_SCALE, PlotCircleDto, PlotDataDto, PlotKindDto, PlotMarkerDto, PlotMarkerKindDto,
     PlotPointDto, PlotStrokeDto, PlotVectorDto,
 };
-use crate::plot_builder::{localized, to_micros, viewport_from_points};
+use crate::plot_builder::{to_micros, viewport_from_points};
 
 /// Projects a verified complex polar form onto the Argand plane.
 #[must_use]
@@ -122,7 +122,18 @@ fn finish_argand(
     let cy = (y0 + y1) / 2;
     PlotDataDto {
         kind: PlotKindDto::Argand,
-        title: localized(locale, "Argand Complex Plane", "Комплексная плоскость"),
+        title: locale
+            .pick([
+                "Argand Complex Plane",
+                "Комплексная плоскость",
+                "Plano complejo de Argand",
+                "Plan complexe d’Argand",
+                "Gaußsche Zahlenebene",
+                "مستوى أرغاند المركب",
+                "复平面",
+                "Plano complexo de Argand",
+            ])
+            .to_owned(),
         x_label: "Re".to_owned(),
         y_label: "Im".to_owned(),
         x_min_micros: cx - span,
