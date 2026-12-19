@@ -4,6 +4,31 @@ use math_core::ast::{AnalysisMode, Answer, Confidence, Expr, Opts};
 use math_core::{parse_protocol, solve, to_expr_for_solve, verify};
 
 #[test]
+fn parametric_square_roots_need_both_sign_branches() {
+    let opts = Opts::new().with_target_var(math_core::ast::SymbolId::new("x"));
+    for text in [
+        "{root2({x-5})=a+1}",
+        "{root2({4-x})=a-2}",
+        "{root2({2x+3})=a-7}",
+    ] {
+        let input = to_expr_for_solve(&parse_protocol(text).unwrap()).unwrap();
+        let mut s = solve(&input, &opts).unwrap();
+        assert!(verify(&s).passed());
+        let Answer::Conditional { branches } = &mut s.answer else {
+            panic!()
+        };
+        assert_eq!(branches.len(), 2);
+        assert!(
+            branches
+                .iter()
+                .any(|b| matches!(*b.answer, Answer::NoSolution { .. }))
+        );
+        branches.pop();
+        assert!(!verify(&s).passed());
+    }
+}
+
+#[test]
 fn fractional_powers_have_exact_checked_values() {
     for (text, expected) in [
         (

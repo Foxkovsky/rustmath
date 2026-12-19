@@ -248,7 +248,7 @@ pub(super) fn expand_real_squares(expr: &Expr) -> Option<Expr> {
     visit(&mut expanded).then_some(expanded)
 }
 
-fn perfect_square_base(radicand: &Expr) -> Option<Expr> {
+pub(super) fn perfect_square_base(radicand: &Expr) -> Option<Expr> {
     if !matches!(radicand, Expr::Add(_)) || contains_imaginary(radicand) {
         return None;
     }

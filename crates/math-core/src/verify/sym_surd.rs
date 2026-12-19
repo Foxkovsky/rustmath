@@ -415,7 +415,10 @@ pub(crate) fn root_satisfies_domain(
                     && (matches!(
                         sign_of(domain, &num),
                         Some(Sign::Positive | Sign::NonNegative | Sign::Zero)
-                    ) || poly_is_even_nonneg(&num))
+                    ) || poly_is_even_nonneg(&num)
+                        || (domain.base_set == crate::ast::BaseSet::Real
+                            && super::exact_eval_root::perfect_square_base(&num.to_expr())
+                                .is_some()))
             }
             C::Negative(_) => {
                 value.b().is_zero() && pos_den && sign_of(domain, &num) == Some(Sign::Negative)
