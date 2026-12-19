@@ -3,7 +3,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use math_core::ast::{
-    AnalysisMode, Answer, CalcKind, CalcLine, Confidence, Expr, LimitDir, Obligation, Opts,
+    AnalysisMode, Answer, CalcKind, CalcLine, Confidence, Expr, LimitDir, Obligation, Opts, RelOp,
     Solution, Step, StepDetail, SymbolId,
 };
 use math_core::{parse_protocol, solve, to_expr, verify};
@@ -95,6 +95,82 @@ fn derivative_step_carries_verified_deriv_line() {
         .expect("derivative calculation line");
     assert!(line.formula.is_some());
     assert!(!line.chain.is_empty());
+}
+
+#[test]
+fn quadratic_analysis_solves_for_the_vertex_and_checks_curvature() {
+    for (input, x, y, curvature, op) in [
+        ("{x^2-4*x+3}", 2, -1, 2, RelOp::Gt),
+        ("{y=x^2+8*x+7}", -4, -9, 2, RelOp::Gt),
+        ("{-2*x^2+4*x+1}", 1, 3, -4, RelOp::Lt),
+    ] {
+        let solution = solved(input, &analysis_opts());
+        let lines = calculations(step_by_rule(&solution, "func_analyze_properties"));
+        let [zero, root, value, second, sign] = lines else {
+            panic!("missing vertex calculation: {lines:?}");
+        };
+        assert!(matches!(&zero.chain[..], [Expr::Rel(RelOp::Eq, _, r)] if **r == Expr::int(0)));
+        assert_eq!(root.lhs, Some(Expr::sym("x")));
+        assert_eq!(root.chain.last(), Some(&Expr::int(x)));
+        assert_eq!(
+            value.lhs,
+            Some(Expr::func_call(SymbolId::new("f"), 0, vec![Expr::int(x)]))
+        );
+        assert_eq!(value.chain.last(), Some(&Expr::int(y)));
+        assert_eq!(value.chain.len(), 2);
+        assert_eq!(second.chain, [Expr::int(curvature)]);
+        assert!(matches!(&sign.chain[..], [Expr::Rel(s, _, _)] if *s == op));
+        reject_forged_lines(&solution, lines.len());
+        let mut missing = solution;
+        let Answer::FunctionAnalysis(a) = &mut missing.answer else {
+            panic!("analysis")
+        };
+        a.extrema.clear();
+        a.critical_points.clear();
+        missing.steps.last_mut().unwrap().detail = None;
+        assert!(!verify(&missing).passed(), "missing vertex: {input}");
+    }
+}
+
+#[test]
+fn absolute_corner_shows_both_slopes_even_for_a_negative_inner_slope() {
+    for (input, slope) in [("{abs({x-2})-1}", 1), ("{abs({6-3*x})-1}", 3)] {
+        let solution = solved(input, &analysis_opts());
+        let lines = calculations(step_by_rule(&solution, "func_analyze_properties"));
+        let [left, right, value] = lines else {
+            panic!("missing corner: {lines:?}")
+        };
+        for (line, dir, expected) in [
+            (left, LimitDir::Left, -slope),
+            (right, LimitDir::Right, slope),
+        ] {
+            let derivative = Expr::func_call(SymbolId::new("f"), 1, vec![Expr::sym("x")]);
+            assert_eq!(
+                line.lhs,
+                Some(Expr::limit(
+                    derivative,
+                    Some(SymbolId::new("x")),
+                    Expr::int(2),
+                    dir
+                ))
+            );
+            assert_eq!(line.chain, [Expr::int(expected)]);
+        }
+        assert_eq!(value.chain.last(), Some(&Expr::int(-1)));
+        reject_forged_lines(&solution, lines.len());
+    }
+}
+
+fn reject_forged_lines(solution: &Solution, count: usize) {
+    for i in 0..count {
+        let mut altered = solution.clone();
+        let Some(StepDetail::Calculations(rows)) = &mut altered.steps.last_mut().unwrap().detail
+        else {
+            panic!("missing calculations")
+        };
+        rows[i].chain = vec![Expr::int(99)];
+        assert!(!verify(&altered).passed(), "unverified line {i}");
+    }
 }
 
 #[test]

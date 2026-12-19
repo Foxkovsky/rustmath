@@ -4,7 +4,8 @@
 //! claimed analysis.
 
 use crate::ast::{
-    Asymptote, AsymptoteKind, Confidence, Expr, MAX_GRAPH_SAMPLES, RelOp, SymbolId, VerifyFailure,
+    Asymptote, AsymptoteKind, CalcKind, CalcLine, Confidence, Expr, FunctionAnalysis,
+    MAX_GRAPH_SAMPLES, RelOp, SymbolId, VerifyFailure,
 };
 use crate::num::Rat;
 use crate::num::fixed_eval;
@@ -15,21 +16,9 @@ use super::m4_support::limit_confidence;
 use super::obligations::VerificationContext;
 use super::{numeric_eval, rational_eval, sturm};
 
-// Individual limits are checked in detail::calc. Bind their arguments,
-// directions and results to this function and its advertised asymptotes.
-pub(super) fn asymptote_detail(
-    function: &Expr,
-    analysis: &crate::ast::FunctionAnalysis,
-    detail: &crate::ast::StepDetail,
-) -> Option<()> {
-    use crate::ast::{CalcKind, LimitDir, StepDetail};
-    let StepDetail::Calculations(lines) = detail else {
-        return None;
-    };
+fn log_detail(function: &Expr, analysis: &FunctionAnalysis, limit: &CalcLine) -> Option<()> {
     let var = &analysis.var;
-    if let [limit] = lines.as_slice()
-        && affine_log_arg(function, var).is_some()
-        && let [pole] = analysis.asymptotes.as_slice()
+    if let [pole] = analysis.asymptotes.as_slice()
         && let Some(Expr::Limit {
             body,
             var: Some(x),
@@ -48,6 +37,26 @@ pub(super) fn asymptote_detail(
             && point.as_ref() == &line_value(&pole.expr, var)?
             && limit.chain == [Expr::neg_infinity()])
         .then_some(());
+    }
+    None
+}
+
+// Individual limits are checked in detail::calc. Bind their arguments,
+// directions and results to this function and its advertised asymptotes.
+pub(super) fn asymptote_detail(
+    function: &Expr,
+    analysis: &FunctionAnalysis,
+    detail: &crate::ast::StepDetail,
+) -> Option<()> {
+    use crate::ast::{LimitDir, StepDetail};
+    let StepDetail::Calculations(lines) = detail else {
+        return None;
+    };
+    let var = &analysis.var;
+    if let [limit] = lines.as_slice()
+        && affine_log_arg(function, var).is_some()
+    {
+        return log_detail(function, analysis, limit);
     }
     let [division, limits @ ..] = lines.as_slice() else {
         return None;

@@ -19,4 +19,9 @@ step 1 [Conclusion]: Find the derivative where it exists and check critical poin
   calc: f'(x) = d/dx(x^2+Neg(4)) = 2*x
 step 2 [Conclusion]: Analyze the domain, parity, asymptotes and extrema | y = x^2 - 4 -> y = x^2 - 4
   text: Analyze the domain, parity, asymptotes and extrema
-  summary: Function analysis (x): even parity; zeros Neg(2), 2; f(0) = Neg(4)
+  summary: Function analysis (x): even parity; zeros Neg(2), 2; f(0) = Neg(4); local min at (0, Neg(4))
+  calc: Eq(2*x,0)
+  calc: x = 0/2 = 0
+  calc: f(0) = 0^2+Neg(4) = Neg(4)
+  calc: f''(x) = d^2/dx^2(x^2+Neg(4)) = 2
+  calc: Gt(f''(x),0)

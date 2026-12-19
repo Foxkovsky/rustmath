@@ -4,10 +4,14 @@ use crate::ast::{
     Answer, CalcKind, CalcLine, Confidence, Expr, FuncKind, FunctionAnalysis, LimitDir, Obligation,
     RelOp, StepDetail, StepKind, SymbolId,
 };
+use crate::num::Rat;
+use crate::poly::unipoly::UniPoly;
 
+use super::eval_chain::equality_line;
 use super::kernels::{KernelOutcome, KernelStep};
 use super::m4_complex_steps::assemble;
 use super::m4_series_conic_steps::derivative_detail;
+use super::poly_extract::rat_expr;
 
 /// Builds the three-step chain: domain/intercepts, derivatives, property summary.
 pub(super) fn build_outcome(
@@ -18,6 +22,7 @@ pub(super) fn build_outcome(
 ) -> Option<KernelOutcome> {
     let obligation = identity_obligation(problem);
     let mut steps = Vec::new();
+    let corner = absolute_corner(function, var);
     let intercepts = intercept_lines(&result);
     if !intercepts.is_empty() {
         steps.push(conclusion_step(
@@ -34,23 +39,105 @@ pub(super) fn build_outcome(
             Some(detail),
             derivative_rule(function, var),
         );
-        if let Some(point) = absolute_corner(function, var) {
-            step.args
-                .push(Expr::rel(RelOp::Neq, Expr::Symbol(var.clone()), point));
+        if let Some((point, _)) = &corner {
+            step.args.push(Expr::rel(
+                RelOp::Neq,
+                Expr::Symbol(var.clone()),
+                point.clone(),
+            ));
         }
         steps.push(step);
     }
     steps.push(conclusion_step(
         problem.clone(),
         Obligation::FunctionAnalysisCheck,
-        asymptote_detail(function, var),
+        extremum_detail(function, &result, corner).or_else(|| asymptote_detail(function, var)),
         "func_analyze_properties",
     ));
     assemble(steps, Some(Answer::FunctionAnalysis(result)))
 }
 
-fn asymptote_detail(function: &Expr, var: &SymbolId) -> Option<StepDetail> {
-    let limit = |body: &Expr, point, dir, value| CalcLine {
+fn extremum_detail(
+    function: &Expr,
+    result: &FunctionAnalysis,
+    corner: Option<(Expr, Rat)>,
+) -> Option<StepDetail> {
+    let [point] = result.extrema.as_slice() else {
+        return None;
+    };
+    let var = &result.var;
+    let x = Expr::Symbol(var.clone());
+    let f = |order, arg| Expr::func_call(SymbolId::new("f"), order, vec![arg]);
+    let value = CalcLine {
+        lhs: Some(f(0, point.x.clone())),
+        ..equality_line(vec![
+            super::ode::substitute(function, var, &point.x),
+            point.y.clone(),
+        ])
+    };
+    if let Some((at, slope)) = corner {
+        let side = |dir, number| CalcLine {
+            lhs: Some(Expr::limit(
+                f(1, x.clone()),
+                Some(var.clone()),
+                at.clone(),
+                dir,
+            )),
+            ..equality_line(vec![rat_expr(&number)])
+        };
+        return Some(StepDetail::Calculations(vec![
+            side(LimitDir::Left, slope.neg_val()),
+            side(LimitDir::Right, slope),
+            value,
+        ]));
+    }
+    quadratic_detail(function, var, &point.x, value)
+}
+
+fn quadratic_detail(
+    function: &Expr,
+    var: &SymbolId,
+    root: &Expr,
+    value: CalcLine,
+) -> Option<StepDetail> {
+    let poly = UniPoly::from_expr(function, var).ok()??;
+    if poly.degree() != Some(2) {
+        return None;
+    }
+    let first = poly.derivative().ok()?;
+    let curvature = first.coeff(1);
+    let sign = if curvature.is_positive() {
+        RelOp::Gt
+    } else {
+        RelOp::Lt
+    };
+    let x = Expr::Symbol(var.clone());
+    let derivative = Expr::func_call(SymbolId::new("f"), 2, vec![x.clone()]);
+    let quotient = Expr::mul(vec![
+        rat_expr(&first.coeff(0).neg_val()),
+        Expr::pow(rat_expr(&curvature), Expr::int(-1)),
+    ]);
+    Some(StepDetail::Calculations(vec![
+        equality_line(vec![Expr::rel(RelOp::Eq, first.to_expr(var), Expr::int(0))]),
+        CalcLine {
+            lhs: Some(x),
+            ..equality_line(vec![quotient, root.clone()])
+        },
+        value,
+        CalcLine {
+            kind: CalcKind::Deriv,
+            lhs: Some(derivative.clone()),
+            var: Some(var.clone()),
+            formula: Some(Expr::deriv(function.clone(), Some(var.clone()), 2)),
+            chain: vec![rat_expr(&curvature)],
+            confidence: Confidence::Proved,
+        },
+        equality_line(vec![Expr::rel(sign, derivative, Expr::int(0))]),
+    ]))
+}
+
+fn limit_line(body: &Expr, var: &SymbolId, point: Expr, dir: LimitDir, value: Expr) -> CalcLine {
+    CalcLine {
         kind: CalcKind::Limit {
             indeterminate: None,
         },
@@ -59,11 +146,14 @@ fn asymptote_detail(function: &Expr, var: &SymbolId) -> Option<StepDetail> {
         formula: Some(Expr::limit(body.clone(), Some(var.clone()), point, dir)),
         chain: vec![value],
         confidence: Confidence::Proved,
-    };
+    }
+}
+
+fn asymptote_detail(function: &Expr, var: &SymbolId) -> Option<StepDetail> {
     if let Expr::Func(FuncKind::Ln | FuncKind::Log10, args) = function
         && let [arg] = args.as_slice()
     {
-        let line = crate::poly::unipoly::UniPoly::from_expr(arg, var).ok()??;
+        let line = UniPoly::from_expr(arg, var).ok()??;
         if line.degree() != Some(1) {
             return None;
         }
@@ -73,8 +163,9 @@ fn asymptote_detail(function: &Expr, var: &SymbolId) -> Option<StepDetail> {
         } else {
             LimitDir::Left
         };
-        return Some(StepDetail::Calculations(vec![limit(
+        return Some(StepDetail::Calculations(vec![limit_line(
             function,
+            var,
             pole,
             dir,
             Expr::neg_infinity(),
@@ -96,13 +187,10 @@ fn asymptote_detail(function: &Expr, var: &SymbolId) -> Option<StepDetail> {
         ]),
     ]);
     let division = CalcLine {
-        kind: CalcKind::ExprChain,
-        lhs: None,
         var: Some(var.clone()),
-        formula: None,
-        chain: vec![function.clone(), split.clone()],
-        confidence: Confidence::Proved,
+        ..equality_line(vec![function.clone(), split.clone()])
     };
+    let limit = |at, dir, value| limit_line(&split, var, at, dir, value);
     let (left, right) = if remainder.coeff(0).is_positive() {
         (Expr::neg_infinity(), Expr::infinity())
     } else {
@@ -110,20 +198,15 @@ fn asymptote_detail(function: &Expr, var: &SymbolId) -> Option<StepDetail> {
     };
     Some(StepDetail::Calculations(vec![
         division,
-        limit(&split, pole.clone(), LimitDir::Left, left),
-        limit(&split, pole, LimitDir::Right, right),
-        limit(
-            &split,
-            Expr::neg_infinity(),
-            LimitDir::Both,
-            horizontal.clone(),
-        ),
-        limit(&split, Expr::infinity(), LimitDir::Both, horizontal),
+        limit(pole.clone(), LimitDir::Left, left),
+        limit(pole, LimitDir::Right, right),
+        limit(Expr::neg_infinity(), LimitDir::Both, horizontal.clone()),
+        limit(Expr::infinity(), LimitDir::Both, horizontal),
     ]))
 }
 
 // Only |ax+b|+c with a nonzero slope guarantees a corner at the inner zero.
-fn absolute_corner(function: &Expr, var: &SymbolId) -> Option<Expr> {
+fn absolute_corner(function: &Expr, var: &SymbolId) -> Option<(Expr, Rat)> {
     let absolute = match function {
         Expr::Add(terms) => match terms.as_slice() {
             [c, f] if super::steps_m1_arith::numeric(c).is_some() => f,
@@ -132,21 +215,24 @@ fn absolute_corner(function: &Expr, var: &SymbolId) -> Option<Expr> {
         },
         f => f,
     };
-    let Expr::Func(crate::ast::FuncKind::Abs, args) = absolute else {
+    let Expr::Func(FuncKind::Abs, args) = absolute else {
         return None;
     };
     let [inner] = args.as_slice() else {
         return None;
     };
-    let poly = crate::poly::unipoly::UniPoly::from_expr(inner, var).ok()??;
+    let poly = UniPoly::from_expr(inner, var).ok()??;
     if poly.degree() != Some(1) {
         return None;
     }
-    super::functions::roots_from_poly(&poly).ok()?.pop()
+    Some((
+        super::functions::roots_from_poly(&poly).ok()?.pop()?,
+        poly.coeff(1).abs(),
+    ))
 }
 
 fn derivative_rule(function: &Expr, var: &SymbolId) -> &'static str {
-    if let Expr::Func(crate::ast::FuncKind::Sqrt, args) = function
+    if let Expr::Func(FuncKind::Sqrt, args) = function
         && let [Expr::Add(terms)] = args.as_slice()
         && matches!(terms.as_slice(),
             [Expr::Symbol(x), c] | [c, Expr::Symbol(x)]

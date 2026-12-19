@@ -5,6 +5,17 @@ use math_core::{AnalysisMode, Opts};
 use math_steps::Locale;
 
 #[test]
+fn extrema_appear_with_their_coordinates_in_the_walkthrough() {
+    let opts = Opts::new().with_analysis_mode(AnalysisMode::FunctionProperties);
+    for input in ["{x^2-4*x+3}", "{abs({x-2})-1}"] {
+        let result = render_with(input, &opts, Locale::Ru);
+        let text = walkthrough(&result);
+        assert!(result.verified && text.contains("f(2) = "), "{text}");
+        assert!(text.contains("локальный минимум в (2, Neg(1))"), "{text}");
+    }
+}
+
+#[test]
 fn rational_asymptotes_show_division_and_signed_limits() {
     let opts = Opts::new().with_analysis_mode(AnalysisMode::FunctionProperties);
     let result = render_with("{frac({x+1},{x-2})}", &opts, Locale::Ar);

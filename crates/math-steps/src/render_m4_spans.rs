@@ -311,6 +311,10 @@ fn function_spans(analysis: &FunctionAnalysis, catalog: &Catalog, locale: Locale
         spans.push(TextSpan::text("; "));
         spans.extend(asymptote_spans(asym, locale));
     }
+    for extremum in &analysis.extrema {
+        spans.push(TextSpan::text("; "));
+        spans.extend(extremum_spans(extremum, locale));
+    }
     spans
 }
 

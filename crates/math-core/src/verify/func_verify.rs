@@ -36,11 +36,8 @@ fn func(ctx: &VerificationContext<'_>, step: &Step) -> Check {
     }
     let var = analysis.var.clone();
     check_domain_constraints(&function, analysis)?;
-    if let Some(detail) = &step.detail
-        && super::func_verify_samples::asymptote_detail(&function, analysis, detail).is_none()
-    {
-        return Err(VerifyFailure::FunctionAnalysisMismatch);
-    }
+    super::func_verify_extrema::property_detail(&function, analysis, step.detail.as_ref())
+        .ok_or(VerifyFailure::FunctionAnalysisMismatch)?;
     let function = check_distances(function, analysis)?;
     super::func_verify_samples::check_intercepts(&function, &var, analysis)?;
     check_parity(&function, &var, analysis.parity)?;

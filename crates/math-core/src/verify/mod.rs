@@ -55,6 +55,7 @@ mod filter_cert;
 mod func_radical;
 mod func_verify;
 mod func_verify_cusp;
+mod func_verify_extrema;
 mod func_verify_poles;
 mod func_verify_samples;
 mod harmonic;
