@@ -4,9 +4,12 @@
 use super::UniPoly as P;
 use crate::ast::{Expr, FuncKind, RelOp, SymbolId};
 use crate::num::Rat;
+#[path = "unipoly_bases.rs"]
+pub(crate) mod bases;
 
 /// Coordinates only. Root finding, sorting and interval tests are caller responsibilities.
 pub(crate) enum Coordinates {
+    Variable(bases::Comparison),
     /// |A/B| = ±A/B, with B retained even when a factor cancels.
     Absolute(P, P),
     /// sqrt(A/B) - c, c positive.
@@ -197,6 +200,9 @@ pub(crate) fn coordinates(e: &Expr, x: &SymbolId) -> Option<(RelOp, Coordinates)
     }
     if *op == RelOp::Neq {
         return None;
+    }
+    if let Some(c) = bases::parse(l, r, x) {
+        return Some((*op, Coordinates::Variable(c)));
     }
     if let Some(form) = radical(l, r, x) {
         return Some((*op, form));

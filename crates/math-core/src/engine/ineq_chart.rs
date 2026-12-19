@@ -12,10 +12,13 @@ use crate::poly::unipoly::{
 };
 use std::cmp::Ordering::{self, Equal, Greater, Less};
 use std::collections::BTreeSet;
+#[path = "ineq_bases.rs"]
+mod bases;
 
 fn boundaries(c: &C) -> Option<(Vec<P>, Option<Rat>)> {
     let sq = |r: &Rat| r.checked_pow(2).ok();
     let (a, b, extra) = match c {
+        C::Variable(v) => return Some((bases::boundaries(v)?, None)),
         C::Absolute(a, b) => (a, b, vec![]),
         C::Radical(a, b, r) => (
             a,
@@ -148,6 +151,7 @@ impl Chart {
         let (a, b) = (s(0)?, s(1)?);
         let orient = |v: Ordering, base: &Rat| if base < &Rat::one() { v.reverse() } else { v };
         Some(match c {
+            C::Variable(v) => return bases::sign(v, s),
             C::Absolute(..) => (b != Equal).then(|| product(a, b)),
             C::Radical(..) if b == Equal || (a != Equal && a != b) => None,
             C::Radical(..) => Some(product(s(2)?, b)),
@@ -245,7 +249,7 @@ pub(super) fn solve(current: &Expr, problem: &Expr, var: &SymbolId) -> Option<Ke
     let mut out =
         cells::finish(current, var, intervals, guards.iter().cloned().collect()).ok()??;
     out.step.detail = Some(display(&chart.roots, |x| chart.sign(&c, x), var, op)?);
-    let rule = if matches!(c, C::Absolute(..)) {
+    let rule = if matches!(c, C::Absolute(..) | C::Variable(_)) {
         "kernel_collect_domain"
     } else if matches!(c, C::Log(..) | C::Pair(..)) {
         "ineq_log_domain"

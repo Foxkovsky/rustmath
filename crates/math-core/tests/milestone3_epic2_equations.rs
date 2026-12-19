@@ -95,6 +95,32 @@ fn mixed_equations_require_complete_exact_roots() {
 }
 
 #[test]
+fn variable_bases_reverse_order_and_exclude_poles() {
+    for (text, count) in [
+        ("{log({x-1},{x-3})<2}", 2),
+        ("{log({x+1},{2})>log({16},{x+1})}", 2),
+        ("{log({2^x-1},{0.5})>x-1}", 1),
+        ("{0.7^(log10({x^2-8x+8}))>=1}", 2),
+        ("{x^(-3x-8)>x^7}", 1),
+    ] {
+        let mut s = checked(text);
+        assert!(
+            matches!(&s.answer,Answer::IntervalSet{intervals,..} if intervals.len()==count),
+            "{text}"
+        );
+        let mut forged = s.clone();
+        if let Answer::IntervalSet { intervals, .. } = &mut forged.answer {
+            use math_core::ast::{Bound, Interval};
+            intervals[0] =
+                Interval::new(Bound::closed(Expr::int(0)), Bound::closed(Expr::int(1))).unwrap();
+        }
+        assert!(!verify(&forged).passed(), "{text}");
+        s.domain.constraints.clear();
+        assert!(!verify(&s).passed(), "{text}");
+    }
+}
+
+#[test]
 fn nested_absolute_has_seven_preimages() {
     let mut s = checked("{abs({x^2-3 abs({x})+1})=1}");
     assert!(

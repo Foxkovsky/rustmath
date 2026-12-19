@@ -30,6 +30,8 @@ fn map(base: &Rat, v: &Q) -> Option<Q> {
 fn shifted(p: &P, q: &P, t: &Rat) -> Option<P> {
     p.checked_sub(&q.checked_scale(t).ok()?).ok()
 }
+#[path = "ineq_bases.rs"]
+mod bases;
 fn critical(c: &C) -> Option<Vec<Q>> {
     let mut list = vec![];
     let mut add = |p: &P| -> Option<()> {
@@ -39,6 +41,7 @@ fn critical(c: &C) -> Option<Vec<Q>> {
         Some(())
     };
     match c {
+        C::Variable(v) => return bases::critical(v),
         C::Absolute(a, b) => {
             add(a)?;
             add(b)?;
@@ -141,6 +144,7 @@ fn logarithmic(c: &C, x: &Q) -> Option<Option<Ordering>> {
 fn value(c: &C, x: &Q) -> Option<Option<Ordering>> {
     let at = |p: &P| p.eval_surd(x).ok();
     Some(match c {
+        C::Variable(v) => return bases::value(v, x),
         C::Absolute(a, b) => ratio(at(a)?.sign_real().ok()?, at(b)?.sign_real().ok()?),
         C::Log(..) => return logarithmic(c, x),
         C::Pair(a, b, u, v, base) => {
