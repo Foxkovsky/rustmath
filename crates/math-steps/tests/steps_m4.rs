@@ -144,6 +144,59 @@ fn conic_hyperbola_asymptotes() {
 }
 
 #[test]
+fn absolute_value_derivative_excludes_only_proven_corners() {
+    use math_core::display_ast::expr_to_display;
+    use math_steps::TextSpan;
+
+    for (input, corner) in [
+        ("{abs({x-2})-1}", Some(2)),
+        ("{abs({2*x+6})}", Some(-3)),
+        ("{abs({x^2})}", None),
+        ("{x^2-4*x}", None),
+    ] {
+        let solution = solved(&expr(input), &func_opts());
+        for (locale, exclusion) in [
+            (Locale::En, "not differentiable"),
+            (Locale::Ru, "не дифференцируема"),
+            (Locale::De, "nicht differenzierbar"),
+            (Locale::Es, "no es derivable"),
+            (Locale::Fr, "n’est pas dérivable"),
+            (Locale::Ar, "غير قابلة للاشتقاق"),
+            (Locale::Zh, "不可导"),
+            (Locale::Pt, "não é derivável"),
+        ] {
+            let card = render_solution(&solution, locale).unwrap();
+            let spans = &card
+                .steps
+                .iter()
+                .find(|s| s.rule_id == "func_deriv_extrema")
+                .unwrap()
+                .summary_spans;
+            if let Some(point) = corner {
+                assert!(
+                    spans.iter().any(
+                        |span| matches!(span, TextSpan::Text { text } if text.contains(exclusion))
+                    ),
+                    "{input} {locale:?}"
+                );
+                for op in [RelOp::Neq, RelOp::Eq] {
+                    let relation = Expr::rel(op, expr("{x}"), int(point));
+                    assert!(
+                        spans.contains(&TextSpan::math(expr_to_display(&relation))),
+                        "{input} {locale:?}"
+                    );
+                }
+            } else {
+                assert!(
+                    matches!(spans.as_slice(), [TextSpan::Math { .. }]),
+                    "{input}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn function_analysis_en_and_ru() {
     let problem = expr("{x^2-2*x+1}");
     let en = rendered(&problem, &func_opts(), Locale::En).answer;
