@@ -13,6 +13,8 @@ use super::lcm;
 pub(crate) mod coordinate;
 #[path = "unipoly_mixed.rs"]
 pub(crate) mod mixed;
+#[path = "unipoly_series.rs"]
+pub(crate) mod series;
 #[path = "unipoly_sign.rs"]
 pub(crate) mod sign;
 /// Highest degree this representation accepts.

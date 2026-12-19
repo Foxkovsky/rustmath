@@ -10,8 +10,13 @@ use crate::canon::canon;
 use crate::num::{Int, Rat};
 
 type Rows = Vec<(&'static str, Expr)>;
+#[path = "series_tail.rs"]
+mod tail;
 
 pub(super) fn solve(node: &Expr, body: &Expr, var: &SymbolId, lower: i64) -> Option<KernelOutcome> {
+    if let Some(out) = tail::solve(node, body, var, lower) {
+        return Some(out);
+    }
     let term = canon(body).ok()?;
     factorial_sum(node, &term, var, lower)
         .or_else(|| super::series_comparison::solve(node, body, var, lower))

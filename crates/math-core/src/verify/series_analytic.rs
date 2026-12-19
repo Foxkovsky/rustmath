@@ -10,6 +10,8 @@ use crate::ast::{
 };
 use crate::num::Rat;
 use crate::poly::unipoly::UniPoly;
+#[path = "series_tail.rs"]
+mod tail;
 
 pub(super) fn verify(
     ctx: &VerificationContext<'_>,
@@ -17,6 +19,14 @@ pub(super) fn verify(
     step: &Step,
     series: &SeriesConvergence,
 ) -> Option<Check> {
+    if step.detail.is_some()
+        && let Some(valid) = tail::check(parts, step, series)
+    {
+        return Some(proved(
+            ctx,
+            valid && series.radius.is_none() && series.interval.is_none(),
+        ));
+    }
     let valid = match series.test {
         SeriesTestKind::Telescoping => factorial_sum(parts, step, series),
         SeriesTestKind::RatioTest | SeriesTestKind::RootTest if step.detail.is_some() => {

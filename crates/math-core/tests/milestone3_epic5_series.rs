@@ -31,6 +31,42 @@ fn checked(
 }
 
 #[test]
+fn growth_comparison_and_exact_tails() {
+    for (m, body, v) in [
+        (1, "3^(frac({1},{n}))", V::Diverges),
+        (1, "(1+frac({1},{n}))^(n^2)", V::Diverges),
+        (1, "frac({1},{2^n})*(1+frac({1},{n}))^(n^2)", V::Diverges),
+        (
+            1,
+            "frac({1},{3^n})*(1+frac({1},{n}))^(n^2)",
+            V::ConvergesAbsolutely,
+        ),
+        (1, "frac({3},{5^n+2})", V::ConvergesAbsolutely),
+        (2, "frac({1},{2^n-3})", V::ConvergesAbsolutely),
+        (1, "frac({1},{(n^3+10)^(frac({1},{4}))})", V::Diverges),
+        (1, "frac({1},{root2({n})+root2({n-1})})", V::Diverges),
+        (1, "ln({frac({n},{n+1})})", V::Diverges),
+        (2, "frac({ln({n})},{n^2+1})", V::ConvergesAbsolutely),
+        (1, "frac({ln({n})},{n})", V::Diverges),
+        (1, "frac({atan({n})},{n^2+1})", V::ConvergesAbsolutely),
+    ] {
+        checked(m, body, false, v).unwrap();
+    }
+    for (term, expected) in [
+        (r"\e^(-n)", r"{frac({\e},{\e-1})}"),
+        ("frac({1},{2^n})+frac({1},{5^n})", "{frac({13},{4})}"),
+    ] {
+        let sum = checked(0, term, false, V::ConvergesAbsolutely)
+            .unwrap()
+            .unwrap();
+        let target = to_expr_for_solve(&parse_protocol(expected).unwrap()).unwrap();
+        assert_eq!(
+            math_core::canon::canon(&sum).unwrap(),
+            math_core::canon::canon(&target).unwrap()
+        );
+    }
+}
+#[test]
 fn shifted_parity_requires_integer_offset() {
     for (term, v) in [
         (
