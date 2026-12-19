@@ -24,6 +24,7 @@ import org.rustmath.model.LocaleDto
 import org.rustmath.model.SolveRequest
 import org.rustmath.model.SolveResponse
 import org.rustmath.state.StepDetailLevel
+import org.rustmath.ui.ProvideAppLocale
 import org.rustmath.ui.i18n.uiStringsFor
 import org.rustmath.ui.screens.StepsScreen
 import org.rustmath.ui.theme.RustMathTheme
@@ -302,18 +303,20 @@ object HeadlessAuditCli {
         outFile.parentFile?.mkdirs()
         val strings = uiStringsFor(locale)
         val scene = ImageComposeScene(width = 824, height = 1800, density = Density(2f)) {
-            RustMathTheme(themeMode = ThemeMode.LIGHT) {
-                Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-                    StepsScreen(
-                        response = response,
-                        selectedMethodIndex = 0,
-                        strings = strings,
-                        onSelectMethod = {},
-                        onCopySolution = {},
-                        onBack = {},
-                        expandAllSubstepsByDefault = true,
-                        stepDetailLevel = StepDetailLevel.DETAILED,
-                    )
+            ProvideAppLocale(locale) {
+                RustMathTheme(themeMode = ThemeMode.LIGHT) {
+                    Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+                        StepsScreen(
+                            response = response,
+                            selectedMethodIndex = 0,
+                            strings = strings,
+                            onSelectMethod = {},
+                            onCopySolution = {},
+                            onBack = {},
+                            expandAllSubstepsByDefault = true,
+                            stepDetailLevel = StepDetailLevel.DETAILED,
+                        )
+                    }
                 }
             }
         }
