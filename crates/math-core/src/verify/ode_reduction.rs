@@ -58,6 +58,9 @@ pub(super) fn reduction(
         return None;
     }
     super::super::domain_check::check_domain(ctx.active_domain, &before, &after).ok()?;
+    if conditions.is_empty() && ode_verify::quotient::separated(ctx, &after, y, x) {
+        return Some(true);
+    }
     let (a, b) = coefficients(&residual(&before)?, y, x)?;
     let expanded = expand_formal_derivs(&residual(&after)?, y, x)?;
     let (c, d) = coefficients(&expanded, y, x)?;

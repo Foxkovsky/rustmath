@@ -256,6 +256,9 @@ pub(super) fn regular(p: &OdeProblem) -> Option<KernelOutcome> {
     }
     let (x, y) = (&p.independent, &p.dependent);
     let (a, b) = ode::derivative_form(&p.equation, y, x, 1)?;
+    if let Some(out) = quotient::solve(p) {
+        return Some(out);
+    }
     if let Some((r, roots)) = cubic::reduce(p, &a, &b) {
         let regular = r.argument.clone();
         let mut out = trace(p, r, a, None)?;
@@ -289,6 +292,8 @@ pub(super) fn regular(p: &OdeProblem) -> Option<KernelOutcome> {
 }
 #[path = "ode_cubic.rs"]
 mod cubic;
+#[path = "ode_quotient.rs"]
+mod quotient;
 
 pub(super) fn exponential(prob: &OdeProblem) -> Option<KernelOutcome> {
     if prob.equation.node_count() > 128

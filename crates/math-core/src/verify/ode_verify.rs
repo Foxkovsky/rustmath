@@ -16,6 +16,8 @@ type Check = Result<Confidence, VerifyFailure>;
 pub(super) mod cubic;
 #[path = "ode_potential.rs"]
 mod potential;
+#[path = "ode_quotient.rs"]
+pub(super) mod quotient;
 
 /// Entry point for the `OdeCheck { form }` obligation.
 pub(super) fn check_ode(ctx: &VerificationContext<'_>, step: &Step, form: OdeForm) -> Check {
@@ -60,7 +62,9 @@ fn ode(ctx: &VerificationContext<'_>, step: &Step, form: OdeForm) -> Check {
         }
         OdeForm::Implicit => {
             potential::check(&equation, solution, step)?;
-            check_implicit(&equation, solution, &dependent, &independent)?;
+            if !quotient::primitive(ctx, solution) {
+                check_implicit(&equation, solution, &dependent, &independent)?;
+            }
             if !conditions.is_empty()
                 && super::ode_step::reduction::implicit_ivp(&equation, solution, &conditions)
                     != Some(true)
@@ -69,7 +73,7 @@ fn ode(ctx: &VerificationContext<'_>, step: &Step, form: OdeForm) -> Check {
             }
         }
     }
-    check_singular(&equation, solution, &dependent, &independent)?;
+    check_singular(ctx, &equation, solution, &dependent, &independent)?;
     check_completeness(&equation, solution, &dependent, &independent)?;
     if !super::chain_equiv::chain_equiv(&step.after, &solution.relation) {
         return Err(VerifyFailure::OdeMismatch);
@@ -355,6 +359,7 @@ fn check_implicit(
 }
 
 fn check_singular(
+    ctx: &VerificationContext<'_>,
     equation: &Expr,
     solution: &OdeSolution,
     dependent: &SymbolId,
@@ -371,6 +376,10 @@ fn check_singular(
         let values = [singular.clone(), first, second];
         let residual = substitute_ode(&relation_residual(equation), dependent, &values[..])
             .ok_or(VerifyFailure::OdeMismatch)?;
+        if quotient::primitive(ctx, solution) && quotient::stationary(equation, dependent, singular)
+        {
+            continue;
+        }
         if !trig_equiv::equivalent(&residual, &Expr::int(0))
             && !cubic::same(&residual, &Expr::int(0))
         {

@@ -4,6 +4,23 @@ use math_core::ast::{Answer, Completeness, Expr, Opts};
 use math_core::{parse_protocol, solve, to_expr_for_solve, verify};
 
 #[test]
+fn square_root_quotient_preserves_both_sign_components() -> Result<(), &'static str> {
+    let e = to_expr_for_solve(
+        &parse_protocol("{derivation_prime({y})=root2({frac({1-y^2},{1-x^2})})}").unwrap(),
+    )
+    .unwrap();
+    let mut s = solve(&e, &Opts::new()).unwrap();
+    assert!(verify(&s).passed());
+    let Answer::Ode(ode) = &mut s.answer else {
+        return Err("not an ODE");
+    };
+    assert_eq!(ode.singular_solutions, [Expr::int(-1), Expr::int(1)]);
+    assert_eq!(ode.completeness, Completeness::SoundOnly);
+    ode.singular_solutions.pop();
+    assert!(!verify(&s).passed());
+    Ok(())
+}
+#[test]
 fn cubic_substitutions_keep_exceptional_graphs() -> Result<(), &'static str> {
     for text in [
         "{derivation_prime({y})=frac({4x^6-y^6},{3x^4*y^2})}",
