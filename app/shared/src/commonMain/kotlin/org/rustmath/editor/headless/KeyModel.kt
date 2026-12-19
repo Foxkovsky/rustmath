@@ -40,7 +40,7 @@ enum class KeyId {
     DERIV, NTH_DERIV, PRIME, DOUBLE_PRIME,
     LIMIT, LIMIT_LEFT, LIMIT_RIGHT,
     INTEGRAL, INTEGRAL_DEF, SIGMA, TAYLOR,
-    MATRIX_2X2, DET, LU, SUBSCRIPT,
+    MATRIX_2X2, DET, LU, DOT_PRODUCT, CROSS_PRODUCT, SUBSCRIPT,
 
     SHIFT, LEFT, RIGHT, UP, DOWN, NEXT_SLOT,
     BACKSPACE, DELETE_FORWARD, CLEAR_ALL,
@@ -185,6 +185,8 @@ internal object KeyCommands {
         KeyId.MATRIX_2X2 -> EditorCommand.InsertMatrix2x2
         KeyId.DET -> EditorCommand.InsertFunction("det", 1)
         KeyId.LU -> EditorCommand.InsertFunction("lu", 1)
+        KeyId.DOT_PRODUCT -> EditorCommand.InsertFunction("dot", 2)
+        KeyId.CROSS_PRODUCT -> EditorCommand.InsertFunction("cross", 2)
         KeyId.SUBSCRIPT -> EditorCommand.InsertSubscript
         else -> navCommandFor(keyId)
     }

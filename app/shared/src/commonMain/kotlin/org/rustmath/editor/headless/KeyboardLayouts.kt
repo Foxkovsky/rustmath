@@ -219,7 +219,11 @@ object MathKeyboardLayouts {
                         KeyId.MATRIX_2X2,
                         "[□]",
                         KeyVariant("det", KeyId.DET),
-                        listOf(KeyVariant("det", KeyId.DET), KeyVariant("LU", KeyId.LU)),
+                        listOf(
+                            KeyVariant("det", KeyId.DET), KeyVariant("LU", KeyId.LU),
+                            KeyVariant("a·b", KeyId.DOT_PRODUCT, contentDescription = if (ru) "Скалярное произведение" else "Dot product"),
+                            KeyVariant("a×b", KeyId.CROSS_PRODUCT, contentDescription = if (ru) "Векторное произведение" else "Cross product"),
+                        ),
                         contentDescription = "Matrix",
                     ),
                     KeySpec(KeyId.ADD, "+", style = KeyStyle.OPERATOR, contentDescription = "Plus"),

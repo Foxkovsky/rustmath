@@ -3,6 +3,7 @@ package org.rustmath.editor
 import kotlinx.serialization.json.jsonObject
 import org.rustmath.bridge.NativeSolverClient
 import org.rustmath.editor.headless.HeadlessEditorSession
+import org.rustmath.editor.headless.StrictKeyboardSession
 import org.rustmath.editor.io.ProtocolSerializer
 import org.rustmath.editor.io.TextToAstParser
 import org.rustmath.editor.model.InputValidation
@@ -15,6 +16,19 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class ProblemIdentityTest {
+    @Test
+    fun vectorProductsHaveDistinctKeyboardTemplates() {
+        val vector = "TAB:FUNCTIONS TAP:MATRIX_2X2 CTRL:REM_ROW TAP:DIGIT_1 CTRL:RIGHT TAP:DIGIT_2 CTRL:ADD_COL TAP:DIGIT_3 CTRL:RIGHT"
+        val matrix = "mat({mat_row({1},{2},{3})})"
+        for ((index, name) in listOf(2 to "dot", 3 to "cross")) {
+            val result = StrictKeyboardSession().executeSequence(
+                "TAB:FUNCTIONS LP:MATRIX_2X2:$index $vector FLICK:DECIMAL $vector TAP:RPAREN",
+            )
+            assertTrue(result.ok, result.error)
+            assertEquals("{$name({$matrix},{$matrix})}", result.protocol)
+        }
+    }
+
     private fun tree(row: RowNode) = requireNotNull((ProtocolSerializer.validate(row) as InputValidation.Ready).ast)
 
     @Test
