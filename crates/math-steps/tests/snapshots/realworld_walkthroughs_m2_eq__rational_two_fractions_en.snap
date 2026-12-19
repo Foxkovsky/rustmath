@@ -9,7 +9,7 @@ domain: ℝ; x - 1 != 0; x^2 - 1 != 0; x + 1 != 0
 status: Symbolically proved
 step 0 [Conclusion]: Collect the domain restrictions | 1/(x + 1) + 1/(x - 1) = 4/(x^2 - 1) -> 1/(x + 1) + 1/(x - 1) = 4/(x^2 - 1)
   text: Collect the domain restrictions
-  summary: Neq(x,1), Neq(x,Neg(1)), Neq(x,Neg(1)), Neq(x,1)
+  summary: Neq(x,1), Neq(x,Neg(1))
   guard: Neq(x+Neg(1),0) [Neq(x,1)]
   guard: Neq(x+1,0) [Neq(x,Neg(1))]
   guard: Neq(x^2+Neg(1),0) [Neq(x,Neg(1)), Neq(x,1)]

@@ -2376,7 +2376,7 @@
     "arity": 0,
     "templates": {
       "default": "Apply the quadratic formula for two real roots",
-      "ru": "Применим формулу корней для двух действительных корней"
+      "ru": "Найдём оба корня по формуле"
     }
   },
   "quad_identify_coeffs": {

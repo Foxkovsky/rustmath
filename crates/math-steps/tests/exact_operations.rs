@@ -1,8 +1,76 @@
 //! Operation-specific explanations for closed arithmetic and table values.
 mod common;
 
-use common::{render, walkthrough};
-use math_steps::Locale;
+use common::{render, spans, walkthrough};
+use math_steps::{Locale, TheoryCatalog};
+
+#[test]
+fn completed_square_card_keeps_the_guard_and_both_roots() -> Result<(), &'static str> {
+    let card = TheoryCatalog::builtin()
+        .get("quad_complete_square_solve")
+        .ok_or("missing square rule")?;
+    for locale in [Locale::Ru, Locale::En, Locale::Ar, Locale::Zh] {
+        let rule = spans(&card.formula_spans(locale));
+        assert!(
+            rule.contains("Ge(q,0)") && rule.contains("+-sqrt(q)"),
+            "{rule}"
+        );
+        let example = spans(&card.example_after_spans(locale));
+        assert_eq!(example, "Neg(5), Neg(1)");
+    }
+    Ok(())
+}
+
+#[test]
+fn radical_and_factor_rules_state_their_hypotheses() -> Result<(), &'static str> {
+    let catalog = TheoryCatalog::builtin();
+    for locale in [Locale::Ru, Locale::En, Locale::De] {
+        let radical = catalog.get("radical_denest").ok_or("missing radical")?;
+        let rule = spans(&radical.formula_spans(locale));
+        assert!(
+            rule.contains("Ge(x,0)") && rule.contains("Ge(y,0)"),
+            "{rule}"
+        );
+        assert!(
+            rule.contains("sqrt(x*y)") && rule.contains("sqrt(x)+sqrt(y)"),
+            "{rule}"
+        );
+        let factor = catalog
+            .get("poly_factor_rational_roots")
+            .ok_or("missing factor")?;
+        let rule = spans(&factor.formula_spans(locale));
+        assert!(
+            rule.contains("Eq(P(r),0)") && rule.contains("Q(x)"),
+            "{rule}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn division_example_does_not_repeat_the_simplified_result() -> Result<(), &'static str> {
+    for (id, expected) in [
+        ("kernel_divide_leading_coeff", "Eq(x,12/4) = 3"),
+        ("divide_leading_coeff", "Eq(x,12/3) = 4"),
+    ] {
+        let card = TheoryCatalog::builtin().get(id).ok_or("missing division")?;
+        assert_eq!(spans(&card.example_after_spans(Locale::Ru)), expected);
+    }
+    Ok(())
+}
+
+#[test]
+fn repeated_denominator_exclusions_appear_once_in_the_summary() {
+    let card = render("{1/(x-2)+1/(x+2)=4/(x^2-4)}", Locale::Es);
+    let summary = spans(&card.steps[0].summary_spans);
+    assert_eq!(summary.matches("Neq(x,").count(), 2, "{summary}");
+    assert!(summary.contains("Neq(x,2)") && summary.contains("Neq(x,Neg(2))"));
+    let text = walkthrough(&card);
+    assert!(
+        text.contains("x^2+Neg(4)") && text.contains("Neq(x,Neg(2))"),
+        "{text}"
+    );
+}
 
 #[test]
 fn literal_square_uses_square_theory_and_keeps_both_real_signs() {

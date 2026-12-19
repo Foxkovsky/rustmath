@@ -184,7 +184,7 @@ fn join(nodes: &[DisplayNode], separator: &str) -> String {
         .join(separator)
 }
 
-fn spans(spans: &[TextSpan]) -> String {
+pub fn spans(spans: &[TextSpan]) -> String {
     spans
         .iter()
         .map(|span| match span {

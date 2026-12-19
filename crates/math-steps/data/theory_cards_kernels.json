@@ -2176,13 +2176,29 @@
     "example_after_spans_en": [
       {
         "k": "math",
-        "proto": "{x=frac({12},{4})=3}"
+        "proto": "{x=12*frac({1},{4})}"
+      },
+      {
+        "k": "text",
+        "text": " = "
+      },
+      {
+        "k": "math",
+        "proto": "{3}"
       }
     ],
     "example_after_spans_ru": [
       {
         "k": "math",
-        "proto": "{x=frac({12},{4})=3}"
+        "proto": "{x=12*frac({1},{4})}"
+      },
+      {
+        "k": "text",
+        "text": " = "
+      },
+      {
+        "k": "math",
+        "proto": "{3}"
       }
     ],
     "formula": "a*x = b => x = b/a (a != 0)",

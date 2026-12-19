@@ -311,8 +311,8 @@
       }
     ],
     "text": {
-      "en": "A mixed number adds its whole part to a proper fraction. Rewriting it as one improper fraction puts the whole part over the same denominator, which lets the following arithmetic work on numerators alone.",
-      "ru": "Смешанное число складывает целую часть с правильной дробью. Перевод в одну неправильную дробь приводит целую часть к тому же знаменателю, после чего дальнейшие действия выполняются только с числителями."
+      "en": "A mixed number is the sum of a whole number and a proper fraction. Multiply the whole number by the denominator, add the numerator and keep the denominator.",
+      "ru": "Смешанное число — это сумма целой части и правильной дроби. Умножим целую часть на знаменатель, прибавим числитель и сохраним знаменатель."
     }
   },
   "arith_mod_eval": {
@@ -974,7 +974,7 @@
     "example_after_spans_en": [
       {
         "k": "math",
-        "proto": "{x=12*3^(-1)}"
+        "proto": "{x=12*frac({1},{3})}"
       },
       {
         "k": "text",
@@ -988,7 +988,7 @@
     "example_after_spans_ru": [
       {
         "k": "math",
-        "proto": "{x=12*3^(-1)}"
+        "proto": "{x=12*frac({1},{3})}"
       },
       {
         "k": "text",
@@ -3399,22 +3399,38 @@
       "after": "{(x-2)*(x-3)}",
       "before": "{x^2-5*x+6}"
     },
-    "formula": "P(x) = a*(x - r1)*...*(x - rn) for rational roots ri",
+    "formula": "P(r) = 0 implies P(x) = (x - r) Q(x)",
     "formula_spans_en": [
       {
         "k": "math",
-        "proto": "{function({P},{x})=a*(x-r)*(x-s)}"
+        "proto": "{function({P},{r})=0}"
+      },
+      {
+        "k": "text",
+        "text": " ⇒ "
+      },
+      {
+        "k": "math",
+        "proto": "{function({P},{x})=(x-r)*function({Q},{x})}"
       }
     ],
     "formula_spans_ru": [
       {
         "k": "math",
-        "proto": "{function({P},{x})=a*(x-r)*(x-s)}"
+        "proto": "{function({P},{r})=0}"
+      },
+      {
+        "k": "text",
+        "text": " ⇒ "
+      },
+      {
+        "k": "math",
+        "proto": "{function({P},{x})=(x-r)*function({Q},{x})}"
       }
     ],
     "text": {
       "en": "The rational-root theorem locates candidate linear factors, and each confirmed root removes one factor. Repeat until the remaining quotient has no rational root.",
-      "ru": "Теорема о рациональных корнях указывает кандидатов в линейные множители, и каждый подтверждённый корень убирает один множитель. Процесс повторяют, пока у остатка не останется рациональных корней."
+      "ru": "Теорема о рациональных корнях даёт список возможных корней. Если при подстановке получаем ноль, выделяем соответствующий линейный множитель и повторяем поиск для частного."
     }
   },
   "poly_higher_factor_roots": {
@@ -3582,7 +3598,7 @@
   },
   "quad_complete_square_solve": {
     "example": {
-      "after": "{x=-5}",
+      "after": null,
       "before": "{x^2+6x+5=0}"
     },
     "formula": "(x + p)^2 = q with q >= 0 gives x = -p +/- sqrt(q)",
@@ -3593,11 +3609,19 @@
       },
       {
         "k": "text",
-        "text": " so "
+        "text": ", "
       },
       {
         "k": "math",
-        "proto": "{x=-p+root2({q})}"
+        "proto": "{gte({q},{0})}"
+      },
+      {
+        "k": "text",
+        "text": " ⇒ "
+      },
+      {
+        "k": "math",
+        "proto": "{x=add_sub({-p},{root2({q})})}"
       }
     ],
     "formula_spans_ru": [
@@ -3607,11 +3631,19 @@
       },
       {
         "k": "text",
-        "text": " поэтому "
+        "text": ", "
       },
       {
         "k": "math",
-        "proto": "{x=-p+root2({q})}"
+        "proto": "{gte({q},{0})}"
+      },
+      {
+        "k": "text",
+        "text": " ⇒ "
+      },
+      {
+        "k": "math",
+        "proto": "{x=add_sub({-p},{root2({q})})}"
       }
     ],
     "text": {
@@ -4182,22 +4214,54 @@
       "after": "{root2({2})+1}",
       "before": "{root2({3+2*root2({2})})}"
     },
-    "formula": "sqrt(a + b*sqrt(c)) = sqrt(x) + sqrt(y) when x + y = a and 2*sqrt(x*y) = b*sqrt(c)",
+    "formula": "sqrt(x + y + 2*sqrt(x*y)) = sqrt(x) + sqrt(y) for x >= 0 and y >= 0",
     "formula_spans_en": [
       {
         "k": "math",
-        "proto": "{root2({a+b*root2({c})})=root2({x})+root2({y})}"
+        "proto": "{root2({x+y+2*root2({x*y})})=root2({x})+root2({y})}"
+      },
+      {
+        "k": "text",
+        "text": ", "
+      },
+      {
+        "k": "math",
+        "proto": "{gte({x},{0})}"
+      },
+      {
+        "k": "text",
+        "text": ", "
+      },
+      {
+        "k": "math",
+        "proto": "{gte({y},{0})}"
       }
     ],
     "formula_spans_ru": [
       {
         "k": "math",
-        "proto": "{root2({a+b*root2({c})})=root2({x})+root2({y})}"
+        "proto": "{root2({x+y+2*root2({x*y})})=root2({x})+root2({y})}"
+      },
+      {
+        "k": "text",
+        "text": ", "
+      },
+      {
+        "k": "math",
+        "proto": "{gte({x},{0})}"
+      },
+      {
+        "k": "text",
+        "text": ", "
+      },
+      {
+        "k": "math",
+        "proto": "{gte({y},{0})}"
       }
     ],
     "text": {
-      "en": "A nested radical can collapse when the radicand is itself a perfect square of a smaller surd. The discriminant decides whether the two outer roots have a rational difference, and the positive branch keeps the principal root.",
-      "ru": "Вложенный радикал может исчезнуть, если подкоренное выражение само является полным квадратом меньшего сурда. Дискриминант показывает, рациональна ли разность двух внешних корней, а положительная ветвь сохраняет главный корень."
+      "en": "Look for the square of a sum or difference under the radical. Match the sum of the squares and twice the product. The principal square root is always nonnegative.",
+      "ru": "Поищем под корнем квадрат суммы или разности. Сравним сумму квадратов и удвоенное произведение. При извлечении корня берём неотрицательное значение."
     }
   },
   "radical_eq_isolate_square": {

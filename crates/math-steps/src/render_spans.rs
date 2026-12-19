@@ -412,10 +412,14 @@ fn constraint_rel(constraint: &Constraint) -> Option<Expr> {
 }
 
 fn append_condition(spans: &mut Vec<TextSpan>, condition: &Expr) {
+    let span = TextSpan::math(expr_to_display(condition));
+    if spans.contains(&span) {
+        return;
+    }
     if !spans.is_empty() {
         spans.push(TextSpan::text(", "));
     }
-    spans.push(TextSpan::math(expr_to_display(condition)));
+    spans.push(span);
 }
 
 fn root_check_summary(checks: &[RootCheckItem]) -> Vec<TextSpan> {
