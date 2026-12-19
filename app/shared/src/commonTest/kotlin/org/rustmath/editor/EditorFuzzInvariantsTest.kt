@@ -25,7 +25,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 class EditorFuzzInvariantsTest {
-    private val commandPool: List<EditorCommand> = listOf(
+    internal val commandPool: List<EditorCommand> = listOf(
         EditorCommand.InsertDigit('1'),
         EditorCommand.InsertDigit('2'),
         EditorCommand.InsertDigit('3'),

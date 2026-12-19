@@ -55,6 +55,32 @@ The response carries `input_kind` for the live label and `problem_display` from
 the verified `Solution.problem`. Steps render that tree with the active method's
 domain. Returning to the editor retains the original editable `RowNode`.
 
+## Editor and UI transitions (v3.8)
+
+`InteractionState.reduce(event)` delegates editing, paste, cursor movement and
+undo/redo to `MathEditorEngine.reduce`. A scheduled request supplies the identity
+for subsequent solver results. A result for a different request cannot replace
+the current solution; a preview cannot downgrade a full answer. Method selection
+is bounded by the displayed alternatives. A single panel belongs to the current
+screen, and dismissing another panel has no effect. Scheduling, persistence,
+native calls and animation clocks stay outside the reducer.
+
+Run from `app/`:
+
+```sh
+./gradlew :shared:interactionReplay
+./gradlew :shared:interactionReplay --args='1 101010'
+```
+
+The default range is 2,000,000 sessions starting at seed zero. Arguments are
+`count start`. Each trace starts with an empty editor and records the actual
+events, including synthetic external solver responses. Replay uses that trace
+without calling the solver. Checks cover cursor and selection bounds, active
+slots, history restoration, method and sheet state, snapshot JSON round-trips,
+structured input equality and deterministic final state. Failures report the
+seed and a reduced trace obtained by deleting chunks down to individual events.
+The normal desktop suite runs the first 1,000 seeds.
+
 ## Crate Boundaries (Enforced by `tools/ci/check_modularity.sh`)
 
 | Crate | Responsibility | Strictly Forbidden |

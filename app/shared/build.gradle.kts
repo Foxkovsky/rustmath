@@ -125,6 +125,16 @@ tasks.named("check") {
     dependsOn("checkKotlinModularity")
 }
 
+tasks.register<JavaExec>("interactionReplay") {
+    group = "verification"
+    description = "Replay two million seeded editor/UI sequences or a range specified by --args='count start'."
+    val tests = kotlin.targets.getByName("desktop").compilations.getByName("test")
+    dependsOn("desktopTestClasses")
+    classpath(tests.output.allOutputs, tests.runtimeDependencyFiles)
+    mainClass.set("org.rustmath.state.InteractionReplayTestKt")
+    maxHeapSize = "2g"
+}
+
 tasks.register("exportAuditClasspath") {
     group = "verification"
     description = "Writes the desktop test runtime classpath for standalone headless verification."

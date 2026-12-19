@@ -200,7 +200,8 @@ The [bilingual audit plan](docs/ROADMAP-v4.md) defines the scenario banks, scori
 - Fail closed and surface clear disambiguation hints on ambiguous pasted syntax.
 - For each shared fixture, compare keyboard, LaTeX, and structured input against an independently specified expression and domain. Check the rendered header for grouping, signs, and exclusions, including cases where distinct inputs could look identical.
 
-### `v3.8.0` — Explicit Editor & UI Finite State Machine
+### `v3.8.0` — Explicit Editor & UI Finite State Machine (Completed)
+- [Interaction replay](docs/ARCHITECTURE.md#editor-and-ui-transitions-v38): `:shared:interactionReplay` passed seeds `0..1999999` including recorded solver responses and snapshot round-trips.
 - Model the 2D formula editor, cursor movement, paste pipeline, Smart Undo/Redo, method switching, and sheet transitions as an explicit deterministic state machine `(State, Event) -> State'`.
 - Run at least two million seeded action sequences checking cursor validity, AST well-formedness, lossless round-trips, and panic-freedom. Replay from initial state and recorded events, including external responses; shrink failures to the shortest reproducer found.
 
