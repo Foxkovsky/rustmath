@@ -98,6 +98,41 @@ fn derivative_step_carries_verified_deriv_line() {
 }
 
 #[test]
+fn log_analysis_takes_the_limit_only_from_inside_its_domain() {
+    let var = SymbolId::new("x");
+    for (input, pole, valid, forbidden) in [
+        ("{ln({x+2})}", -2, LimitDir::Right, LimitDir::Left),
+        ("{ln({6-2*x})}", 3, LimitDir::Left, LimitDir::Right),
+    ] {
+        let solution = solved(input, &analysis_opts());
+        let lines = calculations(step_by_rule(&solution, "func_analyze_properties"));
+        let formula = |dir| Expr::limit(expression(input), Some(var.clone()), Expr::int(pole), dir);
+        assert_eq!(lines.len(), 1);
+        assert_eq!(lines[0].formula, Some(formula(valid)));
+        assert_eq!(lines[0].chain, [Expr::neg_infinity()]);
+        for dir in [forbidden, LimitDir::Both, valid] {
+            let mut forged = solution.clone();
+            let Some(StepDetail::Calculations(rows)) = &mut forged.steps.last_mut().unwrap().detail
+            else {
+                panic!("missing logarithmic limit");
+            };
+            rows[0].formula = Some(formula(dir));
+            if dir == valid {
+                rows[0].chain = vec![Expr::infinity()];
+            }
+            assert!(!verify(&forged).passed(), "{input}: {dir:?}");
+        }
+        let mut missing = solution;
+        missing.steps.last_mut().unwrap().detail = None;
+        let Answer::FunctionAnalysis(a) = &mut missing.answer else {
+            panic!("missing analysis");
+        };
+        a.asymptotes.clear();
+        assert!(!verify(&missing).passed(), "missing pole: {input}");
+    }
+}
+
+#[test]
 fn rational_analysis_explains_both_sides_of_the_pole_and_both_tails() {
     let input = "{frac({x+1},{x-2})}";
     let solution = solved(input, &analysis_opts());

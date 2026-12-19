@@ -1,8 +1,8 @@
 //! Textbook step assembly for function analysis: intercepts, derivatives, summary.
 
 use crate::ast::{
-    Answer, CalcKind, CalcLine, Confidence, Expr, FunctionAnalysis, LimitDir, Obligation, RelOp,
-    StepDetail, StepKind, SymbolId,
+    Answer, CalcKind, CalcLine, Confidence, Expr, FuncKind, FunctionAnalysis, LimitDir, Obligation,
+    RelOp, StepDetail, StepKind, SymbolId,
 };
 
 use super::kernels::{KernelOutcome, KernelStep};
@@ -49,9 +49,38 @@ pub(super) fn build_outcome(
     assemble(steps, Some(Answer::FunctionAnalysis(result)))
 }
 
-// For a reduced linear fraction the denominator is monic, so the remainder
-// determines which side of the pole tends to positive infinity.
 fn asymptote_detail(function: &Expr, var: &SymbolId) -> Option<StepDetail> {
+    let limit = |body: &Expr, point, dir, value| CalcLine {
+        kind: CalcKind::Limit {
+            indeterminate: None,
+        },
+        lhs: None,
+        var: Some(var.clone()),
+        formula: Some(Expr::limit(body.clone(), Some(var.clone()), point, dir)),
+        chain: vec![value],
+        confidence: Confidence::Proved,
+    };
+    if let Expr::Func(FuncKind::Ln | FuncKind::Log10, args) = function
+        && let [arg] = args.as_slice()
+    {
+        let line = crate::poly::unipoly::UniPoly::from_expr(arg, var).ok()??;
+        if line.degree() != Some(1) {
+            return None;
+        }
+        let pole = super::functions::roots_from_poly(&line).ok()?.pop()?;
+        let dir = if line.coeff(1).is_positive() {
+            LimitDir::Right
+        } else {
+            LimitDir::Left
+        };
+        return Some(StepDetail::Calculations(vec![limit(
+            function,
+            pole,
+            dir,
+            Expr::neg_infinity(),
+        )]));
+    }
+    // The reduced denominator is monic, so the remainder determines the sign on the right.
     let form = crate::poly::rational::extract_rational(function, var).ok()??;
     if form.denom.degree() != Some(1) || form.numer.degree() != Some(1) {
         return None;
@@ -74,16 +103,6 @@ fn asymptote_detail(function: &Expr, var: &SymbolId) -> Option<StepDetail> {
         chain: vec![function.clone(), split.clone()],
         confidence: Confidence::Proved,
     };
-    let limit = |point, dir, value| CalcLine {
-        kind: CalcKind::Limit {
-            indeterminate: None,
-        },
-        lhs: None,
-        var: Some(var.clone()),
-        formula: Some(Expr::limit(split.clone(), Some(var.clone()), point, dir)),
-        chain: vec![value],
-        confidence: Confidence::Proved,
-    };
     let (left, right) = if remainder.coeff(0).is_positive() {
         (Expr::neg_infinity(), Expr::infinity())
     } else {
@@ -91,10 +110,15 @@ fn asymptote_detail(function: &Expr, var: &SymbolId) -> Option<StepDetail> {
     };
     Some(StepDetail::Calculations(vec![
         division,
-        limit(pole.clone(), LimitDir::Left, left),
-        limit(pole, LimitDir::Right, right),
-        limit(Expr::neg_infinity(), LimitDir::Both, horizontal.clone()),
-        limit(Expr::infinity(), LimitDir::Both, horizontal),
+        limit(&split, pole.clone(), LimitDir::Left, left),
+        limit(&split, pole, LimitDir::Right, right),
+        limit(
+            &split,
+            Expr::neg_infinity(),
+            LimitDir::Both,
+            horizontal.clone(),
+        ),
+        limit(&split, Expr::infinity(), LimitDir::Both, horizontal),
     ]))
 }
 

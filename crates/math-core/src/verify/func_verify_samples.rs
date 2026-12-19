@@ -10,13 +10,13 @@ use crate::num::Rat;
 use crate::num::fixed_eval;
 use crate::poly::unipoly::UniPoly;
 
-use super::func_verify_poles::{line_value, vertical_pole};
+use super::func_verify_poles::{affine_log_arg, line_value, vertical_pole};
 use super::m4_support::limit_confidence;
 use super::obligations::VerificationContext;
 use super::{numeric_eval, rational_eval, sturm};
 
 // Individual limits are checked in detail::calc. Bind their arguments,
-// directions and results to this function and its two advertised asymptotes.
+// directions and results to this function and its advertised asymptotes.
 pub(super) fn asymptote_detail(
     function: &Expr,
     analysis: &crate::ast::FunctionAnalysis,
@@ -26,13 +26,35 @@ pub(super) fn asymptote_detail(
     let StepDetail::Calculations(lines) = detail else {
         return None;
     };
+    let var = &analysis.var;
+    if let [limit] = lines.as_slice()
+        && affine_log_arg(function, var).is_some()
+        && let [pole] = analysis.asymptotes.as_slice()
+        && let Some(Expr::Limit {
+            body,
+            var: Some(x),
+            point,
+            ..
+        }) = &limit.formula
+    {
+        return (limit.kind
+            == CalcKind::Limit {
+                indeterminate: None,
+            }
+            && limit.lhs.is_none()
+            && limit.var.as_ref() == Some(var)
+            && x == var
+            && body.as_ref() == function
+            && point.as_ref() == &line_value(&pole.expr, var)?
+            && limit.chain == [Expr::neg_infinity()])
+        .then_some(());
+    }
     let [division, limits @ ..] = lines.as_slice() else {
         return None;
     };
     let [source, split] = division.chain.as_slice() else {
         return None;
     };
-    let var = &analysis.var;
     if source != function
         || division.kind != CalcKind::ExprChain
         || division.formula.is_some()
@@ -85,6 +107,11 @@ pub(super) fn check_asymptotes(
     var: &SymbolId,
     asymptotes: &[Asymptote],
 ) -> Result<(), VerifyFailure> {
+    if affine_log_arg(function, var).is_some()
+        && !matches!(asymptotes, [line] if line.kind == AsymptoteKind::Vertical)
+    {
+        return Err(VerifyFailure::FunctionAnalysisMismatch);
+    }
     if let Some((n, d)) = rational_eval::univariate_fraction(function, &Expr::int(0), var)
         && !n.is_zero()
         && d.degree() > Some(0)

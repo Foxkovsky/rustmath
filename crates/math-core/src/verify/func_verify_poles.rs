@@ -208,8 +208,33 @@ pub(super) fn bounded_tails_complete(
     Some(poles.len() == count && horizontal)
 }
 
-/// At a simple real pole the sign on the right is the sign of N(a)/D′(a).
+pub(super) fn affine_log_arg<'a>(body: &'a Expr, var: &SymbolId) -> Option<&'a Expr> {
+    let Expr::Func(FuncKind::Ln | FuncKind::Log10, args) = body else {
+        return None;
+    };
+    let [arg] = args.as_slice() else {
+        return None;
+    };
+    let (n, d) = rational_eval::univariate_fraction(arg, &Expr::int(0), var)?;
+    (n.degree() == Some(1) && d.degree() == Some(0)).then_some(arg)
+}
+
 pub(super) fn signed_pole(parts: &super::calc_support::LimitParts, claim: &Expr) -> Option<bool> {
+    use crate::ast::LimitDir;
+    if let Some(arg) = affine_log_arg(&parts.body, &parts.var) {
+        return Some(
+            claim.is_neg_infinity()
+                && parts.dir != LimitDir::Both
+                && valid_log_pole(
+                    arg,
+                    None,
+                    &parts.var,
+                    &parts.point,
+                    parts.dir == LimitDir::Right,
+                ),
+        );
+    }
+    // At a simple rational pole the sign on the right is the sign of N(a)/D′(a).
     let (n, d) = rational_eval::univariate_fraction(&parts.body, &Expr::int(0), &parts.var)?;
     let a = super::exact_eval::constant_rational(&parts.point)?;
     let numerator = n.eval_rat(&a).ok()?;
