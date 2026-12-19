@@ -1,0 +1,93 @@
+//! Compact distance bounds and the separate change of sign inside a modulus.
+use crate::{StepCard, TextSpan};
+use math_core::display_ast::expr_to_display;
+use math_core::{Expr, FuncKind, RelOp, Step, StepDetail, SymbolId};
+
+pub(super) fn absolute(step: &Step) -> Option<(RelOp, &Expr, &Expr, &SymbolId, &Expr)> {
+    let StepDetail::Calculations(lines) = step.detail.as_ref()? else {
+        return None;
+    };
+    let [_, center, _] = lines.as_slice() else {
+        return None;
+    };
+    let Expr::Rel(op, left, right) = &step.before else {
+        return None;
+    };
+    let (op, args, bound) = match (left.as_ref(), right.as_ref()) {
+        (Expr::Func(FuncKind::Abs, args), bound) => (*op, args, bound),
+        (bound, Expr::Func(FuncKind::Abs, args)) => {
+            let reversed = match op {
+                RelOp::Lt => RelOp::Gt,
+                RelOp::Le => RelOp::Ge,
+                RelOp::Gt => RelOp::Lt,
+                RelOp::Ge => RelOp::Le,
+                _ => return None,
+            };
+            (reversed, args, bound)
+        }
+        _ => return None,
+    };
+    Some((
+        op,
+        args.first()?,
+        bound,
+        center.var.as_ref()?,
+        center.chain.last()?,
+    ))
+}
+
+fn math(expr: Expr) -> TextSpan {
+    TextSpan::math(expr_to_display(&expr))
+}
+
+pub(super) fn focus(card: &mut StepCard, step: &Step, first: &Step) {
+    if card.rule_id == "ineq_test_intervals"
+        && first.rule.as_str() == "ineq_find_critical_points"
+        && let Some((_, _, _, var, _)) = absolute(first)
+        && let Expr::Rel(_, left, right) = &first.before
+    {
+        let f = Expr::func_call(SymbolId::new("f"), 0, vec![Expr::Symbol(var.clone())]);
+        let residual = Expr::add(vec![
+            *left.clone(),
+            Expr::mul(vec![Expr::int(-1), *right.clone()]),
+        ]);
+        card.title_spans.push(TextSpan::text(" · "));
+        card.title_spans
+            .push(math(Expr::rel(RelOp::Eq, f, residual)));
+    }
+    if card.rule_id != "ineq_find_critical_points" {
+        return;
+    }
+    let Some((op, inner, bound, var, center)) = absolute(step) else {
+        return;
+    };
+    let low = Expr::mul(vec![Expr::int(-1), bound.clone()]);
+    card.title_spans = match op {
+        RelOp::Lt | RelOp::Le => {
+            let first = Expr::rel(op, low, inner.clone());
+            vec![math(Expr::rel(op, first, bound.clone()))]
+        }
+        RelOp::Gt | RelOp::Ge => {
+            let left_op = if op == RelOp::Gt {
+                RelOp::Lt
+            } else {
+                RelOp::Le
+            };
+            vec![
+                math(Expr::rel(left_op, inner.clone(), low)),
+                TextSpan::text(" ∨ "),
+                math(Expr::rel(op, inner.clone(), bound.clone())),
+            ]
+        }
+        _ => return,
+    };
+    card.summary_spans = vec![
+        math(Expr::rel(RelOp::Eq, inner.clone(), Expr::int(0))),
+        TextSpan::text(" ⇔ "),
+        math(Expr::rel(
+            RelOp::Eq,
+            Expr::Symbol(var.clone()),
+            center.clone(),
+        )),
+    ];
+}

@@ -241,12 +241,53 @@ fn absolute_value_inequality_shows_boundaries_and_samples() {
     let critical = if_rule(&solution, "ineq_find_critical_points");
     let values: Vec<_> = calculation_lines(critical)
         .iter()
-        .map(|line| line.chain[0].to_string())
+        .map(|line| line.chain.last().unwrap().to_string())
         .collect();
     assert_eq!(values, vec!["-3", "-1/2", "2"]);
+    for (line, value) in calculation_lines(critical).iter().zip([-5, 0, 5]) {
+        let quotient = Expr::mul(vec![
+            Expr::add(vec![Expr::int(value), Expr::int(-1)]),
+            Expr::pow(Expr::int(2), Expr::int(-1)),
+        ]);
+        assert_eq!(line.chain[0], quotient);
+    }
     let tests = if_rule(&solution, "ineq_test_intervals");
     assert!(calculation_lines(tests).len() >= 2);
     assert_interval_sign_terminal(&solution);
+}
+
+#[test]
+fn linear_absolute_value_checks_the_breakpoint_and_sample_values_independently() {
+    for problem in ["{abs({2x+1})<=5}", "{5<abs({1-2x})}"] {
+        let solution = solved(problem);
+        for rule in ["ineq_find_critical_points", "ineq_test_intervals"] {
+            let mut corrupted = solution.clone();
+            let step = corrupted
+                .steps
+                .iter_mut()
+                .find(|s| s.rule.as_str() == rule)
+                .unwrap();
+            let Some(StepDetail::Calculations(lines)) = &mut step.detail else {
+                panic!("expected calculations for {rule}");
+            };
+            lines[1].chain = vec![Expr::int(42)];
+            assert!(!verify(&corrupted).passed(), "{problem}: {rule}");
+        }
+        let mut swapped = solution.clone();
+        let samples = swapped
+            .steps
+            .iter_mut()
+            .find(|s| s.rule.as_str() == "ineq_test_intervals")
+            .unwrap();
+        let Some(StepDetail::Calculations(lines)) = &mut samples.detail else {
+            panic!("missing samples")
+        };
+        lines.swap(1, 2);
+        assert!(
+            !verify(&swapped).passed(),
+            "each sample must lie in its own interval"
+        );
+    }
 }
 
 #[test]

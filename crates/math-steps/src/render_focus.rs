@@ -23,6 +23,7 @@ pub(crate) fn refine(cards: &mut [StepCard], steps: &[Step], locale: Locale) {
             card.text = derivative.to_string();
             card.title_spans = vec![TextSpan::math(expr_to_display(&derivative))];
         }
+        crate::render_inequality::focus(card, step, &steps[0]);
         if let Obligation::OdeStep {
             kind: OdeStepKind::Superposition { y_h, y_p },
             ..

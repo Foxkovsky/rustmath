@@ -15,6 +15,7 @@ mod render_arithmetic;
 mod render_caption;
 mod render_detail;
 mod render_focus;
+mod render_inequality;
 mod render_labels;
 mod render_m4;
 mod render_m4_spans;

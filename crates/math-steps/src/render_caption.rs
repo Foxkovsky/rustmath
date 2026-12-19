@@ -36,6 +36,9 @@ pub(super) fn keys<'a>(
     let input = steps.first().map(|s| &s.before);
     let rule = step.rule.as_str();
     let theory = match rule {
+        "ineq_find_critical_points" if crate::render_inequality::absolute(step).is_some() => {
+            "ineq_abs_split"
+        }
         "series_convergence_test" if geometric => "series_geometric_params",
         "powers_logs_abs" => "abs_nonnegative_arg",
         "kernel_trig_evaluate"

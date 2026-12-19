@@ -353,6 +353,13 @@ pub(crate) fn abs_solve(
     )?;
     let chart_points = super::m2_sign_chart::points_of(critical.iter().cloned());
     let result = finish(current, var, intervals, Vec::new())?;
-    let steps = super::ineq_steps::sign_chart_steps(current, var, problem, &critical);
+    let mut steps = super::ineq_steps::sign_chart_steps(current, var, problem, &critical);
+    if !second_is_abs
+        && first.degree() == Some(1)
+        && second.degree() == Some(0)
+        && let Some((Some("ineq_find_critical_points"), step)) = steps.first_mut()
+    {
+        super::ineq_steps_build::abs_boundaries(step, var, &first, &second.coeff(0));
+    }
     super::ineq_steps::attach_chart(result, problem, var, original_op, chart_points, &[], steps)
 }

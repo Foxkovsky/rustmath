@@ -7,13 +7,13 @@ method: Решим неравенство с модулем разбором с�
 answer: x ∈ (-3, 7)
 domain: ℝ
 status: Символически доказано
-step 0 [Conclusion]: Найдём критические точки неравенства | abs(2x - 4) < 10 -> abs(2x - 4) < 10
+step 0 [Conclusion]: Lt(Lt(Neg(10),2*x+Neg(4)),10) | abs(2x - 4) < 10 -> abs(2x - 4) < 10
   text: Найдём критические точки неравенства
-  summary: Eq(x_1,Neg(3)), Eq(x_2,2), Eq(x_3,7)
-  calc: x_1 = Neg(3)
-  calc: x_2 = 2
-  calc: x_3 = 7
-step 1 [Conclusion]: Проверим по одной точке в каждом промежутке | abs(2x - 4) < 10 -> abs(2x - 4) < 10
+  summary: Eq(2*x+Neg(4),0) ⇔ Eq(x,2)
+  calc: x_1 = 4+Neg(10)/2 = Neg(3)
+  calc: x_2 = 4+0/2 = 2
+  calc: x_3 = 10+4/2 = 7
+step 1 [Conclusion]: Проверим по одной точке в каждом промежутке · Eq(f(x),|2*x+Neg(4)|+Neg(10)) | abs(2x - 4) < 10 -> abs(2x - 4) < 10
   text: Проверим по одной точке в каждом промежутке
   summary: Eq(f(Neg(4)),2), Eq(f(Neg(1/2)),Neg(5)), Eq(f(9/2),Neg(5)), Eq(f(8),2)
   calc: f(Neg(4)) = 2

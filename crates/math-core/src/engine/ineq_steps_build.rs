@@ -75,6 +75,39 @@ fn critical_lines(current: &Expr, var: &SymbolId, critical: &[QuadSurd]) -> Opti
     (!lines.is_empty()).then_some(lines)
 }
 
+/// Solve ax+b = −c, 0, c in increasing x order, reversing the levels for a < 0.
+pub(super) fn abs_boundaries(
+    step: &mut KernelStep,
+    var: &SymbolId,
+    inner: &crate::poly::UniPoly,
+    bound: &Rat,
+) {
+    let Some(StepDetail::Calculations(lines)) = &mut step.detail else {
+        return;
+    };
+    if !bound.is_positive() || lines.len() != 3 {
+        return;
+    }
+    let (a, b) = (inner.coeff(1), inner.coeff(0));
+    let mut levels = [bound.neg_val(), Rat::zero(), bound.clone()];
+    if a.is_negative() {
+        levels.reverse();
+    }
+    for (line, level) in lines.iter_mut().zip(levels) {
+        let mut raw = rat_expr(&level);
+        if !b.is_zero() {
+            raw = Expr::add(vec![raw, rat_expr(&b.neg_val())]);
+        }
+        if a != Rat::one() {
+            raw = Expr::mul(vec![raw, Expr::pow(rat_expr(&a), Expr::int(-1))]);
+        }
+        line.var = Some(var.clone());
+        if line.chain.first() != Some(&raw) {
+            line.chain.insert(0, raw);
+        }
+    }
+}
+
 fn sample_points(critical: &[QuadSurd]) -> Vec<QuadSurd> {
     let Some(first) = critical.first() else {
         return vec![QuadSurd::from_rat(&Rat::zero())];

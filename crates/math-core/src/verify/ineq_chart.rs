@@ -239,6 +239,29 @@ pub(super) fn critical_lines(ctx: &VerificationContext<'_>, step: &Step) -> Opti
         return None;
     };
     let var = ctx.target_var?;
+    if let Some(points) = absolute_boundaries(ctx.original_problem, var) {
+        let valid = match step.rule.as_str() {
+            "ineq_find_critical_points" => {
+                lines.len() == 3
+                    && lines
+                        .iter()
+                        .zip(&points)
+                        .enumerate()
+                        .all(|(i, (line, point))| {
+                            line.var.as_ref() == Some(var)
+                                && line.lhs == Some(Expr::sym(&format!("{var}_{}", i + 1)))
+                                && line.kind == crate::ast::CalcKind::ExprChain
+                                && line.formula.is_none()
+                                && line.chain.last() == Some(&point.to_expr())
+                        })
+            }
+            "ineq_test_intervals" => {
+                absolute_samples(ctx.original_problem, var, &points, lines).is_some()
+            }
+            _ => false,
+        };
+        return (!valid).then_some(VerifyFailure::InvalidStepDetail("absolute_chart_mismatch"));
+    }
     let (_, c) = coordinates(ctx.original_problem, var)?;
     let valid = critical(&c).is_some_and(|roots| {
         step.rule.as_str() == "ineq_find_critical_points"
@@ -253,6 +276,66 @@ pub(super) fn critical_lines(ctx: &VerificationContext<'_>, step: &Step) -> Opti
     (!valid).then_some(VerifyFailure::InvalidStepDetail(
         "sign_chart_partition_mismatch",
     ))
+}
+
+fn absolute_boundaries(problem: &Expr, var: &SymbolId) -> Option<Vec<Q>> {
+    let (op, left, right) = scan::rel_parts(problem)?;
+    if op == RelOp::Eq {
+        return None;
+    }
+    let (args, bound) = match (left, right) {
+        (Expr::Func(crate::ast::FuncKind::Abs, args), c)
+        | (c, Expr::Func(crate::ast::FuncKind::Abs, args)) => (args, c),
+        _ => return None,
+    };
+    let [inner] = args.as_slice() else {
+        return None;
+    };
+    let p = P::from_expr(inner, var).ok()??;
+    let q = P::from_expr(bound, var).ok()??;
+    if p.degree() != Some(1) || q.degree() != Some(0) || !q.coeff(0).is_positive() {
+        return None;
+    }
+    let mut roots = scan::roots_of(&p)?;
+    roots.extend(scan::roots_of(&p.checked_add(&q).ok()?)?);
+    roots.extend(scan::roots_of(&p.checked_sub(&q).ok()?)?);
+    scan::sorted_critical(roots)
+}
+
+fn absolute_samples(
+    problem: &Expr,
+    var: &SymbolId,
+    points: &[Q],
+    lines: &[crate::ast::CalcLine],
+) -> Option<()> {
+    let (_, l, r) = scan::rel_parts(problem)?;
+    let residual = super::solution::difference_expr(l, r);
+    if lines.len() != points.len() + 1 {
+        return None;
+    }
+    for (i, line) in lines.iter().enumerate() {
+        let Expr::FuncCall {
+            name,
+            order: 0,
+            args,
+        } = line.lhs.as_ref()?
+        else {
+            return None;
+        };
+        let [arg] = args.as_slice() else { return None };
+        let sample = Q::try_from_expr(arg).ok()??;
+        if name.as_str() != "f"
+            || line.kind != crate::ast::CalcKind::ExprChain
+            || line.formula.is_some()
+            || (i > 0 && sample.cmp_real(&points[i - 1]).ok()? != Greater)
+            || (i < points.len() && sample.cmp_real(&points[i]).ok()? != Less)
+            || super::exact_eval::eval_at_point(&residual, var, &sample)?
+                != super::exact_eval::constant_expr_value(line.chain.last()?)?
+        {
+            return None;
+        }
+    }
+    Some(())
 }
 
 fn exponential_difference(
