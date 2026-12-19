@@ -265,7 +265,11 @@ pub(crate) fn sum_step(after: Expr, rule: &'static str) -> KernelStep {
 }
 
 /// Builds a derivative calculation line for function analysis.
-pub(crate) fn derivative_detail(function: &Expr, var: &SymbolId) -> Option<StepDetail> {
+pub(crate) fn derivative_detail(
+    function: &Expr,
+    var: &SymbolId,
+    result: &crate::ast::FunctionAnalysis,
+) -> Option<StepDetail> {
     let (first, _) = super::deriv_rules::differentiate(function, var).ok()?;
     let simplified = super::poly_extract::rational_rewrite(&first, var)
         .ok()
@@ -276,14 +280,80 @@ pub(crate) fn derivative_detail(function: &Expr, var: &SymbolId) -> Option<StepD
     if let Some(s) = simplified {
         chain.push(s);
     }
-    Some(StepDetail::Calculations(vec![CalcLine {
+    let mut lines = vec![CalcLine {
         kind: CalcKind::Deriv,
         lhs: None,
         var: Some(var.clone()),
         formula: Some(Expr::deriv(function.clone(), Some(var.clone()), 1)),
         chain,
         confidence: Confidence::Proved,
-    }]))
+    }];
+    if let Some(extra) = cubic_detail(function, var, result) {
+        lines.extend(extra);
+    }
+    Some(StepDetail::Calculations(lines))
+}
+
+fn cubic_detail(
+    function: &Expr,
+    var: &SymbolId,
+    result: &crate::ast::FunctionAnalysis,
+) -> Option<Vec<CalcLine>> {
+    use crate::ast::RelOp;
+    use crate::poly::unipoly::UniPoly;
+    let [left, right] = result.critical_points.as_slice() else {
+        return None;
+    };
+    let poly = UniPoly::from_expr(function, var).ok()??;
+    if poly.degree() != Some(3) || !poly.coeff(2).is_zero() || !poly.coeff(0).is_zero() {
+        return None;
+    }
+    let first = poly.derivative().ok()?;
+    let second = first.derivative().ok()?.to_expr(var);
+    let leading = first.coeff(2);
+    let offset = first.coeff(0).checked_div(&leading).ok()?;
+    let x = Expr::Symbol(var.clone());
+    let factor = Expr::add(vec![Expr::pow(x.clone(), Expr::int(2)), rat_expr(&offset)]);
+    let relation = |a, op, b| CalcLine {
+        kind: CalcKind::ExprChain,
+        lhs: None,
+        var: None,
+        formula: None,
+        chain: vec![Expr::rel(op, a, b)],
+        confidence: Confidence::Proved,
+    };
+    let eq = |a, b| relation(a, RelOp::Eq, b);
+    let neg = |v| Expr::mul(vec![Expr::int(-1), v]);
+    let curvature = |point| {
+        let value = substitute(&second, var, point);
+        let sign = match super::functions_extrema::sign_at(&second, var, point)? {
+            core::cmp::Ordering::Less => RelOp::Lt,
+            core::cmp::Ordering::Greater => RelOp::Gt,
+            core::cmp::Ordering::Equal => return None,
+        };
+        Some(relation(value, sign, Expr::int(0)))
+    };
+    Some(vec![
+        eq(
+            substitute(function, var, &neg(x.clone())),
+            neg(function.clone()),
+        ),
+        eq(Expr::mul(vec![rat_expr(&leading), factor]), Expr::int(0)),
+        eq(x.clone(), left.clone()),
+        eq(x.clone(), right.clone()),
+        CalcLine {
+            kind: CalcKind::Deriv,
+            lhs: None,
+            var: Some(var.clone()),
+            formula: Some(Expr::deriv(function.clone(), Some(var.clone()), 2)),
+            chain: vec![second.clone()],
+            confidence: Confidence::Proved,
+        },
+        curvature(left)?,
+        curvature(right)?,
+        eq(second, Expr::int(0)),
+        eq(x, Expr::int(0)),
+    ])
 }
 
 /// Completed-square form `A(x - h)^2 + C(y - k)^2 + F' = 0` for unrotated central conics.

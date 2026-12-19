@@ -40,7 +40,7 @@
     "complex_simplify_quotient": "Simplifier le numérateur et le dénominateur réel",
     "complex_substitute_i_sq": "Utiliser [[{imag({})^2=-1}]] et regrouper les termes semblables",
     "conic_classify_canonical": "Identifier la nature de la conique et relever ses paramètres géométriques",
-    "conic_complete_square": "Compléter le carré pour mettre l’équation sous forme réduite",
+    "conic_complete_square": "Regrouper tous les termes à gauche et compléter les carrés si nécessaire",
     "conic_invariants": "Calculer les invariants de la conique pour déterminer sa nature",
     "deriv_chain": "Appliquer la règle de dérivation des fonctions composées",
     "deriv_eval_terms": "Calculer les dérivées des fonctions composantes et les remplacer dans la formule",

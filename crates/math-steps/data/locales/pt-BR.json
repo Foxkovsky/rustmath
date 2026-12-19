@@ -40,7 +40,7 @@
     "complex_simplify_quotient": "Simplifique o numerador e o denominador real",
     "complex_substitute_i_sq": "Substitua [[{imag({})^2=-1}]] e reduza os termos semelhantes",
     "conic_classify_canonical": "Identifique o tipo de cônica e seus parâmetros geométricos",
-    "conic_complete_square": "Complete o quadrado para escrever a equação na forma reduzida",
+    "conic_complete_square": "Reúna todos os termos à esquerda e complete os quadrados se necessário",
     "conic_invariants": "Calcule os invariantes da cônica para classificar a curva",
     "deriv_chain": "Aplique a regra da cadeia",
     "deriv_eval_terms": "Calcule as derivadas das funções componentes e substitua os resultados",

@@ -282,8 +282,8 @@
   "conic_complete_square": {
     "arity": 0,
     "templates": {
-      "default": "Complete the square to rewrite the equation in standard form",
-      "ru": "Выделим полные квадраты для приведения уравнения к каноническому виду"
+      "default": "Collect all terms on the left and complete the square where needed",
+      "ru": "Соберём все члены слева и при необходимости выделим полные квадраты"
     }
   },
   "conic_invariants": {

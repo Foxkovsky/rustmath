@@ -78,6 +78,54 @@ fn conic_emits_three_distinct_rules() {
 }
 
 #[test]
+fn conic_parameter_arithmetic() {
+    let opts = Opts::new().with_analysis_mode(AnalysisMode::ConicSection);
+    for (input, name, value) in [
+        ("{x^2+y^2-4x+6y-3=0}", "r", 4),
+        ("{x^2+y^2+2x-8y-8=0}", "r", 5),
+        ("{frac({x^2},{9})+frac({y^2},{4})=1}", "c", 5),
+        ("{frac({x^2},{16})-frac({y^2},{9})=1}", "c", 25),
+        ("{y^2=8x}", "p", 2),
+    ] {
+        let solution = solved(&expression(input), &opts);
+        let rows = lines(solution.steps.last().unwrap());
+        let row = rows
+            .iter()
+            .find(|line| line.lhs == Some(Expr::Symbol(SymbolId::new(name))))
+            .unwrap();
+        assert!(row.chain.len() >= 2, "{input}");
+        let mut result = row.chain.last().unwrap().clone();
+        if name == "c" {
+            result = math_core::canon::canon(&Expr::pow(result, Expr::int(2))).unwrap();
+            assert!(
+                rows.iter()
+                    .any(|line| line.lhs == Some(Expr::Symbol(SymbolId::new("e"))))
+            );
+        }
+        assert_eq!(result, Expr::int(value), "{input}");
+    }
+}
+
+#[test]
+fn cubic_critical_arithmetic() {
+    let opts = Opts::new().with_analysis_mode(AnalysisMode::FunctionProperties);
+    let solution = solved(&expression("{x^3-3x}"), &opts);
+    let rows = lines(&solution.steps[1]);
+    assert!(
+        rows.iter()
+            .any(|line| line.chain.last() == Some(&expression("{6x}")))
+    );
+    for x in [-1, 1] {
+        assert!(rows.iter().any(|line| line.chain.last()
+            == Some(&Expr::rel(
+                math_core::RelOp::Eq,
+                Expr::Symbol(SymbolId::new("x")),
+                Expr::int(x)
+            ))));
+    }
+}
+
+#[test]
 fn binomial_derivation_is_chronological() {
     let problem = Expr::func(FuncKind::Choose, vec![Expr::int(10), Expr::int(4)]);
     let solution = solved(

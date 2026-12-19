@@ -27,7 +27,7 @@ pub(super) fn build_outcome(
             "func_domain_intercepts",
         ));
     }
-    if let Some(detail) = derivative_detail(function, var) {
+    if let Some(detail) = derivative_detail(function, var, &result) {
         steps.push(conclusion_step(
             problem.clone(),
             obligation,

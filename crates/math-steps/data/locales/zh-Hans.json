@@ -40,7 +40,7 @@
     "complex_simplify_quotient": "化简分子和实数分母",
     "complex_substitute_i_sq": "代入 [[{imag({})^2=-1}]] 并合并同类项",
     "conic_classify_canonical": "判断圆锥曲线的类型并读出几何参数",
-    "conic_complete_square": "用配方法将方程化为标准形式",
+    "conic_complete_square": "将所有项移到等式左边，必要时配方",
     "conic_invariants": "计算圆锥曲线的不变量，判断曲线类型",
     "deriv_chain": "应用链式法则",
     "deriv_eval_terms": "求各部分的导数并代入",

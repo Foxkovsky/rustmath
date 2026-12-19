@@ -12,7 +12,7 @@ use crate::card::{Locale, PropertyRow, PropertySection, TextSpan};
 use crate::render_detail::render_domain_spans;
 use crate::render_labels::Label;
 use crate::render_m4_spans::{
-    asymptote_spans, column_vector_display, extremum_spans, math_list_spans, point_spans,
+    asymptote_spans, center_span, column_vector_display, extremum_spans, math_list_spans,
     points_list_spans,
 };
 use crate::render_m4_text::{conic_kind_text, parity_text, series_test_text, verdict_text};
@@ -59,7 +59,11 @@ fn conic_sections(props: &ConicProperties, locale: Locale) -> Vec<PropertySectio
         row_expr(Label::CANONICAL, &eq, locale),
     ];
     if let Some((x, y)) = &props.center {
-        rows.push(row_spans(Label::TITLE_CENTER, point_spans(x, y), locale));
+        rows.push(row_spans(
+            Label::TITLE_CENTER,
+            vec![center_span(x, y)],
+            locale,
+        ));
     }
     if !props.foci.is_empty() {
         rows.push(row_spans(

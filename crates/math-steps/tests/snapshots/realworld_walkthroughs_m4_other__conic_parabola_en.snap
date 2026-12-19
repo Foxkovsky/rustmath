@@ -12,8 +12,10 @@ step 0 [Conclusion]: Compute the conic invariants to classify the curve | y^2 - 
   summary: Eq(I_2,0), Eq(Δ,Neg(1))
   calc: I_2 = 0
   calc: Δ = Neg(1)
-step 1 [Transform]: Complete the square to rewrite the equation in standard form | y^2 - 2x = 0 -> -2x + (y - 0)^2 = 0
-  text: Complete the square to rewrite the equation in standard form
+step 1 [Transform]: Collect all terms on the left and complete the square where needed | y^2 - 2x = 0 -> -2x + (y - 0)^2 = 0
+  text: Collect all terms on the left and complete the square where needed
 step 2 [Conclusion]: Identify the conic type and read its geometric parameters | -2x + (y - 0)^2 = 0 -> -2x + (y - 0)^2 = 0
   text: Identify the conic type and read its geometric parameters
   summary: parabola: Eq(Neg(2*x)+(y+Neg(0))^2,0); Eq(e,1)
+  calc: 4*p = 2
+  calc: p = 2/4 = 1/2
