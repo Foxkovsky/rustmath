@@ -29,6 +29,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.IntOffset
 import org.rustmath.editor.engine.EditorCommand
 import org.rustmath.state.ActiveScreen
+import org.rustmath.state.Panel
 import org.rustmath.state.RustMathController
 import org.rustmath.ui.glass.LocalGlassTier
 import org.rustmath.ui.glass.modalBackdropLayer
@@ -59,13 +60,11 @@ fun RustMathApp(
     val clipboard = LocalClipboardManager.current
     val focusRequester = remember { FocusRequester() }
 
-    var showExamples by remember { mutableStateOf(false) }
-    var showHistory by remember { mutableStateOf(false) }
-    var showSettings by remember { mutableStateOf(false) }
+    val panel = controller.panel
     val sheetTracker = remember { SheetTransitionTracker() }
 
-    LaunchedEffect(controller.activeScreen, showExamples, showHistory, showSettings) {
-        if (controller.activeScreen == ActiveScreen.INPUT && !showExamples && !showHistory && !showSettings) {
+    LaunchedEffect(controller.activeScreen, panel) {
+        if (controller.activeScreen == ActiveScreen.INPUT && panel == null) {
             runCatching { focusRequester.requestFocus() }
         }
     }
@@ -80,7 +79,7 @@ fun RustMathApp(
         themeMode = controller.themeMode,
         useDynamicColor = controller.useDynamicColor,
     ) {
-        val modalOpen = showExamples || showHistory || showSettings
+        val modalOpen = controller.activeScreen == ActiveScreen.INPUT && panel != null
         ProvideFluidMotion(obscured = modalOpen) {
             val glassTier = LocalGlassTier.current
             CompositionLocalProvider(LocalFormulaLocale provides controller.locale) {
@@ -110,9 +109,9 @@ fun RustMathApp(
                             ActiveScreen.INPUT -> InputScreen(
                                 controller = controller,
                                 strings = strings,
-                                onOpenExamples = { showExamples = true },
-                                onOpenHistory = { showHistory = true },
-                                onOpenSettings = { showSettings = true },
+                                onOpenExamples = { controller.showPanel(Panel.Examples) },
+                                onOpenHistory = { controller.showPanel(Panel.History) },
+                                onOpenSettings = { controller.showPanel(Panel.Settings) },
                                 onPasteFromSystemClipboard = {
                                     val text = clipboard.getText()?.text
                                     if (!text.isNullOrBlank()) {
@@ -140,38 +139,39 @@ fun RustMathApp(
                                         stepDetailLevel = controller.stepDetailLevel,
                                         onStepDetailLevelChange = { controller.updateStepDetailLevel(it) },
                                         onOpenInEditor = { proto -> controller.openInEditor(proto) },
+                                        panel = panel,
+                                        onShowPanel = controller::showPanel,
+                                        onDismissPanel = controller::dismissPanel,
                                     )
-                                } else if (controller.activeScreen == ActiveScreen.STEPS) {
-                                    controller.closeSteps()
                                 }
                             }
                         }
                     }
 
-                    if (showExamples) {
+                    if (panel == Panel.Examples) {
                         ExamplesSheet(
                             locale = controller.locale,
                             strings = strings,
                             onSelect = { controller.loadExample(it) },
-                            onDismiss = { showExamples = false },
+                            onDismiss = { controller.dismissPanel(Panel.Examples) },
                             sheetState = rememberTrackedSheetState(sheetTracker),
                         )
                     }
-                    if (showHistory) {
+                    if (panel == Panel.History) {
                         HistorySheet(
                             entries = controller.history,
                             strings = strings,
                             onSelect = { controller.loadHistoryEntry(it) },
                             onClear = { controller.clearHistory() },
-                            onDismiss = { showHistory = false },
+                            onDismiss = { controller.dismissPanel(Panel.History) },
                             sheetState = rememberTrackedSheetState(sheetTracker),
                         )
                     }
-                    if (showSettings) {
+                    if (panel == Panel.Settings) {
                         SettingsSheet(
                             controller = controller,
                             strings = strings,
-                            onDismiss = { showSettings = false },
+                            onDismiss = { controller.dismissPanel(Panel.Settings) },
                             sheetState = rememberTrackedSheetState(sheetTracker),
                         )
                     }

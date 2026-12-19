@@ -27,12 +27,10 @@ internal class SolverModeController {
         private set
     var derivOrder by mutableStateOf<Int?>(null)
         private set
-    var selectedMethodIndex by mutableStateOf(0)
 
     fun selectTarget(varName: String) {
         selectedTargetVar = varName
         analysisMode = null
-        selectedMethodIndex = 0
     }
 
     fun applyPatch(patch: SolveModePatchDto) {
@@ -44,7 +42,6 @@ internal class SolverModeController {
         patch.areaMode?.let { areaMode = it }
         patch.derivOrder?.let { derivOrder = it }
         if (patch.clearTargetVar) selectedTargetVar = null
-        selectedMethodIndex = 0
     }
 
     fun reset(targetVar: String? = null) {
@@ -54,7 +51,6 @@ internal class SolverModeController {
         analysisMode = null
         areaMode = false
         derivOrder = null
-        selectedMethodIndex = 0
     }
 
     fun buildRequest(input: InputValidation.Ready, locale: LocaleDto, previewOnly: Boolean, mixedAnswers: Boolean = false): SolveRequest =

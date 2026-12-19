@@ -28,10 +28,6 @@ internal class LiveSolveCoordinator(
     private var inFlightEval: SolveRequest? = null
     private var queuedEval: SolveRequest? = null
 
-    /** Key of the response currently displayed by the UI. */
-    var liveSolveKey: SolveRequestKey? = null
-        internal set
-
     fun lookupFullCache(key: SolveRequestKey): SolveResponse? {
         val hit = cache.remove(key) ?: return null
         cache[key] = hit

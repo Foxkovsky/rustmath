@@ -43,6 +43,7 @@ import org.rustmath.model.TextSpanDto
 import org.rustmath.ui.math.DisplayFormulaView
 import org.rustmath.ui.math.TextSpansView
 import org.rustmath.state.StepDetailLevel
+import org.rustmath.state.Panel
 import org.rustmath.ui.PlatformBackHandler
 import org.rustmath.ui.glass.LocalGlassTier
 import org.rustmath.ui.glass.conditionalEdgeFade
@@ -71,7 +72,7 @@ import org.rustmath.ui.screens.steps.ensureItemComfortablyVisible
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun StepsScreen(
+internal fun StepsScreen(
     response: SolveResponse,
     selectedMethodIndex: Int,
     strings: UiStrings,
@@ -83,6 +84,9 @@ fun StepsScreen(
     stepDetailLevel: StepDetailLevel = if (expandAllSubstepsByDefault) StepDetailLevel.DETAILED else StepDetailLevel.STANDARD,
     onStepDetailLevelChange: ((StepDetailLevel) -> Unit)? = null,
     onOpenInEditor: ((String) -> Unit)? = null,
+    panel: Panel? = null,
+    onShowPanel: (Panel) -> Unit = {},
+    onDismissPanel: (Panel) -> Unit = {},
 ) {
     @Suppress("UNUSED_EXPRESSION")
     onStepDetailLevelChange
@@ -101,9 +105,12 @@ fun StepsScreen(
     var expandAllSlides by remember(safeIdx) { mutableStateOf<Map<Int, Int>>(emptyMap()) }
     var userNavigated by remember(safeIdx) { mutableStateOf(false) }
     var drilldownStack by remember(safeIdx) { mutableStateOf<List<StepDrilldownTarget>>(emptyList()) }
-    var showPicker by remember { mutableStateOf(false) }
+    val showPicker = panel == Panel.Methods
     var exportMenuOpen by remember { mutableStateOf(false) }
-    var whyStep by remember { mutableStateOf<StepCardDto?>(null) }
+    val whyStep = (panel as? Panel.Why)?.step
+    val openWhy: (StepCardDto) -> Unit = {
+        if (hasSubstantiveWhy(it, response.theoryCards)) onShowPanel(Panel.Why(it))
+    }
     val sheetTracker = remember { SheetTransitionTracker() }
     val retainedDrilldown = remember { arrayOfNulls<StepDrilldownTarget>(1) }
 
@@ -268,7 +275,7 @@ fun StepsScreen(
                                     selectedIndex = safeIdx,
                                     strings = strings,
                                     showBottomDivider = !firstRowElevated,
-                                    onOpenPicker = { showPicker = true },
+                                    onOpenPicker = { onShowPanel(Panel.Methods) },
                                 )
                             }
                         }
@@ -300,7 +307,7 @@ fun StepsScreen(
                                 onAdvancePastLastSlide = {
                                     if (!expandAll) navigateWalk(walkState.advance(rows))
                                 },
-                                onOpenWhy = { whyStep = it },
+                                onOpenWhy = openWhy,
                                 onOpenDrilldown = { target -> drilldownStack = listOf(target) },
                             )
                         }
@@ -323,7 +330,7 @@ fun StepsScreen(
                                         strings = strings,
                                         expandAllByDefault = expandAll,
                                         theoryCards = response.theoryCards,
-                                    ) { whyStep = it }
+                                    ) { openWhy(it) }
                                 }
                             }
                         }
@@ -380,7 +387,7 @@ fun StepsScreen(
                     strings = strings,
                     onPop = { drilldownStack = drilldownStack.dropLast(1) },
                     onCloseAll = { drilldownStack = emptyList() },
-                    onOpenWhy = { whyStep = it },
+                    onOpenWhy = openWhy,
                     onPushDrilldown = { next ->
                         if (drilldownStack.size < MAX_DRILLDOWN_DEPTH) drilldownStack = drilldownStack + next
                     },
@@ -399,9 +406,9 @@ fun StepsScreen(
             strings = strings,
             onSelect = { idx ->
                 onSelectMethod(idx)
-                showPicker = false
+                onDismissPanel(Panel.Methods)
             },
-            onDismiss = { showPicker = false },
+            onDismiss = { onDismissPanel(Panel.Methods) },
             sheetState = rememberTrackedSheetState(sheetTracker),
         )
     }
@@ -410,7 +417,7 @@ fun StepsScreen(
             step = it,
             theoryCards = response.theoryCards,
             strings = strings,
-            onDismiss = { whyStep = null },
+            onDismiss = { onDismissPanel(Panel.Why(it)) },
             sheetState = rememberTrackedSheetState(sheetTracker, skipPartiallyExpanded = true),
         )
     }

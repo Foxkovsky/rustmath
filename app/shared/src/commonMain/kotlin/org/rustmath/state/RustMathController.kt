@@ -48,12 +48,16 @@ class RustMathController(
         }
     },
 ) {
-    var editorState by mutableStateOf(EditorState.EMPTY)
-        private set
+    private var interaction by mutableStateOf(InteractionState())
+    private fun transition(event: Interaction) { interaction = interaction.reduce(event) }
+    val editorState get() = interaction.editor
+    internal val panel get() = interaction.panel
+    internal fun showPanel(panel: Panel) = transition(Interaction.Show(panel))
+    internal fun dismissPanel(panel: Panel) = transition(Interaction.Dismiss(panel))
     var activeTab by mutableStateOf(KeyboardTab.MAIN)
     var keyboardVisible by mutableStateOf(true)
     var keyboardCollapsedByHardware by mutableStateOf(false)
-    var activeScreen by mutableStateOf(ActiveScreen.INPUT)
+    val activeScreen get() = interaction.screen
     var locale by mutableStateOf(LocaleDto.RU)
         private set
     var themeMode by mutableStateOf(ThemeMode.SYSTEM)
@@ -68,16 +72,12 @@ class RustMathController(
         private set
     var validation by mutableStateOf<InputValidation>(InputValidation.Empty)
         private set
-    var liveParse by mutableStateOf<ParseResponse?>(null)
-        private set
-    var liveSolve by mutableStateOf<SolveResponse?>(null)
-        private set
-    var isLiveSolveStale by mutableStateOf(false)
-        private set
+    val liveParse get() = interaction.parsed
+    val liveSolve get() = interaction.solved
+    val isLiveSolveStale get() = interaction.stale
     var isSolving by mutableStateOf(false)
         private set
-    var isOpeningSteps by mutableStateOf(false)
-        private set
+    val isOpeningSteps get() = interaction.opening
     var enterErrorStatus by mutableStateOf<String?>(null)
         private set
     var enterShakeTick by mutableStateOf(0)
@@ -93,8 +93,8 @@ class RustMathController(
     val areaMode: Boolean get() = modes.areaMode
     val derivOrder: Int? get() = modes.derivOrder
     var selectedMethodIndex: Int
-        get() = modes.selectedMethodIndex
-        set(value) { modes.selectedMethodIndex = value }
+        get() = interaction.method
+        set(value) { transition(Interaction.SelectMethod(value)) }
 
     private val coordinator = LiveSolveCoordinator(
         scope = scope,
@@ -124,8 +124,8 @@ class RustMathController(
 
     fun dispatch(command: EditorCommand) {
         val previousRoot = editorState.root
-        editorState = MathEditorEngine.reduce(editorState, command)
-        if (editorState.root == previousRoot) {
+        transition(Interaction.Edit(command))
+        if (editorState.root == previousRoot && command !is EditorCommand.LoadAst) {
             if (command is EditorCommand.PasteText && command.text.isNotBlank()) {
                 val ru = locale == LocaleDto.RU
                 enterErrorStatus = LatexBoundaries.pasteHint(command.text, ru)
@@ -141,21 +141,18 @@ class RustMathController(
 
     fun selectTargetVariable(variable: String) {
         if (isLiveSolveStale) return
-        isOpeningSteps = false
         modes.selectTarget(variable)
         scheduleEvaluation(debounceMs = 0L)
     }
 
     fun updateLocale(newLocale: LocaleDto) {
         if (locale == newLocale) return
-        isOpeningSteps = false
         locale = newLocale
         scheduleEvaluation(debounceMs = 0L, previewOnly = activeScreen != ActiveScreen.STEPS)
         schedulePersist()
     }
 
     fun applyActionHint(hint: ActionHintDto) {
-        isOpeningSteps = false
         modes.applyPatch(hint.patch)
         scheduleEvaluation(debounceMs = 0L, previewOnly = activeScreen != ActiveScreen.STEPS)
     }
@@ -180,16 +177,14 @@ class RustMathController(
     fun loadExample(example: ExampleItem) {
         val parsed = TextToAstParser.parse(example.protocol)
         resetSolverModes(example.targetVar)
-        editorState = MathEditorEngine.reduce(editorState, EditorCommand.LoadAst(parsed))
-        activeScreen = ActiveScreen.INPUT
+        transition(Interaction.Edit(EditorCommand.LoadAst(parsed)))
         scheduleEvaluation(debounceMs = 0L)
         schedulePersist()
     }
 
     fun loadHistoryEntry(entry: HistoryEntry) {
         resetSolverModes()
-        editorState = MathEditorEngine.reduce(editorState, EditorCommand.LoadAst(entry.root))
-        activeScreen = ActiveScreen.INPUT
+        transition(Interaction.Edit(EditorCommand.LoadAst(entry.root)))
         scheduleEvaluation(debounceMs = 0L)
         schedulePersist()
     }
@@ -200,8 +195,7 @@ class RustMathController(
         if (trimmed.isEmpty()) return
         val parsed = runCatching { TextToAstParser.parse(trimmed) }.getOrNull() ?: return
         resetSolverModes()
-        editorState = MathEditorEngine.reduce(editorState, EditorCommand.LoadAst(parsed))
-        activeScreen = ActiveScreen.INPUT
+        transition(Interaction.Edit(EditorCommand.LoadAst(parsed)))
         scheduleEvaluation(debounceMs = 0L)
         schedulePersist()
     }
@@ -226,28 +220,22 @@ class RustMathController(
     }
 
     fun openSteps() {
-        val current = ProtocolSerializer.validate(editorState.root)
-        if (current !is InputValidation.Ready) return
-        val resp = liveSolve
-        if (resp != null && resp.ok && !isLiveSolveStale && !resp.isPreview) {
-            enterSteps(resp)
+        val key = interaction.expected ?: return
+        transition(Interaction.OpenSteps)
+        if (!isOpeningSteps) {
+            liveSolve?.let(::recordSteps)
             return
         }
-        val key = modes.buildRequest(current, locale, false, mixedFractionsInAnswers)
         val cached = coordinator.lookupFullCache(key)
         if (cached != null) {
-            liveSolve = cached
-            isLiveSolveStale = false
-            coordinator.liveSolveKey = key
-            enterSteps(cached)
+            applyEvalResult(key, ParseResponse(ok = true, nodeKind = cached.inputKind), cached)
             return
         }
-        isOpeningSteps = true
         coordinator.cancelDebounce()
         coordinator.enqueue(key)
     }
 
-    fun closeSteps() { isOpeningSteps = false; activeScreen = ActiveScreen.INPUT }
+    fun closeSteps() = transition(Interaction.CloseSteps)
 
     fun jumpToFirstEmptySlot() {
         val current = validation
@@ -256,16 +244,13 @@ class RustMathController(
         }
     }
 
-    private fun enterSteps(response: SolveResponse) {
+    private fun recordSteps(response: SolveResponse) {
         enterErrorStatus = null
         recordHistory(response)
-        selectedMethodIndex = 0
-        activeScreen = ActiveScreen.STEPS
     }
 
     private fun resetSolverModes(targetVar: String? = null) {
         modes.reset(targetVar)
-        isOpeningSteps = false
         enterErrorStatus = null
     }
 
@@ -288,44 +273,27 @@ class RustMathController(
         validation = current
         coordinator.cancelDebounce()
         coordinator.cancelQueued()
-        isLiveSolveStale = liveSolve != null
-        when (current) {
-            is InputValidation.Empty -> {
-                liveParse = null; liveSolve = null; coordinator.liveSolveKey = null
-                isLiveSolveStale = false; isSolving = false
-            }
-            is InputValidation.Ready -> coordinator.schedule(
-                modes.buildRequest(current, locale, previewOnly, mixedAnswers = mixedFractionsInAnswers),
-                debounceMs,
-            )
-            else -> isSolving = false
+        val request = (current as? InputValidation.Ready)?.let {
+            modes.buildRequest(it, locale, previewOnly, mixedAnswers = mixedFractionsInAnswers)
         }
+        transition(Interaction.Schedule(request?.toKey()))
+        if (request != null) coordinator.schedule(request, debounceMs) else isSolving = false
     }
 
     private fun isRequestCurrent(request: SolveRequest): Boolean {
-        val latest = ProtocolSerializer.validate(editorState.root)
-        return latest is InputValidation.Ready &&
-            request.toKey() == modes.buildRequest(latest, locale, false, mixedFractionsInAnswers)
+        return request.toKey() == interaction.expected
     }
 
     private fun applyEvalResult(request: SolveRequest, parsed: ParseResponse, solved: SolveResponse?) {
         val completedKey = request.toKey()
-        val previewWouldDowngrade = solved != null && solved.isPreview &&
-            liveSolve?.isPreview == false && coordinator.liveSolveKey == completedKey
-        if (!previewWouldDowngrade) {
-            liveParse = parsed
-            liveSolve = solved
-            coordinator.liveSolveKey = completedKey
-        }
-        isLiveSolveStale = false
+        val wasOpening = isOpeningSteps
+        transition(Interaction.Result(completedKey, parsed, solved))
         if (solved != null && solved.ok && !solved.isPreview) {
             coordinator.storeFullCache(completedKey, solved)
         }
-        if (isOpeningSteps && solved != null && solved.ok && !solved.isPreview) {
-            isOpeningSteps = false
-            enterSteps(solved)
-        } else if (isOpeningSteps && (solved == null || !solved.ok)) {
-            isOpeningSteps = false
+        if (wasOpening && solved != null && activeScreen == ActiveScreen.STEPS) {
+            recordSteps(solved)
+        } else if (wasOpening && (solved == null || !solved.ok)) {
             coordinator.cancelQueued()
             enterErrorStatus = solved?.error?.message
             enterShakeTick++
@@ -363,7 +331,7 @@ class RustMathController(
         stepDetailLevel = restored.effectiveDetailLevel()
         mixedFractionsInAnswers = restored.mixedFractionsInAnswers
         history = restored.history
-        editorState = EditorState.fromSnapshot(restored.snapshot)
+        interaction = InteractionState(editor = EditorState.fromSnapshot(restored.snapshot))
         if (!editorState.isEmpty) {
             resetSolverModes()
             scheduleEvaluation(debounceMs = 0L)

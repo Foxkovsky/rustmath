@@ -19,6 +19,7 @@ import org.rustmath.model.SolveModePatchDto
 import org.rustmath.model.SolveRequest
 import org.rustmath.model.SolveResponse
 import org.rustmath.state.ActiveScreen
+import org.rustmath.state.Panel
 import org.rustmath.state.RustMathController
 import org.rustmath.state.StateStorage
 import kotlin.test.Test
@@ -68,6 +69,55 @@ class SingleFlightLiveSolveTest {
         answer = "${request.locale}:${if (request.previewOnly) "p" else "f"}",
         isPreview = request.previewOnly,
     )
+
+    @Test
+    fun reloadingTheSameTreeCanStillOpenSteps() = runTest {
+        val controller = controllerWith(::modeEcho)
+        controller.dispatch(EditorCommand.InsertDigit('7'))
+        advanceUntilIdle()
+        controller.dispatch(EditorCommand.LoadAst(controller.editorState.root))
+        controller.openSteps()
+        advanceUntilIdle()
+        assertEquals(ActiveScreen.STEPS, controller.activeScreen)
+    }
+
+    @Test
+    fun lateDismissalCannotCloseAnotherSheetAndEditsDismissStepPanels() = runTest {
+        val controller = controllerWith(::modeEcho)
+        controller.showPanel(Panel.History)
+        controller.showPanel(Panel.Settings)
+        controller.dismissPanel(Panel.History)
+        controller.showPanel(Panel.Methods)
+        assertEquals(Panel.Settings, controller.panel)
+        controller.dismissPanel(Panel.Settings)
+        controller.dispatch(EditorCommand.InsertDigit('7'))
+        controller.openSteps()
+        advanceUntilIdle()
+        controller.showPanel(Panel.Methods)
+        assertEquals(Panel.Methods, controller.panel)
+        controller.dispatch(EditorCommand.Backspace)
+        assertNull(controller.panel)
+    }
+
+    @Test
+    fun lateMethodSelectionAndEditsCannotLeaveAnInvalidStepsScreen() = runTest {
+        val controller = controllerWith { request ->
+            parseOk() to solvedFull(request.protocolInput).copy(
+                alternatives = listOf(org.rustmath.model.AlternativeDto(methodId = "second")),
+            )
+        }
+        controller.dispatch(EditorCommand.InsertDigit('7'))
+        controller.openSteps()
+        advanceUntilIdle()
+        controller.selectedMethodIndex = 1
+        assertEquals(1, controller.selectedMethodIndex)
+        controller.selectedMethodIndex = 2
+        assertEquals(1, controller.selectedMethodIndex)
+        controller.dispatch(EditorCommand.Undo)
+        assertEquals(ActiveScreen.INPUT, controller.activeScreen)
+        controller.selectedMethodIndex = 1
+        assertEquals(0, controller.selectedMethodIndex)
+    }
 
     @Test
     fun ambiguousPastePreservesInputAndExplainsGrouping() = runTest {
