@@ -4,7 +4,10 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -15,6 +18,7 @@ import org.rustmath.editor.model.RowNode
 import org.rustmath.model.LocaleDto
 import org.rustmath.model.SolverJson
 import org.rustmath.model.TextSpanDto
+import org.rustmath.ui.i18n.EditorText
 import org.rustmath.ui.theme.ThemeMode
 
 interface StateStorage {
@@ -47,7 +51,7 @@ enum class StepDetailLevel {
 internal data class PersistedAppState(
     val schemaVersion: Int = CURRENT_SCHEMA_VERSION,
     val snapshot: EditorSnapshot = EditorSnapshot(),
-    val locale: LocaleDto = LocaleDto.RU,
+    val locale: LocaleDto? = null,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val useDynamicColor: Boolean = false,
     val expandAllSubstepsByDefault: Boolean = false,
@@ -60,8 +64,7 @@ internal data class PersistedAppState(
 }
 
 data class ExampleItem(
-    val titleRu: String,
-    val titleEn: String,
+    val title: (LocaleDto) -> String,
     val protocol: String,
     val targetVar: String? = null,
 )
@@ -69,49 +72,40 @@ data class ExampleItem(
 object BuiltinExamples {
     val all: List<ExampleItem> = listOf(
         ExampleItem(
-            titleRu = "Квадратное уравнение (2 способа)",
-            titleEn = "Quadratic equation (2 methods)",
+            title = EditorText.QUADRATIC::get,
             protocol = "{x^2-5x+6=0}",
         ),
         ExampleItem(
-            titleRu = "Трёхэтажная дробь с кубическим корнем",
-            titleEn = "Three-story fraction with cube root",
+            title = EditorText.CUBE_ROOT::get,
             protocol = "{frac({root({3},{frac({16},{2})})},{2})}",
         ),
         ExampleItem(
-            titleRu = "Система 3×3 (5 методов решения)",
-            titleEn = "3×3 linear system (5 methods)",
+            title = EditorText.LINEAR_SYSTEM::get,
             protocol = "{system({=({x+y+z},{6})},{=({x-y},{0})},{=({y-z},{0})})}",
         ),
         ExampleItem(
-            titleRu = "Параметрическое неравенство",
-            titleEn = "Parametric inequality",
+            title = EditorText.PARAMETRIC::get,
             protocol = "{x^2>a}",
             targetVar = null,
         ),
         ExampleItem(
-            titleRu = "Иррациональное уравнение (корень 4-й степени)",
-            titleEn = "Radical equation (4th root)",
+            title = EditorText.RADICAL::get,
             protocol = "{root({4},{x})=2}",
         ),
         ExampleItem(
-            titleRu = "Квадратное неравенство (метод интервалов)",
-            titleEn = "Quadratic inequality (sign chart)",
+            title = EditorText.SIGN_CHART::get,
             protocol = "{x^2-5x+6<0}",
         ),
         ExampleItem(
-            titleRu = "Кубическое уравнение",
-            titleEn = "Cubic equation",
+            title = EditorText.CUBIC::get,
             protocol = "{x^3-1=0}",
         ),
         ExampleItem(
-            titleRu = "Сложение дробей",
-            titleEn = "Fraction addition",
+            title = EditorText.ADD_FRACTIONS::get,
             protocol = "{frac({2},{3})+frac({5},{6})}",
         ),
         ExampleItem(
-            titleRu = "Смешанные дроби",
-            titleEn = "Mixed fractions",
+            title = EditorText.MIXED_NUMBERS::get,
             protocol = "{mfrac({2},{1},{3})+frac({1},{6})}",
         ),
     )
@@ -135,14 +129,15 @@ internal object AppStateCodec {
         if (schemaVersion > CURRENT_SCHEMA_VERSION) {
             return AppStateDecodeResult.NewerVersion(schemaVersion)
         }
+        val restoredLocale = (json["locale"] as? JsonPrimitive)?.contentOrNull?.let { LocaleDto.fromTag(it) }
         if (schemaVersion in 4..CURRENT_SCHEMA_VERSION) {
-            val decoded = runCatching { SolverJson.codec.decodeFromString<PersistedAppState>(raw) }.getOrNull()
+            // A noncanonical locale must not discard the editor snapshot and history.
+            val decoded = runCatching {
+                SolverJson.codec.decodeFromJsonElement<PersistedAppState>(JsonObject(json - "locale"))
+            }.getOrNull()
                 ?: return AppStateDecodeResult.Corrupt
-            return AppStateDecodeResult.Ok(decoded.copy(schemaVersion = CURRENT_SCHEMA_VERSION))
+            return AppStateDecodeResult.Ok(decoded.copy(schemaVersion = CURRENT_SCHEMA_VERSION, locale = restoredLocale))
         }
-        val restoredLocale = json["locale"]?.jsonPrimitive?.content
-            ?.let { rawLocale -> LocaleDto.entries.firstOrNull { it.name.equals(rawLocale, ignoreCase = true) } }
-            ?: LocaleDto.RU
         val restoredTheme = json["themeMode"]?.jsonPrimitive?.content
             ?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() }
             ?: ThemeMode.SYSTEM

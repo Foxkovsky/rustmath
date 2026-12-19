@@ -43,6 +43,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.rustmath.editor.engine.EditorCommand
+import org.rustmath.ui.i18n.EditorText
+import org.rustmath.ui.math.LocalFormulaLocale
 import kotlin.math.abs
 
 private const val TRACKPAD_REPEAT_INITIAL_MS = 320L
@@ -61,6 +63,7 @@ internal fun CursorTrackpad(
     onCommand: (EditorCommand) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val locale = LocalFormulaLocale.current
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
@@ -91,10 +94,10 @@ internal fun CursorTrackpad(
                     true
                 }
                 customActions = listOf(
-                    CustomAccessibilityAction("Move left") { latestOnCommand(EditorCommand.MoveLeft); true },
-                    CustomAccessibilityAction("Move right") { latestOnCommand(EditorCommand.MoveRight); true },
-                    CustomAccessibilityAction("Move up") { latestOnCommand(EditorCommand.MoveUp); true },
-                    CustomAccessibilityAction("Move down") { latestOnCommand(EditorCommand.MoveDown); true },
+                    CustomAccessibilityAction(EditorText.LEFT[locale]) { latestOnCommand(EditorCommand.MoveLeft); true },
+                    CustomAccessibilityAction(EditorText.RIGHT[locale]) { latestOnCommand(EditorCommand.MoveRight); true },
+                    CustomAccessibilityAction(EditorText.UP[locale]) { latestOnCommand(EditorCommand.MoveUp); true },
+                    CustomAccessibilityAction(EditorText.DOWN[locale]) { latestOnCommand(EditorCommand.MoveDown); true },
                 )
             }
             .pointerInput(stepXPx, stepYPx, dragSlopPx) {

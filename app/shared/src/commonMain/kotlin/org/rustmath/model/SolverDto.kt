@@ -5,12 +5,22 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
 @Serializable
-enum class LocaleDto {
-    @SerialName("en")
-    EN,
+enum class LocaleDto(val tag: String, val nativeName: String) {
+    @SerialName("en") EN("en", "English"),
+    @SerialName("ru") RU("ru", "Русский"),
+    @SerialName("es") ES("es", "Español"),
+    @SerialName("fr") FR("fr", "Français"),
+    @SerialName("de") DE("de", "Deutsch"),
+    @SerialName("ar") AR("ar", "العربية"),
+    @SerialName("zh-Hans") ZH("zh-Hans", "简体中文"),
+    @SerialName("pt-BR") PT("pt-BR", "Português (Brasil)");
 
-    @SerialName("ru")
-    RU,
+    companion object {
+        fun fromTag(tag: String): LocaleDto {
+            val language = tag.substringBefore('-').substringBefore('_')
+            return entries.firstOrNull { it.name.equals(language, ignoreCase = true) } ?: EN
+        }
+    }
 }
 
 @Serializable

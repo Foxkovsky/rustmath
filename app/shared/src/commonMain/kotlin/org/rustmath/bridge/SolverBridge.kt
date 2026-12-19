@@ -8,6 +8,8 @@ import org.rustmath.model.SolveErrorDto
 import org.rustmath.model.SolveRequest
 import org.rustmath.model.SolveResponse
 import org.rustmath.model.FfiJson
+import org.rustmath.ui.i18n.EditorText
+import org.rustmath.ui.i18n.currentSystemLocale
 
 expect object SolverBridge {
     fun solveJson(requestJson: String): String
@@ -23,13 +25,14 @@ interface SolverClient {
 
 object NativeSolverClient : SolverClient {
     override fun parse(protocolInput: String): ParseResponse {
+        val locale = currentSystemLocale()
         val raw = runCatching { SolverBridge.parseJson(protocolInput) }
             .getOrElse { err ->
                 return ParseResponse(
                     ok = false,
                     error = SolveErrorDto(
                         code = ErrorCodeDto.PARSE_ERROR,
-                        message = "Native bridge unavailable",
+                        message = EditorText.UNAVAILABLE[locale],
                         detail = err.message ?: err::class.simpleName.orEmpty(),
                     ),
                 )
@@ -40,7 +43,7 @@ object NativeSolverClient : SolverClient {
                     ok = false,
                     error = SolveErrorDto(
                         code = ErrorCodeDto.INTERNAL_RENDER_ERROR,
-                        message = "Failed to decode parse response",
+                        message = EditorText.INVALID_RESPONSE[locale],
                         detail = err.message ?: raw.take(120),
                     ),
                 )
@@ -57,7 +60,7 @@ object NativeSolverClient : SolverClient {
                     problem = request.protocolInput,
                     error = SolveErrorDto(
                         code = ErrorCodeDto.INTERNAL_RENDER_ERROR,
-                        message = "Native bridge unavailable",
+                        message = EditorText.UNAVAILABLE[request.locale],
                         detail = err.message ?: err::class.simpleName.orEmpty(),
                     ),
                 )
@@ -69,7 +72,7 @@ object NativeSolverClient : SolverClient {
                     problem = request.protocolInput,
                     error = SolveErrorDto(
                         code = ErrorCodeDto.INTERNAL_RENDER_ERROR,
-                        message = "Failed to decode solve response",
+                        message = EditorText.INVALID_RESPONSE[request.locale],
                         detail = err.message ?: raw.take(120),
                     ),
                 )

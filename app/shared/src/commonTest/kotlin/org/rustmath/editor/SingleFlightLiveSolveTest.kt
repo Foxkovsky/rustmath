@@ -53,6 +53,7 @@ class SingleFlightLiveSolveTest {
         solver = DummySolver(),
         computeDispatcher = StandardTestDispatcher(testScheduler),
         storage = MemoryStorage(),
+        systemLocale = LocaleDto.RU,
         evaluate = evaluate,
     )
 
@@ -290,6 +291,7 @@ class SingleFlightLiveSolveTest {
     @Test
     fun exceptionDuringSolveDoesNotCrashAndResetsIsSolving() = runTest {
         val controller = controllerWith { throw IllegalStateException("bridge crash") }
+        controller.updateLocale(LocaleDto.FR)
 
         controller.dispatch(EditorCommand.InsertDigit('7'))
         advanceUntilIdle()
@@ -299,6 +301,8 @@ class SingleFlightLiveSolveTest {
         assertNotNull(controller.liveSolve)
         assertFalse(controller.liveSolve!!.ok)
         assertEquals(ErrorCodeDto.INTERNAL_RENDER_ERROR, controller.liveSolve?.error?.code)
+        assertEquals("Échec du calcul.", controller.liveSolve?.error?.message)
+        assertEquals("bridge crash", controller.liveSolve?.error?.detail)
     }
 
     @Test

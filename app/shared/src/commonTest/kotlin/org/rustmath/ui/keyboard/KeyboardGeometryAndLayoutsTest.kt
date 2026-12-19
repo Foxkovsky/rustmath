@@ -10,6 +10,7 @@ import org.rustmath.editor.headless.KeyboardTab
 import org.rustmath.editor.headless.MathKeyboardLayouts
 import org.rustmath.editor.model.InputValidation
 import org.rustmath.model.LocaleDto
+import org.rustmath.ui.math.MathNotation
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -87,10 +88,16 @@ class KeyboardGeometryAndLayoutsTest {
 
     @Test
     fun allThreeSheetsHaveExactlyFourRowsFullAbcAlphabetAndRuNotationWithCanonicalProtocol() {
-        for (locale in listOf(LocaleDto.EN, LocaleDto.RU)) {
+        for (locale in LocaleDto.entries) {
             assertEquals(4, MathKeyboardLayouts.rowsFor(KeyboardTab.MAIN, locale).size)
             assertEquals(4, MathKeyboardLayouts.rowsFor(KeyboardTab.FUNCTIONS, locale).size)
             assertEquals(4, MathKeyboardLayouts.rowsFor(KeyboardTab.ABC, locale).size)
+            val specs = MathKeyboardLayouts.allSpecs(locale)
+            val gcd = specs.single { it.keyId == KeyId.FACTORIAL }.variants.single { it.keyId == KeyId.GCD }
+            assertEquals(MathNotation.displayFuncHead("gcd", locale).base, gcd.label)
+            if (locale != LocaleDto.EN) {
+                assertTrue(specs.single { it.keyId == KeyId.SQRT }.contentDescription != "Square root")
+            }
         }
 
         val abcLower = MathKeyboardLayouts.rowsFor(KeyboardTab.ABC, uppercase = false).flatMap { it.keys }
