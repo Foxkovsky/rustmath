@@ -43,6 +43,9 @@ pub(super) fn classify(input: &Expr, opts: &Opts) -> Option<Result<Classificatio
         Ok(None) => return None,
         Err(error) => return Some(Err(error)),
     };
+    if super::ode_ivp_solve::initial_at_pole(&problem) {
+        return Some(Err(Unsupported::OutOfScope("ode_initial_point_undefined")));
+    }
     if opts.deriv_order().is_some() {
         return Some(Err(Unsupported::OutOfScope("ode_deriv_order_conflict")));
     }

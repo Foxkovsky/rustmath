@@ -4,6 +4,25 @@ use math_core::ast::{AnalysisMode, Answer, Confidence, Expr, Opts};
 use math_core::{parse_protocol, solve, to_expr_for_solve, verify};
 
 #[test]
+fn tangent_initial_values_must_avoid_poles() {
+    let ivp = |n, value| {
+        let text = format!(
+            r"{{system({{=({{derivation_prime({{y}}) tan({{x}})}},{{y}})}},{{=({{function({{y}},{{frac({{\pi}},{{{n}}})}})}},{{{value}}})}})}}"
+        );
+        let input = to_expr_for_solve(&parse_protocol(&text).unwrap()).unwrap();
+        solve(&input, &Opts::new())
+    };
+    assert!(matches!(
+        ivp(2, "1"),
+        Err(math_core::ast::Unsupported::OutOfScope(
+            "ode_initial_point_undefined"
+        ))
+    ));
+    let s = ivp(4, "frac({root2({2})},{2})").unwrap();
+    assert!(verify(&s).passed());
+}
+
+#[test]
 fn cosine_requires_nonzero_vector_norms() {
     let b = "mat({mat_row({6})},{mat_row({-3})},{mat_row({2})})";
     let cosine = |a: &str| {

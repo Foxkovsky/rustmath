@@ -95,7 +95,9 @@ fn initial<'a>(conditions: &'a [Expr], y: &SymbolId) -> Option<(&'a Expr, &'a Ex
         } = call.as_ref()
             && name == y
             && let [point] = args.as_slice()
-            && eval::constant_value(point).is_some()
+            && (eval::constant_value(point).is_some()
+                || crate::verify::rat_interval::is_finite_real_const(point, 0)
+                    && crate::verify::trig_equiv_angles::pi_multiple(point).is_some())
             && eval::constant_value(val).is_some()
         {
             return Some((point, val));
@@ -185,7 +187,16 @@ pub(crate) fn initial_in_domain(
 ) -> Option<bool> {
     let (y, x) = (&solution.dependent_var, &solution.independent_var);
     let (t, v) = initial(conditions, y)?;
-    let sign = |e: &Expr| m4_support::sign_of(&fold_logs(&substitute(e, y, x, t, v)));
+    let sign = |e: &Expr| {
+        let value = fold_logs(&substitute(e, y, x, t, v));
+        if let Expr::Func(kind, args) = &value
+            && let [angle] = args.as_slice()
+            && let Some(exact) = crate::verify::trig_equiv_angles::special_value(*kind, angle)
+        {
+            return m4_support::sign_of(&exact);
+        }
+        m4_support::sign_of(&value)
+    };
     for constraint in &domain.constraints {
         let holds = match constraint {
             Constraint::NonZero(e) => !sign(e)?.is_eq(),

@@ -7,6 +7,25 @@ use crate::num::Rat;
 use super::deriv_rules;
 use super::ode::{self, OdeProblem};
 
+pub(super) fn initial_at_pole(problem: &OdeProblem) -> bool {
+    let Some((point, _)) = condition(&problem.conditions, &problem.dependent, 0) else {
+        return false;
+    };
+    let mut guards = std::collections::BTreeSet::new();
+    super::functions_domain::collect_domain(&problem.equation, &mut guards);
+    guards.iter().any(|guard| {
+        let crate::ast::Constraint::NonZero(e) = guard else {
+            return false;
+        };
+        // Dependent-variable singularities require the implicit solution's regularity check.
+        if e.free_symbols().contains(&problem.dependent) {
+            return false;
+        }
+        let at = ode::substitute(e, &problem.independent, &point);
+        canon(&at).is_ok_and(|v| ode::is_zero(&v))
+    })
+}
+
 pub(super) fn apply(solution: &OdeSolution, problem: &OdeProblem) -> Option<OdeSolution> {
     let value = relation_value(&solution.relation, &problem.dependent)?;
     let (point, initial) = condition(&problem.conditions, &problem.dependent, 0)?;
