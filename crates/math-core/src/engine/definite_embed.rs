@@ -62,25 +62,28 @@ pub(crate) fn solve_embedded(problem: &Expr) -> Result<Option<KernelOutcome>, Un
     super::m3_trig_fallback::collect_eval_guards(&current, &mut guards);
     let simplified = canon_expand(&current).or_else(|_| canon(&current))?;
     let is_noop = current == simplified || crate::verify::is_no_op(&current, &simplified);
-    let (final_after, final_kind) = if is_noop {
-        (current.clone(), StepKind::Conclusion)
-    } else {
-        (simplified.clone(), StepKind::Transform)
-    };
-    let final_step = KernelStep {
-        after: final_after.clone(),
-        obligation: Obligation::ExprIdentity,
-        args: Vec::new(),
-        kind: final_kind,
-        rule: Some("kernel_eval_exact_arith"),
-        detail: None,
-        substeps: Vec::new(),
-    };
-    steps.push(final_step);
+    if !is_noop || !matches!(problem, Expr::Mul(_)) {
+        if !is_noop {
+            current = simplified;
+        }
+        steps.push(KernelStep {
+            after: current.clone(),
+            obligation: Obligation::ExprIdentity,
+            args: Vec::new(),
+            kind: if is_noop {
+                StepKind::Conclusion
+            } else {
+                StepKind::Transform
+            },
+            rule: Some("kernel_eval_exact_arith"),
+            detail: None,
+            substeps: Vec::new(),
+        });
+    }
     let first = steps.remove(0);
     Ok(Some(KernelOutcome {
         step: first,
-        answer: Some(Answer::Expr(final_after)),
+        answer: Some(Answer::Expr(current)),
         guards,
         extra_steps: steps.into_iter().map(|s| (None, s)).collect(),
     }))

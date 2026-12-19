@@ -4,6 +4,19 @@ use math_core::ast::{AnalysisMode, Answer, Confidence, Expr, Opts};
 use math_core::{parse_protocol, solve, to_expr_for_solve, verify};
 
 #[test]
+fn absolute_quadratic_needs_both_signs() {
+    let input = to_expr_for_solve(&parse_protocol("{x^2+2 abs({x})-1=0}").unwrap()).unwrap();
+    let mut s = solve(&input, &Opts::new()).unwrap();
+    let Some(math_core::ast::StepDetail::CaseSplit { items, .. }) =
+        s.steps.iter_mut().find_map(|step| step.detail.as_mut())
+    else {
+        panic!("missing sign cases")
+    };
+    items.pop();
+    assert!(!verify(&s).passed());
+}
+
+#[test]
 fn nested_exponential_chain_requires_strict_radicand() {
     let text =
         r"{derivation_diff({x},{frac({\e^(-x^2) asin({\e^(-x^2)})},{root2({1-\e^(-2x^2)})})})}";

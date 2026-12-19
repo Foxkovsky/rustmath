@@ -38,6 +38,27 @@ pub(super) fn equation_prefix(
 /// Groups the variable coefficient of a linear parametric equation.
 fn grouped_step(current: &Expr, var: &SymbolId, coefficients: &[MultiPoly]) -> Option<KernelStep> {
     let leading = coefficients.get(1)?;
+    if leading == &MultiPoly::one()
+        && let Expr::Add(terms) = coefficients.first()?.to_expr()
+        && let [first, second] = terms.as_slice()
+    {
+        let target = Expr::Symbol(var.clone());
+        let moved = crate::canon::canon(&Expr::mul(vec![Expr::int(-1), second.clone()])).ok()?;
+        let after = Expr::rel(RelOp::Eq, Expr::add(vec![target, first.clone()]), moved);
+        if !crate::verify::is_no_op(current, &after)
+            && matches!(current, Expr::Rel(RelOp::Eq,_,rhs) if **rhs == Expr::int(0))
+        {
+            return Some(KernelStep {
+                after,
+                obligation: Obligation::EqAddSub,
+                args: vec![second.clone()],
+                kind: StepKind::Transform,
+                rule: Some("move_const_right"),
+                detail: None,
+                substeps: Vec::new(),
+            });
+        }
+    }
     if leading.terms().len() < 2 {
         return None;
     }

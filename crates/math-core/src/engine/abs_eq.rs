@@ -412,12 +412,12 @@ pub(crate) fn split_items(problem: &Expr, var: &SymbolId) -> Option<Vec<CaseItem
     }
     let neg = crate::canon::canon(&Expr::mul(vec![Expr::int(-1), pos.clone()])).ok()?;
     Some(vec![
-        split_branch(inner, &pos, var)?,
-        split_branch(inner, &neg, var)?,
+        split_branch(inner, &pos, var, RelOp::Ge)?,
+        split_branch(inner, &neg, var, RelOp::Lt)?,
     ])
 }
 
-fn split_branch(inner: &Expr, target: &Expr, var: &SymbolId) -> Option<CaseItem> {
+fn split_branch(inner: &Expr, target: &Expr, var: &SymbolId, sign: RelOp) -> Option<CaseItem> {
     let residual = difference(inner, target);
     let poly = alg_eq::expression_root_unipoly(&residual, var).ok()??;
     if poly.is_zero() || !(1..=2).contains(&poly.degree()?) {
@@ -433,7 +433,7 @@ fn split_branch(inner: &Expr, target: &Expr, var: &SymbolId) -> Option<CaseItem>
         return None;
     }
     Some(CaseItem::Branch {
-        guard: None,
+        guard: Some(Expr::rel(sign, inner.clone(), Expr::int(0))),
         subproof: Box::new(SubProof {
             role: SubProofRole::ReducedEquation,
             problem: solved.problem,

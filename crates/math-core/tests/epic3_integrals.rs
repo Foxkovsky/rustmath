@@ -98,6 +98,15 @@ fn epic_3_4_parametric_quadratic_radicals() {
 
 #[test]
 fn epic_3_5_embedded_definite_integrals_and_tcb_soundness() {
+    let mut scaled = solve_verified(r"{2\pi integral_def({1},{2},{x*frac({1},{x^2})},{x})}", 1);
+    assert_eq!(scaled.steps.len(), 1);
+    assert!(matches!(
+        scaled.steps[0].detail,
+        Some(StepDetail::SubProof(_))
+    ));
+    scaled.answer = Answer::Expr(Expr::int(0));
+    assert!(!verify(&scaled).passed());
+
     for (input, expected) in [
         (
             "{frac({1},{2})*integral_def({0},{2},{x^2},{x})}",

@@ -11,7 +11,7 @@ pub(super) fn verify(
     ctx: &VerificationContext<'_>,
     step: &Step,
     kind: &CaseSplitKind,
-    _connector: BranchConnector,
+    connector: BranchConnector,
     items: &[CaseItem],
     depth: usize,
 ) -> DetailOutcome {
@@ -24,6 +24,12 @@ pub(super) fn verify(
     }
     let zero_product = matches!(kind, CaseSplitKind::ZeroProduct { .. });
     let mut failures = Vec::new();
+    if matches!(kind, CaseSplitKind::AbsSplit)
+        && matches!(step.obligation, crate::ast::Obligation::ImplicationStep)
+        && (connector != BranchConnector::Or || !valid_abs_cases(&step.before, items))
+    {
+        failures.push(VerifyFailure::InvalidStepDetail("invalid_abs_cases"));
+    }
     let mut confidence: Option<Confidence> = None;
     for item in items {
         let value = verify_item(ctx, item, depth, zero_product, &mut failures);
@@ -38,6 +44,45 @@ pub(super) fn verify(
         None
     };
     (confidence, failures, BTreeMap::new())
+}
+fn valid_abs_cases(before: &Expr, items: &[CaseItem]) -> bool {
+    use crate::ast::{FuncKind, RelOp};
+    let Expr::Rel(RelOp::Eq, a, b) = before else {
+        return false;
+    };
+    let [positive, negative] = items else {
+        return false;
+    };
+    [(a, b), (b, a)].into_iter().any(|(lhs, rhs)| {
+        let Expr::Func(FuncKind::Abs, args) = lhs.as_ref() else {
+            return false;
+        };
+        let [inner] = args.as_slice() else {
+            return false;
+        };
+        [(positive, RelOp::Ge), (negative, RelOp::Lt)]
+            .into_iter()
+            .all(|(item, sign)| {
+                let CaseItem::Branch {
+                    guard: Some(guard),
+                    subproof,
+                } = item
+                else {
+                    return false;
+                };
+                let Expr::Rel(RelOp::Eq, x, target) = &subproof.problem else {
+                    return false;
+                };
+                let expected = if sign == RelOp::Ge {
+                    rhs.as_ref().clone()
+                } else {
+                    Expr::mul(vec![Expr::int(-1), rhs.as_ref().clone()])
+                };
+                *guard == Expr::rel(sign, inner.clone(), Expr::int(0))
+                    && x.as_ref() == inner
+                    && eval::eval_diff_is_zero(target, &expected)
+            })
+    })
 }
 fn combine(left: Option<Confidence>, right: Option<Confidence>) -> Option<Confidence> {
     match (left, right) {

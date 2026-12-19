@@ -191,6 +191,10 @@ pub(crate) fn check_answer(
         return Some(VerifyFailure::NonZeroResidual);
     };
     match &last.obligation {
+        Obligation::IntegralStep { subst: None } => {
+            (!matches!(answer, Answer::Expr(value) if value == &last.after))
+                .then_some(VerifyFailure::DefiniteIntegralMismatch)
+        }
         Obligation::ComplexIdentity { .. }
         | Obligation::CombinatoricsCheck
         | Obligation::MatrixCheck { .. } => {
@@ -299,8 +303,19 @@ fn check_series_answer(k: &SeriesCheckKind, ans: &Answer, after: &Expr) -> Optio
     };
     (!ok).then_some(VerifyFailure::SeriesMismatch)
 }
+fn is_final_integral_substitution(step: &Step) -> bool {
+    fn contains_integral(e: &Expr) -> bool {
+        matches!(e, Expr::Integral { .. }) || e.any_child(contains_integral)
+    }
+    matches!(step.before, Expr::Mul(_))
+        && matches!(step.obligation, Obligation::IntegralStep { subst: None })
+        && matches!(&step.detail, Some(crate::ast::StepDetail::SubProof(proof))
+            if matches!(proof.problem, Expr::Integral { bounds: Some(_), .. }))
+        && !contains_integral(&step.after)
+}
 fn is_answer_step(step: &Step) -> bool {
-    is_calc_answer(&step.obligation)
+    is_final_integral_substitution(step)
+        || is_calc_answer(&step.obligation)
         || matches!(
             step.obligation,
             Obligation::ExprIdentity

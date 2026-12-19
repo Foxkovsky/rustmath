@@ -366,6 +366,9 @@ fn is_minus_one(expr: &Expr) -> bool {
 /// evaluated terms are visible before simplification.
 fn substituted_terms(expr: &Expr) -> Option<Expr> {
     let replaced = replace_derivs(expr)?;
+    if matches!(&replaced, Expr::Add(items) if items.iter().all(|v| *v == Expr::int(0))) {
+        return None;
+    }
     (replaced.node_count() <= crate::ast::MAX_EXPR_NODES).then_some(replaced)
 }
 

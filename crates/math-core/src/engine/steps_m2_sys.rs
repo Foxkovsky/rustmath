@@ -147,7 +147,7 @@ pub(crate) fn abs_split(
     } else if let Some(inner) = abs_inner(right) {
         (inner, left)
     } else {
-        return Ok(None);
+        return isolate_abs_split(current, left, right, var);
     };
     if crate::canon::surd::QuadSurd::try_from_expr(&canon(other)?)?
         .is_some_and(|value| value.sign_real().ok() == Some(core::cmp::Ordering::Less))
@@ -172,6 +172,47 @@ pub(crate) fn abs_split(
     if let Some(items) = abs_eq::split_items(problem, var) {
         result.step.detail = Some(abs_eq::split_detail(items));
     }
+    Ok(Some(result))
+}
+
+fn isolate_abs_split(
+    current: &Expr,
+    left: &Expr,
+    right: &Expr,
+    var: &SymbolId,
+) -> Result<Option<KernelOutcome>, Unsupported> {
+    let Some((inner, rhs)) = super::eq_kernels_trans::isolate_single_abs(left, right, var)? else {
+        return Ok(None);
+    };
+    let isolated = Expr::rel(RelOp::Eq, Expr::func(FuncKind::Abs, vec![inner]), rhs);
+    let residual = canon(&super::alg_eq::difference(left, right))?;
+    let Some(scale) = super::eq_kernels_trans::flatten_terms(&residual)
+        .iter()
+        .find_map(|term| abs_eq::scaled_abs(term).map(|(r, _)| poly_extract::rat_expr(&r)))
+    else {
+        return Ok(None);
+    };
+    let Some(split) = abs_split(&isolated, &isolated, Some(var))? else {
+        return Ok(None);
+    };
+    if split.step.detail.is_none() {
+        return Ok(None);
+    }
+    if crate::verify::is_no_op(current, &isolated) {
+        return Ok(Some(split));
+    }
+    let mut result = outcome(
+        isolated,
+        Obligation::EqScale {
+            factor: scale.clone(),
+        },
+        None,
+        vec![scale],
+    );
+    result.step.rule = Some("kernel_isolate_abs");
+    result
+        .extra_steps
+        .push((Some("abs_eq_split_cases"), split.step));
     Ok(Some(result))
 }
 
