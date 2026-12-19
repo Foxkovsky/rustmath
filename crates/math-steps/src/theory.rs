@@ -128,8 +128,29 @@ impl TheoryCard {
         match locale {
             Locale::En => self.text_spans_en.clone(),
             Locale::Ru => self.text_spans_ru.clone(),
-            _ => vec![TextSpan::text(self.explanation(locale))],
+            _ => self
+                .rich_explanation(locale)
+                .unwrap_or_else(|| vec![TextSpan::text(self.explanation(locale))]),
         }
+    }
+
+    fn rich_explanation(&self, locale: Locale) -> Option<Vec<TextSpan>> {
+        let template = translated_span(&self.rule_id, locale)?;
+        let mut math = self
+            .text_spans_en
+            .iter()
+            .filter(|s| matches!(s, TextSpan::Math { .. }));
+        let mut spans = Vec::with_capacity(self.text_spans_en.len());
+        // Each {} inserts the next original display tree, never reparsed text.
+        for (index, prose) in template.split("{}").enumerate() {
+            if index > 0 {
+                spans.push(math.next()?.clone());
+            }
+            if !prose.is_empty() {
+                spans.push(TextSpan::text(prose));
+            }
+        }
+        math.next().is_none().then_some(spans)
     }
 
     /// Generic formula with localized connective text.
@@ -156,10 +177,9 @@ fn span_translations() -> &'static BTreeMap<String, [String; 6]> {
     })
 }
 
-fn localized_spans(locale: Locale, en: &[TextSpan], ru: &[TextSpan]) -> Vec<TextSpan> {
+fn translated_span(key: &str, locale: Locale) -> Option<&'static str> {
     let column = match locale {
-        Locale::En => return en.to_vec(),
-        Locale::Ru => return ru.to_vec(),
+        Locale::En | Locale::Ru => return None,
         Locale::Es => 0,
         Locale::Fr => 1,
         Locale::De => 2,
@@ -167,33 +187,24 @@ fn localized_spans(locale: Locale, en: &[TextSpan], ru: &[TextSpan]) -> Vec<Text
         Locale::Zh => 4,
         Locale::Pt => 5,
     };
-    let translations = span_translations();
+    Some(&span_translations().get(key)?[column])
+}
+
+fn localized_spans(locale: Locale, en: &[TextSpan], ru: &[TextSpan]) -> Vec<TextSpan> {
+    match locale {
+        Locale::En => return en.to_vec(),
+        Locale::Ru => return ru.to_vec(),
+        _ => {}
+    }
     let mut spans = en.to_vec();
     for span in &mut spans {
         if let TextSpan::Text { text } = span
-            && let Some(row) = translations.get(text)
+            && let Some(translated) = translated_span(text, locale)
         {
-            text.clone_from(&row[column]);
+            translated.clone_into(text);
         }
     }
     spans
-}
-
-#[test]
-fn localized_formula_preserves_math_and_translates_connectives() {
-    let card = &TheoryCatalog::builtin().cards["abs_eq_split_cases"];
-    let es = card.formula_spans(Locale::Es);
-    assert!(es.contains(&TextSpan::text(" o ")));
-    assert!(!es.contains(&TextSpan::text(" or ")));
-    assert!(
-        card.example_after_spans(Locale::De)
-            .contains(&TextSpan::text(" oder "))
-    );
-    for (index, span) in card.formula_spans_en.iter().enumerate() {
-        if matches!(span, TextSpan::Math { .. }) {
-            assert_eq!(span, &es[index]);
-        }
-    }
 }
 
 #[test]

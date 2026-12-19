@@ -1,4 +1,108 @@
 {
+  "complex_arith_eval": [
+    "La unidad imaginaria {} cumple {}. Las partes reales e imaginarias se suman por separado. Para multiplicar se aplica la propiedad distributiva y se sustituye {} por {}.",
+    "L’unité imaginaire {} vérifie {}. On additionne séparément les parties réelles et imaginaires. Pour multiplier, on développe par distributivité puis on remplace {} par {}.",
+    "Für die imaginäre Einheit {} gilt {}. Real- und Imaginärteile lassen sich getrennt addieren. Multipliziere nach dem Distributivgesetz aus und ersetze anschließend {} durch {}.",
+    "تحقق الوحدة التخيلية {} العلاقة {}. نجمع الأجزاء الحقيقية والتخيلية كلًا على حدة، وعند الضرب نوزّع ثم نعوّض عن {} بالعدد {}.",
+    "复数运算中，虚数单位 {} 满足 {}，实部和虚部分别相加。相乘时先按分配律展开，再将 {} 替换为 {}。",
+    "A unidade imaginária {} satisfaz {}. Somam-se as partes reais e as imaginárias separadamente. Na multiplicação, aplique a distributiva e substitua {} por {}."
+  ],
+  "conic_classify_canonical": [
+    "El discriminante {} y el determinante de la parte cuadrática permiten distinguir entre elipse, parábola e hipérbola. Al completar cuadrados se obtiene la ecuación canónica y, si existe, el centro.",
+    "Le discriminant {} et le déterminant de la partie quadratique permettent de distinguer ellipse, parabole et hyperbole. En complétant les carrés, on obtient l’équation réduite et le centre éventuel.",
+    "Die Diskriminante {} und die Determinante des quadratischen Teils zeigen, ob eine Ellipse, Parabel oder Hyperbel vorliegt. Durch quadratische Ergänzung erhält man die Normalform und gegebenenfalls den Mittelpunkt.",
+    "نستخدم المميّز {} ومحدد الجزء التربيعي للتمييز بين القطع الناقص والمكافئ والزائد. ثم نكمل المربع لإيجاد المعادلة القانونية والمركز إن وُجد.",
+    "根据判别式 {} 和二次部分的行列式，可判断圆锥曲线是椭圆、抛物线还是双曲线。再通过配方求出标准方程，并确定中心（若存在）。",
+    "O discriminante {} e o determinante da parte quadrática permitem distinguir elipses, parábolas e hipérboles. Completando os quadrados, obtemos a equação canônica e o centro, quando existe."
+  ],
+  "deriv_implicit": [
+    "Para derivar implícitamente se pasan todos los términos a un miembro y se deriva la expresión resultante. Por la regla de la cadena aparece el producto de {} por la pendiente desconocida. Por tanto, {} siempre que {}.",
+    "On ramène tous les termes dans un membre, puis on dérive implicitement. La règle de la chaîne fait apparaître le produit de {} par la pente inconnue. On obtient donc {} lorsque {}.",
+    "Bringe zum impliziten Differenzieren alle Terme auf eine Seite und leite den entstandenen Ausdruck ab. Nach der Kettenregel tritt {} als Faktor der gesuchten Steigung auf. Daher gilt {}, sofern {}.",
+    "للاشتقاق الضمني ننقل الحدود إلى طرف واحد ثم نشتق التعبير الناتج. تعطي قاعدة السلسلة حاصل ضرب {} في الميل المجهول، فنحصل على {} بشرط أن يكون {}.",
+    "隐式求导时，先将各项移到同一边，再对所得的表达式求导。由链式法则会出现 {} 与未知斜率的乘积，因此可得 {}，前提是 {}。",
+    "Na derivação implícita, passe todos os termos para um membro e derive a expressão resultante. Pela regra da cadeia, {} multiplica a derivada procurada. Assim, {}, desde que {}."
+  ],
+  "laplace_direct": [
+    "La transformada de Laplace convierte la derivación en una multiplicación por {} con términos iniciales, y la convolución en un producto. La linealidad, la tabla de funciones elementales, el desplazamiento en frecuencia y la regla de {} cubren los casos habituales.",
+    "La transformation de Laplace convertit la dérivation en multiplication par {}, aux termes initiaux près, et la convolution en produit. Les cas usuels se traitent par linéarité, à l’aide des tables, du décalage en fréquence et de la règle pour {}.",
+    "Die Laplace-Transformation führt Ableitungen unter Berücksichtigung der Anfangswerte auf Multiplikation mit {} und Faltungen auf Produkte zurück. Für die üblichen Transformationen genügen Linearität, Funktionstabelle, Frequenzverschiebung und die Regel für {}.",
+    "يحوّل تحويل لابلاس الاشتقاق إلى ضرب في {} مع مراعاة القيم الابتدائية، والالتفاف إلى حاصل ضرب. تكفي الخطية وجدول الدوال الأساسية والإزاحة الترددية وقاعدة {} لإيجاد التحويلات المعتادة.",
+    "拉普拉斯变换将求导转化为乘以 {} 并计入初值项，将卷积转化为乘积。常见变换对可由线性性质、基本函数变换表、频移性质和 {} 法则求出。",
+    "A transformada de Laplace converte a derivação em multiplicação por {}, com termos iniciais, e a convolução em produto. A linearidade, a tabela de funções elementares, o deslocamento em frequência e a regra de {} permitem obter os pares usuais de transformadas."
+  ],
+  "matrix_eigen_eval": [
+    "La matriz transforma un vector propio en un múltiplo de sí mismo. El factor es el valor propio. Al resolver la ecuación característica {} se obtienen los valores propios y para cada uno se buscan los vectores propios asociados.",
+    "La matrice envoie un vecteur propre sur un multiple de lui-même. Ce multiplicateur est la valeur propre. On résout l’équation caractéristique {} pour obtenir les valeurs propres, puis on cherche les vecteurs propres associés à chacune.",
+    "Ein Eigenvektor wird durch die Matrix auf ein Vielfaches seiner selbst abgebildet. Der Faktor ist der Eigenwert. Die Lösungen der charakteristischen Gleichung {} sind die Eigenwerte. Zu jedem bestimmt man die zugehörigen Eigenvektoren.",
+    "المتجه الذاتي متجه غير صفري تحوّله المصفوفة إلى مضاعف له، والقيمة الذاتية هي معامل الضرب. نحل المعادلة المميّزة {} لإيجاد القيم الذاتية، ثم نوجد المتجهات الذاتية لكل قيمة.",
+    "矩阵作用于特征向量时，只将它乘以一个数，这个数就是特征值。解特征方程 {} 得到各个特征值，再分别求出相应的特征向量。",
+    "Um autovetor é um vetor não nulo que a matriz transforma em um múltiplo de si mesmo. O multiplicador é o autovalor. Resolvemos a equação característica {} para obter os autovalores e depois encontramos os autovetores associados a cada um."
+  ],
+  "ode_cauchy_euler": [
+    "Con la sustitución {}, todos los términos contienen la misma potencia de {} y se obtiene una ecuación indicial. Sus raíces dan soluciones en forma de potencias. Una raíz doble introduce un logaritmo y las raíces complejas, funciones trigonométricas de {}.",
+    "En posant {}, tous les termes prennent la même puissance de {}. On obtient une équation indicielle dont les racines donnent des solutions sous forme de puissances. Une racine double introduit un logarithme et des racines complexes font intervenir des fonctions trigonométriques de {}.",
+    "Mit dem Ansatz {} enthalten alle Glieder dieselbe Potenz von {}. Es bleibt eine algebraische Gleichung für den Exponenten. Ihre Lösungen liefern Potenzfunktionen. Bei einer doppelten Lösung kommt ein Logarithmus hinzu, bei komplexen Lösungen treten trigonometrische Funktionen von {} auf.",
+    "يجعل التعويض {} جميع الحدود متناسبة مع القوة نفسها من {}، فتؤول المعادلة التفاضلية إلى معادلة جبرية في الأس. تعطي الجذور حلولًا على صورة قوى، ويظهر لوغاريتم للجذر المكرر ودوال مثلثية بدلالة {} للجذور المركبة.",
+    "代入 {} 后，各项都含有 {} 的同次幂，微分方程因而化为代数指标方程。由根可得幂函数解；遇到重根时引入对数，遇到复根时引入以 {} 的倍数为自变量的三角函数。",
+    "Com a substituição {}, todos os termos passam a conter a mesma potência de {}, e a equação diferencial se reduz a uma equação indicial. Suas raízes fornecem soluções em potências, com um termo logarítmico para raiz dupla e funções trigonométricas de {} para raízes complexas."
+  ],
+  "ode_first_bernoulli": [
+    "El cambio de Bernoulli {} convierte la ecuación no lineal en una ecuación lineal en {}. El exponente {} debe cumplir {}, pues en caso contrario la ecuación ya es lineal.",
+    "La substitution de Bernoulli {} transforme l’équation non linéaire en une équation linéaire en {}. L’exposant {} doit vérifier la condition {}, sinon l’équation est déjà linéaire.",
+    "Die Bernoulli-Substitution {} macht aus der nichtlinearen Gleichung eine lineare Gleichung in {}. Für den Exponenten {} muss {} gelten, sonst ist die Gleichung bereits linear.",
+    "يحوّل تعويض برنولي {} المعادلة غير الخطية إلى معادلة خطية في {}. يجب أن يحقق الأس {} الشرط {}، وإلا كانت المعادلة خطية أصلًا.",
+    "伯努利换元 {} 可将非线性方程化为关于 {} 的线性方程。指数 {} 必须满足 {}，否则原方程已经是线性的。",
+    "A substituição de Bernoulli {} transforma a equação não linear em uma equação linear em {}. O expoente {} deve satisfazer a condição {}, caso contrário a equação já é linear."
+  ],
+  "ode_first_homogeneous": [
+    "En una ecuación homogénea la pendiente depende solo del cociente {}. El cambio {} da una ecuación de variables separables en {} y {}.",
+    "Dans une équation homogène, la pente ne dépend que du rapport {}. Poser {} donne donc une équation à variables séparables en {} et {}.",
+    "Bei einer homogenen Differentialgleichung hängt die Steigung nur vom Quotienten {} ab. Mit {} erhält man eine Gleichung mit trennbaren Variablen {} und {}.",
+    "في المعادلة المتجانسة يعتمد الميل على النسبة {} وحدها، فيعطي التعويض {} معادلة قابلة لفصل المتغيرين {} و{}.",
+    "齐次方程的斜率只取决于比值 {}。代入 {} 后，得到关于 {} 和 {} 的可分离变量方程。",
+    "Em uma equação homogênea, a inclinação depende apenas da razão {}. A substituição {} produz uma equação separável em {} e {}."
+  ],
+  "ode_first_linear": [
+    "Al multiplicar por el factor integrante, el miembro izquierdo se convierte en la derivada de {}. Basta entonces integrar una vez. El factor es positivo y, por tanto, nunca se anula.",
+    "La multiplication par le facteur intégrant transforme le membre de gauche en la dérivée de {}. Une seule intégration suffit alors pour résoudre l’équation. Ce facteur est strictement positif, donc jamais nul.",
+    "Nach Multiplikation mit dem integrierenden Faktor ist die linke Seite die Ableitung von {}. Damit genügt eine Integration zum Lösen der Gleichung. Der Faktor ist positiv und somit nie null.",
+    "يحوّل الضرب في عامل التكامل الطرف الأيسر إلى مشتقة {}، فيكفي التكامل مرة واحدة لحل المعادلة. وعامل التكامل موجب فلا ينعدم.",
+    "乘以积分因子后，左边成为 {} 的导数，因此积分一次即可求解。积分因子恒正，不会为零。",
+    "A multiplicação pelo fator integrante transforma o primeiro membro na derivada de {}. Assim, basta uma integração para resolver a equação. Como o fator é positivo, ele nunca se anula."
+  ],
+  "ode_first_separable": [
+    "En una ecuación separable se agrupan los términos de cada variable en un miembro y se integra cada lado por separado. Para dividir por {} se exige {}, por lo que las soluciones constantes se comprueban aparte.",
+    "Dans une équation à variables séparables, on regroupe chaque variable dans un membre, puis on intègre les deux membres séparément. La division par {} exige que {}. Il faut donc rechercher à part les solutions constantes.",
+    "Bei trennbaren Variablen bringt man jede Variable auf eine eigene Seite und integriert beide Seiten getrennt. Für die Division durch {} muss {} gelten. Prüfe konstante Lösungen gesondert.",
+    "في المعادلة القابلة للفصل نجمع كل متغير في طرف ثم نكامل الطرفين كلًا على حدة. تتطلب القسمة على {} أن يكون {}، لذا نفحص الحلول الثابتة على حدة.",
+    "可分离变量方程可将两个变量分别移到等式两边，再分别积分。除以 {} 要求 {}，还须另行检查常数解。",
+    "Em uma equação separável, reúna os termos de cada variável em um membro e integre os dois membros separadamente. A divisão por {} exige {}. Verifique à parte as soluções constantes."
+  ],
+  "kernel_complex_normalize": [
+    "Para escribir una expresión compleja en forma binómica, se separan las partes real e imaginaria usando la identidad {}.",
+    "Pour écrire une expression complexe sous forme algébrique, on sépare les parties réelle et imaginaire à l’aide de l’identité {}.",
+    "Für die kartesische Normalform eines komplexen Ausdrucks trennt man Real- und Imaginärteil mithilfe der Identität {}.",
+    "نفصل الجزأين الحقيقي والتخيلي لكتابة التعبير المركب بالصيغة الديكارتية القياسية، مستعينين بالعلاقة {}.",
+    "将复数表达式化为标准代数形式时，利用以下等式分离实部和虚部：{}。",
+    "Para escrever uma expressão complexa na forma algébrica, separe as partes real e imaginária usando a identidade {}."
+  ],
+  "matrix_eigen_charpoly": [
+    "Para un valor propio, la ecuación {} tiene una solución no nula. Esto ocurre si y solo si {}.",
+    "Pour une valeur propre, l’équation {} admet une solution non nulle. C’est le cas si et seulement si {}.",
+    "Für einen Eigenwert hat die Gleichung {} eine nichttriviale Lösung. Das gilt genau dann, wenn {}.",
+    "عند القيمة الذاتية يكون للمعادلة {} حل غير صفري، وهذا يحدث إذا وفقط إذا تحقق {}.",
+    "特征值使方程 {} 存在非零解，其充要条件是 {}。",
+    "Para um autovalor, a equação {} admite uma solução não nula. Isso ocorre se, e somente se, {}."
+  ],
+  "system_no_solution": [
+    "Las operaciones por filas conservan la equivalencia del sistema. Si aparece una ecuación de la forma {} con {}, el sistema no tiene solución.",
+    "Les opérations sur les lignes préservent l’équivalence du système. Une équation de la forme {} avec {} prouve donc que le système n’a pas de solution.",
+    "Zeilenumformungen erhalten die Lösungsmenge. Entsteht eine Gleichung der Form {} mit {}, hat das System daher keine Lösung.",
+    "تحفظ عمليات الصفوف تكافؤ النظام، لذا فإن ظهور معادلة على الصورة {} حيث {} يثبت أن النظام لا حل له.",
+    "行变换保持方程组等价。若出现等式 {}，且 {}，就说明方程组无解。",
+    "As operações nas linhas preservam a equivalência do sistema. Assim, uma equação da forma {} com {} prova que o sistema não tem solução."
+  ],
   " or ": [" o ", " ou ", " oder ", " أو ", " 或 ", " ou "],
   " and ": [" y ", " et ", " und ", " و ", " 且 ", " e "],
   " with ": [" con ", " avec ", " mit ", " حيث ", " 其中 ", " com "],
