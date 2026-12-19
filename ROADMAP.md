@@ -193,7 +193,8 @@ The [bilingual audit plan](docs/ROADMAP-v4.md) defines the scenario banks, scori
 - Eliminated shallow/black-box derivations across algebra, trigonometry, systems, calculus, ODEs, matrices, vectors, complex numbers, conics, combinatorics, and series.
 - Fluid Craft UI upgrades: hardware-tiered optical glass, 120 Hz pacing, velocity-inheriting springs, and Compose stability.
 
-### `v3.7.0` — Structural AST-over-FFI & Single Semantic Truth
+### `v3.7.0` — Structural AST-over-FFI & Single Semantic Truth (Completed)
+- [Editor solve contract](docs/ARCHITECTURE.md#editor-solve-contract-v37): `editor_ast` v1 for preview and full solve, verified `problem_display` and active domain for the steps header. `ProtocolContractTest` checks 66 shared cases; `ProblemIdentityTest` compares keyboard, LaTeX and direct trees with independent expression and domain expectations.
 - Replace lossy "editor tree -> infix wire string -> Rust re-parse" transport with an unambiguous, versioned **structured AST protocol** across FFI while keeping the live 2D `RowNode` editor and touch ergonomics untouched.
 - Render the problem header on `StepsScreen` directly from the Rust core's verified `DisplayAst`, ensuring what the user sees always matches what the verifier proved.
 - Fail closed and surface clear disambiguation hints on ambiguous pasted syntax.
