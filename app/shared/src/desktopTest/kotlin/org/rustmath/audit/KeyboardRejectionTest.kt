@@ -8,6 +8,23 @@ import kotlin.test.assertEquals
 
 class KeyboardRejectionTest {
     @Test
+    fun incompletePasteReportsEditorFeedbackInsteadOfParsingAnEmptyRequest() {
+        val dir = Files.createTempDirectory("editor-feedback").toFile()
+        try {
+            val bank = dir.resolve("feedback.jsonl")
+            bank.writeText("""{"id":"incomplete","domain":"error-ux","latex":"2x + "}""")
+            HeadlessAuditCli.main(arrayOf("--mode", "batch", "--bank", bank.path, "--out-dir", dir.path))
+            for (locale in listOf("en", "ru")) {
+                val transcript = dir.resolve("transcripts/incomplete_$locale.md").readText()
+                assertEquals(false, transcript.contains("empty_input"), transcript)
+                assertEquals(true, transcript.contains("editor_"), transcript)
+            }
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun matchingErrorsRequireTheSameStructuralInput() {
         val dir = Files.createTempDirectory("keyboard-rejection").toFile()
         try {

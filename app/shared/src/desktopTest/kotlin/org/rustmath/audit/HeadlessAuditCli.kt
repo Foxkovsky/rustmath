@@ -244,10 +244,10 @@ object HeadlessAuditCli {
             val proto = ProtocolSerializer.serialize(ast)
             val input = ProtocolSerializer.validate(ast) as? InputValidation.Ready
             for (loc in locales) {
-                if (c.domain == "error-ux") checkRecovery(c, loc)
                 val req = buildRequest("", loc, c.action, c.method, c.target_var, c.allow_complex, c.mixed_answers)
                     .copy(editorAst = input?.ast)
-                val resp = NativeSolverClient.solve(req)
+                val resp = if (c.domain == "error-ux" || input == null) checkRecovery(c, loc)
+                    else NativeSolverClient.solve(req)
                 val keyboard = c.actions?.let { checkKeyboard(it, loc, req, resp, proto) }
                 val lints = StepsAutoLinter.lint(resp, loc)
                 val md = StepsScreenDumper.dumpMarkdown(resp, loc, c.action, proto, lints)
