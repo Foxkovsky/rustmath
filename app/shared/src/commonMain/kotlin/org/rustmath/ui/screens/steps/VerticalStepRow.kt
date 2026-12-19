@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.sp
 import org.rustmath.model.StepCardDto
 import org.rustmath.ui.i18n.UiStrings
 import org.rustmath.ui.icons.RustMathIcons
+import org.rustmath.ui.fitMath
 import org.rustmath.ui.math.DisplayFormulaView
 import org.rustmath.ui.math.TextSpansView
 import org.rustmath.ui.motion.FluidMotion
@@ -234,7 +235,9 @@ private fun StepRowHeader(
         CompositionLocalProvider(LocalLayoutDirection provides direction) {
             Crossfade(
                 targetState = Triple(display, text, isExpanded),
-                modifier = Modifier.weight(1f).padding(top = 4.dp).horizontalScroll(rememberScrollState()),
+                modifier = Modifier.weight(1f).padding(top = 4.dp)
+                    .then(if (display != null) Modifier.fitMath() else Modifier)
+                    .horizontalScroll(rememberScrollState()),
                 animationSpec = FluidMotion.NavFade.float(LocalMotionScale.current),
                 label = "step_header_formula",
             ) { (node, rawText, expanded) ->
@@ -254,6 +257,7 @@ private fun StepRowHeader(
                     )
                     !expanded && row.collapsedSummarySpans.isNotEmpty() -> TextSpansView(
                         spans = row.collapsedSummarySpans,
+                        scrollMath = false,
                         textStyle = MaterialTheme.typography.titleMedium,
                         mathFontSize = fontSize,
                         textColor = scheme.onSurface,
@@ -261,6 +265,7 @@ private fun StepRowHeader(
                     )
                     expanded && !slide.isConclusion && slide.summarySpans.isNotEmpty() -> TextSpansView(
                         spans = slide.summarySpans,
+                        scrollMath = false,
                         textStyle = MaterialTheme.typography.titleMedium,
                         mathFontSize = fontSize,
                         textColor = scheme.onSurface,
