@@ -266,25 +266,7 @@ impl MultiPoly {
         if divisor.is_zero() {
             return Err(Unsupported::OutOfScope("division_by_zero"));
         }
-        let mut quotient = Self::zero();
-        let mut remainder = self.clone();
-        while !remainder.is_zero() {
-            let (Some((lead, lead_coeff)), Some((divisor_lead, divisor_coeff))) =
-                (leading_term(&remainder), leading_term(divisor))
-            else {
-                break;
-            };
-            let Some(monomial) = divide_monomials(&lead, &divisor_lead) else {
-                return Ok(None);
-            };
-            let coeff = lead_coeff
-                .checked_div(&divisor_coeff)
-                .map_err(to_unsupported)?;
-            let term = Self::from_terms(BTreeMap::from([(monomial, coeff)]))?;
-            quotient = quotient.checked_add(&term)?;
-            remainder = remainder.checked_sub(&term.checked_mul(divisor)?)?;
-        }
-        Ok(Some(quotient))
+        self.exact_div(divisor)
     }
     /// Alias of [`MultiPoly::exact_div_by`] used by solver layers.
     pub fn exact_div_by_poly(&self, divisor: &Self) -> Result<Option<Self>, Unsupported> {
@@ -459,10 +441,4 @@ fn cmp_monomial_graded(a: &Monomial, b: &Monomial) -> core::cmp::Ordering {
             }
         }
     })
-}
-
-fn leading_term(poly: &MultiPoly) -> Option<(Monomial, Rat)> {
-    poly.terms
-        .last_key_value()
-        .map(|(m, c)| (m.clone(), c.clone()))
 }

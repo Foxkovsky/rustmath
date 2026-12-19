@@ -310,7 +310,16 @@ fn quadratic_certificate(
         .map(|root| u32::from(root.multiplicity))
         .sum::<u32>();
     let disc = discriminant(&a, &b, &c).map_err(|_| VerifyFailure::NonZeroResidual)?;
-    match sign_of(domain, &disc) {
+    let sign = if c.is_zero() && domain.base_set == crate::ast::BaseSet::Real {
+        match sign_of(domain, &b) {
+            Some(Sign::Zero) => Some(Sign::Zero),
+            Some(Sign::NonZero | Sign::Positive | Sign::Negative) => Some(Sign::Positive),
+            _ => sign_of(domain, &disc),
+        }
+    } else {
+        sign_of(domain, &disc)
+    };
+    match sign {
         Some(Sign::Positive) => {
             let distinct = !args_same(values, values.first());
             (total == 2 && values.len() == 2 && distinct && vieta(&a, &b, &c, values))

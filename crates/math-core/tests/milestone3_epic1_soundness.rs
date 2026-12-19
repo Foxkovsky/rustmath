@@ -4,6 +4,24 @@ use math_core::ast::{AnalysisMode, Answer, Confidence, Expr, Opts};
 use math_core::{parse_protocol, solve, to_expr_for_solve, verify};
 
 #[test]
+fn common_parameter_factor_cannot_create_contradictory_branches() {
+    let opts = Opts::new().with_target_var(math_core::ast::SymbolId::new("x"));
+    let text = "{(x-a)^3-(x-b)^3=b^3-a^3}";
+    let input = to_expr_for_solve(&parse_protocol(text).unwrap()).unwrap();
+    let mut s = solve(&input, &opts).unwrap();
+    assert!(verify(&s).passed());
+    let Answer::Conditional { branches } = &mut s.answer else {
+        panic!()
+    };
+    let identity = branches
+        .iter()
+        .position(|b| matches!(*b.answer, Answer::Identity(_)))
+        .unwrap();
+    branches.remove(identity);
+    assert!(!verify(&s).passed());
+}
+
+#[test]
 fn parametric_square_roots_need_both_sign_branches() {
     let opts = Opts::new().with_target_var(math_core::ast::SymbolId::new("x"));
     for text in [

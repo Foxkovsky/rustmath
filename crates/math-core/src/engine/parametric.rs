@@ -161,7 +161,28 @@ pub(super) fn quadratic_branches(
     let mut quadratic_base = base.to_vec();
     quadratic_base.push(non_zero);
     let mut branches = linear_branches(&reduced_b, &reduced_c, &linear_base)?;
-    branches.extend(nonzero_quadratic(a, b, c, &quadratic_base)?);
+    // For x(ax+b), split on b directly instead of testing an expanded square.
+    if c.is_zero()
+        && b.as_constant().is_none()
+        && let Some(q) = b.exact_div_by(a)?
+        && q.as_constant().is_none()
+    {
+        let obligation = crate::ast::Obligation::RootIsolation { degree: 2 };
+        branches.extend([
+            Branch {
+                condition: condition(&quadratic_base, Some(guard(RelOp::Eq, b)?)),
+                answer: double_root(a, b)?,
+                obligation: obligation.clone(),
+            },
+            Branch {
+                condition: condition(&quadratic_base, Some(guard(RelOp::Neq, b)?)),
+                answer: root_set(vec![(Expr::int(0), 1), (q.checked_neg()?.to_expr(), 1)]),
+                obligation,
+            },
+        ]);
+    } else {
+        branches.extend(nonzero_quadratic(a, b, c, &quadratic_base)?);
+    }
     Ok(branches)
 }
 
