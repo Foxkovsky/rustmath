@@ -187,6 +187,18 @@ pub(crate) fn classify_system(
             )
         })
     {
+        if symbols.len() == 2
+            && equations.len() == 2
+            && let Some(var) = opts.target_var()
+            && symbols.contains(var)
+        {
+            return Ok(super::classifier::Classification {
+                problem: input.clone(),
+                kind: ProblemKind::ParametricIneq { var: var.clone() },
+                target: Some(var.clone()),
+                target_vars: vec![var.clone()],
+            });
+        }
         if symbols.len() != 1 {
             return Err(Unsupported::NeedsAssumption {
                 reason: "multiple_variables_specify_target",

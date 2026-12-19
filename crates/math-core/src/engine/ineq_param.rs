@@ -268,6 +268,8 @@ fn finish(
     }))
 }
 
+#[path = "ineq_param_system.rs"]
+mod system;
 /// Solves the supported single-parameter inequality templates.
 pub(crate) fn solve(
     current: &Expr,
@@ -275,6 +277,9 @@ pub(crate) fn solve(
     target: Option<&SymbolId>,
 ) -> Result<Option<KernelOutcome>, Unsupported> {
     let Some(var) = target else { return Ok(None) };
+    if let Expr::System(rows) = problem {
+        return system::intersection(rows, var).map_or(Ok(None), |b| finish(current, problem, b));
+    }
     let Some((op, left, right)) = relation(problem) else {
         return Ok(None);
     };

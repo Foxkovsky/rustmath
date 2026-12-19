@@ -37,6 +37,8 @@ pub(crate) fn verify_conditional(
     }
     (reports, failures)
 }
+#[path = "param_inequality_system.rs"]
+mod inequality_system;
 fn verify_branch(
     problem: &Expr,
     target_vars: &[SymbolId],
@@ -62,6 +64,9 @@ fn verify_branch(
         &domain,
         Some(&branch.answer),
     );
+    if super::ineq_sys_verify::is_system(problem) {
+        return inequality_system::verify(&ctx, branch, index);
+    }
     let mut step_reports = Vec::with_capacity(branch.steps.len());
     for (step_index, step) in branch.steps.iter().enumerate() {
         step_reports.push(verify_step(&ctx, step, step_index));
