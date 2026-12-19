@@ -11,9 +11,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.animateScrollBy
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
@@ -27,7 +25,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
@@ -50,6 +47,7 @@ import kotlinx.coroutines.delay
 import org.rustmath.model.StepCardDto
 import org.rustmath.ui.i18n.UiStrings
 import org.rustmath.ui.icons.RustMathIcons
+import org.rustmath.ui.MathScroll
 import org.rustmath.ui.math.DisplayFormulaView
 import org.rustmath.ui.math.TextSpansView
 import org.rustmath.ui.motion.FluidMotion
@@ -275,7 +273,7 @@ private fun SlideResultFormula(slide: StepSlide) {
             mathFontSize = 20.sp,
             textColor = scheme.onSurface,
         )
-        slide.afterDisplay != null && !sameDisplay -> Box(Modifier.horizontalScroll(rememberScrollState())) {
+        slide.afterDisplay != null && !sameDisplay -> MathScroll {
             DisplayFormulaView(slide.afterDisplay, 20.sp, scheme.onSurface, showDiffHighlights = true)
         }
         slide.afterText.isNotBlank() && !sameText -> Text(

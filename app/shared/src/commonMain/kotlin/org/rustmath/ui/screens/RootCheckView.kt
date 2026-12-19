@@ -22,6 +22,7 @@ import org.rustmath.model.DisplayNodeDto
 import org.rustmath.model.RootCheckItemDto
 import org.rustmath.model.RootVerdictDto
 import org.rustmath.ui.i18n.UiStrings
+import org.rustmath.ui.MathLayout
 import org.rustmath.ui.math.DisplayFormulaView
 
 /** Candidate root verification with localized verdict badges and LHS/RHS substitution. */
@@ -49,7 +50,7 @@ private fun RootCheckRow(check: RootCheckItemDto, strings: UiStrings) {
                 check.lhsEval != null && check.rhsEval != null
             RootVerdictDto.DOMAIN_VIOLATION -> check.violatedGuard != null
         }
-        if (hasDetail) {
+        if (hasDetail) MathLayout {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),

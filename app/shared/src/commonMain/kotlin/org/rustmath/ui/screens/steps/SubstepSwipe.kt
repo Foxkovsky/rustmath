@@ -14,6 +14,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
@@ -51,6 +53,7 @@ internal fun Modifier.substepSwipe(
     val motionScale by rememberUpdatedState(LocalMotionScale.current)
     val reachPx by rememberUpdatedState(with(LocalDensity.current) { NUDGE_REACH.toPx() })
     val select by rememberUpdatedState(onSelectSlide)
+    val direction = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1f else 1f
 
     fun settle(initialVelocityX: Float) {
         val offset = nudge.value
@@ -65,7 +68,7 @@ internal fun Modifier.substepSwipe(
 
     return this
         .graphicsLayer { translationX = nudge.value }
-        .pointerInput(rowIndex, slideIndex, slideCount) {
+        .pointerInput(rowIndex, slideIndex, slideCount, direction) {
             var accum = 0f
             var armed = false
             val tracker = VelocityTracker()
@@ -92,13 +95,13 @@ internal fun Modifier.substepSwipe(
                     },
                     onHorizontalDrag = { change, dragAmount ->
                         tracker.addPointerInputChange(change)
-                        accum += dragAmount
+                        accum += dragAmount * direction
                         val crossed = abs(accum) > SWIPE_COMMIT_PX && canMove(accum)
                         if (crossed != armed) {
                             armed = crossed
                             if (crossed) haptics.threshold()
                         }
-                        val target = rubberBand(accum, reachPx)
+                        val target = rubberBand(accum * direction, reachPx)
                         scope.launch(start = CoroutineStart.UNDISPATCHED) { nudge.snapTo(target) }
                     },
                 )

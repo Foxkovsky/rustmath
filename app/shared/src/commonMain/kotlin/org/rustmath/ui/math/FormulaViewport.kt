@@ -50,6 +50,7 @@ import org.rustmath.editor.model.Selection
 import org.rustmath.editor.model.SlotPath
 import org.rustmath.editor.model.TreeOps
 import org.rustmath.model.LocaleDto
+import org.rustmath.ui.MathLayout
 import org.rustmath.ui.i18n.UiStrings
 import org.rustmath.ui.i18n.uiStringsFor
 import kotlin.math.abs
@@ -147,7 +148,7 @@ fun FormulaViewport(
     onInspectBounds: ((String, Rect) -> Unit)? = null,
     scrollState: ScrollState = rememberScrollState(),
     caretMap: CaretMap = remember { CaretMap() },
-) {
+) = MathLayout {
     val density = LocalDensity.current
     val scrollMarginPx = with(density) { CARET_SCROLL_MARGIN.toPx() }
     val hPadPx = with(density) { VIEWPORT_HORIZONTAL_PADDING.toPx() }

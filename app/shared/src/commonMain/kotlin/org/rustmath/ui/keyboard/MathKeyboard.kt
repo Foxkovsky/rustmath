@@ -24,6 +24,7 @@ import org.rustmath.editor.headless.MathKeyboardLayouts
 import org.rustmath.editor.model.ContextCapabilities
 import org.rustmath.editor.model.InputValidation
 import org.rustmath.model.LocaleDto
+import org.rustmath.ui.MathLayout
 import org.rustmath.ui.i18n.UiStrings
 
 /**
@@ -49,7 +50,7 @@ fun MathKeyboard(
     errorStatusText: String? = null,
     enterShakeTick: Int = 0,
     onInspectKeyBounds: ((String, Rect) -> Unit)? = null,
-) {
+) = MathLayout {
     var sheetState by remember { mutableStateOf(KeyboardSheetState(activeTab = activeTab)) }
 
     // Synchronize external tab changes while keeping local lock/shift state coherent.

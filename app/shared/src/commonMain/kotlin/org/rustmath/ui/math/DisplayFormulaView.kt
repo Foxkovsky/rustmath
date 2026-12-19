@@ -24,6 +24,7 @@ import org.rustmath.model.DiffRoleDto
 import org.rustmath.model.DisplayNodeDto
 import org.rustmath.model.DisplayNodeKindDto
 import org.rustmath.model.LocaleDto
+import org.rustmath.ui.MathLayout
 import org.rustmath.model.RelOpDto
 import org.rustmath.model.UnaryOpDto
 
@@ -98,7 +99,7 @@ fun DisplayFormulaView(
     locale: LocaleDto = LocalFormulaLocale.current,
     fontWeight: FontWeight = FontWeight.Normal,
     showDiffHighlights: Boolean = true,
-) {
+) = MathLayout {
     val mathFonts = rememberMathFontSet()
     CompositionLocalProvider(LocalMathFonts provides mathFonts) {
         Box(modifier = modifier) {

@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,7 +33,6 @@ import org.rustmath.state.RustMathController
 import org.rustmath.ui.glass.LocalGlassTier
 import org.rustmath.ui.glass.modalBackdropLayer
 import org.rustmath.ui.i18n.uiStringsFor
-import org.rustmath.ui.math.LocalFormulaLocale
 import org.rustmath.ui.motion.FluidMotion
 import org.rustmath.ui.motion.LocalMotionScale
 import org.rustmath.ui.motion.ProvideFluidMotion
@@ -82,7 +80,7 @@ fun RustMathApp(
         val modalOpen = controller.activeScreen == ActiveScreen.INPUT && panel != null
         ProvideFluidMotion(obscured = modalOpen) {
             val glassTier = LocalGlassTier.current
-            CompositionLocalProvider(LocalFormulaLocale provides controller.locale) {
+            ProvideAppLocale(controller.locale) {
                 Box(
                     modifier = modifier
                         .fillMaxSize()

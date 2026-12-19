@@ -3,7 +3,6 @@ package org.rustmath.ui.screens.steps
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -40,6 +39,8 @@ import org.rustmath.model.DisplayNodeDto
 import org.rustmath.model.DomainGuardItemDto
 import org.rustmath.ui.i18n.UiStrings
 import org.rustmath.ui.icons.RustMathIcons
+import org.rustmath.ui.MathLayout
+import org.rustmath.ui.MathScroll
 import org.rustmath.ui.math.DisplayFormulaView
 import org.rustmath.ui.math.DisplayText
 import org.rustmath.ui.math.LocalMathFonts
@@ -96,7 +97,7 @@ internal fun InlineFigureBlock(
 }
 
 @Composable
-internal fun CalculationLinesBlock(lines: List<CalcLineDto>) {
+internal fun CalculationLinesBlock(lines: List<CalcLineDto>) = MathLayout {
     val scheme = MaterialTheme.colorScheme
     val mathFonts = rememberMathFontSet()
     CompositionLocalProvider(LocalMathFonts provides mathFonts) {
@@ -161,11 +162,11 @@ internal fun DomainGuardLinesBlock(items: List<DomainGuardItemDto>, strings: UiS
             color = scheme.primary,
         )
         items.forEach { item ->
-            Box(Modifier.horizontalScroll(rememberScrollState())) {
+            MathScroll {
                 DisplayFormulaView(item.constraint, 17.sp, scheme.onSurface)
             }
             item.simplified.forEach { node ->
-                Box(Modifier.horizontalScroll(rememberScrollState())) {
+                MathScroll {
                     DisplayFormulaView(node, 15.sp, scheme.onSurfaceVariant)
                 }
             }

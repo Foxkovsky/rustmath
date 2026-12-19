@@ -34,6 +34,7 @@ import org.rustmath.model.SignChartDto
 import org.rustmath.model.SignIntervalDto
 import org.rustmath.model.SignValueDto
 import org.rustmath.ui.i18n.UiStrings
+import org.rustmath.ui.MathLayout
 import org.rustmath.ui.math.DisplayFormulaView
 import kotlin.math.roundToInt
 
@@ -45,7 +46,7 @@ private val AXIS_RIGHT_PAD = 34.dp
  * topological segments, so distant or irrational points never collide.
  */
 @Composable
-internal fun NumberLineSignChartView(chart: SignChartDto, strings: UiStrings) {
+internal fun NumberLineSignChartView(chart: SignChartDto, strings: UiStrings) = MathLayout {
     @Suppress("UNUSED_EXPRESSION")
     strings
     Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
