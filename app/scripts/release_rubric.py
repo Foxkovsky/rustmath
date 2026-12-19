@@ -1,34 +1,40 @@
-"""Prepare or validate offline Stage D reviews of the current bilingual renders."""
+"""Prepare or validate offline Stage D reviews of current renders."""
+import argparse
 from collections import defaultdict
 import hashlib
 import json
 from pathlib import Path
-import sys
 
-from check_bilingual import FROZEN_SHA256, OUT, passed
+from check_bilingual import ALL_LOCALES, BILINGUAL, FROZEN_SHA256, MULTILINGUAL, OUT, passed, report
 
 
-def release_cases():
+def release_cases(all_locales=False):
+    root = MULTILINGUAL if all_locales else OUT
+    locales = ALL_LOCALES if all_locales else BILINGUAL
     cases = {}
-    for folder, count in ((OUT, 136), (OUT / "frozen", 40)):
+    for folder, count in ((root, 136), (root / "frozen", 40)):
         rows = json.loads((folder / "batch_summary.json").read_text())
         # The old 40 are useful regressions but cannot stand in for the frozen sample.
         bank = (folder / "cases.jsonl").read_bytes()
-        if folder != OUT and hashlib.sha256(bank).hexdigest() != FROZEN_SHA256:
+        if folder != root and hashlib.sha256(bank).hexdigest() != FROZEN_SHA256:
             raise ValueError("Frozen cohort fingerprint mismatch")
         inputs = {c["id"]: c for c in map(json.loads, bank.splitlines())
-                  if folder != OUT or c["wave"] != 99}
+                  if folder != root or c["wave"] != 99}
         rows = [r for r in rows if r["id"] in inputs]
-        expected = {(key, loc) for key in inputs for loc in ("ru", "en")}
+        expected = {(key, loc) for key in inputs for loc in locales}
         if (len(inputs) != count or len(rows) != len(expected) or expected.intersection(cases)
                 or {(r["id"], r["locale"]) for r in rows} != expected):
             raise ValueError(f"Incomplete or duplicate results in {folder}")
+        if all_locales and any(group["failures"] for group in report(inputs, rows).values()):
+            raise ValueError(f"Failed multilingual audit in {folder}")
         for r in rows:
             case = inputs[r["id"]]
             if (not passed(r, case) or r["latex"] != case["latex"] or r["domain"] != case["domain"]
                     or (r["png_triggers"] and not r["png_path"])):
                 raise ValueError(f"Failed replay or missing render: {r['id']} {r['locale']}")
             digest = hashlib.sha256(json.dumps(case, sort_keys=True).encode())
+            if all_locales:
+                digest.update(json.dumps(r["prose"], sort_keys=True).encode())
             digest.update(Path(r["transcript_path"]).read_bytes())
             if r["png_path"]:
                 digest.update(Path(r["png_path"]).read_bytes())
@@ -71,16 +77,18 @@ def check_reviews(cases, reviews):
 
 
 if __name__ == "__main__":
-    cases = release_cases()
-    if len(sys.argv) == 1:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--all-locales", action="store_true")
+    parser.add_argument("reviews", nargs="?", type=Path)
+    args = parser.parse_args()
+    cases = release_cases(args.all_locales)
+    if args.reviews is None:
         for (key, loc), (domain, digest) in cases.items():
             print(json.dumps(dict(id=key, locale=loc, domain=domain, evidence=digest, scores=[],
                                   observation="", surface="", change="", impact="", effort="", blockers=[])))
-    elif len(sys.argv) == 2:
-        with Path(sys.argv[1]).open() as stream:
+    else:
+        with args.reviews.open() as stream:
             failures = check_reviews(cases, map(json.loads, stream))
         if failures:
             raise SystemExit("\n".join(failures))
         print(f"Stage D: {len(cases)} current reviews passed")
-    else:
-        raise SystemExit("usage: release_rubric.py [REVIEWS_JSONL]")

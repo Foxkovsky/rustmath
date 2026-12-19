@@ -34,7 +34,8 @@ object StepsScreenDumper {
         lints: List<LintFinding> = StepsAutoLinter.lint(response, locale),
     ): String = buildString {
         appendLine("# StepsScreen Transcript")
-        appendLine("- **Locale**: `${locale.name}`")
+        val localeLabel = if (locale == LocaleDto.EN || locale == LocaleDto.RU) locale.name else locale.tag
+        appendLine("- **Locale**: `$localeLabel`")
         appendLine("- **Action**: `$actionLabel`")
         appendLine("- **Input Protocol**: `$inputProtocol`")
         appendLine("- **OK**: `${response.ok}`")

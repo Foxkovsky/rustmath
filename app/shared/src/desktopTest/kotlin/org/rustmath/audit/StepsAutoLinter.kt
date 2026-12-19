@@ -9,6 +9,7 @@ import org.rustmath.model.SolveResponse
 import org.rustmath.model.StepCardDto
 import org.rustmath.model.StepDetailDto
 import org.rustmath.model.TextSpanDto
+import org.rustmath.ui.i18n.uiStringsFor
 import org.rustmath.ui.screens.hasSubstantiveWhy
 import org.rustmath.ui.screens.resolveTheory
 import org.rustmath.ui.screens.steps.InlineStepFigure
@@ -29,6 +30,53 @@ data class LintFinding(
  * Deterministic contract linter for [SolveResponse] and rendered [StepsScreen] spine rows.
  */
 object StepsAutoLinter {
+    // Compare user-facing prose by location, excluding math nodes and transcript headings.
+    internal fun visibleProse(response: SolveResponse, locale: LocaleDto): Map<String, String> = buildMap {
+        fun spans(key: String, parts: List<TextSpanDto>, fallback: String = "") {
+            put(key, if (parts.isEmpty()) fallback else
+                parts.filterIsInstance<TextSpanDto.Text>().joinToString(" ") { it.text })
+        }
+        response.availableActions.forEach { put("action.${it.id}", it.label) }
+        if (!response.ok) {
+            put("error", response.error?.message.orEmpty())
+            return@buildMap
+        }
+        val strings = uiStringsFor(locale)
+        put("ui.steps", strings.stepsTitle)
+        put("ui.answer", strings.answerLabel)
+        put("ui.why", strings.whyButton)
+        val methods = buildMethodOptions(response)
+        methods.forEach { put("method.${it.methodId}", it.label) }
+        val active = methods.first()
+        spans("answer", active.answerSpans)
+        spans("domain", active.domainSpans)
+        active.alternativeFormSpans.forEachIndexed { i, parts -> spans("alternative.$i", parts) }
+        active.structuredSections.forEach { section ->
+            put("section.${section.id}", section.title)
+            section.rows.forEachIndexed { index, row ->
+                val key = "section.${section.id}.$index"
+                put(key, row.label)
+                spans("$key.value", row.valueSpans)
+            }
+        }
+        active.branches.forEachIndexed { i, branch ->
+            spans("branch.$i.condition", branch.conditionSpans)
+            spans("branch.$i.answer", branch.answerSpans)
+            spans("branch.$i.domain", branch.domainSpans)
+        }
+        StepSpineMapper.buildRows(active.steps, response.theoryCards).forEachIndexed { i, row ->
+            spans("step.$i.summary", row.collapsedSummarySpans)
+            row.slides.forEachIndexed { j, slide ->
+                val key = "step.$i.$j"
+                spans(key, slide.descriptionSpans, slide.descriptionText)
+                spans("$key.summary", slide.summarySpans)
+                slide.whyStep?.let { resolveTheory(it, response.theoryCards) }?.let {
+                    spans("$key.why", it.explanationSpans, it.explanation)
+                }
+            }
+        }
+    }
+
     fun lint(response: SolveResponse, locale: LocaleDto): List<LintFinding> {
         val findings = mutableListOf<LintFinding>()
         if (!response.ok) {
@@ -207,19 +255,13 @@ object StepsAutoLinter {
 
     private fun checkLocaleLeak(text: String, locale: LocaleDto, loc: String, out: MutableList<LintFinding>) {
         if (text.isBlank()) return
-        when (locale) {
-            LocaleDto.EN -> {
-                if (CYRILLIC_REGEX.containsMatchIn(text)) {
-                    out.add(LintFinding("LINT_LOCALE_LEAK", "P1", loc, "Cyrillic characters in EN output: '$text'"))
-                }
-            }
-            LocaleDto.RU -> {
-                val enHit = EN_PROSE_LEAK_REGEX.find(text)
-                if (enHit != null) {
-                    out.add(LintFinding("LINT_LOCALE_LEAK", "P1", loc, "Untranslated English phrase '${enHit.value}' in RU output: '$text'"))
-                }
-            }
+        val leak = when {
+            locale != LocaleDto.RU && CYRILLIC_REGEX.containsMatchIn(text) -> "Cyrillic characters"
+            locale == LocaleDto.RU -> EN_PROSE_LEAK_REGEX.find(text)?.let { "Untranslated English phrase '${it.value}'" } ?: return
+            locale != LocaleDto.EN && EN_INSTRUCTION.containsMatchIn(text) -> "Untranslated English instruction"
+            else -> return
         }
+        out.add(LintFinding("LINT_LOCALE_LEAK", "P1", loc, "$leak in $locale output: '$text'"))
     }
 
     private fun checkDuplicateWords(text: String, loc: String, out: MutableList<LintFinding>) {
@@ -357,6 +399,10 @@ object StepsAutoLinter {
     )
     private val PLAINTEXT_MATH_REGEX = Regex("""\b(?:sqrt|frac|mfrac|root2|sigma_def|integral_def|derivation_diff|mat_row)\(|<=|>=|!=|\^[\d(]|\{[^{}]*\}|\\e\b""")
     private val CYRILLIC_REGEX = Regex("""[А-Яа-яЁё]""")
+    private val EN_INSTRUCTION = Regex(
+        """\b(?:solve the|both sides|like terms|no real solutions|quadratic formula|differentiate|simplify|the equation|invalid input)\b""",
+        RegexOption.IGNORE_CASE,
+    )
     private val EN_PROSE_LEAK_REGEX = Regex("""\b(?:Solve|Substitute|Factor|Divide both sides|Multiply both sides|Simplify|Collect like terms|Domain|No real solutions|Quadratic formula|Integrate|Differentiate|Evaluate|Verify)\b""")
     private val SIGN_ARTIFACT_REGEX = Regex("""\+\s*-|-\s*-|\\cdot\s*-|\b1\s*\\cdot\s*[a-zA-Z]|\\e\b|\b0\s*\+\s*""")
     private val DUPLICATE_PHRASE_REGEX = Regex("""\b([a-zA-Zа-яА-ЯёЁ]{3,}(?:\s+[a-zA-Zа-яА-ЯёЁ]{2,}){0,3})\s+\1\b""", RegexOption.IGNORE_CASE)
