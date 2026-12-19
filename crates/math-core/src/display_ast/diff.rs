@@ -222,6 +222,18 @@ fn annotate_rows(before: &mut [DisplayNode], after: &mut [DisplayNode], added: D
     }
 }
 
+fn numeric(node: &DisplayNode) -> bool {
+    match &node.node {
+        Atom { kind, .. } => *kind == super::AtomKind::Number,
+        Frac { num, den } => numeric(num) && numeric(den),
+        Pow { base, exp } => numeric(base) && numeric(exp),
+        Add { terms } | Mul { factors: terms } => terms.iter().all(numeric),
+        Unary { arg, .. } | Delimited { inner: arg, .. } => numeric(arg),
+        Root { degree, radicand } => degree.as_deref().is_none_or(numeric) && numeric(radicand),
+        _ => false,
+    }
+}
+
 /// Multiset match: only elements that survive unchanged count as context.
 fn annotate_terms(before: &mut [DisplayNode], after: &mut [DisplayNode], added: DiffRole) {
     let mut matched_before = vec![false; before.len()];
@@ -234,7 +246,18 @@ fn annotate_terms(before: &mut [DisplayNode], after: &mut [DisplayNode], added: 
         }
     }
     for (i, node) in before.iter_mut().enumerate() {
-        if !matched_before[i] {
+        if matched_before[i] {
+            continue;
+        }
+        if added != DiffRole::Substituted
+            && matched_after.get(i) == Some(&false)
+            && !matches!(node.node, Atom { .. })
+            && numeric(node)
+            && numeric(&after[i])
+        {
+            annotate_nodes(node, &mut after[i], added);
+            matched_after[i] = true;
+        } else {
             node.diff = Some(DiffRole::Cancelled);
         }
     }

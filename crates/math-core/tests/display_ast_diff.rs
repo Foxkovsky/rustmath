@@ -2,8 +2,9 @@
 
 use math_core::Obligation;
 use math_core::display_ast::{
-    AtomKind, DiffRole, DisplayNode, DisplayNodeKind, annotate_step_diff,
+    AtomKind, DiffRole, DisplayNode, DisplayNodeKind, annotate_step_diff, expr_to_display,
 };
+use math_core::{parse_protocol, to_expr_for_solve};
 
 fn atom(text: &str) -> DisplayNode {
     DisplayNode::atom(AtomKind::Symbol, text)
@@ -156,6 +157,40 @@ fn non_cancellation_fraction_evaluation_marks_both_sides_changed() {
 
     assert_eq!(before.diff, Some(DiffRole::Changed));
     assert_eq!(after.diff, Some(DiffRole::Changed));
+}
+
+#[test]
+fn evaluated_products_are_changed_without_crossing_out_the_operands() {
+    let mut before = add(vec![
+        mul(vec![number("5"), number("2")]),
+        frac(number("6"), number("2")),
+        atom("x"),
+    ]);
+    let mut after = add(vec![number("10"), number("3"), atom("x")]);
+    annotate_step_diff(&mut before, &mut after, &Obligation::ExprIdentity);
+    for sum in [&before, &after] {
+        assert_eq!(terms(sum)[0].diff, Some(DiffRole::Changed));
+        assert_eq!(terms(sum)[1].diff, Some(DiffRole::Changed));
+        assert_clean(&terms(sum)[2]);
+    }
+}
+
+#[test]
+fn evaluating_a_compound_numerator_leaves_the_denominator_in_place() -> Result<(), String> {
+    let display = |input| {
+        let node = parse_protocol(input).map_err(|e| e.to_string())?;
+        let expr = to_expr_for_solve(&node).map_err(|e| e.to_string())?;
+        Ok::<_, String>(expr_to_display(&expr))
+    };
+    let mut before = display("{(3/4-1/6)/(5/12+1/3)}")?;
+    let mut after = display("{(7/12)/(5/12+1/3)}")?;
+    annotate_step_diff(&mut before, &mut after, &Obligation::ExprIdentity);
+    let DisplayNodeKind::Frac { num, den } = &after.node else {
+        return Err("expected compound fraction".into());
+    };
+    assert_eq!(num.node, frac(number("7"), number("12")).node);
+    assert_eq!(den.as_ref(), &display("{5/12+1/3}")?);
+    Ok(())
 }
 
 #[test]

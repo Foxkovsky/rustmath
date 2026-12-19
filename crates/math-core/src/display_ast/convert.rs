@@ -158,6 +158,18 @@ fn power_base(base: &Expr, opts: DisplayOpts) -> DisplayNode {
 }
 
 fn mul_kind(factors: &[Expr], opts: DisplayOpts) -> DisplayNodeKind {
+    // Keep an evaluated numerator over the same divisor in a compound fraction.
+    if let [num @ Expr::Rat(_), Expr::Pow(den, exp)] = factors
+        && matches!(exp.as_ref(), Expr::Int(n) if n.to_i64() == Some(-1))
+        && matches!(den.as_ref(), Expr::Add(_) | Expr::Rat(_))
+        && den.free_symbols().is_empty()
+        && !den.is_matrix_valued()
+    {
+        return DisplayNodeKind::Frac {
+            num: boxed(num, opts),
+            den: boxed(den, opts),
+        };
+    }
     // Keep products of multiple explicit fractions visually separate (`a/b · c/d`).
     let rat_count = factors
         .iter()
