@@ -1,4 +1,35 @@
-# Parser & keyboard-protocol fuzzing (M5-08)
+# Parser, keyboard and semantic fuzzing
+
+## Semantic campaigns
+
+From the repository root, with the current release desktop bridge installed:
+
+```sh
+RUSTMATH_PRINT_TREES=2000000 cargo test --release -p math-core \
+    --test parser_fuzz_regression canonical_printable_roundtrip -- --nocapture
+(cd app && ./gradlew :shared:exportAuditClasspath)
+uv run fuzz/differential.py --count 5000 > findings.jsonl
+uv run fuzz/differential.py --start 9 --count 1
+```
+
+The first gate compares canonical expressions after printing and reparsing
+polynomials with rational coefficients. The Python campaign accepts `--count 0`
+for continuous execution. Each seed generates a problem and a mutation
+(change one root or flip a sign). Each is solved three ways: a structural tree
+and two paste spellings. The probe never receives expected answers.
+
+The scope is real quadratics with integral roots (including multiplicity) and
+exact sums/differences of rationals with positive denominators. SymPy and FLINT
+independently compute the solution multiset or value. Arb checks polynomial
+residuals and rational enclosures at 192 bits; it cannot establish completeness
+on its own. A finite run exits nonzero for any disagreement, timeout or
+inconclusive case. stdout is JSONL evidence, stderr contains counts.
+
+During calibration seed 9 exposed a reference conversion issue:
+`475/628 + 383/274 = 185337/86036`. Converting the answer to an Arb ball
+before containment testing produced a wider enclosure. Comparing the exact
+rational against the outward-rounded dyadic endpoints resolves this without
+introducing a tolerance.
 
 Dev-only harness. `fuzz/` is excluded from the workspace
 (`exclude = ["fuzz"]` in the root `Cargo.toml`), so it never adds
