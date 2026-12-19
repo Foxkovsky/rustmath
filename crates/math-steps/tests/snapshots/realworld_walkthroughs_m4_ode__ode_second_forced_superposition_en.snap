@@ -13,8 +13,8 @@ step 0 [Conclusion]: Form and solve the characteristic equation Eq(r^2+Neg(1),0)
   calc: D = 4+0^2 = 4
   calc: r_1 = 2+0/2 = 1
   calc: r_2 = Neg(2)+0/2 = Neg(1)
-step 1 [Transform]: Solve the constant-coefficient equation | d^2/dx^2(y) - y = x^2 -> y = -x^2 + C1*e^x + C2*e^(-x) - 2
-  text: Solve the constant-coefficient equation
+step 1 [Transform]: Homogeneous solution: C1*e^x+C2*e^Neg(x). Particular solution: Neg(x^2)+Neg(2). Add the two solutions | d^2/dx^2(y) - y = x^2 -> y = -x^2 + C1*e^x + C2*e^(-x) - 2
+  text: Homogeneous solution: C1*e^x + C2*e^(-x). Particular solution: -x^2 - 2. Add the two solutions
   subproof: Eq(r^2+Neg(1),0) | Quadratic formula | Neg(1), 1
     step 0 [Conclusion]: Identify the coefficients a, b and c | r^2 - 1 = 0 -> r^2 - 1 = 0
       text: Identify the coefficients a, b and c
