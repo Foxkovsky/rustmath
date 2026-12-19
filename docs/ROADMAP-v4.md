@@ -23,8 +23,9 @@ the classpath from `./gradlew :shared:exportAuditClasspath` in `app/`, run
 transcripts and selected renders go to `app/shared/build/bilingual/`.
 The check requires both locales for each ID, no step lints, matching verified
 problems, domain spans and answers for keyboard and paste (at most 30 gestures),
-and the expected rejection code on each error case. The latter checks rejection,
-not the recovery interaction. The archived 40 cases have prior results and are
+and the expected rejection code on each error case. Recovery replays target
+selection, a mode change, supplying missing data or clearing and re-entering
+input in the controller. The archived 40 cases have prior results and are
 regressions; rerunning them cannot establish a fresh blind evaluation.
 
 ### Release methodology
