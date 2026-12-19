@@ -1,6 +1,6 @@
 //! Select a caption and a matching theory card for each use of a shared rule.
 
-use math_core::{Expr, FuncKind, Step, StepDetail, SymbolId};
+use math_core::{Expr, FuncKind, Obligation, Step, StepDetail, SymbolId};
 
 pub(super) fn derivative(steps: &[Step], step: &Step) -> Option<Expr> {
     if step.rule.as_str() != "deriv_higher_order" {
@@ -36,6 +36,15 @@ pub(super) fn keys<'a>(
     let input = steps.first().map(|s| &s.before);
     let rule = step.rule.as_str();
     let theory = match rule {
+        "param_eq_case_split"
+            if steps[..index]
+                .iter()
+                .any(|s| s.rule.as_str() == "param_quad_discriminant")
+                || matches!(step.obligation, Obligation::RootIsolation { degree: 2 })
+                || matches!(step.detail, Some(StepDetail::Calculations(_))) =>
+        {
+            "param_quad_discriminant"
+        }
         "add" | "sub" if matches!(step.detail, Some(StepDetail::Calculations(_))) => {
             "kernel_combine_fractions"
         }

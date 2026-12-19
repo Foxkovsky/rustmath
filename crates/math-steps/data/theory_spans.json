@@ -8,12 +8,12 @@
     "A unidade imaginária {} satisfaz {}. Somam-se as partes reais e as imaginárias separadamente. Na multiplicação, aplique a distributiva e substitua {} por {}."
   ],
   "conic_classify_canonical": [
-    "El discriminante {} y el determinante de la parte cuadrática permiten distinguir entre elipse, parábola e hipérbola. Al completar cuadrados se obtiene la ecuación canónica y, si existe, el centro.",
-    "Le discriminant {} et le déterminant de la partie quadratique permettent de distinguer ellipse, parabole et hyperbole. En complétant les carrés, on obtient l’équation réduite et le centre éventuel.",
-    "Die Diskriminante {} und die Determinante des quadratischen Teils zeigen, ob eine Ellipse, Parabel oder Hyperbel vorliegt. Durch quadratische Ergänzung erhält man die Normalform und gegebenenfalls den Mittelpunkt.",
-    "نستخدم المميّز {} ومحدد الجزء التربيعي للتمييز بين القطع الناقص والمكافئ والزائد. ثم نكمل المربع لإيجاد المعادلة القانونية والمركز إن وُجد.",
-    "根据判别式 {} 和二次部分的行列式，可判断圆锥曲线是椭圆、抛物线还是双曲线。再通过配方求出标准方程，并确定中心（若存在）。",
-    "O discriminante {} e o determinante da parte quadrática permitem distinguir elipses, parábolas e hipérboles. Completando os quadrados, obtemos a equação canônica e o centro, quando existe."
+    "El signo de {} indica el tipo de cónica real no degenerada. En la forma canónica se reconoce el vértice de la parábola o el centro de la elipse o la hipérbola.",
+    "Le signe de {} donne le type d’une conique réelle non dégénérée. La forme réduite révèle le sommet de la parabole ou le centre de l’ellipse ou de l’hyperbole.",
+    "Das Vorzeichen von {} bestimmt die Art eines nicht entarteten reellen Kegelschnitts. An der Normalform liest du den Scheitelpunkt der Parabel oder den Mittelpunkt der Ellipse oder Hyperbel ab.",
+    "تحدّد إشارة {} نوع القطع المخروطي الحقيقي غير المنحلّ. ومن الصورة القانونية نقرأ رأس القطع المكافئ أو مركز القطع الناقص أو الزائد.",
+    "对于非退化的实圆锥曲线，可根据 {} 的符号判断类型。由标准方程可以读出抛物线的顶点或椭圆、双曲线的中心。",
+    "O sinal de {} indica o tipo de uma cônica real não degenerada. A forma canônica mostra o vértice da parábola ou o centro da elipse ou da hipérbole."
   ],
   "deriv_implicit": [
     "Para derivar implícitamente se pasan todos los términos a un miembro y se deriva la expresión resultante. Por la regla de la cadena aparece el producto de {} por la pendiente desconocida. Por tanto, {} siempre que {}.",

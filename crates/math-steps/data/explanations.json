@@ -1269,8 +1269,8 @@
   "kernel_zero_product_split": {
     "arity": 0,
     "templates": {
-      "default": "Split the zero product",
-      "ru": "Разложим произведение на множители, равные нулю"
+      "default": "Set each factor equal to zero in turn",
+      "ru": "По очереди приравняем каждый множитель к нулю"
     }
   },
   "laplace_direct": {

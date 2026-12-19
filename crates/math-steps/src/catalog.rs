@@ -324,6 +324,9 @@ mod tests {
             assert!(render_unsupported(&err, Locale::En).contains("could not"));
             assert!(render_unsupported(&err, Locale::Ru).contains("не удалось"));
         }
+        let err = Unsupported::OutOfScope("non_elementary_integral");
+        assert!(!render_unsupported(&err, Locale::En).contains("rewriting"));
+        assert!(!render_unsupported(&err, Locale::Ru).contains("преобразовать"));
     }
 
     #[test]

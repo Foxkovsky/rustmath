@@ -636,8 +636,8 @@
       }
     ],
     "text": {
-      "en": "Grouping the quadratic and linear terms of each variable into a shifted square moves the centre to the origin. The remaining constant then fixes the right-hand side of the standard equation.",
-      "ru": "Группировка квадратичных и линейных слагаемых каждой переменной в сдвинутый квадрат переносит центр в начало координат. Оставшаяся константа задаёт правую часть канонического уравнения."
+      "en": "Completing the square reveals the shift of the axes. This gives the vertex of a parabola or the center of an ellipse or hyperbola.",
+      "ru": "Выделив полный квадрат, увидим сдвиг осей. Так находим вершину параболы или центр эллипса либо гиперболы."
     }
   },
   "conic_invariants": {
@@ -659,8 +659,8 @@
       }
     ],
     "text": {
-      "en": "The invariant I₂ and the full determinant depend only on the equation, not on a choice of axes. Their signs separate ellipses from parabolas and hyperbolas before any rewriting.",
-      "ru": "Инвариант I₂ и полный определитель зависят только от уравнения, а не от выбора осей. Их знаки отличают эллипс от параболы и гиперболы ещё до преобразований."
+      "en": "A zero determinant of the full equation signals a degenerate conic. For a nondegenerate real curve, a positive, zero or negative determinant of the quadratic part indicates an ellipse, parabola or hyperbola, respectively.",
+      "ru": "Если полный определитель равен нулю, коника вырождена. Для невырожденной действительной кривой положительный определитель квадратичной части даёт эллипс, нулевой — параболу, отрицательный — гиперболу."
     }
   },
   "deriv_chain": {
@@ -4821,20 +4821,18 @@
     },
     "formula": "S = a_1/(1 - r) for |r| < 1",
     "formula_spans_en": [
-      {
-        "k": "math",
-        "proto": "{S=frac({a_1},{1-r})}"
-      }
+      { "k": "math", "proto": "{abs({r})<1}" },
+      { "k": "text", "text": " ⇒ " },
+      { "k": "math", "proto": "{S=frac({a_1},{1-r})}" }
     ],
     "formula_spans_ru": [
-      {
-        "k": "math",
-        "proto": "{S=frac({a_1},{1-r})}"
-      }
+      { "k": "math", "proto": "{abs({r})<1}" },
+      { "k": "text", "text": " ⇒ " },
+      { "k": "math", "proto": "{S=frac({a_1},{1-r})}" }
     ],
     "text": {
-      "en": "A geometric series is fixed by its first term and its ratio. Substituting both into the closed form gives the exact sum in one verified arithmetic chain.",
-      "ru": "Геометрический ряд полностью задаётся первым членом и знаменателем. Подстановка обоих в готовую формулу даёт точную сумму одной проверяемой цепочкой вычислений."
+      "en": "Each term is the previous term times the same ratio. When the ratio has absolute value less than one, its powers tend to zero. The partial sums then approach the sum below.",
+      "ru": "Каждый следующий член получаем умножением на одно и то же число. Если его модуль меньше единицы, степени этого числа стремятся к нулю. Из формулы частичной суммы получаем предел."
     }
   },
   "system_no_solution": {
@@ -5066,8 +5064,8 @@
       }
     ],
     "text": {
-      "en": "The reduction leaves one equation in one unknown, so the ordinary solver certifies its real roots and each root seeds a complete tuple.",
-      "ru": "После сведения остаётся одно уравнение с одной неизвестной, поэтому обычный решатель подтверждает его действительные корни, а каждый корень даёт полный набор координат."
+      "en": "Solve the equation in the remaining unknown. For each real root, recover the other unknown from the linear relation and check the pair in the original system.",
+      "ru": "Решим уравнение с одной неизвестной. Для каждого действительного корня найдём вторую неизвестную из линейного равенства и проверим пару в исходной системе."
     }
   },
   "system_row_add": {
@@ -5336,47 +5334,35 @@
   },
   "ineq_find_critical_points": {
     "example": {
-      "after": "{x=2}",
+      "after": "{system({x_1=2},{x_2=3})}",
       "before": "{x^2-5x+6<0}"
     },
-    "formula": "zeros and poles split the real line into constant-sign intervals",
+    "example_after_spans_en": [
+      { "k": "math", "proto": "{x_1=2}" },
+      { "k": "text", "text": ", " },
+      { "k": "math", "proto": "{x_2=3}" }
+    ],
+    "example_after_spans_ru": [
+      { "k": "math", "proto": "{x_1=2}" },
+      { "k": "text", "text": ", " },
+      { "k": "math", "proto": "{x_2=3}" }
+    ],
+    "formula": "mark zeros of f and boundaries of its domain",
     "formula_spans_en": [
-      {
-        "k": "math",
-        "proto": "{function({f},{x})=0}"
-      },
-      {
-        "k": "text",
-        "text": " , "
-      },
-      {
-        "k": "math",
-        "proto": "{neq({function({g},{x})},{0})}"
-      }
+      { "k": "math", "proto": "{function({f},{x})=0}" }
     ],
     "formula_spans_ru": [
-      {
-        "k": "math",
-        "proto": "{function({f},{x})=0}"
-      },
-      {
-        "k": "text",
-        "text": " , "
-      },
-      {
-        "k": "math",
-        "proto": "{neq({function({g},{x})},{0})}"
-      }
+      { "k": "math", "proto": "{function({f},{x})=0}" }
     ],
     "text": {
-      "en": "The zeros of the numerator and the zeros of the denominator are the only places where the residual can change sign. Listing them in increasing order marks every boundary the sign chart must respect.",
-      "ru": "Нули числителя и нули знаменателя — единственные точки, где остаток может изменить знак. Расположенные по возрастанию, они задают все границы знаковой диаграммы."
+      "en": "Mark the zeros of the difference between the two sides and the boundaries of its domain. These points divide the line into intervals. Always exclude zeros of the original denominator.",
+      "ru": "Отметим нули разности левой и правой частей и границы области определения. Эти точки делят прямую на промежутки. Нули исходного знаменателя всегда исключаем."
     }
   },
   "ineq_test_intervals": {
     "example": {
       "after": "{-1/4<0}",
-      "before": "{x^2-5x+6<0}"
+      "before": "{(frac({5},{2})-2)*(frac({5},{2})-3)<0}"
     },
     "formula": "the sign on an interval equals the sign at any interior sample",
     "formula_spans_en": [
@@ -5392,8 +5378,8 @@
       }
     ],
     "text": {
-      "en": "One sample point per interval is enough: on an interval with no zeros or poles the residual keeps a constant sign, so evaluating it at the sample decides the whole interval.",
-      "ru": "Достаточно одной точки в каждом промежутке: там, где нет нулей и полюсов, остаток сохраняет знак, поэтому значение в пробной точке решает судьбу всего промежутка."
+      "en": "On an interval where the function is continuous and never zero, its sign is constant. Test one point inside each such interval of the domain.",
+      "ru": "Если на промежутке функция непрерывна и нигде не обращается в нуль, её знак постоянен. Проверим по одной внутренней точке каждого такого промежутка области определения."
     }
   },
   "ineq_exp_same_base": {
@@ -5477,8 +5463,8 @@
       }
     ],
     "text": {
-      "en": "A square root is real only when its radicand is nonnegative. This domain guard must be satisfied before any interval test, otherwise the residual is undefined there.",
-      "ru": "Квадратный корень действителен только при неотрицательном подкоренном выражении. Это ограничение области определения нужно проверить до испытания промежутков, иначе остаток там не определён."
+      "en": "The radicand must be nonnegative for a real square root. Check the domain boundaries and the roots of the corresponding equation separately in the original inequality.",
+      "ru": "Подкоренное выражение должно быть неотрицательным. Границы области определения и корни соответствующего уравнения проверим отдельно в исходном неравенстве."
     }
   },
   "ineq_log_domain": {
@@ -5522,70 +5508,41 @@
   },
   "trig_eq_principal_angle": {
     "example": {
-      "after": "{x=frac({\\pi},{6})}",
-      "before": "{sin({x})=frac({1},{2})}"
+      "before": "{asin({frac({1},{2})})}"
     },
-    "formula": "sin(u) = a gives the principal angle alpha and the family pi - alpha",
+    "formula": "For |a| <= 1, alpha = arcsin(a) belongs to [-pi/2, pi/2]",
     "formula_spans_en": [
-      {
-        "k": "math",
-        "proto": "{sin({u})=a}"
-      },
-      {
-        "k": "text",
-        "text": " ⇒ "
-      },
-      {
-        "k": "math",
-        "proto": "{u=\\alpha+2*\\pi*k}"
-      },
-      {
-        "k": "text",
-        "text": ", "
-      },
-      {
-        "k": "math",
-        "proto": "{u=\\pi-\\alpha+2*\\pi*k}"
-      }
+      { "k": "math", "proto": "{abs({a})<=1}" },
+      { "k": "text", "text": ", " },
+      { "k": "math", "proto": "{\\alpha=asin({a})}" },
+      { "k": "text", "text": " ⇒ " },
+      { "k": "math", "proto": "{abs({\\alpha})<=frac({\\pi},{2})}" }
     ],
     "formula_spans_ru": [
-      {
-        "k": "math",
-        "proto": "{sin({u})=a}"
-      },
-      {
-        "k": "text",
-        "text": " ⇒ "
-      },
-      {
-        "k": "math",
-        "proto": "{u=\\alpha+2*\\pi*k}"
-      },
-      {
-        "k": "text",
-        "text": ", "
-      },
-      {
-        "k": "math",
-        "proto": "{u=\\pi-\\alpha+2*\\pi*k}"
-      }
+      { "k": "math", "proto": "{abs({a})<=1}" },
+      { "k": "text", "text": ", " },
+      { "k": "math", "proto": "{\\alpha=asin({a})}" },
+      { "k": "text", "text": " ⇒ " },
+      { "k": "math", "proto": "{abs({\\alpha})<=frac({\\pi},{2})}" }
     ],
     "text": {
-      "en": "The principal angle is the smallest solution on one period. Every further solution repeats it with the period of the function or reflects it to the symmetric angle of the same value.",
-      "ru": "Главный угол — наименьшее решение на одном периоде. Остальные решения повторяют его с периодом функции либо отражают в симметричный угол с тем же значением."
+      "en": "The chosen branch of the inverse function gives one principal angle. Use symmetry and periodicity to find all angles with the same function value.",
+      "ru": "Обратная функция выбирает один угол из заданного промежутка. Остальные углы с тем же значением функции находим по симметрии и периодичности."
     }
   },
   "trig_eq_quad_roots": {
     "example": {
-      "after": "{t_1=1}",
       "before": "{2*t^2-3*t+1=0}"
     },
-    "formula": "the roots of A t^2 + B t + C = 0 are (-B ± sqrt(D)) / (2A)",
+    "formula": "For A != 0 and D = B^2 - 4*A*C >= 0, t = (-B ± sqrt(D)) / (2A)",
     "formula_spans_en": [
-      {
-        "k": "math",
-        "proto": "{A*t^2+B*t+C=0}"
-      },
+      { "k": "math", "proto": "{A*t^2+B*t+C=0}" },
+      { "k": "text", "text": ", " },
+      { "k": "math", "proto": "{neq({A},{0})}" },
+      { "k": "text", "text": ", " },
+      { "k": "math", "proto": "{D=B^2-4*A*C}" },
+      { "k": "text", "text": ", " },
+      { "k": "math", "proto": "{D>=0}" },
       {
         "k": "text",
         "text": " ⇒ "
@@ -5596,10 +5553,13 @@
       }
     ],
     "formula_spans_ru": [
-      {
-        "k": "math",
-        "proto": "{A*t^2+B*t+C=0}"
-      },
+      { "k": "math", "proto": "{A*t^2+B*t+C=0}" },
+      { "k": "text", "text": ", " },
+      { "k": "math", "proto": "{neq({A},{0})}" },
+      { "k": "text", "text": ", " },
+      { "k": "math", "proto": "{D=B^2-4*A*C}" },
+      { "k": "text", "text": ", " },
+      { "k": "math", "proto": "{D>=0}" },
       {
         "k": "text",
         "text": " ⇒ "
@@ -5610,21 +5570,19 @@
       }
     ],
     "text": {
-      "en": "A non-negative discriminant gives one or two real roots of the quadratic. Each root is then returned to the original trigonometric variable.",
-      "ru": "Неотрицательный дискриминант даёт один или два действительных корня квадратного уравнения. Затем каждый корень возвращается к исходной тригонометрической переменной."
+      "en": "Find the real roots and check which ones the trigonometric function can attain. For each admissible value, find all corresponding angles.",
+      "ru": "Найдём действительные корни и проверим, какие из этих значений принимает тригонометрическая функция. Для каждого допустимого значения найдём все подходящие углы."
     }
   },
   "trig_eq_scale_period": {
     "example": {
-      "after": "{x=frac({-\\pi},{8})}",
       "before": "{tan({2x})=-1}"
     },
-    "formula": "u = k x + b gives x = (u - b) / k and the period T / |k|",
+    "formula": "u = k x + b with k != 0 gives x = (u - b) / k and the period T / |k|",
     "formula_spans_en": [
-      {
-        "k": "math",
-        "proto": "{u=k*x+b}"
-      },
+      { "k": "math", "proto": "{u=k*x+b}" },
+      { "k": "text", "text": ", " },
+      { "k": "math", "proto": "{neq({k},{0})}" },
       {
         "k": "text",
         "text": " ⇒ "
@@ -5643,10 +5601,9 @@
       }
     ],
     "formula_spans_ru": [
-      {
-        "k": "math",
-        "proto": "{u=k*x+b}"
-      },
+      { "k": "math", "proto": "{u=k*x+b}" },
+      { "k": "text", "text": ", " },
+      { "k": "math", "proto": "{neq({k},{0})}" },
       {
         "k": "text",
         "text": " ⇒ "
@@ -5665,8 +5622,8 @@
       }
     ],
     "text": {
-      "en": "The linear argument is inverted to isolate the variable, and the period shrinks by the same slope, so the shown families cover the whole solution set.",
-      "ru": "Линейный аргумент обращается, чтобы выразить переменную, а период сжимается во столько же раз, поэтому показанные серии покрывают всё множество решений."
+      "en": "Solve for the variable in the linear argument. Divide the period by the absolute value of the coefficient to get the spacing between successive solutions in each family.",
+      "ru": "Выразим переменную из линейного аргумента. Разделив период на модуль коэффициента при переменной, получим расстояние между соседними решениями каждой серии."
     }
   },
   "trig_eq_subst_quad": {
@@ -5704,8 +5661,8 @@
       }
     ],
     "text": {
-      "en": "One trigonometric value plays the role of an unknown, so the equation becomes an ordinary quadratic. Its discriminant then decides how many values the function may take.",
-      "ru": "Одно тригонометрическое значение играет роль неизвестного, поэтому уравнение становится обычным квадратным. Его дискриминант затем определяет, сколько значений может принять функция."
+      "en": "Use the trigonometric value as the unknown in a quadratic. Its discriminant tells us how many real candidates to check.",
+      "ru": "Примем значение тригонометрической функции за неизвестную. Дискриминант полученного квадратного уравнения покажет, сколько действительных корней нужно проверить."
     }
   },
   "trig_eval_special_angles": {
@@ -5876,8 +5833,8 @@
       }
     ],
     "text": {
-      "en": "For a quadratic in the unknown the coefficients and the discriminant decide how many real branches the parameter case split must handle. Writing them down first makes the sign cases explicit.",
-      "ru": "Для квадратного уравнения относительно неизвестной коэффициенты и дискриминант определяют, сколько действительных ветвей должен разобрать разбор по параметру. Явная запись коэффициентов делает случаи знака прозрачными."
+      "en": "A positive discriminant gives two distinct real roots, zero gives a double root, and a negative discriminant gives no real roots. If the leading coefficient vanishes, solve the lower-degree equation separately.",
+      "ru": "При положительном дискриминанте есть два разных действительных корня, при нулевом — один двойной, при отрицательном действительных корней нет. Если старший коэффициент равен нулю, уравнение разбираем отдельно."
     }
   },
   "ineq_param_critical_values": {
@@ -5921,9 +5878,19 @@
   },
   "abs_sum_critical_points": {
     "example": {
-      "after": "{x_1=-2}",
+      "after": "{system({x_1=-2},{x_2=1})}",
       "before": "{abs({x-1})+abs({x+2})=5}"
     },
+    "example_after_spans_en": [
+      { "k": "math", "proto": "{x_1=-2}" },
+      { "k": "text", "text": ", " },
+      { "k": "math", "proto": "{x_2=1}" }
+    ],
+    "example_after_spans_ru": [
+      { "k": "math", "proto": "{x_1=-2}" },
+      { "k": "text", "text": ", " },
+      { "k": "math", "proto": "{x_2=1}" }
+    ],
     "formula": "|x - x_1| + |x - x_2| = c",
     "formula_spans_en": [
       {
@@ -5938,47 +5905,36 @@
       }
     ],
     "text": {
-      "en": "Each modulus of a two-modulus sum changes its linear expression only at its own zero. The breakpoints order those pieces before the piecewise solution is assembled.",
-      "ru": "Каждый модуль суммы двух модулей меняет линейное выражение только в своём нуле. Точки излома упорядочивают эти куски до сборки кусочного решения."
+      "en": "Find where each expression inside an absolute value is zero. Between consecutive breakpoints the signs are fixed, so we can remove the absolute value bars using those signs.",
+      "ru": "Нули выражений под знаками модуля делят прямую на промежутки. На каждом промежутке знаки этих выражений постоянны, поэтому можно раскрыть модули."
     }
   },
   "exp_quad_roots": {
     "example": {
-      "after": "{t=3}",
-      "before": "{9^x-4*3^x+3=0}"
+      "before": "{t^2-4*t+3=0}"
     },
-    "formula": "A*t^2 + B*t + C = 0 with t = b^x",
+    "formula": "A*t^2 + B*t + C = 0 with t = b^x > 0, b > 0 and b != 1",
     "formula_spans_en": [
-      {
-        "k": "math",
-        "proto": "{A*t^2+B*t+C=0}"
-      },
-      {
-        "k": "text",
-        "text": ", "
-      },
-      {
-        "k": "math",
-        "proto": "{t=b^x}"
-      }
+      { "k": "math", "proto": "{t=b^x}" },
+      { "k": "text", "text": ", " },
+      { "k": "math", "proto": "{b>0}" },
+      { "k": "text", "text": ", " },
+      { "k": "math", "proto": "{neq({b},{1})}" },
+      { "k": "text", "text": " ⇒ " },
+      { "k": "math", "proto": "{t>0}" }
     ],
     "formula_spans_ru": [
-      {
-        "k": "math",
-        "proto": "{A*t^2+B*t+C=0}"
-      },
-      {
-        "k": "text",
-        "text": ", "
-      },
-      {
-        "k": "math",
-        "proto": "{t=b^x}"
-      }
+      { "k": "math", "proto": "{t=b^x}" },
+      { "k": "text", "text": ", " },
+      { "k": "math", "proto": "{b>0}" },
+      { "k": "text", "text": ", " },
+      { "k": "math", "proto": "{neq({b},{1})}" },
+      { "k": "text", "text": " ⇒ " },
+      { "k": "math", "proto": "{t>0}" }
     ],
     "text": {
-      "en": "After substituting a power of the base for t the equation becomes quadratic. Its discriminant and positive roots show which powers remain before the logarithms are taken.",
-      "ru": "После подстановки степени основания вместо t уравнение становится квадратным. Его дискриминант и положительные корни показывают, какие степени остаются до перехода к логарифмам."
+      "en": "Replacing the exponential expression by a new variable gives a quadratic. A power of a positive base is positive, so substitute back only the positive roots.",
+      "ru": "Обозначим степень новой переменной и решим квадратное уравнение. Степень положительного числа всегда положительна, поэтому обратную подстановку делаем только для положительных корней."
     }
   },
   "ode_char_equation": {
@@ -6089,7 +6045,6 @@
   },
   "ode_second_general": {
     "example": {
-      "after": "{y=C1*cos({2*x})+C2*sin({2*x})}",
       "before": "{nderivation_diff({x},{2},{y})+4*y=0}"
     },
     "formula": "y = C_1*y_1 + C_2*y_2",
@@ -6106,8 +6061,8 @@
       }
     ],
     "text": {
-      "en": "Linearity makes every combination of two independent homogeneous solutions a solution as well. The two free constants C1 and C2 are exactly what a second-order equation requires.",
-      "ru": "Линейность делает решением любую комбинацию двух независимых решений однородного уравнения. Две свободные постоянные C1 и C2 как раз и нужны уравнению второго порядка."
+      "en": "Combine two linearly independent solutions of the homogeneous equation with two independent arbitrary constants. For a nonhomogeneous equation, add a particular solution.",
+      "ru": "Общее решение однородного линейного уравнения второго порядка — комбинация двух линейно независимых решений с двумя произвольными постоянными. Для неоднородного уравнения добавляем частное решение."
     }
   },
   "ode_sep_integrate": {

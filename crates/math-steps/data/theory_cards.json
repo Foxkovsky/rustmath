@@ -697,13 +697,13 @@
       }
     ],
     "text": {
-      "en": "The discriminant B^2 - 4AC and the determinant of the quadratic part decide whether the conic is an ellipse, parabola, or hyperbola. Completing the square then reveals the centre and the canonical equation.",
-      "ru": "Дискриминант B^2 - 4AC и определитель квадратичной части определяют, является ли кривая эллипсом, параболой или гиперболой. Дополнение до полного квадрата затем показывает центр и каноническое уравнение."
+      "en": "The sign of the discriminant identifies the type of a nondegenerate real conic. The standard form shows the vertex of a parabola or the center of an ellipse or hyperbola.",
+      "ru": "Знак дискриминанта определяет тип невырожденной действительной коники. По каноническому уравнению находим вершину параболы или центр эллипса либо гиперболы."
     },
     "text_spans_en": [
       {
         "k": "text",
-        "text": "The discriminant "
+        "text": "The sign of "
       },
       {
         "k": "math",
@@ -711,13 +711,13 @@
       },
       {
         "k": "text",
-        "text": " and quadratic determinant decide whether the curve is an ellipse, parabola, or hyperbola. Completing the square then reveals the center and canonical equation."
+        "text": " identifies the type of a nondegenerate real conic. The standard form shows the vertex of a parabola or the center of an ellipse or hyperbola."
       }
     ],
     "text_spans_ru": [
       {
         "k": "text",
-        "text": "Дискриминант "
+        "text": "Знак выражения "
       },
       {
         "k": "math",
@@ -725,7 +725,7 @@
       },
       {
         "k": "text",
-        "text": " и определитель квадратичной части определяют, является ли кривая эллипсом, параболой или гиперболой. Выделение полного квадрата затем показывает центр и каноническое уравнение."
+        "text": " определяет тип невырожденной действительной коники. По каноническому уравнению находим вершину параболы или центр эллипса либо гиперболы."
       }
     ]
   },
@@ -1550,8 +1550,8 @@
       }
     ],
     "text": {
-      "en": "A rational expression changes sign at zeros of the numerator and at poles from the denominator. Mark both sets as critical points, exclude the poles, and test each interval.",
-      "ru": "Рациональное выражение меняет знак в нулях числителя и в полюсах знаменателя. Оба множества отмечают как критические точки, полюсы исключают и проверяют каждый промежуток."
+      "en": "Mark zeros of both numerator and denominator. An even power of a factor keeps its sign across its zero, so test each interval. Always exclude zeros of the original denominator.",
+      "ru": "Отметим нули числителя и знаменателя. Множитель в чётной степени при переходе через нуль сохраняет знак, поэтому проверим каждый промежуток. Нули исходного знаменателя всегда исключаем."
     }
   },
   "ineq_system_empty": {
@@ -4873,10 +4873,9 @@
         "k": "text",
         "text": " and "
       },
-      {
-        "k": "math",
-        "proto": "{x*y=p}"
-      }
+      { "k": "math", "proto": "{x*y=p}" },
+      { "k": "text", "text": " ⇒ " },
+      { "k": "math", "proto": "{t^2-s*t+p=0}" }
     ],
     "formula_spans_ru": [
       {
@@ -4887,14 +4886,13 @@
         "k": "text",
         "text": " и "
       },
-      {
-        "k": "math",
-        "proto": "{x*y=p}"
-      }
+      { "k": "math", "proto": "{x*y=p}" },
+      { "k": "text", "text": " ⇒ " },
+      { "k": "math", "proto": "{t^2-s*t+p=0}" }
     ],
     "text": {
-      "en": "The sum and the product of the two unknowns are the elementary symmetric polynomials. Their roots are exactly the two unknowns, so one quadratic in a single letter produces both orderings, deduplicated when the roots coincide.",
-      "ru": "Сумма и произведение двух неизвестных являются элементарными симметрическими многочленами. Их корни — это ровно сами неизвестные, поэтому одно квадратное уравнение от одной буквы даёт оба порядка, а совпадающие корни не дублируются."
+      "en": "Use the known sum and product to form a quadratic whose roots are the two unknowns. Distinct real roots give two ordered pairs by swapping the roots. A double root gives one pair.",
+      "ru": "По известным сумме и произведению составим квадратное уравнение, корни которого — искомые числа. Два разных действительных корня можно записать в двух порядках. При двойном корне получается одна пара."
     }
   },
   "system_cramer": {
@@ -5266,12 +5264,11 @@
     "example": {
       "before": "{sin({x})=frac({1},{2})}"
     },
-    "formula": "sin(u) = a implies u = (-1)^k asin(a) + pi k for integer k",
+    "formula": "sin(u) = a, |a| <= 1 implies u = (-1)^k asin(a) + pi k for integer k",
     "formula_spans_en": [
-      {
-        "k": "math",
-        "proto": "{sin({u})=a}"
-      },
+      { "k": "math", "proto": "{sin({u})=a}" },
+      { "k": "text", "text": ", " },
+      { "k": "math", "proto": "{abs({a})<=1}" },
       {
         "k": "text",
         "text": " ⇒ "
@@ -5294,10 +5291,9 @@
       }
     ],
     "formula_spans_ru": [
-      {
-        "k": "math",
-        "proto": "{sin({u})=a}"
-      },
+      { "k": "math", "proto": "{sin({u})=a}" },
+      { "k": "text", "text": ", " },
+      { "k": "math", "proto": "{abs({a})<=1}" },
       {
         "k": "text",
         "text": " ⇒ "
@@ -5368,56 +5364,18 @@
     },
     "formula": "-1 <= sin(u) <= 1 and -1 <= cos(u) <= 1",
     "formula_spans_en": [
-      {
-        "k": "math",
-        "proto": "{lte({-1},{sin({u})})}"
-      },
-      {
-        "k": "text",
-        "text": ", "
-      },
-      {
-        "k": "math",
-        "proto": "{lte({sin({u})},{1})}"
-      },
-      {
-        "k": "text",
-        "text": " ⇒ "
-      },
-      {
-        "k": "math",
-        "proto": "{abs({a})>1}"
-      },
-      {
-        "k": "text",
-        "text": " ⇒ ∅"
-      }
+      { "k": "math", "proto": "{abs({a})>1}" },
+      { "k": "text", "text": " ⇒ " },
+      { "k": "math", "proto": "{neq({sin({u})},{a})}" },
+      { "k": "text", "text": ", " },
+      { "k": "math", "proto": "{neq({cos({u})},{a})}" }
     ],
     "formula_spans_ru": [
-      {
-        "k": "math",
-        "proto": "{lte({-1},{sin({u})})}"
-      },
-      {
-        "k": "text",
-        "text": ", "
-      },
-      {
-        "k": "math",
-        "proto": "{lte({sin({u})},{1})}"
-      },
-      {
-        "k": "text",
-        "text": " ⇒ "
-      },
-      {
-        "k": "math",
-        "proto": "{abs({a})>1}"
-      },
-      {
-        "k": "text",
-        "text": " ⇒ ∅"
-      }
+      { "k": "math", "proto": "{abs({a})>1}" },
+      { "k": "text", "text": " ⇒ " },
+      { "k": "math", "proto": "{neq({sin({u})},{a})}" },
+      { "k": "text", "text": ", " },
+      { "k": "math", "proto": "{neq({cos({u})},{a})}" }
     ],
     "text": {
       "en": "Sine and cosine never leave the interval from minus one to one. A constant outside that interval therefore makes the equation impossible, and the same amplitude bound explains the empty auxiliary-angle case.",
@@ -5438,10 +5396,9 @@
         "k": "text",
         "text": ", "
       },
-      {
-        "k": "math",
-        "proto": "{t=sin({u})}"
-      }
+      { "k": "math", "proto": "{t=sin({u})}" },
+      { "k": "text", "text": " ⇒ " },
+      { "k": "math", "proto": "{abs({t})<=1}" }
     ],
     "formula_spans_ru": [
       {
@@ -5452,14 +5409,13 @@
         "k": "text",
         "text": ", "
       },
-      {
-        "k": "math",
-        "proto": "{t=sin({u})}"
-      }
+      { "k": "math", "proto": "{t=sin({u})}" },
+      { "k": "text", "text": " ⇒ " },
+      { "k": "math", "proto": "{abs({t})<=1}" }
     ],
     "text": {
-      "en": "After the substitution t equals the trigonometric function, the equation becomes quadratic. Only roots inside the range of sine or cosine survive, and each surviving root gives its own periodic family.",
-      "ru": "После замены t на тригонометрическую функцию уравнение становится квадратным. Остаются только корни в области значений синуса или косинуса, и каждый такой корень даёт своё периодическое семейство."
+      "en": "Keep the real roots in the range of the original function. For each one, use symmetry to find every corresponding angle in one period, then add all integer multiples of the period.",
+      "ru": "Оставим действительные корни из области значений исходной функции. Для каждого найдём с помощью симметрии все подходящие углы на одном периоде и прибавим к ним целое число периодов."
     }
   },
   "trig_evaluate_special": {

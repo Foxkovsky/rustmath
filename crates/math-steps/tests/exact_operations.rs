@@ -4,6 +4,159 @@ mod common;
 use common::{render, spans, walkthrough};
 use math_steps::{Locale, TheoryCatalog};
 
+const LOCALES: [Locale; 8] = [
+    Locale::En,
+    Locale::Ru,
+    Locale::Es,
+    Locale::Fr,
+    Locale::De,
+    Locale::Ar,
+    Locale::Zh,
+    Locale::Pt,
+];
+
+#[test]
+fn quadratic_parameter_branches_explain_the_discriminant_including_empty_branches() {
+    let opts = math_core::Opts::new().with_target_var(math_core::SymbolId::new("x"));
+    for locale in LOCALES {
+        let quadratic = common::render_with("{x^2+a*x+1=0}", &opts, locale);
+        assert_eq!(quadratic.branches.len(), 3);
+        for step in quadratic
+            .steps
+            .iter()
+            .chain(quadratic.branches.iter().flat_map(|b| &b.steps))
+        {
+            assert_eq!(
+                step.why_id.as_deref(),
+                Some("param_quad_discriminant"),
+                "{locale:?}"
+            );
+        }
+        let linear = common::render_with("{a*x=1}", &opts, locale);
+        assert_eq!(
+            linear.steps.last().and_then(|s| s.why_id.as_deref()),
+            Some("param_eq_case_split")
+        );
+    }
+}
+
+#[test]
+fn substitutions_show_both_candidate_values_and_the_range_test() -> Result<(), &'static str> {
+    let catalog = TheoryCatalog::builtin();
+    for locale in LOCALES {
+        let exp = catalog.get("exp_quad_roots").ok_or("missing exponential")?;
+        assert_eq!(spans(&exp.example_after_spans(locale)), "1, 3");
+        let formula = spans(&exp.formula_spans(locale));
+        assert!(
+            formula.contains("Gt(t,0)") && formula.contains("Neq(b,1)"),
+            "{formula}"
+        );
+        let trig = catalog.get("trig_eq_quad_roots").ok_or("missing trig")?;
+        assert_eq!(spans(&trig.example_after_spans(locale)), "1/2, 1");
+        let principal = catalog
+            .get("trig_eq_principal_angle")
+            .ok_or("missing angle")?;
+        let formula = spans(&principal.formula_spans(locale));
+        assert!(
+            formula.contains("asin(a)") && formula.contains("Le(|a|,1)"),
+            "{formula}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn second_order_example_preserves_two_independent_constants() -> Result<(), &'static str> {
+    let card = TheoryCatalog::builtin()
+        .get("ode_second_general")
+        .ok_or("missing ODE")?;
+    for locale in LOCALES {
+        let example = spans(&card.example_after_spans(locale));
+        assert!(
+            example.ends_with("Eq(y,C1*cos(2*x)+C2*sin(2*x))"),
+            "{example}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn symmetric_system_gives_the_polynomial_with_the_two_unknowns_as_roots() -> Result<(), &'static str>
+{
+    let rule = TheoryCatalog::builtin()
+        .get("sys_nonlinear_symmetric")
+        .ok_or("missing Vieta")?;
+    for locale in LOCALES {
+        let formula = spans(&rule.formula_spans(locale));
+        assert!(
+            formula.contains("t^2") && formula.contains("s*t") && formula.contains("p,0)"),
+            "{formula}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn canonical_form_distinguishes_the_parabola_vertex_from_a_center() -> Result<(), &'static str> {
+    for id in ["conic_complete_square", "conic_classify_canonical"] {
+        let card = TheoryCatalog::builtin().get(id).ok_or("missing conic")?;
+        for (locale, vertex) in [
+            (Locale::En, "vertex"),
+            (Locale::Ru, "вершин"),
+            (Locale::Es, "vértice"),
+            (Locale::Fr, "sommet"),
+            (Locale::De, "Scheitel"),
+            (Locale::Ar, "رأس"),
+            (Locale::Zh, "顶点"),
+            (Locale::Pt, "vértice"),
+        ] {
+            let text = spans(&card.explanation_spans(locale));
+            assert!(text.contains(vertex), "{id}: {text}");
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn sine_formulas_check_the_range_before_taking_the_inverse() -> Result<(), &'static str> {
+    let catalog = TheoryCatalog::builtin();
+    for locale in LOCALES {
+        let basic = catalog.get("trig_eq_basic").ok_or("missing sine")?;
+        assert!(spans(&basic.formula_spans(locale)).contains("Le(|a|,1)"));
+        let impossible = catalog.get("trig_eq_no_solution").ok_or("missing range")?;
+        let formula = spans(&impossible.formula_spans(locale));
+        assert!(formula.starts_with("Gt(|a|,1) ⇒ "), "{formula}");
+    }
+    Ok(())
+}
+
+#[test]
+fn interval_examples_include_every_breakpoint() -> Result<(), &'static str> {
+    let catalog = TheoryCatalog::builtin();
+    for locale in LOCALES {
+        let points = catalog
+            .get("ineq_find_critical_points")
+            .ok_or("missing critical points")?;
+        assert_eq!(
+            spans(&points.example_after_spans(locale)),
+            "Eq(x_1,2), Eq(x_2,3)"
+        );
+        let corners = catalog
+            .get("abs_sum_critical_points")
+            .ok_or("missing corners")?;
+        assert_eq!(
+            spans(&corners.example_after_spans(locale)),
+            "Eq(x_1,Neg(2)), Eq(x_2,1)"
+        );
+        let sum = catalog
+            .get("series_geometric_params")
+            .ok_or("missing geometric sum")?;
+        let formula = spans(&sum.formula_spans(locale));
+        assert!(formula.contains("Lt(|r|,1)"), "{formula}");
+    }
+    Ok(())
+}
+
 #[test]
 fn completed_square_card_keeps_the_guard_and_both_roots() -> Result<(), &'static str> {
     let card = TheoryCatalog::builtin()
