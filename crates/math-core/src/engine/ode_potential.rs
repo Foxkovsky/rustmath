@@ -74,6 +74,9 @@ pub(super) fn solve(p: &OdeProblem) -> Option<KernelOutcome> {
         return None;
     }
     let (n, m) = derivative_form(&p.equation, &p.dependent, &p.independent, 1)?;
+    if let Some((phi, mu)) = periodic(p, &n, &m) {
+        return invariant(p, phi, mu, vec![]);
+    }
     let (mu, phi, singular) = factor(p, &n, &m)?;
     let relation = Expr::rel(RelOp::Eq, phi.clone(), Expr::Symbol(ode_ivp::constant()));
     let solution = ode_ivp::make_solution(
@@ -124,4 +127,71 @@ pub(super) fn solve(p: &OdeProblem) -> Option<KernelOutcome> {
     gradient.extend(deriv_rules::derivative_rows(&phi, &p.dependent, 1));
     last.detail = Some(StepDetail::Calculations(gradient));
     assemble(vec![scale, integrate, last], p, solution)
+}
+
+fn periodic(p: &OdeProblem, n: &Expr, m: &Expr) -> Option<(Expr, Expr)> {
+    use super::primitives::{div, neg};
+    let x = Expr::Symbol(p.independent.clone());
+    let y = Expr::Symbol(p.dependent.clone());
+    let trig = |kind, arg| Expr::func(kind, vec![arg]);
+    if *n == x {
+        let u = canon(&div(y.clone(), x.clone())).ok()?;
+        let rhs = Expr::add(vec![
+            y,
+            Expr::mul(vec![x.clone(), trig(FuncKind::Tan, u.clone())]),
+        ]);
+        if canon_expand(&neg(rhs)).ok()? != canon_expand(m).ok()? {
+            return None;
+        }
+        // sin(u)/x remains defined at every equilibrium u=kπ.
+        return Some((
+            div(trig(FuncKind::Sin, u.clone()), x.clone()),
+            div(trig(FuncKind::Cos, u), Expr::pow(x, Expr::int(3))),
+        ));
+    }
+    let Expr::Func(FuncKind::Sin, args) = canon(&neg(m.clone())).ok()? else {
+        return None;
+    };
+    let [u] = args.as_slice() else { return None };
+    let (a, t) = super::split_linear(u, &x)?;
+    let (b, c) = super::split_linear(&t, &y)?;
+    if *n != Expr::int(1) || a != Expr::int(-1) || b != Expr::int(1) || super::rat(&c).is_none() {
+        return None;
+    }
+    // Take the reciprocal before simplifying to keep sin(u)=1 in the zero level.
+    let cos = trig(FuncKind::Cos, u.clone());
+    let plus = Expr::add(vec![Expr::int(1), trig(FuncKind::Sin, u.clone())]);
+    let den = Expr::add(vec![plus.clone(), Expr::mul(vec![x, cos.clone()])]);
+    Some((div(cos, den.clone()), div(neg(plus), square(den))))
+}
+
+fn invariant(p: &OdeProblem, phi: Expr, mu: Expr, exceptional: Vec<Expr>) -> Option<KernelOutcome> {
+    let relation = Expr::rel(RelOp::Eq, phi.clone(), Expr::Symbol(ode_ivp::constant()));
+    let solution = ode_ivp::make_solution(
+        p,
+        OdeForm::Implicit,
+        relation.clone(),
+        vec![ode_ivp::constant()],
+        exceptional,
+        vec![],
+        Completeness::SoundOnly,
+    );
+    let total = equation(Expr::deriv(phi, Some(p.independent.clone()), 1));
+    let scale = kernel(
+        "ode_linear_integrating_factor",
+        total,
+        Obligation::OdeStep {
+            dependent: p.dependent.clone(),
+            independent: p.independent.clone(),
+            kind: OdeStepKind::IntegratingFactor { mu },
+        },
+    );
+    let last = kernel(
+        "ode_first_exact",
+        relation,
+        Obligation::OdeCheck {
+            form: OdeForm::Implicit,
+        },
+    );
+    assemble(vec![scale, last], p, solution)
 }

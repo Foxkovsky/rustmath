@@ -95,6 +95,8 @@ fn gradient(
         return Ok(());
     } else if let Some(v) = positive_sum(eq, x) {
         v
+    } else if let Some(scale) = periodic_scale(eq, &s.relation, x) {
+        scale
     } else {
         let cosine = Expr::func(crate::ast::FuncKind::Cos, vec![x.clone()]);
         if !has_tangent(eq, &s.independent_var) {
@@ -105,6 +107,47 @@ fn gradient(
     same(&total, &Expr::mul(vec![mu, raw]))
         .then_some(())
         .ok_or(bad)
+}
+fn periodic_scale(eq: &Expr, relation: &Expr, x: &Expr) -> Option<Expr> {
+    use crate::ast::{FuncKind as F, RelOp};
+    let Expr::Rel(RelOp::Eq, f, _) = relation else {
+        return None;
+    };
+    let Expr::Mul(items) = f.as_ref() else {
+        return None;
+    };
+    let [Expr::Func(kind, args), Expr::Pow(d, k)] = items.as_slice() else {
+        return None;
+    };
+    let [u] = args.as_slice() else { return None };
+    if **k != Expr::int(-1) {
+        return None;
+    }
+    match kind {
+        F::Sin if d.as_ref() == x => {
+            fn tangent(e: &Expr, u: &Expr) -> bool {
+                matches!(e,Expr::Func(F::Tan,args) if args.as_slice()==std::slice::from_ref(u))
+                    || e.any_child(|v| tangent(v, u))
+            }
+            tangent(eq, u).then(|| {
+                Expr::mul(vec![
+                    Expr::func(F::Cos, args.clone()),
+                    Expr::pow(x.clone(), Expr::int(-3)),
+                ])
+            })
+        }
+        F::Cos => {
+            let plus = Expr::add(vec![Expr::int(1), Expr::func(F::Sin, args.clone())]);
+            let den = Expr::add(vec![
+                plus.clone(),
+                Expr::mul(vec![x.clone(), items[0].clone()]),
+            ]);
+            // If 1+sin(u)=0, then cos(u)=0 and the denominator also vanishes.
+            (**d == den)
+                .then(|| Expr::mul(vec![Expr::int(-1), plus, Expr::pow(den, Expr::int(-2))]))
+        }
+        _ => None,
+    }
 }
 // A separated logarithm cannot represent the equilibrium at its own pole.
 fn lost_equilibrium(eq: &Expr, s: &OdeSolution) -> Option<Expr> {

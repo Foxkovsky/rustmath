@@ -4,6 +4,25 @@ use math_core::ast::{Answer, Completeness, Expr, Opts};
 use math_core::{parse_protocol, solve, to_expr_for_solve, verify};
 
 #[test]
+fn periodic_equilibria_remain_in_zero_level() -> Result<(), &'static str> {
+    for text in [
+        "{x*derivation_prime({y})=y+x*tan({frac({y},{x})})}",
+        "{derivation_prime({y})=sin({y-x-1})}",
+    ] {
+        let e = to_expr_for_solve(&parse_protocol(text).unwrap()).unwrap();
+        let mut s = solve(&e, &Opts::new()).unwrap();
+        assert!(verify(&s).passed());
+        let Answer::Ode(ode) = &mut s.answer else {
+            return Err("not an ODE");
+        };
+        assert_eq!(ode.completeness, Completeness::SoundOnly);
+        assert!(!ode.relation.to_string().contains("ln"));
+        s.domain.constraints.clear();
+        assert!(!verify(&s).passed());
+    }
+    Ok(())
+}
+#[test]
 fn regular_separations() -> Result<(), &'static str> {
     for text in [
         "{derivation_prime({y})+frac({x sin({x})},{y cos({y})})=0}",
