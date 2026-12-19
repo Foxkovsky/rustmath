@@ -15,6 +15,70 @@ use super::m4_support::limit_confidence;
 use super::obligations::VerificationContext;
 use super::{numeric_eval, rational_eval, sturm};
 
+// Individual limits are checked in detail::calc. Bind their arguments,
+// directions and results to this function and its two advertised asymptotes.
+pub(super) fn asymptote_detail(
+    function: &Expr,
+    analysis: &crate::ast::FunctionAnalysis,
+    detail: &crate::ast::StepDetail,
+) -> Option<()> {
+    use crate::ast::{CalcKind, LimitDir, StepDetail};
+    let StepDetail::Calculations(lines) = detail else {
+        return None;
+    };
+    let [division, limits @ ..] = lines.as_slice() else {
+        return None;
+    };
+    let [source, split] = division.chain.as_slice() else {
+        return None;
+    };
+    let var = &analysis.var;
+    if source != function
+        || division.kind != CalcKind::ExprChain
+        || division.formula.is_some()
+        || lines
+            .iter()
+            .any(|l| l.lhs.is_some() || l.var.as_ref() != Some(var))
+        || limits.len() != 4
+    {
+        return None;
+    }
+    super::domain_check::check_domain(&analysis.domain, function, split).ok()?;
+    let value = |kind, v| {
+        line_value(
+            &analysis.asymptotes.iter().find(|a| a.kind == kind)?.expr,
+            v,
+        )
+    };
+    let pole = value(AsymptoteKind::Vertical, var)?;
+    let height = value(AsymptoteKind::Horizontal, &SymbolId::new("y"))?;
+    let targets = [
+        (pole.clone(), LimitDir::Left),
+        (pole, LimitDir::Right),
+        (Expr::neg_infinity(), LimitDir::Both),
+        (Expr::infinity(), LimitDir::Both),
+    ];
+    for (line, (at, direction)) in limits.iter().zip(targets) {
+        let [result] = line.chain.as_slice() else {
+            return None;
+        };
+        let valid_result = match direction {
+            LimitDir::Both => result == &height,
+            LimitDir::Left | LimitDir::Right => {
+                result.is_pos_infinity() || result.is_neg_infinity()
+            }
+        };
+        let formula = Expr::limit(split.clone(), Some(var.clone()), at, direction);
+        let kind = CalcKind::Limit {
+            indeterminate: None,
+        };
+        if !valid_result || line.kind != kind || line.formula.as_ref() != Some(&formula) {
+            return None;
+        }
+    }
+    Some(())
+}
+
 pub(super) fn check_asymptotes(
     ctx: &VerificationContext<'_>,
     function: &Expr,
@@ -23,9 +87,9 @@ pub(super) fn check_asymptotes(
 ) -> Result<(), VerifyFailure> {
     if let Some((n, d)) = rational_eval::univariate_fraction(function, &Expr::int(0), var)
         && !n.is_zero()
-        && n.degree() < d.degree()
-        && super::func_verify_poles::proper_asymptotes_complete(&n, &d, var, asymptotes)
-            != Some(true)
+        && d.degree() > Some(0)
+        && n.degree() <= d.degree()
+        && super::func_verify_poles::bounded_tails_complete(&n, &d, var, asymptotes) != Some(true)
     {
         return Err(VerifyFailure::FunctionAnalysisMismatch);
     }

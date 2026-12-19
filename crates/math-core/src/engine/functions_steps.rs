@@ -1,8 +1,8 @@
 //! Textbook step assembly for function analysis: intercepts, derivatives, summary.
 
 use crate::ast::{
-    Answer, CalcKind, CalcLine, Confidence, Expr, FunctionAnalysis, Obligation, RelOp, StepDetail,
-    StepKind, SymbolId,
+    Answer, CalcKind, CalcLine, Confidence, Expr, FunctionAnalysis, LimitDir, Obligation, RelOp,
+    StepDetail, StepKind, SymbolId,
 };
 
 use super::kernels::{KernelOutcome, KernelStep};
@@ -43,10 +43,59 @@ pub(super) fn build_outcome(
     steps.push(conclusion_step(
         problem.clone(),
         Obligation::FunctionAnalysisCheck,
-        None,
+        asymptote_detail(function, var),
         "func_analyze_properties",
     ));
     assemble(steps, Some(Answer::FunctionAnalysis(result)))
+}
+
+// For a reduced linear fraction the denominator is monic, so the remainder
+// determines which side of the pole tends to positive infinity.
+fn asymptote_detail(function: &Expr, var: &SymbolId) -> Option<StepDetail> {
+    let form = crate::poly::rational::extract_rational(function, var).ok()??;
+    if form.denom.degree() != Some(1) || form.numer.degree() != Some(1) {
+        return None;
+    }
+    let (quotient, remainder) = form.numer.checked_div_rem(&form.denom).ok()?;
+    let horizontal = quotient.to_expr(var);
+    let pole = super::poly_extract::rat_expr(&form.denom.coeff(0).neg_val());
+    let split = Expr::add(vec![
+        horizontal.clone(),
+        Expr::mul(vec![
+            remainder.to_expr(var),
+            Expr::pow(form.denom.to_expr(var), Expr::int(-1)),
+        ]),
+    ]);
+    let division = CalcLine {
+        kind: CalcKind::ExprChain,
+        lhs: None,
+        var: Some(var.clone()),
+        formula: None,
+        chain: vec![function.clone(), split.clone()],
+        confidence: Confidence::Proved,
+    };
+    let limit = |point, dir, value| CalcLine {
+        kind: CalcKind::Limit {
+            indeterminate: None,
+        },
+        lhs: None,
+        var: Some(var.clone()),
+        formula: Some(Expr::limit(split.clone(), Some(var.clone()), point, dir)),
+        chain: vec![value],
+        confidence: Confidence::Proved,
+    };
+    let (left, right) = if remainder.coeff(0).is_positive() {
+        (Expr::neg_infinity(), Expr::infinity())
+    } else {
+        (Expr::infinity(), Expr::neg_infinity())
+    };
+    Some(StepDetail::Calculations(vec![
+        division,
+        limit(pole.clone(), LimitDir::Left, left),
+        limit(pole, LimitDir::Right, right),
+        limit(Expr::neg_infinity(), LimitDir::Both, horizontal.clone()),
+        limit(Expr::infinity(), LimitDir::Both, horizontal),
+    ]))
 }
 
 // Only |ax+b|+c with a nonzero slope guarantees a corner at the inner zero.

@@ -99,6 +99,12 @@ fn limit(ctx: &Ctx<'_>, step: &Step) -> Option<Confidence> {
     if ctx.active_domain.base_set == crate::ast::BaseSet::Complex {
         return sequence::check(ctx, step, &parts);
     }
+    if matches!(ctx.answer, Some(Answer::FunctionAnalysis(_)))
+        && (step.after.is_pos_infinity() || step.after.is_neg_infinity())
+    {
+        return super::func_verify_poles::signed_pole(&parts, &step.after)?
+            .then_some(Confidence::Proved);
+    }
     if let Some(valid) = mixed::check(&parts, step) {
         return valid.then_some(Confidence::Proved);
     }

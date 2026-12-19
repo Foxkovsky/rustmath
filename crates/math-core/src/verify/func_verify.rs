@@ -21,7 +21,7 @@ pub(super) fn check_func_analysis(ctx: &VerificationContext<'_>, step: &Step) ->
     gate(func(ctx, step), step)
 }
 
-fn func(ctx: &VerificationContext<'_>, _step: &Step) -> Check {
+fn func(ctx: &VerificationContext<'_>, step: &Step) -> Check {
     let analysis = match ctx.answer {
         Some(Answer::FunctionAnalysis(value)) => value,
         _ => return Err(VerifyFailure::FunctionAnalysisMismatch),
@@ -36,6 +36,11 @@ fn func(ctx: &VerificationContext<'_>, _step: &Step) -> Check {
     }
     let var = analysis.var.clone();
     check_domain_constraints(&function, analysis)?;
+    if let Some(detail) = &step.detail
+        && super::func_verify_samples::asymptote_detail(&function, analysis, detail).is_none()
+    {
+        return Err(VerifyFailure::FunctionAnalysisMismatch);
+    }
     let function = check_distances(function, analysis)?;
     super::func_verify_samples::check_intercepts(&function, &var, analysis)?;
     check_parity(&function, &var, analysis.parity)?;

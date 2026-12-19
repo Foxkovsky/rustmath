@@ -282,7 +282,11 @@ pub(crate) fn derivative_detail(
     }
     let mut lines = vec![CalcLine {
         kind: CalcKind::Deriv,
-        lhs: None,
+        lhs: Some(Expr::func_call(
+            SymbolId::new("f"),
+            1,
+            vec![Expr::Symbol(var.clone())],
+        )),
         var: Some(var.clone()),
         formula: Some(Expr::deriv(function.clone(), Some(var.clone()), 1)),
         chain,

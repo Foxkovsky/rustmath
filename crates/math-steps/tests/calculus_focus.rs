@@ -1,7 +1,21 @@
 mod common;
 
-use common::{render, walkthrough};
+use common::{render, render_with, walkthrough};
+use math_core::{AnalysisMode, Opts};
 use math_steps::Locale;
+
+#[test]
+fn rational_asymptotes_show_division_and_signed_limits() {
+    let opts = Opts::new().with_analysis_mode(AnalysisMode::FunctionProperties);
+    let result = render_with("{frac({x+1},{x-2})}", &opts, Locale::Ar);
+    let text = walkthrough(&result);
+    assert!(result.verified && text.contains("3/x+Neg(2)"), "{text}");
+    assert!(
+        text.contains("lim_{x->2-}") && text.contains("lim_{x->2+}"),
+        "{text}"
+    );
+    assert!(text.contains("Eq(f'(x),"), "{text}");
+}
 
 #[test]
 fn higher_derivatives_identify_the_order_and_expose_the_last_product_expansion() {

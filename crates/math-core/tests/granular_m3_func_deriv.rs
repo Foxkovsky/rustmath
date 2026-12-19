@@ -3,8 +3,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use math_core::ast::{
-    AnalysisMode, Answer, CalcKind, CalcLine, Confidence, Expr, Obligation, Opts, Solution, Step,
-    StepDetail, SymbolId,
+    AnalysisMode, Answer, CalcKind, CalcLine, Confidence, Expr, LimitDir, Obligation, Opts,
+    Solution, Step, StepDetail, SymbolId,
 };
 use math_core::{parse_protocol, solve, to_expr, verify};
 
@@ -95,6 +95,114 @@ fn derivative_step_carries_verified_deriv_line() {
         .expect("derivative calculation line");
     assert!(line.formula.is_some());
     assert!(!line.chain.is_empty());
+}
+
+#[test]
+fn rational_analysis_explains_both_sides_of_the_pole_and_both_tails() {
+    let input = "{frac({x+1},{x-2})}";
+    let solution = solved(input, &analysis_opts());
+    let lines = calculations(step_by_rule(&solution, "func_analyze_properties"));
+    let [split, left, right, low, high] = lines else {
+        panic!("expected polynomial division and four limits: {lines:?}");
+    };
+    assert_eq!(split.chain.first(), Some(&expression(input)));
+    let divided = split.chain.last().unwrap();
+    assert!(matches!(divided, Expr::Add(_)), "{divided}");
+    for (line, point, dir, expected) in [
+        (left, Expr::int(2), LimitDir::Left, Expr::neg_infinity()),
+        (right, Expr::int(2), LimitDir::Right, Expr::infinity()),
+        (low, Expr::neg_infinity(), LimitDir::Both, Expr::int(1)),
+        (high, Expr::infinity(), LimitDir::Both, Expr::int(1)),
+    ] {
+        assert_eq!(
+            line.kind,
+            CalcKind::Limit {
+                indeterminate: None
+            }
+        );
+        assert_eq!(
+            line.formula,
+            Some(Expr::limit(
+                divided.clone(),
+                Some(SymbolId::new("x")),
+                point,
+                dir
+            ))
+        );
+        assert_eq!(line.chain, [expected]);
+        assert_eq!(line.confidence, Confidence::Proved);
+    }
+}
+
+#[test]
+fn rational_analysis_rejects_missing_or_unrelated_asymptotes() {
+    let original = solved("{y=(x+1)/(x-2)}", &analysis_opts());
+    for index in 0..2 {
+        let mut missing = original.clone();
+        let Answer::FunctionAnalysis(analysis) = &mut missing.answer else {
+            panic!("analysis")
+        };
+        analysis.asymptotes.remove(index);
+        missing.steps.last_mut().unwrap().detail = None;
+        assert!(!verify(&missing).passed(), "missing asymptote {index}");
+    }
+    let other = solved("{y=(2x-1)/(x+3)}", &analysis_opts());
+    let mut unrelated = original.clone();
+    unrelated.steps.last_mut().unwrap().detail = other.steps.last().unwrap().detail.clone();
+    assert!(
+        !verify(&unrelated).passed(),
+        "a correct calculation for another function"
+    );
+    for index in 0..5 {
+        let mut forged = original.clone();
+        let Some(StepDetail::Calculations(lines)) = &mut forged.steps.last_mut().unwrap().detail
+        else {
+            panic!("missing asymptote details");
+        };
+        *lines[index].chain.last_mut().unwrap() = if index == 1 {
+            Expr::infinity()
+        } else {
+            Expr::int(99)
+        };
+        assert!(!verify(&forged).passed(), "corrupted calculation {index}");
+    }
+}
+
+#[test]
+fn rational_analysis_keeps_a_hole_separate_from_a_remaining_pole() {
+    let solution = solved("{y=((x+1)*(x-3))/((x-2)*(x-3))}", &analysis_opts());
+    let Answer::FunctionAnalysis(analysis) = &solution.answer else {
+        panic!("analysis")
+    };
+    assert_eq!(analysis.asymptotes.len(), 2);
+    let lines = calculations(step_by_rule(&solution, "func_analyze_properties"));
+    assert!(matches!(&lines[1].formula, Some(Expr::Limit {point, ..}) if **point == Expr::int(2)));
+    let mut unguarded = solution.clone();
+    let Answer::FunctionAnalysis(a) = &mut unguarded.answer else {
+        panic!("analysis")
+    };
+    a.domain.constraints.clear();
+    assert!(!verify(&unguarded).passed());
+}
+
+#[test]
+fn cancelled_factor_stays_excluded_without_becoming_a_pole() {
+    let reduced = solved("{y=(x^2-1)/(x-1)}", &analysis_opts());
+    let Answer::FunctionAnalysis(analysis) = &reduced.answer else {
+        panic!("analysis")
+    };
+    assert!(analysis.asymptotes.is_empty());
+    assert!(!analysis.domain.constraints.is_empty());
+    assert!(
+        step_by_rule(&reduced, "func_analyze_properties")
+            .detail
+            .is_none()
+    );
+    let negative = solved("{y=(x+1)/(2-x)}", &analysis_opts());
+    let lines = calculations(step_by_rule(&negative, "func_analyze_properties"));
+    assert_eq!(lines[1].chain, [Expr::infinity()]);
+    assert_eq!(lines[2].chain, [Expr::neg_infinity()]);
+    assert_eq!(lines[3].chain, [Expr::int(-1)]);
 }
 
 #[test]

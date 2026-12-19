@@ -162,8 +162,9 @@ fn arg_nonconstant_on_side(arg: &Expr, var: &SymbolId, point: &Expr, side: bool)
     )
 }
 
-// A proper fraction tends to zero at both ends. Cancel common factors before counting poles.
-pub(super) fn proper_asymptotes_complete(
+// Cancel common factors before counting poles. When the degrees agree,
+// the horizontal line is the ratio of leading coefficients.
+pub(super) fn bounded_tails_complete(
     numer: &UniPoly,
     denom: &UniPoly,
     var: &SymbolId,
@@ -171,6 +172,17 @@ pub(super) fn proper_asymptotes_complete(
 ) -> Option<bool> {
     let gcd = numer.checked_gcd(denom).ok()?;
     let reduced = denom.checked_div_rem(&gcd).ok()?.0;
+    if reduced.degree() == Some(0) {
+        return Some(lines.is_empty());
+    }
+    let limit = if numer.degree() == denom.degree() {
+        numer
+            .leading_coeff()?
+            .checked_div(denom.leading_coeff()?)
+            .ok()?
+    } else {
+        Rat::zero()
+    };
     let count = super::sturm::real_root_count(&reduced).ok()?;
     let mut poles = BTreeSet::new();
     let mut horizontal = false;
@@ -185,7 +197,7 @@ pub(super) fn proper_asymptotes_complete(
             }
             AsymptoteKind::Horizontal if !horizontal => {
                 let y = line_value(&line.expr, &SymbolId::new("y"))?;
-                horizontal = super::exact_eval::constant_expr_value(&y)?.is_zero();
+                horizontal = super::exact_eval::constant_rational(&y)? == limit;
                 if !horizontal {
                     return Some(false);
                 }
@@ -194,6 +206,27 @@ pub(super) fn proper_asymptotes_complete(
         }
     }
     Some(poles.len() == count && horizontal)
+}
+
+/// At a simple real pole the sign on the right is the sign of N(a)/D′(a).
+pub(super) fn signed_pole(parts: &super::calc_support::LimitParts, claim: &Expr) -> Option<bool> {
+    let (n, d) = rational_eval::univariate_fraction(&parts.body, &Expr::int(0), &parts.var)?;
+    let a = super::exact_eval::constant_rational(&parts.point)?;
+    let numerator = n.eval_rat(&a).ok()?;
+    let slope = d.derivative().ok()?.eval_rat(&a).ok()?;
+    if !d.eval_rat(&a).ok()?.is_zero() || numerator.is_zero() || slope.is_zero() {
+        return None;
+    }
+    let positive = match parts.dir {
+        crate::ast::LimitDir::Left => numerator.is_positive() != slope.is_positive(),
+        crate::ast::LimitDir::Right => numerator.is_positive() == slope.is_positive(),
+        crate::ast::LimitDir::Both => return None,
+    };
+    Some(if positive {
+        claim.is_pos_infinity()
+    } else {
+        claim.is_neg_infinity()
+    })
 }
 
 fn rational_pole_at(function: &Expr, var: &SymbolId, point: &Expr) -> bool {
