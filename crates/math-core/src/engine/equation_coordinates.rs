@@ -20,6 +20,7 @@ use std::collections::BTreeSet;
 fn reduction(shape: &S, x: &SymbolId) -> Option<(P, Expr)> {
     let square = |p: &P| p.checked_mul(p).ok();
     let poly = match shape {
+        S::Common(c) => return Some((c.reduced.clone(), c.atom(x))),
         S::Triple(a, b, c) => {
             let delta = c.checked_sub(a).ok()?.checked_sub(b).ok()?;
             let product = a
@@ -87,9 +88,29 @@ fn logarithmic(base: &Rat, argument: &P, t: &Q) -> Option<Expr> {
         .then(|| Expr::pow(rat_expr(base), t.to_expr()))
 }
 
+fn common_preimage(c: &coordinate::common::Coordinate, t: &Q) -> Option<Vec<(Expr, bool)>> {
+    if c.n.is_multiple_of(2) && t.sign_real().ok()?.is_lt() {
+        return Some(vec![]);
+    }
+    let (x, valid) = if c.stride == 1 {
+        (
+            t.checked_pow(c.n).ok()?.to_expr(),
+            !c.denominator.eval_surd(t).ok()?.is_zero(),
+        )
+    } else if *t == Q::from_rat(&Rat::one()) {
+        (Expr::int(1), true)
+    } else {
+        (
+            Expr::pow(t.to_expr(), Expr::rat(i64::from(c.n), c.stride as i64)),
+            true,
+        )
+    };
+    Some(vec![(x, valid)])
+}
 fn back(shape: &S, t: &Q) -> Option<Vec<(Expr, bool)>> {
     let nonnegative = |v: &Q| Some(!v.sign_real().ok()?.is_lt());
     let good = match shape {
+        S::Common(c) => return common_preimage(c, t),
         S::Log { argument, base, .. } => {
             return Some(vec![(logarithmic(base, argument, t)?, true)]);
         }
@@ -154,6 +175,11 @@ fn inverse(p: &P, q: &P, n: u32, t: &Q, allowed: bool) -> Option<Vec<(Expr, bool
 }
 
 fn candidates(shape: &S, p: &P) -> Option<(Answer, Vec<Expr>)> {
+    if let S::Common(c) = shape
+        && p.degree() == Some(3)
+    {
+        return cubic(c);
+    }
     let mut keep = BTreeSet::new();
     let mut reject = BTreeSet::new();
     for t in ineq_roots::roots_of(p).ok()? {
@@ -182,6 +208,44 @@ fn candidates(shape: &S, p: &P) -> Option<(Answer, Vec<Expr>)> {
             completeness: Completeness::Complete,
         },
         discarded,
+    ))
+}
+// t^3 - 3a t^2 - b = 0, with a,b positive: t=a+u+v and uv=a².
+fn cubic(c: &coordinate::common::Coordinate) -> Option<(Answer, Vec<Expr>)> {
+    let p = c.reduced.monic().ok()?;
+    let a = p.coeff(2).neg_val().checked_div(&Rat::from_i64(3)).ok()?;
+    let b = p.coeff(0).neg_val();
+    if !a.is_positive() || !b.is_positive() || !p.coeff(1).is_zero() || c.denominator != P::one() {
+        return None;
+    }
+    let half = b
+        .checked_div(&Rat::from_i64(2))
+        .ok()?
+        .checked_add(&a.checked_pow(3).ok()?)
+        .ok()?;
+    let delta = half
+        .checked_pow(2)
+        .ok()?
+        .checked_sub(&a.checked_pow(6).ok()?)
+        .ok()?;
+    let d = Q::from_sqrt_rat(&delta).ok()?;
+    let h = Q::from_rat(&half);
+    let cube = |v: Q| Expr::root(Expr::int(3), v.to_expr());
+    let t = Expr::add(vec![
+        rat_expr(&a),
+        cube(h.checked_add(&d).ok()?),
+        cube(h.checked_sub(&d).ok()?),
+    ]);
+    let expr = Expr::pow(t, Expr::int(i64::from(c.n)));
+    Some((
+        Answer::RootSet {
+            roots: vec![Root {
+                expr,
+                multiplicity: 1,
+            }],
+            completeness: Completeness::Complete,
+        },
+        vec![],
     ))
 }
 fn proof(p: &P, var: &SymbolId) -> Option<StepDetail> {
@@ -213,7 +277,7 @@ pub(super) fn solve(problem: &Expr, var: &SymbolId, method: MethodId) -> Option<
     }
     let shape = coordinate::parse(problem, var)?;
     let (p, atom) = reduction(&shape, var)?;
-    if !(1..=2).contains(&p.degree()?) {
+    if !(1..=2).contains(&p.degree()?) && !matches!(shape, S::Common(_)) {
         return None;
     }
     let symbol = if atom == Expr::Symbol(var.clone()) {
@@ -243,7 +307,9 @@ pub(super) fn solve(problem: &Expr, var: &SymbolId, method: MethodId) -> Option<
     out.guards = guards.into_iter().collect();
     out.step.rule = Some(if method == MethodId::LogarithmicEqStandard {
         "kernel_apply_log_rules"
-    } else if matches!(shape, S::Power(..)) {
+    } else if matches!(shape, S::Power(..))
+        || matches!(&shape,S::Common(c) if c.denominator==P::one())
+    {
         "kernel_normalize_standard_form"
     } else if matches!(shape, S::Isolated(..) | S::Triple(..)) {
         "kernel_raise_both_sides"
@@ -280,6 +346,9 @@ fn attach_proof(
             vec![line],
         );
         out.extra_steps.push((None, assign));
+    }
+    if p.degree() == Some(3) {
+        return Some(());
     }
     let sub = KernelStep {
         after: relation.clone(),

@@ -3,6 +3,8 @@ use super::UniPoly as P;
 use crate::ast::{Expr, FuncKind, RelOp, SymbolId};
 use crate::num::Rat;
 
+#[path = "unipoly_common.rs"]
+pub(crate) mod common;
 #[path = "unipoly_log.rs"]
 mod logs;
 
@@ -11,6 +13,7 @@ pub(crate) enum Shape {
     Isolated(P, i32, Rat, Rat),
     /// a x^(2n) + b x^n + c = 0.
     Power(i64, Rat, Rat, Rat),
+    Common(common::Coordinate),
     /// sqrt(A) + sqrt(B) = sqrt(C).
     Triple(P, P, P),
     /// a t + b/t + c = 0, t = root_n(P/Q).
@@ -253,6 +256,7 @@ fn extract(e: &Expr, x: &SymbolId) -> Option<Shape> {
         return None;
     };
     radical(a, b, x)
+        .or_else(|| common::parse(a, b, x).map(Shape::Common))
         .or_else(|| logs::parse(a, b, x))
         .or_else(|| logs::parse(b, a, x))
 }

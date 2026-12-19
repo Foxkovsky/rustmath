@@ -33,6 +33,30 @@ fn quadratic_in_power_checks_all_preimages() -> Result<(), &'static str> {
 }
 
 #[test]
+fn common_radicals_preserve_poles_and_inverse_powers() {
+    for (text, count) in [
+        ("{root({4},{x})-3 root({6},{x})-4=0}", 1),
+        ("{4 root({4},{x^3})-x root2({x})=3}", 2),
+        (
+            "{frac({x root({3},{x})-1},{root({3},{x^2})-1})-frac({root({3},{x^2})-1},{root({3},{x})+1})=4}",
+            1,
+        ),
+    ] {
+        let mut s = checked(text);
+        assert!(
+            matches!(&s.answer, Answer::RootSet{ roots, completeness: Completeness::Complete } if roots.len()==count)
+        );
+        if let Answer::RootSet { roots, .. } = &mut s.answer {
+            if text.contains("frac") {
+                assert_eq!(roots[0].expr, Expr::int(8));
+            }
+            roots[0].expr = Expr::int(-1);
+        }
+        assert!(!verify(&s).passed());
+    }
+}
+
+#[test]
 fn isolated_real_root_checks_parity() {
     for (text, expected) in [
         ("{2 root({6},{5x+2})-1=0}", Expr::rat(-127, 320)),

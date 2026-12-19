@@ -29,6 +29,7 @@ fn isolated(p: &P, n: i32, a: &Rat, c: &Rat) -> Option<P> {
 
 fn reduction(s: &S, x: &SymbolId) -> Option<(P, Expr)> {
     let p = match s {
+        S::Common(c) => return common::reduction(c, x),
         S::Triple(a, b, c) => {
             // Symmetric form of the twice-squared equation.
             let sum = a.checked_add(b).ok()?.checked_add(c).ok()?;
@@ -94,7 +95,7 @@ fn certificate(ctx: &VerificationContext<'_>, e: &Expr) -> Option<Certificate> {
     let x = ctx.target_var?;
     let shape = coordinate::parse(ctx.original_problem, x)?;
     let (poly, atom) = reduction(&shape, x)?;
-    if !(1..=2).contains(&poly.degree()?) {
+    if !(1..=2).contains(&poly.degree()?) && !matches!(shape, S::Common(_)) {
         return None;
     }
     let lhs = domain_check::substitute_expr(&poly.to_expr(x), x, &atom);
@@ -222,6 +223,7 @@ fn sets(c: &Certificate) -> Option<(BTreeSet<Expr>, BTreeSet<Expr>)> {
             return None;
         }
         let candidates = match &c.shape {
+            S::Common(coord) => common::preimage(coord, &t)?,
             S::Power(n, ..) => {
                 let negative = t.sign_real().ok()?.is_lt();
                 if *n % 2 == 0 && negative {
@@ -274,6 +276,16 @@ pub(super) fn filter(
     else {
         return Some(failure);
     };
+    if let S::Common(c) = &cert.shape
+        && cert.poly.degree() == Some(3)
+    {
+        let valid = ctx.active_domain.base_set == BaseSet::Real
+            && domain(ctx, &step.before)
+            && step.before == step.after
+            && discarded.is_empty()
+            && common::cubic(c, roots) == Some(true);
+        return Some((!valid).then_some(VerifyFailure::NonZeroResidual));
+    }
     let Some((mut keep, mut reject)) = sets(&cert) else {
         return Some(failure);
     };
@@ -289,3 +301,6 @@ pub(super) fn filter(
         && discarded.iter().all(|v| reject.remove(v));
     Some(if valid { None } else { failure })
 }
+
+#[path = "equation_common.rs"]
+mod common;
