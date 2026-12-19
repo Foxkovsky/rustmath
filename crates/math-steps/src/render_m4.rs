@@ -1,28 +1,18 @@
-//! Localized M4 final-answer rendering (RU + EN).
+//! Localized M4 final-answer rendering.
 //!
 //! Additive to `render.rs`: every function here returns `None` for non-M4
 //! answers so M1-M3 rendering stays byte-identical. Numeric series
 //! limits are never worded as proved.
 
 use crate::render_m4_text::{
-    asymptote_text, completeness_text, conic_kind_text, extremum_text, ode_form_text, parity_text,
-    series_test_text, verdict_text,
+    Label, asymptote_text, completeness_text, conic_kind_text, extremum_text, ode_form_text,
+    parity_text, series_test_text, verdict_text,
 };
 use crate::{Locale, catalog::Catalog};
 use math_core::{
     Answer, ComplexForm, Confidence, ConicProperties, EigenResult, Expr, FunctionAnalysis,
     OdeSolution, SeriesConvergence,
 };
-
-/// Formats two inline-capture templates and picks the active locale.
-macro_rules! bilingual {
-    ($locale:expr, $en:literal, $ru:literal $(, $args:expr)*) => {
-        match $locale {
-            Locale::En => format!($en $(, $args)*),
-            Locale::Ru => format!($ru $(, $args)*),
-        }
-    };
-}
 
 /// Renders M4 answers; `None` for non-M4 answers.
 pub(crate) fn render_answer_m4(
@@ -66,10 +56,10 @@ fn points(items: &[(Expr, Expr)]) -> String {
 
 fn render_complex(form: &ComplexForm, catalog: &Catalog, locale: Locale) -> String {
     let head = label(catalog, "answer_complex", locale);
-    let (modulus, argument, polar, exponential) = match locale {
-        Locale::En => ("modulus", "argument", "polar", "exponential"),
-        Locale::Ru => ("модуль", "аргумент", "полярная", "показательная"),
-    };
+    let modulus = Label::MODULUS.get(locale);
+    let argument = Label::ARGUMENT.get(locale);
+    let polar = Label::POLAR.get(locale);
+    let exponential = Label::EXPONENTIAL.get(locale);
     format!(
         "{head}: {} ({modulus} {}, {argument} {}; {polar} {}; {exponential} {})",
         form.rectangular, form.modulus, form.argument, form.polar, form.exponential,
@@ -88,20 +78,16 @@ fn render_series(
         series_test_text(value.test, locale),
     ];
     if let Some(radius) = &value.radius {
-        parts.push(bilingual!(locale, "radius {radius}", "радиус {radius}"));
+        parts.push(format!("{} {radius}", Label::RADIUS.get(locale)));
     }
     if let Some(interval) = &value.interval {
         parts.push(format!("{interval}"));
     }
     if let Some(sum) = &value.sum {
-        parts.push(bilingual!(locale, "sum {sum}", "сумма {sum}"));
+        parts.push(format!("{} {sum}", Label::SUM.get(locale)));
     }
     if confidence == Confidence::Numeric {
-        parts.push(bilingual!(
-            locale,
-            "numerically checked",
-            "проверено численно"
-        ));
+        parts.push(Label::NUMERIC.get(locale).into());
     }
     format!("{head}: {}", parts.join("; "))
 }
@@ -115,20 +101,20 @@ fn render_eigen(result: &EigenResult, catalog: &Catalog, locale: Locale) -> Stri
             .map(|v| format!("[{}]", exprs(v)))
             .collect::<Vec<_>>();
         let vectors = vectors.join(", ");
-        bilingual!(
-            locale,
-            "eigenvalue {} (multiplicity {}; vectors {vectors})",
-            "собственное значение {} (кратность {}; векторы {vectors})",
+        format!(
+            "{} {} ({} {}; {} {vectors})",
+            Label::EIGENVALUE.get(locale),
             pair.eigenvalue,
-            pair.multiplicity
+            Label::MULTIPLICITY.get(locale),
+            pair.multiplicity,
+            Label::VECTORS.get(locale)
         )
     });
     let pairs = pairs.collect::<Vec<_>>().join("; ");
     let char_poly = &result.char_poly;
-    bilingual!(
-        locale,
-        "{head}: char_poly {char_poly}; {pairs}",
-        "{head}: хар. многочлен {char_poly}; {pairs}"
+    format!(
+        "{head}: {} {char_poly}; {pairs}",
+        Label::CHAR_POLY.get(locale)
     )
 }
 
@@ -139,49 +125,35 @@ fn render_conic(props: &ConicProperties, catalog: &Catalog, locale: Locale) -> S
         props.canonical_eq.to_string(),
     ];
     if let Some((x, y)) = &props.center {
-        parts.push(bilingual!(locale, "center ({x}, {y})", "центр ({x}, {y})"));
+        parts.push(format!("{} ({x}, {y})", Label::CENTER.get(locale)));
     }
     if let Some((cos, sin)) = &props.rotation {
-        parts.push(bilingual!(
-            locale,
-            "rotation (cos {cos}, sin {sin})",
-            "поворот (cos {cos}, sin {sin})"
+        parts.push(format!(
+            "{} (cos {cos}, sin {sin})",
+            Label::ROTATION.get(locale)
         ));
     }
     if !props.foci.is_empty() {
         let foci = points(&props.foci);
-        parts.push(bilingual!(locale, "foci {foci}", "фокусы {foci}"));
+        parts.push(format!("{} {foci}", Label::FOCI.get(locale)));
     }
     if !props.vertices.is_empty() {
         let vertices = points(&props.vertices);
-        parts.push(bilingual!(
-            locale,
-            "vertices {vertices}",
-            "вершины {vertices}"
-        ));
+        parts.push(format!("{} {vertices}", Label::VERTICES.get(locale)));
     }
     if let Some(eccentricity) = &props.eccentricity {
-        parts.push(bilingual!(
-            locale,
-            "eccentricity {eccentricity}",
-            "эксцентриситет {eccentricity}"
+        parts.push(format!(
+            "{} {eccentricity}",
+            Label::ECCENTRICITY.get(locale)
         ));
     }
     if !props.asymptotes.is_empty() {
         let items = exprs(&props.asymptotes);
-        parts.push(bilingual!(
-            locale,
-            "asymptotes {items}",
-            "асимптоты {items}"
-        ));
+        parts.push(format!("{} {items}", Label::ASYMPTOTES.get(locale)));
     }
     if !props.directrices.is_empty() {
         let items = exprs(&props.directrices);
-        parts.push(bilingual!(
-            locale,
-            "directrices {items}",
-            "директрисы {items}"
-        ));
+        parts.push(format!("{} {items}", Label::DIRECTRICES.get(locale)));
     }
     format!("{head}: {}", parts.join("; "))
 }
@@ -190,52 +162,35 @@ fn render_function(analysis: &FunctionAnalysis, catalog: &Catalog, locale: Local
     let head = label(catalog, "answer_function_analysis", locale);
     let var = &analysis.var;
     let mut parts = vec![
-        bilingual!(locale, "function of {var}", "функция от {var}"),
+        format!("{} {var}", Label::FUNCTION.get(locale)),
         parity_text(analysis.parity, locale),
     ];
     let intercepts = exprs(&analysis.x_intercepts);
-    parts.push(bilingual!(
-        locale,
-        "x-intercepts [{intercepts}]",
-        "нули [{intercepts}]"
+    parts.push(format!(
+        "{} [{intercepts}]",
+        Label::X_INTERCEPTS.get(locale)
     ));
     let origin = analysis
         .y_intercept
         .as_ref()
-        .map_or("none".into(), ToString::to_string);
-    parts.push(bilingual!(
-        locale,
-        "y-intercept {origin}",
-        "значение в нуле {origin}"
-    ));
+        .map_or_else(|| Label::NONE.get(locale).into(), ToString::to_string);
+    parts.push(format!("{} {origin}", Label::Y_INTERCEPT.get(locale)));
     for item in &analysis.asymptotes {
         parts.push(asymptote_text(item, locale));
     }
     if !analysis.critical_points.is_empty() {
         let items = exprs(&analysis.critical_points);
-        parts.push(bilingual!(
-            locale,
-            "critical points {items}",
-            "критические точки {items}"
-        ));
+        parts.push(format!("{} {items}", Label::CRITICAL.get(locale)));
     }
     for item in &analysis.extrema {
         parts.push(extremum_text(item, locale));
     }
     if !analysis.inflection_points.is_empty() {
         let items = exprs(&analysis.inflection_points);
-        parts.push(bilingual!(
-            locale,
-            "inflection points {items}",
-            "точки перегиба {items}"
-        ));
+        parts.push(format!("{} {items}", Label::INFLECTION.get(locale)));
     }
     let total: usize = analysis.graph_samples.iter().map(Vec::len).sum();
-    parts.push(bilingual!(
-        locale,
-        "graph samples {total}",
-        "точек графика {total}"
-    ));
+    parts.push(format!("{} {total}", Label::SAMPLES.get(locale)));
     format!("{head}: {}", parts.join("; "))
 }
 
@@ -253,23 +208,15 @@ fn render_ode(solution: &OdeSolution, catalog: &Catalog, locale: Locale) -> Stri
             .map(|n| n.as_str())
             .collect::<Vec<_>>()
             .join(", ");
-        parts.push(bilingual!(locale, "constants {names}", "константы {names}"));
+        parts.push(format!("{} {names}", Label::CONSTANTS.get(locale)));
     }
     if !solution.singular_solutions.is_empty() {
         let items = exprs(&solution.singular_solutions);
-        parts.push(bilingual!(
-            locale,
-            "singular solutions {items}",
-            "особые решения {items}"
-        ));
+        parts.push(format!("{} {items}", Label::SINGULAR.get(locale)));
     }
     if !solution.excluded_values.is_empty() {
         let items = exprs(&solution.excluded_values);
-        parts.push(bilingual!(
-            locale,
-            "excluded values {items}",
-            "исключённые значения {items}"
-        ));
+        parts.push(format!("{} {items}", Label::EXCLUDED.get(locale)));
     }
     format!("{head}: {}", parts.join("; "))
 }

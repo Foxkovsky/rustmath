@@ -6,16 +6,16 @@ use math_core::display_ast::{
     AtomKind, DisplayNode, DisplayNodeKind, expr_to_display, interval_set_to_display,
 };
 use math_core::{
-    Answer, Asymptote, AsymptoteKind, ComplexForm, Confidence, ConicProperties, EigenResult, Expr,
-    Extremum, ExtremumKind, FunctionAnalysis, OdeSolution, RelOp, SeriesConvergence, SymbolId,
+    Answer, Asymptote, ComplexForm, Confidence, ConicProperties, EigenResult, Expr, Extremum,
+    ExtremumKind, FunctionAnalysis, OdeSolution, RelOp, SeriesConvergence, SymbolId,
 };
 
 use crate::card::{Locale, TextSpan};
 use crate::catalog::Catalog;
 use crate::render_m4_text::{
-    conic_kind_text, ode_form_text, parity_text, series_test_text, verdict_text, zeros_text,
+    Label, asymptote_label, conic_kind_text, ode_form_text, parity_text, series_test_text,
+    verdict_text, zeros_text,
 };
-use crate::render_spans::localized;
 
 /// Renders M4 answers as mixed localized prose and 2D TeX math spans.
 pub(crate) fn render_answer_m4_spans(
@@ -68,25 +68,19 @@ pub(crate) fn math_list_spans(items: &[Expr]) -> Vec<TextSpan> {
 }
 
 pub(crate) fn asymptote_spans(item: &Asymptote, locale: Locale) -> Vec<TextSpan> {
-    let (en, ru) = match item.kind {
-        AsymptoteKind::Vertical => ("vertical asymptote ", "вертикальная асимптота "),
-        AsymptoteKind::Horizontal => ("horizontal asymptote ", "горизонтальная асимптота "),
-        AsymptoteKind::Oblique => ("oblique asymptote ", "наклонная асимптота "),
-        _ => ("", ""),
-    };
     vec![
-        TextSpan::text(localized(locale, en, ru)),
+        TextSpan::text(format!("{} ", asymptote_label(item, locale))),
         TextSpan::math(expr_to_display(&item.expr)),
     ]
 }
 
 pub(crate) fn extremum_spans(item: &Extremum, locale: Locale) -> Vec<TextSpan> {
-    let (en, ru) = match item.kind {
-        ExtremumKind::LocalMin => ("local min at ", "локальный минимум в "),
-        ExtremumKind::LocalMax => ("local max at ", "локальный максимум в "),
-        _ => ("extremum at ", "экстремум в "),
+    let label = match item.kind {
+        ExtremumKind::LocalMin => Label::MIN_POINT,
+        ExtremumKind::LocalMax => Label::MAX_POINT,
+        _ => Label::EXTREMUM_POINT,
     };
-    let mut spans = vec![TextSpan::text(localized(locale, en, ru))];
+    let mut spans = vec![TextSpan::text(format!("{} ", label.get(locale)))];
     spans.extend(point_spans(&item.x, &item.y));
     spans
 }
@@ -101,15 +95,11 @@ pub(crate) fn column_vector_display(values: &[Expr]) -> DisplayNode {
 }
 
 fn complex_spans(form: &ComplexForm, locale: Locale) -> Vec<TextSpan> {
-    let (mod_lbl, arg_lbl) = match locale {
-        Locale::En => ("; modulus ", ", argument "),
-        Locale::Ru => ("; модуль ", ", аргумент "),
-    };
     vec![
         TextSpan::math(expr_to_display(&form.rectangular)),
-        TextSpan::text(mod_lbl),
+        TextSpan::text(format!("; {} ", Label::MODULUS.get(locale))),
         TextSpan::math(expr_to_display(&form.modulus)),
-        TextSpan::text(arg_lbl),
+        TextSpan::text(format!(", {} ", Label::ARGUMENT.get(locale))),
         TextSpan::math(expr_to_display(&form.argument)),
     ]
 }
@@ -136,15 +126,11 @@ fn series_spans(
         )));
     }
     if let Some(sum) = &value.sum {
-        spans.push(TextSpan::text(localized(locale, "; sum ", "; сумма ")));
+        spans.push(TextSpan::text(format!("; {} ", Label::SUM.get(locale))));
         spans.push(TextSpan::math(expr_to_display(sum)));
     }
     if confidence == Confidence::Numeric {
-        spans.push(TextSpan::text(localized(
-            locale,
-            "; numerically checked",
-            "; проверено численно",
-        )));
+        spans.push(TextSpan::text(format!("; {}", Label::NUMERIC.get(locale))));
     }
     spans
 }
@@ -162,10 +148,11 @@ fn eigen_spans(result: &EigenResult, locale: Locale) -> Vec<TextSpan> {
         );
         spans.push(TextSpan::math(expr_to_display(&eq)));
         if pair.multiplicity > 1 {
-            let mult = match locale {
-                Locale::En => format!(" (multiplicity {})", pair.multiplicity),
-                Locale::Ru => format!(" (кратность {})", pair.multiplicity),
-            };
+            let mult = format!(
+                " ({} {})",
+                Label::MULTIPLICITY.get(locale),
+                pair.multiplicity
+            );
             spans.push(TextSpan::text(mult));
         }
     }
@@ -277,7 +264,7 @@ fn conic_spans(props: &ConicProperties, locale: Locale) -> Vec<TextSpan> {
         TextSpan::math(expr_to_display(&eq)),
     ];
     if let Some((x, y)) = &props.center {
-        spans.push(TextSpan::text(localized(locale, "; center ", "; центр ")));
+        spans.push(TextSpan::text(format!("; {} ", Label::CENTER.get(locale))));
         spans.extend(point_spans(x, y));
     }
     if let Some(ecc) = &props.eccentricity {
@@ -291,7 +278,7 @@ fn conic_spans(props: &ConicProperties, locale: Locale) -> Vec<TextSpan> {
 fn function_spans(analysis: &FunctionAnalysis, catalog: &Catalog, locale: Locale) -> Vec<TextSpan> {
     let head = catalog
         .render("answer_function_analysis", &[], locale)
-        .unwrap_or_else(|_| localized(locale, "Function analysis", "Анализ функции"));
+        .unwrap_or_else(|_| Label::ANALYSIS.get(locale).into());
     let mut spans = vec![
         TextSpan::text(format!("{head} (")),
         TextSpan::math(DisplayNode::atom(AtomKind::Symbol, analysis.var.as_str())),
@@ -317,11 +304,9 @@ fn function_spans(analysis: &FunctionAnalysis, catalog: &Catalog, locale: Locale
 
 fn ode_spans(solution: &OdeSolution, locale: Locale) -> Vec<TextSpan> {
     let label = match solution.form {
-        math_core::OdeForm::Explicit => localized(locale, "General solution", "Общее решение"),
-        math_core::OdeForm::Implicit => localized(locale, "Implicit solution", "Неявное решение"),
-        math_core::OdeForm::Particular => {
-            localized(locale, "Particular solution", "Частное решение")
-        }
+        math_core::OdeForm::Explicit => Label::GENERAL_TITLE.get(locale).into(),
+        math_core::OdeForm::Implicit => Label::IMPLICIT_TITLE.get(locale).into(),
+        math_core::OdeForm::Particular => Label::PARTICULAR_TITLE.get(locale).into(),
         _ => ode_form_text(solution.form, locale),
     };
     let mut spans = vec![
@@ -330,18 +315,16 @@ fn ode_spans(solution: &OdeSolution, locale: Locale) -> Vec<TextSpan> {
     ];
     if solution.form != math_core::OdeForm::Particular {
         if !solution.singular_solutions.is_empty() {
-            spans.push(TextSpan::text(localized(
-                locale,
-                "; singular: ",
-                "; особые: ",
+            spans.push(TextSpan::text(format!(
+                "; {}: ",
+                Label::SINGULAR_SHORT.get(locale)
             )));
             spans.extend(math_list_spans(&solution.singular_solutions));
         }
         if !solution.excluded_values.is_empty() {
-            spans.push(TextSpan::text(localized(
-                locale,
-                "; excluded: ",
-                "; исключены: ",
+            spans.push(TextSpan::text(format!(
+                "; {}: ",
+                Label::EXCLUDED_SHORT.get(locale)
             )));
             spans.extend(math_list_spans(&solution.excluded_values));
         }
