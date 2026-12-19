@@ -15,6 +15,20 @@ The **`v4.0.0`** milestone shifts the focus from pure symbolic coverage to **end
 
 ## End-to-End Verification Methodology
 
+### Replaying the archived banks
+
+With the scenario archive (`banks/` and `runs/`), an installed desktop bridge and
+the classpath from `./gradlew :shared:exportAuditClasspath` in `app/`, run
+`python app/scripts/check_bilingual.py ARCHIVE` from the repository root. Reports,
+transcripts and selected renders go to `app/shared/build/bilingual/`.
+The check requires both locales for each ID, no step lints, matching verified
+problems, domain spans and answers for keyboard and paste (at most 30 gestures),
+and the expected rejection code on each error case. The latter checks rejection,
+not the recovery interaction. The archived 40 cases have prior results and are
+regressions; rerunning them cannot establish a fresh blind evaluation.
+
+### Release methodology
+
 Every curated scenario in the `v4.0.0` audit matrix is verified through four mandatory stages in **100% `RU` and 100% `EN`**:
 
 1. **Stage A — LaTeX Paste Fidelity**: Paste raw LaTeX through `TextToAstParser` + `SmartPasteNormalizer`, serialize via `ProtocolSerializer`, parse and solve via `math-ffi`, and assert canonical AST/answer equivalence.

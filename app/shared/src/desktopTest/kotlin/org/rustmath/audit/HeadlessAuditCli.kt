@@ -12,6 +12,10 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.jetbrains.skia.EncodedImageFormat
 import org.rustmath.bridge.NativeSolverClient
+import org.rustmath.editor.engine.EditorCommand
+import org.rustmath.editor.engine.MathEditorEngine
+import org.rustmath.editor.model.EditorState
+import org.rustmath.editor.model.InputValidation
 import org.rustmath.editor.headless.StrictKeyboardMetrics
 import org.rustmath.editor.headless.StrictKeyboardSession
 import org.rustmath.editor.io.ProtocolSerializer
@@ -35,6 +39,7 @@ data class BankCase(
     val tier: String = "standard",
     val latex: String,
     val expected_proto: String? = null,
+    val actions: String? = null,
     val action: String = "solve",
     val method: String? = null,
     val target_var: String? = null,
@@ -64,6 +69,7 @@ data class KeyboardProbeOutput(
     val protocol: String,
     val expected_proto: String? = null,
     val protocol_match: Boolean,
+    val semantic_match: Boolean? = null,
     val debug_tree: String,
     val active_tab: String,
     val total_actions: Int,
@@ -95,6 +101,8 @@ data class BatchCaseResult(
     val png_triggers: List<String>,
     val png_path: String? = null,
     val transcript_path: String,
+    val verified: Boolean,
+    val keyboard: KeyboardProbeOutput?,
 )
 
 /**
@@ -151,15 +159,33 @@ object HeadlessAuditCli {
         val actions = opts["actions"] ?: error("--actions is required")
         val locale = parseLocale(opts["locale"])
         val expected = opts["expected-proto"]
+        println(json.encodeToString(checkKeyboard(actions, locale, expected = expected)))
+    }
+
+    private fun checkKeyboard(
+        actions: String,
+        locale: LocaleDto,
+        request: SolveRequest? = null,
+        reference: SolveResponse? = null,
+        expected: String? = null,
+    ): KeyboardProbeOutput {
         val session = StrictKeyboardSession(locale)
         val res = session.executeSequence(actions)
-        val match = expected == null || normalizeProto(res.protocol) == normalizeProto(expected)
-        val out = KeyboardProbeOutput(
+        val match = expected == null || res.protocol == expected
+        val input = res.validation as? InputValidation.Ready
+        val semantic = if (request != null && reference != null) {
+            val actual = NativeSolverClient.solve(request.copy(editorAst = input?.ast))
+            res.ok && reference.verify.passed && actual.verify.passed &&
+                reference.problemDisplay != null && reference.problemDisplay == actual.problemDisplay &&
+                reference.domainSpans == actual.domainSpans && reference.answer == actual.answer
+        } else null
+        return KeyboardProbeOutput(
             ok = res.ok,
             error = res.error,
             protocol = res.protocol,
             expected_proto = expected,
             protocol_match = match,
+            semantic_match = semantic,
             debug_tree = res.debugTree,
             active_tab = res.activeTab.name,
             total_actions = res.metrics.totalActions,
@@ -171,7 +197,6 @@ object HeadlessAuditCli {
             backspaces = res.metrics.backspaces,
             direct_slot_taps = res.metrics.directSlotTaps,
         )
-        println(json.encodeToString(out))
     }
 
     private fun runDump(opts: Map<String, String>) {
@@ -209,12 +234,14 @@ object HeadlessAuditCli {
         val results = mutableListOf<BatchCaseResult>()
 
         for (c in cases) {
-            val ast = TextToAstParser.parse(c.latex)
+            val ast = MathEditorEngine.reduce(EditorState.EMPTY, EditorCommand.PasteText(c.latex)).root
             val proto = ProtocolSerializer.serialize(ast)
-            val parsed = NativeSolverClient.parse(proto)
+            val input = ProtocolSerializer.validate(ast) as? InputValidation.Ready
             for (loc in locales) {
-                val req = buildRequest(proto, loc, c.action, c.method, c.target_var, c.allow_complex, c.mixed_answers)
+                val req = buildRequest("", loc, c.action, c.method, c.target_var, c.allow_complex, c.mixed_answers)
+                    .copy(editorAst = input?.ast)
                 val resp = NativeSolverClient.solve(req)
+                val keyboard = c.actions?.let { checkKeyboard(it, loc, req, resp, proto) }
                 val lints = StepsAutoLinter.lint(resp, loc)
                 val md = StepsScreenDumper.dumpMarkdown(resp, loc, c.action, proto, lints)
                 val locTag = loc.name.lowercase()
@@ -237,7 +264,7 @@ object HeadlessAuditCli {
                         tier = c.tier,
                         latex = c.latex,
                         protocol = proto,
-                        parse_ok = parsed.ok,
+                        parse_ok = resp.inputKind != null,
                         solve_ok = resp.ok,
                         answer = resp.answer,
                         method_id = resp.methodId,
@@ -248,6 +275,8 @@ object HeadlessAuditCli {
                         png_triggers = triggers,
                         png_path = pngPath,
                         transcript_path = mdFile.absolutePath,
+                        verified = resp.verify.passed,
+                        keyboard = keyboard,
                     ),
                 )
             }
@@ -314,7 +343,6 @@ object HeadlessAuditCli {
     private fun parseLocale(raw: String?): LocaleDto =
         if (raw.equals("ru", ignoreCase = true)) LocaleDto.RU else LocaleDto.EN
 
-    private fun normalizeProto(proto: String): String = proto.replace(Regex("\\s+"), "")
 
     private fun parseArgs(args: Array<String>): Map<String, String> {
         val map = linkedMapOf<String, String>()

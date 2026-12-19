@@ -205,7 +205,8 @@ The [bilingual audit plan](docs/ROADMAP-v4.md) defines the scenario banks, scori
 - Model the 2D formula editor, cursor movement, paste pipeline, Smart Undo/Redo, method switching, and sheet transitions as an explicit deterministic state machine `(State, Event) -> State'`.
 - Run at least two million seeded action sequences checking cursor validity, AST well-formedness, lossless round-trips, and panic-freedom. Replay from initial state and recorded events, including external responses; shrink failures to the shortest reproducer found.
 
-### `v3.9.0` — Continuous Differential Fuzzing, Interval Oracle & Bilingual Polish
+### `v3.9.0` — Continuous Differential Fuzzing, Interval Oracle & Bilingual Polish (Completed)
+- [Reproduction and scope](fuzz/README.md#semantic-campaigns): 2,000,000 canonical polynomial print/parse checks and 10,000 differential cases (seeds 0–4999, three input spellings each), zero disagreements, timeouts or inconclusive results. [Archived RU/EN replay](docs/ROADMAP-v4.md#replaying-the-archived-banks): zero step lints across 352 runs.
 - Expand `fuzz/` into continuous **semantic differential fuzzing**: generate randomized and mutated AST/LaTeX inputs and cross-check RustMath against independent CAS backends (SymPy and complementary solvers) plus an independent arbitrary-precision interval evaluator.
 - Check `parse(pretty(ast)) == ast` on at least two million canonical, printable trees. Compare normalized semantics for inputs with multiple equivalent spellings.
 - Triage each disagreement against the stated domain and assumptions. Record independent evidence for solver defects, reference defects, or convention differences. Report timeouts and inconclusive checks separately; neither counts as agreement.
