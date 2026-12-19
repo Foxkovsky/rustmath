@@ -146,6 +146,8 @@
   "): odd parity": ["): impar", ") : impaire", "): ungerade", "): فردية", ")：奇函数", "): ímpar"],
   "; zero ": ["; cero ", " ; zéro ", "; Nullstelle ", "؛ الصفر ", "；零点 ", "; zero "],
   "; zeros ": ["; ceros ", " ; zéros ", "; Nullstellen ", "؛ الأصفار ", "；零点 ", "; zeros "],
+  "local min at ": ["mínimo local en ", "minimum local en ", "lokales Minimum bei ", "قيمة صغرى محلية عند ", "局部极小值点 ", "mínimo local em "],
+  "local max at ": ["máximo local en ", "maximum local en ", "lokales Maximum bei ", "قيمة عظمى محلية عند ", "局部极大值点 ", "máximo local em "],
   "Particular solution: ": ["Solución particular: ", "Solution particulière : ", "Partikuläre Lösung: ", "الحل الخاص: ", "特解：", "Solução particular: "],
   "General solution: ": ["Solución general: ", "Solution générale : ", "Allgemeine Lösung: ", "الحل العام: ", "通解：", "Solução geral: "],
   "Implicit solution: ": ["Solución implícita: ", "Solution implicite : ", "Implizite Lösung: ", "الحل الضمني: ", "隐式解：", "Solução implícita: "],

@@ -4753,21 +4753,18 @@
   },
   "sys_nonlinear_elim": {
     "example": {
-      "after": "{y^2-99/4=0}",
       "before": "{system({=({x^2+y^2},{25})},{=({x^2+y^2+2*x},{24})})}"
     },
     "formula": "subtracting equations with the same quadratic part leaves a linear equation",
     "formula_spans_en": [
-      {
-        "k": "math",
-        "proto": "{system({=({x^2+y^2},{25})},{=({x^2+y^2+2*x},{24})})}"
-      }
+      { "k": "math", "proto": "{(x^2+y^2+2*x)-(x^2+y^2)=24-25}" },
+      { "k": "text", "text": " ⇒ " },
+      { "k": "math", "proto": "{2*x=-1}" }
     ],
     "formula_spans_ru": [
-      {
-        "k": "math",
-        "proto": "{system({=({x^2+y^2},{25})},{=({x^2+y^2+2*x},{24})})}"
-      }
+      { "k": "math", "proto": "{(x^2+y^2+2*x)-(x^2+y^2)=24-25}" },
+      { "k": "text", "text": " ⇒ " },
+      { "k": "math", "proto": "{2*x=-1}" }
     ],
     "text": {
       "en": "When both equations contain the same quadratic part, their difference cancels it exactly. The resulting linear equation joins the original quadratic one, returning the system to the substitution family without losing any solution.",
@@ -4776,7 +4773,6 @@
   },
   "sys_nonlinear_no_solution": {
     "example": {
-      "after": "{2*y^2-20*y+96=0}",
       "before": "{system({=({x^2+y^2},{4})},{=({x+y},{10})})}"
     },
     "formula": "a reduced equation with negative discriminant has no real tuple",
@@ -4785,20 +4781,18 @@
         "k": "math",
         "proto": "{a*x^2+b*x+c=0}"
       },
-      {
-        "k": "text",
-        "text": ", discriminant below zero"
-      }
+      { "k": "text", "text": ", " },
+      { "k": "math", "proto": "{b^2-4*a*c<0}" },
+      { "k": "text", "text": " ⇒ ∅" }
     ],
     "formula_spans_ru": [
       {
         "k": "math",
         "proto": "{a*x^2+b*x+c=0}"
       },
-      {
-        "k": "text",
-        "text": ", дискриминант меньше нуля"
-      }
+      { "k": "text", "text": ", " },
+      { "k": "math", "proto": "{b^2-4*a*c<0}" },
+      { "k": "text", "text": " ⇒ ∅" }
     ],
     "text": {
       "en": "After the exact substitution the system is equivalent to a single univariate equation. For a quadratic a negative discriminant excludes every real root, so every candidate tuple disappears and the whole system has no real solution.",
@@ -4807,23 +4801,8 @@
   },
   "sys_nonlinear_subst": {
     "example": {
-      "after": "{2*y^2+2*y-24=0}",
       "before": "{system({=({x^2+y^2},{25})},{=({x-y},{1})})}"
     },
-    "example_after_spans_en": [
-      { "k": "math", "proto": "{x=y+1}" },
-      { "k": "text", "text": ", " },
-      { "k": "math", "proto": "{(y+1)^2+y^2=25}" },
-      { "k": "text", "text": " ⇒ " },
-      { "k": "math", "proto": "{2*y^2+2*y-24=0}" }
-    ],
-    "example_after_spans_ru": [
-      { "k": "math", "proto": "{x=y+1}" },
-      { "k": "text", "text": ", " },
-      { "k": "math", "proto": "{(y+1)^2+y^2=25}" },
-      { "k": "text", "text": " ⇒ " },
-      { "k": "math", "proto": "{2*y^2+2*y-24=0}" }
-    ],
     "formula": "x = my + b ⇒ x² + y² = (my + b)² + y²",
     "formula_spans_en": [
       {
@@ -4860,7 +4839,6 @@
   },
   "sys_nonlinear_symmetric": {
     "example": {
-      "after": "{x^2-5*x+6=0}",
       "before": "{system({=({x+y},{5})},{=({x*y},{6})})}"
     },
     "formula": "x + y = s and x*y = p give t^2 - s*t + p = 0",

@@ -18,10 +18,10 @@ step 2 [Transform]: Raise both sides to a power | sqrt(2x - 1) = -sqrt(3)*sqrt(x
   text: Raise both sides to a power
   step 0 [Transform]: Isolate the radical and square both sides | sqrt(2x - 1) = -sqrt(3)*sqrt(x) + 9 -> (x - 80)^2 = 648x - 324
     text: Isolate the radical and square both sides
-  step 1 [Transform]: Expand the polynomial | (x - 80)^2 = 648x - 324 -> x^2 - 160x + 6400 = 648x - 324
-    text: Expand the polynomial
-  step 2 [Transform]: Move all terms to the left side | x^2 - 160x + 6400 = 648x - 324 -> x^2 - 808x + 6724 = 0
-    text: Move all terms to the left side
+  step 1 [Transform]: Expand the binomial | (x - 80)^2 = 648x - 324 -> x^2 - 160x + 6400 = 648x - 324
+    text: Expand the binomial
+  step 2 [Transform]: Write the equation in standard form | x^2 - 160x + 6400 = 648x - 324 -> x^2 - 808x + 6724 = 0
+    text: Write the equation in standard form
 step 3 [Conclusion]: Solve the reduced equation to find candidate roots | x^2 - 808x + 6724 = 0 -> x^2 - 808x + 6724 = 0
   text: Solve the reduced equation to find candidate roots
   summary: Eq(x^2+Neg(808*x)+6724,0)
