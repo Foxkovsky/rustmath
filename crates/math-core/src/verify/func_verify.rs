@@ -36,6 +36,7 @@ fn func(ctx: &VerificationContext<'_>, _step: &Step) -> Check {
     }
     let var = analysis.var.clone();
     check_domain_constraints(&function, analysis)?;
+    let function = check_distances(function, analysis)?;
     super::func_verify_samples::check_intercepts(&function, &var, analysis)?;
     check_parity(&function, &var, analysis.parity)?;
     if let Some(q) = super::func_radical::quadratic(&function, &var) {
@@ -74,6 +75,27 @@ fn func(ctx: &VerificationContext<'_>, _step: &Step) -> Check {
     }
     check_samples(&function, &var, analysis)?;
     Ok(Confidence::Proved)
+}
+
+fn check_distances(
+    function: Expr,
+    analysis: &crate::ast::FunctionAnalysis,
+) -> Result<Expr, VerifyFailure> {
+    let Some(pair) = crate::poly::unipoly::Distances::parse(&function, &analysis.var) else {
+        return Ok(function);
+    };
+    // Distinct centers give two corners and, for opposite signs only, one zero.
+    if analysis.critical_points.len() != 2
+        || analysis.x_intercepts.len() != usize::from(pair.opposite)
+        || pair.centers.iter().any(|c| {
+            !analysis
+                .critical_points
+                .contains(&crate::canon::surd::QuadSurd::from_rat(c).to_expr())
+        })
+    {
+        return Err(VerifyFailure::FunctionAnalysisMismatch);
+    }
+    Ok(pair.expression)
 }
 
 fn function_expr(problem: &Expr) -> Option<Expr> {

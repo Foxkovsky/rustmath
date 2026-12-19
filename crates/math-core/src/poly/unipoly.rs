@@ -16,6 +16,90 @@ pub(crate) mod sign;
 /// Highest degree this representation accepts.
 pub const MAX_POLY_DEGREE: usize = 8;
 
+/// Exact real distances `±|x-a| ± |x-b|` with distinct centers.
+pub(crate) struct Distances {
+    pub expression: Expr,
+    pub centers: [Rat; 2],
+    pub opposite: bool,
+}
+
+impl Distances {
+    pub fn parse(expr: &Expr, var: &SymbolId) -> Option<Self> {
+        let Expr::Add(terms) = expr else { return None };
+        let [first, second] = terms.as_slice() else {
+            return None;
+        };
+        let (a, left, neg_a) = distance(first, var)?;
+        let (b, right, neg_b) = distance(second, var)?;
+        (a != b).then(|| Self {
+            expression: Expr::add(vec![left, right]),
+            centers: [a, b],
+            opposite: neg_a != neg_b,
+        })
+    }
+}
+
+fn distance(term: &Expr, var: &SymbolId) -> Option<(Rat, Expr, bool)> {
+    use crate::ast::FuncKind;
+    let (inner, negative) = match term {
+        Expr::Mul(items) => match items.as_slice() {
+            [minus, value] | [value, minus] if *minus == Expr::int(-1) => (value, true),
+            _ => return None,
+        },
+        _ => (term, false),
+    };
+    let Expr::Func(kind, args) = inner else {
+        return None;
+    };
+    let (n, rad) = match (kind, args.as_slice()) {
+        (FuncKind::Abs, [arg]) => (1, arg),
+        (FuncKind::Sqrt, [arg]) => (2, arg),
+        (FuncKind::Root, [Expr::Int(index), arg]) => {
+            let d = index.to_i64()?;
+            if !matches!(d, 2 | 4 | 6 | 8) {
+                return None;
+            }
+            (d, arg)
+        }
+        _ => return None,
+    };
+    if !total_polynomial(rad) {
+        return None;
+    }
+    let p = UniPoly::from_expr(rad, var).ok()??;
+    if p.degree()? != n as usize {
+        return None;
+    }
+    // The penultimate coefficient identifies the only possible shift; check every coefficient.
+    let shift = p
+        .coeff(n as usize - 1)
+        .checked_div(&Rat::from_i64(n))
+        .ok()?;
+    let line = UniPoly::from_coeffs(vec![shift.clone(), Rat::one()]).ok()?;
+    if pow_bounded(&line, n as u32).ok()?? != p {
+        return None;
+    }
+    let abs = Expr::func(FuncKind::Abs, vec![line.to_expr(var)]);
+    let signed = if negative {
+        Expr::mul(vec![Expr::int(-1), abs])
+    } else {
+        abs
+    };
+    Some((shift.neg_val(), signed, negative))
+}
+
+fn total_polynomial(expr: &Expr) -> bool {
+    match expr {
+        Expr::Int(_) | Expr::Rat(_) | Expr::Symbol(_) => true,
+        Expr::Add(v) | Expr::Mul(v) => v.iter().all(total_polynomial),
+        Expr::Pow(base, exp) => {
+            matches!(&**exp, Expr::Int(n) if n.to_i64().is_some_and(|k| k > 0))
+                && total_polynomial(base)
+        }
+        _ => false,
+    }
+}
+
 /// A dense univariate polynomial over the rationals.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct UniPoly {

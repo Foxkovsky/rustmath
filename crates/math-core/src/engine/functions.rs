@@ -444,7 +444,12 @@ fn solve_kernel(problem: &Expr) -> Result<Option<KernelOutcome>, Unsupported> {
     let Some((function, var)) = parse_function(problem, None)? else {
         return Ok(None);
     };
-    let result = analysis(&function, &var)?;
+    let pair = crate::poly::unipoly::Distances::parse(&function, &var);
+    let reduced = pair.as_ref().map_or(&function, |p| &p.expression);
+    let mut result = analysis(reduced, &var)?;
+    if pair.is_some() {
+        collect_domain(&function, &mut result.domain.constraints);
+    }
     let guards: Vec<_> = result.domain.constraints.iter().cloned().collect();
     let mut outcome = super::functions_steps::build_outcome(problem, &function, &var, result);
     if let Some(out) = outcome.as_mut() {

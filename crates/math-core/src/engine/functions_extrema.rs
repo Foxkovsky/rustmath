@@ -409,6 +409,14 @@ pub(super) fn piecewise_abs_roots(
     expr: &Expr,
     var: &SymbolId,
 ) -> Result<Option<Vec<Expr>>, Unsupported> {
+    if let Some(pair) = crate::poly::unipoly::Distances::parse(expr, var).filter(|p| p.opposite) {
+        let [a, b] = pair.centers;
+        let mid = a
+            .checked_add(&b)
+            .and_then(|v| v.checked_div(&crate::num::Rat::from_i64(2)))
+            .map_err(crate::canon::eval::to_unsupported)?;
+        return Ok(Some(vec![crate::canon::eval::rat_to_expr(&mid)]));
+    }
     let mut target: Option<Expr> = None;
     if !single_piecewise_arg(expr, var, &mut target) {
         return Ok(None);
