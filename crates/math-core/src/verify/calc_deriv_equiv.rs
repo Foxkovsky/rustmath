@@ -37,7 +37,8 @@ pub(crate) fn equivalent_in_domain(a: &Expr, b: &Expr, domain: &Domain) -> bool 
     if trig_equiv::equivalent(&na, &nb) {
         return true;
     }
-    odd_root_poly_equiv(&na, &nb).unwrap_or(false)
+    super::calc_deriv_terms::equivalent(&na, &nb)
+        || odd_root_poly_equiv(&na, &nb).unwrap_or(false)
         || super::odd_substitution::equivalent(a, b, domain) == Some(true)
 }
 
@@ -110,7 +111,7 @@ fn normalize_mul(items: &[Expr], domain: Option<&Domain>, depth: usize) -> Expr 
             other => flat.push(other),
         }
     }
-    flat.sort();
+    super::calc_deriv_terms::fold_integers(&mut flat);
     match flat.len() {
         0 => Expr::int(1),
         1 => flat.remove(0),
@@ -224,7 +225,7 @@ fn normalize_pow_exp_root(base: Expr, exp: Expr, domain: Option<&Domain>, depth:
             Expr::Mul(sub) => factors.extend(sub.iter().cloned()),
             other => factors.push(other.clone()),
         }
-        factors.sort();
+        super::calc_deriv_terms::fold_integers(&mut factors);
         return Expr::pow(Expr::constant(MathConst::E), Expr::mul(factors));
     }
     if let Expr::Pow(inner, inner_exp) = &base

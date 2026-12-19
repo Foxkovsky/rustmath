@@ -5,6 +5,7 @@ mod branch_ineq;
 mod branch_ineq_helpers;
 mod calc_deriv_equiv;
 mod calc_deriv_equiv_rad;
+mod calc_deriv_terms;
 mod calc_improper_asym;
 mod calc_improper_verify;
 mod calc_step;

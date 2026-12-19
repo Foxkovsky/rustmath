@@ -4,6 +4,17 @@ use math_core::ast::{AnalysisMode, Answer, Confidence, Expr, Opts};
 use math_core::{parse_protocol, solve, to_expr_for_solve, verify};
 
 #[test]
+fn nested_exponential_chain_requires_strict_radicand() {
+    let text =
+        r"{derivation_diff({x},{frac({\e^(-x^2) asin({\e^(-x^2)})},{root2({1-\e^(-2x^2)})})})}";
+    let input = to_expr_for_solve(&parse_protocol(text).unwrap()).unwrap();
+    let mut s = solve(&input, &Opts::new()).unwrap();
+    assert!(verify(&s).passed());
+    s.domain.constraints.clear();
+    assert!(!verify(&s).passed());
+}
+
+#[test]
 fn tangent_initial_values_must_avoid_poles() {
     let ivp = |n, value| {
         let text = format!(
