@@ -162,8 +162,8 @@ pub(super) fn classify_complex_comb(
             ProblemKind::M4Direct(MethodId::ComplexPolar),
         )));
     }
-    if opts.allow_complex()
-        && complex::contains_complex(input)
+    if ((opts.allow_complex() && complex::contains_complex(input))
+        || (!opts.allow_complex() && super::complex_sys::radical_system(input)))
         && let Some(vars) = super::complex_sys::extract_complex_sys_vars(input)
     {
         return Some(Ok(Classification {

@@ -1,5 +1,5 @@
 #![forbid(unsafe_code)]
-//! Exact 2x2 and 3x3 complex linear system solver over `QuadSurd[i]` under `BaseSet::Complex`.
+//! Exact elimination over a real quadratic field or its complex extension.
 
 use std::collections::BTreeMap;
 
@@ -15,6 +15,20 @@ use super::kernels::{KernelOutcome, KernelStep};
 
 const MAX_COMPLEX_SYS_VARS: usize = 3;
 const MAX_DEPTH: usize = 48;
+
+pub(super) fn radical_system(e: &Expr) -> bool {
+    fn radical(e: &Expr) -> bool {
+        matches!(e, Expr::Func(crate::ast::FuncKind::Sqrt, _)) || e.any_child(radical)
+    }
+    fn power(e: &Expr) -> bool {
+        matches!(e, Expr::Pow(..)) || e.any_child(power)
+    }
+    matches!(e,Expr::System(rows) if rows.len()==2)
+        && e.free_symbols().len() == 2
+        && !complex::contains_complex(e)
+        && radical(e)
+        && !power(e)
+}
 
 /// Extracts sorted variables when `input` is a valid 2x2 or 3x3 complex linear system.
 pub(crate) fn extract_complex_sys_vars(input: &Expr) -> Option<Vec<SymbolId>> {
@@ -43,6 +57,9 @@ pub(crate) fn solve_complex_system(
     let mut sorted_vars = vars.to_vec();
     sorted_vars.sort();
     sorted_vars.dedup();
+    if complex::contains_complex(problem) {
+        sorted_vars.reverse();
+    }
     let Some((a, b)) = extract_matrices(eqs, &sorted_vars) else {
         return Ok(None);
     };
@@ -60,10 +77,12 @@ pub(crate) fn solve_complex_system(
         .iter()
         .any(|r| r[..cols].iter().all(is_c_zero) && !is_c_zero(&r[cols]));
     if inconsistent {
-        return build_inconsistent_outcome(current, &mat, &sorted_vars).map(Some);
-    }
-    if pivots.len() != cols {
-        return Ok(None);
+        let base = if complex::contains_complex(problem) {
+            BaseSet::Complex
+        } else {
+            BaseSet::Real
+        };
+        return build_inconsistent_outcome(current, &mat, &sorted_vars, base).map(Some);
     }
     build_solution_outcome(current, &mat, &pivots, &sorted_vars).map(Some)
 }
@@ -104,6 +123,7 @@ fn build_inconsistent_outcome(
     current: &Expr,
     mat: &[Vec<CVal>],
     sorted_vars: &[SymbolId],
+    base_set: BaseSet,
 ) -> Result<KernelOutcome, Unsupported> {
     let reduced = render_system(mat, sorted_vars)?;
     let step1 = KernelStep {
@@ -115,9 +135,7 @@ fn build_inconsistent_outcome(
         detail: None,
         substeps: Vec::new(),
     };
-    let answer = Some(Answer::NoSolution {
-        base_set: BaseSet::Complex,
-    });
+    let answer = Some(Answer::NoSolution { base_set });
     if reduced == *current || crate::verify::is_no_op(current, &reduced) {
         return Ok(KernelOutcome {
             step: step1,
@@ -143,23 +161,48 @@ fn build_inconsistent_outcome(
     })
 }
 
+fn graph(
+    mat: &[Vec<CVal>],
+    pivots: &[usize],
+    sorted_vars: &[SymbolId],
+) -> Result<Answer, Unsupported> {
+    let cols = sorted_vars.len();
+    let mut assignments = BTreeMap::new();
+    let mut free_vars = sorted_vars
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| !pivots.contains(i))
+        .map(|(_, x)| x.clone())
+        .collect::<Vec<_>>();
+    free_vars.sort();
+    for (row_idx, &col) in pivots.iter().enumerate() {
+        let row = &mat[row_idx];
+        let mut value = rect_expr(&row[cols])?;
+        for (i, var) in sorted_vars.iter().enumerate() {
+            if !pivots.contains(&i) && !is_c_zero(&row[i]) {
+                let coeff = rect_expr(&c_zero().sub(&row[i])?)?;
+                value = canon(&Expr::add(vec![
+                    value,
+                    Expr::mul(vec![coeff, Expr::Symbol(var.clone())]),
+                ]))?;
+            }
+        }
+        assignments.insert(sorted_vars[col].clone(), value);
+    }
+    Ok(Answer::SystemSolution {
+        assignments,
+        free_vars,
+        completeness: Completeness::Complete,
+    })
+}
 fn build_solution_outcome(
     current: &Expr,
     mat: &[Vec<CVal>],
     pivots: &[usize],
     sorted_vars: &[SymbolId],
 ) -> Result<KernelOutcome, Unsupported> {
-    let cols = sorted_vars.len();
-    let mut assignments = BTreeMap::new();
-    for (row_idx, &col) in pivots.iter().enumerate() {
-        assignments.insert(sorted_vars[col].clone(), rect_expr(&mat[row_idx][cols])?);
-    }
     let reduced = render_system(mat, sorted_vars)?;
-    let answer = Answer::SystemSolution {
-        assignments,
-        free_vars: Vec::new(),
-        completeness: Completeness::Complete,
-    };
+    let answer = graph(mat, pivots, sorted_vars)?;
     let step1 = KernelStep {
         after: reduced.clone(),
         obligation: Obligation::SystemSubstitution,

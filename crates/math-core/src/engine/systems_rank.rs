@@ -19,6 +19,14 @@ fn ratio(n: &P, d: &P) -> Option<Expr> {
     if let Some(q) = d.exact_div(n).ok()? {
         return Some(Expr::pow(q.to_expr(), Expr::int(-1)));
     }
+    if d.terms().len() == 1 {
+        for symbol in d.terms().keys().next()?.keys() {
+            let factor = P::var(symbol.clone());
+            if let Some(reduced) = n.exact_div(&factor).ok()? {
+                return ratio(&reduced, &d.exact_div(&factor).ok()??);
+            }
+        }
+    }
     Some(Expr::mul(vec![
         n.to_expr(),
         Expr::pow(d.to_expr(), Expr::int(-1)),

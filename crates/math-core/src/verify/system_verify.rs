@@ -43,7 +43,7 @@ pub(crate) fn check_system_substitution(
 }
 /// Verifies an `Answer::SystemSolution` against the untouched problem.
 pub(crate) fn check_system_answer(ctx: &VerificationContext<'_>) -> Option<VerifyFailure> {
-    if ctx.active_domain.base_set == crate::ast::BaseSet::Complex {
+    if super::super::system_verify_complex::field(ctx) {
         return super::super::system_verify_complex::check_complex_system_answer(ctx).err();
     }
     if super::super::system_verify_trig::contains_trig(ctx.original_problem) {
@@ -73,7 +73,7 @@ pub(crate) fn check_system_equiv_step(
     ctx: &VerificationContext<'_>,
     step: &Step,
 ) -> Option<VerifyFailure> {
-    if ctx.active_domain.base_set == crate::ast::BaseSet::Complex {
+    if super::super::system_verify_complex::field(ctx) {
         return super::super::system_verify_complex::check_complex_system_equiv(ctx, step).err();
     }
     equiv_inner(ctx, step).err()
@@ -97,7 +97,7 @@ fn equiv_inner(ctx: &VerificationContext<'_>, step: &Step) -> Result<(), VerifyF
 }
 /// Proves that a numeric system is inconsistent (`rank A < rank [A|b]`).
 pub(crate) fn check_system_no_solution(ctx: &VerificationContext<'_>) -> Option<VerifyFailure> {
-    if ctx.active_domain.base_set == crate::ast::BaseSet::Complex {
+    if super::super::system_verify_complex::field(ctx) {
         return super::super::system_verify_complex::check_complex_system_no_solution(ctx).err();
     }
     no_solution_inner(ctx).err()

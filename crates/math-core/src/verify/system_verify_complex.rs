@@ -1,8 +1,5 @@
 #![forbid(unsafe_code)]
-//! Independent TCB verification for complex linear systems over `QuadSurd[i]` under `BaseSet::Complex`.
-//!
-//! Strictly gated on `BaseSet::Complex`; rejects underdetermined single-equation
-//! two-unknown inputs (never silently assumes `x, y ∈ R`).
+//! Verify affine graphs by substitution and independent elimination over exact fields.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -15,6 +12,28 @@ use super::obligations::VerificationContext;
 
 const MAX_SYS_VARS: usize = 5;
 const MAX_SYS_DEPTH: usize = 48;
+
+pub(super) fn field(ctx: &VerificationContext<'_>) -> bool {
+    fn radical(e: &Expr) -> bool {
+        matches!(e, Expr::Func(crate::ast::FuncKind::Sqrt, _)) || e.any_child(radical)
+    }
+    ctx.active_domain.base_set == BaseSet::Complex
+        || (ctx.active_domain.base_set == BaseSet::Real
+            && real(ctx.original_problem)
+            && radical(ctx.original_problem))
+}
+
+fn real(e: &Expr) -> bool {
+    match e {
+        Expr::Int(_) | Expr::Rat(_) | Expr::Symbol(_) => true,
+        Expr::Func(crate::ast::FuncKind::Sqrt, args) => {
+            matches!(args.as_slice(),[Expr::Int(i)] if !i.is_negative())
+        }
+        Expr::Add(v) | Expr::Mul(v) | Expr::System(v) => v.iter().all(real),
+        Expr::Rel(RelOp::Eq, a, b) => real(a) && real(b),
+        _ => false,
+    }
+}
 
 struct ComplexSystem {
     a: Vec<Vec<Complex>>,
@@ -31,7 +50,7 @@ struct ComplexRref {
 pub(crate) fn check_complex_system_answer(
     ctx: &VerificationContext<'_>,
 ) -> Result<(), VerifyFailure> {
-    if ctx.active_domain.base_set != BaseSet::Complex {
+    if !field(ctx) || (ctx.active_domain.base_set == BaseSet::Real && !real(ctx.original_problem)) {
         return Err(VerifyFailure::SystemRankMismatch);
     }
     let Some(Answer::SystemSolution {
@@ -46,24 +65,10 @@ pub(crate) fn check_complex_system_answer(
     let sys =
         extract_system(ctx.original_problem, &vars).ok_or(VerifyFailure::SystemRankMismatch)?;
     check_partition(assignments, free_vars, &vars)?;
-    let mut vals = Vec::with_capacity(vars.len());
-    for v in &vars {
-        let Some(expr) = assignments.get(v) else {
-            return Err(VerifyFailure::SystemRankMismatch);
-        };
-        vals.push(split(expr).ok_or(VerifyFailure::SystemRankMismatch)?);
+    if ctx.active_domain.base_set == BaseSet::Real && !assignments.values().all(real) {
+        return Err(VerifyFailure::SystemRankMismatch);
     }
-    for (row, rhs) in sys.a.iter().zip(&sys.b) {
-        let mut lhs = c_zero();
-        for (coeff, val) in row.iter().zip(&vals) {
-            lhs = lhs
-                .add(&coeff.mul(val).ok_or(VerifyFailure::SystemRankMismatch)?)
-                .ok_or(VerifyFailure::SystemRankMismatch)?;
-        }
-        if lhs != *rhs {
-            return Err(VerifyFailure::SystemRankMismatch);
-        }
-    }
+    check_graph(&sys, &vars, assignments, free_vars).ok_or(VerifyFailure::SystemRankMismatch)?;
     if *completeness != Completeness::Complete {
         return Ok(());
     }
@@ -74,12 +79,50 @@ pub(crate) fn check_complex_system_answer(
     Ok(())
 }
 
+// Free coordinates have the identity matrix as their block, so the columns are independent.
+fn check_graph(
+    sys: &ComplexSystem,
+    vars: &[SymbolId],
+    assignments: &BTreeMap<SymbolId, Expr>,
+    free: &[SymbolId],
+) -> Option<()> {
+    let mut graph = vec![];
+    for v in vars {
+        let value = assignments
+            .get(v)
+            .cloned()
+            .unwrap_or_else(|| Expr::Symbol(v.clone()));
+        let (mut basis, offset) = extract_linear(&value, free, 0)?;
+        basis.push(offset);
+        graph.push(basis);
+    }
+    for (row, rhs) in sys.a.iter().zip(&sys.b) {
+        for j in 0..=free.len() {
+            let mut residual = if j == free.len() {
+                c_zero().sub(rhs)?
+            } else {
+                c_zero()
+            };
+            for (a, v) in row.iter().zip(&graph) {
+                residual = residual.add(&a.mul(&v[j])?)?;
+            }
+            if residual != c_zero() {
+                return None;
+            }
+        }
+    }
+    Some(())
+}
+
 /// Verifies a `SystemEquiv` transform step between two complex linear systems.
 pub(crate) fn check_complex_system_equiv(
     ctx: &VerificationContext<'_>,
     step: &Step,
 ) -> Result<(), VerifyFailure> {
-    if ctx.active_domain.base_set != BaseSet::Complex {
+    if !field(ctx)
+        || (ctx.active_domain.base_set == BaseSet::Real
+            && !(real(&step.before) && real(&step.after)))
+    {
         return Err(VerifyFailure::SystemRankMismatch);
     }
     let vars = sorted_vars(ctx.target_vars);
@@ -96,7 +139,7 @@ pub(crate) fn check_complex_system_equiv(
 pub(crate) fn check_complex_system_no_solution(
     ctx: &VerificationContext<'_>,
 ) -> Result<(), VerifyFailure> {
-    if ctx.active_domain.base_set != BaseSet::Complex {
+    if !field(ctx) || (ctx.active_domain.base_set == BaseSet::Real && !real(ctx.original_problem)) {
         return Err(VerifyFailure::NoSolutionUnproved);
     }
     let vars = sorted_vars(ctx.target_vars);
