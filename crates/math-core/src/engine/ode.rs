@@ -124,12 +124,19 @@ pub(super) fn named_kernel(
     }
 }
 
+#[path = "ode_potential.rs"]
+mod potential;
 fn first_named(
     parsed: &OdeProblem,
     class: ode_first::FirstClass,
 ) -> Result<Option<KernelOutcome>, Unsupported> {
     if parsed.order != 1 {
         return Ok(None);
+    }
+    if class == ode_first::FirstClass::Separable
+        && let Some(trace) = potential::solve(parsed)
+    {
+        return Ok(Some(trace));
     }
     if class == ode_first::FirstClass::Separable
         && let Some(trace) = reduction::exponential(parsed)
@@ -210,6 +217,9 @@ fn second_general(parsed: &OdeProblem) -> Result<Option<KernelOutcome>, Unsuppor
 }
 
 fn general_auto(parsed: &OdeProblem) -> Result<Option<KernelOutcome>, Unsupported> {
+    if let Some(trace) = potential::solve(parsed) {
+        return Ok(Some(trace));
+    }
     match parsed.order {
         1 => {
             let Some((class, solution)) = ode_first::solve(parsed)? else {

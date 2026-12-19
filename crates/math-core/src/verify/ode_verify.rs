@@ -12,6 +12,8 @@ use super::ode_completeness::{check_completeness, refers_to};
 use super::{diff, eval, trig_equiv};
 
 type Check = Result<Confidence, VerifyFailure>;
+#[path = "ode_potential.rs"]
+mod potential;
 
 /// Entry point for the `OdeCheck { form }` obligation.
 pub(super) fn check_ode(ctx: &VerificationContext<'_>, step: &Step, form: OdeForm) -> Check {
@@ -55,6 +57,7 @@ fn ode(ctx: &VerificationContext<'_>, step: &Step, form: OdeForm) -> Check {
             )?;
         }
         OdeForm::Implicit => {
+            potential::check(&equation, solution, step)?;
             check_implicit(&equation, solution, &dependent, &independent)?;
             if !conditions.is_empty()
                 && super::ode_step::reduction::implicit_ivp(&equation, solution, &conditions)

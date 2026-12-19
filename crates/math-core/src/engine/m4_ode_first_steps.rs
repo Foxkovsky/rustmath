@@ -261,7 +261,43 @@ pub(super) fn exact_steps(
         &log_without_abs(&potential, &problem.independent),
         &problem.dependent,
     );
-    let relation = Expr::rel(RelOp::Eq, lhs, Expr::Symbol(ode_ivp::constant()));
-    steps.push(integrate_relation(problem, relation));
+    let mut step = if problem.conditions.is_empty() {
+        kernel(
+            "ode_first_exact",
+            equation(Expr::deriv(
+                lhs.clone(),
+                Some(problem.independent.clone()),
+                1,
+            )),
+            ode_step(problem, OdeStepKind::IntegratingFactor { mu: Expr::int(1) }),
+        )
+    } else {
+        integrate_relation(
+            problem,
+            Expr::rel(RelOp::Eq, lhs.clone(), Expr::Symbol(ode_ivp::constant())),
+        )
+    };
+    let mut rows = super::deriv_rules::derivative_rows(b, &problem.dependent, 1);
+    rows.extend(super::deriv_rules::derivative_rows(
+        a,
+        &problem.independent,
+        1,
+    ));
+    rows.extend(super::deriv_rules::derivative_rows(
+        &potential,
+        &problem.dependent,
+        1,
+    ));
+    if !rows.is_empty() {
+        step.detail = Some(StepDetail::Calculations(rows));
+    }
+    steps.push(step);
+    if problem.conditions.is_empty() {
+        let residual = Expr::add(vec![
+            lhs,
+            Expr::mul(vec![Expr::int(-1), Expr::Symbol(ode_ivp::constant())]),
+        ]);
+        steps.push(integrate_relation(problem, equation(residual)));
+    }
     Ok(())
 }

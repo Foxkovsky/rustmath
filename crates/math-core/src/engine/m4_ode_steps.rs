@@ -26,12 +26,8 @@ pub(super) fn first_trace(
     if problem.separated_integrals.is_some() {
         return separated_trace(class, problem, solution);
     }
-    let Some((a, b)) = ode::derivative_form(
-        &problem.equation,
-        &problem.dependent,
-        &problem.independent,
-        1,
-    ) else {
+    let (x, y) = (&problem.independent, &problem.dependent);
+    let Some((a, b)) = ode::derivative_form(&problem.equation, y, x, 1) else {
         return Ok(None);
     };
     let slope = canon(&Expr::mul(vec![
@@ -74,7 +70,12 @@ pub(super) fn first_trace(
         }
         FirstClass::Exact => {
             m4_ode_first_steps::exact_steps(problem, &a, &b, &mut steps)?;
-            return finish(problem, solution, steps, rule, vec![slope]);
+            let last = if problem.conditions.is_empty() {
+                "kernel_verify_answer"
+            } else {
+                rule
+            };
+            return finish(problem, solution, steps, last, vec![]);
         }
     };
     steps.push(integrate_step(problem, body.0, body.1));

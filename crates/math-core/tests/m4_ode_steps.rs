@@ -146,10 +146,19 @@ fn exact_trace_is_multi_step() {
     let solution = solved(&problem);
     assert!(solution.steps.len() >= 2);
     expect_rule(&solution, "ode_first_exact");
+    expect_rule(&solution, "ode_sep_integrate");
     assert!(
         find_step(&solution, |kind| matches!(
             kind,
             OdeStepKind::IntegrateBothSides
+        ))
+        .is_some()
+    );
+    assert!(solution.steps.iter().all(|s| s.before != s.after));
+    assert!(
+        find_step(&solution, |kind| matches!(
+            kind,
+            OdeStepKind::IntegratingFactor{mu} if mu==&i(1)
         ))
         .is_some()
     );

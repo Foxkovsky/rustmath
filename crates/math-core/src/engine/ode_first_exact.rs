@@ -211,7 +211,8 @@ pub(super) fn exact_potential(
     let y = &problem.dependent;
     let (m_y, _) = deriv_rules::differentiate(b, y)?;
     let (n_x, _) = deriv_rules::differentiate(a, x)?;
-    let residual = canon(&Expr::add(vec![m_y, Expr::mul(vec![Expr::int(-1), n_x])]))?;
+    let residual =
+        crate::canon::canon_expand(&Expr::add(vec![m_y, Expr::mul(vec![Expr::int(-1), n_x])]))?;
     if !ode::is_zero(&residual) {
         return Ok(None);
     }
@@ -219,7 +220,7 @@ pub(super) fn exact_potential(
         return Ok(None);
     };
     let (phi_y, _) = deriv_rules::differentiate(&integral_m, y)?;
-    let h_prime = canon(&Expr::add(vec![
+    let h_prime = crate::canon::canon_expand(&Expr::add(vec![
         a.clone(),
         Expr::mul(vec![Expr::int(-1), phi_y]),
     ]))?;
