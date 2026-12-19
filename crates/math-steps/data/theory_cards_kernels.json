@@ -1096,9 +1096,9 @@
   "integrate_parts_choose": {
     "example": {
       "after": "{u=x}",
-      "before": "{integral({x*sin({x})})}"
+      "before": "{integral({x*cos({x})},{x})}"
     },
-    "formula": "choose u by LIATE, dv is the remaining factor",
+    "formula": "u = x, du = dx, dv = cos(x) dx, v = sin(x)",
     "formula_spans_en": [
       {
         "k": "math",
@@ -1110,7 +1110,23 @@
       },
       {
         "k": "math",
-        "proto": "{dv=sin({x})}"
+        "proto": "{du=dx}"
+      },
+      {
+        "k": "text",
+        "text": ", "
+      },
+      {
+        "k": "math",
+        "proto": "{dv=cos({x})*dx}"
+      },
+      {
+        "k": "text",
+        "text": ", "
+      },
+      {
+        "k": "math",
+        "proto": "{v=sin({x})}"
       }
     ],
     "formula_spans_ru": [
@@ -1124,7 +1140,23 @@
       },
       {
         "k": "math",
-        "proto": "{dv=sin({x})}"
+        "proto": "{du=dx}"
+      },
+      {
+        "k": "text",
+        "text": ", "
+      },
+      {
+        "k": "math",
+        "proto": "{dv=cos({x})*dx}"
+      },
+      {
+        "k": "text",
+        "text": ", "
+      },
+      {
+        "k": "math",
+        "proto": "{v=sin({x})}"
       }
     ],
     "text": {
@@ -4836,14 +4868,14 @@
   },
   "system_nonlinear_back_sub": {
     "example": {
-      "after": "{system({=({x},{3})},{=({y},{4})})}",
-      "before": "{system({=({x^2+y^2},{25})},{=({x+y},{7})})}"
+      "after": "{y=3}",
+      "before": "{system({=({x+y},{5})},{=({x},{2})})}"
     },
-    "formula": "y = 7 - x, x = r",
+    "formula": "y = mx + b, x = r ⇒ y = mr + b",
     "formula_spans_en": [
       {
         "k": "math",
-        "proto": "{y=7-x}"
+        "proto": "{y=m*x+b}"
       },
       {
         "k": "text",
@@ -4852,12 +4884,20 @@
       {
         "k": "math",
         "proto": "{x=r}"
+      },
+      {
+        "k": "text",
+        "text": " ⇒ "
+      },
+      {
+        "k": "math",
+        "proto": "{y=m*r+b}"
       }
     ],
     "formula_spans_ru": [
       {
         "k": "math",
-        "proto": "{y=7-x}"
+        "proto": "{y=m*x+b}"
       },
       {
         "k": "text",
@@ -4866,6 +4906,14 @@
       {
         "k": "math",
         "proto": "{x=r}"
+      },
+      {
+        "k": "text",
+        "text": " ⇒ "
+      },
+      {
+        "k": "math",
+        "proto": "{y=m*r+b}"
       }
     ],
     "text": {
@@ -4875,10 +4923,10 @@
   },
   "system_nonlinear_solve_reduced": {
     "example": {
-      "after": "{x=2}",
-      "before": "{x^2-5x+6=0}"
+      "after": "{x=frac({add_sub({5},{1})},{2})}",
+      "before": "{x^2-5*x+6=0}"
     },
-    "formula": "a*x^2+b*x+c=0 => x = (-b +- root2(D))/(2a)",
+    "formula": "ax^2 + bx + c = 0, a ≠ 0, D = b^2 - 4ac ≥ 0 ⇒ x = (-b ± sqrt(D))/(2a)",
     "formula_spans_en": [
       {
         "k": "math",
@@ -4886,11 +4934,35 @@
       },
       {
         "k": "text",
+        "text": ", "
+      },
+      {
+        "k": "math",
+        "proto": "{neq({a},{0})}"
+      },
+      {
+        "k": "text",
+        "text": ", "
+      },
+      {
+        "k": "math",
+        "proto": "{D=b^2-4*a*c}"
+      },
+      {
+        "k": "text",
+        "text": ", "
+      },
+      {
+        "k": "math",
+        "proto": "{D>=0}"
+      },
+      {
+        "k": "text",
         "text": " ⇒ "
       },
       {
         "k": "math",
-        "proto": "{x=frac({-b+root2({D})},{2*a})}"
+        "proto": "{x=frac({add_sub({-b},{root2({D})})},{2*a})}"
       }
     ],
     "formula_spans_ru": [
@@ -4900,11 +4972,35 @@
       },
       {
         "k": "text",
+        "text": ", "
+      },
+      {
+        "k": "math",
+        "proto": "{neq({a},{0})}"
+      },
+      {
+        "k": "text",
+        "text": ", "
+      },
+      {
+        "k": "math",
+        "proto": "{D=b^2-4*a*c}"
+      },
+      {
+        "k": "text",
+        "text": ", "
+      },
+      {
+        "k": "math",
+        "proto": "{D>=0}"
+      },
+      {
+        "k": "text",
         "text": " ⇒ "
       },
       {
         "k": "math",
-        "proto": "{x=frac({-b+root2({D})},{2*a})}"
+        "proto": "{x=frac({add_sub({-b},{root2({D})})},{2*a})}"
       }
     ],
     "text": {

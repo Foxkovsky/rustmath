@@ -1,6 +1,35 @@
 use math_steps::{Locale, TextSpan, TheoryCatalog};
 
 #[test]
+fn reduced_systems_show_both_quadratic_branches() -> Result<(), &'static str> {
+    let catalog = TheoryCatalog::builtin();
+    let reduced = catalog
+        .get("system_nonlinear_solve_reduced")
+        .ok_or("missing reduction")?;
+    let quadratic = catalog
+        .get("kernel_apply_quadratic_formula")
+        .ok_or("missing quadratic formula")?;
+    for locale in [
+        Locale::En,
+        Locale::Ru,
+        Locale::Es,
+        Locale::Fr,
+        Locale::De,
+        Locale::Ar,
+        Locale::Zh,
+        Locale::Pt,
+    ] {
+        assert!(
+            reduced
+                .formula_spans(locale)
+                .ends_with(&quadratic.formula_spans(locale)),
+            "{locale:?}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
 fn localized_formula_preserves_math_and_translates_connectives() -> Result<(), &'static str> {
     let card = TheoryCatalog::builtin()
         .get("abs_eq_split_cases")

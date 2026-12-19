@@ -189,7 +189,13 @@ object StepsScreenDumper {
             is InlineStepFigure.DomainGuards -> {
                 appendLine("- **InlineFigure (DomainGuards)**:")
                 fig.items.forEach { g ->
-                    val simp = if (g.simplified.isEmpty()) "" else " => " + g.simplified.joinToString(" => ") { LatexDisplayFormatter.node(it, locale) }
+                    val simp = when (g.simplified.size) {
+                        0 -> ""
+                        1 -> " => " + LatexDisplayFormatter.node(g.simplified.single(), locale)
+                        else -> g.simplified.joinToString(" \\land ", " \\iff (", ")") {
+                            LatexDisplayFormatter.node(it, locale)
+                        }
+                    }
                     appendLine("  - `${LatexDisplayFormatter.node(g.constraint, locale)}$simp`")
                 }
             }

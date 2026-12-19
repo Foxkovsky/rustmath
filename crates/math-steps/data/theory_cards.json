@@ -4603,8 +4603,8 @@
       }
     ],
     "text": {
-      "en": "Squaring removes the sign and the principal square root restores only the magnitude, which is exactly the absolute value. The rule needs an integer base; for a symbolic base the sign is unknown.",
-      "ru": "Квадрат стирает знак, а главный квадратный корень возвращает только модуль, то есть абсолютную величину. Правило требует целого основания: для символьного основания знак неизвестен."
+      "en": "For every real number, the principal square root of its square is its absolute value. If the number is nonnegative, the result is the number itself.",
+      "ru": "Арифметический квадратный корень из квадрата любого действительного числа равен модулю этого числа. Если число неотрицательно, получаем само число."
     }
   },
   "sub_int": {
@@ -4741,25 +4741,55 @@
   },
   "sys_nonlinear_subst": {
     "example": {
-      "after": "{2*y^2-14*y+24=0}",
-      "before": "{system({=({x^2+y^2},{25})},{=({x+y},{7})})}"
+      "after": "{2*y^2+2*y-24=0}",
+      "before": "{system({=({x^2+y^2},{25})},{=({x-y},{1})})}"
     },
-    "formula": "a linear equation isolates one unknown and the other equation becomes univariate",
+    "example_after_spans_en": [
+      { "k": "math", "proto": "{x=y+1}" },
+      { "k": "text", "text": ", " },
+      { "k": "math", "proto": "{(y+1)^2+y^2=25}" },
+      { "k": "text", "text": " ⇒ " },
+      { "k": "math", "proto": "{2*y^2+2*y-24=0}" }
+    ],
+    "example_after_spans_ru": [
+      { "k": "math", "proto": "{x=y+1}" },
+      { "k": "text", "text": ", " },
+      { "k": "math", "proto": "{(y+1)^2+y^2=25}" },
+      { "k": "text", "text": " ⇒ " },
+      { "k": "math", "proto": "{2*y^2+2*y-24=0}" }
+    ],
+    "formula": "x = my + b ⇒ x² + y² = (my + b)² + y²",
     "formula_spans_en": [
       {
         "k": "math",
-        "proto": "{system({=({x^2+y^2},{25})},{=({x+y},{7})})}"
+        "proto": "{x=m*y+b}"
+      },
+      {
+        "k": "text",
+        "text": " ⇒ "
+      },
+      {
+        "k": "math",
+        "proto": "{x^2+y^2=(m*y+b)^2+y^2}"
       }
     ],
     "formula_spans_ru": [
       {
         "k": "math",
-        "proto": "{system({=({x^2+y^2},{25})},{=({x+y},{7})})}"
+        "proto": "{x=m*y+b}"
+      },
+      {
+        "k": "text",
+        "text": " ⇒ "
+      },
+      {
+        "k": "math",
+        "proto": "{x^2+y^2=(m*y+b)^2+y^2}"
       }
     ],
     "text": {
-      "en": "A linear member of the system has a constant coefficient in one unknown, so that unknown becomes a function of the others. Substituting it into the nonlinear member removes both variables from one equation and leaves an exact univariate polynomial, whose real roots are then paired with the substituted values.",
-      "ru": "Линейное уравнение системы имеет постоянный коэффициент при одной неизвестной, поэтому эта неизвестная выражается через остальные. Подстановка в нелинейное уравнение убирает из него обе переменные и оставляет точный многочлен от одной переменной, после чего его действительные корни дополняются найденными значениями."
+      "en": "Solve the linear equation for one unknown with a nonzero coefficient. Substitute the resulting expression into the nonlinear equation to leave just one unknown. Substitute each real root back to find the corresponding pair.",
+      "ru": "Выразите из линейного уравнения одну неизвестную с ненулевым коэффициентом. Подставьте полученное выражение в нелинейное уравнение, чтобы осталась одна неизвестная. Для каждого действительного корня найдите вторую координату обратной подстановкой."
     }
   },
   "sys_nonlinear_symmetric": {
