@@ -20,6 +20,16 @@ use std::collections::BTreeSet;
 fn reduction(shape: &S, x: &SymbolId) -> Option<(P, Expr)> {
     let square = |p: &P| p.checked_mul(p).ok();
     let poly = match shape {
+        S::Nested(p, c) => {
+            let k = P::constant(c.clone());
+            return Some((
+                p.checked_sub(&k)
+                    .ok()?
+                    .checked_mul(&p.checked_add(&k).ok()?)
+                    .ok()?,
+                Expr::func(crate::ast::FuncKind::Abs, vec![Expr::Symbol(x.clone())]),
+            ));
+        }
         S::Common(c) => return Some((c.reduced.clone(), c.atom(x))),
         S::Triple(a, b, c) => {
             let delta = c.checked_sub(a).ok()?.checked_sub(b).ok()?;
@@ -110,6 +120,13 @@ fn common_preimage(c: &coordinate::common::Coordinate, t: &Q) -> Option<Vec<(Exp
 fn back(shape: &S, t: &Q) -> Option<Vec<(Expr, bool)>> {
     let nonnegative = |v: &Q| Some(!v.sign_real().ok()?.is_lt());
     let good = match shape {
+        S::Nested(..) => {
+            if !nonnegative(t)? {
+                return Some(vec![]);
+            }
+            let minus = t.checked_mul(&Q::from_rat(&Rat::from_i64(-1))).ok()?;
+            return Some(vec![(t.to_expr(), true), (minus.to_expr(), true)]);
+        }
         S::Common(c) => return common_preimage(c, t),
         S::Log { argument, base, .. } => {
             return Some(vec![(logarithmic(base, argument, t)?, true)]);
@@ -266,18 +283,22 @@ fn proof(p: &P, var: &SymbolId) -> Option<StepDetail> {
     })))
 }
 
-pub(super) fn solve(problem: &Expr, var: &SymbolId, method: MethodId) -> Option<KernelOutcome> {
-    if !matches!(
+fn applicable(method: MethodId) -> bool {
+    matches!(
         method,
-        MethodId::LogarithmicEqStandard
+        MethodId::AbsoluteEqSplit
+            | MethodId::LogarithmicEqStandard
             | MethodId::RadicalEqIsolateSquare
             | MethodId::HigherPolyRationalRoots
-    ) {
+    )
+}
+pub(super) fn solve(problem: &Expr, var: &SymbolId, method: MethodId) -> Option<KernelOutcome> {
+    if !applicable(method) {
         return None;
     }
     let shape = coordinate::parse(problem, var)?;
     let (p, atom) = reduction(&shape, var)?;
-    if !(1..=2).contains(&p.degree()?) && !matches!(shape, S::Common(_)) {
+    if !(1..=2).contains(&p.degree()?) && !matches!(shape, S::Common(_) | S::Nested(..)) {
         return None;
     }
     let symbol = if atom == Expr::Symbol(var.clone()) {
@@ -311,7 +332,7 @@ pub(super) fn solve(problem: &Expr, var: &SymbolId, method: MethodId) -> Option<
         || matches!(&shape,S::Common(c) if c.denominator==P::one())
     {
         "kernel_normalize_standard_form"
-    } else if matches!(shape, S::Isolated(..) | S::Triple(..)) {
+    } else if matches!(shape, S::Isolated(..) | S::Triple(..) | S::Nested(..)) {
         "kernel_raise_both_sides"
     } else {
         "kernel_clear_denominators"

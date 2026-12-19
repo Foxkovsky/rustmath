@@ -76,6 +76,19 @@ fn absolute_identities_check_endpoints_and_poles() {
 }
 
 #[test]
+fn nested_absolute_has_seven_preimages() {
+    let mut s = checked("{abs({x^2-3 abs({x})+1})=1}");
+    assert!(
+        matches!(&s.answer, Answer::RootSet{roots,..} if roots.len()==7 &&
+        (-3..=3).all(|n|roots.iter().any(|r|r.expr==Expr::int(n))))
+    );
+    if let Answer::RootSet { roots, .. } = &mut s.answer {
+        roots.retain(|r| r.expr != Expr::int(0));
+    }
+    assert!(!verify(&s).passed());
+}
+
+#[test]
 fn isolated_real_root_checks_parity() {
     for (text, expected) in [
         ("{2 root({6},{5x+2})-1=0}", Expr::rat(-127, 320)),

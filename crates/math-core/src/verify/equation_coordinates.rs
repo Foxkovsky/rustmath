@@ -27,25 +27,32 @@ fn isolated(p: &P, n: i32, a: &Rat, c: &Rat) -> Option<P> {
         .ok()
 }
 
+fn triple_norm(a: &P, b: &P, c: &P) -> Option<P> {
+    let sum = a.checked_add(b).ok()?.checked_add(c).ok()?;
+    let mut norm = sum.checked_mul(&sum).ok()?;
+    for (p, q) in [(a, b), (a, c), (b, c)] {
+        let term = p
+            .checked_mul(q)
+            .ok()?
+            .checked_scale(&Rat::from_i64(4))
+            .ok()?;
+        norm = norm.checked_sub(&term).ok()?;
+    }
+    Some(norm)
+}
 fn reduction(s: &S, x: &SymbolId) -> Option<(P, Expr)> {
     let p = match s {
-        S::Common(c) => return common::reduction(c, x),
-        S::Triple(a, b, c) => {
-            // Symmetric form of the twice-squared equation.
-            let sum = a.checked_add(b).ok()?.checked_add(c).ok()?;
-            let mut norm = sum.checked_mul(&sum).ok()?;
-            for (p, q) in [(a, b), (a, c), (b, c)] {
-                norm = norm
-                    .checked_sub(
-                        &p.checked_mul(q)
-                            .ok()?
-                            .checked_scale(&Rat::from_i64(4))
-                            .ok()?,
-                    )
-                    .ok()?;
-            }
-            norm
+        S::Nested(p, c) => {
+            return Some((
+                p.checked_mul(p)
+                    .ok()?
+                    .checked_sub(&P::constant(c.checked_pow(2).ok()?))
+                    .ok()?,
+                Expr::func(crate::ast::FuncKind::Abs, vec![Expr::Symbol(x.clone())]),
+            ));
         }
+        S::Common(c) => return common::reduction(c, x),
+        S::Triple(a, b, c) => triple_norm(a, b, c)?,
         S::Power(n, a, b, c) => {
             return Some((
                 P::from_coeffs(vec![c.clone(), b.clone(), a.clone()]).ok()?,
@@ -95,7 +102,7 @@ fn certificate(ctx: &VerificationContext<'_>, e: &Expr) -> Option<Certificate> {
     let x = ctx.target_var?;
     let shape = coordinate::parse(ctx.original_problem, x)?;
     let (poly, atom) = reduction(&shape, x)?;
-    if !(1..=2).contains(&poly.degree()?) && !matches!(shape, S::Common(_)) {
+    if !(1..=2).contains(&poly.degree()?) && !matches!(shape, S::Common(_) | S::Nested(..)) {
         return None;
     }
     let lhs = domain_check::substitute_expr(&poly.to_expr(x), x, &atom);
@@ -223,6 +230,18 @@ fn sets(c: &Certificate) -> Option<(BTreeSet<Expr>, BTreeSet<Expr>)> {
             return None;
         }
         let candidates = match &c.shape {
+            S::Nested(p, r) => {
+                if t.sign_real().ok()?.is_lt() {
+                    continue;
+                }
+                let value = p.eval_surd(&t).ok()?;
+                if value != Q::from_rat(r) && value != Q::from_rat(&r.neg_val()) {
+                    return None;
+                }
+                keep.insert(t.to_expr());
+                keep.insert(Q::from_rat(&Rat::zero()).checked_sub(&t).ok()?.to_expr());
+                continue;
+            }
             S::Common(coord) => common::preimage(coord, &t)?,
             S::Power(n, ..) => {
                 let negative = t.sign_real().ok()?.is_lt();

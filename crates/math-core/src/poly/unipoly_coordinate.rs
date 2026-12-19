@@ -14,6 +14,8 @@ pub(crate) enum Shape {
     /// a x^(2n) + b x^n + c = 0.
     Power(i64, Rat, Rat, Rat),
     Common(common::Coordinate),
+    /// |P(|x|)| = c, c positive.
+    Nested(P, Rat),
     /// sqrt(A) + sqrt(B) = sqrt(C).
     Triple(P, P, P),
     /// a t + b/t + c = 0, t = root_n(P/Q).
@@ -248,6 +250,36 @@ pub(crate) fn loses_zero_power_guard(e: &Expr, x: &SymbolId) -> bool {
     needs_zero_power_guard(e) && extract(e, x).is_some()
 }
 
+fn nested(l: &Expr, r: &Expr, x: &SymbolId) -> Option<Shape> {
+    fn rewrite(e: &Expr, x: &Expr) -> Option<Expr> {
+        let parts = |items: &[Expr]| {
+            items
+                .iter()
+                .map(|v| rewrite(v, x))
+                .collect::<Option<Vec<_>>>()
+        };
+        match e {
+            Expr::Func(FuncKind::Abs, args) if args.as_slice() == std::slice::from_ref(x) => {
+                Some(x.clone())
+            }
+            Expr::Pow(base, k) if base.as_ref() == x && **k == Expr::int(2) => Some(e.clone()),
+            Expr::Mul(items) => Some(Expr::mul(parts(items)?)),
+            Expr::Add(items) => Some(Expr::add(parts(items)?)),
+            _ => rational(e).map(|_| e.clone()),
+        }
+    }
+    let Expr::Func(FuncKind::Abs, args) = l else {
+        return None;
+    };
+    let [inner] = args.as_slice() else {
+        return None;
+    };
+    let p = P::from_expr(&rewrite(inner, &Expr::Symbol(x.clone()))?, x).ok()??;
+    let c = rational(r)?;
+    (p.degree() == Some(2) && !p.coeff(1).is_zero() && c.is_positive())
+        .then_some(Shape::Nested(p, c))
+}
+
 fn extract(e: &Expr, x: &SymbolId) -> Option<Shape> {
     if e.node_count() > 96 || e.depth() > 18 {
         return None;
@@ -256,6 +288,8 @@ fn extract(e: &Expr, x: &SymbolId) -> Option<Shape> {
         return None;
     };
     radical(a, b, x)
+        .or_else(|| nested(a, b, x))
+        .or_else(|| nested(b, a, x))
         .or_else(|| common::parse(a, b, x).map(Shape::Common))
         .or_else(|| logs::parse(a, b, x))
         .or_else(|| logs::parse(b, a, x))
