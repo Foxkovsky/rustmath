@@ -4,6 +4,21 @@ use math_core::ast::{AnalysisMode, Answer, Confidence, Expr, Opts};
 use math_core::{parse_protocol, solve, to_expr_for_solve, verify};
 
 #[test]
+fn square_root_reductions_keep_absolute_values_and_poles() {
+    for text in [
+        "{frac({root2({(x+2)^2-8x})},{root2({x})-2 root2({x})})}",
+        "{frac({1},{root2({x^2+4x+4})})+abs({x-2})}",
+    ] {
+        let input = to_expr_for_solve(&parse_protocol(text).unwrap()).unwrap();
+        let mut s = solve(&input, &Opts::new()).unwrap();
+        assert!(verify(&s).passed());
+        assert!(matches!(&s.answer, Answer::Expr(e) if e.to_string().contains("abs(")));
+        s.domain.constraints.clear();
+        assert!(!verify(&s).passed());
+    }
+}
+
+#[test]
 fn even_powers_preserve_corners_and_intercepts() {
     let opts = Opts::new().with_analysis_mode(AnalysisMode::FunctionProperties);
     for (text, left, zero) in [

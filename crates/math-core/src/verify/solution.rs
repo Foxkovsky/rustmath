@@ -131,10 +131,12 @@ pub(crate) fn verify_steps_at_depth(
             failures.push(VerifyFailure::StepChainBroken { index: index + 1 });
         }
     }
-    if steps
-        .first()
-        .is_some_and(|first| !step_eq(&first.before, ctx.original_problem))
-    {
+    if steps.first().is_some_and(|first| {
+        !step_eq(&first.before, ctx.original_problem)
+            && !(ctx.active_domain.base_set == crate::ast::BaseSet::Real
+                && super::exact_eval_root::expand_real_squares(ctx.original_problem)
+                    .is_some_and(|reduced| chain_equiv(&first.before, &reduced)))
+    }) {
         failures.push(VerifyFailure::StepChainBroken { index: 0 });
     }
     (reports, failures)

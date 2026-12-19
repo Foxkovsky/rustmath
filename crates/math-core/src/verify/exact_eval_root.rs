@@ -220,6 +220,34 @@ fn positive_constant(expr: &Expr) -> bool {
     }
 }
 
+pub(super) fn expand_real_squares(expr: &Expr) -> Option<Expr> {
+    fn visit(expr: &mut Expr) -> bool {
+        match expr {
+            Expr::Func(FuncKind::Sqrt, args) if args.len() == 1 => {
+                if !crate::poly::unipoly::total_polynomial(&args[0]) {
+                    return false;
+                }
+                let Some(base) = perfect_square_base(&args[0]) else {
+                    return false;
+                };
+                *expr = Expr::func(FuncKind::Abs, vec![base]);
+                true
+            }
+            Expr::Add(v) | Expr::Mul(v) => {
+                let mut changed = false;
+                for item in v {
+                    changed |= visit(item);
+                }
+                changed
+            }
+            Expr::Pow(base, _) => visit(base),
+            _ => false,
+        }
+    }
+    let mut expanded = expr.clone();
+    visit(&mut expanded).then_some(expanded)
+}
+
 fn perfect_square_base(radicand: &Expr) -> Option<Expr> {
     if !matches!(radicand, Expr::Add(_)) || contains_imaginary(radicand) {
         return None;

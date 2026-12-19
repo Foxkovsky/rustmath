@@ -88,7 +88,7 @@ fn distance(term: &Expr, var: &SymbolId) -> Option<(Rat, Expr, bool)> {
     Some((shift.neg_val(), signed, negative))
 }
 
-fn total_polynomial(expr: &Expr) -> bool {
+pub(crate) fn total_polynomial(expr: &Expr) -> bool {
     match expr {
         Expr::Int(_) | Expr::Rat(_) | Expr::Symbol(_) => true,
         Expr::Add(v) | Expr::Mul(v) => v.iter().all(total_polynomial),
