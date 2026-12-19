@@ -58,7 +58,7 @@ pub(super) fn condition(guards: Vec<Guard>) -> Condition {
     Condition::from_guards(guards)
 }
 
-fn domain_of(condition: &Condition) -> Domain {
+pub(super) fn domain_of(condition: &Condition) -> Domain {
     let mut domain = Domain::real();
     for guard in condition.guards() {
         let constraint = match guard.op() {

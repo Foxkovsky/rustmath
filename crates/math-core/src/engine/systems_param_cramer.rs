@@ -47,7 +47,7 @@ fn degree(e: &Expr, vars: &[SymbolId]) -> Option<usize> {
 }
 
 /// Evaluate an affine residual at zero and the coordinate unit vectors.
-fn row(e: &Expr, vars: &[SymbolId]) -> Result<(Vec<Expr>, Expr), Unsupported> {
+pub(super) fn row(e: &Expr, vars: &[SymbolId]) -> Result<(Vec<Expr>, Expr), Unsupported> {
     let residual = super::poly_extract::equation_residual(e).ok_or(UNSUPPORTED)?;
     let mut point: BTreeMap<_, _> = vars.iter().cloned().map(|v| (v, Expr::int(0))).collect();
     let rhs = canon_expand(&Expr::mul(vec![

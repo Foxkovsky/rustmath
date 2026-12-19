@@ -12,6 +12,8 @@ use crate::poly::multivar::{Monomial, MultiPoly};
 use crate::poly::unipoly::{MAX_POLY_DEGREE, UniPoly};
 use std::collections::BTreeMap;
 type Matrix = Vec<Vec<UniPoly>>;
+#[path = "systems_rank.rs"]
+mod rank;
 /// Solves a single-parameter linear system by exact case analysis.
 pub(crate) fn solve(
     current: &Expr,
@@ -23,6 +25,11 @@ pub(crate) fn solve(
         .into_iter()
         .filter(|symbol| !vars.contains(symbol))
         .collect::<Vec<_>>();
+    if params.len() > 1
+        && let Some(branches) = rank::split(problem, vars)
+    {
+        return Ok(Some(cases(current, branches)));
+    }
     if params.len() > 1 || super::systems_param_cramer::trig_linear(problem, vars) {
         return super::systems_param_cramer::solve(problem, vars);
     }
@@ -57,12 +64,15 @@ pub(crate) fn solve(
         )?));
     }
     let branches = build_branches(problem, vars, &matrix, &rhs, &determinant, param, &roots)?;
+    Ok(Some(cases(current, branches)))
+}
+fn cases(current: &Expr, branches: Vec<crate::ast::ConditionalBranch>) -> KernelOutcome {
     let entries = branches
         .iter()
         .enumerate()
         .map(|(index, branch)| (branch.condition.clone(), index))
         .collect();
-    Ok(Some(KernelOutcome {
+    KernelOutcome {
         step: KernelStep {
             after: current.clone(),
             obligation: Obligation::ParametricCaseSplit,
@@ -75,7 +85,7 @@ pub(crate) fn solve(
         answer: Some(Answer::Conditional { branches }),
         guards: Vec::new(),
         extra_steps: Vec::new(),
-    }))
+    }
 }
 fn symbolic_outcome(
     current: &Expr,

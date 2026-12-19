@@ -4,6 +4,53 @@ use math_core::ast::{Answer, Opts, SymbolId};
 use math_core::{parse_protocol, solve, to_expr_for_solve, verify};
 
 #[test]
+fn symbolic_rank_includes_singular_families() -> Result<(), &'static str> {
+    for (text, vars, ranks) in [
+        ("{system({a^2*x=a*b},{a*b*x=b^2})}", vec!["x"], vec![0, 1]),
+        (
+            "{system({2a*x-3b*y=0},{3a*x-6b*y=a*b})}",
+            vec!["x", "y"],
+            vec![0, 1, 2],
+        ),
+        (
+            "{system({a*x+b*y=a*d},{b*x+c*y=b*d})}",
+            vec!["x", "y"],
+            vec![0, 1, 2],
+        ),
+    ] {
+        let e = to_expr_for_solve(&parse_protocol(text).unwrap()).unwrap();
+        let opts = Opts::new().with_system_vars(vars.iter().map(|&v| SymbolId::new(v)).collect());
+        let mut s = solve(&e, &opts).unwrap();
+        assert!(verify(&s).passed() && s.domain.constraints.is_empty());
+        let Answer::Conditional { branches } = &mut s.answer else {
+            return Err("missing singular cases");
+        };
+        for rank in ranks {
+            assert!(branches.iter().any(|b|matches!(&*b.answer,Answer::SystemSolution{assignments,..} if assignments.len()==rank)));
+        }
+        if vars.len() == 1 {
+            assert!(
+                branches
+                    .iter()
+                    .any(|b| matches!(*b.answer, Answer::NoSolution { .. }))
+            );
+        }
+        let free = branches
+            .iter_mut()
+            .find_map(|b| match &mut *b.answer {
+                Answer::SystemSolution { free_vars, .. } if !free_vars.is_empty() => {
+                    Some(free_vars)
+                }
+                _ => None,
+            })
+            .unwrap();
+        free.pop();
+        assert!(!verify(&s).passed());
+    }
+    Ok(())
+}
+
+#[test]
 fn parametric_intersections_cover_equality() -> Result<(), &'static str> {
     for (text, nonempty) in [
         ("{system({x<3},{x>a})}", 1),

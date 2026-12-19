@@ -300,6 +300,9 @@ fn cli_taylor_obligation_and_conditional_endpoint() {
 fn cli_guarded_answers_retain_conditions_after_cancellation() {
     let input = "{system({=({a*x+b*y},{a*d})},{=({b*x+c*y},{b*d})})}";
     let text = solve_text(&[input, "--vars", "x,y"]);
-    assert!(text.contains("condition: a*c - b^2 != 0"), "{text}");
-    assert!(text.contains("answer: x = d, y = 0"), "{text}");
+    assert!(text.contains("b^2 - a*c != 0: x = d, y = 0"), "{text}");
+    assert!(
+        text.contains("b^2 - a*c = 0 and a != 0: x = (a*d - b*y)/a (free: y)"),
+        "{text}"
+    );
 }

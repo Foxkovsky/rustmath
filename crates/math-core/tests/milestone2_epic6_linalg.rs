@@ -17,7 +17,11 @@ fn proved(problem: &Expr, vars: &[&str]) -> Solution {
     };
     let solution = solve(problem, &opts).unwrap();
     assert_eq!(solution.confidence, Confidence::Proved);
-    assert!(solution.steps.len() >= 2);
+    if let Answer::Conditional { branches } = &solution.answer {
+        assert!(!solution.steps.is_empty() && branches.iter().all(|b| !b.steps.is_empty()));
+    } else {
+        assert!(solution.steps.len() >= 2);
+    }
     assert!(verify(&solution).passed(), "{problem}");
     solution
 }
@@ -232,6 +236,11 @@ fn cramer_guards_survive_cancellation() {
         ),
     ] {
         let sol = proved(&expr(input), &vars[..expected.len()]);
+        if let Answer::Conditional { branches } = &sol.answer {
+            assert_eq!(branches.len(), 5);
+            assert_eq!(branches.iter().filter(|b|matches!(&*b.answer,Answer::SystemSolution{assignments,free_vars,..} if free_vars.is_empty() && assignments.values().cloned().collect::<Vec<_>>()==expected.iter().map(|s|expr(s)).collect::<Vec<_>>())).count(),2);
+            continue;
+        }
         guards(&sol, count);
         let Answer::SystemSolution { assignments, .. } = sol.answer else {
             panic!("expected assignments")

@@ -58,7 +58,7 @@ fn answer_inner(ctx: &VerificationContext<'_>) -> Result<(), VerifyFailure> {
     let vars = sorted(ctx.target_vars);
     let system = extract(ctx.original_problem, &vars).ok_or(VerifyFailure::SystemRankMismatch)?;
     check_partition_keys(assignments, free_vars, &vars)?;
-    check_residuals(&system, assignments)?;
+    check_residuals(&system, assignments,ctx.active_domain)?;
     if *completeness != Completeness::Complete {
         return Ok(());
     }
@@ -106,6 +106,9 @@ fn no_solution_inner(ctx: &VerificationContext<'_>) -> Result<(), VerifyFailure>
     let vars = sorted(ctx.target_vars);
     let system = extract(ctx.original_problem, &vars).ok_or(VerifyFailure::NoSolutionUnproved)?;
     if system.symbolic {
+        if system.rows.iter().any(|(row,rhs)|row.iter().all(MultiPoly::is_zero) && symbolic_nonzero(ctx.active_domain,rhs,0)){
+            return Ok(());
+        }
         return Err(VerifyFailure::NoSolutionUnproved);
     }
     let (a, b) = numeric_parts(&system).ok_or(VerifyFailure::NoSolutionUnproved)?;
@@ -127,11 +130,16 @@ fn check_partition_keys(
     .then_some(())
     .ok_or(VerifyFailure::SystemRankMismatch)
 }
-fn check_residuals(system: &System, assignments: &Assignments) -> Result<(), VerifyFailure> {
+fn check_residuals(system: &System, assignments: &Assignments, domain:&Domain) -> Result<(), VerifyFailure> {
     let mut values = Vec::with_capacity(system.vars.len());
     for var in &system.vars {
         let value = match assignments.get(var) {
-            Some(expr) => sym_surd::sym_expr(expr).ok_or(VerifyFailure::SystemRankMismatch)?,
+            Some(expr) => {
+                if expr.free_symbols().iter().any(|v|assignments.contains_key(v)){return Err(VerifyFailure::SystemRankMismatch)}
+                let value=sym_surd::sym_expr(expr).ok_or(VerifyFailure::SystemRankMismatch)?;
+                if !symbolic_nonzero(domain,value.den(),0){return Err(VerifyFailure::SystemRankMismatch)}
+                value
+            }
             None => SymQuadSurd::from_poly(MultiPoly::var(var.clone())),
         };
         values.push(value);
@@ -146,7 +154,7 @@ fn check_residuals(system: &System, assignments: &Assignments) -> Result<(), Ver
                 .map_err(|_| residual_error(index))?;
             residual = residual.checked_add(&term).map_err(|_| residual_error(index))?;
         }
-        if !residual.is_zero() {
+        if !residual.is_zero_mod(&sym_surd::zero_constraints(domain)).unwrap_or(false) {
             return Err(residual_error(index));
         }
     }
@@ -184,6 +192,11 @@ fn symbolic_rank(
     system: &System,
     free_vars: &[SymbolId],
 ) -> Result<(), VerifyFailure> {
+    // The verified graph over all free variables provides the matching upper bound on rank.
+    if system.vars.len()==free_vars.len()+1 {
+        let pivot=system.vars.iter().position(|v|!free_vars.contains(v)).ok_or(VerifyFailure::SystemRankMismatch)?;
+        return system.rows.iter().any(|(row,_)|symbolic_nonzero(domain,&row[pivot],0)).then_some(()).ok_or(VerifyFailure::SystemRankMismatch)
+    }
     if !free_vars.is_empty() || system.rows.len() != system.vars.len() || system.vars.len() > 3 {
         return Err(VerifyFailure::SystemRankMismatch);
     }

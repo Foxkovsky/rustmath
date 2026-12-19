@@ -39,6 +39,19 @@ pub(crate) fn verify_conditional(
 }
 #[path = "param_inequality_system.rs"]
 mod inequality_system;
+fn constrains_unknown(
+    problem: &Expr,
+    branch: &ConditionalBranch,
+    target_vars: &[SymbolId],
+) -> bool {
+    matches!(problem, Expr::System(_))
+        && branch
+            .condition
+            .guards()
+            .iter()
+            .flat_map(|g| g.lhs().free_symbols())
+            .any(|v| target_vars.contains(&v))
+}
 fn verify_branch(
     problem: &Expr,
     target_vars: &[SymbolId],
@@ -48,7 +61,10 @@ fn verify_branch(
 ) -> BranchReport {
     let substituted = substitute_params(problem, &branch.condition);
     let domain = branch_domain(problem, &substituted, active.base_set, &branch.condition);
-    if branch.domain.base_set != active.base_set || has_contradictory_guards(&domain) {
+    if constrains_unknown(problem, branch, target_vars)
+        || branch.domain.base_set != active.base_set
+        || has_contradictory_guards(&domain)
+    {
         return BranchReport::new(
             index,
             Vec::new(),
