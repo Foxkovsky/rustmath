@@ -178,7 +178,7 @@ pub(crate) fn one_eval_step_rule(expr: &Expr) -> Option<(Expr, &'static str)> {
         }
         Expr::Func(FuncKind::Abs, args) if args.len() == 1 => {
             super::powers_logs_eval::one_const_power_abs_step(expr)
-                .map(|val| (val, "kernel_eval_exact_arith"))
+                .map(|val| (val, "powers_logs_abs"))
         }
         Expr::Func(FuncKind::Sqrt, args) if args.len() == 1 => {
             if !leaf_number(&args[0])
@@ -192,14 +192,10 @@ pub(crate) fn one_eval_step_rule(expr: &Expr) -> Option<(Expr, &'static str)> {
             if args[0] == Expr::int(2) {
                 return sqrt_perfect_square(&args[1]).map(|val| (val, "sqrt_perfect_square"));
             }
-            eval_exact_arith(expr).map(|val| (val, "kernel_eval_exact_arith"))
+            eval_exact_arith(expr).map(|val| (val, "root_nth_exact"))
         }
         _ => None,
     }
-}
-
-pub(crate) fn one_eval_step(expr: &Expr) -> Option<Expr> {
-    one_eval_step_rule(expr).map(|(next, _)| next)
 }
 
 pub(crate) fn eval_chain(expr: &Expr) -> Result<Vec<ChainStep>, Unsupported> {

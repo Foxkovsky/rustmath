@@ -308,7 +308,7 @@ fn family_subset(sub: &(Expr, Expr), sup: &(Expr, Expr)) -> bool {
         .is_ok_and(|shift| shift.is_integer())
 }
 
-fn pi_multiple(expr: &Expr) -> Option<Rat> {
+pub(super) fn pi_multiple(expr: &Expr) -> Option<Rat> {
     match expr {
         Expr::Int(v) if v.is_zero() => Some(Rat::zero()),
         Expr::Rat(v) if v.is_zero() => Some(Rat::zero()),

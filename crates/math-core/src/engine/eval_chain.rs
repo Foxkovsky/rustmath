@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::ast::{Expr, FuncKind, SymbolId};
+use crate::ast::{CalcKind, CalcLine, Confidence, Expr, FuncKind, MathConst, StepDetail, SymbolId};
 use crate::num::{Int, Rat};
 
 use super::poly_extract::rat_expr;
@@ -190,6 +190,59 @@ fn common_denominator(values: &[Rat]) -> Option<Int> {
         let reduced = total.checked_div_exact(&gcd).ok().flatten()?;
         reduced.checked_mul(&denom).ok()
     })
+}
+
+/// Keep the scaled numerators visible when a closed sum collapses to a single value.
+pub(super) fn fraction_sum(before: &Expr, after: &Expr) -> Option<StepDetail> {
+    let Expr::Add(terms) = before else {
+        return None;
+    };
+    let (values, angles) = match terms
+        .iter()
+        .map(super::steps_m1_arith::numeric)
+        .collect::<Option<Vec<_>>>()
+    {
+        Some(values) => (values, false),
+        None => (
+            terms
+                .iter()
+                .map(super::m3_trig_eq_equal::pi_multiple)
+                .collect::<Option<Vec<_>>>()?,
+            true,
+        ),
+    };
+    let denominator = common_denominator(&values)?;
+    if denominator.is_one() || values.iter().all(|v| v.denom() == denominator) {
+        return None;
+    }
+    let scale = Rat::from_int(denominator.clone());
+    let numerators = values
+        .iter()
+        .map(|value| {
+            let num = rat_expr(&value.checked_mul(&scale).ok()?);
+            Some(if angles {
+                Expr::mul(vec![num, Expr::constant(MathConst::Pi)])
+            } else {
+                num
+            })
+        })
+        .collect::<Option<Vec<_>>>()?;
+    let combined = Expr::mul(vec![
+        Expr::add(numerators),
+        Expr::pow(Expr::Int(denominator), Expr::int(-1)),
+    ]);
+    Some(equality(vec![before.clone(), combined, after.clone()]))
+}
+
+pub(super) fn equality(chain: Vec<Expr>) -> StepDetail {
+    StepDetail::Calculations(vec![CalcLine {
+        kind: CalcKind::ExprChain,
+        lhs: None,
+        var: None,
+        formula: None,
+        chain,
+        confidence: Confidence::Proved,
+    }])
 }
 
 fn map_expr(expr: &Expr, f: fn(&Expr) -> Option<Expr>) -> Option<Expr> {

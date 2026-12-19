@@ -2,7 +2,6 @@
 
 use std::collections::BTreeMap;
 
-use math_core::ast::FuncKind;
 use math_core::display_ast::{DisplayNode, annotate_step_diff};
 use math_core::rules::RuleRegistry;
 use math_core::{Answer, Expr, Report, Solution, Step, StepKind, StepReport};
@@ -329,51 +328,18 @@ struct Context<'a> {
     fallback_ok: bool,
 }
 impl Context<'_> {
-    fn step_theory(&self, index: usize, step: &Step, explain_key: &str) -> Option<TheoryCard> {
-        let input = self.steps.first().map(|step| &step.before);
-        let rule_id = step.rule.as_str();
-        let theory_id = match rule_id {
-            "comb_factorial_formula" | "comb_cancel_factors" | "comb_choose_perm_eval"
-                if matches!(input, Some(Expr::Func(FuncKind::Perm, _))) =>
-            {
-                "ordered_selection"
-            }
-            "trig_evaluate_special"
-                if step.after == Expr::int(1)
-                    && crate::render_focus::is_pythagorean_pair(&step.before) =>
-            {
-                "kernel_trig_pythag_simplify"
-            }
-            _ => crate::render_focus::calculus_theory(self.steps, index)
-                .unwrap_or_else(|| crate::render_matrix::theory_id(step, input)),
-        };
-        self.catalog
-            .theory_card_for(theory_id, explain_key)
-            .cloned()
-    }
-
     fn caption(
         &self,
         index: usize,
-        step: &Step,
         explain_key: &str,
         args: &[Expr],
         geometric: bool,
     ) -> Result<(String, Vec<TextSpan>, Option<TheoryCard>), StepsError> {
-        let rule_id = step.rule.as_str();
-        let why = if geometric {
-            self.catalog
-                .theory_card_for("series_geometric_params", explain_key)
-                .cloned()
-        } else {
-            self.step_theory(index, step, explain_key)
-        };
-        let title = match (rule_id, why.as_ref().map(|c| c.rule_id.as_str())) {
-            ("matrix_arith_expand", Some("matrix_row_column")) => "matrix_row_column",
-            ("comb_choose_perm_eval", Some("ordered_selection")) => "ordered_selection",
-            _ => explain_key,
-        };
-        let (text, title_spans) = self.text_and_title(title, args)?;
+        let (title, theory) =
+            crate::render_caption::keys(self.steps, index, explain_key, geometric);
+        let why = self.catalog.theory_card_for(theory, explain_key).cloned();
+        let text = self.catalog.render(title, args, self.locale)?;
+        let title_spans = render_template_spans(self.catalog, title, args, self.locale)?;
         Ok((text, title_spans, why))
     }
 
@@ -394,7 +360,7 @@ impl Context<'_> {
         let input = self.steps.first().map(|step| &step.before);
         let extra = crate::render_arithmetic::calculations(input, step, final_answer, self.locale);
         let geometric = rule_id == "series_convergence_test" && extra.is_some();
-        let (text, title_spans, why) = self.caption(index, step, &explain_key, &args, geometric)?;
+        let (text, title_spans, why) = self.caption(index, &explain_key, &args, geometric)?;
         if let Some(card) = &why {
             theory_cards
                 .entry(card.rule_id.clone())
@@ -445,15 +411,6 @@ impl Context<'_> {
             detail,
             substeps,
         })
-    }
-    fn text_and_title(
-        &self,
-        explain_key: &str,
-        args: &[Expr],
-    ) -> Result<(String, Vec<TextSpan>), StepsError> {
-        let text = self.catalog.render(explain_key, args, self.locale)?;
-        let title = render_template_spans(self.catalog, explain_key, args, self.locale)?;
-        Ok((text, title))
     }
     fn substeps(
         &self,

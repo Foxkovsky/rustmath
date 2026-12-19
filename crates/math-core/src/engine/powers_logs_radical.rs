@@ -1,6 +1,6 @@
 //! Expansion of constant products that contain radical sums.
 
-use crate::ast::{Answer, Expr, FuncKind, Obligation, StepKind, Unsupported};
+use crate::ast::{Answer, Expr, FuncKind, Obligation, StepDetail, StepKind, Unsupported};
 
 use super::kernels::{KernelOutcome, KernelStep, expression_step};
 
@@ -67,32 +67,61 @@ fn const_eval_chain_step(current: &Expr) -> Result<Option<KernelOutcome>, Unsupp
     }
     let mut chain = Vec::new();
     let mut cursor = current.clone();
-    while let Some(next) = super::steps_m1_arith::one_eval_step(&cursor) {
+    while let Some((next, rule)) = super::steps_m1_arith::one_eval_step_rule(&cursor) {
         if chain.len() >= 12 || crate::verify::is_no_op(&cursor, &next) {
             break;
         }
-        chain.push(next.clone());
+        let mut step = expr_kernel_step(rule, next.clone());
+        if rule == "arith_negative_power" {
+            step.detail = reciprocal_power(&cursor, &next);
+        } else if rule == "add" || rule == "sub" {
+            step.detail = super::eval_chain::fraction_sum(&cursor, &next);
+            if step.detail.is_some() {
+                step.rule = Some("kernel_combine_fractions");
+            }
+        }
+        chain.push(step);
         cursor = next;
     }
     let final_val = crate::canon::canon(&cursor)?;
     if final_val != cursor && !crate::verify::is_no_op(&cursor, &final_val) {
-        chain.push(final_val.clone());
+        chain.push(expr_kernel_step("kernel_eval_exact_arith", final_val));
     }
     if chain.len() < 2 {
         return Ok(None);
     }
-    let final_answer = chain.last().cloned().map(Answer::Expr);
+    let answer = chain.last().map(|step| Answer::Expr(step.after.clone()));
     let first = chain.remove(0);
-    let extra_steps = chain
-        .into_iter()
-        .map(|expr| (None, expr_kernel_step("kernel_eval_exact_arith", expr)))
-        .collect();
+    let extra_steps = chain.into_iter().map(|step| (None, step)).collect();
     Ok(Some(KernelOutcome {
-        step: expr_kernel_step("kernel_eval_exact_arith", first),
-        answer: final_answer,
+        step: first,
+        answer,
         guards: Vec::new(),
         extra_steps,
     }))
+}
+
+fn reciprocal_power(before: &Expr, after: &Expr) -> Option<StepDetail> {
+    match (before, after) {
+        (Expr::Add(a), Expr::Add(b)) | (Expr::Mul(a), Expr::Mul(b)) if a.len() == b.len() => {
+            let (left, right) = a.iter().zip(b).find(|(l, r)| l != r)?;
+            reciprocal_power(left, right)
+        }
+        (Expr::Pow(base, exponent), Expr::Int(_) | Expr::Rat(_)) => {
+            let power = super::steps_m1_arith::integer_value(exponent)?.checked_neg()?;
+            if power <= 1 {
+                return None;
+            }
+            let reciprocal = super::steps_m1_arith::numeric(base)?.checked_recip().ok()?;
+            let positive = Expr::pow(super::poly_extract::rat_expr(&reciprocal), Expr::int(power));
+            Some(super::eval_chain::equality(vec![
+                before.clone(),
+                positive,
+                after.clone(),
+            ]))
+        }
+        _ => None,
+    }
 }
 
 fn expr_kernel_step(rule: &'static str, after: Expr) -> KernelStep {

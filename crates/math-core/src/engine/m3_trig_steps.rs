@@ -87,11 +87,12 @@ pub(crate) fn evaluation_outcome(
         Some("trig_eval_special_angles"),
         Obligation::TrigIdentity,
     );
-    let second = trig_step(
+    let mut second = trig_step(
         canonical.clone(),
         Some(second_rule),
         Obligation::TrigIdentity,
     );
+    second.detail = super::eval_chain::fraction_sum(&first.after, canonical);
     Ok(Some(KernelOutcome {
         step: first,
         answer: Some(Answer::Expr(canonical.clone())),
