@@ -488,6 +488,12 @@ fn acot_angle(val: &crate::canon::surd::QuadSurd) -> Option<(i64, i64)> {
         Some((1, 4))
     } else if is_pure_surd(val, 1, 3, 3) {
         Some((1, 3))
+    } else if is_pure_surd(val, -1, 1, 3) {
+        Some((5, 6))
+    } else if is_rat_surd(val, -1, 1) {
+        Some((3, 4))
+    } else if is_pure_surd(val, -1, 3, 3) {
+        Some((2, 3))
     } else {
         is_rat_surd(val, 0, 1).then_some((1, 2))
     }

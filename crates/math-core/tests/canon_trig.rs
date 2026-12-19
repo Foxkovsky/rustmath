@@ -179,6 +179,15 @@ case!(
 
 case!(acot_zero, "{acot({0})}", "pi/2");
 case!(acot_one, "{acot({1})}", "pi/4");
+case!(acot_negative_one, "{acot({-1})}", "3*pi/4");
+case!(acot_sqrt_three, "{acot({root2({3})})}", "pi/6");
+case!(acot_negative_sqrt_three, "{acot({-root2({3})})}", "5*pi/6");
+case!(acot_recip_sqrt_three, "{acot({root2({3})/3})}", "pi/3");
+case!(
+    acot_negative_recip_sqrt_three,
+    "{acot({-root2({3})/3})}",
+    "2*pi/3"
+);
 case!(asec_one, "{asec({1})}", "0");
 case!(acsc_one, "{acsc({1})}", "pi/2");
 

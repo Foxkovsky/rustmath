@@ -235,6 +235,37 @@ fn inverse_trig_sum_substitutes_principal_values_before_arithmetic() {
 }
 
 #[test]
+fn principal_angles_keep_the_inverse_call_and_use_the_correct_branch() {
+    use math_core::FuncKind;
+    for (input, inverse, expected) in [
+        ("{cot({x})=root2({3})}", FuncKind::Acot, pi_frac(1, 6)),
+        ("{cot({x})=-root2({3})}", FuncKind::Acot, pi_frac(5, 6)),
+        ("{cot({x})=-1}", FuncKind::Acot, pi_frac(3, 4)),
+        ("{cot({x})=0}", FuncKind::Acot, pi_frac(1, 2)),
+        ("{cos({x})=0}", FuncKind::Acos, pi_frac(1, 2)),
+        ("{sin({x})=0}", FuncKind::Asin, Expr::int(0)),
+        ("{tan({x})=0}", FuncKind::Atan, Expr::int(0)),
+    ] {
+        let mut solution = solved(input, &Opts::new());
+        let principal = step_by_rule(&solution, "trig_eq_principal_angle");
+        let line = line_with_lhs(principal, "alpha");
+        assert!(
+            matches!(line.chain.as_slice(), [Expr::Func(kind,_), angle] if *kind == inverse && angle == &expected),
+            "{input}: {:?}",
+            line.chain
+        );
+        let Some(StepDetail::Calculations(lines)) = &mut solution.steps[0].detail else {
+            panic!("missing angle");
+        };
+        lines[0].chain[1] = pi_frac(7, 6);
+        assert!(
+            !verify(&solution).passed(),
+            "accepted a non-principal angle: {input}"
+        );
+    }
+}
+
+#[test]
 fn linear_argument_equation_shows_principal_angle_and_scaled_period() {
     let solution = solved("{tan({2x})=-1}", &Opts::new());
     let principal = step_by_rule(&solution, "trig_eq_principal_angle");

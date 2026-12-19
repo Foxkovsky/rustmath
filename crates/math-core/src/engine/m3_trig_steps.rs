@@ -183,23 +183,6 @@ pub(super) fn assignment(lhs: SymbolId, chain: Vec<Expr>) -> CalcLine {
     }
 }
 
-/// Keeps the inverse call in front of the principal angle only when the
-/// independent trig checker resolves it; zero and negative-cotangent inputs
-/// are outside its inverse table, so they show the angle alone.
-pub(super) fn inverse_chain(
-    func: FuncKind,
-    value: &QuadSurd,
-    inverse: Expr,
-    alpha: Expr,
-) -> Result<Vec<Expr>, Unsupported> {
-    let negative_cot =
-        func == FuncKind::Cot && value.sign_real().ok() == Some(core::cmp::Ordering::Less);
-    if value.is_zero() || negative_cot {
-        return Ok(vec![alpha]);
-    }
-    calc_chain(inverse, alpha)
-}
-
 pub(super) fn inverse_kind(func: FuncKind) -> FuncKind {
     match func {
         FuncKind::Cos => FuncKind::Acos,

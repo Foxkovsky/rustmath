@@ -12,7 +12,7 @@ use super::m3_trig_eq_forms::TrigEqForm;
 use super::m3_trig_eq_values::principal_angle;
 use super::m3_trig_steps::{
     assignment, calc_chain, chain_line, conclusion_step, detail_symbol, expr_chain, final_step,
-    first_period, inverse_chain, inverse_kind, zero,
+    first_period, inverse_kind, zero,
 };
 use super::poly_extract::rat_expr;
 
@@ -30,7 +30,7 @@ fn principal_step(
     let inverse = Expr::func(inverse_kind(func), vec![value.to_expr()]);
     let mut lines = vec![expr_chain(
         detail_symbol("alpha", current),
-        inverse_chain(func, value, inverse, alpha)?,
+        calc_chain(inverse, alpha)?,
     )];
     for (index, (base, _)) in families.iter().enumerate() {
         lines.push(expr_chain(
@@ -197,10 +197,7 @@ fn homogeneous_step(
             Expr::func(FuncKind::Tan, vec![argument.clone()]),
             vec![value.to_expr()],
         ),
-        expr_chain(
-            detail_symbol("alpha", current),
-            inverse_chain(FuncKind::Tan, &value, ratio, alpha)?,
-        ),
+        expr_chain(detail_symbol("alpha", current), calc_chain(ratio, alpha)?),
     ];
     Ok(eq_step(current, "trig_eq_principal_angle", lines))
 }
