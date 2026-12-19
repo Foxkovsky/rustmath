@@ -1,6 +1,11 @@
 //! FFI error response construction and localized fixed messages.
 
-use math_core::{Expr, FuncKind, ParseError};
+use math_core::{AnalysisMode, Expr, FuncKind, ParseError, RelOp, Unsupported};
+
+use crate::dto::{
+    ErrorCodeDto, LocaleDto, SolveErrorDto, SolveRequest, SolveResponse, VerifySummaryDto,
+};
+use crate::dto_detail::ActionHintDto;
 
 const PARSE_PREFIX: [&str; 8] = [
     "Parse error: ",
@@ -23,12 +28,43 @@ const PARSE_ERROR: [&str; 8] = [
     "Não foi possível analisar a entrada",
 ];
 
-use crate::dto::{
-    ErrorCodeDto, LocaleDto, SolveErrorDto, SolveRequest, SolveResponse, VerifySummaryDto,
-};
-use crate::dto_detail::ActionHintDto;
+pub(super) fn recovery_hint(
+    error: &Unsupported,
+    expr: &Expr,
+    mode: Option<AnalysisMode>,
+    locale: LocaleDto,
+) -> Option<&'static str> {
+    let Unsupported::OutOfScope(reason) = error else {
+        return None;
+    };
+    match (*reason, expr) {
+        ("expression_undefined_over_reals", _) => real_domain_hint(expr, locale),
+        ("method_problem_mismatch", Expr::Rel(RelOp::Eq, ..))
+            if mode == Some(AnalysisMode::FunctionProperties) => Some(locale.pick([
+                "Turn off function analysis to solve the equation. To analyze a function, enter an expression without an equals sign.",
+                "Чтобы решить уравнение, отключите исследование функции. Для исследования функции введите выражение без знака равенства.",
+                "Desactiva el análisis de funciones para resolver la ecuación. Para analizar una función, introduce una expresión sin el signo igual.",
+                "Désactivez l’étude de fonction pour résoudre l’équation. Pour étudier une fonction, saisissez une expression sans signe égal.",
+                "Schalte die Funktionsuntersuchung aus, um die Gleichung zu lösen. Gib für die Funktionsuntersuchung einen Term ohne Gleichheitszeichen ein.",
+                "أوقف وضع دراسة الدالة لحل المعادلة. لدراسة دالة، أدخل تعبيرًا من دون علامة المساواة.",
+                "如需求解方程，请关闭函数分析模式。如需分析函数，请输入不含等号的表达式。",
+                "Desative a análise de função para resolver a equação. Para analisar uma função, insira uma expressão sem o sinal de igualdade.",
+            ])),
+        ("division_by_zero", Expr::Sum { .. }) => Some(locale.pick([
+            "Division by zero in the sum. Check the denominator at each index, including both endpoints.",
+            "В сумме возникает деление на ноль. Проверьте знаменатель при каждом значении индекса, включая обе границы.",
+            "Hay una división por cero en la suma. Revisa el denominador para cada índice, incluidos ambos extremos.",
+            "Division par zéro dans la somme. Vérifiez le dénominateur pour chaque indice, bornes comprises.",
+            "Division durch null in der Summe. Prüfe den Nenner für jeden Index einschließlich beider Grenzen.",
+            "توجد قسمة على صفر في المجموع. تحقّق من المقام عند كل قيمة لدليل الجمع، بما فيها الحدّان.",
+            "求和时出现了除以零的情况。请检查每个下标对应的分母，包括上下限。",
+            "Há uma divisão por zero na soma. Confira o denominador para cada índice, incluindo os dois extremos.",
+        ])),
+        _ => None,
+    }
+}
 
-pub(super) fn real_domain_hint(expr: &Expr, locale: LocaleDto) -> Option<&'static str> {
+fn real_domain_hint(expr: &Expr, locale: LocaleDto) -> Option<&'static str> {
     let Expr::Func(kind, _) = expr else {
         return None;
     };
