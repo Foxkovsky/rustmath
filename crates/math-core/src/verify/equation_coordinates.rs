@@ -117,6 +117,9 @@ fn domain(ctx: &VerificationContext<'_>, e: &Expr) -> bool {
         && domain_check::check_domain(ctx.active_domain, ctx.original_problem, e).is_ok()
 }
 pub(super) fn implication(ctx: &VerificationContext<'_>, step: &Step) -> Option<bool> {
+    if let Some(ok) = mixed::check(ctx, &step.after, None) {
+        return Some(ok && super::chain_equiv::is_no_op(ctx.original_problem, &step.before));
+    }
     let _ = certificate(ctx, &step.after)?;
     Some(
         domain(ctx, &step.after)
@@ -286,6 +289,12 @@ pub(super) fn filter(
     step: &Step,
     discarded: &[Expr],
 ) -> Option<Option<VerifyFailure>> {
+    if let Some(ok) = mixed::check(ctx, &step.before, ctx.answer) {
+        return Some(
+            (!ok || ctx.answer.is_none() || step.before != step.after || !discarded.is_empty())
+                .then_some(VerifyFailure::NonZeroResidual),
+        );
+    }
     let cert = certificate(ctx, &step.before)?;
     let failure = Some(VerifyFailure::NonZeroResidual);
     let Some(Answer::RootSet {
@@ -323,3 +332,5 @@ pub(super) fn filter(
 
 #[path = "equation_common.rs"]
 mod common;
+#[path = "equation_mixed.rs"]
+mod mixed;

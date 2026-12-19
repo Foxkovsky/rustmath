@@ -101,7 +101,10 @@ pub(crate) fn transcendental_kind(
         _ => {}
     }
     if contains_log(input, var) {
-        if contains_exp(input, var) && coordinate::parse(input, var).is_none() {
+        if contains_exp(input, var)
+            && coordinate::parse(input, var).is_none()
+            && crate::poly::unipoly::mixed::parse(input, var).is_none()
+        {
             return Err(Unsupported::OutOfScope("mixed_transcendental_equation"));
         }
         return Ok(Some(ProblemKind::LogarithmicEq { var: var.clone() }));

@@ -76,6 +76,25 @@ fn absolute_identities_check_endpoints_and_poles() {
 }
 
 #[test]
+fn mixed_equations_require_complete_exact_roots() {
+    for (text, expected) in [
+        ("{x^2*2^x+8=2x^2+2^(x+2)}", vec![-2, 1, 2]),
+        ("{x+log10({1+4^x})=log10({50})}", vec![1]),
+        ("{x+log10({1+3^x})=log10({1000})}", vec![2]),
+    ] {
+        let mut s = checked(text);
+        assert!(
+            matches!(&s.answer,Answer::RootSet{roots,completeness:Completeness::Complete} if roots.len()==expected.len() &&
+            expected.iter().all(|&n| roots.iter().any(|r| r.expr==Expr::int(n))))
+        );
+        if let Answer::RootSet { roots, .. } = &mut s.answer {
+            roots[0].expr = Expr::int(0);
+        }
+        assert!(!verify(&s).passed());
+    }
+}
+
+#[test]
 fn nested_absolute_has_seven_preimages() {
     let mut s = checked("{abs({x^2-3 abs({x})+1})=1}");
     assert!(

@@ -11,6 +11,8 @@ use crate::num::{Int, Rat};
 use super::lcm;
 #[path = "unipoly_coordinate.rs"]
 pub(crate) mod coordinate;
+#[path = "unipoly_mixed.rs"]
+pub(crate) mod mixed;
 #[path = "unipoly_sign.rs"]
 pub(crate) mod sign;
 /// Highest degree this representation accepts.

@@ -292,10 +292,21 @@ fn applicable(method: MethodId) -> bool {
             | MethodId::HigherPolyRationalRoots
     )
 }
+#[path = "equation_mixed.rs"]
+mod mixed;
 pub(super) fn solve(problem: &Expr, var: &SymbolId, method: MethodId) -> Option<KernelOutcome> {
-    if !applicable(method) {
-        return None;
+    if matches!(
+        method,
+        MethodId::LogarithmicEqStandard | MethodId::ExponentialEqStandard
+    ) && let Some(result) = mixed::solve(problem, var)
+    {
+        return Some(result);
     }
+    applicable(method).then_some(())?;
+    solve_coordinate(problem, var, method)
+}
+
+fn solve_coordinate(problem: &Expr, var: &SymbolId, method: MethodId) -> Option<KernelOutcome> {
     let shape = coordinate::parse(problem, var)?;
     let (p, atom) = reduction(&shape, var)?;
     if !(1..=2).contains(&p.degree()?) && !matches!(shape, S::Common(_) | S::Nested(..)) {
