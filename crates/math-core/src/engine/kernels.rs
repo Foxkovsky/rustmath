@@ -192,7 +192,7 @@ fn equation_kernel(
         PhaseId::FactorPolynomial if method == MethodId::HigherPolyRationalRoots => {
             m2_higher_poly::factor_step(current, target)
         }
-        PhaseId::FactorPolynomial => factor_polynomial(current, target),
+        PhaseId::FactorPolynomial => m2_higher_poly::factor_polynomial(current, target),
         PhaseId::BuildSignChart => build_sign_chart(method, current, problem, target),
         PhaseId::ClearDenominators => eq_kernels::clear_denominators(problem, target),
         PhaseId::IsolateRadical => steps_m2_sys::isolate_radical(current, problem, target),
@@ -448,18 +448,6 @@ fn factored_single_fraction(current: &Expr, var: &SymbolId) -> Result<Option<Exp
         new_num,
         Expr::pow(new_den, Expr::int(-1)),
     ])))
-}
-pub(super) fn factor_polynomial(
-    current: &Expr,
-    target: Option<&SymbolId>,
-) -> Result<Option<KernelOutcome>, Unsupported> {
-    let Some(var) = target else {
-        return Ok(None);
-    };
-    let Some(after) = poly_extract::factored_expression(current, var)? else {
-        return Ok(None);
-    };
-    expression_step(current, after)
 }
 fn normalize_equation(current: &Expr) -> Result<Expr, Unsupported> {
     match current {

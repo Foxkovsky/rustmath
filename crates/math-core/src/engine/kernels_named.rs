@@ -1,7 +1,8 @@
 //! Named YAML kernel dispatch for M1-M4 methods.
 
 use super::combinatorics::expand_kernel;
-use super::kernels::{KernelOutcome, combine_fractions, expression_step, factor_polynomial};
+use super::kernels::{KernelOutcome, combine_fractions, expression_step};
+use super::m2_higher_poly::factor_polynomial;
 use super::{
     area, definite, deriv, eq_kernels, ineq_extra, ineq_param, ineq_trans, inequality,
     integrate_kernel, limits, m1_kernels, m2_ineq_system, m2_poly_div, matrix, parametric, systems,
@@ -64,7 +65,13 @@ pub(crate) fn apply_named(
         | "quadratic_no_real_roots" => {
             m1_kernels::formula_named(name, method, current, problem, target)
         }
-        "poly_expand" => expression_step(current, canon_expand(current)?),
+        "poly_expand" => {
+            let mut result = expression_step(current, canon_expand(current)?)?;
+            if let Some(out) = &mut result {
+                out.step.detail = super::m2_higher_poly::expand_detail(current, &out.step.after);
+            }
+            Ok(result)
+        }
         "poly_factor_rational_roots" => factor_polynomial(current, target),
         "rational_together" | "rational_cancel_gcd" => combine_fractions(current, target),
         "powers_logs_simplify" => {

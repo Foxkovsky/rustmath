@@ -8,11 +8,102 @@ use crate::ast::{
     MethodId, Obligation, RelOp, Root, RuleId, Step, StepDetail, StepKind, SubProof, SubProofRole,
     SymbolId, Unsupported,
 };
+use crate::canon::canon_expand;
 use crate::poly::factor::{Factor, Factorization, factor_unipoly};
+use crate::poly::unipoly::UniPoly;
+use crate::verify::calc_chain_equiv;
 
 use super::alg_eq;
 use super::kernels::{KernelOutcome, no_solution, outcome};
+use super::m1_quad_steps::calc_line;
 use super::poly_extract::{self, rat_expr};
+
+pub(super) fn expand_detail(before: &Expr, after: &Expr) -> Option<StepDetail> {
+    let Expr::Add(terms) = before else {
+        return None;
+    };
+    let mut expanded = Vec::new();
+    for term in terms {
+        // Keep subtraction outside the product until like terms are collected.
+        let value = match term {
+            Expr::Mul(items) if items.first() == Some(&Expr::int(-1)) && items.len() > 2 => {
+                let product = canon_expand(&Expr::mul(items[1..].to_vec())).ok()?;
+                Expr::mul(vec![Expr::int(-1), product])
+            }
+            _ => canon_expand(term).ok()?,
+        };
+        expanded.push(value);
+    }
+    let middle = Expr::add(expanded);
+    if middle == *before || middle == *after || !calc_chain_equiv(&middle, after) {
+        return None;
+    }
+    Some(super::m4_complex_steps::calculation_chain(vec![
+        middle,
+        after.clone(),
+    ]))
+}
+
+pub(super) fn factor_polynomial(
+    current: &Expr,
+    target: Option<&SymbolId>,
+) -> Result<Option<KernelOutcome>, Unsupported> {
+    let Some(var) = target else {
+        return Ok(None);
+    };
+    let Some(after) = poly_extract::factored_expression(current, var)? else {
+        return Ok(None);
+    };
+    let mut result = super::kernels::expression_step(current, after)?;
+    if let Some(out) = &mut result {
+        out.step.detail = factor_detail(current, &out.step.after, var);
+    }
+    Ok(result)
+}
+
+fn factor_detail(before: &Expr, after: &Expr, var: &SymbolId) -> Option<StepDetail> {
+    let Expr::Mul(items) = after else { return None };
+    if !matches!(items.len(), 3 | 4) {
+        return None;
+    }
+    let mut factors = Vec::new();
+    for item in items {
+        let linear = UniPoly::from_expr(item, var).ok()??;
+        if linear.degree() != Some(1) || !linear.coeff(1).is_one() {
+            return None;
+        }
+        factors.push((linear.coeff(0).neg_val(), item));
+    }
+    // Keep opposite roots together so the quotient exposes a difference of squares.
+    factors.sort_by_key(|(r, _)| r.abs());
+    let mut lines = Vec::new();
+    let pair = |a: &Expr, b: &Expr| canon_expand(&Expr::mul(vec![a.clone(), b.clone()])).ok();
+    let (first, quotient) = match factors.as_slice() {
+        [a, b, c] => {
+            let (single, left, right) = if a.0 == b.0.neg_val() {
+                (c, a, b)
+            } else {
+                (a, b, c)
+            };
+            let value = super::limits_helpers::substitute(before, var, &rat_expr(&single.0));
+            if !calc_chain_equiv(&value, &Expr::int(0)) {
+                return None;
+            }
+            lines.push(calc_line(None, vec![value, Expr::int(0)]));
+            (single.1.clone(), pair(left.1, right.1)?)
+        }
+        [a, b, c, d] if a.0 == b.0.neg_val() && c.0 == d.0.neg_val() => {
+            (pair(a.1, b.1)?, pair(c.1, d.1)?)
+        }
+        _ => return None,
+    };
+    let middle = Expr::mul(vec![first, quotient]);
+    if !calc_chain_equiv(before, &middle) {
+        return None;
+    }
+    lines.push(calc_line(None, vec![before.clone(), middle]));
+    Some(StepDetail::Calculations(lines))
+}
 
 /// Factors the left-hand polynomial of `P(x) = 0` into its exact product form.
 pub(crate) fn factor_step(
@@ -34,6 +125,7 @@ pub(crate) fn factor_step(
     if factored == **left {
         return Ok(None);
     }
+    let detail = factor_detail(left, &factored, var);
     let mut result = outcome(
         Expr::rel(RelOp::Eq, factored, Expr::int(0)),
         Obligation::EqAddSub,
@@ -41,6 +133,7 @@ pub(crate) fn factor_step(
         Vec::new(),
     );
     result.step.rule = Some("poly_higher_factor_roots");
+    result.step.detail = detail;
     Ok(Some(result))
 }
 
