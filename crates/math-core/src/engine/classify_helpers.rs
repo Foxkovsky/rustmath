@@ -91,6 +91,15 @@ pub(crate) fn transcendental_kind(
     if coordinate::loses_zero_power_guard(input, var) {
         return Err(Unsupported::OutOfScope("coordinate_zero_power_domain"));
     }
+    match coordinate::parse(input, var) {
+        Some(coordinate::Shape::Power(..)) => {
+            return Ok(Some(ProblemKind::HigherPolyEq { var: var.clone() }));
+        }
+        Some(coordinate::Shape::Isolated(..)) => {
+            return Ok(Some(ProblemKind::RadicalEq { var: var.clone() }));
+        }
+        _ => {}
+    }
     if contains_log(input, var) {
         if contains_exp(input, var) && coordinate::parse(input, var).is_none() {
             return Err(Unsupported::OutOfScope("mixed_transcendental_equation"));

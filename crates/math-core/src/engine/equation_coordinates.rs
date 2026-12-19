@@ -29,7 +29,13 @@ fn reduction(shape: &S, x: &SymbolId) -> Option<(P, Expr)> {
                 .ok()?;
             square(&delta)?.checked_sub(&product).ok()?
         }
-        S::Odd(p, n, a, c) => {
+        S::Power(n, a, b, c) => {
+            return Some((
+                P::from_coeffs(vec![c.clone(), b.clone(), a.clone()]).ok()?,
+                Expr::pow(Expr::Symbol(x.clone()), Expr::int(*n)),
+            ));
+        }
+        S::Isolated(p, n, a, c) => {
             let target = c.neg_val().checked_div(a).ok()?.checked_pow(*n).ok()?;
             p.checked_sub(&P::constant(target)).ok()?
         }
@@ -101,7 +107,27 @@ fn back(shape: &S, t: &Q) -> Option<Vec<(Expr, bool)>> {
                 && base != Q::from_rat(&Rat::one())
                 && p.eval_surd(t).ok()?.sign_real().ok()? == Rat::one().cmp(k)
         }
-        S::Odd(..) => true,
+        S::Isolated(..) => true,
+        S::Power(n, ..) => {
+            let negative = t.sign_real().ok()?.is_lt();
+            if n % 2 == 0 && negative {
+                return Some(vec![]);
+            }
+            let arg = if negative {
+                t.checked_mul(&Q::from_rat(&Rat::from_i64(-1)))
+                    .ok()?
+                    .to_expr()
+            } else {
+                t.to_expr()
+            };
+            let root = Expr::func(crate::ast::FuncKind::Root, vec![Expr::int(*n), arg]);
+            let minus = Expr::mul(vec![Expr::int(-1), root.clone()]);
+            return Some(if n % 2 == 0 {
+                vec![(root, true), (minus, true)]
+            } else {
+                vec![(if negative { minus } else { root }, true)]
+            });
+        }
         S::Reciprocal { p, q, n, .. } => return inverse(p, q, *n, t, !t.is_zero()),
         S::Offset { p, q, .. } => return inverse(p, q, 2, t, true),
     };
@@ -179,7 +205,9 @@ fn proof(p: &P, var: &SymbolId) -> Option<StepDetail> {
 pub(super) fn solve(problem: &Expr, var: &SymbolId, method: MethodId) -> Option<KernelOutcome> {
     if !matches!(
         method,
-        MethodId::LogarithmicEqStandard | MethodId::RadicalEqIsolateSquare
+        MethodId::LogarithmicEqStandard
+            | MethodId::RadicalEqIsolateSquare
+            | MethodId::HigherPolyRationalRoots
     ) {
         return None;
     }
@@ -215,7 +243,9 @@ pub(super) fn solve(problem: &Expr, var: &SymbolId, method: MethodId) -> Option<
     out.guards = guards.into_iter().collect();
     out.step.rule = Some(if method == MethodId::LogarithmicEqStandard {
         "kernel_apply_log_rules"
-    } else if matches!(shape, S::Odd(..) | S::Triple(..)) {
+    } else if matches!(shape, S::Power(..)) {
+        "kernel_normalize_standard_form"
+    } else if matches!(shape, S::Isolated(..) | S::Triple(..)) {
         "kernel_raise_both_sides"
     } else {
         "kernel_clear_denominators"

@@ -18,6 +18,15 @@ struct Certificate {
     poly: P,
     atom: Expr,
 }
+fn isolated(p: &P, n: i32, a: &Rat, c: &Rat) -> Option<P> {
+    let target = c.neg_val().checked_div(a).ok()?;
+    if n % 2 == 0 && target.is_negative() {
+        return None;
+    }
+    p.checked_sub(&P::constant(target.checked_pow(n).ok()?))
+        .ok()
+}
+
 fn reduction(s: &S, x: &SymbolId) -> Option<(P, Expr)> {
     let p = match s {
         S::Triple(a, b, c) => {
@@ -36,14 +45,13 @@ fn reduction(s: &S, x: &SymbolId) -> Option<(P, Expr)> {
             }
             norm
         }
-        S::Odd(p, n, a, c) => {
-            let constant = c
-                .checked_pow(*n)
-                .ok()?
-                .checked_div(&a.checked_pow(*n).ok()?)
-                .ok()?;
-            p.checked_add(&P::constant(constant)).ok()?
+        S::Power(n, a, b, c) => {
+            return Some((
+                P::from_coeffs(vec![c.clone(), b.clone(), a.clone()]).ok()?,
+                Expr::pow(Expr::Symbol(x.clone()), Expr::int(*n)),
+            ));
         }
+        S::Isolated(p, n, a, c) => isolated(p, *n, a, c)?,
         S::Variable(p, k, d) => {
             let m = k.checked_sub(&Rat::one()).ok()?;
             p.checked_mul(p)
@@ -137,7 +145,7 @@ pub(super) fn proof(ctx: &VerificationContext<'_>, step: &Step) -> Option<bool> 
 fn direct(s: &S, x: &Q) -> Option<bool> {
     let at = |p: &P| p.eval_surd(x).ok();
     match s {
-        S::Odd(p, n, a, c) => {
+        S::Isolated(p, n, a, c) => {
             let t = Q::from_rat(&c.neg_val().checked_div(a).ok()?);
             Some(at(p)? == t.checked_pow(*n as u32).ok()?)
         }
@@ -214,6 +222,28 @@ fn sets(c: &Certificate) -> Option<(BTreeSet<Expr>, BTreeSet<Expr>)> {
             return None;
         }
         let candidates = match &c.shape {
+            S::Power(n, ..) => {
+                let negative = t.sign_real().ok()?.is_lt();
+                if *n % 2 == 0 && negative {
+                    continue;
+                }
+                let magnitude = if negative {
+                    Q::from_rat(&Rat::zero()).checked_sub(&t).ok()?
+                } else {
+                    t.clone()
+                };
+                let root = Expr::func(
+                    crate::ast::FuncKind::Root,
+                    vec![Expr::int(*n), magnitude.to_expr()],
+                );
+                if !negative {
+                    keep.insert(root.clone());
+                }
+                if negative || *n % 2 == 0 {
+                    keep.insert(Expr::mul(vec![Expr::int(-1), root]));
+                }
+                continue;
+            }
             S::Reciprocal { p, q, n, .. } if !t.is_zero() => inverse(p, q, *n, &t)?,
             S::Offset { p, q, .. } => inverse(p, q, 2, &t)?,
             S::Log { base, argument, .. } => vec![(log_preimage(argument, base, &t)?, true)],
@@ -247,7 +277,8 @@ pub(super) fn filter(
     let Some((mut keep, mut reject)) = sets(&cert) else {
         return Some(failure);
     };
-    let valid = domain(ctx, &step.before)
+    let valid = ctx.active_domain.base_set == BaseSet::Real
+        && domain(ctx, &step.before)
         && step.before == step.after
         && !roots.is_empty()
         && roots.len() == keep.len()

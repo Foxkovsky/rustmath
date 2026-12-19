@@ -8,7 +8,9 @@ mod logs;
 
 pub(crate) enum Shape {
     /// a root_n(P) + c = 0.
-    Odd(P, i32, Rat, Rat),
+    Isolated(P, i32, Rat, Rat),
+    /// a x^(2n) + b x^n + c = 0.
+    Power(i64, Rat, Rat, Rat),
     /// sqrt(A) + sqrt(B) = sqrt(C).
     Triple(P, P, P),
     /// a t + b/t + c = 0, t = root_n(P/Q).
@@ -62,6 +64,11 @@ fn fraction(e: &Expr, x: &SymbolId) -> Option<(P, P)> {
 }
 
 fn root(e: &Expr) -> Option<(u32, &Expr)> {
+    if let Expr::Pow(base, exponent) = e {
+        let r = rational(exponent)?;
+        let n = r.denom().to_i64()?;
+        return (r.numer().is_one() && (2..=15).contains(&n)).then_some((n as u32, base));
+    }
     let Expr::Func(kind, args) = e else {
         return None;
     };
@@ -175,10 +182,22 @@ fn radical(l: &Expr, r: &Expr, x: &SymbolId) -> Option<Shape> {
     let (a, atom, false) = terms.first()?.clone() else {
         return None;
     };
+    if let [(a, u, false), (b, v, false)] = terms.as_slice()
+        && let (Expr::Pow(x1, m), Expr::Pow(x2, n)) = (*u, *v)
+        && **x1 == Expr::Symbol(x.clone())
+        && x1 == x2
+        && let (Expr::Int(m), Expr::Int(n)) = (m.as_ref(), n.as_ref())
+        && !c.is_zero()
+    {
+        return power_pair(m.to_i64()?, n.to_i64()?, a, b, c);
+    }
     let (n, rad) = root(atom)?;
     let (p, q) = fraction(rad, x)?;
-    if terms.len() == 1 && n % 2 == 1 && q == P::one() {
-        return Some(Shape::Odd(p, n as i32, a, c));
+    if terms.len() == 1
+        && q == P::one()
+        && (n % 2 == 1 || (n > 2 && !c.neg_val().checked_div(&a).ok()?.is_negative()))
+    {
+        return Some(Shape::Isolated(p, n as i32, a, c));
     }
     let [_, (b, other, true)] = terms.as_slice() else {
         return None;
@@ -195,6 +214,19 @@ fn radical(l: &Expr, r: &Expr, x: &SymbolId) -> Option<Shape> {
         b: b.clone(),
         c,
     })
+}
+
+fn power_pair(m: i64, n: i64, a: &Rat, b: &Rat, c: Rat) -> Option<Shape> {
+    let (k, l, a, b) = if m > n { (n, m, a, b) } else { (m, n, b, a) };
+    if !(3..=12).contains(&k) || l != 2 * k {
+        return None;
+    }
+    let four_ac = a
+        .checked_mul(&c)
+        .ok()?
+        .checked_mul(&Rat::from_i64(4))
+        .ok()?;
+    (b.checked_pow(2).ok()? > four_ac).then(|| Shape::Power(k, a.clone(), b.clone(), c))
 }
 
 // Polynomial extraction replaces u^0 by 1, dropping the guard u != 0.
