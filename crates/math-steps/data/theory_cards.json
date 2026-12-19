@@ -5445,54 +5445,34 @@
     "example": {
       "before": "{sin({x})>frac({1},{2})}"
     },
-    "formula": "sin(u) > a on (-pi/2, pi/2) endpoints follow from asin(a)",
+    "formula": "For |a| <= 1, sin(u) > a iff asin(a) + 2*pi*k < u < pi - asin(a) + 2*pi*k for some integer k",
     "formula_spans_en": [
-      {
-        "k": "math",
-        "proto": "{sin({u})>a}"
-      },
-      {
-        "k": "text",
-        "text": " ⇒ "
-      },
-      {
-        "k": "math",
-        "proto": "{asin({a})<u}"
-      },
-      {
-        "k": "text",
-        "text": ", "
-      },
-      {
-        "k": "math",
-        "proto": "{u<\\pi-asin({a})}"
-      }
+      { "k": "math", "proto": "{abs({a})<=1}" },
+      { "k": "text", "text": ": " },
+      { "k": "math", "proto": "{sin({u})>a}" },
+      { "k": "text", "text": " ⇔ " },
+      { "k": "math", "proto": "{asin({a})+2*\\pi*k<u}" },
+      { "k": "text", "text": ", " },
+      { "k": "math", "proto": "{u<\\pi-asin({a})+2*\\pi*k}" },
+      { "k": "text", "text": ", " },
+      { "k": "math", "proto": "{k}" },
+      { "k": "text", "text": " ∈ ℤ" }
     ],
     "formula_spans_ru": [
-      {
-        "k": "math",
-        "proto": "{sin({u})>a}"
-      },
-      {
-        "k": "text",
-        "text": " ⇒ "
-      },
-      {
-        "k": "math",
-        "proto": "{asin({a})<u}"
-      },
-      {
-        "k": "text",
-        "text": ", "
-      },
-      {
-        "k": "math",
-        "proto": "{u<\\pi-asin({a})}"
-      }
+      { "k": "math", "proto": "{abs({a})<=1}" },
+      { "k": "text", "text": ": " },
+      { "k": "math", "proto": "{sin({u})>a}" },
+      { "k": "text", "text": " ⇔ " },
+      { "k": "math", "proto": "{asin({a})+2*\\pi*k<u}" },
+      { "k": "text", "text": ", " },
+      { "k": "math", "proto": "{u<\\pi-asin({a})+2*\\pi*k}" },
+      { "k": "text", "text": ", " },
+      { "k": "math", "proto": "{k}" },
+      { "k": "text", "text": " ∈ ℤ" }
     ],
     "text": {
-      "en": "A basic trigonometric inequality is read on the principal period: the inverse trigonometric value marks the two boundary angles, and the direction of the inequality decides which arc between them is kept. Strictness decides whether the endpoints belong.",
-      "ru": "Простейшее тригонометрическое неравенство читается на главном периоде: обратное тригонометрическое значение задаёт два граничных угла, а знак неравенства выбирает дугу между ними. Строгость определяет, входят ли концы."
+      "en": "Test a point on each arc between the boundaries. For example, sine is the height on the unit circle, so a strict lower bound selects the arc above that height, excluding the endpoints. Repeat the arc every period.",
+      "ru": "Проверим по точке на каждой дуге между границами. Например, синус — это высота точки на единичной окружности. При строгом знаке «больше» выбираем дугу выше заданного уровня без концов и повторяем её через период."
     }
   },
   "vector_ops_eval": {

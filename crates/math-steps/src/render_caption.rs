@@ -2,6 +2,22 @@
 
 use math_core::{Expr, FuncKind, Obligation, Step, StepDetail, SymbolId};
 
+fn principal_rule(steps: &[Step]) -> Option<&'static str> {
+    let principal = steps
+        .iter()
+        .find(|step| step.rule.as_str() == "trig_eq_principal_angle")?;
+    let StepDetail::Calculations(lines) = principal.detail.as_ref()? else {
+        return None;
+    };
+    // The verified inverse also distinguishes cotangent from a reciprocal tangent input.
+    lines.iter().find_map(|line| match line.chain.first()? {
+        Expr::Func(FuncKind::Acos, _) => Some("trig_eq_cosine"),
+        Expr::Func(FuncKind::Atan, _) => Some("trig_eq_tangent"),
+        Expr::Func(FuncKind::Acot, _) => Some("trig_eq_cotangent"),
+        _ => None,
+    })
+}
+
 pub(super) fn derivative(steps: &[Step], step: &Step) -> Option<Expr> {
     if step.rule.as_str() != "deriv_higher_order" {
         return None;
@@ -36,6 +52,7 @@ pub(super) fn keys<'a>(
     let input = steps.first().map(|s| &s.before);
     let rule = step.rule.as_str();
     let theory = match rule {
+        "trig_eq_principal_angle" | "trig_eq_basic" => principal_rule(steps).unwrap_or(rule),
         "param_eq_case_split"
             if steps[..index]
                 .iter()
@@ -79,7 +96,8 @@ pub(super) fn keys<'a>(
         ("root_nth_exact", _) if matches!(step.before, Expr::Add(_) | Expr::Mul(_)) => {
             "kernel_simplify_radicals"
         }
-        ("kernel_trig_evaluate", "kernel_combine_fractions")
+        ("trig_eq_principal_angle", _)
+        | ("kernel_trig_evaluate", "kernel_combine_fractions")
         | ("matrix_arith_expand", "matrix_row_column")
         | ("comb_choose_perm_eval", "ordered_selection") => theory,
         _ => explain_key,

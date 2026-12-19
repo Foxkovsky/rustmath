@@ -2715,6 +2715,20 @@
       "ru": "Запишем общую формулу серий корней с учётом периода"
     }
   },
+  "trig_eq_cosine": {
+    "arity": 0,
+    "templates": {
+      "default": "Find the principal angle and use cosine symmetry",
+      "ru": "Найдём главный угол и воспользуемся чётностью косинуса"
+    }
+  },
+  "trig_eq_cotangent": {
+    "arity": 0,
+    "templates": {
+      "default": "Find the principal angle and the period of cotangent",
+      "ru": "Найдём главный угол и период котангенса"
+    }
+  },
   "trig_eq_homogeneous": {
     "arity": 0,
     "templates": {
@@ -2762,6 +2776,13 @@
     "templates": {
       "default": "Introduce a trigonometric substitution and compute the discriminant",
       "ru": "Введём замену и вычислим дискриминант квадратного уравнения"
+    }
+  },
+  "trig_eq_tangent": {
+    "arity": 0,
+    "templates": {
+      "default": "Find the principal angle and the period of tangent",
+      "ru": "Найдём главный угол и период тангенса"
     }
   },
   "trig_eval": {

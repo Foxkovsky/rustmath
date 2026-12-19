@@ -5506,6 +5506,82 @@
       "ru": "Логарифм определён только при положительном аргументе. Запись этого ограничения заранее исключает значения, где неравенство не имеет смысла, ещё до построения знаковой диаграммы."
     }
   },
+  "trig_eq_cosine": {
+    "example": { "before": "{cos({x})=frac({1},{2})}" },
+    "formula": "cos(u) = a, |a| <= 1: u = 2*pi*k ± acos(a), k integer",
+    "formula_spans_en": [
+      { "k": "math", "proto": "{cos({u})=a}" },
+      { "k": "text", "text": ", " },
+      { "k": "math", "proto": "{abs({a})<=1}" },
+      { "k": "text", "text": " ⇔ " },
+      { "k": "math", "proto": "{u=add_sub({2*\\pi*k},{acos({a})})}" },
+      { "k": "text", "text": ", " },
+      { "k": "math", "proto": "{k}" },
+      { "k": "text", "text": " ∈ ℤ" }
+    ],
+    "formula_spans_ru": [
+      { "k": "math", "proto": "{cos({u})=a}" },
+      { "k": "text", "text": ", " },
+      { "k": "math", "proto": "{abs({a})<=1}" },
+      { "k": "text", "text": " ⇔ " },
+      { "k": "math", "proto": "{u=add_sub({2*\\pi*k},{acos({a})})}" },
+      { "k": "text", "text": ", " },
+      { "k": "math", "proto": "{k}" },
+      { "k": "text", "text": " ∈ ℤ" }
+    ],
+    "text": {
+      "en": "Arccosine gives an angle from zero to a half turn, inclusive. Cosine is even, so the opposite angle works too. Add full turns and count coincident families only once.",
+      "ru": "Арккосинус даёт угол от нуля до половины оборота включительно. Косинус чётен, поэтому подходит и противоположный угол. Прибавим целые обороты и объединим совпадающие серии."
+    }
+  },
+  "trig_eq_tangent": {
+    "example": { "before": "{tan({x})=root2({3})}" },
+    "formula": "tan(u) = a iff u = atan(a) + pi*k, k integer",
+    "formula_spans_en": [
+      { "k": "math", "proto": "{tan({u})=a}" },
+      { "k": "text", "text": " ⇔ " },
+      { "k": "math", "proto": "{u=atan({a})+\\pi*k}" },
+      { "k": "text", "text": ", " },
+      { "k": "math", "proto": "{k}" },
+      { "k": "text", "text": " ∈ ℤ" }
+    ],
+    "formula_spans_ru": [
+      { "k": "math", "proto": "{tan({u})=a}" },
+      { "k": "text", "text": " ⇔ " },
+      { "k": "math", "proto": "{u=atan({a})+\\pi*k}" },
+      { "k": "text", "text": ", " },
+      { "k": "math", "proto": "{k}" },
+      { "k": "text", "text": " ∈ ℤ" }
+    ],
+    "text": {
+      "en": "Between consecutive zeros of cosine, tangent increases through every real value exactly once. A half turn repeats the value, giving one family.",
+      "ru": "Между соседними нулями косинуса тангенс возрастает и принимает каждое действительное значение ровно один раз. Через пол-оборота значение повторяется, поэтому серия одна."
+    }
+  },
+  "trig_eq_cotangent": {
+    "example": { "before": "{cot({x})=1}" },
+    "formula": "cot(u) = a iff u = acot(a) + pi*k, k integer",
+    "formula_spans_en": [
+      { "k": "math", "proto": "{cot({u})=a}" },
+      { "k": "text", "text": " ⇔ " },
+      { "k": "math", "proto": "{u=acot({a})+\\pi*k}" },
+      { "k": "text", "text": ", " },
+      { "k": "math", "proto": "{k}" },
+      { "k": "text", "text": " ∈ ℤ" }
+    ],
+    "formula_spans_ru": [
+      { "k": "math", "proto": "{cot({u})=a}" },
+      { "k": "text", "text": " ⇔ " },
+      { "k": "math", "proto": "{u=acot({a})+\\pi*k}" },
+      { "k": "text", "text": ", " },
+      { "k": "math", "proto": "{k}" },
+      { "k": "text", "text": " ∈ ℤ" }
+    ],
+    "text": {
+      "en": "Cotangent decreases from positive to negative infinity between zero and a half turn. The unique angle in this open interval repeats every half turn.",
+      "ru": "Между нулём и половиной оборота котангенс убывает от плюс бесконечности до минус бесконечности. В этом открытом промежутке решение одно. Оно повторяется через каждые пол-оборота."
+    }
+  },
   "trig_eq_principal_angle": {
     "example": {
       "before": "{asin({frac({1},{2})})}"
@@ -5706,53 +5782,26 @@
   },
   "trig_ineq_boundary_angles": {
     "example": {
-      "after": "{x>frac({\\pi},{6})}",
-      "before": "{sin({x})>frac({1},{2})}"
+      "before": "{sin({x})=frac({1},{2})}"
     },
-    "formula": "sin(u) > a on one period gives alpha < u < pi - alpha",
+    "formula": "For |a| <= 1, sin(u) = a at alpha = asin(a) and pi - alpha modulo 2*pi",
     "formula_spans_en": [
-      {
-        "k": "math",
-        "proto": "{sin({u})>a}"
-      },
-      {
-        "k": "text",
-        "text": " ⇒ "
-      },
-      {
-        "k": "math",
-        "proto": "{u>\\alpha}"
-      },
-      {
-        "k": "text",
-        "text": ", "
-      },
-      {
-        "k": "math",
-        "proto": "{u<\\pi-\\alpha}"
-      }
+      { "k": "math", "proto": "{abs({a})<=1}" },
+      { "k": "text", "text": ", " },
+      { "k": "math", "proto": "{\\alpha=asin({a})}" },
+      { "k": "text", "text": " ⇒ " },
+      { "k": "math", "proto": "{sin({\\alpha})=a}" },
+      { "k": "text", "text": " = " },
+      { "k": "math", "proto": "{sin({\\pi-\\alpha})}" }
     ],
     "formula_spans_ru": [
-      {
-        "k": "math",
-        "proto": "{sin({u})>a}"
-      },
-      {
-        "k": "text",
-        "text": " ⇒ "
-      },
-      {
-        "k": "math",
-        "proto": "{u>\\alpha}"
-      },
-      {
-        "k": "text",
-        "text": ", "
-      },
-      {
-        "k": "math",
-        "proto": "{u<\\pi-\\alpha}"
-      }
+      { "k": "math", "proto": "{abs({a})<=1}" },
+      { "k": "text", "text": ", " },
+      { "k": "math", "proto": "{\\alpha=asin({a})}" },
+      { "k": "text", "text": " ⇒ " },
+      { "k": "math", "proto": "{sin({\\alpha})=a}" },
+      { "k": "text", "text": " = " },
+      { "k": "math", "proto": "{sin({\\pi-\\alpha})}" }
     ],
     "text": {
       "en": "The boundary angles split the principal period into arcs of constant sign. The answer keeps the arc where the inequality holds and repeats it with the period.",
