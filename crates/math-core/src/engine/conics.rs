@@ -6,7 +6,8 @@ use super::kernels::KernelOutcome;
 use super::m4_complex_steps::{algebra_step, assemble, calculations, distinct};
 use super::m4_series_conic_steps::conclusion;
 use crate::ast::{
-    Answer, ConicKind, Expr, MethodId, Obligation, Opts, PhaseId, RelOp, SymbolId, Unsupported,
+    Answer, CalcKind, CalcLine, Confidence, ConicKind, ConicProperties, Expr, FuncKind, MethodId,
+    Obligation, Opts, PhaseId, RelOp, StepDetail, SymbolId, Unsupported,
 };
 use crate::canon::surd::QuadSurd;
 use crate::num::Rat;
@@ -285,7 +286,7 @@ fn solve_kernel(problem: &Expr) -> Result<Option<KernelOutcome>, Unsupported> {
     let mut last = conclusion(
         final_eq,
         Obligation::ConicCheck,
-        None,
+        parameter_detail(&props),
         "conic_classify_canonical",
     );
     last.args = super::steps_m4_series::conic_shapes(problem);
@@ -293,19 +294,74 @@ fn solve_kernel(problem: &Expr) -> Result<Option<KernelOutcome>, Unsupported> {
     Ok(assemble(steps, Some(Answer::Conic(props))))
 }
 
-fn invariant_calc_detail(coeffs: &Coeffs) -> Result<crate::ast::StepDetail, Unsupported> {
+fn invariant_calc_detail(coeffs: &Coeffs) -> Result<StepDetail, Unsupported> {
     let (delta, big_delta) = invariants(coeffs)?;
-    let line = |name: &str, value: &crate::canon::surd::QuadSurd| crate::ast::CalcLine {
-        kind: crate::ast::CalcKind::ExprChain,
-        lhs: Some(Expr::Symbol(SymbolId::new(name))),
+    Ok(StepDetail::Calculations(vec![
+        line("I_2", vec![qexpr(&delta)]),
+        line("Δ", vec![qexpr(&big_delta)]),
+    ]))
+}
+
+fn line(name: &str, chain: Vec<Expr>) -> CalcLine {
+    CalcLine {
+        kind: CalcKind::ExprChain,
+        lhs: Some(Expr::sym(name)),
         var: None,
         formula: None,
-        chain: vec![qexpr(value)],
-        confidence: crate::ast::Confidence::Proved,
-    };
-    Ok(crate::ast::StepDetail::Calculations(vec![
-        line("I_2", &delta),
-        line("Δ", &big_delta),
+        chain,
+        confidence: Confidence::Proved,
+    }
+}
+
+fn parameter_detail(props: &ConicProperties) -> Option<StepDetail> {
+    use super::conics_rot::semi_axis;
+    let ecc = props.eccentricity.as_ref()?;
+    let (coeffs, _, _) = parse(&props.canonical_eq).ok()??;
+    let div = |n, d| Expr::mul(vec![n, Expr::pow(d, Expr::int(-1))]);
+    let sqrt = |v| Expr::func(FuncKind::Sqrt, vec![v]);
+    if props.kind == ConicKind::Parabola {
+        let (quadratic, linear) = if coeffs.a.is_zero() {
+            (&coeffs.c, &coeffs.d)
+        } else {
+            (&coeffs.a, &coeffs.e)
+        };
+        let four_p = qdiv(&qsub(&zero(), linear).ok()?, quadratic).ok()?;
+        let p = qdiv(&four_p, &rat(4)).ok()?;
+        let mut comparison = line("p", vec![qexpr(&four_p)]);
+        comparison.lhs = Some(Expr::mul(vec![Expr::int(4), Expr::sym("p")]));
+        return Some(StepDetail::Calculations(vec![
+            comparison,
+            line("p", vec![div(qexpr(&four_p), Expr::int(4)), qexpr(&p)]),
+        ]));
+    }
+    let rhs = qsub(&zero(), &coeffs.f).ok()?;
+    let mut a2 = qdiv(&rhs, &coeffs.a).ok()?;
+    if props.kind == ConicKind::Circle {
+        return Some(StepDetail::Calculations(vec![line(
+            "r",
+            vec![sqrt(qexpr(&a2)), qexpr(&semi_axis(&a2).ok()?)],
+        )]));
+    }
+    let mut b2 = qdiv(&rhs, &coeffs.c).ok()?;
+    // The transverse denominator is positive; the conjugate one is signed.
+    if a2.cmp_real(&b2).ok()?.is_lt() {
+        std::mem::swap(&mut a2, &mut b2);
+    }
+    let c2 = qsub(&a2, &b2).ok()?;
+    let c = qexpr(&semi_axis(&c2).ok()?);
+    let a = qexpr(&semi_axis(&a2).ok()?);
+    let sum = Expr::add(vec![qexpr(&a2), qexpr(&qsub(&zero(), &b2).ok()?)]);
+    let mut ratio = vec![div(c.clone(), a.clone()), ecc.clone()];
+    if !props
+        .canonical_eq
+        .free_symbols()
+        .contains(&SymbolId::new("c"))
+    {
+        ratio.insert(0, div(Expr::sym("c"), a));
+    }
+    Some(StepDetail::Calculations(vec![
+        line("c", vec![sqrt(sum), sqrt(qexpr(&c2)), c]),
+        line("e", ratio),
     ]))
 }
 

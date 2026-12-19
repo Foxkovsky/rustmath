@@ -42,7 +42,7 @@
     "complex_simplify_quotient": "Den Zähler und den reellen Nenner vereinfachen",
     "complex_substitute_i_sq": "[[{imag({})^2=-1}]] einsetzen und gleichartige Terme zusammenfassen",
     "conic_classify_canonical": "Die Art des Kegelschnitts bestimmen und seine geometrischen Kenngrößen ablesen",
-    "conic_complete_square": "Die Gleichung durch quadratische Ergänzung in Normalform bringen",
+    "conic_complete_square": "Alle Terme auf die linke Seite bringen und bei Bedarf quadratisch ergänzen",
     "conic_invariants": "Die Invarianten des Kegelschnitts zur Klassifikation der Kurve berechnen",
     "deriv_chain": "Die Kettenregel anwenden",
     "deriv_eval_terms": "Die einzelnen Ableitungen berechnen und einsetzen",

@@ -14,4 +14,5 @@ step 0 [Conclusion]: Compute the conic invariants to classify the curve | x^2 + 
   calc: Δ = Neg(1)
 step 1 [Conclusion]: Identify the conic type and read its geometric parameters | x^2 + y^2 - 1 = 0 -> x^2 + y^2 - 1 = 0
   text: Identify the conic type and read its geometric parameters
-  summary: circle: Eq(x^2+y^2,1); center (0, 0); Eq(e,0)
+  summary: circle: Eq(x^2+y^2,1); center C(0,0); Eq(e,0)
+  calc: r = sqrt(1) = 1

@@ -123,6 +123,17 @@ fn eigen_result_en_and_ru() {
 }
 
 #[test]
+fn arabic_circle_center_is_one_math_span() {
+    let card = rendered(&expr("{x^2+y^2-4x+6y-3=0}"), &conic_opts(), Locale::Ar);
+    let center = &card.structured_sections[0].rows[2].value_spans;
+    assert!(matches!(
+        center.as_slice(),
+        [math_steps::TextSpan::Math { .. }]
+    ));
+    assert!(card.answer_spans.contains(&center[0]));
+}
+
+#[test]
 fn conic_properties_en_and_ru() {
     let problem = expr("{x^2+y^2-1=0}");
     let en = rendered(&problem, &conic_opts(), Locale::En).answer;

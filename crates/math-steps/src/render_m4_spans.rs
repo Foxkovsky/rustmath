@@ -36,7 +36,18 @@ pub(crate) fn render_answer_m4_spans(
     }
 }
 
-pub(crate) fn point_spans(x: &Expr, y: &Expr) -> Vec<TextSpan> {
+pub(crate) fn center_span(x: &Expr, y: &Expr) -> TextSpan {
+    // Keep the coordinates and punctuation in one math run, including in RTL text.
+    TextSpan::math(DisplayNode::new(DisplayNodeKind::Func {
+        name: "C".into(),
+        order: 0,
+        base: None,
+        exp: None,
+        args: vec![expr_to_display(x), expr_to_display(y)],
+    }))
+}
+
+fn point_spans(x: &Expr, y: &Expr) -> Vec<TextSpan> {
     vec![
         TextSpan::text("("),
         TextSpan::math(expr_to_display(x)),
@@ -266,7 +277,7 @@ fn conic_spans(props: &ConicProperties, locale: Locale) -> Vec<TextSpan> {
     ];
     if let Some((x, y)) = &props.center {
         spans.push(TextSpan::text(format!("; {} ", Label::CENTER.get(locale))));
-        spans.extend(point_spans(x, y));
+        spans.push(center_span(x, y));
     }
     if let Some(ecc) = &props.eccentricity {
         spans.push(TextSpan::text("; "));
