@@ -20,6 +20,20 @@ pub enum LocaleDto {
     En,
     /// Russian.
     Ru,
+    /// Spanish.
+    Es,
+    /// French.
+    Fr,
+    /// German.
+    De,
+    /// Arabic.
+    Ar,
+    /// Simplified Chinese.
+    #[serde(rename = "zh-Hans")]
+    Zh,
+    /// Brazilian Portuguese.
+    #[serde(rename = "pt-BR")]
+    Pt,
 }
 
 /// Stable machine-readable error category.
