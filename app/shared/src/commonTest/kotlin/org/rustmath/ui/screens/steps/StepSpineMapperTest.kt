@@ -7,6 +7,7 @@ import org.rustmath.model.DisplayNodeDto
 import org.rustmath.model.DisplayNodeKindDto
 import org.rustmath.model.DomainGuardItemDto
 import org.rustmath.model.EndpointDto
+import org.rustmath.model.RelOpDto
 import org.rustmath.model.RootCheckItemDto
 import org.rustmath.model.RootVerdictDto
 import org.rustmath.model.SignChartDto
@@ -96,6 +97,34 @@ class StepSpineMapperTest {
         assertEquals(sym("s1"), second.beforeDisplay)
         assertEquals("group_rule", second.whyStep?.whyId)
         assertNull(second.drilldown)
+    }
+
+    @Test
+    fun expandedCalculationsShowEachResultOnceAndKeepDistinctConclusions() {
+        val lines = listOf("a", "b").mapIndexed { i, name ->
+            CalcLineDto(lhs = sym(name), chain = listOf(num((i + 1).toString())))
+        }
+        fun equality(i: Int) = TextSpanDto.Math(
+            DisplayNodeDto(DisplayNodeKindDto.Rel(RelOpDto.EQ, lines[i].lhs!!, lines[i].chain.last())),
+        )
+        val summary = listOf(equality(0), TextSpanDto.Text(", "), equality(1))
+        val step = StepCardDto(
+            index = 0,
+            kind = "conclusion",
+            text = "Coefficients",
+            summarySpans = summary,
+            detail = StepDetailDto.Calculations(lines),
+        )
+        val row = StepSpineMapper.buildRows(listOf(step)).single()
+        assertEquals(summary, row.collapsedSummarySpans)
+        assertIs<InlineStepFigure.Calculations>(row.slides.single().inlineFigure)
+        assertTrue(row.slides.single().summarySpans.isEmpty())
+        val distinct = summary + TextSpanDto.Text(" > 0")
+        val longCalculation = StepDetailDto.Calculations(List(4) { lines }.flatten())
+        val steps = listOf(step.copy(summarySpans = distinct), step.copy(detail = longCalculation))
+        val expanded = StepSpineMapper.buildRows(steps).map { it.slides.single() }
+        assertEquals(distinct, expanded[0].summarySpans)
+        assertEquals(summary, expanded[1].summarySpans)
     }
 
     @Test

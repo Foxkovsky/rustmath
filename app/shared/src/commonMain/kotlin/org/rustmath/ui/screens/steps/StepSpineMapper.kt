@@ -2,7 +2,9 @@ package org.rustmath.ui.screens.steps
 
 import org.rustmath.model.CalcLineDto
 import org.rustmath.model.DisplayNodeDto
+import org.rustmath.model.DisplayNodeKindDto
 import org.rustmath.model.DomainGuardItemDto
+import org.rustmath.model.RelOpDto
 import org.rustmath.model.RootCheckItemDto
 import org.rustmath.model.SignChartDto
 import org.rustmath.model.StepCardDto
@@ -274,13 +276,24 @@ internal object StepSpineMapper {
             isConclusion = step.kind == "conclusion",
             descriptionSpans = step.titleSpans,
             descriptionText = step.text,
-            summarySpans = step.summarySpans,
+            summarySpans = if (repeatsInlineResults(step.summarySpans, inlineFigure)) emptyList() else step.summarySpans,
             confidence = step.confidence,
             confidenceLabel = step.confidenceLabel,
             whyStep = ownWhy ?: fallbackWhy,
             inlineFigure = inlineFigure,
             drilldown = drilldown,
         )
+    }
+
+    private fun repeatsInlineResults(summary: List<TextSpanDto>, figure: InlineStepFigure?): Boolean {
+        val lines = (figure as? InlineStepFigure.Calculations)?.lines ?: return false
+        if (summary.size != 2 * lines.size - 1) return false
+        return lines.indices.all { i ->
+            val equation = (summary[2 * i] as? TextSpanDto.Math)?.display?.node as? DisplayNodeKindDto.Rel
+            equation?.op == RelOpDto.EQ &&
+                equation.left == lines[i].lhs && equation.right == lines[i].chain.lastOrNull() &&
+                (i == 0 || summary[2 * i - 1] == TextSpanDto.Text(", "))
+        }
     }
 
     private fun inlineFigureFor(detail: StepDetailDto?): InlineStepFigure? = when (detail) {
