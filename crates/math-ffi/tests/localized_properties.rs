@@ -5,6 +5,7 @@ use math_ffi::{SolveResponse, ffi_solve_json};
 #[test]
 fn recovery_identifies_the_input_context() -> serde_json::Result<()> {
     for (protocol, mode, advice) in [
+        ("{mod({7},{0})}", None, "segundo argumento"),
         ("{2x+3=7}", Some("function"), "ecuación"),
         ("{sigma_def({k},{0},{5},{frac({1},{k})})}", None, "suma"),
     ] {

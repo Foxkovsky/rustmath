@@ -50,6 +50,17 @@ pub(super) fn recovery_hint(
                 "如需求解方程，请关闭函数分析模式。如需分析函数，请输入不含等号的表达式。",
                 "Desative a análise de função para resolver a equação. Para analisar uma função, insira uma expressão sem o sinal de igualdade.",
             ])),
+        ("division_by_zero", Expr::Func(FuncKind::Mod, args))
+            if matches!(args.as_slice(), [_, n] if n == &Expr::int(0)) => Some(locale.pick([
+                "The divisor cannot be zero. Change the second argument of mod.",
+                "Делитель не может быть нулём. Измените второй аргумент mod.",
+                "El divisor no puede ser cero. Cambia el segundo argumento de mod.",
+                "Le diviseur ne peut pas être nul. Modifiez le deuxième argument de mod.",
+                "Der Divisor darf nicht null sein. Ändere das zweite Argument von mod.",
+                "لا يجوز أن يكون المقسوم عليه صفرًا. غيّر الوسيط الثاني للدالة mod.",
+                "除数不能为零，请修改 mod 的第二个参数。",
+                "O divisor não pode ser zero. Altere o segundo argumento de mod.",
+            ])),
         ("division_by_zero", Expr::Sum { .. }) => Some(locale.pick([
             "Division by zero in the sum. Check the denominator at each index, including both endpoints.",
             "В сумме возникает деление на ноль. Проверьте знаменатель при каждом значении индекса, включая обе границы.",
