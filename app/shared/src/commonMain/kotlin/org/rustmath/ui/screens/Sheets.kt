@@ -220,6 +220,7 @@ fun HistorySheet(
                                         ) {
                                             DisplayText("=", 16.sp, MaterialTheme.colorScheme.primary)
                                             TextSpansView(
+                                                scrollMath = false,
                                                 spans = entry.answerSpans,
                                                 textStyle = MaterialTheme.typography.labelLarge,
                                                 mathFontSize = 16.sp,

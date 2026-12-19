@@ -146,6 +146,7 @@ internal fun SolutionFooterRow(
                         )
                         hasMathAnswer -> MathScroll {
                             TextSpansView(
+                                scrollMath = false,
                                 spans = answerSpans,
                                 textStyle = MaterialTheme.typography.headlineMedium,
                                 mathFontSize = 26.sp,

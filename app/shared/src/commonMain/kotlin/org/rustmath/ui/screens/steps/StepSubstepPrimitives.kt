@@ -41,6 +41,7 @@ import org.rustmath.ui.i18n.UiStrings
 import org.rustmath.ui.icons.RustMathIcons
 import org.rustmath.ui.MathLayout
 import org.rustmath.ui.MathScroll
+import org.rustmath.ui.fitMath
 import org.rustmath.ui.math.DisplayFormulaView
 import org.rustmath.ui.math.DisplayText
 import org.rustmath.ui.math.LocalMathFonts
@@ -145,7 +146,7 @@ private fun CalculationTerm(node: DisplayNodeDto, equals: Boolean, lhs: Boolean 
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
-        modifier = Modifier.horizontalScroll(rememberScrollState()),
+        modifier = Modifier.fitMath().horizontalScroll(rememberScrollState()),
     ) {
         if (equals) DisplayText("=", 16.sp, scheme.onSurfaceVariant)
         DisplayFormulaView(node, if (formula) 17.sp else 16.sp, if (lhs) scheme.onSurfaceVariant else scheme.onSurface)

@@ -7,6 +7,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import org.rustmath.model.LocaleDto
@@ -34,5 +36,26 @@ internal fun MathScroll(
     state: ScrollState = rememberScrollState(),
     content: @Composable () -> Unit,
 ) = MathLayout {
-    Box(modifier.horizontalScroll(state)) { content() }
+    Box(modifier.fitMath().horizontalScroll(state)) { content() }
+}
+
+// Give the scroll viewport up to a third more room, then scale it back to the card.
+// Beyond that, preserve legibility and let the user scroll the remaining distance.
+internal fun Modifier.fitMath() = layout { measurable, constraints ->
+    val width = constraints.maxWidth
+    val limit = if (constraints.hasBoundedWidth) width + width / 3 else width
+    val child = measurable.measure(constraints.copy(maxWidth = limit))
+    // Intrinsic-height step rows need the full line height even during width estimation.
+    layout(child.width.coerceAtMost(width), child.height) {
+        if (child.width <= width) {
+            child.place(0, 0)
+        } else {
+            val scale = width.toFloat() / child.width
+            child.placeWithLayer(0, 0) {
+                transformOrigin = TransformOrigin(0f, 0.5f)
+                scaleX = scale
+                scaleY = scale
+            }
+        }
+    }
 }
