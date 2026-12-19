@@ -1,6 +1,9 @@
 //! Focus localized titles and summaries on the verified work in each step.
 
+use math_core::ast::{LimitDir, SymbolId};
+use math_core::canon::canon;
 use math_core::display_ast::{AtomKind, DisplayNode, expr_to_display};
+use math_core::poly::UniPoly;
 use math_core::{
     Expr, FuncKind, MathConst, Obligation, OdeStepKind, RelOp, Step, StepDetail, StepKind,
 };
@@ -11,6 +14,7 @@ use crate::{Locale, StepCard, StepDetailCard, TextSpan};
 /// Keep the rule and its theory card while describing the particular phase of the proof.
 pub(crate) fn refine(cards: &mut [StepCard], steps: &[Step], locale: Locale) {
     for (card, step) in cards.iter_mut().zip(steps) {
+        focus_calculus(card, step);
         if let Some(caption) = phase_caption(card, step) {
             card.text = caption.get(locale).to_owned();
             card.title_spans = vec![TextSpan::text(&card.text)];
@@ -52,6 +56,122 @@ pub(crate) fn refine(cards: &mut [StepCard], steps: &[Step], locale: Locale) {
             card.title_spans
                 .push(TextSpan::math(expr_to_display(focus)));
         }
+    }
+}
+
+pub(super) fn calculus_theory(steps: &[Step], index: usize) -> Option<&'static str> {
+    let step = steps.get(index)?;
+    match step.rule.as_str() {
+        "ode_sep_integrate"
+            if index > 0 && steps[index - 1].rule.as_str() == "ode_linear_integrating_factor" =>
+        {
+            Some("ode_linear_integrating_factor")
+        }
+        "integrate_table" if affine_reciprocal(step).is_some() => Some("integrate_subst_forward"),
+        _ => None,
+    }
+}
+
+fn affine_reciprocal(step: &Step) -> Option<(&Expr, &SymbolId, Expr)> {
+    let Expr::Integral {
+        body,
+        var: Some(var),
+        bounds: None,
+    } = &step.before
+    else {
+        return None;
+    };
+    let Expr::Pow(base, power) = body.as_ref() else {
+        return None;
+    };
+    if **power != Expr::int(-1) || var.as_str() == "u" {
+        return None;
+    }
+    let poly = UniPoly::from_expr(base, var).ok()??;
+    let slope = poly.coeff(1);
+    if poly.degree() != Some(1) || slope.is_one() {
+        return None;
+    }
+    Some((base, var, canon(&Expr::Rat(slope)).ok()?))
+}
+
+fn focus_calculus(card: &mut StepCard, step: &Step) {
+    let math = |expr: Expr| TextSpan::math(expr_to_display(&expr));
+    if card.rule_id == "integrate_table"
+        && let Some((base, var, slope)) = affine_reciprocal(step)
+    {
+        let u = Expr::sym("u");
+        let dx = Expr::sym(&format!("d{}", var.as_str()));
+        let integral = Expr::integral(
+            Expr::pow(u.clone(), Expr::int(-1)),
+            Some(SymbolId::new("u")),
+            None,
+        );
+        card.summary_spans.splice(
+            ..0,
+            [
+                math(Expr::rel(RelOp::Eq, u, base.clone())),
+                TextSpan::text(", "),
+                math(Expr::rel(
+                    RelOp::Eq,
+                    Expr::sym("du"),
+                    Expr::mul(vec![slope.clone(), dx]),
+                )),
+                TextSpan::text(" ⇒ "),
+                math(Expr::mul(vec![Expr::pow(slope, Expr::int(-1)), integral])),
+                TextSpan::text(" = "),
+            ],
+        );
+    }
+    if card.rule_id == "integrate_improper"
+        && let Expr::EvalBar {
+            body,
+            var: Some(var),
+            lower,
+            upper,
+        } = &step.before
+        && upper.is_pos_infinity()
+        && matches!(lower.as_ref(), Expr::Int(n) if n.is_positive())
+        && let Expr::Mul(factors) = body.as_ref()
+        && let [c @ (Expr::Int(_) | Expr::Rat(_)), Expr::Pow(x, n)] = factors.as_slice()
+        && **x == Expr::Symbol(var.clone())
+        && matches!(n.as_ref(), Expr::Int(v) if v.is_negative())
+    {
+        let at = |v| Expr::mul(vec![c.clone(), Expr::pow(v, *n.clone())]);
+        let difference = Expr::add(vec![
+            at(Expr::sym("t")),
+            Expr::mul(vec![Expr::int(-1), at(*lower.clone())]),
+        ]);
+        if let Ok(value) = canon(&difference) {
+            let limit = Expr::limit(
+                value,
+                Some(SymbolId::new("t")),
+                *upper.clone(),
+                LimitDir::Both,
+            );
+            card.summary_spans = vec![math(Expr::rel(RelOp::Eq, limit, step.after.clone()))];
+        }
+    }
+    if let Obligation::OdeStep {
+        dependent,
+        independent,
+        kind: OdeStepKind::IntegratingFactor { mu },
+    } = &step.obligation
+        && let Expr::Rel(RelOp::Eq, lhs, rhs) = &step.before
+        && let Expr::Add(terms) = lhs.as_ref()
+        && let [Expr::Deriv { body, order: 1, .. }, p_y] = terms.as_slice()
+        && **body == Expr::Symbol(dependent.clone())
+        && (p_y == body.as_ref() || matches!(p_y, Expr::Mul(factors) if factors.contains(body)))
+        && !rhs.free_symbols().contains(dependent)
+        && let Ok(product) = canon(&Expr::mul(vec![mu.clone(), *rhs.clone()]))
+    {
+        let left = Expr::mul(vec![mu.clone(), *body.clone()]);
+        let derivative = Expr::deriv(left, Some(independent.clone()), 1);
+        card.summary_spans = vec![
+            math(Expr::rel(RelOp::Eq, Expr::sym("μ"), mu.clone())),
+            TextSpan::text(", "),
+            math(Expr::rel(RelOp::Eq, derivative, product)),
+        ];
     }
 }
 
@@ -102,6 +222,15 @@ fn phase_caption(card: &StepCard, step: &Step) -> Option<Label> {
     }
     let unchanged = card.kind == StepKind::Conclusion && card.before_display == card.after_display;
     match (step.rule.as_str(), &step.detail) {
+        ("integrate_partial_fractions", _) if matches!(&step.before, Expr::Integral { body, .. } if matches!(body.as_ref(), Expr::Add(_))) => {
+            Some(Label::PARTIAL_INTEGRATE)
+        }
+        ("ode_first_linear", _) if card.kind == StepKind::Conclusion => Some(Label::DIVIDE_FACTOR),
+        ("ode_sep_integrate", _)
+            if card.why_id.as_deref() == Some("ode_linear_integrating_factor") =>
+        {
+            Some(Label::PRODUCT_INTEGRATE)
+        }
         ("poly_higher_factor_roots", _) if step.obligation == Obligation::EqAddSub => {
             Some(Label::FACTOR)
         }
