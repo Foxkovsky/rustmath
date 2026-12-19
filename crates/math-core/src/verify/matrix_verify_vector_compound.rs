@@ -58,6 +58,27 @@ pub(super) fn check_compound(ctx: &VerificationContext<'_>, step: &Step) -> Chec
     Ok(vec_vals_equal(&left, &right, base_set))
 }
 
+pub(super) fn nonzero_norm_product(expr: &Expr) -> bool {
+    let factors = match expr {
+        Expr::Mul(items) => items.as_slice(),
+        _ => std::slice::from_ref(expr),
+    };
+    let mut budget = MAX_VEC_NODES;
+    !factors.is_empty()
+        && factors.iter().all(|factor| {
+            let Expr::Func(FuncKind::Abs, args) = factor else {
+                return false;
+            };
+            let [v @ Expr::Matrix(_)] = args.as_slice() else {
+                return false;
+            };
+            let Some(VecVal::Vec(entries)) = eval_matrix_vec(v, BaseSet::Real, &mut budget) else {
+                return false;
+            };
+            exact_eval::constant_rational(&norm_sq_expr(&entries)).is_some_and(|s| s.is_positive())
+        })
+}
+
 fn spend(budget: &mut usize, cost: usize) -> Option<()> {
     *budget = budget.checked_sub(cost)?;
     Some(())

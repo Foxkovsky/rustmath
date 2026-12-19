@@ -4,6 +4,20 @@ use math_core::ast::{AnalysisMode, Answer, Confidence, Expr, Opts};
 use math_core::{parse_protocol, solve, to_expr_for_solve, verify};
 
 #[test]
+fn cosine_requires_nonzero_vector_norms() {
+    let b = "mat({mat_row({6})},{mat_row({-3})},{mat_row({2})})";
+    let cosine = |a: &str| {
+        let text = format!("{{frac({{dot({{{a}}},{{{b}}})}},{{abs({{{a}}}) abs({{{b}}})}})}}");
+        let input = to_expr_for_solve(&parse_protocol(&text).unwrap()).unwrap();
+        solve(&input, &Opts::new())
+    };
+    let s = cosine("mat({mat_row({4})},{mat_row({-2})},{mat_row({-4})})").unwrap();
+    assert!(matches!(&s.answer, Answer::Expr(e) if e.to_string()=="11/21"));
+    assert!(verify(&s).passed());
+    assert!(cosine("mat({mat_row({0})},{mat_row({0})},{mat_row({0})})").is_err());
+}
+
+#[test]
 fn common_parameter_factor_cannot_create_contradictory_branches() {
     let opts = Opts::new().with_target_var(math_core::ast::SymbolId::new("x"));
     let text = "{(x-a)^3-(x-b)^3=b^3-a^3}";

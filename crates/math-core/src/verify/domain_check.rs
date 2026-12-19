@@ -164,6 +164,7 @@ fn const_is_nonzero_in(expr: &Expr, base_set: BaseSet) -> bool {
     exact_eval::constant_expr_value(expr).is_some_and(|value| !value.is_zero())
         || exact_eval::is_provably_positive_const(expr)
         || super::domain_filter_log_ext::is_interval_nonzero(expr)
+        || super::matrix_verify_vector_compound::nonzero_norm_product(expr)
 }
 
 fn const_is_positive(expr: &Expr) -> bool {
