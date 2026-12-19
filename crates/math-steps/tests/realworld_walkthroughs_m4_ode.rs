@@ -55,6 +55,32 @@ fn snap(slug: &str, locale: Locale, card: &DidacticSolution) {
 }
 
 #[test]
+fn exponential_family_recovers_zero_only_after_ode_division() {
+    for locale in [
+        Locale::En,
+        Locale::Ru,
+        Locale::Es,
+        Locale::Fr,
+        Locale::De,
+        Locale::Ar,
+        Locale::Zh,
+        Locale::Pt,
+    ] {
+        for rate in [3, -5] {
+            let card = render(&format!("{{derivation_prime({{y}})={rate}y}}"), locale);
+            let text = walkthrough(&card);
+            assert!(
+                card.verified && text.contains(&format!("±exp({rate}C1)")),
+                "{text}"
+            );
+            assert!(text.contains("y ≡ 0") && text.contains("K = 0"), "{text}");
+        }
+        let integrals = walkthrough(&render(CASES[1].1, locale));
+        assert!(!integrals.contains("K = 0"), "{integrals}");
+    }
+}
+
+#[test]
 fn m4_ode_walkthroughs_render_full_ru_and_en_snapshots() {
     for (slug, body) in CASES {
         for locale in [Locale::En, Locale::Ru] {

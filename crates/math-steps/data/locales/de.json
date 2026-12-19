@@ -303,6 +303,7 @@
     "ode_second_general": "Die allgemeine Lösung angeben",
     "ode_sep_integrate": "Beide Seiten der Gleichung integrieren",
     "ode_sep_separate": "Die Variablen trennen",
+    "ode_sep_exponential_family": "Nach dem Exponentieren beide Vorzeichen von ARG2 berücksichtigen: K = ±exp(ARG1). Die Division schloss ARG2 ≡ 0 aus, doch Einsetzen ergibt 0 = 0. Also ist auch K = 0 zulässig. Im Ergebnis heißt K wieder C₁.",
     "ode_sep_solve_explicit": "Beide Seiten exponentieren und explizit nach der unbekannten Funktion auflösen",
     "ode_system_2x2": "Das lineare System mithilfe der Eigenwerte lösen",
     "param_eq_case_split": "Bei der Gleichung die Parameterfälle unterscheiden",
@@ -704,6 +705,7 @@
     "ode_second_general": "Wegen der Linearität ist jede Linearkombination zweier unabhängiger Lösungen der homogenen Gleichung ebenfalls eine Lösung. Die beiden freien Konstanten C1 und C2 entsprechen genau der zweiten Ordnung der Gleichung.",
     "ode_sep_integrate": "Nach der Variablentrennung hängt jede Seite nur noch von einer Variablen ab. Integriere die Seiten getrennt. Ihre Stammfunktionen unterscheiden sich um eine beliebige Konstante C.",
     "ode_sep_separate": "Teile durch den von y abhängigen Faktor, um alle y-Terme auf die eine und alle x-Terme auf die andere Seite zu bringen. Das ist nur erlaubt, wo der Divisor nicht null ist. Prüfe die dabei ausgeschlossenen konstanten Lösungen gesondert.",
+    "ode_sep_exponential_family": "Multiplikation mit a ergibt ln|y| = ax + aC₁. Exponentieren liefert den Betrag, daher nimmt K = ±exp(aC₁) alle reellen Werte außer null an. Für y ≡ 0 sind beide Seiten der Ausgangsgleichung null. Somit kann K jede reelle Zahl sein.",
     "ode_sep_solve_explicit": "Exponentieren hebt den Logarithmus auf und verwandelt die additive Integrationskonstante in einen konstanten Faktor. Durch Auflösen nach y erhält man die allgemeine Lösung in expliziter Form.",
     "ode_normalize_standard_form": "Teile die gesamte Gleichung durch den Leitkoeffizienten, sodass vor der Ableitung y' nur noch der Faktor eins steht. Diese Normalform ist der Ausgangspunkt für das passende Verfahren: Variablentrennung, Lösung einer linearen Gleichung oder Bernoulli-Substitution."
   }

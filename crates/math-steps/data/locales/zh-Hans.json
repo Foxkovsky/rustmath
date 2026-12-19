@@ -303,6 +303,7 @@
     "ode_second_general": "写出通解",
     "ode_sep_integrate": "对方程两边积分",
     "ode_sep_separate": "分离变量",
+    "ode_sep_exponential_family": "两边取指数后，考虑 ARG2 的正负两种情况：K = ±exp(ARG1)。相除时排除了 ARG2 ≡ 0，但代回原方程得 0 = 0。因此也允许 K = 0，答案中将 K 记作 C₁。",
     "ode_sep_solve_explicit": "对两边取指数，解出未知函数的显式表达式",
     "ode_system_2x2": "用特征值法解线性方程组",
     "param_eq_case_split": "对含参方程分情况讨论",
@@ -704,6 +705,7 @@
     "ode_second_general": "由线性性质，齐次方程的两个线性无关解的任意线性组合仍是解。两个任意常数 C1 和 C2 恰好满足二阶方程通解的要求。",
     "ode_sep_integrate": "分离变量后，等式每边都只含一个变量，因此可分别积分。两边所得的原函数相差一个任意常数 C。",
     "ode_sep_separate": "除以含 y 的因子，就能把所有含 y 的部分移到一边，含 x 的部分移到另一边。只有该因子非零时才能相除，可能遗漏的常数解须另行检验。",
+    "ode_sep_exponential_family": "两边乘以 a，得 ln|y| = ax + aC₁。取指数后得到的是绝对值，所以 K = ±exp(aC₁) 可取任意非零实数。当 y ≡ 0 时，原方程两边都等于零，因此 K 可取任意实数。",
     "ode_sep_solve_explicit": "对两边取指数可以消去对数，并将相加的积分常数转化为相乘的常数。再解出 y，就得到通解的显式形式。",
     "ode_normalize_standard_form": "将整个方程除以最高阶导数的系数，使导数项化为 y'。先化为标准形式，再根据方程类型采用分离变量法、线性方程解法或伯努利方程解法。"
   }

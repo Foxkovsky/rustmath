@@ -49,6 +49,21 @@ pub(super) fn first_trace(
     let body = match class {
         FirstClass::Separable => {
             m4_ode_first_steps::separable_steps(problem, &slope, deriv, solution, &mut steps)?;
+            // Restrict the signed constant and zero check to y' = a y with a nonzero constant.
+            let dependent = Expr::Symbol(y.clone());
+            if problem.conditions.is_empty()
+                && ode::rat(&a).is_some_and(|r| !r.is_zero())
+                && let Some(lift) = steps.last_mut()
+                && lift.rule == Some(RULE_SOLVE_EXPLICIT)
+                && let Some((rate, rest)) = ode::split_linear(&slope, &dependent)
+                && ode::is_zero(&rest)
+                && ode::rat(&rate).is_some_and(|r| !r.is_zero())
+            {
+                let constant = Expr::Symbol(super::ode_ivp::constant());
+                let exponent = canon(&Expr::mul(vec![rate, constant]))?;
+                lift.rule = Some("ode_sep_exponential_family");
+                lift.args = vec![exponent, dependent];
+            }
             return finish(problem, solution, steps, rule, vec![slope]);
         }
         FirstClass::Linear => {

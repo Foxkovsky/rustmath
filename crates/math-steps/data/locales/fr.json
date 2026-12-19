@@ -303,6 +303,7 @@
     "ode_second_general": "Donner la solution générale",
     "ode_sep_integrate": "Intégrer les deux membres de l’équation",
     "ode_sep_separate": "Séparer les variables",
+    "ode_sep_exponential_family": "Appliquer l’exponentielle et tenir compte des deux signes de ARG2 : K = ±exp(ARG1). La division a exclu ARG2 ≡ 0, mais la substitution donne 0 = 0. Inclure K = 0 et renommer K en C₁ dans la réponse.",
     "ode_sep_solve_explicit": "Appliquer l’exponentielle aux deux membres et expliciter la fonction inconnue",
     "ode_system_2x2": "Résoudre le système linéaire à l’aide des valeurs propres",
     "param_eq_case_split": "Distinguer les cas selon la valeur du paramètre dans l’équation",
@@ -704,6 +705,7 @@
     "ode_second_general": "Par linéarité, toute combinaison linéaire de deux solutions indépendantes de l’équation homogène est encore solution. Les deux constantes libres C1 et C2 correspondent exactement à l’ordre deux de l’équation.",
     "ode_sep_integrate": "Après séparation des variables, chaque membre ne dépend plus que d’une variable. On intègre donc les deux membres séparément. Leurs primitives diffèrent d’une constante arbitraire C.",
     "ode_sep_separate": "Diviser par le facteur en y permet de regrouper les termes en y d’un côté et ceux en x de l’autre. Cette division exige que le facteur soit non nul. On vérifie séparément les solutions constantes écartées.",
+    "ode_sep_exponential_family": "En multipliant par a, on obtient ln|y| = ax + aC₁. L’exponentielle donne la valeur absolue, donc K = ±exp(aC₁) parcourt tous les réels non nuls. Pour y ≡ 0, les deux membres de l’équation initiale sont nuls : K peut donc être un réel quelconque.",
     "ode_sep_solve_explicit": "L’exponentielle annule l’effet du logarithme et transforme la constante additive d’intégration en facteur multiplicatif. On isole y pour obtenir la forme explicite de la solution générale.",
     "ode_normalize_standard_form": "Diviser toute l’équation par le coefficient dominant ramène le terme dérivé à y′ seul. Cette forme normalisée permet d’appliquer la méthode adaptée à l’équation : séparation des variables, équation linéaire ou équation de Bernoulli."
   }
