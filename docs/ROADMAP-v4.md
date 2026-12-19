@@ -55,7 +55,7 @@ Every case is evaluated in **both `RU` and `EN` (100% bilingual coverage)**:
 | Wave 3 | `v3.4.0` | `trigonometry` (10), `functions & plotting` (6), `conics` (4) + **Error & Recovery UX (16)** | 20 (+16) | 40 (+32) |
 | Wave 4 | `v3.5.0` | `limits` (5), `derivatives` (6), `integrals` (8), `area` (2), `odes` (5) | 26 | 52 |
 | Wave 5 | `v3.6.0` | `matrices` (7), `vectors` (3), `complex` (4), `combinatorics` (3), `series` (3) | 20 | 40 |
-| Polish | `v3.7.0` | Cross-cutting keyboard ergonomics, typography, `Why?` coverage & `RU`/`EN` style unification | All 136 | 272 |
+| Polish | `v3.7.0` → `v3.9.0` | Cross-cutting keyboard ergonomics, typography, `Why?` coverage & `RU`/`EN` style unification | All 136 | 272 |
 | Release | `v4.0.0` | Final blind holdout verification (`40` unseen scenarios across all domains) & release packaging | 40 holdout | 80 |
 | **Total** | | **22 domains + Error/Recovery UX + Holdout** | **120 + 16 + 40** | **352** |
 
@@ -165,7 +165,9 @@ Every case is evaluated in **both `RU` and `EN` (100% bilingual coverage)**:
 
 ---
 
-### `v3.7.0` — Cross-Cutting UI/UX Enhancements, Keyboard, Typography & `Why?` Polish
+### `v3.7.0` → `v3.9.0` — Cross-Cutting UI/UX Enhancements, Keyboard, Typography & `Why?` Polish
+
+The [release roadmap](../ROADMAP.md) defines the engineering gates. Audit rendered problem identity with structured transport in `v3.7.0`, keyboard and navigation behavior with deterministic replay in `v3.8.0`, and bilingual polish with differential testing in `v3.9.0`.
 
 **Scope**
 - Deliver prioritized cross-surface UI/UX recommendations gathered across Waves 1–5 (visual hierarchy, progressive disclosure between main spine and drill-downs, footer readability, microcopy clarity, and touch ergonomics) and resolve all remaining systemic P2/P3 defects:
@@ -175,7 +177,7 @@ Every case is evaluated in **both `RU` and `EN` (100% bilingual coverage)**:
   - Elimination of all remaining automated-linter warnings (plaintext leaks, locale leaks, display fallbacks, missing diff highlights) across the entire 136-scenario bank.
   - Smooth step expansion, scroll stability, and theme parity (Light & Dark).
 
-**Exit Gate (`v3.7.0`)**
+**Exit Gate (`v3.9.0`)**
 - Zero automated-linter warnings across all 272 bilingual evaluations (`136` scenarios × `RU`/`EN`).
 - Full regression sweep of Waves 1–5 confirms zero backslides.
 
@@ -195,7 +197,7 @@ Every case is evaluated in **both `RU` and `EN` (100% bilingual coverage)**:
 
 **Final Release Gate (`v4.0.0`)**
 - **Correctness**: `0 P0`, `0 P1` across both the 136-scenario regression bank and the 40-scenario blind holdout (`RU` + `EN`).
-- **LaTeX Paste**: >= `98%` exact AST/protocol equivalence on core + holdout banks.
+- **LaTeX Paste**: accept at least `98%` of valid, unambiguous in-scope cases across both banks; require exact semantic equivalence for every accepted case and explicit disambiguation for ambiguous input.
 - **Physical Keyboard**: `100%` reachability across all domains with verified edit-cost budgets.
 - **Pedagogy & UX Quality**: mean rubric score >= `4.5 / 5.0` in every domain across both `RU` and `EN`, with zero plaintext, locale, or layout clipping defects.
 - **CI & Hygiene**: 100% green `make ci`, desktop test suite, and release build verification.

@@ -1,8 +1,10 @@
-# RustMath (`rustmath`) — `v3.0.0`
+# RustMath (`rustmath`)
 
 An offline, deterministic symbolic mathematics solver written in Rust, designed
 to produce step-by-step solutions where **every step carries a machine-verified
 obligation**.
+
+See the [engineering principles](PHILOSOPHY.md) and [roadmap](ROADMAP.md) for milestones through `v3.6.0` and the current `v4.0.0` development cycle.
 
 ## `v3.0.0` Release Highlights
 

@@ -1,6 +1,8 @@
 # Roadmap
 
-RustMath is delivered in strictly gated milestones and minor releases. Every release closes only when all automated tests, independent verification checks, differential oracle checks, visual/UI regression tests, and performance budgets pass.
+RustMath is developed in versioned releases — **no calendar dates**, only concrete quality gates. A release ships only when tests, independent verification, differential oracles, visual checks, and latency budgets are green.
+
+For the core principles behind these engineering, verification, design, and repository choices, see [PHILOSOPHY.md](PHILOSOPHY.md).
 
 ## Milestone 0 — Specification & Architecture (`v0.0.1-spec`, Completed)
 - Complete declarative Rule YAML DSL specification (`docs/PLAN.md`).
@@ -170,3 +172,131 @@ Audit of `v2.0.0` outputs, real-world usage, and editor ergonomics identified fo
 - **Soundness, Visual & Engineering Gates**:
   - Updated Kani bounded model checks covering new TCB verifier gates and mixed-fraction / periodic-solution / nonlinear-tuple / Laplace obligations.
   - `make ci`, `make seedgen-audit` (100% method coverage, `>= 95%` mutation kill rate), 10M+ parser/protocol fuzzing with zero panics, Skia visual/caret/graph regression gallery passing, strict per-file modularity caps (`<= 500 LOC`), zero `.py` files in release builds, and on-device latency budgets verified.
+
+---
+
+## `v3.1.0` → `v4.0.0` (In Progress): End-to-End Usability, Anti-Black-Box Pedagogy, Lossless AST & Fuzzing
+
+The [bilingual audit plan](docs/ROADMAP-v4.md) defines the scenario banks, scoring rubric, and UX gates for this cycle.
+
+**Standing release checks from this cycle onward:**
+
+- **Trust budget**: inventory trusted modules, executable lines, assumptions, and every route to `Confidence::Proved`. Report certificate coverage and implementation-proof coverage separately as checked routes / total routes. Explain any growth in the trusted base in a design record.
+- **Complexity budget**: freeze per-workload limits for elapsed time, memory, tree depth, and intermediate node count before benchmarking. Test each boundary and require safe refusal on exhaustion. Publish limits and observed peaks with each release.
+- **Reproducibility**: record revisions, tool versions, configuration, workload identifiers, and seeds. Minimize failures and retain replayable regressions.
+
+### `v3.1.0` — Universal LaTeX Paste & Headless QA Harness (Completed)
+- Full textbook/regional LaTeX paste normalization, `StrictKeyboardSession` reachability checks, headless `StepsScreen` transcript dumper, and automated pedagogical linters.
+
+### `v3.2.0` → `v3.6.0` — Bilingual Audits, Anti-Black-Box Overhaul & Fluid Craft UI (Completed)
+- 100% physical keyboard reachability across curated banks.
+- Eliminated shallow/black-box derivations across algebra, trigonometry, systems, calculus, ODEs, matrices, vectors, complex numbers, conics, combinatorics, and series.
+- Fluid Craft UI upgrades: hardware-tiered optical glass, 120 Hz pacing, velocity-inheriting springs, and Compose stability.
+
+### `v3.7.0` — Structural AST-over-FFI & Single Semantic Truth
+- Replace lossy "editor tree -> infix wire string -> Rust re-parse" transport with an unambiguous, versioned **structured AST protocol** across FFI while keeping the live 2D `RowNode` editor and touch ergonomics untouched.
+- Render the problem header on `StepsScreen` directly from the Rust core's verified `DisplayAst`, ensuring what the user sees always matches what the verifier proved.
+- Fail closed and surface clear disambiguation hints on ambiguous pasted syntax.
+- For each shared fixture, compare keyboard, LaTeX, and structured input against an independently specified expression and domain. Check the rendered header for grouping, signs, and exclusions, including cases where distinct inputs could look identical.
+
+### `v3.8.0` — Explicit Editor & UI Finite State Machine
+- Model the 2D formula editor, cursor movement, paste pipeline, Smart Undo/Redo, method switching, and sheet transitions as an explicit deterministic state machine `(State, Event) -> State'`.
+- Run at least two million seeded action sequences checking cursor validity, AST well-formedness, lossless round-trips, and panic-freedom. Replay from initial state and recorded events, including external responses; shrink failures to the shortest reproducer found.
+
+### `v3.9.0` — Continuous Differential Fuzzing, Interval Oracle & Bilingual Polish
+- Expand `fuzz/` into continuous **semantic differential fuzzing**: generate randomized and mutated AST/LaTeX inputs and cross-check RustMath against independent CAS backends (SymPy and complementary solvers) plus an independent arbitrary-precision interval evaluator.
+- Check `parse(pretty(ast)) == ast` on at least two million canonical, printable trees. Compare normalized semantics for inputs with multiple equivalent spellings.
+- Triage each disagreement against the stated domain and assumptions. Record independent evidence for solver defects, reference defects, or convention differences. Report timeouts and inconclusive checks separately; neither counts as agreement.
+- Close remaining non-ratcheted RU/EN step-quality lints.
+
+### `v4.0.0` — Hardened End-to-End Release
+- Pass the preceding checks with zero semantic mismatches, replay divergences, invariant failures, or unresolved differential disagreements. Pass all [bilingual audit gates](docs/ROADMAP-v4.md) on 136 regression and 40 previously unseen scenarios in both languages, with zero mathematical errors.
+
+---
+
+## `v4.1.0` → `v5.0.0`: Proof-Carrying Foundations & Problem-Book Mastery
+
+### `v4.1.0` — Certificate Contract & Trust Boundary
+
+- Specify versioned claims, domains, assumptions, witnesses, and completeness obligations. Separate witness generation from checking. A valid substitution alone cannot certify a complete solution set.
+- Inventory existing proof routes and freeze positive and negative conformance cases. Reject unknown versions, malformed evidence, and missing obligations.
+
+### `v4.2.0` — Micro-TCB & Lean 4 Pilot
+
+- Deliver one end-to-end slice for univariate polynomial identities over the rationals: independent certificate replay without solver code, bilingual steps, and a Lean 4 proof of checker soundness for the model.
+- Check the same claims in both systems, including mutations of coefficients and conclusions. Require zero false acceptances and zero unexplained differences. Record the remaining gap between the model and the executable checker.
+- From `v4.3.0`, every new proof route must ship with a certificate checker, rejection tests, bilingual derivation, and independent oracle coverage.
+
+### Benchmark contract
+
+Target full coverage of **20 books**. Before development, freeze editions, problem IDs, input conventions, eligibility rules, exclusions with reasons, and resource limits. Deduplicate across splits. Use three books per subject for development and seal the fourth for the `v5.0.0` audit. Previously inspected material is regression-only.
+
+Assign each item one outcome. Classify `Invalid`, `Ambiguous`, and `OutOfScope` before running the solver. All other items stay eligible: `Verified` (independently checked), `Unsupported` (no solution produced), `Unverified` (candidate without sufficient evidence), or `Wrong` (incorrect answer presented as certified). Record parse failures, timeouts, verifier rejections, and oracle disagreements separately. A failed run cannot shrink the denominator.
+
+Report counts and ratios per book, per subject, and overall:
+
+| Measure | Definition |
+|---|---|
+| Raw coverage | Verified / all items |
+| Eligible coverage | Verified / eligible items |
+| Soundness audit | Wrong / all certified answers; report zero answers as unevaluated |
+| Pedagogical coverage | Verified with complete steps in both languages / eligible items |
+| Blind generalization | The same measures on sealed books, reported separately before any fixes |
+
+Each subject release requires at least **99% eligible coverage per development book**, complete bilingual steps for every verified answer, zero wrong or uncertified answers shown as proved, and zero unresolved oracle disagreements. Publish every remaining gap. Keep bulk corpora and manifests offline; track only aggregate results, compact clean-room regressions, and deterministic generators per the [repository policy](PHILOSOPHY.md#5-lean-immaculate-repository).
+
+### `v4.3.0` — School & Competition Algebra (Problem Books 1–4)
+- Cover school and competition problems involving nested radicals, high-degree, symmetric and reciprocal equations, inequalities, multi-branch parameter analysis, nonlinear systems, trigonometry, and elementary number theory.
+
+### `v4.4.0` — Single-Variable Calculus (Problem Books 5–8)
+- Cover sequence and function limits, asymptotic expansions, higher derivatives, Leibniz rules, curve analysis, cyclic and parametric integrals, non-elementary substitutions, improper integrals with parameters, and geometric applications.
+- Require independent symbolic checks and certified interval bounds where applicable.
+
+### `v4.5.0` — Linear Algebra & Analytic Geometry (Problem Books 9–12)
+- Cover symbolic and $n \times n$ determinants, matrix equations, parametric rank, eigenvalues and eigenvectors, Jordan and spectral forms, orthogonalization, projections, bilinear and quadratic forms, conics, quadric surfaces, and 3D geometry.
+- Verify matrix identities exactly and expose row operations and geometric constructions.
+
+### `v4.6.0` — Multivariable Calculus, Series & Differential Equations (Problem Books 13–16)
+- Cover partial and implicit derivatives, Jacobians, constrained extrema, multiple, line and surface integrals, convergence and summation of numerical, functional, Fourier and power series, ODEs and systems, boundary-value problems, and Laplace and Fourier transforms.
+- Require verified substitution and compositional step proofs.
+
+### `v4.7.0` — Complex Analysis, Discrete Mathematics & Probability (Problem Books 17–20)
+- Cover complex algebra, roots, elementary analytic functions, residues, combinatorics, recurrences, modular and discrete structures, symbolic probability, and cross-topic university examinations.
+
+### `v5.0.0` — Universal Problem-Book Oracle Release
+- Freeze the candidate before opening the five sealed books. Apply the same per-book gates to all 20 books. Preserve first-run results, move opened material into regression, and use fresh unseen replacements for subsequent blind audits, including retries.
+
+---
+
+## `v5.1.0` → `v6.0.0`: Micro-TCB Distillation & Formal Verification with Lean 4
+
+Compress the verifier into a minimal, formally proved mathematical kernel (the de Bruijn / LCF principle).
+
+### `v5.1.0` — Migrate Remaining Proof Routes to the Micro-TCB
+- Separate witness generation cleanly from witness checking: solvers emit explicit proof certificates (substitutions, polynomial identities, Sturm root-isolation certificates, antiderivative witnesses, certified interval enclosures) verified by a compact, isolated **Micro-TCB**.
+- Enforce strict isolation so verifier code never shares heuristic shortcuts with solver code.
+
+### `v5.2.0` — Lean 4 (`Mathlib`) Proof-Certificate Exporter & CI Oracle
+- Add an optional dev/CI certificate exporter in `math-core` emitting self-contained **Lean 4** proof obligations for algebraic identities, equation/inequality witnesses, derivatives, elementary integrals, and matrix decompositions.
+- Verify exported certificates independently with the minimal Lean 4 kernel in CI.
+
+### `v5.3.0` — Formal Lean 4 Axiomatization & Expanded Kani Proofs
+- Formalize and prove the core mathematical laws behind the TCB in **Lean 4**: `Domain` / `Constraint` implication lattices over $\mathbb{R}$ and $\mathbb{C}$, pole preservation, certified rational interval arithmetic (`rat_interval`), and soundness of algebraic/radical/logarithmic reductions.
+- Expand live-Rust **Kani** bounded model-checking harnesses across all new Micro-TCB gates and arithmetic primitives.
+
+### `v5.4.0` — Direct Rust-to-Theorem Verification Pilot (`Verus` / `Aeneas`)
+- Bridge the gap between mathematical model and implementation by proving the core Micro-TCB arithmetic and certificate-checking functions directly from safe Rust via **Verus** and/or **Aeneas** (Rust-to-Lean translation).
+
+### `v6.0.0` — Micro-TCB Release with Scoped Formal Guarantees
+- Require independent certificate checking on 100% of `Confidence::Proved` routes. Reject any bypass. Publish a per-route ledger linking checker versions to Lean theorems, bounded Kani checks with bounds, direct implementation proofs, and residual assumptions.
+- Freeze the critical arithmetic and checker paths before the pilot and require direct proofs for every path in that set. List unproved code and translation boundaries explicitly. A model theorem or bounded check alone does not establish unrestricted implementation correctness.
+
+---
+
+## `v6.1.0+` & Long-Term Horizon: Platform Expansion & Perpetual Bleeding Edge
+
+The core architecture stays cross-platform by design (one Rust brain, versioned C-ABI/UniFFI boundary, shared `commonMain` behavioral core), while platform targets roll out pragmatically without diluting mathematical depth:
+
+- **`v6.x` — Desktop Application (Candidate — Linux, macOS, Windows)**: polish the existing JVM/Compose Desktop target into a first-class desktop app with full physical-keyboard math shortcuts, resizable multi-pane editor/steps/graph layout, high-DPI TeX rendering, and LaTeX/Markdown/SVG/PNG export.
+- **`v7.0+` — iOS Application (Future Horizon)**: long-term native iOS app sharing the exact same Rust core and behavioral state (ProMotion 120 Hz pacing, native gestures and haptics, byte-for-byte identical solutions).
+- **Perpetual Bleeding Edge**: in accordance with [PHILOSOPHY.md](PHILOSOPHY.md), every layer remains open to replacement whenever a demonstrably superior language, proof system, or design paradigm arrives.
