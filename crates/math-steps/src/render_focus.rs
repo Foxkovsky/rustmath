@@ -231,6 +231,12 @@ fn phase_caption(card: &StepCard, step: &Step) -> Option<Label> {
         {
             Some(Label::PRODUCT_INTEGRATE)
         }
+        ("matrix_inverse_eval", _) if card.why_id.as_deref() == Some("matrix_inverse_augment") => {
+            Some(Label::READ_INVERSE)
+        }
+        ("matrix_arith_eval", _) if matches!(step.before, Expr::Matrix(_)) && !unchanged => {
+            Some(Label::EVALUATE)
+        }
         ("poly_higher_factor_roots", _) if step.obligation == Obligation::EqAddSub => {
             Some(Label::FACTOR)
         }

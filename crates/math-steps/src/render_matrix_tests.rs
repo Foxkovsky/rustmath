@@ -8,6 +8,94 @@ use crate::catalog::Catalog;
 use crate::render_answer_text::answer_expr_text;
 use crate::render_spans::render_answer_text;
 use crate::render_step_detail::augmented_col;
+use math_core::display_ast::{DisplayNodeKind, expr_to_display};
+
+#[test]
+fn vector_products_show_operands_and_ordered_components() {
+    let u = matrix(vec![vec![7, 1, 5]]);
+    let v = matrix(vec![vec![3, 8, 4]]);
+    for kind in [
+        math_core::ast::FuncKind::Dot,
+        math_core::ast::FuncKind::Cross,
+    ] {
+        let problem = Expr::func(kind, vec![u.clone(), v.clone()]);
+        let solution = math_core::solve(&problem, &math_core::Opts::new()).unwrap();
+        let cards = crate::render_solution(&solution, Locale::Fr).unwrap();
+        let first = &cards.steps[0];
+        let DisplayNodeKind::Mul { factors } = &first.before_display.as_ref().unwrap().node else {
+            panic!("expected infix vector product")
+        };
+        let cross = kind == math_core::ast::FuncKind::Cross;
+        for factor in factors {
+            assert!(
+                matches!(&factor.node, DisplayNodeKind::Matrix { rows, .. } if rows.len() == if cross { 3 } else { 1 })
+            );
+        }
+        if !cross {
+            let DisplayNodeKind::Add { terms } = &first.after_display.as_ref().unwrap().node else {
+                panic!("expected component sum")
+            };
+            for (term, (a, b)) in terms.iter().zip([(7, 3), (1, 8), (5, 4)]) {
+                assert_eq!(
+                    term.node,
+                    DisplayNodeKind::Mul {
+                        factors: vec![
+                            expr_to_display(&Expr::int(a)),
+                            expr_to_display(&Expr::int(b))
+                        ]
+                    }
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn product_keeps_zero_terms() {
+    let problem = Expr::mul(vec![
+        matrix(vec![vec![1, 2], vec![3, 4]]),
+        matrix(vec![vec![2, 0], vec![1, 3]]),
+    ]);
+    let solution = math_core::solve(&problem, &math_core::Opts::new()).unwrap();
+    let cards = crate::render_solution(&solution, Locale::Fr).unwrap();
+    let DisplayNodeKind::Matrix { rows, .. } = &cards.steps[0].after_display.as_ref().unwrap().node
+    else {
+        panic!("expected matrix")
+    };
+    assert!(matches!(&rows[0][1].node, DisplayNodeKind::Add { terms } if terms.len() == 2));
+}
+
+#[test]
+fn inverse_and_eigen_titles_show_the_work() {
+    use math_core::ast::MethodId;
+    for (problem, method, index, count) in [
+        (
+            matrix(vec![vec![4, 7], vec![2, 6]]),
+            MethodId::MatrixInverse,
+            1,
+            4,
+        ),
+        (
+            matrix(vec![vec![2, 1], vec![1, 2]]),
+            MethodId::MatrixEigen,
+            1,
+            6,
+        ),
+    ] {
+        let solution =
+            math_core::solve(&problem, &math_core::Opts::new().with_method(method)).unwrap();
+        let cards = crate::render_solution(&solution, Locale::Fr).unwrap();
+        let title = &cards.steps[index].title_spans;
+        assert!(
+            title
+                .iter()
+                .filter(|s| matches!(s, crate::card::TextSpan::Math { .. }))
+                .count()
+                >= count,
+            "{title:?}"
+        );
+    }
+}
 
 fn matrix(rows: Vec<Vec<i64>>) -> Expr {
     Expr::matrix(

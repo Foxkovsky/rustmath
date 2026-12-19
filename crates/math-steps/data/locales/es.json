@@ -559,7 +559,7 @@
     "complex_simplify_quotient": "Cuando el denominador es real y no nulo, se dividen por él las partes real e imaginaria del numerador por separado para obtener la forma a + bi.",
     "complex_substitute_i_sq": "Por definición de la unidad imaginaria, el cuadrado de i es menos uno. Así, al elevar al cuadrado el término imaginario se obtiene un número real que se combina con la parte real.",
     "conic_complete_square": "Al agrupar los términos cuadráticos y lineales de cada variable en cuadrados de binomios, se traslada el centro al origen. La constante restante determina el miembro derecho de la ecuación canónica.",
-    "conic_invariants": "El invariante I_2 y el determinante de la matriz completa dependen de la ecuación y no de la elección de los ejes. Sus signos permiten distinguir elipses, parábolas e hipérbolas antes de transformar la ecuación.",
+    "conic_invariants": "El invariante I₂ y el determinante de la matriz completa dependen de la ecuación y no de la elección de los ejes. Sus signos permiten distinguir elipses, parábolas e hipérbolas antes de transformar la ecuación.",
     "deriv_chain": "Para derivar una composición se evalúa la derivada de la función exterior en el argumento interior y se multiplica por la derivada de la función interior.",
     "deriv_eval_terms": "Se calculan las derivadas de las componentes y se sustituyen en la fórmula correspondiente. Esta expresión intermedia muestra cada término antes de cancelar o reducir términos semejantes.",
     "deriv_product": "La derivada de un producto no es el producto de las derivadas. Se deriva un factor cada vez, dejando el otro sin cambiar, y se suman los dos términos obtenidos.",
