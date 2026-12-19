@@ -39,4 +39,14 @@ class VerifiedWalkthroughTest {
         checkWalkthrough("{x^2+2 abs({x})-1=0}")
         checkWalkthrough("{x^2-4 abs({x})+1=0}")
     }
+
+    @Test
+    fun determinantExpansion() {
+        checkWalkthrough("{det({mat({mat_row({x},{x+1},{x+2})},{mat_row({x+3},{x+4},{x+5})},{mat_row({x+6},{x+7},{x+8})})})=0}")
+    }
+
+    @Test
+    fun nestedSquareFactors() {
+        checkWalkthrough("{5 root({3},{6 root2({32})})-3 root({3},{9 root2({162})})-11 root({6},{18+2 root({3},{75 root2({50})})})}")
+    }
 }

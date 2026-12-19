@@ -40,7 +40,17 @@ fn surd_extract_step(current: &Expr) -> Result<Option<KernelOutcome>, Unsupporte
             step: expr_kernel_step("arith_simplify_radicals", extracted),
             answer: Some(Answer::Expr(after.clone())),
             guards: Vec::new(),
-            extra_steps: vec![(None, expr_kernel_step("arith_combine_like_radicals", after))],
+            extra_steps: vec![(
+                None,
+                expr_kernel_step(
+                    if has_nested_square(current) {
+                        "kernel_eval_exact_arith"
+                    } else {
+                        "arith_combine_like_radicals"
+                    },
+                    after,
+                ),
+            )],
         }));
     }
     Ok(Some(KernelOutcome {
@@ -97,6 +107,11 @@ fn expr_kernel_step(rule: &'static str, after: Expr) -> KernelStep {
     }
 }
 
+fn has_nested_square(expr: &Expr) -> bool {
+    matches!(expr, Expr::Func(FuncKind::Root, args) if args.iter().any(contains_radical))
+        || expr.any_child(has_nested_square)
+}
+
 fn extract_squares(expr: &Expr) -> Expr {
     match expr {
         Expr::Func(FuncKind::Sqrt, args) if args.len() == 1 => {
@@ -120,6 +135,10 @@ fn extract_squares(expr: &Expr) -> Expr {
         }
         Expr::Add(items) => Expr::add(items.iter().map(extract_squares).collect()),
         Expr::Mul(items) => Expr::mul(items.iter().map(extract_squares).collect()),
+        Expr::Func(FuncKind::Root, args) if args.len() == 2 => Expr::func(
+            FuncKind::Root,
+            vec![args[0].clone(), extract_squares(&args[1])],
+        ),
         _ => expr.clone(),
     }
 }
@@ -128,7 +147,7 @@ fn split_square_factor(n: i64) -> (i64, i64) {
     let mut rem = n;
     let mut out = 1i64;
     let mut d = 2i64;
-    while d * d <= rem {
+    while d <= 10_000 && d * d <= rem {
         while rem % (d * d) == 0 {
             rem /= d * d;
             out *= d;

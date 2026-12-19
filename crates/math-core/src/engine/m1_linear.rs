@@ -88,6 +88,14 @@ fn normalize_sides(current: &Expr, var: &SymbolId) -> Result<Option<KernelOutcom
         let Some((after, factor)) = expand_node(&current)? else {
             break;
         };
+        if let Some(previous) = steps.last_mut()
+            && previous.rule == Some("expand_linear_parens")
+            && previous.args == [factor.clone()]
+        {
+            previous.after = after.clone();
+            current = after;
+            continue;
+        }
         steps.push(step(
             "expand_linear_parens",
             after.clone(),
