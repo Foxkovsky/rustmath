@@ -46,6 +46,7 @@ pub(super) fn verify(
     (confidence, failures, BTreeMap::new())
 }
 fn valid_abs_cases(before: &Expr, items: &[CaseItem]) -> bool {
+    use super::super::chain_equiv::chain_equiv;
     use crate::ast::{FuncKind, RelOp};
     let Expr::Rel(RelOp::Eq, a, b) = before else {
         return false;
@@ -78,8 +79,9 @@ fn valid_abs_cases(before: &Expr, items: &[CaseItem]) -> bool {
                 } else {
                     Expr::mul(vec![Expr::int(-1), rhs.as_ref().clone()])
                 };
-                *guard == Expr::rel(sign, inner.clone(), Expr::int(0))
-                    && x.as_ref() == inner
+                matches!(guard, Expr::Rel(op, e, zero) if *op == sign && **zero == Expr::int(0)
+                    && chain_equiv(e,inner))
+                    && chain_equiv(x, inner)
                     && eval::eval_diff_is_zero(target, &expected)
             })
     })
