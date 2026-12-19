@@ -53,44 +53,7 @@ pub(super) fn refine(cards: &mut [StepCard], steps: &[Step], answer: Option<&Ans
                 if let Some(Answer::Eigen(result)) = answer
                     && i + 1 == steps.len()
                 {
-                    for pair in &result.pairs {
-                        let [vector] = pair.eigenvectors.as_slice() else {
-                            continue;
-                        };
-                        let [x, y] = vector.as_slice() else { continue };
-                        // A one-dimensional kernel is spanned by the normalized (1,m) or (0,1).
-                        let (dependent, slope, free) = if *x == Expr::int(1) {
-                            ("y", y, "x")
-                        } else if *x == Expr::int(0) && *y == Expr::int(1) {
-                            ("x", x, "y")
-                        } else {
-                            continue;
-                        };
-                        let Ok(rhs) = canon(&Expr::mul(vec![slope.clone(), Expr::sym(free)]))
-                        else {
-                            continue;
-                        };
-                        let shifted = Expr::add(vec![
-                            Expr::sym("A"),
-                            Expr::mul(vec![Expr::int(-1), pair.eigenvalue.clone(), Expr::sym("I")]),
-                        ]);
-                        // Scalar display sorting would move v to the left of the matrix.
-                        let kernel = DisplayNode::new(Node::Rel {
-                            op: RelOpDto::Eq,
-                            left: Box::new(product(&shifted, &Expr::sym("v"))),
-                            right: Box::new(expr_to_display(&Expr::int(0))),
-                        });
-                        card.title_spans.extend([
-                            TextSpan::text("; "),
-                            equation("λ", pair.eigenvalue.clone()),
-                            TextSpan::text(": "),
-                            TextSpan::math(kernel),
-                            TextSpan::text(" ⇒ "),
-                            equation(dependent, rhs),
-                            TextSpan::text(", "),
-                            equation(free, Expr::int(1)),
-                        ]);
-                    }
+                    eigenvectors(card, result);
                 }
             }
             _ => {}
@@ -101,63 +64,8 @@ pub(super) fn refine(cards: &mut [StepCard], steps: &[Step], answer: Option<&Ans
         if steps[i + 1].before != step.after {
             continue;
         }
-        let mut expansion = match (step.rule.as_str(), &step.before, &step.after) {
-            ("matrix_arith_expand", Expr::Mul(items), _) => {
-                let [Expr::Matrix(a), Expr::Matrix(b)] = items.as_slice() else {
-                    continue;
-                };
-                let Some(first) = b.first() else { continue };
-                if a.iter().any(|r| r.len() != b.len()) || b.iter().any(|r| r.len() != first.len())
-                {
-                    continue;
-                }
-                let rows = a
-                    .iter()
-                    .map(|row| {
-                        (0..first.len())
-                            .map(|j| {
-                                let terms =
-                                    row.iter().zip(b).map(|(x, r)| product(x, &r[j])).collect();
-                                DisplayNode::new(Node::Add { terms })
-                            })
-                            .collect()
-                    })
-                    .collect();
-                DisplayNode::new(Node::Matrix {
-                    delim: MatrixDelim::Bracket,
-                    augmented_col: None,
-                    rows,
-                })
-            }
-            ("vector_dot_expand", _, sum @ Expr::Add(_)) => {
-                let display = component_sum(sum);
-                if let (
-                    Some(StepDetail::Calculations(raw)),
-                    Some(StepDetailCard::Calculations { lines }),
-                ) = (&steps[i + 1].detail, &mut next.detail)
-                {
-                    for (line, source) in lines.iter_mut().zip(raw) {
-                        line.chain = source.chain.iter().map(component_sum).collect();
-                        if line.chain.first() != Some(&display) {
-                            line.chain.insert(0, display.clone());
-                        }
-                        line.chain.dedup();
-                    }
-                }
-                display
-            }
-            ("vector_cross_expand", _, Expr::Matrix(rows)) => {
-                let rows = rows
-                    .iter()
-                    .map(|r| r.iter().map(component_sum).collect())
-                    .collect();
-                DisplayNode::new(Node::Matrix {
-                    delim: MatrixDelim::Bracket,
-                    augmented_col: None,
-                    rows,
-                })
-            }
-            _ => continue,
+        let Some(mut expansion) = expanded_display(step, &steps[i + 1], next) else {
+            continue;
         };
         next.before_display = Some(expansion.clone());
         expansion.diff = card.after_display.as_ref().and_then(|d| d.diff);
@@ -271,4 +179,103 @@ fn inverse_operations(step: &Step) -> Option<Vec<TextSpan>> {
         }
     }
     (!ops.is_empty()).then_some(ops)
+}
+
+fn eigenvectors(card: &mut StepCard, result: &math_core::EigenResult) {
+    for pair in &result.pairs {
+        let [vector] = pair.eigenvectors.as_slice() else {
+            continue;
+        };
+        let [x, y] = vector.as_slice() else { continue };
+        // A one-dimensional kernel is spanned by the normalized (1,m) or (0,1).
+        let (dependent, slope, free) = if *x == Expr::int(1) {
+            ("y", y, "x")
+        } else if *x == Expr::int(0) && *y == Expr::int(1) {
+            ("x", x, "y")
+        } else {
+            continue;
+        };
+        let Ok(rhs) = canon(&Expr::mul(vec![slope.clone(), Expr::sym(free)])) else {
+            continue;
+        };
+        let shifted = Expr::add(vec![
+            Expr::sym("A"),
+            Expr::mul(vec![Expr::int(-1), pair.eigenvalue.clone(), Expr::sym("I")]),
+        ]);
+        // Scalar display sorting would move v to the left of the matrix.
+        let kernel = DisplayNode::new(Node::Rel {
+            op: RelOpDto::Eq,
+            left: Box::new(product(&shifted, &Expr::sym("v"))),
+            right: Box::new(expr_to_display(&Expr::int(0))),
+        });
+        card.title_spans.extend([
+            TextSpan::text("; "),
+            equation("λ", pair.eigenvalue.clone()),
+            TextSpan::text(": "),
+            TextSpan::math(kernel),
+            TextSpan::text(" ⇒ "),
+            equation(dependent, rhs),
+            TextSpan::text(", "),
+            equation(free, Expr::int(1)),
+        ]);
+    }
+}
+
+fn expanded_display(step: &Step, following: &Step, next: &mut StepCard) -> Option<DisplayNode> {
+    Some(match (step.rule.as_str(), &step.before, &step.after) {
+        ("matrix_arith_expand", Expr::Mul(items), _) => {
+            let [Expr::Matrix(a), Expr::Matrix(b)] = items.as_slice() else {
+                return None;
+            };
+            let first = b.first()?;
+            if a.iter().any(|r| r.len() != b.len()) || b.iter().any(|r| r.len() != first.len()) {
+                return None;
+            }
+            let rows = a
+                .iter()
+                .map(|row| {
+                    (0..first.len())
+                        .map(|j| {
+                            let terms = row.iter().zip(b).map(|(x, r)| product(x, &r[j])).collect();
+                            DisplayNode::new(Node::Add { terms })
+                        })
+                        .collect()
+                })
+                .collect();
+            DisplayNode::new(Node::Matrix {
+                delim: MatrixDelim::Bracket,
+                augmented_col: None,
+                rows,
+            })
+        }
+        ("vector_dot_expand", _, sum @ Expr::Add(_)) => {
+            let display = component_sum(sum);
+            if let (
+                Some(StepDetail::Calculations(raw)),
+                Some(StepDetailCard::Calculations { lines }),
+            ) = (&following.detail, &mut next.detail)
+            {
+                for (line, source) in lines.iter_mut().zip(raw) {
+                    line.chain = source.chain.iter().map(component_sum).collect();
+                    if line.chain.first() != Some(&display) {
+                        line.chain.insert(0, display.clone());
+                    }
+                    line.chain.dedup();
+                }
+            }
+            display
+        }
+        ("vector_cross_expand", _, Expr::Matrix(rows)) => {
+            let rows = rows
+                .iter()
+                .map(|r| r.iter().map(component_sum).collect())
+                .collect();
+            DisplayNode::new(Node::Matrix {
+                delim: MatrixDelim::Bracket,
+                augmented_col: None,
+                rows,
+            })
+        }
+        _ => return None,
+    })
 }

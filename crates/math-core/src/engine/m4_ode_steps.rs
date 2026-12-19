@@ -49,21 +49,7 @@ pub(super) fn first_trace(
     let body = match class {
         FirstClass::Separable => {
             m4_ode_first_steps::separable_steps(problem, &slope, deriv, solution, &mut steps)?;
-            // Restrict the signed constant and zero check to y' = a y with a nonzero constant.
-            let dependent = Expr::Symbol(y.clone());
-            if problem.conditions.is_empty()
-                && ode::rat(&a).is_some_and(|r| !r.is_zero())
-                && let Some(lift) = steps.last_mut()
-                && lift.rule == Some(RULE_SOLVE_EXPLICIT)
-                && let Some((rate, rest)) = ode::split_linear(&slope, &dependent)
-                && ode::is_zero(&rest)
-                && ode::rat(&rate).is_some_and(|r| !r.is_zero())
-            {
-                let constant = Expr::Symbol(super::ode_ivp::constant());
-                let exponent = canon(&Expr::mul(vec![rate, constant]))?;
-                lift.rule = Some("ode_sep_exponential_family");
-                lift.args = vec![exponent, dependent];
-            }
+            explain_constant(problem, &a, &slope, &mut steps)?;
             return finish(problem, solution, steps, rule, vec![slope]);
         }
         FirstClass::Linear => {
@@ -95,6 +81,30 @@ pub(super) fn first_trace(
     };
     steps.push(integrate_step(problem, body.0, body.1));
     finish(problem, solution, steps, rule, vec![slope])
+}
+
+fn explain_constant(
+    problem: &OdeProblem,
+    a: &Expr,
+    slope: &Expr,
+    steps: &mut [KernelStep],
+) -> Result<(), Unsupported> {
+    // Restrict the signed constant and zero check to y' = a y with a nonzero constant.
+    let dependent = Expr::Symbol(problem.dependent.clone());
+    if problem.conditions.is_empty()
+        && ode::rat(a).is_some_and(|r| !r.is_zero())
+        && let Some(lift) = steps.last_mut()
+        && lift.rule == Some(RULE_SOLVE_EXPLICIT)
+        && let Some((rate, rest)) = ode::split_linear(slope, &dependent)
+        && ode::is_zero(&rest)
+        && ode::rat(&rate).is_some_and(|r| !r.is_zero())
+    {
+        let constant = Expr::Symbol(super::ode_ivp::constant());
+        let exponent = canon(&Expr::mul(vec![rate, constant]))?;
+        lift.rule = Some("ode_sep_exponential_family");
+        lift.args = vec![exponent, dependent];
+    }
+    Ok(())
 }
 
 fn separated_trace(

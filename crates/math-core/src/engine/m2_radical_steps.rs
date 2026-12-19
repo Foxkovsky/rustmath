@@ -112,6 +112,16 @@ fn two_sqrt_targets(
             ),
         ]);
     }
+    finish_squaring(targets, second, square, inside, after)
+}
+
+fn finish_squaring(
+    mut targets: Vec<(&'static str, Expr, Obligation)>,
+    second: &Expr,
+    square: Expr,
+    inside: Expr,
+    after: &Expr,
+) -> Vec<(&'static str, Expr, Obligation)> {
     let Ok(right) = canon_expand(&Expr::mul(vec![Expr::int(4), second.clone(), square])) else {
         return Vec::new();
     };

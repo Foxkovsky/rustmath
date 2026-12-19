@@ -352,6 +352,31 @@ impl Context<'_> {
             .cloned()
     }
 
+    fn caption(
+        &self,
+        index: usize,
+        step: &Step,
+        explain_key: &str,
+        args: &[Expr],
+        geometric: bool,
+    ) -> Result<(String, Vec<TextSpan>, Option<TheoryCard>), StepsError> {
+        let rule_id = step.rule.as_str();
+        let why = if geometric {
+            self.catalog
+                .theory_card_for("series_geometric_params", explain_key)
+                .cloned()
+        } else {
+            self.step_theory(index, step, explain_key)
+        };
+        let title = match (rule_id, why.as_ref().map(|c| c.rule_id.as_str())) {
+            ("matrix_arith_expand", Some("matrix_row_column")) => "matrix_row_column",
+            ("comb_choose_perm_eval", Some("ordered_selection")) => "ordered_selection",
+            _ => explain_key,
+        };
+        let (text, title_spans) = self.text_and_title(title, args)?;
+        Ok((text, title_spans, why))
+    }
+
     fn step(
         &self,
         index: usize,
@@ -362,33 +387,14 @@ impl Context<'_> {
     ) -> Result<StepCard, StepsError> {
         let rule_id = step.rule.as_str();
         let rule = self.registry.get(rule_id);
-        let explain_key = rule.map_or_else(
-            || rule_id.to_owned(),
-            |rule| rule.spec().explain_key.clone(),
-        );
+        let explain_key = rule
+            .map_or(rule_id, |r| r.spec().explain_key.as_str())
+            .to_owned();
         let args = rule.map_or_else(|| step.args.clone(), |rule| ordered_args(rule, step));
         let input = self.steps.first().map(|step| &step.before);
         let extra = crate::render_arithmetic::calculations(input, step, final_answer, self.locale);
         let geometric = rule_id == "series_convergence_test" && extra.is_some();
-        let why = if geometric {
-            self.catalog
-                .theory_card_for("series_geometric_params", &explain_key)
-                .cloned()
-        } else {
-            self.step_theory(index, step, &explain_key)
-        };
-        let title = match (rule_id, input) {
-            ("matrix_arith_expand", _)
-                if why
-                    .as_ref()
-                    .is_some_and(|c| c.rule_id == "matrix_row_column") =>
-            {
-                "matrix_row_column"
-            }
-            ("comb_choose_perm_eval", Some(Expr::Func(FuncKind::Perm, _))) => "ordered_selection",
-            _ => &explain_key,
-        };
-        let (text, title_spans) = self.text_and_title(title, &args)?;
+        let (text, title_spans, why) = self.caption(index, step, &explain_key, &args, geometric)?;
         if let Some(card) = &why {
             theory_cards
                 .entry(card.rule_id.clone())

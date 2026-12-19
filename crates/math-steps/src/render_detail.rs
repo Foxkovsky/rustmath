@@ -296,28 +296,14 @@ pub(crate) fn render_alternative(
             .iter()
             .map(|branch| branch.steps.len())
             .sum::<usize>();
+    let answer = &alternative.answer;
+    let confidence = alternative.confidence;
+    let method = alternative.method.as_str();
     Ok(AlternativeCard {
         method_id: alternative.method,
-        method_label: method_label(
-            alternative.method.as_str(),
-            &alternative.steps,
-            catalog,
-            locale,
-        )?,
-        answer: render_answer_text(
-            &alternative.answer,
-            catalog,
-            locale,
-            alternative.confidence,
-            false,
-        ),
-        answer_spans: render_answer_spans(
-            &alternative.answer,
-            catalog,
-            locale,
-            alternative.confidence,
-            false,
-        ),
+        method_label: method_label(method, &alternative.steps, catalog, locale)?,
+        answer: render_answer_text(answer, catalog, locale, confidence, false),
+        answer_spans: render_answer_spans(answer, catalog, locale, confidence, false),
         steps,
         domain: render_domain(&alternative.domain, locale),
         domain_spans: render_domain_spans(&alternative.domain, locale),

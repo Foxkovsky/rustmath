@@ -86,8 +86,8 @@ step 1 [Transform]: Solve the system with the inverse matrix | system(15x + 7y =
       text: Write the system as an augmented matrix
     step 1 [Transform]: Apply an elementary row operation | mat({mat_row({15},{7},{1},{0})},{mat_row({15},{-3},{0},{1})}) -> mat({mat_row({1},{0},{1/50},{7/150})},{mat_row({0},{1},{1/10},{-1/10})})
       text: Apply an elementary row operation
-    step 2 [Conclusion]: Invert the matrix | mat({mat_row({1},{0},{1/50},{7/150})},{mat_row({0},{1},{1/10},{-1/10})}) -> mat({mat_row({1/50},{7/150})},{mat_row({1/10},{-1/10})})
-      text: Invert the matrix
+    step 2 [Conclusion]: Read the inverse from the right block | mat({mat_row({1},{0},{1/50},{7/150})},{mat_row({0},{1},{1/10},{-1/10})}) -> mat({mat_row({1/50},{7/150})},{mat_row({1/10},{-1/10})})
+      text: Read the inverse from the right block
       summary: [1/50 7/150; 1/10 Neg(1/10)]
 step 2 [Conclusion]: Verify the answer | system(x = 5/3, y = -2) -> system(x = 5/3, y = -2)
   text: Verify the answer

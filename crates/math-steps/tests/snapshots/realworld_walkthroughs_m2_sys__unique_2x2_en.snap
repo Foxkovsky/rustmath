@@ -76,8 +76,8 @@ step 0 [Transform]: Solve the system with the inverse matrix | system(3x - y = 7
       text: Write the system as an augmented matrix
     step 1 [Transform]: Apply an elementary row operation | mat({mat_row({3},{-1},{1},{0})},{mat_row({2},{3},{0},{1})}) -> mat({mat_row({1},{0},{3/11},{1/11})},{mat_row({0},{1},{-2/11},{3/11})})
       text: Apply an elementary row operation
-    step 2 [Conclusion]: Invert the matrix | mat({mat_row({1},{0},{3/11},{1/11})},{mat_row({0},{1},{-2/11},{3/11})}) -> mat({mat_row({3/11},{1/11})},{mat_row({-2/11},{3/11})})
-      text: Invert the matrix
+    step 2 [Conclusion]: Read the inverse from the right block | mat({mat_row({1},{0},{3/11},{1/11})},{mat_row({0},{1},{-2/11},{3/11})}) -> mat({mat_row({3/11},{1/11})},{mat_row({-2/11},{3/11})})
+      text: Read the inverse from the right block
       summary: [3/11 1/11; Neg(2/11) 3/11]
 step 1 [Conclusion]: Verify the answer | system(x = 2, y = -1) -> system(x = 2, y = -1)
   text: Verify the answer

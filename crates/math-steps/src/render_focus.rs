@@ -123,35 +123,7 @@ fn focus_calculus(card: &mut StepCard, step: &Step) {
             ],
         );
     }
-    if card.rule_id == "integrate_improper"
-        && let Expr::EvalBar {
-            body,
-            var: Some(var),
-            lower,
-            upper,
-        } = &step.before
-        && upper.is_pos_infinity()
-        && matches!(lower.as_ref(), Expr::Int(n) if n.is_positive())
-        && let Expr::Mul(factors) = body.as_ref()
-        && let [c @ (Expr::Int(_) | Expr::Rat(_)), Expr::Pow(x, n)] = factors.as_slice()
-        && **x == Expr::Symbol(var.clone())
-        && matches!(n.as_ref(), Expr::Int(v) if v.is_negative())
-    {
-        let at = |v| Expr::mul(vec![c.clone(), Expr::pow(v, *n.clone())]);
-        let difference = Expr::add(vec![
-            at(Expr::sym("t")),
-            Expr::mul(vec![Expr::int(-1), at(*lower.clone())]),
-        ]);
-        if let Ok(value) = canon(&difference) {
-            let limit = Expr::limit(
-                value,
-                Some(SymbolId::new("t")),
-                *upper.clone(),
-                LimitDir::Both,
-            );
-            card.summary_spans = vec![math(Expr::rel(RelOp::Eq, limit, step.after.clone()))];
-        }
-    }
+    focus_improper(card, step);
     if let Obligation::OdeStep {
         dependent,
         independent,
@@ -237,15 +209,10 @@ fn phase_caption(card: &StepCard, step: &Step) -> Option<Label> {
         ("matrix_arith_eval", _) if matches!(step.before, Expr::Matrix(_)) && !unchanged => {
             Some(Label::EVALUATE)
         }
-        ("kernel_apply_injective", _) => {
-            if let Expr::Rel(RelOp::Eq, left, right) = &step.before
-                && let (Expr::Pow(a, _), Expr::Pow(b, _)) = (&**left, &**right)
-                && a == b
-            {
-                return Some(Label::EQUATE_EXPONENTS);
-            }
-            Some(Label::INJECTIVITY)
+        ("kernel_apply_injective", _) if matches!(&step.before, Expr::Rel(RelOp::Eq, left, right) if matches!((&**left, &**right), (Expr::Pow(a, _), Expr::Pow(b, _)) if a == b)) => {
+            Some(Label::EQUATE_EXPONENTS)
         }
+        ("kernel_apply_injective", _) => Some(Label::INJECTIVITY),
         ("poly_higher_factor_roots", _) if step.obligation == Obligation::EqAddSub => {
             Some(Label::FACTOR)
         }
@@ -456,5 +423,38 @@ fn rectangular_terms(expr: &Expr) -> Option<(Option<&Expr>, &Expr)> {
         },
         e if imaginary(e) => Some((None, e)),
         _ => None,
+    }
+}
+
+fn focus_improper(card: &mut StepCard, step: &Step) {
+    let math = |expr: Expr| TextSpan::math(expr_to_display(&expr));
+    if card.rule_id == "integrate_improper"
+        && let Expr::EvalBar {
+            body,
+            var: Some(var),
+            lower,
+            upper,
+        } = &step.before
+        && upper.is_pos_infinity()
+        && matches!(lower.as_ref(), Expr::Int(n) if n.is_positive())
+        && let Expr::Mul(factors) = body.as_ref()
+        && let [c @ (Expr::Int(_) | Expr::Rat(_)), Expr::Pow(x, n)] = factors.as_slice()
+        && **x == Expr::Symbol(var.clone())
+        && matches!(n.as_ref(), Expr::Int(v) if v.is_negative())
+    {
+        let at = |v| Expr::mul(vec![c.clone(), Expr::pow(v, *n.clone())]);
+        let difference = Expr::add(vec![
+            at(Expr::sym("t")),
+            Expr::mul(vec![Expr::int(-1), at(*lower.clone())]),
+        ]);
+        if let Ok(value) = canon(&difference) {
+            let limit = Expr::limit(
+                value,
+                Some(SymbolId::new("t")),
+                *upper.clone(),
+                LimitDir::Both,
+            );
+            card.summary_spans = vec![math(Expr::rel(RelOp::Eq, limit, step.after.clone()))];
+        }
     }
 }
