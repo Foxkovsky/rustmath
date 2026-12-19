@@ -40,6 +40,12 @@ pub(super) fn convergence_test(
     let Some(series) = series else {
         return Err(VerifyFailure::SeriesMismatch);
     };
+    if contains_i(&parts.body) {
+        return modulus(ctx, &parts, step, series)
+            .filter(|v| *v)
+            .map(|_| Confidence::Proved)
+            .ok_or(VerifyFailure::SeriesMismatch);
+    }
     if let Some(check) = super::series_analytic::verify(ctx, &parts, step, series) {
         return check;
     }
@@ -74,6 +80,68 @@ pub(super) fn convergence_test(
     }
     verify_sum(&parts, series.sum.as_ref())?;
     Ok(confidence)
+}
+fn contains_i(e: &Expr) -> bool {
+    *e == Expr::Const(crate::ast::MathConst::I) || e.any_child(contains_i)
+}
+fn modulus(
+    ctx: &super::VerificationContext<'_>,
+    p: &SumParts,
+    step: &Step,
+    s: &SeriesConvergence,
+) -> Option<bool> {
+    use super::complex_verify_core::split;
+    use crate::poly::unipoly::series::Modulus;
+    use SeriesTestKind as T;
+    if ctx.active_domain.base_set != crate::ast::BaseSet::Complex
+        || s.radius.is_some()
+        || s.interval.is_some()
+    {
+        return None;
+    }
+    let m = super::m4_support::int_value(&p.lower)?;
+    let form = Modulus::parse(&p.body, &p.var)?;
+    let one = split(&Expr::int(1))?;
+    let (test, ok, norm) = match &form {
+        Modulus::UnitPhase if m > 0 && s.sum.is_none() => (T::LimitComparison, true, Expr::int(1)),
+        Modulus::Geometric(r) | Modulus::Ratio(r) => {
+            let z = split(r)?;
+            let q =
+                z.re.checked_mul(&z.re)
+                    .ok()?
+                    .checked_add(&z.im.checked_mul(&z.im).ok()?)
+                    .ok()?;
+            let cmp = one.re.checked_sub(&q).ok()?.sign_real().ok()?;
+            if matches!(form, Modulus::Ratio(_)) {
+                if m < 1 || z.is_zero() || cmp.is_eq() || s.sum.is_some() {
+                    return None;
+                }
+                (T::RatioTest, cmp.is_gt(), q.to_expr())
+            } else {
+                if !(0..=128).contains(&m) || (m == 0 && z.is_zero()) {
+                    return None;
+                }
+                if cmp.is_gt() {
+                    if one.sub(&z)?.mul(&split(s.sum.as_ref()?)?)? != z.pow(m)? {
+                        return None;
+                    }
+                    (T::Geometric, true, q.to_expr())
+                } else {
+                    if s.sum.is_some() {
+                        return None;
+                    }
+                    (T::NthTermDivergence, false, q.to_expr())
+                }
+            }
+        }
+        _ => return None,
+    };
+    let (first, last) = form.rows(&p.var, norm, s.sum.as_ref());
+    Some(
+        s.test == test
+            && s.verdict == verdict_for(ok, true)
+            && super::series_analytic::rows(step, &first, &last),
+    )
 }
 
 fn geometric_verdict(parts: &SumParts) -> VerdictResult {

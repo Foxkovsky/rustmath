@@ -111,6 +111,8 @@ pub(crate) fn apply_named(
         _ => Err(Unsupported::OutOfScope("unknown_kernel")),
     }
 }
+#[path = "series_complex.rs"]
+mod modulus;
 fn apply_m4_named(
     name: &str,
     current: &Expr,
@@ -141,6 +143,13 @@ fn apply_m4_named(
         "comb_choose_perm_eval" => super::combinatorics::choose_perm_kernel(problem, current),
         "comb_binomial_expand" => expand_kernel(problem, current),
         "sum_finite_eval" => super::series::finite_kernel(problem, current),
+        "series_convergence_test" if super::complex::contains_complex(problem) => {
+            Ok(if allow_complex {
+                modulus::kernel(problem)
+            } else {
+                None
+            })
+        }
         "series_convergence_test" => super::series_conv::kernel(problem, current),
         "series_power_radius" => super::series_power::kernel(problem, current),
         _ => return None,

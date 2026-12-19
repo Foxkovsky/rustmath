@@ -2,6 +2,68 @@
 use super::{UniPoly as P, total_polynomial};
 use crate::ast::{Expr, FuncKind as F, MathConst, SymbolId};
 type Rows = Vec<(&'static str, Expr)>;
+pub(crate) enum Modulus {
+    Geometric(Expr),
+    Ratio(Expr),
+    UnitPhase,
+}
+impl Modulus {
+    pub(crate) fn parse(body: &Expr, var: &SymbolId) -> Option<Self> {
+        let n = Expr::Symbol(var.clone());
+        if let Expr::Pow(r, k) = body
+            && **k == n
+            && r.free_symbols().is_empty()
+        {
+            return Some(Self::Geometric(*r.clone()));
+        }
+        let (a, b) = fraction(body)?;
+        if let Expr::Pow(r, k) = a
+            && **k == n
+            && r.free_symbols().is_empty()
+            && let Expr::Mul(parts) = b
+            && let [v, Expr::Pow(d, t)] = parts.as_slice()
+            && *v == n
+            && **t == n
+            && literal(d)?.is_positive()
+        {
+            return Some(Self::Ratio(Expr::mul(vec![
+                *r.clone(),
+                Expr::pow(*d.clone(), Expr::int(-1)),
+            ])));
+        }
+        let angle = Expr::func(F::Sqrt, vec![n.clone()]);
+        let phase = Expr::add(vec![
+            Expr::func(F::Cos, vec![angle.clone()]),
+            Expr::mul(vec![
+                Expr::Const(MathConst::I),
+                Expr::func(F::Sin, vec![angle]),
+            ]),
+        ]);
+        (*a == phase && *b == Expr::pow(n, Expr::int(2))).then_some(Self::UnitPhase)
+    }
+    pub(crate) fn rows(&self, v: &SymbolId, norm: Expr, sum: Option<&Expr>) -> (Rows, Rows) {
+        let n = Expr::Symbol(v.clone());
+        match self {
+            Self::Geometric(r) => (
+                vec![("r", r.clone()), ("|r|²", norm.clone())],
+                sum.map_or_else(|| vec![("|r|²", norm)], |s| vec![("S", s.clone())]),
+            ),
+            Self::UnitPhase => (
+                vec![("|a_n|", Expr::pow(n, Expr::int(-2)))],
+                vec![("p", Expr::int(2))],
+            ),
+            Self::Ratio(_) => {
+                let l = Expr::func(F::Sqrt, vec![norm]);
+                let ratio = Expr::mul(vec![
+                    l.clone(),
+                    n.clone(),
+                    Expr::pow(Expr::add(vec![n, Expr::int(1)]), Expr::int(-1)),
+                ]);
+                (vec![("r_n", ratio)], vec![("L", l)])
+            }
+        }
+    }
+}
 use crate::num::Rat;
 
 pub(crate) enum Tail {

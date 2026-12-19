@@ -31,6 +31,34 @@ fn checked(
 }
 
 #[test]
+fn complex_modulus_and_geometric_start() {
+    for (m, body, v) in [
+        (0, r"(frac({1+\i},{2}))^n", V::ConvergesAbsolutely),
+        (2, r"(frac({1+\i},{2}))^n", V::ConvergesAbsolutely),
+        (
+            1,
+            r"frac({cos({root2({n})})+\i*sin({root2({n})})},{n^2})",
+            V::ConvergesAbsolutely,
+        ),
+        (1, r"frac({(2+\i)^n},{n*2^n})", V::Diverges),
+        (1, r"(\i)^n", V::Diverges),
+    ] {
+        let sum = checked(m, body, true, v).unwrap();
+        if m == 0 {
+            assert_eq!(
+                sum,
+                Some(math_core::Expr::add(vec![
+                    math_core::Expr::int(1),
+                    math_core::Expr::Const(math_core::MathConst::I)
+                ]))
+            );
+        }
+        let text = format!(r"{{sigma_def({{n}},{{{m}}},{{\infty}},{{{body}}})}}");
+        let e = to_expr_for_solve(&parse_protocol(&text).unwrap()).unwrap();
+        assert!(solve(&e, &Opts::new()).is_err());
+    }
+}
+#[test]
 fn growth_comparison_and_exact_tails() {
     for (m, body, v) in [
         (1, "3^(frac({1},{n}))", V::Diverges),

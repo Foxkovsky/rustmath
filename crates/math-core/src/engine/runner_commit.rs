@@ -173,8 +173,10 @@ impl State<'_> {
                 && (m1_quad::is_quadratic(self.method)
                     || is_matrix
                     || matches!(self.method, MethodId::ComplexArith | MethodId::ComplexPolar)
-                    || (self.method == MethodId::SystemGaussian
-                        && super::complex::contains_complex(&self.classification.problem))))
+                    || (matches!(
+                        self.method,
+                        MethodId::SystemGaussian | MethodId::SeriesConvergence
+                    ) && super::complex::contains_complex(&self.classification.problem))))
     }
 
     fn rejects_noop(&self, step: &Step) -> bool {
