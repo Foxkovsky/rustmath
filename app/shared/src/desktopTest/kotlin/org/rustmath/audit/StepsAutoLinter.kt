@@ -196,7 +196,9 @@ object StepsAutoLinter {
             else -> emptyList()
         }
         calcLines.forEachIndexed { cIdx, line ->
-            if (line.lhs == null && line.formula == null && line.chain.size <= 1) {
+            if (line.lhs == null && line.formula == null && line.chain.size <= 1 &&
+                !isStatement(line.chain.singleOrNull())
+            ) {
                 out.add(
                     LintFinding(
                         "LINT_BARE_CALC_LINE",
@@ -270,7 +272,13 @@ object StepsAutoLinter {
         out.add(LintFinding("LINT_DUPLICATE_WORDS", "P1", loc, "Repeated phrase '${hit.value}' in '$text'"))
     }
 
-    private fun checkSignArtifact(formula: String, loc: String, out: MutableList<LintFinding>) {
+    internal fun isStatement(value: DisplayNodeDto?): Boolean = when (val node = value?.node) {
+        is DisplayNodeKindDto.Rel -> true
+        is DisplayNodeKindDto.Stack -> node.rows.isNotEmpty() && node.rows.all(::isStatement)
+        else -> false
+    }
+
+    internal fun checkSignArtifact(formula: String, loc: String, out: MutableList<LintFinding>) {
         if (formula.isBlank()) return
         val hit = SIGN_ARTIFACT_REGEX.find(formula) ?: return
         out.add(LintFinding("LINT_SIGN_ARTIFACT", "P2", loc, "Typography artifact '${hit.value}' in '$formula'"))
@@ -404,6 +412,6 @@ object StepsAutoLinter {
         RegexOption.IGNORE_CASE,
     )
     private val EN_PROSE_LEAK_REGEX = Regex("""\b(?:Solve|Substitute|Factor|Divide both sides|Multiply both sides|Simplify|Collect like terms|Domain|No real solutions|Quadratic formula|Integrate|Differentiate|Evaluate|Verify)\b""")
-    private val SIGN_ARTIFACT_REGEX = Regex("""\+\s*-|-\s*-|\\cdot\s*-|\b1\s*\\cdot\s*[a-zA-Z]|\\e\b|\b0\s*\+\s*""")
+    private val SIGN_ARTIFACT_REGEX = Regex("""\+\s*-|-\s*-|\\cdot\s*-|\b1\s*\\cdot\s*[a-zA-Z]|\\e\b|(?<!\\cdot )\b0\s*\+\s*""")
     private val DUPLICATE_PHRASE_REGEX = Regex("""\b([a-zA-Zа-яА-ЯёЁ]{3,}(?:\s+[a-zA-Zа-яА-ЯёЁ]{2,}){0,3})\s+\1\b""", RegexOption.IGNORE_CASE)
 }

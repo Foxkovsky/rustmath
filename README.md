@@ -6,6 +6,20 @@ obligation**.
 
 See the [engineering principles](PHILOSOPHY.md), [roadmap](ROADMAP.md) and [v4.0.0 release checks](docs/ROADMAP-v4.md#v400-release-results).
 
+## Languages
+
+Android and Desktop use the same offline translations. The solver request
+accepts these `locale` tags: English (`en`), Русский (`ru`), Español (`es`),
+Français (`fr`), Deutsch (`de`), العربية (`ar`), 简体中文 (`zh-Hans`) and
+Português do Brasil (`pt-BR`). In Arabic, the interface runs right to left
+while formulas, the editor and the math keyboard stay left to right.
+
+To check all languages with the [offline scenario archive](docs/ROADMAP-v4.md#replaying-the-archived-banks),
+run `python app/scripts/check_bilingual.py --all-locales ARCHIVE ARCHIVE/frozen-684ff20/bank.jsonl`.
+Reports and screenshots go to `app/shared/build/multilingual/`. Use
+`python app/scripts/release_rubric.py --all-locales` to generate blank review
+records, then pass the completed JSONL file to the same command for validation.
+
 ## `v4.0.0` Release Highlights
 
 - The editor sends a structured expression to Rust and preserves it when returning from the solution.
