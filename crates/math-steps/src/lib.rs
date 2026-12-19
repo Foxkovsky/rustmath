@@ -11,6 +11,7 @@ mod card_detail;
 mod catalog;
 mod render;
 mod render_answer_text;
+mod render_arithmetic;
 mod render_detail;
 mod render_focus;
 mod render_labels;

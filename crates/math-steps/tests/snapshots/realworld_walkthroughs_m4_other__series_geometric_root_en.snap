@@ -1,0 +1,23 @@
+---
+source: crates/math-steps/tests/realworld_walkthroughs_m4_other.rs
+expression: rendered
+---
+problem: sum((1/2)^k, k, 0, inf)
+method: Test series convergence
+answer: Series result: converges absolutely; root test; sum 2
+domain: ℝ
+status: Symbolically proved
+step 0 [Conclusion]: Evaluate the limit at infinity | sum((1/2)^k, k, 0, inf) -> sum((1/2)^k, k, 0, inf)
+  text: Evaluate the limit at infinity
+  summary: sum_{k=0}^{inf}((1/2)^k)
+  subproof: lim_{k->inf}(1/2) | Evaluate the limit directly | 1/2
+    step 0 [Conclusion]: Evaluate the limit at infinity | lim(1/2, k->inf) -> 1/2
+      text: Evaluate the limit at infinity
+      summary: 1/2
+  calc: lim_{k->inf}(1/2) = 1/2
+step 1 [Conclusion]: Test the series for convergence | sum((1/2)^k, k, 0, inf) -> sum((1/2)^k, k, 0, inf)
+  text: Test the series for convergence
+  summary: converges absolutely; root test; sum 2
+  calc: lim_{k->inf}(root[k](|(1/2)^k|)) = 1/2
+  calc: Lt(1/2,1)
+  calc: 1/1+Neg(1/2) = 2

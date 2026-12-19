@@ -56,6 +56,16 @@ const CASES: &[Case] = &[
     ("binomial_expansion", "{(x+1)^3}", binomial),
     ("sum_finite_linear", "{sigma_def({i},{1},{5},{i})}", plain),
     (
+        "sum_finite_affine",
+        "{sigma_def({k},{1},{10},{2k-1})}",
+        plain,
+    ),
+    (
+        "series_geometric_root",
+        "{sigma_def({k},{0},{inf},{(frac({1},{2}))^k})}",
+        plain,
+    ),
+    (
         "sum_finite_squares",
         "{sigma_def({k},{1},{4},{k^2})}",
         plain,
@@ -87,6 +97,31 @@ fn snap(slug: &str, locale: Locale, card: &DidacticSolution) {
     assert_clean(&rendered);
     let code = if locale == Locale::En { "en" } else { "ru" };
     insta::assert_snapshot!(format!("{slug}_{code}"), rendered);
+}
+
+#[test]
+fn german_combinatorics_and_geometric_series_show_the_relevant_work() {
+    let choose = render_with("{choose({13},{5})}", &plain(), Locale::De);
+    let text = walkthrough(&choose);
+    assert!(text.contains("9*10*11*12*13/120"), "{text}");
+    assert!(text.contains("10*12 = 120"), "{text}");
+    let perm = render_with("{permutation({9},{4})}", &plain(), Locale::De);
+    assert!(
+        perm.steps
+            .last()
+            .unwrap()
+            .text
+            .contains("geordneten Auswahlen")
+    );
+    let series = render_with(
+        "{sigma_def({j},{1},{inf},{(frac({1},{3}))^j})}",
+        &plain(),
+        Locale::De,
+    );
+    assert_eq!(
+        series.steps.last().unwrap().why_id.as_deref(),
+        Some("series_geometric_params")
+    );
 }
 
 #[test]

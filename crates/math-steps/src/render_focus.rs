@@ -149,6 +149,25 @@ fn repeated_eigenvalue(step: &Step) -> bool {
     matches!(rows.as_slice(), [Expr::Rel(_, _, a), _, Expr::Rel(_, _, b), _] if a == b)
 }
 
+pub(super) fn is_pythagorean_pair(expr: &Expr) -> bool {
+    fn square(expr: &Expr) -> Option<(&FuncKind, &[Expr])> {
+        let Expr::Pow(base, exponent) = expr else {
+            return None;
+        };
+        let Expr::Func(kind, args) = base.as_ref() else {
+            return None;
+        };
+        (exponent.as_ref() == &Expr::int(2)).then_some((kind, args))
+    }
+    let Expr::Add(terms) = expr else { return false };
+    let [a, b] = terms.as_slice() else {
+        return false;
+    };
+    matches!((square(a), square(b)),
+        (Some((FuncKind::Sin, x)), Some((FuncKind::Cos, y))) |
+        (Some((FuncKind::Cos, x)), Some((FuncKind::Sin, y))) if x == y)
+}
+
 fn contains_root(expr: &Expr) -> bool {
     matches!(expr, Expr::Func(FuncKind::Root, _)) || expr.any_child(contains_root)
 }

@@ -1,0 +1,23 @@
+---
+source: crates/math-steps/tests/realworld_walkthroughs_m4_other.rs
+expression: rendered
+---
+problem: sum((1/2)^k, k, 0, inf)
+method: Исследуем сходимость ряда
+answer: Результат анализа ряда: сходится абсолютно; радикальный признак Коши; сумма 2
+domain: ℝ
+status: Символически доказано
+step 0 [Conclusion]: Вычислим предел на бесконечности | sum((1/2)^k, k, 0, inf) -> sum((1/2)^k, k, 0, inf)
+  text: Вычислим предел на бесконечности
+  summary: sum_{k=0}^{inf}((1/2)^k)
+  subproof: lim_{k->inf}(1/2) | Вычислим предел напрямую | 1/2
+    step 0 [Conclusion]: Вычислим предел на бесконечности | lim(1/2, k->inf) -> 1/2
+      text: Вычислим предел на бесконечности
+      summary: 1/2
+  calc: lim_{k->inf}(1/2) = 1/2
+step 1 [Conclusion]: Исследуем ряд на сходимость | sum((1/2)^k, k, 0, inf) -> sum((1/2)^k, k, 0, inf)
+  text: Исследуем ряд на сходимость
+  summary: сходится абсолютно; радикальный признак Коши; сумма 2
+  calc: lim_{k->inf}(root[k](|(1/2)^k|)) = 1/2
+  calc: Lt(1/2,1)
+  calc: 1/1+Neg(1/2) = 2

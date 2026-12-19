@@ -13,6 +13,7 @@ step 0 [Conclusion]: Substitute into the factorial formula | choose(5,2) -> fact
 step 1 [Conclusion]: Cancel the common factorial factors | factorial(5)/(factorial(2)*factorial(3)) -> 2*5
   text: Cancel the common factorial factors
   summary: 2*5
+  calc: 4*5/2 = 2*5
 step 2 [Conclusion]: Evaluate the binomial coefficient or permutation | 2*5 -> 10
   text: Evaluate the binomial coefficient or permutation
   summary: 10
