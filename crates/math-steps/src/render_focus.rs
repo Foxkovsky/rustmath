@@ -19,20 +19,7 @@ pub(crate) fn refine(cards: &mut [StepCard], steps: &[Step], locale: Locale) {
             card.text = caption.get(locale).to_owned();
             card.title_spans = vec![TextSpan::text(&card.text)];
         }
-        if card.rule_id == "deriv_higher_order"
-            && let Expr::Deriv {
-                order: total,
-                var: Some(var),
-                ..
-            } = &steps[0].before
-            && let Expr::Deriv { order, .. } = &step.before
-            && (1..=*total).contains(order)
-        {
-            let derivative = Expr::func_call(
-                SymbolId::new("f"),
-                total - order + 1,
-                vec![Expr::Symbol(var.clone())],
-            );
+        if let Some(derivative) = crate::render_caption::derivative(steps, step) {
             card.text = derivative.to_string();
             card.title_spans = vec![TextSpan::math(expr_to_display(&derivative))];
         }

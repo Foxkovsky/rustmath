@@ -1,6 +1,30 @@
 //! Select a caption and a matching theory card for each use of a shared rule.
 
-use math_core::{Expr, FuncKind, Step, StepDetail};
+use math_core::{Expr, FuncKind, Step, StepDetail, SymbolId};
+
+pub(super) fn derivative(steps: &[Step], step: &Step) -> Option<Expr> {
+    if step.rule.as_str() != "deriv_higher_order" {
+        return None;
+    }
+    let Expr::Deriv {
+        order: total,
+        var: Some(var),
+        ..
+    } = &steps.first()?.before
+    else {
+        return None;
+    };
+    let Expr::Deriv { order, .. } = &step.before else {
+        return None;
+    };
+    (1..=*total).contains(order).then(|| {
+        Expr::func_call(
+            SymbolId::new("f"),
+            total - order + 1,
+            vec![Expr::Symbol(var.clone())],
+        )
+    })
+}
 
 pub(super) fn keys<'a>(
     steps: &'a [Step],
