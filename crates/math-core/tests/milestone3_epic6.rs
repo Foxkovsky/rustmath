@@ -19,6 +19,45 @@ fn result(s: &str, o: &Opts) -> Expr {
     }
 }
 #[test]
+fn radical_limits() {
+    for (s, target) in [
+        (
+            r"{lim({x},{\infty},{frac({3x+1},{5x+root({3},{x})})})}",
+            r"{frac({3},{5})}",
+        ),
+        (
+            r"{lim_right({x},{1},{frac({root2({x+root2({x-1})})-1},{root2({x^2-1})})})}",
+            r"{frac({1},{2*root2({2})})}",
+        ),
+        (r"{lim({x},{0},{frac({root({1},{x+1})-1},{x})})}", "{1}"),
+        (
+            r"{lim({x},{1},{frac({root({3},{x})-1},{root({2},{x})-1})})}",
+            r"{frac({2},{3})}",
+        ),
+    ] {
+        assert_eq!(
+            math_core::canon::canon(&result(s, &Opts::new())).unwrap(),
+            math_core::canon::canon(&expr(target)).unwrap()
+        );
+    }
+    for s in [
+        r"{lim({x},{0},{frac({root({n},{x+1})-1},{x})})}",
+        r"{lim({x},{1},{frac({root({n},{x})-1},{root({m},{x})-1})})}",
+    ] {
+        assert!(matches!(
+            solve(&expr(s), &Opts::new()),
+            Err(math_core::Unsupported::NeedsAssumption { .. })
+        ));
+    }
+    assert!(
+        solve(
+            &expr(r"{lim({x},{1},{frac({root2({x+root2({x-1})})-1},{root2({x^2-1})})})}"),
+            &Opts::new()
+        )
+        .is_err()
+    );
+}
+#[test]
 fn complex_sequences() {
     let c = Opts::new().with_allow_complex(true);
     for (s, target) in [

@@ -91,6 +91,9 @@ fn limit(ctx: &Ctx<'_>, step: &Step) -> Option<Confidence> {
     if ctx.active_domain.base_set == crate::ast::BaseSet::Complex {
         return sequence::check(ctx, step, &parts);
     }
+    if let Some(valid) = mixed::check(&parts, step) {
+        return valid.then_some(Confidence::Proved);
+    }
     let claimed = match ctx.answer {
         Some(Answer::Diverges { kind }) => Answer::Diverges { kind: *kind },
         _ => Answer::Expr(step.after.clone()),
@@ -115,6 +118,8 @@ fn limit(ctx: &Ctx<'_>, step: &Step) -> Option<Confidence> {
     numeric::check_limit_numeric(&parts.body, &parts.var, &parts.point, parts.dir, &claimed)
         .then_some(Confidence::Numeric)
 }
+#[path = "limit_mixed.rs"]
+mod mixed;
 #[path = "limit_sequence.rs"]
 mod sequence;
 
