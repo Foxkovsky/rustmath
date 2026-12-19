@@ -5,12 +5,14 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.rustmath.bridge.SolverClient
+import org.rustmath.editor.engine.EditorCommand
 import org.rustmath.editor.io.ProtocolSerializer
 import org.rustmath.editor.model.MathNode
 import org.rustmath.model.LocaleDto
 import org.rustmath.model.ParseResponse
 import org.rustmath.model.SolveRequest
 import org.rustmath.model.SolveResponse
+import org.rustmath.model.SolverJson
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -18,6 +20,45 @@ import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AppPersistenceTest {
+    @Test
+    fun allSolverLocalesSurviveStateRoundTrip() {
+        val tags = listOf("en", "ru", "es", "fr", "de", "ar", "zh-Hans", "pt-BR")
+        val codec = SolverJson.codec
+        assertEquals(tags, LocaleDto.entries.map { it.tag })
+        assertEquals(tags.map { "\"$it\"" }, LocaleDto.entries.map { codec.encodeToString(LocaleDto.serializer(), it) })
+        for (locale in LocaleDto.entries) {
+            val saved = AppStateCodec.encode(PersistedAppState(locale = locale))
+            assertEquals(locale, (AppStateCodec.decode(saved) as AppStateDecodeResult.Ok).state.locale)
+        }
+        val raw = """{"schemaVersion":7,"locale":"ZH_hans","useDynamicColor":true}"""
+        val restored = (AppStateCodec.decode(raw) as AppStateDecodeResult.Ok).state
+        assertEquals(LocaleDto.ZH, restored.locale)
+        assertTrue(restored.useDynamicColor)
+    }
+
+    @Test
+    fun systemLanguageFollowsDeviceUntilExplicitlyOverridden() = runTest {
+        assertEquals(LocaleDto.PT, LocaleDto.fromTag("PT_pt"))
+        assertEquals(LocaleDto.ZH, LocaleDto.fromTag("zh-Hans-CN"))
+        assertEquals(LocaleDto.EN, LocaleDto.fromTag("it-IT"))
+        val storage = MemoryStorage()
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        fun start(tag: String) = RustMathController(this, DummySolver(), dispatcher, storage, LocaleDto.fromTag(tag))
+        val first = start("es-MX")
+        assertEquals(LocaleDto.ES, first.locale)
+        first.dispatch(EditorCommand.PasteText("("))
+        assertEquals("Comprueba los paréntesis de apertura y cierre.", first.enterErrorStatus)
+        first.updateLocale(LocaleDto.PT)
+        assertEquals(null, first.enterErrorStatus)
+        advanceUntilIdle()
+        val second = start("fr-CA")
+        assertEquals(LocaleDto.PT, second.locale)
+        second.updateLocale(null)
+        assertEquals(LocaleDto.FR, second.locale)
+        advanceUntilIdle()
+        assertEquals(LocaleDto.AR, start("ar-EG").locale)
+    }
+
     private class MemoryStorage : StateStorage {
         val data = mutableMapOf<String, String>()
         override fun readText(key: String): String? = data[key]

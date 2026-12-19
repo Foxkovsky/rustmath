@@ -1,5 +1,7 @@
 package org.rustmath.editor.io
 
+import org.rustmath.ui.i18n.EditorText
+
 /** Resolve paired delimiters before the ordinary absolute-value and operator scans. */
 internal object LatexBoundaries {
     private val point = Regex(
@@ -52,15 +54,13 @@ internal object LatexBoundaries {
         return s
     }
 
-    fun pasteHint(input: String, ru: Boolean): String? = when {
-        input.length > 65_536 -> if (ru) "Слишком длинная формула." else "Formula is too long."
-        unbalanced(input) -> if (ru) "Проверьте парные скобки ( и )." else "Match the opening and closing parentheses."
-        ambiguous(input) -> if (ru) "iz₁ — одно имя или произведение? Для мнимой единицы напишите \\i z_1."
-            else "Is iz₁ one name or a product? Use \\i z_1 for the imaginary unit."
-        ambiguousDivision(input) -> if (ru) "Уточните знаменатель: 1/(2x) или (1/2)*x."
-            else "Group the denominator: 1/(2x) or (1/2)*x."
+    fun pasteHint(input: String): EditorText? = when {
+        input.length > 65_536 -> EditorText.TOO_LONG
+        unbalanced(input) -> EditorText.PARENTHESES
+        ambiguous(input) -> EditorText.IMAGINARY
+        ambiguousDivision(input) -> EditorText.DENOMINATOR
         input.count { it == '|' } % 2 != 0 && !input.contains(Regex("""\|\s*_\s*\{""")) ->
-            if (ru) "Закройте модуль: |x|." else "Close the absolute value: |x|."
+            EditorText.CLOSE_ABS
         else -> null
     }
 

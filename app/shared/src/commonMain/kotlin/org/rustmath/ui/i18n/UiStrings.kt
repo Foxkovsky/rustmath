@@ -110,6 +110,12 @@ data class UiStrings(
 )
 
 fun uiStringsFor(locale: LocaleDto): UiStrings = when (locale) {
+    LocaleDto.ES -> esStrings
+    LocaleDto.FR -> frStrings
+    LocaleDto.DE -> deStrings
+    LocaleDto.AR -> arStrings
+    LocaleDto.ZH -> zhStrings
+    LocaleDto.PT -> ptStrings
     LocaleDto.RU -> UiStrings(
         appName = "RustMath",
         problemPlaceholder = "Введите выражение или уравнение",

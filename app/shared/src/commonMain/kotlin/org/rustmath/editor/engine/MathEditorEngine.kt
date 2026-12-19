@@ -281,7 +281,7 @@ object MathEditorEngine {
     }
 
     private fun pasteText(state: EditorState, text: String): EditorState {
-        if (LatexBoundaries.pasteHint(text, ru = false) != null) return state
+        if (LatexBoundaries.pasteHint(text) != null) return state
         val parsed = TextToAstParser.parse(text)
         if (parsed.isEmpty) return state
         return insertNodesAtSelection(state, parsed.children)

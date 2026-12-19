@@ -43,6 +43,7 @@ import org.rustmath.editor.model.SlotPath
 import org.rustmath.editor.model.TokenKind
 import org.rustmath.editor.model.TreeOps
 import org.rustmath.model.LocaleDto
+import org.rustmath.ui.i18n.uiStringsFor
 
 /**
  * Recursive 2D mathematical formula renderer with TeX-style [MathAxis] alignment,
@@ -59,9 +60,9 @@ fun MathFormulaView(
     highlightEmptySlots: Boolean = false,
     caretMap: CaretMap = remember { CaretMap() },
     locale: LocaleDto = LocalFormulaLocale.current,
-    editorContentDescription: String = "Math formula editor",
-    addRowLabel: String = "Add row",
-    addColumnLabel: String = "Add column",
+    editorContentDescription: String = uiStringsFor(locale).formulaEditorLabel,
+    addRowLabel: String = uiStringsFor(locale).addRowLabel,
+    addColumnLabel: String = uiStringsFor(locale).addColumnLabel,
     onTapSlot: ((SlotPath, Int) -> Unit)? = null,
     onDoubleTapSlot: ((SlotPath, Int) -> Unit)? = null,
     onLongPressNode: ((SlotPath, Int) -> Unit)? = null,

@@ -20,6 +20,7 @@ import org.rustmath.model.EndpointDto
 import org.rustmath.model.LimitDirDto
 import org.rustmath.model.LocaleDto
 import org.rustmath.model.StackDelimDto
+import org.rustmath.ui.i18n.EditorText
 
 /** Builtin names are localized only for order-zero calls, so `y'(0)` keeps its prime. */
 internal fun displayFuncLabel(name: String, order: Int, locale: LocaleDto): FuncHeadDisplay =
@@ -213,10 +214,10 @@ internal fun DisplayMatrixView(kind: DisplayNodeKindDto.Matrix, style: DisplaySt
 
 @Composable
 internal fun DisplayStackView(kind: DisplayNodeKindDto.Stack, style: DisplayStyle) {
-    if (kind.delim == StackDelimDto.BRACKET && style.locale == LocaleDto.EN) {
+    if (kind.delim == StackDelimDto.BRACKET && style.locale != LocaleDto.RU) {
         MathAxisRowLayout {
             kind.rows.forEachIndexed { index, row ->
-                if (index > 0) DisplayText("  or  ", style)
+                if (index > 0) DisplayText("  ${EditorText.OR[style.locale]}  ", style)
                 DisplayNodeView(row, style)
             }
         }

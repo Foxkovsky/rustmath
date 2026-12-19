@@ -27,6 +27,8 @@ import org.rustmath.editor.io.LatexBoundaries
 import org.rustmath.model.ParseResponse
 import org.rustmath.model.SolveRequest
 import org.rustmath.model.SolveResponse
+import org.rustmath.ui.i18n.EditorText
+import org.rustmath.ui.i18n.currentSystemLocale
 import org.rustmath.ui.theme.ThemeMode
 
 enum class ActiveScreen {
@@ -40,6 +42,7 @@ class RustMathController(
     private val solver: SolverClient = NativeSolverClient,
     private val computeDispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val storage: StateStorage = DefaultStateStorage,
+    private val systemLocale: LocaleDto = currentSystemLocale(),
     private val evaluate: suspend (SolveRequest) -> Pair<ParseResponse, SolveResponse?> = { request ->
         withContext(computeDispatcher) {
             val solved = solver.solve(request)
@@ -58,8 +61,9 @@ class RustMathController(
     var keyboardVisible by mutableStateOf(true)
     var keyboardCollapsedByHardware by mutableStateOf(false)
     val activeScreen get() = interaction.screen
-    var locale by mutableStateOf(LocaleDto.RU)
+    var languageOverride by mutableStateOf<LocaleDto?>(null)
         private set
+    val locale get() = languageOverride ?: systemLocale
     var themeMode by mutableStateOf(ThemeMode.SYSTEM)
         private set
     var useDynamicColor by mutableStateOf(false)
@@ -127,9 +131,7 @@ class RustMathController(
         transition(Interaction.Edit(command))
         if (editorState.root == previousRoot && command !is EditorCommand.LoadAst) {
             if (command is EditorCommand.PasteText && command.text.isNotBlank()) {
-                val ru = locale == LocaleDto.RU
-                enterErrorStatus = LatexBoundaries.pasteHint(command.text, ru)
-                    ?: if (ru) "Проверьте аргументы функций и скобки." else "Check function arguments and delimiters."
+                enterErrorStatus = (LatexBoundaries.pasteHint(command.text) ?: EditorText.ARGUMENTS)[locale]
                 enterShakeTick++
             }
             return
@@ -145,9 +147,10 @@ class RustMathController(
         scheduleEvaluation(debounceMs = 0L)
     }
 
-    fun updateLocale(newLocale: LocaleDto) {
-        if (locale == newLocale) return
-        locale = newLocale
+    fun updateLocale(newLocale: LocaleDto?) {
+        if (languageOverride == newLocale) return
+        languageOverride = newLocale
+        enterErrorStatus = null
         scheduleEvaluation(debounceMs = 0L, previewOnly = activeScreen != ActiveScreen.STEPS)
         schedulePersist()
     }
@@ -305,7 +308,7 @@ class RustMathController(
         persistJob = scope.launch(computeDispatcher) {
             delay(250L)
             val payload = PersistedAppState(
-                snapshot = editorState.snapshot(), locale = locale, themeMode = themeMode,
+                snapshot = editorState.snapshot(), locale = languageOverride, themeMode = themeMode,
                 useDynamicColor = useDynamicColor, history = history,
                 expandAllSubstepsByDefault = expandAllSubstepsByDefault,
                 stepDetailLevel = stepDetailLevel,
@@ -325,7 +328,7 @@ class RustMathController(
                 return
             }
         }
-        locale = restored.locale
+        languageOverride = restored.locale
         themeMode = restored.themeMode
         useDynamicColor = restored.useDynamicColor
         stepDetailLevel = restored.effectiveDetailLevel()

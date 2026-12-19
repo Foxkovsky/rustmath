@@ -2,10 +2,12 @@ package org.rustmath.editor.headless
 
 import org.rustmath.editor.engine.EditorCommand
 import org.rustmath.model.LocaleDto
+import org.rustmath.ui.i18n.EditorText
+import org.rustmath.ui.i18n.uiStringsFor
 
 /**
  * Three-sheet (`123`, `ƒ`, `abc`) constant-height mathematical keyboard layouts with
- * locale-aware RU/EN labels and canonical solver commands.
+ * locale-aware labels and canonical solver commands.
  */
 object MathKeyboardLayouts {
     fun commandFor(keyId: KeyId): EditorCommand = KeyCommands.commandFor(keyId)
@@ -14,18 +16,18 @@ object MathKeyboardLayouts {
         when (tab) {
             KeyboardTab.MAIN -> mainRows(locale)
             KeyboardTab.FUNCTIONS -> functionsRows(locale)
-            KeyboardTab.ABC -> abcRows(uppercase)
+            KeyboardTab.ABC -> abcRows(uppercase, locale)
         }
 
     val mainGrid: List<List<KeySpec>> get() = mainRows(LocaleDto.EN).map { it.keys }
     val functionsGrid: List<List<KeySpec>> get() = functionsRows(LocaleDto.EN).map { it.keys }
-    val abcGrid: List<List<KeySpec>> get() = abcRows(uppercase = false).map { it.keys }
+    val abcGrid: List<List<KeySpec>> get() = abcRows(false, LocaleDto.EN).map { it.keys }
 
     fun allSpecs(locale: LocaleDto = LocaleDto.EN): List<KeySpec> =
-        (mainRows(locale) + functionsRows(locale) + abcRows(false)).flatMap { it.keys }
+        (mainRows(locale) + functionsRows(locale) + abcRows(false, locale)).flatMap { it.keys }
 
     private fun divVariant(locale: LocaleDto): KeyVariant =
-        KeyVariant(if (locale == LocaleDto.RU) ":" else "÷", KeyId.DIV_OP, contentDescription = "Division")
+        KeyVariant(if (locale == LocaleDto.RU) ":" else "÷", KeyId.DIV_OP, contentDescription = EditorText.DIVISION[locale])
 
     private fun relationVariants(): List<KeyVariant> = listOf(
         KeyVariant("<", KeyId.LT),
@@ -48,7 +50,7 @@ object MathKeyboardLayouts {
                         KeyVariant("c", KeyId.VAR_C), KeyVariant("t", KeyId.VAR_T), KeyVariant("n", KeyId.VAR_N),
                     ),
                 ),
-                KeySpec(KeyId.SQUARE, "□²", flickUp = KeyVariant("□³", KeyId.CUBE), contentDescription = "Square"),
+                KeySpec(KeyId.SQUARE, "□²", flickUp = KeyVariant("□³", KeyId.CUBE), contentDescription = EditorText.SQUARE[locale]),
                 KeySpec(KeyId.DIGIT_7, "7", style = KeyStyle.DIGIT),
                 KeySpec(KeyId.DIGIT_8, "8", style = KeyStyle.DIGIT),
                 KeySpec(KeyId.DIGIT_9, "9", style = KeyStyle.DIGIT),
@@ -57,38 +59,38 @@ object MathKeyboardLayouts {
                     label = "▭/▭",
                     flickUp = divVariant(locale),
                     variants = listOf(
-                        KeyVariant("□▭/▭", KeyId.MIXED_FRACTION, contentDescription = "Mixed fraction"),
+                        KeyVariant("□▭/▭", KeyId.MIXED_FRACTION, contentDescription = EditorText.MIXED_FRACTION[locale]),
                         divVariant(locale),
                     ),
                     style = KeyStyle.OPERATOR,
-                    contentDescription = "Fraction",
+                    contentDescription = EditorText.FRACTION[locale],
                 ),
             ),
         ),
         KeyRowSpec(
             listOf(
-                KeySpec(KeyId.LPAREN, "(", contentDescription = "Open parenthesis"),
-                KeySpec(KeyId.POWER, "□ⁿ", flickUp = KeyVariant("□⁻¹", KeyId.RECIPROCAL), contentDescription = "Power"),
+                KeySpec(KeyId.LPAREN, "(", contentDescription = EditorText.OPEN[locale]),
+                KeySpec(KeyId.POWER, "□ⁿ", flickUp = KeyVariant("□⁻¹", KeyId.RECIPROCAL), contentDescription = EditorText.POWER[locale]),
                 KeySpec(KeyId.DIGIT_4, "4", style = KeyStyle.DIGIT),
                 KeySpec(KeyId.DIGIT_5, "5", style = KeyStyle.DIGIT),
                 KeySpec(KeyId.DIGIT_6, "6", style = KeyStyle.DIGIT),
-                KeySpec(KeyId.MUL, "×", style = KeyStyle.OPERATOR, contentDescription = "Multiply"),
+                KeySpec(KeyId.MUL, "×", style = KeyStyle.OPERATOR, contentDescription = EditorText.MULTIPLY[locale]),
             ),
         ),
         KeyRowSpec(
             listOf(
-                KeySpec(KeyId.RPAREN, ")", contentDescription = "Close parenthesis"),
+                KeySpec(KeyId.RPAREN, ")", contentDescription = EditorText.CLOSE[locale]),
                 KeySpec(
                     keyId = KeyId.SQRT,
                     label = "√",
                     flickUp = KeyVariant("∛", KeyId.CUBE_ROOT),
                     variants = listOf(KeyVariant("∛", KeyId.CUBE_ROOT), KeyVariant("ⁿ√", KeyId.NTH_ROOT)),
-                    contentDescription = "Square root",
+                    contentDescription = EditorText.SQRT[locale],
                 ),
                 KeySpec(KeyId.DIGIT_1, "1", style = KeyStyle.DIGIT),
                 KeySpec(KeyId.DIGIT_2, "2", style = KeyStyle.DIGIT),
                 KeySpec(KeyId.DIGIT_3, "3", style = KeyStyle.DIGIT),
-                KeySpec(KeyId.SUB, "−", style = KeyStyle.OPERATOR, contentDescription = "Minus"),
+                KeySpec(KeyId.SUB, "−", style = KeyStyle.OPERATOR, contentDescription = EditorText.MINUS[locale]),
             ),
         ),
         KeyRowSpec(
@@ -102,20 +104,20 @@ object MathKeyboardLayouts {
                         KeyVariant("i", KeyId.CONST_I),
                         KeyVariant("∞", KeyId.CONST_INF),
                     ),
-                    contentDescription = "Pi",
+                    contentDescription = EditorText.PI[locale],
                 ),
-                KeySpec(KeyId.ABS, "|□|", contentDescription = "Absolute value"),
+                KeySpec(KeyId.ABS, "|□|", contentDescription = EditorText.ABS[locale]),
                 KeySpec(KeyId.DIGIT_0, "0", style = KeyStyle.DIGIT),
                 KeySpec(
                     KeyId.DECIMAL,
                     ".",
                     flickUp = KeyVariant(",", KeyId.COMMA),
-                    variants = listOf(KeyVariant(",", KeyId.COMMA), KeyVariant("%", KeyId.PERCENT, contentDescription = "Percent")),
+                    variants = listOf(KeyVariant(",", KeyId.COMMA), KeyVariant("%", KeyId.PERCENT, contentDescription = EditorText.PERCENT[locale])),
                     style = KeyStyle.DIGIT,
-                    contentDescription = "Decimal point",
+                    contentDescription = EditorText.DECIMAL[locale],
                 ),
-                KeySpec(KeyId.EQ, "=", flickUp = KeyVariant("≤", KeyId.LE), variants = relationVariants(), style = KeyStyle.OPERATOR, contentDescription = "Equals"),
-                KeySpec(KeyId.ADD, "+", style = KeyStyle.OPERATOR, contentDescription = "Plus"),
+                KeySpec(KeyId.EQ, "=", flickUp = KeyVariant("≤", KeyId.LE), variants = relationVariants(), style = KeyStyle.OPERATOR, contentDescription = EditorText.EQUALS[locale]),
+                KeySpec(KeyId.ADD, "+", style = KeyStyle.OPERATOR, contentDescription = EditorText.PLUS[locale]),
             ),
         ),
     )
@@ -131,7 +133,7 @@ object MathKeyboardLayouts {
         val log10Lbl = if (ru) "lg" else "log₁₀"
         val combLbl = if (ru) "Cₙᵏ" else "nCk"
         val permLbl = if (ru) "Aₙᵏ" else "nPk"
-        val sysLbl = if (ru) "{ сист." else "{ sys"
+        val sysLbl = EditorText.SYSTEM[locale]
 
         return listOf(
             KeyRowSpec(
@@ -147,13 +149,13 @@ object MathKeyboardLayouts {
                     KeySpec(
                         keyId = KeyId.MIXED_FRACTION,
                         label = "□▭/▭",
-                        flickUp = KeyVariant("▭/▭", KeyId.FRACTION, contentDescription = "Fraction"),
+                        flickUp = KeyVariant("▭/▭", KeyId.FRACTION, contentDescription = EditorText.FRACTION[locale]),
                         variants = listOf(
-                            KeyVariant("▭/▭", KeyId.FRACTION, contentDescription = "Fraction"),
+                            KeyVariant("▭/▭", KeyId.FRACTION, contentDescription = EditorText.FRACTION[locale]),
                             divVariant(locale),
                         ),
                         style = KeyStyle.OPERATOR,
-                        contentDescription = "Mixed fraction",
+                        contentDescription = EditorText.MIXED_FRACTION[locale],
                     ),
                 ),
             ),
@@ -169,19 +171,19 @@ object MathKeyboardLayouts {
                         listOf(
                             KeyVariant(combLbl, KeyId.CHOOSE),
                             KeyVariant(permLbl, KeyId.PERMUTATION),
-                            KeyVariant(if (ru) "НОД" else "gcd", KeyId.GCD),
-                            KeyVariant(if (ru) "НОК" else "lcm", KeyId.LCM),
+                            KeyVariant(EditorText.GCD[locale], KeyId.GCD),
+                            KeyVariant(EditorText.LCM[locale], KeyId.LCM),
                             KeyVariant("mod", KeyId.MOD),
-                            KeyVariant(if (ru) "разлож." else "factor", KeyId.PRIME_FACTOR),
+                            KeyVariant(EditorText.FACTOR[locale], KeyId.PRIME_FACTOR),
                         ),
                     ),
                     KeySpec(
                         KeyId.DEGREE,
                         "°",
-                        flickUp = KeyVariant("%", KeyId.PERCENT, contentDescription = "Percent"),
-                        contentDescription = "Degrees",
+                        flickUp = KeyVariant("%", KeyId.PERCENT, contentDescription = EditorText.PERCENT[locale]),
+                        contentDescription = EditorText.DEGREES[locale],
                     ),
-                    KeySpec(KeyId.MUL, "×", style = KeyStyle.OPERATOR, contentDescription = "Multiply"),
+                    KeySpec(KeyId.MUL, "×", style = KeyStyle.OPERATOR, contentDescription = EditorText.MULTIPLY[locale]),
                 ),
             ),
             KeyRowSpec(
@@ -197,7 +199,7 @@ object MathKeyboardLayouts {
                         KeyId.SYSTEM_2, sysLbl, KeyVariant("{3×3", KeyId.SYSTEM_3),
                         listOf(KeyVariant("{2×2", KeyId.SYSTEM_2), KeyVariant("{3×3", KeyId.SYSTEM_3)),
                     ),
-                    KeySpec(KeyId.SUB, "−", style = KeyStyle.OPERATOR, contentDescription = "Minus"),
+                    KeySpec(KeyId.SUB, "−", style = KeyStyle.OPERATOR, contentDescription = EditorText.MINUS[locale]),
                 ),
             ),
             KeyRowSpec(
@@ -211,9 +213,9 @@ object MathKeyboardLayouts {
                     KeySpec(
                         KeyId.SIGMA,
                         "Σ",
-                        flickUp = KeyVariant(if (ru) "Тейлор" else "Taylor", KeyId.TAYLOR),
-                        variants = listOf(KeyVariant(if (ru) "Тейлор" else "Taylor", KeyId.TAYLOR)),
-                        contentDescription = "Summation",
+                        flickUp = KeyVariant(EditorText.TAYLOR[locale], KeyId.TAYLOR),
+                        variants = listOf(KeyVariant(EditorText.TAYLOR[locale], KeyId.TAYLOR)),
+                        contentDescription = EditorText.SUM[locale],
                     ),
                     KeySpec(
                         KeyId.MATRIX_2X2,
@@ -221,23 +223,23 @@ object MathKeyboardLayouts {
                         KeyVariant("det", KeyId.DET),
                         listOf(
                             KeyVariant("det", KeyId.DET), KeyVariant("LU", KeyId.LU),
-                            KeyVariant("a·b", KeyId.DOT_PRODUCT, contentDescription = if (ru) "Скалярное произведение" else "Dot product"),
-                            KeyVariant("a×b", KeyId.CROSS_PRODUCT, contentDescription = if (ru) "Векторное произведение" else "Cross product"),
+                            KeyVariant("a·b", KeyId.DOT_PRODUCT, contentDescription = EditorText.DOT[locale]),
+                            KeyVariant("a×b", KeyId.CROSS_PRODUCT, contentDescription = EditorText.CROSS[locale]),
                         ),
-                        contentDescription = "Matrix",
+                        contentDescription = EditorText.MATRIX[locale],
                     ),
-                    KeySpec(KeyId.ADD, "+", style = KeyStyle.OPERATOR, contentDescription = "Plus"),
+                    KeySpec(KeyId.ADD, "+", style = KeyStyle.OPERATOR, contentDescription = EditorText.PLUS[locale]),
                 ),
             ),
         )
     }
 
-    private fun abcRows(uppercase: Boolean): List<KeyRowSpec> {
+    private fun abcRows(uppercase: Boolean, locale: LocaleDto): List<KeyRowSpec> {
         fun letter(ch: String, greek: String? = null): KeySpec {
             val shown = if (uppercase) ch.uppercase() else ch
             val flick = greek?.let { g ->
                 if (g == "π") {
-                    KeyVariant(g, KeyId.CONST_PI, contentDescription = "Pi")
+                    KeyVariant(g, KeyId.CONST_PI, contentDescription = EditorText.PI[locale])
                 } else {
                     KeyVariant(g, KeyId.VAR_CUSTOM, customCommand = EditorCommand.InsertVariable(g), contentDescription = g)
                 }
@@ -275,12 +277,12 @@ object MathKeyboardLayouts {
             ),
             KeyRowSpec(
                 listOf(
-                    KeySpec(KeyId.SHIFT, "⇧", style = KeyStyle.ACTION, autoReturnSheet = false, contentDescription = "Shift"),
-                    KeySpec(KeyId.PRIME, "′", flickUp = KeyVariant("″", KeyId.DOUBLE_PRIME), contentDescription = "Prime"),
-                    KeySpec(KeyId.SUBSCRIPT, "_", contentDescription = "Subscript"),
-                    KeySpec(KeyId.LPAREN, "(", contentDescription = "Open parenthesis"),
-                    KeySpec(KeyId.RPAREN, ")", contentDescription = "Close parenthesis"),
-                    KeySpec(KeyId.EQ, "=", KeyVariant("≤", KeyId.LE), relationVariants(), style = KeyStyle.OPERATOR, contentDescription = "Equals"),
+                    KeySpec(KeyId.SHIFT, "⇧", style = KeyStyle.ACTION, autoReturnSheet = false, contentDescription = uiStringsFor(locale).shiftLabel),
+                    KeySpec(KeyId.PRIME, "′", flickUp = KeyVariant("″", KeyId.DOUBLE_PRIME), contentDescription = EditorText.PRIME[locale]),
+                    KeySpec(KeyId.SUBSCRIPT, "_", contentDescription = EditorText.SUBSCRIPT[locale]),
+                    KeySpec(KeyId.LPAREN, "(", contentDescription = EditorText.OPEN[locale]),
+                    KeySpec(KeyId.RPAREN, ")", contentDescription = EditorText.CLOSE[locale]),
+                    KeySpec(KeyId.EQ, "=", KeyVariant("≤", KeyId.LE), relationVariants(), style = KeyStyle.OPERATOR, contentDescription = EditorText.EQUALS[locale]),
                 ),
             ),
         )

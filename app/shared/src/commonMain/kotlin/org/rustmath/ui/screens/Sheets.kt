@@ -5,6 +5,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,6 +16,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -37,8 +40,9 @@ import org.rustmath.state.BuiltinExamples
 import org.rustmath.state.ExampleItem
 import org.rustmath.state.HistoryEntry
 import org.rustmath.state.RustMathController
-import org.rustmath.ui.glass.conditionalEdgeFade
+import org.rustmath.ui.i18n.EditorText
 import org.rustmath.ui.i18n.UiStrings
+import org.rustmath.ui.glass.conditionalEdgeFade
 import org.rustmath.ui.math.DisplayText
 import org.rustmath.ui.math.LocalMathFonts
 import org.rustmath.ui.math.MathFormulaView
@@ -95,7 +99,7 @@ fun ExamplesSheet(
                             modifier = Modifier.padding(14.dp),
                         ) {
                             Text(
-                                text = if (locale == LocaleDto.RU) item.titleRu else item.titleEn,
+                                text = item.title(locale),
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.primary,
                             )
@@ -236,7 +240,7 @@ fun HistorySheet(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SettingsSheet(
     controller: RustMathController,
@@ -249,29 +253,27 @@ fun SettingsSheet(
             verticalArrangement = Arrangement.spacedBy(16.dp),
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 8.dp),
         ) {
             Text(text = strings.settingsTitle, style = MaterialTheme.typography.titleLarge)
 
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(text = strings.languageLabel, style = MaterialTheme.typography.labelLarge)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
-                        selected = controller.locale == LocaleDto.RU,
-                        onClick = { controller.updateLocale(LocaleDto.RU) },
-                        label = { Text("Русский") },
-                    )
-                    FilterChip(
-                        selected = controller.locale == LocaleDto.EN,
-                        onClick = { controller.updateLocale(LocaleDto.EN) },
-                        label = { Text("English") },
-                    )
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (language in listOf(null) + LocaleDto.entries) {
+                        FilterChip(
+                            selected = controller.languageOverride == language,
+                            onClick = { controller.updateLocale(language) },
+                            label = { Text(language?.nativeName ?: EditorText.DEVICE_LANGUAGE[controller.locale]) },
+                        )
+                    }
                 }
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(text = strings.themeLabel, style = MaterialTheme.typography.labelLarge)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(
                         selected = controller.themeMode == ThemeMode.SYSTEM,
                         onClick = { controller.updateThemeMode(ThemeMode.SYSTEM) },
@@ -295,7 +297,7 @@ fun SettingsSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text(text = strings.dynamicColorLabel, style = MaterialTheme.typography.bodyLarge)
+                Text(text = strings.dynamicColorLabel, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
                 Switch(
                     checked = controller.useDynamicColor,
                     onCheckedChange = { controller.updateUseDynamicColor(it) },
@@ -307,7 +309,7 @@ fun SettingsSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text(text = strings.expandAllSubstepsLabel, style = MaterialTheme.typography.bodyLarge)
+                Text(text = strings.expandAllSubstepsLabel, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
                 Switch(
                     checked = controller.expandAllSubstepsByDefault,
                     onCheckedChange = { expand ->
@@ -324,7 +326,7 @@ fun SettingsSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text(text = strings.mixedFractionsInAnswersLabel, style = MaterialTheme.typography.bodyLarge)
+                Text(text = strings.mixedFractionsInAnswersLabel, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
                 Switch(
                     checked = controller.mixedFractionsInAnswers,
                     onCheckedChange = { controller.updateMixedFractionsInAnswers(it) },
@@ -332,7 +334,10 @@ fun SettingsSheet(
             }
 
             Text(
-                text = "RustMath native engine v${controller.bridgeVersion}",
+                text = when (val version = controller.bridgeVersion) {
+                    "unavailable", "unknown" -> EditorText.UNAVAILABLE[controller.locale]
+                    else -> "${EditorText.ENGINE[controller.locale]} v$version"
+                },
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

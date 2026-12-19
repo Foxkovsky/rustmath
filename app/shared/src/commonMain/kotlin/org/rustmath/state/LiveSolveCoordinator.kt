@@ -10,6 +10,7 @@ import org.rustmath.model.ParseResponse
 import org.rustmath.model.SolveErrorDto
 import org.rustmath.model.SolveRequest
 import org.rustmath.model.SolveResponse
+import org.rustmath.ui.i18n.EditorText
 
 /**
  * Single-flight live solve queue with preview-to-full upgrade and a small full-result LRU cache.
@@ -96,9 +97,8 @@ internal class LiveSolveCoordinator(
     } catch (ce: CancellationException) {
         throw ce
     } catch (err: Throwable) {
-        val message = err.message ?: "Solver invocation failed"
-        ParseResponse(ok = false, error = SolveErrorDto(ErrorCodeDto.INTERNAL_RENDER_ERROR, message)) to
-            SolveResponse(ok = false, error = SolveErrorDto(ErrorCodeDto.INTERNAL_RENDER_ERROR, message))
+        val error = SolveErrorDto(ErrorCodeDto.INTERNAL_RENDER_ERROR, EditorText.FAILED[request.locale], err.message.orEmpty())
+        ParseResponse(ok = false, error = error) to SolveResponse(ok = false, error = error)
     }
 
     private companion object {

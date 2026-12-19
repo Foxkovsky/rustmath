@@ -2,6 +2,8 @@ package org.rustmath.ui.math
 
 import androidx.compose.runtime.compositionLocalOf
 import org.rustmath.model.LocaleDto
+import org.rustmath.ui.i18n.EditorText
+import org.rustmath.ui.i18n.currentSystemLocale
 
 /**
  * Active mathematical notation locale (`RU` displays `tg`, `ctg`, `arcsin`, `arccos`, `arctg`,
@@ -9,7 +11,7 @@ import org.rustmath.model.LocaleDto
  * `sin⁻¹`..`cot⁻¹`, `log₁₀`, `÷` here and `ₙCₖ`/`ₙPₖ` in `BinomNodeView`).
  * Canonical protocol serialization is always locale-independent.
  */
-val LocalFormulaLocale = compositionLocalOf { LocaleDto.RU }
+val LocalFormulaLocale = compositionLocalOf { currentSystemLocale() }
 
 data class FuncHeadDisplay(
     val base: String,
@@ -32,9 +34,9 @@ object MathNotation {
             "log10" -> if (ru) FuncHeadDisplay("lg") else FuncHeadDisplay("log", subscript = "10")
             "re", "real" -> FuncHeadDisplay("Re")
             "im", "imag" -> FuncHeadDisplay("Im")
-            "gcd" -> FuncHeadDisplay(if (ru) "НОД" else "gcd")
-            "lcm" -> FuncHeadDisplay(if (ru) "НОК" else "lcm")
-            "prime_factor", "primefactor" -> FuncHeadDisplay(if (ru) "разлож." else "factor")
+            "gcd" -> FuncHeadDisplay(EditorText.GCD[locale])
+            "lcm" -> FuncHeadDisplay(EditorText.LCM[locale])
+            "prime_factor", "primefactor" -> FuncHeadDisplay(EditorText.FACTOR[locale])
             else -> FuncHeadDisplay(name)
         }
     }
