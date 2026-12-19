@@ -15,4 +15,4 @@ step 0 [Transform]: Найдём первообразную и запишем п
       summary: Neg(1/x)+C
 step 1 [Conclusion]: Вычислим несобственный интеграл через пределы | evalbar(-1/x, x, 1, inf) -> 1
   text: Вычислим несобственный интеграл через пределы
-  summary: 1
+  summary: Eq(lim_{t->inf}(Neg(1/t)+1),1)

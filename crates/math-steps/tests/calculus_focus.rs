@@ -1,0 +1,49 @@
+mod common;
+
+use common::{render, walkthrough};
+use math_steps::Locale;
+
+#[test]
+fn calculus_transitions_explain_the_verified_result() {
+    for locale in [
+        Locale::En,
+        Locale::Ru,
+        Locale::Es,
+        Locale::Fr,
+        Locale::De,
+        Locale::Ar,
+        Locale::Zh,
+        Locale::Pt,
+    ] {
+        let log = render("{integral({frac({1},{2x+1})},{x})}", locale);
+        let text = walkthrough(&log);
+        assert!(
+            log.verified
+                && text.contains("Eq(u,2*x+1)")
+                && text.contains("Eq(du,2*dx)")
+                && text.contains("integral(1/u) du/2"),
+            "{text}"
+        );
+        let fractions = render("{integral({frac({1},{x^2-1})},{x})}", locale);
+        assert_ne!(fractions.steps[0].text, fractions.steps[1].text);
+        assert_eq!(fractions.domain_spans.len(), 3);
+        let improper = render("{integral_def({1},{inf},{frac({1},{x^2})},{x})}", locale);
+        let text = walkthrough(&improper);
+        assert!(improper.verified && text.contains("1/t"), "{text}");
+        let ode = render("{derivation_prime({y})+y=\\e^x}", locale);
+        let text = walkthrough(&ode);
+        assert!(
+            ode.verified && text.contains("Eq(d/dx(y*e^x),e^2*x)"),
+            "{text}"
+        );
+        assert_eq!(
+            ode.steps[1].why_id.as_deref(),
+            Some("ode_linear_integrating_factor")
+        );
+        assert!(ode.steps[1].why.as_ref().is_some_and(|why| {
+            why.explanation_spans(locale)
+                .iter()
+                .any(|s| matches!(s, math_steps::TextSpan::Math { .. }))
+        }));
+    }
+}

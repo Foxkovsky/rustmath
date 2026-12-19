@@ -5899,7 +5899,35 @@
     "text": {
       "en": "Multiplying every term by the positive integrating factor makes the left side the derivative of the product mu*y. The equation then reduces to one integration, and no solution is lost because the factor never vanishes.",
       "ru": "Умножение всех членов на положительный интегрирующий множитель превращает левую часть в производную произведения mu*y. После этого остаётся одно интегрирование, и ни одно решение не теряется, поскольку множитель не обращается в ноль."
-    }
+    },
+    "text_spans_en": [
+      {
+        "k": "text",
+        "text": "Multiplying every term by the positive integrating factor makes the left side the derivative of the product "
+      },
+      {
+        "k": "math",
+        "proto": "{\\mu*y}"
+      },
+      {
+        "k": "text",
+        "text": ". The equation then reduces to one integration, and no solution is lost because the factor never vanishes."
+      }
+    ],
+    "text_spans_ru": [
+      {
+        "k": "text",
+        "text": "Умножение всех членов на положительный интегрирующий множитель превращает левую часть в производную произведения "
+      },
+      {
+        "k": "math",
+        "proto": "{\\mu*y}"
+      },
+      {
+        "k": "text",
+        "text": ". После этого остаётся одно интегрирование, и ни одно решение не теряется, поскольку множитель не обращается в ноль."
+      }
+    ]
   },
   "ode_second_general": {
     "example": {

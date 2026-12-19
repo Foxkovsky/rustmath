@@ -295,7 +295,7 @@ pub(crate) fn render_step_cards_with(
         registry,
         locale,
         fallback_ok,
-        input: steps.first().map(|step| &step.before),
+        steps,
     };
     render_with_context(&context, steps, reports, final_answer, theory_cards)
 }
@@ -321,24 +321,25 @@ fn render_with_context(
 
 #[derive(Clone, Copy)]
 struct Context<'a> {
-    input: Option<&'a Expr>,
+    steps: &'a [Step],
     catalog: &'a Catalog,
     registry: &'a RuleRegistry,
     locale: Locale,
     fallback_ok: bool,
 }
 impl Context<'_> {
-    fn step_theory(&self, step: &Step, explain_key: &str) -> Option<TheoryCard> {
+    fn step_theory(&self, index: usize, step: &Step, explain_key: &str) -> Option<TheoryCard> {
+        let input = self.steps.first().map(|step| &step.before);
         let rule_id = step.rule.as_str();
         let theory_id = match (rule_id, &step.obligation) {
             ("matrix_arith_expand" | "matrix_arith_eval", _)
-                if matches!(self.input, Some(Expr::Mul(items))
+                if matches!(input, Some(Expr::Mul(items))
                     if items.iter().filter(|e| matches!(e, Expr::Matrix(_))).count() >= 2) =>
             {
                 "matrix_row_column"
             }
             ("comb_factorial_formula" | "comb_cancel_factors" | "comb_choose_perm_eval", _)
-                if matches!(self.input, Some(Expr::Func(FuncKind::Perm, _))) =>
+                if matches!(input, Some(Expr::Func(FuncKind::Perm, _))) =>
             {
                 "ordered_selection"
             }
@@ -353,7 +354,7 @@ impl Context<'_> {
                 MatrixCheckKind::VectorNorm => "vector_norm_expand",
                 _ => rule_id,
             },
-            _ => rule_id,
+            _ => crate::render_focus::calculus_theory(self.steps, index).unwrap_or(rule_id),
         };
         self.catalog
             .theory_card_for(theory_id, explain_key)
@@ -376,7 +377,7 @@ impl Context<'_> {
         );
         let args = rule.map_or_else(|| step.args.clone(), |rule| ordered_args(rule, step));
         let (text, title_spans) = self.text_and_title(&explain_key, &args)?;
-        let why = self.step_theory(step, &explain_key);
+        let why = self.step_theory(index, step, &explain_key);
         if let Some(card) = &why {
             theory_cards
                 .entry(card.rule_id.clone())
@@ -449,7 +450,7 @@ impl Context<'_> {
         let reports = report.map_or(&[][..], |report| report.substep_reports.as_slice());
         let context = Context {
             fallback_ok: passed,
-            input: step.substeps.first().map(|step| &step.before),
+            steps: &step.substeps,
             ..*self
         };
         render_with_context(&context, &step.substeps, reports, None, theory_cards)

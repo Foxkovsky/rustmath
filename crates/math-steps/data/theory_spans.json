@@ -71,6 +71,14 @@
     "乘以积分因子后，左边成为 {} 的导数，因此积分一次即可求解。积分因子恒正，不会为零。",
     "A multiplicação pelo fator integrante transforma o primeiro membro na derivada de {}. Assim, basta uma integração para resolver a equação. Como o fator é positivo, ele nunca se anula."
   ],
+  "ode_linear_integrating_factor": [
+    "Multiplicar todos los términos por el factor integrante positivo convierte el miembro izquierdo en la derivada del producto {}. Basta entonces integrar una vez y no se pierde ninguna solución, pues el factor nunca se anula.",
+    "Multiplier chaque terme par le facteur intégrant strictement positif transforme le membre de gauche en la dérivée du produit {}. Une intégration suffit alors. Aucune solution n’est perdue puisque le facteur ne s’annule jamais.",
+    "Multipliziere jeden Term mit dem positiven integrierenden Faktor. Dann ist die linke Seite die Ableitung des Produkts {} und eine einzige Integration genügt. Da der Faktor nie null ist, geht keine Lösung verloren.",
+    "نضرب كل حد في عامل التكامل الموجب فيصبح الطرف الأيسر مشتقة حاصل الضرب {}. يكفي عندئذ التكامل مرة واحدة ولا نفقد أي حل لأن العامل لا ينعدم.",
+    "各项同乘正的积分因子后，左边成为乘积 {} 的导数，只需积分一次即可求解。积分因子恒不为零，因此不会漏解。",
+    "Multiplicar todos os termos pelo fator integrante positivo transforma o primeiro membro na derivada do produto {}. Basta então integrar uma vez. Como o fator nunca se anula, nenhuma solução se perde."
+  ],
   "ode_first_separable": [
     "En una ecuación separable se agrupan los términos de cada variable en un miembro y se integra cada lado por separado. Para dividir por {} se exige {}, por lo que las soluciones constantes se comprueban aparte.",
     "Dans une équation à variables séparables, on regroupe chaque variable dans un membre, puis on intègre les deux membres séparément. La division par {} exige que {}. Il faut donc rechercher à part les solutions constantes.",

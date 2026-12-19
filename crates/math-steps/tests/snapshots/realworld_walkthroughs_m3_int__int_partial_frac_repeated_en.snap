@@ -13,6 +13,6 @@ step 0 [Transform]: Decompose into partial fractions | integral(2/(x*(x + 2)^2),
     step 0 [Conclusion]: Decompose into partial fractions | system(4A = 2, 4A + 2B + C = 0, A + B = 0) -> system(4A = 2, 4A + 2B + C = 0, A + B = 0)
       text: Decompose into partial fractions
       summary: Eq(A,1/2), Eq(B,Neg(1/2)), Eq(C,Neg(1))
-step 1 [Conclusion]: Decompose into partial fractions | integral((1/2)/x - 1/(x + 2)^2 - (1/2)/(x + 2), x) -> 1/(x + 2) + (1/2)*ln(abs(x)) - (1/2)*ln(abs(x + 2))
-  text: Decompose into partial fractions
+step 1 [Conclusion]: Integrate each partial fraction | integral((1/2)/x - 1/(x + 2)^2 - (1/2)/(x + 2), x) -> 1/(x + 2) + (1/2)*ln(abs(x)) - (1/2)*ln(abs(x + 2))
+  text: Integrate each partial fraction
   summary: 1/x+2+ln(|x|)/2+Neg(ln(|x+2|)/2)+C

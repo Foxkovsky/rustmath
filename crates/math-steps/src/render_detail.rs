@@ -2,7 +2,9 @@
 
 use std::collections::BTreeMap;
 
-use math_core::display_ast::{AtomKind, DisplayNode, expr_to_display};
+use math_core::display_ast::{
+    AtomKind, DisplayNode, DisplayNodeKind, RelOpDto, UnaryOp, expr_to_display,
+};
 use math_core::rules::RuleRegistry;
 use math_core::{
     AlternativeReport, AlternativeSolution, Answer, BaseSet, BranchReport, ConditionalBranch,
@@ -36,6 +38,18 @@ pub(crate) fn render_domain_spans(domain: &Domain, _locale: Locale) -> Vec<TextS
         domain_base_symbol(domain.base_set),
     ))];
     let mut seen = Vec::new();
+    if let Some((x, a)) = symmetric_poles(domain) {
+        spans.push(TextSpan::text(", "));
+        spans.push(TextSpan::math(DisplayNode::new(DisplayNodeKind::Rel {
+            op: RelOpDto::Neq,
+            left: Box::new(expr_to_display(&x)),
+            right: Box::new(DisplayNode::new(DisplayNodeKind::Unary {
+                op: UnaryOp::PlusMinus,
+                arg: Box::new(expr_to_display(&a)),
+            })),
+        })));
+        return spans;
+    }
     for constraint in &domain.constraints {
         if domain.base_set == BaseSet::Real && is_tautological_real_constraint(constraint) {
             continue;
@@ -50,6 +64,32 @@ pub(crate) fn render_domain_spans(domain: &Domain, _locale: Locale) -> Vec<TextS
         }
     }
     spans
+}
+
+// Collapse only the full triple x-a, x+a, x²-a²; keep every other guard intact.
+fn symmetric_poles(domain: &Domain) -> Option<(Expr, Expr)> {
+    if domain.constraints.len() != 3 {
+        return None;
+    }
+    for guard in &domain.constraints {
+        if let Expr::Rel(RelOp::Neq, x, a) = constraint_expr(guard)?
+            && matches!(x.as_ref(), Expr::Symbol(_))
+            && matches!(a.as_ref(), Expr::Int(n) if n.is_positive())
+        {
+            let plus = Expr::add(vec![*a.clone(), *x.clone()]);
+            let square = math_core::canon::canon(&Expr::add(vec![
+                Expr::pow(*x.clone(), Expr::int(2)),
+                Expr::mul(vec![Expr::int(-1), *a.clone(), *a.clone()]),
+            ]))
+            .ok()?;
+            if domain.constraints.contains(&Constraint::NonZero(plus))
+                && domain.constraints.contains(&Constraint::NonZero(square))
+            {
+                return Some((*x, *a));
+            }
+        }
+    }
+    None
 }
 
 fn is_tautological_real_constraint(constraint: &Constraint) -> bool {

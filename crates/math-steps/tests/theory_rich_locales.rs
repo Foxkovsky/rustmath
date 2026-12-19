@@ -51,5 +51,5 @@ fn rich_explanations_keep_every_math_node_in_order() {
             );
         }
     }
-    assert_eq!(rich_cards, 13);
+    assert_eq!(rich_cards, 14);
 }
