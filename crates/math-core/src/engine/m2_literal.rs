@@ -68,13 +68,16 @@ pub(crate) fn rule_solve(
 
 /// Solves a literal formula for one target symbol.
 pub(crate) fn solve(
-    _current: &Expr,
+    current: &Expr,
     problem: &Expr,
     target: Option<&SymbolId>,
 ) -> Result<Option<KernelOutcome>, Unsupported> {
     let Some(var) = target else {
         return Ok(None);
     };
+    if let Some(square) = super::m2_literal_square::parts(current, var) {
+        return square.solve(problem, var).map(Some);
+    }
     let Some(prepared) = prepare(problem, var)? else {
         return Ok(None);
     };

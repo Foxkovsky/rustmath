@@ -327,7 +327,7 @@ fn two_roots(
     Ok(root_set(roots))
 }
 
-fn root_set(roots: Vec<(Expr, u8)>) -> Answer {
+pub(super) fn root_set(roots: Vec<(Expr, u8)>) -> Answer {
     Answer::RootSet {
         roots: roots
             .into_iter()

@@ -162,6 +162,69 @@ fn quadratic_formula_pairs_each_sign_with_its_root_for_negative_leading_terms() 
 }
 
 #[test]
+fn positive_constant_is_removed_before_splitting_a_literal_square() {
+    for (problem, target) in [("{A=pi*r^2}", "r"), ("{\\e*t^2=B}", "t")] {
+        let mut solution = solved(problem, target);
+        assert_eq!(solution.steps.len(), 2);
+        let divide = step_by_rule(&solution, "kernel_divide_leading_coeff");
+        assert!(matches!(divide.obligation, Obligation::EqScale { .. }));
+        assert!(
+            matches!(&divide.detail, Some(StepDetail::DomainGuards(items))
+            if matches!(&items[0].constraint, math_core::Constraint::Positive(_)))
+        );
+        let square = Expr::pow(Expr::sym(target), Expr::int(2));
+        assert!(matches!(&divide.after, Expr::Rel(_, l, r) if **l == square || **r == square));
+        let Answer::Conditional { branches } = &solution.answer else {
+            unreachable!()
+        };
+        assert_eq!(branches.len(), 3);
+        for branch in branches {
+            assert!(
+                branch
+                    .condition
+                    .guards()
+                    .iter()
+                    .all(|g| matches!(g.lhs(), Expr::Symbol(_))),
+                "redundant positive multiplier: {}",
+                branch.condition
+            );
+            match branch.condition.guards().iter().next().unwrap().op() {
+                math_core::RelOp::Eq => assert_eq!(roots(&branch.answer), [Expr::int(0)]),
+                math_core::RelOp::Lt => {
+                    assert!(matches!(*branch.answer, Answer::NoSolution { .. }))
+                }
+                math_core::RelOp::Gt => {
+                    let pair = roots(&branch.answer);
+                    assert_eq!(pair.len(), 2);
+                    assert_eq!(pair[0], Expr::mul(vec![Expr::int(-1), pair[1].clone()]));
+                }
+                op => panic!("unexpected case: {op:?}"),
+            }
+        }
+        let index = position(&solution, "kernel_divide_leading_coeff");
+        solution.steps[index].obligation = Obligation::EqScale {
+            factor: Expr::int(0),
+        };
+        assert!(!verify(&solution).passed());
+    }
+}
+
+#[test]
+fn literal_square_rejects_an_incorrect_quotient_or_a_foreign_pair_of_roots() {
+    let mut circle = solved("{A=pi*r^2}", "r");
+    let mut corrupted = circle.clone();
+    let wrong = expression("{A/2=r^2}");
+    corrupted.steps[0].after = wrong.clone();
+    corrupted.steps[1].before = wrong.clone();
+    corrupted.steps[1].after = wrong;
+    assert!(!verify(&corrupted).passed());
+
+    let other = solved("{A=\\e*r^2}", "r");
+    circle.answer = other.answer;
+    assert!(!verify(&circle).passed());
+}
+
+#[test]
 fn parametric_inequality_shows_critical_parameter_values() {
     let solution = solved("{a*x>4}", "x");
     let step = step_by_rule(&solution, "ineq_param_critical_values");

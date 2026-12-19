@@ -35,12 +35,12 @@ pub(crate) fn sign_of(domain: &Domain, poly: &MultiPoly) -> Option<Sign> {
             return Some(base);
         }
         if let Ok(Some(quotient)) = poly.exact_div_by(&known)
-            && let Some(scale) = quotient.as_constant()
+            && let Some(scale) = atom_sign(&quotient)
         {
-            if scale.is_positive() {
+            if scale == Sign::Positive {
                 return Some(base);
             }
-            if scale.is_negative() {
+            if scale == Sign::Negative {
                 return Some(negate(base));
             }
         }
@@ -344,7 +344,8 @@ fn quadratic_certificate(
 }
 fn has_negative_radicand(expr: &Expr, domain: &Domain) -> bool {
     let negative = |radicand: &Expr| {
-        poly_of(radicand).is_some_and(|rad| sign_of(domain, &rad) == Some(Sign::Negative))
+        super::sym_surd::sqrt_parts(radicand)
+            .is_some_and(|(rad, _)| sign_of(domain, &rad) == Some(Sign::Negative))
     };
     match expr {
         Expr::Func(FuncKind::Sqrt, args) if args.len() == 1 => {

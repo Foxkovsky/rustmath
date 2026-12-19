@@ -27,13 +27,14 @@ impl SymQuadSurd {
             d: None,
         }
     }
-    fn from_sqrt(radicand: MultiPoly) -> Self {
-        Self {
+    fn from_sqrt(expr: &Expr) -> Option<Self> {
+        let (radicand, den) = sqrt_parts(expr)?;
+        Some(Self {
             a: MultiPoly::zero(),
             b: MultiPoly::one(),
-            den: MultiPoly::one(),
+            den,
             d: Some(radicand),
-        }
+        })
     }
     pub(crate) fn a(&self) -> &MultiPoly {
         &self.a
@@ -169,6 +170,19 @@ impl SymQuadSurd {
     }
 }
 
+/// For a positive denominator d, √(p/d) = √(p·d)/d and both radicands have the same sign.
+pub(super) fn sqrt_parts(expr: &Expr) -> Option<(MultiPoly, MultiPoly)> {
+    if let Expr::Mul(items) = expr
+        && let [num, Expr::Pow(den, exp)] | [Expr::Pow(den, exp), num] = items.as_slice()
+        && **exp == Expr::int(-1)
+        && matches!(den.as_ref(), Expr::Const(MathConst::Pi | MathConst::E))
+    {
+        let d = poly(den)?;
+        return Some((poly(num)?.checked_mul(&d).ok()?, d));
+    }
+    Some((poly(expr)?, MultiPoly::one()))
+}
+
 fn parse(expr: &Expr, depth: usize) -> Result<Option<SymQuadSurd>, Unsupported> {
     if depth > MAX_DEPTH {
         return Ok(None);
@@ -180,9 +194,7 @@ fn parse(expr: &Expr, depth: usize) -> Result<Option<SymQuadSurd>, Unsupported> 
         Expr::Add(items) => fold(items, SymQuadSurd::zero(), SymQuadSurd::checked_add, next),
         Expr::Mul(items) => fold(items, SymQuadSurd::one(), SymQuadSurd::checked_mul, next),
         Expr::Pow(base, exponent) => power(base, exponent, next),
-        Expr::Func(FuncKind::Sqrt, args) if args.len() == 1 => {
-            Ok(poly(&args[0]).map(SymQuadSurd::from_sqrt))
-        }
+        Expr::Func(FuncKind::Sqrt, args) if args.len() == 1 => Ok(SymQuadSurd::from_sqrt(&args[0])),
         _ => Ok(None),
     }
 }
@@ -205,7 +217,7 @@ fn power(base: &Expr, exponent: &Expr, depth: usize) -> Result<Option<SymQuadSur
         && value.numer() == Int::one()
         && value.denom() == Int::from_i64(2)
     {
-        return Ok(poly(base).map(SymQuadSurd::from_sqrt));
+        return Ok(SymQuadSurd::from_sqrt(base));
     }
     let Expr::Int(value) = exponent else {
         return Ok(None);

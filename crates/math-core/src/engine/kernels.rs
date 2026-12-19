@@ -220,8 +220,7 @@ fn equation_kernel(
         | PhaseId::MoveConstsRight
         | PhaseId::CombineLikeTerms
         | PhaseId::DivideLeadingCoeff => linear_move_phase(phase, method, current, problem, target),
-        PhaseId::NormalizeStandardForm if method == MethodId::HigherPolyRationalRoots => Ok(None),
-        PhaseId::NormalizeStandardForm => standard_form(current),
+        PhaseId::NormalizeStandardForm => standard_form(current, method, target),
         PhaseId::IdentifyCoeffs => m1_kernels::identify_coeffs(current, problem, target),
         PhaseId::ComputeDiscriminant => m1_kernels::discriminant_step(current, problem, target),
         PhaseId::ApplyQuadraticFormula => m1_kernels::formula_step(problem, current, target),
@@ -455,7 +454,17 @@ fn normalize_equation(current: &Expr) -> Result<Expr, Unsupported> {
         _ => canon(current),
     }
 }
-fn standard_form(current: &Expr) -> Result<Option<KernelOutcome>, Unsupported> {
+fn standard_form(
+    current: &Expr,
+    method: MethodId,
+    target: Option<&SymbolId>,
+) -> Result<Option<KernelOutcome>, Unsupported> {
+    if method == MethodId::HigherPolyRationalRoots
+        || (method == MethodId::ParametricStandard
+            && target.is_some_and(|v| super::m2_literal_square::parts(current, v).is_some()))
+    {
+        return Ok(None);
+    }
     let Expr::Rel(RelOp::Eq, left, right) = current else {
         return Ok(None);
     };

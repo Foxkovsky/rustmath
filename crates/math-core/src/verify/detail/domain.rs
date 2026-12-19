@@ -3,7 +3,10 @@
 use std::cmp::Ordering;
 use std::collections::BTreeSet;
 
-use crate::ast::{BaseSet, Confidence, Constraint, DomainGuardItem, Expr, Step, VerifyFailure};
+use crate::ast::{
+    BaseSet, Confidence, Constraint, DomainGuardItem, Expr, MathConst, Obligation, Step,
+    VerifyFailure,
+};
 
 use super::super::domain_check;
 use super::super::obligations::VerificationContext;
@@ -33,6 +36,13 @@ pub(super) fn verify(
 }
 
 fn guard_required(ctx: &VerificationContext<'_>, step: &Step, needed: &Constraint) -> bool {
+    if let (Obligation::EqScale { factor }, Constraint::Positive(value)) =
+        (&step.obligation, needed)
+        && factor == value
+        && matches!(value, Expr::Const(MathConst::Pi | MathConst::E))
+    {
+        return true;
+    }
     covered_by(ctx.active_domain.constraints.iter(), needed)
         || required_by(&step.before, ctx.active_domain.base_set, needed)
         || required_by(&step.after, ctx.active_domain.base_set, needed)

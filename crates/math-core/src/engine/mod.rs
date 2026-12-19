@@ -107,6 +107,7 @@ mod m2_ineq_system;
 mod m2_literal;
 mod m2_literal_expr;
 mod m2_literal_rational;
+mod m2_literal_square;
 mod m2_poly_div;
 mod m2_poly_special;
 mod m2_radical_filter;

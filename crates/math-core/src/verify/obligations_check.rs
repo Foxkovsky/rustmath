@@ -3,7 +3,8 @@
 use std::collections::BTreeMap;
 
 use crate::ast::{
-    Answer, BaseSet, Constraint, Expr, RelOp, Root, Step, StepKind, SymbolId, VerifyFailure,
+    Answer, BaseSet, Constraint, Expr, MathConst, RelOp, Root, Step, StepKind, SymbolId,
+    VerifyFailure,
 };
 use crate::canon::surd::QuadSurd;
 
@@ -123,7 +124,10 @@ pub(super) fn check_eq_scale(
 }
 
 fn factor_is_nonzero(ctx: &VerificationContext<'_>, factor: &Expr) -> bool {
-    let const_nonzero = eval::constant_value(factor).map(|value| !value.is_zero());
+    let const_nonzero = match factor {
+        Expr::Const(MathConst::Pi | MathConst::E) => Some(true),
+        _ => eval::constant_value(factor).map(|value| !value.is_zero()),
+    };
     if const_nonzero.is_some() {
         return eq_scale_factor_allowed(const_nonzero, false);
     }
