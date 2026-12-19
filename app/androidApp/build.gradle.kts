@@ -14,8 +14,8 @@ android {
         applicationId = "org.rustmath.app"
         minSdk = 24
         targetSdk = 36
-        versionCode = 18
-        versionName = "3.0.0"
+        versionCode = 19
+        versionName = "4.0.0"
     }
 
     buildFeatures {

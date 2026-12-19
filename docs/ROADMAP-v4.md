@@ -15,6 +15,37 @@ The **`v4.0.0`** milestone shifts the focus from pure symbolic coverage to **end
 
 ## End-to-End Verification Methodology
 
+### v4.0.0 release results
+
+The in-house review covered 136 regression cases and the separately frozen
+40-case sample in both languages. The original, previously viewed holdout
+added 80 regression runs outside the scores below.
+
+| Check | Result |
+|---|---|
+| Valid problems | 316/316 verified responses across 22 domains |
+| Recovery | 36/36 expected rejections and successful recovery probes |
+| Keyboard compared with paste | 320/320 semantic matches, maximum 26 gestures (budget 30) |
+| Visual checks | 180 conditional renders in the scored cohort; zero automated findings in all 432 runs |
+| Stage D | 352 current records, no remaining P0/P1 findings in this review |
+| Local verification | `make ci` (4,427 tests), `cargo test -p math-oracle`, 354 desktop tests, Kotlin modularity |
+| Android | ARM64 and x86_64 release builds, version code 19; x86_64 emulator restored input and showed `2 + 3 · 4 → 2 + 12 → 14` |
+
+The keyboard count includes all valid cases and both frozen rejection cases
+in both languages. The 16 archived recovery scenarios use controller probes.
+Stage D scores are internal judgments, not independent review. The lowest
+domain mean was error recovery in both languages (RU 4.556, EN 4.565).
+
+| Locale | C1 | C2 | C3 | C4 | C5 | C6 |
+|---|---:|---:|---:|---:|---:|---:|
+| RU | 5.000 | 4.790 | 4.858 | 4.261 | 4.972 | 4.415 |
+| EN | 5.000 | 4.790 | 4.915 | 4.261 | 4.972 | 4.415 |
+
+The offline archive retains `frozen-684ff20/first/` and `frozen-684ff20/stage-d.jsonl`
+(review SHA-256 `3828b7aea9de8af2ce2410dec79b480f058e42027ef01d546cc1c3e623a391d7`).
+Remaining suggestions include exposing intermediate polynomial quotients and
+shortening repeated calculations in dense cards.
+
 ### Replaying the archived banks
 
 With the scenario archive (`banks/` and `runs/`), an installed desktop bridge and

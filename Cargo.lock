@@ -532,7 +532,7 @@ dependencies = [
 
 [[package]]
 name = "math-core"
-version = "3.0.0"
+version = "4.0.0"
 dependencies = [
  "criterion",
  "insta",
@@ -545,7 +545,7 @@ dependencies = [
 
 [[package]]
 name = "math-ffi"
-version = "3.0.0"
+version = "4.0.0"
 dependencies = [
  "math-core",
  "math-steps",
@@ -555,7 +555,7 @@ dependencies = [
 
 [[package]]
 name = "math-oracle"
-version = "3.0.0"
+version = "4.0.0"
 dependencies = [
  "math-core",
  "seedgen",
@@ -565,7 +565,7 @@ dependencies = [
 
 [[package]]
 name = "math-steps"
-version = "3.0.0"
+version = "4.0.0"
 dependencies = [
  "insta",
  "math-core",
@@ -824,7 +824,7 @@ dependencies = [
 
 [[package]]
 name = "seedgen"
-version = "3.0.0"
+version = "4.0.0"
 dependencies = [
  "math-core",
  "math-steps",

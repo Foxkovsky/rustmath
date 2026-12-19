@@ -175,7 +175,7 @@ Audit of `v2.0.0` outputs, real-world usage, and editor ergonomics identified fo
 
 ---
 
-## `v3.1.0` → `v4.0.0` (In Progress): End-to-End Usability, Anti-Black-Box Pedagogy, Lossless AST & Fuzzing
+## `v3.1.0` → `v4.0.0` (Completed): End-to-End Usability, Anti-Black-Box Pedagogy, Lossless AST & Fuzzing
 
 The [bilingual audit plan](docs/ROADMAP-v4.md) defines the scenario banks, scoring rubric, and UX gates for this cycle.
 
@@ -212,7 +212,8 @@ The [bilingual audit plan](docs/ROADMAP-v4.md) defines the scenario banks, scori
 - Triage each disagreement against the stated domain and assumptions. Record independent evidence for solver defects, reference defects, or convention differences. Report timeouts and inconclusive checks separately; neither counts as agreement.
 - Close remaining non-ratcheted RU/EN step-quality lints.
 
-### `v4.0.0` — Hardened End-to-End Release
+### `v4.0.0` — Hardened End-to-End Release (Completed)
+- [Release results and scope](docs/ROADMAP-v4.md#v400-release-results).
 - Pass the preceding checks with zero semantic mismatches, replay divergences, invariant failures, or unresolved differential disagreements. Pass all [bilingual audit gates](docs/ROADMAP-v4.md) on 136 regression and 40 previously unseen scenarios in both languages, with zero mathematical errors.
 
 ---

@@ -4,7 +4,13 @@ An offline, deterministic symbolic mathematics solver written in Rust, designed
 to produce step-by-step solutions where **every step carries a machine-verified
 obligation**.
 
-See the [engineering principles](PHILOSOPHY.md) and [roadmap](ROADMAP.md) for milestones through `v3.9.0` and the current `v4.0.0` development cycle.
+See the [engineering principles](PHILOSOPHY.md), [roadmap](ROADMAP.md) and [v4.0.0 release checks](docs/ROADMAP-v4.md#v400-release-results).
+
+## `v4.0.0` Release Highlights
+
+- The editor sends a structured expression to Rust and preserves it when returning from the solution.
+- Deterministic replay checks editor gestures and navigation. Bilingual scenarios compare pasted input with keyboard entry.
+- Worked solutions show intermediate polynomial and vector calculations, wrap long equalities and explain domain restrictions in Russian and English.
 
 ## `v3.0.0` Release Highlights
 
