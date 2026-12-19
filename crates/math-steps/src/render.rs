@@ -343,7 +343,8 @@ impl Context<'_> {
                 "ordered_selection"
             }
             ("trig_evaluate_special", _)
-                if step.after == Expr::int(1) && is_pythagorean_pair(&step.before) =>
+                if step.after == Expr::int(1)
+                    && crate::render_focus::is_pythagorean_pair(&step.before) =>
             {
                 "kernel_trig_pythag_simplify"
             }
@@ -375,8 +376,21 @@ impl Context<'_> {
             |rule| rule.spec().explain_key.clone(),
         );
         let args = rule.map_or_else(|| step.args.clone(), |rule| ordered_args(rule, step));
-        let (text, title_spans) = self.text_and_title(&explain_key, &args)?;
-        let why = self.step_theory(step, &explain_key);
+        let extra =
+            crate::render_arithmetic::calculations(self.input, step, final_answer, self.locale);
+        let geometric = rule_id == "series_convergence_test" && extra.is_some();
+        let why = if geometric {
+            self.catalog
+                .theory_card_for("series_geometric_params", &explain_key)
+                .cloned()
+        } else {
+            self.step_theory(step, &explain_key)
+        };
+        let title = match (rule_id, self.input) {
+            ("comb_choose_perm_eval", Some(Expr::Func(FuncKind::Perm, _))) => "ordered_selection",
+            _ => &explain_key,
+        };
+        let (text, title_spans) = self.text_and_title(title, &args)?;
         if let Some(card) = &why {
             theory_cards
                 .entry(card.rule_id.clone())
@@ -397,7 +411,8 @@ impl Context<'_> {
                     theory_cards,
                 )
             })
-            .transpose()?;
+            .transpose()?
+            .or(extra);
         let substeps = self.substeps(step, report, passed, theory_cards)?;
         let (before_display, after_display) = display_sides(step);
         Ok(StepCard {
@@ -454,24 +469,6 @@ impl Context<'_> {
         };
         render_with_context(&context, &step.substeps, reports, None, theory_cards)
     }
-}
-fn is_pythagorean_pair(expr: &Expr) -> bool {
-    fn square(expr: &Expr) -> Option<(&FuncKind, &[Expr])> {
-        let Expr::Pow(base, exponent) = expr else {
-            return None;
-        };
-        let Expr::Func(kind, args) = base.as_ref() else {
-            return None;
-        };
-        (exponent.as_ref() == &Expr::int(2)).then_some((kind, args))
-    }
-    let Expr::Add(terms) = expr else { return false };
-    let [a, b] = terms.as_slice() else {
-        return false;
-    };
-    matches!((square(a), square(b)),
-        (Some((FuncKind::Sin, x)), Some((FuncKind::Cos, y))) |
-        (Some((FuncKind::Cos, x)), Some((FuncKind::Sin, y))) if x == y)
 }
 
 #[cfg(test)]

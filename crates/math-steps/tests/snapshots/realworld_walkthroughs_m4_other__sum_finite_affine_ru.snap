@@ -1,0 +1,16 @@
+---
+source: crates/math-steps/tests/realworld_walkthroughs_m4_other.rs
+expression: rendered
+---
+problem: sum(2k - 1, k, 1, 10)
+method: Вычислим конечную сумму
+answer: 100
+domain: ℝ
+status: Символически доказано
+step 0 [Transform]: Вычислим конечную сумму в замкнутом виде | sum(2k - 1, k, 1, 10) -> 10(1 + 10) - 10
+  text: Вычислим конечную сумму в замкнутом виде
+  calc: sum_{k=1}^{10}(k) = 10*(1+10)/2
+  calc: 2*sum_{k=1}^{10}(k)+Neg(10) = 2*10*(1+10)/2+Neg(10) = 10*(1+10)+Neg(10)
+step 1 [Conclusion]: Вычислим значение полученного выражения | 10(1 + 10) - 10 -> 100
+  text: Вычислим значение полученного выражения
+  summary: 100

@@ -13,7 +13,7 @@ step 0 [Conclusion]: Substitute into the factorial formula | perm(5,2) -> factor
 step 1 [Conclusion]: Cancel the common factorial factors | factorial(5)/factorial(3) -> 5*4
   text: Cancel the common factorial factors
   summary: 4*5
-step 2 [Conclusion]: Evaluate the binomial coefficient or permutation | 5*4 -> 20
-  text: Evaluate the binomial coefficient or permutation
+step 2 [Conclusion]: Count the ordered selections without repetition | 5*4 -> 20
+  text: Count the ordered selections without repetition
   summary: 20
   calc: 4*5 = 20
