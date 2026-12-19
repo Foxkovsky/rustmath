@@ -72,8 +72,15 @@
   "area_find_zeros": {
     "arity": 0,
     "templates": {
-      "default": "Find the antiderivative and interior zeros",
-      "ru": "Найдём первообразную и внутренние нули"
+      "default": "Find the antiderivative and check for interior zeros",
+      "ru": "Найдём первообразную и проверим, есть ли нули внутри промежутка"
+    }
+  },
+  "area_no_split": {
+    "arity": 0,
+    "templates": {
+      "default": "No interior zeros: take the absolute value of the integral",
+      "ru": "Внутри промежутка нет нулей. Возьмём модуль интеграла"
     }
   },
   "area_split_zeros": {
@@ -137,6 +144,13 @@
     "templates": {
       "default": "Factor perfect squares out of each square root",
       "ru": "Вынесем полные квадраты из-под знака корня"
+    }
+  },
+  "arith_subtract_fractions": {
+    "arity": 0,
+    "templates": {
+      "default": "Subtract the numerators and keep the common denominator",
+      "ru": "Вычтем числители и сохраним общий знаменатель"
     }
   },
   "comb_binomial_expand": {
@@ -1514,8 +1528,8 @@
   "method_area_split_zeros": {
     "arity": 0,
     "templates": {
-      "default": "Find the area with splits at real zeros",
-      "ru": "Найдём площадь с разбиением в действительных нулях"
+      "default": "Find the geometric area",
+      "ru": "Найдём геометрическую площадь"
     }
   },
   "method_arithmetic_standard": {

@@ -7,8 +7,8 @@ method: Evaluate the definite integral
 answer: 1
 domain: ℝ
 status: Symbolically proved
-step 0 [Conclusion]: Find the antiderivative and interior zeros | integral(abs(x - 1), x, 0, 2) -> integral(abs(x - 1), x, 0, 2)
-  text: Find the antiderivative and interior zeros
+step 0 [Conclusion]: Find the antiderivative and check for interior zeros | integral(abs(x - 1), x, 0, 2) -> integral(abs(x - 1), x, 0, 2)
+  text: Find the antiderivative and check for interior zeros
   summary: integral[0, 2](|x+Neg(1)|) dx
   subproof: integral(x+Neg(1)) dx | Integrate using the table | x^2/2+Neg(x)+C
     step 0 [Conclusion]: Use a table integral | integral(x - 1, x) -> (1/2)*x^2 - x

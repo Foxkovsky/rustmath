@@ -105,7 +105,11 @@ pub(crate) fn area_outcome(
         obligation: Obligation::AreaCheck,
         args,
         kind: Step::default_kind_for(&Obligation::AreaCheck),
-        rule: Some("area_split_zeros"),
+        rule: Some(if zeros.is_empty() {
+            "area_no_split"
+        } else {
+            "area_split_zeros"
+        }),
         detail: area_calculations(primitive, var, lower, upper, zeros, &value),
         substeps: Vec::new(),
     });

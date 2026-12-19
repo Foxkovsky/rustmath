@@ -141,6 +141,7 @@ pub(crate) fn eval_children(items: &[Expr], whole: &Expr) -> Option<(Expr, &'sta
         && let Some(after) = eval_exact_arith(whole)
     {
         let rule = match whole {
+            Expr::Add(_) if items.len() == 2 && numeric(&items[1])?.is_negative() => "sub",
             Expr::Add(_) => "add",
             Expr::Mul(_) => "mul",
             _ => "kernel_eval_exact_arith",

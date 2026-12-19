@@ -3,12 +3,12 @@ source: crates/math-steps/tests/realworld_walkthroughs_m3_int.rs
 expression: rendered
 ---
 problem: integral(3*x^2 - 3, x, -2, 2)
-method: Найдём площадь с разбиением в действительных нулях
+method: Найдём геометрическую площадь
 answer: 12
 domain: ℝ
 status: Символически доказано
-step 0 [Conclusion]: Найдём первообразную и внутренние нули | integral(3*x^2 - 3, x, -2, 2) -> integral(3*x^2 - 3, x, -2, 2)
-  text: Найдём первообразную и внутренние нули
+step 0 [Conclusion]: Найдём первообразную и проверим, есть ли нули внутри промежутка | integral(3*x^2 - 3, x, -2, 2) -> integral(3*x^2 - 3, x, -2, 2)
+  text: Найдём первообразную и проверим, есть ли нули внутри промежутка
   summary: integral[Neg(2), 2](3*x^2+Neg(3)) dx
   subproof: integral(3*x^2+Neg(3)) dx | Проинтегрируем по таблице | x^3+Neg(3*x)+C
     step 0 [Conclusion]: Используем табличный интеграл | integral(3*x^2 - 3, x) -> x^3 - 3x

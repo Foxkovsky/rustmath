@@ -7,8 +7,8 @@ method: Вычислим определённый интеграл
 answer: 1
 domain: ℝ
 status: Символически доказано
-step 0 [Conclusion]: Найдём первообразную и внутренние нули | integral(abs(x - 1), x, 0, 2) -> integral(abs(x - 1), x, 0, 2)
-  text: Найдём первообразную и внутренние нули
+step 0 [Conclusion]: Найдём первообразную и проверим, есть ли нули внутри промежутка | integral(abs(x - 1), x, 0, 2) -> integral(abs(x - 1), x, 0, 2)
+  text: Найдём первообразную и проверим, есть ли нули внутри промежутка
   summary: integral[0, 2](|x+Neg(1)|) dx
   subproof: integral(x+Neg(1)) dx | Проинтегрируем по таблице | x^2/2+Neg(x)+C
     step 0 [Conclusion]: Используем табличный интеграл | integral(x - 1, x) -> (1/2)*x^2 - x

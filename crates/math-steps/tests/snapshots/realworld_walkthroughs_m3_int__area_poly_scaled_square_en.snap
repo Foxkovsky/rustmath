@@ -3,12 +3,12 @@ source: crates/math-steps/tests/realworld_walkthroughs_m3_int.rs
 expression: rendered
 ---
 problem: integral(3*x^2 - 3, x, -2, 2)
-method: Find the area with splits at real zeros
+method: Find the geometric area
 answer: 12
 domain: ℝ
 status: Symbolically proved
-step 0 [Conclusion]: Find the antiderivative and interior zeros | integral(3*x^2 - 3, x, -2, 2) -> integral(3*x^2 - 3, x, -2, 2)
-  text: Find the antiderivative and interior zeros
+step 0 [Conclusion]: Find the antiderivative and check for interior zeros | integral(3*x^2 - 3, x, -2, 2) -> integral(3*x^2 - 3, x, -2, 2)
+  text: Find the antiderivative and check for interior zeros
   summary: integral[Neg(2), 2](3*x^2+Neg(3)) dx
   subproof: integral(3*x^2+Neg(3)) dx | Integrate using the table | x^3+Neg(3*x)+C
     step 0 [Conclusion]: Use a table integral | integral(3*x^2 - 3, x) -> x^3 - 3x

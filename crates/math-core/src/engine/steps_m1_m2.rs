@@ -302,7 +302,11 @@ fn finish_add(steps: &mut Vec<ChainStep>, scaled: &[Rat], common: i64) -> Result
         Expr::add(scaled.iter().map(rat_expr).collect()),
         Expr::int(common),
     );
-    steps.push(chain("kernel_combine_fractions", combined, Vec::new()));
+    let rule = match scaled {
+        [_, rhs] if rhs.is_negative() => "arith_subtract_fractions",
+        _ => "kernel_combine_fractions",
+    };
+    steps.push(chain(rule, combined, Vec::new()));
     let evaluated = fraction(rat_expr(&sum), Expr::int(common));
     if steps.last().map(|step| &step.after) != Some(&evaluated) {
         steps.push(chain(
