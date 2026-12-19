@@ -12,6 +12,8 @@ use super::ode_completeness::{check_completeness, refers_to};
 use super::{diff, eval, trig_equiv};
 
 type Check = Result<Confidence, VerifyFailure>;
+#[path = "ode_cubic.rs"]
+pub(super) mod cubic;
 #[path = "ode_potential.rs"]
 mod potential;
 
@@ -343,7 +345,9 @@ fn check_implicit(
     let values = [Expr::Symbol(dependent.clone()), derivative];
     let residual = substitute_ode(&relation_residual(equation), dependent, &values)
         .ok_or(VerifyFailure::OdeMismatch)?;
-    if trig_equiv::equivalent_with_roots(&residual, &Expr::int(0), equation) {
+    if trig_equiv::equivalent_with_roots(&residual, &Expr::int(0), equation)
+        || cubic::same(&residual, &Expr::int(0))
+    {
         Ok(())
     } else {
         Err(VerifyFailure::OdeMismatch)
@@ -356,6 +360,9 @@ fn check_singular(
     dependent: &SymbolId,
     independent: &SymbolId,
 ) -> Result<(), VerifyFailure> {
+    if !cubic::covers(equation, solution) {
+        return Err(VerifyFailure::OdeMismatch);
+    }
     for singular in &solution.singular_solutions {
         let first =
             diff::differentiate(singular, independent).map_err(|_| VerifyFailure::OdeMismatch)?;
@@ -364,7 +371,9 @@ fn check_singular(
         let values = [singular.clone(), first, second];
         let residual = substitute_ode(&relation_residual(equation), dependent, &values[..])
             .ok_or(VerifyFailure::OdeMismatch)?;
-        if !trig_equiv::equivalent(&residual, &Expr::int(0)) {
+        if !trig_equiv::equivalent(&residual, &Expr::int(0))
+            && !cubic::same(&residual, &Expr::int(0))
+        {
             return Err(VerifyFailure::OdeMismatch);
         }
     }

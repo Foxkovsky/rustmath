@@ -30,6 +30,11 @@ pub(super) fn check_ode_step(
     independent: &SymbolId,
     kind: &OdeStepKind,
 ) -> Check {
+    if matches!(kind, OdeStepKind::IntegrateBothSides)
+        && ctx.active_domain.base_set != crate::ast::BaseSet::Real
+    {
+        return Err(VerifyFailure::OdeMismatch);
+    }
     gate(ode_step(ctx, step, dependent, independent, kind), step)
 }
 
@@ -257,6 +262,10 @@ fn integrate_both_sides(
     let expanded =
         expand_formal_derivs(before, dependent, independent).ok_or(VerifyFailure::OdeMismatch)?;
     if equivalent(&differentiated, &expanded, dependent) {
+        return Ok(());
+    }
+    let lower = |e| super::ode_step_support::lower(e, dependent);
+    if super::ode_verify::cubic::same(&lower(&differentiated), &lower(&expanded)) {
         return Ok(());
     }
     if contains_integral(&expanded)

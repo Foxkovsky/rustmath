@@ -4,6 +4,25 @@ use math_core::ast::{Answer, Completeness, Expr, Opts};
 use math_core::{parse_protocol, solve, to_expr_for_solve, verify};
 
 #[test]
+fn cubic_substitutions_keep_exceptional_graphs() -> Result<(), &'static str> {
+    for text in [
+        "{derivation_prime({y})=frac({4x^6-y^6},{3x^4*y^2})}",
+        "{derivation_prime({y})=(frac({y},{x}))^(frac({1},{3}))}",
+        "{derivation_prime({y})=root({3},{(4x-y+1)^2})}",
+    ] {
+        let e = to_expr_for_solve(&parse_protocol(text).unwrap()).unwrap();
+        let mut s = solve(&e, &Opts::new()).unwrap();
+        assert!(verify(&s).passed());
+        let Answer::Ode(ode) = &mut s.answer else {
+            return Err("not an ODE");
+        };
+        assert_eq!(ode.completeness, Completeness::SoundOnly);
+        assert!(ode.singular_solutions.pop().is_some());
+        assert!(!verify(&s).passed());
+    }
+    Ok(())
+}
+#[test]
 fn periodic_equilibria_remain_in_zero_level() -> Result<(), &'static str> {
     for text in [
         "{x*derivation_prime({y})=y+x*tan({frac({y},{x})})}",

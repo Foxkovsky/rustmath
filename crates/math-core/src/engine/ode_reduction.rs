@@ -256,6 +256,16 @@ pub(super) fn regular(p: &OdeProblem) -> Option<KernelOutcome> {
     }
     let (x, y) = (&p.independent, &p.dependent);
     let (a, b) = ode::derivative_form(&p.equation, y, x, 1)?;
+    if let Some((r, roots)) = cubic::reduce(p, &a, &b) {
+        let regular = r.argument.clone();
+        let mut out = trace(p, r, a, None)?;
+        out.guards.push(Constraint::NonZero(regular));
+        let Some(Answer::Ode(s)) = &mut out.answer else {
+            return None;
+        };
+        s.singular_solutions = roots;
+        return Some(out);
+    }
     let yy = Expr::Symbol(y.clone());
     let poly = polynomial_product(&b, x, y);
     let reciprocal = |v: &Expr| matches!(v,Expr::Pow(base,k) if **k==Expr::int(-1)&&base.free_symbols().contains(y));
@@ -277,6 +287,8 @@ pub(super) fn regular(p: &OdeProblem) -> Option<KernelOutcome> {
     }
     Some(out)
 }
+#[path = "ode_cubic.rs"]
+mod cubic;
 
 pub(super) fn exponential(prob: &OdeProblem) -> Option<KernelOutcome> {
     if prob.equation.node_count() > 128
