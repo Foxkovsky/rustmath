@@ -7,8 +7,8 @@ method: Проинтегрируем подстановкой
 answer: (1/4)*sin(2x)^2 + C
 domain: ℝ
 status: Символически доказано
-step 0 [Transform]: Подставим u = sin(2*x) с дифференциалом 2*cos(2*x) | integral(sin(2x)*cos(2x), x) -> integral((1/2)*u, u)
-  text: Подставим u = sin(2x) с дифференциалом 2*cos(2x)
+step 0 [Transform]: Сделаем замену u = sin(2*x), производная равна 2*cos(2*x) | integral(sin(2x)*cos(2x), x) -> integral((1/2)*u, u)
+  text: Сделаем замену u = sin(2x), производная равна 2*cos(2x)
   calc: u = sin(2*x)
   calc: d/dx(sin(2*x)) = 2*cos(2*x)
 step 1 [Transform]: Используем табличный интеграл | integral((1/2)*u, u) -> (1/4)*u^2

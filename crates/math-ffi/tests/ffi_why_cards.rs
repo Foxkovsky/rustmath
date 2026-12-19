@@ -10,6 +10,26 @@ const QUADRATIC: &str = "{x^2-5x+6=0}";
 const LINEAR: &str = "{2x+3=7}";
 
 #[test]
+fn shared_rules_keep_the_original_operation_in_why_cards() {
+    let matrix =
+        "{mat({mat_row({1},{2})},{mat_row({3},{4})})*mat({mat_row({2},{0})},{mat_row({1},{3})})}";
+    for (input, theory) in [
+        (matrix, "matrix_row_column"),
+        ("{permutation({6},{3})}", "ordered_selection"),
+        ("{sin({x})^2+cos({x})^2}", "kernel_trig_pythag_simplify"),
+    ] {
+        for locale in [LocaleDto::En, LocaleDto::Ru] {
+            let result = solve(input, locale);
+            assert_ok(&result);
+            assert!(result.theory_cards.contains_key(theory), "{input}");
+            for step in result.steps {
+                assert_eq!(step.why_id.as_deref(), Some(theory));
+            }
+        }
+    }
+}
+
+#[test]
 fn quadratic_formula_uses_display_operator_instead_of_ast_debug_text() {
     for locale in [LocaleDto::En, LocaleDto::Ru] {
         let response = solve("{x^2-4x+1=0}", locale);

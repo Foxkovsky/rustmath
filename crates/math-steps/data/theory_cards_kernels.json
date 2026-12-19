@@ -832,8 +832,8 @@
       }
     ],
     "text": {
-      "en": "Differentiate the function and collect the points where the first derivative vanishes; the second derivative separates maxima from minima and marks the inflection points.",
-      "ru": "Найдём производную функции и точки, где она обращается в нуль; вторая производная отличает максимумы от минимумов и отмечает точки перегиба."
+      "en": "Check where the derivative is zero or undefined within the domain, including sharp corners. A change in the sign of the derivative indicates an extremum. A change in concavity indicates an inflection point.",
+      "ru": "Проверим точки области определения, где производная равна нулю или не существует, в том числе точки излома. Смена знака производной указывает на экстремум, а смена выпуклости — на перегиб."
     }
   },
   "func_domain_intercepts": {
@@ -3547,8 +3547,8 @@
       }
     ],
     "text": {
-      "en": "Combining rational trigonometric terms over a common denominator exposes Pythagorean pairs and common polynomial factors that cancel cleanly.",
-      "ru": "Приведение рациональных тригонометрических выражений к общему знаменателю позволяет применить основное тригонометрическое тождество и сократить общие множители."
+      "en": "Cosine and sine are the coordinates of a point on the unit circle. By the Pythagorean theorem, their squares add up to one. In fractions, a common denominator can reveal this pair.",
+      "ru": "Косинус и синус — координаты точки единичной окружности. По теореме Пифагора сумма их квадратов равна единице. В дробях такую пару можно заметить после приведения к общему знаменателю."
     }
   },
   "kernel_trig_to_sin_cos": {
@@ -4060,6 +4060,40 @@
     "text": {
       "en": "Moving the constant term and dividing by the nonzero coefficient solves a linear factor uniquely.",
       "ru": "Перенос свободного члена и деление на ненулевой коэффициент однозначно находят корень линейного множителя."
+    }
+  },
+  "matrix_row_column": {
+    "example": {
+      "before": "{mat({mat_row({1},{2})})*mat({mat_row({3})},{mat_row({4})})}",
+      "after": "{mat({mat_row({11})})}"
+    },
+    "formula": "(AB)ij = sum over k of Aik Bkj",
+    "formula_spans_en": [
+      { "k": "math", "proto": "{mat({mat_row({a},{b})})*mat({mat_row({c})},{mat_row({d})})=mat({mat_row({a*c+b*d})})}" }
+    ],
+    "formula_spans_ru": [
+      { "k": "math", "proto": "{mat({mat_row({a},{b})})*mat({mat_row({c})},{mat_row({d})})=mat({mat_row({a*c+b*d})})}" }
+    ],
+    "text": {
+      "en": "For each entry, take the corresponding row of the first matrix and column of the second. They must have the same length. Multiply matching entries and add the products.",
+      "ru": "Для каждого элемента результата возьмём соответствующую строку первой матрицы и столбец второй. Их длины должны совпадать. Перемножим элементы попарно и сложим произведения."
+    }
+  },
+  "ordered_selection": {
+    "example": {
+      "before": "{permutation({5},{2})}",
+      "after": "{20}"
+    },
+    "formula": "P(n,k) = n!/(n-k)!",
+    "formula_spans_en": [
+      { "k": "math", "proto": "{permutation({n},{k})=frac({factorial({n})},{factorial({n-k})})}" }
+    ],
+    "formula_spans_ru": [
+      { "k": "math", "proto": "{permutation({n},{k})=frac({factorial({n})},{factorial({n-k})})}" }
+    ],
+    "text": {
+      "en": "Order matters and items cannot repeat. Each choice leaves one fewer option. Cancelling the common factorial leaves exactly one factor per position.",
+      "ru": "В размещении важен порядок, повторять элементы нельзя. После каждого выбора остаётся на один вариант меньше. Сократив общий факториал, получим по одному множителю на каждую позицию."
     }
   },
   "matrix_arith_expand": {
@@ -5374,7 +5408,7 @@
       },
       {
         "k": "math",
-        "proto": "{t=frac({-B+root2({D})},{2*A})}"
+        "proto": "{t=frac({add_sub({-B},{root2({D})})},{2*A})}"
       }
     ],
     "formula_spans_ru": [
@@ -5388,7 +5422,7 @@
       },
       {
         "k": "math",
-        "proto": "{t=frac({-B+root2({D})},{2*A})}"
+        "proto": "{t=frac({add_sub({-B},{root2({D})})},{2*A})}"
       }
     ],
     "text": {

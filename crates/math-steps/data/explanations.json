@@ -300,13 +300,6 @@
       "ru": "Применим цепное правило"
     }
   },
-  "deriv_const": {
-    "arity": 0,
-    "templates": {
-      "default": "Differentiate a constant",
-      "ru": "Продифференцируем константу"
-    }
-  },
   "deriv_eval_terms": {
     "arity": 0,
     "templates": {
@@ -534,8 +527,8 @@
   "func_deriv_extrema": {
     "arity": 0,
     "templates": {
-      "default": "Differentiate and locate critical and inflection points",
-      "ru": "Найдём производные, критические точки и точки перегиба"
+      "default": "Find the derivative where it exists and check critical points",
+      "ru": "Найдём производную там, где она существует, и проверим критические точки"
     }
   },
   "func_domain_intercepts": {
@@ -685,13 +678,6 @@
       "ru": "Вычислим несобственный интеграл через пределы"
     }
   },
-  "int_linear": {
-    "arity": 0,
-    "templates": {
-      "default": "Integrate the linear combination term by term",
-      "ru": "Проинтегрируем линейную комбинацию почленно"
-    }
-  },
   "int_partial_fractions": {
     "arity": 0,
     "templates": {
@@ -772,8 +758,8 @@
   "integrate_subst_forward": {
     "arity": 2,
     "templates": {
-      "default": "Substitute [[{u}]] = ARG1 with differential ARG2",
-      "ru": "Подставим [[{u}]] = ARG1 с дифференциалом ARG2"
+      "default": "Substitute [[{u}]] = ARG1 with derivative ARG2",
+      "ru": "Сделаем замену [[{u}]] = ARG1, производная равна ARG2"
     }
   },
   "integrate_trig_rewrite": {
@@ -1411,6 +1397,20 @@
     "templates": {
       "default": "Add or multiply the matrices",
       "ru": "Сложим или перемножим матрицы"
+    }
+  },
+  "matrix_row_column": {
+    "arity": 0,
+    "templates": {
+      "default": "Multiply each row by each column",
+      "ru": "Умножим каждую строку на каждый столбец"
+    }
+  },
+  "ordered_selection": {
+    "arity": 0,
+    "templates": {
+      "default": "Count the ordered selections without repetition",
+      "ru": "Вычислим число размещений без повторений"
     }
   },
   "matrix_arith_expand": {

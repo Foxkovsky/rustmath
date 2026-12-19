@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use math_core::ast::{MatrixCheckKind, Obligation};
+use math_core::ast::{FuncKind, MatrixCheckKind, Obligation};
 use math_core::display_ast::{DisplayNode, annotate_step_diff};
 use math_core::rules::RuleRegistry;
 use math_core::{Answer, Expr, Report, Solution, Step, StepKind, StepReport};
@@ -295,6 +295,7 @@ pub(crate) fn render_step_cards_with(
         registry,
         locale,
         fallback_ok,
+        input: steps.first().map(|step| &step.before),
     };
     render_with_context(&context, steps, reports, final_answer, theory_cards)
 }
@@ -320,6 +321,7 @@ fn render_with_context(
 
 #[derive(Clone, Copy)]
 struct Context<'a> {
+    input: Option<&'a Expr>,
     catalog: &'a Catalog,
     registry: &'a RuleRegistry,
     locale: Locale,
@@ -329,6 +331,22 @@ impl Context<'_> {
     fn step_theory(&self, step: &Step, explain_key: &str) -> Option<TheoryCard> {
         let rule_id = step.rule.as_str();
         let theory_id = match (rule_id, &step.obligation) {
+            ("matrix_arith_expand" | "matrix_arith_eval", _)
+                if matches!(self.input, Some(Expr::Mul(items))
+                    if items.iter().filter(|e| matches!(e, Expr::Matrix(_))).count() >= 2) =>
+            {
+                "matrix_row_column"
+            }
+            ("comb_factorial_formula" | "comb_cancel_factors" | "comb_choose_perm_eval", _)
+                if matches!(self.input, Some(Expr::Func(FuncKind::Perm, _))) =>
+            {
+                "ordered_selection"
+            }
+            ("trig_evaluate_special", _)
+                if step.after == Expr::int(1) && is_pythagorean_pair(&step.before) =>
+            {
+                "kernel_trig_pythag_simplify"
+            }
             ("vector_ops_eval", Obligation::MatrixCheck { kind }) => match kind {
                 MatrixCheckKind::VectorCross => "vector_cross_expand",
                 MatrixCheckKind::VectorDot => "vector_dot_expand",
@@ -431,11 +449,31 @@ impl Context<'_> {
         let reports = report.map_or(&[][..], |report| report.substep_reports.as_slice());
         let context = Context {
             fallback_ok: passed,
+            input: step.substeps.first().map(|step| &step.before),
             ..*self
         };
         render_with_context(&context, &step.substeps, reports, None, theory_cards)
     }
 }
+fn is_pythagorean_pair(expr: &Expr) -> bool {
+    fn square(expr: &Expr) -> Option<(&FuncKind, &[Expr])> {
+        let Expr::Pow(base, exponent) = expr else {
+            return None;
+        };
+        let Expr::Func(kind, args) = base.as_ref() else {
+            return None;
+        };
+        (exponent.as_ref() == &Expr::int(2)).then_some((kind, args))
+    }
+    let Expr::Add(terms) = expr else { return false };
+    let [a, b] = terms.as_slice() else {
+        return false;
+    };
+    matches!((square(a), square(b)),
+        (Some((FuncKind::Sin, x)), Some((FuncKind::Cos, y))) |
+        (Some((FuncKind::Cos, x)), Some((FuncKind::Sin, y))) if x == y)
+}
+
 #[cfg(test)]
 mod tests {
     use crate::{Locale, catalog::Catalog};

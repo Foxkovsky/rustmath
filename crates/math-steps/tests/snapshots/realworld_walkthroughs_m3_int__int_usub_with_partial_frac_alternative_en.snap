@@ -7,8 +7,8 @@ method: Integrate by substitution
 answer: ln(abs(x^2 - 9)) + C
 domain: ℝ; x^2 - 9 != 0
 status: Symbolically proved
-step 0 [Transform]: Substitute u = x^2+Neg(9) with differential 2*x | integral(2x/(x^2 - 9), x) -> integral(1/u, u)
-  text: Substitute u = x^2 - 9 with differential 2x
+step 0 [Transform]: Substitute u = x^2+Neg(9) with derivative 2*x | integral(2x/(x^2 - 9), x) -> integral(1/u, u)
+  text: Substitute u = x^2 - 9 with derivative 2x
   calc: u = x^2+Neg(9)
   calc: d/dx(x^2+Neg(9)) = 2*x
 step 1 [Transform]: Use a table integral | integral(1/u, u) -> ln(abs(u))
