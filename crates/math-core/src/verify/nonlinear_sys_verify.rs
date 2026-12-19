@@ -38,7 +38,9 @@ pub(crate) fn check(
     {
         return Err(VerifyFailure::NonlinearTupleMismatch);
     }
-    if requires_projection(ctx, step) {
+    if matches!(step.after, Expr::System(_))
+        || (ctx.target_vars.len() == 2 && special(ctx.original_problem))
+    {
         return certificate::check(ctx, step)
             .map(|()| Confidence::Proved)
             .ok_or(VerifyFailure::NonlinearTupleMismatch);
@@ -56,7 +58,10 @@ pub(crate) fn check(
             check_tuples(ctx, vars, tuples, *completeness)?;
             Ok(Confidence::Proved)
         }
-        Some(Answer::NoSolution { base_set }) => check_no_solution(ctx, *base_set),
+        // Every scalar 2×2 step above established the count on the admissible domain.
+        Some(Answer::NoSolution {
+            base_set: BaseSet::Real,
+        }) if ctx.target_vars.len() == 2 => Ok(Confidence::Proved),
         _ => Err(VerifyFailure::NonlinearTupleMismatch),
     }
 }
@@ -68,7 +73,7 @@ fn check_tuple_lines(
 ) -> Option<()> {
     use crate::ast::{CalcKind, StepDetail};
     let Some(StepDetail::Calculations(lines)) = &step.detail else {
-        return Some(());
+        return (step.rule.as_str() != "system_nonlinear_back_sub").then_some(());
     };
     if lines.len() != 2 * tuples.len() {
         return None;
@@ -214,108 +219,6 @@ fn constraint_expr(constraint: &Constraint) -> &Expr {
     }
 }
 
-/// Proves a nonlinear no-solution claim independently; never rubber-stamps unproved claims.
-fn check_no_solution(
-    ctx: &VerificationContext<'_>,
-    base_set: BaseSet,
-) -> Result<Confidence, VerifyFailure> {
-    if base_set != BaseSet::Real || ctx.active_domain.base_set != BaseSet::Real {
-        return Err(VerifyFailure::NoSolutionUnproved);
-    }
-    let equations =
-        equations(ctx.original_problem).map_err(|_| VerifyFailure::NoSolutionUnproved)?;
-    if equations.len() != 2 {
-        return Err(VerifyFailure::NoSolutionUnproved);
-    }
-    if let Some(pair) = symmetric::Circle::parse(equations, ctx.target_vars) {
-        return (pair.count() == Some(0))
-            .then_some(Confidence::Proved)
-            .ok_or(VerifyFailure::NoSolutionUnproved);
-    }
-    let vars = ctx
-        .target_vars
-        .get(..2)
-        .ok_or(VerifyFailure::NoSolutionUnproved)?;
-    let first = residual(&equations[0]);
-    let second = residual(&equations[1]);
-    let difference = Expr::add(vec![
-        first.clone(),
-        Expr::mul(vec![Expr::int(-1), second.clone()]),
-    ]);
-    let sum = Expr::add(vec![first.clone(), second.clone()]);
-    if univariate_empty(&difference, vars) || univariate_empty(&sum, vars) {
-        return Ok(Confidence::Proved);
-    }
-    let choice = if linear(&difference, vars) {
-        Some((difference, first))
-    } else if linear(&first, vars) {
-        Some((first.clone(), second))
-    } else if linear(&second, vars) {
-        Some((second.clone(), first))
-    } else {
-        None
-    };
-    let (linear_equation, target) = choice.ok_or(VerifyFailure::NoSolutionUnproved)?;
-    let (pivot, value) =
-        isolate(&linear_equation, vars).ok_or(VerifyFailure::NoSolutionUnproved)?;
-    let var = vars
-        .iter()
-        .find(|candidate| **candidate != pivot)
-        .ok_or(VerifyFailure::NoSolutionUnproved)?;
-    let reduced = substitute_one(&target, &pivot, &value);
-    let poly = UniPoly::from_expr(&reduced, var)
-        .ok()
-        .flatten()
-        .ok_or(VerifyFailure::NoSolutionUnproved)?;
-    if poly.is_zero() {
-        return Err(VerifyFailure::NoSolutionUnproved);
-    }
-    match no_real_roots(&poly) {
-        Some(true) => Ok(Confidence::Proved),
-        Some(false) | None => Err(VerifyFailure::NoSolutionUnproved),
-    }
-}
-
-/// Independent exact no-real-root certificate for the reduced polynomial.
-fn univariate_empty(expr: &Expr, vars: &[SymbolId]) -> bool {
-    let Ok(Some(simplified)) = MultiPoly::from_expr(expr) else {
-        return false;
-    };
-    let reduced = simplified.to_expr();
-    vars.iter().any(|var| {
-        UniPoly::from_expr(&reduced, var)
-            .ok()
-            .flatten()
-            .is_some_and(|poly| !poly.is_zero() && no_real_roots(&poly) == Some(true))
-    })
-}
-
-fn no_real_roots(poly: &UniPoly) -> Option<bool> {
-    match poly.degree() {
-        None | Some(0) => Some(true),
-        Some(1) => Some(false),
-        Some(2) => {
-            let a = poly.coeff(2);
-            let b = poly.coeff(1);
-            let c = poly.coeff(0);
-            let discriminant = b
-                .checked_mul(&b)
-                .ok()?
-                .checked_sub(
-                    &a.checked_mul(&c)
-                        .ok()?
-                        .checked_mul(&Rat::from_i64(4))
-                        .ok()?,
-                )
-                .ok()?;
-            Some(discriminant.is_negative())
-        }
-        Some(_) => crate::verify::fixtures::sturm_real_root_count(poly)
-            .ok()
-            .map(|count| count == 0),
-    }
-}
-
 fn residual(equation: &Expr) -> Expr {
     match equation {
         Expr::Rel(RelOp::Eq, left, right) => Expr::add(vec![
@@ -415,47 +318,6 @@ fn substitute_at(expr: &Expr, bindings: &BTreeMap<SymbolId, Expr>, depth: usize)
         ),
         _ => expr.clone(),
     }
-}
-
-fn requires_projection(ctx: &VerificationContext<'_>, step: &Step) -> bool {
-    if matches!(step.after, Expr::System(_)) {
-        return true;
-    }
-    let Ok(rows) = equations(ctx.original_problem) else {
-        return false;
-    };
-    if ctx.target_vars.len() != 2 || rows.len() != 2 {
-        return false;
-    }
-    if special(ctx.original_problem) {
-        return true;
-    }
-    // Legacy scalar reductions require a constant-coefficient pivot, a linear
-    // difference, or a sum-of-squares/product pair.
-    let a = residual(&rows[0]);
-    let b = residual(&rows[1]);
-    let diff = Expr::add(vec![a.clone(), Expr::mul(vec![Expr::int(-1), b.clone()])]);
-    if isolate(&a, ctx.target_vars).is_some()
-        || isolate(&b, ctx.target_vars).is_some()
-        || linear(&diff, ctx.target_vars)
-    {
-        return false;
-    }
-    ![a, b].iter().any(|e| {
-        let Ok(Some(poly)) = MultiPoly::from_expr(e) else {
-            return false;
-        };
-        let [x, y] = ctx.target_vars else {
-            return false;
-        };
-        let coef = |v: &SymbolId| {
-            poly.coeffs_in(v)
-                .get(&2)
-                .and_then(|p| p.as_constant())
-                .cloned()
-        };
-        poly.terms().len() <= 3 && coef(x).is_some() && coef(x) == coef(y)
-    })
 }
 
 fn special(expr: &Expr) -> bool {

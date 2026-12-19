@@ -142,6 +142,33 @@ fn cancelled_factors_still_exclude_candidates_from_a_substituted_equation() {
 }
 
 #[test]
+fn a_cancelled_pole_may_exclude_every_candidate() {
+    let solution = solve_ok("{system({x=y},{frac({(x-1)^2},{x-1})=0})}");
+    assert!(matches!(solution.answer, Answer::NoSolution { .. }));
+    let Some(StepDetail::SubProof(proof)) = &solution.steps[1].detail else {
+        panic!("missing rational reduction");
+    };
+    assert!(matches!(proof.answer, Answer::NoSolution { .. }));
+    assert!(!proof.domain.constraints.is_empty());
+}
+
+#[test]
+fn reduced_roots_cannot_be_omitted_or_replaced_by_a_different_problem() {
+    for input in [CIRCLE, "{system({x*y=6},{x^2+y^2=13})}"] {
+        let original = solve_ok(input);
+        let mut missing = original.clone();
+        missing.steps[1].detail = None;
+        assert!(!verify(&missing).passed(), "missing proof: {input}");
+
+        let other = solve_ok("{system({x+y=7},{x*y=12})}");
+        let mut renamed = original;
+        renamed.steps[1].detail.clone_from(&other.steps[1].detail);
+        renamed.steps[1].rule = math_core::RuleId::new("sys_nonlinear_subst");
+        assert!(!verify(&renamed).passed(), "renamed proof: {input}");
+    }
+}
+
+#[test]
 fn symmetric_sum_product_uses_vieta_and_orders_both_pairs() {
     let mut solution = solve_ok("{system({=({x+y},{5})},{=({x*y},{6})})}");
     assert_pairs(&solution, &[(2, 3), (3, 2)]);
@@ -218,10 +245,23 @@ fn difference_of_squares_reduces_through_the_linear_member() {
 
 #[test]
 fn identical_quadratic_parts_are_subtracted() {
-    let solution = solve_ok("{system({=({x^2+y^2},{25})},{=({x^2+y^2+2x},{24})})}");
+    let mut solution = solve_ok("{system({=({x^2+y^2},{25})},{=({x^2+y^2+2x},{24})})}");
     let (x, _) = pair(&tuples(&solution)[0], "x", "y");
     assert_eq!(x.to_string(), "-1/2");
     assert_eq!(tuples(&solution).len(), 2);
+    let Some(StepDetail::Calculations(rows)) = &solution.steps[0].detail else {
+        panic!("missing elimination");
+    };
+    assert_eq!(rows[0].chain, vec![x]);
+    let Answer::SolutionTuples { tuples, .. } = &mut solution.answer else {
+        unreachable!()
+    };
+    tuples.pop();
+    let Some(StepDetail::Calculations(rows)) = &mut solution.steps[2].detail else {
+        unreachable!()
+    };
+    rows.truncate(2);
+    assert!(!verify(&solution).passed());
 }
 
 #[test]

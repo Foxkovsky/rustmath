@@ -127,24 +127,21 @@ fn reduce_2x2(vars: &[SymbolId], residuals: &[Expr]) -> Result<Option<Reduction>
     };
     for index in order {
         if let Some((pivot, value)) = isolate(&residuals[index], vars) {
-            let other = &residuals[1 - index];
-            let mut reduced =
-                substitute_reduction(vars, other, &pivot, &value, Family::Substitution)?;
-            if let Some(solution) = &mut reduced {
-                solution.derivation = Some(Derivation::Substitute {
-                    pivot,
-                    value,
-                    target: 1 - index,
-                });
-            }
-            return Ok(reduced);
+            return substitute_reduction(
+                vars,
+                residuals,
+                1 - index,
+                pivot,
+                value,
+                Family::Substitution,
+            );
         }
     }
     let difference = Expr::add(vec![residuals[0].clone(), neg(&residuals[1])]);
     if linear_in(&difference, vars) == Some(true)
         && let Some((pivot, value)) = isolate(&difference, vars)
     {
-        return substitute_reduction(vars, &residuals[0], &pivot, &value, Family::Elimination);
+        return substitute_reduction(vars, residuals, 0, pivot, value, Family::Elimination);
     }
     Ok(None)
 }
@@ -152,13 +149,14 @@ fn reduce_2x2(vars: &[SymbolId], residuals: &[Expr]) -> Result<Option<Reduction>
 /// Substitutes `value` for `pivot` into `target` and solves the result.
 fn substitute_reduction(
     vars: &[SymbolId],
-    target: &Expr,
-    pivot: &SymbolId,
-    value: &Expr,
+    residuals: &[Expr],
+    target: usize,
+    pivot: SymbolId,
+    value: Expr,
     family: Family,
 ) -> Result<Option<Reduction>, Unsupported> {
-    let substituted = substitute(target, pivot, value);
-    let Some(var) = vars.iter().find(|var| *var != pivot) else {
+    let substituted = substitute(&residuals[target], &pivot, &value);
+    let Some(var) = vars.iter().find(|var| **var != pivot) else {
         return Ok(None);
     };
     if !substituted
@@ -169,20 +167,21 @@ fn substitute_reduction(
         return Ok(None);
     }
     let solved = solve_univariate(&substituted, var, family)?;
-    recover_pairs(vars, solved, pivot, value)
+    recover_pairs(vars, solved, pivot, value, target)
 }
 
 fn recover_pairs(
     vars: &[SymbolId],
     solved: Reduction,
-    pivot: &SymbolId,
-    value: &Expr,
+    pivot: SymbolId,
+    value: Expr,
+    target: usize,
 ) -> Result<Option<Reduction>, Unsupported> {
     let var = &solved.var;
     let mut tuples = Vec::new();
     for root in &solved.roots {
-        let bound = super::alg_eq::value_at(value, var, root)?
-            .or_else(|| simpl(&substitute(value, var, root)));
+        let bound = super::alg_eq::value_at(&value, var, root)?
+            .or_else(|| simpl(&substitute(&value, var, root)));
         let Some(bound) = bound else {
             return Ok(None);
         };
@@ -191,7 +190,15 @@ fn recover_pairs(
         tuple.insert(var.clone(), root.clone());
         push_tuple(&mut tuples, vars, tuple);
     }
-    Ok(Some(Reduction { tuples, ..solved }))
+    Ok(Some(Reduction {
+        derivation: Some(Derivation::Substitute {
+            pivot,
+            value,
+            target,
+        }),
+        tuples,
+        ..solved
+    }))
 }
 
 pub(crate) fn simpl(expr: &Expr) -> Option<Expr> {
@@ -313,15 +320,7 @@ fn symmetric_2x2(vars: &[SymbolId], residuals: &[Expr]) -> Result<Option<Reducti
     let Some((pivot, value)) = isolate(&residuals[1 - target], &vars[1..]) else {
         return Ok(None);
     };
-    let mut reduced = recover_pairs(vars, solved, &pivot, &value)?;
-    if let Some(solution) = &mut reduced {
-        solution.derivation = Some(Derivation::Substitute {
-            pivot,
-            value,
-            target,
-        });
-    }
-    Ok(reduced)
+    recover_pairs(vars, solved, pivot, value, target)
 }
 
 #[derive(Clone)]

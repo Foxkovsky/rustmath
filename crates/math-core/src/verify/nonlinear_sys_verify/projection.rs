@@ -28,27 +28,7 @@ impl Bound {
         {
             return None;
         }
-        let count = self.count(false)?;
-        match &proof.answer {
-            Answer::NoSolution {
-                base_set: BaseSet::Real,
-            } if count == 0 => Some(()),
-            Answer::RootSet {
-                roots,
-                completeness: Completeness::Complete,
-            } if count == roots.len() => {
-                let mut seen = Vec::new();
-                for root in roots {
-                    let value = crate::verify::exact_eval::constant_expr_value(&root.expr)?;
-                    if seen.contains(&value) || !self.equation.eval_surd(&value).ok()?.is_zero() {
-                        return None;
-                    }
-                    seen.push(value);
-                }
-                Some(())
-            }
-            _ => None,
-        }
+        check_roots(&proof.answer, &self.equation)
     }
 
     pub(super) fn count(&self, positive: bool) -> Option<usize> {
@@ -58,7 +38,33 @@ impl Bound {
             sturm::real_root_count(&self.equation).ok()
         }
     }
+}
 
+pub(super) fn check_roots(answer: &Answer, polynomial: &UniPoly) -> Option<()> {
+    let count = sturm::real_root_count(polynomial).ok()?;
+    match answer {
+        Answer::NoSolution {
+            base_set: BaseSet::Real,
+        } if count == 0 => Some(()),
+        Answer::RootSet {
+            roots,
+            completeness: Completeness::Complete,
+        } if count == roots.len() => {
+            let mut seen = Vec::new();
+            for root in roots {
+                let value = crate::verify::exact_eval::constant_expr_value(&root.expr)?;
+                if seen.contains(&value) || !polynomial.eval_surd(&value).ok()?.is_zero() {
+                    return None;
+                }
+                seen.push(value);
+            }
+            Some(())
+        }
+        _ => None,
+    }
+}
+
+impl Bound {
     pub(super) fn sign_candidates(&self) -> Option<Vec<[QuadSurd; 2]>> {
         let c = self.equation.coeff(0);
         let b = self.equation.coeff(1);

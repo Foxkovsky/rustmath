@@ -71,18 +71,22 @@ impl Circle {
                 Rat::one(),
             ]
         };
-        if **zero != Expr::int(0)
-            || UniPoly::from_expr(lhs, x).ok()?? != UniPoly::from_coeffs(coefficients).ok()?
-        {
+        let polynomial = UniPoly::from_coeffs(coefficients).ok()?;
+        if **zero != Expr::int(0) || UniPoly::from_expr(lhs, x).ok()?? != polynomial {
             return None;
         }
         match step.rule.as_str() {
-            "sys_nonlinear_symmetric" if matches!(step.before, Expr::System(_)) => {
+            "sys_nonlinear_symmetric"
+                if crate::verify::is_no_op(&step.before, ctx.original_problem)
+                    && step.args.is_empty() =>
+            {
                 let sum = Expr::add(vec![Expr::Symbol(x.clone()), Expr::Symbol(y.clone())]);
                 self.lines(step, sum, &square)
             }
-            "system_nonlinear_solve_reduced" if step.before == step.after => Some(()),
-            "system_nonlinear_back_sub" if step.before == step.after => {
+            "system_nonlinear_solve_reduced" => {
+                super::substitution::check_roots(step, x, &polynomial)
+            }
+            "system_nonlinear_back_sub" if step.before == step.after && step.args.is_empty() => {
                 let Some(Answer::SolutionTuples { tuples, .. }) = ctx.answer else {
                     return None;
                 };
