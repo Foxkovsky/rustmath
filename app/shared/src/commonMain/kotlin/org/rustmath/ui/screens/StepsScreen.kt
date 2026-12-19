@@ -1,6 +1,9 @@
 package org.rustmath.ui.screens
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -31,10 +34,14 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import org.rustmath.export.SolutionExporter
 import org.rustmath.model.SolveResponse
 import org.rustmath.model.StepCardDto
+import org.rustmath.model.TextSpanDto
+import org.rustmath.ui.math.DisplayFormulaView
+import org.rustmath.ui.math.TextSpansView
 import org.rustmath.state.StepDetailLevel
 import org.rustmath.ui.PlatformBackHandler
 import org.rustmath.ui.glass.LocalGlassTier
@@ -108,7 +115,8 @@ fun StepsScreen(
     val topMarginPx = with(density) { 8.dp.roundToPx() }
 
     val hasMethodStrip = methods.size > 1 || method.label.isNotBlank()
-    val headerOffset = if (hasMethodStrip) 1 else 0
+    val problem = response.problemDisplay?.takeIf { response.verify.passed }
+    val headerOffset = (if (hasMethodStrip) 1 else 0) + (if (problem != null) 1 else 0)
     val extraBeforeFooter = (if (method.structuredSections.isNotEmpty()) 1 else 0) +
         (if (method.branches.isNotEmpty()) 1 else 0)
     val solutionItemIndex = headerOffset + rows.size + extraBeforeFooter
@@ -185,8 +193,10 @@ fun StepsScreen(
                                     Icon(RustMathIcons.Graph, contentDescription = strings.jumpToGraph)
                                 }
                             }
-                            if (onOpenInEditor != null && response.editorProtocol.isNotBlank()) {
-                                TextButton(onClick = { onOpenInEditor(response.editorProtocol) }) {
+                            if (onOpenInEditor != null && (problem != null || response.editorProtocol.isNotBlank())) {
+                                TextButton(onClick = {
+                                    if (response.editorProtocol.isEmpty()) onBack() else onOpenInEditor(response.editorProtocol)
+                                }) {
                                     Text(strings.openInEditor, style = MaterialTheme.typography.labelLarge)
                                 }
                             }
@@ -227,6 +237,28 @@ fun StepsScreen(
                                 vertical = true,
                             ),
                     ) {
+                        if (problem != null) {
+                            item(key = "problem") {
+                                Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                                    Box(Modifier.horizontalScroll(rememberScrollState())) {
+                                        DisplayFormulaView(problem, 22.sp, MaterialTheme.colorScheme.onSurface)
+                                    }
+                                    val spans = method.domainSpans.ifEmpty { response.domainSpans }
+                                    val domain = method.domain.ifBlank { response.domain }
+                                    if (spans.isNotEmpty()) {
+                                        TextSpansView(
+                                            spans = listOf(TextSpanDto.Text("${strings.domainLabel}: ")) + spans,
+                                            textStyle = MaterialTheme.typography.bodySmall,
+                                            mathFontSize = 14.sp,
+                                            textColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            showDiffHighlights = false,
+                                        )
+                                    } else if (domain.isNotBlank()) {
+                                        Text("${strings.domainLabel}: $domain", style = MaterialTheme.typography.bodySmall)
+                                    }
+                                }
+                            }
+                        }
                         if (hasMethodStrip) {
                             item(key = "method_strip", contentType = "method_strip") {
                                 val firstRowElevated = rows.isNotEmpty() && (expandAll || walkState.isStepExpanded(0))

@@ -95,6 +95,25 @@ class VerticalStepsRenderTest {
     }
 
     @Test
+    fun problemHeaderDistinguishesGroupingAndSignWithoutReadingLegacyText() {
+        val response = syntheticMultiMethodResponse()
+        fun render(node: DisplayNodeDto, text: String = "") = renderPng("problem_header", height = 640) {
+            StepsScreen(response.copy(problem = text, problemDisplay = node), 0, uiStringsFor(LocaleDto.EN), {}, {}, {})
+        }
+        fun problem(text: String) = requireNotNull(NativeSolverClient.solve(SolveRequest(text)).problemDisplay)
+        val negative = problem("{-x^2}")
+        val squared = problem("{(-x)^2}")
+        assertTrue(render(negative).contentEquals(render(negative, "wrong problem")))
+        assertFalse(render(negative).contentEquals(render(squared)))
+        val ratio = NativeSolverClient.solve(SolveRequest("{x/x}", locale = LocaleDto.EN))
+        fun header(r: SolveResponse) = renderPng("problem_domain", height = 560) {
+            StepsScreen(r, 0, uiStringsFor(LocaleDto.EN), {}, {}, {})
+        }
+        assertTrue(ratio.domainSpans.isNotEmpty())
+        assertFalse(header(ratio).contentEquals(header(ratio.copy(domainSpans = emptyList(), domain = ""))))
+    }
+
+    @Test
     fun guidedStepsScreenRendersAcrossThemesLocalesAndExpandModes() {
         val response = syntheticMultiMethodResponse()
         val lightEn = renderPng("steps_guided_light_en", theme = ThemeMode.LIGHT) {
