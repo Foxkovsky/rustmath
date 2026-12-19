@@ -175,9 +175,15 @@ object HeadlessAuditCli {
         val input = res.validation as? InputValidation.Ready
         val semantic = if (request != null && reference != null) {
             val actual = NativeSolverClient.solve(request.copy(editorAst = input?.ast))
-            res.ok && reference.verify.passed && actual.verify.passed &&
-                reference.problemDisplay != null && reference.problemDisplay == actual.problemDisplay &&
-                reference.domainSpans == actual.domainSpans && reference.answer == actual.answer
+            when {
+                !res.ok || input?.ast == null || actual.ok != reference.ok -> false
+                !reference.ok -> request.editorAst == input.ast && reference.error != null &&
+                    reference.error == actual.error
+                else -> reference.verify.passed && actual.verify.passed &&
+                    reference.problemDisplay != null && reference.problemDisplay == actual.problemDisplay &&
+                    reference.domain == actual.domain && reference.domainSpans == actual.domainSpans &&
+                    reference.answer == actual.answer
+            }
         } else null
         return KeyboardProbeOutput(
             ok = res.ok,
