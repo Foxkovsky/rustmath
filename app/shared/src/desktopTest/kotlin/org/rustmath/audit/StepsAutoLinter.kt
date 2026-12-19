@@ -287,8 +287,11 @@ object StepsAutoLinter {
         rows: List<org.rustmath.ui.screens.steps.VerticalStepRowModel>,
         out: MutableList<LintFinding>,
     ) {
-        if (methodId !in RATCHETED_MULTI_STEP_METHODS || rows.size != 1) return
+        if (rows.size != 1) return
         val only = rows.first()
+        val skippedExpansion = only.step.ruleId == "kernel_eval_exact_arith" &&
+            only.step.before.count { it == '^' } >= 2 && only.step.before.any { it.isLetter() }
+        if (!skippedExpansion && methodId !in RATCHETED_MULTI_STEP_METHODS) return
         if (only.slides.size > 1) return
         val slide = only.slides.firstOrNull() ?: return
         if (slide.inlineFigure != null || slide.drilldown != null) return

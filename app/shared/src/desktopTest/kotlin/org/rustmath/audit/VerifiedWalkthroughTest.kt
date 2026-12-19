@@ -1,12 +1,37 @@
 package org.rustmath.audit
 
 import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import org.rustmath.bridge.NativeSolverClient
+import org.rustmath.export.LatexDisplayFormatter
 import org.rustmath.model.LocaleDto
 import org.rustmath.model.SolveRequest
 
 class VerifiedWalkthroughTest {
+    @Test
+    fun polynomialCancellationShowsTheIntermediateTermsInBothLanguages() {
+        for (locale in listOf(LocaleDto.EN, LocaleDto.RU)) {
+            val result = NativeSolverClient.solve(SolveRequest("{(4x+3)^2-(4x-3)^2}", locale = locale))
+            assertTrue(result.verify.passed && result.answer == "48x")
+            val expansion = result.steps.first()
+            assertTrue(expansion.ruleId == "poly_expand" && expansion.after.contains("x^2"), "$locale: $expansion")
+            assertEquals(
+                LatexDisplayFormatter.node(assertNotNull(expansion.afterDisplay)),
+                LatexDisplayFormatter.node(assertNotNull(result.steps[1].beforeDisplay)),
+            )
+            assertTrue(result.steps[1].text.contains(if (locale == LocaleDto.RU) "подобные" else "like terms"))
+            assertTrue(StepsAutoLinter.lint(result, locale).isEmpty())
+            val shortcut = result.copy(steps = listOf(expansion.copy(
+                ruleId = "kernel_eval_exact_arith",
+                after = result.answer,
+                afterDisplay = result.steps.last().afterDisplay,
+            )))
+            assertTrue(StepsAutoLinter.lint(shortcut, locale).any { it.code == "LINT_SHALLOW_BLACKBOX" })
+        }
+    }
+
     private fun checkWalkthrough(input: String, target: String? = null) {
         for (locale in listOf(LocaleDto.EN, LocaleDto.RU)) {
             val response = NativeSolverClient.solve(SolveRequest(input, targetVar = target, locale = locale))

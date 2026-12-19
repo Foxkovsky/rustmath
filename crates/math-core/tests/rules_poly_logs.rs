@@ -180,6 +180,18 @@ fn polynomial_expansion_uses_the_standard_plan() {
 }
 
 #[test]
+fn cancelling_polynomial_powers_show_the_expansion_before_collection() {
+    let solution = solve_ok("{(2*x+3)^2-(2*x-3)^2}");
+    assert_eq!(
+        solution.answer,
+        Answer::Expr(canon_expand(&expr("{24*x}")).unwrap())
+    );
+    assert!(solution.steps.len() >= 2, "{:?}", solution.steps);
+    assert_eq!(solution.steps[0].rule.as_str(), "poly_expand");
+    assert_eq!(solution.steps[1].rule.as_str(), "kernel_combine_like_terms");
+}
+
+#[test]
 fn difference_of_squares_has_a_factoring_alternative() {
     let input = "{x^2-9}";
     let solution = solve_ok(input);

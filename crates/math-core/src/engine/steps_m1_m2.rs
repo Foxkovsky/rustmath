@@ -156,6 +156,9 @@ pub(crate) fn arithmetic_chain(problem: &Expr) -> Result<Vec<ChainStep>, Unsuppo
         return Ok(steps);
     }
     let flat = flatten_assoc(problem);
+    if let Some(steps) = expand_summands(&flat) {
+        return Ok(steps);
+    }
     let steps = match &flat {
         Expr::Add(terms) if terms.len() >= 2 => add_chain(terms)?,
         Expr::Mul(factors) if factors.len() >= 2 => {
@@ -170,6 +173,33 @@ pub(crate) fn arithmetic_chain(problem: &Expr) -> Result<Vec<ChainStep>, Unsuppo
         return eval_chain(&flat);
     }
     Ok(steps)
+}
+
+fn expand_summands(sum: &Expr) -> Option<Vec<ChainStep>> {
+    use crate::canon::canon_expand;
+    use crate::poly::multivar::MultiPoly;
+
+    let Expr::Add(terms) = sum else { return None };
+    let [left, right] = terms.as_slice() else {
+        return None;
+    };
+    if left.free_symbols().is_empty() || right.free_symbols().is_empty() {
+        return None;
+    }
+    MultiPoly::from_expr(sum).ok()??;
+    let a = canon_expand(left).ok()?;
+    let b = canon_expand(right).ok()?;
+    if !matches!(a, Expr::Add(_)) && !matches!(b, Expr::Add(_)) {
+        return None;
+    }
+    let expanded = Expr::add(vec![a, b]);
+    let result = canon_expand(sum).ok()?;
+    if crate::verify::is_no_op(sum, &expanded) || crate::verify::is_no_op(&expanded, &result) {
+        return None;
+    }
+    let mut collect = chain("kernel_combine_like_terms", result.clone(), vec![]);
+    collect.answer = Some(Answer::Expr(result));
+    Some(vec![chain("poly_expand", expanded, vec![]), collect])
 }
 
 fn exact_rat_value(expr: &Expr) -> Option<Rat> {
