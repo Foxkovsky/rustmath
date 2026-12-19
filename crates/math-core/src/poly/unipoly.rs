@@ -15,6 +15,31 @@ pub(crate) mod coordinate;
 pub(crate) mod mixed;
 #[path = "unipoly_series.rs"]
 pub(crate) mod series;
+pub(crate) fn affine_radical(e: &Expr, v: &SymbolId) -> Option<UniPoly> {
+    use crate::ast::FuncKind;
+    let base = match e {
+        Expr::Pow(b, k) if **k == Expr::int(-1) => b.as_ref(),
+        Expr::Mul(items) if matches!(items.as_slice(),[a,Expr::Pow(_,k)] if *a==Expr::int(1)&&**k==Expr::int(-1)) =>
+        {
+            let Expr::Pow(b, _) = &items[1] else {
+                return None;
+            };
+            b.as_ref()
+        }
+        _ => e,
+    };
+    let arg = match base {
+        Expr::Func(FuncKind::Sqrt, args) if args.len() == 1 => args.first()?,
+        Expr::Func(FuncKind::Root, args) if args.len() == 2 && args[0] == Expr::int(3) => &args[1],
+        _ => return None,
+    };
+    if !total_polynomial(arg) {
+        return None;
+    }
+    UniPoly::from_expr(arg, v)
+        .ok()?
+        .filter(|p| p.degree() == Some(1))
+}
 #[path = "unipoly_sign.rs"]
 pub(crate) mod sign;
 /// Highest degree this representation accepts.

@@ -51,7 +51,6 @@ fn rat_f64(value: &Rat) -> Option<f64> {
     Some(numer / denom)
 }
 
-/// Returns true when `value` lies strictly between `lower` and `upper`.
 pub(crate) fn strictly_inside(value: &Expr, lower: &Expr, upper: &Expr) -> bool {
     if let (Some(v), Some(a), Some(b)) = (as_rat(value), as_rat(lower), as_rat(upper)) {
         return (a < v && v < b) || (b < v && v < a);
@@ -70,11 +69,7 @@ pub(crate) fn strictly_inside(value: &Expr, lower: &Expr, upper: &Expr) -> bool 
     value > low + tol && value < high - tol
 }
 
-/// Returns every distinct real root of a univariate polynomial.
-///
-/// Factors of degree one and two are solved exactly; higher-degree factors
-/// that cannot be split exhaustively return `None`. The Sturm count confirms
-/// that no real root was missed.
+/// Solve linear and quadratic factors, then certify coverage by Sturm counting.
 pub(crate) fn polynomial_roots(poly: &UniPoly) -> Option<Vec<QuadSurd>> {
     if poly.degree().is_none_or(|degree| degree == 0) {
         return Some(Vec::new());
@@ -137,6 +132,13 @@ fn zero_roots(
             return Ok(None);
         };
         return Ok(Some(roots_to_exprs(roots, lower, upper)));
+    }
+    if let Some(p) = crate::poly::unipoly::affine_radical(body, var)
+        && [lower, upper]
+            .iter()
+            .all(|e| as_rat(e).is_some_and(|x| p.eval_rat(&x).is_ok_and(|r| r.is_positive())))
+    {
+        return Ok(Some(Vec::new()));
     }
     let target = strip_constant_factor(body, var);
     let Expr::Func(kind @ (FuncKind::Sin | FuncKind::Cos), args) = target else {

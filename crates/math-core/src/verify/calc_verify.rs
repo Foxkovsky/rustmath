@@ -425,6 +425,22 @@ fn area(ctx: &Ctx<'_>, step: &Step) -> Option<Confidence> {
     };
     let value = numeric_value(&claimed)?;
     let body = &parts.body;
+    if let Some(p) = crate::poly::unipoly::affine_radical(body, &parts.var) {
+        let a = super::exact_eval::constant_rational(&parts.lower)?;
+        let b = super::exact_eval::constant_rational(&parts.upper)?;
+        if !p.eval_rat(&a).ok()?.is_positive() || !p.eval_rat(&b).ok()?.is_positive() {
+            return None;
+        }
+        let (f, Confidence::Proved) = primitive(&parts, step)? else {
+            return None;
+        };
+        let signed = if a > b {
+            Expr::mul(vec![Expr::int(-1), claimed])
+        } else {
+            claimed
+        };
+        return ftc_finite(&f, &parts, &signed).then_some(Confidence::Proved);
+    }
     if value < 0.0
         || numeric::has_interior_discontinuity_for(body, &parts.var, &parts.lower, &parts.upper)
     {

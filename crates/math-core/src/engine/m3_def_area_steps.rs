@@ -89,9 +89,14 @@ pub(crate) fn area_outcome(
         upper,
     };
     let mut rest = Vec::with_capacity(2);
-    if zeros.is_empty() {
-        rest.push(bar_step(&chain, step_args(&chain)));
-    }
+    let first = if zeros.is_empty() && crate::poly::unipoly::affine_radical(body, var).is_some() {
+        bar_step(&chain, step_args(&chain))
+    } else {
+        if zeros.is_empty() {
+            rest.push(bar_step(&chain, step_args(&chain)));
+        }
+        first
+    };
     let mut args = vec![primitive.clone()];
     args.extend(zeros.iter().cloned());
     args.push(super::steps_m3_integral::split_marker(zeros.len() + 2));
