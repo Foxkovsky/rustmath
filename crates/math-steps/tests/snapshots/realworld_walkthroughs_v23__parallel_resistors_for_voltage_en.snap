@@ -16,8 +16,8 @@ step 0 [Conclusion]: Collect the domain restrictions | 1/f = 1/u + 1/v -> 1/f = 
   guard: Neq(f*u*v,0)
 step 1 [Transform]: Write the equation in standard form | 1/f = 1/u + 1/v -> 1/f - 1/u - 1/v = 0
   text: Write the equation in standard form
-step 2 [Conclusion]: Clear the symbolic denominators and solve for the variable | 1/f - 1/u - 1/v = 0 -> 1/f = 1/u + 1/v
-  text: Clear the symbolic denominators and solve for the variable
+step 2 [Conclusion]: Solve for the chosen variable, checking the parameter restrictions | 1/f - 1/u - 1/v = 0 -> 1/f = 1/u + 1/v
+  text: Solve for the chosen variable, checking the parameter restrictions
   summary: if Eq(u+Neg(f),0): ∅; if Neq(u+Neg(f),0): f*u/u+Neg(f)
   case split:
     group: if Eq(u+Neg(f),0)

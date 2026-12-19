@@ -2076,7 +2076,7 @@
         "target_var": "v"
       }
     },
-    "formula": "a literal formula is solved by clearing symbolic denominators and isolating the target variable",
+    "formula": "Isolate the chosen variable and check the restrictions on the parameters.",
     "formula_spans_en": [
       {
         "k": "math",
@@ -2090,8 +2090,8 @@
       }
     ],
     "text": {
-      "en": "Multiplying by every symbolic denominator removes the fractions, but each cleared denominator must stay nonzero. The positive constants pi and e are treated as fixed nonzero factors.",
-      "ru": "Умножение на каждый буквенный знаменатель убирает дроби, но каждый такой знаменатель должен оставаться ненулевым. Положительные постоянные pi и e считаются фиксированными ненулевыми множителями."
+      "en": "Treat the other letters as parameters. Before dividing, check whether the divisor can be zero. If a square equals a parameter, a positive value gives two real roots, zero gives one and a negative value gives none.",
+      "ru": "Остальные буквы считаем параметрами. Перед делением проверяем, может ли делитель быть нулём. Если квадрат переменной равен параметру, то при положительном значении есть два действительных корня, при нуле — один, а при отрицательном значении корней нет."
     }
   },
   "log_eq_exponentiate": {
