@@ -222,14 +222,19 @@ fn specific_unsupported_message(err: &Unsupported, locale: Locale) -> Option<&'s
                 "The matrix is singular (determinant is zero) and has no inverse"
             }),
             "non_elementary_integral" => Some(if ru {
-                "Этот интеграл не выражается в элементарных функциях"
+                "Решателю не удалось найти первообразную в элементарных функциях"
             } else {
-                "This integral has no elementary antiderivative"
+                "The solver could not find an elementary antiderivative"
             }),
             "irreducible_high_degree_poly" => Some(if ru {
-                "Многочлен высокой степени не имеет точного решения в радикалах"
+                "Решателю не удалось найти все корни этого многочлена в точном виде"
             } else {
-                "This high-degree polynomial has no closed-form radical solution"
+                "The solver could not find all roots of this polynomial in exact form"
+            }),
+            "method_problem_mismatch" => Some(if ru {
+                "Выбранный способ не подходит для этой задачи. Попробуйте другой способ"
+            } else {
+                "The selected method does not apply to this problem. Try another method"
             }),
             "prime_factor_domain" => Some(if ru {
                 "Разложение на простые множители определено для целых чисел больше 1"
@@ -243,23 +248,42 @@ fn specific_unsupported_message(err: &Unsupported, locale: Locale) -> Option<&'s
             }),
             _ => None,
         },
-        Unsupported::NeedsAssumption { reason, .. }
-            if *reason == "multiple_variables_specify_target" =>
-        {
-            Some(if ru {
-                "Уравнение содержит несколько переменных — выберите переменную для решения"
-            } else {
-                "Multiple variables detected — choose which variable to solve for"
-            })
-        }
+        Unsupported::NeedsAssumption { reason, .. } => assumption_message(reason, locale),
+        _ => None,
+    }
+}
+
+fn assumption_message(reason: &str, locale: Locale) -> Option<&'static str> {
+    let ru = locale == Locale::Ru;
+    match reason {
+        "parametric_radical_requires_domain_assumption" => Some(if ru {
+            "Для выражения с корнем нужны ограничения на параметры. Попробуйте подставить их значения"
+        } else {
+            "The expression with a root needs restrictions on the parameters. Try substituting their values"
+        }),
+        "multiple_variables_specify_target" => Some(if ru {
+            "Уравнение содержит несколько переменных — выберите переменную для решения"
+        } else {
+            "Multiple variables detected — choose which variable to solve for"
+        }),
         _ => None,
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use super::{Locale, Unsupported, render_unsupported};
     use math_core::rules::RuleRegistry;
     use math_core::{Confidence, Expr, Obligation, RuleId, Step};
+
+    #[test]
+    fn unsupported_search_is_not_a_nonexistence_proof() {
+        for reason in ["irreducible_high_degree_poly", "non_elementary_integral"] {
+            let err = Unsupported::OutOfScope(reason);
+            assert!(render_unsupported(&err, Locale::En).contains("could not"));
+            assert!(render_unsupported(&err, Locale::Ru).contains("не удалось"));
+        }
+    }
 
     #[test]
     fn kernel_rule_arguments_are_truncated_to_explain_args() {

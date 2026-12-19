@@ -239,7 +239,11 @@ object SolverJson {
  */
 fun SolveErrorDto.extractCandidateVariables(): List<String> {
     if (code != ErrorCodeDto.NEEDS_ASSUMPTION) return emptyList()
-    val afterColon = detail.substringAfter(':', missingDelimiterValue = detail)
+    when (detail.substringBefore(':')) {
+        "multiple_variables_specify_target", "ambiguous_target_var" -> Unit
+        else -> return emptyList()
+    }
+    val afterColon = detail.substringAfter(':', missingDelimiterValue = "")
     return afterColon
         .split(',')
         .map { it.trim() }

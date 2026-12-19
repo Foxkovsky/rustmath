@@ -23,6 +23,17 @@ import kotlin.test.assertTrue
  */
 class EndToEndRustBridgeTest {
     @Test
+    fun radicalParameterRestrictionsDoNotOfferAnotherTargetPicker() {
+        for (locale in listOf(LocaleDto.RU, LocaleDto.EN)) {
+            val result = NativeSolverClient.solve(SolveRequest("{v=root2({2gh})}", targetVar = "v", locale = locale))
+            val error = requireNotNull(result.error)
+            assertEquals(ErrorCodeDto.NEEDS_ASSUMPTION, error.code)
+            assertTrue(error.extractCandidateVariables().isEmpty(), error.detail)
+            assertTrue(error.message.contains(if (locale == LocaleDto.RU) "корн" else "root"), error.message)
+        }
+    }
+
+    @Test
     fun bridgeLoadsAndReportsVersion() {
         val ver = NativeSolverClient.version()
         assertTrue(ver.isNotBlank() && ver != "unavailable", "Bridge version: $ver")
