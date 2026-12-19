@@ -140,20 +140,24 @@ fn function_oblique_asymptote_valid() {
     );
 }
 
-#[test]
-fn function_graph_sample_wrong_value_rejected() {
-    let f = parabola();
-    let a = analysis(
-        &f,
-        Vec::new(),
+fn sampled_parabola(samples: Vec<Vec<(i64, i64)>>) -> Answer {
+    analysis(
+        &parabola(),
+        vec![i(-1), i(1)],
         Some(i(-1)),
         Parity::Even,
         Vec::new(),
+        vec![i(0)],
+        vec![extremum(ExtremumKind::LocalMin, i(0), i(-1))],
         Vec::new(),
-        Vec::new(),
-        Vec::new(),
-        vec![vec![(0, 0)]],
-    );
+        samples,
+    )
+}
+
+#[test]
+fn function_graph_sample_wrong_value_rejected() {
+    let f = parabola();
+    let a = sampled_parabola(vec![vec![(0, 0)]]);
     assert_eq!(
         Some(VerifyFailure::FunctionAnalysisMismatch),
         check(
@@ -170,17 +174,7 @@ fn function_graph_sample_wrong_value_rejected() {
 #[test]
 fn function_graph_sample_out_of_range_rejected() {
     let f = parabola();
-    let a = analysis(
-        &f,
-        Vec::new(),
-        Some(i(-1)),
-        Parity::Even,
-        Vec::new(),
-        Vec::new(),
-        Vec::new(),
-        Vec::new(),
-        vec![vec![(fixed_eval::LIMIT + 1, 0)]],
-    );
+    let a = sampled_parabola(vec![vec![(fixed_eval::LIMIT + 1, 0)]]);
     assert_eq!(
         Some(VerifyFailure::FunctionAnalysisMismatch),
         check(
@@ -198,17 +192,7 @@ fn function_graph_sample_out_of_range_rejected() {
 fn function_graph_samples_budget_rejected() {
     let f = parabola();
     let samples = vec![(0..201).map(|x| (x, -1_000_000)).collect()];
-    let a = analysis(
-        &f,
-        Vec::new(),
-        Some(i(-1)),
-        Parity::Even,
-        Vec::new(),
-        Vec::new(),
-        Vec::new(),
-        Vec::new(),
-        samples,
-    );
+    let a = sampled_parabola(samples);
     assert_eq!(
         Some(VerifyFailure::BudgetExceeded("graph_samples")),
         check(

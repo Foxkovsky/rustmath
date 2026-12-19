@@ -40,7 +40,7 @@ fn function_wrong_intercept_rejected() {
         Parity::Even,
         Vec::new(),
         vec![i(0)],
-        Vec::new(),
+        vec![extremum(ExtremumKind::LocalMin, i(0), i(-1))],
         Vec::new(),
         Vec::new(),
     );
@@ -66,8 +66,8 @@ fn function_wrong_y_intercept_rejected() {
         Some(i(0)),
         Parity::Even,
         Vec::new(),
-        Vec::new(),
-        Vec::new(),
+        vec![i(0)],
+        vec![extremum(ExtremumKind::LocalMin, i(0), i(-1))],
         Vec::new(),
         Vec::new(),
     );
@@ -93,8 +93,8 @@ fn function_wrong_parity_rejected() {
         Some(i(-1)),
         Parity::Odd,
         Vec::new(),
-        Vec::new(),
-        Vec::new(),
+        vec![i(0)],
+        vec![extremum(ExtremumKind::LocalMin, i(0), i(-1))],
         Vec::new(),
         Vec::new(),
     );
@@ -143,12 +143,16 @@ fn function_neither_parity_valid() {
     let f = add(vec![pow(sym("x"), i(2)), sym("x")]);
     let a = analysis(
         &f,
-        Vec::new(),
+        vec![i(-1), i(0)],
         Some(i(0)),
         Parity::Neither,
         Vec::new(),
-        Vec::new(),
-        Vec::new(),
+        vec![div(i(-1), i(2))],
+        vec![extremum(
+            ExtremumKind::LocalMin,
+            div(i(-1), i(2)),
+            div(i(-1), i(4)),
+        )],
         Vec::new(),
         Vec::new(),
     );
@@ -175,7 +179,7 @@ fn function_wrong_critical_point_rejected() {
         Parity::Even,
         Vec::new(),
         vec![i(1)],
-        Vec::new(),
+        vec![extremum(ExtremumKind::LocalMin, i(1), i(0))],
         Vec::new(),
         Vec::new(),
     );
@@ -202,7 +206,7 @@ fn function_wrong_inflection_rejected() {
         Parity::Even,
         Vec::new(),
         vec![i(0)],
-        Vec::new(),
+        vec![extremum(ExtremumKind::LocalMin, i(0), i(-1))],
         vec![i(0)],
         Vec::new(),
     );
