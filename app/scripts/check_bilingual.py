@@ -64,10 +64,13 @@ def prepare_archive(archive, bank):
 
 def main(source):
     if source.is_file():
-        if hashlib.sha256(source.read_bytes()).hexdigest() != FROZEN_SHA256:
+        cohort = source.read_bytes()
+        if hashlib.sha256(cohort).hexdigest() != FROZEN_SHA256:
             raise ValueError("Frozen cohort fingerprint mismatch")
         out = OUT / "frozen"
-        bank = source
+        out.mkdir(parents=True, exist_ok=True)
+        bank = out / "cases.jsonl"
+        bank.write_bytes(cohort)
     else:
         out = OUT
         out.mkdir(parents=True, exist_ok=True)

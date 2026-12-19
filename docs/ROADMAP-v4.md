@@ -45,6 +45,30 @@ input pairs matched. The first run remains separate from subsequent replays.
 Review found a one-step arithmetic explanation for a polynomial cancellation
 despite the clean lint result.
 
+### Stage D evidence and scoring
+
+After both `check_bilingual.py` runs, generate a blank review file outside
+the repository. Keep completed reviews separate from regenerated templates.
+
+```sh
+python app/scripts/release_rubric.py > "$NEW_REVIEW_FILE"
+python app/scripts/release_rubric.py "$COMPLETED_REVIEW_FILE"
+```
+
+The 352 records cover 136 regression cases and 40 frozen cases, in RU and EN.
+Inspect the matching transcript and any PNG in `app/shared/build/bilingual/`
+(`frozen/` for the release sample). Enter six integer `scores` in C1–C6
+order, an `observation` citing the specific step or recovery behavior,
+and a recommendation (`surface`, `change`, `impact` and `effort`, the last
+two rated `low`, `medium` or `high`). List unresolved P0/P1 issues in
+`blockers`. For rejections assess the explanation and recovery path rather
+than requiring a solution to an invalid problem.
+
+The checker binds each review to the case, transcript and rendered image.
+Missing, duplicate, stale and unscored records fail. C1 must be 5 and C2,
+C3 and C5 at least 4 for each evaluation. The 4.5 mean is checked separately
+for every domain and locale. Automated lints do not supply rubric scores.
+
 ### Release methodology
 
 Every curated scenario in the `v4.0.0` audit matrix is verified through four mandatory stages in **100% `RU` and 100% `EN`**:
