@@ -1,4 +1,5 @@
 """Replay archived editor gestures and pasted input against the desktop bridge."""
+import hashlib
 import json
 from pathlib import Path
 import subprocess
@@ -6,6 +7,7 @@ import sys
 
 APP = Path(__file__).resolve().parents[1]
 OUT = APP / "shared/build/bilingual"
+FROZEN_SHA256 = "a5e6408906cfec8cbeb4e9d9adeafd16f5260d84930b9dc3f2e69fa5ff4de6f8"
 
 
 def actions(archive, case):
@@ -23,10 +25,16 @@ def actions(archive, case):
     return keys
 
 
-def passed(row):
+def passed(row, case):
     if row["lint_count"]:
         return False
+    if case.get("actions"):
+        keys = row["keyboard"]
+        if not (keys and keys["ok"] and keys["semantic_match"] and 0 < keys["total_actions"] <= 30):
+            return False
     if row["domain"] == "error-ux":
+        if "expected" in case:
+            return not row["solve_ok"] and row["error_code"] == case["expected"]
         index = int(row["id"].split("_")[1])
         code = "OUT_OF_SCOPE"
         if index in (1, 2, 4):
@@ -34,14 +42,10 @@ def passed(row):
         elif index in (5, 6):
             code = "NEEDS_ASSUMPTION"
         return not row["solve_ok"] and row["error_code"] == code
-    keys = row["keyboard"]
-    return (row["solve_ok"] and row["verified"] and keys["ok"] and
-            keys["semantic_match"] and 0 < keys["total_actions"] <= 30)
+    return row["solve_ok"] and row["verified"] and bool(case.get("actions"))
 
 
-def main(archive):
-    OUT.mkdir(parents=True, exist_ok=True)
-    bank = OUT / "cases.jsonl"
+def prepare_archive(archive, bank):
     ids = set()
     with bank.open("w") as stream:
         for name, count in (("bank_120", 120), ("error_ux_16", 16), ("holdout_40", 40)):
@@ -56,20 +60,34 @@ def main(archive):
                 if case["domain"] != "error-ux":
                     case["actions"] = actions(archive, case)
                 print(json.dumps(case), file=stream)
+
+
+def main(source):
+    if source.is_file():
+        if hashlib.sha256(source.read_bytes()).hexdigest() != FROZEN_SHA256:
+            raise ValueError("Frozen cohort fingerprint mismatch")
+        out = OUT / "frozen"
+        bank = source
+    else:
+        out = OUT
+        out.mkdir(parents=True, exist_ok=True)
+        bank = out / "cases.jsonl"
+        prepare_archive(source, bank)
+    cases = {c["id"]: c for c in map(json.loads, bank.read_text().splitlines())}
     cp = (APP / "shared/build/audit-classpath.txt").read_text().strip()
     subprocess.run(["java", f"-Drustmath.native.dir={APP}/desktopApp/native", "-cp", cp,
                     "org.rustmath.audit.HeadlessAuditCli", "--mode", "batch",
-                    "--bank", bank, "--out-dir", OUT], check=True)
-    rows = json.loads((OUT / "batch_summary.json").read_text())
-    expected = {(key, locale) for key in ids for locale in ("ru", "en")}
+                    "--bank", bank, "--out-dir", out], check=True)
+    rows = json.loads((out / "batch_summary.json").read_text())
+    expected = {(key, locale) for key in cases for locale in ("ru", "en")}
     if len(rows) != len(expected) or {(r["id"], r["locale"]) for r in rows} != expected:
         raise ValueError("Incomplete bilingual results")
-    failures = [(r["id"], r["locale"]) for r in rows if not passed(r)]
+    failures = [(r["id"], r["locale"]) for r in rows if not passed(r, cases[r["id"]])]
     if failures:
         raise SystemExit(f"Failed cases: {failures}")
 
 
 if __name__ == "__main__":
     if len(sys.argv) != 2:
-        raise SystemExit("usage: check_bilingual.py ARCHIVE")
+        raise SystemExit("usage: check_bilingual.py ARCHIVE_DIR|FROZEN_JSONL")
     main(Path(sys.argv[1]))

@@ -28,6 +28,23 @@ selection, a mode change, supplying missing data or clearing and re-entering
 input in the controller. The archived 40 cases have prior results and are
 regressions; rerunning them cannot establish a fresh blind evaluation.
 
+### Frozen release sample
+
+`python app/scripts/check_bilingual.py FROZEN_JSONL` checks the pinned digest
+before replaying the separate offline bank prepared at `684ff20`. It contains
+38 problems across 22 domains and two recovery cases, with gestures and expected
+mathematical outcomes fixed before execution. These are new in-house cases,
+not an external evaluation. The runner compares input paths and rejection
+codes; the mathematical notes and rubric still require review.
+
+First run: 76 verified responses and four expected rejections, no step lints,
+42 conditional renders, at most 22 gestures. The original comparator marked
+all four rejections as mismatches because it required a proved answer. After
+checking identical structural inputs and errors for rejected cases, 80/80
+input pairs matched. The first run remains separate from subsequent replays.
+Review found a one-step arithmetic explanation for a polynomial cancellation
+despite the clean lint result.
+
 ### Release methodology
 
 Every curated scenario in the `v4.0.0` audit matrix is verified through four mandatory stages in **100% `RU` and 100% `EN`**:
