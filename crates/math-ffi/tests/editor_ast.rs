@@ -16,6 +16,7 @@ fn structural_input_preserves_denominator_and_returns_problem_tree() {
     assert_eq!(response["ok"], true, "{response}");
     let expected = solve(json!({"protocol_input":"{frac({1},{x+1})}"}));
     assert!(response["problem_display"].is_object());
+    assert_eq!(response["input_kind"], "FRACTION");
     for field in ["problem_display", "domain", "answer"] {
         assert_eq!(response[field], expected[field], "{field}");
     }
@@ -28,6 +29,7 @@ fn invalid_or_conflicting_trees_never_fall_back_to_text() {
         json!({"version":1,"root":{"symbol":"x+1"}}),
         json!({"version":1,"root":{"row":[]}}),
         json!({"version":1,"root":{"call":{"name":"frac","args":[{"number":"1"}]}}}),
+        json!({"version":1,"root":{"call":{"name":"frac","args":[{"number":"1"},{"number":"2"},{"number":"3"}]}}}),
     ] {
         assert_eq!(solve(json!({"editor_ast":ast}))["ok"], false);
         assert_eq!(

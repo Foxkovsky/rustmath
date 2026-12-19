@@ -43,14 +43,16 @@ pub fn ffi_parse(protocol_input: &str) -> ParseResponse {
 /// Solves a protocol request and renders the result in the requested locale.
 #[must_use]
 pub fn ffi_solve(request: &SolveRequest) -> SolveResponse {
-    let (expr, opts) = match prepare(request) {
+    let (expr, opts, kind) = match prepare(request) {
         Ok(prepared) => prepared,
         Err(response) => return *response,
     };
-    match solve_with_report(&expr, &opts) {
+    let mut response = match solve_with_report(&expr, &opts) {
         Ok((solution, report)) => render_success(request, &expr, &opts, &solution, &report),
         Err(error) => solve_failure(request, &expr, &opts, &error),
-    }
+    };
+    response.input_kind = Some(kind.to_owned());
+    response
 }
 
 /// Convenience JSON-in/JSON-out bridge for headless tooling and tests.
@@ -71,7 +73,7 @@ pub fn ffi_solve_json(request_json: &str) -> String {
     serde_json::to_string(&response).unwrap_or_else(|_| "{\"ok\":false}".to_owned())
 }
 
-fn prepare(request: &SolveRequest) -> Result<(Expr, Opts), Box<SolveResponse>> {
+fn prepare(request: &SolveRequest) -> Result<(Expr, Opts, &'static str), Box<SolveResponse>> {
     let node = match &request.editor_ast {
         Some(tree) if request.protocol_input.is_empty() => tree.to_node(),
         Some(_) => Err(ParseError::new(
@@ -86,7 +88,7 @@ fn prepare(request: &SolveRequest) -> Result<(Expr, Opts), Box<SolveResponse>> {
         .map_err(|error| Box::new(parse_failure_response(request, &error)))?;
     let opts =
         build_opts(request).map_err(|error| Box::new(error_from(request, error, Vec::new())))?;
-    Ok((expr, opts))
+    Ok((expr, opts, node.kind.as_str()))
 }
 
 fn render_success(

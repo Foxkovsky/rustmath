@@ -45,14 +45,13 @@ pub(crate) fn map_didactic(
     let alternative_forms = crate::alt_forms::alternative_forms(&solution.answer, &didactic.answer);
     let alternative_form_spans =
         crate::alt_forms_spans::alternative_form_spans(&solution.answer, &didactic.answer);
-    let plot = if request.preview_only {
-        None
-    } else {
-        crate::plot_builder::build_plot(solution, request.locale)
-    };
+    let plot = (!request.preview_only)
+        .then(|| crate::plot_builder::build_plot(solution, request.locale))
+        .flatten();
     SolveResponse {
         ok: true,
         problem: didactic.problem,
+        input_kind: None,
         problem_display: report.passed().then(|| expr_to_display(&solution.problem)),
         method_id: solution.method.as_str().to_owned(),
         method_label: didactic.method_label,

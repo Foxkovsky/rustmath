@@ -26,6 +26,26 @@ fn invalid() -> ParseError {
     ParseError::new("invalid_editor_ast", 0, "invalid editor tree or version")
 }
 
+// Some legacy converters read only the slots they need. Never discard an editor slot.
+fn valid_call(name: &str, count: usize) -> bool {
+    match name {
+        "group" | "root2" | "abs" | "ln" | "log10" | "exp" | "sin" | "cos" | "tan" | "cot"
+        | "sec" | "csc" | "asin" | "acos" | "atan" | "acot" | "asec" | "acsc" | "sinh" | "cosh"
+        | "tanh" | "coth" | "sech" | "csch" | "asinh" | "acosh" | "atanh" | "acoth" | "asech"
+        | "acsch" | "factorial" | "percent" | "deg" | "derivation_prime" | "derivation2_prime"
+        | "det" | "real" | "imag" | "conj" | "prime_factor" | "factor" | "lu" | "qr"
+        | "gram_schmidt" | "nullspace" | "colspace" | "floor" | "ceil" => count == 1,
+        "frac" | "root" | "pow" | "log" | "choose" | "permutation" | "derivation_diff"
+        | "integral" | "dot" | "cross" | "mod" => count == 2,
+        "mfrac" | "nderivation_diff" | "lim" | "lim_left" | "lim_right" | "eval_expr" => count == 3,
+        "integral_def" | "sigma_def" => count == 4,
+        "function" => matches!(count, 2 | 4),
+        "system" | "mat" | "mat_row" | "grad" | "gcd" | "lcm" | "polydiv" | "taylor"
+        | "maclaurin" | "laplace" | "ilaplace" => count > 0,
+        _ => false,
+    }
+}
+
 impl EditorAst {
     /// Validate the transport and lower into the same tree as the keyboard grammar.
     ///
@@ -60,12 +80,12 @@ impl Node {
                 Kind::Constant,
                 keywords::constant_value(s).ok_or_else(invalid)?,
             )),
-            Self::Call { name, args } if !args.is_empty() && args.len() <= *budget => {
+            Self::Call { name, args } if args.len() <= *budget && valid_call(name, args.len()) => {
                 let children = args
                     .iter()
                     .map(|n| n.lower(depth + 1, budget))
                     .collect::<Result<Vec<_>, _>>()?;
-                if name == "group" && args.len() == 1 {
+                if name == "group" {
                     return Ok(CoreNode::branch(Kind::Bracket, children));
                 }
                 grammar::call(name, children, 0)

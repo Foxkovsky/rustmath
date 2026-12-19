@@ -6,7 +6,7 @@ RustMath (`rustmath`) is an offline, deterministic symbolic math solver shipped 
 
 ```text
 ┌──────────── Compose Multiplatform App (app/) ────────────┐
-│ Structural Editor & Keyboard -> Protocol / CoreNode JSON │
+│ Structural Editor & Keyboard -> editor_ast v1 JSON       │
 │ Step Screen / "Why?" / Graphs <- SolveResponse DTO       │
 └───────────────────────────┬──────────────────────────────┘
                             │ JNI bridge (app/rust-bridge)
@@ -31,6 +31,29 @@ RustMath (`rustmath`) is an offline, deterministic symbolic math solver shipped 
 │ fuzz/ (parser and keyboard-protocol campaign harness)    │
 └──────────────────────────────────────────────────────────┘
 ```
+
+## Editor solve contract (v3.7)
+
+Live previews, mode changes and full solves send `editor_ast` instead of nonempty
+`protocol_input`. For example, `1/(x+1)` is:
+
+```json
+{"editor_ast":{"version":1,"root":{"call":{"name":"frac","args":[
+  {"number":"1"},{"row":[{"symbol":"x"},{"sign":"+"},{"number":"1"}]}
+]}}}}
+```
+
+Each node has one tag. Numbers retain their decimal spelling. `symbol` and
+`constant` are distinct even for a bound `i` and the imaginary unit `\\i`.
+`call` slots are ordered; `group` has one child and `pow` has two. In `row`,
+adjacent operands denote implicit multiplication. Only the Rust precedence
+builder binds row operators. No editor slot is re-lexed as text. Unknown versions,
+invalid slots and conflicting inputs are errors. Legacy text remains available for
+headless clients, examples and clipboard export.
+
+The response carries `input_kind` for the live label and `problem_display` from
+the verified `Solution.problem`. Steps render that tree with the active method's
+domain. Returning to the editor retains the original editable `RowNode`.
 
 ## Crate Boundaries (Enforced by `tools/ci/check_modularity.sh`)
 

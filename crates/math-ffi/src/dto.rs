@@ -224,6 +224,9 @@ pub struct SolveResponse {
     /// Original problem of the verified solution, before any displayed transformations.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub problem_display: Option<DisplayNode>,
+    /// Root kind for the live editor label, including parsed but unsupported problems.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub input_kind: Option<String>,
     /// Primary method identifier.
     pub method_id: String,
     /// Localized primary method label.
