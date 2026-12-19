@@ -18,16 +18,16 @@ step 2 [Transform]: Raise both sides to a power | sqrt(2x - 1) = sqrt(x - 4) + 2
   text: Raise both sides to a power
   step 0 [Transform]: Isolate the radical and square both sides | sqrt(2x - 1) = sqrt(x - 4) + 2 -> 2x - 1 = (sqrt(x - 4) + 2)^2
     text: Isolate the radical and square both sides
-  step 1 [Transform]: Expand the polynomial | 2x - 1 = (sqrt(x - 4) + 2)^2 -> 2x - 1 = x + 4*sqrt(x - 4)
-    text: Expand the polynomial
+  step 1 [Transform]: Expand the binomial | 2x - 1 = (sqrt(x - 4) + 2)^2 -> 2x - 1 = x + 4*sqrt(x - 4)
+    text: Expand the binomial
   step 2 [Transform]: Isolate the radical | 2x - 1 = x + 4*sqrt(x - 4) -> x - 1 = 4*sqrt(x - 4)
     text: Isolate the radical
   step 3 [Transform]: Isolate the radical and square both sides | x - 1 = 4*sqrt(x - 4) -> (x - 1)^2 = 16x - 64
     text: Isolate the radical and square both sides
-  step 4 [Transform]: Expand the polynomial | (x - 1)^2 = 16x - 64 -> x^2 - 2x + 1 = 16x - 64
-    text: Expand the polynomial
-  step 5 [Transform]: Move all terms to the left side | x^2 - 2x + 1 = 16x - 64 -> x^2 - 18x + 65 = 0
-    text: Move all terms to the left side
+  step 4 [Transform]: Expand the binomial | (x - 1)^2 = 16x - 64 -> x^2 - 2x + 1 = 16x - 64
+    text: Expand the binomial
+  step 5 [Transform]: Write the equation in standard form | x^2 - 2x + 1 = 16x - 64 -> x^2 - 18x + 65 = 0
+    text: Write the equation in standard form
 step 3 [Conclusion]: Solve the reduced equation to find candidate roots | x^2 - 18x + 65 = 0 -> x^2 - 18x + 65 = 0
   text: Solve the reduced equation to find candidate roots
   summary: Eq(x^2+Neg(18*x)+65,0)

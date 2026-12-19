@@ -617,7 +617,7 @@
     "kernel_integrate_step": "Eine elementare Integrationsregel kehrt das Ableiten um. Leitet man die gefundene Stammfunktion ab, erhält man wieder den Integranden.",
     "kernel_invert_matrix": "Ist die Koeffizientenmatrix invertierbar, multipliziert man beide Seiten der Matrixgleichung von links mit ihrer Inversen. So erhält man den eindeutig bestimmten Lösungsvektor.",
     "kernel_isolate_abs": "Bringe den Betrag allein auf eine Seite. In dieser Normalform kann man sofort das Vorzeichen der rechten Seite prüfen und die Fälle unterscheiden.",
-    "kernel_isolate_radical": "Isoliere die Wurzel vor dem Potenzieren beider Seiten. So vermeidest du zusätzliche gemischte Terme, die noch die Wurzel enthalten.",
+    "kernel_isolate_radical": "Stelle eine Wurzel allein auf eine Seite, damit sie beim Potenzieren beider Seiten wegfällt. Bleibt eine weitere Wurzel übrig, isoliere auch sie.",
     "kernel_limit_apply_lhopital": "Bei den unbestimmten Formen 0/0 und unendlich durch unendlich betrachtet man nach der Regel von de l’Hospital den Quotienten der Ableitungen. Existiert dessen Grenzwert unter den Voraussetzungen der Regel, ist er auch der gesuchte Grenzwert.",
     "kernel_limit_expand_series": "Ersetzt man Funktionen lokal durch ihre Taylorpolynome, erkennt man die ersten Potenzen mit von null verschiedenen Koeffizienten. Sie bestimmen den Grenzwert nahe dem Entwicklungspunkt.",
     "kernel_limit_simplify": "Algebraische Vereinfachungen beseitigen behebbare Definitionslücken oder bringen die dominierenden Terme auf dieselbe Größenordnung. In der punktierten Umgebung der Grenzstelle ändern sich die Funktionswerte dabei nicht.",

@@ -15,8 +15,8 @@ step 1 [Transform]: Raise both sides to a power | sqrt(x + 1) = x - 1 -> -x^2 + 
   text: Raise both sides to a power
   step 0 [Transform]: Isolate the radical and square both sides | sqrt(x + 1) = x - 1 -> x + 1 = (x - 1)^2
     text: Isolate the radical and square both sides
-  step 1 [Transform]: Move all terms to the left side | x + 1 = (x - 1)^2 -> -x^2 + 3x = 0
-    text: Move all terms to the left side
+  step 1 [Transform]: Write the equation in standard form | x + 1 = (x - 1)^2 -> -x^2 + 3x = 0
+    text: Write the equation in standard form
 step 2 [Conclusion]: Solve the reduced equation to find candidate roots | -x^2 + 3x = 0 -> -x^2 + 3x = 0
   text: Solve the reduced equation to find candidate roots
   summary: Eq(Neg(x^2)+3*x,0)

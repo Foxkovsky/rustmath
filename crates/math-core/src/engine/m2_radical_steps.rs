@@ -54,7 +54,11 @@ fn single_targets(
             Expr::rel(RelOp::Eq, radicand.clone(), square),
             Obligation::ImplicationStep,
         ),
-        ("quad_standard_form", after.clone(), Obligation::EqAddSub),
+        (
+            "kernel_normalize_standard_form",
+            after.clone(),
+            Obligation::EqAddSub,
+        ),
     ]
 }
 
@@ -101,7 +105,7 @@ fn two_sqrt_targets(
                 Obligation::ImplicationStep,
             ),
             (
-                "poly_expand",
+                square_rule(rhs),
                 Expr::rel(RelOp::Eq, radicand.clone(), expanded),
                 Obligation::EqAddSub,
             ),
@@ -115,6 +119,16 @@ fn two_sqrt_targets(
     finish_squaring(targets, second, square, inside, after)
 }
 
+fn square_rule(base: &Expr) -> &'static str {
+    if base.free_symbols().is_empty() {
+        "pow"
+    } else if matches!(base, Expr::Add(terms) if terms.len() == 2) {
+        "kernel_binomial_expand"
+    } else {
+        "poly_expand"
+    }
+}
+
 fn finish_squaring(
     mut targets: Vec<(&'static str, Expr, Obligation)>,
     second: &Expr,
@@ -125,6 +139,7 @@ fn finish_squaring(
     let Ok(right) = canon_expand(&Expr::mul(vec![Expr::int(4), second.clone(), square])) else {
         return Vec::new();
     };
+    let rule = square_rule(&inside);
     let left = Expr::pow(inside, Expr::int(2));
     let squared = Expr::rel(RelOp::Eq, left.clone(), right.clone());
     let Ok(expanded_left) = canon_expand(&left) else {
@@ -137,11 +152,15 @@ fn finish_squaring(
             Obligation::ImplicationStep,
         ),
         (
-            "poly_expand",
+            rule,
             Expr::rel(RelOp::Eq, expanded_left, right),
             Obligation::EqAddSub,
         ),
-        ("quad_standard_form", after.clone(), Obligation::EqAddSub),
+        (
+            "kernel_normalize_standard_form",
+            after.clone(),
+            Obligation::EqAddSub,
+        ),
     ]);
     targets
 }

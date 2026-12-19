@@ -617,7 +617,7 @@
     "kernel_integrate_step": "Encontrar uma primitiva por uma regra elementar de integração inverte a derivação: ao derivar o resultado, recuperamos o integrando.",
     "kernel_invert_matrix": "Se a matriz dos coeficientes é invertível, multiplique os dois membros da equação matricial à esquerda pela inversa para isolar o único vetor solução.",
     "kernel_isolate_abs": "Isole o termo com módulo em um dos membros para obter a forma padrão da equação. Assim, é possível verificar o sinal do segundo membro e separar os casos.",
-    "kernel_isolate_radical": "Isole o radical em um dos membros antes de elevar ambos a uma potência. Isso evita o aparecimento de termos cruzados que ainda contêm o radical.",
+    "kernel_isolate_radical": "Isole um radical para eliminá-lo ao elevar os dois membros à potência adequada. Se restar outro radical, isole-o também.",
     "kernel_limit_apply_lhopital": "Nas indeterminações 0/0 ou infinito sobre infinito, a regra de L’Hôpital permite substituir o quociente das funções pelo quociente de suas derivadas. Se o limite deste último existir e as hipóteses da regra forem satisfeitas, os limites coincidem.",
     "kernel_limit_expand_series": "Substituir as funções por seus polinômios de Taylor locais revela as primeiras potências com coeficientes não nulos, que determinam o limite nas proximidades do ponto de expansão.",
     "kernel_limit_simplify": "A simplificação algébrica elimina descontinuidades removíveis ou permite comparar os termos dominantes sem alterar os valores da função na vizinhança perfurada do ponto.",

@@ -617,7 +617,7 @@
     "kernel_integrate_step": "Una regla elemental de integración invierte la derivación: al derivar la primitiva obtenida se recupera el integrando.",
     "kernel_invert_matrix": "Si la matriz de coeficientes es invertible, multiplicar ambos miembros por su inversa permite despejar el único vector solución.",
     "kernel_isolate_abs": "Al aislar el valor absoluto en el miembro izquierdo se obtiene la forma estándar. Así se puede comprobar de inmediato el signo del miembro derecho y distinguir los casos.",
-    "kernel_isolate_radical": "Aislar el radical antes de elevar ambos miembros a una potencia evita que aparezcan términos cruzados que aún contengan el radical.",
+    "kernel_isolate_radical": "Aislamos un radical para eliminarlo al elevar ambos miembros a la potencia adecuada. Si queda otro radical, lo aislamos a su vez.",
     "kernel_limit_apply_lhopital": "En las indeterminaciones 0/0 o infinito entre infinito, la regla de L’Hôpital permite sustituir el cociente de funciones por el de sus derivadas. Si se cumplen las hipótesis y existe el límite del segundo cociente, ambos límites coinciden.",
     "kernel_limit_expand_series": "Al sustituir las funciones por sus polinomios de Taylor locales se identifican las primeras potencias con coeficiente no nulo que determinan el límite cerca del punto de desarrollo.",
     "kernel_limit_simplify": "La simplificación algebraica permite eliminar discontinuidades evitables o equilibrar los términos dominantes sin alterar los valores de la función en los puntos próximos al estudiado.",

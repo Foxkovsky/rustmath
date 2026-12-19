@@ -617,7 +617,7 @@
     "kernel_integrate_step": "Trouver une primitive à l’aide d’une formule élémentaire inverse la dérivation : en dérivant le résultat, on retrouve la fonction à intégrer.",
     "kernel_invert_matrix": "Si la matrice des coefficients est inversible, multiplier à gauche les deux membres de l’équation matricielle par son inverse permet d’isoler l’unique vecteur solution.",
     "kernel_isolate_abs": "Isoler la valeur absolue dans un membre donne la forme usuelle de l’équation. On peut alors vérifier le signe du membre de droite et distinguer les cas.",
-    "kernel_isolate_radical": "Isoler le radical avant d’élever les deux membres à une puissance évite de faire apparaître des termes croisés qui contiennent encore ce radical.",
+    "kernel_isolate_radical": "On isole un radical pour l’éliminer en élevant les deux membres à la puissance voulue. S’il en reste un autre, on l’isole à son tour.",
     "kernel_limit_apply_lhopital": "Pour les formes indéterminées 0/0 ou ∞/∞, la règle de l’Hôpital permet, sous ses hypothèses, de remplacer le quotient des fonctions par celui de leurs dérivées. Si ce dernier a une limite, elle est aussi celle du quotient initial.",
     "kernel_limit_expand_series": "Les polynômes de Taylor locaux font apparaître les premières puissances de coefficient non nul qui déterminent la limite au voisinage du point de développement.",
     "kernel_limit_simplify": "Une simplification algébrique peut lever une discontinuité apparente ou rendre les termes dominants comparables sans modifier les valeurs de la fonction au voisinage du point, hormis au point lui-même.",

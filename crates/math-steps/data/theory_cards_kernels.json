@@ -2720,8 +2720,8 @@
       }
     ],
     "text": {
-      "en": "Isolating the radical on one side before raising both sides to a power avoids extra cross-terms containing the radical.",
-      "ru": "Уединение корня в одной части перед возведением в степень позволяет полностью убрать радикал за один шаг без появления лишних корней в удвоенном произведении."
+      "en": "Leave one radical on its own so that raising both sides to a power removes it. If another radical remains, isolate it in turn.",
+      "ru": "Оставим один корень отдельно, чтобы убрать его возведением в степень. Если в уравнении останется другой корень, выделим и его."
     }
   },
   "kernel_limit_apply_lhopital": {

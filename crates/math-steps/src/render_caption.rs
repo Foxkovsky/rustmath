@@ -52,6 +52,13 @@ pub(super) fn keys<'a>(
     let input = steps.first().map(|s| &s.before);
     let rule = step.rule.as_str();
     let theory = match rule {
+        "abs_eq_split_cases"
+            if steps[..index]
+                .iter()
+                .any(|s| s.rule.as_str() == "abs_sum_critical_points") =>
+        {
+            "abs_sum_critical_points"
+        }
         "trig_eq_principal_angle" | "trig_eq_basic" => principal_rule(steps).unwrap_or(rule),
         "param_eq_case_split"
             if steps[..index]
