@@ -100,6 +100,10 @@ data class PlotMarkerDto(
     val yMicros: Long = 0L,
     val label: String = "",
     val kind: PlotMarkerKindDto = PlotMarkerKindDto.INTERCEPT,
+    /** Zero-based index in the primary walkthrough, absent for unlinked samples. */
+    @SerialName("step_index")
+    val stepIndex: Int? = null,
+    val open: Boolean = false,
 ) {
     val x: Float get() = xMicros / PLOT_MICRO_SCALE
     val y: Float get() = yMicros / PLOT_MICRO_SCALE

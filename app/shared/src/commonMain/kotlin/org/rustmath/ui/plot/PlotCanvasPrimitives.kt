@@ -16,6 +16,7 @@ import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.rustmath.model.PlotCircleDto
@@ -118,7 +119,7 @@ internal fun DrawScope.drawPlotGridAndAxes(
         drawArrowHead(Offset(origin.x, 1.dp.toPx()), angleRad = (-PI / 2.0).toFloat(), sizePx = 6.dp.toPx(), color = palette.axis)
     }
 
-    val tickStyle = TextStyle(color = palette.tickLabel, fontSize = 10.sp)
+    val tickStyle = TextStyle(color = palette.tickLabel, fontSize = 10.sp, textDirection = TextDirection.Ltr)
     val labelY = if (xAxisVisible) (origin.y + 4.dp.toPx()).coerceAtMost(h - 15.dp.toPx()) else h - 15.dp.toPx()
     val labelX = if (yAxisVisible) (origin.x + 4.dp.toPx()).coerceAtMost(w - 34.dp.toPx()) else 4.dp.toPx()
     val tickLen = 3.dp.toPx()
@@ -276,6 +277,7 @@ internal fun DrawScope.drawPlotMarkers(
     viewport: PlotViewport,
     palette: PlotPalette,
     textMeasurer: TextMeasurer,
+    activeStep: Int?,
 ) {
     val w = size.width
     val h = size.height
@@ -284,7 +286,11 @@ internal fun DrawScope.drawPlotMarkers(
         val pos = viewport.worldToScreen(marker.x, marker.y, w, h)
         if (pos.x < -pad || pos.x > w + pad || pos.y < -pad || pos.y > h + pad) return@forEach
         val fill = markerColor(marker.kind, palette)
-        val radius = 4.2.dp.toPx()
+        val active = activeStep != null && activeStep == marker.stepIndex
+        val radius = if (marker.open || active) 5.5.dp.toPx() else 4.2.dp.toPx()
+        if (active) {
+            drawCircle(palette.axis, radius + 5.dp.toPx(), pos, style = Stroke(1.6.dp.toPx()))
+        }
         drawCircle(palette.markerRing, radius = radius + 1.8.dp.toPx(), center = pos)
         if (marker.kind == PlotMarkerKindDto.FOCUS) {
             val diamond = Path().apply {
@@ -297,12 +303,15 @@ internal fun DrawScope.drawPlotMarkers(
             drawPath(diamond, color = fill)
         } else {
             drawCircle(fill, radius = radius, center = pos)
-            if (marker.kind == PlotMarkerKindDto.SPLIT_ZERO || marker.kind == PlotMarkerKindDto.CENTER) {
+            if (marker.open) {
+                drawCircle(palette.markerRing, radius = radius - 2.dp.toPx(), center = pos)
+            } else if (marker.kind == PlotMarkerKindDto.SPLIT_ZERO || marker.kind == PlotMarkerKindDto.CENTER) {
                 drawCircle(palette.markerRing, radius = radius * 0.45f, center = pos)
             }
         }
         if (marker.label.isNotBlank()) {
-            drawPillLabel(marker.label, Offset(pos.x + 6.dp.toPx(), pos.y - 18.dp.toPx()), palette, textMeasurer)
+            val gap = if (active) 12.dp.toPx() else 6.dp.toPx()
+            drawPillLabel(marker.label, Offset(pos.x + gap, pos.y - gap - 12.dp.toPx()), palette, textMeasurer)
         }
     }
 }
@@ -365,7 +374,10 @@ private fun DrawScope.drawPillLabel(
     palette: PlotPalette,
     textMeasurer: TextMeasurer,
 ) {
-    val style = TextStyle(color = palette.labelText, fontSize = 10.sp, fontWeight = FontWeight.Medium)
+    val style = TextStyle(
+        color = palette.labelText, fontSize = 10.sp, fontWeight = FontWeight.Medium,
+        textDirection = TextDirection.ContentOrLtr,
+    )
     val layout = textMeasurer.measure(AnnotatedString(text), style)
     val hPad = 4.dp.toPx()
     val vPad = 2.dp.toPx()

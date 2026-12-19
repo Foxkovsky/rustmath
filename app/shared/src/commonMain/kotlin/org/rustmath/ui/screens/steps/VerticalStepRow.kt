@@ -84,6 +84,7 @@ internal fun VerticalStepRow(
     onOpenWhy: (StepCardDto) -> Unit,
     onOpenDrilldown: (StepDrilldownTarget) -> Unit,
     modifier: Modifier = Modifier,
+    onShowPlot: (() -> Unit)? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
     val motionScale = LocalMotionScale.current
@@ -129,6 +130,7 @@ internal fun VerticalStepRow(
                 isExpanded = isExpanded,
                 showCloseButton = showCloseButton,
                 strings = strings,
+                onShowPlot = onShowPlot,
                 onCollapse = { haptics.release(); onCollapse() },
             )
 
@@ -216,6 +218,7 @@ private fun StepRowHeader(
     isExpanded: Boolean,
     showCloseButton: Boolean,
     strings: UiStrings,
+    onShowPlot: (() -> Unit)?,
     onCollapse: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -271,6 +274,11 @@ private fun StepRowHeader(
                         textColor = scheme.onSurface,
                     )
                 }
+            }
+        }
+        if (isExpanded && onShowPlot != null) {
+            IconButton(onClick = onShowPlot) {
+                Icon(RustMathIcons.Graph, contentDescription = strings.jumpToGraph, tint = scheme.primary)
             }
         }
         Box(

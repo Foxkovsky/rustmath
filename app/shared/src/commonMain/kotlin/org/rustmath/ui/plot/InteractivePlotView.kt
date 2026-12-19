@@ -8,18 +8,24 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -31,27 +37,35 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import org.rustmath.model.PlotDataDto
+import org.rustmath.ui.MathLayout
 import org.rustmath.ui.i18n.UiStrings
+import org.rustmath.ui.icons.RustMathIcons
 
 /**
  * Interactive 2D mathematical plot card supporting pinch-zoom, drag-pan,
  * double-tap reset, and explicit `-` / `+` / `Reset` controls.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun InteractivePlotCard(
     plot: PlotDataDto,
     strings: UiStrings,
     modifier: Modifier = Modifier,
+    activeStep: Int? = null,
+    stepCount: Int = 0,
+    onOpenStep: ((Int) -> Unit)? = null,
+    onCollapse: (() -> Unit)? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
     val palette = remember(scheme) { PlotPalette.fromColorScheme(scheme) }
     val textMeasurer = rememberTextMeasurer()
     var viewport by remember(plot) { mutableStateOf(PlotViewport.fromPlot(plot)) }
     var canvasSize by remember { mutableStateOf(IntSize.Zero) }
+    val openStep by rememberUpdatedState(onOpenStep)
 
     fun zoomAroundCenter(factor: Float) {
         val w = canvasSize.width.toFloat().coerceAtLeast(1f)
@@ -68,19 +82,17 @@ fun InteractivePlotCard(
             verticalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier.fillMaxWidth().padding(14.dp),
         ) {
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+                itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     text = plot.title,
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.titleSmall.copy(textDirection = TextDirection.ContentOrLtr),
                     fontWeight = FontWeight.SemiBold,
                     color = scheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f).padding(end = 8.dp),
+                    modifier = Modifier.padding(end = 8.dp),
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     PlotControlChip(
@@ -98,6 +110,11 @@ fun InteractivePlotCard(
                         description = strings.plotReset,
                         onClick = { viewport = PlotViewport.fromPlot(plot) },
                     )
+                    if (onCollapse != null) {
+                        IconToggleButton(checked = true, onCheckedChange = { onCollapse() }) {
+                            Icon(RustMathIcons.Close, contentDescription = strings.jumpToGraph)
+                        }
+                    }
                 }
             }
 
@@ -124,7 +141,13 @@ fun InteractivePlotCard(
                         }
                     }
                     .pointerInput(plot) {
-                        detectTapGestures(onDoubleTap = { viewport = PlotViewport.fromPlot(plot) })
+                        detectTapGestures(
+                            onDoubleTap = { viewport = PlotViewport.fromPlot(plot) },
+                            onTap = { tap ->
+                                val hit = viewport.markerAt(plot.markers, tap, size, 24.dp.toPx())
+                                hit?.stepIndex?.let { openStep?.invoke(it) }
+                            },
+                        )
                     },
             ) {
                 clipRect {
@@ -133,7 +156,22 @@ fun InteractivePlotCard(
                     drawPlotCircles(plot.circles, viewport, palette)
                     drawPlotSegments(plot.segments, viewport, palette)
                     drawArgandVectors(plot.vectors, viewport, palette, textMeasurer)
-                    drawPlotMarkers(plot.markers, viewport, palette, textMeasurer)
+                    drawPlotMarkers(plot.markers, viewport, palette, textMeasurer, activeStep)
+                }
+            }
+            if (onOpenStep != null && plot.markers.any { it.stepIndex != null }) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    plot.markers.forEach { marker ->
+                        val index = marker.stepIndex ?: return@forEach
+                        TextButton(onClick = { onOpenStep(index) }) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                MathLayout {
+                                    Text(marker.label, fontWeight = if (index == activeStep) FontWeight.Bold else FontWeight.Normal)
+                                }
+                                Text(strings.stepOf(index + 1, stepCount), style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                    }
                 }
             }
         }

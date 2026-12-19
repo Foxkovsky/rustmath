@@ -21,6 +21,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -50,6 +51,7 @@ import org.rustmath.ui.glass.modalBackdropLayer
 import org.rustmath.ui.i18n.UiStrings
 import org.rustmath.ui.icons.RustMathIcons
 import org.rustmath.ui.motion.ProvideBackgroundObscured
+import org.rustmath.ui.motion.LocalMotionScale
 import org.rustmath.ui.motion.SheetTransitionTracker
 import org.rustmath.ui.motion.rememberTrackedSheetState
 import org.rustmath.ui.plot.InteractivePlotCard
@@ -68,6 +70,7 @@ import org.rustmath.ui.screens.steps.StepSpineMapper
 import org.rustmath.ui.screens.steps.VerticalStepRow
 import org.rustmath.ui.screens.steps.buildMethodOptions
 import org.rustmath.ui.screens.steps.ensureItemComfortablyVisible
+import org.rustmath.ui.screens.steps.plotForMethod
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -93,6 +96,8 @@ internal fun StepsScreen(
     val methods = remember(response) { buildMethodOptions(response) }
     val safeIdx = selectedMethodIndex.coerceIn(0, methods.lastIndex.coerceAtLeast(0))
     val method = methods[safeIdx]
+    val plot = remember(response, safeIdx) { response.plotForMethod(safeIdx) }
+    var plotExpanded by remember(response, safeIdx) { mutableStateOf(true) }
     val rows = remember(method, response.theoryCards) {
         StepSpineMapper.buildRows(method.steps, response.theoryCards)
     }
@@ -102,7 +107,7 @@ internal fun StepsScreen(
         mutableStateOf(SpineWalkState.initial(rows, expandAll))
     }
     var expandAllSlides by remember(safeIdx) { mutableStateOf<Map<Int, Int>>(emptyMap()) }
-    var userNavigated by remember(safeIdx) { mutableStateOf(false) }
+    var scrollRequest by remember(safeIdx, rows) { mutableIntStateOf(0) }
     var drilldownStack by remember(safeIdx) { mutableStateOf<List<StepDrilldownTarget>>(emptyList()) }
     val showPicker = panel == Panel.Methods
     var exportMenuOpen by remember { mutableStateOf(false) }
@@ -127,20 +132,33 @@ internal fun StepsScreen(
         (if (method.branches.isNotEmpty()) 1 else 0)
     val solutionItemIndex = headerOffset + rows.size + extraBeforeFooter
     val plotItemIndex = solutionItemIndex + 1
+    val activeStep = (walkState.target as? ActiveSpineTarget.Step)?.index
+    val motion = LocalMotionScale.current > 0f
+
+    fun showPlot(index: Int?) {
+        scrollRequest = 0
+        if (index != null) walkState = walkState.openStep(index, rows)
+        plotExpanded = true
+        scope.launch {
+            if (motion) listState.animateScrollToItem(plotItemIndex) else listState.scrollToItem(plotItemIndex)
+        }
+    }
 
     fun navigateWalk(next: SpineWalkState) {
-        userNavigated = true
+        scrollRequest++
         walkState = next
     }
 
-    LaunchedEffect(walkState.target, userNavigated) {
-        if (!userNavigated) return@LaunchedEffect
+    LaunchedEffect(walkState.target, scrollRequest) {
+        if (scrollRequest == 0) return@LaunchedEffect
         val targetIndex = when (val target = walkState.target) {
             is ActiveSpineTarget.Step -> headerOffset + target.index
             ActiveSpineTarget.Solution -> solutionItemIndex
             ActiveSpineTarget.None -> null
         }
-        if (targetIndex != null) {
+        if (targetIndex != null && !motion) {
+            listState.scrollToItem(targetIndex, -topMarginPx)
+        } else if (targetIndex != null) {
             listState.ensureItemComfortablyVisible(
                 targetIndex = targetIndex,
                 bottomReservePx = bottomReservePx,
@@ -186,14 +204,9 @@ internal fun StepsScreen(
                         },
                         title = { Text(strings.stepsTitle, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         actions = {
-                            if (response.plot != null) {
+                            if (plot != null) {
                                 IconButton(
-                                    onClick = {
-                                        scope.launch {
-                                            walkState = walkState.collapse()
-                                            listState.animateScrollToItem(plotItemIndex)
-                                        }
-                                    },
+                                    onClick = { showPlot(activeStep) },
                                     modifier = Modifier.size(48.dp),
                                 ) {
                                     Icon(RustMathIcons.Graph, contentDescription = strings.jumpToGraph)
@@ -308,6 +321,9 @@ internal fun StepsScreen(
                                 },
                                 onOpenWhy = openWhy,
                                 onOpenDrilldown = { target -> drilldownStack = listOf(target) },
+                                onShowPlot = if (plot?.markers?.any { it.stepIndex == row.index } == true) {
+                                    { showPlot(row.index) }
+                                } else null,
                             )
                         }
 
@@ -357,10 +373,24 @@ internal fun StepsScreen(
                             )
                         }
 
-                        response.plot?.let { plot ->
-                            item(key = "interactive_plot_${plot.kind.name}_${plot.title}", contentType = "interactive_plot") {
+                        if (plot != null) {
+                            item(key = "interactive_plot_${safeIdx}_${response.problem}", contentType = "interactive_plot") {
                                 Box(modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
-                                    InteractivePlotCard(plot = plot, strings = strings)
+                                    if (plotExpanded) {
+                                        InteractivePlotCard(
+                                            plot = plot,
+                                            strings = strings,
+                                            activeStep = activeStep,
+                                            stepCount = rows.size,
+                                            onOpenStep = { index -> navigateWalk(walkState.openStep(index, rows)) },
+                                            onCollapse = { plotExpanded = false },
+                                        )
+                                    } else {
+                                        TextButton(onClick = { showPlot(activeStep) }) {
+                                            Icon(RustMathIcons.Graph, contentDescription = null)
+                                            Text(strings.jumpToGraph, modifier = Modifier.padding(horizontal = 8.dp))
+                                        }
+                                    }
                                 }
                             }
                         }

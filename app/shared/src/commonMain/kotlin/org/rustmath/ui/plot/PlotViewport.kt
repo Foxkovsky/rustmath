@@ -1,7 +1,9 @@
 package org.rustmath.ui.plot
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.IntSize
 import org.rustmath.model.PlotDataDto
+import org.rustmath.model.PlotMarkerDto
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -105,6 +107,29 @@ data class PlotViewport(
             return PlotViewport(x0, x1, y0, y1, plot.equalAspect)
         }
     }
+}
+
+internal fun PlotViewport.markerAt(
+    markers: List<PlotMarkerDto>,
+    tap: Offset,
+    size: IntSize,
+    radiusPx: Float,
+): PlotMarkerDto? {
+    val w = size.width.toFloat()
+    val h = size.height.toFloat()
+    var closest: PlotMarkerDto? = null
+    var limit = radiusPx * radiusPx
+    for (marker in markers) {
+        if (marker.stepIndex == null) continue
+        val point = worldToScreen(marker.x, marker.y, w, h)
+        if (point.x !in 0f..w || point.y !in 0f..h) continue
+        val distance = (point - tap).getDistanceSquared()
+        if (distance <= limit) {
+            closest = marker
+            limit = distance
+        }
+    }
+    return closest
 }
 
 /** Picks a clean 1-2-5 scientific grid interval for [span] targeting ~[targetTicks] divisions. */

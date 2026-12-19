@@ -30,6 +30,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.rustmath.model.ConditionalBranchDto
+import org.rustmath.model.PlotDataDto
 import org.rustmath.model.PropertySectionDto
 import org.rustmath.model.SolveResponse
 import org.rustmath.model.StepCardDto
@@ -74,6 +75,22 @@ internal fun buildMethodOptions(r: SolveResponse): List<MethodOption> =
             a.branches, a.structuredSections, a.steps,
         )
     }
+
+internal fun SolveResponse.plotForMethod(methodIndex: Int): PlotDataDto? {
+    val graph = plot ?: return null
+    if (!ok || isPreview) return null
+    if (graph.markers.none { it.stepIndex != null }) return graph
+    if (!verified || !verify.passed) return null
+    return graph.copy(markers = graph.markers.map { marker ->
+        val index = marker.stepIndex ?: return@map marker
+        val step = steps.getOrNull(index)
+        if (methodIndex == 0 && step?.index == index && step.verified && step.confidence == "proved") {
+            marker
+        } else {
+            marker.copy(stepIndex = null)
+        }
+    })
+}
 
 @Composable
 internal fun ExportMenuButton(
