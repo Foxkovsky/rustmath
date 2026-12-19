@@ -9,6 +9,29 @@ use math_steps::TheoryCatalog;
 const QUADRATIC: &str = "{x^2-5x+6=0}";
 const LINEAR: &str = "{2x+3=7}";
 
+#[test]
+fn quadratic_formula_uses_display_operator_instead_of_ast_debug_text() {
+    for locale in [LocaleDto::En, LocaleDto::Ru] {
+        let response = solve("{x^2-4x+1=0}", locale);
+        assert_ok(&response);
+        let cards = serde_json::to_string(&response.theory_cards).unwrap();
+        assert!(!cards.contains("ADD_SUBTRACT"));
+        assert!(cards.contains("\"plus_minus\""));
+    }
+}
+
+#[test]
+fn nested_fraction_explains_the_reciprocal() {
+    let input = "{frac({frac({3},{4})-frac({1},{6})},{frac({5},{12})+frac({1},{3})})}";
+    for locale in [LocaleDto::En, LocaleDto::Ru] {
+        let response = solve(input, locale);
+        assert_ok(&response);
+        assert!(response.verify.passed);
+        assert!(response.theory_cards.contains_key("arith_negative_power"));
+        assert!(!response.theory_cards.contains_key("pow_int"));
+    }
+}
+
 fn solve(protocol: &str, locale: LocaleDto) -> SolveResponse {
     let request = SolveRequest {
         protocol_input: protocol.to_owned(),

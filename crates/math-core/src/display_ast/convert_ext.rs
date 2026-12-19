@@ -159,14 +159,30 @@ pub(super) fn structured_kind(expr: &Expr, opts: DisplayOpts) -> DisplayNodeKind
                 .map(|arg| expr_to_display_with_opts(arg, opts))
                 .collect(),
         },
-        Expr::Opaque(node) => DisplayNodeKind::Atom {
-            kind: AtomKind::Symbol,
-            text: node.to_string(),
-        },
+        Expr::Opaque(node) => opaque_kind(node, opts),
         _ => DisplayNodeKind::Atom {
             kind: AtomKind::Symbol,
             text: expr.to_string(),
         },
+    }
+}
+
+fn opaque_kind(node: &crate::ast::CoreNode, opts: DisplayOpts) -> DisplayNodeKind {
+    // ± is presentation-only. Do not recursively reinterpret opaque operands.
+    if node.kind == crate::ast::CoreNodeType::AddSubtract
+        && let [left, right] = node.children.as_slice()
+        && let (Ok(left), Ok(right)) = (crate::to_expr(left), crate::to_expr(right))
+        && !left.contains_opaque()
+        && !right.contains_opaque()
+    {
+        return DisplayNodeKind::PlusMinus {
+            left: boxed(&left, opts),
+            right: boxed(&right, opts),
+        };
+    }
+    DisplayNodeKind::Atom {
+        kind: AtomKind::Symbol,
+        text: node.to_string(),
     }
 }
 

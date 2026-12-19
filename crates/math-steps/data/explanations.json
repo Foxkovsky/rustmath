@@ -2197,6 +2197,13 @@
       "ru": "Перемножим множители многочлена"
     }
   },
+  "arith_negative_power": {
+    "arity": 0,
+    "templates": {
+      "default": "Take the reciprocal and change the sign of the exponent",
+      "ru": "Заменим основание обратным числом и сменим знак показателя"
+    }
+  },
   "pow": {
     "arity": 0,
     "templates": {

@@ -167,7 +167,13 @@ pub(crate) fn one_eval_step_rule(expr: &Expr) -> Option<(Expr, &'static str)> {
             {
                 return Some((Expr::pow(base.as_ref().clone(), next), rule));
             }
-            pow_int(base, exponent).map(|val| (val, "pow_int"))
+            let value = pow_int(base, exponent)?;
+            let rule = if integer_value(exponent)? < 0 {
+                "arith_negative_power"
+            } else {
+                "pow_int"
+            };
+            Some((value, rule))
         }
         Expr::Func(FuncKind::Abs, args) if args.len() == 1 => {
             super::powers_logs_eval::one_const_power_abs_step(expr)

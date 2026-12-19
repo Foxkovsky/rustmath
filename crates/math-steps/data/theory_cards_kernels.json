@@ -196,22 +196,26 @@
       "after": "{5*root2({2})}",
       "before": "{root2({50})}"
     },
-    "formula": "sqrt(a^2 * b) = a * sqrt(b)",
+    "formula": "sqrt(a^2 * b) = |a| * sqrt(b), b >= 0",
     "formula_spans_en": [
       {
         "k": "math",
-        "proto": "{root2({a^2*b})=a*root2({b})}"
-      }
+        "proto": "{root2({a^2*b})=abs({a})*root2({b})}"
+      },
+      { "k": "text", "text": ", " },
+      { "k": "math", "proto": "{b>=0}" }
     ],
     "formula_spans_ru": [
       {
         "k": "math",
-        "proto": "{root2({a^2*b})=a*root2({b})}"
-      }
+        "proto": "{root2({a^2*b})=abs({a})*root2({b})}"
+      },
+      { "k": "text", "text": ", " },
+      { "k": "math", "proto": "{b>=0}" }
     ],
     "text": {
-      "en": "Factoring out the largest perfect square from a radicand puts every radical in simplest form so matching radicals can be combined.",
-      "ru": "Вынесение наибольшего полного квадрата из-под знака корня приводит радикалы к простейшему виду и позволяет складывать подобные корни."
+      "en": "Factor out the largest perfect square to reveal like radicals. The square root is nonnegative, so the factor outside the root is the absolute value of the number that was squared.",
+      "ru": "Выделим наибольший полный квадрат, чтобы привести подобные корни. Квадратный корень неотрицателен, поэтому за знак корня выносим модуль числа, которое возводили в квадрат."
     }
   },
   "comb_cancel_factors": {
@@ -4231,6 +4235,27 @@
     "text": {
       "en": "Elementary row operations are invertible transformations, so applying them preserves matrix rank, row space, and linear-system solutions.",
       "ru": "Элементарные преобразования строк обратимы, поэтому они сохраняют ранг матрицы, её строчное пространство и множество решений системы."
+    }
+  },
+  "arith_negative_power": {
+    "example": {
+      "after": "{frac({4},{3})}",
+      "before": "{frac({3},{4})^(-1)}"
+    },
+    "formula": "a^(-n) = 1/a^n for a nonzero base and positive integer n",
+    "formula_spans_en": [
+      { "k": "math", "proto": "{a^(-n)=frac({1},{a^n})}" },
+      { "k": "text", "text": ", " },
+      { "k": "math", "proto": "{neq({a},{0})}" }
+    ],
+    "formula_spans_ru": [
+      { "k": "math", "proto": "{a^(-n)=frac({1},{a^n})}" },
+      { "k": "text", "text": ", " },
+      { "k": "math", "proto": "{neq({a},{0})}" }
+    ],
+    "text": {
+      "en": "Opposite powers of a nonzero number multiply to one. In particular, dividing by a nonzero fraction is the same as multiplying by that fraction with its numerator and denominator swapped.",
+      "ru": "Степени ненулевого числа с противоположными показателями в произведении дают единицу. В частности, чтобы разделить на ненулевую дробь, можно поменять местами её числитель и знаменатель и умножить на полученную дробь."
     }
   },
   "pow": {
