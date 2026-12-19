@@ -4,6 +4,28 @@ use common::{render, walkthrough};
 use math_steps::Locale;
 
 #[test]
+fn higher_derivatives_identify_the_order_and_expose_the_last_product_expansion() {
+    let result = render(
+        "{nderivation_diff({x},{2},{\\e^(2x) cos({x})})}",
+        Locale::Fr,
+    );
+    let text = walkthrough(&result);
+    assert!(
+        result.verified && text.contains("f'(x)") && text.contains("f''(x)"),
+        "{text}"
+    );
+    assert!(
+        matches!(&result.steps[1].detail,
+            Some(math_steps::StepDetailCard::SubProof { proof })
+                if proof.steps.iter().all(|s| s.verified)
+                    && proof.steps.iter().any(|s| s.after.matches("cos(").count() >= 2
+                        && s.after.matches("sin(").count() >= 2)
+        ),
+        "{text}"
+    );
+}
+
+#[test]
 fn calculus_transitions_explain_the_verified_result() {
     for locale in [
         Locale::En,

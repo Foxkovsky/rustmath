@@ -151,6 +151,17 @@ fn multi_step_first_derivatives_reach_textbook_depth() {
 }
 
 #[test]
+fn higher_derivative_rejects_a_valid_expansion_from_the_wrong_order() {
+    let mut solution = solve_verified("{\\e^(2*x)*cos({x})}", &Opts::new().with_deriv_order(2));
+    assert!(matches!(
+        solution.steps[1].detail,
+        Some(StepDetail::SubProof(_))
+    ));
+    solution.steps[1].detail = solution.steps[0].detail.clone();
+    assert!(!verify(&solution).passed());
+}
+
+#[test]
 fn higher_order_derivatives_use_reduction_subproofs() {
     for (input, order, expected) in [
         ("{x^4-3*x^2+5*x}", 2, "{12*x^2-6}"),
@@ -164,6 +175,7 @@ fn higher_order_derivatives_use_reduction_subproofs() {
         let reductions = solution
             .steps
             .iter()
+            .take(usize::from(order) - 1)
             .filter(|step| {
                 matches!(
                     &step.detail,

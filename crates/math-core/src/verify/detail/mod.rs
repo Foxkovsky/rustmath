@@ -34,7 +34,7 @@ pub(crate) fn verify_detail(
     match detail {
         StepDetail::Calculations(lines) => calc::verify(ctx, step, lines),
         StepDetail::DomainGuards(items) => domain::verify(ctx, step, items),
-        StepDetail::SubProof(proof) => subproof::verify(ctx, proof, depth),
+        StepDetail::SubProof(proof) => subproof::verify(Some(step), proof, depth),
         StepDetail::CaseSplit {
             kind,
             connector,

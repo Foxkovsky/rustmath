@@ -103,36 +103,36 @@ fn higher_order(body: &Expr, var: &SymbolId, order: u8) -> Result<KernelOutcome,
     let mut guards = Vec::new();
     let mut answer = body.clone();
     for level in (1..=order).rev() {
-        if level > 1 {
-            // Keep raw derivative AST between orders so repeated verifier checks stay within term/node budgets.
-            let chain = first_order(&prev_raw, var, false)?;
-            guards.extend(chain.guards.iter().cloned());
-            let raw_next = chain.final_after;
-            intermediates.push(canon(&raw_next)?);
-            let detail = StepDetail::SubProof(Box::new(super::steps_m3_calc::derivative_subproof(
+        // Keep raw derivatives between orders to stay within the verifier's term budget.
+        let chain = first_order(&prev_raw, var, level == 1)?;
+        let raw_next = chain.final_after;
+        let detail = (level > 1 || chain.steps.len() > 1).then(|| {
+            StepDetail::SubProof(Box::new(super::steps_m3_calc::derivative_subproof(
                 &prev_raw,
                 var,
                 &chain.steps,
                 &chain.guards,
                 &raw_next,
-            )));
+            )))
+        });
+        guards.extend(chain.guards);
+        if level > 1 {
+            intermediates.push(canon(&raw_next)?);
             let after = Expr::deriv(raw_next.clone(), Some(var.clone()), level - 1);
             steps.push(kernel_step(
                 after,
                 Obligation::DerivStep,
                 Vec::new(),
-                Some(detail),
+                detail,
             ));
             prev_raw = raw_next;
         } else {
-            let chain = first_order(&prev_raw, var, true)?;
-            guards.extend(chain.guards);
-            answer = chain.final_after;
+            answer = raw_next;
             steps.push(kernel_step(
                 answer.clone(),
                 Obligation::DerivativeCheck,
                 intermediates.clone(),
-                None,
+                detail,
             ));
         }
     }

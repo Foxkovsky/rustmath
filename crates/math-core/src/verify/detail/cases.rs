@@ -106,7 +106,7 @@ fn verify_item(
                 failures.push(VerifyFailure::InvalidStepDetail("zero_product_role"));
             }
             let (confidence, mut detail_failures, _) =
-                super::subproof::verify(ctx, subproof, depth);
+                super::subproof::verify(None, subproof, depth);
             failures.append(&mut detail_failures);
             confidence
         }

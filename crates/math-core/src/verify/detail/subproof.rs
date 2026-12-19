@@ -2,17 +2,13 @@
 
 use std::collections::BTreeMap;
 
-use crate::ast::{Answer, Confidence, Expr, RelOp, SubProof, SubProofRole, VerifyFailure};
+use crate::ast::{Answer, Confidence, Expr, RelOp, Step, SubProof, SubProofRole, VerifyFailure};
 
 use super::super::obligations::{self, VerificationContext};
 use super::DetailOutcome;
 
 /// Recursively verifies a compact sub-proof and its role binding.
-pub(super) fn verify(
-    _ctx: &VerificationContext<'_>,
-    proof: &SubProof,
-    depth: usize,
-) -> DetailOutcome {
+pub(super) fn verify(parent: Option<&Step>, proof: &SubProof, depth: usize) -> DetailOutcome {
     if !super::super::tcb_gates::substep_depth_allowed(depth + 1) {
         return (
             None,
@@ -21,7 +17,7 @@ pub(super) fn verify(
         );
     }
     let mut failures = Vec::new();
-    if !role_shape_ok(proof.role, &proof.problem, &proof.answer) {
+    if !role_shape_ok(parent, proof) {
         failures.push(VerifyFailure::InvalidStepDetail("subproof_role_mismatch"));
     }
     let subctx = sub_context(proof);
@@ -86,9 +82,25 @@ fn fold_confidence(claimed: Confidence, reports: &[crate::ast::StepReport]) -> O
     total
 }
 
-fn role_shape_ok(role: SubProofRole, problem: &Expr, answer: &Answer) -> bool {
+fn derivative_matches(step: &Step, problem: &Expr, answer: &Answer) -> bool {
+    let (Expr::Deriv { body, var, order }, Answer::Expr(value)) = (&step.before, answer) else {
+        return false;
+    };
+    if !matches!(problem, Expr::Deriv { body: b, var: v, order: 1 } if b == body && v == var) {
+        return false;
+    }
+    match order {
+        0 => false,
+        1 => &step.after == value,
+        _ => matches!(&step.after, Expr::Deriv { body: b, var: v, order: n }
+            if b.as_ref() == value && v == var && *n == order - 1),
+    }
+}
+
+fn role_shape_ok(parent: Option<&Step>, proof: &SubProof) -> bool {
+    let (problem, answer) = (&proof.problem, &proof.answer);
     let equation = matches!(problem, Expr::Rel(_, _, _));
-    match role {
+    match proof.role {
         SubProofRole::FactorBranch => {
             matches!(problem, Expr::Rel(RelOp::Eq, _, _))
                 && matches!(answer, Answer::RootSet { .. })
@@ -100,7 +112,9 @@ fn role_shape_ok(role: SubProofRole, problem: &Expr, answer: &Answer) -> bool {
                     Answer::RootSet { .. } | Answer::NoSolution { .. } | Answer::Expr(_)
                 )
         }
-        SubProofRole::HigherOrderDeriv => matches!(problem, Expr::Deriv { .. }),
+        SubProofRole::HigherOrderDeriv => {
+            parent.is_some_and(|step| derivative_matches(step, problem, answer))
+        }
         SubProofRole::IntegralRemainder | SubProofRole::DefinitePrimitive => {
             matches!(problem, Expr::Integral { .. } | Expr::EvalBar { .. })
         }
