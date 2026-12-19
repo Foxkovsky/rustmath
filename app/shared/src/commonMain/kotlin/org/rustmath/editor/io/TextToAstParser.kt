@@ -24,11 +24,8 @@ object TextToAstParser {
     private fun parseInput(input: String): RowNode {
         val trimmed = input.trim()
         if (trimmed.isEmpty()) return RowNode()
-        val isProtocol = trimmed.length >= 2 &&
-            trimmed.startsWith('{') &&
-            trimmed.endsWith('}') &&
-            matchingClose(trimmed, 0, '{', '}') == trimmed.lastIndex
-        val unwrapped = stripOuterBraces(trimmed)
+        val unwrapped = LatexBoundaries.unwrapProtocol(trimmed)
+        val isProtocol = unwrapped != trimmed
         val normalized = if (isProtocol) unwrapped.replace("function({eval_at},", "eval_at(")
             else SmartPasteNormalizer.normalizePlaintext(unwrapped)
         val row = Parser(normalized, preserveInlineDivision = isProtocol).parseRow(stopChars = emptySet())
@@ -71,28 +68,6 @@ object TextToAstParser {
         return current
     }
 
-    private fun stripOuterBraces(text: String): String {
-        var s = text
-        while (s.length >= 2 && s.startsWith('{') && s.endsWith('}') && matchingClose(s, 0, '{', '}') == s.lastIndex) {
-            s = s.substring(1, s.lastIndex).trim()
-        }
-        return s
-    }
-
-    private fun matchingClose(text: String, openIdx: Int, open: Char, close: Char): Int {
-        var depth = 0
-        for (i in openIdx until text.length) {
-            when (text[i]) {
-                open -> depth++
-                close -> {
-                    depth--
-                    if (depth == 0) return i
-                }
-            }
-        }
-        return -1
-    }
-
     private class Parser(
         private val src: String,
         private val preserveInlineDivision: Boolean = false,
@@ -115,6 +90,13 @@ object TextToAstParser {
 
                 val ch = src[pos]
                 if (hadSpaces && ch.isDigit() && isNumericToken(raw.lastOrNull())) {
+                    if (preserveInlineDivision) {
+                        // Protocol adjacency binds tighter than division: 6/2 3 = 6/(2·3).
+                        raw.add(lparenToken())
+                        raw.addAll(parseNumberTokens())
+                        raw.add(rparenToken())
+                        continue
+                    }
                     raw.add(MathNode.Token(TokenKind.OPERATOR, "·"))
                 }
                 when {
@@ -309,7 +291,7 @@ object TextToAstParser {
             if (prefix) {
                 skipSpaces()
                 if (pos < src.length && src[pos] == '(' && peekIsBracedCall()) {
-                    val args = parseCallArgs()
+                    val args = parseCallArgs(2)
                     if (args.size == 2) return args[0].children + relation + args[1].children
                 }
             }
@@ -329,7 +311,7 @@ object TextToAstParser {
 
             skipSpaces()
             if (ident == "log2" && pos < src.length && src[pos] == '(') {
-                val args = parseCallArgs()
+                val args = parseCallArgs(1)
                 val arg = args.getOrElse(0) { RowNode() }
                 return listOf(MathNode.FuncHead("log"), MathNode.Sub(RowNode(listOf(MathNode.Token(TokenKind.DIGIT, "2")))), lparenToken()) +
                     arg.children + rparenToken()
@@ -340,7 +322,7 @@ object TextToAstParser {
                 val baseRow = Parser(baseRaw, preserveInlineDivision, depth).parseRow(emptySet())
                 val head = listOf(MathNode.FuncHead("log"), MathNode.Sub(baseRow))
                 return if (pos < src.length && src[pos] == '(') {
-                    val args = parseCallArgs()
+                    val args = parseCallArgs(1)
                     val arg = args.getOrElse(0) { RowNode() }
                     head + lparenToken() + arg.children + rparenToken()
                 } else {
@@ -348,7 +330,7 @@ object TextToAstParser {
                 }
             }
             if (ident in AstCallBuilders.KNOWN_FUNCS && pos < src.length && src[pos] == '(') {
-                val args = parseCallArgs()
+                val args = parseCallArgs(AstCallBuilders.maxArgs(ident))
                 return AstCallBuilders.build(ident, args)
             }
             val canonicalFn = AstCallBuilders.canonicalFuncName(ident)
@@ -371,7 +353,7 @@ object TextToAstParser {
                 Parser(subRaw, preserveInlineDivision, depth).parseRow(emptySet())
             }
 
-        private fun parseCallArgs(): List<RowNode> {
+        private fun parseCallArgs(maxArgs: Int): List<RowNode> {
             if (pos >= src.length || src[pos] != '(') return emptyList()
             pos++
             val args = mutableListOf<RowNode>()
@@ -383,6 +365,7 @@ object TextToAstParser {
                 }
                 val arg = parseRow(setOf(',', ')'))
                 args.add(arg)
+                if (args.size > maxArgs) throw PasteLimitExceeded()
                 if (pos < src.length && src[pos] == ',') {
                     pos++
                 } else if (pos < src.length && src[pos] == ')') {

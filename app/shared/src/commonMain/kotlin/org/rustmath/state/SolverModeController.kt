@@ -6,31 +6,12 @@ import androidx.compose.runtime.setValue
 import org.rustmath.model.LocaleDto
 import org.rustmath.model.SolveModePatchDto
 import org.rustmath.model.SolveRequest
+import org.rustmath.editor.model.InputValidation
 
 /** Identity of a solve request including every mode field that can change its result. */
-internal data class SolveRequestKey(
-    val proto: String,
-    val targetVar: String?,
-    val locale: LocaleDto,
-    val method: String?,
-    val allowComplex: Boolean,
-    val analysisMode: String?,
-    val areaMode: Boolean,
-    val derivOrder: Int?,
-    val mixedAnswers: Boolean,
-)
+internal typealias SolveRequestKey = SolveRequest
 
-internal fun SolveRequest.toKey(): SolveRequestKey = SolveRequestKey(
-    proto = protocolInput,
-    targetVar = targetVar,
-    locale = locale,
-    method = method,
-    allowComplex = allowComplex,
-    analysisMode = analysisMode,
-    areaMode = areaMode,
-    derivOrder = derivOrder,
-    mixedAnswers = mixedAnswers,
-)
+internal fun SolveRequest.toKey(): SolveRequestKey = copy(previewOnly = false)
 
 /** Compose-backed solver mode fields shared by the live preview and step requests. */
 internal class SolverModeController {
@@ -76,9 +57,10 @@ internal class SolverModeController {
         selectedMethodIndex = 0
     }
 
-    fun buildRequest(proto: String, locale: LocaleDto, previewOnly: Boolean, mixedAnswers: Boolean = false): SolveRequest =
+    fun buildRequest(input: InputValidation.Ready, locale: LocaleDto, previewOnly: Boolean, mixedAnswers: Boolean = false): SolveRequest =
         SolveRequest(
-            protocolInput = proto,
+            protocolInput = input.protocol,
+            editorAst = input.ast,
             targetVar = selectedTargetVar,
             method = selectedMethod,
             locale = locale,
@@ -90,15 +72,4 @@ internal class SolverModeController {
             mixedAnswers = mixedAnswers,
         )
 
-    fun buildKey(proto: String, locale: LocaleDto, mixedAnswers: Boolean = false): SolveRequestKey = SolveRequestKey(
-        proto = proto,
-        targetVar = selectedTargetVar,
-        locale = locale,
-        method = selectedMethod,
-        allowComplex = allowComplex,
-        analysisMode = analysisMode,
-        areaMode = areaMode,
-        derivOrder = derivOrder,
-        mixedAnswers = mixedAnswers,
-    )
 }

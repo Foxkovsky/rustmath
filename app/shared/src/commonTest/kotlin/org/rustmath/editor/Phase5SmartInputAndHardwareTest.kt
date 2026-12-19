@@ -221,9 +221,9 @@ class Phase5SmartInputAndHardwareTest {
         }
         assertEquals("{x 2y}", splitPaste.toProtocol())
 
-        // Protocol whitespace boundary `{6/2 3}` never collapses `2 3` into `23`.
+        // Keep 2 and 3 separate without changing 6/(2·3) into (6/2)·3.
         val protoSpace = TextToAstParser.parse("{6/2 3}")
-        assertEquals("{6/2*3}", ProtocolSerializer.serialize(protoSpace))
+        assertEquals("{6/2(3)}", ProtocolSerializer.serialize(protoSpace))
 
         // LaTeX and Unicode indefinite integral ODEs normalize into structured IntegralNodes.
         val latexOde = TextToAstParser.parse("""\int dy/y = \int (x^2+e^x) dx""")

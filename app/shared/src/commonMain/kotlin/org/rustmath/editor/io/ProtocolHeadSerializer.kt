@@ -3,6 +3,8 @@ package org.rustmath.editor.io
 import org.rustmath.editor.analysis.HeadGroup
 import org.rustmath.editor.analysis.OdeScopeResolver
 import org.rustmath.editor.analysis.RowAnalyzer
+import org.rustmath.editor.io.EditorWire.Companion.call
+import org.rustmath.editor.io.EditorWire.Companion.leaf
 import org.rustmath.editor.model.LimitDirection
 import org.rustmath.editor.model.MathNode
 import org.rustmath.editor.model.RowNode
@@ -15,7 +17,7 @@ import org.rustmath.editor.model.TokenKind
  */
 internal object ProtocolHeadSerializer {
     internal data class WireItem(
-        val wire: String,
+        val wire: EditorWire,
         val isOperator: Boolean = false,
         val isNumber: Boolean = false,
         val isSingleLetterVar: Boolean = false,
@@ -24,41 +26,41 @@ internal object ProtocolHeadSerializer {
         val isPower: Boolean = false,
         val isAtomicForPower: Boolean = true,
         val explicitMulBefore: Boolean = false,
-        val primeBase: String? = null,
+        val primeBase: EditorWire? = null,
         val primeOrder: Int = 0,
     )
 
     fun pushClosedParenGroup(
         parentItems: MutableList<WireItem>,
-        innerWire: String,
+        innerWire: EditorWire,
         odeFuncs: Set<String>,
     ) {
         val prev = parentItems.lastOrNull()
         // ODE initial condition `y′(0)` or `y″(0)` -> `eval_expr({y},{1|2},{0})` (single-letter ODE var).
         if (prev != null && prev.primeBase != null && prev.primeOrder in 1..2 &&
-            OdeScopeResolver.isSingleLetterIdent(prev.primeBase)
+            OdeScopeResolver.isSingleLetterIdent(prev.primeBase.text)
         ) {
             parentItems.removeAt(parentItems.lastIndex)
             parentItems.add(
                 WireItem(
-                    wire = "eval_expr({${prev.primeBase}},{${prev.primeOrder}},{$innerWire})",
+                    wire = call("eval_expr", prev.primeBase, leaf("number", prev.primeOrder.toString()), innerWire),
                     isAtomicForPower = false,
                 ),
             )
             return
         }
         // ODE IVP `y(0)` inside a SystemNode where `y` is differentiated -> `function({y},{0})`.
-        if (prev != null && prev.isSingleLetterVar && prev.wire in odeFuncs) {
+        if (prev != null && prev.isSingleLetterVar && prev.wire.text in odeFuncs) {
             parentItems.removeAt(parentItems.lastIndex)
             parentItems.add(
                 WireItem(
-                    wire = "function({${prev.wire}},{$innerWire})",
+                    wire = call("function", prev.wire, innerWire),
                     isAtomicForPower = false,
                 ),
             )
             return
         }
-        parentItems.add(WireItem(wire = "($innerWire)", isParenGroup = true, isAtomicForPower = true))
+        parentItems.add(WireItem(call("group", innerWire).spelled("($innerWire)"), isParenGroup = true))
     }
 
     fun serializeHeadGroup(
@@ -76,7 +78,7 @@ internal object ProtocolHeadSerializer {
                 odeFuncs,
             )
         } else {
-            ""
+            EditorWire.row(emptyList())
         }
 
         return when (head) {
@@ -84,10 +86,10 @@ internal object ProtocolHeadSerializer {
             is MathNode.DerivHead -> {
                 val varWire = ProtocolSerializer.serializeRow(head.variable, boundVars, odeFuncs, inBoundVarSlot = true)
                 val w = if (head.order == null) {
-                    "derivation_diff({$varWire},{$argWire})"
+                    call("derivation_diff", varWire, argWire)
                 } else {
                     val ordWire = ProtocolSerializer.serializeRow(head.order, boundVars, odeFuncs)
-                    "nderivation_diff({$varWire},{$ordWire},{$argWire})"
+                    call("nderivation_diff", varWire, ordWire, argWire)
                 }
                 WireItem(wire = w, isAtomicForPower = false)
             }
@@ -100,14 +102,14 @@ internal object ProtocolHeadSerializer {
                     LimitDirection.LEFT -> "lim_left"
                     LimitDirection.RIGHT -> "lim_right"
                 }
-                WireItem(wire = "$kw({$varWire},{$tgtWire},{$argWire})", isAtomicForPower = false)
+                WireItem(call(kw, varWire, tgtWire, argWire), isAtomicForPower = false)
             }
 
             is MathNode.SigmaHead -> {
                 val varWire = ProtocolSerializer.serializeRow(head.variable, boundVars, odeFuncs, inBoundVarSlot = true)
                 val lowWire = ProtocolSerializer.serializeRow(head.lower, boundVars, odeFuncs)
                 val upWire = ProtocolSerializer.serializeRow(head.upper, boundVars, odeFuncs)
-                WireItem(wire = "sigma_def({$varWire},{$lowWire},{$upWire},{$argWire})", isAtomicForPower = false)
+                WireItem(call("sigma_def", varWire, lowWire, upWire, argWire), isAtomicForPower = false)
             }
 
             else -> error("Unexpected prefix head node: $head")
@@ -125,13 +127,13 @@ internal object ProtocolHeadSerializer {
         val prev = items.removeLastOrNull()
         if (prev == null || prev.isOperator) {
             if (prev != null) items.add(prev)
-            items.add(WireItem(wire = "^$expStr", isPower = true, isAtomicForPower = false))
+            items.add(WireItem(leaf("sign", "^$expStr"), isPower = true, isAtomicForPower = false))
             return
         }
         val baseStr = if (prev.isAtomicForPower) prev.wire else "(${prev.wire})"
         items.add(
             WireItem(
-                wire = "$baseStr^$expStr",
+                wire = call("pow", prev.wire, expInner).spelled("$baseStr^$expStr"),
                 isPower = true,
                 isAtomicForPower = false,
                 explicitMulBefore = prev.explicitMulBefore,
@@ -149,26 +151,28 @@ internal object ProtocolHeadSerializer {
         val prev = items.removeLastOrNull()
         if (prev == null || prev.isOperator) {
             if (prev != null) items.add(prev)
-            items.add(WireItem(wire = "_$subStr", isAtomicForPower = true))
+            items.add(WireItem(leaf("sign", "_$subStr")))
             return
         }
-        items.add(WireItem(wire = "${prev.wire}_$subStr", isAtomicForPower = true))
+        val simple = "symbol" in prev.wire.ast && ("symbol" in subStr.ast || "number" in subStr.ast)
+        items.add(WireItem(leaf(if (simple) "symbol" else "invalid", "${prev.wire}_$subStr")))
     }
 
     fun foldPostfixToken(items: MutableList<WireItem>, symbol: String) {
         val prev = items.removeLastOrNull()
         if (prev == null || prev.isOperator) {
             if (prev != null) items.add(prev)
-            items.add(WireItem(wire = symbol, isAtomicForPower = false))
+            items.add(WireItem(leaf("sign", symbol), isAtomicForPower = false))
             return
         }
         val wrapped = when (symbol) {
-            "!" -> WireItem(wire = "factorial({${prev.wire}})", isAtomicForPower = false, explicitMulBefore = true)
-            "%" -> WireItem(wire = "percent({${prev.wire}})", isAtomicForPower = false, explicitMulBefore = true)
-            "°" -> WireItem(wire = "deg({${prev.wire}})", isAtomicForPower = false, explicitMulBefore = true)
+            "!", "%", "°" -> {
+                val name = when (symbol) { "!" -> "factorial"; "%" -> "percent"; else -> "deg" }
+                WireItem(call(name, prev.wire), isAtomicForPower = false, explicitMulBefore = true)
+            }
             "′" -> if (prev.primeBase != null && prev.primeOrder == 1) {
                 WireItem(
-                    wire = "derivation2_prime({${prev.primeBase}})",
+                    wire = call("derivation2_prime", prev.primeBase),
                     isAtomicForPower = false,
                     explicitMulBefore = true,
                     primeBase = prev.primeBase,
@@ -176,7 +180,7 @@ internal object ProtocolHeadSerializer {
                 )
             } else {
                 WireItem(
-                    wire = "derivation_prime({${prev.wire}})",
+                    wire = call("derivation_prime", prev.wire),
                     isAtomicForPower = false,
                     explicitMulBefore = true,
                     primeBase = prev.wire,
@@ -185,14 +189,14 @@ internal object ProtocolHeadSerializer {
             }
 
             "″" -> WireItem(
-                wire = "derivation2_prime({${prev.wire}})",
+                wire = call("derivation2_prime", prev.wire),
                 isAtomicForPower = false,
                 explicitMulBefore = true,
                 primeBase = prev.wire,
                 primeOrder = 2,
             )
 
-            else -> WireItem(wire = "${prev.wire}$symbol", isAtomicForPower = false)
+            else -> WireItem(leaf("invalid", "${prev.wire}$symbol"), isAtomicForPower = false)
         }
         items.add(wrapped)
     }
@@ -201,7 +205,7 @@ internal object ProtocolHeadSerializer {
         row: RowNode,
         head: MathNode.FuncHead,
         group: HeadGroup,
-        argWire: String,
+        argWire: EditorWire,
         boundVars: Set<String>,
         odeFuncs: Set<String>,
     ): WireItem {
@@ -211,30 +215,31 @@ internal object ProtocolHeadSerializer {
         if (head.name == "log") {
             val call = if (subRow != null) {
                 val baseWire = ProtocolSerializer.serializeRow(subRow, boundVars, odeFuncs)
-                "log({$argWire},{$baseWire})"
+                call("log", argWire, baseWire)
             } else {
-                "log10({$argWire})"
+                call("log10", argWire)
             }
             return applyHeadSupIfPresent(call, supRow, boundVars, odeFuncs)
         }
         // `sin⁻¹(x)` / `cos⁻¹(x)` / `tan⁻¹(x)` / `cot⁻¹(x)` map to inverse trig wire names (`asin`..`acot`).
         if (supRow != null && isNegativeOneRow(supRow)) {
             INV_TRIG_MAP[head.name]?.let { invName ->
-                return WireItem(wire = "$invName({$argWire})", isAtomicForPower = false)
+                return WireItem(call(invName, argWire), isAtomicForPower = false)
             }
         }
         if (head.name in AstCallBuilders.MULTI_ARG_FUNCS && group.hasArg) {
             val argSlice = row.children.subList(group.argStart, group.argEnd)
             val argParts = splitTopLevelCommas(argSlice).map { part ->
-                "{${ProtocolSerializer.serializeRow(RowNode(part), boundVars, odeFuncs)}}"
+                ProtocolSerializer.serializeRow(RowNode(part), boundVars, odeFuncs)
             }
-            val prefix = if (head.name == "eval_at") "function({eval_at}," else "${head.name}("
-            val call = "$prefix${argParts.joinToString(",")})"
+            val call = if (head.name == "eval_at") {
+                call("function", leaf("symbol", "eval_at"), *argParts.toTypedArray())
+            } else call(head.name, *argParts.toTypedArray())
             return applyHeadSupIfPresent(call, supRow, boundVars, odeFuncs)
         }
         val call = if (head.name in AstCallBuilders.FUNCTION_SYMBOLS) {
-            "function({${head.name}},{$argWire})"
-        } else "${head.name}({$argWire})"
+            call("function", leaf("symbol", head.name), argWire)
+        } else call(head.name, argWire)
         return applyHeadSupIfPresent(call, supRow, boundVars, odeFuncs)
     }
 
@@ -257,7 +262,7 @@ internal object ProtocolHeadSerializer {
     }
 
     private fun applyHeadSupIfPresent(
-        baseCall: String,
+        baseCall: EditorWire,
         supRow: RowNode?,
         boundVars: Set<String>,
         odeFuncs: Set<String>,
@@ -265,7 +270,7 @@ internal object ProtocolHeadSerializer {
         if (supRow == null) return WireItem(wire = baseCall, isAtomicForPower = false)
         val expInner = ProtocolSerializer.serializeRow(supRow, boundVars, odeFuncs)
         val expStr = if (needsExpParens(supRow)) "($expInner)" else expInner
-        return WireItem(wire = "($baseCall)^$expStr", isPower = true, isAtomicForPower = false)
+        return WireItem(call("pow", baseCall, expInner).spelled("($baseCall)^$expStr"), isPower = true, isAtomicForPower = false)
     }
 
     private fun isNegativeOneRow(row: RowNode): Boolean {

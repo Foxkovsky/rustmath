@@ -9,6 +9,11 @@ import kotlin.test.assertTrue
 
 class LatexPastePreprocessorTest {
     @Test
+    fun postfixChainsCannotBypassTheTreeDepthLimit() {
+        assertTrue(TextToAstParser.parse("x" + "!".repeat(200)).isEmpty)
+    }
+
+    @Test
     fun pointDerivativesAndDelimiters() {
         for (text in listOf(
             """\left.\frac{d}{dx}(\sqrt{x^2+3}+\frac{2x}{x+1})\right|_{x=1}""",
@@ -257,7 +262,7 @@ class LatexPastePreprocessorTest {
 
     private fun assertPaste(expected: String, latex: String) {
         val parsed = TextToAstParser.parse(latex)
-        assertEquals(InputValidation.Ready(expected), ProtocolSerializer.validate(parsed), latex)
+        assertEquals(expected, (ProtocolSerializer.validate(parsed) as InputValidation.Ready).protocol, latex)
         assertEquals(expected, toProto(expected), "Protocol round trip for $latex")
     }
 

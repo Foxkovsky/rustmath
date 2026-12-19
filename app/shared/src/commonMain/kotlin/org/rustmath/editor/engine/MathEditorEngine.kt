@@ -1,6 +1,7 @@
 package org.rustmath.editor.engine
 
 import org.rustmath.editor.analysis.RowAnalyzer
+import org.rustmath.editor.io.LatexBoundaries
 import org.rustmath.editor.io.ProtocolSerializer
 import org.rustmath.editor.io.TextToAstParser
 import org.rustmath.editor.model.ContextCapabilities
@@ -280,6 +281,7 @@ object MathEditorEngine {
     }
 
     private fun pasteText(state: EditorState, text: String): EditorState {
+        if (LatexBoundaries.pasteHint(text, ru = false) != null) return state
         val parsed = TextToAstParser.parse(text)
         if (parsed.isEmpty) return state
         return insertNodesAtSelection(state, parsed.children)

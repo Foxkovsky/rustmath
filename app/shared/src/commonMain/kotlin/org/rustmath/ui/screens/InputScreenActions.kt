@@ -42,6 +42,7 @@ internal fun IncompleteHintBanner(
     ) {
         Text(
             text = when (reason) {
+                IncompleteReason.TOO_DEEP -> strings.tooDeepHint
                 IncompleteReason.EMPTY_SLOT,
                 IncompleteReason.MISSING_BASE,
                 IncompleteReason.EMPTY_GROUP,

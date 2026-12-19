@@ -51,6 +51,7 @@ data class EditorState(
 }
 
 enum class IncompleteReason {
+    TOO_DEEP,
     EMPTY_SLOT,
     TRAILING_OPERATOR,
     TRAILING_RELATION,
@@ -67,7 +68,7 @@ sealed interface InputValidation {
         val firstEmptyIndex: Int = 0,
     ) : InputValidation
 
-    data class Ready(val protocol: String) : InputValidation
+    data class Ready(val protocol: String, val ast: kotlinx.serialization.json.JsonObject? = null) : InputValidation
 }
 
 data class ContextCapabilities(

@@ -56,6 +56,8 @@ data class SolveRequest(
     val previewOnly: Boolean = false,
     @SerialName("mixed_answers")
     val mixedAnswers: Boolean = false,
+    @SerialName("editor_ast")
+    val editorAst: kotlinx.serialization.json.JsonObject? = null,
 )
 
 @Serializable
@@ -200,6 +202,10 @@ data class SolveResponse(
     @SerialName("editor_protocol")
     val editorProtocol: String = "",
     val plot: PlotDataDto? = null,
+    @SerialName("problem_display")
+    val problemDisplay: DisplayNodeDto? = null,
+    @SerialName("input_kind")
+    val inputKind: String? = null,
     @SerialName("alternative_form_spans")
     val alternativeFormSpans: List<List<TextSpanDto>> = emptyList(),
     @SerialName("domain_spans")

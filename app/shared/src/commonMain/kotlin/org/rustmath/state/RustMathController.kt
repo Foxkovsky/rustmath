@@ -25,7 +25,6 @@ import org.rustmath.model.ErrorCodeDto
 import org.rustmath.model.LocaleDto
 import org.rustmath.editor.io.LatexBoundaries
 import org.rustmath.model.ParseResponse
-import org.rustmath.model.SolveErrorDto
 import org.rustmath.model.SolveRequest
 import org.rustmath.model.SolveResponse
 import org.rustmath.ui.theme.ThemeMode
@@ -43,13 +42,9 @@ class RustMathController(
     private val storage: StateStorage = DefaultStateStorage,
     private val evaluate: suspend (SolveRequest) -> Pair<ParseResponse, SolveResponse?> = { request ->
         withContext(computeDispatcher) {
-            val parsed = solver.parse(request.protocolInput)
-            val solved = if (parsed.ok) {
-                solver.solve(request)
-            } else {
-                SolveResponse(false, error = parsed.error ?: SolveErrorDto(ErrorCodeDto.PARSE_ERROR, "Parse error"))
-            }
-            parsed to solved
+            val solved = solver.solve(request)
+            val error = solved.error?.takeIf { it.code == ErrorCodeDto.PARSE_ERROR }
+            ParseResponse(ok = error == null, nodeKind = solved.inputKind, error = error) to solved
         }
     },
 ) {
@@ -128,18 +123,17 @@ class RustMathController(
     }
 
     fun dispatch(command: EditorCommand) {
-        if (command is EditorCommand.PasteText && LatexBoundaries.ambiguous(command.text)) {
-            enterErrorStatus = if (locale == LocaleDto.RU) {
-                "iz₁ — одно имя или произведение? Для мнимой единицы напишите \\i z_1."
-            } else {
-                "Is iz₁ one name or a product? Use \\i z_1 for the imaginary unit."
-            }
-            enterShakeTick++
-            return
-        }
         val previousRoot = editorState.root
         editorState = MathEditorEngine.reduce(editorState, command)
-        if (editorState.root == previousRoot) return
+        if (editorState.root == previousRoot) {
+            if (command is EditorCommand.PasteText && command.text.isNotBlank()) {
+                val ru = locale == LocaleDto.RU
+                enterErrorStatus = LatexBoundaries.pasteHint(command.text, ru)
+                    ?: if (ru) "Проверьте аргументы функций и скобки." else "Check function arguments and delimiters."
+                enterShakeTick++
+            }
+            return
+        }
         resetSolverModes()
         scheduleEvaluation()
         schedulePersist()
@@ -239,7 +233,7 @@ class RustMathController(
             enterSteps(resp)
             return
         }
-        val key = modes.buildKey(current.protocol, locale, mixedFractionsInAnswers)
+        val key = modes.buildRequest(current, locale, false, mixedFractionsInAnswers)
         val cached = coordinator.lookupFullCache(key)
         if (cached != null) {
             liveSolve = cached
@@ -250,7 +244,7 @@ class RustMathController(
         }
         isOpeningSteps = true
         coordinator.cancelDebounce()
-        coordinator.enqueue(modes.buildRequest(current.protocol, locale, previewOnly = false, mixedAnswers = mixedFractionsInAnswers))
+        coordinator.enqueue(key)
     }
 
     fun closeSteps() { isOpeningSteps = false; activeScreen = ActiveScreen.INPUT }
@@ -285,7 +279,7 @@ class RustMathController(
             root = editorState.root,
             answerSpans = response.answerSpans,
         )
-        history = (listOf(entry) + history.filterNot { it.protocol == proto }).take(30)
+        history = (listOf(entry) + history.filterNot { it.root == entry.root }).take(30)
         schedulePersist()
     }
 
@@ -301,7 +295,7 @@ class RustMathController(
                 isLiveSolveStale = false; isSolving = false
             }
             is InputValidation.Ready -> coordinator.schedule(
-                modes.buildRequest(current.protocol, locale, previewOnly, mixedAnswers = mixedFractionsInAnswers),
+                modes.buildRequest(current, locale, previewOnly, mixedAnswers = mixedFractionsInAnswers),
                 debounceMs,
             )
             else -> isSolving = false
@@ -311,7 +305,7 @@ class RustMathController(
     private fun isRequestCurrent(request: SolveRequest): Boolean {
         val latest = ProtocolSerializer.validate(editorState.root)
         return latest is InputValidation.Ready &&
-            request.toKey() == modes.buildKey(latest.protocol, locale, mixedFractionsInAnswers)
+            request.toKey() == modes.buildRequest(latest, locale, false, mixedFractionsInAnswers)
     }
 
     private fun applyEvalResult(request: SolveRequest, parsed: ParseResponse, solved: SolveResponse?) {

@@ -5,19 +5,24 @@ import org.rustmath.model.LocaleDto
 import org.rustmath.model.SolveRequest
 import org.rustmath.editor.io.ProtocolSerializer
 import org.rustmath.editor.io.TextToAstParser
+import org.rustmath.editor.model.InputValidation
 import kotlin.test.Test
 import kotlin.test.assertTrue
 
 /** Exercise the same localized step rows and formulas as the desktop walkthrough. */
 class TextbookStepsLintTest {
+    private fun pasted(text: String): SolveRequest {
+        val input = ProtocolSerializer.validate(TextToAstParser.parse(text)) as InputValidation.Ready
+        return SolveRequest(input.protocol, editorAst = requireNotNull(input.ast))
+    }
+
     @Test
     fun pastedOdeAndDeclaredComplexSystem() {
-        fun wire(s: String) = ProtocolSerializer.serialize(TextToAstParser.parse(s))
-        val ode = wire("""2 \e^x \tan y + (1+\e^x)\sec^2 y \, y'=0""")
-        val system = wire("""\begin{cases} iz_1 + z_2 = \i \\ (i+1)z_1 + (1-i)z_2 = 1+i \end{cases}""")
+        val ode = pasted("""2 \e^x \tan y + (1+\e^x)\sec^2 y \, y'=0""")
+        val system = pasted("""\begin{cases} iz_1 + z_2 = \i \\ (i+1)z_1 + (1-i)z_2 = 1+i \end{cases}""")
         for (request in listOf(
-            SolveRequest(ode),
-            SolveRequest(system, systemVars = listOf("z_1", "z_2"), allowComplex = true),
+            ode,
+            system.copy(systemVars = listOf("z_1", "z_2"), allowComplex = true),
         )) {
             val response = NativeSolverClient.solve(request)
             assertTrue(response.verify.passed, "${request.protocolInput}: ${response.error}")
@@ -33,7 +38,7 @@ class TextbookStepsLintTest {
             """\frac{d}{dx}(\frac{x^2-2}{x^2+2})\Big|_{x=2}""" to "4/9",
             """\int_{-1}^{2} \lvert x - 1 \rvert \, dx""" to "5/2",
         )) {
-            val request = SolveRequest(ProtocolSerializer.serialize(TextToAstParser.parse(text)))
+            val request = pasted(text)
             val response = NativeSolverClient.solve(request)
             assertTrue(response.answer == expected && response.problem.isNotEmpty(), "$text $response")
             checkSteps(request)

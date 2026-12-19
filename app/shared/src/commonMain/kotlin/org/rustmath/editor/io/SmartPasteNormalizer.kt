@@ -73,8 +73,10 @@ internal object SmartPasteNormalizer {
         fun visit(current: RowNode, depth: Int): Boolean {
             remaining -= current.size
             if (remaining < 0 || depth > 64) return false
+            var postfix = 0
             return current.children.all { node ->
-                node.activeSlotIndices().all { visit(node.slotAt(it), depth + 1) }
+                postfix = if (node is MathNode.Token && node.kind == TokenKind.POSTFIX) postfix + 1 else 0
+                depth + postfix <= 64 && node.activeSlotIndices().all { visit(node.slotAt(it), depth + 1) }
             }
         }
         return visit(row, 0)

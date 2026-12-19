@@ -70,6 +70,44 @@ class SingleFlightLiveSolveTest {
     )
 
     @Test
+    fun ambiguousPastePreservesInputAndExplainsGrouping() = runTest {
+        val controller = controllerWith(::modeEcho)
+        controller.dispatch(EditorCommand.InsertDigit('7'))
+        val original = controller.editorState
+        for (text in listOf("1/2x", "6÷2(x+1)", "1/2 x", "2/3π", "|x+1", "x/2 3", "x/(a+b)c",
+            "sin(x,y)", "frac(1,2,3)", "log_2(x,y)", "sin(x", "1/(2x", "x)")) {
+            val before = controller.enterShakeTick
+            controller.dispatch(EditorCommand.PasteText(text))
+            assertEquals(original, controller.editorState, text)
+            assertEquals(before + 1, controller.enterShakeTick, text)
+            assertTrue(!controller.enterErrorStatus.isNullOrEmpty(), text)
+        }
+        for (text in listOf("1/(2x)", "1/sin(x)", "(1/2)*x", """\int dy/y = \int (x^2+e^x) dx""")) {
+            controller.dispatch(EditorCommand.PasteText(text))
+            assertNull(controller.enterErrorStatus, text)
+        }
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun previewAndFullSolveCarryStructuralSlots() = runTest {
+        val requests = mutableListOf<SolveRequest>()
+        val controller = controllerWith {
+            requests.add(it)
+            modeEcho(it)
+        }
+        controller.dispatch(EditorCommand.PasteText("""\frac{1}{x+1}"""))
+        advanceUntilIdle()
+        controller.openSteps()
+        advanceUntilIdle()
+        assertEquals(listOf(true, false), requests.map { it.previewOnly })
+        for (request in requests) {
+            val json = org.rustmath.model.FfiJson.codec.encodeToString(SolveRequest.serializer(), request)
+            assertTrue("\"editor_ast\":" in json && "\"name\":\"frac\"" in json, json)
+        }
+    }
+
+    @Test
     fun overlappingEditsCoalesceToSingleFlightLatestWinsAndDropStaleResult() = runTest {
         val started = mutableListOf<String>()
         val gates = mutableMapOf<String, CompletableDeferred<Pair<ParseResponse, SolveResponse?>>>()

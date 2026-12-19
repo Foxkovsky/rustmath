@@ -38,8 +38,7 @@
     "proto": "{6/2 3}",
     "expected_kind": "DIVIDE",
     "expected_answer": "1",
-    "roundtrip_exact": false,
-    "skip_roundtrip": true
+    "roundtrip_exact": false
   },
   {
     "id": "explicit_div_precedence_star_mul",
@@ -146,8 +145,7 @@
     "proto": "{2 2^3}",
     "expected_kind": "MULTIPLY_IMPLICIT",
     "expected_answer": "16",
-    "roundtrip_exact": false,
-    "skip_roundtrip": true
+    "roundtrip_exact": false
   },
   {
     "id": "constants_backslash",

@@ -62,6 +62,14 @@ internal object AstCallBuilders {
 
     fun canonicalFuncName(raw: String): String = RU_FUNC_ALIASES[raw] ?: raw
 
+    fun maxArgs(raw: String): Int = when (canonicalFuncName(raw)) {
+        "frac", "root", "log", "choose", "permutation", "function", "integral", "derivation_diff" -> 2
+        "mfrac", "lim", "lim_left", "lim_right", "nderivation_diff", "eval_expr", "evaluate_expr", "eval_at" -> 3
+        "sigma_def", "integral_def" -> 4
+        "system", "mat", "mat_row", in MULTI_ARG_FUNCS -> 4096
+        else -> 1
+    }
+
     fun build(rawName: String, args: List<RowNode>): List<MathNode> = when (val name = canonicalFuncName(rawName)) {
         "frac" -> listOf(
             MathNode.Fraction(

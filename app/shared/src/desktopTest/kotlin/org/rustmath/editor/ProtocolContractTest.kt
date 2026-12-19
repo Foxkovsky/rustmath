@@ -9,6 +9,8 @@ import org.rustmath.editor.engine.EditorCommand
 import org.rustmath.editor.headless.HeadlessEditorSession
 import org.rustmath.editor.io.ProtocolSerializer
 import org.rustmath.editor.io.TextToAstParser
+import org.rustmath.editor.model.InputValidation
+import org.rustmath.editor.model.RowNode
 import org.rustmath.model.LocaleDto
 import org.rustmath.model.SolveRequest
 import org.rustmath.model.SolverJson
@@ -58,6 +60,16 @@ class ProtocolContractTest {
 
             // 2. Display parser -> serializer round-trip preserves canonical wire form and semantics.
             val ast = TextToAstParser.parse(proto)
+            val reference = NativeSolverClient.solve(SolveRequest(proto, locale = LocaleDto.EN))
+            fun checkTree(row: RowNode) {
+                val input = ProtocolSerializer.validate(row) as? InputValidation.Ready
+                val actual = NativeSolverClient.solve(SolveRequest("", locale = LocaleDto.EN, editorAst = input?.ast))
+                if (actual.inputKind != expectedKind || actual.problemDisplay != reference.problemDisplay ||
+                    actual.domainSpans != reference.domainSpans || actual.answer != reference.answer ||
+                    actual.error?.code != reference.error?.code
+                ) failures.add("[$id] structured ${actual.inputKind} ${actual.problem}: ${actual.error} vs $proto")
+            }
+            checkTree(ast)
             val reserialized = ProtocolSerializer.serialize(ast)
             if (roundtripExact && reserialized != proto) {
                 failures.add("[$id] Round-trip drift: orig=$proto vs reserialized=$reserialized")
@@ -74,6 +86,7 @@ class ProtocolContractTest {
             if (script != null && !skipScript) {
                 val session = HeadlessEditorSession().apply { runScript(script) }
                 val emitted = session.toProtocol()
+                checkTree(session.state.root)
                 if (emitted != proto) {
                     failures.add("[$id] Script '$script' emitted $emitted, expected $proto")
                 }

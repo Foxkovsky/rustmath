@@ -48,7 +48,8 @@ object NativeSolverClient : SolverClient {
     }
 
     override fun solve(request: SolveRequest): SolveResponse {
-        val encoded = FfiJson.codec.encodeToString(SolveRequest.serializer(), request)
+        val input = if (request.editorAst == null) request else request.copy(protocolInput = "")
+        val encoded = FfiJson.codec.encodeToString(SolveRequest.serializer(), input)
         val raw = runCatching { SolverBridge.solveJson(encoded) }
             .getOrElse { err ->
                 return SolveResponse(
