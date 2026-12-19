@@ -221,6 +221,8 @@ The [bilingual audit plan](docs/ROADMAP-v4.md) defines the scenario banks, scori
 
 ### `v4.1.0` — Certificate Contract & Trust Boundary
 
+Design and legacy route inventory: [certificate contract](docs/CERTIFICATES.md).
+
 - Specify versioned claims, domains, assumptions, witnesses, and completeness obligations. Separate witness generation from checking. A valid substitution alone cannot certify a complete solution set.
 - Inventory existing proof routes and freeze positive and negative conformance cases. Reject unknown versions, malformed evidence, and missing obligations.
 

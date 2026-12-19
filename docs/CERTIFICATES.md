@@ -1,0 +1,81 @@
+# Certificate contract v1 (design)
+
+The existing `Solution` verifier checks solver traces. This contract defines a
+separate replay boundary. A successful legacy `Report` is not a v1 certificate.
+
+## Trust boundary
+
+The caller supplies the expected claim independently of the certificate.
+The producer may search, simplify, call external tools or fail. The checker
+receives only the claim and bounded evidence. It must not call the solver,
+use cached verdicts, infer missing assumptions, or accept a rendered answer
+or a producer-supplied confidence flag as evidence.
+
+The envelope contains exactly `version`, `claim`, `witness`. Version is the
+integer `1`. The claim contains the original structured problem, ordered
+targets, base set, domain restrictions, assumptions, conclusion and requested
+completeness. All fields are required, including empty lists. Structural
+equality with the caller's claim is checked before mathematical replay.
+The checker derives obligations from the claim, never from a list chosen by
+the producer. Witnesses are tagged by route and contain only route-specific
+data. Unknown versions, tags or fields, duplicate keys, unbound variables,
+invalid indices and noncanonical rationals are rejected. Budget exhaustion
+means no verdict, never acceptance.
+
+For the first identity route the base set is the rationals, there is one
+variable, and assumptions and restrictions are empty. Input operators are
+addition, multiplication and nonnegative integer powers. Constants are
+reduced numerator/positive denominator pairs, with zero represented by `0/1`.
+The witness is a common coefficient vector in ascending degree order, with
+no trailing zeros (empty for zero). Replay computes both vectors independently
+from the two expressions and compares each to the witness. A sample of equal
+evaluations cannot discharge this obligation.
+
+## Completeness
+
+For an equation with admissible domain D, predicate P and answer S:
+
+- Sound-only: every element of S belongs to D and satisfies P.
+- Complete: sound-only **and** every element of D satisfying P belongs to S.
+  An empty answer still requires exclusion of all admissible solutions.
+- A case split also requires a covering partition under the original
+  assumptions. Check all feasible branches, including zero coefficients
+  and exceptional parameter values. Dividing by a factor requires proving it
+  nonzero on that branch or separately discharging the zero branch.
+- An implication-only rewrite needs an explicit check against the original
+  predicate. Substitution can remove extraneous candidates but does not show
+  that every solution was generated. Never upgrade sound-only to complete.
+
+## Legacy route inventory
+
+Source of truth: [`Obligation`](../crates/math-core/src/ast/obligation.rs).
+Step evidence and nested detail are checked by
+[`verify_step_full`](../crates/math-core/src/verify/obligations.rs);
+[`verify`](../crates/math-core/src/verify/solution.rs) checks the chain,
+targets, conclusion, alternatives, branch reports and confidence.
+
+| Family | Current obligations |
+|---|---|
+| Identities and equations | `ExprIdentity`, `EqAddSub`, `EqScale`, `Substitution`, `RootIsolation`, `NoSolutionProof`, `IdentityProof` |
+| Domains and order | `InequalityPreserved`, `ImplicationStep`, `ApplyInjective`, `DomainFilter`, `IntervalSignProof`, `ParametricCaseSplit` |
+| Systems | `SystemEquivStep`, `SystemSubstitution`, `NonlinearSystemProof` |
+| Trigonometry | `TrigIdentity`, `TrigEquationProof`, `TrigInequalityProof` |
+| Calculus | `DerivativeCheck`, `DerivStep`, `ImplicitDerivCheck`, `GradientCheck`, `TaylorCheck`, `LimitCheck`, `LimitStep`, `IntegralStep`, `AntiderivativeCheck`, `AntiderivativeBackSubst`, `DefiniteIntegralCheck`, `FtcEvalBar`, `AreaCheck` |
+| Differential equations | `OdeCheck`, `OdeStep`, `OdeSystemCheck`, `LaplaceCheck` |
+| Linear algebra | `MatrixCheck`, `MatrixStep`, `MatrixDecompCheck` |
+| Other exact and analytic routes | `ComplexIdentity`, `CombinatoricsCheck`, `NumberTheoryCheck`, `SumStep`, `SeriesCheck`, `ConicCheck`, `FunctionAnalysisCheck` |
+
+## Conformance cases
+
+| Claim and evidence | Required outcome |
+|---|---|
+| `(x+1)² = x²+2x+1`, coefficients `[1,2,1]` | Accept |
+| `x−x = 0`, coefficients `[]` | Accept |
+| Same identity, `[0]` | Reject noncanonical evidence |
+| `(x+1)² = x²+2x+2`, coefficients `[1,2,1]` | Reject altered conclusion |
+| Correct identity, coefficient `2/2` | Reject noncanonical rational |
+| Correct proof for a different variable or stronger assumptions | Reject claim mismatch |
+| `x²=1`, answer `{1}`, substitution only | Reject complete claim |
+| `x/x=1`, answer all reals | Reject lost exclusion at zero |
+| `ax=0`, only the branch `a≠0` | Reject missing branch |
+| Missing witness, duplicate key or version `2` | Reject before replay |
