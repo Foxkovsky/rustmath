@@ -157,6 +157,16 @@ pub(super) fn homogeneous(coeffs: &Coeffs, var: &SymbolId) -> Result<Expr, Unsup
     canon(&Expr::add(vec![first, second]))
 }
 
+fn harmonic(expr: &Expr, var: &SymbolId) -> Result<Option<(Rat, bool)>, Unsupported> {
+    let Expr::Func(kind @ (FuncKind::Sin | FuncKind::Cos), args) = expr else {
+        return Ok(None);
+    };
+    let [angle] = args.as_slice() else {
+        return Ok(None);
+    };
+    Ok(linear_slope(angle, var)?.map(|s| (s, *kind == FuncKind::Cos)))
+}
+
 pub(super) fn decompose(forcing: &Expr, var: &SymbolId) -> Result<Option<Components>, Unsupported> {
     let mut components = Components {
         polynomial: UniPoly::zero(),
@@ -176,27 +186,33 @@ pub(super) fn decompose(forcing: &Expr, var: &SymbolId) -> Result<Option<Compone
             return Ok(None);
         };
         match core {
+            Expr::Pow(base, exponent) if *exponent == Expr::int(2) => {
+                let Some((slope, cosine)) = harmonic(&base, var)? else {
+                    return Ok(None);
+                };
+                let half = ode_ivp::div(&coefficient, &Rat::from_i64(2))?;
+                components.polynomial = components
+                    .polynomial
+                    .checked_add(&UniPoly::constant(half.clone()))?;
+                push_trigonometric(
+                    &mut components.trigonometric,
+                    ode_ivp::add(&slope, &slope)?,
+                    if cosine { half } else { half.neg_val() },
+                    true,
+                )?;
+            }
             Expr::Pow(base, exponent) if base.as_ref() == &Expr::constant(MathConst::E) => {
                 let Some(slope) = linear_slope(&exponent, var)? else {
                     return Ok(None);
                 };
                 push_exponential(&mut components.exponential, slope, coefficient)?;
             }
-            Expr::Func(kind @ (FuncKind::Sin | FuncKind::Cos), args) => {
-                let [argument] = args.as_slice() else {
+            _ => {
+                let Some((slope, cosine)) = harmonic(&core, var)? else {
                     return Ok(None);
                 };
-                let Some(slope) = linear_slope(argument, var)? else {
-                    return Ok(None);
-                };
-                push_trigonometric(
-                    &mut components.trigonometric,
-                    slope,
-                    coefficient,
-                    kind == FuncKind::Cos,
-                )?;
+                push_trigonometric(&mut components.trigonometric, slope, coefficient, cosine)?;
             }
-            _ => return Ok(None),
         }
     }
     Ok(Some(components))
@@ -223,7 +239,7 @@ fn constant_and_core(expr: &Expr, var: &SymbolId) -> Option<(Rat, Expr)> {
     }
 }
 
-fn linear_slope(expr: &Expr, var: &SymbolId) -> Result<Option<Rat>, Unsupported> {
+pub(super) fn linear_slope(expr: &Expr, var: &SymbolId) -> Result<Option<Rat>, Unsupported> {
     let Some(poly) = UniPoly::from_expr(expr, var)? else {
         return Ok(None);
     };

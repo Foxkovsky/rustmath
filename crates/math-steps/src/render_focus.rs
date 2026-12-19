@@ -15,6 +15,23 @@ pub(crate) fn refine(cards: &mut [StepCard], steps: &[Step], locale: Locale) {
             card.text = localized(locale, en, ru);
             card.title_spans = vec![TextSpan::text(&card.text)];
         }
+        if let Obligation::OdeStep {
+            kind: OdeStepKind::Superposition { y_h, y_p },
+            ..
+        } = &step.obligation
+        {
+            let homogeneous = localized(locale, "Homogeneous solution: ", "Однородное решение: ");
+            let particular = localized(locale, ". Particular solution: ", ". Частное решение: ");
+            let sum = localized(locale, ". Add the two solutions", ". Сложим оба решения");
+            card.text = format!("{homogeneous}{y_h}{particular}{y_p}{sum}");
+            card.title_spans = vec![
+                TextSpan::text(&homogeneous),
+                TextSpan::math(expr_to_display(y_h)),
+                TextSpan::text(&particular),
+                TextSpan::math(expr_to_display(y_p)),
+                TextSpan::text(&sum),
+            ];
+        }
         if card.kind == StepKind::Conclusion {
             focus_conclusion(card, step, locale);
         }

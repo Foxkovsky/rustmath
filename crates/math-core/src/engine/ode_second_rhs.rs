@@ -17,7 +17,7 @@ pub(super) struct Components {
 
 pub(super) fn particular(coeffs: &Coeffs, var: &SymbolId) -> Result<Option<Expr>, Unsupported> {
     let Some(components) = decompose(&coeffs.forcing, var)? else {
-        return Ok(None);
+        return resonant::particular(coeffs, var);
     };
     let mut terms = Vec::new();
     let polynomial = polynomial_particular(coeffs, &components.polynomial, var)?;
@@ -30,6 +30,9 @@ pub(super) fn particular(coeffs: &Coeffs, var: &SymbolId) -> Result<Option<Expr>
     }
     Ok(Some(canon(&Expr::add(terms))?))
 }
+
+#[path = "ode_resonant.rs"]
+mod resonant;
 
 fn polynomial_particular(
     coeffs: &Coeffs,

@@ -49,4 +49,10 @@ class VerifiedWalkthroughTest {
     fun nestedSquareFactors() {
         checkWalkthrough("{5 root({3},{6 root2({32})})-3 root({3},{9 root2({162})})-11 root({6},{18+2 root({3},{75 root2({50})})})}")
     }
+
+    @Test
+    fun resonantForcing() {
+        checkWalkthrough("{derivation2_prime({y})+4y=(cos({x}))^2}")
+        checkWalkthrough("""{derivation2_prime({y})-4*derivation_prime({y})+13y=\e^(2x) (x^2 cos({3x})-x sin({3x}))}""")
+    }
 }

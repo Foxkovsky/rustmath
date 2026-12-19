@@ -4,6 +4,33 @@ use math_core::ast::{AnalysisMode, Answer, Confidence, Expr, Opts};
 use math_core::{parse_protocol, solve, to_expr_for_solve, verify};
 
 #[test]
+fn resonant_forcing_requires_a_particular_solution() {
+    use math_core::ast::{Expr, Obligation, OdeStepKind};
+    for text in [
+        "{derivation2_prime({y})+4y=(cos({x}))^2}",
+        "{derivation2_prime({y})+4y=(sin({x}))^2}",
+        r"{derivation2_prime({y})-4*derivation_prime({y})+13y=\e^(2x) (x^2 cos({3x})-x sin({3x}))}",
+    ] {
+        let input = to_expr_for_solve(&parse_protocol(text).unwrap()).unwrap();
+        let mut s = solve(&input, &Opts::new()).unwrap();
+        assert!(verify(&s).passed());
+        let yp = s
+            .steps
+            .iter_mut()
+            .find_map(|step| match &mut step.obligation {
+                Obligation::OdeStep {
+                    kind: OdeStepKind::Superposition { y_p, .. },
+                    ..
+                } => Some(y_p),
+                _ => None,
+            })
+            .expect(text);
+        *yp = Expr::int(0);
+        assert!(!verify(&s).passed());
+    }
+}
+
+#[test]
 fn absolute_quadratic_needs_both_signs() {
     let input = to_expr_for_solve(&parse_protocol("{x^2+2 abs({x})-1=0}").unwrap()).unwrap();
     let mut s = solve(&input, &Opts::new()).unwrap();
