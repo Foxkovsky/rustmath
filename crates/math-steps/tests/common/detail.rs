@@ -197,7 +197,7 @@ fn proof_block(out: &mut String, label: &str, proof: &SubProofCard, indent: &str
 
 pub(super) fn conditional(out: &mut String, branch: &ConditionalBranchCard) {
     out.push_str(&format!(
-        "\nbranch: if {}\nanswer: {}\n",
+        "\nbranch: {}\nanswer: {}\n",
         spans(&branch.condition_spans),
         spans(&branch.answer_spans)
     ));

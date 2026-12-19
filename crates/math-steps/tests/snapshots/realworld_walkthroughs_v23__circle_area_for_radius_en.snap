@@ -4,36 +4,37 @@ expression: rendered
 ---
 problem: A = pi*r^2
 method: Solve the equation with a parameter
-answer: if pi*A = 0: 0 (multiplicity 2); if pi*A < 0: No real solution; if pi*A > 0: -sqrt(pi*A)/pi, sqrt(pi*A)/pi
+answer: if A = 0: 0 (multiplicity 2); if A < 0: No real solution; if A > 0: -sqrt(A/pi), sqrt(A/pi)
 domain: ℝ
 status: Symbolically proved
-step 0 [Transform]: Write the equation in standard form | A = pi*r^2 -> -pi*r^2 + A = 0
-  text: Write the equation in standard form
-step 1 [Conclusion]: Solve for the chosen variable, checking the parameter restrictions | -pi*r^2 + A = 0 -> A = pi*r^2
-  text: Solve for the chosen variable, checking the parameter restrictions
-  summary: if Eq(pi*A,0): 0 (multiplicity 2); if Lt(pi*A,0): ∅; if Gt(pi*A,0): Neg(sqrt(pi*A)/pi), sqrt(pi*A)/pi
+step 0 [Transform]: Divide by the leading coefficient | A = pi*r^2 -> A/pi = r^2
+  text: Divide by the leading coefficient
+  guard: Gt(pi,0)
+step 1 [Conclusion]: Take the square root of both sides and isolate the roots | A/pi = r^2 -> A/pi = r^2
+  text: Take the square root of both sides and isolate the roots
+  summary: if Eq(A,0): 0 (multiplicity 2); if Lt(A,0): ∅; if Gt(A,0): Neg(sqrt(A/pi)), sqrt(A/pi)
   case split:
-    group: if Eq(pi*A,0)
+    group: if Eq(A,0)
       conditional branch 0
-    group: if Lt(pi*A,0)
+    group: if Lt(A,0)
       conditional branch 1
-    group: if Gt(pi*A,0)
+    group: if Gt(A,0)
       conditional branch 2
 
-branch: if if Eq(pi*A,0)
+branch: if Eq(A,0)
 answer: 0 (multiplicity 2)
-step 0 [Conclusion]: Split the parametric equation into cases | A = pi*r^2 -> A = pi*r^2
-  text: Split the parametric equation into cases
+step 0 [Conclusion]: A square equals zero only when its base is zero | 0 = pi*r^2 -> 0 = pi*r^2
+  text: A square equals zero only when its base is zero
   summary: 0 (multiplicity 2)
 
-branch: if if Lt(pi*A,0)
+branch: if Lt(A,0)
 answer: ∅
-step 0 [Conclusion]: Split the parametric equation into cases | A = pi*r^2 -> A = pi*r^2
-  text: Split the parametric equation into cases
+step 0 [Conclusion]: The completed square is negative, so there are no real roots | A = pi*r^2 -> A = pi*r^2
+  text: The completed square is negative, so there are no real roots
   summary: ∅
 
-branch: if if Gt(pi*A,0)
-answer: Neg(sqrt(pi*A)/pi), sqrt(pi*A)/pi
-step 0 [Conclusion]: Split the parametric equation into cases | A = pi*r^2 -> A = pi*r^2
-  text: Split the parametric equation into cases
-  summary: Neg(sqrt(pi*A)/pi), sqrt(pi*A)/pi
+branch: if Gt(A,0)
+answer: Neg(sqrt(A/pi)), sqrt(A/pi)
+step 0 [Conclusion]: Take the square root of both sides and isolate the roots | A = pi*r^2 -> A = pi*r^2
+  text: Take the square root of both sides and isolate the roots
+  summary: Neg(sqrt(A/pi)), sqrt(A/pi)

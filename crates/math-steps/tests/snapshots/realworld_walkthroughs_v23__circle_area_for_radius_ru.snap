@@ -4,36 +4,37 @@ expression: rendered
 ---
 problem: A = pi*r^2
 method: Решим уравнение с параметром
-answer: если pi*A = 0: 0 (кратность 2); если pi*A < 0: Действительных корней нет; если pi*A > 0: -sqrt(pi*A)/pi, sqrt(pi*A)/pi
+answer: если A = 0: 0 (кратность 2); если A < 0: Действительных корней нет; если A > 0: -sqrt(A/pi), sqrt(A/pi)
 domain: ℝ
 status: Символически доказано
-step 0 [Transform]: Запишем уравнение в стандартном виде | A = pi*r^2 -> -pi*r^2 + A = 0
-  text: Запишем уравнение в стандартном виде
-step 1 [Conclusion]: Выразим выбранную переменную с учётом ограничений на параметры | -pi*r^2 + A = 0 -> A = pi*r^2
-  text: Выразим выбранную переменную с учётом ограничений на параметры
-  summary: если Eq(pi*A,0): 0 (кратность 2); если Lt(pi*A,0): ∅; если Gt(pi*A,0): Neg(sqrt(pi*A)/pi), sqrt(pi*A)/pi
+step 0 [Transform]: Разделим на старший коэффициент | A = pi*r^2 -> A/pi = r^2
+  text: Разделим на старший коэффициент
+  guard: Gt(pi,0)
+step 1 [Conclusion]: Извлечём квадратный корень из обеих частей и найдём корни | A/pi = r^2 -> A/pi = r^2
+  text: Извлечём квадратный корень из обеих частей и найдём корни
+  summary: если Eq(A,0): 0 (кратность 2); если Lt(A,0): ∅; если Gt(A,0): Neg(sqrt(A/pi)), sqrt(A/pi)
   case split:
-    group: если Eq(pi*A,0)
+    group: если Eq(A,0)
       conditional branch 0
-    group: если Lt(pi*A,0)
+    group: если Lt(A,0)
       conditional branch 1
-    group: если Gt(pi*A,0)
+    group: если Gt(A,0)
       conditional branch 2
 
-branch: if если Eq(pi*A,0)
+branch: если Eq(A,0)
 answer: 0 (кратность 2)
-step 0 [Conclusion]: Разобьём уравнение с параметром на случаи | A = pi*r^2 -> A = pi*r^2
-  text: Разобьём уравнение с параметром на случаи
+step 0 [Conclusion]: Квадрат выражения равен нулю только тогда, когда само выражение равно нулю | 0 = pi*r^2 -> 0 = pi*r^2
+  text: Квадрат выражения равен нулю только тогда, когда само выражение равно нулю
   summary: 0 (кратность 2)
 
-branch: if если Lt(pi*A,0)
+branch: если Lt(A,0)
 answer: ∅
-step 0 [Conclusion]: Разобьём уравнение с параметром на случаи | A = pi*r^2 -> A = pi*r^2
-  text: Разобьём уравнение с параметром на случаи
+step 0 [Conclusion]: Полный квадрат отрицателен, поэтому действительных корней нет | A = pi*r^2 -> A = pi*r^2
+  text: Полный квадрат отрицателен, поэтому действительных корней нет
   summary: ∅
 
-branch: if если Gt(pi*A,0)
-answer: Neg(sqrt(pi*A)/pi), sqrt(pi*A)/pi
-step 0 [Conclusion]: Разобьём уравнение с параметром на случаи | A = pi*r^2 -> A = pi*r^2
-  text: Разобьём уравнение с параметром на случаи
-  summary: Neg(sqrt(pi*A)/pi), sqrt(pi*A)/pi
+branch: если Gt(A,0)
+answer: Neg(sqrt(A/pi)), sqrt(A/pi)
+step 0 [Conclusion]: Извлечём квадратный корень из обеих частей и найдём корни | A = pi*r^2 -> A = pi*r^2
+  text: Извлечём квадратный корень из обеих частей и найдём корни
+  summary: Neg(sqrt(A/pi)), sqrt(A/pi)

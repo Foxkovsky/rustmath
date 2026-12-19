@@ -29,26 +29,26 @@ step 1 [Conclusion]: Split the parametric equation into cases | a*x^2 - 2x + 1 =
       group: if Gt(a+Neg(1),0)
         conditional branch 3
 
-branch: if if Eq(a,0)
+branch: if Eq(a,0)
 answer: 1/2
 step 0 [Transform]: Split the parametric equation into cases | 0*x^2 - 2x + 1 = 0 -> x = 1/2
   text: Split the parametric equation into cases
 
-branch: if if Eq(a+Neg(1),0) and Neq(a,0)
+branch: if Eq(a+Neg(1),0) and Neq(a,0)
 answer: 2/2 (multiplicity 2)
 step 0 [Conclusion]: Split the parametric equation into cases | x^2 - 2x + 1 = 0 -> x^2 - 2x + 1 = 0
   text: Split the parametric equation into cases
   summary: 2/2 (multiplicity 2)
   calc: D = Neg(4*a)+(Neg(2))^2 = Neg(4*a)+4
 
-branch: if if Neq(a,0) and Lt(a+Neg(1),0)
+branch: if Neq(a,0) and Lt(a+Neg(1),0)
 answer: Neg(sqrt(Neg(4*a)+4))+2/2*a, sqrt(Neg(4*a)+4)+2/2*a
 step 0 [Conclusion]: Split the parametric equation into cases | a*x^2 - 2x + 1 = 0 -> a*x^2 - 2x + 1 = 0
   text: Split the parametric equation into cases
   summary: Neg(sqrt(Neg(4*a)+4))+2/2*a, sqrt(Neg(4*a)+4)+2/2*a
   calc: D = Neg(4*a)+(Neg(2))^2 = Neg(4*a)+4
 
-branch: if if Neq(a,0) and Gt(a+Neg(1),0)
+branch: if Neq(a,0) and Gt(a+Neg(1),0)
 answer: ∅
 step 0 [Conclusion]: Split the parametric equation into cases | a*x^2 - 2x + 1 = 0 -> a*x^2 - 2x + 1 = 0
   text: Split the parametric equation into cases

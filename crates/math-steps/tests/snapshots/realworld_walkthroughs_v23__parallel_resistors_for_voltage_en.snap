@@ -25,13 +25,13 @@ step 2 [Conclusion]: Solve for the chosen variable, checking the parameter restr
     group: if Neq(u+Neg(f),0)
       conditional branch 1
 
-branch: if if Eq(u+Neg(f),0)
+branch: if Eq(u+Neg(f),0)
 answer: ∅
 step 0 [Conclusion]: Split the parametric equation into cases | 1/f = 1/u + 1/v -> 1/f = 1/u + 1/v
   text: Split the parametric equation into cases
   summary: ∅
 
-branch: if if Neq(u+Neg(f),0)
+branch: if Neq(u+Neg(f),0)
 answer: f*u/u+Neg(f)
 step 0 [Transform]: Split the parametric equation into cases | 1/f = 1/u + 1/v -> v = f*u/(u - f)
   text: Split the parametric equation into cases

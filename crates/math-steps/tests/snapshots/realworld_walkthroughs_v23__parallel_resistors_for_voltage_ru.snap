@@ -25,13 +25,13 @@ step 2 [Conclusion]: Выразим выбранную переменную с �
     group: если Neq(u+Neg(f),0)
       conditional branch 1
 
-branch: if если Eq(u+Neg(f),0)
+branch: если Eq(u+Neg(f),0)
 answer: ∅
 step 0 [Conclusion]: Разобьём уравнение с параметром на случаи | 1/f = 1/u + 1/v -> 1/f = 1/u + 1/v
   text: Разобьём уравнение с параметром на случаи
   summary: ∅
 
-branch: if если Neq(u+Neg(f),0)
+branch: если Neq(u+Neg(f),0)
 answer: f*u/u+Neg(f)
 step 0 [Transform]: Разобьём уравнение с параметром на случаи | 1/f = 1/u + 1/v -> v = f*u/(u - f)
   text: Разобьём уравнение с параметром на случаи

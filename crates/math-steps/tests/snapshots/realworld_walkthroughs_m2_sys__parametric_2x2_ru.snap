@@ -16,13 +16,13 @@ step 0 [Conclusion]: Разобьём систему с параметром н�
     group: если Neq(a+Neg(1),0)
       conditional branch 1
 
-branch: if если Eq(a+Neg(1),0)
+branch: если Eq(a+Neg(1),0)
 answer: ∅
 step 0 [Conclusion]: Разобьём систему с параметром на случаи | system(x + y = 1, x + y = 2) -> system(x + y = 1, x + y = 2)
   text: Разобьём систему с параметром на случаи
   summary: ∅
 
-branch: if если Neq(a+Neg(1),0)
+branch: если Neq(a+Neg(1),0)
 answer: Eq(x,Neg(1/a+Neg(1))), Eq(y,2*a+Neg(1)/a+Neg(1))
 step 0 [Conclusion]: Разобьём систему с параметром на случаи | system(a*x + y = 1, x + y = 2) -> system(x = -1/(a - 1), y = (2a - 1)/(a - 1))
   text: Разобьём систему с параметром на случаи
