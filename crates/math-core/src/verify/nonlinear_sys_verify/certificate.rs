@@ -54,7 +54,7 @@ pub(super) fn check(ctx: &VerificationContext<'_>, step: &Step) -> Option<()> {
                     }
                 }
             }
-            super::check_tuple_lines(step, tuples)?;
+            super::check_tuple_lines(step, tuples, None)?;
             Some(())
         }
         _ => None,

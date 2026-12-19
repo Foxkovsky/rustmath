@@ -8,6 +8,7 @@
 
 mod certificate;
 mod projection;
+mod substitution;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -41,6 +42,9 @@ pub(crate) fn check(
             .map(|()| Confidence::Proved)
             .ok_or(VerifyFailure::NonlinearTupleMismatch);
     }
+    if ctx.target_vars.len() == 2 {
+        substitution::check(ctx, step).ok_or(VerifyFailure::NonlinearTupleMismatch)?;
+    }
     match ctx.answer {
         None => Ok(Confidence::Proved),
         Some(Answer::SolutionTuples {
@@ -56,7 +60,11 @@ pub(crate) fn check(
     }
 }
 
-fn check_tuple_lines(step: &Step, tuples: &[BTreeMap<SymbolId, Expr>]) -> Option<()> {
+fn check_tuple_lines(
+    step: &Step,
+    tuples: &[BTreeMap<SymbolId, Expr>],
+    pivot: Option<(&SymbolId, &Expr)>,
+) -> Option<()> {
     use crate::ast::{CalcKind, StepDetail};
     let Some(StepDetail::Calculations(lines)) = &step.detail else {
         return Some(());
@@ -67,11 +75,19 @@ fn check_tuple_lines(step: &Step, tuples: &[BTreeMap<SymbolId, Expr>]) -> Option
     for (i, (tuple, chunk)) in tuples.iter().zip(lines.as_chunks::<2>().0).enumerate() {
         for ((var, value), line) in tuple.iter().zip(chunk) {
             let name = Expr::Symbol(SymbolId::new(format!("{var}_{}", i + 1)));
+            let raw = pivot
+                .filter(|(v, _)| *v == var)
+                .map(|(_, formula)| substitute(formula, tuple));
+            let matches = match line.chain.as_slice() {
+                [last] => last == value && raw.as_ref().is_none_or(|v| v == last),
+                [first, last] => raw.as_ref() == Some(first) && last == value,
+                _ => false,
+            };
             if line.lhs.as_ref() != Some(&name)
                 || line.kind != CalcKind::ExprChain
                 || line.var.is_some()
                 || line.formula.is_some()
-                || line.chain.as_slice() != std::slice::from_ref(value)
+                || !matches
             {
                 return None;
             }
@@ -339,7 +355,7 @@ fn isolate(expr: &Expr, vars: &[SymbolId]) -> Option<(SymbolId, Expr)> {
             .cloned()
             .unwrap_or_else(MultiPoly::zero);
         let scale = Rat::one().checked_div(coefficient).ok()?.neg_val();
-        let value = Expr::mul(vec![Expr::Rat(scale), constant.to_expr()]);
+        let value = constant.checked_scale(&scale).ok()?.to_expr();
         if !value.free_symbols().contains(var) {
             return Some((var.clone(), value));
         }

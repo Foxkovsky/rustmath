@@ -15,6 +15,7 @@ use crate::poly::rational::extract_rational;
 use crate::poly::unipoly::UniPoly;
 
 use super::alg_eq::{self, real_roots};
+use super::m2_sys_nonlinear_steps::Substitution;
 use super::poly_extract::{num_error, rat_expr};
 
 /// Supported reduction family, selecting the didactic rule id.
@@ -45,6 +46,7 @@ impl Family {
 /// One complete algebraic reduction of a nonlinear system.
 #[derive(Clone, Debug)]
 pub(crate) struct Reduction {
+    pub(super) substitution: Option<Substitution>,
     /// Reduced univariate equation in `var`.
     pub(crate) reduced: Expr,
     /// Variable of the reduced equation.
@@ -116,32 +118,33 @@ fn reduce_2x2(vars: &[SymbolId], residuals: &[Expr]) -> Result<Option<Reduction>
     if let Some(reduction) = symmetric_2x2(vars, residuals)? {
         return Ok(Some(reduction));
     }
-    for (index, residual) in residuals.iter().enumerate() {
-        if let Some((pivot, value)) = isolate(residual, vars) {
+    let order = if linear_in(&residuals[0], vars) != Some(true)
+        && linear_in(&residuals[1], vars) == Some(true)
+    {
+        [1, 0]
+    } else {
+        [0, 1]
+    };
+    for index in order {
+        if let Some((pivot, value)) = isolate(&residuals[index], vars) {
             let other = &residuals[1 - index];
-            return substitute_reduction(vars, other, &pivot, &value, Family::Substitution);
+            let mut reduced =
+                substitute_reduction(vars, other, &pivot, &value, Family::Substitution)?;
+            if let Some(solution) = &mut reduced {
+                solution.substitution = Some(Substitution {
+                    pivot,
+                    value,
+                    target: 1 - index,
+                });
+            }
+            return Ok(reduced);
         }
     }
-    for first in 0..2 {
-        for second in (first + 1)..2 {
-            let difference = Expr::add(vec![
-                residuals[first].clone(),
-                Expr::mul(vec![Expr::int(-1), residuals[second].clone()]),
-            ]);
-            if linear_in(difference.clone(), vars) != Some(true) {
-                continue;
-            }
-            let Some((pivot, value)) = isolate(&difference, vars) else {
-                continue;
-            };
-            return substitute_reduction(
-                vars,
-                &residuals[first],
-                &pivot,
-                &value,
-                Family::Elimination,
-            );
-        }
+    let difference = Expr::add(vec![residuals[0].clone(), neg(&residuals[1])]);
+    if linear_in(&difference, vars) == Some(true)
+        && let Some((pivot, value)) = isolate(&difference, vars)
+    {
+        return substitute_reduction(vars, &residuals[0], &pivot, &value, Family::Elimination);
     }
     Ok(None)
 }
@@ -166,9 +169,16 @@ fn substitute_reduction(
         return Ok(None);
     }
     let solved = solve_univariate(&substituted, var, family)?;
-    if solved.roots.is_empty() {
-        return Ok(Some(solved));
-    }
+    recover_pairs(vars, solved, pivot, value)
+}
+
+fn recover_pairs(
+    vars: &[SymbolId],
+    solved: Reduction,
+    pivot: &SymbolId,
+    value: &Expr,
+) -> Result<Option<Reduction>, Unsupported> {
+    let var = &solved.var;
     let mut tuples = Vec::new();
     for root in &solved.roots {
         let bound = super::alg_eq::value_at(value, var, root)?
@@ -202,7 +212,7 @@ pub(crate) fn solve_univariate(
         return Err(Unsupported::OutOfScope("nonlinear_systems: M4"));
     }
     let degree = u8::try_from(poly.degree().unwrap_or(0)).unwrap_or(u8::MAX);
-    let reduced = Expr::rel(RelOp::Eq, poly.to_expr(var), Expr::int(0));
+    let mut reduced = Expr::rel(RelOp::Eq, poly.to_expr(var), Expr::int(0));
     let mut guard_exprs = form.guards.clone();
     if form.denom != UniPoly::one() {
         guard_exprs.push(form.denom.to_expr(var));
@@ -215,11 +225,15 @@ pub(crate) fn solve_univariate(
     for (root, _) in extraction.roots {
         if alg_eq::guards_hold(&guard_exprs, var, &root)? {
             roots.push(root);
+        } else {
+            // The cleared polynomial alone would certify a forbidden root.
+            reduced = Expr::rel(RelOp::Eq, expr.clone(), Expr::int(0));
         }
     }
     let guards = guard_exprs.into_iter().map(Constraint::non_zero).collect();
     let no_solution = roots.is_empty() && family != Family::Symmetric;
     Ok(Reduction {
+        substitution: None,
         reduced,
         var: var.clone(),
         tuples: Vec::new(),
@@ -237,6 +251,7 @@ pub(crate) fn solve_univariate(
 /// Isolates one unknown from an equation that is linear in it.
 fn isolate(residual: &Expr, vars: &[SymbolId]) -> Option<(SymbolId, Expr)> {
     let poly = MultiPoly::from_expr(residual).ok().flatten()?;
+    let mut fallback = None;
     for var in vars {
         let coefficients = poly.coeffs_in(var);
         if coefficients.keys().any(|power| *power > 1) {
@@ -245,29 +260,29 @@ fn isolate(residual: &Expr, vars: &[SymbolId]) -> Option<(SymbolId, Expr)> {
         let Some(linear) = coefficients.get(&1) else {
             continue;
         };
-        if linear.is_zero() || !linear.to_expr().free_symbols().is_empty() {
+        let Some(coefficient) = linear.as_constant() else {
+            continue;
+        };
+        if coefficient.is_zero() {
             continue;
         }
         let constant = coefficients
             .get(&0)
             .cloned()
             .unwrap_or_else(MultiPoly::zero);
-        let value = Expr::mul(vec![
-            Expr::int(-1),
-            constant.to_expr(),
-            Expr::pow(linear.to_expr(), Expr::int(-1)),
-        ]);
-        if value.free_symbols().contains(var) {
-            continue;
+        let scale = coefficient.checked_recip().ok()?.neg_val();
+        let value = constant.checked_scale(&scale).ok()?.to_expr();
+        if coefficient.is_one() || coefficient.neg_val().is_one() {
+            return Some((var.clone(), value));
         }
-        return Some((var.clone(), value));
+        fallback.get_or_insert((var.clone(), value));
     }
-    None
+    fallback
 }
 
 /// True, false, or unknown for "linear in every listed unknown".
-pub(crate) fn linear_in(residual: Expr, vars: &[SymbolId]) -> Option<bool> {
-    let poly = MultiPoly::from_expr(&residual).ok().flatten()?;
+pub(crate) fn linear_in(residual: &Expr, vars: &[SymbolId]) -> Option<bool> {
+    let poly = MultiPoly::from_expr(residual).ok().flatten()?;
     Some(poly.terms().keys().all(|monomial| {
         monomial
             .iter()
@@ -285,29 +300,28 @@ fn symmetric_2x2(vars: &[SymbolId], residuals: &[Expr]) -> Result<Option<Reducti
     let (Some(first), Some(second)) = (first, second) else {
         return Ok(None);
     };
-    let (sum, product) = match (first, second) {
-        (Shape::Sum(s), Shape::Product(p)) | (Shape::Product(p), Shape::Sum(s)) => (s, p),
+    let (sum, product, target) = match (first, second) {
+        (Shape::Sum(s), Shape::Product(p)) => (s, p, 1),
+        (Shape::Product(p), Shape::Sum(s)) => (s, p, 0),
         (Shape::Circle(a), Shape::Product(p)) | (Shape::Product(p), Shape::Circle(a)) => {
             return circle_product(vars, &a, &p);
         }
         _ => return Ok(None),
     };
     let poly = vieta_poly(&sum, &product)?;
-    let mut solved = solve_univariate(&poly.to_expr(&vars[0]), &vars[0], Family::Symmetric)?;
-    let mut tuples = Vec::new();
-    for root in &solved.roots {
-        let partner = match super::alg_eq::value_at(&sum_expr(&sum, &vars[0]), &vars[0], root)? {
-            Some(value) => value,
-            None => simpl(&Expr::add(vec![rat_expr(&sum), neg(root)]))
-                .ok_or(Unsupported::OutOfScope("nonlinear_systems: M4"))?,
-        };
-        let mut tuple = BTreeMap::new();
-        tuple.insert(vars[0].clone(), root.clone());
-        tuple.insert(vars[1].clone(), partner);
-        push_tuple(&mut tuples, vars, tuple);
+    let solved = solve_univariate(&poly.to_expr(&vars[0]), &vars[0], Family::Symmetric)?;
+    let Some((pivot, value)) = isolate(&residuals[1 - target], &vars[1..]) else {
+        return Ok(None);
+    };
+    let mut reduced = recover_pairs(vars, solved, &pivot, &value)?;
+    if let Some(solution) = &mut reduced {
+        solution.substitution = Some(Substitution {
+            pivot,
+            value,
+            target,
+        });
     }
-    solved.tuples = tuples;
-    Ok(Some(solved))
+    Ok(reduced)
 }
 
 #[derive(Clone)]
@@ -404,6 +418,7 @@ fn circle_product(
         }
     }
     Ok(Some(Reduction {
+        substitution: None,
         reduced,
         var: vars[0].clone(),
         roots,
@@ -416,10 +431,6 @@ fn circle_product(
 
 fn vieta_poly(sum: &Rat, product: &Rat) -> Result<UniPoly, Unsupported> {
     UniPoly::from_coeffs(vec![product.clone(), sum.neg_val(), Rat::one()])
-}
-
-fn sum_expr(sum: &Rat, var: &SymbolId) -> Expr {
-    Expr::add(vec![rat_expr(sum), neg(&Expr::Symbol(var.clone()))])
 }
 
 fn neg(expr: &Expr) -> Expr {

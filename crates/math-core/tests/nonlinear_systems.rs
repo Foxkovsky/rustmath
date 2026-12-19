@@ -4,7 +4,8 @@
 use std::collections::BTreeMap;
 
 use math_core::ast::{
-    Answer, Completeness, Confidence, Expr, MethodId, Opts, Solution, SymbolId, VerifyFailure,
+    Answer, Completeness, Confidence, Expr, MethodId, Opts, Solution, StepDetail, SymbolId,
+    VerifyFailure,
 };
 use math_core::{parse_protocol, solve, to_expr, verify};
 
@@ -59,16 +60,97 @@ fn circle_and_line_has_two_ordered_tuples() {
     assert_pairs(&solution, &[(3, 4), (4, 3)]);
 }
 
+const CIRCLE: &str = "{system({=({x^2+y^2},{25})},{=({x-y},{1})})}";
+
+#[test]
+fn substitution_binds_the_pivot_and_the_unexpanded_second_equation() {
+    let solution = solve_ok(CIRCLE);
+    for index in 0..2 {
+        let mut forged = solution.clone();
+        let Some(StepDetail::Calculations(lines)) = &mut forged.steps[0].detail else {
+            panic!("missing substitution")
+        };
+        assert_eq!(lines.len(), 2);
+        lines[index].chain = vec![expression("{y=9}")];
+        assert!(!verify(&forged).passed(), "accepted unrelated row {index}");
+    }
+    let mut missing = solution;
+    missing.steps[0].detail = None;
+    assert!(!verify(&missing).passed());
+}
+
+#[test]
+fn valid_but_incomplete_pairs_and_foreign_reduced_proofs_are_rejected() {
+    let mut missing = solve_ok(CIRCLE);
+    let Answer::SolutionTuples { tuples, .. } = &mut missing.answer else {
+        panic!("missing pairs")
+    };
+    tuples.pop();
+    let Some(StepDetail::Calculations(rows)) = &mut missing.steps[2].detail else {
+        panic!("back substitution")
+    };
+    rows.truncate(2);
+    assert!(
+        !verify(&missing).passed(),
+        "valid first pair is not the entire solution"
+    );
+    let mut foreign = solve_ok(CIRCLE);
+    let other = solve_ok("{system({=({x^2+y^2},{25})},{=({x+y},{7})})}");
+    foreign.steps[1].detail.clone_from(&other.steps[1].detail);
+    assert!(
+        !verify(&foreign).passed(),
+        "accepted roots of a different polynomial"
+    );
+}
+
+#[test]
+fn back_substitution_rejects_an_unrelated_calculation_with_the_same_value() {
+    let mut solution = solve_ok(CIRCLE);
+    let Some(StepDetail::Calculations(rows)) = &mut solution.steps[2].detail else {
+        panic!("missing back substitution")
+    };
+    assert_eq!(rows[0].chain.last(), Some(&Expr::int(-3)));
+    rows[0].chain = vec![expression("{5-8}"), Expr::int(-3)];
+    assert!(!verify(&solution).passed());
+}
+
 #[test]
 fn parabola_and_line_substitutes_the_linear_member() {
     let solution = solve_ok("{system({=({y},{x^2-1})},{=({y},{2x+2})})}");
     assert_pairs(&solution, &[(-1, 0), (3, 8)]);
+    let Some(StepDetail::Calculations(rows)) = &solution.steps[0].detail else {
+        panic!("missing substitution");
+    };
+    assert_eq!(rows[0].chain, vec![expression("{2+2x}")]);
+}
+
+#[test]
+fn renaming_a_reduction_cannot_skip_verification_of_the_substitution() {
+    let mut solution = solve_ok(CIRCLE);
+    solution.steps[0].rule = math_core::RuleId::new("sys_nonlinear_symmetric");
+    solution.steps[0].detail = None;
+    assert!(!verify(&solution).passed());
+}
+
+#[test]
+fn cancelled_factors_still_exclude_candidates_from_a_substituted_equation() {
+    let solution = solve_ok("{system({x=y},{frac({(x-1)^2*(x-2)},{x-1})=0})}");
+    assert_pairs(&solution, &[(2, 2)]);
+    let mut forged = solution;
+    forged.domain.constraints.clear();
+    assert!(!verify(&forged).passed());
 }
 
 #[test]
 fn symmetric_sum_product_uses_vieta_and_orders_both_pairs() {
-    let solution = solve_ok("{system({=({x+y},{5})},{=({x*y},{6})})}");
+    let mut solution = solve_ok("{system({=({x+y},{5})},{=({x*y},{6})})}");
     assert_pairs(&solution, &[(2, 3), (3, 2)]);
+    let Some(StepDetail::Calculations(rows)) = &mut solution.steps[2].detail else {
+        panic!("missing partner");
+    };
+    assert_eq!(rows[1].chain, vec![expression("{5-2}"), Expr::int(3)]);
+    rows[1].chain[0] = expression("{6-3}");
+    assert!(!verify(&solution).passed());
 }
 
 #[test]

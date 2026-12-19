@@ -449,7 +449,7 @@ fn nonlinear_system_back_substitution_lists_every_coordinate() {
     assert_eq!(labels, vec!["x_1", "y_1", "x_2", "y_2"]);
     let values: Vec<_> = lines
         .iter()
-        .map(|line| line.chain.first().unwrap().clone())
+        .map(|line| line.chain.last().unwrap().clone())
         .collect();
     assert_eq!(
         values,
@@ -458,6 +458,8 @@ fn nonlinear_system_back_substitution_lists_every_coordinate() {
     assert!(
         lines
             .iter()
-            .all(|line| matches!(line.kind, CalcKind::ExprChain) && line.chain.len() == 1)
+            .all(|line| matches!(line.kind, CalcKind::ExprChain))
     );
+    assert_eq!(lines[0].chain[0], expression("{7-4}"));
+    assert_eq!(lines[2].chain[0], expression("{7-3}"));
 }

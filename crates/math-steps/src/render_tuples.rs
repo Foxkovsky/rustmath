@@ -2,12 +2,32 @@
 
 use std::collections::BTreeMap;
 
-use math_core::display_ast::{DisplayOpts, expr_to_display_with_opts};
-use math_core::{Expr, RelOp, SymbolId};
+use math_core::display_ast::{
+    DisplayOpts, expr_to_display, expr_to_display_with_opts, sort_roots_for_display,
+};
+use math_core::{Answer, Expr, RelOp, SubProof, SymbolId};
 
 use crate::card::{Locale, TextSpan};
 use crate::render_answer_text::answer_expr_text;
 use crate::render_labels::Label;
+
+pub(super) fn reduced_roots(proof: &SubProof) -> Option<Vec<TextSpan>> {
+    let [var] = proof.target_vars.as_slice() else {
+        return None;
+    };
+    let Answer::RootSet { roots, .. } = &proof.answer else {
+        return None;
+    };
+    let mut spans = Vec::new();
+    for root in sort_roots_for_display(roots) {
+        if !spans.is_empty() {
+            spans.push(TextSpan::text(" ∨ "));
+        }
+        let eq = Expr::rel(RelOp::Eq, Expr::Symbol(var.clone()), root.expr);
+        spans.push(TextSpan::math(expr_to_display(&eq)));
+    }
+    Some(spans)
+}
 
 /// Renders linear-system assignments and free variables as plain text.
 pub(crate) fn render_system_text(

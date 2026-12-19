@@ -69,6 +69,22 @@ fn no_equality_root_does_not_mean_the_inequality_is_empty() {
 }
 
 #[test]
+fn circle_line_shows_substitution_roots_and_coordinate_calculations() {
+    for locale in LOCALES {
+        let result = render("{system({=({x^2+y^2},{25})},{=({x-y},{1})})}", locale);
+        let text = common::walkthrough(&result);
+        assert!(result.verified && text.contains("calc: x = y+1"), "{text}");
+        assert!(text.contains("Eq(y^2+(y+1)^2,25)"), "{text}");
+        assert_eq!(
+            spans(&result.steps[1].summary_spans),
+            "Eq(y,Neg(4)) ∨ Eq(y,3)"
+        );
+        assert!(text.contains("x_1 = 1+Neg(4) = Neg(3)"), "{text}");
+        assert!(text.contains("x_2 = 1+3 = 4"), "{text}");
+    }
+}
+
+#[test]
 fn checking_a_sum_of_absolute_values_explains_both_breakpoints() {
     for locale in LOCALES {
         let sum = render("{abs({x-1})+abs({x+2})=5}", locale);

@@ -12,10 +12,32 @@ use crate::ast::{
 };
 
 use super::kernels::{KernelStep, outcome};
-use super::m2_sys_nonlinear_forms::Reduction;
+use super::m2_sys_nonlinear_forms::{Reduction, substitute};
 
 pub(crate) const SOLVE_REDUCED: &str = "system_nonlinear_solve_reduced";
 pub(crate) const BACK_SUB: &str = "system_nonlinear_back_sub";
+
+#[derive(Clone, Debug)]
+pub(super) struct Substitution {
+    pub(super) pivot: SymbolId,
+    pub(super) value: Expr,
+    pub(super) target: usize,
+}
+
+impl Substitution {
+    pub(super) fn detail(&self, problem: &Expr) -> Option<StepDetail> {
+        let Expr::System(rows) = problem else {
+            return None;
+        };
+        let target = substitute(rows.get(self.target)?, &self.pivot, &self.value);
+        let mut isolated = super::eval_chain::equality_line(vec![self.value.clone()]);
+        isolated.lhs = Some(Expr::Symbol(self.pivot.clone()));
+        Some(StepDetail::Calculations(vec![
+            isolated,
+            super::eval_chain::equality_line(vec![target]),
+        ]))
+    }
+}
 
 /// Conclusion steps after the reduction: solve the reduced equation, then
 /// substitute back to recover every remaining coordinate.
@@ -46,7 +68,25 @@ fn reduced_step(reduction: &Reduction) -> KernelStep {
 
 fn back_sub_step(reduction: &Reduction) -> KernelStep {
     let mut step = conclusion(reduction.reduced.clone(), BACK_SUB, Vec::new());
-    step.detail = Some(StepDetail::Calculations(tuple_lines(&reduction.tuples)));
+    let mut lines = tuple_lines(&reduction.tuples);
+    if let Some(binding) = &reduction.substitution {
+        for (pair, tuple) in lines
+            .as_chunks_mut::<2>()
+            .0
+            .iter_mut()
+            .zip(&reduction.tuples)
+        {
+            let Some(root) = tuple.get(&reduction.var) else {
+                continue;
+            };
+            let raw = substitute(&binding.value, &reduction.var, root);
+            let line = &mut pair[usize::from(binding.pivot > reduction.var)];
+            if line.chain.first() != Some(&raw) {
+                line.chain.insert(0, raw);
+            }
+        }
+    }
+    step.detail = Some(StepDetail::Calculations(lines));
     step
 }
 
@@ -81,7 +121,7 @@ fn solved_proof(reduction: &Reduction) -> Option<SubProof> {
     }
     let opts = crate::ast::Opts::new().with_target_var(reduction.var.clone());
     let solved = crate::solve(&reduction.reduced, &opts).ok()?;
-    if !answer_matches(&solved.answer, &reduction.roots, reduction.degree) {
+    if !answer_matches(&solved.answer, reduction) {
         return None;
     }
     Some(SubProof {
@@ -96,7 +136,8 @@ fn solved_proof(reduction: &Reduction) -> Option<SubProof> {
     })
 }
 
-fn answer_matches(answer: &Answer, roots: &[Expr], degree: u8) -> bool {
+fn answer_matches(answer: &Answer, reduction: &Reduction) -> bool {
+    let roots = &reduction.roots;
     match answer {
         Answer::NoSolution { .. } => roots.is_empty(),
         Answer::RootSet {
@@ -106,7 +147,8 @@ fn answer_matches(answer: &Answer, roots: &[Expr], degree: u8) -> bool {
             if *completeness != Completeness::Complete || found.len() != roots.len() {
                 return false;
             }
-            let expect_double = degree == 2 && roots.len() == 1;
+            let expect_double =
+                reduction.degree == 2 && roots.len() == 1 && reduction.guards.is_empty();
             roots.iter().all(|root| {
                 found
                     .iter()

@@ -42,14 +42,9 @@ pub(crate) fn phase(
             return result.map(|_| None);
         }
     };
-    if reduction.roots.is_empty() {
-        return Ok(Some(no_solution_outcome(reduction)));
-    }
-    if reduction.tuples.is_empty() {
+    if !reduction.roots.is_empty() && reduction.tuples.is_empty() {
         return Err(Unsupported::OutOfScope("nonlinear_systems: M4"));
     }
-    let rule = reduction.family.rule();
-    let answer = solution_answer(&reduction, vars);
     let mut main = outcome(
         reduction.reduced.clone(),
         Obligation::NonlinearSystemProof,
@@ -57,37 +52,24 @@ pub(crate) fn phase(
         Vec::new(),
     );
     main.step.kind = StepKind::Transform;
-    main.step.rule = Some(rule);
-    main.guards = reduction.guards.clone();
-    main.answer = Some(answer);
-    main.extra_steps = m2_sys_nonlinear_steps::conclusion_steps(&reduction);
-    Ok(Some(main))
-}
-
-fn solution_answer(reduction: &Reduction, vars: &[SymbolId]) -> Answer {
-    Answer::SolutionTuples {
-        vars: vars.to_vec(),
-        tuples: reduction.tuples.clone(),
-        completeness: Completeness::Complete,
+    main.step.rule = Some(reduction.family.rule());
+    if let Some(substitution) = &reduction.substitution {
+        main.step.detail = substitution.detail(problem);
     }
-}
-
-fn no_solution_outcome(reduction: Reduction) -> KernelOutcome {
-    let rule = reduction.family.rule();
-    let mut main = outcome(
-        reduction.reduced.clone(),
-        Obligation::NonlinearSystemProof,
-        None,
-        Vec::new(),
-    );
-    main.step.kind = StepKind::Transform;
-    main.step.rule = Some(rule);
-    main.guards = reduction.guards.clone();
-    main.answer = Some(Answer::NoSolution {
-        base_set: BaseSet::Real,
-    });
     main.extra_steps = m2_sys_nonlinear_steps::conclusion_steps(&reduction);
-    main
+    main.guards = reduction.guards;
+    main.answer = Some(if reduction.roots.is_empty() {
+        Answer::NoSolution {
+            base_set: BaseSet::Real,
+        }
+    } else {
+        Answer::SolutionTuples {
+            vars: vars.to_vec(),
+            tuples: reduction.tuples,
+            completeness: Completeness::Complete,
+        }
+    });
+    Ok(Some(main))
 }
 
 /// Reduces a 3x3 system with two linear equations and one nonlinear equation.
@@ -97,7 +79,7 @@ pub(crate) fn reduce_3x3(
 ) -> Result<Option<Reduction>, Unsupported> {
     let mut linear = Vec::new();
     for (index, residual) in residuals.iter().enumerate() {
-        if m2_sys_nonlinear_forms::linear_in(residual.clone(), vars) == Some(true) {
+        if m2_sys_nonlinear_forms::linear_in(residual, vars) == Some(true) {
             linear.push(index);
         }
     }

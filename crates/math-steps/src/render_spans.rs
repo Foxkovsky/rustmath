@@ -272,6 +272,9 @@ fn derived_summary(step: &Step, locale: Locale) -> Option<Vec<TextSpan>> {
         StepDetail::Calculations(lines) => Some(calculation_summary(step, lines, locale)),
         StepDetail::DomainGuards(items) => Some(domain_guard_summary(items)),
         StepDetail::RootChecks(checks) => Some(root_check_summary(checks)),
+        StepDetail::SubProof(proof) if step.rule.as_str() == "system_nonlinear_solve_reduced" => {
+            crate::render_tuples::reduced_roots(proof)
+        }
         _ => None,
     }
 }
