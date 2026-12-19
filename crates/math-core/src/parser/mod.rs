@@ -3,6 +3,8 @@
 //! The protocol is a brace-delimited S-expression whose groups contain infix
 //! expressions: `{=({2x+3},{7})}`, `{frac({1},{2})}`, `system({...},{...})`.
 
+mod editor;
+pub use editor::EditorAst;
 pub(crate) mod grammar;
 pub(crate) mod infix;
 pub(crate) mod keywords;

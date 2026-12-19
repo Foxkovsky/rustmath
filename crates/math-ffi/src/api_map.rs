@@ -1,5 +1,6 @@
 //! Mapping from didactic cards and verifier reports into frozen DTO v2.
 
+use math_core::display_ast::expr_to_display;
 use std::collections::BTreeMap;
 
 use math_core::{
@@ -52,6 +53,7 @@ pub(crate) fn map_didactic(
     SolveResponse {
         ok: true,
         problem: didactic.problem,
+        problem_display: report.passed().then(|| expr_to_display(&solution.problem)),
         method_id: solution.method.as_str().to_owned(),
         method_label: didactic.method_label,
         answer: didactic.answer,

@@ -72,8 +72,16 @@ pub fn ffi_solve_json(request_json: &str) -> String {
 }
 
 fn prepare(request: &SolveRequest) -> Result<(Expr, Opts), Box<SolveResponse>> {
-    let node = parse_protocol(&request.protocol_input)
-        .map_err(|error| Box::new(parse_failure_response(request, &error)))?;
+    let node = match &request.editor_ast {
+        Some(tree) if request.protocol_input.is_empty() => tree.to_node(),
+        Some(_) => Err(ParseError::new(
+            "conflicting_inputs",
+            0,
+            "expected one input",
+        )),
+        None => parse_protocol(&request.protocol_input),
+    }
+    .map_err(|error| Box::new(parse_failure_response(request, &error)))?;
     let expr = to_expr_for_solve(&node)
         .map_err(|error| Box::new(parse_failure_response(request, &error)))?;
     let opts =

@@ -47,6 +47,9 @@ pub enum ErrorCodeDto {
 pub struct SolveRequest {
     /// Keyboard-protocol input, for example `{2x+3=7}`.
     pub protocol_input: String,
+    /// Versioned structured input, mutually exclusive with nonempty protocol text.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub editor_ast: Option<math_core::parser::EditorAst>,
     /// Target variable, for example `x`.
     pub target_var: Option<String>,
     /// Explicit system unknowns, for example `["x", "y"]`.
@@ -218,6 +221,9 @@ pub struct SolveResponse {
     pub ok: bool,
     /// Canonical problem text.
     pub problem: String,
+    /// Original problem of the verified solution, before any displayed transformations.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub problem_display: Option<DisplayNode>,
     /// Primary method identifier.
     pub method_id: String,
     /// Localized primary method label.

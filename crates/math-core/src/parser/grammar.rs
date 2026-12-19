@@ -33,7 +33,7 @@ fn check_depth(depth: usize) -> Result<(), ParseError> {
     }
 }
 
-fn push_node(items: &mut Vec<Item>, node: CoreNode) {
+pub(super) fn push_node(items: &mut Vec<Item>, node: CoreNode) {
     if matches!(items.last(), Some(Item::Node(_))) {
         items.push(Item::Sign(super::IMPLICIT_MUL.to_string()));
     }
@@ -338,41 +338,45 @@ impl Parser {
             args.push(self.parse_argument(depth + 1)?);
         }
         self.expect(")")?;
-        let kind = keywords::resolve_keyword(&token.value).ok_or_else(|| {
-            ParseError::new(
-                "unknown_operator",
-                token.pos,
-                format!("unknown operator {:?}", token.value),
-            )
-        })?;
-        // `gcd`, `lcm` and `mod` all map to `SEQUENCE`; keep the call name.
-        if (kind == CoreNodeType::Sequence && matches!(token.value.as_str(), "gcd" | "lcm" | "mod"))
-            || (kind == CoreNodeType::Function
-                && matches!(
-                    token.value.as_str(),
-                    "prime_factor"
-                        | "factor"
-                        | "polydiv"
-                        | "grad"
-                        | "taylor"
-                        | "maclaurin"
-                        | "laplace"
-                        | "ilaplace"
-                        | "lu"
-                        | "qr"
-                        | "gram_schmidt"
-                        | "nullspace"
-                        | "colspace"
-                        | "dot"
-                        | "cross"
-                ))
-        {
-            let mut node = CoreNode::branch(kind, args);
-            node.value = Some(token.value.clone());
-            return Ok(node);
-        }
-        Ok(CoreNode::branch(kind, args))
+        call(&token.value, args, token.pos)
     }
+}
+
+pub(super) fn call(name: &str, args: Vec<CoreNode>, pos: usize) -> Result<CoreNode, ParseError> {
+    let kind = keywords::resolve_keyword(name).ok_or_else(|| {
+        ParseError::new(
+            "unknown_operator",
+            pos,
+            format!("unknown operator {name:?}"),
+        )
+    })?;
+    // `gcd`, `lcm` and `mod` all map to `SEQUENCE`; keep the call name.
+    if (kind == CoreNodeType::Sequence && matches!(name, "gcd" | "lcm" | "mod"))
+        || (kind == CoreNodeType::Function
+            && matches!(
+                name,
+                "prime_factor"
+                    | "factor"
+                    | "polydiv"
+                    | "grad"
+                    | "taylor"
+                    | "maclaurin"
+                    | "laplace"
+                    | "ilaplace"
+                    | "lu"
+                    | "qr"
+                    | "gram_schmidt"
+                    | "nullspace"
+                    | "colspace"
+                    | "dot"
+                    | "cross"
+            ))
+    {
+        let mut node = CoreNode::branch(kind, args);
+        node.value = Some(name.to_owned());
+        return Ok(node);
+    }
+    Ok(CoreNode::branch(kind, args))
 }
 
 fn leaf(text: &str, pos: usize) -> Result<CoreNode, ParseError> {
