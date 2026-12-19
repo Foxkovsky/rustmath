@@ -24,6 +24,11 @@ fn positive_sum(e: &Expr, x: &Expr) -> Option<Expr> {
 
 pub(super) fn check(eq: &Expr, s: &OdeSolution, step: &Step) -> Result<(), VerifyFailure> {
     let bad = VerifyFailure::OdeMismatch;
+    if let Some(root) = lost_equilibrium(eq, s)
+        && !s.singular_solutions.contains(&root)
+    {
+        return Err(bad);
+    }
     let x = Expr::Symbol(s.independent_var.clone());
     let y = Expr::Symbol(s.dependent_var.clone());
     let slope = SymbolId::new("#slope");
@@ -35,16 +40,7 @@ pub(super) fn check(eq: &Expr, s: &OdeSolution, step: &Step) -> Result<(), Verif
     )
     .ok_or(bad.clone())?;
     let same = |a: &Expr, b: &Expr| trig_equiv::equivalent_with_roots(a, b, eq);
-    let quadratic = Expr::add(vec![
-        Expr::mul(vec![Expr::int(-2), x.clone(), y.clone()]),
-        Expr::mul(vec![
-            Expr::add(vec![
-                Expr::pow(x.clone(), Expr::int(2)),
-                Expr::pow(y.clone(), Expr::int(2)),
-            ]),
-            t.clone(),
-        ]),
-    ]);
+    let quadratic = quadratic(&x, &y, &t);
     let inverse_square = same(&raw, &quadratic);
     if !inverse_square
         && !matches!(step.rule.as_str(), "ode_first_exact" | "ode_sep_integrate")
@@ -57,6 +53,32 @@ pub(super) fn check(eq: &Expr, s: &OdeSolution, step: &Step) -> Result<(), Verif
     {
         return Ok(());
     }
+    gradient(eq, s, &x, y, t, raw, inverse_square)
+}
+fn quadratic(x: &Expr, y: &Expr, t: &Expr) -> Expr {
+    Expr::add(vec![
+        Expr::mul(vec![Expr::int(-2), x.clone(), y.clone()]),
+        Expr::mul(vec![
+            Expr::add(vec![
+                Expr::pow(x.clone(), Expr::int(2)),
+                Expr::pow(y.clone(), Expr::int(2)),
+            ]),
+            t.clone(),
+        ]),
+    ])
+}
+fn gradient(
+    eq: &Expr,
+    s: &OdeSolution,
+    x: &Expr,
+    y: Expr,
+    t: Expr,
+    raw: Expr,
+    inverse_square: bool,
+) -> Result<(), VerifyFailure> {
+    let bad = VerifyFailure::OdeMismatch;
+    let slope = SymbolId::new("#slope");
+    let same = |a: &Expr, b: &Expr| trig_equiv::equivalent_with_roots(a, b, eq);
     if eq.free_symbols().contains(&slope) || s.relation.free_symbols().contains(&slope) {
         return Err(bad);
     }
@@ -71,10 +93,57 @@ pub(super) fn check(eq: &Expr, s: &OdeSolution, step: &Step) -> Result<(), Verif
         Expr::pow(y, Expr::int(-2))
     } else if same(&total, &raw) {
         return Ok(());
+    } else if let Some(v) = positive_sum(eq, x) {
+        v
     } else {
-        positive_sum(eq, &x).ok_or(bad.clone())?
+        let cosine = Expr::func(crate::ast::FuncKind::Cos, vec![x.clone()]);
+        if !has_tangent(eq, &s.independent_var) {
+            return Err(bad);
+        }
+        cosine
     };
     same(&total, &Expr::mul(vec![mu, raw]))
         .then_some(())
         .ok_or(bad)
+}
+// A separated logarithm cannot represent the equilibrium at its own pole.
+fn lost_equilibrium(eq: &Expr, s: &OdeSolution) -> Option<Expr> {
+    use crate::ast::{FuncKind, RelOp};
+    use crate::poly::multivar::MultiPoly as P;
+    let Expr::Rel(RelOp::Eq, l, r) = eq else {
+        return None;
+    };
+    if !matches!(l.as_ref(), Expr::Deriv { order: 1, .. }) {
+        return None;
+    }
+    let p = P::from_expr(r).ok()??;
+    let coeffs = p.coeffs_in(&s.dependent_var);
+    if p.degree_in(&s.dependent_var) != 1 || p.degree_in(&s.independent_var) < 2 {
+        return None;
+    }
+    let c = coeffs
+        .get(&0)?
+        .checked_neg()
+        .ok()?
+        .exact_div(coeffs.get(&1)?)
+        .ok()??;
+    let root = c.as_constant()?;
+    fn pole(e: &Expr, s: &OdeSolution, c: &P) -> bool {
+        if let Expr::Func(FuncKind::Ln, args) = e
+            && let [Expr::Func(FuncKind::Abs, v)] = args.as_slice()
+            && let [arg] = v.as_slice()
+        {
+            return P::from_expr(arg)
+                .ok()
+                .flatten()
+                .and_then(|p| p.substitute_var(&s.dependent_var, c).ok())
+                .is_some_and(|p| p.is_zero());
+        }
+        e.any_child(|v| pole(v, s, c))
+    }
+    pole(&s.relation, s, &c).then(|| crate::canon::surd::QuadSurd::from_rat(root).to_expr())
+}
+fn has_tangent(e: &Expr, x: &SymbolId) -> bool {
+    matches!(e,Expr::Func(crate::ast::FuncKind::Tan,args) if args.as_slice()==[Expr::Symbol(x.clone())])
+        || e.any_child(|v| has_tangent(v, x))
 }

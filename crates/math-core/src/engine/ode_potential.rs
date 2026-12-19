@@ -16,6 +16,16 @@ fn square(a: Expr) -> Expr {
 fn factor(p: &OdeProblem, n: &Expr, m: &Expr) -> Option<(Expr, Expr, Vec<Expr>)> {
     let x = Expr::Symbol(p.independent.clone());
     let y = Expr::Symbol(p.dependent.clone());
+    if *n == Expr::func(FuncKind::Tan, vec![x.clone()]) {
+        let sec = Expr::func(FuncKind::Sec, vec![x.clone()]);
+        let expected = Expr::add(vec![y.clone(), Expr::mul(vec![Expr::int(-1), sec])]);
+        if *m != canon(&expected).ok()? {
+            return None;
+        }
+        let product = Expr::mul(vec![y, Expr::func(FuncKind::Sin, vec![x.clone()])]);
+        let phi = Expr::add(vec![product, Expr::mul(vec![Expr::int(-1), x.clone()])]);
+        return Some((Expr::func(FuncKind::Cos, vec![x]), phi, vec![]));
+    }
     if let Expr::Mul(items) = n {
         let sec = square(Expr::func(FuncKind::Sec, vec![y.clone()]));
         let v = items

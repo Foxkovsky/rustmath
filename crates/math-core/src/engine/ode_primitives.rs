@@ -46,6 +46,12 @@ pub(super) fn primitive(p: &Expr, q: &Expr, var: &SymbolId) -> Option<Expr> {
     if ode::is_zero(&q) {
         return None;
     }
+    if let Expr::Pow(base, k) = &q
+        && **k == Expr::int(-1)
+    {
+        let integrand = canon(&Expr::mul(vec![p, *base.clone()])).ok()?;
+        return integrate::basic(&integrand, var, 0).ok()?;
+    }
     if let Some(result) = rational(&p, &q, var) {
         return canon(&result).ok();
     }

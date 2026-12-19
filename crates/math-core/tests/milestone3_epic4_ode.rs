@@ -4,6 +4,35 @@ use math_core::ast::{Answer, Completeness, Expr, Opts};
 use math_core::{parse_protocol, solve, to_expr_for_solve, verify};
 
 #[test]
+fn regular_separations() -> Result<(), &'static str> {
+    for text in [
+        "{derivation_prime({y})+frac({x sin({x})},{y cos({y})})=0}",
+        "{y*derivation_prime({y})-(1+y^2)*x^2=0}",
+        "{x*(1+y^2)+y*(1-x^2)*derivation_prime({y})=0}",
+        "{derivation_prime({y})=1+y+x^2+y*x^2}",
+        "{derivation_prime({y})=frac({x+root2({x})},{y-root2({y})})}",
+        "{tan({x})*derivation_prime({y})+y=sec({x})}",
+    ] {
+        let e = to_expr_for_solve(&parse_protocol(text).unwrap()).unwrap();
+        let mut s = solve(&e, &Opts::new()).unwrap();
+        assert!(verify(&s).passed(), "{text}");
+        let Answer::Ode(ode) = &mut s.answer else {
+            return Err("not an ODE");
+        };
+        assert_eq!(ode.completeness, Completeness::SoundOnly);
+        if text.contains("y*x^2}") {
+            assert!(ode.singular_solutions.contains(&Expr::int(-1)));
+            ode.singular_solutions.clear();
+            assert!(!verify(&s).passed());
+            continue;
+        }
+        ode.completeness = Completeness::Complete;
+        assert!(!verify(&s).passed(), "{text}");
+    }
+    Ok(())
+}
+
+#[test]
 fn potential_is_nonconstant_and_keeps_exceptional_graphs() -> Result<(), &'static str> {
     for (text, exceptional) in [
         (

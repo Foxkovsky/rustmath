@@ -139,6 +139,11 @@ fn first_named(
         return Ok(Some(trace));
     }
     if class == ode_first::FirstClass::Separable
+        && let Some(trace) = reduction::regular(parsed)
+    {
+        return Ok(Some(trace));
+    }
+    if class == ode_first::FirstClass::Separable
         && let Some(trace) = reduction::exponential(parsed)
     {
         return Ok(Some(trace));
@@ -218,6 +223,9 @@ fn second_general(parsed: &OdeProblem) -> Result<Option<KernelOutcome>, Unsuppor
 
 fn general_auto(parsed: &OdeProblem) -> Result<Option<KernelOutcome>, Unsupported> {
     if let Some(trace) = potential::solve(parsed) {
+        return Ok(Some(trace));
+    }
+    if let Some(trace) = reduction::regular(parsed) {
         return Ok(Some(trace));
     }
     match parsed.order {

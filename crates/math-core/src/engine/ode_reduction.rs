@@ -27,15 +27,20 @@ fn eq(a: Expr, b: Expr) -> Expr {
 fn separable(prob: &OdeProblem, a: &Expr, b: &Expr) -> Option<Reduced> {
     let (x, y) = (&prob.independent, &prob.dependent);
     let (ax, ay) = ode_first::separate(a, x, y)?;
-    let (bx, by) = ode_first::separate(b, x, y)
+    let (bx, by) = polynomial_product(b, x, y)
+        .or_else(|| ode_first::separate(b, x, y))
         .or_else(|| ode_first::separate(b, y, x).map(|(by, bx)| (bx, by)))?;
     let bx = neg(bx);
     let left = primitive(&ay, &by, y)?;
+    let h = match canon(&by).ok()? {
+        Expr::Pow(base, k) if *k == Expr::int(-1) => Expr::mul(vec![ay, *base]),
+        _ => div(ay, by),
+    };
     let right = primitive(&bx, &ax, x)?;
     Some(Reduced {
         rule: "ode_sep_separate",
         argument: Expr::Symbol(y.clone()),
-        h: canon(&div(ay, by)).ok()?,
+        h: canon(&h).ok()?,
         f: canon(&div(bx, ax)).ok()?,
         left,
         right,
@@ -231,6 +236,46 @@ pub(super) fn reduce(prob: &OdeProblem) -> Option<KernelOutcome> {
         .or_else(|| affine(prob, &slope))
         .or_else(|| homogeneous(prob, &a, &b))?;
     trace(prob, reduced, a, None)
+}
+
+fn polynomial_product(e: &Expr, x: &SymbolId, y: &SymbolId) -> Option<(Expr, Expr)> {
+    use crate::poly::multivar::MultiPoly;
+    let p = MultiPoly::from_expr(e).ok()??;
+    let coeffs = p.coeffs_in(x);
+    let q = coeffs.get(&0)?;
+    if q.degree_in(y) == 0 || q.terms().len() < 2 || coeffs.len() < 2 {
+        return None;
+    }
+    let quotient = p.exact_div(q).ok()??;
+    (quotient.degree_in(y) == 0).then(|| (quotient.to_expr(), q.to_expr()))
+}
+
+pub(super) fn regular(p: &OdeProblem) -> Option<KernelOutcome> {
+    if p.order != 1 || !p.conditions.is_empty() || p.equation.node_count() > 96 {
+        return None;
+    }
+    let (x, y) = (&p.independent, &p.dependent);
+    let (a, b) = ode::derivative_form(&p.equation, y, x, 1)?;
+    let yy = Expr::Symbol(y.clone());
+    let poly = polynomial_product(&b, x, y);
+    let reciprocal = |v: &Expr| matches!(v,Expr::Pow(base,k) if **k==Expr::int(-1)&&base.free_symbols().contains(y));
+    if !matches!(&b,Expr::Mul(items) if items.iter().any(reciprocal))
+        && poly.is_none()
+        && !matches!(&b,Expr::Mul(items) if items.iter().any(|e|matches!(e,Expr::Add(_) if e.free_symbols().contains(y))))
+    {
+        return None;
+    }
+    let r = separable(p, &a, &b)?;
+    let mut out = trace(p, r, a, None)?;
+    if let Some((_, q)) = poly
+        && let Some((k, c)) = ode::split_linear(&q, &yy)
+        && let (Some(k), Some(c)) = (ode::rat(&k), ode::rat(&c))
+        && let Some(Answer::Ode(s)) = &mut out.answer
+    {
+        s.singular_solutions
+            .push(ode::number(&c.neg_val().checked_div(&k).ok()?));
+    }
+    Some(out)
 }
 
 pub(super) fn exponential(prob: &OdeProblem) -> Option<KernelOutcome> {
