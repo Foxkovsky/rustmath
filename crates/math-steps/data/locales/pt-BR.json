@@ -513,7 +513,7 @@
     "root_nth_exact": "A raiz exata de índice n desfaz a potência de expoente n. Para índices ímpares, preserva o sinal; para índices pares, devolve o módulo. Antes de simplificar, verifique se o radicando é de fato uma potência perfeita de expoente n.",
     "series_convergence_test": "Um teste de convergência pode comparar a série com outra de comportamento conhecido. Justifique a comparação de forma rigorosa. Um teste inconclusivo não demonstra divergência: é preciso aplicar outro teste.",
     "series_power_radius": "O raio de convergência delimita a região em torno do centro na qual a série de potências converge absolutamente. Teste os extremos separadamente, pois neles o teste da razão é inconclusivo.",
-    "sqrt_perfect_square": "Elevar ao quadrado elimina o sinal e extrair a raiz quadrada principal recupera apenas o módulo. Esta regra exige uma base inteira, pois o sinal de uma base simbólica pode ser desconhecido.",
+    "sqrt_perfect_square": "A raiz quadrada principal do quadrado de qualquer número real é o seu módulo. Se o número for não negativo, o resultado é o próprio número.",
     "sub_int": "Subtrair zero não altera o minuendo. Aplique esta regra apenas quando o subtraendo for explicitamente zero.",
     "sum_finite_eval": "Uma soma finita pode ser desenvolvida e calculada exatamente, pois tem um número finito de parcelas. Fórmulas fechadas, como as das somas de progressões aritméticas ou geométricas, devem produzir o mesmo resultado que a soma direta.",
     "sys_nonlinear_elim": "Se as duas equações têm a mesma parte quadrática, a subtração a elimina. Combine a equação linear obtida com uma das equações quadráticas originais. Assim, é possível resolver o sistema por substituição sem perder soluções.",
