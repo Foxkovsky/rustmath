@@ -48,7 +48,12 @@ pub(crate) fn solve(
     if let Some(prefix) =
         super::param_steps::equation_prefix(current, problem, var, degree, &coefficients)
     {
-        let terminal = core::mem::replace(&mut result.step, prefix);
+        let mut terminal = core::mem::replace(&mut result.step, prefix);
+        if let [c, b, a] = coefficients.as_slice()
+            && let Some(answer) = &result.answer
+        {
+            super::param_steps::quadratic_terminal(&mut terminal, var, a, b, c, answer);
+        }
         result.extra_steps.push((None, terminal));
     }
     Ok(Some(result))
@@ -249,7 +254,11 @@ fn nonzero_quadratic(
     ])
 }
 
-fn discriminant(a: &MultiPoly, b: &MultiPoly, c: &MultiPoly) -> Result<MultiPoly, Unsupported> {
+pub(super) fn discriminant(
+    a: &MultiPoly,
+    b: &MultiPoly,
+    c: &MultiPoly,
+) -> Result<MultiPoly, Unsupported> {
     let square = b.checked_mul(b)?;
     let product = a.checked_mul(c)?;
     let four = MultiPoly::constant(Rat::from_i64(4));

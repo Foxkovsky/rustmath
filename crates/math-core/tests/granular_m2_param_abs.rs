@@ -113,6 +113,55 @@ fn single_branch_quadratic_never_emits_a_bare_calculation_line() {
 }
 
 #[test]
+fn constant_discriminant_substitutes_each_sign_into_the_quadratic_formula() {
+    let mut solution = solved("{x^2-2a*x+a^2-1=0}", "x");
+    let terminal = solution.steps.last().unwrap();
+    assert_eq!(terminal.rule.as_str(), "kernel_apply_quadratic_formula");
+    let rows = calculations(terminal);
+    assert_eq!(rows.len(), 2);
+    let results = roots(&solution.answer);
+    for (row, root) in rows.iter().zip(results) {
+        assert_eq!(row.chain.last(), Some(&root));
+        assert!(row.chain.len() >= 2 && row.chain[0].to_string().contains("/2"));
+    }
+    let Some(StepDetail::Calculations(rows)) = &mut solution.steps.last_mut().unwrap().detail
+    else {
+        unreachable!()
+    };
+    rows[0].chain[0] = Expr::int(0);
+    assert!(!verify(&solution).passed());
+}
+
+#[test]
+fn constant_discriminant_distinguishes_double_and_absent_roots() {
+    for (input, rule) in [
+        ("{x^2-2a*x+a^2=0}", "quad_formula_double_root"),
+        ("{x^2-2a*x+a^2+1=0}", "quad_no_real_roots"),
+    ] {
+        let solution = solved(input, "x");
+        let terminal = solution.steps.last().unwrap();
+        assert_eq!(terminal.rule.as_str(), rule);
+        if rule == "quad_formula_double_root" {
+            assert_eq!(
+                calculations(terminal)[0].chain.last(),
+                Some(&Expr::sym("a"))
+            );
+        }
+    }
+}
+
+#[test]
+fn quadratic_formula_pairs_each_sign_with_its_root_for_negative_leading_terms() {
+    let solution = solved("{-x^2+2a*x-a^2+4=0}", "x");
+    let rows = calculations(solution.steps.last().unwrap());
+    assert_eq!(rows.len(), 2);
+    for (row, root) in rows.iter().zip(roots(&solution.answer)) {
+        assert_eq!(row.chain.last(), Some(&root));
+        assert!(row.chain.len() > 1);
+    }
+}
+
+#[test]
 fn parametric_inequality_shows_critical_parameter_values() {
     let solution = solved("{a*x>4}", "x");
     let step = step_by_rule(&solution, "ineq_param_critical_values");

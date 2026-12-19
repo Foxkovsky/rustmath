@@ -3,8 +3,8 @@
 use std::collections::BTreeSet;
 
 use crate::ast::{
-    CalcKind, CalcLine, Confidence, Expr, Obligation, RelOp, StepDetail, StepKind, SymbolId,
-    Unsupported,
+    Answer, CalcKind, CalcLine, Confidence, Expr, Obligation, RelOp, StepDetail, StepKind,
+    SymbolId, Unsupported,
 };
 use crate::num::Rat;
 use crate::poly::multivar::MultiPoly;
@@ -103,6 +103,81 @@ fn quadratic_lines(
         line(Some(labels.2), var, vec![c.to_expr()]),
         discriminant_line(&reserved, var, coefficients)?,
     ])
+}
+
+/// An unconditional quadratic already has a discriminant row in its prefix.
+pub(super) fn quadratic_terminal(
+    step: &mut KernelStep,
+    var: &SymbolId,
+    a: &MultiPoly,
+    b: &MultiPoly,
+    c: &MultiPoly,
+    answer: &Answer,
+) {
+    let roots = match answer {
+        Answer::RootSet { roots, .. } => roots,
+        Answer::NoSolution { .. } => {
+            step.rule = Some("quad_no_real_roots");
+            step.detail = None;
+            return;
+        }
+        _ => return,
+    };
+    step.rule = Some(if roots.len() == 1 {
+        "quad_formula_double_root"
+    } else {
+        "kernel_apply_quadratic_formula"
+    });
+    if let Some(lines) = root_substitutions(var, a, b, c, roots) {
+        step.detail = Some(StepDetail::Calculations(lines));
+    }
+}
+
+fn root_substitutions(
+    var: &SymbolId,
+    a: &MultiPoly,
+    b: &MultiPoly,
+    c: &MultiPoly,
+    roots: &[crate::ast::Root],
+) -> Option<Vec<CalcLine>> {
+    let denominator = a.as_constant()?.checked_mul(&Rat::from_i64(2)).ok()?;
+    let d = super::parametric::discriminant(a, b, c).ok()?;
+    let delta = if d.is_zero() {
+        Rat::zero()
+    } else {
+        d.as_constant()?.checked_exact_sqrt().ok()??
+    };
+    let minus_b = b.checked_neg().ok()?;
+    let minus = minus_b
+        .checked_sub(&MultiPoly::constant(delta.clone()))
+        .ok()?;
+    let minus_root = minus
+        .checked_scale(&denominator.checked_recip().ok()?)
+        .ok()?
+        .to_expr();
+    let reserved = b.to_expr().free_symbols();
+    roots
+        .iter()
+        .enumerate()
+        .map(|(i, root)| {
+            let numerator = if delta.is_zero() {
+                minus_b.to_expr()
+            } else {
+                let term = if root.expr == minus_root {
+                    delta.neg_val()
+                } else {
+                    delta.clone()
+                };
+                Expr::add(vec![minus_b.to_expr(), rat_expr(&term)])
+            };
+            let quotient = Expr::mul(vec![
+                numerator,
+                Expr::pow(rat_expr(&denominator), Expr::int(-1)),
+            ]);
+            let lhs = label(&reserved, &format!("{}_{}", var.as_str(), i + 1))?;
+            Some(line(Some(lhs), var, vec![quotient, root.expr.clone()]))
+        })
+        .collect()
 }
 
 /// Builds the leading-coefficient step of a linear parametric inequality.
@@ -320,13 +395,7 @@ fn discriminant_line(
         Expr::pow(b.to_expr(), Expr::int(2)),
         Expr::mul(vec![Expr::int(-4), a.to_expr(), c.to_expr()]),
     ]);
-    let square = b.checked_mul(b).ok()?;
-    let product = a.checked_mul(c).ok()?;
-    let four = MultiPoly::constant(Rat::from_i64(4));
-    let simplified = square
-        .checked_sub(&four.checked_mul(&product).ok()?)
-        .ok()?
-        .to_expr();
+    let simplified = super::parametric::discriminant(a, b, c).ok()?.to_expr();
     let lhs = label(reserved, "D")?;
     Some(line(Some(lhs), var, vec![raw, simplified]))
 }
