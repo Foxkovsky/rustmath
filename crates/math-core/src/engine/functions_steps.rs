@@ -32,7 +32,7 @@ pub(super) fn build_outcome(
             problem.clone(),
             obligation,
             Some(detail),
-            "func_deriv_extrema",
+            derivative_rule(function, var),
         ));
     }
     steps.push(conclusion_step(
@@ -42,6 +42,18 @@ pub(super) fn build_outcome(
         "func_analyze_properties",
     ));
     assemble(steps, Some(Answer::FunctionAnalysis(result)))
+}
+
+fn derivative_rule(function: &Expr, var: &SymbolId) -> &'static str {
+    if let Expr::Func(crate::ast::FuncKind::Sqrt, args) = function
+        && let [Expr::Add(terms)] = args.as_slice()
+        && matches!(terms.as_slice(),
+            [Expr::Symbol(x), c] | [c, Expr::Symbol(x)]
+                if x == var && super::steps_m1_arith::numeric(c).is_some())
+    {
+        return "func_translated_sqrt";
+    }
+    "func_deriv_extrema"
 }
 
 fn identity_obligation(problem: &Expr) -> Obligation {

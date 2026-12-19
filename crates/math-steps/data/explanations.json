@@ -1350,11 +1350,11 @@
       "ru": "Вычислим односторонний предел"
     }
   },
-  "limit_remarkable": {
+  "func_translated_sqrt": {
     "arity": 0,
     "templates": {
-      "default": "Apply a remarkable limit",
-      "ru": "Применим замечательный предел"
+      "default": "The function increases from zero and takes every nonnegative value. Differentiate inside the domain",
+      "ru": "Функция возрастает от нуля и принимает все неотрицательные значения. Найдём производную внутри области определения"
     }
   },
   "limit_taylor": {

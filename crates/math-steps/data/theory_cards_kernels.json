@@ -836,6 +836,32 @@
       "ru": "Проверим точки области определения, где производная равна нулю или не существует, в том числе точки излома. Смена знака производной указывает на экстремум, а смена выпуклости — на перегиб."
     }
   },
+  "func_translated_sqrt": {
+    "example": {
+      "before": "{root2({x-2})}",
+      "after": null,
+      "opts": { "analysis_mode": "function" }
+    },
+    "formula": "y = sqrt(x-a) iff x = a+y^2 and y >= 0",
+    "formula_spans_en": [
+      { "k": "math", "proto": "{y=root2({x-a})}" },
+      { "k": "text", "text": " ⇔ " },
+      { "k": "math", "proto": "{x=a+y^2}" },
+      { "k": "text", "text": ", " },
+      { "k": "math", "proto": "{y>=0}" }
+    ],
+    "formula_spans_ru": [
+      { "k": "math", "proto": "{y=root2({x-a})}" },
+      { "k": "text", "text": " ⇔ " },
+      { "k": "math", "proto": "{x=a+y^2}" },
+      { "k": "text", "text": ", " },
+      { "k": "math", "proto": "{y>=0}" }
+    ],
+    "text": {
+      "en": "The square root preserves order on nonnegative numbers. Moving the graph horizontally changes only the starting point. The endpoint gives zero, and every positive output occurs by moving right by its square. The derivative is undefined at the endpoint.",
+      "ru": "Квадратный корень сохраняет порядок неотрицательных чисел. При горизонтальном сдвиге меняется только начало графика. В нём значение равно нулю. Чтобы получить любое положительное значение, отступим вправо на его квадрат. В начальной точке производная не существует."
+    }
+  },
   "func_domain_intercepts": {
     "example": {
       "after": null,

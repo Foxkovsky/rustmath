@@ -150,6 +150,28 @@ fn ffi_conic_mode_en_and_ru() {
 }
 
 #[test]
+fn translated_square_root_explains_range_without_overgeneralizing() {
+    for locale in [LocaleDto::En, LocaleDto::Ru] {
+        for (input, increasing) in [
+            ("{root2({x+11})}", true),
+            ("{root2({x-1})}", true),
+            ("{root2({11-x})}", false),
+            ("{root2({x^2})}", false),
+        ] {
+            let mut r = req(input, locale);
+            r.analysis_mode = Some("function".to_owned());
+            let response = ffi_solve(&r);
+            assert_ok(&response);
+            assert_eq!(
+                response.theory_cards.contains_key("func_translated_sqrt"),
+                increasing,
+                "{input}"
+            );
+        }
+    }
+}
+
+#[test]
 fn ffi_function_mode_en_and_ru() {
     let mut r = req("{x^2-2*x+1}", LocaleDto::En);
     r.analysis_mode = Some("function".to_owned());
