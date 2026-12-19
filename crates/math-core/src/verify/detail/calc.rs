@@ -134,6 +134,14 @@ fn verify_expr_chain(
     if chain.windows(2).any(|pair| !expr_equiv(&pair[0], &pair[1])) {
         return Err(VerifyFailure::InvalidStepDetail("expr_chain_mismatch"));
     }
+    if step.obligation == Obligation::ExprIdentity
+        && line.lhs.is_none()
+        && step.before.free_symbols().is_empty()
+        && (!contains_subexpr(&step.before, &chain[0])
+            || !contains_subexpr(&step.after, &chain[chain.len() - 1]))
+    {
+        return Err(VerifyFailure::InvalidStepDetail("unrelated_arithmetic"));
+    }
     if let Some(sym) = line.lhs.as_ref().and_then(atom_symbol)
         && !reserved_symbols(ctx, step).contains(&sym)
     {

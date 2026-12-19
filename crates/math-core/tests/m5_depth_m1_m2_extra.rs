@@ -1,7 +1,8 @@
 //! M5-03 adversarial and per-method system depth regressions.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 use math_core::ast::{
-    Answer, Bound, Confidence, Expr, Interval, MethodId, Opts, RelOp, Solution, SymbolId,
+    Answer, Bound, Confidence, Expr, Interval, MethodId, Opts, RelOp, Solution, StepDetail,
+    SymbolId,
 };
 use math_core::verify::fixtures;
 use math_core::{parse_protocol, solve, to_expr, verify};
@@ -246,6 +247,40 @@ fn subtraction_rules_follow_the_evaluated_expression() {
         assert_eq!(solution.steps[index].rule.as_str(), rule, "{input}");
         if index == 0 {
             assert_eq!(solution.steps[1].rule.as_str(), "add");
+        }
+    }
+}
+#[test]
+fn decimal_products_and_nested_fraction_sums_are_checked_separately() {
+    for (input, index, results) in [
+        ("{2.5*4-1.2/0.4}", 0, vec![Expr::int(10), Expr::int(-3)]),
+        ("{(3/4-1/6)/(5/12+1/3)}", 0, vec![Expr::rat(7, 12)]),
+        ("{(3/4-1/6)/(5/12+1/3)}", 1, vec![Expr::rat(3, 4)]),
+    ] {
+        let solution = solved(input);
+        assert_depth(input, &solution, index + 1);
+        for (i, result) in results.iter().enumerate() {
+            let mut forged = solution.clone();
+            let Some(StepDetail::Calculations(lines)) = &mut forged.steps[index].detail else {
+                panic!("{input}: missing calculation at {index}");
+            };
+            assert_eq!(lines.len(), results.len());
+            let chain = &mut lines[i].chain;
+            assert_eq!(chain.last(), Some(result));
+            assert!(chain.len() >= 3, "{chain:?}");
+            chain[1] = Expr::int(99);
+            assert!(
+                !verify(&forged).passed(),
+                "{input}: accepted wrong intermediate"
+            );
+            let Some(StepDetail::Calculations(lines)) = &mut forged.steps[index].detail else {
+                unreachable!()
+            };
+            lines[i].chain = vec![Expr::mul(vec![Expr::int(9), Expr::int(11)]), Expr::int(99)];
+            assert!(
+                !verify(&forged).passed(),
+                "{input}: accepted unrelated calculation"
+            );
         }
     }
 }

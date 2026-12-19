@@ -125,3 +125,40 @@ fn adding_principal_angles_uses_the_denominator_after_table_lookup() {
     );
     assert_ne!(result.steps[1].text, result.steps[0].text);
 }
+
+#[test]
+fn compound_fraction_shows_each_denominator_and_reciprocal() {
+    let result = render("{(3/4-1/6)/(5/12+1/3)}", Locale::Ru);
+    let text = walkthrough(&result);
+    assert!(
+        result.verified && text.contains("9+Neg(2)") && text.contains("5+4"),
+        "{text}"
+    );
+    assert_eq!(
+        result.steps[0].why_id.as_deref(),
+        Some("kernel_combine_fractions")
+    );
+    assert_eq!(
+        result.steps[1].why_id.as_deref(),
+        Some("kernel_combine_fractions")
+    );
+    assert_eq!(result.steps[2].why_id.as_deref(), Some("div_fractions"));
+    let rule = spans(&result.theory_cards["div_fractions"].formula_spans(Locale::Ru));
+    assert!(
+        rule.contains("Neq(b*c*d,0)") && rule.contains("a/b*d/c"),
+        "{rule}"
+    );
+    assert!(!result.steps[2].text.contains("показател"), "{text}");
+    assert!(text.contains("7/12*4/3"), "{text}");
+}
+
+#[test]
+fn decimal_product_and_quotient_expand_before_subtraction() {
+    let result = render("{2.5*4-1.2/0.4}", Locale::Fr);
+    let text = walkthrough(&result);
+    assert!(result.verified && text.contains("20/2 = 10"), "{text}");
+    assert!(
+        text.contains("6/5*5/2") && text.contains(" = Neg(3)"),
+        "{text}"
+    );
+}

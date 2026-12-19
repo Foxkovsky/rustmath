@@ -948,22 +948,24 @@
       "after": "{(x*5)/(3*(x^2+1))}",
       "before": "{frac({x},{3})/frac({x^2+1},{5})}"
     },
-    "formula": "(a/b) / (c/d) = (a*d)/(b*c) for b, c, d != 0",
+    "formula": "(a/b) / (c/d) = (a/b) * (d/c) = (a*d)/(b*c) for b*c*d != 0",
     "formula_spans_en": [
-      {
-        "k": "math",
-        "proto": "{frac({frac({a},{b})},{frac({c},{d})})=frac({a*d},{b*c})}"
-      }
+      { "k": "math", "proto": "{frac({frac({a},{b})},{frac({c},{d})})=frac({a},{b})*frac({d},{c})}" },
+      { "k": "text", "text": " = " },
+      { "k": "math", "proto": "{frac({a*d},{b*c})}" },
+      { "k": "text", "text": ", " },
+      { "k": "math", "proto": "{neq({b*c*d},{0})}" }
     ],
     "formula_spans_ru": [
-      {
-        "k": "math",
-        "proto": "{frac({frac({a},{b})},{frac({c},{d})})=frac({a*d},{b*c})}"
-      }
+      { "k": "math", "proto": "{frac({frac({a},{b})},{frac({c},{d})})=frac({a},{b})*frac({d},{c})}" },
+      { "k": "text", "text": " = " },
+      { "k": "math", "proto": "{frac({a*d},{b*c})}" },
+      { "k": "text", "text": ", " },
+      { "k": "math", "proto": "{neq({b*c*d},{0})}" }
     ],
     "text": {
-      "en": "Dividing by a fraction is multiplying by its reciprocal, because the reciprocal undoes the division. All three denominators must be known nonzero before the rewrite is legal.",
-      "ru": "Деление на дробь равносильно умножению на обратную дробь, поскольку обратная величина отменяет деление. Все три знаменателя должны быть заведомо ненулевыми, иначе преобразование незаконно."
+      "en": "To divide by a fraction, multiply by its reciprocal. Both denominators and the numerator of the divisor must be nonzero.",
+      "ru": "Чтобы разделить на дробь, умножим на обратную дробь. Оба знаменателя и числитель делителя должны быть отличны от нуля."
     }
   },
   "divide_leading_coeff": {

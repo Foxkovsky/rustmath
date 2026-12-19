@@ -169,11 +169,14 @@ pub(crate) fn one_eval_step_rule(expr: &Expr) -> Option<(Expr, &'static str)> {
                 return Some((Expr::pow(base.as_ref().clone(), next), rule));
             }
             let value = pow_int(base, exponent)?;
-            let rule = if integer_value(exponent)? < 0 {
-                "arith_negative_power"
-            } else {
-                "pow_int"
-            };
+            let rule =
+                if exponent.as_ref() == &Expr::int(-1) && matches!(base.as_ref(), Expr::Rat(_)) {
+                    "div_fractions"
+                } else if integer_value(exponent)? < 0 {
+                    "arith_negative_power"
+                } else {
+                    "pow_int"
+                };
             Some((value, rule))
         }
         Expr::Func(FuncKind::Abs, args) if args.len() == 1 => {
@@ -198,6 +201,45 @@ pub(crate) fn one_eval_step_rule(expr: &Expr) -> Option<(Expr, &'static str)> {
     }
 }
 
+/// The rule applies to the single changed operand, even inside a numerator or denominator.
+pub(super) fn reduction_detail(before: &Expr, after: &Expr, rule: &str) -> Option<StepDetail> {
+    match (before, after) {
+        (Expr::Add(a), Expr::Add(b))
+        | (Expr::Mul(a), Expr::Mul(b))
+        | (Expr::Func(_, a), Expr::Func(_, b))
+            if a.len() == b.len() =>
+        {
+            let (left, right) = a.iter().zip(b).find(|(l, r)| l != r)?;
+            reduction_detail(left, right, rule)
+        }
+        (Expr::Pow(a, n), Expr::Pow(b, m)) if n == m => reduction_detail(a, b, rule),
+        (Expr::Pow(a, n), Expr::Pow(b, m)) if a == b => reduction_detail(n, m, rule),
+        (Expr::Pow(base, exponent), Expr::Int(_) | Expr::Rat(_))
+            if rule == "arith_negative_power" =>
+        {
+            let power = integer_value(exponent)?.checked_neg()?;
+            if power <= 1 {
+                return None;
+            }
+            let reciprocal = numeric(base)?.checked_recip().ok()?;
+            let positive = Expr::pow(rat_expr(&reciprocal), Expr::int(power));
+            Some(super::eval_chain::equality(vec![
+                before.clone(),
+                positive,
+                after.clone(),
+            ]))
+        }
+        (Expr::Add(_), _) if matches!(rule, "add" | "sub") => {
+            super::eval_chain::fraction_sum(before, after)
+        }
+        (Expr::Mul(_), _) if rule == "mul" => {
+            let line = super::steps_m1_m2::product_calculation(before, after)?;
+            (line.chain.len() > 2).then(|| StepDetail::Calculations(vec![line]))
+        }
+        _ => None,
+    }
+}
+
 pub(crate) fn eval_chain(expr: &Expr) -> Result<Vec<ChainStep>, Unsupported> {
     let mut steps = Vec::new();
     let mut current = expr.clone();
@@ -205,7 +247,9 @@ pub(crate) fn eval_chain(expr: &Expr) -> Result<Vec<ChainStep>, Unsupported> {
         if steps.len() >= 16 {
             break;
         }
-        steps.push(chain(rule, next.clone(), Vec::new()));
+        let mut step = chain(rule, next.clone(), Vec::new());
+        step.detail = reduction_detail(&current, &next, rule);
+        steps.push(step);
         current = next;
     }
     answer_last(&mut steps);

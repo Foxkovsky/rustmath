@@ -235,14 +235,18 @@ pub(super) fn fraction_sum(before: &Expr, after: &Expr) -> Option<StepDetail> {
 }
 
 pub(super) fn equality(chain: Vec<Expr>) -> StepDetail {
-    StepDetail::Calculations(vec![CalcLine {
+    StepDetail::Calculations(vec![equality_line(chain)])
+}
+
+pub(super) fn equality_line(chain: Vec<Expr>) -> CalcLine {
+    CalcLine {
         kind: CalcKind::ExprChain,
         lhs: None,
         var: None,
         formula: None,
         chain,
         confidence: Confidence::Proved,
-    }])
+    }
 }
 
 fn map_expr(expr: &Expr, f: fn(&Expr) -> Option<Expr>) -> Option<Expr> {

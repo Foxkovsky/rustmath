@@ -1,7 +1,7 @@
 //! Additive textbook rewrites for M1 arithmetic.
 #![forbid(unsafe_code)]
 
-use crate::ast::{Answer, CalcKind, CalcLine, Confidence, Expr, StepDetail, StepKind, Unsupported};
+use crate::ast::{Answer, CalcLine, Expr, StepDetail, StepKind, Unsupported};
 use crate::num::Rat;
 
 pub(crate) use super::m1_mixed::{expand_mixed_step, has_mixed_zero_denominator};
@@ -115,16 +115,9 @@ fn reduce_single_fraction(expr: &Expr) -> Option<ChainStep> {
     if after == *expr {
         return None;
     }
-    let line = CalcLine {
-        kind: CalcKind::ExprChain,
-        lhs: None,
-        var: None,
-        formula: None,
-        chain: vec![expr.clone(), after.clone()],
-        confidence: Confidence::Proved,
-    };
+    let detail = super::eval_chain::equality(vec![expr.clone(), after.clone()]);
     let mut step = chain("reduce_fraction", after, vec![reduce_factor(&numer, denom)]);
-    step.detail = Some(StepDetail::Calculations(vec![line]));
+    step.detail = Some(detail);
     step.kind = StepKind::Conclusion;
     step.answer = Some(Answer::Expr(step.after.clone()));
     Some(step)
@@ -219,31 +212,66 @@ fn exact_rat_value(expr: &Expr) -> Option<Rat> {
     }
 }
 
-fn simplify_mul_terms(terms: &[Expr]) -> Option<Expr> {
+pub(super) fn product_calculation(term: &Expr, value: &Expr) -> Option<CalcLine> {
+    let Expr::Mul(factors) = term else {
+        return None;
+    };
+    let part = split_fraction(term)?;
+    let mut forms = vec![term.clone()];
+    if factors
+        .iter()
+        .any(|f| matches!(f, Expr::Pow(base, _) if matches!(base.as_ref(), Expr::Rat(_))))
+    {
+        let inverted = factors
+            .iter()
+            .map(|factor| Some(rat_expr(&exact_rat_value(factor)?)))
+            .collect::<Option<Vec<_>>>()?;
+        forms.push(Expr::mul(inverted));
+    }
+    let evaluated = fraction(
+        rat_expr(&numeric(&part.numer)?),
+        rat_expr(&numeric(&part.denom)?),
+    );
+    forms.extend([evaluated, value.clone()]);
+    forms.dedup_by(|a, b| {
+        crate::display_ast::expr_to_display(a) == crate::display_ast::expr_to_display(b)
+    });
+    (forms.len() >= 2).then(|| super::eval_chain::equality_line(forms))
+}
+
+fn simplify_mul_terms(terms: &[Expr]) -> Option<ChainStep> {
     let mut changed = false;
+    let mut lines = Vec::new();
     let mut next = Vec::with_capacity(terms.len());
     for term in terms {
         if matches!(term, Expr::Mul(_))
             && let Some(val) = exact_rat_value(term)
             && val.is_integer()
         {
-            next.push(rat_expr(&val));
+            let value = rat_expr(&val);
+            if let Some(line) = product_calculation(term, &value) {
+                lines.push(line);
+            }
+            next.push(value);
             changed = true;
         } else {
             next.push(term.clone());
         }
     }
-    changed.then(|| Expr::add(next))
+    changed.then(|| {
+        let mut step = chain("kernel_eval_exact_arith", Expr::add(next), Vec::new());
+        if !lines.is_empty() {
+            step.detail = Some(StepDetail::Calculations(lines));
+        }
+        step
+    })
 }
 
 fn add_chain(terms: &[Expr]) -> Result<Vec<ChainStep>, Unsupported> {
-    if let Some(simplified) = simplify_mul_terms(terms) {
-        let mut steps = vec![chain(
-            "kernel_eval_exact_arith",
-            simplified.clone(),
-            Vec::new(),
-        )];
-        steps.extend(arithmetic_chain(&simplified)?);
+    if let Some(step) = simplify_mul_terms(terms) {
+        let rest = arithmetic_chain(&step.after)?;
+        let mut steps = vec![step];
+        steps.extend(rest);
         return Ok(steps);
     }
     let Some(parts) = terms.iter().map(split_fraction).collect::<Option<Vec<_>>>() else {

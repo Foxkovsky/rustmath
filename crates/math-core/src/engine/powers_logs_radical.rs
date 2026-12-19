@@ -1,6 +1,6 @@
 //! Expansion of constant products that contain radical sums.
 
-use crate::ast::{Answer, Expr, FuncKind, Obligation, StepDetail, StepKind, Unsupported};
+use crate::ast::{Answer, Expr, FuncKind, Obligation, StepKind, Unsupported};
 
 use super::kernels::{KernelOutcome, KernelStep, expression_step};
 
@@ -72,13 +72,9 @@ fn const_eval_chain_step(current: &Expr) -> Result<Option<KernelOutcome>, Unsupp
             break;
         }
         let mut step = expr_kernel_step(rule, next.clone());
-        if rule == "arith_negative_power" {
-            step.detail = reciprocal_power(&cursor, &next);
-        } else if rule == "add" || rule == "sub" {
-            step.detail = super::eval_chain::fraction_sum(&cursor, &next);
-            if step.detail.is_some() {
-                step.rule = Some("kernel_combine_fractions");
-            }
+        step.detail = super::steps_m1_arith::reduction_detail(&cursor, &next, rule);
+        if matches!(rule, "add" | "sub") && step.detail.is_some() {
+            step.rule = Some("kernel_combine_fractions");
         }
         chain.push(step);
         cursor = next;
@@ -99,29 +95,6 @@ fn const_eval_chain_step(current: &Expr) -> Result<Option<KernelOutcome>, Unsupp
         guards: Vec::new(),
         extra_steps,
     }))
-}
-
-fn reciprocal_power(before: &Expr, after: &Expr) -> Option<StepDetail> {
-    match (before, after) {
-        (Expr::Add(a), Expr::Add(b)) | (Expr::Mul(a), Expr::Mul(b)) if a.len() == b.len() => {
-            let (left, right) = a.iter().zip(b).find(|(l, r)| l != r)?;
-            reciprocal_power(left, right)
-        }
-        (Expr::Pow(base, exponent), Expr::Int(_) | Expr::Rat(_)) => {
-            let power = super::steps_m1_arith::integer_value(exponent)?.checked_neg()?;
-            if power <= 1 {
-                return None;
-            }
-            let reciprocal = super::steps_m1_arith::numeric(base)?.checked_recip().ok()?;
-            let positive = Expr::pow(super::poly_extract::rat_expr(&reciprocal), Expr::int(power));
-            Some(super::eval_chain::equality(vec![
-                before.clone(),
-                positive,
-                after.clone(),
-            ]))
-        }
-        _ => None,
-    }
 }
 
 fn expr_kernel_step(rule: &'static str, after: Expr) -> KernelStep {

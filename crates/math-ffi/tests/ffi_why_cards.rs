@@ -47,8 +47,12 @@ fn nested_fraction_explains_the_reciprocal() {
         let response = solve(input, locale);
         assert_ok(&response);
         assert!(response.verify.passed);
-        assert!(response.theory_cards.contains_key("arith_negative_power"));
+        assert!(response.theory_cards.contains_key("div_fractions"));
+        assert!(!response.theory_cards.contains_key("arith_negative_power"));
         assert!(!response.theory_cards.contains_key("pow_int"));
+        let power = solve("{frac({3},{4})^(-2)}", locale);
+        assert_ok(&power);
+        assert!(power.theory_cards.contains_key("arith_negative_power"));
     }
 }
 

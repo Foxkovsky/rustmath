@@ -36,6 +36,9 @@ pub(super) fn keys<'a>(
     let input = steps.first().map(|s| &s.before);
     let rule = step.rule.as_str();
     let theory = match rule {
+        "add" | "sub" if matches!(step.detail, Some(StepDetail::Calculations(_))) => {
+            "kernel_combine_fractions"
+        }
         "ineq_find_critical_points" if crate::render_inequality::absolute(step).is_some() => {
             "ineq_abs_split"
         }
