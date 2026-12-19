@@ -554,7 +554,7 @@
     "complex_simplify_quotient": "Quando o denominador for um número real não nulo, divida separadamente as partes real e imaginária do numerador por ele para obter a forma a + bi.",
     "complex_substitute_i_sq": "Por definição da unidade imaginária, o quadrado de i é −1. Assim, o quadrado do termo imaginário se torna um número real que pode ser somado à parte real.",
     "conic_complete_square": "Para cada variável, reúna os termos quadrático e linear completando o quadrado. Isso equivale a transladar o centro para a origem. A constante restante determina o segundo membro da equação reduzida.",
-    "conic_invariants": "O invariante I_2 e o determinante da matriz completa dependem da equação, não da escolha dos eixos. Seus sinais permitem distinguir elipses, parábolas e hipérboles antes mesmo de reescrever a equação.",
+    "conic_invariants": "O invariante I₂ e o determinante da matriz completa dependem da equação, não da escolha dos eixos. Seus sinais permitem distinguir elipses, parábolas e hipérboles antes mesmo de reescrever a equação.",
     "deriv_chain": "Para derivar uma função composta, calcule a derivada da função externa no valor da função interna e multiplique pela derivada da função interna.",
     "deriv_eval_terms": "Calcule as derivadas das funções componentes e substitua os resultados na fórmula da regra. Essa forma intermediária mostra os termos antes de qualquer cancelamento ou redução.",
     "deriv_product": "A derivada de um produto não é o produto das derivadas. Derive um fator de cada vez, mantendo o outro inalterado, e some os dois termos obtidos.",

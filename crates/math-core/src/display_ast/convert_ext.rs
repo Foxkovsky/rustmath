@@ -56,10 +56,45 @@ pub(super) fn func_kind(kind: FuncKind, list: &[Expr], opts: DisplayOpts) -> Dis
         },
         FuncKind::Re => named_func("real", list, opts),
         FuncKind::Im => named_func("imag", list, opts),
-        FuncKind::Dot => named_func("dot", list, opts),
-        FuncKind::Cross => named_func("cross", list, opts),
+        FuncKind::Dot | FuncKind::Cross => vector_product(kind, list, opts)
+            .unwrap_or_else(|| named_func(&func_name(kind), list, opts)),
         _ => named_func(&func_name(kind), list, opts),
     }
+}
+
+// The display clients use × for two 3×1 columns and · for row vectors.
+fn vector_product(kind: FuncKind, list: &[Expr], opts: DisplayOpts) -> Option<DisplayNodeKind> {
+    let [Expr::Matrix(a), Expr::Matrix(b)] = list else {
+        return None;
+    };
+    let size = |rows: &[Vec<Expr>]| match rows {
+        [row] => Some(row.len()),
+        _ if rows.iter().all(|r| r.len() == 1) => Some(rows.len()),
+        _ => None,
+    };
+    let n = size(a)?;
+    if n == 0 || size(b)? != n || (kind == FuncKind::Cross && n != 3) {
+        return None;
+    }
+    let factors = [a, b].map(|matrix| {
+        let cells = matrix
+            .iter()
+            .flatten()
+            .map(|e| expr_to_display_with_opts(e, opts));
+        let rows = if kind == FuncKind::Cross {
+            cells.map(|cell| vec![cell]).collect()
+        } else {
+            vec![cells.collect()]
+        };
+        DisplayNode::new(DisplayNodeKind::Matrix {
+            delim: MatrixDelim::Bracket,
+            augmented_col: None,
+            rows,
+        })
+    });
+    Some(DisplayNodeKind::Mul {
+        factors: factors.into(),
+    })
 }
 
 pub(super) fn func_name(kind: FuncKind) -> String {

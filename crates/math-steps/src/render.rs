@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use math_core::ast::{FuncKind, MatrixCheckKind, Obligation};
+use math_core::ast::FuncKind;
 use math_core::display_ast::{DisplayNode, annotate_step_diff};
 use math_core::rules::RuleRegistry;
 use math_core::{Answer, Expr, Report, Solution, Step, StepKind, StepReport};
@@ -316,6 +316,7 @@ fn render_with_context(
         })
         .collect::<Result<Vec<_>, _>>()?;
     crate::render_focus::refine(&mut cards, steps, context.locale);
+    crate::render_matrix::refine(&mut cards, steps, final_answer);
     Ok(cards)
 }
 
@@ -330,30 +331,18 @@ struct Context<'a> {
 impl Context<'_> {
     fn step_theory(&self, step: &Step, explain_key: &str) -> Option<TheoryCard> {
         let rule_id = step.rule.as_str();
-        let theory_id = match (rule_id, &step.obligation) {
-            ("matrix_arith_expand" | "matrix_arith_eval", _)
-                if matches!(self.input, Some(Expr::Mul(items))
-                    if items.iter().filter(|e| matches!(e, Expr::Matrix(_))).count() >= 2) =>
-            {
-                "matrix_row_column"
-            }
-            ("comb_factorial_formula" | "comb_cancel_factors" | "comb_choose_perm_eval", _)
+        let theory_id = match rule_id {
+            "comb_factorial_formula" | "comb_cancel_factors" | "comb_choose_perm_eval"
                 if matches!(self.input, Some(Expr::Func(FuncKind::Perm, _))) =>
             {
                 "ordered_selection"
             }
-            ("trig_evaluate_special", _)
+            "trig_evaluate_special"
                 if step.after == Expr::int(1) && is_pythagorean_pair(&step.before) =>
             {
                 "kernel_trig_pythag_simplify"
             }
-            ("vector_ops_eval", Obligation::MatrixCheck { kind }) => match kind {
-                MatrixCheckKind::VectorCross => "vector_cross_expand",
-                MatrixCheckKind::VectorDot => "vector_dot_expand",
-                MatrixCheckKind::VectorNorm => "vector_norm_expand",
-                _ => rule_id,
-            },
-            _ => rule_id,
+            _ => crate::render_matrix::theory_id(step, self.input),
         };
         self.catalog
             .theory_card_for(theory_id, explain_key)
@@ -375,8 +364,14 @@ impl Context<'_> {
             |rule| rule.spec().explain_key.clone(),
         );
         let args = rule.map_or_else(|| step.args.clone(), |rule| ordered_args(rule, step));
-        let (text, title_spans) = self.text_and_title(&explain_key, &args)?;
         let why = self.step_theory(step, &explain_key);
+        let title_key = match (rule_id, why.as_ref()) {
+            ("matrix_arith_expand", Some(card)) if card.rule_id == "matrix_row_column" => {
+                "matrix_row_column"
+            }
+            _ => &explain_key,
+        };
+        let (text, title_spans) = self.text_and_title(title_key, &args)?;
         if let Some(card) = &why {
             theory_cards
                 .entry(card.rule_id.clone())

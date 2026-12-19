@@ -9,7 +9,7 @@ domain: ℝ
 status: Символически доказано
 step 0 [Conclusion]: Составим характеристическое уравнение Eq(det(Neg(I*\lambda)+A),0) | [2 0; 0 3] -> [2 0; 0 3]
   text: Составим характеристическое уравнение det(-\lambda*I + A) = 0
-  summary: [2 0; 0 3]
+  summary: Eq((Neg(lambda)+2)*(Neg(lambda)+3),0)
   subproof: Eq((Neg(lambda)+2)*(Neg(lambda)+3),0) | Разложение на множители | 2, 3
     step 0 [Transform]: Перенесём все члены в левую часть | (-lambda + 2)(-lambda + 3) = 0 -> lambda^2 - 5lambda + 6 = 0
       text: Перенесём все члены в левую часть
@@ -35,6 +35,6 @@ step 0 [Conclusion]: Составим характеристическое ур�
       step 0 [Conclusion]: Решим линейное уравнение: корень равен 2 | lambda - 2 = 0 -> lambda = 2
         text: Решим линейное уравнение: корень равен 2
         summary: 2
-step 1 [Conclusion]: Найдём собственные значения и векторы | [2 0; 0 3] -> Eq((Neg(lambda)+2)*(Neg(lambda)+3),0)
+step 1 [Conclusion]: Найдём собственные значения и векторы; Eq(λ,2): Eq((A+Neg(2*I))*v,0) ⇒ Eq(y,0), Eq(x,1); Eq(λ,3): Eq((A+Neg(3*I))*v,0) ⇒ Eq(x,0), Eq(y,1) | [2 0; 0 3] -> Eq((Neg(lambda)+2)*(Neg(lambda)+3),0)
   text: Найдём собственные значения и векторы
   summary: Eq(λ,2); Eq(λ,3)

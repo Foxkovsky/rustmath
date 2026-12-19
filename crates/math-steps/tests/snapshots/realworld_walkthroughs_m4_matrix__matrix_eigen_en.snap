@@ -9,7 +9,7 @@ domain: ℝ
 status: Symbolically proved
 step 0 [Conclusion]: Form the characteristic equation Eq(det(Neg(I*\lambda)+A),0) | [2 0; 0 3] -> [2 0; 0 3]
   text: Form the characteristic equation det(-\lambda*I + A) = 0
-  summary: [2 0; 0 3]
+  summary: Eq((Neg(lambda)+2)*(Neg(lambda)+3),0)
   subproof: Eq((Neg(lambda)+2)*(Neg(lambda)+3),0) | Factoring | 2, 3
     step 0 [Transform]: Move all terms to the left side | (-lambda + 2)(-lambda + 3) = 0 -> lambda^2 - 5lambda + 6 = 0
       text: Move all terms to the left side
@@ -35,6 +35,6 @@ step 0 [Conclusion]: Form the characteristic equation Eq(det(Neg(I*\lambda)+A),0
       step 0 [Conclusion]: Solve the linear equation: root is 2 | lambda - 2 = 0 -> lambda = 2
         text: Solve the linear equation: root is 2
         summary: 2
-step 1 [Conclusion]: Find the eigenvalues and eigenvectors | [2 0; 0 3] -> Eq((Neg(lambda)+2)*(Neg(lambda)+3),0)
+step 1 [Conclusion]: Find the eigenvalues and eigenvectors; Eq(λ,2): Eq((A+Neg(2*I))*v,0) ⇒ Eq(y,0), Eq(x,1); Eq(λ,3): Eq((A+Neg(3*I))*v,0) ⇒ Eq(x,0), Eq(y,1) | [2 0; 0 3] -> Eq((Neg(lambda)+2)*(Neg(lambda)+3),0)
   text: Find the eigenvalues and eigenvectors
   summary: Eq(λ,2); Eq(λ,3)

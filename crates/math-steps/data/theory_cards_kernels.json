@@ -613,8 +613,8 @@
       }
     ],
     "text": {
-      "en": "The invariant I_2 and the full determinant depend only on the equation, not on a choice of axes. Their signs separate ellipses from parabolas and hyperbolas before any rewriting.",
-      "ru": "Инвариант I_2 и полный определитель зависят только от уравнения, а не от выбора осей. Их знаки отличают эллипс от параболы и гиперболы ещё до преобразований."
+      "en": "The invariant I₂ and the full determinant depend only on the equation, not on a choice of axes. Their signs separate ellipses from parabolas and hyperbolas before any rewriting.",
+      "ru": "Инвариант I₂ и полный определитель зависят только от уравнения, а не от выбора осей. Их знаки отличают эллипс от параболы и гиперболы ещё до преобразований."
     }
   },
   "deriv_chain": {

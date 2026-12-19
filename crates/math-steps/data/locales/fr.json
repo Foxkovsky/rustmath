@@ -554,7 +554,7 @@
     "complex_simplify_quotient": "Une fois le dénominateur réel et non nul, on divise séparément les parties réelle et imaginaire du numérateur par ce dénominateur pour obtenir la forme a + bi.",
     "complex_substitute_i_sq": "Par définition de l’unité imaginaire, le carré de i vaut -1. Le carré du terme imaginaire devient ainsi un nombre réel que l’on regroupe avec la partie réelle.",
     "conic_complete_square": "Pour chaque variable, on regroupe les termes du second et du premier degré en complétant le carré. Dans les nouvelles coordonnées, le centre devient l’origine et la constante restante détermine le second membre de l’équation réduite.",
-    "conic_invariants": "L’invariant I_2 et le déterminant complet ne dépendent pas du choix des axes. Leurs signes permettent de distinguer ellipses, paraboles et hyperboles avant même de transformer l’équation.",
+    "conic_invariants": "L’invariant I₂ et le déterminant complet ne dépendent pas du choix des axes. Leurs signes permettent de distinguer ellipses, paraboles et hyperboles avant même de transformer l’équation.",
     "deriv_chain": "Pour dériver une composée, on évalue la dérivée de la fonction extérieure en la valeur de la fonction intérieure, puis on multiplie par la dérivée de cette dernière.",
     "deriv_eval_terms": "On calcule les dérivées des fonctions composantes et on les remplace dans la formule. Cette écriture intermédiaire laisse apparaître tous les termes avant les simplifications et les regroupements.",
     "deriv_product": "La dérivée d’un produit n’est pas le produit des dérivées. On dérive chaque facteur à tour de rôle en conservant l’autre, puis on additionne les deux termes obtenus.",

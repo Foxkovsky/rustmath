@@ -289,7 +289,11 @@ impl RawCard {
     fn into_card(self, id: &str) -> Result<TheoryCard, TheoryCardError> {
         validate_prose(id, &self.formula, &self.text.en, &self.text.ru)?;
         let before_expr = parse_expr(id, "before", &self.example.before)?;
-        let before_display = expr_to_display(&before_expr);
+        let before_display = if id == "vector_dot_expand" {
+            crate::render_matrix::component_sum(&before_expr)
+        } else {
+            expr_to_display(&before_expr)
+        };
         let parsed_opts = self
             .example
             .opts

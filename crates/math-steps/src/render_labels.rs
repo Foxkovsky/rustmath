@@ -6,6 +6,17 @@ use crate::Locale;
 pub(super) struct Label([&'static str; 8]);
 
 impl Label {
+    pub(super) const READ_INVERSE: Self = Self([
+        "Read the inverse from the right block",
+        "Выпишем обратную матрицу из правого блока",
+        "Leemos la inversa en el bloque derecho",
+        "Lire la matrice inverse dans le bloc de droite",
+        "Die inverse Matrix im rechten Block ablesen",
+        "نقرأ المصفوفة العكسية من الجزء الأيمن",
+        "从右侧分块读出逆矩阵",
+        "Lemos a inversa no bloco da direita",
+    ]);
+
     pub(super) fn get(&self, locale: Locale) -> &'static str {
         self.0[match locale {
             Locale::En => 0,
