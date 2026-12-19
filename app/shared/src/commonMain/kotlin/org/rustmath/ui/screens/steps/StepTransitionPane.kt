@@ -12,18 +12,19 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
@@ -168,6 +169,24 @@ internal fun StepTransitionBodyPane(
 }
 
 @Composable
+private fun TransitionRow(content: @Composable RowScope.() -> Unit) {
+    // Let wrapped formulas determine the height; intrinsic estimates can omit the last line.
+    Box(Modifier.fillMaxWidth().defaultMinSize(minHeight = 40.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 36.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            content = content,
+        )
+        StepDownArrow(
+            Modifier.matchParentSize()
+                .wrapContentWidth(Alignment.Start)
+                .padding(start = 6.dp, top = 2.dp, bottom = 2.dp)
+                .width(18.dp),
+        )
+    }
+}
+
+@Composable
 private fun SlideTransitionBody(
     slide: StepSlide,
     strings: UiStrings,
@@ -182,18 +201,7 @@ private fun SlideTransitionBody(
             .fillMaxWidth()
             .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 14.dp),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(IntrinsicSize.Min),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            StepDownArrow(
-                modifier = Modifier
-                    .padding(start = 6.dp, top = 2.dp, bottom = 2.dp)
-                    .width(18.dp)
-                    .fillMaxHeight(),
-            )
+        TransitionRow {
             Column(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier

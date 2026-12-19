@@ -114,6 +114,27 @@ class VerticalStepsRenderTest {
     }
 
     @Test
+    fun wrappedPolynomialQuotientIsVisibleInsideTheStep() {
+        val response = NativeSolverClient.solve(SolveRequest("{x^3-6x^2+11x-6=0}", locale = LocaleDto.EN))
+        val step = response.steps.first()
+        val lines = (step.detail as StepDetailDto.Calculations).lines
+        val last = lines.last()
+        val rhs = last.chain.last()
+        val product = rhs.node as DisplayNodeKindDto.Mul
+        val swapped = rhs.copy(node = product.copy(factors = product.factors.reversed()))
+        fun render(term: DisplayNodeDto, name: String) = renderPng(name, height = 1800) {
+            val line = last.copy(chain = last.chain.dropLast(1) + term)
+            val modified = step.copy(detail = StepDetailDto.Calculations(lines.dropLast(1) + line))
+            val result = response.copy(steps = listOf(modified) + response.steps.drop(1))
+            StepsScreen(result, 0, uiStringsFor(LocaleDto.EN), {}, {}, {}, expandAllSubstepsByDefault = true)
+        }
+        assertFalse(
+            render(rhs, "quotient").contentEquals(render(swapped, "quotient_swapped")),
+            "Changing the order of the factors must change the rendered calculation",
+        )
+    }
+
+    @Test
     fun guidedStepsScreenRendersAcrossThemesLocalesAndExpandModes() {
         val response = syntheticMultiMethodResponse()
         val lightEn = renderPng("steps_guided_light_en", theme = ThemeMode.LIGHT) {
