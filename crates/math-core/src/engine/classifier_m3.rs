@@ -19,6 +19,30 @@ pub(super) fn classify(input: &Expr, opts: &Opts) -> Result<Option<Classificatio
     if matches!(input, Expr::Limit { .. }) {
         return limit(input, opts);
     }
+    if let Expr::FuncCall {
+        name,
+        order: 0,
+        args,
+    } = input
+        && name.as_str() == "eval_at"
+    {
+        let [
+            Expr::Deriv {
+                var: Some(v),
+                order: 1,
+                ..
+            },
+            Expr::Symbol(x),
+            a,
+        ] = args.as_slice()
+        else {
+            return Err(Unsupported::OutOfScope("invalid_evaluation_point"));
+        };
+        if v != x || !a.free_symbols().is_empty() || opts.deriv_order().is_some() {
+            return Err(Unsupported::OutOfScope("invalid_evaluation_point"));
+        }
+        return Ok(Some(derivative(input.clone(), v.clone(), 1)));
+    }
     if let Expr::Func(FuncKind::Grad, args) = input {
         return gradient(input, args, opts);
     }

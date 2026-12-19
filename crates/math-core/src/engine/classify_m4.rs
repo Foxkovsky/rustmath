@@ -103,6 +103,9 @@ pub(super) fn classify_or_pending(
     input: &Expr,
     opts: &Opts,
 ) -> Result<Option<Classification>, Unsupported> {
+    if matches!(input,Expr::FuncCall{name,order:0,..} if name.as_str()=="eval_at") {
+        return Ok(None);
+    }
     if matches!(input, Expr::Limit { .. }) && complex::contains_complex(input) {
         return if opts.allow_complex() {
             Ok(None)

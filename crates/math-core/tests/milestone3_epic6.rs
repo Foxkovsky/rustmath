@@ -19,6 +19,27 @@ fn result(s: &str, o: &Opts) -> Expr {
     }
 }
 #[test]
+fn evaluated_derivatives() {
+    for (body, point, target) in [
+        ("root2({x^2+3})+frac({2x},{x+1})", 1, "{1}"),
+        ("frac({x^2-2},{x^2+2})", 2, "{frac({4},{9})}"),
+    ] {
+        let s = format!(
+            "{{function({{eval_at}},{{derivation_diff({{x}},{{{body}}})}},{{x}},{{{point}}})}}"
+        );
+        assert_eq!(
+            result(&s, &Opts::new()),
+            math_core::canon::canon(&expr(target)).unwrap()
+        );
+    }
+    for (body, var) in [("x^2", "y"), ("abs({x})", "x"), ("frac({1},{x})", "x")] {
+        let s = format!(
+            "{{function({{eval_at}},{{derivation_diff({{x}},{{{body}}})}},{{{var}}},{{0}})}}"
+        );
+        assert!(solve(&expr(&s), &Opts::new()).is_err());
+    }
+}
+#[test]
 fn radical_limits() {
     for (s, target) in [
         (

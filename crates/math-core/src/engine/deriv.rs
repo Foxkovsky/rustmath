@@ -25,6 +25,15 @@ pub(crate) fn differentiate(
     rule_id: &str,
     current: &Expr,
 ) -> Result<Option<KernelOutcome>, Unsupported> {
+    if let Expr::FuncCall {
+        name,
+        order: 0,
+        args,
+    } = current
+        && name.as_str() == "eval_at"
+    {
+        return point(args);
+    }
     let Expr::Deriv { body, var, order } = current else {
         return Ok(None);
     };
@@ -47,6 +56,56 @@ pub(crate) fn differentiate(
         return Ok(None);
     }
     Ok(Some(super::m3_deriv::build(body, var, *order)?))
+}
+fn point(args: &[Expr]) -> Result<Option<KernelOutcome>, Unsupported> {
+    use super::{limits_helpers::substitute, m4_complex_steps::assemble, m4_ode_support::kernel};
+    use crate::ast::{Answer, Obligation, SymbolId};
+    let [
+        Expr::Deriv {
+            body,
+            var: Some(x),
+            order: 1,
+        },
+        v,
+        a,
+    ] = args
+    else {
+        return Ok(None);
+    };
+    if body.free_symbols().iter().any(|z| z != x) || !smooth(&substitute(body, x, a)) {
+        return Err(Unsupported::OutOfScope("derivative_not_regular_at_point"));
+    }
+    let d = canon(&super::deriv_rules::differentiate(body, x)?.0)?;
+    let at = Expr::func_call(
+        SymbolId::new("eval_at"),
+        0,
+        vec![d.clone(), v.clone(), a.clone()],
+    );
+    let raw = substitute(&d, x, a);
+    let value = canon(&raw)?;
+    let step = |rule, e| kernel(rule, e, Obligation::DerivativeCheck);
+    let mut steps = vec![step("deriv_table", at)];
+    if raw != value {
+        steps.push(step("deriv_eval_terms", raw))
+    }
+    steps.push(step("deriv_simplify", value.clone()));
+    Ok(assemble(steps, Some(Answer::Expr(value))))
+}
+fn smooth(e: &Expr) -> bool {
+    use crate::canon::surd::QuadSurd;
+    let q = |a: &Expr| QuadSurd::try_from_expr(a).ok().flatten();
+    match e {
+        Expr::Int(_) | Expr::Rat(_) => true,
+        Expr::Add(v) | Expr::Mul(v) => v.iter().all(smooth),
+        Expr::Pow(b, k) => {
+            matches!(k.as_ref(),Expr::Int(i) if i.is_positive()||q(b).is_some_and(|v|!v.is_zero()))
+                && smooth(b)
+        }
+        Expr::Func(FuncKind::Sqrt, v) => {
+            matches!(v.as_slice(),[a] if smooth(a)&&q(a).and_then(|v|v.sign_real().ok()).is_some_and(|s|s.is_gt()))
+        }
+        _ => false,
+    }
 }
 
 /// True when `body` requires product, quotient, or chain rule rather than basic rules.

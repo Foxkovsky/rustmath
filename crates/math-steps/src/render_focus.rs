@@ -73,7 +73,25 @@ fn focus_sum(card: &mut StepCard, previous: &Step, step: &Step, locale: Locale) 
     }
 }
 
-fn ode_caption(step: &Step) -> Option<(&'static str, &'static str)> {
+fn calculus_caption(step: &Step) -> Option<(&'static str, &'static str)> {
+    if step.obligation == Obligation::DerivativeCheck {
+        let at = |e: &Expr| matches!(e,Expr::FuncCall{name,..} if name.as_str()=="eval_at");
+        if at(&step.after) {
+            return Some((
+                "Differentiate before evaluating at the point",
+                "Сначала найдём производную",
+            ));
+        }
+        if at(&step.before) {
+            return Some((
+                "Substitute the given point into the derivative",
+                "Подставим заданную точку в производную",
+            ));
+        }
+        if step.before.free_symbols().is_empty() && !matches!(step.before, Expr::Deriv { .. }) {
+            return Some(("Evaluate the result exactly", "Вычислим точное значение"));
+        }
+    }
     match (step.rule.as_str(), &step.detail) {
         ("ode_char_equation", Some(StepDetail::Calculations(rows)))
             if rows.iter().any(|r| r.lhs == Some(Expr::sym("Re P"))) =>
@@ -95,7 +113,7 @@ fn ode_caption(step: &Step) -> Option<(&'static str, &'static str)> {
     }
 }
 fn phase_caption(card: &StepCard, step: &Step) -> Option<(&'static str, &'static str)> {
-    if let Some(text) = ode_caption(step) {
+    if let Some(text) = calculus_caption(step) {
         return Some(text);
     }
     let unchanged = card.kind == StepKind::Conclusion && card.before_display == card.after_display;

@@ -20,6 +20,12 @@ type Calc = Result<Confidence, VerifyFailure>;
 
 /// Symbolic derivative check; never downgrades to `Numeric`.
 pub(crate) fn check_derivative(ctx: &Ctx<'_>, step: &Step) -> Calc {
+    if matches!(ctx.original_problem,Expr::FuncCall{name,..} if name.as_str()=="eval_at") {
+        return point::check(ctx, step)
+            .filter(|v| *v)
+            .map(|_| Confidence::Proved)
+            .ok_or(VerifyFailure::DerivativeMismatch);
+    }
     let (body, var, order) =
         derivative_parts(ctx, step).ok_or(VerifyFailure::DerivativeMismatch)?;
     let is_leibniz = matches!(body, Expr::Integral { .. });
@@ -52,6 +58,8 @@ pub(crate) fn check_derivative(ctx: &Ctx<'_>, step: &Step) -> Calc {
         Err(VerifyFailure::DerivativeMismatch)
     }
 }
+#[path = "derivative_point.rs"]
+mod point;
 
 /// Symbolic antiderivative proof of `step.after`, falling back to the numerical sampler.
 pub(crate) fn check_antiderivative(ctx: &Ctx<'_>, step: &Step) -> Calc {

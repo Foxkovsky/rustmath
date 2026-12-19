@@ -137,6 +137,18 @@ pub(super) fn structured_kind(expr: &Expr, opts: DisplayOpts) -> DisplayNodeKind
                 named_func("det", std::slice::from_ref(inner), opts)
             }
         }
+        Expr::FuncCall {
+            name,
+            order: 0,
+            args,
+        } if name.as_str() == "eval_at" && args.len() == 3 => named_func(
+            "eval",
+            &[
+                args[0].clone(),
+                Expr::rel(crate::ast::RelOp::Eq, args[1].clone(), args[2].clone()),
+            ],
+            opts,
+        ),
         Expr::FuncCall { name, order, args } => DisplayNodeKind::Func {
             name: name.as_str().to_owned(),
             order: *order,
