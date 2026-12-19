@@ -7,10 +7,11 @@
 #![forbid(unsafe_code)]
 
 use crate::ast::{
-    Answer, CalcKind, CalcLine, Completeness, Confidence, Expr, MethodId, Obligation, Root,
-    StepDetail, StepKind, SubProof, SubProofRole, SymbolId,
+    Answer, CalcKind, CalcLine, Completeness, Confidence, Expr, FuncKind, MethodId, Obligation,
+    RelOp, Root, StepDetail, StepKind, SubProof, SubProofRole, SymbolId,
 };
 
+use super::eval_chain::equality_line;
 use super::kernels::{KernelStep, outcome};
 use super::m2_sys_nonlinear_forms::{Reduction, substitute};
 
@@ -18,23 +19,59 @@ pub(crate) const SOLVE_REDUCED: &str = "system_nonlinear_solve_reduced";
 pub(crate) const BACK_SUB: &str = "system_nonlinear_back_sub";
 
 #[derive(Clone, Debug)]
-pub(super) struct Substitution {
-    pub(super) pivot: SymbolId,
-    pub(super) value: Expr,
-    pub(super) target: usize,
+pub(super) enum Derivation {
+    Substitute {
+        pivot: SymbolId,
+        value: Expr,
+        target: usize,
+    },
+    SumSquare {
+        circle: Expr,
+        product: Expr,
+        square: Expr,
+        sum: Expr,
+    },
 }
 
-impl Substitution {
-    pub(super) fn detail(&self, problem: &Expr) -> Option<StepDetail> {
-        let Expr::System(rows) = problem else {
-            return None;
+impl Derivation {
+    pub(super) fn detail(&self, problem: &Expr, vars: &[SymbolId]) -> Option<StepDetail> {
+        let (first, second) = match self {
+            Self::Substitute {
+                pivot,
+                value,
+                target,
+            } => {
+                let Expr::System(rows) = problem else {
+                    return None;
+                };
+                let mut isolated = equality_line(vec![value.clone()]);
+                isolated.lhs = Some(Expr::Symbol(pivot.clone()));
+                (isolated, substitute(rows.get(*target)?, pivot, value))
+            }
+            Self::SumSquare {
+                circle,
+                product,
+                square,
+                sum,
+            } => {
+                let pair = Expr::add(vars.iter().cloned().map(Expr::Symbol).collect());
+                let twice = Expr::mul(vec![Expr::int(2), product.clone()]);
+                let mut line =
+                    equality_line(vec![Expr::add(vec![circle.clone(), twice]), square.clone()]);
+                line.lhs = Some(Expr::pow(pair.clone(), Expr::int(2)));
+                (
+                    line,
+                    Expr::rel(
+                        RelOp::Eq,
+                        Expr::func(FuncKind::Abs, vec![pair]),
+                        sum.clone(),
+                    ),
+                )
+            }
         };
-        let target = substitute(rows.get(self.target)?, &self.pivot, &self.value);
-        let mut isolated = super::eval_chain::equality_line(vec![self.value.clone()]);
-        isolated.lhs = Some(Expr::Symbol(self.pivot.clone()));
         Some(StepDetail::Calculations(vec![
-            isolated,
-            super::eval_chain::equality_line(vec![target]),
+            first,
+            equality_line(vec![second]),
         ]))
     }
 }
@@ -69,7 +106,7 @@ fn reduced_step(reduction: &Reduction) -> KernelStep {
 fn back_sub_step(reduction: &Reduction) -> KernelStep {
     let mut step = conclusion(reduction.reduced.clone(), BACK_SUB, Vec::new());
     let mut lines = tuple_lines(&reduction.tuples);
-    if let Some(binding) = &reduction.substitution {
+    if let Some(Derivation::Substitute { pivot, value, .. }) = &reduction.derivation {
         for (pair, tuple) in lines
             .as_chunks_mut::<2>()
             .0
@@ -79,8 +116,8 @@ fn back_sub_step(reduction: &Reduction) -> KernelStep {
             let Some(root) = tuple.get(&reduction.var) else {
                 continue;
             };
-            let raw = substitute(&binding.value, &reduction.var, root);
-            let line = &mut pair[usize::from(binding.pivot > reduction.var)];
+            let raw = substitute(value, &reduction.var, root);
+            let line = &mut pair[usize::from(*pivot > reduction.var)];
             if line.chain.first() != Some(&raw) {
                 line.chain.insert(0, raw);
             }

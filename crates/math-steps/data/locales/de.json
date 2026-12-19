@@ -369,7 +369,7 @@
     "sys_nonlinear_elim": "Die Gleichungen voneinander abziehen, um den gemeinsamen quadratischen Anteil zu eliminieren",
     "sys_nonlinear_no_solution": "Die reduzierte Gleichung hat keine reellen Lösungen, also hat auch das System keine reelle Lösung",
     "sys_nonlinear_subst": "Eine lineare Gleichung nach einer Unbekannten auflösen und den Ausdruck in die andere Gleichung einsetzen",
-    "sys_nonlinear_symmetric": "Das symmetrische System mit dem Satz von Vieta auf eine quadratische Gleichung zurückführen",
+    "sys_nonlinear_symmetric": "Den Satz von Vieta für jede mögliche Summe anwenden",
     "system_augment": "Das System als erweiterte Koeffizientenmatrix schreiben",
     "system_cramer": "Das System mit der cramerschen Regel lösen",
     "system_elimination": "Das System durch Elimination lösen",

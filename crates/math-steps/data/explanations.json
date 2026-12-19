@@ -2585,8 +2585,8 @@
   "sys_nonlinear_symmetric": {
     "arity": 0,
     "templates": {
-      "default": "Reduce the symmetric system to a quadratic through Vieta's formulas",
-      "ru": "Сведём симметричную систему к квадратному уравнению по формулам Виета"
+      "default": "Apply Vieta's formulas for each possible sum",
+      "ru": "Применим формулы Виета для каждой возможной суммы"
     }
   },
   "system_augment": {

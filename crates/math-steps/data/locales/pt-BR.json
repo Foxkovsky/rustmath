@@ -369,7 +369,7 @@
     "sys_nonlinear_elim": "Subtraia uma equação da outra para eliminar a parte quadrática comum",
     "sys_nonlinear_no_solution": "A equação reduzida não tem raízes reais, portanto o sistema não tem solução real",
     "sys_nonlinear_subst": "Isole uma incógnita em uma equação linear e substitua a expressão obtida na outra equação",
-    "sys_nonlinear_symmetric": "Reduza o sistema simétrico a uma equação do segundo grau pelas relações de Viète",
+    "sys_nonlinear_symmetric": "Aplique as relações de Viète para cada soma possível",
     "system_augment": "Represente o sistema por uma matriz aumentada",
     "system_cramer": "Resolva o sistema pela regra de Cramer",
     "system_elimination": "Resolva o sistema por eliminação",

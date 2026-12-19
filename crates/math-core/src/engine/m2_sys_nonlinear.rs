@@ -53,8 +53,8 @@ pub(crate) fn phase(
     );
     main.step.kind = StepKind::Transform;
     main.step.rule = Some(reduction.family.rule());
-    if let Some(substitution) = &reduction.substitution {
-        main.step.detail = substitution.detail(problem);
+    if let Some(derivation) = &reduction.derivation {
+        main.step.detail = derivation.detail(problem, vars);
     }
     main.extra_steps = m2_sys_nonlinear_steps::conclusion_steps(&reduction);
     main.guards = reduction.guards;

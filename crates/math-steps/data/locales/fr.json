@@ -369,7 +369,7 @@
     "sys_nonlinear_elim": "Soustraire les équations pour éliminer la partie commune du second degré",
     "sys_nonlinear_no_solution": "L’équation réduite n’a aucune racine réelle : le système n’a donc aucune solution réelle",
     "sys_nonlinear_subst": "Isoler une inconnue dans une équation du premier degré et la remplacer dans l’autre équation",
-    "sys_nonlinear_symmetric": "Ramener le système symétrique à une équation du second degré par les relations de Viète",
+    "sys_nonlinear_symmetric": "Appliquer les relations de Viète pour chaque somme possible",
     "system_augment": "Écrire le système sous forme de matrice augmentée",
     "system_cramer": "Résoudre le système par la règle de Cramer",
     "system_elimination": "Résoudre le système par élimination",

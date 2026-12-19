@@ -15,7 +15,7 @@ use crate::poly::rational::extract_rational;
 use crate::poly::unipoly::UniPoly;
 
 use super::alg_eq::{self, real_roots};
-use super::m2_sys_nonlinear_steps::Substitution;
+use super::m2_sys_nonlinear_steps::Derivation;
 use super::poly_extract::{num_error, rat_expr};
 
 /// Supported reduction family, selecting the didactic rule id.
@@ -46,7 +46,7 @@ impl Family {
 /// One complete algebraic reduction of a nonlinear system.
 #[derive(Clone, Debug)]
 pub(crate) struct Reduction {
-    pub(super) substitution: Option<Substitution>,
+    pub(super) derivation: Option<Derivation>,
     /// Reduced univariate equation in `var`.
     pub(crate) reduced: Expr,
     /// Variable of the reduced equation.
@@ -131,7 +131,7 @@ fn reduce_2x2(vars: &[SymbolId], residuals: &[Expr]) -> Result<Option<Reduction>
             let mut reduced =
                 substitute_reduction(vars, other, &pivot, &value, Family::Substitution)?;
             if let Some(solution) = &mut reduced {
-                solution.substitution = Some(Substitution {
+                solution.derivation = Some(Derivation::Substitute {
                     pivot,
                     value,
                     target: 1 - index,
@@ -233,7 +233,7 @@ pub(crate) fn solve_univariate(
     let guards = guard_exprs.into_iter().map(Constraint::non_zero).collect();
     let no_solution = roots.is_empty() && family != Family::Symmetric;
     Ok(Reduction {
-        substitution: None,
+        derivation: None,
         reduced,
         var: var.clone(),
         tuples: Vec::new(),
@@ -315,7 +315,7 @@ fn symmetric_2x2(vars: &[SymbolId], residuals: &[Expr]) -> Result<Option<Reducti
     };
     let mut reduced = recover_pairs(vars, solved, &pivot, &value)?;
     if let Some(solution) = &mut reduced {
-        solution.substitution = Some(Substitution {
+        solution.derivation = Some(Derivation::Substitute {
             pivot,
             value,
             target,
@@ -388,27 +388,22 @@ fn circle_product(
     // x + y = +-sqrt(a + 2p) for x^2 + y^2 = a and x*y = p.
     let two_p = product.checked_mul(&Rat::from_i64(2)).map_err(num_error)?;
     let square = circle.checked_add(&two_p).map_err(num_error)?;
-    let Some(mut sum) = square.checked_exact_sqrt().map_err(num_error)? else {
+    let Some(sum) = square.checked_exact_sqrt().map_err(num_error)? else {
         return Err(Unsupported::OutOfScope("nonlinear_systems: M4"));
     };
     let mut sums = vec![sum.clone()];
     if !sum.is_zero() {
-        sum = sum.neg_val();
-        sums.push(sum);
+        sums.push(sum.neg_val());
     }
     let mut tuples = Vec::new();
-    let mut roots = Vec::new();
-    let mut degree = 2;
-    let mut reduced = Expr::int(0);
-    for (index, total) in sums.iter().enumerate() {
-        let poly = vieta_poly(total, product)?;
-        let solved = solve_univariate(&poly.to_expr(&vars[0]), &vars[0], Family::Symmetric)?;
-        if index == 0 {
-            reduced = solved.reduced.clone();
-            roots = solved.roots.clone();
-            degree = solved.degree;
-        }
+    let mut roots = std::collections::BTreeSet::new();
+    let mut factors = Vec::new();
+    for total in &sums {
+        let factor = vieta_poly(total, product)?.to_expr(&vars[0]);
+        let solved = solve_univariate(&factor, &vars[0], Family::Symmetric)?;
+        factors.push(factor);
         for root in &solved.roots {
+            roots.insert(root.clone());
             let partner = simpl(&Expr::add(vec![rat_expr(total), neg(root)]))
                 .ok_or(Unsupported::OutOfScope("nonlinear_systems: M4"))?;
             let mut tuple = BTreeMap::new();
@@ -417,11 +412,22 @@ fn circle_product(
             push_tuple(&mut tuples, vars, tuple);
         }
     }
+    let degree = if sum.is_zero() { 2 } else { 4 };
+    let lhs = if sum.is_zero() {
+        factors.remove(0)
+    } else {
+        Expr::mul(factors)
+    };
     Ok(Some(Reduction {
-        substitution: None,
-        reduced,
+        derivation: Some(Derivation::SumSquare {
+            circle: rat_expr(circle),
+            product: rat_expr(product),
+            square: rat_expr(&square),
+            sum: rat_expr(&sum),
+        }),
+        reduced: Expr::rel(RelOp::Eq, lhs, Expr::int(0)),
         var: vars[0].clone(),
-        roots,
+        roots: roots.into_iter().collect(),
         tuples,
         guards: Vec::new(),
         degree,

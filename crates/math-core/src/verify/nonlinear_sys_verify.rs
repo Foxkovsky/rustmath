@@ -9,6 +9,7 @@
 mod certificate;
 mod projection;
 mod substitution;
+mod symmetric;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -225,6 +226,11 @@ fn check_no_solution(
         equations(ctx.original_problem).map_err(|_| VerifyFailure::NoSolutionUnproved)?;
     if equations.len() != 2 {
         return Err(VerifyFailure::NoSolutionUnproved);
+    }
+    if let Some(pair) = symmetric::Circle::parse(equations, ctx.target_vars) {
+        return (pair.count() == Some(0))
+            .then_some(Confidence::Proved)
+            .ok_or(VerifyFailure::NoSolutionUnproved);
     }
     let vars = ctx
         .target_vars

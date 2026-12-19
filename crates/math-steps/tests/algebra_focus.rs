@@ -69,6 +69,21 @@ fn no_equality_root_does_not_mean_the_inequality_is_empty() {
 }
 
 #[test]
+fn two_possible_sums_give_both_quadratics() {
+    let result = render("{system({x^2+y^2=13},{x*y=6})}", Locale::Ru);
+    let text = common::walkthrough(&result);
+    assert!(text.contains("(x+y)^2 = 13+2*6 = 25"), "{text}");
+    assert!(text.contains("Eq(|x+y|,5)"), "{text}");
+    assert!(
+        result.steps[0].text.contains("Виета") && !result.steps[0].text.contains("к квадратному")
+    );
+    assert_eq!(
+        spans(&result.steps[1].summary_spans),
+        "Eq(x,Neg(3)) ∨ Eq(x,Neg(2)) ∨ Eq(x,2) ∨ Eq(x,3)"
+    );
+}
+
+#[test]
 fn circle_line_shows_substitution_roots_and_coordinate_calculations() {
     for locale in LOCALES {
         let result = render("{system({=({x^2+y^2},{25})},{=({x-y},{1})})}", locale);

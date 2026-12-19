@@ -31,7 +31,14 @@ pub(super) fn check(ctx: &VerificationContext<'_>, step: &Step) -> Option<()> {
         .filter_map(|(i, row)| isolate(&residual(row), &pivots).map(|(p, v)| (i, p, v)))
         .min_by_key(|(i, _, _)| !super::linear(&residual(&rows[*i]), ctx.target_vars));
     let Some((i, pivot, value)) = binding else {
-        return (rule != "sys_nonlinear_subst").then_some(());
+        if let Some(pair) = super::symmetric::Circle::parse(rows, ctx.target_vars) {
+            return pair.check(ctx, step);
+        }
+        return (!matches!(rule, "sys_nonlinear_subst" | "sys_nonlinear_symmetric")
+            && rows
+                .iter()
+                .all(|row| isolate(&residual(row), ctx.target_vars).is_none()))
+        .then_some(());
     };
     let var = ctx.target_vars.iter().find(|x| **x != pivot)?;
     let replaced = substitute_one(&rows[1 - i], &pivot, &value);
@@ -44,19 +51,7 @@ pub(super) fn check(ctx: &VerificationContext<'_>, step: &Step) -> Option<()> {
         }
         check_lines(step, &pivot, &value, &replaced)?;
         domain_check::check_domain(ctx.active_domain, &replaced, &step.after).ok()?;
-        let count = count_roots(&replaced, &step.after, var)?;
-        match ctx.answer {
-            None => {}
-            Some(Answer::NoSolution {
-                base_set: BaseSet::Real,
-            }) if count == 0 => {}
-            Some(Answer::SolutionTuples {
-                vars,
-                tuples,
-                completeness: Completeness::Complete,
-            }) if vars == ctx.target_vars && tuples.len() == count => {}
-            _ => return None,
-        }
+        check_count(ctx, count_roots(&replaced, &step.after, var)?)?;
     }
     if rule == "system_nonlinear_back_sub" {
         let Some(Answer::SolutionTuples { tuples, .. }) = ctx.answer else {
@@ -68,6 +63,21 @@ pub(super) fn check(ctx: &VerificationContext<'_>, step: &Step) -> Option<()> {
         check_tuple_lines(step, tuples, Some((&pivot, &value)))?;
     }
     Some(())
+}
+
+pub(super) fn check_count(ctx: &VerificationContext<'_>, count: usize) -> Option<()> {
+    match ctx.answer {
+        None => Some(()),
+        Some(Answer::NoSolution {
+            base_set: BaseSet::Real,
+        }) if count == 0 => Some(()),
+        Some(Answer::SolutionTuples {
+            vars,
+            tuples,
+            completeness: Completeness::Complete,
+        }) if vars == ctx.target_vars && tuples.len() == count => Some(()),
+        _ => None,
+    }
 }
 
 fn check_lines(step: &Step, pivot: &SymbolId, value: &Expr, replaced: &Expr) -> Option<()> {

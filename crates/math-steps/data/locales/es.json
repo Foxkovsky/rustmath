@@ -369,7 +369,7 @@
     "sys_nonlinear_elim": "Restar las ecuaciones para eliminar la parte cuadrática común",
     "sys_nonlinear_no_solution": "La ecuación reducida no tiene raíces reales, por lo que el sistema no tiene solución real",
     "sys_nonlinear_subst": "Despejar una incógnita en una ecuación lineal y sustituirla en la otra",
-    "sys_nonlinear_symmetric": "Reducir el sistema simétrico a una ecuación de segundo grado mediante las fórmulas de Viète",
+    "sys_nonlinear_symmetric": "Aplicar las fórmulas de Viète para cada suma posible",
     "system_augment": "Escribir el sistema como matriz ampliada",
     "system_cramer": "Resolver el sistema por la regla de Cramer",
     "system_elimination": "Resolver el sistema por eliminación",

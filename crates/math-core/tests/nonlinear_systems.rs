@@ -157,6 +157,46 @@ fn symmetric_sum_product_uses_vieta_and_orders_both_pairs() {
 fn symmetric_circle_product_yields_four_sign_pairs() {
     let solution = solve_ok("{system({=({x^2+y^2},{25})},{=({x*y},{12})})}");
     assert_pairs(&solution, &[(-4, -3), (-3, -4), (3, 4), (4, 3)]);
+    let Some(StepDetail::SubProof(proof)) = &solution.steps[1].detail else {
+        panic!("missing branches")
+    };
+    let Answer::RootSet { roots, .. } = &proof.answer else {
+        panic!("missing roots")
+    };
+    assert_eq!(roots.len(), 4, "both sums +7 and -7 must contribute");
+    let mut forged = solution.clone();
+    let Some(StepDetail::Calculations(rows)) = &mut forged.steps[0].detail else {
+        panic!("missing square of sum")
+    };
+    rows[0].chain = vec![Expr::int(25), Expr::int(25)];
+    assert!(!verify(&forged).passed());
+    let mut missing = solution;
+    let Answer::SolutionTuples { tuples, .. } = &mut missing.answer else {
+        panic!("missing pairs")
+    };
+    tuples.truncate(2);
+    let Some(StepDetail::Calculations(rows)) = &mut missing.steps[2].detail else {
+        panic!("missing coordinates")
+    };
+    rows.truncate(4);
+    assert!(!verify(&missing).passed());
+}
+
+#[test]
+fn sum_and_difference_signs_coalesce_only_at_zero() {
+    for (input, pairs) in [
+        ("{system({x*y=-4},{x^2+y^2=8})}", vec![(-2, 2), (2, -2)]),
+        ("{system({x*y=4},{x^2+y^2=8})}", vec![(-2, -2), (2, 2)]),
+        (
+            "{system({x*y=0},{x^2+y^2=9})}",
+            vec![(-3, 0), (0, -3), (0, 3), (3, 0)],
+        ),
+        ("{system({x*y=0},{x^2+y^2=0})}", vec![(0, 0)]),
+    ] {
+        assert_pairs(&solve_ok(input), &pairs);
+    }
+    let impossible = solve_ok("{system({x*y=4},{x^2+y^2=1})}");
+    assert!(matches!(impossible.answer, Answer::NoSolution { .. }));
 }
 
 #[test]

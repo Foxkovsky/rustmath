@@ -369,7 +369,7 @@
     "sys_nonlinear_elim": "两方程相减，消去相同的二次项",
     "sys_nonlinear_no_solution": "化简后的方程无实根，因此方程组无实数解",
     "sys_nonlinear_subst": "从一次方程中解出一个未知数，代入另一个方程",
-    "sys_nonlinear_symmetric": "利用韦达定理将对称方程组化为一元二次方程",
+    "sys_nonlinear_symmetric": "对两数之和的每个可能值应用韦达定理",
     "system_augment": "将方程组写成增广矩阵",
     "system_cramer": "用克拉默法则解方程组",
     "system_elimination": "用消元法解方程组",
