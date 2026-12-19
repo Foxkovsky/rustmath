@@ -7,6 +7,7 @@ use math_core::rules::CompiledRule;
 use math_core::{Expr, Step, Unsupported};
 use serde::Deserialize;
 
+use crate::render_labels::Label;
 use crate::{
     Locale, StepsError,
     theory::{TheoryCard, TheoryCatalog},
@@ -226,49 +227,16 @@ pub fn render_unsupported(err: &Unsupported, locale: Locale) -> String {
 }
 
 fn specific_unsupported_message(err: &Unsupported, locale: Locale) -> Option<&'static str> {
-    let ru = locale == Locale::Ru;
     match err {
         Unsupported::OutOfScope(reason) => match *reason {
-            "division_by_zero" => Some(if ru {
-                "Деление на ноль не определено"
-            } else {
-                "Division by zero is undefined"
-            }),
-            "expression_undefined_over_reals" => Some(if ru {
-                "Выражение не определено на множестве действительных чисел"
-            } else {
-                "Expression is undefined over the real numbers"
-            }),
-            "singular_matrix" => Some(if ru {
-                "Матрица вырождена (определитель равен нулю), обратной матрицы не существует"
-            } else {
-                "The matrix is singular (determinant is zero) and has no inverse"
-            }),
-            "non_elementary_integral" => Some(if ru {
-                "Решателю не удалось найти первообразную в элементарных функциях"
-            } else {
-                "The solver could not find an elementary antiderivative"
-            }),
-            "irreducible_high_degree_poly" => Some(if ru {
-                "Решателю не удалось найти все корни этого многочлена в точном виде"
-            } else {
-                "The solver could not find all roots of this polynomial in exact form"
-            }),
-            "method_problem_mismatch" => Some(if ru {
-                "Выбранный способ не подходит для этой задачи. Попробуйте другой способ"
-            } else {
-                "The selected method does not apply to this problem. Try another method"
-            }),
-            "prime_factor_domain" => Some(if ru {
-                "Разложение на простые множители определено для целых чисел больше 1"
-            } else {
-                "Prime factorization requires an integer greater than 1"
-            }),
-            "combinatorics_budget" => Some(if ru {
-                "Факториал и комбинаторные функции определены для неотрицательных целых чисел"
-            } else {
-                "Factorial and combinatorics require non-negative integers within bounds"
-            }),
+            "division_by_zero" => Some(Label::DIVISION_ZERO.get(locale)),
+            "expression_undefined_over_reals" => Some(Label::UNDEFINED_REAL.get(locale)),
+            "singular_matrix" => Some(Label::SINGULAR_MATRIX.get(locale)),
+            "non_elementary_integral" => Some(Label::INTEGRAL_SEARCH.get(locale)),
+            "irreducible_high_degree_poly" => Some(Label::POLYNOMIAL_SEARCH.get(locale)),
+            "method_problem_mismatch" => Some(Label::METHOD_MISMATCH.get(locale)),
+            "prime_factor_domain" => Some(Label::PRIME_DOMAIN.get(locale)),
+            "combinatorics_budget" => Some(Label::COMBINATORICS_DOMAIN.get(locale)),
             _ => None,
         },
         Unsupported::NeedsAssumption { reason, .. } => assumption_message(reason, locale),
@@ -277,18 +245,11 @@ fn specific_unsupported_message(err: &Unsupported, locale: Locale) -> Option<&'s
 }
 
 fn assumption_message(reason: &str, locale: Locale) -> Option<&'static str> {
-    let ru = locale == Locale::Ru;
     match reason {
-        "parametric_radical_requires_domain_assumption" => Some(if ru {
-            "Для выражения с корнем нужны ограничения на параметры. Попробуйте подставить их значения"
-        } else {
-            "The expression with a root needs restrictions on the parameters. Try substituting their values"
-        }),
-        "multiple_variables_specify_target" => Some(if ru {
-            "Уравнение содержит несколько переменных — выберите переменную для решения"
-        } else {
-            "Multiple variables detected — choose which variable to solve for"
-        }),
+        "parametric_radical_requires_domain_assumption" => {
+            Some(Label::RADICAL_PARAMETERS.get(locale))
+        }
+        "multiple_variables_specify_target" => Some(Label::SELECT_VARIABLE.get(locale)),
         _ => None,
     }
 }

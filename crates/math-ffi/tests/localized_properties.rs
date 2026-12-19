@@ -3,7 +3,7 @@
 use math_ffi::{SolveResponse, ffi_solve_json};
 
 #[test]
-fn localized_conic_properties_keep_symbolic_verification() {
+fn localized_conic_properties_keep_symbolic_verification() -> serde_json::Result<()> {
     for (tag, center, proof) in [
         ("es", "Centro", "Demostrado simbólicamente"),
         ("fr", "Centre", "Démontré symboliquement"),
@@ -16,7 +16,7 @@ fn localized_conic_properties_keep_symbolic_verification() {
             "protocol_input": "{x^2+y^2-1=0}", "locale": tag, "analysis_mode": "conic"
         });
         let raw = ffi_solve_json(&input.to_string());
-        let result: SolveResponse = serde_json::from_str(&raw).expect("valid response");
+        let result: SolveResponse = serde_json::from_str(&raw)?;
         assert_eq!(result.verify.overall_confidence, "proved", "{tag}");
         assert_eq!(result.verify.confidence_label, proof, "{tag}");
         assert!(
@@ -28,4 +28,5 @@ fn localized_conic_properties_keep_symbolic_verification() {
             "{tag}"
         );
     }
+    Ok(())
 }

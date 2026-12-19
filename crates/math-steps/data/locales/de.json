@@ -555,7 +555,7 @@
     "complex_substitute_i_sq": "Das Quadrat der imaginären Einheit i ist definitionsgemäß minus eins. Der quadrierte imaginäre Term wird dadurch reell und lässt sich mit dem Realteil zusammenfassen.",
     "conic_complete_square": "Fasse die quadratischen und linearen Terme jeder Variablen zu einem verschobenen Quadrat zusammen. Damit verlegt man den Mittelpunkt in den Ursprung. Die verbleibende Konstante bestimmt die rechte Seite der Normalform.",
     "conic_invariants": "Die Invariante I_2 und die Determinante der Gesamtmatrix hängen nur von der Gleichung ab, nicht von der Achsenwahl. An ihren Vorzeichen kann man Ellipse, Parabel und Hyperbel schon vor dem Umformen unterscheiden.",
-    "deriv_chain": "Leite bei einer verketteten Funktion die äußere Funktion an der Stelle ab, die die innere Funktion liefert. Multipliziere das Ergebnis mit der Ableitung der inneren Funktion.",
+    "deriv_chain": "Werte die Ableitung der äußeren Funktion am Funktionswert der inneren Funktion aus. Multipliziere das Ergebnis mit der Ableitung der inneren Funktion.",
     "deriv_eval_terms": "Berechne die einzelnen Ableitungen und setze sie in die Ableitungsregel ein. In dieser Zwischenform sind alle Terme vor dem Kürzen und Zusammenfassen sichtbar.",
     "deriv_product": "Die Ableitung eines Produkts ist nicht das Produkt der Ableitungen. Leite jeweils einen Faktor ab und lasse den anderen unverändert. Addiere dann beide Produkte.",
     "deriv_quotient": "Multipliziere die Ableitung des Zählers mit dem Nenner und ziehe das Produkt aus Zähler und Nennerableitung ab. Teile die gesamte Differenz durch das Quadrat des Nenners.",

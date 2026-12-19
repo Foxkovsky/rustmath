@@ -2,6 +2,27 @@
 
 use math_core::{Expr, FuncKind, ParseError};
 
+const PARSE_PREFIX: [&str; 8] = [
+    "Parse error: ",
+    "Ошибка разбора: ",
+    "Error de análisis: ",
+    "Erreur d’analyse : ",
+    "Syntaxfehler: ",
+    "خطأ في التحليل: ",
+    "解析错误：",
+    "Erro de análise: ",
+];
+const PARSE_ERROR: [&str; 8] = [
+    "The input could not be parsed",
+    "Не удалось разобрать ввод",
+    "No se pudo analizar la entrada",
+    "Impossible d’analyser la saisie",
+    "Die Eingabe konnte nicht analysiert werden",
+    "تعذّر تحليل الإدخال",
+    "无法解析输入内容",
+    "Não foi possível analisar a entrada",
+];
+
 use crate::dto::{
     ErrorCodeDto, LocaleDto, SolveErrorDto, SolveRequest, SolveResponse, VerifySummaryDto,
 };
@@ -77,16 +98,7 @@ pub(super) fn error_response(
 }
 
 pub(super) fn parse_message(error: &ParseError, locale: LocaleDto) -> String {
-    let prefix = locale.pick([
-        "Parse error: ",
-        "Ошибка разбора: ",
-        "Error de análisis: ",
-        "Erreur d’analyse : ",
-        "Syntaxfehler: ",
-        "خطأ في التحليل: ",
-        "解析错误：",
-        "Erro de análise: ",
-    ]);
+    let prefix = locale.pick(PARSE_PREFIX);
     let detail = locale.pick(match error.code {
         "empty_input" => [
             "empty input",
@@ -145,16 +157,7 @@ pub(super) fn parse_message(error: &ParseError, locale: LocaleDto) -> String {
 pub(super) fn fixed_message(code: ErrorCodeDto, locale: LocaleDto) -> String {
     locale
         .pick(match code {
-            ErrorCodeDto::ParseError => [
-                "The input could not be parsed",
-                "Не удалось разобрать ввод",
-                "No se pudo analizar la entrada",
-                "Impossible d’analyser la saisie",
-                "Die Eingabe konnte nicht analysiert werden",
-                "تعذّر تحليل الإدخال",
-                "无法解析输入内容",
-                "Não foi possível analisar a entrada",
-            ],
+            ErrorCodeDto::ParseError => PARSE_ERROR,
             ErrorCodeDto::OutOfScope => [
                 "This problem is outside the supported scope",
                 "Эта задача выходит за рамки поддерживаемых",

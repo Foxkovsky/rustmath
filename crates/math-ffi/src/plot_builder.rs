@@ -6,6 +6,47 @@ use math_core::ast::{
 };
 use math_core::num::fixed_eval;
 
+const EXTREMUM: [&str; 8] = [
+    "ext",
+    "экстр.",
+    "extremo",
+    "extrémum",
+    "Extremum",
+    "قيمة قصوى",
+    "极值",
+    "extremo",
+];
+const INFLECTION: [&str; 8] = [
+    "infl",
+    "перег.",
+    "inflexión",
+    "inflexion",
+    "Wendepunkt",
+    "نقطة انعطاف",
+    "拐点",
+    "inflexão",
+];
+const GEOMETRIC_AREA: [&str; 8] = [
+    "Geometric Area",
+    "Площадь фигуры",
+    "Área geométrica",
+    "Aire géométrique",
+    "Geometrischer Flächeninhalt",
+    "المساحة الهندسية",
+    "几何面积",
+    "Área geométrica",
+];
+const DEFINITE_INTEGRAL: [&str; 8] = [
+    "Definite Integral",
+    "Определённый интеграл",
+    "Integral definida",
+    "Intégrale définie",
+    "Bestimmtes Integral",
+    "التكامل المحدد",
+    "定积分",
+    "Integral definida",
+];
+
 use crate::dto::LocaleDto;
 use crate::dto_plot::{
     PLOT_MICRO_SCALE, PlotDataDto, PlotKindDto, PlotMarkerDto, PlotMarkerKindDto, PlotPointDto,
@@ -187,19 +228,7 @@ fn function_markers(analysis: &FunctionAnalysis, locale: LocaleDto) -> Vec<PlotM
                     PlotMarkerKindDto::LocalMax,
                     locale.pick(["max", "макс", "máx", "max", "Max.", "عظمى", "极大值", "máx"]),
                 ),
-                _ => (
-                    PlotMarkerKindDto::LocalMin,
-                    locale.pick([
-                        "ext",
-                        "экстр.",
-                        "extremo",
-                        "extrémum",
-                        "Extremum",
-                        "قيمة قصوى",
-                        "极值",
-                        "extremo",
-                    ]),
-                ),
+                _ => (PlotMarkerKindDto::LocalMin, locale.pick(EXTREMUM)),
             };
             markers.push(PlotMarkerDto {
                 x_micros: x,
@@ -215,19 +244,7 @@ fn function_markers(analysis: &FunctionAnalysis, locale: LocaleDto) -> Vec<PlotM
             markers.push(PlotMarkerDto {
                 x_micros: x,
                 y_micros: y,
-                label: format!(
-                    "{} x={infl}",
-                    locale.pick([
-                        "infl",
-                        "перег.",
-                        "inflexión",
-                        "inflexion",
-                        "Wendepunkt",
-                        "نقطة انعطاف",
-                        "拐点",
-                        "inflexão"
-                    ])
-                ),
+                label: format!("{} x={infl}", locale.pick(INFLECTION)),
                 kind: PlotMarkerKindDto::Inflection,
             });
         }
@@ -310,31 +327,9 @@ fn build_definite_area_plot(solution: &Solution, locale: LocaleDto) -> Option<Pl
     all_pts.extend([PlotPointDto::new(a, 0), PlotPointDto::new(b, 0)]);
     let (x_min, x_max, y_min, y_max) = viewport_from_points(&all_pts, PLOT_MICRO_SCALE * 2);
     let title = if solution.method == MethodId::AreaSplitZeros {
-        locale
-            .pick([
-                "Geometric Area",
-                "Площадь фигуры",
-                "Área geométrica",
-                "Aire géométrique",
-                "Geometrischer Flächeninhalt",
-                "المساحة الهندسية",
-                "几何面积",
-                "Área geométrica",
-            ])
-            .to_owned()
+        locale.pick(GEOMETRIC_AREA).to_owned()
     } else {
-        locale
-            .pick([
-                "Definite Integral",
-                "Определённый интеграл",
-                "Integral definida",
-                "Intégrale définie",
-                "Bestimmtes Integral",
-                "التكامل المحدد",
-                "定积分",
-                "Integral definida",
-            ])
-            .to_owned()
+        locale.pick(DEFINITE_INTEGRAL).to_owned()
     };
     Some(PlotDataDto {
         kind: PlotKindDto::DefiniteArea,
