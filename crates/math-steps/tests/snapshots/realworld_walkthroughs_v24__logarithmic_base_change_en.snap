@@ -13,7 +13,7 @@ step 0 [Conclusion]: Collect the domain restrictions | log(x,2) + log(x,4) = 3 -
   guard: Gt(x,0)
 step 1 [Transform]: Write the equation in standard form | log(x,2) + log(x,4) = 3 -> log(x,2) + log(x,4) - 3 = 0
   text: Write the equation in standard form
-step 2 [Conclusion]: Exponentiate the logarithmic equation | log(x,2) + log(x,4) - 3 = 0 -> log(x,2) + log(x,4) - 3 = 0
-  text: Exponentiate the logarithmic equation
+step 2 [Conclusion]: Check the candidates in the original equation | log(x,2) + log(x,4) - 3 = 0 -> log(x,2) + log(x,4) - 3 = 0
+  text: Check the candidates in the original equation
   summary: 4
   check: 4 -> Valid [lhs=3 / rhs=3]

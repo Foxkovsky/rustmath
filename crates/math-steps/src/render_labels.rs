@@ -23,6 +23,8 @@ impl Label {
 // Columns: English, Russian, Spanish, French, German, Arabic, Simplified Chinese, Brazilian Portuguese.
 #[rustfmt::skip]
 impl Label {
+    pub(super) const EQUATE_EXPONENTS: Self = Self(["Equate the exponents by injectivity", "Приравняем показатели по инъективности", "Igualar los exponentes por inyectividad", "Égaler les exposants par injectivité", "Exponenten wegen der Injektivität gleichsetzen", "نساوي الأسين لأن الدالة متباينة", "由单射性令指数相等", "Igualar os expoentes pela injetividade"]);
+    pub(super) const INJECTIVITY: Self = Self(["Use injectivity", "Используем инъективность", "Usar la inyectividad", "Utiliser l’injectivité", "Injektivität nutzen", "نستخدم خاصية التباين", "利用单射性", "Usar a injetividade"]);
     pub(super) const MODULUS: Self = Self(["modulus", "модуль", "módulo", "module", "Betrag", "المقياس", "模", "módulo"]);
     pub(super) const ARGUMENT: Self = Self(["argument", "аргумент", "argumento", "argument", "Argument", "السعة", "辐角", "argumento"]);
     pub(super) const POLAR: Self = Self(["polar", "полярная", "forma polar", "forme polaire", "Polarform", "الصيغة القطبية", "极坐标形式", "forma polar"]);

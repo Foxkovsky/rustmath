@@ -222,7 +222,8 @@ fn radical(
     let chart_points = super::m2_sign_chart::points_of(chart_roots.iter().cloned());
     let chart_guards = vec![Constraint::non_negative(radicand.clone())];
     let result = finish(current, var, intervals, chart_guards.clone())?;
-    let steps = super::ineq_steps::radical_steps(current, var, radicand, &chart_roots);
+    let steps =
+        super::ineq_steps::radical_steps(current, var, radicand, other, &shifted, &chart_roots);
     super::ineq_steps::attach_chart(
         result,
         problem,

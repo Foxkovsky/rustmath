@@ -284,7 +284,7 @@ fn subproof_card(
     Ok(SubProofCard {
         problem_display: expr_to_display(&proof.problem),
         method_id: proof.method.as_str().to_owned(),
-        method_label: method_label(proof.method.as_str(), catalog, locale)?,
+        method_label: method_label(proof.method.as_str(), &proof.steps, catalog, locale)?,
         steps: render_step_cards_with(
             catalog,
             registry,

@@ -3,7 +3,7 @@ source: crates/math-steps/tests/realworld_walkthroughs_m2_ineq.rs
 expression: rendered
 ---
 problem: sqrt(x + 3) < 2
-method: Solve the transcendental inequality
+method: Solve the inequality with a sign chart
 answer: x ∈ [-3, 1)
 domain: ℝ; x + 3 >= 0
 status: Symbolically proved
@@ -14,6 +14,7 @@ step 0 [Conclusion]: State the domain of the radical | sqrt(x + 3) < 2 -> sqrt(x
 step 1 [Conclusion]: Find the critical points of the inequality | sqrt(x + 3) < 2 -> sqrt(x + 3) < 2
   text: Find the critical points of the inequality
   summary: Eq(x_1,Neg(3)), Eq(x_2,1)
+  calc: {Ge(2,0); Eq(2^2,x+3)}
   calc: x_1 = Neg(3)
   calc: x_2 = 1
 step 2 [Conclusion]: Test one sample point per interval | sqrt(x + 3) < 2 -> sqrt(x + 3) < 2

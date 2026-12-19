@@ -153,7 +153,7 @@ pub(super) fn abs_sum_step(
     if super::abs_eq::split_items(problem, var).is_some() {
         return Ok(None);
     }
-    let Some(points) = abs_breakpoints(problem, var) else {
+    let Some((points, cases)) = abs_breakpoints(problem, var) else {
         return Ok(None);
     };
     let reserved = reserved_symbols(current, problem);
@@ -164,6 +164,7 @@ pub(super) fn abs_sum_step(
         };
         lines.push(line(Some(lhs), var, vec![point.clone()]));
     }
+    lines.extend(cases.into_iter().map(|case| line(None, var, vec![case])));
     Ok(Some(conclusion(
         current,
         Obligation::EqAddSub,
@@ -173,16 +174,16 @@ pub(super) fn abs_sum_step(
 }
 
 /// Lists the zeros of both moduli of a two-modulus sum.
-fn abs_breakpoints(problem: &Expr, var: &SymbolId) -> Option<Vec<Expr>> {
+fn abs_breakpoints(problem: &Expr, var: &SymbolId) -> Option<(Vec<Expr>, Vec<Expr>)> {
     let (left, right) = equation_parts(problem)?;
-    let terms = match (left, right) {
-        (Expr::Add(items), _) if items.len() == 2 => items,
-        (_, Expr::Add(items)) if items.len() == 2 => items,
+    let (terms, rhs) = match (left, right) {
+        (Expr::Add(items), rhs) if items.len() == 2 => (items, rhs),
+        (rhs, Expr::Add(items)) if items.len() == 2 => (items, rhs),
         _ => return None,
     };
-    let mut points = Vec::new();
+    let mut pieces = Vec::new();
     for term in terms {
-        let (_, inner) = super::abs_eq::scaled_abs(term)?;
+        let (scale, inner) = super::abs_eq::scaled_abs(term)?;
         let coefficients = super::poly_extract::expression_coefficients(inner, var).ok()??;
         if coefficients.keys().any(|degree| *degree > 1) {
             return None;
@@ -193,11 +194,41 @@ fn abs_breakpoints(problem: &Expr, var: &SymbolId) -> Option<Vec<Expr>> {
         }
         let intercept = coefficients.get(&0).cloned().unwrap_or_else(Rat::zero);
         let root = intercept.neg_val().checked_div(slope).ok()?;
-        points.push(rat_expr(&root));
+        let weight = if slope.is_negative() {
+            scale.neg_val()
+        } else {
+            scale
+        };
+        pieces.push((root, Expr::mul(vec![rat_expr(&weight), inner.clone()])));
     }
-    points.sort();
+    pieces.sort_by(|a, b| a.0.cmp(&b.0));
+    let mut points: Vec<_> = pieces.iter().map(|(root, _)| rat_expr(root)).collect();
     points.dedup();
-    Some(points)
+    let mut cases = Vec::new();
+    for index in 0..=points.len() {
+        let mut rows = Vec::new();
+        let x = Expr::Symbol(var.clone());
+        if index > 0 {
+            rows.push(Expr::rel(RelOp::Ge, x.clone(), points[index - 1].clone()));
+        }
+        if let Some(high) = points.get(index) {
+            rows.push(Expr::rel(RelOp::Lt, x, high.clone()));
+        }
+        let terms = pieces
+            .iter()
+            .map(|(root, term)| {
+                if points[..index].contains(&rat_expr(root)) {
+                    term.clone()
+                } else {
+                    Expr::mul(vec![Expr::int(-1), term.clone()])
+                }
+            })
+            .collect();
+        let lhs = crate::canon::canon_expand(&Expr::add(terms)).ok()?;
+        rows.push(Expr::rel(RelOp::Eq, lhs, rhs.clone()));
+        cases.push(Expr::System(rows));
+    }
+    Some((points, cases))
 }
 
 fn equation_parts(expr: &Expr) -> Option<(&Expr, &Expr)> {
@@ -214,7 +245,8 @@ pub(super) fn exp_quad_step(current: &Expr, problem: &Expr, var: &SymbolId) -> O
     if super::trans_steps::has_exp_denominator(problem) {
         return None;
     }
-    let (_, coefficients, _) = super::trans_steps::quadratic_candidate(problem, var).ok()??;
+    let (base, coefficients, slope) =
+        super::trans_steps::quadratic_candidate(problem, var).ok()??;
     let [c, b, a] = coefficients.as_slice() else {
         return None;
     };
@@ -224,10 +256,33 @@ pub(super) fn exp_quad_step(current: &Expr, problem: &Expr, var: &SymbolId) -> O
     }
     let roots = super::trans_steps::positive_quadratic_roots(a, b, &disc).unwrap_or_default();
     let reserved = reserved_symbols(current, problem);
-    let mut lines = vec![numeric_discriminant_line(&reserved, var, a, b, c, &disc)?];
+    let power = super::transcendental_eq::substitution_power(base, &slope, var)?;
+    let poly = crate::poly::unipoly::UniPoly::from_coeffs(coefficients.clone()).ok()?;
+    let quadratic = Expr::rel(RelOp::Eq, poly.to_expr(&SymbolId::new("t")), Expr::int(0));
+    let mut lines = vec![
+        line(None, var, vec![quadratic]),
+        numeric_discriminant_line(&reserved, var, a, b, c, &disc)?,
+    ];
+    if !super::transcendental_eq::contains_power(problem, &power) {
+        lines.insert(
+            0,
+            line(
+                None,
+                var,
+                vec![Expr::rel(RelOp::Eq, Expr::sym("t"), power.clone())],
+            ),
+        );
+    }
     for (index, root) in roots.iter().enumerate() {
         let lhs = label(&reserved, &format!("t_{}", index + 1))?;
         lines.push(line(Some(lhs), var, vec![rat_expr(root)]));
+    }
+    for root in &roots {
+        lines.push(line(
+            None,
+            var,
+            vec![Expr::rel(RelOp::Eq, power.clone(), rat_expr(root))],
+        ));
     }
     Some(conclusion(
         current,
@@ -334,7 +389,7 @@ fn label(reserved: &BTreeSet<SymbolId>, base: &str) -> Option<Expr> {
         .map(Expr::Symbol)
 }
 
-fn line(lhs: Option<Expr>, var: &SymbolId, chain: Vec<Expr>) -> CalcLine {
+pub(super) fn line(lhs: Option<Expr>, var: &SymbolId, chain: Vec<Expr>) -> CalcLine {
     let mut chain = chain;
     chain.dedup();
     CalcLine {

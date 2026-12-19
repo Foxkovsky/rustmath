@@ -30,8 +30,8 @@ step 0 [Transform]: Разобьём на случаи | abs(x/sqrt(3) - 13/sqrt
       step 3 [Conclusion]: Разделим обе части на старший коэффициент sqrt(3) | x*sqrt(3) = 12*sqrt(3) -> x = 12
         text: Разделим обе части на старший коэффициент sqrt(3)
         summary: 12
-step 1 [Conclusion]: Разобьём уравнение с модулем на случаи | (x/sqrt(3) - 13/sqrt(3) - 1/sqrt(3))(x/sqrt(3) + 1/sqrt(3) - 13/sqrt(3)) = 0 -> (x/sqrt(3) - 13/sqrt(3) - 1/sqrt(3))(x/sqrt(3) + 1/sqrt(3) - 13/sqrt(3)) = 0
-  text: Разобьём уравнение с модулем на случаи
+step 1 [Conclusion]: Проверим найденные корни в исходном уравнении | (x/sqrt(3) - 13/sqrt(3) - 1/sqrt(3))(x/sqrt(3) + 1/sqrt(3) - 13/sqrt(3)) = 0 -> (x/sqrt(3) - 13/sqrt(3) - 1/sqrt(3))(x/sqrt(3) + 1/sqrt(3) - 13/sqrt(3)) = 0
+  text: Проверим найденные корни в исходном уравнении
   summary: 12, 14
   check: 12 -> Valid [lhs=sqrt(3)/3 / rhs=sqrt(3)/3]
   check: 14 -> Valid [lhs=sqrt(3)/3 / rhs=sqrt(3)/3]

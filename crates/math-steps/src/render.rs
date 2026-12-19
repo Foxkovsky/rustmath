@@ -124,7 +124,7 @@ pub fn render_solution_with_report_opts(
     Ok(DidacticSolution {
         problem: solution.problem.to_string(),
         method_id: solution.method,
-        method_label: method_label(solution.method.as_str(), catalog, locale)?,
+        method_label: method_label(solution.method.as_str(), &solution.steps, catalog, locale)?,
         answer,
         answer_spans,
         steps,
@@ -185,7 +185,7 @@ pub fn render_preview_with_report_opts(
     Ok(DidacticSolution {
         problem: solution.problem.to_string(),
         method_id: solution.method,
-        method_label: method_label(solution.method.as_str(), catalog, locale)?,
+        method_label: method_label(solution.method.as_str(), &solution.steps, catalog, locale)?,
         steps: Vec::new(),
         answer,
         answer_spans,

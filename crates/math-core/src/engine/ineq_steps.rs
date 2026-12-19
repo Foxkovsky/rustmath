@@ -127,6 +127,8 @@ pub(crate) fn radical_steps(
     current: &Expr,
     var: &SymbolId,
     radicand: &Expr,
+    other: &Expr,
+    shifted: &UniPoly,
     critical: &[QuadSurd],
 ) -> Vec<(Option<&'static str>, KernelStep)> {
     let residual = residual_expr(current);
@@ -137,7 +139,31 @@ pub(crate) fn radical_steps(
         Constraint::non_negative(radicand.clone()),
         simplified,
     )];
-    if let Some(step) = critical_points(current, var, critical) {
+    if let Some(mut step) = critical_points(current, var, critical) {
+        if let Some(crate::ast::StepDetail::Calculations(lines)) = &mut step.1.detail {
+            let mut boundary = vec![
+                Expr::rel(RelOp::Ge, other.clone(), Expr::int(0)),
+                Expr::rel(
+                    RelOp::Eq,
+                    Expr::pow(other.clone(), Expr::int(2)),
+                    radicand.clone(),
+                ),
+            ];
+            if shifted.degree() == Some(2)
+                && let Ok(factors) = factor_unipoly(shifted)
+                && factors.factors.len() == 2
+            {
+                boundary.push(Expr::rel(
+                    RelOp::Eq,
+                    factorization_to_expr(&factors, var),
+                    Expr::int(0),
+                ));
+            }
+            lines.insert(
+                0,
+                super::param_steps::line(None, var, vec![Expr::System(boundary)]),
+            );
+        }
         steps.push(step);
     }
     if let Some(residual) = residual

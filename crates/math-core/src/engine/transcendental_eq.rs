@@ -443,38 +443,17 @@ pub(crate) fn linear_target_root(
 }
 
 pub(crate) fn substitution_expr(problem: &Expr, var: &SymbolId) -> Option<Expr> {
-    let mut powers = Vec::new();
-    collect_exp_powers(problem, var, &mut powers);
-    powers.sort_by(|(b1, e1), (b2, e2)| b1.cmp(b2).then_with(|| e1.cmp(e2)));
-    powers
-        .into_iter()
-        .next()
-        .map(|(base, exp)| Expr::pow(base, exp))
+    let (base, _, slope) = super::trans_steps::quadratic_candidate(problem, var).ok()??;
+    let power = substitution_power(base, &slope, var)?;
+    // An assignment to a subexpression requires that exact power in the input.
+    contains_power(problem, &power).then_some(power)
 }
 
-fn collect_exp_powers(expr: &Expr, var: &SymbolId, powers: &mut Vec<(Expr, Expr)>) {
-    match expr {
-        Expr::Pow(base, exponent)
-            if base.free_symbols().is_empty() && exponent.free_symbols().contains(var) =>
-        {
-            let pair = (base.as_ref().clone(), exponent.as_ref().clone());
-            if !powers.contains(&pair) {
-                powers.push(pair);
-            }
-        }
-        Expr::Pow(base, exponent) => {
-            collect_exp_powers(base, var, powers);
-            collect_exp_powers(exponent, var, powers);
-        }
-        Expr::Add(items) | Expr::Mul(items) => {
-            for item in items {
-                collect_exp_powers(item, var, powers);
-            }
-        }
-        Expr::Rel(_, left, right) => {
-            collect_exp_powers(left, var, powers);
-            collect_exp_powers(right, var, powers);
-        }
-        _ => {}
-    }
+pub(super) fn substitution_power(base: Expr, slope: &Rat, var: &SymbolId) -> Option<Expr> {
+    let exponent = canon(&Expr::mul(vec![rat_expr(slope), Expr::Symbol(var.clone())])).ok()?;
+    Some(Expr::pow(base, exponent))
+}
+
+pub(super) fn contains_power(expr: &Expr, power: &Expr) -> bool {
+    expr == power || expr.any_child(|child| contains_power(child, power))
 }
