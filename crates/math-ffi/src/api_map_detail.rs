@@ -1,6 +1,9 @@
 //! Mapping from rendered detail cards into frozen detail DTOs.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+
+use math_core::display_ast::{AtomKind, DisplayNode, DisplayNodeKind, expr_to_display};
+use math_core::{CoreNode, CoreNodeType, Expr, to_expr};
 
 use math_steps::{
     BranchConnectorCard, CalcLineCard, CaseItemCard, CriticalPointCard, DomainGuardItemCard,
@@ -16,6 +19,54 @@ use crate::dto_detail::{
     RootCheckItemDto, RootVerdictDto, SignChartDto, SignIntervalDto, SignValueDto, StepDetailDto,
     SubProofDto,
 };
+
+/// Decimal spellings exist only in the parsed input. Keep the exact solver value beside each.
+pub(crate) fn show_input_decimals(input: &CoreNode, step: &mut crate::StepCardDto) {
+    if !matches!(step.detail, None | Some(StepDetailDto::Calculations { .. })) {
+        return;
+    }
+    let mut seen = BTreeSet::new();
+    let mut pending = vec![input];
+    let mut conversions = Vec::new();
+    while let Some(node) = pending.pop() {
+        pending.extend(node.children.iter().rev());
+        if node.kind == CoreNodeType::Constant
+            && let Some(text) = node.value.as_deref()
+            && let Some((whole, places)) = text.split_once('.')
+            && seen.insert(text)
+            && let Ok(value @ Expr::Rat(_)) = to_expr(node)
+        {
+            let digits = format!("{whole}{places}");
+            let unreduced = DisplayNode::new(DisplayNodeKind::Frac {
+                num: Box::new(DisplayNode::atom(
+                    AtomKind::Number,
+                    digits.trim_start_matches('0'),
+                )),
+                den: Box::new(DisplayNode::atom(
+                    AtomKind::Number,
+                    format!("1{}", "0".repeat(places.len())),
+                )),
+            });
+            let mut chain = vec![unreduced, expr_to_display(&value)];
+            chain.dedup();
+            conversions.push(CalcLineDto {
+                lhs: Some(DisplayNode::atom(AtomKind::Number, text)),
+                formula: None,
+                chain,
+                indeterminate: None,
+                indeterminate_display: None,
+                confidence: step.confidence.clone(),
+                confidence_label: step.confidence_label.clone(),
+            });
+        }
+    }
+    if !conversions.is_empty() {
+        if let Some(StepDetailDto::Calculations { lines }) = &mut step.detail {
+            conversions.append(lines);
+        }
+        step.detail = Some(StepDetailDto::Calculations { lines: conversions });
+    }
+}
 
 pub(crate) fn map_detail(
     detail: &StepDetailCard,

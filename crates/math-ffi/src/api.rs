@@ -4,8 +4,8 @@
 //! into DTOs. No math logic lives here.
 
 use math_core::{
-    Expr, MethodId, Opts, ParseError, Report, Solution, SymbolId, Unsupported, parse_protocol,
-    solve_with_report, to_expr, to_expr_for_solve,
+    CoreNode, Expr, MethodId, Opts, ParseError, Report, Solution, SymbolId, Unsupported,
+    parse_protocol, solve_with_report, to_expr, to_expr_for_solve,
 };
 use math_steps::{
     Locale, RenderOpts, render_preview_with_report_opts, render_solution_with_report_opts,
@@ -43,7 +43,7 @@ pub fn ffi_parse(protocol_input: &str) -> ParseResponse {
 /// Solves a protocol request and renders the result in the requested locale.
 #[must_use]
 pub fn ffi_solve(request: &SolveRequest) -> SolveResponse {
-    let (expr, opts, kind) = match prepare(request) {
+    let (expr, opts, input) = match prepare(request) {
         Ok(prepared) => prepared,
         Err(response) => return *response,
     };
@@ -51,7 +51,13 @@ pub fn ffi_solve(request: &SolveRequest) -> SolveResponse {
         Ok((solution, report)) => render_success(request, &expr, &opts, &solution, &report),
         Err(error) => solve_failure(request, &expr, &opts, &error),
     };
-    response.input_kind = Some(kind.to_owned());
+    response.input_kind = Some(input.kind.as_str().to_owned());
+    if response.verified
+        && response.method_id == MethodId::ArithmeticStandard.as_str()
+        && let Some(step) = response.steps.first_mut()
+    {
+        crate::api_map_detail::show_input_decimals(&input, step);
+    }
     response
 }
 
@@ -73,7 +79,7 @@ pub fn ffi_solve_json(request_json: &str) -> String {
     serde_json::to_string(&response).unwrap_or_else(|_| "{\"ok\":false}".to_owned())
 }
 
-fn prepare(request: &SolveRequest) -> Result<(Expr, Opts, &'static str), Box<SolveResponse>> {
+fn prepare(request: &SolveRequest) -> Result<(Expr, Opts, CoreNode), Box<SolveResponse>> {
     let node = match &request.editor_ast {
         Some(tree) if request.protocol_input.is_empty() => tree.to_node(),
         Some(_) => Err(ParseError::new(
@@ -88,7 +94,7 @@ fn prepare(request: &SolveRequest) -> Result<(Expr, Opts, &'static str), Box<Sol
         .map_err(|error| Box::new(parse_failure_response(request, &error)))?;
     let opts =
         build_opts(request).map_err(|error| Box::new(error_from(request, error, Vec::new())))?;
-    Ok((expr, opts, node.kind.as_str()))
+    Ok((expr, opts, node))
 }
 
 fn render_success(
