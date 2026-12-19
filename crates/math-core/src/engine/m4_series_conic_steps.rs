@@ -69,11 +69,22 @@ pub(crate) fn alternating_base(body: &Expr, var: &SymbolId) -> Option<Expr> {
                     .ok()
                     .and_then(|v| super::series_conv::rat_value(&v))
                     == Some(crate::num::Rat::from_i64(-1))
-                    && matches!(exponent.as_ref(), Expr::Symbol(name) if name == var)
+                    && crate::poly::unipoly::total_polynomial(exponent)
+                    && crate::poly::unipoly::UniPoly::from_expr(exponent, var)
+                        .ok()
+                        .flatten()
+                        .is_some_and(|p| {
+                            p.degree() == Some(1)
+                                && p.coeff(1).abs().is_one()
+                                && p.coeff(0).is_integer()
+                        })
             }
             _ => false,
         };
         if alt {
+            if found {
+                return None;
+            }
             found = true;
         } else {
             kept.push(item.clone());

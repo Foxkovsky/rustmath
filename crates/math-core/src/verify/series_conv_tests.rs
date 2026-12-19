@@ -199,6 +199,9 @@ pub(super) fn alternating_base(body: &Expr, var: &SymbolId) -> Option<Expr> {
     let mut alternating = false;
     for item in items {
         if is_alternating(item, var) {
+            if alternating {
+                return None;
+            }
             alternating = true;
         } else {
             kept.push(item.clone());
@@ -219,10 +222,19 @@ fn is_alternating(item: &Expr, var: &SymbolId) -> bool {
         Expr::Pow(base, exponent) => {
             base.free_symbols().is_empty()
                 && same(base, &Expr::int(-1))
-                && matches!(
-                    exponent.as_ref(),
-                    Expr::Symbol(name) if name == var
-                )
+                && crate::poly::unipoly::total_polynomial(exponent)
+                && crate::poly::multivar::MultiPoly::from_expr(exponent)
+                    .ok()
+                    .flatten()
+                    .is_some_and(|p| {
+                        let c = p.coeffs_in(var);
+                        p.degree_in(var) == 1
+                            && c.get(&1)
+                                .and_then(|a| a.as_constant())
+                                .is_some_and(|v| v.abs().is_one())
+                            && c.get(&0)
+                                .is_none_or(|a| a.as_constant().is_some_and(|v| v.is_integer()))
+                    })
         }
         _ => false,
     }
