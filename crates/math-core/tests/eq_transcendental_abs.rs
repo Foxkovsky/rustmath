@@ -295,9 +295,15 @@ fn regression_soundness_and_symbolic_cases() {
             num(2),
         )],
     );
-    assert_eq!(
-        solve(&expr("{abs({x})=x}"), &Opts::new()).unwrap_err(),
-        Unsupported::OutOfScope("abs_interval_solution")
+    let nonnegative = solve(&expr("{abs({x})=x}"), &Opts::new()).unwrap();
+    assert!(math_core::verify(&nonnegative).passed());
+    let ray = math_core::ast::Interval::new(
+        math_core::ast::Bound::closed(num(0)),
+        math_core::ast::Bound::pos_inf(),
+    )
+    .unwrap();
+    assert!(
+        matches!(nonnegative.answer, Answer::IntervalSet { intervals, .. } if intervals == [ray])
     );
     assert_eq!(
         solve(&expr("{abs({x})=abs({x})}"), &Opts::new()).unwrap_err(),
