@@ -2120,6 +2120,13 @@
       "ru": "Разделим переменные"
     }
   },
+  "ode_sep_exponential_family": {
+    "arity": 2,
+    "templates": {
+      "default": "Exponentiate and account for both signs of ARG2: K = ±exp(ARG1). Division excluded ARG2 ≡ 0, but substitution gives 0 = 0. Include K = 0 and write K as C₁ in the answer.",
+      "ru": "После потенцирования учитываем оба знака ARG2: K = ±exp(ARG1). При делении исключили ARG2 ≡ 0, но подстановка даёт 0 = 0. Включаем K = 0 и в ответе обозначаем K через C₁."
+    }
+  },
   "ode_sep_solve_explicit": {
     "arity": 0,
     "templates": {

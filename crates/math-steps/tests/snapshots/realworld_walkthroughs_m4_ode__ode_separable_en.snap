@@ -12,8 +12,8 @@ step 0 [Transform]: Separate the variables | d/dx(y) = 3y -> d/dx(y)/(3y) - 1 = 
   guard: Neq(3*y,0)
 step 1 [Transform]: Integrate both sides of the equation | d/dx(y)/(3y) - 1 = 0 -> (1/3)*ln(abs(y)) = C1 + x
   text: Integrate both sides of the equation
-step 2 [Transform]: Exponentiate both sides and solve explicitly for the unknown function | (1/3)*ln(abs(y)) = C1 + x -> y = C1*e^(3x)
-  text: Exponentiate both sides and solve explicitly for the unknown function
+step 2 [Transform]: Exponentiate and account for both signs of y: K = ±exp(3*C1). Division excluded y ≡ 0, but substitution gives 0 = 0. Include K = 0 and write K as C₁ in the answer. | (1/3)*ln(abs(y)) = C1 + x -> y = C1*e^(3x)
+  text: Exponentiate and account for both signs of y: K = ±exp(3C1). Division excluded y ≡ 0, but substitution gives 0 = 0. Include K = 0 and write K as C₁ in the answer.
 step 3 [Conclusion]: Separate the variables and integrate | y = C1*e^(3x) -> y = C1*e^(3x)
   text: Separate the variables and integrate
   summary: General solution: Eq(y,C1*e^3*x)

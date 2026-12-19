@@ -303,6 +303,7 @@
     "ode_second_general": "Apresente a solução geral",
     "ode_sep_integrate": "Integre ambos os membros da equação",
     "ode_sep_separate": "Separe as variáveis",
+    "ode_sep_exponential_family": "Aplique a exponencial e considere os dois sinais de ARG2: K = ±exp(ARG1). A divisão excluiu ARG2 ≡ 0, mas a substituição dá 0 = 0. Inclua K = 0 e chame K de C₁ na resposta.",
     "ode_sep_solve_explicit": "Aplique a exponencial a ambos os membros e isole a função incógnita",
     "ode_system_2x2": "Resolva o sistema linear usando os autovalores",
     "param_eq_case_split": "Divida a equação com parâmetro em casos",
@@ -704,6 +705,7 @@
     "ode_second_general": "Pela linearidade, toda combinação linear de duas soluções independentes da equação homogênea também é solução. As duas constantes livres C1 e C2 correspondem à ordem dois da equação.",
     "ode_sep_integrate": "Após separar as variáveis, cada membro depende de uma única variável e pode ser integrado separadamente. As primitivas dos dois membros diferem por uma constante arbitrária C.",
     "ode_sep_separate": "Divida pelo fator que depende de y para reunir os termos em y de um lado e os termos em x do outro. Só é permitido dividir onde esse fator não se anula. Verifique separadamente as soluções constantes excluídas pela divisão.",
+    "ode_sep_exponential_family": "Multiplicando por a, obtemos ln|y| = ax + aC₁. A exponencial fornece o módulo, então K = ±exp(aC₁) assume todos os valores reais não nulos. Para y ≡ 0, os dois membros da equação original são nulos. Portanto, K pode ser qualquer número real.",
     "ode_sep_solve_explicit": "Aplicar a exponencial desfaz o logaritmo e transforma a constante de integração aditiva em um fator constante. Isole y para obter a forma explícita da solução geral.",
     "ode_normalize_standard_form": "Divida toda a equação pelo coeficiente dominante para que o termo da derivada se reduza a y'. Essa normalização precede a aplicação do método adequado à equação, seja ela separável, linear ou de Bernoulli."
   }

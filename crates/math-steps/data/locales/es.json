@@ -303,6 +303,7 @@
     "ode_second_general": "Escribir la solución general",
     "ode_sep_integrate": "Integrar ambos miembros de la ecuación",
     "ode_sep_separate": "Separar las variables",
+    "ode_sep_exponential_family": "Aplicar la exponencial y considerar ambos signos de ARG2: K = ±exp(ARG1). La división excluyó ARG2 ≡ 0, pero al sustituir se obtiene 0 = 0. Incluir K = 0 y llamar C₁ a K en la respuesta.",
     "ode_sep_solve_explicit": "Aplicar la exponencial a ambos miembros y despejar la función incógnita",
     "ode_system_2x2": "Resolver el sistema lineal mediante valores propios",
     "param_eq_case_split": "Distinguir casos según el valor del parámetro en la ecuación",
@@ -704,6 +705,7 @@
     "ode_second_general": "Por linealidad, toda combinación lineal de dos soluciones independientes de la ecuación homogénea también es solución. Las dos constantes libres C1 y C2 son las que requiere una ecuación de segundo orden.",
     "ode_sep_integrate": "Una vez separadas las variables, cada miembro depende de una sola variable y se integra por separado. Las dos primitivas difieren en una constante arbitraria C.",
     "ode_sep_separate": "Dividir por el factor que depende de y permite reunir los términos con y en un miembro y los términos con x en el otro. Solo se puede dividir donde ese factor no se anula. Las soluciones constantes excluidas se comprueban aparte.",
+    "ode_sep_exponential_family": "Al multiplicar por a se obtiene ln|y| = ax + aC₁. La exponencial da el valor absoluto, por lo que K = ±exp(aC₁) recorre todos los reales no nulos. Para y ≡ 0 ambos miembros de la ecuación original se anulan, así que K puede ser cualquier número real.",
     "ode_sep_solve_explicit": "Aplicar la exponencial deshace el logaritmo y convierte la constante aditiva de integración en un factor multiplicativo. Al despejar y se obtiene la forma explícita de la solución general.",
     "ode_normalize_standard_form": "Al dividir toda la ecuación por el coeficiente principal, el término de la derivada queda reducido a y'. Esta forma normalizada permite aplicar el método correspondiente, ya sea de variables separables, lineal o de Bernoulli."
   }

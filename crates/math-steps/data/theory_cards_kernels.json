@@ -5986,6 +5986,27 @@
       "ru": "Деление на множитель с y переносит все y на одну сторону, а все x на другую. Деление законно только там, где делитель не равен нулю, а отброшенные постоянные решения проверяют отдельно."
     }
   },
+  "ode_sep_exponential_family": {
+    "example": {
+      "before": "{derivation_diff({x},{y})=3*y}",
+      "after": "{y=K*\\e^(3*x)}"
+    },
+    "formula": "y' = ay implies y = K exp(ax), K real",
+    "formula_spans_en": [
+      { "k": "math", "proto": "{derivation_diff({x},{y})=a*y}" },
+      { "k": "text", "text": " ⇒ " },
+      { "k": "math", "proto": "{y=K*\\e^(a*x)}" }
+    ],
+    "formula_spans_ru": [
+      { "k": "math", "proto": "{derivation_diff({x},{y})=a*y}" },
+      { "k": "text", "text": " ⇒ " },
+      { "k": "math", "proto": "{y=K*\\e^(a*x)}" }
+    ],
+    "text": {
+      "en": "Multiplying by a gives ln|y| = ax + aC₁. Exponentiating gives |y|, so K = ±exp(aC₁) covers all nonzero real values. For y ≡ 0 both sides of the original equation vanish, so K can be any real number.",
+      "ru": "Умножаем на a и получаем ln|y| = ax + aC₁. После потенцирования получаем модуль, поэтому K = ±exp(aC₁) принимает все ненулевые действительные значения. При y ≡ 0 обе части исходного уравнения равны нулю, так что K — любое действительное число."
+    }
+  },
   "ode_sep_solve_explicit": {
     "example": {
       "after": "{y=C1*\\e^(3*x)}",
