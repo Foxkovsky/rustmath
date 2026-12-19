@@ -4,6 +4,46 @@ use math_core::ast::{Answer, Completeness, Expr, Opts};
 use math_core::{parse_protocol, solve, to_expr_for_solve, verify};
 
 #[test]
+fn complete_second_order_requires_independent_modes() -> Result<(), &'static str> {
+    for text in [
+        r"{derivation2_prime({y})+4y=(cos({x}))^2}",
+        r"{derivation2_prime({y})-4*derivation_prime({y})+13y=\e^(2x) (x^2 cos({3x})-x sin({3x}))}",
+        r"{derivation2_prime({y})-2*derivation_prime({y})+y=frac({\e^x},{root2({4-x^2})})}",
+    ] {
+        let e = to_expr_for_solve(&parse_protocol(text).unwrap()).unwrap();
+        let mut s = solve(&e, &Opts::new()).unwrap();
+        assert!(verify(&s).passed() && s.steps.len() >= 3, "{text}");
+        let mut forged = s.clone();
+        if text.contains("root2") {
+            forged.domain.constraints.clear();
+        } else {
+            use math_core::ast::{Obligation, OdeStepKind};
+            let Some(y_p) = forged
+                .steps
+                .iter_mut()
+                .find_map(|step| match &mut step.obligation {
+                    Obligation::OdeStep {
+                        kind: OdeStepKind::Superposition { y_p, .. },
+                        ..
+                    } => Some(y_p),
+                    _ => None,
+                })
+            else {
+                return Err("missing superposition");
+            };
+            *y_p = Expr::int(0);
+        }
+        assert!(!verify(&forged).passed());
+        let Answer::Ode(ode) = &mut s.answer else {
+            return Err("not an ODE");
+        };
+        assert_eq!(ode.completeness, Completeness::Complete);
+        ode.constants[1] = ode.constants[0].clone();
+        assert!(!verify(&s).passed());
+    }
+    Ok(())
+}
+#[test]
 fn square_root_quotient_preserves_both_sign_components() -> Result<(), &'static str> {
     let e = to_expr_for_solve(
         &parse_protocol("{derivation_prime({y})=root2({frac({1-y^2},{1-x^2})})}").unwrap(),

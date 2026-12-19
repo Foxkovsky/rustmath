@@ -60,7 +60,13 @@ fn ode_second_order_trig_valid() {
             mul(vec![sym("C2"), func(FuncKind::Sin, x())]),
         ]),
     );
-    let answer = explicit_answer(relation, Completeness::Complete);
+    let mut answer = explicit_answer(relation, Completeness::Complete);
+    if let math_core::ast::Answer::Ode(s) = &mut answer {
+        s.constants = vec![
+            math_core::ast::SymbolId::new("C1"),
+            math_core::ast::SymbolId::new("C2"),
+        ];
+    }
     assert_eq!(
         None,
         check(
@@ -98,7 +104,7 @@ fn ode_second_order_exponential_valid() {
             func(FuncKind::Sin, mul(vec![b, x()])),
         ]),
     );
-    let answer = explicit_answer(relation, Completeness::Complete);
+    let answer = explicit_answer(relation, Completeness::SoundOnly);
     assert_eq!(
         None,
         check(

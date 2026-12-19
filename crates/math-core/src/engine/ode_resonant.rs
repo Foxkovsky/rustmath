@@ -6,7 +6,12 @@ use crate::canon::canon;
 use crate::num::Rat;
 use crate::poly::unipoly::UniPoly;
 
-pub(super) fn particular(c: &Coeffs, var: &SymbolId) -> Result<Option<Expr>, Unsupported> {
+pub(super) fn frequencies(c: &Coeffs, var: &SymbolId) -> Option<(Rat, Rat)> {
+    let (a, w, ..) = components(c, var).ok()??;
+    Some((a, w))
+}
+type Components = (Rat, Rat, UniPoly, UniPoly, Expr, Expr);
+fn components(c: &Coeffs, var: &SymbolId) -> Result<Option<Components>, Unsupported> {
     let Expr::Mul(items) = &c.forcing else {
         return Ok(None);
     };
@@ -46,6 +51,13 @@ pub(super) fn particular(c: &Coeffs, var: &SymbolId) -> Result<Option<Expr>, Uns
         return Ok(None);
     }
     let (cos, sin) = if k == FuncKind::Cos { (p, q) } else { (q, p) };
+    Ok(Some((alpha, w, cos, sin, env.clone(), t)))
+}
+pub(super) fn particular(c: &Coeffs, var: &SymbolId) -> Result<Option<Expr>, Unsupported> {
+    let Some((_, w, cos, sin, env, t)) = components(c, var)? else {
+        return Ok(None);
+    };
+    let two_a = add(&c.a, &c.a)?;
     let degree = cos.degree().max(sin.degree()).unwrap_or(0);
     if degree > 8 {
         return Ok(None);
@@ -67,7 +79,7 @@ pub(super) fn particular(c: &Coeffs, var: &SymbolId) -> Result<Option<Expr>, Uns
         ]))
     };
     let sum = Expr::add(vec![term(p, FuncKind::Cos)?, term(q, FuncKind::Sin)?]);
-    canon(&Expr::mul(vec![env.clone(), sum])).map(Some)
+    canon(&Expr::mul(vec![env, sum])).map(Some)
 }
 
 fn amplitude(

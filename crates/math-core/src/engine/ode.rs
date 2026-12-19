@@ -254,7 +254,10 @@ fn extended_general(parsed: &OdeProblem) -> Result<Option<KernelOutcome>, Unsupp
     if let Some(solution) = ode_cauchy_euler::solve(parsed)? {
         return Ok(single_check(parsed, solution));
     }
-    if let Some(solution) = ode_variation::variation(parsed)? {
+    if let Some(ode_variation::Variation { solution, steps }) = ode_variation::variation(parsed)? {
+        if !steps.is_empty() {
+            return Ok(assemble(steps, parsed, solution));
+        }
         let mut result = single_check(parsed, solution);
         if let Some(out) = &mut result {
             out.step.rule = Some("ode_second_const_coeff");
@@ -303,7 +306,7 @@ fn first_guards(
     solution: &OdeSolution,
     steps: &[KernelStep],
 ) -> Vec<Constraint> {
-    if parsed.order != 1 {
+    if parsed.order != 1 && !ode_variation::radical(&parsed.equation) {
         return Vec::new();
     }
     let mut guards = std::collections::BTreeSet::new();

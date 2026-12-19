@@ -73,7 +73,31 @@ fn focus_sum(card: &mut StepCard, previous: &Step, step: &Step, locale: Locale) 
     }
 }
 
+fn ode_caption(step: &Step) -> Option<(&'static str, &'static str)> {
+    match (step.rule.as_str(), &step.detail) {
+        ("ode_char_equation", Some(StepDetail::Calculations(rows)))
+            if rows.iter().any(|r| r.lhs == Some(Expr::sym("Re P"))) =>
+        {
+            Some((
+                "The forcing exponent is a simple characteristic root. Multiply the resonant trial by x",
+                "Показатель экспоненты правой части — простой характеристический корень. Умножим резонансную часть пробного решения на x",
+            ))
+        }
+        ("ode_second_const_coeff", Some(StepDetail::Calculations(rows)))
+            if rows.iter().any(|r| r.lhs == Some(Expr::sym("W"))) =>
+        {
+            Some((
+                "Compute the Wronskian and integrate the derivatives of the two parameters",
+                "Вычислим вронскиан и проинтегрируем производные обоих параметров",
+            ))
+        }
+        _ => None,
+    }
+}
 fn phase_caption(card: &StepCard, step: &Step) -> Option<(&'static str, &'static str)> {
+    if let Some(text) = ode_caption(step) {
+        return Some(text);
+    }
     let unchanged = card.kind == StepKind::Conclusion && card.before_display == card.after_display;
     match (step.rule.as_str(), &step.detail) {
         ("poly_higher_factor_roots", _) if step.obligation == Obligation::EqAddSub => Some((

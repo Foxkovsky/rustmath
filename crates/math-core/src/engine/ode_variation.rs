@@ -7,9 +7,18 @@ use crate::num::Rat;
 use super::integrate;
 use super::ode::{self, OdeProblem};
 use super::ode_ivp;
+#[path = "ode_variation_trace.rs"]
+mod trace;
+pub(super) fn radical(e: &Expr) -> bool {
+    trace::radical(e)
+}
+pub(super) struct Variation {
+    pub solution: OdeSolution,
+    pub steps: Vec<super::kernels::KernelStep>,
+}
 
 /// Variation of parameters for `a*y'' + b*y' + c*y = g(x)`.
-pub(super) fn variation(problem: &OdeProblem) -> Result<Option<OdeSolution>, Unsupported> {
+pub(super) fn variation(problem: &OdeProblem) -> Result<Option<Variation>, Unsupported> {
     if problem.order != 2 {
         return Ok(None);
     }
@@ -32,6 +41,17 @@ pub(super) fn variation(problem: &OdeProblem) -> Result<Option<OdeSolution>, Uns
     let Some(second_integral) = integrate_ratio(&y1, &g, &wronskian, var)? else {
         return Ok(None);
     };
+    let rows = if disc.is_zero() && problem.conditions.is_empty() && trace::radical(&g) {
+        trace::rows(
+            var,
+            [&y1, &y2],
+            &g,
+            &wronskian,
+            [&first_integral, &second_integral],
+        )?
+    } else {
+        vec![]
+    };
     let particular = canon(&Expr::add(vec![
         Expr::mul(vec![Expr::int(-1), y1.clone(), first_integral]),
         Expr::mul(vec![y2.clone(), second_integral]),
@@ -40,8 +60,10 @@ pub(super) fn variation(problem: &OdeProblem) -> Result<Option<OdeSolution>, Uns
         Expr::mul(vec![Expr::Symbol(SymbolId::new(C1)), y1]),
         Expr::mul(vec![Expr::Symbol(SymbolId::new(C2)), y2]),
     ]);
-    let value = canon(&Expr::add(vec![homogeneous, particular]))?;
-    Ok(Some(solution(problem, value)))
+    let value = canon(&Expr::add(vec![homogeneous.clone(), particular.clone()]))?;
+    let solution = solution(problem, value);
+    let steps = trace::steps(problem, &solution, homogeneous, particular, rows);
+    Ok(Some(Variation { solution, steps }))
 }
 
 const C1: &str = "C1";

@@ -50,7 +50,7 @@ pub(super) fn second_trace(
     // The characteristic-equation conclusion only fits the bare equation shape:
     // IVP systems are anchored by the IVP sub-proof instead.
     if problem.conditions.is_empty()
-        && let Some(calculations) = char_detail(&coeffs)
+        && let Some(calculations) = resonance_detail(&coeffs, &problem.independent)
     {
         steps.push(char_step(problem, characteristic.clone(), calculations));
     }
@@ -77,6 +77,43 @@ pub(super) fn second_trace(
         ));
     }
     Ok(Some(steps))
+}
+fn resonance_detail(c: &Coeffs, x: &SymbolId) -> Option<StepDetail> {
+    let mut detail = char_detail(c)?;
+    if let Some((alpha, w)) = super::ode_second_rhs::resonance(c, x)
+        && let StepDetail::Calculations(rows) = &mut detail
+    {
+        let [a, b, k, r, t] = [&c.a, &c.b, &c.c, &alpha, &w].map(ode::number);
+        if matches!(&c.forcing,Expr::Pow(_,n) if **n==Expr::int(2))
+            && let Some(parts) = ode_second::decompose(&c.forcing, x).ok()?
+        {
+            let angle = Expr::mul(vec![t.clone(), Expr::Symbol(x.clone())]);
+            let harmonic = Expr::func(crate::ast::FuncKind::Cos, vec![angle]);
+            let scale = ode::number(&parts.trigonometric.first()?.1);
+            let reduced = Expr::add(vec![
+                parts.polynomial.to_expr(x),
+                Expr::mul(vec![scale, harmonic]),
+            ]);
+            rows.push(chain_line("f", vec![c.forcing.clone(), reduced]));
+        }
+        let re = Expr::add(vec![
+            Expr::mul(vec![a.clone(), Expr::pow(r.clone(), Expr::int(2))]),
+            Expr::mul(vec![
+                Expr::int(-1),
+                a.clone(),
+                Expr::pow(t.clone(), Expr::int(2)),
+            ]),
+            Expr::mul(vec![b.clone(), r.clone()]),
+            k,
+        ]);
+        let im = Expr::mul(vec![
+            t,
+            Expr::add(vec![Expr::mul(vec![Expr::int(2), a, r]), b]),
+        ]);
+        rows.push(chain_line("Re P", vec![re, Expr::int(0)]));
+        rows.push(chain_line("Im P", vec![im, Expr::int(0)]));
+    }
+    Some(detail)
 }
 
 /// Main-spine conclusion that forms and solves the characteristic equation.
@@ -137,7 +174,7 @@ fn char_detail(coeffs: &Coeffs) -> Option<StepDetail> {
     Some(StepDetail::Calculations(lines))
 }
 
-fn chain_line(name: &str, chain: Vec<Expr>) -> CalcLine {
+pub(super) fn chain_line(name: &str, chain: Vec<Expr>) -> CalcLine {
     CalcLine {
         kind: CalcKind::ExprChain,
         lhs: Some(Expr::sym(name)),

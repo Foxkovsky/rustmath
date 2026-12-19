@@ -33,6 +33,14 @@ pub(super) fn particular(coeffs: &Coeffs, var: &SymbolId) -> Result<Option<Expr>
 
 #[path = "ode_resonant.rs"]
 mod resonant;
+pub(super) fn resonance(c: &Coeffs, x: &SymbolId) -> Option<(Rat, Rat)> {
+    if let Some(parts) = decompose(&c.forcing, x).ok()? {
+        let w = parts.trigonometric.first()?.0.clone();
+        return (c.b.is_zero() && c.a.checked_mul(&w.checked_pow(2).ok()?).ok()? == c.c)
+            .then_some((Rat::zero(), w));
+    }
+    resonant::frequencies(c, x)
+}
 
 fn polynomial_particular(
     coeffs: &Coeffs,

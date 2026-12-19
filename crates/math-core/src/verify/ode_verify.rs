@@ -12,6 +12,8 @@ use super::ode_completeness::{check_completeness, refers_to};
 use super::{diff, eval, trig_equiv};
 
 type Check = Result<Confidence, VerifyFailure>;
+#[path = "ode_basis.rs"]
+mod basis;
 #[path = "ode_cubic.rs"]
 pub(super) mod cubic;
 #[path = "ode_potential.rs"]
@@ -45,6 +47,8 @@ fn ode(ctx: &VerificationContext<'_>, step: &Step, form: OdeForm) -> Check {
     }
     if equation_order(&equation, &dependent) == 1 {
         super::ode_completeness::first_family(ctx.active_domain, &equation, solution, &conditions)?;
+    } else if basis::radical(&equation) {
+        super::domain_check::check_domain(ctx.active_domain, &equation, &solution.relation)?;
     }
     let mut confidence = Confidence::Proved;
     match form {
@@ -173,6 +177,13 @@ fn check_explicit(
         return Err(VerifyFailure::OdeMismatch);
     }
     let order = equation_order(equation, dependent);
+    if order == 2
+        && conditions.is_none()
+        && solution.completeness == crate::ast::Completeness::Complete
+        && basis::independent(&value, solution) != Some(true)
+    {
+        return Err(VerifyFailure::OdeMismatch);
+    }
     let mut values = vec![value.clone()];
     for _ in 0..order {
         let next = diff::differentiate(
