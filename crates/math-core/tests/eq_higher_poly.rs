@@ -59,6 +59,54 @@ fn assert_no_solution(input: &str) {
 }
 
 #[test]
+fn polynomial_calculations_show_the_intermediate_grouping() {
+    use math_core::{ast::StepDetail, canon};
+    for (input, method, middle) in [
+        (
+            "{(2x-3)^2-(x+1)(x-1)}",
+            MethodId::PolyStandard,
+            "{4x^2-12x+9-(x^2-1)}",
+        ),
+        (
+            "{x^3-3x^2-4x+12}",
+            MethodId::PolyFactoring,
+            "{(x-3)(x^2-4)}",
+        ),
+        (
+            "{x^3-6x^2+11x-6=0}",
+            MethodId::HigherPolyRationalRoots,
+            "{(x-1)(x^2-5x+6)}",
+        ),
+        (
+            "{x^4-5x^2+4=0}",
+            MethodId::HigherPolyRationalRoots,
+            "{(x^2-1)(x^2-4)}",
+        ),
+    ] {
+        let solution = solve(&expr(input), &Opts::new().with_method(method)).unwrap();
+        let report = verify(&solution);
+        assert!(report.passed(), "{input}: {report:?}");
+        let Some(StepDetail::Calculations(lines)) = &solution.steps[0].detail else {
+            panic!("missing polynomial calculations: {input}");
+        };
+        let expected = canon(&expr(middle)).unwrap();
+        if input.contains("^3") {
+            let [substitution, zero] = lines[0].chain.as_slice() else {
+                panic!("missing root check: {input}");
+            };
+            assert!(substitution.free_symbols().is_empty());
+            assert_ne!(substitution, zero);
+            assert_eq!(zero, &num(0));
+        }
+        assert!(
+            lines.iter().any(|line| line.chain.len() >= 2
+                && line.chain.iter().any(|e| canon(e).unwrap() == expected)),
+            "{input}: {lines:?}"
+        );
+    }
+}
+
+#[test]
 fn cubic_with_three_rational_roots() {
     assert_roots("{x^3-6*x^2+11*x-6=0}", &[num(1), num(2), num(3)]);
 }
