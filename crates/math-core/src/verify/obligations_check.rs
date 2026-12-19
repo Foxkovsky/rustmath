@@ -55,6 +55,7 @@ pub(super) fn check_expr_identity(
             || exact_constant_identity(&step.before, &step.after)
             || (base_set == BaseSet::Real
                 && pure_radical_identity(&step.before, &step.after) == Some(true))
+            || mixed_power_identity(&step.before, &step.after) == Some(true)
             || super::trig_equiv::equivalent(&step.before, &step.after)
     };
     if relational || !ok {
@@ -452,6 +453,13 @@ fn roots_for(ctx: &VerificationContext<'_>, step: &Step, var: &SymbolId) -> Vec<
 }
 
 // X^12-p is irreducible by Eisenstein. Compare both cross products exactly.
+fn mixed_power_identity(a: &Expr, b: &Expr) -> Option<bool> {
+    use crate::num::radical_sum::fraction;
+    let (x, y) = fraction(a, super::rat_interval::is_interval_nonzero)?;
+    let (u, v) = fraction(b, super::rat_interval::is_interval_nonzero)?;
+    Some(x.mul(&v)? == u.mul(&y)?)
+}
+
 fn pure_radical_identity(a: &Expr, b: &Expr) -> Option<bool> {
     use crate::num::radical::{fraction, generator};
     if a.node_count() + b.node_count() > 256 {

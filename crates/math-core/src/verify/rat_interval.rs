@@ -153,6 +153,15 @@ fn interval_mul(items: &[Expr], depth: usize) -> Option<(Rat, Rat)> {
 
 fn interval_pow_expr(base: &Expr, exp: &Expr, depth: usize) -> Option<(Rat, Rat)> {
     if let Some(k) = exact_eval::constant_rational(exp)
+        && k.numer().is_one()
+        && !k.is_integer()
+        && let Some(n) = k.denom().to_i64()
+        && let Some((lo, hi)) = nth_root_interval(&Expr::int(n), base, depth)
+        && !lo.is_negative()
+    {
+        return Some((lo, hi));
+    }
+    if let Some(k) = exact_eval::constant_rational(exp)
         && let Some(n) = k.is_integer().then(|| k.numer().to_i64()).flatten()
         && n.unsigned_abs() <= 16
     {

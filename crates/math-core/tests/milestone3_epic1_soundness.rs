@@ -4,6 +4,42 @@ use math_core::ast::{AnalysisMode, Answer, Confidence, Expr, Opts};
 use math_core::{parse_protocol, solve, to_expr_for_solve, verify};
 
 #[test]
+fn fractional_powers_have_exact_checked_values() {
+    for (text, expected) in [
+        (
+            "{((2+15^0.25)(2-15^0.25))^(-1)*(5^0.5-3^0.5)}",
+            "{root2({3})+root2({5})}",
+        ),
+        (
+            "{10^(-frac({1},{3}))*(7 (2^(frac({1},{3}))+5^(frac({1},{3})))^(-1)+frac({3},{2^(frac({1},{3}))-5^(frac({1},{3}))}))}",
+            "{-2}",
+        ),
+        (
+            "{(1+4^(frac({1},{3}))+16^(frac({1},{3}))) (1-2 root({3},{4})+root({3},{16}))^0.5}",
+            "{3}",
+        ),
+    ] {
+        let parse = |s| to_expr_for_solve(&parse_protocol(s).unwrap()).unwrap();
+        let mut s = solve(&parse(text), &Opts::new()).unwrap();
+        assert!(s.steps.len() >= 2);
+        assert_eq!(
+            s.answer,
+            Answer::Expr(math_core::canon::canon(&parse(expected)).unwrap())
+        );
+        assert!(verify(&s).passed());
+        s.steps.last_mut().unwrap().after = Expr::int(42);
+        assert!(!verify(&s).passed());
+    }
+}
+
+#[test]
+fn radical_quotients_cannot_cancel_zero() {
+    let text = "{(4^0.5-2)^(-1)*(root2({3})+1)}";
+    let input = to_expr_for_solve(&parse_protocol(text).unwrap()).unwrap();
+    assert!(solve(&input, &Opts::new()).is_err());
+}
+
+#[test]
 fn square_root_reductions_keep_absolute_values_and_poles() {
     for text in [
         "{frac({root2({(x+2)^2-8x})},{root2({x})-2 root2({x})})}",

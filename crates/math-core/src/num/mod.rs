@@ -7,6 +7,7 @@ pub(crate) mod cyclotomic;
 pub(crate) mod harmonic;
 mod int;
 pub(crate) mod radical;
+pub(crate) mod radical_sum;
 mod rat;
 
 pub mod fixed_eval;
