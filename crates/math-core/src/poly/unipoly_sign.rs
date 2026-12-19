@@ -7,6 +7,8 @@ use crate::num::Rat;
 
 /// Coordinates only. Root finding, sorting and interval tests are caller responsibilities.
 pub(crate) enum Coordinates {
+    /// |A/B| = ±A/B, with B retained even when a factor cancels.
+    Absolute(P, P),
     /// sqrt(A/B) - c, c positive.
     Radical(P, P, Rat),
     /// A/sqrt(B) - c, c positive.
@@ -159,12 +161,41 @@ fn log_polys(l: &Expr, r: &Expr, x: &SymbolId) -> Option<(P, P, Rat)> {
     })
 }
 
+fn absolute(l: &Expr, r: &Expr, x: &SymbolId) -> Option<Coordinates> {
+    fn inner(e: &Expr) -> Option<&Expr> {
+        let Expr::Func(FuncKind::Abs, args) = e else {
+            return None;
+        };
+        let [v] = args.as_slice() else { return None };
+        Some(v)
+    }
+    let (a, b) = if let Some(v) = inner(l) {
+        fraction(v)?
+    } else {
+        let (u, v) = fraction(l)?;
+        (inner(&u)?.clone(), inner(&v)?.clone())
+    };
+    let (p, q) = fraction(r)?;
+    let (a, b, p, q) = (poly(&a, x)?, poly(&b, x)?, poly(&p, x)?, poly(&q, x)?);
+    if q.is_zero()
+        || p.is_zero()
+        || !(b == q || b == q.checked_neg().ok()?)
+        || !(a == p || a == p.checked_neg().ok()?)
+    {
+        return None;
+    }
+    Some(Coordinates::Absolute(p, q))
+}
+
 pub(crate) fn coordinates(e: &Expr, x: &SymbolId) -> Option<(RelOp, Coordinates)> {
     if e.node_count() > 96 || e.depth() > 18 || super::coordinate::needs_zero_power_guard(e) {
         return None;
     }
     let Expr::Rel(op, l, r) = e else { return None };
-    if matches!(op, RelOp::Eq | RelOp::Neq) {
+    if *op == RelOp::Eq {
+        return Some((RelOp::Ge, absolute(l, r, x).or_else(|| absolute(r, l, x))?));
+    }
+    if *op == RelOp::Neq {
         return None;
     }
     if let Some(form) = radical(l, r, x) {

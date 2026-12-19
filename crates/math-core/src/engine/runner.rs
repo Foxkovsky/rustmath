@@ -247,6 +247,14 @@ fn run_phases(
     registry: &crate::rules::RuleRegistry,
     method: MethodId,
 ) -> Result<(), RunError> {
+    if method == MethodId::AbsoluteEqSplit
+        && let Some(var) = state.classification.target.as_ref()
+        && let Some(out) =
+            super::ineq_chart::solve(&state.current, &state.classification.problem, var)
+        && state.commit_outcome(RuleId::new("abs_eq_split_cases"), out, true)?
+    {
+        return Ok(());
+    }
     if let Some(var) = state.classification.target.as_ref()
         && let Some(out) =
             super::equation_coordinates::solve(&state.classification.problem, var, method)

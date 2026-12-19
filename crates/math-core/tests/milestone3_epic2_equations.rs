@@ -57,6 +57,25 @@ fn common_radicals_preserve_poles_and_inverse_powers() {
 }
 
 #[test]
+fn absolute_identities_check_endpoints_and_poles() {
+    for (text, count) in [
+        ("{abs({x^2-8x+12})=x^2-8x+12}", 2),
+        ("{abs({frac({x^3},{x^2-1})})=frac({x^3},{1-x^2})}", 2),
+        (
+            "{frac({abs({x^2-10x+16})},{abs({x^2-10x+24})})=frac({x^2-10x+16},{x^2-10x+24})}",
+            3,
+        ),
+    ] {
+        let mut s = checked(text);
+        assert!(matches!(&s.answer,Answer::IntervalSet{intervals,..} if intervals.len()==count));
+        if let Answer::IntervalSet { intervals, .. } = &mut s.answer {
+            intervals.pop();
+        }
+        assert!(!verify(&s).passed());
+    }
+}
+
+#[test]
 fn isolated_real_root_checks_parity() {
     for (text, expected) in [
         ("{2 root({6},{5x+2})-1=0}", Expr::rat(-127, 320)),

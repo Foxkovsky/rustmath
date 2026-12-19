@@ -336,7 +336,9 @@ fn check_step(ctx: &VerificationContext<'_>, step: &Step) -> Option<VerifyFailur
             (!super::log_normal::identity_under(&step.before, &step.after, ctx.active_domain))
                 .then_some(failure)
         }),
-        Obligation::EqAddSub => check_eq_add_sub(ctx, step),
+        Obligation::EqAddSub => {
+            check_eq_add_sub(ctx, step).or_else(|| super::ineq_chart::critical_lines(ctx, step))
+        }
         Obligation::EqScale { factor } => check_eq_scale(ctx, step, factor),
         Obligation::Substitution => check_substitution(ctx, step),
         Obligation::RootIsolation { degree } => check_root_isolation(ctx, step, *degree),

@@ -39,6 +39,10 @@ fn critical(c: &C) -> Option<Vec<Q>> {
         Some(())
     };
     match c {
+        C::Absolute(a, b) => {
+            add(a)?;
+            add(b)?;
+        }
         C::Log(p, q, b, outer) => {
             add(p)?;
             add(q)?;
@@ -137,6 +141,7 @@ fn logarithmic(c: &C, x: &Q) -> Option<Option<Ordering>> {
 fn value(c: &C, x: &Q) -> Option<Option<Ordering>> {
     let at = |p: &P| p.eval_surd(x).ok();
     Some(match c {
+        C::Absolute(a, b) => ratio(at(a)?.sign_real().ok()?, at(b)?.sign_real().ok()?),
         C::Log(..) => return logarithmic(c, x),
         C::Pair(a, b, u, v, base) => {
             if at(b)?.is_zero() || at(v)?.is_zero() {
@@ -312,7 +317,8 @@ fn valid(ctx: &VerificationContext<'_>, var: &SymbolId, c: &C, op: RelOp) -> Opt
     let Some(Answer::IntervalSet { var: x, intervals }) = ctx.answer else {
         return None;
     };
-    if x != var
+    if ctx.active_domain.base_set != crate::ast::BaseSet::Real
+        || x != var
         || !domain_check::intrinsic_only(ctx.active_domain, ctx.original_problem)
         || intervals.is_empty()
         || intervals.len() > 32

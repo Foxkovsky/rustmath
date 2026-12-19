@@ -16,6 +16,7 @@ use std::collections::BTreeSet;
 fn boundaries(c: &C) -> Option<(Vec<P>, Option<Rat>)> {
     let sq = |r: &Rat| r.checked_pow(2).ok();
     let (a, b, extra) = match c {
+        C::Absolute(a, b) => (a, b, vec![]),
         C::Radical(a, b, r) => (
             a,
             b,
@@ -147,6 +148,7 @@ impl Chart {
         let (a, b) = (s(0)?, s(1)?);
         let orient = |v: Ordering, base: &Rat| if base < &Rat::one() { v.reverse() } else { v };
         Some(match c {
+            C::Absolute(..) => (b != Equal).then(|| product(a, b)),
             C::Radical(..) if b == Equal || (a != Equal && a != b) => None,
             C::Radical(..) => Some(product(s(2)?, b)),
             C::Reciprocal(..) if b != Greater => None,
@@ -243,24 +245,34 @@ pub(super) fn solve(current: &Expr, problem: &Expr, var: &SymbolId) -> Option<Ke
     let mut out =
         cells::finish(current, var, intervals, guards.iter().cloned().collect()).ok()??;
     out.step.detail = Some(display(&chart.roots, |x| chart.sign(&c, x), var, op)?);
-    let rule = if matches!(c, C::Log(..) | C::Pair(..)) {
+    let rule = if matches!(c, C::Absolute(..)) {
+        "kernel_collect_domain"
+    } else if matches!(c, C::Log(..) | C::Pair(..)) {
         "ineq_log_domain"
     } else {
         "ineq_radical_domain"
     };
-    let mut guard = ineq_steps::domain_guard(current, rule, guards.first()?.clone(), vec![]);
-    guard.1.detail = Some(StepDetail::DomainGuards(
-        guards
-            .into_iter()
-            .map(|constraint| DomainGuardItem {
-                constraint,
-                simplified: vec![],
-            })
-            .collect(),
-    ));
-    let mut steps = vec![guard];
+    let mut steps = vec![];
+    if let Some(first) = guards.first() {
+        let mut guard = ineq_steps::domain_guard(current, rule, first.clone(), vec![]);
+        guard.1.detail = Some(StepDetail::DomainGuards(
+            guards
+                .into_iter()
+                .map(|constraint| DomainGuardItem {
+                    constraint,
+                    simplified: vec![],
+                })
+                .collect(),
+        ));
+        steps.push(guard);
+    }
     if let Some(points) = ineq_steps::critical_points(current, var, &chart.roots) {
         steps.push(points)
+    }
+    if matches!(c, C::Absolute(..)) {
+        for (_, step) in &mut steps {
+            step.obligation = crate::ast::Obligation::EqAddSub;
+        }
     }
     Some(ineq_steps::prepend(out, steps))
 }
