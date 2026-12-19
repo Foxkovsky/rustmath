@@ -105,9 +105,14 @@ fn complex_sequences() {
             math_core::canon::canon(&expr(target)).unwrap()
         );
         assert!(solve(&expr(s), &Opts::new()).is_err());
+        let mut wrong = solve(&expr(s), &c).unwrap();
+        wrong.domain.base_set = math_core::BaseSet::Real;
+        assert!(!verify(&wrong).passed());
     }
-    let s = solve(&expr(r"{lim({n},{\infty},{(2\i)^n})}"), &c).unwrap();
+    let mut s = solve(&expr(r"{lim({n},{\infty},{(2\i)^n})}"), &c).unwrap();
     assert!(matches!(s.answer, Answer::Diverges { .. }) && verify(&s).passed());
+    s.steps[0].after = Expr::int(0);
+    assert!(!verify(&s).passed());
 }
 #[test]
 fn proper_substitutions() {

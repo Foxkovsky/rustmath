@@ -50,7 +50,9 @@ pub(super) fn check(ctx: &Ctx<'_>, step: &Step, p: &LimitParts) -> Option<Confid
                     .ok()?
                     .checked_add(&z.im.checked_mul(&z.im).ok()?)
                     .ok()?;
-            **k == n
+            step.before == step.after
+                && row.lhs == Some(Expr::sym("|r|²"))
+                && **k == n
                 && q.checked_sub(&split(&i(1))?.re)
                     .ok()?
                     .sign_real()
@@ -60,11 +62,11 @@ pub(super) fn check(ctx: &Ctx<'_>, step: &Step, p: &LimitParts) -> Option<Confid
         }
         Answer::Expr(v) if *v == step.after => {
             if unit_wave(&p.body, &n) == Some(true) {
-                *v == i(0) && *w == Expr::pow(n, i(-1))
+                row.lhs == Some(Expr::sym("|a_n|")) && *v == i(0) && *w == Expr::pow(n, i(-1))
             } else {
                 split(v)?;
                 let rem = Expr::add(vec![p.body.clone(), mul(i(-1), v.clone())]);
-                *w == *v && tends_to_zero(&rem, &p.var)?
+                row.lhs == Some(Expr::sym("L")) && *w == *v && tends_to_zero(&rem, &p.var)?
             }
         }
         _ => false,
