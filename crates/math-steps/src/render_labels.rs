@@ -169,6 +169,7 @@ impl Label {
     pub(super) const VERIFIED_ANSWER: Self = Self(["Verified answer", "Проверенный ответ", "Respuesta verificada", "Réponse vérifiée", "Geprüfte Antwort", "إجابة متحقق منها", "已验证的答案", "Resposta verificada"]);
     pub(super) const FREE: Self = Self(["free", "свободные", "libres", "libres", "frei", "حرة", "自由", "livres"]);
     pub(super) const VERIFIED_SOLUTION: Self = Self(["Verified solution", "Проверенное решение", "Solución verificada", "Solution vérifiée", "Geprüfte Lösung", "حل متحقق منه", "已验证的解", "Solução verificada"]);
+    pub(super) const NOT_DIFFERENTIABLE: Self = Self(["not differentiable", "функция не дифференцируема", "la función no es derivable", "la fonction n’est pas dérivable", "nicht differenzierbar", "الدالة غير قابلة للاشتقاق", "函数不可导", "a função não é derivável"]);
     pub(super) const TWO_ROOTS: Self = Self([" (2 roots in ", " (2 корня в ", " (2 raíces en ", " (2 racines dans ", " (2 Wurzeln in ", " (جذران في ", " (两个根属于 ", " (2 raízes em "]);
     pub(super) const REPEATED_ROOT: Self = Self([" (1 repeated root)", " (1 кратный корень)", " (1 raíz doble)", " (1 racine double)", " (1 doppelte Wurzel)", " (جذر مضاعف واحد)", " (一个二重根)", " (1 raiz dupla)"]);
     pub(super) const NO_ROOTS: Self = Self([" (no roots in ", " (нет корней в ", " (sin raíces en ", " (aucune racine dans ", " (keine Wurzeln in ", " (لا جذور في ", " (无根于 ", " (sem raízes em "]);

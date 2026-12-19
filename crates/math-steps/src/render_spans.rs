@@ -281,6 +281,22 @@ fn calculation_summary(
     lines: &[math_core::CalcLine],
     locale: Locale,
 ) -> Vec<TextSpan> {
+    if step.rule.as_str() == "func_deriv_extrema"
+        && let [guard @ Expr::Rel(RelOp::Neq, var, point)] = step.args.as_slice()
+        && let [line] = lines
+        && let (Some(formula), Some(value)) = (&line.formula, line.chain.last())
+    {
+        let derivative = Expr::rel(RelOp::Eq, formula.clone(), value.clone());
+        let corner = Expr::rel(RelOp::Eq, *var.clone(), *point.clone());
+        return vec![
+            TextSpan::math(expr_to_display(&derivative)),
+            TextSpan::text(", "),
+            TextSpan::math(expr_to_display(guard)),
+            TextSpan::text("; "),
+            TextSpan::math(expr_to_display(&corner)),
+            TextSpan::text(format!(": {}", Label::NOT_DIFFERENTIABLE.get(locale))),
+        ];
+    }
     if matches!(
         step.rule.as_str(),
         "quad_discriminant" | "quad_discriminant_complex"

@@ -28,12 +28,17 @@ pub(super) fn build_outcome(
         ));
     }
     if let Some(detail) = derivative_detail(function, var) {
-        steps.push(conclusion_step(
+        let mut step = conclusion_step(
             problem.clone(),
             obligation,
             Some(detail),
             derivative_rule(function, var),
-        ));
+        );
+        if let Some(point) = absolute_corner(function, var) {
+            step.args
+                .push(Expr::rel(RelOp::Neq, Expr::Symbol(var.clone()), point));
+        }
+        steps.push(step);
     }
     steps.push(conclusion_step(
         problem.clone(),
@@ -42,6 +47,29 @@ pub(super) fn build_outcome(
         "func_analyze_properties",
     ));
     assemble(steps, Some(Answer::FunctionAnalysis(result)))
+}
+
+// Only |ax+b|+c with a nonzero slope guarantees a corner at the inner zero.
+fn absolute_corner(function: &Expr, var: &SymbolId) -> Option<Expr> {
+    let absolute = match function {
+        Expr::Add(terms) => match terms.as_slice() {
+            [c, f] if super::steps_m1_arith::numeric(c).is_some() => f,
+            [f, c] if super::steps_m1_arith::numeric(c).is_some() => f,
+            _ => return None,
+        },
+        f => f,
+    };
+    let Expr::Func(crate::ast::FuncKind::Abs, args) = absolute else {
+        return None;
+    };
+    let [inner] = args.as_slice() else {
+        return None;
+    };
+    let poly = crate::poly::unipoly::UniPoly::from_expr(inner, var).ok()??;
+    if poly.degree() != Some(1) {
+        return None;
+    }
+    super::functions::roots_from_poly(&poly).ok()?.pop()
 }
 
 fn derivative_rule(function: &Expr, var: &SymbolId) -> &'static str {
