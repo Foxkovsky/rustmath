@@ -4986,7 +4986,7 @@
   "vector_cross_expand": {
     "example": {
       "after": "{mat({mat_row({0})},{mat_row({0})},{mat_row({1})})}",
-      "before": "{mat({mat_row({1})},{mat_row({0})},{mat_row({0})})*mat({mat_row({0})},{mat_row({1})},{mat_row({0})})}"
+      "before": "{cross({mat({mat_row({1})},{mat_row({0})},{mat_row({0})})},{mat({mat_row({0})},{mat_row({1})},{mat_row({0})})})}"
     },
     "formula": "u x v = (u_2 v_3 - u_3 v_2, u_3 v_1 - u_1 v_3, u_1 v_2 - u_2 v_1)",
     "formula_spans_en": [
@@ -5002,8 +5002,8 @@
       }
     ],
     "text": {
-      "en": "The 3D cross product computes each coordinate from the 2-by-2 minor of the remaining two components, yielding a vector perpendicular to both inputs.",
-      "ru": "Векторное произведение в трёхмерном пространстве вычисляет каждую координату через определитель 2×2 из двух других компонент и даёт вектор, перпендикулярный обоим исходным."
+      "en": "For each coordinate, take the determinant of the other two coordinate pairs in cyclic order: second and third, third and first, then first and second. The result is perpendicular to both vectors.",
+      "ru": "Для каждой координаты вычислим определитель по двум другим парам координат. Берём их в циклическом порядке: вторую и третью, третью и первую, затем первую и вторую. Полученный вектор перпендикулярен обоим исходным векторам."
     }
   },
   "vector_dot_expand": {

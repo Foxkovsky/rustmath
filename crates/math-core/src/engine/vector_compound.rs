@@ -9,7 +9,7 @@ use crate::canon::eval::as_rat;
 use super::eval_chain;
 use super::kernels::KernelOutcome;
 use super::m4_matrix_steps::{assemble, calculation, distinct, step};
-use super::vector_compound_eval::{VecVal, eval_val, vec_val_to_expr};
+use super::vector_compound_eval::{VecVal, eval_val, vec_val_to_expr, vector_matrix};
 
 const DIM: &str = "matrix_dim_or_nesting";
 const MAX_DEPTH: usize = 32;
@@ -185,12 +185,15 @@ fn reduce_vec_operand(expr: &Expr, depth: usize) -> Result<Expr, Unsupported> {
 
 fn expand_top_once(expr: &Expr) -> Result<Option<Expr>, Unsupported> {
     match expr {
-        Expr::Func(FuncKind::Dot, args) if args.len() == 2 => {
-            let (VecVal::Vec { elems: u, .. }, VecVal::Vec { elems: v, .. }) =
+        Expr::Func(kind @ (FuncKind::Dot | FuncKind::Cross), args) if args.len() == 2 => {
+            let (VecVal::Vec { elems: u, is_col }, VecVal::Vec { elems: v, .. }) =
                 (eval_val(&args[0], 0)?, eval_val(&args[1], 0)?)
             else {
                 return Ok(None);
             };
+            if *kind == FuncKind::Cross {
+                return Ok(Some(vector_matrix(super::vector::cross(&u, &v)?, is_col)));
+            }
             if u.len() != v.len() {
                 return Err(Unsupported::OutOfScope(DIM));
             }
@@ -223,6 +226,9 @@ fn expand_top_once(expr: &Expr) -> Result<Option<Expr>, Unsupported> {
 }
 
 fn final_calc_detail(state: &Expr, final_expr: &Expr) -> Option<crate::ast::StepDetail> {
+    if matches!(final_expr, Expr::Matrix(_)) {
+        return None;
+    }
     let expanded = expand_top_once(state).ok()??;
     if !expanded.free_symbols().is_empty() {
         return None;

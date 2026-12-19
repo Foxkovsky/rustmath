@@ -11,6 +11,19 @@ import org.rustmath.model.SolveRequest
 
 class VerifiedWalkthroughTest {
     @Test
+    fun crossProductExplainsTheOrientedMinorsRatherThanTheNorm() {
+        val input = "{cross({mat({mat_row({1},{2},{3})})},{mat({mat_row({4},{5},{6})})})}"
+        for (locale in listOf(LocaleDto.EN, LocaleDto.RU)) {
+            val result = NativeSolverClient.solve(SolveRequest(input, locale = locale))
+            assertTrue(result.verify.passed)
+            assertEquals("vector_cross_expand", result.steps.last().whyId)
+            assertTrue("vector_cross_expand" in result.theoryCards)
+            assertTrue(result.steps.size >= 2)
+            assertTrue(StepsAutoLinter.lint(result, locale).isEmpty())
+        }
+    }
+
+    @Test
     fun polynomialCancellationShowsTheIntermediateTermsInBothLanguages() {
         for (locale in listOf(LocaleDto.EN, LocaleDto.RU)) {
             val result = NativeSolverClient.solve(SolveRequest("{(4x+3)^2-(4x-3)^2}", locale = locale))

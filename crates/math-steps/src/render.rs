@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 
+use math_core::ast::{MatrixCheckKind, Obligation};
 use math_core::display_ast::{DisplayNode, annotate_step_diff};
 use math_core::rules::RuleRegistry;
 use math_core::{Answer, Expr, Report, Solution, Step, StepKind, StepReport};
@@ -325,6 +326,22 @@ struct Context<'a> {
     fallback_ok: bool,
 }
 impl Context<'_> {
+    fn step_theory(&self, step: &Step, explain_key: &str) -> Option<TheoryCard> {
+        let rule_id = step.rule.as_str();
+        let theory_id = match (rule_id, &step.obligation) {
+            ("vector_ops_eval", Obligation::MatrixCheck { kind }) => match kind {
+                MatrixCheckKind::VectorCross => "vector_cross_expand",
+                MatrixCheckKind::VectorDot => "vector_dot_expand",
+                MatrixCheckKind::VectorNorm => "vector_norm_expand",
+                _ => rule_id,
+            },
+            _ => rule_id,
+        };
+        self.catalog
+            .theory_card_for(theory_id, explain_key)
+            .cloned()
+    }
+
     fn step(
         &self,
         index: usize,
@@ -341,7 +358,7 @@ impl Context<'_> {
         );
         let args = rule.map_or_else(|| step.args.clone(), |rule| ordered_args(rule, step));
         let (text, title_spans) = self.text_and_title(&explain_key, &args)?;
-        let why = self.catalog.theory_card_for(rule_id, &explain_key).cloned();
+        let why = self.step_theory(step, &explain_key);
         if let Some(card) = &why {
             theory_cards
                 .entry(card.rule_id.clone())

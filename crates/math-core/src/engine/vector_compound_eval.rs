@@ -27,14 +27,17 @@ pub(super) fn vec_val_to_expr(val: &VecVal) -> Result<Expr, Unsupported> {
         VecVal::Scalar(s) => canon(s),
         VecVal::Vec { elems, is_col } => {
             let clean: Vec<Expr> = elems.iter().map(canon).collect::<Result<_, _>>()?;
-            let rows = if *is_col {
-                clean.into_iter().map(|e| vec![e]).collect()
-            } else {
-                vec![clean]
-            };
-            Ok(Expr::matrix(rows))
+            Ok(vector_matrix(clean, *is_col))
         }
     }
+}
+
+pub(super) fn vector_matrix(elems: Vec<Expr>, is_col: bool) -> Expr {
+    Expr::matrix(if is_col {
+        elems.into_iter().map(|e| vec![e]).collect()
+    } else {
+        vec![elems]
+    })
 }
 
 fn spend_vec(budget: &mut usize, cost: usize) -> Result<(), Unsupported> {
@@ -116,18 +119,11 @@ fn eval_cross(args: &[Expr], depth: usize, budget: &mut usize) -> Result<VecVal,
     }
     let cost: usize = u.iter().chain(&v).map(Expr::node_count).sum();
     spend_vec(budget, cost.saturating_mul(2).saturating_add(16))?;
-    let diff = |a: &Expr, b: &Expr, c: &Expr, d: &Expr| {
-        canon(&Expr::add(vec![
-            Expr::mul(vec![a.clone(), b.clone()]),
-            Expr::mul(vec![Expr::int(-1), Expr::mul(vec![c.clone(), d.clone()])]),
-        ]))
-    };
     Ok(VecVal::Vec {
-        elems: vec![
-            diff(&u[1], &v[2], &u[2], &v[1])?,
-            diff(&u[2], &v[0], &u[0], &v[2])?,
-            diff(&u[0], &v[1], &u[1], &v[0])?,
-        ],
+        elems: super::vector::cross(&u, &v)?
+            .iter()
+            .map(canon)
+            .collect::<Result<_, _>>()?,
         is_col,
     })
 }

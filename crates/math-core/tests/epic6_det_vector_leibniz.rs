@@ -35,6 +35,30 @@ fn solve_proved(input: &str, opts: &Opts, min_steps: usize) -> math_core::Soluti
 }
 
 #[test]
+fn explicit_cross_expands_all_three_oriented_minors() {
+    let input = "{cross({mat({mat_row({1},{2},{3})})},{mat({mat_row({4},{5},{6})})})}";
+    let mut sol = solve_proved(input, &Opts::new(), 2);
+    assert_eq!(sol.steps[0].rule.as_str(), "vector_cross_expand");
+    let Expr::Matrix(rows) = &mut sol.steps[0].after else {
+        panic!("missing coordinate expansion")
+    };
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].len(), 3);
+    assert!(rows[0].iter().all(|cell| matches!(cell, Expr::Add(_))));
+    assert_eq!(
+        sol.answer,
+        Answer::Expr(Expr::matrix(vec![vec![
+            Expr::int(-3),
+            Expr::int(6),
+            Expr::int(-3),
+        ]]))
+    );
+    rows[0][1] = Expr::int(-6);
+    sol.steps[1].before = sol.steps[0].after.clone();
+    assert!(!verify(&sol).passed());
+}
+
+#[test]
 fn epic6_determinant_equations_and_inequalities() {
     let s1 = solve_proved(
         r"{det({mat({mat_row({x},{x+1})},{mat_row({-4},{x+1})})})=0}",

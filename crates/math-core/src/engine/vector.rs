@@ -56,7 +56,7 @@ fn dot(left: &[Expr], right: &[Expr]) -> Result<Expr, Unsupported> {
     ))
 }
 
-fn cross(left: &[Expr], right: &[Expr]) -> Result<Vec<Expr>, Unsupported> {
+pub(super) fn cross(left: &[Expr], right: &[Expr]) -> Result<Vec<Expr>, Unsupported> {
     if left.len() != 3 || right.len() != 3 {
         return Err(Unsupported::OutOfScope(DIM));
     }
