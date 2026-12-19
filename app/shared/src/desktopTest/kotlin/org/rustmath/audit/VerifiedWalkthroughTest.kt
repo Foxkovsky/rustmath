@@ -55,4 +55,9 @@ class VerifiedWalkthroughTest {
         checkWalkthrough("{derivation2_prime({y})+4y=(cos({x}))^2}")
         checkWalkthrough("""{derivation2_prime({y})-4*derivation_prime({y})+13y=\e^(2x) (x^2 cos({3x})-x sin({3x}))}""")
     }
+
+    @Test
+    fun separateExponentials() {
+        checkWalkthrough("""{(1+x) \e^(3y)*derivation_prime({y})=1}""")
+    }
 }

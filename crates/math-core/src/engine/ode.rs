@@ -131,6 +131,11 @@ fn first_named(
     if parsed.order != 1 {
         return Ok(None);
     }
+    if class == ode_first::FirstClass::Separable
+        && let Some(trace) = reduction::exponential(parsed)
+    {
+        return Ok(Some(trace));
+    }
     let Some(solution) = ode_first::solve_class(class, parsed)? else {
         return Ok(None);
     };

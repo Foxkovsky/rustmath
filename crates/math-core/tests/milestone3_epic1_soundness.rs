@@ -4,6 +4,20 @@ use math_core::ast::{AnalysisMode, Answer, Confidence, Expr, Opts};
 use math_core::{parse_protocol, solve, to_expr_for_solve, verify};
 
 #[test]
+fn exponential_separation_preserves_log_domain() {
+    use math_core::ast::{Constraint, OdeForm};
+    let text = r"{(1+x) \e^(3y)*derivation_prime({y})=1}";
+    let input = to_expr_for_solve(&parse_protocol(text).unwrap()).unwrap();
+    let mut s = solve(&input, &Opts::new()).unwrap();
+    assert!(matches!(&s.answer, Answer::Ode(sol) if sol.form == OdeForm::Explicit));
+    assert!(s.steps.len() >= 3 && verify(&s).passed());
+    s.domain
+        .constraints
+        .retain(|g| !matches!(g, Constraint::Positive(_)));
+    assert!(!verify(&s).passed());
+}
+
+#[test]
 fn resonant_forcing_requires_a_particular_solution() {
     use math_core::ast::{Expr, Obligation, OdeStepKind};
     for text in [
@@ -24,7 +38,7 @@ fn resonant_forcing_requires_a_particular_solution() {
                 } => Some(y_p),
                 _ => None,
             })
-            .expect(text);
+            .unwrap_or_else(|| panic!("missing superposition for {text}"));
         *yp = Expr::int(0);
         assert!(!verify(&s).passed());
     }

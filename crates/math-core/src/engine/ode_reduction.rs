@@ -230,10 +230,37 @@ pub(super) fn reduce(prob: &OdeProblem) -> Option<KernelOutcome> {
     let reduced = separable(prob, &a, &b)
         .or_else(|| affine(prob, &slope))
         .or_else(|| homogeneous(prob, &a, &b))?;
-    trace(prob, reduced, a)
+    trace(prob, reduced, a, None)
 }
 
-fn trace(prob: &OdeProblem, r: Reduced, a: Expr) -> Option<KernelOutcome> {
+pub(super) fn exponential(prob: &OdeProblem) -> Option<KernelOutcome> {
+    if prob.equation.node_count() > 128
+        || !prob.conditions.is_empty()
+        || prob.separated_integrals.is_some()
+        || prob.equation.free_symbols().contains(&ode_ivp::constant())
+    {
+        return None;
+    }
+    let (x, y) = (&prob.independent, &prob.dependent);
+    let (a, b) = ode::derivative_form(&prob.equation, y, x, 1)?;
+    if !a.free_symbols().contains(y) {
+        return None;
+    }
+    let r = separable(prob, &a, &b)?;
+    let Expr::Pow(base, exponent) = &r.h else {
+        return None;
+    };
+    if **base != Expr::Const(crate::ast::MathConst::E) {
+        return None;
+    }
+    let k = ode::number(&super::super::ode_second::linear_slope(exponent, y).ok()??);
+    let sum = Expr::add(vec![r.right.clone(), Expr::Symbol(ode_ivp::constant())]);
+    let arg = canon(&Expr::mul(vec![k.clone(), sum])).ok()?;
+    let rhs = canon(&div(Expr::ln(arg), k)).ok()?;
+    trace(prob, r, a, Some(eq(Expr::Symbol(y.clone()), rhs)))
+}
+
+fn trace(prob: &OdeProblem, r: Reduced, a: Expr, explicit: Option<Expr>) -> Option<KernelOutcome> {
     let partial = super::super::deriv_rules::differentiate(&r.argument, &prob.dependent)
         .ok()?
         .0;
@@ -262,17 +289,14 @@ fn trace(prob: &OdeProblem, r: Reduced, a: Expr) -> Option<KernelOutcome> {
             Vec::new(),
         )
     };
-    let relation = eq(potential, constant);
-    let last = kernel(
-        rule,
-        relation.clone(),
-        Obligation::OdeCheck {
-            form: OdeForm::Implicit,
-        },
-    );
+    let (rule, form, relation) = match explicit {
+        Some(relation) => ("ode_sep_solve_explicit", OdeForm::Explicit, relation),
+        None => (rule, OdeForm::Implicit, eq(potential, constant)),
+    };
+    let last = kernel(rule, relation.clone(), Obligation::OdeCheck { form });
     let solution = ode_ivp::make_solution(
         prob,
-        OdeForm::Implicit,
+        form,
         relation,
         free,
         Vec::new(),
