@@ -28,6 +28,7 @@ mod conic_classify_helpers;
 mod conic_verify;
 mod conic_verify_geom;
 mod decomp_verify;
+mod definite_forms;
 mod detail;
 mod diagnostics;
 mod diff;

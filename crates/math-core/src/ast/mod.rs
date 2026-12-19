@@ -15,6 +15,7 @@ mod expr;
 mod expr_display;
 mod expr_m3;
 mod expr_walk;
+pub(crate) mod ftc_forms;
 mod ids;
 mod interval;
 mod m4_types;

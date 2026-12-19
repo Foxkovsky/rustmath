@@ -209,12 +209,20 @@ fn lhopital(body: &Expr, var: &SymbolId, point: &Expr, claimed: &Expr, depth: us
 }
 
 pub(crate) fn check_definite(ctx: &Ctx<'_>, step: &Step) -> Calc {
+    if let Some(ok) = super::definite_forms::check(ctx, step, false) {
+        return ok
+            .then_some(Confidence::Proved)
+            .ok_or(VerifyFailure::DefiniteIntegralMismatch);
+    }
     if let Some(result) = super::calc_verify_iterated::check(ctx, step) {
         return result;
     }
     if ctx.active_domain.base_set == crate::ast::BaseSet::Complex {
         return Err(VerifyFailure::DefiniteIntegralMismatch);
     }
+    ordinary_definite(ctx, step)
+}
+fn ordinary_definite(ctx: &Ctx<'_>, step: &Step) -> Calc {
     // Bind `EvalBar` verification strictly to `ctx.original_problem` so a forged `EvalBar` step
     // on an `Integral` problem cannot bypass `has_interior_discontinuity_for`.
     if let Expr::EvalBar {

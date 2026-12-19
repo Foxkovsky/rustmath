@@ -247,6 +247,11 @@ pub(crate) fn check_ftc_eval_bar(ctx: &Ctx<'_>, step: &Step) -> StepResult {
 }
 
 fn ftc_integral_to_bar(ctx: &Ctx<'_>, step: &Step) -> StepResult {
+    if let Some(ok) = super::definite_forms::check(ctx, step, true) {
+        return ok
+            .then_some(Confidence::Proved)
+            .ok_or(VerifyFailure::DefiniteIntegralMismatch);
+    }
     let Expr::Integral {
         body,
         var,

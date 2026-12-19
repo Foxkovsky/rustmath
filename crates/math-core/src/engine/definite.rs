@@ -187,6 +187,8 @@ fn resolve_integration_var(
 }
 
 /// Evaluates a proper definite integral with the Newton-Leibniz formula.
+#[path = "definite_forms.rs"]
+mod forms;
 pub(crate) fn proper_step(
     current: &Expr,
     target: Option<&SymbolId>,
@@ -206,6 +208,9 @@ pub(crate) fn proper_step(
     };
     if !finite(&lower) || !finite(&upper) {
         return Ok(None);
+    }
+    if let Some(out) = forms::solve(&body, &var, &lower, &upper) {
+        return Ok(Some(out));
     }
     if endpoint_singular(&body, &var, &lower)? || endpoint_singular(&body, &var, &upper)? {
         return Ok(None);
