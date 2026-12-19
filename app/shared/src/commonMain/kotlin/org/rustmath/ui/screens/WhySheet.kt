@@ -1,9 +1,7 @@
 package org.rustmath.ui.screens
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -29,6 +27,7 @@ import org.rustmath.model.StepCardDto
 import org.rustmath.model.TextSpanDto
 import org.rustmath.model.TheoryCardDto
 import org.rustmath.ui.i18n.UiStrings
+import org.rustmath.ui.MathScroll
 import org.rustmath.ui.math.DisplayFormulaView
 import org.rustmath.ui.math.TextSpansView
 import org.rustmath.ui.screens.steps.StepDownArrow
@@ -144,16 +143,16 @@ private fun CurrentStepMathBody(step: StepCardDto) {
             )
         }
         before != null && after != null && before != after -> {
-            Box(Modifier.horizontalScroll(rememberScrollState())) {
+            MathScroll {
                 DisplayFormulaView(before, 17.sp, scheme.onSurfaceVariant, showDiffHighlights = false)
             }
             StepDownArrow(modifier = Modifier.height(26.dp).width(24.dp))
-            Box(Modifier.horizontalScroll(rememberScrollState())) {
+            MathScroll {
                 DisplayFormulaView(after, 18.sp, scheme.primary, showDiffHighlights = false)
             }
         }
         after != null -> {
-            Box(Modifier.horizontalScroll(rememberScrollState())) {
+            MathScroll {
                 DisplayFormulaView(after, 18.sp, scheme.primary, showDiffHighlights = false)
             }
         }
@@ -251,7 +250,7 @@ private fun TheoryExampleCard(theory: TheoryCardDto, strings: UiStrings) {
                 color = scheme.primary,
             )
             if (showTransition) {
-                Box(Modifier.horizontalScroll(rememberScrollState())) {
+                MathScroll {
                     DisplayFormulaView(before, 19.sp, scheme.onSurfaceVariant, showDiffHighlights = false)
                 }
                 StepDownArrow(modifier = Modifier.height(26.dp).width(24.dp))
@@ -263,7 +262,7 @@ private fun TheoryExampleCard(theory: TheoryCardDto, strings: UiStrings) {
                     mathFontSize = 19.sp,
                     color = scheme.primary,
                 )
-                after != null -> Box(Modifier.horizontalScroll(rememberScrollState())) {
+                after != null -> MathScroll {
                     DisplayFormulaView(after, 19.sp, scheme.primary, showDiffHighlights = false)
                 }
                 theory.exampleBefore.isNotBlank() &&
@@ -289,7 +288,7 @@ private fun SingleOrFlowSpans(
 ) {
     val singleMath = spans.singleOrNull() as? TextSpanDto.Math
     if (singleMath != null) {
-        Box(Modifier.horizontalScroll(rememberScrollState())) {
+        MathScroll {
             DisplayFormulaView(
                 node = singleMath.display,
                 fontSize = mathFontSize,

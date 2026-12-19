@@ -1,6 +1,5 @@
 package org.rustmath.ui.screens.steps
 
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,7 +14,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -49,6 +47,7 @@ import org.rustmath.model.TextSpanDto
 import org.rustmath.model.TheoryCardDto
 import org.rustmath.ui.i18n.UiStrings
 import org.rustmath.ui.icons.RustMathIcons
+import org.rustmath.ui.MathScroll
 import org.rustmath.ui.math.DisplayFormulaView
 import org.rustmath.ui.math.TextSpansView
 import org.rustmath.ui.theme.FluidShapes
@@ -194,7 +193,7 @@ private fun GuidedNestedStepsList(
                         if (proofHeader.methodLabel.isNotBlank()) {
                             Text(proofHeader.methodLabel, style = MaterialTheme.typography.labelLarge, color = scheme.primary)
                         }
-                        Box(Modifier.horizontalScroll(rememberScrollState())) {
+                        MathScroll {
                             DisplayFormulaView(
                                 node = proofHeader.problemDisplay,
                                 fontSize = 22.sp,
@@ -313,7 +312,7 @@ private fun CaseItemBlock(
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(14.dp)) {
                 item.guard?.let { guard ->
-                    Box(Modifier.horizontalScroll(rememberScrollState())) {
+                    MathScroll {
                         DisplayFormulaView(guard, 16.sp, scheme.primary)
                     }
                 }

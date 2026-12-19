@@ -43,6 +43,7 @@ import org.rustmath.model.TextSpanDto
 import org.rustmath.model.TheoryCardDto
 import org.rustmath.ui.i18n.UiStrings
 import org.rustmath.ui.icons.RustMathIcons
+import org.rustmath.ui.MathScroll
 import org.rustmath.ui.math.DisplayFormulaView
 import org.rustmath.ui.math.TextSpansView
 import org.rustmath.ui.screens.steps.CalculationLinesBlock
@@ -153,12 +154,12 @@ private fun StepBody(step: StepCardDto, strings: UiStrings, showBefore: Boolean)
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Box(Modifier.horizontalScroll(rememberScrollState())) {
+        MathScroll {
             DisplayFormulaView(before, 18.sp, MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Text("↓", fontSize = 18.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
     }
-    Box(Modifier.horizontalScroll(rememberScrollState())) {
+    MathScroll {
         DisplayFormulaView(after, 22.sp, MaterialTheme.colorScheme.onSurface)
     }
 }
@@ -212,11 +213,11 @@ private fun StepDetailView(
 private fun DomainGuardLines(items: List<DomainGuardItemDto>, strings: UiStrings) {
     Text(strings.domainRestrictionsLabel, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
     items.forEach { item ->
-        Box(Modifier.horizontalScroll(rememberScrollState())) {
+        MathScroll {
             DisplayFormulaView(item.constraint, 18.sp, MaterialTheme.colorScheme.onSurface)
         }
         item.simplified.forEach { node ->
-            Box(Modifier.horizontalScroll(rememberScrollState())) {
+            MathScroll {
                 DisplayFormulaView(node, 15.sp, MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
@@ -232,7 +233,7 @@ private fun SubProofBody(
     theoryCards: Map<String, TheoryCardDto>?,
     onOpenWhy: (StepCardDto) -> Unit,
 ) {
-    Box(Modifier.horizontalScroll(rememberScrollState())) {
+    MathScroll {
         DisplayFormulaView(proof.problemDisplay, 16.sp, MaterialTheme.colorScheme.onSurfaceVariant)
     }
     if (proof.methodLabel.isNotBlank()) {
@@ -286,7 +287,7 @@ private fun CaseItemView(
 ) {
     when (item) {
         is CaseItemDto.Branch -> {
-            item.guard?.let { Box(Modifier.horizontalScroll(rememberScrollState())) { DisplayFormulaView(it, 15.sp, MaterialTheme.colorScheme.onSurfaceVariant) } }
+            item.guard?.let { MathScroll { DisplayFormulaView(it, 15.sp, MaterialTheme.colorScheme.onSurfaceVariant) } }
             SubProofBody(item.subproof, strings, expandAllByDefault, depth + 1, theoryCards, onOpenWhy)
         }
         is CaseItemDto.Group -> {

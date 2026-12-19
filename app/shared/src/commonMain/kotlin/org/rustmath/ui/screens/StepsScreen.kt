@@ -1,8 +1,6 @@
 package org.rustmath.ui.screens
 
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -40,6 +38,7 @@ import org.rustmath.export.SolutionExporter
 import org.rustmath.model.SolveResponse
 import org.rustmath.model.StepCardDto
 import org.rustmath.model.TextSpanDto
+import org.rustmath.ui.MathScroll
 import org.rustmath.ui.math.DisplayFormulaView
 import org.rustmath.ui.math.TextSpansView
 import org.rustmath.state.StepDetailLevel
@@ -247,7 +246,7 @@ internal fun StepsScreen(
                         if (problem != null) {
                             item(key = "problem") {
                                 Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                                    Box(Modifier.horizontalScroll(rememberScrollState())) {
+                                    MathScroll {
                                         DisplayFormulaView(problem, 22.sp, MaterialTheme.colorScheme.onSurface)
                                     }
                                     val spans = method.domainSpans.ifEmpty { response.domainSpans }

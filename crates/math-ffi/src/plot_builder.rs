@@ -63,13 +63,6 @@ pub(crate) fn from_micros(micros: i64) -> f64 {
     (micros as f64) / (PLOT_MICRO_SCALE as f64)
 }
 
-pub(crate) fn localized(locale: LocaleDto, en: &str, ru: &str) -> String {
-    match locale {
-        LocaleDto::En => en.to_owned(),
-        LocaleDto::Ru => ru.to_owned(),
-    }
-}
-
 pub(crate) fn viewport_from_points(points: &[PlotPointDto], min_half: i64) -> (i64, i64, i64, i64) {
     let mut xs: Vec<i64> = points
         .iter()
@@ -134,7 +127,18 @@ fn build_function_plot(analysis: &FunctionAnalysis, locale: LocaleDto) -> PlotDa
     markers.truncate(24);
     PlotDataDto {
         kind: PlotKindDto::Function,
-        title: localized(locale, "Function Graph", "График функции"),
+        title: locale
+            .pick([
+                "Function Graph",
+                "График функции",
+                "Gráfica de la función",
+                "Courbe de la fonction",
+                "Funktionsgraph",
+                "الرسم البياني للدالة",
+                "函数图像",
+                "Gráfico da função",
+            ])
+            .to_owned(),
         x_label: analysis.var.as_str().to_owned(),
         y_label: "y".to_owned(),
         x_min_micros: x_min,
@@ -175,14 +179,27 @@ fn function_markers(analysis: &FunctionAnalysis, locale: LocaleDto) -> Vec<PlotM
     for ext in &analysis.extrema {
         if let (Some(x), Some(y)) = (eval_const_micros(&ext.x), eval_const_micros(&ext.y)) {
             let (kind, prefix) = match ext.kind {
-                ExtremumKind::LocalMin => {
-                    (PlotMarkerKindDto::LocalMin, localized(locale, "min", "мин"))
-                }
+                ExtremumKind::LocalMin => (
+                    PlotMarkerKindDto::LocalMin,
+                    locale.pick(["min", "мин", "mín", "min", "Min.", "صغرى", "极小值", "mín"]),
+                ),
                 ExtremumKind::LocalMax => (
                     PlotMarkerKindDto::LocalMax,
-                    localized(locale, "max", "макс"),
+                    locale.pick(["max", "макс", "máx", "max", "Max.", "عظمى", "极大值", "máx"]),
                 ),
-                _ => (PlotMarkerKindDto::LocalMin, "ext".to_owned()),
+                _ => (
+                    PlotMarkerKindDto::LocalMin,
+                    locale.pick([
+                        "ext",
+                        "экстр.",
+                        "extremo",
+                        "extrémum",
+                        "Extremum",
+                        "قيمة قصوى",
+                        "极值",
+                        "extremo",
+                    ]),
+                ),
             };
             markers.push(PlotMarkerDto {
                 x_micros: x,
@@ -198,7 +215,19 @@ fn function_markers(analysis: &FunctionAnalysis, locale: LocaleDto) -> Vec<PlotM
             markers.push(PlotMarkerDto {
                 x_micros: x,
                 y_micros: y,
-                label: format!("{} x={infl}", localized(locale, "infl", "перег.")),
+                label: format!(
+                    "{} x={infl}",
+                    locale.pick([
+                        "infl",
+                        "перег.",
+                        "inflexión",
+                        "inflexion",
+                        "Wendepunkt",
+                        "نقطة انعطاف",
+                        "拐点",
+                        "inflexão"
+                    ])
+                ),
                 kind: PlotMarkerKindDto::Inflection,
             });
         }
@@ -281,9 +310,31 @@ fn build_definite_area_plot(solution: &Solution, locale: LocaleDto) -> Option<Pl
     all_pts.extend([PlotPointDto::new(a, 0), PlotPointDto::new(b, 0)]);
     let (x_min, x_max, y_min, y_max) = viewport_from_points(&all_pts, PLOT_MICRO_SCALE * 2);
     let title = if solution.method == MethodId::AreaSplitZeros {
-        localized(locale, "Geometric Area", "Площадь фигуры")
+        locale
+            .pick([
+                "Geometric Area",
+                "Площадь фигуры",
+                "Área geométrica",
+                "Aire géométrique",
+                "Geometrischer Flächeninhalt",
+                "المساحة الهندسية",
+                "几何面积",
+                "Área geométrica",
+            ])
+            .to_owned()
     } else {
-        localized(locale, "Definite Integral", "Определённый интеграл")
+        locale
+            .pick([
+                "Definite Integral",
+                "Определённый интеграл",
+                "Integral definida",
+                "Intégrale définie",
+                "Bestimmtes Integral",
+                "التكامل المحدد",
+                "定积分",
+                "Integral definida",
+            ])
+            .to_owned()
     };
     Some(PlotDataDto {
         kind: PlotKindDto::DefiniteArea,

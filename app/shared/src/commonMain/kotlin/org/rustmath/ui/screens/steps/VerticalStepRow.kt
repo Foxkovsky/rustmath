@@ -19,9 +19,12 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.State
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawOutline
@@ -227,14 +230,11 @@ private fun StepRowHeader(
             .fillMaxWidth()
             .padding(start = 16.dp, end = 8.dp, top = 14.dp),
     ) {
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .padding(top = 4.dp)
-                .horizontalScroll(rememberScrollState()),
-        ) {
+        val direction = if (display != null) LayoutDirection.Ltr else LocalLayoutDirection.current
+        CompositionLocalProvider(LocalLayoutDirection provides direction) {
             Crossfade(
                 targetState = Triple(display, text, isExpanded),
+                modifier = Modifier.weight(1f).padding(top = 4.dp).horizontalScroll(rememberScrollState()),
                 animationSpec = FluidMotion.NavFade.float(LocalMotionScale.current),
                 label = "step_header_formula",
             ) { (node, rawText, expanded) ->

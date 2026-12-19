@@ -20,13 +20,35 @@ pub(crate) fn available_actions(
     if is_definite_integral(expr) {
         let mut patch = empty_patch();
         patch.area_mode = Some(!opts.area_mode());
-        let label = localized(locale, "Geometric area", "Геометрическая площадь");
+        let label = locale
+            .pick([
+                "Geometric area",
+                "Геометрическая площадь",
+                "Área geométrica",
+                "Aire géométrique",
+                "Geometrischer Flächeninhalt",
+                "المساحة الهندسية",
+                "几何面积",
+                "Área geométrica",
+            ])
+            .to_owned();
         actions.push(hint("area_mode", label, opts.area_mode(), patch));
     }
     if is_equation(expr) && (no_real_solution(solution) || opts.allow_complex()) {
         let mut patch = empty_patch();
         patch.allow_complex = Some(!opts.allow_complex());
-        let label = localized(locale, "Solve over ℂ", "Решить в ℂ");
+        let label = locale
+            .pick([
+                "Solve over ℂ",
+                "Решить в ℂ",
+                "Resolver en ℂ",
+                "Résoudre dans ℂ",
+                "In ℂ lösen",
+                "حلّ في ℂ",
+                "在 ℂ 中求解",
+                "Resolver em ℂ",
+            ])
+            .to_owned();
         actions.push(hint("allow_complex", label, opts.allow_complex(), patch));
     }
     push_analysis_actions(&mut actions, expr, opts, locale);
@@ -38,7 +60,12 @@ pub(crate) fn available_actions(
         } else {
             patch.method = Some("binomial_expansion".to_owned());
         }
-        let label = localized(locale, "Expand binomial", "Разложить бином");
+        let label = method_label(
+            locale,
+            "method_binomial_expansion",
+            "Expand binomial",
+            "Разложить бином",
+        );
         actions.push(hint("binomial", label, active, patch));
     }
     if is_square_matrix(expr) {
@@ -56,7 +83,12 @@ fn push_analysis_actions(
     if (!is_relation(expr) && contains_imaginary(expr))
         || opts.analysis_mode() == Some(AnalysisMode::ComplexPolar)
     {
-        let label = localized(locale, "Polar form", "Полярная форма");
+        let label = method_label(
+            locale,
+            "method_complex_polar",
+            "Polar form",
+            "Полярная форма",
+        );
         push_analysis_hint(
             actions,
             opts,
@@ -67,7 +99,12 @@ fn push_analysis_actions(
         );
     }
     if is_conic_candidate(expr) || opts.analysis_mode() == Some(AnalysisMode::ConicSection) {
-        let label = localized(locale, "Classify conic", "Классифицировать конику");
+        let label = method_label(
+            locale,
+            "method_conic_classify",
+            "Classify conic",
+            "Классифицировать конику",
+        );
         push_analysis_hint(
             actions,
             opts,
@@ -79,7 +116,12 @@ fn push_analysis_actions(
     }
     if is_function_candidate(expr) || opts.analysis_mode() == Some(AnalysisMode::FunctionProperties)
     {
-        let label = localized(locale, "Analyze function", "Исследовать функцию");
+        let label = method_label(
+            locale,
+            "method_function_analyze",
+            "Analyze function",
+            "Исследовать функцию",
+        );
         push_analysis_hint(
             actions,
             opts,
@@ -140,7 +182,7 @@ fn push_matrix_actions(actions: &mut Vec<ActionHintDto>, opts: &Opts, locale: Lo
         } else {
             patch.method = Some(method.as_str().to_owned());
         }
-        let label = localized(locale, en, ru);
+        let label = method_label(locale, &format!("method_{id}"), en, ru);
         actions.push(hint(id, label, active, patch));
     }
 }
@@ -167,11 +209,21 @@ fn hint(id: &str, label: String, active: bool, patch: SolveModePatchDto) -> Acti
     }
 }
 
-fn localized(locale: LocaleDto, en: &str, ru: &str) -> String {
-    match locale {
-        LocaleDto::En => en.to_owned(),
-        LocaleDto::Ru => ru.to_owned(),
-    }
+fn method_label(locale: LocaleDto, key: &str, en: &str, ru: &str) -> String {
+    use math_steps::{Catalog, Locale};
+    let language = match locale {
+        LocaleDto::En => return en.to_owned(),
+        LocaleDto::Ru => return ru.to_owned(),
+        LocaleDto::Es => Locale::Es,
+        LocaleDto::Fr => Locale::Fr,
+        LocaleDto::De => Locale::De,
+        LocaleDto::Ar => Locale::Ar,
+        LocaleDto::Zh => Locale::Zh,
+        LocaleDto::Pt => Locale::Pt,
+    };
+    Catalog::embedded_ref()
+        .and_then(|catalog| catalog.render(key, &[], language))
+        .unwrap_or_else(|_| en.to_owned())
 }
 
 fn is_relation(expr: &Expr) -> bool {

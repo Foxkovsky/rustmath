@@ -9,9 +9,7 @@ use crate::dto_plot::{
     PLOT_MICRO_SCALE, PlotCircleDto, PlotDataDto, PlotKindDto, PlotMarkerDto, PlotMarkerKindDto,
     PlotPointDto, PlotSegmentDto, PlotStrokeDto,
 };
-use crate::plot_builder::{
-    eval_const_micros, from_micros, localized, to_micros, viewport_from_points,
-};
+use crate::plot_builder::{eval_const_micros, from_micros, to_micros, viewport_from_points};
 
 const CONIC_STEPS: usize = 72;
 
@@ -88,7 +86,18 @@ fn extract_features(
         markers.push(PlotMarkerDto {
             x_micros: cx,
             y_micros: cy,
-            label: localized(locale, "Center", "Центр"),
+            label: locale
+                .pick([
+                    "Center",
+                    "Центр",
+                    "Centro",
+                    "Centre",
+                    "Mittelpunkt",
+                    "المركز",
+                    "中心",
+                    "Centro",
+                ])
+                .to_owned(),
             kind: PlotMarkerKindDto::Center,
         });
         all_points.push(PlotPointDto::new(cx, cy));
@@ -133,13 +142,60 @@ fn push_labeled(
 }
 
 fn conic_title(kind: ConicKind, locale: LocaleDto) -> String {
-    match kind {
-        ConicKind::Circle => localized(locale, "Circle", "Окружность"),
-        ConicKind::Ellipse => localized(locale, "Ellipse", "Эллипс"),
-        ConicKind::Parabola => localized(locale, "Parabola", "Парабола"),
-        ConicKind::Hyperbola => localized(locale, "Hyperbola", "Гипербола"),
-        _ => localized(locale, "Conic Section", "Коническое сечение"),
-    }
+    locale
+        .pick(match kind {
+            ConicKind::Circle => [
+                "Circle",
+                "Окружность",
+                "Circunferencia",
+                "Cercle",
+                "Kreis",
+                "دائرة",
+                "圆",
+                "Circunferência",
+            ],
+            ConicKind::Ellipse => [
+                "Ellipse",
+                "Эллипс",
+                "Elipse",
+                "Ellipse",
+                "Ellipse",
+                "قطع ناقص",
+                "椭圆",
+                "Elipse",
+            ],
+            ConicKind::Parabola => [
+                "Parabola",
+                "Парабола",
+                "Parábola",
+                "Parabole",
+                "Parabel",
+                "قطع مكافئ",
+                "抛物线",
+                "Parábola",
+            ],
+            ConicKind::Hyperbola => [
+                "Hyperbola",
+                "Гипербола",
+                "Hipérbola",
+                "Hyperbole",
+                "Hyperbel",
+                "قطع زائد",
+                "双曲线",
+                "Hipérbole",
+            ],
+            _ => [
+                "Conic Section",
+                "Коническое сечение",
+                "Sección cónica",
+                "Section conique",
+                "Kegelschnitt",
+                "قطع مخروطي",
+                "圆锥曲线",
+                "Seção cônica",
+            ],
+        })
+        .to_owned()
 }
 
 fn sample_conic_geometry(

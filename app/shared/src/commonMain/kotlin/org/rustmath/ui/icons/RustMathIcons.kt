@@ -14,9 +14,10 @@ import androidx.compose.ui.unit.dp
  * (keeping Android release packages small and build times fast).
  */
 object RustMathIcons {
-    private fun strokeIcon(name: String, block: ImageVector.Builder.() -> Unit): ImageVector =
+    private fun strokeIcon(name: String, autoMirror: Boolean = false, block: ImageVector.Builder.() -> Unit): ImageVector =
         ImageVector.Builder(
             name = name,
+            autoMirror = autoMirror,
             defaultWidth = 24.dp,
             defaultHeight = 24.dp,
             viewportWidth = 24f,
@@ -24,7 +25,7 @@ object RustMathIcons {
         ).apply(block).build()
 
     val ArrowBack: ImageVector by lazy {
-        strokeIcon("ArrowBack") {
+        strokeIcon("ArrowBack", autoMirror = true) {
             path(
                 stroke = SolidColor(Color.Black),
                 strokeLineWidth = 2f,
@@ -41,7 +42,7 @@ object RustMathIcons {
     }
 
     val ArrowForward: ImageVector by lazy {
-        strokeIcon("ArrowForward") {
+        strokeIcon("ArrowForward", autoMirror = true) {
             path(
                 stroke = SolidColor(Color.Black),
                 strokeLineWidth = 2f,
@@ -307,7 +308,7 @@ object RustMathIcons {
     }
 
     val ChevronLeft: ImageVector by lazy {
-        strokeIcon("ChevronLeft") {
+        strokeIcon("ChevronLeft", autoMirror = true) {
             path(
                 stroke = SolidColor(Color.Black),
                 strokeLineWidth = 2f,
@@ -322,7 +323,7 @@ object RustMathIcons {
     }
 
     val ChevronRight: ImageVector by lazy {
-        strokeIcon("ChevronRight") {
+        strokeIcon("ChevronRight", autoMirror = true) {
             path(
                 stroke = SolidColor(Color.Black),
                 strokeLineWidth = 2f,

@@ -1,0 +1,72 @@
+package org.rustmath.ui
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.sp
+import org.rustmath.editor.headless.HeadlessEditorSession
+import org.rustmath.editor.headless.KeyboardTab
+import org.rustmath.editor.model.InputValidation
+import org.rustmath.model.AtomKindDto
+import org.rustmath.model.DisplayNodeDto
+import org.rustmath.model.DisplayNodeKindDto
+import org.rustmath.model.LocaleDto
+import org.rustmath.ui.i18n.uiStringsFor
+import org.rustmath.ui.keyboard.MathKeyboard
+import org.rustmath.ui.math.DisplayFormulaView
+import org.rustmath.ui.math.FormulaViewport
+import org.rustmath.ui.math.LocalFormulaLocale
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+class LayoutDirectionTest {
+    @Test
+    fun selectedLanguageOverridesHostButMathSurfacesStayLeftToRight() {
+        val editor = HeadlessEditorSession()
+        val directions = mutableMapOf<String, LayoutDirection>()
+        fun probe(name: String) = Modifier.layout { measurable, constraints ->
+            directions[name] = layoutDirection
+            val child = measurable.measure(constraints)
+            layout(child.width, child.height) { child.place(0, 0) }
+        }
+
+        val scene = ImageComposeScene(width = 480, height = 900, density = Density(1f)) {
+            ProvideAppLocale(LocaleDto.AR) {
+                Column(probe("app")) {
+                    val locale = LocalFormulaLocale.current
+                    assertEquals(LocaleDto.AR, locale)
+                    DisplayFormulaView(
+                        DisplayNodeDto(DisplayNodeKindDto.Atom(AtomKindDto.NUMBER, "12")),
+                        20.sp, Color.Black, probe("answer"),
+                    )
+                    FormulaViewport(
+                        editor.state.root, editor.state.cursor, editor.state.selection, false,
+                        { _, _ -> }, { _, _ -> }, { _, _ -> }, probe("editor"),
+                    )
+                    MathKeyboard(
+                        KeyboardTab.MAIN, locale, InputValidation.Empty, editor.capabilities(), true,
+                        uiStringsFor(locale), {}, {}, {}, {}, probe("keyboard"),
+                    )
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                        ProvideAppLocale(LocaleDto.EN) { Column(probe("english")) {} }
+                    }
+                }
+            }
+        }
+        try {
+            scene.render(nanoTime = 0L)
+            assertEquals(LayoutDirection.Rtl, directions["app"])
+            for (name in listOf("answer", "editor", "keyboard", "english")) {
+                assertEquals(LayoutDirection.Ltr, directions[name], name)
+            }
+        } finally {
+            scene.close()
+        }
+    }
+}

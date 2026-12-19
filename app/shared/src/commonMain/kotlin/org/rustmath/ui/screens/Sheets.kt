@@ -3,7 +3,6 @@ package org.rustmath.ui.screens
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -29,6 +28,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.rustmath.editor.io.TextToAstParser
@@ -37,6 +38,7 @@ import org.rustmath.state.BuiltinExamples
 import org.rustmath.state.ExampleItem
 import org.rustmath.state.HistoryEntry
 import org.rustmath.state.RustMathController
+import org.rustmath.ui.MathScroll
 import org.rustmath.ui.glass.conditionalEdgeFade
 import org.rustmath.ui.i18n.UiStrings
 import org.rustmath.ui.math.DisplayText
@@ -101,15 +103,15 @@ fun ExamplesSheet(
                             )
                             val formulaScroll = rememberScrollState()
                             val cardBg = MaterialTheme.colorScheme.surfaceContainerLow
-                            Box(
+                            MathScroll(
+                                state = formulaScroll,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .conditionalEdgeFade(
                                         canScrollStart = { formulaScroll.canScrollBackward },
                                         canScrollEnd = { formulaScroll.canScrollForward },
                                         fadeColor = cardBg,
-                                    )
-                                    .horizontalScroll(formulaScroll),
+                                    ),
                             ) {
                                 MathFormulaView(root = ast, baseFontSize = 18.sp)
                             }
@@ -181,22 +183,25 @@ fun HistorySheet(
                             ) {
                                 val formulaScroll = rememberScrollState()
                                 val cardBg = MaterialTheme.colorScheme.surfaceContainerLow
-                                Box(
+                                MathScroll(
+                                    state = formulaScroll,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .conditionalEdgeFade(
                                             canScrollStart = { formulaScroll.canScrollBackward },
                                             canScrollEnd = { formulaScroll.canScrollForward },
                                             fadeColor = cardBg,
-                                        )
-                                        .horizontalScroll(formulaScroll),
+                                        ),
                                 ) {
                                     MathFormulaView(root = entry.root, baseFontSize = 18.sp)
                                 }
                                 if (entry.answerSpans.isNotEmpty()) {
                                     val mathFonts = rememberMathFontSet()
                                     val answerScroll = rememberScrollState()
-                                    CompositionLocalProvider(LocalMathFonts provides mathFonts) {
+                                    CompositionLocalProvider(
+                                        LocalMathFonts provides mathFonts,
+                                        LocalLayoutDirection provides LayoutDirection.Ltr,
+                                    ) {
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(4.dp),

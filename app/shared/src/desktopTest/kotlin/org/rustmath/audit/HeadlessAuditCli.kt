@@ -103,6 +103,7 @@ data class BatchCaseResult(
     val transcript_path: String,
     val verified: Boolean,
     val keyboard: KeyboardProbeOutput?,
+    val prose: Map<String, String> = emptyMap(),
 )
 
 /**
@@ -227,7 +228,7 @@ object HeadlessAuditCli {
         val outDir = File(opts["out-dir"] ?: error("--out-dir is required")).apply { mkdirs() }
         val waveFilter = opts["wave"]?.toIntOrNull()
         val renderPngs = opts["render-pngs"] != "false"
-        val locales = (opts["locales"] ?: "ru,en").split(',').map(::parseLocale)
+        val locales = batchLocales(opts["locales"])
 
         val cases = bankFile.readLines()
             .map { it.trim() }
@@ -251,7 +252,7 @@ object HeadlessAuditCli {
                 val keyboard = c.actions?.let { checkKeyboard(it, loc, req, resp, proto) }
                 val lints = StepsAutoLinter.lint(resp, loc)
                 val md = StepsScreenDumper.dumpMarkdown(resp, loc, c.action, proto, lints)
-                val locTag = loc.name.lowercase()
+                val locTag = loc.tag
                 val mdFile = File(transcriptsDir, "${c.id}_${locTag}.md")
                 mdFile.writeText(md)
 
@@ -284,6 +285,7 @@ object HeadlessAuditCli {
                         transcript_path = mdFile.absolutePath,
                         verified = resp.verify.passed,
                         keyboard = keyboard,
+                        prose = StepsAutoLinter.visibleProse(resp, loc),
                     ),
                 )
             }
@@ -347,8 +349,18 @@ object HeadlessAuditCli {
         mixedAnswers = mixedAnswers,
     )
 
-    private fun parseLocale(raw: String?): LocaleDto =
-        if (raw.equals("ru", ignoreCase = true)) LocaleDto.RU else LocaleDto.EN
+    internal fun batchLocales(raw: String?): List<LocaleDto> {
+        if (raw == "all") return LocaleDto.entries
+        val locales = (raw ?: "ru,en").split(',').map(::parseLocale)
+        require(locales.distinct().size == locales.size) { "Duplicate locales: $raw" }
+        return locales
+    }
+
+    private fun parseLocale(raw: String?): LocaleDto {
+        val tag = raw?.trim() ?: return LocaleDto.EN
+        return LocaleDto.entries.firstOrNull { it.tag.equals(tag, true) || it.name.equals(tag, true) }
+            ?: error("Unknown locale: $raw")
+    }
 
 
     private fun parseArgs(args: Array<String>): Map<String, String> {
