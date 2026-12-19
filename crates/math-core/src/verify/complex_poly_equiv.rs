@@ -21,6 +21,24 @@ const MAX_TERMS: usize = 256;
 const IMAG_ATOM: &str = "\u{1}imag";
 
 type Frac = (MultiPoly, MultiPoly);
+pub(super) fn tends_to_zero(e: &Expr, n: &SymbolId) -> Option<bool> {
+    fn rational(e: &Expr, n: &SymbolId) -> bool {
+        match e {
+            Expr::Int(_) | Expr::Rat(_) | Expr::Const(MathConst::I) => true,
+            Expr::Symbol(v) => v == n,
+            Expr::Add(v) | Expr::Mul(v) => v.iter().all(|e| rational(e, n)),
+            Expr::Pow(b, k) => exact_eval::as_int(k).is_some() && rational(b, n),
+            _ => false,
+        }
+    }
+    if !rational(e, n) || n == &SymbolId::new(IMAG_ATOM) {
+        return None;
+    }
+    let (a, b) = to_frac(e, 0)?;
+    let (a, b) = (reduce(&a)?, reduce(&b)?);
+    let index = SymbolId::new(format!("v:{n}"));
+    Some(!b.is_zero() && (a.is_zero() || a.degree_in(&index) < b.degree_in(&index)))
+}
 
 /// True when `expr` contains `Infinity`, `Opaque`, `0^k` (`k <= 0`), or a closed trig/hyp pole.
 pub(crate) fn has_undefined_complex_atom(expr: &Expr, depth: usize) -> bool {

@@ -88,6 +88,9 @@ pub(crate) fn check_limit(ctx: &Ctx<'_>, step: &Step) -> Calc {
 
 fn limit(ctx: &Ctx<'_>, step: &Step) -> Option<Confidence> {
     let parts = limit_parts(ctx, step)?;
+    if ctx.active_domain.base_set == crate::ast::BaseSet::Complex {
+        return sequence::check(ctx, step, &parts);
+    }
     let claimed = match ctx.answer {
         Some(Answer::Diverges { kind }) => Answer::Diverges { kind: *kind },
         _ => Answer::Expr(step.after.clone()),
@@ -112,6 +115,8 @@ fn limit(ctx: &Ctx<'_>, step: &Step) -> Option<Confidence> {
     numeric::check_limit_numeric(&parts.body, &parts.var, &parts.point, parts.dir, &claimed)
         .then_some(Confidence::Numeric)
 }
+#[path = "limit_sequence.rs"]
+mod sequence;
 
 fn symbolic_limit(ctx: &Ctx<'_>, parts: &LimitParts, claimed: &Expr) -> bool {
     if contains_sign(&parts.body)

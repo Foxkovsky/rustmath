@@ -48,6 +48,8 @@ pub(super) fn value_parts(value: LimitValue, current: &Expr) -> (Expr, Answer) {
 /// Hard cap on L'Hopital derivative rounds.
 pub(super) const MAX_LHOPITAL_STEPS: usize = 4;
 
+#[path = "limits_complex.rs"]
+mod sequence;
 /// Dispatches one limit kernel by name.
 pub(crate) fn solve(
     name: &str,
@@ -57,6 +59,13 @@ pub(crate) fn solve(
     let Some(data) = limits_helpers::extract(current, target) else {
         return Ok(None);
     };
+    if super::complex::contains_complex(&data.body) {
+        return Ok(if name == "limit_algebraic" {
+            sequence::solve(current, &data)
+        } else {
+            None
+        });
+    }
     if radical_outside_domain(&data.body, &data.var, &data.point, data.dir) {
         return Err(Unsupported::OutOfScope("limit_outside_real_domain"));
     }

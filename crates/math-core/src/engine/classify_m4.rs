@@ -103,6 +103,13 @@ pub(super) fn classify_or_pending(
     input: &Expr,
     opts: &Opts,
 ) -> Result<Option<Classification>, Unsupported> {
+    if matches!(input, Expr::Limit { .. }) && complex::contains_complex(input) {
+        return if opts.allow_complex() {
+            Ok(None)
+        } else {
+            Err(Unsupported::OutOfScope("complex_domain_required"))
+        };
+    }
     if let Some(error) = forced_matrix_mismatch(input, opts) {
         return Err(error);
     }

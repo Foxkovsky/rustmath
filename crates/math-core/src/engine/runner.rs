@@ -125,8 +125,11 @@ pub(crate) fn is_m2_textbook(method: MethodId) -> bool {
 
 /// Integral and ODE methods start from the exact classified problem so the
 /// anchored first step matches the original node without algebraic rewrites.
-fn exact_start(method: MethodId) -> bool {
-    method.is_integral() || is_m4_textbook(method) || method == MethodId::InequalityTranscendental
+fn exact_start(method: MethodId, problem: &Expr) -> bool {
+    method.is_integral()
+        || is_m4_textbook(method)
+        || method == MethodId::InequalityTranscendental
+        || (matches!(problem, Expr::Limit { .. }) && super::complex::contains_complex(problem))
 }
 
 /// M2 expressions start from the canonical form; equations and closed power/root
@@ -180,7 +183,7 @@ pub(crate) fn run_method(
         }
         steps
     };
-    let current = if exact_start(method) {
+    let current = if exact_start(method, &classification.problem) {
         classification.problem.clone()
     } else if flatten_start(method, &classification.problem) {
         flatten_assoc(&classification.problem)

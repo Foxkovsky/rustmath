@@ -19,6 +19,37 @@ fn result(s: &str, o: &Opts) -> Expr {
     }
 }
 #[test]
+fn complex_sequences() {
+    let c = Opts::new().with_allow_complex(true);
+    for (s, target) in [
+        (
+            r"{lim({n},{\infty},{2-\i+frac({1},{n})*(1+\i)})}",
+            r"{2-\i}",
+        ),
+        (r"{lim({n},{\infty},{frac({1-\i*n},{1+\i*n})})}", r"{-1}"),
+        (
+            r"{lim({n},{\infty},{frac({5n},{3n+2})*frac({\i*n^2},{n^2+n-4\i})})}",
+            r"{frac({5},{3})*\i}",
+        ),
+        (
+            r"{lim({n},{\infty},{frac({(n+2\i)*(3+7\i*n)},{(2-\i)*n^2+1})})}",
+            r"{frac({-7},{5})+frac({14},{5})*\i}",
+        ),
+        (
+            r"{lim({n},{\infty},{frac({1},{n})*\e^(\i*n*frac({\pi},{4}))})}",
+            "{0}",
+        ),
+    ] {
+        assert_eq!(
+            math_core::canon::canon(&result(s, &c)).unwrap(),
+            math_core::canon::canon(&expr(target)).unwrap()
+        );
+        assert!(solve(&expr(s), &Opts::new()).is_err());
+    }
+    let s = solve(&expr(r"{lim({n},{\infty},{(2\i)^n})}"), &c).unwrap();
+    assert!(matches!(s.answer, Answer::Diverges { .. }) && verify(&s).passed());
+}
+#[test]
 fn proper_substitutions() {
     for (s, target) in [
         (

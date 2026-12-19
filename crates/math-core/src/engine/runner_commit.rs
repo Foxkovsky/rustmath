@@ -175,7 +175,10 @@ impl State<'_> {
                     || matches!(self.method, MethodId::ComplexArith | MethodId::ComplexPolar)
                     || (matches!(
                         self.method,
-                        MethodId::SystemGaussian | MethodId::SeriesConvergence
+                        MethodId::SystemGaussian
+                            | MethodId::SeriesConvergence
+                            | MethodId::LimitDirect
+                            | MethodId::LimitAlgebraic
                     ) && super::complex::contains_complex(&self.classification.problem))))
     }
 
