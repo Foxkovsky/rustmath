@@ -241,6 +241,13 @@ pub(crate) fn method_label(
     catalog: &Catalog,
     locale: Locale,
 ) -> Result<String, StepsError> {
+    if method == "system_nonlinear"
+        && steps
+            .iter()
+            .any(|step| step.rule.as_str() == "sys_nonlinear_symmetric")
+    {
+        return catalog.render("sys_nonlinear_symmetric", &[], locale);
+    }
     if method == "inequality_transcendental"
         && steps
             .iter()

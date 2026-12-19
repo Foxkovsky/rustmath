@@ -3,7 +3,7 @@ source: crates/math-steps/tests/realworld_walkthroughs_v24.rs
 expression: rendered
 ---
 problem: system(x^2 + y^2 = 13, x*y = 6)
-method: Nonlinear system by substitution and elimination
+method: Reduce the symmetric system to a quadratic through Vieta's formulas
 answer: (x = -3, y = -2), (x = -2, y = -3), (x = 2, y = 3), (x = 3, y = 2)
 domain: ℝ
 status: Symbolically proved

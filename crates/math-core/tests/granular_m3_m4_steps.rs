@@ -350,6 +350,23 @@ fn quadratic_trig_equation_shows_substitution_discriminant_and_roots() {
 }
 
 #[test]
+fn quadratic_substitution_checks_each_angle_against_its_root() {
+    let mut solution = solved("{2*sin({x})^2-sin({x})-1=0}", &Opts::new());
+    let last = solution.steps.last_mut().expect("conclusion");
+    let Some(StepDetail::Calculations(rows)) = &mut last.detail else {
+        panic!("missing back-substitution");
+    };
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0].chain[0], Expr::sym("t_1"));
+    assert_eq!(rows[1].chain[0], Expr::sym("t_2"));
+    rows[1].chain[0] = Expr::sym("t_1");
+    assert!(
+        !verify(&solution).passed(),
+        "accepted an angle for the other root"
+    );
+}
+
+#[test]
 fn homogeneous_equation_shows_clean_tangent_line() {
     let solution = solved("{sin({x})+cos({x})=0}", &Opts::new());
     let principal = step_by_rule(&solution, "trig_eq_principal_angle");

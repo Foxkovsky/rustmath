@@ -20,3 +20,5 @@ step 1 [Conclusion]: Найдём корни квадратного уравне
 step 2 [Conclusion]: Выполним обратную замену и запишем серии корней | 2*cos(x)^2 - cos(x) - 1 = 0 -> 2*cos(x)^2 - cos(x) - 1 = 0
   text: Выполним обратную замену и запишем серии корней
   summary: Eq(x,2*pi*k+0) или Eq(x,2*pi*k+2*pi/3) или Eq(x,2*pi*k+4*pi/3), k∈ℤ
+  calc: t_1 = 1 = cos(0)
+  calc: t_2 = Neg(1/2) = cos(2*pi/3) = cos(4*pi/3)

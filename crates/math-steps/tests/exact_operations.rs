@@ -87,6 +87,12 @@ fn symmetric_system_gives_the_polynomial_with_the_two_unknowns_as_roots() -> Res
         .get("sys_nonlinear_symmetric")
         .ok_or("missing Vieta")?;
     for locale in LOCALES {
+        let symmetric = render("{system({=({x+y},{5})},{=({x y},{6})})}", locale);
+        let substitution = render("{system({=({y},{x^2})},{=({y},{x+2})})}", locale);
+        assert_ne!(
+            symmetric.method_label, substitution.method_label,
+            "{locale:?}"
+        );
         let formula = spans(&rule.formula_spans(locale));
         assert!(
             formula.contains("t^2") && formula.contains("s*t") && formula.contains("p,0)"),

@@ -1,7 +1,7 @@
 //! Verified derivation steps for trigonometric equations: principal angles,
 //! scaled periods, quadratic substitutions, homogeneous and auxiliary forms.
 
-use crate::ast::{Answer, CalcLine, Expr, FuncKind, Obligation, Unsupported};
+use crate::ast::{Answer, CalcLine, Expr, FuncKind, Obligation, StepDetail, Unsupported};
 use crate::canon::canon;
 use crate::canon::surd::QuadSurd;
 use crate::display_ast::expr_to_display;
@@ -177,6 +177,31 @@ fn quadratic_roots_step(
     Ok(eq_step(current, "trig_eq_quad_roots", lines))
 }
 
+fn back_substitution(
+    roots: &KernelStep,
+    func: FuncKind,
+    families: &[(Expr, Expr)],
+) -> Option<StepDetail> {
+    let StepDetail::Calculations(roots) = roots.detail.as_ref()? else {
+        return None;
+    };
+    let mut rows = Vec::new();
+    for root in roots {
+        let value = root.chain.last()?;
+        let mut chain = vec![root.lhs.clone()?, value.clone()];
+        for (angle, _) in families {
+            let call = Expr::func(func, vec![angle.clone()]);
+            if canon(&call).as_ref() == Ok(value) {
+                chain.push(call);
+            }
+        }
+        if chain.len() > 2 {
+            rows.push(super::eval_chain::equality_line(chain));
+        }
+    }
+    (!rows.is_empty()).then_some(StepDetail::Calculations(rows))
+}
+
 fn homogeneous_step(
     current: &Expr,
     argument: &Expr,
@@ -260,6 +285,7 @@ pub(crate) fn equation_outcome(
     answer: Answer,
 ) -> Result<Option<KernelOutcome>, Unsupported> {
     let mut extra = Vec::new();
+    let mut conclusion = final_step(current, Obligation::TrigEquationProof);
     let main = match form {
         TrigEqForm::Basic { func, value, .. } => {
             let main = principal_step(current, *func, value, families)?;
@@ -280,11 +306,10 @@ pub(crate) fn equation_outcome(
             argument,
             ..
         } => {
-            push_step(
-                &mut extra,
-                "trig_eq_quad_roots",
-                quadratic_roots_step(current, a, linear, constant)?,
-            );
+            if let Some(roots) = quadratic_roots_step(current, a, linear, constant)? {
+                conclusion.detail = back_substitution(&roots, *func, families);
+                extra.push((Some("trig_eq_quad_roots"), roots));
+            }
             quadratic_step(current, *func, argument, a, linear, constant)?
         }
         TrigEqForm::Homogeneous {
@@ -304,7 +329,7 @@ pub(crate) fn equation_outcome(
     let Some(main) = main else {
         return Ok(None);
     };
-    extra.push((None, final_step(current, Obligation::TrigEquationProof)));
+    extra.push((None, conclusion));
     Ok(Some(KernelOutcome {
         step: main,
         answer: Some(answer),

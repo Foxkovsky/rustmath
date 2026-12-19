@@ -4,6 +4,17 @@ mod common;
 use common::{render, spans};
 use math_steps::{Locale, TheoryCatalog};
 
+#[test]
+fn quadratic_substitution_pairs_each_value_with_its_own_angles() {
+    let solution = render("{2*sin({x})^2-sin({x})-1=0}", Locale::Ru);
+    let text = common::walkthrough(&solution);
+    assert!(text.contains("t_1 = 1 = sin(pi/2)"), "{text}");
+    assert!(
+        text.contains("t_2 = Neg(1/2) = sin(Neg(pi/6)) = sin(7*pi/6)"),
+        "{text}"
+    );
+}
+
 const LOCALES: [Locale; 8] = [
     Locale::Ru,
     Locale::En,

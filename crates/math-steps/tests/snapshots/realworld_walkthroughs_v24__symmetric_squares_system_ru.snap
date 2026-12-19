@@ -3,7 +3,7 @@ source: crates/math-steps/tests/realworld_walkthroughs_v24.rs
 expression: rendered
 ---
 problem: system(x^2 + y^2 = 13, x*y = 6)
-method: Нелинейная система методом подстановки и исключения
+method: Сведём симметричную систему к квадратному уравнению по формулам Виета
 answer: (x = -3, y = -2), (x = -2, y = -3), (x = 2, y = 3), (x = 3, y = 2)
 domain: ℝ
 status: Символически доказано
