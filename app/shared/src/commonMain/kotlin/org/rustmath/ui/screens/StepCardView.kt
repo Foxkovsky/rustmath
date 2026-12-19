@@ -21,7 +21,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,7 +34,6 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.rustmath.model.BranchConnectorDto
-import org.rustmath.model.CalcLineDto
 import org.rustmath.model.CaseItemDto
 import org.rustmath.model.DomainGuardItemDto
 import org.rustmath.model.StepCardDto
@@ -46,10 +44,8 @@ import org.rustmath.model.TheoryCardDto
 import org.rustmath.ui.i18n.UiStrings
 import org.rustmath.ui.icons.RustMathIcons
 import org.rustmath.ui.math.DisplayFormulaView
-import org.rustmath.ui.math.DisplayText
-import org.rustmath.ui.math.LocalMathFonts
 import org.rustmath.ui.math.TextSpansView
-import org.rustmath.ui.math.rememberMathFontSet
+import org.rustmath.ui.screens.steps.CalculationLinesBlock
 
 /** Guards nested sub-proof rendering so malformed data cannot recurse without bound. */
 private const val MAX_DETAIL_DEPTH = 4
@@ -204,55 +200,12 @@ private fun StepDetailView(
     onOpenWhy: (StepCardDto) -> Unit,
 ) {
     when (detail) {
-        is StepDetailDto.Calculations -> CalculationLines(detail.lines)
+        is StepDetailDto.Calculations -> CalculationLinesBlock(detail.lines)
         is StepDetailDto.DomainGuards -> DomainGuardLines(detail.items, strings)
         is StepDetailDto.SubProof -> SubProofBody(detail.proof, strings, expandAllByDefault, depth, theoryCards, onOpenWhy)
         is StepDetailDto.CaseSplit -> CaseSplitBody(detail, strings, expandAllByDefault, depth, theoryCards, onOpenWhy)
         is StepDetailDto.RootChecks -> RootCheckView(detail.checks, strings)
         is StepDetailDto.SignChart -> NumberLineSignChartView(detail.chart, strings)
-    }
-}
-@Composable
-private fun CalculationLines(lines: List<CalcLineDto>) {
-    val scheme = MaterialTheme.colorScheme
-    val mathFonts = rememberMathFontSet()
-    CompositionLocalProvider(LocalMathFonts provides mathFonts) {
-        lines.forEach { line ->
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-            ) {
-                line.lhs?.let {
-                    DisplayFormulaView(it, 16.sp, scheme.onSurfaceVariant)
-                    if (line.formula != null || line.chain.isNotEmpty()) {
-                        DisplayText("=", 16.sp, scheme.onSurfaceVariant)
-                    }
-                }
-                line.formula?.let { DisplayFormulaView(it, 18.sp, scheme.onSurface) }
-                line.chain.forEachIndexed { index, node ->
-                    if (index > 0 || line.formula != null) DisplayText("=", 16.sp, scheme.onSurfaceVariant)
-                    DisplayFormulaView(node, 16.sp, scheme.onSurface)
-                }
-                val indetDisplay = line.indeterminateDisplay
-                if (indetDisplay != null) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(2.dp),
-                        modifier = Modifier.padding(start = 6.dp),
-                    ) {
-                        DisplayText("[", 16.sp, scheme.onSurfaceVariant)
-                        DisplayFormulaView(indetDisplay, 15.sp, scheme.onSurfaceVariant, showDiffHighlights = false)
-                        DisplayText("]", 16.sp, scheme.onSurfaceVariant)
-                    }
-                } else {
-                    line.indeterminate?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
-                }
-                if (line.confidence == "numeric" && line.confidenceLabel.isNotBlank()) {
-                    Text(line.confidenceLabel, style = MaterialTheme.typography.labelSmall)
-                }
-            }
-        }
     }
 }
 @Composable

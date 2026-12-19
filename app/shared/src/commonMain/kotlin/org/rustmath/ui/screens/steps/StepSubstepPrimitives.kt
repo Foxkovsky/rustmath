@@ -5,6 +5,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -35,6 +36,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.rustmath.model.CalcLineDto
+import org.rustmath.model.DisplayNodeDto
 import org.rustmath.model.DomainGuardItemDto
 import org.rustmath.ui.i18n.UiStrings
 import org.rustmath.ui.icons.RustMathIcons
@@ -100,30 +102,22 @@ internal fun CalculationLinesBlock(lines: List<CalcLineDto>) {
     CompositionLocalProvider(LocalMathFonts provides mathFonts) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
             lines.forEach { line ->
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
+                FlowRow(
+                    itemVerticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    line.lhs?.let {
-                        DisplayFormulaView(it, 16.sp, scheme.onSurfaceVariant)
-                        if (line.formula != null || line.chain.isNotEmpty()) {
-                            DisplayText("=", 16.sp, scheme.onSurfaceVariant)
-                        }
-                    }
-                    line.formula?.let { DisplayFormulaView(it, 17.sp, scheme.onSurface) }
+                    line.lhs?.let { CalculationTerm(it, equals = false, lhs = true) }
+                    line.formula?.let { CalculationTerm(it, equals = line.lhs != null, formula = true) }
                     line.chain.forEachIndexed { idx, node ->
-                        if (idx > 0 || line.formula != null) {
-                            DisplayText("=", 16.sp, scheme.onSurfaceVariant)
-                        }
-                        DisplayFormulaView(node, 16.sp, scheme.onSurface)
+                        CalculationTerm(node, equals = idx > 0 || line.lhs != null || line.formula != null)
                     }
                     val indetDisplay = line.indeterminateDisplay
                     if (indetDisplay != null) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(2.dp),
-                            modifier = Modifier.padding(start = 6.dp),
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
                         ) {
                             DisplayText("[", 16.sp, scheme.onSurfaceVariant)
                             DisplayFormulaView(indetDisplay, 15.sp, scheme.onSurfaceVariant, showDiffHighlights = false)
@@ -140,6 +134,20 @@ internal fun CalculationLinesBlock(lines: List<CalcLineDto>) {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun CalculationTerm(node: DisplayNodeDto, equals: Boolean, lhs: Boolean = false, formula: Boolean = false) {
+    val scheme = MaterialTheme.colorScheme
+    // Keep the equality sign with its right operand; only oversized terms need scrolling.
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier.horizontalScroll(rememberScrollState()),
+    ) {
+        if (equals) DisplayText("=", 16.sp, scheme.onSurfaceVariant)
+        DisplayFormulaView(node, if (formula) 17.sp else 16.sp, if (lhs) scheme.onSurfaceVariant else scheme.onSurface)
     }
 }
 
