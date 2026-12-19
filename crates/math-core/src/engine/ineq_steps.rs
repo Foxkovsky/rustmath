@@ -129,6 +129,7 @@ pub(crate) fn radical_steps(
     radicand: &Expr,
     other: &Expr,
     shifted: &UniPoly,
+    candidates: &[QuadSurd],
     critical: &[QuadSurd],
 ) -> Vec<(Option<&'static str>, KernelStep)> {
     let residual = residual_expr(current);
@@ -139,31 +140,44 @@ pub(crate) fn radical_steps(
         Constraint::non_negative(radicand.clone()),
         simplified,
     )];
-    if let Some(mut step) = critical_points(current, var, critical) {
-        if let Some(crate::ast::StepDetail::Calculations(lines)) = &mut step.1.detail {
-            let mut boundary = vec![
-                Expr::rel(RelOp::Ge, other.clone(), Expr::int(0)),
-                Expr::rel(
-                    RelOp::Eq,
-                    Expr::pow(other.clone(), Expr::int(2)),
-                    radicand.clone(),
-                ),
-            ];
-            if shifted.degree() == Some(2)
-                && let Ok(factors) = factor_unipoly(shifted)
-                && factors.factors.len() == 2
-            {
-                boundary.push(Expr::rel(
-                    RelOp::Eq,
-                    factorization_to_expr(&factors, var),
-                    Expr::int(0),
-                ));
+    if let Some(mut step) = critical_points(current, var, candidates)
+        && let Some(crate::ast::StepDetail::Calculations(lines)) = &mut step.1.detail
+        && lines.len() == candidates.len()
+    {
+        for (row, candidate) in lines.iter_mut().zip(candidates) {
+            if critical.contains(candidate) {
+                row.lhs = Some(Expr::Symbol(var.clone()));
+            } else {
+                let at = super::parametric_helpers::substitute_into(
+                    other,
+                    &[(var.clone(), candidate.to_expr())].into(),
+                );
+                row.lhs = None;
+                row.chain = vec![Expr::rel(RelOp::Lt, at, Expr::int(0))];
             }
-            lines.insert(
-                0,
-                super::param_steps::line(None, var, vec![Expr::System(boundary)]),
-            );
         }
+        let mut boundary = vec![
+            Expr::rel(RelOp::Ge, other.clone(), Expr::int(0)),
+            Expr::rel(
+                RelOp::Eq,
+                Expr::pow(other.clone(), Expr::int(2)),
+                radicand.clone(),
+            ),
+        ];
+        if shifted.degree() == Some(2)
+            && let Ok(factors) = factor_unipoly(shifted)
+            && factors.factors.len() == 2
+        {
+            boundary.push(Expr::rel(
+                RelOp::Eq,
+                factorization_to_expr(&factors, var),
+                Expr::int(0),
+            ));
+        }
+        lines.insert(
+            0,
+            super::param_steps::line(None, var, vec![Expr::System(boundary)]),
+        );
         steps.push(step);
     }
     if let Some(residual) = residual
@@ -225,15 +239,15 @@ pub(crate) fn exponential_steps(
 /// Chart endpoints for a radical inequality: domain roots plus valid zeros.
 pub(crate) fn radical_chart_roots(
     mut domain_roots: Vec<QuadSurd>,
-    shifted_roots: Vec<QuadSurd>,
+    shifted_roots: &[QuadSurd],
     inner: &UniPoly,
     rhs: &UniPoly,
 ) -> Result<Vec<QuadSurd>, Unsupported> {
     for root in shifted_roots {
-        if inner.eval_surd(&root)?.sign_real()? != core::cmp::Ordering::Less
-            && rhs.eval_surd(&root)?.sign_real()? != core::cmp::Ordering::Less
+        if inner.eval_surd(root)?.sign_real()? != core::cmp::Ordering::Less
+            && rhs.eval_surd(root)?.sign_real()? != core::cmp::Ordering::Less
         {
-            domain_roots.push(root);
+            domain_roots.push(root.clone());
         }
     }
     super::ineq_extra::sorted_roots(domain_roots)

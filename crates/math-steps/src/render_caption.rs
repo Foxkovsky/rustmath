@@ -51,19 +51,12 @@ pub(super) fn keys<'a>(
     let step = &steps[index];
     let input = steps.first().map(|s| &s.before);
     let rule = step.rule.as_str();
+    let seen = |key: &str| steps[..index].iter().any(|s| s.rule.as_str() == key);
     let theory = match rule {
-        "abs_eq_split_cases"
-            if steps[..index]
-                .iter()
-                .any(|s| s.rule.as_str() == "abs_sum_critical_points") =>
-        {
-            "abs_sum_critical_points"
-        }
+        "abs_eq_split_cases" if seen("abs_sum_critical_points") => "abs_sum_critical_points",
         "trig_eq_principal_angle" | "trig_eq_basic" => principal_rule(steps).unwrap_or(rule),
         "param_eq_case_split"
-            if steps[..index]
-                .iter()
-                .any(|s| s.rule.as_str() == "param_quad_discriminant")
+            if seen("param_quad_discriminant")
                 || matches!(step.obligation, Obligation::RootIsolation { degree: 2 })
                 || matches!(step.detail, Some(StepDetail::Calculations(_))) =>
         {
@@ -75,6 +68,7 @@ pub(super) fn keys<'a>(
         "ineq_find_critical_points" if crate::render_inequality::absolute(step).is_some() => {
             "ineq_abs_split"
         }
+        "ineq_find_critical_points" if seen("ineq_radical_domain") => "radical_eq_isolate_square",
         "series_convergence_test" if geometric => "series_geometric_params",
         "powers_logs_abs" => "abs_nonnegative_arg",
         "kernel_trig_evaluate"

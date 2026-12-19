@@ -3,8 +3,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use math_core::ast::{
-    Answer, CalcKind, Confidence, Expr, MatrixStepKind, MethodId, Obligation, Opts, RootVerdict,
-    Solution, Step, StepDetail, SubProof, SubProofRole, SymbolId,
+    Answer, CalcKind, Confidence, Expr, MatrixStepKind, MethodId, Obligation, Opts, RelOp,
+    RootVerdict, Solution, Step, StepDetail, SubProof, SubProofRole, SymbolId,
 };
 use math_core::{parse_protocol, solve, to_expr, verify};
 
@@ -300,9 +300,74 @@ fn radical_inequality_guards_the_domain_and_tests_intervals() {
         .filter(|line| line.lhs.is_some())
         .map(|line| line.chain[0].to_string())
         .collect();
-    assert_eq!(values, vec!["-2", "2"]);
+    assert_eq!(values, vec!["2"], "the domain endpoint is not a zero");
+    let rows = calculation_lines(critical);
+    assert!(
+        rows.iter()
+            .any(|row| row.chain == [Expr::rel(RelOp::Lt, Expr::int(-1), Expr::int(0))])
+    );
+    let Some(StepDetail::SignChart { points, .. }) = &solution.steps.last().unwrap().detail else {
+        panic!("missing sign chart");
+    };
+    assert_eq!(points[0].value, Expr::int(-2));
+    assert!(points[0].included && !points[1].included);
     assert!(has_rule(&solution, "ineq_test_intervals"));
     assert_interval_sign_terminal(&solution);
+}
+
+#[test]
+fn radical_boundaries_reject_a_wrong_guard_root_and_sign_chart_endpoint() {
+    for input in ["{root2({x+2})>x}", "{x<root2({x+2})}"] {
+        let solution = solved(input);
+        for i in 0..3 {
+            let mut forged = solution.clone();
+            let step = forged
+                .steps
+                .iter_mut()
+                .find(|s| s.rule.as_str() == "ineq_find_critical_points")
+                .unwrap();
+            let Some(StepDetail::Calculations(rows)) = &mut step.detail else {
+                panic!("missing rows")
+            };
+            rows[i].chain = vec![Expr::int(-2)];
+            assert!(!verify(&forged).passed(), "{input}: accepted row {i}");
+        }
+        for swap in [false, true] {
+            let mut bad_sample = solution.clone();
+            let step = bad_sample
+                .steps
+                .iter_mut()
+                .find(|s| s.rule.as_str() == "ineq_test_intervals")
+                .unwrap();
+            let Some(StepDetail::Calculations(rows)) = &mut step.detail else {
+                panic!("missing samples")
+            };
+            if swap {
+                rows.swap(0, 1);
+            } else {
+                rows[0].chain = vec![Expr::int(31)];
+            }
+            assert!(
+                !verify(&bad_sample).passed(),
+                "{input}: bad samples, swap={swap}"
+            );
+        }
+        let mut renamed = solution.clone();
+        let Some(StepDetail::SignChart { var, .. }) = &mut renamed.steps.last_mut().unwrap().detail
+        else {
+            panic!("missing chart")
+        };
+        *var = SymbolId::new("z");
+        assert!(!verify(&renamed).passed(), "{input}: wrong chart variable");
+        let mut wrong = solution;
+        let Some(StepDetail::SignChart { points, .. }) =
+            &mut wrong.steps.last_mut().unwrap().detail
+        else {
+            panic!("missing chart")
+        };
+        points[0].included = false;
+        assert!(!verify(&wrong).passed(), "{input}: removed valid endpoint");
+    }
 }
 
 #[test]

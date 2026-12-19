@@ -11,13 +11,12 @@ step 0 [Conclusion]: Запишем область определения кор
   text: Запишем область определения корня
   summary: Ge(x,Neg(3))
   guard: Ge(x+3,0) [Ge(x,Neg(3))]
-step 1 [Conclusion]: Найдём критические точки неравенства | sqrt(x + 3) < 2 -> sqrt(x + 3) < 2
+step 1 [Conclusion]: Eq(sqrt(x+3),2) | sqrt(x + 3) < 2 -> sqrt(x + 3) < 2
   text: Найдём критические точки неравенства
-  summary: Eq(x_1,Neg(3)), Eq(x_2,1)
+  summary: Eq(x,1)
   calc: {Ge(2,0); Eq(2^2,x+3)}
-  calc: x_1 = Neg(3)
-  calc: x_2 = 1
-step 2 [Conclusion]: Проверим по одной точке в каждом промежутке | sqrt(x + 3) < 2 -> sqrt(x + 3) < 2
+  calc: x = 1
+step 2 [Conclusion]: Проверим по одной точке в каждом промежутке · Eq(f(x),sqrt(x+3)+Neg(2)) | sqrt(x + 3) < 2 -> sqrt(x + 3) < 2
   text: Проверим по одной точке в каждом промежутке
   summary: Eq(f(Neg(1)),sqrt(2)+Neg(2)), Eq(f(2),sqrt(5)+Neg(2))
   calc: f(Neg(1)) = sqrt(2)+Neg(2)

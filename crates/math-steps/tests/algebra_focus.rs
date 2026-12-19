@@ -38,6 +38,37 @@ fn radical_steps_distinguish_a_binomial_a_number_and_a_linear_equation() {
 }
 
 #[test]
+fn radical_equality_shows_the_rejected_candidate_and_keeps_domain_separate() {
+    for locale in LOCALES {
+        let solved = render("{root2({x+2})>x}", locale);
+        let text = common::walkthrough(&solved);
+        assert!(text.contains("Ge(x,Neg(2))"), "{text}");
+        assert!(text.contains("Lt(Neg(1),0)"), "{text}");
+        assert_eq!(spans(&solved.steps[1].title_spans), "Eq(sqrt(x+2),x)");
+        assert!(text.contains("Eq(f(x),Neg(x)+sqrt(x+2))"), "{text}");
+        assert_eq!(spans(&solved.steps[1].summary_spans), "Eq(x,2)");
+        assert_eq!(
+            solved.steps[1].why_id.as_deref(),
+            Some("radical_eq_isolate_square")
+        );
+    }
+}
+
+#[test]
+fn no_equality_root_does_not_mean_the_inequality_is_empty() {
+    let solved = render("{root2({x})>-2}", Locale::Ru);
+    assert!(solved.verified);
+    assert_eq!(spans(&solved.steps[1].title_spans), "Eq(sqrt(x),Neg(2))");
+    assert_eq!(spans(&solved.steps[1].summary_spans), "∅");
+    assert!(
+        solved
+            .steps
+            .last()
+            .is_some_and(|s| spans(&s.summary_spans).contains("0 (in)"))
+    );
+}
+
+#[test]
 fn checking_a_sum_of_absolute_values_explains_both_breakpoints() {
     for locale in LOCALES {
         let sum = render("{abs({x-1})+abs({x+2})=5}", locale);

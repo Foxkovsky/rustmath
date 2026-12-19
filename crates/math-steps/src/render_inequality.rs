@@ -1,6 +1,6 @@
-//! Compact distance bounds and the separate change of sign inside a modulus.
+//! Keep zeros of the residual distinct from domain boundaries and breakpoints.
 use crate::{StepCard, TextSpan};
-use math_core::display_ast::expr_to_display;
+use math_core::display_ast::{AtomKind, DisplayNode, expr_to_display};
 use math_core::{Expr, FuncKind, RelOp, Step, StepDetail, SymbolId};
 
 pub(super) fn absolute(step: &Step) -> Option<(RelOp, &Expr, &Expr, &SymbolId, &Expr)> {
@@ -40,22 +40,39 @@ fn math(expr: Expr) -> TextSpan {
     TextSpan::math(expr_to_display(&expr))
 }
 
+fn label_residual(card: &mut StepCard, problem: &Expr) {
+    let Expr::Rel(_, left, right) = problem else {
+        return;
+    };
+    let mut vars = problem.free_symbols().into_iter();
+    let (Some(var), None) = (vars.next(), vars.next()) else {
+        return;
+    };
+    let f = Expr::func_call(SymbolId::new("f"), 0, vec![Expr::Symbol(var)]);
+    let residual = Expr::add(vec![
+        *left.clone(),
+        Expr::mul(vec![Expr::int(-1), *right.clone()]),
+    ]);
+    card.title_spans.push(TextSpan::text(" · "));
+    card.title_spans
+        .push(math(Expr::rel(RelOp::Eq, f, residual)));
+}
+
 pub(super) fn focus(card: &mut StepCard, step: &Step, first: &Step) {
-    if card.rule_id == "ineq_test_intervals"
-        && first.rule.as_str() == "ineq_find_critical_points"
-        && let Some((_, _, _, var, _)) = absolute(first)
-        && let Expr::Rel(_, left, right) = &first.before
-    {
-        let f = Expr::func_call(SymbolId::new("f"), 0, vec![Expr::Symbol(var.clone())]);
-        let residual = Expr::add(vec![
-            *left.clone(),
-            Expr::mul(vec![Expr::int(-1), *right.clone()]),
-        ]);
-        card.title_spans.push(TextSpan::text(" · "));
-        card.title_spans
-            .push(math(Expr::rel(RelOp::Eq, f, residual)));
+    let radical = first.rule.as_str() == "ineq_radical_domain";
+    if card.rule_id == "ineq_test_intervals" && (radical || absolute(first).is_some()) {
+        label_residual(card, &first.before);
     }
     if card.rule_id != "ineq_find_critical_points" {
+        return;
+    }
+    if radical && let Expr::Rel(_, left, right) = &first.before {
+        card.title_spans = vec![math(Expr::rel(RelOp::Eq, *left.clone(), *right.clone()))];
+        if let Some(StepDetail::Calculations(lines)) = &step.detail
+            && lines.iter().all(|line| line.lhs.is_none())
+        {
+            card.summary_spans = vec![TextSpan::math(DisplayNode::atom(AtomKind::Const, "∅"))];
+        }
         return;
     }
     let Some((op, inner, bound, var, center)) = absolute(step) else {

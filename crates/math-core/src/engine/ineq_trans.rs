@@ -14,12 +14,6 @@ use super::ineq_extra::{finish, holds, intervals_from_checks, relation, roots_of
 use super::kernels::KernelOutcome;
 use super::transcendental_eq::is_valid_base;
 
-fn sqrt_argument(expr: &Expr) -> Option<&Expr> {
-    match expr {
-        Expr::Func(FuncKind::Sqrt, args) => args.first(),
-        _ => None,
-    }
-}
 fn log_parts(expr: &Expr) -> Option<(&Expr, Expr)> {
     match expr {
         Expr::Func(FuncKind::Ln, args) => {
@@ -94,9 +88,9 @@ fn parse_form(problem: &Expr, var: &SymbolId) -> Option<(RelOp, Form)> {
     })
 }
 fn left_form(left: &Expr, right: &Expr, var: &SymbolId) -> Option<Form> {
-    if let Some(radicand) = sqrt_argument(left) {
+    if let Expr::Func(FuncKind::Sqrt, args) = left {
         return Some(Form::Radical {
-            radicand: radicand.clone(),
+            radicand: args.first()?.clone(),
             other: right.clone(),
         });
     }
@@ -208,7 +202,7 @@ fn radical(
     let Some(shifted) = UniPoly::from_expr(&squared, var)? else {
         return Ok(None);
     };
-    let shifted_roots = roots_of(&shifted)?;
+    let shifted_roots = sorted_roots(roots_of(&shifted)?)?;
     critical.extend(shifted_roots.iter().cloned());
     let critical = sorted_roots(critical)?;
     let intervals = intervals_from_checks(
@@ -218,12 +212,19 @@ fn radical(
     )?;
     // Keep only domain endpoints and true zeros of sqrt(radicand) - other on the chart.
     let chart_roots =
-        super::ineq_steps::radical_chart_roots(domain_roots, shifted_roots, &inner, &rhs)?;
+        super::ineq_steps::radical_chart_roots(domain_roots, &shifted_roots, &inner, &rhs)?;
     let chart_points = super::m2_sign_chart::points_of(chart_roots.iter().cloned());
     let chart_guards = vec![Constraint::non_negative(radicand.clone())];
     let result = finish(current, var, intervals, chart_guards.clone())?;
-    let steps =
-        super::ineq_steps::radical_steps(current, var, radicand, other, &shifted, &chart_roots);
+    let steps = super::ineq_steps::radical_steps(
+        current,
+        var,
+        radicand,
+        other,
+        &shifted,
+        &shifted_roots,
+        &chart_roots,
+    );
     super::ineq_steps::attach_chart(
         result,
         problem,

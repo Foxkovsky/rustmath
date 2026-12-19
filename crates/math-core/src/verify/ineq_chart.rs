@@ -32,6 +32,8 @@ fn shifted(p: &P, q: &P, t: &Rat) -> Option<P> {
 }
 #[path = "ineq_bases.rs"]
 mod bases;
+#[path = "ineq_radical.rs"]
+mod radical;
 fn critical(c: &C) -> Option<Vec<Q>> {
     let mut list = vec![];
     let mut add = |p: &P| -> Option<()> {
@@ -239,6 +241,18 @@ pub(super) fn critical_lines(ctx: &VerificationContext<'_>, step: &Step) -> Opti
         return None;
     };
     let var = ctx.target_var?;
+    if let Some(boundary) = radical::Boundary::parse(ctx.original_problem, var) {
+        let valid = match step.rule.as_str() {
+            "ineq_find_critical_points" => boundary.lines(lines),
+            "ineq_test_intervals" => boundary
+                .endpoints(ctx.original_problem)
+                .and_then(|points| interval_samples(ctx.original_problem, var, &points, lines)),
+            _ => None,
+        };
+        return valid.is_none().then_some(VerifyFailure::InvalidStepDetail(
+            "radical_boundary_mismatch",
+        ));
+    }
     if let Some(points) = absolute_boundaries(ctx.original_problem, var) {
         let valid = match step.rule.as_str() {
             "ineq_find_critical_points" => {
@@ -256,7 +270,8 @@ pub(super) fn critical_lines(ctx: &VerificationContext<'_>, step: &Step) -> Opti
                         })
             }
             "ineq_test_intervals" => {
-                absolute_samples(ctx.original_problem, var, &points, lines).is_some()
+                lines.len() == points.len() + 1
+                    && interval_samples(ctx.original_problem, var, &points, lines).is_some()
             }
             _ => false,
         };
@@ -302,7 +317,7 @@ fn absolute_boundaries(problem: &Expr, var: &SymbolId) -> Option<Vec<Q>> {
     scan::sorted_critical(roots)
 }
 
-fn absolute_samples(
+fn interval_samples(
     problem: &Expr,
     var: &SymbolId,
     points: &[Q],
@@ -310,10 +325,9 @@ fn absolute_samples(
 ) -> Option<()> {
     let (_, l, r) = scan::rel_parts(problem)?;
     let residual = super::solution::difference_expr(l, r);
-    if lines.len() != points.len() + 1 {
-        return None;
-    }
-    for (i, line) in lines.iter().enumerate() {
+    // A radical can be undefined on whole intervals or have no representable sample value.
+    let mut i = 0;
+    for line in lines {
         let Expr::FuncCall {
             name,
             order: 0,
@@ -324,9 +338,14 @@ fn absolute_samples(
         };
         let [arg] = args.as_slice() else { return None };
         let sample = Q::try_from_expr(arg).ok()??;
+        while i < points.len() && sample.cmp_real(&points[i]).ok()? == Greater {
+            i += 1;
+        }
         if name.as_str() != "f"
             || line.kind != crate::ast::CalcKind::ExprChain
             || line.formula.is_some()
+            || line.var.is_some()
+            || i > points.len()
             || (i > 0 && sample.cmp_real(&points[i - 1]).ok()? != Greater)
             || (i < points.len() && sample.cmp_real(&points[i]).ok()? != Less)
             || super::exact_eval::eval_at_point(&residual, var, &sample)?
@@ -334,6 +353,7 @@ fn absolute_samples(
         {
             return None;
         }
+        i += 1;
     }
     Some(())
 }
@@ -380,6 +400,9 @@ pub(super) fn detail(
                 .and_then(|roots| check_points(roots, |x| value(&c, x), op, points, intervals))
                 .is_some(),
         );
+    }
+    if let Some(boundary) = radical::Boundary::parse(problem, var) {
+        return Some(boundary.chart(problem, points, intervals).is_some());
     }
     let Expr::Rel(op, left, right) = problem else {
         return None;
