@@ -145,6 +145,29 @@
       "ru": "Непрерывная функция может менять знак только в своих нулях. Нахождение внутренних нулей разбивает отрезок на части постоянного знака для вычисления геометрической площади."
     }
   },
+  "area_no_split": {
+    "example": {
+      "after": "{frac({8},{3})}",
+      "before": "{integral_def({0},{2},{abs({x^2})},{x})}"
+    },
+    "formula": "S = |F(b) - F(a)|",
+    "formula_spans_en": [
+      {
+        "k": "math",
+        "proto": "{S=abs({function({F},{b})-function({F},{a})})}"
+      }
+    ],
+    "formula_spans_ru": [
+      {
+        "k": "math",
+        "proto": "{S=abs({function({F},{b})-function({F},{a})})}"
+      }
+    ],
+    "text": {
+      "en": "A continuous function with no interior zeros cannot change sign. The area is therefore the absolute value of the integral over the whole interval.",
+      "ru": "Если внутри промежутка нет нулей, непрерывная функция не меняет знак. Поэтому площадь равна модулю интеграла по всему промежутку."
+    }
+  },
   "arith_combine_like_radicals": {
     "example": {
       "after": "{8*root2({2})}",
@@ -170,8 +193,8 @@
   },
   "arith_common_denominator": {
     "example": {
-      "after": "{frac({a*d},{b*d})+frac({b*c},{b*d})}",
-      "before": "{frac({a},{b})+frac({c},{d})}"
+      "after": "{frac({3*3},{4*3})}",
+      "before": "{frac({3},{4})}"
     },
     "formula": "a/b = (a*k)/(b*k)",
     "formula_spans_en": [
@@ -216,6 +239,29 @@
     "text": {
       "en": "Factor out the largest perfect square to reveal like radicals. The square root is nonnegative, so the factor outside the root is the absolute value of the number that was squared.",
       "ru": "Выделим наибольший полный квадрат, чтобы привести подобные корни. Квадратный корень неотрицателен, поэтому за знак корня выносим модуль числа, которое возводили в квадрат."
+    }
+  },
+  "arith_subtract_fractions": {
+    "example": {
+      "after": "{frac({5-1},{6})}",
+      "before": "{frac({5},{6})-frac({1},{6})}"
+    },
+    "formula": "a/d - b/d = (a-b)/d",
+    "formula_spans_en": [
+      {
+        "k": "math",
+        "proto": "{frac({a},{d})-frac({b},{d})=frac({a-b},{d})}"
+      }
+    ],
+    "formula_spans_ru": [
+      {
+        "k": "math",
+        "proto": "{frac({a},{d})-frac({b},{d})=frac({a-b},{d})}"
+      }
+    ],
+    "text": {
+      "en": "With a common denominator, both fractions count parts of the same size. Subtract the numerators and keep the denominator.",
+      "ru": "При общем знаменателе обе дроби выражены в одинаковых долях. Вычитаем числители, а знаменатель оставляем прежним."
     }
   },
   "comb_cancel_factors": {

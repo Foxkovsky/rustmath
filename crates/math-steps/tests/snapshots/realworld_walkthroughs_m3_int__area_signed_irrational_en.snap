@@ -3,12 +3,12 @@ source: crates/math-steps/tests/realworld_walkthroughs_m3_int.rs
 expression: rendered
 ---
 problem: integral(-x^2 + 2, x, -3, 3)
-method: Find the area with splits at real zeros
+method: Find the geometric area
 answer: (8/3)*sqrt(2) - 2(-3 - (4/3)*sqrt(2))
 domain: ℝ
 status: Symbolically proved
-step 0 [Conclusion]: Find the antiderivative and interior zeros | integral(-x^2 + 2, x, -3, 3) -> integral(-x^2 + 2, x, -3, 3)
-  text: Find the antiderivative and interior zeros
+step 0 [Conclusion]: Find the antiderivative and check for interior zeros | integral(-x^2 + 2, x, -3, 3) -> integral(-x^2 + 2, x, -3, 3)
+  text: Find the antiderivative and check for interior zeros
   summary: integral[Neg(3), 3](Neg(x^2)+2) dx
   subproof: integral(Neg(x^2)+2) dx | Integrate using the table | Neg(x^3/3)+2*x+C
     step 0 [Conclusion]: Use a table integral | integral(-x^2 + 2, x) -> -(1/3)*x^3 + 2x

@@ -3,12 +3,12 @@ source: crates/math-steps/tests/realworld_walkthroughs_m3_int.rs
 expression: rendered
 ---
 problem: integral(sin(x), x, 0, 2*pi)
-method: Find the area with splits at real zeros
+method: Find the geometric area
 answer: 4
 domain: ℝ
 status: Numerically checked
-step 0 [Conclusion]: Find the antiderivative and interior zeros | integral(sin(x), x, 0, 2*pi) -> integral(sin(x), x, 0, 2*pi)
-  text: Find the antiderivative and interior zeros
+step 0 [Conclusion]: Find the antiderivative and check for interior zeros | integral(sin(x), x, 0, 2*pi) -> integral(sin(x), x, 0, 2*pi)
+  text: Find the antiderivative and check for interior zeros
   summary: integral[0, 2*pi](sin(x)) dx
   subproof: integral(sin(x)) dx | Integrate using the table | Neg(cos(x))+C
     step 0 [Conclusion]: Use a table integral | integral(sin(x), x) -> -cos(x)

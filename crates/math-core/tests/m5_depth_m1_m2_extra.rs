@@ -223,6 +223,33 @@ fn every_quadratic_chain_is_contiguous() {
     }
 }
 #[test]
+fn subtraction_rules_follow_the_evaluated_expression() {
+    for (input, index, rule, answer) in [
+        ("{2.5*4-1.2/0.4}", 1, "sub", Expr::int(7)),
+        (
+            "{frac({frac({3},{4})-frac({1},{6})},{frac({5},{12})+frac({1},{3})})}",
+            0,
+            "sub",
+            Expr::rat(7, 9),
+        ),
+        (
+            "{frac({15},{13})-frac({7},{15})}",
+            1,
+            "arith_subtract_fractions",
+            Expr::rat(134, 195),
+        ),
+    ] {
+        let expr = math_core::to_expr_for_solve(&parse_protocol(input).unwrap()).unwrap();
+        let solution = solve(&expr, &Opts::default()).unwrap();
+        assert_depth(input, &solution, index + 1);
+        assert_eq!(solution.answer, Answer::Expr(answer), "{input}");
+        assert_eq!(solution.steps[index].rule.as_str(), rule, "{input}");
+        if index == 0 {
+            assert_eq!(solution.steps[1].rule.as_str(), "add");
+        }
+    }
+}
+#[test]
 fn fraction_addition_rules_are_textbook_named() {
     let solution = solved(ADD);
     let rules: Vec<_> = solution

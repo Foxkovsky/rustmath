@@ -163,6 +163,22 @@ fn definite_shows_endpoint_substitution() {
 }
 
 #[test]
+fn area_without_interior_zeros_uses_one_interval() {
+    for (input, answer) in [
+        ("{integral_def({0},{2},{x^2},{x})}", Expr::rat(8, 3)),
+        ("{integral_def({-1},{1},{1-x^2},{x})}", Expr::rat(4, 3)),
+        ("{integral_def({1},{3},{x^2},{x})}", Expr::rat(26, 3)),
+    ] {
+        let solution = solved(input, &Opts::new().with_area_mode(true));
+        assert_eq!(answer_of(&solution), answer);
+        assert_eq!(
+            solution.steps.last().unwrap().rule.as_str(),
+            "area_no_split"
+        );
+    }
+}
+
+#[test]
 fn area_shows_ftc_bar_and_piece_evaluation() {
     let solution = solved(
         "{integral_def({0},{3},{3*x-x^2},{x})}",
@@ -171,9 +187,9 @@ fn area_shows_ftc_bar_and_piece_evaluation() {
     assert_eq!(answer_of(&solution), Expr::rat(9, 2));
     let bar = step_by_rule(&solution, "integrate_ftc_bar");
     assert!(matches!(bar.after, Expr::EvalBar { .. }));
-    let split = step_by_rule(&solution, "area_split_zeros");
-    assert_eq!(split.before, bar.after);
-    let chain = &calculations(split)[0].chain;
+    let evaluation = step_by_rule(&solution, "area_no_split");
+    assert_eq!(evaluation.before, bar.after);
+    let chain = &calculations(evaluation)[0].chain;
     assert_eq!(chain.last(), Some(&Expr::rat(9, 2)));
     assert!(
         chain[0].to_string().contains("1/3"),
@@ -188,7 +204,7 @@ fn area_shows_ftc_bar_and_piece_evaluation() {
             < solution
                 .steps
                 .iter()
-                .position(|step| step.rule.as_str() == "area_split_zeros")
+                .position(|step| step.rule.as_str() == "area_no_split")
     );
 }
 
