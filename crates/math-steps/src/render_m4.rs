@@ -18,8 +18,8 @@ use math_core::{
 macro_rules! bilingual {
     ($locale:expr, $en:literal, $ru:literal $(, $args:expr)*) => {
         match $locale {
-            Locale::En => format!($en $(, $args)*),
             Locale::Ru => format!($ru $(, $args)*),
+            _ => format!($en $(, $args)*),
         }
     };
 }
@@ -67,8 +67,8 @@ fn points(items: &[(Expr, Expr)]) -> String {
 fn render_complex(form: &ComplexForm, catalog: &Catalog, locale: Locale) -> String {
     let head = label(catalog, "answer_complex", locale);
     let (modulus, argument, polar, exponential) = match locale {
-        Locale::En => ("modulus", "argument", "polar", "exponential"),
         Locale::Ru => ("модуль", "аргумент", "полярная", "показательная"),
+        _ => ("modulus", "argument", "polar", "exponential"),
     };
     format!(
         "{head}: {} ({modulus} {}, {argument} {}; {polar} {}; {exponential} {})",

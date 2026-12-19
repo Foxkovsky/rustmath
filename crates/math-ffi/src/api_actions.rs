@@ -169,8 +169,8 @@ fn hint(id: &str, label: String, active: bool, patch: SolveModePatchDto) -> Acti
 
 fn localized(locale: LocaleDto, en: &str, ru: &str) -> String {
     match locale {
-        LocaleDto::En => en.to_owned(),
         LocaleDto::Ru => ru.to_owned(),
+        _ => en.to_owned(),
     }
 }
 

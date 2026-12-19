@@ -41,8 +41,8 @@ pub(super) fn error_response(
             step_count: 0,
             overall_confidence: "none".to_owned(),
             confidence_label: match request.locale {
-                LocaleDto::En => "Unverified".to_owned(),
                 LocaleDto::Ru => "Не проверено".to_owned(),
+                _ => "Unverified".to_owned(),
             },
         },
         error: Some(SolveErrorDto {
@@ -83,10 +83,10 @@ pub(super) fn parse_message(error: &ParseError, locale: LocaleDto) -> String {
         _ => None,
     };
     match (locale, detail) {
-        (LocaleDto::En, Some(text)) => format!("Parse error: {text}"),
         (LocaleDto::Ru, Some(text)) => format!("Ошибка разбора: {text}"),
-        (LocaleDto::En, None) => format!("Parse error: {}", error.message),
+        (_, Some(text)) => format!("Parse error: {text}"),
         (LocaleDto::Ru, None) => "Ошибка разбора: проверьте синтаксис выражения".to_owned(),
+        (_, None) => format!("Parse error: {}", error.message),
     }
 }
 
@@ -100,7 +100,6 @@ pub(super) fn fixed_message(code: ErrorCodeDto, locale: LocaleDto) -> String {
         ErrorCodeDto::InternalRenderError => "The result could not be rendered",
     };
     match locale {
-        LocaleDto::En => english.to_owned(),
         LocaleDto::Ru => match code {
             ErrorCodeDto::ParseError => "Не удалось разобрать ввод".to_owned(),
             ErrorCodeDto::OutOfScope => "Эта задача выходит за рамки поддерживаемых".to_owned(),
@@ -109,5 +108,6 @@ pub(super) fn fixed_message(code: ErrorCodeDto, locale: LocaleDto) -> String {
             ErrorCodeDto::VerificationFailed => "Не удалось проверить результат".to_owned(),
             ErrorCodeDto::InternalRenderError => "Не удалось отобразить результат".to_owned(),
         },
+        _ => english.to_owned(),
     }
 }

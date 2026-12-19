@@ -1,4 +1,4 @@
-//! Compile-time embedded RU/EN explanation catalog.
+//! Compile-time embedded explanation catalog.
 
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
@@ -15,6 +15,37 @@ use crate::{
 const CATALOG_JSON: &str = include_str!("../data/explanations.json");
 
 static EMBEDDED_CATALOG: OnceLock<Result<Catalog, StepsError>> = OnceLock::new();
+
+#[derive(Deserialize)]
+pub(crate) struct Translations {
+    explanations: BTreeMap<String, String>,
+    pub(crate) theory: BTreeMap<String, String>,
+}
+
+impl Locale {
+    pub(crate) fn translations(self) -> Result<&'static Translations, StepsError> {
+        macro_rules! load {
+            ($tag:literal) => {{
+                static DATA: OnceLock<Result<Translations, StepsError>> = OnceLock::new();
+                DATA.get_or_init(|| {
+                    serde_json::from_str(include_str!(concat!("../data/locales/", $tag, ".json")))
+                        .map_err(|error| StepsError::Catalog(format!("{}: {error}", $tag)))
+                })
+                .as_ref()
+                .map_err(Clone::clone)
+            }};
+        }
+        match self {
+            Self::Es => load!("es"),
+            Self::Fr => load!("fr"),
+            Self::De => load!("de"),
+            Self::Ar => load!("ar"),
+            Self::Zh => load!("zh-Hans"),
+            Self::Pt => load!("pt-BR"),
+            Self::En | Self::Ru => unreachable!("base locales use the original catalog"),
+        }
+    }
+}
 
 /// Fully embedded explanation catalog loaded from JSON.
 #[derive(Clone, Debug, Deserialize)]
@@ -86,6 +117,11 @@ impl Catalog {
         let template = match locale {
             Locale::En => &entry.templates.default,
             Locale::Ru => &entry.templates.ru,
+            _ => locale
+                .translations()?
+                .explanations
+                .get(key)
+                .ok_or_else(|| StepsError::MissingKey(key.to_owned()))?,
         };
         Ok((entry.arity, template.as_str()))
     }
@@ -101,27 +137,14 @@ impl Catalog {
         args: &[math_core::Expr],
         locale: Locale,
     ) -> Result<String, StepsError> {
-        let entry = self
-            .entries
-            .get(key)
-            .ok_or_else(|| StepsError::MissingKey(key.to_owned()))?;
-        Ok(entry.render(args, locale))
-    }
-}
-
-impl Entry {
-    fn render(&self, args: &[math_core::Expr], locale: Locale) -> String {
-        let template = match locale {
-            Locale::En => &self.templates.default,
-            Locale::Ru => &self.templates.ru,
-        };
+        let (arity, template) = self.template(key, locale)?;
         let mut text = strip_inline_math_markers(template);
-        for index in (1..=self.arity).rev() {
+        for index in (1..=arity).rev() {
             if let Some(value) = args.get(index - 1) {
                 text = text.replace(&format!("ARG{index}"), &value.to_string());
             }
         }
-        text
+        Ok(text)
     }
 }
 
@@ -275,6 +298,63 @@ mod tests {
     use super::{Locale, Unsupported, render_unsupported};
     use math_core::rules::RuleRegistry;
     use math_core::{Confidence, Expr, Obligation, RuleId, Step};
+
+    fn placeholders(text: &str) -> Vec<&str> {
+        let mut tokens = Vec::new();
+        for (start, _) in text.match_indices("ARG") {
+            let digits = text[start + 3..]
+                .bytes()
+                .take_while(u8::is_ascii_digit)
+                .count();
+            if digits > 0 {
+                tokens.push(&text[start..start + 3 + digits]);
+            }
+        }
+        for block in text.split("[[").skip(1) {
+            assert!(block.contains("]]"), "unclosed inline math in {text}");
+            tokens.push(block.split("]]").next().unwrap_or_default());
+        }
+        assert_eq!(text.matches("[[").count(), text.matches("]]").count());
+        tokens.sort_unstable();
+        tokens
+    }
+
+    #[test]
+    fn translations_cover_exact_keys_and_preserve_placeholders() -> Result<(), crate::StepsError> {
+        let catalog = super::Catalog::embedded_ref()?;
+        let theory = crate::TheoryCatalog::builtin();
+        for locale in [
+            Locale::Es,
+            Locale::Fr,
+            Locale::De,
+            Locale::Ar,
+            Locale::Zh,
+            Locale::Pt,
+        ] {
+            let data = locale.translations()?;
+            assert_eq!(data.explanations.len(), catalog.entries.len(), "{locale:?}");
+            assert_eq!(data.theory.len(), theory.len(), "{locale:?}");
+            for (key, entry) in &catalog.entries {
+                let text = &data.explanations[key];
+                assert!(!text.trim().is_empty(), "{locale:?} {key}");
+                assert_eq!(
+                    placeholders(text),
+                    placeholders(&entry.templates.default),
+                    "{locale:?} {key}"
+                );
+            }
+            for (id, card) in theory.iter() {
+                let text = &data.theory[id];
+                assert!(!text.trim().is_empty(), "{locale:?} {id}");
+                assert_eq!(
+                    placeholders(text),
+                    placeholders(&card.text_en),
+                    "{locale:?} {id}"
+                );
+            }
+        }
+        Ok(())
+    }
 
     #[test]
     fn unsupported_search_is_not_a_nonexistence_proof() {

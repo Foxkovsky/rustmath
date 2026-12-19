@@ -293,9 +293,15 @@ fn unsupported_detail(error: &Unsupported) -> String {
     }
 }
 
-fn locale_of(locale: LocaleDto) -> Locale {
+pub(crate) fn locale_of(locale: LocaleDto) -> Locale {
     match locale {
         LocaleDto::Ru => Locale::Ru,
         LocaleDto::En => Locale::En,
+        LocaleDto::Es => Locale::Es,
+        LocaleDto::Fr => Locale::Fr,
+        LocaleDto::De => Locale::De,
+        LocaleDto::Ar => Locale::Ar,
+        LocaleDto::Zh => Locale::Zh,
+        LocaleDto::Pt => Locale::Pt,
     }
 }

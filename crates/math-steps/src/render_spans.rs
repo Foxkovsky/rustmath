@@ -242,8 +242,8 @@ fn root_spans(roots: &[Root], locale: Locale, mixed: bool) -> Vec<TextSpan> {
         spans.push(TextSpan::math(answer_expr_display(&root.expr, mixed)));
         if root.multiplicity > 1 {
             let suffix = match locale {
-                Locale::En => format!(" (multiplicity {})", root.multiplicity),
                 Locale::Ru => format!(" (кратность {})", root.multiplicity),
+                _ => format!(" (multiplicity {})", root.multiplicity),
             };
             spans.push(TextSpan::text(suffix));
         }
@@ -491,7 +491,7 @@ pub(crate) fn render_confidence(confidence: Confidence, locale: Locale) -> Strin
 /// Picks one of two localized strings.
 pub(crate) fn localized(locale: Locale, en: &str, ru: &str) -> String {
     match locale {
-        Locale::En => en.to_owned(),
         Locale::Ru => ru.to_owned(),
+        _ => en.to_owned(),
     }
 }

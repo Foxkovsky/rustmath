@@ -10,13 +10,28 @@ use crate::TheoryCard;
 use crate::card_detail::StepDetailCard;
 
 /// Output locale for didactic templates.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum Locale {
     /// English.
     En,
     /// Russian.
     Ru,
+    /// Spanish.
+    Es,
+    /// French.
+    Fr,
+    /// German.
+    De,
+    /// Arabic.
+    Ar,
+    /// Simplified Chinese.
+    #[serde(rename = "zh-Hans")]
+    Zh,
+    /// Brazilian Portuguese.
+    #[serde(rename = "pt-BR")]
+    Pt,
 }
 
 /// One localized fragment of prose or mathematics.

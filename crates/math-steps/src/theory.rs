@@ -9,7 +9,7 @@ use math_core::display_ast::{DisplayNode, expr_to_display};
 use math_core::{AnalysisMode, Expr, MethodId, Opts, SymbolId, parse_protocol, to_expr};
 use serde::{Deserialize, Serialize};
 
-use crate::card::TextSpan;
+use crate::card::{Locale, TextSpan};
 pub use crate::theory_audit::audit_theory_cards;
 use crate::theory_audit::{duplicate_top_key, solve_conclusion};
 
@@ -105,6 +105,120 @@ pub struct TheoryCard {
     pub example_after_spans_ru: Vec<TextSpan>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub example_opts: Option<TheoryExampleOpts>,
+}
+
+impl TheoryCard {
+    /// Localized prose for the rule.
+    #[must_use]
+    pub fn explanation(&self, locale: Locale) -> &str {
+        match locale {
+            Locale::En => &self.text_en,
+            Locale::Ru => &self.text_ru,
+            _ => locale
+                .translations()
+                .ok()
+                .and_then(|data| data.theory.get(&self.rule_id))
+                .unwrap_or(&self.text_en),
+        }
+    }
+
+    /// Rich prose when provided, otherwise the translated paragraph.
+    #[must_use]
+    pub fn explanation_spans(&self, locale: Locale) -> Vec<TextSpan> {
+        match locale {
+            Locale::En => self.text_spans_en.clone(),
+            Locale::Ru => self.text_spans_ru.clone(),
+            _ => vec![TextSpan::text(self.explanation(locale))],
+        }
+    }
+
+    /// Generic formula with localized connective text.
+    #[must_use]
+    pub fn formula_spans(&self, locale: Locale) -> Vec<TextSpan> {
+        localized_spans(locale, &self.formula_spans_en, &self.formula_spans_ru)
+    }
+
+    /// Worked example conclusion with localized connective text.
+    #[must_use]
+    pub fn example_after_spans(&self, locale: Locale) -> Vec<TextSpan> {
+        localized_spans(
+            locale,
+            &self.example_after_spans_en,
+            &self.example_after_spans_ru,
+        )
+    }
+}
+
+fn span_translations() -> &'static BTreeMap<String, [String; 6]> {
+    static DATA: OnceLock<BTreeMap<String, [String; 6]>> = OnceLock::new();
+    DATA.get_or_init(|| {
+        serde_json::from_str(include_str!("../data/theory_spans.json")).unwrap_or_default()
+    })
+}
+
+fn localized_spans(locale: Locale, en: &[TextSpan], ru: &[TextSpan]) -> Vec<TextSpan> {
+    let column = match locale {
+        Locale::En => return en.to_vec(),
+        Locale::Ru => return ru.to_vec(),
+        Locale::Es => 0,
+        Locale::Fr => 1,
+        Locale::De => 2,
+        Locale::Ar => 3,
+        Locale::Zh => 4,
+        Locale::Pt => 5,
+    };
+    let translations = span_translations();
+    let mut spans = en.to_vec();
+    for span in &mut spans {
+        if let TextSpan::Text { text } = span
+            && let Some(row) = translations.get(text)
+        {
+            text.clone_from(&row[column]);
+        }
+    }
+    spans
+}
+
+#[test]
+fn localized_formula_preserves_math_and_translates_connectives() {
+    let card = &TheoryCatalog::builtin().cards["abs_eq_split_cases"];
+    let es = card.formula_spans(Locale::Es);
+    assert!(es.contains(&TextSpan::text(" o ")));
+    assert!(!es.contains(&TextSpan::text(" or ")));
+    assert!(
+        card.example_after_spans(Locale::De)
+            .contains(&TextSpan::text(" oder "))
+    );
+    for (index, span) in card.formula_spans_en.iter().enumerate() {
+        if matches!(span, TextSpan::Math { .. }) {
+            assert_eq!(span, &es[index]);
+        }
+    }
+}
+
+#[test]
+fn all_formula_and_example_prose_has_translations() {
+    for (id, card) in TheoryCatalog::builtin().iter() {
+        for span in card
+            .formula_spans_en
+            .iter()
+            .chain(&card.example_after_spans_en)
+        {
+            if let TextSpan::Text { text } = span
+                && text
+                    .as_bytes()
+                    .windows(2)
+                    .any(|pair| pair.iter().all(u8::is_ascii_alphabetic))
+            {
+                assert!(
+                    span_translations()
+                        .get(text)
+                        .is_some_and(|row| row.iter().all(|value| !value.trim().is_empty())),
+                    "{id}: {text:?}"
+                );
+            }
+        }
+    }
 }
 
 /// Strict validation or deserialization error for a theory-card catalog.

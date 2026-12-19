@@ -65,8 +65,8 @@ pub(crate) fn from_micros(micros: i64) -> f64 {
 
 pub(crate) fn localized(locale: LocaleDto, en: &str, ru: &str) -> String {
     match locale {
-        LocaleDto::En => en.to_owned(),
         LocaleDto::Ru => ru.to_owned(),
+        _ => en.to_owned(),
     }
 }
 

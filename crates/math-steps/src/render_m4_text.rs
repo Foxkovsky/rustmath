@@ -6,8 +6,8 @@ use math_core::{Asymptote, Completeness, ConicKind, ConvergenceVerdict, OdeForm,
 macro_rules! bilingual {
     ($locale:expr, $en:literal, $ru:literal $(, $args:expr)*) => {
         match $locale {
-            Locale::En => format!($en $(, $args)*),
             Locale::Ru => format!($ru $(, $args)*),
+            _ => format!($en $(, $args)*),
         }
     };
 }
@@ -93,11 +93,11 @@ pub(super) fn parity_text(parity: math_core::Parity, locale: Locale) -> String {
 }
 
 pub(super) fn zeros_text(count: usize, locale: Locale) -> &'static str {
-    match (locale, count == 1) {
-        (Locale::En, true) => "zero",
-        (Locale::Ru, true) => "нуль",
-        (Locale::En, false) => "zeros",
-        (Locale::Ru, false) => "нули",
+    match (locale == Locale::Ru, count == 1) {
+        (false, true) => "zero",
+        (true, true) => "нуль",
+        (false, false) => "zeros",
+        (true, false) => "нули",
     }
 }
 
@@ -115,21 +115,21 @@ pub(super) fn asymptote_text(item: &Asymptote, locale: Locale) -> String {
 }
 
 pub(super) fn extremum_text(item: &math_core::Extremum, locale: Locale) -> String {
-    match (item.kind, locale) {
-        (math_core::ExtremumKind::LocalMin, Locale::En) => {
+    match (item.kind, locale == Locale::Ru) {
+        (math_core::ExtremumKind::LocalMin, false) => {
             format!("local minimum at x = {} (y = {})", item.x, item.y)
         }
-        (math_core::ExtremumKind::LocalMin, Locale::Ru) => {
+        (math_core::ExtremumKind::LocalMin, true) => {
             format!("локальный минимум при x = {} (y = {})", item.x, item.y)
         }
-        (math_core::ExtremumKind::LocalMax, Locale::En) => {
+        (math_core::ExtremumKind::LocalMax, false) => {
             format!("local maximum at x = {} (y = {})", item.x, item.y)
         }
-        (math_core::ExtremumKind::LocalMax, Locale::Ru) => {
+        (math_core::ExtremumKind::LocalMax, true) => {
             format!("локальный максимум при x = {} (y = {})", item.x, item.y)
         }
-        (_, Locale::En) => format!("extremum at x = {}", item.x),
-        (_, Locale::Ru) => format!("экстремум при x = {}", item.x),
+        (_, false) => format!("extremum at x = {}", item.x),
+        (_, true) => format!("экстремум при x = {}", item.x),
     }
 }
 

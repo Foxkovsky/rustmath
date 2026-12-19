@@ -69,10 +69,10 @@ pub(crate) fn render_answer_text(
         Answer::RootSet { roots, .. } => sort_roots_for_display(roots)
             .iter()
             .map(|root| {
-                let suffix = match (root.multiplicity > 1, locale) {
+                let suffix = match (root.multiplicity > 1, locale == Locale::Ru) {
                     (false, _) => String::new(),
-                    (true, Locale::En) => format!(" (multiplicity {})", root.multiplicity),
-                    (true, Locale::Ru) => format!(" (кратность {})", root.multiplicity),
+                    (true, false) => format!(" (multiplicity {})", root.multiplicity),
+                    (true, true) => format!(" (кратность {})", root.multiplicity),
                 };
                 format!("{}{suffix}", answer_expr_text(&root.expr, mixed))
             })
@@ -136,8 +136,8 @@ fn render_conditional(
     mixed: bool,
 ) -> String {
     let (when, otherwise, conj) = match locale {
-        Locale::En => ("if", "otherwise", " and "),
         Locale::Ru => ("если", "иначе", " и "),
+        _ => ("if", "otherwise", " and "),
     };
     branches
         .iter()

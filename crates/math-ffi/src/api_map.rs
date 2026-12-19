@@ -106,31 +106,18 @@ fn map_theory_cards(
 }
 
 fn map_theory_card(card: &TheoryCard, locale: LocaleDto) -> TheoryCardDto {
-    let (explanation, explanation_spans, formula_spans, example_after_spans) = match locale {
-        LocaleDto::En => (
-            &card.text_en,
-            &card.text_spans_en,
-            &card.formula_spans_en,
-            &card.example_after_spans_en,
-        ),
-        LocaleDto::Ru => (
-            &card.text_ru,
-            &card.text_spans_ru,
-            &card.formula_spans_ru,
-            &card.example_after_spans_ru,
-        ),
-    };
+    let locale = crate::api::locale_of(locale);
     TheoryCardDto {
         rule_id: card.rule_id.clone(),
         formula: card.formula.clone(),
-        explanation: explanation.clone(),
-        explanation_spans: explanation_spans.clone(),
+        explanation: card.explanation(locale).to_owned(),
+        explanation_spans: card.explanation_spans(locale),
         example_before: render_example(&card.example_before),
         example_after: render_example(&card.example_after),
-        formula_spans: formula_spans.clone(),
+        formula_spans: card.formula_spans(locale),
         example_before_display: card.example_before_display.clone(),
         example_after_display: card.example_after_display.clone(),
-        example_after_spans: example_after_spans.clone(),
+        example_after_spans: card.example_after_spans(locale),
     }
 }
 

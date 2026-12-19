@@ -102,8 +102,8 @@ pub(crate) fn column_vector_display(values: &[Expr]) -> DisplayNode {
 
 fn complex_spans(form: &ComplexForm, locale: Locale) -> Vec<TextSpan> {
     let (mod_lbl, arg_lbl) = match locale {
-        Locale::En => ("; modulus ", ", argument "),
         Locale::Ru => ("; модуль ", ", аргумент "),
+        _ => ("; modulus ", ", argument "),
     };
     vec![
         TextSpan::math(expr_to_display(&form.rectangular)),
@@ -163,8 +163,8 @@ fn eigen_spans(result: &EigenResult, locale: Locale) -> Vec<TextSpan> {
         spans.push(TextSpan::math(expr_to_display(&eq)));
         if pair.multiplicity > 1 {
             let mult = match locale {
-                Locale::En => format!(" (multiplicity {})", pair.multiplicity),
                 Locale::Ru => format!(" (кратность {})", pair.multiplicity),
+                _ => format!(" (multiplicity {})", pair.multiplicity),
             };
             spans.push(TextSpan::text(mult));
         }
