@@ -24,7 +24,8 @@ use crate::card_detail::{
 use crate::catalog::Catalog;
 use crate::render::render_step_cards_with;
 use crate::render_detail::{method_label, render_domain, render_domain_spans};
-use crate::render_spans::{localized, render_answer_spans, render_confidence};
+use crate::render_labels::Label;
+use crate::render_spans::{render_answer_spans, render_confidence};
 
 pub(crate) fn render_detail(
     detail: &StepDetail,
@@ -149,7 +150,7 @@ fn indeterminate_label(form: IndeterminateForm, locale: Locale) -> String {
         IndeterminateForm::OneToInfinity => "1^∞",
         IndeterminateForm::ZeroToZero => "0^0",
         IndeterminateForm::InfinityToZero => "∞^0",
-        _ => return localized(locale, "indeterminate", "неопределённость"),
+        _ => return Label::INDETERMINATE.get(locale).to_owned(),
     };
     text.to_owned()
 }
@@ -334,7 +335,7 @@ fn case_item_card(
 fn group_guard_spans(guard: &math_core::Guard, locale: Locale) -> Vec<crate::TextSpan> {
     let relation = Expr::rel(guard.op(), guard.lhs().clone(), Expr::int(0));
     vec![
-        crate::TextSpan::text(localized(locale, "if ", "если ")),
+        crate::TextSpan::text(Label::IF.get(locale)),
         crate::TextSpan::math(expr_to_display(&relation)),
     ]
 }

@@ -10,12 +10,12 @@ use math_core::{
 
 use crate::card::{Locale, PropertyRow, PropertySection, TextSpan};
 use crate::render_detail::render_domain_spans;
+use crate::render_labels::Label;
 use crate::render_m4_spans::{
     asymptote_spans, column_vector_display, extremum_spans, math_list_spans, point_spans,
     points_list_spans,
 };
 use crate::render_m4_text::{conic_kind_text, parity_text, series_test_text, verdict_text};
-use crate::render_spans::localized;
 
 /// Renders structured property sections for answers that carry properties.
 pub(crate) fn render_structured_sections(answer: &Answer, locale: Locale) -> Vec<PropertySection> {
@@ -29,86 +29,70 @@ pub(crate) fn render_structured_sections(answer: &Answer, locale: Locale) -> Vec
     }
 }
 
-fn section(
-    id: &str,
-    en: &str,
-    ru: &str,
-    locale: Locale,
-    rows: Vec<PropertyRow>,
-) -> PropertySection {
+fn section(id: &str, caption: Label, locale: Locale, rows: Vec<PropertyRow>) -> PropertySection {
     PropertySection {
         id: id.to_owned(),
-        title: localized(locale, en, ru),
+        title: caption.get(locale).to_owned(),
         rows,
     }
 }
 
-fn row_spans(en: &str, ru: &str, value_spans: Vec<TextSpan>, locale: Locale) -> PropertyRow {
+fn row_spans(caption: Label, value_spans: Vec<TextSpan>, locale: Locale) -> PropertyRow {
     PropertyRow {
-        label: localized(locale, en, ru),
+        label: caption.get(locale).to_owned(),
         value_spans,
     }
 }
 
-fn row_text(en: &str, ru: &str, text: String, locale: Locale) -> PropertyRow {
-    row_spans(en, ru, vec![TextSpan::text(text)], locale)
+fn row_text(caption: Label, text: String, locale: Locale) -> PropertyRow {
+    row_spans(caption, vec![TextSpan::text(text)], locale)
 }
 
-fn row_expr(en: &str, ru: &str, expr: &Expr, locale: Locale) -> PropertyRow {
-    row_spans(en, ru, vec![TextSpan::math(expr_to_display(expr))], locale)
+fn row_expr(caption: Label, expr: &Expr, locale: Locale) -> PropertyRow {
+    row_spans(caption, vec![TextSpan::math(expr_to_display(expr))], locale)
 }
 
 fn conic_sections(props: &ConicProperties, locale: Locale) -> Vec<PropertySection> {
     let eq = crate::render_m4_spans::conic_display_eq(props);
     let mut rows = vec![
-        row_text("Kind", "Вид", conic_kind_text(props.kind, locale), locale),
-        row_expr("Canonical", "Каноническое", &eq, locale),
+        row_text(Label::KIND, conic_kind_text(props.kind, locale), locale),
+        row_expr(Label::CANONICAL, &eq, locale),
     ];
     if let Some((x, y)) = &props.center {
-        rows.push(row_spans("Center", "Центр", point_spans(x, y), locale));
+        rows.push(row_spans(Label::TITLE_CENTER, point_spans(x, y), locale));
     }
     if !props.foci.is_empty() {
         rows.push(row_spans(
-            "Foci",
-            "Фокусы",
+            Label::TITLE_FOCI,
             points_list_spans(&props.foci),
             locale,
         ));
     }
     if !props.vertices.is_empty() {
         rows.push(row_spans(
-            "Vertices",
-            "Вершины",
+            Label::TITLE_VERTICES,
             points_list_spans(&props.vertices),
             locale,
         ));
     }
     if let Some(ecc) = &props.eccentricity {
-        rows.push(row_expr("Eccentricity", "Эксцентриситет", ecc, locale));
+        rows.push(row_expr(Label::TITLE_ECCENTRICITY, ecc, locale));
     }
     if !props.asymptotes.is_empty() {
         rows.push(row_spans(
-            "Asymptotes",
-            "Асимптоты",
+            Label::TITLE_ASYMPTOTES,
             math_list_spans(&props.asymptotes),
             locale,
         ));
     }
     if !props.directrices.is_empty() {
         rows.push(row_spans(
-            "Directrices",
-            "Директрисы",
+            Label::TITLE_DIRECTRICES,
             math_list_spans(&props.directrices),
             locale,
         ));
     }
-    vec![section(
-        "conic",
-        "Conic section",
-        "Коническое сечение",
-        locale,
-        rows,
-    )]
+    vec![section("conic", Label::CONIC, locale, rows)]
 }
 
 fn function_sections(analysis: &FunctionAnalysis, locale: Locale) -> Vec<PropertySection> {
@@ -117,73 +101,52 @@ fn function_sections(analysis: &FunctionAnalysis, locale: Locale) -> Vec<Propert
     } else {
         math_list_spans(&analysis.x_intercepts)
     };
-    let (zeros_en, zeros_ru) = if analysis.x_intercepts.len() == 1 {
-        ("Zero", "Нуль")
+    let zeros = if analysis.x_intercepts.len() == 1 {
+        Label::TITLE_ZERO
     } else {
-        ("Zeros", "Нули")
+        Label::TITLE_ZEROS
     };
     let mut rows = vec![
-        row_text(
-            "Parity",
-            "Чётность",
-            parity_text(analysis.parity, locale),
-            locale,
-        ),
+        row_text(Label::PARITY, parity_text(analysis.parity, locale), locale),
         row_spans(
-            "Domain",
-            "Область определения",
+            Label::DOMAIN,
             render_domain_spans(&analysis.domain, locale),
             locale,
         ),
-        row_spans(zeros_en, zeros_ru, zeros_spans, locale),
+        row_spans(zeros, zeros_spans, locale),
     ];
     push_function_extras(analysis, locale, &mut rows);
-    vec![section(
-        "function",
-        "Function analysis",
-        "Анализ функции",
-        locale,
-        rows,
-    )]
+    vec![section("function", Label::ANALYSIS, locale, rows)]
 }
 
 fn push_function_extras(analysis: &FunctionAnalysis, locale: Locale, rows: &mut Vec<PropertyRow>) {
     if let Some(y_intercept) = &analysis.y_intercept {
-        rows.push(row_expr(
-            "y-intercept",
-            "Пересечение с осью Oy",
-            y_intercept,
-            locale,
-        ));
+        rows.push(row_expr(Label::INTERCEPT, y_intercept, locale));
     }
     for asym in &analysis.asymptotes {
         rows.push(row_spans(
-            "Asymptote",
-            "Асимптота",
+            Label::TITLE_ASYMPTOTE,
             asymptote_spans(asym, locale),
             locale,
         ));
     }
     if !analysis.critical_points.is_empty() {
         rows.push(row_spans(
-            "Critical",
-            "Критические",
+            Label::TITLE_CRITICAL,
             math_list_spans(&analysis.critical_points),
             locale,
         ));
     }
     for extremum in &analysis.extrema {
         rows.push(row_spans(
-            "Extremum",
-            "Экстремум",
+            Label::TITLE_EXTREMUM,
             extremum_spans(extremum, locale),
             locale,
         ));
     }
     if !analysis.inflection_points.is_empty() {
         rows.push(row_spans(
-            "Inflection",
-            "Перегиб",
+            Label::TITLE_INFLECTION,
             math_list_spans(&analysis.inflection_points),
             locale,
         ));
@@ -191,12 +154,7 @@ fn push_function_extras(analysis: &FunctionAnalysis, locale: Locale, rows: &mut 
 }
 
 fn eigen_sections(result: &EigenResult, locale: Locale) -> Vec<PropertySection> {
-    let mut rows = vec![row_expr(
-        "Characteristic",
-        "Характеристический",
-        &result.char_poly,
-        locale,
-    )];
+    let mut rows = vec![row_expr(Label::CHARACTERISTIC, &result.char_poly, locale)];
     for pair in &result.pairs {
         let eq = Expr::rel(
             RelOp::Eq,
@@ -215,63 +173,40 @@ fn eigen_sections(result: &EigenResult, locale: Locale) -> Vec<PropertySection> 
                 value_spans.push(TextSpan::math(column_vector_display(vec_coords)));
             }
         }
-        rows.push(row_spans(
-            "Eigenpair",
-            "Собственная пара",
-            value_spans,
-            locale,
-        ));
+        rows.push(row_spans(Label::EIGENPAIR, value_spans, locale));
     }
-    vec![section(
-        "eigen",
-        "Eigenpairs",
-        "Собственные пары",
-        locale,
-        rows,
-    )]
+    vec![section("eigen", Label::EIGENPAIRS, locale, rows)]
 }
 
 fn complex_sections(form: &ComplexForm, locale: Locale) -> Vec<PropertySection> {
     let rows = vec![
-        row_expr("Rectangular", "Алгебраическая", &form.rectangular, locale),
-        row_expr("Modulus", "Модуль", &form.modulus, locale),
-        row_expr("Argument", "Аргумент", &form.argument, locale),
-        row_expr("Polar", "Полярная", &form.polar, locale),
-        row_expr("Exponential", "Показательная", &form.exponential, locale),
+        row_expr(Label::RECTANGULAR, &form.rectangular, locale),
+        row_expr(Label::TITLE_MODULUS, &form.modulus, locale),
+        row_expr(Label::TITLE_ARGUMENT, &form.argument, locale),
+        row_expr(Label::TITLE_POLAR, &form.polar, locale),
+        row_expr(Label::TITLE_EXPONENTIAL, &form.exponential, locale),
     ];
-    vec![section(
-        "complex",
-        "Complex form",
-        "Комплексная форма",
-        locale,
-        rows,
-    )]
+    vec![section("complex", Label::COMPLEX, locale, rows)]
 }
 
 fn series_sections(value: &SeriesConvergence, locale: Locale) -> Vec<PropertySection> {
     let mut rows = vec![
-        row_text("Verdict", "Результат", verdict_text(value, locale), locale),
-        row_text(
-            "Test",
-            "Признак",
-            series_test_text(value.test, locale),
-            locale,
-        ),
+        row_text(Label::VERDICT, verdict_text(value, locale), locale),
+        row_text(Label::TEST, series_test_text(value.test, locale), locale),
     ];
     if let Some(radius) = &value.radius {
-        rows.push(row_expr("Radius", "Радиус", radius, locale));
+        rows.push(row_expr(Label::TITLE_RADIUS, radius, locale));
     }
     if let Some(interval) = &value.interval {
         let display = interval_set_to_display(std::slice::from_ref(interval));
         rows.push(row_spans(
-            "Interval",
-            "Интервал",
+            Label::INTERVAL,
             vec![TextSpan::math(display)],
             locale,
         ));
     }
     if let Some(sum) = &value.sum {
-        rows.push(row_expr("Sum", "Сумма", sum, locale));
+        rows.push(row_expr(Label::TITLE_SUM, sum, locale));
     }
-    vec![section("series", "Series", "Ряд", locale, rows)]
+    vec![section("series", Label::SERIES, locale, rows)]
 }

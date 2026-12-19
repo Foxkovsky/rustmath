@@ -13,6 +13,7 @@ mod render;
 mod render_answer_text;
 mod render_detail;
 mod render_focus;
+mod render_labels;
 mod render_m4;
 mod render_m4_spans;
 mod render_m4_text;

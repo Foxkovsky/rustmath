@@ -5,14 +5,14 @@ use math_core::{
     Expr, FuncKind, MathConst, Obligation, OdeStepKind, RelOp, Step, StepDetail, StepKind,
 };
 
-use crate::render_spans::localized;
+use crate::render_labels::Label;
 use crate::{Locale, StepCard, StepDetailCard, TextSpan};
 
 /// Keep the rule and its theory card while describing the particular phase of the proof.
 pub(crate) fn refine(cards: &mut [StepCard], steps: &[Step], locale: Locale) {
     for (card, step) in cards.iter_mut().zip(steps) {
-        if let Some((en, ru)) = phase_caption(card, step) {
-            card.text = localized(locale, en, ru);
+        if let Some(caption) = phase_caption(card, step) {
+            card.text = caption.get(locale).to_owned();
             card.title_spans = vec![TextSpan::text(&card.text)];
         }
         if let Obligation::OdeStep {
@@ -20,16 +20,16 @@ pub(crate) fn refine(cards: &mut [StepCard], steps: &[Step], locale: Locale) {
             ..
         } = &step.obligation
         {
-            let homogeneous = localized(locale, "Homogeneous solution: ", "Однородное решение: ");
-            let particular = localized(locale, ". Particular solution: ", ". Частное решение: ");
-            let sum = localized(locale, ". Add the two solutions", ". Сложим оба решения");
+            let homogeneous = Label::HOMOGENEOUS.get(locale);
+            let particular = Label::TITLE_PARTICULAR.get(locale);
+            let sum = Label::ADD_SOLUTIONS.get(locale);
             card.text = format!("{homogeneous}{y_h}{particular}{y_p}{sum}");
             card.title_spans = vec![
-                TextSpan::text(&homogeneous),
+                TextSpan::text(homogeneous),
                 TextSpan::math(expr_to_display(y_h)),
-                TextSpan::text(&particular),
+                TextSpan::text(particular),
                 TextSpan::math(expr_to_display(y_p)),
-                TextSpan::text(&sum),
+                TextSpan::text(sum),
             ];
         }
         if card.kind == StepKind::Conclusion {
@@ -62,110 +62,73 @@ fn focus_sum(card: &mut StepCard, previous: &Step, step: &Step, locale: Locale) 
         && previous.after == step.before
         && step.before == step.after
     {
-        card.text = localized(
-            locale,
-            "State the closed form of the sum",
-            "Запишем формулу суммы",
-        );
+        card.text = Label::CLOSED_FORM.get(locale).to_owned();
         card.title_spans = vec![TextSpan::text(&card.text)];
         let identity = Expr::rel(RelOp::Eq, previous.before.clone(), step.after.clone());
         card.summary_spans = vec![TextSpan::math(expr_to_display(&identity))];
     }
 }
 
-fn calculus_caption(step: &Step) -> Option<(&'static str, &'static str)> {
+fn calculus_caption(step: &Step) -> Option<Label> {
     if step.obligation == Obligation::DerivativeCheck {
         let at = |e: &Expr| matches!(e,Expr::FuncCall{name,..} if name.as_str()=="eval_at");
         if at(&step.after) {
-            return Some((
-                "Differentiate before evaluating at the point",
-                "Сначала найдём производную",
-            ));
+            return Some(Label::DIFFERENTIATE);
         }
         if at(&step.before) {
-            return Some((
-                "Substitute the given point into the derivative",
-                "Подставим заданную точку в производную",
-            ));
+            return Some(Label::EVALUATE_DERIVATIVE);
         }
         if step.before.free_symbols().is_empty() && !matches!(step.before, Expr::Deriv { .. }) {
-            return Some(("Evaluate the result exactly", "Вычислим точное значение"));
+            return Some(Label::EXACT_VALUE);
         }
     }
     match (step.rule.as_str(), &step.detail) {
         ("ode_char_equation", Some(StepDetail::Calculations(rows)))
             if rows.iter().any(|r| r.lhs == Some(Expr::sym("Re P"))) =>
         {
-            Some((
-                "The forcing exponent is a simple characteristic root. Multiply the resonant trial by x",
-                "Показатель экспоненты правой части — простой характеристический корень. Умножим резонансную часть пробного решения на x",
-            ))
+            Some(Label::RESONANCE)
         }
         ("ode_second_const_coeff", Some(StepDetail::Calculations(rows)))
             if rows.iter().any(|r| r.lhs == Some(Expr::sym("W"))) =>
         {
-            Some((
-                "Compute the Wronskian and integrate the derivatives of the two parameters",
-                "Вычислим вронскиан и проинтегрируем производные обоих параметров",
-            ))
+            Some(Label::WRONSKIAN)
         }
         _ => None,
     }
 }
-fn phase_caption(card: &StepCard, step: &Step) -> Option<(&'static str, &'static str)> {
+fn phase_caption(card: &StepCard, step: &Step) -> Option<Label> {
     if let Some(text) = calculus_caption(step) {
         return Some(text);
     }
     let unchanged = card.kind == StepKind::Conclusion && card.before_display == card.after_display;
     match (step.rule.as_str(), &step.detail) {
-        ("poly_higher_factor_roots", _) if step.obligation == Obligation::EqAddSub => Some((
-            "Factor the left side of the equation",
-            "Разложим левую часть уравнения на множители",
-        )),
+        ("poly_higher_factor_roots", _) if step.obligation == Obligation::EqAddSub => {
+            Some(Label::FACTOR)
+        }
         (
             "radical_eq_isolate_square" | "rational_eq_clear_denom",
             Some(StepDetail::SubProof(_)),
-        ) => Some((
-            "Solve the reduced equation to find candidate roots",
-            "Решим полученное уравнение и найдём возможные корни",
-        )),
+        ) => Some(Label::CANDIDATES),
         (
             "radical_eq_isolate_square" | "rational_eq_clear_denom",
             Some(StepDetail::RootChecks(_)),
-        ) => Some((
-            "Check the candidates in the original equation",
-            "Проверим найденные корни в исходном уравнении",
-        )),
-        ("matrix_eigen_eval", _) if repeated_eigenvalue(step) => Some((
-            "Find a basis of eigenvectors or complete a Jordan chain",
-            "Найдём базис собственных векторов или построим жорданову цепочку",
-        )),
-        ("sum_finite_eval", _) if !matches!(step.before, Expr::Sum { .. }) => Some((
-            "Evaluate the resulting expression",
-            "Вычислим значение полученного выражения",
-        )),
+        ) => Some(Label::CHECK_ROOTS),
+        ("matrix_eigen_eval", _) if repeated_eigenvalue(step) => Some(Label::EIGENBASIS),
+        ("sum_finite_eval", _) if !matches!(step.before, Expr::Sum { .. }) => Some(Label::EVALUATE),
         ("arith_simplify_radicals", _)
             if contains_root(&step.before) && common_basis(&step.after) =>
         {
-            Some((
-                "Express the quotient in powers of a common radical",
-                "Выразим частное через степени корня с общим показателем",
-            ))
+            Some(Label::COMMON_RADICAL)
         }
-        ("reduce_fraction", _) if unchanged && matches!(step.after, Expr::Rat(_)) => Some((
-            "The fraction is already in lowest terms",
-            "Дробь уже несократима",
-        )),
+        ("reduce_fraction", _) if unchanged && matches!(step.after, Expr::Rat(_)) => {
+            Some(Label::REDUCED)
+        }
         ("trig_evaluate_special", _) if unchanged && !step.after.free_symbols().is_empty() => {
-            Some((
-                "Keep the symbolic expression and identify its variables",
-                "Сохраним точное выражение и укажем его переменные",
-            ))
+            Some(Label::VARIABLES)
         }
-        ("matrix_arith_eval", _) if unchanged && matches!(step.before, Expr::Matrix(_)) => Some((
-            "Count the rows and columns of the given matrix",
-            "Определим размер заданной матрицы",
-        )),
+        ("matrix_arith_eval", _) if unchanged && matches!(step.before, Expr::Matrix(_)) => {
+            Some(Label::DIMENSIONS)
+        }
         _ => None,
     }
 }
@@ -265,20 +228,20 @@ fn focus_conclusion(card: &mut StepCard, step: &Step, locale: Locale) {
 }
 
 fn unchanged_summary(step: &Step, locale: Locale) -> Option<Vec<TextSpan>> {
-    let label = |en, ru| TextSpan::text(localized(locale, en, ru));
+    let label = |caption: Label| TextSpan::text(caption.get(locale));
     let number = |n: String| TextSpan::math(DisplayNode::atom(AtomKind::Number, n));
     let math = |e: &Expr| TextSpan::math(expr_to_display(e));
     match (&step.after, step.rule.as_str()) {
         (Expr::Matrix(rows), "matrix_arith_eval") => Some(vec![
-            label("Rows ", "Строки "),
+            label(Label::ROWS),
             number(rows.len().to_string()),
-            label(", columns ", ", столбцы "),
+            label(Label::COLUMNS),
             number(rows.first()?.len().to_string()),
         ]),
         (Expr::Rat(r), "reduce_fraction") => Some(vec![
-            label("Numerator ", "Числитель "),
+            label(Label::NUMERATOR),
             math(&Expr::Int(r.numer())),
-            label(", denominator ", ", знаменатель "),
+            label(Label::DENOMINATOR),
             math(&Expr::Int(r.denom())),
         ]),
         (expr, "trig_evaluate_special" | "kernel_eval_exact_arith") => {
@@ -286,7 +249,7 @@ fn unchanged_summary(step: &Step, locale: Locale) -> Option<Vec<TextSpan>> {
             if vars.is_empty() {
                 return None;
             }
-            let mut summary = vec![label("Free variables ", "Свободные переменные ")];
+            let mut summary = vec![label(Label::FREE_VARIABLES)];
             for (index, var) in vars.into_iter().enumerate() {
                 if index > 0 {
                     summary.push(TextSpan::text(", "));
@@ -298,9 +261,9 @@ fn unchanged_summary(step: &Step, locale: Locale) -> Option<Vec<TextSpan>> {
         (expr, "complex_arith_eval") => {
             let (real, imaginary) = rectangular_terms(expr)?;
             Some(vec![
-                label("Real term ", "Действительное слагаемое "),
+                label(Label::REAL_TERM),
                 math(real.unwrap_or(&Expr::int(0))),
-                label(", imaginary term ", ", мнимое слагаемое "),
+                label(Label::IMAGINARY_TERM),
                 math(imaginary),
             ])
         }

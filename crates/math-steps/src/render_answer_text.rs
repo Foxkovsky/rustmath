@@ -10,7 +10,7 @@ use math_core::{Answer, Confidence, DivergenceKind, Expr};
 
 use crate::card::Locale;
 use crate::catalog::Catalog;
-use crate::render_spans::localized;
+use crate::render_labels::Label;
 
 /// Renders one expression, formatting matrices as `[[a, b], [c, d]]`.
 pub(crate) fn answer_expr_text(expr: &Expr, mixed: bool) -> String {
@@ -69,20 +69,22 @@ pub(crate) fn render_answer_text(
         Answer::RootSet { roots, .. } => sort_roots_for_display(roots)
             .iter()
             .map(|root| {
-                let suffix = match (root.multiplicity > 1, locale) {
-                    (false, _) => String::new(),
-                    (true, Locale::En) => format!(" (multiplicity {})", root.multiplicity),
-                    (true, Locale::Ru) => format!(" (кратность {})", root.multiplicity),
+                let suffix = if root.multiplicity > 1 {
+                    format!(
+                        " ({} {})",
+                        Label::MULTIPLICITY.get(locale),
+                        root.multiplicity
+                    )
+                } else {
+                    String::new()
                 };
                 format!("{}{suffix}", answer_expr_text(&root.expr, mixed))
             })
             .collect::<Vec<_>>()
             .join(", "),
         Answer::NoSolution { base_set } => match base_set {
-            math_core::ast::BaseSet::Complex => {
-                localized(locale, "No complex solution", "Комплексных корней нет")
-            }
-            _ => localized(locale, "No real solution", "Действительных корней нет"),
+            math_core::ast::BaseSet::Complex => Label::NO_COMPLEX.get(locale).to_owned(),
+            _ => Label::NO_REAL.get(locale).to_owned(),
         },
         Answer::PeriodicSet { var, families, .. } => {
             crate::render_periodic::family_text(var, families, locale)
@@ -90,11 +92,7 @@ pub(crate) fn render_answer_text(
         Answer::PeriodicIntervalSet { var, intervals } => {
             crate::render_periodic::interval_text(var, intervals)
         }
-        Answer::Identity(_) => localized(
-            locale,
-            "True for every value in the domain",
-            "Верно при всех значениях из области определения",
-        ),
+        Answer::Identity(_) => Label::IDENTITY.get(locale).to_owned(),
         Answer::IntervalSet { var, intervals } => format!(
             "{} ∈ {}",
             var,
@@ -116,7 +114,7 @@ pub(crate) fn render_answer_text(
         Answer::Antiderivative { expr, constant, .. } => format!("{expr} + {constant}"),
         Answer::Diverges { kind } => render_divergence(*kind, locale),
         other => crate::render_m4::render_answer_m4(other, catalog, locale, confidence)
-            .unwrap_or_else(|| "Unsupported answer".to_owned()),
+            .unwrap_or_else(|| Label::UNSUPPORTED.get(locale).to_owned()),
     }
 }
 
@@ -124,8 +122,8 @@ pub(crate) fn render_divergence(kind: DivergenceKind, locale: Locale) -> String 
     match kind {
         DivergenceKind::PosInfinity => "+∞".to_owned(),
         DivergenceKind::NegInfinity => "-∞".to_owned(),
-        DivergenceKind::DoesNotExist => localized(locale, "Does not exist", "Не существует"),
-        _ => localized(locale, "Diverges", "Расходится"),
+        DivergenceKind::DoesNotExist => Label::DOES_NOT_EXIST.get(locale).to_owned(),
+        _ => Label::TITLE_DIVERGES.get(locale).to_owned(),
     }
 }
 
@@ -135,10 +133,9 @@ fn render_conditional(
     locale: Locale,
     mixed: bool,
 ) -> String {
-    let (when, otherwise, conj) = match locale {
-        Locale::En => ("if", "otherwise", " and "),
-        Locale::Ru => ("если", "иначе", " и "),
-    };
+    let when = Label::IF.get(locale).trim_end();
+    let otherwise = Label::OTHERWISE.get(locale);
+    let conj = Label::AND.get(locale);
     branches
         .iter()
         .map(|branch| {

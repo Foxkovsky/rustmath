@@ -12,9 +12,10 @@ use math_core::{
 
 use crate::card::{Locale, TextSpan};
 use crate::catalog::Catalog;
+use crate::render_labels::Label;
 use crate::render_m4_text::{
-    Label, asymptote_label, conic_kind_text, ode_form_text, parity_text, series_test_text,
-    verdict_text, zeros_text,
+    asymptote_label, conic_kind_text, ode_form_text, parity_text, series_test_text, verdict_text,
+    zeros_text,
 };
 
 /// Renders M4 answers as mixed localized prose and 2D TeX math spans.

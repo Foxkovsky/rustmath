@@ -4,9 +4,10 @@
 //! answers so M1-M3 rendering stays byte-identical. Numeric series
 //! limits are never worded as proved.
 
+use crate::render_labels::Label;
 use crate::render_m4_text::{
-    Label, asymptote_text, completeness_text, conic_kind_text, extremum_text, ode_form_text,
-    parity_text, series_test_text, verdict_text,
+    asymptote_text, completeness_text, conic_kind_text, extremum_text, ode_form_text, parity_text,
+    series_test_text, verdict_text,
 };
 use crate::{Locale, catalog::Catalog};
 use math_core::{

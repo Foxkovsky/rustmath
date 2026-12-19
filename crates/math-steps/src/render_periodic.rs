@@ -8,7 +8,7 @@ use math_core::display_ast::{
 use math_core::{Expr, PeriodicFamily, PeriodicInterval, RelOp, SymbolId};
 
 use crate::card::{Locale, TextSpan};
-use crate::render_spans::localized;
+use crate::render_labels::Label;
 
 fn point(base: &Expr, period: &Expr, param: &SymbolId) -> Expr {
     Expr::add(vec![
@@ -26,7 +26,7 @@ pub(crate) fn family_spans(
     let mut spans = Vec::new();
     for (index, family) in families.iter().enumerate() {
         if index > 0 {
-            let separator = localized(locale, " or ", " или ");
+            let separator = Label::OR.get(locale);
             spans.push(TextSpan::text(separator));
         }
         let value = point(&family.base, &family.period, &family.param);
@@ -47,7 +47,7 @@ pub(crate) fn family_spans(
 
 /// Renders a periodic solution set as plain text.
 pub(crate) fn family_text(var: &SymbolId, families: &[PeriodicFamily], locale: Locale) -> String {
-    let separator = localized(locale, " or ", " или ");
+    let separator = Label::OR.get(locale);
     let joined = families
         .iter()
         .map(|family| {
@@ -55,7 +55,7 @@ pub(crate) fn family_text(var: &SymbolId, families: &[PeriodicFamily], locale: L
             format!("{var} = {value}")
         })
         .collect::<Vec<_>>()
-        .join(&separator);
+        .join(separator);
     match families.first() {
         Some(family) => format!("{joined}, {} ∈ ℤ", family.param),
         None => joined,

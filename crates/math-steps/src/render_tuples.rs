@@ -7,7 +7,7 @@ use math_core::{Expr, RelOp, SymbolId};
 
 use crate::card::{Locale, TextSpan};
 use crate::render_answer_text::answer_expr_text;
-use crate::render_spans::localized;
+use crate::render_labels::Label;
 
 /// Renders linear-system assignments and free variables as plain text.
 pub(crate) fn render_system_text(
@@ -22,7 +22,7 @@ pub(crate) fn render_system_text(
     if free_vars.is_empty() {
         return assigned.join(", ");
     }
-    let label = localized(locale, "free", "свободные");
+    let label = Label::FREE.get(locale);
     let free = format!(
         "{label}: {}",
         free_vars

@@ -17,6 +17,7 @@ use crate::card::{Locale, TextSpan};
 use crate::catalog::Catalog;
 pub(crate) use crate::render_answer_text::render_answer_text;
 use crate::render_answer_text::render_divergence;
+use crate::render_labels::Label;
 
 /// Splits one template into prose and mathematics fragments, supporting `ARGn` and `[[proto]]`.
 ///
@@ -100,12 +101,12 @@ fn push_text(spans: &mut Vec<TextSpan>, text: &str) {
 /// Renders one branch condition as localized fragments.
 pub(crate) fn condition_spans(condition: &Condition, locale: Locale) -> Vec<TextSpan> {
     if condition.is_empty() {
-        return vec![TextSpan::text(localized(locale, "otherwise", "иначе"))];
+        return vec![TextSpan::text(Label::OTHERWISE.get(locale))];
     }
-    let mut spans = vec![TextSpan::text(localized(locale, "if ", "если "))];
+    let mut spans = vec![TextSpan::text(Label::IF.get(locale))];
     for (index, guard) in condition.guards().iter().enumerate() {
         if index > 0 {
-            spans.push(TextSpan::text(localized(locale, " and ", " и ")));
+            spans.push(TextSpan::text(Label::AND.get(locale)));
         }
         let rel = Expr::rel(guard.op(), guard.lhs().clone(), Expr::int(0));
         spans.push(TextSpan::math(expr_to_display(&rel)));
@@ -154,13 +155,7 @@ pub(crate) fn render_answer_spans(
         }
         Answer::Diverges { kind } => divergence_spans(*kind, locale),
         other => crate::render_m4_spans::render_answer_m4_spans(other, catalog, locale, confidence)
-            .unwrap_or_else(|| {
-                vec![TextSpan::text(localized(
-                    locale,
-                    "Verified answer",
-                    "Проверенный ответ",
-                ))]
-            }),
+            .unwrap_or_else(|| vec![TextSpan::text(Label::VERIFIED_ANSWER.get(locale))]),
     }
 }
 
@@ -202,7 +197,7 @@ fn system_spans(
         spans.push(TextSpan::math(expr_to_display(&eq)));
     }
     if !free_vars.is_empty() {
-        let label = localized(locale, "free", "свободные");
+        let label = Label::FREE.get(locale);
         let prefix = if spans.is_empty() {
             format!("{label}: ")
         } else {
@@ -224,11 +219,7 @@ fn system_spans(
         }
     }
     if spans.is_empty() {
-        spans.push(TextSpan::text(localized(
-            locale,
-            "Verified solution",
-            "Проверенное решение",
-        )));
+        spans.push(TextSpan::text(Label::VERIFIED_SOLUTION.get(locale)));
     }
     spans
 }
@@ -241,10 +232,11 @@ fn root_spans(roots: &[Root], locale: Locale, mixed: bool) -> Vec<TextSpan> {
         }
         spans.push(TextSpan::math(answer_expr_display(&root.expr, mixed)));
         if root.multiplicity > 1 {
-            let suffix = match locale {
-                Locale::En => format!(" (multiplicity {})", root.multiplicity),
-                Locale::Ru => format!(" (кратность {})", root.multiplicity),
-            };
+            let suffix = format!(
+                " ({} {})",
+                Label::MULTIPLICITY.get(locale),
+                root.multiplicity
+            );
             spans.push(TextSpan::text(suffix));
         }
     }
@@ -336,27 +328,23 @@ fn discriminant_summary(value: &Expr, complex: bool, locale: Locale) -> Option<V
     let spans = match sign {
         Ordering::Greater => vec![
             TextSpan::math(rel(RelOpDto::Gt)),
-            TextSpan::text(localized(locale, " (2 roots in ", " (2 корня в ")),
+            TextSpan::text(Label::TWO_ROOTS.get(locale)),
             sym("ℝ"),
             TextSpan::text(")"),
         ],
         Ordering::Equal => vec![
             TextSpan::math(d_eq),
-            TextSpan::text(localized(
-                locale,
-                " (1 repeated root)",
-                " (1 кратный корень)",
-            )),
+            TextSpan::text(Label::REPEATED_ROOT.get(locale)),
         ],
         Ordering::Less if complex => vec![
             TextSpan::math(rel(RelOpDto::Lt)),
-            TextSpan::text(localized(locale, " (2 roots in ", " (2 корня в ")),
+            TextSpan::text(Label::TWO_ROOTS.get(locale)),
             sym("ℂ"),
             TextSpan::text(")"),
         ],
         Ordering::Less => vec![
             TextSpan::math(rel(RelOpDto::Lt)),
-            TextSpan::text(localized(locale, " (no roots in ", " (нет корней в ")),
+            TextSpan::text(Label::NO_ROOTS.get(locale)),
             sym("ℝ"),
             TextSpan::text(")"),
         ],
@@ -481,17 +469,9 @@ fn answer_expr_display(expr: &Expr, mixed: bool) -> DisplayNode {
 /// Renders the localized verification status label.
 pub(crate) fn render_confidence(confidence: Confidence, locale: Locale) -> String {
     match confidence {
-        Confidence::Proved => localized(locale, "Symbolically proved", "Символически доказано"),
+        Confidence::Proved => Label::PROVED.get(locale).to_owned(),
         // Numeric confidence must never claim symbolic proof in either locale.
-        Confidence::Numeric => localized(locale, "Numerically checked", "Проверено численно"),
-        _ => localized(locale, "Unverified", "Не проверено"),
-    }
-}
-
-/// Picks one of two localized strings.
-pub(crate) fn localized(locale: Locale, en: &str, ru: &str) -> String {
-    match locale {
-        Locale::En => en.to_owned(),
-        Locale::Ru => ru.to_owned(),
+        Confidence::Numeric => Label::TITLE_NUMERIC.get(locale).to_owned(),
+        _ => Label::UNVERIFIED.get(locale).to_owned(),
     }
 }
