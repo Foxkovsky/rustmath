@@ -198,6 +198,20 @@ fn ffi_json_bridge_accepts_m4_fields() {
 }
 
 #[test]
+fn real_domain_feedback_identifies_the_argument_constraint() {
+    for (input, en, ru) in [
+        ("{ln({-5})}", "positive", "положительн"),
+        ("{root2({-9})}", "nonnegative", "неотрицательн"),
+    ] {
+        for (locale, hint) in [(LocaleDto::En, en), (LocaleDto::Ru, ru)] {
+            let error = ffi_solve(&req(input, locale)).error.unwrap();
+            assert_eq!(error.detail, "expression_undefined_over_reals");
+            assert!(error.message.contains(hint), "{}", error.message);
+        }
+    }
+}
+
+#[test]
 fn ffi_method_mismatch_and_conflicts_map_to_errors() {
     let mut r = req("{x^2+1=0}", LocaleDto::En);
     r.method = Some("matrix_det".to_owned());

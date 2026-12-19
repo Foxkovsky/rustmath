@@ -1,11 +1,30 @@
 //! FFI error response construction and localized fixed messages.
 
-use math_core::ParseError;
+use math_core::{Expr, FuncKind, ParseError};
 
 use crate::dto::{
     ErrorCodeDto, LocaleDto, SolveErrorDto, SolveRequest, SolveResponse, VerifySummaryDto,
 };
 use crate::dto_detail::ActionHintDto;
+
+pub(super) fn real_domain_hint(expr: &Expr, locale: LocaleDto) -> Option<&'static str> {
+    let Expr::Func(kind, _) = expr else {
+        return None;
+    };
+    match (kind, locale) {
+        (FuncKind::Ln, LocaleDto::En) => Some("For a real logarithm, enter a positive argument"),
+        (FuncKind::Ln, LocaleDto::Ru) => {
+            Some("В действительных числах аргумент логарифма должен быть положительным")
+        }
+        (FuncKind::Sqrt, LocaleDto::En) => {
+            Some("A real square root requires a nonnegative radicand")
+        }
+        (FuncKind::Sqrt, LocaleDto::Ru) => {
+            Some("В действительных числах под квадратным корнем должно быть неотрицательное число")
+        }
+        _ => None,
+    }
+}
 
 pub(super) fn error_response(
     request: &SolveRequest,

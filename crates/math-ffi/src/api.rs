@@ -141,7 +141,15 @@ fn solve_failure(
     } else {
         Vec::new()
     };
-    error_from(request, unsupported_error(error, request.locale), actions)
+    let mut feedback = unsupported_error(error, request.locale);
+    if matches!(
+        error,
+        Unsupported::OutOfScope("expression_undefined_over_reals")
+    ) && let Some(message) = crate::api_errors::real_domain_hint(expr, request.locale)
+    {
+        feedback.message = message.to_owned();
+    }
+    error_from(request, feedback, actions)
 }
 
 fn error_from(
