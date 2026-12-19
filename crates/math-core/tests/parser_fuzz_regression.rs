@@ -64,6 +64,46 @@ fn run_display(data: &[u8]) -> Option<String> {
 
 struct Rng(u64);
 
+fn printable(rng: &mut Rng, depth: usize) -> Expr {
+    if depth == 0 {
+        return match rng.below(5) {
+            0 => Expr::sym("x"),
+            1 => Expr::sym("y"),
+            2 => Expr::sym("a_1"),
+            _ => Expr::int((rng.below(201) as i64) - 100),
+        };
+    }
+    let left = printable(rng, depth - 1);
+    match rng.below(6) {
+        0 => Expr::pow(left, Expr::int(2 + rng.below(3) as i64)),
+        1 => Expr::mul(vec![left, printable(rng, depth - 1)]),
+        2 => Expr::mul(vec![Expr::int(-1), left]),
+        3 => Expr::mul(vec![
+            left,
+            Expr::pow(Expr::int(2 + rng.below(11) as i64), Expr::int(-1)),
+        ]),
+        _ => Expr::add(vec![left, printable(rng, depth - 1)]),
+    }
+}
+
+#[test]
+fn canonical_printable_roundtrip() {
+    let count =
+        std::env::var("RUSTMATH_PRINT_TREES").map_or(2_000, |value| value.parse::<u64>().unwrap());
+    assert!(count > 0);
+    for seed in 0..count {
+        let mut rng = Rng(seed);
+        let depth = 2 + rng.below(3);
+        let input = printable(&mut rng, depth);
+        let tree = canon::canon(&input).unwrap();
+        let pretty = format!("{{{tree}}}");
+        let node = parse_protocol(&pretty).unwrap_or_else(|e| panic!("seed={seed} {pretty}: {e}"));
+        let actual = canon::canon(&to_expr(&node).unwrap()).unwrap();
+        assert_eq!(tree, actual, "seed={seed} {pretty}");
+    }
+    println!("{count} printable trees passed");
+}
+
 impl Rng {
     fn next(&mut self) -> u64 {
         self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
