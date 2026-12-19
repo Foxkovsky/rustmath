@@ -228,7 +228,8 @@ internal object ProtocolHeadSerializer {
             val argParts = splitTopLevelCommas(argSlice).map { part ->
                 "{${ProtocolSerializer.serializeRow(RowNode(part), boundVars, odeFuncs)}}"
             }
-            val call = "${head.name}(${argParts.joinToString(",")})"
+            val prefix = if (head.name == "eval_at") "function({eval_at}," else "${head.name}("
+            val call = "$prefix${argParts.joinToString(",")})"
             return applyHeadSupIfPresent(call, supRow, boundVars, odeFuncs)
         }
         val call = if (head.name in AstCallBuilders.FUNCTION_SYMBOLS) {

@@ -23,6 +23,7 @@ import org.rustmath.editor.model.InputValidation
 import org.rustmath.model.ActionHintDto
 import org.rustmath.model.ErrorCodeDto
 import org.rustmath.model.LocaleDto
+import org.rustmath.editor.io.LatexBoundaries
 import org.rustmath.model.ParseResponse
 import org.rustmath.model.SolveErrorDto
 import org.rustmath.model.SolveRequest
@@ -127,6 +128,15 @@ class RustMathController(
     }
 
     fun dispatch(command: EditorCommand) {
+        if (command is EditorCommand.PasteText && LatexBoundaries.ambiguous(command.text)) {
+            enterErrorStatus = if (locale == LocaleDto.RU) {
+                "iz₁ — одно имя или произведение? Для мнимой единицы напишите \\i z_1."
+            } else {
+                "Is iz₁ one name or a product? Use \\i z_1 for the imaginary unit."
+            }
+            enterShakeTick++
+            return
+        }
         val previousRoot = editorState.root
         editorState = MathEditorEngine.reduce(editorState, command)
         if (editorState.root == previousRoot) return

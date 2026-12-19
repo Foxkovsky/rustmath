@@ -41,10 +41,11 @@ internal object AstCallBuilders {
         "grad", "taylor", "maclaurin", "laplace", "ilaplace",
         "lu", "qr", "gram_schmidt", "nullspace", "colspace",
         "dot", "cross",
-        "floor", "ceil",
+        "floor", "ceil", "eval_at",
     )
 
     val MULTI_ARG_FUNCS = setOf(
+        "eval_at",
         "gcd", "lcm", "mod", "polydiv", "grad", "taylor", "maclaurin", "laplace", "ilaplace",
         "dot", "cross",
     )

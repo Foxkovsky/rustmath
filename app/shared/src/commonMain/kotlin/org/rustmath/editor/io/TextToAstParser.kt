@@ -29,7 +29,8 @@ object TextToAstParser {
             trimmed.endsWith('}') &&
             matchingClose(trimmed, 0, '{', '}') == trimmed.lastIndex
         val unwrapped = stripOuterBraces(trimmed)
-        val normalized = if (isProtocol) unwrapped else SmartPasteNormalizer.normalizePlaintext(unwrapped)
+        val normalized = if (isProtocol) unwrapped.replace("function({eval_at},", "eval_at(")
+            else SmartPasteNormalizer.normalizePlaintext(unwrapped)
         val row = Parser(normalized, preserveInlineDivision = isProtocol).parseRow(stopChars = emptySet())
         val result = if (isProtocol) row else SmartPasteNormalizer.expandInequalityChain(row)
         return if (SmartPasteNormalizer.withinBudget(result)) result else RowNode()

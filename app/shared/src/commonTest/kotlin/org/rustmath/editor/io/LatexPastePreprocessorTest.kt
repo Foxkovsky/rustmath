@@ -8,6 +8,39 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class LatexPastePreprocessorTest {
+    @Test
+    fun pointDerivativesAndDelimiters() {
+        for (text in listOf(
+            """\left.\frac{d}{dx}(\sqrt{x^2+3}+\frac{2x}{x+1})\right|_{x=1}""",
+            """\frac{d}{dx}(\frac{x^2-2}{x^2+2})\Big|_{x=2}""",
+        )) {
+            val row = TextToAstParser.parse(text)
+            assertTrue(row.children.any { it is MathNode.DerivHead }, row.toString())
+            val wire = ProtocolSerializer.serialize(row)
+            assertTrue(wire.startsWith("{function({eval_at},{derivation_diff({x},"), wire)
+            assertEquals(wire, toProto(wire))
+        }
+        for (bad in listOf(
+            """\frac{d}{dx}(x^2)\Big|_{t=1}""", """\frac{d}{dx}(f(x))\Big|_{x=1}""",
+            """\lvert x""", """\left.\frac{d}{dx}(x^2)""", "|x+1",
+        )) assertTrue(TextToAstParser.parse(bad).isEmpty, bad)
+        assertEquals("{abs({x-1})}", toProto("""\left\lvert x-1\right\rvert"""))
+        val abs = toProto("""\int_{-1}^{2} \lvert x - 1 \rvert \, dx""")
+        assertTrue(abs.contains("abs({x-1})"), abs)
+    }
+
+    @Test
+    fun explicitImaginaryAndSeparatePrime() {
+        val trig = toProto("""\sec^2 y \, y'""")
+        assertTrue(trig.contains("sec({y})") && trig.contains("derivation_prime({y})"), trig)
+        val spaced = toProto("""\begin{cases} \i z_1+z_2=\i \\ z_1-z_2=1 \end{cases}""")
+        assertTrue(spaced.contains("""\i*z_1"""), spaced)
+        assertEquals(spaced, toProto("""\begin{cases} iz_1+z_2=\i \\ z_1-z_2=1 \end{cases}"""))
+        assertFalse(toProto("iz_1").contains("""\i*"""))
+        assertEquals("""{\i*z_1}""", toProto("""\i z_1"""))
+        assertTrue(LatexBoundaries.ambiguous("""\begin{cases} iz_1+z_2=i \\ z_1-z_2=1 \end{cases}"""))
+    }
+
     private fun toProto(latex: String): String = ProtocolSerializer.serialize(TextToAstParser.parse(latex))
 
     @Test

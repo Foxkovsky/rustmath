@@ -3,11 +3,42 @@ package org.rustmath.audit
 import org.rustmath.bridge.NativeSolverClient
 import org.rustmath.model.LocaleDto
 import org.rustmath.model.SolveRequest
+import org.rustmath.editor.io.ProtocolSerializer
+import org.rustmath.editor.io.TextToAstParser
 import kotlin.test.Test
 import kotlin.test.assertTrue
 
 /** Exercise the same localized step rows and formulas as the desktop walkthrough. */
 class TextbookStepsLintTest {
+    @Test
+    fun pastedOdeAndDeclaredComplexSystem() {
+        fun wire(s: String) = ProtocolSerializer.serialize(TextToAstParser.parse(s))
+        val ode = wire("""2 \e^x \tan y + (1+\e^x)\sec^2 y \, y'=0""")
+        val system = wire("""\begin{cases} iz_1 + z_2 = \i \\ (i+1)z_1 + (1-i)z_2 = 1+i \end{cases}""")
+        for (request in listOf(
+            SolveRequest(ode),
+            SolveRequest(system, systemVars = listOf("z_1", "z_2"), allowComplex = true),
+        )) {
+            val response = NativeSolverClient.solve(request)
+            assertTrue(response.verify.passed, "${request.protocolInput}: ${response.error}")
+            assertTrue(response.problem.isNotEmpty() && response.answer.isNotEmpty())
+            checkSteps(request)
+        }
+    }
+
+    @Test
+    fun pastedPointValuesAndAbsoluteArea() {
+        for ((text, expected) in listOf(
+            """\left.\frac{d}{dx}(\sqrt{x^2+3}+\frac{2x}{x+1})\right|_{x=1}""" to "1",
+            """\frac{d}{dx}(\frac{x^2-2}{x^2+2})\Big|_{x=2}""" to "4/9",
+            """\int_{-1}^{2} \lvert x - 1 \rvert \, dx""" to "5/2",
+        )) {
+            val request = SolveRequest(ProtocolSerializer.serialize(TextToAstParser.parse(text)))
+            val response = NativeSolverClient.solve(request)
+            assertTrue(response.answer == expected && response.problem.isNotEmpty(), "$text $response")
+            checkSteps(request)
+        }
+    }
     private val forbidden = setOf(
         "LINT_SHALLOW_BLACKBOX",
         "LINT_SIGN_ARTIFACT",

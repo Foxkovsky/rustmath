@@ -9,6 +9,7 @@ internal object LatexPastePreprocessor {
         var s = stripMathDelimiters(raw.trim())
         if (s.isEmpty()) return s
         s = stripLayoutMacros(s)
+        s = LatexBoundaries.normalize(s)
         // Calculus body scans must stop at a relation even when written as a macro.
         s = RELATION_REGEX.replace(s) { COMMAND_REPLACEMENTS.getValue(it.groupValues[1]) }
         s = normalizeEnvironments(s)
