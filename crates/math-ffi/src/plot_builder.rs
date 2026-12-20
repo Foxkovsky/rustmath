@@ -50,7 +50,7 @@ pub(crate) fn build_plot(
         }
         Answer::Conic(conic) => crate::plot_conic::build_conic_plot(conic, locale),
         Answer::Complex(form) => {
-            crate::plot_argand::build_complex_form_plot(&solution.problem, form, locale)
+            crate::plot_argand::build_complex_form_plot(solution, report, form, locale)
         }
         Answer::Eigen(eigen) => {
             crate::plot_linalg::build_eigen_plot(solution, report, eigen, locale)
@@ -64,11 +64,14 @@ pub(crate) fn build_plot(
                 build_definite_area_plot(solution, report, locale)
             }
             MethodId::VectorOps => crate::plot_linalg::build_vector_plot(solution, report, locale),
+            MethodId::CombinatoricsEval => {
+                crate::plot_discrete::build_combinatorics_plot(solution, report, locale)
+            }
             MethodId::ComplexArith | MethodId::ComplexPolar | MethodId::ComplexPolyRoots => {
-                crate::plot_argand::build_complex_solution_plot(solution, locale)
+                crate::plot_argand::build_complex_solution_plot(solution, report, locale)
             }
             _ if solution.domain.base_set == BaseSet::Complex => {
-                crate::plot_argand::build_complex_solution_plot(solution, locale)
+                crate::plot_argand::build_complex_solution_plot(solution, report, locale)
             }
             _ => crate::plot_algebra::build_algebra_plot(solution, report, locale),
         },

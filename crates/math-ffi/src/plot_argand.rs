@@ -1,48 +1,72 @@
-//! Argand complex-plane 2D plot builder.
+//! Argand complex-plane 2D plot builder with root polygons, operand rotations, and step links.
 
-use math_core::ast::{Answer, ComplexForm, Expr, FuncKind, MathConst, Root, Solution};
+use math_core::ast::{Answer, ComplexForm, Expr, FuncKind, MathConst, Report, Root, Solution};
 
 use crate::dto::LocaleDto;
 use crate::dto_plot::{
     PLOT_MICRO_SCALE, PlotCircleDto, PlotDataDto, PlotKindDto, PlotMarkerDto, PlotMarkerKindDto,
-    PlotPointDto, PlotStrokeDto, PlotVectorDto,
+    PlotPointDto, PlotSegmentDto, PlotStrokeDto, PlotVectorDto,
 };
-use crate::plot_builder::{to_micros, viewport_from_points};
+use crate::plot_builder::{proved_last_step, to_micros, viewport_from_points};
 
 /// Projects a verified complex polar form onto the Argand plane.
 #[must_use]
 pub(crate) fn build_complex_form_plot(
-    _problem: &Expr,
+    solution: &Solution,
+    report: &Report,
     form: &ComplexForm,
     locale: LocaleDto,
 ) -> Option<PlotDataDto> {
-    build_single_vector(&form.rectangular, form.rectangular.to_string(), locale)
+    let step_idx = proved_last_step(solution, report);
+    build_single_vector(
+        &solution.problem,
+        &form.rectangular,
+        form.rectangular.to_string(),
+        step_idx,
+        locale,
+    )
 }
 
 /// Projects complex arithmetic or complex polynomial root sets onto the Argand plane.
 #[must_use]
 pub(crate) fn build_complex_solution_plot(
     solution: &Solution,
+    report: &Report,
     locale: LocaleDto,
 ) -> Option<PlotDataDto> {
+    let step_idx = proved_last_step(solution, report);
     match &solution.answer {
-        Answer::Expr(expr) => build_single_vector(expr, format!("z = {expr}"), locale),
-        Answer::RootSet { roots, .. } => build_roots_plot(roots, locale),
+        Answer::Expr(expr) => build_single_vector(
+            &solution.problem,
+            expr,
+            format!("z = {expr}"),
+            step_idx,
+            locale,
+        ),
+        Answer::RootSet { roots, .. } => build_roots_plot(roots, step_idx, locale),
         _ => None,
     }
 }
 
-fn build_single_vector(expr: &Expr, label: String, locale: LocaleDto) -> Option<PlotDataDto> {
+fn build_single_vector(
+    problem: &Expr,
+    expr: &Expr,
+    label: String,
+    step_index: Option<u32>,
+    locale: LocaleDto,
+) -> Option<PlotDataDto> {
     let (re, im) = eval_complex(expr)?;
+    let (xm, ym) = (to_micros(re)?, to_micros(im)?);
     #[allow(clippy::cast_possible_truncation)]
     let angle = (im.atan2(re).to_degrees() * 1000.0).round() as i64;
-    let vector = PlotVectorDto {
-        x_micros: to_micros(re)?,
-        y_micros: to_micros(im)?,
-        label,
+    let mut vectors = extract_operand_vectors(problem, (xm, ym));
+    vectors.push(PlotVectorDto {
+        x_micros: xm,
+        y_micros: ym,
+        label: label.clone(),
         primary: true,
         angle_mdeg: Some(angle),
-    };
+    });
     let mut circles = Vec::new();
     if let Some(rm) = to_micros(re.hypot(im))
         && rm > 0
@@ -54,20 +78,69 @@ fn build_single_vector(expr: &Expr, label: String, locale: LocaleDto) -> Option<
             style: PlotStrokeDto::Guide,
         });
     }
-    Some(finish_argand(vec![vector], Vec::new(), circles, locale))
+    let markers = vec![PlotMarkerDto {
+        x_micros: xm,
+        y_micros: ym,
+        label,
+        kind: PlotMarkerKindDto::ComplexRoot,
+        step_index,
+        open: false,
+    }];
+    Some(finish_argand(vectors, Vec::new(), markers, circles, locale))
 }
 
-fn build_roots_plot(roots: &[Root], locale: LocaleDto) -> Option<PlotDataDto> {
+fn extract_operand_vectors(problem: &Expr, result: (i64, i64)) -> Vec<PlotVectorDto> {
+    let raw_ops = match problem {
+        Expr::Add(items) | Expr::Mul(items) if items.len() == 2 => (&items[0], &items[1]),
+        _ => return Vec::new(),
+    };
+    let (Some((r1, i1)), Some((r2, i2))) = (eval_complex(raw_ops.0), eval_complex(raw_ops.1))
+    else {
+        return Vec::new();
+    };
+    // Skip single rectangular complex literals `a + b*i` and scalar multiples `b * i`.
+    let is_rect_pair = (i1.abs() < 1e-9 && r2.abs() < 1e-9) || (r1.abs() < 1e-9 && i2.abs() < 1e-9);
+    if is_rect_pair {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    for (idx, (re, im)) in [(r1, i1), (r2, i2)].into_iter().enumerate() {
+        if let (Some(xm), Some(ym)) = (to_micros(re), to_micros(im))
+            && (xm != 0 || ym != 0)
+            && (xm, ym) != result
+        {
+            #[allow(clippy::cast_possible_truncation)]
+            let angle = (im.atan2(re).to_degrees() * 1000.0).round() as i64;
+            out.push(PlotVectorDto {
+                x_micros: xm,
+                y_micros: ym,
+                label: format!("w{}", idx + 1),
+                primary: false,
+                angle_mdeg: Some(angle),
+            });
+        }
+    }
+    out
+}
+
+fn build_roots_plot(
+    roots: &[Root],
+    step_index: Option<u32>,
+    locale: LocaleDto,
+) -> Option<PlotDataDto> {
     let mut vectors = Vec::new();
     let mut markers = Vec::new();
     let mut radii = Vec::new();
+    let mut angular_pts: Vec<(f64, PlotPointDto)> = Vec::new();
     for (idx, root) in roots.iter().enumerate() {
         if let Some((re, im)) = eval_complex(&root.expr)
             && let (Some(xm), Some(ym)) = (to_micros(re), to_micros(im))
         {
             radii.push(re.hypot(im));
+            let rad = im.atan2(re);
+            angular_pts.push((rad, PlotPointDto::new(xm, ym)));
             #[allow(clippy::cast_possible_truncation)]
-            let angle = (im.atan2(re).to_degrees() * 1000.0).round() as i64;
+            let angle = (rad.to_degrees() * 1000.0).round() as i64;
             vectors.push(PlotVectorDto {
                 x_micros: xm,
                 y_micros: ym,
@@ -80,7 +153,7 @@ fn build_roots_plot(roots: &[Root], locale: LocaleDto) -> Option<PlotDataDto> {
                 y_micros: ym,
                 label: format!("z{} = {}", idx + 1, root.expr),
                 kind: PlotMarkerKindDto::ComplexRoot,
-                step_index: None,
+                step_index,
                 open: false,
             });
         }
@@ -89,6 +162,7 @@ fn build_roots_plot(roots: &[Root], locale: LocaleDto) -> Option<PlotDataDto> {
         return None;
     }
     let mut circles = Vec::new();
+    let mut segments = Vec::new();
     if let Some(&first_r) = radii.first()
         && first_r > 1e-6
         && radii.iter().all(|r| (r - first_r).abs() < 1e-4)
@@ -100,12 +174,21 @@ fn build_roots_plot(roots: &[Root], locale: LocaleDto) -> Option<PlotDataDto> {
             radius_micros: rm,
             style: PlotStrokeDto::Guide,
         });
+        if angular_pts.len() >= 3 {
+            angular_pts.sort_by(|a, b| a.0.total_cmp(&b.0));
+            segments.push(PlotSegmentDto {
+                points: angular_pts.into_iter().map(|(_, p)| p).collect(),
+                closed: true,
+                style: PlotStrokeDto::Directrix,
+            });
+        }
     }
-    Some(finish_argand(vectors, markers, circles, locale))
+    Some(finish_argand(vectors, segments, markers, circles, locale))
 }
 
 fn finish_argand(
     vectors: Vec<PlotVectorDto>,
+    segments: Vec<PlotSegmentDto>,
     markers: Vec<PlotMarkerDto>,
     circles: Vec<PlotCircleDto>,
     locale: LocaleDto,
@@ -143,7 +226,7 @@ fn finish_argand(
         y_min_micros: cy - span,
         y_max_micros: cy + span,
         equal_aspect: true,
-        segments: Vec::new(),
+        segments,
         shaded: Vec::new(),
         markers,
         vectors,
