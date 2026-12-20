@@ -28,6 +28,21 @@ pub(super) fn check_surd_linear(
     check_scaled_rational(ctx, op, left, right, var, claimed)
 }
 
+/// Evaluates the exact sign of `left - right` at `point` for constant-surd inequalities.
+pub(crate) fn sign_at(
+    left: &Expr,
+    right: &Expr,
+    var: &SymbolId,
+    point: &QuadSurd,
+) -> Option<Ordering> {
+    let diff = Expr::add(vec![
+        left.clone(),
+        Expr::mul(vec![Expr::int(-1), right.clone()]),
+    ]);
+    let substituted = domain_check::substitute_expr(&diff, var, &point.to_expr());
+    const_sign(&substituted)
+}
+
 fn check_affine(
     op: RelOp,
     left: &Expr,

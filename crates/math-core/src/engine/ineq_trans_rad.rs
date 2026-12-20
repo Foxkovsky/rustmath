@@ -111,7 +111,9 @@ pub(super) fn solve_rational_sqrt(
             guards.push(c);
         }
     }
-    finish(current, var, intervals, guards)
+    let chart_points = super::m2_sign_chart::points_of(critical);
+    let result = finish(current, var, intervals, guards.clone())?;
+    super::m2_sign_chart::attach(result, problem, var, op, chart_points, &guards)
 }
 
 fn build_intervals(

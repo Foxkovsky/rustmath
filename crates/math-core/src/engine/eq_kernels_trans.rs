@@ -131,6 +131,11 @@ pub(super) fn final_from(
             super::eq_kernels::with_root_checks(base, problem, var, guards, &kept, &discarded)
         }
     };
+    if result.step.detail.is_none()
+        && let Some(items) = super::abs_eq::split_items(problem, var)
+    {
+        result.step.detail = Some(super::abs_eq::split_detail(items));
+    }
     if let Some(prefix) = intermediate_step(current, problem, var)? {
         let terminal = core::mem::replace(&mut result.step, prefix);
         result.extra_steps.push((None, terminal));

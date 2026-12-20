@@ -299,13 +299,27 @@ fn normalize_exp_ratios(expr: &Expr, depth: usize) -> Expr {
         Expr::Pow(base, exp) => {
             if let Some(r) = exact_eval::constant_rational(base)
                 && r.is_positive()
-                && !r.is_integer()
             {
-                let e = normalize_exp_ratios(exp, next);
-                return Expr::mul(vec![
-                    Expr::pow(Expr::Int(r.numer()), e.clone()),
-                    Expr::pow(Expr::Int(r.denom()), Expr::mul(vec![Expr::int(-1), e])),
-                ]);
+                let (e_rest, shift) = split_int_shift(exp);
+                let shift_factor = if shift != 0
+                    && let Ok(sh32) = i32::try_from(shift)
+                    && sh32.unsigned_abs() <= 16
+                    && let Ok(pow) = r.checked_pow(sh32)
+                {
+                    Some(if pow.is_integer() {
+                        Expr::Int(pow.numer())
+                    } else {
+                        Expr::Rat(pow)
+                    })
+                } else {
+                    None
+                };
+                let e = normalize_exp_ratios(&e_rest, next);
+                let core = prime_pow_expr(&r, &e);
+                return match shift_factor {
+                    Some(sf) => Expr::mul(vec![sf, core]),
+                    None => core,
+                };
             }
             Expr::pow(
                 normalize_exp_ratios(base, next),
@@ -329,6 +343,60 @@ fn normalize_exp_ratios(expr: &Expr, depth: usize) -> Expr {
             args.iter().map(|i| normalize_exp_ratios(i, next)).collect(),
         ),
         _ => expr.clone(),
+    }
+}
+
+fn split_int_shift(expr: &Expr) -> (Expr, i64) {
+    let Expr::Add(items) = expr else {
+        return (expr.clone(), 0);
+    };
+    let mut shift: i64 = 0;
+    let mut rest = Vec::new();
+    for item in items {
+        if let Some(r) = exact_eval::constant_rational(item)
+            && r.is_integer()
+            && let Some(v) = r.numer().to_i64()
+        {
+            shift = shift.saturating_add(v);
+        } else {
+            rest.push(item.clone());
+        }
+    }
+    if rest.is_empty() || shift == 0 {
+        return (expr.clone(), 0);
+    }
+    let e = if rest.len() == 1 {
+        rest.remove(0)
+    } else {
+        Expr::add(rest)
+    };
+    (e, shift)
+}
+
+fn prime_pow_expr(r: &Rat, exp: &Expr) -> Expr {
+    let (Some(n), Some(d)) = (r.numer().to_i64(), r.denom().to_i64()) else {
+        return Expr::pow(Expr::Rat(r.clone()), exp.clone());
+    };
+    if n <= 0 || d <= 0 || n > 1_000_000 || d > 1_000_000 {
+        return Expr::pow(Expr::Rat(r.clone()), exp.clone());
+    }
+    let mut factors = Vec::new();
+    for (p, mult) in super::exp_common_verify::factor_int(n) {
+        let base_pow = Expr::pow(Expr::int(p), exp.clone());
+        factors.push(if mult == 1 {
+            base_pow
+        } else {
+            Expr::pow(base_pow, Expr::int(mult))
+        });
+    }
+    for (p, mult) in super::exp_common_verify::factor_int(d) {
+        let base_pow = Expr::pow(Expr::int(p), exp.clone());
+        factors.push(Expr::pow(base_pow, Expr::int(-mult)));
+    }
+    match factors.len() {
+        0 => Expr::int(1),
+        1 => factors.remove(0),
+        _ => Expr::mul(factors),
     }
 }
 

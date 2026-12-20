@@ -139,7 +139,7 @@ pub(super) fn solve_general_single_abs(
             discarded.push(cand);
         }
     }
-    if kept.is_empty() {
+    if kept.is_empty() && discarded.is_empty() {
         return Ok(Some(TransSolution::NoSolution));
     }
     Ok(Some(TransSolution::Roots { kept, discarded }))

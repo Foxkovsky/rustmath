@@ -47,7 +47,8 @@ fn solve_exp_ratio(
     let Some(dom_base) = dominant_exp_base(&nt, &dt, positive) else {
         return Ok(None);
     };
-    if dom_base.is_one() {
+    let has_exp = nt.iter().chain(dt.iter()).any(|(_, b)| !b.is_one());
+    if !has_exp {
         return Ok(None);
     }
     let Some(lead_n) = sum_coeff_for_base(&nt, &dom_base) else {
@@ -62,20 +63,23 @@ fn solve_exp_ratio(
     let Ok(val_rat) = lead_n.checked_div(&lead_d) else {
         return Ok(None);
     };
-    let div_n = divide_exp_sum(&nt, &dom_base, &data.var)?;
-    let div_d = divide_exp_sum(&dt, &dom_base, &data.var)?;
-    let rewritten = canon(&ratio(div_n, div_d))?;
-    let step1 = transform_step(
-        limit_expr(rewritten, data),
-        "limit_divide_power",
-        Some(form_detail(
-            IndeterminateForm::InfinityOverInfinity,
-            current,
-            &data.var,
-        )),
-    );
+    let mut steps = Vec::new();
+    if !dom_base.is_one() {
+        let div_n = divide_exp_sum(&nt, &dom_base, &data.var)?;
+        let div_d = divide_exp_sum(&dt, &dom_base, &data.var)?;
+        let rewritten = canon(&ratio(div_n, div_d))?;
+        steps.push(transform_step(
+            limit_expr(rewritten, data),
+            "limit_divide_power",
+            Some(form_detail(
+                IndeterminateForm::InfinityOverInfinity,
+                current,
+                &data.var,
+            )),
+        ));
+    }
     Ok(Some(finish_outcome(
-        vec![step1],
+        steps,
         LimitValue::Finite(limits_helpers::rat_expr(&val_rat)),
         current,
         data,
@@ -204,15 +208,30 @@ fn extract_exp_term(expr: &Expr, var: &SymbolId) -> Option<(Rat, Rat)> {
     flatten_mul(expr, &mut factors);
     let (mut coeff, mut base) = (Rat::one(), None);
     for f in factors {
-        if let Some(r) = as_rat(f) {
+        if let Some(r) = as_rat(&canon(f).ok()?) {
             coeff = coeff.checked_mul(&r).ok()?;
         } else if let Expr::Pow(b, e) = f
-            && matches!(e.as_ref(), Expr::Symbol(s) if s == var)
-            && let Some(b_rat) = as_rat(b)
+            && let Some(b_rat) = as_rat(&canon(b).ok()?)
             && b_rat.is_positive()
+            && !b_rat.is_one()
+            && let Ok(Some(ep)) = crate::poly::unipoly::UniPoly::from_expr(e, var)
+            && ep.degree() == Some(1)
             && base.is_none()
         {
-            base = Some(b_rat);
+            let a = ep
+                .coeff(1)
+                .is_integer()
+                .then(|| ep.coeff(1).numer().to_i64())??;
+            let d = ep
+                .coeff(0)
+                .is_integer()
+                .then(|| ep.coeff(0).numer().to_i64())??;
+            let (a32, d32) = (i32::try_from(a).ok()?, i32::try_from(d).ok()?);
+            if a32.unsigned_abs() > 8 || d32.unsigned_abs() > 16 {
+                return None;
+            }
+            coeff = coeff.checked_mul(&b_rat.checked_pow(d32).ok()?).ok()?;
+            base = Some(b_rat.checked_pow(a32).ok()?);
         } else {
             return None;
         }

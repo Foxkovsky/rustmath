@@ -224,15 +224,32 @@ fn exp_base_dom(base: &Expr, exp: &Expr, var: &SymbolId, positive: bool) -> Opti
     if !b.is_positive() {
         return None;
     }
-    let slope = linear_slope_no_shift(exp, var)?;
-    if !slope.is_integer() {
+    let ep = crate::poly::unipoly::UniPoly::from_expr(exp, var).ok()??;
+    if ep.degree() != Some(1) {
         return None;
     }
-    let k = i32::try_from(slope.numer().to_i64()?).ok()?;
+    let a = ep
+        .coeff(1)
+        .is_integer()
+        .then(|| ep.coeff(1).numer().to_i64())??;
+    let d = ep
+        .coeff(0)
+        .is_integer()
+        .then(|| ep.coeff(0).numer().to_i64())??;
+    let (k, d32) = (i32::try_from(a).ok()?, i32::try_from(d).ok()?);
+    if k.unsigned_abs() > 8 || d32.unsigned_abs() > 16 {
+        return None;
+    }
     let signed_k = if positive { k } else { k.checked_neg()? };
     let exp_base = b.checked_pow(signed_k).ok()?;
+    let scale = b.checked_pow(d32).ok()?;
+    let coeff = if scale.is_integer() {
+        Expr::Int(scale.numer())
+    } else {
+        Expr::Rat(scale)
+    };
     Some(DomTerm {
-        coeff: Expr::int(1),
+        coeff,
         sign: 1,
         exp_base,
         poly: Rat::zero(),
@@ -371,26 +388,6 @@ fn exact_sub_matching_addends(a: &Expr, b: &Expr) -> Expr {
         0 => Expr::int(0),
         1 => rem_left.remove(0),
         _ => Expr::add(rem_left),
-    }
-}
-
-fn linear_slope_no_shift(expr: &Expr, var: &SymbolId) -> Option<Rat> {
-    match expr {
-        Expr::Symbol(s) if s == var => Some(Rat::one()),
-        Expr::Mul(items) => {
-            let (mut coeff, mut seen) = (Rat::one(), false);
-            for item in items {
-                if matches!(item, Expr::Symbol(s) if s == var) && !seen {
-                    seen = true;
-                } else {
-                    coeff = coeff
-                        .checked_mul(&exact_eval::constant_rational(item)?)
-                        .ok()?;
-                }
-            }
-            (seen && !coeff.is_zero()).then_some(coeff)
-        }
-        _ => None,
     }
 }
 

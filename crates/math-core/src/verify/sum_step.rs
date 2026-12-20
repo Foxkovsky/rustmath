@@ -90,8 +90,8 @@ fn symbolic(before: &Expr, after: &Expr) -> Check {
         sum_base(after, &index, &lower, 0),
         sum_delta(before, &index, 0),
         sum_delta(after, &index, 0),
-    ) && same(&base_l, &base_r)
-        && same(&delta_l, &delta_r)
+    ) && super::series_induct::same_inductive(&base_l, &base_r, &index)
+        && super::series_induct::same_inductive(&delta_l, &delta_r, &index)
     {
         return Ok(Confidence::Proved);
     }

@@ -17,7 +17,6 @@ use super::m4_series_conic_steps::{conclusion, sum_step};
 use super::series_conv::{self, geometric_parts, int_value, rat_value};
 
 pub(crate) use super::series_geo::telescope_head;
-use super::series_power::telescope_parts;
 
 fn out_of_scope(reason: &'static str) -> Unsupported {
     Unsupported::OutOfScope(reason)
@@ -214,7 +213,7 @@ fn symbolic_finite(
     if let Some(after) = poly_closed(body, var, upper, lower) {
         return closed(after.clone(), SeriesCheckKind::Telescoping, Some(after));
     }
-    if let Some(after) = tele_closed(body, var, upper, lower) {
+    if let Some(after) = super::series_sym_closed::symbolic_closed(body, var, upper, lower) {
         return closed(after.clone(), SeriesCheckKind::Telescoping, Some(after));
     }
     Err(out_of_scope("sum_no_closed_form"))
@@ -332,24 +331,6 @@ pub(crate) fn poly_closed(
         return Some(Expr::int(0));
     }
     canon(&Expr::add(terms)).ok()
-}
-fn tele_closed(body: &Expr, var: &SymbolId, upper: &SymbolId, lower: i64) -> Option<Expr> {
-    let parts = telescope_parts(body, var)?;
-    let (scale, head) = telescope_head(&parts, lower)?;
-    let gap = parts.shift_b.checked_sub(parts.shift_a)?;
-    let point = Expr::Symbol(upper.clone());
-    let mut tail = vec![rat_expr(&head)];
-    for offset in 1..=gap {
-        let shifted = Expr::add(vec![
-            point.clone(),
-            Expr::int(parts.shift_a.checked_add(offset)?),
-        ]);
-        tail.push(Expr::mul(vec![
-            Expr::int(-1),
-            Expr::pow(shifted, Expr::int(-1)),
-        ]));
-    }
-    canon(&Expr::mul(vec![rat_expr(&scale), Expr::add(tail)])).ok()
 }
 
 /// Simplifies `a_{n+1} / a_n` into a rational expression when factors are powers,

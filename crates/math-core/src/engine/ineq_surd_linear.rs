@@ -69,8 +69,23 @@ fn solve_surd_linear(
     } else {
         flip_op(op)
     };
-    let intervals = half_line_intervals(eff_op, x0)?;
-    finish(current, var, intervals, Vec::new())
+    let intervals = half_line_intervals(eff_op, x0.clone())?;
+    let mut result = finish(current, var, intervals, Vec::new())?;
+    if let Some(s0) = QuadSurd::try_from_expr(&x0)? {
+        let sign_fn = |pt: &QuadSurd| -> Option<Option<Ordering>> {
+            let cmp = pt.checked_sub(&s0).ok()?.sign_real().ok()?;
+            Some(Some(if sign_a == Ordering::Greater {
+                cmp
+            } else {
+                cmp.reverse()
+            }))
+        };
+        if let Some(out) = &mut result {
+            out.step.detail =
+                super::ineq_chart::display(core::slice::from_ref(&s0), sign_fn, var, op);
+        }
+    }
+    Ok(result)
 }
 
 fn solve_surd_scaled_rational(
@@ -119,7 +134,24 @@ fn solve_surd_scaled_rational(
     let intervals = intervals_from_checks(&critical, check, check)?;
     let mut guards = Vec::new();
     push_denom_guards(&form, var, &mut guards);
-    finish(current, var, intervals, guards)
+    let mut result = finish(current, var, intervals, guards)?;
+    let sign_fn = |pt: &QuadSurd| -> Option<Option<Ordering>> {
+        let d = form.denom.eval_surd(pt).ok()?;
+        if d.is_zero() {
+            return Some(None);
+        }
+        let n = form.numer.eval_surd(pt).ok()?;
+        let s = n.checked_div(&d).ok()?.sign_real().ok()?;
+        Some(Some(if sign_c == Ordering::Greater {
+            s
+        } else {
+            s.reverse()
+        }))
+    };
+    if let Some(out) = &mut result {
+        out.step.detail = super::ineq_chart::display(&critical, sign_fn, var, op);
+    }
+    Ok(result)
 }
 
 /// Extracts `(A, B)` such that `expr = A*var + B` with `A, B` free of `var`.
@@ -233,6 +265,9 @@ fn simplify_surd_quotient(num: &Expr, den: &Expr) -> Result<Expr, Unsupported> {
                 num.clone(),
                 conj.to_expr(),
             ]))?;
+            if let Some(clean) = simplify_rad_sum(&rationalized)? {
+                return canon(&clean);
+            }
             return canon(&rationalized);
         }
     }
@@ -323,6 +358,33 @@ fn rad_terms(expr: &Expr) -> Result<Option<Vec<(Rat, Rat)>>, Unsupported> {
         }
     }
     Ok(Some(out))
+}
+
+fn simplify_rad_sum(expr: &Expr) -> Result<Option<Expr>, Unsupported> {
+    let Some(terms) = rad_terms(expr)? else {
+        return Ok(None);
+    };
+    let mut parts = Vec::new();
+    for (rad, coeff) in terms {
+        if coeff.is_zero() {
+            continue;
+        }
+        if rad.is_one() {
+            parts.push(rat_expr(&coeff));
+        } else if coeff.is_one() {
+            parts.push(Expr::func(FuncKind::Sqrt, vec![rat_expr(&rad)]));
+        } else {
+            parts.push(Expr::mul(vec![
+                rat_expr(&coeff),
+                Expr::func(FuncKind::Sqrt, vec![rat_expr(&rad)]),
+            ]));
+        }
+    }
+    Ok(Some(match parts.len() {
+        0 => Expr::int(0),
+        1 => parts.remove(0),
+        _ => Expr::add(parts),
+    }))
 }
 
 fn single_rad_term(expr: &Expr) -> Result<Option<(Rat, Rat)>, Unsupported> {

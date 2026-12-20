@@ -389,6 +389,7 @@ pub(crate) fn transcendental_sign(
         .or_else(|| shape_sign(right, left, var, point).map(Ordering::reverse))
         .or_else(|| super::ineq_shapes_rad::sign_at(left, right, var, point))
         .or_else(|| super::ineq_shapes_exp::sign_at(left, right, var, point))
+        .or_else(|| super::ineq_surd_verify::sign_at(left, right, var, point))
 }
 
 fn shape_sign(left: &Expr, right: &Expr, var: &SymbolId, point: &QuadSurd) -> Option<Ordering> {

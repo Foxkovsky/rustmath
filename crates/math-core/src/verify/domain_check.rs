@@ -163,8 +163,14 @@ fn const_is_nonzero_in(expr: &Expr, base_set: BaseSet) -> bool {
     }
     exact_eval::constant_expr_value(expr).is_some_and(|value| !value.is_zero())
         || exact_eval::is_provably_positive_const(expr)
+        || is_nonneg_int_factorial(expr)
         || super::domain_filter_log_ext::is_interval_nonzero(expr)
         || super::matrix_verify_vector_compound::nonzero_norm_product(expr)
+}
+
+fn is_nonneg_int_factorial(expr: &Expr) -> bool {
+    matches!(expr, Expr::Func(FuncKind::Factorial, args) if args.len() == 1
+        && exact_eval::constant_rational(&args[0]).is_some_and(|r| r.is_integer() && !r.is_negative()))
 }
 
 fn const_is_positive(expr: &Expr) -> bool {

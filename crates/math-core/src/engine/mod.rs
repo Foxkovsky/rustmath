@@ -223,6 +223,7 @@ mod series_growth;
 mod series_log_fold;
 mod series_power;
 mod series_scaled;
+mod series_sym_closed;
 mod series_telescope;
 mod series_telescope_closed;
 mod steps_m1_arith;

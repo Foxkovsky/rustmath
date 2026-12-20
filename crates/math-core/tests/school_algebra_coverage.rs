@@ -1,6 +1,7 @@
 //! Verified regression tests for school-algebra textbook coverage families:
 //! negative integer powers, general single-`Abs` equations, refuted negative-RHS
-//! radical equations, affine radical inequalities, and rational-times-sqrt inequalities.
+//! radical equations, affine radical & rational-sqrt inequalities, exp/log inequalities,
+//! common-base exp equations, constant-surd inequalities, symbolic sums, and sequence limits.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -81,6 +82,10 @@ fn affine_radical_and_rational_times_sqrt_inequalities_solve_and_verify() {
         assert!(
             matches!(sol.answer, Answer::IntervalSet { ref intervals, .. } if !intervals.is_empty())
         );
+        assert!(
+            sol.steps.len() >= 2 || sol.steps.iter().any(|s| s.detail.is_some()),
+            "missing walkthrough detail for {proto}"
+        );
     }
 }
 
@@ -105,6 +110,10 @@ fn exp_log_rational_product_quad_and_sum_inequalities_solve_and_verify() {
         assert_eq!(sol.method, MethodId::InequalityTranscendental);
         assert!(
             matches!(sol.answer, Answer::IntervalSet { ref intervals, .. } if !intervals.is_empty())
+        );
+        assert!(
+            sol.steps.len() >= 2 || sol.steps.iter().any(|s| s.detail.is_some()),
+            "missing walkthrough detail for {proto}"
         );
     }
 }
@@ -144,5 +153,60 @@ fn constant_surd_linear_and_scaled_rational_inequalities_solve_and_verify() {
         assert!(
             matches!(sol.answer, Answer::IntervalSet { ref intervals, .. } if !intervals.is_empty())
         );
+        assert!(
+            sol.steps.len() >= 2 || sol.steps.iter().any(|s| s.detail.is_some()),
+            "missing walkthrough detail for {proto}"
+        );
+    }
+}
+
+#[test]
+fn abs_no_solution_and_rational_sqrt_emit_verified_walkthrough_details() {
+    for proto in [
+        "{=({2*x^2+frac({x^2},{2*abs({x})})},{0})}",
+        "{=({x^2-3*x+frac({3.5-x},{abs({x-3.5})})},{0})}",
+        "{=({x^2+17},{9*x+4*abs({x-3})})}",
+        "{>=({(x-3)*root2({x-5})},{0})}",
+        "{<=({frac({3*x-1},{root2({1-x})})},{0})}",
+    ] {
+        let sol = solve_verified(proto, Some("x"));
+        assert!(
+            sol.steps.len() >= 2 || sol.steps.iter().any(|s| s.detail.is_some()),
+            "missing walkthrough detail for {proto}"
+        );
+    }
+}
+
+#[test]
+fn symbolic_telescoping_factorial_and_poly_geo_sums_solve_and_verify() {
+    for proto in [
+        "{sigma_def({n},{1},{m},{frac({1},{(5*n-3)*(5*n+2)})})}",
+        "{sigma_def({n},{1},{k},{frac({1},{(6*n-1)*(6*n+5)})})}",
+        "{sigma_def({k},{1},{n},{frac({1},{k*(k+1)*(k+2)})})}",
+        "{sigma_def({n},{1},{k},{frac({1},{(3*n-1)*(3*n+2)*(3*n+5)})})}",
+        "{sigma_def({n},{1},{k},{n*factorial({n})})}",
+        "{sigma_def({k},{1},{n},{frac({k},{factorial({k+1})})})}",
+        "{sigma_def({k},{1},{n},{frac({-k^2-k+1},{k*(k+1)})})}",
+        "{sigma_def({n},{1},{k},{frac({2*n+1},{n^2*(n+1)^2})})}",
+        "{sigma_def({n},{1},{m},{2*(n+3^(n-1))-3})}",
+        "{sigma_def({n},{1},{k},{15-4*n-frac({1},{5^n})})}",
+        "{sigma_def({k},{1},{n},{frac({5*(10^k-1)},{9})})}",
+    ] {
+        let sol = solve_verified(proto, None);
+        assert!(matches!(sol.answer, Answer::Expr(_)));
+    }
+}
+
+#[test]
+fn exponential_sequence_limits_at_infinity_solve_and_verify() {
+    for proto in [
+        "{lim({n},{inf},{4*(frac({6},{7}))^n-63})}",
+        "{lim({n},{inf},{frac({1+2^(-n)},{1+3^(-n)})})}",
+        "{lim({n},{inf},{frac({1+2^(-n)+3*5^(-n)},{7+3^(-n)+7^(-n)})})}",
+        "{lim({n},{inf},{frac({2^n+3^n},{3^(n+1)})})}",
+        "{lim({n},{inf},{frac({2^n+3^n+4^n},{4^(n+1)+3})})}",
+    ] {
+        let sol = solve_verified(proto, None);
+        assert!(matches!(sol.answer, Answer::Expr(_)));
     }
 }

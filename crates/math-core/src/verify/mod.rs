@@ -126,6 +126,7 @@ mod series_comparison;
 mod series_conv_tests;
 mod series_convergence;
 mod series_growth;
+mod series_induct;
 mod series_scaled;
 mod series_sums;
 mod series_telescope_sums;

@@ -432,7 +432,10 @@ fn split_branch(inner: &Expr, target: &Expr, var: &SymbolId, sign: RelOp) -> Opt
     let opts = crate::ast::Opts::new().with_target_var(var.clone());
     let solved = super::solve(&problem, &opts).ok()?;
     if solved.confidence != Confidence::Proved
-        || !matches!(&solved.answer, Answer::RootSet { .. })
+        || !matches!(
+            &solved.answer,
+            Answer::RootSet { .. } | Answer::NoSolution { .. }
+        )
         || solved.steps.is_empty()
     {
         return None;

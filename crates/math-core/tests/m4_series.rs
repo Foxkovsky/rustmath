@@ -163,12 +163,12 @@ finite_cases! {
     sum_faulhaber_linear_300: sym("k"), 1, int(300), int(45150);
     sum_faulhaber_square_500: Expr::pow(sym("k"), int(2)), 1, int(500), int(41_791_750);
     sum_faulhaber_cube_2001: Expr::pow(sym("k"), int(3)), 1, int(2001), int(4_012_013_006_001);
+    sum_geo_sym_pow2: Expr::pow(int(2), sym("k")), 1, sym("n"), Expr::add(vec![Expr::pow(int(2), Expr::add(vec![sym("n"), int(1)])), int(-2)]);
 }
 
 reject_cases! {
     budget_big_poly: Expr::pow(sym("k"), int(5)), 1, int(500), "sum_direct_budget";
     budget_big_harmonic: inv(sym("k")), 1, int(300), "sum_direct_budget";
-    no_closed_geo_sym: Expr::pow(int(2), sym("k")), 1, sym("n"), "sum_no_closed_form";
     no_closed_harm_sym: inv(sym("k")), 1, sym("n"), "sum_no_closed_form";
     empty_bounds: sym("k"), 5, int(3), "sum_empty_bounds";
 }

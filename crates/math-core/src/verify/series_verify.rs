@@ -195,12 +195,12 @@ fn telescoping(ctx: &super::obligations::VerificationContext<'_>, step: &Step) -
         closed.clone(),
         Expr::mul(vec![Expr::int(-1), closed_previous]),
     ]);
-    if !same(&difference, &body_at_index) {
+    if !super::series_induct::same_inductive(&difference, &body_at_index, &index) {
         return Err(VerifyFailure::SeriesMismatch);
     }
     let base_closed = substitute_expr(&closed, &index, &parts.lower);
     let base_body = substitute_expr(&parts.body, &parts.var, &parts.lower);
-    if same(&base_closed, &base_body) {
+    if super::series_induct::same_inductive(&base_closed, &base_body, &index) {
         Ok(Confidence::Proved)
     } else {
         Err(VerifyFailure::SeriesMismatch)
