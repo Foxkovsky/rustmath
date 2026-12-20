@@ -84,6 +84,7 @@ import CauchySchwarzChebyshevCert
 import ChebyshevPolyCert
 import RisingFactSumCert
 import PellEquationCert
+import ComplexPolarExpCert
 
 open RustMath.Cert
 
@@ -1208,3 +1209,17 @@ theorem accept_pell_diophantine_units_and_monotonicity :
   have h3 := pellPow_norm_one (D := 3) (p := ⟨2, 1⟩) (by decide) 5
   have hm := pellPow_pos_and_strict_mono (D := 3) (p := ⟨2, 1⟩) (by decide) (by decide) (by decide) 4
   exact ⟨h2.1, h2.2, h3, hm.2.2.1, hm.2.2.2⟩
+
+-- v5.3 Multiple-Angle Trig & Hyperbolic Lorentz Boost Preservation (`ComplexPolarExpCert`)
+theorem accept_trig_triple_and_hyperbolic_lorentz :
+    (trigPow 0 1 7).1 * (trigPow 0 1 7).1 + (trigPow 0 1 7).2 * (trigPow 0 1 7).2 = 1 ∧
+    trigPow 3 4 (2 + 3) = trigMul (trigPow 3 4 2) (trigPow 3 4 3) ∧
+    (∀ c s : Int, c * c + s * s = 1 →
+      (trigPow c s 3).1 = 4 * (c * c * c) - 3 * c ∧
+      (trigPow c s 3).2 = 3 * s - 4 * (s * s * s)) ∧
+    (∀ ch sh : Int, ch * ch - sh * sh = 1 →
+      (hypPow ch sh 6).1 * (hypPow ch sh 6).1 - (hypPow ch sh 6).2 * (hypPow ch sh 6).2 = 1 ∧
+      (hypPow ch sh 2).1 = 2 * (ch * ch) - 1) := by
+  exact ⟨trigPow_unit_circle (by decide) 7, trigPow_add 3 4 2 3,
+    fun _ _ h => trigPow_triple_unit h,
+    fun _ _ h => ⟨hypPow_hyperbola h 6, (hypPow_double h).1⟩⟩
