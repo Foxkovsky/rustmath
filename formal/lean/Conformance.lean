@@ -57,6 +57,7 @@ import VectorCauchyCert
 import BinomialPascalCert
 import ModularCongruenceCert
 import PolyVietaCert
+import InequalityMeansCert
 
 open RustMath.Cert
 
@@ -869,3 +870,12 @@ theorem accept_vieta_discriminant_and_no_real_root :
   refine ⟨by decide, by decide, ?_, ?_⟩
   · intro x; exact quad_neg_disc_no_root 1 2 5 x (by unfold quadDisc; decide)
   · intro x hx; exact quad_zero_disc_unique 1 (-6) 9 x (by unfold quadDisc; decide) hx
+
+-- v5.3 Classical Inequalities: AM-GM, QM-AM, Rearrangement & Bernoulli (`InequalityMeansCert`)
+theorem accept_am_gm_rearrangement_and_bernoulli :
+    (4 : Int) * 3 * 7 ≤ (3 + 7) * (3 + 7) ∧
+    ((3 : Int) + 7) * (3 + 7) ≤ 2 * (3 * 3 + 7 * 7) ∧
+    absLe (RatQ.add RatQ.one (RatQ.mul (RatQ.ofInt 5) (r (-1) 2)))
+      (qPow (RatQ.add RatQ.one (r (-1) 2)) 5) := by
+  refine ⟨am_gm_two 3 7, qm_am_two 3 7, ?_⟩
+  exact bernoulli_rat (r (-1) 2) (by unfold absLe RatQ.zero RatQ.one r; decide) 5
