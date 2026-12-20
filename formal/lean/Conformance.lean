@@ -67,6 +67,7 @@ import EigenTraceDetCert
 import ComplexDeMoivreCert
 import RecurrenceFibCert
 import LeibnizProductRuleCert
+import PolyRemainderFactorCert
 
 open RustMath.Cert
 
@@ -984,3 +985,14 @@ theorem accept_leibniz_product_rule_and_exp_jet :
     leibnizMul constOneJet (expJet 7) 6 = expJet 7 6 := by
   exact ⟨leibnizMul_exp 2 3 5, diff_leibnizMul (expJet 2) (expJet 3) 4,
     leibnizMul_constOne_left (expJet 7) 6⟩
+
+-- v5.3 Arbitrary-Degree Polynomial Remainder, Factor & Integer-Root Divisibility (`PolyRemainderFactorCert`)
+-- P(x) = x^3 - 6x^2 + 11x - 6 = [-6, 11, -6, 1] has root r = 2 => quotient (x^2 - 4x + 3) = [3, -4, 1], rem = 0
+theorem accept_poly_remainder_factor_and_integer_root :
+    synthDiv [-6, 11, -6, 1] 2 = ([3, -4, 1], 0) ∧
+    (∀ x : Int, evalZ [-6, 11, -6, 1] x = (x - 2) * evalZ [3, -4, 1] x) ∧
+    (∃ k : Int, (-6 : Int) = 2 * k) := by
+  refine ⟨by decide, ?_, integer_root_divides_const (-6) [11, -6, 1] 2 (by decide)⟩
+  intro x
+  have h := poly_factor_divides [-6, 11, -6, 1] 2 (by decide) x
+  simpa using h

@@ -89,7 +89,7 @@ forbidding dependencies on `math-core`, `math-steps`, `math-ffi`, or `math-oracl
 | Layer | Modules | Executable scope | Assumptions / boundary |
 |---|---|---|---|
 | Micro-TCB certificate checker (`crates/math-cert`) | 39 modules (`lib.rs`, `rat.rs`, `rat_interval.rs`, `schema*.rs`, `json_guard.rs`, `guards.rs`, `*_q.rs`, `routes_ext*.rs`, `check.rs`, `lean_export*.rs`, `#[cfg(kani)] kani_proofs.rs`) | 9,013 LOC total; zero solver imports; certified exact rational interval arithmetic & monotone root-isolation boxes (`ClosedRatInterval`), Kani bounded harnesses, and deterministic Lean 4 proof-certificate exporter (`export_certificate_lean` covering all 44 routes / 46 obligation families) | Trusts Rust stdlib, `malachite` exact integer arithmetic, and `serde`/`serde_json` schema decoding after duplicate-key scanning |
-| Formal model (`formal/lean`) | 66 files (44 route model files covering all 46 `Obligation` families + 21 cross-cutting algebraic/analytic/linear-algebra/number-theory/complex/recurrence/Leibniz soundness modules + shared `Conformance.lean`) | Core Lean 4 proofs for all 46 `Obligation` route models plus domain/constraint lattice monotonicity, exact rational interval arithmetic, radical/log/abs/exp laws, monotone root isolation, 2x2 determinant/orthogonal/Cramer/independence/spectral laws, Gaussian De Moivre/norm laws, Fibonacci/progression recurrences, general Leibniz product rule, Vieta/means/binomial/CRT/conic/Taylor-remainder laws; zero `sorry`, zero external packages | Proves all 44 Micro-TCB mathematical route models covering 46/46 obligation families and cross-cutting textbook invariants over `Q`, `Q(i)`, and `N`/`Z` using only `[propext, Classical.choice, Quot.sound]` |
+| Formal model (`formal/lean`) | 67 files (44 route model files covering all 46 `Obligation` families + 22 cross-cutting algebraic/analytic/linear-algebra/number-theory/complex/recurrence/Leibniz/factor soundness modules + shared `Conformance.lean`) | Core Lean 4 proofs for all 46 `Obligation` route models plus domain/constraint lattice monotonicity, exact rational interval arithmetic, radical/log/abs/exp laws, monotone root isolation, 2x2 determinant/orthogonal/Cramer/independence/spectral laws, Gaussian De Moivre/norm laws, Fibonacci/progression recurrences, general Leibniz product rule, arbitrary-degree polynomial remainder/factor/integer-root laws, Vieta/means/binomial/CRT/conic/Taylor-remainder laws; zero `sorry`, zero external packages | Proves all 44 Micro-TCB mathematical route models covering 46/46 obligation families and cross-cutting textbook invariants over `Q`, `Q(i)`, and `N`/`Z` using only `[propext, Classical.choice, Quot.sound]` |
 | Legacy trace verifier (`crates/math-core/src/verify`) | 46 `Obligation` variants across 8 families | Checks solver step chains and detail payloads | Separate from v1 certificates; legacy `Report::passed()` is not a v1 certificate |
 
 **Route coverage (reported separately per `ROADMAP.md`):**
@@ -105,14 +105,14 @@ forbidding dependencies on `math-core`, `math-steps`, `math-ffi`, or `math-oracl
 
 Every `Obligation` variant in `crates/math-core/src/ast/obligation.rs` maps to a
 standalone Micro-TCB v1 route over its exact polynomial/rational/integer subclass,
-an independent Lean 4 model soundness theorem in `formal/lean/` (`66` files, zero
+an independent Lean 4 model soundness theorem in `formal/lean/` (`67` files, zero
 `sorry`, standard axioms `[propext, Classical.choice, Quot.sound]`), and bounded
 conformance/mutation tests. Direct Rust-to-theorem implementation proofs remain
 `0 / 46` (scheduled for the `v5.4.0` pilot).
 
 | Obligation family | `Obligation` variants | Rust Micro-TCB route (`crates/math-cert`) | Lean 4 model (`formal/lean/`) | Completeness boundary | Lean exporter |
 |---|---|---|---|---|---|
-| Identities & equations | `ExprIdentity` | `PolyIdentityQ`, `RationalCancelQ`, `PolyDivQ` | `PolyIdentity`, `RationalCancelCert`, `PolyDivCert` | `Complete` over `Q[x]`/`Q(x)` | Yes |
+| Identities & equations | `ExprIdentity` | `PolyIdentityQ`, `RationalCancelQ`, `PolyDivQ` | `PolyIdentity`, `RationalCancelCert`, `PolyDivCert`, `PolyRemainderFactorCert` | `Complete` over `Q[x]`/`Q(x)` | Yes |
 | Identities & equations | `EqAddSub`, `EqScale` | `EqStepQ` (`step_alg_q`) | `EqEquivCert` (`checkEqStep_equiv`) | `Complete` bidirectional step | Yes |
 | Identities & equations | `RootIsolation` | `PolyRootSetQ`, `ClosedRatInterval::check_root_isolation_list` | `PolyRootCert`, `SturmRootCert` | `Complete` (split `Q`) / monotone boxes | Yes |
 | Identities & equations | `NoSolutionProof`, `IdentityProof` | `PolyOutcomeQ` (`step_alg_q`) | `PolyOutcomeCert`, `PolyVietaCert` | `Complete` over `Q[x]` | Yes |
@@ -146,7 +146,7 @@ conformance/mutation tests. Direct Rust-to-theorem implementation proofs remain
 
 ## Direct Rust-to-Theorem Verification Boundary (`v5.4.0` Pilot Specification)
 
-To close the gap between the Lean 4 mathematical models (`66` files, `0 sorry`) and the
+To close the gap between the Lean 4 mathematical models (`67` files, `0 sorry`) and the
 compiled Rust Micro-TCB executable, the critical arithmetic and checking slice is frozen as
 follows (direct implementation proof status remains `0 / 46` until mechanized by Verus/Aeneas):
 
