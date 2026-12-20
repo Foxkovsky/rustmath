@@ -45,7 +45,11 @@ fn ffi_limit_proved_and_numeric_transparency() {
     assert_eq!(proved.answer, "1");
     assert_eq!(proved.verify.overall_confidence, "proved");
 
-    let numeric_en = ffi_solve(&req("{lim({inf},{(1+frac({1},{x}))^x})}", LocaleDto::En));
+    let euler = ffi_solve(&req("{lim({inf},{(1+frac({1},{x}))^x})}", LocaleDto::En));
+    assert_ok(&euler);
+    assert_eq!(euler.verify.overall_confidence, "proved");
+
+    let numeric_en = ffi_solve(&req("{lim({inf},{sin({x})})}", LocaleDto::En));
     assert_ok(&numeric_en);
     assert_eq!(numeric_en.verify.overall_confidence, "numeric");
     assert!(
@@ -56,7 +60,7 @@ fn ffi_limit_proved_and_numeric_transparency() {
             .contains("proved")
     );
 
-    let numeric_ru = ffi_solve(&req("{lim({inf},{(1+frac({1},{x}))^x})}", LocaleDto::Ru));
+    let numeric_ru = ffi_solve(&req("{lim({inf},{sin({x})})}", LocaleDto::Ru));
     assert_ok(&numeric_ru);
     assert_eq!(numeric_ru.verify.overall_confidence, "numeric");
     assert!(
@@ -182,10 +186,9 @@ fn ffi_interior_pole_maps_to_out_of_scope_error() {
 
 #[test]
 fn ffi_step_confidence_label_and_option_bounds() {
-    let num = ffi_solve(&req("{lim({inf},{(1+frac({1},{x}))^x})}", LocaleDto::Ru));
+    let num = ffi_solve(&req("{lim({inf},{sin({x})})}", LocaleDto::Ru));
     assert_ok(&num);
     assert_eq!(num.verify.overall_confidence, "numeric");
-    assert_eq!(num.steps[0].confidence, "proved");
     let last = num.steps.last().expect("numeric limit has final step");
     assert_eq!(last.confidence, "numeric");
     assert!(!last.confidence_label.to_lowercase().contains("доказано"));

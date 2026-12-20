@@ -259,7 +259,7 @@ fn ffi_m1_m3_requests_unchanged() {
     let trig = ffi_solve(&req("{sin({frac({pi},{6})})}", LocaleDto::En));
     assert_ok(&trig);
     assert_eq!(trig.answer, "1/2");
-    let numeric = ffi_solve(&req("{lim({inf},{(1+frac({1},{x}))^x})}", LocaleDto::Ru));
+    let numeric = ffi_solve(&req("{lim({inf},{sin({x})})}", LocaleDto::Ru));
     assert_ok(&numeric);
     assert_eq!(numeric.verify.overall_confidence, "numeric");
     assert!(
