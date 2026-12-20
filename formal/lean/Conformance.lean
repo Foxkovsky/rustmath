@@ -66,6 +66,7 @@ import TaylorRemainderCert
 import EigenTraceDetCert
 import ComplexDeMoivreCert
 import RecurrenceFibCert
+import LeibnizProductRuleCert
 
 open RustMath.Cert
 
@@ -974,3 +975,12 @@ theorem accept_fibonacci_cassini_and_progressions :
     2 * prefixSumZ (fun k => 3 + (k : Int) * 4) 10 = 11 * (2 * 3 + 10 * 4) ∧
     (3 - 1) * prefixSumZ (recPow 3) 8 = recPow 3 9 - 1 := by
   exact ⟨fib_prefix_sum 10, fib_cassini 10, arith_progression_sum 3 4 10, geom_progression_sum 3 8⟩
+
+-- v5.3 General n-th Order Leibniz Product Rule (`LeibnizProductRuleCert`)
+theorem accept_leibniz_product_rule_and_exp_jet :
+    leibnizMul (expJet 2) (expJet 3) 5 = expJet 5 5 ∧
+    diffJet (leibnizMul (expJet 2) (expJet 3)) 4 =
+      leibnizMul (diffJet (expJet 2)) (expJet 3) 4 + leibnizMul (expJet 2) (diffJet (expJet 3)) 4 ∧
+    leibnizMul constOneJet (expJet 7) 6 = expJet 7 6 := by
+  exact ⟨leibnizMul_exp 2 3 5, diff_leibnizMul (expJet 2) (expJet 3) 4,
+    leibnizMul_constOne_left (expJet 7) 6⟩
