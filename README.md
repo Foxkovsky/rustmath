@@ -20,6 +20,15 @@ Reports and screenshots go to `app/shared/build/multilingual/`. Use
 `python app/scripts/release_rubric.py --all-locales` to generate blank review
 records, then pass the completed JSONL file to the same command for validation.
 
+## `v4.2.0` Release Highlights
+
+- **Isolated Micro-TCB & Lean 4 Formal Library (`crates/math-cert`, `formal/lean/`, `docs/CERTIFICATES.md`)**:
+  - Standalone zero-solver-dependency proof-certificate checker covering all **46 / 46** `Obligation` families (**44 / 44** routes verified live across both Rust and Lean 4.24.0 with mutation-rejection tests), deterministic Lean 4 exporter, **91** self-contained Lean 4 modules (`0` errors, `0` warnings, `0` `sorry`, standard axioms only), certified exact rational interval arithmetic, 1 MiB / depth-64 JSON duplicate-key guard, and Kani bounded model-checking harnesses (direct Rust-to-theorem implementation proofs remain honestly `0 / 46`).
+- **Interactive Step-Linked 2D Visualizations (`25` Native Plots)**:
+  - Bidirectional graph-to-step navigation across equations (linear, quadratic, higher-degree, rational, radical, exponential, logarithmic), domain-hole cancellations, inequalities & systems, parametric sliders, unit-circle trig, conics, derivatives/tangents, implicit curves, limits, Riemann sums, definite & improper integrals, Taylor approximations, series/power series, ODE direction fields & phase portraits, gradient fields, Laplace pole-zero/time plots, 2×2 determinants/inverses/LU/QR/rank/nullspace/eigenmaps, 2D vectors & parallelograms, Argand plane, and binomial PMF/CDF.
+- **Eight-Language Offline Verification**:
+  - **1,728 / 1,728** desktop replay runs (`1,408` archive + `320` frozen, `0` automated step lints) across `en`, `ru`, `es`, `fr`, `de`, `ar` (RTL UI + LTR math), `zh-Hans`, and `pt-BR`.
+
 ## `v4.0.0` Release Highlights
 
 - The editor sends a structured expression to Rust and preserves it when returning from the solution.

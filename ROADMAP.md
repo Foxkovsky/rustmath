@@ -229,7 +229,7 @@ Each milestone covers three things together: the problems we solve, the evidence
 - When a picture explains a step, link its objects to that step. For example, selecting the roots of a quadratic highlights the corresponding intercepts. Let the reader inspect a point and return to the calculation. Keep the solution readable with the graph collapsed, motion disabled or color cues unavailable.
 - Derive exact labels, exclusions and highlighted answers from checked facts. Distinguish sampled coordinates from exact values. Split curves at known gaps and omit geometry that cannot be displayed reliably. A plot cannot certify a claim, infer completeness from a viewport or change the original answer when a parameter moves.
 
-### `v4.1.0` — Certificate Contract & Trust Boundary
+### `v4.1.0` — Certificate Contract & Trust Boundary (Completed)
 
 Design and legacy route inventory: [certificate contract](docs/CERTIFICATES.md).
 
@@ -237,7 +237,7 @@ Design and legacy route inventory: [certificate contract](docs/CERTIFICATES.md).
 - Inventory existing proof routes and freeze positive and negative conformance cases. Reject unknown versions, malformed evidence, and missing obligations.
 - Finish the eight-language walkthrough review using the [v4 rubric](docs/ROADMAP-v4.md#stage-d-evidence-and-scoring). Preserve first observations and re-inspect changed transcripts and conditional renders. Fix missing arithmetic transitions, misleading captions and unrelated theory before extending these patterns.
 
-### `v4.2.0` — Micro-TCB & Lean 4 Pilot
+### `v4.2.0` — Micro-TCB & Lean 4 Pilot (Completed)
 
 - Deliver one end-to-end slice for univariate polynomial identities over the rationals: independent certificate replay without solver code, bilingual steps, and a Lean 4 proof of checker soundness for the model.
 - Check the same claims in both systems, including mutations of coefficients and conclusions. Require zero false acceptances and zero unexplained differences. Record the remaining gap between the model and the executable checker.

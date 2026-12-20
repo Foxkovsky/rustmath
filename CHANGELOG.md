@@ -5,6 +5,86 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [4.2.0] - 2026-12-20
+
+Micro-TCB & Lean 4 formal verification milestone, expanded interactive 2D
+visualization suite (25 native plots), and broad algebra/calculus/linear-algebra
+solver and step upgrades across all eight offline locales.
+
+### Added
+- **Isolated Micro-TCB & Lean 4 Proof Suite (`math-cert`, `formal/lean/`, `docs/CERTIFICATES.md`)**:
+  - Expanded standalone `math-cert` checker (zero dependency on `math-core` or
+    solver heuristics) to cover all **46 / 46** `Obligation` families across
+    exact rational/polynomial/integer/Gaussian subclasses, strictly enforcing
+    `Completeness::SoundOnly` on `ImplicationStepQ` and `SubstCheckQ`.
+  - Added deterministic Lean 4 proof-certificate exporter and live Rust vs
+    Lean 4.24.0 differential accept + mutation-reject suites covering **44 / 44**
+    routes.
+  - Authored **91** self-contained Lean 4 formal soundness and mathematical
+    proof modules (`formal/lean/*.lean`, zero external packages, zero `sorry`,
+    zero compiler warnings, standard Lean 4 axioms only). Direct Rust-to-theorem
+    implementation proofs remain `0 / 46` (scheduled for `v5.4.0`).
+  - Added certified exact rational interval arithmetic (`ClosedRatInterval`),
+    monotone root-isolation box checking, 7 Kani bounded model-checking
+    harnesses, explicit 1 MiB / depth-64 JSON duplicate-key guard, and
+    adversarial boundary tests (`tcb_adversarial_boundaries.rs`).
+- **25 Native Interactive 2D Visualizations (`math-ffi`, `app/shared`)**:
+  - Step-linked bidirectional navigation (`step_index`, `open` exclusion holes,
+    reset/double-tap viewport & slider snapshot restoration, tactile haptics,
+    reduced-motion support, and Arabic RTL isolation) across equations
+    (including radical, exponential, and logarithmic), cancellations,
+    inequalities & systems, parametric root-count/system/inequality sliders,
+    unit-circle trig, conics, derivatives with tangent slider, higher
+    derivatives, implicit curves, limits, antiderivatives, Riemann sums,
+    definite/area & improper integrals, Taylor sliders, finite sums, power
+    series & partial sums, ODE direction fields & phase portraits, 2D gradient
+    fields, Laplace plots, 2×2 matrix det/inverse/linear-map/LU/QR/rank/subspace/eigen
+    plots, 2D vectors with addition parallelogram & subtraction triangle guides,
+    Argand root polygons, and binomial PMF/CDF plots.
+- **Mathematical Coverage Extensions (`math-core`, `math-steps`)**:
+  - Added verified solvers for nth-root radical inequalities/equations,
+    fractional-power polynomial equations, higher-degree binomial/trinomial
+    power inequalities, variable-base log/exp inequalities, cotangent/double-angle/half-angle/power/auxiliary/factored
+    trig inequalities, shifted-factorial rational simplification, higher-order
+    $1^\infty$/log-difference limits, higher-order Leibniz/partial-fraction
+    derivatives, and underdetermined indexed linear systems.
+
+### Verified Release Gates
+- `make ci` (fmt, clippy `--workspace --all-targets -- -D warnings`,
+  modularity `<= 500 LOC`, full workspace tests with live Lean 4.24.0,
+  `seedgen`, `docs/TOPIC-COVERAGE.md` up-to-date): **PASS**.
+- Lean 4.24.0 clean-room compilation: **90 + 1 modules**, `0` errors, `0`
+  compiler warnings, `0` `sorryAx`.
+- Desktop / Kotlin: `:shared:checkKotlinModularity :shared:desktopTest --rerun`
+  (**25** native 2D visualizations in headless Skia gallery): **PASS**.
+- Eight-language Desktop replay (`check_bilingual.py --all-locales`):
+  **1,728 / 1,728** runs passed (**1,408** archive + **320** frozen, `0`
+  step lints) across `en, ru, es, fr, de, ar, zh-Hans, pt-BR`.
+
+## [4.1.0] - 2026-12-20
+
+Certificate contract, trust boundary, frozen positive/negative conformance
+cases, and eight-language walkthrough closure.
+
+### Added
+- **v1 Proof-Certificate Contract (`docs/CERTIFICATES.md`, `crates/math-cert`)**:
+  - Versioned claim, domain, assumption, witness, and completeness schema with
+    frozen positive and negative conformance tests rejecting unknown versions,
+    duplicate JSON keys, noncanonical rationals, altered claims, and incomplete
+    substitution-only witnesses.
+- **Step-Linked Algebra & Inequality Graphs (`math-ffi`, `app/shared`)**:
+  - Verified equation roots, domain-exclusion open holes after rational
+    cancellation, inequality intervals/rays, and bidirectional step links.
+
+### Fixed
+- **Eight-Language Pedagogical Derivations (`math-core`, `math-steps`, `app/shared`)**:
+  - Exposed explicit partial-fraction coefficient systems, ODE initial-value
+    constant solves, area interior-zero splits, polynomial division steps,
+    matrix elimination multipliers, series convergence conditions, and
+    RTL-safe operation arrows across all eight locales (`release_rubric.py --all-locales`
+    passing on all 1,408 Stage D records with `C1 = 5`, `C2/C3/C5 >= 4`, domain
+    and locale means `>= 4.5`, and `0` unresolved P0/P1 findings).
+
 ## [3.0.0] - 2026-12-08
 
 Major release consolidating the `v2.1.0` → `v2.7.0` Zero-Gap Tutor Steps, Broad
