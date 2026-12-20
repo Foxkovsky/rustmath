@@ -83,6 +83,7 @@ import EuclidGcdBezoutCert
 import CauchySchwarzChebyshevCert
 import ChebyshevPolyCert
 import RisingFactSumCert
+import PellEquationCert
 
 open RustMath.Cert
 
@@ -1193,3 +1194,17 @@ theorem accept_rising_fact_faulhaber_and_nicomachus :
     sumOneTo (fun k => k * k * k) 15 =
       sumOneTo (fun k => k) 15 * sumOneTo (fun k => k) 15 := by
   exact ⟨sum_risingFact_exact 10 3, sum_squares_exact 20, nicomachus_sum_cubes 15⟩
+
+-- v5.3 Pell's Diophantine Equation Unit Group & Infinite Positive Series (`PellEquationCert`)
+-- D = 2: fundamental negative unit (1, 1) has N = -1 => even powers solve x^2 - 2y^2 = 1
+-- D = 3: fundamental unit (2, 1) has N = 1 => every power solves x^2 - 3y^2 = 1 and strictly grows
+theorem accept_pell_diophantine_units_and_monotonicity :
+    pellNorm 2 (pellPow 2 ⟨1, 1⟩ (2 * 4)) = 1 ∧
+    pellNorm 2 (pellPow 2 ⟨1, 1⟩ (2 * 4 + 1)) = -1 ∧
+    pellNorm 3 (pellPow 3 ⟨2, 1⟩ 5) = 1 ∧
+    (pellPow 3 ⟨2, 1⟩ 4).y < (pellPow 3 ⟨2, 1⟩ 5).y ∧
+    (pellPow 3 ⟨2, 1⟩ 5).x < (pellPow 3 ⟨2, 1⟩ 6).x := by
+  have h2 := pellPow_norm_neg_one (D := 2) (p := ⟨1, 1⟩) (by decide) 4
+  have h3 := pellPow_norm_one (D := 3) (p := ⟨2, 1⟩) (by decide) 5
+  have hm := pellPow_pos_and_strict_mono (D := 3) (p := ⟨2, 1⟩) (by decide) (by decide) (by decide) 4
+  exact ⟨h2.1, h2.2, h3, hm.2.2.1, hm.2.2.2⟩
