@@ -143,7 +143,12 @@ fn isolate<'a>(rows: &'a [MultiPoly; 2], y: &SymbolId) -> Option<(MultiPoly, &'a
     (pivot.degree_in(y) == 1).then_some((pivot, b))
 }
 
-pub(super) fn derive(rows: &[Expr], vars: &[SymbolId; 2], nonzero: bool) -> Option<Bound> {
+pub(super) fn derive(
+    rows: &[Expr],
+    vars: &[SymbolId; 2],
+    nonzero: bool,
+    excluded_polys: &[MultiPoly],
+) -> Option<Bound> {
     let [p, q] = rows else { return None };
     let [x, y] = vars;
     let pair = [cleared(&residual(p))?, cleared(&residual(q))?];
@@ -158,19 +163,7 @@ pub(super) fn derive(rows: &[Expr], vars: &[SymbolId; 2], nonzero: bool) -> Opti
     if denom.checked_gcd(&numer).ok()?.degree() != Some(0) {
         return None;
     }
-    let terms = target.coeffs_in(y);
-    let mut equation = UniPoly::zero();
-    let mut scale = UniPoly::one();
-    // Horner evaluation of the numerator at y = numer(x)/denom(x).
-    for i in (0..=target.degree_in(y)).rev() {
-        equation = equation.checked_mul(&numer).ok()?;
-        if let Some(term) = terms.get(&i) {
-            equation = equation
-                .checked_add(&coeff(term)?.checked_mul(&scale).ok()?)
-                .ok()?;
-        }
-        scale = scale.checked_mul(&denom).ok()?;
-    }
+    let mut equation = eval_fiber(target, y, &numer, &denom, coeff)?;
     if equation.is_zero() {
         return None;
     }
@@ -178,6 +171,19 @@ pub(super) fn derive(rows: &[Expr], vars: &[SymbolId; 2], nonzero: bool) -> Opti
         let variable = UniPoly::from_coeffs(vec![Rat::zero(), Rat::one()]).ok()?;
         while equation.coeff(0).is_zero() {
             equation = equation.checked_div_rem(&variable).ok()?.0;
+        }
+    }
+    for guard in excluded_polys {
+        if let Some(g_x) = eval_fiber(guard, y, &numer, &denom, coeff) {
+            if g_x.is_zero() {
+                equation = UniPoly::one();
+                break;
+            }
+            while let Ok(common) = equation.checked_gcd(&g_x)
+                && common.degree().is_some_and(|deg| deg >= 1)
+            {
+                equation = equation.checked_div_rem(&common).ok()?.0;
+            }
         }
     }
     if equation.degree()? > 8 {
@@ -189,4 +195,27 @@ pub(super) fn derive(rows: &[Expr], vars: &[SymbolId; 2], nonzero: bool) -> Opti
         numer,
         denom,
     })
+}
+
+fn eval_fiber(
+    poly: &MultiPoly,
+    y: &SymbolId,
+    numer: &UniPoly,
+    denom: &UniPoly,
+    coeff: impl Fn(&MultiPoly) -> Option<UniPoly>,
+) -> Option<UniPoly> {
+    let terms = poly.coeffs_in(y);
+    let mut result = UniPoly::zero();
+    let mut scale = UniPoly::one();
+    // Horner evaluation of the numerator at y = numer(x)/denom(x).
+    for i in (0..=poly.degree_in(y)).rev() {
+        result = result.checked_mul(numer).ok()?;
+        if let Some(term) = terms.get(&i) {
+            result = result
+                .checked_add(&coeff(term)?.checked_mul(&scale).ok()?)
+                .ok()?;
+        }
+        scale = scale.checked_mul(denom).ok()?;
+    }
+    Some(result)
 }

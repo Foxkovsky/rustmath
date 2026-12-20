@@ -168,12 +168,52 @@ pub(super) fn monotone(item: &Expr, var: &SymbolId) -> Option<Expr> {
                 radix < Rat::one(),
             )
         }
+        Expr::Func(crate::ast::FuncKind::Log, args) if args.len() == 2 => {
+            let radix = constant_rational(&args[1])?;
+            if !radix.is_positive() || radix.is_one() {
+                return None;
+            }
+            let bound = rational_power(&radix, &target)?;
+            (args[0].clone(), bound, radix < Rat::one())
+        }
+        Expr::Func(crate::ast::FuncKind::Log10, args) if args.len() == 1 => {
+            let ten = Rat::from_i64(10);
+            let bound = rational_power(&ten, &target)?;
+            (args[0].clone(), bound, false)
+        }
         _ => return None,
     };
     Some(if swap != reverse {
         Expr::rel(op, b, a)
     } else {
         Expr::rel(op, a, b)
+    })
+}
+
+fn rational_power(radix: &crate::num::Rat, exp: &crate::num::Rat) -> Option<Expr> {
+    let val = if exp.is_integer() {
+        let n = i32::try_from(exp.numer().to_i64()?).ok()?;
+        if n.unsigned_abs() > 32 {
+            return None;
+        }
+        radix.checked_pow(n).ok()?
+    } else {
+        let base_expr = if radix.is_integer() {
+            Expr::Int(radix.numer())
+        } else {
+            Expr::Rat(radix.clone())
+        };
+        let surd =
+            super::exact_eval::constant_expr_value(&Expr::pow(base_expr, Expr::Rat(exp.clone())))?;
+        if !surd.b().is_zero() {
+            return None;
+        }
+        surd.a().clone()
+    };
+    Some(if val.is_integer() {
+        Expr::Int(val.numer())
+    } else {
+        Expr::Rat(val)
     })
 }
 

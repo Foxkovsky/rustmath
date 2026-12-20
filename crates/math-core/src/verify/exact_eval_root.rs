@@ -131,10 +131,32 @@ fn square_root_of_power(radicand: &Expr) -> Option<Expr> {
 fn sqrt_of_product(factors: &[Expr]) -> Option<Expr> {
     let mut outside = Vec::new();
     let mut inside = Vec::new();
+    let mut const_prod = Rat::one();
+    let mut has_const = false;
     for factor in factors {
-        match square_root_of_power(factor) {
-            Some(root) => outside.push(root),
-            None => inside.push(factor.clone()),
+        if let Some(root) = square_root_of_power(factor) {
+            outside.push(root);
+        } else if let Some(val) = const_nonneg_rat(factor) {
+            const_prod = const_prod.checked_mul(&val).ok()?;
+            has_const = true;
+        } else {
+            inside.push(factor.clone());
+        }
+    }
+    if has_const {
+        if let Ok(surd) = QuadSurd::from_sqrt_rat(&const_prod) {
+            if surd.b().is_zero() {
+                if !surd.a().is_one() {
+                    outside.push(rat_to_expr(surd.a()));
+                }
+            } else {
+                if !surd.b().is_one() {
+                    outside.push(rat_to_expr(surd.b()));
+                }
+                inside.push(Expr::Int(surd.d().clone()));
+            }
+        } else {
+            inside.push(rat_to_expr(&const_prod));
         }
     }
     if outside.is_empty() || residual_is_negative(&inside) {
@@ -153,6 +175,14 @@ fn sqrt_of_product(factors: &[Expr]) -> Option<Expr> {
     }
     outside.sort();
     Some(Expr::mul(outside))
+}
+
+fn rat_to_expr(value: &Rat) -> Expr {
+    if value.is_integer() {
+        Expr::Int(value.numer())
+    } else {
+        Expr::Rat(value.clone())
+    }
 }
 
 fn product(mut factors: Vec<Expr>) -> Expr {

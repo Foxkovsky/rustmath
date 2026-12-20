@@ -18,6 +18,56 @@ use super::kernels::{KernelOutcome, no_solution, outcome};
 use super::m1_quad_steps::calc_line;
 use super::poly_extract::{self, rat_expr};
 
+pub(super) fn poly_power_expand(current: &Expr) -> Result<Option<KernelOutcome>, Unsupported> {
+    let Expr::Pow(base, exp) = current else {
+        return Ok(None);
+    };
+    if !matches!(base.as_ref(), Expr::Add(_))
+        || !super::multivar_rat::is_pure_algebraic_expr(current)
+    {
+        return Ok(None);
+    }
+    let Some(n) = crate::canon::eval::as_int(exp)
+        .and_then(crate::num::Int::to_i64)
+        .filter(|&k| (3..=12).contains(&k))
+    else {
+        return Ok(None);
+    };
+    let (a, b) = (n / 2, n - n / 2);
+    let pa = Expr::pow(base.as_ref().clone(), Expr::int(a));
+    let pb = Expr::pow(base.as_ref().clone(), Expr::int(b));
+    let (Some((ea, _)), Some((eb, _)), Some((full, guards))) = (
+        super::multivar_rat::simplify(&pa)?,
+        super::multivar_rat::simplify(&pb)?,
+        super::multivar_rat::simplify(current)?,
+    ) else {
+        return Ok(None);
+    };
+    let mid = Expr::mul(vec![ea.clone(), eb.clone()]);
+    let mut lines = vec![calc_line(Some(pa), vec![ea])];
+    if b != a {
+        lines.push(calc_line(Some(pb), vec![eb]));
+    }
+    let mut first = outcome(mid, Obligation::ExprIdentity, None, Vec::new());
+    first.step.rule = Some("poly_expand");
+    first.step.detail = Some(StepDetail::Calculations(lines));
+    first.guards = guards;
+    first.answer = Some(Answer::Expr(full.clone()));
+    first.extra_steps.push((
+        Some("poly_expand"),
+        super::kernels::KernelStep {
+            after: full,
+            obligation: Obligation::ExprIdentity,
+            args: Vec::new(),
+            kind: StepKind::Transform,
+            rule: Some("poly_expand"),
+            detail: None,
+            substeps: Vec::new(),
+        },
+    ));
+    Ok(Some(first))
+}
+
 pub(super) fn expand_detail(before: &Expr, after: &Expr) -> Option<StepDetail> {
     let Expr::Add(terms) = before else {
         return None;

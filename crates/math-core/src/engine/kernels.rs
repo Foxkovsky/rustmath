@@ -51,6 +51,10 @@ pub(crate) fn apply(
         PhaseId::NormalizeExpr => expression_step(current, canon(current)?),
         PhaseId::EvalExactArith => {
             if method == MethodId::PolyStandard
+                && let Some(step) = super::m2_higher_poly::poly_power_expand(current)?
+            {
+                Ok(Some(step))
+            } else if method == MethodId::PolyStandard
                 && super::multivar_rat::is_pure_algebraic_expr(current)
                 && super::multivar_rat::needs_algebraic_expand(current)
                 && let Some((after, guards)) = super::multivar_rat::simplify(current)?

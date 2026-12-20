@@ -20,13 +20,15 @@ const MAX_MONOMIAL_EXP: u32 = 128;
 const MAX_POLY_POW: u32 = 12;
 const MAX_TERMS: usize = 256;
 
-/// True when `expr` contains nested/product symbolic powers that `canon_expand` leaves unexpanded.
+/// True when `expr` contains nested/product/sum symbolic powers that need expansion.
 pub(crate) fn needs_algebraic_expand(expr: &Expr) -> bool {
     match expr {
         Expr::Pow(base, exp) => {
-            let nested = matches!(base.as_ref(), Expr::Pow(_, _) | Expr::Mul(_))
-                && !base.free_symbols().is_empty()
-                && as_int(exp).is_some();
+            let nested = !base.free_symbols().is_empty()
+                && ((matches!(base.as_ref(), Expr::Pow(_, _) | Expr::Mul(_))
+                    && as_int(exp).is_some())
+                    || (matches!(base.as_ref(), Expr::Add(_))
+                        && as_int(exp).and_then(Int::to_i64).is_some_and(|n| n >= 2)));
             nested || needs_algebraic_expand(base) || needs_algebraic_expand(exp)
         }
         Expr::Add(items) | Expr::Mul(items) => items.iter().any(needs_algebraic_expand),

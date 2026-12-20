@@ -201,7 +201,8 @@ fn linear_branches(
     );
     lower.after = Some(Expr::rel(flip(op), Expr::Symbol(var.clone()), root));
     let mut branches = vec![upper, lower];
-    branches.extend(zero_branches(op, constant, zero, var)?);
+    let reduced_const = super::parametric::reduce_under_zero(constant, coefficient)?;
+    branches.extend(zero_branches(op, &reduced_const, zero, var)?);
     Ok(branches)
 }
 

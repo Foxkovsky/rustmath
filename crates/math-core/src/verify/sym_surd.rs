@@ -383,6 +383,29 @@ pub(super) fn poly_of(expr: &Expr) -> Option<MultiPoly> {
         .flatten()
 }
 
+/// Sign of a polynomial built only from positive transcendental atoms.
+pub(super) fn atom_sign(poly: &MultiPoly) -> Option<Sign> {
+    let mut signs = Vec::new();
+    for (monomial, coefficient) in poly.terms() {
+        if !monomial
+            .keys()
+            .all(|s| matches!(s.as_str(), "\u{1}pi" | "\u{1}exp"))
+            || coefficient.is_zero()
+        {
+            return None;
+        }
+        signs.push(coefficient.is_positive());
+    }
+    match signs.first() {
+        Some(first) if signs.iter().all(|current| current == first) => Some(if *first {
+            Sign::Positive
+        } else {
+            Sign::Negative
+        }),
+        _ => None,
+    }
+}
+
 /// Verifies that substituting `var -> root` violates no target-dependent domain guard.
 pub(crate) fn root_satisfies_domain(
     domain: &crate::ast::Domain,

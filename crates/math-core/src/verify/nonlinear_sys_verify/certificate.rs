@@ -67,6 +67,7 @@ struct Shape {
     powered: BTreeSet<SymbolId>,
     bases: BTreeSet<Rat>,
     excluded: BTreeSet<SymbolId>,
+    excluded_polys: Vec<MultiPoly>,
 }
 
 impl Shape {
@@ -104,6 +105,10 @@ impl Shape {
                     }
                     if let Expr::Symbol(v) = base.as_ref() {
                         self.excluded.insert(v.clone());
+                    } else if let Ok(Some(poly)) = MultiPoly::from_expr(base)
+                        && !self.excluded_polys.contains(&poly)
+                    {
+                        self.excluded_polys.push(poly);
                     }
                 }
             }
@@ -194,6 +199,7 @@ fn algebraic(step: &Step, rows: &[Expr], vars: &[SymbolId; 2], shape: &Shape) ->
         &mapped,
         &columns,
         positive || shape.excluded.contains(&vars[0]),
+        &shape.excluded_polys,
     )?;
     if !matches!(pivot, Expr::Rel(RelOp::Eq, ..))
         || MultiPoly::from_expr(&residual(pivot))
@@ -248,7 +254,7 @@ fn sign_partition(
             .iter()
             .map(|r| shape.rewrite(r, mask))
             .collect::<Option<Vec<_>>>()?;
-        let bound = projection::derive(&mapped, vars, false)?;
+        let bound = projection::derive(&mapped, vars, false, &shape.excluded_polys)?;
         if let Some(items) = split {
             check_branch(items.get(mask)?, shape, mask, &vars[0], &bound)?;
         }

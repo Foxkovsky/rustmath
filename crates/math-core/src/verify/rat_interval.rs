@@ -159,13 +159,21 @@ fn interval_pow_expr(base: &Expr, exp: &Expr, depth: usize) -> Option<(Rat, Rat)
             .flatten()
     });
     if let Some(ref k) = exp_rat
-        && k.numer().is_one()
         && !k.is_integer()
-        && let Some(n) = k.denom().to_i64()
+        && let Some(n) = k.denom().to_i64().filter(|&d| (2..=16).contains(&d))
+        && let Some(p) = k
+            .numer()
+            .to_i64()
+            .and_then(|v| i32::try_from(v).ok())
+            .filter(|v| v.unsigned_abs() <= 16)
         && let Some((lo, hi)) = nth_root_interval(&Expr::int(n), base, depth)
         && !lo.is_negative()
     {
-        return Some((lo, hi));
+        return if p == 1 {
+            Some((lo, hi))
+        } else {
+            interval_pow(&lo, &hi, p)
+        };
     }
     if let Some(k) = exp_rat
         && let Some(n) = k.is_integer().then(|| k.numer().to_i64()).flatten()
@@ -373,11 +381,65 @@ fn nth_root_interval(degree: &Expr, radicand: &Expr, depth: usize) -> Option<(Ra
     Some((bracket(a)?.0, bracket(b)?.1))
 }
 
-// On [0, pi/2], sin(t) lies above its chord and 1-sin(t) = 2 sin²((pi/2-t)/2).
+fn cos_taylor_bound(t: &Rat, include_sixth: bool) -> Option<Rat> {
+    let t2 = t.checked_pow(2).ok()?;
+    let t4 = t2.checked_pow(2).ok()?;
+    let mut val = Rat::one()
+        .checked_sub(&t2.checked_div(&Rat::from_i64(2)).ok()?)
+        .ok()?
+        .checked_add(&t4.checked_div(&Rat::from_i64(24)).ok()?)
+        .ok()?;
+    if include_sixth {
+        let t6 = t4.checked_mul(&t2).ok()?;
+        val = val
+            .checked_sub(&t6.checked_div(&Rat::from_i64(720)).ok()?)
+            .ok()?;
+    }
+    Some(val)
+}
+
+// Certified alternating Taylor bounds for sin(pi * u) on u in [0, 1/2], split at pi/4.
+fn sin_pi_unit_bounds(u: &Rat) -> Option<(Rat, Rat)> {
+    let half = Rat::new(Int::one(), Int::from_i64(2)).ok()?;
+    let quarter = Rat::new(Int::one(), Int::from_i64(4)).ok()?;
+    let sixth = Rat::new(Int::one(), Int::from_i64(6)).ok()?;
+    if u.is_zero() {
+        return Some((Rat::zero(), Rat::zero()));
+    }
+    if *u == half {
+        return Some((Rat::one(), Rat::one()));
+    }
+    if *u == sixth {
+        return Some((half.clone(), half));
+    }
+    let pi_lo = Rat::new(Int::from_i64(314_159), Int::from_i64(100_000)).ok()?;
+    let pi_hi = Rat::new(Int::from_i64(314_160), Int::from_i64(100_000)).ok()?;
+    if *u <= quarter {
+        let (tl, th) = (pi_lo.checked_mul(u).ok()?, pi_hi.checked_mul(u).ok()?);
+        let c6 = Rat::from_i64(6);
+        let lo = tl
+            .checked_sub(&tl.checked_pow(3).ok()?.checked_div(&c6).ok()?)
+            .ok()?;
+        let hi = th
+            .checked_sub(&th.checked_pow(3).ok()?.checked_div(&c6).ok()?)
+            .ok()?
+            .checked_add(
+                &th.checked_pow(5)
+                    .ok()?
+                    .checked_div(&Rat::from_i64(120))
+                    .ok()?,
+            )
+            .ok()?;
+        return Some((lo, hi));
+    }
+    let w = half.checked_sub(u).ok()?;
+    let (tl, th) = (pi_lo.checked_mul(&w).ok()?, pi_hi.checked_mul(&w).ok()?);
+    Some((cos_taylor_bound(&th, true)?, cos_taylor_bound(&tl, false)?))
+}
+
 fn circular_bounds(kind: FuncKind, angle: &Expr) -> Option<(Rat, Rat)> {
     let r = super::trig_equiv_angles::pi_multiple(angle)?;
-    let two = Rat::from_i64(2);
-    let half = Rat::one().checked_div(&two).ok()?;
+    let half = Rat::new(Int::one(), Int::from_i64(2)).ok()?;
     let sin = |v: &Rat| -> Option<(Rat, Rat)> {
         let period = v.denom().checked_mul(&Int::from_i64(2)).ok()?;
         let rem = Rat::new(
@@ -392,13 +454,7 @@ fn circular_bounds(kind: FuncKind, angle: &Expr) -> Option<(Rat, Rat)> {
             rem
         };
         let u = q.clone().min(Rat::one().checked_sub(&q).ok()?);
-        let lo = u.checked_mul(&two).ok()?;
-        let hi = Rat::one()
-            .checked_sub(
-                &two.checked_mul(&half.checked_sub(&u).ok()?.checked_pow(2).ok()?)
-                    .ok()?,
-            )
-            .ok()?;
+        let (lo, hi) = sin_pi_unit_bounds(&u)?;
         Some(if neg {
             (hi.neg_val(), lo.neg_val())
         } else {

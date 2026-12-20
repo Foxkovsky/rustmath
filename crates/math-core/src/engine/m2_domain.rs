@@ -100,14 +100,21 @@ fn domain_guards(
         MethodId::LogarithmicEqStandard => log_eq::log_guards(problem, var),
         MethodId::PowersLogsStandard => {
             let mut guards = Vec::new();
-            for sym in problem.free_symbols().union(&current.free_symbols()) {
+            let canonical = crate::canon::canon(problem).ok();
+            let ref_expr = canonical.as_ref().unwrap_or(current);
+            for sym in problem
+                .free_symbols()
+                .union(&current.free_symbols())
+                .cloned()
+                .collect::<std::collections::BTreeSet<_>>()
+            {
                 extend_guards(
                     &mut guards,
-                    log_eq::powers_logs_guards(problem, current, sym),
+                    log_eq::powers_logs_guards(problem, ref_expr, &sym),
                 );
             }
             collect_pow_guards(problem, &mut guards);
-            collect_pow_guards(current, &mut guards);
+            collect_pow_guards(ref_expr, &mut guards);
             guards
         }
         MethodId::InequalitySignChart => inequality_guards(current, problem, var)?,
@@ -127,14 +134,21 @@ fn targetless_guards(method: MethodId, current: &Expr, problem: &Expr) -> Vec<Co
     let mut guards = Vec::new();
     match method {
         MethodId::PowersLogsStandard => {
-            for sym in problem.free_symbols().union(&current.free_symbols()) {
+            let canonical = crate::canon::canon(problem).ok();
+            let ref_expr = canonical.as_ref().unwrap_or(current);
+            for sym in problem
+                .free_symbols()
+                .union(&current.free_symbols())
+                .cloned()
+                .collect::<std::collections::BTreeSet<_>>()
+            {
                 extend_guards(
                     &mut guards,
-                    log_eq::powers_logs_guards(problem, current, sym),
+                    log_eq::powers_logs_guards(problem, ref_expr, &sym),
                 );
             }
             collect_pow_guards(problem, &mut guards);
-            collect_pow_guards(current, &mut guards);
+            collect_pow_guards(ref_expr, &mut guards);
         }
         MethodId::ArithmeticStandard | MethodId::PolyStandard => {
             collect_pow_guards(problem, &mut guards);

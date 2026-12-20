@@ -51,7 +51,7 @@ pub(super) fn eliminate(
     let skip_zero = positive
         || divisor.coeff(0).is_zero()
         || guards.contains(&Constraint::non_zero(Expr::Symbol(x.clone())));
-    let poly = projected(target, y, x, &rhs, factor, skip_zero)?;
+    let poly = projected(target, y, x, &rhs, factor, skip_zero, guards)?;
     let equation = Expr::rel(RelOp::Eq, poly.to_expr(x), Expr::int(0));
     let proof = solve_projection(&equation, x)?;
     let points = recover(&proof, &numer, &divisor)?;
@@ -107,28 +107,53 @@ fn projected(
     n: &MultiPoly,
     d: &MultiPoly,
     skip_zero: bool,
+    guards: &[Constraint],
+) -> Option<UniPoly> {
+    let mut poly = homogenize(target, y, x, n, d)?;
+    if skip_zero {
+        let first = poly.coeffs().iter().position(|v| !v.is_zero())?;
+        poly = UniPoly::from_coeffs(poly.coeffs()[first..].to_vec()).ok()?;
+    }
+    for guard in guards {
+        let Constraint::NonZero(expr) = guard else {
+            continue;
+        };
+        if let Ok(Some(g_poly)) = MultiPoly::from_expr(expr)
+            && let Some(g_x) = homogenize(&g_poly, y, x, n, d)
+        {
+            if g_x.is_zero() {
+                return Some(UniPoly::one());
+            }
+            while let Ok(common) = poly.checked_gcd(&g_x)
+                && common.degree().is_some_and(|deg| deg >= 1)
+            {
+                poly = poly.checked_div_rem(&common).ok()?.0;
+            }
+        }
+    }
+    let result = poly.monic().ok()?;
+    (result.degree()? <= 8).then_some(result)
+}
+
+fn homogenize(
+    target: &MultiPoly,
+    y: &SymbolId,
+    x: &SymbolId,
+    n: &MultiPoly,
+    d: &MultiPoly,
 ) -> Option<UniPoly> {
     // Homogenizing avoids expanding a nested rational substitution.
     let mut total = MultiPoly::zero();
+    let deg_y = target.degree_in(y);
     for (i, coefficient) in target.coeffs_in(y) {
         let term = coefficient
             .checked_mul(&n.checked_pow(i).ok()?)
             .ok()?
-            .checked_mul(&d.checked_pow(target.degree_in(y) - i).ok()?)
+            .checked_mul(&d.checked_pow(deg_y - i).ok()?)
             .ok()?;
         total = total.checked_add(&term).ok()?;
     }
-    let poly = univariate(&total, x)?;
-    let first = if skip_zero {
-        poly.coeffs().iter().position(|v| !v.is_zero())?
-    } else {
-        0
-    };
-    let result = UniPoly::from_coeffs(poly.coeffs()[first..].to_vec())
-        .ok()?
-        .monic()
-        .ok()?;
-    (result.degree()? <= 8).then_some(result)
+    univariate(&total, x)
 }
 
 fn solve_projection(equation: &Expr, x: &SymbolId) -> Option<SubProof> {

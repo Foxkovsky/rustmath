@@ -128,14 +128,18 @@ pub(crate) fn is_m2_textbook(method: MethodId) -> bool {
 fn exact_start(method: MethodId, problem: &Expr) -> bool {
     method.is_integral()
         || is_m4_textbook(method)
+        || method == MethodId::TaylorExpand
         || method == MethodId::InequalityTranscendental
         || (matches!(problem, Expr::Limit { .. }) && super::complex::contains_complex(problem))
 }
 
-/// M2 expressions start from the canonical form; equations and closed power/root
+/// M2 expressions start from the canonical form; equations and power/root
 /// evaluations keep flat sums so stepwise reductions stay visible.
 fn flatten_start(method: MethodId, problem: &Expr) -> bool {
-    if method == MethodId::PowersLogsStandard && problem.free_symbols().is_empty() {
+    if method == MethodId::PowersLogsStandard
+        && (problem.free_symbols().is_empty()
+            || super::classify_helpers::contains_any_radical(problem))
+    {
         return true;
     }
     is_textbook_method(method)

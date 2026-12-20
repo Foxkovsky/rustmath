@@ -96,14 +96,17 @@ pub(super) fn linear_branches(
             obligation: crate::ast::Obligation::RootIsolation { degree: 1 },
         }]);
     }
-    let non_zero = guard(RelOp::Neq, a)?;
+    let split_poly = super::parametric_guards::perfect_square_poly(a)
+        .map(|(q, _)| q)
+        .unwrap_or_else(|| a.clone());
+    let non_zero = guard(RelOp::Neq, &split_poly)?;
     let mut branches = vec![Branch {
         condition: condition(base, Some(non_zero.clone())),
         answer: root_set(vec![(root, 1)]),
         obligation: crate::ast::Obligation::RootIsolation { degree: 1 },
     }];
-    let zero = guard(RelOp::Eq, a)?;
-    let reduced = reduce_under_zero(b, a)?;
+    let zero = guard(RelOp::Eq, &split_poly)?;
+    let reduced = reduce_under_zero(b, &split_poly)?;
     let mut base_with_zero = base.to_vec();
     base_with_zero.push(zero);
     branches.extend(zero_leading(&reduced, &base_with_zero)?);
@@ -156,6 +159,19 @@ pub(super) fn quadratic_branches(
     }
     if a.as_constant().is_some() {
         return nonzero_quadratic(a, b, c, base);
+    }
+    if let Some((q_a, _)) = super::parametric_guards::perfect_square_poly(a) {
+        let zero = guard(RelOp::Eq, &q_a)?;
+        let non_zero = guard(RelOp::Neq, &q_a)?;
+        let reduced_b = reduce_under_zero(b, &q_a)?;
+        let reduced_c = reduce_under_zero(c, &q_a)?;
+        let mut linear_base = base.to_vec();
+        linear_base.push(zero);
+        let mut quadratic_base = base.to_vec();
+        quadratic_base.push(non_zero);
+        let mut branches = linear_branches(&reduced_b, &reduced_c, &linear_base)?;
+        branches.extend(nonzero_quadratic(a, b, c, &quadratic_base)?);
+        return Ok(branches);
     }
     let zero = guard(RelOp::Eq, a)?;
     let non_zero = guard(RelOp::Neq, a)?;
@@ -230,6 +246,11 @@ fn nonzero_quadratic(
             obligation,
         }]);
     }
+    if let Some((root_poly, scale)) = super::parametric_guards::perfect_square_poly(&discriminant) {
+        return super::parametric_guards::square_discriminant_branches(
+            a, b, &root_poly, &scale, base,
+        );
+    }
     let negative = guard(RelOp::Lt, &discriminant)?;
     let zero = guard(RelOp::Eq, &discriminant)?;
     let positive = guard(RelOp::Gt, &discriminant)?;
@@ -265,7 +286,7 @@ pub(super) fn discriminant(
     square.checked_sub(&four.checked_mul(&product)?)
 }
 
-fn double_root(a: &MultiPoly, b: &MultiPoly) -> Result<Answer, Unsupported> {
+pub(super) fn double_root(a: &MultiPoly, b: &MultiPoly) -> Result<Answer, Unsupported> {
     let denominator = a.checked_scale(&Rat::from_i64(2))?;
     let root = poly_ratio(&b.checked_neg()?, &denominator)?;
     Ok(root_set(vec![(root, 2)]))
@@ -337,7 +358,10 @@ pub(super) fn root_set(roots: Vec<(Expr, u8)>) -> Answer {
     }
 }
 
-fn poly_ratio(numerator: &MultiPoly, denominator: &MultiPoly) -> Result<Expr, Unsupported> {
+pub(super) fn poly_ratio(
+    numerator: &MultiPoly,
+    denominator: &MultiPoly,
+) -> Result<Expr, Unsupported> {
     if let Some(quotient) = numerator.exact_div_by(denominator)? {
         return Ok(quotient.to_expr());
     }
@@ -348,7 +372,7 @@ fn poly_ratio(numerator: &MultiPoly, denominator: &MultiPoly) -> Result<Expr, Un
     ratio_expr(&numerator.to_expr(), denominator)
 }
 
-fn ratio_expr(numerator: &Expr, denominator: &MultiPoly) -> Result<Expr, Unsupported> {
+pub(super) fn ratio_expr(numerator: &Expr, denominator: &MultiPoly) -> Result<Expr, Unsupported> {
     let inverse = Expr::pow(denominator.to_expr(), Expr::int(-1));
     canon(&Expr::mul(vec![numerator.clone(), inverse]))
 }
@@ -405,7 +429,10 @@ fn affine_single_parameter(poly: &MultiPoly) -> Result<Option<(SymbolId, Rat)>, 
     Ok(Some((name, root)))
 }
 
-fn reduce_under_zero(poly: &MultiPoly, parameter: &MultiPoly) -> Result<MultiPoly, Unsupported> {
+pub(super) fn reduce_under_zero(
+    poly: &MultiPoly,
+    parameter: &MultiPoly,
+) -> Result<MultiPoly, Unsupported> {
     if poly.exact_div_by(parameter)?.is_some() {
         return Ok(MultiPoly::zero());
     }

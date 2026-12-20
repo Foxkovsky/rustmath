@@ -151,3 +151,140 @@ fn constraint_truth(constraint: &Constraint) -> Option<bool> {
         Constraint::Zero(_) => value.is_zero(),
     })
 }
+
+/// Decomposes a non-constant univariate polynomial `p = scale * q^2` when exact,
+/// folding any exact rational square factor of `|scale|` into `q` so `|scale| = 1`
+/// whenever `p` is a rational square (or its negative).
+pub(super) fn perfect_square_poly(poly: &MultiPoly) -> Option<(MultiPoly, crate::num::Rat)> {
+    use crate::num::Rat;
+    let expr = poly.to_expr();
+    let vars = expr.free_symbols();
+    if vars.len() != 1 {
+        return None;
+    }
+    let var = vars.iter().next()?;
+    let uni = crate::poly::unipoly::UniPoly::from_expr(&expr, var)
+        .ok()
+        .flatten()?;
+    let deg = uni.degree()?;
+    if deg < 2 || !deg.is_multiple_of(2) {
+        return None;
+    }
+    let lead = uni.coeff(deg);
+    let monic = uni.monic().ok()?;
+    let half = deg / 2;
+    let mut root = vec![Rat::zero(); half + 1];
+    root[half] = Rat::one();
+    let two = Rat::from_i64(2);
+    for k in (0..half).rev() {
+        let mut sum = Rat::zero();
+        for i in (k + 1)..half {
+            sum = sum
+                .checked_add(&root[i].checked_mul(&root[half + k - i]).ok()?)
+                .ok()?;
+        }
+        root[k] = monic
+            .coeff(half + k)
+            .checked_sub(&sum)
+            .ok()?
+            .checked_div(&two)
+            .ok()?;
+    }
+    let q = crate::poly::unipoly::UniPoly::from_coeffs(root).ok()?;
+    if q.checked_mul(&q).ok()? != monic {
+        return None;
+    }
+    let abs_lead = lead.abs();
+    let (q_scaled, scale) = if let Ok(Some(r)) = abs_lead.checked_exact_sqrt() {
+        let sign = if lead.is_negative() {
+            Rat::from_i64(-1)
+        } else {
+            Rat::one()
+        };
+        (q.checked_scale(&r).ok()?, sign)
+    } else {
+        (q, lead)
+    };
+    let q_multi = MultiPoly::from_expr(&q_scaled.to_expr(var)).ok()??;
+    Some((q_multi, scale))
+}
+
+pub(super) fn square_discriminant_branches(
+    a: &MultiPoly,
+    b: &MultiPoly,
+    root_poly: &MultiPoly,
+    scale: &crate::num::Rat,
+    base: &[crate::ast::Guard],
+) -> Result<Vec<super::parametric_helpers::Branch>, Unsupported> {
+    use crate::ast::{Answer, BaseSet, Condition, Obligation, RelOp};
+    use crate::canon::interval::canonical_guard;
+    let nz_guard = canonical_guard(RelOp::Neq, root_poly.to_expr(), Expr::int(0))?;
+    let already_nonzero = base.iter().any(|g| g == &nz_guard);
+    let (nz_answer, nz_obl) = if scale.is_negative() {
+        (
+            Answer::NoSolution {
+                base_set: BaseSet::Real,
+            },
+            Obligation::NoSolutionProof,
+        )
+    } else {
+        (
+            two_roots_from_square(a, b, root_poly, scale)?,
+            Obligation::RootIsolation { degree: 2 },
+        )
+    };
+    if already_nonzero {
+        return Ok(vec![super::parametric_helpers::Branch {
+            condition: Condition::from_guards(base.iter().cloned()),
+            answer: nz_answer,
+            obligation: nz_obl,
+        }]);
+    }
+    let zero_guard = canonical_guard(RelOp::Eq, root_poly.to_expr(), Expr::int(0))?;
+    Ok(vec![
+        super::parametric_helpers::Branch {
+            condition: Condition::from_guards(base.iter().cloned().chain(Some(zero_guard))),
+            answer: super::parametric::double_root(a, b)?,
+            obligation: Obligation::RootIsolation { degree: 2 },
+        },
+        super::parametric_helpers::Branch {
+            condition: Condition::from_guards(base.iter().cloned().chain(Some(nz_guard))),
+            answer: nz_answer,
+            obligation: nz_obl,
+        },
+    ])
+}
+
+fn two_roots_from_square(
+    a: &MultiPoly,
+    b: &MultiPoly,
+    root_poly: &MultiPoly,
+    scale: &crate::num::Rat,
+) -> Result<crate::ast::Answer, Unsupported> {
+    let denominator = a.checked_scale(&crate::num::Rat::from_i64(2))?;
+    if scale.is_one() {
+        let neg_b = b.checked_neg()?;
+        let plus = super::parametric::poly_ratio(&neg_b.checked_add(root_poly)?, &denominator)?;
+        let minus = super::parametric::poly_ratio(&neg_b.checked_sub(root_poly)?, &denominator)?;
+        let mut roots = vec![(plus, 1), (minus, 1)];
+        roots.sort_by(|left, right| left.0.cmp(&right.0));
+        return Ok(super::parametric::root_set(roots));
+    }
+    let minus_b = b.checked_neg()?.to_expr();
+    let sqrt_scale = Expr::func(
+        crate::ast::FuncKind::Sqrt,
+        vec![super::poly_extract::rat_expr(scale)],
+    );
+    let root = Expr::mul(vec![root_poly.to_expr(), sqrt_scale]);
+    let plus = super::parametric::ratio_expr(
+        &Expr::add(vec![minus_b.clone(), root.clone()]),
+        &denominator,
+    )?;
+    let minus = super::parametric::ratio_expr(
+        &Expr::add(vec![minus_b, Expr::mul(vec![Expr::int(-1), root])]),
+        &denominator,
+    )?;
+    let mut roots = vec![(plus, 1), (minus, 1)];
+    roots.sort_by(|left, right| left.0.cmp(&right.0));
+    Ok(super::parametric::root_set(roots))
+}

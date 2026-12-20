@@ -444,3 +444,45 @@ fn pi_coeff(expr: &Expr) -> Option<Rat> {
     }
     saw_pi.then_some(coeff)
 }
+
+pub(super) fn guarded_power(
+    e: &Expr,
+    d: i64,
+    domain: Option<&crate::ast::Domain>,
+    square_root: bool,
+) -> Option<Expr> {
+    let dom = domain?;
+    let Expr::Pow(base, power) = e else {
+        return None;
+    };
+    let n = super::calc_deriv_equiv::exact_int(power)?;
+    if n == 0
+        || (square_root && (n < 0 || n % 2 == 0))
+        || (n < 0 && !super::calc_deriv_equiv::nonzero_under(dom, base))
+    {
+        return None;
+    }
+    super::domain_check_imply::covers_set(
+        dom,
+        &std::collections::BTreeSet::from([crate::ast::Constraint::NonNegative((**base).clone())]),
+    )
+    .ok()?;
+    Some(Expr::pow((**base).clone(), Expr::rat(n, d)))
+}
+
+pub(super) fn normalize_log_base(
+    u: &Expr,
+    b: &Expr,
+    domain: Option<&crate::ast::Domain>,
+) -> Option<Expr> {
+    let dom = domain?;
+    let ok_u = super::calc_deriv_equiv::positive_under(dom, u);
+    let ok_b = super::calc_deriv_equiv::positive_under(dom, b)
+        && super::calc_deriv_equiv::nonzero_under(dom, &Expr::add(vec![b.clone(), Expr::int(-1)]));
+    (ok_u && ok_b).then(|| {
+        Expr::mul(vec![
+            Expr::ln(u.clone()),
+            Expr::pow(Expr::ln(b.clone()), Expr::int(-1)),
+        ])
+    })
+}

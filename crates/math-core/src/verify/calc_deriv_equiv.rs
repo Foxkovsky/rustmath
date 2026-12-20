@@ -16,7 +16,9 @@ use std::collections::BTreeSet;
 use crate::ast::{BaseSet, Constraint, Domain, Expr, FuncKind, MathConst};
 use crate::num::{Int, Rat};
 
-use super::calc_deriv_equiv_rad::{odd_root_poly_equiv, phase_shift_half_pi, sqrt_pull_sq_denom};
+use super::calc_deriv_equiv_rad::{
+    guarded_power, odd_root_poly_equiv, phase_shift_half_pi, sqrt_pull_sq_denom,
+};
 use super::domain_check_imply::covers_set;
 use super::{eval, exact_eval, trig_equiv};
 
@@ -135,8 +137,9 @@ fn normalize_func(kind: FuncKind, args: Vec<Expr>, domain: Option<&Domain>, dept
             if let Some(power) = guarded_power(u, 2, domain, true) {
                 return power;
             }
-            if let Some(reduced) =
-                sqrt_even_power(u).or_else(|| sqrt_pull_sq_denom(u, false, domain))
+            if let Some(reduced) = sqrt_even_power(u)
+                .or_else(|| super::exact_eval_root::sqrt_reduction(std::slice::from_ref(u)))
+                .or_else(|| sqrt_pull_sq_denom(u, false, domain))
             {
                 return reduced;
             }
@@ -181,6 +184,12 @@ fn normalize_func(kind: FuncKind, args: Vec<Expr>, domain: Option<&Domain>, dept
                 return expanded;
             }
             Expr::func(FuncKind::Ln, args)
+        }
+        (FuncKind::Log, [u, b]) => super::calc_deriv_equiv_rad::normalize_log_base(u, b, domain)
+            .unwrap_or_else(|| Expr::func(kind, args)),
+        (FuncKind::Log10, [u]) => {
+            super::calc_deriv_equiv_rad::normalize_log_base(u, &Expr::int(10), domain)
+                .unwrap_or_else(|| Expr::func(kind, args))
         }
         _ => Expr::func(kind, args),
     }
@@ -433,7 +442,7 @@ fn ln_guarded_factor(factor: &Expr, domain: &Domain) -> Option<Expr> {
     positive_under(domain, factor).then(|| Expr::ln(factor.clone()))
 }
 
-fn positive_under(domain: &Domain, expr: &Expr) -> bool {
+pub(super) fn positive_under(domain: &Domain, expr: &Expr) -> bool {
     if exact_eval::is_provably_positive_const(expr) {
         return true;
     }
@@ -470,21 +479,4 @@ fn rat_to_expr(value: &Rat) -> Expr {
     } else {
         Expr::Rat(value.clone())
     }
-}
-
-fn guarded_power(e: &Expr, d: i64, domain: Option<&Domain>, square_root: bool) -> Option<Expr> {
-    let dom = domain?;
-    let Expr::Pow(base, power) = e else {
-        return None;
-    };
-    let n = exact_int(power)?;
-    if n == 0 || (square_root && (n < 0 || n % 2 == 0)) || (n < 0 && !nonzero_under(dom, base)) {
-        return None;
-    }
-    covers_set(
-        dom,
-        &BTreeSet::from([Constraint::NonNegative((**base).clone())]),
-    )
-    .ok()?;
-    Some(Expr::pow((**base).clone(), Expr::rat(n, d)))
 }

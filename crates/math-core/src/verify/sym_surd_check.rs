@@ -6,7 +6,7 @@ use crate::ast::{Domain, Expr, FuncKind, RelOp, Root, SymbolId, Unsupported, Ver
 use crate::num::{Int, Rat};
 use crate::poly::multivar::MultiPoly;
 
-use super::sym_surd::{Sign, SymQuadSurd, negate, poly_of, root_satisfies_domain};
+use super::sym_surd::{Sign, SymQuadSurd, atom_sign, negate, poly_of, root_satisfies_domain};
 
 pub(crate) fn sign_of(domain: &Domain, poly: &MultiPoly) -> Option<Sign> {
     if poly.is_zero() {
@@ -22,30 +22,59 @@ pub(crate) fn sign_of(domain: &Domain, poly: &MultiPoly) -> Option<Sign> {
     if let Some(sign) = atom_sign(poly) {
         return Some(sign);
     }
+    use crate::ast::Constraint as C;
+    let mut best: Option<Sign> = None;
     for constraint in &domain.constraints {
         let (expr, base) = match constraint {
-            crate::ast::Constraint::Zero(expr) => (expr, Sign::Zero),
-            crate::ast::Constraint::NonZero(expr) => (expr, Sign::NonZero),
-            crate::ast::Constraint::Positive(expr) => (expr, Sign::Positive),
-            crate::ast::Constraint::NonNegative(expr) => (expr, Sign::NonNegative),
-            crate::ast::Constraint::Negative(expr) => (expr, Sign::Negative),
+            C::Zero(e) => (e, Sign::Zero),
+            C::NonZero(e) => (e, Sign::NonZero),
+            C::Positive(e) => (e, Sign::Positive),
+            C::NonNegative(e) => (e, Sign::NonNegative),
+            C::Negative(e) => (e, Sign::Negative),
         };
         let Some(known) = poly_of(expr) else { continue };
-        if known == *poly {
-            return Some(base);
-        }
-        if let Ok(Some(quotient)) = poly.exact_div_by(&known)
-            && let Some(scale) = atom_sign(&quotient)
-        {
-            if scale == Sign::Positive {
-                return Some(base);
+        let derived = if known == *poly {
+            Some(base)
+        } else if let Ok(Some(q)) = poly.exact_div_by(&known) {
+            if base == Sign::Zero {
+                Some(Sign::Zero)
+            } else if let Some(scale) = atom_sign(&q) {
+                Some(if scale == Sign::Negative {
+                    negate(base)
+                } else {
+                    base
+                })
+            } else if matches!(base, Sign::NonZero | Sign::Positive | Sign::Negative)
+                && let Ok(Some(rem)) = q.exact_div_by(&known)
+                && let Some(scale @ (Sign::Positive | Sign::Negative)) = atom_sign(&rem)
+            {
+                Some(scale)
+            } else {
+                None
             }
-            if scale == Sign::Negative {
-                return Some(negate(base));
-            }
+        } else {
+            None
+        };
+        if let Some(next) = derived {
+            best = Some(merge_sign(best, next));
         }
     }
-    None
+    best
+}
+
+fn merge_sign(best: Option<Sign>, next: Sign) -> Sign {
+    match (best, next) {
+        (Some(Sign::NonNegative), Sign::NonZero) | (Some(Sign::NonZero), Sign::NonNegative) => {
+            Sign::Positive
+        }
+        (Some(Sign::NonPositive), Sign::NonZero) | (Some(Sign::NonZero), Sign::NonPositive) => {
+            Sign::Negative
+        }
+        (Some(prev @ (Sign::Zero | Sign::Positive | Sign::Negative)), _) => prev,
+        (_, strong @ (Sign::Zero | Sign::Positive | Sign::Negative)) => strong,
+        (Some(prev), _) => prev,
+        (None, s) => s,
+    }
 }
 pub(crate) fn nonzero(domain: &Domain, poly: &MultiPoly) -> bool {
     if poly.is_zero() {
@@ -99,31 +128,6 @@ pub(crate) fn nonzero(domain: &Domain, poly: &MultiPoly) -> bool {
     rem.as_constant().is_some_and(|c| !c.is_zero())
 }
 
-/// Sign of a polynomial built only from positive transcendental atoms.
-fn atom_sign(poly: &MultiPoly) -> Option<Sign> {
-    let mut signs = Vec::new();
-    for (monomial, coefficient) in poly.terms() {
-        if !monomial.keys().all(is_positive_atom) {
-            return None;
-        }
-        if coefficient.is_zero() {
-            return None;
-        }
-        signs.push(coefficient.is_positive());
-    }
-    match signs.first() {
-        Some(first) if signs.iter().all(|current| current == first) => Some(if *first {
-            Sign::Positive
-        } else {
-            Sign::Negative
-        }),
-        _ => None,
-    }
-}
-
-fn is_positive_atom(symbol: &SymbolId) -> bool {
-    matches!(symbol.as_str(), "\u{1}pi" | "\u{1}exp")
-}
 pub(crate) fn coeff(coeffs: &BTreeMap<u32, MultiPoly>, degree: u32) -> MultiPoly {
     coeffs.get(&degree).cloned().unwrap_or_else(MultiPoly::zero)
 }
