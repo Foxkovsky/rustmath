@@ -84,7 +84,7 @@ fn implication_equation(l1: &Expr, r1: &Expr, l2: &Expr, r2: &Expr) -> bool {
     {
         return true;
     }
-    if abs_reduction(l1, r1, &target) {
+    if abs_reduction(l1, r1, &target) || super::radical_imply::check(l1, r1, &target) {
         return true;
     }
     (2..=8).any(|power| {

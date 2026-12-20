@@ -4,7 +4,6 @@ use core::cmp::Ordering;
 
 use crate::ast::{Constraint, Expr, FuncKind, RelOp, Root, Step, SymbolId, Unsupported};
 use crate::canon::eval::as_rat;
-use crate::canon::surd::QuadSurd;
 use crate::canon::{canon, canon_expand};
 use crate::num::Rat;
 
@@ -54,6 +53,7 @@ pub(super) enum Form {
         poly: Expr,
         radicands: Vec<Expr>,
     },
+    Extended(super::radical_eq_ext::ExtForm),
 }
 
 /// Collects every required radicand guard of the equation.
@@ -106,6 +106,12 @@ fn collect_guards(expr: &Expr, var: &SymbolId, guards: &mut Vec<Constraint>) {
             collect_guards(right, var, guards);
         }
         Expr::Pow(base, exp) => {
+            if let Some(r) = as_rat(exp).or_else(|| canon(exp).ok().and_then(|c| as_rat(&c)))
+                && r.denom().to_i64().is_some_and(|d| d >= 2 && d % 2 == 0)
+                && base.free_symbols().contains(var)
+            {
+                push_guard(guards, Constraint::non_negative(base.as_ref().clone()));
+            }
             collect_guards(base, var, guards);
             collect_guards(exp, var, guards);
         }
@@ -122,21 +128,42 @@ fn push_guard(guards: &mut Vec<Constraint>, guard: Constraint) {
 /// Parses `sqrt(A) = B`, `sqrt(A) + sqrt(B) = C`, or `root(n, A) = B`.
 fn parse(problem: &Expr) -> Option<Form> {
     let (left, right) = equation_parts(problem)?;
+    if super::radical_eq_ext::has_abs(left) || super::radical_eq_ext::has_abs(right) {
+        return super::radical_eq_ext::parse_extended(left, right);
+    }
     parse_side(left, right)
         .or_else(|| parse_side(right, left))
         .or_else(|| super::m2_radical_filter::parse_squared_sqrt(left, right))
+        .or_else(|| super::radical_eq_ext::parse_extended(left, right))
+}
+
+pub(super) fn parse_branch(problem: &Expr) -> Option<Form> {
+    parse(problem)
+}
+
+pub(super) fn target_for_branch(problem: &Expr) -> Result<Option<Expr>, Unsupported> {
+    let Some(form) = parse(problem) else {
+        return Ok(None);
+    };
+    target_polynomial(&form)
 }
 
 use super::alg_eq::{self, difference, equation_parts};
 
 fn parse_side(left: &Expr, right: &Expr) -> Option<Form> {
     if let Some((coeff, radicand)) = scaled_sqrt(left) {
-        return Some(Form::SingleSqrt {
-            radicand,
-            other: scale_by_inv(right.clone(), &coeff)?,
-        });
+        let other = scale_by_inv(right.clone(), &coeff)?;
+        if other.free_symbols().is_empty()
+            || !super::classify_helpers::contains_any_radical(&other)
+            || scaled_sqrt(&other).is_some()
+        {
+            return Some(Form::SingleSqrt { radicand, other });
+        }
     }
-    if let Some((coeff, degree, radicand)) = scaled_nth_root(left) {
+    if let Some((coeff, degree, radicand)) = scaled_nth_root(left)
+        && (right.free_symbols().is_empty()
+            || !super::classify_helpers::contains_any_radical(right))
+    {
         return Some(Form::Root {
             degree,
             radicand,
@@ -188,10 +215,15 @@ fn isolate_terms(items: &[Expr], right: &Expr) -> Option<Form> {
         })?;
     }
     match radicals.as_slice() {
-        [(coeff, radicand)] => Some(Form::SingleSqrt {
-            radicand: radicand.clone(),
-            other: scale_by_inv(other, coeff)?,
-        }),
+        [(coeff, radicand)]
+            if other.free_symbols().is_empty()
+                || !super::classify_helpers::contains_any_radical(&other) =>
+        {
+            Some(Form::SingleSqrt {
+                radicand: radicand.clone(),
+                other: scale_by_inv(other, coeff)?,
+            })
+        }
         [(c1, first), (c2, second)] if c1.is_one() && (c2.is_one() || c2.neg_val().is_one()) => {
             Some(Form::TwoSqrt {
                 first: first.clone(),
@@ -327,6 +359,7 @@ fn target_polynomial(form: &Form) -> Result<Option<Expr>, Unsupported> {
             radicand.clone(),
         ]))),
         Form::SquaredSqrt { poly, .. } => Ok(Some(poly.clone())),
+        Form::Extended(ext) => super::radical_eq_ext::target_polynomial(ext),
     }
 }
 
@@ -397,39 +430,11 @@ fn refuted_without_raising(form: &Form) -> Result<bool, Unsupported> {
             }
             other
         }
-        Form::ProductSqrt { .. } | Form::SquaredSqrt { .. } => return Ok(false),
+        Form::ProductSqrt { .. } | Form::SquaredSqrt { .. } | Form::Extended(_) => {
+            return Ok(false);
+        }
     };
-    Ok(constant_sign(other)? == Some(Ordering::Less))
-}
-
-fn constant_sign(expr: &Expr) -> Result<Option<Ordering>, Unsupported> {
-    let norm = canon(expr)?;
-    if let Some(value) = QuadSurd::try_from_expr(&norm)? {
-        return Ok(value.sign_real().ok());
-    }
-    if let Expr::Add(items) = &norm
-        && let [a, b] = items.as_slice()
-        && let (Some(va), Some(vb)) = (QuadSurd::try_from_expr(a)?, QuadSurd::try_from_expr(b)?)
-        && let (Ok(sa), Ok(sb)) = (va.sign_real(), vb.sign_real())
-        && sa != Ordering::Equal
-        && sb != Ordering::Equal
-    {
-        if sa == sb {
-            return Ok(Some(sa));
-        }
-        let sq_a = va.checked_mul(&va).ok();
-        let sq_b = vb.checked_mul(&vb).ok();
-        if let (Some(qa), Some(qb)) = (sq_a, sq_b)
-            && let Ok(ord) = qa.cmp_real(&qb)
-        {
-            return Ok(Some(match ord {
-                Ordering::Greater => sa,
-                Ordering::Less => sb,
-                Ordering::Equal => Ordering::Equal,
-            }));
-        }
-    }
-    Ok(None)
+    Ok(super::m2_radical_filter::constant_sign(other)? == Some(Ordering::Less))
 }
 
 /// Solves the raised polynomial and filters every candidate.

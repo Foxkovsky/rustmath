@@ -65,8 +65,10 @@ pub(crate) fn contains_radical(expr: &Expr, var: &SymbolId) -> bool {
             .get(1)
             .is_some_and(|radicand| radicand.free_symbols().contains(var)),
         Expr::Pow(base, exponent) => {
-            let fractional = matches!(exponent.as_ref(), Expr::Rat(value)
-                if value.denom().to_i64().is_some_and(|denom| denom >= 2));
+            let fractional = crate::canon::canon(exponent)
+                .ok()
+                .and_then(|c| crate::canon::eval::as_rat(&c))
+                .is_some_and(|value| value.denom().to_i64().is_some_and(|denom| denom >= 2));
             (fractional && base.free_symbols().contains(var))
                 || contains_radical(base, var)
                 || contains_radical(exponent, var)
@@ -85,7 +87,13 @@ pub(crate) fn transcendental_kind(
     input: &Expr,
     var: &SymbolId,
 ) -> Result<Option<ProblemKind>, Unsupported> {
-    if contains_abs(input, var)
+    let pure_radical_with_abs = contains_radical(input, var)
+        && !contains_log(input, var)
+        && !contains_exp(input, var)
+        && crate::canon::canon(input)
+            .ok()
+            .is_none_or(|c| contains_radical(&c, var));
+    if (contains_abs(input, var) && !pure_radical_with_abs)
         || (contains_radical(input, var)
             && !contains_log(input, var)
             && !contains_exp(input, var)

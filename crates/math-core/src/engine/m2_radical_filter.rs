@@ -74,6 +74,35 @@ pub(super) fn scaled_nth_root(expr: &Expr) -> Option<(Rat, i64, Expr)> {
     (!coeff.is_zero()).then_some((coeff, deg, rad))
 }
 
+/// Returns the real sign of a constant expression when determinable in `Q(sqrt(d))`.
+pub(super) fn constant_sign(expr: &Expr) -> Result<Option<Ordering>, Unsupported> {
+    let norm = crate::canon::canon(expr)?;
+    if let Some(value) = QuadSurd::try_from_expr(&norm)? {
+        return Ok(value.sign_real().ok());
+    }
+    if let Expr::Add(items) = &norm
+        && let [a, b] = items.as_slice()
+        && let (Some(va), Some(vb)) = (QuadSurd::try_from_expr(a)?, QuadSurd::try_from_expr(b)?)
+        && let (Ok(sa), Ok(sb)) = (va.sign_real(), vb.sign_real())
+        && sa != Ordering::Equal
+        && sb != Ordering::Equal
+    {
+        if sa == sb {
+            return Ok(Some(sa));
+        }
+        if let (Ok(qa), Ok(qb)) = (va.checked_mul(&va), vb.checked_mul(&vb))
+            && let Ok(ord) = qa.cmp_real(&qb)
+        {
+            return Ok(Some(match ord {
+                Ordering::Greater => sa,
+                Ordering::Less => sb,
+                Ordering::Equal => Ordering::Equal,
+            }));
+        }
+    }
+    Ok(None)
+}
+
 /// True when the candidate satisfies the original radical equation.
 pub(super) fn satisfies_form(
     form: &Form,
@@ -82,6 +111,9 @@ pub(super) fn satisfies_form(
     root: &Expr,
 ) -> Result<bool, Unsupported> {
     if let Some(point) = QuadSurd::try_from_expr(root)? {
+        if let Form::Extended(ext) = form {
+            return satisfies_extended_surd(ext, problem, var, &point);
+        }
         return satisfies_surd(form, var, &point);
     }
     let Some((left, right)) = alg_eq::equation_parts(problem) else {
@@ -198,7 +230,58 @@ fn satisfies_surd(form: &Form, var: &SymbolId, point: &QuadSurd) -> Result<bool,
             }
             Ok(eval_poly_surd(poly, var, point)?.is_zero())
         }
+        Form::Extended(_) => Ok(false),
     }
+}
+
+fn satisfies_extended_surd(
+    ext: &super::radical_eq_ext::ExtForm,
+    problem: &Expr,
+    var: &SymbolId,
+    point: &QuadSurd,
+) -> Result<bool, Unsupported> {
+    if let super::radical_eq_ext::ExtForm::SingleAbsRadical {
+        abs_inner,
+        pos_eq,
+        neg_eq,
+        ..
+    } = ext
+    {
+        let inner_val = eval_poly_surd(abs_inner, var, point)?;
+        let branch = if inner_val.sign_real()? == Ordering::Less {
+            neg_eq
+        } else {
+            pos_eq
+        };
+        if let Some(branch_form) = super::radical_eq::parse_branch(branch) {
+            return satisfies_form(&branch_form, branch, var, &point.to_expr());
+        }
+    }
+    if let super::radical_eq_ext::ExtForm::FracPow { base, p, q, rhs } = ext {
+        let b = eval_poly_surd(base, var, point)?;
+        let r = eval_poly_surd(rhs, var, point)?;
+        let (bs, rs) = (b.sign_real()?, r.sign_real()?);
+        if *q % 2 == 0 && (bs == Ordering::Less || rs == Ordering::Less) {
+            return Ok(false);
+        }
+        if *p % 2 == 0 && rs == Ordering::Less {
+            return Ok(false);
+        }
+        if *p % 2 != 0 && *q % 2 != 0 && bs != rs {
+            return Ok(false);
+        }
+        let pu = u32::try_from(*p).map_err(|_| Unsupported::OutOfScope("nested_radicals"))?;
+        let qu = u32::try_from(*q).map_err(|_| Unsupported::OutOfScope("nested_radicals"))?;
+        return Ok(b.checked_pow(pu)? == r.checked_pow(qu)?);
+    }
+    let domain = crate::ast::Domain::real();
+    if crate::verify::violated_constraint(&domain, problem, var, point).is_some() {
+        return Ok(false);
+    }
+    let Some(val) = crate::verify::eval_at_point(problem, var, point) else {
+        return Err(Unsupported::OutOfScope("nested_radicals"));
+    };
+    Ok(val.is_zero())
 }
 
 /// Parses equations containing `(sqrt(u))^(2k)` (and no other radicals) by rewriting

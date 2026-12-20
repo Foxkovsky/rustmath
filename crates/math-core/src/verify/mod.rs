@@ -129,6 +129,7 @@ mod ode_verify;
 mod param_partition;
 mod param_verify;
 mod power_product;
+mod radical_imply;
 mod rat_interval;
 mod rational_eval;
 mod root_check;
