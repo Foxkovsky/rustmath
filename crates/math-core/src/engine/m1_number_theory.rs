@@ -351,6 +351,20 @@ fn closed_int(expr: &Expr) -> Option<Int> {
         return value.is_integer().then(|| value.numer());
     }
     match expr {
+        Expr::Pow(base, exponent) => {
+            let exp = u32::try_from(closed_int(exponent)?.to_i64()?).ok()?;
+            let value = closed_int(base)?;
+            if value.is_zero() && exp == 0 {
+                return None;
+            }
+            value.checked_pow(exp).ok()
+        }
+        Expr::Add(xs) => xs
+            .iter()
+            .try_fold(Int::zero(), |sum, x| sum.checked_add(&closed_int(x)?).ok()),
+        Expr::Mul(xs) => xs.iter().try_fold(Int::one(), |product, x| {
+            product.checked_mul(&closed_int(x)?).ok()
+        }),
         Expr::Func(FuncKind::Gcd, args) => gcd_of(args),
         Expr::Func(FuncKind::Lcm, args) => lcm_of(args),
         Expr::Func(FuncKind::Mod, args) => {

@@ -186,7 +186,10 @@ fn extract_linear(
             mul_linear(&lc, &l0, &rc, &r0, budget.max_int_bits)
         }
         CertExpr::Pow { base, exp } => match *exp {
-            0 => Ok((vec![ExactRat::zero(); n], ExactRat::one())),
+            0 => {
+                extract_linear(base, targets, budget, depth + 1, nodes)?;
+                Ok((vec![ExactRat::zero(); n], ExactRat::one()))
+            }
             1 => extract_linear(base, targets, budget, depth + 1, nodes),
             _ => Err(CertError::UnsupportedOperator),
         },

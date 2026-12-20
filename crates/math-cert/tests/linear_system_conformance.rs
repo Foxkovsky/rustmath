@@ -209,3 +209,20 @@ fn rejects_nonlinear_equation_and_noncanonical_inverse_entry() {
         Err(CertError::NonCanonicalRational)
     );
 }
+
+#[test]
+fn zero_exponent_must_not_hide_an_undefined_linear_operand() {
+    let bad = CertExpr::Pow {
+        base: Box::new(CertExpr::Div {
+            num: Box::new(int(1)),
+            den: Box::new(int(0)),
+        }),
+        exp: 0,
+    };
+    let one = CertRat::from_int(1);
+    let claim = sys_claim(&["x"], vec![eq(var("x"), bad)], vec![one.clone()]);
+    assert_eq!(
+        check_sys(&claim, vec![vec![one]]),
+        Err(CertError::UnsupportedOperator)
+    );
+}

@@ -327,9 +327,23 @@ fn trig_cos_eq_and_ineq_bound_routes() {
             Witness::TrigCosGeQ {
                 point: Some((r(3, 5), r(4, 5))),
             },
-            Completeness::Complete,
+            Completeness::SoundOnly,
         ),
         Ok(Verdict::Accepted)
+    );
+    assert_eq!(
+        run_json(
+            CertExpr::TrigCosBound { target: r(1, 2) },
+            Conclusion::TrigCosGeResult {
+                always_holds: false,
+                point: Some((r(3, 5), r(4, 5))),
+            },
+            Witness::TrigCosGeQ {
+                point: Some((r(3, 5), r(4, 5))),
+            },
+            Completeness::Complete,
+        ),
+        Err(CertError::CompletenessUnproved)
     );
 }
 
@@ -389,4 +403,27 @@ fn implication_and_subst_routes_enforce_sound_only_completeness() {
         ),
         Err(CertError::CompletenessUnproved)
     );
+}
+
+#[test]
+fn one_cosine_point_does_not_prove_all_solutions() {
+    let point = Some((r(0, 1), r(1, 1)));
+    for (strength, expected) in [
+        (Completeness::SoundOnly, Ok(Verdict::Accepted)),
+        (Completeness::Complete, Err(CertError::CompletenessUnproved)),
+    ] {
+        assert_eq!(
+            run_json(
+                CertExpr::TrigCosBound { target: r(0, 1) },
+                Conclusion::TrigCosEqResult {
+                    point: point.clone()
+                },
+                Witness::TrigCosEqQ {
+                    point: point.clone()
+                },
+                strength
+            ),
+            expected
+        );
+    }
 }

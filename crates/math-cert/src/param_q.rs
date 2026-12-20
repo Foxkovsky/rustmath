@@ -172,7 +172,10 @@ fn eval_affine(
                 return Err(CertError::BudgetExceeded("exponent"));
             }
             match *exp {
-                0 => Ok((Vec::new(), vec![ExactRat::one()])),
+                0 => {
+                    eval_affine(base, var_x, param, budget, depth + 1, nodes)?;
+                    Ok((Vec::new(), vec![ExactRat::one()]))
+                }
                 1 => eval_affine(base, var_x, param, budget, depth + 1, nodes),
                 k => {
                     let (a, b) = eval_affine(base, var_x, param, budget, depth + 1, nodes)?;

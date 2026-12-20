@@ -7,7 +7,7 @@ package org.rustmath.editor.io
 internal object LatexNumericNormalizer {
     private val OVERLINE_REPEAT_REGEX = Regex("""(?<![\p{L}\d.])(\d+)[.,](\d*)\\overline\{(\d+)\}""")
     private val PAREN_REPEAT_REGEX = Regex("""(?<![\p{L}\d.])(\d+)[.,]\((\d+)\)""")
-    private val INFIX_MOD_REGEX = Regex("""([0-9a-zA-Z)\]}]+)\s+(?:\\bmod|\\mod|mod)\s+([0-9a-zA-Z(\[{\\]+)""")
+    private val INFIX_MOD_REGEX = Regex("""(?<=[\p{L}\d)\]}!%])\s+mod\s+""")
     private val BRACED_SUB_REGEX = Regex("""([A-Za-z])_\{([0-9]+)\}""")
 
     /** Unwraps simple numeric LaTeX subscripts (`x_{1}` -> `x_1`), skipping `\log_{10}` / `\lim_{...}`. */
@@ -104,11 +104,46 @@ internal object LatexNumericNormalizer {
     fun normalizeInfixMod(input: String): String {
         if (!input.contains("mod")) return input
         var s = input
-        repeat(8) {
+        var count = 0
+        while (true) {
             val m = INFIX_MOD_REGEX.find(s) ?: return s
-            s = s.replaceRange(m.range, "mod(${m.groupValues[1]}, ${m.groupValues[2]})")
+            if (++count > 64) throw PasteLimitExceeded()
+            val start = operandBoundary(s, m.range.first - 1, -1) + 1
+            val end = operandBoundary(s, m.range.last + 1, 1)
+            val left = s.substring(start, m.range.first).trim()
+            val right = s.substring(m.range.last + 1, end).trim()
+            if (left.isEmpty() || right.isEmpty()) throw PasteLimitExceeded()
+            s = s.replaceRange(start, end, "mod($left, $right)")
         }
-        return s
+    }
+
+    // Like multiplication, mod associates to the left. Keep powers, unary
+    // signs and balanced function arguments intact on either side.
+    private fun operandBoundary(s: String, start: Int, direction: Int): Int {
+        var i = start
+        var depth = 0
+        while (i in s.indices) {
+            val ch = s[i]
+            when (ch) {
+                '(', '{', '[' -> depth += direction
+                ')', '}', ']' -> depth -= direction
+                else -> if (depth == 0) {
+                    if (ch in "=<>≤≥≠,;:") return i
+                    if (direction > 0 && ch in "*/·×÷") return i
+                    if (ch in "+-−" && i != start) {
+                        var prev = i - 1
+                        while (prev >= 0 && s[prev].isWhitespace()) prev--
+                        if (prev >= 0 && s[prev] !in "^*/·×÷([{=<>≤≥≠,;:+-−") return i
+                    }
+                    if (direction > 0 && ch.isWhitespace() && s.startsWith("mod", i + 1)
+                        && s.getOrNull(i + 4)?.isWhitespace() == true
+                    ) return i
+                }
+            }
+            if (depth < 0) return i
+            i += direction
+        }
+        return i
     }
 
     private fun repeatingToFrac(wholeStr: String, nonRepStr: String, repStr: String): String? {
@@ -116,12 +151,19 @@ internal object LatexNumericNormalizer {
         val powNon = pow10(nonRepStr.length) ?: return null
         val powRep = pow10(repStr.length) ?: return null
         val den = (powRep - 1L) * powNon
-        val whole = wholeStr.toLongOrNull() ?: return null
         val nonRep = if (nonRepStr.isEmpty()) 0L else (nonRepStr.toLongOrNull() ?: return null)
         val rep = repStr.toLongOrNull() ?: return null
         // exact value = whole + (nonRep * (10^r - 1) + rep) / ((10^r - 1) * 10^k)
         val fracNum = nonRep * (powRep - 1L) + rep
-        val totalNum = whole * den + fracNum
+        // The numerator can have 21 digits. Each decimal carry is at most den.
+        var carry = fracNum
+        val digits = StringBuilder()
+        for (digit in wholeStr.reversed()) {
+            val column = digit.digitToInt() * den + carry
+            digits.append(column % 10)
+            carry = column / 10
+        }
+        val totalNum = (carry.toString() + digits.reverse()).trimStart('0').ifEmpty { "0" }
         return "\\frac{$totalNum}{$den}"
     }
 

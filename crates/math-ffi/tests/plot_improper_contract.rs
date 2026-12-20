@@ -117,3 +117,28 @@ fn singular_finite_endpoint_marks_open_pole_and_vertical_asymptote() {
         plot.markers
     );
 }
+
+#[test]
+fn large_finite_endpoint_does_not_create_a_pole_or_truncate_shading() {
+    let resp = solve_protocol(
+        "{integral_def({1},{inf},{frac({20},{x^2})})}",
+        LocaleDto::En,
+    );
+    let plot = resp.plot.unwrap();
+    assert!(
+        plot.markers
+            .iter()
+            .any(|m| m.label.contains("a=1") && !m.open)
+    );
+    assert!(
+        plot.segments
+            .iter()
+            .all(|s| s.style != PlotStrokeDto::Asymptote)
+    );
+    assert!(
+        plot.shaded
+            .iter()
+            .flat_map(|s| &s.polygon)
+            .any(|p| p.x_micros == 1_000_000 && p.y_micros == 20_000_000)
+    );
+}

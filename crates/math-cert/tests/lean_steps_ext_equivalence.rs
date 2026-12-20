@@ -262,7 +262,7 @@ fn trig_bounds_and_lhopital_steps_agree_between_rust_and_lean() {
     check_accept("stepext_trigeq_ok", &trig_eq_ok);
 
     let pt = Some((r(3, 5), r(4, 5)));
-    let trig_ge_ok = env(
+    let mut trig_ge_ok = env(
         CertExpr::TrigCosBound { target: r(1, 2) },
         Conclusion::TrigCosGeResult {
             always_holds: false,
@@ -270,6 +270,7 @@ fn trig_bounds_and_lhopital_steps_agree_between_rust_and_lean() {
         },
         Witness::TrigCosGeQ { point: pt },
     );
+    trig_ge_ok.claim.completeness = Completeness::SoundOnly;
     check_accept("stepext_trigge_ok", &trig_ge_ok);
 
     let lhop_ok = env(

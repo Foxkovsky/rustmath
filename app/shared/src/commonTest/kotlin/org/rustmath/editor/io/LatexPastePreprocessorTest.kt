@@ -9,6 +9,36 @@ import kotlin.test.assertTrue
 
 class LatexPastePreprocessorTest {
     @Test
+    fun largeRepeatingDecimalsRetainAllDigits() {
+        assertPaste("{frac({10000000123446789012},{999999999999})}", "10000000.(123456789012)")
+    }
+
+    @Test
+    fun infixModKeepsRegionalDivisionAndDecimalOperands() {
+        assertPaste(toProto("mod(6 ÷ 3, 2)"), "6 : 3 mod 2")
+        assertPaste(toProto("mod(2.5, 2)"), "2,5 mod 2")
+    }
+
+    @Test
+    fun infixModKeepsUnarySignsAfterRelations() {
+        for (relation in listOf("<", ">", "≤", "≥", "=")) {
+            assertPaste(toProto("x $relation mod(-7, 3)"), "x $relation -7 mod 3")
+        }
+    }
+
+    @Test
+    fun infixModPreservesOperandsAndAssociativity() {
+        for ((infix, explicit) in listOf(
+            "14 mod 2^3" to "mod(14, 2^3)",
+            "2^3 mod 5" to "mod(2^3, 5)",
+            "(12+2) mod (1+3)" to "mod((12+2), (1+3))",
+            """2 + 17 \bmod 5 mod 2""" to "2 + mod(mod(17, 5), 2)",
+            "2*7 mod 5" to "mod(2*7, 5)",
+            "17 mod 5 * 2" to "mod(17, 5) * 2",
+        )) assertPaste(toProto(explicit), infix)
+    }
+
+    @Test
     fun postfixChainsCannotBypassTheTreeDepthLimit() {
         assertTrue(TextToAstParser.parse("x" + "!".repeat(200)).isEmpty)
     }

@@ -26,6 +26,15 @@ fn run_json(
     conclusion: Conclusion,
     witness: Witness,
 ) -> Result<Verdict, CertError> {
+    run_with_strength(problem, conclusion, witness, Completeness::Complete)
+}
+
+fn run_with_strength(
+    problem: CertExpr,
+    conclusion: Conclusion,
+    witness: Witness,
+    completeness: Completeness,
+) -> Result<Verdict, CertError> {
     let claim = Claim {
         problem,
         targets: Vec::new(),
@@ -33,7 +42,7 @@ fn run_json(
         domain_restrictions: Vec::new(),
         assumptions: Vec::new(),
         conclusion,
-        completeness: Completeness::Complete,
+        completeness,
     };
     let env = CertificateEnvelope {
         version: CERT_VERSION,
@@ -65,36 +74,39 @@ fn nonlinear_system_circle_and_line_accepts_and_rejects_duplicates_or_bad_tuple(
         equations: eqs,
     };
     assert_eq!(
-        run_json(
+        run_with_strength(
             problem.clone(),
             Conclusion::NonlinearTuples {
                 tuples: tuples.clone(),
             },
             Witness::NonlinearSystemQ { tuples },
+            Completeness::SoundOnly,
         ),
         Ok(Verdict::Accepted)
     );
     // Reject duplicate tuples
     let dup = vec![vec![r(3, 1), r(4, 1)], vec![r(3, 1), r(4, 1)]];
     assert_eq!(
-        run_json(
+        run_with_strength(
             problem.clone(),
             Conclusion::NonlinearTuples {
                 tuples: dup.clone(),
             },
             Witness::NonlinearSystemQ { tuples: dup },
+            Completeness::SoundOnly,
         ),
         Err(CertError::NonCanonicalWitness)
     );
     // Reject non-solution tuple (3, 5)
     let bad = vec![vec![r(3, 1), r(5, 1)]];
     assert_eq!(
-        run_json(
+        run_with_strength(
             problem,
             Conclusion::NonlinearTuples {
                 tuples: bad.clone(),
             },
             Witness::NonlinearSystemQ { tuples: bad },
+            Completeness::SoundOnly,
         ),
         Err(CertError::ConclusionMismatch)
     );
@@ -305,5 +317,120 @@ fn rat_limit_finite_hole_and_infinity_ratio_accept_and_reject_forgeries() {
             },
         ),
         Err(CertError::ConclusionMismatch)
+    );
+}
+
+#[test]
+fn tuple_membership_does_not_certify_an_exhaustive_set() {
+    for tuples in [vec![], vec![vec![r(1, 1)]]] {
+        assert_eq!(
+            run_json(
+                CertExpr::NonlinearPolySystem {
+                    arity: 1,
+                    equations: vec![vec![term(1, 1, &[2]), term(-1, 1, &[0])]]
+                },
+                Conclusion::NonlinearTuples {
+                    tuples: tuples.clone()
+                },
+                Witness::NonlinearSystemQ { tuples },
+            ),
+            Err(CertError::CompletenessUnproved)
+        );
+    }
+}
+
+#[test]
+fn area_requires_constant_sign_even_when_samples_and_integral_agree() {
+    use math_cert::analysis_q::check_poly_area_split_q;
+    let check = |p: &[CertRat], f: &[CertRat], a, b, value| {
+        let nodes = [r(a, 1), r(b, 1)];
+        check_poly_area_split_q(
+            p,
+            &nodes[0],
+            &nodes[1],
+            f,
+            &nodes,
+            &[true],
+            &value,
+            &Budget::default(),
+        )
+    };
+    // Two roots at 1/2 and 3/2, but p(0), p(2), p(4) are all positive.
+    assert_eq!(
+        check(
+            &[r(3, 4), r(-2, 1), r(1, 1)],
+            &[r(0, 1), r(3, 4), r(-1, 1), r(1, 3)],
+            0,
+            4,
+            r(25, 3)
+        ),
+        Err(CertError::ConclusionMismatch)
+    );
+    assert_eq!(
+        check(
+            &[r(0, 1), r(1, 1)],
+            &[r(0, 1), r(0, 1), r(1, 2)],
+            -1,
+            1,
+            r(0, 1)
+        ),
+        Err(CertError::ConclusionMismatch)
+    );
+    // Touching zero without changing sign must remain valid.
+    assert_eq!(
+        check(
+            &[r(0, 1), r(0, 1), r(1, 1)],
+            &[r(0, 1), r(0, 1), r(0, 1), r(1, 3)],
+            -1,
+            2,
+            r(3, 1)
+        ),
+        Ok(())
+    );
+}
+
+#[test]
+fn area_respects_root_multiplicities_and_partition_budgets() {
+    // x^2(x-1)^3. The lower endpoint is repeated and the interior root is odd.
+    let p = [r(0, 1), r(0, 1), r(-1, 1), r(3, 1), r(-3, 1), r(1, 1)];
+    let f = [
+        r(0, 1),
+        r(0, 1),
+        r(0, 1),
+        r(-1, 3),
+        r(3, 4),
+        r(-3, 5),
+        r(1, 6),
+    ];
+    let nodes = [r(0, 1), r(1, 1), r(2, 1)];
+    let check = |pts: &[CertRat], signs: &[bool], area, budget: &Budget| {
+        math_cert::analysis_q::check_poly_area_split_q(
+            &p, &nodes[0], &nodes[2], &f, pts, signs, &area, budget,
+        )
+    };
+    assert_eq!(
+        check(
+            &[nodes[0].clone(), nodes[2].clone()],
+            &[true],
+            r(4, 5),
+            &Budget::default()
+        ),
+        Err(CertError::ConclusionMismatch)
+    );
+    assert_eq!(
+        check(&nodes, &[false, true], r(5, 6), &Budget::default()),
+        Ok(())
+    );
+    assert_eq!(
+        check(
+            &nodes,
+            &[false, true],
+            r(5, 6),
+            &Budget {
+                max_nodes: 2,
+                ..Budget::default()
+            }
+        ),
+        Err(CertError::BudgetExceeded("nodes"))
     );
 }

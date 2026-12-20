@@ -407,19 +407,25 @@ fn expected_exponentiated(
 
 /// Independently verifies a same-base or log-quotient reduction step (`LogSameBase`).
 pub(crate) fn check_log_reduce_step(step: &Step) -> Option<VerifyFailure> {
-    let (RelOp::Eq, orig_l, orig_r) = rel_parts(&step.before)? else {
+    let Some((RelOp::Eq, orig_l, orig_r)) = rel_parts(&step.before) else {
         return Some(VerifyFailure::NonZeroResidual);
     };
-    let (RelOp::Eq, after_l, after_r) = rel_parts(&step.after)? else {
+    let Some((RelOp::Eq, after_l, after_r)) = rel_parts(&step.after) else {
         return Some(VerifyFailure::NonZeroResidual);
     };
     let (lhs, rhs) =
         clear_log_quotient(orig_l, orig_r).unwrap_or_else(|| (orig_l.clone(), orig_r.clone()));
-    let base = first_const_base(&lhs).or_else(|| first_const_base(&rhs))?;
+    // None from a parser means unsupported. Only a verified step may
+    // return None from this checker.
+    let Some(base) = first_const_base(&lhs).or_else(|| first_const_base(&rhs)) else {
+        return Some(VerifyFailure::NonZeroResidual);
+    };
     let (mut logs, mut const_lhs) = (Vec::new(), Rat::zero());
-    collect_side(&lhs, &Rat::one(), &base, &mut logs, &mut const_lhs)?;
-    collect_side(&rhs, &Rat::from_i64(-1), &base, &mut logs, &mut const_lhs)?;
-    if logs.is_empty() {
+    if !exact_eval::valid_exp_base(&base)
+        || collect_side(&lhs, &Rat::one(), &base, &mut logs, &mut const_lhs).is_none()
+        || collect_side(&rhs, &Rat::from_i64(-1), &base, &mut logs, &mut const_lhs).is_none()
+        || logs.is_empty()
+    {
         return Some(VerifyFailure::NonZeroResidual);
     }
     let Some((exp_l, exp_r)) = expected_exponentiated(logs, &const_lhs.neg_val(), base) else {

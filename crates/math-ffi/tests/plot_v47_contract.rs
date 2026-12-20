@@ -104,12 +104,24 @@ fn binomial_choose_emits_pmf_stems_cdf_curve_and_step_linked_marker_across_local
             .filter(|s| s.style == PlotStrokeDto::Primary)
             .count();
         assert_eq!(stems, 6, "expected 6 stems j = 0..=5");
-        assert!(
-            plot.segments
-                .iter()
-                .any(|s| s.style == PlotStrokeDto::Secondary && s.points.len() == 6),
-            "CDF curve missing for {locale:?}"
-        );
+        let cdf = &plot
+            .segments
+            .iter()
+            .find(|s| s.style == PlotStrokeDto::Secondary)
+            .expect("CDF missing")
+            .points;
+        assert!(cdf.windows(2).all(
+            |pair| pair[0].x_micros == pair[1].x_micros || pair[0].y_micros == pair[1].y_micros
+        ));
+        for (j, value) in [31_250, 187_500, 500_000, 812_500, 968_750, 1_000_000]
+            .into_iter()
+            .enumerate()
+        {
+            let x = j as i64 * 1_000_000;
+            assert!(cdf.windows(2).any(|pair| pair[0].x_micros == x
+                && pair[1].x_micros == x + 1_000_000
+                && pair.iter().all(|p| p.y_micros == value)));
+        }
         let peak = plot
             .markers
             .iter()

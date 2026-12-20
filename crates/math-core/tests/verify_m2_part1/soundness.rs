@@ -77,21 +77,32 @@ fn domain_filter_accepts_half_power_evaluated_root() {
 #[test]
 fn domain_filter_rejects_log_of_one_base_one() {
     let problem = eq(x(), i(0));
-    let answer = answer_set(vec![r(log(i(1), i(1)), 1)]);
-    let failure = fail(
-        &problem,
-        &d0(),
-        Some(&answer),
-        problem.clone(),
-        problem.clone(),
-        Obligation::DomainFilter {
-            discarded: Vec::new(),
-        },
-    );
-    assert!(matches!(
-        failure,
-        VerifyFailure::InvalidRoot(_) | VerifyFailure::ExtraneousRootKept(_)
-    ));
+    for completeness in [
+        math_core::ast::Completeness::SoundOnly,
+        math_core::ast::Completeness::Complete,
+    ] {
+        let answer = Answer::RootSet {
+            roots: vec![r(log(i(1), i(1)), 1)],
+            completeness,
+        };
+        let failure = fail(
+            &problem,
+            &d0(),
+            Some(&answer),
+            problem.clone(),
+            problem.clone(),
+            Obligation::DomainFilter {
+                discarded: Vec::new(),
+            },
+        );
+        assert!(
+            matches!(
+                failure,
+                VerifyFailure::InvalidRoot(_) | VerifyFailure::ExtraneousRootKept(_)
+            ),
+            "unexpected rejection: {failure:?}"
+        );
+    }
 }
 
 #[test]

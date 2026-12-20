@@ -127,3 +127,36 @@ fn symbolic_number_theory_is_out_of_scope() {
         );
     }
 }
+
+#[test]
+fn number_theory_evaluates_closed_integer_power_operands() {
+    for (input, expected) in [
+        ("{mod({14},{2^3})}", "{6}"),
+        ("{mod({2^3},{5})}", "{3}"),
+        ("{mod({2^3+1},{5})}", "{4}"),
+        ("{mod({(-2)^3},{5})}", "{2}"),
+        ("{mod({6/3},{2})}", "{0}"),
+        ("{mod({mod({2^5},{7})},{3})}", "{1}"),
+        ("{gcd({2^4},{24})}", "{8}"),
+        ("{lcm({2^3},{6})}", "{24}"),
+    ] {
+        assert_answer(input, expected);
+    }
+}
+
+#[test]
+fn invalid_power_operands_cannot_produce_a_verified_remainder() {
+    for input in [
+        "{mod({0^0},{2})}",
+        "{mod({1},{0^2})}",
+        "{mod({2^(-1)},{3})}",
+    ] {
+        let result = solve(&expr(input), &Opts::default());
+        assert!(
+            !result.is_ok_and(
+                |sol| matches!(sol.answer, Answer::Expr(Expr::Int(_))) && verify(&sol).passed()
+            ),
+            "{input}"
+        );
+    }
+}

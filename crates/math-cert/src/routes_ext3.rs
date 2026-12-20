@@ -18,13 +18,7 @@ fn require_closed_reals(claim: &Claim) -> Result<(), CertError> {
     if !matches!(claim.base_set, BaseSet::Rationals | BaseSet::Reals) {
         return Err(CertError::UnsupportedBaseSet);
     }
-    if !claim.assumptions.is_empty() || !claim.domain_restrictions.is_empty() {
-        return Err(CertError::UnexpectedSideConditions);
-    }
-    if !claim.targets.is_empty() {
-        return Err(CertError::InvalidTargetArity);
-    }
-    Ok(())
+    crate::guards::require_closed_constant_claim(claim)
 }
 
 pub(crate) fn dispatch_ext3_route(
@@ -362,6 +356,9 @@ fn verify_trig_cos_eq_route(
     if point != w_point {
         return Err(CertError::ConclusionMismatch);
     }
+    if point.is_some() && claim.completeness != Completeness::SoundOnly {
+        return Err(CertError::CompletenessUnproved);
+    }
     let pt_ref = point.as_ref().map(|(c, s)| (c, s));
     check_trig_cos_eq_q(target, pt_ref, budget)?;
     Ok(Verdict::Accepted)
@@ -388,6 +385,9 @@ fn verify_trig_cos_ge_route(
     };
     if point != w_point {
         return Err(CertError::ConclusionMismatch);
+    }
+    if point.is_some() && claim.completeness != Completeness::SoundOnly {
+        return Err(CertError::CompletenessUnproved);
     }
     let pt_ref = point.as_ref().map(|(c, s)| (c, s));
     check_trig_cos_ge_q(bound, *always_holds, pt_ref, budget)?;

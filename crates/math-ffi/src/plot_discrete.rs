@@ -130,7 +130,11 @@ pub(crate) fn build_binomial_expansion_plot(
 fn build_pmf_cdf_segments(n: u32, k: u32) -> (Vec<PlotSegmentDto>, i64) {
     let total = 1_u64 << n;
     let mut segments = Vec::new();
-    let mut cdf_points = Vec::new();
+    // The CDF is constant between consecutive integers, including both tails.
+    let mut cdf_points = vec![
+        PlotPointDto::new(-PLOT_MICRO_SCALE, 0),
+        PlotPointDto::new(0, 0),
+    ];
     let mut cdf_acc: u64 = 0;
     let mut selected_y: i64 = 0;
     for j in 0..=n {
@@ -148,6 +152,7 @@ fn build_pmf_cdf_segments(n: u32, k: u32) -> (Vec<PlotSegmentDto>, i64) {
             style: PlotStrokeDto::Primary,
         });
         cdf_points.push(PlotPointDto::new(x_m, cdf_m));
+        cdf_points.push(PlotPointDto::new(x_m + PLOT_MICRO_SCALE, cdf_m));
     }
     segments.push(PlotSegmentDto {
         points: cdf_points,

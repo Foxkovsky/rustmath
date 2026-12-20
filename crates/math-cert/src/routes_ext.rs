@@ -10,20 +10,11 @@ use crate::discrete_q::{
     check_bezout_gcd_q, check_combinatorics_q, check_lcm_via_bezout_q, check_mod_inverse_q,
 };
 use crate::eigen_q::check_matrix_eigen_q;
+use crate::guards::require_closed_constant_claim;
 use crate::ode_poly_q::check_ode_poly_q;
 use crate::schema::{BaseSet, CertExpr, Claim, Conclusion, Witness};
 use crate::series_q::check_geo_series_q;
 use crate::{Budget, CertError, Verdict};
-
-fn require_closed_constant_claim(claim: &Claim) -> Result<(), CertError> {
-    if !claim.assumptions.is_empty() || !claim.domain_restrictions.is_empty() {
-        return Err(CertError::UnexpectedSideConditions);
-    }
-    if !claim.targets.is_empty() {
-        return Err(CertError::InvalidTargetArity);
-    }
-    Ok(())
-}
 
 pub(crate) fn dispatch_ext_route(
     claim: &Claim,

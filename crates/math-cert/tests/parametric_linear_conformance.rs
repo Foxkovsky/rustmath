@@ -224,3 +224,26 @@ fn rejects_nonlinear_target_variable_in_parametric_linear_route() {
         Err(CertError::UnsupportedOperator)
     );
 }
+
+#[test]
+fn zero_exponent_must_not_hide_an_undefined_affine_operand() {
+    let claim = param_claim(
+        mul(var("a"), var("x")),
+        pow(div(int(1), int(0)), 0),
+        div(int(1), var("a")),
+        vec![exc(0, ParamDegenerateOutcome::NoSolution)],
+    );
+    let env = CertificateEnvelope {
+        version: CERT_VERSION,
+        claim: claim.clone(),
+        witness: Witness::ParametricLinearQ {
+            a_leading: CertRat::from_int(1),
+            a_factors: vec![rf(0, 1)],
+            d_cofactor: vec![CertRat::from_int(1)],
+        },
+    };
+    assert_eq!(
+        verify_certificate(&env, &claim, &Budget::default()),
+        Err(CertError::UnsupportedOperator)
+    );
+}

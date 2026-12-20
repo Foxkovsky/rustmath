@@ -35,7 +35,6 @@ const DIVERGES_LABEL: [&str; 8] = [
 
 const TAIL_SPAN: i64 = 6 * PLOT_MICRO_SCALE;
 const BOTH_HALF: i64 = 5 * PLOT_MICRO_SCALE;
-const POLE_THRESHOLD: i64 = 18 * PLOT_MICRO_SCALE;
 
 struct WindowSpec {
     shade_lo: i64,
@@ -119,7 +118,7 @@ fn append_markers(
     let result_x = spec.shade_lo.saturating_add(spec.shade_hi) / 2;
     let result_y = fixed_eval::eval(body, var, result_x)
         .ok()
-        .filter(|v| v.abs() <= POLE_THRESHOLD)
+        .filter(|v| v.abs() <= crate::plot_builder::MAX_ABS_COORD)
         .unwrap_or(0);
     markers.push(PlotMarkerDto {
         x_micros: result_x,
@@ -261,9 +260,10 @@ fn finite_singular_window(
 }
 
 fn is_singular(body: &Expr, var: &SymbolId, x: i64) -> bool {
-    fixed_eval::eval(body, var, x)
-        .map(|y| y.abs() > POLE_THRESHOLD)
-        .unwrap_or(true)
+    matches!(
+        fixed_eval::eval(body, var, x),
+        Err(fixed_eval::EvalError::Undefined)
+    )
 }
 
 fn append_guides(

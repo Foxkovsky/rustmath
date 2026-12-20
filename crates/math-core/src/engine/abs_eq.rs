@@ -392,32 +392,36 @@ fn solve_nested_abs(
 
 /// Builds verified `|A| = B` or general single-`Abs` split branches.
 pub(crate) fn split_items(problem: &Expr, var: &SymbolId) -> Option<Vec<CaseItem>> {
-    split_isolated_abs(problem, var)
-        .or_else(|| super::abs_eq_general::general_split_items(problem, var))
-}
-
-fn split_isolated_abs(problem: &Expr, var: &SymbolId) -> Option<Vec<CaseItem>> {
+    let general = || super::abs_eq_general::general_split_items(problem, var);
     let (left, right) = equation_parts(problem)?;
     let (inner, other) = if let Some(inner) = abs_arg(left) {
         (inner, right)
-    } else {
-        let inner = abs_arg(right)?;
+    } else if let Some(inner) = abs_arg(right) {
         (inner, left)
+    } else {
+        return general();
     };
     if abs_arg(inner).is_some() || abs_arg(other).is_some() {
-        return None;
+        return general();
     }
-    let pos = crate::canon::canon(other).ok()?;
+    let Ok(pos) = crate::canon::canon(other) else {
+        return general();
+    };
     if QuadSurd::try_from_expr(&pos)
         .ok()
         .flatten()
         .is_some_and(|value| value.sign_real().ok() == Some(core::cmp::Ordering::Less))
     {
+        // A negative constant rules out both branches immediately.
         return None;
     }
+    split_isolated_abs(inner, &pos, var).or_else(general)
+}
+
+fn split_isolated_abs(inner: &Expr, pos: &Expr, var: &SymbolId) -> Option<Vec<CaseItem>> {
     let neg = crate::canon::canon(&Expr::mul(vec![Expr::int(-1), pos.clone()])).ok()?;
     Some(vec![
-        split_branch(inner, &pos, var, RelOp::Ge)?,
+        split_branch(inner, pos, var, RelOp::Ge)?,
         split_branch(inner, &neg, var, RelOp::Lt)?,
     ])
 }

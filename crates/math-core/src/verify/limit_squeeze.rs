@@ -301,25 +301,21 @@ fn normalize_exp_ratios(expr: &Expr, depth: usize) -> Expr {
                 && r.is_positive()
             {
                 let (e_rest, shift) = split_int_shift(exp);
-                let shift_factor = if shift != 0
+                if shift != 0
                     && let Ok(sh32) = i32::try_from(shift)
                     && sh32.unsigned_abs() <= 16
                     && let Ok(pow) = r.checked_pow(sh32)
                 {
-                    Some(if pow.is_integer() {
+                    let factor = if pow.is_integer() {
                         Expr::Int(pow.numer())
                     } else {
                         Expr::Rat(pow)
-                    })
-                } else {
-                    None
-                };
-                let e = normalize_exp_ratios(&e_rest, next);
-                let core = prime_pow_expr(&r, &e);
-                return match shift_factor {
-                    Some(sf) => Expr::mul(vec![sf, core]),
-                    None => core,
-                };
+                    };
+                    let core = prime_pow_expr(&r, &normalize_exp_ratios(&e_rest, next));
+                    return Expr::mul(vec![factor, core]);
+                }
+                // Outside the exact factoring budget the shift stays in the exponent.
+                return prime_pow_expr(&r, &normalize_exp_ratios(exp, next));
             }
             Expr::pow(
                 normalize_exp_ratios(base, next),
@@ -357,7 +353,10 @@ fn split_int_shift(expr: &Expr) -> (Expr, i64) {
             && r.is_integer()
             && let Some(v) = r.numer().to_i64()
         {
-            shift = shift.saturating_add(v);
+            let Some(sum) = shift.checked_add(v) else {
+                return (expr.clone(), 0);
+            };
+            shift = sum;
         } else {
             rest.push(item.clone());
         }
@@ -463,5 +462,28 @@ fn is_total_real_poly(expr: &Expr, var: &SymbolId, depth: usize) -> bool {
                 && is_total_real_poly(base, var, depth + 1)
         }
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn large_exponent_shifts_cannot_disappear_in_ratios() {
+        let x = Expr::sym("x");
+        let power = |e| Expr::pow(Expr::int(2), e);
+        let ratio = |e| Expr::mul(vec![power(e), Expr::pow(power(x.clone()), Expr::int(-1))]);
+        for offset in [17, -17, i64::MAX] {
+            let before = ratio(Expr::add(vec![x.clone(), Expr::int(offset)]));
+            let after = ratio(x.clone());
+            assert!(!verify_inf_algebraic_step(
+                &before,
+                &after,
+                &SymbolId::new("x"),
+                &Expr::infinity(),
+                &Domain::real()
+            ));
+        }
     }
 }

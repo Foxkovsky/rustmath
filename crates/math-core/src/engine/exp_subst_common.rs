@@ -129,10 +129,12 @@ pub(super) fn add_scaled_vec(
 }
 
 pub(super) fn vec_ratio(v: &BTreeMap<i64, Rat>, unit: &BTreeMap<i64, Rat>) -> Option<Rat> {
+    // The empty prime vector is 1. Its logarithm cannot be a denominator,
+    // even when the argument is also 1.
+    let (p0, u0) = unit.iter().next()?;
     if v.is_empty() {
         return Some(Rat::zero());
     }
-    let (p0, u0) = unit.iter().next()?;
     let ratio = v.get(p0)?.checked_div(u0).ok()?;
     for (p, u) in unit {
         if v.get(p)? != &u.checked_mul(&ratio).ok()? {

@@ -22,7 +22,7 @@ pub(crate) fn check_apply_injective(
     }
 }
 fn exp_same_base(step: &crate::ast::Step) -> Option<VerifyFailure> {
-    let (RelOp::Eq, left, right) = rel_parts(&step.before)? else {
+    let Some((RelOp::Eq, left, right)) = rel_parts(&step.before) else {
         return Some(VerifyFailure::NonZeroResidual);
     };
     if let Some((coefficient, base, first)) = scaled_power(left) {
@@ -98,7 +98,7 @@ fn exp_power_const(base: &Expr, first: &Expr, rhs: &Expr, after: &Expr) -> Optio
 }
 
 fn exp_take_log(ctx: &VerificationContext<'_>, step: &crate::ast::Step) -> Option<VerifyFailure> {
-    let (RelOp::Eq, left, right) = rel_parts(&step.before)? else {
+    let Some((RelOp::Eq, left, right)) = rel_parts(&step.before) else {
         return Some(VerifyFailure::NonZeroResidual);
     };
     let Some((coefficient, base, exponent)) = scaled_power(left) else {
@@ -198,7 +198,7 @@ fn log_operands(expr: &Expr) -> Option<(&Expr, Expr)> {
     }
 }
 fn log_same_base(ctx: &VerificationContext<'_>, step: &crate::ast::Step) -> Option<VerifyFailure> {
-    let (RelOp::Eq, left, right) = rel_parts(&step.before)? else {
+    let Some((RelOp::Eq, left, right)) = rel_parts(&step.before) else {
         return Some(VerifyFailure::NonZeroResidual);
     };
     let (Some((first_arg, first_base)), Some((second_arg, second_base))) =
@@ -226,7 +226,7 @@ fn log_same_base(ctx: &VerificationContext<'_>, step: &crate::ast::Step) -> Opti
     require(after_is(&step.after, first_arg, second_arg))
 }
 fn log_lift(ctx: &VerificationContext<'_>, step: &crate::ast::Step) -> Option<VerifyFailure> {
-    let (RelOp::Eq, left, right) = rel_parts(&step.before)? else {
+    let Some((RelOp::Eq, left, right)) = rel_parts(&step.before) else {
         return Some(VerifyFailure::NonZeroResidual);
     };
     let Some((argument, base)) = log_operands(left) else {
@@ -242,7 +242,7 @@ fn log_lift(ctx: &VerificationContext<'_>, step: &crate::ast::Step) -> Option<Ve
     require(after_is(&step.after, argument, &lifted))
 }
 fn odd_root(step: &crate::ast::Step) -> Option<VerifyFailure> {
-    let (RelOp::Eq, left, right) = rel_parts(&step.before)? else {
+    let Some((RelOp::Eq, left, right)) = rel_parts(&step.before) else {
         return Some(VerifyFailure::NonZeroResidual);
     };
     if let Expr::Pow(base, exponent) = left

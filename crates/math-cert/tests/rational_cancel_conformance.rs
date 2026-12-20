@@ -138,3 +138,24 @@ fn rejects_lost_domain_exclusion_wrong_quotient_and_zero_denom() {
         Err(CertError::NonCanonicalWitness)
     );
 }
+
+#[test]
+fn all_domain_restrictions_must_bind_their_variables() {
+    let mut claim = cancel_claim(var("x"), var("x"), int(1), true);
+    claim.domain_restrictions.push(CertExpr::Neq {
+        lhs: Box::new(var("y")),
+        rhs: Box::new(int(0)),
+    });
+    let env = CertificateEnvelope {
+        version: CERT_VERSION,
+        claim: claim.clone(),
+        witness: Witness::RationalCancelQ {
+            denom_coeffs: vec![CertRat::from_int(0), CertRat::from_int(1)],
+            quotient_coeffs: vec![CertRat::from_int(1)],
+        },
+    };
+    assert_eq!(
+        verify_certificate(&env, &claim, &Budget::default()),
+        Err(CertError::UnboundVariable("y".to_owned()))
+    );
+}

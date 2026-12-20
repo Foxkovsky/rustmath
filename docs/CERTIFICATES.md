@@ -33,6 +33,12 @@ evaluations cannot discharge this obligation.
 
 ## Completeness
 
+For `PolyAreaSplitQ`, Rust checks that no open partition cell contains
+an odd-multiplicity root using exact Sturm sequences before evaluating the
+signed antiderivative differences. An even-multiplicity root may lie inside
+a cell. The Lean model checks the signed sum separately and does not prove
+the Rust root-counting implementation.
+
 For an equation with admissible domain D, predicate P and answer S:
 
 - Sound-only: every element of S belongs to D and satisfies P.
@@ -125,9 +131,9 @@ conformance/mutation tests. Direct Rust-to-theorem implementation proofs remain
 | Domains & order | `ParametricCaseSplit` | `ParametricLinearQ` (`param_q`) | `ParametricLinearCert` | `Complete` covering partition | Yes |
 | Systems | `SystemEquivStep` | `LinearSysStepQ` (`step_alg_q`) | `SystemEquivCert` | `Complete` invertible row ops | Yes |
 | Systems | `SystemSubstitution` | `LinearSystemQ` (`linear_q`) | `LinearSystemCert`, `LinearSystemCramerCert` | `Complete` via `B * A = I` | Yes |
-| Systems | `NonlinearSystemProof` | `NonlinearSystemQ` (`analysis_q`) | `NonlinearSystemCert` | `SoundOnly` tuple verification | Yes |
+| Systems | `NonlinearSystemProof` | `NonlinearSystemQ` (`analysis_q`) | `NonlinearSystemCert` | `SoundOnly` nonempty tuple verification | Yes |
 | Trigonometry | `TrigIdentity` | `TrigCircleQ` (`multivar_q`) | `TrigCircleCert`, `WeierstrassTrigCert`, `ChebyshevPolyCert`, `ComplexPolarExpCert` | `Complete` on rational unit circle | Yes |
-| Trigonometry | `TrigEquationProof`, `TrigInequalityProof` | `TrigCosEqQ`, `TrigCosGeQ` (`step_ext_q`) | `TrigEqBoundCert` | `Complete` (empty/all) or witness | Yes |
+| Trigonometry | `TrigEquationProof`, `TrigInequalityProof` | `TrigCosEqQ`, `TrigCosGeQ` (`step_ext_q`) | `TrigEqBoundCert` | `Complete` (empty/all) or `SoundOnly` (one point) | Yes |
 | Calculus | `DerivativeCheck`, `DerivStep` | `PolyDerivQ`, `DerivStepQ` | `PolyDerivCert`, `DerivStepCert`, `LeibnizProductRuleCert` | `Complete` over `Q[x]` | Yes |
 | Calculus | `ImplicitDerivCheck`, `GradientCheck` | `ImplicitDerivQ`, `GradPartialQ` | `ImplicitDerivCert`, `MultivarDerivCert` | `Complete` over `Q[x_1..x_m]` | Yes |
 | Calculus | `TaylorCheck` | `TaylorPolyQ` (`calc_ext_q`) | `TaylorExpandCert`, `TaylorRemainderCert` | `Complete` over `Q[x]` | Yes |
