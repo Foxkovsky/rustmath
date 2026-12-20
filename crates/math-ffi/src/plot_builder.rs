@@ -133,6 +133,7 @@ fn build_m4_or_algebra_plot(
             crate::plot_mat2d::build_mat2d_inverse_plot(solution, report, locale)
         }
         MethodId::MatrixArith => crate::plot_mat2d::build_mat2d_vec_plot(solution, report, locale),
+        MethodId::MatrixLu => crate::plot_mat2d_lu::build_mat2d_lu_plot(solution, report, locale),
         MethodId::MatrixQr => crate::plot_mat2d::build_mat2d_qr_plot(solution, report, locale),
         MethodId::MatrixSubspace => {
             crate::plot_mat2d::build_mat2d_subspace_plot(solution, report, locale)
