@@ -150,3 +150,95 @@ fn radical_root_checks_populate_side_evaluations() {
     assert!(extraneous.lhs_eval.is_some());
     assert!(extraneous.rhs_eval.is_some());
 }
+
+#[test]
+fn log_substitution_cannot_discard_zero_from_a_polynomial() {
+    // x² = 4 x⁴ also has x=0, which no signed exponential can produce.
+    let before = Expr::rel(
+        RelOp::Eq,
+        Expr::pow(Expr::sym("x"), Expr::int(2)),
+        Expr::mul(vec![
+            Expr::pow(Expr::sym("x"), Expr::int(4)),
+            Expr::pow(Expr::int(2), Expr::log(Expr::int(4), Expr::int(2))),
+        ]),
+    );
+    let after = Expr::rel(
+        RelOp::Eq,
+        Expr::pow(Expr::sym("x"), Expr::int(2)),
+        Expr::rat(1, 4),
+    );
+    let domain = Domain::real();
+    let ctx = VerificationContext::new(&before, None, &[], &domain, None);
+    let step = Step::transform(
+        RuleId::new("test_drop_zero"),
+        before.clone(),
+        after,
+        Obligation::ApplyInjective {
+            kind: InjectiveKind::LogSameBase,
+        },
+        Confidence::Proved,
+        Vec::new(),
+    );
+    assert!(!verify_step(&ctx, &step, 0).passed());
+}
+
+#[test]
+fn injective_transforms_must_start_from_an_equation() {
+    let before = Expr::sym("x");
+    let domain = Domain::real();
+    let ctx = VerificationContext::new(&before, None, &[], &domain, None);
+    for kind in [
+        InjectiveKind::ExpSameBase,
+        InjectiveKind::ExpTakeLog,
+        InjectiveKind::LogSameBase,
+        InjectiveKind::LogLift,
+        InjectiveKind::OddRoot,
+    ] {
+        let step = Step::transform(
+            RuleId::new("test_missing_relation"),
+            before.clone(),
+            Expr::int(42),
+            Obligation::ApplyInjective { kind },
+            Confidence::Proved,
+            Vec::new(),
+        );
+        assert!(!verify_step(&ctx, &step, 0).passed(), "{kind:?}");
+    }
+}
+
+#[test]
+fn log_substitution_must_conclude_with_an_equation() {
+    let before = Expr::rel(RelOp::Eq, Expr::sym("x"), Expr::int(2));
+    let domain = Domain::real();
+    let ctx = VerificationContext::new(&before, None, &[], &domain, None);
+    let step = Step::transform(
+        RuleId::new("test_missing_result_relation"),
+        before.clone(),
+        Expr::int(42),
+        Obligation::ApplyInjective {
+            kind: InjectiveKind::LogSameBase,
+        },
+        Confidence::Proved,
+        Vec::new(),
+    );
+    assert!(!verify_step(&ctx, &step, 0).passed());
+}
+
+#[test]
+fn log_fallback_does_not_certify_an_unrelated_equation() {
+    for input in ["{x=2}", "{x+log({2},{2})=3}", "{x^2=2^log({x^2},{4})}"] {
+        let sol = solve_proto(input).0;
+        let ctx = VerificationContext::new(&sol.problem, None, &[], &sol.domain, None);
+        let step = Step::transform(
+            RuleId::new("test_wrong_log_fallback"),
+            sol.problem.clone(),
+            Expr::rel(RelOp::Eq, Expr::sym("x"), Expr::int(1)),
+            Obligation::ApplyInjective {
+                kind: InjectiveKind::LogSameBase,
+            },
+            Confidence::Proved,
+            Vec::new(),
+        );
+        assert!(!verify_step(&ctx, &step, 0).passed(), "{input}");
+    }
+}

@@ -33,6 +33,11 @@ pub(crate) fn check_log_power_step(step: &Step) -> Option<VerifyFailure> {
     let Some(var) = (syms.len() == 1).then(|| syms.into_iter().next()).flatten() else {
         return Some(VerifyFailure::NonZeroResidual);
     };
+    // Signed powers never include zero. In the accepted monomial grammar
+    // a variable in a log argument or base excludes zero intrinsically.
+    if !has_variable_log(&step.before, &var) {
+        return Some(VerifyFailure::NonZeroResidual);
+    }
     let mut bases = Vec::new();
     collect_candidate_bases(&step.before, &mut bases);
     for unit in &bases {
@@ -41,6 +46,13 @@ pub(crate) fn check_log_power_step(step: &Step) -> Option<VerifyFailure> {
         }
     }
     Some(VerifyFailure::NonZeroResidual)
+}
+
+fn has_variable_log(expr: &Expr, var: &SymbolId) -> bool {
+    if matches!(expr, Expr::Func(FuncKind::Log | FuncKind::Log10, _)) {
+        return expr.free_symbols().contains(var);
+    }
+    expr.any_child(|child| has_variable_log(child, var))
 }
 
 /// Proves a substituted constant power-log or variable-base log equation holds (`left == right`).
