@@ -87,6 +87,8 @@ import PellEquationCert
 import ComplexPolarExpCert
 import ContinuedFractionCert
 import Matrix3x3InverseCert
+import HarmonicOresmeCert
+import BernoulliPowerBoundCert
 
 open RustMath.Cert
 
@@ -1248,3 +1250,21 @@ theorem accept_mat3_adjugate_and_cramer3 :
   exact ⟨fun A => ⟨Mat3Z.mul_adj A, Mat3Z.adj_mul A⟩,
     fun _ _ _ h => cramer3_sound h,
     fun _ _ _ _ hd h1 h2 => cramer3_unique hd h1 h2⟩
+
+-- v5.3 Harmonic Numbers & Oresme's Divergence Bound (`HarmonicOresmeCert`)
+theorem accept_harmonic_oresme_divergence :
+    ratLe ⟨(2 + 4 : Nat), 2, by omega⟩ (harmonic (2 ^ 4)) ∧
+    (∀ n : Nat, harmLt (harmonic n) (harmonic (n + 1))) ∧
+    (∀ M : Nat, ∃ N : Nat, ratLe (RatQ.ofInt M) (harmonic N)) := by
+  exact ⟨harmonic_oresme_bound 4, harmonic_strict_mono_step, harmonic_unbounded⟩
+
+-- v5.3 Bernoulli's Inequality (Int & RatQ), Exponential & Factorial Bounds (`BernoulliPowerBoundCert`)
+theorem accept_bernoulli_and_growth_bounds :
+    (∀ (x : Int) (n : Nat), -1 ≤ x → 1 + (n : Int) * x ≤ bIntPow (1 + x) n) ∧
+    (∀ (x : RatQ) (n : Nat), ratLe (RatQ.ofInt (-1)) x →
+      ratLe (RatQ.add (RatQ.ofInt 1) (RatQ.mul (RatQ.ofInt n) x))
+        (bRatPow (RatQ.add (RatQ.ofInt 1) x) n)) ∧
+    (∀ n : Nat, n < 2 ^ n ∧ 2 ^ n ≤ bFact (n + 1)) ∧
+    (∀ n : Nat, 5 ≤ n → n * n < 2 ^ n) := by
+  exact ⟨fun _ n hx => bernoulli_int_general hx n, fun _ n hx => bernoulli_rat_general hx n,
+    fun n => ⟨two_pow_gt_nat n, fact_ge_two_pow n⟩, fun _ hn => two_pow_gt_sq hn⟩
