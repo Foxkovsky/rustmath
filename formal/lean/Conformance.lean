@@ -52,6 +52,7 @@ import AlgRadLogCert
 import SturmRootCert
 import AbsExpIneqCert
 import Det2LawsCert
+import ComplexRootsUnityCert
 
 open RustMath.Cert
 
@@ -807,3 +808,19 @@ theorem accept_det2_multiplicative_and_row_ops :
     Mat2Q.det (Mat2Q.rowScale1 (i 3) detA) = i 15 ∧
     Mat2Q.det (Mat2Q.rowAdd21 (i 4) detA) = i 5 ∧
     Mat2Q.mul detA (Mat2Q.adj detA) = Mat2Q.scalarI (i 5) := by decide
+
+-- v5.3 Imaginary-Unit Periodicity & Complex Conjugate Root Theorem (`ComplexRootsUnityCert`)
+-- p(x) = x^2 - 2x + 5 has conjugate Gaussian roots 1 + 2i and 1 - 2i
+private def quadComplexPoly : List RatQ := [i 5, i (-2), i 1]
+private def rootOnePlus2I : ComplexQ := ⟨i 1, i 2⟩
+
+theorem accept_imag_periodicity_and_conjugate_root_pair :
+    ComplexQ.pow imagI 4 = ComplexQ.one ∧
+    ComplexQ.Equiv (ComplexQ.pow imagI 2026) (ComplexQ.pow imagI 2) ∧
+    ComplexQ.Equiv (evalPolyC quadComplexPoly rootOnePlus2I) ComplexQ.zero ∧
+    ComplexQ.Equiv (evalPolyC quadComplexPoly (ComplexQ.conj rootOnePlus2I)) ComplexQ.zero := by
+  have hroot : ComplexQ.Equiv (evalPolyC quadComplexPoly rootOnePlus2I) ComplexQ.zero := by
+    unfold ComplexQ.Equiv RatQ.Equiv
+    decide
+  exact ⟨by decide, imagI_pow_mod_four 2026, hroot,
+    real_poly_conj_root quadComplexPoly rootOnePlus2I hroot⟩
