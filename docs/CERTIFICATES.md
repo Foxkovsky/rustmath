@@ -105,7 +105,7 @@ forbidding dependencies on `math-core`, `math-steps`, `math-ffi`, or `math-oracl
 
 Every `Obligation` variant in `crates/math-core/src/ast/obligation.rs` maps to a
 standalone Micro-TCB v1 route over its exact polynomial/rational/integer subclass,
-an independent Lean 4 model soundness theorem in `formal/lean/` (`49` files, zero
+an independent Lean 4 model soundness theorem in `formal/lean/` (`50` files, zero
 `sorry`, standard axioms `[propext, Classical.choice, Quot.sound]`), and bounded
 conformance/mutation tests. Direct Rust-to-theorem implementation proofs remain
 `0 / 46` (scheduled for the `v5.4.0` pilot).
@@ -142,4 +142,16 @@ conformance/mutation tests. Direct Rust-to-theorem implementation proofs remain
 | Other exact & analytic | `CombinatoricsCheck`, `NumberTheoryCheck` | `CombinatoricsQ`, `NumberTheoryQ` (`discrete_q`) | `CombinatoricsCert`, `ModularArithCert` | `Complete` over `N`/`Z` | Yes |
 | Other exact & analytic | `SumStep`, `SeriesCheck` | `FiniteSumQ`, `GeoSeriesQ` | `FiniteSumCert` (`discrete_ftc`), `GeoSeriesCert` | `Complete` over `Q` | Yes |
 | Other exact & analytic | `ConicCheck`, `FunctionAnalysisCheck` | `ConicCheckQ`, `FuncExtremaQ` | `ConicSectionCert`, `FuncAnalysisCert` | `Complete` over `Q` | Yes |
-| Cross-cutting laws | Radical/log & interval TCB laws | `ClosedRatInterval` (`rat_interval.rs`), `#[cfg(kani)] kani_proofs.rs` | `DomainLatticeCert`, `RatIntervalCert`, `AlgRadLogCert`, `SturmRootCert` | Sound enclosure & domain laws | Lean model |
+| Cross-cutting laws | Radical/log, abs/exp & interval TCB laws | `ClosedRatInterval` (`rat_interval.rs`), `#[cfg(kani)] kani_proofs.rs` | `DomainLatticeCert`, `RatIntervalCert`, `AlgRadLogCert`, `SturmRootCert`, `AbsExpIneqCert` | Sound enclosure, order & domain laws | Lean model |
+
+## Direct Rust-to-Theorem Verification Boundary (`v5.4.0` Pilot Specification)
+
+To close the gap between the Lean 4 mathematical models (`50` files, `0 sorry`) and the
+compiled Rust Micro-TCB executable, the critical arithmetic and checking slice is frozen as
+follows (direct implementation proof status remains `0 / 46` until mechanized by Verus/Aeneas):
+
+| Target module (`crates/math-cert/src/`) | Frozen critical functions | Proof obligations | Unproved boundary |
+|---|---|---|---|
+| `rat.rs` | `ExactRat::{from_i64, add, sub, mul, div, neg, cmp}` | Denominator `> 0`, reduced canonical form (`gcd(\|n\|, d) = 1`), algebraic agreement with `RatQ` in `PolyIdentity.lean`, panic-freedom | `malachite::Integer` limb arithmetic |
+| `rat_interval.rs` | `ClosedRatInterval::{add, sub, mul, contains_zero, check_root_isolation_box}` | Well-formed `lo <= hi`, sound enclosure matching `RatIntervalCert.lean` & `SturmRootCert.lean`, overflow/panic-freedom | `Budget` cap wrapper |
+| `poly_q.rs` | `eval_poly_expr`, `poly_add`, `poly_mul`, `poly_div_rem`, `poly_deriv` | Trailing-zero canonicality, homomorphism agreement with `PolyIdentity.lean` / `PolyDivCert.lean` / `PolyDerivCert.lean`, bounded depth termination | `serde_json` wire parsing & `json_guard.rs` |

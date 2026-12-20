@@ -50,6 +50,7 @@ import DomainLatticeCert
 import RatIntervalCert
 import AlgRadLogCert
 import SturmRootCert
+import AbsExpIneqCert
 
 open RustMath.Cert
 
@@ -770,3 +771,26 @@ theorem reject_nonmonotone_or_overlapping_root_isolation :
     checkRootIsolationBox [i (-2), i 0, i 0, i 1] ⟨r (-1) 2, i 2⟩ = false ∧
     checkRootIsolationList [i (-2), i 0, i 1]
       [⟨i 1, r 3 2⟩, ⟨r (-3) 2, i (-1)⟩] = false := by decide
+
+-- v5.3 Absolute-value & exponential monotonicity laws (`AbsExpIneqCert`)
+theorem accept_abs_and_exp_monotonicity_laws :
+    qAbs (r (-3) 2) = r 3 2 ∧
+    absLe (qAbs (r (-3) 2)) (i 2) ∧
+    absLt (qPow (i 2) 2) (qPow (i 2) 3) ∧
+    absLt (qPow (r 1 2) 3) (qPow (r 1 2) 2) := by
+  refine ⟨by decide, ?_, ?_, ?_⟩
+  · unfold absLe qAbs r i; decide
+  · exact qPow_strict_inc (i 2) (by unfold absLt RatQ.one i; decide) (by omega)
+  · exact qPow_strict_dec (r 1 2)
+      (by unfold absLt RatQ.zero r; decide)
+      (by unfold absLt RatQ.one r; decide)
+      (by omega)
+
+theorem reject_abs_neg_rhs_and_exp_nonpos_rhs :
+    ¬ RatQ.Equiv (qAbs (r (-3) 2)) (i (-1)) ∧
+    ¬ RatQ.Equiv (qPow (r 1 2) 4) (i (-1)) := by
+  constructor
+  · exact qAbs_eq_neg_impossible (r (-3) 2) (i (-1)) (by unfold absLt RatQ.zero i; decide)
+  · exact qPow_eq_nonpos_impossible (r 1 2) (i (-1)) 4
+      (by unfold absLt RatQ.zero r; decide)
+      (by unfold absLe RatQ.zero i; decide)
