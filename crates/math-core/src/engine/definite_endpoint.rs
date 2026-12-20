@@ -151,6 +151,11 @@ fn structural_limit(
             other => other,
         }));
     }
+    if let Expr::Func(FuncKind::Atan, args) = primitive
+        && let Some(argument) = args.first()
+    {
+        return super::definite_endpoint_ext::atan_endpoint(argument, var, point, dir);
+    }
     if let Expr::Func(FuncKind::Abs, args) = primitive
         && let Some(argument) = args.first()
         && let Some(value) = endpoint_limit(argument, var, point, dir)?
@@ -191,6 +196,11 @@ fn finite_sum(
     point: &Expr,
     dir: LimitDir,
 ) -> Result<Option<Endpoint>, Unsupported> {
+    if let Some(combined) =
+        super::definite_endpoint_ext::cancelling_log_sum_at_inf(items, var, point, dir)?
+    {
+        return Ok(Some(combined));
+    }
     let mut total = Vec::new();
     let (mut has_pos, mut has_neg) = (false, false);
     for item in items {

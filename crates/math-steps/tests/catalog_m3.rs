@@ -185,7 +185,7 @@ fn improper_convergent_and_divergent_render() {
         Locale::Ru,
     );
     assert_eq!(div.answer, "+∞");
-    assert_numeric_never_claims_proved(&div);
+    assert_eq!(div.confidence, Confidence::Proved);
 }
 
 #[test]

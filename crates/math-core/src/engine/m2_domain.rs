@@ -297,9 +297,24 @@ fn exp_guards(
     Ok(guards)
 }
 
+fn canon_constraint(c: &Constraint) -> Constraint {
+    let norm = |e: &Expr| crate::canon::canon(e).unwrap_or_else(|_| e.clone());
+    match c {
+        Constraint::NonZero(e) => Constraint::NonZero(norm(e)),
+        Constraint::Zero(e) => Constraint::Zero(norm(e)),
+        Constraint::Positive(e) => Constraint::Positive(norm(e)),
+        Constraint::NonNegative(e) => Constraint::NonNegative(norm(e)),
+        Constraint::Negative(e) => Constraint::Negative(norm(e)),
+    }
+}
+
 fn extend_guards(guards: &mut Vec<Constraint>, extra: impl IntoIterator<Item = Constraint>) {
     for guard in extra {
-        if !guards.contains(&guard) {
+        let key = canon_constraint(&guard);
+        if !guards
+            .iter()
+            .any(|existing| existing == &guard || canon_constraint(existing) == key)
+        {
             guards.push(guard);
         }
     }

@@ -5,15 +5,14 @@ expression: rendered
 problem: 1/f = 1/u + 1/v
 method: Решим уравнение с параметром
 answer: если u - f = 0: Действительных корней нет; если u - f != 0: f*u/(u - f)
-domain: ℝ; f != 0; u != 0; v != 0; f*u*v != 0
+domain: ℝ; f != 0; u != 0; v != 0
 status: Символически доказано
 step 0 [Conclusion]: Соберём ограничения области определения | 1/f = 1/u + 1/v -> 1/f = 1/u + 1/v
   text: Соберём ограничения области определения
-  summary: Neq(f,0), Neq(u,0), Neq(v,0), Neq(f*u*v,0)
+  summary: Neq(f,0), Neq(u,0), Neq(v,0)
   guard: Neq(f,0)
   guard: Neq(u,0)
   guard: Neq(v,0)
-  guard: Neq(f*u*v,0)
 step 1 [Transform]: Запишем уравнение в стандартном виде | 1/f = 1/u + 1/v -> 1/f - 1/u - 1/v = 0
   text: Запишем уравнение в стандартном виде
 step 2 [Conclusion]: Выразим выбранную переменную с учётом ограничений на параметры | 1/f - 1/u - 1/v = 0 -> 1/f = 1/u + 1/v

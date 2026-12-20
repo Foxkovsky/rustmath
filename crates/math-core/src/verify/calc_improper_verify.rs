@@ -16,7 +16,7 @@ use super::{calc_deriv_equiv, diff, domain_check, eval, exact_eval, m4_support, 
 const MAX_DEPTH: usize = 24;
 
 #[derive(Clone, Debug)]
-enum SymEnd {
+pub(super) enum SymEnd {
     Finite(Expr),
     PosInf,
     NegInf,
@@ -153,7 +153,7 @@ fn split_bounds_dirs(
     Some(dirs)
 }
 
-fn sym_endpoint(
+pub(super) fn sym_endpoint(
     expr: &Expr,
     var: &SymbolId,
     point: &Expr,
@@ -245,6 +245,12 @@ fn func_endpoint(
                 _ => None,
             }
         }
+        (FuncKind::Atan, [arg]) => {
+            super::calc_improper_ext::atan_endpoint(arg, var, point, dir, depth)
+        }
+        (FuncKind::Abs, [arg]) => {
+            super::calc_improper_ext::abs_endpoint(arg, var, point, dir, depth)
+        }
         _ => None,
     }
 }
@@ -256,6 +262,11 @@ fn add_endpoints(
     dir: LimitDir,
     depth: usize,
 ) -> Option<SymEnd> {
+    if let Some(res) =
+        super::calc_improper_ext::cancelling_log_sum_at_inf(items, var, point, dir, depth)
+    {
+        return Some(res);
+    }
     let mut finite = Vec::new();
     let (mut pos, mut neg) = (false, false);
     for item in items {

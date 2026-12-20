@@ -24,6 +24,11 @@ use super::{eval, exact_eval, trig_equiv};
 
 const MAX_DEPTH: usize = 32;
 
+/// Normalizes exact real-domain identities (e.g. `e^(ln(c)) = c` for `c > 0`, exact `atan`).
+pub(super) fn normalize_real(expr: &Expr) -> Expr {
+    normalize_expr(expr, Some(&Domain::real()), 0)
+}
+
 /// Proves `a == b` over `R` using exact total and domain-guarded identities.
 pub(crate) fn equivalent_in_domain(a: &Expr, b: &Expr, domain: &Domain) -> bool {
     if !matches!(domain.base_set, BaseSet::Real | BaseSet::Integer)
@@ -137,7 +142,8 @@ fn normalize_func(kind: FuncKind, args: Vec<Expr>, domain: Option<&Domain>, dept
             if let Some(power) = guarded_power(u, 2, domain, true) {
                 return power;
             }
-            if let Some(reduced) = sqrt_even_power(u)
+            if let Some(reduced) = super::calc_deriv_terms::eval_const_sqrt(u)
+                .or_else(|| sqrt_even_power(u))
                 .or_else(|| super::exact_eval_root::sqrt_reduction(std::slice::from_ref(u)))
                 .or_else(|| sqrt_pull_sq_denom(u, false, domain))
             {
@@ -152,14 +158,12 @@ fn normalize_func(kind: FuncKind, args: Vec<Expr>, domain: Option<&Domain>, dept
             }
             Expr::func(kind, args)
         }
-        (FuncKind::Ln, [u]) => {
-            if let Some(dom) = domain
-                && let Some(expanded) = expand_guarded_ln(u, dom)
-            {
-                return expanded;
-            }
-            Expr::func(FuncKind::Ln, args)
+        (FuncKind::Atan, [u]) => {
+            super::calc_deriv_terms::eval_exact_atan(u).unwrap_or_else(|| Expr::func(kind, args))
         }
+        (FuncKind::Ln, [u]) => super::calc_deriv_terms::ln_small_int_power(u)
+            .or_else(|| domain.and_then(|dom| expand_guarded_ln(u, dom)))
+            .unwrap_or_else(|| Expr::func(FuncKind::Ln, args)),
         (FuncKind::Log, [u, b]) => super::calc_deriv_equiv_rad::normalize_log_base(u, b, domain)
             .unwrap_or_else(|| Expr::func(kind, args)),
         (FuncKind::Log10, [u]) => {
@@ -232,6 +236,9 @@ fn normalize_pow(base: Expr, exp: Expr, domain: Option<&Domain>, depth: usize) -
 }
 
 fn normalize_pow_exp_root(base: Expr, exp: Expr, domain: Option<&Domain>, depth: usize) -> Expr {
+    if let Some(val) = super::calc_deriv_terms::eval_exp_ln(&base, &exp) {
+        return val;
+    }
     if let Expr::Pow(inner, inner_exp) = &base
         && matches!(inner.as_ref(), Expr::Const(MathConst::E))
         && let Some(outer_k) = exact_int(&exp).filter(|&k| k != 0)

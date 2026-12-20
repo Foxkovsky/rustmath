@@ -163,23 +163,32 @@ fn parse_poly_over_sqrt_quad(
     var: &SymbolId,
 ) -> Result<Option<(UniPoly, Expr, UniPoly)>, Unsupported> {
     let mut num_factors = Vec::new();
-    let mut quad: Option<(Expr, UniPoly)> = None;
+    let mut quad: Option<(Expr, UniPoly, u8)> = None;
     for factor in flat_mul(body) {
-        if let Some(q_expr) = inv_sqrt_radicand(&factor)
+        if let Some((q_expr, mult_pow)) = quad_sqrt_factor(&factor)
             && let Some(q_poly) = UniPoly::from_expr(&q_expr, var)?
             && q_poly.degree() == Some(2)
         {
             if quad.is_some() {
                 return Ok(None);
             }
-            quad = Some((q_expr, q_poly));
+            quad = Some((q_expr, q_poly, mult_pow));
         } else {
             num_factors.push(factor);
         }
     }
-    let Some((q_expr, q_poly)) = quad else {
+    let Some((q_expr, q_poly, mult_pow)) = quad else {
         return Ok(None);
     };
+    // Leave bare `c * sqrt(Q)` to `integrate_trig_sub` so completing-the-square shift steps stay intact.
+    if mult_pow == 1 && !num_factors.iter().any(|f| f.free_symbols().contains(var)) {
+        return Ok(None);
+    }
+    if mult_pow == 1 {
+        num_factors.push(q_expr.clone());
+    } else if mult_pow == 2 {
+        num_factors.push(Expr::pow(q_expr.clone(), Expr::int(2)));
+    }
     let numer_expr = match num_factors.len() {
         0 => Expr::int(1),
         1 => num_factors.remove(0),
@@ -282,6 +291,33 @@ fn parse_sqrt_x2_plus_a_over_x_pow(
         return Ok(None);
     };
     Ok((x_neg_pow >= 1).then_some((scale, a, x_neg_pow)))
+}
+
+/// Matches `Q^(-1/2)` (mult 0), `Q^(1/2)` (mult 1), or `Q^(3/2)` (mult 2).
+fn quad_sqrt_factor(expr: &Expr) -> Option<(Expr, u8)> {
+    if let Some(q) = inv_sqrt_radicand(expr) {
+        return Some((q, 0));
+    }
+    if let Some(q) = pos_sqrt_radicand(expr) {
+        if let Expr::Pow(inner, exp) = &q
+            && const_rat(exp) == Some(Rat::from_i64(3))
+        {
+            return Some((inner.as_ref().clone(), 2));
+        }
+        return Some((q, 1));
+    }
+    if let Expr::Pow(base, exp) = expr {
+        let r = const_rat(exp)?;
+        if r == Rat::from_i64(3)
+            && let Some(q) = pos_sqrt_radicand(base)
+        {
+            return Some((q, 2));
+        }
+        if r == Rat::new(Int::from_i64(3), Int::from_i64(2)).ok()? {
+            return Some((base.as_ref().clone(), 2));
+        }
+    }
+    None
 }
 
 fn inv_sqrt_radicand(expr: &Expr) -> Option<Expr> {

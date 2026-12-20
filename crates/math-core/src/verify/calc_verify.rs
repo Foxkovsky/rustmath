@@ -361,7 +361,11 @@ fn proper(
 fn ftc_finite(f: &Expr, parts: &IntegralParts, claimed: &Expr) -> bool {
     let upper = domain_check::substitute_expr(f, &parts.var, &parts.upper);
     let lower = domain_check::substitute_expr(f, &parts.var, &parts.lower);
-    if numeric_value(&upper).is_none() || numeric_value(&lower).is_none() {
+    let norm_upper = super::calc_deriv_equiv::normalize_real(&upper);
+    let norm_lower = super::calc_deriv_equiv::normalize_real(&lower);
+    if (numeric_value(&upper).is_none() && numeric_value(&norm_upper).is_none())
+        || (numeric_value(&lower).is_none() && numeric_value(&norm_lower).is_none())
+    {
         return false;
     }
     let diff_expr = Expr::add(vec![upper, Expr::mul(vec![Expr::int(-1), lower])]);
@@ -372,6 +376,11 @@ fn ftc_finite(f: &Expr, parts: &IntegralParts, claimed: &Expr) -> bool {
         return value == expected;
     }
     trig_equiv::equivalent(&diff_expr, claimed)
+        || super::calc_deriv_equiv::equivalent_in_domain(
+            &diff_expr,
+            claimed,
+            &crate::ast::Domain::real(),
+        )
 }
 
 fn improper_integral(

@@ -357,5 +357,10 @@ fn contains_opaque(expr: &Expr) -> bool {
 fn expr_equiv(left: &Expr, right: &Expr) -> bool {
     eval::equivalent(left, right)
         || super::super::trig_equiv::equivalent(left, right)
+        || super::super::calc_deriv_equiv::equivalent_in_domain(
+            left,
+            right,
+            &crate::ast::Domain::real(),
+        )
         || super::super::complex_verify_core::equivalent(left, right)
 }

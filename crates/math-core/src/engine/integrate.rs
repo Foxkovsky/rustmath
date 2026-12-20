@@ -172,7 +172,13 @@ fn special_substitution(expr: &Expr, var: &SymbolId) -> Result<Option<Expr>, Uns
     if let Some(value) = super::integrate_quad_rad::integrate(expr, var)? {
         return Ok(Some(value));
     }
+    if let Some(value) = super::integrate_rad_ext::integrate(expr, var)? {
+        return Ok(Some(value));
+    }
     if let Some(value) = super::integrate_param_rad::integrate(expr, var)? {
+        return Ok(Some(value));
+    }
+    if let Some(value) = super::integrate_trig_hyp_closed::integrate_closed_form(expr, var)? {
         return Ok(Some(value));
     }
     if let Some(value) = integrate_trig_sub::integrate(expr, var)? {
@@ -207,6 +213,12 @@ pub(crate) fn substitution_trace(
         return Ok(Some(trace));
     }
     if let Some(trace) = super::integrate_trig_pow::subst_trace(expr, var)? {
+        return Ok(Some(trace));
+    }
+    if let Some(trace) = super::integrate_exp_sub::exp_subst_trace(expr, var, depth)? {
+        return Ok(Some(trace));
+    }
+    if let Some(trace) = super::integrate_trig_hyp_ext::trig_hyp_subst_trace(expr, var, depth)? {
         return Ok(Some(trace));
     }
     super::integrate_roots::rationalizing_root_trace(expr, var, depth)

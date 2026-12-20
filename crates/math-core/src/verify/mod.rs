@@ -7,6 +7,7 @@ mod calc_deriv_equiv;
 mod calc_deriv_equiv_rad;
 mod calc_deriv_terms;
 mod calc_improper_asym;
+mod calc_improper_ext;
 mod calc_improper_verify;
 mod calc_step;
 mod calc_step_limit;
@@ -271,7 +272,13 @@ pub(crate) mod calc_support {
     /// True when the integrand is singular at `point`.
     pub(crate) fn endpoint_singular(body: &Expr, var: &crate::ast::SymbolId, point: &Expr) -> bool {
         super::numeric_eval::numeric_value(point).is_none_or(|value| {
-            !matches!(super::numeric_eval::eval_at(body, var, value), Some(result) if result.abs() <= 1e7)
+            if matches!(super::numeric_eval::eval_at(body, var, value), Some(result) if result.abs() <= 1e7)
+            {
+                return false;
+            }
+            let sub = super::domain_check::substitute_expr(body, var, point);
+            let norm = super::calc_deriv_equiv::normalize_real(&sub);
+            !matches!(super::numeric_eval::numeric_value(&norm), Some(result) if result.abs() <= 1e7)
         })
     }
     /// Reads the primitive out of an `EvalBar` side when no witness is given.

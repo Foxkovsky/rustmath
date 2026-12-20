@@ -6,7 +6,7 @@ problem: integral(1/x, x, 1, inf)
 method: Evaluate the improper integral
 answer: +∞
 domain: ℝ
-status: Numerically checked
+status: Symbolically proved
 step 0 [Transform]: Find the antiderivative and write with integration limits | integral(1/x, x, 1, inf) -> evalbar(ln(abs(x)), x, 1, inf)
   text: Find the antiderivative and write with integration limits
   subproof: integral(1/x) dx | Integrate using the table | ln(|x|)+C

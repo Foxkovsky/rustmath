@@ -119,7 +119,7 @@ fn ffi_improper_integral_convergent_and_divergent() {
     ));
     assert_ok(&div);
     assert_eq!(div.answer, "+∞");
-    assert_eq!(div.verify.overall_confidence, "numeric");
+    assert_eq!(div.verify.overall_confidence, "proved");
 }
 
 #[test]
