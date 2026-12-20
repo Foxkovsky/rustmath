@@ -99,6 +99,7 @@ class ExtendedPlotGalleryTest {
             ),
             Triple("system({x>1},{2*x-3<=7})", LocaleDto.ZH, PlotKindDto.FUNCTION),
             Triple("{nullspace({mat({mat_row({1},{2})},{mat_row({2},{4})})})}", LocaleDto.PT, PlotKindDto.FUNCTION),
+            Triple("{sin({frac({pi},{3})})}", LocaleDto.EN, PlotKindDto.CONIC),
         )
         for ((protocol, locale, expectedKind) in cases) {
             val resp = NativeSolverClient.solve(SolveRequest(protocolInput = protocol, locale = locale))
@@ -130,5 +131,19 @@ class ExtendedPlotGalleryTest {
         val pngNarrowRtl = renderCard(plot, LocaleDto.AR, ThemeMode.LIGHT, 320.dp, LayoutDirection.Rtl)
         val pngWideRtl = renderCard(plot, LocaleDto.AR, ThemeMode.DARK, 640.dp, LayoutDirection.Rtl)
         assertTrue(pngNarrowRtl.size > 2_000 && pngWideRtl.size > 2_000)
+
+        val paramSys = NativeSolverClient.solve(
+            SolveRequest(
+                protocolInput = "system({a*x+y=2},{x+a*y=2})",
+                systemVars = listOf("x", "y"),
+                locale = LocaleDto.RU,
+            ),
+        )
+        assertTrue(paramSys.ok, "Parametric 2x2 system solve failed: ${paramSys.error}")
+        val sysPlot = assertNotNull(paramSys.plot, "Expected 2x2 parametric system plot")
+        val sysSlider = assertNotNull(sysPlot.paramSlider, "Expected parameter slider on 2x2 system")
+        assertTrue(sysSlider.snapshots.size >= 4)
+        val sysPng = renderCard(sysPlot, LocaleDto.RU, ThemeMode.DARK, 640.dp)
+        assertTrue(sysPng.size > 2_000)
     }
 }
