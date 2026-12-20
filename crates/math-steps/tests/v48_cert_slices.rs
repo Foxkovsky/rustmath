@@ -47,7 +47,12 @@ fn solve_proto_all_locales(proto: &str, opts: &Opts) -> Answer {
     solution.answer
 }
 
-fn verify_json(problem: CertExpr, conclusion: Conclusion, witness: Witness) {
+fn verify_json(
+    completeness: Completeness,
+    problem: CertExpr,
+    conclusion: Conclusion,
+    witness: Witness,
+) {
     let claim = Claim {
         problem,
         targets: Vec::new(),
@@ -55,7 +60,7 @@ fn verify_json(problem: CertExpr, conclusion: Conclusion, witness: Witness) {
         domain_restrictions: Vec::new(),
         assumptions: Vec::new(),
         conclusion,
-        completeness: Completeness::Complete,
+        completeness,
     };
     let env = CertificateEnvelope {
         version: CERT_VERSION,
@@ -78,6 +83,7 @@ fn nonlinear_system_and_area_split_render_all_locales_and_verify_certs() {
     assert!(!matches!(ans_nl, Answer::NoSolution { .. }));
     let tuples = vec![vec![r(-4, 1), r(-3, 1)], vec![r(3, 1), r(4, 1)]];
     verify_json(
+        Completeness::SoundOnly,
         CertExpr::NonlinearPolySystem {
             arity: 2,
             equations: vec![
@@ -103,6 +109,7 @@ fn nonlinear_system_and_area_split_render_all_locales_and_verify_certs() {
     let ans_area = solve_proto_all_locales("{integral_def({-2},{2},{x^3-x},{x})}", &area_opts);
     assert_eq!(ans_area, Answer::Expr(Expr::int(5)));
     verify_json(
+        Completeness::Complete,
         CertExpr::PolyArea {
             poly: vec![r(0, 1), r(-1, 1), r(0, 1), r(1, 1)],
             lower: r(-2, 1),
@@ -126,6 +133,7 @@ fn matrix_row_step_func_analysis_and_rat_limit_render_all_locales_and_verify_cer
     assert!(matches!(ans_inv, Answer::Expr(Expr::Matrix(_))));
     let after = vec![vec![r(1, 1), r(2, 1)], vec![r(0, 1), r(-2, 1)]];
     verify_json(
+        Completeness::Complete,
         CertExpr::MatrixRowOp {
             before: vec![vec![r(1, 1), r(2, 1)], vec![r(3, 1), r(4, 1)]],
             op_spec: RowOpSpec::AddMul {
@@ -144,6 +152,7 @@ fn matrix_row_step_func_analysis_and_rat_limit_render_all_locales_and_verify_cer
     let ans_fa = solve_proto_all_locales("{x^3-3*x}", &fa_opts);
     assert!(matches!(ans_fa, Answer::FunctionAnalysis(_)));
     verify_json(
+        Completeness::Complete,
         CertExpr::PolyFunction {
             poly: vec![r(0, 1), r(-3, 1), r(0, 1), r(1, 1)],
         },
@@ -161,6 +170,7 @@ fn rational_limits_render_all_locales_and_verify_certs() {
     let ans_lim_fin = solve_proto_all_locales("{lim({2},{frac({x^2-4},{x-2})})}", &Opts::new());
     assert_eq!(ans_lim_fin, Answer::Expr(Expr::int(4)));
     verify_json(
+        Completeness::Complete,
         CertExpr::RationalLimit {
             num: vec![r(-4, 1), r(0, 1), r(1, 1)],
             den: vec![r(-2, 1), r(1, 1)],
@@ -178,6 +188,7 @@ fn rational_limits_render_all_locales_and_verify_certs() {
         solve_proto_all_locales("{lim({inf},{frac({3*x^2+5},{2*x^2-x+1})})}", &Opts::new());
     assert_eq!(ans_lim_inf, Answer::Expr(Expr::rat(3, 2)));
     verify_json(
+        Completeness::Complete,
         CertExpr::RationalLimit {
             num: vec![r(5, 1), r(0, 1), r(3, 1)],
             den: vec![r(1, 1), r(-1, 1), r(2, 1)],
