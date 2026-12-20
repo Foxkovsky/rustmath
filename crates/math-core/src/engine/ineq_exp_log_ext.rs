@@ -296,7 +296,9 @@ pub(super) fn solve_exp_log_ext(
     if op == RelOp::Eq {
         return Ok(None);
     }
-    if let Some(out) = super::ineq_poly_log_x::solve_poly_log_x(current, op, left, right, var)? {
+    if let Some(out) =
+        super::ineq_poly_log_x::solve_poly_log_x(current, problem, op, left, right, var)?
+    {
         return Ok(Some(out));
     }
     solve_peeled_nested(current, problem, op, left, right, var)

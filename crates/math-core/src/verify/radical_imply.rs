@@ -257,7 +257,10 @@ fn check_single_abs(l1: &Expr, r1: &Expr, target: &Expr) -> bool {
     let (Some(pp), Some(np)) = (branch_poly(&lp, &rp), branch_poly(&ln, &rn)) else {
         return false;
     };
-    if eval::eval_diff_is_zero(&pp, &np) && matches_expected(target, &pp) {
+    if (eval::eval_diff_is_zero(&pp, &np)
+        || super::rational_eval::numerators_equal((&pp, &Expr::int(0)), (&np, &Expr::int(0))))
+        && matches_expected(target, &pp)
+    {
         return true;
     }
     matches_expected(target, &Expr::mul(vec![pp, np]))
@@ -297,7 +300,7 @@ pub(super) fn branch_poly(l: &Expr, r: &Expr) -> Option<Expr> {
             &Expr::pow(rhs, Expr::int(q)),
         ));
     }
-    None
+    super::radical_imply_ext::consequence_poly(l, r)
 }
 
 fn exact_const_root(rhs: &Expr, q: i64, p: i64) -> Option<Rat> {

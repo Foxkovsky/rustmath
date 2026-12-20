@@ -83,7 +83,7 @@ fn replace_base_exp(expr: &Expr, var: &SymbolId, target_base: &Expr, u: &Expr) -
 }
 
 fn has_compound_context(expr: &Expr) -> bool {
-    matches!(expr, Expr::Add(_) | Expr::Func(_, _)) || expr.any_child(has_compound_context)
+    matches!(expr, Expr::Add(_)) || expr.any_child(has_compound_context)
 }
 
 fn try_exp_base_trace(

@@ -450,8 +450,7 @@ fn constraint_holds(constraint: &Constraint, var: &crate::ast::SymbolId, point: 
         };
         s
     } else if let Expr::Pow(base, exp) = expr
-        && known_positive(base)
-        && exact_eval::eval_at_point(exp, var, point).is_some()
+        && pow_positive_at(base, exp, var, point)
     {
         Ordering::Greater
     } else if let Some(s) = super::log_eq_reduce_verify::exact_log_sum_sign(&substitute_expr(
@@ -476,4 +475,19 @@ fn constraint_holds(constraint: &Constraint, var: &crate::ast::SymbolId, point: 
         3 => sign == Ordering::Less,
         _ => sign == Ordering::Equal,
     }
+}
+fn pow_positive_at(base: &Expr, exp: &Expr, var: &crate::ast::SymbolId, point: &QuadSurd) -> bool {
+    let base_pos = known_positive(base)
+        || exact_eval::eval_at_point(base, var, point)
+            .and_then(|v| surd_sign(&v))
+            .is_some_and(|s| s == Ordering::Greater);
+    if !base_pos || matches!(exp, Expr::Const(MathConst::I | MathConst::Infinity)) {
+        return false;
+    }
+    if exact_eval::eval_at_point(exp, var, point).is_some() {
+        return true;
+    }
+    let mut req = BTreeSet::new();
+    collect_required(exp, BaseSet::Real, &mut req);
+    !req.is_empty() && req.iter().all(|c| constraint_holds(c, var, point))
 }

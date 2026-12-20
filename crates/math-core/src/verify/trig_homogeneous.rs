@@ -339,7 +339,9 @@ pub(super) fn requires_product(e: &Expr, x: &SymbolId) -> bool {
     if !matches!(a.as_ref(), Expr::Add(_)) && !matches!(b.as_ref(), Expr::Add(_)) {
         return false;
     }
-    project_poly(e, x).is_some_and(|proj| proj.freq.is_one() && proj.mixed)
+    base_frequency(e, x).is_some_and(|(freq, _)| {
+        freq.is_one() && project_poly_at_freq(a, b, x, freq).is_some_and(|proj| proj.mixed)
+    })
 }
 
 fn is_trig_u(e: &Expr, kind: FuncKind, x: &SymbolId, freq: &Rat) -> bool {

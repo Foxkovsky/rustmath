@@ -113,8 +113,8 @@ fn domain_guards(
                     log_eq::powers_logs_guards(problem, ref_expr, &sym),
                 );
             }
-            collect_pow_guards(problem, &mut guards);
             collect_pow_guards(ref_expr, &mut guards);
+            collect_pow_guards(problem, &mut guards);
             guards
         }
         MethodId::InequalitySignChart => inequality_guards(current, problem, var)?,
@@ -122,8 +122,8 @@ fn domain_guards(
         MethodId::ParametricStandard => super::m2_literal::guards(problem, var)?,
         MethodId::ArithmeticStandard | MethodId::PolyStandard | MethodId::AbsoluteEqSplit => {
             let mut guards = Vec::new();
-            collect_pow_guards(problem, &mut guards);
             collect_pow_guards(current, &mut guards);
+            collect_pow_guards(problem, &mut guards);
             guards
         }
         _ => return Ok(Vec::new()),
@@ -147,12 +147,12 @@ fn targetless_guards(method: MethodId, current: &Expr, problem: &Expr) -> Vec<Co
                     log_eq::powers_logs_guards(problem, ref_expr, &sym),
                 );
             }
-            collect_pow_guards(problem, &mut guards);
             collect_pow_guards(ref_expr, &mut guards);
+            collect_pow_guards(problem, &mut guards);
         }
         MethodId::ArithmeticStandard | MethodId::PolyStandard | MethodId::AbsoluteEqSplit => {
-            collect_pow_guards(problem, &mut guards);
             collect_pow_guards(current, &mut guards);
+            collect_pow_guards(problem, &mut guards);
         }
         _ => {}
     }
@@ -278,6 +278,8 @@ fn inequality_guards(
     extend_guards(&mut guards, radical_eq::expression_guards(current, var));
     extend_guards(&mut guards, radical_eq::expression_guards(problem, var));
     extend_guards(&mut guards, log_eq::log_guards(problem, var));
+    collect_pow_guards(problem, &mut guards);
+    collect_pow_guards(current, &mut guards);
     Ok(guards)
 }
 

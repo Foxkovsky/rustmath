@@ -145,11 +145,38 @@ fn eval_root_guard(
     {
         return Ok(GuardVerdict::Ok);
     }
-    let num_expr = crate::canon::canon(&num.to_expr())?;
+    let num_expr = crate::canon::canon(&first_split_factor(&num).to_expr())?;
     if super::parametric_guards::expr_provably_nonzero(&num_expr, reduced_constraints) {
         return Ok(GuardVerdict::Ok);
     }
     Ok(GuardVerdict::Split(num_expr))
+}
+
+fn first_split_factor(poly: &MultiPoly) -> MultiPoly {
+    let expr = poly.to_expr();
+    let syms = expr.free_symbols();
+    if syms.len() != 1 {
+        return poly.clone();
+    }
+    let Some(sym) = syms.into_iter().next() else {
+        return poly.clone();
+    };
+    let Ok(Some(uni)) = crate::poly::unipoly::UniPoly::from_expr(&expr, &sym) else {
+        return poly.clone();
+    };
+    if uni.degree().is_none_or(|d| d < 2) {
+        return poly.clone();
+    }
+    let Ok(factored) = crate::poly::factor::factor_unipoly(&uni) else {
+        return poly.clone();
+    };
+    factored
+        .factors
+        .iter()
+        .min_by_key(|f| f.poly.degree().unwrap_or(usize::MAX))
+        .and_then(|f| MultiPoly::from_expr(&f.poly.to_expr(&sym)).ok().flatten())
+        .filter(|p| !p.is_zero() && p.as_constant().is_none())
+        .unwrap_or_else(|| poly.clone())
 }
 
 fn drop_root_branch(

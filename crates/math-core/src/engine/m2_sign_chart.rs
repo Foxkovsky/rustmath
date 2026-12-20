@@ -24,6 +24,16 @@ pub(super) struct ChartPoint {
     multiplicity: u8,
 }
 
+impl ChartPoint {
+    pub(super) fn simple(value: QuadSurd, pole: bool) -> Self {
+        Self {
+            value,
+            pole,
+            multiplicity: 1,
+        }
+    }
+}
+
 pub(super) fn poly_points(poly: &UniPoly, pole: bool) -> Result<Vec<ChartPoint>, Unsupported> {
     let extraction = super::alg_eq::real_roots(poly)?;
     if extraction.unresolved_real {

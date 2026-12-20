@@ -92,6 +92,25 @@ pub(super) fn satisfies_at_surd(
     var: &SymbolId,
     point: &QuadSurd,
 ) -> Option<bool> {
+    if radical_imply::has_abs(left) || radical_imply::has_abs(right) {
+        let mut inners = Vec::new();
+        radical_imply::collect_abs(left, &mut inners);
+        radical_imply::collect_abs(right, &mut inners);
+        let first = inners.first()?;
+        if inners.iter().any(|e| !eval::eval_diff_is_zero(e, first)) {
+            return None;
+        }
+        let neg = eval_rat(first, var, point)?.sign_real().ok()? == Ordering::Less;
+        return satisfies_at_surd(
+            &radical_imply::replace_abs(left, neg),
+            &radical_imply::replace_abs(right, neg),
+            var,
+            point,
+        );
+    }
+    if let Some(res) = check_single_sqrt_rational(left, right, var, point) {
+        return Some(res);
+    }
     if let Some(res) = check_two_sqrt(left, right, var, point) {
         return Some(res);
     }
@@ -339,4 +358,132 @@ fn check_cleared_sqrt_prod(
         return Some(false);
     }
     Some(vf.checked_pow(2).ok()?.checked_mul(&prod_rad).ok()? == vr.checked_pow(2).ok()?)
+}
+
+fn split_sqrt_factor(term: &Expr, var: &SymbolId) -> Option<(Expr, Expr, bool)> {
+    let items: &[Expr] = match term {
+        Expr::Mul(xs) => xs,
+        other => core::slice::from_ref(other),
+    };
+    let mut found: Option<(Expr, bool)> = None;
+    let mut coeff = Vec::new();
+    for item in items {
+        let rad = match item {
+            Expr::Func(crate::ast::FuncKind::Sqrt, a)
+                if a.len() == 1 && a[0].free_symbols().contains(var) =>
+            {
+                Some((a[0].clone(), false))
+            }
+            Expr::Pow(b, e) if exact_eval::constant_rational(e) == Some(Rat::from_i64(-1)) => {
+                match b.as_ref() {
+                    Expr::Func(crate::ast::FuncKind::Sqrt, a)
+                        if a.len() == 1 && a[0].free_symbols().contains(var) =>
+                    {
+                        Some((a[0].clone(), true))
+                    }
+                    _ => None,
+                }
+            }
+            _ => None,
+        };
+        if let Some((r, inv)) = rad {
+            if found.is_some() {
+                return None;
+            }
+            found = Some((r, inv));
+        } else if contains_radical(item) {
+            return None;
+        } else {
+            coeff.push(item.clone());
+        }
+    }
+    let (r, inv) = found?;
+    let c = if coeff.is_empty() {
+        Expr::int(1)
+    } else if coeff.len() == 1 {
+        coeff.remove(0)
+    } else {
+        Expr::mul(coeff)
+    };
+    Some((c, r, inv))
+}
+
+fn rhs_sign_and_sq(rhs: &Expr, var: &SymbolId, point: &QuadSurd) -> Option<(Ordering, QuadSurd)> {
+    if !contains_radical(rhs) {
+        let v = eval_rat(rhs, var, point)?;
+        return Some((v.sign_real().ok()?, v.checked_pow(2).ok()?));
+    }
+    if !rhs.free_symbols().is_empty() {
+        return None;
+    }
+    let cs = exact_eval::constant_expr_value(rhs)?;
+    if !cs.a().is_zero() {
+        return None;
+    }
+    let sq = cs
+        .b()
+        .checked_mul(cs.b())
+        .ok()?
+        .checked_mul(&Rat::from_int(cs.d().clone()))
+        .ok()?;
+    Some((cs.sign_real().ok()?, QuadSurd::from_rat(&sq)))
+}
+
+fn check_single_sqrt_rational(
+    left: &Expr,
+    right: &Expr,
+    var: &SymbolId,
+    point: &QuadSurd,
+) -> Option<bool> {
+    let (mut rad, mut num_terms, mut inv_terms, mut rest) =
+        (None::<Expr>, Vec::new(), Vec::new(), Vec::new());
+    for term in collect_diff_terms(left, right) {
+        if let Some((c, r, inv)) = split_sqrt_factor(&term, var) {
+            if rad
+                .as_ref()
+                .is_some_and(|prev| !eval::eval_diff_is_zero(prev, &r))
+            {
+                return None;
+            }
+            if rad.is_none() {
+                rad = Some(r);
+            }
+            if inv {
+                inv_terms.push(c);
+            } else {
+                num_terms.push(c);
+            }
+        } else if contains_radical(&term) && term.free_symbols().contains(var) {
+            return None;
+        } else {
+            rest.push(term);
+        }
+    }
+    let g = rad?;
+    let rhs = Expr::mul(vec![Expr::int(-1), sum_expr(rest)]);
+    let (rhs_sign, rhs_sq) = rhs_sign_and_sq(&rhs, var, point)?;
+    let gv = eval_rat(&g, var, point)?;
+    let gs = gv.sign_real().ok()?;
+    if gs == Ordering::Less || (gs == Ordering::Equal && !inv_terms.is_empty()) {
+        return Some(false);
+    }
+    if gs == Ordering::Equal {
+        return Some(rhs_sign == Ordering::Equal && rhs_sq.is_zero());
+    }
+    let zero = QuadSurd::from_rat(&Rat::zero());
+    let mv = if num_terms.is_empty() {
+        zero.clone()
+    } else {
+        eval_rat(&sum_expr(num_terms), var, point)?
+    };
+    let nv = if inv_terms.is_empty() {
+        zero
+    } else {
+        eval_rat(&sum_expr(inv_terms), var, point)?
+    };
+    let num = mv.checked_mul(&gv).ok()?.checked_add(&nv).ok()?;
+    if num.sign_real().ok()? != rhs_sign {
+        return Some(false);
+    }
+    Some(num.checked_pow(2).ok()? == rhs_sq.checked_mul(&gv).ok()?)
 }

@@ -107,7 +107,7 @@ pub(super) fn target_polynomial(form: &ExtForm) -> Result<Option<Expr>, Unsuppor
         ExtForm::SingleAbsRadical {
             pos_poly, neg_poly, ..
         } => {
-            if canon_expand(pos_poly).ok() == canon_expand(neg_poly).ok() {
+            if super::radical_eq_ext2_parse::expr_eq(pos_poly, neg_poly) {
                 Ok(Some(pos_poly.clone()))
             } else {
                 Ok(Some(Expr::mul(vec![pos_poly.clone(), neg_poly.clone()])))

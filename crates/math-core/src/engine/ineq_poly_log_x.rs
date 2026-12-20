@@ -15,6 +15,7 @@ use crate::poly::unipoly::UniPoly;
 use super::exp_subst_common::{const_base_primes, eval_const_rat, rat_prime_vec, vec_ratio};
 use super::ineq_extra::{finish, flip_op, holds, intervals_from_checks, roots_of, sorted_roots};
 use super::kernels::KernelOutcome;
+use super::m2_sign_chart::{self, ChartPoint};
 
 fn log_parts(expr: &Expr) -> Option<(&Expr, Expr)> {
     match expr {
@@ -248,6 +249,7 @@ fn map_t_bound(b: &Bound, base_r: &Rat, increasing: bool) -> Option<Bound> {
 
 pub(super) fn solve_poly_log_x(
     current: &Expr,
+    problem: &Expr,
     orig_op: RelOp,
     left: &Expr,
     right: &Expr,
@@ -278,12 +280,24 @@ pub(super) fn solve_poly_log_x(
         });
     }
     let intervals = coalesce_intervals(x_intervals, &Condition::empty())?;
-    let guards = vec![Constraint::positive(Expr::Symbol(var.clone()))];
-    let mut x_crit = vec![QuadSurd::from_rat(&Rat::zero())];
+    let chart_guards = vec![Constraint::positive(Expr::Symbol(var.clone()))];
+    let mut guards = chart_guards.clone();
+    for g in super::radical_eq::expression_guards(problem, var)
+        .into_iter()
+        .chain(super::log_eq::log_guards(problem, var))
+    {
+        if !guards.contains(&g) {
+            guards.push(g);
+        }
+    }
+    let zero = QuadSurd::from_rat(&Rat::zero());
+    let mut x_crit = vec![zero.clone()];
+    let mut chart_points = vec![ChartPoint::simple(zero, true)];
     for tr in &t_crit {
         let Some(xq) = map_t_to_x(&base_r, tr) else {
             return Ok(None);
         };
+        chart_points.push(ChartPoint::simple(xq.clone(), false));
         x_crit.push(xq);
     }
     let x_crit = sorted_roots(x_crit)?;
@@ -291,5 +305,12 @@ pub(super) fn solve_poly_log_x(
     if let Some(out) = &mut result {
         out.step.args.extend(x_crit.iter().map(QuadSurd::to_expr));
     }
-    Ok(result)
+    let result = m2_sign_chart::attach(result, problem, var, orig_op, chart_points, &chart_guards)?;
+    if let Some(out) = result {
+        if let Some(crit_step) = super::ineq_steps::critical_points(current, var, &x_crit) {
+            return Ok(Some(super::ineq_steps::prepend(out, vec![crit_step])));
+        }
+        return Ok(Some(out));
+    }
+    Ok(None)
 }

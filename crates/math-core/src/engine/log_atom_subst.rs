@@ -162,7 +162,7 @@ pub(super) fn try_single_log_atom(
         var.clone(),
         inner,
         guards,
-        "log_atom_subst",
+        "exp_quad_roots",
         InjectiveKind::LogSameBase,
         MethodId::LogarithmicEqStandard,
     )

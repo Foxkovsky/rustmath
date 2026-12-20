@@ -268,7 +268,7 @@ fn exact_rat_sqrt(r: &Rat) -> Option<Rat> {
     }
 }
 
-fn expr_eq(a: &Expr, b: &Expr) -> bool {
+pub(super) fn expr_eq(a: &Expr, b: &Expr) -> bool {
     if canon_expand(a).ok() == canon_expand(b).ok() {
         return true;
     }

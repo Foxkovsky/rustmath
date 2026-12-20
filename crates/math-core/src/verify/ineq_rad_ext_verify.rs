@@ -12,7 +12,7 @@ use crate::poly::unipoly::UniPoly;
 use super::exp_subst_eval::{
     const_base_primes, eval_const_exp_rat, rat_expr, scale_vec, vec_to_const_rat,
 };
-use super::ineq_rad_val_verify::{RadVal, eval_rad, half_int_exp, sign_rad};
+use super::ineq_rad_val_verify::{RadVal, claimed_surd_hints, eval_rad, half_int_exp, sign_rad};
 use super::ineq_varbase_verify::{assemble_intervals, intervals_match};
 use super::interval_scan::{cell_samples, rel_parts, roots_of, sorted_critical};
 use super::obligations::VerificationContext;
@@ -259,22 +259,32 @@ fn build_rad_model(op: RelOp, left: &Expr, right: &Expr, var: &SymbolId) -> Opti
     })
 }
 
-fn certified_roots(poly: &UniPoly) -> Option<Vec<QuadSurd>> {
+fn certified_roots(poly: &UniPoly, hints: &[QuadSurd]) -> Option<Vec<QuadSurd>> {
     if poly.is_zero() {
         return Some(Vec::new());
     }
-    let rs = roots_of(poly)?;
-    (sturm::real_root_count(poly) == Ok(rs.len())).then_some(rs)
+    if let Some(rs) = roots_of(poly)
+        && sturm::real_root_count(poly) == Ok(rs.len())
+    {
+        return Some(rs);
+    }
+    let mut found: Vec<QuadSurd> = hints
+        .iter()
+        .filter(|h| poly.eval_surd(h).is_ok_and(|v| v.is_zero()))
+        .cloned()
+        .collect();
+    found = sorted_critical(found)?;
+    (sturm::real_root_count(poly) == Ok(found.len())).then_some(found)
 }
 
-fn expr_crit_roots(expr: &Expr, var: &SymbolId) -> Option<Vec<QuadSurd>> {
+fn expr_crit_roots(expr: &Expr, var: &SymbolId, hints: &[QuadSurd]) -> Option<Vec<QuadSurd>> {
     let poly_expr =
         single_sqrt_rat_verify::consequence_poly(expr, &Expr::int(0)).or_else(|| {
             rational_eval::univariate_fraction(expr, &Expr::int(0), var)
                 .map(|(n, _)| n.to_expr(var))
         })?;
     let poly = UniPoly::from_expr(&poly_expr, var).ok()??;
-    certified_roots(&poly)
+    certified_roots(&poly, hints)
 }
 
 fn rad_model_holds(model: &RadModel, var: &SymbolId, pt: &QuadSurd) -> Option<bool> {
@@ -308,12 +318,16 @@ fn rad_model_holds(model: &RadModel, var: &SymbolId, pt: &QuadSurd) -> Option<bo
     Some(holds_op(model.op, sign_rad(&tv, &g)?))
 }
 
-fn expected_rad_intervals(model: &RadModel, var: &SymbolId) -> Option<Vec<Interval>> {
-    let mut crit = certified_roots(&model.rn)?;
-    crit.extend(certified_roots(&model.rd)?);
-    crit.extend(expr_crit_roots(&model.target, var)?);
+fn expected_rad_intervals(
+    model: &RadModel,
+    var: &SymbolId,
+    hints: &[QuadSurd],
+) -> Option<Vec<Interval>> {
+    let mut crit = certified_roots(&model.rn, hints)?;
+    crit.extend(certified_roots(&model.rd, hints)?);
+    crit.extend(expr_crit_roots(&model.target, var, hints)?);
     for e in model.pos_exprs.iter().chain(&model.neq_exprs) {
-        crit.extend(expr_crit_roots(e, var)?);
+        crit.extend(expr_crit_roots(e, var, hints)?);
     }
     let critical = sorted_critical(crit)?;
     let samples = cell_samples(&critical)?;
@@ -368,7 +382,7 @@ fn expected_three_sqrt(
         .ok()?;
     let mut crit = Vec::new();
     for p in [&pa, &pb, &pc, &conseq] {
-        crit.extend(certified_roots(p)?);
+        crit.extend(certified_roots(p, &[])?);
     }
     let critical = sorted_critical(crit)?;
     let holds_at = |pt: &QuadSurd| -> Option<bool> {
@@ -437,7 +451,8 @@ pub(super) fn check_rad_ext_ineq(
     {
         return Some(Some(VerifyFailure::IntervalSignMismatch));
     }
-    let expected = expected_rad_intervals(&model, var)?;
+    let hints = claimed_surd_hints(claimed);
+    let expected = expected_rad_intervals(&model, var, &hints)?;
     let ok = expected.len() == claimed.len()
         && expected
             .iter()
@@ -458,6 +473,6 @@ pub(crate) fn check_rad_ext_no_solution(problem: &Expr, var: &SymbolId) -> bool 
         return iv.is_empty();
     }
     build_rad_model(op, left, right, var)
-        .and_then(|m| expected_rad_intervals(&m, var))
+        .and_then(|m| expected_rad_intervals(&m, var, &[]))
         .is_some_and(|iv| iv.is_empty())
 }

@@ -66,36 +66,77 @@ pub(super) fn quadratic_roots_hit_poles(
         let Constraint::NonZero(guard) = constraint else {
             continue;
         };
-        if !guard.free_symbols().contains(var) {
-            continue;
-        }
-        let Some(gpoly) = poly_of(guard) else {
-            continue;
-        };
-        let gmap = gpoly.coeffs_in(var);
-        let gdeg = gmap.keys().next_back().copied().unwrap_or(0);
-        if gdeg == 1 {
-            let gp = gmap.get(&1).cloned().unwrap_or_else(MultiPoly::zero);
-            let gq = gmap.get(&0).cloned().unwrap_or_else(MultiPoly::zero);
-            if !nonzero(domain, &gp) {
-                continue;
-            }
-            let Ok(r1) = sym_of(&gq)
-                .checked_neg()
-                .and_then(|v| v.checked_div(&sym_of(&gp)))
-            else {
-                continue;
-            };
-            if residual_at(&coeffs, &r1)
-                .ok()
-                .is_some_and(|res| res.is_zero_mod(zeros).unwrap_or(false))
-                && partner_hits_pole(problem, domain, var, a, b, &r1, zeros)
-            {
-                return true;
-            }
+        if guard.free_symbols().contains(var)
+            && guard_covers_quadratic_roots(problem, domain, var, guard, a, b, c, &coeffs, zeros)
+        {
+            return true;
         }
     }
     false
+}
+
+#[allow(clippy::too_many_arguments)]
+fn guard_covers_quadratic_roots(
+    problem: &Expr,
+    domain: &Domain,
+    var: &SymbolId,
+    guard: &Expr,
+    a: &MultiPoly,
+    b: &MultiPoly,
+    c: &MultiPoly,
+    coeffs: &std::collections::BTreeMap<u32, MultiPoly>,
+    zeros: &[MultiPoly],
+) -> bool {
+    let Some(gpoly) = poly_of(guard) else {
+        return false;
+    };
+    let gmap = gpoly.coeffs_in(var);
+    let gdeg = gmap.keys().next_back().copied().unwrap_or(0);
+    if gdeg == 1 {
+        let gp = gmap.get(&1).cloned().unwrap_or_else(MultiPoly::zero);
+        let gq = gmap.get(&0).cloned().unwrap_or_else(MultiPoly::zero);
+        if !nonzero(domain, &gp) {
+            return false;
+        }
+        let Ok(r1) = sym_of(&gq)
+            .checked_neg()
+            .and_then(|v| v.checked_div(&sym_of(&gp)))
+        else {
+            return false;
+        };
+        return residual_at(coeffs, &r1)
+            .ok()
+            .is_some_and(|res| res.is_zero_mod(zeros).unwrap_or(false))
+            && partner_hits_pole(problem, domain, var, a, b, &r1, zeros);
+    }
+    if gdeg == 2 {
+        let ga = gmap.get(&2).cloned().unwrap_or_else(MultiPoly::zero);
+        let gb = gmap.get(&1).cloned().unwrap_or_else(MultiPoly::zero);
+        let gc = gmap.get(&0).cloned().unwrap_or_else(MultiPoly::zero);
+        return nonzero(domain, &ga)
+            && cross_zero_mod(a, &gb, &ga, b, zeros)
+            && cross_zero_mod(a, &gc, &ga, c, zeros);
+    }
+    false
+}
+
+fn cross_zero_mod(
+    x: &MultiPoly,
+    y: &MultiPoly,
+    u: &MultiPoly,
+    v: &MultiPoly,
+    zeros: &[MultiPoly],
+) -> bool {
+    let Ok(lhs) = x.checked_mul(y) else {
+        return false;
+    };
+    let Ok(rhs) = u.checked_mul(v) else {
+        return false;
+    };
+    let Ok(diff) = lhs.checked_sub(&rhs) else {
+        return false;
+    };
+    super::zero_simplify::poly_zero_mod(&diff, zeros)
 }
 
 fn surd_hits_intrinsic_pole(

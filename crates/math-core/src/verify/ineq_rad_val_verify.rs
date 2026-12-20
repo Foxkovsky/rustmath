@@ -3,11 +3,36 @@
 
 use core::cmp::Ordering;
 
-use crate::ast::{Expr, FuncKind, SymbolId};
+use crate::ast::{Expr, FuncKind, Interval, SymbolId};
 use crate::canon::surd::QuadSurd;
 use crate::num::Rat;
 
 use super::{eval, exact_eval};
+
+/// Collects finite `QuadSurd` endpoints and their Galois conjugates from claimed intervals.
+pub(super) fn claimed_surd_hints(claimed: &[Interval]) -> Vec<QuadSurd> {
+    let mut out = Vec::new();
+    let mut push = |q: QuadSurd| {
+        if !out.contains(&q) {
+            out.push(q);
+        }
+    };
+    for iv in claimed {
+        for b in [iv.lower(), iv.upper()] {
+            if let crate::ast::Endpoint::Finite(e) = b.endpoint()
+                && let Some(q) = exact_eval::constant_expr_value(e)
+            {
+                if !q.b().is_zero()
+                    && let Ok(conj) = QuadSurd::new(q.a().clone(), q.b().neg_val(), q.d().clone())
+                {
+                    push(conj);
+                }
+                push(q);
+            }
+        }
+    }
+    out
+}
 
 #[derive(Clone)]
 pub(super) struct RadVal {

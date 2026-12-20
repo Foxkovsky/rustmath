@@ -428,7 +428,7 @@ fn try_exp_log_cancel(input: &Expr, var: &SymbolId, opts: &Opts) -> Option<(Solu
         var.clone(),
         inner,
         guards,
-        "exp_log_cancel",
+        "exp_eq_same_base",
         InjectiveKind::ExpSameBase,
         MethodId::ExponentialEqStandard,
     )
@@ -457,7 +457,7 @@ fn try_log_lift(input: &Expr, var: &SymbolId, opts: &Opts) -> Option<(Solution, 
         var.clone(),
         inner,
         vec![Constraint::positive(arg.clone())],
-        "log_eq_lift",
+        "log_eq_exponentiate",
         InjectiveKind::LogLift,
         MethodId::LogarithmicEqStandard,
     )
