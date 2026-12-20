@@ -8,6 +8,7 @@ use crate::dto_plot::{
     PlotSegmentDto, PlotStrokeDto,
 };
 use crate::plot_builder::{from_micros, proved_last_step, to_micros};
+use crate::plot_contours::build_level_curves;
 use crate::plot_ode_field::eval_xy;
 
 const GRAD_FIELD_TITLE: [&str; 8] = [
@@ -33,7 +34,7 @@ pub(crate) fn build_gradient_field_plot(
     let Expr::Func(FuncKind::Grad, args) = &solution.problem else {
         return None;
     };
-    let [_, Expr::Symbol(x_var), Expr::Symbol(y_var)] = args.as_slice() else {
+    let [scalar_fn, Expr::Symbol(x_var), Expr::Symbol(y_var)] = args.as_slice() else {
         return None;
     };
     let Answer::Expr(Expr::Matrix(rows)) = &solution.answer else {
@@ -54,23 +55,24 @@ pub(crate) fn build_gradient_field_plot(
     if max_mag <= 1e-9 {
         return None;
     }
-    let segments: Vec<PlotSegmentDto> = samples
+    let arrows: Vec<PlotSegmentDto> = samples
         .iter()
         .filter_map(|s| grad_arrow_segment(s, max_mag))
         .collect();
-    if segments.len() < 8 {
+    if arrows.len() < 8 {
         return None;
     }
-    let last_step = proved_last_step(solution, report);
+    let bound = 4 * PLOT_MICRO_SCALE;
+    let mut segments = build_level_curves(scalar_fn, x_var, y_var, bound);
+    segments.extend(arrows);
     let markers = vec![PlotMarkerDto {
         x_micros: 0,
         y_micros: 0,
         label: format!("∇f = ({df_dx}, {df_dy})"),
         kind: PlotMarkerKindDto::Center,
-        step_index: last_step,
+        step_index: proved_last_step(solution, report),
         open: false,
     }];
-    let bound = 4 * PLOT_MICRO_SCALE;
     Some(PlotDataDto {
         kind: PlotKindDto::Function,
         title: locale.pick(GRAD_FIELD_TITLE).to_owned(),

@@ -38,9 +38,19 @@ fn radial_2d_gradient_emits_outward_arrows_and_step_link_in_all_locales() {
         assert_eq!(plot.x_label, "x");
         assert_eq!(plot.y_label, "y");
         assert!(!plot.title.is_empty());
-        assert!(plot.segments.len() >= 40, "expected >=40 gradient arrows");
-        for seg in &plot.segments {
-            assert_eq!(seg.style, PlotStrokeDto::Primary);
+        let arrows: Vec<_> = plot
+            .segments
+            .iter()
+            .filter(|s| s.style == PlotStrokeDto::Primary)
+            .collect();
+        let contours: Vec<_> = plot
+            .segments
+            .iter()
+            .filter(|s| s.style == PlotStrokeDto::Guide && s.points.len() == 2)
+            .collect();
+        assert!(arrows.len() >= 40, "expected >=40 gradient arrows");
+        assert!(contours.len() >= 30, "expected >=30 level-curve segments");
+        for seg in &arrows {
             assert_eq!(seg.points.len(), 5);
             let tail = seg.points[0];
             let tip = seg.points[1];
@@ -66,7 +76,11 @@ fn saddle_2d_gradient_distinguishes_outward_x_and_inward_y_directions() {
     let plot = resp.plot.as_ref().expect("saddle 2D grad must emit plot");
     let mut x_axis_outward = 0;
     let mut y_axis_inward = 0;
-    for seg in &plot.segments {
+    for seg in plot
+        .segments
+        .iter()
+        .filter(|s| s.style == PlotStrokeDto::Primary)
+    {
         let tail = seg.points[0];
         let tip = seg.points[1];
         let dx = tip.x_micros - tail.x_micros;
