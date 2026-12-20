@@ -1,0 +1,122 @@
+package org.rustmath.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import org.rustmath.bridge.NativeSolverClient
+import org.rustmath.model.LocaleDto
+import org.rustmath.model.PlotDataDto
+import org.rustmath.model.PlotKindDto
+import org.rustmath.model.SolveRequest
+import org.rustmath.ui.i18n.uiStringsFor
+import org.rustmath.ui.plot.InteractivePlotCard
+import org.rustmath.ui.theme.RustMathTheme
+import org.rustmath.ui.theme.ThemeMode
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+
+/**
+ * End-to-end JNI + headless Skia gallery tests for extended 2D visualizations:
+ * ODE slope fields, gradient + Marching-Squares contours, 2x2 determinant parallelograms,
+ * ODE phase portraits, derivative tangent sliders, implicit curves, and improper integrals,
+ * across narrow phone, wide desktop, Light/Dark themes, and Arabic RTL.
+ */
+class ExtendedPlotGalleryTest {
+    private fun renderCard(
+        plot: PlotDataDto,
+        locale: LocaleDto,
+        theme: ThemeMode,
+        cardWidth: Dp,
+        layoutDirection: LayoutDirection = if (locale == LocaleDto.AR) LayoutDirection.Rtl else LayoutDirection.Ltr,
+    ): ByteArray {
+        var measured = IntSize.Zero
+        val sceneWidth = if (cardWidth >= 500.dp) 1400 else 800
+        val scene = ImageComposeScene(width = sceneWidth, height = 760, density = Density(2f)) {
+            CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
+                RustMathTheme(themeMode = theme) {
+                    Box(
+                        modifier = Modifier
+                            .background(if (theme == ThemeMode.DARK) Color(0xFF121212) else Color.White)
+                            .padding(16.dp)
+                            .width(cardWidth)
+                            .onGloballyPositioned { measured = it.size },
+                    ) {
+                        InteractivePlotCard(plot = plot, strings = uiStringsFor(locale))
+                    }
+                }
+            }
+        }
+        val bytes = try {
+            val image = scene.render(nanoTime = 0L)
+            assertTrue(image.width > 0 && image.height > 0, "Skia image failed for ${plot.title}")
+            image.encodeToData()?.bytes ?: ByteArray(0)
+        } finally {
+            scene.close()
+        }
+        assertTrue(measured.width > 0 && measured.height > 0, "Plot card did not lay out")
+        assertTrue(bytes.size > 2_000, "Rendered PNG unexpectedly tiny (${bytes.size} bytes)")
+        return bytes
+    }
+
+    @Test
+    fun nativeExtendedVisualizationsRenderAcrossAllEightLocalesAndThemes() {
+        val cases = listOf(
+            Triple("{=({derivation_diff({x},{y})},{y})}", LocaleDto.EN, PlotKindDto.FUNCTION),
+            Triple("{grad({x^2+y^2},{x},{y})}", LocaleDto.RU, PlotKindDto.FUNCTION),
+            Triple("{det({mat({mat_row({2},{1})},{mat_row({1},{3})})})}", LocaleDto.DE, PlotKindDto.FUNCTION),
+            Triple(
+                "system({=({derivation_diff({t},{x})},{y})},{=({derivation_diff({t},{y})},{-x})})",
+                LocaleDto.FR,
+                PlotKindDto.FUNCTION,
+            ),
+            Triple("{derivation_diff({x},{x^3-3*x})}", LocaleDto.AR, PlotKindDto.FUNCTION),
+            Triple("{derivation_diff({x},{x^2+y^2=25})}", LocaleDto.ES, PlotKindDto.FUNCTION),
+            Triple("{integral_def({1},{inf},{frac({1},{x^2})})}", LocaleDto.ZH, PlotKindDto.DEFINITE_AREA),
+            Triple("{lim({0},{frac({sin({x})},{x})})}", LocaleDto.PT, PlotKindDto.FUNCTION),
+        )
+        for ((protocol, locale, expectedKind) in cases) {
+            val resp = NativeSolverClient.solve(SolveRequest(protocolInput = protocol, locale = locale))
+            assertTrue(resp.ok, "Native solve failed for $protocol ($locale): ${resp.error}")
+            val plot = assertNotNull(resp.plot, "Expected 2D plot for $protocol ($locale)")
+            assertEquals(expectedKind, plot.kind, "Unexpected plot kind for $protocol")
+            assertTrue(plot.title.isNotBlank(), "Plot title must not be blank for $protocol ($locale)")
+
+            val lightNarrow = renderCard(plot, locale, ThemeMode.LIGHT, 320.dp)
+            val darkWide = renderCard(plot, locale, ThemeMode.DARK, 640.dp)
+            assertTrue(
+                !lightNarrow.contentEquals(darkWide),
+                "Light/narrow and dark/wide renders must differ for $protocol",
+            )
+        }
+    }
+
+    @Test
+    fun derivativeTangentSliderAndArabicRtlLayoutRenderCleanly() {
+        val resp = NativeSolverClient.solve(
+            SolveRequest(protocolInput = "{derivation_diff({x},{x^3-3*x})}", locale = LocaleDto.AR),
+        )
+        assertTrue(resp.ok, "Solve failed: ${resp.error}")
+        val plot = assertNotNull(resp.plot, "Expected derivative plot")
+        val slider = assertNotNull(plot.paramSlider, "Expected movable tangent slider")
+        assertTrue(slider.snapshots.size >= 3, "Expected at least 3 tangent snapshots")
+        assertTrue(slider.defaultIndex in slider.snapshots.indices)
+
+        val pngNarrowRtl = renderCard(plot, LocaleDto.AR, ThemeMode.LIGHT, 320.dp, LayoutDirection.Rtl)
+        val pngWideRtl = renderCard(plot, LocaleDto.AR, ThemeMode.DARK, 640.dp, LayoutDirection.Rtl)
+        assertTrue(pngNarrowRtl.size > 2_000 && pngWideRtl.size > 2_000)
+    }
+}
