@@ -159,5 +159,18 @@ class ExtendedPlotGalleryTest {
         assertTrue(ineqSlider.snapshots.size >= 3)
         val ineqPng = renderCard(ineqPlot, LocaleDto.DE, ThemeMode.LIGHT, 320.dp)
         assertTrue(ineqPng.size > 2_000)
+
+        val polyFact = NativeSolverClient.solve(
+            SolveRequest(
+                protocolInput = "{x^3-6*x^2+11*x-6}",
+                method = "poly_factoring",
+                locale = LocaleDto.FR,
+            ),
+        )
+        assertTrue(polyFact.ok, "Poly factoring solve failed: ${polyFact.error}")
+        val factPlot = assertNotNull(polyFact.plot, "Expected factored polynomial plot")
+        assertEquals(3, factPlot.markers.size)
+        val factPng = renderCard(factPlot, LocaleDto.FR, ThemeMode.DARK, 640.dp)
+        assertTrue(factPng.size > 2_000)
     }
 }
