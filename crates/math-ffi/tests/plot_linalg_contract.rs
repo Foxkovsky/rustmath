@@ -87,6 +87,29 @@ fn two_d_vector_operations_emit_equal_aspect_vectors_and_step_linked_markers() {
     assert_eq!(plot.kind, PlotKindDto::Function);
     assert!(plot.equal_aspect);
     assert_eq!(plot.vectors.len(), 2);
+    // proj_v(u) for u=(3,4), v=(1,-2): u.v=-5, |v|^2=5 => proj=(-1, 2) on opposite ray of v
+    let proj_marker = plot
+        .markers
+        .iter()
+        .find(|m| m.label == "proj_v(u)")
+        .expect("projection marker missing");
+    assert_eq!(proj_marker.x_micros, -1_000_000);
+    assert_eq!(proj_marker.y_micros, 2_000_000);
+    assert!(
+        plot.segments
+            .iter()
+            .any(|s| s.style == PlotStrokeDto::Secondary)
+    );
+    assert!(
+        plot.segments
+            .iter()
+            .any(|s| s.style == PlotStrokeDto::Directrix)
+    );
+    assert!(
+        plot.segments
+            .iter()
+            .any(|s| s.style == PlotStrokeDto::Guide)
+    );
     assert!(plot.markers.iter().any(|m| {
         m.step_index
             .is_some_and(|i| resp.steps[i as usize].confidence == "proved")

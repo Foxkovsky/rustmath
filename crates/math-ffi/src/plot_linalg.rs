@@ -175,7 +175,50 @@ pub(crate) fn build_vector_plot(
             });
         }
     }
-    if let Answer::Expr(ans_expr) = &solution.answer
+    push_result_vector(
+        &solution.answer,
+        step_index,
+        &mut vectors,
+        &mut markers,
+        &mut pts,
+    );
+    let mut segments = Vec::new();
+    append_dot_projection(
+        &solution.problem,
+        step_index,
+        &mut segments,
+        &mut markers,
+        &mut pts,
+    );
+    let (x_min, x_max, y_min, y_max) = viewport_from_points(&pts, DEFAULT_HALF_SPAN / 2);
+    Some(PlotDataDto {
+        kind: PlotKindDto::Function,
+        title: locale.pick(VECTOR_TITLE).to_owned(),
+        x_label: "x".to_owned(),
+        y_label: "y".to_owned(),
+        x_min_micros: x_min,
+        x_max_micros: x_max,
+        y_min_micros: y_min,
+        y_max_micros: y_max,
+        equal_aspect: true,
+        segments,
+        shaded: Vec::new(),
+        markers,
+        vectors,
+        circles: Vec::new(),
+        intervals: Vec::new(),
+        param_slider: None,
+    })
+}
+
+fn push_result_vector(
+    answer: &Answer,
+    step_index: Option<u32>,
+    vectors: &mut Vec<PlotVectorDto>,
+    markers: &mut Vec<PlotMarkerDto>,
+    pts: &mut Vec<PlotPointDto>,
+) {
+    if let Answer::Expr(ans_expr) = answer
         && let Some((rx_m, ry_m, rx_e, ry_e)) = extract_2d_vector(ans_expr)
     {
         vectors.push(vec_dto(rx_m, ry_m, "r".to_owned(), true));
@@ -189,25 +232,69 @@ pub(crate) fn build_vector_plot(
             open: false,
         });
     }
-    let (x_min, x_max, y_min, y_max) = viewport_from_points(&pts, DEFAULT_HALF_SPAN / 2);
-    Some(PlotDataDto {
-        kind: PlotKindDto::Function,
-        title: locale.pick(VECTOR_TITLE).to_owned(),
-        x_label: "x".to_owned(),
-        y_label: "y".to_owned(),
-        x_min_micros: x_min,
-        x_max_micros: x_max,
-        y_min_micros: y_min,
-        y_max_micros: y_max,
-        equal_aspect: true,
-        segments: Vec::new(),
-        shaded: Vec::new(),
-        markers,
-        vectors,
-        circles: Vec::new(),
-        intervals: Vec::new(),
-        param_slider: None,
-    })
+}
+
+fn append_dot_projection(
+    problem: &Expr,
+    step_index: Option<u32>,
+    segments: &mut Vec<PlotSegmentDto>,
+    markers: &mut Vec<PlotMarkerDto>,
+    pts: &mut Vec<PlotPointDto>,
+) {
+    let Expr::Func(FuncKind::Dot, args) = problem else {
+        return;
+    };
+    let [u_expr, v_expr] = args.as_slice() else {
+        return;
+    };
+    let (Some((ux_m, uy_m, _, _)), Some((vx_m, vy_m, _, _))) =
+        (extract_2d_vector(u_expr), extract_2d_vector(v_expr))
+    else {
+        return;
+    };
+    let (ux, uy) = (from_micros(ux_m), from_micros(uy_m));
+    let (vx, vy) = (from_micros(vx_m), from_micros(vy_m));
+    let v_sq = vx * vx + vy * vy;
+    if v_sq <= 1e-9 {
+        return;
+    }
+    let scale = (ux * vx + uy * vy) / v_sq;
+    let (Some(px_m), Some(py_m)) = (to_micros(scale * vx), to_micros(scale * vy)) else {
+        return;
+    };
+    let origin = PlotPointDto::new(0, 0);
+    let proj_pt = PlotPointDto::new(px_m, py_m);
+    let u_pt = PlotPointDto::new(ux_m, uy_m);
+    if scale < 0.0 || scale > 1.0 {
+        segments.push(PlotSegmentDto {
+            points: vec![PlotPointDto::new(vx_m, vy_m), proj_pt],
+            closed: false,
+            style: PlotStrokeDto::Guide,
+        });
+    }
+    if px_m != 0 || py_m != 0 {
+        segments.push(PlotSegmentDto {
+            points: vec![origin, proj_pt],
+            closed: false,
+            style: PlotStrokeDto::Secondary,
+        });
+    }
+    if px_m != ux_m || py_m != uy_m {
+        segments.push(PlotSegmentDto {
+            points: vec![u_pt, proj_pt],
+            closed: false,
+            style: PlotStrokeDto::Directrix,
+        });
+    }
+    pts.push(proj_pt);
+    markers.push(PlotMarkerDto {
+        x_micros: px_m,
+        y_micros: py_m,
+        label: "proj_v(u)".to_owned(),
+        kind: PlotMarkerKindDto::Intercept,
+        step_index,
+        open: false,
+    });
 }
 
 fn extract_2x2_matrix(expr: &Expr) -> Option<[[f64; 2]; 2]> {
