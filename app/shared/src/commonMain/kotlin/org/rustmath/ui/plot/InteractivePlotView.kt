@@ -45,6 +45,8 @@ import org.rustmath.model.PlotDataDto
 import org.rustmath.ui.MathLayout
 import org.rustmath.ui.i18n.UiStrings
 import org.rustmath.ui.icons.RustMathIcons
+import org.rustmath.ui.motion.pressBounce
+import org.rustmath.ui.motion.rememberFluidHaptics
 
 /**
  * Interactive 2D mathematical plot card supporting pinch-zoom, drag-pan,
@@ -204,13 +206,18 @@ private fun PlotControlChip(
     onClick: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
+    val haptics = rememberFluidHaptics()
     Surface(
         shape = RoundedCornerShape(8.dp),
         color = scheme.surfaceContainerHigh,
         modifier = Modifier
             .clip(RoundedCornerShape(8.dp))
+            .pressBounce()
             .semantics { contentDescription = description }
-            .clickable(onClick = onClick),
+            .clickable {
+                haptics.tick()
+                onClick()
+            },
     ) {
         Text(
             text = label,
