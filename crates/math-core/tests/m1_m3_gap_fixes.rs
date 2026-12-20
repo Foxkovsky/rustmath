@@ -46,14 +46,17 @@ fn exp_linear_arg_verifies_substituted_log_root() -> TestResult {
 
 #[test]
 fn scaled_and_large_growth_euler_limits_solve_and_verify() -> TestResult {
-    for proto in [
-        "{lim({x},{inf},{6*(1+frac({6},{x}))^x})}",
-        "{lim({x},{inf},{(1+frac({7},{x}))^x})}",
-        "{lim({x},{inf},{(1+frac({8},{x}))^x})}",
+    for (proto, expected_conf) in [
+        (
+            "{lim({x},{inf},{6*(1+frac({6},{x}))^x})}",
+            Confidence::Numeric,
+        ),
+        ("{lim({x},{inf},{(1+frac({7},{x}))^x})}", Confidence::Proved),
+        ("{lim({x},{inf},{(1+frac({8},{x}))^x})}", Confidence::Proved),
     ] {
         let sol = solve_verified(proto, &Opts::new())?;
         assert_eq!(sol.method, MethodId::LimitTaylor);
-        assert_eq!(sol.confidence, Confidence::Numeric);
+        assert_eq!(sol.confidence, expected_conf);
     }
     // Verify O(1/x^2) limit at +inf does not suffer f64 cancellation (which breaks at x=1e8).
     let node = parse_protocol("{lim({x},{inf},{x^2*(\\e^(frac({1},{x^2}))-1)})}")
@@ -69,6 +72,7 @@ fn scaled_and_large_growth_euler_limits_solve_and_verify() -> TestResult {
         Obligation::LimitCheck,
     );
     step.confidence = Confidence::Numeric;
+    ver_sol.confidence = Confidence::Numeric;
     ver_sol.steps = vec![step];
     assert!(
         verify(&ver_sol).passed(),
