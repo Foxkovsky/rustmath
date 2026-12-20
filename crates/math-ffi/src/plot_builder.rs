@@ -118,6 +118,9 @@ fn build_method_plot(
         MethodId::CombinatoricsEval => {
             crate::plot_discrete::build_combinatorics_plot(solution, report, locale)
         }
+        MethodId::BinomialExpansion => {
+            crate::plot_discrete::build_binomial_expansion_plot(solution, report, locale)
+        }
         MethodId::TaylorExpand => {
             crate::plot_calculus_ext::build_taylor_plot(solution, report, locale)
         }

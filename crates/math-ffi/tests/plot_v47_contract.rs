@@ -120,3 +120,35 @@ fn binomial_choose_emits_pmf_stems_cdf_curve_and_step_linked_marker_across_local
         assert!(idx < resp.steps.len());
     }
 }
+
+#[test]
+fn binomial_expansion_emits_pascal_row_and_central_coeff_marker_across_locales() {
+    let mut titles = std::collections::BTreeSet::new();
+    for locale in ALL_LOCALES {
+        let resp = solve_ok(SolveRequest {
+            protocol_input: "{(x+1)^4}".to_owned(),
+            method: Some("binomial_expansion".to_owned()),
+            locale,
+            ..SolveRequest::default()
+        });
+        assert_eq!(resp.method_id, "binomial_expansion");
+        let plot = resp
+            .plot
+            .expect("(x+1)^4 binomial expansion must emit Pascal row plot");
+        assert_eq!(
+            plot.segments
+                .iter()
+                .filter(|s| s.style == PlotStrokeDto::Primary)
+                .count(),
+            5,
+            "expected 5 Pascal stems k = 0..=4"
+        );
+        assert!(
+            plot.markers
+                .iter()
+                .any(|m| m.label == "C(4, 2) = 6" && m.step_index.is_some())
+        );
+        titles.insert(plot.title);
+    }
+    assert!(titles.len() >= 7);
+}

@@ -20,6 +20,17 @@ const BINOMIAL_TITLE: [&str; 8] = [
     "Distribuição binomial (PMF e CDF)",
 ];
 
+const PASCAL_ROW_TITLE: [&str; 8] = [
+    "Pascal Row & Binomial Coefficients",
+    "Строка Паскаля и биномиальные коэффициенты",
+    "Fila de Pascal y coeficientes binomiales",
+    "Ligne de Pascal et coefficients binomiaux",
+    "Pascal-Zeile und Binomialkoeffizienten",
+    "صف باسكال ومعاملات ذات الحدين",
+    "杨辉三角行与二项式系数",
+    "Linha de Pascal e coeficientes binomiais",
+];
+
 /// Builds a discrete PMF stem + CDF plot for `C(n, k)` (`1 <= n <= 16`, `0 <= k <= n`).
 #[must_use]
 pub(crate) fn build_combinatorics_plot(
@@ -53,6 +64,52 @@ pub(crate) fn build_combinatorics_plot(
     Some(PlotDataDto {
         kind: PlotKindDto::Function,
         title: locale.pick(BINOMIAL_TITLE).to_owned(),
+        x_label: "k".to_owned(),
+        y_label: "P".to_owned(),
+        x_min_micros: -PLOT_MICRO_SCALE,
+        x_max_micros: (i64::from(n) + 1) * PLOT_MICRO_SCALE,
+        y_min_micros: -PLOT_MICRO_SCALE / 10,
+        y_max_micros: (11 * PLOT_MICRO_SCALE) / 10,
+        equal_aspect: false,
+        segments,
+        shaded: Vec::new(),
+        markers,
+        vectors: Vec::new(),
+        circles: Vec::new(),
+        intervals: Vec::new(),
+        param_slider: None,
+    })
+}
+
+/// Builds a Pascal-row PMF/CDF plot for `(u + v)^n` (`1 <= n <= 16`) binomial expansions.
+#[must_use]
+pub(crate) fn build_binomial_expansion_plot(
+    solution: &Solution,
+    report: &Report,
+    locale: LocaleDto,
+) -> Option<PlotDataDto> {
+    let Expr::Pow(_, exp_expr) = &solution.problem else {
+        return None;
+    };
+    let n = small_u32(exp_expr)?;
+    if !(1..=16).contains(&n) {
+        return None;
+    }
+    let mid = n / 2;
+    let peak_coeff = binomial_u64(n, mid);
+    let (segments, selected_y) = build_pmf_cdf_segments(n, mid);
+    let last_step = proved_last_step(solution, report);
+    let markers = vec![PlotMarkerDto {
+        x_micros: i64::from(mid) * PLOT_MICRO_SCALE,
+        y_micros: selected_y,
+        label: format!("C({n}, {mid}) = {peak_coeff}"),
+        kind: PlotMarkerKindDto::Vertex,
+        step_index: last_step,
+        open: false,
+    }];
+    Some(PlotDataDto {
+        kind: PlotKindDto::Function,
+        title: locale.pick(PASCAL_ROW_TITLE).to_owned(),
         x_label: "k".to_owned(),
         y_label: "P".to_owned(),
         x_min_micros: -PLOT_MICRO_SCALE,
