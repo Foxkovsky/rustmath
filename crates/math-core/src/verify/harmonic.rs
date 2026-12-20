@@ -8,7 +8,7 @@ use crate::ast::{
 use crate::num::{
     Int, Rat,
     cyclotomic::{Coeff, Poly},
-    harmonic::{Phase, freq_scale, numerator_scaled},
+    harmonic::{Phase, freq_scale, numerator_scaled_ext},
 };
 use std::collections::BTreeSet;
 
@@ -98,15 +98,20 @@ fn bounded(problem: &Expr, x: &SymbolId) -> Option<bool> {
     Some(sin && cos && strict)
 }
 
-fn certificate(problem: &Expr, x: &SymbolId, factors: &[Phase], scale: i64) -> Option<Vec<Phase>> {
+fn certificate(
+    problem: &Expr,
+    x: &SymbolId,
+    factors: &[Phase],
+    scale: i64,
+) -> Option<(Vec<Phase>, Vec<Poly>)> {
     if scale == 1 && factors == [(4, 0)] && bounded(problem, x) == Some(true) {
-        return Some(vec![]);
+        return Some((vec![], vec![]));
     }
-    let (mut rem, poles) = numerator_scaled(problem, x, scale)?;
+    let (mut rem, poles, extra_denoms) = numerator_scaled_ext(problem, x, scale)?;
     for &(m, j) in factors {
         rem = rem.divide_binomial(m, j)?;
     }
-    (rem.excludes_unit_roots() == Some(true)).then_some(poles)
+    (rem.excludes_unit_roots() == Some(true)).then_some((poles, extra_denoms))
 }
 
 fn representative(base: &Rat, period: &Rat) -> Option<Rat> {
@@ -115,9 +120,26 @@ fn representative(base: &Rat, period: &Rat) -> Option<Rat> {
     period.checked_mul(&Rat::new(rem, ratio.denom()).ok()?).ok()
 }
 
+fn extra_denom_hits(extra_denoms: &[Poly], a: i64, m: i64) -> Option<bool> {
+    if extra_denoms.is_empty() {
+        return Some(false);
+    }
+    if a % m != 0 {
+        return None;
+    }
+    let phase_j = a / m;
+    for d in extra_denoms {
+        if d.eval_unit(phase_j)? == Coeff::default() {
+            return Some(true);
+        }
+    }
+    Some(false)
+}
+
 fn complete(
     factors: &[Phase],
     poles: &[Phase],
+    extra_denoms: &[Poly],
     var: &SymbolId,
     answer: &Answer,
     direct: bool,
@@ -141,6 +163,7 @@ fn complete(
             if poles
                 .iter()
                 .any(|&(n, p)| (n * a).rem_euclid(24 * m) == (m * p).rem_euclid(24 * m))
+                || extra_denom_hits(extra_denoms, a, m)?
             {
                 continue;
             }
@@ -201,7 +224,7 @@ fn valid(ctx: &VerificationContext<'_>, step: &Step) -> Option<bool> {
         .iter()
         .map(|v| phase(v, var, scale))
         .collect::<Option<Vec<_>>>()?;
-    let poles = certificate(ctx.original_problem, var, &factors, scale)?;
+    let (poles, extra_denoms) = certificate(ctx.original_problem, var, &factors, scale)?;
     if step.kind == StepKind::Transform {
         if !super::chain_equiv::chain_equiv(&step.before, ctx.original_problem) {
             return None;
@@ -212,7 +235,15 @@ fn valid(ctx: &VerificationContext<'_>, step: &Step) -> Option<bool> {
     } else if step.before != step.after {
         return None;
     }
-    complete(&factors, &poles, var, ctx.answer?, false, scale)
+    complete(
+        &factors,
+        &poles,
+        &extra_denoms,
+        var,
+        ctx.answer?,
+        false,
+        scale,
+    )
 }
 // A direct conclusion must still cover every zero, even if its factorization step was removed.
 // Synthetic division from the constant term upward. Each accepted factor
@@ -297,13 +328,13 @@ pub(super) fn direct_coverage(ctx: &VerificationContext<'_>) -> Option<bool> {
         return Some(valid);
     }
     if bounded(problem, x) == Some(true) {
-        return complete(&[(4, 0)], &[], x, ctx.answer?, false, 1);
+        return complete(&[(4, 0)], &[], &[], x, ctx.answer?, false, 1);
     }
     if super::trig_homogeneous::requires_product(problem, x) {
         return Some(false);
     }
     let scale = freq_scale(problem, x)?;
-    let (mut p, poles) = numerator_scaled(problem, x, scale)?;
+    let (mut p, poles, extra_denoms) = numerator_scaled_ext(problem, x, scale)?;
     let mut degree = *p.0.keys().next_back()?;
     if !(1..=64).contains(&degree) {
         return None;
@@ -328,7 +359,7 @@ pub(super) fn direct_coverage(ctx: &VerificationContext<'_>) -> Option<bool> {
     if factors.is_empty() || p.excludes_unit_roots() != Some(true) {
         return Some(false);
     }
-    complete(&factors, &poles, x, ctx.answer?, true, scale)
+    complete(&factors, &poles, &extra_denoms, x, ctx.answer?, true, scale)
 }
 
 pub(super) fn check(

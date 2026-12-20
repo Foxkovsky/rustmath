@@ -65,6 +65,14 @@ impl Coeff {
         }
         Some(out)
     }
+    /// Complex conjugate in `Z[exp(i*pi/12)]` mapping `zeta_24^j -> zeta_24^{-j}`.
+    pub fn conj(self) -> Option<Self> {
+        let mut out = Self::default();
+        for (i, v) in self.terms() {
+            out.insert(-i, v)?;
+        }
+        Some(out)
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -79,7 +87,7 @@ impl Poly {
         Self::term(0, 0, n)
     }
     pub fn insert(&mut self, k: i64, c: Coeff) -> Option<()> {
-        if !(-96..=96).contains(&k) {
+        if !(-144..=144).contains(&k) {
             return None;
         }
         let value = self.0.get(&k).copied().unwrap_or_default().plus(c)?;
@@ -134,7 +142,65 @@ impl Poly {
                 return Some(true);
             }
         }
-        Some(palindromic_chebyshev_nonzero(self))
+        if palindromic_chebyshev_nonzero(self) {
+            return Some(true);
+        }
+        // For complex-coefficient Laurent polynomials, H(z) = p(z) * p^*(z) equals |p(z)|^2 on
+        // |z|=1. If H(z) is diagonally dominant, or if S(z) = H(z)*H(z^{-1}) is real palindromic
+        // and Sturm-certified root-free on [-1, 1], then p has no unit-circle roots.
+        if self.0.len() <= 24
+            && let Some(h) = self.hermitian_sq()
+        {
+            if h.monomial_norm_dominates() == Some(true) || palindromic_chebyshev_nonzero(&h) {
+                return Some(true);
+            }
+            if h.0.len() <= 16
+                && let Some(s) = h.mul(&h.reversed()?)
+                && (s.monomial_norm_dominates() == Some(true) || palindromic_chebyshev_nonzero(&s))
+            {
+                return Some(true);
+            }
+        }
+        Some(false)
+    }
+    fn monomial_norm_dominates(&self) -> Option<bool> {
+        let mut sum_upper = 0u128;
+        for c in self.0.values() {
+            sum_upper = sum_upper.checked_add(c.l1_norm()?)?;
+        }
+        for c in self.0.values() {
+            if let Some(exact) = c.monomial_norm()
+                && let Some(rest) = sum_upper.checked_sub(exact)
+                && exact > rest
+            {
+                return Some(true);
+            }
+        }
+        Some(false)
+    }
+    fn reversed(&self) -> Option<Self> {
+        let mut out = Self::default();
+        for (&k, &c) in &self.0 {
+            out.insert(-k, c)?;
+        }
+        Some(out)
+    }
+    /// Exact evaluation at `z = exp(i * phase_j * pi / 12)`.
+    pub fn eval_unit(&self, phase_j: i64) -> Option<Coeff> {
+        let mut acc = Coeff::default();
+        for (&k, &c) in &self.0 {
+            let rot = Coeff::unit(k.checked_mul(phase_j)?, 1)?;
+            acc = acc.plus(c.times(rot)?)?;
+        }
+        Some(acc)
+    }
+    /// Computes `p(z) * p^*(z)` where `p^*(z) = sum conj(c_k) z^{-k}` (equals `|p(z)|^2` on `|z|=1`).
+    pub fn hermitian_sq(&self) -> Option<Self> {
+        let mut conj_p = Self::default();
+        for (&k, &c) in &self.0 {
+            conj_p.insert(-k, c.conj()?)?;
+        }
+        self.mul(&conj_p)
     }
     /// Exact division by `z^m - exp(i*j*pi/12)`, verified by multiplying back.
     pub fn divide_binomial(&self, m: i64, j: i64) -> Option<Self> {
@@ -222,7 +288,7 @@ fn check_palindromic_rotated(p: &Poly, mid: i64, span: i64, unit: Coeff, q_turn:
             int_terms.push((off, v));
         }
     }
-    if step == 0 || (span / 2) / step > 8 {
+    if step == 0 || (span / 2) / step > 12 {
         return false;
     }
     let m_max = ((span / 2) / step) as usize;

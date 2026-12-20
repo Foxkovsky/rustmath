@@ -4,14 +4,13 @@
 
 use super::obligations::VerificationContext;
 use super::trig_hom_proj::{
-    Poles, RatSC, base_frequency, c_poly, mark_poly_pole, neg_poly, parse_angle, rat_of, s_poly,
-    sin_cos_for,
+    Poles, RatSC, base_frequency, homogenize_to_tan_poly, mark_poly_pole, neg_poly, parse_angle,
+    rat_of, sin_cos_for,
 };
 use crate::ast::{Answer, Completeness, Expr, FuncKind, RelOp, Step, StepKind, SymbolId};
 use crate::canon::surd::QuadSurd as Q;
 use crate::num::{Int, Rat};
-use crate::poly::{multivar::MultiPoly, unipoly::UniPoly};
-use std::collections::BTreeMap;
+use crate::poly::multivar::MultiPoly;
 
 fn formal_trig_atom(
     kind: FuncKind,
@@ -85,11 +84,12 @@ fn formal_sc(e: &Expr, x: &SymbolId, freq: &Rat, poles: &mut Poles) -> Option<Ra
             Some(acc)
         }
         Expr::Pow(b, k) => {
-            let Expr::Int(n) = k.as_ref() else {
+            let r = rat_of(k)?;
+            if !r.is_integer() {
                 return None;
-            };
-            let p = n.to_i64()?;
-            if !(-4..=4).contains(&p) || p == 0 {
+            }
+            let p = r.numer().to_i64()?;
+            if !(-6..=6).contains(&p) || p == 0 {
                 return None;
             }
             let mut base = formal_sc(b, x, freq, poles)?;
@@ -113,14 +113,15 @@ fn formal_sc(e: &Expr, x: &SymbolId, freq: &Rat, poles: &mut Poles) -> Option<Ra
     }
 }
 
-fn project(e: &Expr, x: &SymbolId) -> Option<(Rat, Vec<Q>, bool, bool)> {
-    if e.node_count() > 160 || e.depth() > 18 {
-        return None;
-    }
-    let Expr::Rel(RelOp::Eq, a, b) = e else {
-        return None;
-    };
-    let freq = base_frequency(e, x)?;
+struct ProjectedTrig {
+    freq: Rat,
+    poly: crate::poly::unipoly::UniPoly,
+    pole: bool,
+    mixed: bool,
+    poles: Poles,
+}
+
+fn project_poly_at_freq(a: &Expr, b: &Expr, x: &SymbolId, freq: Rat) -> Option<ProjectedTrig> {
     let mut poles = Poles::default();
     let (la, rb) = (
         formal_sc(a, x, &freq, &mut poles)?,
@@ -132,78 +133,37 @@ fn project(e: &Expr, x: &SymbolId) -> Option<(Rat, Vec<Q>, bool, bool)> {
             den: rb.den,
         })?
         .num;
-    let degree = p.terms().keys().map(|m| m.values().sum::<u32>()).max()?;
-    if !(1..=4).contains(&degree) {
+    let (poly, has_cos_root) = homogenize_to_tan_poly(&p, 8)?;
+    let pole = has_cos_root && !poles.cos;
+    let mixed = p.terms().keys().any(|m| m.len() == 2);
+    Some(ProjectedTrig {
+        freq,
+        poly,
+        pole,
+        mixed,
+        poles,
+    })
+}
+
+fn project_poly(e: &Expr, x: &SymbolId) -> Option<ProjectedTrig> {
+    if e.node_count() > 220 || e.depth() > 22 {
         return None;
     }
-    let s2_c2 = s_poly()
-        .checked_mul(&s_poly())
-        .ok()?
-        .checked_add(&c_poly().checked_mul(&c_poly()).ok()?)
-        .ok()?;
-    let mut hom = MultiPoly::zero();
-    for (m, v) in p.terms() {
-        let d: u32 = m.values().sum();
-        if !(degree - d).is_multiple_of(2) {
-            return None;
-        }
-        let mut term = MultiPoly::from_terms(BTreeMap::from([(m.clone(), v.clone())])).ok()?;
-        for _ in 0..(degree - d) / 2 {
-            term = term.checked_mul(&s2_c2).ok()?;
-        }
-        hom = hom.checked_add(&term).ok()?;
-    }
-    let mut coeffs = vec![Rat::zero(); degree as usize + 1];
-    for (m, v) in hom.terms() {
-        let i = *m.get(&SymbolId::new("s")).unwrap_or(&0) as usize;
-        coeffs[i] = coeffs[i].checked_add(v).ok()?;
-    }
-    let polynomial = UniPoly::from_coeffs(coeffs).ok()?;
-    let pole = polynomial.degree().is_none_or(|d| d < degree as usize) && !poles.cos;
-    let mixed = p.terms().keys().any(|m| m.len() == 2);
-    let (one, neg_one) = (Q::from_rat(&Rat::one()), Q::from_rat(&Rat::from_i64(-1)));
-    let roots = super::interval_scan::roots_of(&polynomial)?
-        .into_iter()
-        .filter(|r| !(poles.sin && r.is_zero()) && !(poles.pm1 && (r == &one || r == &neg_one)))
-        .collect();
-    Some((freq, roots, pole, mixed))
-}
-
-/// A mixed homogeneous sum needs a projective proof, including the point at infinity.
-pub(super) fn requires_product(e: &Expr, x: &SymbolId) -> bool {
     let Expr::Rel(RelOp::Eq, a, b) = e else {
-        return false;
+        return None;
     };
-    if !matches!(a.as_ref(), Expr::Add(_)) && !matches!(b.as_ref(), Expr::Add(_)) {
-        return false;
+    let (freq, can_halve) = base_frequency(e, x)?;
+    if let Some(res) = project_poly_at_freq(a, b, x, freq.clone()) {
+        return Some(res);
     }
-    project(e, x).is_some_and(|(freq, _, _, mixed)| freq.is_one() && mixed)
-}
-
-fn remove(roots: &mut Vec<Q>, v: &Expr) -> Option<()> {
-    let value = Q::try_from_expr(v).ok()??;
-    let i = roots.iter().position(|q| q == &value)?;
-    roots.remove(i);
-    Some(())
-}
-
-fn is_trig_u(e: &Expr, kind: FuncKind, x: &SymbolId, freq: &Rat) -> bool {
-    let Expr::Func(k, args) = e else {
-        return false;
-    };
-    if *k != kind || args.len() != 1 {
-        return false;
+    if can_halve {
+        let half = freq.checked_div(&Rat::from_i64(2)).ok()?;
+        return project_poly_at_freq(a, b, x, half);
     }
-    parse_angle(&args[0], x).is_some_and(|(slope, q)| slope == *freq && q == 0)
+    None
 }
 
-fn product(
-    relation: &Expr,
-    x: &SymbolId,
-    freq: &Rat,
-    mut roots: Vec<Q>,
-    mut pole: bool,
-) -> Option<()> {
+fn extract_claimed_product(relation: &Expr, x: &SymbolId, freq: &Rat) -> Option<(Vec<Q>, bool)> {
     let Expr::Rel(RelOp::Eq, l, r) = relation else {
         return None;
     };
@@ -214,13 +174,18 @@ fn product(
         Expr::Mul(v) => v.as_slice(),
         e => std::slice::from_ref(e),
     };
+    let mut roots = Vec::new();
+    let mut has_cos = false;
     for term in items {
-        if pole && is_trig_u(term, FuncKind::Cos, x, freq) {
-            pole = false;
+        if is_trig_u(term, FuncKind::Cos, x, freq) {
+            if has_cos {
+                return None;
+            }
+            has_cos = true;
             continue;
         }
         if is_trig_u(term, FuncKind::Sin, x, freq) {
-            remove(&mut roots, &Expr::int(0))?;
+            roots.push(Q::from_rat(&Rat::zero()));
             continue;
         }
         let Expr::Add(args) = term else { return None };
@@ -236,9 +201,155 @@ fn product(
         {
             return None;
         }
-        remove(&mut roots, value)?;
+        roots.push(Q::try_from_expr(value).ok()??);
     }
-    (!pole && roots.is_empty()).then_some(())
+    Some((roots, has_cos))
+}
+
+fn factor_for_root(
+    claimed: &[Q],
+    used: &mut [bool],
+    i: usize,
+) -> Option<crate::poly::unipoly::UniPoly> {
+    use crate::poly::unipoly::UniPoly;
+    let r = &claimed[i];
+    if r.b().is_zero() {
+        used[i] = true;
+        return UniPoly::from_coeffs(vec![r.a().neg_val(), Rat::one()]).ok();
+    }
+    let j = ((i + 1)..claimed.len()).find(|&k| {
+        !used[k]
+            && claimed[k].a() == r.a()
+            && claimed[k].d() == r.d()
+            && claimed[k]
+                .b()
+                .checked_add(r.b())
+                .ok()
+                .is_some_and(|s| s.is_zero())
+    })?;
+    used[i] = true;
+    used[j] = true;
+    let a2 = r.a().checked_mul(r.a()).ok()?;
+    let b2d = r
+        .b()
+        .checked_mul(r.b())
+        .and_then(|b2| b2.checked_mul(&Rat::from_int(r.d().clone())))
+        .ok()?;
+    let c0 = a2.checked_sub(&b2d).ok()?;
+    let c1 = r.a().checked_mul(&Rat::from_i64(-2)).ok()?;
+    UniPoly::from_coeffs(vec![c0, c1, Rat::one()]).ok()
+}
+
+fn pole_excludes(poles: &Poles, root: &Q) -> bool {
+    let one = Q::from_rat(&Rat::one());
+    let neg_one = Q::from_rat(&Rat::from_i64(-1));
+    if (poles.sin && root.is_zero()) || (poles.pm1 && (root == &one || root == &neg_one)) {
+        return true;
+    }
+    poles.extra.iter().any(|poly| {
+        let Some(deg) = poly.degree() else {
+            return true;
+        };
+        let mut acc = Q::from_rat(&Rat::zero());
+        for k in (0..=deg).rev() {
+            let Ok(next) = acc
+                .checked_mul(root)
+                .and_then(|p| p.checked_add(&Q::from_rat(&poly.coeff(k))))
+            else {
+                return false;
+            };
+            acc = next;
+        }
+        acc.is_zero()
+    })
+}
+
+fn certify_claimed_roots(proj: &ProjectedTrig, claimed: &[Q]) -> bool {
+    for i in 0..claimed.len() {
+        if pole_excludes(&proj.poles, &claimed[i]) {
+            return false;
+        }
+        for j in (i + 1)..claimed.len() {
+            if claimed[i] == claimed[j] {
+                return false;
+            }
+        }
+    }
+    let mut used = vec![false; claimed.len()];
+    let mut rem = proj.poly.clone();
+    for i in 0..claimed.len() {
+        if used[i] {
+            continue;
+        }
+        let Some(factor) = factor_for_root(claimed, &mut used, i) else {
+            return false;
+        };
+        let Ok((q, r_mod)) = rem.checked_div_rem(&factor) else {
+            return false;
+        };
+        if !r_mod.is_zero() {
+            return false;
+        }
+        rem = q;
+        while let Ok((q2, r2)) = rem.checked_div_rem(&factor)
+            && r2.is_zero()
+        {
+            rem = q2;
+        }
+    }
+    strip_pole_factors(&mut rem, &proj.poles);
+    super::sturm::real_root_count(&rem).ok() == Some(0)
+}
+
+fn strip_pole_factors(rem: &mut crate::poly::unipoly::UniPoly, poles: &Poles) {
+    use crate::poly::unipoly::UniPoly;
+    let mut pole_polys = poles.extra.clone();
+    if poles.sin
+        && let Ok(t) = UniPoly::from_coeffs(vec![Rat::zero(), Rat::one()])
+    {
+        pole_polys.push(t);
+    }
+    if poles.pm1 {
+        if let Ok(p) = UniPoly::from_coeffs(vec![Rat::from_i64(-1), Rat::one()]) {
+            pole_polys.push(p);
+        }
+        if let Ok(m) = UniPoly::from_coeffs(vec![Rat::one(), Rat::one()]) {
+            pole_polys.push(m);
+        }
+    }
+    for pf in &pole_polys {
+        if pf.degree().is_none_or(|d| d == 0) {
+            continue;
+        }
+        while let Ok(g) = rem.checked_gcd(pf)
+            && g.degree().is_some_and(|d| d >= 1)
+            && let Ok((q, r)) = rem.checked_div_rem(&g)
+            && r.is_zero()
+        {
+            *rem = q;
+        }
+    }
+}
+
+/// A mixed homogeneous sum needs a projective proof, including the point at infinity.
+pub(super) fn requires_product(e: &Expr, x: &SymbolId) -> bool {
+    let Expr::Rel(RelOp::Eq, a, b) = e else {
+        return false;
+    };
+    if !matches!(a.as_ref(), Expr::Add(_)) && !matches!(b.as_ref(), Expr::Add(_)) {
+        return false;
+    }
+    project_poly(e, x).is_some_and(|proj| proj.freq.is_one() && proj.mixed)
+}
+
+fn is_trig_u(e: &Expr, kind: FuncKind, x: &SymbolId, freq: &Rat) -> bool {
+    let Expr::Func(k, args) = e else {
+        return false;
+    };
+    if *k != kind || args.len() != 1 {
+        return false;
+    }
+    parse_angle(&args[0], x).is_some_and(|(slope, q)| slope == *freq && q == 0)
 }
 
 fn remove_val(roots: &mut Vec<Q>, value: &Q) -> Option<()> {
@@ -248,21 +359,34 @@ fn remove_val(roots: &mut Vec<Q>, value: &Q) -> Option<()> {
 }
 
 fn special_tan_value(pi_mult: &Rat) -> Option<Option<Q>> {
-    let twelfths = pi_mult.checked_mul(&Rat::from_i64(12)).ok()?;
-    if !twelfths.is_integer() {
+    let twenty_fourths = pi_mult.checked_mul(&Rat::from_i64(24)).ok()?;
+    if !twenty_fourths.is_integer() {
         return None;
     }
+    let two = Int::from_i64(2);
     let three = Int::from_i64(3);
     let third = Rat::new(Int::from_i64(1), three.clone()).ok()?;
-    match twelfths.numer().to_i64()?.rem_euclid(12) {
-        6 => Some(None),
+    let one = Rat::one();
+    let neg_one = Rat::from_i64(-1);
+    let two_r = Rat::from_i64(2);
+    let neg_two = Rat::from_i64(-2);
+    match twenty_fourths.numer().to_i64()?.rem_euclid(24) {
+        12 => Some(None),
         0 => Some(Some(Q::from_rat(&Rat::zero()))),
-        2 => Some(Some(Q::new(Rat::zero(), third, three).ok()?)),
-        3 => Some(Some(Q::from_rat(&Rat::one()))),
-        4 => Some(Some(Q::new(Rat::zero(), Rat::one(), three).ok()?)),
-        8 => Some(Some(Q::new(Rat::zero(), Rat::from_i64(-1), three).ok()?)),
-        9 => Some(Some(Q::from_rat(&Rat::from_i64(-1)))),
-        10 => Some(Some(Q::new(Rat::zero(), third.neg_val(), three).ok()?)),
+        2 => Some(Some(Q::new(two_r, neg_one, three).ok()?)),
+        3 => Some(Some(Q::new(neg_one, one, two).ok()?)),
+        4 => Some(Some(Q::new(Rat::zero(), third, three).ok()?)),
+        6 => Some(Some(Q::from_rat(&one))),
+        8 => Some(Some(Q::new(Rat::zero(), one, three).ok()?)),
+        9 => Some(Some(Q::new(one.clone(), one, two).ok()?)),
+        10 => Some(Some(Q::new(two_r, one, three).ok()?)),
+        14 => Some(Some(Q::new(neg_two, neg_one, three).ok()?)),
+        15 => Some(Some(Q::new(neg_one.clone(), neg_one, two).ok()?)),
+        16 => Some(Some(Q::new(Rat::zero(), neg_one, three).ok()?)),
+        18 => Some(Some(Q::from_rat(&neg_one))),
+        20 => Some(Some(Q::new(Rat::zero(), third.neg_val(), three).ok()?)),
+        21 => Some(Some(Q::new(one, neg_one, two).ok()?)),
+        22 => Some(Some(Q::new(neg_two, one, three).ok()?)),
         _ => None,
     }
 }
@@ -315,8 +439,13 @@ fn family_tan_value(base: &Expr, freq: &Rat) -> Option<Option<Q>> {
 
 pub(super) fn valid(ctx: &VerificationContext<'_>, step: &Step) -> Option<bool> {
     let var = ctx.target_var?;
-    let (freq, mut roots, mut pole, _) = project(ctx.original_problem, var)?;
-    product(&step.after, var, &freq, roots.clone(), pole)?;
+    let proj = project_poly(ctx.original_problem, var)?;
+    let (mut roots, has_cos) = extract_claimed_product(&step.after, var, &proj.freq)?;
+    if has_cos != proj.pole || !certify_claimed_roots(&proj, &roots) {
+        return None;
+    }
+    let mut pole = proj.pole;
+    let freq = proj.freq;
     if step.kind == StepKind::Transform {
         if !super::chain_equiv::chain_equiv(&step.before, ctx.original_problem) {
             return None;

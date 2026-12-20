@@ -329,10 +329,14 @@ fn expand_sqrt(arg: &Expr) -> Option<Fraction> {
     Some(Fraction(num.0.mul(&den.1)?, num.1.mul(&den.0)?))
 }
 
-fn factor_denom_poles(poly: &Poly, poles: &mut Vec<Phase>) -> Option<()> {
+fn factor_denom_poles(
+    poly: &Poly,
+    poles: &mut Vec<Phase>,
+    extra_denoms: &mut Vec<Poly>,
+) -> Option<()> {
     let mut p = poly.shifted()?;
     let mut degree = *p.0.keys().next_back()?;
-    if degree > 32 {
+    if degree > 48 {
         return None;
     }
     let mut found = Vec::new();
@@ -348,14 +352,23 @@ fn factor_denom_poles(poly: &Poly, poles: &mut Vec<Phase>) -> Option<()> {
             }
         }
     }
-    if p.excludes_unit_roots() != Some(true) {
-        return None;
-    }
     poles.extend(found);
+    if p.excludes_unit_roots() != Some(true) {
+        if extra_denoms.len() >= 8 {
+            return None;
+        }
+        extra_denoms.push(p);
+    }
     Some(())
 }
 
-fn expand(e: &Expr, var: &SymbolId, scale: i64, poles: &mut Vec<Phase>) -> Option<Fraction> {
+fn expand(
+    e: &Expr,
+    var: &SymbolId,
+    scale: i64,
+    poles: &mut Vec<Phase>,
+    extra_denoms: &mut Vec<Poly>,
+) -> Option<Fraction> {
     match e {
         Expr::Int(i) => Fraction::number(i.to_i64()?.into(), 1),
         Expr::Rat(r) => Fraction::number(r.numer().to_i64()?.into(), r.denom().to_i64()?.into()),
@@ -365,27 +378,28 @@ fn expand(e: &Expr, var: &SymbolId, scale: i64, poles: &mut Vec<Phase>) -> Optio
             let multiply = matches!(e, Expr::Mul(_));
             let mut out = Fraction::number(i128::from(multiply), 1)?;
             for item in v {
-                let b = expand(item, var, scale, poles)?;
+                let b = expand(item, var, scale, poles, extra_denoms)?;
                 out = if multiply { out.mul(&b)? } else { out.add(&b)? };
             }
             Some(out)
         }
         Expr::Pow(base, exp) => {
-            let Expr::Int(k) = exp.as_ref() else {
-                return None;
-            };
-            let power = k.to_i64()?;
-            if !(-4..=4).contains(&power) || power == 0 {
+            let r = rat_from_expr(exp)?;
+            if !r.is_integer() {
                 return None;
             }
-            let mut a = expand(base, var, scale, poles)?;
+            let power = r.numer().to_i64()?;
+            if !(-8..=8).contains(&power) || power == 0 {
+                return None;
+            }
+            let mut a = expand(base, var, scale, poles, extra_denoms)?;
             if power < 0 {
                 if a.0.0.is_empty() {
                     return None;
                 }
                 let is_const = a.0.0.len() == 1 && a.0.0.contains_key(&0);
                 if !is_const {
-                    factor_denom_poles(&a.0, poles)?;
+                    factor_denom_poles(&a.0, poles, extra_denoms)?;
                 }
                 a = Fraction(a.1, a.0);
             }
@@ -401,12 +415,13 @@ fn expand(e: &Expr, var: &SymbolId, scale: i64, poles: &mut Vec<Phase>) -> Optio
 }
 
 /// Expands `problem` at frequency scale `scale` (`1..=4`) into a shifted Laurent polynomial
-/// numerator in `z = exp(i * x / scale)` together with all denominator poles.
-pub(crate) fn numerator_scaled(
+/// numerator in `z = exp(i * x / scale)`, all `pi/12` denominator poles, and any non-`pi/12`
+/// irreducible denominator factors (checked explicitly at every candidate root).
+pub(crate) fn numerator_scaled_ext(
     problem: &Expr,
     var: &SymbolId,
     scale: i64,
-) -> Option<(Poly, Vec<Phase>)> {
+) -> Option<(Poly, Vec<Phase>, Vec<Poly>)> {
     if problem.node_count() > 256 || problem.depth() > 24 || !(1..=4).contains(&scale) {
         return None;
     }
@@ -414,8 +429,9 @@ pub(crate) fn numerator_scaled(
         return None;
     };
     let mut poles = vec![];
-    let left = expand(a, var, scale, &mut poles)?;
-    let right = expand(b, var, scale, &mut poles)?;
+    let mut extra_denoms = vec![];
+    let left = expand(a, var, scale, &mut poles, &mut extra_denoms)?;
+    let right = expand(b, var, scale, &mut poles, &mut extra_denoms)?;
     let diff = left.add(&right.mul(&Fraction::number(-1, 1)?)?)?;
-    Some((diff.0.shifted()?, poles))
+    Some((diff.0.shifted()?, poles, extra_denoms))
 }

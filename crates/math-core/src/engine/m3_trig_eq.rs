@@ -467,32 +467,29 @@ pub(super) fn trig_domain_guards(expr: &Expr) -> Vec<crate::ast::Constraint> {
 
 fn collect_trig_guards(expr: &Expr, out: &mut Vec<crate::ast::Constraint>) {
     match expr {
-        Expr::Func(FuncKind::Tan | FuncKind::Sec, args) if args.len() == 1 => {
-            let guard = crate::ast::Constraint::non_zero(Expr::func(FuncKind::Cos, args.clone()));
-            if !out.contains(&guard) {
-                out.push(guard);
+        Expr::Func(
+            kind @ (FuncKind::Tan | FuncKind::Sec | FuncKind::Cot | FuncKind::Csc),
+            args,
+        ) if args.len() == 1 => {
+            if !args[0].free_symbols().is_empty() {
+                let den = if matches!(kind, FuncKind::Tan | FuncKind::Sec) {
+                    FuncKind::Cos
+                } else {
+                    FuncKind::Sin
+                };
+                let guard = crate::ast::Constraint::non_zero(Expr::func(den, args.clone()));
+                if !out.contains(&guard) {
+                    out.push(guard);
+                }
             }
             collect_trig_guards(&args[0], out);
         }
-        Expr::Func(FuncKind::Cot | FuncKind::Csc, args) if args.len() == 1 => {
-            let guard = crate::ast::Constraint::non_zero(Expr::func(FuncKind::Sin, args.clone()));
-            if !out.contains(&guard) {
-                out.push(guard);
-            }
-            collect_trig_guards(&args[0], out);
+        Expr::Add(v) | Expr::Mul(v) | Expr::System(v) | Expr::Func(_, v) => {
+            v.iter().for_each(|item| collect_trig_guards(item, out));
         }
-        Expr::Add(items) | Expr::Mul(items) | Expr::System(items) | Expr::Func(_, items) => {
-            for item in items {
-                collect_trig_guards(item, out);
-            }
-        }
-        Expr::Pow(base, exp) => {
-            collect_trig_guards(base, out);
-            collect_trig_guards(exp, out);
-        }
-        Expr::Rel(_, left, right) => {
-            collect_trig_guards(left, out);
-            collect_trig_guards(right, out);
+        Expr::Pow(a, b) | Expr::Rel(_, a, b) => {
+            collect_trig_guards(a, out);
+            collect_trig_guards(b, out);
         }
         _ => {}
     }

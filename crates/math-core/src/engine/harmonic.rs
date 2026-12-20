@@ -2,7 +2,7 @@
 use super::{kernels, m3_trig_eq, m3_trig_steps};
 use crate::ast::{Expr, FuncKind, MathConst, Obligation, RelOp, StepKind, SymbolId};
 use crate::num::cyclotomic::{Coeff, Poly};
-use crate::num::harmonic::{Phase, freq_scale, numerator_scaled};
+use crate::num::harmonic::{Phase, freq_scale, numerator_scaled_ext};
 
 fn divide(input: &Poly, m: i64, j: i64) -> Option<Poly> {
     let mut rem = input.clone();
@@ -96,13 +96,38 @@ fn sine((m, j): Phase, var: &SymbolId, scale: i64) -> Expr {
     Expr::func(FuncKind::Sin, vec![arg])
 }
 
-fn families(factors: &[Phase], poles: &[Phase], scale: i64) -> Vec<(Expr, Expr)> {
+fn families(
+    factors: &[Phase],
+    poles: &[Phase],
+    extra_denoms: &[Poly],
+    scale: i64,
+) -> Option<Vec<(Expr, Expr)>> {
     let mut out = Vec::new();
     for &(m, j) in factors {
-        let bases: Vec<_> = (0..m)
-            .map(|k| (j + 24 * k).rem_euclid(24 * m))
-            .filter(|&b| !poles.iter().any(|&(n, p)| (b * n - m * p) % (24 * m) == 0))
-            .collect();
+        let mut bases = Vec::new();
+        for k in 0..m {
+            let b = (j + 24 * k).rem_euclid(24 * m);
+            if poles.iter().any(|&(n, p)| (b * n - m * p) % (24 * m) == 0) {
+                continue;
+            }
+            if !extra_denoms.is_empty() {
+                if b % m != 0 {
+                    return None;
+                }
+                let phase_j = b / m;
+                let mut is_pole = false;
+                for d in extra_denoms {
+                    if d.eval_unit(phase_j)? == Coeff::default() {
+                        is_pole = true;
+                        break;
+                    }
+                }
+                if is_pole {
+                    continue;
+                }
+            }
+            bases.push(b);
+        }
         if bases.len() == m as usize {
             let family = (pi(scale * j.rem_euclid(24), 12 * m), pi(2 * scale, m));
             if !out.contains(&family) {
@@ -117,24 +142,24 @@ fn families(factors: &[Phase], poles: &[Phase], scale: i64) -> Vec<(Expr, Expr)>
             }
         }
     }
-    out
+    Some(out)
 }
 
 fn fourier(problem: &Expr, var: &SymbolId) -> Option<kernels::KernelOutcome> {
     let extremum = extremal(problem, var).is_some();
-    let (factors, poles, scale) = if extremum {
-        (vec![(4, 0)], vec![], 1_i64)
+    let (factors, poles, extra_denoms, scale) = if extremum {
+        (vec![(4, 0)], vec![], vec![], 1_i64)
     } else {
         let scale = freq_scale(problem, var)?;
-        let (p, poles) = numerator_scaled(problem, var, scale)?;
+        let (p, poles, extra_denoms) = numerator_scaled_ext(problem, var, scale)?;
         let mut factors = vec![];
         factor(&p, &mut factors, &mut 8192)?;
-        (factors, poles, scale)
+        (factors, poles, extra_denoms, scale)
     };
     if factors.is_empty() {
         return None;
     }
-    let roots = families(&factors, &poles, scale);
+    let roots = families(&factors, &poles, &extra_denoms, scale)?;
     if roots.is_empty() {
         return None;
     }

@@ -7,8 +7,8 @@
 #![forbid(unsafe_code)]
 
 use super::trig_hom_proj::{
-    Poles, RatSC, base_frequency, c_poly, const_rat, mark_poly_pole, neg_poly, parse_angle, s_poly,
-    sin_cos_for,
+    Poles, RatSC, base_frequency, const_rat, homogenize_to_tan_poly, mark_poly_pole, neg_poly,
+    parse_angle, sin_cos_for,
 };
 use super::{ineq_roots, kernels, m3_trig_eq, m3_trig_steps};
 use crate::ast::{Expr, FuncKind, MathConst, Obligation, RelOp, StepKind, SymbolId};
@@ -17,7 +17,6 @@ use crate::canon::eval::rat_to_expr;
 use crate::canon::surd::QuadSurd;
 use crate::num::Rat;
 use crate::poly::{multivar::MultiPoly, unipoly::UniPoly};
-use std::collections::BTreeMap;
 
 fn trig_atom_sc(
     kind: FuncKind,
@@ -89,11 +88,12 @@ fn to_rat_sc(e: &Expr, x: &SymbolId, freq: &Rat, poles: &mut Poles) -> Option<Ra
             Some(acc)
         }
         Expr::Pow(b, k) => {
-            let Expr::Int(n) = k.as_ref() else {
+            let r = const_rat(k)?;
+            if !r.is_integer() {
                 return None;
-            };
-            let p = n.to_i64()?;
-            if !(-4..=4).contains(&p) || p == 0 {
+            }
+            let p = r.numer().to_i64()?;
+            if !(-6..=6).contains(&p) || p == 0 {
                 return None;
             }
             let mut base = to_rat_sc(b, x, freq, poles)?;
@@ -117,55 +117,42 @@ fn to_rat_sc(e: &Expr, x: &SymbolId, freq: &Rat, poles: &mut Poles) -> Option<Ra
     }
 }
 
+fn project_at_freq(
+    a: &Expr,
+    b: &Expr,
+    x: &SymbolId,
+    freq: Rat,
+) -> Option<(Rat, UniPoly, bool, Poles)> {
+    let mut poles = Poles::default();
+    let la = to_rat_sc(a, x, &freq, &mut poles)?;
+    let rb = to_rat_sc(b, x, &freq, &mut poles)?;
+    let diff = la
+        .add(&RatSC {
+            num: neg_poly(&rb.num)?,
+            den: rb.den,
+        })?
+        .num;
+    let (poly, has_cos_root) = homogenize_to_tan_poly(&diff, 8)?;
+    let pole_inf = has_cos_root && !poles.cos;
+    Some((freq, poly, pole_inf, poles))
+}
+
 fn project_equation(problem: &Expr, x: &SymbolId) -> Option<(Rat, UniPoly, bool, Poles)> {
-    if problem.node_count() > 160 || problem.depth() > 18 {
+    if problem.node_count() > 220 || problem.depth() > 22 {
         return None;
     }
     let Expr::Rel(RelOp::Eq, a, b) = problem else {
         return None;
     };
-    let freq = base_frequency(problem, x)?;
-    let mut poles = Poles::default();
-    let la = to_rat_sc(a, x, &freq, &mut poles)?;
-    let rb = to_rat_sc(b, x, &freq, &mut poles)?;
-    let diff_rat = la.add(&RatSC {
-        num: neg_poly(&rb.num)?,
-        den: rb.den,
-    })?;
-    let diff = diff_rat.num;
-    if diff.is_zero() {
-        return None;
+    let (freq, can_halve) = base_frequency(problem, x)?;
+    if let Some(res) = project_at_freq(a, b, x, freq.clone()) {
+        return Some(res);
     }
-    let max_deg = diff.terms().keys().map(|m| m.values().sum::<u32>()).max()?;
-    if !(1..=4).contains(&max_deg) {
-        return None;
+    if can_halve {
+        let half = freq.checked_div(&Rat::from_i64(2)).ok()?;
+        return project_at_freq(a, b, x, half);
     }
-    let s2_c2 = s_poly()
-        .checked_mul(&s_poly())
-        .ok()?
-        .checked_add(&c_poly().checked_mul(&c_poly()).ok()?)
-        .ok()?;
-    let mut hom = MultiPoly::zero();
-    for (mon, coeff) in diff.terms() {
-        let d: u32 = mon.values().sum();
-        if !(max_deg - d).is_multiple_of(2) {
-            return None;
-        }
-        let mut term =
-            MultiPoly::from_terms(BTreeMap::from([(mon.clone(), coeff.clone())])).ok()?;
-        for _ in 0..(max_deg - d) / 2 {
-            term = term.checked_mul(&s2_c2).ok()?;
-        }
-        hom = hom.checked_add(&term).ok()?;
-    }
-    let mut coeffs = vec![Rat::zero(); max_deg as usize + 1];
-    for (mon, coeff) in hom.terms() {
-        let s_deg = *mon.get(&SymbolId::new("s")).unwrap_or(&0) as usize;
-        coeffs[s_deg] = coeffs[s_deg].checked_add(coeff).ok()?;
-    }
-    let poly = UniPoly::from_coeffs(coeffs).ok()?;
-    let pole_inf = poly.degree().is_none_or(|d| d < max_deg as usize) && !poles.cos;
-    Some((freq, poly, pole_inf, poles))
+    None
 }
 
 fn angle_expr(freq: &Rat, x: &SymbolId) -> Expr {
@@ -229,14 +216,36 @@ fn build_factors_and_families(
     Some((factors, families))
 }
 
+fn pole_excludes(poles: &Poles, root: &QuadSurd) -> bool {
+    let one = QuadSurd::from_rat(&Rat::one());
+    let neg_one = QuadSurd::from_rat(&Rat::from_i64(-1));
+    if (poles.sin && root.is_zero()) || (poles.pm1 && (root == &one || root == &neg_one)) {
+        return true;
+    }
+    poles.extra.iter().any(|poly| {
+        let Some(deg) = poly.degree() else {
+            return true;
+        };
+        let mut acc = QuadSurd::from_rat(&Rat::zero());
+        for k in (0..=deg).rev() {
+            let Ok(prod) = acc.checked_mul(root) else {
+                return false;
+            };
+            let Ok(next) = prod.checked_add(&QuadSurd::from_rat(&poly.coeff(k))) else {
+                return false;
+            };
+            acc = next;
+        }
+        acc.is_zero()
+    })
+}
+
 pub(super) fn solve(problem: &Expr, x: &SymbolId) -> Option<kernels::KernelOutcome> {
     let (freq, p, pole, poles) = project_equation(problem, x)?;
     let raw_roots = ineq_roots::roots_of(&p).ok()?;
-    let one = QuadSurd::from_rat(&Rat::one());
-    let neg_one = QuadSurd::from_rat(&Rat::from_i64(-1));
     let roots: Vec<QuadSurd> = raw_roots
         .into_iter()
-        .filter(|r| !(poles.sin && r.is_zero()) && !(poles.pm1 && (r == &one || r == &neg_one)))
+        .filter(|r| !pole_excludes(&poles, r))
         .collect();
     if roots.is_empty() && !pole {
         return None;
