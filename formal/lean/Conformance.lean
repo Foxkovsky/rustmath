@@ -77,6 +77,7 @@ import LinearOdeSuperpositionCert
 import QuadraticFormDefiniteCert
 import Matrix3x3DetCert
 import Vector3DGeometryCert
+import ModularArithmeticRingCert
 
 open RustMath.Cert
 
@@ -1114,3 +1115,17 @@ theorem accept_3d_triple_baccab_jacobi_and_coplanar :
     Vec3Z.triple (Vec3Z.add (Vec3Z.scale 3 vecV3) (Vec3Z.scale (-2) vecW3)) vecV3 vecW3 = 0 := by
   exact ⟨Vec3Z.triple_eq_det3 vecU3 vecV3 vecW3, Vec3Z.triple_cyclic vecU3 vecV3 vecW3,
     Vec3Z.bac_cab vecU3 vecV3 vecW3, Vec3Z.triple_coplanar 3 (-2) vecV3 vecW3⟩
+
+-- v5.3 Modular Congruence Ring, Binary Modular Exponentiation & Base-10 Divisibility (`ModularArithmeticRingCert`)
+theorem accept_modular_ring_powmod_and_divisibility :
+    powMod 7 256 13 = (7 ^ 256) % 13 ∧
+    powMod 7 12 13 = 1 ∧
+    ModEqN 13 (20 ^ 7) (7 ^ 7) ∧
+    (10 ^ 100) % 9 = 1 ∧
+    (10 ^ (2 * 50)) % 11 = 1 ∧
+    (10 ^ (2 * 50 + 1)) % 11 = 10 := by
+  have h11 := pow10_mod_eleven 50
+  have h12 : powMod 7 12 13 = 1 := by
+    rw [powMod_spec]
+  exact ⟨powMod_spec 7 256 13, h12, modEqN_pow (m := 13) (a := 20) (b := 7) rfl 7,
+    pow10_mod_nine 100, h11.1, h11.2⟩
