@@ -102,7 +102,13 @@ pub(super) fn target_polynomial(form: &ExtForm) -> Result<Option<Expr>, Unsuppor
         ExtForm::FracPow { base, p, q, rhs } => frac_pow_target(base, *p, *q, rhs),
         ExtForm::SingleAbsRadical {
             pos_poly, neg_poly, ..
-        } => Ok(Some(Expr::mul(vec![pos_poly.clone(), neg_poly.clone()]))),
+        } => {
+            if canon_expand(pos_poly).ok() == canon_expand(neg_poly).ok() {
+                Ok(Some(pos_poly.clone()))
+            } else {
+                Ok(Some(Expr::mul(vec![pos_poly.clone(), neg_poly.clone()])))
+            }
+        }
     }
 }
 

@@ -256,6 +256,9 @@ fn check_single_abs(l1: &Expr, r1: &Expr, target: &Expr) -> bool {
     let (Some(pp), Some(np)) = (branch_poly(&lp, &rp), branch_poly(&ln, &rn)) else {
         return false;
     };
+    if eval::eval_diff_is_zero(&pp, &np) && matches_expected(target, &pp) {
+        return true;
+    }
     matches_expected(target, &Expr::mul(vec![pp, np]))
 }
 

@@ -129,16 +129,13 @@ fn series_budget(rng: &mut Rng) -> Expr {
         0 => ksum(pow(sym("k"), int(5)), 1, int(500)),
         1 => ksum(frac(int(1), sym("k")), 1, sym("n")),
         2 => Expr::sum(
-            mul(vec![
-                Expr::func(FuncKind::Factorial, vec![sym("n")]),
-                pow(sym("x"), sym("n")),
-            ]),
+            pow(Expr::func(FuncKind::Sin, vec![sym("x")]), sym("n")),
             var("n"),
             int(0),
             inf(),
         ),
         _ => Expr::sum(
-            pow(add(vec![mul(vec![int(2), sym("x")]), int(1)]), sym("n")),
+            pow(sym("x"), pow(sym("n"), int(2))),
             var("n"),
             int(0),
             inf(),

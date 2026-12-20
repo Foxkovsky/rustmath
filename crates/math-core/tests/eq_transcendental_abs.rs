@@ -309,10 +309,13 @@ fn regression_soundness_and_symbolic_cases() {
         solve(&expr("{abs({x})=abs({x})}"), &Opts::new()).unwrap_err(),
         Unsupported::OutOfScope("abs_interval_solution")
     );
-    assert_eq!(
-        solve(&expr("{abs({x})=root2({x})}"), &Opts::new()).unwrap_err(),
-        Unsupported::OutOfScope("mixed_transcendental_equation")
-    );
+    let abs_sqrt = solve(&expr("{abs({x})=root2({x})}"), &Opts::new()).unwrap();
+    assert!(math_core::verify(&abs_sqrt).passed());
+    assert!(matches!(
+        &abs_sqrt.answer,
+        Answer::RootSet { roots, .. }
+            if roots.len() == 2 && roots[0].expr == num(0) && roots[1].expr == num(1)
+    ));
     assert_eq!(
         solve(&expr("{2^x=2^x}"), &Opts::new()).unwrap_err(),
         Unsupported::OutOfScope("transcendental_identity")
