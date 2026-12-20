@@ -51,6 +51,7 @@ import RatIntervalCert
 import AlgRadLogCert
 import SturmRootCert
 import AbsExpIneqCert
+import Det2LawsCert
 
 open RustMath.Cert
 
@@ -794,3 +795,15 @@ theorem reject_abs_neg_rhs_and_exp_nonpos_rhs :
   · exact qPow_eq_nonpos_impossible (r 1 2) (i (-1)) 4
       (by unfold absLt RatQ.zero r; decide)
       (by unfold absLe RatQ.zero i; decide)
+
+-- v5.3 2x2 Determinant & Row-Operation Laws (`Det2LawsCert`)
+private def detA : Mat2Q := ⟨i 2, i 1, i 1, i 3⟩
+private def detB : Mat2Q := ⟨i 4, i (-1), i 2, i 5⟩
+
+theorem accept_det2_multiplicative_and_row_ops :
+    Mat2Q.det (Mat2Q.mul detA detB) = i 110 ∧
+    RatQ.mul (Mat2Q.det detA) (Mat2Q.det detB) = i 110 ∧
+    Mat2Q.det (Mat2Q.rowSwap detA) = i (-5) ∧
+    Mat2Q.det (Mat2Q.rowScale1 (i 3) detA) = i 15 ∧
+    Mat2Q.det (Mat2Q.rowAdd21 (i 4) detA) = i 5 ∧
+    Mat2Q.mul detA (Mat2Q.adj detA) = Mat2Q.scalarI (i 5) := by decide
