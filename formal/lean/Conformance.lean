@@ -54,6 +54,7 @@ import AbsExpIneqCert
 import Det2LawsCert
 import ComplexRootsUnityCert
 import VectorCauchyCert
+import BinomialPascalCert
 
 open RustMath.Cert
 
@@ -836,4 +837,12 @@ theorem accept_vector_lagrange_cauchy_and_projection :
     Vec3Z.dot vecV3 (Vec3Z.cross vecU3 vecV3) = 0 ∧
     Vec3Z.normSq vecU3 * Vec3Z.normSq vecV3 =
       Vec3Z.dot vecU3 vecV3 * Vec3Z.dot vecU3 vecV3 + Vec3Z.normSq (Vec3Z.cross vecU3 vecV3) := by
+  decide
+
+-- v5.3 Pascal Row-Sum, Hockey-Stick & Newton's Binomial Theorem (`BinomialPascalCert`)
+theorem accept_pascal_hockey_stick_and_binomial_expansion :
+    sumNat (pascal 6) 6 = 64 ∧
+    sumNat (fun i => pascal i 2) 5 = pascal 6 3 ∧
+    intPow (3 + (-2)) 5 =
+      sumInt (fun k => (pascal 5 k : Int) * intPow 3 k * intPow (-2) (5 - k)) 5 := by
   decide
