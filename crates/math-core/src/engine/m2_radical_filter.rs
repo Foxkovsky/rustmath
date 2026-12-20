@@ -2,11 +2,77 @@
 
 use core::cmp::Ordering;
 
-use crate::ast::{Expr, SymbolId, Unsupported};
+use crate::ast::{Expr, FuncKind, SymbolId, Unsupported};
+use crate::canon::eval::as_rat;
 use crate::canon::surd::QuadSurd;
+use crate::num::Rat;
 
 use super::alg_eq;
 use super::radical_eq::Form;
+
+pub(super) fn product_sqrt(expr: &Expr) -> Option<(Expr, Expr)> {
+    let Expr::Mul(items) = expr else {
+        return None;
+    };
+    let mut radicand: Option<Expr> = None;
+    let mut factors = Vec::new();
+    for item in items {
+        if let Expr::Func(FuncKind::Sqrt, args) = item
+            && args.len() == 1
+            && !args[0].free_symbols().is_empty()
+        {
+            if radicand.is_some() {
+                return None;
+            }
+            radicand = Some(args[0].clone());
+        } else if super::classify_helpers::contains_any_radical(item) {
+            return None;
+        } else {
+            factors.push(item.clone());
+        }
+    }
+    let rad = radicand?;
+    if factors.is_empty() || factors.iter().all(|f| f.free_symbols().is_empty()) {
+        return None;
+    }
+    let factor = if factors.len() == 1 {
+        factors.remove(0)
+    } else {
+        Expr::mul(factors)
+    };
+    Some((factor, rad))
+}
+
+pub(super) fn scaled_nth_root(expr: &Expr) -> Option<(Rat, i64, Expr)> {
+    let int_deg = |e: &Expr| match e {
+        Expr::Int(v) => v.to_i64().filter(|d| (3..=8).contains(d)),
+        _ => None,
+    };
+    if let Expr::Func(FuncKind::Root, args) = expr
+        && args.len() == 2
+    {
+        return Some((Rat::one(), int_deg(&args[0])?, args[1].clone()));
+    }
+    let Expr::Mul(items) = expr else {
+        return None;
+    };
+    let mut coeff = Rat::one();
+    let mut found: Option<(i64, Expr)> = None;
+    for item in items {
+        if let Some(val) = as_rat(item) {
+            coeff = coeff.checked_mul(&val).ok()?;
+        } else if found.is_none()
+            && let Expr::Func(FuncKind::Root, args) = item
+            && args.len() == 2
+        {
+            found = Some((int_deg(&args[0])?, args[1].clone()));
+        } else {
+            return None;
+        }
+    }
+    let (deg, rad) = found?;
+    (!coeff.is_zero()).then_some((coeff, deg, rad))
+}
 
 /// True when the candidate satisfies the original radical equation.
 pub(super) fn satisfies_form(
@@ -116,6 +182,13 @@ fn satisfies_surd(form: &Form, var: &SymbolId, point: &QuadSurd) -> Result<bool,
                 return Ok(false);
             }
             Ok(rad == rhs.checked_pow(deg)?)
+        }
+        Form::ProductSqrt { factor, radicand } => {
+            let rad = eval_poly_surd(radicand, var, point)?;
+            if !is_non_negative(&rad)? {
+                return Ok(false);
+            }
+            Ok(rad.is_zero() || eval_poly_surd(factor, var, point)?.is_zero())
         }
     }
 }

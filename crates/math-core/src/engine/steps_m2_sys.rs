@@ -228,40 +228,84 @@ pub(crate) fn isolate_radical(
     let Some((left, right)) = equation_parts(problem) else {
         return Ok(None);
     };
-    let (side, other) = if radical_term(left) || radical_term(right) {
+    if radical_term(left) || radical_term(right) {
         return Ok(None);
-    } else if let Expr::Add(terms) = left {
+    }
+    if let Some((coeff, deg, rad)) = super::m2_radical_filter::scaled_nth_root(left) {
+        return scale_isolated_root(current, &coeff, deg, rad, right.clone());
+    }
+    if let Some((coeff, deg, rad)) = super::m2_radical_filter::scaled_nth_root(right) {
+        return scale_isolated_root(current, &coeff, deg, rad, left.clone());
+    }
+    let (side, other) = if let Expr::Add(terms) = left {
         (terms, right)
     } else if let Expr::Add(terms) = right {
         (terms, left)
     } else {
         return Ok(None);
     };
-    let mut radical = None;
+    let mut radical: Option<Expr> = None;
+    let mut scaled: Option<(crate::num::Rat, i64, Expr)> = None;
     let mut rest = Vec::new();
     for term in side {
-        if radical.is_none() && radical_term(term) {
+        if radical.is_none() && scaled.is_none() && radical_term(term) {
             radical = Some(term.clone());
-        } else if radical_term(term) {
+        } else if radical.is_none()
+            && scaled.is_none()
+            && let Some(item) = super::m2_radical_filter::scaled_nth_root(term)
+        {
+            scaled = Some(item);
+        } else if radical_term(term) || super::m2_radical_filter::scaled_nth_root(term).is_some() {
             // Two-radical equations are squared directly by the kernel.
             return Ok(None);
         } else {
             rest.push(term.clone());
         }
     }
-    let Some(radical) = radical else {
-        return Ok(None);
-    };
     let mut terms = vec![other.clone()];
     terms.extend(
         rest.into_iter()
             .map(|term| Expr::mul(vec![Expr::int(-1), term])),
     );
-    let after = canon(&Expr::rel(RelOp::Eq, radical, Expr::add(terms)))?;
+    let moved = Expr::add(terms);
+    if let Some((coeff, deg, rad)) = scaled {
+        return scale_isolated_root(current, &coeff, deg, rad, moved);
+    }
+    let Some(radical) = radical else {
+        return Ok(None);
+    };
+    let after = canon(&Expr::rel(RelOp::Eq, radical, moved))?;
     if after == *current {
         return Ok(None);
     }
     Ok(Some(outcome(after, Obligation::EqAddSub, None, Vec::new())))
+}
+
+fn scale_isolated_root(
+    current: &Expr,
+    coeff: &crate::num::Rat,
+    deg: i64,
+    rad: Expr,
+    rhs: Expr,
+) -> Result<Option<KernelOutcome>, Unsupported> {
+    let inv = crate::num::Rat::one()
+        .checked_div(coeff)
+        .map_err(poly_extract::num_error)?;
+    let factor = poly_extract::rat_expr(&inv);
+    let root_expr = Expr::func(FuncKind::Root, vec![Expr::int(deg), rad]);
+    let rhs_scaled = canon(&Expr::mul(vec![factor.clone(), rhs]))?;
+    let after = Expr::rel(RelOp::Eq, root_expr, rhs_scaled);
+    if after == *current {
+        return Ok(None);
+    }
+    Ok(Some(outcome(
+        after,
+        Obligation::EqScale {
+            factor: factor.clone(),
+        },
+        None,
+        vec![factor],
+    )))
 }
 
 pub(crate) fn substitute_exponential(

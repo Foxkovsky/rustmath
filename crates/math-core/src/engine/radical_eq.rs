@@ -8,7 +8,7 @@ use crate::canon::surd::QuadSurd;
 use crate::canon::{canon, canon_expand};
 use crate::num::Rat;
 
-use super::alg_eq::{self, difference, equation_parts};
+use super::m2_radical_filter::{product_sqrt, scaled_nth_root};
 
 /// Verified roots plus rejected extraneous candidates.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -45,6 +45,10 @@ pub(super) enum Form {
         degree: i64,
         radicand: Expr,
         other: Expr,
+    },
+    ProductSqrt {
+        factor: Expr,
+        radicand: Expr,
     },
 }
 
@@ -117,6 +121,8 @@ fn parse(problem: &Expr) -> Option<Form> {
     parse_side(left, right).or_else(|| parse_side(right, left))
 }
 
+use super::alg_eq::{self, difference, equation_parts};
+
 fn parse_side(left: &Expr, right: &Expr) -> Option<Form> {
     if let Some((coeff, radicand)) = scaled_sqrt(left) {
         return Some(Form::SingleSqrt {
@@ -124,12 +130,19 @@ fn parse_side(left: &Expr, right: &Expr) -> Option<Form> {
             other: scale_by_inv(right.clone(), &coeff)?,
         });
     }
+    if let Some((coeff, degree, radicand)) = scaled_nth_root(left) {
+        return Some(Form::Root {
+            degree,
+            radicand,
+            other: scale_by_inv(right.clone(), &coeff)?,
+        });
+    }
+    if matches!(right, Expr::Int(v) if v.is_zero())
+        && let Some((factor, radicand)) = product_sqrt(left)
+    {
+        return Some(Form::ProductSqrt { factor, radicand });
+    }
     match left {
-        Expr::Func(FuncKind::Root, args) if args.len() == 2 => Some(Form::Root {
-            degree: int_of(&args[0])?,
-            radicand: args[1].clone(),
-            other: right.clone(),
-        }),
         Expr::Add(items) => isolate_terms(items, right),
         _ => None,
     }
@@ -142,16 +155,32 @@ fn negate(expr: &Expr) -> Expr {
 /// Splits an additive side into scaled square roots and remaining terms.
 fn isolate_terms(items: &[Expr], right: &Expr) -> Option<Form> {
     let mut radicals: Vec<(Rat, Expr)> = Vec::new();
+    let mut nth: Option<(Rat, i64, Expr)> = None;
     let mut rest = Vec::new();
     for item in items {
-        match scaled_sqrt(item) {
-            Some((coeff, radicand)) => radicals.push((coeff, radicand.clone())),
-            None => rest.push(item.clone()),
+        if let Some((coeff, radicand)) = scaled_sqrt(item) {
+            radicals.push((coeff, radicand));
+        } else if let Some(root_term) = scaled_nth_root(item) {
+            if nth.is_some() {
+                return None;
+            }
+            nth = Some(root_term);
+        } else {
+            rest.push(item.clone());
         }
     }
     let mut terms = vec![right.clone()];
     terms.extend(rest.iter().map(negate));
     let other = Expr::add(terms);
+    if let Some((coeff, degree, radicand)) = nth {
+        return radicals.is_empty().then(|| {
+            Some(Form::Root {
+                degree,
+                radicand,
+                other: scale_by_inv(other, &coeff)?,
+            })
+        })?;
+    }
     match radicals.as_slice() {
         [(coeff, radicand)] => Some(Form::SingleSqrt {
             radicand: radicand.clone(),
@@ -287,6 +316,10 @@ fn target_polynomial(form: &Form) -> Result<Option<Expr>, Unsupported> {
             let power = Expr::pow(other.clone(), Expr::int(i64::from(degree)));
             Ok(Some(difference(radicand, &power)))
         }
+        Form::ProductSqrt { factor, radicand } => Ok(Some(Expr::mul(vec![
+            Expr::pow(factor.clone(), Expr::int(2)),
+            radicand.clone(),
+        ]))),
     }
 }
 
@@ -357,6 +390,7 @@ fn refuted_without_raising(form: &Form) -> Result<bool, Unsupported> {
             }
             other
         }
+        Form::ProductSqrt { .. } => return Ok(false),
     };
     Ok(constant_sign(other)? == Some(Ordering::Less))
 }

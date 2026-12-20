@@ -33,7 +33,7 @@ pub(crate) fn raise_substeps(
             other,
             minus,
         } => two_sqrt_targets(first, second, other, *minus, before, after),
-        Form::Root { .. } => Vec::new(),
+        Form::Root { .. } | Form::ProductSqrt { .. } => Vec::new(),
     };
     let steps = chain_from(before, targets);
     if steps.is_empty() || !verified(problem, var, &steps) {
