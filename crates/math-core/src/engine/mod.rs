@@ -225,6 +225,8 @@ mod powers_logs_eval;
 mod powers_logs_radical;
 mod radical_eq;
 mod radical_eq_ext;
+mod radical_eq_ext2;
+mod radical_eq_ext2_parse;
 mod rational_eq;
 mod runner;
 mod runner_commit;

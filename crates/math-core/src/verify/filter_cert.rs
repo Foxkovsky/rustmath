@@ -51,6 +51,7 @@ pub(crate) fn abs_reduction(left: &Expr, right: &Expr, target: &Expr) -> bool {
 
 pub(crate) fn matches_expected(target: &Expr, expected: &Expr) -> bool {
     eval::eval_diff_is_zero(target, expected)
+        || rational_eval::numerators_equal((expected, &Expr::int(0)), (target, &Expr::int(0)))
 }
 
 /// Rejects a `Complete` root set whose candidates miss roots of the residual.

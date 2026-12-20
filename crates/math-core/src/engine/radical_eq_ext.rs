@@ -44,6 +44,7 @@ pub(super) enum ExtForm {
         pos_poly: Expr,
         neg_poly: Expr,
     },
+    Ext2(super::radical_eq_ext2::ExtForm2),
 }
 
 /// Attempts to parse extended radical equation forms from `left = right`.
@@ -63,7 +64,10 @@ pub(super) fn parse_extended(left: &Expr, right: &Expr) -> Option<Form> {
     if let Some(form) = parse_two_cbrt(left, right) {
         return Some(Form::Extended(form));
     }
-    parse_frac_pow(left, right).map(Form::Extended)
+    if let Some(form) = parse_frac_pow(left, right) {
+        return Some(Form::Extended(form));
+    }
+    super::radical_eq_ext2::parse(left, right).map(|f| Form::Extended(ExtForm::Ext2(f)))
 }
 
 /// Returns the polynomial consequence `P(x)` for an extended radical form.
@@ -109,6 +113,7 @@ pub(super) fn target_polynomial(form: &ExtForm) -> Result<Option<Expr>, Unsuppor
                 Ok(Some(Expr::mul(vec![pos_poly.clone(), neg_poly.clone()])))
             }
         }
+        ExtForm::Ext2(f) => super::radical_eq_ext2::target_polynomial(f),
     }
 }
 
@@ -320,7 +325,7 @@ fn parse_frac_pow(left: &Expr, right: &Expr) -> Option<ExtForm> {
     Some(ExtForm::FracPow { base, p, q, rhs })
 }
 
-fn scaled_sqrt_flat(expr: &Expr) -> Option<(Rat, Expr)> {
+pub(super) fn scaled_sqrt_flat(expr: &Expr) -> Option<(Rat, Expr)> {
     let mut factors = Vec::new();
     flatten_mul(expr, &mut factors);
     let (mut coeff, mut rad) = (Rat::one(), None);
@@ -339,7 +344,7 @@ fn scaled_sqrt_flat(expr: &Expr) -> Option<(Rat, Expr)> {
     (!coeff.is_zero()).then_some((coeff, rad?))
 }
 
-fn scaled_any_root(expr: &Expr) -> Option<(Rat, i64, Expr)> {
+pub(super) fn scaled_any_root(expr: &Expr) -> Option<(Rat, i64, Expr)> {
     let mut factors = Vec::new();
     flatten_mul(expr, &mut factors);
     let (mut coeff, mut found) = (Rat::one(), None);
@@ -452,11 +457,12 @@ fn replace_abs(expr: &Expr, negate: bool) -> Expr {
     }
 }
 
-fn collect_diff_terms(left: &Expr, right: &Expr) -> Vec<Expr> {
+pub(super) fn collect_diff_terms(left: &Expr, right: &Expr) -> Vec<Expr> {
     let mut raw = Vec::new();
     flatten_signed(left, 1, &mut raw);
     flatten_signed(right, -1, &mut raw);
     raw.into_iter()
+        .filter(|(_, t)| !matches!(t, Expr::Int(v) if v.is_zero()))
         .map(|(s, t)| {
             if s < 0 {
                 Expr::mul(vec![Expr::int(-1), t.clone()])
@@ -474,14 +480,14 @@ fn flatten_signed<'a>(expr: &'a Expr, sign: i8, out: &mut Vec<(i8, &'a Expr)>) {
     }
 }
 
-fn flatten_mul<'a>(expr: &'a Expr, out: &mut Vec<&'a Expr>) {
+pub(super) fn flatten_mul<'a>(expr: &'a Expr, out: &mut Vec<&'a Expr>) {
     match expr {
         Expr::Mul(xs) => xs.iter().for_each(|x| flatten_mul(x, out)),
         other => out.push(other),
     }
 }
 
-fn sum_expr(mut items: Vec<Expr>) -> Expr {
+pub(super) fn sum_expr(mut items: Vec<Expr>) -> Expr {
     match items.len() {
         0 => Expr::int(0),
         1 => items.remove(0),

@@ -366,6 +366,7 @@ fn empty_equation(ctx: &VerificationContext<'_>, left: &Expr, right: &Expr) -> b
         || super::domain_filter_log_ext::diff_linear_log_empty(ctx, left, right)
         || sqrt_equation_empty(ctx, left, right)
         || two_sqrt_equation_empty(ctx, left, right)
+        || super::radical_empty::proves_empty(ctx, left, right)
         || abs_equation_empty(ctx, left, right)
         || same_base_exp_empty(ctx, left, right)
     {

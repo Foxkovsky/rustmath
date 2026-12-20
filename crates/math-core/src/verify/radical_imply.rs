@@ -21,6 +21,7 @@ pub(super) fn check(l1: &Expr, r1: &Expr, target: &Expr) -> bool {
         || check_quartic_quad(l1, r1, target)
         || check_two_cbrt(l1, r1, target)
         || check_frac_pow(l1, r1, target)
+        || super::radical_imply_ext::check(l1, r1, target)
 }
 
 fn check_two_sqrt_any(l1: &Expr, r1: &Expr, target: &Expr) -> bool {
@@ -29,7 +30,7 @@ fn check_two_sqrt_any(l1: &Expr, r1: &Expr, target: &Expr) -> bool {
     })
 }
 
-fn split_two_sqrts(l1: &Expr, r1: &Expr) -> Option<(Expr, Expr, Expr)> {
+pub(super) fn split_two_sqrts(l1: &Expr, r1: &Expr) -> Option<(Expr, Expr, Expr)> {
     let (mut sqrts, mut rest) = (Vec::new(), Vec::new());
     for signed in collect_diff_terms(l1, r1) {
         if let Some((c, rad)) = scaled_sqrt_rat(&signed) {
@@ -57,7 +58,7 @@ fn check_product_sqrt(l1: &Expr, r1: &Expr, target: &Expr) -> bool {
     product_sqrt_poly(l1, r1).is_some_and(|expected| matches_expected(target, &expected))
 }
 
-fn product_sqrt_poly(l1: &Expr, r1: &Expr) -> Option<Expr> {
+pub(super) fn product_sqrt_poly(l1: &Expr, r1: &Expr) -> Option<Expr> {
     let (mut prod, mut rest) = (None, Vec::new());
     for signed in collect_diff_terms(l1, r1) {
         if let Some((f, r)) = split_prod_sqrt(&signed) {
@@ -105,7 +106,7 @@ fn check_quartic_quad(l1: &Expr, r1: &Expr, target: &Expr) -> bool {
     quartic_quad_poly(l1, r1).is_some_and(|expected| matches_expected(target, &expected))
 }
 
-fn quartic_quad_poly(l1: &Expr, r1: &Expr) -> Option<Expr> {
+pub(super) fn quartic_quad_poly(l1: &Expr, r1: &Expr) -> Option<Expr> {
     let (mut sq, mut qr, mut rest) = (None, None, Vec::new());
     for signed in collect_diff_terms(l1, r1) {
         if let Some((c, rad)) = scaled_sqrt_rat(&signed) {
@@ -156,7 +157,7 @@ fn check_two_cbrt(l1: &Expr, r1: &Expr, target: &Expr) -> bool {
     two_cbrt_poly(l1, r1).is_some_and(|expected| matches_expected(target, &expected))
 }
 
-fn two_cbrt_poly(l1: &Expr, r1: &Expr) -> Option<Expr> {
+pub(super) fn two_cbrt_poly(l1: &Expr, r1: &Expr) -> Option<Expr> {
     let (mut cbrts, mut rest) = (Vec::new(), Vec::new());
     for signed in collect_diff_terms(l1, r1) {
         if let Some((c, 3, rad)) = scaled_root_rat(&signed)
@@ -217,7 +218,7 @@ fn check_frac_pow(l1: &Expr, r1: &Expr, target: &Expr) -> bool {
     })
 }
 
-fn split_frac_pow(l1: &Expr, r1: &Expr) -> Option<(Expr, i64, i64, Expr)> {
+pub(super) fn split_frac_pow(l1: &Expr, r1: &Expr) -> Option<(Expr, i64, i64, Expr)> {
     let (mut found, mut rest) = (None, Vec::new());
     for signed in collect_diff_terms(l1, r1) {
         if let Some(fp) = scaled_frac_pow_rat(&signed) {
@@ -262,7 +263,7 @@ fn check_single_abs(l1: &Expr, r1: &Expr, target: &Expr) -> bool {
     matches_expected(target, &Expr::mul(vec![pp, np]))
 }
 
-fn branch_poly(l: &Expr, r: &Expr) -> Option<Expr> {
+pub(super) fn branch_poly(l: &Expr, r: &Expr) -> Option<Expr> {
     if let Some((rad, rhs)) = interval_scan::isolated_single_sqrt(l, r)
         .or_else(|| interval_scan::isolated_single_sqrt(r, l))
     {
@@ -323,7 +324,7 @@ fn exact_root_i64(v: i64, m: u32) -> Option<i64> {
         .find(|&cand| cand.checked_pow(m) == Some(v))
 }
 
-fn scaled_sqrt_rat(expr: &Expr) -> Option<(Rat, Expr)> {
+pub(super) fn scaled_sqrt_rat(expr: &Expr) -> Option<(Rat, Expr)> {
     let mut factors = Vec::new();
     flatten_mul(expr, &mut factors);
     let (mut coeff, mut rad) = (Rat::one(), None);
@@ -342,7 +343,7 @@ fn scaled_sqrt_rat(expr: &Expr) -> Option<(Rat, Expr)> {
     (!coeff.is_zero()).then_some((coeff, rad?))
 }
 
-fn scaled_root_rat(expr: &Expr) -> Option<(Rat, i64, Expr)> {
+pub(super) fn scaled_root_rat(expr: &Expr) -> Option<(Rat, i64, Expr)> {
     let mut factors = Vec::new();
     flatten_mul(expr, &mut factors);
     let (mut coeff, mut found) = (Rat::one(), None);
@@ -388,11 +389,11 @@ fn scaled_frac_pow_rat(expr: &Expr) -> Option<(Rat, Expr, i64, i64)> {
     (!coeff.is_zero()).then_some((coeff, base, p, q))
 }
 
-fn has_abs(expr: &Expr) -> bool {
+pub(super) fn has_abs(expr: &Expr) -> bool {
     matches!(expr, Expr::Func(FuncKind::Abs, _)) || expr.any_child(has_abs)
 }
 
-fn contains_radical(expr: &Expr) -> bool {
+pub(super) fn contains_radical(expr: &Expr) -> bool {
     match expr {
         Expr::Func(FuncKind::Sqrt | FuncKind::Root, _) => true,
         Expr::Pow(_, e) => exact_eval::constant_rational(e)
@@ -401,7 +402,7 @@ fn contains_radical(expr: &Expr) -> bool {
     }
 }
 
-fn collect_abs(expr: &Expr, out: &mut Vec<Expr>) {
+pub(super) fn collect_abs(expr: &Expr, out: &mut Vec<Expr>) {
     match expr {
         Expr::Func(FuncKind::Abs, args) if args.len() == 1 => {
             out.push(args[0].clone());
@@ -418,7 +419,7 @@ fn collect_abs(expr: &Expr, out: &mut Vec<Expr>) {
     }
 }
 
-fn replace_abs(expr: &Expr, negate: bool) -> Expr {
+pub(super) fn replace_abs(expr: &Expr, negate: bool) -> Expr {
     match expr {
         Expr::Func(FuncKind::Abs, args) if args.len() == 1 => {
             let inner = replace_abs(&args[0], negate);
@@ -436,11 +437,12 @@ fn replace_abs(expr: &Expr, negate: bool) -> Expr {
     }
 }
 
-fn collect_diff_terms(left: &Expr, right: &Expr) -> Vec<Expr> {
+pub(super) fn collect_diff_terms(left: &Expr, right: &Expr) -> Vec<Expr> {
     let mut raw = Vec::new();
     flatten_signed(left, 1, &mut raw);
     flatten_signed(right, -1, &mut raw);
     raw.into_iter()
+        .filter(|(_, t)| !matches!(t, Expr::Int(v) if v.is_zero()))
         .map(|(s, t)| {
             if s < 0 {
                 Expr::mul(vec![Expr::int(-1), t.clone()])
@@ -458,14 +460,14 @@ fn flatten_signed<'a>(expr: &'a Expr, sign: i8, out: &mut Vec<(i8, &'a Expr)>) {
     }
 }
 
-fn flatten_mul<'a>(expr: &'a Expr, out: &mut Vec<&'a Expr>) {
+pub(super) fn flatten_mul<'a>(expr: &'a Expr, out: &mut Vec<&'a Expr>) {
     match expr {
         Expr::Mul(xs) => xs.iter().for_each(|x| flatten_mul(x, out)),
         other => out.push(other),
     }
 }
 
-fn sum_expr(mut items: Vec<Expr>) -> Expr {
+pub(super) fn sum_expr(mut items: Vec<Expr>) -> Expr {
     match items.len() {
         0 => Expr::int(0),
         1 => items.remove(0),

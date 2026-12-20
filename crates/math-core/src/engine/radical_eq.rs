@@ -58,71 +58,12 @@ pub(super) enum Form {
 
 /// Collects every required radicand guard of the equation.
 pub(crate) fn radical_guards(problem: &Expr, var: &SymbolId) -> Vec<Constraint> {
-    expression_guards(problem, var)
+    super::m2_radical_filter::expression_guards(problem, var)
 }
 
 /// Collects every required radicand guard of an arbitrary relation or expression.
 pub(crate) fn expression_guards(expr: &Expr, var: &SymbolId) -> Vec<Constraint> {
-    let mut guards = Vec::new();
-    collect_guards(expr, var, &mut guards);
-    guards
-}
-
-fn collect_guards(expr: &Expr, var: &SymbolId, guards: &mut Vec<Constraint>) {
-    match expr {
-        Expr::Func(FuncKind::Sqrt, args) => {
-            if let [radicand] = args.as_slice()
-                && radicand.free_symbols().contains(var)
-            {
-                push_guard(guards, Constraint::non_negative(radicand.clone()));
-            }
-            for arg in args {
-                collect_guards(arg, var, guards);
-            }
-        }
-        Expr::Func(FuncKind::Root, args) => {
-            if let [degree, radicand] = args.as_slice()
-                && int_of(degree).is_none_or(|value| value % 2 == 0)
-                && radicand.free_symbols().contains(var)
-            {
-                push_guard(guards, Constraint::non_negative(radicand.clone()));
-            }
-            for arg in args {
-                collect_guards(arg, var, guards);
-            }
-        }
-        Expr::Func(_, args) => {
-            for arg in args {
-                collect_guards(arg, var, guards);
-            }
-        }
-        Expr::Add(items) | Expr::Mul(items) => {
-            for item in items {
-                collect_guards(item, var, guards);
-            }
-        }
-        Expr::Rel(_, left, right) => {
-            collect_guards(left, var, guards);
-            collect_guards(right, var, guards);
-        }
-        Expr::Pow(base, exp) => {
-            if let Some(r) = as_rat(exp).or_else(|| canon(exp).ok().and_then(|c| as_rat(&c)))
-                && r.denom().to_i64().is_some_and(|d| d >= 2 && d % 2 == 0)
-                && base.free_symbols().contains(var)
-            {
-                push_guard(guards, Constraint::non_negative(base.as_ref().clone()));
-            }
-            collect_guards(base, var, guards);
-            collect_guards(exp, var, guards);
-        }
-        _ => {}
-    }
-}
-
-fn push_guard(guards: &mut Vec<Constraint>, guard: Constraint) {
-    if !guards.contains(&guard) {
-        guards.push(guard);
-    }
+    super::m2_radical_filter::expression_guards(expr, var)
 }
 
 /// Parses `sqrt(A) = B`, `sqrt(A) + sqrt(B) = C`, or `root(n, A) = B`.
@@ -130,6 +71,9 @@ fn parse(problem: &Expr) -> Option<Form> {
     let (left, right) = equation_parts(problem)?;
     if super::radical_eq_ext::has_abs(left) || super::radical_eq_ext::has_abs(right) {
         return super::radical_eq_ext::parse_extended(left, right);
+    }
+    if let Some(form) = super::radical_eq_ext2_parse::parse_reciprocal_root(left, right) {
+        return Some(Form::Extended(super::radical_eq_ext::ExtForm::Ext2(form)));
     }
     parse_side(left, right)
         .or_else(|| parse_side(right, left))
@@ -206,25 +150,30 @@ fn isolate_terms(items: &[Expr], right: &Expr) -> Option<Form> {
     terms.extend(rest.iter().map(negate));
     let other = Expr::add(terms);
     if let Some((coeff, degree, radicand)) = nth {
-        return radicals.is_empty().then(|| {
-            Some(Form::Root {
-                degree,
-                radicand,
-                other: scale_by_inv(other, &coeff)?,
-            })
-        })?;
+        return (radicals.is_empty() && !super::classify_helpers::contains_any_radical(&other))
+            .then(|| {
+                Some(Form::Root {
+                    degree,
+                    radicand,
+                    other: scale_by_inv(other, &coeff)?,
+                })
+            })?;
     }
-    match radicals.as_slice() {
-        [(coeff, radicand)]
-            if other.free_symbols().is_empty()
-                || !super::classify_helpers::contains_any_radical(&other) =>
-        {
+    match_isolated_radicals(&radicals, other)
+}
+
+fn match_isolated_radicals(radicals: &[(Rat, Expr)], other: Expr) -> Option<Form> {
+    let no_rad = !super::classify_helpers::contains_any_radical(&other);
+    match radicals {
+        [(coeff, radicand)] if other.free_symbols().is_empty() || no_rad => {
             Some(Form::SingleSqrt {
                 radicand: radicand.clone(),
                 other: scale_by_inv(other, coeff)?,
             })
         }
-        [(c1, first), (c2, second)] if c1.is_one() && (c2.is_one() || c2.neg_val().is_one()) => {
+        [(c1, first), (c2, second)]
+            if c1.is_one() && (c2.is_one() || c2.neg_val().is_one()) && no_rad =>
+        {
             Some(Form::TwoSqrt {
                 first: first.clone(),
                 second: second.clone(),
@@ -232,7 +181,7 @@ fn isolate_terms(items: &[Expr], right: &Expr) -> Option<Form> {
                 minus: c2.is_negative(),
             })
         }
-        [(c1, first), (c2, second)] if c1.neg_val().is_one() && c2.is_one() => {
+        [(c1, first), (c2, second)] if c1.neg_val().is_one() && c2.is_one() && no_rad => {
             Some(Form::TwoSqrt {
                 first: second.clone(),
                 second: first.clone(),
@@ -301,13 +250,6 @@ fn scale_by_inv(expr: Expr, coeff: &Rat) -> Option<Expr> {
     canon(&Expr::mul(vec![Expr::Rat(inv), expr])).ok()
 }
 
-fn int_of(expr: &Expr) -> Option<i64> {
-    match expr {
-        Expr::Int(value) => value.to_i64(),
-        _ => None,
-    }
-}
-
 /// Returns the polynomial whose roots are the candidates after raising.
 fn target_polynomial(form: &Form) -> Result<Option<Expr>, Unsupported> {
     match form {
@@ -368,7 +310,7 @@ fn target_polynomial(form: &Form) -> Result<Option<Expr>, Unsupported> {
 /// # Errors
 ///
 /// Returns `"nested_radicals"` for unsupported radical shapes.
-pub(crate) fn raise_both_sides(problem: &Expr, _var: &SymbolId) -> Result<Raise, Unsupported> {
+pub(crate) fn raise_both_sides(problem: &Expr, var: &SymbolId) -> Result<Raise, Unsupported> {
     let Some(form) = parse(problem) else {
         return Err(Unsupported::OutOfScope("nested_radicals"));
     };
@@ -395,11 +337,14 @@ pub(crate) fn raise_both_sides(problem: &Expr, _var: &SymbolId) -> Result<Raise,
     let Some(target) = target_polynomial(&form)? else {
         return Err(Unsupported::OutOfScope("nested_radicals"));
     };
-    Ok(Raise::Implication(Expr::rel(
-        RelOp::Eq,
-        canon_expand(&target)?,
-        Expr::int(0),
-    )))
+    let lhs = if alg_eq::expression_unipoly(&target, var)?.is_some() {
+        canon_expand(&target)?
+    } else if let Some(rat_form) = crate::poly::rational::extract_rational(&target, var)? {
+        rat_form.numer.to_expr(var)
+    } else {
+        canon_expand(&target)?
+    };
+    Ok(Raise::Implication(Expr::rel(RelOp::Eq, lhs, Expr::int(0))))
 }
 
 /// Builds verified substeps refining the raise rewrite `before -> after`.
@@ -458,8 +403,12 @@ pub(crate) fn radical_solution(
     let Some(target) = target_polynomial(&form)? else {
         return Err(Unsupported::OutOfScope("nested_radicals"));
     };
-    let Some(poly) = alg_eq::expression_unipoly(&target, var)? else {
-        return Err(Unsupported::OutOfScope("nested_radicals"));
+    let poly = match alg_eq::expression_unipoly(&target, var)? {
+        Some(p) => p,
+        None => match crate::poly::rational::extract_rational(&target, var)? {
+            Some(rat_form) => rat_form.numer,
+            None => return Err(Unsupported::OutOfScope("nested_radicals")),
+        },
     };
     if poly.is_zero() {
         return Err(Unsupported::OutOfScope("nested_radicals"));

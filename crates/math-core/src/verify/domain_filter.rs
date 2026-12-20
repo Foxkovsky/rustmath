@@ -62,17 +62,21 @@ fn implication_equation(l1: &Expr, r1: &Expr, l2: &Expr, r2: &Expr) -> bool {
     {
         return true;
     }
-    if let Some((first, second)) = signed_scaled_sqrt_sum(l1) {
-        return matches_expected(
+    if let Some((first, second)) = signed_scaled_sqrt_sum(l1)
+        && matches_expected(
             &target,
             &interval_scan::sqrt_sum_square(&first, &second, r1),
-        );
+        )
+    {
+        return true;
     }
-    if let Some((first, second)) = signed_scaled_sqrt_sum(r1) {
-        return matches_expected(
+    if let Some((first, second)) = signed_scaled_sqrt_sum(r1)
+        && matches_expected(
             &target,
             &interval_scan::sqrt_sum_square(&first, &second, l1),
-        );
+        )
+    {
+        return true;
     }
     if let Some(expected) = isolated_sqrt_sum(l1, r1)
         && matches_expected(&target, &expected)
@@ -330,7 +334,13 @@ fn root_zero(ctx: &VerificationContext<'_>, var: &SymbolId, root: &Expr) -> bool
         return true;
     }
     exact_eval::constant_expr_value(root).is_some_and(|value| {
-        exact_eval::eval_at_point(ctx.original_problem, var, &value) == Some(eval::zero_surd())
+        if exact_eval::eval_at_point(ctx.original_problem, var, &value) == Some(eval::zero_surd()) {
+            return true;
+        }
+        rel_parts(ctx.original_problem).is_some_and(|(op, l, r)| {
+            op == RelOp::Eq
+                && super::radical_empty::satisfies_at_surd(l, r, var, &value) == Some(true)
+        })
     })
 }
 fn root_domain_ok(ctx: &VerificationContext<'_>, var: &SymbolId, root: &Expr) -> bool {
