@@ -290,6 +290,9 @@ pub(crate) fn factorial_kernel(
     problem: &Expr,
     current: &Expr,
 ) -> Result<Option<KernelOutcome>, Unsupported> {
+    if matches!(problem, Expr::Rel(crate::ast::RelOp::Eq, ..)) {
+        return super::comb_eq::solve_kernel(problem);
+    }
     if !contains_comb(problem) || has_choose_perm(problem) {
         return Ok(None);
     }

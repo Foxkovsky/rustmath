@@ -31,6 +31,11 @@ pub(super) fn check_m4_answer(
         },
         Obligation::CombinatoricsCheck => match answer {
             Answer::Expr(value) if expr_matches_in(value, after, base_set) => None,
+            Answer::RootSet { .. } | Answer::NoSolution { .. }
+                if matches!(after, Expr::Rel(crate::ast::RelOp::Eq, ..)) =>
+            {
+                None
+            }
             _ => Some(VerifyFailure::CombinatoricsMismatch),
         },
         Obligation::MatrixCheck { kind } => check_matrix_answer(*kind, answer, after, base_set),

@@ -153,6 +153,16 @@ pub(super) fn classify_or_pending(
     }
 }
 
+fn comb_eq_classification(input: &Expr) -> Option<Classification> {
+    let var = super::comb_eq::comb_equation_var(input)?;
+    Some(Classification {
+        problem: input.clone(),
+        kind: ProblemKind::M4Direct(MethodId::CombinatoricsEval),
+        target_vars: vec![var.clone()],
+        target: Some(var),
+    })
+}
+
 /// Routes M4-06 complex and combinatorics inputs to their problem kinds.
 ///
 /// Returns `None` when the input belongs to another pipeline.
@@ -193,6 +203,9 @@ pub(super) fn classify_complex_comb(
     if opts.allow_complex()
         && let Some(classification) = poly_roots_auto(input, opts)
     {
+        return Some(Ok(classification));
+    }
+    if let Some(classification) = comb_eq_classification(input) {
         return Some(Ok(classification));
     }
     if !matches!(input, Expr::Rel(_, _, _) | Expr::Sum { .. })

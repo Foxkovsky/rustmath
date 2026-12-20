@@ -113,6 +113,17 @@ fn has_poles(form: &RationalForm) -> bool {
     form.denom.degree().is_some_and(|degree| degree >= 1) || !form.guards.is_empty()
 }
 
+fn solve_high_degree(
+    current: &Expr,
+    problem: &Expr,
+    var: &SymbolId,
+) -> Result<Option<KernelOutcome>, Unsupported> {
+    if let Some(out) = super::ineq_power::solve(current, problem, var)? {
+        return Ok(Some(out));
+    }
+    super::ineq_factored::solve(current, problem, var)
+}
+
 /// Terminal polynomial sign-chart kernel.
 pub(crate) fn polynomial_final(
     current: &Expr,
@@ -123,11 +134,11 @@ pub(crate) fn polynomial_final(
     let Some(form) = (match rational_form(problem, var) {
         Ok(form) => form,
         Err(Unsupported::OutOfScope("polynomial_degree_exceeded")) => {
-            return super::ineq_power::solve(current, problem, var);
+            return solve_high_degree(current, problem, var);
         }
         Err(err) => return Err(err),
     }) else {
-        return super::ineq_power::solve(current, problem, var);
+        return solve_high_degree(current, problem, var);
     };
     if has_poles(&form) {
         return Ok(None);
@@ -153,11 +164,11 @@ pub(crate) fn rational_final(
     let Some(form) = (match rational_form(problem, var) {
         Ok(form) => form,
         Err(Unsupported::OutOfScope("polynomial_degree_exceeded")) => {
-            return super::ineq_power::solve(current, problem, var);
+            return solve_high_degree(current, problem, var);
         }
         Err(err) => return Err(err),
     }) else {
-        return super::ineq_power::solve(current, problem, var);
+        return solve_high_degree(current, problem, var);
     };
     if !has_poles(&form) {
         return Ok(None);
@@ -183,11 +194,11 @@ pub(crate) fn build_sign_chart(
     let Some(form) = (match rational_form(problem, var) {
         Ok(form) => form,
         Err(Unsupported::OutOfScope("polynomial_degree_exceeded")) => {
-            return super::ineq_power::solve(current, problem, var);
+            return solve_high_degree(current, problem, var);
         }
         Err(err) => return Err(err),
     }) else {
-        return super::ineq_power::solve(current, problem, var);
+        return solve_high_degree(current, problem, var);
     };
     if has_poles(&form) {
         rational_outcome(

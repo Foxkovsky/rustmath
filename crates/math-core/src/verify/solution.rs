@@ -157,12 +157,14 @@ fn closure_slice<'a>(
 }
 
 fn is_det_rel_expansion(step: &Step, problem: &Expr) -> bool {
-    matches!(
+    let valid_kind = matches!(
         step.obligation,
         Obligation::MatrixCheck {
             kind: crate::ast::MatrixCheckKind::Determinant
-        }
-    ) && matches!(step.before, Expr::Rel(..))
+        } | Obligation::DerivativeCheck
+    );
+    valid_kind
+        && matches!(step.before, Expr::Rel(..))
         && matches!(step.after, Expr::Rel(..))
         && step.before == *problem
 }

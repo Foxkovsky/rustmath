@@ -224,7 +224,9 @@ fn classify_inequality_input(
         || contains_powers_logs(input)
     {
         ProblemKind::TranscendentalIneq { var: var.clone() }
-    } else if super::ineq_power::matches_poly_ineq(input, &var) {
+    } else if super::ineq_power::matches_poly_ineq(input, &var)
+        || super::ineq_factored::matches_factored_ineq(input, &var)
+    {
         ProblemKind::PolyIneq { var: var.clone() }
     } else if inequality_is_rational(input, &var)? {
         ProblemKind::RationalIneq { var: var.clone() }

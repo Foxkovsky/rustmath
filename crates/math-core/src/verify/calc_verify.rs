@@ -20,6 +20,9 @@ type Calc = Result<Confidence, VerifyFailure>;
 
 /// Symbolic derivative check; never downgrades to `Numeric`.
 pub(crate) fn check_derivative(ctx: &Ctx<'_>, step: &Step) -> Calc {
+    if matches!((&step.before, &step.after), (Expr::Rel(..), Expr::Rel(..))) {
+        return super::deriv_rel_verify::check_deriv_rel(ctx, step);
+    }
     if matches!(ctx.original_problem,Expr::FuncCall{name,..} if name.as_str()=="eval_at") {
         return point::check(ctx, step)
             .filter(|v| *v)

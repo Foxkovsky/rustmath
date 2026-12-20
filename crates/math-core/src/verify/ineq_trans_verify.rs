@@ -25,6 +25,9 @@ pub(super) fn check_linear_log(
     if let Some(verdict) = super::ineq_power_verify::check_power_poly(ctx, var, claimed) {
         return Some(verdict);
     }
+    if let Some(verdict) = super::ineq_factored_verify::check_factored_ineq(ctx, var, claimed) {
+        return Some(verdict);
+    }
     if let Some(verdict) = super::ineq_varbase_verify::check_varbase(ctx, var, claimed) {
         return Some(verdict);
     }

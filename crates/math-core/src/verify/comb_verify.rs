@@ -15,9 +15,12 @@ const BUDGET_REASON: &str = "combinatorics_budget";
 
 /// Verifies a factorial/binomial/permutation or binomial-expansion step.
 pub(super) fn check_combinatorics(
-    _ctx: &VerificationContext<'_>,
+    ctx: &VerificationContext<'_>,
     step: &Step,
 ) -> Result<Confidence, VerifyFailure> {
+    if matches!((&step.before, &step.after), (Expr::Rel(..), Expr::Rel(..))) {
+        return super::comb_eq_verify::check_comb_eq(ctx, step);
+    }
     if binomial_shape(&step.before).is_some() {
         if let Some(failure) = check_power_expansion(&step.before, &step.after)? {
             return Err(failure);

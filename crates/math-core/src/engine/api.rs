@@ -32,6 +32,9 @@ pub fn solve_with_report(input: &Expr, opts: &Opts) -> Result<(Solution, Report)
     if super::det_rel::is_det_relation(input) {
         return super::det_rel::solve_det_relation(input, opts);
     }
+    if super::deriv_rel::is_deriv_relation(input) {
+        return super::deriv_rel::solve_deriv_relation(input, opts);
+    }
     solve_inner(input, opts)
 }
 
