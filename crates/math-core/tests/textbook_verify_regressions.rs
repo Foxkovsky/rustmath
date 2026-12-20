@@ -218,3 +218,89 @@ fn constant_trig_fallback_attaches_explicit_calculation_line() {
         Some(StepDetail::Calculations(lines)) if !lines.is_empty() && lines[0].lhs.is_some()
     ));
 }
+
+#[test]
+fn inequality_systems_with_abs_biquadratic_and_same_base_exp_verify() {
+    for proto in [
+        "{system({<({-1},{abs({2*x-3})})},{<({abs({2*x-3})},{7})})}",
+        "{system({>({3*(1-frac({x},{2}))},{2*x-1})},{<({abs({x-1})+abs({x-2})},{3-x})})}",
+        "{system({>({x^4-10*x^2},{-9})},{<({x^4-10*x^2},{56})})}",
+        "{system({>=({(frac({3},{5}))^(x^4+36)},{(frac({3},{5}))^(13*x^2)})},{<({(frac({3},{5}))^(x^4+36)},{(frac({3},{5}))^(12*x^2)})})}",
+        "{>({log({729},{x^2-3})},{3})}",
+    ] {
+        let _ = solve_verified(proto, Some("x"));
+    }
+}
+
+#[test]
+fn nested_product_square_roots_verify() {
+    let _ = solve_verified("{root2({2*b*3*a*8*a*12*b})}", None);
+    let _ = solve_verified("{root2({30*a^7*45*b^3*75*b^5*98*a^3})}", None);
+}
+
+#[test]
+fn function_analysis_with_perfect_square_radicals_verifies() {
+    for proto in [
+        "{=({y},{root2({x^2-4*x+4})+root2({x^2-8*x+16})+root2({x^2-12*x+36})})}",
+        "{2*x+x*root2({x^2})}",
+        "{x^2-3*x-root2({(3*x-9)^2})}",
+        "{x*root2({(x-3)^2})-3*x+8}",
+        "{x*(abs({x})-4)}",
+    ] {
+        let ast = parse_protocol(proto).unwrap();
+        let expr = to_expr(&ast).unwrap();
+        let opts = Opts::new().with_analysis_mode(AnalysisMode::FunctionProperties);
+        let sol =
+            solve(&expr, &opts).unwrap_or_else(|e| panic!("analyze failed for {proto}: {e:?}"));
+        assert!(verify::verify(&sol).passed(), "verify failed for {proto}");
+    }
+}
+
+#[test]
+fn trig_quadrant_shifts_inverse_combinations_and_affine_multiples_verify() {
+    for (proto, target) in [
+        (
+            "{frac({(1+(tan({a-deg({90})}))^2)*((sin({a-deg({270})}))^(-2)-1)},{(1+(cot({a+deg({270})}))^2)*(cos({a+deg({90})}))^(-2)})}",
+            None,
+        ),
+        (
+            "{(sin({atan({frac({1},{2})})-atan({-frac({1},{3})})}))^2}",
+            None,
+        ),
+        (
+            "{tan({2*acos({frac({5},{root2({26})})})-asin({frac({12},{13})})})}",
+            None,
+        ),
+        (
+            "{(sin({frac({1},{2})*asin({frac({4},{5})})-2*atan({-2})}))^2}",
+            None,
+        ),
+        (
+            "{cot({frac({1},{2})*acos({frac({3},{5})})-2*acot({-frac({1},{2})})})}",
+            None,
+        ),
+        (
+            "{tan({frac({1},{2})*acos({frac({3},{5})})-3*acot({-2})})}",
+            None,
+        ),
+        (
+            "{cos({frac({1},{2})*acos({frac({3},{5})})-2*atan({-2})})}",
+            None,
+        ),
+        (
+            "{tan({frac({1},{2})*acos({frac({3},{5})})-2*atan({-2})})}",
+            None,
+        ),
+        (
+            "{tan({frac({3*\\pi},{4})-frac({1},{4})*asin({-frac({4},{5})})})}",
+            None,
+        ),
+        (
+            "{cot({frac({5*\\pi},{4})+frac({1},{4})*acos({-frac({4},{5})})})}",
+            None,
+        ),
+        ("{=({cos({4*x+2})+3*sin({2*x+1})},{2})}", Some("x")),
+    ] {
+        let _ = solve_verified(proto, target);
+    }
+}

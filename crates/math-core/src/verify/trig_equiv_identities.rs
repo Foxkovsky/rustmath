@@ -404,7 +404,10 @@ fn expand_angle_sums(expr: &Expr, depth: usize) -> Expr {
     let next = depth + 1;
     match expr {
         Expr::Func(kind, args)
-            if matches!(kind, FuncKind::Sin | FuncKind::Cos) && args.len() == 1 =>
+            if matches!(
+                kind,
+                FuncKind::Sin | FuncKind::Cos | FuncKind::Tan | FuncKind::Cot
+            ) && args.len() == 1 =>
         {
             if let Expr::Add(terms) = &args[0]
                 && terms.len() == 2
@@ -414,13 +417,19 @@ fn expand_angle_sums(expr: &Expr, depth: usize) -> Expr {
                 let ca = Expr::func(FuncKind::Cos, vec![a]);
                 let sb = Expr::func(FuncKind::Sin, vec![b.clone()]);
                 let cb = Expr::func(FuncKind::Cos, vec![b]);
-                return if *kind == FuncKind::Sin {
-                    Expr::add(vec![Expr::mul(vec![sa, cb]), Expr::mul(vec![ca, sb])])
-                } else {
-                    Expr::add(vec![
-                        Expr::mul(vec![ca, cb]),
-                        Expr::mul(vec![Expr::int(-1), sa, sb]),
-                    ])
+                let sin_ab = Expr::add(vec![
+                    Expr::mul(vec![sa.clone(), cb.clone()]),
+                    Expr::mul(vec![ca.clone(), sb.clone()]),
+                ]);
+                let cos_ab = Expr::add(vec![
+                    Expr::mul(vec![ca, cb]),
+                    Expr::mul(vec![Expr::int(-1), sa, sb]),
+                ]);
+                return match kind {
+                    FuncKind::Sin => sin_ab,
+                    FuncKind::Cos => cos_ab,
+                    FuncKind::Tan => Expr::mul(vec![sin_ab, Expr::pow(cos_ab, Expr::int(-1))]),
+                    _ => Expr::mul(vec![cos_ab, Expr::pow(sin_ab, Expr::int(-1))]),
                 };
             }
             Expr::func(*kind, vec![expand_angle_sums(&args[0], next)])

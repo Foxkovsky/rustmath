@@ -16,13 +16,14 @@ const PI_DEN: i64 = 1_000_000_000_000_000;
 
 /// Evaluates an exact closed `trig(inv_trig(u))` or `inv_trig(trig(r))` call.
 pub(super) fn exact_inv_composition(outer: FuncKind, argument: &Expr) -> Option<Expr> {
-    let Expr::Func(inner, inner_args) = argument else {
-        return None;
-    };
-    let [arg] = inner_args.as_slice() else {
-        return None;
-    };
-    compose_trig_of_inv(outer, *inner, arg).or_else(|| reduce_inv_of_trig(outer, *inner, arg))
+    if let Expr::Func(inner, inner_args) = argument
+        && let [arg] = inner_args.as_slice()
+        && let Some(direct) = compose_trig_of_inv(outer, *inner, arg)
+            .or_else(|| reduce_inv_of_trig(outer, *inner, arg))
+    {
+        return Some(direct);
+    }
+    super::trig_equiv_inv_ext::exact_scaled_inv(outer, argument)
 }
 
 fn compose_trig_of_inv(outer: FuncKind, inner: FuncKind, arg: &Expr) -> Option<Expr> {

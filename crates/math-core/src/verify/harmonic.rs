@@ -306,7 +306,7 @@ fn elementary(ctx: &VerificationContext<'_>, left: &Expr, right: &Expr) -> Optio
     Some(points.len() == expected as usize)
 }
 
-fn direct_coverage(ctx: &VerificationContext<'_>) -> Option<bool> {
+pub(super) fn direct_coverage(ctx: &VerificationContext<'_>) -> Option<bool> {
     let x = ctx.target_var?;
     let problem = ctx.original_problem;
     if let Expr::Rel(RelOp::Eq, a, b) = problem
@@ -362,7 +362,10 @@ pub(super) fn check(
         && super::chain_equiv::is_no_op(&step.after, ctx.original_problem)
     {
         let confidence = super::trig_eq_verify::check_equation(ctx, step)?;
-        if confidence == Confidence::Proved && direct_coverage(ctx) != Some(true) {
+        if confidence == Confidence::Proved
+            && direct_coverage(ctx).or_else(|| super::harmonic_affine::affine_coverage(ctx))
+                != Some(true)
+        {
             return Err(VerifyFailure::NonZeroResidual);
         }
         return Ok(confidence);

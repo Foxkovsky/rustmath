@@ -357,8 +357,12 @@ fn trig_frac_direct(
     if let Some(value) = trig_equiv_angles::special_value(kind, argument) {
         return convert(&value, depth, mode);
     }
+    if let Some(shifted) = super::trig_equiv_inv_ext::shifted_trig_expr(kind, argument) {
+        return convert(&shifted, depth, mode);
+    }
     if mode.expand_multiples
         && let Some((k, base)) = extract_int_multiple(argument)
+            .or_else(|| super::trig_equiv_inv_ext::extract_add_int_multiple(argument))
     {
         return expand_multiple_angle(kind, k, &base);
     }

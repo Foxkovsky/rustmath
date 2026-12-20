@@ -128,21 +128,63 @@ fn square_root_of_power(radicand: &Expr) -> Option<Expr> {
     }
 }
 
-fn sqrt_of_product(factors: &[Expr]) -> Option<Expr> {
-    let mut outside = Vec::new();
-    let mut inside = Vec::new();
+fn flatten_mul_factors<'a>(factors: &'a [Expr], out: &mut Vec<&'a Expr>) {
+    for factor in factors {
+        if let Expr::Mul(inner) = factor {
+            flatten_mul_factors(inner, out);
+        } else {
+            out.push(factor);
+        }
+    }
+}
+
+fn collect_product_powers(
+    factors: &[Expr],
+    outside: &mut Vec<Expr>,
+    inside: &mut Vec<Expr>,
+) -> Option<(Rat, bool)> {
+    let mut flat = Vec::new();
+    flatten_mul_factors(factors, &mut flat);
+    let mut powers = std::collections::BTreeMap::<Expr, i64>::new();
     let mut const_prod = Rat::one();
     let mut has_const = false;
-    for factor in factors {
-        if let Some(root) = square_root_of_power(factor) {
-            outside.push(root);
-        } else if let Some(val) = const_nonneg_rat(factor) {
+    for factor in flat {
+        if let Some(val) = const_nonneg_rat(factor) {
             const_prod = const_prod.checked_mul(&val).ok()?;
             has_const = true;
+        } else if let Expr::Pow(base, exp) = factor
+            && let Some(k) = as_i64(exp).filter(|k| *k >= 1)
+            && !contains_imaginary(base)
+        {
+            let entry = powers.entry(base.as_ref().clone()).or_insert(0);
+            *entry = entry.checked_add(k)?;
+        } else if !contains_imaginary(factor) {
+            let entry = powers.entry(factor.clone()).or_insert(0);
+            *entry = entry.checked_add(1)?;
         } else {
             inside.push(factor.clone());
         }
     }
+    for (base, exp) in powers {
+        let even = exp / 2;
+        if even >= 1 && exp % 2 == 0 {
+            let pow = Expr::pow(base, Expr::int(2 * even));
+            outside.push(square_root_of_power(&pow)?);
+        } else {
+            inside.push(if exp == 1 {
+                base
+            } else {
+                Expr::pow(base, Expr::int(exp))
+            });
+        }
+    }
+    Some((const_prod, has_const))
+}
+
+fn sqrt_of_product(factors: &[Expr]) -> Option<Expr> {
+    let mut outside = Vec::new();
+    let mut inside = Vec::new();
+    let (const_prod, has_const) = collect_product_powers(factors, &mut outside, &mut inside)?;
     if has_const {
         if let Ok(surd) = QuadSurd::from_sqrt_rat(&const_prod) {
             if surd.b().is_zero() {

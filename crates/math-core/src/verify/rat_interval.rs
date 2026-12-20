@@ -191,7 +191,10 @@ fn interval_func(kind: FuncKind, args: &[Expr], depth: usize) -> Option<(Rat, Ra
     match (kind, args) {
         (FuncKind::Root, [degree, radicand]) => nth_root_interval(degree, radicand, depth),
         (FuncKind::Sin | FuncKind::Cos | FuncKind::Tan | FuncKind::Cot, [angle]) => {
-            circular_bounds(kind, angle)
+            circular_bounds(kind, angle, depth)
+        }
+        (FuncKind::Asin | FuncKind::Acos | FuncKind::Atan | FuncKind::Acot, [arg]) => {
+            super::trig_equiv_inv_ext::inv_trig_interval(kind, arg, depth)
         }
         (FuncKind::Sqrt, [arg]) => {
             let (lo, hi) = rat_interval(arg, depth)?;
@@ -381,23 +384,6 @@ fn nth_root_interval(degree: &Expr, radicand: &Expr, depth: usize) -> Option<(Ra
     Some((bracket(a)?.0, bracket(b)?.1))
 }
 
-fn cos_taylor_bound(t: &Rat, include_sixth: bool) -> Option<Rat> {
-    let t2 = t.checked_pow(2).ok()?;
-    let t4 = t2.checked_pow(2).ok()?;
-    let mut val = Rat::one()
-        .checked_sub(&t2.checked_div(&Rat::from_i64(2)).ok()?)
-        .ok()?
-        .checked_add(&t4.checked_div(&Rat::from_i64(24)).ok()?)
-        .ok()?;
-    if include_sixth {
-        let t6 = t4.checked_mul(&t2).ok()?;
-        val = val
-            .checked_sub(&t6.checked_div(&Rat::from_i64(720)).ok()?)
-            .ok()?;
-    }
-    Some(val)
-}
-
 // Certified alternating Taylor bounds for sin(pi * u) on u in [0, 1/2], split at pi/4.
 fn sin_pi_unit_bounds(u: &Rat) -> Option<(Rat, Rat)> {
     let half = Rat::new(Int::one(), Int::from_i64(2)).ok()?;
@@ -434,11 +420,16 @@ fn sin_pi_unit_bounds(u: &Rat) -> Option<(Rat, Rat)> {
     }
     let w = half.checked_sub(u).ok()?;
     let (tl, th) = (pi_lo.checked_mul(&w).ok()?, pi_hi.checked_mul(&w).ok()?);
-    Some((cos_taylor_bound(&th, true)?, cos_taylor_bound(&tl, false)?))
+    Some((
+        super::trig_equiv_inv_ext::cos_taylor_bound(&th, true)?,
+        super::trig_equiv_inv_ext::cos_taylor_bound(&tl, false)?,
+    ))
 }
 
-fn circular_bounds(kind: FuncKind, angle: &Expr) -> Option<(Rat, Rat)> {
-    let r = super::trig_equiv_angles::pi_multiple(angle)?;
+fn circular_bounds(kind: FuncKind, angle: &Expr, depth: usize) -> Option<(Rat, Rat)> {
+    let Some(r) = super::trig_equiv_angles::pi_multiple(angle) else {
+        return super::trig_equiv_inv_ext::general_circular_bounds(kind, angle, depth);
+    };
     let half = Rat::new(Int::one(), Int::from_i64(2)).ok()?;
     let sin = |v: &Rat| -> Option<(Rat, Rat)> {
         let period = v.denom().checked_mul(&Int::from_i64(2)).ok()?;

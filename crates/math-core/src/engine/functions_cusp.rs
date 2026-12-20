@@ -77,7 +77,35 @@ pub(super) fn collect_cusp_points(
     domain: &Domain,
     out: &mut Vec<Expr>,
 ) -> Result<(), Unsupported> {
-    collect_cusp_points_depth(expr, var, domain, out, 0)
+    let mut candidates = Vec::new();
+    collect_cusp_points_depth(expr, var, domain, &mut candidates, 0)?;
+    let normalized = crate::canon::canon(expr).unwrap_or_else(|_| expr.clone());
+    for point in candidates {
+        if !is_smooth_nonzero_deriv(&normalized, var, &point) {
+            out.push(point);
+        }
+    }
+    Ok(())
+}
+
+fn is_smooth_nonzero_deriv(function: &Expr, var: &SymbolId, point: &Expr) -> bool {
+    let Some(fl) = super::functions_extrema::local_abs_branch(function, var, point, false, 0)
+    else {
+        return false;
+    };
+    let Some(fr) = super::functions_extrema::local_abs_branch(function, var, point, true, 0) else {
+        return false;
+    };
+    let (Ok((dl, _)), Ok((dr, _))) = (
+        super::deriv_rules::differentiate(&fl, var),
+        super::deriv_rules::differentiate(&fr, var),
+    ) else {
+        return false;
+    };
+    let (Some(vl), Some(vr)) = (value_at(&dl, var, point), value_at(&dr, var, point)) else {
+        return false;
+    };
+    vl == vr && !vl.is_zero()
 }
 
 fn collect_cusp_points_depth(

@@ -134,11 +134,30 @@ fn matches_system(
     None
 }
 
+fn same_base_exp_monotone(op: RelOp, l: &Expr, r: &Expr) -> Option<Expr> {
+    let (Expr::Pow(bl, el), Expr::Pow(br, er)) = (l, r) else {
+        return None;
+    };
+    let rl = super::exact_eval::constant_rational(bl)?;
+    let rr = super::exact_eval::constant_rational(br)?;
+    if rl != rr || !rl.is_positive() || rl.is_one() {
+        return None;
+    }
+    Some(if rl < crate::num::Rat::one() {
+        Expr::rel(op, er.as_ref().clone(), el.as_ref().clone())
+    } else {
+        Expr::rel(op, el.as_ref().clone(), er.as_ref().clone())
+    })
+}
+
 // Replace each monotone comparison by an equivalent rational one before intersecting.
 pub(super) fn monotone(item: &Expr, var: &SymbolId) -> Option<Expr> {
     use super::exact_eval::constant_rational;
     use crate::num::Rat;
     let (op, l, r) = rel_parts(item)?;
+    if let Some(same) = same_base_exp_monotone(op, l, r) {
+        return Some(same);
+    }
     let (lhs, rhs, swap) = if l.free_symbols().contains(var) {
         (l, r, false)
     } else {
@@ -231,9 +250,18 @@ fn critical_points(items: &[Expr], var: &SymbolId) -> Option<Vec<QuadSurd>> {
         if op == RelOp::Eq {
             return None;
         }
-        let (numer, denom) = rational_eval::univariate_fraction(left, right, var)?;
-        critical.extend(interval_scan::roots_of(&numer)?);
-        critical.extend(interval_scan::roots_of(&denom)?);
+        if let Some((numer, denom)) = rational_eval::univariate_fraction(left, right, var) {
+            critical.extend(interval_scan::roots_of(&numer)?);
+            critical.extend(interval_scan::roots_of(&denom)?);
+        } else {
+            let mut item_crit = Vec::new();
+            super::ineq_shapes::shape_boundaries(item, var, &mut item_crit);
+            let sorted = interval_scan::sorted_critical(item_crit)?;
+            if !super::ineq_shapes::root_complete(item, var, &sorted) {
+                return None;
+            }
+            critical.extend(sorted);
+        }
     }
     interval_scan::sorted_critical(critical)
 }

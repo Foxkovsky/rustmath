@@ -207,12 +207,43 @@ fn higher_degree_roots(poly: &UniPoly) -> Option<Vec<QuadSurd>> {
         found.push(QuadSurd::from_rat(&root));
         remaining = quotient;
     }
+    if remaining.degree() == Some(4)
+        && remaining.coeff(1).is_zero()
+        && remaining.coeff(3).is_zero()
+        && let Some(biquad) = biquadratic_roots(&remaining)
+    {
+        found.extend(biquad);
+        return Some(unique_roots(found));
+    }
     if remaining.degree().is_some_and(|degree| degree > 2)
         && sturm::real_root_count(&remaining).ok()? != 0
     {
         return None;
     }
     Some(unique_roots(found))
+}
+
+fn biquadratic_roots(poly: &UniPoly) -> Option<Vec<QuadSurd>> {
+    let quad = UniPoly::from_coeffs(vec![poly.coeff(0), poly.coeff(2), poly.coeff(4)]).ok()?;
+    let mut out = Vec::new();
+    for t in roots_of(&quad)? {
+        if t.sign_real().ok()? == Ordering::Less {
+            continue;
+        }
+        if !t.b().is_zero() {
+            return None;
+        }
+        if t.a().is_zero() {
+            out.push(QuadSurd::from_rat(&Rat::zero()));
+        } else {
+            let root = QuadSurd::from_sqrt_rat(t.a()).ok()?;
+            let neg = QuadSurd::from_rat(&Rat::zero()).checked_sub(&root).ok()?;
+            out.push(root);
+            out.push(neg);
+        }
+    }
+    let out = unique_roots(out);
+    (out.len() == sturm::real_root_count(poly).ok()?).then_some(out)
 }
 
 /// Finds one rational root by the rational-root theorem, if it is cheap.

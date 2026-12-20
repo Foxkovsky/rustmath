@@ -430,6 +430,15 @@ pub(super) fn local_abs_branch(
                 inner
             })
         }
+        Expr::Func(FuncKind::Sqrt, args) if args.len() == 1 => {
+            if let Some(reduced) = super::exact_eval_root::sqrt_reduction(args) {
+                return local_abs_branch(&reduced, var, point, right, next);
+            }
+            Some(Expr::func(
+                FuncKind::Sqrt,
+                vec![local_abs_branch(&args[0], var, point, right, next)?],
+            ))
+        }
         Expr::Add(items) => items
             .iter()
             .map(|i| local_abs_branch(i, var, point, right, next))
