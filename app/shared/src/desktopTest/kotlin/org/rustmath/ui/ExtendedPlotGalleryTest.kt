@@ -145,5 +145,19 @@ class ExtendedPlotGalleryTest {
         assertTrue(sysSlider.snapshots.size >= 4)
         val sysPng = renderCard(sysPlot, LocaleDto.RU, ThemeMode.DARK, 640.dp)
         assertTrue(sysPng.size > 2_000)
+
+        val paramIneq = NativeSolverClient.solve(
+            SolveRequest(
+                protocolInput = "{x^2>a}",
+                targetVar = "x",
+                locale = LocaleDto.DE,
+            ),
+        )
+        assertTrue(paramIneq.ok, "Parametric inequality solve failed: ${paramIneq.error}")
+        val ineqPlot = assertNotNull(paramIneq.plot, "Expected parametric inequality plot")
+        val ineqSlider = assertNotNull(ineqPlot.paramSlider, "Expected parameter slider on x^2 > a")
+        assertTrue(ineqSlider.snapshots.size >= 3)
+        val ineqPng = renderCard(ineqPlot, LocaleDto.DE, ThemeMode.LIGHT, 320.dp)
+        assertTrue(ineqPng.size > 2_000)
     }
 }
