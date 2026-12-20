@@ -104,3 +104,67 @@ fn two_d_vector_operations_emit_equal_aspect_vectors_and_step_linked_markers() {
     assert!(plot_unit.vectors.iter().any(|v| v.primary));
     assert!(plot_unit.vectors.iter().any(|v| !v.primary));
 }
+
+#[test]
+fn two_by_two_det_emits_signed_parallelogram_unit_square_and_step_link_across_locales() {
+    // det([[2, 1], [1, 3]]) = 5 > 0 (orientation-preserving)
+    for locale in ALL_LOCALES {
+        let resp = solve_ok(SolveRequest {
+            protocol_input: "{det({mat({mat_row({2},{1})},{mat_row({1},{3})})})}".to_owned(),
+            locale,
+            ..SolveRequest::default()
+        });
+        let plot = resp.plot.expect("2x2 det plot");
+        assert!(plot.equal_aspect);
+        assert!(!plot.title.is_empty());
+        assert_eq!(plot.vectors.len(), 2);
+        assert_eq!(plot.shaded.len(), 1);
+        assert!(plot.shaded[0].positive);
+        assert!(
+            plot.segments
+                .iter()
+                .any(|s| s.closed && s.style == PlotStrokeDto::Guide)
+        );
+        assert!(
+            plot.segments
+                .iter()
+                .any(|s| s.closed && s.style == PlotStrokeDto::Primary)
+        );
+        let idx = plot.markers[0].step_index.expect("proved step link") as usize;
+        assert_eq!(resp.steps[idx].confidence, "proved");
+    }
+    // Orientation-reversing det([[1, 2], [3, 1]]) = -5 < 0
+    let neg = solve_ok(SolveRequest {
+        protocol_input: "{det({mat({mat_row({1},{2})},{mat_row({3},{1})})})}".to_owned(),
+        locale: LocaleDto::En,
+        ..SolveRequest::default()
+    });
+    let neg_plot = neg.plot.expect("negative 2x2 det plot");
+    assert_eq!(neg_plot.shaded.len(), 1);
+    assert!(!neg_plot.shaded[0].positive);
+    // Singular det = 0 omits shaded region
+    let zero = solve_ok(SolveRequest {
+        protocol_input: "{det({mat({mat_row({1},{2})},{mat_row({2},{4})})})}".to_owned(),
+        locale: LocaleDto::En,
+        ..SolveRequest::default()
+    });
+    assert!(zero.plot.expect("singular 2x2 det plot").shaded.is_empty());
+}
+
+#[test]
+fn symbolic_or_three_by_three_det_omits_2d_plot_cleanly() {
+    let det3 = solve_ok(SolveRequest {
+        protocol_input:
+            "{det({mat({mat_row({1},{2},{3})},{mat_row({4},{5},{6})},{mat_row({7},{8},{10})})})}"
+                .to_owned(),
+        locale: LocaleDto::En,
+        ..SolveRequest::default()
+    });
+    assert!(det3.plot.is_none());
+    let sym = solve_ok(SolveRequest {
+        protocol_input: "{det({mat({mat_row({a},{b})},{mat_row({c},{d})})})}".to_owned(),
+        locale: LocaleDto::En,
+        ..SolveRequest::default()
+    });
+    assert!(sym.plot.is_none());
+}

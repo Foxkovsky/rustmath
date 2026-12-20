@@ -81,6 +81,7 @@ pub(crate) fn build_plot(
             MethodId::DerivStandard if matches!(solution.problem, Expr::Deriv { order: 1, .. }) => {
                 crate::plot_deriv::build_derivative_plot(solution, report, locale)
             }
+            MethodId::MatrixDet => crate::plot_det2d::build_det2d_plot(solution, report, locale),
             MethodId::VectorOps => crate::plot_linalg::build_vector_plot(solution, report, locale),
             MethodId::CombinatoricsEval => {
                 crate::plot_discrete::build_combinatorics_plot(solution, report, locale)
