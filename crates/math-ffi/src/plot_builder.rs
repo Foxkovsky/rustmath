@@ -67,6 +67,12 @@ pub(crate) fn build_plot(
             MethodId::IntegralDefinite | MethodId::AreaSplitZeros => {
                 build_definite_area_plot(solution, report, locale)
             }
+            MethodId::LimitDirect
+            | MethodId::LimitAlgebraic
+            | MethodId::LimitLHopital
+            | MethodId::LimitTaylor => {
+                crate::plot_limit::build_limit_plot(solution, report, locale)
+            }
             MethodId::DerivStandard
                 if matches!(solution.problem, Expr::Func(FuncKind::Grad, _)) =>
             {
