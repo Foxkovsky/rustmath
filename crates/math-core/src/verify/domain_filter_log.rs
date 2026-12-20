@@ -30,6 +30,9 @@ pub(super) fn substituted_log_residual_is_zero(
     let left = domain_check::substitute_expr(left, var, root);
     let right = domain_check::substitute_expr(right, var, root);
     exact_log_residual_zero(&difference_expr(&left, &right))
+        || super::log_eq_reduce_verify::exact_log_sum_sign(&difference_expr(&left, &right))
+            == Some(core::cmp::Ordering::Equal)
+        || super::log_eq_reduce_verify::check_log_quotient_zero(&left, &right)
         || exact_exp_equality_holds(&left, &right)
         || super::exp_eq_verify::substituted_exp_zero(&left, &right)
         || super::domain_filter_log_ext::diff_linear_log_zero(ctx.original_problem, var, root)

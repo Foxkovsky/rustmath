@@ -93,6 +93,7 @@ mod limit_param_dom;
 mod limit_radical_domain;
 mod limit_squeeze;
 mod limit_taylor;
+mod log_eq_reduce_verify;
 mod log_normal;
 mod matrix_step;
 mod matrix_verify;
@@ -168,8 +169,10 @@ pub use diagnostics::dump_failure;
 pub(crate) use diff_leibniz::leibniz_supported;
 #[cfg(kani)]
 pub(crate) use domain_check::constraint_kind_implies;
+pub(crate) use domain_check::substitute_expr as domain_check_substitute;
 pub(crate) use domain_check::violated_constraint;
 pub(crate) use exact_eval::eval_at_point;
+pub(crate) use log_eq_reduce_verify::exact_log_sum_sign;
 pub use obligations::{VerificationContext, verify_step};
 pub use solution::verify;
 pub(crate) use sturm::real_root_count as sturm_real_root_count;

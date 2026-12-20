@@ -106,6 +106,8 @@ mod limits_seq_squeeze;
 mod limits_sum;
 mod log_eq;
 mod log_eq_ext;
+mod log_eq_reduce;
+mod log_eq_reduce_parse;
 mod log_identity;
 mod m1_kernels;
 mod m1_linear;

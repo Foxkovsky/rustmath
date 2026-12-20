@@ -204,7 +204,10 @@ fn log_same_base(ctx: &VerificationContext<'_>, step: &crate::ast::Step) -> Opti
     let (Some((first_arg, first_base)), Some((second_arg, second_base))) =
         (log_operands(left), log_operands(right))
     else {
-        return Some(VerifyFailure::NonZeroResidual);
+        if let Err(failure) = domain_check::check_domain(ctx.active_domain, left, right) {
+            return Some(failure);
+        }
+        return super::log_eq_reduce_verify::check_log_reduce_step(step);
     };
     if !eval::equivalent(&first_base, &second_base) || !exact_eval::valid_exp_base(&first_base) {
         return Some(VerifyFailure::NonZeroResidual);

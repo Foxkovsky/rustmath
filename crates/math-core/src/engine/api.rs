@@ -35,7 +35,17 @@ pub fn solve_with_report(input: &Expr, opts: &Opts) -> Result<(Solution, Report)
     if super::deriv_rel::is_deriv_relation(input) {
         return super::deriv_rel::solve_deriv_relation(input, opts);
     }
-    solve_inner(input, opts)
+    match solve_inner(input, opts) {
+        Ok(res) => Ok(res),
+        Err(err) => {
+            if matches!(err, Unsupported::OutOfScope(_))
+                && let Ok(Some(res)) = super::log_eq_reduce::try_solve(input, opts)
+            {
+                return Ok(res);
+            }
+            Err(err)
+        }
+    }
 }
 
 pub(super) fn solve_inner(input: &Expr, opts: &Opts) -> Result<(Solution, Report), Unsupported> {

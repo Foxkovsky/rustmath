@@ -433,6 +433,16 @@ fn constraint_holds(constraint: &Constraint, var: &crate::ast::SymbolId, point: 
         Constraint::Negative(expr) => (expr, 3u8),
         Constraint::Zero(expr) => (expr, 4u8),
     };
+    if let Expr::Func(FuncKind::Sqrt, args) = expr
+        && args.len() == 1
+        && matches!(kind, 0..=2)
+    {
+        let inner = match kind {
+            1 => Constraint::NonNegative(args[0].clone()),
+            _ => Constraint::Positive(args[0].clone()),
+        };
+        return constraint_holds(&inner, var, point);
+    }
     let sign = if let Some(value) = exact_eval::eval_at_point(expr, var, point) {
         let Some(s) = surd_sign(&value) else {
             return false;
@@ -443,6 +453,12 @@ fn constraint_holds(constraint: &Constraint, var: &crate::ast::SymbolId, point: 
         && exact_eval::eval_at_point(exp, var, point).is_some()
     {
         Ordering::Greater
+    } else if let Some(s) = super::log_eq_reduce_verify::exact_log_sum_sign(&substitute_expr(
+        expr,
+        var,
+        &point.to_expr(),
+    )) {
+        s
     } else {
         return false;
     };
