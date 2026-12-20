@@ -14,6 +14,19 @@ class LatexPastePreprocessorTest {
     }
 
     @Test
+    fun infixModKeepsRegionalDivisionAndDecimalOperands() {
+        assertPaste(toProto("mod(6 ÷ 3, 2)"), "6 : 3 mod 2")
+        assertPaste(toProto("mod(2.5, 2)"), "2,5 mod 2")
+    }
+
+    @Test
+    fun infixModKeepsUnarySignsAfterRelations() {
+        for (relation in listOf("<", ">", "≤", "≥", "=")) {
+            assertPaste(toProto("x $relation mod(-7, 3)"), "x $relation -7 mod 3")
+        }
+    }
+
+    @Test
     fun infixModPreservesOperandsAndAssociativity() {
         for ((infix, explicit) in listOf(
             "14 mod 2^3" to "mod(14, 2^3)",

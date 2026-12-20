@@ -133,7 +133,7 @@ internal object LatexNumericNormalizer {
                     if (ch in "+-−" && i != start) {
                         var prev = i - 1
                         while (prev >= 0 && s[prev].isWhitespace()) prev--
-                        if (prev >= 0 && s[prev] !in "^*/·×÷(={,+-−") return i
+                        if (prev >= 0 && s[prev] !in "^*/·×÷([{=<>≤≥≠,;:+-−") return i
                     }
                     if (direction > 0 && ch.isWhitespace() && s.startsWith("mod", i + 1)
                         && s.getOrNull(i + 4)?.isWhitespace() == true

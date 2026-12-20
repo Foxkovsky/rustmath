@@ -21,8 +21,8 @@ internal object LatexPastePreprocessor {
         s = LatexNumericNormalizer.normalizeCommaIvpOde(s)
         s = normalizeVectorProducts(s)
         s = normalizeLatexCommands(s)
-        s = LatexNumericNormalizer.normalizeInfixMod(s)
         s = normalizeRegionalSeparators(s)
+        s = LatexNumericNormalizer.normalizeInfixMod(s)
         s = normalizeMixedFractions(s)
         return s.trim()
     }
