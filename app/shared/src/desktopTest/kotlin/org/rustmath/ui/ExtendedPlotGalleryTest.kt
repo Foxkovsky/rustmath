@@ -173,5 +173,31 @@ class ExtendedPlotGalleryTest {
         assertEquals(3, factPlot.markers.size)
         val factPng = renderCard(factPlot, LocaleDto.FR, ThemeMode.DARK, 640.dp)
         assertTrue(factPng.size > 2_000)
+
+        val rankTwo = NativeSolverClient.solve(
+            SolveRequest(
+                protocolInput = "{mat({mat_row({2},{1})},{mat_row({1},{3})})}",
+                method = "matrix_rank",
+                locale = LocaleDto.ES,
+            ),
+        )
+        assertTrue(rankTwo.ok, "2x2 rank-2 solve failed: ${rankTwo.error}")
+        val rankPlot = assertNotNull(rankTwo.plot, "Expected 2x2 matrix rank plot")
+        assertEquals("rank = 2", rankPlot.markers.single().label)
+        val rankPng = renderCard(rankPlot, LocaleDto.ES, ThemeMode.LIGHT, 320.dp)
+        assertTrue(rankPng.size > 2_000)
+
+        val rankOne = NativeSolverClient.solve(
+            SolveRequest(
+                protocolInput = "{mat({mat_row({1},{2})},{mat_row({2},{4})})}",
+                method = "matrix_rank",
+                locale = LocaleDto.AR,
+            ),
+        )
+        assertTrue(rankOne.ok, "2x2 rank-1 solve failed: ${rankOne.error}")
+        val rank1Plot = assertNotNull(rankOne.plot, "Expected 2x2 rank-1 span line plot")
+        assertEquals("rank = 1", rank1Plot.markers.single().label)
+        val rank1Png = renderCard(rank1Plot, LocaleDto.AR, ThemeMode.DARK, 640.dp, LayoutDirection.Rtl)
+        assertTrue(rank1Png.size > 2_000)
     }
 }
