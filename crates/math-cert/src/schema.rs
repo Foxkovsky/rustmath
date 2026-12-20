@@ -151,6 +151,11 @@ pub enum CertExpr {
         /// Ordered equation expressions.
         equations: Vec<Self>,
     },
+    /// Constant rational matrix in row-major order.
+    Matrix {
+        /// Row-major canonical rational entries.
+        rows: Vec<Vec<CertRat>>,
+    },
 }
 
 /// Structured conclusion claimed by a certificate.
@@ -222,6 +227,13 @@ pub enum Conclusion {
         upper: CertRat,
         /// Exact rational value `F(b) - F(a)`.
         value: CertRat,
+    },
+    /// Exact rational eigenpair `A * eigenvector = eigenvalue * eigenvector` (`eigenvector != 0`).
+    MatrixEigenpair {
+        /// Exact rational eigenvalue `lambda`.
+        eigenvalue: CertRat,
+        /// Nonzero rational eigenvector `v`.
+        eigenvector: Vec<CertRat>,
     },
 }
 
@@ -351,6 +363,11 @@ pub enum Witness {
         integrand_coeffs: Vec<CertRat>,
         /// Canonical ascending coefficients of an antiderivative `F(x)` with `F'(x) = P(x)`.
         antideriv_coeffs: Vec<CertRat>,
+    },
+    /// Rational eigenpair witness over `Q` certifying `v != 0` and `A * v = lambda * v`.
+    MatrixEigenQ {
+        /// Certified square matrix `A` in row-major order matching `claim.problem`.
+        matrix: Vec<Vec<CertRat>>,
     },
     /// Substitution-only verification witness (sound-only; cannot discharge `Complete`).
     SubstitutionOnly {

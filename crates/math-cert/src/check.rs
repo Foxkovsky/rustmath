@@ -1,6 +1,7 @@
 //! Top-level certificate replay and fail-closed contract validation.
 
 use crate::calc_q::{check_poly_antideriv_q, check_poly_definite_q, check_poly_deriv_q};
+use crate::eigen_q::check_matrix_eigen_q;
 use crate::guards::{check_bound_variables, check_domain_exclusions};
 use crate::ineq_q::check_poly_ineq_q;
 use crate::json_guard::reject_duplicate_json_keys;
@@ -82,6 +83,9 @@ fn dispatch_route(claim: &Claim, witness: &Witness, budget: &Budget) -> Result<V
             Conclusion::PolyAntiderivative { .. } | Conclusion::PolyDefiniteIntegral { .. },
             Witness::PolyIntegralQ { .. },
         ) => verify_poly_integral_route(claim, witness, budget),
+        (Conclusion::MatrixEigenpair { .. }, Witness::MatrixEigenQ { .. }) => {
+            verify_matrix_eigen_route(claim, witness, budget)
+        }
         (Conclusion::RootSet { .. }, Witness::SubstitutionOnly { .. }) => {
             if claim.completeness == Completeness::Complete {
                 return Err(CertError::CompletenessUnproved);
@@ -416,6 +420,43 @@ fn verify_poly_integral_route(
         )?,
         _ => return Err(CertError::RouteMismatch),
     }
+    Ok(Verdict::Accepted)
+}
+
+fn verify_matrix_eigen_route(
+    claim: &Claim,
+    witness: &Witness,
+    budget: &Budget,
+) -> Result<Verdict, CertError> {
+    let (
+        Conclusion::MatrixEigenpair {
+            eigenvalue,
+            eigenvector,
+        },
+        Witness::MatrixEigenQ { matrix },
+    ) = (&claim.conclusion, witness)
+    else {
+        return Err(CertError::RouteMismatch);
+    };
+    if !matches!(
+        claim.base_set,
+        BaseSet::Rationals | BaseSet::Reals | BaseSet::Complex
+    ) {
+        return Err(CertError::UnsupportedBaseSet);
+    }
+    if !claim.assumptions.is_empty() || !claim.domain_restrictions.is_empty() {
+        return Err(CertError::UnexpectedSideConditions);
+    }
+    if !claim.targets.is_empty() {
+        return Err(CertError::InvalidTargetArity);
+    }
+    let CertExpr::Matrix { rows } = &claim.problem else {
+        return Err(CertError::ProblemConclusionMismatch);
+    };
+    if rows != matrix {
+        return Err(CertError::ProblemConclusionMismatch);
+    }
+    check_matrix_eigen_q(matrix, eigenvalue, eigenvector, budget)?;
     Ok(Verdict::Accepted)
 }
 

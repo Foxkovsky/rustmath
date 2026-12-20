@@ -11,6 +11,7 @@ import ParametricLinearCert
 import PolyDivCert
 import PolyDerivCert
 import PolyIntegralCert
+import MatrixEigenCert
 
 open RustMath.Cert
 
@@ -293,3 +294,19 @@ theorem accept_poly_antideriv_and_definite_ftc :
 theorem reject_poly_definite_forged_value_or_wrong_antideriv :
     checkPolyDefinite intIntegrand (i 0) (i 2) (i 7) [i 1, i (-2), i 3] [i 0, i 1, i (-1), i 1] = false ∧
     checkPolyAntideriv intIntegrand (.add (.pow .var 3) .var) [i 1, i (-2), i 3] [i 0, i 1, i 0, i 1] = false := by decide
+
+-- v4.5 Route #10: Rational matrix eigenpair (`MatrixEigenQ`)
+-- 3x3 matrix [[2,-1,2],[5,-3,3],[-1,0,-2]] with eigenvalue -1 and eigenvector [1,1,-1]
+private def eig3A : MatQ := [[i 2, i (-1), i 2], [i 5, i (-3), i 3], [i (-1), i 0, i (-2)]]
+private def eig2A : MatQ := [[i 4, i 1], [i 2, i 3]]
+
+theorem accept_matrix_eigenpairs_2x2_and_3x3 :
+    checkMatrixEigen eig3A (i (-1)) [i 1, i 1, i (-1)] = true ∧
+    checkMatrixEigen eig2A (i 5) [i 1, i 1] = true ∧
+    checkMatrixEigen eig2A (i 2) [i 1, i (-2)] = true := by decide
+
+theorem reject_matrix_eigen_zero_vec_and_forged_values :
+    checkMatrixEigen eig3A (i (-1)) [i 0, i 0, i 0] = false ∧
+    checkMatrixEigen eig3A (i 1) [i 1, i 1, i (-1)] = false ∧
+    checkMatrixEigen eig3A (i (-1)) [i 1, i 2, i (-1)] = false ∧
+    checkMatrixEigen eig2A (r 10 2) [i 1, i 1] = false := by decide
