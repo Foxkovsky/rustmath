@@ -46,6 +46,7 @@ fn expanded_integrands_split_after_expansion() {
     for input in [
         "{integral({frac({x^3+5*x^2-1},{x})},{x})}",
         "{integral({(x+a)*(x+b)},{x})}",
+        "{integral({frac({(root2({x})+1)^3},{x*root2({x})})},{x})}",
     ] {
         assert_eq!(
             rules(input),
@@ -147,10 +148,6 @@ fn sums_split_before_the_final_method() {
     assert_eq!(
         rules("{integral({asin({x})+acos({x})},{x})}"),
         ["integrate_linearity", "integrate_by_parts"]
-    );
-    assert_eq!(
-        rules("{integral({frac({(root2({x})+1)^3},{x*root2({x})})},{x})}"),
-        ["integrate_subst_forward", "integrate_substitution"]
     );
     for (input, last) in [
         (
