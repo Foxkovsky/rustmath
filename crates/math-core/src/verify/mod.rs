@@ -157,6 +157,8 @@ mod sum_step;
 mod sym_surd;
 mod sym_surd_check;
 mod sym_surd_higher;
+mod sym_surd_interval;
+mod sym_surd_poly;
 mod system_verify;
 mod system_verify_complex;
 mod system_verify_trig;

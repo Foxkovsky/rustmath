@@ -446,6 +446,7 @@ pub(crate) fn check_symbolic_no_solution(
                 .is_ok_and(|d| sym_surd::sign_of(domain, &d) == Some(Sign::Negative));
             (!empty).then_some(VerifyFailure::NoSolutionUnproved)
         }
+        4 if super::sym_surd_poly::higher_no_solution(domain, &coeffs, &zeros) => None,
         _ => Some(VerifyFailure::NoSolutionUnproved),
     }
 }

@@ -45,6 +45,9 @@ impl SymQuadSurd {
     pub(crate) fn den(&self) -> &MultiPoly {
         &self.den
     }
+    pub(crate) fn radicand(&self) -> Option<&MultiPoly> {
+        self.active_d()
+    }
     pub(crate) fn from_expr(expr: &Expr) -> Result<Option<Self>, Unsupported> {
         parse(expr, 0)
     }
@@ -116,7 +119,8 @@ impl SymQuadSurd {
                 return Ok(true);
             }
         }
-        Ok(false)
+        Ok(super::zero_simplify::poly_zero_mod(&self.a, zeros)
+            && super::zero_simplify::poly_zero_mod(&self.b, zeros))
     }
     fn checked_recip(&self) -> Result<Self, Unsupported> {
         if self.b.is_zero() {

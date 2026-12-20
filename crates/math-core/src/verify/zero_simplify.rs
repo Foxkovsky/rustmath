@@ -310,44 +310,129 @@ pub(super) fn sign_under_linear_zeros(
     })
 }
 
-/// True when `poly` divides a known nonzero domain guard after substituting linear `Zero` guards.
+/// True when `poly` vanishes under `zeros` (exact divisibility or multivariate linear elimination).
+pub(super) fn poly_zero_mod(
+    poly: &crate::poly::multivar::MultiPoly,
+    zeros: &[crate::poly::multivar::MultiPoly],
+) -> bool {
+    if poly.is_zero() || zeros.iter().any(|z| sym_surd::divisible(poly, z)) {
+        return true;
+    }
+    reduce_by_linear_zeros(poly, zeros).is_zero()
+}
+
+/// Iteratively eliminates variables appearing linearly with constant coefficient in `zeros`.
+pub(super) fn reduce_by_linear_zeros(
+    poly: &crate::poly::multivar::MultiPoly,
+    zeros: &[crate::poly::multivar::MultiPoly],
+) -> crate::poly::multivar::MultiPoly {
+    let mut active: Vec<crate::poly::multivar::MultiPoly> = zeros.to_vec();
+    let mut reduced = poly.clone();
+    for _ in 0..8 {
+        let Some((sym, rhs)) = active.iter().find_map(extract_linear_elim) else {
+            break;
+        };
+        let Ok(next_red) = reduced.substitute_var(&sym, &rhs) else {
+            break;
+        };
+        let mut next_active = Vec::with_capacity(active.len());
+        let mut any_changed = next_red != reduced;
+        for z in &active {
+            if let Ok(nz) = z.substitute_var(&sym, &rhs) {
+                if nz != *z {
+                    any_changed = true;
+                }
+                if !nz.is_zero() {
+                    next_active.push(nz);
+                }
+            }
+        }
+        reduced = next_red;
+        active = next_active;
+        if !any_changed {
+            break;
+        }
+    }
+    reduced
+}
+
+fn extract_linear_elim(
+    poly: &crate::poly::multivar::MultiPoly,
+) -> Option<(SymbolId, crate::poly::multivar::MultiPoly)> {
+    let syms: Vec<SymbolId> = poly.to_expr().free_symbols().into_iter().collect();
+    // Pick the lexicographically largest variable that appears linearly with a nonzero constant
+    // coefficient (and does not appear in any other term), guaranteeing well-founded termination.
+    for sym in syms.into_iter().rev() {
+        let coeffs = poly.coeffs_in(&sym);
+        if coeffs.keys().next_back().copied() != Some(1) {
+            continue;
+        }
+        let Some(lead) = coeffs.get(&1).and_then(|p| p.as_constant()) else {
+            continue;
+        };
+        if lead.is_zero() {
+            continue;
+        }
+        let rest = coeffs
+            .get(&0)
+            .cloned()
+            .unwrap_or_else(crate::poly::multivar::MultiPoly::zero);
+        let Ok(inv) = crate::num::Rat::one().checked_div(&lead.neg_val()) else {
+            continue;
+        };
+        if let Ok(rhs) = rest.checked_scale(&inv) {
+            return Some((sym, rhs));
+        }
+    }
+    None
+}
+
+/// True when `poly` divides a known nonzero domain guard after substituting linear `Zero` guards,
+/// or when a univariate linear `poly` has a root where some `Zero` guard is a nonzero constant.
 pub(super) fn nonzero_under_linear_zeros(
     domain: &Domain,
     poly: &crate::poly::multivar::MultiPoly,
 ) -> bool {
-    use crate::poly::multivar::MultiPoly;
-    let subs: Vec<_> = domain
-        .constraints
-        .iter()
-        .filter_map(|c| match c {
-            Constraint::Zero(e) => linear_zero_root(&super::sym_surd::poly_of(e)?),
-            _ => None,
-        })
-        .collect();
-    if subs.is_empty() {
+    let zeros = sym_surd::zero_constraints(domain);
+    if zeros.is_empty() {
         return false;
     }
-    let apply = |mut p: MultiPoly| -> Option<MultiPoly> {
-        for (sym, val) in &subs {
-            p = p
-                .substitute_var(sym, &MultiPoly::constant(val.clone()))
-                .ok()?;
-        }
-        Some(p)
-    };
-    let Some(p_red) = apply(poly.clone()).filter(|p| !p.is_zero()) else {
+    let p_red = reduce_by_linear_zeros(poly, &zeros);
+    if p_red.is_zero() {
         return false;
-    };
+    }
     if p_red.as_constant().is_some() {
+        return true;
+    }
+    if linear_root_contradicts_zero(&p_red, &zeros) {
         return true;
     }
     domain.constraints.iter().any(|c| match c {
         Constraint::NonZero(e) | Constraint::Positive(e) | Constraint::Negative(e) => {
-            super::sym_surd::poly_of(e)
-                .and_then(&apply)
-                .is_some_and(|g| !g.is_zero() && g.exact_div_by(&p_red).ok().flatten().is_some())
+            sym_surd::poly_of(e).is_some_and(|raw| {
+                let g = reduce_by_linear_zeros(&raw, &zeros);
+                !g.is_zero() && g.exact_div_by(&p_red).ok().flatten().is_some()
+            })
         }
         _ => false,
+    })
+}
+
+/// If `poly = a*v + b` (1-var linear, root `r = -b/a`) and some `z in zeros` satisfies `z(r) != 0`
+/// (constant), then `z = 0` implies `poly != 0`.
+fn linear_root_contradicts_zero(
+    poly: &crate::poly::multivar::MultiPoly,
+    zeros: &[crate::poly::multivar::MultiPoly],
+) -> bool {
+    let Some((sym, root)) = linear_zero_root(poly) else {
+        return false;
+    };
+    let val = crate::poly::multivar::MultiPoly::constant(root);
+    zeros.iter().any(|z| {
+        z.substitute_var(&sym, &val)
+            .ok()
+            .and_then(|ev| ev.as_constant().cloned())
+            .is_some_and(|c| !c.is_zero())
     })
 }
 

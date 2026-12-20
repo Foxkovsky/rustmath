@@ -193,6 +193,7 @@ pub(super) fn check_root_isolation(
     match degree {
         1 => check_linear_isolation(step, &coefficients, &var, roots),
         2 => check_quadratic_vieta(&coefficients, roots),
+        3..=6 => symbolic_root_isolation(ctx, step, &var, roots, degree),
         _ => Some(VerifyFailure::VietaMismatch),
     }
 }

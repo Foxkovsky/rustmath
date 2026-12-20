@@ -367,7 +367,9 @@ pub(crate) fn classify_parametric_equation(
         Some(poly) => poly.degree_in(target),
         None => 0,
     };
-    let supported = (1..=2).contains(&degree) || super::m2_literal::supported(input, target)?;
+    let supported = (1..=2).contains(&degree)
+        || super::parametric_higher::supported(input, target)?
+        || super::m2_literal::supported(input, target)?;
     if !supported {
         if contains_any_radical(input) {
             return Err(Unsupported::NeedsAssumption {

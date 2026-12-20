@@ -23,6 +23,9 @@ pub(crate) fn solve(
         return Ok(None);
     };
     let Some((coefficients, degree)) = coefficients(problem, var)? else {
+        if let Some(outcome) = super::parametric_higher::solve(problem, var)? {
+            return Ok(Some(outcome));
+        }
         return super::m2_literal::solve(current, problem, target);
     };
     let branches = match degree {

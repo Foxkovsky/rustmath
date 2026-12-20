@@ -275,7 +275,7 @@ fn roots_inner(
 ) -> Result<(), VerifyFailure> {
     let coeffs = equation_coeffs(problem, var).ok_or(VerifyFailure::NonZeroResidual)?;
     let degree = *coeffs.keys().next_back().unwrap_or(&0);
-    if degree > 2 {
+    if degree > 6 {
         return Err(VerifyFailure::NonZeroResidual);
     }
     let zeros = zero_constraints(domain);
@@ -305,6 +305,7 @@ fn roots_inner(
             }
         }
         2 => quadratic_certificate(problem, domain, var, &coeffs, roots, &values, &zeros),
+        3..=6 => super::sym_surd_poly::check_higher_roots(domain, &coeffs, roots, &values, &zeros),
         _ => Err(VerifyFailure::VietaMismatch),
     }
 }
@@ -339,10 +340,10 @@ fn quadratic_certificate(
         match sign_of(domain, &b) {
             Some(Sign::Zero) => Some(Sign::Zero),
             Some(Sign::NonZero | Sign::Positive | Sign::Negative) => Some(Sign::Positive),
-            _ => sign_of(domain, &disc),
+            _ => param_sign(domain, &disc),
         }
     } else {
-        sign_of(domain, &disc)
+        param_sign(domain, &disc)
     };
     match sign {
         Some(Sign::Positive) => {
@@ -389,6 +390,11 @@ fn vieta(a: &MultiPoly, b: &MultiPoly, c: &MultiPoly, values: &[SymQuadSurd]) ->
         return false;
     };
     matches!((sum.checked_sub(&s), product.checked_sub(&p)), (Ok(ds), Ok(dp)) if ds.is_zero() && dp.is_zero())
+}
+
+fn param_sign(domain: &Domain, poly: &MultiPoly) -> Option<Sign> {
+    sign_of(domain, poly)
+        .or_else(|| super::sym_surd_interval::sign_under_domain_ineqs(domain, poly))
 }
 
 fn difference(left: &Expr, right: &Expr) -> Expr {
