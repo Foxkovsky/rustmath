@@ -192,31 +192,43 @@ impl QuadFrac {
     }
 }
 
+fn half_int_exp(expr: &Expr) -> Option<i32> {
+    let r = as_rat(expr)?;
+    let k2 = r.checked_mul(&Rat::from_i64(2)).ok()?;
+    let v = k2.is_integer().then(|| k2.numer().to_i64()).flatten()?;
+    (v % 2 != 0 && (-7..=7).contains(&v))
+        .then(|| i32::try_from(v).ok())
+        .flatten()
+}
+
+fn record_rad(inner: &Expr, var: &SymbolId, found: &mut Option<Expr>) -> bool {
+    if !inner.free_symbols().contains(var) || contains_func(inner) {
+        return false;
+    }
+    let Ok(norm) = canon(inner) else {
+        return false;
+    };
+    match found {
+        None => {
+            *found = Some(norm);
+            true
+        }
+        Some(prev) => *prev == norm,
+    }
+}
+
 fn find_unique_sqrt(expr: &Expr, var: &SymbolId, found: &mut Option<Expr>) -> bool {
     match expr {
         Expr::Int(_) | Expr::Rat(_) | Expr::Symbol(_) => true,
         Expr::Add(xs) | Expr::Mul(xs) => xs.iter().all(|x| find_unique_sqrt(x, var, found)),
         Expr::Pow(b, e) => {
-            as_rat(e).is_some_and(|r| r.is_integer()) && find_unique_sqrt(b, var, found)
-        }
-        Expr::Func(FuncKind::Sqrt, args) if args.len() == 1 => {
-            if !args[0].free_symbols().contains(var) {
-                return false;
-            }
-            if contains_func(&args[0]) {
-                return false;
-            }
-            let Ok(norm) = canon(&args[0]) else {
-                return false;
-            };
-            match found {
-                None => {
-                    *found = Some(norm);
-                    true
-                }
-                Some(prev) => *prev == norm,
+            if as_rat(e).is_some_and(|r| r.is_integer()) {
+                find_unique_sqrt(b, var, found)
+            } else {
+                half_int_exp(e).is_some() && record_rad(b, var, found)
             }
         }
+        Expr::Func(FuncKind::Sqrt, args) if args.len() == 1 => record_rad(&args[0], var, found),
         _ => false,
     }
 }
@@ -258,10 +270,23 @@ fn eval_quad(expr: &Expr, ctx: &RadCtx<'_>) -> Option<QuadFrac> {
             Some(acc)
         }
         Expr::Pow(b, e) => {
-            let exp = as_rat(e)
+            if let Some(exp) = as_rat(e)
                 .and_then(|r| r.is_integer().then(|| r.numer().to_i64()).flatten())
-                .and_then(|v| i32::try_from(v).ok())?;
-            eval_quad(b, ctx)?.pow_int(exp, ctx)
+                .and_then(|v| i32::try_from(v).ok())
+            {
+                return eval_quad(b, ctx)?.pow_int(exp, ctx);
+            }
+            let k2 = half_int_exp(e)?;
+            let norm = canon(b).ok()?;
+            if norm != *ctx.rad_expr {
+                return None;
+            }
+            let u = QuadFrac {
+                a: poly_zero()?,
+                b: poly_one()?,
+                d: poly_one()?,
+            };
+            u.pow_int(k2, ctx)
         }
         _ => None,
     }

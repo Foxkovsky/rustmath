@@ -232,12 +232,21 @@ fn bound_ok(bound: &Bound, point: &QuadSurd, inclusive: bool, lower: bool) -> bo
 /// True when `point` violates one of the chart's domain guards.
 pub(super) fn guard_violated(guards: &[Constraint], var: &SymbolId, point: &QuadSurd) -> bool {
     guards.iter().any(|constraint| {
-        let expr = match constraint {
-            Constraint::NonZero(expr)
-            | Constraint::NonNegative(expr)
-            | Constraint::Positive(expr)
-            | Constraint::Negative(expr)
-            | Constraint::Zero(expr) => expr,
+        let (expr, check) = match constraint {
+            Constraint::NonZero(Expr::Func(FuncKind::Sqrt, args))
+            | Constraint::Positive(Expr::Func(FuncKind::Sqrt, args))
+                if args.len() == 1 =>
+            {
+                (&args[0], 2u8)
+            }
+            Constraint::NonNegative(Expr::Func(FuncKind::Sqrt, args)) if args.len() == 1 => {
+                (&args[0], 1u8)
+            }
+            Constraint::NonZero(expr) => (expr, 0u8),
+            Constraint::NonNegative(expr) => (expr, 1u8),
+            Constraint::Positive(expr) => (expr, 2u8),
+            Constraint::Negative(expr) => (expr, 3u8),
+            Constraint::Zero(expr) => (expr, 4u8),
         };
         let substituted = crate::verify::domain_check_substitute(expr, var, &point.to_expr());
         let Some(sign) = exact_value(&substituted)
@@ -246,12 +255,12 @@ pub(super) fn guard_violated(guards: &[Constraint], var: &SymbolId, point: &Quad
         else {
             return true;
         };
-        match constraint {
-            Constraint::NonZero(_) => sign == Ordering::Equal,
-            Constraint::NonNegative(_) => sign == Ordering::Less,
-            Constraint::Positive(_) => sign != Ordering::Greater,
-            Constraint::Negative(_) => sign != Ordering::Less,
-            Constraint::Zero(_) => sign != Ordering::Equal,
+        match check {
+            0 => sign == Ordering::Equal,
+            1 => sign == Ordering::Less,
+            2 => sign != Ordering::Greater,
+            3 => sign != Ordering::Less,
+            _ => sign != Ordering::Equal,
         }
     })
 }

@@ -19,6 +19,24 @@ pub(crate) fn proves_ineq_empty(problem: &Expr, var: &SymbolId) -> bool {
         || super::ineq_factored_verify::check_factored_no_solution(problem, var) == Some(true)
         || super::ineq_log_sum_verify::check_log_sum_no_solution(problem, var)
         || super::ineq_exp_subst_verify::check_exp_subst_no_solution(problem, var)
+        || super::ineq_rad_ext_verify::check_rad_ext_no_solution(problem, var)
+        || super::ineq_exp_log_ext_verify::check_exp_log_ext_no_solution(problem, var)
+}
+
+fn check_trans_sub_verifiers(
+    ctx: &VerificationContext<'_>,
+    var: &SymbolId,
+    claimed: &[Interval],
+) -> Option<Option<VerifyFailure>> {
+    super::ineq_quad_exp_verify::check_quad_exp(ctx, var, claimed)
+        .or_else(|| super::ineq_power_verify::check_power_poly(ctx, var, claimed))
+        .or_else(|| super::ineq_factored_verify::check_factored_ineq(ctx, var, claimed))
+        .or_else(|| super::ineq_varbase_verify::check_varbase(ctx, var, claimed))
+        .or_else(|| super::ineq_log_sum_verify::check_log_sum_ineq(ctx, var, claimed))
+        .or_else(|| super::ineq_exp_subst_verify::check_exp_subst_ineq(ctx, var, claimed))
+        .or_else(|| super::ineq_surd_verify::check_surd_linear(ctx, var, claimed))
+        .or_else(|| super::ineq_rad_ext_verify::check_rad_ext_ineq(ctx, var, claimed))
+        .or_else(|| super::ineq_exp_log_ext_verify::check_exp_log_ext_ineq(ctx, var, claimed))
 }
 
 /// Independently verifies `log_b(a*x + c) op k` when `b^k` is a positive non-surd
@@ -28,25 +46,7 @@ pub(super) fn check_linear_log(
     var: &SymbolId,
     claimed: &[Interval],
 ) -> Option<Option<VerifyFailure>> {
-    if let Some(verdict) = super::ineq_quad_exp_verify::check_quad_exp(ctx, var, claimed) {
-        return Some(verdict);
-    }
-    if let Some(verdict) = super::ineq_power_verify::check_power_poly(ctx, var, claimed) {
-        return Some(verdict);
-    }
-    if let Some(verdict) = super::ineq_factored_verify::check_factored_ineq(ctx, var, claimed) {
-        return Some(verdict);
-    }
-    if let Some(verdict) = super::ineq_varbase_verify::check_varbase(ctx, var, claimed) {
-        return Some(verdict);
-    }
-    if let Some(verdict) = super::ineq_log_sum_verify::check_log_sum_ineq(ctx, var, claimed) {
-        return Some(verdict);
-    }
-    if let Some(verdict) = super::ineq_exp_subst_verify::check_exp_subst_ineq(ctx, var, claimed) {
-        return Some(verdict);
-    }
-    if let Some(verdict) = super::ineq_surd_verify::check_surd_linear(ctx, var, claimed) {
+    if let Some(verdict) = check_trans_sub_verifiers(ctx, var, claimed) {
         return Some(verdict);
     }
     let (op, argument, base, constant) = parse_linear_log(ctx.original_problem)?;

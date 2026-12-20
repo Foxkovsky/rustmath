@@ -133,3 +133,67 @@ fn sk_8_210_system_verified() {
     )];
     check_batch(&cases);
 }
+
+#[test]
+fn exp_log_radical_inequalities_coverage() {
+    let cases = [
+        // sk_8_064, 079, 080, 083, 088
+        (
+            "{log({1 + log({x},{frac({1},{9})}) - log({x},{9})},{2}) < 1}",
+            "x",
+        ),
+        (
+            "{frac({log({x+1},{frac({3},{10})})},{log({100},{frac({3},{10})}) - log({9},{frac({3},{10})})}) < 1}",
+            "x",
+        ),
+        (
+            "{(frac({3},{10}))^(log({log({frac({3*x+6},{x^2+2})},{2})},{frac({1},{3})})) > 1}",
+            "x",
+        ),
+        (
+            "{5*(frac({1},{5}))^(log10({x})) > (frac({1},{25}))^(log10({x})^2)}",
+            "x",
+        ),
+        ("{root2({x^(log({root2({x})},{2}))}) > 2}", "x"),
+        // sk_8_135, 136, 138, 139, 154, 158, 159
+        ("{frac({4},{root2({2-x})}) - root2({2-x}) < 2}", "x"),
+        ("{root2({x+3}) < root2({x-1}) + root2({x-2})}", "x"),
+        (
+            "{root2({frac({1},{x^2}) - frac({3},{4}) - frac({1},{x})}) < frac({1},{2})}",
+            "x",
+        ),
+        ("{(x-3)*root2({x^2+4}) <= x^2 - 9}", "x"),
+        ("{log({root2({x+3}) - x},{frac({4},{3})}) > 0}", "x"),
+        (
+            "{frac({log({root2({4*x+5})-1},{2})},{log({root2({4*x+5})+11},{2})}) > frac({1},{2})}",
+            "x",
+        ),
+        (
+            "{frac({log({root2({x+3})-1},{frac({1},{2})})},{log({root2({x+3})+5},{frac({1},{2})})}) < frac({1},{2})}",
+            "x",
+        ),
+    ];
+    check_batch(&cases);
+}
+
+#[test]
+fn exp_log_ineq_negative_tamper_rejected() {
+    use math_core::ast::{Answer, Bound, Interval};
+    for proto in [
+        "{frac({4},{root2({2-x})}) - root2({2-x}) < 2}",
+        "{root2({x+3}) < root2({x-1}) + root2({x-2})}",
+        "{root2({x^(log({root2({x})},{2}))}) > 2}",
+    ] {
+        let expr = parse_p(proto);
+        let mut sol = solve(&expr, &Opts::new().with_target_var(SymbolId::new("x"))).unwrap();
+        assert!(verify(&sol).passed());
+        sol.answer = Answer::IntervalSet {
+            var: SymbolId::new("x"),
+            intervals: vec![Interval::new(Bound::open(Expr::int(0)), Bound::pos_inf()).unwrap()],
+        };
+        assert!(
+            !verify(&sol).passed(),
+            "tampered interval for {proto} must fail verify"
+        );
+    }
+}

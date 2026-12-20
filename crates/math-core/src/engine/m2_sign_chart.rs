@@ -19,8 +19,8 @@ use super::parametric_helpers::substitute_into;
 
 #[derive(Clone)]
 pub(super) struct ChartPoint {
-    value: QuadSurd,
-    pole: bool,
+    pub(super) value: QuadSurd,
+    pub(super) pole: bool,
     multiplicity: u8,
 }
 

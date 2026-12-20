@@ -419,6 +419,12 @@ pub(crate) fn transcendental_solve(
     if let Some(out) = super::ineq_surd_linear::solve_surd_ineq(current, problem, var)? {
         return Ok(Some(out));
     }
+    if let Some(out) = super::ineq_rad_ext::solve_rad_ext(current, problem, var)? {
+        return Ok(Some(out));
+    }
+    if let Some(out) = super::ineq_exp_log_ext::solve_exp_log_ext(current, problem, var)? {
+        return Ok(Some(out));
+    }
     super::ineq_trans_quad::quad_exp_ineq(current, problem, var)
 }
 
