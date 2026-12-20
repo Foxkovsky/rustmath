@@ -100,3 +100,46 @@ forbidding dependencies on `math-core`, `math-steps`, `math-ffi`, or `math-oracl
 1. The Lean 4 model uses unbounded `Int`/`Nat` arithmetic without resource caps, while `crates/math-cert` enforces explicit `Budget` limits (`max_depth`, `max_nodes`, `max_degree`, `max_exponent`, `max_int_bits`) and fails closed on exhaustion.
 2. The Rust checker additionally enforces JSON wire parsing, duplicate-key rejection (`reject_duplicate_json_keys`), envelope version (`1`), structural claim equality, variable binding, and domain/partition conformance guards before dispatching to `poly_q`.
 3. `crates/math-cert/src/rat.rs` relies on `malachite::Integer`/`Natural` for arbitrary-precision reduction and multiplication, whereas `PolyIdentity.lean` proves reduction directly on Lean's `Int`/`Nat`.
+
+## Per-route verification ledger (46 / 46 obligations)
+
+Every `Obligation` variant in `crates/math-core/src/ast/obligation.rs` maps to a
+standalone Micro-TCB v1 route over its exact polynomial/rational/integer subclass,
+an independent Lean 4 model soundness theorem in `formal/lean/` (`49` files, zero
+`sorry`, standard axioms `[propext, Classical.choice, Quot.sound]`), and bounded
+conformance/mutation tests. Direct Rust-to-theorem implementation proofs remain
+`0 / 46` (scheduled for the `v5.4.0` pilot).
+
+| Obligation family | `Obligation` variants | Rust Micro-TCB route (`crates/math-cert`) | Lean 4 model (`formal/lean/`) | Completeness boundary | Lean exporter |
+|---|---|---|---|---|---|
+| Identities & equations | `ExprIdentity` | `PolyIdentityQ`, `RationalCancelQ`, `PolyDivQ` | `PolyIdentity`, `RationalCancelCert`, `PolyDivCert` | `Complete` over `Q[x]`/`Q(x)` | Yes |
+| Identities & equations | `EqAddSub`, `EqScale` | `EqStepQ` (`step_alg_q`) | `EqEquivCert` (`checkEqStep_equiv`) | `Complete` bidirectional step | Yes |
+| Identities & equations | `RootIsolation` | `PolyRootSetQ`, `ClosedRatInterval::check_root_isolation_list` | `PolyRootCert`, `SturmRootCert` | `Complete` (split `Q`) / monotone boxes | Yes |
+| Identities & equations | `NoSolutionProof`, `IdentityProof` | `PolyOutcomeQ` (`step_alg_q`) | `PolyOutcomeCert` | `Complete` over `Q[x]` | Yes |
+| Identities & equations | `Substitution` | `SubstCheckQ` (`step_ext_q`) | `SubstCert` | **`SoundOnly` strictly enforced** | Yes |
+| Domains & order | `InequalityPreserved` | `IneqStepQ` (`step_alg_q`) | `IneqStepCert` (`checkIneqStep_equiv`) | `Complete` bidirectional step | Yes |
+| Domains & order | `ImplicationStep` | `ImplicationStepQ` (`step_ext_q`) | `ImplicationCert` (`squaring_not_reversible`) | **`SoundOnly` strictly enforced** | Yes |
+| Domains & order | `ApplyInjective` | `InjectiveStepQ` (`step_alg_q`) | `InjectiveCert` (`rat_cube_injective`) | `Complete` over `Q` | Yes |
+| Domains & order | `DomainFilter` | `DomainFilterQ` (`step_alg_q`) | `DomainFilterCert`, `DomainLatticeCert` | `Complete` partition | Yes |
+| Domains & order | `IntervalSignProof` | `PolySignIntervalQ` (`ineq_q`) | `PolyIneqCert`, `RatIntervalCert` | `Complete` split `Q[x]` | Model |
+| Domains & order | `ParametricCaseSplit` | `ParametricLinearQ` (`param_q`) | `ParametricLinearCert` | `Complete` covering partition | Model |
+| Systems | `SystemEquivStep` | `LinearSysStepQ` (`step_alg_q`) | `SystemEquivCert` | `Complete` invertible row ops | Yes |
+| Systems | `SystemSubstitution` | `LinearSystemQ` (`linear_q`) | `LinearSystemCert` | `Complete` via `B * A = I` | Model |
+| Systems | `NonlinearSystemProof` | `NonlinearSystemQ` (`analysis_q`) | `NonlinearSystemCert` | `SoundOnly` tuple verification | Model |
+| Trigonometry | `TrigIdentity` | `TrigCircleQ` (`multivar_q`) | `TrigCircleCert` | `Complete` on rational unit circle | Yes |
+| Trigonometry | `TrigEquationProof`, `TrigInequalityProof` | `TrigCosEqQ`, `TrigCosGeQ` (`step_ext_q`) | `TrigEqBoundCert` | `Complete` (empty/all) or witness | Yes |
+| Calculus | `DerivativeCheck`, `DerivStep` | `PolyDerivQ`, `DerivStepQ` | `PolyDerivCert`, `DerivStepCert` | `Complete` over `Q[x]` | Yes |
+| Calculus | `ImplicitDerivCheck`, `GradientCheck` | `ImplicitDerivQ`, `GradPartialQ` | `ImplicitDerivCert`, `MultivarDerivCert` | `Complete` over `Q[x_1..x_m]` | Model |
+| Calculus | `TaylorCheck` | `TaylorPolyQ` (`calc_ext_q`) | `TaylorExpandCert` | `Complete` over `Q[x]` | Yes |
+| Calculus | `LimitCheck`, `LimitStep` | `RatLimitQ`, `LimitStepQ` | `RatLimitCert`, `LimitStepCert` | `Complete` over `Q(x)` | Yes |
+| Calculus | `AntiderivativeCheck`, `DefiniteIntegralCheck` | `PolyIntegralQ` (`calc_q`) | `PolyIntegralCert` | `Complete` over `Q[x]` | Yes |
+| Calculus | `IntegralStep`, `AntiderivativeBackSubst` | `IntegralIbpQ`, `IntegralUSubstQ` | `IntegralStepCert` | `Complete` over `Q[x]` | Yes |
+| Calculus | `FtcEvalBar`, `AreaCheck` | `FtcBarQ`, `PolyAreaSplitQ` | `FtcBarCert`, `AreaSplitCert` | `Complete` over `Q[x]` | Yes |
+| Differential equations | `OdeCheck`, `OdeStep`, `OdeSystemCheck` | `OdePolyQ`, `OdeStepQ`, `OdeSystemQ` | `OdePolyCert`, `OdeStepCert`, `OdeSystemCert` | `Complete` over `Q[t]` | Yes |
+| Differential equations | `LaplaceCheck` | `LaplacePolyQ` (`calc_ext_q`) | `LaplaceCert` (`laplacePolyAux_injective`) | `Complete` over `Q[t]` | Yes |
+| Linear algebra | `MatrixCheck`, `MatrixStep`, `MatrixDecompCheck` | `MatrixEigenQ`, `VectorAlgebraQ`, `MatrixRowStepQ`, `MatrixDecompQ` | `MatrixEigenCert`, `VectorAlgebraCert`, `MatrixRowStepCert`, `MatrixDecompCert` | `Complete` over `Q` | Yes |
+| Other exact & analytic | `ComplexIdentity` | `ComplexArithQ` (`complex_q`) | `ComplexArithCert` | `Complete` over `Q(i)` | Model |
+| Other exact & analytic | `CombinatoricsCheck`, `NumberTheoryCheck` | `CombinatoricsQ`, `NumberTheoryQ` (`discrete_q`) | `CombinatoricsCert`, `ModularArithCert` | `Complete` over `N`/`Z` | Yes |
+| Other exact & analytic | `SumStep`, `SeriesCheck` | `FiniteSumQ`, `GeoSeriesQ` | `FiniteSumCert` (`discrete_ftc`), `GeoSeriesCert` | `Complete` over `Q` | Yes |
+| Other exact & analytic | `ConicCheck`, `FunctionAnalysisCheck` | `ConicCheckQ`, `FuncExtremaQ` | `ConicSectionCert`, `FuncAnalysisCert` | `Complete` over `Q` | Yes |
+| Cross-cutting laws | Radical/log & interval TCB laws | `ClosedRatInterval` (`rat_interval.rs`), `#[cfg(kani)] kani_proofs.rs` | `DomainLatticeCert`, `RatIntervalCert`, `AlgRadLogCert`, `SturmRootCert` | Sound enclosure & domain laws | Lean model |
