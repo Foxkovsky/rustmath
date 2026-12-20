@@ -8,14 +8,23 @@ use crate::num::{Int, Rat};
 use super::m3_trig_eq_forms::linear_argument;
 use super::m3_trig_eq_values::principal_angle;
 
-/// One normalized `f(u) op value` (or `|f(u)| op value`) inequality.
+/// Special reduced shape for trigonometric inequalities beyond bare `f(u) op c`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum TrigIneqMode {
+    Plain,
+    AbsWrapped,
+    /// `sin(u) * (cos(u) - value) op 0` with `value in (-1, 1)`.
+    SinTimesCosShift,
+}
+
+/// One normalized `f(u) op value` (or extended mode) inequality.
 pub(crate) struct TrigIneq {
     pub(crate) func: FuncKind,
     pub(crate) k: Rat,
     pub(crate) b: Expr,
     pub(crate) op: RelOp,
     pub(crate) value: QuadSurd,
-    pub(crate) abs_wrapped: bool,
+    pub(crate) mode: TrigIneqMode,
 }
 
 /// One interval family in the raw argument `u`.
@@ -40,8 +49,9 @@ fn is_trig(kind: FuncKind) -> bool {
     )
 }
 
-/// Recognizes `a * f(k*x + b) + c op d`, `a * |f(k*x + b)| + c op d`,
-/// `a * sin(u) * cos(u) + c op d`, and `a * (cos^2(u) - sin^2(u)) + c op d`.
+/// Recognizes affine trig, `|sin|`/`|cos|`, double-angle `sin*cos`, general
+/// `a*cos^2 + b*sin^2`, half-angle `sin/(1 +- cos)`, special auxiliary-angle
+/// `a*sin + b*cos`, and factored `a*sin(u) + b*sin(2u) op 0` inequalities.
 pub(crate) fn classify(problem: &Expr, var: &SymbolId) -> Option<TrigIneq> {
     let Expr::Rel(op, left, right) = problem else {
         return None;
@@ -49,8 +59,11 @@ pub(crate) fn classify(problem: &Expr, var: &SymbolId) -> Option<TrigIneq> {
     if *op == RelOp::Eq {
         return None;
     }
-    let (func, argument, value, eff_op, abs_wrapped) = extract_affine_trig(*op, left, right)
-        .or_else(|| super::m3_trig_ineq_ext::extract_cos_double(*op, left, right))?;
+    let (func, argument, value, eff_op, mode) = extract_affine_trig(*op, left, right)
+        .or_else(|| super::m3_trig_ineq_ext::extract_trig_sq_ineq(*op, left, right))
+        .or_else(|| super::m3_trig_ineq_ext::extract_half_angle_trig(*op, left, right))
+        .or_else(|| super::m3_trig_ineq_ext::extract_auxiliary_trig(*op, left, right))
+        .or_else(|| super::m3_trig_ineq_ext::extract_sin_double_sin(*op, left, right))?;
     let (k, b) = linear_argument(&argument, var)?;
     Some(TrigIneq {
         func,
@@ -58,7 +71,7 @@ pub(crate) fn classify(problem: &Expr, var: &SymbolId) -> Option<TrigIneq> {
         b,
         op: eff_op,
         value,
-        abs_wrapped,
+        mode,
     })
 }
 
@@ -66,7 +79,7 @@ fn extract_affine_trig(
     op: RelOp,
     left: &Expr,
     right: &Expr,
-) -> Option<(FuncKind, Expr, QuadSurd, RelOp, bool)> {
+) -> Option<(FuncKind, Expr, QuadSurd, RelOp, TrigIneqMode)> {
     let mut terms = Vec::new();
     flatten_add_signed(left, 1, &mut terms);
     flatten_add_signed(right, -1, &mut terms);
@@ -112,10 +125,15 @@ fn extract_affine_trig(
     } else {
         op
     };
-    Some((func, arg, rhs, eff_op, abs_wrapped))
+    let mode = if abs_wrapped {
+        TrigIneqMode::AbsWrapped
+    } else {
+        TrigIneqMode::Plain
+    };
+    Some((func, arg, rhs, eff_op, mode))
 }
 
-fn scaled_trig(expr: &Expr) -> Option<(QuadSurd, FuncKind, Expr, bool)> {
+pub(super) fn scaled_trig(expr: &Expr) -> Option<(QuadSurd, FuncKind, Expr, bool)> {
     if let Some((kind, arg, abs_w)) = bare_trig_or_abs(expr) {
         return Some((QuadSurd::from_rat(&Rat::one()), kind, arg, abs_w));
     }
@@ -194,8 +212,12 @@ pub(super) fn flip(op: RelOp) -> RelOp {
 
 /// Solves the inequality on one principal period.
 pub(crate) fn solve(form: &TrigIneq) -> Option<IneqSolution> {
-    if form.abs_wrapped {
-        return super::m3_trig_ineq_ext::solve_abs_trig(form);
+    match form.mode {
+        TrigIneqMode::AbsWrapped => return super::m3_trig_ineq_ext::solve_abs_trig(form),
+        TrigIneqMode::SinTimesCosShift => {
+            return super::m3_trig_ineq_ext::solve_sin_times_cos_shift(form);
+        }
+        TrigIneqMode::Plain => {}
     }
     let period = if matches!(form.func, FuncKind::Tan | FuncKind::Cot) {
         pi_times(1)
