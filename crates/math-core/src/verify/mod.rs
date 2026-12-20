@@ -60,6 +60,7 @@ mod func_verify_poles;
 mod func_verify_samples;
 mod harmonic;
 mod ineq_chart;
+mod ineq_power_verify;
 mod ineq_quad_exp_verify;
 mod ineq_shapes;
 mod ineq_shapes_abs;

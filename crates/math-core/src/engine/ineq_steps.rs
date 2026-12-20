@@ -67,7 +67,7 @@ pub(crate) fn factor_poly_ineq(
     if !build::is_zero(right) {
         return Ok(None);
     }
-    let Some(poly) = UniPoly::from_expr(left, var)? else {
+    let Ok(Some(poly)) = UniPoly::from_expr(left, var) else {
         return Ok(None);
     };
     if poly.degree().is_none_or(|degree| degree < 2) {

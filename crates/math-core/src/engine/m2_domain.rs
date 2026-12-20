@@ -250,16 +250,16 @@ fn inequality_guards(
     var: &SymbolId,
 ) -> Result<Vec<Constraint>, Unsupported> {
     let mut guards = Vec::new();
-    if let Expr::Rel(_, left, right) = current
-        && let Some(rewrite) = poly_extract::rational_rewrite(
-            &Expr::add(vec![
-                left.as_ref().clone(),
-                Expr::mul(vec![Expr::int(-1), right.as_ref().clone()]),
-            ]),
-            var,
-        )?
-    {
-        guards.extend(rewrite.guards);
+    if let Expr::Rel(_, left, right) = current {
+        let diff = Expr::add(vec![
+            left.as_ref().clone(),
+            Expr::mul(vec![Expr::int(-1), right.as_ref().clone()]),
+        ]);
+        match poly_extract::rational_rewrite(&diff, var) {
+            Ok(Some(rewrite)) => guards.extend(rewrite.guards),
+            Ok(None) | Err(Unsupported::OutOfScope("polynomial_degree_exceeded")) => {}
+            Err(err) => return Err(err),
+        }
     }
     extend_guards(&mut guards, radical_eq::expression_guards(current, var));
     extend_guards(&mut guards, radical_eq::expression_guards(problem, var));

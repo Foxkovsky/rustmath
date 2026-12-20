@@ -120,8 +120,14 @@ pub(crate) fn polynomial_final(
     target: Option<&SymbolId>,
 ) -> Result<Option<KernelOutcome>, Unsupported> {
     let Some(var) = target else { return Ok(None) };
-    let Some(form) = rational_form(problem, var)? else {
-        return Ok(None);
+    let Some(form) = (match rational_form(problem, var) {
+        Ok(form) => form,
+        Err(Unsupported::OutOfScope("polynomial_degree_exceeded")) => {
+            return super::ineq_power::solve(current, problem, var);
+        }
+        Err(err) => return Err(err),
+    }) else {
+        return super::ineq_power::solve(current, problem, var);
     };
     if has_poles(&form) {
         return Ok(None);
@@ -144,8 +150,14 @@ pub(crate) fn rational_final(
     target: Option<&SymbolId>,
 ) -> Result<Option<KernelOutcome>, Unsupported> {
     let Some(var) = target else { return Ok(None) };
-    let Some(form) = rational_form(problem, var)? else {
-        return Ok(None);
+    let Some(form) = (match rational_form(problem, var) {
+        Ok(form) => form,
+        Err(Unsupported::OutOfScope("polynomial_degree_exceeded")) => {
+            return super::ineq_power::solve(current, problem, var);
+        }
+        Err(err) => return Err(err),
+    }) else {
+        return super::ineq_power::solve(current, problem, var);
     };
     if !has_poles(&form) {
         return Ok(None);
@@ -168,8 +180,14 @@ pub(crate) fn build_sign_chart(
         return Ok(None);
     }
     let Some(var) = target else { return Ok(None) };
-    let Some(form) = rational_form(problem, var)? else {
-        return Ok(None);
+    let Some(form) = (match rational_form(problem, var) {
+        Ok(form) => form,
+        Err(Unsupported::OutOfScope("polynomial_degree_exceeded")) => {
+            return super::ineq_power::solve(current, problem, var);
+        }
+        Err(err) => return Err(err),
+    }) else {
+        return super::ineq_power::solve(current, problem, var);
     };
     if has_poles(&form) {
         rational_outcome(
@@ -204,7 +222,17 @@ fn polynomial_outcome(
     let Some((op, _, _)) = relation(problem) else {
         return Ok(None);
     };
-    let chart_points = m2_sign_chart::poly_points(poly, false)?;
+    let chart_points = match m2_sign_chart::poly_points(poly, false) {
+        Ok(points) => points,
+        Err(err) => {
+            if guards.is_empty()
+                && let Some(power_outcome) = super::ineq_power::solve(current, problem, var)?
+            {
+                return Ok(Some(power_outcome));
+            }
+            return Err(err);
+        }
+    };
     let critical = m2_sign_chart::sorted_values(&chart_points)?;
     let intervals = intervals_from_checks(
         &critical,

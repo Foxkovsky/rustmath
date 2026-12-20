@@ -223,6 +223,8 @@ fn classify_inequality_input(
         ProblemKind::TranscendentalIneq { var: var.clone() }
     } else if contains_powers_logs(input) {
         return Err(Unsupported::OutOfScope("inequality_form_not_supported"));
+    } else if super::ineq_power::matches_poly_ineq(input, &var) {
+        ProblemKind::PolyIneq { var: var.clone() }
     } else if inequality_is_rational(input, &var)? {
         ProblemKind::RationalIneq { var: var.clone() }
     } else {

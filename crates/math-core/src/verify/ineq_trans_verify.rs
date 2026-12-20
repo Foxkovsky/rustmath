@@ -22,6 +22,9 @@ pub(super) fn check_linear_log(
     if let Some(verdict) = super::ineq_quad_exp_verify::check_quad_exp(ctx, var, claimed) {
         return Some(verdict);
     }
+    if let Some(verdict) = super::ineq_power_verify::check_power_poly(ctx, var, claimed) {
+        return Some(verdict);
+    }
     let (op, argument, base, constant) = parse_linear_log(ctx.original_problem)?;
     if exact_eval::constant_expr_value(&Expr::pow(base.clone(), constant.clone())).is_some() {
         return None;

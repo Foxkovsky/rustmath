@@ -52,6 +52,7 @@ mod ineq_chart;
 mod ineq_extra;
 mod ineq_param;
 mod ineq_param_quad;
+mod ineq_power;
 mod ineq_roots;
 mod ineq_steps;
 mod ineq_steps_build;
