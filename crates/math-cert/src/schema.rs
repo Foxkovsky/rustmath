@@ -8,6 +8,7 @@ pub use crate::schema_types::{
     Completeness, ConicCoeffs, ConicFamily, ParamDegenerateOutcome, ParamExceptionalBranch,
     RootFactor,
 };
+pub use crate::schema_witness::Witness;
 
 /// Versioned certificate envelope with exact required fields (`version`, `claim`, `witness`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -163,6 +164,25 @@ pub enum CertExpr {
         /// Optional initial condition `(x0, y0)` asserting `y(x0) = y0`.
         ic: Option<(CertRat, CertRat)>,
     },
+    /// Taylor expansion of polynomial `poly` around `x0`.
+    TaylorPoly {
+        /// Canonical ascending coefficients of `P(x)`.
+        poly: Vec<CertRat>,
+        /// Expansion center `x0`.
+        x0: CertRat,
+    },
+    /// Rational vector pair `(u, v)` for dot or 3D cross product.
+    VectorPair {
+        /// Left operand vector `u`.
+        u: Vec<CertRat>,
+        /// Right operand vector `v`.
+        v: Vec<CertRat>,
+    },
+    /// Direct/inverse polynomial Laplace transform problem `L{time_poly}(s)`.
+    LaplacePoly {
+        /// Canonical ascending coefficients of `P(t)`.
+        time_poly: Vec<CertRat>,
+    },
 }
 
 /// Structured conclusion claimed by a certificate.
@@ -298,6 +318,26 @@ pub enum Conclusion {
         /// Canonical ascending coefficients of `y(x)`.
         solution_coeffs: Vec<CertRat>,
     },
+    /// Exact Taylor coefficients `[c_0, ..., c_n]` in `(x - x0)^k`.
+    TaylorCoeffs {
+        /// Canonical Taylor coefficients around `x0`.
+        coeffs: Vec<CertRat>,
+    },
+    /// Exact rational dot product `u . v`.
+    VectorDotValue {
+        /// Exact scalar dot product.
+        value: CertRat,
+    },
+    /// Exact 3D rational cross product `u x v`.
+    VectorCross3Value {
+        /// Exact 3-element cross-product vector.
+        vector: Vec<CertRat>,
+    },
+    /// Polynomial Laplace transform coefficients `b_k` in `sum b_k / s^(k+1)`.
+    LaplacePolyCoeffs {
+        /// Canonical ascending coefficients `[b_0, b_1, ...]`.
+        laplace_coeffs: Vec<CertRat>,
+    },
 }
 
 /// Complete structured claim supplied independently by the caller and embedded in the envelope.
@@ -318,129 +358,4 @@ pub struct Claim {
     pub conclusion: Conclusion,
     /// Requested completeness level.
     pub completeness: Completeness,
-}
-
-/// Route-tagged proof witness containing only route-specific evidence.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "route", rename_all = "snake_case", deny_unknown_fields)]
-pub enum Witness {
-    /// Univariate polynomial identity over `Q`: ascending coefficients without trailing zeros.
-    PolyIdentityQ {
-        /// Common reduced coefficient vector in ascending degree order (`[]` for zero).
-        coeffs: Vec<CertRat>,
-    },
-    /// Complete split-factorization witness `leading * prod_i (x - root_i)^m_i` over `Q`/`R`/`C`.
-    PolyRootSetQ {
-        /// Nonzero canonical leading coefficient.
-        leading: CertRat,
-        /// Distinct linear factors with positive multiplicities matching `Conclusion::RootSet`.
-        factors: Vec<RootFactor>,
-    },
-    /// Complete unique-solution witness for a square linear system `A * x = b` via `B * A = I`.
-    LinearSystemQ {
-        /// Explicit left-inverse matrix `B` in row-major order.
-        inverse: Vec<Vec<CertRat>>,
-    },
-    /// Rational cancellation `N(x)/D(x) = R(x)` certified by `N(x) = D(x) * R(x)` with `D(x) != 0`.
-    RationalCancelQ {
-        /// Canonical ascending coefficients of nonzero denominator `D(x)`.
-        denom_coeffs: Vec<CertRat>,
-        /// Canonical ascending coefficients of simplified polynomial `R(x)`.
-        quotient_coeffs: Vec<CertRat>,
-    },
-    /// Complete sign-chart witness `leading * prod_i (x - root_i)^m_i` for a split polynomial inequality.
-    PolySignIntervalQ {
-        /// Nonzero canonical leading coefficient.
-        leading: CertRat,
-        /// Strictly increasing rational roots with positive multiplicities.
-        factors: Vec<RootFactor>,
-    },
-    /// Complete covering-partition witness for `A(p)*x + B(p) = 0` with simplified root `N(p)/D(p)`.
-    ParametricLinearQ {
-        /// Nonzero leading coefficient of `A(p)`.
-        a_leading: CertRat,
-        /// Strictly increasing rational roots of `A(p)` with positive multiplicities.
-        a_factors: Vec<RootFactor>,
-        /// Polynomial cofactor proving `D(p) * d_cofactor(p) = A(p)` (so `A(p) != 0 => D(p) != 0`).
-        d_cofactor: Vec<CertRat>,
-    },
-    /// Univariate Euclidean polynomial division witness over `Q`: `A = B*Q + R`, `B != 0`, `deg(R) < deg(B)`.
-    PolyDivQ {
-        /// Canonical ascending coefficients of nonzero divisor `B(x)`.
-        divisor_coeffs: Vec<CertRat>,
-        /// Canonical ascending coefficients of quotient `Q(x)`.
-        quotient_coeffs: Vec<CertRat>,
-        /// Canonical ascending coefficients of remainder `R(x)` (`len < divisor_coeffs.len()`).
-        remainder_coeffs: Vec<CertRat>,
-    },
-    /// Formal polynomial differentiation witness over `Q`.
-    PolyDerivQ {
-        /// Canonical ascending coefficients of the input polynomial `P(x)`.
-        input_coeffs: Vec<CertRat>,
-        /// Canonical ascending coefficients of the `order`-th derivative `P^(order)(x)`.
-        deriv_coeffs: Vec<CertRat>,
-    },
-    /// Polynomial antiderivative and definite FTC witness over `Q`.
-    PolyIntegralQ {
-        /// Canonical ascending coefficients of the integrand `P(x)`.
-        integrand_coeffs: Vec<CertRat>,
-        /// Canonical ascending coefficients of an antiderivative `F(x)` with `F'(x) = P(x)`.
-        antideriv_coeffs: Vec<CertRat>,
-    },
-    /// Rational eigenpair witness over `Q` certifying `v != 0` and `A * v = lambda * v`.
-    MatrixEigenQ {
-        /// Certified square matrix `A` in row-major order matching `claim.problem`.
-        matrix: Vec<Vec<CertRat>>,
-    },
-    /// Infinite geometric series witness over `Q` certifying `|r| < 1` and `sum * (1 - r) = a`.
-    GeoSeriesQ {
-        /// Initial term `a` matching `claim.problem`.
-        first_term: CertRat,
-        /// Contractive common ratio `r` (`|r| < 1`) matching `claim.problem`.
-        ratio: CertRat,
-    },
-    /// Exact Gaussian rational arithmetic replay witness over `Q(i)`.
-    ComplexArithQ {
-        /// Expected normalized value matching `Conclusion::ComplexValue`.
-        value: CertComplex,
-    },
-    /// Exact combinatorics witness (`n!`, `C(n, k)`, `P(n, k)`).
-    CombinatoricsQ {
-        /// Canonical base-10 decimal result matching `Conclusion::CombValue`.
-        decimal: String,
-    },
-    /// Bézout witness `(u, v)` certifying `u*a + v*b = g` for GCD/LCM, or modular inverse replay.
-    NumberTheoryQ {
-        /// Certified GCD `g` (used for `GcdValue` and `LcmValue`; `0` for `ModInverseValue`).
-        gcd: u64,
-        /// Bézout multiplier `u` for `a`.
-        bezout_u: i64,
-        /// Bézout multiplier `v` for `b`.
-        bezout_v: i64,
-    },
-    /// Rational conic classification & centering witness over `Q`.
-    ConicCheckQ {
-        /// Certified coefficients matching `claim.problem`.
-        coeffs: ConicCoeffs,
-    },
-    /// Exact matrix LU decomposition / nullspace witness over `Q`.
-    MatrixDecompQ {
-        /// Certified matrix `A` matching `claim.problem`.
-        matrix: Vec<Vec<CertRat>>,
-    },
-    /// Constant-coefficient linear ODE polynomial solution witness over `Q[x]`.
-    OdePolyQ {
-        /// Certified solution polynomial coefficients matching `Conclusion::OdePolySolution`.
-        solution_coeffs: Vec<CertRat>,
-    },
-    /// Substitution-only verification witness (sound-only; cannot discharge `Complete`).
-    SubstitutionOnly {
-        /// Substituted values checked against the predicate.
-        checked_roots: Vec<CertRat>,
-    },
-    /// Partition witness for a parametric case split.
-    CasePartition {
-        /// Parameter symbols covered by the partition.
-        covered_params: Vec<String>,
-    },
 }

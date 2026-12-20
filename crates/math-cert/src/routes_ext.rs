@@ -1,5 +1,8 @@
 //! Extended route dispatchers keeping `check.rs` compact and modular.
 
+use crate::calc_ext_q::{
+    check_laplace_poly_q, check_taylor_poly_q, check_vec_cross3_q, check_vec_dot_q,
+};
 use crate::complex_q::check_complex_arith_q;
 use crate::conic_q::check_conic_q;
 use crate::decomp_q::{check_lu_decomp_q, check_nullspace_vec_q};
@@ -55,6 +58,16 @@ pub(crate) fn dispatch_ext_route(
         ) => Some(verify_matrix_decomp_route(claim, witness, budget)),
         (Conclusion::OdePolySolution { .. }, Witness::OdePolyQ { .. }) => {
             Some(verify_ode_poly_route(claim, witness, budget))
+        }
+        (Conclusion::TaylorCoeffs { .. }, Witness::TaylorPolyQ { .. }) => {
+            Some(verify_taylor_poly_route(claim, witness, budget))
+        }
+        (
+            Conclusion::VectorDotValue { .. } | Conclusion::VectorCross3Value { .. },
+            Witness::VectorAlgebraQ { .. },
+        ) => Some(verify_vector_algebra_route(claim, witness, budget)),
+        (Conclusion::LaplacePolyCoeffs { .. }, Witness::LaplacePolyQ { .. }) => {
+            Some(verify_laplace_poly_route(claim, witness, budget))
         }
         _ => None,
     }
@@ -297,5 +310,81 @@ pub(crate) fn verify_ode_poly_route(
     }
     let ic_ref = ic.as_ref().map(|(x0, y0)| (x0, y0));
     check_ode_poly_q(a2, a1, a0, forcing, solution_coeffs, ic_ref, budget)?;
+    Ok(Verdict::Accepted)
+}
+
+pub(crate) fn verify_taylor_poly_route(
+    claim: &Claim,
+    witness: &Witness,
+    budget: &Budget,
+) -> Result<Verdict, CertError> {
+    let (Conclusion::TaylorCoeffs { coeffs }, Witness::TaylorPolyQ { coeffs: w_coeffs }) =
+        (&claim.conclusion, witness)
+    else {
+        return Err(CertError::RouteMismatch);
+    };
+    if !matches!(claim.base_set, BaseSet::Rationals | BaseSet::Reals) {
+        return Err(CertError::UnsupportedBaseSet);
+    }
+    require_closed_constant_claim(claim)?;
+    let CertExpr::TaylorPoly { poly, x0 } = &claim.problem else {
+        return Err(CertError::ProblemConclusionMismatch);
+    };
+    if coeffs != w_coeffs {
+        return Err(CertError::ConclusionMismatch);
+    }
+    check_taylor_poly_q(poly, x0, coeffs, budget)?;
+    Ok(Verdict::Accepted)
+}
+
+pub(crate) fn verify_vector_algebra_route(
+    claim: &Claim,
+    witness: &Witness,
+    budget: &Budget,
+) -> Result<Verdict, CertError> {
+    let Witness::VectorAlgebraQ { u: w_u, v: w_v } = witness else {
+        return Err(CertError::RouteMismatch);
+    };
+    if !matches!(claim.base_set, BaseSet::Rationals | BaseSet::Reals) {
+        return Err(CertError::UnsupportedBaseSet);
+    }
+    require_closed_constant_claim(claim)?;
+    let CertExpr::VectorPair { u, v } = &claim.problem else {
+        return Err(CertError::ProblemConclusionMismatch);
+    };
+    if u != w_u || v != w_v {
+        return Err(CertError::ProblemConclusionMismatch);
+    }
+    match &claim.conclusion {
+        Conclusion::VectorDotValue { value } => check_vec_dot_q(u, v, value, budget)?,
+        Conclusion::VectorCross3Value { vector } => check_vec_cross3_q(u, v, vector, budget)?,
+        _ => return Err(CertError::RouteMismatch),
+    }
+    Ok(Verdict::Accepted)
+}
+
+pub(crate) fn verify_laplace_poly_route(
+    claim: &Claim,
+    witness: &Witness,
+    budget: &Budget,
+) -> Result<Verdict, CertError> {
+    let (
+        Conclusion::LaplacePolyCoeffs { laplace_coeffs },
+        Witness::LaplacePolyQ { time_poly: w_poly },
+    ) = (&claim.conclusion, witness)
+    else {
+        return Err(CertError::RouteMismatch);
+    };
+    if !matches!(claim.base_set, BaseSet::Rationals | BaseSet::Reals) {
+        return Err(CertError::UnsupportedBaseSet);
+    }
+    require_closed_constant_claim(claim)?;
+    let CertExpr::LaplacePoly { time_poly } = &claim.problem else {
+        return Err(CertError::ProblemConclusionMismatch);
+    };
+    if time_poly != w_poly {
+        return Err(CertError::ProblemConclusionMismatch);
+    }
+    check_laplace_poly_q(time_poly, laplace_coeffs, budget)?;
     Ok(Verdict::Accepted)
 }

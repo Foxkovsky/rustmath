@@ -6,6 +6,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod calc_ext_q;
 pub mod calc_q;
 pub mod check;
 pub mod complex_q;
@@ -24,8 +25,12 @@ pub mod rat;
 mod routes_ext;
 pub mod schema;
 pub mod schema_types;
+pub mod schema_witness;
 pub mod series_q;
 
+pub use calc_ext_q::{
+    check_laplace_poly_q, check_taylor_poly_q, check_vec_cross3_q, check_vec_dot_q,
+};
 pub use calc_q::{check_poly_antideriv_q, check_poly_definite_q, check_poly_deriv_q};
 pub use check::{CERT_VERSION, verify_certificate, verify_certificate_json};
 pub use complex_q::check_complex_arith_q;

@@ -66,7 +66,10 @@ fn collect_denominators(expr: &CertExpr, out: &mut Vec<CertExpr>) {
         | CertExpr::LcmPair { .. }
         | CertExpr::ModInverse { .. }
         | CertExpr::Conic { .. }
-        | CertExpr::OdeLinearConst { .. } => {}
+        | CertExpr::OdeLinearConst { .. }
+        | CertExpr::TaylorPoly { .. }
+        | CertExpr::VectorPair { .. }
+        | CertExpr::LaplacePoly { .. } => {}
     }
 }
 
@@ -82,7 +85,10 @@ fn expr_has_var(expr: &CertExpr) -> bool {
         | CertExpr::LcmPair { .. }
         | CertExpr::ModInverse { .. }
         | CertExpr::Conic { .. }
-        | CertExpr::OdeLinearConst { .. } => false,
+        | CertExpr::OdeLinearConst { .. }
+        | CertExpr::TaylorPoly { .. }
+        | CertExpr::VectorPair { .. }
+        | CertExpr::LaplacePoly { .. } => false,
         CertExpr::Add { left, right }
         | CertExpr::Sub { left, right }
         | CertExpr::Mul { left, right } => expr_has_var(left) || expr_has_var(right),
@@ -153,7 +159,10 @@ fn collect_vars<'a>(expr: &'a CertExpr, out: &mut BTreeSet<&'a str>) {
         | CertExpr::LcmPair { .. }
         | CertExpr::ModInverse { .. }
         | CertExpr::Conic { .. }
-        | CertExpr::OdeLinearConst { .. } => {}
+        | CertExpr::OdeLinearConst { .. }
+        | CertExpr::TaylorPoly { .. }
+        | CertExpr::VectorPair { .. }
+        | CertExpr::LaplacePoly { .. } => {}
         CertExpr::Add { left, right }
         | CertExpr::Sub { left, right }
         | CertExpr::Mul { left, right } => {

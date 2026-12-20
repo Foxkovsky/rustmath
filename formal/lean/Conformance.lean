@@ -19,6 +19,9 @@ import ModularArithCert
 import ConicSectionCert
 import MatrixDecompCert
 import OdePolyCert
+import TaylorExpandCert
+import VectorAlgebraCert
+import LaplaceCert
 
 open RustMath.Cert
 
@@ -421,3 +424,29 @@ theorem accept_ode_poly_and_ivp :
 theorem reject_ode_poly_forged_solution_or_wrong_ic :
     checkOdePoly (i 1) (i 2) (i 1) [i 2, i 4, i 1] [i 1, i 0, i 1] = false ∧
     checkOdePolyIvp (i 1) (i 2) (i 1) [i 2, i 4, i 1] [i 0, i 0, i 1] (i 1) (i 2) = false := by decide
+
+-- v4.6 Route #18: Taylor/Maclaurin polynomial expansion (`TaylorPolyQ`)
+-- P(x) = x^3 + 2x^2 - x + 5 around x0 = 1:
+-- P(1) = 7, P'(1) = 6, P''(1) = 10 -> c2 = 5, P'''(1) = 6 -> c3 = 1
+theorem accept_taylor_poly_expansion_at_one :
+    checkTaylorPoly [i 5, i (-1), i 2, i 1] (i 1) [i 7, i 6, i 5, i 1] = true := by decide
+
+theorem reject_taylor_poly_forged_coeff :
+    checkTaylorPoly [i 5, i (-1), i 2, i 1] (i 1) [i 7, i 6, i 10, i 1] = false := by decide
+
+-- v4.5/v4.6 Route #19: Exact rational vector algebra (`VectorAlgebraQ`)
+theorem accept_vector_dot_and_cross3 :
+    checkVecDot [i 1, i 2, i 3] [i 4, i (-5), i 6] (i 12) = true ∧
+    checkVecCross3 [i 1, i 2, i 3] [i 4, i 5, i 6] [i (-3), i 6, i (-3)] = true := by decide
+
+theorem reject_vector_dot_and_cross3_forgeries :
+    checkVecDot [i 1, i 2, i 3] [i 4, i (-5), i 6] (i 13) = false ∧
+    checkVecCross3 [i 1, i 2, i 3] [i 4, i 5, i 6] [i 3, i 6, i (-3)] = false := by decide
+
+-- v4.6 Route #20: Polynomial Laplace transform (`LaplacePolyQ`)
+-- L{3 + 2t + t^2 + 5t^3} = 3/s + 2/s^2 + 2/s^3 + 30/s^4
+theorem accept_laplace_poly_transform :
+    checkLaplacePoly [i 3, i 2, i 1, i 5] [i 3, i 2, i 2, i 30] = true := by decide
+
+theorem reject_laplace_poly_forged_factorial :
+    checkLaplacePoly [i 3, i 2, i 1, i 5] [i 3, i 2, i 1, i 5] = false := by decide
