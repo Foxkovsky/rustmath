@@ -3,8 +3,10 @@
 //! Computes canonical ascending-degree coefficient vectors directly from
 //! `CertExpr` without importing or calling any solver, rule, or simplifier.
 
+use std::collections::BTreeSet;
+
 use crate::rat::{CertRat, ExactRat};
-use crate::schema::CertExpr;
+use crate::schema::{CertExpr, RootFactor};
 use crate::{Budget, CertError};
 
 /// Normalizes a polynomial expression in `var` into a canonical coefficient vector
@@ -31,6 +33,57 @@ pub fn check_poly_identity_q(
     let left_vec = normalize_poly_q(lhs, var, budget)?;
     let right_vec = normalize_poly_q(rhs, var, budget)?;
     if left_vec != witness || right_vec != witness {
+        return Err(CertError::ConclusionMismatch);
+    }
+    Ok(())
+}
+
+/// Checks that `lhs = rhs` has the exact complete root set `claimed_roots` via the
+/// explicit nonzero split factorization `leading * prod_i (x - root_i)^multiplicity_i`.
+pub fn check_poly_root_set_q(
+    lhs: &CertExpr,
+    rhs: &CertExpr,
+    var: &str,
+    claimed_roots: &[CertRat],
+    leading: &CertRat,
+    factors: &[RootFactor],
+    budget: &Budget,
+) -> Result<(), CertError> {
+    let lead_exact = leading.to_exact(budget.max_int_bits)?;
+    if lead_exact.is_zero() {
+        return Err(CertError::NonCanonicalWitness);
+    }
+    let mut claimed_set = BTreeSet::new();
+    for root in claimed_roots {
+        root.to_exact(budget.max_int_bits)?;
+        if !claimed_set.insert(root.clone()) {
+            return Err(CertError::NonCanonicalWitness);
+        }
+    }
+    let mut witness_set = BTreeSet::new();
+    let mut factored = vec![lead_exact];
+    for factor in factors {
+        if factor.multiplicity == 0 {
+            return Err(CertError::NonCanonicalWitness);
+        }
+        if factor.multiplicity > budget.max_exponent {
+            return Err(CertError::BudgetExceeded("exponent"));
+        }
+        let r_exact = factor.root.to_exact(budget.max_int_bits)?;
+        if !witness_set.insert(factor.root.clone()) {
+            return Err(CertError::NonCanonicalWitness);
+        }
+        let linear = vec![r_exact.neg(), ExactRat::one()];
+        let powered = poly_pow(&linear, factor.multiplicity, budget)?;
+        factored = poly_mul(&factored, &powered, budget)?;
+    }
+    if claimed_set != witness_set {
+        return Err(CertError::ConclusionMismatch);
+    }
+    let left_vec = normalize_poly_q(lhs, var, budget)?;
+    let right_vec = normalize_poly_q(rhs, var, budget)?;
+    let diff = poly_sub(&left_vec, &right_vec, budget.max_int_bits)?;
+    if diff != factored {
         return Err(CertError::ConclusionMismatch);
     }
     Ok(())

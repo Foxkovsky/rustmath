@@ -3,6 +3,7 @@
   Every case is checked by kernel reduction (`decide`) with zero `sorry`.
 -/
 import PolyIdentity
+import PolyRootCert
 
 open RustMath.Cert
 
@@ -53,3 +54,40 @@ theorem accept_rational_cubic_identity :
 
 theorem reject_rational_cubic_sign_flip :
     checkPolyIdentity cubeLhs cubeRhs [r 1 27, r 1 6, r (-1) 4, r 1 8] = false := by decide
+
+-- v4.3 Route #2: Split rational root-set completeness (x^3 - 6x^2 + 11x - 6 = 0 -> {1, 2, 3})
+private def cubicEqLhs : PolyExpr :=
+  .sub
+    (.add
+      (.sub (.pow .var 3) (.mul (.const (i 6)) (.pow .var 2)))
+      (.mul (.const (i 11)) .var))
+    (.const (i 6))
+
+private def cubicFactors : List RootFactor :=
+  [⟨i 1, 1⟩, ⟨i 2, 1⟩, ⟨i 3, 1⟩]
+
+theorem accept_cubic_complete_root_set :
+    checkPolyRootSet cubicEqLhs (.const (i 0)) (i 1) cubicFactors [i 1, i 2, i 3] = true := by decide
+
+theorem accept_double_root_complete :
+    checkPolyRootSet
+      (.add (.sub (.pow .var 2) (.mul (.const (i 4)) .var)) (.const (i 4)))
+      (.const (i 0))
+      (i 1)
+      [⟨i 2, 2⟩]
+      [i 2] = true := by decide
+
+theorem accept_nonzero_contradiction_empty_roots :
+    checkPolyRootSet (.const (i 3)) (.const (i 5)) (i (-2)) [] [] = true := by decide
+
+theorem reject_cubic_missing_root :
+    checkPolyRootSet cubicEqLhs (.const (i 0)) (i 1) [⟨i 1, 1⟩, ⟨i 2, 1⟩] [i 1, i 2] = false := by decide
+
+theorem reject_cubic_extra_forged_root :
+    checkPolyRootSet cubicEqLhs (.const (i 0)) (i 1) cubicFactors [i 1, i 2, i 3, i 4] = false := by decide
+
+theorem reject_zero_leading_on_identity :
+    checkPolyRootSet (.sub .var .var) (.const (i 0)) (i 0) [] [] = false := by decide
+
+theorem reject_zero_multiplicity_factor :
+    checkPolyRootSet (.sub .var (.const (i 1))) (.const (i 0)) (i 1) [⟨i 1, 0⟩] [i 1] = false := by decide

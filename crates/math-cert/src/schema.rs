@@ -162,6 +162,16 @@ pub struct Claim {
     pub completeness: Completeness,
 }
 
+/// Linear factor `(x - root)^multiplicity` in a split polynomial root-set witness.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RootFactor {
+    /// Canonical rational root value.
+    pub root: CertRat,
+    /// Positive multiplicity (`>= 1`).
+    pub multiplicity: u32,
+}
+
 /// Route-tagged proof witness containing only route-specific evidence.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "route", rename_all = "snake_case", deny_unknown_fields)]
@@ -170,6 +180,13 @@ pub enum Witness {
     PolyIdentityQ {
         /// Common reduced coefficient vector in ascending degree order (`[]` for zero).
         coeffs: Vec<CertRat>,
+    },
+    /// Complete split-factorization witness `leading * prod_i (x - root_i)^m_i` over `Q`/`R`/`C`.
+    PolyRootSetQ {
+        /// Nonzero canonical leading coefficient.
+        leading: CertRat,
+        /// Distinct linear factors with positive multiplicities matching `Conclusion::RootSet`.
+        factors: Vec<RootFactor>,
     },
     /// Substitution-only verification witness (sound-only; cannot discharge `Complete`).
     SubstitutionOnly {

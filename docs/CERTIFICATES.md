@@ -88,13 +88,13 @@ forbidding dependencies on `math-core`, `math-steps`, `math-ffi`, or `math-oracl
 
 | Layer | Modules | Executable scope | Assumptions / boundary |
 |---|---|---|---|
-| Micro-TCB certificate checker (`crates/math-cert`) | `lib.rs`, `rat.rs`, `schema.rs`, `poly_q.rs`, `check.rs` | 978 LOC total; zero solver imports | Trusts Rust stdlib, `malachite` exact integer arithmetic, and `serde`/`serde_json` schema decoding after duplicate-key scanning |
-| Formal model (`formal/lean`) | `PolyIdentity.lean`, `Conformance.lean` | Core Lean 4 soundness proof for `checkPolyIdentity` (zero `sorry`, zero external packages) | Proves `checkPolyIdentity lhs rhs witness = true -> ∀ x : Q, eval x lhs = eval x rhs` |
+| Micro-TCB certificate checker (`crates/math-cert`) | `lib.rs`, `rat.rs`, `schema.rs`, `poly_q.rs`, `check.rs` | 1,077 LOC total; zero solver imports | Trusts Rust stdlib, `malachite` exact integer arithmetic, and `serde`/`serde_json` schema decoding after duplicate-key scanning |
+| Formal model (`formal/lean`) | `PolyIdentity.lean`, `PolyRootCert.lean`, `Conformance.lean` | Core Lean 4 proofs for `checkPolyIdentity` (soundness) and `checkPolyRootSet` (soundness & completeness); zero `sorry`, zero external packages | Proves polynomial identity soundness and split rational root-set soundness & completeness over `Q` using only `[propext, Classical.choice, Quot.sound]` |
 | Legacy trace verifier (`crates/math-core/src/verify`) | 46 `Obligation` variants across 8 families | Checks solver step chains and detail payloads | Separate from v1 certificates; legacy `Report::passed()` is not a v1 certificate |
 
 **Route coverage (reported separately per `ROADMAP.md`):**
-- **v1 certificate replay coverage**: `1 / 46` obligation routes (`PolyIdentityQ` univariate polynomial identities over `Q`); remaining 45 legacy routes continue to be checked by `math-core::verify`.
-- **Direct implementation-proof coverage**: `0 / 46` (the Lean 4 theorem proves soundness of the mathematical model `formal/lean/PolyIdentity.lean`, not the compiled Rust binary).
+- **v1 certificate replay coverage**: `2 / 46` obligation routes (`PolyIdentityQ` univariate polynomial identities over `Q`, and `PolyRootSetQ` complete split rational polynomial root sets); remaining 44 legacy routes continue to be checked by `math-core::verify`.
+- **Direct implementation-proof coverage**: `0 / 46` (the Lean 4 theorems prove soundness and completeness of the mathematical models in `formal/lean/`, not the compiled Rust binary).
 
 **Recorded gap between Lean 4 model and executable Rust checker:**
 1. The Lean 4 model uses unbounded `Int`/`Nat` arithmetic without resource caps, while `crates/math-cert` enforces explicit `Budget` limits (`max_depth`, `max_nodes`, `max_degree`, `max_exponent`, `max_int_bits`) and fails closed on exhaustion.

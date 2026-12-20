@@ -2,9 +2,9 @@
 
 use std::collections::BTreeSet;
 
-use crate::poly_q::check_poly_identity_q;
+use crate::poly_q::{check_poly_identity_q, check_poly_root_set_q};
 use crate::schema::{
-    BaseSet, CertExpr, CertificateEnvelope, Claim, Completeness, Conclusion, Witness,
+    BaseSet, CertExpr, CertificateEnvelope, Claim, Completeness, Conclusion, RootFactor, Witness,
     reject_duplicate_json_keys,
 };
 use crate::{Budget, CertError, Verdict};
@@ -41,6 +41,9 @@ pub fn verify_certificate(
     match (&envelope.claim.conclusion, &envelope.witness) {
         (Conclusion::Identity { lhs, rhs }, Witness::PolyIdentityQ { coeffs }) => {
             verify_poly_identity_route(&envelope.claim, lhs, rhs, coeffs, budget)
+        }
+        (Conclusion::RootSet { roots }, Witness::PolyRootSetQ { leading, factors }) => {
+            verify_poly_root_set_route(&envelope.claim, roots, leading, factors, budget)
         }
         (Conclusion::RootSet { .. }, Witness::SubstitutionOnly { .. }) => {
             if envelope.claim.completeness == Completeness::Complete {
@@ -82,6 +85,32 @@ fn verify_poly_identity_route(
         return Err(CertError::ProblemConclusionMismatch);
     }
     check_poly_identity_q(lhs, rhs, var, coeffs, budget)?;
+    Ok(Verdict::Accepted)
+}
+
+fn verify_poly_root_set_route(
+    claim: &Claim,
+    roots: &[crate::rat::CertRat],
+    leading: &crate::rat::CertRat,
+    factors: &[RootFactor],
+    budget: &Budget,
+) -> Result<Verdict, CertError> {
+    if !matches!(
+        claim.base_set,
+        BaseSet::Rationals | BaseSet::Reals | BaseSet::Complex
+    ) {
+        return Err(CertError::UnsupportedBaseSet);
+    }
+    if !claim.assumptions.is_empty() || !claim.domain_restrictions.is_empty() {
+        return Err(CertError::UnexpectedSideConditions);
+    }
+    let [var] = claim.targets.as_slice() else {
+        return Err(CertError::InvalidTargetArity);
+    };
+    let CertExpr::Eq { lhs, rhs } = &claim.problem else {
+        return Err(CertError::ProblemConclusionMismatch);
+    };
+    check_poly_root_set_q(lhs, rhs, var, roots, leading, factors, budget)?;
     Ok(Verdict::Accepted)
 }
 

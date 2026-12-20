@@ -5,7 +5,7 @@
 
 use math_cert::{
     BaseSet, Budget, CERT_VERSION, CertError, CertExpr, CertRat, CertificateEnvelope, Claim,
-    Completeness, Conclusion, Verdict, Witness, verify_certificate_json,
+    Completeness, Conclusion, RootFactor, Verdict, Witness, verify_certificate_json,
 };
 use math_core::ast::{Answer, Expr, SymbolId, to_expr};
 use math_core::parser::parse_protocol;
@@ -140,6 +140,88 @@ fn polynomial_identity_slice_renders_all_locales_and_replays_independently() {
     let bad_json = serde_json::to_string(&bad_env).unwrap();
     assert_eq!(
         verify_certificate_json(&bad_json, &claim, &Budget::default()),
+        Err(CertError::ConclusionMismatch)
+    );
+}
+
+fn root_to_cert(expr: &Expr) -> CertRat {
+    match expr {
+        Expr::Int(n) => CertRat::from_int(n.to_i64().unwrap()),
+        Expr::Rat(q) => CertRat::new(q.numer().to_i64().unwrap(), q.denom().to_i64().unwrap()),
+        other => panic!("expected rational root, got {other:?}"),
+    }
+}
+
+fn build_root_set_claim(problem: &Expr, roots: &[math_core::ast::Root]) -> (Claim, Witness) {
+    let Expr::Rel(_, lhs_e, rhs_e) = problem else {
+        panic!("expected equation problem");
+    };
+    let claimed_roots: Vec<CertRat> = roots.iter().map(|r| root_to_cert(&r.expr)).collect();
+    let factors = roots
+        .iter()
+        .zip(&claimed_roots)
+        .map(|(r, cr)| RootFactor {
+            root: cr.clone(),
+            multiplicity: u32::from(r.multiplicity),
+        })
+        .collect();
+    let claim = Claim {
+        problem: CertExpr::Eq {
+            lhs: Box::new(expr_to_cert(lhs_e)),
+            rhs: Box::new(expr_to_cert(rhs_e)),
+        },
+        targets: vec!["x".to_owned()],
+        base_set: BaseSet::Reals,
+        domain_restrictions: Vec::new(),
+        assumptions: Vec::new(),
+        conclusion: Conclusion::RootSet {
+            roots: claimed_roots,
+        },
+        completeness: Completeness::Complete,
+    };
+    let witness = Witness::PolyRootSetQ {
+        leading: CertRat::from_int(1),
+        factors,
+    };
+    (claim, witness)
+}
+
+#[test]
+fn cubic_root_set_slice_renders_all_locales_and_replays_completeness() {
+    let parsed = parse_protocol("{x^3-6*x^2+11*x-6=0}").unwrap();
+    let problem = to_expr(&parsed).unwrap();
+    let (solution, report) = solve_with_report(&problem, &Opts::default()).unwrap();
+    assert!(report.passed());
+    let Answer::RootSet { ref roots, .. } = solution.answer else {
+        panic!("expected cubic RootSet answer");
+    };
+    for locale in ALL_LOCALES {
+        let rendered = render_solution(&solution, locale).unwrap();
+        assert!(!rendered.steps.is_empty() && !rendered.answer.is_empty());
+    }
+    let (claim, witness) = build_root_set_claim(&solution.problem, roots);
+    let env = CertificateEnvelope {
+        version: CERT_VERSION,
+        claim: claim.clone(),
+        witness,
+    };
+    let json = serde_json::to_string(&env).unwrap();
+    assert_eq!(
+        verify_certificate_json(&json, &claim, &Budget::default()),
+        Ok(Verdict::Accepted)
+    );
+    let mut dropped = claim;
+    if let Conclusion::RootSet { ref mut roots } = dropped.conclusion {
+        roots.pop();
+    }
+    let dropped_json = serde_json::to_string(&CertificateEnvelope {
+        version: CERT_VERSION,
+        claim: dropped.clone(),
+        witness: env.witness,
+    })
+    .unwrap();
+    assert_eq!(
+        verify_certificate_json(&dropped_json, &dropped, &Budget::default()),
         Err(CertError::ConclusionMismatch)
     );
 }

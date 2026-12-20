@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use crate::CertError;
 
 /// Exact reduced rational wire form `num / den` (`den > 0`, `gcd(|num|, den) == 1`, zero = `0/1`).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CertRat {
     /// Exact decimal integer numerator.
