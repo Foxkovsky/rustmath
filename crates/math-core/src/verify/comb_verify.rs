@@ -3,9 +3,10 @@
 #![forbid(unsafe_code)]
 
 use crate::ast::{
-    Confidence, Expr, FuncKind, MAX_BINOMIAL_EXP, MAX_FACTORIAL_N, Step, VerifyFailure,
+    Confidence, Expr, FuncKind, MAX_BINOMIAL_EXP, MAX_FACTORIAL_N, Step, SymbolId, VerifyFailure,
 };
 use crate::num::{Int, Rat};
+use crate::poly::unipoly::UniPoly;
 
 use super::eval;
 use super::obligations::VerificationContext;
@@ -28,6 +29,9 @@ pub(super) fn check_combinatorics(
             return Err(failure);
         }
         return Ok(Confidence::Proved);
+    }
+    if !step.before.free_symbols().is_empty() || !step.after.free_symbols().is_empty() {
+        return check_symbolic_factorial(&step.before, &step.after);
     }
     let before = exact_value(&step.before)?;
     let after = exact_value(&step.after)?;
@@ -223,5 +227,110 @@ fn int_u32(expr: &Expr) -> Option<u32> {
         Expr::Int(value) => u32::try_from(value.to_i64()?).ok(),
         Expr::Rat(value) if value.is_integer() => u32::try_from(value.numer().to_i64()?).ok(),
         _ => None,
+    }
+}
+
+/// Independently proves a symbolic shifted-factorial identity by rewriting every
+/// `(v + k)!` as `F * prod_{j = k_min + 1}^{k} (v + j)` for a fresh symbol `F`
+/// and checking exact rational-function equality over `Q(v, F)`.
+fn check_symbolic_factorial(before: &Expr, after: &Expr) -> Result<Confidence, VerifyFailure> {
+    let mut syms = before.free_symbols();
+    syms.extend(after.free_symbols());
+    if syms.len() != 1 {
+        return Err(VerifyFailure::CombinatoricsMismatch);
+    }
+    let Some(var) = syms.into_iter().next() else {
+        return Err(VerifyFailure::CombinatoricsMismatch);
+    };
+    let mut shifts = Vec::new();
+    if !collect_verify_shifts(before, &var, 0, &mut shifts)
+        || !collect_verify_shifts(after, &var, 0, &mut shifts)
+        || shifts.is_empty()
+    {
+        return Err(VerifyFailure::CombinatoricsMismatch);
+    }
+    let Some(&k_min) = shifts.iter().min() else {
+        return Err(VerifyFailure::CombinatoricsMismatch);
+    };
+    let Some(&k_max) = shifts.iter().max() else {
+        return Err(VerifyFailure::CombinatoricsMismatch);
+    };
+    if k_max - k_min > 12 {
+        return Err(VerifyFailure::BudgetExceeded(BUDGET_REASON));
+    }
+    let base_sym = SymbolId::new(format!("__fact_base_{}", var.as_str()));
+    let lhs = expand_verify_fact(before, &var, k_min, &base_sym);
+    let rhs = expand_verify_fact(after, &var, k_min, &base_sym);
+    if eval::eval_diff_is_zero(&lhs, &rhs) {
+        Ok(Confidence::Proved)
+    } else {
+        Err(VerifyFailure::CombinatoricsMismatch)
+    }
+}
+
+fn collect_verify_shifts(expr: &Expr, var: &SymbolId, depth: usize, out: &mut Vec<i64>) -> bool {
+    if depth > 48 {
+        return false;
+    }
+    match expr {
+        Expr::Int(_) | Expr::Rat(_) | Expr::Symbol(_) => true,
+        Expr::Add(xs) | Expr::Mul(xs) => xs
+            .iter()
+            .all(|x| collect_verify_shifts(x, var, depth + 1, out)),
+        Expr::Pow(b, e) => int_i32(e).is_some() && collect_verify_shifts(b, var, depth + 1, out),
+        Expr::Func(FuncKind::Factorial, args) if args.len() == 1 => {
+            if let Some(k) = verify_affine_shift(&args[0], var) {
+                out.push(k);
+                true
+            } else {
+                false
+            }
+        }
+        _ => false,
+    }
+}
+
+fn verify_affine_shift(expr: &Expr, var: &SymbolId) -> Option<i64> {
+    let poly = UniPoly::from_expr(expr, var).ok()??;
+    if poly.degree() != Some(1) || !poly.coeff(1).is_one() {
+        return None;
+    }
+    let c0 = poly.coeff(0);
+    if !c0.is_integer() {
+        return None;
+    }
+    let k = c0.numer().to_i64()?;
+    (-32..=32).contains(&k).then_some(k)
+}
+
+fn expand_verify_fact(expr: &Expr, var: &SymbolId, k_min: i64, base_sym: &SymbolId) -> Expr {
+    match expr {
+        Expr::Add(xs) => Expr::add(
+            xs.iter()
+                .map(|x| expand_verify_fact(x, var, k_min, base_sym))
+                .collect(),
+        ),
+        Expr::Mul(xs) => Expr::mul(
+            xs.iter()
+                .map(|x| expand_verify_fact(x, var, k_min, base_sym))
+                .collect(),
+        ),
+        Expr::Pow(b, e) => Expr::pow(expand_verify_fact(b, var, k_min, base_sym), (**e).clone()),
+        Expr::Func(FuncKind::Factorial, args) if args.len() == 1 => {
+            let Some(k) = verify_affine_shift(&args[0], var) else {
+                return expr.clone();
+            };
+            let mut factors = vec![Expr::Symbol(base_sym.clone())];
+            for j in (k_min + 1)..=k {
+                let v = Expr::Symbol(var.clone());
+                factors.push(if j == 0 {
+                    v
+                } else {
+                    Expr::add(vec![v, Expr::int(j)])
+                });
+            }
+            Expr::mul(factors)
+        }
+        _ => expr.clone(),
     }
 }

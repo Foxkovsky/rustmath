@@ -205,6 +205,25 @@ pub(super) fn classify_complex_comb(
             )));
         }
     }
+    classify_symbolic_factorial(input)
+}
+
+fn classify_symbolic_factorial(input: &Expr) -> Option<Result<Classification, Unsupported>> {
+    if !matches!(
+        input,
+        Expr::Rel(_, _, _)
+            | Expr::Sum { .. }
+            | Expr::Limit { .. }
+            | Expr::Deriv { .. }
+            | Expr::Integral { .. }
+    ) && !contains_matrix_or_det(input, 0)
+        && super::comb_factorial_sym::is_symbolic_factorial_ratio(input)
+    {
+        return Some(Ok(expression_kind(
+            input,
+            ProblemKind::M4Direct(MethodId::CombinatoricsEval),
+        )));
+    }
     None
 }
 

@@ -293,6 +293,9 @@ pub(crate) fn factorial_kernel(
     if !contains_comb(problem) || has_choose_perm(problem) {
         return Ok(None);
     }
+    if !problem.free_symbols().is_empty() || !current.free_symbols().is_empty() {
+        return super::comb_factorial_sym::symbolic_factorial_kernel(problem, current);
+    }
     let after = rat_expr(&eval_rat(current, 0)?);
     let mut steps = Vec::new();
     let mut detail = None;

@@ -10,6 +10,7 @@ mod classifier_expr;
 mod classifier_m3;
 mod classify_helpers;
 mod classify_m4;
+mod comb_factorial_sym;
 mod combinatorics;
 mod complex;
 mod complex_demoivre;
