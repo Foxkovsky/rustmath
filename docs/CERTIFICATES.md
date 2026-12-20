@@ -105,7 +105,7 @@ forbidding dependencies on `math-core`, `math-steps`, `math-ffi`, or `math-oracl
 
 Every `Obligation` variant in `crates/math-core/src/ast/obligation.rs` maps to a
 standalone Micro-TCB v1 route over its exact polynomial/rational/integer subclass,
-an independent Lean 4 model soundness theorem in `formal/lean/` (`88` files, zero
+an independent Lean 4 model soundness theorem in `formal/lean/` (`90` files, zero
 `sorry`, standard axioms `[propext, Classical.choice, Quot.sound]`), and bounded
 conformance/mutation tests. Direct Rust-to-theorem implementation proofs remain
 `0 / 46` (scheduled for the `v5.4.0` pilot).
@@ -114,7 +114,7 @@ conformance/mutation tests. Direct Rust-to-theorem implementation proofs remain
 |---|---|---|---|---|---|
 | Identities & equations | `ExprIdentity` | `PolyIdentityQ`, `RationalCancelQ`, `PolyDivQ` | `PolyIdentity`, `RationalCancelCert`, `PolyDivCert`, `PolyRemainderFactorCert` | `Complete` over `Q[x]`/`Q(x)` | Yes |
 | Identities & equations | `EqAddSub`, `EqScale` | `EqStepQ` (`step_alg_q`) | `EqEquivCert` (`checkEqStep_equiv`) | `Complete` bidirectional step | Yes |
-| Identities & equations | `RootIsolation` | `PolyRootSetQ`, `ClosedRatInterval::check_root_isolation_list` | `PolyRootCert`, `SturmRootCert` | `Complete` (split `Q`) / monotone boxes | Yes |
+| Identities & equations | `RootIsolation` | `PolyRootSetQ`, `ClosedRatInterval::check_root_isolation_list` | `PolyRootCert`, `SturmRootCert`, `QuarticRationalRootCert` | `Complete` (split `Q`) / monotone boxes | Yes |
 | Identities & equations | `NoSolutionProof`, `IdentityProof` | `PolyOutcomeQ` (`step_alg_q`) | `PolyOutcomeCert`, `PolyVietaCert` | `Complete` over `Q[x]` | Yes |
 | Identities & equations | `Substitution` | `SubstCheckQ` (`step_ext_q`) | `SubstCert` | **`SoundOnly` strictly enforced** | Yes |
 | Domains & order | `InequalityPreserved` | `IneqStepQ` (`step_alg_q`) | `IneqStepCert` (`checkIneqStep_equiv`) | `Complete` bidirectional step | Yes |
@@ -138,7 +138,7 @@ conformance/mutation tests. Direct Rust-to-theorem implementation proofs remain
 | Differential equations | `OdeCheck`, `OdeStep`, `OdeSystemCheck` | `OdePolyQ`, `OdeStepQ`, `OdeSystemQ` | `OdePolyCert`, `OdeStepCert`, `OdeSystemCert`, `LinearOdeSuperpositionCert` | `Complete` over `Q[t]` | Yes |
 | Differential equations | `LaplaceCheck` | `LaplacePolyQ` (`calc_ext_q`) | `LaplaceCert` (`laplacePolyAux_injective`) | `Complete` over `Q[t]` | Yes |
 | Linear algebra | `MatrixCheck`, `MatrixStep`, `MatrixDecompCheck` | `MatrixEigenQ`, `VectorAlgebraQ`, `MatrixRowStepQ`, `MatrixDecompQ` | `MatrixEigenCert`, `EigenTraceDetCert`, `VectorAlgebraCert`, `VectorCauchyCert`, `Vector3DGeometryCert`, `LinearIndependenceCert`, `MatrixRowStepCert`, `MatrixDecompCert`, `MatrixOrthogonalCert`, `Matrix3x3DetCert`, `Matrix3x3InverseCert` | `Complete` over `Q` | Yes |
-| Other exact & analytic | `ComplexIdentity` | `ComplexArithQ` (`complex_q`) | `ComplexArithCert`, `ComplexRootsUnityCert`, `ComplexDeMoivreCert` | `Complete` over `Q(i)` | Yes |
+| Other exact & analytic | `ComplexIdentity` | `ComplexArithQ` (`complex_q`) | `ComplexArithCert`, `ComplexRootsUnityCert`, `ComplexDeMoivreCert`, `DiscreteFourierParsevalCert` | `Complete` over `Q(i)` | Yes |
 | Other exact & analytic | `CombinatoricsCheck`, `NumberTheoryCheck` | `CombinatoricsQ`, `NumberTheoryQ` (`discrete_q`) | `CombinatoricsCert`, `BinomialPascalCert`, `ProbabilityDiscreteCert`, `ModularArithCert`, `ModularCongruenceCert`, `ModularArithmeticRingCert`, `EuclidGcdBezoutCert`, `PellEquationCert`, `ContinuedFractionCert` | `Complete` over `N`/`Z` | Yes |
 | Other exact & analytic | `SumStep`, `SeriesCheck` | `FiniteSumQ`, `GeoSeriesQ` | `FiniteSumCert` (`discrete_ftc`), `RisingFactSumCert`, `GeoSeriesCert`, `RecurrenceFibCert`, `AlternatingSeriesCert`, `HarmonicOresmeCert` | `Complete` over `Q` | Yes |
 | Other exact & analytic | `ConicCheck`, `FunctionAnalysisCheck` | `ConicCheckQ`, `FuncExtremaQ` | `ConicSectionCert`, `ConicFocusDirectrixCert`, `FuncAnalysisCert`, `QuadraticFormDefiniteCert` | `Complete` over `Q` | Yes |
@@ -146,7 +146,7 @@ conformance/mutation tests. Direct Rust-to-theorem implementation proofs remain
 
 ## Direct Rust-to-Theorem Verification Boundary (`v5.4.0` Pilot Specification)
 
-To close the gap between the Lean 4 mathematical models (`88` files, `0 sorry`) and the
+To close the gap between the Lean 4 mathematical models (`90` files, `0 sorry`) and the
 compiled Rust Micro-TCB executable, the critical arithmetic and checking slice is frozen as
 follows (direct implementation proof status remains `0 / 46` until mechanized by Verus/Aeneas):
 

@@ -89,6 +89,8 @@ import ContinuedFractionCert
 import Matrix3x3InverseCert
 import HarmonicOresmeCert
 import BernoulliPowerBoundCert
+import QuarticRationalRootCert
+import DiscreteFourierParsevalCert
 
 open RustMath.Cert
 
@@ -1268,3 +1270,31 @@ theorem accept_bernoulli_and_growth_bounds :
     (∀ n : Nat, 5 ≤ n → n * n < 2 ^ n) := by
   exact ⟨fun _ n hx => bernoulli_int_general hx n, fun _ n hx => bernoulli_rat_general hx n,
     fun n => ⟨two_pow_gt_nat n, fact_ge_two_pow n⟩, fun _ hn => two_pow_gt_sq hn⟩
+
+-- v5.3 Arbitrary-Degree Rational Root Theorem & Quartic Vieta (`QuarticRationalRootCert`)
+-- For 2x^3 - 3x^2 - 8x + 12 = 0 (coeffs [12, -8, -3, 2]), reduced root 3/2 satisfies 3|12 and 2|2.
+theorem accept_rational_root_and_quartic_vieta :
+    homEval [12, -8, -3, 2] 3 2 = 0 ∧
+    ((3 : Int) ∣ 12 ∧ (2 : Int) ∣ 2) ∧
+    (∀ (p : Int) (q : Nat), Nat.Coprime p.natAbs q →
+      homEval [-6, 11, -6, 1] p (q : Int) = 0 → q = 1 ∧ p ∣ (-6 : Int)) ∧
+    (∀ x u v : Int, (x * x - u) * (x * x - v) = x * x * x * x - (u + v) * (x * x) + u * v) := by
+  have hrr := rational_root_theorem (cs := [12, -8, -3, 2]) (a0 := 12) (ad := 2) (p := 3) (q := 2)
+    rfl rfl (by decide) (by decide)
+  exact ⟨by decide, hrr,
+    fun _ _ hc hr => monic_rational_root_is_int rfl rfl hc hr,
+    biquadratic_factor⟩
+
+-- v5.3 4-Point Discrete Fourier Transform, Parseval, Convolution & Walsh-Hadamard (`DiscreteFourierParsevalCert`)
+theorem accept_dft4_parseval_convolution_and_wht4 :
+    (∀ v : Vec4G, idft4 (dft4 v) = Vec4G.scale 4 v ∧
+      dft4 (dft4 (dft4 (dft4 v))) = Vec4G.scale 16 v ∧
+      (dft4 v).energy = 4 * v.energy) ∧
+    (∀ x y : Vec4G, dft4 (conv4 x y) = pointMul4 (dft4 x) (dft4 y)) ∧
+    (∀ a0 a1 a2 a3 : Int,
+      let (b0, b1, b2, b3) := wht4 a0 a1 a2 a3
+      wht4 b0 b1 b2 b3 = (4 * a0, 4 * a1, 4 * a2, 4 * a3) ∧
+      b0 * b0 + b1 * b1 + b2 * b2 + b3 * b3 = 4 * (a0 * a0 + a1 * a1 + a2 * a2 + a3 * a3)) := by
+  exact ⟨fun v => ⟨idft4_dft4 v, dft4_pow4 v, dft4_parseval v⟩,
+    dft4_conv_eq_mul,
+    fun a0 a1 a2 a3 => ⟨wht4_invol a0 a1 a2 a3, wht4_parseval a0 a1 a2 a3⟩⟩
