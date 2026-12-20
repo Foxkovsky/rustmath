@@ -91,3 +91,41 @@ fn horner_poly_enclosure_certifies_root_free_intervals_and_rejects_bad_inputs() 
         Err(CertError::BudgetExceeded("interval_exponent"))
     );
 }
+
+#[test]
+fn root_isolation_boxes_certify_irrational_roots_and_reject_nonmonotone_or_overlapping() {
+    let budget = Budget::default();
+    let q = |n: i64, d: i64| CertRat::new(n, d).to_exact(64).unwrap();
+    // P(x) = x^2 - 2 has two irrational roots isolated in [-3/2, -1] and [1, 3/2]
+    let p_sqrt2 = vec![q(-2, 1), q(0, 1), q(1, 1)];
+    let left_box = ClosedRatInterval::new(q(-3, 2), q(-1, 1)).unwrap();
+    let right_box = ClosedRatInterval::new(q(1, 1), q(3, 2)).unwrap();
+    ClosedRatInterval::check_root_isolation_list(
+        &p_sqrt2,
+        &[left_box.clone(), right_box.clone()],
+        &budget,
+    )
+    .unwrap();
+    // P(x) = x^3 - 2 has real root cbrt(2) isolated in [5/4, 13/10]
+    let p_cbrt2 = vec![q(-2, 1), q(0, 1), q(0, 1), q(1, 1)];
+    let cbrt_box = ClosedRatInterval::new(q(5, 4), q(13, 10)).unwrap();
+    ClosedRatInterval::check_root_isolation_box(&p_cbrt2, &cbrt_box, &budget).unwrap();
+    // Non-monotone box [-2, 2] contains 0 where P'(0) = 0 (even though signs don't flip)
+    let bad_wide = ClosedRatInterval::new(q(-2, 1), q(2, 1)).unwrap();
+    assert_eq!(
+        ClosedRatInterval::check_root_isolation_box(&p_sqrt2, &bad_wide, &budget),
+        Err(CertError::ConclusionMismatch)
+    );
+    // Box [-1/2, 2] flips sign for x^3 - 2? Wait: (-1/2)^3 - 2 < 0 and 2^3 - 2 > 0,
+    // YET P'(x) = 3x^2 vanishes at x = 0 inside [-1/2, 2], so monotone box MUST reject!
+    let bad_nonmonotone = ClosedRatInterval::new(q(-1, 2), q(2, 1)).unwrap();
+    assert_eq!(
+        ClosedRatInterval::check_root_isolation_box(&p_cbrt2, &bad_nonmonotone, &budget),
+        Err(CertError::ConclusionMismatch)
+    );
+    // Out-of-order / overlapping boxes MUST reject!
+    assert_eq!(
+        ClosedRatInterval::check_root_isolation_list(&p_sqrt2, &[right_box, left_box], &budget),
+        Err(CertError::ConclusionMismatch)
+    );
+}

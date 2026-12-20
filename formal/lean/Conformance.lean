@@ -49,6 +49,7 @@ import SubstCert
 import DomainLatticeCert
 import RatIntervalCert
 import AlgRadLogCert
+import SturmRootCert
 
 open RustMath.Cert
 
@@ -757,3 +758,15 @@ theorem reject_radical_neg_rhs_and_log_nonpos_guards :
     checkRadEqStep (i 4) (i 3) = false ∧
     checkLogSumGuard (i (-2)) (i (-3)) = false ∧
     checkLogSumGuard (i 0) (i 5) = false := by decide
+
+-- v5.3 Certified polynomial root isolation (`SturmRootCert`)
+-- x^2 - 2 isolated in [-3/2, -1] and [1, 3/2]; x^3 - 2 isolated in [5/4, 13/10]
+theorem accept_monotone_irrational_root_isolation :
+    checkRootIsolationList [i (-2), i 0, i 1]
+      [⟨r (-3) 2, i (-1)⟩, ⟨i 1, r 3 2⟩] = true ∧
+    checkRootIsolationBox [i (-2), i 0, i 0, i 1] ⟨r 5 4, r 13 10⟩ = true := by decide
+
+theorem reject_nonmonotone_or_overlapping_root_isolation :
+    checkRootIsolationBox [i (-2), i 0, i 0, i 1] ⟨r (-1) 2, i 2⟩ = false ∧
+    checkRootIsolationList [i (-2), i 0, i 1]
+      [⟨i 1, r 3 2⟩, ⟨r (-3) 2, i (-1)⟩] = false := by decide
