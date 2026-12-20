@@ -345,6 +345,9 @@ fn is_plottable_equation(method: MethodId) -> bool {
             | MethodId::HigherPolyRationalRoots
             | MethodId::AbsoluteEqSplit
             | MethodId::RationalEqStandard
+            | MethodId::RadicalEqIsolateSquare
+            | MethodId::ExponentialEqStandard
+            | MethodId::LogarithmicEqStandard
     )
 }
 
