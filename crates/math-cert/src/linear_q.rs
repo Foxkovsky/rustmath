@@ -60,7 +60,7 @@ fn decode_matrix(
     raw.iter().map(|row| decode_vec(row, n, max_bits)).collect()
 }
 
-fn extract_system_matrix(
+pub(crate) fn extract_system_matrix(
     equations: &[CertExpr],
     targets: &[String],
     budget: &Budget,

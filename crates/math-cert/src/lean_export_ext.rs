@@ -339,7 +339,7 @@ pub(crate) fn fmt_row_op(op: &RowOpSpec) -> String {
     }
 }
 
-fn fmt_root_factors(factors: &[RootFactor]) -> String {
+pub(crate) fn fmt_root_factors(factors: &[RootFactor]) -> String {
     let items: Vec<String> = factors
         .iter()
         .map(|f| format!("⟨{}, {}⟩", fmt_rat(&f.root), f.multiplicity))

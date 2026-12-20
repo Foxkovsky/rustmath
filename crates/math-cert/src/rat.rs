@@ -184,6 +184,16 @@ impl ExactRat {
         }
     }
 
+    /// Formats this canonical rational for Lean 4 certificate export.
+    #[must_use]
+    pub(crate) fn fmt_lean(&self) -> String {
+        if self.den == Natural::ONE {
+            format!("RatQ.ofInt ({})", self.num)
+        } else {
+            format!("r ({}) {}", self.num, self.den)
+        }
+    }
+
     /// Returns the sign (`-1`, `0`, or `+1`) for diagnostics.
     #[must_use]
     pub fn signum(&self) -> i8 {

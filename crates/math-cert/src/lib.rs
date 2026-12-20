@@ -22,6 +22,7 @@ mod json_guard;
 mod kani_proofs;
 pub mod lean_export;
 mod lean_export_ext;
+mod lean_export_model;
 mod lean_export_steps;
 pub mod linear_q;
 pub mod multivar_q;

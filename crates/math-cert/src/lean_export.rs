@@ -25,8 +25,10 @@ pub fn export_certificate_lean(
     verify_certificate(envelope, &envelope.claim, budget)?;
     let (module, prop) = encode_route(
         &envelope.claim.problem,
+        &envelope.claim.targets,
         &envelope.claim.conclusion,
         &envelope.witness,
+        budget,
     )?;
     let mut out = String::new();
     let _ = writeln!(out, "import {module}");
@@ -52,8 +54,10 @@ fn is_valid_lean_ident(name: &str) -> bool {
 
 fn encode_route(
     problem: &CertExpr,
+    targets: &[String],
     conclusion: &Conclusion,
     witness: &Witness,
+    budget: &Budget,
 ) -> Result<(&'static str, String), CertError> {
     if let Some(res) = encode_poly_series(problem, conclusion, witness)? {
         return Ok(res);
@@ -71,6 +75,11 @@ fn encode_route(
         return Ok(res);
     }
     if let Some(res) = crate::lean_export_ext::encode_extended_route(problem, conclusion, witness)?
+    {
+        return Ok(res);
+    }
+    if let Some(res) =
+        crate::lean_export_model::encode_model_route(problem, targets, conclusion, witness, budget)?
     {
         return Ok(res);
     }
