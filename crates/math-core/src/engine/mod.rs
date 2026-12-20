@@ -60,6 +60,7 @@ mod ineq_steps_build;
 mod ineq_trans;
 mod ineq_trans_cmp;
 mod ineq_trans_quad;
+mod ineq_varbase;
 mod inequality;
 mod integrate;
 mod integrate_cyclic;

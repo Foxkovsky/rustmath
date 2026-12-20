@@ -66,6 +66,7 @@ mod ineq_shapes;
 mod ineq_shapes_abs;
 mod ineq_sys_verify;
 mod ineq_trans_verify;
+mod ineq_varbase_verify;
 mod ineq_verify;
 mod interval_roots;
 mod interval_scan;

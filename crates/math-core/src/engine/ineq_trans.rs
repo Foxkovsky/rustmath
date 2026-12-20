@@ -385,6 +385,9 @@ pub(crate) fn transcendental_solve(
     if let Some(out) = super::ineq_chart::solve(current, problem, var) {
         return Ok(Some(out));
     }
+    if let Some(out) = super::ineq_varbase::solve_varbase(current, problem, var)? {
+        return Ok(Some(out));
+    }
     let Some((op, form)) = parse_form(problem, var) else {
         return super::ineq_trans_quad::quad_exp_ineq(current, problem, var);
     };
