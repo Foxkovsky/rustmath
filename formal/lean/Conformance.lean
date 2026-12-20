@@ -58,6 +58,7 @@ import BinomialPascalCert
 import ModularCongruenceCert
 import PolyVietaCert
 import InequalityMeansCert
+import MatrixOrthogonalCert
 
 open RustMath.Cert
 
@@ -879,3 +880,15 @@ theorem accept_am_gm_rearrangement_and_bernoulli :
       (qPow (RatQ.add RatQ.one (r (-1) 2)) 5) := by
   refine ⟨am_gm_two 3 7, qm_am_two 3 7, ?_⟩
   exact bernoulli_rat (r (-1) 2) (by unfold absLe RatQ.zero RatQ.one r; decide) 5
+
+-- v5.3 Orthogonal 2x2 Matrices & Euclidean Isometries (`MatrixOrthogonalCert`)
+-- Pythagorean rational rotation Q = [[3/5, -4/5], [4/5, 3/5]] has Q^T * Q = I_2 and det(Q)^2 = 1
+private def pythRotQ : Mat2Q := ⟨r 3 5, r (-4) 5, r 4 5, r 3 5⟩
+private def rot90Z : Mat2Z := ⟨0, -1, 1, 0⟩
+
+theorem accept_orthogonal_rotation_det_and_isometry :
+    Mat2Q.mul (Mat2Q.transpose pythRotQ) pythRotQ = Mat2Q.id2 ∧
+    RatQ.mul (Mat2Q.det pythRotQ) (Mat2Q.det pythRotQ) = RatQ.one ∧
+    Mat2Z.dot2 (Mat2Z.apply rot90Z (3, -5)) (Mat2Z.apply rot90Z (2, 7)) =
+      Mat2Z.dot2 (3, -5) (2, 7) := by
+  decide
