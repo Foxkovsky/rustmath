@@ -272,7 +272,7 @@ fn ode_particular_and_complete() {
 
 #[test]
 fn numeric_confidence_never_says_proved() {
-    let problem = expr("{lim({inf},{(1+frac({1},{x}))^x})}");
+    let problem = expr("{lim({inf},{sin({x})})}");
     void_check(&problem);
 }
 

@@ -12,7 +12,7 @@ use math_steps::{
     render_solution_with_report,
 };
 
-const NUMERIC_LIMIT: &str = "{lim({inf},{(1+frac({1},{x}))^x})}";
+const NUMERIC_LIMIT: &str = "{lim({inf},{sin({x})})}";
 const QUADRATIC: &str = "{x^2-5x+6=0}";
 const LINEAR: &str = "{2x+3=7}";
 

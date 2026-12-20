@@ -96,22 +96,14 @@ fn proved_limit_renders_in_both_locales() {
 
 #[test]
 fn numeric_limit_never_renders_proved_en() {
-    let en = render(
-        "{lim({inf},{(1+frac({1},{x}))^x})}",
-        &Opts::new(),
-        Locale::En,
-    );
+    let en = render("{lim({inf},{sin({x})})}", &Opts::new(), Locale::En);
     assert_numeric_never_claims_proved(&en);
     assert!(en.confidence_label.to_lowercase().contains("numeric"));
 }
 
 #[test]
 fn numeric_limit_never_renders_proved_ru() {
-    let ru = render(
-        "{lim({inf},{(1+frac({1},{x}))^x})}",
-        &Opts::new(),
-        Locale::Ru,
-    );
+    let ru = render("{lim({inf},{sin({x})})}", &Opts::new(), Locale::Ru);
     assert_numeric_never_claims_proved(&ru);
     assert!(ru.confidence_label.to_lowercase().contains("численно"));
 }
