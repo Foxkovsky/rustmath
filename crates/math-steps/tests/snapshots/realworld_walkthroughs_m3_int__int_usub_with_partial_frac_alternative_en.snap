@@ -21,9 +21,20 @@ alternative: Integrate by partial fractions
 answer: ln(abs(x - 3)) + ln(abs(x + 3)) + C
 step 0 [Transform]: Decompose into partial fractions | integral(2x/(x^2 - 9), x) -> integral(1/(x - 3) + 1/(x + 3), x)
   text: Decompose into partial fractions
-  subproof: {Eq(3*A+Neg(3*B),0); Eq(A+B,2)} | Integrate by partial fractions | Eq(A,1), Eq(B,1)
+  subproof: {Eq(3*A+Neg(3*B),0); Eq(A+B,2)} | Solve the linear system by elimination | Eq(A,1), Eq(B,1)
     step 0 [Conclusion]: Decompose into partial fractions | system(3A - 3B = 0, A + B = 2) -> system(3A - 3B = 0, A + B = 2)
       text: Decompose into partial fractions
+      summary: Eq(2*x,A*x+B*x+3*A+Neg(3*B))
+  calc: 2*x = A*(x+3)+B*(x+Neg(3)) = A*x+B*x+3*A+Neg(3*B)
+    step 1 [Transform]: Solve the system by elimination | system(3A - 3B = 0, A + B = 2) -> system(-6B = -6, A + B = 2)
+      text: Solve the system by elimination
+  subproof: Eq(Neg(6*B),Neg(6)) | Solve the linear system by elimination | 1
+    step 0 [Transform]: Verify the answer | -6B = -6 -> B = 1
+      text: Verify the answer
+    step 2 [Transform]: Back-substitute to finish the solution | system(-6B = -6, A + B = 2) -> system(A = 1, B = 1)
+      text: Back-substitute to finish the solution
+    step 3 [Conclusion]: Verify the answer | system(A = 1, B = 1) -> system(A = 1, B = 1)
+      text: Verify the answer
       summary: Eq(A,1), Eq(B,1)
 step 1 [Conclusion]: Integrate each partial fraction | integral(1/(x - 3) + 1/(x + 3), x) -> ln(abs(x - 3)) + ln(abs(x + 3))
   text: Integrate each partial fraction

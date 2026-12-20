@@ -355,7 +355,7 @@ fn apply_ivp(parsed: &OdeProblem) -> Result<Option<KernelOutcome>, Unsupported> 
         return Ok(None);
     };
     let guards = first_guards(parsed, &particular, &[]);
-    let mut proof = m4_ode_support::ivp_proof(parsed, &particular);
+    let mut proof = m4_ode_support::ivp_proof(parsed, &solution, &particular);
     proof.domain.constraints.extend(guards.iter().cloned());
     let mut result = outcome(
         particular.relation.clone(),

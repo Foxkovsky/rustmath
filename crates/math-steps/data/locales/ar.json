@@ -123,7 +123,7 @@
     "kernel_clear_denominators": "نتخلص من المقامات",
     "kernel_collect_domain": "نجمع شروط المجال",
     "kernel_comb_evaluate": "نحسب أعداد التوافيق والتباديل",
-    "kernel_combine_fractions": "نجمع البسوط على المقام المشترك",
+    "kernel_combine_fractions": "نوحّد المقام ونحسب البسط",
     "kernel_combine_like_terms": "نجمع الحدود المتشابهة",
     "kernel_complex_normalize": "نكتب التعبير المركب بالصيغة المعيارية",
     "kernel_complex_to_polar": "نحوّل إلى الصيغة القطبية",

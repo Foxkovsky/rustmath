@@ -7,7 +7,8 @@
 #![forbid(unsafe_code)]
 
 use crate::ast::{
-    Answer, DecompKind, Expr, FuncKind, Obligation, StepDetail, StepKind, Unsupported,
+    Answer, CalcKind, CalcLine, Confidence, DecompKind, Expr, FuncKind, Obligation, StepDetail,
+    StepKind, SymbolId, Unsupported,
 };
 use crate::canon::canon;
 
@@ -20,15 +21,18 @@ pub(crate) fn lu_kernel(problem: &Expr) -> Result<Option<KernelOutcome>, Unsuppo
     let Some(matrix) = matrix_arg(problem)? else {
         return Ok(None);
     };
-    let (lower, upper, perm, stages) = lu_decompose(&matrix)?;
-    let after =
-        super::m4_matrix_steps::labelled_matrices(&[("L", &lower), ("U", &upper), ("P", &perm)])?;
+    let lu = lu_decompose(&matrix)?;
+    let after = super::m4_matrix_steps::labelled_matrices(&[
+        ("L", &lu.lower),
+        ("U", &lu.upper),
+        ("P", &lu.perm),
+    ])?;
     let args = vec![
-        matrix_expr(&lower)?,
-        matrix_expr(&upper)?,
-        matrix_expr(&perm)?,
+        matrix_expr(&lu.lower)?,
+        matrix_expr(&lu.upper)?,
+        matrix_expr(&lu.perm)?,
     ];
-    let detail = super::m4_matrix_steps::stage_detail(&stages, "U")?;
+    let detail = lu_stage_detail(&lu.stages, &lu.multipliers)?;
     Ok(conclude(
         after,
         args,
@@ -166,26 +170,83 @@ fn matrix_arg(problem: &Expr) -> Result<Option<Matrix>, Unsupported> {
     }
 }
 
-fn lu_decompose(matrix: &Matrix) -> Result<(Matrix, Matrix, Matrix, Vec<Matrix>), Unsupported> {
+struct LuMultiplier {
+    row: usize,
+    column: usize,
+    numer: Expr,
+    pivot: Expr,
+    factor: Expr,
+}
+
+fn lu_stage_detail(
+    stages: &[Matrix],
+    multipliers: &[LuMultiplier],
+) -> Result<StepDetail, Unsupported> {
+    let mut lines = Vec::new();
+    for mult in multipliers {
+        let quotient = Expr::mul(vec![
+            mult.numer.clone(),
+            Expr::pow(mult.pivot.clone(), Expr::int(-1)),
+        ]);
+        let mut chain = vec![quotient.clone()];
+        if quotient != mult.factor && crate::verify::calc_chain_equiv(&quotient, &mult.factor) {
+            chain.push(mult.factor.clone());
+        } else {
+            chain = vec![mult.factor.clone()];
+        }
+        lines.push(CalcLine {
+            kind: CalcKind::ExprChain,
+            lhs: Some(Expr::Symbol(SymbolId::new(format!(
+                "L_{}{}",
+                mult.row + 1,
+                mult.column + 1
+            )))),
+            var: None,
+            formula: None,
+            chain,
+            confidence: Confidence::Proved,
+        });
+    }
+    if let StepDetail::Calculations(stage_lines) =
+        super::m4_matrix_steps::stage_detail(stages, "U")?
+    {
+        lines.extend(stage_lines);
+    }
+    Ok(StepDetail::Calculations(lines))
+}
+
+struct LuResult {
+    lower: Matrix,
+    upper: Matrix,
+    perm: Matrix,
+    stages: Vec<Matrix>,
+    multipliers: Vec<LuMultiplier>,
+}
+
+fn choose_lu_pivot(upper: &Matrix, column: usize) -> Result<Option<usize>, Unsupported> {
+    let mut found = None;
+    for (row, cells) in upper.iter().enumerate().skip(column) {
+        if matrix_ops::is_zero(&cells[column])? {
+            continue;
+        }
+        // Prefer a provably nonzero pivot so elimination needs no inverse guard.
+        if crate::poly::multivar::provably_nonzero(&canon(&cells[column])?) {
+            return Ok(Some(row));
+        }
+        found.get_or_insert(row);
+    }
+    Ok(found)
+}
+
+fn lu_decompose(matrix: &Matrix) -> Result<LuResult, Unsupported> {
     let size = matrix_ops::square(matrix)?;
     let mut upper = matrix.clone();
     let mut lower = matrix_ops::identity(size);
     let mut perm = matrix_ops::identity(size);
     let mut stages = vec![matrix.clone()];
+    let mut multipliers = Vec::new();
     for column in 0..size {
-        let mut found = None;
-        for (row, cells) in upper.iter().enumerate().skip(column) {
-            if matrix_ops::is_zero(&cells[column])? {
-                continue;
-            }
-            // Prefer a provably nonzero pivot so elimination needs no inverse guard.
-            if crate::poly::multivar::provably_nonzero(&canon(&cells[column])?) {
-                found = Some(row);
-                break;
-            }
-            found.get_or_insert(row);
-        }
-        let Some(found) = found else {
+        let Some(found) = choose_lu_pivot(&upper, column)? else {
             continue;
         };
         if found != column {
@@ -202,11 +263,19 @@ fn lu_decompose(matrix: &Matrix) -> Result<(Matrix, Matrix, Matrix, Vec<Matrix>)
             if matrix_ops::is_zero(&upper[row][column])? {
                 continue;
             }
+            let numer = upper[row][column].clone();
             let factor = canon(&Expr::mul(vec![
-                upper[row][column].clone(),
+                numer.clone(),
                 Expr::pow(pivot.clone(), Expr::int(-1)),
             ]))?;
             lower[row][column] = factor.clone();
+            multipliers.push(LuMultiplier {
+                row,
+                column,
+                numer,
+                pivot: pivot.clone(),
+                factor: factor.clone(),
+            });
             for index in column..size {
                 let term = Expr::mul(vec![factor.clone(), upper[column][index].clone()]);
                 upper[row][index] =
@@ -216,7 +285,13 @@ fn lu_decompose(matrix: &Matrix) -> Result<(Matrix, Matrix, Matrix, Vec<Matrix>)
             stages.push(upper.clone());
         }
     }
-    Ok((lower, upper, perm, stages))
+    Ok(LuResult {
+        lower,
+        upper,
+        perm,
+        stages,
+        multipliers,
+    })
 }
 
 fn gram_schmidt(matrix: &Matrix) -> Result<(Matrix, Matrix, Vec<Matrix>), Unsupported> {

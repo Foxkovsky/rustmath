@@ -118,7 +118,7 @@ fn role_shape_ok(parent: Option<&Step>, proof: &SubProof) -> bool {
         SubProofRole::IntegralRemainder | SubProofRole::DefinitePrimitive => {
             matches!(problem, Expr::Integral { .. } | Expr::EvalBar { .. })
         }
-        SubProofRole::PartialFracSystem => matches!(problem, Expr::System(_)),
+        SubProofRole::PartialFracSystem => partial_frac_bound(parent, proof),
         SubProofRole::SystemEliminated => matches!(problem, Expr::System(_) | Expr::Rel(_, _, _)),
         SubProofRole::SystemMatrixInv => {
             equation || matches!(problem, Expr::System(_) | Expr::Matrix(_))
@@ -131,4 +131,61 @@ fn role_shape_ok(parent: Option<&Step>, proof: &SubProof) -> bool {
         }
         SubProofRole::SeriesTestLimit => matches!(problem, Expr::Limit { .. }),
     }
+}
+
+/// Independently verifies that a partial-fraction coefficient sub-proof solves its
+/// system, satisfies any numerator identity line, and matches the parent integrand.
+fn partial_frac_bound(parent: Option<&Step>, proof: &SubProof) -> bool {
+    let (
+        Expr::System(equations),
+        Answer::SystemSolution {
+            assignments,
+            free_vars,
+            ..
+        },
+    ) = (&proof.problem, &proof.answer)
+    else {
+        return false;
+    };
+    if equations.is_empty() || !free_vars.is_empty() || assignments.is_empty() {
+        return false;
+    }
+    let subst = |expr: &Expr| {
+        let mut out = expr.clone();
+        for (sym, val) in assignments {
+            out = super::super::domain_check::substitute_expr(&out, sym, val);
+        }
+        out
+    };
+    for eq in equations {
+        let Expr::Rel(RelOp::Eq, lhs, rhs) = eq else {
+            return false;
+        };
+        if !super::super::eval::equivalent(&subst(lhs), &subst(rhs)) {
+            return false;
+        }
+    }
+    if let Some(first) = proof.steps.first()
+        && let Some(crate::ast::StepDetail::Calculations(lines)) = &first.detail
+        && let Some(line) = lines.first()
+        && let (Some(rem), Some(rhs)) = (&line.lhs, line.chain.first())
+        && rhs
+            .free_symbols()
+            .iter()
+            .any(|s| assignments.contains_key(s))
+        && !super::super::eval::equivalent(rem, &subst(rhs))
+    {
+        return false;
+    }
+    if let Some(step) = parent {
+        let (Expr::Integral { body: orig, .. }, Expr::Integral { body: decomp, .. }) =
+            (&step.before, &step.after)
+        else {
+            return false;
+        };
+        if !super::super::eval::equivalent(orig, decomp) {
+            return false;
+        }
+    }
+    true
 }

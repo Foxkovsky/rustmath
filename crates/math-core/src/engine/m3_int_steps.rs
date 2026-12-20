@@ -338,3 +338,132 @@ fn derivative_detail(
         }])
     })
 }
+
+/// Builds the verified partial-fraction coefficient sub-proof with numerator identity.
+pub(super) fn fraction_proof(
+    problem: Expr,
+    answer: Answer,
+    identity: Option<(Expr, Expr)>,
+) -> crate::ast::SubProof {
+    use crate::ast::{Confidence, Domain, RuleId, SubProof, SubProofRole};
+
+    let target_vars = match &answer {
+        Answer::SystemSolution { assignments, .. } => assignments.keys().cloned().collect(),
+        _ => Vec::new(),
+    };
+    let identity_line = build_identity_line(identity);
+    if let Some(proof) = solve_fraction_system(&problem, &answer, &target_vars, &identity_line) {
+        return proof;
+    }
+    let mut step = Step::conclusion(
+        RuleId::new("integrate_partial_decomp"),
+        problem.clone(),
+        problem.clone(),
+        Obligation::SystemSubstitution,
+        Confidence::Proved,
+        Vec::new(),
+    );
+    if let Some(line) = identity_line {
+        step.detail = Some(StepDetail::Calculations(vec![line]));
+    }
+    SubProof {
+        role: SubProofRole::PartialFracSystem,
+        problem,
+        method: MethodId::IntegralPartialFractions,
+        target_vars,
+        domain: Domain::real(),
+        steps: vec![step],
+        answer,
+        confidence: Confidence::Proved,
+    }
+}
+
+fn build_identity_line(identity: Option<(Expr, Expr)>) -> Option<crate::ast::CalcLine> {
+    let (rem, rhs) = identity?;
+    let mut chain = vec![rhs.clone()];
+    if let Ok(expanded) = crate::canon::canon_expand(&rhs)
+        && expanded != rhs
+        && crate::verify::calc_chain_equiv(&rhs, &expanded)
+    {
+        chain.push(expanded);
+    }
+    Some(crate::ast::CalcLine {
+        kind: crate::ast::CalcKind::ExprChain,
+        lhs: Some(rem),
+        var: None,
+        formula: None,
+        chain,
+        confidence: crate::ast::Confidence::Proved,
+    })
+}
+
+fn solve_fraction_system(
+    problem: &Expr,
+    answer: &Answer,
+    target_vars: &[SymbolId],
+    identity_line: &Option<crate::ast::CalcLine>,
+) -> Option<crate::ast::SubProof> {
+    use crate::ast::{Confidence, Opts, RuleId, SubProof, SubProofRole};
+
+    if target_vars.is_empty() {
+        return None;
+    }
+    let opts_elim = Opts::new()
+        .with_system_vars(target_vars.to_vec())
+        .with_method(MethodId::SystemElimination);
+    let opts_any = Opts::new().with_system_vars(target_vars.to_vec());
+    let mut solved = crate::solve(problem, &opts_elim)
+        .or_else(|_| crate::solve(problem, &opts_any))
+        .ok()?;
+    if solved.confidence != Confidence::Proved || !same_system_assignments(&solved.answer, answer) {
+        return None;
+    }
+    if let Some(line) = identity_line.clone() {
+        let intro = Step::conclusion(
+            RuleId::new("integrate_partial_decomp"),
+            solved.problem.clone(),
+            solved.problem.clone(),
+            Obligation::ExprIdentity,
+            Confidence::Proved,
+            Vec::new(),
+        )
+        .with_detail(StepDetail::Calculations(vec![line]));
+        solved.steps.insert(0, intro);
+    }
+    Some(SubProof {
+        role: SubProofRole::PartialFracSystem,
+        problem: solved.problem,
+        method: solved.method,
+        target_vars: solved.target_vars,
+        domain: solved.domain,
+        steps: solved.steps,
+        answer: solved.answer,
+        confidence: solved.confidence,
+    })
+}
+
+fn same_system_assignments(left: &Answer, right: &Answer) -> bool {
+    match (left, right) {
+        (
+            Answer::SystemSolution {
+                assignments: a,
+                free_vars: fa,
+                ..
+            },
+            Answer::SystemSolution {
+                assignments: b,
+                free_vars: fb,
+                ..
+            },
+        ) => {
+            fa.is_empty()
+                && fb.is_empty()
+                && a.len() == b.len()
+                && a.iter().all(|(k, v)| {
+                    b.get(k)
+                        .is_some_and(|bv| crate::verify::calc_chain_equiv(v, bv))
+                })
+        }
+        _ => false,
+    }
+}

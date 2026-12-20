@@ -9,9 +9,15 @@ domain: ℝ; x != 0; x*(x + 2)^2 != 0; x + 2 != 0
 status: Symbolically proved
 step 0 [Transform]: Decompose into partial fractions | integral(2/(x*(x + 2)^2), x) -> integral((1/2)/x - 1/(x + 2)^2 - (1/2)/(x + 2), x)
   text: Decompose into partial fractions
-  subproof: {Eq(4*A,2); Eq(4*A+2*B+C,0); Eq(A+B,0)} | Integrate by partial fractions | Eq(A,1/2), Eq(B,Neg(1/2)), Eq(C,Neg(1))
+  subproof: {Eq(4*A,2); Eq(4*A+2*B+C,0); Eq(A+B,0)} | Solve the linear system by elimination | Eq(A,1/2), Eq(B,Neg(1/2)), Eq(C,Neg(1))
     step 0 [Conclusion]: Decompose into partial fractions | system(4A = 2, 4A + 2B + C = 0, A + B = 0) -> system(4A = 2, 4A + 2B + C = 0, A + B = 0)
       text: Decompose into partial fractions
+      summary: Eq(2,A*x^2+B*x^2+4*A*x+2*B*x+C*x+4*A)
+  calc: 2 = C*x+A*(x^2+4*x+4)+B*(x^2+2*x) = A*x^2+B*x^2+4*A*x+2*B*x+C*x+4*A
+    step 1 [Transform]: Back-substitute to finish the solution | system(4A = 2, 4A + 2B + C = 0, A + B = 0) -> system(A = 1/2, B = -1/2, C = -1)
+      text: Back-substitute to finish the solution
+    step 2 [Conclusion]: Verify the answer | system(A = 1/2, B = -1/2, C = -1) -> system(A = 1/2, B = -1/2, C = -1)
+      text: Verify the answer
       summary: Eq(A,1/2), Eq(B,Neg(1/2)), Eq(C,Neg(1))
 step 1 [Conclusion]: Integrate each partial fraction | integral((1/2)/x - 1/(x + 2)^2 - (1/2)/(x + 2), x) -> 1/(x + 2) + (1/2)*ln(abs(x)) - (1/2)*ln(abs(x + 2))
   text: Integrate each partial fraction

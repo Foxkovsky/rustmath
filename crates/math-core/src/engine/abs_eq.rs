@@ -473,3 +473,28 @@ pub(crate) fn abs_solution(problem: &Expr, var: &SymbolId) -> Result<TransSoluti
         None => Err(Unsupported::OutOfScope("mixed_transcendental_equation")),
     }
 }
+
+/// Solves a linear interval equation `lhs = rhs` or marks a constant contradiction `lhs != rhs`.
+pub(super) fn abs_case_outcome(lhs: &Expr, rhs: &Expr, var: &SymbolId) -> Option<Expr> {
+    let diff = Expr::add(vec![
+        lhs.clone(),
+        Expr::mul(vec![Expr::int(-1), rhs.clone()]),
+    ]);
+    let coeffs = super::poly_extract::expression_coefficients(&diff, var).ok()??;
+    if coeffs.keys().any(|degree| *degree > 1) {
+        return None;
+    }
+    let constant = coeffs.get(&0).cloned().unwrap_or_else(Rat::zero);
+    match coeffs.get(&1) {
+        Some(slope) if !slope.is_zero() => {
+            let root = constant.neg_val().checked_div(slope).ok()?;
+            Some(Expr::rel(
+                RelOp::Eq,
+                Expr::Symbol(var.clone()),
+                super::limits_helpers::rat_expr(&root),
+            ))
+        }
+        _ if !constant.is_zero() => Some(Expr::rel(RelOp::Neq, lhs.clone(), rhs.clone())),
+        _ => None,
+    }
+}

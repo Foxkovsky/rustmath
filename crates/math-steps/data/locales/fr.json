@@ -137,7 +137,7 @@
     "kernel_factor_polynomial": "Factoriser le polynôme",
     "kernel_factor_quadratic": "Factoriser le trinôme du second degré",
     "kernel_filter_domain_roots": "Écarter les racines hors du domaine de définition",
-    "kernel_final_canonical": "Écrire la forme canonique finale",
+    "kernel_final_canonical": "Écrire la forme simplifiée finale",
     "kernel_func_study_property": "Étudier la propriété de la fonction",
     "kernel_identify_coeffs": "Identifier les coefficients",
     "kernel_integrate_back_sub": "Revenir à la variable d’intégration initiale",

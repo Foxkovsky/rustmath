@@ -17,11 +17,14 @@ import org.rustmath.model.AtomKindDto
 import org.rustmath.model.DisplayNodeDto
 import org.rustmath.model.DisplayNodeKindDto
 import org.rustmath.model.LocaleDto
+import org.rustmath.model.TextSpanDto
 import org.rustmath.ui.i18n.uiStringsFor
 import org.rustmath.ui.keyboard.MathKeyboard
 import org.rustmath.ui.math.DisplayFormulaView
 import org.rustmath.ui.math.FormulaViewport
 import org.rustmath.ui.math.LocalFormulaLocale
+import org.rustmath.ui.math.TextSpansView
+import org.rustmath.ui.math.mathRunEnd
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -65,6 +68,52 @@ class LayoutDirectionTest {
             for (name in listOf("answer", "editor", "keyboard", "english")) {
                 assertEquals(LayoutDirection.Ltr, directions[name], name)
             }
+        } finally {
+            scene.close()
+        }
+    }
+
+    @Test
+    fun rowOperationAndImplicationArrowsStayGroupedInOneLtrRun() {
+        val m = { label: String ->
+            TextSpanDto.Math(DisplayNodeDto(DisplayNodeKindDto.Atom(AtomKindDto.SYMBOL, label)))
+        }
+        val rowOps = listOf(
+            m("R1"), TextSpanDto.Text(" ← "), m("R1/4"),
+            TextSpanDto.Text("; "),
+            m("R2"), TextSpanDto.Text(" ← "), m("R2-2R1"),
+        )
+        assertEquals(3, rowOps.mathRunEnd(0))
+        assertEquals(3, rowOps.mathRunEnd(3))
+        assertEquals(7, rowOps.mathRunEnd(4))
+
+        val eigen = listOf(
+            m("λ=1"), TextSpanDto.Text(": "), m("(A-I)v=0"),
+            TextSpanDto.Text(" ⇒ "), m("y=-x"), TextSpanDto.Text(", "), m("x=1"),
+            TextSpanDto.Text("; "),
+            m("λ=3"), TextSpanDto.Text(": "), m("(A-3I)v=0"),
+        )
+        assertEquals(7, eigen.mathRunEnd(0))
+        assertEquals(11, eigen.mathRunEnd(8))
+
+        val eigenPair = listOf(m("v"), TextSpanDto.Text(" = "), m("[1;-1]"))
+        assertEquals(3, eigenPair.mathRunEnd(0))
+
+        val intercept = listOf(TextSpanDto.Text("; f(0) = "), m("3"))
+        assertEquals(2, intercept.mathRunEnd(0))
+
+        val scene = ImageComposeScene(width = 420, height = 160, density = Density(1f)) {
+            ProvideAppLocale(LocaleDto.AR) {
+                TextSpansView(
+                    spans = rowOps,
+                    textStyle = androidx.compose.ui.text.TextStyle(fontSize = 14.sp),
+                    mathFontSize = 14.sp,
+                    textColor = Color.Black,
+                )
+            }
+        }
+        try {
+            scene.render(nanoTime = 0L)
         } finally {
             scene.close()
         }

@@ -15,9 +15,9 @@ step 0 [Conclusion]: Choose u and d*v for integration by parts | integral(x*e^x,
   calc: integral(e^x) dx = e^x
 step 1 [Transform]: Apply integration by parts | integral(x*e^x, x) -> x*e^x - integral(e^x, x)
   text: Apply integration by parts
-  subproof: integral(e^x) dx | Integrate by parts | e^x+C
-    step 0 [Conclusion]: Apply integration by parts | integral(e^x, x) -> e^x
-      text: Apply integration by parts
+  subproof: integral(e^x) dx | Integrate using the table | e^x+C
+    step 0 [Conclusion]: Use a table integral | integral(e^x, x) -> e^x
+      text: Use a table integral
       summary: e^x+C
 step 2 [Conclusion]: Apply integration by parts | x*e^x - integral(e^x, x) -> x*e^x - e^x
   text: Apply integration by parts

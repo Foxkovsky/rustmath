@@ -445,3 +445,37 @@ fn trig_pole_usub_integrals_emit_domain_guards_and_prove() {
         assert_eq!(sol.confidence, Confidence::Proved, "{input}");
     }
 }
+
+#[test]
+fn partial_fraction_subproof_shows_identity_and_rejects_forged_coefficients() {
+    let mut sol = solution("{integral({frac({1},{x^2-1})},{x})}");
+    assert_eq!(sol.confidence, Confidence::Proved);
+    let step = sol
+        .steps
+        .iter_mut()
+        .find(|s| s.rule.as_str() == "integrate_partial_decomp")
+        .expect("partial-fraction decomposition step");
+    let Some(math_core::StepDetail::SubProof(proof)) = &mut step.detail else {
+        panic!("expected partial-fraction subproof");
+    };
+    assert!(
+        proof.steps.len() >= 3,
+        "expected identity + elimination + back-sub"
+    );
+    assert!(
+        matches!(
+            proof.steps[0].detail,
+            Some(math_core::StepDetail::Calculations(ref lines)) if !lines.is_empty()
+        ),
+        "expected numerator identity calculation on first subproof step"
+    );
+    if let Answer::SystemSolution { assignments, .. } = &mut proof.answer {
+        for value in assignments.values_mut() {
+            *value = Expr::int(99);
+        }
+    }
+    assert!(
+        !verify(&sol).passed(),
+        "forged partial-fraction coefficients must be rejected by independent verify"
+    );
+}

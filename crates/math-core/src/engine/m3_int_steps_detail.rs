@@ -6,8 +6,8 @@
 #![forbid(unsafe_code)]
 
 use crate::ast::{
-    Answer, AssignRole, CalcKind, CalcLine, Confidence, Domain, Expr, MethodId, Obligation, RuleId,
-    Step, StepDetail, SubProof, SubProofRole, SymbolId, Unsupported,
+    AssignRole, CalcKind, CalcLine, Confidence, Domain, Expr, MethodId, Obligation, RuleId, Step,
+    StepDetail, SubProof, SubProofRole, SymbolId, Unsupported,
 };
 
 use crate::canon::eval::rat_to_expr;
@@ -103,11 +103,22 @@ fn standard_steps(
             var,
         )))),
     ));
-    steps.push(final_step(
-        antiderivative.clone(),
-        "integrate_by_parts",
-        Vec::new(),
-    ));
+    let mut last = final_step(antiderivative.clone(), "integrate_by_parts", Vec::new());
+    let raw_diff = Expr::add(vec![
+        Expr::mul(vec![plan.u.clone(), plan.v.clone()]),
+        Expr::mul(vec![Expr::int(-1), plan.tail.clone()]),
+    ]);
+    if !same_visible(&raw_diff, antiderivative) {
+        last.detail = Some(StepDetail::Calculations(vec![CalcLine {
+            kind: CalcKind::ExprChain,
+            lhs: None,
+            var: Some(var.clone()),
+            formula: None,
+            chain: vec![raw_diff, antiderivative.clone()],
+            confidence: Confidence::Proved,
+        }]));
+    }
+    steps.push(last);
     steps
 }
 
@@ -173,7 +184,7 @@ fn assign_subexpr(body: &Expr, var: &SymbolId, plan: &integrate_parts::Plan) -> 
 fn remainder_proof(integrand: Expr, antiderivative: Expr, var: &SymbolId) -> SubProof {
     let problem = Expr::integral(integrand, Some(var.clone()), None);
     let step = Step::conclusion(
-        RuleId::new("integrate_by_parts"),
+        RuleId::new("integrate_table"),
         problem.clone(),
         antiderivative.clone(),
         Obligation::AntiderivativeCheck,
@@ -183,7 +194,7 @@ fn remainder_proof(integrand: Expr, antiderivative: Expr, var: &SymbolId) -> Sub
     SubProof {
         role: SubProofRole::IntegralRemainder,
         problem,
-        method: MethodId::IntegralByParts,
+        method: MethodId::IntegralTable,
         target_vars: vec![var.clone()],
         domain: Domain::real(),
         steps: vec![step],
@@ -223,9 +234,13 @@ pub(crate) fn fraction_steps(
             ),
         ]);
     }
-    let detail = trace
-        .system
-        .map(|(problem, answer)| StepDetail::SubProof(Box::new(fraction_proof(problem, answer))));
+    let detail = trace.system.map(|(problem, answer)| {
+        StepDetail::SubProof(Box::new(super::m3_int_steps::fraction_proof(
+            problem,
+            answer,
+            trace.identity,
+        )))
+    });
     Ok(vec![
         step(
             Expr::integral(trace.integrand.clone(), Some(var.clone()), None),
@@ -383,29 +398,4 @@ pub(crate) fn substitution_detail(
 fn same_visible(left: &Expr, right: &Expr) -> bool {
     left == right
         || crate::display_ast::expr_to_display(left) == crate::display_ast::expr_to_display(right)
-}
-
-fn fraction_proof(problem: Expr, answer: Answer) -> SubProof {
-    let target_vars = match &answer {
-        Answer::SystemSolution { assignments, .. } => assignments.keys().cloned().collect(),
-        _ => Vec::new(),
-    };
-    let step = Step::conclusion(
-        RuleId::new("integrate_partial_decomp"),
-        problem.clone(),
-        problem.clone(),
-        Obligation::SystemSubstitution,
-        Confidence::Proved,
-        Vec::new(),
-    );
-    SubProof {
-        role: SubProofRole::PartialFracSystem,
-        problem,
-        method: MethodId::IntegralPartialFractions,
-        target_vars,
-        domain: Domain::real(),
-        steps: vec![step],
-        answer,
-        confidence: Confidence::Proved,
-    }
 }

@@ -85,12 +85,22 @@ fn factor_detail(before: &Expr, after: &Expr, var: &SymbolId) -> Option<StepDeta
             } else {
                 (a, b, c)
             };
-            let value = super::limits_helpers::substitute(before, var, &rat_expr(&single.0));
+            let root_expr = rat_expr(&single.0);
+            let value = super::limits_helpers::substitute(before, var, &root_expr);
             if !calc_chain_equiv(&value, &Expr::int(0)) {
                 return None;
             }
-            lines.push(calc_line(None, vec![value, Expr::int(0)]));
-            (single.1.clone(), pair(left.1, right.1)?)
+            let p_at_root = Expr::func_call(SymbolId::new("P"), 0, vec![root_expr]);
+            lines.push(calc_line(Some(p_at_root), vec![value, Expr::int(0)]));
+            let q = pair(left.1, right.1)?;
+            let division = Expr::mul(vec![
+                before.clone(),
+                Expr::pow(single.1.clone(), Expr::int(-1)),
+            ]);
+            if calc_chain_equiv(&division, &q) {
+                lines.push(calc_line(None, vec![division, q.clone()]));
+            }
+            (single.1.clone(), q)
         }
         [a, b, c, d] if a.0 == b.0.neg_val() && c.0 == d.0.neg_val() => {
             (pair(a.1, b.1)?, pair(c.1, d.1)?)

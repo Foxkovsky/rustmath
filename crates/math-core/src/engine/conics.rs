@@ -259,8 +259,10 @@ fn solve_kernel(problem: &Expr) -> Result<Option<KernelOutcome>, Unsupported> {
         ));
     }
     let mut final_eq = props.canonical_eq.clone();
+    let needs_shift = needs_canonical_rewrite(parsed.as_ref());
     if let Some((coeffs, x, y)) = &parsed
-        && let Some(completed) = super::m4_series_conic_steps::completed_square_eq(coeffs, x, y)
+        && let Some((completed, shift_line)) =
+            super::m4_series_conic_steps::completed_square_eq(coeffs, x, y)
         && distinct(&completed, problem)
         && super::m4_series_conic_steps::same_residual(problem, &completed)
     {
@@ -270,9 +272,11 @@ fn solve_kernel(problem: &Expr) -> Result<Option<KernelOutcome>, Unsupported> {
             calculations(vec![props.canonical_eq.clone()]),
             "conic_complete_square",
         );
-        step.detail = None;
+        step.detail =
+            (shift_line.chain.len() >= 2).then(|| StepDetail::Calculations(vec![shift_line]));
         steps.push(step);
-    } else if distinct(&props.canonical_eq, problem)
+    } else if needs_shift
+        && distinct(&props.canonical_eq, problem)
         && super::m4_series_conic_steps::same_residual(problem, &props.canonical_eq)
     {
         let mut step = algebra_step(
@@ -282,6 +286,8 @@ fn solve_kernel(problem: &Expr) -> Result<Option<KernelOutcome>, Unsupported> {
         );
         step.detail = None;
         steps.push(step);
+    } else {
+        final_eq = problem.clone();
     }
     let mut last = conclusion(
         final_eq,
@@ -292,6 +298,16 @@ fn solve_kernel(problem: &Expr) -> Result<Option<KernelOutcome>, Unsupported> {
     last.args = super::steps_m4_series::conic_shapes(problem);
     steps.push(last);
     Ok(assemble(steps, Some(Answer::Conic(props))))
+}
+
+fn needs_canonical_rewrite(parsed: Option<&(Coeffs, SymbolId, SymbolId)>) -> bool {
+    parsed.is_none_or(|(c, _, _)| {
+        let shifted = !c.b.is_zero()
+            || (!c.a.is_zero() && !c.d.is_zero())
+            || (!c.c.is_zero() && !c.e.is_zero());
+        let unscaled_central = !c.a.is_zero() && !c.c.is_zero() && c.f != rat(-1);
+        shifted || unscaled_central
+    })
 }
 
 fn invariant_calc_detail(coeffs: &Coeffs) -> Result<StepDetail, Unsupported> {

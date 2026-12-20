@@ -6,8 +6,8 @@
 #![forbid(unsafe_code)]
 
 use crate::ast::{
-    Answer, CalcKind, CalcLine, Confidence, Domain, Expr, FuncKind, MethodId, Obligation, RuleId,
-    Step, StepDetail, SubProof, SubProofRole, SymbolId,
+    Answer, CalcKind, CalcLine, Confidence, Domain, Expr, FuncKind, MethodId, Obligation, Opts,
+    RelOp, RuleId, Step, StepDetail, SubProof, SubProofRole, SymbolId,
 };
 
 use super::eval_chain;
@@ -70,16 +70,6 @@ pub(crate) fn area_outcome(
     zeros: &[Expr],
     value: Expr,
 ) -> KernelOutcome {
-    let detail = StepDetail::SubProof(Box::new(primitive_proof(body, var, primitive, method)));
-    let first = KernelStep {
-        after: current.clone(),
-        obligation: Obligation::ExprIdentity,
-        args: zeros.to_vec(),
-        kind: crate::ast::StepKind::Conclusion,
-        rule: Some("area_find_zeros"),
-        detail: Some(detail),
-        substeps: Vec::new(),
-    };
     let chain = Chain {
         var,
         body,
@@ -89,14 +79,7 @@ pub(crate) fn area_outcome(
         upper,
     };
     let mut rest = Vec::with_capacity(2);
-    let first = if zeros.is_empty() && crate::poly::unipoly::affine_radical(body, var).is_some() {
-        bar_step(&chain, step_args(&chain))
-    } else {
-        if zeros.is_empty() {
-            rest.push(bar_step(&chain, step_args(&chain)));
-        }
-        first
-    };
+    let first = area_intro_step(current, &chain, zeros, &mut rest);
     let mut args = vec![primitive.clone()];
     args.extend(zeros.iter().cloned());
     args.push(super::steps_m3_integral::split_marker(zeros.len() + 2));
@@ -383,6 +366,71 @@ pub(super) fn primitive_proof(
         answer: integrate::antiderivative_answer(primitive.clone(), var.clone()),
         confidence: Confidence::Proved,
     }
+}
+
+/// First step of an area walkthrough: zero check + primitive bar when unsplit, or primitive subproof.
+fn area_intro_step(
+    current: &Expr,
+    chain: &Chain<'_>,
+    zeros: &[Expr],
+    rest: &mut Vec<KernelStep>,
+) -> KernelStep {
+    if zeros.is_empty() {
+        if crate::poly::unipoly::affine_radical(chain.body, chain.var).is_none()
+            && let Some(zero_detail) = area_zero_check_detail(chain.body, chain.var)
+        {
+            rest.push(bar_step(chain, step_args(chain)));
+            return KernelStep {
+                after: current.clone(),
+                obligation: Obligation::ExprIdentity,
+                args: Vec::new(),
+                kind: crate::ast::StepKind::Conclusion,
+                rule: Some("area_find_zeros"),
+                detail: Some(zero_detail),
+                substeps: Vec::new(),
+            };
+        }
+        return bar_step(chain, step_args(chain));
+    }
+    KernelStep {
+        after: current.clone(),
+        obligation: Obligation::ExprIdentity,
+        args: zeros.to_vec(),
+        kind: crate::ast::StepKind::Conclusion,
+        rule: Some("area_find_zeros"),
+        detail: Some(StepDetail::SubProof(Box::new(primitive_proof(
+            chain.body,
+            chain.var,
+            chain.primitive,
+            chain.method,
+        )))),
+        substeps: Vec::new(),
+    }
+}
+
+/// Lists the solved boundary/exterior zeros of `body = 0` when no interior split occurs.
+fn area_zero_check_detail(body: &Expr, var: &SymbolId) -> Option<StepDetail> {
+    let eq = Expr::rel(RelOp::Eq, body.clone(), Expr::int(0));
+    let sol = crate::engine::solve(&eq, &Opts::new().with_target_var(var.clone())).ok()?;
+    let Answer::RootSet { roots, .. } = sol.answer else {
+        return None;
+    };
+    if roots.is_empty() || roots.len() > 4 {
+        return None;
+    }
+    let lines = roots
+        .into_iter()
+        .enumerate()
+        .map(|(idx, root)| CalcLine {
+            kind: CalcKind::ExprChain,
+            lhs: Some(Expr::Symbol(SymbolId::new(format!("x_{}", idx + 1)))),
+            var: None,
+            formula: None,
+            chain: vec![root.expr],
+            confidence: Confidence::Proved,
+        })
+        .collect();
+    Some(StepDetail::Calculations(lines))
 }
 
 mod rules {

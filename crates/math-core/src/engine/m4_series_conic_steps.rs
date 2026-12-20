@@ -190,8 +190,12 @@ fn geometric_detail(node: &Expr, answer: &SeriesConvergence) -> Option<StepDetai
     if first == Expr::int(0) || ratio == Expr::int(1) {
         return None;
     }
+    let first_name = match lower.as_ref() {
+        Expr::Int(v) if v.to_i64() == Some(0) => "a_0",
+        _ => "a_1",
+    };
     let mut lines = vec![
-        geometric_line("a_1", vec![first.clone()]),
+        geometric_line(first_name, vec![first.clone()]),
         geometric_line("r", vec![parts.ratio.clone()]),
     ];
     if !matches!(answer.verdict, ConvergenceVerdict::Diverges)
@@ -239,6 +243,13 @@ pub(crate) fn two_step_series(
             None if rule == "series_power_radius" => ("kernel_series_find_radius", detail),
             None => ("limit_infinity", detail),
         },
+        SeriesTestKind::RootTest if geometric_detail(node, &answer).is_some() => {
+            if matches!(detail, Some(StepDetail::SubProof(_))) {
+                ("series_geometric_params", detail)
+            } else {
+                ("series_geometric_params", geometric_detail(node, &answer))
+            }
+        }
         _ if matches!(detail, Some(StepDetail::SubProof(_))) => ("limit_infinity", detail),
         _ if rule == "series_power_radius" => ("kernel_series_find_radius", detail),
         _ => ("limit_infinity", detail),
@@ -360,12 +371,12 @@ fn cubic_detail(
     ])
 }
 
-/// Completed-square form `A(x - h)^2 + C(y - k)^2 + F' = 0` for unrotated central conics.
+/// Completed-square form `A(x - h)^2 + C(y - k)^2 + F' = 0` and its constant-shift line.
 pub(crate) fn completed_square_eq(
     coeffs: &super::conics::Coeffs,
     x: &SymbolId,
     y: &SymbolId,
-) -> Option<Expr> {
+) -> Option<(Expr, CalcLine)> {
     if !coeffs.b.is_zero() || coeffs.a.is_zero() || coeffs.c.is_zero() {
         return None;
     }
@@ -393,7 +404,51 @@ pub(crate) fn completed_square_eq(
         super::conics::term(&coeffs.c, vec![shifted(y, &k)]),
         super::conics::term(&rem, Vec::new()),
     ]);
-    Some(Expr::rel(crate::ast::RelOp::Eq, lhs, Expr::int(0)))
+    let shift_line = completed_const_shift_line(&coeffs.f, &ah2, &ck2, &rem);
+    Some((
+        Expr::rel(crate::ast::RelOp::Eq, lhs, Expr::int(0)),
+        shift_line,
+    ))
+}
+
+/// Shows the exact constant shift `F - A*h^2 - C*k^2 = F'` during square completion.
+fn completed_const_shift_line(
+    f: &crate::canon::surd::QuadSurd,
+    ah2: &crate::canon::surd::QuadSurd,
+    ck2: &crate::canon::surd::QuadSurd,
+    rem: &crate::canon::surd::QuadSurd,
+) -> CalcLine {
+    let neg_term = |val: &crate::canon::surd::QuadSurd| {
+        Expr::mul(vec![Expr::int(-1), super::conics::qexpr(val)])
+    };
+    let mut sum_parts = Vec::with_capacity(3);
+    if !f.is_zero() {
+        sum_parts.push(super::conics::qexpr(f));
+    }
+    if !ah2.is_zero() {
+        sum_parts.push(neg_term(ah2));
+    }
+    if !ck2.is_zero() {
+        sum_parts.push(neg_term(ck2));
+    }
+    let raw_const = if sum_parts.len() >= 2 {
+        Expr::add(sum_parts)
+    } else {
+        sum_parts.pop().unwrap_or_else(|| Expr::int(0))
+    };
+    let rem_expr = super::conics::qexpr(rem);
+    let mut chain = vec![raw_const];
+    if chain.last() != Some(&rem_expr) {
+        chain.push(rem_expr);
+    }
+    CalcLine {
+        kind: CalcKind::ExprChain,
+        lhs: None,
+        var: None,
+        formula: None,
+        chain,
+        confidence: Confidence::Proved,
+    }
 }
 
 /// True when completing the square only rewrites the same polynomial residual.

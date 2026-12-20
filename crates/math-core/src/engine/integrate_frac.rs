@@ -13,6 +13,7 @@ use std::collections::BTreeMap;
 pub(crate) struct FracTrace {
     pub(crate) integrand: Expr,
     pub(crate) system: Option<(Expr, Answer)>,
+    pub(crate) identity: Option<(Expr, Expr)>,
     pub(crate) result: Expr,
 }
 /// Integrates a rational function, or returns `None` for non-rational input.
@@ -31,6 +32,7 @@ pub(crate) fn trace(body: &Expr, var: &SymbolId) -> Result<Option<FracTrace>, Un
         return Ok(Some(FracTrace {
             integrand: Expr::int(0),
             system: None,
+            identity: None,
             result: Expr::int(0),
         }));
     }
@@ -38,6 +40,7 @@ pub(crate) fn trace(body: &Expr, var: &SymbolId) -> Result<Option<FracTrace>, Un
     let mut result_terms = Vec::new();
     let mut integrand_terms = Vec::new();
     let mut system = None;
+    let mut identity = None;
     if !quotient.is_zero() {
         result_terms.push(super::steps_m3_integral::integrate_poly(&quotient, var)?);
         integrand_terms.push(quotient.to_expr(var));
@@ -47,10 +50,12 @@ pub(crate) fn trace(body: &Expr, var: &SymbolId) -> Result<Option<FracTrace>, Un
         result_terms.push(fraction.integrated);
         integrand_terms.push(fraction.integrand);
         system = Some(fraction.system);
+        identity = Some(fraction.identity);
     }
     Ok(Some(FracTrace {
         integrand: canon(&Expr::add(integrand_terms))?,
         system,
+        identity,
         result: canon(&Expr::add(result_terms))?,
     }))
 }
@@ -58,6 +63,7 @@ struct Fraction {
     integrated: Expr,
     integrand: Expr,
     system: (Expr, Answer),
+    identity: (Expr, Expr),
 }
 fn fraction_part(
     body: &Expr,
@@ -112,11 +118,12 @@ fn fraction_part(
     let columns = basis_columns(denom, &linears, &quadratics)?;
     let solution = solve_system(remainder, &columns, degree)?;
     let (integrated, integrand) = render_decomposition(&linears, &quadratics, &solution, var)?;
-    let system = coefficient_system(&columns, &solution, remainder, degree)?;
+    let (system, identity) = coefficient_system(&columns, &solution, remainder, degree, var)?;
     Ok(Fraction {
         integrated,
         integrand,
         system,
+        identity,
     })
 }
 fn basis_columns(
@@ -225,13 +232,16 @@ fn render_decomposition(
         canon(&Expr::add(integrand))?,
     ))
 }
+type CoeffSystem = ((Expr, Answer), (Expr, Expr));
+
 /// Builds the exact coefficient system `Σ column_j * A_j = remainder`.
 fn coefficient_system(
     columns: &[UniPoly],
     solution: &[Rat],
     remainder: &UniPoly,
     degree: usize,
-) -> Result<(Expr, Answer), Unsupported> {
+    var: &SymbolId,
+) -> Result<CoeffSystem, Unsupported> {
     let vars: Vec<SymbolId> = (0..columns.len())
         .map(|index| {
             let name = u8::try_from(index)
@@ -259,13 +269,24 @@ fn coefficient_system(
         .zip(solution)
         .map(|(var, value)| (var.clone(), rat_to_expr(value)))
         .collect();
+    let identity_rhs = Expr::add(
+        vars.iter()
+            .zip(columns)
+            .map(|(coeff_var, poly)| {
+                Expr::mul(vec![Expr::Symbol(coeff_var.clone()), poly.to_expr(var)])
+            })
+            .collect(),
+    );
     Ok((
-        problem,
-        Answer::SystemSolution {
-            assignments,
-            free_vars: Vec::new(),
-            completeness: Completeness::SoundOnly,
-        },
+        (
+            problem,
+            Answer::SystemSolution {
+                assignments,
+                free_vars: Vec::new(),
+                completeness: Completeness::Complete,
+            },
+        ),
+        (remainder.to_expr(var), identity_rhs),
     ))
 }
 fn quadratic_term(
@@ -396,28 +417,23 @@ fn factor_denom_with_hints(
     denom: &UniPoly,
     var: &SymbolId,
 ) -> Result<Vec<(UniPoly, u32)>, Unsupported> {
-    let direct = factor_unipoly(denom)?;
-    if direct.factors.iter().all(|f| f.poly.degree() <= Some(2)) {
-        return Ok(direct
-            .factors
-            .into_iter()
-            .map(|f| (f.poly, f.multiplicity))
-            .collect());
+    let direct: Vec<(UniPoly, u32)> = factor_unipoly(denom)?
+        .factors
+        .into_iter()
+        .map(|f| (f.poly, f.multiplicity))
+        .collect();
+    if direct.iter().all(|(p, _)| p.degree() <= Some(2)) {
+        return Ok(direct);
     }
     let mut hints = Vec::new();
     collect_denom_factors(body, var, &mut hints);
     if hints.len() < 2 {
-        return Ok(direct
-            .factors
-            .into_iter()
-            .map(|f| (f.poly, f.multiplicity))
-            .collect());
+        return Ok(direct);
     }
     let mut merged: Vec<(UniPoly, u32)> = Vec::new();
     let mut prod = UniPoly::one();
     for (poly, mult) in hints {
-        let fz = factor_unipoly(&poly)?;
-        for factor in fz.factors {
+        for factor in factor_unipoly(&poly)?.factors {
             let count = factor.multiplicity.saturating_mul(mult);
             for _ in 0..count {
                 prod = prod.checked_mul(&factor.poly)?;
@@ -429,21 +445,13 @@ fn factor_denom_with_hints(
             }
         }
     }
-    let Some(lead) = denom.leading_coeff().cloned() else {
-        return Ok(direct
-            .factors
-            .into_iter()
-            .map(|f| (f.poly, f.multiplicity))
-            .collect());
-    };
-    if prod.checked_scale(&lead)? == *denom {
+    if denom
+        .leading_coeff()
+        .is_some_and(|lead| prod.checked_scale(lead).is_ok_and(|p| p == *denom))
+    {
         return Ok(merged);
     }
-    Ok(direct
-        .factors
-        .into_iter()
-        .map(|f| (f.poly, f.multiplicity))
-        .collect())
+    Ok(direct)
 }
 
 fn collect_denom_factors(expr: &Expr, var: &SymbolId, out: &mut Vec<(UniPoly, u32)>) {

@@ -15,9 +15,9 @@ step 0 [Conclusion]: Выберем u и d*v для интегрирования
   calc: integral(e^x) dx = e^x
 step 1 [Transform]: Применим интегрирование по частям | integral(x*e^x, x) -> x*e^x - integral(e^x, x)
   text: Применим интегрирование по частям
-  subproof: integral(e^x) dx | Проинтегрируем по частям | e^x+C
-    step 0 [Conclusion]: Применим интегрирование по частям | integral(e^x, x) -> e^x
-      text: Применим интегрирование по частям
+  subproof: integral(e^x) dx | Проинтегрируем по таблице | e^x+C
+    step 0 [Conclusion]: Используем табличный интеграл | integral(e^x, x) -> e^x
+      text: Используем табличный интеграл
       summary: e^x+C
 step 2 [Conclusion]: Применим интегрирование по частям | x*e^x - integral(e^x, x) -> x*e^x - e^x
   text: Применим интегрирование по частям

@@ -15,9 +15,9 @@ step 0 [Conclusion]: Choose u and d*v for integration by parts | integral(ln(3x)
   calc: integral(1) dx = x
 step 1 [Transform]: Apply integration by parts | integral(ln(3x), x) -> ln(3x)*x - integral(1, x)
   text: Apply integration by parts
-  subproof: integral(1) dx | Integrate by parts | x+C
-    step 0 [Conclusion]: Apply integration by parts | integral(1, x) -> x
-      text: Apply integration by parts
+  subproof: integral(1) dx | Integrate using the table | x+C
+    step 0 [Conclusion]: Use a table integral | integral(1, x) -> x
+      text: Use a table integral
       summary: x+C
 step 2 [Conclusion]: Apply integration by parts | ln(3x)*x - integral(1, x) -> x*ln(3x) - x
   text: Apply integration by parts

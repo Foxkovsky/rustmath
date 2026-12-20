@@ -12,9 +12,9 @@ step 0 [Conclusion]: Найдём точки излома обоих модул�
   summary: Eq(x_1,0), Eq(x_2,1)
   calc: x_1 = 0
   calc: x_2 = 1
-  calc: {Lt(x,0); Eq(Neg(2*x)+1,1)}
+  calc: {Lt(x,0); Eq(Neg(2*x)+1,1); Eq(x,0)}
   calc: {Ge(x,0); Lt(x,1); Eq(1,1)}
-  calc: {Ge(x,1); Eq(2*x+Neg(1),1)}
+  calc: {Ge(x,1); Eq(2*x+Neg(1),1); Eq(x,1)}
 step 1 [Conclusion]: Разобьём уравнение с модулем на случаи | abs(x) + abs(x - 1) = 1 -> abs(x) + abs(x - 1) = 1
   text: Разобьём уравнение с модулем на случаи
   summary: x∈(0 (in), 1 (in))

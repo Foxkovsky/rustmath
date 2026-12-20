@@ -233,8 +233,33 @@ fn final_calc_detail(state: &Expr, final_expr: &Expr) -> Option<crate::ast::Step
     if !expanded.free_symbols().is_empty() {
         return None;
     }
-    let chain = eval_chain::arith_eval_chain(&expanded, final_expr);
+    let chain = compact_term_sum_chain(&expanded, final_expr)
+        .unwrap_or_else(|| eval_chain::arith_eval_chain(&expanded, final_expr));
     (chain.len() >= 2).then(|| calculation(chain))
+}
+
+/// Evaluates all terms in an expanded sum simultaneously so dot-product arithmetic
+/// renders as `a1*b1 + a2*b2 + ... = p1 + p2 + ... = total` without repeating products.
+fn compact_term_sum_chain(expanded: &Expr, final_expr: &Expr) -> Option<Vec<Expr>> {
+    let Expr::Add(terms) = expanded else {
+        return None;
+    };
+    if terms.len() < 2 {
+        return None;
+    }
+    let evaluated = terms
+        .iter()
+        .map(|term| crate::canon::canon(term).ok())
+        .collect::<Option<Vec<_>>>()?;
+    let summed = Expr::add(evaluated);
+    let mut chain = vec![expanded.clone()];
+    if chain.last() != Some(&summed) {
+        chain.push(summed);
+    }
+    if chain.last() != Some(final_expr) {
+        chain.push(final_expr.clone());
+    }
+    Some(chain)
 }
 
 fn is_leaf_vector(expr: &Expr) -> bool {

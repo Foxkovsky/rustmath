@@ -9,9 +9,20 @@ domain: ℝ; x - 1 != 0; x^2 - 1 != 0; x + 1 != 0
 status: Symbolically proved
 step 0 [Transform]: Decompose into partial fractions | integral(1/(x^2 - 1), x) -> integral((1/2)/(x - 1) - (1/2)/(x + 1), x)
   text: Decompose into partial fractions
-  subproof: {Eq(A+Neg(B),1); Eq(A+B,0)} | Integrate by partial fractions | Eq(A,1/2), Eq(B,Neg(1/2))
+  subproof: {Eq(A+Neg(B),1); Eq(A+B,0)} | Solve the linear system by elimination | Eq(A,1/2), Eq(B,Neg(1/2))
     step 0 [Conclusion]: Decompose into partial fractions | system(A - B = 1, A + B = 0) -> system(A - B = 1, A + B = 0)
       text: Decompose into partial fractions
+      summary: Eq(1,A*x+B*x+A+Neg(B))
+  calc: 1 = A*(x+1)+B*(x+Neg(1)) = A*x+B*x+A+Neg(B)
+    step 1 [Transform]: Solve the system by elimination | system(A - B = 1, A + B = 0) -> system(A - B = 1, 2B = -1)
+      text: Solve the system by elimination
+  subproof: Eq(2*B,Neg(1)) | Solve the linear system by elimination | Neg(1/2)
+    step 0 [Transform]: Verify the answer | 2B = -1 -> B = -1/2
+      text: Verify the answer
+    step 2 [Transform]: Back-substitute to finish the solution | system(A - B = 1, 2B = -1) -> system(A = 1/2, B = -1/2)
+      text: Back-substitute to finish the solution
+    step 3 [Conclusion]: Verify the answer | system(A = 1/2, B = -1/2) -> system(A = 1/2, B = -1/2)
+      text: Verify the answer
       summary: Eq(A,1/2), Eq(B,Neg(1/2))
 step 1 [Conclusion]: Integrate each partial fraction | integral((1/2)/(x - 1) - (1/2)/(x + 1), x) -> (1/2)*ln(abs(x - 1)) - (1/2)*ln(abs(x + 1))
   text: Integrate each partial fraction

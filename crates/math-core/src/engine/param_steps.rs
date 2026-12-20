@@ -300,7 +300,10 @@ fn abs_breakpoints(problem: &Expr, var: &SymbolId) -> Option<(Vec<Expr>, Vec<Exp
             })
             .collect();
         let lhs = crate::canon::canon_expand(&Expr::add(terms)).ok()?;
-        rows.push(Expr::rel(RelOp::Eq, lhs, rhs.clone()));
+        rows.push(Expr::rel(RelOp::Eq, lhs.clone(), rhs.clone()));
+        if let Some(outcome) = super::abs_eq::abs_case_outcome(&lhs, rhs, var) {
+            rows.push(outcome);
+        }
         cases.push(Expr::System(rows));
     }
     Some((points, cases))

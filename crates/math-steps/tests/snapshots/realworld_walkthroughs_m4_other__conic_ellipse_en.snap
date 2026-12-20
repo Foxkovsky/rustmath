@@ -12,9 +12,7 @@ step 0 [Conclusion]: Compute the conic invariants to classify the curve | x^2/4 
   summary: Eq(I_2,1/36), Eq(Δ,Neg(1/36))
   calc: I_2 = 1/36
   calc: Δ = Neg(1/36)
-step 1 [Transform]: Collect all terms on the left and complete the square where needed | x^2/4 + y^2/9 = 1 -> (1/4)*x^2 + (1/9)*y^2 - 1 = 0
-  text: Collect all terms on the left and complete the square where needed
-step 2 [Conclusion]: Identify the conic type and read its geometric parameters | (1/4)*x^2 + (1/9)*y^2 - 1 = 0 -> (1/4)*x^2 + (1/9)*y^2 - 1 = 0
+step 1 [Conclusion]: Identify the conic type and read its geometric parameters | x^2/4 + y^2/9 = 1 -> x^2/4 + y^2/9 = 1
   text: Identify the conic type and read its geometric parameters
   summary: ellipse: Eq(x^2/4+y^2/9,1); center C(0,0); Eq(e,sqrt(5)/3)
   calc: c = sqrt(9+Neg(4)) = sqrt(5)

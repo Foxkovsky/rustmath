@@ -169,11 +169,12 @@ fn determinant_detail(
         return None;
     }
     let expansion = expansion?;
-    let chain = eval_chain::arith_eval_chain(expansion, after);
-    let chain = if matrix.len() <= 3 {
-        chain
+    let chain = if matrix.len() == 3 {
+        super::m4_matrix_cells::compact_det3_chain(matrix, expansion, after)
+            .unwrap_or_else(|| eval_chain::arith_eval_chain(expansion, after))
     } else {
-        tail(chain, 6)
+        let raw = eval_chain::arith_eval_chain(expansion, after);
+        if matrix.len() <= 2 { raw } else { tail(raw, 6) }
     };
     (chain.len() >= 2).then(|| {
         StepDetail::Calculations(vec![CalcLine {

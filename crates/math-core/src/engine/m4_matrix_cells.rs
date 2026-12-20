@@ -133,3 +133,57 @@ fn as_u32(expr: &Expr) -> Option<u32> {
         _ => None,
     }
 }
+
+/// Compact `[expansion, evaluated_cofactor_terms, total]` chain for 3x3 numeric determinants.
+pub(super) fn compact_det3_chain(
+    matrix: &Matrix,
+    expansion: &Expr,
+    after: &Expr,
+) -> Option<Vec<Expr>> {
+    let row = matrix.first()?;
+    let mut terms = Vec::new();
+    for (col, entry) in row.iter().enumerate() {
+        let minor_det = super::steps_m4_alg::determinant_scalar(&minor_matrix(matrix, 0, col))?;
+        let sign = if col % 2 == 0 { 1 } else { -1 };
+        let term = crate::canon::canon(&Expr::mul(vec![Expr::int(sign), entry.clone(), minor_det]))
+            .ok()?;
+        if term != Expr::int(0) {
+            terms.push(term);
+        }
+    }
+    let summary = if terms.is_empty() {
+        Expr::int(0)
+    } else if terms.len() == 1 {
+        terms.remove(0)
+    } else {
+        Expr::add(terms)
+    };
+    let mut chain = vec![expansion.clone()];
+    if summary != *expansion
+        && summary != *after
+        && crate::verify::calc_chain_equiv(expansion, &summary)
+        && crate::verify::calc_chain_equiv(&summary, after)
+    {
+        chain.push(summary);
+    }
+    if chain.last() != Some(after) {
+        chain.push(after.clone());
+    }
+    (chain.len() >= 2).then_some(chain)
+}
+
+fn minor_matrix(matrix: &Matrix, skip_row: usize, skip_col: usize) -> Matrix {
+    matrix
+        .iter()
+        .enumerate()
+        .filter(|&(r, _)| r != skip_row)
+        .map(|(_, cells)| {
+            cells
+                .iter()
+                .enumerate()
+                .filter(|&(c, _)| c != skip_col)
+                .map(|(_, cell)| cell.clone())
+                .collect()
+        })
+        .collect()
+}

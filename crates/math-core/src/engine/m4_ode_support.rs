@@ -195,8 +195,18 @@ pub(super) fn log_without_abs(expr: &Expr, _var: &SymbolId) -> Expr {
     }
 }
 
-/// Builds the compact IVP certificate carried by the terminal step.
-pub(super) fn ivp_proof(problem: &OdeProblem, particular: &OdeSolution) -> SubProof {
+/// Builds the IVP certificate carried by the terminal step, deriving the
+/// integration constant(s) from the initial condition when solvable.
+pub(super) fn ivp_proof(
+    problem: &OdeProblem,
+    general: &OdeSolution,
+    particular: &OdeSolution,
+) -> SubProof {
+    if problem.order == 1
+        && let Some(proof) = first_order_ivp_subproof(problem, general)
+    {
+        return proof;
+    }
     let mut items = vec![problem.equation.clone()];
     items.extend(problem.conditions.iter().cloned());
     let system = Expr::system(items);
@@ -223,6 +233,42 @@ pub(super) fn ivp_proof(problem: &OdeProblem, particular: &OdeSolution) -> SubPr
         answer: Answer::Ode(particular.clone()),
         confidence: Confidence::Proved,
     }
+}
+
+fn first_order_ivp_subproof(problem: &OdeProblem, general: &OdeSolution) -> Option<SubProof> {
+    let c1 = general.constants.first()?;
+    let (point, initial) =
+        super::ode_ivp_solve::condition(&problem.conditions, &problem.dependent, 0)?;
+    let Expr::Rel(RelOp::Eq, lhs, rhs) = &general.relation else {
+        return None;
+    };
+    let general_rhs = if matches!(lhs.as_ref(), Expr::Symbol(s) if s == &problem.dependent) {
+        rhs.as_ref()
+    } else if matches!(rhs.as_ref(), Expr::Symbol(s) if s == &problem.dependent) {
+        lhs.as_ref()
+    } else {
+        return None;
+    };
+    let substituted = ode::substitute(general_rhs, &problem.independent, &point);
+    let eq = Expr::rel(RelOp::Eq, substituted, initial);
+    let opts = crate::ast::Opts::new().with_target_var(c1.clone());
+    let solved = crate::solve(&eq, &opts).ok()?;
+    if solved.confidence != Confidence::Proved {
+        return None;
+    }
+    let Answer::RootSet { roots, .. } = &solved.answer else {
+        return None;
+    };
+    (roots.len() == 1).then_some(SubProof {
+        role: SubProofRole::OdeIvp,
+        problem: solved.problem,
+        method: solved.method,
+        target_vars: vec![c1.clone()],
+        domain: solved.domain,
+        steps: solved.steps,
+        answer: solved.answer,
+        confidence: solved.confidence,
+    })
 }
 
 /// Rejects a missing domain guard for a separated divisor.

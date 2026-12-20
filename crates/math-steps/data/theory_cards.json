@@ -3398,8 +3398,11 @@
   },
   "poly_factor_rational_roots": {
     "example": {
-      "after": "{(x-2)*(x-3)}",
-      "before": "{x^2-5*x+6}"
+      "after": null,
+      "before": "{x^3-6*x^2+11*x-6}",
+      "opts": {
+        "method": "poly_factoring"
+      }
     },
     "formula": "P(r) = 0 implies P(x) = (x - r) Q(x)",
     "formula_spans_en": [
