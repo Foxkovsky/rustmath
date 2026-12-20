@@ -100,6 +100,7 @@ class ExtendedPlotGalleryTest {
             Triple("system({x>1},{2*x-3<=7})", LocaleDto.ZH, PlotKindDto.FUNCTION),
             Triple("{nullspace({mat({mat_row({1},{2})},{mat_row({2},{4})})})}", LocaleDto.PT, PlotKindDto.FUNCTION),
             Triple("{sin({frac({pi},{3})})}", LocaleDto.EN, PlotKindDto.CONIC),
+            Triple("{lu({mat({mat_row({2},{1})},{mat_row({4},{5})})})}", LocaleDto.RU, PlotKindDto.FUNCTION),
         )
         for ((protocol, locale, expectedKind) in cases) {
             val resp = NativeSolverClient.solve(SolveRequest(protocolInput = protocol, locale = locale))
