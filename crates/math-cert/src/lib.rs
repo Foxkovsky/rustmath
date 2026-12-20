@@ -18,6 +18,7 @@ pub mod eigen_q;
 mod guards;
 pub mod ineq_q;
 mod json_guard;
+pub mod lean_export;
 pub mod linear_q;
 pub mod multivar_q;
 pub mod ode_poly_q;
@@ -54,6 +55,7 @@ pub use discrete_q::{
 pub use eigen_q::check_matrix_eigen_q;
 pub use ineq_q::check_poly_ineq_q;
 pub use json_guard::reject_duplicate_json_keys;
+pub use lean_export::export_certificate_lean;
 pub use linear_q::check_linear_system_q;
 pub use multivar_q::{check_gradient_q, check_implicit_deriv_q, check_trig_circle_q};
 pub use ode_poly_q::check_ode_poly_q;
