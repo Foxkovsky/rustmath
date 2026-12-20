@@ -5,7 +5,7 @@
 //! resulting fraction is reduced to a monic denominator.
 
 use crate::ast::{Expr, FuncKind, MAX_EXPR_NODES, SymbolId, Unsupported};
-use crate::canon::eval::{as_int, to_unsupported};
+use crate::canon::eval::to_unsupported;
 use crate::num::Rat;
 
 use super::unipoly::UniPoly;
@@ -212,12 +212,23 @@ fn collect_mul(items: &[Expr], var: &SymbolId) -> Result<Option<Collected>, Unsu
     Ok(Some(accumulated))
 }
 
+fn signed_int_i64(expr: &Expr) -> Option<i64> {
+    match expr {
+        Expr::Int(v) => v.to_i64(),
+        Expr::Mul(items) => match items.as_slice() {
+            [Expr::Int(a), Expr::Int(b)] => a.to_i64()?.checked_mul(b.to_i64()?),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
 fn collect_pow(
     base: &Expr,
     exponent: &Expr,
     var: &SymbolId,
 ) -> Result<Option<Collected>, Unsupported> {
-    let Some(power) = as_int(exponent).and_then(|value| value.to_i64()) else {
+    let Some(power) = signed_int_i64(exponent) else {
         return Ok(None);
     };
     let Some(mut value) = collect(base, var)? else {

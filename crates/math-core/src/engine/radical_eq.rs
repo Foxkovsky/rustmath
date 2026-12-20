@@ -396,10 +396,33 @@ fn refuted_without_raising(form: &Form) -> Result<bool, Unsupported> {
 }
 
 fn constant_sign(expr: &Expr) -> Result<Option<Ordering>, Unsupported> {
-    let Some(value) = QuadSurd::try_from_expr(&canon(expr)?)? else {
-        return Ok(None);
-    };
-    Ok(value.sign_real().ok())
+    let norm = canon(expr)?;
+    if let Some(value) = QuadSurd::try_from_expr(&norm)? {
+        return Ok(value.sign_real().ok());
+    }
+    if let Expr::Add(items) = &norm
+        && let [a, b] = items.as_slice()
+        && let (Some(va), Some(vb)) = (QuadSurd::try_from_expr(a)?, QuadSurd::try_from_expr(b)?)
+        && let (Ok(sa), Ok(sb)) = (va.sign_real(), vb.sign_real())
+        && sa != Ordering::Equal
+        && sb != Ordering::Equal
+    {
+        if sa == sb {
+            return Ok(Some(sa));
+        }
+        let sq_a = va.checked_mul(&va).ok();
+        let sq_b = vb.checked_mul(&vb).ok();
+        if let (Some(qa), Some(qb)) = (sq_a, sq_b)
+            && let Ok(ord) = qa.cmp_real(&qb)
+        {
+            return Ok(Some(match ord {
+                Ordering::Greater => sa,
+                Ordering::Less => sb,
+                Ordering::Equal => Ordering::Equal,
+            }));
+        }
+    }
+    Ok(None)
 }
 
 /// Solves the raised polynomial and filters every candidate.
@@ -414,6 +437,12 @@ pub(crate) fn radical_solution(
     let Some(form) = parse(problem) else {
         return Err(Unsupported::OutOfScope("nested_radicals"));
     };
+    if refuted_without_raising(&form)? {
+        return Ok(RadicalSolution {
+            kept: Vec::new(),
+            discarded: Vec::new(),
+        });
+    }
     let Some(target) = target_polynomial(&form)? else {
         return Err(Unsupported::OutOfScope("nested_radicals"));
     };

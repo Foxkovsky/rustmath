@@ -390,8 +390,13 @@ fn solve_nested_abs(
     Ok(Some(partition(problem, var, candidates)?))
 }
 
-/// Builds verified `|A| = B` split branches `A = B` and `A = -B`.
+/// Builds verified `|A| = B` or general single-`Abs` split branches.
 pub(crate) fn split_items(problem: &Expr, var: &SymbolId) -> Option<Vec<CaseItem>> {
+    split_isolated_abs(problem, var)
+        .or_else(|| super::abs_eq_general::general_split_items(problem, var))
+}
+
+fn split_isolated_abs(problem: &Expr, var: &SymbolId) -> Option<Vec<CaseItem>> {
     let (left, right) = equation_parts(problem)?;
     let (inner, other) = if let Some(inner) = abs_arg(left) {
         (inner, right)
@@ -465,36 +470,14 @@ pub(crate) fn split_detail(items: Vec<CaseItem>) -> StepDetail {
 ///
 /// Propagates numeric and canonicalization failures.
 pub(crate) fn abs_solution(problem: &Expr, var: &SymbolId) -> Result<TransSolution, Unsupported> {
-    if let Some(solution) = solve_single(problem, var)? {
-        return Ok(solution);
+    if let Some(sol) = solve_single(problem, var)? {
+        return Ok(sol);
     }
-    match solve_sum(problem, var)? {
-        Some(solution) => Ok(solution),
-        None => Err(Unsupported::OutOfScope("mixed_transcendental_equation")),
+    if let Some(sol) = solve_sum(problem, var)? {
+        return Ok(sol);
     }
+    super::abs_eq_general::solve_general_single_abs(problem, var)?
+        .ok_or(Unsupported::OutOfScope("mixed_transcendental_equation"))
 }
 
-/// Solves a linear interval equation `lhs = rhs` or marks a constant contradiction `lhs != rhs`.
-pub(super) fn abs_case_outcome(lhs: &Expr, rhs: &Expr, var: &SymbolId) -> Option<Expr> {
-    let diff = Expr::add(vec![
-        lhs.clone(),
-        Expr::mul(vec![Expr::int(-1), rhs.clone()]),
-    ]);
-    let coeffs = super::poly_extract::expression_coefficients(&diff, var).ok()??;
-    if coeffs.keys().any(|degree| *degree > 1) {
-        return None;
-    }
-    let constant = coeffs.get(&0).cloned().unwrap_or_else(Rat::zero);
-    match coeffs.get(&1) {
-        Some(slope) if !slope.is_zero() => {
-            let root = constant.neg_val().checked_div(slope).ok()?;
-            Some(Expr::rel(
-                RelOp::Eq,
-                Expr::Symbol(var.clone()),
-                super::limits_helpers::rat_expr(&root),
-            ))
-        }
-        _ if !constant.is_zero() => Some(Expr::rel(RelOp::Neq, lhs.clone(), rhs.clone())),
-        _ => None,
-    }
-}
+pub(super) use super::abs_eq_general::abs_case_outcome;

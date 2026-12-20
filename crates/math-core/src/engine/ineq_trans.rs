@@ -77,6 +77,18 @@ fn parse_form(problem: &Expr, var: &SymbolId) -> Option<(RelOp, Form)> {
     if let Some(form) = left_form(right, left, var) {
         return Some((super::ineq_extra::flip_op(op), form));
     }
+    if let Some((eff_op, degree, radicand, other)) =
+        super::ineq_trans_rad::affine_single_radical(op, left, right)
+    {
+        return Some((
+            eff_op,
+            Form::Radical {
+                degree,
+                radicand,
+                other,
+            },
+        ));
+    }
     super::ineq_trans_cmp::affine_single_log(op, left, right).map(|(eff_op, arg, base, rhs)| {
         (
             eff_op,
@@ -389,11 +401,25 @@ pub(crate) fn transcendental_solve(
         return Ok(Some(out));
     }
     let Some((op, form)) = parse_form(problem, var) else {
-        return super::ineq_trans_quad::quad_exp_ineq(current, problem, var);
+        return match super::ineq_trans_rad::solve_rational_sqrt(current, problem, var)? {
+            Some(out) => Ok(Some(out)),
+            None => super::ineq_trans_quad::quad_exp_ineq(current, problem, var),
+        };
     };
     let Some((original_op, _, _)) = relation(problem) else {
         return Ok(None);
     };
+    dispatch_form(current, problem, op, original_op, form, var)
+}
+
+fn dispatch_form(
+    current: &Expr,
+    problem: &Expr,
+    op: RelOp,
+    original_op: RelOp,
+    form: Form,
+    var: &SymbolId,
+) -> Result<Option<KernelOutcome>, Unsupported> {
     match form {
         Form::Radical {
             degree,

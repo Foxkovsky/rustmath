@@ -84,7 +84,32 @@ fn valid_abs_cases(before: &Expr, items: &[CaseItem]) -> bool {
                     && chain_equiv(x, inner)
                     && eval::eval_diff_is_zero(target, &expected)
             })
-    })
+    }) || valid_general_abs_cases(before, positive, negative)
+}
+
+fn valid_general_abs_cases(before: &Expr, positive: &CaseItem, negative: &CaseItem) -> bool {
+    use super::super::chain_equiv::chain_equiv;
+    use super::super::interval_roots::{replace_abs, single_abs_arg};
+    use crate::ast::RelOp;
+    let Some(arg) = single_abs_arg(before, None) else {
+        return false;
+    };
+    let neg_arg = Expr::mul(vec![Expr::int(-1), arg.clone()]);
+    [(positive, RelOp::Ge, &arg), (negative, RelOp::Lt, &neg_arg)]
+        .into_iter()
+        .all(|(item, sign, repl)| {
+            let CaseItem::Branch {
+                guard: Some(guard),
+                subproof,
+            } = item
+            else {
+                return false;
+            };
+            let expected = replace_abs(before, &arg, repl);
+            matches!(guard, Expr::Rel(op, e, zero) if *op == sign && **zero == Expr::int(0)
+                && chain_equiv(e, &arg))
+                && chain_equiv(&subproof.problem, &expected)
+        })
 }
 fn combine(left: Option<Confidence>, right: Option<Confidence>) -> Option<Confidence> {
     match (left, right) {

@@ -244,6 +244,10 @@ fn completeness_numerator(
             {
                 return Some(numer);
             }
+            if let Some(numer) = super::interval_roots::single_abs_branch_product(left, right, var)
+            {
+                return Some(numer);
+            }
         }
     }
     None

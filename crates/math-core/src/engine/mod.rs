@@ -1,6 +1,7 @@
 //! Deterministic planner, rule/kernel runner and public `solve` API.
 
 mod abs_eq;
+mod abs_eq_general;
 mod alg_eq;
 mod angle_ratios;
 mod api;
@@ -61,6 +62,7 @@ mod ineq_steps_build;
 mod ineq_trans;
 mod ineq_trans_cmp;
 mod ineq_trans_quad;
+mod ineq_trans_rad;
 mod ineq_varbase;
 mod inequality;
 mod integrate;

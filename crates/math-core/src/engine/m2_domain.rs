@@ -120,7 +120,7 @@ fn domain_guards(
         MethodId::InequalitySignChart => inequality_guards(current, problem, var)?,
         MethodId::ExponentialEqStandard => exp_guards(current, problem, var)?,
         MethodId::ParametricStandard => super::m2_literal::guards(problem, var)?,
-        MethodId::ArithmeticStandard | MethodId::PolyStandard => {
+        MethodId::ArithmeticStandard | MethodId::PolyStandard | MethodId::AbsoluteEqSplit => {
             let mut guards = Vec::new();
             collect_pow_guards(problem, &mut guards);
             collect_pow_guards(current, &mut guards);
@@ -150,7 +150,7 @@ fn targetless_guards(method: MethodId, current: &Expr, problem: &Expr) -> Vec<Co
             collect_pow_guards(problem, &mut guards);
             collect_pow_guards(ref_expr, &mut guards);
         }
-        MethodId::ArithmeticStandard | MethodId::PolyStandard => {
+        MethodId::ArithmeticStandard | MethodId::PolyStandard | MethodId::AbsoluteEqSplit => {
             collect_pow_guards(problem, &mut guards);
             collect_pow_guards(current, &mut guards);
         }

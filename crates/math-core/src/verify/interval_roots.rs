@@ -246,6 +246,146 @@ fn biquadratic_roots(poly: &UniPoly) -> Option<Vec<QuadSurd>> {
     (out.len() == sturm::real_root_count(poly).ok()?).then_some(out)
 }
 
+pub(super) fn single_abs_empty(
+    ctx: &super::obligations::VerificationContext<'_>,
+    left: &crate::ast::Expr,
+    right: &crate::ast::Expr,
+    var: &crate::ast::SymbolId,
+) -> bool {
+    let Some(numer) = single_abs_branch_product(left, right, var) else {
+        return false;
+    };
+    let Ok(count) = sturm::real_root_count(&numer) else {
+        return false;
+    };
+    if count == 0 {
+        return true;
+    }
+    roots_of(&numer).is_some_and(|roots| {
+        roots.len() == count
+            && roots.iter().all(|r| {
+                !super::interval_scan::in_intrinsic_domain(ctx, var, r)
+                    || !super::interval_scan::holds_at(
+                        ctx.original_problem,
+                        var,
+                        r,
+                        crate::ast::RelOp::Eq,
+                    )
+            })
+    })
+}
+
+pub(super) fn single_abs_arg(
+    expr: &crate::ast::Expr,
+    var: Option<&crate::ast::SymbolId>,
+) -> Option<crate::ast::Expr> {
+    let mut found = None;
+    if !collect_abs(expr, var, &mut found) {
+        return None;
+    }
+    let arg = found?;
+    if has_abs(&arg) {
+        return None;
+    }
+    Some(arg)
+}
+
+fn collect_abs(
+    expr: &crate::ast::Expr,
+    var: Option<&crate::ast::SymbolId>,
+    found: &mut Option<crate::ast::Expr>,
+) -> bool {
+    use crate::ast::{Expr, FuncKind};
+    match expr {
+        Expr::Func(FuncKind::Abs, args) if args.len() == 1 => {
+            if var.is_some_and(|v| !args[0].free_symbols().contains(v)) {
+                return true;
+            }
+            match found {
+                None => *found = Some(args[0].clone()),
+                Some(prev) if prev == &args[0] => {}
+                Some(_) => return false,
+            }
+            true
+        }
+        Expr::Add(v) | Expr::Mul(v) | Expr::Func(_, v) | Expr::System(v) => {
+            v.iter().all(|c| collect_abs(c, var, found))
+        }
+        Expr::Pow(a, b) | Expr::Rel(_, a, b) => {
+            collect_abs(a, var, found) && collect_abs(b, var, found)
+        }
+        _ => true,
+    }
+}
+
+fn has_abs(expr: &crate::ast::Expr) -> bool {
+    matches!(expr, crate::ast::Expr::Func(crate::ast::FuncKind::Abs, _)) || expr.any_child(has_abs)
+}
+
+pub(super) fn replace_abs(
+    expr: &crate::ast::Expr,
+    target: &crate::ast::Expr,
+    replacement: &crate::ast::Expr,
+) -> crate::ast::Expr {
+    use crate::ast::{Expr, FuncKind};
+    match expr {
+        Expr::Func(FuncKind::Abs, args) if args.len() == 1 && &args[0] == target => {
+            replacement.clone()
+        }
+        Expr::Add(v) => Expr::add(
+            v.iter()
+                .map(|c| replace_abs(c, target, replacement))
+                .collect(),
+        ),
+        Expr::Mul(v) => Expr::mul(
+            v.iter()
+                .map(|c| replace_abs(c, target, replacement))
+                .collect(),
+        ),
+        Expr::Pow(a, b) => Expr::pow(
+            replace_abs(a, target, replacement),
+            replace_abs(b, target, replacement),
+        ),
+        Expr::Rel(op, a, b) => Expr::rel(
+            *op,
+            replace_abs(a, target, replacement),
+            replace_abs(b, target, replacement),
+        ),
+        Expr::Func(k, v) => Expr::func(
+            *k,
+            v.iter()
+                .map(|c| replace_abs(c, target, replacement))
+                .collect(),
+        ),
+        other => other.clone(),
+    }
+}
+
+pub(super) fn single_abs_branch_product(
+    left: &crate::ast::Expr,
+    right: &crate::ast::Expr,
+    var: &crate::ast::SymbolId,
+) -> Option<UniPoly> {
+    use crate::ast::{Expr, RelOp};
+    let eq = Expr::rel(RelOp::Eq, left.clone(), right.clone());
+    let arg = single_abs_arg(&eq, Some(var))?;
+    let neg_arg = Expr::mul(vec![Expr::int(-1), arg.clone()]);
+    let (pl, pr) = (
+        replace_abs(left, &arg, &arg),
+        replace_abs(right, &arg, &arg),
+    );
+    let (nl, nr) = (
+        replace_abs(left, &arg, &neg_arg),
+        replace_abs(right, &arg, &neg_arg),
+    );
+    let (p_num, _) = super::rational_eval::univariate_fraction(&pl, &pr, var)?;
+    let (n_num, _) = super::rational_eval::univariate_fraction(&nl, &nr, var)?;
+    if p_num.is_zero() || n_num.is_zero() {
+        return None;
+    }
+    p_num.checked_mul(&n_num).ok()
+}
+
 /// Finds one rational root by the rational-root theorem, if it is cheap.
 fn rational_root(poly: &UniPoly) -> Option<Rat> {
     let (_, coeffs) = poly.primitive_int_coeffs().ok()?;

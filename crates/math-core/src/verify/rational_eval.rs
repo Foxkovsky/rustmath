@@ -168,7 +168,10 @@ fn fraction_product(items: &[Expr]) -> Option<(Polynomial, Polynomial)> {
 }
 
 fn fraction_power(base: &Expr, exponent: &Expr) -> Option<(Polynomial, Polynomial)> {
-    let power = as_int(exponent).and_then(Int::to_i64)?;
+    let power = as_int(exponent).and_then(Int::to_i64).or_else(|| {
+        super::exact_eval::constant_rational(exponent)
+            .and_then(|r| r.is_integer().then(|| r.numer().to_i64())?)
+    })?;
     let power = i32::try_from(power).ok()?;
     let (numer, denom) = fraction(base)?;
     let magnitude = power.unsigned_abs();

@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 
 use crate::ast::{Constraint, Expr, Unsupported};
 use crate::canon::canon;
-use crate::canon::eval::{as_int, as_rat, to_unsupported};
+use crate::canon::eval::{as_rat, to_unsupported};
 use crate::num::{Int, Rat};
 use crate::poly::multivar::{Monomial, MultiPoly};
 
@@ -20,15 +20,26 @@ const MAX_MONOMIAL_EXP: u32 = 128;
 const MAX_POLY_POW: u32 = 12;
 const MAX_TERMS: usize = 256;
 
+fn signed_int_i64(expr: &Expr) -> Option<i64> {
+    match expr {
+        Expr::Int(v) => v.to_i64(),
+        Expr::Mul(items) => match items.as_slice() {
+            [Expr::Int(a), Expr::Int(b)] => a.to_i64()?.checked_mul(b.to_i64()?),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
 /// True when `expr` contains nested/product/sum symbolic powers that need expansion.
 pub(crate) fn needs_algebraic_expand(expr: &Expr) -> bool {
     match expr {
         Expr::Pow(base, exp) => {
             let nested = !base.free_symbols().is_empty()
                 && ((matches!(base.as_ref(), Expr::Pow(_, _) | Expr::Mul(_))
-                    && as_int(exp).is_some())
+                    && signed_int_i64(exp).is_some())
                     || (matches!(base.as_ref(), Expr::Add(_))
-                        && as_int(exp).and_then(Int::to_i64).is_some_and(|n| n >= 3)));
+                        && signed_int_i64(exp).is_some_and(|n| n >= 3)));
             nested || needs_algebraic_expand(base) || needs_algebraic_expand(exp)
         }
         Expr::Add(items) | Expr::Mul(items) => items.iter().any(needs_algebraic_expand),
@@ -42,9 +53,7 @@ pub(crate) fn is_pure_algebraic_expr(expr: &Expr) -> bool {
         Expr::Int(_) | Expr::Rat(_) | Expr::Symbol(_) => true,
         Expr::Add(items) | Expr::Mul(items) => items.iter().all(is_pure_algebraic_expr),
         Expr::Pow(base, exp) => {
-            as_int(exp)
-                .and_then(Int::to_i64)
-                .is_some_and(|n| n.unsigned_abs() <= u64::from(MAX_MONOMIAL_EXP))
+            signed_int_i64(exp).is_some_and(|n| n.unsigned_abs() <= u64::from(MAX_MONOMIAL_EXP))
                 && is_pure_algebraic_expr(base)
         }
         _ => false,
@@ -55,7 +64,8 @@ pub(crate) fn is_pure_algebraic_expr(expr: &Expr) -> bool {
 pub(crate) fn has_symbolic_denom(expr: &Expr) -> bool {
     match expr {
         Expr::Pow(base, exp) => {
-            let neg = as_rat(exp).is_some_and(|r| r.is_negative());
+            let neg = signed_int_i64(exp).is_some_and(|n| n < 0)
+                || as_rat(exp).is_some_and(|r| r.is_negative());
             (neg && !base.free_symbols().is_empty())
                 || has_symbolic_denom(base)
                 || has_symbolic_denom(exp)
@@ -77,7 +87,9 @@ pub(crate) fn collect_denom_guards(expr: &Expr) -> Vec<Constraint> {
 fn collect_denoms(expr: &Expr, out: &mut Vec<Constraint>) {
     match expr {
         Expr::Pow(base, exp) => {
-            if !base.free_symbols().is_empty() && as_rat(exp).is_some_and(|r| r.is_negative()) {
+            let neg = signed_int_i64(exp).is_some_and(|n| n < 0)
+                || as_rat(exp).is_some_and(|r| r.is_negative());
+            if !base.free_symbols().is_empty() && neg {
                 let norm = canon(base).unwrap_or_else(|_| base.as_ref().clone());
                 let guard = Constraint::non_zero(norm);
                 if !out.contains(&guard) {
@@ -197,7 +209,7 @@ fn pow_fraction(
     exp: &Expr,
     depth: usize,
 ) -> Result<Option<(MultiPoly, MultiPoly)>, Unsupported> {
-    let Some(n) = as_int(exp).and_then(Int::to_i64) else {
+    let Some(n) = signed_int_i64(exp) else {
         return Ok(None);
     };
     let abs = u32::try_from(n.unsigned_abs()).ok();

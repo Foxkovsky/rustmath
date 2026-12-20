@@ -303,13 +303,13 @@ fn signed_sqrt_arg(expr: &Expr) -> Option<&Expr> {
 }
 
 fn abs_equation_empty(ctx: &VerificationContext<'_>, left: &Expr, right: &Expr) -> bool {
+    let Some(var) = super::obligations::target_symbol(ctx, ctx.original_problem) else {
+        return false;
+    };
     let (inner, other) = match (abs_argument(left), abs_argument(right)) {
         (Some(a), None) => (a, right),
         (None, Some(a)) => (a, left),
-        _ => return false,
-    };
-    let Some(var) = super::obligations::target_symbol(ctx, ctx.original_problem) else {
-        return false;
+        _ => return super::interval_roots::single_abs_empty(ctx, left, right, &var),
     };
     let lhs_sq = Expr::pow(inner.clone(), Expr::int(2));
     let rhs_sq = Expr::pow(other.clone(), Expr::int(2));
@@ -371,10 +371,12 @@ fn empty_equation(ctx: &VerificationContext<'_>, left: &Expr, right: &Expr) -> b
     {
         return true;
     }
-    let Some(value) = super::exact_eval::constant_expr_value(right) else {
+    let sign = super::exact_eval::constant_expr_value(right)
+        .and_then(|value| value.sign_real().ok())
+        .or_else(|| super::rat_interval::is_interval_negative(right).then_some(Ordering::Less));
+    let Some(sign) = sign else {
         return false;
     };
-    let sign = value.sign_real().ok();
     match left {
         Expr::Pow(base, _) => {
             let Some(base_value) = super::exact_eval::constant_expr_value(base) else {
@@ -382,16 +384,16 @@ fn empty_equation(ctx: &VerificationContext<'_>, left: &Expr, right: &Expr) -> b
             };
             let exponential = base_value.sign_real().ok() == Some(Ordering::Greater)
                 && base_value != eval::one_surd();
-            exponential && matches!(sign, Some(Ordering::Less | Ordering::Equal))
+            exponential && matches!(sign, Ordering::Less | Ordering::Equal)
         }
-        Expr::Func(FuncKind::Abs | FuncKind::Sqrt, _) => sign == Some(Ordering::Less),
+        Expr::Func(FuncKind::Abs | FuncKind::Sqrt, _) => sign == Ordering::Less,
         Expr::Func(FuncKind::Root, args) => {
             let even = args
                 .first()
                 .and_then(super::exact_eval::as_int)
                 .and_then(Int::to_i64)
                 .is_some_and(|degree| degree >= 2 && degree % 2 == 0);
-            even && sign == Some(Ordering::Less)
+            even && sign == Ordering::Less
         }
         _ => false,
     }
