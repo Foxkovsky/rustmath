@@ -197,6 +197,13 @@ pub enum Conclusion {
         /// Ordered exceptional branches at every root of `A(p)`.
         exceptional: Vec<ParamExceptionalBranch>,
     },
+    /// Euclidean polynomial division `A(x) = B(x) * quotient(x) + remainder(x)` with `deg(R) < deg(B)`.
+    PolyDivision {
+        /// Quotient polynomial expression `Q(x)`.
+        quotient: CertExpr,
+        /// Remainder polynomial expression `R(x)`.
+        remainder: CertExpr,
+    },
 }
 
 /// Degenerate solution outcome when the leading coefficient `A(p) = 0`.
@@ -302,6 +309,15 @@ pub enum Witness {
         a_factors: Vec<RootFactor>,
         /// Polynomial cofactor proving `D(p) * d_cofactor(p) = A(p)` (so `A(p) != 0 => D(p) != 0`).
         d_cofactor: Vec<CertRat>,
+    },
+    /// Univariate Euclidean polynomial division witness over `Q`: `A = B*Q + R`, `B != 0`, `deg(R) < deg(B)`.
+    PolyDivQ {
+        /// Canonical ascending coefficients of nonzero divisor `B(x)`.
+        divisor_coeffs: Vec<CertRat>,
+        /// Canonical ascending coefficients of quotient `Q(x)`.
+        quotient_coeffs: Vec<CertRat>,
+        /// Canonical ascending coefficients of remainder `R(x)` (`len < divisor_coeffs.len()`).
+        remainder_coeffs: Vec<CertRat>,
     },
     /// Substitution-only verification witness (sound-only; cannot discharge `Complete`).
     SubstitutionOnly {

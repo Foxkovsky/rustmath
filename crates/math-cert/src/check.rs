@@ -1,14 +1,15 @@
 //! Top-level certificate replay and fail-closed contract validation.
 
-use std::collections::BTreeSet;
-
+use crate::guards::{check_bound_variables, check_domain_exclusions};
 use crate::ineq_q::check_poly_ineq_q;
 use crate::linear_q::check_linear_system_q;
 use crate::param_q::check_parametric_linear_q;
-use crate::poly_q::{check_poly_identity_q, check_poly_root_set_q, check_rational_cancel_q};
+use crate::poly_q::{
+    check_poly_div_q, check_poly_identity_q, check_poly_root_set_q, check_rational_cancel_q,
+};
 use crate::schema::{
     BaseSet, CertExpr, CertInterval, CertificateEnvelope, Claim, Completeness, Conclusion,
-    ParamExceptionalBranch, RootFactor, Witness, reject_duplicate_json_keys,
+    RootFactor, Witness, reject_duplicate_json_keys,
 };
 use crate::{Budget, CertError, Verdict};
 
@@ -66,27 +67,12 @@ fn dispatch_route(claim: &Claim, witness: &Witness, budget: &Budget) -> Result<V
             Conclusion::IntervalSet { intervals },
             Witness::PolySignIntervalQ { leading, factors },
         ) => verify_poly_ineq_route(claim, intervals, leading, factors, budget),
-        (
-            Conclusion::ParametricLinear {
-                param,
-                generic_root,
-                exceptional,
-            },
-            Witness::ParametricLinearQ {
-                a_leading,
-                a_factors,
-                d_cofactor,
-            },
-        ) => verify_parametric_linear_route(
-            claim,
-            param,
-            generic_root,
-            exceptional,
-            a_leading,
-            a_factors,
-            d_cofactor,
-            budget,
-        ),
+        (Conclusion::ParametricLinear { .. }, Witness::ParametricLinearQ { .. }) => {
+            verify_parametric_linear_route(claim, witness, budget)
+        }
+        (Conclusion::PolyDivision { .. }, Witness::PolyDivQ { .. }) => {
+            verify_poly_div_route(claim, witness, budget)
+        }
         (Conclusion::RootSet { .. }, Witness::SubstitutionOnly { .. }) => {
             if claim.completeness == Completeness::Complete {
                 return Err(CertError::CompletenessUnproved);
@@ -238,17 +224,26 @@ fn verify_poly_ineq_route(
     Ok(Verdict::Accepted)
 }
 
-#[allow(clippy::too_many_arguments)]
 fn verify_parametric_linear_route(
     claim: &Claim,
-    param: &str,
-    generic_root: &CertExpr,
-    exceptional: &[ParamExceptionalBranch],
-    a_leading: &crate::rat::CertRat,
-    a_factors: &[RootFactor],
-    d_cofactor: &[crate::rat::CertRat],
+    witness: &Witness,
     budget: &Budget,
 ) -> Result<Verdict, CertError> {
+    let (
+        Conclusion::ParametricLinear {
+            param,
+            generic_root,
+            exceptional,
+        },
+        Witness::ParametricLinearQ {
+            a_leading,
+            a_factors,
+            d_cofactor,
+        },
+    ) = (&claim.conclusion, witness)
+    else {
+        return Err(CertError::RouteMismatch);
+    };
     if !matches!(
         claim.base_set,
         BaseSet::Rationals | BaseSet::Reals | BaseSet::Complex
@@ -279,6 +274,54 @@ fn verify_parametric_linear_route(
     Ok(Verdict::Accepted)
 }
 
+fn verify_poly_div_route(
+    claim: &Claim,
+    witness: &Witness,
+    budget: &Budget,
+) -> Result<Verdict, CertError> {
+    let (
+        Conclusion::PolyDivision {
+            quotient,
+            remainder,
+        },
+        Witness::PolyDivQ {
+            divisor_coeffs,
+            quotient_coeffs,
+            remainder_coeffs,
+        },
+    ) = (&claim.conclusion, witness)
+    else {
+        return Err(CertError::RouteMismatch);
+    };
+    if !matches!(
+        claim.base_set,
+        BaseSet::Rationals | BaseSet::Reals | BaseSet::Complex
+    ) {
+        return Err(CertError::UnsupportedBaseSet);
+    }
+    if !claim.assumptions.is_empty() {
+        return Err(CertError::UnexpectedSideConditions);
+    }
+    let [var] = claim.targets.as_slice() else {
+        return Err(CertError::InvalidTargetArity);
+    };
+    let CertExpr::Div { num, den } = &claim.problem else {
+        return Err(CertError::ProblemConclusionMismatch);
+    };
+    check_poly_div_q(
+        num,
+        den,
+        quotient,
+        remainder,
+        var,
+        divisor_coeffs,
+        quotient_coeffs,
+        remainder_coeffs,
+        budget,
+    )?;
+    Ok(Verdict::Accepted)
+}
+
 fn check_case_partition(
     branches: &[crate::schema::BranchSpec],
     covered_params: &[String],
@@ -294,132 +337,4 @@ fn check_case_partition(
         }
     }
     Err(CertError::UnsupportedRoute)
-}
-
-fn check_domain_exclusions(claim: &Claim) -> Result<(), CertError> {
-    let mut denoms = Vec::new();
-    collect_denominators(&claim.problem, &mut denoms);
-    for denom in denoms {
-        if expr_has_var(&denom) && !restriction_covers_nonzero(&claim.domain_restrictions, &denom) {
-            return Err(CertError::LostDomainExclusion);
-        }
-    }
-    Ok(())
-}
-
-fn restriction_covers_nonzero(restrictions: &[CertExpr], denom: &CertExpr) -> bool {
-    let zero = CertExpr::Rat {
-        value: crate::rat::CertRat::from_int(0),
-    };
-    restrictions.iter().any(|r| {
-        matches!(
-            r,
-            CertExpr::Neq { lhs, rhs }
-                if (lhs.as_ref() == denom && rhs.as_ref() == &zero)
-                    || (rhs.as_ref() == denom && lhs.as_ref() == &zero)
-        )
-    })
-}
-
-fn collect_denominators(expr: &CertExpr, out: &mut Vec<CertExpr>) {
-    match expr {
-        CertExpr::Div { num, den } => {
-            out.push(den.as_ref().clone());
-            collect_denominators(num, out);
-            collect_denominators(den, out);
-        }
-        CertExpr::Add { left, right }
-        | CertExpr::Sub { left, right }
-        | CertExpr::Mul { left, right } => {
-            collect_denominators(left, out);
-            collect_denominators(right, out);
-        }
-        CertExpr::Pow { base, .. } => collect_denominators(base, out),
-        CertExpr::Eq { lhs, rhs }
-        | CertExpr::Neq { lhs, rhs }
-        | CertExpr::Ineq { lhs, rhs, .. } => {
-            collect_denominators(lhs, out);
-            collect_denominators(rhs, out);
-        }
-        CertExpr::System { equations } => {
-            for eq in equations {
-                collect_denominators(eq, out);
-            }
-        }
-        CertExpr::Rat { .. } | CertExpr::Var { .. } => {}
-    }
-}
-
-fn expr_has_var(expr: &CertExpr) -> bool {
-    match expr {
-        CertExpr::Var { .. } => true,
-        CertExpr::Rat { .. } => false,
-        CertExpr::Add { left, right }
-        | CertExpr::Sub { left, right }
-        | CertExpr::Mul { left, right } => expr_has_var(left) || expr_has_var(right),
-        CertExpr::Pow { base, .. } => expr_has_var(base),
-        CertExpr::Div { num, den } => expr_has_var(num) || expr_has_var(den),
-        CertExpr::Eq { lhs, rhs }
-        | CertExpr::Neq { lhs, rhs }
-        | CertExpr::Ineq { lhs, rhs, .. } => expr_has_var(lhs) || expr_has_var(rhs),
-        CertExpr::System { equations } => equations.iter().any(expr_has_var),
-    }
-}
-
-fn check_bound_variables(claim: &Claim) -> Result<(), CertError> {
-    let mut allowed: BTreeSet<&str> = claim.targets.iter().map(String::as_str).collect();
-    if let Conclusion::CaseSplit { branches } = &claim.conclusion {
-        for b in branches {
-            allowed.insert(b.param.as_str());
-        }
-    }
-    if let Conclusion::ParametricLinear { param, .. } = &claim.conclusion {
-        allowed.insert(param.as_str());
-    }
-    let mut seen = BTreeSet::new();
-    collect_vars(&claim.problem, &mut seen);
-    if let Conclusion::Identity { lhs, rhs } = &claim.conclusion {
-        collect_vars(lhs, &mut seen);
-        collect_vars(rhs, &mut seen);
-    }
-    if let Conclusion::ParametricLinear { generic_root, .. } = &claim.conclusion {
-        collect_vars(generic_root, &mut seen);
-    }
-    for var in seen {
-        if !allowed.contains(var) {
-            return Err(CertError::UnboundVariable(var.to_owned()));
-        }
-    }
-    Ok(())
-}
-
-fn collect_vars<'a>(expr: &'a CertExpr, out: &mut BTreeSet<&'a str>) {
-    match expr {
-        CertExpr::Var { name } => {
-            out.insert(name.as_str());
-        }
-        CertExpr::Rat { .. } => {}
-        CertExpr::Add { left, right }
-        | CertExpr::Sub { left, right }
-        | CertExpr::Mul { left, right } => {
-            collect_vars(left, out);
-            collect_vars(right, out);
-        }
-        CertExpr::Pow { base, .. } => collect_vars(base, out),
-        CertExpr::Div { num, den } => {
-            collect_vars(num, out);
-            collect_vars(den, out);
-        }
-        CertExpr::Eq { lhs, rhs }
-        | CertExpr::Neq { lhs, rhs }
-        | CertExpr::Ineq { lhs, rhs, .. } => {
-            collect_vars(lhs, out);
-            collect_vars(rhs, out);
-        }
-        CertExpr::System { equations } => {
-            for eq in equations {
-                collect_vars(eq, out);
-            }
-        }
-    }
 }

@@ -7,6 +7,7 @@
 #![forbid(unsafe_code)]
 
 pub mod check;
+mod guards;
 pub mod ineq_q;
 pub mod linear_q;
 pub mod param_q;
@@ -19,7 +20,8 @@ pub use ineq_q::check_poly_ineq_q;
 pub use linear_q::check_linear_system_q;
 pub use param_q::check_parametric_linear_q;
 pub use poly_q::{
-    check_poly_identity_q, check_poly_root_set_q, check_rational_cancel_q, normalize_poly_q,
+    check_poly_div_q, check_poly_identity_q, check_poly_root_set_q, check_rational_cancel_q,
+    normalize_poly_q,
 };
 pub use rat::{CertRat, ExactRat};
 pub use schema::{

@@ -119,6 +119,44 @@ pub fn check_rational_cancel_q(
     Ok(())
 }
 
+/// Checks univariate Euclidean polynomial division `dividend = divisor * quotient + remainder`
+/// over `Q` with `divisor != 0` and strict Euclidean degree bound `remainder = 0 || deg(R) < deg(B)`.
+#[allow(clippy::too_many_arguments)]
+pub fn check_poly_div_q(
+    dividend: &CertExpr,
+    divisor: &CertExpr,
+    quotient: &CertExpr,
+    remainder: &CertExpr,
+    var: &str,
+    divisor_coeffs: &[CertRat],
+    quotient_coeffs: &[CertRat],
+    remainder_coeffs: &[CertRat],
+    budget: &Budget,
+) -> Result<(), CertError> {
+    let b_witness = decode_canonical_witness(divisor_coeffs, budget)?;
+    if b_witness.is_empty() {
+        return Err(CertError::NonCanonicalWitness);
+    }
+    let q_witness = decode_canonical_witness(quotient_coeffs, budget)?;
+    let r_witness = decode_canonical_witness(remainder_coeffs, budget)?;
+    if r_witness.len() >= b_witness.len() {
+        return Err(CertError::ConclusionMismatch);
+    }
+    let b_norm = normalize_poly_q(divisor, var, budget)?;
+    let q_norm = normalize_poly_q(quotient, var, budget)?;
+    let r_norm = normalize_poly_q(remainder, var, budget)?;
+    if b_norm != b_witness || q_norm != q_witness || r_norm != r_witness {
+        return Err(CertError::ConclusionMismatch);
+    }
+    let a_norm = normalize_poly_q(dividend, var, budget)?;
+    let bq = poly_mul(&b_witness, &q_witness, budget)?;
+    let rhs = poly_add(&bq, &r_witness, budget.max_int_bits)?;
+    if a_norm != rhs {
+        return Err(CertError::ConclusionMismatch);
+    }
+    Ok(())
+}
+
 pub(crate) fn decode_canonical_witness(
     coeffs: &[CertRat],
     budget: &Budget,

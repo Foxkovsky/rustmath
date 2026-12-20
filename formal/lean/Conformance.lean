@@ -8,6 +8,7 @@ import LinearSystemCert
 import RationalCancelCert
 import PolyIneqCert
 import ParametricLinearCert
+import PolyDivCert
 
 open RustMath.Cert
 
@@ -223,3 +224,36 @@ theorem reject_parametric_linear_nonlinear_x :
       [⟨i 0, .allBaseSet⟩]
       (i 1) [⟨i 0, 1⟩]
       [i 0, i 1] = false := by decide
+
+-- v4.3 Route #7: Univariate Euclidean polynomial division (`PolyDivQ`)
+-- (x^3 + 2x^2 - 5x + 1) / (x - 1)  =>  Q = x^2 + 3x - 2,  R = -1
+private def divDividend : PolyExpr :=
+  .add (.sub (.add (.pow .var 3) (.mul (.const (i 2)) (.pow .var 2))) (.mul (.const (i 5)) .var)) (.const (i 1))
+private def divDivisor : PolyExpr := .sub .var (.const (i 1))
+private def divQuot : PolyExpr := .sub (.add (.pow .var 2) (.mul (.const (i 3)) .var)) (.const (i 2))
+private def divRem : PolyExpr := .const (i (-1))
+
+theorem accept_poly_div_with_remainder :
+    checkPolyDiv divDividend divDivisor divQuot divRem
+      [i (-1), i 1] [i (-2), i 3, i 1] [i (-1)] = true := by decide
+
+-- (x^3 - 1) / (x - 1)  =>  Q = x^2 + x + 1,  R = 0
+theorem accept_poly_div_exact_zero_remainder :
+    checkPolyDiv (.sub (.pow .var 3) (.const (i 1))) divDivisor
+      (.add (.add (.pow .var 2) .var) (.const (i 1))) (.const (i 0))
+      [i (-1), i 1] [i 1, i 1, i 1] [] = true := by decide
+
+theorem reject_poly_div_mutated_remainder :
+    checkPolyDiv divDividend divDivisor divQuot (.const (i 1))
+      [i (-1), i 1] [i (-2), i 3, i 1] [i 1] = false := by decide
+
+-- Unreduced remainder R = x - 2 has deg(R) = 1 = deg(x - 1): violates Euclidean degree bound!
+theorem reject_poly_div_unreduced_remainder_degree :
+    checkPolyDiv divDividend divDivisor
+      (.sub (.add (.pow .var 2) (.mul (.const (i 3)) .var)) (.const (i 3)))
+      (.sub .var (.const (i 2)))
+      [i (-1), i 1] [i (-3), i 3, i 1] [i (-2), i 1] = false := by decide
+
+theorem reject_poly_div_zero_divisor :
+    checkPolyDiv divDividend (.const (i 0)) (.const (i 0)) divDividend
+      [] [] [i 1, i (-5), i 2, i 1] = false := by decide
