@@ -75,6 +75,7 @@ import AlternatingSeriesCert
 import PartialFractionCert
 import LinearOdeSuperpositionCert
 import QuadraticFormDefiniteCert
+import Matrix3x3DetCert
 
 open RustMath.Cert
 
@@ -1086,3 +1087,16 @@ theorem accept_sylvester_posdef_and_hessian_saddle :
   refine ⟨?_, hessian_saddle_witnesses (a := 1) (b := 2) (c := 1) (by decide) (by decide)⟩
   intro x y hne
   exact sylvester_pos_def_suff (a := 2) (b := 1) (c := 3) (by decide) (by decide) hne
+
+-- v5.3 3x3 Determinant Sarrus, Row Ops, Triangular Product & Transpose (`Matrix3x3DetCert`)
+private def mat3Ex : Mat3Z := ⟨1, 2, 3, 0, 4, 5, 1, 0, 6⟩
+
+theorem accept_mat3_det_sarrus_row_ops_and_triangular :
+    mat3Ex.det = mat3Ex.sarrus ∧
+    (Mat3Z.rowSwap12 mat3Ex).det = -(mat3Ex.det) ∧
+    (Mat3Z.rowAdd21 7 mat3Ex).det = mat3Ex.det ∧
+    (Mat3Z.transpose mat3Ex).det = mat3Ex.det ∧
+    (⟨2, 3, 5, 0, -4, 7, 0, 0, 6⟩ : Mat3Z).det = 2 * (-4) * 6 := by
+  exact ⟨Mat3Z.det_eq_sarrus mat3Ex, Mat3Z.det_rowSwap12 mat3Ex,
+    Mat3Z.det_rowAdd21 7 mat3Ex, Mat3Z.det_transpose mat3Ex,
+    Mat3Z.det_upper_triangular ⟨2, 3, 5, 0, -4, 7, 0, 0, 6⟩ rfl rfl rfl⟩
