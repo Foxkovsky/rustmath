@@ -105,7 +105,7 @@ forbidding dependencies on `math-core`, `math-steps`, `math-ffi`, or `math-oracl
 
 Every `Obligation` variant in `crates/math-core/src/ast/obligation.rs` maps to a
 standalone Micro-TCB v1 route over its exact polynomial/rational/integer subclass,
-an independent Lean 4 model soundness theorem in `formal/lean/` (`55` files, zero
+an independent Lean 4 model soundness theorem in `formal/lean/` (`56` files, zero
 `sorry`, standard axioms `[propext, Classical.choice, Quot.sound]`), and bounded
 conformance/mutation tests. Direct Rust-to-theorem implementation proofs remain
 `0 / 46` (scheduled for the `v5.4.0` pilot).
@@ -115,7 +115,7 @@ conformance/mutation tests. Direct Rust-to-theorem implementation proofs remain
 | Identities & equations | `ExprIdentity` | `PolyIdentityQ`, `RationalCancelQ`, `PolyDivQ` | `PolyIdentity`, `RationalCancelCert`, `PolyDivCert` | `Complete` over `Q[x]`/`Q(x)` | Yes |
 | Identities & equations | `EqAddSub`, `EqScale` | `EqStepQ` (`step_alg_q`) | `EqEquivCert` (`checkEqStep_equiv`) | `Complete` bidirectional step | Yes |
 | Identities & equations | `RootIsolation` | `PolyRootSetQ`, `ClosedRatInterval::check_root_isolation_list` | `PolyRootCert`, `SturmRootCert` | `Complete` (split `Q`) / monotone boxes | Yes |
-| Identities & equations | `NoSolutionProof`, `IdentityProof` | `PolyOutcomeQ` (`step_alg_q`) | `PolyOutcomeCert` | `Complete` over `Q[x]` | Yes |
+| Identities & equations | `NoSolutionProof`, `IdentityProof` | `PolyOutcomeQ` (`step_alg_q`) | `PolyOutcomeCert`, `PolyVietaCert` | `Complete` over `Q[x]` | Yes |
 | Identities & equations | `Substitution` | `SubstCheckQ` (`step_ext_q`) | `SubstCert` | **`SoundOnly` strictly enforced** | Yes |
 | Domains & order | `InequalityPreserved` | `IneqStepQ` (`step_alg_q`) | `IneqStepCert` (`checkIneqStep_equiv`) | `Complete` bidirectional step | Yes |
 | Domains & order | `ImplicationStep` | `ImplicationStepQ` (`step_ext_q`) | `ImplicationCert` (`squaring_not_reversible`) | **`SoundOnly` strictly enforced** | Yes |
@@ -146,7 +146,7 @@ conformance/mutation tests. Direct Rust-to-theorem implementation proofs remain
 
 ## Direct Rust-to-Theorem Verification Boundary (`v5.4.0` Pilot Specification)
 
-To close the gap between the Lean 4 mathematical models (`55` files, `0 sorry`) and the
+To close the gap between the Lean 4 mathematical models (`56` files, `0 sorry`) and the
 compiled Rust Micro-TCB executable, the critical arithmetic and checking slice is frozen as
 follows (direct implementation proof status remains `0 / 46` until mechanized by Verus/Aeneas):
 

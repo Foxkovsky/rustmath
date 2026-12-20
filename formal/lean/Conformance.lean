@@ -56,6 +56,7 @@ import ComplexRootsUnityCert
 import VectorCauchyCert
 import BinomialPascalCert
 import ModularCongruenceCert
+import PolyVietaCert
 
 open RustMath.Cert
 
@@ -858,3 +859,13 @@ theorem accept_linear_congruence_and_crt :
     ModEq 15 (2 + 3 * 2 * (3 - 2)) 8 := by
   unfold ModEq
   decide
+
+-- v5.3 Vieta Formulas, Completing the Square & Negative-Discriminant Impossibility (`PolyVietaCert`)
+theorem accept_vieta_discriminant_and_no_real_root :
+    quadDisc 1 (-5) 6 = 1 ∧
+    quadDisc 1 2 5 = -16 ∧
+    (∀ x : Int, evalQuad 1 2 5 x ≠ 0) ∧
+    (∀ x : Int, evalQuad 1 (-6) 9 x = 0 → 2 * 1 * x + (-6) = 0) := by
+  refine ⟨by decide, by decide, ?_, ?_⟩
+  · intro x; exact quad_neg_disc_no_root 1 2 5 x (by unfold quadDisc; decide)
+  · intro x hx; exact quad_zero_disc_unique 1 (-6) 9 x (by unfold quadDisc; decide) hx
