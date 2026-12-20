@@ -71,6 +71,7 @@ import PolyRemainderFactorCert
 import WeierstrassTrigCert
 import IntegrationPartsCert
 import ProbabilityDiscreteCert
+import AlternatingSeriesCert
 
 open RustMath.Cert
 
@@ -1034,3 +1035,17 @@ theorem accept_discrete_probability_mean_and_variance :
       5 * sumInt (fun k => ((k : Int) * 2 + 1) * ((k : Int) * 2 + 1)) 4 := by
   exact ⟨binomial_mean_exact 6, discreteCdf_mono (pascal 5) (by decide),
     discrete_variance_nonneg (fun k => (k : Int) * 2 + 1) 4⟩
+
+-- v5.3 Leibniz Alternating Series Nested Brackets & Truncation Error (`AlternatingSeriesCert`)
+private def decSeq (k : Nat) : Int := if k ≤ 20 then (20 : Int) - (k : Int) else 0
+
+theorem accept_leibniz_alternating_series_brackets :
+    altSum decSeq (2 * 2 + 1) ≤ altSum decSeq (2 * 3) ∧
+    (-(decSeq 5) ≤ altSum decSeq 10 - altSum decSeq 4 ∧
+      altSum decSeq 10 - altSum decSeq 4 ≤ decSeq 5) := by
+  have hnn : ∀ k, 0 ≤ decSeq k := by
+    intro k; unfold decSeq; split <;> omega
+  have hdec : ∀ k, decSeq (k + 1) ≤ decSeq k := by
+    intro k; unfold decSeq; split <;> split <;> omega
+  exact ⟨altSum_odd_le_even decSeq hnn hdec 2 3,
+    altSum_truncation_bound decSeq hnn hdec (n := 4) (m := 10) (by decide)⟩
