@@ -69,6 +69,8 @@ import RecurrenceFibCert
 import LeibnizProductRuleCert
 import PolyRemainderFactorCert
 import WeierstrassTrigCert
+import IntegrationPartsCert
+import ProbabilityDiscreteCert
 
 open RustMath.Cert
 
@@ -1009,3 +1011,26 @@ theorem accept_weierstrass_unit_circle_and_stereographic :
     ((1 : Int) + 3 * 3) * 2 - (2 * 3) * (2 * 3) = 2 * (1 - 3 * 3) := by
   have hst := stereographic_inverse (u := 3) (v := 4) (w := 5) (by decide)
   exact ⟨weierstrass_unit_circle 2 1, hst.1, hst.2.1, hst.2.2, weierstrass_deriv_sin 3⟩
+
+-- v5.3 Arbitrary-Degree Polynomial Product Rule & Definite IBP (`IntegrationPartsCert`)
+-- u(x) = x = [0, 1], v(x) = x^2 = [0, 0, 1], u*v = x^3 = [0, 0, 0, 1]
+-- F(x) = 2*x^3 (for 3*u*v' = 6x^2), G(x) = x^3 (for 3*u'*v = 3x^2), 3*u*v = 3x^3
+theorem accept_polynomial_product_rule_and_definite_ibp :
+    evalZ (polyDerivZ (polyMulZ [0, 1] [0, 0, 1])) 5 =
+      evalZ (polyDerivZ [0, 1]) 5 * evalZ [0, 0, 1] 5 +
+        evalZ [0, 1] 5 * evalZ (polyDerivZ [0, 0, 1]) 5 ∧
+    evalZ [0, 0, 0, 2] 3 - evalZ [0, 0, 0, 2] 1 =
+      (evalZ [0, 3] 3 * evalZ [0, 0, 1] 3 - evalZ [0, 3] 1 * evalZ [0, 0, 1] 1) -
+        (evalZ [0, 0, 0, 1] 3 - evalZ [0, 0, 0, 1] 1) := by
+  refine ⟨evalZ_deriv_mul [0, 1] [0, 0, 1] 5, ?_⟩
+  exact definite_ibp_exact (u := [0, 3]) (v := [0, 0, 1]) (F := [0, 0, 0, 2]) (G := [0, 0, 0, 1])
+    (by simp [polyDerivZ, polyDerivAuxZ, polySubZ, polyAddZ, polyNegZ, polyMulZ, polyScaleZ, allZeroZ]) 1 3
+
+-- v5.3 Discrete Probability: Inclusion-Exclusion, CDF, Binomial Mean & Variance (`ProbabilityDiscreteCert`)
+theorem accept_discrete_probability_mean_and_variance :
+    2 * sumNat (fun k => k * pascal 6 k) 6 = 6 * (2 ^ 6) ∧
+    discreteCdf (pascal 5) 2 ≤ discreteCdf (pascal 5) 5 ∧
+    sumInt (fun k => (k : Int) * 2 + 1) 4 * sumInt (fun k => (k : Int) * 2 + 1) 4 ≤
+      5 * sumInt (fun k => ((k : Int) * 2 + 1) * ((k : Int) * 2 + 1)) 4 := by
+  exact ⟨binomial_mean_exact 6, discreteCdf_mono (pascal 5) (by decide),
+    discrete_variance_nonneg (fun k => (k : Int) * 2 + 1) 4⟩
