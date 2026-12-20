@@ -85,6 +85,7 @@ import ChebyshevPolyCert
 import RisingFactSumCert
 import PellEquationCert
 import ComplexPolarExpCert
+import ContinuedFractionCert
 
 open RustMath.Cert
 
@@ -1223,3 +1224,12 @@ theorem accept_trig_triple_and_hyperbolic_lorentz :
   exact ⟨trigPow_unit_circle (by decide) 7, trigPow_add 3 4 2 3,
     fun _ _ h => trigPow_triple_unit h,
     fun _ _ h => ⟨hypPow_hyperbola h 6, (hypPow_double h).1⟩⟩
+
+-- v5.3 Finite Continued Fractions: Convergent Determinant & Irreducibility (`ContinuedFractionCert`)
+-- [3; 7, 15, 1] -> 355/113 (Milü approximation of pi), det = (-1)^4 = 1, gcd(355, 113) = 1
+theorem accept_continued_fraction_convergents_and_coprimality :
+    (cfMat [3, 7, 15, 1]).a = 355 ∧
+    (cfMat [3, 7, 15, 1]).c = 113 ∧
+    (cfMat [3, 7, 15, 1]).det = 1 ∧
+    Nat.gcd (cfMat [3, 7, 15, 1]).a.natAbs (cfMat [3, 7, 15, 1]).c.natAbs = 1 := by
+  exact ⟨by decide, by decide, cfMat_det [3, 7, 15, 1], cf_convergent_coprime [3, 7, 15, 1]⟩
