@@ -89,6 +89,8 @@ class ExtendedPlotGalleryTest {
             Triple("{lim({0},{frac({sin({x})},{x})})}", LocaleDto.PT, PlotKindDto.FUNCTION),
             Triple("{integral({3*x^2-2*x})}", LocaleDto.RU, PlotKindDto.FUNCTION),
             Triple("{derivation2_prime({x^3-3*x})}", LocaleDto.EN, PlotKindDto.FUNCTION),
+            Triple("{laplace({cos({3*t})},{t},{s})}", LocaleDto.FR, PlotKindDto.FUNCTION),
+            Triple("{mat({mat_row({2},{1})},{mat_row({1},{1})})^(-1)}", LocaleDto.DE, PlotKindDto.FUNCTION),
         )
         for ((protocol, locale, expectedKind) in cases) {
             val resp = NativeSolverClient.solve(SolveRequest(protocolInput = protocol, locale = locale))
