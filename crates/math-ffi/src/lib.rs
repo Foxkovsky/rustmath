@@ -23,6 +23,7 @@ mod plot_builder;
 mod plot_calculus_ext;
 mod plot_conic;
 mod plot_discrete;
+mod plot_grad_field;
 mod plot_inequality;
 mod plot_linalg;
 mod plot_ode_field;

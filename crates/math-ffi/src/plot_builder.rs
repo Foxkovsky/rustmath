@@ -1,8 +1,8 @@
 //! Projects verified `math-core` solutions into deterministic 2D [`PlotDataDto`] payloads.
 
 use math_core::ast::{
-    Answer, AsymptoteKind, BaseSet, Confidence, Expr, ExtremumKind, FunctionAnalysis, MethodId,
-    RelOp, Report, Solution, SymbolId,
+    Answer, AsymptoteKind, BaseSet, Confidence, Expr, ExtremumKind, FuncKind, FunctionAnalysis,
+    MethodId, RelOp, Report, Solution, SymbolId,
 };
 use math_core::num::fixed_eval;
 
@@ -66,6 +66,11 @@ pub(crate) fn build_plot(
         _ => match solution.method {
             MethodId::IntegralDefinite | MethodId::AreaSplitZeros => {
                 build_definite_area_plot(solution, report, locale)
+            }
+            MethodId::DerivStandard
+                if matches!(solution.problem, Expr::Func(FuncKind::Grad, _)) =>
+            {
+                crate::plot_grad_field::build_gradient_field_plot(solution, report, locale)
             }
             MethodId::VectorOps => crate::plot_linalg::build_vector_plot(solution, report, locale),
             MethodId::CombinatoricsEval => {
