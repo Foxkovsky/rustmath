@@ -193,6 +193,7 @@ fn sample_param_snapshots(
             regime_label: row.regime,
             segments,
             markers: row.markers,
+            shaded: None,
             critical: row.critical,
         });
     }

@@ -54,7 +54,7 @@ pub(crate) fn build_plot(
         }
         _ => match solution.method {
             MethodId::IntegralDefinite | MethodId::AreaSplitZeros => {
-                build_definite_area_plot(solution, locale)
+                build_definite_area_plot(solution, report, locale)
             }
             MethodId::ComplexArith | MethodId::ComplexPolar | MethodId::ComplexPolyRoots => {
                 crate::plot_argand::build_complex_solution_plot(solution, locale)

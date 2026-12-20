@@ -24,6 +24,7 @@ mod plot_conic;
 mod plot_inequality;
 mod plot_param;
 mod plot_param_labels;
+mod plot_riemann;
 mod plot_sampling;
 mod plot_system;
 mod plot_trig;

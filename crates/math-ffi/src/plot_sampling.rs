@@ -1,6 +1,6 @@
 //! Discontinuity-aware 2D curve sampling and branch splitting helpers.
 
-use math_core::ast::{Expr, MethodId, Solution, SymbolId};
+use math_core::ast::{Expr, MethodId, Report, Solution, SymbolId};
 use math_core::num::fixed_eval;
 
 use crate::dto::LocaleDto;
@@ -8,7 +8,10 @@ use crate::dto_plot::{
     PLOT_MICRO_SCALE, PlotDataDto, PlotKindDto, PlotMarkerDto, PlotMarkerKindDto, PlotPointDto,
     PlotSegmentDto, PlotShadedRegionDto, PlotStrokeDto,
 };
-use crate::plot_builder::{MAX_ABS_COORD, eval_const_micros, from_micros, viewport_from_points};
+use crate::plot_builder::{
+    MAX_ABS_COORD, eval_const_micros, from_micros, proved_last_step, viewport_from_points,
+};
+use crate::plot_riemann::{RiemannContext, build_riemann_slider};
 
 const JUMP_LIMIT: i64 = 40 * PLOT_MICRO_SCALE;
 const AREA_SAMPLES: i64 = 96;
@@ -166,6 +169,7 @@ fn flush_segment(out: &mut Vec<PlotSegmentDto>, current: &mut Vec<PlotPointDto>)
 #[must_use]
 pub(crate) fn build_definite_area_plot(
     solution: &Solution,
+    report: &Report,
     locale: LocaleDto,
 ) -> Option<PlotDataDto> {
     let Expr::Integral {
@@ -177,7 +181,9 @@ pub(crate) fn build_definite_area_plot(
         return None;
     };
     let var = var.clone().unwrap_or_else(|| SymbolId::new("x"));
-    let (a, b) = ordered_bounds(eval_const_micros(lo_expr)?, eval_const_micros(hi_expr)?)?;
+    let lo_micros = eval_const_micros(lo_expr)?;
+    let hi_micros = eval_const_micros(hi_expr)?;
+    let (a, b) = ordered_bounds(lo_micros, hi_micros)?;
     let pad = ((b - a) / 3).max(PLOT_MICRO_SCALE);
     let curve_segments = sample_curve(
         body,
@@ -191,20 +197,60 @@ pub(crate) fn build_definite_area_plot(
         return None;
     }
     let (shaded, mut markers) = build_shaded_regions(body, &var, a, b);
-    markers.push(endpoint_marker(a, "a", lo_expr));
-    markers.push(endpoint_marker(b, "b", hi_expr));
+    let proved_step = proved_last_step(solution, report);
+    markers.push(endpoint_marker(lo_micros, "a", lo_expr, proved_step));
+    markers.push(endpoint_marker(hi_micros, "b", hi_expr, proved_step));
+    let signed_sign = if lo_micros <= hi_micros { 1 } else { -1 };
+    Some(assemble_definite_area_plot(
+        solution,
+        body,
+        &var,
+        (a, b, signed_sign),
+        curve_segments,
+        shaded,
+        markers,
+        locale,
+    ))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn assemble_definite_area_plot(
+    solution: &Solution,
+    body: &Expr,
+    var: &SymbolId,
+    bounds: (i64, i64, i64),
+    curve_segments: Vec<PlotSegmentDto>,
+    shaded: Vec<PlotShadedRegionDto>,
+    markers: Vec<PlotMarkerDto>,
+    locale: LocaleDto,
+) -> PlotDataDto {
+    let (a, b, signed_sign) = bounds;
     let mut all_pts: Vec<PlotPointDto> = curve_segments
         .iter()
         .flat_map(|s| s.points.iter().copied())
         .collect();
     all_pts.extend([PlotPointDto::new(a, 0), PlotPointDto::new(b, 0)]);
     let (x_min, x_max, y_min, y_max) = viewport_from_points(&all_pts, PLOT_MICRO_SCALE * 2);
-    let title = if solution.method == MethodId::AreaSplitZeros {
+    let is_geometric_area = solution.method == MethodId::AreaSplitZeros;
+    let title = if is_geometric_area {
         locale.pick(GEOMETRIC_AREA).to_owned()
     } else {
         locale.pick(DEFINITE_INTEGRAL).to_owned()
     };
-    Some(PlotDataDto {
+    let param_slider = build_riemann_slider(&RiemannContext {
+        body,
+        var,
+        a,
+        b,
+        signed_sign,
+        is_geometric_area,
+        curve_segments: &curve_segments,
+        exact_shaded: &shaded,
+        markers: &markers,
+        answer: &solution.answer,
+        locale,
+    });
+    PlotDataDto {
         kind: PlotKindDto::DefiniteArea,
         title,
         x_label: var.as_str().to_owned(),
@@ -220,8 +266,8 @@ pub(crate) fn build_definite_area_plot(
         vectors: Vec::new(),
         circles: Vec::new(),
         intervals: Vec::new(),
-        param_slider: None,
-    })
+        param_slider,
+    }
 }
 
 fn ordered_bounds(lo: i64, hi: i64) -> Option<(i64, i64)> {
@@ -229,13 +275,18 @@ fn ordered_bounds(lo: i64, hi: i64) -> Option<(i64, i64)> {
     (a != b && (b - a) <= MAX_ABS_COORD).then_some((a, b))
 }
 
-fn endpoint_marker(x_micros: i64, prefix: &str, expr: &Expr) -> PlotMarkerDto {
+fn endpoint_marker(
+    x_micros: i64,
+    prefix: &str,
+    expr: &Expr,
+    step_index: Option<u32>,
+) -> PlotMarkerDto {
     PlotMarkerDto {
         x_micros,
         y_micros: 0,
         label: format!("{prefix}={expr}"),
         kind: PlotMarkerKindDto::SplitZero,
-        step_index: None,
+        step_index,
         open: false,
     }
 }

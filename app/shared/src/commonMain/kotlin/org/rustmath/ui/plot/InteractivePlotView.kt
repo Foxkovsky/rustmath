@@ -72,6 +72,7 @@ fun InteractivePlotCard(
     var snapshotIndex by remember(plot) { mutableIntStateOf(initialSnapshot) }
     val activeSnapshot = paramSlider?.snapshots?.getOrNull(snapshotIndex)
     val activeSegments = activeSnapshot?.segments ?: plot.segments
+    val activeShaded = activeSnapshot?.shaded ?: plot.shaded
     val activeMarkers = activeSnapshot?.markers ?: plot.markers
     var canvasSize by remember { mutableStateOf(IntSize.Zero) }
     val openStep by rememberUpdatedState(onOpenStep)
@@ -163,7 +164,7 @@ fun InteractivePlotCard(
                 clipRect {
                     drawPlotGridAndAxes(plot, viewport, palette, textMeasurer)
                     drawPlotIntervals(plot.intervals, viewport, palette)
-                    drawShadedRegions(plot.shaded, viewport, palette)
+                    drawShadedRegions(activeShaded, viewport, palette)
                     drawPlotCircles(plot.circles, viewport, palette)
                     drawPlotSegments(activeSegments, viewport, palette)
                     drawArgandVectors(plot.vectors, viewport, palette, textMeasurer)

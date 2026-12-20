@@ -96,7 +96,7 @@ internal fun PlotParamSliderControls(
             modifier = Modifier.fillMaxWidth(),
         )
 
-        val chipIndices = snapshots.indices.filter { idx -> snapshots.size <= 5 || snapshots[idx].critical }
+        val chipIndices = snapshots.indices.filter { idx -> snapshots.size <= 7 || snapshots[idx].critical }
         if (chipIndices.isNotEmpty()) {
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),

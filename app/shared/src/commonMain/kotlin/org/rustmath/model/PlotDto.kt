@@ -159,6 +159,7 @@ data class PlotParamSnapshotDto(
     val regimeLabel: String = "",
     val segments: List<PlotSegmentDto> = emptyList(),
     val markers: List<PlotMarkerDto> = emptyList(),
+    val shaded: List<PlotShadedRegionDto>? = null,
     val critical: Boolean = false,
 )
 

@@ -180,6 +180,9 @@ pub struct PlotParamSnapshotDto {
     /// Verified real root markers at this parameter value.
     #[serde(default)]
     pub markers: Vec<PlotMarkerDto>,
+    /// Optional replacement shaded regions for this snapshot (for example Riemann rectangles).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shaded: Option<Vec<PlotShadedRegionDto>>,
     /// True when this parameter value is a degenerate or bifurcation threshold.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub critical: bool,

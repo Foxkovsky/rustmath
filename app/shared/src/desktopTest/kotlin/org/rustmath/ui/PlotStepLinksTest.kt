@@ -17,6 +17,7 @@ import org.rustmath.model.PlotParamSliderDto
 import org.rustmath.model.PlotParamSnapshotDto
 import org.rustmath.model.PlotPointDto
 import org.rustmath.model.PlotSegmentDto
+import org.rustmath.model.PlotShadedRegionDto
 import org.rustmath.model.PlotStrokeDto
 import org.rustmath.model.SolveResponse
 import org.rustmath.model.SolverJson
@@ -264,6 +265,74 @@ class PlotStepLinksTest {
             try {
                 scene.render()
                 assertTrue(height in 380..680, "Unexpected parametric plot height for $locale ($width): $height")
+            } finally {
+                scene.close()
+            }
+        }
+    }
+
+    @Test
+    fun riemannSliderSnapshotShadedRegionsRoundTripAndRenderAcrossRtlAndWide() {
+        val json = """{
+            "kind":"definite_area",
+            "title":"Definite Integral",
+            "param_slider":{
+                "param_name":"n",
+                "default_index":1,
+                "snapshots":[
+                    {
+                        "param_value_label":"M₄",
+                        "regime_label":"Midpoint (n=4) ≈ 2.625",
+                        "shaded":[{"polygon":[{"x_micros":0,"y_micros":0},{"x_micros":0,"y_micros":250000},{"x_micros":500000,"y_micros":250000},{"x_micros":500000,"y_micros":0}],"positive":true}],
+                        "markers":[{"x_micros":0,"label":"a=0","step_index":1},{"x_micros":2000000,"label":"b=2","step_index":1}]
+                    },
+                    {
+                        "param_value_label":"Exact",
+                        "regime_label":"Exact = 8/3",
+                        "shaded":[{"polygon":[{"x_micros":0,"y_micros":0},{"x_micros":2000000,"y_micros":4000000},{"x_micros":2000000,"y_micros":0}],"positive":true}],
+                        "markers":[{"x_micros":0,"label":"a=0","step_index":1},{"x_micros":2000000,"label":"b=2","step_index":1}],
+                        "critical":true
+                    }
+                ]
+            }
+        }"""
+        val decoded = SolverJson.codec.decodeFromString<PlotDataDto>(json)
+        assertEquals(1, decoded.paramSlider?.snapshots?.first()?.shaded?.size)
+        val encoded = SolverJson.codec.encodeToString(PlotDataDto.serializer(), decoded)
+        assertTrue("\"shaded\"" in encoded && "M₄" in encoded, encoded)
+
+        val rect = PlotShadedRegionDto(
+            polygon = listOf(
+                PlotPointDto(0, 0),
+                PlotPointDto(0, 1_000_000),
+                PlotPointDto(1_000_000, 1_000_000),
+                PlotPointDto(1_000_000, 0),
+            ),
+            positive = true,
+        )
+        val riemannPlot = decoded.copy(
+            paramSlider = decoded.paramSlider!!.copy(
+                defaultIndex = 0,
+                snapshots = decoded.paramSlider!!.snapshots.map { it.copy(shaded = listOf(rect)) },
+            ),
+        )
+        for ((width, locale) in listOf(320 to LocaleDto.AR, 820 to LocaleDto.EN)) {
+            var height = 0
+            val scene = ImageComposeScene(width, 720, Density(1f)) {
+                RustMathTheme(themeMode = ThemeMode.DARK) {
+                    ProvideAppLocale(locale) {
+                        InteractivePlotCard(
+                            riemannPlot, uiStringsFor(locale),
+                            modifier = Modifier.onGloballyPositioned { height = it.size.height },
+                            activeStep = 1, stepCount = 2,
+                            onOpenStep = {}, onCollapse = {},
+                        )
+                    }
+                }
+            }
+            try {
+                scene.render()
+                assertTrue(height in 380..680, "Unexpected Riemann plot height for $locale ($width): $height")
             } finally {
                 scene.close()
             }
