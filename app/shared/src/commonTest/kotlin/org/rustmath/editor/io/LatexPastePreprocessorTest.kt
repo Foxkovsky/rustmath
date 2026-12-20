@@ -160,6 +160,13 @@ class LatexPastePreprocessorTest {
 
         val logPow = toProto("""\log_2^2 x""")
         assertFalse(logPow.contains("log({^"), logPow)
+        assertEquals("{(log({x},{2}))^2}", logPow)
+
+        val logBracedPow = toProto("""\log_{10}^{2}(x^2)""")
+        assertEquals("{(log({x^2},{10}))^2}", logBracedPow)
+
+        val logSupSub = toProto("""\log^{2}_{3} x""")
+        assertEquals("{(log({x},{3}))^2}", logSupSub)
 
         val unparenSin = toProto("""\log_2 \sin x""")
         assertEquals("{log({sin({x})},{2})}", unparenSin)

@@ -181,16 +181,13 @@ internal object LatexOperatorNormalizer {
                 continue
             }
             val afterName = i + if (isBackslashLog) 4 else 3
-            val ws = skipWs(s, afterName)
-            if (ws < s.length && s[ws] == '_') {
-                val (base, afterBase) = readArg(s, skipWs(s, ws + 1)) ?: run {
-                    sb.append(s[i++])
-                    continue
-                }
-                val (arg, afterArg) = readLogArgument(s, skipWs(s, afterBase), 0)
+            val (base, exp, afterScripts) = readSubSupPair(s, afterName)
+            if (base != null) {
+                val (arg, afterArg) = readLogArgument(s, skipWs(s, afterScripts), 0)
                 if (arg.isNotEmpty()) {
                     val innerArg = if (arg.contains("log")) normalizeBinomAndLogBase(arg, depth + 1) else arg
-                    appendSpaced(sb, "log($innerArg, $base)")
+                    val call = "log($innerArg, $base)"
+                    appendSpaced(sb, if (exp != null) "($call)^($exp)" else call)
                     i = afterArg
                     continue
                 }

@@ -143,7 +143,7 @@ fn build_verified_solution(
             StepKind::Transform,
         ),
         make_step(
-            "log_eq_solve",
+            "kernel_filter_domain_roots",
             reduced.clone(),
             reduced,
             final_ob,

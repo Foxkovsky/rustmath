@@ -149,7 +149,7 @@ fn build_solution(
         )
     };
     steps.push(make_step(
-        "log_eq_solve",
+        "kernel_filter_domain_roots",
         last_expr.clone(),
         last_expr,
         final_obligation,
