@@ -79,6 +79,12 @@ fun InteractivePlotCard(
     var canvasSize by remember { mutableStateOf(IntSize.Zero) }
     val openStep by rememberUpdatedState(onOpenStep)
     val currentMarkers by rememberUpdatedState(activeMarkers)
+    val haptics = rememberFluidHaptics()
+
+    fun resetPlotState() {
+        viewport = PlotViewport.fromPlot(plot)
+        snapshotIndex = initialSnapshot
+    }
 
     fun zoomAroundCenter(factor: Float) {
         val w = canvasSize.width.toFloat().coerceAtLeast(1f)
@@ -121,10 +127,17 @@ fun InteractivePlotCard(
                     PlotControlChip(
                         label = strings.plotReset,
                         description = strings.plotReset,
-                        onClick = { viewport = PlotViewport.fromPlot(plot) },
+                        onClick = ::resetPlotState,
                     )
                     if (onCollapse != null) {
-                        IconToggleButton(checked = true, onCheckedChange = { onCollapse() }) {
+                        IconToggleButton(
+                            checked = true,
+                            onCheckedChange = {
+                                haptics.tick()
+                                onCollapse()
+                            },
+                            modifier = Modifier.pressBounce(),
+                        ) {
                             Icon(RustMathIcons.Close, contentDescription = strings.jumpToGraph)
                         }
                     }
@@ -155,10 +168,16 @@ fun InteractivePlotCard(
                     }
                     .pointerInput(plot) {
                         detectTapGestures(
-                            onDoubleTap = { viewport = PlotViewport.fromPlot(plot) },
+                            onDoubleTap = {
+                                haptics.tick()
+                                resetPlotState()
+                            },
                             onTap = { tap ->
                                 val hit = viewport.markerAt(currentMarkers, tap, size, 24.dp.toPx())
-                                hit?.stepIndex?.let { openStep?.invoke(it) }
+                                hit?.stepIndex?.let {
+                                    haptics.tick()
+                                    openStep?.invoke(it)
+                                }
                             },
                         )
                     },
@@ -184,7 +203,12 @@ fun InteractivePlotCard(
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     activeMarkers.forEach { marker ->
                         val index = marker.stepIndex ?: return@forEach
-                        TextButton(onClick = { onOpenStep(index) }) {
+                        TextButton(
+                            onClick = {
+                                haptics.tick()
+                                onOpenStep(index)
+                            },
+                        ) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 MathLayout {
                                     Text(marker.label, fontWeight = if (index == activeStep) FontWeight.Bold else FontWeight.Normal)
