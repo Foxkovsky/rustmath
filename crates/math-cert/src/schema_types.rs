@@ -209,3 +209,23 @@ pub struct ConicCoeffs {
     /// Constant term.
     pub f: CertRat,
 }
+
+/// Single multivariate monomial `coeff * prod_j x_j^(exps[j])` over `Q[x_1, ..., x_m]`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MvTerm {
+    /// Canonical rational coefficient.
+    pub coeff: CertRat,
+    /// Nonnegative integer exponents aligned with variable coordinates `0..m`.
+    pub exps: Vec<u32>,
+}
+
+/// Exact rational unit-circle trigonometric identity kind (`TrigCircleQ`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TrigCircleOp {
+    /// Double-angle identity `(c, s) -> (c^2 - s^2, 2*c*s)`.
+    DoubleAngle,
+    /// Angle-addition identity `(c1, s1), (c2, s2) -> (c1*c2 - s1*s2, s1*c2 + c1*s2)`.
+    AngleAdd,
+}

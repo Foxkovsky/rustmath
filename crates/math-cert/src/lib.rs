@@ -18,11 +18,14 @@ mod guards;
 pub mod ineq_q;
 mod json_guard;
 pub mod linear_q;
+pub mod multivar_q;
 pub mod ode_poly_q;
+pub mod ode_sum_q;
 pub mod param_q;
 pub mod poly_q;
 pub mod rat;
 mod routes_ext;
+mod routes_ext2;
 pub mod schema;
 pub mod schema_types;
 pub mod schema_witness;
@@ -43,7 +46,9 @@ pub use eigen_q::check_matrix_eigen_q;
 pub use ineq_q::check_poly_ineq_q;
 pub use json_guard::reject_duplicate_json_keys;
 pub use linear_q::check_linear_system_q;
+pub use multivar_q::{check_gradient_q, check_implicit_deriv_q, check_trig_circle_q};
 pub use ode_poly_q::check_ode_poly_q;
+pub use ode_sum_q::{check_finite_sum_q, check_ode_system_q};
 pub use param_q::check_parametric_linear_q;
 pub use poly_q::{
     check_poly_div_q, check_poly_identity_q, check_poly_root_set_q, check_rational_cancel_q,
@@ -53,7 +58,8 @@ pub use rat::{CertRat, ExactRat};
 pub use schema::{
     BaseSet, BranchSpec, CertBound, CertComplex, CertComplexExpr, CertExpr, CertInterval,
     CertRelOp, CertificateEnvelope, Claim, CombOp, Completeness, Conclusion, ConicCoeffs,
-    ConicFamily, ParamDegenerateOutcome, ParamExceptionalBranch, RootFactor, Witness,
+    ConicFamily, MvTerm, ParamDegenerateOutcome, ParamExceptionalBranch, RootFactor, TrigCircleOp,
+    Witness,
 };
 pub use series_q::check_geo_series_q;
 

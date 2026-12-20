@@ -5,8 +5,8 @@ use serde::{Deserialize, Serialize};
 use crate::rat::CertRat;
 pub use crate::schema_types::{
     BaseSet, BranchSpec, CertBound, CertComplex, CertComplexExpr, CertInterval, CertRelOp, CombOp,
-    Completeness, ConicCoeffs, ConicFamily, ParamDegenerateOutcome, ParamExceptionalBranch,
-    RootFactor,
+    Completeness, ConicCoeffs, ConicFamily, MvTerm, ParamDegenerateOutcome, ParamExceptionalBranch,
+    RootFactor, TrigCircleOp,
 };
 pub use crate::schema_witness::Witness;
 
@@ -183,6 +183,47 @@ pub enum CertExpr {
         /// Canonical ascending coefficients of `P(t)`.
         time_poly: Vec<CertRat>,
     },
+    /// Multivariate polynomial `P(x_1, ..., x_m)` of arity `arity` for gradient certification.
+    MultivarPoly {
+        /// Number of coordinate variables `m >= 1`.
+        arity: usize,
+        /// Monomial list representing `P`.
+        terms: Vec<MvTerm>,
+    },
+    /// Bivariate implicit curve `F(x, y) = 0` evaluated at rational point `(x0, y0)`.
+    ImplicitCurve {
+        /// Bivariate monomial list (`exps.len() == 2`).
+        terms: Vec<MvTerm>,
+        /// Curve point x-coordinate.
+        x0: CertRat,
+        /// Curve point y-coordinate.
+        y0: CertRat,
+    },
+    /// Exact rational unit-circle trigonometry identity problem (`c^2 + s^2 = 1`).
+    TrigCircle {
+        /// Operation kind (`double_angle` or `angle_add`).
+        op_kind: TrigCircleOp,
+        /// First unit-circle point `(c1, s1)`.
+        first: (CertRat, CertRat),
+        /// Optional second unit-circle point `(c2, s2)` (required for `angle_add`, `None` for `double_angle`).
+        second: Option<(CertRat, CertRat)>,
+    },
+    /// Constant-coefficient linear ODE system `x'(t) = A * x(t) + f(t)` over `Q[t]^n`.
+    OdeSystemConst {
+        /// Square `n x n` coefficient matrix `A`.
+        matrix: Vec<Vec<CertRat>>,
+        /// Forcing polynomial vector `f(t)` (length `n`, each canonical ascending).
+        forcing: Vec<Vec<CertRat>>,
+    },
+    /// Exact finite polynomial sum `sum_{j = 0}^{count - 1} f(start + j)`.
+    FinitePolySum {
+        /// Canonical ascending coefficients of polynomial term `f(k)`.
+        term_poly: Vec<CertRat>,
+        /// Integer lower bound `a`.
+        start: i64,
+        /// Nonnegative term count `n`.
+        count: u64,
+    },
 }
 
 /// Structured conclusion claimed by a certificate.
@@ -337,6 +378,33 @@ pub enum Conclusion {
     LaplacePolyCoeffs {
         /// Canonical ascending coefficients `[b_0, b_1, ...]`.
         laplace_coeffs: Vec<CertRat>,
+    },
+    /// Exact multivariate gradient `[dP/dx_0, ..., dP/dx_{m-1}]`.
+    GradientPolys {
+        /// Ordered partial-derivative polynomials matching `arity`.
+        partials: Vec<Vec<MvTerm>>,
+    },
+    /// Exact implicit derivative slope `dy/dx` at `(x0, y0)` on `F(x, y) = 0`.
+    ImplicitSlope {
+        /// Exact rational slope satisfying `F_x(x0, y0) + F_y(x0, y0) * slope = 0`.
+        slope: CertRat,
+    },
+    /// Exact unit-circle `(cos, sin)` output pair.
+    TrigCirclePair {
+        /// Exact cosine output.
+        cos_val: CertRat,
+        /// Exact sine output.
+        sin_val: CertRat,
+    },
+    /// Polynomial solution vector `x(t) in Q[t]^n` of `x' = A * x + f(t)`.
+    OdeSystemPolySolution {
+        /// Component polynomials `[x_0(t), ..., x_{n-1}(t)]` in ascending canonical form.
+        solution_polys: Vec<Vec<CertRat>>,
+    },
+    /// Exact rational value of a finite polynomial sum.
+    FiniteSumValue {
+        /// Exact total `sum_{j = 0}^{count - 1} f(start + j)`.
+        total: CertRat,
     },
 }
 

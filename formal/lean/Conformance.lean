@@ -22,6 +22,11 @@ import OdePolyCert
 import TaylorExpandCert
 import VectorAlgebraCert
 import LaplaceCert
+import MultivarDerivCert
+import ImplicitDerivCert
+import TrigCircleCert
+import OdeSystemCert
+import FiniteSumCert
 
 open RustMath.Cert
 
@@ -450,3 +455,60 @@ theorem accept_laplace_poly_transform :
 
 theorem reject_laplace_poly_forged_factorial :
     checkLaplacePoly [i 3, i 2, i 1, i 5] [i 3, i 2, i 1, i 5] = false := by decide
+
+-- v4.7 Route #21: Multivariate polynomial partial derivatives & gradient (`GradPartialQ`)
+-- P(x, y, z) = 3*x^2*y + 5*y*z^3 - 7
+private def mvPoly3 : MvPoly :=
+  [⟨i 3, [2, 1, 0]⟩, ⟨i 5, [0, 1, 3]⟩, ⟨i (-7), [0, 0, 0]⟩]
+private def mvGrad3 : List MvPoly :=
+  [[⟨i 6, [1, 1, 0]⟩], [⟨i 3, [2, 0, 0]⟩, ⟨i 5, [0, 0, 3]⟩], [⟨i 15, [0, 1, 2]⟩]]
+
+theorem accept_multivar_gradient :
+    checkGradient 3 mvPoly3 mvGrad3 = true := by decide
+
+theorem reject_multivar_gradient_corrupted_partial :
+    checkGradient 3 mvPoly3
+      [[⟨i 6, [1, 1, 0]⟩], [⟨i 3, [2, 0, 0]⟩, ⟨i 5, [0, 0, 3]⟩], [⟨i 14, [0, 1, 2]⟩]] = false := by decide
+
+-- v4.7 Route #22: Bivariate implicit differentiation (`ImplicitDerivQ`)
+-- x^2 + y^2 - 25 = 0 at (3, 4) -> dy/dx = -3/4
+private def circleF : MvPoly :=
+  [⟨i 1, [2, 0]⟩, ⟨i 1, [0, 2]⟩, ⟨i (-25), [0, 0]⟩]
+
+theorem accept_implicit_deriv_circle :
+    checkImplicitDeriv circleF (i 3) (i 4) (r (-3) 4) = true := by decide
+
+theorem reject_implicit_deriv_wrong_slope_off_curve_or_vertical :
+    checkImplicitDeriv circleF (i 3) (i 4) (r 3 4) = false ∧
+    checkImplicitDeriv circleF (i 3) (i 5) (r (-3) 5) = false ∧
+    checkImplicitDeriv circleF (i 5) (i 0) (i 0) = false := by decide
+
+-- v4.7 Route #23: Exact rational unit-circle trigonometry (`TrigCircleQ`)
+theorem accept_trig_circle_double_and_add :
+    checkTrigDouble (r 3 5) (r 4 5) (r (-7) 25) (r 24 25) = true ∧
+    checkTrigAdd (r 3 5) (r 4 5) (r 5 13) (r 12 13) (r (-33) 65) (r 56 65) = true := by decide
+
+theorem reject_trig_circle_off_circle_or_bad_output :
+    checkTrigDouble (r 3 5) (r 3 5) (i 0) (r 18 25) = false ∧
+    checkTrigAdd (r 3 5) (r 4 5) (r 5 13) (r 12 13) (r 33 65) (r 56 65) = false := by decide
+
+-- v4.7 Route #24: Constant-coefficient linear ODE system (`OdeSystemQ`)
+private def odeSysA : MatQ := [[i 1, i 2], [i 0, i (-1)]]
+private def odeSysF : List Poly := [[i (-2), i 0, i (-1)], [i 2, i 1]]
+private def odeSysX : List Poly := [[i 0, i 0, i 1], [i 1, i 1]]
+
+theorem accept_ode_system_2x2 :
+    checkOdeSystem 2 odeSysA odeSysF odeSysX = true := by decide
+
+theorem reject_ode_system_corrupted_component :
+    checkOdeSystem 2 odeSysA odeSysF [[i 0, i 0, i 1], [i 2, i 1]] = false := by decide
+
+-- v4.7 Route #25: Finite polynomial sum via Discrete FTC (`FiniteSumQ`)
+-- sum_{k = 0}^{99} k^2 = 99 * 100 * 199 / 6 = 328350
+-- Telescoping primitive G(k) = (1/6)k - (1/2)k^2 + (1/3)k^3 satisfies G(k+1) - G(k) = k^2
+theorem accept_finite_sum_faulhaber_squares :
+    checkFiniteSum [i 0, i 0, i 1] [i 0, r 1 6, r (-1) 2, r 1 3] 0 100 (i 328350) = true := by decide
+
+theorem reject_finite_sum_forged_total_or_bad_primitive :
+    checkFiniteSum [i 0, i 0, i 1] [i 0, r 1 6, r (-1) 2, r 1 3] 0 100 (i 328351) = false ∧
+    checkFiniteSum [i 0, i 0, i 1] [i 0, i 0, r 1 2] 0 10 (i 285) = false := by decide

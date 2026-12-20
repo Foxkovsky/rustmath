@@ -135,6 +135,33 @@ pub enum Witness {
         /// Certified time-domain polynomial coefficients matching `claim.problem`.
         time_poly: Vec<CertRat>,
     },
+    /// Multivariate polynomial gradient witness over `Q[x_1, ..., x_m]`.
+    GradPartialQ {
+        /// Certified partial-derivative polynomials matching `Conclusion::GradientPolys`.
+        partials: Vec<Vec<crate::schema_types::MvTerm>>,
+    },
+    /// Bivariate implicit derivative witness over `Q[x, y]`.
+    ImplicitDerivQ {
+        /// Certified implicit slope matching `Conclusion::ImplicitSlope`.
+        slope: CertRat,
+    },
+    /// Exact rational unit-circle trigonometric identity witness (`c^2 + s^2 = 1`).
+    TrigCircleQ {
+        /// Certified cosine value matching `Conclusion::TrigCirclePair`.
+        cos_val: CertRat,
+        /// Certified sine value matching `Conclusion::TrigCirclePair`.
+        sin_val: CertRat,
+    },
+    /// Constant-coefficient linear ODE system polynomial witness over `Q[t]^n`.
+    OdeSystemQ {
+        /// Certified solution polynomials matching `Conclusion::OdeSystemPolySolution`.
+        solution_polys: Vec<Vec<CertRat>>,
+    },
+    /// Finite polynomial sum telescoping witness `G(k)` satisfying `G(k+1) - G(k) = f(k)`.
+    FiniteSumQ {
+        /// Canonical ascending coefficients of discrete antiderivative `G(k)`.
+        telescoping_poly: Vec<CertRat>,
+    },
     /// Substitution-only verification witness (sound-only; cannot discharge `Complete`).
     SubstitutionOnly {
         /// Substituted values checked against the predicate.

@@ -69,7 +69,12 @@ fn collect_denominators(expr: &CertExpr, out: &mut Vec<CertExpr>) {
         | CertExpr::OdeLinearConst { .. }
         | CertExpr::TaylorPoly { .. }
         | CertExpr::VectorPair { .. }
-        | CertExpr::LaplacePoly { .. } => {}
+        | CertExpr::LaplacePoly { .. }
+        | CertExpr::MultivarPoly { .. }
+        | CertExpr::ImplicitCurve { .. }
+        | CertExpr::TrigCircle { .. }
+        | CertExpr::OdeSystemConst { .. }
+        | CertExpr::FinitePolySum { .. } => {}
     }
 }
 
@@ -88,7 +93,12 @@ fn expr_has_var(expr: &CertExpr) -> bool {
         | CertExpr::OdeLinearConst { .. }
         | CertExpr::TaylorPoly { .. }
         | CertExpr::VectorPair { .. }
-        | CertExpr::LaplacePoly { .. } => false,
+        | CertExpr::LaplacePoly { .. }
+        | CertExpr::MultivarPoly { .. }
+        | CertExpr::ImplicitCurve { .. }
+        | CertExpr::TrigCircle { .. }
+        | CertExpr::OdeSystemConst { .. }
+        | CertExpr::FinitePolySum { .. } => false,
         CertExpr::Add { left, right }
         | CertExpr::Sub { left, right }
         | CertExpr::Mul { left, right } => expr_has_var(left) || expr_has_var(right),
@@ -162,7 +172,12 @@ fn collect_vars<'a>(expr: &'a CertExpr, out: &mut BTreeSet<&'a str>) {
         | CertExpr::OdeLinearConst { .. }
         | CertExpr::TaylorPoly { .. }
         | CertExpr::VectorPair { .. }
-        | CertExpr::LaplacePoly { .. } => {}
+        | CertExpr::LaplacePoly { .. }
+        | CertExpr::MultivarPoly { .. }
+        | CertExpr::ImplicitCurve { .. }
+        | CertExpr::TrigCircle { .. }
+        | CertExpr::OdeSystemConst { .. }
+        | CertExpr::FinitePolySum { .. } => {}
         CertExpr::Add { left, right }
         | CertExpr::Sub { left, right }
         | CertExpr::Mul { left, right } => {

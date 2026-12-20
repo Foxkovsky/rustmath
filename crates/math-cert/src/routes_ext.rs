@@ -69,7 +69,7 @@ pub(crate) fn dispatch_ext_route(
         (Conclusion::LaplacePolyCoeffs { .. }, Witness::LaplacePolyQ { .. }) => {
             Some(verify_laplace_poly_route(claim, witness, budget))
         }
-        _ => None,
+        _ => crate::routes_ext2::dispatch_ext2_route(claim, witness, budget),
     }
 }
 

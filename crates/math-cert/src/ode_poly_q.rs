@@ -48,7 +48,7 @@ pub fn check_ode_poly_q(
     Ok(())
 }
 
-fn parse_canonical_poly(raw: &[CertRat], bits: u64) -> Result<Vec<ExactRat>, CertError> {
+pub(crate) fn parse_canonical_poly(raw: &[CertRat], bits: u64) -> Result<Vec<ExactRat>, CertError> {
     let mut out = Vec::with_capacity(raw.len());
     for c in raw {
         out.push(c.to_exact(bits)?);
@@ -59,14 +59,14 @@ fn parse_canonical_poly(raw: &[CertRat], bits: u64) -> Result<Vec<ExactRat>, Cer
     Ok(out)
 }
 
-fn trim_poly(mut p: Vec<ExactRat>) -> Vec<ExactRat> {
+pub(crate) fn trim_poly(mut p: Vec<ExactRat>) -> Vec<ExactRat> {
     while p.last().is_some_and(ExactRat::is_zero) {
         p.pop();
     }
     p
 }
 
-fn poly_deriv(p: &[ExactRat], bits: u64) -> Result<Vec<ExactRat>, CertError> {
+pub(crate) fn poly_deriv(p: &[ExactRat], bits: u64) -> Result<Vec<ExactRat>, CertError> {
     if p.len() <= 1 {
         return Ok(Vec::new());
     }
@@ -79,7 +79,11 @@ fn poly_deriv(p: &[ExactRat], bits: u64) -> Result<Vec<ExactRat>, CertError> {
     Ok(trim_poly(out))
 }
 
-fn poly_scale(c: &ExactRat, p: &[ExactRat], bits: u64) -> Result<Vec<ExactRat>, CertError> {
+pub(crate) fn poly_scale(
+    c: &ExactRat,
+    p: &[ExactRat],
+    bits: u64,
+) -> Result<Vec<ExactRat>, CertError> {
     if c.is_zero() || p.is_empty() {
         return Ok(Vec::new());
     }
@@ -90,7 +94,11 @@ fn poly_scale(c: &ExactRat, p: &[ExactRat], bits: u64) -> Result<Vec<ExactRat>, 
     Ok(trim_poly(out))
 }
 
-fn poly_add(a: &[ExactRat], b: &[ExactRat], bits: u64) -> Result<Vec<ExactRat>, CertError> {
+pub(crate) fn poly_add(
+    a: &[ExactRat],
+    b: &[ExactRat],
+    bits: u64,
+) -> Result<Vec<ExactRat>, CertError> {
     let len = a.len().max(b.len());
     let mut out = Vec::with_capacity(len);
     for i in 0..len {
@@ -101,7 +109,7 @@ fn poly_add(a: &[ExactRat], b: &[ExactRat], bits: u64) -> Result<Vec<ExactRat>, 
     Ok(trim_poly(out))
 }
 
-fn poly_eval(p: &[ExactRat], x: &ExactRat, bits: u64) -> Result<ExactRat, CertError> {
+pub(crate) fn poly_eval(p: &[ExactRat], x: &ExactRat, bits: u64) -> Result<ExactRat, CertError> {
     let mut acc = ExactRat::zero();
     for coeff in p.iter().rev() {
         acc = acc.checked_mul(x, bits)?.checked_add(coeff, bits)?;
