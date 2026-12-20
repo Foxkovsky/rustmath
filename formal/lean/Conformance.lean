@@ -17,6 +17,8 @@ import ComplexArithCert
 import CombinatoricsCert
 import ModularArithCert
 import ConicSectionCert
+import MatrixDecompCert
+import OdePolyCert
 
 open RustMath.Cert
 
@@ -389,3 +391,33 @@ theorem reject_conic_wrong_family_wrong_center_and_degenerate :
     checkConicCenter conicEllipse (i 1) (i 2) = false ∧
     checkConicCenter conicParabola (i 0) (i 0) = false ∧
     checkConicFamily ⟨i 0, i 0, i 0, i 1, i 1, i 1⟩ .parabola = false := by decide
+
+-- v4.5/v4.6 Route #16: Matrix LU decomposition & nullspace (`MatrixDecompQ`)
+-- P * A = L * U with P = I, A = [[2, 1], [4, 5]], L = [[1, 0], [2, 1]], U = [[2, 1], [0, 3]]
+private def luP : MatQ := [[i 1, i 0], [i 0, i 1]]
+private def luA : MatQ := [[i 2, i 1], [i 4, i 5]]
+private def luL : MatQ := [[i 1, i 0], [i 2, i 1]]
+private def luU : MatQ := [[i 2, i 1], [i 0, i 3]]
+-- Singular matrix [[1, 2], [2, 4]] with kernel vector [-2, 1]
+private def nullA : MatQ := [[i 1, i 2], [i 2, i 4]]
+
+theorem accept_matrix_lu_and_nullspace :
+    checkLuDecomp luP luA luL luU = true ∧
+    checkNullspaceVec nullA [i (-2), i 1] = true := by decide
+
+theorem reject_matrix_lu_non_triangular_forged_and_zero_kernel :
+    checkLuDecomp luP luA [[i 2, i 0], [i 2, i 1]] luU = false ∧
+    checkLuDecomp luP luA luL [[i 2, i 1], [i 1, i 3]] = false ∧
+    checkNullspaceVec nullA [i 0, i 0] = false ∧
+    checkNullspaceVec nullA [i 1, i 1] = false := by decide
+
+-- v4.6 Route #17: Constant-coefficient linear ODE polynomial solutions & IVP (`OdePolyQ`)
+-- y'' + 2y' + y = x^2 + 4x + 2  has exact solution y(x) = x^2, y(1) = 1
+-- (y = [0, 0, 1], y' = [0, 2], y'' = [2]  =>  2 + 4x + x^2 = [2, 4, 1])
+theorem accept_ode_poly_and_ivp :
+    checkOdePoly (i 1) (i 2) (i 1) [i 2, i 4, i 1] [i 0, i 0, i 1] = true ∧
+    checkOdePolyIvp (i 1) (i 2) (i 1) [i 2, i 4, i 1] [i 0, i 0, i 1] (i 1) (i 1) = true := by decide
+
+theorem reject_ode_poly_forged_solution_or_wrong_ic :
+    checkOdePoly (i 1) (i 2) (i 1) [i 2, i 4, i 1] [i 1, i 0, i 1] = false ∧
+    checkOdePolyIvp (i 1) (i 2) (i 1) [i 2, i 4, i 1] [i 0, i 0, i 1] (i 1) (i 2) = false := by decide

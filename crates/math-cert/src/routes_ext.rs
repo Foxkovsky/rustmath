@@ -2,10 +2,12 @@
 
 use crate::complex_q::check_complex_arith_q;
 use crate::conic_q::check_conic_q;
+use crate::decomp_q::{check_lu_decomp_q, check_nullspace_vec_q};
 use crate::discrete_q::{
     check_bezout_gcd_q, check_combinatorics_q, check_lcm_via_bezout_q, check_mod_inverse_q,
 };
 use crate::eigen_q::check_matrix_eigen_q;
+use crate::ode_poly_q::check_ode_poly_q;
 use crate::schema::{BaseSet, CertExpr, Claim, Conclusion, Witness};
 use crate::series_q::check_geo_series_q;
 use crate::{Budget, CertError, Verdict};
@@ -46,6 +48,13 @@ pub(crate) fn dispatch_ext_route(
         ) => Some(verify_number_theory_route(claim, witness)),
         (Conclusion::ConicClass { .. }, Witness::ConicCheckQ { .. }) => {
             Some(verify_conic_route(claim, witness, budget))
+        }
+        (
+            Conclusion::MatrixLuDecomp { .. } | Conclusion::MatrixNullspaceVec { .. },
+            Witness::MatrixDecompQ { .. },
+        ) => Some(verify_matrix_decomp_route(claim, witness, budget)),
+        (Conclusion::OdePolySolution { .. }, Witness::OdePolyQ { .. }) => {
+            Some(verify_ode_poly_route(claim, witness, budget))
         }
         _ => None,
     }
@@ -219,5 +228,74 @@ pub(crate) fn verify_conic_route(
     }
     let center_ref = center.as_ref().map(|(h, k)| (h, k));
     check_conic_q(coeffs, *family, center_ref, budget)?;
+    Ok(Verdict::Accepted)
+}
+
+pub(crate) fn verify_matrix_decomp_route(
+    claim: &Claim,
+    witness: &Witness,
+    budget: &Budget,
+) -> Result<Verdict, CertError> {
+    let Witness::MatrixDecompQ { matrix } = witness else {
+        return Err(CertError::RouteMismatch);
+    };
+    if !matches!(
+        claim.base_set,
+        BaseSet::Rationals | BaseSet::Reals | BaseSet::Complex
+    ) {
+        return Err(CertError::UnsupportedBaseSet);
+    }
+    require_closed_constant_claim(claim)?;
+    let CertExpr::Matrix { rows } = &claim.problem else {
+        return Err(CertError::ProblemConclusionMismatch);
+    };
+    if rows != matrix {
+        return Err(CertError::ProblemConclusionMismatch);
+    }
+    match &claim.conclusion {
+        Conclusion::MatrixLuDecomp {
+            p_mat,
+            l_mat,
+            u_mat,
+        } => check_lu_decomp_q(p_mat, matrix, l_mat, u_mat, budget)?,
+        Conclusion::MatrixNullspaceVec { vector } => check_nullspace_vec_q(matrix, vector, budget)?,
+        _ => return Err(CertError::RouteMismatch),
+    }
+    Ok(Verdict::Accepted)
+}
+
+pub(crate) fn verify_ode_poly_route(
+    claim: &Claim,
+    witness: &Witness,
+    budget: &Budget,
+) -> Result<Verdict, CertError> {
+    let (
+        Conclusion::OdePolySolution { solution_coeffs },
+        Witness::OdePolyQ {
+            solution_coeffs: w_coeffs,
+        },
+    ) = (&claim.conclusion, witness)
+    else {
+        return Err(CertError::RouteMismatch);
+    };
+    if !matches!(claim.base_set, BaseSet::Rationals | BaseSet::Reals) {
+        return Err(CertError::UnsupportedBaseSet);
+    }
+    require_closed_constant_claim(claim)?;
+    let CertExpr::OdeLinearConst {
+        a2,
+        a1,
+        a0,
+        forcing,
+        ic,
+    } = &claim.problem
+    else {
+        return Err(CertError::ProblemConclusionMismatch);
+    };
+    if solution_coeffs != w_coeffs {
+        return Err(CertError::ConclusionMismatch);
+    }
+    let ic_ref = ic.as_ref().map(|(x0, y0)| (x0, y0));
+    check_ode_poly_q(a2, a1, a0, forcing, solution_coeffs, ic_ref, budget)?;
     Ok(Verdict::Accepted)
 }

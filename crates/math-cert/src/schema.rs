@@ -150,6 +150,19 @@ pub enum CertExpr {
         /// Canonical rational conic coefficients.
         coeffs: ConicCoeffs,
     },
+    /// Constant-coefficient linear ODE `a2*y'' + a1*y' + a0*y = forcing(x)` over `Q[x]`.
+    OdeLinearConst {
+        /// Coefficient of `y''`.
+        a2: CertRat,
+        /// Coefficient of `y'`.
+        a1: CertRat,
+        /// Coefficient of `y`.
+        a0: CertRat,
+        /// Canonical ascending coefficients of forcing polynomial `f(x)`.
+        forcing: Vec<CertRat>,
+        /// Optional initial condition `(x0, y0)` asserting `y(x0) = y0`.
+        ic: Option<(CertRat, CertRat)>,
+    },
 }
 
 /// Structured conclusion claimed by a certificate.
@@ -265,6 +278,25 @@ pub enum Conclusion {
         family: ConicFamily,
         /// Optional exact center `(h, k)` when `Delta != 0`.
         center: Option<(CertRat, CertRat)>,
+    },
+    /// Exact LU decomposition `P * A = L * U` with unit lower-triangular `L` and upper-triangular `U`.
+    MatrixLuDecomp {
+        /// Row permutation matrix `P`.
+        p_mat: Vec<Vec<CertRat>>,
+        /// Unit lower-triangular factor `L`.
+        l_mat: Vec<Vec<CertRat>>,
+        /// Upper-triangular factor `U`.
+        u_mat: Vec<Vec<CertRat>>,
+    },
+    /// Exact nonzero nullspace vector `v` satisfying `A * v = 0`.
+    MatrixNullspaceVec {
+        /// Nonzero kernel vector `v`.
+        vector: Vec<CertRat>,
+    },
+    /// Polynomial solution `y(x) in Q[x]` of `a2*y'' + a1*y' + a0*y = forcing(x)`.
+    OdePolySolution {
+        /// Canonical ascending coefficients of `y(x)`.
+        solution_coeffs: Vec<CertRat>,
     },
 }
 
@@ -390,6 +422,16 @@ pub enum Witness {
     ConicCheckQ {
         /// Certified coefficients matching `claim.problem`.
         coeffs: ConicCoeffs,
+    },
+    /// Exact matrix LU decomposition / nullspace witness over `Q`.
+    MatrixDecompQ {
+        /// Certified matrix `A` matching `claim.problem`.
+        matrix: Vec<Vec<CertRat>>,
+    },
+    /// Constant-coefficient linear ODE polynomial solution witness over `Q[x]`.
+    OdePolyQ {
+        /// Certified solution polynomial coefficients matching `Conclusion::OdePolySolution`.
+        solution_coeffs: Vec<CertRat>,
     },
     /// Substitution-only verification witness (sound-only; cannot discharge `Complete`).
     SubstitutionOnly {

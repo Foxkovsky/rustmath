@@ -10,12 +10,14 @@ pub mod calc_q;
 pub mod check;
 pub mod complex_q;
 pub mod conic_q;
+pub mod decomp_q;
 pub mod discrete_q;
 pub mod eigen_q;
 mod guards;
 pub mod ineq_q;
 mod json_guard;
 pub mod linear_q;
+pub mod ode_poly_q;
 pub mod param_q;
 pub mod poly_q;
 pub mod rat;
@@ -28,6 +30,7 @@ pub use calc_q::{check_poly_antideriv_q, check_poly_definite_q, check_poly_deriv
 pub use check::{CERT_VERSION, verify_certificate, verify_certificate_json};
 pub use complex_q::check_complex_arith_q;
 pub use conic_q::check_conic_q;
+pub use decomp_q::{check_lu_decomp_q, check_nullspace_vec_q};
 pub use discrete_q::{
     check_bezout_gcd_q, check_combinatorics_q, check_lcm_via_bezout_q, check_mod_inverse_q,
 };
@@ -35,6 +38,7 @@ pub use eigen_q::check_matrix_eigen_q;
 pub use ineq_q::check_poly_ineq_q;
 pub use json_guard::reject_duplicate_json_keys;
 pub use linear_q::check_linear_system_q;
+pub use ode_poly_q::check_ode_poly_q;
 pub use param_q::check_parametric_linear_q;
 pub use poly_q::{
     check_poly_div_q, check_poly_identity_q, check_poly_root_set_q, check_rational_cancel_q,

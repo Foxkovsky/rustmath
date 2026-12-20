@@ -65,7 +65,8 @@ fn collect_denominators(expr: &CertExpr, out: &mut Vec<CertExpr>) {
         | CertExpr::GcdPair { .. }
         | CertExpr::LcmPair { .. }
         | CertExpr::ModInverse { .. }
-        | CertExpr::Conic { .. } => {}
+        | CertExpr::Conic { .. }
+        | CertExpr::OdeLinearConst { .. } => {}
     }
 }
 
@@ -80,7 +81,8 @@ fn expr_has_var(expr: &CertExpr) -> bool {
         | CertExpr::GcdPair { .. }
         | CertExpr::LcmPair { .. }
         | CertExpr::ModInverse { .. }
-        | CertExpr::Conic { .. } => false,
+        | CertExpr::Conic { .. }
+        | CertExpr::OdeLinearConst { .. } => false,
         CertExpr::Add { left, right }
         | CertExpr::Sub { left, right }
         | CertExpr::Mul { left, right } => expr_has_var(left) || expr_has_var(right),
@@ -150,7 +152,8 @@ fn collect_vars<'a>(expr: &'a CertExpr, out: &mut BTreeSet<&'a str>) {
         | CertExpr::GcdPair { .. }
         | CertExpr::LcmPair { .. }
         | CertExpr::ModInverse { .. }
-        | CertExpr::Conic { .. } => {}
+        | CertExpr::Conic { .. }
+        | CertExpr::OdeLinearConst { .. } => {}
         CertExpr::Add { left, right }
         | CertExpr::Sub { left, right }
         | CertExpr::Mul { left, right } => {
