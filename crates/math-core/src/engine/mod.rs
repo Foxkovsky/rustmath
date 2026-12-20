@@ -32,6 +32,7 @@ mod definite_iterated;
 mod definite_split;
 mod deriv;
 mod deriv_leibniz;
+mod deriv_leibniz_order;
 mod deriv_outer;
 mod deriv_rules;
 mod det_rel;

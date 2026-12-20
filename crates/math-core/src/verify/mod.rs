@@ -33,6 +33,7 @@ mod detail;
 mod diagnostics;
 mod diff;
 mod diff_leibniz;
+mod diff_leibniz_order;
 mod diff_outer;
 mod domain_check;
 pub(crate) mod domain_check_const;

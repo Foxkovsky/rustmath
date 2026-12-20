@@ -46,6 +46,7 @@ pub(crate) fn check_derivative(ctx: &Ctx<'_>, step: &Step) -> Calc {
         eval::eval_diff_is_zero_in(&expected, &step.after, ctx.active_domain.base_set)
     } else {
         trig_equiv::equivalent(&expected, &step.after)
+            || super::diff_leibniz_order::equivalent_linear_pole_sum(&expected, &step.after, &var)
             || super::calc_deriv_equiv::equivalent_in_domain(
                 &expected,
                 &step.after,

@@ -58,7 +58,7 @@ pub(super) fn classify(input: &Expr, opts: &Opts) -> Result<Option<Classificatio
             return Err(Unsupported::OutOfScope("calculus_pending_m3"));
         }
         let var = resolve_var(body, var.as_ref(), opts)?;
-        check_order(*order)?;
+        check_order(body, &var, *order)?;
         if *order == 1 && matches!(body.as_ref(), Expr::Rel(crate::ast::RelOp::Eq, _, _)) {
             return implicit_derivative(input, body, &var);
         }
@@ -84,8 +84,8 @@ pub(super) fn classify(input: &Expr, opts: &Opts) -> Result<Option<Classificatio
         if matches!(input, Expr::Rel(_, _, _) | Expr::System(_)) {
             return Err(Unsupported::OutOfScope("calculus_pending_m3"));
         }
-        check_order(order)?;
         let var = resolve_var(input, None, opts)?;
+        check_order(input, &var, order)?;
         let problem = Expr::deriv(input.clone(), Some(var.clone()), order);
         return Ok(Some(derivative(problem, var, order)));
     }
@@ -388,11 +388,11 @@ fn bounded_integral(
     }))
 }
 
-fn check_order(order: u8) -> Result<(), Unsupported> {
-    if order > MAX_DERIV_ORDER {
-        Err(Unsupported::OutOfScope("deriv_order_budget"))
-    } else {
+fn check_order(body: &Expr, var: &SymbolId, order: u8) -> Result<(), Unsupported> {
+    if order <= MAX_DERIV_ORDER || super::deriv_leibniz_order::supports(body, var, order) {
         Ok(())
+    } else {
+        Err(Unsupported::OutOfScope("deriv_order_budget"))
     }
 }
 

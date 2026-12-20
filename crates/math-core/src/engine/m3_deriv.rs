@@ -23,6 +23,9 @@ pub(crate) fn build(body: &Expr, var: &SymbolId, order: u8) -> Result<KernelOutc
             chain.guards,
         ));
     }
+    if order > crate::ast::MAX_DERIV_ORDER {
+        return super::deriv_leibniz_order::build(body, var, order);
+    }
     higher_order(body, var, order)
 }
 

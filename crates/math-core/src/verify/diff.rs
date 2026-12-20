@@ -28,7 +28,7 @@ pub(crate) fn differentiate(expr: &Expr, var: &SymbolId) -> Result<Expr, Unsuppo
 /// Differentiates `expr` `order` times with respect to `var`.
 pub(crate) fn differentiate_n(expr: &Expr, var: &SymbolId, order: u8) -> Result<Expr, Unsupported> {
     if order > MAX_DERIV_ORDER {
-        return Err(Unsupported::OutOfScope("deriv_order_budget"));
+        return super::diff_leibniz_order::closed_form_nth_deriv(expr, var, order);
     }
     check_budget(expr)?;
     let mut current = expr.clone();
