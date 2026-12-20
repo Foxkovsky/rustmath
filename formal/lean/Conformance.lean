@@ -79,6 +79,8 @@ import Matrix3x3DetCert
 import Vector3DGeometryCert
 import ModularArithmeticRingCert
 import LagrangeInterpCert
+import EuclidGcdBezoutCert
+import CauchySchwarzChebyshevCert
 
 open RustMath.Cert
 
@@ -1147,3 +1149,27 @@ theorem accept_lagrange_vandermonde_mvt_and_simpson :
     vandermonde3_ne_zero (by decide) (by decide) (by decide),
     fun a b c => quadratic_mean_value_exact a b c 1 5,
     simpson_exact_for_cubic 2 (-3) 5 7 3 2⟩
+
+-- v5.3 Extended Euclidean Algorithm, Bézout's Identity & Euclid's Lemma (`EuclidGcdBezoutCert`)
+theorem accept_extgcd_bezout_and_euclid_lemma :
+    (extGcd 252 105).1 = Nat.gcd 252 105 ∧
+    (252 : Int) * (extGcd 252 105).2.1 + (105 : Int) * (extGcd 252 105).2.2 =
+      ((extGcd 252 105).1 : Int) ∧
+    Nat.gcd 252 105 * Nat.lcm 252 105 = 252 * 105 ∧
+    (∀ c : Nat, 7 ∣ 15 * c → 7 ∣ c) := by
+  exact ⟨extGcd_fst_eq_gcd 252 105, extGcd_bezout 252 105, gcd_mul_lcm_eq 252 105,
+    fun _ hdvd => euclid_lemma_coprime (by decide) hdvd⟩
+
+-- v5.3 Arbitrary-Length Cauchy-Schwarz, Chebyshev & QM-AM Inequalities (`CauchySchwarzChebyshevCert`)
+theorem accept_general_n_cauchy_schwarz_and_chebyshev :
+    sumInt (fun k => ((k : Int) + 1) * (2 * (k : Int) + 3)) 9 *
+      sumInt (fun k => ((k : Int) + 1) * (2 * (k : Int) + 3)) 9 ≤
+      sumInt (fun k => ((k : Int) + 1) * ((k : Int) + 1)) 9 *
+      sumInt (fun k => (2 * (k : Int) + 3) * (2 * (k : Int) + 3)) 9 ∧
+    sumInt (fun k => (k : Int) + 1) 9 * sumInt (fun k => 2 * (k : Int) + 3) 9 ≤
+      10 * sumInt (fun k => ((k : Int) + 1) * (2 * (k : Int) + 3)) 9 ∧
+    sumInt (fun k => (k : Int) + 1) 9 * sumInt (fun k => (k : Int) + 1) 9 ≤
+      10 * sumInt (fun k => ((k : Int) + 1) * ((k : Int) + 1)) 9 := by
+  exact ⟨cauchy_schwarz_int (fun k => (k : Int) + 1) (fun k => 2 * (k : Int) + 3) 9,
+    chebyshev_sum_ineq (fun _ _ h => by omega) (fun _ _ h => by omega) 9,
+    qm_am_from_cauchy_schwarz (fun k => (k : Int) + 1) 9⟩
