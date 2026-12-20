@@ -69,6 +69,8 @@ mod func_verify_samples;
 mod harmonic;
 mod harmonic_affine;
 mod ineq_chart;
+mod ineq_exp_subst_parse;
+mod ineq_exp_subst_verify;
 mod ineq_factored_verify;
 mod ineq_log_sum_parse;
 mod ineq_log_sum_verify;

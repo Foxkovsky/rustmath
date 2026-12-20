@@ -20,12 +20,12 @@ use super::kernels::KernelOutcome;
 use super::m2_sign_chart::{self, ChartPoint};
 use super::poly_extract::rat_expr;
 
-struct RationalizedIneq {
-    op: RelOp,
-    equiv: UniPoly,
-    pos_polys: Vec<UniPoly>,
-    neq_polys: Vec<UniPoly>,
-    guards: Vec<Constraint>,
+pub(super) struct RationalizedIneq {
+    pub(super) op: RelOp,
+    pub(super) equiv: UniPoly,
+    pub(super) pos_polys: Vec<UniPoly>,
+    pub(super) neq_polys: Vec<UniPoly>,
+    pub(super) guards: Vec<Constraint>,
 }
 
 /// Solves reducible-base log-sum, log-fraction, and squared/abs log inequalities.
@@ -80,7 +80,7 @@ pub(super) fn solve_log_rationalized(
     m2_sign_chart::attach(result, problem, var, op, chart_points, &chart_guards)
 }
 
-fn build_plan(
+pub(super) fn build_plan(
     op: RelOp,
     left: &Expr,
     right: &Expr,

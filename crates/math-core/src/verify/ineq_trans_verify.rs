@@ -18,6 +18,7 @@ pub(crate) fn proves_ineq_empty(problem: &Expr, var: &SymbolId) -> bool {
         .is_some_and(|intervals| intervals.is_empty())
         || super::ineq_factored_verify::check_factored_no_solution(problem, var) == Some(true)
         || super::ineq_log_sum_verify::check_log_sum_no_solution(problem, var)
+        || super::ineq_exp_subst_verify::check_exp_subst_no_solution(problem, var)
 }
 
 /// Independently verifies `log_b(a*x + c) op k` when `b^k` is a positive non-surd
@@ -40,6 +41,9 @@ pub(super) fn check_linear_log(
         return Some(verdict);
     }
     if let Some(verdict) = super::ineq_log_sum_verify::check_log_sum_ineq(ctx, var, claimed) {
+        return Some(verdict);
+    }
+    if let Some(verdict) = super::ineq_exp_subst_verify::check_exp_subst_ineq(ctx, var, claimed) {
         return Some(verdict);
     }
     if let Some(verdict) = super::ineq_surd_verify::check_surd_linear(ctx, var, claimed) {

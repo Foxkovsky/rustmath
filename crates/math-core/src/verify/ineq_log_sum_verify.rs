@@ -16,13 +16,13 @@ use super::interval_scan::{cell_samples, rel_parts, roots_of, sorted_critical};
 use super::obligations::VerificationContext;
 use super::sturm;
 
-struct LogSignModel {
-    op: RelOp,
-    equiv: UniPoly,
-    pos_polys: Vec<UniPoly>,
-    neq_polys: Vec<UniPoly>,
-    req_pos: Vec<Expr>,
-    req_neq: Vec<Expr>,
+pub(super) struct LogSignModel {
+    pub(super) op: RelOp,
+    pub(super) equiv: UniPoly,
+    pub(super) pos_polys: Vec<UniPoly>,
+    pub(super) neq_polys: Vec<UniPoly>,
+    pub(super) req_pos: Vec<Expr>,
+    pub(super) req_neq: Vec<Expr>,
 }
 
 /// Independently verifies reducible-base log-sum/quotient/product inequalities.
@@ -109,7 +109,12 @@ fn flip_op(op: RelOp) -> RelOp {
     }
 }
 
-fn build_model(op: RelOp, left: &Expr, right: &Expr, var: &SymbolId) -> Option<LogSignModel> {
+pub(super) fn build_model(
+    op: RelOp,
+    left: &Expr,
+    right: &Expr,
+    var: &SymbolId,
+) -> Option<LogSignModel> {
     if let Some(m) = try_sq_abs(op, left, right, var) {
         return Some(m);
     }

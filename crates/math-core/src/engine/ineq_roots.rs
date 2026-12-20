@@ -271,16 +271,7 @@ pub(super) fn exact_value(expr: &Expr) -> Option<QuadSurd> {
             QuadSurd::from_rat(&Rat::one()),
             QuadSurd::checked_mul,
         ),
-        Expr::Pow(base, exponent) => {
-            let power = exponent_i64(exponent)?;
-            let magnitude = u32::try_from(power.unsigned_abs()).ok()?;
-            let value = exact_value(base)?.checked_pow(magnitude).ok()?;
-            if power < 0 {
-                QuadSurd::from_rat(&Rat::one()).checked_div(&value).ok()
-            } else {
-                Some(value)
-            }
-        }
+        Expr::Pow(base, exponent) => exact_pow(base, exponent),
         Expr::Func(FuncKind::Sqrt, args) => {
             let [argument] = args.as_slice() else {
                 return None;
@@ -306,6 +297,39 @@ pub(super) fn exact_value(expr: &Expr) -> Option<QuadSurd> {
         }
         _ => None,
     }
+}
+
+fn exact_pow(base: &Expr, exponent: &Expr) -> Option<QuadSurd> {
+    let exp_val = exact_value(exponent)?;
+    if !exp_val.b().is_zero() {
+        return None;
+    }
+    if exp_val.a().is_integer() {
+        let power = exp_val.a().numer().to_i64()?;
+        let magnitude = u32::try_from(power.unsigned_abs()).ok()?;
+        let value = exact_value(base)?.checked_pow(magnitude).ok()?;
+        return if power < 0 {
+            QuadSurd::from_rat(&Rat::one()).checked_div(&value).ok()
+        } else {
+            Some(value)
+        };
+    }
+    if exp_val.a().denom().to_i64() == Some(2) {
+        let p = exp_val.a().numer().to_i64()?;
+        let base_val = exact_value(base)?;
+        if !base_val.b().is_zero() || base_val.a().is_negative() {
+            return None;
+        }
+        let mag = u32::try_from(p.unsigned_abs()).ok()?;
+        let pow_rat = base_val.checked_pow(mag).ok()?;
+        let rad = QuadSurd::from_sqrt_rat(pow_rat.a()).ok()?;
+        return if p < 0 {
+            QuadSurd::from_rat(&Rat::one()).checked_div(&rad).ok()
+        } else {
+            Some(rad)
+        };
+    }
+    None
 }
 
 fn fold(

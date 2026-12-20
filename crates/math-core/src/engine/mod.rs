@@ -60,6 +60,8 @@ mod harmonic;
 mod ineq_abs_piecewise;
 mod ineq_chart;
 mod ineq_exp_prod;
+mod ineq_exp_subst;
+mod ineq_exp_subst_parse;
 mod ineq_extra;
 mod ineq_factored;
 mod ineq_log_sum;
