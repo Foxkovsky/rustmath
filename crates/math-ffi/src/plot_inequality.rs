@@ -1,9 +1,11 @@
 //! 2D plots for real one-variable inequalities with interval highlights and open/closed bounds.
 
-use math_core::ast::{Bound, Endpoint, Interval, Report, Solution, SymbolId};
+use math_core::ast::{Bound, Endpoint, Expr, Interval, Report, Solution, SymbolId};
 
 use crate::dto::LocaleDto;
-use crate::dto_plot::{PlotDataDto, PlotIntervalDto, PlotMarkerDto, PlotMarkerKindDto};
+use crate::dto_plot::{
+    PlotDataDto, PlotIntervalDto, PlotMarkerDto, PlotMarkerKindDto, PlotSegmentDto, PlotStrokeDto,
+};
 use crate::plot_algebra::{
     CURVE_STEPS, excluded_points_from_step, function_plot_dto, horizontal_span, only_free_var,
     relation_residual, vertical_span,
@@ -24,6 +26,9 @@ pub(crate) fn build_inequality_plot(
 ) -> Option<PlotDataDto> {
     if intervals.is_empty() || !only_free_var(&solution.problem, var) {
         return None;
+    }
+    if let Expr::System(members) = &solution.problem {
+        return build_inequality_system_plot(solution, report, var, members, intervals, locale);
     }
     let residual = relation_residual(&solution.problem, false)?;
     let step_index = proved_last_step(solution, report)?;
@@ -142,6 +147,76 @@ fn inequality_title(locale: LocaleDto) -> String {
             "الرسم البياني للمتباينة",
             "不等式图像",
             "Gráfico da inequação",
+        ])
+        .to_owned()
+}
+
+fn build_inequality_system_plot(
+    solution: &Solution,
+    report: &Report,
+    var: &SymbolId,
+    members: &[Expr],
+    intervals: &[Interval],
+    locale: LocaleDto,
+) -> Option<PlotDataDto> {
+    if !(2..=4).contains(&members.len()) {
+        return None;
+    }
+    let residuals: Vec<Expr> = members
+        .iter()
+        .map(|m| relation_residual(m, false))
+        .collect::<Option<Vec<_>>>()?;
+    let step_index = proved_last_step(solution, report)?;
+    let (plot_intervals, markers) = extract_interval_geometry(intervals, var, step_index)?;
+    let excluded_xs = collect_excluded_xs(solution, report, var);
+    let mut focus_xs: Vec<i64> = markers.iter().map(|m| m.x_micros).collect();
+    focus_xs.extend_from_slice(&excluded_xs);
+    let (x_min, x_max) = horizontal_span(&focus_xs, DEFAULT_HALF_SPAN);
+    let mut segments: Vec<PlotSegmentDto> = Vec::new();
+    for (idx, residual) in residuals.iter().enumerate() {
+        let style = match idx {
+            0 => PlotStrokeDto::Primary,
+            1 => PlotStrokeDto::Secondary,
+            _ => PlotStrokeDto::Guide,
+        };
+        let mut curve = sample_curve(
+            residual,
+            var,
+            (x_min, x_max),
+            CURVE_STEPS,
+            &[],
+            &excluded_xs,
+        );
+        for seg in &mut curve {
+            seg.style = style;
+        }
+        segments.extend(curve);
+    }
+    if segments.is_empty() {
+        return None;
+    }
+    let (y_min, y_max) = vertical_span(&segments, &markers, DEFAULT_HALF_SPAN);
+    Some(function_plot_dto(
+        ineq_system_title(locale),
+        var,
+        (x_min, x_max, y_min, y_max),
+        segments,
+        markers,
+        plot_intervals,
+    ))
+}
+
+fn ineq_system_title(locale: LocaleDto) -> String {
+    locale
+        .pick([
+            "Inequality System",
+            "Система неравенств",
+            "Sistema de inecuaciones",
+            "Système d’inéquations",
+            "Ungleichungssystem",
+            "نظام المتباينات",
+            "不等式组",
+            "Sistema de inequações",
         ])
         .to_owned()
 }
