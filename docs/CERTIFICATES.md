@@ -105,7 +105,7 @@ forbidding dependencies on `math-core`, `math-steps`, `math-ffi`, or `math-oracl
 
 Every `Obligation` variant in `crates/math-core/src/ast/obligation.rs` maps to a
 standalone Micro-TCB v1 route over its exact polynomial/rational/integer subclass,
-an independent Lean 4 model soundness theorem in `formal/lean/` (`58` files, zero
+an independent Lean 4 model soundness theorem in `formal/lean/` (`60` files, zero
 `sorry`, standard axioms `[propext, Classical.choice, Quot.sound]`), and bounded
 conformance/mutation tests. Direct Rust-to-theorem implementation proofs remain
 `0 / 46` (scheduled for the `v5.4.0` pilot).
@@ -124,7 +124,7 @@ conformance/mutation tests. Direct Rust-to-theorem implementation proofs remain
 | Domains & order | `IntervalSignProof` | `PolySignIntervalQ` (`ineq_q`) | `PolyIneqCert`, `RatIntervalCert` | `Complete` split `Q[x]` | Yes |
 | Domains & order | `ParametricCaseSplit` | `ParametricLinearQ` (`param_q`) | `ParametricLinearCert` | `Complete` covering partition | Yes |
 | Systems | `SystemEquivStep` | `LinearSysStepQ` (`step_alg_q`) | `SystemEquivCert` | `Complete` invertible row ops | Yes |
-| Systems | `SystemSubstitution` | `LinearSystemQ` (`linear_q`) | `LinearSystemCert` | `Complete` via `B * A = I` | Yes |
+| Systems | `SystemSubstitution` | `LinearSystemQ` (`linear_q`) | `LinearSystemCert`, `LinearSystemCramerCert` | `Complete` via `B * A = I` | Yes |
 | Systems | `NonlinearSystemProof` | `NonlinearSystemQ` (`analysis_q`) | `NonlinearSystemCert` | `SoundOnly` tuple verification | Yes |
 | Trigonometry | `TrigIdentity` | `TrigCircleQ` (`multivar_q`) | `TrigCircleCert` | `Complete` on rational unit circle | Yes |
 | Trigonometry | `TrigEquationProof`, `TrigInequalityProof` | `TrigCosEqQ`, `TrigCosGeQ` (`step_ext_q`) | `TrigEqBoundCert` | `Complete` (empty/all) or witness | Yes |
@@ -141,12 +141,12 @@ conformance/mutation tests. Direct Rust-to-theorem implementation proofs remain
 | Other exact & analytic | `ComplexIdentity` | `ComplexArithQ` (`complex_q`) | `ComplexArithCert`, `ComplexRootsUnityCert` | `Complete` over `Q(i)` | Yes |
 | Other exact & analytic | `CombinatoricsCheck`, `NumberTheoryCheck` | `CombinatoricsQ`, `NumberTheoryQ` (`discrete_q`) | `CombinatoricsCert`, `BinomialPascalCert`, `ModularArithCert`, `ModularCongruenceCert` | `Complete` over `N`/`Z` | Yes |
 | Other exact & analytic | `SumStep`, `SeriesCheck` | `FiniteSumQ`, `GeoSeriesQ` | `FiniteSumCert` (`discrete_ftc`), `GeoSeriesCert` | `Complete` over `Q` | Yes |
-| Other exact & analytic | `ConicCheck`, `FunctionAnalysisCheck` | `ConicCheckQ`, `FuncExtremaQ` | `ConicSectionCert`, `FuncAnalysisCert` | `Complete` over `Q` | Yes |
+| Other exact & analytic | `ConicCheck`, `FunctionAnalysisCheck` | `ConicCheckQ`, `FuncExtremaQ` | `ConicSectionCert`, `ConicFocusDirectrixCert`, `FuncAnalysisCert` | `Complete` over `Q` | Yes |
 | Cross-cutting laws | Radical/log, abs/exp, det2, means & interval TCB laws | `ClosedRatInterval` (`rat_interval.rs`), `#[cfg(kani)] kani_proofs.rs` | `DomainLatticeCert`, `RatIntervalCert`, `AlgRadLogCert`, `SturmRootCert`, `AbsExpIneqCert`, `Det2LawsCert`, `InequalityMeansCert` | Sound enclosure, order, det & domain laws | Lean model |
 
 ## Direct Rust-to-Theorem Verification Boundary (`v5.4.0` Pilot Specification)
 
-To close the gap between the Lean 4 mathematical models (`58` files, `0 sorry`) and the
+To close the gap between the Lean 4 mathematical models (`60` files, `0 sorry`) and the
 compiled Rust Micro-TCB executable, the critical arithmetic and checking slice is frozen as
 follows (direct implementation proof status remains `0 / 46` until mechanized by Verus/Aeneas):
 

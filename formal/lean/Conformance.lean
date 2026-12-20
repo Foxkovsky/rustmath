@@ -59,6 +59,8 @@ import ModularCongruenceCert
 import PolyVietaCert
 import InequalityMeansCert
 import MatrixOrthogonalCert
+import LinearSystemCramerCert
+import ConicFocusDirectrixCert
 
 open RustMath.Cert
 
@@ -892,3 +894,24 @@ theorem accept_orthogonal_rotation_det_and_isometry :
     Mat2Z.dot2 (Mat2Z.apply rot90Z (3, -5)) (Mat2Z.apply rot90Z (2, 7)) =
       Mat2Z.dot2 (3, -5) (2, 7) := by
   decide
+
+-- v5.3 2x2 Cramer's Rule & Degenerate Inconsistency (`LinearSystemCramerCert`)
+private def cramerSys : LinSys2Z := ⟨2, 1, 1, -1, 5, 1⟩
+private def parallelSys : LinSys2Z := ⟨1, 2, 2, 4, 3, 5⟩
+
+theorem accept_cramer_and_degenerate_inconsistency :
+    cramerSys.detD = -3 ∧ cramerSys.detX = -6 ∧ cramerSys.detY = -3 ∧
+    cramerSys.Solves 2 1 ∧
+    (∀ x y : Int, ¬ parallelSys.Solves x y) := by
+  refine ⟨by decide, by decide, by decide, by unfold LinSys2Z.Solves cramerSys; decide, ?_⟩
+  intro x y
+  exact LinSys2Z.cramer_inconsistent parallelSys (by decide) (Or.inl (by decide)) x y
+
+-- v5.3 Conic Focus-Directrix & Asymptote Non-Intersection (`ConicFocusDirectrixCert`)
+theorem accept_conic_focus_directrix_and_asymptote_avoidance :
+    ((2 : Int) - 2) * (2 - 2) + 4 * 4 = (2 + 2) * (2 + 2) ∧
+    (∀ x y : Int, 9 * (x * x) - 16 * (y * y) = 16 * 9 →
+      3 * x - 4 * y ≠ 0 ∧ 3 * x + 4 * y ≠ 0) := by
+  refine ⟨by decide, ?_⟩
+  intro x y hon
+  exact hyperbola_avoids_asymptotes (a := 4) (b := 3) (by decide) (by decide) hon
