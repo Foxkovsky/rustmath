@@ -162,6 +162,39 @@ pub enum Witness {
         /// Canonical ascending coefficients of discrete antiderivative `G(k)`.
         telescoping_poly: Vec<CertRat>,
     },
+    /// Distinct rational solution tuples witness for a polynomial nonlinear system.
+    NonlinearSystemQ {
+        /// Certified distinct solution tuples matching `Conclusion::NonlinearTuples`.
+        tuples: Vec<Vec<CertRat>>,
+    },
+    /// Signed-partition area witness (`F' = p`, partition nodes `a = z_0 < ... < z_r = b`, signs).
+    PolyAreaSplitQ {
+        /// Canonical antiderivative `F(x)` satisfying `F'(x) = p(x)`.
+        antideriv: Vec<CertRat>,
+        /// Strictly increasing partition nodes starting at `lower` and ending at `upper`.
+        nodes: Vec<CertRat>,
+        /// Sign choice (`true` = `+1`, `false` = `-1`) on each subinterval `[z_j, z_{j+1}]`.
+        signs: Vec<bool>,
+    },
+    /// Elementary invertible row-operation witness certifying `apply(op, before) = after`.
+    MatrixRowStepQ {
+        /// Certified output matrix matching `Conclusion::MatrixRowTransformed`.
+        after: Vec<Vec<CertRat>>,
+    },
+    /// Derivative-test witness certifying a polynomial local extremum or inflection point.
+    FuncExtremaQ {
+        /// Certified horizontal coordinate `x0` matching `Conclusion::FuncFeaturePoint`.
+        x0: CertRat,
+    },
+    /// Exact rational-function limit witness (`(x - x0)^m` cancellation for finite limits, or infinity).
+    RatLimitQ {
+        /// Cancellation multiplicity `m` (`0` for infinity limits or non-indeterminate points).
+        multiplicity: u32,
+        /// Reduced numerator `N1(x)` (empty for infinity limits).
+        reduced_num: Vec<CertRat>,
+        /// Reduced denominator `D1(x)` (empty for infinity limits).
+        reduced_den: Vec<CertRat>,
+    },
     /// Substitution-only verification witness (sound-only; cannot discharge `Complete`).
     SubstitutionOnly {
         /// Substituted values checked against the predicate.

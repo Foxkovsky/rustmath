@@ -229,3 +229,57 @@ pub enum TrigCircleOp {
     /// Angle-addition identity `(c1, s1), (c2, s2) -> (c1*c2 - s1*s2, s1*c2 + c1*s2)`.
     AngleAdd,
 }
+
+/// Invertible elementary matrix row operation (`MatrixRowStepQ`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
+pub enum RowOpSpec {
+    /// Swap rows `r1` and `r2`.
+    Swap {
+        /// First row index.
+        r1: usize,
+        /// Second row index.
+        r2: usize,
+    },
+    /// Scale row `row` by a provably nonzero rational `factor`.
+    Scale {
+        /// Target row index.
+        row: usize,
+        /// Nonzero rational factor.
+        factor: CertRat,
+    },
+    /// Add `factor * row[src]` to `row[dst]` (`src != dst`).
+    AddMul {
+        /// Source row index.
+        src: usize,
+        /// Destination row index (`!= src`).
+        dst: usize,
+        /// Rational multiplier.
+        factor: CertRat,
+    },
+}
+
+/// Polynomial function-analysis feature point classification (`FuncExtremaQ`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FuncFeatureKind {
+    /// `p'(x0) = 0` and `p''(x0) > 0`.
+    LocalMin,
+    /// `p'(x0) = 0` and `p''(x0) < 0`.
+    LocalMax,
+    /// `p''(x0) = 0` and `p'''(x0) != 0`.
+    Inflection,
+}
+
+/// Limit approach target for exact rational-function limits (`RatLimitQ`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum RatLimitTarget {
+    /// Finite limit point `x -> x0`.
+    Finite {
+        /// Rational approach point `x0`.
+        x0: CertRat,
+    },
+    /// Limit at infinity `x -> +/-inf`.
+    Infinity,
+}

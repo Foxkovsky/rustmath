@@ -9,12 +9,12 @@ use crate::rat::{CertRat, ExactRat};
 use crate::schema_types::{MvTerm, TrigCircleOp};
 use crate::{Budget, CertError};
 
-struct ExactMvTerm {
-    coeff: ExactRat,
-    exps: Vec<u32>,
+pub(crate) struct ExactMvTerm {
+    pub(crate) coeff: ExactRat,
+    pub(crate) exps: Vec<u32>,
 }
 
-fn parse_mv_poly(
+pub(crate) fn parse_mv_poly(
     arity: usize,
     terms: &[MvTerm],
     budget: &Budget,
@@ -73,7 +73,11 @@ fn exact_rat_pow(base: &ExactRat, exp: u32, bits: u64) -> Result<ExactRat, CertE
     Ok(acc)
 }
 
-fn mv_eval(terms: &[ExactMvTerm], pt: &[ExactRat], bits: u64) -> Result<ExactRat, CertError> {
+pub(crate) fn mv_eval(
+    terms: &[ExactMvTerm],
+    pt: &[ExactRat],
+    bits: u64,
+) -> Result<ExactRat, CertError> {
     let mut total = ExactRat::zero();
     for t in terms {
         let mut prod = t.coeff.clone();

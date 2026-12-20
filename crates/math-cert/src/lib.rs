@@ -6,6 +6,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod analysis_q;
 pub mod calc_ext_q;
 pub mod calc_q;
 pub mod check;
@@ -26,11 +27,14 @@ pub mod poly_q;
 pub mod rat;
 mod routes_ext;
 mod routes_ext2;
+pub mod row_limit_q;
 pub mod schema;
+pub mod schema_conclusion;
 pub mod schema_types;
 pub mod schema_witness;
 pub mod series_q;
 
+pub use analysis_q::{check_func_feature_q, check_nonlinear_system_q, check_poly_area_split_q};
 pub use calc_ext_q::{
     check_laplace_poly_q, check_taylor_poly_q, check_vec_cross3_q, check_vec_dot_q,
 };
@@ -55,11 +59,12 @@ pub use poly_q::{
     normalize_poly_q,
 };
 pub use rat::{CertRat, ExactRat};
+pub use row_limit_q::{check_matrix_row_step_q, check_rat_limit_finite_q, check_rat_limit_inf_q};
 pub use schema::{
     BaseSet, BranchSpec, CertBound, CertComplex, CertComplexExpr, CertExpr, CertInterval,
     CertRelOp, CertificateEnvelope, Claim, CombOp, Completeness, Conclusion, ConicCoeffs,
-    ConicFamily, MvTerm, ParamDegenerateOutcome, ParamExceptionalBranch, RootFactor, TrigCircleOp,
-    Witness,
+    ConicFamily, FuncFeatureKind, MvTerm, ParamDegenerateOutcome, ParamExceptionalBranch,
+    RatLimitTarget, RootFactor, RowOpSpec, TrigCircleOp, Witness,
 };
 pub use series_q::check_geo_series_q;
 

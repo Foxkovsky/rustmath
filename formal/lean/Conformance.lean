@@ -27,6 +27,11 @@ import ImplicitDerivCert
 import TrigCircleCert
 import OdeSystemCert
 import FiniteSumCert
+import NonlinearSystemCert
+import AreaSplitCert
+import MatrixRowStepCert
+import FuncAnalysisCert
+import RatLimitCert
 
 open RustMath.Cert
 
@@ -512,3 +517,59 @@ theorem accept_finite_sum_faulhaber_squares :
 theorem reject_finite_sum_forged_total_or_bad_primitive :
     checkFiniteSum [i 0, i 0, i 1] [i 0, r 1 6, r (-1) 2, r 1 3] 0 100 (i 328351) = false ∧
     checkFiniteSum [i 0, i 0, i 1] [i 0, i 0, r 1 2] 0 10 (i 285) = false := by decide
+
+-- v4.7 Route #26: Polynomial nonlinear system (`NonlinearSystemQ`)
+private def nlEqs : List MvPoly :=
+  [[⟨i 1, [2, 0]⟩, ⟨i 1, [0, 2]⟩, ⟨i (-25), [0, 0]⟩],
+   [⟨i 1, [1, 0]⟩, ⟨i (-1), [0, 1]⟩, ⟨i 1, [0, 0]⟩]]
+
+theorem accept_nonlinear_system_circle_line :
+    checkNonlinearSystem 2 nlEqs [[i (-4), i (-3)], [i 3, i 4]] = true := by decide
+
+theorem reject_nonlinear_system_duplicate_or_non_root :
+    checkNonlinearSystem 2 nlEqs [[i 3, i 4], [i 3, i 4]] = false ∧
+    checkNonlinearSystem 2 nlEqs [[i 3, i 5]] = false := by decide
+
+-- v4.7 Route #27: Signed-partition polynomial area (`PolyAreaSplitQ`)
+-- ∫_{-2}^{2} |x^3 - x| dx = 5
+private def areaPoly : Poly := [i 0, i (-1), i 0, i 1]
+private def areaAnti : Poly := [i 0, i 0, r (-1) 2, i 0, r 1 4]
+private def areaNodes : List RatQ := [i (-2), i (-1), i 0, i 1, i 2]
+
+theorem accept_poly_area_split_cubic :
+    checkPolyAreaSplit areaPoly areaAnti areaNodes [false, true, false, true] (i 5) = true := by decide
+
+theorem reject_poly_area_split_wrong_sign_or_zero_total :
+    checkPolyAreaSplit areaPoly areaAnti areaNodes [true, true, false, true] (i 5) = false ∧
+    checkPolyAreaSplit areaPoly areaAnti areaNodes [false, true, false, true] (i 0) = false := by decide
+
+-- v4.7 Route #28: Invertible elementary matrix row step (`MatrixRowStepQ`)
+private def rowBefore : MatQ := [[i 1, i 2], [i 3, i 4]]
+private def rowAfter : MatQ := [[i 1, i 2], [i 0, i (-2)]]
+
+theorem accept_matrix_row_add_mul :
+    checkMatrixRowStep 2 2 (.addMul 0 1 (i (-3))) rowBefore rowAfter = true := by decide
+
+theorem reject_matrix_row_zero_scale :
+    checkMatrixRowStep 2 2 (.scale 0 (i 0)) rowBefore [[i 0, i 0], [i 3, i 4]] = false := by decide
+
+-- v4.7 Route #29: Polynomial function analysis extrema & inflection (`FuncExtremaQ`)
+-- p(x) = x^3 - 3x
+private def faCubic : Poly := [i 0, i (-3), i 0, i 1]
+
+theorem accept_func_analysis_cubic_features :
+    checkFuncFeature faCubic (i (-1)) (i 2) .localMax = true ∧
+    checkFuncFeature faCubic (i 0) (i 0) .inflection = true ∧
+    checkFuncFeature faCubic (i 1) (i (-2)) .localMin = true := by decide
+
+theorem reject_func_analysis_swapped_extremum :
+    checkFuncFeature faCubic (i 1) (i (-2)) .localMax = false := by decide
+
+-- v4.7 Route #30: Exact rational-function limits (`RatLimitQ`)
+theorem accept_rat_limit_hole_and_infinity :
+    checkRatLimitFinite [i (-4), i 0, i 1] [i (-2), i 1] [i 2, i 1] [i 1] (i 2) (i 4) 1 = true ∧
+    checkRatLimitInf [i 5, i 0, i 3] [i 1, i (-1), i 2] (r 3 2) = true := by decide
+
+theorem reject_rat_limit_forged_values :
+    checkRatLimitFinite [i (-4), i 0, i 1] [i (-2), i 1] [i 2, i 1] [i 1] (i 2) (i 5) 1 = false ∧
+    checkRatLimitInf [i 0, i 0, i 1] [i 1, i 1] (i 1) = false := by decide
