@@ -91,3 +91,30 @@ fn matrix_3x3_inverse_and_2x2_matrix_product_fail_closed() {
     );
     assert!(mat_mul.plot.is_none());
 }
+
+#[test]
+fn qr_2x2_plots_unit_circle_orthonormal_basis_and_3x3_fails_closed() {
+    let mut titles = std::collections::BTreeSet::new();
+    for locale in ALL_LOCALES {
+        let resp = solve_protocol("{qr({mat({mat_row({1},{1})},{mat_row({1},{0})})})}", locale);
+        assert_eq!(resp.method_id, "matrix_qr");
+        let plot = resp
+            .plot
+            .expect("2x2 QR decomposition should emit a 2D orthonormal basis plot");
+        assert!(plot.equal_aspect);
+        assert_eq!(plot.circles.len(), 1, "expected unit circle");
+        assert_eq!(plot.vectors.len(), 4, "expected a1, a2, q1, q2 vectors");
+        assert!(plot.markers.iter().any(|m| m.step_index.is_some()));
+        titles.insert(plot.title);
+    }
+    assert!(titles.len() >= 7);
+
+    let qr3 = solve_protocol(
+        "{gram_schmidt({mat({mat_row({1},{1},{0})},{mat_row({0},{1},{1})},{mat_row({0},{0},{1})})})}",
+        LocaleDto::En,
+    );
+    assert!(
+        qr3.plot.is_none(),
+        "3x3 QR must fail closed without 2D plot"
+    );
+}

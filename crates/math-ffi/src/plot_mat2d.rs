@@ -1,11 +1,11 @@
 //! 2D plane-transformation plots for `2x2` matrix inverses and `2x2 * 2x1` linear maps.
 
-use math_core::ast::{Answer, Expr, Report, Solution};
+use math_core::ast::{Answer, Expr, FuncKind, Report, Solution};
 
 use crate::dto::LocaleDto;
 use crate::dto_plot::{
-    PLOT_MICRO_SCALE, PlotDataDto, PlotKindDto, PlotMarkerDto, PlotMarkerKindDto, PlotPointDto,
-    PlotSegmentDto, PlotStrokeDto, PlotVectorDto,
+    PLOT_MICRO_SCALE, PlotCircleDto, PlotDataDto, PlotKindDto, PlotMarkerDto, PlotMarkerKindDto,
+    PlotPointDto, PlotSegmentDto, PlotStrokeDto, PlotVectorDto,
 };
 use crate::plot_builder::{eval_const_micros, proved_last_step, viewport_from_points};
 
@@ -29,6 +29,17 @@ const MAP2D_TITLE: [&str; 8] = [
     "تحويل خطي A·v",
     "二维线性变换 A·v",
     "Transformação linear A·v",
+];
+
+const QR2D_TITLE: [&str; 8] = [
+    "Gram-Schmidt QR Orthonormal Basis",
+    "Ортонормированный базис QR",
+    "Base ortonormal QR (Gram-Schmidt)",
+    "Base orthonormée QR (Gram-Schmidt)",
+    "QR-Orthonormalbasis (Gram-Schmidt)",
+    "قاعدة QR المتعامدة الموحدة",
+    "Gram-Schmidt 正交规范基 QR",
+    "Base ortonormal QR (Gram-Schmidt)",
 ];
 
 type Mat2Micros = (i64, i64, i64, i64);
@@ -148,6 +159,86 @@ pub(crate) fn build_mat2d_vec_plot(
         intervals: Vec::new(),
         param_slider: None,
     })
+}
+
+/// Builds a 2D Gram-Schmidt QR plot showing input columns `a₁, a₂` and proved orthonormal `q₁, q₂`.
+#[must_use]
+pub(crate) fn build_mat2d_qr_plot(
+    solution: &Solution,
+    report: &Report,
+    locale: LocaleDto,
+) -> Option<PlotDataDto> {
+    let Expr::Func(FuncKind::Qr, args) = &solution.problem else {
+        return None;
+    };
+    let [Expr::Matrix(a_rows)] = args.as_slice() else {
+        return None;
+    };
+    let last = solution.steps.last()?;
+    let Expr::Matrix(q_rows) = last.args.first()? else {
+        return None;
+    };
+    let a = eval_mat2(a_rows)?;
+    let q = eval_mat2(q_rows)?;
+    let last_step = proved_last_step(solution, report);
+    let corner = right_angle_glyph((q.0, q.2), (q.1, q.3));
+    let pts = [
+        PlotPointDto::new(-PLOT_MICRO_SCALE, -PLOT_MICRO_SCALE),
+        PlotPointDto::new(PLOT_MICRO_SCALE, PLOT_MICRO_SCALE),
+        PlotPointDto::new(a.0, a.2),
+        PlotPointDto::new(a.1, a.3),
+        PlotPointDto::new(q.0, q.2),
+        PlotPointDto::new(q.1, q.3),
+    ];
+    let (x_min, x_max, y_min, y_max) = viewport_from_points(&pts, 2 * PLOT_MICRO_SCALE);
+    let vectors = vec![
+        vec_dto(a.0, a.2, "a₁", false),
+        vec_dto(a.1, a.3, "a₂", false),
+        vec_dto(q.0, q.2, "q₁", true),
+        vec_dto(q.1, q.3, "q₂", true),
+    ];
+    let markers = vec![PlotMarkerDto {
+        x_micros: q.0,
+        y_micros: q.2,
+        label: "q₁ ⊥ q₂, |q| = 1".to_owned(),
+        kind: PlotMarkerKindDto::Vertex,
+        step_index: last_step,
+        open: false,
+    }];
+    Some(PlotDataDto {
+        kind: PlotKindDto::Function,
+        title: locale.pick(QR2D_TITLE).to_owned(),
+        x_label: "x".to_owned(),
+        y_label: "y".to_owned(),
+        x_min_micros: x_min,
+        x_max_micros: x_max,
+        y_min_micros: y_min,
+        y_max_micros: y_max,
+        equal_aspect: true,
+        segments: vec![corner],
+        shaded: Vec::new(),
+        markers,
+        vectors,
+        circles: vec![PlotCircleDto {
+            cx_micros: 0,
+            cy_micros: 0,
+            radius_micros: PLOT_MICRO_SCALE,
+            style: PlotStrokeDto::Guide,
+        }],
+        intervals: Vec::new(),
+        param_slider: None,
+    })
+}
+
+fn right_angle_glyph((q1x, q1y): (i64, i64), (q2x, q2y): (i64, i64)) -> PlotSegmentDto {
+    let p1 = PlotPointDto::new(q1x / 5, q1y / 5);
+    let p2 = PlotPointDto::new((q1x + q2x) / 5, (q1y + q2y) / 5);
+    let p3 = PlotPointDto::new(q2x / 5, q2y / 5);
+    PlotSegmentDto {
+        points: vec![p1, p2, p3],
+        closed: false,
+        style: PlotStrokeDto::Guide,
+    }
 }
 
 fn eval_mat2(rows: &[Vec<Expr>]) -> Option<Mat2Micros> {
