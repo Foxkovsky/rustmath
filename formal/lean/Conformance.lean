@@ -64,6 +64,8 @@ import ConicFocusDirectrixCert
 import LinearIndependenceCert
 import TaylorRemainderCert
 import EigenTraceDetCert
+import ComplexDeMoivreCert
+import RecurrenceFibCert
 
 open RustMath.Cert
 
@@ -955,3 +957,20 @@ theorem accept_cayley_hamilton_and_symmetric_orthogonality :
   · exact Mat2Z.eigen_is_charPoly_root symMat2 2 (1, -1) (by decide) (Or.inl (by decide))
   · exact Mat2Z.symmetric_eigenvectors_orthogonal symMat2 (by decide) 4 2 (by decide)
       (1, 1) (1, -1) (by decide) (by decide)
+
+-- v5.3 Gaussian Complex Norm Multiplicativity, De Moivre & Roots of Unity (`ComplexDeMoivreCert`)
+theorem accept_gaussian_norm_demoivre_and_roots_of_unity :
+    GaussZ.normSq (GaussZ.pow ⟨2, 1⟩ 4) = GaussZ.intPow 5 4 ∧
+    GaussZ.normSq ⟨0, 1⟩ = 1 ∧
+    GaussZ.mul ⟨2, 1⟩ ⟨3, -1⟩ ≠ GaussZ.zero := by
+  refine ⟨?_, ?_, GaussZ.mul_ne_zero (by decide) (by decide)⟩
+  · exact GaussZ.normSq_pow ⟨2, 1⟩ 4
+  · exact GaussZ.root_of_unity_normSq_eq_one (n := 4) (by decide) (by decide)
+
+-- v5.3 Fibonacci Cassini, Addition Law & Arithmetic/Geometric Progressions (`RecurrenceFibCert`)
+theorem accept_fibonacci_cassini_and_progressions :
+    prefixSumZ fib 10 = fib 12 - 1 ∧
+    fib 12 * fib 10 - fib 11 * fib 11 = recPow (-1) 11 ∧
+    2 * prefixSumZ (fun k => 3 + (k : Int) * 4) 10 = 11 * (2 * 3 + 10 * 4) ∧
+    (3 - 1) * prefixSumZ (recPow 3) 8 = recPow 3 9 - 1 := by
+  exact ⟨fib_prefix_sum 10, fib_cassini 10, arith_progression_sum 3 4 10, geom_progression_sum 3 8⟩
