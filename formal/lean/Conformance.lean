@@ -68,6 +68,7 @@ import ComplexDeMoivreCert
 import RecurrenceFibCert
 import LeibnizProductRuleCert
 import PolyRemainderFactorCert
+import WeierstrassTrigCert
 
 open RustMath.Cert
 
@@ -996,3 +997,15 @@ theorem accept_poly_remainder_factor_and_integer_root :
   intro x
   have h := poly_factor_divides [-6, 11, -6, 1] 2 (by decide) x
   simpa using h
+
+-- v5.3 Weierstrass Half-Angle Parameterization & Stereographic Inverse (`WeierstrassTrigCert`)
+-- Triple (3, 4, 5): w + u = 8, v = 4 => (64 - 16, 64, 64 + 16) = (48, 64, 80) = 16 * (3, 4, 5)
+theorem accept_weierstrass_unit_circle_and_stereographic :
+    weierCosNum 2 1 * weierCosNum 2 1 + weierSinNum 2 1 * weierSinNum 2 1 =
+      weierDen 2 1 * weierDen 2 1 ∧
+    weierCosNum (5 + 3) 4 = 2 * 3 * (5 + 3) ∧
+    weierSinNum (5 + 3) 4 = 2 * 4 * (5 + 3) ∧
+    weierDen (5 + 3) 4 = 2 * 5 * (5 + 3) ∧
+    ((1 : Int) + 3 * 3) * 2 - (2 * 3) * (2 * 3) = 2 * (1 - 3 * 3) := by
+  have hst := stereographic_inverse (u := 3) (v := 4) (w := 5) (by decide)
+  exact ⟨weierstrass_unit_circle 2 1, hst.1, hst.2.1, hst.2.2, weierstrass_deriv_sin 3⟩
