@@ -63,46 +63,53 @@ pub(crate) fn build_plot(
             }
         }
         Answer::Ode(ode) => crate::plot_series_ode::build_ode_plot(solution, report, ode, locale),
-        _ => match solution.method {
-            MethodId::IntegralDefinite | MethodId::AreaSplitZeros => {
-                build_definite_area_plot(solution, report, locale)
-            }
-            MethodId::LimitDirect
-            | MethodId::LimitAlgebraic
-            | MethodId::LimitLHopital
-            | MethodId::LimitTaylor => {
-                crate::plot_limit::build_limit_plot(solution, report, locale)
-            }
-            MethodId::DerivStandard
-                if matches!(solution.problem, Expr::Func(FuncKind::Grad, _)) =>
-            {
-                crate::plot_grad_field::build_gradient_field_plot(solution, report, locale)
-            }
-            MethodId::DerivStandard if matches!(solution.problem, Expr::Deriv { order: 1, .. }) => {
-                crate::plot_deriv::build_derivative_plot(solution, report, locale)
-            }
-            MethodId::OdeSystem => {
-                crate::plot_ode_phase::build_ode_phase_plot(solution, report, locale)
-            }
-            MethodId::MatrixDet => crate::plot_det2d::build_det2d_plot(solution, report, locale),
-            MethodId::VectorOps => crate::plot_linalg::build_vector_plot(solution, report, locale),
-            MethodId::CombinatoricsEval => {
-                crate::plot_discrete::build_combinatorics_plot(solution, report, locale)
-            }
-            MethodId::TaylorExpand => {
-                crate::plot_calculus_ext::build_taylor_plot(solution, report, locale)
-            }
-            MethodId::SumFinite => {
-                crate::plot_calculus_ext::build_finite_sum_plot(solution, report, locale)
-            }
-            MethodId::ComplexArith | MethodId::ComplexPolar | MethodId::ComplexPolyRoots => {
-                crate::plot_argand::build_complex_solution_plot(solution, report, locale)
-            }
-            _ if solution.domain.base_set == BaseSet::Complex => {
-                crate::plot_argand::build_complex_solution_plot(solution, report, locale)
-            }
-            _ => crate::plot_algebra::build_algebra_plot(solution, report, locale),
-        },
+        _ => build_method_plot(solution, report, locale),
+    }
+}
+
+fn build_method_plot(
+    solution: &Solution,
+    report: &Report,
+    locale: LocaleDto,
+) -> Option<PlotDataDto> {
+    match solution.method {
+        MethodId::IntegralDefinite | MethodId::AreaSplitZeros => {
+            build_definite_area_plot(solution, report, locale)
+        }
+        MethodId::LimitDirect
+        | MethodId::LimitAlgebraic
+        | MethodId::LimitLHopital
+        | MethodId::LimitTaylor => crate::plot_limit::build_limit_plot(solution, report, locale),
+        MethodId::DerivStandard if matches!(solution.problem, Expr::Func(FuncKind::Grad, _)) => {
+            crate::plot_grad_field::build_gradient_field_plot(solution, report, locale)
+        }
+        MethodId::DerivStandard if matches!(solution.problem, Expr::Deriv { order: 1, .. }) => {
+            crate::plot_deriv::build_derivative_plot(solution, report, locale)
+        }
+        MethodId::DerivImplicit => {
+            crate::plot_implicit::build_implicit_deriv_plot(solution, report, locale)
+        }
+        MethodId::OdeSystem => {
+            crate::plot_ode_phase::build_ode_phase_plot(solution, report, locale)
+        }
+        MethodId::MatrixDet => crate::plot_det2d::build_det2d_plot(solution, report, locale),
+        MethodId::VectorOps => crate::plot_linalg::build_vector_plot(solution, report, locale),
+        MethodId::CombinatoricsEval => {
+            crate::plot_discrete::build_combinatorics_plot(solution, report, locale)
+        }
+        MethodId::TaylorExpand => {
+            crate::plot_calculus_ext::build_taylor_plot(solution, report, locale)
+        }
+        MethodId::SumFinite => {
+            crate::plot_calculus_ext::build_finite_sum_plot(solution, report, locale)
+        }
+        MethodId::ComplexArith | MethodId::ComplexPolar | MethodId::ComplexPolyRoots => {
+            crate::plot_argand::build_complex_solution_plot(solution, report, locale)
+        }
+        _ if solution.domain.base_set == BaseSet::Complex => {
+            crate::plot_argand::build_complex_solution_plot(solution, report, locale)
+        }
+        _ => crate::plot_algebra::build_algebra_plot(solution, report, locale),
     }
 }
 

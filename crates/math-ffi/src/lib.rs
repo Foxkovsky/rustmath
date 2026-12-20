@@ -27,6 +27,7 @@ mod plot_deriv;
 mod plot_det2d;
 mod plot_discrete;
 mod plot_grad_field;
+mod plot_implicit;
 mod plot_inequality;
 mod plot_limit;
 mod plot_linalg;
