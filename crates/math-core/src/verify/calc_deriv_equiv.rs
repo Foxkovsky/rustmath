@@ -145,32 +145,7 @@ fn normalize_func(kind: FuncKind, args: Vec<Expr>, domain: Option<&Domain>, dept
             }
             Expr::func(FuncKind::Sqrt, args)
         }
-        (FuncKind::Root, [deg, u]) => {
-            // For even d, only combine powers after establishing the real branch.
-            if let Some(d) = exact_int(deg).filter(|d| *d >= 2 && d % 2 == 0)
-                && let Some(power) = guarded_power(u, d, domain, false)
-            {
-                return power;
-            }
-            if let Some(d) = exact_odd_degree(deg)
-                && let Some(reduced) =
-                    odd_root_of_power(d, u).or_else(|| super::odd_substitution::monic_square(u, d))
-            {
-                return reduced;
-            }
-            if let Some(dom) = domain
-                && positive_under(dom, u)
-                && nonzero_under(dom, deg)
-            {
-                return normalize_pow(
-                    u.clone(),
-                    Expr::pow(deg.clone(), Expr::int(-1)),
-                    domain,
-                    depth + 1,
-                );
-            }
-            Expr::func(FuncKind::Root, args)
-        }
+        (FuncKind::Root, [deg, u]) => normalize_root(deg, u, domain, depth),
         (FuncKind::Sin | FuncKind::Cos, [u]) => {
             if let Some(shifted) = phase_shift_half_pi(kind, u) {
                 return shifted;
@@ -193,6 +168,38 @@ fn normalize_func(kind: FuncKind, args: Vec<Expr>, domain: Option<&Domain>, dept
         }
         _ => Expr::func(kind, args),
     }
+}
+
+fn normalize_root(deg: &Expr, u: &Expr, domain: Option<&Domain>, depth: usize) -> Expr {
+    if let Some(factors) = super::calc_deriv_terms::root_of_exp_factors(deg, u) {
+        return Expr::pow(
+            Expr::constant(MathConst::E),
+            normalize_mul(&factors, domain, depth + 1),
+        );
+    }
+    if let Some(d) = exact_int(deg).filter(|d| *d >= 2 && d % 2 == 0)
+        && let Some(power) = guarded_power(u, d, domain, false)
+    {
+        return power;
+    }
+    if let Some(d) = exact_odd_degree(deg)
+        && let Some(reduced) =
+            odd_root_of_power(d, u).or_else(|| super::odd_substitution::monic_square(u, d))
+    {
+        return reduced;
+    }
+    if let Some(dom) = domain
+        && positive_under(dom, u)
+        && nonzero_under(dom, deg)
+    {
+        return normalize_pow(
+            u.clone(),
+            Expr::pow(deg.clone(), Expr::int(-1)),
+            domain,
+            depth + 1,
+        );
+    }
+    Expr::func(FuncKind::Root, vec![deg.clone(), u.clone()])
 }
 
 fn normalize_pow(base: Expr, exp: Expr, domain: Option<&Domain>, depth: usize) -> Expr {
@@ -254,6 +261,9 @@ fn normalize_pow_exp_root(base: Expr, exp: Expr, domain: Option<&Domain>, depth:
         && let Some(reduced) = odd_root_of_power(d, &base)
     {
         return Expr::pow(reduced, Expr::int(num));
+    }
+    if let Some(split) = super::calc_deriv_terms::split_pos_const_product_pow(&base, &exp) {
+        return normalize_mul(&split, domain, depth + 1);
     }
     if let Some(r) = exact_eval::constant_rational(&base).filter(|r| r.is_positive() && !r.is_one())
         && !exp.free_symbols().is_empty()

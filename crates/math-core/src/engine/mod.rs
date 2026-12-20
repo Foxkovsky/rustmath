@@ -6,6 +6,7 @@ mod alg_eq;
 mod angle_ratios;
 mod api;
 mod area;
+mod area_ext;
 mod classifier;
 mod classifier_expr;
 mod classifier_m3;

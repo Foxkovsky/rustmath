@@ -245,7 +245,7 @@ fn area_non_integral_is_rejected() {
 #[test]
 fn area_transcendental_zeros_are_out_of_scope() {
     match solve(
-        &expr(r"{integral_def({0},{1},{\e^x})}"),
+        &expr(r"{integral_def({0},{1},{\e^x-2})}"),
         &Opts::new().with_area_mode(true),
     ) {
         Err(Unsupported::OutOfScope(reason)) => assert_eq!(reason, "area_zeros_not_isolated"),

@@ -358,10 +358,10 @@ fn implies_positive(active: &Domain, expr: &Expr, depth: usize) -> bool {
             !items.is_empty()
                 && items
                     .iter()
-                    .all(|item| is_square(item) || constant_nonnegative(item))
+                    .all(|item| implies(active, &Constraint::NonNegative(item.clone()), depth))
                 && items
                     .iter()
-                    .any(|item| constant_positive(item) || is_positive_square(active, item, depth))
+                    .any(|item| implies(active, &Constraint::Positive(item.clone()), depth))
         }
         _ => false,
     }
@@ -378,9 +378,18 @@ fn implies_nonnegative(active: &Domain, expr: &Expr, depth: usize) -> bool {
         return true;
     }
     match expr {
-        Expr::Add(items) => items
-            .iter()
-            .all(|item| is_square(item) || constant_nonnegative(item)),
+        Expr::Add(items) => {
+            !items.is_empty()
+                && items
+                    .iter()
+                    .all(|item| implies(active, &Constraint::NonNegative(item.clone()), depth))
+        }
+        Expr::Mul(items) => {
+            !items.is_empty()
+                && items
+                    .iter()
+                    .all(|item| implies(active, &Constraint::NonNegative(item.clone()), depth))
+        }
         Expr::Pow(base, exponent) => {
             let Some(q) = exact_eval::constant_rational(exponent).filter(|q| q.is_integer()) else {
                 return false;

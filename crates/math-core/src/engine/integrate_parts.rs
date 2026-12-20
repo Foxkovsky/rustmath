@@ -291,9 +291,20 @@ impl Accum {
             Expr::Rat(value) => self.scale(value)?,
             Expr::Pow(base, exponent) => self.add_pow(item, base, exponent)?,
             Expr::Func(FuncKind::Sqrt, args) if args.len() == 1 && as_rat(&args[0]).is_none() => {
-                let half = Rat::new(crate::num::Int::from_i64(1), crate::num::Int::from_i64(2))
-                    .map_err(num)?;
-                self.power(args[0].clone(), &half)?;
+                if let Expr::Pow(inner, inner_exp) = &args[0]
+                    && let Some(m) = as_rat(inner_exp)
+                        .filter(|r| r.is_integer() && !r.is_zero())
+                        .and_then(|r| r.numer().to_i64())
+                    && m % 2 != 0
+                {
+                    let exp = Rat::new(crate::num::Int::from_i64(m), crate::num::Int::from_i64(2))
+                        .map_err(num)?;
+                    self.power(inner.as_ref().clone(), &exp)?;
+                } else {
+                    let half = Rat::new(crate::num::Int::from_i64(1), crate::num::Int::from_i64(2))
+                        .map_err(num)?;
+                    self.power(args[0].clone(), &half)?;
+                }
             }
             Expr::Func(FuncKind::Root, args) if args.len() == 2 && as_rat(&args[1]).is_none() => {
                 if let Some(deg) = as_rat(&args[0])
@@ -301,10 +312,22 @@ impl Accum {
                     .and_then(|r| r.numer().to_i64())
                     .filter(|&d| d >= 2)
                 {
-                    let exp =
-                        Rat::new(crate::num::Int::from_i64(1), crate::num::Int::from_i64(deg))
-                            .map_err(num)?;
-                    self.power(args[1].clone(), &exp)?;
+                    if let Expr::Pow(inner, inner_exp) = &args[1]
+                        && let Some(m) = as_rat(inner_exp)
+                            .filter(|r| r.is_integer() && !r.is_zero())
+                            .and_then(|r| r.numer().to_i64())
+                        && (deg % 2 == 1 || m % 2 != 0)
+                    {
+                        let exp =
+                            Rat::new(crate::num::Int::from_i64(m), crate::num::Int::from_i64(deg))
+                                .map_err(num)?;
+                        self.power(inner.as_ref().clone(), &exp)?;
+                    } else {
+                        let exp =
+                            Rat::new(crate::num::Int::from_i64(1), crate::num::Int::from_i64(deg))
+                                .map_err(num)?;
+                        self.power(args[1].clone(), &exp)?;
+                    }
                 } else {
                     self.power(item.clone(), &Rat::one())?;
                 }
@@ -337,9 +360,25 @@ impl Accum {
                     && !matches!(&args[0], Expr::Symbol(_))
                     && as_rat(&args[0]).is_none()
                 {
-                    let half = Rat::new(crate::num::Int::from_i64(1), crate::num::Int::from_i64(2))
-                        .map_err(num)?;
-                    self.power(args[0].clone(), &delta.checked_mul(&half).map_err(num)?)?;
+                    if let Expr::Pow(inner, inner_exp) = &args[0]
+                        && let Some(m) = as_rat(inner_exp)
+                            .filter(|r| r.is_integer() && !r.is_zero())
+                            .and_then(|r| r.numer().to_i64())
+                        && m % 2 != 0
+                    {
+                        let exp =
+                            Rat::new(crate::num::Int::from_i64(m), crate::num::Int::from_i64(2))
+                                .map_err(num)?;
+                        self.power(
+                            inner.as_ref().clone(),
+                            &delta.checked_mul(&exp).map_err(num)?,
+                        )?;
+                    } else {
+                        let half =
+                            Rat::new(crate::num::Int::from_i64(1), crate::num::Int::from_i64(2))
+                                .map_err(num)?;
+                        self.power(args[0].clone(), &delta.checked_mul(&half).map_err(num)?)?;
+                    }
                 } else {
                     self.power(base.clone(), &delta)?;
                 }

@@ -86,7 +86,7 @@ pub(super) fn endpoint_limit(
     point: &Expr,
     dir: LimitDir,
 ) -> Result<Option<Endpoint>, Unsupported> {
-    if point.is_pos_infinity() && is_damped_exp_trig_zero(primitive, var) {
+    if point.is_pos_infinity() && super::definite_split::is_damped_exp_trig_zero(primitive, var) {
         return Ok(Some(Endpoint::Finite(Expr::int(0))));
     }
     if finite(point)
@@ -163,37 +163,53 @@ fn structural_limit(
             Endpoint::DoesNotExist => Endpoint::DoesNotExist,
         }));
     }
-    if let Expr::Pow(base, exp) = primitive
-        && let Some(r) = as_rat(exp)
-        && let Some(inner) = endpoint_limit(base, var, point, dir)?
-    {
-        return Ok(pow_endpoint(base, &r, inner, var, point, dir));
+    if let Expr::Pow(base, exp) = primitive {
+        if let Some(r) = as_rat(exp)
+            && let Some(inner) = endpoint_limit(base, var, point, dir)?
+        {
+            return Ok(pow_endpoint(base, &r, inner, var, point, dir));
+        }
+        if !base.free_symbols().contains(var)
+            && let Some(gt_one) = pos_const_base_gt_one(base)
+            && let Some(e_lim) = endpoint_limit(exp, var, point, dir)?
+        {
+            return Ok(const_base_exp_endpoint(base, gt_one, e_lim));
+        }
     }
     if let Expr::Mul(items) = primitive {
         return finite_product(items, var, point, dir);
     }
     if let Expr::Add(items) = primitive {
-        let mut total = Vec::new();
-        let (mut has_pos, mut has_neg) = (false, false);
-        for item in items {
-            let Some(value) = endpoint_limit(item, var, point, dir)? else {
-                return Ok(None);
-            };
-            match value {
-                Endpoint::Finite(value) => total.push(value),
-                Endpoint::PosInfinity => has_pos = true,
-                Endpoint::NegInfinity => has_neg = true,
-                Endpoint::DoesNotExist => return Ok(Some(Endpoint::DoesNotExist)),
-            }
-        }
-        return Ok(match (has_pos, has_neg) {
-            (true, true) => None,
-            (true, false) => Some(Endpoint::PosInfinity),
-            (false, true) => Some(Endpoint::NegInfinity),
-            (false, false) => Some(Endpoint::Finite(canon(&Expr::add(total))?)),
-        });
+        return finite_sum(items, var, point, dir);
     }
     Ok(None)
+}
+
+fn finite_sum(
+    items: &[Expr],
+    var: &SymbolId,
+    point: &Expr,
+    dir: LimitDir,
+) -> Result<Option<Endpoint>, Unsupported> {
+    let mut total = Vec::new();
+    let (mut has_pos, mut has_neg) = (false, false);
+    for item in items {
+        let Some(value) = endpoint_limit(item, var, point, dir)? else {
+            return Ok(None);
+        };
+        match value {
+            Endpoint::Finite(value) => total.push(value),
+            Endpoint::PosInfinity => has_pos = true,
+            Endpoint::NegInfinity => has_neg = true,
+            Endpoint::DoesNotExist => return Ok(Some(Endpoint::DoesNotExist)),
+        }
+    }
+    Ok(match (has_pos, has_neg) {
+        (true, true) => None,
+        (true, false) => Some(Endpoint::PosInfinity),
+        (false, true) => Some(Endpoint::NegInfinity),
+        (false, false) => Some(Endpoint::Finite(canon(&Expr::add(total))?)),
+    })
 }
 
 fn finite_product(
@@ -341,75 +357,42 @@ pub(super) fn zero_at(expr: &Expr, var: &SymbolId, point: &Expr) -> bool {
     canon(&substituted).is_ok_and(|value| is_zero(&value))
 }
 
+fn pos_const_base_gt_one(base: &Expr) -> Option<bool> {
+    if matches!(
+        base,
+        Expr::Const(crate::ast::MathConst::E | crate::ast::MathConst::Pi)
+    ) {
+        return Some(true);
+    }
+    let r = as_rat(base)?;
+    if !r.is_positive() || r.is_one() {
+        return None;
+    }
+    Some(r > Rat::one())
+}
+
+fn const_base_exp_endpoint(base: &Expr, gt_one: bool, exp_lim: Endpoint) -> Option<Endpoint> {
+    match exp_lim {
+        Endpoint::Finite(v) => canon(&Expr::pow(base.clone(), v))
+            .ok()
+            .map(Endpoint::Finite),
+        Endpoint::PosInfinity => Some(if gt_one {
+            Endpoint::PosInfinity
+        } else {
+            Endpoint::Finite(Expr::int(0))
+        }),
+        Endpoint::NegInfinity => Some(if gt_one {
+            Endpoint::Finite(Expr::int(0))
+        } else {
+            Endpoint::PosInfinity
+        }),
+        Endpoint::DoesNotExist => Some(Endpoint::DoesNotExist),
+    }
+}
+
 fn is_zero(expr: &Expr) -> bool {
     matches!(expr, Expr::Int(value) if value.to_i64() == Some(0))
         || matches!(expr, Expr::Rat(value) if value.is_zero())
-}
-
-fn is_damped_exp_trig_zero(expr: &Expr, var: &SymbolId) -> bool {
-    let Expr::Mul(items) = expr else {
-        return false;
-    };
-    let mut has_decay = false;
-    for item in items {
-        if let Expr::Pow(base, exp) = item
-            && matches!(base.as_ref(), Expr::Const(crate::ast::MathConst::E))
-            && is_total_real_poly(exp, var, 0)
-            && let Ok((d, _)) = super::deriv_rules::differentiate(exp, var)
-            && d.free_symbols().is_empty()
-            && canon(&d)
-                .ok()
-                .and_then(|c| as_rat(&c))
-                .is_some_and(|r| r.is_negative())
-        {
-            has_decay = true;
-        } else if !is_bounded_trig(item, var, 0) {
-            return false;
-        }
-    }
-    has_decay
-}
-
-fn is_bounded_trig(expr: &Expr, var: &SymbolId, depth: usize) -> bool {
-    if depth > 16 {
-        return false;
-    }
-    match expr {
-        Expr::Int(_)
-        | Expr::Rat(_)
-        | Expr::Const(crate::ast::MathConst::Pi | crate::ast::MathConst::E) => true,
-        Expr::Func(FuncKind::Sin | FuncKind::Cos, args) if args.len() == 1 => {
-            is_total_real_poly(&args[0], var, 0)
-        }
-        Expr::Add(items) | Expr::Mul(items) => {
-            items.iter().all(|i| is_bounded_trig(i, var, depth + 1))
-        }
-        Expr::Pow(b, e) => {
-            as_rat(e).is_some_and(|r| r.is_integer() && r.is_positive())
-                && is_bounded_trig(b, var, depth + 1)
-        }
-        _ => false,
-    }
-}
-
-fn is_total_real_poly(expr: &Expr, var: &SymbolId, depth: usize) -> bool {
-    if depth > 16 {
-        return false;
-    }
-    match expr {
-        Expr::Int(_)
-        | Expr::Rat(_)
-        | Expr::Const(crate::ast::MathConst::Pi | crate::ast::MathConst::E) => true,
-        Expr::Symbol(s) => s == var,
-        Expr::Add(items) | Expr::Mul(items) => {
-            items.iter().all(|i| is_total_real_poly(i, var, depth + 1))
-        }
-        Expr::Pow(b, e) => {
-            as_rat(e).is_some_and(|r| r.is_integer() && r.is_positive())
-                && is_total_real_poly(b, var, depth + 1)
-        }
-        _ => false,
-    }
 }
 
 fn pow_endpoint(

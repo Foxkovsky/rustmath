@@ -26,43 +26,8 @@ pub(crate) fn rewrite(expr: &Expr, var: &SymbolId) -> Result<Option<Expr>, Unsup
         && linear_slope(arg, var).is_some()
         && let Expr::Int(v) = exp.as_ref()
         && let Some(p) = v.to_i64()
+        && let Some(rewritten) = hyp_power_rewrite(*kind, p, arg)
     {
-        let sh = Expr::func(FuncKind::Sinh, vec![arg.clone()]);
-        let ch = Expr::func(FuncKind::Cosh, vec![arg.clone()]);
-        let th = Expr::func(FuncKind::Tanh, vec![arg.clone()]);
-        let two_u = Expr::mul(vec![Expr::int(2), arg.clone()]);
-        let ch2 = Expr::func(FuncKind::Cosh, vec![two_u]);
-        let rewritten = match (kind, p) {
-            (FuncKind::Sinh, 2) => {
-                Expr::mul(vec![Expr::rat(1, 2), Expr::add(vec![ch2, Expr::int(-1)])])
-            }
-            (FuncKind::Cosh, 2) => {
-                Expr::mul(vec![Expr::rat(1, 2), Expr::add(vec![ch2, Expr::int(1)])])
-            }
-            (FuncKind::Sinh, 3) => Expr::mul(vec![
-                sh,
-                Expr::add(vec![Expr::pow(ch, Expr::int(2)), Expr::int(-1)]),
-            ]),
-            (FuncKind::Cosh, 3) => Expr::mul(vec![
-                ch,
-                Expr::add(vec![Expr::int(1), Expr::pow(sh, Expr::int(2))]),
-            ]),
-            (FuncKind::Tanh, 2) => Expr::add(vec![
-                Expr::int(1),
-                Expr::mul(vec![
-                    Expr::int(-1),
-                    Expr::pow(Expr::func(FuncKind::Cosh, vec![arg.clone()]), Expr::int(-2)),
-                ]),
-            ]),
-            (FuncKind::Tanh, 3) => Expr::mul(vec![
-                th,
-                Expr::add(vec![
-                    Expr::int(1),
-                    Expr::mul(vec![Expr::int(-1), Expr::pow(ch, Expr::int(-2))]),
-                ]),
-            ]),
-            _ => return Ok(None),
-        };
         return Ok(Some(canon(&rewritten)?));
     }
     if let Some((arg, mut constants)) = extract_sinh2_cosh2(expr, var) {
@@ -78,6 +43,47 @@ pub(crate) fn rewrite(expr: &Expr, var: &SymbolId) -> Result<Option<Expr>, Unsup
         return Ok(Some(canon(&Expr::mul(constants))?));
     }
     Ok(None)
+}
+
+fn hyp_power_rewrite(kind: FuncKind, p: i64, arg: &Expr) -> Option<Expr> {
+    let sh = Expr::func(FuncKind::Sinh, vec![arg.clone()]);
+    let ch = Expr::func(FuncKind::Cosh, vec![arg.clone()]);
+    let th = Expr::func(FuncKind::Tanh, vec![arg.clone()]);
+    let ch2 = Expr::func(
+        FuncKind::Cosh,
+        vec![Expr::mul(vec![Expr::int(2), arg.clone()])],
+    );
+    let one = Expr::int(1);
+    Some(match (kind, p) {
+        (FuncKind::Sinh, 2) => {
+            Expr::mul(vec![Expr::rat(1, 2), Expr::add(vec![ch2, Expr::int(-1)])])
+        }
+        (FuncKind::Cosh, 2) => Expr::mul(vec![Expr::rat(1, 2), Expr::add(vec![ch2, one])]),
+        (FuncKind::Sinh, 3) => Expr::mul(vec![
+            sh,
+            Expr::add(vec![Expr::pow(ch, Expr::int(2)), Expr::int(-1)]),
+        ]),
+        (FuncKind::Cosh, 3) => {
+            Expr::mul(vec![ch, Expr::add(vec![one, Expr::pow(sh, Expr::int(2))])])
+        }
+        (FuncKind::Tanh, 2) => Expr::add(vec![
+            one,
+            Expr::mul(vec![Expr::int(-1), Expr::pow(ch, Expr::int(-2))]),
+        ]),
+        (FuncKind::Tanh, 3) => Expr::mul(vec![
+            th,
+            Expr::add(vec![
+                one,
+                Expr::mul(vec![Expr::int(-1), Expr::pow(ch, Expr::int(-2))]),
+            ]),
+        ]),
+        (FuncKind::Coth, 2) => Expr::add(vec![one, Expr::pow(sh, Expr::int(-2))]),
+        (FuncKind::Coth, 3) => Expr::mul(vec![
+            Expr::func(FuncKind::Coth, vec![arg.clone()]),
+            Expr::add(vec![one, Expr::pow(sh, Expr::int(-2))]),
+        ]),
+        _ => return None,
+    })
 }
 
 fn hyp_single_power(expr: &Expr, var: &SymbolId) -> Result<Option<Expr>, Unsupported> {
@@ -156,9 +162,28 @@ fn hyp_power_antideriv(
                 Expr::mul(vec![Expr::rat(-1, 2), Expr::pow(th, Expr::int(2))]),
             ]),
         ]),
+        (FuncKind::Coth, 2 | 3) => coth_power_antideriv(p, arg, &inv_slope, x, sh),
         _ => return Ok(None),
     };
     Ok(Some(raw))
+}
+
+fn coth_power_antideriv(p: i64, arg: &Expr, inv_slope: &Rat, x: Expr, sh: Expr) -> Expr {
+    let coth = Expr::func(FuncKind::Coth, vec![arg.clone()]);
+    if p == 2 {
+        Expr::add(vec![
+            x,
+            Expr::mul(vec![Expr::int(-1), rat_to_expr(inv_slope), coth]),
+        ])
+    } else {
+        Expr::mul(vec![
+            rat_to_expr(inv_slope),
+            Expr::add(vec![
+                Expr::ln(Expr::func(FuncKind::Abs, vec![sh])),
+                Expr::mul(vec![Expr::rat(-1, 2), Expr::pow(coth, Expr::int(2))]),
+            ]),
+        ])
+    }
 }
 
 fn hyp_product(expr: &Expr, var: &SymbolId) -> Result<Option<Expr>, Unsupported> {

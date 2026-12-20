@@ -13,6 +13,10 @@ use super::integrate::{self, MAX_INTEGRATION_DEPTH, SubstTrace};
 
 /// Expose the power-rule integrand before integrating a root.
 pub(super) fn root_power_rewrite(expr: &Expr, var: &SymbolId) -> Option<Expr> {
+    if let Some((base, exp, scale)) = extract_root_exp_power(expr, var) {
+        let scaled = canon(&Expr::mul(vec![rat_to_expr(&scale), exp])).ok()?;
+        return Some(Expr::pow(base, scaled));
+    }
     if matches!(expr, Expr::Pow(_, exp) if **exp != Expr::int(-1)) {
         return None;
     }
@@ -47,6 +51,9 @@ pub(crate) fn direct_root_power(expr: &Expr, var: &SymbolId) -> Result<Option<Ex
         return Ok(Some(canon(&ans)?));
     }
     // 2. Concrete rational power `root(k, x^m)^p` -> `x^(m*p/k)` for integer `k >= 2`, `m != 0`.
+    if let Some(ans) = direct_root_exp_power(expr, var)? {
+        return Ok(Some(ans));
+    }
     let Some(q) = extract_var_root_exponent(expr, var) else {
         return Ok(None);
     };
@@ -231,6 +238,67 @@ fn extract_var_root_exponent(expr: &Expr, var: &SymbolId) -> Option<Rat> {
             let inner = extract_var_root_exponent(base, var)?;
             let p = as_rat(exp)?;
             inner.checked_mul(&p).ok()
+        }
+        _ => None,
+    }
+}
+
+fn direct_root_exp_power(expr: &Expr, var: &SymbolId) -> Result<Option<Expr>, Unsupported> {
+    let Some((base, exp, scale)) = extract_root_exp_power(expr, var) else {
+        return Ok(None);
+    };
+    let scaled_exp = canon(&Expr::mul(vec![rat_to_expr(&scale), exp]))?;
+    let Some(slope) = integrate::linear_slope_const(&scaled_exp, var) else {
+        return Ok(None);
+    };
+    if slope.is_zero() {
+        return Ok(None);
+    }
+    let inv_slope = slope
+        .checked_recip()
+        .map_err(crate::canon::eval::to_unsupported)?;
+    let pow_expr = Expr::pow(base.clone(), scaled_exp);
+    let denom = if matches!(base, Expr::Const(crate::ast::MathConst::E)) {
+        rat_to_expr(&inv_slope)
+    } else {
+        Expr::mul(vec![
+            rat_to_expr(&inv_slope),
+            Expr::pow(Expr::ln(base), Expr::int(-1)),
+        ])
+    };
+    Ok(Some(canon(&Expr::mul(vec![denom, pow_expr]))?))
+}
+
+fn extract_root_exp_power(expr: &Expr, var: &SymbolId) -> Option<(Expr, Expr, Rat)> {
+    match expr {
+        Expr::Func(FuncKind::Root, args) if args.len() == 2 => {
+            let k = match &args[0] {
+                Expr::Int(v) => v.to_i64().filter(|&d| d >= 2)?,
+                _ => return None,
+            };
+            let Expr::Pow(base, exp) = &args[1] else {
+                return None;
+            };
+            let pos_const = matches!(
+                base.as_ref(),
+                Expr::Const(crate::ast::MathConst::E | crate::ast::MathConst::Pi)
+            ) || as_rat(base).is_some_and(|r| r.is_positive() && !r.is_one());
+            if !pos_const || !exp.free_symbols().contains(var) {
+                return None;
+            }
+            Some((
+                base.as_ref().clone(),
+                exp.as_ref().clone(),
+                Rat::new(Int::from_i64(1), Int::from_i64(k)).ok()?,
+            ))
+        }
+        Expr::Pow(inner, outer_exp) => {
+            let (base, exp, inner_scale) = extract_root_exp_power(inner, var)?;
+            let p = as_rat(outer_exp)?;
+            if p.is_zero() {
+                return None;
+            }
+            Some((base, exp, inner_scale.checked_mul(&p).ok()?))
         }
         _ => None,
     }

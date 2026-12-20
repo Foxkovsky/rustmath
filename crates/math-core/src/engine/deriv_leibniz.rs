@@ -27,6 +27,45 @@ pub(crate) fn is_leibniz_body(body: &Expr) -> bool {
     !has_calculus_or_inf(integrand, 0) && !has_calculus_or_inf(lo, 0) && !has_calculus_or_inf(hi, 0)
 }
 
+/// Applies the Leibniz integral rule to `d^order/d(var)^order \int_{lo}^{hi} f(t) dt`.
+pub(crate) fn differentiate_order(
+    body: &Expr,
+    var: &SymbolId,
+    order: u8,
+) -> Result<Option<KernelOutcome>, Unsupported> {
+    if order <= 1 {
+        return differentiate(body, var);
+    }
+    let Some(first_outcome) = differentiate(body, var)? else {
+        return Ok(None);
+    };
+    let Some(Answer::Expr(first)) = first_outcome.answer else {
+        return Ok(None);
+    };
+    let rest = super::m3_deriv::build(&first, var, order - 1)?;
+    let mut guards = first_outcome.guards;
+    guards.extend(rest.guards);
+    dedup_guards(&mut guards);
+    let step0 = KernelStep {
+        after: Expr::deriv(first, Some(var.clone()), order - 1),
+        obligation: Obligation::DerivStep,
+        args: Vec::new(),
+        kind: StepKind::Transform,
+        rule: Some("deriv_chain"),
+        detail: first_outcome.step.detail,
+        substeps: Vec::new(),
+    };
+    let mut extra_steps = Vec::with_capacity(1 + rest.extra_steps.len());
+    extra_steps.push((None, rest.step));
+    extra_steps.extend(rest.extra_steps);
+    Ok(Some(KernelOutcome {
+        step: step0,
+        answer: rest.answer,
+        guards,
+        extra_steps,
+    }))
+}
+
 /// Applies the Leibniz integral rule to `d/d(var) \int_{lo}^{hi} f(t) dt`.
 pub(crate) fn differentiate(
     body: &Expr,

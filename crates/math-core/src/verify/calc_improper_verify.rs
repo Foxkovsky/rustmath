@@ -314,6 +314,9 @@ fn pow_endpoint(
     dir: LimitDir,
     depth: usize,
 ) -> Option<SymEnd> {
+    if !base.free_symbols().contains(var) && exp.free_symbols().contains(var) {
+        return const_base_pow_endpoint(base, exp, var, point, dir, depth);
+    }
     let r = exact_eval::constant_rational(exp)?;
     if r.is_zero() {
         return None;
@@ -353,6 +356,41 @@ fn pow_endpoint(
             Some(SymEnd::Finite(Expr::pow(v, exp.clone())))
         }
         _ => None,
+    }
+}
+
+fn const_base_pow_endpoint(
+    base: &Expr,
+    exp: &Expr,
+    var: &SymbolId,
+    point: &Expr,
+    dir: LimitDir,
+    depth: usize,
+) -> Option<SymEnd> {
+    let gt_one = if matches!(
+        base,
+        Expr::Const(crate::ast::MathConst::E | crate::ast::MathConst::Pi)
+    ) {
+        true
+    } else {
+        let r = exact_eval::constant_rational(base)?;
+        if !r.is_positive() || r.is_one() {
+            return None;
+        }
+        r > crate::num::Rat::one()
+    };
+    match sym_endpoint(exp, var, point, dir, depth)? {
+        SymEnd::Finite(v) => Some(SymEnd::Finite(Expr::pow(base.clone(), v))),
+        SymEnd::PosInf => Some(if gt_one {
+            SymEnd::PosInf
+        } else {
+            SymEnd::Finite(Expr::int(0))
+        }),
+        SymEnd::NegInf => Some(if gt_one {
+            SymEnd::Finite(Expr::int(0))
+        } else {
+            SymEnd::PosInf
+        }),
     }
 }
 

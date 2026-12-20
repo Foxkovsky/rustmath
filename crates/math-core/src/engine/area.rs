@@ -141,13 +141,14 @@ fn zero_roots(
         return Ok(Some(Vec::new()));
     }
     let target = strip_constant_factor(body, var);
-    let Expr::Func(kind @ (FuncKind::Sin | FuncKind::Cos), args) = target else {
-        return Ok(None);
-    };
-    let Some(argument) = args.first() else {
-        return Ok(None);
-    };
-    Ok(trig_zeros(*kind, argument, var, lower, upper))
+    if let Expr::Func(kind @ (FuncKind::Sin | FuncKind::Cos), args) = target
+        && let Some(argument) = args.first()
+    {
+        return Ok(trig_zeros(*kind, argument, var, lower, upper));
+    }
+    Ok(super::area_ext::extended_zero_roots(
+        body, var, lower, upper,
+    ))
 }
 
 fn strip_constant_factor<'a>(expr: &'a Expr, var: &SymbolId) -> &'a Expr {

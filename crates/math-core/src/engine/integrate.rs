@@ -321,6 +321,14 @@ fn collect_candidates(expr: &Expr, var: &SymbolId, out: &mut Vec<Expr>) {
             }
         }
         Expr::Pow(base, exponent) => {
+            if matches!(base.as_ref(), Expr::Symbol(s) if s == var)
+                && let Expr::Int(v) = exponent.as_ref()
+                && let Some(p) = v.to_i64()
+                && (4..=8).contains(&p)
+                && p % 2 == 0
+            {
+                out.push(Expr::pow(Expr::Symbol(var.clone()), Expr::int(p / 2)));
+            }
             for part in [base.as_ref(), exponent.as_ref()] {
                 collect_candidates(part, var, out);
                 if part.free_symbols().contains(var) {

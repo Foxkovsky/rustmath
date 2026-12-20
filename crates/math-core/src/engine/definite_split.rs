@@ -190,3 +190,71 @@ fn build_split_outcome(
         extra_steps: vec![(None, last)],
     }
 }
+
+pub(super) fn is_damped_exp_trig_zero(expr: &Expr, var: &SymbolId) -> bool {
+    let Expr::Mul(items) = expr else {
+        return false;
+    };
+    let mut has_decay = false;
+    for item in items {
+        if let Expr::Pow(base, exp) = item
+            && matches!(base.as_ref(), Expr::Const(crate::ast::MathConst::E))
+            && is_total_real_poly(exp, var, 0)
+            && let Ok((d, _)) = super::deriv_rules::differentiate(exp, var)
+            && d.free_symbols().is_empty()
+            && canon(&d)
+                .ok()
+                .and_then(|c| crate::canon::eval::as_rat(&c))
+                .is_some_and(|r| r.is_negative())
+        {
+            has_decay = true;
+        } else if !is_bounded_trig(item, var, 0) {
+            return false;
+        }
+    }
+    has_decay
+}
+
+fn is_bounded_trig(expr: &Expr, var: &SymbolId, depth: usize) -> bool {
+    if depth > 16 {
+        return false;
+    }
+    match expr {
+        Expr::Int(_)
+        | Expr::Rat(_)
+        | Expr::Const(crate::ast::MathConst::Pi | crate::ast::MathConst::E) => true,
+        Expr::Func(crate::ast::FuncKind::Sin | crate::ast::FuncKind::Cos, args)
+            if args.len() == 1 =>
+        {
+            is_total_real_poly(&args[0], var, 0)
+        }
+        Expr::Add(items) | Expr::Mul(items) => {
+            items.iter().all(|i| is_bounded_trig(i, var, depth + 1))
+        }
+        Expr::Pow(b, e) => {
+            crate::canon::eval::as_rat(e).is_some_and(|r| r.is_integer() && r.is_positive())
+                && is_bounded_trig(b, var, depth + 1)
+        }
+        _ => false,
+    }
+}
+
+fn is_total_real_poly(expr: &Expr, var: &SymbolId, depth: usize) -> bool {
+    if depth > 16 {
+        return false;
+    }
+    match expr {
+        Expr::Int(_)
+        | Expr::Rat(_)
+        | Expr::Const(crate::ast::MathConst::Pi | crate::ast::MathConst::E) => true,
+        Expr::Symbol(s) => s == var,
+        Expr::Add(items) | Expr::Mul(items) => {
+            items.iter().all(|i| is_total_real_poly(i, var, depth + 1))
+        }
+        Expr::Pow(b, e) => {
+            crate::canon::eval::as_rat(e).is_some_and(|r| r.is_integer() && r.is_positive())
+                && is_total_real_poly(b, var, depth + 1)
+        }
+        _ => false,
+    }
+}

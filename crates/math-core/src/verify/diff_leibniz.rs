@@ -51,6 +51,8 @@ pub(crate) fn leibniz_supported(
     if dummy != var && body.free_symbols().contains(var) {
         return false;
     }
+    let real = Domain::real();
+    let body_domain = leibniz_body_domain(dummy, lo, hi, &real);
     for expr in [body, lo, hi] {
         if !is_smooth_leibniz_expr(expr, 0) {
             return false;
@@ -61,11 +63,34 @@ pub(crate) fn leibniz_supported(
             let symbols = constraint_expr(c).free_symbols();
             symbols.is_empty() || (expr == body && symbols.contains(dummy))
         });
-        if super::domain_check_imply::covers_set(&Domain::real(), &required).is_err() {
+        let check_dom = if expr == body { &body_domain } else { &real };
+        if super::domain_check_imply::covers_set(check_dom, &required).is_err() {
             return false;
         }
     }
     true
+}
+
+fn leibniz_body_domain(dummy: &SymbolId, lo: &Expr, hi: &Expr, real: &Domain) -> Domain {
+    let mut dom = real.clone();
+    let pos_bounds = BTreeSet::from([
+        Constraint::Positive(lo.clone()),
+        Constraint::Positive(hi.clone()),
+    ]);
+    if super::domain_check_imply::covers_set(real, &pos_bounds).is_ok() {
+        dom.constraints
+            .insert(Constraint::Positive(Expr::Symbol(dummy.clone())));
+        return dom;
+    }
+    let nonneg_bounds = BTreeSet::from([
+        Constraint::NonNegative(lo.clone()),
+        Constraint::NonNegative(hi.clone()),
+    ]);
+    if super::domain_check_imply::covers_set(real, &nonneg_bounds).is_ok() {
+        dom.constraints
+            .insert(Constraint::NonNegative(Expr::Symbol(dummy.clone())));
+    }
+    dom
 }
 
 fn constraint_expr(c: &Constraint) -> &Expr {

@@ -130,8 +130,14 @@ fn area_calculations(
         };
         let head = if canon_equals(&exact, &magnitude) {
             exact
-        } else {
+        } else if crate::canon::surd::QuadSurd::try_from_expr(&exact)
+            .ok()
+            .flatten()
+            .is_some()
+        {
             Expr::func(FuncKind::Abs, vec![exact])
+        } else {
+            Expr::mul(vec![Expr::int(-1), exact])
         };
         if head != magnitude {
             lines.push(expr_line(vec![head, magnitude.clone()], var));
@@ -392,6 +398,9 @@ fn area_intro_step(
         }
         return bar_step(chain, step_args(chain));
     }
+    if has_bound_domain_guard(chain.body, chain.var) {
+        return bar_step(chain, step_args(chain));
+    }
     KernelStep {
         after: current.clone(),
         obligation: Obligation::ExprIdentity,
@@ -408,10 +417,41 @@ fn area_intro_step(
     }
 }
 
+fn has_bound_domain_guard(expr: &Expr, var: &SymbolId) -> bool {
+    match expr {
+        Expr::Pow(base, exp) => {
+            (base.free_symbols().contains(var)
+                && crate::canon::eval::as_rat(exp)
+                    .is_some_and(|r| !r.is_integer() || r.is_negative()))
+                || has_bound_domain_guard(base, var)
+                || has_bound_domain_guard(exp, var)
+        }
+        Expr::Func(
+            FuncKind::Sqrt
+            | FuncKind::Root
+            | FuncKind::Ln
+            | FuncKind::Log
+            | FuncKind::Log10
+            | FuncKind::Tan
+            | FuncKind::Cot
+            | FuncKind::Sec
+            | FuncKind::Csc,
+            args,
+        ) => args.iter().any(|a| a.free_symbols().contains(var)),
+        Expr::Add(items) | Expr::Mul(items) | Expr::Func(_, items) => {
+            items.iter().any(|i| has_bound_domain_guard(i, var))
+        }
+        _ => false,
+    }
+}
+
 /// Lists the solved boundary/exterior zeros of `body = 0` when no interior split occurs.
 fn area_zero_check_detail(body: &Expr, var: &SymbolId) -> Option<StepDetail> {
     let eq = Expr::rel(RelOp::Eq, body.clone(), Expr::int(0));
     let sol = crate::engine::solve(&eq, &Opts::new().with_target_var(var.clone())).ok()?;
+    if !sol.domain.constraints.is_empty() {
+        return None;
+    }
     let Answer::RootSet { roots, .. } = sol.answer else {
         return None;
     };

@@ -54,7 +54,11 @@ fn table_mul(items: &[Expr], var: &SymbolId) -> Result<Option<Expr>, Unsupported
     }
     let inner = match rest.as_slice() {
         [single] => table(single, var)?,
-        [first, second] => trig_pair_atom(first, second, var)?,
+        [first, second] => match trig_pair_atom(first, second, var)? {
+            Some(found) => Some(found),
+            None => super::integrate_expand::combine_exp_product(&rest, var)?,
+        },
+        many if many.len() >= 3 => super::integrate_expand::combine_exp_product(many, var)?,
         _ => None,
     };
     let Some(inner) = inner else {
@@ -167,6 +171,9 @@ fn power_atom(base: &Expr, exponent: &Expr, var: &SymbolId) -> Result<Option<Exp
                 && let Some(value) = radical_quadratic(&inner, var)?
             {
                 return Ok(Some(value));
+            }
+            if let Some(recip) = super::integrate_expand::reciprocal_trig_func(base) {
+                return table_atom(&recip, var);
             }
             return Ok(None);
         }

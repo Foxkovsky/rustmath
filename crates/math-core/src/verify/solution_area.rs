@@ -65,8 +65,183 @@ pub(crate) fn exact_area(parts: &IntegralParts, claimed: &Expr, step: &Step) -> 
     let (f, Confidence::Proved) = primitive(parts, step)? else {
         return None;
     };
-    let poly = UniPoly::from_expr(&parts.body, &parts.var).ok().flatten()?;
-    exact_poly_area(&poly, &f, parts, claimed)
+    if let Ok(Some(poly)) = UniPoly::from_expr(&parts.body, &parts.var) {
+        return exact_poly_area(&poly, &f, parts, claimed);
+    }
+    exact_nonpoly_area(parts, &f, claimed)
+}
+
+fn exact_nonpoly_area(parts: &IntegralParts, f: &Expr, claimed: &Expr) -> Option<bool> {
+    let (mut start, mut end) = (quad_bound(&parts.lower)?, quad_bound(&parts.upper)?);
+    if start.cmp_real(&end).ok()? == Ordering::Greater {
+        std::mem::swap(&mut start, &mut end);
+    }
+    let interior = nonpoly_interior_roots(&parts.body, &parts.var, &start, &end)?;
+    let mut points = vec![start];
+    points.extend(interior);
+    points.push(end);
+    let half = QuadSurd::from_rat(&Rat::new(Int::from_i64(1), Int::from_i64(2)).ok()?);
+    let mut pieces = Vec::new();
+    for pair in points.windows(2) {
+        let mid = pair[0]
+            .checked_add(&pair[1])
+            .ok()?
+            .checked_mul(&half)
+            .ok()?;
+        let sign = eval_body_sign(&parts.body, &parts.var, &mid)?;
+        if sign == Ordering::Equal {
+            continue;
+        }
+        let f_hi = domain_check::substitute_expr(f, &parts.var, &pair[1].to_expr());
+        let f_lo = domain_check::substitute_expr(f, &parts.var, &pair[0].to_expr());
+        let diff = Expr::add(vec![f_hi, Expr::mul(vec![Expr::int(-1), f_lo])]);
+        pieces.push(if sign == Ordering::Greater {
+            diff
+        } else {
+            Expr::mul(vec![Expr::int(-1), diff])
+        });
+    }
+    let total = match pieces.len() {
+        0 => Expr::int(0),
+        1 => pieces.remove(0),
+        _ => Expr::add(pieces),
+    };
+    Some(
+        eval::eval_diff_is_zero(&total, claimed)
+            || trig_equiv::equivalent(&total, claimed)
+            || super::log_normal::identity_under(&total, claimed, &crate::ast::Domain::real()),
+    )
+}
+
+fn nonpoly_interior_roots(
+    body: &Expr,
+    var: &SymbolId,
+    start: &QuadSurd,
+    end: &QuadSurd,
+) -> Option<Vec<QuadSurd>> {
+    if is_sign_constant_exp(body, var) {
+        return Some(Vec::new());
+    }
+    if let Some((numer, denom)) =
+        super::rational_eval::univariate_fraction(body, &Expr::int(0), var)
+        && denom.degree().is_some_and(|d| d >= 1)
+    {
+        let d_roots = complete_poly_roots(&denom)?;
+        if d_roots.iter().any(|r| {
+            r.cmp_real(start).ok() != Some(Ordering::Less)
+                && r.cmp_real(end).ok() != Some(Ordering::Greater)
+        }) {
+            return None;
+        }
+        let n_roots = complete_poly_roots(&numer)?;
+        return Some(
+            n_roots
+                .into_iter()
+                .filter(|r| inside(r, start, end))
+                .collect(),
+        );
+    }
+    if start.sign_real().ok()? != Ordering::Less {
+        let t_var = SymbolId::new("__ver_sqrt_t");
+        let sub = sub_sqrt_var(body, var, &t_var)?;
+        let poly = UniPoly::from_expr(&sub, &t_var).ok()??;
+        let t_roots = complete_poly_roots(&poly)?;
+        let mut x_roots = Vec::new();
+        for tr in t_roots {
+            if tr.sign_real().ok()? == Ordering::Greater {
+                let sq = tr.checked_mul(&tr).ok()?;
+                if inside(&sq, start, end) {
+                    x_roots.push(sq);
+                }
+            }
+        }
+        x_roots.sort_by(|l, r| l.cmp_real(r).unwrap_or(Ordering::Equal));
+        x_roots.dedup_by(|l, r| l.cmp_real(r).ok() == Some(Ordering::Equal));
+        return Some(x_roots);
+    }
+    None
+}
+
+fn complete_poly_roots(poly: &UniPoly) -> Option<Vec<QuadSurd>> {
+    let mut roots = interval_roots::roots_of(poly)?;
+    roots.sort_by(|l, r| l.cmp_real(r).unwrap_or(Ordering::Equal));
+    roots.dedup_by(|l, r| l.cmp_real(r).ok() == Some(Ordering::Equal));
+    (sturm::real_root_count(poly).ok()? == roots.len()).then_some(roots)
+}
+
+fn eval_body_sign(body: &Expr, var: &SymbolId, pt: &QuadSurd) -> Option<Ordering> {
+    if let Some(v) = super::exact_eval::eval_at_point(body, var, pt) {
+        return v.sign_real().ok();
+    }
+    let sub = domain_check::substitute_expr(body, var, &pt.to_expr());
+    if super::rat_interval::is_interval_positive(&sub) {
+        return Some(Ordering::Greater);
+    }
+    if super::rat_interval::is_interval_negative(&sub) {
+        return Some(Ordering::Less);
+    }
+    None
+}
+
+fn is_sign_constant_exp(expr: &Expr, var: &SymbolId) -> bool {
+    let mut factors = Vec::new();
+    flatten_mul(expr, &mut factors);
+    let mut saw_exp = false;
+    for f in factors {
+        if !f.free_symbols().contains(var) {
+            if super::exact_eval::constant_expr_value(f).is_some_and(|v| v.is_zero()) {
+                return false;
+            }
+            continue;
+        }
+        if let Expr::Pow(b, e) = f
+            && (matches!(b.as_ref(), Expr::Const(crate::ast::MathConst::E))
+                || super::exact_eval::constant_rational(b).is_some_and(|r| r.is_positive()))
+            && UniPoly::from_expr(e, var).ok().flatten().is_some()
+        {
+            saw_exp = true;
+        } else {
+            return false;
+        }
+    }
+    saw_exp
+}
+
+fn sub_sqrt_var(expr: &Expr, var: &SymbolId, t_var: &SymbolId) -> Option<Expr> {
+    if !expr.free_symbols().contains(var) {
+        return Some(expr.clone());
+    }
+    match expr {
+        Expr::Symbol(s) if s == var => Some(Expr::pow(Expr::Symbol(t_var.clone()), Expr::int(2))),
+        Expr::Func(FuncKind::Sqrt, args)
+            if args.len() == 1 && matches!(&args[0], Expr::Symbol(s) if s == var) =>
+        {
+            Some(Expr::Symbol(t_var.clone()))
+        }
+        Expr::Add(items) => Some(Expr::add(
+            items
+                .iter()
+                .map(|i| sub_sqrt_var(i, var, t_var))
+                .collect::<Option<Vec<_>>>()?,
+        )),
+        Expr::Mul(items) => Some(Expr::mul(
+            items
+                .iter()
+                .map(|i| sub_sqrt_var(i, var, t_var))
+                .collect::<Option<Vec<_>>>()?,
+        )),
+        Expr::Pow(b, e) if !e.free_symbols().contains(var) => {
+            Some(Expr::pow(sub_sqrt_var(b, var, t_var)?, e.as_ref().clone()))
+        }
+        _ => None,
+    }
+}
+
+fn flatten_mul<'a>(expr: &'a Expr, out: &mut Vec<&'a Expr>) {
+    match expr {
+        Expr::Mul(items) => items.iter().for_each(|i| flatten_mul(i, out)),
+        other => out.push(other),
+    }
 }
 fn exact_poly_area(
     poly: &UniPoly,

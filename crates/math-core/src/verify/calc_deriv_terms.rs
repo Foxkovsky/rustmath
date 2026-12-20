@@ -65,3 +65,42 @@ fn terms(expr: &Expr) -> Option<Vec<Expr>> {
     }
     Some(terms)
 }
+
+/// Distributes `(c_1 * ... * c_k)^exp -> c_1^exp * ... * c_k^exp` when every `c_i` is a
+/// strictly positive constant (`e`, `pi`, or positive rational) and `exp` is symbolic.
+pub(super) fn split_pos_const_product_pow(base: &Expr, exp: &Expr) -> Option<Vec<Expr>> {
+    if exp.free_symbols().is_empty() {
+        return None;
+    }
+    let Expr::Mul(factors) = base else {
+        return None;
+    };
+    if factors.len() < 2 {
+        return None;
+    }
+    let all_pos = factors.iter().all(|f| {
+        matches!(
+            f,
+            Expr::Const(crate::ast::MathConst::E | crate::ast::MathConst::Pi)
+        ) || super::exact_eval::constant_rational(f).is_some_and(|r| r.is_positive())
+    });
+    all_pos.then(|| {
+        factors
+            .iter()
+            .map(|f| Expr::pow(f.clone(), exp.clone()))
+            .collect()
+    })
+}
+
+/// Rewrites `root(d, e^u)` (`d >= 2` integer) into `[1/d, u]` factors for `e^(u/d)`.
+pub(super) fn root_of_exp_factors(deg: &Expr, radicand: &Expr) -> Option<Vec<Expr>> {
+    let d = super::exact_eval::constant_rational(deg)
+        .filter(|r| r.is_integer())
+        .and_then(|r| r.numer().to_i64())
+        .filter(|&d| d >= 2)?;
+    let Expr::Pow(base, exp) = radicand else {
+        return None;
+    };
+    matches!(base.as_ref(), Expr::Const(crate::ast::MathConst::E))
+        .then(|| vec![Expr::rat(1, d), exp.as_ref().clone()])
+}
