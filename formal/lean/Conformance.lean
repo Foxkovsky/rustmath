@@ -81,6 +81,7 @@ import ModularArithmeticRingCert
 import LagrangeInterpCert
 import EuclidGcdBezoutCert
 import CauchySchwarzChebyshevCert
+import ChebyshevPolyCert
 
 open RustMath.Cert
 
@@ -1173,3 +1174,13 @@ theorem accept_general_n_cauchy_schwarz_and_chebyshev :
   exact ⟨cauchy_schwarz_int (fun k => (k : Int) + 1) (fun k => 2 * (k : Int) + 3) 9,
     chebyshev_sum_ineq (fun _ _ h => by omega) (fun _ _ h => by omega) 9,
     qm_am_from_cauchy_schwarz (fun k => (k : Int) + 1) 9⟩
+
+-- v5.3 Chebyshev Polynomials T_n / U_n Pell & Turán Determinant Identities (`ChebyshevPolyCert`)
+theorem accept_chebyshev_pell_turan_and_endpoints :
+    chebT 8 3 * chebT 8 3 - (3 * 3 - 1) * (chebU 7 3 * chebU 7 3) = 1 ∧
+    chebT 7 5 * chebT 7 5 - chebT 6 5 * chebT 8 5 = 1 - 5 * 5 ∧
+    chebT 25 1 = 1 ∧
+    chebU 25 1 = 26 ∧
+    chebT 25 (-1) = -1 := by
+  exact ⟨cheb_pell_identity 7 3, cheb_turan_identity 6 5, chebT_one 25,
+    chebU_one 25, by rw [chebT_neg_one 25]; decide⟩
