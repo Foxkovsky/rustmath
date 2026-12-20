@@ -130,6 +130,7 @@ fn build_method_plot(
         MethodId::SumFinite => {
             crate::plot_calculus_ext::build_finite_sum_plot(solution, report, locale)
         }
+        MethodId::TrigStandard => crate::plot_trig::build_trig_eval_plot(solution, report, locale),
         MethodId::ComplexArith | MethodId::ComplexPolar | MethodId::ComplexPolyRoots => {
             crate::plot_argand::build_complex_solution_plot(solution, report, locale)
         }

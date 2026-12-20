@@ -271,6 +271,108 @@ fn shifted_label(base: &Expr, period: &Expr, j: u32) -> String {
     }
 }
 
+/// Builds a verified unit-circle plot for a single constant trig evaluation (`sin`, `cos`, `tan`, `cot`).
+#[must_use]
+pub(crate) fn build_trig_eval_plot(
+    solution: &Solution,
+    report: &Report,
+    locale: LocaleDto,
+) -> Option<PlotDataDto> {
+    if solution.domain.base_set != BaseSet::Real || !report.passed() {
+        return None;
+    }
+    let Answer::Expr(val_expr) = &solution.answer else {
+        return None;
+    };
+    let Expr::Func(kind, args) = &solution.problem else {
+        return None;
+    };
+    if args.len() != 1 || !args[0].free_symbols().is_empty() {
+        return None;
+    }
+    let fn_name = match kind {
+        FuncKind::Sin => "sin",
+        FuncKind::Cos => "cos",
+        FuncKind::Tan => "tan",
+        FuncKind::Cot => "cot",
+        _ => return None,
+    };
+    let theta = eval_rad(&args[0])?;
+    let step_index = proved_last_step(solution, report)?;
+    let (cx, cy) = (to_micros(theta.cos())?, to_micros(theta.sin())?);
+    let label = format!("{fn_name}({}) = {val_expr}", args[0]);
+    Some(assemble_trig_eval_plot(
+        *kind,
+        (cx, cy),
+        label,
+        step_index,
+        locale,
+    ))
+}
+
+fn assemble_trig_eval_plot(
+    kind: FuncKind,
+    coords: (i64, i64),
+    label: String,
+    step_index: u32,
+    locale: LocaleDto,
+) -> PlotDataDto {
+    let (cx, cy) = coords;
+    let (v_style, h_style) = match kind {
+        FuncKind::Sin => (PlotStrokeDto::Secondary, PlotStrokeDto::Directrix),
+        FuncKind::Cos => (PlotStrokeDto::Directrix, PlotStrokeDto::Secondary),
+        _ => (PlotStrokeDto::Directrix, PlotStrokeDto::Directrix),
+    };
+    let segments = vec![
+        PlotSegmentDto {
+            points: vec![PlotPointDto::new(0, 0), PlotPointDto::new(cx, cy)],
+            closed: false,
+            style: PlotStrokeDto::Primary,
+        },
+        PlotSegmentDto {
+            points: vec![PlotPointDto::new(cx, 0), PlotPointDto::new(cx, cy)],
+            closed: false,
+            style: v_style,
+        },
+        PlotSegmentDto {
+            points: vec![PlotPointDto::new(0, cy), PlotPointDto::new(cx, cy)],
+            closed: false,
+            style: h_style,
+        },
+    ];
+    let marker = PlotMarkerDto {
+        x_micros: cx,
+        y_micros: cy,
+        label,
+        kind: PlotMarkerKindDto::Intercept,
+        step_index: Some(step_index),
+        open: false,
+    };
+    PlotDataDto {
+        kind: PlotKindDto::Conic,
+        title: unit_circle_title(locale),
+        x_label: "cos".to_owned(),
+        y_label: "sin".to_owned(),
+        x_min_micros: -UNIT_VIEW_HALF,
+        x_max_micros: UNIT_VIEW_HALF,
+        y_min_micros: -UNIT_VIEW_HALF,
+        y_max_micros: UNIT_VIEW_HALF,
+        equal_aspect: true,
+        segments,
+        shaded: Vec::new(),
+        markers: vec![marker],
+        vectors: Vec::new(),
+        circles: vec![PlotCircleDto {
+            cx_micros: 0,
+            cy_micros: 0,
+            radius_micros: PLOT_MICRO_SCALE,
+            style: PlotStrokeDto::Guide,
+        }],
+        intervals: Vec::new(),
+        param_slider: None,
+    }
+}
+
 fn unit_circle_title(locale: LocaleDto) -> String {
     locale
         .pick([
