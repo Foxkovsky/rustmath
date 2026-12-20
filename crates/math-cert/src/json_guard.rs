@@ -4,8 +4,14 @@ use std::collections::BTreeSet;
 
 use crate::CertError;
 
-/// Scans raw JSON text and rejects any object with duplicate keys before deserialization.
+/// Maximum accepted raw JSON certificate byte length (1 MiB) to cap untrusted parse DoS.
+pub const MAX_CERT_JSON_BYTES: usize = 1_048_576;
+
+/// Scans raw JSON text and rejects oversized payloads, deep nesting, or duplicate keys.
 pub fn reject_duplicate_json_keys(input: &str) -> Result<(), CertError> {
+    if input.len() > MAX_CERT_JSON_BYTES {
+        return Err(CertError::BudgetExceeded("json_bytes"));
+    }
     let bytes = input.as_bytes();
     let mut pos = 0usize;
     scan_value(bytes, &mut pos, 0)?;
