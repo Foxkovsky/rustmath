@@ -100,6 +100,7 @@ mod limits_nested_rad;
 mod limits_param;
 mod limits_param_eval;
 mod limits_seq_squeeze;
+mod limits_sum;
 mod log_eq;
 mod log_eq_ext;
 mod log_identity;

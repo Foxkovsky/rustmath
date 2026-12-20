@@ -23,7 +23,14 @@ pub(super) fn pending_topic(expr: &Expr) -> Option<&'static str> {
         }
         Expr::Rel(_, left, right) => pending_topic(left).or_else(|| pending_topic(right)),
         Expr::Deriv { body, .. } => pending_topic(body),
-        Expr::Limit { body, point, .. } => pending_topic(body).or_else(|| pending_topic(point)),
+        Expr::Limit { body, point, .. } => {
+            let body_pending = pending_topic(body);
+            if point.is_pos_infinity() && body_pending == Some("m4_pending: series") {
+                pending_topic(point)
+            } else {
+                body_pending.or_else(|| pending_topic(point))
+            }
+        }
         Expr::Integral { body, bounds, .. } => pending_topic(body).or_else(|| {
             bounds
                 .as_ref()

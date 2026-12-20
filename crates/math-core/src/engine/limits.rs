@@ -61,6 +61,12 @@ pub(crate) fn solve(
     let Some(data) = limits_helpers::extract(current, target) else {
         return Ok(None);
     };
+    if name == "limit_algebraic"
+        && super::limits_sum::contains_sum(&data.body)
+        && let Some(out) = super::limits_sum::solve_sum_limit(current, &data)?
+    {
+        return Ok(Some(out));
+    }
     if super::complex::contains_complex(&data.body) {
         return Ok(if name == "limit_algebraic" {
             sequence::solve(current, &data)

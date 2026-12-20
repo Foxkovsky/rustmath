@@ -190,5 +190,74 @@ fn satisfies_surd(form: &Form, var: &SymbolId, point: &QuadSurd) -> Result<bool,
             }
             Ok(rad.is_zero() || eval_poly_surd(factor, var, point)?.is_zero())
         }
+        Form::SquaredSqrt { poly, radicands } => {
+            for r in radicands {
+                if !is_non_negative(&eval_poly_surd(r, var, point)?)? {
+                    return Ok(false);
+                }
+            }
+            Ok(eval_poly_surd(poly, var, point)?.is_zero())
+        }
+    }
+}
+
+/// Parses equations containing `(sqrt(u))^(2k)` (and no other radicals) by rewriting
+/// `(sqrt(u))^(2k) -> u^k` while collecting every `u >= 0` domain guard.
+pub(super) fn parse_squared_sqrt(left: &Expr, right: &Expr) -> Option<Form> {
+    let mut radicands = Vec::new();
+    let rl = rewrite_squared_sqrt(left, &mut radicands)?;
+    let rr = rewrite_squared_sqrt(right, &mut radicands)?;
+    if radicands.is_empty() {
+        return None;
+    }
+    Some(Form::SquaredSqrt {
+        poly: alg_eq::difference(&rl, &rr),
+        radicands,
+    })
+}
+
+fn rewrite_squared_sqrt(expr: &Expr, radicands: &mut Vec<Expr>) -> Option<Expr> {
+    match expr {
+        Expr::Pow(base, exp) => {
+            if let Expr::Func(FuncKind::Sqrt, args) = base.as_ref()
+                && let [u] = args.as_slice()
+                && let Expr::Int(v) = exp.as_ref()
+                && let Some(n) = v.to_i64()
+                && n >= 2
+                && n % 2 == 0
+            {
+                let inner = rewrite_squared_sqrt(u, radicands)?;
+                if !radicands.contains(&inner) {
+                    radicands.push(inner.clone());
+                }
+                let half = n / 2;
+                return Some(if half == 1 {
+                    inner
+                } else {
+                    Expr::pow(inner, Expr::int(half))
+                });
+            }
+            Some(Expr::pow(
+                rewrite_squared_sqrt(base, radicands)?,
+                rewrite_squared_sqrt(exp, radicands)?,
+            ))
+        }
+        Expr::Func(FuncKind::Sqrt | FuncKind::Root, _) => None,
+        Expr::Add(items) => items
+            .iter()
+            .map(|i| rewrite_squared_sqrt(i, radicands))
+            .collect::<Option<Vec<_>>>()
+            .map(Expr::add),
+        Expr::Mul(items) => items
+            .iter()
+            .map(|i| rewrite_squared_sqrt(i, radicands))
+            .collect::<Option<Vec<_>>>()
+            .map(Expr::mul),
+        Expr::Func(k, args) => args
+            .iter()
+            .map(|a| rewrite_squared_sqrt(a, radicands))
+            .collect::<Option<Vec<_>>>()
+            .map(|v| Expr::func(*k, v)),
+        other => Some(other.clone()),
     }
 }

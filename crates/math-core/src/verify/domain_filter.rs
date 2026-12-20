@@ -56,7 +56,10 @@ fn implication_equation(l1: &Expr, r1: &Expr, l2: &Expr, r2: &Expr) -> bool {
         return true;
     }
     let target = difference_expr(l2, r2);
-    if sqrt_reduction(l1, r1, &target) || sqrt_reduction(r1, l1, &target) {
+    if sqrt_reduction(l1, r1, &target)
+        || sqrt_reduction(r1, l1, &target)
+        || squared_sqrt_reduction(l1, r1, &target)
+    {
         return true;
     }
     if let Some((first, second)) = signed_scaled_sqrt_sum(l1) {
@@ -113,6 +116,59 @@ fn implication_inequality(
     };
     eval::equivalent(l2, argument) && eval::equivalent(r2, &Expr::pow(r1.clone(), Expr::int(2)))
 }
+fn squared_sqrt_reduction(l1: &Expr, r1: &Expr, target: &Expr) -> bool {
+    let mut changed = false;
+    let rl = replace_even_sqrt_pow(l1, &mut changed);
+    let rr = replace_even_sqrt_pow(r1, &mut changed);
+    changed && matches_expected(target, &difference_expr(&rl, &rr))
+}
+
+fn replace_even_sqrt_pow(expr: &Expr, changed: &mut bool) -> Expr {
+    match expr {
+        Expr::Pow(base, exp) => {
+            if let Expr::Func(FuncKind::Sqrt, args) = base.as_ref()
+                && let [u] = args.as_slice()
+                && let Expr::Int(v) = exp.as_ref()
+                && let Some(n) = v.to_i64()
+                && n >= 2
+                && n % 2 == 0
+            {
+                *changed = true;
+                let inner = replace_even_sqrt_pow(u, changed);
+                let half = n / 2;
+                return if half == 1 {
+                    inner
+                } else {
+                    Expr::pow(inner, Expr::int(half))
+                };
+            }
+            Expr::pow(
+                replace_even_sqrt_pow(base, changed),
+                replace_even_sqrt_pow(exp, changed),
+            )
+        }
+        Expr::Add(items) => Expr::add(
+            items
+                .iter()
+                .map(|i| replace_even_sqrt_pow(i, changed))
+                .collect(),
+        ),
+        Expr::Mul(items) => Expr::mul(
+            items
+                .iter()
+                .map(|i| replace_even_sqrt_pow(i, changed))
+                .collect(),
+        ),
+        Expr::Func(k, args) => Expr::func(
+            *k,
+            args.iter()
+                .map(|a| replace_even_sqrt_pow(a, changed))
+                .collect(),
+        ),
+        other => other.clone(),
+    }
+}
+
 fn sqrt_reduction(sqrt_side: &Expr, other: &Expr, target: &Expr) -> bool {
     if let Some(argument) = sqrt_argument(sqrt_side) {
         if let Some(other_arg) = sqrt_argument(other)

@@ -85,7 +85,14 @@ pub(crate) fn transcendental_kind(
     input: &Expr,
     var: &SymbolId,
 ) -> Result<Option<ProblemKind>, Unsupported> {
-    if contains_abs(input, var) {
+    if contains_abs(input, var)
+        || (contains_radical(input, var)
+            && !contains_log(input, var)
+            && !contains_exp(input, var)
+            && crate::canon::canon(input)
+                .ok()
+                .is_some_and(|c| contains_abs(&c, var) && !contains_radical(&c, var)))
+    {
         return Ok(Some(ProblemKind::AbsoluteEq { var: var.clone() }));
     }
     if coordinate::loses_zero_power_guard(input, var) {

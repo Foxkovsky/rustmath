@@ -42,6 +42,12 @@ pub(crate) fn limit_algebraic(ctx: &Ctx<'_>, step: &Step) -> Result<Confidence, 
         return Err(VerifyFailure::LimitMismatch);
     }
     if is_inf
+        && !step.args.is_empty()
+        && verify_sum_limit_step(ctx, &before_body, &after_body, &before_var, &step.args)
+    {
+        return Ok(Confidence::Proved);
+    }
+    if is_inf
         && super::limit_fractional::rewrite(
             &before_body,
             &after_body,
@@ -316,4 +322,63 @@ fn indeterminate(num: &Expr, den: &Expr, var: &SymbolId, point: &Expr) -> bool {
     let top = domain_check::substitute_expr(num, var, point);
     let bottom = domain_check::substitute_expr(den, var, point);
     is_zero(&top) && is_zero(&bottom)
+}
+
+fn verify_sum_limit_step(
+    ctx: &Ctx<'_>,
+    before: &Expr,
+    after: &Expr,
+    limit_var: &SymbolId,
+    witnesses: &[Expr],
+) -> bool {
+    let mut idx = 0usize;
+    let Some(replaced) = replace_verified_sums(before, limit_var, witnesses, &mut idx) else {
+        return false;
+    };
+    idx == witnesses.len() && idx > 0 && check_equiv(ctx, &replaced, after)
+}
+
+fn replace_verified_sums(
+    expr: &Expr,
+    limit_var: &SymbolId,
+    witnesses: &[Expr],
+    idx: &mut usize,
+) -> Option<Expr> {
+    match expr {
+        Expr::Sum {
+            body,
+            var,
+            lower,
+            upper,
+        } => {
+            let closed = witnesses.get(*idx)?;
+            if !super::series_induct::verify_shifted_sum_closed(
+                body, var, lower, upper, closed, limit_var,
+            ) {
+                return None;
+            }
+            *idx += 1;
+            Some(closed.clone())
+        }
+        Expr::Add(items) => items
+            .iter()
+            .map(|i| replace_verified_sums(i, limit_var, witnesses, idx))
+            .collect::<Option<Vec<_>>>()
+            .map(Expr::add),
+        Expr::Mul(items) => items
+            .iter()
+            .map(|i| replace_verified_sums(i, limit_var, witnesses, idx))
+            .collect::<Option<Vec<_>>>()
+            .map(Expr::mul),
+        Expr::Pow(b, e) => Some(Expr::pow(
+            replace_verified_sums(b, limit_var, witnesses, idx)?,
+            replace_verified_sums(e, limit_var, witnesses, idx)?,
+        )),
+        Expr::Func(k, args) => args
+            .iter()
+            .map(|a| replace_verified_sums(a, limit_var, witnesses, idx))
+            .collect::<Option<Vec<_>>>()
+            .map(|v| Expr::func(*k, v)),
+        other => Some(other.clone()),
+    }
 }

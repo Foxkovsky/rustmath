@@ -93,16 +93,45 @@ fn point(args: &[Expr]) -> Result<Option<KernelOutcome>, Unsupported> {
 }
 fn smooth(e: &Expr) -> bool {
     use crate::canon::surd::QuadSurd;
-    let q = |a: &Expr| QuadSurd::try_from_expr(a).ok().flatten();
+    let q = |a: &Expr| {
+        QuadSurd::try_from_expr(&canon(a).unwrap_or_else(|_| a.clone()))
+            .ok()
+            .flatten()
+    };
     match e {
-        Expr::Int(_) | Expr::Rat(_) => true,
+        Expr::Int(_) | Expr::Rat(_) | Expr::Const(MathConst::Pi | MathConst::E) => true,
         Expr::Add(v) | Expr::Mul(v) => v.iter().all(smooth),
         Expr::Pow(b, k) => {
-            matches!(k.as_ref(),Expr::Int(i) if i.is_positive()||q(b).is_some_and(|v|!v.is_zero()))
+            if matches!(b.as_ref(), Expr::Const(MathConst::E | MathConst::Pi))
+                || q(b)
+                    .and_then(|v| v.sign_real().ok())
+                    .is_some_and(|s| s.is_gt())
+            {
+                return smooth(b) && smooth(k);
+            }
+            matches!(k.as_ref(), Expr::Int(i) if i.is_positive() || q(b).is_some_and(|v| !v.is_zero()))
                 && smooth(b)
         }
         Expr::Func(FuncKind::Sqrt, v) => {
-            matches!(v.as_slice(),[a] if smooth(a)&&q(a).and_then(|v|v.sign_real().ok()).is_some_and(|s|s.is_gt()))
+            matches!(v.as_slice(), [a] if smooth(a) && q(a).and_then(|v| v.sign_real().ok()).is_some_and(|s| s.is_gt()))
+        }
+        Expr::Func(FuncKind::Root, v) => {
+            matches!(v.as_slice(), [deg, a]
+                if matches!(deg, Expr::Int(d) if d.to_i64().is_some_and(|n| n >= 2))
+                    && smooth(a)
+                    && q(a).and_then(|v| v.sign_real().ok()).is_some_and(|s| s.is_gt()))
+        }
+        Expr::Func(
+            FuncKind::Sin
+            | FuncKind::Cos
+            | FuncKind::Sinh
+            | FuncKind::Cosh
+            | FuncKind::Atan
+            | FuncKind::Asinh,
+            v,
+        ) => matches!(v.as_slice(), [a] if smooth(a)),
+        Expr::Func(FuncKind::Ln, v) => {
+            matches!(v.as_slice(), [a] if smooth(a) && q(a).and_then(|v| v.sign_real().ok()).is_some_and(|s| s.is_gt()))
         }
         _ => false,
     }

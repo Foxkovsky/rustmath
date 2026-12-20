@@ -50,6 +50,10 @@ pub(super) enum Form {
         factor: Expr,
         radicand: Expr,
     },
+    SquaredSqrt {
+        poly: Expr,
+        radicands: Vec<Expr>,
+    },
 }
 
 /// Collects every required radicand guard of the equation.
@@ -118,7 +122,9 @@ fn push_guard(guards: &mut Vec<Constraint>, guard: Constraint) {
 /// Parses `sqrt(A) = B`, `sqrt(A) + sqrt(B) = C`, or `root(n, A) = B`.
 fn parse(problem: &Expr) -> Option<Form> {
     let (left, right) = equation_parts(problem)?;
-    parse_side(left, right).or_else(|| parse_side(right, left))
+    parse_side(left, right)
+        .or_else(|| parse_side(right, left))
+        .or_else(|| super::m2_radical_filter::parse_squared_sqrt(left, right))
 }
 
 use super::alg_eq::{self, difference, equation_parts};
@@ -320,6 +326,7 @@ fn target_polynomial(form: &Form) -> Result<Option<Expr>, Unsupported> {
             Expr::pow(factor.clone(), Expr::int(2)),
             radicand.clone(),
         ]))),
+        Form::SquaredSqrt { poly, .. } => Ok(Some(poly.clone())),
     }
 }
 
@@ -390,7 +397,7 @@ fn refuted_without_raising(form: &Form) -> Result<bool, Unsupported> {
             }
             other
         }
-        Form::ProductSqrt { .. } => return Ok(false),
+        Form::ProductSqrt { .. } | Form::SquaredSqrt { .. } => return Ok(false),
     };
     Ok(constant_sign(other)? == Some(Ordering::Less))
 }

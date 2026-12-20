@@ -22,6 +22,60 @@ pub(super) fn same_inductive(lhs: &Expr, rhs: &Expr, index: &SymbolId) -> bool {
     same(&nl, &nr)
 }
 
+/// Independently proves `sum_{var=lower}^{upper} body == closed` by mathematical induction
+/// when `upper = limit_var + shift` (`shift in -2..=2`) and `lower` is an integer.
+pub(super) fn verify_shifted_sum_closed(
+    body: &Expr,
+    var: &SymbolId,
+    lower: &Expr,
+    upper: &Expr,
+    closed: &Expr,
+    limit_var: &SymbolId,
+) -> bool {
+    let Some(lower_i64) = super::m4_support::int_value(lower) else {
+        return false;
+    };
+    if super::series_classical_sums::body_has_pole_from(body, var, lower_i64) {
+        return false;
+    }
+    let Ok(Some(u_poly)) = UniPoly::from_expr(upper, limit_var) else {
+        return false;
+    };
+    if u_poly.degree() != Some(1) || !u_poly.coeff(1).is_one() || !u_poly.coeff(0).is_integer() {
+        return false;
+    }
+    let Some(shift) = u_poly
+        .coeff(0)
+        .numer()
+        .to_i64()
+        .filter(|s| (-2..=2).contains(s))
+    else {
+        return false;
+    };
+    if var == limit_var || body.free_symbols().contains(limit_var) {
+        return false;
+    }
+    let Some(base_n) = lower_i64.checked_sub(shift) else {
+        return false;
+    };
+    let base_closed = super::domain_check::substitute_expr(closed, limit_var, &Expr::int(base_n));
+    let base_body = super::domain_check::substitute_expr(body, var, lower);
+    if !same_inductive(&base_closed, &base_body, limit_var) {
+        return false;
+    }
+    let prev = Expr::add(vec![
+        Expr::Symbol(limit_var.clone()),
+        Expr::mul(vec![Expr::int(-1), Expr::int(1)]),
+    ]);
+    let closed_prev = super::domain_check::substitute_expr(closed, limit_var, &prev);
+    let diff = Expr::add(vec![
+        closed.clone(),
+        Expr::mul(vec![Expr::int(-1), closed_prev]),
+    ]);
+    let body_at_upper = super::domain_check::substitute_expr(body, var, upper);
+    same_inductive(&diff, &body_at_upper, limit_var)
+}
+
 fn norm_inductive(expr: &Expr, index: &SymbolId, depth: usize) -> Expr {
     if depth > 48 {
         return expr.clone();

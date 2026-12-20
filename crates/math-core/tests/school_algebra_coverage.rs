@@ -5,10 +5,15 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use math_core::ast::{Answer, MethodId, Opts, SymbolId, to_expr};
+use math_core::ast::{Answer, Confidence, Expr, MethodId, Opts, SymbolId, to_expr};
 use math_core::engine::solve;
 use math_core::parser::parse_protocol;
 use math_core::verify;
+
+fn expr(proto: &str) -> Expr {
+    let ast = parse_protocol(proto).unwrap_or_else(|e| panic!("parse failed for {proto}: {e:?}"));
+    to_expr(&ast).unwrap_or_else(|e| panic!("to_expr failed for {proto}: {e:?}"))
+}
 
 fn solve_verified(proto: &str, target: Option<&str>) -> math_core::ast::Solution {
     let ast = parse_protocol(proto).unwrap_or_else(|e| panic!("parse failed for {proto}: {e:?}"));
@@ -208,5 +213,92 @@ fn exponential_sequence_limits_at_infinity_solve_and_verify() {
     ] {
         let sol = solve_verified(proto, None);
         assert!(matches!(sol.answer, Answer::Expr(_)));
+    }
+}
+
+#[test]
+fn sequence_limits_of_closed_form_sums_solve_and_verify() {
+    for (proto, expected) in [
+        (
+            r"{lim({n},{\infty},{sigma_def({k},{1},{n},{frac({1},{(2k-1)(2k+1)})})})}",
+            r"{frac({1},{2})}",
+        ),
+        (
+            r"{lim({n},{\infty},{frac({sigma_def({k},{1},{n},{3k-2})},{n^2})})}",
+            r"{frac({3},{2})}",
+        ),
+        (
+            r"{lim({n},{\infty},{frac({sigma_def({k},{1},{n},{k^2})},{(n+1)(n+2)})-frac({n},{3})})}",
+            r"{-frac({1},{2})}",
+        ),
+        (
+            r"{lim({n},{\infty},{frac({sigma_def({k},{0},{n-1},{2^k})},{2^(n+1)})})}",
+            r"{frac({1},{2})}",
+        ),
+        (
+            r"{lim({n},{\infty},{frac({sigma_def({k},{1},{n},{k*(k+1)})},{2n^3+1})})}",
+            r"{frac({1},{6})}",
+        ),
+        (
+            r"{lim({n},{\infty},{sigma_def({k},{0},{n-1},{frac({1},{2^k})})})}",
+            r"{2}",
+        ),
+    ] {
+        let sol = solve_verified(proto, None);
+        assert_eq!(sol.confidence, Confidence::Proved, "{proto}");
+        let Answer::Expr(ans) = &sol.answer else {
+            panic!("expected Expr answer for {proto}, got {:?}", sol.answer);
+        };
+        let exp = math_core::canon(&expr(expected)).expect("canon expected");
+        assert_eq!(ans, &exp, "mismatch for {proto}");
+    }
+}
+
+#[test]
+fn squared_sqrt_equations_preserve_radicand_domain_guards() {
+    for (proto, expected_count) in [
+        (r"{x^2+(root2({x}))^2-2=0}", 1),
+        (r"{x^2-3*(root2({x}))^2-4=0}", 1),
+        (r"{x^2+(root2({x-2}))^2-5=0}", 1),
+        (r"{x^2-(root2({x+3}))^2-8=0}", 2),
+        (r"{x^2+root2({x^2})-2=0}", 2),
+        (r"{x^2-3*root2({x^2})-4=0}", 2),
+    ] {
+        let sol = solve_verified(proto, Some("x"));
+        assert_eq!(sol.confidence, Confidence::Proved, "{proto}");
+        let Answer::RootSet { roots, .. } = &sol.answer else {
+            panic!("expected RootSet for {proto}, got {:?}", sol.answer);
+        };
+        assert_eq!(
+            roots.len(),
+            expected_count,
+            "root count mismatch for {proto}: {roots:?}"
+        );
+    }
+}
+
+#[test]
+fn derivative_eval_at_trig_and_nth_root_points_are_proved() {
+    for (proto, expected) in [
+        (
+            r"{function({eval_at},{derivation_diff({x},{(sin({x^2}))^2})},{x},{0})}",
+            r"{0}",
+        ),
+        (
+            r"{function({eval_at},{derivation_diff({x},{frac({root2({x-1})+root({5},{x-1})},{root({3},{x-1})})})},{x},{2})}",
+            r"{frac({1},{30})}",
+        ),
+        (
+            r"{function({eval_at},{derivation_diff({x},{5*(x+1)^2*root({5},{x-1})})},{x},{2})}",
+            r"{39}",
+        ),
+    ] {
+        let sol = solve_verified(proto, None);
+        assert_eq!(sol.confidence, Confidence::Proved, "{proto}");
+        let Answer::Expr(ans) = &sol.answer else {
+            panic!("expected Expr answer for {proto}, got {:?}", sol.answer);
+        };
+        let exp = math_core::canon(&expr(expected)).expect("canon expected");
+        assert_eq!(ans, &exp, "mismatch for {proto}");
     }
 }

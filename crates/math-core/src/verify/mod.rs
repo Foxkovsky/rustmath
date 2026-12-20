@@ -260,7 +260,17 @@ pub(crate) mod calc_support {
         pub(crate) dir: LimitDir,
     }
     pub(crate) fn limit_parts(ctx: &Ctx<'_>, step: &Step) -> Option<LimitParts> {
-        let expr = if matches!(ctx.original_problem, Expr::Limit { .. }) {
+        let has_sum = |e: &Expr| -> bool {
+            fn walk(n: &Expr) -> bool {
+                matches!(n, Expr::Sum { .. }) || n.any_child(walk)
+            }
+            walk(e)
+        };
+        let expr = if matches!(ctx.original_problem, Expr::Limit { .. })
+            && !(has_sum(ctx.original_problem)
+                && matches!(step.before, Expr::Limit { .. })
+                && !has_sum(&step.before))
+        {
             ctx.original_problem
         } else if matches!(step.before, Expr::Limit { .. }) {
             &step.before

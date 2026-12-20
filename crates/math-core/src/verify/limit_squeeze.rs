@@ -374,30 +374,62 @@ fn split_int_shift(expr: &Expr) -> (Expr, i64) {
 }
 
 fn prime_pow_expr(r: &Rat, exp: &Expr) -> Expr {
+    let (neg_exp, inner_exp) = strip_neg_exp(exp);
     let (Some(n), Some(d)) = (r.numer().to_i64(), r.denom().to_i64()) else {
         return Expr::pow(Expr::Rat(r.clone()), exp.clone());
     };
     if n <= 0 || d <= 0 || n > 1_000_000 || d > 1_000_000 {
         return Expr::pow(Expr::Rat(r.clone()), exp.clone());
     }
+    let sign = if neg_exp { -1_i64 } else { 1_i64 };
     let mut factors = Vec::new();
     for (p, mult) in super::exp_common_verify::factor_int(n) {
-        let base_pow = Expr::pow(Expr::int(p), exp.clone());
-        factors.push(if mult == 1 {
+        let base_pow = Expr::pow(Expr::int(p), inner_exp.clone());
+        let total = sign * mult;
+        factors.push(if total == 1 {
             base_pow
         } else {
-            Expr::pow(base_pow, Expr::int(mult))
+            Expr::pow(base_pow, Expr::int(total))
         });
     }
     for (p, mult) in super::exp_common_verify::factor_int(d) {
-        let base_pow = Expr::pow(Expr::int(p), exp.clone());
-        factors.push(Expr::pow(base_pow, Expr::int(-mult)));
+        let base_pow = Expr::pow(Expr::int(p), inner_exp.clone());
+        let total = -sign * mult;
+        factors.push(if total == 1 {
+            base_pow
+        } else {
+            Expr::pow(base_pow, Expr::int(total))
+        });
     }
     match factors.len() {
         0 => Expr::int(1),
         1 => factors.remove(0),
         _ => Expr::mul(factors),
     }
+}
+
+fn strip_neg_exp(exp: &Expr) -> (bool, Expr) {
+    let Expr::Mul(items) = exp else {
+        return (false, exp.clone());
+    };
+    let mut neg = false;
+    let mut rest = Vec::with_capacity(items.len());
+    for item in items {
+        if !neg && exact_eval::constant_rational(item) == Some(Rat::from_i64(-1)) {
+            neg = true;
+        } else {
+            rest.push(item.clone());
+        }
+    }
+    if !neg || rest.is_empty() {
+        return (false, exp.clone());
+    }
+    let inner = if rest.len() == 1 {
+        rest.remove(0)
+    } else {
+        Expr::mul(rest)
+    };
+    (true, inner)
 }
 
 fn is_bounded_osc(expr: &Expr, var: &SymbolId, depth: usize) -> bool {
