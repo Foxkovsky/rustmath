@@ -55,6 +55,7 @@ import Det2LawsCert
 import ComplexRootsUnityCert
 import VectorCauchyCert
 import BinomialPascalCert
+import ModularCongruenceCert
 
 open RustMath.Cert
 
@@ -845,4 +846,15 @@ theorem accept_pascal_hockey_stick_and_binomial_expansion :
     sumNat (fun i => pascal i 2) 5 = pascal 6 3 ∧
     intPow (3 + (-2)) 5 =
       sumInt (fun k => (pascal 5 k : Int) * intPow 3 k * intPow (-2) (5 - k)) 5 := by
+  decide
+
+-- v5.3 Linear Congruences & Chinese Remainder Theorem (`ModularCongruenceCert`)
+-- 7 * x ≡ 3 (mod 11) with Bezout 7 * (-3) + 11 * 2 = 1 => x ≡ -9 ≡ 2 (mod 11)
+-- CRT: x ≡ 2 (mod 3), x ≡ 3 (mod 5) with 3 * 2 + 5 * (-1) = 1 => x = 8 (mod 15)
+theorem accept_linear_congruence_and_crt :
+    ModEq 11 (7 * 2) 3 ∧
+    ModEq 3 8 2 ∧
+    ModEq 5 8 3 ∧
+    ModEq 15 (2 + 3 * 2 * (3 - 2)) 8 := by
+  unfold ModEq
   decide
