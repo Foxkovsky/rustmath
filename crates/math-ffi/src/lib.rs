@@ -34,6 +34,7 @@ mod plot_inequality;
 mod plot_laplace;
 mod plot_limit;
 mod plot_linalg;
+mod plot_mat2d;
 mod plot_ode_field;
 mod plot_ode_phase;
 mod plot_param;
