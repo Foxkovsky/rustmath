@@ -38,7 +38,6 @@ pub const RULE_ZERO_HIT_ALLOWLIST: &[&str] = &[
     "deriv_basic",
     "deriv_product_quotient_chain",
     "div_exact",
-    "div_fractions",
     "exp_zero_or_one",
     "log_exact_power",
     "literal_clear_denom",
@@ -50,7 +49,6 @@ pub const RULE_ZERO_HIT_ALLOWLIST: &[&str] = &[
     "pow_same_base_mul",
     "quad_degenerate_linear",
     "radical_denest",
-    "root_nth_exact",
     "sqrt_perfect_square",
     "sub_int",
     // The Gaussian kernel now labels every row operation with a specific
