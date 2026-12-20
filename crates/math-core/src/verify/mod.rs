@@ -70,6 +70,8 @@ mod harmonic;
 mod harmonic_affine;
 mod ineq_chart;
 mod ineq_factored_verify;
+mod ineq_log_sum_parse;
+mod ineq_log_sum_verify;
 mod ineq_power_verify;
 mod ineq_quad_exp_verify;
 mod ineq_shapes;

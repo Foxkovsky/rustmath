@@ -128,7 +128,7 @@ fn build_expected_intervals(model: &VarBaseModel) -> Option<Vec<Interval>> {
     assemble_intervals(&critical, &cell_ok, &root_ok)
 }
 
-fn assemble_intervals(
+pub(super) fn assemble_intervals(
     critical: &[QuadSurd],
     cell_ok: &[bool],
     root_ok: &[bool],
@@ -176,7 +176,7 @@ fn assemble_intervals(
     Some(out)
 }
 
-fn intervals_match(expected: &Interval, got: &Interval) -> bool {
+pub(super) fn intervals_match(expected: &Interval, got: &Interval) -> bool {
     bound_match(expected.lower(), got.lower()) && bound_match(expected.upper(), got.upper())
 }
 

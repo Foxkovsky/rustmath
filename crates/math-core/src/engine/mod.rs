@@ -62,6 +62,8 @@ mod ineq_chart;
 mod ineq_exp_prod;
 mod ineq_extra;
 mod ineq_factored;
+mod ineq_log_sum;
+mod ineq_log_sum_parse;
 mod ineq_param;
 mod ineq_param_quad;
 mod ineq_power;

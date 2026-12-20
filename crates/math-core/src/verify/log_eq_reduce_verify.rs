@@ -316,7 +316,7 @@ pub(crate) fn exact_log_sum_sign(expr: &Expr) -> Option<Ordering> {
     let (mut logs, mut const_sum) = (Vec::new(), Rat::zero());
     collect_side(expr, &Rat::one(), &base, &mut logs, &mut const_sum)?;
     if logs.is_empty() {
-        return None;
+        return Some(const_sum.cmp(&Rat::zero()));
     }
     let scale = Rat::from_i64(compute_lcm(&logs, &const_sum)?);
     let (mut pos, mut neg) = eval_scaled_log_products(logs, &scale)?;

@@ -50,10 +50,7 @@ pub(crate) fn check_no_solution(ctx: &VerificationContext<'_>) -> Option<VerifyF
         return None;
     }
     if let Some(var) = target_symbol(ctx, ctx.original_problem)
-        && (super::ineq_verify::abs_sum_intervals(ctx.original_problem, &var)
-            .is_some_and(|intervals| intervals.is_empty())
-            || super::ineq_factored_verify::check_factored_no_solution(ctx.original_problem, &var)
-                == Some(true))
+        && super::ineq_trans_verify::proves_ineq_empty(ctx.original_problem, &var)
     {
         return None;
     }

@@ -407,6 +407,9 @@ pub(crate) fn transcendental_solve(
     if let Some(out) = super::ineq_trans_rat::log_sum_ineq(current, problem, var)? {
         return Ok(Some(out));
     }
+    if let Some(out) = super::ineq_log_sum::solve_log_rationalized(current, problem, var)? {
+        return Ok(Some(out));
+    }
     if let Some(out) = super::ineq_exp_prod::exp_product_or_factored(current, problem, var)? {
         return Ok(Some(out));
     }

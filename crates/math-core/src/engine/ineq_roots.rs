@@ -1,7 +1,6 @@
 //! Root extraction, interval bisection and sign-chart finishing helpers.
 
 use core::cmp::Ordering;
-use std::collections::BTreeMap;
 
 use crate::ast::{
     Answer, BaseSet, Bound, Condition, Constraint, Expr, FuncKind, Interval, Obligation, SymbolId,
@@ -240,10 +239,11 @@ pub(super) fn guard_violated(guards: &[Constraint], var: &SymbolId, point: &Quad
             | Constraint::Negative(expr)
             | Constraint::Zero(expr) => expr,
         };
-        let mut bindings = BTreeMap::new();
-        bindings.insert(var.clone(), point.to_expr());
-        let substituted = super::parametric_helpers::substitute_into(expr, &bindings);
-        let Some(sign) = exact_value(&substituted).and_then(|value| value.sign_real().ok()) else {
+        let substituted = crate::verify::domain_check_substitute(expr, var, &point.to_expr());
+        let Some(sign) = exact_value(&substituted)
+            .and_then(|value| value.sign_real().ok())
+            .or_else(|| crate::verify::exact_log_sum_sign(&substituted))
+        else {
             return true;
         };
         match constraint {

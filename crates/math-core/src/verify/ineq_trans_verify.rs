@@ -12,6 +12,14 @@ use super::interval_scan::{cell_samples, holds_at, rel_parts, roots_of, sorted_c
 use super::obligations::VerificationContext;
 use super::{eval, exact_eval, rational_eval, sturm, trig_equiv};
 
+/// Returns true when an inequality is independently certified to have an empty real solution set.
+pub(crate) fn proves_ineq_empty(problem: &Expr, var: &SymbolId) -> bool {
+    super::ineq_verify::abs_sum_intervals(problem, var)
+        .is_some_and(|intervals| intervals.is_empty())
+        || super::ineq_factored_verify::check_factored_no_solution(problem, var) == Some(true)
+        || super::ineq_log_sum_verify::check_log_sum_no_solution(problem, var)
+}
+
 /// Independently verifies `log_b(a*x + c) op k` when `b^k` is a positive non-surd
 /// constant (returns `None` when this shape does not apply).
 pub(super) fn check_linear_log(
@@ -29,6 +37,9 @@ pub(super) fn check_linear_log(
         return Some(verdict);
     }
     if let Some(verdict) = super::ineq_varbase_verify::check_varbase(ctx, var, claimed) {
+        return Some(verdict);
+    }
+    if let Some(verdict) = super::ineq_log_sum_verify::check_log_sum_ineq(ctx, var, claimed) {
         return Some(verdict);
     }
     if let Some(verdict) = super::ineq_surd_verify::check_surd_linear(ctx, var, claimed) {

@@ -313,11 +313,12 @@ fn constraint_expr(c: &Constraint) -> &Expr {
 }
 pub(crate) fn covers(active: &Domain, needed: &Constraint) -> bool {
     let direct = active.constraints.iter().any(|present| {
-        let eq = eval::eval_diff_is_zero_in(
-            constraint_expr(present),
-            constraint_expr(needed),
-            active.base_set,
-        );
+        let eq = constraint_expr(present) == constraint_expr(needed)
+            || eval::eval_diff_is_zero_in(
+                constraint_expr(present),
+                constraint_expr(needed),
+                active.base_set,
+            );
         constraint_kind_implies(present, needed, eq)
     });
     direct
