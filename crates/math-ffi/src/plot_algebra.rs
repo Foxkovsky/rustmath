@@ -55,6 +55,9 @@ pub(crate) fn build_algebra_plot(
         Answer::Conditional { .. } if solution.method == MethodId::SystemParametric => {
             crate::plot_param_system::build_parametric_system_plot(solution, report, locale)
         }
+        Answer::Conditional { .. } if solution.method == MethodId::InequalityParametric => {
+            crate::plot_param_ineq::build_parametric_ineq_plot(solution, report, locale)
+        }
         _ => None,
     }
 }
