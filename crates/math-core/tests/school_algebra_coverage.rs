@@ -302,3 +302,26 @@ fn derivative_eval_at_trig_and_nth_root_points_are_proved() {
         assert_eq!(ans, &exp, "mismatch for {proto}");
     }
 }
+
+#[test]
+fn generalized_harmonic_trig_equations_solve_and_verify() {
+    for proto in [
+        r"{sin({3x})+frac({root2({3})},{2})*sin({5x})+frac({1},{2})*cos({5x})=0}",
+        r"{cos({4x})*cos({\pi+2x})-sin({2x})*cos({frac({\pi},{2})-4x})=frac({root2({2})},{2})*sin({4x})}",
+        r"{(sin({2x})+root2({3})*cos({2x}))^2=2-2*cos({frac({2\pi},{3})-x})}",
+        r"{sin({2x})+sin({\pi-8x})=root2({2})*cos({3x})}",
+        r"{sin({frac({\pi},{2})+3x})-sin({\pi-5x})=root2({3})*(cos({5x})-sin({3x}))}",
+        r"{sin({deg({15})+x})+sin({deg({45})-x})=1}",
+        r"{sin({deg({15})+x})+cos({deg({45})+x})+0.5=0}",
+        r"{sin({6x})+sin({2x})=0.5*tan({2x})}",
+        r"{sin({frac({x},{2})})*cos({frac({3x},{2})})-frac({1},{root2({3})})*sin({2x})=sin({frac({3x},{2})})*cos({frac({x},{2})})}",
+    ] {
+        let sol = solve_verified(proto, Some("x"));
+        assert_eq!(sol.confidence, Confidence::Proved, "{proto}");
+        assert!(
+            matches!(sol.answer, Answer::PeriodicSet { .. }),
+            "expected PeriodicSet for {proto}, got {:?}",
+            sol.answer
+        );
+    }
+}

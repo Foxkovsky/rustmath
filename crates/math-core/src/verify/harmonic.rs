@@ -8,7 +8,7 @@ use crate::ast::{
 use crate::num::{
     Int, Rat,
     cyclotomic::{Coeff, Poly},
-    harmonic::{Phase, numerator},
+    harmonic::{Phase, freq_scale, numerator_scaled},
 };
 use std::collections::BTreeSet;
 
@@ -35,7 +35,7 @@ fn integer(r: Rat, k: i64) -> Option<i64> {
     let value = r.checked_mul(&Rat::from_i64(k)).ok()?;
     value.is_integer().then(|| value.numer().to_i64())?
 }
-fn phase(e: &Expr, x: &SymbolId) -> Option<Phase> {
+fn phase(e: &Expr, x: &SymbolId, scale: i64) -> Option<Phase> {
     let Expr::Func(FuncKind::Sin, args) = e else {
         return None;
     };
@@ -51,14 +51,14 @@ fn phase(e: &Expr, x: &SymbolId) -> Option<Phase> {
         (angle, 0)
     };
     let m = match linear {
-        Expr::Symbol(v) if v == x => 2,
+        Expr::Symbol(v) if v == x => 2 * scale,
         Expr::Mul(v) => match v.as_slice() {
-            [k, Expr::Symbol(s)] if s == x => integer(literal(k)?, 2)?,
+            [k, Expr::Symbol(s)] if s == x => integer(literal(k)?, 2 * scale)?,
             _ => return None,
         },
         _ => return None,
     };
-    ((1..=48).contains(&m) && (-11..=12).contains(&shift)).then_some((m, shift))
+    ((1..=64).contains(&m) && (-11..=12).contains(&shift)).then_some((m, shift))
 }
 
 // For t in [0,1], t^p <= t with strict inequality on (0,1) if p>1.
@@ -98,20 +98,15 @@ fn bounded(problem: &Expr, x: &SymbolId) -> Option<bool> {
     Some(sin && cos && strict)
 }
 
-fn certificate(problem: &Expr, x: &SymbolId, factors: &[Phase]) -> Option<Vec<Phase>> {
-    if factors == [(4, 0)] && bounded(problem, x) == Some(true) {
+fn certificate(problem: &Expr, x: &SymbolId, factors: &[Phase], scale: i64) -> Option<Vec<Phase>> {
+    if scale == 1 && factors == [(4, 0)] && bounded(problem, x) == Some(true) {
         return Some(vec![]);
     }
-    let (original, poles) = numerator(problem, x)?;
-    let mut product = Poly::scalar(1)?;
+    let (mut rem, poles) = numerator_scaled(problem, x, scale)?;
     for &(m, j) in factors {
-        product = product.mul(&Poly::term(m, 0, 1)?.add(&Poly::term(0, j, -1)?)?)?;
+        rem = rem.divide_binomial(m, j)?;
     }
-    let leading = *original.0.values().next_back()?;
-    for value in product.0.values_mut() {
-        *value = value.times(leading)?
-    }
-    (product == original).then_some(poles)
+    (rem.excludes_unit_roots() == Some(true)).then_some(poles)
 }
 
 fn representative(base: &Rat, period: &Rat) -> Option<Rat> {
@@ -126,6 +121,7 @@ fn complete(
     var: &SymbolId,
     answer: &Answer,
     direct: bool,
+    scale: i64,
 ) -> Option<bool> {
     let Answer::PeriodicSet {
         var: x,
@@ -135,7 +131,7 @@ fn complete(
     else {
         return None;
     };
-    if x != var || families.is_empty() || families.len() > 48 {
+    if x != var || families.is_empty() || families.len() > 64 {
         return None;
     }
     let mut roots = BTreeSet::new();
@@ -148,11 +144,11 @@ fn complete(
             {
                 continue;
             }
-            roots.insert(Rat::new(Int::from_i64(a), Int::from_i64(12 * m)).ok()?);
+            roots.insert(Rat::new(Int::from_i64(scale * a), Int::from_i64(12 * m)).ok()?);
         }
     }
     let mut actual = BTreeSet::new();
-    let two = Rat::from_i64(2);
+    let span = Rat::from_i64(2 * scale);
     for family in families {
         if &family.param == var {
             return None;
@@ -168,8 +164,8 @@ fn complete(
             }
             (base, period)
         };
-        let count = integer(two.checked_div(&period).ok()?, 1)?;
-        if !(1..=48).contains(&count) {
+        let count = integer(span.checked_div(&period).ok()?, 1)?;
+        if !(1..=64).contains(&count) {
             return None;
         }
         for k in 0..count {
@@ -197,14 +193,15 @@ fn valid(ctx: &VerificationContext<'_>, step: &Step) -> Option<bool> {
         Expr::Mul(items) => items.as_slice(),
         e => std::slice::from_ref(e),
     };
-    if terms.is_empty() || terms.len() > 12 {
+    if terms.is_empty() || terms.len() > 16 {
         return None;
     }
+    let scale = freq_scale(ctx.original_problem, var)?;
     let factors = terms
         .iter()
-        .map(|v| phase(v, var))
+        .map(|v| phase(v, var, scale))
         .collect::<Option<Vec<_>>>()?;
-    let poles = certificate(ctx.original_problem, var, &factors)?;
+    let poles = certificate(ctx.original_problem, var, &factors, scale)?;
     if step.kind == StepKind::Transform {
         if !super::chain_equiv::chain_equiv(&step.before, ctx.original_problem) {
             return None;
@@ -215,7 +212,7 @@ fn valid(ctx: &VerificationContext<'_>, step: &Step) -> Option<bool> {
     } else if step.before != step.after {
         return None;
     }
-    complete(&factors, &poles, var, ctx.answer?, false)
+    complete(&factors, &poles, var, ctx.answer?, false, scale)
 }
 // A direct conclusion must still cover every zero, even if its factorization step was removed.
 // Synthetic division from the constant term upward. Each accepted factor
@@ -235,21 +232,6 @@ fn quotient(p: &Poly, degree: i64, m: i64, j: i64) -> Option<Poly> {
     }
     let factor = Poly::term(m, 0, 1)?.add(&Poly::term(0, j, -1)?)?;
     (q.mul(&factor)? == *p).then_some(q)
-}
-
-// On the unit circle a strictly dominant term cannot be cancelled by the rest.
-fn excludes_unit_roots(p: &Poly) -> Option<bool> {
-    if p.0.len() == 1 {
-        return Some(true);
-    }
-    let mut sum = 0u128;
-    let mut largest = 0;
-    for c in p.0.values() {
-        let size = c.monomial_norm()?;
-        largest = largest.max(size);
-        sum = sum.checked_add(size)?;
-    }
-    Some(largest > sum.checked_sub(largest)?)
 }
 
 // Once exact substitution proves membership, count distinct inverse images
@@ -315,14 +297,15 @@ pub(super) fn direct_coverage(ctx: &VerificationContext<'_>) -> Option<bool> {
         return Some(valid);
     }
     if bounded(problem, x) == Some(true) {
-        return complete(&[(4, 0)], &[], x, ctx.answer?, false);
+        return complete(&[(4, 0)], &[], x, ctx.answer?, false, 1);
     }
     if super::trig_homogeneous::requires_product(problem, x) {
         return Some(false);
     }
-    let (mut p, poles) = numerator(problem, x)?;
+    let scale = freq_scale(problem, x)?;
+    let (mut p, poles) = numerator_scaled(problem, x, scale)?;
     let mut degree = *p.0.keys().next_back()?;
-    if !(1..=48).contains(&degree) {
+    if !(1..=64).contains(&degree) {
         return None;
     }
     let mut factors = vec![];
@@ -342,10 +325,10 @@ pub(super) fn direct_coverage(ctx: &VerificationContext<'_>) -> Option<bool> {
             }
         }
     }
-    if factors.is_empty() || !excludes_unit_roots(&p)? {
+    if factors.is_empty() || p.excludes_unit_roots() != Some(true) {
         return Some(false);
     }
-    complete(&factors, &poles, x, ctx.answer?, true)
+    complete(&factors, &poles, x, ctx.answer?, true, scale)
 }
 
 pub(super) fn check(
