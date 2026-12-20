@@ -7,6 +7,7 @@ import PolyRootCert
 import LinearSystemCert
 import RationalCancelCert
 import PolyIneqCert
+import ParametricLinearCert
 
 open RustMath.Cert
 
@@ -173,4 +174,52 @@ theorem reject_poly_ineq_unsorted_roots :
 theorem reject_poly_ineq_flipped_negative_leading :
     checkPolyIneq .gt (.sub (.const (i 4)) (.pow .var 2)) (.const (i 0)) (i (-1))
       [⟨i (-2), 1⟩, ⟨i 2, 1⟩]
-      [⟨bInf, bOpen (-2)⟩, ⟨bOpen 2, bInf⟩] = false := by decide
+      [{ lo := bInf, hi := bOpen (-2) }, { lo := bOpen 2, hi := bInf }] = false := by decide
+
+-- v4.3 Route #6: Parametric linear covering partition (`ParametricLinearQ`)
+-- (a^2 - 1) * x = a - 1  =>  a ∉ {-1, 1}: x = 1/(a + 1); a = -1: NoSolution; a = 1: AllBaseSet
+private def paramDiffSqEqLhs : BivarExpr :=
+  .mul (.sub (.pow .param 2) (.const (i 1))) .varX
+private def paramDiffSqEqRhs : BivarExpr :=
+  .sub .param (.const (i 1))
+
+theorem accept_parametric_linear_cancelled_generic_and_two_degenerate_branches :
+    checkParametricLinear
+      paramDiffSqEqLhs paramDiffSqEqRhs
+      (.const (i 1)) (.add .var (.const (i 1)))
+      [⟨i (-1), .noSolution⟩, ⟨i 1, .allBaseSet⟩]
+      (i 1) [⟨i (-1), 1⟩, ⟨i 1, 1⟩]
+      [i (-1), i 1] = true := by decide
+
+-- a * x = 0  =>  a ≠ 0: x = 0; a = 0: AllBaseSet
+theorem accept_parametric_linear_ax_eq_zero :
+    checkParametricLinear
+      (.mul .param .varX) (.const (i 0))
+      (.const (i 0)) (.const (i 1))
+      [⟨i 0, .allBaseSet⟩]
+      (i 1) [⟨i 0, 1⟩]
+      [i 0, i 1] = true := by decide
+
+theorem reject_parametric_linear_missing_degenerate_branch :
+    checkParametricLinear
+      paramDiffSqEqLhs paramDiffSqEqRhs
+      (.const (i 1)) (.add .var (.const (i 1)))
+      [⟨i (-1), .noSolution⟩]
+      (i 1) [⟨i (-1), 1⟩, ⟨i 1, 1⟩]
+      [i (-1), i 1] = false := by decide
+
+theorem reject_parametric_linear_swapped_degenerate_outcome :
+    checkParametricLinear
+      paramDiffSqEqLhs paramDiffSqEqRhs
+      (.const (i 1)) (.add .var (.const (i 1)))
+      [⟨i (-1), .allBaseSet⟩, ⟨i 1, .noSolution⟩]
+      (i 1) [⟨i (-1), 1⟩, ⟨i 1, 1⟩]
+      [i (-1), i 1] = false := by decide
+
+theorem reject_parametric_linear_nonlinear_x :
+    checkParametricLinear
+      (.mul .param (.pow .varX 2)) (.const (i 0))
+      (.const (i 0)) (.const (i 1))
+      [⟨i 0, .allBaseSet⟩]
+      (i 1) [⟨i 0, 1⟩]
+      [i 0, i 1] = false := by decide

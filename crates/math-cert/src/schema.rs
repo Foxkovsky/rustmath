@@ -188,6 +188,35 @@ pub enum Conclusion {
         /// Listed branch guards (`guard_var`, `is_zero`).
         branches: Vec<BranchSpec>,
     },
+    /// Complete covering-partition solution of a parametric linear equation `A(p)*x + B(p) = 0`.
+    ParametricLinear {
+        /// Parameter symbol `p` (distinct from target `x`).
+        param: String,
+        /// Generic unique solution expression `N(p)/D(p)` valid when `A(p) != 0`.
+        generic_root: CertExpr,
+        /// Ordered exceptional branches at every root of `A(p)`.
+        exceptional: Vec<ParamExceptionalBranch>,
+    },
+}
+
+/// Degenerate solution outcome when the leading coefficient `A(p) = 0`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ParamDegenerateOutcome {
+    /// Identity `0 * x + 0 = 0`: every value in the base set satisfies the equation.
+    AllBaseSet,
+    /// Contradiction `0 * x + c = 0` (`c != 0`): no solution exists.
+    NoSolution,
+}
+
+/// One exceptional branch `param = param_value` of a parametric linear partition.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ParamExceptionalBranch {
+    /// Rational parameter value where `A(param_value) = 0`.
+    pub param_value: CertRat,
+    /// Complete outcome at this degenerate parameter value.
+    pub outcome: ParamDegenerateOutcome,
 }
 
 /// Minimal branch descriptor for parametric partition conformance checks.
@@ -264,6 +293,15 @@ pub enum Witness {
         leading: CertRat,
         /// Strictly increasing rational roots with positive multiplicities.
         factors: Vec<RootFactor>,
+    },
+    /// Complete covering-partition witness for `A(p)*x + B(p) = 0` with simplified root `N(p)/D(p)`.
+    ParametricLinearQ {
+        /// Nonzero leading coefficient of `A(p)`.
+        a_leading: CertRat,
+        /// Strictly increasing rational roots of `A(p)` with positive multiplicities.
+        a_factors: Vec<RootFactor>,
+        /// Polynomial cofactor proving `D(p) * d_cofactor(p) = A(p)` (so `A(p) != 0 => D(p) != 0`).
+        d_cofactor: Vec<CertRat>,
     },
     /// Substitution-only verification witness (sound-only; cannot discharge `Complete`).
     SubstitutionOnly {

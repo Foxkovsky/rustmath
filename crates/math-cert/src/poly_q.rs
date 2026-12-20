@@ -119,7 +119,7 @@ pub fn check_rational_cancel_q(
     Ok(())
 }
 
-fn decode_canonical_witness(
+pub(crate) fn decode_canonical_witness(
     coeffs: &[CertRat],
     budget: &Budget,
 ) -> Result<Vec<ExactRat>, CertError> {
@@ -191,7 +191,11 @@ fn eval_poly(
     }
 }
 
-fn poly_add(a: &[ExactRat], b: &[ExactRat], max_bits: u64) -> Result<Vec<ExactRat>, CertError> {
+pub(crate) fn poly_add(
+    a: &[ExactRat],
+    b: &[ExactRat],
+    max_bits: u64,
+) -> Result<Vec<ExactRat>, CertError> {
     let len = a.len().max(b.len());
     let mut out = Vec::with_capacity(len);
     for i in 0..len {
@@ -264,7 +268,7 @@ pub(crate) fn poly_pow(
     Ok(trim_zeros(acc))
 }
 
-fn trim_zeros(mut coeffs: Vec<ExactRat>) -> Vec<ExactRat> {
+pub(crate) fn trim_zeros(mut coeffs: Vec<ExactRat>) -> Vec<ExactRat> {
     while coeffs.last().is_some_and(ExactRat::is_zero) {
         coeffs.pop();
     }

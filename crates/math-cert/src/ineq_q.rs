@@ -44,7 +44,7 @@ pub fn check_poly_ineq_q(
 
 type ExpandedFactors = (Vec<ExactRat>, Vec<(CertRat, u32)>);
 
-fn expand_sorted_factors(
+pub(crate) fn expand_sorted_factors(
     lead_exact: &ExactRat,
     factors: &[RootFactor],
     budget: &Budget,

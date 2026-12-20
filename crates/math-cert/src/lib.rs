@@ -9,6 +9,7 @@
 pub mod check;
 pub mod ineq_q;
 pub mod linear_q;
+pub mod param_q;
 pub mod poly_q;
 pub mod rat;
 pub mod schema;
@@ -16,13 +17,15 @@ pub mod schema;
 pub use check::{CERT_VERSION, verify_certificate, verify_certificate_json};
 pub use ineq_q::check_poly_ineq_q;
 pub use linear_q::check_linear_system_q;
+pub use param_q::check_parametric_linear_q;
 pub use poly_q::{
     check_poly_identity_q, check_poly_root_set_q, check_rational_cancel_q, normalize_poly_q,
 };
 pub use rat::{CertRat, ExactRat};
 pub use schema::{
     BaseSet, BranchSpec, CertBound, CertExpr, CertInterval, CertRelOp, CertificateEnvelope, Claim,
-    Completeness, Conclusion, RootFactor, Witness, reject_duplicate_json_keys,
+    Completeness, Conclusion, ParamDegenerateOutcome, ParamExceptionalBranch, RootFactor, Witness,
+    reject_duplicate_json_keys,
 };
 
 /// Verification verdict returned only on full independent replay success.
