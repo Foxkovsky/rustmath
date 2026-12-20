@@ -288,22 +288,46 @@ fn taylor(
     value: LimitValue,
     args: Vec<Expr>,
 ) -> Result<KernelOutcome, Unsupported> {
+    let at_inf = data.point.is_pos_infinity() || data.point.is_neg_infinity();
+    let transforms = taylor_transforms(current, data, at_inf);
+    let rule = if matches!(value, LimitValue::Finite(_)) {
+        "limit_taylor"
+    } else if at_inf {
+        "limit_infinity"
+    } else {
+        "limit_one_sided"
+    };
+    let (after, answer) = value_parts(value, current);
+    Ok(finish(
+        transforms,
+        conclude(after, rule, None),
+        answer,
+        &args,
+    ))
+}
+
+fn taylor_transforms(current: &Expr, data: &LimitData, at_inf: bool) -> Vec<KernelStep> {
     let mut transforms = Vec::new();
-    if data.point.is_pos_infinity() || data.point.is_neg_infinity() {
-        if let Expr::Pow(base, exponent) = &data.body {
-            transforms.push(exp_log_lift_step(
-                current,
-                data,
-                base,
-                exponent,
-                base_tends_to_one(base, data),
-            ));
+    if at_inf && let Expr::Pow(base, exponent) = &data.body {
+        if base_tends_to_one(base, data) {
+            transforms.push(exp_log_lift_step(current, data, base, exponent, true));
         }
-    } else if let Expr::Pow(base, exponent) = &data.body
+    } else if !at_inf
+        && let Expr::Pow(base, exponent) = &data.body
         && super::m3_limit_laurent::base_tends_to_one_finite(base, &data.var, &data.point)
     {
         transforms.push(exp_log_lift_step(current, data, base, exponent, true));
-    } else {
+    } else if let Some(combined) =
+        super::m3_limit_laurent_ext::combine_log_diff(&data.body, &data.var, &data.point, data.dir)
+        && !same_visible(&combined, &data.body)
+    {
+        transforms.push(transform(
+            limit_expr(combined, data),
+            LimitStepKind::Algebraic,
+            "limit_algebraic",
+            None,
+        ));
+    } else if !at_inf {
         if let Some(rewritten) = super::m3_limit_forms::rewrite_recip_trig(&data.body)
             && !same_visible(&rewritten, &data.body)
         {
@@ -331,13 +355,7 @@ fn taylor(
             ));
         }
     }
-    let (after, answer) = value_parts(value, current);
-    Ok(finish(
-        transforms,
-        conclude(after, "limit_taylor", None),
-        answer,
-        &args,
-    ))
+    transforms
 }
 
 fn exp_log_lift_step(

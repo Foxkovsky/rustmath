@@ -16,10 +16,10 @@ const PREC: usize = 10;
 const MAX_DEPTH: usize = 32;
 
 #[derive(Clone)]
-struct Laurent {
-    shift: i32,
-    coeffs: Vec<Rat>,
-    exact_zero: bool,
+pub(super) struct Laurent {
+    pub(super) shift: i32,
+    pub(super) coeffs: Vec<Rat>,
+    pub(super) exact_zero: bool,
 }
 
 impl Laurent {
@@ -229,6 +229,10 @@ impl Laurent {
     }
 }
 
+pub(super) fn eval_laurent_at(expr: &Expr, var: &SymbolId, point: &Expr) -> Option<Laurent> {
+    eval_laurent(expr, var, &x_at_point(point)?, 0)
+}
+
 /// Evaluates a finite or infinite limit via exact formal Laurent series.
 pub(crate) fn laurent_limit(
     body: &Expr,
@@ -238,13 +242,18 @@ pub(crate) fn laurent_limit(
 ) -> Option<LimitValue> {
     let x_series = x_at_point(point)?;
     let finite_point = !point.is_pos_infinity() && !point.is_neg_infinity();
-    if finite_point
-        && let Expr::Pow(base, exp) = body
-        && let Some(val) = exp_indeterminate(base, exp, var, &x_series)
-    {
-        return Some(val);
+    if let Expr::Pow(base, exp) = body {
+        if let Some(val) = exp_indeterminate(base, exp, var, &x_series) {
+            return Some(val);
+        }
+        if let Some(val) = super::m3_limit_laurent_ext::exp_pole_limit(base, exp, var, point, dir) {
+            return Some(val);
+        }
     }
-    let series = eval_laurent(body, var, &x_series, 0)?;
+    let series = eval_laurent(body, var, &x_series, 0).or_else(|| {
+        let combined = super::m3_limit_laurent_ext::combine_log_diff(body, var, point, dir)?;
+        eval_laurent(&combined, var, &x_series, 0)
+    })?;
     if series.exact_zero || series.shift > 0 {
         return Some(LimitValue::Finite(Expr::int(0)));
     }

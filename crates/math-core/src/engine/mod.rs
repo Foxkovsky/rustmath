@@ -132,6 +132,7 @@ mod m3_int_steps_detail;
 mod m3_limit_conjugate;
 mod m3_limit_forms;
 mod m3_limit_laurent;
+mod m3_limit_laurent_ext;
 mod m3_limit_steps;
 mod m3_taylor_cmd;
 mod m3_trig;

@@ -52,39 +52,57 @@ pub(crate) fn limit_algebraic(ctx: &Ctx<'_>, step: &Step) -> Result<Confidence, 
     {
         return Ok(Confidence::Proved);
     }
-    if check_equiv(ctx, &before_body, &after_body) {
-        return Ok(Confidence::Proved);
-    }
-    let local = local_positive_radicands(
-        ctx.active_domain,
-        &[&before_body, &after_body],
-        &before_var,
-        &before_point,
-    );
-    if (!is_inf
-        || (denominators_nonzero_at_infinity(&before_body, &before_var, &before_point)
-            && denominators_nonzero_at_infinity(&after_body, &before_var, &before_point)))
-        && trig_equiv_radicals::equivalent_with_radicals(
-            &before_body,
-            &after_body,
-            &local,
-            local.base_set,
-        )
-    {
-        return Ok(Confidence::Proved);
-    }
-    if is_inf
-        && super::limit_squeeze::verify_inf_algebraic_step(
+    if check_equiv(ctx, &before_body, &after_body)
+        || super::limit_laurent_ext::log_diff_step_equiv(
             &before_body,
             &after_body,
             &before_var,
             &before_point,
-            ctx.active_domain,
+            before_dir,
+        )
+        || algebraic_radical_or_inf_equiv(
+            ctx,
+            &before_body,
+            &after_body,
+            &before_var,
+            &before_point,
+            is_inf,
         )
     {
         return Ok(Confidence::Proved);
     }
     Err(VerifyFailure::LimitMismatch)
+}
+
+fn algebraic_radical_or_inf_equiv(
+    ctx: &Ctx<'_>,
+    before_body: &Expr,
+    after_body: &Expr,
+    var: &SymbolId,
+    point: &Expr,
+    is_inf: bool,
+) -> bool {
+    let local = local_positive_radicands(ctx.active_domain, &[before_body, after_body], var, point);
+    if (!is_inf
+        || (denominators_nonzero_at_infinity(before_body, var, point)
+            && denominators_nonzero_at_infinity(after_body, var, point)))
+        && trig_equiv_radicals::equivalent_with_radicals(
+            before_body,
+            after_body,
+            &local,
+            local.base_set,
+        )
+    {
+        return true;
+    }
+    is_inf
+        && super::limit_squeeze::verify_inf_algebraic_step(
+            before_body,
+            after_body,
+            var,
+            point,
+            ctx.active_domain,
+        )
 }
 
 pub(crate) fn limit_lhopital(ctx: &Ctx<'_>, step: &Step) -> Result<Confidence, VerifyFailure> {

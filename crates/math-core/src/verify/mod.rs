@@ -77,6 +77,7 @@ mod limit_fractional;
 mod limit_infinity;
 mod limit_infinity_class;
 mod limit_infinity_radical;
+mod limit_laurent_ext;
 mod limit_param;
 mod limit_param_dom;
 mod limit_radical_domain;

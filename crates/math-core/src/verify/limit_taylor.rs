@@ -19,10 +19,10 @@ const MAX_DEPTH: usize = 32;
 /// Exact zero (`0`) is represented by `exact_zero == true`. Any non-exact series
 /// with `coeffs.is_empty()` represents an exhausted precision budget (fail closed).
 #[derive(Clone)]
-struct Laurent {
-    shift: i32,
-    coeffs: Vec<Rat>,
-    exact_zero: bool,
+pub(super) struct Laurent {
+    pub(super) shift: i32,
+    pub(super) coeffs: Vec<Rat>,
+    pub(super) exact_zero: bool,
 }
 
 impl Laurent {
@@ -225,6 +225,10 @@ impl Laurent {
     }
 }
 
+pub(super) fn eval_laurent_at(expr: &Expr, var: &SymbolId, point: &Expr) -> Option<Laurent> {
+    eval_laurent(expr, var, &x_at_point(point)?, 0)
+}
+
 /// Proves a finite limit at a rational point or `±∞` via exact formal Laurent expansion.
 pub(super) fn laurent_limit_matches(
     body: &Expr,
@@ -235,9 +239,7 @@ pub(super) fn laurent_limit_matches(
     let Some(x_series) = x_at_point(point) else {
         return false;
     };
-    if !point.is_pos_infinity()
-        && !point.is_neg_infinity()
-        && let Expr::Pow(base, exp) = body
+    if let Expr::Pow(base, exp) = body
         && let Some(val) = exp_indeterminate_limit(base, exp, var, &x_series)
     {
         return trig_equiv::equivalent(&val, claimed);
@@ -424,57 +426,35 @@ fn exp_mac() -> Option<Vec<Rat>> {
 }
 
 fn sin_mac() -> Option<Vec<Rat>> {
-    let exp = exp_mac()?;
-    Some(
-        exp.into_iter()
-            .enumerate()
-            .map(|(k, c)| {
-                if k % 2 == 0 {
-                    Rat::zero()
-                } else if (k / 2) % 2 == 1 {
-                    c.neg_val()
-                } else {
-                    c
-                }
-            })
-            .collect(),
-    )
+    parity_mac(true, true)
 }
 
 fn cos_mac() -> Option<Vec<Rat>> {
-    let exp = exp_mac()?;
+    parity_mac(false, true)
+}
+
+fn sinh_mac() -> Option<Vec<Rat>> {
+    parity_mac(true, false)
+}
+
+fn cosh_mac() -> Option<Vec<Rat>> {
+    parity_mac(false, false)
+}
+
+fn parity_mac(odd: bool, alternating: bool) -> Option<Vec<Rat>> {
     Some(
-        exp.into_iter()
+        exp_mac()?
+            .into_iter()
             .enumerate()
             .map(|(k, c)| {
-                if k % 2 == 1 {
+                if (k % 2 == 1) != odd {
                     Rat::zero()
-                } else if (k / 2) % 2 == 1 {
+                } else if alternating && (k / 2) % 2 == 1 {
                     c.neg_val()
                 } else {
                     c
                 }
             })
-            .collect(),
-    )
-}
-
-fn sinh_mac() -> Option<Vec<Rat>> {
-    let exp = exp_mac()?;
-    Some(
-        exp.into_iter()
-            .enumerate()
-            .map(|(k, c)| if k % 2 == 0 { Rat::zero() } else { c })
-            .collect(),
-    )
-}
-
-fn cosh_mac() -> Option<Vec<Rat>> {
-    let exp = exp_mac()?;
-    Some(
-        exp.into_iter()
-            .enumerate()
-            .map(|(k, c)| if k % 2 == 1 { Rat::zero() } else { c })
             .collect(),
     )
 }

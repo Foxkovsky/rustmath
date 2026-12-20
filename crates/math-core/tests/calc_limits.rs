@@ -148,9 +148,13 @@ fn finite_limits_are_proved() {
 
 #[test]
 fn numeric_limit_is_reported_honestly() {
-    let solution = solve(&expr("{lim({inf},{(1+frac({1},{x}))^x})}"), &Opts::new()).unwrap();
-    assert_eq!(solution.confidence, Confidence::Numeric);
-    assert!(verify(&solution).passed());
+    let euler = solve(&expr("{lim({inf},{(1+frac({1},{x}))^x})}"), &Opts::new()).unwrap();
+    assert_eq!(euler.confidence, Confidence::Proved);
+    assert!(verify(&euler).passed());
+
+    let oscillatory = solve(&expr("{lim({inf},{sin({x})})}"), &Opts::new()).unwrap();
+    assert_eq!(oscillatory.confidence, Confidence::Numeric);
+    assert!(verify(&oscillatory).passed());
 }
 
 #[test]
