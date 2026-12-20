@@ -91,6 +91,7 @@ import HarmonicOresmeCert
 import BernoulliPowerBoundCert
 import QuarticRationalRootCert
 import DiscreteFourierParsevalCert
+import ChineseRemainderCert
 
 open RustMath.Cert
 
@@ -1298,3 +1299,19 @@ theorem accept_dft4_parseval_convolution_and_wht4 :
   exact ⟨fun v => ⟨idft4_dft4 v, dft4_pow4 v, dft4_parseval v⟩,
     dft4_conv_eq_mul,
     fun a0 a1 a2 a3 => ⟨wht4_invol a0 a1 a2 a3, wht4_parseval a0 a1 a2 a3⟩⟩
+
+-- v5.3 Constructive Chinese Remainder Theorem: Existence & Uniqueness (`ChineseRemainderCert`)
+-- Classic Sunzi example: x ≡ 2 (mod 3), x ≡ 3 (mod 5) -> unique x = 8 in [0, 15).
+theorem accept_chinese_remainder_existence_and_uniqueness :
+    ((3 : Int) ∣ (8 - 2) ∧ (5 : Int) ∣ (8 - 3)) ∧
+    (∀ (m n : Nat) (a b : Int), 0 < m → 0 < n → Nat.Coprime m n →
+      ∃ x0 : Int, 0 ≤ x0 ∧ x0 < ((m * n : Nat) : Int) ∧
+        ((m : Int) ∣ (x0 - a)) ∧ ((n : Int) ∣ (x0 - b))) ∧
+    (∀ (m n : Nat) (a b x1 x2 : Int), Nat.Coprime m n →
+      0 ≤ x1 → x1 < ((m * n : Nat) : Int) → 0 ≤ x2 → x2 < ((m * n : Nat) : Int) →
+      (m : Int) ∣ (x1 - a) → (n : Int) ∣ (x1 - b) →
+      (m : Int) ∣ (x2 - a) → (n : Int) ∣ (x2 - b) → x1 = x2) := by
+  exact ⟨⟨by decide, by decide⟩,
+    fun _ _ a b hm hn hc => crt_exists_canonical hm hn hc a b,
+    fun _ _ _ _ _ _ hc h1l h1h h2l h2h h1m h1n h2m h2n =>
+      crt_unique_in_range hc h1l h1h h2l h2h h1m h1n h2m h2n⟩
