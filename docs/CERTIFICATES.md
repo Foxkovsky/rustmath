@@ -89,7 +89,7 @@ forbidding dependencies on `math-core`, `math-steps`, `math-ffi`, or `math-oracl
 | Layer | Modules | Executable scope | Assumptions / boundary |
 |---|---|---|---|
 | Micro-TCB certificate checker (`crates/math-cert`) | 39 modules (`lib.rs`, `rat.rs`, `rat_interval.rs`, `schema*.rs`, `json_guard.rs`, `guards.rs`, `*_q.rs`, `routes_ext*.rs`, `check.rs`, `lean_export*.rs`, `#[cfg(kani)] kani_proofs.rs`) | 9,013 LOC total; zero solver imports; certified exact rational interval arithmetic & monotone root-isolation boxes (`ClosedRatInterval`), Kani bounded harnesses, and deterministic Lean 4 proof-certificate exporter (`export_certificate_lean` covering all 44 routes / 46 obligation families) | Trusts Rust stdlib, `malachite` exact integer arithmetic, and `serde`/`serde_json` schema decoding after duplicate-key scanning |
-| Formal model (`formal/lean`) | 49 files (44 route model files covering all 46 `Obligation` families + `DomainLatticeCert.lean`, `RatIntervalCert.lean`, `AlgRadLogCert.lean`, `SturmRootCert.lean`, and shared `Conformance.lean`) | Core Lean 4 proofs for all 46 `Obligation` route models plus formal domain/constraint lattice monotonicity (`DomainLatticeCert`), exact rational interval arithmetic enclosure theorems (`RatIntervalCert`), radical/logarithmic reduction soundness (`AlgRadLogCert`), and monotone Bolzano/Rolle irrational root-isolation certificates (`SturmRootCert`); zero `sorry`, zero external packages | Proves all 44 Micro-TCB mathematical route models covering 46/46 obligation families, domain lattice subsumption, interval arithmetic & root-isolation soundness, and radical/log reduction invariants over `Q`, `Q(i)`, and `N`/`Z` using only `[propext, Classical.choice, Quot.sound]` |
+| Formal model (`formal/lean`) | 62 files (44 route model files covering all 46 `Obligation` families + 17 cross-cutting algebraic/analytic/linear-algebra/number-theory soundness modules + shared `Conformance.lean`) | Core Lean 4 proofs for all 46 `Obligation` route models plus domain/constraint lattice monotonicity, exact rational interval arithmetic, radical/log/abs/exp laws, monotone root isolation, 2x2 determinant/orthogonal/Cramer/independence laws, Vieta/means/binomial/CRT/conic/Taylor-remainder laws; zero `sorry`, zero external packages | Proves all 44 Micro-TCB mathematical route models covering 46/46 obligation families and cross-cutting textbook invariants over `Q`, `Q(i)`, and `N`/`Z` using only `[propext, Classical.choice, Quot.sound]` |
 | Legacy trace verifier (`crates/math-core/src/verify`) | 46 `Obligation` variants across 8 families | Checks solver step chains and detail payloads | Separate from v1 certificates; legacy `Report::passed()` is not a v1 certificate |
 
 **Route coverage (reported separately per `ROADMAP.md`):**
@@ -105,7 +105,7 @@ forbidding dependencies on `math-core`, `math-steps`, `math-ffi`, or `math-oracl
 
 Every `Obligation` variant in `crates/math-core/src/ast/obligation.rs` maps to a
 standalone Micro-TCB v1 route over its exact polynomial/rational/integer subclass,
-an independent Lean 4 model soundness theorem in `formal/lean/` (`60` files, zero
+an independent Lean 4 model soundness theorem in `formal/lean/` (`62` files, zero
 `sorry`, standard axioms `[propext, Classical.choice, Quot.sound]`), and bounded
 conformance/mutation tests. Direct Rust-to-theorem implementation proofs remain
 `0 / 46` (scheduled for the `v5.4.0` pilot).
@@ -130,14 +130,14 @@ conformance/mutation tests. Direct Rust-to-theorem implementation proofs remain
 | Trigonometry | `TrigEquationProof`, `TrigInequalityProof` | `TrigCosEqQ`, `TrigCosGeQ` (`step_ext_q`) | `TrigEqBoundCert` | `Complete` (empty/all) or witness | Yes |
 | Calculus | `DerivativeCheck`, `DerivStep` | `PolyDerivQ`, `DerivStepQ` | `PolyDerivCert`, `DerivStepCert` | `Complete` over `Q[x]` | Yes |
 | Calculus | `ImplicitDerivCheck`, `GradientCheck` | `ImplicitDerivQ`, `GradPartialQ` | `ImplicitDerivCert`, `MultivarDerivCert` | `Complete` over `Q[x_1..x_m]` | Yes |
-| Calculus | `TaylorCheck` | `TaylorPolyQ` (`calc_ext_q`) | `TaylorExpandCert` | `Complete` over `Q[x]` | Yes |
+| Calculus | `TaylorCheck` | `TaylorPolyQ` (`calc_ext_q`) | `TaylorExpandCert`, `TaylorRemainderCert` | `Complete` over `Q[x]` | Yes |
 | Calculus | `LimitCheck`, `LimitStep` | `RatLimitQ`, `LimitStepQ` | `RatLimitCert`, `LimitStepCert` | `Complete` over `Q(x)` | Yes |
 | Calculus | `AntiderivativeCheck`, `DefiniteIntegralCheck` | `PolyIntegralQ` (`calc_q`) | `PolyIntegralCert` | `Complete` over `Q[x]` | Yes |
 | Calculus | `IntegralStep`, `AntiderivativeBackSubst` | `IntegralIbpQ`, `IntegralUSubstQ` | `IntegralStepCert` | `Complete` over `Q[x]` | Yes |
 | Calculus | `FtcEvalBar`, `AreaCheck` | `FtcBarQ`, `PolyAreaSplitQ` | `FtcBarCert`, `AreaSplitCert` | `Complete` over `Q[x]` | Yes |
 | Differential equations | `OdeCheck`, `OdeStep`, `OdeSystemCheck` | `OdePolyQ`, `OdeStepQ`, `OdeSystemQ` | `OdePolyCert`, `OdeStepCert`, `OdeSystemCert` | `Complete` over `Q[t]` | Yes |
 | Differential equations | `LaplaceCheck` | `LaplacePolyQ` (`calc_ext_q`) | `LaplaceCert` (`laplacePolyAux_injective`) | `Complete` over `Q[t]` | Yes |
-| Linear algebra | `MatrixCheck`, `MatrixStep`, `MatrixDecompCheck` | `MatrixEigenQ`, `VectorAlgebraQ`, `MatrixRowStepQ`, `MatrixDecompQ` | `MatrixEigenCert`, `VectorAlgebraCert`, `VectorCauchyCert`, `MatrixRowStepCert`, `MatrixDecompCert`, `MatrixOrthogonalCert` | `Complete` over `Q` | Yes |
+| Linear algebra | `MatrixCheck`, `MatrixStep`, `MatrixDecompCheck` | `MatrixEigenQ`, `VectorAlgebraQ`, `MatrixRowStepQ`, `MatrixDecompQ` | `MatrixEigenCert`, `VectorAlgebraCert`, `VectorCauchyCert`, `LinearIndependenceCert`, `MatrixRowStepCert`, `MatrixDecompCert`, `MatrixOrthogonalCert` | `Complete` over `Q` | Yes |
 | Other exact & analytic | `ComplexIdentity` | `ComplexArithQ` (`complex_q`) | `ComplexArithCert`, `ComplexRootsUnityCert` | `Complete` over `Q(i)` | Yes |
 | Other exact & analytic | `CombinatoricsCheck`, `NumberTheoryCheck` | `CombinatoricsQ`, `NumberTheoryQ` (`discrete_q`) | `CombinatoricsCert`, `BinomialPascalCert`, `ModularArithCert`, `ModularCongruenceCert` | `Complete` over `N`/`Z` | Yes |
 | Other exact & analytic | `SumStep`, `SeriesCheck` | `FiniteSumQ`, `GeoSeriesQ` | `FiniteSumCert` (`discrete_ftc`), `GeoSeriesCert` | `Complete` over `Q` | Yes |
@@ -146,7 +146,7 @@ conformance/mutation tests. Direct Rust-to-theorem implementation proofs remain
 
 ## Direct Rust-to-Theorem Verification Boundary (`v5.4.0` Pilot Specification)
 
-To close the gap between the Lean 4 mathematical models (`60` files, `0 sorry`) and the
+To close the gap between the Lean 4 mathematical models (`62` files, `0 sorry`) and the
 compiled Rust Micro-TCB executable, the critical arithmetic and checking slice is frozen as
 follows (direct implementation proof status remains `0 / 46` until mechanized by Verus/Aeneas):
 

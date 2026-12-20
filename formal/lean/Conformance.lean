@@ -61,6 +61,8 @@ import InequalityMeansCert
 import MatrixOrthogonalCert
 import LinearSystemCramerCert
 import ConicFocusDirectrixCert
+import LinearIndependenceCert
+import TaylorRemainderCert
 
 open RustMath.Cert
 
@@ -915,3 +917,25 @@ theorem accept_conic_focus_directrix_and_asymptote_avoidance :
   refine ⟨by decide, ?_⟩
   intro x y hon
   exact hyperbola_avoids_asymptotes (a := 4) (b := 3) (by decide) (by decide) hon
+
+-- v5.3 2D Linear Independence, Cramer Spanning & Orthogonal Basis (`LinearIndependenceCert`)
+theorem accept_2d_linear_independence_and_orthogonal_basis :
+    Vec2Z.det2 ⟨3, 4⟩ ⟨-4, 3⟩ ≠ 0 ∧
+    Vec2Z.scale (Vec2Z.det2 ⟨2, 1⟩ ⟨1, 3⟩) ⟨7, 11⟩ =
+      Vec2Z.linComb (Vec2Z.det2 ⟨7, 11⟩ ⟨1, 3⟩) (Vec2Z.det2 ⟨2, 1⟩ ⟨7, 11⟩) ⟨2, 1⟩ ⟨1, 3⟩ := by
+  refine ⟨Vec2Z.orthogonal_nonzero_det_ne_zero (by decide) (by decide) (by decide), ?_⟩
+  exact Vec2Z.cramer_span_2d ⟨2, 1⟩ ⟨1, 3⟩ ⟨7, 11⟩
+
+-- v5.3 Exact Cubic Taylor Shift, Remainder & Parity (`TaylorRemainderCert`)
+private def taylorCubic : CubicZ := ⟨5, -1, 2, 1⟩
+
+theorem accept_cubic_taylor_shift_and_remainder :
+    6 * taylorCubic.eval (1 + 2) =
+      6 * taylorCubic.eval 1 + 6 * taylorCubic.deriv1 1 * 2 +
+        3 * taylorCubic.deriv2 1 * (2 * 2) + taylorCubic.deriv3 * (2 * 2 * 2) ∧
+    taylorCubic.eval (1 + 2) -
+      (taylorCubic.eval 1 + taylorCubic.deriv1 1 * 2 +
+        (taylorCubic.a2 + 3 * taylorCubic.a3 * 1) * (2 * 2)) =
+      taylorCubic.a3 * (2 * 2 * 2) := by
+  exact ⟨CubicZ.taylor_shift_factorial taylorCubic 1 2,
+    CubicZ.taylor_quadratic_remainder taylorCubic 1 2⟩
