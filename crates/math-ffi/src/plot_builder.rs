@@ -76,6 +76,9 @@ fn build_method_plot(
         MethodId::IntegralDefinite | MethodId::AreaSplitZeros => {
             build_definite_area_plot(solution, report, locale)
         }
+        MethodId::IntegralImproper => {
+            crate::plot_improper::build_improper_integral_plot(solution, report, locale)
+        }
         MethodId::LimitDirect
         | MethodId::LimitAlgebraic
         | MethodId::LimitLHopital

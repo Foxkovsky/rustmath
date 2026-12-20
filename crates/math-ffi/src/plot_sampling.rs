@@ -291,7 +291,7 @@ fn endpoint_marker(
     }
 }
 
-fn build_shaded_regions(
+pub(crate) fn build_shaded_regions(
     body: &Expr,
     var: &SymbolId,
     a: i64,
