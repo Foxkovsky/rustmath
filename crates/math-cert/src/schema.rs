@@ -1,8 +1,13 @@
-//! Strict versioned schema and JSON duplicate-key guard for v1 certificates.
+//! Strict versioned schema for v1 proof certificates.
 
 use serde::{Deserialize, Serialize};
 
 use crate::rat::CertRat;
+pub use crate::schema_types::{
+    BaseSet, BranchSpec, CertBound, CertComplex, CertComplexExpr, CertInterval, CertRelOp, CombOp,
+    Completeness, ConicCoeffs, ConicFamily, ParamDegenerateOutcome, ParamExceptionalBranch,
+    RootFactor,
+};
 
 /// Versioned certificate envelope with exact required fields (`version`, `claim`, `witness`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -16,65 +21,7 @@ pub struct CertificateEnvelope {
     pub witness: Witness,
 }
 
-/// Base value domain for a certificate claim.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum BaseSet {
-    /// Rational numbers `Q`.
-    Rationals,
-    /// Real numbers `R`.
-    Reals,
-    /// Complex numbers `C`.
-    Complex,
-    /// Integers `Z`.
-    Integers,
-}
-
-/// Requested completeness strength of a solution claim.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Completeness {
-    /// Every listed answer belongs to the domain and satisfies the predicate.
-    SoundOnly,
-    /// Sound and complete: no admissible solution is missing.
-    Complete,
-}
-
-/// Ordering predicate for polynomial inequality certificates.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum CertRelOp {
-    /// Strict less-than `<`.
-    Lt,
-    /// Non-strict less-or-equal `<=`.
-    Le,
-    /// Strict greater-than `>`.
-    Gt,
-    /// Non-strict greater-or-equal `>=`.
-    Ge,
-}
-
-/// One lower or upper endpoint of a certified real/rational interval.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct CertBound {
-    /// Finite canonical rational endpoint, or `None` for `-inf` (lower) / `+inf` (upper).
-    pub value: Option<CertRat>,
-    /// True iff the endpoint is included (must be `false` when `value` is `None`).
-    pub closed: bool,
-}
-
-/// One canonical non-empty interval `[lower, upper]` (or open/half-open/unbounded).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct CertInterval {
-    /// Lower bound.
-    pub lower: CertBound,
-    /// Upper bound.
-    pub upper: CertBound,
-}
-
-/// Structured univariate expression for the certificate language.
+/// Structured problem expression for the certificate language.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum CertExpr {
@@ -163,6 +110,46 @@ pub enum CertExpr {
         /// Common ratio `r`.
         ratio: CertRat,
     },
+    /// Gaussian rational arithmetic expression over `Q(i)`.
+    ComplexArith {
+        /// Structured `Q(i)` expression tree.
+        expr: CertComplexExpr,
+    },
+    /// Exact combinatorial expression (`n!`, `C(n, k)`, `P(n, k)`).
+    Combinatorics {
+        /// Combinatorial operator.
+        comb_op: CombOp,
+        /// Upper integer parameter `n`.
+        n: u64,
+        /// Lower integer parameter `k` (`0` for factorial).
+        k: u64,
+    },
+    /// Greatest common divisor `gcd(a, b)`.
+    GcdPair {
+        /// First nonnegative integer.
+        a: u64,
+        /// Second nonnegative integer.
+        b: u64,
+    },
+    /// Least common multiple `lcm(a, b)`.
+    LcmPair {
+        /// First nonnegative integer.
+        a: u64,
+        /// Second nonnegative integer.
+        b: u64,
+    },
+    /// Modular inverse `a^(-1) mod m`.
+    ModInverse {
+        /// Base integer `a`.
+        a: u64,
+        /// Modulus `m > 1`.
+        modulus: u64,
+    },
+    /// Rational conic section `a*x^2 + b*x*y + c*y^2 + d*x + e*y + f = 0`.
+    Conic {
+        /// Canonical rational conic coefficients.
+        coeffs: ConicCoeffs,
+    },
 }
 
 /// Structured conclusion claimed by a certificate.
@@ -247,36 +234,38 @@ pub enum Conclusion {
         /// Exact rational limit sum `a / (1 - r)`.
         sum: CertRat,
     },
-}
-
-/// Degenerate solution outcome when the leading coefficient `A(p) = 0`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum ParamDegenerateOutcome {
-    /// Identity `0 * x + 0 = 0`: every value in the base set satisfies the equation.
-    AllBaseSet,
-    /// Contradiction `0 * x + c = 0` (`c != 0`): no solution exists.
-    NoSolution,
-}
-
-/// One exceptional branch `param = param_value` of a parametric linear partition.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct ParamExceptionalBranch {
-    /// Rational parameter value where `A(param_value) = 0`.
-    pub param_value: CertRat,
-    /// Complete outcome at this degenerate parameter value.
-    pub outcome: ParamDegenerateOutcome,
-}
-
-/// Minimal branch descriptor for parametric partition conformance checks.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct BranchSpec {
-    /// Guarded parameter symbol.
-    pub param: String,
-    /// True for `param = 0`, false for `param != 0`.
-    pub equals_zero: bool,
+    /// Exact Gaussian rational value `re + im * i` over `Q(i)`.
+    ComplexValue {
+        /// Canonical Gaussian rational result.
+        value: CertComplex,
+    },
+    /// Exact nonnegative integer combinatorial value encoded as canonical decimal digits.
+    CombValue {
+        /// Canonical base-10 integer string without leading zeros.
+        decimal: String,
+    },
+    /// Exact greatest common divisor `gcd(a, b) = gcd`.
+    GcdValue {
+        /// Positive greatest common divisor.
+        gcd: u64,
+    },
+    /// Exact least common multiple `lcm(a, b) = lcm`.
+    LcmValue {
+        /// Exact least common multiple.
+        lcm: u64,
+    },
+    /// Exact unique modular inverse `x` in `0..m` satisfying `(a * x) % m = 1`.
+    ModInverseValue {
+        /// Canonical residue `0 <= inverse < m`.
+        inverse: u64,
+    },
+    /// Conic section family and optional exact center `(h, k)` over `Q`.
+    ConicClass {
+        /// Classified conic family.
+        family: ConicFamily,
+        /// Optional exact center `(h, k)` when `Delta != 0`.
+        center: Option<(CertRat, CertRat)>,
+    },
 }
 
 /// Complete structured claim supplied independently by the caller and embedded in the envelope.
@@ -297,16 +286,6 @@ pub struct Claim {
     pub conclusion: Conclusion,
     /// Requested completeness level.
     pub completeness: Completeness,
-}
-
-/// Linear factor `(x - root)^multiplicity` in a split polynomial root-set witness.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct RootFactor {
-    /// Canonical rational root value.
-    pub root: CertRat,
-    /// Positive multiplicity (`>= 1`).
-    pub multiplicity: u32,
 }
 
 /// Route-tagged proof witness containing only route-specific evidence.
@@ -387,6 +366,30 @@ pub enum Witness {
         first_term: CertRat,
         /// Contractive common ratio `r` (`|r| < 1`) matching `claim.problem`.
         ratio: CertRat,
+    },
+    /// Exact Gaussian rational arithmetic replay witness over `Q(i)`.
+    ComplexArithQ {
+        /// Expected normalized value matching `Conclusion::ComplexValue`.
+        value: CertComplex,
+    },
+    /// Exact combinatorics witness (`n!`, `C(n, k)`, `P(n, k)`).
+    CombinatoricsQ {
+        /// Canonical base-10 decimal result matching `Conclusion::CombValue`.
+        decimal: String,
+    },
+    /// Bézout witness `(u, v)` certifying `u*a + v*b = g` for GCD/LCM, or modular inverse replay.
+    NumberTheoryQ {
+        /// Certified GCD `g` (used for `GcdValue` and `LcmValue`; `0` for `ModInverseValue`).
+        gcd: u64,
+        /// Bézout multiplier `u` for `a`.
+        bezout_u: i64,
+        /// Bézout multiplier `v` for `b`.
+        bezout_v: i64,
+    },
+    /// Rational conic classification & centering witness over `Q`.
+    ConicCheckQ {
+        /// Certified coefficients matching `claim.problem`.
+        coeffs: ConicCoeffs,
     },
     /// Substitution-only verification witness (sound-only; cannot discharge `Complete`).
     SubstitutionOnly {

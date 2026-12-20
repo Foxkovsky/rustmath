@@ -162,6 +162,19 @@ impl ExactRat {
         Self::reduced(num, den, max_bits)
     }
 
+    /// Exact division `self / rhs` (`rhs != 0`) under `max_bits`.
+    pub fn checked_div(&self, rhs: &Self, max_bits: u64) -> Result<Self, CertError> {
+        if rhs.num == Integer::ZERO {
+            return Err(CertError::NonCanonicalRational);
+        }
+        let mut num = &self.num * Integer::from(&rhs.den);
+        if rhs.num < Integer::ZERO {
+            num = -num;
+        }
+        let den = &self.den * (&rhs.num).unsigned_abs();
+        Self::reduced(num, den, max_bits)
+    }
+
     /// Exact negation `-self`.
     #[must_use]
     pub fn neg(&self) -> Self {

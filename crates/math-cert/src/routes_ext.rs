@@ -1,9 +1,55 @@
 //! Extended route dispatchers keeping `check.rs` compact and modular.
 
+use crate::complex_q::check_complex_arith_q;
+use crate::conic_q::check_conic_q;
+use crate::discrete_q::{
+    check_bezout_gcd_q, check_combinatorics_q, check_lcm_via_bezout_q, check_mod_inverse_q,
+};
 use crate::eigen_q::check_matrix_eigen_q;
 use crate::schema::{BaseSet, CertExpr, Claim, Conclusion, Witness};
 use crate::series_q::check_geo_series_q;
 use crate::{Budget, CertError, Verdict};
+
+fn require_closed_constant_claim(claim: &Claim) -> Result<(), CertError> {
+    if !claim.assumptions.is_empty() || !claim.domain_restrictions.is_empty() {
+        return Err(CertError::UnexpectedSideConditions);
+    }
+    if !claim.targets.is_empty() {
+        return Err(CertError::InvalidTargetArity);
+    }
+    Ok(())
+}
+
+pub(crate) fn dispatch_ext_route(
+    claim: &Claim,
+    witness: &Witness,
+    budget: &Budget,
+) -> Option<Result<Verdict, CertError>> {
+    match (&claim.conclusion, witness) {
+        (Conclusion::MatrixEigenpair { .. }, Witness::MatrixEigenQ { .. }) => {
+            Some(verify_matrix_eigen_route(claim, witness, budget))
+        }
+        (Conclusion::GeoSeriesSum { .. }, Witness::GeoSeriesQ { .. }) => {
+            Some(verify_geo_series_route(claim, witness, budget))
+        }
+        (Conclusion::ComplexValue { .. }, Witness::ComplexArithQ { .. }) => {
+            Some(verify_complex_arith_route(claim, witness, budget))
+        }
+        (Conclusion::CombValue { .. }, Witness::CombinatoricsQ { .. }) => {
+            Some(verify_combinatorics_route(claim, witness, budget))
+        }
+        (
+            Conclusion::GcdValue { .. }
+            | Conclusion::LcmValue { .. }
+            | Conclusion::ModInverseValue { .. },
+            Witness::NumberTheoryQ { .. },
+        ) => Some(verify_number_theory_route(claim, witness)),
+        (Conclusion::ConicClass { .. }, Witness::ConicCheckQ { .. }) => {
+            Some(verify_conic_route(claim, witness, budget))
+        }
+        _ => None,
+    }
+}
 
 pub(crate) fn verify_matrix_eigen_route(
     claim: &Claim,
@@ -26,12 +72,7 @@ pub(crate) fn verify_matrix_eigen_route(
     ) {
         return Err(CertError::UnsupportedBaseSet);
     }
-    if !claim.assumptions.is_empty() || !claim.domain_restrictions.is_empty() {
-        return Err(CertError::UnexpectedSideConditions);
-    }
-    if !claim.targets.is_empty() {
-        return Err(CertError::InvalidTargetArity);
-    }
+    require_closed_constant_claim(claim)?;
     let CertExpr::Matrix { rows } = &claim.problem else {
         return Err(CertError::ProblemConclusionMismatch);
     };
@@ -60,12 +101,7 @@ pub(crate) fn verify_geo_series_route(
     if !matches!(claim.base_set, BaseSet::Rationals | BaseSet::Reals) {
         return Err(CertError::UnsupportedBaseSet);
     }
-    if !claim.assumptions.is_empty() || !claim.domain_restrictions.is_empty() {
-        return Err(CertError::UnexpectedSideConditions);
-    }
-    if !claim.targets.is_empty() {
-        return Err(CertError::InvalidTargetArity);
-    }
+    require_closed_constant_claim(claim)?;
     let CertExpr::GeoSeries { first_term, ratio } = &claim.problem else {
         return Err(CertError::ProblemConclusionMismatch);
     };
@@ -73,5 +109,115 @@ pub(crate) fn verify_geo_series_route(
         return Err(CertError::ProblemConclusionMismatch);
     }
     check_geo_series_q(first_term, ratio, sum, budget)?;
+    Ok(Verdict::Accepted)
+}
+
+pub(crate) fn verify_complex_arith_route(
+    claim: &Claim,
+    witness: &Witness,
+    budget: &Budget,
+) -> Result<Verdict, CertError> {
+    let (Conclusion::ComplexValue { value }, Witness::ComplexArithQ { value: w_val }) =
+        (&claim.conclusion, witness)
+    else {
+        return Err(CertError::RouteMismatch);
+    };
+    if claim.base_set != BaseSet::Complex {
+        return Err(CertError::UnsupportedBaseSet);
+    }
+    require_closed_constant_claim(claim)?;
+    let CertExpr::ComplexArith { expr } = &claim.problem else {
+        return Err(CertError::ProblemConclusionMismatch);
+    };
+    if value != w_val {
+        return Err(CertError::ConclusionMismatch);
+    }
+    check_complex_arith_q(expr, value, budget)?;
+    Ok(Verdict::Accepted)
+}
+
+pub(crate) fn verify_combinatorics_route(
+    claim: &Claim,
+    witness: &Witness,
+    budget: &Budget,
+) -> Result<Verdict, CertError> {
+    let (Conclusion::CombValue { decimal }, Witness::CombinatoricsQ { decimal: w_dec }) =
+        (&claim.conclusion, witness)
+    else {
+        return Err(CertError::RouteMismatch);
+    };
+    if !matches!(
+        claim.base_set,
+        BaseSet::Integers | BaseSet::Rationals | BaseSet::Reals
+    ) {
+        return Err(CertError::UnsupportedBaseSet);
+    }
+    require_closed_constant_claim(claim)?;
+    let CertExpr::Combinatorics { comb_op, n, k } = &claim.problem else {
+        return Err(CertError::ProblemConclusionMismatch);
+    };
+    if decimal != w_dec {
+        return Err(CertError::ConclusionMismatch);
+    }
+    check_combinatorics_q(*comb_op, *n, *k, decimal, budget)?;
+    Ok(Verdict::Accepted)
+}
+
+pub(crate) fn verify_number_theory_route(
+    claim: &Claim,
+    witness: &Witness,
+) -> Result<Verdict, CertError> {
+    let Witness::NumberTheoryQ {
+        gcd,
+        bezout_u,
+        bezout_v,
+    } = witness
+    else {
+        return Err(CertError::RouteMismatch);
+    };
+    if claim.base_set != BaseSet::Integers {
+        return Err(CertError::UnsupportedBaseSet);
+    }
+    require_closed_constant_claim(claim)?;
+    match (&claim.problem, &claim.conclusion) {
+        (CertExpr::GcdPair { a, b }, Conclusion::GcdValue { gcd: claimed }) => {
+            if gcd != claimed {
+                return Err(CertError::ConclusionMismatch);
+            }
+            check_bezout_gcd_q(*a, *b, *claimed, *bezout_u, *bezout_v)?;
+        }
+        (CertExpr::LcmPair { a, b }, Conclusion::LcmValue { lcm }) => {
+            check_lcm_via_bezout_q(*a, *b, *gcd, *lcm, *bezout_u, *bezout_v)?;
+        }
+        (CertExpr::ModInverse { a, modulus }, Conclusion::ModInverseValue { inverse }) => {
+            check_mod_inverse_q(*a, *modulus, *inverse)?;
+        }
+        _ => return Err(CertError::ProblemConclusionMismatch),
+    }
+    Ok(Verdict::Accepted)
+}
+
+pub(crate) fn verify_conic_route(
+    claim: &Claim,
+    witness: &Witness,
+    budget: &Budget,
+) -> Result<Verdict, CertError> {
+    let (Conclusion::ConicClass { family, center }, Witness::ConicCheckQ { coeffs: w_coeffs }) =
+        (&claim.conclusion, witness)
+    else {
+        return Err(CertError::RouteMismatch);
+    };
+    if !matches!(claim.base_set, BaseSet::Rationals | BaseSet::Reals) {
+        return Err(CertError::UnsupportedBaseSet);
+    }
+    require_closed_constant_claim(claim)?;
+    let CertExpr::Conic { coeffs } = &claim.problem else {
+        return Err(CertError::ProblemConclusionMismatch);
+    };
+    if coeffs != w_coeffs {
+        return Err(CertError::ProblemConclusionMismatch);
+    }
+    let center_ref = center.as_ref().map(|(h, k)| (h, k));
+    check_conic_q(coeffs, *family, center_ref, budget)?;
     Ok(Verdict::Accepted)
 }

@@ -13,6 +13,10 @@ import PolyDerivCert
 import PolyIntegralCert
 import MatrixEigenCert
 import GeoSeriesCert
+import ComplexArithCert
+import CombinatoricsCert
+import ModularArithCert
+import ConicSectionCert
 
 open RustMath.Cert
 
@@ -324,3 +328,64 @@ theorem reject_geo_series_divergent_forged_and_noncanonical :
     checkGeoSeries (i 1) (r 3 2) (i (-2)) = false ∧
     checkGeoSeries (i 1) (r 1 2) (i 3) = false ∧
     checkGeoSeries (i 1) (r 2 4) (i 2) = false := by decide
+
+-- v4.7 Route #12: Exact Gaussian rational arithmetic over Q(i) (`ComplexArithQ`)
+private def c (a b : Int) : ComplexQ := ⟨i a, i b⟩
+
+theorem accept_complex_arith_mul_div_pow_conj :
+    checkComplexArith (.mul (.const (c 1 2)) (.const (c 3 (-4)))) (c 11 2) = true ∧
+    checkComplexArith (.div (.const (c 1 1)) (.const (c 1 (-1)))) (c 0 1) = true ∧
+    checkComplexArith (.pow (.const (c 1 1)) 2) (c 0 2) = true ∧
+    checkComplexArith (.conj (.const (c 2 (-3)))) (c 2 3) = true := by decide
+
+theorem reject_complex_arith_div_zero_forged_and_noncanonical :
+    checkComplexArith (.div (.const (c 1 0)) (.const (c 0 0))) (c 0 0) = false ∧
+    checkComplexArith (.mul (.const (c 1 2)) (.const (c 3 (-4)))) (c 11 (-2)) = false ∧
+    checkComplexArith (.const ⟨r 2 2, i 0⟩) (c 1 0) = false := by decide
+
+-- v4.7 Route #13: Exact combinatorics (`CombinatoricsQ`)
+theorem accept_combinatorics_fact_choose_perm :
+    checkComb .factorial 5 0 120 = true ∧
+    checkComb .choose 5 2 10 = true ∧
+    checkComb .choose 10 3 120 = true ∧
+    checkComb .perm 5 2 20 = true := by decide
+
+theorem reject_combinatorics_domain_and_forged_values :
+    checkComb .factorial 5 1 120 = false ∧
+    checkComb .choose 3 5 0 = false ∧
+    checkComb .choose 5 2 11 = false ∧
+    checkComb .perm 5 2 10 = false := by decide
+
+-- v4.7 Route #14: Number theory (`NumberTheoryQ`: Bézout GCD, LCM, modular inverse)
+theorem accept_number_theory_bezout_lcm_modinv :
+    checkBezoutGcd 48 18 6 (-1) 3 = true ∧
+    checkLcmViaBezout 48 18 6 144 (-1) 3 = true ∧
+    checkModInverse 3 11 4 = true := by decide
+
+theorem reject_number_theory_forged_gcd_lcm_and_modinv :
+    checkBezoutGcd 48 18 3 (-1) 3 = false ∧
+    checkBezoutGcd 48 18 0 0 0 = false ∧
+    checkLcmViaBezout 48 18 6 72 (-1) 3 = false ∧
+    checkModInverse 2 4 2 = false ∧
+    checkModInverse 3 11 15 = false := by decide
+
+-- v4.5/v4.7 Route #15: Conic classification & centering (`ConicCheckQ`)
+-- Ellipse: (x-1)^2 + 4*(y+2)^2 - 16 = x^2 + 4y^2 - 2x + 16y + 1 = 0, center (1, -2)
+private def conicEllipse : ConicCoeffs := ⟨i 1, i 0, i 4, i (-2), i 16, i 1⟩
+-- Parabola: x^2 - 4y = 0
+private def conicParabola : ConicCoeffs := ⟨i 1, i 0, i 0, i 0, i (-4), i 0⟩
+-- Hyperbola: x^2 - y^2 - 2x + 4y - 4 = 0, center (1, 2)
+private def conicHyperbola : ConicCoeffs := ⟨i 1, i 0, i (-1), i (-2), i 4, i (-4)⟩
+
+theorem accept_conic_classification_and_centers :
+    checkConicFamily conicEllipse .ellipseOrCircle = true ∧
+    checkConicCenter conicEllipse (i 1) (i (-2)) = true ∧
+    checkConicFamily conicParabola .parabola = true ∧
+    checkConicFamily conicHyperbola .hyperbola = true ∧
+    checkConicCenter conicHyperbola (i 1) (i 2) = true := by decide
+
+theorem reject_conic_wrong_family_wrong_center_and_degenerate :
+    checkConicFamily conicEllipse .hyperbola = false ∧
+    checkConicCenter conicEllipse (i 1) (i 2) = false ∧
+    checkConicCenter conicParabola (i 0) (i 0) = false ∧
+    checkConicFamily ⟨i 0, i 0, i 0, i 1, i 1, i 1⟩ .parabola = false := by decide

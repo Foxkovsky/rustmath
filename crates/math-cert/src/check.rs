@@ -9,7 +9,7 @@ use crate::param_q::check_parametric_linear_q;
 use crate::poly_q::{
     check_poly_div_q, check_poly_identity_q, check_poly_root_set_q, check_rational_cancel_q,
 };
-use crate::routes_ext::{verify_geo_series_route, verify_matrix_eigen_route};
+use crate::routes_ext::dispatch_ext_route;
 use crate::schema::{
     BaseSet, CertExpr, CertInterval, CertificateEnvelope, Claim, Completeness, Conclusion,
     RootFactor, Witness,
@@ -83,12 +83,6 @@ fn dispatch_route(claim: &Claim, witness: &Witness, budget: &Budget) -> Result<V
             Conclusion::PolyAntiderivative { .. } | Conclusion::PolyDefiniteIntegral { .. },
             Witness::PolyIntegralQ { .. },
         ) => verify_poly_integral_route(claim, witness, budget),
-        (Conclusion::MatrixEigenpair { .. }, Witness::MatrixEigenQ { .. }) => {
-            verify_matrix_eigen_route(claim, witness, budget)
-        }
-        (Conclusion::GeoSeriesSum { .. }, Witness::GeoSeriesQ { .. }) => {
-            verify_geo_series_route(claim, witness, budget)
-        }
         (Conclusion::RootSet { .. }, Witness::SubstitutionOnly { .. }) => {
             if claim.completeness == Completeness::Complete {
                 return Err(CertError::CompletenessUnproved);
@@ -98,7 +92,7 @@ fn dispatch_route(claim: &Claim, witness: &Witness, budget: &Budget) -> Result<V
         (Conclusion::CaseSplit { branches }, Witness::CasePartition { covered_params }) => {
             check_case_partition(branches, covered_params)
         }
-        _ => Err(CertError::RouteMismatch),
+        _ => dispatch_ext_route(claim, witness, budget).unwrap_or(Err(CertError::RouteMismatch)),
     }
 }
 

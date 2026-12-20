@@ -8,6 +8,9 @@
 
 pub mod calc_q;
 pub mod check;
+pub mod complex_q;
+pub mod conic_q;
+pub mod discrete_q;
 pub mod eigen_q;
 mod guards;
 pub mod ineq_q;
@@ -18,10 +21,16 @@ pub mod poly_q;
 pub mod rat;
 mod routes_ext;
 pub mod schema;
+pub mod schema_types;
 pub mod series_q;
 
 pub use calc_q::{check_poly_antideriv_q, check_poly_definite_q, check_poly_deriv_q};
 pub use check::{CERT_VERSION, verify_certificate, verify_certificate_json};
+pub use complex_q::check_complex_arith_q;
+pub use conic_q::check_conic_q;
+pub use discrete_q::{
+    check_bezout_gcd_q, check_combinatorics_q, check_lcm_via_bezout_q, check_mod_inverse_q,
+};
 pub use eigen_q::check_matrix_eigen_q;
 pub use ineq_q::check_poly_ineq_q;
 pub use json_guard::reject_duplicate_json_keys;
@@ -33,8 +42,9 @@ pub use poly_q::{
 };
 pub use rat::{CertRat, ExactRat};
 pub use schema::{
-    BaseSet, BranchSpec, CertBound, CertExpr, CertInterval, CertRelOp, CertificateEnvelope, Claim,
-    Completeness, Conclusion, ParamDegenerateOutcome, ParamExceptionalBranch, RootFactor, Witness,
+    BaseSet, BranchSpec, CertBound, CertComplex, CertComplexExpr, CertExpr, CertInterval,
+    CertRelOp, CertificateEnvelope, Claim, CombOp, Completeness, Conclusion, ConicCoeffs,
+    ConicFamily, ParamDegenerateOutcome, ParamExceptionalBranch, RootFactor, Witness,
 };
 pub use series_q::check_geo_series_q;
 
