@@ -103,6 +103,11 @@ class ExtendedPlotGalleryTest {
             Triple("{lu({mat({mat_row({2},{1})},{mat_row({4},{5})})})}", LocaleDto.RU, PlotKindDto.FUNCTION),
             Triple("{=({root2({2*x+3})},{x})}", LocaleDto.DE, PlotKindDto.FUNCTION),
             Triple("{=({log({x-1},{2})},{3})}", LocaleDto.AR, PlotKindDto.FUNCTION),
+            Triple(
+                "{mat({mat_row({3})},{mat_row({1})})+mat({mat_row({1})},{mat_row({2})})}",
+                LocaleDto.ES,
+                PlotKindDto.FUNCTION,
+            ),
         )
         for ((protocol, locale, expectedKind) in cases) {
             val resp = NativeSolverClient.solve(SolveRequest(protocolInput = protocol, locale = locale))
