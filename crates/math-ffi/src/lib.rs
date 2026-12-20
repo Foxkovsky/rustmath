@@ -31,6 +31,7 @@ mod plot_grad_field;
 mod plot_implicit;
 mod plot_improper;
 mod plot_inequality;
+mod plot_laplace;
 mod plot_limit;
 mod plot_linalg;
 mod plot_ode_field;

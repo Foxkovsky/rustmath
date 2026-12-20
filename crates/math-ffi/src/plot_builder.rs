@@ -105,6 +105,9 @@ fn build_method_plot(
         MethodId::OdeSystem => {
             crate::plot_ode_phase::build_ode_phase_plot(solution, report, locale)
         }
+        MethodId::LaplaceTransform | MethodId::InverseLaplace => {
+            crate::plot_laplace::build_laplace_plot(solution, report, locale)
+        }
         MethodId::MatrixDet => crate::plot_det2d::build_det2d_plot(solution, report, locale),
         MethodId::VectorOps => crate::plot_linalg::build_vector_plot(solution, report, locale),
         MethodId::CombinatoricsEval => {
