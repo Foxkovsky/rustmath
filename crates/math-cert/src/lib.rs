@@ -7,6 +7,7 @@
 #![forbid(unsafe_code)]
 
 pub mod analysis_q;
+mod area_sign;
 pub mod calc_ext_q;
 pub mod calc_q;
 pub mod check;

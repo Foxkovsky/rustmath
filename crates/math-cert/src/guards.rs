@@ -5,6 +5,16 @@ use std::collections::BTreeSet;
 use crate::CertError;
 use crate::schema::{CertExpr, Claim, Conclusion};
 
+pub(crate) fn require_closed_constant_claim(claim: &Claim) -> Result<(), CertError> {
+    if !claim.assumptions.is_empty() || !claim.domain_restrictions.is_empty() {
+        return Err(CertError::UnexpectedSideConditions);
+    }
+    if !claim.targets.is_empty() {
+        return Err(CertError::InvalidTargetArity);
+    }
+    Ok(())
+}
+
 /// Ensures every denominator containing a variable is explicitly excluded in `domain_restrictions`.
 pub(crate) fn check_domain_exclusions(claim: &Claim) -> Result<(), CertError> {
     let mut denoms = Vec::new();
@@ -148,6 +158,9 @@ pub(crate) fn check_bound_variables(claim: &Claim) -> Result<(), CertError> {
     }
     let mut seen = BTreeSet::new();
     collect_vars(&claim.problem, &mut seen);
+    for restriction in &claim.domain_restrictions {
+        collect_vars(restriction, &mut seen);
+    }
     match &claim.conclusion {
         Conclusion::Identity { lhs, rhs } => {
             collect_vars(lhs, &mut seen);

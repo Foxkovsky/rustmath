@@ -1,6 +1,7 @@
 //! Extended route dispatchers (Routes #21-#25) keeping `routes_ext.rs` compact.
 
 use crate::analysis_q::{check_func_feature_q, check_nonlinear_system_q, check_poly_area_split_q};
+use crate::guards::require_closed_constant_claim;
 use crate::multivar_q::{check_gradient_q, check_implicit_deriv_q, check_trig_circle_q};
 use crate::ode_sum_q::{check_finite_sum_q, check_ode_system_q};
 use crate::row_limit_q::{
@@ -8,16 +9,6 @@ use crate::row_limit_q::{
 };
 use crate::schema::{BaseSet, CertExpr, Claim, Conclusion, RatLimitTarget, Witness};
 use crate::{Budget, CertError, Verdict};
-
-fn require_closed_constant_claim(claim: &Claim) -> Result<(), CertError> {
-    if !claim.assumptions.is_empty() || !claim.domain_restrictions.is_empty() {
-        return Err(CertError::UnexpectedSideConditions);
-    }
-    if !claim.targets.is_empty() {
-        return Err(CertError::InvalidTargetArity);
-    }
-    Ok(())
-}
 
 pub(crate) fn dispatch_ext2_route(
     claim: &Claim,
@@ -226,6 +217,10 @@ fn verify_nonlinear_system_route(
     };
     if tuples != w_tuples {
         return Err(CertError::ConclusionMismatch);
+    }
+    // Substitution proves membership only. Empty answers need an exclusion proof.
+    if claim.completeness != crate::Completeness::SoundOnly || tuples.is_empty() {
+        return Err(CertError::CompletenessUnproved);
     }
     check_nonlinear_system_q(*arity, equations, tuples, budget)?;
     Ok(Verdict::Accepted)

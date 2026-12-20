@@ -1,0 +1,101 @@
+//! Exact sign-change detection for polynomial area certificates.
+use crate::CertError;
+use crate::ode_poly_q::{poly_deriv, poly_eval, trim_poly};
+use crate::rat::ExactRat;
+
+type Poly = Vec<ExactRat>;
+
+/// All sign-changing roots must be partition nodes. Each Sturm chain counts
+/// distinct roots. Its last member is gcd(p,p'), lowering every multiplicity
+/// by one, so alternating the counts retains exactly the odd multiplicities.
+pub(super) fn check_partition(
+    p: &[ExactRat],
+    nodes: &[ExactRat],
+    bits: u64,
+) -> Result<(), CertError> {
+    let [lower, interior @ .., upper] = nodes else {
+        return Err(CertError::ProblemConclusionMismatch);
+    };
+    if nodes.windows(2).any(|w| !w[0].cmp_exact(&w[1]).is_lt()) {
+        return Err(CertError::NonCanonicalWitness);
+    }
+    let mut current = p.to_vec();
+    let mut odd = 0;
+    let mut add = true;
+    while current.len() > 1 {
+        let (mut count, gcd) = count_open(&current, lower, upper, bits)?;
+        for node in interior {
+            if poly_eval(&current, node, bits)?.is_zero() {
+                count -= 1;
+            }
+        }
+        odd += if add { count } else { -count };
+        add = !add;
+        current = gcd;
+    }
+    if odd != 0 {
+        return Err(CertError::ConclusionMismatch);
+    }
+    Ok(())
+}
+
+fn count_open(
+    p: &[ExactRat],
+    a: &ExactRat,
+    b: &ExactRat,
+    bits: u64,
+) -> Result<(i64, Poly), CertError> {
+    let mut prev = p.to_vec();
+    let mut next = poly_deriv(p, bits)?;
+    let mut left = side_sign(&prev, a, false, bits)?;
+    let mut right = side_sign(&prev, b, true, bits)?;
+    let mut count = 0;
+    while !next.is_empty() {
+        let l = side_sign(&next, a, false, bits)?;
+        let r = side_sign(&next, b, true, bits)?;
+        count += i64::from(l != left) - i64::from(r != right);
+        left = l;
+        right = r;
+        let remainder = negative_remainder(prev, &next, bits)?;
+        prev = next;
+        next = remainder;
+    }
+    Ok((count, prev))
+}
+
+/// Evaluate just inside the interval. At a repeated endpoint root the
+/// entire chain can vanish, so simply skipping zero entries would be wrong.
+fn side_sign(p: &[ExactRat], x: &ExactRat, from_left: bool, bits: u64) -> Result<i8, CertError> {
+    let mut sign = poly_eval(p, x, bits)?.sign_i8();
+    if sign != 0 {
+        return Ok(sign);
+    }
+    let mut deriv = poly_deriv(p, bits)?;
+    let mut negate = from_left;
+    while !deriv.is_empty() {
+        sign = poly_eval(&deriv, x, bits)?.sign_i8();
+        if sign != 0 {
+            return Ok(if negate { -sign } else { sign });
+        }
+        deriv = poly_deriv(&deriv, bits)?;
+        negate ^= from_left;
+    }
+    Err(CertError::NonCanonicalWitness)
+}
+
+fn negative_remainder(
+    mut dividend: Poly,
+    divisor: &[ExactRat],
+    bits: u64,
+) -> Result<Poly, CertError> {
+    let leading = divisor.last().ok_or(CertError::NonCanonicalWitness)?;
+    while dividend.len() >= divisor.len() {
+        let shift = dividend.len() - divisor.len();
+        let factor = dividend[dividend.len() - 1].checked_div(leading, bits)?;
+        for (c, d) in dividend[shift..].iter_mut().zip(divisor) {
+            *c = c.checked_sub(&factor.checked_mul(d, bits)?, bits)?;
+        }
+        dividend = trim_poly(dividend);
+    }
+    Ok(dividend.iter().map(ExactRat::neg).collect())
+}

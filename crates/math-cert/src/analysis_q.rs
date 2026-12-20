@@ -68,6 +68,9 @@ pub fn check_poly_area_split_q(
     if poly.len() > budget.max_degree + 1 || antideriv.len() > budget.max_degree + 2 {
         return Err(CertError::BudgetExceeded("degree"));
     }
+    if nodes.len() > budget.max_nodes {
+        return Err(CertError::BudgetExceeded("nodes"));
+    }
     if nodes.len() < 2 || signs.len() + 1 != nodes.len() {
         return Err(CertError::ProblemConclusionMismatch);
     }
@@ -87,19 +90,11 @@ pub fn check_poly_area_split_q(
     if pts.first() != Some(&lo) || pts.last() != Some(&hi) {
         return Err(CertError::ProblemConclusionMismatch);
     }
-    let half = CertRat::new(1, 2).to_exact(bits)?;
+    crate::area_sign::check_partition(&p, &pts, bits)?;
     let mut total = ExactRat::zero();
     for (pair, &pos) in pts.windows(2).zip(signs.iter()) {
         let (a, b) = (&pair[0], &pair[1]);
-        if a.cmp_exact(b) != core::cmp::Ordering::Less {
-            return Err(CertError::NonCanonicalWitness);
-        }
-        let mid = a.checked_add(b, bits)?.checked_mul(&half, bits)?;
-        let p_mid = poly_eval(&p, &mid, bits)?;
-        let signed_mid = if pos { p_mid } else { p_mid.neg() };
-        if signed_mid.sign_i8() < 0 {
-            return Err(CertError::ConclusionMismatch);
-        }
+        // A continuous polynomial with no sign change has the sign of its integral.
         let diff = poly_eval(&f, b, bits)?.checked_sub(&poly_eval(&f, a, bits)?, bits)?;
         let sub_area = if pos { diff } else { diff.neg() };
         if sub_area.sign_i8() < 0 {
