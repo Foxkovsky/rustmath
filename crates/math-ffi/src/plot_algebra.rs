@@ -52,6 +52,9 @@ pub(crate) fn build_algebra_plot(
         Answer::Conditional { .. } if solution.method == MethodId::ParametricStandard => {
             crate::plot_param::build_parametric_plot(solution, report, locale)
         }
+        Answer::Conditional { .. } if solution.method == MethodId::SystemParametric => {
+            crate::plot_param_system::build_parametric_system_plot(solution, report, locale)
+        }
         _ => None,
     }
 }

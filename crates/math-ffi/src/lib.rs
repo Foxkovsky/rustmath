@@ -39,6 +39,7 @@ mod plot_ode_field;
 mod plot_ode_phase;
 mod plot_param;
 mod plot_param_labels;
+mod plot_param_system;
 mod plot_power_series;
 mod plot_riemann;
 mod plot_sampling;

@@ -207,7 +207,10 @@ fn single_parameter(problem: &Expr, var: &SymbolId) -> Option<SymbolId> {
     others.next().is_none().then_some(param)
 }
 
-fn collect_critical_params(branches: &[ConditionalBranch], param: &SymbolId) -> Vec<Rat> {
+pub(crate) fn collect_critical_params(
+    branches: &[ConditionalBranch],
+    param: &SymbolId,
+) -> Vec<Rat> {
     let mut found = BTreeSet::new();
     let opts = Opts::new().with_target_var(param.clone());
     for branch in branches {
@@ -241,7 +244,7 @@ fn as_bounded_rat(expr: &Expr) -> Option<Rat> {
     (r >= bound.neg_val() && r <= bound).then_some(r)
 }
 
-fn build_sample_values(critical: &[Rat]) -> Vec<(Rat, bool)> {
+pub(crate) fn build_sample_values(critical: &[Rat]) -> Vec<(Rat, bool)> {
     let crit_set: BTreeSet<Rat> = critical.iter().cloned().collect();
     let mut values = crit_set.clone();
     let one = Rat::one();
@@ -330,7 +333,7 @@ fn classify_snapshot(
     }
 }
 
-fn rat_to_expr(value: &Rat) -> Expr {
+pub(crate) fn rat_to_expr(value: &Rat) -> Expr {
     if value.is_integer() {
         Expr::Int(value.numer())
     } else {
@@ -338,7 +341,7 @@ fn rat_to_expr(value: &Rat) -> Expr {
     }
 }
 
-fn format_rat(value: &Rat) -> String {
+pub(crate) fn format_rat(value: &Rat) -> String {
     if value.is_integer() {
         format!("{}", value.numer())
     } else {
@@ -346,7 +349,7 @@ fn format_rat(value: &Rat) -> String {
     }
 }
 
-fn substitute(expr: &Expr, var: &SymbolId, replacement: &Expr) -> Expr {
+pub(crate) fn substitute(expr: &Expr, var: &SymbolId, replacement: &Expr) -> Expr {
     match expr {
         Expr::Symbol(s) if s == var => replacement.clone(),
         Expr::Add(items) => Expr::add(
@@ -374,6 +377,11 @@ fn substitute(expr: &Expr, var: &SymbolId, replacement: &Expr) -> Expr {
             *k,
             args.iter()
                 .map(|a| substitute(a, var, replacement))
+                .collect(),
+        ),
+        Expr::System(eqs) => Expr::System(
+            eqs.iter()
+                .map(|eq| substitute(eq, var, replacement))
                 .collect(),
         ),
         other => other.clone(),

@@ -111,6 +111,21 @@ pub(crate) fn regime_one(critical: bool, locale: LocaleDto) -> String {
         .to_owned()
 }
 
+const REGIME_UNIQUE_SYS: [&str; 8] = [
+    "Unique intersection",
+    "Единственное пересечение",
+    "Intersección única",
+    "Intersection unique",
+    "Eindeutiger Schnittpunkt",
+    "تقاطع وحيد",
+    "唯一交点",
+    "Interseção única",
+];
+
+pub(crate) fn regime_unique_system(locale: LocaleDto) -> String {
+    locale.pick(REGIME_UNIQUE_SYS).to_owned()
+}
+
 pub(crate) fn regime_many(count: usize, locale: LocaleDto) -> String {
     let ru = if (2..=4).contains(&(count % 10)) && !(12..=14).contains(&(count % 100)) {
         "вещественных корня"
