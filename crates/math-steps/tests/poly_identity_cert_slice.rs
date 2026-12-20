@@ -4,10 +4,11 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use math_cert::{
-    BaseSet, Budget, CERT_VERSION, CertError, CertExpr, CertRat, CertificateEnvelope, Claim,
-    Completeness, Conclusion, RootFactor, Verdict, Witness, verify_certificate_json,
+    BaseSet, Budget, CERT_VERSION, CertBound, CertError, CertExpr, CertInterval, CertRat,
+    CertRelOp, CertificateEnvelope, Claim, Completeness, Conclusion, RootFactor, Verdict, Witness,
+    verify_certificate_json,
 };
-use math_core::ast::{Answer, Expr, SymbolId, to_expr};
+use math_core::ast::{Answer, Bound, Endpoint, Expr, Interval, SymbolId, to_expr};
 use math_core::parser::parse_protocol;
 use math_core::poly::unipoly::UniPoly;
 use math_core::{Opts, solve_with_report};
@@ -360,5 +361,96 @@ fn rational_cancel_slice_renders_all_locales_and_enforces_domain_exclusion() {
     assert_eq!(
         verify_certificate_json(&bad_json, &unguarded, &Budget::default()),
         Err(CertError::LostDomainExclusion)
+    );
+}
+
+fn bound_to_cert(b: &Bound) -> CertBound {
+    match b.endpoint() {
+        Endpoint::NegInf | Endpoint::PosInf => CertBound {
+            value: None,
+            closed: false,
+        },
+        Endpoint::Finite(expr) => {
+            let CertExpr::Rat { value } = expr_to_cert(expr) else {
+                panic!("expected exact rational interval endpoint, got {expr:?}");
+            };
+            CertBound {
+                value: Some(value),
+                closed: b.is_inclusive(),
+            }
+        }
+        other => panic!("unexpected endpoint variant {other:?}"),
+    }
+}
+
+fn intervals_to_cert(ivs: &[Interval]) -> Vec<CertInterval> {
+    ivs.iter()
+        .map(|iv| CertInterval {
+            lower: bound_to_cert(iv.lower()),
+            upper: bound_to_cert(iv.upper()),
+        })
+        .collect()
+}
+
+#[test]
+fn poly_sign_interval_slice_renders_all_locales_and_verifies_certificate() {
+    let parsed = parse_protocol("{x^3-6x^2+11x-6>=0}").unwrap();
+    let problem = to_expr(&parsed).unwrap();
+    let (solution, report) = solve_with_report(&problem, &Opts::default()).unwrap();
+    assert!(report.passed());
+    let Answer::IntervalSet {
+        intervals: ref ivs, ..
+    } = solution.answer
+    else {
+        panic!("expected IntervalSet answer, got {:?}", solution.answer);
+    };
+    for locale in ALL_LOCALES {
+        let rendered = render_solution(&solution, locale).unwrap();
+        assert!(!rendered.steps.is_empty() && !rendered.answer.is_empty());
+    }
+    let lhs = expr_to_cert(&to_expr(&parse_protocol("{x^3-6x^2+11x-6}").unwrap()).unwrap());
+    let rhs = CertExpr::Rat {
+        value: CertRat::from_int(0),
+    };
+    let claim = Claim {
+        problem: CertExpr::Ineq {
+            rel: CertRelOp::Ge,
+            lhs: Box::new(lhs),
+            rhs: Box::new(rhs),
+        },
+        targets: vec!["x".to_owned()],
+        base_set: BaseSet::Reals,
+        domain_restrictions: Vec::new(),
+        assumptions: Vec::new(),
+        conclusion: Conclusion::IntervalSet {
+            intervals: intervals_to_cert(ivs),
+        },
+        completeness: Completeness::Complete,
+    };
+    let env = CertificateEnvelope {
+        version: CERT_VERSION,
+        claim: claim.clone(),
+        witness: Witness::PolySignIntervalQ {
+            leading: CertRat::from_int(1),
+            factors: vec![
+                RootFactor {
+                    root: CertRat::from_int(1),
+                    multiplicity: 1,
+                },
+                RootFactor {
+                    root: CertRat::from_int(2),
+                    multiplicity: 1,
+                },
+                RootFactor {
+                    root: CertRat::from_int(3),
+                    multiplicity: 1,
+                },
+            ],
+        },
+    };
+    let json = serde_json::to_string(&env).unwrap();
+    assert_eq!(
+        verify_certificate_json(&json, &claim, &Budget::default()),
+        Ok(Verdict::Accepted)
     );
 }

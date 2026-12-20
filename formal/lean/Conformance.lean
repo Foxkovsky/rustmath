@@ -6,6 +6,7 @@ import PolyIdentity
 import PolyRootCert
 import LinearSystemCert
 import RationalCancelCert
+import PolyIneqCert
 
 open RustMath.Cert
 
@@ -135,3 +136,41 @@ theorem reject_rational_cancel_wrong_quotient :
 
 theorem reject_rational_cancel_zero_denom :
     checkRationalCancel (.const (i 0)) (.sub .var .var) xPlus1 [] [i 1, i 1] = false := by decide
+
+-- v4.3 Route #5: Polynomial sign-interval inequalities (`PolySignIntervalQ`)
+private def bInf : RatBound := ⟨none, false⟩
+private def bOpen (n : Int) : RatBound := ⟨some (i n), false⟩
+private def bClosed (n : Int) : RatBound := ⟨some (i n), true⟩
+
+theorem accept_poly_ineq_quadratic_lt :
+    checkPolyIneq .lt (.pow .var 2) (.const (i 4)) (i 1) [⟨i (-2), 1⟩, ⟨i 2, 1⟩]
+      [⟨bOpen (-2), bOpen 2⟩] = true := by decide
+
+theorem accept_poly_ineq_cubic_ge :
+    checkPolyIneq .ge cubicEqLhs (.const (i 0)) (i 1) cubicFactors
+      [⟨bClosed 1, bClosed 2⟩, ⟨bClosed 3, bInf⟩] = true := by decide
+
+theorem accept_poly_ineq_double_root_ge_all_reals :
+    checkPolyIneq .ge (.pow (.sub .var (.const (i 1))) 2) (.const (i 0)) (i 1) [⟨i 1, 2⟩]
+      [⟨bInf, bInf⟩] = true := by decide
+
+theorem accept_poly_ineq_double_root_le_singleton :
+    checkPolyIneq .le (.pow (.sub .var (.const (i 1))) 2) (.const (i 0)) (i 1) [⟨i 1, 2⟩]
+      [⟨bClosed 1, bClosed 1⟩] = true := by decide
+
+theorem accept_poly_ineq_double_root_lt_empty :
+    checkPolyIneq .lt (.pow (.sub .var (.const (i 1))) 2) (.const (i 0)) (i 1) [⟨i 1, 2⟩]
+      [] = true := by decide
+
+theorem reject_poly_ineq_wrong_closure :
+    checkPolyIneq .lt (.pow .var 2) (.const (i 4)) (i 1) [⟨i (-2), 1⟩, ⟨i 2, 1⟩]
+      [⟨bClosed (-2), bClosed 2⟩] = false := by decide
+
+theorem reject_poly_ineq_unsorted_roots :
+    checkPolyIneq .lt (.pow .var 2) (.const (i 4)) (i 1) [⟨i 2, 1⟩, ⟨i (-2), 1⟩]
+      [⟨bOpen (-2), bOpen 2⟩] = false := by decide
+
+theorem reject_poly_ineq_flipped_negative_leading :
+    checkPolyIneq .gt (.sub (.const (i 4)) (.pow .var 2)) (.const (i 0)) (i (-1))
+      [⟨i (-2), 1⟩, ⟨i 2, 1⟩]
+      [⟨bInf, bOpen (-2)⟩, ⟨bOpen 2, bInf⟩] = false := by decide

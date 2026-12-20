@@ -42,6 +42,40 @@ pub enum Completeness {
     Complete,
 }
 
+/// Ordering predicate for polynomial inequality certificates.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CertRelOp {
+    /// Strict less-than `<`.
+    Lt,
+    /// Non-strict less-or-equal `<=`.
+    Le,
+    /// Strict greater-than `>`.
+    Gt,
+    /// Non-strict greater-or-equal `>=`.
+    Ge,
+}
+
+/// One lower or upper endpoint of a certified real/rational interval.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CertBound {
+    /// Finite canonical rational endpoint, or `None` for `-inf` (lower) / `+inf` (upper).
+    pub value: Option<CertRat>,
+    /// True iff the endpoint is included (must be `false` when `value` is `None`).
+    pub closed: bool,
+}
+
+/// One canonical non-empty interval `[lower, upper]` (or open/half-open/unbounded).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CertInterval {
+    /// Lower bound.
+    pub lower: CertBound,
+    /// Upper bound.
+    pub upper: CertBound,
+}
+
 /// Structured univariate expression for the certificate language.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
@@ -105,6 +139,15 @@ pub enum CertExpr {
         /// Right side.
         rhs: Box<Self>,
     },
+    /// Ordering predicate `lhs rel rhs` (`<`, `<=`, `>`, `>=`).
+    Ineq {
+        /// Comparison operator.
+        rel: CertRelOp,
+        /// Left side.
+        lhs: Box<Self>,
+        /// Right side.
+        rhs: Box<Self>,
+    },
     /// Conjunction of equations forming a system.
     System {
         /// Ordered equation expressions.
@@ -132,6 +175,11 @@ pub enum Conclusion {
     LinearSolution {
         /// Ordered solution coordinates matching `targets`.
         values: Vec<CertRat>,
+    },
+    /// Canonical disjoint coalesced solution intervals of an inequality.
+    IntervalSet {
+        /// Ordered disjoint intervals (empty vector for no solution).
+        intervals: Vec<CertInterval>,
     },
     /// Claim that all values in the base set satisfy the problem.
     AllBaseSet,
@@ -209,6 +257,13 @@ pub enum Witness {
         denom_coeffs: Vec<CertRat>,
         /// Canonical ascending coefficients of simplified polynomial `R(x)`.
         quotient_coeffs: Vec<CertRat>,
+    },
+    /// Complete sign-chart witness `leading * prod_i (x - root_i)^m_i` for a split polynomial inequality.
+    PolySignIntervalQ {
+        /// Nonzero canonical leading coefficient.
+        leading: CertRat,
+        /// Strictly increasing rational roots with positive multiplicities.
+        factors: Vec<RootFactor>,
     },
     /// Substitution-only verification witness (sound-only; cannot discharge `Complete`).
     SubstitutionOnly {

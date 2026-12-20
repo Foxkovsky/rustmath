@@ -95,6 +95,24 @@ impl ExactRat {
         self.num == Integer::ZERO
     }
 
+    /// Returns `-1`, `0`, or `1` according to the sign of this rational.
+    #[must_use]
+    pub fn sign_i8(&self) -> i8 {
+        match self.num.sign() {
+            core::cmp::Ordering::Less => -1,
+            core::cmp::Ordering::Equal => 0,
+            core::cmp::Ordering::Greater => 1,
+        }
+    }
+
+    /// Exact mathematical comparison `self <=> rhs` in `Q`.
+    #[must_use]
+    pub fn cmp_exact(&self, rhs: &Self) -> core::cmp::Ordering {
+        let lhs_cross = &self.num * Integer::from(&rhs.den);
+        let rhs_cross = &rhs.num * Integer::from(&self.den);
+        lhs_cross.cmp(&rhs_cross)
+    }
+
     /// Checks that numerator and denominator stay within the bit budget.
     pub fn check_bits(&self, max_bits: u64) -> Result<(), CertError> {
         if self.num.significant_bits() > max_bits || self.den.significant_bits() > max_bits {

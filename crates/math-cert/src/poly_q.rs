@@ -202,7 +202,11 @@ fn poly_add(a: &[ExactRat], b: &[ExactRat], max_bits: u64) -> Result<Vec<ExactRa
     Ok(trim_zeros(out))
 }
 
-fn poly_sub(a: &[ExactRat], b: &[ExactRat], max_bits: u64) -> Result<Vec<ExactRat>, CertError> {
+pub(crate) fn poly_sub(
+    a: &[ExactRat],
+    b: &[ExactRat],
+    max_bits: u64,
+) -> Result<Vec<ExactRat>, CertError> {
     let len = a.len().max(b.len());
     let mut out = Vec::with_capacity(len);
     for i in 0..len {
@@ -213,7 +217,11 @@ fn poly_sub(a: &[ExactRat], b: &[ExactRat], max_bits: u64) -> Result<Vec<ExactRa
     Ok(trim_zeros(out))
 }
 
-fn poly_mul(a: &[ExactRat], b: &[ExactRat], budget: &Budget) -> Result<Vec<ExactRat>, CertError> {
+pub(crate) fn poly_mul(
+    a: &[ExactRat],
+    b: &[ExactRat],
+    budget: &Budget,
+) -> Result<Vec<ExactRat>, CertError> {
     if a.is_empty() || b.is_empty() {
         return Ok(Vec::new());
     }
@@ -237,7 +245,11 @@ fn poly_mul(a: &[ExactRat], b: &[ExactRat], budget: &Budget) -> Result<Vec<Exact
     Ok(trim_zeros(out))
 }
 
-fn poly_pow(base: &[ExactRat], mut exp: u32, budget: &Budget) -> Result<Vec<ExactRat>, CertError> {
+pub(crate) fn poly_pow(
+    base: &[ExactRat],
+    mut exp: u32,
+    budget: &Budget,
+) -> Result<Vec<ExactRat>, CertError> {
     let mut acc = vec![ExactRat::one()];
     let mut cur = base.to_vec();
     while exp > 0 {
