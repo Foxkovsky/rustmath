@@ -104,6 +104,12 @@ pub(crate) fn check_bound_variables(claim: &Claim) -> Result<(), CertError> {
             collect_vars(quotient, &mut seen);
             collect_vars(remainder, &mut seen);
         }
+        Conclusion::PolyDerivative { derivative, .. } => {
+            collect_vars(derivative, &mut seen);
+        }
+        Conclusion::PolyAntiderivative { antiderivative } => {
+            collect_vars(antiderivative, &mut seen);
+        }
         _ => {}
     }
     for var in seen {

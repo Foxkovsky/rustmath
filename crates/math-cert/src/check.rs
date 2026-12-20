@@ -1,7 +1,9 @@
 //! Top-level certificate replay and fail-closed contract validation.
 
+use crate::calc_q::{check_poly_antideriv_q, check_poly_definite_q, check_poly_deriv_q};
 use crate::guards::{check_bound_variables, check_domain_exclusions};
 use crate::ineq_q::check_poly_ineq_q;
+use crate::json_guard::reject_duplicate_json_keys;
 use crate::linear_q::check_linear_system_q;
 use crate::param_q::check_parametric_linear_q;
 use crate::poly_q::{
@@ -9,7 +11,7 @@ use crate::poly_q::{
 };
 use crate::schema::{
     BaseSet, CertExpr, CertInterval, CertificateEnvelope, Claim, Completeness, Conclusion,
-    RootFactor, Witness, reject_duplicate_json_keys,
+    RootFactor, Witness,
 };
 use crate::{Budget, CertError, Verdict};
 
@@ -73,6 +75,13 @@ fn dispatch_route(claim: &Claim, witness: &Witness, budget: &Budget) -> Result<V
         (Conclusion::PolyDivision { .. }, Witness::PolyDivQ { .. }) => {
             verify_poly_div_route(claim, witness, budget)
         }
+        (Conclusion::PolyDerivative { .. }, Witness::PolyDerivQ { .. }) => {
+            verify_poly_deriv_route(claim, witness, budget)
+        }
+        (
+            Conclusion::PolyAntiderivative { .. } | Conclusion::PolyDefiniteIntegral { .. },
+            Witness::PolyIntegralQ { .. },
+        ) => verify_poly_integral_route(claim, witness, budget),
         (Conclusion::RootSet { .. }, Witness::SubstitutionOnly { .. }) => {
             if claim.completeness == Completeness::Complete {
                 return Err(CertError::CompletenessUnproved);
@@ -319,6 +328,94 @@ fn verify_poly_div_route(
         remainder_coeffs,
         budget,
     )?;
+    Ok(Verdict::Accepted)
+}
+
+fn verify_poly_deriv_route(
+    claim: &Claim,
+    witness: &Witness,
+    budget: &Budget,
+) -> Result<Verdict, CertError> {
+    let (
+        Conclusion::PolyDerivative { order, derivative },
+        Witness::PolyDerivQ {
+            input_coeffs,
+            deriv_coeffs,
+        },
+    ) = (&claim.conclusion, witness)
+    else {
+        return Err(CertError::RouteMismatch);
+    };
+    if !matches!(
+        claim.base_set,
+        BaseSet::Rationals | BaseSet::Reals | BaseSet::Complex
+    ) {
+        return Err(CertError::UnsupportedBaseSet);
+    }
+    if !claim.assumptions.is_empty() || !claim.domain_restrictions.is_empty() {
+        return Err(CertError::UnexpectedSideConditions);
+    }
+    let [var] = claim.targets.as_slice() else {
+        return Err(CertError::InvalidTargetArity);
+    };
+    check_poly_deriv_q(
+        *order,
+        &claim.problem,
+        derivative,
+        var,
+        input_coeffs,
+        deriv_coeffs,
+        budget,
+    )?;
+    Ok(Verdict::Accepted)
+}
+
+fn verify_poly_integral_route(
+    claim: &Claim,
+    witness: &Witness,
+    budget: &Budget,
+) -> Result<Verdict, CertError> {
+    let Witness::PolyIntegralQ {
+        integrand_coeffs,
+        antideriv_coeffs,
+    } = witness
+    else {
+        return Err(CertError::RouteMismatch);
+    };
+    if !matches!(claim.base_set, BaseSet::Rationals | BaseSet::Reals) {
+        return Err(CertError::UnsupportedBaseSet);
+    }
+    if !claim.assumptions.is_empty() || !claim.domain_restrictions.is_empty() {
+        return Err(CertError::UnexpectedSideConditions);
+    }
+    let [var] = claim.targets.as_slice() else {
+        return Err(CertError::InvalidTargetArity);
+    };
+    match &claim.conclusion {
+        Conclusion::PolyAntiderivative { antiderivative } => check_poly_antideriv_q(
+            &claim.problem,
+            antiderivative,
+            var,
+            integrand_coeffs,
+            antideriv_coeffs,
+            budget,
+        )?,
+        Conclusion::PolyDefiniteIntegral {
+            lower,
+            upper,
+            value,
+        } => check_poly_definite_q(
+            &claim.problem,
+            lower,
+            upper,
+            value,
+            var,
+            integrand_coeffs,
+            antideriv_coeffs,
+            budget,
+        )?,
+        _ => return Err(CertError::RouteMismatch),
+    }
     Ok(Verdict::Accepted)
 }
 

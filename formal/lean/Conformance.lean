@@ -9,6 +9,8 @@ import RationalCancelCert
 import PolyIneqCert
 import ParametricLinearCert
 import PolyDivCert
+import PolyDerivCert
+import PolyIntegralCert
 
 open RustMath.Cert
 
@@ -257,3 +259,37 @@ theorem reject_poly_div_unreduced_remainder_degree :
 theorem reject_poly_div_zero_divisor :
     checkPolyDiv divDividend (.const (i 0)) (.const (i 0)) divDividend
       [] [] [i 1, i (-5), i 2, i 1] = false := by decide
+
+-- v4.4 Route #8: Formal polynomial differentiation (`PolyDerivQ`)
+-- d/dx (x^3 - 3x^2 + 5) = 3x^2 - 6x
+private def derivPoly : PolyExpr :=
+  .add (.sub (.pow .var 3) (.mul (.const (i 3)) (.pow .var 2))) (.const (i 5))
+private def derivOut1 : PolyExpr :=
+  .sub (.mul (.const (i 3)) (.pow .var 2)) (.mul (.const (i 6)) .var)
+private def derivOut2 : PolyExpr :=
+  .sub (.mul (.const (i 6)) .var) (.const (i 6))
+
+theorem accept_poly_deriv_first_and_second_order :
+    checkPolyDeriv 1 derivPoly derivOut1 [i 5, i 0, i (-3), i 1] [i 0, i (-6), i 3] = true ∧
+    checkPolyDeriv 2 derivPoly derivOut2 [i 5, i 0, i (-3), i 1] [i (-6), i 6] = true := by decide
+
+theorem reject_poly_deriv_mutated_coeff_or_zero_order :
+    checkPolyDeriv 1 derivPoly (.sub (.mul (.const (i 3)) (.pow .var 2)) (.mul (.const (i 5)) .var))
+      [i 5, i 0, i (-3), i 1] [i 0, i (-5), i 3] = false ∧
+    checkPolyDeriv 0 derivPoly derivPoly [i 5, i 0, i (-3), i 1] [i 5, i 0, i (-3), i 1] = false := by decide
+
+-- v4.4 Route #9: Polynomial antiderivative & definite FTC (`PolyIntegralQ`)
+-- ∫ (3x^2 - 2x + 1) dx = x^3 - x^2 + x (+ C),  ∫_0^2 (3x^2 - 2x + 1) dx = 6
+private def intIntegrand : PolyExpr :=
+  .add (.sub (.mul (.const (i 3)) (.pow .var 2)) (.mul (.const (i 2)) .var)) (.const (i 1))
+private def intAntideriv : PolyExpr :=
+  .add (.sub (.pow .var 3) (.pow .var 2)) .var
+
+theorem accept_poly_antideriv_and_definite_ftc :
+    checkPolyAntideriv intIntegrand intAntideriv [i 1, i (-2), i 3] [i 0, i 1, i (-1), i 1] = true ∧
+    checkPolyDefinite intIntegrand (i 0) (i 2) (i 6) [i 1, i (-2), i 3] [i 0, i 1, i (-1), i 1] = true ∧
+    checkPolyDefinite intIntegrand (i 0) (i 2) (i 6) [i 1, i (-2), i 3] [i 7, i 1, i (-1), i 1] = true := by decide
+
+theorem reject_poly_definite_forged_value_or_wrong_antideriv :
+    checkPolyDefinite intIntegrand (i 0) (i 2) (i 7) [i 1, i (-2), i 3] [i 0, i 1, i (-1), i 1] = false ∧
+    checkPolyAntideriv intIntegrand (.add (.pow .var 3) .var) [i 1, i (-2), i 3] [i 0, i 1, i 0, i 1] = false := by decide

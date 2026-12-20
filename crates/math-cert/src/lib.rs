@@ -6,17 +6,21 @@
 
 #![forbid(unsafe_code)]
 
+pub mod calc_q;
 pub mod check;
 mod guards;
 pub mod ineq_q;
+mod json_guard;
 pub mod linear_q;
 pub mod param_q;
 pub mod poly_q;
 pub mod rat;
 pub mod schema;
 
+pub use calc_q::{check_poly_antideriv_q, check_poly_definite_q, check_poly_deriv_q};
 pub use check::{CERT_VERSION, verify_certificate, verify_certificate_json};
 pub use ineq_q::check_poly_ineq_q;
+pub use json_guard::reject_duplicate_json_keys;
 pub use linear_q::check_linear_system_q;
 pub use param_q::check_parametric_linear_q;
 pub use poly_q::{
@@ -27,7 +31,6 @@ pub use rat::{CertRat, ExactRat};
 pub use schema::{
     BaseSet, BranchSpec, CertBound, CertExpr, CertInterval, CertRelOp, CertificateEnvelope, Claim,
     Completeness, Conclusion, ParamDegenerateOutcome, ParamExceptionalBranch, RootFactor, Witness,
-    reject_duplicate_json_keys,
 };
 
 /// Verification verdict returned only on full independent replay success.
