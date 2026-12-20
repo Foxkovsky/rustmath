@@ -108,6 +108,26 @@ fn build_method_plot(
         MethodId::LaplaceTransform | MethodId::InverseLaplace => {
             crate::plot_laplace::build_laplace_plot(solution, report, locale)
         }
+        MethodId::TaylorExpand => {
+            crate::plot_calculus_ext::build_taylor_plot(solution, report, locale)
+        }
+        MethodId::SumFinite => {
+            crate::plot_calculus_ext::build_finite_sum_plot(solution, report, locale)
+        }
+        MethodId::TrigStandard => crate::plot_trig::build_trig_eval_plot(solution, report, locale),
+        MethodId::PolyFactoring => {
+            crate::plot_poly_factor::build_poly_factor_plot(solution, report, locale)
+        }
+        _ => build_m4_or_algebra_plot(solution, report, locale),
+    }
+}
+
+fn build_m4_or_algebra_plot(
+    solution: &Solution,
+    report: &Report,
+    locale: LocaleDto,
+) -> Option<PlotDataDto> {
+    match solution.method {
         MethodId::MatrixDet => crate::plot_det2d::build_det2d_plot(solution, report, locale),
         MethodId::MatrixInverse => {
             crate::plot_mat2d::build_mat2d_inverse_plot(solution, report, locale)
@@ -124,13 +144,6 @@ fn build_method_plot(
         MethodId::BinomialExpansion => {
             crate::plot_discrete::build_binomial_expansion_plot(solution, report, locale)
         }
-        MethodId::TaylorExpand => {
-            crate::plot_calculus_ext::build_taylor_plot(solution, report, locale)
-        }
-        MethodId::SumFinite => {
-            crate::plot_calculus_ext::build_finite_sum_plot(solution, report, locale)
-        }
-        MethodId::TrigStandard => crate::plot_trig::build_trig_eval_plot(solution, report, locale),
         MethodId::ComplexArith | MethodId::ComplexPolar | MethodId::ComplexPolyRoots => {
             crate::plot_argand::build_complex_solution_plot(solution, report, locale)
         }

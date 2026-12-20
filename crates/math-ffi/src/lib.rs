@@ -41,6 +41,7 @@ mod plot_param;
 mod plot_param_ineq;
 mod plot_param_labels;
 mod plot_param_system;
+mod plot_poly_factor;
 mod plot_power_series;
 mod plot_riemann;
 mod plot_sampling;
