@@ -104,11 +104,13 @@ fn exp_same_base_handles_negative_fractional_rational_log() {
 
 #[test]
 fn abs_negative_rhs_concludes_directly_without_split() {
-    let (solution, report) = solve_proto("{abs({5*x+9})=-3}");
-    assert!(report.passed());
-    assert!(matches!(solution.answer, Answer::NoSolution { .. }));
-    assert_eq!(solution.steps.len(), 1);
-    assert!(solution.steps[0].detail.is_none());
+    for input in ["{abs({5*x+9})=-3}", "{-3=abs({5*x+9})}"] {
+        let (solution, report) = solve_proto(input);
+        assert!(report.passed());
+        assert!(matches!(solution.answer, Answer::NoSolution { .. }));
+        assert_eq!(solution.steps.len(), 1);
+        assert!(solution.steps[0].detail.is_none());
+    }
 }
 
 #[test]
