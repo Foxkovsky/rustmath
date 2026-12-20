@@ -95,7 +95,7 @@ pub(crate) fn transcendental_kind(
         Some(coordinate::Shape::Power(..)) => {
             return Ok(Some(ProblemKind::HigherPolyEq { var: var.clone() }));
         }
-        Some(coordinate::Shape::Isolated(..)) => {
+        Some(coordinate::Shape::Isolated(..) | coordinate::Shape::FracPower { .. }) => {
             return Ok(Some(ProblemKind::RadicalEq { var: var.clone() }));
         }
         _ => {}

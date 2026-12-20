@@ -11,6 +11,14 @@ mod logs;
 pub(crate) enum Shape {
     /// a root_n(P) + c = 0.
     Isolated(P, i32, Rat, Rat),
+    /// a * P(x)^(m/n) + c = 0 with m >= 2, n >= 2, gcd(m, n) = 1.
+    FracPower {
+        p: P,
+        m: u32,
+        n: u32,
+        a: Rat,
+        c: Rat,
+    },
     /// a x^(2n) + b x^n + c = 0.
     Power(i64, Rat, Rat, Rat),
     Common(common::Coordinate),
@@ -66,6 +74,16 @@ fn fraction(e: &Expr, x: &SymbolId) -> Option<(P, P)> {
         }
     }
     (!b.is_zero()).then_some((a, b))
+}
+
+fn frac_power(e: &Expr) -> Option<(u32, u32, &Expr)> {
+    let Expr::Pow(base, exponent) = e else {
+        return None;
+    };
+    let r = rational(exponent)?;
+    let m = u32::try_from(r.numer().to_i64()?).ok()?;
+    let n = u32::try_from(r.denom().to_i64()?).ok()?;
+    ((2..=8).contains(&m) && (2..=15).contains(&n)).then_some((m, n, base.as_ref()))
 }
 
 fn root(e: &Expr) -> Option<(u32, &Expr)> {
@@ -159,22 +177,32 @@ fn triple(terms: &[(Rat, &Expr, bool)], x: &SymbolId) -> Option<Shape> {
     Some(Shape::Triple(pos.pop()?, pos.pop()?, neg.pop()?))
 }
 
+fn offset_shape(l: &Expr, r: &Expr, x: &SymbolId) -> Option<Shape> {
+    let Expr::Add(v) = l else {
+        return None;
+    };
+    let [first, second] = v.as_slice() else {
+        return None;
+    };
+    let (2, inner) = root(first)? else {
+        return None;
+    };
+    let (u, w) = fraction(second, x)?;
+    let (p, q) = fraction(inner, x)?;
+    (q == w && q.degree()? == 1 && p.degree()? <= 1 && u.degree()? == 0).then(|| Shape::Offset {
+        atom: first.clone(),
+        p,
+        q,
+        u,
+        c: rational(r).unwrap_or_else(Rat::zero),
+    })
+}
+
 fn radical(l: &Expr, r: &Expr, x: &SymbolId) -> Option<Shape> {
-    if let Expr::Add(v) = l
-        && let [first, second] = v.as_slice()
-        && let Some((2, inner)) = root(first)
-        && let Some((u, w)) = fraction(second, x)
+    if rational(r).is_some()
+        && let Some(shape) = offset_shape(l, r, x)
     {
-        let (p, q) = fraction(inner, x)?;
-        if q == w && q.degree()? == 1 && p.degree()? <= 1 && u.degree()? == 0 {
-            return Some(Shape::Offset {
-                atom: first.clone(),
-                p,
-                q,
-                u,
-                c: rational(r)?,
-            });
-        }
+        return Some(shape);
     }
     let mut terms = vec![];
     let mut c = Rat::zero();
@@ -195,6 +223,14 @@ fn radical(l: &Expr, r: &Expr, x: &SymbolId) -> Option<Shape> {
         && !c.is_zero()
     {
         return power_pair(m.to_i64()?, n.to_i64()?, a, b, c);
+    }
+    if terms.len() == 1
+        && let Some((m, n, base)) = frac_power(atom)
+        && let Some((p, q)) = fraction(base, x)
+        && q == P::one()
+        && p.degree().is_some_and(|d| d >= 1)
+    {
+        return Some(Shape::FracPower { p, m, n, a, c });
     }
     let (n, rad) = root(atom)?;
     let (p, q) = fraction(rad, x)?;

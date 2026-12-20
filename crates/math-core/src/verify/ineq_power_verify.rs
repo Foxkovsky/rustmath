@@ -199,7 +199,7 @@ fn exact_nth_root_int(value: &Int, degree: u32) -> Option<Int> {
     None
 }
 
-fn exact_nth_root_rat(value: &Rat, degree: u32) -> Option<Rat> {
+pub(super) fn exact_nth_root_rat(value: &Rat, degree: u32) -> Option<Rat> {
     let neg = value.is_negative();
     if neg && degree.is_multiple_of(2) {
         return None;

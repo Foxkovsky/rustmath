@@ -238,12 +238,22 @@ fn provably_nonnegative_at(domain: &Domain, expr: &Expr, depth: usize) -> bool {
                 && domain_check::check_domain(domain, base, &Expr::int(0)).is_ok() =>
         {
             exact_eval::constant_rational(exponent).is_some_and(|value| {
-                value.is_integer()
-                    && value.is_positive()
-                    && value
-                        .numer()
-                        .checked_rem_euclid(&crate::num::Int::from_i64(2))
-                        .is_ok_and(|rem| rem.is_zero())
+                let two = crate::num::Int::from_i64(2);
+                let even_num = value
+                    .numer()
+                    .checked_rem_euclid(&two)
+                    .is_ok_and(|rem| rem.is_zero());
+                let even_den = value
+                    .denom()
+                    .checked_rem_euclid(&two)
+                    .is_ok_and(|rem| rem.is_zero());
+                value.is_positive()
+                    && (even_num
+                        || (even_den
+                            && domain_check::covers(
+                                domain,
+                                &Constraint::NonNegative((**base).clone()),
+                            )))
             })
         }
         Expr::Mul(items) | Expr::Add(items) => {

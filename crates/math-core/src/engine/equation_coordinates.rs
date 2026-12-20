@@ -50,6 +50,7 @@ fn reduction(shape: &S, x: &SymbolId) -> Option<(P, Expr)> {
             let target = c.neg_val().checked_div(a).ok()?.checked_pow(*n).ok()?;
             p.checked_sub(&P::constant(target)).ok()?
         }
+        S::FracPower { p, m, n, a, c } => return frac_power::reduction(p, *m, *n, a, c, x),
         S::Variable(p, k, d) => {
             let weight = Rat::one().checked_sub(k).ok()?.checked_pow(2).ok()?;
             square(p)?
@@ -62,17 +63,7 @@ fn reduction(shape: &S, x: &SymbolId) -> Option<(P, Expr)> {
                 atom.clone(),
             ));
         }
-        S::Offset { atom, p, q, u, c } => {
-            let shift = p.coeff(1).checked_div(&q.coeff(1)).ok()?;
-            if p.checked_sub(&q.checked_scale(&shift).ok()?).ok()? != *u {
-                return None;
-            }
-            let constant = shift.checked_add(c).ok()?.neg_val();
-            return Some((
-                P::from_coeffs(vec![constant, Rat::one(), Rat::one()]).ok()?,
-                atom.clone(),
-            ));
-        }
+        S::Offset { atom, p, q, u, c } => return offset_reduction(atom, p, q, u, c),
         S::Log {
             polynomial, atom, ..
         } => return Some((polynomial.clone(), atom.clone())),
@@ -146,6 +137,7 @@ fn back(shape: &S, t: &Q) -> Option<Vec<(Expr, bool)>> {
                 && p.eval_surd(t).ok()?.sign_real().ok()? == Rat::one().cmp(k)
         }
         S::Isolated(..) => true,
+        S::FracPower { p, m, n, .. } => return frac_power::back(p, *m, *n, t),
         S::Power(n, ..) => {
             let negative = t.sign_real().ok()?.is_lt();
             if n % 2 == 0 && negative {
@@ -292,6 +284,8 @@ fn applicable(method: MethodId) -> bool {
             | MethodId::HigherPolyRationalRoots
     )
 }
+#[path = "equation_frac_power.rs"]
+mod frac_power;
 #[path = "equation_mixed.rs"]
 mod mixed;
 pub(super) fn solve(problem: &Expr, var: &SymbolId, method: MethodId) -> Option<KernelOutcome> {
@@ -308,6 +302,9 @@ pub(super) fn solve(problem: &Expr, var: &SymbolId, method: MethodId) -> Option<
 
 fn solve_coordinate(problem: &Expr, var: &SymbolId, method: MethodId) -> Option<KernelOutcome> {
     let shape = coordinate::parse(problem, var)?;
+    if let Some(empty) = frac_power_no_solution(problem, &shape) {
+        return Some(empty);
+    }
     let (p, atom) = reduction(&shape, var)?;
     if !(1..=2).contains(&p.degree()?) && !matches!(shape, S::Common(_) | S::Nested(..)) {
         return None;
@@ -343,7 +340,10 @@ fn solve_coordinate(problem: &Expr, var: &SymbolId, method: MethodId) -> Option<
         || matches!(&shape,S::Common(c) if c.denominator==P::one())
     {
         "kernel_normalize_standard_form"
-    } else if matches!(shape, S::Isolated(..) | S::Triple(..) | S::Nested(..)) {
+    } else if matches!(
+        shape,
+        S::Isolated(..) | S::FracPower { .. } | S::Triple(..) | S::Nested(..)
+    ) {
         "kernel_raise_both_sides"
     } else {
         "kernel_clear_denominators"
@@ -393,4 +393,38 @@ fn attach_proof(
     };
     out.extra_steps.push((None, sub));
     Some(())
+}
+
+fn offset_reduction(atom: &Expr, p: &P, q: &P, u: &P, c: &Rat) -> Option<(P, Expr)> {
+    let shift = p.coeff(1).checked_div(&q.coeff(1)).ok()?;
+    if p.checked_sub(&q.checked_scale(&shift).ok()?).ok()? != *u {
+        return None;
+    }
+    let constant = shift.checked_add(c).ok()?.neg_val();
+    Some((
+        P::from_coeffs(vec![constant, Rat::one(), Rat::one()]).ok()?,
+        atom.clone(),
+    ))
+}
+
+fn frac_power_no_solution(problem: &Expr, shape: &S) -> Option<KernelOutcome> {
+    let S::FracPower { m, n, a, c, .. } = shape else {
+        return None;
+    };
+    let rhs = c.neg_val().checked_div(a).ok()?;
+    if !rhs.is_negative() || (!m.is_multiple_of(2) && !n.is_multiple_of(2)) {
+        return None;
+    }
+    let mut out = kernels::outcome(
+        problem.clone(),
+        Obligation::NoSolutionProof,
+        Some(Answer::NoSolution {
+            base_set: crate::ast::BaseSet::Real,
+        }),
+        vec![],
+    );
+    let mut guards = BTreeSet::new();
+    functions_domain::collect_domain(problem, &mut guards);
+    out.guards = guards.into_iter().collect();
+    Some(out)
 }
