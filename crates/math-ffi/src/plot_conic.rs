@@ -17,7 +17,11 @@ type ConicPoints = (Option<(i64, i64)>, Vec<(i64, i64)>, Vec<(i64, i64)>);
 
 /// Projects verified [`ConicProperties`] into a 2D geometric plot with foci, vertices, and guides.
 #[must_use]
-pub(crate) fn build_conic_plot(conic: &ConicProperties, locale: LocaleDto) -> Option<PlotDataDto> {
+pub(crate) fn build_conic_plot(
+    conic: &ConicProperties,
+    locale: LocaleDto,
+    step_index: Option<u32>,
+) -> Option<PlotDataDto> {
     if matches!(
         conic.kind,
         ConicKind::DegenerateEmpty | ConicKind::DegenerateLines | ConicKind::DegeneratePoint
@@ -28,7 +32,8 @@ pub(crate) fn build_conic_plot(conic: &ConicProperties, locale: LocaleDto) -> Op
     let mut circles = Vec::new();
     let mut markers = Vec::new();
     let mut all_points = Vec::new();
-    let (center, vertices, foci) = extract_features(conic, locale, &mut markers, &mut all_points);
+    let (center, vertices, foci) =
+        extract_features(conic, locale, step_index, &mut markers, &mut all_points);
     sample_conic_geometry(
         conic,
         center,
@@ -77,6 +82,7 @@ pub(crate) fn build_conic_plot(conic: &ConicProperties, locale: LocaleDto) -> Op
 fn extract_features(
     conic: &ConicProperties,
     locale: LocaleDto,
+    step_index: Option<u32>,
     markers: &mut Vec<PlotMarkerDto>,
     all_points: &mut Vec<PlotPointDto>,
 ) -> ConicPoints {
@@ -101,7 +107,7 @@ fn extract_features(
                 ])
                 .to_owned(),
             kind: PlotMarkerKindDto::Center,
-            step_index: None,
+            step_index,
             open: false,
         });
         all_points.push(PlotPointDto::new(cx, cy));
@@ -120,10 +126,18 @@ fn extract_features(
         &vertices,
         "V",
         PlotMarkerKindDto::Vertex,
+        step_index,
         markers,
         all_points,
     );
-    push_labeled(&foci, "F", PlotMarkerKindDto::Focus, markers, all_points);
+    push_labeled(
+        &foci,
+        "F",
+        PlotMarkerKindDto::Focus,
+        step_index,
+        markers,
+        all_points,
+    );
     (center, vertices, foci)
 }
 
@@ -131,6 +145,7 @@ fn push_labeled(
     coords: &[(i64, i64)],
     prefix: &str,
     kind: PlotMarkerKindDto,
+    step_index: Option<u32>,
     markers: &mut Vec<PlotMarkerDto>,
     all_points: &mut Vec<PlotPointDto>,
 ) {
@@ -140,7 +155,7 @@ fn push_labeled(
             y_micros: y,
             label: format!("{prefix}{}", idx + 1),
             kind,
-            step_index: None,
+            step_index,
             open: false,
         });
         all_points.push(PlotPointDto::new(x, y));

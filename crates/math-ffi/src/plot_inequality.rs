@@ -11,9 +11,10 @@ use crate::plot_algebra::{
     relation_residual, vertical_span,
 };
 use crate::plot_builder::{
-    DEFAULT_HALF_SPAN, eval_const_micros, proved_last_step, proved_step_by_rule,
+    DEFAULT_HALF_SPAN, MAX_ABS_COORD, eval_const_micros, proved_last_step, proved_step_by_rule,
 };
 use crate::plot_sampling::sample_curve;
+use math_core::num::fixed_eval;
 
 /// Builds a 2D inequality plot with highlighted intervals, unbounded rays, and exact endpoints.
 #[must_use]
@@ -39,10 +40,14 @@ pub(crate) fn build_inequality_plot(
     focus_xs.extend_from_slice(&excluded_xs);
     let (x_min, x_max) = horizontal_span(&focus_xs, DEFAULT_HALF_SPAN);
 
+    // A closed interval can start at a domain boundary with nonzero residual.
     let pins: Vec<(i64, i64)> = markers
         .iter()
         .filter(|m| !m.open && !excluded_xs.contains(&m.x_micros))
-        .map(|m| (m.x_micros, 0))
+        .filter_map(|m| {
+            let y = fixed_eval::eval(&residual, var, m.x_micros).ok()?;
+            (y.abs() <= MAX_ABS_COORD).then_some((m.x_micros, y))
+        })
         .collect();
     let segments = sample_curve(
         &residual,

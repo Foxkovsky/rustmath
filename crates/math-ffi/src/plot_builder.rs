@@ -48,7 +48,11 @@ pub(crate) fn build_plot(
         Answer::FunctionAnalysis(analysis) => {
             Some(build_function_plot(solution, report, analysis, locale))
         }
-        Answer::Conic(conic) => crate::plot_conic::build_conic_plot(conic, locale),
+        Answer::Conic(conic) => crate::plot_conic::build_conic_plot(
+            conic,
+            locale,
+            proved_step_by_rule(solution, report, "conic_classify_canonical"),
+        ),
         Answer::Complex(form) => {
             crate::plot_argand::build_complex_form_plot(solution, report, form, locale)
         }

@@ -124,6 +124,15 @@ fn conic_hyperbola_and_ellipse_emit_equal_aspect_plots() {
     let cplot = circle.plot.expect("expected circle plot");
     assert_eq!(cplot.kind, PlotKindDto::Conic);
     assert!(!cplot.circles.is_empty());
+    for (plot, steps) in [(&plot, &hyper.steps), (&cplot, &circle.steps)] {
+        assert!(!plot.markers.is_empty());
+        for m in &plot.markers {
+            let idx = m
+                .step_index
+                .expect("conic parameter must link to its proof");
+            assert_eq!(steps[idx as usize].rule_id, "conic_classify_canonical");
+        }
+    }
 }
 
 #[test]
@@ -412,4 +421,17 @@ fn linear_and_nonlinear_2x2_systems_emit_intersection_plots() {
             .plot
             .is_none()
     );
+}
+
+#[test]
+fn included_domain_endpoint_is_not_necessarily_a_root() {
+    let plot = algebra("{root2({x})<2}").plot.unwrap();
+    assert!(plot.markers.iter().any(|m| m.x_micros == 0 && !m.open));
+    let endpoint = plot
+        .segments
+        .iter()
+        .flat_map(|s| &s.points)
+        .find(|p| p.x_micros == 0)
+        .unwrap();
+    assert_eq!(endpoint.y_micros, -2_000_000);
 }
