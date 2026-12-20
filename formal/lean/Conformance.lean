@@ -73,6 +73,7 @@ import IntegrationPartsCert
 import ProbabilityDiscreteCert
 import AlternatingSeriesCert
 import PartialFractionCert
+import LinearOdeSuperpositionCert
 
 open RustMath.Cert
 
@@ -1060,3 +1061,17 @@ theorem accept_partial_fraction_heaviside_two_and_three_poles :
       (1 - 2) * (x - 1) * (x - 2) = (1 - 2) * (1 - 3) * (2 - 3)) := by
   exact ⟨fun x => partial_frac_two_poles 0 1 1 (-1) x,
     fun x => partial_frac_three_poles 1 2 3 x⟩
+
+-- v5.3 Linear ODE Superposition & Wronskian Derivative (`LinearOdeSuperpositionCert`)
+-- For y'' = 0, both y1 = 1 = [1] and y2 = x = [0, 1] are homogeneous solutions => any c1 + c2*x solves y'' = 0
+-- Wronskian of u(x) = x, v(x) = x^3 satisfies W(u, v)'(x) = u(x)*v''(x) - u''(x)*v(x)
+theorem accept_ode_superposition_and_wronskian :
+    (∀ x : Int, evalZ (odeOp 1 0 0 (polyAddZ (polyScaleZ 5 [1]) (polyScaleZ (-3) [0, 1]))) x = 0) ∧
+    evalZ (polyDerivZ (wronskianZ [0, 1] [0, 0, 0, 1])) 4 =
+      evalZ [0, 1] 4 * evalZ (polyDeriv2Z [0, 0, 0, 1]) 4 -
+        evalZ (polyDeriv2Z [0, 1]) 4 * evalZ [0, 0, 0, 1] 4 := by
+  refine ⟨?_, wronskian_deriv_identity [0, 1] [0, 0, 0, 1] 4⟩
+  intro x
+  exact ode_homogeneous_superposition
+    (fun t => by simp [odeOp, polyDeriv2Z, polyDerivZ, polyDerivAuxZ, polyAddZ, polyScaleZ, evalZ])
+    (fun t => by simp [odeOp, polyDeriv2Z, polyDerivZ, polyDerivAuxZ, polyAddZ, polyScaleZ, evalZ]) x
