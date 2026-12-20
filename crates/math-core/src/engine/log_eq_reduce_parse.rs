@@ -131,7 +131,52 @@ fn unwrap_root_log(coeff: Rat, arg: Expr) -> Option<(Rat, Expr)> {
     }
 }
 
+fn log_depth(expr: &Expr) -> usize {
+    let inner = match expr {
+        Expr::Add(xs) | Expr::Mul(xs) | Expr::Func(_, xs) => {
+            xs.iter().map(log_depth).max().unwrap_or(0)
+        }
+        Expr::Pow(a, b) | Expr::Rel(_, a, b) => log_depth(a).max(log_depth(b)),
+        _ => 0,
+    };
+    inner + usize::from(normalized_log_parts(expr).is_some())
+}
+
+fn first_any_log_base(expr: &Expr) -> Option<Expr> {
+    if let Some((_, base)) = normalized_log_parts(expr) {
+        return Some(base);
+    }
+    match expr {
+        Expr::Add(xs) | Expr::Mul(xs) | Expr::Func(_, xs) => xs.iter().find_map(first_any_log_base),
+        Expr::Pow(a, b) | Expr::Rel(_, a, b) => {
+            first_any_log_base(a).or_else(|| first_any_log_base(b))
+        }
+        _ => None,
+    }
+}
+
 fn log_term_in_base(term: &Expr, common: &Expr) -> Option<(Rat, Expr)> {
+    // Reciprocal change of base: `1 / log_u(B) = (1 / log_common(B)) * log_common(u)`.
+    if let Expr::Pow(inner, exp) = term
+        && matches!(exp.as_ref(), Expr::Int(v) if v.to_i64() == Some(-1))
+        && let Some((arg, base)) = normalized_log_parts(inner)
+        && arg.free_symbols().is_empty()
+    {
+        let coeff = if *arg == *common {
+            Rat::one()
+        } else {
+            let target = log_target(arg, common);
+            let power = canon(&target)
+                .ok()
+                .and_then(|r| eval_const_rat(&r))
+                .or_else(|| super::powers_logs_eval::eval_prime_log_rational(&target))?;
+            if power.is_zero() {
+                return None;
+            }
+            Rat::one().checked_div(&power).ok()?
+        };
+        return unwrap_root_log(coeff, base);
+    }
     let (arg, base) = normalized_log_parts(term)?;
     let coeff = if base == *common {
         Rat::one()
@@ -298,7 +343,12 @@ fn collect_neg_pow_guards(expr: &Expr, var: &SymbolId, out: &mut Vec<Constraint>
     }
 }
 
-fn exponentiate_logs(logs: Vec<(Rat, Expr)>, const_rhs: &Rat, base: Expr) -> Option<Expr> {
+fn exponentiate_logs(
+    logs: Vec<(Rat, Expr)>,
+    const_rhs: &Rat,
+    base: Expr,
+    orig_depth: usize,
+) -> Option<Expr> {
     let scale = Rat::from_i64(compute_lcm(&logs, const_rhs)?);
     let (mut pos, mut neg) = (Vec::new(), Vec::new());
     for (c, arg) in logs {
@@ -332,7 +382,7 @@ fn exponentiate_logs(logs: Vec<(Rat, Expr)>, const_rhs: &Rat, base: Expr) -> Opt
     }
     rhs_factors.extend(neg);
     let reduced = Expr::rel(RelOp::Eq, build_product(pos), build_product(rhs_factors));
-    (!contains_log(&reduced)).then_some(reduced)
+    (log_depth(&reduced) < orig_depth).then_some(reduced)
 }
 
 /// Reduces a same-base or quotient log equation to an exponentiated equation + guards.
@@ -352,13 +402,18 @@ pub(super) fn reduce_log_equation(input: &Expr, var: &SymbolId) -> Option<(Expr,
         }
         None => (orig_l.as_ref().clone(), orig_r.as_ref().clone()),
     };
-    let base = first_const_log_base(&lhs).or_else(|| first_const_log_base(&rhs))?;
+    let base = first_const_log_base(&lhs)
+        .or_else(|| first_const_log_base(&rhs))
+        .or_else(|| first_any_log_base(&lhs))
+        .or_else(|| first_any_log_base(&rhs))?;
     let (mut logs, mut const_lhs) = (Vec::new(), Rat::zero());
     collect_side(&lhs, &Rat::one(), &base, &mut logs, &mut const_lhs)?;
     collect_side(&rhs, &Rat::from_i64(-1), &base, &mut logs, &mut const_lhs)?;
-    if logs.is_empty() || !logs.iter().any(|(_, a)| a.free_symbols().contains(var)) {
+    let has_var = base.free_symbols().contains(var)
+        || logs.iter().any(|(_, a)| a.free_symbols().contains(var));
+    if logs.is_empty() || !has_var {
         return None;
     }
-    let reduced = exponentiate_logs(logs, &const_lhs.neg_val(), base)?;
+    let reduced = exponentiate_logs(logs, &const_lhs.neg_val(), base, log_depth(input))?;
     Some((reduced, guards))
 }

@@ -40,12 +40,32 @@ pub(crate) fn check_log_power_step(step: &Step) -> Option<VerifyFailure> {
     }
     let mut bases = Vec::new();
     collect_candidate_bases(&step.before, &mut bases);
+    let alt = split_zero_diff(left, right);
     for unit in &bases {
         if verify_for_base(left, right, after_l, after_r, &var, unit) {
             return None;
         }
+        if let Some((al, ar)) = &alt
+            && verify_for_base(al, ar, after_l, after_r, &var, unit)
+        {
+            return None;
+        }
     }
     Some(VerifyFailure::NonZeroResidual)
+}
+
+fn split_zero_diff(left: &Expr, right: &Expr) -> Option<(Expr, Expr)> {
+    let sum = match (left, right) {
+        (s, Expr::Int(v)) | (Expr::Int(v), s) if v.is_zero() => s,
+        _ => return None,
+    };
+    let Expr::Add(items) = sum else {
+        return None;
+    };
+    let [a, b] = items.as_slice() else {
+        return None;
+    };
+    Some((a.clone(), Expr::mul(vec![Expr::int(-1), b.clone()])))
 }
 
 fn has_variable_log(expr: &Expr, var: &SymbolId) -> bool {
@@ -57,17 +77,17 @@ fn has_variable_log(expr: &Expr, var: &SymbolId) -> bool {
 
 /// Proves a substituted constant power-log or variable-base log equation holds (`left == right`).
 pub(crate) fn substituted_log_power_zero(left: &Expr, right: &Expr) -> bool {
-    if let (Some(lv), Some(rv)) = (eval_const_exp_rat(left, 0), eval_const_exp_rat(right, 0))
-        && lv == rv
-    {
-        return true;
-    }
-    if let (Some(lp), Some(rp)) = (const_base_primes(left), const_base_primes(right))
-        && lp == rp
-    {
-        return true;
-    }
-    false
+    eval_const_exp_rat(left, 0)
+        .zip(eval_const_exp_rat(right, 0))
+        .is_some_and(|(a, b)| a == b)
+        || const_base_primes(left)
+            .zip(const_base_primes(right))
+            .is_some_and(|(a, b)| a == b)
+        || split_zero_diff(left, right).is_some_and(|(al, ar)| {
+            const_base_primes(&al)
+                .zip(const_base_primes(&ar))
+                .is_some_and(|(a, b)| a == b)
+        })
 }
 
 fn rp_const(r: Rat) -> Option<RatPoly> {
@@ -459,20 +479,17 @@ fn verify_for_base(
 
 fn build_expected_lhs(var: &SymbolId, roots: &[QuadSurd], even_sym: bool) -> Expr {
     let x = Expr::Symbol(var.clone());
-    let mut factors = Vec::new();
-    for r in roots {
-        if even_sym && let Ok(sq) = r.checked_mul(r) {
-            factors.push(Expr::add(vec![
-                Expr::pow(x.clone(), Expr::int(2)),
-                Expr::mul(vec![Expr::int(-1), sq.to_expr()]),
-            ]));
-            continue;
-        }
-        factors.push(Expr::add(vec![
-            x.clone(),
-            Expr::mul(vec![Expr::int(-1), r.to_expr()]),
-        ]));
-    }
+    let mut factors: Vec<Expr> = roots
+        .iter()
+        .map(|r| {
+            let (lhs, rhs) = if even_sym && let Ok(sq) = r.checked_mul(r) {
+                (Expr::pow(x.clone(), Expr::int(2)), sq.to_expr())
+            } else {
+                (x.clone(), r.to_expr())
+            };
+            Expr::add(vec![lhs, Expr::mul(vec![Expr::int(-1), rhs])])
+        })
+        .collect();
     if factors.len() == 1 {
         factors.remove(0)
     } else {

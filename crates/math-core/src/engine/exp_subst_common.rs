@@ -274,9 +274,11 @@ fn expr_const_ratio(a: &Expr, b: &Expr) -> Option<Rat> {
         }
         for d in 1i64..=4 {
             let r = Rat::new(Int::from_i64(n), Int::from_i64(d)).ok()?;
-            let scaled = canon(&scale_add_expr(&r, b)).ok()?;
-            let neg_scaled = canon(&scale_add_expr(&Rat::from_i64(-1), &scaled)).ok()?;
-            let diff = canon(&Expr::add(vec![a.clone(), neg_scaled])).ok()?;
+            let scaled = crate::canon::canon_expand(&scale_add_expr(&r, b)).ok()?;
+            let neg_scaled =
+                crate::canon::canon_expand(&scale_add_expr(&Rat::from_i64(-1), &scaled)).ok()?;
+            let a_exp = crate::canon::canon_expand(a).ok()?;
+            let diff = canon(&Expr::add(vec![a_exp, neg_scaled])).ok()?;
             if matches!(diff, Expr::Int(v) if v.is_zero()) {
                 return Some(r);
             }

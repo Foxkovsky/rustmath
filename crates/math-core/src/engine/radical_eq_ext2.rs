@@ -48,6 +48,11 @@ pub(super) enum ExtForm2 {
         lhs_cube: Expr,
         rhs_cube: Expr,
     },
+    SingleSqrtRational {
+        left: Expr,
+        right: Expr,
+        poly: Expr,
+    },
 }
 
 /// Parses additional extended radical shapes from `left = right`.
@@ -103,6 +108,7 @@ pub(super) fn target_polynomial(form: &ExtForm2) -> Result<Option<Expr>, Unsuppo
             )))
         }
         ExtForm2::MonomialCbrt { lhs_cube, rhs_cube } => Ok(Some(difference(lhs_cube, rhs_cube))),
+        ExtForm2::SingleSqrtRational { poly, .. } => Ok(Some(poly.clone())),
     }
 }
 
@@ -143,6 +149,15 @@ pub(super) fn satisfies_surd(
             let (Some(l), Some(r)) = (
                 eval_rat_surd(lhs_cube, var, point)?,
                 eval_rat_surd(rhs_cube, var, point)?,
+            ) else {
+                return Ok(false);
+            };
+            Ok(l == r)
+        }
+        ExtForm2::SingleSqrtRational { left, right, .. } => {
+            let (Some(l), Some(r)) = (
+                crate::verify::eval_at_point(left, var, point),
+                crate::verify::eval_at_point(right, var, point),
             ) else {
                 return Ok(false);
             };

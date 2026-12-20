@@ -14,20 +14,21 @@ pub(crate) fn check_apply_injective(
     kind: InjectiveKind,
 ) -> Option<VerifyFailure> {
     match kind {
-        InjectiveKind::ExpSameBase => exp_same_base(step),
+        InjectiveKind::ExpSameBase => exp_same_base(ctx, step),
         InjectiveKind::ExpTakeLog => exp_take_log(ctx, step),
         InjectiveKind::LogSameBase => log_same_base(ctx, step),
         InjectiveKind::LogLift => log_lift(ctx, step),
         InjectiveKind::OddRoot => odd_root(step),
     }
 }
-fn exp_same_base(step: &crate::ast::Step) -> Option<VerifyFailure> {
+fn exp_same_base(ctx: &VerificationContext<'_>, step: &crate::ast::Step) -> Option<VerifyFailure> {
     let Some((RelOp::Eq, left, right)) = rel_parts(&step.before) else {
         return Some(VerifyFailure::NonZeroResidual);
     };
     if let Some((coefficient, base, first)) = scaled_power(left) {
         if !exact_eval::valid_exp_base(base) {
-            return Some(VerifyFailure::FactorNotProvablyNonZero(base.clone()));
+            return super::exp_log_ext_verify::check_exp_log_cancel_step(ctx, step)
+                .map(|_| VerifyFailure::FactorNotProvablyNonZero(base.clone()));
         }
         if coefficient == eval::one_surd()
             && let Expr::Pow(other, second) = right
@@ -46,6 +47,7 @@ fn exp_same_base(step: &crate::ast::Step) -> Option<VerifyFailure> {
         }
     }
     super::exp_eq_verify::check_exp_same_base(left, right, &step.after)
+        .and_then(|_| super::exp_log_ext_verify::check_exp_log_cancel_step(ctx, step))
 }
 
 fn exp_both_powers(
@@ -208,7 +210,8 @@ fn log_same_base(ctx: &VerificationContext<'_>, step: &crate::ast::Step) -> Opti
             return Some(failure);
         }
         return super::log_eq_reduce_verify::check_log_reduce_step(step)
-            .and_then(|_| super::log_power_verify::check_log_power_step(step));
+            .and_then(|_| super::log_power_verify::check_log_power_step(step))
+            .and_then(|_| super::log_atom_verify::check_log_atom_step(step));
     };
     if !eval::equivalent(&first_base, &second_base) || !exact_eval::valid_exp_base(&first_base) {
         if domain_check::check_domain(ctx.active_domain, left, right).is_ok()

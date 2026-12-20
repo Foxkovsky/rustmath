@@ -237,6 +237,9 @@ fn rational_power(radix: &crate::num::Rat, exp: &crate::num::Rat) -> Option<Expr
 }
 
 fn member_holds(item: &Expr, var: &SymbolId, point: &QuadSurd) -> bool {
+    if let Some(ans) = super::ineq_log_sum_verify::system_member_holds(item, var, point) {
+        return ans;
+    }
     let Some((op, _, _)) = rel_parts(item) else {
         return false;
     };
@@ -253,6 +256,9 @@ fn critical_points(items: &[Expr], var: &SymbolId) -> Option<Vec<QuadSurd>> {
         if let Some((numer, denom)) = rational_eval::univariate_fraction(left, right, var) {
             critical.extend(interval_scan::roots_of(&numer)?);
             critical.extend(interval_scan::roots_of(&denom)?);
+        } else if let Some(log_crit) = super::ineq_log_sum_verify::system_member_critical(item, var)
+        {
+            critical.extend(log_crit);
         } else {
             let mut item_crit = Vec::new();
             super::ineq_shapes::shape_boundaries(item, var, &mut item_crit);

@@ -140,19 +140,51 @@ fn unwrap_root_log(coeff: Rat, arg: Expr) -> Option<(Rat, Expr)> {
 }
 
 fn log_in_base(term: &Expr, common: &Expr) -> Option<(Rat, Expr)> {
+    // Reciprocal change of base: `1 / log_u(B) = (1 / log_common(B)) * log_common(u)`.
+    if let Expr::Pow(inner, exp) = term
+        && matches!(exp.as_ref(), Expr::Int(v) if v.to_i64() == Some(-1))
+        && let Some((arg, base)) = log_parts(inner)
+        && arg.free_symbols().is_empty()
+    {
+        let coeff = if *arg == *common {
+            Rat::one()
+        } else {
+            let a_rat = exact_eval::constant_rational(arg)?;
+            let c_rat = exact_eval::constant_rational(common)?;
+            let power = exact_rat_log(&a_rat, &c_rat)?;
+            if power.is_zero() {
+                return None;
+            }
+            Rat::one().checked_div(&power).ok()?
+        };
+        return unwrap_root_log(coeff, base);
+    }
     let (arg, base) = log_parts(term)?;
-    let coeff = if base == *common {
-        Rat::one()
+    let (base_scale, base_eff) = match &base {
+        Expr::Func(FuncKind::Sqrt, args) if args.len() == 1 => (Rat::from_i64(2), args[0].clone()),
+        _ => (Rat::one(), base),
+    };
+    let coeff = if base_eff == *common {
+        base_scale
     } else {
-        let b_rat = exact_eval::constant_rational(&base)?;
+        let b_rat = exact_eval::constant_rational(&base_eff)?;
         let c_rat = exact_eval::constant_rational(common)?;
         let power = exact_rat_log(&b_rat, &c_rat)?;
         if power.is_zero() {
             return None;
         }
-        Rat::one().checked_div(&power).ok()?
+        base_scale.checked_div(&power).ok()?
     };
     unwrap_root_log(coeff, arg.clone())
+}
+
+fn unwrap_const_sqrt_base(base: &Expr) -> Expr {
+    if let Expr::Func(FuncKind::Sqrt, args) = base
+        && args.len() == 1
+    {
+        return args[0].clone();
+    }
+    base.clone()
 }
 
 fn signed_log(term: &Expr, common: &Expr) -> Option<(Rat, Expr)> {
@@ -302,7 +334,8 @@ pub(crate) fn exact_log_sum_sign(expr: &Expr) -> Option<Ordering> {
     if !expr.free_symbols().is_empty() {
         return None;
     }
-    let base = first_const_base(expr)?;
+    let raw_base = first_const_base(expr)?;
+    let base = unwrap_const_sqrt_base(&raw_base);
     let base_gt_one = match &base {
         Expr::Const(MathConst::E) => true,
         _ => {
@@ -405,6 +438,26 @@ fn expected_exponentiated(
     Some((build_product(pos), build_product(rhs_factors)))
 }
 
+/// Independently computes `(exp_l, exp_r)` for a same-base or quotient log equation.
+pub(super) fn exponentiate_same_base_tcb(orig_l: &Expr, orig_r: &Expr) -> Option<(Expr, Expr)> {
+    let (lhs, rhs) =
+        clear_log_quotient(orig_l, orig_r).unwrap_or_else(|| (orig_l.clone(), orig_r.clone()));
+    let base = first_const_base(&lhs)
+        .or_else(|| first_const_base(&rhs))
+        .or_else(|| first_any_base(&lhs))
+        .or_else(|| first_any_base(&rhs))?;
+    let (mut logs, mut const_lhs) = (Vec::new(), Rat::zero());
+    let valid_base = !base.free_symbols().is_empty() || exact_eval::valid_exp_base(&base);
+    if !valid_base
+        || collect_side(&lhs, &Rat::one(), &base, &mut logs, &mut const_lhs).is_none()
+        || collect_side(&rhs, &Rat::from_i64(-1), &base, &mut logs, &mut const_lhs).is_none()
+        || logs.is_empty()
+    {
+        return None;
+    }
+    expected_exponentiated(logs, &const_lhs.neg_val(), base)
+}
+
 /// Independently verifies a same-base or log-quotient reduction step (`LogSameBase`).
 pub(crate) fn check_log_reduce_step(step: &Step) -> Option<VerifyFailure> {
     let Some((RelOp::Eq, orig_l, orig_r)) = rel_parts(&step.before) else {
@@ -413,30 +466,26 @@ pub(crate) fn check_log_reduce_step(step: &Step) -> Option<VerifyFailure> {
     let Some((RelOp::Eq, after_l, after_r)) = rel_parts(&step.after) else {
         return Some(VerifyFailure::NonZeroResidual);
     };
-    let (lhs, rhs) =
-        clear_log_quotient(orig_l, orig_r).unwrap_or_else(|| (orig_l.clone(), orig_r.clone()));
-    // None from a parser means unsupported. Only a verified step may
-    // return None from this checker.
-    let Some(base) = first_const_base(&lhs).or_else(|| first_const_base(&rhs)) else {
-        return Some(VerifyFailure::NonZeroResidual);
-    };
-    let (mut logs, mut const_lhs) = (Vec::new(), Rat::zero());
-    if !exact_eval::valid_exp_base(&base)
-        || collect_side(&lhs, &Rat::one(), &base, &mut logs, &mut const_lhs).is_none()
-        || collect_side(&rhs, &Rat::from_i64(-1), &base, &mut logs, &mut const_lhs).is_none()
-        || logs.is_empty()
-    {
-        return Some(VerifyFailure::NonZeroResidual);
-    }
-    let Some((exp_l, exp_r)) = expected_exponentiated(logs, &const_lhs.neg_val(), base) else {
+    let Some((exp_l, exp_r)) = exponentiate_same_base_tcb(orig_l, orig_r) else {
         return Some(VerifyFailure::NonZeroResidual);
     };
     let matched = rational_eval::numerators_equal((&exp_l, &exp_r), (after_l, after_r))
         || (eval::eval_diff_is_zero(&exp_l, after_l) && eval::eval_diff_is_zero(&exp_r, after_r))
-        || (eval::eval_diff_is_zero(&exp_l, after_r) && eval::eval_diff_is_zero(&exp_r, after_l));
-    if matched {
-        None
-    } else {
-        Some(VerifyFailure::NonZeroResidual)
+        || (eval::eval_diff_is_zero(&exp_l, after_r) && eval::eval_diff_is_zero(&exp_r, after_l))
+        || (super::chain_equiv::chain_equiv(&exp_l, after_l)
+            && super::chain_equiv::chain_equiv(&exp_r, after_r))
+        || (super::chain_equiv::chain_equiv(&exp_l, after_r)
+            && super::chain_equiv::chain_equiv(&exp_r, after_l));
+    (!matched).then_some(VerifyFailure::NonZeroResidual)
+}
+
+fn first_any_base(expr: &Expr) -> Option<Expr> {
+    if let Some((_, base)) = log_parts(expr) {
+        return Some(base);
+    }
+    match expr {
+        Expr::Add(xs) | Expr::Mul(xs) | Expr::Func(_, xs) => xs.iter().find_map(first_any_base),
+        Expr::Pow(a, b) | Expr::Rel(_, a, b) => first_any_base(a).or_else(|| first_any_base(b)),
+        _ => None,
     }
 }

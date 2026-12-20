@@ -101,6 +101,7 @@ fn make_step(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn build_solution(
     input: &Expr,
     reduced: &Expr,
@@ -109,6 +110,7 @@ fn build_solution(
     guards: Vec<Constraint>,
     kept: Vec<Root>,
     discarded: Vec<Expr>,
+    completeness: Completeness,
 ) -> Solution {
     let mut steps = Vec::with_capacity(inner.steps.len() + 1);
     steps.push(make_step(
@@ -141,7 +143,7 @@ fn build_solution(
         (
             Answer::RootSet {
                 roots: kept,
-                completeness: Completeness::Complete,
+                completeness,
             },
             Obligation::DomainFilter {
                 discarded: discarded.clone(),
@@ -196,13 +198,17 @@ pub(crate) fn try_solve(
     let Some((reduced, guards)) = reduce_log_equation(input, &var) else {
         return Ok(None);
     };
-    let Ok((inner, _)) = super::api::solve_inner(&reduced, opts) else {
-        return Ok(None);
+    let inner = match super::api::solve_inner(&reduced, opts) {
+        Ok((sol, _)) => sol,
+        Err(_) => match super::log_power_eq::try_solve(&reduced, opts)? {
+            Some((sol, _)) => sol,
+            None => return Ok(None),
+        },
     };
-    let (candidates, inner_discarded) = match &inner.answer {
+    let (candidates, inner_discarded, inner_comp) = match &inner.answer {
         Answer::RootSet {
             roots,
-            completeness: Completeness::Complete,
+            completeness,
         } => {
             let mut disc = Vec::new();
             for s in &inner.steps {
@@ -210,16 +216,18 @@ pub(crate) fn try_solve(
                     disc.extend(discarded.iter().cloned());
                 }
             }
-            (roots.clone(), disc)
+            (roots.clone(), disc, *completeness)
         }
-        Answer::NoSolution { .. } => (Vec::new(), Vec::new()),
+        Answer::NoSolution { .. } => (Vec::new(), Vec::new(), Completeness::Complete),
         _ => return Ok(None),
     };
     let Some((kept, discarded)) = filter_candidates(candidates, inner_discarded, &guards, &var)
     else {
         return Ok(None);
     };
-    let solution = build_solution(input, &reduced, var, inner, guards, kept, discarded);
+    let solution = build_solution(
+        input, &reduced, var, inner, guards, kept, discarded, inner_comp,
+    );
     let report = verify(&solution);
     if !report.passed() {
         return Ok(None);

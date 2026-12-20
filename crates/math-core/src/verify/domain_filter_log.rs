@@ -39,6 +39,7 @@ pub(super) fn substituted_log_residual_is_zero(
         || super::log_power_verify::substituted_log_power_zero(&left, &right)
         || super::domain_filter_log_ext::diff_linear_log_zero(ctx.original_problem, var, root)
         || super::domain_filter_log_quad::single_log_quad_zero(ctx.original_problem, var, root)
+        || super::exp_log_ext_verify::substituted_exp_log_zero(&left, &right)
 }
 
 /// Proves `sum_i c_i * log_b(u_i) == 0` by exact `QuadSurd` product `prod u_i^c_i == 1`,

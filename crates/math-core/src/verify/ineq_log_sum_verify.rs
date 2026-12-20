@@ -279,6 +279,59 @@ fn collect_mul(expr: &Expr, in_den: bool, out: &mut Vec<(Expr, bool)>) {
     }
 }
 
+/// Critical points for a reducible-base log inequality member inside an inequality system.
+pub(super) fn system_member_critical(item: &Expr, var: &SymbolId) -> Option<Vec<QuadSurd>> {
+    let (op, left, right) = rel_parts(item)?;
+    if op == RelOp::Eq || !has_var_log(item, var) {
+        return None;
+    }
+    let model = build_model(op, left, right, var)?;
+    let mut crit = roots_of(&model.equiv)?;
+    if sturm::real_root_count(&model.equiv) != Ok(crit.len()) {
+        return None;
+    }
+    for p in model.pos_polys.iter().chain(&model.neq_polys) {
+        let rs = roots_of(p)?;
+        if sturm::real_root_count(p) != Ok(rs.len()) {
+            return None;
+        }
+        crit.extend(rs);
+    }
+    sorted_critical(crit)
+}
+
+/// Exact truth value of a reducible-base log inequality member at `pt`.
+pub(super) fn system_member_holds(item: &Expr, var: &SymbolId, pt: &QuadSurd) -> Option<bool> {
+    let (op, left, right) = rel_parts(item)?;
+    if op == RelOp::Eq || !has_var_log(item, var) {
+        return None;
+    }
+    let model = build_model(op, left, right, var)?;
+    model_holds_at(&model, pt)
+}
+
+fn model_holds_at(model: &LogSignModel, pt: &QuadSurd) -> Option<bool> {
+    for p in &model.pos_polys {
+        if p.eval_surd(pt).ok()?.sign_real().ok()? != Ordering::Greater {
+            return Some(false);
+        }
+    }
+    for p in &model.neq_polys {
+        if p.eval_surd(pt).ok()?.sign_real().ok()? == Ordering::Equal {
+            return Some(false);
+        }
+    }
+    let s = model.equiv.eval_surd(pt).ok()?.sign_real().ok()?;
+    Some(match model.op {
+        RelOp::Lt => s == Ordering::Less,
+        RelOp::Le => s != Ordering::Greater,
+        RelOp::Gt => s == Ordering::Greater,
+        RelOp::Ge => s != Ordering::Less,
+        RelOp::Neq => s != Ordering::Equal,
+        RelOp::Eq => s == Ordering::Equal,
+    })
+}
+
 fn build_expected_intervals(model: &LogSignModel) -> Option<Vec<Interval>> {
     let mut crit = roots_of(&model.equiv)?;
     if sturm::real_root_count(&model.equiv) != Ok(crit.len()) {
@@ -293,28 +346,13 @@ fn build_expected_intervals(model: &LogSignModel) -> Option<Vec<Interval>> {
     }
     let critical = sorted_critical(crit)?;
     let samples = cell_samples(&critical)?;
-    let holds = |pt: &QuadSurd| -> Option<bool> {
-        for p in &model.pos_polys {
-            if p.eval_surd(pt).ok()?.sign_real().ok()? != Ordering::Greater {
-                return Some(false);
-            }
-        }
-        for p in &model.neq_polys {
-            if p.eval_surd(pt).ok()?.sign_real().ok()? == Ordering::Equal {
-                return Some(false);
-            }
-        }
-        let s = model.equiv.eval_surd(pt).ok()?.sign_real().ok()?;
-        Some(match model.op {
-            RelOp::Lt => s == Ordering::Less,
-            RelOp::Le => s != Ordering::Greater,
-            RelOp::Gt => s == Ordering::Greater,
-            RelOp::Ge => s != Ordering::Less,
-            RelOp::Neq => s != Ordering::Equal,
-            RelOp::Eq => s == Ordering::Equal,
-        })
-    };
-    let cell_ok: Vec<bool> = samples.iter().map(holds).collect::<Option<_>>()?;
-    let pt_ok: Vec<bool> = critical.iter().map(holds).collect::<Option<_>>()?;
+    let cell_ok: Vec<bool> = samples
+        .iter()
+        .map(|pt| model_holds_at(model, pt))
+        .collect::<Option<_>>()?;
+    let pt_ok: Vec<bool> = critical
+        .iter()
+        .map(|pt| model_holds_at(model, pt))
+        .collect::<Option<_>>()?;
     assemble_intervals(&critical, &cell_ok, &pt_ok)
 }

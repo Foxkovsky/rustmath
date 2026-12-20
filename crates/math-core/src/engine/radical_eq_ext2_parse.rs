@@ -20,6 +20,15 @@ pub(super) fn parse(left: &Expr, right: &Expr) -> Option<ExtForm2> {
         .or_else(|| parse_reciprocal_root(left, right))
         .or_else(|| parse_cleared_sqrt_prod(left, right))
         .or_else(|| parse_monomial_cbrt(left, right))
+        .or_else(|| {
+            super::single_sqrt_rat::single_sqrt_rational_poly(left, right).map(|poly| {
+                ExtForm2::SingleSqrtRational {
+                    left: left.clone(),
+                    right: right.clone(),
+                    poly,
+                }
+            })
+        })
 }
 
 fn parse_three_sqrt(left: &Expr, right: &Expr) -> Option<ExtForm2> {

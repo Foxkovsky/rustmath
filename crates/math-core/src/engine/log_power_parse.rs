@@ -423,6 +423,24 @@ fn solve_for_base(
     })
 }
 
+fn split_zero_diff(left: &Expr, right: &Expr) -> Option<(Expr, Expr)> {
+    let sum = if matches!(right, Expr::Int(v) if v.is_zero()) {
+        left
+    } else if matches!(left, Expr::Int(v) if v.is_zero()) {
+        right
+    } else {
+        return None;
+    };
+    let Expr::Add(items) = sum else {
+        return None;
+    };
+    let [a, b] = items.as_slice() else {
+        return None;
+    };
+    let neg_b = crate::canon::canon(&Expr::mul(vec![Expr::int(-1), b.clone()])).ok()?;
+    Some((a.clone(), neg_b))
+}
+
 /// Reduces a power-log or variable-base/polynomial log equation into a factored algebraic equation.
 pub(super) fn reduce_log_power(input: &Expr, var: &SymbolId) -> Option<LogPowerReduction> {
     let Expr::Rel(RelOp::Eq, left, right) = input else {
@@ -430,8 +448,14 @@ pub(super) fn reduce_log_power(input: &Expr, var: &SymbolId) -> Option<LogPowerR
     };
     let mut bases = Vec::new();
     collect_candidate_bases(input, &mut bases);
+    let alt = split_zero_diff(left, right);
     for unit in &bases {
         if let Some(res) = solve_for_base(left, right, var, unit) {
+            return Some(res);
+        }
+        if let Some((al, ar)) = &alt
+            && let Some(res) = solve_for_base(al, ar, var, unit)
+        {
             return Some(res);
         }
     }

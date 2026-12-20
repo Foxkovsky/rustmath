@@ -48,6 +48,9 @@ pub fn solve_with_report(input: &Expr, opts: &Opts) -> Result<(Solution, Report)
                 if let Ok(Some(res)) = super::log_power_eq::try_solve(input, opts) {
                     return Ok(res);
                 }
+                if let Ok(Some(res)) = super::exp_log_ext::try_solve(input, opts) {
+                    return Ok(res);
+                }
             }
             Err(err)
         }
