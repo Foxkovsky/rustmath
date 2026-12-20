@@ -82,6 +82,7 @@ import LagrangeInterpCert
 import EuclidGcdBezoutCert
 import CauchySchwarzChebyshevCert
 import ChebyshevPolyCert
+import RisingFactSumCert
 
 open RustMath.Cert
 
@@ -1184,3 +1185,11 @@ theorem accept_chebyshev_pell_turan_and_endpoints :
     chebT 25 (-1) = -1 := by
   exact ⟨cheb_pell_identity 7 3, cheb_turan_identity 6 5, chebT_one 25,
     chebU_one 25, by rw [chebT_neg_one 25]; decide⟩
+
+-- v5.3 Discrete Calculus Rising-Factorial Integral, Faulhaber Power Sums & Nicomachus (`RisingFactSumCert`)
+theorem accept_rising_fact_faulhaber_and_nicomachus :
+    4 * sumOneTo (fun k => risingFact k 3) 10 = risingFact 10 4 ∧
+    6 * sumOneTo (fun k => k * k) 20 = 20 * 21 * 41 ∧
+    sumOneTo (fun k => k * k * k) 15 =
+      sumOneTo (fun k => k) 15 * sumOneTo (fun k => k) 15 := by
+  exact ⟨sum_risingFact_exact 10 3, sum_squares_exact 20, nicomachus_sum_cubes 15⟩
