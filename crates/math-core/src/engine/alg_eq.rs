@@ -293,6 +293,12 @@ pub(crate) fn guards_hold(
         if is_zero_value(&value) {
             return Ok(false);
         }
+        if let Some(div) = radical_divisor(root)
+            && let Some(gpoly) = expression_unipoly(guard, var)?
+            && gpoly.checked_gcd(&div)?.degree() == Some(0)
+        {
+            continue;
+        }
         return Err(Unsupported::OutOfScope("irreducible_high_degree_poly"));
     }
     Ok(true)
@@ -310,7 +316,45 @@ pub(crate) fn residual_is_zero(
     let Some(value) = value_at(&difference(left, right), var, root)? else {
         return Ok(false);
     };
-    Ok(is_zero_value(&value))
+    if is_zero_value(&value) {
+        return Ok(true);
+    }
+    if let Some(div) = radical_divisor(root)
+        && let Some(form) = crate::poly::rational::extract_rational(&difference(left, right), var)?
+        && form.numer.checked_div_rem(&div)?.1.is_zero()
+        && form.denom.checked_gcd(&div)?.degree() == Some(0)
+    {
+        return Ok(true);
+    }
+    Ok(false)
+}
+
+fn radical_divisor(root: &Expr) -> Option<UniPoly> {
+    let (neg, inner) = match root {
+        Expr::Mul(xs) => match xs.as_slice() {
+            [m, r] if *m == Expr::int(-1) => (true, r),
+            _ => return None,
+        },
+        _ => (false, root),
+    };
+    let Expr::Func(crate::ast::FuncKind::Root, args) = inner else {
+        return None;
+    };
+    let [deg, val] = args.as_slice() else {
+        return None;
+    };
+    let n = usize::try_from(int_value(deg)?).ok()?;
+    let mut rad = crate::canon::eval::as_rat(val)?;
+    if !(2..=8).contains(&n) || (n % 2 == 0 && rad.is_negative()) {
+        return None;
+    }
+    if neg && n % 2 == 1 {
+        rad = rad.neg_val();
+    }
+    let mut coeffs = vec![Rat::zero(); n + 1];
+    coeffs[0] = rad.neg_val();
+    coeffs[n] = Rat::one();
+    UniPoly::from_coeffs(coeffs).ok()
 }
 
 /// Substitutes `root` and canonicalizes; `None` means "not provably constant".

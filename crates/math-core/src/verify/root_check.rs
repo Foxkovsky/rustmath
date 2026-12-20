@@ -203,22 +203,29 @@ pub(super) fn complex_nonzero_guard(
     None
 }
 
-/// A real signed radical satisfies P whenever X^n - r divides P.
-/// Only unguarded rational polynomials participate in this certificate.
+/// A real signed radical satisfies P whenever X^n - r divides P (and is coprime to D for N/D = 0).
 pub(super) fn radical_zero(ctx: &VerificationContext<'_>, var: &SymbolId, root: &Expr) -> bool {
-    if ctx.active_domain.base_set != BaseSet::Real
-        || !domain_check::has_no_domain_guards(ctx.active_domain, ctx.original_problem)
-    {
+    if ctx.active_domain.base_set != BaseSet::Real {
         return false;
     }
     let Expr::Rel(crate::ast::RelOp::Eq, a, b) = ctx.original_problem else {
         return false;
     };
-    let residual = super::solution::difference_expr(a, b);
-    let Ok(Some(poly)) = UniPoly::from_expr(&residual, var) else {
+    if domain_check::has_no_domain_guards(ctx.active_domain, ctx.original_problem) {
+        let residual = super::solution::difference_expr(a, b);
+        return UniPoly::from_expr(&residual, var)
+            .ok()
+            .flatten()
+            .is_some_and(|poly| radical_remainder(&poly, root) == Some(true));
+    }
+    let Some(div) = radical_divisor(root) else {
         return false;
     };
-    radical_remainder(&poly, root) == Some(true)
+    let Some((numer, denom)) = univariate_fraction(a, b, var) else {
+        return false;
+    };
+    numer.checked_div_rem(&div).is_ok_and(|(_, r)| r.is_zero())
+        && denom.checked_gcd(&div).is_ok_and(|g| g.degree() == Some(0))
 }
 
 pub(super) fn radical_remainder(poly: &UniPoly, root: &Expr) -> Option<bool> {
@@ -255,7 +262,7 @@ pub(super) fn valid_multiplicity(poly: &UniPoly, root: &Root) -> Option<bool> {
     Some(derived.checked_gcd(&divisor).ok()?.degree() == Some(0))
 }
 
-fn radical_divisor(root: &Expr) -> Option<UniPoly> {
+pub(super) fn radical_divisor(root: &Expr) -> Option<UniPoly> {
     let (negative, r) = match root {
         Expr::Mul(items) => match items.as_slice() {
             [minus, r] if *minus == Expr::int(-1) => (true, r),

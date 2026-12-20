@@ -38,7 +38,10 @@ pub(crate) fn quartic_roots(poly: &UniPoly) -> Result<Option<Vec<(Expr, u8)>>, U
     if e == a && d.neg_val() == b {
         return reciprocal(&a, &b, &c, true);
     }
-    Ok(None)
+    if let Some(roots) = quasi_reciprocal(&a, &b, &c, &d, &e)? {
+        return Ok(Some(roots));
+    }
+    shifted_biquadratic(&a, &b, &c, &d, &e)
 }
 
 /// `a*x^4 + c*x^2 + e = 0` through `t = x^2`.
@@ -144,4 +147,126 @@ fn negated(value: &QuadSurd) -> Expr {
     QuadSurd::from_rat(&Rat::from_i64(-1))
         .checked_mul(value)
         .map_or_else(|_| value.to_expr(), |item| item.to_expr())
+}
+
+/// Quasi-reciprocal quartic `a*x^4 + b*x^3 + c*x^2 + (b*k)*x + (a*k^2) = 0` via `t = x + k/x`.
+fn quasi_reciprocal(
+    a: &Rat,
+    b: &Rat,
+    c: &Rat,
+    d: &Rat,
+    e: &Rat,
+) -> Result<Option<Vec<(Expr, u8)>>, Unsupported> {
+    if b.is_zero() || e.is_zero() {
+        return Ok(None);
+    }
+    let k = d.checked_div(b).map_err(num_error)?;
+    if k.is_zero() {
+        return Ok(None);
+    }
+    let ak2 = a
+        .checked_mul(&k)
+        .and_then(|v| v.checked_mul(&k))
+        .map_err(num_error)?;
+    if ak2 != *e {
+        return Ok(None);
+    }
+    let two_ak = Rat::from_i64(2)
+        .checked_mul(a)
+        .and_then(|v| v.checked_mul(&k))
+        .map_err(num_error)?;
+    let offset = c.checked_sub(&two_ak).map_err(num_error)?;
+    let four_k = Rat::from_i64(4).checked_mul(&k).map_err(num_error)?;
+    let half = QuadSurd::from_rat(
+        &Rat::one()
+            .checked_div(&Rat::from_i64(2))
+            .map_err(num_error)?,
+    );
+    let mut roots = Vec::new();
+    for (t, inner) in quadratic_roots(a, b, &offset)? {
+        let Some(rt) = rational_of(&t) else {
+            return Ok(None);
+        };
+        let disc = rt
+            .checked_mul(&rt)
+            .and_then(|v| v.checked_sub(&four_k))
+            .map_err(num_error)?;
+        if disc.is_negative() {
+            continue;
+        }
+        let Some(sqrt) = rational_sqrt(&QuadSurd::from_rat(&disc)) else {
+            return Ok(None);
+        };
+        let val = QuadSurd::from_rat(&rt);
+        if disc.is_zero() {
+            roots.push((val.checked_mul(&half)?.to_expr(), inner.saturating_mul(2)));
+        } else {
+            roots.push((val.checked_add(&sqrt)?.checked_mul(&half)?.to_expr(), inner));
+            roots.push((val.checked_sub(&sqrt)?.checked_mul(&half)?.to_expr(), inner));
+        }
+    }
+    Ok(Some(roots))
+}
+
+/// Shifted biquadratic `a*(x + s)^4 + p*(x + s)^2 + q = 0` when `b^3 - 4*a*b*c + 8*a^2*d = 0`.
+fn shifted_biquadratic(
+    a: &Rat,
+    b: &Rat,
+    c: &Rat,
+    d: &Rat,
+    e: &Rat,
+) -> Result<Option<Vec<(Expr, u8)>>, Unsupported> {
+    let b3 = b.checked_pow(3).map_err(num_error)?;
+    let four_abc = Rat::from_i64(4)
+        .checked_mul(a)
+        .and_then(|v| v.checked_mul(b))
+        .and_then(|v| v.checked_mul(c))
+        .map_err(num_error)?;
+    let eight_a2d = Rat::from_i64(8)
+        .checked_mul(a)
+        .and_then(|v| v.checked_mul(a))
+        .and_then(|v| v.checked_mul(d))
+        .map_err(num_error)?;
+    let check = b3
+        .checked_sub(&four_abc)
+        .and_then(|v| v.checked_add(&eight_a2d))
+        .map_err(num_error)?;
+    if !check.is_zero() {
+        return Ok(None);
+    }
+    let s = b
+        .checked_div(&Rat::from_i64(4).checked_mul(a).map_err(num_error)?)
+        .map_err(num_error)?;
+    let s2 = s.checked_mul(&s).map_err(num_error)?;
+    let p = c
+        .checked_sub(
+            &Rat::from_i64(6)
+                .checked_mul(a)
+                .and_then(|v| v.checked_mul(&s2))
+                .map_err(num_error)?,
+        )
+        .map_err(num_error)?;
+    let q = e
+        .checked_sub(&d.checked_mul(&s).map_err(num_error)?)
+        .and_then(|v| v.checked_add(&c.checked_mul(&s2)?))
+        .and_then(|v| {
+            let three_a_s4 = Rat::from_i64(3)
+                .checked_mul(a)
+                .and_then(|w| w.checked_mul(&s2))
+                .and_then(|w| w.checked_mul(&s2))?;
+            v.checked_sub(&three_a_s4)
+        })
+        .map_err(num_error)?;
+    let Some(u_roots) = biquadratic(a, &p, &q)? else {
+        return Ok(None);
+    };
+    let shift = QuadSurd::from_rat(&s);
+    let mut out = Vec::with_capacity(u_roots.len());
+    for (u_expr, mult) in u_roots {
+        let Some(u_val) = QuadSurd::try_from_expr(&u_expr)? else {
+            return Ok(None);
+        };
+        out.push((u_val.checked_sub(&shift)?.to_expr(), mult));
+    }
+    Ok(Some(out))
 }

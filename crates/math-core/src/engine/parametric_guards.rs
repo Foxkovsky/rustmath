@@ -74,10 +74,12 @@ fn guard_implied(guard: &Guard, constraints: &[Constraint]) -> bool {
     constraints
         .iter()
         .any(|constraint| match (guard.op(), constraint) {
-            (RelOp::Eq, Constraint::Zero(expr))
-            | (RelOp::Neq, Constraint::NonZero(expr))
-            | (RelOp::Gt, Constraint::Positive(expr))
-            | (RelOp::Lt, Constraint::Negative(expr)) => same_expr(guard.lhs(), expr),
+            (RelOp::Eq, Constraint::Zero(expr)) | (RelOp::Neq, Constraint::NonZero(expr)) => {
+                same_up_to_sign(guard.lhs(), expr)
+            }
+            (RelOp::Gt, Constraint::Positive(expr)) | (RelOp::Lt, Constraint::Negative(expr)) => {
+                same_expr(guard.lhs(), expr)
+            }
             (RelOp::Ge, Constraint::Positive(expr) | Constraint::NonNegative(expr)) => {
                 same_expr(guard.lhs(), expr)
             }
@@ -92,9 +94,13 @@ fn guard_contradicts(guard: &Guard, constraints: &[Constraint]) -> bool {
     constraints
         .iter()
         .any(|constraint| match (guard.op(), constraint) {
-            (RelOp::Eq, Constraint::NonZero(expr))
-            | (RelOp::Neq, Constraint::Zero(expr))
-            | (RelOp::Gt, Constraint::Negative(expr) | Constraint::Zero(expr))
+            (RelOp::Eq, Constraint::NonZero(expr)) | (RelOp::Neq, Constraint::Zero(expr)) => {
+                same_up_to_sign(guard.lhs(), expr)
+            }
+            (RelOp::Eq, Constraint::Positive(expr) | Constraint::Negative(expr)) => {
+                same_up_to_sign(guard.lhs(), expr)
+            }
+            (RelOp::Gt, Constraint::Negative(expr) | Constraint::Zero(expr))
             | (RelOp::Ge, Constraint::Negative(expr))
             | (RelOp::Lt, Constraint::NonNegative(expr) | Constraint::Zero(expr))
             | (RelOp::Le, Constraint::Positive(expr)) => same_expr(guard.lhs(), expr),
@@ -103,9 +109,13 @@ fn guard_contradicts(guard: &Guard, constraints: &[Constraint]) -> bool {
 }
 
 pub(super) fn expr_provably_nonzero(expr: &Expr, constraints: &[Constraint]) -> bool {
-    let listed = constraints.iter().any(
-        |constraint| matches!(constraint, Constraint::NonZero(known) if same_expr(expr, known)),
-    );
+    let listed = constraints.iter().any(|constraint| {
+        matches!(
+            constraint,
+            Constraint::NonZero(known) | Constraint::Positive(known) | Constraint::Negative(known)
+                if same_up_to_sign(expr, known)
+        )
+    });
     if listed {
         return true;
     }
@@ -130,6 +140,13 @@ pub(super) fn expr_provably_nonzero(expr: &Expr, constraints: &[Constraint]) -> 
 fn same_expr(left: &Expr, right: &Expr) -> bool {
     match (MultiPoly::from_expr(left), MultiPoly::from_expr(right)) {
         (Ok(Some(left)), Ok(Some(right))) => left == right,
+        _ => left == right,
+    }
+}
+
+fn same_up_to_sign(left: &Expr, right: &Expr) -> bool {
+    match (MultiPoly::from_expr(left), MultiPoly::from_expr(right)) {
+        (Ok(Some(l)), Ok(Some(r))) => l == r || l.checked_neg().ok() == Some(r),
         _ => left == right,
     }
 }
@@ -160,7 +177,7 @@ pub(super) fn perfect_square_poly(poly: &MultiPoly) -> Option<(MultiPoly, crate:
     let expr = poly.to_expr();
     let vars = expr.free_symbols();
     if vars.len() != 1 {
-        return None;
+        return perfect_square_multivar(poly);
     }
     let var = vars.iter().next()?;
     let uni = crate::poly::unipoly::UniPoly::from_expr(&expr, var)
@@ -207,6 +224,95 @@ pub(super) fn perfect_square_poly(poly: &MultiPoly) -> Option<(MultiPoly, crate:
     };
     let q_multi = MultiPoly::from_expr(&q_scaled.to_expr(var)).ok()??;
     Some((q_multi, scale))
+}
+
+fn perfect_square_multivar(poly: &MultiPoly) -> Option<(MultiPoly, crate::num::Rat)> {
+    if poly.terms().len() == 1 {
+        let (mono, coeff) = poly.terms().iter().next()?;
+        if mono.is_empty() || coeff.is_zero() || mono.values().any(|e| *e % 2 != 0) {
+            return None;
+        }
+        let mut q = MultiPoly::one();
+        for (sym, exp) in mono {
+            q = q
+                .checked_mul(&MultiPoly::var(sym.clone()).checked_pow(exp / 2).ok()?)
+                .ok()?;
+        }
+        return fold_square_scale(q, coeff);
+    }
+    for pivot in poly.to_expr().free_symbols() {
+        if let Some(found) = perfect_square_along_pivot(poly, &pivot) {
+            return Some(found);
+        }
+    }
+    None
+}
+
+fn perfect_square_along_pivot(
+    poly: &MultiPoly,
+    pivot: &SymbolId,
+) -> Option<(MultiPoly, crate::num::Rat)> {
+    use crate::num::Rat;
+    let coeffs = poly.coeffs_in(pivot);
+    let deg = *coeffs.keys().next_back()?;
+    if deg < 2 || deg % 2 != 0 || deg > 8 {
+        return None;
+    }
+    let lead = coeffs.get(&deg)?.as_constant().cloned()?;
+    if lead.is_zero() {
+        return None;
+    }
+    let inv_lead = Rat::one().checked_div(&lead).ok()?;
+    let half = usize::try_from(deg / 2).ok()?;
+    let mut root = vec![MultiPoly::zero(); half + 1];
+    root[half] = MultiPoly::one();
+    let half_rat = Rat::one().checked_div(&Rat::from_i64(2)).ok()?;
+    for k in (0..half).rev() {
+        let mut sum = MultiPoly::zero();
+        for i in (k + 1)..half {
+            sum = sum
+                .checked_add(&root[i].checked_mul(&root[half + k - i]).ok()?)
+                .ok()?;
+        }
+        let target_idx = u32::try_from(half + k).ok()?;
+        let monic_c = coeffs
+            .get(&target_idx)
+            .cloned()
+            .unwrap_or_else(MultiPoly::zero)
+            .checked_scale(&inv_lead)
+            .ok()?;
+        root[k] = monic_c
+            .checked_sub(&sum)
+            .ok()?
+            .checked_scale(&half_rat)
+            .ok()?;
+    }
+    let mut q = MultiPoly::zero();
+    let pvar = MultiPoly::var(pivot.clone());
+    for (k, c) in root.into_iter().enumerate() {
+        let kp = u32::try_from(k).ok()?;
+        q = q
+            .checked_add(&c.checked_mul(&pvar.checked_pow(kp).ok()?).ok()?)
+            .ok()?;
+    }
+    (q.checked_mul(&q).ok()?.checked_scale(&lead).ok()? == *poly)
+        .then(|| fold_square_scale(q, &lead))
+        .flatten()
+}
+
+fn fold_square_scale(q: MultiPoly, lead: &crate::num::Rat) -> Option<(MultiPoly, crate::num::Rat)> {
+    use crate::num::Rat;
+    let abs_lead = lead.abs();
+    if let Ok(Some(r)) = abs_lead.checked_exact_sqrt() {
+        let sign = if lead.is_negative() {
+            Rat::from_i64(-1)
+        } else {
+            Rat::one()
+        };
+        Some((q.checked_scale(&r).ok()?, sign))
+    } else {
+        Some((q, lead.clone()))
+    }
 }
 
 pub(super) fn square_discriminant_branches(

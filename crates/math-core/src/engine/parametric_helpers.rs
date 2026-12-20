@@ -13,6 +13,7 @@ use crate::poly::multivar::MultiPoly;
 use super::parametric_guards::{prune_condition, specialize_guards};
 use super::poly_extract::rat_expr;
 
+#[derive(Clone)]
 pub(super) struct Branch {
     pub(super) condition: Condition,
     pub(super) answer: Answer,

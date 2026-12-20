@@ -310,6 +310,47 @@ pub(super) fn sign_under_linear_zeros(
     })
 }
 
+/// True when `poly` divides a known nonzero domain guard after substituting linear `Zero` guards.
+pub(super) fn nonzero_under_linear_zeros(
+    domain: &Domain,
+    poly: &crate::poly::multivar::MultiPoly,
+) -> bool {
+    use crate::poly::multivar::MultiPoly;
+    let subs: Vec<_> = domain
+        .constraints
+        .iter()
+        .filter_map(|c| match c {
+            Constraint::Zero(e) => linear_zero_root(&super::sym_surd::poly_of(e)?),
+            _ => None,
+        })
+        .collect();
+    if subs.is_empty() {
+        return false;
+    }
+    let apply = |mut p: MultiPoly| -> Option<MultiPoly> {
+        for (sym, val) in &subs {
+            p = p
+                .substitute_var(sym, &MultiPoly::constant(val.clone()))
+                .ok()?;
+        }
+        Some(p)
+    };
+    let Some(p_red) = apply(poly.clone()).filter(|p| !p.is_zero()) else {
+        return false;
+    };
+    if p_red.as_constant().is_some() {
+        return true;
+    }
+    domain.constraints.iter().any(|c| match c {
+        Constraint::NonZero(e) | Constraint::Positive(e) | Constraint::Negative(e) => {
+            super::sym_surd::poly_of(e)
+                .and_then(&apply)
+                .is_some_and(|g| !g.is_zero() && g.exact_div_by(&p_red).ok().flatten().is_some())
+        }
+        _ => false,
+    })
+}
+
 fn linear_zero_root(
     poly: &crate::poly::multivar::MultiPoly,
 ) -> Option<(crate::ast::SymbolId, crate::num::Rat)> {

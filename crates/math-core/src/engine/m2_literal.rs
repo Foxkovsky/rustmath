@@ -98,23 +98,10 @@ pub(crate) fn solve(
     let a = coefficient(degree);
     let b = coefficient(1);
     let c = coefficient(0);
-    let guards = prepared.guards.clone();
-    let (base, extra_branches) = rhs_nonneg_split(prepared.rhs_nonneg.as_ref())?;
-    let mut branches = if degree == 1 {
-        linear_branches(&a, &c, &base)?
-    } else {
-        quadratic_branches(&a, &b, &c, &base)?
-    };
-    branches.extend(extra_branches);
-    for branch in &mut branches {
-        branch.answer = map_answer(&branch.answer, &prepared.constants);
-        branch.condition = map_condition(&branch.condition, &prepared.constants);
-    }
-    let guards = guards
-        .iter()
-        .map(|constraint| map_constraint(constraint, &prepared.constants))
-        .collect::<Vec<_>>();
-    let Some(branches) = split_target_pole_branches(branches, var, &guards)? else {
+    let (branches, guards) = build_branches(&prepared, degree, &a, &b, &c)?;
+    let Some(branches) =
+        super::m2_literal_poles::split_target_pole_branches(branches, var, &guards)?
+    else {
         return Ok(None);
     };
     let finished = finish(var, branches, problem, &guards)?;
@@ -132,6 +119,32 @@ pub(crate) fn solve(
         guards,
         extra_steps: Vec::new(),
     }))
+}
+
+fn build_branches(
+    prepared: &Prepared,
+    degree: u32,
+    a: &MultiPoly,
+    b: &MultiPoly,
+    c: &MultiPoly,
+) -> Result<(Vec<super::parametric_helpers::Branch>, Vec<Constraint>), Unsupported> {
+    let (base, extra_branches) = rhs_nonneg_split(prepared.rhs_nonneg.as_ref())?;
+    let mut branches = if degree == 1 {
+        linear_branches(a, c, &base)?
+    } else {
+        quadratic_branches(a, b, c, &base)?
+    };
+    branches.extend(extra_branches);
+    for branch in &mut branches {
+        branch.answer = map_answer(&branch.answer, &prepared.constants);
+        branch.condition = map_condition(&branch.condition, &prepared.constants);
+    }
+    let guards = prepared
+        .guards
+        .iter()
+        .map(|constraint| map_constraint(constraint, &prepared.constants))
+        .collect::<Vec<_>>();
+    Ok((branches, guards))
 }
 
 fn rhs_nonneg_split(
@@ -191,7 +204,7 @@ fn prepare(problem: &Expr, var: &SymbolId) -> Result<Option<Prepared>, Unsupport
             .iter()
             .map(|constraint| map_constraint(constraint, &constants)),
     );
-    if denom != MultiPoly::one() {
+    if denom != MultiPoly::one() && denominator_guards.is_empty() {
         mapped_guards.push(Constraint::non_zero(denom.to_expr()));
     }
     let degree = numer.degree_in(var);
@@ -265,144 +278,6 @@ fn isolate_sqrt(residual: &Expr, var: &SymbolId) -> Result<Option<IsolatedSqrt>,
         guards: vec![Constraint::non_negative(radicand)],
         rhs_nonneg,
     }))
-}
-
-/// Splits linear literal branches on target-dependent denominator guards so a
-/// candidate root can never silently hit an excluded pole.
-fn split_target_pole_branches(
-    branches: Vec<super::parametric_helpers::Branch>,
-    var: &SymbolId,
-    guards: &[Constraint],
-) -> Result<Option<Vec<super::parametric_helpers::Branch>>, Unsupported> {
-    let target_guards: Vec<&Expr> = guards
-        .iter()
-        .filter_map(|guard| match guard {
-            Constraint::NonZero(expr) if expr.free_symbols().contains(var) => Some(expr),
-            _ => None,
-        })
-        .collect();
-    if target_guards.is_empty() {
-        return Ok(Some(branches));
-    }
-    let mut out = Vec::new();
-    for branch in branches {
-        let Some(split) = split_one_branch(branch, var, guards, &target_guards)? else {
-            return Ok(None);
-        };
-        out.extend(split);
-        if out.len() > crate::ast::MAX_CONDITIONAL_BRANCHES {
-            return Ok(None);
-        }
-    }
-    Ok(Some(out))
-}
-
-fn split_one_branch(
-    mut branch: super::parametric_helpers::Branch,
-    var: &SymbolId,
-    guards: &[Constraint],
-    target_guards: &[&Expr],
-) -> Result<Option<Vec<super::parametric_helpers::Branch>>, Unsupported> {
-    let crate::ast::Answer::RootSet { ref roots, .. } = branch.answer else {
-        return Ok(Some(vec![branch]));
-    };
-    let [root] = roots.as_slice() else {
-        return Ok(None);
-    };
-    let mut sub = std::collections::BTreeMap::new();
-    sub.insert(var.clone(), root.expr.clone());
-    let mut branch_constraints = branch_nonzero_constraints(&branch, guards);
-    let mut splits = Vec::new();
-    for guard in target_guards {
-        let substituted =
-            crate::canon::canon(&super::parametric_helpers::substitute_into(guard, &sub))?;
-        let Some((num, _den)) = super::multivar_rat::extract_fraction(&substituted)? else {
-            if super::parametric_guards::expr_provably_nonzero(&substituted, &branch_constraints) {
-                continue;
-            }
-            return Ok(None);
-        };
-        let num = strip_nonzero_factors(num, &branch_constraints);
-        if num.is_zero() {
-            branch.answer = crate::ast::Answer::NoSolution {
-                base_set: crate::ast::BaseSet::Real,
-            };
-            branch.obligation = crate::ast::Obligation::NoSolutionProof;
-            splits.push(branch);
-            return Ok(Some(splits));
-        }
-        if num.as_constant().is_some() {
-            continue;
-        }
-        let num_expr = crate::canon::canon(&num.to_expr())?;
-        if super::parametric_guards::expr_provably_nonzero(&num_expr, &branch_constraints) {
-            continue;
-        }
-        let eq_cond = add_guard(&branch.condition, crate::ast::RelOp::Eq, num_expr.clone())?;
-        splits.push(super::parametric_helpers::Branch {
-            condition: eq_cond,
-            answer: crate::ast::Answer::NoSolution {
-                base_set: crate::ast::BaseSet::Real,
-            },
-            obligation: crate::ast::Obligation::NoSolutionProof,
-        });
-        branch.condition = add_guard(&branch.condition, crate::ast::RelOp::Neq, num_expr.clone())?;
-        branch_constraints.push(Constraint::NonZero(num_expr));
-    }
-    splits.insert(0, branch);
-    Ok(Some(splits))
-}
-
-fn strip_nonzero_factors(mut poly: MultiPoly, constraints: &[Constraint]) -> MultiPoly {
-    let knowns: Vec<MultiPoly> = constraints
-        .iter()
-        .filter_map(|c| match c {
-            Constraint::NonZero(e) | Constraint::Positive(e) | Constraint::Negative(e) => {
-                MultiPoly::from_expr(e)
-                    .ok()
-                    .flatten()
-                    .filter(|p| !p.is_zero() && p.as_constant().is_none())
-            }
-            _ => None,
-        })
-        .collect();
-    for _ in 0..16 {
-        let Some(next) = knowns
-            .iter()
-            .find_map(|known| poly.exact_div_by(known).ok().flatten())
-        else {
-            break;
-        };
-        poly = next;
-    }
-    poly
-}
-
-fn branch_nonzero_constraints(
-    branch: &super::parametric_helpers::Branch,
-    guards: &[Constraint],
-) -> Vec<Constraint> {
-    let mut out = guards.to_vec();
-    for guard in branch.condition.guards() {
-        if matches!(
-            guard.op(),
-            crate::ast::RelOp::Neq | crate::ast::RelOp::Gt | crate::ast::RelOp::Lt
-        ) {
-            out.push(Constraint::NonZero(guard.lhs().clone()));
-        }
-    }
-    out
-}
-
-fn add_guard(
-    condition: &crate::ast::Condition,
-    op: crate::ast::RelOp,
-    lhs: Expr,
-) -> Result<crate::ast::Condition, Unsupported> {
-    let mut list: Vec<_> = condition.guards().iter().cloned().collect();
-    let guard = crate::canon::interval::canonical_guard(op, lhs, Expr::int(0))?;
-    list.push(guard);
-    Ok(crate::ast::Condition::from_guards(list))
 }
 
 fn sqrt_term(term: &Expr, var: &SymbolId) -> Option<(Expr, i32)> {

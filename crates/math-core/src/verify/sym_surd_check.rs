@@ -2,8 +2,8 @@
 
 use std::collections::BTreeMap;
 
-use crate::ast::{Domain, Expr, FuncKind, RelOp, Root, SymbolId, Unsupported, VerifyFailure};
-use crate::num::{Int, Rat};
+use crate::ast::{Domain, Expr, RelOp, Root, SymbolId, Unsupported, VerifyFailure};
+use crate::num::Rat;
 use crate::poly::multivar::MultiPoly;
 
 use super::sym_surd::{Sign, SymQuadSurd, atom_sign, negate, poly_of, root_satisfies_domain};
@@ -20,6 +20,11 @@ pub(crate) fn sign_of(domain: &Domain, poly: &MultiPoly) -> Option<Sign> {
         });
     }
     if let Some(sign) = atom_sign(poly) {
+        return Some(sign);
+    }
+    if domain.base_set == crate::ast::BaseSet::Real
+        && let Some(sign) = super::sym_surd_higher::definite_even_sign(domain, poly)
+    {
         return Some(sign);
     }
     use crate::ast::Constraint as C;
@@ -83,7 +88,8 @@ pub(crate) fn nonzero(domain: &Domain, poly: &MultiPoly) -> bool {
     if matches!(
         sign_of(domain, poly),
         Some(Sign::Positive | Sign::Negative | Sign::NonZero)
-    ) {
+    ) || super::zero_simplify::nonzero_under_linear_zeros(domain, poly)
+    {
         return true;
     }
     let knowns: Vec<MultiPoly> = domain
@@ -98,9 +104,12 @@ pub(crate) fn nonzero(domain: &Domain, poly: &MultiPoly) -> bool {
         .collect();
     if knowns.iter().any(|known| {
         known == poly
+            || known.exact_div_by(poly).ok().flatten().is_some()
             || known
-                .exact_div_by(poly)
-                .is_ok_and(|quotient| quotient.is_some())
+                .checked_mul(known)
+                .ok()
+                .and_then(|sq| sq.exact_div_by(poly).ok().flatten())
+                .is_some()
     }) {
         return true;
     }
@@ -272,7 +281,7 @@ fn roots_inner(
     let zeros = zero_constraints(domain);
     let mut values = Vec::new();
     for root in roots {
-        if has_negative_radicand(&root.expr, domain)
+        if super::sym_surd_higher::has_negative_radicand(&root.expr, domain)
             || !root_satisfies_domain(domain, var, &root.expr)
         {
             return Err(VerifyFailure::InvalidRoot(root.expr.clone()));
@@ -295,19 +304,31 @@ fn roots_inner(
                 Err(VerifyFailure::NonZeroResidual)
             }
         }
-        2 => quadratic_certificate(domain, &coeffs, roots, &values),
+        2 => quadratic_certificate(problem, domain, var, &coeffs, roots, &values, &zeros),
         _ => Err(VerifyFailure::VietaMismatch),
     }
 }
 fn quadratic_certificate(
+    problem: &Expr,
     domain: &Domain,
+    var: &SymbolId,
     coeffs: &BTreeMap<u32, MultiPoly>,
     roots: &[Root],
     values: &[SymQuadSurd],
+    zeros: &[MultiPoly],
 ) -> Result<(), VerifyFailure> {
     let (a, b, c) = (coeff(coeffs, 2), coeff(coeffs, 1), coeff(coeffs, 0));
     if !nonzero(domain, &a) {
         return Err(VerifyFailure::NonZeroResidual);
+    }
+    if roots.len() == 1
+        && roots[0].multiplicity == 1
+        && values.len() == 1
+        && super::sym_surd_higher::partner_hits_pole(
+            problem, domain, var, &a, &b, &values[0], zeros,
+        )
+    {
+        return Ok(());
     }
     let total = roots
         .iter()
@@ -346,31 +367,6 @@ fn quadratic_certificate(
         _ => Err(VerifyFailure::VietaMismatch),
     }
 }
-fn has_negative_radicand(expr: &Expr, domain: &Domain) -> bool {
-    let negative = |radicand: &Expr| {
-        super::sym_surd::sqrt_parts(radicand)
-            .is_some_and(|(rad, _)| sign_of(domain, &rad) == Some(Sign::Negative))
-    };
-    match expr {
-        Expr::Func(FuncKind::Sqrt, args) if args.len() == 1 => {
-            negative(&args[0]) || args.iter().any(|arg| has_negative_radicand(arg, domain))
-        }
-        Expr::Pow(base, exponent) => {
-            let half = matches!(exponent.as_ref(), Expr::Rat(value)
-                if value.numer() == Int::one() && value.denom() == Int::from_i64(2));
-            (half && negative(base))
-                || has_negative_radicand(base, domain)
-                || has_negative_radicand(exponent, domain)
-        }
-        Expr::Add(items) | Expr::Mul(items) | Expr::System(items) => {
-            items.iter().any(|item| has_negative_radicand(item, domain))
-        }
-        Expr::Rel(_, left, right) => {
-            has_negative_radicand(left, domain) || has_negative_radicand(right, domain)
-        }
-        _ => false,
-    }
-}
 fn args_same(values: &[SymQuadSurd], expected: Option<&SymQuadSurd>) -> bool {
     let (Some(first), Some(second), Some(expected)) = (values.first(), values.get(1), expected)
     else {
@@ -405,6 +401,7 @@ fn difference(left: &Expr, right: &Expr) -> Expr {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
+    use crate::ast::FuncKind;
 
     fn x() -> SymbolId {
         SymbolId::new("x")

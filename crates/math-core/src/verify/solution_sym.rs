@@ -435,16 +435,16 @@ pub(crate) fn check_symbolic_no_solution(
             }
         }
         2 => {
-            let Ok(disc) = sym_surd::discriminant(
-                &sym_surd::coeff(&coeffs, 2),
-                &sym_surd::coeff(&coeffs, 1),
-                &sym_surd::coeff(&coeffs, 0),
-            ) else {
-                return Some(VerifyFailure::NoSolutionUnproved);
-            };
-            (sym_surd::sign_of(domain, &disc) == Some(Sign::Negative))
-                .then_some(())
-                .map_or(Some(VerifyFailure::NoSolutionUnproved), |()| None)
+            let (a, b, c) = (
+                sym_surd::coeff(&coeffs, 2),
+                sym_surd::coeff(&coeffs, 1),
+                sym_surd::coeff(&coeffs, 0),
+            );
+            let empty = super::sym_surd_higher::quadratic_roots_hit_poles(
+                problem, domain, var, &a, &b, &c, &zeros,
+            ) || sym_surd::discriminant(&a, &b, &c)
+                .is_ok_and(|d| sym_surd::sign_of(domain, &d) == Some(Sign::Negative));
+            (!empty).then_some(VerifyFailure::NoSolutionUnproved)
         }
         _ => Some(VerifyFailure::NoSolutionUnproved),
     }

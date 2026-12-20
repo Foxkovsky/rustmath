@@ -1,0 +1,203 @@
+//! Independent TCB verification for quadratic pole-exclusion certificates and
+//! higher-degree parametric root certificates over `Q(params)[x]`.
+#![forbid(unsafe_code)]
+
+use crate::ast::{Constraint, Domain, Expr, FuncKind, SymbolId};
+use crate::num::{Int, Rat};
+use crate::poly::multivar::MultiPoly;
+
+use super::param_partition::problem_intrinsic_domain;
+use super::sym_surd::{Sign, SymQuadSurd, poly_of};
+use super::sym_surd_check::{discriminant, nonzero, residual_at, sign_of, sym_of};
+
+/// Certifies that the unique Vieta partner `r_drop = -b/a - kept` of a simple root
+/// of `a*x^2 + b*x + c = 0` hits an intrinsic denominator pole of `problem`.
+pub(super) fn partner_hits_pole(
+    problem: &Expr,
+    domain: &Domain,
+    var: &SymbolId,
+    a: &MultiPoly,
+    b: &MultiPoly,
+    kept: &SymQuadSurd,
+    zeros: &[MultiPoly],
+) -> bool {
+    let Ok(neg_b_over_a) = sym_of(b)
+        .checked_neg()
+        .and_then(|v| v.checked_div(&sym_of(a)))
+    else {
+        return false;
+    };
+    let Ok(partner) = neg_b_over_a.checked_sub(kept) else {
+        return false;
+    };
+    surd_hits_intrinsic_pole(problem, domain, var, &partner, zeros)
+}
+
+/// Certifies `NoSolution` on a degree-2 rational equation when all roots of the
+/// cleared numerator hit intrinsic denominator poles of `problem`.
+pub(super) fn quadratic_roots_hit_poles(
+    problem: &Expr,
+    domain: &Domain,
+    var: &SymbolId,
+    a: &MultiPoly,
+    b: &MultiPoly,
+    c: &MultiPoly,
+    zeros: &[MultiPoly],
+) -> bool {
+    if !nonzero(domain, a) {
+        return false;
+    }
+    let Ok(disc) = discriminant(a, b, c) else {
+        return false;
+    };
+    if sign_of(domain, &disc) == Some(Sign::Zero) {
+        let two_a = sym_of(a).checked_mul(&sym_of(&MultiPoly::constant(Rat::from_i64(2))));
+        let double = two_a
+            .ok()
+            .and_then(|d| sym_of(b).checked_neg().and_then(|v| v.checked_div(&d)).ok());
+        return double.is_some_and(|r| surd_hits_intrinsic_pole(problem, domain, var, &r, zeros));
+    }
+    let intrinsic = problem_intrinsic_domain(problem, domain.base_set);
+    let mut coeffs = std::collections::BTreeMap::new();
+    coeffs.insert(2, a.clone());
+    coeffs.insert(1, b.clone());
+    coeffs.insert(0, c.clone());
+    for constraint in &intrinsic.constraints {
+        let Constraint::NonZero(guard) = constraint else {
+            continue;
+        };
+        if !guard.free_symbols().contains(var) {
+            continue;
+        }
+        let Some(gpoly) = poly_of(guard) else {
+            continue;
+        };
+        let gmap = gpoly.coeffs_in(var);
+        let gdeg = gmap.keys().next_back().copied().unwrap_or(0);
+        if gdeg == 1 {
+            let gp = gmap.get(&1).cloned().unwrap_or_else(MultiPoly::zero);
+            let gq = gmap.get(&0).cloned().unwrap_or_else(MultiPoly::zero);
+            if !nonzero(domain, &gp) {
+                continue;
+            }
+            let Ok(r1) = sym_of(&gq)
+                .checked_neg()
+                .and_then(|v| v.checked_div(&sym_of(&gp)))
+            else {
+                continue;
+            };
+            if residual_at(&coeffs, &r1)
+                .ok()
+                .is_some_and(|res| res.is_zero_mod(zeros).unwrap_or(false))
+                && partner_hits_pole(problem, domain, var, a, b, &r1, zeros)
+            {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn surd_hits_intrinsic_pole(
+    problem: &Expr,
+    domain: &Domain,
+    var: &SymbolId,
+    point: &SymQuadSurd,
+    zeros: &[MultiPoly],
+) -> bool {
+    let intrinsic = problem_intrinsic_domain(problem, domain.base_set);
+    intrinsic.constraints.iter().any(|constraint| {
+        let Constraint::NonZero(guard) = constraint else {
+            return false;
+        };
+        if !guard.free_symbols().contains(var) {
+            return false;
+        }
+        let Some(gpoly) = poly_of(guard) else {
+            return false;
+        };
+        let gcoeffs = gpoly.coeffs_in(var);
+        residual_at(&gcoeffs, point).ok().is_some_and(|val| {
+            nonzero(domain, val.den()) && val.is_zero_mod(zeros).unwrap_or(false)
+        })
+    })
+}
+
+pub(super) fn has_negative_radicand(expr: &Expr, domain: &Domain) -> bool {
+    let negative = |radicand: &Expr| {
+        super::sym_surd::sqrt_parts(radicand)
+            .is_some_and(|(rad, _)| sign_of(domain, &rad) == Some(Sign::Negative))
+    };
+    match expr {
+        Expr::Func(FuncKind::Sqrt, args) if args.len() == 1 => {
+            negative(&args[0]) || args.iter().any(|arg| has_negative_radicand(arg, domain))
+        }
+        Expr::Pow(base, exponent) => {
+            let half = matches!(exponent.as_ref(), Expr::Rat(value)
+                if value.numer() == Int::one() && value.denom() == Int::from_i64(2));
+            (half && negative(base))
+                || has_negative_radicand(base, domain)
+                || has_negative_radicand(exponent, domain)
+        }
+        Expr::Add(items) | Expr::Mul(items) | Expr::System(items) => {
+            items.iter().any(|item| has_negative_radicand(item, domain))
+        }
+        Expr::Rel(_, left, right) => {
+            has_negative_radicand(left, domain) || has_negative_radicand(right, domain)
+        }
+        _ => false,
+    }
+}
+
+/// Strictly positive or negative over `R` when every term has all-even exponents
+/// and uniform sign, and either a nonzero constant term exists (`a^2 + 1 > 0`)
+/// or some domain `NonZero` constraint vanishes if all those variables are zero
+/// (e.g. `m^2 + n^2 > 0` under `m^2 - n^2 != 0`).
+pub(super) fn definite_even_sign(domain: &Domain, poly: &MultiPoly) -> Option<Sign> {
+    let (mut has_const, mut all_pos, mut all_neg) = (false, true, true);
+    let mut even_vars = std::collections::BTreeSet::new();
+    for (monomial, coeff) in poly.terms() {
+        if coeff.is_zero() {
+            continue;
+        }
+        if monomial.values().any(|exp| *exp % 2 != 0) {
+            return None;
+        }
+        if monomial.is_empty() {
+            has_const = true;
+        } else if monomial.len() == 1
+            && let Some(sym) = monomial.keys().next()
+        {
+            even_vars.insert(sym.clone());
+        }
+        if coeff.is_positive() {
+            all_neg = false;
+        } else {
+            all_pos = false;
+        }
+    }
+    if !(all_pos || all_neg) {
+        return None;
+    }
+    let guaranteed_nonzero = has_const
+        || (!even_vars.is_empty()
+            && domain.constraints.iter().any(|c| match c {
+                Constraint::NonZero(e) | Constraint::Positive(e) | Constraint::Negative(e) => {
+                    poly_of(e).is_some_and(|g| {
+                        !g.is_zero()
+                            && g.terms()
+                                .keys()
+                                .all(|m| m.keys().any(|s| even_vars.contains(s)))
+                    })
+                }
+                _ => false,
+            }));
+    if !guaranteed_nonzero {
+        return None;
+    }
+    Some(if all_pos {
+        Sign::Positive
+    } else {
+        Sign::Negative
+    })
+}

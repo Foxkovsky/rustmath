@@ -383,6 +383,13 @@ fn symbolic_domain_holds(ctx: &VerificationContext<'_>, var: &SymbolId, root: &E
                     ]))
                     || exact_eval::constant_expr_value(&substituted)
                         .is_some_and(|value| !value.is_zero())
+                    || (super::root_check::radical_divisor(root).is_some_and(|div| {
+                        crate::poly::unipoly::UniPoly::from_expr(arg, var)
+                            .ok()
+                            .flatten()
+                            .and_then(|p| p.checked_gcd(&div).ok())
+                            .is_some_and(|g| g.degree() == Some(0))
+                    }))
                     || ctx
                         .active_domain
                         .constraints
