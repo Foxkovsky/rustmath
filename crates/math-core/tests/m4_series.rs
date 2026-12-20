@@ -304,8 +304,8 @@ fn forced_radius_method() {
 }
 
 #[test]
-fn power_factorial_radius_rejected() {
-    let problem = Expr::sum(
+fn power_factorial_and_nonmonic_proved() {
+    let fact = Expr::sum(
         Expr::mul(vec![
             Expr::func(FuncKind::Factorial, vec![sym("n")]),
             Expr::pow(sym("x"), sym("n")),
@@ -314,12 +314,10 @@ fn power_factorial_radius_rejected() {
         int(0),
         inf(),
     );
-    assert!(solve(&problem, &Opts::new()).is_err());
-}
-
-#[test]
-fn power_inverse_factorial_radius_rejected() {
-    let problem = Expr::sum(
+    assert!(
+        matches!(solved(&fact, &Opts::new()).answer, Answer::Series(s) if s.radius.as_ref().map(norm) == Some(int(0)))
+    );
+    let inv_f = Expr::sum(
         Expr::mul(vec![
             Expr::pow(sym("x"), sym("n")),
             inv(Expr::func(FuncKind::Factorial, vec![sym("n")])),
@@ -328,12 +326,10 @@ fn power_inverse_factorial_radius_rejected() {
         int(0),
         inf(),
     );
-    assert!(solve(&problem, &Opts::new()).is_err());
-}
-
-#[test]
-fn power_nonmonic_base_rejected() {
-    let problem = Expr::sum(
+    assert!(
+        matches!(solved(&inv_f, &Opts::new()).answer, Answer::Series(s) if s.radius.as_ref().is_some_and(Expr::is_pos_infinity))
+    );
+    let nonm = Expr::sum(
         Expr::pow(
             Expr::add(vec![Expr::mul(vec![int(2), sym("x")]), int(1)]),
             sym("n"),
@@ -342,7 +338,9 @@ fn power_nonmonic_base_rejected() {
         int(0),
         inf(),
     );
-    assert!(solve(&problem, &Opts::new()).is_err());
+    assert!(
+        matches!(solved(&nonm, &Opts::new()).answer, Answer::Series(s) if s.radius.as_ref().map(norm) == Some(norm(&inv(int(2)))))
+    );
 }
 
 #[test]

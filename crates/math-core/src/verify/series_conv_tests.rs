@@ -117,7 +117,7 @@ fn numeric_positive_decreasing(base: &Expr, var: &SymbolId, start: i64) -> bool 
     true
 }
 
-fn leibniz_monotone(base: &Expr, var: &SymbolId, start: i64) -> bool {
+pub(super) fn leibniz_monotone(base: &Expr, var: &SymbolId, start: i64) -> bool {
     monotone_difference(base, var, start) || monotone_derivative(base, var, start)
 }
 
@@ -281,6 +281,13 @@ pub(super) fn radius_and_interval(
             ctx,
             super::series_scaled::check(&parts, step, series) == Some(true),
         );
+    }
+    if let Some(ok) = super::series_power_ext::verify_extended(&parts, series) {
+        return if ok {
+            Ok(Confidence::Proved)
+        } else {
+            Err(VerifyFailure::SeriesMismatch)
+        };
     }
     let radius = series.radius.clone().ok_or(VerifyFailure::SeriesMismatch)?;
     let (coefficient, x_var, center, scale) =

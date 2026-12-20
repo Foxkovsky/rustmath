@@ -238,6 +238,8 @@ mod series_geo;
 mod series_growth;
 mod series_log_fold;
 mod series_power;
+mod series_power_end;
+mod series_power_ext;
 mod series_scaled;
 mod series_sym_closed;
 mod series_telescope;

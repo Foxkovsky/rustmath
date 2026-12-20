@@ -193,38 +193,37 @@ pub(crate) fn kernel(problem: &Expr, current: &Expr) -> Result<Option<KernelOutc
     if super::series_conv::undefined_in_range(body, var, lower)? {
         return Err(Unsupported::OutOfScope("series_undefined_term"));
     }
-    let Some((coeff, center)) = split_power(body, var, &center_var) else {
-        return Ok(None);
-    };
-    if super::series_conv::undefined_in_range(&coeff, var, lower)? {
-        return Err(Unsupported::OutOfScope("series_undefined_term"));
+    if let Some((coeff, center)) = split_power(body, var, &center_var) {
+        if super::series_conv::undefined_in_range(&coeff, var, lower)? {
+            return Err(Unsupported::OutOfScope("series_undefined_term"));
+        }
+        if let Some(outcome) = super::series_scaled::solve(node, &coeff, var, &center_var, &center)
+        {
+            return Ok(Some(outcome));
+        }
+        if let Some(radius) = radius_of(&coeff, var)
+            && let Some(interval) = interval_of(&center, &radius, body, var, &center_var, lower)
+        {
+            let answer = SeriesConvergence {
+                verdict: ConvergenceVerdict::ConvergesAbsolutely,
+                test: SeriesTestKind::RatioTest,
+                radius: Some(radius),
+                interval: Some(interval),
+                sum: None,
+            };
+            let args = super::steps_m4_series::series_shapes(body, var, None);
+            let detail = radius_detail(&coeff, var);
+            return Ok(two_step_series(
+                node,
+                SeriesCheckKind::PowerRadiusAndInterval,
+                detail,
+                args,
+                "series_power_radius",
+                answer,
+            ));
+        }
     }
-    if let Some(outcome) = super::series_scaled::solve(node, &coeff, var, &center_var, &center) {
-        return Ok(Some(outcome));
-    }
-    let Some(radius) = radius_of(&coeff, var) else {
-        return Ok(None);
-    };
-    let Some(interval) = interval_of(&center, &radius, body, var, &center_var, lower) else {
-        return Ok(None);
-    };
-    let answer = SeriesConvergence {
-        verdict: ConvergenceVerdict::ConvergesAbsolutely,
-        test: SeriesTestKind::RatioTest,
-        radius: Some(radius),
-        interval: Some(interval),
-        sum: None,
-    };
-    let args = super::steps_m4_series::series_shapes(body, var, None);
-    let detail = radius_detail(&coeff, var);
-    Ok(two_step_series(
-        node,
-        SeriesCheckKind::PowerRadiusAndInterval,
-        detail,
-        args,
-        "series_power_radius",
-        answer,
-    ))
+    super::series_power_ext::solve_extended(node, body, var, &center_var, lower)
 }
 fn split_power(body: &Expr, var: &SymbolId, center_var: &SymbolId) -> Option<(Expr, Expr)> {
     match body {

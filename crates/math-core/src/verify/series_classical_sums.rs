@@ -309,7 +309,11 @@ fn expr_provably_nonzero_on(expr: &Expr, var: &SymbolId, lower: i64, upper: Opti
             if !exp.free_symbols().contains(var) {
                 return expr_provably_nonzero_on(base, var, lower, upper);
             }
-            false
+            expr_provably_sign_on(base, var, lower, upper, true)
+        }
+        Expr::Func(FuncKind::Ln, args) if args.len() == 1 => {
+            let shifted = Expr::add(vec![args[0].clone(), Expr::int(-1)]);
+            expr_provably_sign_on(&shifted, var, lower, upper, true)
         }
         Expr::Func(FuncKind::Factorial, args) if args.len() == 1 => {
             expr_provably_sign_on(&args[0], var, lower, upper, false)
@@ -346,6 +350,12 @@ fn expr_provably_sign_on(
                     .checked_neg()
                     .ok()
                     .is_some_and(|d| poly_provably_nonneg_or_pos(&d, lower, upper, true)));
+    }
+    if let Expr::Func(FuncKind::Ln, args) = expr
+        && args.len() == 1
+    {
+        let shifted = Expr::add(vec![args[0].clone(), Expr::int(-1)]);
+        return expr_provably_sign_on(&shifted, var, lower, upper, strict);
     }
     false
 }
