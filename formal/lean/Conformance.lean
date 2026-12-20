@@ -32,6 +32,20 @@ import AreaSplitCert
 import MatrixRowStepCert
 import FuncAnalysisCert
 import RatLimitCert
+import EqEquivCert
+import IneqStepCert
+import DomainFilterCert
+import DerivStepCert
+import IntegralStepCert
+import PolyOutcomeCert
+import InjectiveCert
+import SystemEquivCert
+import FtcBarCert
+import OdeStepCert
+import ImplicationCert
+import TrigEqBoundCert
+import LimitStepCert
+import SubstCert
 
 open RustMath.Cert
 
@@ -573,3 +587,137 @@ theorem accept_rat_limit_hole_and_infinity :
 theorem reject_rat_limit_forged_values :
     checkRatLimitFinite [i (-4), i 0, i 1] [i (-2), i 1] [i 2, i 1] [i 1] (i 2) (i 5) 1 = false ∧
     checkRatLimitInf [i 0, i 0, i 1] [i 1, i 1] (i 1) = false := by decide
+
+-- v4.7 Route #31: Bidirectional equation-step equivalence (`EqStepQ`)
+theorem accept_eq_step_add_and_scale :
+    checkEqStep (.addPoly [i 3, i (-1)]) [i (-3), i 2] [i 5, i 1] [i 0, i 1] [i 8] = true ∧
+    checkEqStep (.scaleConst (i (-2))) [i 1, i 3] [i 5] [i (-2), i (-6)] [i (-10)] = true := by decide
+
+theorem reject_eq_step_zero_scale_or_mismatch :
+    checkEqStep (.scaleConst (i 0)) [i 1, i 3] [i 5] [] [] = false ∧
+    checkEqStep (.addPoly [i 1]) [i 1] [i 2] [i 2] [i 4] = false := by decide
+
+-- v4.7 Route #32: Bidirectional inequality-step preservation (`IneqStepQ`)
+theorem accept_ineq_step_add_pos_and_neg_flip :
+    checkIneqStep (.addPoly [i 5]) .lt [i (-5), i 2] [i 3] .lt [i 0, i 2] [i 8] = true ∧
+    checkIneqStep (.scaleConst (i (-1))) .lt [i 0, i (-2)] [i 4] .gt [i 0, i 2] [i (-4)] = true := by decide
+
+theorem reject_ineq_step_unflipped_negative_scale :
+    checkIneqStep (.scaleConst (i (-1))) .lt [i 0, i (-2)] [i 4] .lt [i 0, i 2] [i (-4)] = false ∧
+    checkIneqStep (.scaleConst (i 0)) .le [i 1] [i 2] .le [] [] = false := by decide
+
+-- v4.7 Route #33: Domain filter partition (`DomainFilterQ`)
+-- Guard x - 2 != 0 on candidates [1, 2, 3] => kept [1, 3], discarded [2]
+theorem accept_domain_filter_partition :
+    checkDomainFilter [[i (-2), i 1]] [i 1, i 2, i 3] [i 1, i 3] [i 2] = true := by decide
+
+theorem reject_domain_filter_kept_excluded_or_discarded_valid :
+    checkDomainFilter [[i (-2), i 1]] [i 1, i 2, i 3] [i 1, i 2, i 3] [] = false ∧
+    checkDomainFilter [[i (-2), i 1]] [i 1, i 2, i 3] [i 1] [i 2, i 3] = false := by decide
+
+-- v4.7 Route #34: Symbolic differentiation step rules (`DerivStepQ`)
+-- Product: d/dx ((x + 1) * (x^2)) = 3x^2 + 2x; Chain: d/dx ((2x + 1)^2) = 8x + 4
+theorem accept_deriv_step_sum_product_chain :
+    checkDerivStep .sumRule [i 1, i 2] [i 0, i 0, i 1] [i 2, i 2] = true ∧
+    checkDerivStep .productRule [i 1, i 1] [i 0, i 0, i 1] [i 0, i 2, i 3] = true ∧
+    checkDerivStep .chainRule [i 0, i 0, i 1] [i 1, i 2] [i 4, i 8] = true := by decide
+
+theorem reject_deriv_step_forged_chain_factor :
+    checkDerivStep .chainRule [i 0, i 0, i 1] [i 1, i 2] [i 2, i 4] = false := by decide
+
+-- v4.7 Route #35: Symbolic integration steps (`IntegralStepQ`: IBP & u-substitution)
+-- IBP: u = x, dv = 2x, v = x^2, rem = u'*v = x^2 => (x^3)' = 2x^2 + x^2 = 3x^2
+-- u-subst: F(u) = u^3, g(x) = 2x + 1, out = (2x+1)^3 = 1 + 6x + 12x^2 + 8x^3, integrand = 6 + 24x + 24x^2
+theorem accept_integral_step_ibp_and_usubst :
+    checkIbpStep [i 0, i 1] [i 0, i 2] [i 0, i 0, i 1] [i 0, i 0, i 1] = true ∧
+    checkUSubstStep [i 0, i 0, i 0, i 1] [i 1, i 2] [i 6, i 24, i 24] [i 1, i 6, i 12, i 8] = true := by decide
+
+theorem reject_integral_step_forged_ibp_or_missing_du :
+    checkIbpStep [i 0, i 1] [i 0, i 2] [i 0, i 0, i 1] [i 0, i 1] = false ∧
+    checkUSubstStep [i 0, i 0, i 0, i 1] [i 1, i 2] [i 3, i 12, i 12] [i 1, i 6, i 12, i 8] = false := by decide
+
+-- v4.7 Route #36: Polynomial identity & contradiction outcomes (`PolyOutcomeQ`)
+theorem accept_poly_outcome_identity_and_contradiction :
+    checkPolyOutcome [i 1, i 2, i 1] [i 1, i 2, i 1] .identity = true ∧
+    checkPolyOutcome [i 3, i 1] [i 7, i 1] .noSolution = true := by decide
+
+theorem reject_poly_outcome_misclassified :
+    checkPolyOutcome [i 3, i 1] [i 7, i 1] .identity = false ∧
+    checkPolyOutcome [i 0, i 1] [i 2] .noSolution = false := by decide
+
+-- v4.7 Route #37: Injective transformation steps (`InjectiveStepQ`)
+theorem accept_injective_affine_and_cube :
+    checkInjectiveStep (.affine (i 2) (i 3)) (i 4) (i 4) (i 11) (i 11) = true ∧
+    checkInjectiveStep .cube (i (-3)) (i (-3)) (i (-27)) (i (-27)) = true := by decide
+
+theorem reject_injective_zero_affine_or_forged_cube :
+    checkInjectiveStep (.affine (i 0) (i 3)) (i 4) (i 5) (i 3) (i 3) = false ∧
+    checkInjectiveStep .cube (i 2) (i 2) (i 8) (i 9) = false := by decide
+
+-- v4.7 Route #38: Linear-system equivalence step (`LinearSysStepQ`)
+private def sysStepA : MatQ := [[i 1, i 2], [i 3, i 4]]
+private def sysStepB : VecQ := [i 5, i 11]
+private def sysStepA' : MatQ := [[i 1, i 2], [i 0, i (-2)]]
+private def sysStepB' : VecQ := [i 5, i (-4)]
+
+theorem accept_linear_sys_step_addmul :
+    checkLinearSysStep 2 2 (.addMul 0 1 (i (-3))) sysStepA sysStepB sysStepA' sysStepB' = true := by decide
+
+theorem reject_linear_sys_step_forged_rhs :
+    checkLinearSysStep 2 2 (.addMul 0 1 (i (-3))) sysStepA sysStepB sysStepA' [i 5, i (-3)] = false := by decide
+
+-- v4.7 Route #39: FTC evaluation bar (`FtcBarQ`)
+-- ∫_0^2 (3x^2 - 2x + 1) dx = [x^3 - x^2 + x]_0^2 = 6 - 0 = 6
+theorem accept_ftc_bar_cubic :
+    checkFtcBar [i 1, i (-2), i 3] [i 0, i 1, i (-1), i 1] (i 0) (i 2) (i 0) (i 6) (i 6) = true := by decide
+
+theorem reject_ftc_bar_forged_endpoint_or_diff :
+    checkFtcBar [i 1, i (-2), i 3] [i 0, i 1, i (-1), i 1] (i 0) (i 2) (i 1) (i 6) (i 5) = false ∧
+    checkFtcBar [i 1, i (-2), i 3] [i 0, i 1, i (-1), i 1] (i 0) (i 2) (i 0) (i 6) (i 7) = false := by decide
+
+-- v4.7 Route #40: Compositional ODE integrating-factor step (`OdeStepQ`)
+-- For constant-zero p = 0, mu = 1, y = x^2, q = 2x: mu' = 0 = mu*0, (mu*y)' = 2x = mu*q
+theorem accept_ode_step_integrating_factor :
+    checkOdeIntegratingFactor [] [i 0, i 2] [i 1] [i 0, i 0, i 1] = true := by decide
+
+theorem reject_ode_step_zero_mu_or_bad_rhs :
+    checkOdeIntegratingFactor [] [i 0, i 2] [] [i 0, i 0, i 1] = false ∧
+    checkOdeIntegratingFactor [] [i 0, i 3] [i 1] [i 0, i 0, i 1] = false := by decide
+
+-- v4.7 Route #41: Forward-implication step (`ImplicationStepQ`)
+theorem accept_implication_square_and_mul :
+    checkImplicationStep .squareBothSides [i 1, i 1] [i 3] [i 1, i 2, i 1] [i 9] = true ∧
+    checkImplicationStep (.multiplyPoly [i (-2), i 1]) [i 1] [i 3] [i (-2), i 1] [i (-6), i 3] = true := by decide
+
+theorem reject_implication_forged_square :
+    checkImplicationStep .squareBothSides [i 1, i 1] [i 3] [i 1, i 0, i 1] [i 9] = false := by decide
+
+-- v4.7 Route #42: Rational unit-circle trig equation & inequality bounds (`TrigEqBoundQ`)
+theorem accept_trig_eq_and_ineq_bounds :
+    checkTrigCosEq (r 5 4) none = true ∧
+    checkTrigCosEq (r 3 5) (some (r 3 5, r 4 5)) = true ∧
+    checkTrigCosGe (i (-2)) true none = true ∧
+    checkTrigCosGe (r 3 2) false none = true ∧
+    checkTrigCosGe (r 1 2) false (some (r 3 5, r 4 5)) = true := by decide
+
+theorem reject_trig_eq_and_ineq_forgeries :
+    checkTrigCosEq (r 3 5) none = false ∧
+    checkTrigCosEq (r 3 5) (some (r 3 5, r 3 5)) = false ∧
+    checkTrigCosGe (r 1 2) true none = false ∧
+    checkTrigCosGe (r 4 5) false (some (r 3 5, r 4 5)) = false := by decide
+
+-- v4.7 Route #43: Polynomial L'Hopital 0/0 limit step (`LimitStepQ`)
+-- lim_{x -> 2} (x^2 - 4)/(x - 2) = 4 via N'(2) = 4, D'(2) = 1
+theorem accept_limit_lhopital_step :
+    checkLimitLhopitalStep [i (-4), i 0, i 1] [i (-2), i 1] [i 2, i 1] [i 1] (i 2) (i 4) = true := by decide
+
+theorem reject_limit_lhopital_forged_ratio_or_non_zero :
+    checkLimitLhopitalStep [i (-4), i 0, i 1] [i (-2), i 1] [i 2, i 1] [i 1] (i 2) (i 3) = false ∧
+    checkLimitLhopitalStep [i (-3), i 0, i 1] [i (-2), i 1] [i 2, i 1] [i 1] (i 2) (i 4) = false := by decide
+
+-- v4.7 Route #44: Sound-only rational substitution (`SubstCheckQ`)
+theorem accept_subst_roots_quadratic :
+    checkSubstRoots [i (-1), i 0, i 1] [] [i (-1), i 1] = true := by decide
+
+theorem reject_subst_roots_non_root :
+    checkSubstRoots [i (-1), i 0, i 1] [] [i (-1), i 2] = false := by decide

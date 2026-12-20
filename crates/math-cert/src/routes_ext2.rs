@@ -55,7 +55,7 @@ pub(crate) fn dispatch_ext2_route(
         (Conclusion::RatLimitValue { .. }, Witness::RatLimitQ { .. }) => {
             Some(verify_rat_limit_route(claim, witness, budget))
         }
-        _ => None,
+        _ => crate::routes_ext3::dispatch_ext3_route(claim, witness, budget),
     }
 }
 

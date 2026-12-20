@@ -27,12 +27,17 @@ pub mod poly_q;
 pub mod rat;
 mod routes_ext;
 mod routes_ext2;
+mod routes_ext3;
 pub mod row_limit_q;
 pub mod schema;
 pub mod schema_conclusion;
 pub mod schema_types;
+pub mod schema_types2;
 pub mod schema_witness;
 pub mod series_q;
+pub mod step_alg_q;
+pub mod step_calc_q;
+pub mod step_ext_q;
 
 pub use analysis_q::{check_func_feature_q, check_nonlinear_system_q, check_poly_area_split_q};
 pub use calc_ext_q::{
@@ -63,10 +68,22 @@ pub use row_limit_q::{check_matrix_row_step_q, check_rat_limit_finite_q, check_r
 pub use schema::{
     BaseSet, BranchSpec, CertBound, CertComplex, CertComplexExpr, CertExpr, CertInterval,
     CertRelOp, CertificateEnvelope, Claim, CombOp, Completeness, Conclusion, ConicCoeffs,
-    ConicFamily, FuncFeatureKind, MvTerm, ParamDegenerateOutcome, ParamExceptionalBranch,
+    ConicFamily, DerivStepKind, EqStepOpSpec, FuncFeatureKind, ImplicationOpSpec, IneqStepOpSpec,
+    InjectiveMapSpec, MvTerm, ParamDegenerateOutcome, ParamExceptionalBranch, PolyOutcomeKind,
     RatLimitTarget, RootFactor, RowOpSpec, TrigCircleOp, Witness,
 };
 pub use series_q::check_geo_series_q;
+pub use step_alg_q::{
+    check_domain_filter_q, check_eq_step_q, check_ineq_step_q, check_injective_step_q,
+    check_linear_sys_step_q, check_poly_outcome_q,
+};
+pub use step_calc_q::{
+    check_deriv_step_q, check_ftc_bar_q, check_ibp_step_q, check_ode_step_q, check_usubst_step_q,
+};
+pub use step_ext_q::{
+    check_implication_step_q, check_limit_lhopital_step_q, check_subst_roots_q,
+    check_trig_cos_eq_q, check_trig_cos_ge_q,
+};
 
 /// Verification verdict returned only on full independent replay success.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

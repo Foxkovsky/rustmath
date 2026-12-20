@@ -9,6 +9,10 @@ pub use crate::schema_types::{
     Completeness, ConicCoeffs, ConicFamily, FuncFeatureKind, MvTerm, ParamDegenerateOutcome,
     ParamExceptionalBranch, RatLimitTarget, RootFactor, RowOpSpec, TrigCircleOp,
 };
+pub use crate::schema_types2::{
+    DerivStepKind, EqStepOpSpec, ImplicationOpSpec, IneqStepOpSpec, InjectiveMapSpec,
+    PolyOutcomeKind,
+};
 pub use crate::schema_witness::Witness;
 
 /// Versioned certificate envelope with exact required fields (`version`, `claim`, `witness`).
@@ -261,6 +265,57 @@ pub enum CertExpr {
         den: Vec<CertRat>,
         /// Approach target (`finite` or `infinity`).
         target: RatLimitTarget,
+    },
+    /// Polynomial equation `lhs(x) = rhs(x)` for step equivalence, outcome, implication, or substitution.
+    PolyEqStep {
+        /// Left-hand polynomial coefficients.
+        lhs: Vec<CertRat>,
+        /// Right-hand polynomial coefficients.
+        rhs: Vec<CertRat>,
+    },
+    /// Polynomial inequality `lhs(x) rel rhs(x)` for step preservation.
+    PolyIneqStep {
+        /// Initial comparison operator.
+        rel: CertRelOp,
+        /// Left-hand polynomial coefficients.
+        lhs: Vec<CertRat>,
+        /// Right-hand polynomial coefficients.
+        rhs: Vec<CertRat>,
+    },
+    /// Rational domain-filter problem (`guards` nonzero polynomials and `candidates`).
+    DomainFilterProblem {
+        /// Polynomial guard denominators requiring `G_j(x) != 0`.
+        guards: Vec<Vec<CertRat>>,
+        /// Candidate rational roots to partition into `(kept, discarded)`.
+        candidates: Vec<CertRat>,
+    },
+    /// Pair of rational values `(lhs, rhs)` for injective map application.
+    InjectiveEval {
+        /// Left rational value.
+        lhs: CertRat,
+        /// Right rational value.
+        rhs: CertRat,
+    },
+    /// Elementary invertible row step applied to augmented linear system `[A | b]`.
+    LinearSysRowOp {
+        /// Input matrix `A`.
+        a_before: Vec<Vec<CertRat>>,
+        /// Input RHS vector `b`.
+        b_before: Vec<CertRat>,
+        /// Invertible elementary row operation.
+        op_spec: RowOpSpec,
+    },
+    /// Pair of canonical univariate polynomials `(f, g)` for deriv/IBP/ODE step rules.
+    PolyPair {
+        /// First polynomial `f`.
+        f: Vec<CertRat>,
+        /// Second polynomial `g`.
+        g: Vec<CertRat>,
+    },
+    /// Unit-circle cosine equation or inequality bound `cos(theta) = target` / `cos(theta) >= target`.
+    TrigCosBound {
+        /// Target or lower bound value.
+        target: CertRat,
     },
 }
 

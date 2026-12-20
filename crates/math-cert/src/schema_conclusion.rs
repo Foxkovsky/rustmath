@@ -5,9 +5,10 @@ use serde::{Deserialize, Serialize};
 use crate::rat::CertRat;
 use crate::schema::CertExpr;
 use crate::schema_types::{
-    BranchSpec, CertComplex, CertInterval, ConicFamily, FuncFeatureKind, MvTerm,
+    BranchSpec, CertComplex, CertInterval, CertRelOp, ConicFamily, FuncFeatureKind, MvTerm,
     ParamExceptionalBranch,
 };
+use crate::schema_types2::PolyOutcomeKind;
 
 /// Structured conclusion claimed by a certificate.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -217,5 +218,102 @@ pub enum Conclusion {
     RatLimitValue {
         /// Exact rational limit.
         value: CertRat,
+    },
+    /// Resulting polynomial equation `(lhs_after, rhs_after)` after an equivalence step.
+    EqStepResult {
+        /// Transformed left-hand polynomial.
+        lhs_after: Vec<CertRat>,
+        /// Transformed right-hand polynomial.
+        rhs_after: Vec<CertRat>,
+    },
+    /// Resulting polynomial inequality `(rel_after, lhs_after, rhs_after)` after a step.
+    IneqStepResult {
+        /// Resulting comparison operator (flipped iff negative scale).
+        rel_after: CertRelOp,
+        /// Transformed left-hand polynomial.
+        lhs_after: Vec<CertRat>,
+        /// Transformed right-hand polynomial.
+        rhs_after: Vec<CertRat>,
+    },
+    /// Complete domain-filter partition `(kept, discarded)`.
+    DomainFilterResult {
+        /// Admissible roots satisfying all guards.
+        kept: Vec<CertRat>,
+        /// Rejected candidates violating at least one guard.
+        discarded: Vec<CertRat>,
+    },
+    /// Certified degenerate polynomial equation outcome (`identity` or `no_solution`).
+    PolyOutcome {
+        /// Certified outcome classification.
+        outcome: PolyOutcomeKind,
+    },
+    /// Resulting rational pair `(f(lhs), f(rhs))` under a certified injective map.
+    InjectivePair {
+        /// Image of `lhs`.
+        f_lhs: CertRat,
+        /// Image of `rhs`.
+        f_rhs: CertRat,
+    },
+    /// Resulting linear system `[A' | b']` after an invertible row operation.
+    LinearSysTransformed {
+        /// Resulting coefficient matrix `A'`.
+        a_after: Vec<Vec<CertRat>>,
+        /// Resulting RHS vector `b'`.
+        b_after: Vec<CertRat>,
+    },
+    /// Resulting formal derivative from a single differentiation rule step.
+    DerivStepResult {
+        /// Canonical derivative polynomial.
+        derivative: Vec<CertRat>,
+    },
+    /// Resulting remainder integrand `u' * v` from an integration-by-parts step.
+    IbpStepResult {
+        /// Canonical polynomial `u' * v`.
+        remainder: Vec<CertRat>,
+    },
+    /// Resulting antiderivative `F(g(x))` from a u-substitution back-substitution step.
+    USubstResult {
+        /// Canonical antiderivative polynomial.
+        antideriv: Vec<CertRat>,
+    },
+    /// Certified FTC evaluation bar `[F]_a^b = fb - fa = total`.
+    FtcBarResult {
+        /// Lower endpoint value `F(a)`.
+        fa: CertRat,
+        /// Upper endpoint value `F(b)`.
+        fb: CertRat,
+        /// Exact difference `F(b) - F(a)`.
+        total: CertRat,
+    },
+    /// Certified compositional ODE integrating-factor step.
+    OdeStepVerified,
+    /// Resulting polynomial equation from a forward-implication step (sound-only).
+    ImplicationResult {
+        /// Transformed left-hand polynomial.
+        lhs_after: Vec<CertRat>,
+        /// Transformed right-hand polynomial.
+        rhs_after: Vec<CertRat>,
+    },
+    /// Certified unit-circle cosine equation result (`None` when `|target| > 1`).
+    TrigCosEqResult {
+        /// Optional unit-circle witness `(c, s)` with `c = target`.
+        point: Option<(CertRat, CertRat)>,
+    },
+    /// Certified unit-circle cosine inequality result (`always_holds` or witness point).
+    TrigCosGeResult {
+        /// True when `bound <= -1` (holds for all angles).
+        always_holds: bool,
+        /// Optional unit-circle witness `(c, s)` with `c >= bound`.
+        point: Option<(CertRat, CertRat)>,
+    },
+    /// Certified polynomial L'Hopital `0/0` limit value `N'(x0) / D'(x0)`.
+    LimitLhopitalValue {
+        /// Exact rational limit.
+        value: CertRat,
+    },
+    /// Sound-only verified candidate roots (`lhs(r) = rhs(r)` for each listed root).
+    SubstRootsVerified {
+        /// Listed rational roots.
+        roots: Vec<CertRat>,
     },
 }

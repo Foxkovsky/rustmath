@@ -195,6 +195,96 @@ pub enum Witness {
         /// Reduced denominator `D1(x)` (empty for infinity limits).
         reduced_den: Vec<CertRat>,
     },
+    /// Bidirectional equation-step equivalence witness (`EqAddSub` / `EqScale`).
+    EqStepQ {
+        /// Elementary transformation applied to both sides.
+        op_spec: crate::schema_types2::EqStepOpSpec,
+    },
+    /// Bidirectional inequality-step preservation witness (`InequalityPreserved`).
+    IneqStepQ {
+        /// Elementary transformation applied to both sides.
+        op_spec: crate::schema_types2::IneqStepOpSpec,
+    },
+    /// Domain-filter partition witness (`DomainFilter`).
+    DomainFilterQ {
+        /// Admissible roots matching `Conclusion::DomainFilterResult`.
+        kept: Vec<CertRat>,
+        /// Rejected roots matching `Conclusion::DomainFilterResult`.
+        discarded: Vec<CertRat>,
+    },
+    /// Polynomial identity/contradiction witness (`IdentityProof` / `NoSolutionProof`).
+    PolyOutcomeQ {
+        /// Certified outcome classification.
+        kind: crate::schema_types2::PolyOutcomeKind,
+    },
+    /// Injective map application witness (`ApplyInjective`).
+    InjectiveStepQ {
+        /// Certified injective map over `Q`.
+        map_spec: crate::schema_types2::InjectiveMapSpec,
+    },
+    /// Augmented linear-system row-operation witness (`SystemEquivStep`).
+    LinearSysStepQ {
+        /// Resulting matrix matching `Conclusion::LinearSysTransformed`.
+        a_after: Vec<Vec<CertRat>>,
+        /// Resulting RHS vector matching `Conclusion::LinearSysTransformed`.
+        b_after: Vec<CertRat>,
+    },
+    /// Single symbolic differentiation step rule witness (`DerivStep`).
+    DerivStepQ {
+        /// Differentiation rule (`sum_rule`, `product_rule`, or `chain_rule`).
+        kind: crate::schema_types2::DerivStepKind,
+    },
+    /// Integration-by-parts step witness `v` satisfying `v' = dv` (`IntegralStep`).
+    IntegralIbpQ {
+        /// Antiderivative factor `v(x)`.
+        v: Vec<CertRat>,
+    },
+    /// u-Substitution back-substitution witness `(F, g)` (`AntiderivativeBackSubst`).
+    IntegralUSubstQ {
+        /// Outer antiderivative `F(u)`.
+        outer_f: Vec<CertRat>,
+        /// Inner substitution `g(x)`.
+        inner_g: Vec<CertRat>,
+    },
+    /// FTC evaluation-bar witness `F(x)` (`FtcEvalBar`).
+    FtcBarQ {
+        /// Antiderivative polynomial `F(x)` with `F' = p`.
+        antideriv: Vec<CertRat>,
+    },
+    /// Compositional ODE integrating-factor step witness `(mu, y)` (`OdeStep`).
+    OdeStepQ {
+        /// Nonzero integrating factor `mu(x)` satisfying `mu' = mu * p`.
+        mu: Vec<CertRat>,
+        /// Solution polynomial `y(x)` satisfying `(mu * y)' = mu * q`.
+        y: Vec<CertRat>,
+    },
+    /// Forward-implication step witness (`ImplicationStep`, sound-only).
+    ImplicationStepQ {
+        /// Forward transformation (`square_both_sides` or `multiply_poly`).
+        op_spec: crate::schema_types2::ImplicationOpSpec,
+    },
+    /// Unit-circle trigonometric equation witness (`TrigEquationProof`).
+    TrigCosEqQ {
+        /// Optional unit-circle witness `(c, s)`.
+        point: Option<(CertRat, CertRat)>,
+    },
+    /// Unit-circle trigonometric inequality witness (`TrigInequalityProof`).
+    TrigCosGeQ {
+        /// Optional unit-circle witness `(c, s)`.
+        point: Option<(CertRat, CertRat)>,
+    },
+    /// Polynomial L'Hopital `0/0` limit-step factoring witness `(Q, R)` (`LimitStep`).
+    LimitStepQ {
+        /// Numerator cofactor `Q(x)` satisfying `N(x) = (x - x0) * Q(x)`.
+        q: Vec<CertRat>,
+        /// Denominator cofactor `R(x)` satisfying `D(x) = (x - x0) * R(x)`.
+        r: Vec<CertRat>,
+    },
+    /// Sound-only rational substitution witness (`Substitution`).
+    SubstCheckQ {
+        /// Checked candidate roots matching `Conclusion::SubstRootsVerified`.
+        roots: Vec<CertRat>,
+    },
     /// Substitution-only verification witness (sound-only; cannot discharge `Complete`).
     SubstitutionOnly {
         /// Substituted values checked against the predicate.

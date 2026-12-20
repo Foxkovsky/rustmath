@@ -79,7 +79,14 @@ fn collect_denominators(expr: &CertExpr, out: &mut Vec<CertExpr>) {
         | CertExpr::PolyArea { .. }
         | CertExpr::MatrixRowOp { .. }
         | CertExpr::PolyFunction { .. }
-        | CertExpr::RationalLimit { .. } => {}
+        | CertExpr::RationalLimit { .. }
+        | CertExpr::PolyEqStep { .. }
+        | CertExpr::PolyIneqStep { .. }
+        | CertExpr::DomainFilterProblem { .. }
+        | CertExpr::InjectiveEval { .. }
+        | CertExpr::LinearSysRowOp { .. }
+        | CertExpr::PolyPair { .. }
+        | CertExpr::TrigCosBound { .. } => {}
     }
 }
 
@@ -108,7 +115,14 @@ fn expr_has_var(expr: &CertExpr) -> bool {
         | CertExpr::PolyArea { .. }
         | CertExpr::MatrixRowOp { .. }
         | CertExpr::PolyFunction { .. }
-        | CertExpr::RationalLimit { .. } => false,
+        | CertExpr::RationalLimit { .. }
+        | CertExpr::PolyEqStep { .. }
+        | CertExpr::PolyIneqStep { .. }
+        | CertExpr::DomainFilterProblem { .. }
+        | CertExpr::InjectiveEval { .. }
+        | CertExpr::LinearSysRowOp { .. }
+        | CertExpr::PolyPair { .. }
+        | CertExpr::TrigCosBound { .. } => false,
         CertExpr::Add { left, right }
         | CertExpr::Sub { left, right }
         | CertExpr::Mul { left, right } => expr_has_var(left) || expr_has_var(right),
@@ -192,7 +206,14 @@ fn collect_vars<'a>(expr: &'a CertExpr, out: &mut BTreeSet<&'a str>) {
         | CertExpr::PolyArea { .. }
         | CertExpr::MatrixRowOp { .. }
         | CertExpr::PolyFunction { .. }
-        | CertExpr::RationalLimit { .. } => {}
+        | CertExpr::RationalLimit { .. }
+        | CertExpr::PolyEqStep { .. }
+        | CertExpr::PolyIneqStep { .. }
+        | CertExpr::DomainFilterProblem { .. }
+        | CertExpr::InjectiveEval { .. }
+        | CertExpr::LinearSysRowOp { .. }
+        | CertExpr::PolyPair { .. }
+        | CertExpr::TrigCosBound { .. } => {}
         CertExpr::Add { left, right }
         | CertExpr::Sub { left, right }
         | CertExpr::Mul { left, right } => {
