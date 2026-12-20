@@ -18,6 +18,8 @@ pub mod eigen_q;
 mod guards;
 pub mod ineq_q;
 mod json_guard;
+#[cfg(kani)]
+mod kani_proofs;
 pub mod lean_export;
 mod lean_export_ext;
 mod lean_export_steps;
@@ -28,6 +30,7 @@ pub mod ode_sum_q;
 pub mod param_q;
 pub mod poly_q;
 pub mod rat;
+pub mod rat_interval;
 mod routes_ext;
 mod routes_ext2;
 mod routes_ext3;
@@ -68,6 +71,7 @@ pub use poly_q::{
     normalize_poly_q,
 };
 pub use rat::{CertRat, ExactRat};
+pub use rat_interval::ClosedRatInterval;
 pub use row_limit_q::{check_matrix_row_step_q, check_rat_limit_finite_q, check_rat_limit_inf_q};
 pub use schema::{
     BaseSet, BranchSpec, CertBound, CertComplex, CertComplexExpr, CertExpr, CertInterval,
