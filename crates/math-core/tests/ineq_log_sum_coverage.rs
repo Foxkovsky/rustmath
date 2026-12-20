@@ -53,6 +53,14 @@ fn reducible_base_log_sum_inequalities() {
         r"{log({x-1},{frac({1},{3})})+log({x+1},{frac({1},{3})})+log({5-x},{root2({3})})<1}",
         1,
     );
+    // Negative-denominator rational arguments and sqrt log-sum in system.
+    assert_proved_intervals(r"{log({frac({3*x-5},{x+1})},{3})<=1}", 1);
+    assert_proved_intervals(r"{log({frac({3*x-1},{x+2})},{frac({1},{3})})<1}", 2);
+    assert_proved_intervals(r"{log({frac({2*x-8},{x-2})},{1.5})<0}", 1);
+    assert_proved_intervals(
+        r"{log({root2({x+7})},{10})>log({x-5},{10})-2*log({2},{10})}",
+        1,
+    );
 }
 
 #[test]

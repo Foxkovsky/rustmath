@@ -193,7 +193,11 @@ fn build_log_sign_poly(
     var: &SymbolId,
 ) -> Option<FactorSign> {
     let one = UniPoly::from_coeffs(vec![Rat::one()]).ok()?;
-    let (mut pos_p, mut neg_p) = (one, UniPoly::from_coeffs(vec![rhs_const.clone()]).ok()?);
+    let (mut pos_p, mut neg_p, mut neg_sign) = (
+        one.clone(),
+        UniPoly::from_coeffs(vec![rhs_const.clone()]).ok()?,
+        one,
+    );
     let (mut pos_polys, mut neq_polys) = (Vec::new(), Vec::new());
     for (w, arg) in weights {
         let n = w
@@ -216,16 +220,30 @@ fn build_log_sign_poly(
         if n > 0 {
             pos_p = pos_p.checked_mul(&pn).ok()?;
             neg_p = neg_p.checked_mul(&pd).ok()?;
+            if mag % 2 == 1 && den.degree().unwrap_or(0) > 0 {
+                neg_sign = neg_sign.checked_mul(&den).ok()?;
+            }
         } else {
             neg_p = neg_p.checked_mul(&pn).ok()?;
             pos_p = pos_p.checked_mul(&pd).ok()?;
+            if mag % 2 == 1 && num.degree().unwrap_or(0) > 0 {
+                neg_sign = neg_sign.checked_mul(&num).ok()?;
+            }
         }
         if pos_p.degree().unwrap_or(0) > MAX_DEG || neg_p.degree().unwrap_or(0) > MAX_DEG {
             return None;
         }
     }
+    let sign_poly = pos_p
+        .checked_sub(&neg_p)
+        .ok()?
+        .checked_mul(&neg_sign)
+        .ok()?;
+    if sign_poly.degree().unwrap_or(0) > MAX_DEG {
+        return None;
+    }
     Some(FactorSign {
-        sign_poly: pos_p.checked_sub(&neg_p).ok()?,
+        sign_poly,
         pos_polys,
         neq_polys,
         req_pos,

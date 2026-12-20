@@ -234,7 +234,11 @@ fn build_product_sign(
     var: &SymbolId,
 ) -> Result<Option<FactorSign>, Unsupported> {
     let one = UniPoly::from_coeffs(vec![Rat::one()])?;
-    let (mut pos_p, mut neg_p) = (one, UniPoly::from_coeffs(vec![rhs_const.clone()])?);
+    let (mut pos_p, mut neg_p, mut neg_sign) = (
+        one.clone(),
+        UniPoly::from_coeffs(vec![rhs_const.clone()])?,
+        one,
+    );
     let (mut pos_polys, mut neq_polys) = (Vec::new(), Vec::new());
     for (w, arg) in weights {
         let Some(n) = w
@@ -256,16 +260,26 @@ fn build_product_sign(
         if n > 0 {
             pos_p = pos_p.checked_mul(&pn)?;
             neg_p = neg_p.checked_mul(&pd)?;
+            if mag % 2 == 1 && rf.denom.degree().unwrap_or(0) > 0 {
+                neg_sign = neg_sign.checked_mul(&rf.denom)?;
+            }
         } else {
             neg_p = neg_p.checked_mul(&pn)?;
             pos_p = pos_p.checked_mul(&pd)?;
+            if mag % 2 == 1 && rf.numer.degree().unwrap_or(0) > 0 {
+                neg_sign = neg_sign.checked_mul(&rf.numer)?;
+            }
         }
         if pos_p.degree().unwrap_or(0) > MAX_DEG || neg_p.degree().unwrap_or(0) > MAX_DEG {
             return Ok(None);
         }
     }
+    let sign_poly = pos_p.checked_sub(&neg_p)?.checked_mul(&neg_sign)?;
+    if sign_poly.degree().unwrap_or(0) > MAX_DEG {
+        return Ok(None);
+    }
     Ok(Some(FactorSign {
-        sign_poly: pos_p.checked_sub(&neg_p)?,
+        sign_poly,
         pos_polys,
         neq_polys,
         guards,

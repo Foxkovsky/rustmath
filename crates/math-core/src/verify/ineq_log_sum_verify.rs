@@ -69,9 +69,17 @@ pub(crate) fn check_log_sum_no_solution(problem: &Expr, var: &SymbolId) -> bool 
 }
 
 fn has_positive_guard(ctx: &VerificationContext<'_>, target: &Expr) -> bool {
+    let inner_sqrt = match target {
+        Expr::Func(FuncKind::Sqrt, args) if args.len() == 1 => Some(&args[0]),
+        _ => None,
+    };
     ctx.active_domain.constraints.iter().any(|c| match c {
         Constraint::Positive(e) => {
-            super::exp_subst_common::opaque_diff_is_zero(e, target) || e == target
+            super::exp_subst_common::opaque_diff_is_zero(e, target)
+                || e == target
+                || inner_sqrt.is_some_and(|inner| {
+                    super::exp_subst_common::opaque_diff_is_zero(e, inner) || e == inner
+                })
         }
         _ => false,
     })
