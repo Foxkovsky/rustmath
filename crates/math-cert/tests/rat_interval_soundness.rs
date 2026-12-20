@@ -3,7 +3,11 @@
 #![forbid(unsafe_code)]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use math_cert::{Budget, CertError, CertRat, ClosedRatInterval, ExactRat};
+use math_cert::{
+    BaseSet, Budget, CERT_VERSION, CertError, CertExpr, CertRat, CertRelOp, CertificateEnvelope,
+    Claim, ClosedRatInterval, Completeness, Conclusion, ExactRat, IneqStepOpSpec, Witness,
+    verify_certificate,
+};
 
 fn half_int(k: i64) -> ExactRat {
     let cert = if k % 2 == 0 {
@@ -128,4 +132,94 @@ fn root_isolation_boxes_certify_irrational_roots_and_reject_nonmonotone_or_overl
         ClosedRatInterval::check_root_isolation_list(&p_sqrt2, &[right_box, left_box], &budget),
         Err(CertError::ConclusionMismatch)
     );
+}
+
+#[test]
+fn bounded_exhaustive_subst_and_ineq_rejection_mirror_kani_harnesses() {
+    let budget = Budget::default();
+    for r in -3..=3_i64 {
+        let root = CertRat::from_int(r);
+        let env = CertificateEnvelope {
+            version: CERT_VERSION,
+            claim: Claim {
+                problem: CertExpr::PolyEqStep {
+                    lhs: vec![CertRat::from_int(-r), CertRat::from_int(1)],
+                    rhs: Vec::new(),
+                },
+                targets: Vec::new(),
+                base_set: BaseSet::Reals,
+                domain_restrictions: Vec::new(),
+                assumptions: Vec::new(),
+                conclusion: Conclusion::SubstRootsVerified {
+                    roots: vec![root.clone()],
+                },
+                completeness: Completeness::Complete,
+            },
+            witness: Witness::SubstCheckQ { roots: vec![root] },
+        };
+        assert_eq!(
+            verify_certificate(&env, &env.claim, &budget),
+            Err(CertError::CompletenessUnproved)
+        );
+    }
+    for k in -3..=-1_i64 {
+        let factor = CertRat::from_int(k);
+        let env = CertificateEnvelope {
+            version: CERT_VERSION,
+            claim: Claim {
+                problem: CertExpr::PolyIneqStep {
+                    rel: CertRelOp::Lt,
+                    lhs: vec![CertRat::from_int(0), CertRat::from_int(1)],
+                    rhs: vec![CertRat::from_int(2)],
+                },
+                targets: Vec::new(),
+                base_set: BaseSet::Reals,
+                domain_restrictions: Vec::new(),
+                assumptions: Vec::new(),
+                conclusion: Conclusion::IneqStepResult {
+                    rel_after: CertRelOp::Lt,
+                    lhs_after: vec![CertRat::from_int(0), factor.clone()],
+                    rhs_after: vec![CertRat::from_int(2 * k)],
+                },
+                completeness: Completeness::Complete,
+            },
+            witness: Witness::IneqStepQ {
+                op_spec: IneqStepOpSpec::ScaleConst { factor },
+            },
+        };
+        assert!(verify_certificate(&env, &env.claim, &budget).is_err());
+    }
+}
+
+#[test]
+fn bounded_exhaustive_unknown_version_rejection_mirrors_kani_harness() {
+    let budget = Budget::default();
+    for ver in [0_u32, 2, 99, u32::MAX] {
+        let env = CertificateEnvelope {
+            version: ver,
+            claim: Claim {
+                problem: CertExpr::Rat {
+                    value: CertRat::from_int(0),
+                },
+                targets: Vec::new(),
+                base_set: BaseSet::Rationals,
+                domain_restrictions: Vec::new(),
+                assumptions: Vec::new(),
+                conclusion: Conclusion::Identity {
+                    lhs: CertExpr::Rat {
+                        value: CertRat::from_int(0),
+                    },
+                    rhs: CertExpr::Rat {
+                        value: CertRat::from_int(0),
+                    },
+                },
+                completeness: Completeness::Complete,
+            },
+            witness: Witness::PolyIdentityQ { coeffs: Vec::new() },
+        };
+        assert_eq!(
+            verify_certificate(&env, &env.claim, &budget),
+            Err(CertError::UnsupportedVersion(ver))
+        );
+    }
 }

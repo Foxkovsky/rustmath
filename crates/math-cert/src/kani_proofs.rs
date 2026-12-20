@@ -5,8 +5,8 @@ use crate::json_guard::reject_duplicate_json_keys;
 use crate::rat::CertRat;
 use crate::rat_interval::ClosedRatInterval;
 use crate::schema::{
-    BaseSet, CertExpr, CertificateEnvelope, Claim, Completeness, Conclusion, EqStepOpSpec,
-    ImplicationOpSpec, Witness,
+    BaseSet, CertExpr, CertRelOp, CertificateEnvelope, Claim, Completeness, Conclusion,
+    EqStepOpSpec, ImplicationOpSpec, IneqStepOpSpec, Witness,
 };
 use crate::{Budget, CERT_VERSION, CertError};
 
@@ -129,4 +129,100 @@ fn rat_interval_add_sub_mul_enclosure_soundness() {
     if let (Ok(prod), Ok(x_mul_y)) = (i.checked_mul(&j, &budget), ex.checked_mul(&ey, 64)) {
         assert!(prod.contains(&x_mul_y));
     }
+}
+
+#[kani::proof]
+#[kani::unwind(4)]
+fn subst_check_never_discharges_complete_claim() {
+    let r: i8 = kani::any();
+    kani::assume((-3..=3).contains(&r));
+    let root = CertRat::from_int(i64::from(r));
+    let neg_root = CertRat::from_int(-i64::from(r));
+    let env = CertificateEnvelope {
+        version: CERT_VERSION,
+        claim: Claim {
+            problem: CertExpr::PolyEqStep {
+                lhs: vec![neg_root, CertRat::from_int(1)],
+                rhs: Vec::new(),
+            },
+            targets: Vec::new(),
+            base_set: BaseSet::Reals,
+            domain_restrictions: Vec::new(),
+            assumptions: Vec::new(),
+            conclusion: Conclusion::SubstRootsVerified {
+                roots: vec![root.clone()],
+            },
+            completeness: Completeness::Complete,
+        },
+        witness: Witness::SubstCheckQ { roots: vec![root] },
+    };
+    assert_eq!(
+        verify_certificate(&env, &env.claim, &Budget::default()),
+        Err(CertError::CompletenessUnproved)
+    );
+}
+
+#[kani::proof]
+#[kani::unwind(4)]
+fn ineq_step_unflipped_negative_scale_fails_closed() {
+    let k: i8 = kani::any();
+    kani::assume((-3..=-1).contains(&k));
+    let factor = CertRat::from_int(i64::from(k));
+    let env = CertificateEnvelope {
+        version: CERT_VERSION,
+        claim: Claim {
+            problem: CertExpr::PolyIneqStep {
+                rel: CertRelOp::Lt,
+                lhs: vec![CertRat::from_int(0), CertRat::from_int(1)],
+                rhs: vec![CertRat::from_int(2)],
+            },
+            targets: Vec::new(),
+            base_set: BaseSet::Reals,
+            domain_restrictions: Vec::new(),
+            assumptions: Vec::new(),
+            conclusion: Conclusion::IneqStepResult {
+                rel_after: CertRelOp::Lt,
+                lhs_after: vec![CertRat::from_int(0), factor.clone()],
+                rhs_after: vec![CertRat::from_int(2 * i64::from(k))],
+            },
+            completeness: Completeness::Complete,
+        },
+        witness: Witness::IneqStepQ {
+            op_spec: IneqStepOpSpec::ScaleConst { factor },
+        },
+    };
+    assert!(verify_certificate(&env, &env.claim, &Budget::default()).is_err());
+}
+
+#[kani::proof]
+#[kani::unwind(4)]
+fn unknown_version_always_fails_closed() {
+    let ver: u32 = kani::any();
+    kani::assume(ver != CERT_VERSION);
+    let env = CertificateEnvelope {
+        version: ver,
+        claim: Claim {
+            problem: CertExpr::Rat {
+                value: CertRat::from_int(0),
+            },
+            targets: Vec::new(),
+            base_set: BaseSet::Rationals,
+            domain_restrictions: Vec::new(),
+            assumptions: Vec::new(),
+            conclusion: Conclusion::Identity {
+                lhs: CertExpr::Rat {
+                    value: CertRat::from_int(0),
+                },
+                rhs: CertExpr::Rat {
+                    value: CertRat::from_int(0),
+                },
+            },
+            completeness: Completeness::Complete,
+        },
+        witness: Witness::PolyIdentityQ { coeffs: Vec::new() },
+    };
+    assert_eq!(
+        verify_certificate(&env, &env.claim, &Budget::default()),
+        Err(CertError::UnsupportedVersion(ver))
+    );
 }
