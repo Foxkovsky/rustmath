@@ -20,6 +20,7 @@ pub mod dto_plot;
 mod plot_algebra;
 mod plot_argand;
 mod plot_builder;
+mod plot_calculus_ext;
 mod plot_conic;
 mod plot_discrete;
 mod plot_inequality;

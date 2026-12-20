@@ -67,6 +67,12 @@ pub(crate) fn build_plot(
             MethodId::CombinatoricsEval => {
                 crate::plot_discrete::build_combinatorics_plot(solution, report, locale)
             }
+            MethodId::TaylorExpand => {
+                crate::plot_calculus_ext::build_taylor_plot(solution, report, locale)
+            }
+            MethodId::SumFinite => {
+                crate::plot_calculus_ext::build_finite_sum_plot(solution, report, locale)
+            }
             MethodId::ComplexArith | MethodId::ComplexPolar | MethodId::ComplexPolyRoots => {
                 crate::plot_argand::build_complex_solution_plot(solution, report, locale)
             }
