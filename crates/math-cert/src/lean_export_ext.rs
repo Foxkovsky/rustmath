@@ -47,11 +47,14 @@ fn encode_poly_calc_routes(
             ),
         ))),
         (
-            CertExpr::Div { num, den },
-            Conclusion::Identity { rhs, .. },
+            _,
+            Conclusion::Identity {
+                lhs: CertExpr::Div { num, den },
+                rhs,
+            },
             Witness::RationalCancelQ {
-                denom_coeffs,
-                quotient_coeffs,
+                denom_coeffs: d,
+                quotient_coeffs: q,
             },
         ) => Ok(Some((
             "RationalCancelCert",
@@ -60,8 +63,8 @@ fn encode_poly_calc_routes(
                 fmt_poly_expr(num)?,
                 fmt_poly_expr(den)?,
                 fmt_poly_expr(rhs)?,
-                fmt_poly(denom_coeffs),
-                fmt_poly(quotient_coeffs)
+                fmt_poly(d),
+                fmt_poly(q)
             ),
         ))),
         (
@@ -71,25 +74,37 @@ fn encode_poly_calc_routes(
                 remainder,
             },
             Witness::PolyDivQ {
-                divisor_coeffs,
-                quotient_coeffs,
-                remainder_coeffs,
+                divisor_coeffs: d,
+                quotient_coeffs: q,
+                remainder_coeffs: rem,
             },
-        ) => Ok(Some((
-            "PolyDivCert",
-            format!(
-                "checkPolyDiv ({}) ({}) ({}) ({}) {} {} {}",
-                fmt_poly_expr(num)?,
-                fmt_poly_expr(den)?,
-                fmt_poly_expr(quotient)?,
-                fmt_poly_expr(remainder)?,
-                fmt_poly(divisor_coeffs),
-                fmt_poly(quotient_coeffs),
-                fmt_poly(remainder_coeffs)
-            ),
-        ))),
+        ) => encode_poly_div(num, den, quotient, remainder, d, q, rem),
         _ => encode_deriv_integral_routes(problem, conclusion, witness),
     }
+}
+
+fn encode_poly_div(
+    num: &CertExpr,
+    den: &CertExpr,
+    quotient: &CertExpr,
+    remainder: &CertExpr,
+    d: &[crate::CertRat],
+    q: &[crate::CertRat],
+    rem: &[crate::CertRat],
+) -> Result<Option<(&'static str, String)>, CertError> {
+    Ok(Some((
+        "PolyDivCert",
+        format!(
+            "checkPolyDiv ({}) ({}) ({}) ({}) {} {} {}",
+            fmt_poly_expr(num)?,
+            fmt_poly_expr(den)?,
+            fmt_poly_expr(quotient)?,
+            fmt_poly_expr(remainder)?,
+            fmt_poly(d),
+            fmt_poly(q),
+            fmt_poly(rem)
+        ),
+    )))
 }
 
 fn encode_deriv_integral_routes(
