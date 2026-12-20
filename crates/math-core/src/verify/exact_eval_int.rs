@@ -3,8 +3,8 @@
 use crate::ast::Expr;
 use crate::num::Int;
 
-/// Reads a signed integer literal, sum, product, or nested number-theory call.
-fn closed_int(expr: &Expr, depth: usize) -> Option<Int> {
+/// Reads a signed integer literal, sum, product, power, or nested number-theory call.
+pub(super) fn closed_int(expr: &Expr, depth: usize) -> Option<Int> {
     if depth > 64 {
         return None;
     }
@@ -12,6 +12,14 @@ fn closed_int(expr: &Expr, depth: usize) -> Option<Int> {
     match expr {
         Expr::Int(value) => Some(value.clone()),
         Expr::Rat(value) if value.is_integer() => Some(value.numer()),
+        Expr::Pow(base, exp) => {
+            let base = closed_int(base, next)?;
+            let power = u32::try_from(closed_int(exp, next)?.to_i64()?).ok()?;
+            if power == 0 && base.is_zero() {
+                return None;
+            }
+            base.checked_pow(power).ok()
+        }
         Expr::Mul(items) => items.iter().try_fold(Int::one(), |total, item| {
             total.checked_mul(&closed_int(item, next)?).ok()
         }),
