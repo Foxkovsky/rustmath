@@ -74,6 +74,7 @@ import ProbabilityDiscreteCert
 import AlternatingSeriesCert
 import PartialFractionCert
 import LinearOdeSuperpositionCert
+import QuadraticFormDefiniteCert
 
 open RustMath.Cert
 
@@ -1075,3 +1076,13 @@ theorem accept_ode_superposition_and_wronskian :
   exact ode_homogeneous_superposition
     (fun t => by simp [odeOp, polyDeriv2Z, polyDerivZ, polyDerivAuxZ, polyAddZ, polyScaleZ, evalZ])
     (fun t => by simp [odeOp, polyDeriv2Z, polyDerivZ, polyDerivAuxZ, polyAddZ, polyScaleZ, evalZ]) x
+
+-- v5.3 Sylvester 2x2 Quadratic-Form Definiteness & Hessian Saddle (`QuadraticFormDefiniteCert`)
+-- Q1(x,y) = 2x^2 + 2xy + 3y^2 (a=2, b=1, c=3, det=5 > 0) => strictly positive definite
+-- Q2(x,y) = x^2 + 4xy + y^2  (a=1, b=2, c=1, det=-3 < 0) => saddle: Q2(1,0) > 0, Q2(-2,1) < 0
+theorem accept_sylvester_posdef_and_hessian_saddle :
+    (∀ x y : Int, (x ≠ 0 ∨ y ≠ 0) → 0 < quadForm 2 1 3 x y) ∧
+    (0 < quadForm 1 2 1 1 0 ∧ quadForm 1 2 1 (-2) 1 < 0) := by
+  refine ⟨?_, hessian_saddle_witnesses (a := 1) (b := 2) (c := 1) (by decide) (by decide)⟩
+  intro x y hne
+  exact sylvester_pos_def_suff (a := 2) (b := 1) (c := 3) (by decide) (by decide) hne
