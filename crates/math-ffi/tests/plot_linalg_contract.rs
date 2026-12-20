@@ -191,3 +191,59 @@ fn symbolic_or_three_by_three_det_omits_2d_plot_cleanly() {
     });
     assert!(sym.plot.is_none());
 }
+
+#[test]
+fn two_d_vector_addition_and_subtraction_emit_parallelogram_guides_and_omit_2x2_sums() {
+    // 2D vector addition: [3; 1] + [1; 2] = [4; 3] with parallelogram guide segments u->r, v->r
+    for locale in ALL_LOCALES {
+        let resp = solve_ok(SolveRequest {
+            protocol_input:
+                "{mat({mat_row({3})},{mat_row({1})})+mat({mat_row({1})},{mat_row({2})})}".to_owned(),
+            locale,
+            ..SolveRequest::default()
+        });
+        let plot = resp.plot.expect("2D vector addition plot");
+        assert!(plot.equal_aspect);
+        assert_eq!(plot.vectors.len(), 3);
+        let guides: Vec<_> = plot
+            .segments
+            .iter()
+            .filter(|s| s.style == PlotStrokeDto::Guide)
+            .collect();
+        assert_eq!(
+            guides.len(),
+            2,
+            "{locale:?}: expected 2 parallelogram guide segments"
+        );
+        let idx = plot.markers[0].step_index.expect("proved step link") as usize;
+        assert_eq!(resp.steps[idx].confidence, "proved");
+    }
+
+    // 2D vector subtraction: [4; 3] - [1; 2] = [3; 1] with triangle guide segments v->u, r->u
+    let sub = solve_ok(SolveRequest {
+        protocol_input: "{mat({mat_row({4})},{mat_row({3})})-mat({mat_row({1})},{mat_row({2})})}"
+            .to_owned(),
+        locale: LocaleDto::En,
+        ..SolveRequest::default()
+    });
+    let sub_plot = sub.plot.expect("2D vector subtraction plot");
+    assert_eq!(sub_plot.vectors.len(), 3);
+    assert_eq!(
+        sub_plot
+            .segments
+            .iter()
+            .filter(|s| s.style == PlotStrokeDto::Guide)
+            .count(),
+        2
+    );
+
+    // 2x2 matrix addition must fail closed (no 2D vector plot)
+    let mat_sum = solve_ok(SolveRequest {
+        protocol_input:
+            "{mat({mat_row({1},{2})},{mat_row({3},{4})})+mat({mat_row({5},{6})},{mat_row({7},{8})})}"
+                .to_owned(),
+        locale: LocaleDto::En,
+        ..SolveRequest::default()
+    });
+    assert!(mat_sum.plot.is_none());
+}

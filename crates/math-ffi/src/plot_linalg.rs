@@ -160,14 +160,14 @@ pub(crate) fn build_vector_plot(
     let mut vectors = Vec::new();
     let mut markers = Vec::new();
     let mut pts = vec![PlotPointDto::new(0, 0)];
-    for (idx, (x_m, y_m, x_e, y_e)) in raw_operands.into_iter().take(4).enumerate() {
+    for (idx, (x_m, y_m, x_e, y_e)) in raw_operands.iter().take(4).enumerate() {
         let name = names.get(idx).copied().unwrap_or("v");
-        vectors.push(vec_dto(x_m, y_m, name.to_owned(), false));
-        pts.push(PlotPointDto::new(x_m, y_m));
+        vectors.push(vec_dto(*x_m, *y_m, name.to_owned(), false));
+        pts.push(PlotPointDto::new(*x_m, *y_m));
         if !matches!(&solution.answer, Answer::Expr(Expr::Matrix(_))) && idx == 0 {
             markers.push(PlotMarkerDto {
-                x_micros: x_m,
-                y_micros: y_m,
+                x_micros: *x_m,
+                y_micros: *y_m,
                 label: format!("{name}=({x_e}, {y_e})"),
                 kind: PlotMarkerKindDto::Vertex,
                 step_index,
@@ -183,6 +183,7 @@ pub(crate) fn build_vector_plot(
         &mut pts,
     );
     let mut segments = Vec::new();
+    append_vector_parallelogram(&raw_operands, &solution.answer, &mut segments);
     append_dot_projection(
         &solution.problem,
         step_index,
@@ -230,6 +231,53 @@ fn push_result_vector(
             kind: PlotMarkerKindDto::Vertex,
             step_index,
             open: false,
+        });
+    }
+}
+
+fn append_vector_parallelogram(
+    operands: &[(i64, i64, Expr, Expr)],
+    answer: &Answer,
+    segments: &mut Vec<PlotSegmentDto>,
+) {
+    let [(ux, uy, _, _), (vx, vy, _, _)] = operands else {
+        return;
+    };
+    if (*ux == 0 && *uy == 0) || (*vx == 0 && *vy == 0) {
+        return;
+    }
+    let Answer::Expr(ans_expr) = answer else {
+        return;
+    };
+    let Some((rx, ry, _, _)) = extract_2d_vector(ans_expr) else {
+        return;
+    };
+    let (u, v, r) = (
+        PlotPointDto::new(*ux, *uy),
+        PlotPointDto::new(*vx, *vy),
+        PlotPointDto::new(rx, ry),
+    );
+    if rx == ux.saturating_add(*vx) && ry == uy.saturating_add(*vy) {
+        segments.push(PlotSegmentDto {
+            points: vec![u, r],
+            closed: false,
+            style: PlotStrokeDto::Guide,
+        });
+        segments.push(PlotSegmentDto {
+            points: vec![v, r],
+            closed: false,
+            style: PlotStrokeDto::Guide,
+        });
+    } else if rx == ux.saturating_sub(*vx) && ry == uy.saturating_sub(*vy) {
+        segments.push(PlotSegmentDto {
+            points: vec![v, u],
+            closed: false,
+            style: PlotStrokeDto::Guide,
+        });
+        segments.push(PlotSegmentDto {
+            points: vec![r, u],
+            closed: false,
+            style: PlotStrokeDto::Guide,
         });
     }
 }

@@ -132,7 +132,8 @@ fn build_m4_or_algebra_plot(
         MethodId::MatrixInverse => {
             crate::plot_mat2d::build_mat2d_inverse_plot(solution, report, locale)
         }
-        MethodId::MatrixArith => crate::plot_mat2d::build_mat2d_vec_plot(solution, report, locale),
+        MethodId::MatrixArith => crate::plot_mat2d::build_mat2d_vec_plot(solution, report, locale)
+            .or_else(|| crate::plot_linalg::build_vector_plot(solution, report, locale)),
         MethodId::MatrixLu => crate::plot_mat2d_lu::build_mat2d_lu_plot(solution, report, locale),
         MethodId::MatrixRank => {
             crate::plot_mat2d_rank::build_mat2d_rank_plot(solution, report, locale)
