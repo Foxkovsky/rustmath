@@ -86,9 +86,47 @@ fn cubic_derivative_emits_f_fprime_and_movable_tangent_slider_across_all_locales
 }
 
 #[test]
-fn implicit_and_parametric_derivatives_omit_2d_tangent_plot_cleanly() {
+fn implicit_uses_contour_plot_without_tangent_slider_and_parametric_omits_plot() {
     let implicit = solve_protocol("{derivation_diff({x},{x^2+y^2=25})}", LocaleDto::En);
-    assert!(implicit.plot.is_none());
+    let plot = implicit
+        .plot
+        .as_ref()
+        .expect("implicit curve now emits a 2D contour plot");
+    assert!(plot.param_slider.is_none());
     let parametric = solve_protocol("{derivation_diff({x},{a*x^2})}", LocaleDto::En);
     assert!(parametric.plot.is_none());
+}
+
+#[test]
+fn second_derivative_plots_concavity_and_inflection_slider_across_all_locales() {
+    let proto = "{derivation2_prime({x^3-3*x})}";
+    for locale in ALL_LOCALES {
+        let resp = solve_protocol(proto, locale);
+        assert_eq!(resp.method_id, "deriv_higher_order");
+        let plot = resp
+            .plot
+            .as_ref()
+            .expect("2nd derivative must emit a 2D concavity plot");
+        assert!(
+            plot.segments
+                .iter()
+                .any(|s| s.style == PlotStrokeDto::Primary)
+        );
+        assert!(
+            plot.segments
+                .iter()
+                .any(|s| s.style == PlotStrokeDto::Secondary)
+        );
+        let slider = plot
+            .param_slider
+            .as_ref()
+            .expect("2nd derivative must emit concavity slider");
+        let infl = slider
+            .snapshots
+            .iter()
+            .find(|s| s.param_value_label == "x₀ = 0")
+            .expect("x0 = 0 snapshot missing");
+        assert!(infl.critical, "x0 = 0 must be marked critical (f'' = 0)");
+        assert!(plot.markers.iter().any(|m| m.step_index.is_some()));
+    }
 }

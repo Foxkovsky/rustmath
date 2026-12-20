@@ -99,6 +99,9 @@ fn build_method_plot(
         MethodId::DerivImplicit => {
             crate::plot_implicit::build_implicit_deriv_plot(solution, report, locale)
         }
+        MethodId::DerivHigherOrder => {
+            crate::plot_deriv::build_higher_deriv_plot(solution, report, locale)
+        }
         MethodId::OdeSystem => {
             crate::plot_ode_phase::build_ode_phase_plot(solution, report, locale)
         }

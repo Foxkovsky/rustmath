@@ -232,6 +232,230 @@ fn recolor_secondary(mut segments: Vec<PlotSegmentDto>) -> Vec<PlotSegmentDto> {
     segments
 }
 
+const HIGHER_TITLE: [&str; 8] = [
+    "Function & Higher Derivative",
+    "Функция и производная высшего порядка",
+    "Función y derivada superior",
+    "Fonction et dérivée supérieure",
+    "Funktion und höhere Ableitung",
+    "الدالة والمشتقة العليا",
+    "函数与高阶导数",
+    "Função e derivada superior",
+];
+
+const CONCAVE_UP: [&str; 8] = [
+    "Concave up (f'' > 0)",
+    "Вогнута вверх (f'' > 0)",
+    "Cóncava hacia arriba (f'' > 0)",
+    "Convexe (f'' > 0)",
+    "Linkskrümmung (f'' > 0)",
+    "مقعرة لأعلى (f'' > 0)",
+    "上凹 (f'' > 0)",
+    "Côncava para cima (f'' > 0)",
+];
+
+const CONCAVE_DOWN: [&str; 8] = [
+    "Concave down (f'' < 0)",
+    "Выпукла вверх (f'' < 0)",
+    "Cóncava hacia abajo (f'' < 0)",
+    "Concave (f'' < 0)",
+    "Rechtskrümmung (f'' < 0)",
+    "مقعرة لأسفل (f'' < 0)",
+    "下凹 (f'' < 0)",
+    "Côncava para baixo (f'' < 0)",
+];
+
+const INFLECTION_CAND: [&str; 8] = [
+    "Inflection point (f'' = 0)",
+    "Точка перегиба (f'' = 0)",
+    "Punto de inflexión (f'' = 0)",
+    "Point d'inflexion (f'' = 0)",
+    "Wendepunkt (f'' = 0)",
+    "نقطة انعطاف (f'' = 0)",
+    "拐点 (f'' = 0)",
+    "Ponto de inflexão (f'' = 0)",
+];
+
+/// Builds a 2D graph showing `f(x)` and proved `f^(n)(x)` (`order >= 2`), with a concavity slider for `order == 2`.
+#[must_use]
+pub(crate) fn build_higher_deriv_plot(
+    solution: &Solution,
+    report: &Report,
+    locale: LocaleDto,
+) -> Option<PlotDataDto> {
+    let Expr::Deriv { body, var, order } = &solution.problem else {
+        return None;
+    };
+    if *order < 2 || matches!(body.as_ref(), Expr::Rel(..)) {
+        return None;
+    }
+    let Answer::Expr(deriv_expr) = &solution.answer else {
+        return None;
+    };
+    let var = resolve_deriv_var(var.as_ref(), body, &solution.target_vars)?;
+    if body.free_symbols().iter().any(|s| s != &var)
+        || deriv_expr.free_symbols().iter().any(|s| s != &var)
+    {
+        return None;
+    }
+    let range = (-4 * PLOT_MICRO_SCALE, 4 * PLOT_MICRO_SCALE);
+    let mut base_segments = sample_curve(body, &var, range, 120, &[], &[]);
+    let df_segs = recolor_secondary(sample_curve(deriv_expr, &var, range, 120, &[], &[]));
+    if base_segments.is_empty() || df_segs.is_empty() {
+        return None;
+    }
+    base_segments.extend(df_segs);
+    let last_step = proved_last_step(solution, report);
+    if *order == 2 {
+        let snapshots =
+            build_concavity_snapshots(body, deriv_expr, &var, &base_segments, last_step, locale);
+        return assemble_higher_slider_plot(&var, &base_segments, snapshots, locale);
+    }
+    assemble_higher_static_plot(&var, deriv_expr, base_segments, last_step, locale)
+}
+
+fn build_concavity_snapshots(
+    body: &Expr,
+    d2_expr: &Expr,
+    var: &SymbolId,
+    base_segments: &[PlotSegmentDto],
+    last_step: Option<u32>,
+    locale: LocaleDto,
+) -> Vec<PlotParamSnapshotDto> {
+    let mut out = Vec::new();
+    for x_int in [-2_i64, -1, 0, 1, 2] {
+        let x0 = x_int * PLOT_MICRO_SCALE;
+        let Ok(y0) = fixed_eval::eval(body, var, x0) else {
+            continue;
+        };
+        let Ok(curv) = fixed_eval::eval(d2_expr, var, x0) else {
+            continue;
+        };
+        if y0.abs() > MAX_ABS_COORD || curv.abs() > MAX_ABS_COORD {
+            continue;
+        }
+        let critical = curv == 0;
+        let (regime, kind) = if critical {
+            (INFLECTION_CAND, PlotMarkerKindDto::Inflection)
+        } else if curv > 0 {
+            (CONCAVE_UP, PlotMarkerKindDto::Vertex)
+        } else {
+            (CONCAVE_DOWN, PlotMarkerKindDto::Vertex)
+        };
+        let markers = vec![
+            PlotMarkerDto {
+                x_micros: x0,
+                y_micros: y0,
+                label: format!("f({x_int})"),
+                kind,
+                step_index: last_step,
+                open: false,
+            },
+            PlotMarkerDto {
+                x_micros: x0,
+                y_micros: curv,
+                label: format!("f''({x_int})"),
+                kind: PlotMarkerKindDto::Intercept,
+                step_index: last_step,
+                open: false,
+            },
+        ];
+        out.push(PlotParamSnapshotDto {
+            param_value_label: format!("x₀ = {x_int}"),
+            regime_label: locale.pick(regime).to_owned(),
+            segments: base_segments.to_vec(),
+            markers,
+            shaded: None,
+            critical,
+        });
+    }
+    out
+}
+
+fn assemble_higher_slider_plot(
+    var: &SymbolId,
+    base_segments: &[PlotSegmentDto],
+    snapshots: Vec<PlotParamSnapshotDto>,
+    locale: LocaleDto,
+) -> Option<PlotDataDto> {
+    let default_idx = snapshots
+        .iter()
+        .position(|s| s.critical)
+        .unwrap_or(snapshots.len() / 2);
+    let default_snap = snapshots.get(default_idx)?;
+    let pts: Vec<PlotPointDto> = base_segments
+        .iter()
+        .flat_map(|s| s.points.iter().copied())
+        .collect();
+    let (x_min, x_max, y_min, y_max) = viewport_from_points(&pts, 4 * PLOT_MICRO_SCALE);
+    Some(PlotDataDto {
+        kind: PlotKindDto::Function,
+        title: locale.pick(HIGHER_TITLE).to_owned(),
+        x_label: var.as_str().to_owned(),
+        y_label: "y".to_owned(),
+        x_min_micros: x_min,
+        x_max_micros: x_max,
+        y_min_micros: y_min,
+        y_max_micros: y_max,
+        equal_aspect: false,
+        segments: default_snap.segments.clone(),
+        shaded: Vec::new(),
+        markers: default_snap.markers.clone(),
+        vectors: Vec::new(),
+        circles: Vec::new(),
+        intervals: Vec::new(),
+        param_slider: Some(PlotParamSliderDto {
+            param_name: "x₀".to_owned(),
+            default_index: u32::try_from(default_idx).ok()?,
+            snapshots,
+        }),
+    })
+}
+
+fn assemble_higher_static_plot(
+    var: &SymbolId,
+    deriv_expr: &Expr,
+    segments: Vec<PlotSegmentDto>,
+    last_step: Option<u32>,
+    locale: LocaleDto,
+) -> Option<PlotDataDto> {
+    let pts: Vec<PlotPointDto> = segments
+        .iter()
+        .flat_map(|s| s.points.iter().copied())
+        .collect();
+    let (x_min, x_max, y_min, y_max) = viewport_from_points(&pts, 4 * PLOT_MICRO_SCALE);
+    let y0 = fixed_eval::eval(deriv_expr, var, 0)
+        .ok()
+        .filter(|v| v.abs() <= MAX_ABS_COORD)
+        .unwrap_or(0);
+    let markers = vec![PlotMarkerDto {
+        x_micros: 0,
+        y_micros: y0,
+        label: format!("{deriv_expr}"),
+        kind: PlotMarkerKindDto::Vertex,
+        step_index: last_step,
+        open: false,
+    }];
+    Some(PlotDataDto {
+        kind: PlotKindDto::Function,
+        title: locale.pick(HIGHER_TITLE).to_owned(),
+        x_label: var.as_str().to_owned(),
+        y_label: "y".to_owned(),
+        x_min_micros: x_min,
+        x_max_micros: x_max,
+        y_min_micros: y_min,
+        y_max_micros: y_max,
+        equal_aspect: false,
+        segments,
+        shaded: Vec::new(),
+        markers,
+        vectors: Vec::new(),
+        circles: Vec::new(),
+        intervals: Vec::new(),
+        param_slider: None,
+    })
+}
+
 fn resolve_deriv_var(
     explicit: Option<&SymbolId>,
     body: &Expr,
