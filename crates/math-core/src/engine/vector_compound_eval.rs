@@ -181,7 +181,9 @@ fn eval_pow(
             };
             return Ok(VecVal::Scalar(val));
         }
-        return Err(Unsupported::OutOfScope(DIM));
+        if !(-4..=-1).contains(&n) {
+            return Err(Unsupported::OutOfScope(DIM));
+        }
     }
     let VecVal::Scalar(b) = eval_val_budget(base, depth, budget)? else {
         return Err(Unsupported::OutOfScope(DIM));

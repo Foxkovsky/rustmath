@@ -250,7 +250,9 @@ fn eval_pow(
             };
             return Some(VecVal::Scalar(val));
         }
-        return None;
+        if !(-4..=-1).contains(&n) {
+            return None;
+        }
     }
     let VecVal::Scalar(b) = eval_val(base, base_set, depth, budget)? else {
         return None;

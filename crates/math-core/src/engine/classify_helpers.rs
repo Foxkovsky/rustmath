@@ -240,7 +240,7 @@ pub(crate) fn classify_system(
                 .collect::<Vec<_>>();
             (unknowns, params)
         }
-        None if symbols.len() <= equations.len() => {
+        None if symbols.len() <= equations.len() || all_indexed_unknowns(&symbols) => {
             (symbols.iter().cloned().collect::<Vec<_>>(), Vec::new())
         }
         None => {
@@ -289,6 +289,32 @@ pub(crate) fn classify_system(
             target_vars: unknowns,
         }),
     }
+}
+
+fn all_indexed_unknowns(symbols: &std::collections::BTreeSet<SymbolId>) -> bool {
+    if !(2..=5).contains(&symbols.len()) {
+        return false;
+    }
+    let mut shared_stem: Option<&str> = None;
+    for sym in symbols {
+        let Some((stem, idx)) = sym.as_str().split_once('_') else {
+            return false;
+        };
+        if !matches!(stem, "x" | "y" | "z" | "u" | "v" | "w")
+            || idx.is_empty()
+            || !idx.bytes().all(|b| b.is_ascii_digit())
+        {
+            return false;
+        }
+        if let Some(prev) = shared_stem {
+            if prev != stem {
+                return false;
+            }
+        } else {
+            shared_stem = Some(stem);
+        }
+    }
+    shared_stem.is_some()
 }
 
 fn linear_in_unknowns(equation: &Expr, unknowns: &[SymbolId]) -> bool {
