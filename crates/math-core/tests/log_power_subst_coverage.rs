@@ -140,3 +140,28 @@ fn variable_base_and_poly_log_coverage() {
         true,
     );
 }
+
+#[test]
+fn log_power_reduction_keeps_both_real_branches_when_the_equation_is_symmetric() {
+    for input in [
+        "{x^2=2^log({x^2},{4})}",
+        "{x*x=2^log({x^2},{4})}",
+        "{x^3=x*2^log({x^2},{4})}",
+        "{root2({x^2})=2^log({x^2},{16})}",
+    ] {
+        assert_proved_roots(input, &["{-1}", "{1}"], true);
+    }
+    for input in [
+        "{(x^2)^log({x^2},{2})=16}",
+        "{(log({root2({x^2})},{2}))^2=1}",
+    ] {
+        assert_proved_roots(input, &["{-2}", "{-1/2}", "{1/2}", "{2}"], true);
+    }
+}
+
+#[test]
+fn log_power_reduction_does_not_mirror_one_sided_domains_or_opposite_signs() {
+    for input in ["{x^2=2^log({x},{4})}", "{x=2^log({x^2},{16})}"] {
+        assert_proved_roots(input, &["{1}"], true);
+    }
+}

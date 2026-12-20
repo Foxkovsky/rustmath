@@ -371,49 +371,23 @@ fn prime_vec_to_surd(vec: &PrimeVec) -> Option<QuadSurd> {
     }
 }
 
-fn all_var_powers_even(expr: &Expr, var: &SymbolId) -> bool {
-    match expr {
-        Expr::Func(FuncKind::Log, args) if args.len() == 2 => {
-            is_even_monomial(&args[0], var) && is_even_monomial(&args[1], var)
-        }
-        Expr::Func(FuncKind::Log10, args) if args.len() == 1 => is_even_monomial(&args[0], var),
-        Expr::Symbol(s) if s == var => false,
-        Expr::Add(xs) | Expr::Mul(xs) | Expr::Func(_, xs) => {
-            xs.iter().all(|x| all_var_powers_even(x, var))
-        }
-        Expr::Pow(b, e) => all_var_powers_even(b, var) && all_var_powers_even(e, var),
-        Expr::Rel(_, a, b) => all_var_powers_even(a, var) && all_var_powers_even(b, var),
-        _ => true,
-    }
-}
-
-fn is_even_monomial(expr: &Expr, var: &SymbolId) -> bool {
-    if !expr.free_symbols().contains(var) {
-        return true;
-    }
-    let Some((_, deg)) = parse_pos_monomial(expr, var) else {
-        return false;
-    };
-    deg.is_integer() && deg.numer().to_i64().is_some_and(|k| k % 2 == 0)
-}
-
 fn build_diff_poly(
     left: &Expr,
     right: &Expr,
     var: &SymbolId,
     unit: &PrimeVec,
     denoms: &mut Vec<UniPoly>,
-) -> Option<(RatPoly, bool)> {
+) -> Option<RatPoly> {
     if let (Some(lp), Some(rp)) = (
         expr_to_rat_poly(left, var, unit, denoms),
         expr_to_rat_poly(right, var, unit, denoms),
     ) {
-        return Some((rp_sub(&lp, &rp)?, false));
+        return rp_sub(&lp, &rp);
     }
     denoms.clear();
     let lp = log_b_of_product(left, var, unit, denoms)?;
     let rp = log_b_of_product(right, var, unit, denoms)?;
-    Some((rp_sub(&lp, &rp)?, true))
+    rp_sub(&lp, &rp)
 }
 
 fn verify_for_base(
@@ -425,16 +399,18 @@ fn verify_for_base(
     unit: &PrimeVec,
 ) -> bool {
     let mut denoms = Vec::new();
-    let Some(((num, den), is_power_log)) = build_diff_poly(left, right, var, unit, &mut denoms)
-    else {
+    let Some((num, den)) = build_diff_poly(left, right, var, unit, &mut denoms) else {
         return false;
     };
     denoms.push(den);
     let Some(t_roots) = interval_roots::roots_of(&num) else {
         return false;
     };
-    let even_sym =
-        !is_power_log && all_var_powers_even(left, var) && all_var_powers_even(right, var);
+    let Some(even_sym) = crate::ast::reflection::mirrors_log_equation(left, right, var, |e| {
+        eval_const_exp_rat(e, 0)
+    }) else {
+        return false;
+    };
     let mut x_roots = Vec::new();
     for tr in t_roots {
         if !tr.b().is_zero() {
