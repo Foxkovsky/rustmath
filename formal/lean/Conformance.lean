@@ -46,6 +46,8 @@ import ImplicationCert
 import TrigEqBoundCert
 import LimitStepCert
 import SubstCert
+import DomainLatticeCert
+import RatIntervalCert
 
 open RustMath.Cert
 
@@ -721,3 +723,24 @@ theorem accept_subst_roots_quadratic :
 
 theorem reject_subst_roots_non_root :
     checkSubstRoots [i (-1), i 0, i 1] [] [i (-1), i 2] = false := by decide
+
+-- v5.3 Domain & constraint lattice (`DomainLatticeCert`)
+theorem accept_domain_lattice_log_entails_sqrt_and_pole :
+    checkDomSubsumes [.neqZero [i 0, i 1], .geZero [i 0, i 1]] [.gtZero [i 0, i 1]] = true ∧
+    checkDomSubsumes [.neqZero [i (-1), i 1]] [.neqZero [i (-1), i 1, i 0]] = true := by decide
+
+theorem reject_domain_lattice_lost_pole_exclusion :
+    checkDomSubsumes [.neqZero [i 0, i 1]] [] = false ∧
+    checkDomSubsumes [.gtZero [i 0, i 1]] [.geZero [i 0, i 1]] = false := by decide
+
+-- v5.3 Exact rational interval arithmetic (`RatIntervalCert`)
+theorem accept_rat_interval_arithmetic_and_zero_disjointness :
+    intervalAdd ⟨i (-2), i 3⟩ ⟨r 1 2, r 3 2⟩ = ⟨r (-3) 2, r 9 2⟩ ∧
+    intervalSub ⟨i 1, i 4⟩ ⟨i 2, i 3⟩ = ⟨i (-2), i 2⟩ ∧
+    intervalMul ⟨i (-2), i 3⟩ ⟨i (-1), i 4⟩ = ⟨i (-8), i 12⟩ ∧
+    intervalDisjointZero ⟨r 1 2, i 3⟩ = true ∧
+    intervalDisjointZero ⟨i (-5), r (-1) 4⟩ = true := by decide
+
+theorem reject_rat_interval_straddling_zero :
+    intervalDisjointZero ⟨i (-1), i 1⟩ = false ∧
+    intervalDisjointZero ⟨i 0, i 2⟩ = false := by decide
