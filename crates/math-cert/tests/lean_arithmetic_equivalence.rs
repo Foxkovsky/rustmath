@@ -7,7 +7,7 @@
 #![forbid(unsafe_code)]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use math_cert::{Budget, CertRat, ClosedRatInterval, ExactRat};
+use math_cert::{Budget, CertExpr, CertRat, ClosedRatInterval, ExactRat, normalize_poly_q};
 
 fn q(num: i64, den: i64) -> ExactRat {
     CertRat::new(num, den).to_exact(64).unwrap()
@@ -122,4 +122,91 @@ fn rust_closed_rat_interval_matches_lean_model_structurally_on_25_pairs() {
     }
     assert_eq!(idx, 30);
     check_lean_file("interval_25_pairs", &lines.join("\n"));
+}
+
+fn fmt_cert_expr_lean(expr: &CertExpr) -> String {
+    match expr {
+        CertExpr::Rat { value } => {
+            let ex = value.to_exact(64).unwrap();
+            format!("PolyExpr.const ({})", ex.to_lean_literal())
+        }
+        CertExpr::Var { .. } => "PolyExpr.var".to_owned(),
+        CertExpr::Add { left, right } => format!(
+            "PolyExpr.add ({}) ({})",
+            fmt_cert_expr_lean(left),
+            fmt_cert_expr_lean(right)
+        ),
+        CertExpr::Sub { left, right } => format!(
+            "PolyExpr.sub ({}) ({})",
+            fmt_cert_expr_lean(left),
+            fmt_cert_expr_lean(right)
+        ),
+        CertExpr::Mul { left, right } => format!(
+            "PolyExpr.mul ({}) ({})",
+            fmt_cert_expr_lean(left),
+            fmt_cert_expr_lean(right)
+        ),
+        CertExpr::Pow { base, exp } => {
+            format!("PolyExpr.pow ({}) {exp}", fmt_cert_expr_lean(base))
+        }
+        other => panic!("unexpected poly expr node: {other:?}"),
+    }
+}
+
+fn sample_poly_exprs() -> Vec<CertExpr> {
+    let x = || CertExpr::Var {
+        name: "x".to_owned(),
+    };
+    let c = |n: i64, d: i64| CertExpr::Rat {
+        value: CertRat::new(n, d),
+    };
+    let add = |l: CertExpr, r: CertExpr| CertExpr::Add {
+        left: Box::new(l),
+        right: Box::new(r),
+    };
+    let sub = |l: CertExpr, r: CertExpr| CertExpr::Sub {
+        left: Box::new(l),
+        right: Box::new(r),
+    };
+    let mul = |l: CertExpr, r: CertExpr| CertExpr::Mul {
+        left: Box::new(l),
+        right: Box::new(r),
+    };
+    let pow = |b: CertExpr, exp: u32| CertExpr::Pow {
+        base: Box::new(b),
+        exp,
+    };
+    vec![
+        pow(sub(mul(c(1, 2), x()), c(1, 3)), 3),
+        sub(
+            pow(add(x(), c(1, 1)), 2),
+            add(pow(x(), 2), add(mul(c(2, 1), x()), c(1, 1))),
+        ),
+        mul(
+            add(sub(mul(c(2, 3), pow(x(), 2)), mul(c(1, 4), x())), c(5, 6)),
+            add(mul(c(3, 2), x()), c(1, 1)),
+        ),
+        pow(sub(x(), c(2, 1)), 4),
+    ]
+}
+
+#[test]
+fn rust_normalize_poly_q_matches_lean_normalize_structurally() {
+    let exprs = sample_poly_exprs();
+    let budget = Budget::default();
+    let mut lines = vec![
+        "import PolyIdentity".to_owned(),
+        "open RustMath.Cert".to_owned(),
+        "private def r (n : Int) (d : Nat) (h : d > 0 := by omega) : RatQ := ⟨n, d, h⟩".to_owned(),
+    ];
+    for (idx, expr) in exprs.iter().enumerate() {
+        let coeffs = normalize_poly_q(expr, "x", &budget).unwrap();
+        let coeff_lits: Vec<String> = coeffs.iter().map(ExactRat::to_lean_literal).collect();
+        let e_lean = fmt_cert_expr_lean(expr);
+        lines.push(format!(
+            "theorem poly_eq_{idx} : normalize ({e_lean}) = [{}] := by decide",
+            coeff_lits.join(", ")
+        ));
+    }
+    check_lean_file("poly_q_normalize", &lines.join("\n"));
 }
