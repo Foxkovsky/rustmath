@@ -9,9 +9,13 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
 import org.rustmath.model.AlternativeDto
 import org.rustmath.model.LocaleDto
+import org.rustmath.model.PlotCircleDto
 import org.rustmath.model.PlotDataDto
 import org.rustmath.model.PlotIntervalDto
 import org.rustmath.model.PlotMarkerDto
+import org.rustmath.model.PlotPointDto
+import org.rustmath.model.PlotSegmentDto
+import org.rustmath.model.PlotStrokeDto
 import org.rustmath.model.SolveResponse
 import org.rustmath.model.SolverJson
 import org.rustmath.model.StepCardDto
@@ -144,6 +148,52 @@ class PlotStepLinksTest {
                 scene.render()
                 assertTrue(height in 300..580, "Unexpected chart height for $locale ($width): $height")
                 assertTrue(!collapsed)
+            } finally {
+                scene.close()
+            }
+        }
+    }
+
+    @Test
+    fun systemIntersectionPlotRendersEqualAspectCurvesAndLinkedMarkers() {
+        val plot = PlotDataDto(
+            title = "System Graph",
+            xLabel = "x",
+            yLabel = "y",
+            xMinMicros = -7_000_000,
+            xMaxMicros = 7_000_000,
+            yMinMicros = -7_000_000,
+            yMaxMicros = 7_000_000,
+            equalAspect = true,
+            circles = listOf(PlotCircleDto(0, 0, 5_000_000, PlotStrokeDto.PRIMARY)),
+            segments = listOf(
+                PlotSegmentDto(
+                    points = listOf(PlotPointDto(-6_000_000, -7_000_000), PlotPointDto(7_000_000, 6_000_000)),
+                    style = PlotStrokeDto.SECONDARY,
+                ),
+            ),
+            markers = listOf(
+                PlotMarkerDto(-3_000_000, -4_000_000, "(-3, -4)", stepIndex = 2),
+                PlotMarkerDto(4_000_000, 3_000_000, "(4, 3)", stepIndex = 2),
+            ),
+        )
+        for ((width, locale) in listOf(320 to LocaleDto.AR, 820 to LocaleDto.EN)) {
+            var height = 0
+            val scene = ImageComposeScene(width, 640, Density(1f)) {
+                RustMathTheme(themeMode = ThemeMode.LIGHT) {
+                    ProvideAppLocale(locale) {
+                        InteractivePlotCard(
+                            plot, uiStringsFor(locale),
+                            modifier = Modifier.onGloballyPositioned { height = it.size.height },
+                            activeStep = 2, stepCount = 3,
+                            onOpenStep = {}, onCollapse = {},
+                        )
+                    }
+                }
+            }
+            try {
+                scene.render()
+                assertTrue(height in 300..580, "Unexpected system chart height: $height")
             } finally {
                 scene.close()
             }

@@ -23,6 +23,7 @@ mod plot_builder;
 mod plot_conic;
 mod plot_inequality;
 mod plot_sampling;
+mod plot_system;
 
 pub use api::{ffi_parse, ffi_solve, ffi_solve_json};
 pub use dto::{

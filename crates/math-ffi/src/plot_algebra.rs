@@ -43,6 +43,9 @@ pub(crate) fn build_algebra_plot(
         Answer::IntervalSet { var, intervals } => {
             build_inequality_plot(solution, report, var, intervals, locale)
         }
+        Answer::SystemSolution { .. } | Answer::SolutionTuples { .. } => {
+            crate::plot_system::build_system_plot(solution, report, locale)
+        }
         _ => None,
     }
 }
@@ -54,7 +57,7 @@ fn build_equation_plot(
     completeness: Completeness,
     locale: LocaleDto,
 ) -> Option<PlotDataDto> {
-    if !is_linear_or_quadratic(solution.method) || completeness != Completeness::Complete {
+    if !is_plottable_equation(solution.method) || completeness != Completeness::Complete {
         return None;
     }
     let [var] = solution.target_vars.as_slice() else {
@@ -65,7 +68,59 @@ fn build_equation_plot(
     }
     let residual = relation_residual(&solution.problem, true)?;
     let step_index = proved_last_step(solution, report)?;
+    let (excluded, domain_idx) = equation_exclusions(solution, report, var)?;
+    let excluded_xs: Vec<i64> = excluded.iter().map(|&(_, x)| x).collect();
 
+    let (mut markers, pins) = build_root_markers(roots, var, step_index)?;
+    let mut span_xs: Vec<i64> = markers.iter().map(|m| m.x_micros).collect();
+    span_xs.extend(excluded_xs.iter().copied());
+    let (x_min, x_max) = horizontal_span(&span_xs, DEFAULT_HALF_SPAN);
+    let mut segments = sample_curve(
+        &residual,
+        var,
+        (x_min, x_max),
+        CURVE_STEPS,
+        &pins,
+        &excluded_xs,
+    );
+    if segments.is_empty() {
+        return None;
+    }
+    let (y_min, y_max) = vertical_span(&segments, &markers, DEFAULT_HALF_SPAN);
+    for (expr, pole) in excluded {
+        segments.push(PlotSegmentDto {
+            points: vec![
+                PlotPointDto::new(pole, y_min),
+                PlotPointDto::new(pole, y_max),
+            ],
+            closed: false,
+            style: PlotStrokeDto::Asymptote,
+        });
+        if let Some(d_idx) = domain_idx {
+            markers.push(PlotMarkerDto {
+                x_micros: pole,
+                y_micros: 0,
+                label: format!("{var} ≠ {expr}"),
+                kind: PlotMarkerKindDto::Intercept,
+                step_index: Some(d_idx),
+                open: true,
+            });
+        }
+    }
+    Some(function_plot_dto(
+        equation_title(locale),
+        var,
+        (x_min, x_max, y_min, y_max),
+        segments,
+        markers,
+        Vec::new(),
+    ))
+}
+
+type RootMarkers = (Vec<PlotMarkerDto>, Vec<(i64, i64)>);
+type ExcludedInfo = (Vec<(Expr, i64)>, Option<u32>);
+
+fn build_root_markers(roots: &[Root], var: &SymbolId, step_index: u32) -> Option<RootMarkers> {
     let mut markers = Vec::with_capacity(roots.len());
     let mut pins = Vec::with_capacity(roots.len());
     for root in roots {
@@ -80,21 +135,20 @@ fn build_equation_plot(
         });
         pins.push((x, 0));
     }
-    let root_xs: Vec<i64> = markers.iter().map(|m| m.x_micros).collect();
-    let (x_min, x_max) = horizontal_span(&root_xs, DEFAULT_HALF_SPAN);
-    let segments = sample_curve(&residual, var, (x_min, x_max), CURVE_STEPS, &pins, &[]);
-    if segments.is_empty() {
-        return None;
+    Some((markers, pins))
+}
+
+fn equation_exclusions(
+    solution: &Solution,
+    report: &Report,
+    var: &SymbolId,
+) -> Option<ExcludedInfo> {
+    if solution.method != MethodId::RationalEqStandard {
+        return Some((Vec::new(), None));
     }
-    let (y_min, y_max) = vertical_span(&segments, &markers, DEFAULT_HALF_SPAN);
-    Some(function_plot_dto(
-        equation_title(locale),
-        var,
-        (x_min, x_max, y_min, y_max),
-        segments,
-        markers,
-        Vec::new(),
-    ))
+    let domain_idx = proved_step_by_rule(solution, report, "kernel_collect_domain")?;
+    let excluded = excluded_points_from_step(solution, domain_idx as usize, var)?;
+    Some((excluded, Some(domain_idx)))
 }
 
 fn build_cancellation_plot(
@@ -267,7 +321,7 @@ pub(crate) fn relation_residual(problem: &Expr, expect_eq: bool) -> Option<Expr>
     })
 }
 
-fn is_linear_or_quadratic(method: MethodId) -> bool {
+fn is_plottable_equation(method: MethodId) -> bool {
     matches!(
         method,
         MethodId::LinearStandard
@@ -275,6 +329,9 @@ fn is_linear_or_quadratic(method: MethodId) -> bool {
             | MethodId::QuadraticFactoring
             | MethodId::QuadraticVieta
             | MethodId::QuadraticCompletingSquare
+            | MethodId::HigherPolyRationalRoots
+            | MethodId::AbsoluteEqSplit
+            | MethodId::RationalEqStandard
     )
 }
 

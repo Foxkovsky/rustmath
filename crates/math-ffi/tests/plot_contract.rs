@@ -289,3 +289,127 @@ fn unrenderable_roots_never_turn_into_a_partial_graph() {
     });
     assert!(preview.plot.is_none());
 }
+
+#[test]
+fn higher_degree_abs_and_rational_equations_emit_step_linked_plots() {
+    for (input, expected_xs) in [
+        (
+            "{x^3-6*x^2+11*x-6=0}",
+            vec![1_000_000, 2_000_000, 3_000_000],
+        ),
+        (
+            "{x^4-5*x^2+4=0}",
+            vec![-2_000_000, -1_000_000, 1_000_000, 2_000_000],
+        ),
+        ("{abs({x-2})=3}", vec![-1_000_000, 5_000_000]),
+    ] {
+        let resp = algebra(input);
+        let plot = resp.plot.expect(input);
+        let last_idx = resp.steps.last().unwrap().index;
+        assert_eq!(
+            plot.markers.iter().map(|m| m.x_micros).collect::<Vec<_>>(),
+            expected_xs,
+            "{input}"
+        );
+        assert!(
+            plot.markers
+                .iter()
+                .all(|m| m.step_index == Some(last_idx) && !m.open)
+        );
+    }
+
+    let rat = algebra("{frac({1},{x-1})=2}");
+    let plot = rat.plot.expect("rational equation plot");
+    assert!(
+        plot.segments
+            .iter()
+            .any(|s| s.style == PlotStrokeDto::Asymptote)
+    );
+    assert!(
+        plot.segments
+            .iter()
+            .filter(|s| s.style == PlotStrokeDto::Primary)
+            .all(|s| {
+                !s.points
+                    .windows(2)
+                    .any(|p| p[0].x_micros < 1_000_000 && p[1].x_micros > 1_000_000)
+            })
+    );
+    let excluded = plot
+        .markers
+        .iter()
+        .find(|m| m.open)
+        .expect("excluded marker");
+    assert_eq!(excluded.x_micros, 1_000_000);
+    assert!(excluded.label.contains('≠'));
+    assert_eq!(
+        rat.steps[excluded.step_index.unwrap() as usize].rule_id,
+        "kernel_collect_domain"
+    );
+    let root = plot.markers.iter().find(|m| !m.open).expect("root marker");
+    assert_eq!(root.x_micros, 1_500_000);
+    assert_eq!(root.step_index, Some(rat.steps.last().unwrap().index));
+}
+
+#[test]
+fn linear_and_nonlinear_2x2_systems_emit_intersection_plots() {
+    let lin = algebra("{system({=({x+y},{5})},{=({2*x-y},{1})})}");
+    let lplot = lin.plot.expect("2x2 linear system plot");
+    assert!(!lplot.equal_aspect);
+    assert!(
+        lplot
+            .segments
+            .iter()
+            .any(|s| s.style == PlotStrokeDto::Primary)
+    );
+    assert!(
+        lplot
+            .segments
+            .iter()
+            .any(|s| s.style == PlotStrokeDto::Secondary)
+    );
+    assert_eq!(lplot.markers.len(), 1);
+    assert_eq!(
+        (lplot.markers[0].x_micros, lplot.markers[0].y_micros),
+        (2_000_000, 3_000_000)
+    );
+    assert_eq!(
+        lplot.markers[0].step_index,
+        Some(lin.steps.last().unwrap().index)
+    );
+
+    let circle = algebra("{system({=({x^2+y^2},{25})},{=({x-y},{1})})}");
+    let cplot = circle.plot.expect("circle+line system plot");
+    assert!(cplot.equal_aspect);
+    assert_eq!(cplot.circles.len(), 1);
+    assert_eq!(cplot.circles[0].radius_micros, 5_000_000);
+    assert_eq!(cplot.markers.len(), 2);
+    let coords: Vec<(i64, i64)> = cplot
+        .markers
+        .iter()
+        .map(|m| (m.x_micros, m.y_micros))
+        .collect();
+    assert_eq!(
+        coords,
+        vec![(-3_000_000, -4_000_000), (4_000_000, 3_000_000)]
+    );
+    let c_last = circle.steps.last().unwrap().index;
+    assert!(cplot.markers.iter().all(|m| m.step_index == Some(c_last)));
+
+    let parab = algebra("{system({=({y},{x^2-1})},{=({y},{2*x+2})})}");
+    let pplot = parab.plot.expect("parabola+line system plot");
+    assert_eq!(pplot.markers.len(), 2);
+    let pcoords: Vec<(i64, i64)> = pplot
+        .markers
+        .iter()
+        .map(|m| (m.x_micros, m.y_micros))
+        .collect();
+    assert_eq!(pcoords, vec![(-1_000_000, 0), (3_000_000, 8_000_000)]);
+
+    // Out-of-viewport system solution must fail closed.
+    assert!(
+        algebra("{system({=({x+y},{300})},{=({x-y},{0})})}")
+            .plot
+            .is_none()
+    );
+}
