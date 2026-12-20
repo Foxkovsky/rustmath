@@ -76,6 +76,7 @@ import PartialFractionCert
 import LinearOdeSuperpositionCert
 import QuadraticFormDefiniteCert
 import Matrix3x3DetCert
+import Vector3DGeometryCert
 
 open RustMath.Cert
 
@@ -1100,3 +1101,16 @@ theorem accept_mat3_det_sarrus_row_ops_and_triangular :
   exact ⟨Mat3Z.det_eq_sarrus mat3Ex, Mat3Z.det_rowSwap12 mat3Ex,
     Mat3Z.det_rowAdd21 7 mat3Ex, Mat3Z.det_transpose mat3Ex,
     Mat3Z.det_upper_triangular ⟨2, 3, 5, 0, -4, 7, 0, 0, 6⟩ rfl rfl rfl⟩
+
+-- v5.3 3D Analytic Geometry: Triple Product, BAC-CAB, Jacobi & Coplanarity (`Vector3DGeometryCert`)
+private def vecW3 : Vec3Z := ⟨-2, 3, 5⟩
+
+theorem accept_3d_triple_baccab_jacobi_and_coplanar :
+    Vec3Z.triple vecU3 vecV3 vecW3 = (Vec3Z.rowsMat vecU3 vecV3 vecW3).det ∧
+    Vec3Z.triple vecU3 vecV3 vecW3 = Vec3Z.triple vecV3 vecW3 vecU3 ∧
+    Vec3Z.cross vecU3 (Vec3Z.cross vecV3 vecW3) =
+      Vec3Z.sub (Vec3Z.scale (Vec3Z.dot vecU3 vecW3) vecV3)
+        (Vec3Z.scale (Vec3Z.dot vecU3 vecV3) vecW3) ∧
+    Vec3Z.triple (Vec3Z.add (Vec3Z.scale 3 vecV3) (Vec3Z.scale (-2) vecW3)) vecV3 vecW3 = 0 := by
+  exact ⟨Vec3Z.triple_eq_det3 vecU3 vecV3 vecW3, Vec3Z.triple_cyclic vecU3 vecV3 vecW3,
+    Vec3Z.bac_cab vecU3 vecV3 vecW3, Vec3Z.triple_coplanar 3 (-2) vecV3 vecW3⟩
