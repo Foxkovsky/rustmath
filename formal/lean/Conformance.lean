@@ -78,6 +78,7 @@ import QuadraticFormDefiniteCert
 import Matrix3x3DetCert
 import Vector3DGeometryCert
 import ModularArithmeticRingCert
+import LagrangeInterpCert
 
 open RustMath.Cert
 
@@ -1129,3 +1130,20 @@ theorem accept_modular_ring_powmod_and_divisibility :
     rw [powMod_spec]
   exact ⟨powMod_spec 7 256 13, h12, modEqN_pow (m := 13) (a := 20) (b := 7) rfl 7,
     pow10_mod_nine 100, h11.1, h11.2⟩
+
+-- v5.3 Lagrange Interpolation, Vandermonde Uniqueness, Quadratic MVT & Cubic Simpson Exactness (`LagrangeInterpCert`)
+theorem accept_lagrange_vandermonde_mvt_and_simpson :
+    lagrange3Num 0 1 1 3 2 7 0 = vandermonde3 0 1 2 * 1 ∧
+    lagrange3Num 0 1 1 3 2 7 1 = vandermonde3 0 1 2 * 3 ∧
+    lagrange3Num 0 1 1 3 2 7 2 = vandermonde3 0 1 2 * 7 ∧
+    vandermonde3 0 1 2 ≠ 0 ∧
+    (∀ a b c : Int, (a * (5 * 5) + b * 5 + c) - (a * (1 * 1) + b * 1 + c) =
+      (a * (1 + 5) + b) * (5 - 1)) ∧
+    antiderivCubic12 2 (-3) 5 7 (3 + 2) - antiderivCubic12 2 (-3) 5 7 (3 - 2) =
+      4 * 2 * (evalCubic 2 (-3) 5 7 (3 - 2) + 4 * evalCubic 2 (-3) 5 7 3 +
+        evalCubic 2 (-3) 5 7 (3 + 2)) := by
+  have hl := lagrange3_exact_nodes 0 1 1 3 2 7
+  exact ⟨hl.1, hl.2.1, hl.2.2,
+    vandermonde3_ne_zero (by decide) (by decide) (by decide),
+    fun a b c => quadratic_mean_value_exact a b c 1 5,
+    simpson_exact_for_cubic 2 (-3) 5 7 3 2⟩
