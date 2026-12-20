@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.rustmath.model.PlotCircleDto
 import org.rustmath.model.PlotDataDto
+import org.rustmath.model.PlotIntervalDto
 import org.rustmath.model.PlotMarkerDto
 import org.rustmath.model.PlotMarkerKindDto
 import org.rustmath.model.PlotSegmentDto
@@ -159,6 +160,41 @@ internal fun DrawScope.drawPlotGridAndAxes(
         val yl = textMeasurer.measure(AnnotatedString(plot.yLabel), axisLabelStyle)
         val xPos = if (yAxisVisible) (origin.x + 8.dp.toPx()).coerceAtMost((w - yl.size.width - 4f).coerceAtLeast(2f)) else 8.dp.toPx()
         drawText(yl, topLeft = Offset(xPos, 4.dp.toPx()))
+    }
+}
+
+internal fun DrawScope.drawPlotIntervals(
+    intervals: List<PlotIntervalDto>,
+    viewport: PlotViewport,
+    palette: PlotPalette,
+) {
+    if (intervals.isEmpty()) return
+    val w = size.width
+    val h = size.height
+    val eff = viewport.effectiveBounds(w, h)
+    val axisY = viewport.worldToScreen(0f, 0f, w, h).y
+    val axisVisible = axisY in 0f..h
+    val bandColor = palette.positiveFill.copy(alpha = 0.16f)
+    val barWidth = 4.dp.toPx()
+    val arrowSize = 7.dp.toPx()
+    intervals.forEach { interval ->
+        val rawLeft = interval.left ?: eff.xMin
+        val rawRight = interval.right ?: eff.xMax
+        if (rawRight < eff.xMin || rawLeft > eff.xMax) return@forEach
+        val sx0 = viewport.worldToScreen(rawLeft.coerceIn(eff.xMin, eff.xMax), 0f, w, h).x
+        val sx1 = viewport.worldToScreen(rawRight.coerceIn(eff.xMin, eff.xMax), 0f, w, h).x
+        if (sx1 > sx0) {
+            drawRect(bandColor, topLeft = Offset(sx0, 0f), size = Size(sx1 - sx0, h))
+        }
+        if (axisVisible) {
+            drawLine(palette.primaryCurve, Offset(sx0, axisY), Offset(sx1, axisY), strokeWidth = barWidth, cap = StrokeCap.Butt)
+            if (interval.left == null) {
+                drawArrowHead(Offset(sx0 + 2.dp.toPx(), axisY), PI.toFloat(), arrowSize, palette.primaryCurve)
+            }
+            if (interval.right == null) {
+                drawArrowHead(Offset(sx1 - 2.dp.toPx(), axisY), 0f, arrowSize, palette.primaryCurve)
+            }
+        }
     }
 }
 

@@ -10,6 +10,7 @@ import androidx.compose.ui.unit.IntSize
 import org.rustmath.model.AlternativeDto
 import org.rustmath.model.LocaleDto
 import org.rustmath.model.PlotDataDto
+import org.rustmath.model.PlotIntervalDto
 import org.rustmath.model.PlotMarkerDto
 import org.rustmath.model.SolveResponse
 import org.rustmath.model.SolverJson
@@ -34,6 +35,14 @@ class PlotStepLinksTest {
         val plot = SolverJson.codec.decodeFromString<PlotDataDto>(json)
         val encoded = SolverJson.codec.encodeToString(PlotDataDto.serializer(), plot)
         assertTrue("\"step_index\":2" in encoded && "\"open\":true" in encoded, encoded)
+    }
+
+    @Test
+    fun unboundedIntervalsKeepTheirInfiniteEndsWhenZooming() {
+        val json = """{"intervals":[{"right_micros":-1000000},{"left_micros":3000000}]}"""
+        val graph = SolverJson.codec.decodeFromString<PlotDataDto>(json)
+        val encoded = SolverJson.codec.encodeToString(PlotDataDto.serializer(), graph)
+        assertTrue(""""intervals":[{"right_micros":-1000000},{"left_micros":3000000}]""" in encoded)
     }
 
     @Test
@@ -90,6 +99,51 @@ class PlotStepLinksTest {
                 scene.sendPointerEvent(PointerEventType.Release, position = tap, timeMillis = 120L)
                 scene.render()
                 assertEquals(2, opened, "$locale, width=$width")
+            } finally {
+                scene.close()
+            }
+        }
+    }
+
+    @Test
+    fun inequalityIntervalsAndOpenClosedMarkersRenderAcrossPhoneWideAndRtl() {
+        val plot = PlotDataDto(
+            title = "(x − 3)/(x + 1) ≥ 0",
+            xMinMicros = -6_000_000,
+            xMaxMicros = 6_000_000,
+            yMinMicros = -6_000_000,
+            yMaxMicros = 6_000_000,
+            markers = listOf(
+                PlotMarkerDto(-1_000_000, 0, "x = -1", stepIndex = 1, open = true),
+                PlotMarkerDto(3_000_000, 0, "x = 3", stepIndex = 1, open = false),
+            ),
+            intervals = listOf(
+                PlotIntervalDto(rightMicros = -1_000_000),
+                PlotIntervalDto(leftMicros = 3_000_000),
+            ),
+        )
+        val zoomed = PlotViewport.fromPlot(plot).zoom(2f, 200f, 120f, 400f, 240f)
+        assertTrue(zoomed.xMin < -6f && zoomed.xMax > 6f)
+        assertEquals(PlotViewport.fromPlot(plot), PlotViewport.fromPlot(plot))
+        for ((width, locale) in listOf(320 to LocaleDto.AR, 360 to LocaleDto.RU, 820 to LocaleDto.EN)) {
+            var height = 0
+            var collapsed = false
+            val scene = ImageComposeScene(width, 640, Density(1f)) {
+                RustMathTheme(themeMode = ThemeMode.DARK) {
+                    ProvideAppLocale(locale) {
+                        InteractivePlotCard(
+                            plot, uiStringsFor(locale),
+                            modifier = Modifier.onGloballyPositioned { height = it.size.height },
+                            activeStep = 1, stepCount = 3,
+                            onOpenStep = {}, onCollapse = { collapsed = true },
+                        )
+                    }
+                }
+            }
+            try {
+                scene.render()
+                assertTrue(height in 300..580, "Unexpected chart height for $locale ($width): $height")
+                assertTrue(!collapsed)
             } finally {
                 scene.close()
             }

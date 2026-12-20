@@ -69,6 +69,7 @@ pub(crate) fn build_conic_plot(conic: &ConicProperties, locale: LocaleDto) -> Op
         markers,
         vectors: Vec::new(),
         circles,
+        intervals: Vec::new(),
     })
 }
 
@@ -99,6 +100,8 @@ fn extract_features(
                 ])
                 .to_owned(),
             kind: PlotMarkerKindDto::Center,
+            step_index: None,
+            open: false,
         });
         all_points.push(PlotPointDto::new(cx, cy));
     }
@@ -136,6 +139,8 @@ fn push_labeled(
             y_micros: y,
             label: format!("{prefix}{}", idx + 1),
             kind,
+            step_index: None,
+            open: false,
         });
         all_points.push(PlotPointDto::new(x, y));
     }

@@ -117,6 +117,23 @@ pub struct PlotMarkerDto {
     /// Semantic marker style.
     #[serde(default)]
     pub kind: PlotMarkerKindDto,
+    /// Zero-based index in the primary walkthrough, absent for unlinked samples.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub step_index: Option<u32>,
+    /// True for excluded domain holes and open interval endpoints.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub open: bool,
+}
+
+/// One highlighted real solution interval on the `x`-axis (`None` means unbounded).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PlotIntervalDto {
+    /// Finite lower bound in micro-units, omitted for `(-inf, ...]`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub left_micros: Option<i64>,
+    /// Finite upper bound in micro-units, omitted for `[..., +inf)`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub right_micros: Option<i64>,
 }
 
 /// One vector from the origin on the Argand plane.
@@ -187,4 +204,7 @@ pub struct PlotDataDto {
     /// Exact circles (conic circle or Argand modulus ring).
     #[serde(default)]
     pub circles: Vec<PlotCircleDto>,
+    /// Highlighted real solution intervals on the `x`-axis (inequalities).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub intervals: Vec<PlotIntervalDto>,
 }

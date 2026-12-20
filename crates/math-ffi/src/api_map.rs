@@ -61,7 +61,7 @@ pub(crate) fn map_didactic(
     let alternative_form_spans =
         crate::alt_forms_spans::alternative_form_spans(&solution.answer, &didactic.answer);
     let plot = (!request.preview_only)
-        .then(|| crate::plot_builder::build_plot(solution, request.locale))
+        .then(|| crate::plot_builder::build_plot(solution, report, request.locale))
         .flatten();
     SolveResponse {
         ok: true,

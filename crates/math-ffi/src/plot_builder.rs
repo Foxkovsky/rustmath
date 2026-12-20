@@ -1,10 +1,17 @@
 //! Projects verified `math-core` solutions into deterministic 2D [`PlotDataDto`] payloads.
 
 use math_core::ast::{
-    Answer, AsymptoteKind, BaseSet, Expr, ExtremumKind, FunctionAnalysis, MethodId, RelOp,
-    Solution, SymbolId,
+    Answer, AsymptoteKind, BaseSet, Confidence, Expr, ExtremumKind, FunctionAnalysis, MethodId,
+    RelOp, Report, Solution, SymbolId,
 };
 use math_core::num::fixed_eval;
+
+use crate::dto::LocaleDto;
+use crate::dto_plot::{
+    PLOT_MICRO_SCALE, PlotDataDto, PlotKindDto, PlotMarkerDto, PlotMarkerKindDto, PlotPointDto,
+    PlotSegmentDto, PlotStrokeDto,
+};
+use crate::plot_sampling::{build_definite_area_plot, split_function_samples};
 
 const EXTREMUM: [&str; 8] = [
     "ext",
@@ -26,42 +33,21 @@ const INFLECTION: [&str; 8] = [
     "拐点",
     "inflexão",
 ];
-const GEOMETRIC_AREA: [&str; 8] = [
-    "Geometric Area",
-    "Площадь фигуры",
-    "Área geométrica",
-    "Aire géométrique",
-    "Geometrischer Flächeninhalt",
-    "المساحة الهندسية",
-    "几何面积",
-    "Área geométrica",
-];
-const DEFINITE_INTEGRAL: [&str; 8] = [
-    "Definite Integral",
-    "Определённый интеграл",
-    "Integral definida",
-    "Intégrale définie",
-    "Bestimmtes Integral",
-    "التكامل المحدد",
-    "定积分",
-    "Integral definida",
-];
 
-use crate::dto::LocaleDto;
-use crate::dto_plot::{
-    PLOT_MICRO_SCALE, PlotDataDto, PlotKindDto, PlotMarkerDto, PlotMarkerKindDto, PlotPointDto,
-    PlotSegmentDto, PlotShadedRegionDto, PlotStrokeDto,
-};
-
-const MAX_ABS_COORD: i64 = 100 * PLOT_MICRO_SCALE;
-const DEFAULT_HALF_SPAN: i64 = 6 * PLOT_MICRO_SCALE;
-const AREA_SAMPLES: i64 = 96;
+pub(crate) const MAX_ABS_COORD: i64 = 100 * PLOT_MICRO_SCALE;
+pub(crate) const DEFAULT_HALF_SPAN: i64 = 6 * PLOT_MICRO_SCALE;
 
 /// Builds an optional 2D plot payload for solutions that have a natural geometric view.
 #[must_use]
-pub(crate) fn build_plot(solution: &Solution, locale: LocaleDto) -> Option<PlotDataDto> {
+pub(crate) fn build_plot(
+    solution: &Solution,
+    report: &Report,
+    locale: LocaleDto,
+) -> Option<PlotDataDto> {
     match &solution.answer {
-        Answer::FunctionAnalysis(analysis) => Some(build_function_plot(analysis, locale)),
+        Answer::FunctionAnalysis(analysis) => {
+            Some(build_function_plot(solution, report, analysis, locale))
+        }
         Answer::Conic(conic) => crate::plot_conic::build_conic_plot(conic, locale),
         Answer::Complex(form) => {
             crate::plot_argand::build_complex_form_plot(&solution.problem, form, locale)
@@ -76,9 +62,52 @@ pub(crate) fn build_plot(solution: &Solution, locale: LocaleDto) -> Option<PlotD
             _ if solution.domain.base_set == BaseSet::Complex => {
                 crate::plot_argand::build_complex_solution_plot(solution, locale)
             }
-            _ => None,
+            _ => crate::plot_algebra::build_algebra_plot(solution, report, locale),
         },
     }
+}
+
+/// Returns `Some(index)` only when `report` passed and primary step `index` is `Proved`.
+#[must_use]
+pub(crate) fn proved_step_index(solution: &Solution, report: &Report, index: usize) -> Option<u32> {
+    if !report.passed() {
+        return None;
+    }
+    let step = solution.steps.get(index)?;
+    let sr = report
+        .step_reports
+        .iter()
+        .find(|entry| entry.step_index == index)?;
+    if step.confidence == Confidence::Proved
+        && sr.failure.is_none()
+        && sr.detail_failures.is_empty()
+        && sr.confidence == Some(Confidence::Proved)
+    {
+        u32::try_from(index).ok()
+    } else {
+        None
+    }
+}
+
+/// Returns the index of the last primary step if it is verified with `Confidence::Proved`.
+#[must_use]
+pub(crate) fn proved_last_step(solution: &Solution, report: &Report) -> Option<u32> {
+    let last = solution.steps.len().checked_sub(1)?;
+    proved_step_index(solution, report, last)
+}
+
+/// Returns the first primary step matching `rule_id` if it is verified with `Confidence::Proved`.
+#[must_use]
+pub(crate) fn proved_step_by_rule(
+    solution: &Solution,
+    report: &Report,
+    rule_id: &str,
+) -> Option<u32> {
+    solution.steps.iter().enumerate().find_map(|(idx, step)| {
+        (step.rule.as_str() == rule_id)
+            .then(|| proved_step_index(solution, report, idx))
+            .flatten()
+    })
 }
 
 pub(crate) fn eval_const_micros(expr: &Expr) -> Option<i64> {
@@ -137,25 +166,31 @@ fn padded_bounds(lo: i64, hi: i64, min_half: i64) -> (i64, i64) {
     (lo.saturating_sub(pad), hi.saturating_add(pad))
 }
 
-fn build_function_plot(analysis: &FunctionAnalysis, locale: LocaleDto) -> PlotDataDto {
-    let mut segments = Vec::new();
-    let mut all_points = Vec::new();
-    for seg in &analysis.graph_samples {
-        let pts: Vec<PlotPointDto> = seg
-            .iter()
-            .filter(|(_, y)| y.abs() <= MAX_ABS_COORD)
-            .map(|&(x, y)| PlotPointDto::new(x, y))
-            .collect();
-        if pts.len() >= 2 {
-            all_points.extend_from_slice(&pts);
-            segments.push(PlotSegmentDto {
-                points: pts,
-                closed: false,
-                style: PlotStrokeDto::Primary,
-            });
-        }
-    }
-    let mut markers = function_markers(analysis, locale);
+fn build_function_plot(
+    solution: &Solution,
+    report: &Report,
+    analysis: &FunctionAnalysis,
+    locale: LocaleDto,
+) -> PlotDataDto {
+    let vertical_poles: Vec<i64> = analysis
+        .asymptotes
+        .iter()
+        .filter(|a| a.kind == AsymptoteKind::Vertical)
+        .filter_map(|a| {
+            let rhs = match &a.expr {
+                Expr::Rel(RelOp::Eq, _, right) => right.as_ref(),
+                other => other,
+            };
+            eval_const_micros(rhs)
+        })
+        .collect();
+    let mut segments = split_function_samples(&analysis.graph_samples, &vertical_poles);
+    let mut all_points: Vec<PlotPointDto> = segments
+        .iter()
+        .flat_map(|s| s.points.iter().copied())
+        .collect();
+    let analysis_step = proved_step_by_rule(solution, report, "func_analyze_properties");
+    let mut markers = function_markers(analysis, locale, analysis_step);
     for marker in &markers {
         all_points.push(PlotPointDto::new(marker.x_micros, marker.y_micros));
     }
@@ -192,10 +227,15 @@ fn build_function_plot(analysis: &FunctionAnalysis, locale: LocaleDto) -> PlotDa
         markers,
         vectors: Vec::new(),
         circles: Vec::new(),
+        intervals: Vec::new(),
     }
 }
 
-fn function_markers(analysis: &FunctionAnalysis, locale: LocaleDto) -> Vec<PlotMarkerDto> {
+fn function_markers(
+    analysis: &FunctionAnalysis,
+    locale: LocaleDto,
+    step_index: Option<u32>,
+) -> Vec<PlotMarkerDto> {
     let mut markers = Vec::new();
     for root in &analysis.x_intercepts {
         if let Some(x) = eval_const_micros(root) {
@@ -204,6 +244,8 @@ fn function_markers(analysis: &FunctionAnalysis, locale: LocaleDto) -> Vec<PlotM
                 y_micros: 0,
                 label: format!("({root}, 0)"),
                 kind: PlotMarkerKindDto::Intercept,
+                step_index,
+                open: false,
             });
         }
     }
@@ -215,8 +257,20 @@ fn function_markers(analysis: &FunctionAnalysis, locale: LocaleDto) -> Vec<PlotM
             y_micros: y,
             label: format!("(0, {y_expr})"),
             kind: PlotMarkerKindDto::Intercept,
+            step_index,
+            open: false,
         });
     }
+    push_extrema_and_inflections(analysis, locale, step_index, &mut markers);
+    markers
+}
+
+fn push_extrema_and_inflections(
+    analysis: &FunctionAnalysis,
+    locale: LocaleDto,
+    step_index: Option<u32>,
+    markers: &mut Vec<PlotMarkerDto>,
+) {
     for ext in &analysis.extrema {
         if let (Some(x), Some(y)) = (eval_const_micros(&ext.x), eval_const_micros(&ext.y)) {
             let (kind, prefix) = match ext.kind {
@@ -235,6 +289,8 @@ fn function_markers(analysis: &FunctionAnalysis, locale: LocaleDto) -> Vec<PlotM
                 y_micros: y,
                 label: format!("{prefix} ({}, {})", ext.x, ext.y),
                 kind,
+                step_index,
+                open: false,
             });
         }
     }
@@ -246,10 +302,11 @@ fn function_markers(analysis: &FunctionAnalysis, locale: LocaleDto) -> Vec<PlotM
                 y_micros: y,
                 label: format!("{} x={infl}", locale.pick(INFLECTION)),
                 kind: PlotMarkerKindDto::Inflection,
+                step_index,
+                open: false,
             });
         }
     }
-    markers
 }
 
 fn sample_y_near(samples: &[Vec<(i64, i64)>], target_x: i64) -> Option<i64> {
@@ -293,199 +350,4 @@ fn asymptote_segment(
         closed: false,
         style: PlotStrokeDto::Asymptote,
     })
-}
-
-fn build_definite_area_plot(solution: &Solution, locale: LocaleDto) -> Option<PlotDataDto> {
-    let Expr::Integral {
-        body,
-        var,
-        bounds: Some((lo_expr, hi_expr)),
-    } = &solution.problem
-    else {
-        return None;
-    };
-    let var = var.clone().unwrap_or_else(|| SymbolId::new("x"));
-    let (a, b) = ordered_bounds(eval_const_micros(lo_expr)?, eval_const_micros(hi_expr)?)?;
-    let pad = ((b - a) / 3).max(PLOT_MICRO_SCALE);
-    let curve_segments = sample_curve_segments(
-        body,
-        &var,
-        a.saturating_sub(pad),
-        b.saturating_add(pad),
-        120,
-    );
-    if curve_segments.is_empty() {
-        return None;
-    }
-    let (shaded, mut markers) = build_shaded_regions(body, &var, a, b);
-    markers.push(endpoint_marker(a, "a", lo_expr));
-    markers.push(endpoint_marker(b, "b", hi_expr));
-    let mut all_pts: Vec<PlotPointDto> = curve_segments
-        .iter()
-        .flat_map(|s| s.points.iter().copied())
-        .collect();
-    all_pts.extend([PlotPointDto::new(a, 0), PlotPointDto::new(b, 0)]);
-    let (x_min, x_max, y_min, y_max) = viewport_from_points(&all_pts, PLOT_MICRO_SCALE * 2);
-    let title = if solution.method == MethodId::AreaSplitZeros {
-        locale.pick(GEOMETRIC_AREA).to_owned()
-    } else {
-        locale.pick(DEFINITE_INTEGRAL).to_owned()
-    };
-    Some(PlotDataDto {
-        kind: PlotKindDto::DefiniteArea,
-        title,
-        x_label: var.as_str().to_owned(),
-        y_label: "y".to_owned(),
-        x_min_micros: x_min,
-        x_max_micros: x_max,
-        y_min_micros: y_min,
-        y_max_micros: y_max,
-        equal_aspect: false,
-        segments: curve_segments,
-        shaded,
-        markers,
-        vectors: Vec::new(),
-        circles: Vec::new(),
-    })
-}
-
-fn ordered_bounds(lo: i64, hi: i64) -> Option<(i64, i64)> {
-    let (a, b) = if lo <= hi { (lo, hi) } else { (hi, lo) };
-    (a != b && (b - a) <= MAX_ABS_COORD).then_some((a, b))
-}
-
-fn endpoint_marker(x_micros: i64, prefix: &str, expr: &Expr) -> PlotMarkerDto {
-    PlotMarkerDto {
-        x_micros,
-        y_micros: 0,
-        label: format!("{prefix}={expr}"),
-        kind: PlotMarkerKindDto::SplitZero,
-    }
-}
-
-fn sample_curve_segments(
-    body: &Expr,
-    var: &SymbolId,
-    lo: i64,
-    hi: i64,
-    steps: i64,
-) -> Vec<PlotSegmentDto> {
-    let mut out = Vec::new();
-    let mut current: Vec<PlotPointDto> = Vec::new();
-    let jump = 40 * PLOT_MICRO_SCALE;
-    for i in 0..=steps {
-        let x = lo + (i128::from(hi - lo) * i128::from(i) / i128::from(steps)) as i64;
-        let Ok(y) = fixed_eval::eval(body, var, x) else {
-            flush_segment(&mut out, &mut current);
-            continue;
-        };
-        if y.abs() > MAX_ABS_COORD {
-            flush_segment(&mut out, &mut current);
-            continue;
-        }
-        if let Some(prev) = current.last()
-            && (y - prev.y_micros).abs() > jump
-        {
-            flush_segment(&mut out, &mut current);
-        }
-        current.push(PlotPointDto::new(x, y));
-    }
-    flush_segment(&mut out, &mut current);
-    out
-}
-
-fn flush_segment(out: &mut Vec<PlotSegmentDto>, current: &mut Vec<PlotPointDto>) {
-    if current.len() >= 2 {
-        out.push(PlotSegmentDto {
-            points: std::mem::take(current),
-            closed: false,
-            style: PlotStrokeDto::Primary,
-        });
-    } else {
-        current.clear();
-    }
-}
-
-fn build_shaded_regions(
-    body: &Expr,
-    var: &SymbolId,
-    a: i64,
-    b: i64,
-) -> (Vec<PlotShadedRegionDto>, Vec<PlotMarkerDto>) {
-    let mut regions = Vec::new();
-    let mut zeros = Vec::new();
-    let mut current: Vec<PlotPointDto> = Vec::new();
-    let mut current_pos: Option<bool> = None;
-    let mut prev: Option<(i64, i64)> = None;
-    for i in 0..=AREA_SAMPLES {
-        let x = a + (i128::from(b - a) * i128::from(i) / i128::from(AREA_SAMPLES)) as i64;
-        let Ok(y) = fixed_eval::eval(body, var, x) else {
-            flush_region(&mut regions, &mut current, &mut current_pos);
-            prev = None;
-            continue;
-        };
-        if y.abs() > MAX_ABS_COORD {
-            flush_region(&mut regions, &mut current, &mut current_pos);
-            prev = None;
-            continue;
-        }
-        if y == 0 {
-            if prev.is_some_and(|(_, py)| py != 0) {
-                current.push(PlotPointDto::new(x, 0));
-                flush_region(&mut regions, &mut current, &mut current_pos);
-                zeros.push(zero_marker(x));
-            }
-            current.push(PlotPointDto::new(x, 0));
-            prev = Some((x, 0));
-            continue;
-        }
-        if let Some((px, py)) = prev
-            && ((py > 0 && y < 0) || (py < 0 && y > 0))
-        {
-            let denom = i128::from(py) - i128::from(y);
-            let zero_x = px + (i128::from(x - px) * i128::from(py) / denom) as i64;
-            current.push(PlotPointDto::new(zero_x, 0));
-            flush_region(&mut regions, &mut current, &mut current_pos);
-            zeros.push(zero_marker(zero_x));
-            current.push(PlotPointDto::new(zero_x, 0));
-            current_pos = Some(y > 0);
-        }
-        if current_pos.is_none() {
-            current_pos = Some(y > 0);
-        }
-        current.push(PlotPointDto::new(x, y));
-        prev = Some((x, y));
-    }
-    flush_region(&mut regions, &mut current, &mut current_pos);
-    (regions, zeros)
-}
-
-fn zero_marker(x_micros: i64) -> PlotMarkerDto {
-    PlotMarkerDto {
-        x_micros,
-        y_micros: 0,
-        label: format!("{:.2}", from_micros(x_micros)),
-        kind: PlotMarkerKindDto::SplitZero,
-    }
-}
-
-fn flush_region(
-    regions: &mut Vec<PlotShadedRegionDto>,
-    pts: &mut Vec<PlotPointDto>,
-    positive: &mut Option<bool>,
-) {
-    if pts.len() >= 2
-        && let (Some(first), Some(last)) = (pts.first().copied(), pts.last().copied())
-    {
-        let mut polygon = Vec::with_capacity(pts.len() + 2);
-        polygon.push(PlotPointDto::new(first.x_micros, 0));
-        polygon.extend(pts.iter().copied());
-        polygon.push(PlotPointDto::new(last.x_micros, 0));
-        regions.push(PlotShadedRegionDto {
-            polygon,
-            positive: positive.unwrap_or(true),
-        });
-    }
-    pts.clear();
-    *positive = None;
 }

@@ -17,9 +17,12 @@ pub mod dto;
 pub mod dto_detail;
 pub mod dto_display;
 pub mod dto_plot;
+mod plot_algebra;
 mod plot_argand;
 mod plot_builder;
 mod plot_conic;
+mod plot_inequality;
+mod plot_sampling;
 
 pub use api::{ffi_parse, ffi_solve, ffi_solve_json};
 pub use dto::{
@@ -32,6 +35,7 @@ pub use dto_detail::{
 };
 pub use dto_display::{DisplayNode, DisplayNodeKind, TextSpanDto};
 pub use dto_plot::{
-    PLOT_MICRO_SCALE, PlotCircleDto, PlotDataDto, PlotKindDto, PlotMarkerDto, PlotMarkerKindDto,
-    PlotPointDto, PlotSegmentDto, PlotShadedRegionDto, PlotStrokeDto, PlotVectorDto,
+    PLOT_MICRO_SCALE, PlotCircleDto, PlotDataDto, PlotIntervalDto, PlotKindDto, PlotMarkerDto,
+    PlotMarkerKindDto, PlotPointDto, PlotSegmentDto, PlotShadedRegionDto, PlotStrokeDto,
+    PlotVectorDto,
 };

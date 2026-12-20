@@ -62,6 +62,28 @@ fn quadratic_function_analysis_emits_extremum_and_intercept_markers() {
             .any(|m| m.kind == PlotMarkerKindDto::Intercept),
         "expected intercept markers"
     );
+    for marker in plot.markers {
+        let link = serde_json::to_value(marker).unwrap()["step_index"]
+            .as_u64()
+            .unwrap();
+        assert_eq!(resp.steps[link as usize].rule_id, "func_analyze_properties");
+    }
+}
+
+#[test]
+fn clipping_a_high_peak_does_not_draw_a_chord_between_its_flanks() {
+    let response = solve_with(SolveRequest {
+        protocol_input: "{200-100*x^2}".into(),
+        analysis_mode: Some("function".into()),
+        ..SolveRequest::default()
+    });
+    let plot = response.plot.unwrap();
+    assert!(plot.segments.iter().all(|s| {
+        !s.points
+            .windows(2)
+            .any(|p| p[0].x_micros < 0 && p[1].x_micros > 0)
+    }));
+    assert!(plot.segments.len() >= 2);
 }
 
 #[test]
@@ -165,4 +187,105 @@ fn preview_only_omits_plot_payload() {
         ..SolveRequest::default()
     });
     assert!(resp.plot.is_none());
+}
+
+fn algebra(input: &str) -> SolveResponse {
+    solve_with(SolveRequest {
+        protocol_input: input.into(),
+        locale: LocaleDto::En,
+        ..SolveRequest::default()
+    })
+}
+
+#[test]
+fn roots_are_linked_to_the_proved_conclusion_not_inferred_from_the_curve() {
+    for (input, xs) in [
+        ("{4(x-2)=2x+6}", vec![7_000_000]),
+        ("{x^2-7x+12=0}", vec![3_000_000, 4_000_000]),
+        ("{x^2-2x+1=0}", vec![1_000_000]),
+        ("{3*x=1}", vec![333_333]),
+    ] {
+        let response = algebra(input);
+        let plot = response.plot.expect(input);
+        assert_eq!(plot.kind, PlotKindDto::Function);
+        assert_eq!(
+            plot.markers.iter().map(|m| m.x_micros).collect::<Vec<_>>(),
+            xs
+        );
+        let last = response.steps.last().unwrap();
+        assert!(last.verified && last.confidence == "proved");
+        for marker in plot.markers {
+            assert_eq!(marker.y_micros, 0);
+            assert!(plot.x_min_micros < marker.x_micros && marker.x_micros < plot.x_max_micros);
+            assert!(
+                plot.segments
+                    .iter()
+                    .flat_map(|s| &s.points)
+                    .any(|p| { p.x_micros == marker.x_micros && p.y_micros == 0 })
+            );
+            if input == "{3*x=1}" {
+                assert!(marker.label.contains("1/3"), "{}", marker.label);
+            }
+            let wire = serde_json::to_value(marker).unwrap();
+            assert_eq!(wire["step_index"], last.index);
+            assert_ne!(wire["open"], true);
+        }
+    }
+}
+
+#[test]
+fn cancellation_keeps_a_hole_at_the_excluded_coordinate_even_off_grid() {
+    for (input, x, y) in [
+        ("{frac({x^2-1},{x-1})}", 1_000_000, 2_000_000),
+        ("{frac({3*x^2+2*x-1},{3*x-1})}", 333_333, 1_333_333),
+    ] {
+        let response = algebra(input);
+        let plot = response.plot.expect(input);
+        let hole = plot.markers.iter().find(|m| m.x_micros == x).unwrap();
+        assert_eq!(hole.y_micros, y);
+        assert!(hole.label.contains('≠'));
+        let wire = serde_json::to_value(hole).unwrap();
+        assert_eq!(wire["open"], true);
+        let link = wire["step_index"].as_u64().unwrap() as usize;
+        assert_eq!(response.steps[link].rule_id, "kernel_collect_domain");
+        assert_eq!(plot.segments.len(), 2);
+        assert!(plot.segments[0].points.iter().all(|p| p.x_micros < x));
+        assert!(plot.segments[1].points.iter().all(|p| p.x_micros > x));
+    }
+}
+
+#[test]
+fn interval_endpoints_and_unbounded_rays_come_from_the_answer() {
+    let response = algebra("{frac({x-3},{x+1})>=0}");
+    let plot = response.plot.expect("inequality");
+    let wire = serde_json::to_value(&plot).unwrap();
+    assert_eq!(wire["markers"][0]["x_micros"], -1_000_000);
+    assert_eq!(wire["markers"][0]["open"], true);
+    assert_eq!(wire["markers"][1]["x_micros"], 3_000_000);
+    assert_ne!(wire["markers"][1]["open"], true);
+    assert_eq!(wire["intervals"][0]["right_micros"], -1_000_000);
+    assert!(wire["intervals"][0]["left_micros"].is_null());
+    assert_eq!(wire["intervals"][1]["left_micros"], 3_000_000);
+    assert!(wire["intervals"][1]["right_micros"].is_null());
+    assert!(plot.segments.iter().all(|s| {
+        !s.points
+            .windows(2)
+            .any(|pair| pair[0].x_micros < -1_000_000 && pair[1].x_micros > -1_000_000)
+    }));
+    let strict = serde_json::to_value(algebra("{x^2<4}").plot.unwrap()).unwrap();
+    assert_eq!(strict["intervals"][0]["left_micros"], -2_000_000);
+    assert_eq!(strict["intervals"][0]["right_micros"], 2_000_000);
+    assert_eq!(strict["markers"][0]["open"], true);
+    assert_eq!(strict["markers"][1]["open"], true);
+}
+
+#[test]
+fn unrenderable_roots_never_turn_into_a_partial_graph() {
+    assert!(algebra("{(x-1)*(x-150)=0}").plot.is_none());
+    let preview = solve_with(SolveRequest {
+        protocol_input: "{x^2-7x+12=0}".into(),
+        preview_only: true,
+        ..SolveRequest::default()
+    });
+    assert!(preview.plot.is_none());
 }

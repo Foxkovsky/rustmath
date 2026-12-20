@@ -141,6 +141,17 @@ data class PlotCircleDto(
 }
 
 @Serializable
+data class PlotIntervalDto(
+    @SerialName("left_micros")
+    val leftMicros: Long? = null,
+    @SerialName("right_micros")
+    val rightMicros: Long? = null,
+) {
+    val left: Float? get() = leftMicros?.let { it / PLOT_MICRO_SCALE }
+    val right: Float? get() = rightMicros?.let { it / PLOT_MICRO_SCALE }
+}
+
+@Serializable
 data class PlotDataDto(
     val kind: PlotKindDto = PlotKindDto.FUNCTION,
     val title: String = "",
@@ -163,6 +174,7 @@ data class PlotDataDto(
     val markers: List<PlotMarkerDto> = emptyList(),
     val vectors: List<PlotVectorDto> = emptyList(),
     val circles: List<PlotCircleDto> = emptyList(),
+    val intervals: List<PlotIntervalDto> = emptyList(),
 ) {
     val xMin: Float get() = xMinMicros / PLOT_MICRO_SCALE
     val xMax: Float get() = xMaxMicros / PLOT_MICRO_SCALE

@@ -152,6 +152,7 @@ fun InteractivePlotCard(
             ) {
                 clipRect {
                     drawPlotGridAndAxes(plot, viewport, palette, textMeasurer)
+                    drawPlotIntervals(plot.intervals, viewport, palette)
                     drawShadedRegions(plot.shaded, viewport, palette)
                     drawPlotCircles(plot.circles, viewport, palette)
                     drawPlotSegments(plot.segments, viewport, palette)

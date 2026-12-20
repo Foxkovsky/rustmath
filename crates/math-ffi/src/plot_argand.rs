@@ -80,6 +80,8 @@ fn build_roots_plot(roots: &[Root], locale: LocaleDto) -> Option<PlotDataDto> {
                 y_micros: ym,
                 label: format!("z{} = {}", idx + 1, root.expr),
                 kind: PlotMarkerKindDto::ComplexRoot,
+                step_index: None,
+                open: false,
             });
         }
     }
@@ -146,6 +148,7 @@ fn finish_argand(
         markers,
         vectors,
         circles,
+        intervals: Vec::new(),
     }
 }
 
