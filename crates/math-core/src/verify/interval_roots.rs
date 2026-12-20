@@ -215,12 +215,54 @@ fn higher_degree_roots(poly: &UniPoly) -> Option<Vec<QuadSurd>> {
         found.extend(biquad);
         return Some(unique_roots(found));
     }
+    if remaining.degree() == Some(4)
+        && let Some(pal) = palindromic_quartic_roots(&remaining)
+    {
+        found.extend(pal);
+        return Some(unique_roots(found));
+    }
     if remaining.degree().is_some_and(|degree| degree > 2)
         && sturm::real_root_count(&remaining).ok()? != 0
     {
         return None;
     }
     Some(unique_roots(found))
+}
+
+/// Solves palindromic (`a*x^4 + b*x^3 + c*x^2 + b*x + a = 0`, `s = +1`) and
+/// anti-palindromic (`a*x^4 + b*x^3 + c*x^2 - b*x + a = 0`, `s = -1`) quartics
+/// via `u = x + s/x` whenever `u` is rational, certifying completeness with Sturm.
+fn palindromic_quartic_roots(poly: &UniPoly) -> Option<Vec<QuadSurd>> {
+    let (a, b, c, d, e) = (
+        poly.coeff(4),
+        poly.coeff(3),
+        poly.coeff(2),
+        poly.coeff(1),
+        poly.coeff(0),
+    );
+    if a != e || a.is_zero() {
+        return None;
+    }
+    let sign = if b == d {
+        1i64
+    } else if b == d.neg_val() {
+        -1i64
+    } else {
+        return None;
+    };
+    let shift = Rat::from_i64(-2 * sign).checked_mul(&a).ok()?;
+    let u_poly = UniPoly::from_coeffs(vec![c.checked_add(&shift).ok()?, b, a]).ok()?;
+    let mut out = Vec::new();
+    for u in roots_of(&u_poly)? {
+        if !u.b().is_zero() {
+            return None;
+        }
+        let quad =
+            UniPoly::from_coeffs(vec![Rat::from_i64(sign), u.a().neg_val(), Rat::one()]).ok()?;
+        out.extend(roots_of(&quad)?);
+    }
+    let out = unique_roots(out);
+    (out.len() == sturm::real_root_count(poly).ok()?).then_some(out)
 }
 
 fn biquadratic_roots(poly: &UniPoly) -> Option<Vec<QuadSurd>> {

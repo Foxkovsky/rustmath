@@ -343,6 +343,11 @@ fn generalized_homogeneous_and_rational_tangent_trig_equations_solve_and_verify(
             "x",
         ),
         (r"{frac({1},{cos({3t})})-6*cos({3t})=4*sin({3t})}", "t"),
+        (
+            r"{frac({tan({x})+cot({x})},{cot({x})-tan({x})})=6*cos({2x})+4*sin({2x})}",
+            "x",
+        ),
+        (r"{frac({1},{(sin({2x}))^2})+tan({x})-cot({x})-4=0}", "x"),
     ] {
         let sol = solve_verified(proto, Some(var));
         assert_eq!(sol.confidence, Confidence::Proved, "{proto}");
