@@ -32,7 +32,10 @@ fn exact(current: &Expr, canonical: Expr) -> Result<Option<KernelOutcome>, Unsup
         if let Some(outcome) = super::m3_trig_identities::evaluate_exact(current)? {
             return Ok(Some(outcome));
         }
-        return Err(Unsupported::OutOfScope("trig_not_exact"));
+        return symbolic(current, canonical);
+    }
+    if let Some(outcome) = exact_arith_substeps(current, &canonical)? {
+        return Ok(Some(outcome));
     }
     if let Some(outcome) =
         super::m3_trig_steps::evaluation_outcome(current, &canonical, "kernel_trig_evaluate")?
@@ -46,6 +49,45 @@ fn exact(current: &Expr, canonical: Expr) -> Result<Option<KernelOutcome>, Unsup
         Some(answer),
         vec![current.clone()],
     )))
+}
+
+fn exact_arith_substeps(
+    current: &Expr,
+    canonical: &Expr,
+) -> Result<Option<KernelOutcome>, Unsupported> {
+    let steps = super::steps_m1_arith::eval_chain(current)?;
+    if steps.len() < 2 {
+        return Ok(None);
+    }
+    let Some(last) = steps.last() else {
+        return Ok(None);
+    };
+    if canon(&last.after)? != *canonical {
+        return Ok(None);
+    }
+    let mut iter = steps.into_iter();
+    let first = iter.next().ok_or(Unsupported::OutOfScope("empty_chain"))?;
+    let mut out = kernels::outcome(first.after, first.obligation, None, first.args);
+    out.step.rule = Some(first.rule);
+    out.step.detail = first.detail;
+    for step in iter {
+        out.extra_steps.push((
+            Some(step.rule),
+            kernels::KernelStep {
+                after: step.after,
+                obligation: step.obligation,
+                args: step.args,
+                kind: step.kind,
+                rule: Some(step.rule),
+                detail: step.detail,
+                substeps: Vec::new(),
+            },
+        ));
+    }
+    out.answer = Some(Answer::Expr(canonical.clone()));
+    super::m3_trig_fallback::collect_eval_guards(current, &mut out.guards);
+    super::m3_trig_fallback::collect_eval_guards(canonical, &mut out.guards);
+    Ok(Some(out))
 }
 
 fn symbolic(current: &Expr, canonical: Expr) -> Result<Option<KernelOutcome>, Unsupported> {

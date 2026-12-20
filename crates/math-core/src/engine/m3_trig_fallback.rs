@@ -18,19 +18,18 @@ pub(crate) fn identity(current: &Expr, canonical: Expr) -> KernelOutcome {
         Some(Answer::Expr(canonical)),
         vec![current.clone()],
     );
-    if result.step.after == *current {
-        result.step.kind = StepKind::Conclusion;
-    } else if crate::verify::is_no_op(current, &result.step.after)
+    if result.step.after == *current
+        || crate::verify::is_no_op(current, &result.step.after)
         || crate::display_ast::expr_to_display(current)
             == crate::display_ast::expr_to_display(&result.step.after)
     {
         result.step.kind = StepKind::Conclusion;
         result.step.detail = Some(StepDetail::Calculations(vec![CalcLine {
             kind: CalcKind::ExprChain,
-            lhs: None,
+            lhs: Some(current.clone()),
             var: None,
             formula: None,
-            chain: vec![current.clone(), result.step.after.clone()],
+            chain: vec![result.step.after.clone()],
             confidence: Confidence::Proved,
         }]));
     }

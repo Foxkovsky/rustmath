@@ -115,7 +115,7 @@ fn symbolic_expr_kind(input: &Expr, var: &SymbolId) -> Result<ProblemKind, Unsup
         return Ok(ProblemKind::RationalExpr { var: var.clone() });
     }
     match expression_degree(input, var) {
-        Ok(Some(2..=8)) => Ok(ProblemKind::PolynomialExpr { var: var.clone() }),
+        Ok(Some(deg)) if deg >= 2 => Ok(ProblemKind::PolynomialExpr { var: var.clone() }),
         Ok(_)
             if multivar_rat::is_pure_algebraic_expr(input)
                 && multivar_rat::needs_algebraic_expand(input) =>

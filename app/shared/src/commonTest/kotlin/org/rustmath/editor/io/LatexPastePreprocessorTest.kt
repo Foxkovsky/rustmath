@@ -382,6 +382,15 @@ class LatexPastePreprocessorTest {
         }
     }
 
+    @Test
+    fun normalizesRepeatingDecimalsAndInfixModWithoutBreakingImplicitMul() {
+        assertPaste("{frac({3},{9})+frac({6},{9})}", "0.(3) + 0.(6)")
+        assertPaste("{frac({12},{99})+frac({1},{33})}", """0.\overline{12} + \frac{1}{33}""")
+        assertPaste("{frac({111},{90})-frac({1},{30})}", """1.2\overline{3} - \frac{1}{30}""")
+        assertPaste("{1.2(3)}", "1.2(3)")
+        assertPaste("{mod({127},{11})}", """127 \bmod 11""")
+    }
+
     private companion object {
         val MAT_CALL = Regex("""mat\(""")
     }

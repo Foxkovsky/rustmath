@@ -422,7 +422,7 @@ fn completed_const_shift_line(
         Expr::mul(vec![Expr::int(-1), super::conics::qexpr(val)])
     };
     let mut sum_parts = Vec::with_capacity(3);
-    if !f.is_zero() {
+    if !f.is_zero() || (ah2.is_zero() != ck2.is_zero()) {
         sum_parts.push(super::conics::qexpr(f));
     }
     if !ah2.is_zero() {
@@ -438,7 +438,11 @@ fn completed_const_shift_line(
     };
     let rem_expr = super::conics::qexpr(rem);
     let mut chain = vec![raw_const];
-    if chain.last() != Some(&rem_expr) {
+    if chain.last().is_some_and(|prev| {
+        prev != &rem_expr
+            && crate::display_ast::expr_to_display(prev)
+                != crate::display_ast::expr_to_display(&rem_expr)
+    }) {
         chain.push(rem_expr);
     }
     CalcLine {

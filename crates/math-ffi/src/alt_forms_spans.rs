@@ -8,7 +8,9 @@ use math_core::display_ast::{
 use math_core::num::Rat;
 use math_core::{Answer, Expr, Root};
 
-use crate::alt_forms::{eval_f64, format_f64_digits, mixed_fraction, rational_decimal};
+use crate::alt_forms::{
+    eval_f64, format_f64_digits, mixed_fraction, rational_decimal, scientific_form,
+};
 use crate::dto_display::TextSpanDto;
 
 /// Derives deduplicated alternative display forms as rich TeX spans.
@@ -50,7 +52,10 @@ pub fn alternative_form_spans(answer: &Answer, rendered_answer: &str) -> Vec<Vec
 
 fn expr_form_spans(expr: &Expr) -> Vec<(String, Vec<TextSpanDto>)> {
     match expr {
-        Expr::Int(_) => Vec::new(),
+        Expr::Int(_) => eval_f64(expr)
+            .and_then(|v| scientific_form(v, false))
+            .map(|(key, (m, e, approx))| vec![(key, scientific_spans(&m, e, approx))])
+            .unwrap_or_default(),
         Expr::Rat(rat) => {
             let mut forms = Vec::new();
             if let (Some(key), Some(node)) = (mixed_fraction(rat), mixed_display(rat)) {
@@ -64,6 +69,11 @@ fn expr_form_spans(expr: &Expr) -> Vec<(String, Vec<TextSpanDto>)> {
                 };
                 forms.push((key, decimal_spans(&dec, approx)));
             }
+            if let Some(val) = eval_f64(expr)
+                && let Some((key, (m, e, approx))) = scientific_form(val, false)
+            {
+                forms.push((key, scientific_spans(&m, e, approx)));
+            }
             forms
         }
         _ => {
@@ -72,10 +82,55 @@ fn expr_form_spans(expr: &Expr) -> Vec<(String, Vec<TextSpanDto>)> {
                 return vec![(text.clone(), decimal_spans(&text, false))];
             }
             eval_f64(expr)
-                .and_then(format_f64_digits)
-                .map(|dec| vec![(format!("≈ {dec}"), decimal_spans(&dec, true))])
+                .and_then(|val| {
+                    format_f64_digits(val)
+                        .map(|dec| vec![(format!("≈ {dec}"), decimal_spans(&dec, true))])
+                        .or_else(|| {
+                            scientific_form(val, true).map(|(key, (m, e, approx))| {
+                                vec![(key, scientific_spans(&m, e, approx))]
+                            })
+                        })
+                })
                 .unwrap_or_default()
         }
+    }
+}
+
+fn scientific_spans(mantissa: &str, exp: i32, approx: bool) -> Vec<TextSpanDto> {
+    let m_node = unsigned_or_neg(mantissa);
+    let e_node = if exp < 0 {
+        DisplayNode::new(DisplayNodeKind::Unary {
+            op: UnaryOp::Neg,
+            arg: Box::new(DisplayNode::atom(
+                AtomKind::Number,
+                exp.unsigned_abs().to_string(),
+            )),
+        })
+    } else {
+        DisplayNode::atom(AtomKind::Number, exp.to_string())
+    };
+    let pow_node = DisplayNode::new(DisplayNodeKind::Pow {
+        base: Box::new(DisplayNode::atom(AtomKind::Number, "10")),
+        exp: Box::new(e_node),
+    });
+    let prod = DisplayNode::new(DisplayNodeKind::Mul {
+        factors: vec![m_node, pow_node],
+    });
+    if approx {
+        vec![TextSpanDto::text("≈ "), TextSpanDto::math(prod)]
+    } else {
+        vec![TextSpanDto::math(prod)]
+    }
+}
+
+fn unsigned_or_neg(text: &str) -> DisplayNode {
+    if let Some(rest) = text.strip_prefix('-') {
+        DisplayNode::new(DisplayNodeKind::Unary {
+            op: UnaryOp::Neg,
+            arg: Box::new(DisplayNode::atom(AtomKind::Number, rest)),
+        })
+    } else {
+        DisplayNode::atom(AtomKind::Number, text)
     }
 }
 

@@ -186,23 +186,27 @@ fn asymptote_detail(function: &Expr, var: &SymbolId) -> Option<StepDetail> {
             Expr::pow(form.denom.to_expr(var), Expr::int(-1)),
         ]),
     ]);
-    let division = CalcLine {
-        var: Some(var.clone()),
-        ..equality_line(vec![function.clone(), split.clone()])
-    };
+    let mut lines = Vec::with_capacity(5);
+    if crate::display_ast::expr_to_display(function) != crate::display_ast::expr_to_display(&split)
+    {
+        lines.push(CalcLine {
+            var: Some(var.clone()),
+            ..equality_line(vec![function.clone(), split.clone()])
+        });
+    }
     let limit = |at, dir, value| limit_line(&split, var, at, dir, value);
     let (left, right) = if remainder.coeff(0).is_positive() {
         (Expr::neg_infinity(), Expr::infinity())
     } else {
         (Expr::infinity(), Expr::neg_infinity())
     };
-    Some(StepDetail::Calculations(vec![
-        division,
+    lines.extend([
         limit(pole.clone(), LimitDir::Left, left),
         limit(pole, LimitDir::Right, right),
         limit(Expr::neg_infinity(), LimitDir::Both, horizontal.clone()),
         limit(Expr::infinity(), LimitDir::Both, horizontal),
-    ]))
+    ]);
+    Some(StepDetail::Calculations(lines))
 }
 
 // Only |ax+b|+c with a nonzero slope guarantees a corner at the inner zero.

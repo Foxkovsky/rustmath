@@ -271,19 +271,16 @@ singular_cases! {
 }
 
 #[test]
-fn c1_symbolic_trig_returns_the_canonical_expr_and_off_grid_constants_fail() {
-    for input in ["{sin({x})}", "{sinh({x})}"] {
+fn c1_symbolic_and_off_grid_constant_trig_return_the_canonical_expr() {
+    for input in ["{sin({x})}", "{sinh({x})}", "{sin({1})}", "{atan({2})}"] {
         let solution = solve(&expr(input), &Opts::new()).unwrap();
         assert_eq!(
             solution.answer,
             Answer::Expr(canon(&expr(input)).unwrap()),
             "{input}"
         );
+        assert!(verify::verify(&solution).passed(), "{input}");
     }
-    assert_eq!(
-        solve(&expr("{sin({1})}"), &Opts::new()).unwrap_err(),
-        Unsupported::OutOfScope("trig_not_exact")
-    );
 }
 
 #[test]

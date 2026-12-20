@@ -36,6 +36,10 @@ pub(crate) fn numeric(expr: &Expr) -> Option<Rat> {
     match expr {
         Expr::Int(value) => Some(Rat::from_int(value.clone())),
         Expr::Rat(value) => Some(value.clone()),
+        Expr::Pow(base, exponent) if integer_value(exponent) == Some(-1) => {
+            let value = numeric(base)?;
+            (!value.is_zero()).then(|| value.checked_recip().ok())?
+        }
         Expr::Mul(items) => items.iter().try_fold(Rat::one(), |total, item| {
             total.checked_mul(&numeric(item)?).ok()
         }),
@@ -88,13 +92,40 @@ pub(crate) fn answer_last(steps: &mut Vec<ChainStep>) {
 pub(crate) fn leaf_number(expr: &Expr) -> bool {
     match expr {
         Expr::Int(_) | Expr::Rat(_) => true,
-        Expr::Mul(factors) => {
-            factors.len() == 2
-                && factors[0] == Expr::int(-1)
-                && matches!(factors[1], Expr::Int(_) | Expr::Rat(_))
+        Expr::Mul(factors) if factors.len() == 2 => {
+            (factors[0] == Expr::int(-1) && matches!(factors[1], Expr::Int(_) | Expr::Rat(_)))
+                || is_reduced_int_fraction(&factors[0], &factors[1])
         }
         _ => false,
     }
+}
+
+fn is_reduced_int_fraction(numer: &Expr, denom_pow: &Expr) -> bool {
+    let (Some(n), Expr::Pow(den, exp)) = (integer_value(numer), denom_pow) else {
+        return false;
+    };
+    let (Some(d), Some(-1)) = (integer_value(den), integer_value(exp)) else {
+        return false;
+    };
+    d > 1 && gcd(n, d) == 1
+}
+
+fn reducible_int_fraction(items: &[Expr]) -> Option<Expr> {
+    let [numer, Expr::Pow(den, exp)] = items else {
+        return None;
+    };
+    let (n, d, -1) = (
+        integer_value(numer)?,
+        integer_value(den)?,
+        integer_value(exp)?,
+    ) else {
+        return None;
+    };
+    if d == 0 || (d > 1 && gcd(n, d) == 1) {
+        return None;
+    }
+    let value = Rat::from_i64(n).checked_div(&Rat::from_i64(d)).ok()?;
+    Some(rat_expr(&value))
 }
 
 pub(crate) fn pow_int(base: &Expr, exponent: &Expr) -> Option<Expr> {
@@ -121,6 +152,11 @@ pub(crate) fn eval_exact_arith(expr: &Expr) -> Option<Expr> {
 }
 
 pub(crate) fn eval_children(items: &[Expr], whole: &Expr) -> Option<(Expr, &'static str)> {
+    if let Expr::Mul(_) = whole
+        && let Some(reduced) = reducible_int_fraction(items)
+    {
+        return Some((reduced, "reduce_fraction"));
+    }
     for (index, item) in items.iter().enumerate() {
         if leaf_number(item) {
             continue;
@@ -148,16 +184,65 @@ pub(crate) fn eval_children(items: &[Expr], whole: &Expr) -> Option<(Expr, &'sta
         };
         return Some((after, rule));
     }
-    None
+    fold_partial_numeric(items, whole)
+}
+
+fn fold_partial_numeric(items: &[Expr], whole: &Expr) -> Option<(Expr, &'static str)> {
+    let (nums, rest): (Vec<_>, Vec<_>) = items.iter().cloned().partition(leaf_number);
+    if nums.len() < 2 || rest.is_empty() {
+        return None;
+    }
+    let (sub, rule) = match whole {
+        Expr::Add(_) => (Expr::add(nums), "add"),
+        Expr::Mul(_) => (Expr::mul(nums), "mul"),
+        _ => return None,
+    };
+    let folded = eval_exact_arith(&sub)?;
+    let mut combined = rest;
+    combined.push(folded);
+    let rebuilt = match whole {
+        Expr::Add(_) => Expr::add(combined),
+        _ => Expr::mul(combined),
+    };
+    Some((rebuilt, rule))
+}
+
+fn step_const_rational_power(base: &Expr, exponent: &Expr) -> Option<(Expr, &'static str)> {
+    let exp_rat = numeric(exponent)?;
+    if exp_rat.is_integer() {
+        return None;
+    }
+    let deg = u32::try_from(exp_rat.denom().to_i64()?).ok()?;
+    if deg < 2 {
+        return None;
+    }
+    let base_rat = numeric(base)?;
+    if exp_rat.is_negative() && !base_rat.is_zero() {
+        let recip = base_rat.checked_recip().ok()?;
+        let pos_exp = exp_rat.neg_val();
+        return Some((
+            Expr::pow(rat_expr(&recip), rat_expr(&pos_exp)),
+            "arith_negative_power",
+        ));
+    }
+    let power = i32::try_from(exp_rat.numer().to_i64()?).ok()?;
+    let reduced = super::powers_logs_eval::one_const_power_abs_step(&Expr::pow(
+        rat_expr(&base_rat),
+        Expr::rat(1, i64::from(deg)),
+    ))?;
+    if power > 1 {
+        return Some((
+            Expr::pow(reduced, Expr::int(i64::from(power))),
+            "root_nth_exact",
+        ));
+    }
+    Some((reduced, "root_nth_exact"))
 }
 
 pub(crate) fn one_eval_step_rule(expr: &Expr) -> Option<(Expr, &'static str)> {
     match expr {
         Expr::Add(items) | Expr::Mul(items) => eval_children(items, expr),
         Expr::Pow(base, exponent) => {
-            if let Some(reduced) = super::powers_logs_eval::one_const_power_abs_step(expr) {
-                return Some((reduced, "kernel_eval_exact_arith"));
-            }
             if !leaf_number(base)
                 && let Some((next, rule)) = one_eval_step_rule(base)
             {
@@ -167,6 +252,12 @@ pub(crate) fn one_eval_step_rule(expr: &Expr) -> Option<(Expr, &'static str)> {
                 && let Some((next, rule)) = one_eval_step_rule(exponent)
             {
                 return Some((Expr::pow(base.as_ref().clone(), next), rule));
+            }
+            if let Some(stepped) = step_const_rational_power(base, exponent) {
+                return Some(stepped);
+            }
+            if let Some(reduced) = super::powers_logs_eval::one_const_power_abs_step(expr) {
+                return Some((reduced, "kernel_eval_exact_arith"));
             }
             let value = pow_int(base, exponent)?;
             let rule =
@@ -232,6 +323,10 @@ pub(super) fn reduction_detail(before: &Expr, after: &Expr, rule: &str) -> Optio
         (Expr::Add(_), _) if matches!(rule, "add" | "sub") => {
             super::eval_chain::fraction_sum(before, after)
         }
+        (Expr::Mul(_), _) if rule == "reduce_fraction" => Some(super::eval_chain::equality(vec![
+            before.clone(),
+            after.clone(),
+        ])),
         (Expr::Mul(_), _) if rule == "mul" => {
             let line = super::steps_m1_m2::product_calculation(before, after)?;
             (line.chain.len() > 2).then(|| StepDetail::Calculations(vec![line]))
@@ -243,9 +338,18 @@ pub(super) fn reduction_detail(before: &Expr, after: &Expr, rule: &str) -> Optio
 pub(crate) fn eval_chain(expr: &Expr) -> Result<Vec<ChainStep>, Unsupported> {
     let mut steps = Vec::new();
     let mut current = expr.clone();
-    while let Some((next, rule)) = one_eval_step_rule(&current) {
+    for _ in 0..32 {
+        let Some((next, rule)) = one_eval_step_rule(&current) else {
+            break;
+        };
         if steps.len() >= 16 {
             break;
+        }
+        if crate::display_ast::expr_to_display(&current)
+            == crate::display_ast::expr_to_display(&next)
+        {
+            current = next;
+            continue;
         }
         let mut step = chain(rule, next.clone(), Vec::new());
         step.detail = reduction_detail(&current, &next, rule);

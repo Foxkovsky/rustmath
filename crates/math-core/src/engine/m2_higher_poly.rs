@@ -35,7 +35,12 @@ pub(super) fn expand_detail(before: &Expr, after: &Expr) -> Option<StepDetail> {
         expanded.push(value);
     }
     let middle = Expr::add(expanded);
-    if middle == *before || middle == *after || !calc_chain_equiv(&middle, after) {
+    if middle == *before
+        || middle == *after
+        || crate::display_ast::expr_to_display(&middle)
+            == crate::display_ast::expr_to_display(after)
+        || !calc_chain_equiv(&middle, after)
+    {
         return None;
     }
     Some(super::m4_complex_steps::calculation_chain(vec![

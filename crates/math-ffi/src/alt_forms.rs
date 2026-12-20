@@ -42,11 +42,19 @@ pub fn alternative_forms(answer: &Answer, rendered_answer: &str) -> Vec<String> 
 
 fn expr_forms(expr: &Expr) -> Vec<String> {
     match expr {
-        Expr::Int(_) => Vec::new(),
+        Expr::Int(n) => int_to_f64(n)
+            .and_then(|v| scientific_form(v, false))
+            .map(|(text, _)| vec![text])
+            .unwrap_or_default(),
         Expr::Rat(rat) => {
             let mut forms = mixed_fraction(rat).into_iter().collect::<Vec<_>>();
             if let Some((dec, approx)) = rational_decimal(rat) {
                 forms.push(if approx { format!("≈ {dec}") } else { dec });
+            }
+            if let Some(val) = eval_f64(expr)
+                && let Some((sci, _)) = scientific_form(val, false)
+            {
+                forms.push(sci);
             }
             forms
         }
@@ -55,8 +63,11 @@ fn expr_forms(expr: &Expr) -> Vec<String> {
                 return vec![exact.to_string()];
             }
             eval_f64(expr)
-                .and_then(format_f64_digits)
-                .map(|dec| vec![format!("≈ {dec}")])
+                .and_then(|val| {
+                    format_f64_digits(val)
+                        .map(|dec| vec![format!("≈ {dec}")])
+                        .or_else(|| scientific_form(val, true).map(|(s, _)| vec![s]))
+                })
                 .unwrap_or_default()
         }
     }
@@ -223,16 +234,6 @@ fn eval_func(kind: FuncKind, args: &[Expr]) -> Option<f64> {
             }
             a.ln() / b.ln()
         }
-        (FuncKind::Sin, [_]) => a.sin(),
-        (FuncKind::Cos, [_]) => a.cos(),
-        (FuncKind::Tan, [_]) => a.tan(),
-        (FuncKind::Cot, [_]) if a.tan() != 0.0 => 1.0 / a.tan(),
-        (FuncKind::Asin, [_]) if (-1.0..=1.0).contains(&a) => a.asin(),
-        (FuncKind::Acos, [_]) if (-1.0..=1.0).contains(&a) => a.acos(),
-        (FuncKind::Atan, [_]) => a.atan(),
-        (FuncKind::Sinh, [_]) => a.sinh(),
-        (FuncKind::Cosh, [_]) => a.cosh(),
-        (FuncKind::Tanh, [_]) => a.tanh(),
         (FuncKind::Sign, [_]) => {
             if a == 0.0 {
                 0.0
@@ -243,9 +244,41 @@ fn eval_func(kind: FuncKind, args: &[Expr]) -> Option<f64> {
         (FuncKind::Percent | FuncKind::Gcd | FuncKind::Lcm | FuncKind::Mod, _) => {
             numeric_special(kind, args)?
         }
+        (_, [_]) => eval_trig_hyp(kind, a)?,
         _ => return None,
     };
     val.is_finite().then_some(val)
+}
+
+fn eval_trig_hyp(kind: FuncKind, a: f64) -> Option<f64> {
+    let val = match kind {
+        FuncKind::Sin => a.sin(),
+        FuncKind::Cos => a.cos(),
+        FuncKind::Tan => a.tan(),
+        FuncKind::Cot if a.tan() != 0.0 => 1.0 / a.tan(),
+        FuncKind::Sec if a.cos() != 0.0 => 1.0 / a.cos(),
+        FuncKind::Csc if a.sin() != 0.0 => 1.0 / a.sin(),
+        FuncKind::Asin if (-1.0..=1.0).contains(&a) => a.asin(),
+        FuncKind::Acos if (-1.0..=1.0).contains(&a) => a.acos(),
+        FuncKind::Atan => a.atan(),
+        FuncKind::Acot => std::f64::consts::FRAC_PI_2 - a.atan(),
+        FuncKind::Asec if a.abs() >= 1.0 => (1.0 / a).acos(),
+        FuncKind::Acsc if a.abs() >= 1.0 => (1.0 / a).asin(),
+        FuncKind::Sinh => a.sinh(),
+        FuncKind::Cosh => a.cosh(),
+        FuncKind::Tanh => a.tanh(),
+        FuncKind::Coth if a.tanh() != 0.0 => 1.0 / a.tanh(),
+        FuncKind::Sech => 1.0 / a.cosh(),
+        FuncKind::Csch if a.sinh() != 0.0 => 1.0 / a.sinh(),
+        FuncKind::Asinh => a.asinh(),
+        FuncKind::Acosh if a >= 1.0 => a.acosh(),
+        FuncKind::Atanh if a.abs() < 1.0 => a.atanh(),
+        FuncKind::Acoth if a.abs() > 1.0 => (1.0 / a).atanh(),
+        FuncKind::Asech if a > 0.0 && a <= 1.0 => (1.0 / a).acosh(),
+        FuncKind::Acsch if a != 0.0 => (1.0 / a).asinh(),
+        _ => return None,
+    };
+    Some(val)
 }
 
 fn numeric_special(kind: FuncKind, args: &[Expr]) -> Option<f64> {
@@ -293,4 +326,31 @@ pub(crate) fn format_f64_digits(val: f64) -> Option<String> {
         .trim_end_matches('0')
         .trim_end_matches('.');
     Some(format!("{sign}{trimmed}"))
+}
+
+/// Formats very small (`0 < |val| < 1e-3`) or very large (`|val| >= 1e6`) numbers
+/// in scientific notation `m × 10^k`, returning `(display_key, (mantissa, exp, approx))`.
+pub(crate) fn scientific_form(
+    val: f64,
+    force_approx: bool,
+) -> Option<(String, (String, i32, bool))> {
+    if !val.is_finite() || val == 0.0 {
+        return None;
+    }
+    let abs = val.abs();
+    if (1e-3..1e6).contains(&abs) {
+        return None;
+    }
+    #[allow(clippy::cast_possible_truncation)]
+    let exp = abs.log10().floor() as i32;
+    let scaled = val / 10_f64.powi(exp);
+    let rounded = (scaled * 1e6).round() / 1e6;
+    let approx = force_approx || (scaled - rounded).abs() > 1e-9;
+    let mantissa = format_f64_digits(rounded)?;
+    let key = if approx {
+        format!("≈ {mantissa} * 10^{exp}")
+    } else {
+        format!("{mantissa} * 10^{exp}")
+    };
+    Some((key, (mantissa, exp, approx)))
 }
