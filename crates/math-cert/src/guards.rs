@@ -56,14 +56,17 @@ fn collect_denominators(expr: &CertExpr, out: &mut Vec<CertExpr>) {
                 collect_denominators(eq, out);
             }
         }
-        CertExpr::Rat { .. } | CertExpr::Var { .. } | CertExpr::Matrix { .. } => {}
+        CertExpr::Rat { .. }
+        | CertExpr::Var { .. }
+        | CertExpr::Matrix { .. }
+        | CertExpr::GeoSeries { .. } => {}
     }
 }
 
 fn expr_has_var(expr: &CertExpr) -> bool {
     match expr {
         CertExpr::Var { .. } => true,
-        CertExpr::Rat { .. } | CertExpr::Matrix { .. } => false,
+        CertExpr::Rat { .. } | CertExpr::Matrix { .. } | CertExpr::GeoSeries { .. } => false,
         CertExpr::Add { left, right }
         | CertExpr::Sub { left, right }
         | CertExpr::Mul { left, right } => expr_has_var(left) || expr_has_var(right),
@@ -125,7 +128,7 @@ fn collect_vars<'a>(expr: &'a CertExpr, out: &mut BTreeSet<&'a str>) {
         CertExpr::Var { name } => {
             out.insert(name.as_str());
         }
-        CertExpr::Rat { .. } | CertExpr::Matrix { .. } => {}
+        CertExpr::Rat { .. } | CertExpr::Matrix { .. } | CertExpr::GeoSeries { .. } => {}
         CertExpr::Add { left, right }
         | CertExpr::Sub { left, right }
         | CertExpr::Mul { left, right } => {

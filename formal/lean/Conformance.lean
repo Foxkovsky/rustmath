@@ -12,6 +12,7 @@ import PolyDivCert
 import PolyDerivCert
 import PolyIntegralCert
 import MatrixEigenCert
+import GeoSeriesCert
 
 open RustMath.Cert
 
@@ -310,3 +311,16 @@ theorem reject_matrix_eigen_zero_vec_and_forged_values :
     checkMatrixEigen eig3A (i 1) [i 1, i 1, i (-1)] = false ∧
     checkMatrixEigen eig3A (i (-1)) [i 1, i 2, i (-1)] = false ∧
     checkMatrixEigen eig2A (r 10 2) [i 1, i 1] = false := by decide
+
+-- v4.6 Route #11: Convergent infinite geometric series (`GeoSeriesQ`)
+theorem accept_geo_series_positive_and_alternating :
+    checkGeoSeries (i 1) (r 1 2) (i 2) = true ∧
+    checkGeoSeries (i 3) (r (-1) 3) (r 9 4) = true ∧
+    checkGeoSeries (r 2 5) (i 0) (r 2 5) = true := by decide
+
+theorem reject_geo_series_divergent_forged_and_noncanonical :
+    checkGeoSeries (i 1) (i 1) (i 1) = false ∧
+    checkGeoSeries (i 1) (i (-1)) (r 1 2) = false ∧
+    checkGeoSeries (i 1) (r 3 2) (i (-2)) = false ∧
+    checkGeoSeries (i 1) (r 1 2) (i 3) = false ∧
+    checkGeoSeries (i 1) (r 2 4) (i 2) = false := by decide

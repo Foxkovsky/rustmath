@@ -156,6 +156,13 @@ pub enum CertExpr {
         /// Row-major canonical rational entries.
         rows: Vec<Vec<CertRat>>,
     },
+    /// Infinite geometric series `sum_{k=0}^inf first_term * ratio^k`.
+    GeoSeries {
+        /// Initial term `a`.
+        first_term: CertRat,
+        /// Common ratio `r`.
+        ratio: CertRat,
+    },
 }
 
 /// Structured conclusion claimed by a certificate.
@@ -234,6 +241,11 @@ pub enum Conclusion {
         eigenvalue: CertRat,
         /// Nonzero rational eigenvector `v`.
         eigenvector: Vec<CertRat>,
+    },
+    /// Convergent infinite geometric series sum `sum_{k=0}^inf a * r^k = sum` (`|r| < 1`).
+    GeoSeriesSum {
+        /// Exact rational limit sum `a / (1 - r)`.
+        sum: CertRat,
     },
 }
 
@@ -368,6 +380,13 @@ pub enum Witness {
     MatrixEigenQ {
         /// Certified square matrix `A` in row-major order matching `claim.problem`.
         matrix: Vec<Vec<CertRat>>,
+    },
+    /// Infinite geometric series witness over `Q` certifying `|r| < 1` and `sum * (1 - r) = a`.
+    GeoSeriesQ {
+        /// Initial term `a` matching `claim.problem`.
+        first_term: CertRat,
+        /// Contractive common ratio `r` (`|r| < 1`) matching `claim.problem`.
+        ratio: CertRat,
     },
     /// Substitution-only verification witness (sound-only; cannot discharge `Complete`).
     SubstitutionOnly {

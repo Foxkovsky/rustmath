@@ -16,7 +16,9 @@ pub mod linear_q;
 pub mod param_q;
 pub mod poly_q;
 pub mod rat;
+mod routes_ext;
 pub mod schema;
+pub mod series_q;
 
 pub use calc_q::{check_poly_antideriv_q, check_poly_definite_q, check_poly_deriv_q};
 pub use check::{CERT_VERSION, verify_certificate, verify_certificate_json};
@@ -34,6 +36,7 @@ pub use schema::{
     BaseSet, BranchSpec, CertBound, CertExpr, CertInterval, CertRelOp, CertificateEnvelope, Claim,
     Completeness, Conclusion, ParamDegenerateOutcome, ParamExceptionalBranch, RootFactor, Witness,
 };
+pub use series_q::check_geo_series_q;
 
 /// Verification verdict returned only on full independent replay success.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
