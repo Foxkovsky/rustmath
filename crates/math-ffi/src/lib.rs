@@ -36,6 +36,7 @@ mod plot_limit;
 mod plot_linalg;
 mod plot_mat2d;
 mod plot_mat2d_lu;
+mod plot_mat2d_rank;
 mod plot_ode_field;
 mod plot_ode_phase;
 mod plot_param;
