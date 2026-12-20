@@ -63,6 +63,13 @@ pub(crate) fn build_plot(
             }
         }
         Answer::Ode(ode) => crate::plot_series_ode::build_ode_plot(solution, report, ode, locale),
+        Answer::Antiderivative {
+            expr,
+            var,
+            constant,
+        } => crate::plot_antideriv::build_antideriv_plot(
+            solution, report, expr, var, constant, locale,
+        ),
         _ => build_method_plot(solution, report, locale),
     }
 }

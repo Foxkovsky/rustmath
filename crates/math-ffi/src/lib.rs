@@ -18,6 +18,7 @@ pub mod dto_detail;
 pub mod dto_display;
 pub mod dto_plot;
 mod plot_algebra;
+mod plot_antideriv;
 mod plot_argand;
 mod plot_builder;
 mod plot_calculus_ext;
