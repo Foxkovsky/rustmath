@@ -13,6 +13,7 @@ use crate::dto_plot::{
 use crate::plot_builder::{
     MAX_ABS_COORD, eval_const_micros, proved_last_step, viewport_from_points,
 };
+use crate::plot_ode_field::{build_ode_slope_field, subst_symbol_or_call};
 use crate::plot_sampling::sample_curve;
 
 const SERIES_TITLE: [&str; 8] = [
@@ -187,7 +188,7 @@ pub(crate) fn build_ode_plot(
         return build_ode_ivp_plot(solution, ode, rhs, last_step, locale);
     }
     if ode.form == OdeForm::Explicit && ode.constants.len() == 1 {
-        return build_ode_family_plot(ode, rhs, &ode.constants[0], last_step, locale);
+        return build_ode_family_plot(solution, ode, rhs, &ode.constants[0], last_step, locale);
     }
     None
 }
@@ -240,27 +241,25 @@ fn build_ode_ivp_plot(
         pts.push(PlotPointDto::new(m.x_micros, m.y_micros));
     }
     let (x_min, x_max, y_min, y_max) = viewport_from_points(&pts, 4 * PLOT_MICRO_SCALE);
-    Some(PlotDataDto {
-        kind: PlotKindDto::Function,
-        title: locale.pick(ODE_IVP_TITLE).to_owned(),
-        x_label: ode.independent_var.as_str().to_owned(),
-        y_label: ode.dependent_var.as_str().to_owned(),
-        x_min_micros: x_min,
-        x_max_micros: x_max,
-        y_min_micros: y_min,
-        y_max_micros: y_max,
-        equal_aspect: false,
-        segments,
-        shaded: Vec::new(),
+    let mut all_segments = build_ode_slope_field(
+        &solution.problem,
+        &ode.independent_var,
+        &ode.dependent_var,
+        (x_min, x_max, y_min, y_max),
+    );
+    all_segments.extend(segments);
+    Some(assemble_ode_plot_dto(
+        ode,
+        locale.pick(ODE_IVP_TITLE),
+        (x_min, x_max, y_min, y_max),
+        all_segments,
         markers,
-        vectors: Vec::new(),
-        circles: Vec::new(),
-        intervals: Vec::new(),
-        param_slider: None,
-    })
+        None,
+    ))
 }
 
 fn build_ode_family_plot(
+    solution: &Solution,
     ode: &OdeSolution,
     rhs: &Expr,
     const_sym: &SymbolId,
@@ -278,40 +277,73 @@ fn build_ode_family_plot(
         }
         snapshots.push(snap);
     }
-    let default_snap = snapshots.get(default_idx)?;
-    let mut pts: Vec<PlotPointDto> = default_snap
-        .segments
-        .iter()
-        .flat_map(|s| s.points.iter().copied())
-        .collect();
+    let mut pts = Vec::new();
     for snap in &snapshots {
-        for m in &snap.markers {
-            pts.push(PlotPointDto::new(m.x_micros, m.y_micros));
-        }
+        pts.extend(snap.segments.iter().flat_map(|s| s.points.iter().copied()));
+        pts.extend(
+            snap.markers
+                .iter()
+                .map(|m| PlotPointDto::new(m.x_micros, m.y_micros)),
+        );
     }
     let (x_min, x_max, y_min, y_max) = viewport_from_points(&pts, 4 * PLOT_MICRO_SCALE);
-    Some(PlotDataDto {
+    let field = build_ode_slope_field(
+        &solution.problem,
+        &ode.independent_var,
+        &ode.dependent_var,
+        (x_min, x_max, y_min, y_max),
+    );
+    if !field.is_empty() {
+        for snap in &mut snapshots {
+            let mut merged = field.clone();
+            merged.append(&mut snap.segments);
+            snap.segments = merged;
+        }
+    }
+    let default_snap = snapshots.get(default_idx)?;
+    let segments = default_snap.segments.clone();
+    let markers = default_snap.markers.clone();
+    let slider = PlotParamSliderDto {
+        param_name: const_sym.as_str().to_owned(),
+        default_index: u32::try_from(default_idx).ok()?,
+        snapshots,
+    };
+    Some(assemble_ode_plot_dto(
+        ode,
+        locale.pick(ODE_FAMILY_TITLE),
+        (x_min, x_max, y_min, y_max),
+        segments,
+        markers,
+        Some(slider),
+    ))
+}
+
+fn assemble_ode_plot_dto(
+    ode: &OdeSolution,
+    title: &str,
+    bounds: (i64, i64, i64, i64),
+    segments: Vec<PlotSegmentDto>,
+    markers: Vec<PlotMarkerDto>,
+    param_slider: Option<PlotParamSliderDto>,
+) -> PlotDataDto {
+    PlotDataDto {
         kind: PlotKindDto::Function,
-        title: locale.pick(ODE_FAMILY_TITLE).to_owned(),
+        title: title.to_owned(),
         x_label: ode.independent_var.as_str().to_owned(),
         y_label: ode.dependent_var.as_str().to_owned(),
-        x_min_micros: x_min,
-        x_max_micros: x_max,
-        y_min_micros: y_min,
-        y_max_micros: y_max,
+        x_min_micros: bounds.0,
+        x_max_micros: bounds.1,
+        y_min_micros: bounds.2,
+        y_max_micros: bounds.3,
         equal_aspect: false,
-        segments: default_snap.segments.clone(),
+        segments,
         shaded: Vec::new(),
-        markers: default_snap.markers.clone(),
+        markers,
         vectors: Vec::new(),
         circles: Vec::new(),
         intervals: Vec::new(),
-        param_slider: Some(PlotParamSliderDto {
-            param_name: const_sym.as_str().to_owned(),
-            default_index: u32::try_from(default_idx).ok()?,
-            snapshots,
-        }),
-    })
+        param_slider,
+    }
 }
 
 fn ode_family_snapshot(
@@ -323,7 +355,7 @@ fn ode_family_snapshot(
     locale: LocaleDto,
 ) -> Option<PlotParamSnapshotDto> {
     let range = (-4 * PLOT_MICRO_SCALE, 4 * PLOT_MICRO_SCALE);
-    let instantiated = subst_symbol(rhs, const_sym, &Expr::int(val));
+    let instantiated = subst_symbol_or_call(rhs, const_sym, &Expr::int(val));
     let segments = sample_curve(&instantiated, &ode.independent_var, range, 96, &[], &[]);
     if segments.is_empty() {
         return None;
@@ -361,7 +393,7 @@ fn compute_partial_sums(body: &Expr, var: &SymbolId, k0: i64, k_max: i64) -> Vec
     let mut acc: i64 = 0;
     for k in k0..=k_max {
         // Substitute integer index `k` directly so alternating bases `(-1)^k` evaluate cleanly.
-        let term_expr = subst_symbol(body, var, &Expr::int(k));
+        let term_expr = subst_symbol_or_call(body, var, &Expr::int(k));
         let Some(term) = eval_const_micros(&term_expr) else {
             break;
         };
@@ -459,34 +491,5 @@ fn expr_small_int(expr: &Expr) -> Option<i64> {
     match expr {
         Expr::Int(v) => v.to_i64(),
         _ => None,
-    }
-}
-
-fn subst_symbol(expr: &Expr, target: &SymbolId, replacement: &Expr) -> Expr {
-    match expr {
-        Expr::Symbol(s) if s == target => replacement.clone(),
-        Expr::Add(items) => Expr::add(
-            items
-                .iter()
-                .map(|e| subst_symbol(e, target, replacement))
-                .collect(),
-        ),
-        Expr::Mul(items) => Expr::mul(
-            items
-                .iter()
-                .map(|e| subst_symbol(e, target, replacement))
-                .collect(),
-        ),
-        Expr::Pow(b, e) => Expr::pow(
-            subst_symbol(b, target, replacement),
-            subst_symbol(e, target, replacement),
-        ),
-        Expr::Func(kind, args) => Expr::func(
-            *kind,
-            args.iter()
-                .map(|a| subst_symbol(a, target, replacement))
-                .collect(),
-        ),
-        other => other.clone(),
     }
 }

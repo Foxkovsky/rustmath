@@ -81,6 +81,15 @@ fn ode_ivp_plot_pins_exact_initial_condition_and_links_to_proved_step() {
             .any(|s| s.style == PlotStrokeDto::Primary && s.points.len() >= 20),
         "ODE trajectory curve missing"
     );
+    let guide_ticks = plot
+        .segments
+        .iter()
+        .filter(|s| s.style == PlotStrokeDto::Guide && s.points.len() == 2)
+        .count();
+    assert!(
+        guide_ticks >= 40,
+        "ODE IVP must overlay 2D slope-field guide ticks, got {guide_ticks}"
+    );
     let ic = plot
         .markers
         .iter()
@@ -88,6 +97,34 @@ fn ode_ivp_plot_pins_exact_initial_condition_and_links_to_proved_step() {
         .expect("initial condition (1, 0) must be pinned");
     let idx = ic.step_index.expect("IC marker must link to proved step") as usize;
     assert!(idx < resp.steps.len());
+}
+
+fn assert_exp_slope_field_signs(segments: &[math_ffi::PlotSegmentDto]) {
+    let guide_ticks: Vec<_> = segments
+        .iter()
+        .filter(|s| s.style == PlotStrokeDto::Guide && s.points.len() == 2)
+        .collect();
+    assert!(
+        guide_ticks.len() >= 40,
+        "ODE family plot must overlay slope-field ticks, got {}",
+        guide_ticks.len()
+    );
+    let mut upper_pos = 0;
+    let mut lower_neg = 0;
+    for seg in &guide_ticks {
+        let (p0, p1) = (seg.points[0], seg.points[1]);
+        let mid_y = (p0.y_micros + p1.y_micros) / 2;
+        let dx = p1.x_micros - p0.x_micros;
+        let dy = p1.y_micros - p0.y_micros;
+        if mid_y > 100_000 && dx != 0 {
+            assert!((dx > 0 && dy > 0) || (dx < 0 && dy < 0));
+            upper_pos += 1;
+        } else if mid_y < -100_000 && dx != 0 {
+            assert!((dx > 0 && dy < 0) || (dx < 0 && dy > 0));
+            lower_neg += 1;
+        }
+    }
+    assert!(upper_pos >= 10 && lower_neg >= 10);
 }
 
 #[test]
@@ -117,6 +154,14 @@ fn ode_first_order_general_solution_exposes_interactive_c1_family_slider() {
             .iter()
             .any(|s| s.param_value_label == "C1 = 1")
     );
+    assert_exp_slope_field_signs(&plot.segments);
+    assert!(slider.snapshots.iter().all(|snap| {
+        snap.segments
+            .iter()
+            .filter(|s| s.style == PlotStrokeDto::Guide)
+            .count()
+            >= 40
+    }));
     assert!(plot.markers.iter().any(|m| {
         m.step_index
             .is_some_and(|i| (i as usize) < resp.steps.len())

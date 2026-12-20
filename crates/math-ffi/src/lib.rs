@@ -25,6 +25,7 @@ mod plot_conic;
 mod plot_discrete;
 mod plot_inequality;
 mod plot_linalg;
+mod plot_ode_field;
 mod plot_param;
 mod plot_param_labels;
 mod plot_power_series;
