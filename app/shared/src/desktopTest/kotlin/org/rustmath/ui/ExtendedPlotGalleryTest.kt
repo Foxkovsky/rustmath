@@ -91,6 +91,12 @@ class ExtendedPlotGalleryTest {
             Triple("{derivation2_prime({x^3-3*x})}", LocaleDto.EN, PlotKindDto.FUNCTION),
             Triple("{laplace({cos({3*t})},{t},{s})}", LocaleDto.FR, PlotKindDto.FUNCTION),
             Triple("{mat({mat_row({2},{1})},{mat_row({1},{1})})^(-1)}", LocaleDto.DE, PlotKindDto.FUNCTION),
+            Triple("{qr({mat({mat_row({1},{1})},{mat_row({1},{0})})})}", LocaleDto.AR, PlotKindDto.FUNCTION),
+            Triple(
+                "{mat({mat_row({2},{1})},{mat_row({0},{3})})*mat({mat_row({1})},{mat_row({2})})}",
+                LocaleDto.ES,
+                PlotKindDto.FUNCTION,
+            ),
         )
         for ((protocol, locale, expectedKind) in cases) {
             val resp = NativeSolverClient.solve(SolveRequest(protocolInput = protocol, locale = locale))
