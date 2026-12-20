@@ -63,6 +63,7 @@ import LinearSystemCramerCert
 import ConicFocusDirectrixCert
 import LinearIndependenceCert
 import TaylorRemainderCert
+import EigenTraceDetCert
 
 open RustMath.Cert
 
@@ -939,3 +940,18 @@ theorem accept_cubic_taylor_shift_and_remainder :
       taylorCubic.a3 * (2 * 2 * 2) := by
   exact ⟨CubicZ.taylor_shift_factorial taylorCubic 1 2,
     CubicZ.taylor_quadratic_remainder taylorCubic 1 2⟩
+
+-- v5.3 2x2 Cayley-Hamilton, Spectral Orthogonality & Similarity Trace (`EigenTraceDetCert`)
+private def symMat2 : Mat2Z := ⟨3, 1, 1, 3⟩
+
+theorem accept_cayley_hamilton_and_symmetric_orthogonality :
+    symMat2.charPoly 4 = 0 ∧
+    symMat2.charPoly 2 = 0 ∧
+    Mat2Z.dot2 (1, 1) (1, -1) = 0 ∧
+    Mat2Z.trace (Mat2Z.mul (Mat2Z.mul ⟨2, 1, 1, 1⟩ symMat2) (Mat2Z.adj ⟨2, 1, 1, 1⟩)) =
+      Mat2Z.det ⟨2, 1, 1, 1⟩ * symMat2.trace := by
+  refine ⟨?_, ?_, ?_, Mat2Z.trace_similarity ⟨2, 1, 1, 1⟩ symMat2⟩
+  · exact Mat2Z.eigen_is_charPoly_root symMat2 4 (1, 1) (by decide) (Or.inl (by decide))
+  · exact Mat2Z.eigen_is_charPoly_root symMat2 2 (1, -1) (by decide) (Or.inl (by decide))
+  · exact Mat2Z.symmetric_eigenvectors_orthogonal symMat2 (by decide) 4 2 (by decide)
+      (1, 1) (1, -1) (by decide) (by decide)
