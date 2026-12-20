@@ -72,6 +72,7 @@ import WeierstrassTrigCert
 import IntegrationPartsCert
 import ProbabilityDiscreteCert
 import AlternatingSeriesCert
+import PartialFractionCert
 
 open RustMath.Cert
 
@@ -1049,3 +1050,13 @@ theorem accept_leibniz_alternating_series_brackets :
     intro k; unfold decSeq; split <;> split <;> omega
   exact ⟨altSum_odd_le_even decSeq hnn hdec 2 3,
     altSum_truncation_bound decSeq hnn hdec (n := 4) (m := 10) (by decide)⟩
+
+-- v5.3 Heaviside Partial Fraction Existence & Uniqueness (`PartialFractionCert`)
+-- w4_int_05: 1 / ((x - 1)(x + 1)) = (1/2)/(x - 1) + (-1/2)/(x + 1), cleared of r1 - r2 = 2:
+--   1*(x + 1) + (-1)*(x - 1) = 2 * 1
+theorem accept_partial_fraction_heaviside_two_and_three_poles :
+    (∀ x : Int, 1 * (x - (-1)) + (-1) * (x - 1) = (1 - (-1)) * (0 * x + 1)) ∧
+    (∀ x : Int, (2 - 3) * (x - 2) * (x - 3) - (1 - 3) * (x - 1) * (x - 3) +
+      (1 - 2) * (x - 1) * (x - 2) = (1 - 2) * (1 - 3) * (2 - 3)) := by
+  exact ⟨fun x => partial_frac_two_poles 0 1 1 (-1) x,
+    fun x => partial_frac_three_poles 1 2 3 x⟩
