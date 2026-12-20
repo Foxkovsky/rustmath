@@ -362,8 +362,25 @@ internal object SmartPasteNormalizer {
         if (underscoreIdx > 0) {
             val base = ident.substring(0, underscoreIdx)
             val subRaw = ident.substring(underscoreIdx + 1)
-            val subRow = if (subRaw.isEmpty()) RowNode() else parseSubRow(subRaw)
-            return listOf(MathNode.Token(TokenKind.VARIABLE, base), MathNode.Sub(subRow))
+            val out = mutableListOf<MathNode>()
+            if (base.length in 2..3 && base.all { it.isLetter() } && base !in SHORT_FUNC_WORDS) {
+                for (k in 0 until base.length - 1) {
+                    out.add(MathNode.Token(TokenKind.VARIABLE, base[k].toString()))
+                }
+                out.add(MathNode.Token(TokenKind.VARIABLE, base.last().toString()))
+            } else {
+                out.add(MathNode.Token(TokenKind.VARIABLE, base))
+            }
+            var digitEnd = 0
+            while (digitEnd < subRaw.length && subRaw[digitEnd].isDigit()) digitEnd++
+            if (digitEnd > 0 && digitEnd < subRaw.length) {
+                out.add(MathNode.Sub(parseSubRow(subRaw.substring(0, digitEnd))))
+                out.addAll(splitAlnumIdentifier(subRaw.substring(digitEnd), parseSubRow))
+            } else {
+                val subRow = if (subRaw.isEmpty()) RowNode() else parseSubRow(subRaw)
+                out.add(MathNode.Sub(subRow))
+            }
+            return out
         }
 
         // Mixed letters and digits (`x2`, `x2y`, `ab3c`): split into alternating letter/digit tokens.

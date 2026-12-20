@@ -391,6 +391,27 @@ class LatexPastePreprocessorTest {
         assertPaste("{mod({127},{11})}", """127 \bmod 11""")
     }
 
+    @Test
+    fun parsesBracedSubscriptsBracketIntegralsChainedFunctionsAndCommaIvps() {
+        val sys = toProto("""\begin{cases} 3x_{1} - 2x_{2} = 3 \\ 2x_{1} + x_{2} = 5 \end{cases}""")
+        assertTrue(sys.contains("x_1") && sys.contains("x_2") && !sys.contains("x_ 1"), sys)
+
+        val subMul = toProto("""iz_1 + a_1b_1 + b_1i""")
+        assertTrue(subMul.contains("z_1") && subMul.contains("a_1") && subMul.contains("b_1"), subMul)
+
+        val bracketInt = toProto("""\int_{-1}^{2} [(x^2+x)-(2x^2-2)] \, dx""")
+        assertTrue(bracketInt.startsWith("{integral_def(") && !bracketInt.contains("["), bracketInt)
+
+        val chained = toProto("""\lim_{x \to 0} \frac{\ln\cos x}{x^2}""")
+        assertTrue(chained.contains("ln({cos({x})})"), chained)
+
+        val expTrig = toProto("""\lim_{x \to 0} (\cos x)^{1/\sin x}""")
+        assertTrue(expTrig.contains("frac({1},{sin({x})})"), expTrig)
+
+        val ivp = toProto("""y''=\frac{24}{x^{3}},\ y(1)=0,\ y'(1)=-12""")
+        assertTrue(ivp.startsWith("{system(") && ivp.contains("derivation2_prime"), ivp)
+    }
+
     private companion object {
         val MAT_CALL = Regex("""mat\(""")
     }

@@ -9,13 +9,16 @@ internal object LatexPastePreprocessor {
         var s = stripMathDelimiters(raw.trim())
         if (s.isEmpty()) return s
         s = stripLayoutMacros(s)
+        s = LatexNumericNormalizer.normalizeBracedSubscripts(s)
         s = LatexNumericNormalizer.normalizeRepeatingDecimals(s)
         s = LatexBoundaries.normalize(s)
         // Calculus body scans must stop at a relation even when written as a macro.
         s = RELATION_REGEX.replace(s) { COMMAND_REPLACEMENTS.getValue(it.groupValues[1]) }
         s = normalizeEnvironments(s)
         s = normalizeAbsoluteBars(s)
+        s = LatexNumericNormalizer.normalizeGroupingBrackets(s)
         s = LatexOperatorNormalizer.normalize(s)
+        s = LatexNumericNormalizer.normalizeCommaIvpOde(s)
         s = normalizeVectorProducts(s)
         s = normalizeLatexCommands(s)
         s = LatexNumericNormalizer.normalizeInfixMod(s)

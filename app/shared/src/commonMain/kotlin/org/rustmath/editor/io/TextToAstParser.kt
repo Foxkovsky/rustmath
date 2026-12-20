@@ -426,13 +426,23 @@ object TextToAstParser {
             skipSpaces()
             if (pos >= src.length) return RowNode()
             val primary = parsePrimaryAsRow()
+            val out = primary.children.toMutableList()
             skipSpaces()
             if (pos < src.length && src[pos] == '^') {
                 pos++
-                val exp = parseExponentRow()
-                return RowNode(primary.children + MathNode.Sup(exp))
+                out.add(MathNode.Sup(parseExponentRow()))
+                skipSpaces()
             }
-            return primary
+            if (primary.children.lastOrNull() is MathNode.FuncHead && pos < src.length && src[pos] !in ")}],;=<>+−-*/") {
+                val arg = parsePrimaryAsRow()
+                out.addAll(arg.children)
+                skipSpaces()
+                if (pos < src.length && src[pos] == '^') {
+                    pos++
+                    out.add(MathNode.Sup(parseExponentRow()))
+                }
+            }
+            return RowNode(out)
         }
 
         private fun popFractionNumerator(raw: MutableList<MathNode>): RowNode {

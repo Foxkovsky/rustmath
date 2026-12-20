@@ -108,6 +108,7 @@ internal object HeadGroupAnalyzer {
         headIdx: Int,
         segEnd: Int,
         openToClose: Map<Int, Int>,
+        depth: Int = 0,
     ): HeadGroup {
         val head = children[headIdx]
         var cursor = headIdx + 1
@@ -146,7 +147,14 @@ internal object HeadGroupAnalyzer {
             )
         }
 
-        val (impStart, impEnd) = scanImplicitArg(children, cursor, segEnd, openToClose, isCalculusHead = head !is MathNode.FuncHead)
+        val (impStart, impEnd) = scanImplicitArg(
+            children,
+            cursor,
+            segEnd,
+            openToClose,
+            isCalculusHead = head !is MathNode.FuncHead,
+            depth = depth,
+        )
         return HeadGroup(
             headIdx = headIdx,
             subIdx = subIdx,
@@ -171,6 +179,7 @@ internal object HeadGroupAnalyzer {
         segEnd: Int,
         openToClose: Map<Int, Int>,
         isCalculusHead: Boolean,
+        depth: Int = 0,
     ): Pair<Int, Int> {
         if (start >= segEnd) return -1 to -1
         var i = start
@@ -183,9 +192,14 @@ internal object HeadGroupAnalyzer {
         if (first.isAdditiveOrRelationToken() || first.isRParen() || first is MathNode.Token && first.kind == TokenKind.OPERATOR) {
             return -1 to -1
         }
-        // For `FuncHead` (`sin x cos x`), another prefix head ends the implicit argument;
-        // for calculus heads (`d/dx sin(x)`, `lim sin(x)/x`), a nested prefix head can be the body!
-        if (!isCalculusHead && first.isPrefixHead()) return -1 to -1
+        // Chained prefix functions (`ln cos x`, `cos ln (y/x)`) nest right-associatively.
+        if (!isCalculusHead && first.isPrefixHead()) {
+            if (first is MathNode.FuncHead && depth < 8) {
+                val nested = buildHeadGroup(children, i, segEnd, openToClose, depth + 1)
+                if (nested.hasArg) return start to nested.fullEnd
+            }
+            return -1 to -1
+        }
 
         var end = i
         while (end < segEnd) {
