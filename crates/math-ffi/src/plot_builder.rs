@@ -52,10 +52,14 @@ pub(crate) fn build_plot(
         Answer::Complex(form) => {
             crate::plot_argand::build_complex_form_plot(&solution.problem, form, locale)
         }
+        Answer::Eigen(eigen) => {
+            crate::plot_linalg::build_eigen_plot(solution, report, eigen, locale)
+        }
         _ => match solution.method {
             MethodId::IntegralDefinite | MethodId::AreaSplitZeros => {
                 build_definite_area_plot(solution, report, locale)
             }
+            MethodId::VectorOps => crate::plot_linalg::build_vector_plot(solution, report, locale),
             MethodId::ComplexArith | MethodId::ComplexPolar | MethodId::ComplexPolyRoots => {
                 crate::plot_argand::build_complex_solution_plot(solution, locale)
             }

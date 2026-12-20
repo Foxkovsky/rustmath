@@ -22,6 +22,7 @@ mod plot_argand;
 mod plot_builder;
 mod plot_conic;
 mod plot_inequality;
+mod plot_linalg;
 mod plot_param;
 mod plot_param_labels;
 mod plot_riemann;
