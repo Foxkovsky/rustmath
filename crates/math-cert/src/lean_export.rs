@@ -31,10 +31,12 @@ pub fn export_certificate_lean(
     let mut out = String::new();
     let _ = writeln!(out, "import {module}");
     let _ = writeln!(out, "open RustMath.Cert");
-    let _ = writeln!(
-        out,
-        "private def r (n : Int) (d : Nat) (h : d > 0 := by omega) : RatQ := ⟨n, d, h⟩"
-    );
+    if prop.contains("r (") {
+        let _ = writeln!(
+            out,
+            "private def r (n : Int) (d : Nat) (h : d > 0 := by omega) : RatQ := ⟨n, d, h⟩"
+        );
+    }
     let _ = writeln!(out, "theorem {theorem_name} : {prop} = true := by decide");
     Ok(out)
 }
@@ -66,6 +68,13 @@ fn encode_route(
         return Ok(res);
     }
     if let Some(res) = encode_sum_func(problem, conclusion, witness) {
+        return Ok(res);
+    }
+    if let Some(res) = crate::lean_export_ext::encode_extended_route(problem, conclusion, witness)?
+    {
+        return Ok(res);
+    }
+    if let Some(res) = crate::lean_export_steps::encode_step_route(problem, conclusion, witness) {
         return Ok(res);
     }
     encode_rat_limit(problem, conclusion, witness)
@@ -362,7 +371,7 @@ fn encode_rat_limit(
     }
 }
 
-fn fmt_rat(rat: &CertRat) -> String {
+pub(crate) fn fmt_rat(rat: &CertRat) -> String {
     if rat.den == 1 {
         format!("RatQ.ofInt ({})", rat.num)
     } else {
@@ -370,17 +379,17 @@ fn fmt_rat(rat: &CertRat) -> String {
     }
 }
 
-fn fmt_poly(coeffs: &[CertRat]) -> String {
+pub(crate) fn fmt_poly(coeffs: &[CertRat]) -> String {
     let items: Vec<String> = coeffs.iter().map(fmt_rat).collect();
     format!("[{}]", items.join(", "))
 }
 
-fn fmt_mat(rows: &[Vec<CertRat>]) -> String {
+pub(crate) fn fmt_mat(rows: &[Vec<CertRat>]) -> String {
     let items: Vec<String> = rows.iter().map(|row| fmt_poly(row)).collect();
     format!("[{}]", items.join(", "))
 }
 
-fn fmt_poly_expr(expr: &CertExpr) -> Result<String, CertError> {
+pub(crate) fn fmt_poly_expr(expr: &CertExpr) -> Result<String, CertError> {
     match expr {
         CertExpr::Rat { value } => Ok(format!("PolyExpr.const ({})", fmt_rat(value))),
         CertExpr::Var { .. } => Ok("PolyExpr.var".to_owned()),

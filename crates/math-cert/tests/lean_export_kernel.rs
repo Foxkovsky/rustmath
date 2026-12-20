@@ -7,8 +7,9 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use math_cert::{
-    BaseSet, Budget, CERT_VERSION, CertError, CertExpr, CertRat, CertificateEnvelope, Claim,
-    Completeness, Conclusion, FuncFeatureKind, RatLimitTarget, Witness, export_certificate_lean,
+    BaseSet, Budget, CERT_VERSION, CertError, CertExpr, CertRat, CertRelOp, CertificateEnvelope,
+    Claim, CombOp, Completeness, Conclusion, EqStepOpSpec, FuncFeatureKind, IneqStepOpSpec,
+    RatLimitTarget, TrigCircleOp, Witness, export_certificate_lean,
 };
 
 fn r(num: i64, den: i64) -> CertRat {
@@ -54,7 +55,8 @@ fn maybe_check_with_lean_kernel(name: &str, lean_source: &str) {
     let _ = std::fs::remove_file(&tmp);
     assert!(
         output.status.success(),
-        "Lean 4 kernel rejected exported theorem `{name}`:\n{lean_source}\nstderr: {}",
+        "Lean 4 kernel rejected exported theorem `{name}`:\n{lean_source}\nstdout: {}\nstderr: {}",
+        String::from_utf8_lossy(&output.stdout),
         String::from_utf8_lossy(&output.stderr)
     );
 }
@@ -212,11 +214,139 @@ fn analysis_export_cases() -> Vec<(&'static str, CertificateEnvelope)> {
     ]
 }
 
+fn extended_export_cases() -> Vec<(&'static str, CertificateEnvelope)> {
+    vec![
+        (
+            "comb_choose_10_4",
+            envelope(
+                CertExpr::Combinatorics {
+                    comb_op: CombOp::Choose,
+                    n: 10,
+                    k: 4,
+                },
+                Vec::new(),
+                BaseSet::Reals,
+                Conclusion::CombValue {
+                    decimal: "210".to_owned(),
+                },
+                Witness::CombinatoricsQ {
+                    decimal: "210".to_owned(),
+                },
+            ),
+        ),
+        (
+            "bezout_gcd_48_18",
+            envelope(
+                CertExpr::GcdPair { a: 48, b: 18 },
+                Vec::new(),
+                BaseSet::Integers,
+                Conclusion::GcdValue { gcd: 6 },
+                Witness::NumberTheoryQ {
+                    gcd: 6,
+                    bezout_u: -1,
+                    bezout_v: 3,
+                },
+            ),
+        ),
+        (
+            "trig_double_345",
+            envelope(
+                CertExpr::TrigCircle {
+                    op_kind: TrigCircleOp::DoubleAngle,
+                    first: (r(3, 5), r(4, 5)),
+                    second: None,
+                },
+                Vec::new(),
+                BaseSet::Reals,
+                Conclusion::TrigCirclePair {
+                    cos_val: r(-7, 25),
+                    sin_val: r(24, 25),
+                },
+                Witness::TrigCircleQ {
+                    cos_val: r(-7, 25),
+                    sin_val: r(24, 25),
+                },
+            ),
+        ),
+    ]
+}
+
+fn step_export_cases() -> Vec<(&'static str, CertificateEnvelope)> {
+    vec![
+        (
+            "eq_step_add_poly",
+            envelope(
+                CertExpr::PolyEqStep {
+                    lhs: vec![r(-2, 1), r(1, 1)],
+                    rhs: vec![r(3, 1)],
+                },
+                Vec::new(),
+                BaseSet::Reals,
+                Conclusion::EqStepResult {
+                    lhs_after: vec![r(0, 1), r(1, 1)],
+                    rhs_after: vec![r(5, 1)],
+                },
+                Witness::EqStepQ {
+                    op_spec: EqStepOpSpec::AddPoly {
+                        delta: vec![r(2, 1)],
+                    },
+                },
+            ),
+        ),
+        (
+            "ineq_step_neg_scale",
+            envelope(
+                CertExpr::PolyIneqStep {
+                    rel: CertRelOp::Lt,
+                    lhs: vec![r(0, 1), r(-2, 1)],
+                    rhs: vec![r(4, 1)],
+                },
+                Vec::new(),
+                BaseSet::Reals,
+                Conclusion::IneqStepResult {
+                    rel_after: CertRelOp::Gt,
+                    lhs_after: vec![r(0, 1), r(1, 1)],
+                    rhs_after: vec![r(-2, 1)],
+                },
+                Witness::IneqStepQ {
+                    op_spec: IneqStepOpSpec::ScaleConst { factor: r(-1, 2) },
+                },
+            ),
+        ),
+        ftc_bar_case(),
+    ]
+}
+
+fn ftc_bar_case() -> (&'static str, CertificateEnvelope) {
+    (
+        "ftc_bar_cubic",
+        envelope(
+            CertExpr::PolyArea {
+                poly: vec![r(1, 1), r(-2, 1), r(3, 1)],
+                lower: r(0, 1),
+                upper: r(2, 1),
+            },
+            Vec::new(),
+            BaseSet::Reals,
+            Conclusion::FtcBarResult {
+                fa: r(0, 1),
+                fb: r(6, 1),
+                total: r(6, 1),
+            },
+            Witness::FtcBarQ {
+                antideriv: vec![r(0, 1), r(1, 1), r(-1, 1), r(1, 1)],
+            },
+        ),
+    )
+}
+
 #[test]
 fn exported_certificates_are_deterministic_and_verify_in_lean_kernel() {
     let mut cases = vec![poly_binomial_case()];
     cases.extend(series_and_calc_cases());
     cases.extend(analysis_export_cases());
+    cases.extend(extended_export_cases());
+    cases.extend(step_export_cases());
     for (name, env) in cases {
         let src1 = export_certificate_lean(&env, name, &Budget::default()).unwrap();
         let src2 = export_certificate_lean(&env, name, &Budget::default()).unwrap();
