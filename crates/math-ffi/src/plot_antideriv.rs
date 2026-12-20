@@ -56,7 +56,8 @@ pub(crate) fn build_antideriv_plot(
     {
         return None;
     }
-    let range = (-4 * PLOT_MICRO_SCALE, 4 * PLOT_MICRO_SCALE);
+    let half = 5 * PLOT_MICRO_SCALE / 2;
+    let range = (-half, half);
     let base_prim = sample_curve(primitive, var, range, 120, &[], &[]);
     if base_prim.is_empty() {
         return None;
@@ -155,7 +156,10 @@ fn assemble_antideriv_plot(
             pts.extend(seg.points.iter().copied());
         }
     }
-    let (x_min, x_max, y_min, y_max) = viewport_from_points(&pts, 4 * PLOT_MICRO_SCALE);
+    let (x_min, x_max, y_min, y_max) = viewport_from_points(&pts, 3 * PLOT_MICRO_SCALE);
+    let y_cap = 12 * PLOT_MICRO_SCALE;
+    let y_min = y_min.max(-y_cap);
+    let y_max = y_max.min(y_cap);
     Some(PlotDataDto {
         kind: PlotKindDto::Function,
         title: locale.pick(ANTIDERIV_TITLE).to_owned(),
