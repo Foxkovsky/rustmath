@@ -38,10 +38,13 @@ pub fn solve_with_report(input: &Expr, opts: &Opts) -> Result<(Solution, Report)
     match solve_inner(input, opts) {
         Ok(res) => Ok(res),
         Err(err) => {
-            if matches!(err, Unsupported::OutOfScope(_))
-                && let Ok(Some(res)) = super::log_eq_reduce::try_solve(input, opts)
-            {
-                return Ok(res);
+            if matches!(err, Unsupported::OutOfScope(_)) {
+                if let Ok(Some(res)) = super::log_eq_reduce::try_solve(input, opts) {
+                    return Ok(res);
+                }
+                if let Ok(Some(res)) = super::exp_subst_eq::try_solve(input, opts) {
+                    return Ok(res);
+                }
             }
             Err(err)
         }

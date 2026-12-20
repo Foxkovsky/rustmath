@@ -1,0 +1,314 @@
+//! Prime-vector utilities and generalized common-base product reduction for exponential equations.
+#![forbid(unsafe_code)]
+
+use std::collections::BTreeMap;
+
+use crate::ast::{Expr, FuncKind, RelOp, SymbolId};
+use crate::canon::canon;
+use crate::num::{Int, Rat};
+
+use super::log_eq_ext::normalized_log_parts;
+use super::poly_extract::rat_expr;
+use super::transcendental_eq::const_rational;
+
+pub(super) fn eval_const_rat(expr: &Expr) -> Option<Rat> {
+    if let Some(r) = const_rational(expr) {
+        return Some(r);
+    }
+    match expr {
+        Expr::Pow(b, e) => {
+            let Expr::Int(k) = e.as_ref() else {
+                return None;
+            };
+            let exp = i32::try_from(k.to_i64()?).ok()?;
+            (-8..=8)
+                .contains(&exp)
+                .then(|| eval_const_rat(b)?.checked_pow(exp).ok())
+                .flatten()
+        }
+        Expr::Mul(xs) => xs
+            .iter()
+            .try_fold(Rat::one(), |a, x| a.checked_mul(&eval_const_rat(x)?).ok()),
+        Expr::Add(xs) => xs
+            .iter()
+            .try_fold(Rat::zero(), |a, x| a.checked_add(&eval_const_rat(x)?).ok()),
+        _ => None,
+    }
+}
+
+pub(super) fn has_var_exp(expr: &Expr, var: &SymbolId) -> bool {
+    match expr {
+        Expr::Pow(b, e) => {
+            (e.free_symbols().contains(var) && b.free_symbols().is_empty())
+                || has_var_exp(b, var)
+                || has_var_exp(e, var)
+        }
+        Expr::Add(xs) | Expr::Mul(xs) | Expr::Func(_, xs) => xs.iter().any(|x| has_var_exp(x, var)),
+        Expr::Rel(_, a, b) => has_var_exp(a, var) || has_var_exp(b, var),
+        _ => false,
+    }
+}
+
+fn factor_pos_int(mut n: i64) -> Option<Vec<(i64, i64)>> {
+    if n <= 0 {
+        return None;
+    }
+    let mut out = Vec::new();
+    let mut d = 2i64;
+    while d * d <= n && d <= 10_000 {
+        let mut c = 0i64;
+        while n % d == 0 {
+            n /= d;
+            c += 1;
+        }
+        if c > 0 {
+            out.push((d, c));
+        }
+        d += if d == 2 { 1 } else { 2 };
+    }
+    if n > 1 {
+        if n > 10_000 {
+            return None;
+        }
+        out.push((n, 1));
+    }
+    Some(out)
+}
+
+pub(super) fn rat_prime_vec(r: &Rat) -> Option<BTreeMap<i64, Rat>> {
+    if !r.is_positive() {
+        return None;
+    }
+    let mut out = BTreeMap::new();
+    for (p, m) in factor_pos_int(r.numer().to_i64()?)? {
+        out.insert(p, Rat::from_i64(m));
+    }
+    for (p, m) in factor_pos_int(r.denom().to_i64()?)? {
+        let cur = out.get(&p).cloned().unwrap_or_else(Rat::zero);
+        let next = cur.checked_sub(&Rat::from_i64(m)).ok()?;
+        if next.is_zero() {
+            out.remove(&p);
+        } else {
+            out.insert(p, next);
+        }
+    }
+    Some(out)
+}
+
+pub(super) fn scale_vec(vec: &BTreeMap<i64, Rat>, factor: &Rat) -> Option<BTreeMap<i64, Rat>> {
+    let mut out = BTreeMap::new();
+    for (p, v) in vec {
+        let next = v.checked_mul(factor).ok()?;
+        if !next.is_zero() {
+            out.insert(*p, next);
+        }
+    }
+    Some(out)
+}
+
+pub(super) fn add_scaled_vec(
+    target: &mut BTreeMap<i64, Rat>,
+    src: &BTreeMap<i64, Rat>,
+    scale: &Rat,
+) -> Option<()> {
+    for (p, m) in src {
+        let delta = m.checked_mul(scale).ok()?;
+        let next = target
+            .get(p)
+            .cloned()
+            .unwrap_or_else(Rat::zero)
+            .checked_add(&delta)
+            .ok()?;
+        if next.is_zero() {
+            target.remove(p);
+        } else {
+            target.insert(*p, next);
+        }
+    }
+    Some(())
+}
+
+pub(super) fn vec_ratio(v: &BTreeMap<i64, Rat>, unit: &BTreeMap<i64, Rat>) -> Option<Rat> {
+    if v.is_empty() {
+        return Some(Rat::zero());
+    }
+    let (p0, u0) = unit.iter().next()?;
+    let ratio = v.get(p0)?.checked_div(u0).ok()?;
+    for (p, u) in unit {
+        if v.get(p)? != &u.checked_mul(&ratio).ok()? {
+            return None;
+        }
+    }
+    (v.len() == unit.len()).then_some(ratio)
+}
+
+pub(super) fn vec_to_const_rat(vec: &BTreeMap<i64, Rat>) -> Option<Rat> {
+    let mut acc = Rat::one();
+    for (p, e) in vec {
+        let ei = i32::try_from(e.is_integer().then(|| e.numer().to_i64()).flatten()?).ok()?;
+        if !(-12..=12).contains(&ei) {
+            return None;
+        }
+        acc = acc
+            .checked_mul(&Rat::from_i64(*p).checked_pow(ei).ok()?)
+            .ok()?;
+    }
+    Some(acc)
+}
+
+pub(super) fn const_base_primes(expr: &Expr) -> Option<BTreeMap<i64, Rat>> {
+    if let Some(r) = eval_const_rat(expr) {
+        return rat_prime_vec(&r);
+    }
+    match expr {
+        Expr::Func(FuncKind::Sqrt, args) if args.len() == 1 => {
+            let half = Rat::new(Int::one(), Int::from_i64(2)).ok()?;
+            scale_vec(&const_base_primes(&args[0])?, &half)
+        }
+        Expr::Func(FuncKind::Root, args) if args.len() == 2 => {
+            let n = eval_const_rat(&args[0])
+                .and_then(|r| r.is_integer().then(|| r.numer().to_i64()).flatten())
+                .filter(|&n| (2..=12).contains(&n))?;
+            let inv = Rat::new(Int::one(), Int::from_i64(n)).ok()?;
+            scale_vec(&const_base_primes(&args[1])?, &inv)
+        }
+        _ => None,
+    }
+}
+
+fn decompose_exp_product(
+    expr: &Expr,
+    scale: &Expr,
+    map: &mut BTreeMap<i64, Vec<Expr>>,
+) -> Option<()> {
+    if let Some(r) = eval_const_rat(expr) {
+        for (p, m) in rat_prime_vec(&r)? {
+            map.entry(p)
+                .or_default()
+                .push(Expr::mul(vec![rat_expr(&m), scale.clone()]));
+        }
+        return Some(());
+    }
+    match expr {
+        Expr::Mul(xs) => xs
+            .iter()
+            .try_for_each(|item| decompose_exp_product(item, scale, map)),
+        Expr::Pow(b, e) => {
+            decompose_exp_product(b, &Expr::mul(vec![scale.clone(), e.as_ref().clone()]), map)
+        }
+        Expr::Func(FuncKind::Sqrt, args) if args.len() == 1 => decompose_exp_product(
+            &args[0],
+            &Expr::mul(vec![Expr::rat(1, 2), scale.clone()]),
+            map,
+        ),
+        Expr::Func(FuncKind::Root, args) if args.len() == 2 => {
+            let n = eval_const_rat(&args[0])
+                .and_then(|r| r.is_integer().then(|| r.numer().to_i64()).flatten())
+                .filter(|&n| (2..=12).contains(&n))?;
+            decompose_exp_product(
+                &args[1],
+                &Expr::mul(vec![Expr::rat(1, n), scale.clone()]),
+                map,
+            )
+        }
+        _ => None,
+    }
+}
+
+fn normalize_log_power_arg(expr: &Expr, has_bare_log: bool) -> Expr {
+    if !has_bare_log {
+        return expr.clone();
+    }
+    match expr {
+        Expr::Func(kind @ (FuncKind::Log | FuncKind::Log10 | FuncKind::Ln), args) => {
+            if let Some(Expr::Pow(base, exp)) = args.first()
+                && let Some(k) = eval_const_rat(exp)
+                    .and_then(|r| r.is_integer().then(|| r.numer().to_i64()).flatten())
+                    .filter(|&k| (2..=4).contains(&k))
+            {
+                let mut new_args = args.clone();
+                new_args[0] = base.as_ref().clone();
+                return Expr::mul(vec![Expr::int(k), Expr::func(*kind, new_args)]);
+            }
+            expr.clone()
+        }
+        Expr::Add(xs) => Expr::add(
+            xs.iter()
+                .map(|x| normalize_log_power_arg(x, true))
+                .collect(),
+        ),
+        Expr::Mul(xs) => Expr::mul(
+            xs.iter()
+                .map(|x| normalize_log_power_arg(x, true))
+                .collect(),
+        ),
+        _ => expr.clone(),
+    }
+}
+
+fn has_bare_var_log(expr: &Expr, var: &SymbolId) -> bool {
+    if let Some((arg, _)) = normalized_log_parts(expr)
+        && matches!(arg, Expr::Symbol(s) if s == var)
+    {
+        return true;
+    }
+    expr.any_child(|c| has_bare_var_log(c, var))
+}
+
+fn scale_add_expr(r: &Rat, expr: &Expr) -> Expr {
+    match expr {
+        Expr::Add(xs) => Expr::add(xs.iter().map(|x| scale_add_expr(r, x)).collect()),
+        _ => Expr::mul(vec![rat_expr(r), expr.clone()]),
+    }
+}
+
+fn expr_const_ratio(a: &Expr, b: &Expr) -> Option<Rat> {
+    if a == b {
+        return Some(Rat::one());
+    }
+    for n in -6i64..=6 {
+        if n == 0 {
+            continue;
+        }
+        for d in 1i64..=4 {
+            let r = Rat::new(Int::from_i64(n), Int::from_i64(d)).ok()?;
+            let scaled = canon(&scale_add_expr(&r, b)).ok()?;
+            let neg_scaled = canon(&scale_add_expr(&Rat::from_i64(-1), &scaled)).ok()?;
+            let diff = canon(&Expr::add(vec![a.clone(), neg_scaled])).ok()?;
+            if matches!(diff, Expr::Int(v) if v.is_zero()) {
+                return Some(r);
+            }
+        }
+    }
+    None
+}
+
+pub(super) fn try_common_base_nonpoly(left: &Expr, right: &Expr, var: &SymbolId) -> Option<Expr> {
+    let mut map = BTreeMap::new();
+    decompose_exp_product(left, &Expr::int(1), &mut map)?;
+    decompose_exp_product(right, &Expr::int(-1), &mut map)?;
+    let bare_log = has_bare_var_log(left, var) || has_bare_var_log(right, var);
+    let mut non_zero = Vec::new();
+    for (p, terms) in map {
+        let sum = if terms.len() == 1 {
+            terms.into_iter().next()?
+        } else {
+            Expr::add(terms)
+        };
+        let c = canon(&normalize_log_power_arg(&sum, bare_log)).ok()?;
+        if !matches!(c, Expr::Int(ref v) if v.is_zero()) {
+            non_zero.push((p, c));
+        }
+    }
+    let (p0, e0) = non_zero.first()?.clone();
+    if !e0.free_symbols().contains(var) {
+        return None;
+    }
+    let mut base_num = p0 as f64;
+    for (p, ep) in non_zero.iter().skip(1) {
+        let r = expr_const_ratio(ep, &e0)?;
+        let exp_f = (r.numer().to_i64()? as f64) / (r.denom().to_i64()? as f64);
+        base_num *= (*p as f64).powf(exp_f);
+    }
+    ((base_num - 1.0).abs() > 1e-9).then(|| Expr::rel(RelOp::Eq, e0, Expr::int(0)))
+}

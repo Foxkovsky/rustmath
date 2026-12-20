@@ -459,6 +459,12 @@ fn constraint_holds(constraint: &Constraint, var: &crate::ast::SymbolId, point: 
         &point.to_expr(),
     )) {
         s
+    } else if super::exp_subst_eval::const_exp_product_positive(&substitute_expr(
+        expr,
+        var,
+        &point.to_expr(),
+    )) {
+        Ordering::Greater
     } else {
         return false;
     };

@@ -48,7 +48,7 @@ pub(crate) fn check_exp_same_base(
             return None;
         }
     }
-    Some(VerifyFailure::NonZeroResidual)
+    super::exp_subst_verify::check_exp_subst_step(left, right, after_l, after_r, &var)
 }
 
 /// Proves substituted constant exponential product equality `left == right` (or `A - B == 0`)
