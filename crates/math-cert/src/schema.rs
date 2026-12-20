@@ -203,6 +203,13 @@ pub enum Witness {
         /// Explicit left-inverse matrix `B` in row-major order.
         inverse: Vec<Vec<CertRat>>,
     },
+    /// Rational cancellation `N(x)/D(x) = R(x)` certified by `N(x) = D(x) * R(x)` with `D(x) != 0`.
+    RationalCancelQ {
+        /// Canonical ascending coefficients of nonzero denominator `D(x)`.
+        denom_coeffs: Vec<CertRat>,
+        /// Canonical ascending coefficients of simplified polynomial `R(x)`.
+        quotient_coeffs: Vec<CertRat>,
+    },
     /// Substitution-only verification witness (sound-only; cannot discharge `Complete`).
     SubstitutionOnly {
         /// Substituted values checked against the predicate.

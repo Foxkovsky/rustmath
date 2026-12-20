@@ -293,3 +293,72 @@ fn linear_system_slice_renders_all_locales_and_replays_uniqueness() {
         Ok(Verdict::Accepted)
     );
 }
+
+fn build_rational_cancel_claim(simplified: &Expr) -> Claim {
+    let den = expr_to_cert(&to_expr(&parse_protocol("{x-1}").unwrap()).unwrap());
+    let num = expr_to_cert(&to_expr(&parse_protocol("{x^2-1}").unwrap()).unwrap());
+    let lhs = CertExpr::Div {
+        num: Box::new(num),
+        den: Box::new(den.clone()),
+    };
+    let rhs = expr_to_cert(simplified);
+    Claim {
+        problem: CertExpr::Eq {
+            lhs: Box::new(lhs.clone()),
+            rhs: Box::new(rhs.clone()),
+        },
+        targets: vec!["x".to_owned()],
+        base_set: BaseSet::Reals,
+        domain_restrictions: vec![CertExpr::Neq {
+            lhs: Box::new(den),
+            rhs: Box::new(CertExpr::Rat {
+                value: CertRat::from_int(0),
+            }),
+        }],
+        assumptions: Vec::new(),
+        conclusion: Conclusion::Identity { lhs, rhs },
+        completeness: Completeness::Complete,
+    }
+}
+
+#[test]
+fn rational_cancel_slice_renders_all_locales_and_enforces_domain_exclusion() {
+    let parsed = parse_protocol("{frac({x^2-1},{x-1})}").unwrap();
+    let problem = to_expr(&parsed).unwrap();
+    let (solution, report) = solve_with_report(&problem, &Opts::default()).unwrap();
+    assert!(report.passed() && !solution.domain.constraints.is_empty());
+    let Answer::Expr(ref simplified) = solution.answer else {
+        panic!("expected simplified expression answer");
+    };
+    for locale in ALL_LOCALES {
+        let rendered = render_solution(&solution, locale).unwrap();
+        assert!(!rendered.steps.is_empty() && !rendered.answer.is_empty());
+    }
+    let claim = build_rational_cancel_claim(simplified);
+    let witness = Witness::RationalCancelQ {
+        denom_coeffs: vec![CertRat::from_int(-1), CertRat::from_int(1)],
+        quotient_coeffs: vec![CertRat::from_int(1), CertRat::from_int(1)],
+    };
+    let env = CertificateEnvelope {
+        version: CERT_VERSION,
+        claim: claim.clone(),
+        witness: witness.clone(),
+    };
+    let json = serde_json::to_string(&env).unwrap();
+    assert_eq!(
+        verify_certificate_json(&json, &claim, &Budget::default()),
+        Ok(Verdict::Accepted)
+    );
+    let mut unguarded = claim;
+    unguarded.domain_restrictions.clear();
+    let bad_json = serde_json::to_string(&CertificateEnvelope {
+        version: CERT_VERSION,
+        claim: unguarded.clone(),
+        witness,
+    })
+    .unwrap();
+    assert_eq!(
+        verify_certificate_json(&bad_json, &unguarded, &Budget::default()),
+        Err(CertError::LostDomainExclusion)
+    );
+}

@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 
 use crate::linear_q::check_linear_system_q;
-use crate::poly_q::{check_poly_identity_q, check_poly_root_set_q};
+use crate::poly_q::{check_poly_identity_q, check_poly_root_set_q, check_rational_cancel_q};
 use crate::schema::{
     BaseSet, CertExpr, CertificateEnvelope, Claim, Completeness, Conclusion, RootFactor, Witness,
     reject_duplicate_json_keys,
@@ -43,6 +43,20 @@ pub fn verify_certificate(
         (Conclusion::Identity { lhs, rhs }, Witness::PolyIdentityQ { coeffs }) => {
             verify_poly_identity_route(&envelope.claim, lhs, rhs, coeffs, budget)
         }
+        (
+            Conclusion::Identity { lhs, rhs },
+            Witness::RationalCancelQ {
+                denom_coeffs,
+                quotient_coeffs,
+            },
+        ) => verify_rational_cancel_route(
+            &envelope.claim,
+            lhs,
+            rhs,
+            denom_coeffs,
+            quotient_coeffs,
+            budget,
+        ),
         (Conclusion::RootSet { roots }, Witness::PolyRootSetQ { leading, factors }) => {
             verify_poly_root_set_route(&envelope.claim, roots, leading, factors, budget)
         }
@@ -89,6 +103,43 @@ fn verify_poly_identity_route(
         return Err(CertError::ProblemConclusionMismatch);
     }
     check_poly_identity_q(lhs, rhs, var, coeffs, budget)?;
+    Ok(Verdict::Accepted)
+}
+
+fn verify_rational_cancel_route(
+    claim: &Claim,
+    lhs: &CertExpr,
+    rhs: &CertExpr,
+    denom_coeffs: &[crate::rat::CertRat],
+    quotient_coeffs: &[crate::rat::CertRat],
+    budget: &Budget,
+) -> Result<Verdict, CertError> {
+    if !matches!(
+        claim.base_set,
+        BaseSet::Rationals | BaseSet::Reals | BaseSet::Complex
+    ) {
+        return Err(CertError::UnsupportedBaseSet);
+    }
+    if !claim.assumptions.is_empty() {
+        return Err(CertError::UnexpectedSideConditions);
+    }
+    let [var] = claim.targets.as_slice() else {
+        return Err(CertError::InvalidTargetArity);
+    };
+    let CertExpr::Eq {
+        lhs: prob_lhs,
+        rhs: prob_rhs,
+    } = &claim.problem
+    else {
+        return Err(CertError::ProblemConclusionMismatch);
+    };
+    if prob_lhs.as_ref() != lhs || prob_rhs.as_ref() != rhs {
+        return Err(CertError::ProblemConclusionMismatch);
+    }
+    let CertExpr::Div { num, den } = lhs else {
+        return Err(CertError::ProblemConclusionMismatch);
+    };
+    check_rational_cancel_q(num, den, rhs, var, denom_coeffs, quotient_coeffs, budget)?;
     Ok(Verdict::Accepted)
 }
 

@@ -5,6 +5,7 @@
 import PolyIdentity
 import PolyRootCert
 import LinearSystemCert
+import RationalCancelCert
 
 open RustMath.Cert
 
@@ -120,3 +121,17 @@ private def sys3B : MatQ := [[i 1, i (-1), i 1], [i 0, i 1, i (-2)], [i 0, i 0, 
 
 theorem accept_linear_system_3x3 :
     checkLinearSystem sys3A sys3b sys3x sys3B = true := by decide
+
+-- v4.3 Route #4: Rational cancellation (x^2 - 1) / (x - 1) = x + 1 on x - 1 != 0
+private def diffSq : PolyExpr := .sub (.pow .var 2) (.const (i 1))
+private def xMinus1 : PolyExpr := .sub .var (.const (i 1))
+private def xPlus1 : PolyExpr := .add .var (.const (i 1))
+
+theorem accept_rational_cancel_diff_squares :
+    checkRationalCancel diffSq xMinus1 xPlus1 [i (-1), i 1] [i 1, i 1] = true := by decide
+
+theorem reject_rational_cancel_wrong_quotient :
+    checkRationalCancel diffSq xMinus1 (.add .var (.const (i 2))) [i (-1), i 1] [i 2, i 1] = false := by decide
+
+theorem reject_rational_cancel_zero_denom :
+    checkRationalCancel (.const (i 0)) (.sub .var .var) xPlus1 [] [i 1, i 1] = false := by decide

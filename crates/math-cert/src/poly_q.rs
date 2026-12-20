@@ -89,6 +89,36 @@ pub fn check_poly_root_set_q(
     Ok(())
 }
 
+/// Checks rational cancellation `num / den == rhs` over `Q`/`R`/`C` on `den != 0`
+/// by replaying `den == denom_coeffs != 0`, `rhs == quotient_coeffs`, and
+/// `num == denom_coeffs * quotient_coeffs`.
+pub fn check_rational_cancel_q(
+    num: &CertExpr,
+    den: &CertExpr,
+    rhs: &CertExpr,
+    var: &str,
+    denom_coeffs: &[CertRat],
+    quotient_coeffs: &[CertRat],
+    budget: &Budget,
+) -> Result<(), CertError> {
+    let d_witness = decode_canonical_witness(denom_coeffs, budget)?;
+    if d_witness.is_empty() {
+        return Err(CertError::NonCanonicalWitness);
+    }
+    let q_witness = decode_canonical_witness(quotient_coeffs, budget)?;
+    let d_norm = normalize_poly_q(den, var, budget)?;
+    let q_norm = normalize_poly_q(rhs, var, budget)?;
+    if d_norm != d_witness || q_norm != q_witness {
+        return Err(CertError::ConclusionMismatch);
+    }
+    let n_norm = normalize_poly_q(num, var, budget)?;
+    let product = poly_mul(&d_witness, &q_witness, budget)?;
+    if n_norm != product {
+        return Err(CertError::ConclusionMismatch);
+    }
+    Ok(())
+}
+
 fn decode_canonical_witness(
     coeffs: &[CertRat],
     budget: &Budget,
