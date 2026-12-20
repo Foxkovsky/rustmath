@@ -118,3 +118,36 @@ fn qr_2x2_plots_unit_circle_orthonormal_basis_and_3x3_fails_closed() {
         "3x3 QR must fail closed without 2D plot"
     );
 }
+
+#[test]
+fn rank1_2x2_nullspace_and_colspace_plot_1d_span_lines_and_step_links() {
+    let mut titles = std::collections::BTreeSet::new();
+    for locale in ALL_LOCALES {
+        let ns = solve_protocol(
+            "{nullspace({mat({mat_row({1},{2})},{mat_row({2},{4})})})}",
+            locale,
+        );
+        assert_eq!(ns.method_id, "matrix_subspace");
+        let plot = ns.plot.expect("2x2 nullspace must emit a 2D subspace plot");
+        assert!(plot.equal_aspect);
+        assert_eq!(plot.vectors.len(), 1);
+        assert!(
+            plot.segments
+                .iter()
+                .any(|s| s.style == PlotStrokeDto::Secondary),
+            "1D nullspace must draw span line through origin"
+        );
+        assert!(plot.markers.iter().any(|m| m.step_index.is_some()));
+        titles.insert(plot.title);
+    }
+    assert!(titles.len() >= 7);
+
+    let cs = solve_protocol(
+        "{colspace({mat({mat_row({1},{2})},{mat_row({2},{4})})})}",
+        LocaleDto::Ru,
+    );
+    assert_eq!(cs.method_id, "matrix_subspace");
+    let cs_plot = cs.plot.as_ref().expect("2x2 colspace must emit 2D plot");
+    assert_eq!(cs_plot.vectors.len(), 1);
+    assert!(cs_plot.markers.iter().any(|m| m.step_index.is_some()));
+}
