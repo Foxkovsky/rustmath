@@ -1,0 +1,97 @@
+//! Isolated Micro-TCB v1 proof-certificate checker.
+//!
+//! This crate intentionally has **zero** dependency on `math-core`, rules, or
+//! any solver heuristic. Every accepted verdict is derived exclusively by
+//! independent replay of bounded evidence against a caller-supplied [`Claim`].
+
+#![forbid(unsafe_code)]
+
+pub mod check;
+pub mod poly_q;
+pub mod rat;
+pub mod schema;
+
+pub use check::{CERT_VERSION, verify_certificate, verify_certificate_json};
+pub use poly_q::{check_poly_identity_q, normalize_poly_q};
+pub use rat::{CertRat, ExactRat};
+pub use schema::{
+    BaseSet, BranchSpec, CertExpr, CertificateEnvelope, Claim, Completeness, Conclusion, Witness,
+    reject_duplicate_json_keys,
+};
+
+/// Verification verdict returned only on full independent replay success.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Verdict {
+    /// Claim and witness passed every structural, canonicality, and mathematical check.
+    Accepted,
+}
+
+/// Explicit resource limits enforced during certificate replay.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Budget {
+    /// Maximum AST recursion depth.
+    pub max_depth: usize,
+    /// Maximum AST nodes visited per expression.
+    pub max_nodes: usize,
+    /// Maximum polynomial degree permitted during expansion.
+    pub max_degree: usize,
+    /// Maximum nonnegative integer exponent in `Pow`.
+    pub max_exponent: u32,
+    /// Maximum bit length for numerator and denominator of intermediate rationals.
+    pub max_int_bits: u64,
+}
+
+impl Default for Budget {
+    fn default() -> Self {
+        Self {
+            max_depth: 64,
+            max_nodes: 2_048,
+            max_degree: 64,
+            max_exponent: 32,
+            max_int_bits: 4_096,
+        }
+    }
+}
+
+/// Fail-closed rejection reason from certificate validation or replay.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum CertError {
+    /// Unsupported envelope version.
+    UnsupportedVersion(u32),
+    /// Duplicate key detected in raw JSON object.
+    DuplicateKey,
+    /// Malformed JSON, missing required field, or unknown tag/field.
+    MalformedEnvelope(&'static str),
+    /// Embedded claim differs structurally from the caller's expected claim.
+    ClaimMismatch,
+    /// Unbound variable occurred in the problem or conclusion.
+    UnboundVariable(String),
+    /// Noncanonical rational (non-positive denominator, unreduced fraction, or `0/k` with `k!=1`).
+    NonCanonicalRational,
+    /// Noncanonical witness (for example, trailing zeros such as `[0]`).
+    NonCanonicalWitness,
+    /// Expression operator outside the active route's allowed fragment.
+    UnsupportedOperator,
+    /// Base set outside the route's certified domain.
+    UnsupportedBaseSet,
+    /// Unexpected non-empty assumptions or domain restrictions on a pure identity route.
+    UnexpectedSideConditions,
+    /// Target variable count does not match the route.
+    InvalidTargetArity,
+    /// Problem statement does not match the claimed conclusion.
+    ProblemConclusionMismatch,
+    /// Witness route does not match the conclusion kind.
+    RouteMismatch,
+    /// Route is defined in the schema but not yet certified by an independent replay kernel.
+    UnsupportedRoute,
+    /// Replayed canonical polynomial disagrees with the witness or conclusion.
+    ConclusionMismatch,
+    /// Sound-only evidence cannot certify a `Complete` claim.
+    CompletenessUnproved,
+    /// A denominator exclusion was dropped from `domain_restrictions`.
+    LostDomainExclusion,
+    /// A parametric case split omits a zero or nonzero branch.
+    IncompleteCasePartition,
+    /// A resource limit was exhausted (no verdict, never acceptance).
+    BudgetExceeded(&'static str),
+}

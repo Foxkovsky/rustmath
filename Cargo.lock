@@ -531,6 +531,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "math-cert"
+version = "4.0.0"
+dependencies = [
+ "malachite",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "math-core"
 version = "4.0.0"
 dependencies = [
@@ -568,6 +577,7 @@ name = "math-steps"
 version = "4.0.0"
 dependencies = [
  "insta",
+ "math-cert",
  "math-core",
  "serde",
  "serde_json",

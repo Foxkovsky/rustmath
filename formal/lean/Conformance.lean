@@ -1,0 +1,55 @@
+/-
+  Shared positive and mutation conformance suite mirroring `crates/math-cert/tests/conformance.rs`.
+  Every case is checked by kernel reduction (`decide`) with zero `sorry`.
+-/
+import PolyIdentity
+
+open RustMath.Cert
+
+private def r (n : Int) (d : Nat) (h : d > 0 := by omega) : RatQ := ⟨n, d, h⟩
+private def i (n : Int) : RatQ := RatQ.ofInt n
+
+-- (x + 1)^2 = x^2 + 2x + 1
+private def sqLhs : PolyExpr := .pow (.add .var (.const (i 1))) 2
+private def sqRhs : PolyExpr := .add (.add (.pow .var 2) (.mul (.const (i 2)) .var)) (.const (i 1))
+private def sqRhsBad : PolyExpr := .add (.add (.pow .var 2) (.mul (.const (i 2)) .var)) (.const (i 2))
+
+theorem accept_binomial_square :
+    checkPolyIdentity sqLhs sqRhs [i 1, i 2, i 1] = true := by decide
+
+theorem accept_zero_identity :
+    checkPolyIdentity (.sub .var .var) (.const (i 0)) [] = true := by decide
+
+theorem reject_trailing_zero_witness :
+    checkPolyIdentity (.sub .var .var) (.const (i 0)) [i 0] = false := by decide
+
+theorem reject_altered_conclusion :
+    checkPolyIdentity sqLhs sqRhsBad [i 1, i 2, i 1] = false := by decide
+
+theorem reject_mutated_witness_coeff :
+    checkPolyIdentity sqLhs sqRhs [i 1, i 3, i 1] = false := by decide
+
+theorem reject_noncanonical_rational_witness :
+    checkPolyIdentity sqLhs sqRhs [r 2 2, i 2, i 1] = false := by decide
+
+theorem reject_noncanonical_zero_rational :
+    checkPolyIdentity (.sub .var .var) (.const (r 0 5)) [] = false := by decide
+
+-- (1/2 * x - 1/3)^3 = 1/8 * x^3 - 1/4 * x^2 + 1/6 * x - 1/27
+private def cubeLhs : PolyExpr :=
+  .pow (.sub (.mul (.const (r 1 2)) .var) (.const (r 1 3))) 3
+
+private def cubeRhs : PolyExpr :=
+  .sub
+    (.add
+      (.sub
+        (.mul (.const (r 1 8)) (.pow .var 3))
+        (.mul (.const (r 1 4)) (.pow .var 2)))
+      (.mul (.const (r 1 6)) .var))
+    (.const (r 1 27))
+
+theorem accept_rational_cubic_identity :
+    checkPolyIdentity cubeLhs cubeRhs [r (-1) 27, r 1 6, r (-1) 4, r 1 8] = true := by decide
+
+theorem reject_rational_cubic_sign_flip :
+    checkPolyIdentity cubeLhs cubeRhs [r 1 27, r 1 6, r (-1) 4, r 1 8] = false := by decide

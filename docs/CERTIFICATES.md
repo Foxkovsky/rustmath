@@ -79,3 +79,24 @@ targets, conclusion, alternatives, branch reports and confidence.
 | `x/x=1`, answer all reals | Reject lost exclusion at zero |
 | `ax=0`, only the branch `a≠0` | Reject missing branch |
 | Missing witness, duplicate key or version `2` | Reject before replay |
+
+## Reference implementation and trust budget
+
+The standalone v1 checker lives in `crates/math-cert/` with `#![forbid(unsafe_code)]`,
+zero `unwrap`/`expect`/`panic`, and a boundary check in `tools/ci/check_modularity.sh`
+forbidding dependencies on `math-core`, `math-steps`, `math-ffi`, or `math-oracle`.
+
+| Layer | Modules | Executable scope | Assumptions / boundary |
+|---|---|---|---|
+| Micro-TCB certificate checker (`crates/math-cert`) | `lib.rs`, `rat.rs`, `schema.rs`, `poly_q.rs`, `check.rs` | 978 LOC total; zero solver imports | Trusts Rust stdlib, `malachite` exact integer arithmetic, and `serde`/`serde_json` schema decoding after duplicate-key scanning |
+| Formal model (`formal/lean`) | `PolyIdentity.lean`, `Conformance.lean` | Core Lean 4 soundness proof for `checkPolyIdentity` (zero `sorry`, zero external packages) | Proves `checkPolyIdentity lhs rhs witness = true -> ∀ x : Q, eval x lhs = eval x rhs` |
+| Legacy trace verifier (`crates/math-core/src/verify`) | 46 `Obligation` variants across 8 families | Checks solver step chains and detail payloads | Separate from v1 certificates; legacy `Report::passed()` is not a v1 certificate |
+
+**Route coverage (reported separately per `ROADMAP.md`):**
+- **v1 certificate replay coverage**: `1 / 46` obligation routes (`PolyIdentityQ` univariate polynomial identities over `Q`); remaining 45 legacy routes continue to be checked by `math-core::verify`.
+- **Direct implementation-proof coverage**: `0 / 46` (the Lean 4 theorem proves soundness of the mathematical model `formal/lean/PolyIdentity.lean`, not the compiled Rust binary).
+
+**Recorded gap between Lean 4 model and executable Rust checker:**
+1. The Lean 4 model uses unbounded `Int`/`Nat` arithmetic without resource caps, while `crates/math-cert` enforces explicit `Budget` limits (`max_depth`, `max_nodes`, `max_degree`, `max_exponent`, `max_int_bits`) and fails closed on exhaustion.
+2. The Rust checker additionally enforces JSON wire parsing, duplicate-key rejection (`reject_duplicate_json_keys`), envelope version (`1`), structural claim equality, variable binding, and domain/partition conformance guards before dispatching to `poly_q`.
+3. `crates/math-cert/src/rat.rs` relies on `malachite::Integer`/`Natural` for arbitrary-precision reduction and multiplication, whereas `PolyIdentity.lean` proves reduction directly on Lean's `Int`/`Nat`.

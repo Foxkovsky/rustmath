@@ -1,0 +1,145 @@
+//! End-to-end v4.2 slice: solver -> 8-locale steps -> independent Micro-TCB certificate replay.
+
+#![forbid(unsafe_code)]
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use math_cert::{
+    BaseSet, Budget, CERT_VERSION, CertError, CertExpr, CertRat, CertificateEnvelope, Claim,
+    Completeness, Conclusion, Verdict, Witness, verify_certificate_json,
+};
+use math_core::ast::{Answer, Expr, SymbolId, to_expr};
+use math_core::parser::parse_protocol;
+use math_core::poly::unipoly::UniPoly;
+use math_core::{Opts, solve_with_report};
+use math_steps::{Locale, render_solution};
+
+const ALL_LOCALES: [Locale; 8] = [
+    Locale::En,
+    Locale::Ru,
+    Locale::Es,
+    Locale::Fr,
+    Locale::De,
+    Locale::Ar,
+    Locale::Zh,
+    Locale::Pt,
+];
+
+fn expr_to_cert(expr: &Expr) -> CertExpr {
+    match expr {
+        Expr::Int(n) => CertExpr::Rat {
+            value: CertRat::from_int(n.to_i64().unwrap()),
+        },
+        Expr::Rat(r) => CertExpr::Rat {
+            value: CertRat::new(r.numer().to_i64().unwrap(), r.denom().to_i64().unwrap()),
+        },
+        Expr::Symbol(s) => CertExpr::Var {
+            name: s.as_str().to_owned(),
+        },
+        Expr::Add(items) => items
+            .iter()
+            .map(expr_to_cert)
+            .reduce(|acc, item| CertExpr::Add {
+                left: Box::new(acc),
+                right: Box::new(item),
+            })
+            .unwrap(),
+        Expr::Mul(items) => items
+            .iter()
+            .map(expr_to_cert)
+            .reduce(|acc, item| CertExpr::Mul {
+                left: Box::new(acc),
+                right: Box::new(item),
+            })
+            .unwrap(),
+        Expr::Pow(base, exp) => {
+            let Expr::Int(k) = exp.as_ref() else {
+                panic!("expected nonnegative integer exponent");
+            };
+            CertExpr::Pow {
+                base: Box::new(expr_to_cert(base)),
+                exp: u32::try_from(k.to_i64().unwrap()).unwrap(),
+            }
+        }
+        other => panic!("unsupported polynomial expr node: {other:?}"),
+    }
+}
+
+fn poly_witness(expr: &Expr, var: &SymbolId) -> Vec<CertRat> {
+    let poly = UniPoly::from_expr(expr, var).unwrap().unwrap();
+    let mut coeffs: Vec<CertRat> = poly
+        .coeffs()
+        .iter()
+        .map(|r| CertRat::new(r.numer().to_i64().unwrap(), r.denom().to_i64().unwrap()))
+        .collect();
+    while coeffs.last().is_some_and(|c| c.num == 0) {
+        coeffs.pop();
+    }
+    coeffs
+}
+
+#[test]
+fn polynomial_identity_slice_renders_all_locales_and_replays_independently() {
+    let parsed = parse_protocol("{(2*x-3)^2-(x+1)*(x-1)}").unwrap();
+    let problem = to_expr(&parsed).unwrap();
+    let (solution, report) = solve_with_report(&problem, &Opts::default()).unwrap();
+    assert!(report.passed());
+    let Answer::Expr(ref expanded) = solution.answer else {
+        panic!("expected expanded polynomial expression answer");
+    };
+
+    for locale in ALL_LOCALES {
+        let rendered = render_solution(&solution, locale).unwrap();
+        assert!(!rendered.steps.is_empty(), "empty steps for {locale:?}");
+        assert!(!rendered.answer.is_empty(), "empty answer for {locale:?}");
+    }
+
+    let lhs = expr_to_cert(&solution.problem);
+    let rhs = expr_to_cert(expanded);
+    let claim = Claim {
+        problem: CertExpr::Eq {
+            lhs: Box::new(lhs.clone()),
+            rhs: Box::new(rhs.clone()),
+        },
+        targets: vec!["x".to_owned()],
+        base_set: BaseSet::Rationals,
+        domain_restrictions: Vec::new(),
+        assumptions: Vec::new(),
+        conclusion: Conclusion::Identity { lhs, rhs },
+        completeness: Completeness::Complete,
+    };
+    let witness_coeffs = poly_witness(expanded, &SymbolId::new("x"));
+    assert_eq!(
+        witness_coeffs,
+        vec![
+            CertRat::from_int(10),
+            CertRat::from_int(-12),
+            CertRat::from_int(3),
+        ]
+    );
+
+    let env = CertificateEnvelope {
+        version: CERT_VERSION,
+        claim: claim.clone(),
+        witness: Witness::PolyIdentityQ {
+            coeffs: witness_coeffs.clone(),
+        },
+    };
+    let json = serde_json::to_string(&env).unwrap();
+    assert_eq!(
+        verify_certificate_json(&json, &claim, &Budget::default()),
+        Ok(Verdict::Accepted)
+    );
+
+    let mut bad_coeffs = witness_coeffs;
+    bad_coeffs[0] = CertRat::from_int(11);
+    let bad_env = CertificateEnvelope {
+        version: CERT_VERSION,
+        claim: claim.clone(),
+        witness: Witness::PolyIdentityQ { coeffs: bad_coeffs },
+    };
+    let bad_json = serde_json::to_string(&bad_env).unwrap();
+    assert_eq!(
+        verify_certificate_json(&bad_json, &claim, &Budget::default()),
+        Err(CertError::ConclusionMismatch)
+    );
+}

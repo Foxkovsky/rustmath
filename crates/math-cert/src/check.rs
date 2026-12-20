@@ -1,0 +1,210 @@
+//! Top-level certificate replay and fail-closed contract validation.
+
+use std::collections::BTreeSet;
+
+use crate::poly_q::check_poly_identity_q;
+use crate::schema::{
+    BaseSet, CertExpr, CertificateEnvelope, Claim, Completeness, Conclusion, Witness,
+    reject_duplicate_json_keys,
+};
+use crate::{Budget, CertError, Verdict};
+
+/// Supported envelope format version.
+pub const CERT_VERSION: u32 = 1;
+
+/// Parses and verifies a JSON certificate against an independently supplied `expected_claim`.
+pub fn verify_certificate_json(
+    json: &str,
+    expected_claim: &Claim,
+    budget: &Budget,
+) -> Result<Verdict, CertError> {
+    reject_duplicate_json_keys(json)?;
+    let envelope: CertificateEnvelope = serde_json::from_str(json)
+        .map_err(|_| CertError::MalformedEnvelope("invalid_certificate_schema"))?;
+    verify_certificate(&envelope, expected_claim, budget)
+}
+
+/// Verifies a parsed [`CertificateEnvelope`] against an independently supplied `expected_claim`.
+pub fn verify_certificate(
+    envelope: &CertificateEnvelope,
+    expected_claim: &Claim,
+    budget: &Budget,
+) -> Result<Verdict, CertError> {
+    if envelope.version != CERT_VERSION {
+        return Err(CertError::UnsupportedVersion(envelope.version));
+    }
+    if &envelope.claim != expected_claim {
+        return Err(CertError::ClaimMismatch);
+    }
+    check_bound_variables(&envelope.claim)?;
+    check_domain_exclusions(&envelope.claim)?;
+    match (&envelope.claim.conclusion, &envelope.witness) {
+        (Conclusion::Identity { lhs, rhs }, Witness::PolyIdentityQ { coeffs }) => {
+            verify_poly_identity_route(&envelope.claim, lhs, rhs, coeffs, budget)
+        }
+        (Conclusion::RootSet { .. }, Witness::SubstitutionOnly { .. }) => {
+            if envelope.claim.completeness == Completeness::Complete {
+                return Err(CertError::CompletenessUnproved);
+            }
+            Err(CertError::UnsupportedRoute)
+        }
+        (Conclusion::CaseSplit { branches }, Witness::CasePartition { covered_params }) => {
+            check_case_partition(branches, covered_params)
+        }
+        _ => Err(CertError::RouteMismatch),
+    }
+}
+
+fn verify_poly_identity_route(
+    claim: &Claim,
+    lhs: &CertExpr,
+    rhs: &CertExpr,
+    coeffs: &[crate::rat::CertRat],
+    budget: &Budget,
+) -> Result<Verdict, CertError> {
+    if claim.base_set != BaseSet::Rationals {
+        return Err(CertError::UnsupportedBaseSet);
+    }
+    if !claim.assumptions.is_empty() || !claim.domain_restrictions.is_empty() {
+        return Err(CertError::UnexpectedSideConditions);
+    }
+    let [var] = claim.targets.as_slice() else {
+        return Err(CertError::InvalidTargetArity);
+    };
+    let CertExpr::Eq {
+        lhs: prob_lhs,
+        rhs: prob_rhs,
+    } = &claim.problem
+    else {
+        return Err(CertError::ProblemConclusionMismatch);
+    };
+    if prob_lhs.as_ref() != lhs || prob_rhs.as_ref() != rhs {
+        return Err(CertError::ProblemConclusionMismatch);
+    }
+    check_poly_identity_q(lhs, rhs, var, coeffs, budget)?;
+    Ok(Verdict::Accepted)
+}
+
+fn check_case_partition(
+    branches: &[crate::schema::BranchSpec],
+    covered_params: &[String],
+) -> Result<Verdict, CertError> {
+    if covered_params.is_empty() {
+        return Err(CertError::IncompleteCasePartition);
+    }
+    for param in covered_params {
+        let has_zero = branches.iter().any(|b| b.param == *param && b.equals_zero);
+        let has_nonzero = branches.iter().any(|b| b.param == *param && !b.equals_zero);
+        if !has_zero || !has_nonzero {
+            return Err(CertError::IncompleteCasePartition);
+        }
+    }
+    Err(CertError::UnsupportedRoute)
+}
+
+fn check_domain_exclusions(claim: &Claim) -> Result<(), CertError> {
+    let mut denoms = Vec::new();
+    collect_denominators(&claim.problem, &mut denoms);
+    for denom in denoms {
+        if expr_has_var(&denom) && !restriction_covers_nonzero(&claim.domain_restrictions, &denom) {
+            return Err(CertError::LostDomainExclusion);
+        }
+    }
+    Ok(())
+}
+
+fn restriction_covers_nonzero(restrictions: &[CertExpr], denom: &CertExpr) -> bool {
+    let zero = CertExpr::Rat {
+        value: crate::rat::CertRat::from_int(0),
+    };
+    restrictions.iter().any(|r| {
+        matches!(
+            r,
+            CertExpr::Neq { lhs, rhs }
+                if (lhs.as_ref() == denom && rhs.as_ref() == &zero)
+                    || (rhs.as_ref() == denom && lhs.as_ref() == &zero)
+        )
+    })
+}
+
+fn collect_denominators(expr: &CertExpr, out: &mut Vec<CertExpr>) {
+    match expr {
+        CertExpr::Div { num, den } => {
+            out.push(den.as_ref().clone());
+            collect_denominators(num, out);
+            collect_denominators(den, out);
+        }
+        CertExpr::Add { left, right }
+        | CertExpr::Sub { left, right }
+        | CertExpr::Mul { left, right } => {
+            collect_denominators(left, out);
+            collect_denominators(right, out);
+        }
+        CertExpr::Pow { base, .. } => collect_denominators(base, out),
+        CertExpr::Eq { lhs, rhs } | CertExpr::Neq { lhs, rhs } => {
+            collect_denominators(lhs, out);
+            collect_denominators(rhs, out);
+        }
+        CertExpr::Rat { .. } | CertExpr::Var { .. } => {}
+    }
+}
+
+fn expr_has_var(expr: &CertExpr) -> bool {
+    match expr {
+        CertExpr::Var { .. } => true,
+        CertExpr::Rat { .. } => false,
+        CertExpr::Add { left, right }
+        | CertExpr::Sub { left, right }
+        | CertExpr::Mul { left, right } => expr_has_var(left) || expr_has_var(right),
+        CertExpr::Pow { base, .. } => expr_has_var(base),
+        CertExpr::Div { num, den } => expr_has_var(num) || expr_has_var(den),
+        CertExpr::Eq { lhs, rhs } | CertExpr::Neq { lhs, rhs } => {
+            expr_has_var(lhs) || expr_has_var(rhs)
+        }
+    }
+}
+
+fn check_bound_variables(claim: &Claim) -> Result<(), CertError> {
+    let mut allowed: BTreeSet<&str> = claim.targets.iter().map(String::as_str).collect();
+    if let Conclusion::CaseSplit { branches } = &claim.conclusion {
+        for b in branches {
+            allowed.insert(b.param.as_str());
+        }
+    }
+    let mut seen = BTreeSet::new();
+    collect_vars(&claim.problem, &mut seen);
+    if let Conclusion::Identity { lhs, rhs } = &claim.conclusion {
+        collect_vars(lhs, &mut seen);
+        collect_vars(rhs, &mut seen);
+    }
+    for var in seen {
+        if !allowed.contains(var) {
+            return Err(CertError::UnboundVariable(var.to_owned()));
+        }
+    }
+    Ok(())
+}
+
+fn collect_vars<'a>(expr: &'a CertExpr, out: &mut BTreeSet<&'a str>) {
+    match expr {
+        CertExpr::Var { name } => {
+            out.insert(name.as_str());
+        }
+        CertExpr::Rat { .. } => {}
+        CertExpr::Add { left, right }
+        | CertExpr::Sub { left, right }
+        | CertExpr::Mul { left, right } => {
+            collect_vars(left, out);
+            collect_vars(right, out);
+        }
+        CertExpr::Pow { base, .. } => collect_vars(base, out),
+        CertExpr::Div { num, den } => {
+            collect_vars(num, out);
+            collect_vars(den, out);
+        }
+        CertExpr::Eq { lhs, rhs } | CertExpr::Neq { lhs, rhs } => {
+            collect_vars(lhs, out);
+            collect_vars(rhs, out);
+        }
+    }
+}
