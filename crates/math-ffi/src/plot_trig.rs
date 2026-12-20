@@ -80,6 +80,7 @@ pub(crate) fn build_trig_plot(
             style: PlotStrokeDto::Guide,
         }],
         intervals: Vec::new(),
+        param_slider: None,
     })
 }
 

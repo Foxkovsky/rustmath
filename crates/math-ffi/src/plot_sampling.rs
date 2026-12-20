@@ -220,6 +220,7 @@ pub(crate) fn build_definite_area_plot(
         vectors: Vec::new(),
         circles: Vec::new(),
         intervals: Vec::new(),
+        param_slider: None,
     })
 }
 

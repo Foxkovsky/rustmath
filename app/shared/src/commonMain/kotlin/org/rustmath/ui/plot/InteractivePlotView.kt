@@ -23,6 +23,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -64,8 +65,17 @@ fun InteractivePlotCard(
     val palette = remember(scheme) { PlotPalette.fromColorScheme(scheme) }
     val textMeasurer = rememberTextMeasurer()
     var viewport by remember(plot) { mutableStateOf(PlotViewport.fromPlot(plot)) }
+    val paramSlider = plot.paramSlider
+    val initialSnapshot = paramSlider?.let {
+        if (it.snapshots.isEmpty()) 0 else it.defaultIndex.coerceIn(0, it.snapshots.lastIndex)
+    } ?: 0
+    var snapshotIndex by remember(plot) { mutableIntStateOf(initialSnapshot) }
+    val activeSnapshot = paramSlider?.snapshots?.getOrNull(snapshotIndex)
+    val activeSegments = activeSnapshot?.segments ?: plot.segments
+    val activeMarkers = activeSnapshot?.markers ?: plot.markers
     var canvasSize by remember { mutableStateOf(IntSize.Zero) }
     val openStep by rememberUpdatedState(onOpenStep)
+    val currentMarkers by rememberUpdatedState(activeMarkers)
 
     fun zoomAroundCenter(factor: Float) {
         val w = canvasSize.width.toFloat().coerceAtLeast(1f)
@@ -144,7 +154,7 @@ fun InteractivePlotCard(
                         detectTapGestures(
                             onDoubleTap = { viewport = PlotViewport.fromPlot(plot) },
                             onTap = { tap ->
-                                val hit = viewport.markerAt(plot.markers, tap, size, 24.dp.toPx())
+                                val hit = viewport.markerAt(currentMarkers, tap, size, 24.dp.toPx())
                                 hit?.stepIndex?.let { openStep?.invoke(it) }
                             },
                         )
@@ -155,14 +165,21 @@ fun InteractivePlotCard(
                     drawPlotIntervals(plot.intervals, viewport, palette)
                     drawShadedRegions(plot.shaded, viewport, palette)
                     drawPlotCircles(plot.circles, viewport, palette)
-                    drawPlotSegments(plot.segments, viewport, palette)
+                    drawPlotSegments(activeSegments, viewport, palette)
                     drawArgandVectors(plot.vectors, viewport, palette, textMeasurer)
-                    drawPlotMarkers(plot.markers, viewport, palette, textMeasurer, activeStep)
+                    drawPlotMarkers(activeMarkers, viewport, palette, textMeasurer, activeStep)
                 }
             }
-            if (onOpenStep != null && plot.markers.any { it.stepIndex != null }) {
+            if (paramSlider != null && paramSlider.snapshots.size >= 2) {
+                PlotParamSliderControls(
+                    slider = paramSlider,
+                    selectedIndex = snapshotIndex,
+                    onSelectIndex = { snapshotIndex = it },
+                )
+            }
+            if (onOpenStep != null && activeMarkers.any { it.stepIndex != null }) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    plot.markers.forEach { marker ->
+                    activeMarkers.forEach { marker ->
                         val index = marker.stepIndex ?: return@forEach
                         TextButton(onClick = { onOpenStep(index) }) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {

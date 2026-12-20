@@ -22,6 +22,8 @@ mod plot_argand;
 mod plot_builder;
 mod plot_conic;
 mod plot_inequality;
+mod plot_param;
+mod plot_param_labels;
 mod plot_sampling;
 mod plot_system;
 mod plot_trig;
@@ -38,6 +40,6 @@ pub use dto_detail::{
 pub use dto_display::{DisplayNode, DisplayNodeKind, TextSpanDto};
 pub use dto_plot::{
     PLOT_MICRO_SCALE, PlotCircleDto, PlotDataDto, PlotIntervalDto, PlotKindDto, PlotMarkerDto,
-    PlotMarkerKindDto, PlotPointDto, PlotSegmentDto, PlotShadedRegionDto, PlotStrokeDto,
-    PlotVectorDto,
+    PlotMarkerKindDto, PlotParamSliderDto, PlotParamSnapshotDto, PlotPointDto, PlotSegmentDto,
+    PlotShadedRegionDto, PlotStrokeDto, PlotVectorDto,
 };

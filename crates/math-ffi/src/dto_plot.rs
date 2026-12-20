@@ -167,6 +167,37 @@ pub struct PlotCircleDto {
     pub style: PlotStrokeDto,
 }
 
+/// One verified parameter-exploration snapshot for a parametric equation plot.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PlotParamSnapshotDto {
+    /// Exact parameter assignment label (for example `a = 4`).
+    pub param_value_label: String,
+    /// Localized root-count or degenerate-branch regime label.
+    pub regime_label: String,
+    /// Curve segments for `y = lhs(x; a) - rhs(x; a)` at this parameter value.
+    #[serde(default)]
+    pub segments: Vec<PlotSegmentDto>,
+    /// Verified real root markers at this parameter value.
+    #[serde(default)]
+    pub markers: Vec<PlotMarkerDto>,
+    /// True when this parameter value is a degenerate or bifurcation threshold.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub critical: bool,
+}
+
+/// Interactive parameter-slider metadata spanning critical and intermediate regimes.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PlotParamSliderDto {
+    /// Explored parameter symbol (for example `a`).
+    pub param_name: String,
+    /// Initial snapshot index displayed when the card opens.
+    #[serde(default)]
+    pub default_index: u32,
+    /// Ordered discrete verified snapshots from smallest to largest parameter value.
+    #[serde(default)]
+    pub snapshots: Vec<PlotParamSnapshotDto>,
+}
+
 /// Complete 2D visualization payload attached optionally to [`crate::SolveResponse`].
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PlotDataDto {
@@ -207,4 +238,7 @@ pub struct PlotDataDto {
     /// Highlighted real solution intervals on the `x`-axis (inequalities).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub intervals: Vec<PlotIntervalDto>,
+    /// Optional verified parameter-exploration snapshots for parametric equations.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub param_slider: Option<PlotParamSliderDto>,
 }

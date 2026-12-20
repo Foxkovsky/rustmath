@@ -152,6 +152,26 @@ data class PlotIntervalDto(
 }
 
 @Serializable
+data class PlotParamSnapshotDto(
+    @SerialName("param_value_label")
+    val paramValueLabel: String = "",
+    @SerialName("regime_label")
+    val regimeLabel: String = "",
+    val segments: List<PlotSegmentDto> = emptyList(),
+    val markers: List<PlotMarkerDto> = emptyList(),
+    val critical: Boolean = false,
+)
+
+@Serializable
+data class PlotParamSliderDto(
+    @SerialName("param_name")
+    val paramName: String = "a",
+    @SerialName("default_index")
+    val defaultIndex: Int = 0,
+    val snapshots: List<PlotParamSnapshotDto> = emptyList(),
+)
+
+@Serializable
 data class PlotDataDto(
     val kind: PlotKindDto = PlotKindDto.FUNCTION,
     val title: String = "",
@@ -175,6 +195,8 @@ data class PlotDataDto(
     val vectors: List<PlotVectorDto> = emptyList(),
     val circles: List<PlotCircleDto> = emptyList(),
     val intervals: List<PlotIntervalDto> = emptyList(),
+    @SerialName("param_slider")
+    val paramSlider: PlotParamSliderDto? = null,
 ) {
     val xMin: Float get() = xMinMicros / PLOT_MICRO_SCALE
     val xMax: Float get() = xMaxMicros / PLOT_MICRO_SCALE

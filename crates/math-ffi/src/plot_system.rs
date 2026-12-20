@@ -83,6 +83,7 @@ pub(crate) fn build_system_plot(
         vectors: Vec::new(),
         circles,
         intervals: Vec::new(),
+        param_slider: None,
     })
 }
 

@@ -79,17 +79,25 @@ internal fun buildMethodOptions(r: SolveResponse): List<MethodOption> =
 internal fun SolveResponse.plotForMethod(methodIndex: Int): PlotDataDto? {
     val graph = plot ?: return null
     if (!ok || isPreview) return null
-    if (graph.markers.none { it.stepIndex != null }) return graph
+    val hasLinkedMarker = graph.markers.any { it.stepIndex != null } ||
+        graph.paramSlider?.snapshots?.any { snap -> snap.markers.any { it.stepIndex != null } } == true
+    if (!hasLinkedMarker) return graph
     if (!verified || !verify.passed) return null
-    return graph.copy(markers = graph.markers.map { marker ->
-        val index = marker.stepIndex ?: return@map marker
+    fun sanitize(marker: org.rustmath.model.PlotMarkerDto): org.rustmath.model.PlotMarkerDto {
+        val index = marker.stepIndex ?: return marker
         val step = steps.getOrNull(index)
-        if (methodIndex == 0 && step?.index == index && step.verified && step.confidence == "proved") {
+        return if (methodIndex == 0 && step?.index == index && step.verified && step.confidence == "proved") {
             marker
         } else {
             marker.copy(stepIndex = null)
         }
-    })
+    }
+    return graph.copy(
+        markers = graph.markers.map(::sanitize),
+        paramSlider = graph.paramSlider?.let { slider ->
+            slider.copy(snapshots = slider.snapshots.map { snap -> snap.copy(markers = snap.markers.map(::sanitize)) })
+        },
+    )
 }
 
 @Composable

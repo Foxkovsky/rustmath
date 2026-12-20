@@ -70,6 +70,7 @@ pub(crate) fn build_conic_plot(conic: &ConicProperties, locale: LocaleDto) -> Op
         vectors: Vec::new(),
         circles,
         intervals: Vec::new(),
+        param_slider: None,
     })
 }
 

@@ -49,6 +49,9 @@ pub(crate) fn build_algebra_plot(
         Answer::PeriodicSet { .. } | Answer::PeriodicIntervalSet { .. } => {
             crate::plot_trig::build_trig_plot(solution, report, locale)
         }
+        Answer::Conditional { .. } if solution.method == MethodId::ParametricStandard => {
+            crate::plot_param::build_parametric_plot(solution, report, locale)
+        }
         _ => None,
     }
 }
@@ -255,6 +258,7 @@ pub(crate) fn function_plot_dto(
         vectors: Vec::new(),
         circles: Vec::new(),
         intervals,
+        param_slider: None,
     }
 }
 

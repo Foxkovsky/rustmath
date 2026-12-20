@@ -13,6 +13,8 @@ import org.rustmath.model.PlotCircleDto
 import org.rustmath.model.PlotDataDto
 import org.rustmath.model.PlotIntervalDto
 import org.rustmath.model.PlotMarkerDto
+import org.rustmath.model.PlotParamSliderDto
+import org.rustmath.model.PlotParamSnapshotDto
 import org.rustmath.model.PlotPointDto
 import org.rustmath.model.PlotSegmentDto
 import org.rustmath.model.PlotStrokeDto
@@ -194,6 +196,74 @@ class PlotStepLinksTest {
             try {
                 scene.render()
                 assertTrue(height in 300..580, "Unexpected system chart height: $height")
+            } finally {
+                scene.close()
+            }
+        }
+    }
+
+    @Test
+    fun parametricSliderRoundTripsSanitizesAndRendersAcrossRtlAndWide() {
+        val json = """{
+            "title":"Parameter Exploration",
+            "param_slider":{
+                "param_name":"a",
+                "default_index":1,
+                "snapshots":[
+                    {"param_value_label":"a = 3","regime_label":"2 real roots","markers":[{"x_micros":1000000,"label":"x = 1","step_index":0}]},
+                    {"param_value_label":"a = 4","regime_label":"1 double root","critical":true,"markers":[{"x_micros":2000000,"label":"x = 2","step_index":0}]},
+                    {"param_value_label":"a = 5","regime_label":"No real roots"}
+                ]
+            }
+        }"""
+        val decoded = SolverJson.codec.decodeFromString<PlotDataDto>(json)
+        val slider = decoded.paramSlider
+        assertEquals("a", slider?.paramName)
+        assertEquals(1, slider?.defaultIndex)
+        assertEquals(3, slider?.snapshots?.size)
+        val encoded = SolverJson.codec.encodeToString(PlotDataDto.serializer(), decoded)
+        assertTrue("\"param_slider\"" in encoded && "\"critical\":true" in encoded, encoded)
+
+        val response = SolveResponse(
+            ok = true,
+            verified = true,
+            verify = VerifySummaryDto(passed = true),
+            steps = listOf(StepCardDto(index = 0, verified = true, confidence = "proved")),
+            alternatives = listOf(AlternativeDto(steps = listOf(StepCardDto(index = 0, verified = true, confidence = "proved")))),
+            plot = decoded,
+        )
+        assertEquals(0, response.plotForMethod(0)?.paramSlider?.snapshots?.get(1)?.markers?.first()?.stepIndex)
+        assertNull(response.plotForMethod(1)?.paramSlider?.snapshots?.get(1)?.markers?.first()?.stepIndex)
+
+        val sliderPlot = PlotDataDto(
+            title = "Parameter Exploration",
+            paramSlider = PlotParamSliderDto(
+                paramName = "a",
+                defaultIndex = 1,
+                snapshots = listOf(
+                    PlotParamSnapshotDto("a = 3", "2 real roots", markers = listOf(PlotMarkerDto(1_000_000, 0, "x = 1", stepIndex = 0))),
+                    PlotParamSnapshotDto("a = 4", "1 double root", markers = listOf(PlotMarkerDto(2_000_000, 0, "x = 2", stepIndex = 0)), critical = true),
+                    PlotParamSnapshotDto("a = 5", "No real roots"),
+                ),
+            ),
+        )
+        for ((width, locale) in listOf(320 to LocaleDto.AR, 820 to LocaleDto.EN)) {
+            var height = 0
+            val scene = ImageComposeScene(width, 720, Density(1f)) {
+                RustMathTheme(themeMode = ThemeMode.LIGHT) {
+                    ProvideAppLocale(locale) {
+                        InteractivePlotCard(
+                            sliderPlot, uiStringsFor(locale),
+                            modifier = Modifier.onGloballyPositioned { height = it.size.height },
+                            activeStep = 0, stepCount = 2,
+                            onOpenStep = {}, onCollapse = {},
+                        )
+                    }
+                }
+            }
+            try {
+                scene.render()
+                assertTrue(height in 380..680, "Unexpected parametric plot height for $locale ($width): $height")
             } finally {
                 scene.close()
             }

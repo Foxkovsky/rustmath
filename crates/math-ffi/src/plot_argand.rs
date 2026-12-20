@@ -149,6 +149,7 @@ fn finish_argand(
         vectors,
         circles,
         intervals: Vec::new(),
+        param_slider: None,
     }
 }
 
