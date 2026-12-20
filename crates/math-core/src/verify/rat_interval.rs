@@ -152,7 +152,13 @@ fn interval_mul(items: &[Expr], depth: usize) -> Option<(Rat, Rat)> {
 }
 
 fn interval_pow_expr(base: &Expr, exp: &Expr, depth: usize) -> Option<(Rat, Rat)> {
-    if let Some(k) = exact_eval::constant_rational(exp)
+    // Evaluate rational exponent at most once and bound mutual `rat_interval <-> exact_eval` recursion.
+    let exp_rat = exact_eval::as_rat(exp).or_else(|| {
+        (depth <= 4)
+            .then(|| exact_eval::constant_rational(exp))
+            .flatten()
+    });
+    if let Some(ref k) = exp_rat
         && k.numer().is_one()
         && !k.is_integer()
         && let Some(n) = k.denom().to_i64()
@@ -161,7 +167,7 @@ fn interval_pow_expr(base: &Expr, exp: &Expr, depth: usize) -> Option<(Rat, Rat)
     {
         return Some((lo, hi));
     }
-    if let Some(k) = exact_eval::constant_rational(exp)
+    if let Some(k) = exp_rat
         && let Some(n) = k.is_integer().then(|| k.numer().to_i64()).flatten()
         && n.unsigned_abs() <= 16
     {

@@ -116,9 +116,10 @@ pub(crate) fn scaled_log_power_reduction(base: &Expr, exponent: &Expr) -> Option
 
 /// `b^(c*log_b(a)) -> a^c` for positive rational `a` and arbitrary `c`.
 pub(crate) fn free_log_power_reduction(base: &Expr, exponent: &Expr) -> Option<Expr> {
-    let items = match exponent {
-        Expr::Mul(items) => items.as_slice(),
-        other => core::slice::from_ref(other),
+    // Bare `b^(log_b(a))` is already handled by `exp_log_inverse_reduction`; require a product
+    // so deep `e^(ln(e^(ln(...))))` towers never branch exponentially.
+    let Expr::Mul(items) = exponent else {
+        return None;
     };
     let mut coefficient = Vec::new();
     let mut argument = None;
