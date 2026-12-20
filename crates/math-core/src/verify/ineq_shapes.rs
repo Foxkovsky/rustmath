@@ -33,10 +33,15 @@ fn shape_boundaries_pair(
         }
         return true;
     }
-    if let Some(argument) = interval_scan::sqrt_argument(left) {
-        add_roots(right, var, out);
+    if let Some((deg, argument)) = super::ineq_chart::nth_root_argument(left) {
+        if deg.is_multiple_of(2) {
+            add_roots(right, var, out);
+        }
         add_roots(
-            &difference_expr(argument, &Expr::pow(right.clone(), Expr::int(2))),
+            &difference_expr(
+                argument,
+                &Expr::pow(right.clone(), Expr::int(i64::from(deg))),
+            ),
             var,
             out,
         );
@@ -215,11 +220,15 @@ fn shape_complete_pair(left: &Expr, right: &Expr, var: &SymbolId, critical: &[Qu
     if let Some(exprs) = nested_abs_exprs(left, right, var) {
         return exprs.iter().all(|expr| covered_expr(expr, var, critical));
     }
-    if let Some(argument) = interval_scan::sqrt_argument(left) {
-        return covered_expr(argument, var, critical)
-            && covered_expr(right, var, critical)
+    if let Some((deg, argument)) = super::ineq_chart::nth_root_argument(left) {
+        let even_ok = !deg.is_multiple_of(2)
+            || (covered_expr(argument, var, critical) && covered_expr(right, var, critical));
+        return even_ok
             && covered_expr(
-                &difference_expr(argument, &Expr::pow(right.clone(), Expr::int(2))),
+                &difference_expr(
+                    argument,
+                    &Expr::pow(right.clone(), Expr::int(i64::from(deg))),
+                ),
                 var,
                 critical,
             );
@@ -376,8 +385,8 @@ pub(crate) fn transcendental_sign(
 }
 
 fn shape_sign(left: &Expr, right: &Expr, var: &SymbolId, point: &QuadSurd) -> Option<Ordering> {
-    if let Some(radicand) = interval_scan::sqrt_argument(left) {
-        return sqrt_vs_expr_sign(radicand, right, var, point);
+    if let Some((deg, radicand)) = super::ineq_chart::nth_root_argument(left) {
+        return super::ineq_chart::nth_root_vs_expr_sign(deg, radicand, right, var, point);
     }
     if let (Expr::Pow(bl, el), Expr::Pow(br, er)) = (left, right)
         && let Some((p, q)) = super::exact_eval_power::common_gt_one_exponents(bl, br)
@@ -452,26 +461,6 @@ fn log_base_order(base: &Expr) -> Option<Ordering> {
     let one = QuadSurd::from_rat(&Rat::one());
     exact_eval::constant_expr_value(base)?
         .checked_sub(&one)
-        .ok()?
-        .sign_real()
-        .ok()
-}
-
-fn sqrt_vs_expr_sign(
-    radicand: &Expr,
-    right: &Expr,
-    var: &SymbolId,
-    point: &QuadSurd,
-) -> Option<Ordering> {
-    let val = exact_eval::eval_at_point(radicand, var, point)?;
-    if val.sign_real().ok()? == Ordering::Less {
-        return None;
-    }
-    let rhs = exact_eval::eval_at_point(right, var, point)?;
-    if rhs.sign_real().ok()? == Ordering::Less {
-        return Some(Ordering::Greater);
-    }
-    val.checked_sub(&rhs.checked_pow(2).ok()?)
         .ok()?
         .sign_real()
         .ok()

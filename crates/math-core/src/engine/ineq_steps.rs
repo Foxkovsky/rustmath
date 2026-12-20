@@ -1,6 +1,8 @@
 //! Verified textbook intermediate steps for inequality derivations.
 
-use crate::ast::{Constraint, Expr, RelOp, StepKind, SymbolId, Unsupported};
+use core::cmp::Ordering;
+
+use crate::ast::{Constraint, Expr, FuncKind, RelOp, StepKind, SymbolId, Unsupported};
 use crate::canon::surd::QuadSurd;
 use crate::num::Rat;
 use crate::poly::factor::{factor_unipoly, factorization_to_expr};
@@ -122,24 +124,173 @@ pub(crate) fn attach_chart(
     Ok(chart.map(|outcome| prepend(outcome, steps)))
 }
 
-/// Steps for a radical inequality: domain, boundaries, sample checks.
+/// Parses `sqrt(u)`, `root(n, u)`, or `u^(1/n)` (`2 <= n <= 8`) for radical inequalities.
+pub(crate) fn parse_radical_term(expr: &Expr) -> Option<(u32, Expr)> {
+    match expr {
+        Expr::Func(FuncKind::Sqrt, args) if args.len() == 1 => Some((2, args[0].clone())),
+        Expr::Func(FuncKind::Root, args) if args.len() == 2 => {
+            let Expr::Int(deg) = &args[0] else {
+                return None;
+            };
+            let n = deg.to_i64().filter(|n| (2..=8).contains(n))?;
+            Some((n as u32, args[1].clone()))
+        }
+        Expr::Pow(base, exp) => {
+            let Expr::Rat(q) = exp.as_ref() else {
+                return None;
+            };
+            let n = q.denom().to_i64().filter(|n| (2..=8).contains(n))?;
+            (q.numer().is_one()).then(|| (n as u32, base.as_ref().clone()))
+        }
+        _ => None,
+    }
+}
+
+fn radical_holds(
+    op: RelOp,
+    degree: u32,
+    radicand: &UniPoly,
+    other: &UniPoly,
+    point: &QuadSurd,
+) -> Result<bool, Unsupported> {
+    let value = radicand.eval_surd(point)?;
+    let rhs = other.eval_surd(point)?;
+    if degree.is_multiple_of(2) {
+        if value.sign_real()? == Ordering::Less {
+            return Ok(false);
+        }
+        if rhs.sign_real()? == Ordering::Less {
+            return Ok(super::ineq_extra::holds(op, Ordering::Greater));
+        }
+    }
+    Ok(super::ineq_extra::holds(
+        op,
+        value.checked_sub(&rhs.checked_pow(degree)?)?.sign_real()?,
+    ))
+}
+
+type RadicalParts = (UniPoly, Vec<QuadSurd>, Vec<QuadSurd>, Vec<QuadSurd>);
+
+fn radical_critical_parts(
+    even: bool,
+    degree: u32,
+    radicand: &Expr,
+    other: &Expr,
+    inner: &UniPoly,
+    rhs: &UniPoly,
+    var: &SymbolId,
+) -> Result<Option<RadicalParts>, Unsupported> {
+    let domain_roots = if even {
+        super::ineq_extra::roots_of(inner)?
+    } else {
+        Vec::new()
+    };
+    let raised = Expr::add(vec![
+        radicand.clone(),
+        Expr::mul(vec![
+            Expr::int(-1),
+            Expr::pow(other.clone(), Expr::int(i64::from(degree))),
+        ]),
+    ]);
+    let Some(shifted) = UniPoly::from_expr(&raised, var)? else {
+        return Ok(None);
+    };
+    let shifted_roots = super::ineq_extra::sorted_roots(super::ineq_extra::roots_of(&shifted)?)?;
+    let mut critical = domain_roots.clone();
+    if even {
+        critical.extend(super::ineq_extra::roots_of(rhs)?);
+    }
+    critical.extend(shifted_roots.iter().cloned());
+    let critical = super::ineq_extra::sorted_roots(critical)?;
+    Ok(Some((shifted, domain_roots, shifted_roots, critical)))
+}
+
+/// Solves `root(n, radicand) op other` (`2 <= n <= 8`) with verified sign-chart steps.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn solve_nth_radical(
+    current: &Expr,
+    problem: &Expr,
+    op: RelOp,
+    original_op: RelOp,
+    degree: u32,
+    radicand: &Expr,
+    other: &Expr,
+    var: &SymbolId,
+) -> Result<Option<KernelOutcome>, Unsupported> {
+    let (Some(inner), Some(rhs)) = (
+        UniPoly::from_expr(radicand, var)?,
+        UniPoly::from_expr(other, var)?,
+    ) else {
+        return Ok(None);
+    };
+    let even = degree.is_multiple_of(2);
+    let Some((shifted, domain_roots, shifted_roots, critical)) =
+        radical_critical_parts(even, degree, radicand, other, &inner, &rhs, var)?
+    else {
+        return Ok(None);
+    };
+    let intervals = super::ineq_extra::intervals_from_checks(
+        &critical,
+        |p| radical_holds(op, degree, &inner, &rhs, p),
+        |p| radical_holds(op, degree, &inner, &rhs, p),
+    )?;
+    let chart_roots = if even {
+        radical_chart_roots(domain_roots, &shifted_roots, &inner, &rhs)?
+    } else {
+        shifted_roots.clone()
+    };
+    let chart_guards = if even {
+        vec![Constraint::non_negative(radicand.clone())]
+    } else {
+        Vec::new()
+    };
+    let result = super::ineq_extra::finish(current, var, intervals, chart_guards.clone())?;
+    let steps = radical_steps(
+        current,
+        var,
+        degree,
+        radicand,
+        other,
+        &shifted,
+        &shifted_roots,
+        &chart_roots,
+    );
+    let points = super::m2_sign_chart::points_of(chart_roots.iter().cloned());
+    attach_chart(
+        result,
+        problem,
+        var,
+        original_op,
+        points,
+        &chart_guards,
+        steps,
+    )
+}
+
+/// Steps for a radical inequality: domain (for even roots), boundaries, sample checks.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn radical_steps(
     current: &Expr,
     var: &SymbolId,
+    degree: u32,
     radicand: &Expr,
     other: &Expr,
     shifted: &UniPoly,
     candidates: &[QuadSurd],
     critical: &[QuadSurd],
 ) -> Vec<(Option<&'static str>, KernelStep)> {
+    let even = degree.is_multiple_of(2);
     let residual = residual_expr(current);
-    let simplified = simplified_linear_guard(radicand, var, RelOp::Ge, RelOp::Le);
-    let mut steps = vec![domain_guard(
-        current,
-        "ineq_radical_domain",
-        Constraint::non_negative(radicand.clone()),
-        simplified,
-    )];
+    let mut steps = Vec::new();
+    if even {
+        let simplified = simplified_linear_guard(radicand, var, RelOp::Ge, RelOp::Le);
+        steps.push(domain_guard(
+            current,
+            "ineq_radical_domain",
+            Constraint::non_negative(radicand.clone()),
+            simplified,
+        ));
+    }
     if let Some(mut step) = critical_points(current, var, candidates)
         && let Some(crate::ast::StepDetail::Calculations(lines)) = &mut step.1.detail
         && lines.len() == candidates.len()
@@ -156,14 +307,15 @@ pub(crate) fn radical_steps(
                 row.chain = vec![Expr::rel(RelOp::Lt, at, Expr::int(0))];
             }
         }
-        let mut boundary = vec![
-            Expr::rel(RelOp::Ge, other.clone(), Expr::int(0)),
-            Expr::rel(
-                RelOp::Eq,
-                Expr::pow(other.clone(), Expr::int(2)),
-                radicand.clone(),
-            ),
-        ];
+        let mut boundary = Vec::new();
+        if even {
+            boundary.push(Expr::rel(RelOp::Ge, other.clone(), Expr::int(0)));
+        }
+        boundary.push(Expr::rel(
+            RelOp::Eq,
+            Expr::pow(other.clone(), Expr::int(i64::from(degree))),
+            radicand.clone(),
+        ));
         if shifted.degree() == Some(2)
             && let Ok(factors) = factor_unipoly(shifted)
             && factors.factors.len() == 2

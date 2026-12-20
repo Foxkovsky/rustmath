@@ -10,7 +10,7 @@ use crate::canon::surd::QuadSurd;
 use crate::num::Rat;
 use crate::poly::unipoly::UniPoly;
 
-use super::ineq_extra::{finish, holds, intervals_from_checks, relation, roots_of, sorted_roots};
+use super::ineq_extra::{finish, relation, roots_of, sorted_roots};
 use super::kernels::KernelOutcome;
 use super::transcendental_eq::is_valid_base;
 
@@ -43,6 +43,7 @@ pub(super) fn base_order(base: &Expr) -> Result<Option<Ordering>, Unsupported> {
 
 enum Form {
     Radical {
+        degree: u32,
         radicand: Expr,
         other: Expr,
     },
@@ -88,9 +89,10 @@ fn parse_form(problem: &Expr, var: &SymbolId) -> Option<(RelOp, Form)> {
     })
 }
 fn left_form(left: &Expr, right: &Expr, var: &SymbolId) -> Option<Form> {
-    if let Expr::Func(FuncKind::Sqrt, args) = left {
+    if let Some((degree, radicand)) = super::ineq_steps::parse_radical_term(left) {
         return Some(Form::Radical {
-            radicand: args.first()?.clone(),
+            degree,
+            radicand,
             other: right.clone(),
         });
     }
@@ -157,83 +159,6 @@ pub(super) fn exact_log(argument: &QuadSurd, base: &QuadSurd) -> Option<QuadSurd
         }
     }
     None
-}
-fn radical_holds(
-    op: RelOp,
-    radicand: &UniPoly,
-    other: &UniPoly,
-    point: &QuadSurd,
-) -> Result<bool, Unsupported> {
-    let value = radicand.eval_surd(point)?;
-    let rhs = other.eval_surd(point)?;
-    if value.sign_real()? == Ordering::Less {
-        return Ok(false);
-    }
-    if rhs.sign_real()? == Ordering::Less {
-        return Ok(holds(op, Ordering::Greater));
-    }
-    Ok(holds(
-        op,
-        value.checked_sub(&rhs.checked_pow(2)?)?.sign_real()?,
-    ))
-}
-fn radical(
-    current: &Expr,
-    problem: &Expr,
-    op: RelOp,
-    original_op: RelOp,
-    radicand: &Expr,
-    other: &Expr,
-    var: &SymbolId,
-) -> Result<Option<KernelOutcome>, Unsupported> {
-    let Some(inner) = UniPoly::from_expr(radicand, var)? else {
-        return Ok(None);
-    };
-    let Some(rhs) = UniPoly::from_expr(other, var)? else {
-        return Ok(None);
-    };
-    let domain_roots = roots_of(&inner)?;
-    let mut critical = domain_roots.clone();
-    critical.extend(roots_of(&rhs)?);
-    let squared = Expr::add(vec![
-        radicand.clone(),
-        Expr::mul(vec![Expr::int(-1), Expr::pow(other.clone(), Expr::int(2))]),
-    ]);
-    let Some(shifted) = UniPoly::from_expr(&squared, var)? else {
-        return Ok(None);
-    };
-    let shifted_roots = sorted_roots(roots_of(&shifted)?)?;
-    critical.extend(shifted_roots.iter().cloned());
-    let critical = sorted_roots(critical)?;
-    let intervals = intervals_from_checks(
-        &critical,
-        |point| radical_holds(op, &inner, &rhs, point),
-        |point| radical_holds(op, &inner, &rhs, point),
-    )?;
-    // Keep only domain endpoints and true zeros of sqrt(radicand) - other on the chart.
-    let chart_roots =
-        super::ineq_steps::radical_chart_roots(domain_roots, &shifted_roots, &inner, &rhs)?;
-    let chart_points = super::m2_sign_chart::points_of(chart_roots.iter().cloned());
-    let chart_guards = vec![Constraint::non_negative(radicand.clone())];
-    let result = finish(current, var, intervals, chart_guards.clone())?;
-    let steps = super::ineq_steps::radical_steps(
-        current,
-        var,
-        radicand,
-        other,
-        &shifted,
-        &shifted_roots,
-        &chart_roots,
-    );
-    super::ineq_steps::attach_chart(
-        result,
-        problem,
-        var,
-        original_op,
-        chart_points,
-        &chart_guards,
-        steps,
-    )
 }
 fn exponential(
     current: &Expr,
@@ -467,9 +392,20 @@ pub(crate) fn transcendental_solve(
         return Ok(None);
     };
     match form {
-        Form::Radical { radicand, other } => {
-            radical(current, problem, op, original_op, &radicand, &other, var)
-        }
+        Form::Radical {
+            degree,
+            radicand,
+            other,
+        } => super::ineq_steps::solve_nth_radical(
+            current,
+            problem,
+            op,
+            original_op,
+            degree,
+            &radicand,
+            &other,
+            var,
+        ),
         Form::ExpPowerBases {
             base_l,
             exp_l,

@@ -66,7 +66,7 @@ pub(crate) fn contains_radical(expr: &Expr, var: &SymbolId) -> bool {
             .is_some_and(|radicand| radicand.free_symbols().contains(var)),
         Expr::Pow(base, exponent) => {
             let fractional = matches!(exponent.as_ref(), Expr::Rat(value)
-                if value.denom().to_i64().is_some_and(|denom| denom % 2 == 0));
+                if value.denom().to_i64().is_some_and(|denom| denom >= 2));
             (fractional && base.free_symbols().contains(var))
                 || contains_radical(base, var)
                 || contains_radical(exponent, var)

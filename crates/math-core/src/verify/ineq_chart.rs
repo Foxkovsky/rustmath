@@ -34,6 +34,7 @@ fn shifted(p: &P, q: &P, t: &Rat) -> Option<P> {
 mod bases;
 #[path = "ineq_radical.rs"]
 mod radical;
+pub(crate) use radical::{nth_root_argument, nth_root_vs_expr_sign};
 fn critical(c: &C) -> Option<Vec<Q>> {
     let mut list = vec![];
     let mut add = |p: &P| -> Option<()> {

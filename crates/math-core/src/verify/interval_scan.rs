@@ -415,7 +415,7 @@ fn empty_shape_pair(op: RelOp, left: &Expr, right: &Expr) -> bool {
     {
         return true;
     }
-    if matches!(left, Expr::Func(FuncKind::Sqrt, args) if args.len() == 1)
+    if super::ineq_chart::nth_root_argument(left).is_some_and(|(d, _)| d.is_multiple_of(2))
         && let Some(value) = super::exact_eval::constant_expr_value(right)
         && value.sign_real().ok() == Some(Ordering::Less)
         && matches!(op, RelOp::Lt | RelOp::Le)
