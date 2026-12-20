@@ -43,7 +43,7 @@ pub(crate) fn const_rational(expr: &Expr) -> Option<Rat> {
     }
 }
 pub(crate) fn is_valid_base(base: &Expr) -> bool {
-    matches!(base, Expr::Const(MathConst::E))
+    matches!(base, Expr::Const(MathConst::E | MathConst::Pi))
         || const_rational(base).is_some_and(|value| value.is_positive() && !value.is_one())
 }
 pub(crate) fn log_target(argument: &Expr, base: &Expr) -> Expr {
@@ -228,7 +228,7 @@ fn const_sign(expr: &Expr) -> Option<core::cmp::Ordering> {
     }
     const_surd(expr)?.sign_real().ok()
 }
-pub(crate) fn exp_apply(problem: &Expr, _var: &SymbolId) -> Result<Option<ExpStep>, Unsupported> {
+pub(crate) fn exp_apply(problem: &Expr, var: &SymbolId) -> Result<Option<ExpStep>, Unsupported> {
     let canonical = canon(problem)?;
     let problem = &canonical;
     if let Some((base, exponent, constant)) = single_exp(problem) {
@@ -259,6 +259,12 @@ pub(crate) fn exp_apply(problem: &Expr, _var: &SymbolId) -> Result<Option<ExpSte
             e1,
             rhs,
         ))?)));
+    }
+    if let Some((left, right)) = equation_parts(problem)
+        && let Some((reduced, _)) =
+            super::exp_common_base::common_base_eq_reduction(left, right, var)?
+    {
+        return Ok(Some(ExpStep::SameBase(canon(&reduced)?)));
     }
     Ok(None)
 }
@@ -325,6 +331,13 @@ pub(crate) fn exp_solution(problem: &Expr, var: &SymbolId) -> Result<TransSoluti
             });
         }
         return aligned_solution((&b1, &e1), (&b2, &e2), var);
+    }
+    if let Some((left, right)) = equation_parts(problem)
+        && let Some((reduced, _)) =
+            super::exp_common_base::common_base_eq_reduction(left, right, var)?
+        && let Some((rl, rr)) = equation_parts(&reduced)
+    {
+        return roots_or_none(&difference(rl, rr), var);
     }
     match super::eq_kernels::quadratic_exp_solution(problem, var)? {
         Some(solution) => Ok(solution),

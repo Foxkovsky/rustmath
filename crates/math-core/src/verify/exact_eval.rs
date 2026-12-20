@@ -104,7 +104,7 @@ pub(crate) fn constant_positive_non_one(expr: &Expr) -> bool {
 }
 
 pub(crate) fn valid_exp_base(base: &Expr) -> bool {
-    matches!(base, Expr::Const(MathConst::E)) || constant_positive_non_one(base)
+    matches!(base, Expr::Const(MathConst::E | MathConst::Pi)) || constant_positive_non_one(base)
 }
 pub(crate) fn eval_at_point(expr: &Expr, var: &SymbolId, point: &QuadSurd) -> Option<QuadSurd> {
     let mut values = Values::new();

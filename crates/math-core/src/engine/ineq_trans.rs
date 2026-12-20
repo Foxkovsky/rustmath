@@ -28,7 +28,7 @@ fn const_surd(expr: &Expr) -> Option<QuadSurd> {
     QuadSurd::try_from_expr(&canon(expr).ok()?).ok().flatten()
 }
 pub(super) fn base_order(base: &Expr) -> Result<Option<Ordering>, Unsupported> {
-    if matches!(base, Expr::Const(MathConst::E)) {
+    if matches!(base, Expr::Const(MathConst::E | MathConst::Pi)) {
         return Ok(Some(Ordering::Greater));
     }
     let Some(radix) = const_surd(base) else {
@@ -185,7 +185,7 @@ fn exponential(
         return Ok(None);
     }
     let Some(poly) = UniPoly::from_expr(exponent, var)? else {
-        return Ok(None);
+        return super::ineq_exp_prod::exp_product_or_factored(current, problem, var);
     };
     let Some(value) = const_surd(constant) else {
         return Ok(None);
@@ -235,55 +235,50 @@ fn logarithmic(
     if !is_valid_base(base) {
         return Ok(None);
     }
-    if let Expr::Func(FuncKind::Abs, args) = argument
-        && let [inner] = args.as_slice()
-    {
-        return super::ineq_trans_cmp::abs_log_ineq(
+    if let Some(poly) = UniPoly::from_expr(argument, var)? {
+        let Some(bound) = const_surd(&canon(&Expr::pow(base.clone(), constant.clone()))?) else {
+            return linear_symbolic_log(current, op, argument, base, constant, var);
+        };
+        let Some(order) = bound
+            .b()
+            .is_zero()
+            .then(|| base_order(base))
+            .transpose()?
+            .flatten()
+        else {
+            return Ok(None);
+        };
+        let effective = if order == Ordering::Greater {
+            op
+        } else {
+            super::ineq_extra::flip_op(op)
+        };
+        let result = super::ineq_trans_cmp::finish_log_poly(
             current,
             problem,
-            op,
             original_op,
-            inner,
-            base,
-            constant,
+            effective,
+            argument,
+            &poly,
+            &bound,
             var,
-        );
+        )?;
+        let Some(critical) = super::ineq_steps::log_critical(&poly, argument, &bound, var)? else {
+            return Ok(result);
+        };
+        let steps = super::ineq_steps::log_steps(current, var, argument, &critical);
+        return Ok(result.map(|outcome| super::ineq_steps::prepend(outcome, steps)));
     }
-    let Some(poly) = UniPoly::from_expr(argument, var)? else {
-        return Ok(None);
-    };
-    let Some(bound) = const_surd(&canon(&Expr::pow(base.clone(), constant.clone()))?) else {
-        return linear_symbolic_log(current, op, argument, base, constant, var);
-    };
-    let Some(order) = bound
-        .b()
-        .is_zero()
-        .then(|| base_order(base))
-        .transpose()?
-        .flatten()
-    else {
-        return Ok(None);
-    };
-    let effective = if order == Ordering::Greater {
-        op
-    } else {
-        super::ineq_extra::flip_op(op)
-    };
-    let result = super::ineq_trans_cmp::finish_log_poly(
+    super::ineq_trans_rat::non_poly_log_ineq(
         current,
         problem,
+        op,
         original_op,
-        effective,
         argument,
-        &poly,
-        &bound,
+        base,
+        constant,
         var,
-    )?;
-    let Some(critical) = super::ineq_steps::log_critical(&poly, argument, &bound, var)? else {
-        return Ok(result);
-    };
-    let steps = super::ineq_steps::log_steps(current, var, argument, &critical);
-    Ok(result.map(|outcome| super::ineq_steps::prepend(outcome, steps)))
+    )
 }
 
 /// Solves `log_b(a*x + c) op k` when `b^k` is a positive non-surd constant (such as `e^(-2)`).
@@ -400,16 +395,25 @@ pub(crate) fn transcendental_solve(
     if let Some(out) = super::ineq_varbase::solve_varbase(current, problem, var)? {
         return Ok(Some(out));
     }
-    let Some((op, form)) = parse_form(problem, var) else {
-        return match super::ineq_trans_rad::solve_rational_sqrt(current, problem, var)? {
-            Some(out) => Ok(Some(out)),
-            None => super::ineq_trans_quad::quad_exp_ineq(current, problem, var),
-        };
-    };
-    let Some((original_op, _, _)) = relation(problem) else {
-        return Ok(None);
-    };
-    dispatch_form(current, problem, op, original_op, form, var)
+    if let Some((op, form)) = parse_form(problem, var)
+        && let Some((original_op, _, _)) = relation(problem)
+        && let Some(out) = dispatch_form(current, problem, op, original_op, form, var)?
+    {
+        return Ok(Some(out));
+    }
+    if let Some(out) = super::ineq_trans_rad::solve_rational_sqrt(current, problem, var)? {
+        return Ok(Some(out));
+    }
+    if let Some(out) = super::ineq_trans_rat::log_sum_ineq(current, problem, var)? {
+        return Ok(Some(out));
+    }
+    if let Some(out) = super::ineq_exp_prod::exp_product_or_factored(current, problem, var)? {
+        return Ok(Some(out));
+    }
+    if let Some(out) = super::ineq_surd_linear::solve_surd_ineq(current, problem, var)? {
+        return Ok(Some(out));
+    }
+    super::ineq_trans_quad::quad_exp_ineq(current, problem, var)
 }
 
 fn dispatch_form(

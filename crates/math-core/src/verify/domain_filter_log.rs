@@ -31,6 +31,7 @@ pub(super) fn substituted_log_residual_is_zero(
     let right = domain_check::substitute_expr(right, var, root);
     exact_log_residual_zero(&difference_expr(&left, &right))
         || exact_exp_equality_holds(&left, &right)
+        || super::exp_eq_verify::substituted_exp_zero(&left, &right)
         || super::domain_filter_log_ext::diff_linear_log_zero(ctx.original_problem, var, root)
         || super::domain_filter_log_quad::single_log_quad_zero(ctx.original_problem, var, root)
 }

@@ -24,11 +24,7 @@ pub(super) fn quad_exp_ineq(
     let Some((op, left, right)) = relation(problem) else {
         return Ok(None);
     };
-    let residual = canon(&Expr::add(vec![
-        left.clone(),
-        Expr::mul(vec![Expr::int(-1), right.clone()]),
-    ]))?;
-    let Some((base, slope, poly)) = extract_quad_exp_poly(&residual, var)? else {
+    let Some((base, slope, poly)) = extract_quad_exp_poly(left, right, var)? else {
         return Ok(None);
     };
     let mut pos_roots: Vec<QuadSurd> = roots_of(&poly)?
@@ -67,7 +63,9 @@ pub(super) fn quad_exp_ineq(
         let points = super::m2_sign_chart::points_of(surd_roots);
         return super::m2_sign_chart::attach(result, problem, var, op, points, &[]);
     }
-    if let Some(out) = &mut result {
+    if poly.degree() == Some(2)
+        && let Some(out) = &mut result
+    {
         let [c, b, a] = [0, 1, 2].map(|i| rat_expr(&poly.coeff(i)));
         let discriminant = Expr::add(vec![
             Expr::pow(b, Expr::int(2)),
@@ -161,22 +159,34 @@ fn positive_t_intervals(
 }
 
 fn extract_quad_exp_poly(
-    residual: &Expr,
+    left: &Expr,
+    right: &Expr,
     var: &SymbolId,
 ) -> Result<Option<(Expr, Rat, UniPoly)>, Unsupported> {
+    let mut signed = Vec::new();
+    flatten_signed(left, 1, &mut signed);
+    flatten_signed(right, -1, &mut signed);
     let mut raw_bases = Vec::new();
-    collect_exp_bases(residual, var, &mut raw_bases);
+    for (_, term) in &signed {
+        collect_exp_bases(term, var, &mut raw_bases);
+    }
     if raw_bases.is_empty() {
         return Ok(None);
     }
     raw_bases.sort();
-    let terms = super::eq_kernels_trans::flatten_terms(residual);
-    for candidate in raw_bases {
-        if let Some(found) = try_quad_exp_base(&terms, &candidate, var)? {
+    for candidate in &raw_bases {
+        if let Some(found) = try_quad_exp_base(&signed, candidate, var)? {
             return Ok(Some(found));
         }
     }
-    Ok(None)
+    try_two_base_homogeneous(&signed, var)
+}
+
+fn flatten_signed<'a>(expr: &'a Expr, sign: i8, out: &mut Vec<(i8, &'a Expr)>) {
+    match expr {
+        Expr::Add(items) => items.iter().for_each(|i| flatten_signed(i, sign, out)),
+        other => out.push((sign, other)),
+    }
 }
 
 fn collect_exp_bases(expr: &Expr, var: &SymbolId, out: &mut Vec<Expr>) {
@@ -184,6 +194,11 @@ fn collect_exp_bases(expr: &Expr, var: &SymbolId, out: &mut Vec<Expr>) {
         Expr::Pow(b, e) if is_valid_base(b) && e.free_symbols().contains(var) => {
             if !out.contains(b.as_ref()) {
                 out.push(b.as_ref().clone());
+            }
+            if let Some(root) = base_prime_root(b)
+                && !out.contains(&root)
+            {
+                out.push(root);
             }
         }
         Expr::Add(items) | Expr::Mul(items) => {
@@ -195,27 +210,56 @@ fn collect_exp_bases(expr: &Expr, var: &SymbolId, out: &mut Vec<Expr>) {
     }
 }
 
+fn base_prime_root(base: &Expr) -> Option<Expr> {
+    let r = crate::canon::eval::as_rat(&canon(base).ok()?)?;
+    if !r.is_positive() || r.is_one() {
+        return None;
+    }
+    let gt_one = if r > Rat::one() {
+        r
+    } else {
+        Rat::one().checked_div(&r).ok()?
+    };
+    let n = gt_one
+        .is_integer()
+        .then(|| gt_one.numer().to_i64())
+        .flatten()?;
+    for g in 2..=32_i64 {
+        let mut acc = g;
+        for _ in 2..=12 {
+            acc = acc.checked_mul(g)?;
+            if acc == n {
+                return Some(Expr::int(g));
+            }
+            if acc > n {
+                break;
+            }
+        }
+    }
+    None
+}
+
 fn try_quad_exp_base(
-    terms: &[Expr],
+    terms: &[(i8, &Expr)],
     candidate: &Expr,
     var: &SymbolId,
 ) -> Result<Option<(Expr, Rat, UniPoly)>, Unsupported> {
     let mut parsed: Vec<(Rat, Rat)> = Vec::new();
     let mut const_term = Rat::zero();
-    for term in terms {
-        if let Some(r) = crate::canon::eval::as_rat(&canon(term)?) {
-            const_term = const_term.checked_add(&r).map_err(num_error)?;
+    for &(sign, raw_term) in terms {
+        let term = canon(raw_term)?;
+        if let Some(r) = crate::canon::eval::as_rat(&term) {
+            let s = if sign < 0 { r.neg_val() } else { r };
+            const_term = const_term.checked_add(&s).map_err(num_error)?;
             continue;
         }
-        let Some((coeff, slope)) = parse_exp_term(term, candidate, var)? else {
+        let Some((coeff, slope)) = parse_exp_term(&term, candidate, var)? else {
             return Ok(None);
         };
-        parsed.push((coeff, slope));
+        let s = if sign < 0 { coeff.neg_val() } else { coeff };
+        parsed.push((s, slope));
     }
-    if parsed.is_empty() {
-        return Ok(None);
-    }
-    let min_abs = parsed
+    let Some(unit) = parsed
         .iter()
         .map(|(_, s)| {
             if s.is_negative() {
@@ -225,8 +269,8 @@ fn try_quad_exp_base(
             }
         })
         .filter(|s| !s.is_zero())
-        .min();
-    let Some(unit) = min_abs else {
+        .min()
+    else {
         return Ok(None);
     };
     let (mut c_neg, mut c_zero, mut c_one, mut c_two) =
@@ -251,11 +295,100 @@ fn try_quad_exp_base(
         vec![c_neg, c_zero, c_one]
     } else if !c_two.is_zero() {
         vec![c_zero, c_one, c_two]
+    } else if !c_one.is_zero() {
+        vec![c_zero, c_one]
     } else {
         return Ok(None);
     };
     let poly = UniPoly::from_coeffs(coeffs)?;
-    Ok((poly.degree() == Some(2)).then_some((candidate.clone(), unit, poly)))
+    Ok(matches!(poly.degree(), Some(1 | 2)).then_some((candidate.clone(), unit, poly)))
+}
+
+fn try_two_base_homogeneous(
+    terms: &[(i8, &Expr)],
+    var: &SymbolId,
+) -> Result<Option<(Expr, Rat, UniPoly)>, Unsupported> {
+    let mut groups: Vec<(Rat, Rat)> = Vec::new();
+    let mut common_slope: Option<Rat> = None;
+    for &(sign, raw_term) in terms {
+        let term = canon(raw_term)?;
+        if matches!(term, Expr::Int(ref v) if v.is_zero()) {
+            continue;
+        }
+        let Some((base_r, coeff, slope)) = parse_own_base_exp(&term, var)? else {
+            return Ok(None);
+        };
+        if let Some(ref s) = common_slope {
+            if *s != slope {
+                return Ok(None);
+            }
+        } else {
+            common_slope = Some(slope);
+        }
+        let sc = if sign < 0 { coeff.neg_val() } else { coeff };
+        if let Some(entry) = groups.iter_mut().find(|(b, _)| *b == base_r) {
+            entry.1 = entry.1.checked_add(&sc).map_err(num_error)?;
+        } else {
+            groups.push((base_r, sc));
+        }
+    }
+    groups.retain(|(_, c)| !c.is_zero());
+    let (Some(slope), [(b1, c1), (b2, c2)]) = (common_slope, groups.as_slice()) else {
+        return Ok(None);
+    };
+    let ratio_base = b1.checked_div(b2).map_err(num_error)?;
+    if !ratio_base.is_positive() || ratio_base.is_one() {
+        return Ok(None);
+    }
+    let poly = UniPoly::from_coeffs(vec![c2.clone(), c1.clone()])?;
+    Ok(Some((rat_expr(&ratio_base), slope, poly)))
+}
+
+fn parse_own_base_exp(term: &Expr, var: &SymbolId) -> Result<Option<(Rat, Rat, Rat)>, Unsupported> {
+    let factors = match term {
+        Expr::Mul(items) => items.as_slice(),
+        other => core::slice::from_ref(other),
+    };
+    let (mut coeff, mut found_pow) = (Rat::one(), None);
+    for f in factors {
+        if let Some(r) = crate::canon::eval::as_rat(f) {
+            coeff = coeff.checked_mul(&r).map_err(num_error)?;
+        } else if let Expr::Pow(b, e) = f
+            && is_valid_base(b)
+            && e.free_symbols().contains(var)
+            && found_pow.is_none()
+        {
+            found_pow = Some((b.as_ref(), e.as_ref()));
+        } else {
+            return Ok(None);
+        }
+    }
+    let Some((base, exp)) = found_pow else {
+        return Ok(None);
+    };
+    let Some(base_r) = crate::canon::eval::as_rat(&canon(base)?) else {
+        return Ok(None);
+    };
+    let Some(poly) = UniPoly::from_expr(exp, var)? else {
+        return Ok(None);
+    };
+    if poly.degree() != Some(1) {
+        return Ok(None);
+    }
+    let slope = poly.coeff(1);
+    let shift = poly.coeff(0);
+    if !shift.is_zero() {
+        let Some(si) = shift.is_integer().then(|| shift.numer().to_i64()).flatten() else {
+            return Ok(None);
+        };
+        let Some(si32) = i32::try_from(si).ok().filter(|n| n.unsigned_abs() <= 16) else {
+            return Ok(None);
+        };
+        coeff = coeff
+            .checked_mul(&base_r.checked_pow(si32).map_err(num_error)?)
+            .map_err(num_error)?;
+    }
+    Ok(Some((base_r, coeff, slope)))
 }
 
 fn parse_exp_term(

@@ -28,6 +28,9 @@ pub(super) fn check_linear_log(
     if let Some(verdict) = super::ineq_varbase_verify::check_varbase(ctx, var, claimed) {
         return Some(verdict);
     }
+    if let Some(verdict) = super::ineq_surd_verify::check_surd_linear(ctx, var, claimed) {
+        return Some(verdict);
+    }
     let (op, argument, base, constant) = parse_linear_log(ctx.original_problem)?;
     if exact_eval::constant_expr_value(&Expr::pow(base.clone(), constant.clone())).is_some() {
         return None;
@@ -171,7 +174,7 @@ fn log_parts(expr: &Expr) -> Option<(&Expr, Expr)> {
 }
 
 fn base_increasing(base: &Expr) -> Option<bool> {
-    if matches!(base, Expr::Const(MathConst::E)) {
+    if matches!(base, Expr::Const(MathConst::E | MathConst::Pi)) {
         return Some(true);
     }
     let value = exact_eval::constant_rational(base)?;

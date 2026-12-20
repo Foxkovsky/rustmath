@@ -20,6 +20,7 @@ pub(crate) fn shape_boundaries(problem: &Expr, var: &SymbolId, out: &mut Vec<Qua
     }
     super::ineq_shapes_abs::add_boundaries(left, right, var, out);
     super::ineq_shapes_rad::add_boundaries(left, right, var, out);
+    super::ineq_shapes_exp::add_boundaries(left, right, var, out);
 }
 
 fn shape_boundaries_pair(
@@ -216,6 +217,7 @@ fn shape_complete(problem: &Expr, var: &SymbolId, critical: &[QuadSurd]) -> bool
         || shape_complete_pair(right, left, var, critical)
         || super::ineq_shapes_abs::is_complete(left, right, var, critical)
         || super::ineq_shapes_rad::is_complete(left, right, var, critical)
+        || super::ineq_shapes_exp::is_complete(left, right, var, critical)
 }
 
 fn shape_complete_pair(left: &Expr, right: &Expr, var: &SymbolId, critical: &[QuadSurd]) -> bool {
@@ -386,6 +388,7 @@ pub(crate) fn transcendental_sign(
     shape_sign(left, right, var, point)
         .or_else(|| shape_sign(right, left, var, point).map(Ordering::reverse))
         .or_else(|| super::ineq_shapes_rad::sign_at(left, right, var, point))
+        .or_else(|| super::ineq_shapes_exp::sign_at(left, right, var, point))
 }
 
 fn shape_sign(left: &Expr, right: &Expr, var: &SymbolId, point: &QuadSurd) -> Option<Ordering> {
@@ -459,7 +462,7 @@ fn single_log_sign(
 }
 
 fn log_base_order(base: &Expr) -> Option<Ordering> {
-    if *base == Expr::Const(MathConst::E) {
+    if matches!(base, Expr::Const(MathConst::E | MathConst::Pi)) {
         return Some(Ordering::Greater);
     }
     let one = QuadSurd::from_rat(&Rat::one());

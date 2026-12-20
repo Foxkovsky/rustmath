@@ -25,26 +25,27 @@ fn exp_same_base(step: &crate::ast::Step) -> Option<VerifyFailure> {
     let (RelOp::Eq, left, right) = rel_parts(&step.before)? else {
         return Some(VerifyFailure::NonZeroResidual);
     };
-    let Some((coefficient, base, first)) = scaled_power(left) else {
-        return Some(VerifyFailure::NonZeroResidual);
-    };
-    if !exact_eval::valid_exp_base(base) {
-        return Some(VerifyFailure::FactorNotProvablyNonZero(base.clone()));
+    if let Some((coefficient, base, first)) = scaled_power(left) {
+        if !exact_eval::valid_exp_base(base) {
+            return Some(VerifyFailure::FactorNotProvablyNonZero(base.clone()));
+        }
+        if coefficient == eval::one_surd()
+            && let Expr::Pow(other, second) = right
+        {
+            exp_both_powers(base, first, other, second, &step.after)?;
+        } else {
+            let rhs = if coefficient == eval::one_surd() {
+                right.clone()
+            } else {
+                Expr::mul(vec![
+                    right.clone(),
+                    Expr::pow(coefficient.to_expr(), Expr::int(-1)),
+                ])
+            };
+            exp_power_const(base, first, &rhs, &step.after)?;
+        }
     }
-    if coefficient == eval::one_surd()
-        && let Expr::Pow(other, second) = right
-    {
-        return exp_both_powers(base, first, other, second, &step.after);
-    }
-    let rhs = if coefficient == eval::one_surd() {
-        right.clone()
-    } else {
-        Expr::mul(vec![
-            right.clone(),
-            Expr::pow(coefficient.to_expr(), Expr::int(-1)),
-        ])
-    };
-    exp_power_const(base, first, &rhs, &step.after)
+    super::exp_eq_verify::check_exp_same_base(left, right, &step.after)
 }
 
 fn exp_both_powers(

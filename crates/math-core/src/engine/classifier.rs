@@ -219,10 +219,11 @@ fn classify_inequality_input(
         ProblemKind::TranscendentalIneq { var: var.clone() }
     } else if contains_abs(input, &var) {
         ProblemKind::AbsIneq { var: var.clone() }
-    } else if contains_radical(input, &var) || contains_exp(input, &var) {
+    } else if contains_radical(input, &var)
+        || contains_exp(input, &var)
+        || contains_powers_logs(input)
+    {
         ProblemKind::TranscendentalIneq { var: var.clone() }
-    } else if contains_powers_logs(input) {
-        return Err(Unsupported::OutOfScope("inequality_form_not_supported"));
     } else if super::ineq_power::matches_poly_ineq(input, &var) {
         ProblemKind::PolyIneq { var: var.clone() }
     } else if inequality_is_rational(input, &var)? {

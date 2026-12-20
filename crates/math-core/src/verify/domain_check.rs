@@ -245,6 +245,9 @@ fn insert_positive(argument: &Expr, out: &mut BTreeSet<Constraint>) {
     out.insert(Constraint::Positive(argument.clone()));
 }
 fn require_log_base(base: &Expr, out: &mut BTreeSet<Constraint>) {
+    if matches!(base, Expr::Const(MathConst::E | MathConst::Pi)) {
+        return;
+    }
     if !base.free_symbols().is_empty() {
         out.insert(Constraint::Positive(base.clone()));
         out.insert(Constraint::NonZero(minus_one(base)));
@@ -424,10 +427,17 @@ fn constraint_holds(constraint: &Constraint, var: &crate::ast::SymbolId, point: 
         Constraint::Negative(expr) => (expr, 3u8),
         Constraint::Zero(expr) => (expr, 4u8),
     };
-    let Some(value) = exact_eval::eval_at_point(expr, var, point) else {
-        return false;
-    };
-    let Some(sign) = surd_sign(&value) else {
+    let sign = if let Some(value) = exact_eval::eval_at_point(expr, var, point) {
+        let Some(s) = surd_sign(&value) else {
+            return false;
+        };
+        s
+    } else if let Expr::Pow(base, exp) = expr
+        && known_positive(base)
+        && exact_eval::eval_at_point(exp, var, point).is_some()
+    {
+        Ordering::Greater
+    } else {
         return false;
     };
     match kind {

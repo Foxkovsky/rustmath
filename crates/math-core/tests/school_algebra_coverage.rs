@@ -83,3 +83,66 @@ fn affine_radical_and_rational_times_sqrt_inequalities_solve_and_verify() {
         );
     }
 }
+
+#[test]
+fn exp_log_rational_product_quad_and_sum_inequalities_solve_and_verify() {
+    for proto in [
+        "{5^(2*x+1)>5^x+4}",
+        "{25^x<6*5^x-5}",
+        "{4^x-2^(2*(x-1))+8^(frac({2},{3})*(x-2))>52}",
+        "{2^(x+2)-2^(x+3)-2^(x+4)>5^(x+1)-5^(x+2)}",
+        "{x^2*3^x-3^(x+1)<=0}",
+        "{((frac({3},{7}))^(frac({1},{x^2})))^(x^2-2*x)>=1}",
+        "{(frac({2},{7}))^(3*(2*x-7))*12.25^(frac({4*x+1},{2}))>=1}",
+        "{root2({0.8^(x*(x-3))})>0.64}",
+        "{0.2^(frac({x^2+2},{x^2-1}))>25}",
+        "{log({frac({3*x-5},{x+1})},{3})<=1}",
+        "{log({frac({3*x-1},{x+2})},{frac({1},{3})})<1}",
+        "{log({frac({2*x-8},{x-2})},{1.5})<0}",
+        "{log({x+27},{\\pi})-log({16-2*x},{\\pi})<log({x},{\\pi})}",
+    ] {
+        let sol = solve_verified(proto, Some("x"));
+        assert_eq!(sol.method, MethodId::InequalityTranscendental);
+        assert!(
+            matches!(sol.answer, Answer::IntervalSet { ref intervals, .. } if !intervals.is_empty())
+        );
+    }
+}
+
+#[test]
+fn common_base_product_and_two_base_homogeneous_exp_equations_solve_and_verify() {
+    for proto in [
+        "{=({frac({1},{16*root2({2})})*0.125^x},{4^(frac({1-x},{2}))})}",
+        "{=({2^(x^2-3)*5^(x^2-3)},{0.01*(10^(x-1))^3})}",
+        "{=({0.6^x*(frac({25},{9}))^(x^2-12)},{(frac({27},{125}))^3})}",
+        "{=({7^x*(root2({2}))^(2*x^2-6)-(frac({7},{4}))^x},{0})}",
+        "{=({2^(x^2-1)-3^(x^2)},{3^(x^2-1)-2^(x^2+2)})}",
+        "{=({5^(x+6)-3^(x+7)},{43*5^(x+4)-19*3^(x+5)})}",
+        "{=({5^(2*x-1)+2^(2*x)-5^(2*x)+2^(2*x+2)},{0})}",
+    ] {
+        let sol = solve_verified(proto, Some("x"));
+        assert!(matches!(sol.answer, Answer::RootSet { ref roots, .. } if !roots.is_empty()));
+    }
+}
+
+#[test]
+fn constant_surd_linear_and_scaled_rational_inequalities_solve_and_verify() {
+    for proto in [
+        "{(3-root2({10}))*(2*x-7)<0}",
+        "{3*root2({11})*(5-2*x)>10*(5-2*x)}",
+        "{frac({2*x-3},{4*root2({6})-10})>5+2*root2({6})}",
+        "{(1-root2({2}))*(4-5*x)<=frac({root2({2})},{2+root2({2})})}",
+        "{3*root2({2})-3>2*x*(1-root2({2}))}",
+        "{(3*root2({10})-6*root2({3}))*x<5*(2*root2({3})-root2({10}))}",
+        "{(1+x*root2({3}))*root2({2})<x+2*root2({3})}",
+        "{root2({6})*(2-x)>5-2*x}",
+        "{frac({2-root2({5})},{4-3*x})<=0}",
+        "{frac({2*root2({2})-3},{4+5*x})<0}",
+    ] {
+        let sol = solve_verified(proto, Some("x"));
+        assert_eq!(sol.method, MethodId::InequalityTranscendental);
+        assert!(
+            matches!(sol.answer, Answer::IntervalSet { ref intervals, .. } if !intervals.is_empty())
+        );
+    }
+}
