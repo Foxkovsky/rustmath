@@ -8,13 +8,14 @@ use crate::num::{Int, Rat};
 use super::m3_trig_eq_forms::linear_argument;
 use super::m3_trig_eq_values::principal_angle;
 
-/// One normalized `f(u) op value` inequality.
+/// One normalized `f(u) op value` (or `|f(u)| op value`) inequality.
 pub(crate) struct TrigIneq {
     pub(crate) func: FuncKind,
     pub(crate) k: Rat,
     pub(crate) b: Expr,
     pub(crate) op: RelOp,
     pub(crate) value: QuadSurd,
+    pub(crate) abs_wrapped: bool,
 }
 
 /// One interval family in the raw argument `u`.
@@ -33,10 +34,14 @@ pub(crate) enum IneqSolution {
 }
 
 fn is_trig(kind: FuncKind) -> bool {
-    matches!(kind, FuncKind::Sin | FuncKind::Cos | FuncKind::Tan)
+    matches!(
+        kind,
+        FuncKind::Sin | FuncKind::Cos | FuncKind::Tan | FuncKind::Cot
+    )
 }
 
-/// Recognizes `a * f(k*x + b) + c op d` (including bare `f(k*x + b) op d`).
+/// Recognizes `a * f(k*x + b) + c op d`, `a * |f(k*x + b)| + c op d`,
+/// `a * sin(u) * cos(u) + c op d`, and `a * (cos^2(u) - sin^2(u)) + c op d`.
 pub(crate) fn classify(problem: &Expr, var: &SymbolId) -> Option<TrigIneq> {
     let Expr::Rel(op, left, right) = problem else {
         return None;
@@ -44,7 +49,8 @@ pub(crate) fn classify(problem: &Expr, var: &SymbolId) -> Option<TrigIneq> {
     if *op == RelOp::Eq {
         return None;
     }
-    let (func, argument, value, eff_op) = extract_affine_trig(*op, left, right)?;
+    let (func, argument, value, eff_op, abs_wrapped) = extract_affine_trig(*op, left, right)
+        .or_else(|| super::m3_trig_ineq_ext::extract_cos_double(*op, left, right))?;
     let (k, b) = linear_argument(&argument, var)?;
     Some(TrigIneq {
         func,
@@ -52,6 +58,7 @@ pub(crate) fn classify(problem: &Expr, var: &SymbolId) -> Option<TrigIneq> {
         b,
         op: eff_op,
         value,
+        abs_wrapped,
     })
 }
 
@@ -59,11 +66,11 @@ fn extract_affine_trig(
     op: RelOp,
     left: &Expr,
     right: &Expr,
-) -> Option<(FuncKind, Expr, QuadSurd, RelOp)> {
+) -> Option<(FuncKind, Expr, QuadSurd, RelOp, bool)> {
     let mut terms = Vec::new();
     flatten_add_signed(left, 1, &mut terms);
     flatten_add_signed(right, -1, &mut terms);
-    let mut trig: Option<(FuncKind, Expr, QuadSurd)> = None;
+    let mut trig: Option<(FuncKind, Expr, QuadSurd, bool)> = None;
     let mut const_sum = QuadSurd::from_rat(&Rat::zero());
     for (sign, term) in terms {
         if term.free_symbols().is_empty() {
@@ -76,21 +83,21 @@ fn extract_affine_trig(
             const_sum = const_sum.checked_add(&signed).ok()?;
             continue;
         }
-        let (coeff, kind, arg) = scaled_trig(term)?;
+        let (coeff, kind, arg, abs_w) = scaled_trig(term)?;
         let eff_coeff = if sign < 0 {
             coeff.checked_mul(&neg_one()).ok()?
         } else {
             coeff
         };
         match &mut trig {
-            None => trig = Some((kind, arg, eff_coeff)),
-            Some((ek, ea, ec)) if *ek == kind && *ea == arg => {
+            None => trig = Some((kind, arg, eff_coeff, abs_w)),
+            Some((ek, ea, ec, eabs)) if *ek == kind && *ea == arg && *eabs == abs_w => {
                 *ec = ec.checked_add(&eff_coeff).ok()?;
             }
             _ => return None,
         }
     }
-    let (func, arg, coeff) = trig?;
+    let (func, arg, coeff, abs_wrapped) = trig?;
     let sign = coeff.sign_real().ok()?;
     if sign == core::cmp::Ordering::Equal {
         return None;
@@ -105,40 +112,66 @@ fn extract_affine_trig(
     } else {
         op
     };
-    Some((func, arg, rhs, eff_op))
+    Some((func, arg, rhs, eff_op, abs_wrapped))
 }
 
-fn scaled_trig(expr: &Expr) -> Option<(QuadSurd, FuncKind, Expr)> {
-    if let Expr::Func(kind, args) = expr
-        && is_trig(*kind)
-        && let [arg] = args.as_slice()
-    {
-        return Some((QuadSurd::from_rat(&Rat::one()), *kind, arg.clone()));
+fn scaled_trig(expr: &Expr) -> Option<(QuadSurd, FuncKind, Expr, bool)> {
+    if let Some((kind, arg, abs_w)) = bare_trig_or_abs(expr) {
+        return Some((QuadSurd::from_rat(&Rat::one()), kind, arg, abs_w));
     }
     let Expr::Mul(items) = expr else {
         return None;
     };
     let mut coeff = QuadSurd::from_rat(&Rat::one());
-    let mut found = None;
+    let mut funcs: Vec<(FuncKind, Expr, bool)> = Vec::new();
     for item in items {
         if item.free_symbols().is_empty() {
             let val = QuadSurd::try_from_expr(&canon(item).ok()?).ok()??;
             coeff = coeff.checked_mul(&val).ok()?;
-        } else if let Expr::Func(kind, args) = item
-            && is_trig(*kind)
-            && let [arg] = args.as_slice()
-            && found.is_none()
-        {
-            found = Some((*kind, arg.clone()));
         } else {
-            return None;
+            funcs.push(bare_trig_or_abs(item)?);
         }
     }
-    let (kind, arg) = found?;
-    Some((coeff, kind, arg))
+    match funcs.as_slice() {
+        [(kind, arg, abs_w)] => Some((coeff, *kind, arg.clone(), *abs_w)),
+        [(FuncKind::Sin, a1, false), (FuncKind::Cos, a2, false)]
+        | [(FuncKind::Cos, a1, false), (FuncKind::Sin, a2, false)]
+            if a1 == a2 =>
+        {
+            let half = QuadSurd::from_rat(&Rat::new(Int::from_i64(1), Int::from_i64(2)).ok()?);
+            let doubled = canon(&Expr::mul(vec![Expr::int(2), a1.clone()])).ok()?;
+            Some((
+                coeff.checked_mul(&half).ok()?,
+                FuncKind::Sin,
+                doubled,
+                false,
+            ))
+        }
+        _ => None,
+    }
 }
 
-fn flatten_add_signed<'a>(expr: &'a Expr, sign: i8, out: &mut Vec<(i8, &'a Expr)>) {
+fn bare_trig_or_abs(expr: &Expr) -> Option<(FuncKind, Expr, bool)> {
+    let Expr::Func(kind, args) = expr else {
+        return None;
+    };
+    let [arg] = args.as_slice() else {
+        return None;
+    };
+    if is_trig(*kind) {
+        return Some((*kind, arg.clone(), false));
+    }
+    if *kind == FuncKind::Abs
+        && let Expr::Func(inner_kind, inner_args) = arg
+        && matches!(inner_kind, FuncKind::Sin | FuncKind::Cos)
+        && let [inner_arg] = inner_args.as_slice()
+    {
+        return Some((*inner_kind, inner_arg.clone(), true));
+    }
+    None
+}
+
+pub(super) fn flatten_add_signed<'a>(expr: &'a Expr, sign: i8, out: &mut Vec<(i8, &'a Expr)>) {
     match expr {
         Expr::Add(items) => {
             for item in items {
@@ -149,11 +182,11 @@ fn flatten_add_signed<'a>(expr: &'a Expr, sign: i8, out: &mut Vec<(i8, &'a Expr)
     }
 }
 
-fn flip(op: RelOp) -> RelOp {
+pub(super) fn flip(op: RelOp) -> RelOp {
     match op {
         RelOp::Lt => RelOp::Gt,
-        RelOp::Le => RelOp::Ge,
         RelOp::Gt => RelOp::Lt,
+        RelOp::Le => RelOp::Ge,
         RelOp::Ge => RelOp::Le,
         RelOp::Eq | RelOp::Neq => op,
     }
@@ -161,7 +194,10 @@ fn flip(op: RelOp) -> RelOp {
 
 /// Solves the inequality on one principal period.
 pub(crate) fn solve(form: &TrigIneq) -> Option<IneqSolution> {
-    let period = if matches!(form.func, FuncKind::Tan) {
+    if form.abs_wrapped {
+        return super::m3_trig_ineq_ext::solve_abs_trig(form);
+    }
+    let period = if matches!(form.func, FuncKind::Tan | FuncKind::Cot) {
         pi_times(1)
     } else {
         pi_times(2)
@@ -189,6 +225,9 @@ pub(crate) fn solve(form: &TrigIneq) -> Option<IneqSolution> {
     Some(match form.func {
         FuncKind::Sin => IneqSolution::Periodic(sine_interval(form, &period)?),
         FuncKind::Cos => IneqSolution::Periodic(cosine_interval(form, &period)?),
+        FuncKind::Cot => {
+            IneqSolution::Periodic(super::m3_trig_ineq_ext::cotangent_interval(form, &period)?)
+        }
         _ => IneqSolution::Periodic(tangent_interval(form, &period)?),
     })
 }
@@ -239,7 +278,7 @@ fn tangent_interval(form: &TrigIneq, period: &Expr) -> Option<Vec<Bound>> {
     }])
 }
 
-fn finish(op: RelOp, lower: Expr, upper: Expr, period: &Expr) -> Option<Vec<Bound>> {
+pub(super) fn finish(op: RelOp, lower: Expr, upper: Expr, period: &Expr) -> Option<Vec<Bound>> {
     let closed = matches!(op, RelOp::Ge | RelOp::Le);
     let lower = canon(&lower).ok()?;
     let upper = canon(&upper).ok()?;
@@ -255,7 +294,7 @@ fn finish(op: RelOp, lower: Expr, upper: Expr, period: &Expr) -> Option<Vec<Boun
     }])
 }
 
-fn full_period(period: &Expr) -> Bound {
+pub(super) fn full_period(period: &Expr) -> Bound {
     let start = pi_times(1);
     Bound {
         lower: start.clone(),
@@ -266,22 +305,22 @@ fn full_period(period: &Expr) -> Bound {
     }
 }
 
-fn pi_times(multiple: i64) -> Expr {
+pub(super) fn pi_times(multiple: i64) -> Expr {
     Expr::mul(vec![
         crate::engine::poly_extract::rat_expr(&Rat::from_i64(multiple)),
         Expr::constant(crate::ast::MathConst::Pi),
     ])
 }
 
-fn add(left: &Expr, right: &Expr) -> Expr {
+pub(super) fn add(left: &Expr, right: &Expr) -> Expr {
     Expr::add(vec![left.clone(), right.clone()])
 }
 
-fn neg(expr: &Expr) -> Expr {
+pub(super) fn neg(expr: &Expr) -> Expr {
     Expr::mul(vec![Expr::int(-1), expr.clone()])
 }
 
-fn neg_one() -> QuadSurd {
+pub(super) fn neg_one() -> QuadSurd {
     QuadSurd::from_rat(
         &Rat::new(Int::from_i64(-1), Int::from_i64(1)).unwrap_or_else(|_| Rat::zero()),
     )

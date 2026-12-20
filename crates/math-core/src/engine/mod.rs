@@ -142,6 +142,7 @@ mod m3_trig_eq_values;
 mod m3_trig_fallback;
 mod m3_trig_identities;
 mod m3_trig_ineq;
+mod m3_trig_ineq_ext;
 mod m3_trig_inv;
 mod m3_trig_rat;
 mod m3_trig_rat_poly;
