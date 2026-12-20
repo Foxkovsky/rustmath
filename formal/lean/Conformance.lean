@@ -86,6 +86,7 @@ import RisingFactSumCert
 import PellEquationCert
 import ComplexPolarExpCert
 import ContinuedFractionCert
+import Matrix3x3InverseCert
 
 open RustMath.Cert
 
@@ -1233,3 +1234,17 @@ theorem accept_continued_fraction_convergents_and_coprimality :
     (cfMat [3, 7, 15, 1]).det = 1 ∧
     Nat.gcd (cfMat [3, 7, 15, 1]).a.natAbs (cfMat [3, 7, 15, 1]).c.natAbs = 1 := by
   exact ⟨by decide, by decide, cfMat_det [3, 7, 15, 1], cf_convergent_coprime [3, 7, 15, 1]⟩
+
+-- v5.3 3x3 Adjugate Matrix Identity & 3x3 Cramer's Rule (`Matrix3x3InverseCert`)
+theorem accept_mat3_adjugate_and_cramer3 :
+    (∀ A : Mat3Z, Mat3Z.mul A (Mat3Z.adj A) = Mat3Z.diag A.det ∧
+      Mat3Z.mul (Mat3Z.adj A) A = Mat3Z.diag A.det) ∧
+    (∀ (A : Mat3Z) (x b : Vec3Z), Mat3Z.applyVec A x = b →
+      A.det * x.x = (Mat3Z.repCol1 A b).det ∧
+      A.det * x.y = (Mat3Z.repCol2 A b).det ∧
+      A.det * x.z = (Mat3Z.repCol3 A b).det) ∧
+    (∀ (A : Mat3Z) (x1 x2 b : Vec3Z), A.det ≠ 0 →
+      Mat3Z.applyVec A x1 = b → Mat3Z.applyVec A x2 = b → x1 = x2) := by
+  exact ⟨fun A => ⟨Mat3Z.mul_adj A, Mat3Z.adj_mul A⟩,
+    fun _ _ _ h => cramer3_sound h,
+    fun _ _ _ _ hd h1 h2 => cramer3_unique hd h1 h2⟩
