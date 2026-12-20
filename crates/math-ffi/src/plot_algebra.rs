@@ -46,6 +46,9 @@ pub(crate) fn build_algebra_plot(
         Answer::SystemSolution { .. } | Answer::SolutionTuples { .. } => {
             crate::plot_system::build_system_plot(solution, report, locale)
         }
+        Answer::PeriodicSet { .. } | Answer::PeriodicIntervalSet { .. } => {
+            crate::plot_trig::build_trig_plot(solution, report, locale)
+        }
         _ => None,
     }
 }

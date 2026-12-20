@@ -24,6 +24,7 @@ mod plot_conic;
 mod plot_inequality;
 mod plot_sampling;
 mod plot_system;
+mod plot_trig;
 
 pub use api::{ffi_parse, ffi_solve, ffi_solve_json};
 pub use dto::{
