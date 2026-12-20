@@ -247,6 +247,7 @@ mod taylor;
 mod taylor_series;
 mod trans_steps;
 mod transcendental_eq;
+mod trig_hom_proj;
 mod trig_homogeneous;
 mod vector;
 mod vector_compound;

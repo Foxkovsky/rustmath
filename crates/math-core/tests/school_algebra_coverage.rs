@@ -325,3 +325,31 @@ fn generalized_harmonic_trig_equations_solve_and_verify() {
         );
     }
 }
+
+#[test]
+fn generalized_homogeneous_and_rational_tangent_trig_equations_solve_and_verify() {
+    for (proto, var) in [
+        (r"{1-cos({\pi+x})-sin({frac({3\pi+x},{2})})=0}", "x"),
+        (r"{2*(tan({frac({t},{2})})-1)=cos({t})}", "t"),
+        (r"{2*(tan({x}))^3-2*(tan({x}))^2+3*tan({x})-3=0}", "x"),
+        (r"{2*(tan({3x}))^4-3*(tan({3x}))^2+1=0}", "x"),
+        (r"{3*(cos({x}))^2=(sin({x}))^2+sin({2x})}", "x"),
+        (
+            r"{4*sin({x})*cos({frac({\pi},{2})-x})+4*sin({\pi+x})*cos({x})+2*sin({frac({3\pi},{2})-x})*cos({\pi+x})=1}",
+            "x",
+        ),
+        (
+            r"{2*sin({x})*cos({frac({3\pi},{2})+x})-3*sin({\pi-x})*cos({x})+sin({frac({\pi},{2})+x})*cos({x})=0}",
+            "x",
+        ),
+        (r"{frac({1},{cos({3t})})-6*cos({3t})=4*sin({3t})}", "t"),
+    ] {
+        let sol = solve_verified(proto, Some(var));
+        assert_eq!(sol.confidence, Confidence::Proved, "{proto}");
+        assert!(
+            matches!(sol.answer, Answer::PeriodicSet { .. }),
+            "expected PeriodicSet for {proto}, got {:?}",
+            sol.answer
+        );
+    }
+}

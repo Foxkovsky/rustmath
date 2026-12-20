@@ -93,18 +93,52 @@ fn split_linear_term(term: &Expr, var: &SymbolId) -> Option<(Rat, LinearAtom)> {
     Some((coeff, atom?))
 }
 
-fn parse_angle_rat(e: &Expr, var: &SymbolId) -> Option<(Rat, i64)> {
-    let mut terms = Vec::new();
-    let mut stack = vec![e];
-    while let Some(node) = stack.pop() {
-        match node {
-            Expr::Add(v) => stack.extend(v.iter()),
-            other => terms.push(other),
+fn collect_scaled_angle_terms<'a>(
+    e: &'a Expr,
+    scale: &Rat,
+    out: &mut Vec<(Rat, &'a Expr)>,
+) -> Option<()> {
+    match e {
+        Expr::Add(v) => {
+            for item in v {
+                collect_scaled_angle_terms(item, scale, out)?;
+            }
+            Some(())
+        }
+        Expr::Mul(items) => {
+            let mut add_node: Option<&Expr> = None;
+            let mut rest_rat = scale.clone();
+            let mut non_rat = Vec::new();
+            for item in items {
+                if matches!(item, Expr::Add(_)) && add_node.is_none() {
+                    add_node = Some(item);
+                } else if let Some(r) = rat_from_expr(item) {
+                    rest_rat = rest_rat.checked_mul(&r).ok()?;
+                } else {
+                    non_rat.push(item);
+                }
+            }
+            if let Some(add) = add_node
+                && non_rat.is_empty()
+            {
+                return collect_scaled_angle_terms(add, &rest_rat, out);
+            }
+            out.push((scale.clone(), e));
+            Some(())
+        }
+        other => {
+            out.push((scale.clone(), other));
+            Some(())
         }
     }
+}
+
+fn parse_angle_rat(e: &Expr, var: &SymbolId) -> Option<(Rat, i64)> {
+    let mut terms = Vec::new();
+    collect_scaled_angle_terms(e, &Rat::one(), &mut terms)?;
     let mut slope = Rat::zero();
     let mut pi_coeff = Rat::zero();
-    for term in terms {
+    for (scale, term) in terms {
         if let Some(r) = rat_from_expr(term) {
             if r.is_zero() {
                 continue;
@@ -112,9 +146,10 @@ fn parse_angle_rat(e: &Expr, var: &SymbolId) -> Option<(Rat, i64)> {
             return None;
         }
         let (coeff, atom) = split_linear_term(term, var)?;
+        let scaled = coeff.checked_mul(&scale).ok()?;
         match atom {
-            LinearAtom::Var => slope = slope.checked_add(&coeff).ok()?,
-            LinearAtom::Pi => pi_coeff = pi_coeff.checked_add(&coeff).ok()?,
+            LinearAtom::Var => slope = slope.checked_add(&scaled).ok()?,
+            LinearAtom::Pi => pi_coeff = pi_coeff.checked_add(&scaled).ok()?,
         }
     }
     let scaled_pi = pi_coeff.checked_mul(&Rat::from_i64(12)).ok()?;

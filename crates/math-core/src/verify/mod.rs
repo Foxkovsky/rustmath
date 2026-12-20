@@ -156,6 +156,7 @@ mod trig_equiv_inv;
 mod trig_equiv_inv_ext;
 mod trig_equiv_norm;
 mod trig_equiv_radicals;
+mod trig_hom_proj;
 mod trig_homogeneous;
 mod zero_simplify;
 pub(crate) use chain_equiv::is_no_op;

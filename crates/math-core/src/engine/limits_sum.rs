@@ -64,7 +64,7 @@ pub(super) fn solve_sum_limit(
         },
         args: witnesses,
         kind: StepKind::Transform,
-        rule: Some("limit_algebraic"),
+        rule: Some("limit_substitute"),
         detail: None,
         substeps: Vec::new(),
     };
