@@ -222,7 +222,8 @@ fn shape_complete_pair(left: &Expr, right: &Expr, var: &SymbolId, critical: &[Qu
     }
     if let Some((deg, argument)) = super::ineq_chart::nth_root_argument(left) {
         let even_ok = !deg.is_multiple_of(2)
-            || (covered_expr(argument, var, critical) && covered_expr(right, var, critical));
+            || (covered_expr(argument, var, critical)
+                && covered_or_identically_zero(right, var, critical));
         return even_ok
             && covered_expr(
                 &difference_expr(

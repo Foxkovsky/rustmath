@@ -28,7 +28,7 @@ pub(crate) fn needs_algebraic_expand(expr: &Expr) -> bool {
                 && ((matches!(base.as_ref(), Expr::Pow(_, _) | Expr::Mul(_))
                     && as_int(exp).is_some())
                     || (matches!(base.as_ref(), Expr::Add(_))
-                        && as_int(exp).and_then(Int::to_i64).is_some_and(|n| n >= 2)));
+                        && as_int(exp).and_then(Int::to_i64).is_some_and(|n| n >= 3)));
             nested || needs_algebraic_expand(base) || needs_algebraic_expand(exp)
         }
         Expr::Add(items) | Expr::Mul(items) => items.iter().any(needs_algebraic_expand),

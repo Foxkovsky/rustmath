@@ -173,6 +173,12 @@ pub(super) fn quadratic_branches(
         branches.extend(nonzero_quadratic(a, b, c, &quadratic_base)?);
         return Ok(branches);
     }
+    let disc = discriminant(a, b, c)?;
+    if let Some(scale) = disc.exact_div_by(a)?.and_then(|q| q.as_constant().cloned())
+        && !scale.is_zero()
+    {
+        return proportional_disc_branches(a, b, c, &disc, &scale, base);
+    }
     let zero = guard(RelOp::Eq, a)?;
     let non_zero = guard(RelOp::Neq, a)?;
     let reduced_b = reduce_under_zero(b, a)?;
@@ -204,6 +210,40 @@ pub(super) fn quadratic_branches(
     } else {
         branches.extend(nonzero_quadratic(a, b, c, &quadratic_base)?);
     }
+    Ok(branches)
+}
+
+fn proportional_disc_branches(
+    a: &MultiPoly,
+    b: &MultiPoly,
+    c: &MultiPoly,
+    disc: &MultiPoly,
+    scale: &Rat,
+    base: &[Guard],
+) -> Result<Vec<Branch>, Unsupported> {
+    let zero = guard(RelOp::Eq, a)?;
+    let reduced_b = reduce_under_zero(b, a)?;
+    let reduced_c = reduce_under_zero(c, a)?;
+    let mut linear_base = base.to_vec();
+    linear_base.push(zero);
+    let mut branches = linear_branches(&reduced_b, &reduced_c, &linear_base)?;
+    let (pos_op, neg_op) = if scale.is_positive() {
+        (RelOp::Gt, RelOp::Lt)
+    } else {
+        (RelOp::Lt, RelOp::Gt)
+    };
+    branches.push(Branch {
+        condition: condition(base, Some(guard(neg_op, a)?)),
+        answer: Answer::NoSolution {
+            base_set: crate::ast::BaseSet::Real,
+        },
+        obligation: crate::ast::Obligation::NoSolutionProof,
+    });
+    branches.push(Branch {
+        condition: condition(base, Some(guard(pos_op, a)?)),
+        answer: two_roots(a, b, c, disc)?,
+        obligation: crate::ast::Obligation::RootIsolation { degree: 2 },
+    });
     Ok(branches)
 }
 

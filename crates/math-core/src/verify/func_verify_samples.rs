@@ -41,6 +41,39 @@ fn log_detail(function: &Expr, analysis: &FunctionAnalysis, limit: &CalcLine) ->
     None
 }
 
+fn asymptote_split_body<'a>(
+    function: &Expr,
+    analysis: &FunctionAnalysis,
+    lines: &'a [CalcLine],
+) -> Option<(Expr, &'a [CalcLine])> {
+    match lines {
+        [division, rest @ ..] if rest.len() == 4 => {
+            let [source, split] = division.chain.as_slice() else {
+                return None;
+            };
+            if source != function
+                || division.kind != CalcKind::ExprChain
+                || division.formula.is_some()
+            {
+                return None;
+            }
+            super::domain_check::check_domain(&analysis.domain, function, split).ok()?;
+            Some((split.clone(), rest))
+        }
+        rest if rest.len() == 4 => {
+            let Some(Expr::Limit { body, .. }) = &rest[0].formula else {
+                return None;
+            };
+            if !super::eval::equivalent(function, body) {
+                return None;
+            }
+            super::domain_check::check_domain(&analysis.domain, function, body).ok()?;
+            Some(((**body).clone(), rest))
+        }
+        _ => None,
+    }
+}
+
 // Individual limits are checked in detail::calc. Bind their arguments,
 // directions and results to this function and its advertised asymptotes.
 pub(super) fn asymptote_detail(
@@ -58,23 +91,13 @@ pub(super) fn asymptote_detail(
     {
         return log_detail(function, analysis, limit);
     }
-    let [division, limits @ ..] = lines.as_slice() else {
-        return None;
-    };
-    let [source, split] = division.chain.as_slice() else {
-        return None;
-    };
-    if source != function
-        || division.kind != CalcKind::ExprChain
-        || division.formula.is_some()
-        || lines
-            .iter()
-            .any(|l| l.lhs.is_some() || l.var.as_ref() != Some(var))
-        || limits.len() != 4
+    let (split, limits) = asymptote_split_body(function, analysis, lines)?;
+    if lines
+        .iter()
+        .any(|l| l.lhs.is_some() || l.var.as_ref() != Some(var))
     {
         return None;
     }
-    super::domain_check::check_domain(&analysis.domain, function, split).ok()?;
     let value = |kind, v| {
         line_value(
             &analysis.asymptotes.iter().find(|a| a.kind == kind)?.expr,

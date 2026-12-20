@@ -22,19 +22,17 @@ pub(crate) fn split_shifted_power(base: &Expr, exponent: &Expr) -> Option<Expr> 
     if items.len() < 2 {
         return None;
     }
-    let mut shift = 0i64;
+    let mut shift = Rat::zero();
     let mut rest = Vec::new();
     for item in items {
-        if let Some(val) = exact_eval::constant_rational(item)
-            && val.is_integer()
-            && let Some(n) = val.numer().to_i64()
-        {
-            shift = shift.checked_add(n)?;
+        if let Some(val) = exact_eval::constant_rational(item) {
+            shift = shift.checked_add(&val).ok()?;
         } else {
             rest.push(item.clone());
         }
     }
-    if shift == 0 || shift.abs() > 16 || rest.is_empty() {
+    let (num, den) = (shift.numer().to_i64()?, shift.denom().to_i64()?);
+    if num == 0 || num.abs() > 16 || den > 16 || rest.is_empty() {
         return None;
     }
     let rest_exp = if rest.len() == 1 {
@@ -44,7 +42,7 @@ pub(crate) fn split_shifted_power(base: &Expr, exponent: &Expr) -> Option<Expr> 
     };
     Some(Expr::mul(vec![
         Expr::pow(base.clone(), rest_exp),
-        Expr::pow(base.clone(), Expr::int(shift)),
+        Expr::pow(base.clone(), rat_expr(&shift)),
     ]))
 }
 

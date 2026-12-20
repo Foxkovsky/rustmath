@@ -81,27 +81,25 @@ pub(crate) fn scaled_log_power_reduction(base: &Expr, exponent: &Expr) -> Option
         }
     }
     let log_term = log_term?;
-    let coeff = coeff_rat
-        .is_integer()
-        .then(|| coeff_rat.numer().to_i64())
-        .flatten()
-        .filter(|v| v.abs() <= 16)?;
-    let (argument, multiplier) = match log_term {
+    let (argument, ratio) = match log_term {
         Expr::Func(FuncKind::Ln, args) if args.len() == 1 && base == &Expr::Const(MathConst::E) => {
-            (&args[0], 1i64)
+            (&args[0], Rat::one())
         }
         Expr::Func(FuncKind::Log10, args)
             if args.len() == 1 && matches!(small_int(base), Some(10)) =>
         {
-            (&args[0], 1i64)
+            (&args[0], Rat::one())
         }
         Expr::Func(FuncKind::Log, args)
             if args.len() == 2 && super::exact_eval::valid_exp_base(&args[1]) =>
         {
             if &args[1] == base {
-                (&args[0], 1i64)
+                (&args[0], Rat::one())
             } else {
-                (&args[0], exact_base_power(base, &args[1])?)
+                let (p, q) = common_base_exponents(base, &args[1])?;
+                let r =
+                    Rat::new(crate::num::Int::from_i64(p), crate::num::Int::from_i64(q)).ok()?;
+                (&args[0], r)
             }
         }
         _ => return None,
@@ -110,8 +108,9 @@ pub(crate) fn scaled_log_power_reduction(base: &Expr, exponent: &Expr) -> Option
     if arg_val.sign_real().ok() != Some(core::cmp::Ordering::Greater) {
         return None;
     }
-    let total_exp = coeff.checked_mul(multiplier)?;
-    (total_exp.abs() <= 16).then(|| Expr::pow(argument.clone(), Expr::int(total_exp)))
+    let total = coeff_rat.checked_mul(&ratio).ok()?;
+    let (num, den) = (total.numer().to_i64()?, total.denom().to_i64()?);
+    (num.abs() <= 16 && den <= 16).then(|| Expr::pow(argument.clone(), rat_to_expr(&total)))
 }
 
 /// `b^(c*log_b(a)) -> a^c` for positive rational `a` and arbitrary `c`.

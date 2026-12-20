@@ -64,7 +64,7 @@ pub(super) fn asymptotes(
         });
     }
     if form.is_none() {
-        collect_power_poles(function, function, var, domain, &mut poles, &mut list)?;
+        collect_power_poles(function, function, None, var, domain, &mut poles, &mut list)?;
     }
     collect_log_poles(function, var, domain, &mut poles, &mut list)?;
     list.sort();
@@ -77,6 +77,7 @@ pub(super) fn asymptotes(
 fn collect_power_poles(
     expr: &Expr,
     function: &Expr,
+    enclosing_mul: Option<&Expr>,
     var: &SymbolId,
     domain: &Domain,
     poles: &mut Vec<QuadSurd>,
@@ -88,7 +89,7 @@ fn collect_power_poles(
                 for root in zeros(base, var)? {
                     if !verifier_constant_shape(&super::ode::substitute(function, var, &root))
                         || has_unreduced_log_at(function, var, &root)
-                        || has_vanishing_factor(function, var, &root)
+                        || has_vanishing_factor(enclosing_mul.unwrap_or(function), var, &root)
                     {
                         continue;
                     }
@@ -103,19 +104,24 @@ fn collect_power_poles(
                     }
                 }
             }
-            collect_power_poles(base, function, var, domain, poles, list)?;
+            collect_power_poles(base, function, None, var, domain, poles, list)?;
             if !base.free_symbols().contains(var) {
-                collect_power_poles(exponent, function, var, domain, poles, list)?;
+                collect_power_poles(exponent, function, None, var, domain, poles, list)?;
             }
         }
-        Expr::Func(_, args) | Expr::Add(args) | Expr::Mul(args) | Expr::System(args) => {
+        Expr::Mul(args) => {
             for arg in args {
-                collect_power_poles(arg, function, var, domain, poles, list)?;
+                collect_power_poles(arg, function, Some(expr), var, domain, poles, list)?;
+            }
+        }
+        Expr::Func(_, args) | Expr::Add(args) | Expr::System(args) => {
+            for arg in args {
+                collect_power_poles(arg, function, None, var, domain, poles, list)?;
             }
         }
         Expr::Rel(_, left, right) => {
-            collect_power_poles(left, function, var, domain, poles, list)?;
-            collect_power_poles(right, function, var, domain, poles, list)?;
+            collect_power_poles(left, function, None, var, domain, poles, list)?;
+            collect_power_poles(right, function, None, var, domain, poles, list)?;
         }
         _ => {}
     }

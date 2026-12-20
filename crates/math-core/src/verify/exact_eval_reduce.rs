@@ -97,8 +97,13 @@ fn exp_log_inverse_reduction(base: &Expr, exponent: &Expr) -> Option<Expr> {
         if log_base == base {
             return Some(argument.clone());
         }
-        if let Some(power) = super::exact_eval_power::exact_base_power(base, log_base) {
-            return Some(Expr::pow(argument.clone(), Expr::int(power)));
+        if let Some((p, q)) = super::exact_eval_power::common_base_exponents(base, log_base) {
+            let exp = if q == 1 {
+                Expr::int(p)
+            } else {
+                Expr::rat(p, q)
+            };
+            return Some(Expr::pow(argument.clone(), exp));
         }
     }
     None

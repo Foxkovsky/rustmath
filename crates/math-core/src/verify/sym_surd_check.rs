@@ -59,7 +59,7 @@ pub(crate) fn sign_of(domain: &Domain, poly: &MultiPoly) -> Option<Sign> {
             best = Some(merge_sign(best, next));
         }
     }
-    best
+    best.or_else(|| super::zero_simplify::sign_under_linear_zeros(domain, poly))
 }
 
 fn merge_sign(best: Option<Sign>, next: Sign) -> Sign {

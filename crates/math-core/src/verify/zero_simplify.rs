@@ -269,3 +269,65 @@ fn provably_nonnegative_at(domain: &Domain, expr: &Expr, depth: usize) -> bool {
 fn contains_imaginary(expr: &Expr) -> bool {
     matches!(expr, Expr::Const(MathConst::I)) || expr.any_child(contains_imaginary)
 }
+
+/// Evaluates `poly` under any univariate linear `Zero(c*s + d)` constraints in `domain`.
+pub(super) fn sign_under_linear_zeros(
+    domain: &Domain,
+    poly: &crate::poly::multivar::MultiPoly,
+) -> Option<super::sym_surd::Sign> {
+    use crate::poly::multivar::MultiPoly;
+    let mut reduced = poly.clone();
+    let mut changed = false;
+    for constraint in &domain.constraints {
+        let Constraint::Zero(expr) = constraint else {
+            continue;
+        };
+        let Some(z) = super::sym_surd::poly_of(expr) else {
+            continue;
+        };
+        let Some((sym, root)) = linear_zero_root(&z) else {
+            continue;
+        };
+        if let Ok(next) = reduced.substitute_var(&sym, &MultiPoly::constant(root))
+            && next != reduced
+        {
+            reduced = next;
+            changed = true;
+        }
+    }
+    if !changed {
+        return None;
+    }
+    if reduced.is_zero() {
+        return Some(super::sym_surd::Sign::Zero);
+    }
+    reduced.as_constant().map(|v| {
+        if v.is_positive() {
+            super::sym_surd::Sign::Positive
+        } else {
+            super::sym_surd::Sign::Negative
+        }
+    })
+}
+
+fn linear_zero_root(
+    poly: &crate::poly::multivar::MultiPoly,
+) -> Option<(crate::ast::SymbolId, crate::num::Rat)> {
+    let mut sym: Option<crate::ast::SymbolId> = None;
+    let (mut lin, mut c) = (crate::num::Rat::zero(), crate::num::Rat::zero());
+    for (m, coeff) in poly.terms() {
+        match m.len() {
+            0 => c = coeff.clone(),
+            1 => {
+                let (name, &exp) = m.iter().next()?;
+                if exp != 1 || sym.as_ref().is_some_and(|prev| prev != name) {
+                    return None;
+                }
+                sym = Some(name.clone());
+                lin = coeff.clone();
+            }
+            _ => return None,
+        }
+    }
+    (!lin.is_zero()).then(|| Some((sym?, c.neg_val().checked_div(&lin).ok()?)))?
+}

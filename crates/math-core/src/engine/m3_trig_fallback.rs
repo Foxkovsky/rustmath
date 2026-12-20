@@ -18,7 +18,11 @@ pub(crate) fn identity(current: &Expr, canonical: Expr) -> KernelOutcome {
         Some(Answer::Expr(canonical)),
         vec![current.clone()],
     );
-    if result.step.after == *current {
+    if result.step.after == *current
+        || crate::verify::is_no_op(current, &result.step.after)
+        || crate::display_ast::expr_to_display(current)
+            == crate::display_ast::expr_to_display(&result.step.after)
+    {
         result.step.kind = StepKind::Conclusion;
         if current.free_symbols().is_empty() {
             result.step.detail = Some(StepDetail::Calculations(vec![CalcLine {
@@ -29,20 +33,16 @@ pub(crate) fn identity(current: &Expr, canonical: Expr) -> KernelOutcome {
                 chain: vec![result.step.after.clone()],
                 confidence: Confidence::Proved,
             }]));
+        } else if result.step.after != *current {
+            result.step.detail = Some(StepDetail::Calculations(vec![CalcLine {
+                kind: CalcKind::ExprChain,
+                lhs: None,
+                var: None,
+                formula: None,
+                chain: vec![current.clone(), result.step.after.clone()],
+                confidence: Confidence::Proved,
+            }]));
         }
-    } else if crate::verify::is_no_op(current, &result.step.after)
-        || crate::display_ast::expr_to_display(current)
-            == crate::display_ast::expr_to_display(&result.step.after)
-    {
-        result.step.kind = StepKind::Conclusion;
-        result.step.detail = Some(StepDetail::Calculations(vec![CalcLine {
-            kind: CalcKind::ExprChain,
-            lhs: None,
-            var: None,
-            formula: None,
-            chain: vec![current.clone(), result.step.after.clone()],
-            confidence: Confidence::Proved,
-        }]));
     }
     let mut guards = Vec::new();
     collect_eval_guards(current, &mut guards);
