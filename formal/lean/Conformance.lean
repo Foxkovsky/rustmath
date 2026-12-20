@@ -48,6 +48,7 @@ import LimitStepCert
 import SubstCert
 import DomainLatticeCert
 import RatIntervalCert
+import AlgRadLogCert
 
 open RustMath.Cert
 
@@ -744,3 +745,15 @@ theorem accept_rat_interval_arithmetic_and_zero_disjointness :
 theorem reject_rat_interval_straddling_zero :
     intervalDisjointZero ⟨i (-1), i 1⟩ = false ∧
     intervalDisjointZero ⟨i 0, i 2⟩ = false := by decide
+
+-- v5.3 Algebraic, radical & logarithmic reduction soundness (`AlgRadLogCert`)
+theorem accept_radical_and_log_reduction_guards :
+    checkRadEqStep (r 9 4) (r 3 2) = true ∧
+    checkRadEqStep (i 0) (i 0) = true ∧
+    checkLogSumGuard (r 1 2) (i 3) = true := by decide
+
+theorem reject_radical_neg_rhs_and_log_nonpos_guards :
+    checkRadEqStep (i 4) (i (-2)) = false ∧
+    checkRadEqStep (i 4) (i 3) = false ∧
+    checkLogSumGuard (i (-2)) (i (-3)) = false ∧
+    checkLogSumGuard (i 0) (i 5) = false := by decide
