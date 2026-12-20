@@ -98,6 +98,7 @@ mod limit_squeeze;
 mod limit_taylor;
 mod log_eq_reduce_verify;
 mod log_normal;
+mod log_power_verify;
 mod matrix_step;
 mod matrix_verify;
 mod matrix_verify_core;

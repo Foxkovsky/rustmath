@@ -252,14 +252,12 @@ pub(super) fn eval_const_exp_rat(expr: &Expr, depth: usize) -> Option<Rat> {
             rat_power_exact(&v, &Rat::new(Int::one(), Int::from_i64(ni)).ok()?)
         }
         Expr::Func(FuncKind::Log, args) if args.len() == 2 => {
-            let arg = eval_const_exp_rat(&args[0], depth + 1)?;
-            let base = eval_const_exp_rat(&args[1], depth + 1)?;
-            vec_ratio(&rat_prime_vec(&arg)?, &rat_prime_vec(&base)?)
+            vec_ratio(&const_base_primes(&args[0])?, &const_base_primes(&args[1])?)
         }
-        Expr::Func(FuncKind::Log10, args) if args.len() == 1 => {
-            let arg = eval_const_exp_rat(&args[0], depth + 1)?;
-            vec_ratio(&rat_prime_vec(&arg)?, &rat_prime_vec(&Rat::from_i64(10))?)
-        }
+        Expr::Func(FuncKind::Log10, args) if args.len() == 1 => vec_ratio(
+            &const_base_primes(&args[0])?,
+            &rat_prime_vec(&Rat::from_i64(10))?,
+        ),
         _ => None,
     }
 }
