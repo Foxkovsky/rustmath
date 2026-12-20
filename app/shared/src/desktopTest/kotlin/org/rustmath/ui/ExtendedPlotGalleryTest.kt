@@ -87,6 +87,8 @@ class ExtendedPlotGalleryTest {
             Triple("{derivation_diff({x},{x^2+y^2=25})}", LocaleDto.ES, PlotKindDto.FUNCTION),
             Triple("{integral_def({1},{inf},{frac({1},{x^2})})}", LocaleDto.ZH, PlotKindDto.DEFINITE_AREA),
             Triple("{lim({0},{frac({sin({x})},{x})})}", LocaleDto.PT, PlotKindDto.FUNCTION),
+            Triple("{integral({3*x^2-2*x})}", LocaleDto.RU, PlotKindDto.FUNCTION),
+            Triple("{derivation2_prime({x^3-3*x})}", LocaleDto.EN, PlotKindDto.FUNCTION),
         )
         for ((protocol, locale, expectedKind) in cases) {
             val resp = NativeSolverClient.solve(SolveRequest(protocolInput = protocol, locale = locale))
