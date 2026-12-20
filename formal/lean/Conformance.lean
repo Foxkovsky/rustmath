@@ -53,6 +53,7 @@ import SturmRootCert
 import AbsExpIneqCert
 import Det2LawsCert
 import ComplexRootsUnityCert
+import VectorCauchyCert
 
 open RustMath.Cert
 
@@ -824,3 +825,15 @@ theorem accept_imag_periodicity_and_conjugate_root_pair :
     decide
   exact ⟨by decide, imagI_pow_mod_four 2026, hroot,
     real_poly_conj_root quadComplexPoly rootOnePlus2I hroot⟩
+
+-- v5.3 2D/3D Vector Lagrange, Cauchy-Schwarz & Orthogonal Projection (`VectorCauchyCert`)
+private def vecU3 : Vec3Z := ⟨2, -1, 3⟩
+private def vecV3 : Vec3Z := ⟨1, 4, -2⟩
+
+theorem accept_vector_lagrange_cauchy_and_projection :
+    Vec2Z.dot (Vec2Z.scaledProjResidual ⟨3, 4⟩ ⟨2, 1⟩) ⟨2, 1⟩ = 0 ∧
+    Vec3Z.dot vecU3 (Vec3Z.cross vecU3 vecV3) = 0 ∧
+    Vec3Z.dot vecV3 (Vec3Z.cross vecU3 vecV3) = 0 ∧
+    Vec3Z.normSq vecU3 * Vec3Z.normSq vecV3 =
+      Vec3Z.dot vecU3 vecV3 * Vec3Z.dot vecU3 vecV3 + Vec3Z.normSq (Vec3Z.cross vecU3 vecV3) := by
+  decide
