@@ -4,6 +4,7 @@
 -/
 import PolyIdentity
 import PolyRootCert
+import LinearSystemCert
 
 open RustMath.Cert
 
@@ -91,3 +92,31 @@ theorem reject_zero_leading_on_identity :
 
 theorem reject_zero_multiplicity_factor :
     checkPolyRootSet (.sub .var (.const (i 1))) (.const (i 0)) (i 1) [⟨i 1, 0⟩] [i 1] = false := by decide
+
+-- v4.3 Route #3: Linear system uniqueness & soundness (A * x = b with B * A = I)
+-- System: x + y = 5, 2x - y = 1  =>  x = 2, y = 3,  B = [[1/3, 1/3], [2/3, -1/3]]
+private def sys2A : MatQ := [[i 1, i 1], [i 2, i (-1)]]
+private def sys2b : VecQ := [i 5, i 1]
+private def sys2x : VecQ := [i 2, i 3]
+private def sys2B : MatQ := [[r 1 3, r 1 3], [r 2 3, r (-1) 3]]
+
+theorem accept_linear_system_2x2 :
+    checkLinearSystem sys2A sys2b sys2x sys2B = true := by decide
+
+theorem reject_linear_system_mutated_solution :
+    checkLinearSystem sys2A sys2b [i 2, i 4] sys2B = false := by decide
+
+theorem reject_linear_system_forged_inverse :
+    checkLinearSystem sys2A sys2b sys2x [[r 1 3, r 1 3], [r 1 3, r (-1) 3]] = false := by decide
+
+theorem reject_singular_linear_system :
+    checkLinearSystem [[i 1, i 1], [i 2, i 2]] [i 3, i 6] [i 1, i 2] [[i 1, i 0], [i 0, i 1]] = false := by decide
+
+-- 3x3 upper-triangular system: x + y + z = 6, y + 2z = 8, z = 3 => (1, 2, 3)
+private def sys3A : MatQ := [[i 1, i 1, i 1], [i 0, i 1, i 2], [i 0, i 0, i 1]]
+private def sys3b : VecQ := [i 6, i 8, i 3]
+private def sys3x : VecQ := [i 1, i 2, i 3]
+private def sys3B : MatQ := [[i 1, i (-1), i 1], [i 0, i 1, i (-2)], [i 0, i 0, i 1]]
+
+theorem accept_linear_system_3x3 :
+    checkLinearSystem sys3A sys3b sys3x sys3B = true := by decide

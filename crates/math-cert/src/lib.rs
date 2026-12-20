@@ -7,11 +7,13 @@
 #![forbid(unsafe_code)]
 
 pub mod check;
+pub mod linear_q;
 pub mod poly_q;
 pub mod rat;
 pub mod schema;
 
 pub use check::{CERT_VERSION, verify_certificate, verify_certificate_json};
+pub use linear_q::check_linear_system_q;
 pub use poly_q::{check_poly_identity_q, check_poly_root_set_q, normalize_poly_q};
 pub use rat::{CertRat, ExactRat};
 pub use schema::{

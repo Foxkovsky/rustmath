@@ -2,6 +2,7 @@
 
 use std::collections::BTreeSet;
 
+use crate::linear_q::check_linear_system_q;
 use crate::poly_q::{check_poly_identity_q, check_poly_root_set_q};
 use crate::schema::{
     BaseSet, CertExpr, CertificateEnvelope, Claim, Completeness, Conclusion, RootFactor, Witness,
@@ -44,6 +45,9 @@ pub fn verify_certificate(
         }
         (Conclusion::RootSet { roots }, Witness::PolyRootSetQ { leading, factors }) => {
             verify_poly_root_set_route(&envelope.claim, roots, leading, factors, budget)
+        }
+        (Conclusion::LinearSolution { values }, Witness::LinearSystemQ { inverse }) => {
+            verify_linear_system_route(&envelope.claim, values, inverse, budget)
         }
         (Conclusion::RootSet { .. }, Witness::SubstitutionOnly { .. }) => {
             if envelope.claim.completeness == Completeness::Complete {
@@ -114,6 +118,28 @@ fn verify_poly_root_set_route(
     Ok(Verdict::Accepted)
 }
 
+fn verify_linear_system_route(
+    claim: &Claim,
+    values: &[crate::rat::CertRat],
+    inverse: &[Vec<crate::rat::CertRat>],
+    budget: &Budget,
+) -> Result<Verdict, CertError> {
+    if !matches!(
+        claim.base_set,
+        BaseSet::Rationals | BaseSet::Reals | BaseSet::Complex
+    ) {
+        return Err(CertError::UnsupportedBaseSet);
+    }
+    if !claim.assumptions.is_empty() || !claim.domain_restrictions.is_empty() {
+        return Err(CertError::UnexpectedSideConditions);
+    }
+    let CertExpr::System { equations } = &claim.problem else {
+        return Err(CertError::ProblemConclusionMismatch);
+    };
+    check_linear_system_q(equations, &claim.targets, values, inverse, budget)?;
+    Ok(Verdict::Accepted)
+}
+
 fn check_case_partition(
     branches: &[crate::schema::BranchSpec],
     covered_params: &[String],
@@ -174,6 +200,11 @@ fn collect_denominators(expr: &CertExpr, out: &mut Vec<CertExpr>) {
             collect_denominators(lhs, out);
             collect_denominators(rhs, out);
         }
+        CertExpr::System { equations } => {
+            for eq in equations {
+                collect_denominators(eq, out);
+            }
+        }
         CertExpr::Rat { .. } | CertExpr::Var { .. } => {}
     }
 }
@@ -190,6 +221,7 @@ fn expr_has_var(expr: &CertExpr) -> bool {
         CertExpr::Eq { lhs, rhs } | CertExpr::Neq { lhs, rhs } => {
             expr_has_var(lhs) || expr_has_var(rhs)
         }
+        CertExpr::System { equations } => equations.iter().any(expr_has_var),
     }
 }
 
@@ -234,6 +266,11 @@ fn collect_vars<'a>(expr: &'a CertExpr, out: &mut BTreeSet<&'a str>) {
         CertExpr::Eq { lhs, rhs } | CertExpr::Neq { lhs, rhs } => {
             collect_vars(lhs, out);
             collect_vars(rhs, out);
+        }
+        CertExpr::System { equations } => {
+            for eq in equations {
+                collect_vars(eq, out);
+            }
         }
     }
 }

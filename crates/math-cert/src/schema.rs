@@ -105,6 +105,11 @@ pub enum CertExpr {
         /// Right side.
         rhs: Box<Self>,
     },
+    /// Conjunction of equations forming a system.
+    System {
+        /// Ordered equation expressions.
+        equations: Vec<Self>,
+    },
 }
 
 /// Structured conclusion claimed by a certificate.
@@ -122,6 +127,11 @@ pub enum Conclusion {
     RootSet {
         /// Listed rational roots.
         roots: Vec<CertRat>,
+    },
+    /// Unique rational solution vector aligned with `Claim::targets`.
+    LinearSolution {
+        /// Ordered solution coordinates matching `targets`.
+        values: Vec<CertRat>,
     },
     /// Claim that all values in the base set satisfy the problem.
     AllBaseSet,
@@ -187,6 +197,11 @@ pub enum Witness {
         leading: CertRat,
         /// Distinct linear factors with positive multiplicities matching `Conclusion::RootSet`.
         factors: Vec<RootFactor>,
+    },
+    /// Complete unique-solution witness for a square linear system `A * x = b` via `B * A = I`.
+    LinearSystemQ {
+        /// Explicit left-inverse matrix `B` in row-major order.
+        inverse: Vec<Vec<CertRat>>,
     },
     /// Substitution-only verification witness (sound-only; cannot discharge `Complete`).
     SubstitutionOnly {

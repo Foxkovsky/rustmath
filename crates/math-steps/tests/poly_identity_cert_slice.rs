@@ -225,3 +225,71 @@ fn cubic_root_set_slice_renders_all_locales_and_replays_completeness() {
         Err(CertError::ConclusionMismatch)
     );
 }
+
+fn build_linear_system_claim(solution: &math_core::ast::Solution) -> Claim {
+    let Answer::SystemSolution {
+        ref assignments, ..
+    } = solution.answer
+    else {
+        panic!("expected linear system answer");
+    };
+    let Expr::System(ref eqs) = solution.problem else {
+        panic!("expected system problem");
+    };
+    let equations = eqs
+        .iter()
+        .map(|e| match e {
+            Expr::Rel(_, l, r) => CertExpr::Eq {
+                lhs: Box::new(expr_to_cert(l)),
+                rhs: Box::new(expr_to_cert(r)),
+            },
+            other => panic!("expected equation in system, got {other:?}"),
+        })
+        .collect();
+    let values = solution
+        .target_vars
+        .iter()
+        .map(|v| root_to_cert(assignments.get(v).unwrap()))
+        .collect();
+    Claim {
+        problem: CertExpr::System { equations },
+        targets: solution
+            .target_vars
+            .iter()
+            .map(|v| v.as_str().to_owned())
+            .collect(),
+        base_set: BaseSet::Reals,
+        domain_restrictions: Vec::new(),
+        assumptions: Vec::new(),
+        conclusion: Conclusion::LinearSolution { values },
+        completeness: Completeness::Complete,
+    }
+}
+
+#[test]
+fn linear_system_slice_renders_all_locales_and_replays_uniqueness() {
+    let parsed = parse_protocol("{system({=({x+y},{5})},{=({2*x-y},{1})})}").unwrap();
+    let problem = to_expr(&parsed).unwrap();
+    let (solution, report) = solve_with_report(&problem, &Opts::default()).unwrap();
+    assert!(report.passed());
+    for locale in ALL_LOCALES {
+        let rendered = render_solution(&solution, locale).unwrap();
+        assert!(!rendered.steps.is_empty() && !rendered.answer.is_empty());
+    }
+    let claim = build_linear_system_claim(&solution);
+    let env = CertificateEnvelope {
+        version: CERT_VERSION,
+        claim: claim.clone(),
+        witness: Witness::LinearSystemQ {
+            inverse: vec![
+                vec![CertRat::new(1, 3), CertRat::new(1, 3)],
+                vec![CertRat::new(2, 3), CertRat::new(-1, 3)],
+            ],
+        },
+    };
+    let json = serde_json::to_string(&env).unwrap();
+    assert_eq!(
+        verify_certificate_json(&json, &claim, &Budget::default()),
+        Ok(Verdict::Accepted)
+    );
+}
