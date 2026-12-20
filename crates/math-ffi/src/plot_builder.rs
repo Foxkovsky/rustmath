@@ -55,6 +55,10 @@ pub(crate) fn build_plot(
         Answer::Eigen(eigen) => {
             crate::plot_linalg::build_eigen_plot(solution, report, eigen, locale)
         }
+        Answer::Series(series) => {
+            crate::plot_series_ode::build_series_plot(solution, report, series, locale)
+        }
+        Answer::Ode(ode) => crate::plot_series_ode::build_ode_plot(solution, report, ode, locale),
         _ => match solution.method {
             MethodId::IntegralDefinite | MethodId::AreaSplitZeros => {
                 build_definite_area_plot(solution, report, locale)

@@ -27,6 +27,7 @@ mod plot_param;
 mod plot_param_labels;
 mod plot_riemann;
 mod plot_sampling;
+mod plot_series_ode;
 mod plot_system;
 mod plot_trig;
 
