@@ -27,6 +27,7 @@ mod plot_inequality;
 mod plot_linalg;
 mod plot_param;
 mod plot_param_labels;
+mod plot_power_series;
 mod plot_riemann;
 mod plot_sampling;
 mod plot_series_ode;

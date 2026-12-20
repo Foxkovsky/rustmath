@@ -56,7 +56,11 @@ pub(crate) fn build_plot(
             crate::plot_linalg::build_eigen_plot(solution, report, eigen, locale)
         }
         Answer::Series(series) => {
-            crate::plot_series_ode::build_series_plot(solution, report, series, locale)
+            if solution.method == MethodId::SeriesRadius && series.interval.is_some() {
+                crate::plot_power_series::build_power_series_plot(solution, report, series, locale)
+            } else {
+                crate::plot_series_ode::build_series_plot(solution, report, series, locale)
+            }
         }
         Answer::Ode(ode) => crate::plot_series_ode::build_ode_plot(solution, report, ode, locale),
         _ => match solution.method {
