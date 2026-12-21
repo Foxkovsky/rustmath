@@ -26,7 +26,29 @@ pub(super) fn solve_seq_or_squeeze(
     if let Some(out) = solve_exp_ratio(current, data, positive)? {
         return Ok(Some(out));
     }
+    if let Some(out) = solve_exp_poly_decay(current, data, positive)? {
+        return Ok(Some(out));
+    }
     solve_squeeze_zero(current, data, positive)
+}
+
+fn solve_exp_poly_decay(
+    current: &Expr,
+    data: &LimitData,
+    positive: bool,
+) -> Result<Option<KernelOutcome>, Unsupported> {
+    let Some(term) = asym_dom(&data.body, &data.var, positive, 0) else {
+        return Ok(None);
+    };
+    if term.exp_base.is_one() || (term.exp_base, term.poly) >= (Rat::one(), Rat::zero()) {
+        return Ok(None);
+    }
+    Ok(Some(finish_outcome(
+        Vec::new(),
+        LimitValue::Finite(Expr::int(0)),
+        current,
+        data,
+    )))
 }
 
 fn solve_exp_ratio(

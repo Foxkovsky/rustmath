@@ -156,6 +156,9 @@ fn pow_dom(
     positive: bool,
     depth: usize,
 ) -> Option<AsymDom> {
+    if !base.free_symbols().contains(var) {
+        return exp_base_dom(base, exp, var, positive);
+    }
     let power = as_rat(exp)?;
     let inner = asym_dom(base, var, positive, depth)?;
     if inner.sign == 0 {
@@ -209,5 +212,43 @@ fn root_dom(inner: &AsymDom, k: i64) -> Option<AsymDom> {
         sign: if inner.sign < 0 { -1 } else { 1 },
         exp_base: Rat::one(),
         poly,
+    })
+}
+
+fn exp_base_dom(base: &Expr, exp: &Expr, var: &SymbolId, positive: bool) -> Option<AsymDom> {
+    let folded = canon(base).ok()?;
+    let b = as_rat(&folded)?;
+    if !b.is_positive() {
+        return None;
+    }
+    let ep = crate::poly::unipoly::UniPoly::from_expr(exp, var).ok()??;
+    if ep.degree() != Some(1) {
+        return None;
+    }
+    let a = ep
+        .coeff(1)
+        .is_integer()
+        .then(|| ep.coeff(1).numer().to_i64())??;
+    let d = ep
+        .coeff(0)
+        .is_integer()
+        .then(|| ep.coeff(0).numer().to_i64())??;
+    let (k, d32) = (i32::try_from(a).ok()?, i32::try_from(d).ok()?);
+    if k.unsigned_abs() > 8 || d32.unsigned_abs() > 16 {
+        return None;
+    }
+    let signed_k = if positive { k } else { k.checked_neg()? };
+    let exp_base = b.checked_pow(signed_k).ok()?;
+    let scale = b.checked_pow(d32).ok()?;
+    let coeff = if scale.is_integer() {
+        Expr::Int(scale.numer())
+    } else {
+        Expr::Rat(scale)
+    };
+    Some(AsymDom {
+        coeff,
+        sign: 1,
+        exp_base,
+        poly: Rat::zero(),
     })
 }

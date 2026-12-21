@@ -172,13 +172,26 @@ fn nth_term_verdict(parts: &SumParts) -> VerdictResult {
             None => {}
         }
     }
-    match rational_limit(&parts.body, &parts.var) {
-        Some(value) if !is_zero(&value) => Ok((false, true, Confidence::Proved)),
-        Some(_) => Err(VerifyFailure::SeriesMismatch),
-        None => match degree_class(&parts.body, &parts.var) {
-            Some(Ordering::Greater) => Ok((false, true, Confidence::Proved)),
-            _ => Err(VerifyFailure::SeriesMismatch),
-        },
+    if let Some(res) = rational_nth_term(&parts.body, &parts.var) {
+        return res;
+    }
+    if let Some(base) = super::series_conv_tests::alternating_base(&parts.body, &parts.var)
+        && let Some(res) = rational_nth_term(&base, &parts.var)
+    {
+        return res;
+    }
+    Err(VerifyFailure::SeriesMismatch)
+}
+
+fn rational_nth_term(body: &Expr, var: &crate::ast::SymbolId) -> Option<VerdictResult> {
+    match rational_limit(body, var) {
+        Some(value) if !is_zero(&value) => Some(Ok((false, true, Confidence::Proved))),
+        Some(_) => Some(Err(VerifyFailure::SeriesMismatch)),
+        None => (degree_class(body, var) == Some(Ordering::Greater)).then_some(Ok((
+            false,
+            true,
+            Confidence::Proved,
+        ))),
     }
 }
 

@@ -46,11 +46,7 @@ fn classify(tail: &Tail, m: i64) -> Option<(T, bool, Option<Expr>)> {
             if a.is_positive()
                 && k > &Rat::one()
                 && m <= 64
-                && k.checked_pow(i32::try_from(m).ok()?)
-                    .ok()?
-                    .checked_add(b)
-                    .ok()?
-                    .is_positive() =>
+                && shifted_exp_nonzero_tail(k, b, m) =>
         {
             (T::LimitComparison, true, None)
         }
@@ -76,4 +72,26 @@ fn classify(tail: &Tail, m: i64) -> Option<(T, bool, Option<Expr>)> {
         Tail::SqrtDifference | Tail::LogDifference if m == 1 => (T::Telescoping, false, None),
         _ => return None,
     })
+}
+
+fn shifted_exp_nonzero_tail(k: &Rat, b: &Rat, m: i64) -> bool {
+    let Ok(mut cur) = k.checked_pow(i32::try_from(m).unwrap_or(0)) else {
+        return false;
+    };
+    for _ in 0..=64 {
+        let Ok(sum) = cur.checked_add(b) else {
+            return false;
+        };
+        if sum.is_zero() {
+            return false;
+        }
+        if sum.is_positive() {
+            return true;
+        }
+        let Ok(next) = cur.checked_mul(k) else {
+            return false;
+        };
+        cur = next;
+    }
+    false
 }

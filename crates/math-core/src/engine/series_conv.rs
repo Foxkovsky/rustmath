@@ -262,10 +262,9 @@ fn geometric_term(body: &Expr, var: &SymbolId, lower: i64) -> Option<ConvResult>
     }
 }
 fn nth_term(body: &Expr, var: &SymbolId) -> Option<ConvResult> {
-    match limit_at_inf(body, var)? {
-        InfLimit::Zero => None,
-        _ => Some(diverges(SeriesTestKind::NthTermDivergence)),
-    }
+    let target = limit_at_inf(body, var)
+        .or_else(|| alternating_base(body, var).and_then(|base| limit_at_inf(&base, var)))?;
+    (!matches!(target, InfLimit::Zero)).then(|| diverges(SeriesTestKind::NthTermDivergence))
 }
 
 fn is_one_power(item: &Expr) -> bool {

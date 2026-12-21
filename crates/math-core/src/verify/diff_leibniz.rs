@@ -61,6 +61,12 @@ pub(crate) fn leibniz_supported(
         super::domain_check::collect_required(expr, BaseSet::Real, &mut required);
         required.retain(|c| {
             let symbols = constraint_expr(c).free_symbols();
+            if expr == body
+                && matches!(c, Constraint::NonZero(Expr::Symbol(s)) if s == dummy)
+                && has_removable_zero_sinc(body, dummy)
+            {
+                return false;
+            }
             symbols.is_empty() || (expr == body && symbols.contains(dummy))
         });
         let check_dom = if expr == body { &body_domain } else { &real };
@@ -100,6 +106,54 @@ fn constraint_expr(c: &Constraint) -> &Expr {
         | Constraint::Positive(e)
         | Constraint::Negative(e)
         | Constraint::Zero(e) => e,
+    }
+}
+
+/// True when `body` is `c * sin(k * dummy) / dummy` (removable singularity at `dummy = 0`).
+fn has_removable_zero_sinc(body: &Expr, dummy: &SymbolId) -> bool {
+    let Expr::Mul(items) = body else {
+        return false;
+    };
+    let (mut saw_inv, mut saw_sin) = (false, false);
+    for item in items {
+        if let Expr::Pow(base, exp) = item
+            && matches!(base.as_ref(), Expr::Symbol(s) if s == dummy)
+            && super::exact_eval::constant_rational(exp) == Some(crate::num::Rat::from_i64(-1))
+        {
+            if saw_inv {
+                return false;
+            }
+            saw_inv = true;
+        } else if let Expr::Func(FuncKind::Sin, args) = item
+            && let [arg] = args.as_slice()
+            && is_linear_zero_multiple(arg, dummy)
+        {
+            saw_sin = true;
+        } else if item.free_symbols().contains(dummy) {
+            return false;
+        }
+    }
+    saw_inv && saw_sin
+}
+
+fn is_linear_zero_multiple(expr: &Expr, dummy: &SymbolId) -> bool {
+    match expr {
+        Expr::Symbol(s) => s == dummy,
+        Expr::Mul(items) => {
+            let mut saw_var = false;
+            for item in items {
+                if matches!(item, Expr::Symbol(s) if s == dummy) {
+                    if saw_var {
+                        return false;
+                    }
+                    saw_var = true;
+                } else if item.free_symbols().contains(dummy) {
+                    return false;
+                }
+            }
+            saw_var
+        }
+        _ => false,
     }
 }
 

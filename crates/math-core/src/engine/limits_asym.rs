@@ -41,6 +41,11 @@ pub(crate) fn infinity_limit(body: &Expr, var: &SymbolId, positive: bool) -> Opt
             Expr::mul(vec![Expr::int(-1), half])
         }));
     }
+    if let Expr::Func(kind @ (FuncKind::Tanh | FuncKind::Coth), args) = body
+        && let [argument] = args.as_slice()
+    {
+        return tanh_coth_limit(*kind, argument, var, positive);
+    }
     if is_oscillatory(body, var, positive) {
         return Some(LimitValue::DoesNotExist);
     }
@@ -66,6 +71,40 @@ pub(crate) fn infinity_limit(body: &Expr, var: &SymbolId, positive: bool) -> Opt
     }
     let leading = asym(body, var, positive)?;
     render(&leading, positive)
+}
+
+fn tanh_coth_limit(
+    kind: FuncKind,
+    argument: &Expr,
+    var: &SymbolId,
+    positive: bool,
+) -> Option<LimitValue> {
+    let leading = asym(argument, var, positive)?;
+    let order = (
+        leading.exp.clone(),
+        leading.poly.clone(),
+        leading.log.clone(),
+    );
+    let zero_order = (Rat::zero(), Rat::zero(), Rat::zero());
+    if order < zero_order && kind == FuncKind::Tanh {
+        return Some(LimitValue::Finite(Expr::int(0)));
+    }
+    if order <= zero_order {
+        return None;
+    }
+    let sign = if !leading.log.is_zero() && leading.exp.is_zero() && leading.poly.is_zero() {
+        if !positive {
+            return None;
+        }
+        if leading.coeff.is_negative() { -1 } else { 1 }
+    } else {
+        signed_sign(&leading.coeff, &leading.poly, positive)?
+    };
+    Some(LimitValue::Finite(Expr::int(if sign >= 0 {
+        1
+    } else {
+        -1
+    })))
 }
 
 fn is_oscillatory(expr: &Expr, var: &SymbolId, positive: bool) -> bool {

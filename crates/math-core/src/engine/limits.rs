@@ -286,7 +286,9 @@ fn is_defined_real_const(expr: &Expr) -> bool {
 fn algebraic(data: &LimitData) -> Result<Option<LimitValue>, Unsupported> {
     if data.point.is_pos_infinity() || data.point.is_neg_infinity() {
         let positive = data.point.is_pos_infinity();
-        let form = rational::extract_rational(&data.body, &data.var)?;
+        let form = rational::extract_rational(&data.body, &data.var)
+            .ok()
+            .flatten();
         if form.is_none() && !has_radical(&data.body) {
             return Ok(None);
         }

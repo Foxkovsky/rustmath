@@ -28,8 +28,7 @@ pub(super) fn check(p: &SumParts, step: &Step, s: &SeriesConvergence) -> Option<
         Tail::ShiftedExp(c, r, b)
             if c.is_positive() && r > &Rat::one() && (1..=64).contains(&m) =>
         {
-            let head = (0..m).try_fold(Rat::one(), |a, _| a.checked_mul(r).ok())?;
-            if head <= b.neg_val() {
+            if !shifted_exp_nonzero_tail(r, b, m) {
                 return None;
             }
             (T::LimitComparison, true)
@@ -86,4 +85,26 @@ fn sum_identity(t: &Tail, s: &Expr) -> bool {
         }
         _ => false,
     }
+}
+
+fn shifted_exp_nonzero_tail(r: &Rat, b: &Rat, m: i64) -> bool {
+    let Some(mut cur) = (0..m).try_fold(Rat::one(), |a, _| a.checked_mul(r).ok()) else {
+        return false;
+    };
+    for _ in 0..=64 {
+        let Ok(sum) = cur.checked_add(b) else {
+            return false;
+        };
+        if sum.is_zero() {
+            return false;
+        }
+        if sum.is_positive() {
+            return true;
+        }
+        let Ok(next) = cur.checked_mul(r) else {
+            return false;
+        };
+        cur = next;
+    }
+    false
 }

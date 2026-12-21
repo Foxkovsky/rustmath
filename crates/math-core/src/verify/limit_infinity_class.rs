@@ -74,6 +74,15 @@ pub(crate) fn finite_rational_at_infinity(
     var: &SymbolId,
     point: &Expr,
 ) -> Option<Rat> {
+    if let Expr::Func(kind @ (FuncKind::Tanh | FuncKind::Coth), args) = expr
+        && let [argument] = args.as_slice()
+    {
+        return match classify_at_infinity(argument, var, point)? {
+            InfinityClass::Positive => Some(Rat::one()),
+            InfinityClass::Negative => Some(Rat::from_i64(-1)),
+            InfinityClass::Zero => (*kind == FuncKind::Tanh).then(Rat::zero),
+        };
+    }
     let positive = signed_infinity(point)?;
     let term = asym(expr, var, positive, 0)?;
     if term.coeff.is_zero() {
