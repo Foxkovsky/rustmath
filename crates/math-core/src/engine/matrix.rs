@@ -116,6 +116,9 @@ pub(crate) fn classify(input: &Expr, opts: &Opts) -> Option<Result<Classificatio
         return Some(Ok(plan));
     }
     if let Some(method) = opts.method() {
+        if method == MethodId::MatrixRank && matches!(input, Expr::System(_)) {
+            return None;
+        }
         if !super::classify_m4::is_matrix_method(method) {
             return None;
         }
@@ -203,11 +206,24 @@ pub(crate) fn phases(method: MethodId) -> Option<&'static [PhaseId]> {
     })
 }
 
+/// Unwraps a matrix assignment `A = M` into `M` for unary matrix methods.
+pub(crate) fn unwrap_assigned(expr: &Expr) -> &Expr {
+    match expr {
+        Expr::Rel(crate::ast::RelOp::Eq, lhs, rhs)
+            if matches!(lhs.as_ref(), Expr::Symbol(_))
+                && matches!(rhs.as_ref(), Expr::Matrix(_)) =>
+        {
+            rhs
+        }
+        _ => expr,
+    }
+}
+
 fn operand(problem: &Expr, current: &Expr) -> Result<Matrix, Unsupported> {
-    if let Some(matrix) = evaluate(current, 0)? {
+    if let Some(matrix) = evaluate(unwrap_assigned(current), 0)? {
         return Ok(matrix);
     }
-    if let Some(matrix) = evaluate(problem, 0)? {
+    if let Some(matrix) = evaluate(unwrap_assigned(problem), 0)? {
         return Ok(matrix);
     }
     Err(Unsupported::OutOfScope("matrix_dim_or_nesting"))

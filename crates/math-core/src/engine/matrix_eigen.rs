@@ -30,10 +30,10 @@ fn variable() -> SymbolId {
 }
 
 fn matrix_operand(problem: &Expr, current: &Expr) -> Result<Matrix, Unsupported> {
-    if let Some(matrix) = super::matrix::evaluate(current, 0)? {
+    if let Some(matrix) = super::matrix::evaluate(super::matrix::unwrap_assigned(current), 0)? {
         return Ok(matrix);
     }
-    if let Some(matrix) = super::matrix::evaluate(problem, 0)? {
+    if let Some(matrix) = super::matrix::evaluate(super::matrix::unwrap_assigned(problem), 0)? {
         return Ok(matrix);
     }
     Err(Unsupported::OutOfScope("matrix_dim_or_nesting"))
@@ -290,9 +290,14 @@ pub(crate) fn kernel(
     });
     let equation = Expr::rel(RelOp::Eq, char_poly.clone(), Expr::int(0));
     if let Some(proof) = char_proof(allow_complex, &equation) {
+        let first_ob = if matches!(current, Expr::Rel(..)) {
+            Obligation::EqAddSub
+        } else {
+            Obligation::ExprIdentity
+        };
         let mut first = super::m4_matrix_steps::step(
             current.clone(),
-            Obligation::ExprIdentity,
+            first_ob,
             StepKind::Conclusion,
             "matrix_eigen_charpoly",
         );

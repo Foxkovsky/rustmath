@@ -84,6 +84,9 @@ fn forced_matrix_mismatch(input: &Expr, opts: &Opts) -> Option<Unsupported> {
     if !is_matrix_method(forced) {
         return None;
     }
+    if forced == MethodId::MatrixRank && matches!(input, Expr::System(_)) {
+        return None;
+    }
     let shaped =
         contains_matrix_or_det(input, 0) || super::vector_compound::is_compound_vector_expr(input);
     (!shaped).then_some(Unsupported::OutOfScope("method_problem_mismatch"))
@@ -160,6 +163,22 @@ fn comb_eq_classification(input: &Expr) -> Option<Classification> {
         kind: ProblemKind::M4Direct(MethodId::CombinatoricsEval),
         target_vars: vec![var.clone()],
         target: Some(var),
+    })
+}
+
+fn forced_rank_radical_system(input: &Expr, opts: &Opts) -> Option<Classification> {
+    if opts.allow_complex()
+        || !matches!(input, Expr::System(_))
+        || !super::complex_sys::radical_system(input)
+    {
+        return None;
+    }
+    let vars = super::complex_sys::extract_complex_sys_vars(input)?;
+    Some(Classification {
+        problem: input.clone(),
+        kind: ProblemKind::M4Direct(MethodId::SystemGaussian),
+        target_vars: vars,
+        target: None,
     })
 }
 
@@ -295,6 +314,7 @@ fn forced_method(
         } else {
             return mismatch();
         }),
+        MethodId::MatrixRank => forced_rank_radical_system(input, opts).map(Ok),
         _ => None,
     }
 }

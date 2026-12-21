@@ -459,22 +459,34 @@ fn check_rank(ctx: &VerificationContext<'_>, step: &Step) -> CheckResult<bool> {
 }
 
 fn rank_matrix(ctx: &VerificationContext<'_>, step: &Step) -> CheckResult<Option<Matrix>> {
-    if let Some(matrix) = eval_matrix_expr(&step.before)? {
-        return Ok(Some(matrix));
+    if let Some(m) = eval_matrix_expr(&step.before)?.or(assigned_matrix(&step.before)?) {
+        return Ok(Some(m));
     }
     if let Expr::Matrix(rows) = ctx.original_problem {
         return validate(rows).map(Some);
     }
-    Ok(None)
+    assigned_matrix(ctx.original_problem)
 }
 
 /// Extracts the operand matrix for rank/eigen steps.
 pub(super) fn matrix_from_step(ctx: &VerificationContext<'_>, step: &Step) -> CheckResult<Matrix> {
-    if let Some(matrix) = eval_matrix_expr(&step.before)? {
-        return Ok(matrix);
+    if let Some(m) = eval_matrix_expr(&step.before)?.or(assigned_matrix(&step.before)?) {
+        return Ok(m);
     }
     if let Expr::Matrix(rows) = ctx.original_problem {
         return validate(rows);
     }
-    Err(VerifyFailure::MatrixMismatch)
+    assigned_matrix(ctx.original_problem)?.ok_or(VerifyFailure::MatrixMismatch)
+}
+
+fn assigned_matrix(expr: &Expr) -> CheckResult<Option<Matrix>> {
+    match expr {
+        Expr::Rel(crate::ast::RelOp::Eq, lhs, rhs) if matches!(lhs.as_ref(), Expr::Symbol(_)) => {
+            match rhs.as_ref() {
+                Expr::Matrix(rows) => validate(rows).map(Some),
+                _ => Ok(None),
+            }
+        }
+        _ => Ok(None),
+    }
 }

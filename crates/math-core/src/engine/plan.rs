@@ -23,7 +23,13 @@ pub(crate) fn candidate_methods(
     classification: &Classification,
     opts: &Opts,
 ) -> Result<Vec<MethodId>, Unsupported> {
-    if let Some(method) = opts.method() {
+    if let Some(method) = opts.method()
+        && !(method == MethodId::MatrixRank
+            && matches!(
+                classification.kind,
+                ProblemKind::LinearSystem { .. } | ProblemKind::M4Direct(MethodId::SystemGaussian)
+            ))
+    {
         return Ok(vec![method]);
     }
     if let Some(methods) = super::m4_dispatch_complex_comb::candidate_methods(&classification.kind)

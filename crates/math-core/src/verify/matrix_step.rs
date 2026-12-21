@@ -107,7 +107,16 @@ fn extract_system(ctx: &VerificationContext<'_>, step: &Step) -> CheckResult<boo
 }
 
 fn row_op(domain: &crate::ast::Domain, step: &Step) -> CheckResult<bool> {
-    let before = matrix_expr(&step.before)?;
+    let before_expr = match &step.before {
+        Expr::Rel(RelOp::Eq, lhs, rhs)
+            if matches!(lhs.as_ref(), Expr::Symbol(_))
+                && matches!(rhs.as_ref(), Expr::Matrix(_)) =>
+        {
+            rhs.as_ref()
+        }
+        other => other,
+    };
+    let before = matrix_expr(before_expr)?;
     let after = matrix_expr(&step.after)?;
     if before.len() != after.len() || before.first().map(Vec::len) != after.first().map(Vec::len) {
         return Ok(false);

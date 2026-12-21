@@ -166,6 +166,13 @@ fn matrix_arg(problem: &Expr) -> Result<Option<Matrix>, Unsupported> {
             [Expr::Matrix(rows)] => matrix_ops::validate(rows).map(Some),
             _ => Err(Unsupported::OutOfScope("matrix_decomp_shape")),
         },
+        Expr::Matrix(rows) => matrix_ops::validate(rows).map(Some),
+        Expr::Rel(crate::ast::RelOp::Eq, lhs, rhs) if matches!(lhs.as_ref(), Expr::Symbol(_)) => {
+            match rhs.as_ref() {
+                Expr::Matrix(rows) => matrix_ops::validate(rows).map(Some),
+                _ => Ok(None),
+            }
+        }
         _ => Ok(None),
     }
 }

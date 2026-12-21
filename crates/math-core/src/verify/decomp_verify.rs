@@ -91,6 +91,12 @@ fn problem_matrix(problem: &Expr) -> CheckResult<Matrix> {
             _ => Err(VerifyFailure::MatrixMismatch),
         },
         Expr::Matrix(_) => matrix_expr(problem),
+        Expr::Rel(RelOp::Eq, lhs, rhs)
+            if matches!(lhs.as_ref(), Expr::Symbol(_))
+                && matches!(rhs.as_ref(), Expr::Matrix(_)) =>
+        {
+            matrix_expr(rhs)
+        }
         _ => Err(VerifyFailure::MatrixMismatch),
     }
 }
