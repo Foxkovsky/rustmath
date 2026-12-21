@@ -81,6 +81,7 @@ mod ineq_poly_log_x_verify;
 mod ineq_power_verify;
 mod ineq_quad_exp_verify;
 mod ineq_rad_ext_verify;
+mod ineq_rad_pair_verify;
 mod ineq_rad_val_verify;
 mod ineq_shapes;
 mod ineq_shapes_abs;

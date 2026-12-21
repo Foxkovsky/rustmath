@@ -75,6 +75,7 @@ mod ineq_param_quad;
 mod ineq_poly_log_x;
 mod ineq_power;
 mod ineq_rad_ext;
+mod ineq_rad_pair;
 mod ineq_rad_val;
 mod ineq_roots;
 mod ineq_steps;

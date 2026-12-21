@@ -10,7 +10,9 @@ use crate::canon::canon;
 use crate::canon::interval::canonical_guard;
 use crate::poly::multivar::MultiPoly;
 
-use super::ineq_param_quad::{all_reals, no_solution, quadratic_branches, ray};
+use super::ineq_param_quad::{
+    all_reals, factored_quadratic_branches, no_solution, quadratic_branches, ray,
+};
 use super::kernels::{KernelOutcome, KernelStep};
 use super::parametric_helpers::{case_split_detail, substitute_parameters};
 
@@ -339,13 +341,14 @@ pub(crate) fn solve(
             linear_branches(op, coefficient, &constant, var)?
         }
         2 => {
-            if coefficients.get(&1).is_some_and(|value| !value.is_zero()) {
-                return Ok(None);
-            }
             let Some(coefficient) = coefficients.get(&2) else {
                 return Ok(None);
             };
-            quadratic_branches(op, coefficient, &constant, var)?
+            if let Some(linear) = coefficients.get(&1).filter(|value| !value.is_zero()) {
+                factored_quadratic_branches(op, coefficient, linear, &constant, var)?
+            } else {
+                quadratic_branches(op, coefficient, &constant, var)?
+            }
         }
         _ => return Ok(None),
     };

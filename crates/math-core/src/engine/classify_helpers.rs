@@ -407,13 +407,7 @@ pub(crate) fn classify_parametric_inequality(
     let degree = coefficients.keys().next_back().copied().unwrap_or(0);
     let supported = match degree {
         1 => coefficients.get(&1).is_some_and(|value| !value.is_zero()),
-        2 => {
-            coefficients.get(&1).is_none_or(MultiPoly::is_zero)
-                && coefficients
-                    .get(&2)
-                    .and_then(MultiPoly::as_constant)
-                    .is_some_and(|value| !value.is_zero())
-        }
+        2 => super::ineq_param_quad::is_supported_quadratic(&coefficients, target),
         _ => false,
     };
     if !supported {

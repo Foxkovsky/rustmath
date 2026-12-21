@@ -20,6 +20,7 @@ pub(crate) fn proves_ineq_empty(problem: &Expr, var: &SymbolId) -> bool {
         || super::ineq_log_sum_verify::check_log_sum_no_solution(problem, var)
         || super::ineq_exp_subst_verify::check_exp_subst_no_solution(problem, var)
         || super::ineq_rad_ext_verify::check_rad_ext_no_solution(problem, var)
+        || super::ineq_rad_pair_verify::check_rad_pair_no_solution(problem, var)
         || super::ineq_exp_log_ext_verify::check_exp_log_ext_no_solution(problem, var)
 }
 
@@ -36,6 +37,7 @@ fn check_trans_sub_verifiers(
         .or_else(|| super::ineq_exp_subst_verify::check_exp_subst_ineq(ctx, var, claimed))
         .or_else(|| super::ineq_surd_verify::check_surd_linear(ctx, var, claimed))
         .or_else(|| super::ineq_rad_ext_verify::check_rad_ext_ineq(ctx, var, claimed))
+        .or_else(|| super::ineq_rad_pair_verify::check_rad_pair_ineq(ctx, var, claimed))
         .or_else(|| super::ineq_exp_log_ext_verify::check_exp_log_ext_ineq(ctx, var, claimed))
 }
 

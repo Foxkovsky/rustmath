@@ -422,6 +422,9 @@ pub(crate) fn transcendental_solve(
     if let Some(out) = super::ineq_rad_ext::solve_rad_ext(current, problem, var)? {
         return Ok(Some(out));
     }
+    if let Some(out) = super::ineq_rad_pair::solve_rad_pair(current, problem, var)? {
+        return Ok(Some(out));
+    }
     if let Some(out) = super::ineq_exp_log_ext::solve_exp_log_ext(current, problem, var)? {
         return Ok(Some(out));
     }

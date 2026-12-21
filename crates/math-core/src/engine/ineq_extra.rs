@@ -316,7 +316,10 @@ pub(crate) fn abs_solve(
     } else if let Some(argument) = abs_argument(right) {
         (flip_op(original_op), argument, left)
     } else {
-        return super::ineq_abs_piecewise::solve(current, problem, var);
+        if let Some(out) = super::ineq_abs_piecewise::solve(current, problem, var)? {
+            return Ok(Some(out));
+        }
+        return super::ineq_rad_pair::solve_rad_pair(current, problem, var);
     };
     if UniPoly::from_expr(argument, var)?.is_none()
         && let Some(intervals) = nested_abs_intervals(problem, var)?
