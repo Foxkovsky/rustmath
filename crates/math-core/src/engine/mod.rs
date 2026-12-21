@@ -194,6 +194,7 @@ mod m4_complex_pow_steps;
 mod m4_complex_steps;
 mod m4_dispatch_complex_comb;
 mod m4_laplace;
+mod m4_laplace_ext;
 mod m4_laplace_inv;
 mod m4_matrix_cells;
 mod m4_matrix_decomp;

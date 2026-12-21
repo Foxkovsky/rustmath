@@ -1,4 +1,4 @@
-//! Direct and inverse Laplace transforms with an exact rational table.
+//! Direct and inverse Laplace transforms with an exact symbolic table.
 
 use crate::ast::{
     Answer, Expr, FuncKind, MathConst, MethodId, Obligation, Opts, PhaseId, SymbolId, Unsupported,
@@ -9,9 +9,12 @@ use crate::num::Rat;
 use super::classifier::{Classification, ProblemKind};
 use super::deriv_rules;
 use super::kernels::{KernelOutcome, outcome};
+use super::m4_laplace_ext;
 use super::m4_laplace_inv::inverse_transform;
 use super::ode;
 use super::ode_ivp;
+
+const MAX_LINEARIZE_DEPTH: usize = 4;
 
 /// Extracts `(body, source, target)` from a transform call.
 pub(super) fn parts(expr: &Expr) -> Option<(Expr, SymbolId, SymbolId, bool)> {
@@ -78,7 +81,7 @@ pub(super) fn solve(input: &Expr, direct: bool) -> Result<Option<KernelOutcome>,
         return Ok(None);
     }
     let value = if direct {
-        direct_transform(&body, &source, &target)?
+        direct_transform_depth(&body, &source, &target, 0)?
     } else {
         inverse_transform(&body, &source, &target)?
     };
@@ -97,17 +100,42 @@ pub(super) fn solve(input: &Expr, direct: bool) -> Result<Option<KernelOutcome>,
     Ok(Some(result))
 }
 
-fn direct_transform(body: &Expr, t: &SymbolId, s: &SymbolId) -> Result<Expr, Unsupported> {
+pub(super) fn direct_transform_depth(
+    body: &Expr,
+    t: &SymbolId,
+    s: &SymbolId,
+    depth: usize,
+) -> Result<Expr, Unsupported> {
     let s_expr = Expr::Symbol(s.clone());
     match body {
         Expr::Add(items) => {
             let terms = items
                 .iter()
-                .map(|item| direct_transform(item, t, s))
+                .map(|item| direct_transform_depth(item, t, s, depth))
                 .collect::<Result<Vec<_>, _>>()?;
             return canon(&Expr::add(terms));
         }
-        Expr::Mul(items) => return direct_product(items, t, s),
+        Expr::Integral {
+            body: inner,
+            var: Some(tau),
+            bounds: Some((low, high)),
+        } if ode::is_zero(low) && high.as_ref() == &Expr::Symbol(t.clone()) => {
+            if let Some(res) = m4_laplace_ext::solve_integral(inner, tau, t, s, depth)? {
+                return Ok(res);
+            }
+            return Err(Unsupported::OutOfScope("laplace_direct_form"));
+        }
+        Expr::Mul(items) => {
+            if let Ok(res) = direct_product(items, t, s, depth) {
+                return Ok(res);
+            }
+            if depth < MAX_LINEARIZE_DEPTH
+                && let Some(rewritten) = m4_laplace_ext::linearize_once(body, t)
+            {
+                return direct_transform_depth(&rewritten, t, s, depth + 1);
+            }
+            return Err(Unsupported::OutOfScope("laplace_direct_form"));
+        }
         _ => {}
     }
     if !body.free_symbols().contains(t) {
@@ -121,16 +149,17 @@ fn direct_transform(body: &Expr, t: &SymbolId, s: &SymbolId) -> Result<Expr, Uns
     }
     if let Expr::Func(kind, args) = body
         && args.len() == 1
-        && let Some(coefficient) = linear_coefficient(&args[0], t)
+        && let Some((w, phi)) = linear_arg(&args[0], t)
     {
-        return table(*kind, &coefficient, s_expr);
+        return table_shifted(*kind, &w, &phi, s_expr);
     }
-    if let Some(coefficient) = exponential_rate(body, t) {
-        return canon(&Expr::add(vec![
-            s_expr,
-            Expr::mul(vec![Expr::int(-1), ode::number(&coefficient)]),
-        ]))
-        .and_then(|denominator| canon(&Expr::pow(denominator, Expr::int(-1))));
+    if let Some((w, phi)) = exponential_linear(body, t) {
+        return exp_transform(&w, &phi, s_expr);
+    }
+    if depth < MAX_LINEARIZE_DEPTH
+        && let Some(rewritten) = m4_laplace_ext::linearize_once(body, t)
+    {
+        return direct_transform_depth(&rewritten, t, s, depth + 1);
     }
     if unknown_function(body, t) {
         return Err(Unsupported::OutOfScope("laplace_unknown_function"));
@@ -138,18 +167,42 @@ fn direct_transform(body: &Expr, t: &SymbolId, s: &SymbolId) -> Result<Expr, Uns
     Err(Unsupported::OutOfScope("laplace_direct_form"))
 }
 
-fn direct_product(items: &[Expr], t: &SymbolId, s: &SymbolId) -> Result<Expr, Unsupported> {
+fn exp_transform(w: &Expr, phi: &Expr, s_expr: Expr) -> Result<Expr, Unsupported> {
+    let denom = canon(&Expr::add(vec![
+        s_expr,
+        Expr::mul(vec![Expr::int(-1), w.clone()]),
+    ]))?;
+    let base = Expr::pow(denom, Expr::int(-1));
+    if ode::is_zero(phi) {
+        canon(&base)
+    } else {
+        canon(&Expr::mul(vec![
+            Expr::pow(Expr::constant(MathConst::E), phi.clone()),
+            base,
+        ]))
+    }
+}
+
+fn direct_product(
+    items: &[Expr],
+    t: &SymbolId,
+    s: &SymbolId,
+    depth: usize,
+) -> Result<Expr, Unsupported> {
     let mut constant = Vec::new();
-    let mut shift = None;
+    let mut shifts: Vec<Expr> = Vec::new();
     let mut power = 0u32;
     let mut core = Vec::new();
     for item in items {
         if !item.free_symbols().contains(t) {
             constant.push(item.clone());
-        } else if let Some(rate) = exponential_rate(item, t) {
-            shift = Some(rate);
+        } else if let Some((w, phi)) = exponential_linear(item, t) {
+            shifts.push(w);
+            if !ode::is_zero(&phi) {
+                constant.push(Expr::pow(Expr::constant(MathConst::E), phi));
+            }
         } else if let Some(value) = power_of(item, t) {
-            power = value;
+            power = power.saturating_add(value);
         } else {
             core.push(item.clone());
         }
@@ -160,9 +213,9 @@ fn direct_product(items: &[Expr], t: &SymbolId, s: &SymbolId) -> Result<Expr, Un
     let base = if core.is_empty() {
         Expr::pow(Expr::Symbol(s.clone()), Expr::int(-1))
     } else if core.len() == 1 {
-        direct_transform(&core[0], t, s)?
+        direct_transform_depth(&core[0], t, s, depth)?
     } else {
-        direct_transform(&Expr::mul(core), t, s)?
+        direct_transform_depth(&Expr::mul(core), t, s, depth)?
     };
     let mut value = if power > 0 {
         let mut current = base;
@@ -174,13 +227,14 @@ fn direct_product(items: &[Expr], t: &SymbolId, s: &SymbolId) -> Result<Expr, Un
     } else {
         base
     };
-    if let Some(rate) = shift {
+    if !shifts.is_empty() {
+        let shift_sum = canon(&Expr::add(shifts))?;
         value = ode::substitute(
             &value,
             s,
             &Expr::add(vec![
                 Expr::Symbol(s.clone()),
-                Expr::mul(vec![Expr::int(-1), ode::number(&rate)]),
+                Expr::mul(vec![Expr::int(-1), shift_sum]),
             ]),
         );
     }
@@ -210,34 +264,58 @@ fn n_factorial(power: u32, s: &SymbolId) -> Result<Expr, Unsupported> {
     ]))
 }
 
-fn exponential_rate(expr: &Expr, t: &SymbolId) -> Option<Rat> {
+fn exponential_linear(expr: &Expr, t: &SymbolId) -> Option<(Expr, Expr)> {
     let Expr::Pow(base, exponent) = expr else {
         return None;
     };
     if base.as_ref() != &Expr::constant(MathConst::E) {
         return None;
     }
-    linear_coefficient(exponent, t)
+    linear_arg(exponent, t)
 }
 
-fn linear_coefficient(expr: &Expr, var: &SymbolId) -> Option<Rat> {
-    let (coefficient, rest) = ode::split_linear(expr, &Expr::Symbol(var.clone()))?;
-    ode::is_zero(&rest).then_some(())?;
-    ode::rat(&coefficient)
+/// Splits `expr = w * var + phi` with `w`, `phi` free of `var` and `w != 0`.
+pub(super) fn linear_arg(expr: &Expr, var: &SymbolId) -> Option<(Expr, Expr)> {
+    let (w, phi) = ode::split_linear(expr, &Expr::Symbol(var.clone()))?;
+    if ode::is_zero(&w) || w.free_symbols().contains(var) || phi.free_symbols().contains(var) {
+        return None;
+    }
+    Some((canon(&w).ok()?, canon(&phi).ok()?))
 }
 
-fn table(kind: FuncKind, coefficient: &Rat, s: Expr) -> Result<Expr, Unsupported> {
-    let w = ode::number(coefficient);
+fn table_shifted(kind: FuncKind, w: &Expr, phi: &Expr, s: Expr) -> Result<Expr, Unsupported> {
     let square = Expr::pow(s.clone(), Expr::int(2));
     let w_square = Expr::pow(w.clone(), Expr::int(2));
+    let zero_phi = ode::is_zero(phi);
     let (numerator, denominator) = match kind {
-        FuncKind::Sin => (w, Expr::add(vec![square, w_square])),
-        FuncKind::Cos => (s, Expr::add(vec![square, w_square])),
-        FuncKind::Sinh => (
-            w,
+        FuncKind::Sin if zero_phi => (w.clone(), Expr::add(vec![square, w_square])),
+        FuncKind::Cos if zero_phi => (s, Expr::add(vec![square, w_square])),
+        FuncKind::Sin => (
+            Expr::add(vec![
+                Expr::mul(vec![s, Expr::func(FuncKind::Sin, vec![phi.clone()])]),
+                Expr::mul(vec![
+                    w.clone(),
+                    Expr::func(FuncKind::Cos, vec![phi.clone()]),
+                ]),
+            ]),
+            Expr::add(vec![square, w_square]),
+        ),
+        FuncKind::Cos => (
+            Expr::add(vec![
+                Expr::mul(vec![s, Expr::func(FuncKind::Cos, vec![phi.clone()])]),
+                Expr::mul(vec![
+                    Expr::int(-1),
+                    w.clone(),
+                    Expr::func(FuncKind::Sin, vec![phi.clone()]),
+                ]),
+            ]),
+            Expr::add(vec![square, w_square]),
+        ),
+        FuncKind::Sinh if zero_phi => (
+            w.clone(),
             Expr::add(vec![square, Expr::mul(vec![Expr::int(-1), w_square])]),
         ),
-        FuncKind::Cosh => (
+        FuncKind::Cosh if zero_phi => (
             s,
             Expr::add(vec![square, Expr::mul(vec![Expr::int(-1), w_square])]),
         ),

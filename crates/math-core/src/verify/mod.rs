@@ -94,6 +94,7 @@ mod ineq_verify;
 mod interval_roots;
 mod interval_scan;
 mod laplace_table;
+mod laplace_table_ext;
 mod laplace_verify;
 mod limit_asym_dom;
 mod limit_fractional;

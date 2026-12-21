@@ -3,19 +3,42 @@
 use crate::ast::{Expr, FuncKind, MathConst, SymbolId};
 use crate::num::Rat;
 
-use super::diff;
+use super::laplace_table_ext::{convolution_table, direct_table_linearized};
 use super::tcb_gates_v3::{laplace_func_kind_allowed, laplace_power_shift_ok};
+use super::{diff, eval};
 
 pub(super) fn direct_table(time: &Expr, t: &SymbolId, s: &SymbolId) -> Option<Expr> {
+    direct_table_with_depth(time, t, s, 0)
+}
+
+pub(super) fn direct_table_with_depth(
+    time: &Expr,
+    t: &SymbolId,
+    s: &SymbolId,
+    depth: usize,
+) -> Option<Expr> {
     if let Expr::Add(items) = time {
         let terms = items
             .iter()
-            .map(|item| direct_table(item, t, s))
+            .map(|item| direct_table_with_depth(item, t, s, depth))
             .collect::<Option<Vec<_>>>()?;
         return Some(Expr::add(terms));
     }
+    if let Expr::Integral {
+        body,
+        var: Some(tau),
+        bounds: Some((low, high)),
+    } = time
+        && eval::equivalent(low, &Expr::int(0))
+        && high.as_ref() == &Expr::Symbol(t.clone())
+    {
+        return convolution_table(body, tau, t, s);
+    }
     if let Expr::Mul(items) = time {
-        return product(items, t, s);
+        if let Some(res) = product(items, t, s, depth) {
+            return Some(res);
+        }
+        return direct_table_linearized(time, t, s, depth);
     }
     if !time.free_symbols().contains(t) {
         return Some(Expr::mul(vec![
@@ -28,26 +51,31 @@ pub(super) fn direct_table(time: &Expr, t: &SymbolId, s: &SymbolId) -> Option<Ex
     }
     if let Expr::Pow(base, exponent) = time
         && base.as_ref() == &Expr::constant(MathConst::E)
+        && let Some((w, phi)) = linear_arg(exponent, t)
     {
-        let rate = rate(exponent, t)?;
         let denominator = Expr::add(vec![
             Expr::Symbol(s.clone()),
-            Expr::mul(vec![Expr::int(-1), number(&rate)]),
+            Expr::mul(vec![Expr::int(-1), w]),
         ]);
-        return Some(Expr::pow(denominator, Expr::int(-1)));
+        let base_t = Expr::pow(denominator, Expr::int(-1));
+        return Some(if eval::equivalent(&phi, &Expr::int(0)) {
+            base_t
+        } else {
+            Expr::mul(vec![Expr::pow(Expr::constant(MathConst::E), phi), base_t])
+        });
     }
     if let Expr::Func(kind, args) = time
         && let [argument] = args.as_slice()
-        && let Some(rate) = rate(argument, t)
+        && let Some((w, phi)) = linear_arg(argument, t)
     {
-        return partition(*kind, &rate, s);
+        return partition_shifted(*kind, &w, &phi, s);
     }
-    None
+    direct_table_linearized(time, t, s, depth)
 }
 
-fn product(items: &[Expr], t: &SymbolId, s: &SymbolId) -> Option<Expr> {
+fn product(items: &[Expr], t: &SymbolId, s: &SymbolId, depth: usize) -> Option<Expr> {
     let mut constants = Vec::new();
-    let mut rate_value: Option<Rat> = None;
+    let mut rates: Vec<Expr> = Vec::new();
     let mut power_value: u32 = 0;
     let mut core = Vec::new();
     for item in items {
@@ -56,11 +84,11 @@ fn product(items: &[Expr], t: &SymbolId, s: &SymbolId) -> Option<Expr> {
         } else if let Expr::Pow(base, exponent) = item
             && base.as_ref() == &Expr::constant(MathConst::E)
         {
-            let next = rate(exponent, t)?;
-            rate_value = Some(match rate_value {
-                Some(prev) => prev.checked_add(&next).ok()?,
-                None => next,
-            });
+            let (w, phi) = linear_arg(exponent, t)?;
+            rates.push(w);
+            if !eval::equivalent(&phi, &Expr::int(0)) {
+                constants.push(Expr::pow(Expr::constant(MathConst::E), phi));
+            }
         } else if let Some(value) = power(item, t) {
             power_value = power_value.checked_add(value)?;
             if !laplace_power_shift_ok(power_value) {
@@ -73,15 +101,16 @@ fn product(items: &[Expr], t: &SymbolId, s: &SymbolId) -> Option<Expr> {
     let mut result = if core.is_empty() {
         factorial(power_value, s)?
     } else if core.len() == 1 {
-        let core = direct_table(&core[0], t, s)?;
-        power_shift(&core, power_value, s)?
+        let base = direct_table_with_depth(&core[0], t, s, depth)?;
+        power_shift(&base, power_value, s)?
     } else {
         return None;
     };
-    if let Some(rate) = rate_value {
+    if !rates.is_empty() {
+        let rate_sum = Expr::add(rates);
         let shifted = Expr::add(vec![
             Expr::Symbol(s.clone()),
-            Expr::mul(vec![Expr::int(-1), number(&rate)]),
+            Expr::mul(vec![Expr::int(-1), rate_sum]),
         ]);
         result = substitute(&result, &Expr::Symbol(s.clone()), &shifted);
     }
@@ -127,44 +156,96 @@ fn factorial(power: u32, s: &SymbolId) -> Option<Expr> {
     ]))
 }
 
-fn rate(expr: &Expr, t: &SymbolId) -> Option<Rat> {
+/// Splits `expr = w * t + phi` with `w`, `phi` free of `t` and `w` structurally non-zero.
+fn linear_arg(expr: &Expr, t: &SymbolId) -> Option<(Expr, Expr)> {
+    let (w, phi) = linear_arg_parts(expr, t)?;
+    if eval::equivalent(&w, &Expr::int(0)) {
+        return None;
+    }
+    Some((w, phi))
+}
+
+fn linear_arg_parts(expr: &Expr, t: &SymbolId) -> Option<(Expr, Expr)> {
+    if !expr.free_symbols().contains(t) {
+        return Some((Expr::int(0), expr.clone()));
+    }
+    if expr == &Expr::Symbol(t.clone()) {
+        return Some((Expr::int(1), Expr::int(0)));
+    }
     match expr {
-        Expr::Symbol(name) if name == t => Some(Rat::one()),
-        Expr::Mul(items) => {
-            let mut coefficient = Rat::one();
-            let mut found = false;
+        Expr::Add(items) => {
+            let mut ws = Vec::new();
+            let mut phis = Vec::new();
             for item in items {
-                if item == &Expr::Symbol(t.clone()) {
-                    found = true;
-                } else if !item.free_symbols().contains(t) {
-                    coefficient = coefficient.checked_mul(&rat_constant(item)?).ok()?;
+                let (w, p) = linear_arg_parts(item, t)?;
+                ws.push(w);
+                phis.push(p);
+            }
+            Some((Expr::add(ws), Expr::add(phis)))
+        }
+        Expr::Mul(items) => {
+            let mut dep = None;
+            let mut rest = Vec::new();
+            for item in items {
+                if item.free_symbols().contains(t) {
+                    if dep.is_some() {
+                        return None;
+                    }
+                    dep = Some(item);
                 } else {
-                    return None;
+                    rest.push(item.clone());
                 }
             }
-            found.then_some(coefficient)
+            let (w, p) = linear_arg_parts(dep?, t)?;
+            if rest.is_empty() {
+                Some((w, p))
+            } else {
+                let scale = Expr::mul(rest);
+                Some((Expr::mul(vec![scale.clone(), w]), Expr::mul(vec![scale, p])))
+            }
         }
         _ => None,
     }
 }
 
-fn partition(kind: FuncKind, rate: &Rat, s: &SymbolId) -> Option<Expr> {
-    let s = Expr::Symbol(s.clone());
-    let w = number(rate);
-    let square = Expr::pow(s.clone(), Expr::int(2));
-    let w_square = Expr::pow(w.clone(), Expr::int(2));
+fn partition_shifted(kind: FuncKind, w: &Expr, phi: &Expr, s: &SymbolId) -> Option<Expr> {
     if !laplace_func_kind_allowed(kind) {
         return None;
     }
+    let s_expr = Expr::Symbol(s.clone());
+    let square = Expr::pow(s_expr.clone(), Expr::int(2));
+    let w_square = Expr::pow(w.clone(), Expr::int(2));
+    let zero_phi = eval::equivalent(phi, &Expr::int(0));
     let (numerator, denominator) = match kind {
-        FuncKind::Sin => (w, Expr::add(vec![square, w_square])),
-        FuncKind::Cos => (s, Expr::add(vec![square, w_square])),
-        FuncKind::Sinh => (
-            w,
+        FuncKind::Sin if zero_phi => (w.clone(), Expr::add(vec![square, w_square])),
+        FuncKind::Cos if zero_phi => (s_expr, Expr::add(vec![square, w_square])),
+        FuncKind::Sin => (
+            Expr::add(vec![
+                Expr::mul(vec![s_expr, Expr::func(FuncKind::Sin, vec![phi.clone()])]),
+                Expr::mul(vec![
+                    w.clone(),
+                    Expr::func(FuncKind::Cos, vec![phi.clone()]),
+                ]),
+            ]),
+            Expr::add(vec![square, w_square]),
+        ),
+        FuncKind::Cos => (
+            Expr::add(vec![
+                Expr::mul(vec![s_expr, Expr::func(FuncKind::Cos, vec![phi.clone()])]),
+                Expr::mul(vec![
+                    Expr::int(-1),
+                    w.clone(),
+                    Expr::func(FuncKind::Sin, vec![phi.clone()]),
+                ]),
+            ]),
+            Expr::add(vec![square, w_square]),
+        ),
+        FuncKind::Sinh if zero_phi => (
+            w.clone(),
             Expr::add(vec![square, Expr::mul(vec![Expr::int(-1), w_square])]),
         ),
-        FuncKind::Cosh => (
-            s,
+        FuncKind::Cosh if zero_phi => (
+            s_expr,
             Expr::add(vec![square, Expr::mul(vec![Expr::int(-1), w_square])]),
         ),
         _ => return None,
@@ -183,7 +264,7 @@ fn number(value: &Rat) -> Expr {
     }
 }
 
-fn substitute(expr: &Expr, target: &Expr, value: &Expr) -> Expr {
+pub(super) fn substitute(expr: &Expr, target: &Expr, value: &Expr) -> Expr {
     if expr == target {
         return value.clone();
     }
@@ -212,9 +293,4 @@ fn substitute(expr: &Expr, target: &Expr, value: &Expr) -> Expr {
         ),
         other => other.clone(),
     }
-}
-
-fn rat_constant(expr: &Expr) -> Option<Rat> {
-    let value = super::eval::constant_value(expr)?;
-    value.b().is_zero().then(|| value.a().clone())
 }

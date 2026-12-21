@@ -6,6 +6,7 @@
 use crate::ast::{Answer, Confidence, Expr, FuncKind, Step, SymbolId, VerifyFailure};
 
 use super::laplace_table::direct_table;
+use super::laplace_table_ext::verify_integral_over_var;
 use super::obligations::VerificationContext;
 use super::{eval, trig_equiv};
 
@@ -24,13 +25,16 @@ pub(super) fn check(ctx: &VerificationContext<'_>, step: &Step) -> Check {
     } else {
         (answer, &body)
     };
-    let recovered = if direct {
-        direct_table(time, &source, &target)
+    let (t_var, s_var) = if direct {
+        (&source, &target)
     } else {
-        direct_table(time, &target, &source)
-    }
-    .ok_or(VerifyFailure::NonlinearTupleMismatch)?;
-    if !trig_equiv::equivalent(&recovered, transformed) {
+        (&target, &source)
+    };
+    if let Some(recovered) = direct_table(time, t_var, s_var) {
+        if !trig_equiv::equivalent(&recovered, transformed) {
+            return Err(VerifyFailure::NonlinearTupleMismatch);
+        }
+    } else if !(direct && verify_integral_over_var(time, t_var, s_var, transformed)) {
         return Err(VerifyFailure::NonlinearTupleMismatch);
     }
     if !eval::equivalent(answer, &step.after) {
