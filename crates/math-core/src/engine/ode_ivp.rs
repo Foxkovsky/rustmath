@@ -51,27 +51,36 @@ pub(super) fn normalize_product(expr: &Expr) -> Expr {
                     other => flat.push(other),
                 }
             }
-            if let Some(position) = flat.iter().position(|item| matches!(item, Expr::Add(_))) {
-                let Expr::Add(terms) = flat.remove(position) else {
+            let pre = super::ode_first::ext::cancel_inverse_pairs(flatten_negative_powers(
+                &Expr::mul(flat),
+            ));
+            let mut flat = match pre {
+                Expr::Mul(inner) => inner,
+                other => return canon(&merge_exponentials(&other)).unwrap_or(other),
+            };
+            if let Some(pos) = flat.iter().position(|item| matches!(item, Expr::Add(_))) {
+                let Expr::Add(terms) = flat.remove(pos) else {
                     return Expr::mul(flat);
                 };
                 let rest = Expr::mul(flat);
                 return Expr::add(
                     terms
                         .into_iter()
-                        .map(|term| normalize_product(&Expr::mul(vec![rest.clone(), term])))
+                        .map(|t| normalize_product(&Expr::mul(vec![rest.clone(), t])))
                         .collect(),
                 );
             }
-            let product = cancel_inverse_pairs(flatten_negative_powers(&Expr::mul(flat)));
+            let product = super::ode_first::ext::cancel_inverse_pairs(flatten_negative_powers(
+                &Expr::mul(flat),
+            ));
             let base = canon(&product)
-                .and_then(|value| canon(&merge_exponentials(&value)))
+                .and_then(|v| canon(&merge_exponentials(&v)))
                 .unwrap_or(product);
-            let base_factors = mul_factor_count(&base);
-            if let Ok(merged) = super::integrate_parts::merge_powers(&base).and_then(|m| canon(&m))
-                && mul_factor_count(&merged) < base_factors
+            let n = mul_factor_count(&base);
+            if let Ok(m) = super::integrate_parts::merge_powers(&base).and_then(|m| canon(&m))
+                && mul_factor_count(&m) < n
             {
-                return merged;
+                return m;
             }
             base
         }
@@ -79,40 +88,11 @@ pub(super) fn normalize_product(expr: &Expr) -> Expr {
     }
 }
 
-fn cancel_inverse_pairs(expr: Expr) -> Expr {
-    let Expr::Mul(mut items) = expr else {
-        return expr;
-    };
-    let mut i = 0;
-    while i < items.len() {
-        let mut removed = false;
-        if let Expr::Pow(base, exp) = &items[i]
-            && as_rat(exp).is_some_and(|r| r == Rat::from_i64(-1))
-            && let Some(pos) = items
-                .iter()
-                .enumerate()
-                .position(|(j, other)| j != i && other == base.as_ref())
-        {
-            let (hi, lo) = if i > pos { (i, pos) } else { (pos, i) };
-            items.remove(hi);
-            items.remove(lo);
-            removed = true;
-        }
-        if !removed {
-            i += 1;
-        }
-    }
-    match items.len() {
-        0 => Expr::int(1),
-        1 => items.remove(0),
-        _ => Expr::mul(items),
-    }
-}
-
 fn mul_factor_count(expr: &Expr) -> usize {
-    match expr {
-        Expr::Mul(items) => items.len(),
-        _ => 1,
+    if let Expr::Mul(items) = expr {
+        items.len()
+    } else {
+        1
     }
 }
 

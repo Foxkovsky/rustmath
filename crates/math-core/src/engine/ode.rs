@@ -5,7 +5,6 @@ use crate::ast::{
     PhaseId, StepDetail, SymbolId, Unsupported,
 };
 use crate::canon::eval::{as_rat, rat_to_expr};
-use crate::num::Rat;
 
 use super::classifier::{Classification, ProblemKind};
 use super::kernels::{KernelOutcome, KernelStep, outcome};
@@ -15,7 +14,8 @@ use super::{
 };
 
 pub(super) use super::ode_classify::{
-    OdeProblem, analyze, derivative_form, is_zero, linear_form, residual, split_linear,
+    OdeProblem, analyze, contains_symbol, derivative_form, is_zero, linear_form, number, rat,
+    residual, split_linear, substitute,
 };
 
 #[path = "ode_primitives.rs"]
@@ -165,14 +165,26 @@ fn first_outcome(
     {
         return Ok(Some(result));
     }
-    let steps = match m4_ode_steps::first_trace(class, parsed, &solution) {
-        Ok(Some(steps)) => steps,
+    match m4_ode_steps::first_trace(class, parsed, &solution) {
+        Ok(Some(steps)) => Ok(assemble(steps, parsed, solution)),
         Ok(None) | Err(Unsupported::OutOfScope("ode_step_trace")) => {
-            return Ok(single_check(parsed, solution));
+            if solution.form == OdeForm::Implicit
+                && let Some(result) = reduction::reduce(parsed)
+            {
+                return Ok(Some(result));
+            }
+            let rule = if class == ode_first::FirstClass::Exact {
+                "ode_linear_integrating_factor"
+            } else {
+                class.rule()
+            };
+            Ok(single_check(parsed, solution).map(|mut r| {
+                r.step.rule = Some(rule);
+                r
+            }))
         }
-        Err(error) => return Err(error),
-    };
-    Ok(assemble(steps, parsed, solution))
+        Err(error) => Err(error),
+    }
 }
 
 /// Falls back to one verified terminal step when a trace cannot be built.
@@ -181,11 +193,11 @@ fn single_check(parsed: &OdeProblem, solution: OdeSolution) -> Option<KernelOutc
         return None;
     }
     let guards = first_guards(parsed, &solution, &[]);
+    let form = solution.form;
+    let rel = solution.relation.clone();
     let mut result = outcome(
-        solution.relation.clone(),
-        Obligation::OdeCheck {
-            form: solution.form,
-        },
+        rel,
+        Obligation::OdeCheck { form },
         Some(Answer::Ode(solution)),
         Vec::new(),
     );
@@ -311,7 +323,7 @@ fn first_guards(
     }
     let mut guards = std::collections::BTreeSet::new();
     super::functions_domain::collect_domain(&parsed.equation, &mut guards);
-    if parsed.conditions.is_empty() || solution.form == OdeForm::Particular {
+    if parsed.conditions.is_empty() || solution.constants.is_empty() {
         super::functions_domain::collect_domain(&solution.relation, &mut guards);
     }
     if solution.completeness == crate::ast::Completeness::Complete {
@@ -323,21 +335,23 @@ fn first_guards(
 }
 
 fn normalize_guard(guard: Constraint) -> Constraint {
-    if let Constraint::Positive(Expr::Func(crate::ast::FuncKind::Abs, args)) = &guard
-        && let [argument] = args.as_slice()
-    {
-        return Constraint::NonZero(argument.clone());
+    match &guard {
+        Constraint::Positive(Expr::Func(crate::ast::FuncKind::Abs, a)) if a.len() == 1 => {
+            Constraint::NonZero(a[0].clone())
+        }
+        _ => guard,
     }
-    guard
 }
 
 fn separator_guard(step: &KernelStep) -> Option<Constraint> {
-    match &step.obligation {
-        Obligation::OdeStep {
-            kind: OdeStepKind::Separate { divisor },
-            ..
-        } => m4_ode_support::separator_guard(divisor),
-        _ => None,
+    if let Obligation::OdeStep {
+        kind: OdeStepKind::Separate { divisor },
+        ..
+    } = &step.obligation
+    {
+        m4_ode_support::separator_guard(divisor)
+    } else {
+        None
     }
 }
 
@@ -349,7 +363,11 @@ fn apply_ivp(parsed: &OdeProblem) -> Result<Option<KernelOutcome>, Unsupported> 
         return Ok(None);
     };
     if solution.form == OdeForm::Implicit {
-        return Err(Unsupported::OutOfScope("ode_implicit_ivp"));
+        return Ok(Some(ode_first::ext::implicit_ivp_outcome(
+            &solution,
+            parsed,
+            first_guards,
+        )?));
     }
     let Some(particular) = ode_ivp::apply(&solution, parsed) else {
         return Ok(None);
@@ -432,64 +450,4 @@ pub(super) fn solve_for_symbol(expr: &Expr, symbol: &SymbolId) -> Option<Expr> {
         return Some(Expr::pow(rhs, number(&power.checked_recip().ok()?)));
     }
     None
-}
-
-/// Replaces every exact occurrence of `target` with `replacement`.
-pub(super) fn replace(expr: &Expr, target: &Expr, replacement: &Expr) -> Expr {
-    if expr == target {
-        return replacement.clone();
-    }
-    match expr {
-        Expr::Pow(base, exponent) => Expr::pow(
-            replace(base, target, replacement),
-            replace(exponent, target, replacement),
-        ),
-        Expr::Mul(items) => Expr::mul(
-            items
-                .iter()
-                .map(|item| replace(item, target, replacement))
-                .collect(),
-        ),
-        Expr::Add(items) => Expr::add(
-            items
-                .iter()
-                .map(|item| replace(item, target, replacement))
-                .collect(),
-        ),
-        Expr::Func(kind, args) => Expr::func(
-            *kind,
-            args.iter()
-                .map(|arg| replace(arg, target, replacement))
-                .collect(),
-        ),
-        Expr::Rel(op, left, right) => Expr::rel(
-            *op,
-            replace(left, target, replacement),
-            replace(right, target, replacement),
-        ),
-        Expr::System(items) => Expr::system(
-            items
-                .iter()
-                .map(|item| replace(item, target, replacement))
-                .collect(),
-        ),
-        other => other.clone(),
-    }
-}
-
-/// Replaces one symbol with an expression.
-pub(super) fn substitute(expr: &Expr, symbol: &SymbolId, value: &Expr) -> Expr {
-    replace(expr, &Expr::Symbol(symbol.clone()), value)
-}
-
-pub(super) fn contains_symbol(expr: &Expr, symbol: &SymbolId) -> bool {
-    expr.free_symbols().contains(symbol)
-}
-
-pub(super) fn rat(expr: &Expr) -> Option<Rat> {
-    as_rat(expr).or_else(|| crate::canon::canon(expr).ok().and_then(|c| as_rat(&c)))
-}
-
-pub(super) fn number(value: &Rat) -> Expr {
-    rat_to_expr(value)
 }

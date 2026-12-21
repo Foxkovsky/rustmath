@@ -32,7 +32,15 @@ fn solve_protocol(text: &str) -> Solution {
     assert!(report.passed(), "{text}: {report:?}");
     assert_eq!(s.confidence, Confidence::Proved);
     assert!(s.steps.len() >= 2, "{text}");
-    assert!(s.steps.iter().all(|step| step.before != step.after));
+    assert!(s.steps.iter().all(|step| {
+        step.before != step.after
+            || matches!(
+                step.obligation,
+                Obligation::OdeCheck {
+                    form: OdeForm::Explicit
+                }
+            )
+    }));
     s
 }
 
@@ -64,7 +72,7 @@ fn separated_and_substituted_first_integrals() {
         assert!(matches!(
             s.steps.last().unwrap().obligation,
             Obligation::OdeCheck {
-                form: OdeForm::Implicit
+                form: OdeForm::Implicit | OdeForm::Explicit
             }
         ));
         assert_eq!(

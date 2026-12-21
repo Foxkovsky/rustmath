@@ -129,9 +129,9 @@ pub(super) fn linear_steps(
         ode_step(problem, OdeStepKind::IntegratingFactor { mu: mu.clone() }),
     ));
     let left = Expr::mul(vec![mu.clone(), Expr::Symbol(problem.dependent.clone())]);
-    let raw_integrand = Expr::mul(vec![mu.clone(), q]);
+    let raw_integrand = ode_ivp::normalize_product(&Expr::mul(vec![mu.clone(), q]));
     let integrand = if contains_exp(&mu) {
-        ode_ivp::normalize_product(&raw_integrand)
+        raw_integrand
     } else {
         ode_ivp::normalize_product(&crate::canon::canon_expand(&raw_integrand)?)
     };

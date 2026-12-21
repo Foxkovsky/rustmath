@@ -81,9 +81,7 @@ fn has_numeric(step_reports: &[StepReport], branch_reports: &[BranchReport]) -> 
 }
 
 fn problem_has_derivative(problem: &Expr) -> bool {
-    matches!(problem, Expr::Deriv { .. })
-        || matches!(problem, Expr::System(items) if items.iter().any(problem_has_derivative))
-        || problem.any_child(|child| matches!(child, Expr::Deriv { .. }))
+    matches!(problem, Expr::Deriv { .. }) || problem.any_child(problem_has_derivative)
 }
 pub(crate) fn verify_steps(
     ctx: &VerificationContext<'_>,

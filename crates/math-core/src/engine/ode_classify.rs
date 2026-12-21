@@ -4,6 +4,8 @@ use std::collections::BTreeMap;
 
 use crate::ast::{Expr, MAX_ODE_ORDER, MethodId, RelOp, SymbolId, Unsupported};
 use crate::canon::canon;
+use crate::canon::eval::{as_rat, rat_to_expr};
+use crate::num::Rat;
 
 use super::{ode_cauchy_euler, ode_higher, ode_integral, ode_second};
 
@@ -316,4 +318,64 @@ fn canon_or(expr: Expr) -> Expr {
 
 fn contains_expr(expr: &Expr, target: &Expr) -> bool {
     expr == target || expr.any_child(|child| contains_expr(child, target))
+}
+
+/// Replaces every exact occurrence of `target` with `replacement`.
+pub(super) fn replace(expr: &Expr, target: &Expr, replacement: &Expr) -> Expr {
+    if expr == target {
+        return replacement.clone();
+    }
+    match expr {
+        Expr::Pow(base, exponent) => Expr::pow(
+            replace(base, target, replacement),
+            replace(exponent, target, replacement),
+        ),
+        Expr::Mul(items) => Expr::mul(
+            items
+                .iter()
+                .map(|item| replace(item, target, replacement))
+                .collect(),
+        ),
+        Expr::Add(items) => Expr::add(
+            items
+                .iter()
+                .map(|item| replace(item, target, replacement))
+                .collect(),
+        ),
+        Expr::Func(kind, args) => Expr::func(
+            *kind,
+            args.iter()
+                .map(|arg| replace(arg, target, replacement))
+                .collect(),
+        ),
+        Expr::Rel(op, left, right) => Expr::rel(
+            *op,
+            replace(left, target, replacement),
+            replace(right, target, replacement),
+        ),
+        Expr::System(items) => Expr::system(
+            items
+                .iter()
+                .map(|item| replace(item, target, replacement))
+                .collect(),
+        ),
+        other => other.clone(),
+    }
+}
+
+/// Replaces one symbol with an expression.
+pub(super) fn substitute(expr: &Expr, symbol: &SymbolId, value: &Expr) -> Expr {
+    replace(expr, &Expr::Symbol(symbol.clone()), value)
+}
+
+pub(super) fn contains_symbol(expr: &Expr, symbol: &SymbolId) -> bool {
+    expr.free_symbols().contains(symbol)
+}
+
+pub(super) fn rat(expr: &Expr) -> Option<Rat> {
+    as_rat(expr).or_else(|| crate::canon::canon(expr).ok().and_then(|c| as_rat(&c)))
+}
+
+pub(super) fn number(value: &Rat) -> Expr {
+    rat_to_expr(value)
 }

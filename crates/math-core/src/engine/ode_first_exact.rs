@@ -159,34 +159,71 @@ pub(super) fn exact_integrating_factor(
 ) -> Result<Option<OdeSolution>, Unsupported> {
     let x = &problem.independent;
     let y = &problem.dependent;
+    let slope = canon(&Expr::mul(vec![
+        Expr::int(-1),
+        b.clone(),
+        Expr::pow(a.clone(), Expr::int(-1)),
+    ]))?;
+    if super::ode_first::separate(&slope, x, y).is_some() {
+        return Ok(None);
+    }
     let (m_y, _) = deriv_rules::differentiate(b, y)?;
     let (n_x, _) = deriv_rules::differentiate(a, x)?;
     let difference = Expr::add(vec![m_y, Expr::mul(vec![Expr::int(-1), n_x])]);
-    let one_var = Expr::mul(vec![
-        difference.clone(),
-        Expr::pow(a.clone(), Expr::int(-1)),
-    ]);
-    if !ode::contains_symbol(&one_var, y)
+    if let Some(one_var) = quotient_free_of(&difference, a, y)?
         && let Some(mu) = exact_factor(&one_var, x)?
     {
-        let a = Expr::mul(vec![mu.clone(), a.clone()]);
-        let b = Expr::mul(vec![mu, b.clone()]);
+        let a = ode_ivp::normalize_product(&Expr::mul(vec![mu.clone(), a.clone()]));
+        let b = ode_ivp::normalize_product(&Expr::mul(vec![mu, b.clone()]));
         if let Some(phi) = exact_potential(&a, &b, problem)? {
             return implicit_solution(problem, phi);
         }
     }
-    let other = Expr::mul(vec![
-        Expr::int(-1),
-        difference,
-        Expr::pow(b.clone(), Expr::int(-1)),
-    ]);
-    if !ode::contains_symbol(&other, x)
+    let neg_diff = Expr::mul(vec![Expr::int(-1), difference]);
+    if let Some(other) = quotient_free_of(&neg_diff, b, x)?
         && let Some(mu) = exact_factor(&other, y)?
     {
-        let a = Expr::mul(vec![mu.clone(), a.clone()]);
-        let b = Expr::mul(vec![mu, b.clone()]);
+        let a = ode_ivp::normalize_product(&Expr::mul(vec![mu.clone(), a.clone()]));
+        let b = ode_ivp::normalize_product(&Expr::mul(vec![mu, b.clone()]));
         if let Some(phi) = exact_potential(&a, &b, problem)? {
             return implicit_solution(problem, phi);
+        }
+    }
+    Ok(None)
+}
+
+fn quotient_free_of(num: &Expr, den: &Expr, elim: &SymbolId) -> Result<Option<Expr>, Unsupported> {
+    let num_exp = crate::canon::canon_expand(num).unwrap_or_else(|_| num.clone());
+    let den_exp = crate::canon::canon_expand(den).unwrap_or_else(|_| den.clone());
+    let direct = ode_ivp::normalize_product(&Expr::mul(vec![
+        num_exp.clone(),
+        Expr::pow(den_exp.clone(), Expr::int(-1)),
+    ]));
+    if !ode::contains_symbol(&direct, elim) {
+        return Ok(Some(canon(&direct)?));
+    }
+    if let (Ok(Some(pn)), Ok(Some(pd))) = (
+        crate::poly::multivar::MultiPoly::from_expr(&num_exp),
+        crate::poly::multivar::MultiPoly::from_expr(&den_exp),
+    ) && !pd.is_zero()
+    {
+        let cn = pn.coeffs_in(elim);
+        let cd = pd.coeffs_in(elim);
+        if cn.len() == cd.len() && cn.keys().eq(cd.keys()) {
+            let mut iter = cn.iter().zip(cd.iter());
+            if let Some(((_, n0), (_, d0))) = iter.next() {
+                let consistent = iter
+                    .all(|((_, nk), (_, dk))| nk.checked_mul(d0).ok() == n0.checked_mul(dk).ok());
+                if consistent {
+                    let ratio = canon(&Expr::mul(vec![
+                        n0.to_expr(),
+                        Expr::pow(d0.to_expr(), Expr::int(-1)),
+                    ]))?;
+                    if !ode::contains_symbol(&ratio, elim) {
+                        return Ok(Some(ratio));
+                    }
+                }
+            }
         }
     }
     Ok(None)
@@ -196,10 +233,56 @@ fn exact_factor(ratio: &Expr, var: &SymbolId) -> Result<Option<Expr>, Unsupporte
     let Some(integral) = integrate::basic(ratio, var, 0)? else {
         return Ok(None);
     };
-    Ok(Some(canon(&Expr::pow(
-        Expr::constant(MathConst::E),
-        integral,
-    ))?))
+    let (mu, _) = super::m4_ode_support::integrating_factor_pair(&integral, var)?;
+    Ok(Some(mu))
+}
+
+fn is_exact_zero(expr: &Expr, y: &SymbolId) -> bool {
+    let exp = crate::canon::canon_expand(expr).unwrap_or_else(|_| expr.clone());
+    if ode::is_zero(&exp) {
+        return true;
+    }
+    let dbl = crate::canon::canon_expand(&ode_ivp::expand_double_sin(&exp, y))
+        .unwrap_or_else(|_| exp.clone());
+    if ode::is_zero(&dbl) {
+        return true;
+    }
+    let flat = ode_ivp::normalize_product(&ode_ivp::flatten_negative_powers(&exp));
+    if let Ok(cleared) = crate::canon::canon_expand(&clear_monomial_denoms(&flat))
+        && ode::is_zero(&cleared)
+    {
+        return true;
+    }
+    false
+}
+
+fn clear_monomial_denoms(expr: &Expr) -> Expr {
+    let mut neg_pows: std::collections::BTreeMap<Expr, i64> = std::collections::BTreeMap::new();
+    fn collect(e: &Expr, out: &mut std::collections::BTreeMap<Expr, i64>) {
+        match e {
+            Expr::Pow(b, p) => {
+                if let Some(r) = ode::rat(p)
+                    && r.is_integer()
+                    && r.is_negative()
+                    && let Some(k) = r.numer().to_i64()
+                {
+                    let entry = out.entry(b.as_ref().clone()).or_insert(0);
+                    *entry = (*entry).max(-k);
+                }
+            }
+            Expr::Add(xs) | Expr::Mul(xs) => xs.iter().for_each(|x| collect(x, out)),
+            _ => {}
+        }
+    }
+    collect(expr, &mut neg_pows);
+    if neg_pows.is_empty() {
+        return expr.clone();
+    }
+    let mut factors = vec![expr.clone()];
+    for (base, power) in neg_pows {
+        factors.push(Expr::pow(base, Expr::int(power)));
+    }
+    ode_ivp::normalize_product(&Expr::mul(factors))
 }
 
 pub(super) fn exact_potential(
@@ -211,22 +294,19 @@ pub(super) fn exact_potential(
     let y = &problem.dependent;
     let (m_y, _) = deriv_rules::differentiate(b, y)?;
     let (n_x, _) = deriv_rules::differentiate(a, x)?;
-    let residual =
-        crate::canon::canon_expand(&Expr::add(vec![m_y, Expr::mul(vec![Expr::int(-1), n_x])]))?;
-    if !ode::is_zero(&residual) {
+    let residual = Expr::add(vec![m_y, Expr::mul(vec![Expr::int(-1), n_x])]);
+    if !is_exact_zero(&residual, y) {
         return Ok(None);
     }
     let Some(integral_m) = integrate::basic(b, x, 0)? else {
         return Ok(None);
     };
     let (phi_y, _) = deriv_rules::differentiate(&integral_m, y)?;
-    let h_prime = crate::canon::canon_expand(&Expr::add(vec![
-        a.clone(),
-        Expr::mul(vec![Expr::int(-1), phi_y]),
-    ]))?;
-    let h = if ode::is_zero(&h_prime) {
+    let h_prime_raw = Expr::add(vec![a.clone(), Expr::mul(vec![Expr::int(-1), phi_y])]);
+    let h = if is_exact_zero(&h_prime_raw, y) {
         Expr::int(0)
     } else {
+        let h_prime = crate::canon::canon_expand(&ode_ivp::expand_double_sin(&h_prime_raw, y))?;
         let Some(value) = integrate::basic(&h_prime, y, 0)? else {
             return Ok(None);
         };

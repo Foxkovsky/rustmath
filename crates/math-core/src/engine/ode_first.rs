@@ -9,6 +9,9 @@ use super::ode::{self, OdeProblem};
 use super::ode_first_exact::{bernoulli, exact_integrating_factor, exact_natural, singular_roots};
 use super::ode_ivp;
 
+#[path = "ode_first_ext.rs"]
+pub(super) mod ext;
+
 /// One first-order textbook class in YAML priority order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum FirstClass {
@@ -62,7 +65,11 @@ pub(super) fn solve_class(
             }
             exact_integrating_factor(&a, &b, problem)
         }
-        FirstClass::Linear => linear(&a, &b, problem),
+        FirstClass::Linear => match linear(&a, &b, problem)? {
+            Some(sol) => Ok(Some(sol)),
+            None if homogeneous(&slope, problem)?.is_none() => ext::linear_in_x(&a, &b, problem),
+            None => Ok(None),
+        },
         FirstClass::Separable => {
             if exact_natural(&a, &b, problem)?.is_some() || linear(&a, &b, problem)?.is_some() {
                 return Ok(None);
@@ -70,20 +77,25 @@ pub(super) fn solve_class(
             separable(&slope, problem)
         }
         FirstClass::Bernoulli => {
-            if ode::contains_symbol(&a, &problem.dependent)
-                || ode::is_zero(&a)
-                || homogeneous(&slope, problem)?.is_some()
-            {
+            if homogeneous(&slope, problem)?.is_some() {
                 return Ok(None);
             }
-            let b_norm = canon(&Expr::mul(vec![Expr::int(-1), slope.clone()]))?;
-            bernoulli(&b_norm, problem)
+            if !ode::contains_symbol(&a, &problem.dependent) && !ode::is_zero(&a) {
+                let b_norm = canon(&Expr::mul(vec![Expr::int(-1), slope.clone()]))?;
+                if let Some(sol) = bernoulli(&b_norm, problem)? {
+                    return Ok(Some(sol));
+                }
+            }
+            ext::bernoulli_in_x(&a, &b, problem)
         }
         FirstClass::Homogeneous => {
             if exact_natural(&a, &b, problem)?.is_some() {
                 return Ok(None);
             }
-            homogeneous(&slope, problem)
+            match homogeneous(&slope, problem)? {
+                Some(sol) => Ok(Some(sol)),
+                None => ext::reducible_homogeneous(&a, &b, problem),
+            }
         }
     }
 }
@@ -116,20 +128,29 @@ pub(super) fn linear_parts(
         return Ok(None);
     };
     let (mu, inverse) = super::m4_ode_support::integrating_factor_pair(&integral_p, var)?;
-    let integrand = match canon(q)? {
-        Expr::Add(terms) => {
-            let mut parts = Vec::with_capacity(terms.len());
-            for term in terms {
-                parts.push(ode_ivp::normalize_product(&crate::canon::canon_expand(
-                    &Expr::mul(vec![mu.clone(), term]),
-                )?));
+    let q_canon = canon(q)?;
+    let direct = ode_ivp::normalize_product(&Expr::mul(vec![mu.clone(), q_canon.clone()]));
+    let integrand = if !matches!(direct, Expr::Add(_))
+        && direct != Expr::mul(vec![mu.clone(), q_canon.clone()])
+    {
+        canon(&direct)?
+    } else {
+        match q_canon {
+            Expr::Add(terms) => {
+                let mut parts = Vec::with_capacity(terms.len());
+                for term in terms {
+                    let pre = ode_ivp::normalize_product(&Expr::mul(vec![mu.clone(), term]));
+                    parts.push(ode_ivp::normalize_product(&crate::canon::canon_expand(
+                        &pre,
+                    )?));
+                }
+                canon(&Expr::add(parts))?
             }
-            canon(&Expr::add(parts))?
+            other => {
+                let pre = ode_ivp::normalize_product(&Expr::mul(vec![mu.clone(), other]));
+                ode_ivp::normalize_product(&crate::canon::canon_expand(&pre)?)
+            }
         }
-        other => ode_ivp::normalize_product(&crate::canon::canon_expand(&Expr::mul(vec![
-            mu.clone(),
-            other,
-        ]))?),
     };
     let integral = match integrate::basic(&integrand, var, 0)? {
         Some(value) => value,
@@ -152,8 +173,12 @@ pub(super) fn linear_rhs(p: &Expr, q: &Expr, var: &SymbolId) -> Result<Option<Ex
         return Ok(None);
     };
     let particular = ode_ivp::normalize_product(&Expr::mul(vec![integral, inverse.clone()]));
-    let family =
-        ode_ivp::normalize_product(&Expr::mul(vec![Expr::Symbol(ode_ivp::constant()), inverse]));
+    let family = match &inverse {
+        Expr::Add(_) => Expr::mul(vec![Expr::Symbol(ode_ivp::constant()), inverse]),
+        _ => {
+            ode_ivp::normalize_product(&Expr::mul(vec![Expr::Symbol(ode_ivp::constant()), inverse]))
+        }
+    };
     Ok(Some(canon(&Expr::add(vec![particular, family]))?))
 }
 
@@ -340,7 +365,10 @@ fn separable_power(
     )))
 }
 
-fn homogeneous(slope: &Expr, problem: &OdeProblem) -> Result<Option<OdeSolution>, Unsupported> {
+pub(super) fn homogeneous(
+    slope: &Expr,
+    problem: &OdeProblem,
+) -> Result<Option<OdeSolution>, Unsupported> {
     let u = SymbolId::new("u");
     let ratio = Expr::mul(vec![
         Expr::Symbol(problem.dependent.clone()),
@@ -351,6 +379,7 @@ fn homogeneous(slope: &Expr, problem: &OdeProblem) -> Result<Option<OdeSolution>
         Expr::Symbol(problem.independent.clone()),
     ]);
     let substituted = canon(&ode::substitute(slope, &problem.dependent, &scaled))?;
+    let substituted = ext::pull_x_out_of_sqrt(&substituted, &problem.independent);
     let substituted = canon(&ode_ivp::cancel_independent(
         &ode_ivp::flatten_negative_powers(&substituted),
         &problem.independent,

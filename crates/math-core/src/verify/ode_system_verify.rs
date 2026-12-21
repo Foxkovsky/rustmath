@@ -10,6 +10,9 @@ use super::ode_step_support::{add, mul, neg};
 use super::{complex_verify_core as exact, diff, eval, trig_equiv};
 use crate::ast::{BaseSet, FuncKind, MathConst, OdeStepKind};
 
+#[path = "ode_system_parse.rs"]
+mod parse;
+
 type Check = Result<Confidence, VerifyFailure>;
 
 struct SystemShape {
@@ -106,56 +109,51 @@ fn shape(problem: &Expr) -> Result<SystemShape, VerifyFailure> {
     let Expr::System(items) = problem else {
         return Err(VerifyFailure::OdeMismatch);
     };
-    let mut rows = Vec::new();
+    let mut eqs = Vec::new();
     let mut conditions = Vec::new();
-    let mut independent = None;
     for item in items {
         let Expr::Rel(RelOp::Eq, left, right) = item else {
             return Err(VerifyFailure::OdeMismatch);
         };
-        if let Expr::Deriv { body, var, order } = left.as_ref()
-            && *order == 1
-            && let Expr::Symbol(dependent) = body.as_ref()
-        {
-            let var = var.clone().unwrap_or_else(|| SymbolId::new("t"));
-            if independent.as_ref().is_some_and(|current| current != &var) {
-                return Err(VerifyFailure::OdeMismatch);
-            }
-            independent = Some(var);
-            rows.push((dependent.clone(), right.as_ref().clone()));
-            continue;
-        }
         if let Expr::FuncCall { name, order, args } = left.as_ref()
             && *order == 0
             && args.len() == 1
             && eval::equivalent(&args[0], &Expr::int(0))
         {
             conditions.push((name.clone(), right.as_ref().clone()));
-            continue;
+        } else {
+            eqs.push((left.as_ref(), right.as_ref()));
         }
+    }
+    if eqs.len() != 2 {
         return Err(VerifyFailure::OdeMismatch);
     }
-    if rows.len() != 2 {
+    let mut deps = std::collections::BTreeSet::new();
+    let mut independent = None;
+    for (left, right) in &eqs {
+        parse::collect_sys_derivs(left, &mut deps, &mut independent)?;
+        parse::collect_sys_derivs(right, &mut deps, &mut independent)?;
+    }
+    if deps.len() != 2 {
         return Err(VerifyFailure::OdeMismatch);
     }
     let independent = independent.ok_or(VerifyFailure::OdeMismatch)?;
-    let mut dependent = [rows[0].0.clone(), rows[1].0.clone()];
-    let mut rhs = [rows[0].1.clone(), rows[1].1.clone()];
-    if dependent[1] < dependent[0] {
-        dependent.swap(0, 1);
-        rhs.swap(0, 1);
-    }
-    checked_shape(problem, dependent, independent, &rhs, conditions)
+    let mut iter = deps.into_iter();
+    let dependent = [
+        iter.next().ok_or(VerifyFailure::OdeMismatch)?,
+        iter.next().ok_or(VerifyFailure::OdeMismatch)?,
+    ];
+    let matrix = parse::extract_linear_matrix(&eqs, &dependent, &independent)?;
+    checked_shape(problem, dependent, independent, matrix, conditions)
 }
 
 fn checked_shape(
     problem: &Expr,
     dependent: [SymbolId; 2],
     independent: SymbolId,
-    rhs: &[Expr; 2],
+    matrix: [(Expr, Expr); 2],
     conditions: Vec<(SymbolId, Expr)>,
 ) -> Result<SystemShape, VerifyFailure> {
-    let matrix = coefficients(rhs, &dependent)?;
     let conditions = conditions
         .into_iter()
         .map(|(name, value)| {
@@ -189,34 +187,6 @@ fn checked_shape(
         independent,
         conditions,
     })
-}
-
-fn coefficients(
-    rhs: &[Expr; 2],
-    dependent: &[SymbolId; 2],
-) -> Result<[(Expr, Expr); 2], VerifyFailure> {
-    let row = |expr: &Expr| {
-        if !polynomial(expr) {
-            return Err(VerifyFailure::OdeMismatch);
-        }
-        let coeff = |n: i64| {
-            let x = substitute_expr(expr, &dependent[0], &Expr::int(n));
-            substitute_expr(&x, &dependent[1], &Expr::int(1 - n))
-        };
-        let (a, b) = (coeff(1), coeff(0));
-        let rebuilt = add(vec![
-            mul(vec![a.clone(), Expr::Symbol(dependent[0].clone())]),
-            mul(vec![b.clone(), Expr::Symbol(dependent[1].clone())]),
-        ]);
-        if exact::real_value(&a).is_none()
-            || exact::real_value(&b).is_none()
-            || !eval::equivalent(expr, &rebuilt)
-        {
-            return Err(VerifyFailure::OdeMismatch);
-        }
-        Ok((a, b))
-    };
-    Ok([row(&rhs[0])?, row(&rhs[1])?])
 }
 
 fn polynomial(e: &Expr) -> bool {
