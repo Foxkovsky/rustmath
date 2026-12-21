@@ -19,6 +19,7 @@ pub(crate) fn collect_domain(
 ) -> Result<Option<KernelOutcome>, Unsupported> {
     if method == MethodId::PowersLogsStandard {
         reject_ambiguous_symbolic_parity(problem)?;
+        reject_unsimplifiable_nested(problem)?;
     }
     let guards = match target {
         Some(var) => domain_guards(method, current, problem, var)?,
@@ -207,6 +208,74 @@ fn symbolic_exponent_needs_positive(exponent: &Expr, base: &Expr) -> bool {
 /// unconstrained exponent/root-index parity or sign (`root(m+n, ...)`, `ln(u^m)`).
 fn reject_ambiguous_symbolic_parity(expr: &Expr) -> Result<(), Unsupported> {
     reject_ambiguous_symbolic_parity_depth(expr, 0)
+}
+
+fn reject_unsimplifiable_nested(expr: &Expr) -> Result<(), Unsupported> {
+    if has_nested_symbolic_log(expr, false) || has_symbolic_higher_root_cluster(expr) {
+        return Err(Unsupported::OutOfScope("nested_symbolic_radical_or_log"));
+    }
+    if expr.free_symbols().is_empty()
+        && has_incompatible_nested_const_root(expr)
+        && crate::verify::prime_power_rat(expr).is_none()
+    {
+        return Err(Unsupported::OutOfScope("incompatible_nested_const_radical"));
+    }
+    Ok(())
+}
+
+fn has_nested_symbolic_log(expr: &Expr, in_log: bool) -> bool {
+    match expr {
+        Expr::Func(
+            crate::ast::FuncKind::Ln | crate::ast::FuncKind::Log10 | crate::ast::FuncKind::Log,
+            args,
+        ) => {
+            if in_log && !expr.free_symbols().is_empty() {
+                return true;
+            }
+            args.iter().any(|a| has_nested_symbolic_log(a, true))
+        }
+        other => other.any_child(|c| has_nested_symbolic_log(c, in_log)),
+    }
+}
+
+fn has_symbolic_higher_root_cluster(expr: &Expr) -> bool {
+    use crate::ast::FuncKind;
+    fn has_sym_root_ge3(e: &Expr) -> bool {
+        match e {
+            Expr::Func(FuncKind::Root, a) if a.len() == 2 && !a[1].free_symbols().is_empty() => {
+                true
+            }
+            other => other.any_child(has_sym_root_ge3),
+        }
+    }
+    fn has_sym_sqrt(e: &Expr) -> bool {
+        match e {
+            Expr::Func(FuncKind::Sqrt, a) if a.len() == 1 && !a[0].free_symbols().is_empty() => {
+                true
+            }
+            other => other.any_child(has_sym_sqrt),
+        }
+    }
+    !expr.free_symbols().is_empty() && has_sym_root_ge3(expr) && has_sym_sqrt(expr)
+}
+
+fn has_incompatible_nested_const_root(expr: &Expr) -> bool {
+    use crate::ast::FuncKind;
+    fn has_any_rad(e: &Expr) -> bool {
+        matches!(e, Expr::Func(FuncKind::Sqrt | FuncKind::Root, _))
+            || matches!(e, Expr::Pow(_, p) if super::steps_m1_arith::numeric(p).is_some_and(|r| !r.is_integer()))
+            || e.any_child(has_any_rad)
+    }
+    match expr {
+        Expr::Pow(b, e)
+            if super::steps_m1_arith::numeric(e)
+                .is_some_and(|r| r.denom().to_i64().is_some_and(|d| d >= 3))
+                && has_any_rad(b) =>
+        {
+            true
+        }
+        other => other.any_child(has_incompatible_nested_const_root),
+    }
 }
 
 fn reject_ambiguous_symbolic_parity_depth(expr: &Expr, depth: usize) -> Result<(), Unsupported> {

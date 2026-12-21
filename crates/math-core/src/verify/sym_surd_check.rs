@@ -64,7 +64,8 @@ pub(crate) fn sign_of(domain: &Domain, poly: &MultiPoly) -> Option<Sign> {
             best = Some(merge_sign(best, next));
         }
     }
-    best.or_else(|| super::zero_simplify::sign_under_linear_zeros(domain, poly))
+    best.or_else(|| super::sym_surd_higher::product_sign(domain, poly))
+        .or_else(|| super::zero_simplify::sign_under_linear_zeros(domain, poly))
 }
 
 fn merge_sign(best: Option<Sign>, next: Sign) -> Sign {
@@ -443,7 +444,6 @@ mod tests {
         let roots = [root(sqrt(Expr::int(-1)), 1)];
         assert!(check_roots(&x_squared_plus_one(), &Domain::real(), &x(), &roots).is_some());
     }
-
     #[test]
     fn rejects_root_set_for_negative_discriminant() {
         let p = Expr::sym("p");

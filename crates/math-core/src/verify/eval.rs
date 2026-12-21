@@ -139,7 +139,7 @@ pub(crate) fn eval_diff_is_zero(left: &Expr, right: &Expr) -> bool {
     }
     let left = exact_eval::reduction(left).unwrap_or_else(|| left.clone());
     let right = exact_eval::reduction(right).unwrap_or_else(|| right.clone());
-    if left == right {
+    if left == right || super::multisurd::structurally_congruent(&left, &right, 0) {
         return true;
     }
     match difference(&left, &right) {

@@ -66,25 +66,7 @@ pub(super) fn check_roots(answer: &Answer, polynomial: &UniPoly) -> Option<()> {
 
 impl Bound {
     pub(super) fn sign_candidates(&self) -> Option<Vec<[QuadSurd; 2]>> {
-        let c = self.equation.coeff(0);
-        let b = self.equation.coeff(1);
-        let roots = match self.equation.degree()? {
-            1 => vec![QuadSurd::from_rat(&c.neg_val())],
-            2 => {
-                let half = b.neg_val().checked_div(&Rat::from_i64(2)).ok()?;
-                let rad = half.checked_mul(&half).ok()?.checked_sub(&c).ok()?;
-                let mid = QuadSurd::from_rat(&half);
-                if rad.is_negative() {
-                    vec![]
-                } else if rad.is_zero() {
-                    vec![mid]
-                } else {
-                    let delta = QuadSurd::from_sqrt_rat(&rad).ok()?;
-                    vec![mid.checked_add(&delta).ok()?, mid.checked_sub(&delta).ok()?]
-                }
-            }
-            _ => return None,
-        };
+        let roots = crate::verify::interval_scan::roots_of(&self.equation)?;
         if roots.len() != self.count(false)? {
             return None;
         }

@@ -206,6 +206,11 @@ pub(crate) fn verify_constant(current: &Expr) -> Result<Option<KernelOutcome>, U
             Some(Answer::Identity(Domain::real())),
         ));
     }
+    if crate::canon::surd::QuadSurd::try_from_expr(&left)?.is_none()
+        || crate::canon::surd::QuadSurd::try_from_expr(&right)?.is_none()
+    {
+        return Ok(None);
+    }
     Ok(single(
         step(
             "linear_no_solution",

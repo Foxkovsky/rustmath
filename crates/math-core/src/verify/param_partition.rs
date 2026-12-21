@@ -276,7 +276,7 @@ pub(super) fn partition_complete(conditions: &[BTreeSet<Guard>], budget: &mut us
             return true;
         }
     }
-    finite_splits(conditions, budget)
+    finite_splits(conditions, budget) || super::param_partition_1d::linear_1d_complete(conditions)
 }
 fn candidate_exprs(conditions: &[BTreeSet<Guard>]) -> Vec<Expr> {
     conditions

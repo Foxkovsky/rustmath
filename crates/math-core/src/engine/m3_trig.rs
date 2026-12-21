@@ -91,6 +91,9 @@ fn exact_arith_substeps(
 }
 
 fn symbolic(current: &Expr, canonical: Expr) -> Result<Option<KernelOutcome>, Unsupported> {
+    if has_nested_trig(current, false) {
+        return Ok(None);
+    }
     if let Some(rewritten) = rewrite_all(current) {
         let after = canon(&rewritten)?;
         if !same_visible(current, &after) {
@@ -109,6 +112,27 @@ fn symbolic(current: &Expr, canonical: Expr) -> Result<Option<KernelOutcome>, Un
         return Ok(Some(outcome));
     }
     Ok(Some(super::m3_trig_fallback::identity(current, canonical)))
+}
+
+fn has_nested_trig(expr: &Expr, in_trig: bool) -> bool {
+    match expr {
+        Expr::Func(
+            FuncKind::Sin
+            | FuncKind::Cos
+            | FuncKind::Tan
+            | FuncKind::Cot
+            | FuncKind::Sec
+            | FuncKind::Csc
+            | FuncKind::Sinh
+            | FuncKind::Cosh
+            | FuncKind::Tanh
+            | FuncKind::Coth
+            | FuncKind::Sech
+            | FuncKind::Csch,
+            args,
+        ) => in_trig || args.iter().any(|a| has_nested_trig(a, true)),
+        _ => expr.any_child(|c| has_nested_trig(c, in_trig)),
+    }
 }
 
 fn same_visible(left: &Expr, right: &Expr) -> bool {

@@ -54,6 +54,7 @@ pub(super) fn check_expr_identity(
     } else {
         eval::eval_diff_is_zero(&step.before, &step.after)
             || exact_constant_identity(&step.before, &step.after)
+            || super::multisurd::constant_radical_equal(&step.before, &step.after)
             || (base_set == BaseSet::Real
                 && pure_radical_identity(&step.before, &step.after) == Some(true))
             || mixed_power_identity(&step.before, &step.after) == Some(true)

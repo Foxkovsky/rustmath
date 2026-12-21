@@ -116,15 +116,18 @@ fn ratio(numerator: &MultiPoly, denominator: &MultiPoly) -> Result<Expr, Unsuppo
 }
 
 fn constant_answer(op: RelOp, constant: &MultiPoly, var: &SymbolId) -> Answer {
-    let Some(value) = constant.as_constant() else {
-        return no_solution();
-    };
-    let sign = if value.is_positive() {
-        Ordering::Greater
-    } else if value.is_negative() {
-        Ordering::Less
-    } else {
+    let sign = if constant.is_zero() {
         Ordering::Equal
+    } else if let Some(value) = constant.as_constant() {
+        if value.is_positive() {
+            Ordering::Greater
+        } else if value.is_negative() {
+            Ordering::Less
+        } else {
+            Ordering::Equal
+        }
+    } else {
+        return no_solution();
     };
     if holds(op, sign) {
         all_reals(var)
@@ -139,7 +142,7 @@ fn zero_branches(
     zero: Guard,
     var: &SymbolId,
 ) -> Result<Vec<Branch>, Unsupported> {
-    if constant.as_constant().is_some() {
+    if constant.is_zero() || constant.as_constant().is_some() {
         let answer = constant_answer(op, constant, var);
         let obligation = obligation_for(&answer);
         return Ok(vec![branch(condition(vec![zero]), answer, obligation)]);
@@ -178,6 +181,10 @@ fn linear_branches(
         return Ok(Vec::new());
     }
     let root = ratio(&constant.checked_neg()?, coefficient)?;
+    if let Some(branches) = factor::factored_linear_branches(op, coefficient, constant, &root, var)?
+    {
+        return Ok(branches);
+    }
     let positive = guard(RelOp::Gt, coefficient)?;
     let negative = guard(RelOp::Lt, coefficient)?;
     let zero = guard(RelOp::Eq, coefficient)?;
@@ -205,6 +212,30 @@ fn linear_branches(
     branches.extend(zero_branches(op, &reduced_const, zero, var)?);
     Ok(branches)
 }
+
+fn ray_branch(
+    cond: Condition,
+    op: RelOp,
+    var: &SymbolId,
+    root: &Expr,
+    scale: &MultiPoly,
+    flipped: bool,
+) -> Result<Branch, Unsupported> {
+    let eff = if flipped { flip(op) } else { op };
+    let mut b = branch(
+        cond,
+        ray(var, eff, root.clone())?,
+        Obligation::InequalityPreserved {
+            scale: Some(scale.to_expr()),
+            flipped,
+        },
+    );
+    b.after = Some(Expr::rel(eff, Expr::Symbol(var.clone()), root.clone()));
+    Ok(b)
+}
+
+#[path = "ineq_param_factor.rs"]
+mod factor;
 
 fn finish(
     current: &Expr,

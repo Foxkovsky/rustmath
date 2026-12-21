@@ -226,6 +226,7 @@ mod ode_system_ivp;
 mod ode_variation;
 mod param_steps;
 mod parametric;
+mod parametric_factor;
 mod parametric_guards;
 mod parametric_helpers;
 mod parametric_higher;

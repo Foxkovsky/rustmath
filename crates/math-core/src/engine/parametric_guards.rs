@@ -324,7 +324,10 @@ pub(super) fn square_discriminant_branches(
 ) -> Result<Vec<super::parametric_helpers::Branch>, Unsupported> {
     use crate::ast::{Answer, BaseSet, Condition, Obligation, RelOp};
     use crate::canon::interval::canonical_guard;
-    let nz_guard = canonical_guard(RelOp::Neq, root_poly.to_expr(), Expr::int(0))?;
+    let guard_poly = perfect_square_poly(root_poly)
+        .map(|(inner, _)| inner)
+        .unwrap_or_else(|| root_poly.clone());
+    let nz_guard = canonical_guard(RelOp::Neq, guard_poly.to_expr(), Expr::int(0))?;
     let already_nonzero = base.iter().any(|g| g == &nz_guard);
     let (nz_answer, nz_obl) = if scale.is_negative() {
         (
@@ -346,7 +349,7 @@ pub(super) fn square_discriminant_branches(
             obligation: nz_obl,
         }]);
     }
-    let zero_guard = canonical_guard(RelOp::Eq, root_poly.to_expr(), Expr::int(0))?;
+    let zero_guard = canonical_guard(RelOp::Eq, guard_poly.to_expr(), Expr::int(0))?;
     Ok(vec![
         super::parametric_helpers::Branch {
             condition: Condition::from_guards(base.iter().cloned().chain(Some(zero_guard))),

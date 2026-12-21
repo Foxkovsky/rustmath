@@ -118,6 +118,7 @@ mod matrix_verify_eq;
 mod matrix_verify_rank;
 mod matrix_verify_vector;
 mod matrix_verify_vector_compound;
+mod multisurd;
 mod nonlinear_sys_verify;
 mod number_theory;
 mod numeric_eval;
@@ -134,6 +135,7 @@ mod ode_step_support;
 mod ode_system_verify;
 mod ode_verify;
 mod param_partition;
+mod param_partition_1d;
 mod param_verify;
 mod power_product;
 mod radical_empty;
@@ -373,4 +375,9 @@ pub(crate) mod calc_support {
             _ => Some(IntegralClaim::Value(step.after.clone())),
         }
     }
+}
+
+pub(crate) fn prime_power_rat(expr: &crate::ast::Expr) -> Option<crate::num::Rat> {
+    let p = multisurd::eval_prime_power(expr, 0)?;
+    p.frac_exps.is_empty().then_some(p.coeff)
 }

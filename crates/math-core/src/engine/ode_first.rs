@@ -382,15 +382,25 @@ fn homogeneous(slope: &Expr, problem: &OdeProblem) -> Result<Option<OdeSolution>
         Expr::Symbol(ode_ivp::constant()),
     );
     let back = ode::substitute(&relation, &u, &ratio);
+    let final_rel = if has_ln_mul(&back) {
+        back
+    } else {
+        canon(&back)?
+    };
     Ok(Some(ode_ivp::make_solution(
         problem,
         OdeForm::Implicit,
-        canon(&back)?,
+        final_rel,
         vec![ode_ivp::constant()],
         Vec::new(),
         vec![Expr::int(0)],
         Completeness::SoundOnly,
     )))
+}
+
+fn has_ln_mul(expr: &Expr) -> bool {
+    matches!(expr, Expr::Func(crate::ast::FuncKind::Ln, args) if matches!(args.first(), Some(Expr::Mul(_))))
+        || expr.any_child(has_ln_mul)
 }
 
 fn num_error(error: crate::num::NumError) -> Unsupported {

@@ -105,6 +105,10 @@ impl Shape {
                     }
                     if let Expr::Symbol(v) = base.as_ref() {
                         self.excluded.insert(v.clone());
+                        let poly = MultiPoly::var(v.clone());
+                        if !self.excluded_polys.contains(&poly) {
+                            self.excluded_polys.push(poly);
+                        }
                     } else if let Ok(Some(poly)) = MultiPoly::from_expr(base)
                         && !self.excluded_polys.contains(&poly)
                     {

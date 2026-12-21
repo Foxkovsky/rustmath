@@ -64,8 +64,9 @@ pub(super) fn first_trace(
             }
         }
         FirstClass::Homogeneous => {
+            let hom_norm = Expr::add(vec![deriv, Expr::mul(vec![b, Expr::pow(a, Expr::int(-1))])]);
             m4_ode_first_steps::homogeneous_steps(
-                problem, &slope, normalized, solution, rule, &mut steps,
+                problem, &slope, hom_norm, solution, rule, &mut steps,
             )?;
             return finish(problem, solution, steps, rule, vec![slope]);
         }

@@ -230,12 +230,20 @@ fn replace_derivative(
 /// Flattens an equation into `lhs - rhs`.
 pub(super) fn residual(expr: &Expr) -> Expr {
     match expr {
+        Expr::Rel(RelOp::Eq, left, right) if is_zero(right) && has_ln_mul(left) => {
+            left.as_ref().clone()
+        }
         Expr::Rel(RelOp::Eq, left, right) => Expr::add(vec![
             left.as_ref().clone(),
             Expr::mul(vec![Expr::int(-1), right.as_ref().clone()]),
         ]),
         other => other.clone(),
     }
+}
+
+fn has_ln_mul(expr: &Expr) -> bool {
+    matches!(expr, Expr::Func(crate::ast::FuncKind::Ln, args) if matches!(args.first(), Some(Expr::Mul(_))))
+        || expr.any_child(has_ln_mul)
 }
 
 /// Splits `expr = a * marker + b` with `a` and `b` marker-free.
@@ -249,8 +257,20 @@ pub(super) fn split_linear(expr: &Expr, marker: &Expr) -> Option<(Expr, Expr)> {
             let mut b = Expr::int(0);
             for item in items {
                 let (left, right) = split_linear(item, marker)?;
-                a = canon_or(Expr::add(vec![a, left]));
-                b = canon_or(Expr::add(vec![b, right]));
+                a = if is_zero(&a) && has_ln_mul(&left) {
+                    left
+                } else if is_zero(&left) && has_ln_mul(&a) {
+                    a
+                } else {
+                    canon_or(Expr::add(vec![a, left]))
+                };
+                b = if is_zero(&b) && has_ln_mul(&right) {
+                    right
+                } else if is_zero(&right) && has_ln_mul(&b) {
+                    b
+                } else {
+                    canon_or(Expr::add(vec![b, right]))
+                };
             }
             Some((a, b))
         }

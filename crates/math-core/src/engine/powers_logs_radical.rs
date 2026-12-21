@@ -15,10 +15,42 @@ pub(crate) fn surd_product_step(current: &Expr) -> Result<Option<KernelOutcome>,
             return expression_step(current, expanded);
         }
     }
+    if let Expr::Func(FuncKind::Sqrt, args) = current
+        && args.len() == 1
+        && is_surd_product(&args[0])
+    {
+        let expanded = crate::canon::canon_expand(&args[0])?;
+        if expanded != args[0] {
+            let after = crate::canon::canon(&Expr::func(FuncKind::Sqrt, vec![expanded]))?;
+            return expression_step(current, after);
+        }
+    }
+    if let Some(outcome) = prime_power_eval_step(current)? {
+        return Ok(Some(outcome));
+    }
     if let Some(outcome) = surd_extract_step(current)? {
         return Ok(Some(outcome));
     }
     const_eval_chain_step(current)
+}
+
+fn prime_power_eval_step(current: &Expr) -> Result<Option<KernelOutcome>, Unsupported> {
+    if !current.free_symbols().is_empty() || !has_nested_square(current) {
+        return Ok(None);
+    }
+    let Some(val) = crate::verify::prime_power_rat(current) else {
+        return Ok(None);
+    };
+    let after = super::poly_extract::rat_expr(&val);
+    if after == *current {
+        return Ok(None);
+    }
+    Ok(Some(KernelOutcome {
+        step: expr_kernel_step("arith_simplify_radicals", after.clone()),
+        answer: Some(Answer::Expr(after)),
+        guards: Vec::new(),
+        extra_steps: Vec::new(),
+    }))
 }
 
 /// Extracts perfect square factors from constant square roots before combining like surds.

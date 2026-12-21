@@ -242,3 +242,45 @@ pub(super) fn definite_even_sign(domain: &Domain, poly: &MultiPoly) -> Option<Si
         Sign::Negative
     })
 }
+
+/// Derives the sign of `poly` when it factors as a product of constant/known-sign domain factors.
+pub(super) fn product_sign(domain: &Domain, poly: &MultiPoly) -> Option<Sign> {
+    let mut rem = poly.clone();
+    let mut neg = false;
+    let known: Vec<(MultiPoly, Sign)> = domain
+        .constraints
+        .iter()
+        .filter_map(|c| match c {
+            Constraint::Positive(e) => Some((poly_of(e)?, Sign::Positive)),
+            Constraint::Negative(e) => Some((poly_of(e)?, Sign::Negative)),
+            Constraint::NonZero(e) => {
+                let p = poly_of(e)?;
+                let sq = p.checked_mul(&p).ok()?;
+                Some((sq, Sign::Positive))
+            }
+            _ => None,
+        })
+        .filter(|(p, _)| !p.is_zero() && p.as_constant().is_none())
+        .collect();
+    for _ in 0..8 {
+        if let Some(c) = rem.as_constant() {
+            if c.is_zero() {
+                return Some(Sign::Zero);
+            }
+            let is_neg = neg ^ c.is_negative();
+            return Some(if is_neg {
+                Sign::Negative
+            } else {
+                Sign::Positive
+            });
+        }
+        let (q, s) = known
+            .iter()
+            .find_map(|(k, s)| rem.exact_div_by(k).ok().flatten().map(|q| (q, *s)))?;
+        if s == Sign::Negative {
+            neg = !neg;
+        }
+        rem = q;
+    }
+    None
+}

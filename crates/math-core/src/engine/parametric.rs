@@ -103,6 +103,16 @@ pub(super) fn linear_branches(
         .map(|(q, _)| q)
         .unwrap_or_else(|| a.clone());
     let non_zero = guard(RelOp::Neq, &split_poly)?;
+    let already_nonzero = base
+        .iter()
+        .any(|g| matches!(g.op(), RelOp::Neq | RelOp::Gt | RelOp::Lt) && g.lhs() == non_zero.lhs());
+    if already_nonzero {
+        return Ok(vec![Branch {
+            condition: condition(base, None),
+            answer: root_set(vec![(root, 1)]),
+            obligation: crate::ast::Obligation::RootIsolation { degree: 1 },
+        }]);
+    }
     let mut branches = vec![Branch {
         condition: condition(base, Some(non_zero.clone())),
         answer: root_set(vec![(root, 1)]),
@@ -164,35 +174,47 @@ pub(super) fn quadratic_branches(
         return nonzero_quadratic(a, b, c, base);
     }
     if let Some((q_a, _)) = super::parametric_guards::perfect_square_poly(a) {
-        let zero = guard(RelOp::Eq, &q_a)?;
-        let non_zero = guard(RelOp::Neq, &q_a)?;
-        let reduced_b = reduce_under_zero(b, &q_a)?;
-        let reduced_c = reduce_under_zero(c, &q_a)?;
-        let mut linear_base = base.to_vec();
-        linear_base.push(zero);
-        let mut quadratic_base = base.to_vec();
-        quadratic_base.push(non_zero);
-        let mut branches = linear_branches(&reduced_b, &reduced_c, &linear_base)?;
-        branches.extend(nonzero_quadratic(a, b, c, &quadratic_base)?);
-        return Ok(branches);
+        return split_leading_factor(a, b, c, &q_a, base);
+    }
+    let factors = super::parametric_factor::split_leading_factors(a);
+    if factors.len() >= 2 {
+        return super::parametric_factor::composite_leading_branches(a, b, c, &factors, base);
     }
     let disc = discriminant(a, b, c)?;
-    if let Some(scale) = disc.exact_div_by(a)?.and_then(|q| q.as_constant().cloned())
-        && !scale.is_zero()
-    {
-        return proportional_disc_branches(a, b, c, &disc, &scale, base);
+    if let Some(q) = disc.exact_div_by(a)? {
+        if let Some(scale) = q.as_constant()
+            && !scale.is_zero()
+        {
+            return proportional_disc_branches(a, b, c, &disc, scale, base);
+        }
+        if let Some(branches) =
+            super::parametric_factor::linear_quotient_disc_branches(a, b, c, &disc, &q, base)?
+        {
+            return Ok(branches);
+        }
     }
-    let zero = guard(RelOp::Eq, a)?;
-    let non_zero = guard(RelOp::Neq, a)?;
-    let reduced_b = reduce_under_zero(b, a)?;
-    let reduced_c = reduce_under_zero(c, a)?;
+    split_leading_factor(a, b, c, a, base)
+}
+
+fn split_leading_factor(
+    a: &MultiPoly,
+    b: &MultiPoly,
+    c: &MultiPoly,
+    zero_factor: &MultiPoly,
+    base: &[Guard],
+) -> Result<Vec<Branch>, Unsupported> {
+    let zero = guard(RelOp::Eq, zero_factor)?;
+    let non_zero = guard(RelOp::Neq, zero_factor)?;
+    let reduced_b = reduce_under_zero(b, zero_factor)?;
+    let reduced_c = reduce_under_zero(c, zero_factor)?;
     let mut linear_base = base.to_vec();
     linear_base.push(zero);
     let mut quadratic_base = base.to_vec();
     quadratic_base.push(non_zero);
     let mut branches = linear_branches(&reduced_b, &reduced_c, &linear_base)?;
     // For x(ax+b), split on b directly instead of testing an expanded square.
-    if c.is_zero()
+    if zero_factor == a
+        && c.is_zero()
         && b.as_constant().is_none()
         && let Some(q) = b.exact_div_by(a)?
         && q.as_constant().is_none()
@@ -250,7 +272,7 @@ fn proportional_disc_branches(
     Ok(branches)
 }
 
-fn nonzero_quadratic(
+pub(super) fn nonzero_quadratic(
     a: &MultiPoly,
     b: &MultiPoly,
     c: &MultiPoly,
@@ -335,7 +357,7 @@ pub(super) fn double_root(a: &MultiPoly, b: &MultiPoly) -> Result<Answer, Unsupp
     Ok(root_set(vec![(root, 2)]))
 }
 
-fn two_roots(
+pub(super) fn two_roots(
     a: &MultiPoly,
     b: &MultiPoly,
     c: &MultiPoly,
@@ -442,45 +464,4 @@ fn condition(base: &[Guard], extra: Option<Guard>) -> Condition {
     Condition::from_guards(base.iter().cloned().chain(extra))
 }
 
-fn affine_single_parameter(poly: &MultiPoly) -> Result<Option<(SymbolId, Rat)>, Unsupported> {
-    let mut symbol: Option<SymbolId> = None;
-    let mut linear = Rat::zero();
-    let mut constant = Rat::zero();
-    for (monomial, coefficient) in poly.terms() {
-        match monomial.len() {
-            0 => constant = coefficient.clone(),
-            1 => {
-                let Some((name, exponent)) = monomial.iter().next() else {
-                    return Ok(None);
-                };
-                if *exponent != 1 || symbol.as_ref().is_some_and(|prev| prev != name) {
-                    return Ok(None);
-                }
-                symbol = Some(name.clone());
-                linear = coefficient.clone();
-            }
-            _ => return Ok(None),
-        }
-    }
-    let Some(name) = symbol else {
-        return Ok(None);
-    };
-    if linear.is_zero() {
-        return Ok(None);
-    }
-    let root = constant.neg_val().checked_div(&linear).map_err(num_error)?;
-    Ok(Some((name, root)))
-}
-
-pub(super) fn reduce_under_zero(
-    poly: &MultiPoly,
-    parameter: &MultiPoly,
-) -> Result<MultiPoly, Unsupported> {
-    if poly.exact_div_by(parameter)?.is_some() {
-        return Ok(MultiPoly::zero());
-    }
-    match affine_single_parameter(parameter)? {
-        Some((symbol, root)) => poly.substitute_var(&symbol, &MultiPoly::constant(root)),
-        None => Ok(poly.clone()),
-    }
-}
+pub(super) use super::parametric_factor::reduce_under_zero;
