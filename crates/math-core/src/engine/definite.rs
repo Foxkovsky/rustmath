@@ -328,7 +328,11 @@ fn finite(expr: &Expr) -> bool {
     !expr.is_pos_infinity() && !expr.is_neg_infinity()
 }
 
-fn endpoint_singular(body: &Expr, var: &SymbolId, point: &Expr) -> Result<bool, Unsupported> {
+pub(super) fn endpoint_singular(
+    body: &Expr,
+    var: &SymbolId,
+    point: &Expr,
+) -> Result<bool, Unsupported> {
     if !finite(point) {
         return Ok(false);
     }

@@ -20,7 +20,7 @@ const MAX_TRIG_ROOTS: i64 = 4096;
 pub(crate) fn approximate(expr: &Expr) -> Option<f64> {
     match expr {
         Expr::Int(value) => value.to_i64().map(|value| value as f64),
-        Expr::Rat(value) => rat_f64(value),
+        Expr::Rat(v) => Some(v.numer().to_i64()? as f64 / v.denom().to_i64()? as f64),
         Expr::Const(MathConst::Pi) => Some(PI),
         Expr::Const(MathConst::E) => Some(std::f64::consts::E),
         Expr::Const(MathConst::Infinity) => Some(f64::INFINITY),
@@ -43,12 +43,6 @@ pub(crate) fn approximate(expr: &Expr) -> Option<f64> {
         Expr::Func(FuncKind::Atan, args) => Some(approximate(args.first()?)?.atan()),
         _ => None,
     }
-}
-
-fn rat_f64(value: &Rat) -> Option<f64> {
-    let numer = value.numer().to_i64()? as f64;
-    let denom = value.denom().to_i64()? as f64;
-    Some(numer / denom)
 }
 
 pub(crate) fn strictly_inside(value: &Expr, lower: &Expr, upper: &Expr) -> bool {
@@ -88,6 +82,7 @@ pub(crate) fn polynomial_roots(poly: &UniPoly) -> Option<Vec<QuadSurd>> {
                 roots.push(QuadSurd::from_rat(&root));
             }
             2 => roots.extend(quadratic_roots(&factor.poly)?),
+            _ if crate::verify::sturm_real_root_count(&factor.poly).ok()? == 0 => {}
             _ => return None,
         }
     }
@@ -127,6 +122,9 @@ fn zero_roots(
     lower: &Expr,
     upper: &Expr,
 ) -> Result<Option<Vec<Expr>>, Unsupported> {
+    if let Some(unwrapped) = unwrap_abs_power(body) {
+        return zero_roots(&unwrapped, var, lower, upper);
+    }
     if let Ok(Some(poly)) = UniPoly::from_expr(body, var) {
         let Some(roots) = polynomial_roots(&poly) else {
             return Ok(None);
@@ -182,7 +180,7 @@ pub(crate) fn trig_zeros(
     if !intercept.is_zero() || slope.is_zero() {
         return None;
     }
-    let slope_f = rat_f64(&slope)?;
+    let slope_f = slope.numer().to_i64()? as f64 / slope.denom().to_i64()? as f64;
     let first = approximate(lower)?;
     let second = approximate(upper)?;
     let (low, high) = if first <= second {
@@ -287,8 +285,20 @@ pub(crate) fn step(
     let Some(var) = var.clone().or_else(|| target.cloned()) else {
         return Ok(None);
     };
-    if !finite(lower) || !finite(upper) {
-        return Ok(None);
+    if !finite(lower)
+        || !finite(upper)
+        || super::definite::endpoint_singular(body, &var, lower)?
+        || super::definite::endpoint_singular(body, &var, upper)?
+    {
+        return super::area_ext::improper_area(current, body, &var, lower, upper);
+    }
+    if let Some(mut abs_out) = definite_abs_step(current, body, &var, lower, upper)? {
+        if let Some((_, last)) = abs_out.extra_steps.last_mut() {
+            last.obligation = crate::ast::Obligation::AreaCheck;
+        } else {
+            abs_out.step.obligation = crate::ast::Obligation::AreaCheck;
+        }
+        return Ok(Some(abs_out));
     }
     let Some(zeros) = zero_roots(body, &var, lower, upper)? else {
         return Err(Unsupported::OutOfScope("area_zeros_not_isolated"));
@@ -309,180 +319,10 @@ pub(crate) fn step(
     )))
 }
 
-/// Evaluates `∫_lower^upper (rest(x) + c * |p(x)|) dx` by splitting at real roots of `p`.
-pub(crate) fn definite_abs_step(
-    current: &Expr,
-    body: &Expr,
-    var: &SymbolId,
-    lower: &Expr,
-    upper: &Expr,
-) -> Result<Option<KernelOutcome>, Unsupported> {
-    let Some((rest_poly, coeff, abs_poly)) = split_abs_poly(body, var)? else {
-        return Ok(None);
-    };
-    let (Ok(Some(lo_s)), Ok(Some(hi_s))) = (
-        QuadSurd::try_from_expr(lower),
-        QuadSurd::try_from_expr(upper),
-    ) else {
-        return Ok(None);
-    };
-    let Some(all_roots) = polynomial_roots(&abs_poly) else {
-        return Ok(None);
-    };
-    let flip = lo_s.cmp_real(&hi_s).ok() == Some(core::cmp::Ordering::Greater);
-    let (start, end) = if flip { (hi_s, lo_s) } else { (lo_s, hi_s) };
-    let zeros: Vec<QuadSurd> = all_roots
-        .into_iter()
-        .filter(|r| {
-            r.cmp_real(&start).ok() == Some(core::cmp::Ordering::Greater)
-                && r.cmp_real(&end).ok() == Some(core::cmp::Ordering::Less)
-        })
-        .collect();
-    let mut points = vec![start];
-    points.extend(zeros.iter().cloned());
-    points.push(end);
-    let (piece_vals, total) = eval_abs_pieces(&points, &rest_poly, &coeff, &abs_poly, flip)?;
-    let abs_expr = abs_poly.to_expr(var);
-    let abs_prim = poly_antiderivative(&abs_poly)?.to_expr(var);
-    let zero_exprs: Vec<Expr> = zeros.into_iter().map(|z| z.to_expr()).collect();
-    let value = canon(&total.to_expr())?;
-    Ok(Some(super::m3_def_area_steps::definite_abs_outcome(
-        current,
-        var,
-        &abs_expr,
-        &abs_prim,
-        &zero_exprs,
-        piece_vals,
-        value,
-    )))
-}
+#[path = "area_abs.rs"]
+mod area_abs;
 
-fn eval_abs_pieces(
-    points: &[QuadSurd],
-    rest_poly: &UniPoly,
-    coeff: &Rat,
-    abs_poly: &UniPoly,
-    flip: bool,
-) -> Result<(Vec<Expr>, QuadSurd), Unsupported> {
-    let half = QuadSurd::from_rat(&Rat::new(Int::from_i64(1), Int::from_i64(2)).map_err(num)?);
-    let neg_one = QuadSurd::from_rat(&Rat::from_i64(-1));
-    let mut piece_vals = Vec::new();
-    let mut total = QuadSurd::from_rat(&Rat::zero());
-    for pair in points.windows(2) {
-        let mid = pair[0]
-            .checked_add(&pair[1])
-            .and_then(|s| s.checked_mul(&half))?;
-        let sign = if abs_poly.eval_surd(&mid)?.sign_real()? == core::cmp::Ordering::Less {
-            Rat::from_i64(-1)
-        } else {
-            Rat::one()
-        };
-        let scale = coeff.checked_mul(&sign).map_err(num)?;
-        let piece_poly = rest_poly.checked_add(&abs_poly.checked_scale(&scale)?)?;
-        let prim = poly_antiderivative(&piece_poly)?;
-        let val = prim
-            .eval_surd(&pair[1])?
-            .checked_sub(&prim.eval_surd(&pair[0])?)?;
-        let signed_val = if flip {
-            val.checked_mul(&neg_one)?
-        } else {
-            val
-        };
-        total = total.checked_add(&signed_val)?;
-        piece_vals.push(canon(&signed_val.to_expr())?);
-    }
-    Ok((piece_vals, total))
-}
-
-fn split_abs_poly(
-    expr: &Expr,
-    var: &SymbolId,
-) -> Result<Option<(UniPoly, Rat, UniPoly)>, Unsupported> {
-    let items = match expr {
-        Expr::Add(items) => items.as_slice(),
-        other => core::slice::from_ref(other),
-    };
-    let mut rest_terms = Vec::new();
-    let mut found: Option<(Rat, UniPoly)> = None;
-    for item in items {
-        if let Some((c, inner)) = scaled_abs_term(item) {
-            let Some(poly) = UniPoly::from_expr(inner, var)? else {
-                return Ok(None);
-            };
-            if poly.degree().is_none_or(|d| d == 0 || d > 2) {
-                return Ok(None);
-            }
-            match &mut found {
-                None => found = Some((c, poly)),
-                Some((prev_c, prev_p)) if *prev_p == poly => {
-                    *prev_c = prev_c.checked_add(&c).map_err(num)?;
-                }
-                _ => return Ok(None),
-            }
-        } else {
-            rest_terms.push(item.clone());
-        }
-    }
-    let Some((coeff, abs_poly)) = found else {
-        return Ok(None);
-    };
-    if coeff.is_zero() {
-        return Ok(None);
-    }
-    let rest_poly = if rest_terms.is_empty() {
-        UniPoly::zero()
-    } else {
-        let rest_expr = if rest_terms.len() == 1 {
-            rest_terms.remove(0)
-        } else {
-            Expr::add(rest_terms)
-        };
-        let Some(p) = UniPoly::from_expr(&rest_expr, var)? else {
-            return Ok(None);
-        };
-        p
-    };
-    Ok(Some((rest_poly, coeff, abs_poly)))
-}
-
-fn scaled_abs_term(expr: &Expr) -> Option<(Rat, &Expr)> {
-    if let Expr::Func(FuncKind::Abs, args) = expr {
-        return (args.len() == 1).then(|| (Rat::one(), &args[0]));
-    }
-    let Expr::Mul(items) = expr else {
-        return None;
-    };
-    let mut coeff = Rat::one();
-    let mut inner = None;
-    for item in items {
-        if let Some(r) = crate::canon::eval::as_rat(item) {
-            coeff = coeff.checked_mul(&r).ok()?;
-        } else if let Expr::Func(FuncKind::Abs, args) = item
-            && args.len() == 1
-            && inner.is_none()
-        {
-            inner = Some(&args[0]);
-        } else {
-            return None;
-        }
-    }
-    Some((coeff, inner?))
-}
-
-fn poly_antiderivative(poly: &UniPoly) -> Result<UniPoly, Unsupported> {
-    let Some(deg) = poly.degree() else {
-        return Ok(UniPoly::zero());
-    };
-    let mut coeffs = vec![Rat::zero(); deg + 2];
-    for (k, slot) in coeffs.iter_mut().enumerate().skip(1) {
-        let c = poly.coeff(k - 1);
-        if !c.is_zero() {
-            let denom = Rat::from_i64(i64::try_from(k).unwrap_or(1));
-            *slot = c.checked_div(&denom).map_err(num)?;
-        }
-    }
-    UniPoly::from_coeffs(coeffs)
-}
+pub(crate) use area_abs::definite_abs_step;
 
 fn num(error: crate::num::NumError) -> Unsupported {
     crate::canon::eval::to_unsupported(error)
@@ -490,6 +330,22 @@ fn num(error: crate::num::NumError) -> Unsupported {
 
 fn finite(expr: &Expr) -> bool {
     !expr.is_pos_infinity() && !expr.is_neg_infinity()
+}
+
+fn unwrap_abs_power(expr: &Expr) -> Option<Expr> {
+    match expr {
+        Expr::Func(FuncKind::Abs, a) if a.len() == 1 => Some(a[0].clone()),
+        Expr::Pow(b, e) if matches!(e.as_ref(), Expr::Int(k) if k.is_positive()) => {
+            if let Expr::Func(FuncKind::Abs, a) = b.as_ref()
+                && a.len() == 1
+            {
+                Some(Expr::pow(a[0].clone(), e.as_ref().clone()))
+            } else {
+                None
+            }
+        }
+        _ => None,
+    }
 }
 
 pub(crate) fn ordered<'a>(left: &'a Expr, right: &'a Expr) -> (&'a Expr, &'a Expr) {

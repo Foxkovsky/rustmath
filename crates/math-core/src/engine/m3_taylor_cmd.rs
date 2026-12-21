@@ -39,11 +39,14 @@ pub(crate) fn build(current: &Expr) -> Result<KernelOutcome, Unsupported> {
     let center =
         as_rat(&center_expr).ok_or(Unsupported::OutOfScope("taylor_center_not_constant"))?;
     // Formal polynomial arithmetic can otherwise erase a hole at the expansion point.
-    canon(&super::limits_helpers::substitute(
-        function,
-        var,
-        &center_expr,
-    ))?;
+    let has_int = contains_integral(function);
+    if !has_int {
+        canon(&super::limits_helpers::substitute(
+            function,
+            var,
+            &center_expr,
+        ))?;
+    }
     let coefficients = series_at(function, var, &center, order)
         .ok_or(Unsupported::OutOfScope("taylor_expansion_not_supported"))?;
     let polynomial = polynomial(var, &center, &coefficients)?;
@@ -104,9 +107,17 @@ fn coefficient_table(function: &Expr, var: &SymbolId, coefficients: &[Expr]) -> 
     } else {
         room
     };
-    let mut lines = deriv_rules::derivative_rows(function, var, order.min(room));
+    let mut lines = if contains_integral(function) {
+        Vec::new()
+    } else {
+        deriv_rules::derivative_rows(function, var, order.min(room))
+    };
     lines.append(&mut rows);
     lines
+}
+
+fn contains_integral(expr: &Expr) -> bool {
+    matches!(expr, Expr::Integral { .. }) || expr.any_child(contains_integral)
 }
 
 fn coefficient_rows(var: &SymbolId, coefficients: &[Expr]) -> Vec<CalcLine> {

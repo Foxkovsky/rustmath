@@ -355,3 +355,55 @@ fn substitute_binder(expr: &Expr, var: &SymbolId, value: &Expr, next: usize) -> 
         _ => None,
     }
 }
+
+/// Checks `derivative == body` under the interval sign and proved nonnegative radicals on `(lower, upper)`.
+pub(super) fn ftc_interval_equiv(
+    derivative: &Expr,
+    body: &Expr,
+    var: &SymbolId,
+    lower: &Expr,
+    upper: &Expr,
+    base: &crate::ast::Domain,
+) -> bool {
+    let (Some(a), Some(b)) = (
+        super::numeric_eval::numeric_value(lower),
+        super::numeric_eval::numeric_value(upper),
+    ) else {
+        return false;
+    };
+    let mut dom = base.clone();
+    if a > 0.0 && b > 0.0 {
+        dom.insert(Constraint::positive(Expr::Symbol(var.clone())));
+    } else if a < 0.0 && b < 0.0 {
+        dom.insert(Constraint::negative(Expr::Symbol(var.clone())));
+    }
+    collect_positive_sqrt_guards(body, var, a.min(b), a.max(b), &mut dom);
+    super::calc_deriv_equiv::equivalent_in_domain(derivative, body, &dom)
+        || trig_equiv_radicals::equivalent_with_radicals(derivative, body, &dom, dom.base_set)
+}
+
+fn collect_positive_sqrt_guards(
+    expr: &Expr,
+    var: &SymbolId,
+    lo: f64,
+    hi: f64,
+    dom: &mut crate::ast::Domain,
+) {
+    if let Expr::Func(FuncKind::Sqrt, args) = expr
+        && let [rad] = args.as_slice()
+        && let Ok(Some(poly)) = crate::poly::unipoly::UniPoly::from_expr(rad, var)
+        && let Some(roots) = super::interval_roots::roots_of(&poly)
+        && super::sturm::real_root_count(&poly).ok() == Some(roots.len())
+        && !roots
+            .iter()
+            .filter_map(|r| super::numeric_eval::numeric_value(&r.to_expr()))
+            .any(|x| x > lo + 1e-9 && x < hi - 1e-9)
+        && super::numeric_eval::eval_at(rad, var, 0.5 * (lo + hi)).is_some_and(|v| v > 0.0)
+    {
+        dom.insert(Constraint::non_negative(rad.clone()));
+    }
+    let _ = expr.any_child(|child| {
+        collect_positive_sqrt_guards(child, var, lo, hi, dom);
+        false
+    });
+}

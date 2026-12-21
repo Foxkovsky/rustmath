@@ -166,16 +166,20 @@ pub(crate) fn series_of(expr: &Expr, var: &SymbolId, x0: &Rat, order: usize) -> 
         Expr::Add(items) => items.iter().try_fold(Series::zero(count), |total, item| {
             total.add(&series_of(item, var, x0, order)?)
         }),
-        Expr::Mul(items) => items
-            .iter()
-            .try_fold(Series::constant(Rat::one(), count), |total, item| {
-                total.mul(&series_of(item, var, x0, order)?)
-            }),
+        Expr::Mul(items) => taylor_int::mul_series(items, var, x0, order),
         Expr::Pow(base, exponent) => power_series(base, exponent, var, x0, order),
         Expr::Func(kind, args) => func_series(*kind, args, var, x0, order),
+        Expr::Integral {
+            body,
+            var: Some(dummy),
+            bounds: Some((lo, hi)),
+        } => taylor_int::integral_series(body, dummy, lo, hi, var, x0, order),
         _ => None,
     }
 }
+
+#[path = "taylor_int.rs"]
+mod taylor_int;
 
 fn power_series(
     base: &Expr,
@@ -202,8 +206,12 @@ fn power_series(
     }
     let power = as_rat(exponent)?;
     if !power.is_integer() {
-        if power == Rat::new(crate::num::Int::one(), crate::num::Int::from_i64(2)).ok()? {
+        let half = Rat::new(crate::num::Int::one(), crate::num::Int::from_i64(2)).ok()?;
+        if power == half {
             return sqrt_series(&series_of(base, var, x0, order)?, count);
+        }
+        if power == half.neg_val() {
+            return sqrt_series(&series_of(base, var, x0, order)?, count)?.recip();
         }
         return None;
     }

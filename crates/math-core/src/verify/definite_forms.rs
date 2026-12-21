@@ -105,7 +105,7 @@ pub(super) fn check(ctx: &VerificationContext<'_>, step: &Step, first: bool) -> 
         return Some(false);
     }
     if first {
-        return Some(step.before == *ctx.original_problem && step.after == bar);
+        return (step.before == *ctx.original_problem && step.after == bar).then_some(true);
     }
     let [primitive, a, b] = step.args.as_slice() else {
         return Some(false);

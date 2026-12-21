@@ -170,6 +170,7 @@ fn normalize_func(kind: FuncKind, args: Vec<Expr>, domain: Option<&Domain>, dept
             super::calc_deriv_equiv_rad::normalize_log_base(u, &Expr::int(10), domain)
                 .unwrap_or_else(|| Expr::func(kind, args))
         }
+        (FuncKind::Abs, [u]) if domain.is_some_and(|d| positive_under(d, u)) => u.clone(),
         _ => Expr::func(kind, args),
     }
 }

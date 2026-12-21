@@ -288,7 +288,16 @@ fn ftc_integral_to_bar(ctx: &Ctx<'_>, step: &Step) -> StepResult {
     }
     let derivative = diff::differentiate(primitive, &x_var)
         .map_err(|_| VerifyFailure::DefiniteIntegralMismatch)?;
-    if check_equiv(ctx, &derivative, body) {
+    if check_equiv(ctx, &derivative, body)
+        || super::calc_step_support::ftc_interval_equiv(
+            &derivative,
+            body,
+            &x_var,
+            lower,
+            upper,
+            ctx.active_domain,
+        )
+    {
         Ok(Confidence::Proved)
     } else {
         Err(VerifyFailure::DefiniteIntegralMismatch)

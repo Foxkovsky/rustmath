@@ -51,14 +51,17 @@ pub(super) fn calc_answer(
         _ => Some(VerifyFailure::AreaPartitionIncomplete),
     }
 }
+#[path = "solution_area_ext.rs"]
+mod ext;
+
+pub(crate) use ext::{affine_radical_area, area_bound, improper_nonneg};
+
 pub(crate) fn exact_area(parts: &IntegralParts, claimed: &Expr, step: &Step) -> Option<bool> {
-    if let Expr::Func(FuncKind::Abs, args) = &parts.body
-        && args.len() == 1
-    {
+    if let Some(inner) = unwrap_abs_power(&parts.body) {
         if let Some(matched) = exact_abs_definite(parts, claimed) {
             return Some(matched);
         }
-        let poly = UniPoly::from_expr(&args[0], &parts.var).ok().flatten()?;
+        let poly = UniPoly::from_expr(&inner, &parts.var).ok().flatten()?;
         let prim = poly_antiderivative(&poly)?;
         return exact_poly_area(&poly, &prim.to_expr(&parts.var), parts, claimed);
     }
@@ -67,6 +70,9 @@ pub(crate) fn exact_area(parts: &IntegralParts, claimed: &Expr, step: &Step) -> 
     };
     if let Ok(Some(poly)) = UniPoly::from_expr(&parts.body, &parts.var) {
         return exact_poly_area(&poly, &f, parts, claimed);
+    }
+    if let Some(matched) = ext::exact_ln_area(parts, &f, claimed) {
+        return Some(matched);
     }
     exact_nonpoly_area(parts, &f, claimed)
 }
@@ -142,22 +148,33 @@ fn nonpoly_interior_roots(
         );
     }
     if start.sign_real().ok()? != Ordering::Less {
-        let t_var = SymbolId::new("__ver_sqrt_t");
-        let sub = sub_sqrt_var(body, var, &t_var)?;
-        let poly = UniPoly::from_expr(&sub, &t_var).ok()??;
-        let t_roots = complete_poly_roots(&poly)?;
-        let mut x_roots = Vec::new();
-        for tr in t_roots {
-            if tr.sign_real().ok()? == Ordering::Greater {
-                let sq = tr.checked_mul(&tr).ok()?;
-                if inside(&sq, start, end) {
-                    x_roots.push(sq);
+        let t_var = SymbolId::new("__ver_root_t");
+        for deg in [2u32, 3u32] {
+            let Some(sub) = ext::sub_root_var(body, var, &t_var, deg) else {
+                continue;
+            };
+            let Some(poly) = UniPoly::from_expr(&sub, &t_var).ok().flatten() else {
+                continue;
+            };
+            let Some(t_roots) = complete_poly_roots(&poly) else {
+                continue;
+            };
+            let mut x_roots = Vec::new();
+            for tr in t_roots {
+                if tr.sign_real().ok()? == Ordering::Greater {
+                    let mut pw = tr.clone();
+                    for _ in 1..deg {
+                        pw = pw.checked_mul(&tr).ok()?;
+                    }
+                    if inside(&pw, start, end) {
+                        x_roots.push(pw);
+                    }
                 }
             }
+            x_roots.sort_by(|l, r| l.cmp_real(r).unwrap_or(Ordering::Equal));
+            x_roots.dedup_by(|l, r| l.cmp_real(r).ok() == Some(Ordering::Equal));
+            return Some(x_roots);
         }
-        x_roots.sort_by(|l, r| l.cmp_real(r).unwrap_or(Ordering::Equal));
-        x_roots.dedup_by(|l, r| l.cmp_real(r).ok() == Some(Ordering::Equal));
-        return Some(x_roots);
     }
     None
 }
@@ -205,36 +222,6 @@ fn is_sign_constant_exp(expr: &Expr, var: &SymbolId) -> bool {
         }
     }
     saw_exp
-}
-
-fn sub_sqrt_var(expr: &Expr, var: &SymbolId, t_var: &SymbolId) -> Option<Expr> {
-    if !expr.free_symbols().contains(var) {
-        return Some(expr.clone());
-    }
-    match expr {
-        Expr::Symbol(s) if s == var => Some(Expr::pow(Expr::Symbol(t_var.clone()), Expr::int(2))),
-        Expr::Func(FuncKind::Sqrt, args)
-            if args.len() == 1 && matches!(&args[0], Expr::Symbol(s) if s == var) =>
-        {
-            Some(Expr::Symbol(t_var.clone()))
-        }
-        Expr::Add(items) => Some(Expr::add(
-            items
-                .iter()
-                .map(|i| sub_sqrt_var(i, var, t_var))
-                .collect::<Option<Vec<_>>>()?,
-        )),
-        Expr::Mul(items) => Some(Expr::mul(
-            items
-                .iter()
-                .map(|i| sub_sqrt_var(i, var, t_var))
-                .collect::<Option<Vec<_>>>()?,
-        )),
-        Expr::Pow(b, e) if !e.free_symbols().contains(var) => {
-            Some(Expr::pow(sub_sqrt_var(b, var, t_var)?, e.as_ref().clone()))
-        }
-        _ => None,
-    }
 }
 
 fn flatten_mul<'a>(expr: &'a Expr, out: &mut Vec<&'a Expr>) {
@@ -352,7 +339,7 @@ fn split_abs_poly(expr: &Expr, var: &SymbolId) -> Option<(UniPoly, Rat, UniPoly)
     for item in items {
         if let Some((c, inner)) = scaled_abs_term(item) {
             let poly = UniPoly::from_expr(inner, var).ok().flatten()?;
-            if poly.degree().is_none_or(|d| d == 0 || d > 2) {
+            if poly.degree().is_none_or(|d| d == 0 || d > 6) {
                 return None;
             }
             match &mut found {
@@ -405,6 +392,22 @@ fn scaled_abs_term(expr: &Expr) -> Option<(Rat, &Expr)> {
         }
     }
     Some((coeff, inner?))
+}
+
+fn unwrap_abs_power(expr: &Expr) -> Option<Expr> {
+    match expr {
+        Expr::Func(FuncKind::Abs, a) if a.len() == 1 => Some(a[0].clone()),
+        Expr::Pow(b, e) if matches!(e.as_ref(), Expr::Int(k) if k.is_positive()) => {
+            if let Expr::Func(FuncKind::Abs, a) = b.as_ref()
+                && a.len() == 1
+            {
+                Some(Expr::pow(a[0].clone(), e.as_ref().clone()))
+            } else {
+                None
+            }
+        }
+        _ => None,
+    }
 }
 
 fn poly_antiderivative(poly: &UniPoly) -> Option<UniPoly> {

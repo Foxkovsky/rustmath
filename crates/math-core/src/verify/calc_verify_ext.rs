@@ -132,6 +132,13 @@ pub(crate) fn check_taylor(ctx: &Ctx<'_>, step: &Step) -> Calc {
     if order > 8 || ctx.active_domain.base_set != crate::ast::BaseSet::Real {
         return Err(VerifyFailure::TaylorMismatch);
     }
+    if contains_integral(function)
+        && let Some(valid) = super::taylor_exact::certificate(function, var, point, order, step)
+    {
+        return valid
+            .then_some(Confidence::Proved)
+            .ok_or(VerifyFailure::TaylorMismatch);
+    }
     let at_center = domain_check::substitute_expr(function, var, point);
     domain_check::check_domain(ctx.active_domain, &at_center, &Expr::int(0))?;
     if let Some(valid) = super::taylor_exact::certificate(function, var, point, order, step) {
@@ -140,6 +147,10 @@ pub(crate) fn check_taylor(ctx: &Ctx<'_>, step: &Step) -> Calc {
             .ok_or(VerifyFailure::TaylorMismatch);
     }
     compare_derivatives(function, &step.after, var, point, order)
+}
+
+fn contains_integral(expr: &Expr) -> bool {
+    matches!(expr, Expr::Integral { .. }) || expr.any_child(contains_integral)
 }
 
 fn compare_derivatives(

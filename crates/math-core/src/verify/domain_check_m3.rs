@@ -94,6 +94,32 @@ fn closed_trig_defined(kind: FuncKind, argument: &Expr) -> bool {
     matches!(kind, Tan | Sec | Cot | Csc) && trig_const_avoids_pole(kind, argument)
 }
 
+fn collect_bound_integral(
+    integrand: &Expr,
+    dummy: &crate::ast::SymbolId,
+    lower: &Expr,
+    upper: &Expr,
+    base_set: BaseSet,
+    out: &mut BTreeSet<Constraint>,
+) {
+    let mut inner = BTreeSet::new();
+    super::domain_check::collect_required(integrand, base_set, &mut inner);
+    for c in inner {
+        let c_expr = match &c {
+            Constraint::NonZero(e)
+            | Constraint::NonNegative(e)
+            | Constraint::Positive(e)
+            | Constraint::Negative(e)
+            | Constraint::Zero(e) => e,
+        };
+        if !c_expr.free_symbols().contains(dummy) {
+            out.insert(c);
+        }
+    }
+    super::domain_check::collect_required(lower, base_set, out);
+    super::domain_check::collect_required(upper, base_set, out);
+}
+
 /// Recurses into a calculus node to collect guards from its subexpressions.
 pub(super) fn collect_calculus(expr: &Expr, base_set: BaseSet, out: &mut BTreeSet<Constraint>) {
     match expr {
@@ -104,22 +130,7 @@ pub(super) fn collect_calculus(expr: &Expr, base_set: BaseSet, out: &mut BTreeSe
                 bounds: Some((lower, upper)),
             } = body.as_ref()
             {
-                let mut inner = BTreeSet::new();
-                super::domain_check::collect_required(integrand, base_set, &mut inner);
-                for c in inner {
-                    let c_expr = match &c {
-                        Constraint::NonZero(e)
-                        | Constraint::NonNegative(e)
-                        | Constraint::Positive(e)
-                        | Constraint::Negative(e)
-                        | Constraint::Zero(e) => e,
-                    };
-                    if !c_expr.free_symbols().contains(dummy) {
-                        out.insert(c);
-                    }
-                }
-                super::domain_check::collect_required(lower, base_set, out);
-                super::domain_check::collect_required(upper, base_set, out);
+                collect_bound_integral(integrand, dummy, lower, upper, base_set, out);
             } else {
                 super::domain_check::collect_required(body, base_set, out);
             }
@@ -128,11 +139,15 @@ pub(super) fn collect_calculus(expr: &Expr, base_set: BaseSet, out: &mut BTreeSe
             super::domain_check::collect_required(body, base_set, out);
             super::domain_check::collect_required(point, base_set, out);
         }
-        Expr::Integral { body, bounds, .. } => {
-            super::domain_check::collect_required(body, base_set, out);
-            if let Some((lower, upper)) = bounds {
-                super::domain_check::collect_required(lower, base_set, out);
-                super::domain_check::collect_required(upper, base_set, out);
+        Expr::Integral { body, var, bounds } => {
+            if let (Some(dummy), Some((lower, upper))) = (var, bounds) {
+                collect_bound_integral(body, dummy, lower, upper, base_set, out);
+            } else {
+                super::domain_check::collect_required(body, base_set, out);
+                if let Some((lower, upper)) = bounds {
+                    super::domain_check::collect_required(lower, base_set, out);
+                    super::domain_check::collect_required(upper, base_set, out);
+                }
             }
         }
         Expr::EvalBar {
