@@ -29,6 +29,15 @@ pub(super) fn parse(left: &Expr, right: &Expr) -> Option<ExtForm2> {
                 }
             })
         })
+        .or_else(|| {
+            super::radical_power_subst::power_subst_poly(left, right).map(|poly| {
+                ExtForm2::PowerSubst {
+                    left: left.clone(),
+                    right: right.clone(),
+                    poly,
+                }
+            })
+        })
 }
 
 fn parse_three_sqrt(left: &Expr, right: &Expr) -> Option<ExtForm2> {

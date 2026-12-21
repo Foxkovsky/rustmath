@@ -143,6 +143,7 @@ mod power_product;
 mod radical_empty;
 mod radical_imply;
 mod radical_imply_ext;
+mod radical_power_subst_verify;
 mod rat_interval;
 mod rational_eval;
 mod root_check;

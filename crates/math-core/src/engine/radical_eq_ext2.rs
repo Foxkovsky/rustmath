@@ -53,6 +53,11 @@ pub(super) enum ExtForm2 {
         right: Expr,
         poly: Expr,
     },
+    PowerSubst {
+        left: Expr,
+        right: Expr,
+        poly: Expr,
+    },
 }
 
 /// Parses additional extended radical shapes from `left = right`.
@@ -108,7 +113,9 @@ pub(super) fn target_polynomial(form: &ExtForm2) -> Result<Option<Expr>, Unsuppo
             )))
         }
         ExtForm2::MonomialCbrt { lhs_cube, rhs_cube } => Ok(Some(difference(lhs_cube, rhs_cube))),
-        ExtForm2::SingleSqrtRational { poly, .. } => Ok(Some(poly.clone())),
+        ExtForm2::SingleSqrtRational { poly, .. } | ExtForm2::PowerSubst { poly, .. } => {
+            Ok(Some(poly.clone()))
+        }
     }
 }
 
@@ -162,6 +169,9 @@ pub(super) fn satisfies_surd(
                 return Ok(false);
             };
             Ok(l == r)
+        }
+        ExtForm2::PowerSubst { left, right, .. } => {
+            super::radical_power_subst::check_power_subst_surd(left, right, var, point)
         }
     }
 }

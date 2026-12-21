@@ -118,6 +118,9 @@ fn reduce_2x2(vars: &[SymbolId], residuals: &[Expr]) -> Result<Option<Reduction>
     if let Some(reduction) = symmetric_2x2(vars, residuals)? {
         return Ok(Some(reduction));
     }
+    if let Some(reduction) = super::m2_sys_nonlinear_ext::reduce_ext_2x2(vars, residuals)? {
+        return Ok(Some(reduction));
+    }
     let order = if linear_in(&residuals[0], vars) != Some(true)
         && linear_in(&residuals[1], vars) == Some(true)
     {

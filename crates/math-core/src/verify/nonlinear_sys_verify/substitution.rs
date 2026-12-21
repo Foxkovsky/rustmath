@@ -16,6 +16,9 @@ pub(super) fn check(ctx: &VerificationContext<'_>, step: &Step) -> Option<()> {
     if let Some(pair) = super::symmetric::Circle::parse(rows, ctx.target_vars) {
         return pair.check(ctx, step);
     }
+    if let Some(ext) = super::symmetric::ExtSymmetric::parse(rows, ctx.target_vars) {
+        return ext.check(ctx, step);
+    }
     let free = step.after.free_symbols();
     let pivots = ctx
         .target_vars

@@ -66,8 +66,11 @@ fn rat_sqrt(value: &Rat) -> Option<Rat> {
 }
 
 pub(crate) fn nth_root_value(value: &QuadSurd, degree: u32) -> Option<QuadSurd> {
-    if degree < 2 || !value.b().is_zero() {
+    if degree < 2 {
         return None;
+    }
+    if !value.b().is_zero() {
+        return odd_pure_surd_root(value, degree);
     }
     let rational = value.a();
     let negative = rational.is_negative();
@@ -82,6 +85,27 @@ pub(crate) fn nth_root_value(value: &QuadSurd, degree: u32) -> Option<QuadSurd> 
     let root = Rat::new(numer, denom).ok()?;
     let signed = if negative { root.neg_val() } else { root };
     Some(QuadSurd::from_rat(&signed))
+}
+
+/// Computes the exact odd `n`-th root of a pure surd `b * sqrt(d)` when `b / d^((n-1)/2) = q^n`.
+fn odd_pure_surd_root(value: &QuadSurd, degree: u32) -> Option<QuadSurd> {
+    if !value.a().is_zero() || degree.is_multiple_of(2) || degree > 11 {
+        return None;
+    }
+    let half = (degree - 1) / 2;
+    let dk = Rat::from_int(value.d().clone())
+        .checked_pow(half as i32)
+        .ok()?;
+    let target = value.b().checked_div(&dk).ok()?;
+    let negative = target.is_negative();
+    let numer = exact_root_int(&target.numer().abs(), degree)?;
+    let denom = exact_root_int(&target.denom(), degree)?;
+    let root = Rat::new(numer, denom).ok()?;
+    let q = if negative { root.neg_val() } else { root };
+    let cand = QuadSurd::from_rat(&q)
+        .checked_mul(&QuadSurd::from_sqrt_rat(&Rat::from_int(value.d().clone())).ok()?)
+        .ok()?;
+    (cand.checked_pow(degree).ok()? == *value).then_some(cand)
 }
 
 fn exact_root_int(value: &Int, degree: u32) -> Option<Int> {
