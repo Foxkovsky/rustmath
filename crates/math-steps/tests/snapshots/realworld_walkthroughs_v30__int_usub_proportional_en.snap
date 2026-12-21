@@ -16,3 +16,10 @@ step 1 [Transform]: Use a table integral | integral((1/2)/u^3, u) -> -1/4/u^2
 step 2 [Conclusion]: Substitute back u = x^2+2*x+2 | -1/4/u^2 -> -1/4/(x^2 + 2x + 2)^2
   text: Substitute back u = x^2 + 2x + 2
   summary: Neg(1/4*(x^2+2*x+2)^2)+C
+
+alternative: Integrate by partial fractions
+answer: -1/4/(x^2 + 2x + 2)^2 + C
+step 0 [Conclusion]: Decompose into partial fractions | integral((x + 1)/(x^2 + 2x + 2)^3, x) -> -1/4/(x^2 + 2x + 2)^2
+  text: Decompose into partial fractions
+  summary: Neg(1/4*(x^2+2*x+2)^2)+C
+  calc: d/dx(Neg(1/4*(x^2+2*x+2)^2)) = x+1/(x^2+2*x+2)^3

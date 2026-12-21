@@ -139,7 +139,7 @@ fn even_trig_powers_show_power_reduction() {
     }
     assert_eq!(
         rules("{integral({1-2*sin({x/2})^2},{x})}"),
-        ["integrate_linearity", "integrate_by_parts"]
+        ["integrate_linearity", "integrate_table"]
     );
 }
 
