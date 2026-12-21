@@ -27,6 +27,9 @@ pub(super) fn analyze(problem: &Expr) -> Result<Option<OdeProblem>, Unsupported>
         return Ok(None);
     }
     let (equation, conditions) = problem_parts(problem)?;
+    if has_nested_deriv(&equation) {
+        return Err(Unsupported::OutOfScope("nested_derivative_notation"));
+    }
     let (dependent, independent, order, separated_integrals) = match derivative_summary(&equation)?
     {
         Some((dep, indep, order)) => (dep, indep, order, None),
@@ -121,6 +124,17 @@ fn derivative_summary(equation: &Expr) -> Result<Option<(SymbolId, SymbolId, u8)
         })
         .unwrap_or_else(|| SymbolId::new("x"));
     Ok(Some((dependent, independent, order)))
+}
+
+fn has_nested_deriv(expr: &Expr) -> bool {
+    match expr {
+        Expr::Deriv { body, .. } => contains_deriv(body),
+        other => other.any_child(has_nested_deriv),
+    }
+}
+
+fn contains_deriv(expr: &Expr) -> bool {
+    matches!(expr, Expr::Deriv { .. }) || expr.any_child(contains_deriv)
 }
 
 fn collect_derivatives(expr: &Expr, found: &mut BTreeMap<SymbolId, (Option<SymbolId>, u8)>) {

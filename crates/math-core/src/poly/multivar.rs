@@ -314,7 +314,8 @@ pub fn provably_nonzero(expr: &Expr) -> bool {
     }
 }
 
-/// True when the polynomial is zero or a sum of even monomials with nonnegative coefficients.
+/// True when the polynomial is identically nonnegative over `R` (even-monomial sum with
+/// nonnegative coefficients, or a univariate quadratic `a*x^2 + b*x + c` with `a > 0, b^2 <= 4ac`).
 pub fn provably_nonnegative(expr: &Expr) -> bool {
     let Ok(Some(poly)) = MultiPoly::from_expr(expr) else {
         return false;
@@ -322,9 +323,49 @@ pub fn provably_nonnegative(expr: &Expr) -> bool {
     if poly.is_zero() {
         return true;
     }
-    even_monomials(&poly)
+    let even_nonneg = even_monomials(&poly)
         && !constant_term(&poly).is_negative()
-        && poly.terms().values().all(|value| !value.is_negative())
+        && poly.terms().values().all(|value| !value.is_negative());
+    even_nonneg || univariate_quadratic_nonnegative(&poly)
+}
+
+fn univariate_quadratic_nonnegative(poly: &MultiPoly) -> bool {
+    let mut var: Option<&crate::ast::SymbolId> = None;
+    let (mut a, mut b, mut c) = (Rat::zero(), Rat::zero(), Rat::zero());
+    for (monomial, coeff) in poly.terms() {
+        match monomial.len() {
+            0 => c = coeff.clone(),
+            1 => {
+                let Some((sym, &exp)) = monomial.iter().next() else {
+                    return false;
+                };
+                if var.is_some_and(|v| v != sym) {
+                    return false;
+                }
+                var = Some(sym);
+                match exp {
+                    1 => b = coeff.clone(),
+                    2 => a = coeff.clone(),
+                    _ => return false,
+                }
+            }
+            _ => return false,
+        }
+    }
+    if !a.is_positive() {
+        return false;
+    }
+    let Ok(b_sq) = b.checked_mul(&b) else {
+        return false;
+    };
+    let Ok(four_ac) = Rat::from_i64(4)
+        .checked_mul(&a)
+        .and_then(|v| v.checked_mul(&c))
+    else {
+        return false;
+    };
+    b_sq.checked_sub(&four_ac)
+        .is_ok_and(|disc| !disc.is_positive())
 }
 
 fn even_monomials(poly: &MultiPoly) -> bool {

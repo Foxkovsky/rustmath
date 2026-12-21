@@ -304,7 +304,8 @@ fn lu_decompose(matrix: &Matrix) -> Result<LuResult, Unsupported> {
 fn gram_schmidt(matrix: &Matrix) -> Result<(Matrix, Matrix, Vec<Matrix>), Unsupported> {
     let rows = matrix.len();
     let columns = matrix.first().map(Vec::len).unwrap_or(0);
-    if rows == 0 || columns == 0 || columns > rows {
+    if rows == 0 || columns == 0 || columns > rows || matrix.iter().flatten().any(has_radical_cell)
+    {
         return Err(Unsupported::OutOfScope("matrix_qr_shape"));
     }
     let mut q = vec![vec![Expr::int(0); columns]; rows];
@@ -376,6 +377,11 @@ fn is_zero_vector(vector: &[Expr]) -> Result<bool, Unsupported> {
         }
     }
     Ok(true)
+}
+
+fn has_radical_cell(expr: &Expr) -> bool {
+    matches!(expr, Expr::Func(FuncKind::Sqrt | FuncKind::Root, _))
+        || expr.any_child(has_radical_cell)
 }
 
 fn column_of(matrix: &Matrix, column: usize) -> Vec<Expr> {

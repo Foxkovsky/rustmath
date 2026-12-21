@@ -6,7 +6,10 @@
 //! `verify::calc_verify`.
 #![forbid(unsafe_code)]
 
-use crate::ast::{Answer, Expr, FuncKind, MathConst, Obligation, StepKind, SymbolId};
+use crate::ast::{
+    Answer, CalcKind, CalcLine, Confidence, Expr, FuncKind, MathConst, Obligation, StepDetail,
+    StepKind, SymbolId,
+};
 use crate::num::{Int, Rat};
 
 use super::kernels::{KernelOutcome, KernelStep};
@@ -55,13 +58,21 @@ pub(crate) fn numeric_definite(
         return None;
     }
     let approx = round_to_decimal_rat(raw, 100_000_000)?;
+    let detail = StepDetail::Calculations(vec![CalcLine {
+        kind: CalcKind::ExprChain,
+        lhs: Some(Expr::sym("I")),
+        var: None,
+        formula: None,
+        chain: vec![approx.clone()],
+        confidence: Confidence::Numeric,
+    }]);
     let step = KernelStep {
         after: approx.clone(),
         rule: Some("integrate_definite"),
         obligation: Obligation::DefiniteIntegralCheck,
         args: Vec::new(),
         kind: StepKind::Conclusion,
-        detail: None,
+        detail: Some(detail),
         substeps: Vec::new(),
     };
     Some(KernelOutcome {

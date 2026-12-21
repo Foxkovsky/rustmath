@@ -139,6 +139,7 @@ mod ode_verify;
 mod param_partition;
 mod param_partition_1d;
 mod param_verify;
+mod poly_sqrt_equiv;
 mod power_product;
 mod radical_empty;
 mod radical_imply;

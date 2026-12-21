@@ -386,6 +386,12 @@ pub(in crate::engine) fn implicit_ivp_outcome(
     );
     r.guards = guards_fn(parsed, &p, &[]);
     r.step.rule = Some("ode_apply_ivp");
+    if let Expr::Rel(RelOp::Eq, _, rhs) = &p.relation {
+        r.step.detail = Some(super::super::m4_complex_steps::labelled_calculation(
+            "C_1",
+            rhs.as_ref().clone(),
+        ));
+    }
     Ok(r)
 }
 

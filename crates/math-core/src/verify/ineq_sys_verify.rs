@@ -135,6 +135,13 @@ fn matches_system(
 }
 
 fn same_base_exp_monotone(op: RelOp, l: &Expr, r: &Expr) -> Option<Expr> {
+    if let (Expr::Func(crate::ast::FuncKind::Sqrt, la), Expr::Func(crate::ast::FuncKind::Sqrt, ra)) =
+        (l, r)
+        && la.len() == 1
+        && ra.len() == 1
+    {
+        return Some(Expr::rel(op, la[0].clone(), ra[0].clone()));
+    }
     let (Expr::Pow(bl, el), Expr::Pow(br, er)) = (l, r) else {
         return None;
     };

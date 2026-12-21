@@ -256,7 +256,20 @@ fn has_symbolic_higher_root_cluster(expr: &Expr) -> bool {
             other => other.any_child(has_sym_sqrt),
         }
     }
-    !expr.free_symbols().is_empty() && has_sym_root_ge3(expr) && has_sym_sqrt(expr)
+    fn has_nested_mixed(e: &Expr) -> bool {
+        match e {
+            Expr::Func(FuncKind::Root, a) if a.len() == 2 && has_sym_sqrt(&a[1]) => true,
+            Expr::Func(FuncKind::Sqrt, a) if a.len() == 1 && has_sym_root_ge3(&a[0]) => true,
+            other => other.any_child(has_nested_mixed),
+        }
+    }
+    fn has_multivar_sqrt(e: &Expr) -> bool {
+        match e {
+            Expr::Func(FuncKind::Sqrt, a) if a.len() == 1 && a[0].free_symbols().len() >= 2 => true,
+            other => other.any_child(has_multivar_sqrt),
+        }
+    }
+    has_nested_mixed(expr) || (has_sym_root_ge3(expr) && has_multivar_sqrt(expr))
 }
 
 fn has_incompatible_nested_const_root(expr: &Expr) -> bool {

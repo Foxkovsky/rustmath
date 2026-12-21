@@ -377,6 +377,24 @@ fn implies_nonnegative(active: &Domain, expr: &Expr, depth: usize) -> bool {
     if constant_nonnegative(expr) || is_square(expr) || multivar::provably_nonnegative(expr) {
         return true;
     }
+    if let Expr::Add(items) = expr {
+        let unwrapped: Vec<Expr> = items
+            .iter()
+            .map(|it| match it {
+                Expr::Func(FuncKind::Abs, args)
+                    if args.len() == 1 && multivar::provably_nonnegative(&args[0]) =>
+                {
+                    args[0].clone()
+                }
+                other => other.clone(),
+            })
+            .collect();
+        if unwrapped.as_slice() != items.as_slice()
+            && multivar::provably_nonnegative(&Expr::add(unwrapped))
+        {
+            return true;
+        }
+    }
     match expr {
         Expr::Add(items) => {
             !items.is_empty()

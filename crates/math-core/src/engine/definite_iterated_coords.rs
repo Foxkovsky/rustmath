@@ -270,6 +270,9 @@ fn cylindrical_3d(input: &Expr) -> Option<CoordTransform> {
         }
     }
     let mapped_body = replace_r2(body, &x, &y, &r)?;
+    if !radius.free_symbols().is_empty() && has_radical_of(&mapped_body, az.var) {
+        return None;
+    }
     let integrand = canon(&Expr::mul(vec![mapped_body, r.clone()])).ok()?;
     let iz = Expr::integral(integrand, Some(az.var.clone()), Some((z_lo, z_hi)));
     let ir = Expr::integral(iz, Some(r_sym), Some((Expr::int(0), radius.clone())));
@@ -450,4 +453,15 @@ fn extract_over_sqrt2(expr: &Expr) -> Option<Expr> {
         return Some(scaled);
     }
     None
+}
+
+fn has_radical_of(expr: &Expr, var: &SymbolId) -> bool {
+    match expr {
+        Expr::Func(FuncKind::Sqrt | FuncKind::Root, args)
+            if args.iter().any(|a| a.free_symbols().contains(var)) =>
+        {
+            true
+        }
+        other => other.any_child(|c| has_radical_of(c, var)),
+    }
 }

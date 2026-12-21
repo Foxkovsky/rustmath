@@ -201,18 +201,27 @@ fn single_check(parsed: &OdeProblem, solution: OdeSolution) -> Option<KernelOutc
         Some(Answer::Ode(solution)),
         Vec::new(),
     );
-    if parsed.order > 1
-        && let Expr::Rel(crate::ast::RelOp::Eq, left, value) = &result.step.after
-        && **left == Expr::Symbol(parsed.dependent.clone())
-        && value.node_count() <= 96
-    {
-        let rows = super::deriv_rules::derivative_rows(
-            value,
-            &parsed.independent,
-            usize::from(parsed.order),
-        );
-        if !rows.is_empty() {
-            result.step.detail = Some(StepDetail::Calculations(rows));
+    if let Expr::Rel(crate::ast::RelOp::Eq, left, value) = &result.step.after {
+        if **left == Expr::Symbol(parsed.dependent.clone()) && value.node_count() <= 96 {
+            let rows = super::deriv_rules::derivative_rows(
+                value,
+                &parsed.independent,
+                usize::from(parsed.order),
+            );
+            if !rows.is_empty() {
+                result.step.detail = Some(StepDetail::Calculations(rows));
+            }
+        }
+        if result.step.detail.is_none() && parsed.order == 1 {
+            let sym = if parsed.equation.free_symbols().contains(&SymbolId::new("F")) {
+                "Phi"
+            } else {
+                "F"
+            };
+            result.step.detail = Some(super::m4_complex_steps::labelled_calculation(
+                sym,
+                left.as_ref().clone(),
+            ));
         }
     }
     result.guards = guards;
