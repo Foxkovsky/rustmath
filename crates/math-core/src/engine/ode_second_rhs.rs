@@ -13,10 +13,14 @@ pub(super) struct Components {
     pub(super) polynomial: UniPoly,
     pub(super) exponential: Vec<(Rat, Rat)>,
     pub(super) trigonometric: Vec<(Rat, Rat, Rat)>,
+    pub(super) hyperbolic: Vec<(Rat, Rat, Rat)>,
 }
 
 pub(super) fn particular(coeffs: &Coeffs, var: &SymbolId) -> Result<Option<Expr>, Unsupported> {
     let Some(components) = decompose(&coeffs.forcing, var)? else {
+        if let Some(p) = damped_trig_particular(coeffs, var)? {
+            return Ok(Some(p));
+        }
         return resonant::particular(coeffs, var);
     };
     let mut terms = Vec::new();
@@ -27,6 +31,9 @@ pub(super) fn particular(coeffs: &Coeffs, var: &SymbolId) -> Result<Option<Expr>
     }
     for (slope, cosine, sine) in &components.trigonometric {
         terms.push(trigonometric_particular(coeffs, slope, cosine, sine, var)?);
+    }
+    for (slope, cosh_c, sinh_c) in &components.hyperbolic {
+        terms.push(hyperbolic_particular(coeffs, slope, cosh_c, sinh_c, var)?);
     }
     Ok(Some(canon(&Expr::add(terms))?))
 }
@@ -108,7 +115,7 @@ fn add_entry(
     Ok(())
 }
 
-fn exponential_particular(
+fn exponential_factor(
     coeffs: &Coeffs,
     slope: &Rat,
     coefficient: &Rat,
@@ -137,15 +144,48 @@ fn exponential_particular(
             (ode_ivp::div(coefficient, &derivative)?, 1)
         }
     };
+    canon(&Expr::mul(vec![
+        ode::number(&amplitude),
+        Expr::pow(Expr::Symbol(var.clone()), Expr::int(multiplicity)),
+    ]))
+}
+
+fn exponential_particular(
+    coeffs: &Coeffs,
+    slope: &Rat,
+    coefficient: &Rat,
+    var: &SymbolId,
+) -> Result<Expr, Unsupported> {
+    let factor = exponential_factor(coeffs, slope, coefficient, var)?;
     let exponential = Expr::pow(
         Expr::constant(MathConst::E),
         Expr::mul(vec![ode::number(slope), Expr::Symbol(var.clone())]),
     );
-    canon(&Expr::mul(vec![
-        ode::number(&amplitude),
-        Expr::pow(Expr::Symbol(var.clone()), Expr::int(multiplicity)),
-        exponential,
-    ]))
+    canon(&Expr::mul(vec![factor, exponential]))
+}
+
+fn hyperbolic_particular(
+    coeffs: &Coeffs,
+    slope: &Rat,
+    cosh_c: &Rat,
+    sinh_c: &Rat,
+    var: &SymbolId,
+) -> Result<Expr, Unsupported> {
+    let two = Rat::from_i64(2);
+    let c_plus = ode_ivp::div(&ode_ivp::add(cosh_c, sinh_c)?, &two)?;
+    let c_minus = ode_ivp::div(&ode_ivp::sub(cosh_c, sinh_c)?, &two)?;
+    let p_plus = exponential_factor(coeffs, slope, &c_plus, var)?;
+    let p_minus = exponential_factor(coeffs, &slope.neg_val(), &c_minus, var)?;
+    let arg = Expr::mul(vec![ode::number(slope), Expr::Symbol(var.clone())]);
+    let ch_term = Expr::mul(vec![
+        Expr::add(vec![p_plus.clone(), p_minus.clone()]),
+        Expr::func(FuncKind::Cosh, vec![arg.clone()]),
+    ]);
+    let sh_term = Expr::mul(vec![
+        Expr::add(vec![p_plus, Expr::mul(vec![Expr::int(-1), p_minus])]),
+        Expr::func(FuncKind::Sinh, vec![arg]),
+    ]);
+    canon(&Expr::add(vec![ch_term, sh_term]))
 }
 
 fn trigonometric_particular(
@@ -210,4 +250,92 @@ fn trigonometric_particular(
         Expr::pow(Expr::Symbol(var.clone()), Expr::int(multiplicity)),
         inner,
     ]))
+}
+
+fn parse_damped_trig(
+    expr: &Expr,
+    var: &SymbolId,
+) -> Result<Option<(Rat, Rat, FuncKind, Rat)>, Unsupported> {
+    let Expr::Mul(items) = expr else {
+        return Ok(None);
+    };
+    let mut coeff = Rat::one();
+    let mut alpha = None;
+    let mut trig = None;
+    for item in items {
+        if !ode::contains_symbol(item, var) {
+            let Some(r) = ode::rat(item) else {
+                return Ok(None);
+            };
+            coeff = ode_ivp::mul(&coeff, &r)?;
+        } else if let Expr::Pow(base, exp) = item
+            && base.as_ref() == &Expr::constant(MathConst::E)
+            && let Some(a) = super::ode_second::linear_slope(exp, var)?
+        {
+            if alpha.replace(a).is_some() {
+                return Ok(None);
+            }
+        } else if let Expr::Func(k @ (FuncKind::Cos | FuncKind::Sin), args) = item
+            && let [arg] = args.as_slice()
+            && let Some(w) = super::ode_second::linear_slope(arg, var)?
+        {
+            if trig.replace((*k, w)).is_some() {
+                return Ok(None);
+            }
+        } else {
+            return Ok(None);
+        }
+    }
+    Ok(alpha.zip(trig).map(|(a, (k, w))| (coeff, a, k, w)))
+}
+
+/// Non-resonant particular solution for `c * e^(alpha*x) * cos(w*x)` or `c * e^(alpha*x) * sin(w*x)`.
+fn damped_trig_particular(coeffs: &Coeffs, var: &SymbolId) -> Result<Option<Expr>, Unsupported> {
+    let Some((coeff, alpha, kind, w)) = parse_damped_trig(&coeffs.forcing, var)? else {
+        return Ok(None);
+    };
+    let a2_w2 = ode_ivp::sub(&ode_ivp::mul(&alpha, &alpha)?, &ode_ivp::mul(&w, &w)?)?;
+    let u = ode_ivp::add(
+        &ode_ivp::add(
+            &ode_ivp::mul(&coeffs.a, &a2_w2)?,
+            &ode_ivp::mul(&coeffs.b, &alpha)?,
+        )?,
+        &coeffs.c,
+    )?;
+    let two_a_alpha = ode_ivp::mul(&ode_ivp::mul(&coeffs.a, &Rat::from_i64(2))?, &alpha)?;
+    let v = ode_ivp::mul(&ode_ivp::add(&two_a_alpha, &coeffs.b)?, &w)?;
+    let det = ode_ivp::add(&ode_ivp::mul(&u, &u)?, &ode_ivp::mul(&v, &v)?)?;
+    if det.is_zero() {
+        return Ok(None);
+    }
+    let (big_a, big_b) = if kind == FuncKind::Cos {
+        (coeff, Rat::zero())
+    } else {
+        (Rat::zero(), coeff)
+    };
+    let c_coeff = ode_ivp::div(
+        &ode_ivp::sub(&ode_ivp::mul(&u, &big_a)?, &ode_ivp::mul(&v, &big_b)?)?,
+        &det,
+    )?;
+    let s_coeff = ode_ivp::div(
+        &ode_ivp::add(&ode_ivp::mul(&v, &big_a)?, &ode_ivp::mul(&u, &big_b)?)?,
+        &det,
+    )?;
+    let x = Expr::Symbol(var.clone());
+    let env = Expr::pow(
+        Expr::constant(MathConst::E),
+        Expr::mul(vec![ode::number(&alpha), x.clone()]),
+    );
+    let angle = Expr::mul(vec![ode::number(&w), x]);
+    let body = Expr::add(vec![
+        Expr::mul(vec![
+            ode::number(&c_coeff),
+            Expr::func(FuncKind::Cos, vec![angle.clone()]),
+        ]),
+        Expr::mul(vec![
+            ode::number(&s_coeff),
+            Expr::func(FuncKind::Sin, vec![angle]),
+        ]),
+    ]);
+    Ok(Some(canon(&Expr::mul(vec![env, body]))?))
 }

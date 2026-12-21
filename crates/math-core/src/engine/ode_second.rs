@@ -172,6 +172,7 @@ pub(super) fn decompose(forcing: &Expr, var: &SymbolId) -> Result<Option<Compone
         polynomial: UniPoly::zero(),
         exponential: Vec::new(),
         trigonometric: Vec::new(),
+        hyperbolic: Vec::new(),
     };
     let items = match forcing {
         Expr::Add(items) => items.as_slice(),
@@ -206,6 +207,17 @@ pub(super) fn decompose(forcing: &Expr, var: &SymbolId) -> Result<Option<Compone
                     return Ok(None);
                 };
                 push_exponential(&mut components.exponential, slope, coefficient)?;
+            }
+            Expr::Func(kind @ (FuncKind::Sinh | FuncKind::Cosh), args) if args.len() == 1 => {
+                let Some(slope) = linear_slope(&args[0], var)? else {
+                    return Ok(None);
+                };
+                push_trigonometric(
+                    &mut components.hyperbolic,
+                    slope,
+                    coefficient,
+                    kind == FuncKind::Cosh,
+                )?;
             }
             _ => {
                 let Some((slope, cosine)) = harmonic(&core, var)? else {

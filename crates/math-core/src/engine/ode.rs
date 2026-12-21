@@ -10,7 +10,7 @@ use super::classifier::{Classification, ProblemKind};
 use super::kernels::{KernelOutcome, KernelStep, outcome};
 use super::{
     m4_ode_second_steps, m4_ode_steps, m4_ode_support, ode_cauchy_euler, ode_first, ode_higher,
-    ode_ivp, ode_second, ode_variation,
+    ode_ivp, ode_order_reduce, ode_second, ode_variation,
 };
 
 pub(super) use super::ode_classify::{
@@ -258,13 +258,25 @@ fn general_auto(parsed: &OdeProblem) -> Result<Option<KernelOutcome>, Unsupporte
 
 fn extended_general(parsed: &OdeProblem) -> Result<Option<KernelOutcome>, Unsupported> {
     if parsed.order >= 3 {
-        let Some(solution) = ode_higher::solve_higher(parsed)? else {
-            return Ok(None);
-        };
-        return Ok(single_check(parsed, solution));
+        if let Some(solution) = ode_higher::solve_higher(parsed)? {
+            return Ok(single_check(parsed, solution));
+        }
+        if let Some(solution) = ode_order_reduce::solve(parsed)? {
+            return Ok(single_check(parsed, solution).map(|mut r| {
+                r.step.rule = Some("ode_higher_order");
+                r
+            }));
+        }
+        return Ok(None);
     }
     if let Some(solution) = ode_cauchy_euler::solve(parsed)? {
         return Ok(single_check(parsed, solution));
+    }
+    if let Some(solution) = ode_order_reduce::solve(parsed)? {
+        return Ok(single_check(parsed, solution).map(|mut r| {
+            r.step.rule = Some("ode_second_general");
+            r
+        }));
     }
     if let Some(ode_variation::Variation { solution, steps }) = ode_variation::variation(parsed)? {
         if !steps.is_empty() {
@@ -392,11 +404,22 @@ fn apply_ivp(parsed: &OdeProblem) -> Result<Option<KernelOutcome>, Unsupported> 
 fn general_solution(parsed: &OdeProblem) -> Result<Option<OdeSolution>, Unsupported> {
     match parsed.order {
         1 => Ok(ode_first::solve(parsed)?.map(|(_, solution)| solution)),
-        2 => match ode_second::solve(parsed)? {
+        2 => {
+            if let Some(solution) = ode_second::solve(parsed)? {
+                return Ok(Some(solution));
+            }
+            if let Some(solution) = ode_cauchy_euler::solve(parsed)? {
+                return Ok(Some(solution));
+            }
+            if let Some(solution) = ode_order_reduce::solve(parsed)? {
+                return Ok(Some(solution));
+            }
+            Ok(ode_variation::variation(parsed)?.map(|v| v.solution))
+        }
+        3..=4 => match ode_higher::solve_higher(parsed)? {
             Some(solution) => Ok(Some(solution)),
-            None => ode_cauchy_euler::solve(parsed),
+            None => ode_order_reduce::solve(parsed),
         },
-        3..=4 => ode_higher::solve_higher(parsed),
         _ => Ok(None),
     }
 }

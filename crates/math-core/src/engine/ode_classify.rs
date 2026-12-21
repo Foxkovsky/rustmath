@@ -7,7 +7,7 @@ use crate::canon::canon;
 use crate::canon::eval::{as_rat, rat_to_expr};
 use crate::num::Rat;
 
-use super::{ode_cauchy_euler, ode_higher, ode_integral, ode_second};
+use super::{ode_cauchy_euler, ode_higher, ode_integral, ode_order_reduce, ode_second};
 
 /// A parsed ODE problem with its initial conditions.
 #[derive(Clone, Debug)]
@@ -56,9 +56,10 @@ pub(super) fn analyze(problem: &Expr) -> Result<Option<OdeProblem>, Unsupported>
                 separated_integrals: None,
             };
             let constant = ode_second::coefficients(&equation, &dependent, &independent).is_some()
-                || ode_higher::constant_coefficients(&probe).is_some();
+                || ode_higher::constant_coefficients_with_forcing(&probe).is_some();
             let cauchy = order == 2 && ode_cauchy_euler::is_cauchy_euler(&probe);
-            if !constant && !cauchy {
+            let reducible = ode_order_reduce::is_reducible(&probe);
+            if !constant && !cauchy && !reducible {
                 return Err(Unsupported::OutOfScope("ode_variable_coefficients: M5"));
             }
             MethodId::OdeSecondOrder

@@ -2,7 +2,6 @@
 
 use crate::ast::{Expr, OdeForm, OdeSolution, RelOp, SymbolId};
 use crate::canon::canon;
-use crate::num::Rat;
 
 use super::deriv_rules;
 use super::ode::{self, OdeProblem};
@@ -45,14 +44,32 @@ pub(super) fn apply(solution: &OdeSolution, problem: &OdeProblem) -> Option<OdeS
         result.relation = Expr::rel(RelOp::Eq, Expr::Symbol(problem.dependent.clone()), rhs);
         return Some(result);
     }
-    let second = solution.constants.get(1)?;
-    let (point2, slope) = condition(&problem.conditions, &problem.dependent, 1)?;
-    let derivative = deriv_rules::differentiate(&value, &problem.independent)
-        .ok()
-        .map(|(expr, _)| expr)?;
-    let at_slope = canon(&ode::substitute(&derivative, &problem.independent, &point2)).ok()?;
-    let (c1, c2) = solve_two(&at_point, &initial, &at_slope, &slope, first, second)?;
-    let substituted = ode::substitute(&ode::substitute(&value, first, &c1), second, &c2);
+    let order = usize::from(problem.order);
+    if solution.constants.len() != order {
+        return None;
+    }
+    let mut derivs = Vec::with_capacity(order);
+    derivs.push(value.clone());
+    for _ in 1..order {
+        let next = deriv_rules::differentiate(derivs.last()?, &problem.independent)
+            .ok()
+            .map(|(e, _)| e)?;
+        derivs.push(next);
+    }
+    let mut matrix = Vec::with_capacity(order);
+    let mut rhs_vec = Vec::with_capacity(order);
+    for (k, expr) in derivs.iter().enumerate() {
+        let (pt, target) = condition(&problem.conditions, &problem.dependent, k as u8)?;
+        let eval_k = canon(&ode::substitute(expr, &problem.independent, &pt)).ok()?;
+        let (row_coeffs, row_rhs) = row_n_expr(&eval_k, &target, &solution.constants)?;
+        matrix.push(row_coeffs);
+        rhs_vec.push(row_rhs);
+    }
+    let solved = solve_linear_expr(matrix, rhs_vec)?;
+    let mut substituted = value;
+    for (c_sym, c_val) in solution.constants.iter().zip(solved.iter()) {
+        substituted = ode::substitute(&substituted, c_sym, c_val);
+    }
     result.relation = Expr::rel(
         RelOp::Eq,
         Expr::Symbol(problem.dependent.clone()),
@@ -169,52 +186,46 @@ fn solve_linear(coefficient: &Expr, rest: &Expr, value: &Expr) -> Option<Expr> {
     canon(&solution).ok()
 }
 
-fn solve_two(
-    first: &Expr,
-    value: &Expr,
-    second: &Expr,
-    slope: &Expr,
-    c1: &SymbolId,
-    c2: &SymbolId,
-) -> Option<(Expr, Expr)> {
-    let (a1, b1, r1) = row(first, value, c1, c2)?;
-    let (a2, b2, r2) = row(second, slope, c1, c2)?;
-    let det = a1
-        .checked_mul(&b2)
-        .ok()?
-        .checked_sub(&b1.checked_mul(&a2).ok()?)
-        .ok()?;
-    if det.is_zero() {
-        return None;
+fn row_n_expr(expr: &Expr, value: &Expr, constants: &[SymbolId]) -> Option<(Vec<Expr>, Expr)> {
+    let mut rest = expr.clone();
+    let mut coeffs = Vec::with_capacity(constants.len());
+    for c in constants {
+        let (coeff, next) = ode::split_linear(&rest, &Expr::Symbol(c.clone()))?;
+        coeffs.push(canon(&coeff).ok()?);
+        rest = next;
     }
-    let c1_value = r1
-        .checked_mul(&b2)
-        .ok()?
-        .checked_sub(&b1.checked_mul(&r2).ok()?)
-        .ok()?
-        .checked_div(&det)
-        .ok()?;
-    let c2_value = a1
-        .checked_mul(&r2)
-        .ok()?
-        .checked_sub(&r1.checked_mul(&a2).ok()?)
-        .ok()?
-        .checked_div(&det)
-        .ok()?;
-    Some((ode::number(&c1_value), ode::number(&c2_value)))
+    let rhs = canon(&Expr::add(vec![
+        value.clone(),
+        Expr::mul(vec![Expr::int(-1), rest]),
+    ]))
+    .ok()?;
+    Some((coeffs, rhs))
 }
 
-fn row(expr: &Expr, value: &Expr, c1: &SymbolId, c2: &SymbolId) -> Option<(Rat, Rat, Rat)> {
-    let (first, rest) = ode::split_linear(expr, &Expr::Symbol(c1.clone()))?;
-    let (second, rest) = ode::split_linear(&rest, &Expr::Symbol(c2.clone()))?;
-    let first = ode::rat(&first)?;
-    let second = ode::rat(&second)?;
-    let rest = ode::rat(&rest)?;
-    let value = value_rat(value)?;
-    let rhs = value.checked_sub(&rest).ok()?;
-    Some((first, second, rhs))
-}
-
-fn value_rat(expr: &Expr) -> Option<Rat> {
-    ode::rat(expr)
+fn solve_linear_expr(mut mat: Vec<Vec<Expr>>, mut rhs: Vec<Expr>) -> Option<Vec<Expr>> {
+    let n = rhs.len();
+    for col in 0..n {
+        let pivot = (col..n).find(|&r| !ode::is_zero(&mat[r][col]))?;
+        mat.swap(col, pivot);
+        rhs.swap(col, pivot);
+        let p = mat[col][col].clone();
+        let inv_p = Expr::pow(p, Expr::int(-1));
+        for entry in mat[col].iter_mut().skip(col) {
+            *entry = canon(&Expr::mul(vec![entry.clone(), inv_p.clone()])).ok()?;
+        }
+        rhs[col] = canon(&Expr::mul(vec![rhs[col].clone(), inv_p])).ok()?;
+        for row in 0..n {
+            if row == col || ode::is_zero(&mat[row][col]) {
+                continue;
+            }
+            let factor = mat[row][col].clone();
+            for j in col..n {
+                let sub = Expr::mul(vec![Expr::int(-1), factor.clone(), mat[col][j].clone()]);
+                mat[row][j] = canon(&Expr::add(vec![mat[row][j].clone(), sub])).ok()?;
+            }
+            let sub = Expr::mul(vec![Expr::int(-1), factor, rhs[col].clone()]);
+            rhs[row] = canon(&Expr::add(vec![rhs[row].clone(), sub])).ok()?;
+        }
+    }
+    Some(rhs)
 }

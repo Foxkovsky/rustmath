@@ -221,6 +221,7 @@ mod ode_higher;
 mod ode_integral;
 mod ode_ivp;
 mod ode_ivp_solve;
+mod ode_order_reduce;
 mod ode_second;
 mod ode_second_rhs;
 mod ode_system;

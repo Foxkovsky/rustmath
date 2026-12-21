@@ -11,8 +11,8 @@ use crate::poly::unipoly::UniPoly;
 use super::ode::{self, OdeProblem};
 use super::ode_ivp;
 
-/// Exact constant coefficients `a_n ... a_0` of a homogeneous linear ODE.
-pub(super) fn constant_coefficients(problem: &OdeProblem) -> Option<Vec<Rat>> {
+/// Exact constant coefficients `a_0 ... a_n` and forcing `g(x)` of `sum a_k y^(k) = g(x)`.
+pub(super) fn constant_coefficients_with_forcing(problem: &OdeProblem) -> Option<(Vec<Rat>, Expr)> {
     let mut rest = problem.equation.clone();
     let mut coeffs = vec![Rat::zero(); usize::from(problem.order) + 1];
     for current in (1..=problem.order).rev() {
@@ -21,28 +21,29 @@ pub(super) fn constant_coefficients(problem: &OdeProblem) -> Option<Vec<Rat>> {
         coeffs[usize::from(current)] = ode::rat(&coefficient)?;
         rest = Expr::rel(RelOp::Eq, tail, Expr::int(0));
     }
-    let (constant, forcing) = ode::split_linear(
+    let (constant, minus_forcing) = ode::split_linear(
         &ode::residual(&rest),
         &Expr::Symbol(problem.dependent.clone()),
     )?;
     coeffs[0] = ode::rat(&constant)?;
-    if !ode::is_zero(&forcing) || coeffs.iter().all(Rat::is_zero) {
+    if ode::contains_symbol(&minus_forcing, &problem.dependent) || coeffs.iter().all(Rat::is_zero) {
         return None;
     }
     coeffs.last().filter(|value| !value.is_zero())?;
-    Some(coeffs)
+    let forcing = canon(&Expr::mul(vec![Expr::int(-1), minus_forcing])).ok()?;
+    Some((coeffs, forcing))
 }
 
-/// Solves a third- or fourth-order constant-coefficient homogeneous equation.
+/// Solves a third- or fourth-order constant-coefficient ODE (homogeneous or forced).
 pub(super) fn solve_higher(problem: &OdeProblem) -> Result<Option<OdeSolution>, Unsupported> {
     if !(3..=4).contains(&problem.order) {
         return Ok(None);
     }
-    let Some(coeffs) = constant_coefficients(problem) else {
+    let Some((coeffs, forcing)) = constant_coefficients_with_forcing(problem) else {
         return Ok(None);
     };
-    let poly =
-        UniPoly::from_coeffs(coeffs).map_err(|_| Unsupported::OutOfScope("ode_order_budget"))?;
+    let poly = UniPoly::from_coeffs(coeffs.clone())
+        .map_err(|_| Unsupported::OutOfScope("ode_order_budget"))?;
     let factorization = factor_unipoly(&poly)?;
     let mut next = 0u8;
     let mut terms = Vec::new();
@@ -76,6 +77,12 @@ pub(super) fn solve_higher(problem: &OdeProblem) -> Result<Option<OdeSolution>, 
     }
     if terms.is_empty() {
         return Ok(None);
+    }
+    if !ode::is_zero(&forcing) {
+        let Some(yp) = higher_particular(&poly, &forcing, &problem.independent)? else {
+            return Ok(None);
+        };
+        terms.push(yp);
     }
     let constants = (0..next).map(constant_name).collect();
     let value = canon(&Expr::add(terms))?;
@@ -203,4 +210,190 @@ fn solution(problem: &OdeProblem, value: Expr, constants: Vec<SymbolId>) -> OdeS
         excluded_values: Vec::new(),
         completeness: Completeness::SoundOnly,
     }
+}
+
+/// Undetermined-coefficients particular solution for `P(D) y = sum c * x^k * e^(alpha*x)`
+/// (including polynomials, exponentials, `sinh`, `cosh`, and resonant multiplicity).
+fn higher_particular(
+    poly: &UniPoly,
+    forcing: &Expr,
+    var: &SymbolId,
+) -> Result<Option<Expr>, Unsupported> {
+    let items: &[Expr] = match forcing {
+        Expr::Add(xs) => xs,
+        other => core::slice::from_ref(other),
+    };
+    let mut out = Vec::new();
+    for item in items {
+        let Some(part) = item_particular(poly, item, var)? else {
+            return Ok(None);
+        };
+        out.push(part);
+    }
+    Ok(Some(canon(&Expr::add(out))?))
+}
+
+type ForcingTerm = (Rat, usize, Rat, Option<(FuncKind, Rat)>);
+
+fn parse_forcing_term(item: &Expr, var: &SymbolId) -> Result<Option<ForcingTerm>, Unsupported> {
+    let factors: &[Expr] = match item {
+        Expr::Mul(xs) => xs,
+        other => core::slice::from_ref(other),
+    };
+    let (mut coeff, mut power, mut alpha, mut hyp) = (Rat::one(), 0usize, Rat::zero(), None);
+    for f in factors {
+        if !ode::contains_symbol(f, var) {
+            let Some(r) = ode::rat(f) else {
+                return Ok(None);
+            };
+            coeff = ode_ivp::mul(&coeff, &r)?;
+        } else if let Some((c, p)) = ode_ivp::split_power(f, var)
+            && p.is_integer()
+            && !p.is_negative()
+            && let Some(k) = p.numer().to_i64().filter(|&k| k <= 4)
+            && let Some(cr) = ode::rat(&c)
+        {
+            coeff = ode_ivp::mul(&coeff, &cr)?;
+            power = power.saturating_add(k as usize);
+        } else if let Expr::Pow(base, exp) = f
+            && base.as_ref() == &Expr::constant(MathConst::E)
+            && let Some(a) = super::ode_second::linear_slope(exp, var)?
+        {
+            alpha = ode_ivp::add(&alpha, &a)?;
+        } else if let Expr::Func(k @ (FuncKind::Sinh | FuncKind::Cosh), args) = f
+            && let [arg] = args.as_slice()
+            && let Some(w) = super::ode_second::linear_slope(arg, var)?
+            && hyp.is_none()
+        {
+            hyp = Some((*k, w));
+        } else {
+            return Ok(None);
+        }
+    }
+    Ok(Some((coeff, power, alpha, hyp)))
+}
+
+fn item_particular(
+    poly: &UniPoly,
+    item: &Expr,
+    var: &SymbolId,
+) -> Result<Option<Expr>, Unsupported> {
+    let Some((coeff, power, alpha, hyp)) = parse_forcing_term(item, var)? else {
+        return Ok(None);
+    };
+    let x = Expr::Symbol(var.clone());
+    let core = if let Some((kind, w)) = hyp {
+        let half = ode_ivp::div(&coeff, &Rat::from_i64(2))?;
+        let second = if kind == FuncKind::Cosh {
+            half.clone()
+        } else {
+            half.neg_val()
+        };
+        let Some(p_plus) = poly_exp_factor(poly, &ode_ivp::add(&alpha, &w)?, power, &half, var)?
+        else {
+            return Ok(None);
+        };
+        let Some(p_minus) = poly_exp_factor(poly, &ode_ivp::sub(&alpha, &w)?, power, &second, var)?
+        else {
+            return Ok(None);
+        };
+        let arg = Expr::mul(vec![ode::number(&w), x.clone()]);
+        Expr::add(vec![
+            Expr::mul(vec![
+                Expr::add(vec![p_plus.clone(), p_minus.clone()]),
+                Expr::func(FuncKind::Cosh, vec![arg.clone()]),
+            ]),
+            Expr::mul(vec![
+                Expr::add(vec![p_plus, Expr::mul(vec![Expr::int(-1), p_minus])]),
+                Expr::func(FuncKind::Sinh, vec![arg]),
+            ]),
+        ])
+    } else {
+        let Some(poly_e) = poly_exp_factor(poly, &alpha, power, &coeff, var)? else {
+            return Ok(None);
+        };
+        poly_e
+    };
+    if alpha.is_zero() {
+        Ok(Some(canon(&core)?))
+    } else {
+        let env = Expr::pow(
+            Expr::constant(MathConst::E),
+            Expr::mul(vec![ode::number(&alpha), x]),
+        );
+        Ok(Some(canon(&Expr::mul(vec![core, env]))?))
+    }
+}
+
+fn taylor_derivs(poly: &UniPoly, alpha: &Rat) -> Result<Vec<Rat>, Unsupported> {
+    let order = poly.degree().unwrap_or(0);
+    let mut derivs = Vec::with_capacity(order + 1);
+    let mut cur = poly.clone();
+    let mut fact = Rat::one();
+    for r in 0..=order {
+        if r > 0 {
+            fact = ode_ivp::mul(&fact, &Rat::from_i64(r as i64))?;
+        }
+        derivs.push(ode_ivp::div(&cur.eval_rat(alpha)?, &fact)?);
+        cur = cur.derivative()?;
+    }
+    Ok(derivs)
+}
+
+/// Solves `P(D)[e^(alpha*x) * q(x)] = coeff * x^deg * e^(alpha*x)`, returning `q(x)`.
+fn poly_exp_factor(
+    poly: &UniPoly,
+    alpha: &Rat,
+    deg: usize,
+    coeff: &Rat,
+    var: &SymbolId,
+) -> Result<Option<Expr>, Unsupported> {
+    let derivs = taylor_derivs(poly, alpha)?;
+    let Some(m) = derivs.iter().position(|v| !v.is_zero()) else {
+        return Ok(None);
+    };
+    let n = deg + 1;
+    let mut mat = vec![vec![Rat::zero(); n]; n];
+    for (row_idx, row) in mat.iter_mut().enumerate() {
+        for (j, cell) in row.iter_mut().enumerate() {
+            let exp_j = j + m;
+            if exp_j < row_idx {
+                continue;
+            }
+            let r = exp_j - row_idx;
+            let Some(pr) = derivs.get(r).filter(|v| !v.is_zero()) else {
+                continue;
+            };
+            if r < m {
+                continue;
+            }
+            let mut fall = Rat::one();
+            for t in 0..r {
+                fall = ode_ivp::mul(&fall, &Rat::from_i64((exp_j - t) as i64))?;
+            }
+            let contrib = ode_ivp::mul(pr, &fall)?;
+            *cell = ode_ivp::add(cell, &contrib)?;
+        }
+    }
+    let mut rhs = vec![Rat::zero(); n];
+    rhs[deg] = coeff.clone();
+    let Some(sol) = super::ode_second::solve_linear(mat, rhs)? else {
+        return Ok(None);
+    };
+    let x = Expr::Symbol(var.clone());
+    let sum_terms: Vec<Expr> = sol
+        .iter()
+        .enumerate()
+        .filter(|(_, c)| !c.is_zero())
+        .map(|(j, c)| {
+            let p = j + m;
+            let mon = if p == 0 {
+                Expr::int(1)
+            } else {
+                Expr::pow(x.clone(), Expr::int(p as i64))
+            };
+            Expr::mul(vec![ode::number(c), mon])
+        })
+        .collect();
+    Ok(Some(canon(&Expr::add(sum_terms))?))
 }
