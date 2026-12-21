@@ -22,6 +22,7 @@ pub(crate) fn check_equiv(ctx: &Ctx<'_>, a: &Expr, b: &Expr) -> bool {
             ctx.active_domain.base_set,
         )
         || super::trig_equiv_norm::puiseux_equiv(a, b)
+        || super::calc_deriv_terms::rational_puiseux_equiv(a, b, ctx.active_domain)
         || super::calc_deriv_equiv::equivalent_in_domain(a, b, ctx.active_domain)
 }
 

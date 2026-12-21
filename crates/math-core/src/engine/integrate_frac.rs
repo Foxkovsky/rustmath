@@ -92,7 +92,7 @@ fn fraction_part(
                 if !poly.coeff(2).is_one() {
                     return Err(Unsupported::OutOfScope("non_monic_factor"));
                 }
-                if *multiplicity > 2 {
+                if *multiplicity > 4 {
                     return Err(Unsupported::OutOfScope("repeated_irreducible_quadratic"));
                 }
                 for power in 1..=*multiplicity {
@@ -210,8 +210,10 @@ fn render_decomposition(
         index += 2;
         let term = if *power == 1 {
             quadratic_term(&b, &c, quadratic, var)?
-        } else {
+        } else if *power == 2 {
             quadratic_sq_term(&b, &c, quadratic, var)?
+        } else {
+            super::integrate_param_ext::quadratic_pow_term(&b, &c, quadratic, *power, var)?
         };
         if let Some(term) = term {
             integrated.push(term);

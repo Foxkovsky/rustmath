@@ -77,6 +77,20 @@ fn cancel_pos_const_pairs(factors: &mut Vec<Expr>, coeff: &mut crate::num::Rat) 
             i = 0;
             continue;
         }
+        // Pair `u * sign(u) -> |u|` (unconditional real identity).
+        if let Expr::Func(crate::ast::FuncKind::Sign, a) = &factors[i]
+            && let [arg] = a.as_slice()
+            && let Some(j) = factors.iter().position(|x| x == arg)
+            && j != i
+        {
+            let abs_arg = Expr::func(crate::ast::FuncKind::Abs, vec![arg.clone()]);
+            let (hi, lo) = if i > j { (i, j) } else { (j, i) };
+            factors.remove(hi);
+            factors.remove(lo);
+            factors.push(abs_arg);
+            i = 0;
+            continue;
+        }
         // Pair `sqrt(c) * sqrt(c) -> c` for positive constants.
         if let Expr::Func(crate::ast::FuncKind::Sqrt, a) = &factors[i]
             && let [rad] = a.as_slice()
@@ -283,3 +297,8 @@ pub(super) fn ln_small_int_power(arg: &Expr) -> Option<Expr> {
     }
     None
 }
+
+#[path = "calc_deriv_puiseux.rs"]
+mod puiseux;
+
+pub(crate) use puiseux::rational_puiseux_equiv;

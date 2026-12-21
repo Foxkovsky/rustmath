@@ -389,6 +389,56 @@ pub(super) fn replace(expr: &Expr, target: &Expr, replacement: &Expr) -> Expr {
     }
 }
 
+/// Extracts a nonzero `var`-free slope `a` from `a*x + c` where `a, c` are free of `var`.
+/// Supports rational, irrational (`pi`, `sqrt(3)`), and symbolic (`a`, `-b`) slopes.
+pub(crate) fn linear_slope_expr(expr: &Expr, var: &SymbolId) -> Option<Expr> {
+    if let Some(r) = linear_slope_const(expr, var) {
+        return Some(crate::canon::eval::rat_to_expr(&r));
+    }
+    let x = Expr::Symbol(var.clone());
+    if expr == &x {
+        return Some(Expr::int(1));
+    }
+    match expr {
+        Expr::Mul(items) => {
+            let mut saw_x = false;
+            let mut rest = Vec::new();
+            for item in items {
+                if item == &x && !saw_x {
+                    saw_x = true;
+                } else if !item.free_symbols().contains(var) {
+                    rest.push(item.clone());
+                } else {
+                    return None;
+                }
+            }
+            if !saw_x {
+                return None;
+            }
+            let slope = match rest.len() {
+                0 => Expr::int(1),
+                1 => rest.remove(0),
+                _ => Expr::mul(rest),
+            };
+            let s = canon(&slope).ok()?;
+            (s != Expr::int(0)).then_some(s)
+        }
+        Expr::Add(items) => {
+            let mut var_terms = Vec::new();
+            for item in items {
+                if item.free_symbols().contains(var) {
+                    var_terms.push(item);
+                }
+            }
+            if var_terms.len() != 1 {
+                return None;
+            }
+            linear_slope_expr(var_terms[0], var)
+        }
+        _ => None,
+    }
+}
+
 /// Extracts the rational slope of `a*x + c` where `c` may be any expression free of `var`.
 pub(crate) fn linear_slope_const(expr: &Expr, var: &SymbolId) -> Option<Rat> {
     if let Some((slope, _)) = linear_slope(expr, var) {

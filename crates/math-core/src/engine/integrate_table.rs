@@ -6,7 +6,7 @@ use crate::canon::eval::{as_rat, rat_to_expr};
 use crate::num::{Int, NumError, Rat};
 use crate::poly::unipoly::UniPoly;
 
-use super::integrate::linear_slope_const;
+use super::integrate::linear_slope_expr;
 use super::integrate_parts::merge_powers;
 
 /// Integrates a sum of table terms with constant multipliers.
@@ -38,6 +38,9 @@ pub(crate) fn table(expr: &Expr, var: &SymbolId) -> Result<Option<Expr>, Unsuppo
     }
     if let Some(expanded) = super::integrate_expand::expand_for_integration(expr, var)? {
         return table(&expanded, var);
+    }
+    if let Some(param) = super::integrate_param_ext::integrate(expr, var)? {
+        return Ok(Some(param));
     }
     super::integrate_special::special_antiderivative(expr, var)
 }
@@ -82,7 +85,7 @@ fn trig_pair_atom(
     if u != v {
         return Ok(None);
     }
-    let Some(slope) = linear_slope_const(u, var) else {
+    let Some(slope) = linear_slope_expr(u, var) else {
         return Ok(None);
     };
     let pair = (*k1, *k2);
@@ -101,8 +104,10 @@ fn trig_pair_atom(
         }
         _ => return Ok(None),
     };
-    let inv = slope.checked_recip().map_err(num)?;
-    Ok(Some(canon(&Expr::mul(vec![rat_to_expr(&inv), raw]))?))
+    Ok(Some(canon(&Expr::mul(vec![
+        Expr::pow(slope, Expr::int(-1)),
+        raw,
+    ]))?))
 }
 
 fn table_atom(expr: &Expr, var: &SymbolId) -> Result<Option<Expr>, Unsupported> {
@@ -131,13 +136,20 @@ fn direct_atom(expr: &Expr, var: &SymbolId) -> Result<Option<Expr>, Unsupported>
 fn power_atom(base: &Expr, exponent: &Expr, var: &SymbolId) -> Result<Option<Expr>, Unsupported> {
     let x = Expr::Symbol(var.clone());
     let result = if base == &x {
-        let Some(power) = as_rat(exponent) else {
-            return Ok(None);
-        };
-        if power == Rat::from_i64(-1) {
-            ln_abs(x)
+        if let Some(power) = as_rat(exponent) {
+            if power == Rat::from_i64(-1) {
+                ln_abs(x)
+            } else {
+                power_antiderivative(x, &power)?
+            }
+        } else if !exponent.free_symbols().contains(var) {
+            let next = canon(&Expr::add(vec![exponent.clone(), Expr::int(1)]))?;
+            Expr::mul(vec![
+                Expr::pow(next.clone(), Expr::int(-1)),
+                Expr::pow(x, next),
+            ])
         } else {
-            power_antiderivative(x, &power)?
+            return Ok(None);
         }
     } else if *base == Expr::Const(MathConst::E) && exponent == &x {
         Expr::pow(base.clone(), x)
@@ -152,30 +164,7 @@ fn power_atom(base: &Expr, exponent: &Expr, var: &SymbolId) -> Result<Option<Exp
         ])
     } else if let Some(power) = as_rat(exponent) {
         if power == Rat::from_i64(-1) {
-            if let Expr::Pow(inner, inner_exponent) = base
-                && let Some(inner_power) = as_rat(inner_exponent)
-            {
-                let target = Expr::pow(inner.as_ref().clone(), rat_to_expr(&inner_power.neg_val()));
-                return direct_atom(&target, var);
-            }
-            if let Some(target) = root_power_rewrite(base, &power, var) {
-                return direct_atom(&target, var);
-            }
-            if let Some(value) = reciprocal_quadratic(base, var)? {
-                return Ok(Some(value));
-            }
-            if let Some(value) = reciprocal_linear_exp(base, var)? {
-                return Ok(Some(value));
-            }
-            if let Some(inner) = sqrt_radicand(base)
-                && let Some(value) = radical_quadratic(&inner, var)?
-            {
-                return Ok(Some(value));
-            }
-            if let Some(recip) = super::integrate_expand::reciprocal_trig_func(base) {
-                return table_atom(&recip, var);
-            }
-            return Ok(None);
+            return reciprocal_atom(base, &power, var);
         }
         if power == negative_half()? {
             return radical_quadratic(base, var);
@@ -188,6 +177,35 @@ fn power_atom(base: &Expr, exponent: &Expr, var: &SymbolId) -> Result<Option<Exp
         return Ok(None);
     };
     Ok(Some(canon(&result)?))
+}
+
+fn reciprocal_atom(base: &Expr, power: &Rat, var: &SymbolId) -> Result<Option<Expr>, Unsupported> {
+    if let Expr::Pow(inner, inner_exponent) = base
+        && let Some(inner_power) = as_rat(inner_exponent)
+    {
+        return direct_atom(
+            &Expr::pow(inner.as_ref().clone(), rat_to_expr(&inner_power.neg_val())),
+            var,
+        );
+    }
+    if let Some(target) = root_power_rewrite(base, power, var) {
+        return direct_atom(&target, var);
+    }
+    if let Some(value) = reciprocal_quadratic(base, var)? {
+        return Ok(Some(value));
+    }
+    if let Some(value) = reciprocal_linear_exp(base, var)? {
+        return Ok(Some(value));
+    }
+    if let Some(inner) = sqrt_radicand(base)
+        && let Some(value) = radical_quadratic(&inner, var)?
+    {
+        return Ok(Some(value));
+    }
+    if let Some(recip) = super::integrate_expand::reciprocal_trig_func(base) {
+        return table_atom(&recip, var);
+    }
+    Ok(None)
 }
 
 fn func_atom(kind: FuncKind, args: &[Expr], var: &SymbolId) -> Result<Option<Expr>, Unsupported> {
@@ -239,7 +257,7 @@ fn linear_outer(expr: &Expr, var: &SymbolId) -> Result<Option<Expr>, Unsupported
                 [argument] => (argument, Vec::new()),
                 _ => return Ok(None),
             };
-            let Some(slope) = linear_slope_const(argument, var) else {
+            let Some(slope) = linear_slope_expr(argument, var) else {
                 return Ok(None);
             };
             if *argument == x {
@@ -257,7 +275,7 @@ fn linear_outer(expr: &Expr, var: &SymbolId) -> Result<Option<Expr>, Unsupported
             let base = base.as_ref();
             let exponent = exponent.as_ref();
             if !exponent.free_symbols().contains(var)
-                && let Some(slope) = linear_slope_const(base, var)
+                && let Some(slope) = linear_slope_expr(base, var)
                 && base != &x
             {
                 let u = super::integrate::fresh(var, &[expr]);
@@ -267,7 +285,7 @@ fn linear_outer(expr: &Expr, var: &SymbolId) -> Result<Option<Expr>, Unsupported
                 }
             }
             if !base.free_symbols().contains(var)
-                && let Some(slope) = linear_slope_const(exponent, var)
+                && let Some(slope) = linear_slope_expr(exponent, var)
                 && exponent != &x
             {
                 let u = super::integrate::fresh(var, &[expr]);
@@ -286,13 +304,10 @@ fn scale_substitute(
     inner: Expr,
     u: &SymbolId,
     argument: &Expr,
-    slope: &Rat,
+    slope: &Expr,
 ) -> Result<Option<Expr>, Unsupported> {
     let substituted = super::limits_helpers::substitute(&inner, u, argument);
-    let scaled = Expr::mul(vec![
-        substituted,
-        Expr::pow(rat_to_expr(slope), Expr::int(-1)),
-    ]);
+    let scaled = Expr::mul(vec![substituted, Expr::pow(slope.clone(), Expr::int(-1))]);
     Ok(Some(canon(&scaled)?))
 }
 
@@ -333,7 +348,7 @@ fn reciprocal_linear_exp(base: &Expr, var: &SymbolId) -> Result<Option<Expr>, Un
 fn exp_linear_slope(expr: &Expr, var: &SymbolId) -> Option<Rat> {
     match expr {
         Expr::Pow(base, exp) if matches!(base.as_ref(), Expr::Const(MathConst::E)) => {
-            linear_slope_const(exp, var)
+            super::integrate::linear_slope_const(exp, var)
         }
         Expr::Mul(items) => {
             let mut found = None;
@@ -450,18 +465,11 @@ fn trig_reciprocal_square(
     let Expr::Func(kind, args) = base else {
         return Ok(None);
     };
-    let [arg] = args.as_slice() else {
+    let ([arg], Expr::Int(value)) = (args.as_slice(), exponent) else {
         return Ok(None);
     };
-    let Some(slope) = linear_slope_const(arg, var) else {
+    let (Some(slope), Some(power)) = (linear_slope_expr(arg, var), value.to_i64()) else {
         return Ok(None);
-    };
-    let power = match exponent {
-        Expr::Int(value) => match value.to_i64() {
-            Some(power) => power,
-            None => return Ok(None),
-        },
-        _ => return Ok(None),
     };
     let raw = match (kind, power) {
         (FuncKind::Sec, 2) | (FuncKind::Cos, -2) => Expr::func(FuncKind::Tan, vec![arg.clone()]),
@@ -474,8 +482,7 @@ fn trig_reciprocal_square(
         }
         _ => return Ok(None),
     };
-    let inv = slope.checked_recip().map_err(num)?;
-    Ok(Some(Expr::mul(vec![rat_to_expr(&inv), raw])))
+    Ok(Some(Expr::mul(vec![Expr::pow(slope, Expr::int(-1)), raw])))
 }
 
 fn neg(value: Expr) -> Expr {

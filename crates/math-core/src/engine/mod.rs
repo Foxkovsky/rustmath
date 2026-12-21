@@ -94,6 +94,7 @@ mod integrate_expand;
 mod integrate_frac;
 mod integrate_hyp;
 mod integrate_kernel;
+mod integrate_param_ext;
 mod integrate_param_rad;
 mod integrate_parts;
 mod integrate_patterns;

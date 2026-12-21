@@ -88,14 +88,196 @@ pub(crate) fn rationalizing_root_trace(
     {
         return Ok(None);
     }
+    let mut x_dens = Vec::new();
+    collect_x_root_denoms(expr, var, &mut x_dens, 0);
+    x_dens.sort_unstable();
+    x_dens.dedup();
+    if x_dens.len() >= 2
+        && let Some(trace) = try_lcm_x_root_subst(expr, var, depth)?
+    {
+        return Ok(Some(trace));
+    }
     let mut roots = Vec::new();
     collect_linear_roots(expr, var, &mut roots, 0);
-    for (k, a, b, root_expr) in roots {
-        if let Some(trace) = try_linear_root_subst(expr, var, k, &a, &b, &root_expr, depth)? {
+    for (k, a, b, root_expr) in &roots {
+        if let Some(trace) = try_linear_root_subst(expr, var, *k, a, b, root_expr, depth)? {
             return Ok(Some(trace));
         }
     }
-    Ok(None)
+    try_lcm_x_root_subst(expr, var, depth)
+}
+
+/// Rationalizing substitution `u = x^(1/L)` (`L = lcm` of fractional root degrees in `x`, `2 <= L <= 6`).
+/// Handles `1/(sqrt(x)-cbrt(x))`, `x^(2/3)/(x+1)`, `1/((x-1)x^(3/4))`, `1/((cbrt(x)+4)sqrt(x))`.
+fn try_lcm_x_root_subst(
+    expr: &Expr,
+    var: &SymbolId,
+    depth: usize,
+) -> Result<Option<SubstTrace>, Unsupported> {
+    let mut dens = Vec::new();
+    collect_x_root_denoms(expr, var, &mut dens, 0);
+    let mut lcm = 1i64;
+    for d in dens {
+        let g = gcd_i64(lcm, d);
+        lcm = lcm.saturating_mul(d / g);
+        if lcm > 6 {
+            return Ok(None);
+        }
+    }
+    if lcm < 2 {
+        return Ok(None);
+    }
+    let u = integrate::fresh(var, &[expr]);
+    let u_sym = Expr::Symbol(u.clone());
+    let x_sym = Expr::Symbol(var.clone());
+    let x_of_u = Expr::pow(u_sym.clone(), Expr::int(lcm));
+    let dx_du = Expr::mul(vec![
+        Expr::int(lcm),
+        Expr::pow(u_sym.clone(), Expr::int(lcm - 1)),
+    ]);
+    let replaced = replace_x_roots_with_u(expr, var, &u_sym, lcm)?;
+    if replaced.free_symbols().contains(var) {
+        return Ok(None);
+    }
+    let reduced = canon(&Expr::mul(vec![replaced, dx_du]))?;
+    let reduced = crate::canon::canon_expand(&reduced).unwrap_or(reduced);
+    let Some(primitive) = integrate::basic(&reduced, &u, depth + 1)? else {
+        return Ok(None);
+    };
+    let root_expr = if lcm == 2 {
+        Expr::func(FuncKind::Sqrt, vec![x_sym])
+    } else {
+        Expr::func(FuncKind::Root, vec![Expr::int(lcm), x_sym])
+    };
+    let (differential, _) = deriv_rules::differentiate(&root_expr, var)?;
+    let differential = canon(&differential)?;
+    let _ = x_of_u;
+    let back = integrate::replace(&primitive, &u_sym, &root_expr);
+    let result = canon(&super::integrate_kernel::drop_positive_abs(&back, var))?;
+    Ok(Some(SubstTrace {
+        var: u,
+        inner: root_expr,
+        differential,
+        reduced,
+        primitive,
+        result,
+    }))
+}
+
+fn gcd_i64(mut a: i64, mut b: i64) -> i64 {
+    while b != 0 {
+        let r = a % b;
+        a = b;
+        b = r;
+    }
+    a.abs().max(1)
+}
+
+fn collect_x_root_denoms(expr: &Expr, var: &SymbolId, out: &mut Vec<i64>, depth: usize) {
+    if depth > 24 || out.len() >= 8 {
+        return;
+    }
+    let x = Expr::Symbol(var.clone());
+    match expr {
+        Expr::Func(FuncKind::Sqrt, a) if a.as_slice() == [x.clone()] => out.push(2),
+        Expr::Func(FuncKind::Root, a) if a.len() == 2 => {
+            if let Expr::Int(v) = &a[0]
+                && let Some(d) = v.to_i64().filter(|&d| (2..=6).contains(&d))
+                && (a[1] == x
+                    || matches!(&a[1], Expr::Pow(b, e) if b.as_ref() == &x && as_rat(e).is_some_and(|r| r.is_integer())))
+            {
+                out.push(d);
+            }
+        }
+        Expr::Pow(b, e) if b.as_ref() == &x => {
+            if let Some(r) = as_rat(e)
+                && let Some(d) = r.denom().to_i64().filter(|&d| (2..=6).contains(&d))
+            {
+                out.push(d);
+            }
+        }
+        Expr::Pow(b, e) => {
+            collect_x_root_denoms(b, var, out, depth + 1);
+            collect_x_root_denoms(e, var, out, depth + 1);
+        }
+        Expr::Add(xs) | Expr::Mul(xs) | Expr::Func(_, xs) => {
+            for item in xs {
+                collect_x_root_denoms(item, var, out, depth + 1);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn replace_x_roots_with_u(
+    expr: &Expr,
+    var: &SymbolId,
+    u: &Expr,
+    lcm: i64,
+) -> Result<Expr, Unsupported> {
+    let x = Expr::Symbol(var.clone());
+    if expr == &x {
+        return Ok(Expr::pow(u.clone(), Expr::int(lcm)));
+    }
+    match expr {
+        Expr::Func(FuncKind::Sqrt, a) if a.as_slice() == [x.clone()] => {
+            Ok(Expr::pow(u.clone(), Expr::int(lcm / 2)))
+        }
+        Expr::Func(FuncKind::Root, a) if a.len() == 2 => {
+            Ok(replace_root_node(a, &x, u, lcm).unwrap_or_else(|| expr.clone()))
+        }
+        Expr::Pow(b, e) if b.as_ref() == &x => {
+            if let Some(r) = as_rat(e)
+                && let (Some(n), Some(d)) = (r.numer().to_i64(), r.denom().to_i64())
+                && d >= 1
+                && lcm % d == 0
+            {
+                return Ok(Expr::pow(u.clone(), Expr::int(n * (lcm / d))));
+            }
+            Ok(Expr::pow(
+                replace_x_roots_with_u(b, var, u, lcm)?,
+                replace_x_roots_with_u(e, var, u, lcm)?,
+            ))
+        }
+        Expr::Pow(b, e) => Ok(Expr::pow(
+            replace_x_roots_with_u(b, var, u, lcm)?,
+            replace_x_roots_with_u(e, var, u, lcm)?,
+        )),
+        Expr::Add(xs) => Ok(Expr::add(
+            xs.iter()
+                .map(|c| replace_x_roots_with_u(c, var, u, lcm))
+                .collect::<Result<Vec<_>, _>>()?,
+        )),
+        Expr::Mul(xs) => Ok(Expr::mul(
+            xs.iter()
+                .map(|c| replace_x_roots_with_u(c, var, u, lcm))
+                .collect::<Result<Vec<_>, _>>()?,
+        )),
+        Expr::Func(k, xs) => Ok(Expr::func(
+            *k,
+            xs.iter()
+                .map(|c| replace_x_roots_with_u(c, var, u, lcm))
+                .collect::<Result<Vec<_>, _>>()?,
+        )),
+        other => Ok(other.clone()),
+    }
+}
+
+fn replace_root_node(a: &[Expr], x: &Expr, u: &Expr, lcm: i64) -> Option<Expr> {
+    let Expr::Int(v) = &a[0] else { return None };
+    let d = v.to_i64().filter(|&d| d >= 2 && lcm % d == 0)?;
+    if &a[1] == x {
+        return Some(Expr::pow(u.clone(), Expr::int(lcm / d)));
+    }
+    if let Expr::Pow(b, e) = &a[1]
+        && b.as_ref() == x
+        && let Some(m) = as_rat(e)
+            .filter(Rat::is_integer)
+            .and_then(|r| r.numer().to_i64())
+    {
+        return Some(Expr::pow(u.clone(), Expr::int(m * (lcm / d))));
+    }
+    None
 }
 
 fn contains_log(expr: &Expr) -> bool {

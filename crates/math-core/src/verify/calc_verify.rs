@@ -74,17 +74,15 @@ fn antiderivative(ctx: &Ctx<'_>, step: &Step) -> Option<Confidence> {
     let (integrand, var) = integrand_parts(ctx, step)?;
     let candidate = &step.after;
     if let Ok(derivative) = diff::differentiate(candidate, &var) {
-        let proved = if ctx.active_domain.base_set == crate::ast::BaseSet::Complex {
-            eval::eval_diff_is_zero_in(&derivative, &integrand, ctx.active_domain.base_set)
+        let dom = ctx.active_domain;
+        let proved = if dom.base_set == crate::ast::BaseSet::Complex {
+            eval::eval_diff_is_zero_in(&derivative, &integrand, dom.base_set)
         } else {
             trig_equiv::equivalent(&derivative, &integrand)
                 || super::trig_equiv_norm::puiseux_equiv(&derivative, &integrand)
-                || super::calc_deriv_equiv::equivalent_in_domain(
-                    &derivative,
-                    &integrand,
-                    ctx.active_domain,
-                )
-                || super::log_normal::identity_under(&derivative, &integrand, ctx.active_domain)
+                || super::calc_deriv_terms::rational_puiseux_equiv(&derivative, &integrand, dom)
+                || super::calc_deriv_equiv::equivalent_in_domain(&derivative, &integrand, dom)
+                || super::log_normal::identity_under(&derivative, &integrand, dom)
         };
         if proved {
             return Some(Confidence::Proved);
