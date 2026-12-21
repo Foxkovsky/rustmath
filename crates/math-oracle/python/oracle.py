@@ -23,6 +23,8 @@ _M3_FUNCS = {
     "sech": sp.sech, "csch": sp.csch, "asinh": sp.asinh, "acosh": sp.acosh,
     "atanh": sp.atanh, "acoth": sp.acoth, "asech": sp.asech, "acsch": sp.acsch,
     "sign": sp.sign,
+    "erf": sp.erf, "Si": sp.Si, "Ci": sp.Ci, "Ei": sp.Ei, "li": sp.li,
+    "fresnels": sp.fresnels, "fresnelc": sp.fresnelc,
 }
 _SYMBOLS: dict[str, sp.Symbol] = {}
 _RELATIONS = {

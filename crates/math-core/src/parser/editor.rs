@@ -34,7 +34,8 @@ fn valid_call(name: &str, count: usize) -> bool {
         | "tanh" | "coth" | "sech" | "csch" | "asinh" | "acosh" | "atanh" | "acoth" | "asech"
         | "acsch" | "factorial" | "percent" | "deg" | "derivation_prime" | "derivation2_prime"
         | "det" | "real" | "imag" | "conj" | "prime_factor" | "factor" | "lu" | "qr"
-        | "gram_schmidt" | "nullspace" | "colspace" | "floor" | "ceil" => count == 1,
+        | "gram_schmidt" | "nullspace" | "colspace" | "floor" | "ceil" | "erf" | "Si" | "Ci"
+        | "Ei" | "li" | "fresnels" | "fresnelc" => count == 1,
         "frac" | "root" | "pow" | "log" | "choose" | "permutation" | "derivation_diff"
         | "integral" | "dot" | "cross" | "mod" => count == 2,
         "mfrac" | "nderivation_diff" | "lim" | "lim_left" | "lim_right" | "eval_expr" => count == 3,

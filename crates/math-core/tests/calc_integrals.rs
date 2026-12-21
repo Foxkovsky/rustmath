@@ -167,13 +167,13 @@ fn rejects_exponential_square() {
 }
 
 #[test]
-fn rejects_sine_over_x() {
-    rejects("{integral({frac({sin({x})},{x})})}");
+fn rejects_exponential_cube() {
+    rejects("{integral({\\e^(x^3)})}");
 }
 
 #[test]
-fn rejects_reciprocal_log() {
-    rejects("{integral({frac({1},{ln({x})})})}");
+fn rejects_elliptic_radical() {
+    rejects("{integral({root2({1+x^3})})}");
 }
 
 #[test]

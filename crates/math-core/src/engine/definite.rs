@@ -228,7 +228,15 @@ pub(crate) fn proper_step(
     if let Some(outcome) = area::definite_abs_step(node, &body, &var, &lower, &upper)? {
         return Ok(Some(outcome));
     }
-    let (primitive, method) = integrate::find_antiderivative(&body, &var)?;
+    let (primitive, method) = match integrate::find_antiderivative(&body, &var) {
+        Ok(found) => found,
+        Err(Unsupported::OutOfScope("non_elementary_integral")) => {
+            return super::definite_numeric::numeric_definite(&body, &var, &lower, &upper)
+                .map(Some)
+                .ok_or(Unsupported::OutOfScope("non_elementary_integral"));
+        }
+        Err(err) => return Err(err),
+    };
     if interior_singularity(&primitive, &var, &lower, &upper)? {
         return Err(Unsupported::OutOfScope("antiderivative_discontinuity"));
     }

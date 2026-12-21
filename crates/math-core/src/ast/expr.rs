@@ -113,6 +113,20 @@ pub enum FuncKind {
     Dot,
     /// Explicit 3D vector cross product `cross(u, v)`.
     Cross,
+    /// Gauss error function `erf(u)`.
+    Erf,
+    /// Sine integral `Si(u)`.
+    Si,
+    /// Cosine integral `Ci(u)`.
+    Ci,
+    /// Exponential integral `Ei(u)`.
+    Ei,
+    /// Logarithmic integral `li(u)`.
+    Li,
+    /// Fresnel sine integral `S(u)`.
+    FresnelS,
+    /// Fresnel cosine integral `C(u)`.
+    FresnelC,
 }
 
 /// Direction of a limit.

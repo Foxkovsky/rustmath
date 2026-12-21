@@ -21,21 +21,83 @@ pub(super) fn equivalent(a: &Expr, b: &Expr) -> bool {
 }
 
 pub(super) fn fold_integers(factors: &mut Vec<Expr>) {
-    let Some(c) = factors
-        .iter()
-        .filter_map(|f| match f {
-            Expr::Int(n) => Some(n.to_i64()),
-            _ => None,
-        })
-        .try_fold(1i64, |a, b| a.checked_mul(b?))
-    else {
-        return;
-    };
-    factors.retain(|f| !matches!(f, Expr::Int(_)));
-    if c != 1 || factors.is_empty() {
-        factors.push(Expr::int(c));
+    let mut coeff = crate::num::Rat::one();
+    let mut non_rat = Vec::with_capacity(factors.len());
+    for f in factors.drain(..) {
+        if let Some(r) = super::exact_eval::constant_rational(&f)
+            && let Ok(next) = coeff.checked_mul(&r)
+        {
+            coeff = next;
+        } else {
+            non_rat.push(f);
+        }
     }
-    factors.sort();
+    cancel_pos_const_pairs(&mut non_rat, &mut coeff);
+    if !coeff.is_one() || non_rat.is_empty() {
+        non_rat.push(if coeff.is_integer() {
+            Expr::Int(coeff.numer())
+        } else {
+            Expr::Rat(coeff)
+        });
+    }
+    non_rat.sort();
+    *factors = non_rat;
+}
+
+fn is_pos_const(e: &Expr) -> bool {
+    matches!(
+        e,
+        Expr::Const(crate::ast::MathConst::Pi | crate::ast::MathConst::E)
+    ) || (e.free_symbols().is_empty()
+        && super::m4_support::sign_of(e) == Some(core::cmp::Ordering::Greater))
+}
+
+fn cancel_pos_const_pairs(factors: &mut Vec<Expr>, coeff: &mut crate::num::Rat) {
+    // Cancel `u * u^(-1)` for provably positive constants (including `sqrt(pos_const)`).
+    let mut i = 0;
+    while i < factors.len() {
+        let inv_target = match &factors[i] {
+            Expr::Pow(b, e)
+                if super::exact_eval::constant_rational(e)
+                    == Some(crate::num::Rat::from_i64(-1))
+                    && (is_pos_const(b)
+                        || matches!(b.as_ref(), Expr::Func(crate::ast::FuncKind::Sqrt, a) if a.len() == 1 && is_pos_const(&a[0]))) =>
+            {
+                Some(b.as_ref().clone())
+            }
+            _ => None,
+        };
+        if let Some(target) = inv_target
+            && let Some(j) = factors.iter().position(|x| x == &target)
+            && j != i
+        {
+            let (hi, lo) = if i > j { (i, j) } else { (j, i) };
+            factors.remove(hi);
+            factors.remove(lo);
+            i = 0;
+            continue;
+        }
+        // Pair `sqrt(c) * sqrt(c) -> c` for positive constants.
+        if let Expr::Func(crate::ast::FuncKind::Sqrt, a) = &factors[i]
+            && let [rad] = a.as_slice()
+            && is_pos_const(rad)
+            && let Some(j) = factors.iter().skip(i + 1).position(|x| x == &factors[i])
+        {
+            let rad_clone = rad.clone();
+            factors.remove(i + 1 + j);
+            factors.remove(i);
+            if let Some(r) = super::exact_eval::constant_rational(&rad_clone)
+                && let Ok(next) = coeff.checked_mul(&r)
+            {
+                *coeff = next;
+            } else {
+                factors.push(rad_clone);
+            }
+            i = 0;
+            continue;
+        }
+        i += 1;
+    }
 }
 
 fn terms(expr: &Expr) -> Option<Vec<Expr>> {
@@ -116,8 +178,25 @@ pub(super) fn eval_const_sqrt(arg: &Expr) -> Option<Expr> {
         .map(|s| s.to_expr())
 }
 
-/// Simplifies `e^(ln(u)) -> u` when `u` is a provably positive real constant.
+/// Simplifies `e^(ln(u)) -> u` and `sqrt(u)^(2k) -> u^k` for provably positive real constants.
 pub(super) fn eval_exp_ln(base: &Expr, exp: &Expr) -> Option<Expr> {
+    if let Expr::Func(crate::ast::FuncKind::Sqrt, args) = base
+        && let [arg] = args.as_slice()
+        && let Some(r) = super::exact_eval::constant_rational(exp).filter(|r| r.is_integer())
+        && let Some(n) = r.numer().to_i64().filter(|&n| n != 0 && n % 2 == 0)
+        && (matches!(
+            arg,
+            Expr::Const(crate::ast::MathConst::Pi | crate::ast::MathConst::E)
+        ) || (arg.free_symbols().is_empty()
+            && super::m4_support::sign_of(arg) == Some(core::cmp::Ordering::Greater)))
+    {
+        let k = n / 2;
+        return Some(if k == 1 {
+            arg.clone()
+        } else {
+            Expr::pow(arg.clone(), Expr::int(k))
+        });
+    }
     if !matches!(base, Expr::Const(crate::ast::MathConst::E)) {
         return None;
     }
@@ -167,10 +246,19 @@ pub(super) fn eval_exact_atan(arg: &Expr) -> Option<Expr> {
     None
 }
 
-/// Rewrites `ln(1) -> 0`, `ln(e) -> 1`, and `ln(n) -> k * ln(p)` for small prime powers.
+/// Rewrites `ln(1) -> 0`, `ln(e) -> 1`, `ln(u^(2m+1)) -> (2m+1)*ln(u)`, and `ln(n) -> k * ln(p)`.
 pub(super) fn ln_small_int_power(arg: &Expr) -> Option<Expr> {
     if matches!(arg, Expr::Const(crate::ast::MathConst::E)) {
         return Some(Expr::int(1));
+    }
+    if let Expr::Pow(base, exp) = arg
+        && let Some(r) = super::exact_eval::constant_rational(exp).filter(|r| r.is_integer())
+        && let Some(k) = r.numer().to_i64().filter(|&k| k.abs() >= 3 && k % 2 != 0)
+    {
+        return Some(Expr::mul(vec![
+            Expr::int(k),
+            Expr::ln(base.as_ref().clone()),
+        ]));
     }
     let r = super::exact_eval::constant_rational(arg)?;
     if !r.is_integer() || !r.is_positive() {

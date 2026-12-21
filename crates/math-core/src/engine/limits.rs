@@ -264,7 +264,11 @@ fn is_defined_real_const(expr: &Expr) -> bool {
             | FuncKind::Sinh
             | FuncKind::Cosh
             | FuncKind::Atan
-            | FuncKind::Asinh,
+            | FuncKind::Asinh
+            | FuncKind::Erf
+            | FuncKind::Si
+            | FuncKind::FresnelS
+            | FuncKind::FresnelC,
             args,
         ) => args.len() == 1 && is_defined_real_const(&args[0]),
         Expr::Func(FuncKind::Ln, args) => args.first().is_some_and(|arg| {

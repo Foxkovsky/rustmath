@@ -94,6 +94,24 @@ pub(super) fn convert(node: &CoreNode, depth: usize) -> Result<Expr, ParseError>
             }
             Ok(Expr::func(kind, args))
         }
+        CoreNodeType::Function if special_func_kind(node).is_some() => {
+            let Some(kind) = special_func_kind(node) else {
+                return Err(ParseError::new(
+                    "unknown_function",
+                    0,
+                    format!("unknown function {:?}", node.value),
+                ));
+            };
+            let args = convert_children(node, next)?;
+            if args.len() != 1 {
+                return Err(ParseError::new(
+                    "special_func_arity",
+                    0,
+                    format!("{kind:?} expects 1 argument, got {}", args.len()),
+                ));
+            }
+            Ok(Expr::func(kind, args))
+        }
         CoreNodeType::Positive | CoreNodeType::Bracket => child(node, 0, next),
         CoreNodeType::Negative => Ok(negate(child(node, 0, next)?)),
         CoreNodeType::Power => Ok(Expr::pow(child(node, 0, next)?, child(node, 1, next)?)),
@@ -238,6 +256,19 @@ fn is_taylor_name(node: &CoreNode) -> bool {
     matches!(node.value.as_deref(), Some("taylor" | "maclaurin"))
 }
 
+fn special_func_kind(node: &CoreNode) -> Option<FuncKind> {
+    Some(match node.value.as_deref()? {
+        "erf" => FuncKind::Erf,
+        "Si" => FuncKind::Si,
+        "Ci" => FuncKind::Ci,
+        "Ei" => FuncKind::Ei,
+        "li" => FuncKind::Li,
+        "fresnels" => FuncKind::FresnelS,
+        "fresnelc" => FuncKind::FresnelC,
+        _ => return None,
+    })
+}
+
 fn matrix_decomp_kind(node: &CoreNode) -> Option<FuncKind> {
     Some(match node.value.as_deref()? {
         "lu" => FuncKind::Lu,
@@ -338,32 +369,7 @@ pub fn to_core_node(expr: &Expr) -> CoreNode {
         ),
         Expr::Mul(items) => map_node(CoreNodeType::Multiply, items),
         Expr::Add(items) => map_node(CoreNodeType::Add, items),
-        Expr::Func(kind, args) => match kind {
-            FuncKind::Factorial
-            | FuncKind::Choose
-            | FuncKind::Perm
-            | FuncKind::Re
-            | FuncKind::Im
-            | FuncKind::Conj
-            | FuncKind::Arg => super::convert_m4_wire::to_core_node(expr),
-            FuncKind::Percent => map_node(CoreNodeType::Percentage, args),
-            FuncKind::Gcd => named_branch(CoreNodeType::Sequence, "gcd", args),
-            FuncKind::Lcm => named_branch(CoreNodeType::Sequence, "lcm", args),
-            FuncKind::Mod => named_branch(CoreNodeType::Sequence, "mod", args),
-            FuncKind::PrimeFactor => named_branch(CoreNodeType::Function, "prime_factor", args),
-            FuncKind::PolyDiv => named_branch(CoreNodeType::Function, "polydiv", args),
-            FuncKind::Grad => named_branch(CoreNodeType::Function, "grad", args),
-            FuncKind::Taylor => named_branch(CoreNodeType::Function, "taylor", args),
-            FuncKind::Laplace => named_branch(CoreNodeType::Function, "laplace", args),
-            FuncKind::InvLaplace => named_branch(CoreNodeType::Function, "ilaplace", args),
-            FuncKind::Lu => named_branch(CoreNodeType::Function, "lu", args),
-            FuncKind::Qr => named_branch(CoreNodeType::Function, "qr", args),
-            FuncKind::Nullspace => named_branch(CoreNodeType::Function, "nullspace", args),
-            FuncKind::Colspace => named_branch(CoreNodeType::Function, "colspace", args),
-            FuncKind::Dot => named_branch(CoreNodeType::Function, "dot", args),
-            FuncKind::Cross => named_branch(CoreNodeType::Function, "cross", args),
-            _ => map_node(func_node_type(*kind), args),
-        },
+        Expr::Func(kind, args) => func_to_core_node(expr, *kind, args),
         Expr::Rel(op, left, right) => CoreNode::branch(
             rel_node_type(*op),
             vec![to_core_node(left), to_core_node(right)],
@@ -376,6 +382,42 @@ pub fn to_core_node(expr: &Expr) -> CoreNode {
             super::convert_m4_wire::to_core_node(expr)
         }
         Expr::Opaque(node) => node.clone(),
+    }
+}
+
+fn func_to_core_node(expr: &Expr, kind: FuncKind, args: &[Expr]) -> CoreNode {
+    match kind {
+        FuncKind::Factorial
+        | FuncKind::Choose
+        | FuncKind::Perm
+        | FuncKind::Re
+        | FuncKind::Im
+        | FuncKind::Conj
+        | FuncKind::Arg => super::convert_m4_wire::to_core_node(expr),
+        FuncKind::Percent => map_node(CoreNodeType::Percentage, args),
+        FuncKind::Gcd => named_branch(CoreNodeType::Sequence, "gcd", args),
+        FuncKind::Lcm => named_branch(CoreNodeType::Sequence, "lcm", args),
+        FuncKind::Mod => named_branch(CoreNodeType::Sequence, "mod", args),
+        FuncKind::PrimeFactor => named_branch(CoreNodeType::Function, "prime_factor", args),
+        FuncKind::PolyDiv => named_branch(CoreNodeType::Function, "polydiv", args),
+        FuncKind::Grad => named_branch(CoreNodeType::Function, "grad", args),
+        FuncKind::Taylor => named_branch(CoreNodeType::Function, "taylor", args),
+        FuncKind::Laplace => named_branch(CoreNodeType::Function, "laplace", args),
+        FuncKind::InvLaplace => named_branch(CoreNodeType::Function, "ilaplace", args),
+        FuncKind::Lu => named_branch(CoreNodeType::Function, "lu", args),
+        FuncKind::Qr => named_branch(CoreNodeType::Function, "qr", args),
+        FuncKind::Nullspace => named_branch(CoreNodeType::Function, "nullspace", args),
+        FuncKind::Colspace => named_branch(CoreNodeType::Function, "colspace", args),
+        FuncKind::Dot => named_branch(CoreNodeType::Function, "dot", args),
+        FuncKind::Cross => named_branch(CoreNodeType::Function, "cross", args),
+        FuncKind::Erf => named_branch(CoreNodeType::Function, "erf", args),
+        FuncKind::Si => named_branch(CoreNodeType::Function, "Si", args),
+        FuncKind::Ci => named_branch(CoreNodeType::Function, "Ci", args),
+        FuncKind::Ei => named_branch(CoreNodeType::Function, "Ei", args),
+        FuncKind::Li => named_branch(CoreNodeType::Function, "li", args),
+        FuncKind::FresnelS => named_branch(CoreNodeType::Function, "fresnels", args),
+        FuncKind::FresnelC => named_branch(CoreNodeType::Function, "fresnelc", args),
+        _ => map_node(func_node_type(kind), args),
     }
 }
 

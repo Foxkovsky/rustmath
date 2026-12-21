@@ -349,6 +349,10 @@ fn func_continuous_from_dir(
             | FuncKind::Atan
             | FuncKind::Acot
             | FuncKind::Asinh
+            | FuncKind::Erf
+            | FuncKind::Si
+            | FuncKind::FresnelS
+            | FuncKind::FresnelC
             | FuncKind::Abs,
             [_],
         ) => true,

@@ -275,7 +275,16 @@ fn hyperbolic(kind: FuncKind, arg: &Expr) -> Option<Expr> {
     let zero = matches!(arg, Expr::Int(value) if value.is_zero());
     let one = matches!(arg, Expr::Int(value) if value.is_one());
     match kind {
-        FuncKind::Sinh | FuncKind::Tanh | FuncKind::Asinh | FuncKind::Atanh if zero => {
+        FuncKind::Sinh
+        | FuncKind::Tanh
+        | FuncKind::Asinh
+        | FuncKind::Atanh
+        | FuncKind::Erf
+        | FuncKind::Si
+        | FuncKind::FresnelS
+        | FuncKind::FresnelC
+            if zero =>
+        {
             Some(Expr::int(0))
         }
         FuncKind::Cosh | FuncKind::Sech if zero => Some(Expr::int(1)),

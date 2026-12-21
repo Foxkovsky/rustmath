@@ -65,8 +65,12 @@ pub(super) fn function_required(
                 Expr::mul(vec![Expr::int(-1), argument.clone()]),
             ])));
         }
-        FuncKind::Acsch => {
+        FuncKind::Acsch | FuncKind::Ci | FuncKind::Ei => {
             out.insert(Constraint::NonZero(argument.clone()));
+        }
+        FuncKind::Li => {
+            out.insert(Constraint::Positive(argument.clone()));
+            out.insert(Constraint::NonZero(Expr::ln(argument.clone())));
         }
         _ => return false,
     }

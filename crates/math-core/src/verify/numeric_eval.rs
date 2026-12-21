@@ -256,6 +256,19 @@ fn apply(kind: FuncKind, values: &[f64]) -> Option<f64> {
             Some(*values.first()? + *values.get(1)? / den)
         }
         FuncKind::Percent => values.first().map(|value| value / 100.0),
+        FuncKind::Erf => {
+            eval_special_quad(u, |t| (2.0 / std::f64::consts::PI.sqrt()) * (-t * t).exp())
+        }
+        FuncKind::Si => eval_special_quad(u, |t| {
+            if t.abs() < 1e-8 {
+                1.0 - t * t / 6.0
+            } else {
+                t.sin() / t
+            }
+        }),
+        FuncKind::FresnelS => eval_special_quad(u, |t| (0.5 * std::f64::consts::PI * t * t).sin()),
+        FuncKind::FresnelC => eval_special_quad(u, |t| (0.5 * std::f64::consts::PI * t * t).cos()),
+        FuncKind::Ci | FuncKind::Ei | FuncKind::Li => None,
         FuncKind::Factorial
         | FuncKind::Choose
         | FuncKind::Perm
@@ -290,6 +303,34 @@ fn logarithm(argument: f64, base: f64) -> Option<f64> {
         return None;
     }
     Some(argument.ln() / base.ln())
+}
+
+fn eval_special_quad(u: f64, integrand: impl Fn(f64) -> f64) -> Option<f64> {
+    if !u.is_finite() || u.abs() > 30.0 {
+        return None;
+    }
+    if u == 0.0 {
+        return Some(0.0);
+    }
+    let panels = 16usize;
+    let h = u / panels as f64;
+    let mut sum = 0.0;
+    for k in 0..panels {
+        let a = k as f64 * h;
+        let mid = a + 0.5 * h;
+        let half = 0.5 * h;
+        let mut panel = 0.0;
+        for (&node, &weight) in GAUSS_NODES.iter().zip(GAUSS_WEIGHTS.iter()) {
+            let l = integrand(mid - half * node);
+            let r = integrand(mid + half * node);
+            if !l.is_finite() || !r.is_finite() {
+                return None;
+            }
+            panel += weight * (l + r);
+        }
+        sum += half * panel;
+    }
+    finite(sum)
 }
 
 fn root(degree: f64, radicand: f64) -> Option<f64> {

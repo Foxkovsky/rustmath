@@ -173,7 +173,11 @@ fn is_entire(expr: &Expr, depth: usize) -> bool {
             | FuncKind::Sinh
             | FuncKind::Cosh
             | FuncKind::Atan
-            | FuncKind::Asinh,
+            | FuncKind::Asinh
+            | FuncKind::Erf
+            | FuncKind::Si
+            | FuncKind::FresnelS
+            | FuncKind::FresnelC,
             args,
         ) => args.len() == 1 && is_entire(&args[0], next),
         _ => false,

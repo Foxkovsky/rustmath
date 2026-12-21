@@ -267,6 +267,31 @@ fn outer_derivative(kind: FuncKind, args: &[Expr]) -> Result<Expr, Unsupported> 
             mul(vec![abs(u.clone()), sqrt(add(vec![square(&u), one()]))]),
         )),
         FuncKind::Sign => zero(),
+        other => return special_outer_derivative(other, u),
+    };
+    Ok(value)
+}
+
+fn special_outer_derivative(kind: FuncKind, u: Expr) -> Result<Expr, Unsupported> {
+    let value = match kind {
+        FuncKind::Erf => mul(vec![
+            div(Expr::int(2), sqrt(Expr::Const(MathConst::Pi))),
+            pow(Expr::Const(MathConst::E), neg(square(&u))),
+        ]),
+        FuncKind::Si => div(sin(u.clone()), u),
+        FuncKind::Ci => div(cos(u.clone()), u),
+        FuncKind::Ei => div(pow(Expr::Const(MathConst::E), u.clone()), u),
+        FuncKind::Li => div(one(), Expr::ln(u)),
+        FuncKind::FresnelS => sin(mul(vec![
+            Expr::rat(1, 2),
+            Expr::Const(MathConst::Pi),
+            square(&u),
+        ])),
+        FuncKind::FresnelC => cos(mul(vec![
+            Expr::rat(1, 2),
+            Expr::Const(MathConst::Pi),
+            square(&u),
+        ])),
         _ => return Err(Unsupported::OutOfScope("differentiation_not_supported")),
     };
     Ok(value)

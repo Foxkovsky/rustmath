@@ -39,7 +39,7 @@ pub(crate) fn table(expr: &Expr, var: &SymbolId) -> Result<Option<Expr>, Unsuppo
     if let Some(expanded) = super::integrate_expand::expand_for_integration(expr, var)? {
         return table(&expanded, var);
     }
-    Ok(None)
+    super::integrate_special::special_antiderivative(expr, var)
 }
 
 fn table_mul(items: &[Expr], var: &SymbolId) -> Result<Option<Expr>, Unsupported> {

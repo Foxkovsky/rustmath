@@ -84,6 +84,7 @@ fn antiderivative(ctx: &Ctx<'_>, step: &Step) -> Option<Confidence> {
                     &integrand,
                     ctx.active_domain,
                 )
+                || super::log_normal::identity_under(&derivative, &integrand, ctx.active_domain)
         };
         if proved {
             return Some(Confidence::Proved);
@@ -368,7 +369,10 @@ fn ftc_finite(f: &Expr, parts: &IntegralParts, claimed: &Expr) -> bool {
     {
         return false;
     }
-    let diff_expr = Expr::add(vec![upper, Expr::mul(vec![Expr::int(-1), lower])]);
+    let diff_expr = super::trig_equiv_identities::exact_values(
+        &Expr::add(vec![upper, Expr::mul(vec![Expr::int(-1), lower])]),
+        0,
+    );
     if let (Some(value), Some(expected)) = (
         eval::constant_value(&diff_expr),
         eval::constant_value(claimed),

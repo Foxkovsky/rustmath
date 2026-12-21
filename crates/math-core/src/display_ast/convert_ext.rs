@@ -98,7 +98,16 @@ fn vector_product(kind: FuncKind, list: &[Expr], opts: DisplayOpts) -> Option<Di
 }
 
 pub(super) fn func_name(kind: FuncKind) -> String {
-    format!("{kind:?}").to_ascii_lowercase()
+    match kind {
+        FuncKind::Si => "Si".to_owned(),
+        FuncKind::Ci => "Ci".to_owned(),
+        FuncKind::Ei => "Ei".to_owned(),
+        FuncKind::Li => "li".to_owned(),
+        FuncKind::Erf => "erf".to_owned(),
+        FuncKind::FresnelS => "S".to_owned(),
+        FuncKind::FresnelC => "C".to_owned(),
+        other => format!("{other:?}").to_ascii_lowercase(),
+    }
 }
 
 fn factorial_arg(list: &[Expr], opts: DisplayOpts) -> Box<DisplayNode> {

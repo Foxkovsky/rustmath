@@ -370,6 +370,13 @@ pub(super) fn call(name: &str, args: Vec<CoreNode>, pos: usize) -> Result<CoreNo
                     | "colspace"
                     | "dot"
                     | "cross"
+                    | "erf"
+                    | "Si"
+                    | "Ci"
+                    | "Ei"
+                    | "li"
+                    | "fresnels"
+                    | "fresnelc"
             ))
     {
         let mut node = CoreNode::branch(kind, args);

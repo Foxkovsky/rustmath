@@ -67,7 +67,7 @@ fn equivalent_identity(a: &Expr, b: &Expr) -> bool {
 
 /// Replaces exact special-angle values, reciprocal trigonometric calls, and
 /// principal inverse values with their closed forms before comparison.
-fn exact_values(expr: &Expr, depth: usize) -> Expr {
+pub(super) fn exact_values(expr: &Expr, depth: usize) -> Expr {
     if depth > 64 {
         return expr.clone();
     }
@@ -109,7 +109,12 @@ fn exact_function(kind: FuncKind, argument: &Expr) -> Option<Expr> {
         FuncKind::Asin => find_principal(FuncKind::Sin, ASIN_ANGLES, argument),
         FuncKind::Acos => find_principal(FuncKind::Cos, ACOS_ANGLES, argument),
         FuncKind::Atan => find_principal(FuncKind::Tan, ATAN_ANGLES, argument),
-        FuncKind::Asinh | FuncKind::Atanh => zero_like(argument).then_some(Expr::int(0)),
+        FuncKind::Asinh
+        | FuncKind::Atanh
+        | FuncKind::Erf
+        | FuncKind::Si
+        | FuncKind::FresnelS
+        | FuncKind::FresnelC => zero_like(argument).then_some(Expr::int(0)),
         FuncKind::Acosh | FuncKind::Asech => {
             eval::eval_diff_is_zero(argument, &Expr::int(1)).then_some(Expr::int(0))
         }

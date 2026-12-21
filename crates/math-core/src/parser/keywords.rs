@@ -86,6 +86,13 @@ pub(crate) fn keyword_type(name: &str) -> Option<T> {
         "colspace" => T::Function,
         "dot" => T::Function,
         "cross" => T::Function,
+        "erf" => T::Function,
+        "Si" => T::Function,
+        "Ci" => T::Function,
+        "Ei" => T::Function,
+        "li" => T::Function,
+        "fresnels" => T::Function,
+        "fresnelc" => T::Function,
         // Angle units and complex wrappers.
         "deg" => T::Degree,
         "deg_min" => T::DegreeMinute,

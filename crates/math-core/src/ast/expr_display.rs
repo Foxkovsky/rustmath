@@ -256,6 +256,20 @@ fn func_name(kind: FuncKind) -> &'static str {
         FuncKind::Colspace => "colspace",
         FuncKind::Dot => "dot",
         FuncKind::Cross => "cross",
+        other => special_func_name(other),
+    }
+}
+
+fn special_func_name(kind: FuncKind) -> &'static str {
+    match kind {
+        FuncKind::Erf => "erf",
+        FuncKind::Si => "Si",
+        FuncKind::Ci => "Ci",
+        FuncKind::Ei => "Ei",
+        FuncKind::Li => "li",
+        FuncKind::FresnelS => "fresnels",
+        FuncKind::FresnelC => "fresnelc",
+        _ => "fn",
     }
 }
 
