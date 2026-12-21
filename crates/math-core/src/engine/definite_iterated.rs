@@ -9,6 +9,8 @@ use crate::canon::eval::as_rat;
 use crate::canon::{canon, canon_expand};
 use crate::poly::multivar::MultiPoly;
 
+#[path = "definite_iterated_ext.rs"]
+mod ext;
 #[path = "definite_region.rs"]
 mod region;
 
@@ -66,6 +68,13 @@ fn transform(after: Expr, rule: &'static str, obligation: Obligation) -> KernelS
 }
 
 pub(super) fn solve(input: &Expr) -> Option<KernelOutcome> {
+    if let Some(outcome) = solve_fast(input) {
+        return Some(outcome);
+    }
+    ext::solve(input)
+}
+
+fn solve_fast(input: &Expr) -> Option<KernelOutcome> {
     if input.node_count() > 96 || input.depth() > 16 {
         return None;
     }

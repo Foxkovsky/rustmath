@@ -8,6 +8,8 @@ use crate::ast::{
 use crate::num::Rat;
 use crate::poly::multivar::MultiPoly;
 
+#[path = "calc_verify_iterated_ext.rs"]
+mod ext;
 #[path = "calc_verify_region.rs"]
 mod region;
 
@@ -78,8 +80,8 @@ pub(super) fn check(ctx: &Ctx<'_>, step: &Step) -> Option<Result<Confidence, Ver
         if ctx.active_domain.base_set == BaseSet::Real
             && [ctx.original_problem, &step.before, &step.after]
                 .iter()
-                .all(|e| e.node_count() <= 256 && e.depth() <= 20)
-            && verify(ctx, step) == Some(true)
+                .all(|e| e.node_count() <= 384 && e.depth() <= 24)
+            && (verify(ctx, step) == Some(true) || ext::verify(ctx, step) == Some(true))
         {
             Ok(Confidence::Proved)
         } else {
