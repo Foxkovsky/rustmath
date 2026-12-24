@@ -14,6 +14,8 @@ import kotlin.test.assertTrue
 class MilestoneStepsLintTest {
     private fun assertCleanSolve(
         input: String,
+        targetVar: String? = null,
+        systemVars: List<String>? = null,
         method: String? = null,
         allowComplex: Boolean = false,
         minSteps: Int = 1,
@@ -23,6 +25,8 @@ class MilestoneStepsLintTest {
             val resp = NativeSolverClient.solve(
                 SolveRequest(
                     protocolInput = input,
+                    targetVar = targetVar,
+                    systemVars = systemVars,
                     method = method,
                     allowComplex = allowComplex,
                     locale = locale,
@@ -253,6 +257,35 @@ class MilestoneStepsLintTest {
         }
         assertCleanSolve(
             "{derivation_diff({x},{integral_def({0},{x^2},{sin({t})},{t})})}",
+            minSteps = 1,
+        )
+    }
+
+    @Test
+    fun v43CompetitionAlgebraHasCleanEnAndRuTraces() {
+        for (input in listOf(
+            "{root2({x + root2({x + 2})}) = 2}",
+            "{root2({x + 2*root2({x - 1})}) + root2({x - 2*root2({x - 1})}) = 4}",
+            "{(x + 2)^(1/3) + (x - 6)^(1/3) = 2}",
+            "{x^6 - 4*x^5 - 6*x^4 + 28*x^3 - 6*x^2 - 4*x + 1 = 0}",
+            "{ln({x - 1}) + ln({x - 3}) <= ln({3})}",
+            "{ln({x}) < ln({1/(2 - x)})}",
+            "{root2({x + 6}) - root2({x + 1}) > 1}",
+            "{cos({2*x}) + sin({x}) > 0}",
+            "{cos({2*x}) + sin({x}) > 2}",
+            "{mod({3^2025},{13})}",
+        )) {
+            assertCleanSolve(input, minSteps = 1)
+        }
+        assertCleanSolve("{a*x^2 - (a + 1)*x + 1 <= 0}", targetVar = "x", minSteps = 1)
+        assertCleanSolve(
+            "system({x*y = 6}, {y*z = 12}, {z*x = 8})",
+            systemVars = listOf("x", "y", "z"),
+            minSteps = 1,
+        )
+        assertCleanSolve(
+            "system({x + y + z = 6}, {x*y + y*z + z*x = 11}, {x*y*z = 6})",
+            systemVars = listOf("x", "y", "z"),
             minSteps = 1,
         )
     }
