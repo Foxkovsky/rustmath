@@ -712,27 +712,129 @@ def _compare_periodic(case: dict[str, Any], relation: sp.Rel) -> tuple[bool, str
     return True, f"periodic families satisfied ({len(families)} families)"
 
 
+def _covered_by_periodic(
+    x: float, spans: list[tuple[float, float, float, bool, bool]], margin: float = 1e-9
+) -> bool:
+    for lo_f, hi_f, per_f, _, _ in spans:
+        if per_f <= 0.0:
+            continue
+        k = int((x - lo_f) // per_f)
+        for shift in (k - 1, k, k + 1):
+            y = x - shift * per_f
+            if lo_f - margin < y < hi_f + margin:
+                return True
+    return False
+
+
+def _arcs_in_period(
+    lo_f: float, hi_f: float, per_f: float, lo_cl: bool, hi_cl: bool
+) -> list[tuple[float, float, bool, bool]]:
+    span = max(hi_f - lo_f, 0.0)
+    if span >= per_f - 1e-9:
+        return [(0.0, per_f, True, True)]
+    a = lo_f % per_f
+    b = a + span
+    if b <= per_f + 1e-9:
+        return [(a, min(b, per_f), lo_cl, hi_cl)]
+    return [(a, per_f, lo_cl, True), (0.0, b - per_f, True, hi_cl)]
+
+
+def _periodic_spans_disjoint(spans: list[tuple[float, float, float, bool, bool]]) -> bool:
+    for i in range(len(spans)):
+        for j in range(i + 1, len(spans)):
+            lo1, hi1, p1, l1, r1 = spans[i]
+            lo2, hi2, p2, l2, r2 = spans[j]
+            if abs(p1 - p2) <= 1e-7:
+                a1 = _arcs_in_period(lo1, hi1, p1, l1, r1)
+                a2 = _arcs_in_period(lo2, hi2, p2, l2, r2)
+                for u0, u1, ul, ur in a1:
+                    for v0, v1, vl, vr in a2:
+                        if max(u0, v0) < min(u1, v1) - 1e-7:
+                            return False
+                        if abs(u0 - v0) < 1e-7 and abs(u1 - v1) < 1e-7:
+                            return False
+                        if abs(u1 - v0) < 1e-7 and ur and vl:
+                            return False
+                        if abs(v1 - u0) < 1e-7 and vr and ul:
+                            return False
+            else:
+                for k in range(-4, 5):
+                    if max(lo1, lo2 + k * p2) < min(hi1, hi2 + k * p2) - 1e-7:
+                        return False
+    return True
+
+
 def _compare_periodic_intervals(case: dict[str, Any], relation: sp.Rel) -> tuple[bool, str]:
     variable = _symbol(case["answer"]["var"])
     items = case["answer"]["intervals"]
     if not items:
         return False, "empty periodic intervals"
-    for item in items:
-        lo = _to_sympy(item["lower"])
-        hi = _to_sympy(item["upper"])
-        period = _to_sympy(item["period"])
-        if not _is_true(sp.Gt(period, 0)):
+    parsed = [
+        (_to_sympy(it["lower"]), _to_sympy(it["upper"]), _to_sympy(it["period"]), it)
+        for it in items
+    ]
+    spans = [
+        (
+            float(sp.N(lo)),
+            float(sp.N(hi)),
+            float(sp.N(per)),
+            bool(it.get("lower_closed", False)),
+            bool(it.get("upper_closed", False)),
+        )
+        for lo, hi, per, it in parsed
+    ]
+    for (lo, hi, period, item), (lo_f, hi_f, per_f, lo_cl, hi_cl) in zip(parsed, spans):
+        if not _is_true(sp.Gt(period, 0)) or per_f <= 1e-9:
             return False, f"non-positive period {period}"
+        if lo_f > hi_f + 1e-9 or hi_f - lo_f > per_f + 1e-9:
+            return False, f"invalid periodic interval bounds [{lo}, {hi}] mod {period}"
+        if abs(hi_f - lo_f) <= 1e-9 and not (lo_cl and hi_cl):
+            return False, f"empty degenerate interval [{lo}, {hi}]"
         mid = (lo + hi) / 2
         res = relation.subs(variable, mid)
         if not (_is_true(res) or (hasattr(res, "evalf") and _is_true(res.evalf()))):
             return False, f"midpoint {mid} failed {relation}"
-        lo_f, hi_f, per_f = float(sp.N(lo)), float(sp.N(hi)), float(sp.N(period))
+        for ep, closed in ((lo, item.get("lower_closed")), (hi, item.get("upper_closed"))):
+            if closed is None:
+                continue
+            try:
+                ep_res = relation.subs(variable, ep)
+                if ep_res.has(sp.zoo, sp.oo, -sp.oo, sp.nan):
+                    holds = False
+                else:
+                    holds = _is_true(ep_res) or (
+                        hasattr(ep_res, "evalf") and _is_true(ep_res.evalf())
+                    )
+            except TypeError:
+                holds = False
+            if closed and not holds:
+                return False, f"closed endpoint {ep} failed {relation}"
+            if not closed and holds:
+                return False, f"open endpoint {ep} unexpectedly satisfied {relation}"
         if hi_f - lo_f < per_f - 1e-9:
-            delta = min(1e-3 * (hi_f - lo_f), 1e-2)
+            delta = min(1e-3 * (hi_f - lo_f), 1e-2) if hi_f - lo_f > 1e-6 else 1e-4
             for out in (lo_f - delta, hi_f + delta):
-                if _is_true(relation.subs(variable, sp.Float(out))):
-                    return False, f"outside point {out} satisfied {relation}"
+                if _covered_by_periodic(out, spans, -1e-9):
+                    continue
+                try:
+                    out_res = relation.subs(variable, sp.Float(out))
+                    if not out_res.has(sp.zoo, sp.oo, -sp.oo, sp.nan) and _is_true(out_res):
+                        return False, f"outside point {out} satisfied {relation}"
+                except TypeError:
+                    pass
+    if not _periodic_spans_disjoint(spans):
+        return False, "overlapping or duplicate periodic intervals"
+    base_per = max(s[2] for s in spans)
+    for m in range(64):
+        x = (m + 0.3719) * base_per / 64.0
+        if _covered_by_periodic(x, spans, 1e-5):
+            continue
+        try:
+            x_res = relation.subs(variable, sp.Float(x))
+            if not x_res.has(sp.zoo, sp.oo, -sp.oo, sp.nan) and _is_true(x_res):
+                return False, f"uncovered point {x} satisfied {relation}"
+        except TypeError:
+            pass
     return True, f"periodic intervals verified ({len(items)})"
 
 
