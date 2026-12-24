@@ -1,6 +1,7 @@
 //! For x²+y²=a, xy=p, the independent coordinates x±y have squares a±2p.
-use super::{Answer, Expr, MultiPoly, Rat, RelOp, Step, SymbolId, UniPoly, VerificationContext};
+use super::{Answer, Expr, MultiPoly, Rat, RelOp, Step, SymbolId, VerificationContext};
 use crate::ast::{CalcKind, FuncKind, StepDetail};
+use crate::poly::unipoly::UniPoly;
 use crate::verify::{domain_check, exact_eval::as_rat};
 
 pub(super) struct Circle {

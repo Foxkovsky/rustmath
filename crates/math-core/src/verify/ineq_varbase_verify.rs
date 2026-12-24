@@ -29,6 +29,20 @@ struct VarBaseModel {
     req_neq_exprs: Vec<Expr>,
 }
 
+/// Independently verifies that a variable-base log or exp inequality has no real solutions.
+pub(super) fn check_varbase_no_solution(problem: &Expr, var: &SymbolId) -> bool {
+    let Some((op, left, right)) = rel_parts(problem) else {
+        return false;
+    };
+    if op == RelOp::Eq {
+        return false;
+    }
+    let Some(model) = parse_model(op, left, right, var) else {
+        return false;
+    };
+    build_expected_intervals(&model).is_some_and(|intervals| intervals.is_empty())
+}
+
 /// Independently verifies a variable-base logarithmic or exponential inequality.
 pub(super) fn check_varbase(
     ctx: &VerificationContext<'_>,

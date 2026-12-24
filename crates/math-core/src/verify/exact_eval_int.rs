@@ -70,21 +70,95 @@ fn lcm_int(args: &[Expr], depth: usize) -> Option<Int> {
     Some(total)
 }
 
+const MAX_MOD_BOUND: i64 = 1_000_000_000_000;
+
 fn mod_int(args: &[Expr], depth: usize) -> Option<Int> {
-    let [dividend, divisor] = args else {
+    let [dividend_expr, divisor_expr] = args else {
         return None;
     };
-    let dividend = closed_int(dividend, depth)?;
-    let divisor = closed_int(divisor, depth)?;
+    let divisor = closed_int(divisor_expr, depth)?;
     if divisor.is_zero() {
         return None;
     }
+    let Some(dividend) = closed_int(dividend_expr, depth) else {
+        return mod_expr_fast(dividend_expr, &divisor, depth);
+    };
     let magnitude = divisor.abs();
     let mut remainder = dividend.checked_rem_euclid(&magnitude).ok()?;
     if divisor.is_negative() && !remainder.is_zero() {
         remainder = remainder.checked_sub(&magnitude).ok()?;
     }
     Some(remainder)
+}
+
+fn mod_expr_fast(dividend: &Expr, divisor: &Int, depth: usize) -> Option<Int> {
+    let mag_i64 = divisor.abs().to_i64()?;
+    if !(1..=MAX_MOD_BOUND).contains(&mag_i64) {
+        return None;
+    }
+    let m = u128::try_from(mag_i64).ok()?;
+    let rem_u = eval_expr_mod(dividend, m, depth)?;
+    let mut rem = Int::from_i64(i64::try_from(rem_u).ok()?);
+    if divisor.is_negative() && !rem.is_zero() {
+        rem = rem.checked_sub(&divisor.abs()).ok()?;
+    }
+    Some(rem)
+}
+
+fn eval_expr_mod(expr: &Expr, modulus: u128, depth: usize) -> Option<u128> {
+    if depth > 64 {
+        return None;
+    }
+    let m_int = Int::from_i64(i64::try_from(modulus).ok()?);
+    if let Some(v) = closed_int(expr, depth) {
+        let r = v.checked_rem_euclid(&m_int).ok()?.to_i64()?;
+        return u128::try_from(r).ok();
+    }
+    let next = depth + 1;
+    match expr {
+        Expr::Add(xs) => {
+            let mut acc = 0u128;
+            for x in xs {
+                acc = (acc + eval_expr_mod(x, modulus, next)?) % modulus;
+            }
+            Some(acc)
+        }
+        Expr::Mul(xs) => {
+            let mut acc = 1u128 % modulus;
+            for x in xs {
+                acc = acc.checked_mul(eval_expr_mod(x, modulus, next)?)? % modulus;
+            }
+            Some(acc)
+        }
+        Expr::Pow(base, exp) => {
+            let exp_val = closed_int(exp, next)?.to_i64()?;
+            if !(0..=MAX_MOD_BOUND).contains(&exp_val) {
+                return None;
+            }
+            if exp_val == 0 {
+                let b = closed_int(base, next)?;
+                return (!b.is_zero()).then_some(1u128 % modulus);
+            }
+            let b = eval_expr_mod(base, modulus, next)?;
+            pow_mod(b, u64::try_from(exp_val).ok()?, modulus)
+        }
+        _ => None,
+    }
+}
+
+fn pow_mod(mut base: u128, mut exp: u64, modulus: u128) -> Option<u128> {
+    let mut acc = 1u128 % modulus;
+    base %= modulus;
+    while exp > 0 {
+        if exp & 1 == 1 {
+            acc = acc.checked_mul(base)? % modulus;
+        }
+        exp >>= 1;
+        if exp > 0 {
+            base = base.checked_mul(base)? % modulus;
+        }
+    }
+    Some(acc)
 }
 
 pub(crate) fn gcd_reduction(args: &[Expr]) -> Option<Expr> {

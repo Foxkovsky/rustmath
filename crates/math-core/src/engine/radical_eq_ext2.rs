@@ -58,6 +58,7 @@ pub(super) enum ExtForm2 {
         right: Expr,
         poly: Expr,
     },
+    NestedSqrt(super::radical_nested::NestedSqrtForm),
 }
 
 /// Parses additional extended radical shapes from `left = right`.
@@ -116,6 +117,7 @@ pub(super) fn target_polynomial(form: &ExtForm2) -> Result<Option<Expr>, Unsuppo
         ExtForm2::SingleSqrtRational { poly, .. } | ExtForm2::PowerSubst { poly, .. } => {
             Ok(Some(poly.clone()))
         }
+        ExtForm2::NestedSqrt(nested) => super::radical_nested::target_polynomial(nested),
     }
 }
 
@@ -173,6 +175,7 @@ pub(super) fn satisfies_surd(
         ExtForm2::PowerSubst { left, right, .. } => {
             super::radical_power_subst::check_power_subst_surd(left, right, var, point)
         }
+        ExtForm2::NestedSqrt(nested) => super::radical_nested::satisfies_surd(nested, var, point),
     }
 }
 

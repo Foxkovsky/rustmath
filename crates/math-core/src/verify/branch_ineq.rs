@@ -26,15 +26,18 @@ pub(crate) fn check(
         return Some(VerifyFailure::IntervalSignMismatch);
     };
     // An `All` answer has no finite bound to anchor the root set.
-    if expected != Expected::All {
+    let roots = if expected != Expected::All {
         let Some(roots) = real_roots(&coeffs, domain) else {
             return Some(VerifyFailure::IntervalSignMismatch);
         };
         if check_endpoints(&parsed, &coeffs, &zero_constraints(domain), roots).is_none() {
             return Some(VerifyFailure::IntervalSignMismatch);
         }
-    }
-    structure_ok(&parsed, &expected)
+        Some(roots)
+    } else {
+        None
+    };
+    structure_ok(&parsed, &expected, roots, domain)
         .then_some(())
         .map_or(Some(VerifyFailure::IntervalSignMismatch), |()| None)
 }
@@ -175,7 +178,9 @@ mod tests {
         }];
         assert!(!structure_ok(
             &parsed,
-            &Expected::Segment { inclusive: false }
+            &Expected::Segment { inclusive: false },
+            Some(2),
+            &Domain::real(),
         ));
     }
 }

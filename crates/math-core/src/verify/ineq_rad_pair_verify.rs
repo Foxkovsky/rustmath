@@ -104,8 +104,10 @@ fn expected_intervals(ctx: &VerificationContext<'_>, var: &SymbolId) -> Option<V
         return Some(ivs);
     }
     if let Some((a, b, c, ivs)) = three_sqrt_zero_intervals(op, left, right, var) {
-        if !has_nonneg_guard(ctx, &a) || !has_nonneg_guard(ctx, &b) || !has_nonneg_guard(ctx, &c) {
-            return None;
+        for rad in [&a, &b, &c] {
+            if !rad.free_symbols().is_empty() && !has_nonneg_guard(ctx, rad) {
+                return None;
+            }
         }
         return Some(ivs);
     }
@@ -186,45 +188,70 @@ fn signed_sqrt(term: &Expr) -> Option<(bool, Expr)> {
     None
 }
 
+fn collect_sqrt_const(
+    expr: &Expr,
+    sign: i8,
+    pos: &mut Vec<Expr>,
+    neg: &mut Vec<Expr>,
+    c_sum: &mut Rat,
+    depth: usize,
+) -> Option<()> {
+    if depth > 64 {
+        return None;
+    }
+    if let Expr::Add(terms) = expr {
+        for t in terms {
+            collect_sqrt_const(t, sign, pos, neg, c_sum, depth + 1)?;
+        }
+        return Some(());
+    }
+    if let Some(r) = exact_eval::constant_rational(expr) {
+        let signed = if sign < 0 { r.neg_val() } else { r };
+        *c_sum = c_sum.checked_add(&signed).ok()?;
+        return Some(());
+    }
+    let (is_pos, arg) = signed_sqrt(expr)?;
+    let eff_pos = if sign < 0 { !is_pos } else { is_pos };
+    if eff_pos {
+        pos.push(arg);
+    } else {
+        neg.push(arg);
+    }
+    Some(())
+}
+
 fn parse_three_sqrt_zero(
     op: RelOp,
     left: &Expr,
     right: &Expr,
 ) -> Option<(Expr, Expr, Expr, RelOp)> {
-    let (sum_side, eff_op) = if exact_eval::constant_rational(right).is_some_and(|r| r.is_zero()) {
-        (left, op)
-    } else if exact_eval::constant_rational(left).is_some_and(|r| r.is_zero()) {
-        (right, flip_op(op))
-    } else {
-        return None;
-    };
-    let Expr::Add(terms) = sum_side else {
-        return None;
-    };
-    if terms.len() != 3 {
-        return None;
-    }
     let (mut pos, mut neg) = (Vec::new(), Vec::new());
-    for t in terms {
-        let (is_pos, arg) = signed_sqrt(t)?;
-        if is_pos {
-            pos.push(arg);
+    let mut c_sum = Rat::zero();
+    collect_sqrt_const(left, 1, &mut pos, &mut neg, &mut c_sum, 0)?;
+    collect_sqrt_const(right, -1, &mut pos, &mut neg, &mut c_sum, 0)?;
+    let total_rads = pos.len() + neg.len();
+    if total_rads == 2 && !c_sum.is_zero() {
+        let c_sq = Expr::Rat(c_sum.checked_mul(&c_sum).ok()?);
+        if c_sum.is_positive() {
+            pos.push(c_sq);
         } else {
-            neg.push(arg);
+            neg.push(c_sq);
         }
+    } else if !(total_rads == 3 && c_sum.is_zero()) {
+        return None;
     }
     match (pos.len(), neg.len()) {
         (2, 1) => Some((
             neg.swap_remove(0),
             pos.swap_remove(0),
             pos.swap_remove(0),
-            flip_op(eff_op),
+            flip_op(op),
         )),
         (1, 2) => Some((
             pos.swap_remove(0),
             neg.swap_remove(0),
             neg.swap_remove(0),
-            eff_op,
+            op,
         )),
         _ => None,
     }

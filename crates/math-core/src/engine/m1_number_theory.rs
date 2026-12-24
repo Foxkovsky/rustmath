@@ -207,11 +207,28 @@ fn mod_chain(problem: &Expr, args: &[Expr]) -> Option<Vec<ChainStep>> {
     let [dividend_expr, divisor_expr] = args else {
         return None;
     };
-    let dividend = closed_int(dividend_expr)?;
     let divisor = closed_int(divisor_expr)?;
     if divisor.is_zero() {
         return None;
     }
+    let Some(dividend) = closed_int(dividend_expr) else {
+        let remainder = super::m1_number_theory_mod::mod_expr_fast(
+            dividend_expr,
+            &divisor,
+            0,
+            closed_int_depth,
+        )?;
+        let lines = vec![line_chain(vec![
+            problem.clone(),
+            Expr::Int(remainder.clone()),
+        ])];
+        return Some(vec![terminal(
+            "arith_mod_eval",
+            Expr::Int(remainder),
+            Vec::new(),
+            lines,
+        )]);
+    };
     let magnitude = divisor.abs();
     let mut remainder = dividend.checked_rem_euclid(&magnitude).ok()?;
     if divisor.is_negative() && !remainder.is_zero() {
@@ -347,35 +364,49 @@ fn arguments(args: &[Expr]) -> Option<Vec<Int>> {
 
 /// Evaluates a closed number-theory expression to an exact integer.
 fn closed_int(expr: &Expr) -> Option<Int> {
+    closed_int_depth(expr, 0)
+}
+
+fn closed_int_depth(expr: &Expr, depth: usize) -> Option<Int> {
+    if depth > 64 {
+        return None;
+    }
     if let Some(value) = numeric(expr) {
         return value.is_integer().then(|| value.numer());
     }
     match expr {
         Expr::Pow(base, exponent) => {
-            let exp = u32::try_from(closed_int(exponent)?.to_i64()?).ok()?;
-            let value = closed_int(base)?;
+            let exp = u32::try_from(closed_int_depth(exponent, depth + 1)?.to_i64()?).ok()?;
+            let value = closed_int_depth(base, depth + 1)?;
             if value.is_zero() && exp == 0 {
                 return None;
             }
             value.checked_pow(exp).ok()
         }
-        Expr::Add(xs) => xs
-            .iter()
-            .try_fold(Int::zero(), |sum, x| sum.checked_add(&closed_int(x)?).ok()),
-        Expr::Mul(xs) => xs.iter().try_fold(Int::one(), |product, x| {
-            product.checked_mul(&closed_int(x)?).ok()
+        Expr::Add(xs) => xs.iter().try_fold(Int::zero(), |sum, x| {
+            sum.checked_add(&closed_int_depth(x, depth + 1)?).ok()
         }),
-        Expr::Func(FuncKind::Gcd, args) => gcd_of(args),
-        Expr::Func(FuncKind::Lcm, args) => lcm_of(args),
+        Expr::Mul(xs) => xs.iter().try_fold(Int::one(), |product, x| {
+            product.checked_mul(&closed_int_depth(x, depth + 1)?).ok()
+        }),
+        Expr::Func(FuncKind::Gcd, args) => gcd_of_depth(args, depth + 1),
+        Expr::Func(FuncKind::Lcm, args) => lcm_of_depth(args, depth + 1),
         Expr::Func(FuncKind::Mod, args) => {
             let [dividend, divisor] = args.as_slice() else {
                 return None;
             };
-            let dividend = closed_int(dividend)?;
-            let divisor = closed_int(divisor)?;
+            let divisor = closed_int_depth(divisor, depth + 1)?;
             if divisor.is_zero() {
                 return None;
             }
+            let Some(dividend) = closed_int_depth(dividend, depth + 1) else {
+                return super::m1_number_theory_mod::mod_expr_fast(
+                    dividend,
+                    &divisor,
+                    depth + 1,
+                    closed_int_depth,
+                );
+            };
             let magnitude = divisor.abs();
             let mut remainder = dividend.checked_rem_euclid(&magnitude).ok()?;
             if divisor.is_negative() && !remainder.is_zero() {
@@ -388,7 +419,12 @@ fn closed_int(expr: &Expr) -> Option<Int> {
 }
 
 fn gcd_of(args: &[Expr]) -> Option<Int> {
-    let values = arguments(args)?;
+    gcd_of_depth(args, 0)
+}
+
+fn gcd_of_depth(args: &[Expr], depth: usize) -> Option<Int> {
+    let values: Option<Vec<Int>> = args.iter().map(|a| closed_int_depth(a, depth)).collect();
+    let values = values?;
     if values.is_empty() {
         return None;
     }
@@ -400,7 +436,12 @@ fn gcd_of(args: &[Expr]) -> Option<Int> {
 }
 
 fn lcm_of(args: &[Expr]) -> Option<Int> {
-    let values = arguments(args)?;
+    lcm_of_depth(args, 0)
+}
+
+fn lcm_of_depth(args: &[Expr], depth: usize) -> Option<Int> {
+    let values: Option<Vec<Int>> = args.iter().map(|a| closed_int_depth(a, depth)).collect();
+    let values = values?;
     if values.is_empty() {
         return None;
     }

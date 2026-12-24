@@ -185,7 +185,15 @@ pub(super) fn is_supported_quadratic(
         return false;
     };
     let Some(a_rat) = a_poly.as_constant() else {
-        return false;
+        let b_poly = coefficients
+            .get(&1)
+            .cloned()
+            .unwrap_or_else(MultiPoly::zero);
+        let c_poly = coefficients
+            .get(&0)
+            .cloned()
+            .unwrap_or_else(MultiPoly::zero);
+        return super::ineq_param_quad_lead::is_supported_lead_quad(a_poly, &b_poly, &c_poly, var);
     };
     if a_rat.is_zero() {
         return false;
@@ -227,7 +235,7 @@ pub(super) fn factored_quadratic_branches(
     var: &SymbolId,
 ) -> Result<Vec<Branch>, Unsupported> {
     let Some(a_rat) = a_poly.as_constant() else {
-        return Ok(Vec::new());
+        return super::ineq_param_quad_lead::lead_quad_branches(op, a_poly, b_poly, c_poly, var);
     };
     if a_rat.is_zero() {
         return Ok(Vec::new());
@@ -287,7 +295,11 @@ pub(super) fn factored_quadratic_branches(
     Ok(out)
 }
 
-fn double_root_answer(op: RelOp, root: Expr, var: &SymbolId) -> Result<Answer, Unsupported> {
+pub(super) fn double_root_answer(
+    op: RelOp,
+    root: Expr,
+    var: &SymbolId,
+) -> Result<Answer, Unsupported> {
     Ok(match op {
         RelOp::Gt | RelOp::Neq => rays(var, root)?,
         RelOp::Ge => all_reals(var),
@@ -296,7 +308,7 @@ fn double_root_answer(op: RelOp, root: Expr, var: &SymbolId) -> Result<Answer, U
     })
 }
 
-fn distinct_roots_answer(
+pub(super) fn distinct_roots_answer(
     op: RelOp,
     lo: Expr,
     hi: Expr,

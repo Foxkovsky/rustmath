@@ -354,12 +354,9 @@ pub(super) fn scaled_root_rat(expr: &Expr) -> Option<(Rat, i64, Expr)> {
         if let Some(v) = exact_eval::constant_rational(f) {
             coeff = coeff.checked_mul(&v).ok()?;
         } else if found.is_none()
-            && let Expr::Func(FuncKind::Root, args) = f
-            && args.len() == 2
-            && let Expr::Int(v) = &args[0]
-            && let Some(d) = v.to_i64().filter(|d| (3..=32).contains(d))
+            && let Some((d, rad)) = super::radical_nested_verify::root_atom(f)
         {
-            found = Some((d, args[1].clone()));
+            found = Some((d, rad));
         } else {
             return None;
         }
@@ -397,11 +394,22 @@ pub(super) fn has_abs(expr: &Expr) -> bool {
 }
 
 pub(super) fn contains_radical(expr: &Expr) -> bool {
+    contains_radical_depth(expr, 0)
+}
+
+fn contains_radical_depth(expr: &Expr, depth: usize) -> bool {
+    if depth > 64 {
+        return true;
+    }
     match expr {
         Expr::Func(FuncKind::Sqrt | FuncKind::Root, _) => true,
-        Expr::Pow(_, e) => exact_eval::constant_rational(e)
-            .is_some_and(|r| r.denom().to_i64().is_some_and(|d| d >= 2)),
-        other => other.any_child(contains_radical),
+        Expr::Pow(b, e) => {
+            exact_eval::constant_rational(e)
+                .is_some_and(|r| r.denom().to_i64().is_some_and(|d| d >= 2))
+                || contains_radical_depth(b, depth + 1)
+                || contains_radical_depth(e, depth + 1)
+        }
+        other => other.any_child(|c| contains_radical_depth(c, depth + 1)),
     }
 }
 

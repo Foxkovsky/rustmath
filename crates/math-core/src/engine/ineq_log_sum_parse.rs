@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::ast::{Constraint, Expr, FuncKind, SymbolId, Unsupported};
+use crate::ast::{Constraint, Expr, FuncKind, MathConst, SymbolId, Unsupported};
 use crate::canon::canon;
 use crate::num::{Int, Rat};
 use crate::poly::rational::{RationalForm, extract_rational};
@@ -24,14 +24,29 @@ pub(super) struct FactorSign {
     pub(super) guards: Vec<Constraint>,
 }
 
+const MAX_DEPTH: usize = 64;
+
 pub(super) fn has_var_log(expr: &Expr, var: &SymbolId) -> bool {
+    has_var_log_depth(expr, var, 0)
+}
+
+fn has_var_log_depth(expr: &Expr, var: &SymbolId, depth: usize) -> bool {
+    if depth > MAX_DEPTH {
+        return false;
+    }
     match expr {
-        Expr::Func(FuncKind::Log | FuncKind::Log10, args) => {
+        Expr::Func(FuncKind::Log | FuncKind::Log10 | FuncKind::Ln, args) => {
             args.iter().any(|a| a.free_symbols().contains(var))
         }
-        Expr::Add(xs) | Expr::Mul(xs) | Expr::Func(_, xs) => xs.iter().any(|x| has_var_log(x, var)),
-        Expr::Pow(b, e) => has_var_log(b, var) || has_var_log(e, var),
-        Expr::Rel(_, a, b) => has_var_log(a, var) || has_var_log(b, var),
+        Expr::Add(xs) | Expr::Mul(xs) | Expr::Func(_, xs) => {
+            xs.iter().any(|x| has_var_log_depth(x, var, depth + 1))
+        }
+        Expr::Pow(b, e) => {
+            has_var_log_depth(b, var, depth + 1) || has_var_log_depth(e, var, depth + 1)
+        }
+        Expr::Rel(_, a, b) => {
+            has_var_log_depth(a, var, depth + 1) || has_var_log_depth(b, var, depth + 1)
+        }
         _ => false,
     }
 }
@@ -71,7 +86,11 @@ fn flatten_log_terms(
     scale: &Rat,
     const_sum: &mut Rat,
     logs: &mut Vec<LogTerm>,
+    depth: usize,
 ) -> Option<()> {
+    if depth > MAX_DEPTH {
+        return None;
+    }
     if let Some(r) = eval_const_rat(expr) {
         *const_sum = const_sum.checked_add(&scale.checked_mul(&r).ok()?).ok()?;
         return Some(());
@@ -79,7 +98,7 @@ fn flatten_log_terms(
     match expr {
         Expr::Add(xs) => xs
             .iter()
-            .try_for_each(|x| flatten_log_terms(x, scale, const_sum, logs)),
+            .try_for_each(|x| flatten_log_terms(x, scale, const_sum, logs, depth + 1)),
         Expr::Mul(xs) => {
             let (mut s, mut rest) = (scale.clone(), Vec::new());
             for x in xs {
@@ -96,7 +115,7 @@ fn flatten_log_terms(
             let [single] = rest.as_slice() else {
                 return None;
             };
-            flatten_log_terms(single, &s, const_sum, logs)
+            flatten_log_terms(single, &s, const_sum, logs, depth + 1)
         }
         Expr::Func(FuncKind::Log, args) if args.len() == 2 => {
             logs.push(LogTerm {
@@ -111,6 +130,14 @@ fn flatten_log_terms(
                 coeff: scale.clone(),
                 arg: args[0].clone(),
                 base: Expr::int(10),
+            });
+            Some(())
+        }
+        Expr::Func(FuncKind::Ln, args) if args.len() == 1 => {
+            logs.push(LogTerm {
+                coeff: scale.clone(),
+                arg: args[0].clone(),
+                base: Expr::constant(MathConst::E),
             });
             Some(())
         }
@@ -182,9 +209,19 @@ pub(super) fn rationalize_log_sum(
     var: &SymbolId,
 ) -> Result<Option<FactorSign>, Unsupported> {
     let (mut const_sum, mut logs) = (Rat::zero(), Vec::new());
-    if flatten_log_terms(expr, &Rat::one(), &mut const_sum, &mut logs).is_none() || logs.is_empty()
+    if flatten_log_terms(expr, &Rat::one(), &mut const_sum, &mut logs, 0).is_none()
+        || logs.is_empty()
     {
         return Ok(None);
+    }
+    if logs
+        .iter()
+        .all(|lt| lt.base == Expr::constant(MathConst::E))
+    {
+        if !const_sum.is_zero() {
+            return Ok(None);
+        }
+        return rationalize_natural_log_sum(&logs, var);
     }
     let Some(unit) = unit_base_gt_one(&logs[0].base) else {
         return Ok(None);
@@ -226,6 +263,29 @@ pub(super) fn rationalize_log_sum(
     build_product_sign(&weights, lcm_den, &rhs_const, guards, var)
 }
 
+fn rationalize_natural_log_sum(
+    logs: &[LogTerm],
+    var: &SymbolId,
+) -> Result<Option<FactorSign>, Unsupported> {
+    let (mut weights, mut lcm_den, mut guards) = (Vec::with_capacity(logs.len()), 1i64, Vec::new());
+    for lt in logs {
+        let (inner, mult) = unwrap_sqrt_arg(&lt.arg);
+        if lt.arg.free_symbols().contains(var) {
+            push_unique(&mut guards, Constraint::positive(lt.arg.clone()));
+            if inner != lt.arg {
+                push_unique(&mut guards, Constraint::non_negative(inner.clone()));
+            }
+        }
+        let w = lt.coeff.checked_mul(&mult).map_err(num_error)?;
+        let Some(den) = w.denom().to_i64().and_then(|d| lcm_i64(lcm_den, d)) else {
+            return Ok(None);
+        };
+        lcm_den = den;
+        weights.push((w, inner));
+    }
+    build_product_sign(&weights, lcm_den, &Rat::one(), guards, var)
+}
+
 fn build_product_sign(
     weights: &[(Rat, Expr)],
     lcm_den: i64,
@@ -254,21 +314,23 @@ fn build_product_sign(
         let Some(rf) = extract_rational(&canon(arg)?, var)? else {
             return Ok(None);
         };
-        add_domain_from_rf(&rf, arg, var, &mut pos_polys, &mut neq_polys, &mut guards)?;
+        if !add_domain_from_rf(&rf, arg, var, &mut pos_polys, &mut neq_polys, &mut guards)? {
+            return Ok(None);
+        }
         let mag = usize::try_from(n.unsigned_abs()).map_err(|_| Unsupported::OutOfScope("exp"))?;
         let (pn, pd) = (poly_pow(&rf.numer, mag)?, poly_pow(&rf.denom, mag)?);
+        let Some(next_sign) =
+            apply_odd_sign(neg_sign, if n > 0 { &rf.denom } else { &rf.numer }, mag)?
+        else {
+            return Ok(None);
+        };
+        neg_sign = next_sign;
         if n > 0 {
             pos_p = pos_p.checked_mul(&pn)?;
             neg_p = neg_p.checked_mul(&pd)?;
-            if mag % 2 == 1 && rf.denom.degree().unwrap_or(0) > 0 {
-                neg_sign = neg_sign.checked_mul(&rf.denom)?;
-            }
         } else {
             neg_p = neg_p.checked_mul(&pn)?;
             pos_p = pos_p.checked_mul(&pd)?;
-            if mag % 2 == 1 && rf.numer.degree().unwrap_or(0) > 0 {
-                neg_sign = neg_sign.checked_mul(&rf.numer)?;
-            }
         }
         if pos_p.degree().unwrap_or(0) > MAX_DEG || neg_p.degree().unwrap_or(0) > MAX_DEG {
             return Ok(None);
@@ -293,15 +355,46 @@ fn add_domain_from_rf(
     pos_polys: &mut Vec<UniPoly>,
     neq_polys: &mut Vec<UniPoly>,
     guards: &mut Vec<Constraint>,
-) -> Result<(), Unsupported> {
+) -> Result<bool, Unsupported> {
     if arg.free_symbols().contains(var) {
         pos_polys.push(rf.numer.checked_mul(&rf.denom)?);
+    } else {
+        let ok = rf.numer.degree().unwrap_or(0) == 0
+            && rf.denom.degree().unwrap_or(0) == 0
+            && rf
+                .numer
+                .coeff(0)
+                .checked_mul(&rf.denom.coeff(0))
+                .is_ok_and(|prod| prod.is_positive());
+        if !ok {
+            return Ok(false);
+        }
     }
     if rf.denom.degree().unwrap_or(0) > 0 {
         neq_polys.push(rf.denom.clone());
         push_unique(guards, Constraint::non_zero(rf.denom.to_expr(var)));
     }
-    Ok(())
+    Ok(true)
+}
+
+fn apply_odd_sign(
+    neg_sign: UniPoly,
+    poly: &UniPoly,
+    mag: usize,
+) -> Result<Option<UniPoly>, Unsupported> {
+    if mag.is_multiple_of(2) {
+        return Ok(Some(neg_sign));
+    }
+    if poly.is_zero() {
+        return Ok(None);
+    }
+    if poly.degree().unwrap_or(0) > 0 {
+        Ok(Some(neg_sign.checked_mul(poly)?))
+    } else if poly.coeff(0).is_negative() {
+        Ok(Some(neg_sign.checked_scale(&Rat::from_i64(-1))?))
+    } else {
+        Ok(Some(neg_sign))
+    }
 }
 
 fn poly_pow(p: &UniPoly, k: usize) -> Result<UniPoly, Unsupported> {

@@ -75,6 +75,11 @@ fn parse(problem: &Expr) -> Option<Form> {
     if let Some(form) = super::radical_eq_ext2_parse::parse_reciprocal_root(left, right) {
         return Some(Form::Extended(super::radical_eq_ext::ExtForm::Ext2(form)));
     }
+    if let Some(nested) = super::radical_nested::parse(left, right) {
+        return Some(Form::Extended(super::radical_eq_ext::ExtForm::Ext2(
+            super::radical_eq_ext2::ExtForm2::NestedSqrt(nested),
+        )));
+    }
     parse_side(left, right)
         .or_else(|| parse_side(right, left))
         .or_else(|| super::m2_radical_filter::parse_squared_sqrt(left, right))

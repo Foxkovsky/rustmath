@@ -29,6 +29,7 @@ pub(super) fn consequence_poly(l1: &Expr, r1: &Expr) -> Option<Expr> {
         .or_else(|| monomial_cbrt_poly(l1, r1))
         .or_else(|| super::single_sqrt_rat_verify::consequence_poly(l1, r1))
         .or_else(|| super::radical_power_subst_verify::consequence_poly(l1, r1))
+        .or_else(|| super::radical_nested_verify::consequence_poly(l1, r1))
 }
 
 pub(super) fn split_three_sqrts(l1: &Expr, r1: &Expr) -> Option<(Expr, Expr, Expr, [i8; 3])> {

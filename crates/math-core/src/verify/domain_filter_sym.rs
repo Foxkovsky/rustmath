@@ -267,3 +267,72 @@ fn odd_root(step: &crate::ast::Step) -> Option<VerifyFailure> {
     }
     Some(VerifyFailure::NonZeroResidual)
 }
+
+/// True when `candidate` provably violates an active or intrinsic domain guard.
+pub(super) fn symbolic_domain_violated(
+    ctx: &VerificationContext<'_>,
+    var: &crate::ast::SymbolId,
+    candidate: &Expr,
+) -> bool {
+    use core::cmp::Ordering;
+    let mut required = std::collections::BTreeSet::new();
+    domain_check::collect_required(
+        ctx.original_problem,
+        ctx.active_domain.base_set,
+        &mut required,
+    );
+    ctx.active_domain
+        .constraints
+        .iter()
+        .chain(required.iter())
+        .any(|constraint| match constraint {
+            crate::ast::Constraint::NonZero(arg) => {
+                let sub = domain_check::substitute_expr(arg, var, candidate);
+                eval::eval_diff_is_zero(&sub, &Expr::int(0))
+                    || exact_eval::constant_expr_value(&sub).is_some_and(|v| v.is_zero())
+            }
+            crate::ast::Constraint::Positive(arg) => {
+                let sub = domain_check::substitute_expr(arg, var, candidate);
+                let neg = Expr::mul(vec![Expr::int(-1), sub.clone()]);
+                eval::eval_diff_is_zero(&sub, &Expr::int(0))
+                    || exact_eval::is_provably_positive_const(&neg)
+                    || super::m4_support::sign_of(&sub).is_some_and(|s| s != Ordering::Greater)
+                    || super::rat_interval::rat_interval(&sub, 0)
+                        .is_some_and(|(_, hi)| !hi.is_positive())
+            }
+            crate::ast::Constraint::NonNegative(arg) => {
+                let sub = domain_check::substitute_expr(arg, var, candidate);
+                let neg = Expr::mul(vec![Expr::int(-1), sub.clone()]);
+                exact_eval::is_provably_positive_const(&neg)
+                    || super::m4_support::sign_of(&sub) == Some(Ordering::Less)
+                    || super::rat_interval::rat_interval(&sub, 0)
+                        .is_some_and(|(_, hi)| hi.is_negative())
+            }
+            _ => false,
+        })
+}
+
+/// True when substituting `candidate` yields a provably nonzero constant residual.
+pub(super) fn const_residual_nonzero(
+    ctx: &VerificationContext<'_>,
+    var: &crate::ast::SymbolId,
+    candidate: &Expr,
+) -> bool {
+    let Some((RelOp::Eq, left, right)) = rel_parts(ctx.original_problem) else {
+        return false;
+    };
+    let sub_l = domain_check::substitute_expr(left, var, candidate);
+    let sub_r = domain_check::substitute_expr(right, var, candidate);
+    if super::log_eq_reduce_verify::check_log_quotient(&sub_l, &sub_r) == Some(false)
+        || super::exp_eq_verify::substituted_exp_nonzero(&sub_l, &sub_r)
+        || super::exp_log_ext_verify::substituted_exp_log_nonzero(&sub_l, &sub_r)
+    {
+        return true;
+    }
+    let sub = super::solution::difference_expr(&sub_l, &sub_r);
+    super::m4_support::sign_of(&sub).is_some_and(|s| s != core::cmp::Ordering::Equal)
+        || super::log_eq_reduce_verify::exact_log_sum_sign(&sub)
+            .is_some_and(|s| s != core::cmp::Ordering::Equal)
+        || super::rat_interval::rat_interval(&sub, 0)
+            .is_some_and(|(lo, hi)| lo.is_positive() || hi.is_negative())
+}

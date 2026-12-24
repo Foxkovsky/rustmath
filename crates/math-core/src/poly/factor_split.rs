@@ -29,6 +29,9 @@ pub(super) fn split_special(p: UniPoly) -> Result<Vec<Factor>, Unsupported> {
     if let Some(parts) = split_even(&p)? {
         return split_parts(parts);
     }
+    if let Some(parts) = split_reciprocal_even(&p)? {
+        return split_parts(parts);
+    }
     if p.degree().is_some_and(|degree| degree == 4 || degree == 5)
         && let Some(parts) = split_monic_quadratic(&p)?
     {
@@ -223,6 +226,76 @@ fn quadratic_factor(root: &Rat) -> Result<UniPoly, Unsupported> {
 
 fn cubic_factor(root: &Rat) -> Result<UniPoly, Unsupported> {
     UniPoly::from_coeffs(vec![root.neg_val(), Rat::zero(), Rat::zero(), Rat::one()])
+}
+
+/// Factors monic palindromic or skew-palindromic polynomials of degree 4 or 6
+/// via the exact rational substitution `t = x + 1/x` (or `t = x - 1/x`).
+fn split_reciprocal_even(p: &UniPoly) -> Result<Option<Vec<UniPoly>>, Unsupported> {
+    let Some((reduced, skew)) = reciprocal_reduced_poly(p)? else {
+        return Ok(None);
+    };
+    let roots = super::factor::rational_roots(&reduced)?;
+    if roots.is_empty() {
+        return Ok(None);
+    }
+    let parts = divide_roots(p, &roots, |r| {
+        let c0 = if skew { Rat::from_i64(-1) } else { Rat::one() };
+        UniPoly::from_coeffs(vec![c0, r.neg_val(), Rat::one()])
+    })?;
+    if parts.len() == 1 && parts[0] == *p {
+        return Ok(None);
+    }
+    verify_product(p, &parts)?;
+    Ok(Some(parts))
+}
+
+fn reciprocal_reduced_poly(p: &UniPoly) -> Result<Option<(UniPoly, bool)>, Unsupported> {
+    let one = Rat::one();
+    let neg_one = Rat::from_i64(-1);
+    let to_u = crate::canon::eval::to_unsupported;
+    match p.degree() {
+        Some(4) if p.coeff(4) == one && p.coeff(0) == one && p.coeff(1) == p.coeff(3) => {
+            let c0 = p.coeff(2).checked_sub(&Rat::from_i64(2)).map_err(to_u)?;
+            Ok(Some((
+                UniPoly::from_coeffs(vec![c0, p.coeff(3), one])?,
+                false,
+            )))
+        }
+        Some(4) if p.coeff(4) == one && p.coeff(0) == one && p.coeff(1) == p.coeff(3).neg_val() => {
+            let c0 = p.coeff(2).checked_add(&Rat::from_i64(2)).map_err(to_u)?;
+            Ok(Some((
+                UniPoly::from_coeffs(vec![c0, p.coeff(3), one])?,
+                true,
+            )))
+        }
+        Some(6)
+            if p.coeff(6) == one
+                && p.coeff(0) == one
+                && p.coeff(1) == p.coeff(5)
+                && p.coeff(2) == p.coeff(4) =>
+        {
+            let (b, c, d) = (p.coeff(5), p.coeff(4), p.coeff(3));
+            let c1 = c.checked_sub(&Rat::from_i64(3)).map_err(to_u)?;
+            let c0 = d
+                .checked_sub(&b.checked_mul(&Rat::from_i64(2)).map_err(to_u)?)
+                .map_err(to_u)?;
+            Ok(Some((UniPoly::from_coeffs(vec![c0, c1, b, one])?, false)))
+        }
+        Some(6)
+            if p.coeff(6) == one
+                && p.coeff(0) == neg_one
+                && p.coeff(1) == p.coeff(5)
+                && p.coeff(2) == p.coeff(4).neg_val() =>
+        {
+            let (b, c, d) = (p.coeff(5), p.coeff(4), p.coeff(3));
+            let c1 = c.checked_add(&Rat::from_i64(3)).map_err(to_u)?;
+            let c0 = d
+                .checked_add(&b.checked_mul(&Rat::from_i64(2)).map_err(to_u)?)
+                .map_err(to_u)?;
+            Ok(Some((UniPoly::from_coeffs(vec![c0, c1, b, one])?, true)))
+        }
+        _ => Ok(None),
+    }
 }
 
 fn exact_sqrt(value: &Rat) -> Result<Option<Rat>, Unsupported> {

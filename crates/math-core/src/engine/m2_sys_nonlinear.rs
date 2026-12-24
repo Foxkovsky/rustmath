@@ -84,7 +84,7 @@ pub(crate) fn reduce_3x3(
         }
     }
     if linear.len() != 2 {
-        return Ok(None);
+        return super::m2_sys_nonlinear_3x3::reduce_ext_3x3(vars, residuals);
     }
     let Some(target) = (0..3).find(|index| !linear.contains(index)) else {
         return Ok(None);

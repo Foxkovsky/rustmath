@@ -393,7 +393,7 @@ fn vieta(a: &MultiPoly, b: &MultiPoly, c: &MultiPoly, values: &[SymQuadSurd]) ->
     matches!((sum.checked_sub(&s), product.checked_sub(&p)), (Ok(ds), Ok(dp)) if ds.is_zero() && dp.is_zero())
 }
 
-fn param_sign(domain: &Domain, poly: &MultiPoly) -> Option<Sign> {
+pub(crate) fn param_sign(domain: &Domain, poly: &MultiPoly) -> Option<Sign> {
     sign_of(domain, poly)
         .or_else(|| super::sym_surd_interval::sign_under_domain_ineqs(domain, poly))
 }

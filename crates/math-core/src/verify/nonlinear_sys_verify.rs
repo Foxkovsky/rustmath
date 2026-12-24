@@ -10,6 +10,7 @@ mod certificate;
 mod projection;
 mod substitution;
 mod symmetric;
+mod system_3x3;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -18,7 +19,6 @@ use crate::ast::{
 };
 use crate::num::Rat;
 use crate::poly::multivar::MultiPoly;
-use crate::poly::unipoly::UniPoly;
 
 use super::eval;
 use super::obligations::VerificationContext;
@@ -47,6 +47,10 @@ pub(crate) fn check(
     }
     if ctx.target_vars.len() == 2 {
         substitution::check(ctx, step).ok_or(VerifyFailure::NonlinearTupleMismatch)?;
+    } else if ctx.target_vars.len() == 3 {
+        system_3x3::check(ctx, step).ok_or(VerifyFailure::NonlinearTupleMismatch)?;
+    } else {
+        return Err(VerifyFailure::NonlinearTupleMismatch);
     }
     match ctx.answer {
         None => Ok(Confidence::Proved),
@@ -58,10 +62,10 @@ pub(crate) fn check(
             check_tuples(ctx, vars, tuples, *completeness)?;
             Ok(Confidence::Proved)
         }
-        // Every scalar 2×2 step above established the count on the admissible domain.
+        // Every scalar step above established the exact real solution count on the active domain.
         Some(Answer::NoSolution {
             base_set: BaseSet::Real,
-        }) if ctx.target_vars.len() == 2 => Ok(Confidence::Proved),
+        }) => Ok(Confidence::Proved),
         _ => Err(VerifyFailure::NonlinearTupleMismatch),
     }
 }

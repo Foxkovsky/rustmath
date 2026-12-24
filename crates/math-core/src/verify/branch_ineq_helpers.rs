@@ -6,7 +6,7 @@ use crate::ast::{Bound, Domain, Endpoint, Interval, RelOp};
 use crate::poly::multivar::MultiPoly;
 
 use super::sym_surd::{
-    self, Sign, SymQuadSurd, coeff, discriminant, holds, negate, residual_at, sign_of,
+    self, Sign, SymQuadSurd, coeff, discriminant, holds, negate, param_sign, residual_at,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -35,12 +35,12 @@ pub(super) fn expected_cells(
         return None;
     }
     match *coeffs.keys().next_back().unwrap_or(&0) {
-        0 => Some(if holds(op, sign_of(domain, &coeff(coeffs, 0))?) {
+        0 => Some(if holds(op, param_sign(domain, &coeff(coeffs, 0))?) {
             Expected::All
         } else {
             Expected::Empty
         }),
-        1 => linear_expected(op, sign_of(domain, &coeff(coeffs, 1))?),
+        1 => linear_expected(op, param_sign(domain, &coeff(coeffs, 1))?),
         2 => quadratic_expected(op, coeffs, domain),
         _ => None,
     }
@@ -82,12 +82,12 @@ pub(super) fn quadratic_expected(
     domain: &Domain,
 ) -> Option<Expected> {
     let a = coeff(coeffs, 2);
-    let sign = sign_of(domain, &a)?;
+    let sign = param_sign(domain, &a)?;
     if !matches!(sign, Sign::Positive | Sign::Negative) {
         return None;
     }
     let disc = discriminant(&a, &coeff(coeffs, 1), &coeff(coeffs, 0)).ok()?;
-    Some(match sign_of(domain, &disc)? {
+    Some(match param_sign(domain, &disc)? {
         Sign::Negative => {
             if holds(op, sign) {
                 Expected::All
@@ -123,7 +123,7 @@ pub(super) fn real_roots(coeffs: &BTreeMap<u32, MultiPoly>, domain: &Domain) -> 
     match *coeffs.keys().next_back().unwrap_or(&0) {
         0 => Some(0),
         1 => Some(1),
-        2 => match sign_of(
+        2 => match param_sign(
             domain,
             &discriminant(&coeff(coeffs, 2), &coeff(coeffs, 1), &coeff(coeffs, 0)).ok()?,
         )? {
@@ -197,7 +197,12 @@ fn distinct(values: &[SymQuadSurd]) -> usize {
     unique.len()
 }
 
-pub(super) fn structure_ok(parsed: &[ParsedInterval], expected: &Expected) -> bool {
+pub(super) fn structure_ok(
+    parsed: &[ParsedInterval],
+    expected: &Expected,
+    roots: Option<usize>,
+    domain: &Domain,
+) -> bool {
     match expected {
         Expected::All => {
             parsed.len() == 1 && parsed[0].lower.is_none() && parsed[0].upper.is_none()
@@ -206,9 +211,13 @@ pub(super) fn structure_ok(parsed: &[ParsedInterval], expected: &Expected) -> bo
         Expected::Ray { side, inclusive } => {
             parsed.len() == 1 && ray_ok(&parsed[0], *side, *inclusive)
         }
-        Expected::TwoRays { inclusive } => parsed.len() == 2 && two_rays_ok(parsed, *inclusive),
-        Expected::ThreeOpen => parsed.len() == 3 && three_open_ok(parsed),
-        Expected::Segment { inclusive } => parsed.len() == 1 && segment_ok(&parsed[0], *inclusive),
+        Expected::TwoRays { inclusive } => {
+            parsed.len() == 2 && two_rays_ok(parsed, *inclusive, roots, domain)
+        }
+        Expected::ThreeOpen => parsed.len() == 3 && three_open_ok(parsed, domain),
+        Expected::Segment { inclusive } => {
+            parsed.len() == 1 && segment_ok(&parsed[0], *inclusive, domain)
+        }
         Expected::Empty => false,
     }
 }
@@ -221,35 +230,125 @@ fn point_ok(interval: &ParsedInterval) -> bool {
         && interval.lower == interval.upper
 }
 
-fn segment_ok(interval: &ParsedInterval, inclusive: bool) -> bool {
-    interval.lower.is_some()
-        && interval.upper.is_some()
-        && interval.lower_incl == inclusive
-        && interval.upper_incl == inclusive
-        && (inclusive || interval.lower != interval.upper)
+fn segment_ok(interval: &ParsedInterval, inclusive: bool, domain: &Domain) -> bool {
+    let (Some(lo), Some(hi)) = (&interval.lower, &interval.upper) else {
+        return false;
+    };
+    interval.lower_incl == inclusive && interval.upper_incl == inclusive && sym_lt(lo, hi, domain)
 }
 
-fn two_rays_ok(parsed: &[ParsedInterval], inclusive: bool) -> bool {
-    let (first, second) = (&parsed[0], &parsed[1]);
-    (ray_ok(first, Side::Below, inclusive) && ray_ok(second, Side::Above, inclusive))
-        || (ray_ok(first, Side::Above, inclusive) && ray_ok(second, Side::Below, inclusive))
+fn two_rays_ok(
+    parsed: &[ParsedInterval],
+    inclusive: bool,
+    roots: Option<usize>,
+    domain: &Domain,
+) -> bool {
+    let (below, above) = if ray_ok(&parsed[0], Side::Below, inclusive)
+        && ray_ok(&parsed[1], Side::Above, inclusive)
+    {
+        (&parsed[0], &parsed[1])
+    } else if ray_ok(&parsed[0], Side::Above, inclusive)
+        && ray_ok(&parsed[1], Side::Below, inclusive)
+    {
+        (&parsed[1], &parsed[0])
+    } else {
+        return false;
+    };
+    let (Some(lo), Some(hi)) = (&below.upper, &above.lower) else {
+        return false;
+    };
+    match roots {
+        Some(1) => {
+            lo == hi
+                || hi.checked_sub(lo).is_ok_and(|d| {
+                    d.is_zero_mod(&sym_surd::zero_constraints(domain))
+                        .unwrap_or(false)
+                })
+        }
+        Some(2) => sym_lt(lo, hi, domain),
+        _ => false,
+    }
 }
 
-fn three_open_ok(parsed: &[ParsedInterval]) -> bool {
+fn three_open_ok(parsed: &[ParsedInterval], domain: &Domain) -> bool {
     let (first, middle, last) = (&parsed[0], &parsed[1], &parsed[2]);
+    let (Some(lo), Some(hi)) = (&middle.lower, &middle.upper) else {
+        return false;
+    };
     first.lower.is_none()
         && first.upper.is_some()
         && !first.upper_incl
-        && middle.lower.is_some()
-        && middle.upper.is_some()
         && !middle.lower_incl
         && !middle.upper_incl
         && last.lower.is_some()
         && last.upper.is_none()
         && !last.lower_incl
         && first.upper == middle.lower
-        && middle.lower != middle.upper
         && middle.upper == last.lower
+        && sym_lt(lo, hi, domain)
+}
+
+fn sym_lt(lo: &SymQuadSurd, hi: &SymQuadSurd, domain: &Domain) -> bool {
+    let Ok(diff) = hi.checked_sub(lo) else {
+        return false;
+    };
+    if diff.b().is_zero() {
+        return poly_ratio_pos(diff.a(), diff.den(), domain);
+    }
+    let Some(rad) = diff.radicand() else {
+        return false;
+    };
+    if param_sign(domain, rad) != Some(Sign::Positive) {
+        return false;
+    }
+    if diff.a().is_zero() {
+        return poly_ratio_pos(diff.b(), diff.den(), domain);
+    }
+    let Some(den_sign @ (Sign::Positive | Sign::Negative)) = param_sign(domain, diff.den()) else {
+        return false;
+    };
+    let Some(num_sign) = surd_num_sign(diff.a(), diff.b(), rad, domain) else {
+        return false;
+    };
+    num_sign == den_sign
+}
+
+fn poly_ratio_pos(num: &MultiPoly, den: &MultiPoly, domain: &Domain) -> bool {
+    if let Ok(Some(q)) = num.exact_div_by(den)
+        && sym_surd::nonzero(domain, den)
+    {
+        return param_sign(domain, &q) == Some(Sign::Positive);
+    }
+    if let Ok(Some(q)) = den.exact_div_by(num)
+        && sym_surd::nonzero(domain, num)
+    {
+        return param_sign(domain, &q) == Some(Sign::Positive);
+    }
+    matches!(
+        (param_sign(domain, num), param_sign(domain, den)),
+        (Some(Sign::Positive), Some(Sign::Positive)) | (Some(Sign::Negative), Some(Sign::Negative))
+    )
+}
+
+fn surd_num_sign(a: &MultiPoly, b: &MultiPoly, rad: &MultiPoly, domain: &Domain) -> Option<Sign> {
+    let (sa, sb) = (param_sign(domain, a)?, param_sign(domain, b)?);
+    match (sa, sb) {
+        (Sign::Positive, Sign::Positive) => Some(Sign::Positive),
+        (Sign::Negative, Sign::Negative) => Some(Sign::Negative),
+        (Sign::Positive, Sign::Negative) | (Sign::Negative, Sign::Positive) => {
+            let delta = a
+                .checked_mul(a)
+                .ok()?
+                .checked_sub(&b.checked_mul(b).ok()?.checked_mul(rad).ok()?)
+                .ok()?;
+            match param_sign(domain, &delta)? {
+                Sign::Positive => Some(sa),
+                Sign::Negative => Some(sb),
+                _ => None,
+            }
+        }
+        _ => None,
+    }
 }
 
 fn ray_ok(interval: &ParsedInterval, side: Side, inclusive: bool) -> bool {

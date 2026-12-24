@@ -352,12 +352,9 @@ pub(super) fn scaled_any_root(expr: &Expr) -> Option<(Rat, i64, Expr)> {
         if let Some(v) = as_rat(f) {
             coeff = coeff.checked_mul(&v).ok()?;
         } else if found.is_none()
-            && let Expr::Func(FuncKind::Root, args) = f
-            && args.len() == 2
-            && let Expr::Int(v) = &args[0]
-            && let Some(d) = v.to_i64().filter(|d| (3..=32).contains(d))
+            && let Some((d, rad)) = super::radical_nested::root_atom(f)
         {
-            found = Some((d, args[1].clone()));
+            found = Some((d, rad));
         } else {
             return None;
         }

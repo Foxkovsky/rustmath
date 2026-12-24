@@ -377,25 +377,25 @@ pub(crate) fn exact_log_sum_sign(expr: &Expr) -> Option<Ordering> {
     Some(if base_gt_one { ord } else { ord.reverse() })
 }
 
-/// Proves `left == right` when one side is a log quotient `A / B` and the other is rational `c`.
-pub(crate) fn check_log_quotient_zero(left: &Expr, right: &Expr) -> bool {
-    let Some((num, den, c)) = split_quotient(left)
+/// Exact truth value of `left == right` when one side is a log quotient `A / B` and the other is rational `c`.
+pub(crate) fn check_log_quotient(left: &Expr, right: &Expr) -> Option<bool> {
+    let (num, den, c) = split_quotient(left)
         .and_then(|(n, d)| Some((n, d, exact_eval::constant_rational(right)?)))
         .or_else(|| {
             split_quotient(right)
                 .and_then(|(n, d)| Some((n, d, exact_eval::constant_rational(left)?)))
-        })
-    else {
-        return false;
-    };
-    let Some(den_sign) = exact_log_sum_sign(&den) else {
-        return false;
-    };
+        })?;
+    let den_sign = exact_log_sum_sign(&den)?;
     if den_sign == Ordering::Equal {
-        return false;
+        return Some(false);
     }
     let diff = Expr::add(vec![num, Expr::mul(vec![Expr::Rat(c.neg_val()), den])]);
-    exact_log_sum_sign(&diff) == Some(Ordering::Equal)
+    Some(exact_log_sum_sign(&diff)? == Ordering::Equal)
+}
+
+/// Proves `left == right` when one side is a log quotient `A / B` and the other is rational `c`.
+pub(crate) fn check_log_quotient_zero(left: &Expr, right: &Expr) -> bool {
+    check_log_quotient(left, right) == Some(true)
 }
 
 fn expected_exponentiated(

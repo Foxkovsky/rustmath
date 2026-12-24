@@ -449,3 +449,11 @@ pub(crate) fn substituted_exp_log_zero(left: &Expr, right: &Expr) -> bool {
     };
     lv == rv
 }
+
+/// Proves a substituted constant exponential-log equality fails (`left != right`).
+pub(crate) fn substituted_exp_log_nonzero(left: &Expr, right: &Expr) -> bool {
+    let (Some(lv), Some(rv)) = (eval_const_exp_log(left, 0), eval_const_exp_log(right, 0)) else {
+        return false;
+    };
+    lv != rv
+}

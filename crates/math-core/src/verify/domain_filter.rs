@@ -299,7 +299,7 @@ pub(crate) fn check_domain_filter(
         }
     }
     for candidate in discarded {
-        if candidate_is_valid(ctx, &var, candidate) {
+        if !candidate_is_provably_invalid(ctx, &var, candidate) {
             return Some(VerifyFailure::ValidRootDiscarded(candidate.clone()));
         }
     }
@@ -413,6 +413,35 @@ fn symbolic_domain_holds(ctx: &VerificationContext<'_>, var: &SymbolId, root: &E
 }
 fn candidate_is_valid(ctx: &VerificationContext<'_>, var: &SymbolId, candidate: &Expr) -> bool {
     root_zero(ctx, var, candidate) && root_domain_ok(ctx, var, candidate)
+}
+
+fn candidate_is_provably_invalid(
+    ctx: &VerificationContext<'_>,
+    var: &SymbolId,
+    candidate: &Expr,
+) -> bool {
+    if candidate_is_valid(ctx, var, candidate) {
+        return false;
+    }
+    if let Some(value) = exact_eval::constant_expr_value(candidate) {
+        if !domain_holds(ctx, var, &value) {
+            return true;
+        }
+        if exact_eval::eval_at_point(ctx.original_problem, var, &value)
+            .is_some_and(|v| !v.is_zero())
+        {
+            return true;
+        }
+        if rel_parts(ctx.original_problem).is_some_and(|(op, l, r)| {
+            op == RelOp::Eq
+                && super::radical_empty::satisfies_at_surd(l, r, var, &value) == Some(false)
+        }) {
+            return true;
+        }
+        return super::domain_filter_sym::const_residual_nonzero(ctx, var, candidate);
+    }
+    super::domain_filter_sym::symbolic_domain_violated(ctx, var, candidate)
+        || super::domain_filter_sym::const_residual_nonzero(ctx, var, candidate)
 }
 fn kept_root_failure(
     ctx: &VerificationContext<'_>,

@@ -234,3 +234,226 @@ fn flatten_add<'a>(expr: &'a Expr, out: &mut Vec<&'a Expr>) {
     }
     walk(expr, out, 0);
 }
+
+const EPS: f64 = 1e-9;
+const GRID_POINTS: usize = 64;
+
+#[derive(Clone, Copy)]
+struct Span {
+    lo: f64,
+    hi: f64,
+    per: f64,
+    lo_cl: bool,
+    hi_cl: bool,
+}
+
+/// Validates ordering, period span, midpoints, endpoints, pairwise disjointness
+/// mod period, and complement completeness for `Answer::PeriodicIntervalSet`.
+pub(super) fn check_periodic_intervals_valid(
+    problem: &Expr,
+    var: &SymbolId,
+    intervals: &[crate::ast::PeriodicInterval],
+    satisfies: fn(&Expr, &SymbolId, &Expr) -> Option<bool>,
+    rat_of: fn(f64) -> Option<Rat>,
+) -> bool {
+    let Some(spans) = parse_spans(intervals) else {
+        return false;
+    };
+    if !pairwise_disjoint(&spans) {
+        return false;
+    }
+    for (interval, span) in intervals.iter().zip(&spans) {
+        if !check_single_interval(problem, var, interval, *span, &spans, satisfies, rat_of) {
+            return false;
+        }
+    }
+    check_complement_unsatisfied(problem, var, &spans, satisfies, rat_of)
+}
+
+fn check_single_interval(
+    problem: &Expr,
+    var: &SymbolId,
+    interval: &crate::ast::PeriodicInterval,
+    span: Span,
+    all: &[Span],
+    satisfies: fn(&Expr, &SymbolId, &Expr) -> Option<bool>,
+    rat_of: fn(f64) -> Option<Rat>,
+) -> bool {
+    for k in [0, 1] {
+        let mid = Expr::add(vec![
+            Expr::mul(vec![
+                Expr::add(vec![interval.lower.clone(), interval.upper.clone()]),
+                Expr::rat(1, 2),
+            ]),
+            Expr::mul(vec![interval.period.clone(), Expr::int(k)]),
+        ]);
+        if satisfies(problem, var, &mid) != Some(true) {
+            return false;
+        }
+    }
+    for (endpoint, closed) in [
+        (&interval.lower, interval.lower_closed),
+        (&interval.upper, interval.upper_closed),
+    ] {
+        let accepted = satisfies(problem, var, endpoint);
+        if (closed && accepted != Some(true)) || (!closed && accepted == Some(true)) {
+            return false;
+        }
+    }
+    if span.hi - span.lo < span.per - EPS {
+        let delta = if span.hi - span.lo > 1e-6 {
+            ((span.hi - span.lo) * 1e-3).min(1e-2)
+        } else {
+            1e-4
+        };
+        for outside in [span.lo - delta, span.hi + delta] {
+            if covered_by_spans(outside, all, -EPS) {
+                continue;
+            }
+            if let Some(pt) = rat_of(outside)
+                && satisfies(problem, var, &Expr::Rat(pt)) == Some(true)
+            {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+fn parse_spans(intervals: &[crate::ast::PeriodicInterval]) -> Option<Vec<Span>> {
+    let mut out = Vec::with_capacity(intervals.len());
+    for iv in intervals {
+        let lo = super::numeric_eval::numeric_value(&iv.lower)?;
+        let hi = super::numeric_eval::numeric_value(&iv.upper)?;
+        let per = super::numeric_eval::numeric_value(&iv.period)?;
+        if !(lo.is_finite() && hi.is_finite() && per.is_finite() && per > EPS) {
+            return None;
+        }
+        if lo > hi + EPS || hi - lo > per + EPS {
+            return None;
+        }
+        if (hi - lo).abs() <= EPS && !(iv.lower_closed && iv.upper_closed) {
+            return None;
+        }
+        out.push(Span {
+            lo,
+            hi,
+            per,
+            lo_cl: iv.lower_closed,
+            hi_cl: iv.upper_closed,
+        });
+    }
+    Some(out)
+}
+
+fn arcs_in_period(s: Span) -> Vec<(f64, f64, bool, bool)> {
+    let span = (s.hi - s.lo).max(0.0);
+    if span >= s.per - EPS {
+        return vec![(0.0, s.per, true, true)];
+    }
+    let a = s.lo.rem_euclid(s.per);
+    let b = a + span;
+    if b <= s.per + EPS {
+        vec![(a, b.min(s.per), s.lo_cl, s.hi_cl)]
+    } else {
+        vec![(a, s.per, s.lo_cl, true), (0.0, b - s.per, true, s.hi_cl)]
+    }
+}
+
+fn arcs_overlap(a: (f64, f64, bool, bool), b: (f64, f64, bool, bool), per: f64) -> bool {
+    const GAP: f64 = 1e-7;
+    if a.0.max(b.0) < a.1.min(b.1) - GAP
+        || ((a.0 - b.0).abs() < GAP && (a.1 - b.1).abs() < GAP)
+        || ((a.1 - b.0).abs() < GAP && a.3 && b.2)
+        || ((b.1 - a.0).abs() < GAP && b.3 && a.2)
+        || ((a.1 - per).abs() < GAP && b.0.abs() < GAP && a.3 && b.2)
+    {
+        return true;
+    }
+    (b.1 - per).abs() < GAP && a.0.abs() < GAP && b.3 && a.2
+}
+
+fn pairwise_disjoint(spans: &[Span]) -> bool {
+    for i in 0..spans.len() {
+        for j in (i + 1)..spans.len() {
+            let (s1, s2) = (spans[i], spans[j]);
+            if (s1.per - s2.per).abs() <= 1e-7 {
+                let (a1, a2) = (arcs_in_period(s1), arcs_in_period(s2));
+                if a1
+                    .iter()
+                    .any(|&u| a2.iter().any(|&v| arcs_overlap(u, v, s1.per)))
+                {
+                    return false;
+                }
+            } else {
+                for k in -4..=4 {
+                    let shift = f64::from(k) * s2.per;
+                    if s1.lo.max(s2.lo + shift) < s1.hi.min(s2.hi + shift) - 1e-7 {
+                        return false;
+                    }
+                }
+            }
+        }
+    }
+    true
+}
+
+fn covered_by_spans(x: f64, spans: &[Span], margin: f64) -> bool {
+    spans.iter().any(|s| {
+        let k = ((x - s.lo) / s.per).floor();
+        [k - 1.0, k, k + 1.0].into_iter().any(|shift| {
+            let y = x - shift * s.per;
+            y > s.lo - margin && y < s.hi + margin
+        })
+    })
+}
+
+fn check_complement_unsatisfied(
+    problem: &Expr,
+    var: &SymbolId,
+    spans: &[Span],
+    satisfies: fn(&Expr, &SymbolId, &Expr) -> Option<bool>,
+    rat_of: fn(f64) -> Option<Rat>,
+) -> bool {
+    let Some(base_per) = spans.iter().map(|s| s.per).reduce(f64::max) else {
+        return false;
+    };
+    let check_point = |x: f64| -> bool {
+        if covered_by_spans(x, spans, 1e-5) {
+            return true;
+        }
+        rat_of(x).is_none_or(|pt| satisfies(problem, var, &Expr::Rat(pt)) != Some(true))
+    };
+    for m in 0..GRID_POINTS {
+        let x = (m as f64 + 0.3719) * base_per / (GRID_POINTS as f64);
+        if !check_point(x) {
+            return false;
+        }
+    }
+    if spans.iter().all(|s| (s.per - base_per).abs() <= 1e-7) {
+        let mut arcs: Vec<(f64, f64)> = spans
+            .iter()
+            .flat_map(|&s| arcs_in_period(s).into_iter().map(|(a, b, _, _)| (a, b)))
+            .collect();
+        arcs.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut cursor = 0.0f64;
+        for (a, b) in arcs {
+            if a - cursor > 1e-4
+                && [0.213, 0.517, 0.789]
+                    .into_iter()
+                    .any(|f| !check_point(cursor + f * (a - cursor)))
+            {
+                return false;
+            }
+            cursor = cursor.max(b);
+        }
+        if base_per - cursor > 1e-4
+            && [0.213, 0.517, 0.789]
+                .into_iter()
+                .any(|f| !check_point(cursor + f * (base_per - cursor)))
+        {
+            return false;
+        }
+    }
+    true
+}

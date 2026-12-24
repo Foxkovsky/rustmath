@@ -15,6 +15,8 @@ pub(crate) enum TrigIneqMode {
     AbsWrapped,
     /// `sin(u) * (cos(u) - value) op 0` with `value in (-1, 1)`.
     SinTimesCosShift,
+    /// `a*f(u)^2 + p*f(u) + q op 0` (`a > 0`) for `f in {sin, cos, tan}`.
+    Quadratic,
 }
 
 /// One normalized `f(u) op value` (or extended mode) inequality.
@@ -25,6 +27,7 @@ pub(crate) struct TrigIneq {
     pub(crate) op: RelOp,
     pub(crate) value: QuadSurd,
     pub(crate) mode: TrigIneqMode,
+    pub(crate) quad: Option<(Rat, Rat, Rat)>,
 }
 
 /// One interval family in the raw argument `u`.
@@ -59,19 +62,34 @@ pub(crate) fn classify(problem: &Expr, var: &SymbolId) -> Option<TrigIneq> {
     if *op == RelOp::Eq {
         return None;
     }
-    let (func, argument, value, eff_op, mode) = extract_affine_trig(*op, left, right)
+    if let Some((func, argument, value, eff_op, mode)) = extract_affine_trig(*op, left, right)
         .or_else(|| super::m3_trig_ineq_ext::extract_trig_sq_ineq(*op, left, right))
         .or_else(|| super::m3_trig_ineq_ext::extract_half_angle_trig(*op, left, right))
         .or_else(|| super::m3_trig_ineq_ext::extract_auxiliary_trig(*op, left, right))
-        .or_else(|| super::m3_trig_ineq_ext::extract_sin_double_sin(*op, left, right))?;
+        .or_else(|| super::m3_trig_ineq_ext::extract_sin_double_sin(*op, left, right))
+    {
+        let (k, b) = linear_argument(&argument, var)?;
+        return Some(TrigIneq {
+            func,
+            k,
+            b,
+            op: eff_op,
+            value,
+            mode,
+            quad: None,
+        });
+    }
+    let (func, argument, a, p, q, eff_op) =
+        super::m3_trig_ineq_quad::extract_quad_trig(*op, left, right)?;
     let (k, b) = linear_argument(&argument, var)?;
     Some(TrigIneq {
         func,
         k,
         b,
         op: eff_op,
-        value,
-        mode,
+        value: QuadSurd::from_rat(&Rat::zero()),
+        mode: super::m3_trig_ineq_quad::QUAD_MODE,
+        quad: Some((a, p, q)),
     })
 }
 
@@ -190,14 +208,21 @@ fn bare_trig_or_abs(expr: &Expr) -> Option<(FuncKind, Expr, bool)> {
 }
 
 pub(super) fn flatten_add_signed<'a>(expr: &'a Expr, sign: i8, out: &mut Vec<(i8, &'a Expr)>) {
-    match expr {
-        Expr::Add(items) => {
-            for item in items {
-                flatten_add_signed(item, sign, out);
-            }
+    fn walk<'a>(expr: &'a Expr, sign: i8, out: &mut Vec<(i8, &'a Expr)>, depth: usize) {
+        if depth > 64 {
+            out.push((sign, expr));
+            return;
         }
-        other => out.push((sign, other)),
+        match expr {
+            Expr::Add(items) => {
+                for item in items {
+                    walk(item, sign, out, depth + 1);
+                }
+            }
+            other => out.push((sign, other)),
+        }
     }
+    walk(expr, sign, out, 0);
 }
 
 pub(super) fn flip(op: RelOp) -> RelOp {
@@ -217,6 +242,7 @@ pub(crate) fn solve(form: &TrigIneq) -> Option<IneqSolution> {
         TrigIneqMode::SinTimesCosShift => {
             return super::m3_trig_ineq_ext::solve_sin_times_cos_shift(form);
         }
+        TrigIneqMode::Quadratic => return super::m3_trig_ineq_quad::solve_quad_trig(form),
         TrigIneqMode::Plain => {}
     }
     let period = if matches!(form.func, FuncKind::Tan | FuncKind::Cot) {

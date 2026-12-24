@@ -97,7 +97,7 @@ pub(super) fn obligation_for(answer: &Answer) -> Obligation {
     }
 }
 
-fn ratio(numerator: &MultiPoly, denominator: &MultiPoly) -> Result<Expr, Unsupported> {
+pub(super) fn ratio(numerator: &MultiPoly, denominator: &MultiPoly) -> Result<Expr, Unsupported> {
     if let Some(quotient) = numerator.exact_div_by(denominator)? {
         return Ok(quotient.to_expr());
     }
@@ -304,6 +304,42 @@ fn finish(
 
 #[path = "ineq_param_system.rs"]
 mod system;
+fn polynomial_branches(
+    op: RelOp,
+    degree: u32,
+    coefficients: &std::collections::BTreeMap<u32, MultiPoly>,
+    var: &SymbolId,
+) -> Result<Option<Vec<Branch>>, Unsupported> {
+    let constant = coefficients
+        .get(&0)
+        .cloned()
+        .unwrap_or_else(MultiPoly::zero);
+    match degree {
+        1 => {
+            let Some(coefficient) = coefficients.get(&1) else {
+                return Ok(None);
+            };
+            linear_branches(op, coefficient, &constant, var).map(Some)
+        }
+        2 => {
+            let Some(coefficient) = coefficients.get(&2) else {
+                return Ok(None);
+            };
+            let branches = if let Some(linear) =
+                coefficients.get(&1).filter(|value| !value.is_zero())
+            {
+                factored_quadratic_branches(op, coefficient, linear, &constant, var)?
+            } else if coefficient.as_constant().is_none() {
+                factored_quadratic_branches(op, coefficient, &MultiPoly::zero(), &constant, var)?
+            } else {
+                quadratic_branches(op, coefficient, &constant, var)?
+            };
+            Ok(Some(branches))
+        }
+        _ => Ok(None),
+    }
+}
+
 /// Solves the supported single-parameter inequality templates.
 pub(crate) fn solve(
     current: &Expr,
@@ -329,28 +365,8 @@ pub(crate) fn solve(
     };
     let coefficients = poly.coeffs_in(var);
     let degree = coefficients.keys().next_back().copied().unwrap_or(0);
-    let constant = coefficients
-        .get(&0)
-        .cloned()
-        .unwrap_or_else(MultiPoly::zero);
-    let branches = match degree {
-        1 => {
-            let Some(coefficient) = coefficients.get(&1) else {
-                return Ok(None);
-            };
-            linear_branches(op, coefficient, &constant, var)?
-        }
-        2 => {
-            let Some(coefficient) = coefficients.get(&2) else {
-                return Ok(None);
-            };
-            if let Some(linear) = coefficients.get(&1).filter(|value| !value.is_zero()) {
-                factored_quadratic_branches(op, coefficient, linear, &constant, var)?
-            } else {
-                quadratic_branches(op, coefficient, &constant, var)?
-            }
-        }
-        _ => return Ok(None),
+    let Some(branches) = polynomial_branches(op, degree, &coefficients, var)? else {
+        return Ok(None);
     };
     let Some(mut result) = finish(current, problem, branches)? else {
         return Ok(None);

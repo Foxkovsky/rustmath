@@ -10,7 +10,82 @@ use super::steps_m1_arith::{ChainStep, chain};
 
 /// Builds a verified radical rewrite chain, or `None` when no pattern applies.
 pub(crate) fn radical_chain(problem: &Expr) -> Option<Vec<ChainStep>> {
-    denest_chain(problem).or_else(|| rationalize_chain(problem))
+    denest_chain(problem)
+        .or_else(|| denest_compound_chain(problem))
+        .or_else(|| rationalize_chain(problem))
+}
+
+fn denest_single_radicand(radicand: &Expr) -> Option<Expr> {
+    let (a, b, c) = split_surd_binomial(radicand)?;
+    let d = a
+        .checked_mul(&a)
+        .ok()?
+        .checked_sub(
+            &b.checked_mul(&b)
+                .ok()?
+                .checked_mul(&Rat::from_int(c))
+                .ok()?,
+        )
+        .ok()?;
+    if d.is_negative() {
+        return None;
+    }
+    let root_d = d.checked_exact_sqrt().ok()??;
+    let two = Rat::from_i64(2);
+    let plus = a.checked_add(&root_d).ok()?.checked_div(&two).ok()?;
+    let minus = a.checked_sub(&root_d).ok()?.checked_div(&two).ok()?;
+    if plus.is_negative() || minus.is_negative() {
+        return None;
+    }
+    denested_rhs(&plus, &minus, &b)
+}
+
+fn denest_subexprs(expr: &Expr, changed: &mut bool, depth: usize) -> Expr {
+    if depth > 24 {
+        return expr.clone();
+    }
+    match expr {
+        Expr::Func(FuncKind::Sqrt, args) if args.len() == 1 => {
+            let inner = denest_subexprs(&args[0], changed, depth + 1);
+            if let Some(rhs) = denest_single_radicand(&inner) {
+                *changed = true;
+                return rhs;
+            }
+            Expr::func(FuncKind::Sqrt, vec![inner])
+        }
+        Expr::Add(xs) => Expr::add(
+            xs.iter()
+                .map(|x| denest_subexprs(x, changed, depth + 1))
+                .collect(),
+        ),
+        Expr::Mul(xs) => Expr::mul(
+            xs.iter()
+                .map(|x| denest_subexprs(x, changed, depth + 1))
+                .collect(),
+        ),
+        Expr::Pow(b, e) => Expr::pow(
+            denest_subexprs(b, changed, depth + 1),
+            denest_subexprs(e, changed, depth + 1),
+        ),
+        _ => expr.clone(),
+    }
+}
+
+fn denest_compound_chain(problem: &Expr) -> Option<Vec<ChainStep>> {
+    if !problem.free_symbols().is_empty() || matches!(problem, Expr::Func(FuncKind::Sqrt, _)) {
+        return None;
+    }
+    let mut changed = false;
+    let denested = denest_subexprs(problem, &mut changed, 0);
+    if !changed {
+        return None;
+    }
+    let simplified = crate::canon::canon_expand(&denested).ok()?;
+    let mut steps = vec![transform("radical_denest", denested.clone())];
+    if simplified != denested && !crate::verify::is_no_op(&denested, &simplified) {
+        steps.push(transform("arith_combine_like_radicals", simplified));
+    }
+    Some(steps)
 }
 
 fn denest_chain(problem: &Expr) -> Option<Vec<ChainStep>> {
@@ -99,21 +174,20 @@ fn surd_term(term: &Expr) -> Option<(Rat, Int)> {
     let mut factors = Vec::new();
     flatten_factors(term, &mut factors);
     let mut coefficient = Rat::one();
-    let mut radicand = None;
+    let mut radicand = Int::one();
+    let mut saw_sqrt = false;
     for factor in factors {
         if let Expr::Func(FuncKind::Sqrt, args) = factor
             && let [Expr::Int(value)] = args.as_slice()
             && value.is_positive()
         {
-            if radicand.is_some() {
-                return None;
-            }
-            radicand = Some(value.clone());
+            radicand = radicand.checked_mul(value).ok()?;
+            saw_sqrt = true;
             continue;
         }
         coefficient = coefficient.checked_mul(&as_rat(factor)?).ok()?;
     }
-    Some((coefficient, radicand?))
+    saw_sqrt.then_some((coefficient, radicand))
 }
 fn flatten_factors<'a>(expr: &'a Expr, out: &mut Vec<&'a Expr>) {
     match expr {

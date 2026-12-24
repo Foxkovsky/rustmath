@@ -38,6 +38,7 @@ pub(super) fn parse(left: &Expr, right: &Expr) -> Option<ExtForm2> {
                 }
             })
         })
+        .or_else(|| super::radical_nested::parse(left, right).map(ExtForm2::NestedSqrt))
 }
 
 fn parse_three_sqrt(left: &Expr, right: &Expr) -> Option<ExtForm2> {

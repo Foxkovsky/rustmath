@@ -66,55 +66,17 @@ pub(super) fn check_inequality(
     if !periodic_family_gate_ok(intervals.is_empty(), step.before == step.after, true) {
         return Err(VerifyFailure::NonZeroResidual);
     }
-    for interval in intervals {
-        if !periodic_family_gate_ok(false, true, positive(&interval.period)) {
-            return Err(VerifyFailure::NonZeroResidual);
-        }
-        let span = numeric_span(&interval.lower, &interval.upper);
-        let period = numeric_eval::numeric_value(&interval.period);
-        let full = span
-            .zip(period)
-            .is_some_and(|(span, period)| span >= period - TOLERANCE);
-        for k in [0, 1] {
-            let midpoint = midpoint(&interval.lower, &interval.upper, &interval.period, k);
-            if satisfies(ctx.original_problem, var, &midpoint) != Some(true) {
-                return Err(VerifyFailure::NonZeroResidual);
-            }
-        }
-        for (endpoint, closed) in [
-            (&interval.lower, interval.lower_closed),
-            (&interval.upper, interval.upper_closed),
-        ] {
-            let point = endpoint.clone();
-            let accepted = satisfies(ctx.original_problem, var, &point);
-            if closed && accepted != Some(true) {
-                return Err(VerifyFailure::NonZeroResidual);
-            }
-            if !closed && accepted == Some(true) {
-                return Err(VerifyFailure::NonZeroResidual);
-            }
-        }
-        if !full
-            && let (Some(lower), Some(upper)) = (
-                numeric_eval::numeric_value(&interval.lower),
-                numeric_eval::numeric_value(&interval.upper),
-            )
-        {
-            let delta = (upper - lower).abs() * 1e-3;
-            let delta = if delta.is_finite() && delta > 0.0 {
-                delta
-            } else {
-                TOLERANCE
-            };
-            for outside in [lower - delta, upper + delta] {
-                let Some(point) = rat_of(outside) else {
-                    continue;
-                };
-                if satisfies(ctx.original_problem, var, &Expr::Rat(point)) == Some(true) {
-                    return Err(VerifyFailure::NonZeroResidual);
-                }
-            }
-        }
+    if intervals.iter().any(|iv| !positive(&iv.period)) {
+        return Err(VerifyFailure::NonZeroResidual);
+    }
+    if !super::trig_eq_verify_poles::check_periodic_intervals_valid(
+        ctx.original_problem,
+        var,
+        intervals,
+        satisfies,
+        rat_of,
+    ) {
+        return Err(VerifyFailure::NonZeroResidual);
     }
     Ok(Confidence::Numeric)
 }
@@ -131,63 +93,69 @@ pub(super) fn check_no_solution(
     }
     match ctx.original_problem {
         Expr::Rel(RelOp::Eq, left, right) => {
-            if let Some(value) = basic_value(left, right).or_else(|| basic_value(right, left)) {
-                return Some(
-                    outside_unit(&value)
-                        .then_some(Confidence::Proved)
-                        .ok_or(VerifyFailure::NoSolutionUnproved),
-                );
-            }
-            if super::trig_eq_verify_poles::tan_cot_pair_all_poles(left, right)
-                || super::trig_eq_verify_poles::nonzero_reciprocal_eq_zero(left, right)
-            {
-                return Some(Ok(Confidence::Proved));
-            }
-            let residual = residual_expr(ctx.original_problem);
-            if let Some((sine, cosine, constant, _)) = sin_cos_terms(&residual) {
-                let radius = sine
-                    .checked_mul(&sine)
-                    .ok()?
-                    .checked_add(&cosine.checked_mul(&cosine).ok()?)
-                    .ok()?;
-                let square = constant.checked_mul(&constant).ok()?;
-                return Some(
-                    (square.cmp_real(&radius).ok()? == core::cmp::Ordering::Greater)
-                        .then_some(Confidence::Proved)
-                        .ok_or(VerifyFailure::NoSolutionUnproved),
-                );
-            }
-            None
+            check_no_solution_eq(ctx.original_problem, left, right)
         }
-        Expr::Rel(op, left, right) => {
-            let (value, op) = match constant_func(left, right) {
-                Some(value) => (value, *op),
-                None => (constant_func(right, left)?, flip(*op)),
-            };
-            let neg_one = QuadSurd::from_rat(&Rat::from_i64(-1));
-            let empty = match op {
-                RelOp::Gt => value.cmp_real(&one()).ok()? != core::cmp::Ordering::Less,
-                RelOp::Ge => value.cmp_real(&one()).ok()? == core::cmp::Ordering::Greater,
-                RelOp::Lt => value.cmp_real(&neg_one).ok()? != core::cmp::Ordering::Greater,
-                RelOp::Le => value.cmp_real(&neg_one).ok()? == core::cmp::Ordering::Less,
-                RelOp::Eq | RelOp::Neq => false,
-            };
-            Some(
-                empty
-                    .then_some(Confidence::Proved)
-                    .ok_or(VerifyFailure::NoSolutionUnproved),
-            )
-        }
+        Expr::Rel(op, left, right) => check_no_solution_ineq(*op, left, right),
         _ => None,
     }
 }
 
-fn basic_value(left: &Expr, right: &Expr) -> Option<QuadSurd> {
-    let (kind, _) = function(left)?;
-    if !matches!(kind, FuncKind::Sin | FuncKind::Cos) || !right.free_symbols().is_empty() {
-        return None;
+fn check_no_solution_eq(
+    problem: &Expr,
+    left: &Expr,
+    right: &Expr,
+) -> Option<Result<Confidence, VerifyFailure>> {
+    if let Some(value) = constant_func(left, right).or_else(|| constant_func(right, left)) {
+        return Some(
+            outside_unit(&value)
+                .then_some(Confidence::Proved)
+                .ok_or(VerifyFailure::NoSolutionUnproved),
+        );
     }
-    surd(right)
+    if super::trig_eq_verify_poles::tan_cot_pair_all_poles(left, right)
+        || super::trig_eq_verify_poles::nonzero_reciprocal_eq_zero(left, right)
+    {
+        return Some(Ok(Confidence::Proved));
+    }
+    let residual = residual_expr(problem);
+    let (sine, cosine, constant, _) = sin_cos_terms(&residual)?;
+    let radius = sine
+        .checked_mul(&sine)
+        .ok()?
+        .checked_add(&cosine.checked_mul(&cosine).ok()?)
+        .ok()?;
+    let square = constant.checked_mul(&constant).ok()?;
+    Some(
+        (square.cmp_real(&radius).ok()? == core::cmp::Ordering::Greater)
+            .then_some(Confidence::Proved)
+            .ok_or(VerifyFailure::NoSolutionUnproved),
+    )
+}
+
+fn check_no_solution_ineq(
+    op: RelOp,
+    left: &Expr,
+    right: &Expr,
+) -> Option<Result<Confidence, VerifyFailure>> {
+    if super::trig_eq_verify_quad::quad_trig_ineq_empty(op, left, right) {
+        return Some(Ok(Confidence::Proved));
+    }
+    let (value, eff_op) = match constant_func(left, right) {
+        Some(value) => (value, op),
+        None => (constant_func(right, left)?, flip(op)),
+    };
+    let empty = match eff_op {
+        RelOp::Gt => value.cmp_real(&one()).ok()? != core::cmp::Ordering::Less,
+        RelOp::Ge => value.cmp_real(&one()).ok()? == core::cmp::Ordering::Greater,
+        RelOp::Lt => value.cmp_real(&neg_one()).ok()? != core::cmp::Ordering::Greater,
+        RelOp::Le => value.cmp_real(&neg_one()).ok()? == core::cmp::Ordering::Less,
+        RelOp::Eq | RelOp::Neq => false,
+    };
+    Some(
+        empty
+            .then_some(Confidence::Proved)
+            .ok_or(VerifyFailure::NoSolutionUnproved),
+    )
 }
 
 fn constant_func(left: &Expr, right: &Expr) -> Option<QuadSurd> {
@@ -410,20 +378,6 @@ fn satisfies(problem: &Expr, var: &SymbolId, point: &Expr) -> Option<bool> {
     })
 }
 
-fn midpoint(lower: &Expr, upper: &Expr, period: &Expr, k: i64) -> Expr {
-    let middle = Expr::mul(vec![
-        Expr::add(vec![lower.clone(), upper.clone()]),
-        Expr::rat(1, 2),
-    ]);
-    Expr::add(vec![middle, Expr::mul(vec![period.clone(), Expr::int(k)])])
-}
-
-fn numeric_span(lower: &Expr, upper: &Expr) -> Option<f64> {
-    let lower = numeric_eval::numeric_value(lower)?;
-    let upper = numeric_eval::numeric_value(upper)?;
-    Some((upper - lower).abs())
-}
-
 fn positive(expr: &Expr) -> bool {
     super::trig_equiv_angles::pi_multiple(expr).is_some_and(|r| r.is_positive())
 }
@@ -489,11 +443,9 @@ fn rat_of(value: f64) -> Option<Rat> {
 fn zero() -> QuadSurd {
     QuadSurd::from_rat(&Rat::zero())
 }
-
 fn one() -> QuadSurd {
     QuadSurd::from_rat(&Rat::one())
 }
-
 fn neg_one() -> QuadSurd {
     QuadSurd::from_rat(&Rat::from_i64(-1))
 }

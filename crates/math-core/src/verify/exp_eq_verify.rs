@@ -54,27 +54,129 @@ pub(crate) fn check_exp_same_base(
 /// Proves substituted constant exponential product equality `left == right` (or `A - B == 0`)
 /// by comparing exact prime-exponent maps `BTreeMap<i64, Rat>`.
 pub(crate) fn substituted_exp_zero(left: &Expr, right: &Expr) -> bool {
-    if prime_product_equal(left, right) {
-        return true;
-    }
-    if let Some((a, b)) = split_two_term_zero(left, right)
-        && prime_product_equal(&a, &b)
-    {
-        return true;
-    }
-    false
+    prime_product_cmp(left, right) == Some(true)
+        || split_two_term_zero(left, right)
+            .is_some_and(|(a, b)| prime_product_cmp(&a, &b) == Some(true))
 }
 
-fn prime_product_equal(left: &Expr, right: &Expr) -> bool {
+/// Proves substituted constant exponential product inequality `left != right` (or `A - B != 0`)
+/// by comparing exact rational prime-exponent maps or single-prime `QuadSurd` exponents.
+pub(crate) fn substituted_exp_nonzero(left: &Expr, right: &Expr) -> bool {
+    prime_product_cmp(left, right) == Some(false)
+        || split_two_term_zero(left, right)
+            .is_some_and(|(a, b)| prime_product_cmp(&a, &b) == Some(false))
+        || single_prime_surd_ne(left, right)
+        || split_two_term_zero(left, right).is_some_and(|(a, b)| single_prime_surd_ne(&a, &b))
+}
+
+fn prime_product_cmp(left: &Expr, right: &Expr) -> Option<bool> {
     let (mut ml, mut mr) = (BTreeMap::new(), BTreeMap::new());
     if !const_prime_exponents(left, &Rat::one(), &mut ml)
         || !const_prime_exponents(right, &Rat::one(), &mut mr)
+    {
+        return None;
+    }
+    ml.retain(|_, v| !v.is_zero());
+    mr.retain(|_, v| !v.is_zero());
+    Some(ml == mr)
+}
+
+fn single_prime_surd_ne(left: &Expr, right: &Expr) -> bool {
+    let one = crate::canon::surd::QuadSurd::from_rat(&Rat::one());
+    let (mut ml, mut mr) = (BTreeMap::new(), BTreeMap::new());
+    if !const_prime_surd_exponents(left, &one, &mut ml, 0)
+        || !const_prime_surd_exponents(right, &one, &mut mr, 0)
     {
         return false;
     }
     ml.retain(|_, v| !v.is_zero());
     mr.retain(|_, v| !v.is_zero());
-    ml == mr
+    let mut primes: std::collections::BTreeSet<i64> = ml.keys().copied().collect();
+    primes.extend(mr.keys().copied());
+    primes.len() == 1 && ml != mr
+}
+
+fn add_const_primes_surd(
+    r: &Rat,
+    scale: &crate::canon::surd::QuadSurd,
+    out: &mut BTreeMap<i64, crate::canon::surd::QuadSurd>,
+) -> bool {
+    use crate::canon::surd::QuadSurd;
+    let (Some(n), Some(d)) = (r.numer().to_i64(), r.denom().to_i64()) else {
+        return false;
+    };
+    if n <= 0 || d <= 0 || n > 10_000_000 || d > 10_000_000 {
+        return false;
+    }
+    for (val, sign) in [(n, 1i64), (d, -1i64)] {
+        for (p, e) in factor_int(val) {
+            let Ok(delta) = scale.checked_mul(&QuadSurd::from_rat(&Rat::from_i64(e * sign))) else {
+                return false;
+            };
+            let cur = out
+                .entry(p)
+                .or_insert_with(|| QuadSurd::from_rat(&Rat::zero()));
+            let Ok(next) = cur.checked_add(&delta) else {
+                return false;
+            };
+            *cur = next;
+        }
+    }
+    true
+}
+
+fn const_prime_surd_exponents(
+    expr: &Expr,
+    scale: &crate::canon::surd::QuadSurd,
+    out: &mut BTreeMap<i64, crate::canon::surd::QuadSurd>,
+    depth: usize,
+) -> bool {
+    use crate::canon::surd::QuadSurd;
+    if depth > 32 {
+        return false;
+    }
+    if let Some(r) = exact_eval::constant_rational(expr) {
+        return add_const_primes_surd(&r, scale, out);
+    }
+    match expr {
+        Expr::Mul(items) => items
+            .iter()
+            .all(|i| const_prime_surd_exponents(i, scale, out, depth + 1)),
+        Expr::Pow(base, exp) => {
+            let Some(e) = exact_eval::constant_expr_value(exp) else {
+                return false;
+            };
+            let Ok(next) = scale.checked_mul(&e) else {
+                return false;
+            };
+            const_prime_surd_exponents(base, &next, out, depth + 1)
+        }
+        Expr::Func(FuncKind::Sqrt, args) if args.len() == 1 => {
+            let Ok(half) = Rat::new(Int::from_i64(1), Int::from_i64(2)) else {
+                return false;
+            };
+            let Ok(next) = scale.checked_mul(&QuadSurd::from_rat(&half)) else {
+                return false;
+            };
+            const_prime_surd_exponents(&args[0], &next, out, depth + 1)
+        }
+        Expr::Func(FuncKind::Root, args) if args.len() == 2 => {
+            let Some(n) = exact_eval::constant_rational(&args[0])
+                .and_then(|r| r.is_integer().then(|| r.numer().to_i64()).flatten())
+                .filter(|&n| (2..=12).contains(&n))
+            else {
+                return false;
+            };
+            let Ok(inv) = Rat::new(Int::from_i64(1), Int::from_i64(n)) else {
+                return false;
+            };
+            let Ok(next) = scale.checked_mul(&QuadSurd::from_rat(&inv)) else {
+                return false;
+            };
+            const_prime_surd_exponents(&args[1], &next, out, depth + 1)
+        }
+        _ => false,
+    }
 }
 
 fn const_prime_exponents(expr: &Expr, scale: &Rat, out: &mut BTreeMap<i64, Rat>) -> bool {

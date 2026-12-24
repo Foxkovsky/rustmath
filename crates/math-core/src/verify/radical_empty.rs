@@ -134,7 +134,7 @@ pub(super) fn satisfies_at_surd(
         let vr = eval_rat(&rc, var, point)?;
         return Some(vl == vr);
     }
-    None
+    super::radical_nested_verify::satisfies_at_surd(left, right, var, point)
 }
 
 fn eval_rat(expr: &Expr, var: &SymbolId, point: &QuadSurd) -> Option<QuadSurd> {
