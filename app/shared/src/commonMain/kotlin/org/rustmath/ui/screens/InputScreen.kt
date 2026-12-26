@@ -7,20 +7,19 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -28,6 +27,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -38,21 +38,25 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.dp
 import org.rustmath.editor.engine.EditorCommand
 import org.rustmath.editor.model.InputValidation
 import org.rustmath.state.ActiveScreen
 import org.rustmath.state.RustMathController
+import org.rustmath.ui.components.CloseIconButton
 import org.rustmath.ui.handleHardwareKeyEvent
 import org.rustmath.ui.i18n.UiStrings
 import org.rustmath.ui.icons.RustMathIcons
@@ -60,8 +64,11 @@ import org.rustmath.ui.keyboard.MathKeyboard
 import org.rustmath.ui.math.FormulaViewport
 import org.rustmath.ui.motion.FluidMotion
 import org.rustmath.ui.motion.LocalMotionScale
-import org.rustmath.ui.motion.lazyAnimateFloatAsState
+import org.rustmath.ui.motion.pressBounce
 import org.rustmath.ui.motion.rememberFluidHaptics
+import org.rustmath.ui.theme.FluidShapes
+import org.rustmath.ui.theme.FluidSize
+import org.rustmath.ui.theme.FluidSpacing
 
 @Composable
 fun InputScreen(
@@ -93,12 +100,13 @@ fun InputScreen(
         InputContentBody(
             controller = controller,
             strings = strings,
+            onOpenExamples = onOpenExamples,
             onPasteFromSystemClipboard = onPasteFromSystemClipboard,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp),
+                .padding(horizontal = FluidSpacing.Screen),
         )
     }
 }
@@ -136,6 +144,7 @@ private fun InputKeyboard(controller: RustMathController, strings: UiStrings) {
 private fun InputContentBody(
     controller: RustMathController,
     strings: UiStrings,
+    onOpenExamples: () -> Unit,
     onPasteFromSystemClipboard: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -143,7 +152,6 @@ private fun InputContentBody(
     val validation = controller.validation
     val liveSolve = controller.liveSolve
     val haptics = rememberFluidHaptics()
-    val staleAlpha = lazyAnimateFloatAsState(if (controller.isLiveSolveStale) 0.45f else 1f, FluidMotion.Snappy)
 
     Column(modifier = modifier) {
         InputStatusHeader(
@@ -152,14 +160,14 @@ private fun InputContentBody(
             strings = strings,
             onPasteFromSystemClipboard = onPasteFromSystemClipboard,
         )
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(FluidSpacing.Small))
         InputFormulaRow(controller = controller, strings = strings)
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(FluidSpacing.Small))
 
         if (validation is InputValidation.Incomplete && !controller.keyboardVisible) {
             IncompleteHintBanner(validation.reason, strings) { haptics.tick(); controller.jumpToFirstEmptySlot() }
         }
-        if (liveSolve != null) {
+        if (liveSolve != null || controller.isSolving) {
             LiveResultCard(
                 response = liveSolve,
                 selectedTargetVar = controller.selectedTargetVar,
@@ -167,11 +175,12 @@ private fun InputContentBody(
                 strings = strings,
                 onSelectTargetVar = { controller.selectTargetVariable(it) },
                 onApplyActionHint = { controller.applyActionHint(it) },
-                modifier = Modifier.graphicsLayer { alpha = staleAlpha.value.coerceIn(0f, 1f) },
+                isSolving = controller.isSolving,
+                onOpenExamples = onOpenExamples,
             )
         }
         if (liveSolve != null && liveSolve.ok) {
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(FluidSpacing.Large))
             ShowStepsButton(
                 label = strings.showSteps,
                 enabled = !controller.isOpeningSteps &&
@@ -179,7 +188,7 @@ private fun InputContentBody(
                 onClick = { haptics.confirm(); controller.openSteps() },
             )
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(FluidSpacing.Standard))
     }
 }
 
@@ -197,19 +206,17 @@ private fun InputStatusHeader(
     ) {
         Text(
             text = if (isEmpty) strings.problemPlaceholder else strings.nodeKindLabel(nodeKind),
+            modifier = Modifier.weight(1f, fill = false),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         if (isEmpty) {
-            Text(
-                text = strings.paste,
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable(onClick = onPasteFromSystemClipboard)
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-            )
+            TextButton(
+                onClick = onPasteFromSystemClipboard,
+                modifier = Modifier.heightIn(min = FluidSize.TouchTarget).pressBounce(),
+            ) {
+                Text(text = strings.paste, style = MaterialTheme.typography.labelLarge)
+            }
         }
     }
 }
@@ -223,6 +230,7 @@ private fun InputFormulaRow(
     val focus = remember { FocusRequester() }
     val clipboard = LocalClipboardManager.current
     var focused by remember { mutableStateOf(false) }
+    val keyboardFocus = LocalInputModeManager.current.inputMode == InputMode.Keyboard
     val active = controller.activeScreen == ActiveScreen.INPUT && controller.panel == null
     LaunchedEffect(active) {
         if (active) focus.requestFocus()
@@ -247,8 +255,9 @@ private fun InputFormulaRow(
         onBalancedSelect = { a, f -> controller.dispatch(EditorCommand.SetBalancedSelection(a, f)) },
         onMoveRange = { from, to -> controller.dispatch(EditorCommand.MoveRange(from, to)) },
         onStructureAction = { cmd -> controller.dispatch(cmd) },
-        modifier = Modifier
-            .fillMaxWidth()
+        modifier = Modifier.fillMaxWidth().padding(vertical = FluidSpacing.Small),
+        // Only the canvas contributes to the focusable editor. The floating tools stay siblings.
+        editorModifier = Modifier
             .semantics(mergeDescendants = true) {}
             .focusRequester(focus)
             .onFocusChanged { focused = it.isFocused }
@@ -256,8 +265,11 @@ private fun InputFormulaRow(
                 focused && active && handleHardwareKeyEvent(event, controller) { clipboard.getText()?.text }
             }
             .focusable()
-            .then(if (focused) Modifier.border(1.dp, MaterialTheme.colorScheme.primary, MaterialTheme.shapes.small) else Modifier)
-            .padding(vertical = 8.dp),
+            .then(
+                if (keyboardFocus && focused && active) {
+                    Modifier.border(FluidSize.Hairline, MaterialTheme.colorScheme.primary, FluidShapes.Control)
+                } else Modifier,
+            ),
     )
 }
 
@@ -276,33 +288,19 @@ private fun InputTopBar(
     TopAppBar(
         colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
         title = {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Icon(
-                    imageVector = RustMathIcons.RustMathLogo,
-                    contentDescription = strings.appName,
-                    tint = Color.Unspecified,
-                    modifier = Modifier.size(30.dp),
-                )
-                Text(
-                    text = strings.appName,
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onBackground,
-                )
-            }
+            InputTitle(strings.appName)
         },
         actions = {
             if (showFallbackClear) {
-                IconButton(onClick = onClearAll) {
-                    Icon(RustMathIcons.Close, contentDescription = strings.clearAllLabel)
-                }
+                CloseIconButton(strings.clearAllLabel, onClearAll)
             }
             IconButton(onClick = onOpenExamples) {
                 Icon(RustMathIcons.Examples, contentDescription = strings.examplesTitle)
             }
-            IconButton(onClick = onToggleKeyboard) {
+            IconButton(
+                onClick = onToggleKeyboard,
+                modifier = Modifier.semantics { stateDescription = if (keyboardVisible) strings.expanded else strings.collapsed },
+            ) {
                 Icon(
                     RustMathIcons.KeyboardToggle,
                     contentDescription = strings.toggleKeyboardLabel,
@@ -321,4 +319,28 @@ private fun InputTopBar(
             }
         },
     )
+}
+
+/** Keep all actions visible at phone widths, even when the system font is large. */
+@Composable
+private fun InputTitle(name: String) {
+    val style = MaterialTheme.typography.titleLarge
+    val measurer = rememberTextMeasurer()
+    val width = remember(name, style, measurer) { measurer.measure(name, style).size.width }
+    BoxWithConstraints {
+        val showName = maxWidth >= with(LocalDensity.current) { width.toDp() } + FluidSize.Logo + FluidSpacing.Small
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(FluidSpacing.Small),
+            modifier = Modifier.semantics(mergeDescendants = true) { heading() },
+        ) {
+            Icon(
+                imageVector = RustMathIcons.RustMathLogo,
+                contentDescription = if (showName) null else name,
+                tint = Color.Unspecified,
+                modifier = Modifier.size(FluidSize.Logo),
+            )
+            if (showName) Text(name, style = style, color = MaterialTheme.colorScheme.onBackground, maxLines = 1)
+        }
+    }
 }

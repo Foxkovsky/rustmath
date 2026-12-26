@@ -1,10 +1,10 @@
 package org.rustmath.ui.screens
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -18,13 +18,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import org.rustmath.editor.model.IncompleteReason
 import org.rustmath.ui.i18n.UiStrings
 import org.rustmath.ui.icons.RustMathIcons
 import org.rustmath.ui.motion.PRESS_SCALE_ROW
 import org.rustmath.ui.motion.pressBounce
 import org.rustmath.ui.theme.FluidShapes
+import org.rustmath.ui.theme.FluidSize
+import org.rustmath.ui.theme.FluidSpacing
 
 @Composable
 internal fun IncompleteHintBanner(
@@ -33,12 +34,13 @@ internal fun IncompleteHintBanner(
     onClick: () -> Unit,
 ) {
     Surface(
+        onClick = onClick,
         shape = FluidShapes.CardCompact,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = Modifier
             .fillMaxWidth()
-            .pressBounce(pressedScale = PRESS_SCALE_ROW)
-            .clickable(onClick = onClick),
+            .heightIn(min = FluidSize.TouchTarget)
+            .pressBounce(pressedScale = PRESS_SCALE_ROW),
     ) {
         Text(
             text = when (reason) {
@@ -52,7 +54,7 @@ internal fun IncompleteHintBanner(
             },
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = FluidSpacing.Standard, vertical = FluidSpacing.Medium),
         )
     }
 }
@@ -71,8 +73,8 @@ internal fun ShowStepsButton(
             onClick = onClick,
             enabled = enabled,
             shape = FluidShapes.Pill,
-            modifier = Modifier.pressBounce(enabled = enabled),
-            contentPadding = PaddingValues(horizontal = 28.dp, vertical = 14.dp),
+            modifier = Modifier.heightIn(min = FluidSize.TouchTarget).pressBounce(enabled = enabled),
+            contentPadding = PaddingValues(horizontal = FluidSpacing.Section, vertical = FluidSpacing.Medium),
             colors = ButtonDefaults.buttonColors(
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -83,11 +85,11 @@ internal fun ShowStepsButton(
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
             )
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(FluidSpacing.Small))
             Icon(
                 imageVector = RustMathIcons.ArrowForward,
                 contentDescription = null,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(FluidSize.IconMedium),
             )
         }
     }

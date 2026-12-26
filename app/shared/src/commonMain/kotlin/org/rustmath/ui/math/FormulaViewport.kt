@@ -33,6 +33,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import org.rustmath.editor.engine.EditorCommand
 import org.rustmath.editor.model.ContextCapabilities
 import org.rustmath.editor.model.Cursor
@@ -47,8 +49,6 @@ import org.rustmath.ui.i18n.UiStrings
 import org.rustmath.ui.i18n.uiStringsFor
 import org.rustmath.ui.motion.FluidMotion
 import org.rustmath.ui.motion.lazyAnimateFloatAsState
-import kotlin.math.abs
-import kotlin.math.roundToInt
 
 private val VIEWPORT_HORIZONTAL_PADDING = 4.dp
 private val VIEWPORT_VERTICAL_PADDING = 8.dp
@@ -141,9 +141,10 @@ fun FormulaViewport(
     onInspectBounds: ((String, Rect) -> Unit)? = null,
     scrollState: ScrollState = rememberScrollState(),
     caretMap: CaretMap = remember { CaretMap() },
+    editorModifier: Modifier = Modifier,
 ) = MathLayout {
     FormulaViewportLayout(
-        root, cursor, selection, modifier, capabilities, strings, onTapSlot,
+        root, cursor, selection, modifier, editorModifier, capabilities, strings, onTapSlot,
         onStructureAction, onInspectBounds, scrollState, caretMap,
     ) { sizeModifier, fontSize, onPreview ->
         MathFormulaView(
@@ -177,6 +178,7 @@ private fun FormulaViewportLayout(
     cursor: Cursor,
     selection: Selection,
     modifier: Modifier,
+    editorModifier: Modifier,
     capabilities: ContextCapabilities?,
     strings: UiStrings,
     onTapSlot: (SlotPath, Int) -> Unit,
@@ -208,6 +210,7 @@ private fun FormulaViewportLayout(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = toolbarHeadroom)
+                .then(editorModifier)
                 .onSizeChanged { viewportWidthPx = it.width }
                 .viewportBlankTapFallback(root, caretMap, onTapSlot)
                 .horizontalScroll(scrollState)
