@@ -4,7 +4,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -23,10 +22,11 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
-import org.rustmath.editor.model.SlotPath
 import kotlin.math.roundToInt
+import org.rustmath.editor.model.SlotPath
+import org.rustmath.ui.theme.FluidShapes
+import org.rustmath.ui.theme.MathMetrics
 
 /**
  * TeX-style mathematical axis alignment line (`HorizontalAlignmentLine`).
@@ -135,9 +135,7 @@ internal fun AxisPreservingWrapper(
 @Composable
 internal fun FractionAxisLayout(
     barColor: Color,
-    vGapDp: Dp,
-    hPadDp: Dp,
-    barHeightDp: Dp,
+    metrics: MathMetrics,
     nodeTag: String,
     numPath: SlotPath? = null,
     denPath: SlotPath? = null,
@@ -147,7 +145,7 @@ internal fun FractionAxisLayout(
     denominator: @Composable () -> Unit,
 ) {
     val bandsHolder = remember(numPath, denPath) { FractionBandsHolder() }
-    val policy = rememberFractionMeasurePolicy(vGapDp, hPadDp, barHeightDp, bandsHolder, numPath, denPath, caretMap)
+    val policy = rememberFractionMeasurePolicy(metrics, bandsHolder, numPath, denPath, caretMap)
     val bandMod = if (caretMap != null && numPath != null && denPath != null) {
         Modifier.onGloballyPositioned { coords ->
             val fracRect = caretMap.localRectOf(coords) ?: return@onGloballyPositioned
@@ -162,13 +160,13 @@ internal fun FractionAxisLayout(
             Box(Modifier.reportBounds("frac_num:$nodeTag", onInspectBounds)) { numerator() }
             Box(
                 Modifier
-                    .background(barColor, RoundedCornerShape(1.dp))
+                    .background(barColor, FluidShapes.Pill)
                     .reportBounds("frac_bar:$nodeTag", onInspectBounds),
             )
             Box(Modifier.reportBounds("frac_den:$nodeTag", onInspectBounds)) { denominator() }
         },
         modifier = Modifier
-            .padding(horizontal = 3.dp)
+            .padding(horizontal = metrics.sideSpace)
             .reportBounds("frac:$nodeTag", onInspectBounds)
             .then(bandMod),
         measurePolicy = policy,
@@ -177,21 +175,19 @@ internal fun FractionAxisLayout(
 
 @Composable
 private fun rememberFractionMeasurePolicy(
-    vGapDp: Dp,
-    hPadDp: Dp,
-    barHeightDp: Dp,
+    metrics: MathMetrics,
     bandsHolder: FractionBandsHolder,
     numPath: SlotPath?,
     denPath: SlotPath?,
     caretMap: CaretMap?,
-): MeasurePolicy = remember(vGapDp, hPadDp, barHeightDp, bandsHolder, numPath, denPath, caretMap) {
+): MeasurePolicy = remember(metrics, bandsHolder, numPath, denPath, caretMap) {
     MeasurePolicy { measurables, constraints ->
         val loose = constraints.copy(minWidth = 0, minHeight = 0)
         val numP = measurables[0].measure(loose)
         val denP = measurables[2].measure(loose)
-        val vGap = vGapDp.roundToPx()
-        val hPad = hPadDp.roundToPx()
-        val barH = barHeightDp.roundToPx().coerceAtLeast(2)
+        val vGap = metrics.fractionGap.roundToPx()
+        val hPad = metrics.fractionInset.roundToPx()
+        val barH = metrics.rule.roundToPx().coerceAtLeast(1)
         val width = maxOf(numP.width, denP.width) + hPad * 2
         val barP = measurables[1].measure(Constraints.fixed(width = width, height = barH))
         val barY = numP.height + vGap
@@ -248,27 +244,28 @@ private class FractionBandsHolder {
 @Composable
 internal fun RadicalAxisLayout(
     strokeColor: Color,
-    scale: Float,
+    metrics: MathMetrics,
     nodeTag: String,
     onInspectBounds: ((String, Rect) -> Unit)?,
     degree: (@Composable () -> Unit)?,
     radicand: @Composable () -> Unit,
 ) {
-    val hookWidthDp = (14f * scale).coerceAtLeast(11f).dp
-    val topBarPadDp = (4.5f * scale).coerceAtLeast(3f).dp
-    val strokeWidthDp = (1.6f * scale).coerceAtLeast(1.2f).dp
+    val hookWidthDp = metrics.radicalHook
+    val topBarPadDp = metrics.radicalGap
+    val strokeWidthDp = metrics.radicalStroke
     val hasDegree = degree != null
-    val policy = remember(hookWidthDp, topBarPadDp, strokeWidthDp, hasDegree) {
+    val policy = remember(metrics, hasDegree) {
         MeasurePolicy { measurables, constraints ->
             val loose = constraints.copy(minWidth = 0, minHeight = 0)
             val degP = measurables[0].measure(loose)
             val radP = measurables[1].measure(loose)
             val hookPx = hookWidthDp.roundToPx()
+            val hookGap = metrics.thinSpace.roundToPx()
             val topPadPx = topBarPadDp.roundToPx() + strokeWidthDp.roundToPx()
             val degOffsetX = if (hasDegree) (degP.width - (hookPx * 0.32f).roundToInt()).coerceAtLeast(0) else 0
-            val radX = degOffsetX + hookPx + 2
+            val radX = degOffsetX + hookPx + hookGap
             val radY = maxOf(topPadPx, if (hasDegree) (degP.height * 0.35f).roundToInt() else topPadPx)
-            val radicalW = hookPx + 2 + radP.width
+            val radicalW = hookPx + hookGap + radP.width
             val radicalH = radP.height + topPadPx
             val canvasP = measurables[2].measure(Constraints.fixed(width = radicalW, height = radicalH))
 
@@ -286,11 +283,11 @@ internal fun RadicalAxisLayout(
     Layout(
         content = {
             Box(Modifier.reportBounds("root_deg:$nodeTag", onInspectBounds)) { degree?.invoke() }
-            Box(Modifier.padding(end = 3.dp).reportBounds("root_rad:$nodeTag", onInspectBounds)) { radicand() }
+            Box(Modifier.padding(end = metrics.sideSpace).reportBounds("root_rad:$nodeTag", onInspectBounds)) { radicand() }
             RadicalSymbolCanvas(strokeColor, strokeWidthDp, hookWidthDp)
         },
         modifier = Modifier
-            .padding(horizontal = 2.dp)
+            .padding(horizontal = metrics.innerGap)
             .reportBounds("root:$nodeTag", onInspectBounds),
         measurePolicy = policy,
     )

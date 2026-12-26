@@ -4,20 +4,15 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.MeasurePolicy
@@ -26,14 +21,16 @@ import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.TextUnit
-import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import org.rustmath.editor.analysis.ParenPair
 import org.rustmath.editor.analysis.RowAnalysis
 import org.rustmath.editor.model.MathNode
 import org.rustmath.editor.model.RowNode
 import org.rustmath.editor.model.isLParen
 import org.rustmath.editor.model.isRParen
-import kotlin.math.roundToInt
+import org.rustmath.ui.theme.FluidEmphasis
+import org.rustmath.ui.theme.MathMetrics
+import org.rustmath.ui.theme.mathMetrics
 
 private const val SUP_RAISE_FRACTION = 0.42f
 private const val SUB_DROP_FRACTION = 0.55f
@@ -64,9 +61,10 @@ internal fun FormulaThreePassRowLayout(
     content: @Composable () -> Unit,
 ) {
     val density = LocalDensity.current
-    val minParenHeightPx = with(density) { (fontSize.value * 1.18f).coerceAtLeast(16f).dp.roundToPx() }
-    val parenVPadPx = with(density) { 2.dp.roundToPx() }
-    val missingGapPx = with(density) { 2.dp.roundToPx() }
+    val metrics = mathMetrics(fontSize)
+    val minParenHeightPx = with(density) { metrics.parenHeight.roundToPx() }
+    val parenVPadPx = with(density) { metrics.innerGap.roundToPx() }
+    val missingGapPx = with(density) { metrics.innerGap.roundToPx() }
 
     val policy = remember(row, analysis, minParenHeightPx, parenVPadPx, missingGapPx, onGeometryLaidOut) {
         buildThreePassMeasurePolicy(row, analysis, minParenHeightPx, parenVPadPx, missingGapPx, onGeometryLaidOut)
@@ -318,11 +316,11 @@ internal fun AutoParenGlyph(
     isOpen: Boolean,
     isGhost: Boolean,
     color: Color,
-    scale: Float,
+    metrics: MathMetrics,
     modifier: Modifier = Modifier,
 ) {
-    val drawColor = if (isGhost) color.copy(alpha = 0.34f) else color
-    val widthDp = (8.5f * scale).coerceIn(6.5f, 12.5f).dp
+    val drawColor = if (isGhost) color.copy(alpha = FluidEmphasis.Ghost) else color
+    val widthDp = metrics.parenWidth
     Canvas(modifier = modifier.width(widthDp).fillMaxHeight()) {
         drawTexParen(isOpen = isOpen, color = drawColor)
     }
@@ -342,21 +340,10 @@ internal fun MissingBasePlaceholder(
         highlightEmpty -> primary
         else -> outline
     }
-    val minW = (fontSize.value * 0.78f).coerceAtLeast(16f).dp
-    val minH = (fontSize.value * 1.05f).coerceAtLeast(20f).dp
+    val metrics = mathMetrics(fontSize)
     Box(
         modifier = modifier
-            .defaultMinSize(minWidth = minW, minHeight = minH)
-            .drawBehind {
-                drawRoundRect(
-                    color = color,
-                    cornerRadius = CornerRadius(4.dp.toPx()),
-                    style = Stroke(
-                        width = if (isActive) 1.5.dp.toPx() else 1.2.dp.toPx(),
-                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(5f, 4f)),
-                    ),
-                )
-            }
-            .padding(horizontal = 3.dp, vertical = 1.dp),
+            .defaultMinSize(minWidth = metrics.baseWidth, minHeight = metrics.baseHeight)
+            .slotOutline(color, isActive),
     )
 }

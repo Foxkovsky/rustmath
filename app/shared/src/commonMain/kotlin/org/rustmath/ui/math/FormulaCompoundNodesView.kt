@@ -35,6 +35,7 @@ import org.rustmath.editor.model.LimitDirection
 import org.rustmath.editor.model.MathNode
 import org.rustmath.editor.model.SlotPath
 import org.rustmath.model.StackDelimDto
+import org.rustmath.ui.theme.mathMetrics
 
 private fun TextUnit.mathLineHeight(): TextUnit = (value * 1.2f).sp
 
@@ -110,9 +111,7 @@ internal fun DerivHeadView(
 
     FractionAxisLayout(
         barColor = ctx.textColor,
-        vGapDp = 1.8.dp,
-        hPadDp = 3.dp,
-        barHeightDp = 1.15.dp,
+        metrics = mathMetrics(fontSize),
         nodeTag = "${nodeTag}_d",
         onInspectBounds = ctx.onInspectBounds,
         numerator = {

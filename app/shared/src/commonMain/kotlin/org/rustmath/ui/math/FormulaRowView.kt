@@ -2,13 +2,13 @@ package org.rustmath.ui.math
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -20,14 +20,17 @@ import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.TextUnit
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import org.rustmath.editor.analysis.RowAnalyzer
 import org.rustmath.editor.engine.EditorCommand
 import org.rustmath.editor.model.NormalizedRange
 import org.rustmath.editor.model.RowNode
 import org.rustmath.editor.model.SlotPath
 import org.rustmath.model.LocaleDto
+import org.rustmath.ui.theme.FluidEmphasis
+import org.rustmath.ui.theme.FluidSize
+import org.rustmath.ui.theme.MathMetrics
+import org.rustmath.ui.theme.mathLineHeight
+import org.rustmath.ui.theme.mathMetrics
 
 /**
  * Shared render context threaded through the formula tree so layout metrics never shift
@@ -50,7 +53,7 @@ internal data class FormulaRenderContext(
 )
 
 internal fun FormulaRenderContext.fontSizeFor(depth: Int, scriptLevel: Int): TextUnit =
-    (baseFontSize.value * FormulaLayoutMetrics.scaleFor(depth, scriptLevel)).coerceAtLeast(12f).sp
+    baseFontSize.atDepth(depth, scriptLevel)
 
 internal fun FormulaRenderContext.isCursorInSlot(slotPath: SlotPath): Boolean =
     editable && selection != null && slotPath.isPrefixOf(selection.path)
@@ -69,7 +72,6 @@ internal fun MathRowView(
     modifier: Modifier = Modifier,
 ) {
     val fontSize = ctx.fontSizeFor(depth, scriptLevel)
-    val scale = FormulaLayoutMetrics.scaleFor(depth, scriptLevel)
     val sel = ctx.selection
     val isActiveSlot = ctx.editable && sel != null && sel.path == path
     val primaryColor = MaterialTheme.colorScheme.primary
@@ -87,7 +89,7 @@ internal fun MathRowView(
 
     val analysis = remember(row) { RowAnalyzer.analyze(row) }
     val forbidden = analysis.forbiddenCaretIndices
-    val nominalCaretHeightPx = with(LocalDensity.current) { (fontSize * 1.18f).toPx() }
+    val nominalCaretHeightPx = with(LocalDensity.current) { fontSize.mathLineHeight().toPx() }
     val geometryHolder = remember(path) { RowGeometryHolder() }
     val onGeometry = rememberRowGeometryCallback(caretMap, path, row.size, forbidden, nominalCaretHeightPx, geometryHolder)
     val positionMod = rowMod.registerRowPosition(caretMap, path, row.size, forbidden, nominalCaretHeightPx, geometryHolder)
@@ -138,7 +140,7 @@ internal fun MathRowView(
                     isOpen = true,
                     isGhost = true,
                     color = ctx.textColor,
-                    scale = scale,
+                    metrics = mathMetrics(fontSize),
                     modifier = Modifier
                         .layoutId(RowLayoutTag.GhostOpen(pairIdx))
                         .reportBounds("ghost_open:${pathTag(path)}#$pairIdx", ctx.onInspectBounds),
@@ -149,7 +151,7 @@ internal fun MathRowView(
                     isOpen = false,
                     isGhost = true,
                     color = ctx.textColor,
-                    scale = scale,
+                    metrics = mathMetrics(fontSize),
                     modifier = Modifier
                         .layoutId(RowLayoutTag.GhostClose(pairIdx))
                         .reportBounds("ghost_close:${pathTag(path)}#$pairIdx", ctx.onInspectBounds),
@@ -228,8 +230,7 @@ private fun EmptySlotBox(
     val primaryColor = MaterialTheme.colorScheme.primary
     val outlineVariant = MaterialTheme.colorScheme.outlineVariant
     val emptyTint = if (highlightEmptySlots) primaryColor else outlineVariant
-    val minW = (fontSize.value * 0.9f).coerceAtLeast(18f).dp
-    val minH = (fontSize.value * 1.15f).coerceAtLeast(24f).dp
+    val metrics = mathMetrics(fontSize)
     val lastRectHolder = remember(path) { EmptyRectHolder() }
 
     val positionedMod = if (caretMap != null) {
@@ -253,19 +254,18 @@ private fun EmptySlotBox(
     Box(
         contentAlignment = Alignment.Center,
         modifier = positionedMod
-            .defaultMinSize(minWidth = minW, minHeight = minH)
-            .drawBehind {
-                drawRoundRect(
-                    color = if (isActiveSlot) primaryColor else emptyTint,
-                    cornerRadius = CornerRadius(5.dp.toPx()),
-                    style = Stroke(
-                        width = if (isActiveSlot) 1.5.dp.toPx() else 1.2.dp.toPx(),
-                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 4f)),
-                    ),
-                )
-            }
-            .padding(horizontal = 4.dp, vertical = 2.dp),
+            .defaultMinSize(minWidth = metrics.slotWidth, minHeight = metrics.slotHeight)
+            .slotOutline(if (isActiveSlot) primaryColor else emptyTint, isActiveSlot),
     ) {}
+}
+
+/** Cache the stroke and dash pattern. PathEffect intervals are in pixels. */
+internal fun Modifier.slotOutline(color: Color, active: Boolean) = drawWithCache {
+    val corner = CornerRadius(MathMetrics.SlotCorner.toPx())
+    val ink = if (active) MathMetrics.ActiveStroke else MathMetrics.SlotStroke
+    val intervals = floatArrayOf(MathMetrics.Dash.toPx(), MathMetrics.DashGap.toPx())
+    val stroke = Stroke(width = ink.toPx(), pathEffect = PathEffect.dashPathEffect(intervals))
+    onDrawBehind { drawRoundRect(color, cornerRadius = corner, style = stroke) }
 }
 
 private fun Modifier.activeSlotHighlight(
@@ -274,13 +274,13 @@ private fun Modifier.activeSlotHighlight(
     primaryContainer: Color,
 ): Modifier = if (active) {
     drawBehind {
-        val padX = 2.5.dp.toPx()
-        val padY = 1.dp.toPx()
-        val radius = CornerRadius(5.dp.toPx())
+        val padX = MathMetrics.SlotInset.toPx()
+        val padY = FluidSize.Hairline.toPx()
+        val radius = CornerRadius(MathMetrics.SlotCorner.toPx())
         val topLeft = Offset(-padX, -padY)
         val boxSize = Size(size.width + padX * 2f, size.height + padY * 2f)
-        drawRoundRect(primaryContainer.copy(alpha = 0.24f), topLeft, boxSize, radius)
-        drawRoundRect(primaryColor.copy(alpha = 0.45f), topLeft, boxSize, radius, style = Stroke(1.dp.toPx()))
+        drawRoundRect(primaryContainer.copy(alpha = FluidEmphasis.SelectionFill), topLeft, boxSize, radius)
+        drawRoundRect(primaryColor.copy(alpha = FluidEmphasis.Border), topLeft, boxSize, radius, style = Stroke(FluidSize.Hairline.toPx()))
     }
 } else {
     this
@@ -293,8 +293,8 @@ private fun Modifier.selectionHighlight(
 ): Modifier = if (selected) {
     drawBehind {
         drawRoundRect(
-            color = primaryContainer.copy(alpha = 0.72f),
-            cornerRadius = CornerRadius(if (roundedEdge) 5.dp.toPx() else 0f),
+            color = primaryContainer.copy(alpha = FluidEmphasis.SelectedBackground),
+            cornerRadius = CornerRadius(if (roundedEdge) MathMetrics.SlotCorner.toPx() else 0f),
         )
     }
 } else {

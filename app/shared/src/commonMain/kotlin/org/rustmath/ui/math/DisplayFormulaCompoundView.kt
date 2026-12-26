@@ -21,6 +21,7 @@ import org.rustmath.model.LimitDirDto
 import org.rustmath.model.LocaleDto
 import org.rustmath.model.StackDelimDto
 import org.rustmath.ui.i18n.EditorText
+import org.rustmath.ui.theme.mathMetrics
 
 /** Builtin names are localized only for order-zero calls, so `y'(0)` keeps its prime. */
 internal fun displayFuncLabel(name: String, order: Int, locale: LocaleDto): FuncHeadDisplay =
@@ -122,9 +123,7 @@ internal fun DisplayDerivView(kind: DisplayNodeKindDto.Deriv, style: DisplayStyl
     MathAxisRowLayout {
         FractionAxisLayout(
             barColor = style.textColor,
-            vGapDp = 1.5.dp,
-            hPadDp = 2.5.dp,
-            barHeightDp = 1.1.dp,
+            metrics = mathMetrics(style.fontSize),
             nodeTag = "display_deriv",
             numerator = {
                 ScriptAttachLayout(

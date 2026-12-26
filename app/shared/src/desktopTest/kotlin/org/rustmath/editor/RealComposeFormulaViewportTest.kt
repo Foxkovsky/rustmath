@@ -83,9 +83,14 @@ class RealComposeFormulaViewportTest {
 
             val start = bounds.getValue("editor_canvas")
             runBlocking { scrollState.scrollTo(scrollState.maxValue) }
-            Snapshot.sendApplyNotifications()
-            scene.render(nanoTime = 500_000_000L)
-            assertEquals(start.left - scrollState.value, bounds.getValue("editor_canvas").left)
+            // Position callbacks run after placement, which can trail the scroll mutation by a frame.
+            val expectedLeft = start.left - scrollState.value
+            for (frame in 0..5) {
+                Snapshot.sendApplyNotifications()
+                scene.render(nanoTime = 500_000_000L + frame * 16_000_000L).close()
+                if (bounds.getValue("editor_canvas").left == expectedLeft) break
+            }
+            assertEquals(expectedLeft, bounds.getValue("editor_canvas").left)
             val scrolled = caretMap.allAnchors().associateBy { Cursor(it.path, it.index) }
             assertEquals(unscrolled.keys, scrolled.keys)
             for ((cursor, before) in unscrolled) {

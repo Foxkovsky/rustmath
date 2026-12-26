@@ -8,12 +8,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.TextUnit
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import org.rustmath.editor.analysis.OdeScopeResolver
 import org.rustmath.editor.model.MathNode
 import org.rustmath.editor.model.SlotPath
 import org.rustmath.editor.model.TokenKind
+import org.rustmath.ui.theme.MathMetrics
+import org.rustmath.ui.theme.mathLineHeight
+import org.rustmath.ui.theme.mathMetrics
 
 @Composable
 internal fun MathNodeView(
@@ -25,18 +26,18 @@ internal fun MathNodeView(
     ctx: FormulaRenderContext,
     prevNode: MathNode? = null,
 ) {
-    val scale = FormulaLayoutMetrics.scaleFor(depth, scriptLevel)
     val fontSize = ctx.fontSizeFor(depth, scriptLevel)
+    val metrics = mathMetrics(fontSize)
     val nextDepth = depth + 1
     val nodeTag = "${pathTag(parentPath)}#$nodeIndex"
 
     when (node) {
-        is MathNode.Token -> TokenNodeView(node, prevNode, fontSize, scale, nodeTag, ctx)
-        is MathNode.Fraction -> FractionNodeView(node, parentPath, nodeIndex, nextDepth, scriptLevel, scale, nodeTag, ctx)
-        is MathNode.MixedFraction -> MixedFractionNodeView(node, parentPath, nodeIndex, depth, nextDepth, scriptLevel, scale, nodeTag, ctx)
+        is MathNode.Token -> TokenNodeView(node, prevNode, fontSize, metrics, nodeTag, ctx)
+        is MathNode.Fraction -> FractionNodeView(node, parentPath, nodeIndex, nextDepth, scriptLevel, metrics, nodeTag, ctx)
+        is MathNode.MixedFraction -> MixedFractionNodeView(node, parentPath, nodeIndex, depth, nextDepth, scriptLevel, metrics, nodeTag, ctx)
         is MathNode.Sup -> Box(
             modifier = Modifier
-                .padding(start = 1.dp, end = 1.dp)
+                .padding(horizontal = metrics.thinSpace)
                 .reportBounds("sup:$nodeTag", ctx.onInspectBounds),
         ) {
             MathRowView(node.exp, parentPath.child(nodeIndex, 0), depth, ctx, scriptLevel = scriptLevel + 1)
@@ -44,13 +45,13 @@ internal fun MathNodeView(
 
         is MathNode.Sub -> Box(
             modifier = Modifier
-                .padding(start = 1.dp, end = 1.dp)
+                .padding(horizontal = metrics.thinSpace)
                 .reportBounds("sub:$nodeTag", ctx.onInspectBounds),
         ) {
             MathRowView(node.sub, parentPath.child(nodeIndex, 0), depth, ctx, scriptLevel = scriptLevel + 1)
         }
 
-        is MathNode.Root -> RootNodeView(node, parentPath, nodeIndex, depth, scriptLevel, scale, nodeTag, ctx)
+        is MathNode.Root -> RootNodeView(node, parentPath, nodeIndex, depth, scriptLevel, metrics, nodeTag, ctx)
         is MathNode.Abs -> DelimitedBox(strokeColor = ctx.textColor, isAbs = true) {
             MathRowView(node.inner, parentPath.child(nodeIndex, 0), depth, ctx, scriptLevel = scriptLevel)
         }
@@ -73,7 +74,7 @@ private fun RootNodeView(
     nodeIndex: Int,
     depth: Int,
     scriptLevel: Int,
-    scale: Float,
+    metrics: MathMetrics,
     nodeTag: String,
     ctx: FormulaRenderContext,
 ) {
@@ -82,7 +83,7 @@ private fun RootNodeView(
     val showDegree = node.degree != null && (!node.degree.isEmpty || ctx.isCursorInSlot(degPath))
     RadicalAxisLayout(
         strokeColor = ctx.textColor,
-        scale = scale,
+        metrics = metrics,
         nodeTag = nodeTag,
         onInspectBounds = ctx.onInspectBounds,
         degree = if (showDegree) {
@@ -101,7 +102,7 @@ private fun FractionNodeView(
     nodeIndex: Int,
     nextDepth: Int,
     scriptLevel: Int,
-    scale: Float,
+    metrics: MathMetrics,
     nodeTag: String,
     ctx: FormulaRenderContext,
 ) {
@@ -109,9 +110,7 @@ private fun FractionNodeView(
     val denPath = parentPath.child(nodeIndex, 1)
     FractionAxisLayout(
         barColor = ctx.textColor,
-        vGapDp = (2.6f * scale).coerceAtLeast(1.8f).dp,
-        hPadDp = (5f * scale).coerceAtLeast(3.5f).dp,
-        barHeightDp = (1.3f * scale).coerceAtLeast(1.05f).dp,
+        metrics = metrics,
         nodeTag = nodeTag,
         numPath = numPath,
         denPath = denPath,
@@ -130,7 +129,7 @@ private fun MixedFractionNodeView(
     depth: Int,
     nextDepth: Int,
     scriptLevel: Int,
-    scale: Float,
+    metrics: MathMetrics,
     nodeTag: String,
     ctx: FormulaRenderContext,
 ) {
@@ -139,15 +138,13 @@ private fun MixedFractionNodeView(
     val denPath = parentPath.child(nodeIndex, 2)
     MathAxisRowLayout(
         modifier = Modifier
-            .padding(horizontal = 2.dp)
+            .padding(horizontal = metrics.innerGap)
             .reportBounds("mfrac:$nodeTag", ctx.onInspectBounds),
     ) {
         MathRowView(node.whole, wholePath, depth, ctx, scriptLevel = scriptLevel)
         FractionAxisLayout(
             barColor = ctx.textColor,
-            vGapDp = (2.4f * scale).coerceAtLeast(1.6f).dp,
-            hPadDp = (4.5f * scale).coerceAtLeast(3f).dp,
-            barHeightDp = (1.25f * scale).coerceAtLeast(1.05f).dp,
+            metrics = metrics,
             nodeTag = "${nodeTag}_f",
             numPath = numPath,
             denPath = denPath,
@@ -164,7 +161,7 @@ private fun TokenNodeView(
     node: MathNode.Token,
     prevNode: MathNode?,
     fontSize: TextUnit,
-    scale: Float,
+    metrics: MathMetrics,
     nodeTag: String,
     ctx: FormulaRenderContext,
 ) {
@@ -173,7 +170,7 @@ private fun TokenNodeView(
             isOpen = node.kind == TokenKind.LPAREN,
             isGhost = false,
             color = ctx.textColor,
-            scale = scale,
+            metrics = metrics,
             modifier = Modifier.reportBounds("tok:$nodeTag:${node.text}", ctx.onInspectBounds),
         )
         return
@@ -192,18 +189,18 @@ private fun TokenNodeView(
         MathTypography.isUnaryPrefixContext(prevNode)
     val fonts = LocalMathFonts.current
     val padMod = when {
-        node.kind == TokenKind.RELATION -> Modifier.padding(horizontal = (5.5f * scale).coerceAtLeast(3f).dp)
-        isUnarySign -> Modifier.padding(start = 1.dp, end = 0.5.dp)
-        node.kind == TokenKind.OPERATOR -> Modifier.padding(horizontal = (3.2f * scale).coerceAtLeast(1.8f).dp)
-        node.kind == TokenKind.COMMA -> Modifier.padding(start = 0.5.dp, end = (3.5f * scale).coerceAtLeast(2f).dp)
-        node.kind == TokenKind.POSTFIX -> Modifier.padding(start = 0.5.dp, end = 1.dp)
-        else -> Modifier.padding(horizontal = 0.5.dp)
+        node.kind == TokenKind.RELATION -> Modifier.padding(horizontal = metrics.relationGap)
+        isUnarySign -> Modifier.padding(start = metrics.thinSpace, end = metrics.bearing)
+        node.kind == TokenKind.OPERATOR -> Modifier.padding(horizontal = metrics.operatorGap)
+        node.kind == TokenKind.COMMA -> Modifier.padding(start = metrics.bearing, end = metrics.operatorGap)
+        node.kind == TokenKind.POSTFIX -> Modifier.padding(start = metrics.bearing, end = metrics.thinSpace)
+        else -> Modifier.padding(horizontal = metrics.bearing)
     }
     Text(
         text = displayText,
         color = ctx.textColor,
         fontSize = fontSize,
-        lineHeight = (fontSize.value * 1.18f).sp,
+        lineHeight = fontSize.mathLineHeight(),
         fontFamily = if (isItalicVar) fonts.mathItalic else fonts.roman,
         fontStyle = if (isItalicVar) FontStyle.Italic else FontStyle.Normal,
         fontWeight = FontWeight.Normal,

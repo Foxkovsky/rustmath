@@ -18,11 +18,12 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
-import androidx.compose.ui.unit.dp
 import org.rustmath.model.DisplayNodeKindDto
 import org.rustmath.model.TextSpanDto
 import org.rustmath.ui.MathLayout
 import org.rustmath.ui.scrollableMath
+import org.rustmath.ui.theme.FluidSpacing
+import org.rustmath.ui.theme.mathMetrics
 
 /**
  * Wraps localized prose and inline 2D math into one flow layout so mixed sentences with
@@ -42,7 +43,7 @@ fun TextSpansView(
 ) {
     val clauses = splitSemicolonClauses(spans)
     if (clauses.size > 1) {
-        Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(FluidSpacing.Tight)) {
             clauses.forEach { clause ->
                 TextSpansLine(
                     spans = clause,
@@ -93,7 +94,7 @@ private fun TextSpansLine(
         FlowRow(
             modifier = modifier,
             horizontalArrangement = Arrangement.Start,
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(FluidSpacing.Tight),
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             var index = 0
@@ -117,7 +118,7 @@ private fun TextSpansLine(
                                         textColor = textColor,
                                         fontWeight = mathFontWeight,
                                         showDiffHighlights = showDiffHighlights,
-                                        modifier = Modifier.padding(horizontal = 2.dp),
+                                        modifier = Modifier.padding(horizontal = mathMetrics(mathFontSize).innerGap),
                                     )
                                 }
                             }

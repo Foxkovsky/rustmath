@@ -13,7 +13,6 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import org.rustmath.model.AtomKindDto
 import org.rustmath.model.DelimKindDto
 import org.rustmath.model.DiffRoleDto
@@ -24,10 +23,8 @@ import org.rustmath.model.RelOpDto
 import org.rustmath.model.UnaryOpDto
 import org.rustmath.ui.MathLayout
 import org.rustmath.ui.theme.LocalSemanticColors
-
-internal fun TextUnit.displayLineHeight(): TextUnit = (value * 1.18f).sp
-
-internal fun TextUnit.displayScriptSize(): TextUnit = (value * 0.70f).coerceAtLeast(9f).sp
+import org.rustmath.ui.theme.mathLineHeight
+import org.rustmath.ui.theme.mathMetrics
 
 /** Font, color, depth, weight, diff mode, and locale threaded through the read-only renderer. */
 internal data class DisplayStyle(
@@ -37,16 +34,18 @@ internal data class DisplayStyle(
     val depth: Int = 0,
     val fontWeight: FontWeight = FontWeight.Normal,
     val showDiffHighlights: Boolean = true,
+    val scriptLevel: Int = 0,
+    private val baseFontSize: TextUnit = fontSize,
 ) {
-    /** Script-sized style for sub/superscripts and limits. */
-    val script: DisplayStyle get() = copy(fontSize = fontSize.displayScriptSize(), depth = depth + 1)
+    val script get() = copy(
+        fontSize = baseFontSize.atDepth(depth, scriptLevel + 1),
+        scriptLevel = scriptLevel + 1,
+    )
 
-    /** Fraction-scaled style shrinking nested numerators/denominators cleanly like TeX. */
-    val nestedFraction: DisplayStyle
-        get() {
-            val scale = if (depth == 0) 0.88f else 0.84f
-            return copy(fontSize = (fontSize.value * scale).coerceAtLeast(10f).sp, depth = depth + 1)
-        }
+    val nestedFraction get() = copy(
+        fontSize = baseFontSize.atDepth(depth + 1, scriptLevel),
+        depth = depth + 1,
+    )
 }
 
 /** Single-line math text rendered with the bundled TeX font set. */
@@ -65,7 +64,7 @@ internal fun DisplayText(
         text = normalized,
         color = color,
         fontSize = fontSize,
-        lineHeight = fontSize.displayLineHeight(),
+        lineHeight = fontSize.mathLineHeight(),
         modifier = modifier,
         fontFamily = if (italic) fonts.mathItalic else fonts.roman,
         fontStyle = if (italic) FontStyle.Italic else FontStyle.Normal,
@@ -180,9 +179,7 @@ private fun DisplayNodeKindView(kind: DisplayNodeKindDto, style: DisplayStyle) {
             val childStyle = style.nestedFraction
             FractionAxisLayout(
                 barColor = style.textColor,
-                vGapDp = 1.8.dp,
-                hPadDp = 3.dp,
-                barHeightDp = 1.15.dp,
+                metrics = mathMetrics(style.fontSize),
                 nodeTag = "display_frac",
                 numerator = { DisplayNodeView(kind.num, childStyle) },
                 denominator = { DisplayNodeView(kind.den, childStyle) },
@@ -195,9 +192,7 @@ private fun DisplayNodeKindView(kind: DisplayNodeKindDto, style: DisplayStyle) {
                 DisplayNodeView(kind.whole, style)
                 FractionAxisLayout(
                     barColor = style.textColor,
-                    vGapDp = 1.6.dp,
-                    hPadDp = 2.5.dp,
-                    barHeightDp = 1.1.dp,
+                    metrics = mathMetrics(style.fontSize),
                     nodeTag = "display_mixed",
                     numerator = { DisplayNodeView(kind.num, childStyle) },
                     denominator = { DisplayNodeView(kind.den, childStyle) },
@@ -213,7 +208,7 @@ private fun DisplayNodeKindView(kind: DisplayNodeKindDto, style: DisplayStyle) {
 
         is DisplayNodeKindDto.Root -> RadicalAxisLayout(
             strokeColor = style.textColor,
-            scale = (style.fontSize.value / 28f).coerceIn(0.7f, 1.6f),
+            metrics = mathMetrics(style.fontSize),
             nodeTag = "display_root",
             onInspectBounds = null,
             degree = kind.degree?.let { degree -> { DisplayNodeView(degree, style.script) } },
