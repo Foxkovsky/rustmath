@@ -13,6 +13,10 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import java.io.File
+import kotlin.test.Test
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import org.rustmath.bridge.NativeSolverClient
 import org.rustmath.editor.io.TextToAstParser
 import org.rustmath.model.CalcLineDto
@@ -32,10 +36,6 @@ import org.rustmath.ui.screens.LiveResultCard
 import org.rustmath.ui.screens.StepsScreen
 import org.rustmath.ui.theme.RustMathTheme
 import org.rustmath.ui.theme.ThemeMode
-import java.io.File
-import kotlin.test.Test
-import kotlin.test.assertFalse
-import kotlin.test.assertTrue
 
 /**
  * Headless Skia render and live native-bridge visual regression suite for the vertical
@@ -147,13 +147,13 @@ class VerticalStepsRenderTest {
         val row = StepSpineMapper.buildRows(syntheticMultiMethodResponse().steps).first()
 
         val collapsed = renderPng("row_collapsed", height = 420) {
-            VerticalStepRow(row, false, false, 0, true, true, strings, {}, {}, {}, {}, {}, {})
+            VerticalStepRow(row, false, false, 0, strings.stepOf(2, 2), true, strings, {}, {}, {}, {}, {}, {})
         }
         val dimmed = renderPng("row_dimmed", height = 420) {
-            VerticalStepRow(row, false, true, 0, true, true, strings, {}, {}, {}, {}, {}, {})
+            VerticalStepRow(row, false, true, 0, strings.stepOf(2, 2), true, strings, {}, {}, {}, {}, {}, {})
         }
         val expandedSlide1 = renderPng("row_expanded_slide1", height = 760) {
-            VerticalStepRow(row, true, false, 1, true, true, strings, {}, {}, {}, {}, {}, {})
+            VerticalStepRow(row, true, false, 1, strings.stepOf(2, 2), true, strings, {}, {}, {}, {}, {}, {})
         }
         assertFalse(collapsed.contentEquals(dimmed), "Dimmed sibling scrim must visually soften collapsed row")
         assertFalse(collapsed.contentEquals(expandedSlide1), "Expanded transition pane must differ from collapsed row")

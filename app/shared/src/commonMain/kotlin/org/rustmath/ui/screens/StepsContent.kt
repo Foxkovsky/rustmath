@@ -7,7 +7,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
@@ -23,9 +22,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import org.rustmath.model.SolveResponse
 import org.rustmath.model.StepCardDto
@@ -44,15 +41,12 @@ import org.rustmath.ui.screens.steps.MethodStripRow
 import org.rustmath.ui.screens.steps.SolutionFooterRow
 import org.rustmath.ui.screens.steps.SpineWalkState
 import org.rustmath.ui.screens.steps.StepDrilldownTarget
-import org.rustmath.ui.screens.steps.StepGuideControls
 import org.rustmath.ui.screens.steps.VerticalStepRowModel
 import org.rustmath.ui.screens.steps.WalkScrollEffect
 import org.rustmath.ui.screens.steps.guidedRows
 import org.rustmath.ui.screens.steps.plotForMethod
-import org.rustmath.ui.theme.FluidSize
 import org.rustmath.ui.theme.FluidSpacing
 import org.rustmath.ui.theme.MathTextSize
-import org.rustmath.ui.theme.StepMetrics
 import org.rustmath.ui.theme.guidedEmphasis
 
 @Composable
@@ -95,16 +89,13 @@ internal fun StepsContent(
         scrollRequest++
         onWalkChange(next)
     }
-    var clearance by remember(listState, expandAll) {
-        mutableStateOf(if (expandAll) FluidSize.EdgeFade else StepMetrics.GuideClearance)
-    }
-    WalkScrollEffect(listState, walk().target, scrollRequest, headerOffset, solutionItemIndex, clearance, plotRequest)
+    WalkScrollEffect(listState, walk().target, scrollRequest, headerOffset, solutionItemIndex, plotRequest)
     StepsScaffold(
         response, safeIdx, strings, onBack, onOpenInEditor, onCopySolution,
         onShowPlot = if (plot != null) ({ showPlot() }) else null,
     ) {
         SolutionList(
-            listState, clearance, { clearance = it }, response, methods, safeIdx, hasMethodStrip, rows, expandAll, strings, walk, ::navigateWalk,
+            listState, response, methods, safeIdx, hasMethodStrip, rows, expandAll, strings, walk, ::navigateWalk,
             onCollapse = { onWalkChange(walk().collapse()) },
             onOpenPicker = onOpenPicker, openWhy = openWhy, onOpenDrilldown = onOpenDrilldown,
             plot = plot, plotRequest = { plotRequest }, plotExpanded = { plotExpanded },
@@ -114,10 +105,8 @@ internal fun StepsContent(
 }
 
 @Composable
-private fun BoxScope.SolutionList(
+private fun SolutionList(
     listState: LazyListState,
-    clearance: Dp,
-    onClearanceChange: (Dp) -> Unit,
     response: SolveResponse,
     methods: List<MethodOption>,
     safeIdx: Int,
@@ -140,7 +129,11 @@ private fun BoxScope.SolutionList(
     val method = methods[safeIdx]
     val plotSteps = plot?.linkedSteps.orEmpty()
     var expandAllSlides by remember(safeIdx) { mutableStateOf<Map<Int, Int>>(emptyMap()) }
-    StepsList(listState, clearance) {
+    StepsList(
+        listState, walk().guideMode(rows, expandAll), strings,
+        onPrevious = { navigateWalk(walk().retreat(rows)) },
+        onNext = { navigateWalk(walk().advance(rows)) },
+    ) {
         solutionHeader(response, methods, safeIdx, strings, hasMethodStrip, rows.isNotEmpty(), expandAll, walk, onOpenPicker)
         guidedRows(
             rows, "${method.methodId}_step", strings, walk, navigateWalk,
@@ -162,14 +155,6 @@ private fun BoxScope.SolutionList(
             }
         }
     }
-    StepGuideControls(
-        mode = walk().guideMode(rows, expandAll),
-        strings = strings,
-        onPrevious = { navigateWalk(walk().retreat(rows)) },
-        onNext = { navigateWalk(walk().advance(rows)) },
-        modifier = Modifier.align(Alignment.BottomCenter),
-        onClearanceChange = onClearanceChange,
-    )
 }
 
 private fun LazyListScope.solutionHeader(

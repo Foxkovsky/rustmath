@@ -116,7 +116,7 @@ private suspend fun LazyListState.scrollVisibleIntoBand(
 internal fun StepTransitionBodyPane(
     row: VerticalStepRowModel,
     activeSlideIndex: Int,
-    hasNextMainStep: Boolean,
+    nextMainStepLabel: String?,
     strings: UiStrings,
     onSelectSlide: (Int) -> Unit,
     onAdvancePastLastSlide: () -> Unit,
@@ -162,7 +162,7 @@ internal fun StepTransitionBodyPane(
             SubstepCarouselBar(
                 currentIndex = safeSlide,
                 totalCount = row.slides.size,
-                hasNextMainStep = hasNextMainStep,
+                nextMainStepLabel = nextMainStepLabel,
                 strings = strings,
                 onPrev = { if (safeSlide > 0) onSelectSlide(safeSlide - 1) },
                 onNext = {

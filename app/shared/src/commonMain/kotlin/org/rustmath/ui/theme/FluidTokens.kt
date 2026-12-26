@@ -37,7 +37,6 @@ internal object FluidSize {
 
 /** Geometry for derivation connectors and the step navigation indicator. */
 internal object StepMetrics {
-    val GuideClearance = FluidSize.TouchTarget + FluidSpacing.Standard * 2 + FluidSize.EdgeFade
     val ConnectorWidth = 20.dp
     val ConnectorHeight = 36.dp
     val ConnectorGutter = ConnectorWidth + FluidSpacing.Small * 2
@@ -79,7 +78,6 @@ internal object FluidEmphasis {
     val EdgeMask = Color.Black
     const val InactiveWash = 0.12f
     const val Hint = 0.78f
-    const val GuideScrim = 0.92f
     const val Divider = 0.45f
     const val Border = 0.45f
     const val SlotFill = 0.09f

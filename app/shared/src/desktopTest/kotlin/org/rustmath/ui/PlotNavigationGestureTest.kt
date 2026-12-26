@@ -17,6 +17,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
@@ -30,8 +32,6 @@ import org.rustmath.ui.screens.steps.ActiveSpineTarget
 import org.rustmath.ui.screens.steps.WalkScrollEffect
 import org.rustmath.ui.theme.RustMathTheme
 import org.rustmath.ui.theme.ThemeMode
-import kotlin.test.Test
-import kotlin.test.assertEquals
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PlotNavigationGestureTest {
@@ -94,7 +94,7 @@ class PlotNavigationGestureTest {
         var plotRequest by mutableIntStateOf(0)
         val scene = ImageComposeScene(360, 240, Density(1f), coroutineContext = StandardTestDispatcher(clock)) {
             CompositionLocalProvider(LocalMotionScale provides motion) {
-                WalkScrollEffect(list, ActiveSpineTarget.Step(15), request, 0, 49, 48.dp, plotRequest)
+                WalkScrollEffect(list, ActiveSpineTarget.Step(15), request, 0, 49, plotRequest)
                 LazyColumn(state = list) { items(80) { Spacer(Modifier.height(60.dp)) } }
             }
         }

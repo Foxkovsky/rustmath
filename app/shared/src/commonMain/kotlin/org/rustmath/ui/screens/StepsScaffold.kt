@@ -2,9 +2,11 @@ package org.rustmath.ui.screens
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -23,7 +25,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.unit.Dp
 import org.rustmath.export.SolutionExporter
 import org.rustmath.model.SolveResponse
 import org.rustmath.ui.components.StepTopBar
@@ -32,6 +33,8 @@ import org.rustmath.ui.i18n.UiStrings
 import org.rustmath.ui.icons.ActionIcons
 import org.rustmath.ui.icons.RustMathIcons
 import org.rustmath.ui.screens.steps.ExportMenuButton
+import org.rustmath.ui.screens.steps.GuideControlsMode
+import org.rustmath.ui.screens.steps.StepGuideControls
 import org.rustmath.ui.theme.FluidSize
 import org.rustmath.ui.theme.FluidSpacing
 
@@ -73,23 +76,35 @@ internal fun StepsScaffold(
     }
 }
 
+/** The list and the guide take disjoint space, including while a button wraps or animates. */
 @Composable
-internal fun StepsList(listState: LazyListState, clearance: Dp, content: LazyListScope.() -> Unit) {
+internal fun StepsList(
+    listState: LazyListState,
+    mode: GuideControlsMode,
+    strings: UiStrings,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
+    content: LazyListScope.() -> Unit,
+) {
     val listBg = MaterialTheme.colorScheme.background
-    LazyColumn(
-        state = listState,
-        contentPadding = PaddingValues(top = FluidSpacing.Tight, bottom = clearance),
-        modifier = Modifier
-            .fillMaxSize()
-            .conditionalEdgeFade(
-                canScrollStart = { listState.canScrollBackward },
-                canScrollEnd = { listState.canScrollForward },
-                fadeColor = listBg,
-                fadeLength = FluidSize.EdgeFade,
-                vertical = true,
-            ),
-        content = content,
-    )
+    Column(Modifier.fillMaxSize()) {
+        LazyColumn(
+            state = listState,
+            contentPadding = PaddingValues(top = FluidSpacing.Tight, bottom = FluidSize.EdgeFade),
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .conditionalEdgeFade(
+                    canScrollStart = { listState.canScrollBackward },
+                    canScrollEnd = { listState.canScrollForward },
+                    fadeColor = listBg,
+                    fadeLength = FluidSize.EdgeFade,
+                    vertical = true,
+                ),
+            content = content,
+        )
+        StepGuideControls(mode, strings, onPrevious, onNext)
+    }
 }
 
 @Composable

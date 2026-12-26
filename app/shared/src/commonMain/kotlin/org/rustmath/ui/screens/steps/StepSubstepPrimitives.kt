@@ -185,7 +185,7 @@ internal fun DomainGuardLinesBlock(items: List<DomainGuardItemDto>, strings: UiS
 internal fun SubstepCarouselBar(
     currentIndex: Int,
     totalCount: Int,
-    hasNextMainStep: Boolean,
+    nextMainStepLabel: String?,
     strings: UiStrings,
     onPrev: () -> Unit,
     onNext: () -> Unit,
@@ -193,8 +193,9 @@ internal fun SubstepCarouselBar(
     val scheme = MaterialTheme.colorScheme
     val haptics = rememberFluidHaptics()
     val isLastSlide = currentIndex >= totalCount - 1
+    val down = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -90f else 90f
     val nextRotation = lazyAnimateFloatAsState(
-        targetValue = if (isLastSlide && hasNextMainStep) 90f else 0f,
+        targetValue = if (isLastSlide && nextMainStepLabel != null) down else 0f,
         token = FluidMotion.Snappy,
     )
 
@@ -213,7 +214,7 @@ internal fun SubstepCarouselBar(
             ) {
                 Icon(
                     imageVector = RustMathIcons.ChevronLeft,
-                    contentDescription = strings.previousStep,
+                    contentDescription = strings.substepOf(currentIndex, totalCount),
                     tint = scheme.onSurfaceVariant,
                     modifier = Modifier.size(FluidSize.Icon),
                 )
@@ -224,14 +225,14 @@ internal fun SubstepCarouselBar(
 
         StepDotsIndicator(count = totalCount, selectedIndex = currentIndex)
 
-        if (!isLastSlide || hasNextMainStep) {
+        if (!isLastSlide || nextMainStepLabel != null) {
             IconButton(
                 onClick = { haptics.tick(); onNext() },
                 modifier = Modifier.size(FluidSize.TouchTarget).pressBounce(),
             ) {
                 Icon(
                     imageVector = RustMathIcons.ChevronRight,
-                    contentDescription = strings.nextStepGuide,
+                    contentDescription = if (isLastSlide) nextMainStepLabel else strings.substepOf(currentIndex + 2, totalCount),
                     tint = scheme.primary,
                     modifier = Modifier
                         .size(FluidSize.Icon)

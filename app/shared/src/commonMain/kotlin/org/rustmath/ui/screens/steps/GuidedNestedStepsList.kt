@@ -1,13 +1,9 @@
 package org.rustmath.ui.screens.steps
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -18,7 +14,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import org.rustmath.model.StepCardDto
@@ -27,10 +22,10 @@ import org.rustmath.model.TheoryCardDto
 import org.rustmath.ui.MathScroll
 import org.rustmath.ui.i18n.UiStrings
 import org.rustmath.ui.math.DisplayFormulaView
+import org.rustmath.ui.screens.StepsList
 import org.rustmath.ui.theme.FluidEmphasis
 import org.rustmath.ui.theme.FluidSpacing
 import org.rustmath.ui.theme.MathTextSize
-import org.rustmath.ui.theme.StepMetrics
 
 @Composable
 internal fun GuidedNestedStepsList(
@@ -51,42 +46,30 @@ internal fun GuidedNestedStepsList(
         walk = next
     }
 
-    var clearance by remember(listState) { mutableStateOf(StepMetrics.GuideClearance) }
-    WalkScrollEffect(listState, walk.target, request, headerOffset, headerOffset + rows.size, clearance)
-    Box(modifier = Modifier.fillMaxSize()) {
-        LazyColumn(
-            state = listState,
-            contentPadding = PaddingValues(top = FluidSpacing.Small, bottom = clearance),
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            if (proofHeader != null) {
-                item(key = "subproof_header", contentType = "subproof_header") {
-                    ProofHeader(proofHeader, showDivider = rows.isEmpty() || !walk.isStepExpanded(0))
-                }
-            }
-            guidedRows(
-                rows, "nested", strings, walk = { walk }, onNavigate = ::navigate,
-                onCollapse = { walk = walk.collapse() }, onOpenWhy = onOpenWhy, onOpenDrilldown = onPushDrilldown,
-            )
-            if (proofHeader != null && proofHeader.answerSpans.isNotEmpty()) {
-                item(key = "subproof_footer", contentType = "solution_footer") {
-                    ProofFooter(
-                        proofHeader, rows.size, walk, strings,
-                        onFocus = { navigate(SpineWalkState(ActiveSpineTarget.Solution, 0)) },
-                        onCollapse = { walk = walk.collapse() },
-                    )
-                }
+    WalkScrollEffect(listState, walk.target, request, headerOffset, headerOffset + rows.size)
+    StepsList(
+        listState, walk.guideMode(rows, expandAll = false), strings,
+        onPrevious = { navigate(walk.retreat(rows)) },
+        onNext = { navigate(walk.advance(rows)) },
+    ) {
+        if (proofHeader != null) {
+            item(key = "subproof_header", contentType = "subproof_header") {
+                ProofHeader(proofHeader, showDivider = rows.isEmpty() || !walk.isStepExpanded(0))
             }
         }
-
-        StepGuideControls(
-            mode = walk.guideMode(rows, expandAll = false),
-            strings = strings,
-            onPrevious = { navigate(walk.retreat(rows)) },
-            onNext = { navigate(walk.advance(rows)) },
-            modifier = Modifier.align(Alignment.BottomCenter),
-            onClearanceChange = { clearance = it },
+        guidedRows(
+            rows, "nested", strings, walk = { walk }, onNavigate = ::navigate,
+            onCollapse = { walk = walk.collapse() }, onOpenWhy = onOpenWhy, onOpenDrilldown = onPushDrilldown,
         )
+        if (proofHeader != null && proofHeader.answerSpans.isNotEmpty()) {
+            item(key = "subproof_footer", contentType = "solution_footer") {
+                ProofFooter(
+                    proofHeader, rows.size, walk, strings,
+                    onFocus = { navigate(SpineWalkState(ActiveSpineTarget.Solution, 0)) },
+                    onCollapse = { walk = walk.collapse() },
+                )
+            }
+        }
     }
 }
 

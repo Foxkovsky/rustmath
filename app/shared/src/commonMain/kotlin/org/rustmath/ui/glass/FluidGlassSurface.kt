@@ -79,16 +79,6 @@ fun Modifier.opticalGlassChrome(
 }
 
 /**
- * Smooth 9-stop smoothstep backdrop scrim implemented as a [ModifierNodeElement] so parent
- * recompositions never reallocate stop arrays or gradient shaders.
- */
-fun Modifier.progressiveGlassScrim(
-    baseColor: Color,
-    maxAlpha: Float = FluidEmphasis.GuideScrim,
-    fromBottom: Boolean = true,
-): Modifier = this then ProgressiveGlassScrimElement(baseColor, maxAlpha, fromBottom)
-
-/**
  * Fades scrollable edges only while content extends past that edge.
  * Implemented as a [ModifierNodeElement] caching gradient brushes per bounds/color/direction;
  * [canScrollStart] and [canScrollEnd] are read strictly inside the draw phase. Honors RTL.
@@ -185,45 +175,6 @@ private class OpticalGlassChromeNode(
         this.hairlineAlpha = hairlineAlpha
         this.grainAlpha = grainAlpha
         this.physicalHairlinePx = physicalHairlinePx
-        drawNode.invalidateDrawCache()
-    }
-}
-
-private data class ProgressiveGlassScrimElement(
-    val baseColor: Color,
-    val maxAlpha: Float,
-    val fromBottom: Boolean,
-) : ModifierNodeElement<ProgressiveGlassScrimNode>() {
-    override fun create() = ProgressiveGlassScrimNode(baseColor, maxAlpha, fromBottom)
-
-    override fun update(node: ProgressiveGlassScrimNode) {
-        node.updateParams(baseColor, maxAlpha, fromBottom)
-    }
-
-    override fun InspectorInfo.inspectableProperties() {
-        name = "progressiveGlassScrim"
-        properties["fromBottom"] = fromBottom
-    }
-}
-
-private class ProgressiveGlassScrimNode(
-    private var baseColor: Color,
-    private var maxAlpha: Float,
-    private var fromBottom: Boolean,
-) : DelegatingNode() {
-    private val drawNode = delegate(
-        CacheDrawModifierNode {
-            val stops = smoothstepGradientStops(baseColor, maxAlpha, steps = 9, reverse = !fromBottom)
-            val brush = Brush.verticalGradient(colorStops = stops)
-            onDrawBehind { drawRect(brush = brush) }
-        },
-    )
-
-    fun updateParams(baseColor: Color, maxAlpha: Float, fromBottom: Boolean) {
-        if (this.baseColor == baseColor && this.maxAlpha == maxAlpha && this.fromBottom == fromBottom) return
-        this.baseColor = baseColor
-        this.maxAlpha = maxAlpha
-        this.fromBottom = fromBottom
         drawNode.invalidateDrawCache()
     }
 }

@@ -74,7 +74,7 @@ internal fun VerticalStepRow(
     isExpanded: Boolean,
     isDimmed: Boolean,
     activeSlideIndex: Int,
-    hasNextMainStep: Boolean,
+    nextMainStepLabel: String?,
     showCloseButton: Boolean,
     strings: UiStrings,
     onExpand: () -> Unit,
@@ -146,7 +146,7 @@ internal fun VerticalStepRow(
                     StepTransitionBodyPane(
                         row = row,
                         activeSlideIndex = safeSlide,
-                        hasNextMainStep = hasNextMainStep,
+                        nextMainStepLabel = nextMainStepLabel,
                         strings = strings,
                         onSelectSlide = onSelectSlide,
                         onAdvancePastLastSlide = onAdvancePastLastSlide,

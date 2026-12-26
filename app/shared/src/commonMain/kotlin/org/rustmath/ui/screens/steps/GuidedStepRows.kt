@@ -7,12 +7,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.Dp
 import org.rustmath.model.StepCardDto
 import org.rustmath.ui.i18n.UiStrings
 import org.rustmath.ui.motion.LocalMotionScale
+import org.rustmath.ui.theme.FluidSize
 import org.rustmath.ui.theme.FluidSpacing
 
 @Composable
@@ -22,7 +21,6 @@ internal fun WalkScrollEffect(
     request: Int,
     headerOffset: Int,
     solutionIndex: Int,
-    bottomReserve: Dp,
     plotRequest: Int = 0,
 ) {
     val toPlot = request == 0 && plotRequest != 0
@@ -36,7 +34,6 @@ internal fun WalkScrollEffect(
     val density = LocalDensity.current
     val motion = LocalMotionScale.current > 0f
     val completed = remember(listState, index, request, plotRequest) { mutableStateOf(false) }
-    val reserve = rememberUpdatedState(bottomReserve)
     LaunchedEffect(completed, motion) {
         if (completed.value) return@LaunchedEffect
         val margin = with(density) { FluidSpacing.Small.roundToPx() }
@@ -44,7 +41,7 @@ internal fun WalkScrollEffect(
             // Apply the new row content before the lazy list remeasures.
             !motion -> listState.requestScrollToItem(index, if (toPlot) 0 else -margin)
             toPlot -> listState.animateScrollToItem(index)
-            else -> listState.ensureItemComfortablyVisible(index, with(density) { reserve.value.roundToPx() }, margin)
+            else -> listState.ensureItemComfortablyVisible(index, with(density) { FluidSize.EdgeFade.roundToPx() }, margin)
         }
         completed.value = true
     }
@@ -76,7 +73,7 @@ internal fun LazyListScope.guidedRows(
             isExpanded = expanded,
             isDimmed = !expandAll && walk().hasSpotlight() && !expanded,
             activeSlideIndex = slideIndex,
-            hasNextMainStep = row.index < rows.lastIndex,
+            nextMainStepLabel = if (!expandAll && row.index < rows.lastIndex) strings.stepOf(row.index + 2, rows.size) else null,
             showCloseButton = !expandAll,
             strings = strings,
             onExpand = { onNavigate(walk().openStep(row.index, rows)) },

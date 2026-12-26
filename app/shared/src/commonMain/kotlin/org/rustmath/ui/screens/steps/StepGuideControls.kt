@@ -30,14 +30,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import org.rustmath.ui.glass.opticalGlassChrome
-import org.rustmath.ui.glass.progressiveGlassScrim
 import org.rustmath.ui.i18n.UiStrings
 import org.rustmath.ui.icons.RustMathIcons
 import org.rustmath.ui.motion.FluidMotion
@@ -45,19 +41,12 @@ import org.rustmath.ui.motion.LocalMotionScale
 import org.rustmath.ui.motion.pressBounce
 import org.rustmath.ui.motion.rememberFluidHaptics
 import org.rustmath.ui.theme.FluidElevation
-import org.rustmath.ui.theme.FluidEmphasis
 import org.rustmath.ui.theme.FluidShapes
 import org.rustmath.ui.theme.FluidSize
 import org.rustmath.ui.theme.FluidSpacing
 import org.rustmath.ui.theme.LocalIsDarkTheme
 
-/**
- * Floating bottom Material 3 walkthrough bar guiding the learner across steps and substeps.
- *
- * Uses a single high-emphasis primary pill CTA ("Explain steps ->" / "Next step") paired with an
- * elevated circular back button, respecting edge-to-edge navigation-bar insets. The smoothstep
- * backdrop scrim lives inside [AnimatedVisibility] so it slides and fades with the controls.
- */
+/** Walkthrough actions share one row and stay outside the scrollable solution. */
 @Composable
 internal fun StepGuideControls(
     mode: GuideControlsMode,
@@ -65,10 +54,7 @@ internal fun StepGuideControls(
     onPrevious: () -> Unit,
     onNext: () -> Unit,
     modifier: Modifier = Modifier,
-    onClearanceChange: (Dp) -> Unit = {},
 ) {
-    val density = LocalDensity.current
-    val scheme = MaterialTheme.colorScheme
     val visible = mode != GuideControlsMode.HIDDEN
     val showBack = mode == GuideControlsMode.WALKING || mode == GuideControlsMode.AT_SOLUTION
     val showPrimary = mode == GuideControlsMode.INITIAL || mode == GuideControlsMode.WALKING
@@ -84,13 +70,10 @@ internal fun StepGuideControls(
         exit = slideOutVertically(chrome) { it / 2 } + fadeOut(fade),
         modifier = modifier.fillMaxWidth(),
     ) {
-        // Scrim and padding sit inside AnimatedVisibility so enter/exit fades apply to the scrim too.
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
-                .onSizeChanged { onClearanceChange(with(density) { it.height.toDp() } + FluidSize.EdgeFade) }
-                .progressiveGlassScrim(baseColor = scheme.background, maxAlpha = FluidEmphasis.GuideScrim, fromBottom = true)
                 .navigationBarsPadding()
                 .padding(horizontal = FluidSpacing.FloatingControls, vertical = FluidSpacing.Standard)
                 .defaultMinSize(minHeight = FluidSize.TouchTarget),

@@ -21,13 +21,51 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import org.rustmath.model.LocaleDto
 import org.rustmath.ui.ProvideAppLocale
+import org.rustmath.ui.UiScene
+import org.rustmath.ui.button
+import org.rustmath.ui.click
 import org.rustmath.ui.i18n.uiStringsFor
 import org.rustmath.ui.motion.ProvideFluidMotion
+import org.rustmath.ui.screens.StepsScreen
 import org.rustmath.ui.theme.RustMathTheme
 import org.rustmath.ui.theme.ThemeMode
 
 @OptIn(InternalComposeUiApi::class)
 class StepGuideAccessibilityTest {
+    @Test
+    fun actionBarNeverCoversTheReadingAreaEvenInNestedProofs() {
+        val response = syntheticMultiMethodResponse()
+        val strings = uiStringsFor(LocaleDto.EN)
+        for (nested in listOf(false, true)) {
+            for (scale in listOf(1f, 2f)) {
+                UiScene(width = 320, height = 560, fontScale = scale) {
+                    if (nested) {
+                        GuidedNestedStepsList(response.steps, null, null, strings, {}, {})
+                    } else {
+                        StepsScreen(response, 0, strings, {}, {}, {})
+                    }
+                }.use { ui ->
+                    ui.render()
+                    fun checkViewport() {
+                        val reading = ui.nodes.single { SemanticsActions.ScrollToIndex in it.config }.boundsInRoot
+                        assertTrue(reading.height > 100f)
+                        for (action in listOf(strings.previousStep, strings.nextStepGuide)) {
+                            val control = ui.button(action).boundsInRoot
+                            assertTrue(reading.bottom <= control.top, "Reading area $reading overlaps $action at $control")
+                        }
+                    }
+                    checkViewport()
+                    ui.button(strings.substepOf(2, 2))
+                    ui.button(strings.nextStepGuide).click()
+                    ui.render()
+                    ui.button(strings.substepOf(1, 2))
+                    ui.button(strings.stepOf(2, 2))
+                    checkViewport()
+                }
+            }
+        }
+    }
+
     @Test
     fun narrowGuideKeepsBothLargeTextActionsReachable() {
         checkGuide(LocaleDto.RU, rtl = false)
@@ -49,7 +87,6 @@ class StepGuideAccessibilityTest {
         val scene = CanvasLayersComposeScene(size = size, density = Density(1f, 2f), platformContext = platform)
         val strings = uiStringsFor(locale)
         val clicks = mutableListOf<String>()
-        var clearance = 0f
         try {
             scene.setContent {
                 RustMathTheme(ThemeMode.LIGHT) {
@@ -59,7 +96,6 @@ class StepGuideAccessibilityTest {
                                 GuideControlsMode.WALKING, strings,
                                 onPrevious = { clicks.add("previous") },
                                 onNext = { clicks.add("next") },
-                                onClearanceChange = { clearance = it.value },
                             )
                         }
                     }
@@ -74,7 +110,7 @@ class StepGuideAccessibilityTest {
                 it.config.getOrNull(SemanticsProperties.Text).orEmpty().any { text -> text.text == strings.nextStepGuide }
             }.boundsInRoot
             checkBounds(previous, next, rtl)
-            assertTrue(clearance > maxOf(previous.bottom, next.bottom), "Last step must clear the whole guide bar")
+            assertTrue(maxOf(previous.bottom, next.bottom) <= size.height)
             listOf(previous, next).forEachIndexed { index, bounds ->
                 val time = 100L + index * 100L
                 scene.sendPointerEvent(PointerEventType.Press, bounds.center, type = PointerType.Touch, timeMillis = time)

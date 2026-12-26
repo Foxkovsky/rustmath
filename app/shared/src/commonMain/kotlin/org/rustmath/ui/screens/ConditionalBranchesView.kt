@@ -126,7 +126,7 @@ internal fun CaseStepsColumn(
             isExpanded = expanded,
             isDimmed = false,
             activeSlideIndex = slide,
-            hasNextMainStep = false,
+            nextMainStepLabel = null,
             showCloseButton = true,
             strings = strings,
             onExpand = { expanded = true },
