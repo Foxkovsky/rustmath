@@ -133,6 +133,7 @@ private fun StepsRoute(controller: RustMathController, strings: UiStrings) {
         onSelectMethod = { controller.selectedMethodIndex = it },
         onCopySolution = { text -> clipboard.setText(AnnotatedString(text)) },
         onBack = controller::closeSteps,
+        backEnabled = controller.activeScreen == ActiveScreen.STEPS,
         expandAllSubstepsByDefault = controller.expandAllSubstepsByDefault,
         stepDetailLevel = controller.stepDetailLevel,
         onStepDetailLevelChange = controller::updateStepDetailLevel,

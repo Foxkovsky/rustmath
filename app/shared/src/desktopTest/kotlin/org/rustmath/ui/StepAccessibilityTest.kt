@@ -1,5 +1,6 @@
 package org.rustmath.ui
 
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import kotlin.test.Test
@@ -16,11 +17,35 @@ import org.rustmath.model.TextSpanDto
 import org.rustmath.ui.i18n.uiStringsFor
 import org.rustmath.ui.screens.ConditionalBranchesView
 import org.rustmath.ui.screens.FocusModeView
+import org.rustmath.ui.screens.StepsScreen
 import org.rustmath.ui.screens.StructuredSectionsView
 import org.rustmath.ui.screens.steps.CaseSplitDrilldownContent
 import org.rustmath.ui.screens.steps.StepDrilldownTarget
+import org.rustmath.ui.screens.steps.syntheticMultiMethodResponse
 
 class StepAccessibilityTest {
+    @Test
+    fun escapeClearsTheGuidedSelectionBeforeLeavingTheStepsScreen() {
+        val response = syntheticMultiMethodResponse()
+        val strings = uiStringsFor(LocaleDto.EN)
+        for (expanded in listOf(false, true)) {
+            var exits = 0
+            UiScene {
+                StepsScreen(response, 0, strings, {}, {}, { exits++ }, expandAllSubstepsByDefault = expanded)
+            }.use { ui ->
+                ui.render()
+                ui.press(Key.Spacebar)
+                assertEquals(0, exits)
+                if (!expanded) {
+                    ui.press(Key.Escape)
+                    assertEquals(0, exits)
+                }
+                ui.press(Key.Escape)
+                assertEquals(1, exits)
+            }
+        }
+    }
+
     @Test
     fun focusModeNamesThePreviousActionInEveryLocale() {
         for (locale in LocaleDto.entries) {

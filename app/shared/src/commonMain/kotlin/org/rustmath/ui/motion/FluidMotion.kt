@@ -41,6 +41,8 @@ data class SpringToken(
 /** Unified motion vocabulary shared by every surface so the whole app moves as one world. */
 object FluidMotion {
     val Sheet = SpringToken(dampingRatio = 0.92f, stiffness = 340f, visibilityThreshold = 0.0005f)
+    const val BackScale = 0.08f
+    const val BackShift = 0.035f
     val NavSlide = SpringToken(dampingRatio = 0.92f, stiffness = 420f)
     val NavFade = SpringToken(dampingRatio = 1.00f, stiffness = 480f)
     val FastEffect = SpringToken(dampingRatio = 1f, stiffness = 900f)

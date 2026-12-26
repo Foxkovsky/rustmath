@@ -11,13 +11,13 @@ import org.rustmath.model.SolveResponse
 import org.rustmath.model.StepCardDto
 import org.rustmath.state.Panel
 import org.rustmath.state.StepDetailLevel
-import org.rustmath.ui.PlatformBackHandler
 import org.rustmath.ui.glass.LocalGlassTier
 import org.rustmath.ui.glass.modalBackdropLayer
 import org.rustmath.ui.i18n.UiStrings
 import org.rustmath.ui.motion.ProvideBackgroundObscured
 import org.rustmath.ui.motion.SheetTransitionTracker
 import org.rustmath.ui.motion.rememberTrackedSheetState
+import org.rustmath.ui.platformBackHandler
 import org.rustmath.ui.screens.steps.MAX_DRILLDOWN_DEPTH
 import org.rustmath.ui.screens.steps.MethodOption
 import org.rustmath.ui.screens.steps.MethodPickerSheet
@@ -44,6 +44,7 @@ internal fun StepsScreen(
     panel: Panel? = null,
     onShowPanel: (Panel) -> Unit = {},
     onDismissPanel: (Panel) -> Unit = {},
+    backEnabled: Boolean = true,
 ) {
     val methods = remember(response) { buildMethodOptions(response) }
     val safeIdx = selectedMethodIndex.coerceIn(0, methods.lastIndex.coerceAtLeast(0))
@@ -62,18 +63,18 @@ internal fun StepsScreen(
     }
     val sheetTracker = remember { SheetTransitionTracker() }
 
-    // System Back unwinds drill-down overlay -> active spotlighted step -> caller back navigation.
-    PlatformBackHandler(enabled = true) {
-        when {
-            drilldownStack.isNotEmpty() -> drilldownStack = drilldownStack.dropLast(1)
-            !expandAll && walkState.hasSpotlight() -> walkState = walkState.collapse()
-            else -> onBack()
-        }
+    val sheetOpen = showPicker || whyStep != null
+    val pop = remember(drilldownStack) { { drilldownStack = drilldownStack.dropLast(1) } }
+    val backAction: (() -> Unit)? = when {
+        !backEnabled || sheetOpen -> null
+        drilldownStack.isNotEmpty() -> pop
+        !expandAll && walkState.hasSpotlight() -> remember(walkState) { { walkState = walkState.collapse() } }
+        else -> onBack
     }
 
     StepsLayers(
-        modifier, showPicker || whyStep != null, sheetTracker, drilldownStack, method, response, strings, openWhy,
-        onPop = { drilldownStack = drilldownStack.dropLast(1) },
+        modifier.platformBackHandler(backAction), sheetOpen, sheetTracker, drilldownStack, method, response, strings, openWhy,
+        onPop = pop,
         onCloseAll = { drilldownStack = emptyList() },
         onPush = { if (drilldownStack.size < MAX_DRILLDOWN_DEPTH) drilldownStack = drilldownStack + it },
     ) {

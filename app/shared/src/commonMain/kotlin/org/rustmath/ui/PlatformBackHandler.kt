@@ -1,10 +1,8 @@
 package org.rustmath.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 
-/** Intercepts platform system-back navigation when [enabled] is true. */
+/** A null action yields Back to a modal window or to the incoming route. */
 @Composable
-expect fun PlatformBackHandler(
-    enabled: Boolean,
-    onBack: () -> Unit,
-)
+internal expect fun Modifier.platformBackHandler(onBack: (() -> Unit)?): Modifier
