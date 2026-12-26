@@ -1,12 +1,12 @@
 package org.rustmath.ui.theme
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.Immutable
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.jvm.JvmInline
 
 /** Convert the type size through Density, including the platform font scaling curve. */
 @Composable
@@ -14,8 +14,8 @@ internal fun mathMetrics(size: TextUnit): MathMetrics =
     MathMetrics(with(LocalDensity.current) { size.toDp() })
 
 /** A glyph is measured relative to its local em, with optical floors for thin strokes. */
-@Immutable
-internal data class MathMetrics(val em: Dp) {
+@JvmInline
+internal value class MathMetrics(val em: Dp) {
     val bearing get() = em / 56
     val thinSpace get() = em / 28
     val innerGap get() = em / 14
@@ -45,6 +45,10 @@ internal data class MathMetrics(val em: Dp) {
     val columnGap get() = em * 0.36f
     val bracketWidth get() = em * 0.43f
     val braceWidth get() = em * 0.54f
+    val matrixBarWidth get() = em * 0.25f
+    val matrixSide get() = em * 0.32f
+    val augmentationGap get() = em * 0.29f
+    val bracketHook get() = em * 0.18f
 
     companion object {
         const val LINE_HEIGHT = 1.18f
@@ -56,6 +60,9 @@ internal data class MathMetrics(val em: Dp) {
         val DashGap = 4.dp
         val HighlightStroke = 1.4.dp
         val HighlightCorner = 4.dp
+        val MinParenStroke = 1.1.dp
+        val MinParenTip = 0.65.dp
+        val MinIntegralBulb = 1.4.dp
     }
 }
 

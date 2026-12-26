@@ -31,6 +31,8 @@ data class MeasuredBox(
  * and shared depth/script font scaling rules (`scaleFor`).
  */
 object FormulaLayoutMetrics {
+    internal const val SUP_RAISE_FRACTION = 0.42f
+    internal const val SUB_DROP_FRACTION = 0.55f
     private val DEPTH_SCALES = floatArrayOf(1.0f, 0.85f, 0.74f, 0.66f, 0.60f)
     private val SCRIPT_MULTIPLIERS = floatArrayOf(1.0f, 0.70f, 0.55f, 0.48f, 0.45f)
     private const val MIN_COMBINED_SCALE = 0.42f
@@ -60,9 +62,9 @@ object FormulaLayoutMetrics {
             val node = row.children[i]
             val box = childBoxes[i]
             if (node is MathNode.Sup && i > 0) {
-                topRelAxis[i] = topRelAxis[i - 1] - box.height * 0.42f
+                topRelAxis[i] = topRelAxis[i - 1] - box.height * SUP_RAISE_FRACTION
             } else if (node is MathNode.Sub && i > 0) {
-                topRelAxis[i] = (topRelAxis[i - 1] + childBoxes[i - 1].height) - box.height * 0.55f
+                topRelAxis[i] = (topRelAxis[i - 1] + childBoxes[i - 1].height) - box.height * SUB_DROP_FRACTION
             }
         }
         val maxAbove = childBoxes.indices.maxOf { i -> -topRelAxis[i] }

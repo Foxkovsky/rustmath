@@ -13,6 +13,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import org.rustmath.editor.headless.HeadlessEditorSession
 import org.rustmath.model.AtomKindDto
+import org.rustmath.model.DelimKindDto
 import org.rustmath.model.DisplayNodeDto
 import org.rustmath.model.DisplayNodeKindDto
 import org.rustmath.model.LocaleDto
@@ -39,12 +40,14 @@ class FormulaScaleTest {
     }
 
     @Test
-    fun editorAndDisplayUseTheSameFractionAndRadicalMetrics() {
+    fun editorAndDisplayShareGlyphMetrics() {
         val x = DisplayNodeDto(DisplayNodeKindDto.Atom(AtomKindDto.SYMBOL, "x"))
         val two = DisplayNodeDto(DisplayNodeKindDto.Atom(AtomKindDto.NUMBER, "2"))
         val cases = listOf(
             "x / 2" to DisplayNodeKindDto.Frac(x, two),
             "sqrt x" to DisplayNodeKindDto.Root(null, x),
+            "x ^ 2" to DisplayNodeKindDto.Pow(x, two),
+            "( x )" to DisplayNodeKindDto.Delimited(DelimKindDto.PAREN, x),
         )
         for (scale in listOf(1f, 1.8f)) {
             for ((script, display) in cases) {

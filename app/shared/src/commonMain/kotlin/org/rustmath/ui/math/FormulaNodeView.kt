@@ -52,7 +52,7 @@ internal fun MathNodeView(
         }
 
         is MathNode.Root -> RootNodeView(node, parentPath, nodeIndex, depth, scriptLevel, metrics, nodeTag, ctx)
-        is MathNode.Abs -> DelimitedBox(strokeColor = ctx.textColor, isAbs = true) {
+        is MathNode.Abs -> DelimitedBox(strokeColor = ctx.textColor, isAbs = true, metrics = metrics) {
             MathRowView(node.inner, parentPath.child(nodeIndex, 0), depth, ctx, scriptLevel = scriptLevel)
         }
 

@@ -16,9 +16,9 @@ import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.MeasurePolicy
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
+import org.rustmath.ui.theme.FluidSize
+import org.rustmath.ui.theme.MathMetrics
 
 /**
  * Draws an authentic TeX-style tapered crescent parenthesis filled between two cubic Beziers,
@@ -31,13 +31,13 @@ internal fun DrawScope.drawTexParen(
     widthPx: Float = size.width,
     heightPx: Float = size.height,
 ) {
-    val padY = 1.dp.toPx()
+    val padY = widthPx * 0.12f
     val top = padY
     val bottom = (heightPx - padY).coerceAtLeast(top + 4f)
     val span = bottom - top
-    val belly = (widthPx * 0.22f).coerceIn(1.3.dp.toPx(), 2.3.dp.toPx())
-    val tipW = (belly * 0.42f).coerceAtLeast(0.65.dp.toPx())
-    val inset = 1.dp.toPx()
+    val belly = (widthPx * 0.22f).coerceAtLeast(MathMetrics.MinParenStroke.toPx())
+    val tipW = (belly * 0.42f).coerceAtLeast(MathMetrics.MinParenTip.toPx())
+    val inset = padY
 
     val path = Path().apply {
         if (isOpen) {
@@ -82,22 +82,23 @@ internal fun DrawScope.drawTexParen(
 /**
  * Draws a TeX-proportioned left curly brace `{` with a crisp center cusp and tapered stems.
  */
-internal fun DrawScope.drawTexLeftBrace(color: Color, widthPx: Float = 13.dp.toPx()) {
+internal fun DrawScope.drawTexLeftBrace(color: Color, widthPx: Float) {
     val h = size.height
     val mid = h * 0.5f
-    val padY = 1.5.dp.toPx()
-    val rightX = widthPx - 1.dp.toPx()
+    val padY = widthPx * 0.12f
+    val inset = widthPx * 0.08f
+    val rightX = widthPx - inset
     val stemX = widthPx * 0.48f
-    val cuspX = 1.2.dp.toPx()
-    val thick = 1.7.dp.toPx()
-    val curve = (h * 0.14f).coerceIn(5.dp.toPx(), 13.dp.toPx())
+    val cuspX = widthPx * 0.09f
+    val thick = (widthPx * 0.13f).coerceAtLeast(FluidSize.Hairline.toPx())
+    val curve = (h * 0.14f).coerceIn(widthPx * 0.38f, widthPx)
 
     val path = Path().apply {
         moveTo(rightX, padY)
         cubicTo(stemX, padY, stemX, padY + curve * 0.45f, stemX, padY + curve)
         lineTo(stemX, mid - curve)
-        cubicTo(stemX, mid - curve * 0.35f, stemX - 1.dp.toPx(), mid - 1.dp.toPx(), cuspX, mid)
-        cubicTo(stemX - 1.dp.toPx(), mid + 1.dp.toPx(), stemX, mid + curve * 0.35f, stemX, mid + curve)
+        cubicTo(stemX, mid - curve * 0.35f, stemX - inset, mid - inset, cuspX, mid)
+        cubicTo(stemX - inset, mid + inset, stemX, mid + curve * 0.35f, stemX, mid + curve)
         lineTo(stemX, h - padY - curve)
         cubicTo(stemX, h - padY - curve * 0.45f, stemX, h - padY, rightX, h - padY)
     }
@@ -155,21 +156,18 @@ internal fun DrawScope.drawTexRadical(color: Color, strokePx: Float, hookW: Floa
 @Composable
 internal fun TexIntegralGlyph(
     color: Color,
-    heightDp: Dp,
-    scale: Float,
+    metrics: MathMetrics,
     modifier: Modifier = Modifier,
 ) {
-    val widthDp = (heightDp.value * 0.42f).coerceIn(13f, 26f).dp
-    val strokeDp = (1.5f * scale).coerceIn(1.1f, 2.2f).dp
-    Canvas(modifier = modifier.size(width = widthDp, height = heightDp)) {
+    Canvas(modifier = modifier.size(width = metrics.integralWidth, height = metrics.integralHeight)) {
         val w = size.width
         val h = size.height
-        val s = strokeDp.toPx()
-        val bulbR = (s * 0.95f).coerceAtLeast(1.4.dp.toPx())
+        val s = metrics.integralStroke.toPx()
+        val bulbR = (s * 0.95f).coerceAtLeast(MathMetrics.MinIntegralBulb.toPx())
         val topX = w * 0.80f
-        val topY = bulbR + 1.dp.toPx()
+        val topY = bulbR + metrics.thinSpace.toPx()
         val botX = w * 0.20f
-        val botY = h - bulbR - 1.dp.toPx()
+        val botY = h - topY
 
         val curve = Path().apply {
             moveTo(topX, topY)
@@ -188,6 +186,7 @@ internal fun TexIntegralGlyph(
  */
 @Composable
 internal fun ScriptAttachLayout(
+    metrics: MathMetrics,
     modifier: Modifier = Modifier,
     superscript: (@Composable () -> Unit)? = null,
     subscript: (@Composable () -> Unit)? = null,
@@ -195,18 +194,18 @@ internal fun ScriptAttachLayout(
 ) {
     val hasSup = superscript != null
     val hasSub = subscript != null
-    val policy = remember(hasSup, hasSub) {
+    val policy = remember(metrics, hasSup, hasSub) {
         MeasurePolicy { measurables, constraints ->
             val loose = constraints.copy(minWidth = 0, minHeight = 0)
             val baseP = measurables[0].measure(loose)
             val supP = if (hasSup) measurables[1].measure(loose) else null
             val subP = if (hasSub) measurables[if (hasSup) 2 else 1].measure(loose) else null
-            val gapX = 1.dp.roundToPx()
-            val minScriptGap = 2.dp.roundToPx()
+            val gapX = metrics.thinSpace.roundToPx()
+            val minScriptGap = metrics.innerGap.roundToPx()
 
             val baseAxis = baseP.mathAxisOrCenter()
-            var supRelTop = supP?.let { -(it.height * 0.36f).roundToInt() } ?: 0
-            var subRelTop = subP?.let { baseP.height - (it.height * 0.48f).roundToInt() } ?: baseP.height
+            var supRelTop = supP?.let { -(it.height * FormulaLayoutMetrics.SUP_RAISE_FRACTION).roundToInt() } ?: 0
+            var subRelTop = subP?.let { baseP.height - (it.height * FormulaLayoutMetrics.SUB_DROP_FRACTION).roundToInt() } ?: baseP.height
             if (supP != null && subP != null) {
                 val overlap = (supRelTop + supP.height + minScriptGap) - subRelTop
                 if (overlap > 0) {
@@ -250,6 +249,7 @@ internal fun ScriptAttachLayout(
  */
 @Composable
 internal fun OperatorWithLimitsLayout(
+    metrics: MathMetrics,
     modifier: Modifier = Modifier,
     upper: (@Composable () -> Unit)? = null,
     lower: (@Composable () -> Unit)? = null,
@@ -257,13 +257,13 @@ internal fun OperatorWithLimitsLayout(
 ) {
     val hasUpper = upper != null
     val hasLower = lower != null
-    val policy = remember(hasUpper, hasLower) {
+    val policy = remember(metrics, hasUpper, hasLower) {
         MeasurePolicy { measurables, constraints ->
             val loose = constraints.copy(minWidth = 0, minHeight = 0)
             val opP = measurables[0].measure(loose)
             val upP = if (hasUpper) measurables[1].measure(loose) else null
             val loP = if (hasLower) measurables[if (hasUpper) 2 else 1].measure(loose) else null
-            val vGap = 1.dp.roundToPx()
+            val vGap = metrics.thinSpace.roundToPx()
 
             val width = maxOf(opP.width, upP?.width ?: 0, loP?.width ?: 0)
             val opY = if (upP != null) upP.height + vGap else 0
@@ -295,24 +295,25 @@ internal fun OperatorWithLimitsLayout(
  */
 @Composable
 internal fun EvalBarAxisLayout(
+    metrics: MathMetrics,
     barColor: Color,
     upper: @Composable () -> Unit,
     lower: @Composable () -> Unit,
     body: @Composable () -> Unit,
 ) {
-    val policy = remember {
+    val policy = remember(metrics) {
         MeasurePolicy { measurables, constraints ->
             val loose = constraints.copy(minWidth = 0, minHeight = 0)
             val bodyP = measurables[0].measure(loose)
             val upP = measurables[1].measure(loose)
             val loP = measurables[2].measure(loose)
-            val barPadL = 4.dp.roundToPx()
-            val barW = 2.dp.roundToPx()
-            val barPadR = 3.dp.roundToPx()
-            val vExtra = 3.dp.roundToPx()
+            val barPadL = metrics.largeOperatorGap.roundToPx()
+            val barW = metrics.rule.roundToPx().coerceAtLeast(1)
+            val barPadR = metrics.sideSpace.roundToPx()
+            val vExtra = metrics.sideSpace.roundToPx()
 
             val bodyTop = maxOf(vExtra, (upP.height * 0.35f).roundToInt())
-            val barH = maxOf(bodyP.height + vExtra * 2, upP.height + loP.height + 4.dp.roundToPx())
+            val barH = maxOf(bodyP.height + vExtra * 2, upP.height + loP.height + metrics.largeOperatorGap.roundToPx())
             val barTop = bodyTop + bodyP.height / 2 - barH / 2
             val minY = minOf(0, barTop)
             val shiftY = -minY
@@ -339,7 +340,7 @@ internal fun EvalBarAxisLayout(
             Box { upper() }
             Box { lower() }
             Canvas(Modifier) {
-                val stroke = 1.4.dp.toPx()
+                val stroke = metrics.rule.toPx()
                 drawLine(barColor, Offset(size.width / 2f, 0f), Offset(size.width / 2f, size.height), stroke)
             }
         },

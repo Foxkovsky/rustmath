@@ -18,8 +18,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.TextUnit
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import org.rustmath.editor.engine.EditorCommand
 import org.rustmath.editor.engine.NodeTarget
 import org.rustmath.editor.model.BinomKind
@@ -29,6 +27,9 @@ import org.rustmath.model.LocaleDto
 import org.rustmath.model.MatrixDelimDto
 import org.rustmath.ui.icons.ActionIcons
 import org.rustmath.ui.theme.FluidSize
+import org.rustmath.ui.theme.FluidSpacing
+import org.rustmath.ui.theme.mathLineHeight
+import org.rustmath.ui.theme.mathMetrics
 
 /**
  * Renders combinatorial `Binom` (`0 = n`, `1 = k`):
@@ -56,10 +57,12 @@ internal fun BinomNodeView(
     val kPath = parentPath.child(nodeIndex, 1)
     val fonts = LocalMathFonts.current
 
+    val metrics = mathMetrics(fontSize)
     if (isRu) {
         ScriptAttachLayout(
+            metrics = metrics,
             modifier = Modifier
-                .padding(horizontal = 2.dp)
+                .padding(horizontal = metrics.innerGap)
                 .reportBounds("binom:$nodeTag", ctx.onInspectBounds),
             superscript = { MathRowView(node.k, kPath, depth, ctx, scriptLevel = nextScript) },
             subscript = { MathRowView(node.n, nPath, depth, ctx, scriptLevel = nextScript) },
@@ -68,7 +71,7 @@ internal fun BinomNodeView(
                 text = letter,
                 color = ctx.textColor,
                 fontSize = fontSize,
-                lineHeight = (fontSize.value * 1.18f).sp,
+                lineHeight = fontSize.mathLineHeight(),
                 fontFamily = fonts.roman,
                 fontWeight = FontWeight.Normal,
             )
@@ -76,20 +79,21 @@ internal fun BinomNodeView(
     } else {
         MathAxisRowLayout(
             modifier = Modifier
-                .padding(horizontal = 2.dp)
+                .padding(horizontal = metrics.innerGap)
                 .reportBounds("binom:$nodeTag", ctx.onInspectBounds),
         ) {
-            Box(modifier = Modifier.padding(top = (fontSize.value * 0.34f).dp, end = 1.dp)) {
+            Box(modifier = Modifier.padding(top = metrics.binomialOffset, end = metrics.thinSpace)) {
                 MathRowView(node.n, nPath, depth, ctx, scriptLevel = nextScript)
             }
             ScriptAttachLayout(
+                metrics = metrics,
                 subscript = { MathRowView(node.k, kPath, depth, ctx, scriptLevel = nextScript) },
             ) {
                 Text(
                     text = letter,
                     color = ctx.textColor,
                     fontSize = fontSize,
-                    lineHeight = (fontSize.value * 1.18f).sp,
+                    lineHeight = fontSize.mathLineHeight(),
                     fontFamily = fonts.roman,
                     fontWeight = FontWeight.Normal,
                 )
@@ -112,6 +116,7 @@ internal fun MatrixNodeView(
     nodeTag: String,
     ctx: FormulaRenderContext,
 ) {
+    val metrics = mathMetrics(ctx.fontSizeFor(nextDepth, scriptLevel))
     val showPills = ctx.editable && ctx.onStructureAction != null
     val canAddRow = showPills && node.rowCount < MathNode.MatrixNode.MAX_DIM
     val canAddCol = showPills && node.colCount < MathNode.MatrixNode.MAX_DIM
@@ -119,7 +124,7 @@ internal fun MatrixNodeView(
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
-            .padding(horizontal = 3.dp)
+            .padding(horizontal = metrics.sideSpace)
             .reportBounds("mat:$nodeTag", ctx.onInspectBounds),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -129,6 +134,7 @@ internal fun MatrixNodeView(
                 delim = MatrixDelimDto.BRACKET,
                 augmentedCol = null,
                 strokeColor = ctx.textColor,
+                metrics = metrics,
             ) {
                 for (r in 0 until node.rowCount) {
                     for (c in 0 until node.colCount) {
@@ -144,7 +150,7 @@ internal fun MatrixNodeView(
                 }
             }
             if (canAddCol) {
-                Spacer(Modifier.width(4.dp))
+                Spacer(Modifier.width(FluidSpacing.Tight))
                 CanvasAddPill(
                     contentDesc = ctx.addColumnLabel,
                     tag = "add_col:$nodeTag",
@@ -154,7 +160,7 @@ internal fun MatrixNodeView(
             }
         }
         if (canAddRow) {
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(FluidSpacing.Tight))
             CanvasAddPill(
                 contentDesc = ctx.addRowLabel,
                 tag = "add_row:$nodeTag",

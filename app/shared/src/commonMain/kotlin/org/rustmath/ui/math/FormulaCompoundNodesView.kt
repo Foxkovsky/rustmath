@@ -26,8 +26,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.TextUnit
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import org.rustmath.editor.analysis.OdeScopeResolver
 import org.rustmath.editor.engine.EditorCommand
 import org.rustmath.editor.engine.NodeTarget
@@ -35,9 +33,12 @@ import org.rustmath.editor.model.LimitDirection
 import org.rustmath.editor.model.MathNode
 import org.rustmath.editor.model.SlotPath
 import org.rustmath.model.StackDelimDto
+import org.rustmath.ui.theme.FluidSpacing
+import org.rustmath.ui.theme.MathMetrics
+import org.rustmath.ui.theme.limitSize
+import org.rustmath.ui.theme.mathLineHeight
 import org.rustmath.ui.theme.mathMetrics
-
-private fun TextUnit.mathLineHeight(): TextUnit = (value * 1.2f).sp
+import org.rustmath.ui.theme.sigmaSize
 
 @Composable
 internal fun FuncHeadView(
@@ -48,12 +49,14 @@ internal fun FuncHeadView(
     nodeTag: String,
     ctx: FormulaRenderContext,
 ) {
+    val metrics = mathMetrics(fontSize)
     val display = MathNotation.displayFuncHead(node.name, ctx.locale)
     val subSize = ctx.fontSizeFor(depth, scriptLevel + 1)
     val fonts = LocalMathFonts.current
     ScriptAttachLayout(
+        metrics = metrics,
         modifier = Modifier
-            .padding(start = 2.dp, end = 1.5.dp)
+            .padding(start = metrics.innerGap, end = metrics.rule)
             .reportBounds("fhead:$nodeTag:${display.base}", ctx.onInspectBounds),
         superscript = display.superscript?.let { sup ->
             {
@@ -101,7 +104,8 @@ internal fun DerivHeadView(
     nodeTag: String,
     ctx: FormulaRenderContext,
 ) {
-    val dSize = (fontSize.value * 0.80f).coerceAtLeast(12f).sp
+    val metrics = mathMetrics(fontSize)
+    val dSize = ctx.fontSizeFor(nextDepth, scriptLevel)
     val orderPath = parentPath.child(nodeIndex, 0)
     val varPath = parentPath.child(nodeIndex, 1)
     val showOrder = node.order != null && (!node.order.isEmpty || ctx.isCursorInSlot(orderPath))
@@ -111,11 +115,12 @@ internal fun DerivHeadView(
 
     FractionAxisLayout(
         barColor = ctx.textColor,
-        metrics = mathMetrics(fontSize),
+        metrics = metrics,
         nodeTag = "${nodeTag}_d",
         onInspectBounds = ctx.onInspectBounds,
         numerator = {
             ScriptAttachLayout(
+                metrics = metrics,
                 superscript = if (showOrder) {
                     { MathRowView(node.order!!, orderPath, depth, ctx, scriptLevel = scriptLevel + 1) }
                 } else {
@@ -129,6 +134,7 @@ internal fun DerivHeadView(
             MathAxisRowLayout {
                 Text("d", color = ctx.textColor, fontSize = dSize, lineHeight = dSize.mathLineHeight(), fontFamily = fonts.roman)
                 ScriptAttachLayout(
+                    metrics = metrics,
                     superscript = if (showOrder && !node.order!!.isEmpty) {
                         // Read-only mirrored order in denominator (`d^n / dx^n`) excluded from CaretMap.
                         { MathRowView(node.order, orderPath, depth, mirrorCtx, scriptLevel = scriptLevel + 1) }
@@ -155,21 +161,24 @@ internal fun LimitHeadView(
     ctx: FormulaRenderContext,
 ) {
     val nextScript = scriptLevel + 1
-    val limSize = (fontSize.value * 0.90f).coerceAtLeast(12f).sp
+    val metrics = mathMetrics(fontSize)
+    val limSize = fontSize.limitSize()
     val subSize = ctx.fontSizeFor(depth, nextScript)
     val dirSize = ctx.fontSizeFor(depth, nextScript + 1)
     val varCtx = ctx.copy(inBoundVarSlot = true)
     val fonts = LocalMathFonts.current
 
     OperatorWithLimitsLayout(
+        metrics = metrics,
         modifier = Modifier
-            .padding(start = 2.dp, end = 4.dp)
+            .padding(start = metrics.innerGap, end = metrics.largeOperatorGap)
             .reportBounds("lim:$nodeTag", ctx.onInspectBounds),
         lower = {
             MathAxisRowLayout {
                 MathRowView(node.variable, parentPath.child(nodeIndex, 0), depth, varCtx, scriptLevel = nextScript)
                 Text("→", color = ctx.textColor, fontSize = subSize, lineHeight = subSize.mathLineHeight(), fontFamily = fonts.roman)
                 ScriptAttachLayout(
+                    metrics = metrics,
                     superscript = when (node.direction) {
                         LimitDirection.LEFT -> {
                             { Text("−", color = ctx.textColor, fontSize = dirSize, lineHeight = dirSize.mathLineHeight(), fontFamily = fonts.roman) }
@@ -201,14 +210,16 @@ internal fun SigmaHeadView(
     ctx: FormulaRenderContext,
 ) {
     val nextScript = scriptLevel + 1
-    val sigSize = (fontSize.value * 1.42f).sp
+    val metrics = mathMetrics(fontSize)
+    val sigSize = fontSize.sigmaSize()
     val subSize = ctx.fontSizeFor(depth, nextScript)
     val varCtx = ctx.copy(inBoundVarSlot = true)
     val fonts = LocalMathFonts.current
 
     OperatorWithLimitsLayout(
+        metrics = metrics,
         modifier = Modifier
-            .padding(start = 2.dp, end = 4.dp)
+            .padding(start = metrics.innerGap, end = metrics.largeOperatorGap)
             .reportBounds("sigma:$nodeTag", ctx.onInspectBounds),
         upper = { MathRowView(node.upper, parentPath.child(nodeIndex, 2), depth, ctx, scriptLevel = nextScript) },
         lower = {
@@ -219,7 +230,7 @@ internal fun SigmaHeadView(
             }
         },
     ) {
-        Text("Σ", color = ctx.textColor, fontSize = sigSize, lineHeight = (sigSize.value * 1.02f).sp, fontFamily = fonts.roman)
+        Text("Σ", color = ctx.textColor, fontSize = sigSize, lineHeight = sigSize.mathLineHeight(), fontFamily = fonts.roman)
     }
 }
 
@@ -233,23 +244,24 @@ internal fun SystemNodeView(
     nodeTag: String,
     ctx: FormulaRenderContext,
 ) {
+    val metrics = mathMetrics(ctx.fontSizeFor(nextDepth, scriptLevel))
     val showAddPill = ctx.editable && ctx.onStructureAction != null && node.rows.size < 4
     Column(
         horizontalAlignment = Alignment.Start,
         modifier = Modifier
-            .padding(horizontal = 3.dp)
+            .padding(horizontal = metrics.sideSpace)
             .reportBounds("sys:$nodeTag", ctx.onInspectBounds),
     ) {
-        SystemDelimitedStack(delim = StackDelimDto.BRACE, strokeColor = ctx.textColor) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        SystemDelimitedStack(delim = StackDelimDto.BRACE, strokeColor = ctx.textColor, metrics = metrics) {
+            Column(verticalArrangement = Arrangement.spacedBy(metrics.rowGap)) {
                 node.rows.forEachIndexed { rIdx, eqRow ->
                     MathRowView(eqRow, parentPath.child(nodeIndex, rIdx), nextDepth, ctx, scriptLevel = scriptLevel)
                 }
             }
         }
         if (showAddPill) {
-            Spacer(Modifier.height(4.dp))
-            Box(modifier = Modifier.padding(start = 15.dp)) {
+            Spacer(Modifier.height(FluidSpacing.Tight))
+            Box(modifier = Modifier.padding(start = metrics.braceWidth)) {
                 CanvasAddPill(
                     contentDesc = ctx.addRowLabel,
                     tag = "add_sys_row:$nodeTag",
@@ -272,8 +284,7 @@ internal fun IntegralNodeView(
     ctx: FormulaRenderContext,
 ) {
     val nextScript = scriptLevel + 1
-    val scale = FormulaLayoutMetrics.scaleFor(depth, scriptLevel)
-    val intHeightDp = (fontSize.value * 1.75f).coerceAtLeast(32f).dp
+    val metrics = mathMetrics(fontSize)
     val lowerPath = parentPath.child(nodeIndex, 0)
     val upperPath = parentPath.child(nodeIndex, 1)
     val cursorInBounds = ctx.isCursorInSlot(lowerPath) || ctx.isCursorInSlot(upperPath)
@@ -283,17 +294,17 @@ internal fun IntegralNodeView(
     val varCtx = ctx.copy(inBoundVarSlot = true)
     val fonts = LocalMathFonts.current
 
-    MathAxisRowLayout(modifier = Modifier.padding(horizontal = 2.dp)) {
-        TexIntegralGlyph(color = ctx.textColor, heightDp = intHeightDp, scale = scale)
+    MathAxisRowLayout(modifier = Modifier.padding(horizontal = metrics.innerGap)) {
+        TexIntegralGlyph(color = ctx.textColor, metrics = metrics)
         if (showBounds) {
-            Column(verticalArrangement = Arrangement.SpaceBetween, modifier = Modifier.padding(end = 3.dp)) {
+            Column(verticalArrangement = Arrangement.SpaceBetween, modifier = Modifier.padding(end = metrics.sideSpace)) {
                 MathRowView(node.upper!!, upperPath, depth, ctx, scriptLevel = nextScript)
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(metrics.largeOperatorGap))
                 MathRowView(node.lower!!, lowerPath, depth, ctx, scriptLevel = nextScript)
             }
         }
         MathRowView(node.body, parentPath.child(nodeIndex, 2), depth, bodyCtx, scriptLevel = scriptLevel)
-        Spacer(Modifier.width(4.dp))
+        Spacer(Modifier.width(metrics.largeOperatorGap))
         Text("d", color = ctx.textColor, fontSize = fontSize, lineHeight = fontSize.mathLineHeight(), fontFamily = fonts.roman)
         MathRowView(node.variable, parentPath.child(nodeIndex, 3), depth, varCtx, scriptLevel = scriptLevel)
     }
@@ -303,17 +314,19 @@ internal fun IntegralNodeView(
 internal fun DelimitedBox(
     strokeColor: Color,
     isAbs: Boolean,
+    metrics: MathMetrics,
     content: @Composable () -> Unit,
 ) {
-    val sidePad = if (isAbs) 6.dp else 8.dp
-    val policy = remember(sidePad) {
+    val sidePad = if (isAbs) metrics.absWidth else metrics.parenWidth
+    val policy = remember(metrics, sidePad) {
         MeasurePolicy { measurables, constraints ->
             val padX = sidePad.roundToPx()
-            val padY = 1.dp.roundToPx()
+            val extraHeight = metrics.innerGap.roundToPx()
+            val padY = extraHeight / 2
             val innerP = measurables.first().measure(constraints.copy(minWidth = 0, minHeight = 0))
             layout(
                 innerP.width + padX * 2,
-                innerP.height + padY * 2,
+                innerP.height + extraHeight,
                 alignmentLines = mapOf(MathAxis to padY + innerP.mathAxisOrCenter()),
             ) {
                 innerP.placeRelative(padX, padY)
@@ -323,22 +336,22 @@ internal fun DelimitedBox(
     Layout(
         content = content,
         modifier = Modifier
-            .padding(horizontal = 1.dp)
-            .drawBehind { drawDelimiterStrokes(strokeColor, isAbs) },
+            .drawBehind { drawDelimiterStrokes(strokeColor, isAbs, metrics) },
         measurePolicy = policy,
     )
 }
 
-private fun DrawScope.drawDelimiterStrokes(strokeColor: Color, isAbs: Boolean) {
-    val stroke = 1.4.dp.toPx()
+private fun DrawScope.drawDelimiterStrokes(strokeColor: Color, isAbs: Boolean, metrics: MathMetrics) {
+    val stroke = metrics.rule.toPx()
     val h = size.height
     val w = size.width
     if (isAbs) {
-        val xInset = 2.5.dp.toPx()
-        drawLine(strokeColor, Offset(xInset, 2f), Offset(xInset, h - 2f), stroke, StrokeCap.Butt)
-        drawLine(strokeColor, Offset(w - xInset, 2f), Offset(w - xInset, h - 2f), stroke, StrokeCap.Butt)
+        val xInset = metrics.absInset.toPx()
+        val yInset = metrics.thinSpace.toPx()
+        drawLine(strokeColor, Offset(xInset, yInset), Offset(xInset, h - yInset), stroke, StrokeCap.Butt)
+        drawLine(strokeColor, Offset(w - xInset, yInset), Offset(w - xInset, h - yInset), stroke, StrokeCap.Butt)
     } else {
-        val curveW = 7.dp.toPx().coerceAtMost(w * 0.45f)
+        val curveW = metrics.parenWidth.toPx().coerceAtMost(w * 0.45f)
         drawTexParen(isOpen = true, color = strokeColor, leftX = 0f, widthPx = curveW, heightPx = h)
         drawTexParen(isOpen = false, color = strokeColor, leftX = w - curveW, widthPx = curveW, heightPx = h)
     }

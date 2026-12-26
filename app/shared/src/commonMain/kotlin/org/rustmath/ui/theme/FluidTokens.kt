@@ -10,6 +10,7 @@ import org.rustmath.ui.motion.FluidMotion
 import org.rustmath.ui.motion.lazyAnimateFloatAsState
 
 internal object FluidSpacing {
+    val None = 0.dp
     val Tight = 4.dp
     val Small = 8.dp
     val Medium = 12.dp

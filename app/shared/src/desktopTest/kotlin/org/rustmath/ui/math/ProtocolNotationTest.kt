@@ -18,6 +18,9 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import org.rustmath.export.LatexDisplayFormatter
 import org.rustmath.model.AtomKindDto
 import org.rustmath.model.DisplayNodeDto
@@ -27,9 +30,7 @@ import org.rustmath.model.LocaleDto
 import org.rustmath.model.RelOpDto
 import org.rustmath.model.StackDelimDto
 import org.rustmath.ui.ProvideAppLocale
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertTrue
+import org.rustmath.ui.theme.MathMetrics
 
 @OptIn(InternalComposeUiApi::class)
 class ProtocolNotationTest {
@@ -110,6 +111,7 @@ class ProtocolNotationTest {
             val scene = ImageComposeScene(width = 200, height = 180) {
                 Box {
                     ScriptAttachLayout(
+                        metrics = MathMetrics(12.dp),
                         modifier = Modifier.onGloballyPositioned { measured = it.size },
                         subscript = if (lower) { { Box(Modifier.size(80.dp)) } } else null,
                         superscript = if (!lower) { { Box(Modifier.size(80.dp)) } } else null,

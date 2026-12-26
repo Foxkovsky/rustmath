@@ -12,7 +12,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.TextUnit
-import androidx.compose.ui.unit.dp
 import org.rustmath.model.AtomKindDto
 import org.rustmath.model.DelimKindDto
 import org.rustmath.model.DiffRoleDto
@@ -23,6 +22,7 @@ import org.rustmath.model.RelOpDto
 import org.rustmath.model.UnaryOpDto
 import org.rustmath.ui.MathLayout
 import org.rustmath.ui.theme.LocalSemanticColors
+import org.rustmath.ui.theme.MathMetrics
 import org.rustmath.ui.theme.mathLineHeight
 import org.rustmath.ui.theme.mathMetrics
 
@@ -140,10 +140,11 @@ private fun DisplayNodeKindView(kind: DisplayNodeKindDto, style: DisplayStyle) {
                 AtomKindDto.CONST -> MathTypography.isItalicConst(glyph)
                 AtomKindDto.NUMBER -> false
             }
-            DisplayText(glyph, style, italic = italic)
+            DisplayText(glyph, style, Modifier.padding(horizontal = mathMetrics(style.fontSize).bearing), italic = italic)
         }
 
         is DisplayNodeKindDto.Sub -> ScriptAttachLayout(
+            metrics = mathMetrics(style.fontSize),
             subscript = { DisplayNodeView(kind.index, style.script) },
         ) {
             DisplayNodeView(kind.base, style)
@@ -201,6 +202,7 @@ private fun DisplayNodeKindView(kind: DisplayNodeKindDto, style: DisplayStyle) {
         }
 
         is DisplayNodeKindDto.Pow -> ScriptAttachLayout(
+            metrics = mathMetrics(style.fontSize),
             superscript = { DisplayNodeView(kind.exp, style.script) },
         ) {
             DisplayNodeView(kind.base, style)
@@ -218,6 +220,7 @@ private fun DisplayNodeKindView(kind: DisplayNodeKindDto, style: DisplayStyle) {
         is DisplayNodeKindDto.Delimited -> DelimitedBox(
             strokeColor = style.textColor,
             isAbs = kind.kind == DelimKindDto.ABS,
+            metrics = mathMetrics(style.fontSize),
         ) {
             DisplayNodeView(kind.inner, style)
         }
@@ -262,9 +265,9 @@ private fun DisplayUnaryView(kind: DisplayNodeKindDto.Unary, style: DisplayStyle
 
         UnaryOpDto.OVERLINE -> Box(
             modifier = Modifier
-                .padding(top = 2.dp)
+                .padding(top = mathMetrics(style.fontSize).innerGap)
                 .drawBehind {
-                    val stroke = 1.2.dp.toPx()
+                    val stroke = MathMetrics(style.fontSize.toDp()).rule.toPx()
                     drawLine(style.textColor, Offset(0f, stroke / 2f), Offset(size.width, stroke / 2f), stroke)
                 },
         ) {

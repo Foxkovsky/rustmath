@@ -28,12 +28,12 @@ import org.rustmath.editor.model.MathNode
 import org.rustmath.editor.model.RowNode
 import org.rustmath.editor.model.isLParen
 import org.rustmath.editor.model.isRParen
+import org.rustmath.ui.math.FormulaLayoutMetrics.SUB_DROP_FRACTION
+import org.rustmath.ui.math.FormulaLayoutMetrics.SUP_RAISE_FRACTION
 import org.rustmath.ui.theme.FluidEmphasis
 import org.rustmath.ui.theme.MathMetrics
 import org.rustmath.ui.theme.mathMetrics
 
-private const val SUP_RAISE_FRACTION = 0.42f
-private const val SUB_DROP_FRACTION = 0.55f
 
 internal sealed interface RowLayoutTag {
     data class Real(val index: Int) : RowLayoutTag

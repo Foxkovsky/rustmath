@@ -20,10 +20,13 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.MeasurePolicy
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.TextUnit
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import org.rustmath.model.MatrixDelimDto
 import org.rustmath.model.StackDelimDto
+import org.rustmath.ui.theme.FluidEmphasis
+import org.rustmath.ui.theme.FluidSpacing
+import org.rustmath.ui.theme.MathMetrics
+import org.rustmath.ui.theme.mathLineHeight
+import org.rustmath.ui.theme.mathMetrics
 
 /**
  * Read-only aligned grid with square brackets, determinant bars, or a dashed augmentation
@@ -36,22 +39,23 @@ internal fun MatrixDelimitedGrid(
     delim: MatrixDelimDto,
     augmentedCol: Int?,
     strokeColor: Color,
+    metrics: MathMetrics,
     content: @Composable () -> Unit,
 ) {
     val rows = rowCount.coerceAtLeast(0)
     val cols = colCount.coerceAtLeast(0)
-    val padX = if (delim == MatrixDelimDto.BAR) 7.dp else 9.dp
+    val padX = if (delim == MatrixDelimDto.BAR) metrics.matrixBarWidth else metrics.matrixSide
     val lineX = remember(rows, cols) { floatArrayOf(-1f) }
 
-    val policy = remember(rows, cols, padX, augmentedCol, lineX) {
+    val policy = remember(rows, cols, padX, metrics, augmentedCol, lineX) {
         MeasurePolicy { measurables, constraints ->
             val loose = constraints.copy(minWidth = 0, minHeight = 0)
             val cells = measurables.map { it.measure(loose) }
-            val colGap = 10.dp.roundToPx()
-            val rowGap = 6.dp.roundToPx()
-            val augGap = 8.dp.roundToPx()
+            val colGap = metrics.columnGap.roundToPx()
+            val rowGap = metrics.rowGap.roundToPx()
+            val augGap = metrics.augmentationGap.roundToPx()
             val sidePad = padX.roundToPx()
-            val padY = 4.dp.roundToPx()
+            val padY = metrics.largeOperatorGap.roundToPx()
             val augCol = if (augmentedCol != null && augmentedCol in 1 until cols) augmentedCol else 0
             val hasAug = augCol > 0
 
@@ -96,32 +100,33 @@ internal fun MatrixDelimitedGrid(
     }
 
     Layout(content = content, modifier = Modifier.drawBehind {
-        val inset = 2.dp.toPx()
+        val inset = metrics.innerGap.toPx()
         val w = size.width
         val h = size.height
+        val edge = metrics.thinSpace.toPx()
         if (delim == MatrixDelimDto.BAR) {
-            val stroke = 1.4.dp.toPx()
-            drawLine(strokeColor, Offset(inset, 1f), Offset(inset, h - 1f), stroke, StrokeCap.Round)
-            drawLine(strokeColor, Offset(w - inset, 1f), Offset(w - inset, h - 1f), stroke, StrokeCap.Round)
+            val stroke = metrics.rule.toPx()
+            drawLine(strokeColor, Offset(inset, edge), Offset(inset, h - edge), stroke, StrokeCap.Round)
+            drawLine(strokeColor, Offset(w - inset, edge), Offset(w - inset, h - edge), stroke, StrokeCap.Round)
         } else {
-            drawSquareBrackets(strokeColor)
+            drawSquareBrackets(strokeColor, metrics)
         }
         if (lineX[0] >= 0f) {
             drawLine(
-                color = strokeColor.copy(alpha = 0.75f),
-                start = Offset(lineX[0], 1f),
-                end = Offset(lineX[0], h - 1f),
-                strokeWidth = 1.1.dp.toPx(),
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 4f)),
+                color = strokeColor.copy(alpha = FluidEmphasis.Outline),
+                start = Offset(lineX[0], edge),
+                end = Offset(lineX[0], h - edge),
+                strokeWidth = metrics.rule.toPx(),
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(MathMetrics.Dash.toPx(), MathMetrics.DashGap.toPx())),
             )
         }
     }, measurePolicy = policy)
 }
 
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawSquareBrackets(strokeColor: Color) {
-    val stroke = 1.7.dp.toPx()
-    val hook = 5.dp.toPx()
-    val inset = 2.dp.toPx()
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawSquareBrackets(strokeColor: Color, metrics: MathMetrics) {
+    val stroke = metrics.radicalStroke.toPx()
+    val hook = metrics.bracketHook.toPx()
+    val inset = metrics.innerGap.toPx()
     val w = size.width
     val h = size.height
     drawLine(strokeColor, Offset(inset, inset), Offset(inset, h - inset), stroke, StrokeCap.Round)
@@ -137,18 +142,19 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawSquareBrackets(
 internal fun SystemDelimitedStack(
     delim: StackDelimDto,
     strokeColor: Color,
+    metrics: MathMetrics,
     content: @Composable () -> Unit,
 ) {
     val leftPad = when (delim) {
-        StackDelimDto.BRACE -> 15.dp
-        StackDelimDto.BRACKET -> 12.dp
-        StackDelimDto.NONE -> 0.dp
+        StackDelimDto.BRACE -> metrics.braceWidth
+        StackDelimDto.BRACKET -> metrics.bracketWidth
+        StackDelimDto.NONE -> FluidSpacing.None
     }
-    val policy = remember(leftPad) {
+    val policy = remember(metrics, leftPad) {
         MeasurePolicy { measurables, constraints ->
             val child = measurables.first().measure(constraints.copy(minWidth = 0, minHeight = 0))
             val padL = leftPad.roundToPx()
-            val padY = 2.dp.roundToPx()
+            val padY = metrics.innerGap.roundToPx()
             val totalH = child.height + padY * 2
             layout(child.width + padL, totalH, alignmentLines = mapOf(MathAxis to totalH / 2)) {
                 child.placeRelative(padL, padY)
@@ -158,16 +164,17 @@ internal fun SystemDelimitedStack(
 
     Layout(content = content, modifier = Modifier.drawBehind {
         val h = size.height
+        val edge = metrics.thinSpace.toPx()
         when (delim) {
-            StackDelimDto.BRACE -> drawTexLeftBrace(strokeColor, widthPx = 13.dp.toPx())
+            StackDelimDto.BRACE -> drawTexLeftBrace(strokeColor, widthPx = (metrics.braceWidth - metrics.innerGap).toPx())
 
             StackDelimDto.BRACKET -> {
-                val stroke = 1.6.dp.toPx()
-                val x = 3.dp.toPx()
-                val hook = 4.dp.toPx()
-                drawLine(strokeColor, Offset(x, 1f), Offset(x, h - 1f), stroke, StrokeCap.Round)
-                drawLine(strokeColor, Offset(x, 1f), Offset(x + hook, 1f), stroke, StrokeCap.Round)
-                drawLine(strokeColor, Offset(x, h - 1f), Offset(x + hook, h - 1f), stroke, StrokeCap.Round)
+                val stroke = metrics.radicalStroke.toPx()
+                val x = metrics.sideSpace.toPx()
+                val hook = metrics.largeOperatorGap.toPx()
+                drawLine(strokeColor, Offset(x, edge), Offset(x, h - edge), stroke, StrokeCap.Round)
+                drawLine(strokeColor, Offset(x, edge), Offset(x + hook, edge), stroke, StrokeCap.Round)
+                drawLine(strokeColor, Offset(x, h - edge), Offset(x + hook, h - edge), stroke, StrokeCap.Round)
             }
 
             StackDelimDto.NONE -> Unit
@@ -180,13 +187,13 @@ internal fun SystemDelimitedStack(
 internal fun HeadWithSubscriptLayout(
     baseText: String,
     fontSize: TextUnit,
-    subSize: TextUnit,
     textColor: Color,
     subscriptContent: (@Composable () -> Unit)? = null,
     superscriptContent: (@Composable () -> Unit)? = null,
 ) {
     val fonts = LocalMathFonts.current
     ScriptAttachLayout(
+        metrics = mathMetrics(fontSize),
         superscript = superscriptContent,
         subscript = subscriptContent,
     ) {
@@ -194,7 +201,7 @@ internal fun HeadWithSubscriptLayout(
             text = baseText,
             color = textColor,
             fontSize = fontSize,
-            lineHeight = (fontSize.value * 1.18f).sp,
+            lineHeight = fontSize.mathLineHeight(),
             fontFamily = fonts.roman,
             fontWeight = FontWeight.Normal,
         )
