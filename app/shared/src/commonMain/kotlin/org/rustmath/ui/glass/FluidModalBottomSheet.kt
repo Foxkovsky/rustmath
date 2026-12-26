@@ -29,6 +29,7 @@ import org.rustmath.ui.theme.FluidGlass
 import org.rustmath.ui.theme.FluidShapes
 import org.rustmath.ui.theme.FluidSpacing
 import org.rustmath.ui.theme.LocalIsDarkTheme
+import org.rustmath.ui.theme.SyncSystemBars
 
 /** A double tap, back and a choice can race. Commit exactly one choice after a successful hide. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -85,6 +86,8 @@ internal fun FluidModalBottomSheet(
         containerColor = colors.surfaceContainerLow.copy(alpha = opacity),
         contentColor = colors.onSurface,
     ) {
+        // Material sets the icon appearance only once when it creates the dialog window.
+        SyncSystemBars(dark)
         // Material owns the curved outline and the accessible drag handle above this content.
         // Keep the grain, without drawing a second rectangular rim around the inner column.
         Column(
