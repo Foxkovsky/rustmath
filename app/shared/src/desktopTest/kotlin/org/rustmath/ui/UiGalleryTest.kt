@@ -22,7 +22,11 @@ import kotlin.test.Test
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import org.rustmath.bridge.SolverClient
+import org.rustmath.editor.engine.MathEditorEngine
 import org.rustmath.editor.headless.HeadlessEditorSession
+import org.rustmath.editor.headless.KeyboardTab
+import org.rustmath.editor.model.EditorState
+import org.rustmath.editor.model.InputValidation
 import org.rustmath.model.ErrorCodeDto
 import org.rustmath.model.LocaleDto
 import org.rustmath.model.ParseResponse
@@ -39,6 +43,7 @@ import org.rustmath.state.RustMathController
 import org.rustmath.state.StateStorage
 import org.rustmath.ui.i18n.UiStrings
 import org.rustmath.ui.i18n.uiStringsFor
+import org.rustmath.ui.keyboard.MathKeyboard
 import org.rustmath.ui.math.FormulaViewport
 import org.rustmath.ui.motion.ProvideFluidMotion
 import org.rustmath.ui.plot.InteractivePlotCard
@@ -87,6 +92,13 @@ class UiGalleryTest {
         }
         pair("steps") { strings ->
             StepsScreen(quadratic, 0, strings, {}, {}, {}, onOpenInEditor = {})
+        }
+        pair("functions", LocaleDto.RU, width = 320, height = 336, fontScale = 2f) { strings ->
+            MathKeyboard(
+                KeyboardTab.FUNCTIONS, LocaleDto.RU, InputValidation.Empty,
+                MathEditorEngine.capabilities(EditorState.EMPTY), true, strings,
+                onSelectTab = {}, onCommand = {}, onJumpEmptySlot = {}, onEnterAction = {},
+            )
         }
         pair("selection", LocaleDto.RU, width = 320, fontScale = 1.4f) { strings ->
             val editor = remember {

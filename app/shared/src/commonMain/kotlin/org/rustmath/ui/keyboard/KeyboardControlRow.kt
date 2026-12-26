@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -240,7 +241,10 @@ private fun PositionalSheetKey(
             ),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-            KeyText(label, fg, KeyboardMetrics.Function, FontWeight.SemiBold, Modifier.weight(1f, fill = false))
+            KeyText(
+                label, fg, KeyboardMetrics.Function, FontWeight.SemiBold,
+                Modifier.weight(1f, fill = false).padding(horizontal = FluidSpacing.Tight),
+            )
             if (isLocked) {
                 Spacer(Modifier.width(FluidSpacing.Tight))
                 Box(Modifier.size(KeyboardMetrics.LockDot).clip(CircleShape).background(MaterialTheme.colorScheme.primary))

@@ -27,7 +27,9 @@ internal object KeyboardMetrics {
     val MinSlotStroke = 0.85.dp
     val MaxSlotStroke = 1.6.dp
     val MaxBarStroke = 1.8.dp
-    val AutoSizeStep = 0.5.sp
+    val HintHeight = 18.dp
+    val LabelInset = 2.dp
+    val VariantInset = FluidSpacing.Tight + FluidSize.Stroke
     val MinText = 11.sp
     val Glyph = 18.sp
     val Function = 15.sp

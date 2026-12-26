@@ -1,14 +1,23 @@
 package org.rustmath.ui.keyboard
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
 import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -29,6 +38,42 @@ import org.rustmath.ui.theme.RustMathTheme
 import org.rustmath.ui.theme.ThemeMode
 
 class KeyboardTargetTest {
+    @Test
+    fun largePrintKeysFitTheWholeGlyphAndItsFlickHint() {
+        val samples = listOf("x", "□²", "d/dx", "sin⁻¹", "Тейлор", "arccos", "log₁₀", "∫ₐᵇ", "³√", "تايلور")
+        UiScene(density = 2f, fontScale = 2f, width = 320, height = 600) {
+            Column {
+                for (label in samples) {
+                    Box(Modifier.size(40.dp, 18.dp)) {
+                        KeyText(label, Color.Black, 11.sp, FontWeight.Medium)
+                    }
+                    Box(Modifier.size(44.dp, 22.dp)) {
+                        KeyText(label, Color.Black, 18.sp, FontWeight.SemiBold)
+                    }
+                }
+            }
+        }.use { ui ->
+            ui.render()
+            val labels = ui.nodes.filter { SemanticsActions.GetTextLayoutResult in it.config }
+            assertEquals(samples.size * 2, labels.size)
+            for ((index, node) in labels.withIndex()) {
+                val layouts = mutableListOf<TextLayoutResult>()
+                assertTrue(node.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(layouts))
+                val layout = layouts.single()
+                val label = samples[index / 2]
+                val width = if (index % 2 == 0) 40 else 44
+                val height = if (index % 2 == 0) 18 else 22
+                val bounds = node.boundsInRoot
+                val note = "$label in $bounds, size ${layout.size}, left ${layout.getLineLeft(0)}, right ${layout.getLineRight(0)}"
+                assertEquals(label.length, layout.getLineEnd(0, visibleEnd = true), note)
+                assertTrue(layout.getLineRight(0) - layout.getLineLeft(0) <= layout.size.width + 1f, note)
+                assertTrue(layout.getLineBottom(0) <= layout.size.height + 1f, note)
+                assertTrue(bounds.height > 0 && bounds.height <= height * ui.density + 1f, note)
+                assertTrue(bounds.width > 0 && bounds.width <= width * ui.density + 1f, note)
+            }
+        }
+    }
+
     private val caps = MathEditorEngine.capabilities(EditorState.EMPTY).copy(canRedo = true, canUndo = true)
 
     private fun keyboard(

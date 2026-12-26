@@ -6,11 +6,11 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -22,8 +22,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.PointerId
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
@@ -34,6 +36,8 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.TextUnit
@@ -142,7 +146,9 @@ internal fun KeyCapCell(
             modifier = Modifier.matchParentSize(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            spec.flickUp?.let { flick ->
+            val letter = spec.keyId == KeyId.VAR_CUSTOM
+            val flick = spec.flickUp
+            if (flick != null) {
                 KeyGlyphContent(
                     keyId = flick.keyId,
                     label = flick.label,
@@ -151,10 +157,23 @@ internal fun KeyCapCell(
                     fontWeight = if (isFlickActive) FontWeight.Bold else FontWeight.Medium,
                     iconHeight = KeyboardMetrics.HintIcon,
                     modifier = Modifier.align(Alignment.End)
-                        .padding(top = KeyboardMetrics.HintInset, end = KeyboardMetrics.HintSide),
+                        .padding(top = KeyboardMetrics.HintInset, start = FluidSpacing.Tight, end = FluidSpacing.Tight)
+                        .height(KeyboardMetrics.HintHeight),
                 )
+            } else if (letter) {
+                // All letters share a baseline, including those without a Greek alternate.
+                Spacer(Modifier.height(KeyboardMetrics.HintHeight + KeyboardMetrics.HintInset))
             }
-            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+            val bottom = when {
+                spec.variants.isNotEmpty() -> KeyboardMetrics.VariantInset
+                flick != null || letter -> FluidSpacing.Tight
+                else -> FluidSpacing.None
+            }
+            val side = if (letter) KeyboardMetrics.LabelInset else FluidSpacing.Tight
+            Box(
+                modifier = Modifier.weight(1f).padding(horizontal = side).padding(bottom = bottom),
+                contentAlignment = Alignment.Center,
+            ) {
                 KeyGlyphContent(
                     keyId = spec.keyId,
                     label = spec.label,
@@ -292,19 +311,48 @@ internal fun KeyText(
 ) {
     BasicText(
         text = label,
-        modifier = modifier,
+        modifier = modifier.fitKeyLabel(),
         style = TextStyle(
             color = color,
             fontFamily = MaterialTheme.typography.labelLarge.fontFamily,
+            // The slot centers each complete run. Origin-relative alignment avoids an infinite
+            // right edge during natural-size measurement of Arabic labels on Skia.
+            textAlign = TextAlign.Left,
             fontSize = fontSize,
             fontWeight = fontWeight,
         ),
         maxLines = 1,
         softWrap = false,
-        autoSize = if (fontSize > KeyboardMetrics.MinText) {
-            TextAutoSize.StepBased(KeyboardMetrics.MinText, fontSize, KeyboardMetrics.AutoSizeStep)
-        } else null,
     )
+}
+
+/**
+ * Measure the complete glyph once at the requested system scale. In a fixed key slot even
+ * the smallest text role may be too tall or too wide. Fit only the ink, keeping hit testing,
+ * the baseline of the keyboard, the preview and the accessible name independent of the fit.
+ */
+private fun Modifier.fitKeyLabel() = layout { measurable, bounds ->
+    val label = measurable.measure(Constraints())
+    val scale = minOf(
+        1f,
+        bounds.maxWidth.toFloat() / label.width.coerceAtLeast(1),
+        bounds.maxHeight.toFloat() / label.height.coerceAtLeast(1),
+    )
+    val width = (label.width * scale).roundToInt().coerceIn(bounds.minWidth, bounds.maxWidth)
+    val height = (label.height * scale).roundToInt().coerceIn(bounds.minHeight, bounds.maxHeight)
+    layout(width, height) {
+        val x = ((width - label.width * scale) / 2f).roundToInt()
+        val y = ((height - label.height * scale) / 2f).roundToInt()
+        if (scale == 1f) {
+            label.place(x, y)
+        } else {
+            label.placeWithLayer(x, y) {
+                transformOrigin = TransformOrigin(0f, 0f)
+                scaleX = scale
+                scaleY = scale
+            }
+        }
+    }
 }
 
 /**
