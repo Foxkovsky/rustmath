@@ -33,6 +33,19 @@ internal fun lineIcon(name: String, autoMirror: Boolean = false, draw: PathBuild
     }
 
 internal object ActionIcons {
+    val Edit = lineIcon("Edit") {
+        moveTo(4f, 16f)
+        lineTo(16.5f, 3.5f)
+        curveTo(17.2f, 2.8f, 18.3f, 2.8f, 19f, 3.5f)
+        lineTo(20.5f, 5f)
+        curveTo(21.2f, 5.7f, 21.2f, 6.8f, 20.5f, 7.5f)
+        lineTo(8f, 20f)
+        lineTo(3f, 21f)
+        close()
+        moveTo(14.5f, 5.5f)
+        lineTo(18.5f, 9.5f)
+    }
+
     val Add = lineIcon("Add") {
         moveTo(5f, 12f)
         lineTo(19f, 12f)

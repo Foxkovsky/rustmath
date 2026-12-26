@@ -2,7 +2,9 @@ package org.rustmath.ui
 
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.text.TextLayoutResult
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -17,6 +19,7 @@ import org.rustmath.model.TextSpanDto
 import org.rustmath.ui.i18n.uiStringsFor
 import org.rustmath.ui.screens.ConditionalBranchesView
 import org.rustmath.ui.screens.FocusModeView
+import org.rustmath.ui.screens.StepsScaffold
 import org.rustmath.ui.screens.StepsScreen
 import org.rustmath.ui.screens.StructuredSectionsView
 import org.rustmath.ui.screens.steps.CaseSplitDrilldownContent
@@ -24,6 +27,44 @@ import org.rustmath.ui.screens.steps.StepDrilldownTarget
 import org.rustmath.ui.screens.steps.syntheticMultiMethodResponse
 
 class StepAccessibilityTest {
+    @Test
+    fun fullToolbarKeepsAReadableHeadingAndEveryAction() {
+        val response = syntheticMultiMethodResponse().copy(editorProtocol = "x^2-5x+6=0")
+        for (locale in LocaleDto.entries) {
+            val strings = uiStringsFor(locale)
+            for (scale in listOf(1f, 1.4f, 2f)) {
+                var opened = ""
+                UiScene(locale = locale, width = 320, height = 220, fontScale = scale) {
+                    StepsScaffold(response, 0, strings, {}, { opened = it }, {}, {}) {}
+                }.use { ui ->
+                    ui.render()
+                    val title = ui.nodes.single { SemanticsProperties.Heading in it.config }
+                    val layouts = mutableListOf<TextLayoutResult>()
+                    assertTrue(title.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(layouts))
+                    val layout = layouts.single()
+                    val text = layout.layoutInput.text.text
+                    val note = "$locale at $scale: $text, ${layout.size}, ${layout.multiParagraph.width}x${layout.multiParagraph.height}"
+                    assertTrue(!layout.isLineEllipsized(0), note)
+                    assertEquals(text.length, layout.getLineEnd(0, visibleEnd = true), note)
+                    assertTrue(layout.getLineRight(0) - layout.getLineLeft(0) <= layout.size.width + 1f, note)
+                    assertTrue(layout.getLineBottom(0) <= layout.size.height + 1f, note)
+                    assertTrue(text == strings.stepsTitle || text == strings.stepsShortTitle, note)
+                    if (text != strings.stepsTitle) {
+                        assertEquals(listOf(strings.stepsTitle), title.config[SemanticsProperties.ContentDescription])
+                    }
+                    assertTrue(title.boundsInRoot.height >= layout.size.height - 1f)
+                    for (label in listOf(strings.navigateBack, strings.jumpToGraph, strings.openInEditor, strings.copy)) {
+                        val button = ui.button(label)
+                        assertTrue(button.boundsInRoot.width >= 48f && button.boundsInRoot.height >= 48f, label)
+                        assertTrue(!button.boundsInRoot.overlaps(title.boundsInRoot))
+                    }
+                    ui.button(strings.openInEditor).click()
+                    assertEquals(response.editorProtocol, opened)
+                }
+            }
+        }
+    }
+
     @Test
     fun escapeClearsTheGuidedSelectionBeforeLeavingTheStepsScreen() {
         val response = syntheticMultiMethodResponse()

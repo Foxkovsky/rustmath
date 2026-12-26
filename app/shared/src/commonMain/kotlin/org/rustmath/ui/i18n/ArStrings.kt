@@ -11,6 +11,7 @@ internal val arStrings = UiStrings(
     alternateForms = "صيغ أخرى",
     showSteps = "عرض الخطوات",
     stepsTitle = "خطوات الحل",
+    stepsShortTitle = "الخطوات",
     chooseMethod = "الطريقة",
     methodsAvailable = { n -> "عدد الطرق المتاحة: $n" },
     verifiedProved = "مثبت بالبرهان",

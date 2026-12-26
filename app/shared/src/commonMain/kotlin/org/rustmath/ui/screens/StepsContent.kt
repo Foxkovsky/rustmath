@@ -189,7 +189,7 @@ private fun LazyListScope.solutionHeader(
         item(key = "problem") {
             Column(Modifier.padding(horizontal = FluidSpacing.Screen, vertical = FluidSpacing.Small)) {
                 MathScroll {
-                    DisplayFormulaView(problem, MathTextSize.Preview, MaterialTheme.colorScheme.onSurface)
+                    DisplayFormulaView(problem, MathTextSize.Preview, MaterialTheme.colorScheme.onSurface, showDiffHighlights = false)
                 }
                 val spans = method.domainSpans.ifEmpty { response.domainSpans }
                 val domain = method.domain.ifBlank { response.domain }

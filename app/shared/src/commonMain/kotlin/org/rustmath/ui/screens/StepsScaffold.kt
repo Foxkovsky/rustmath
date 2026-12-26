@@ -15,8 +15,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -31,6 +29,7 @@ import org.rustmath.model.SolveResponse
 import org.rustmath.ui.components.StepTopBar
 import org.rustmath.ui.glass.conditionalEdgeFade
 import org.rustmath.ui.i18n.UiStrings
+import org.rustmath.ui.icons.ActionIcons
 import org.rustmath.ui.icons.RustMathIcons
 import org.rustmath.ui.screens.steps.ExportMenuButton
 import org.rustmath.ui.theme.FluidSize
@@ -55,6 +54,7 @@ internal fun StepsScaffold(
         topBar = {
             StepTopBar(
                 title = strings.stepsTitle,
+                shortTitle = strings.stepsShortTitle,
                 strings = strings,
                 onBack = onBack,
                 scrollBehavior = scrollBehavior,
@@ -104,10 +104,11 @@ private fun SolutionActions(
     val problem = response.problemDisplay?.takeIf { response.verify.passed }
     var exportMenuOpen by remember { mutableStateOf(false) }
     if (onOpenInEditor != null && (problem != null || response.editorProtocol.isNotBlank())) {
-        TextButton(onClick = {
-            if (response.editorProtocol.isEmpty()) onBack() else onOpenInEditor(response.editorProtocol)
-        }) {
-            Text(strings.openInEditor, style = MaterialTheme.typography.labelLarge)
+        IconButton(
+            onClick = { if (response.editorProtocol.isEmpty()) onBack() else onOpenInEditor(response.editorProtocol) },
+            modifier = Modifier.size(FluidSize.TouchTarget),
+        ) {
+            Icon(ActionIcons.Edit, contentDescription = strings.openInEditor)
         }
     }
     ExportMenuButton(

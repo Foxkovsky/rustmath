@@ -11,6 +11,7 @@ internal val ptStrings = UiStrings(
     alternateForms = "Formas alternativas",
     showSteps = "Mostrar etapas",
     stepsTitle = "Etapas da resolução",
+    stepsShortTitle = "Etapas",
     chooseMethod = "Método",
     methodsAvailable = { n -> if (n == 1) "1 método disponível" else "$n métodos disponíveis" },
     verifiedProved = "Demonstrado",

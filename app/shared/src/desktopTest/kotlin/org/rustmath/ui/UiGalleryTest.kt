@@ -53,7 +53,22 @@ import org.rustmath.ui.theme.ThemeMode
 /** Phone-size scenes with no native solver, live storage, cursor blink or wall clock dependency. */
 @OptIn(ExperimentalMaterial3Api::class)
 class UiGalleryTest {
-    private val quadratic = syntheticMultiMethodResponse()
+    private val quadratic = syntheticMultiMethodResponse().let { sample ->
+        val points = (-10..60).map {
+            val x = it / 10.0
+            PlotPointDto(it * 100_000L, ((x - 2) * (x - 3) * 1_000_000).roundToLong())
+        }
+        sample.copy(
+            editorProtocol = "x^2-5x+6=0",
+            problemDisplay = sample.steps.first().beforeDisplay,
+            plot = PlotDataDto(
+                title = "Equation Graph",
+                segments = listOf(PlotSegmentDto(points)),
+                yMinMicros = -2_000_000,
+                yMaxMicros = 4_000_000,
+            ),
+        )
+    }
     private val graph = PlotDataDto(
         title = "y = sin(x)",
         segments = listOf(PlotSegmentDto((-60..60).map {
@@ -71,7 +86,7 @@ class UiGalleryTest {
             InputScreen(controller(LocaleDto.RU, quadratic), strings, {}, {}, {}, {})
         }
         pair("steps") { strings ->
-            StepsScreen(quadratic, 0, strings, {}, {}, {})
+            StepsScreen(quadratic, 0, strings, {}, {}, {}, onOpenInEditor = {})
         }
         pair("selection", LocaleDto.RU, width = 320, fontScale = 1.4f) { strings ->
             val editor = remember {

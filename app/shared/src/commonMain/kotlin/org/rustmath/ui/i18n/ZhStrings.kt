@@ -11,6 +11,7 @@ internal val zhStrings = UiStrings(
     alternateForms = "其他形式",
     showSteps = "查看步骤",
     stepsTitle = "解题步骤",
+    stepsShortTitle = "步骤",
     chooseMethod = "解法",
     methodsAvailable = { n -> "有 $n 种解法" },
     verifiedProved = "已证明",

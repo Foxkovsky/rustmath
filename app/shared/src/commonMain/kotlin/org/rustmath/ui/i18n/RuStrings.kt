@@ -11,6 +11,7 @@ internal val ruStrings = UiStrings(
     alternateForms = "Другой вид",
     showSteps = "Шаги решения",
     stepsTitle = "Шаги решения",
+    stepsShortTitle = "Шаги",
     chooseMethod = "Способ решения",
     methodsAvailable = { n -> "Способов решения: $n" },
     verifiedProved = "Доказано",

@@ -11,6 +11,7 @@ internal val esStrings = UiStrings(
     alternateForms = "Formas equivalentes",
     showSteps = "Mostrar pasos",
     stepsTitle = "Pasos de la solución",
+    stepsShortTitle = "Pasos",
     chooseMethod = "Método",
     methodsAvailable = { n -> if (n == 1) "1 método disponible" else "$n métodos disponibles" },
     verifiedProved = "Demostrado",

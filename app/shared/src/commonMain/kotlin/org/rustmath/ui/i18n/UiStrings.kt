@@ -13,6 +13,7 @@ data class UiStrings(
     val alternateForms: String,
     val showSteps: String,
     val stepsTitle: String,
+    val stepsShortTitle: String,
     val chooseMethod: String,
     val methodsAvailable: (Int) -> String,
     val verifiedProved: String,

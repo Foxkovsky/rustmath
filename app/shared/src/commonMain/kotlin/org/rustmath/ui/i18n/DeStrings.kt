@@ -11,6 +11,7 @@ internal val deStrings = UiStrings(
     alternateForms = "Andere Darstellungen",
     showSteps = "Lösungsschritte anzeigen",
     stepsTitle = "Lösungsschritte",
+    stepsShortTitle = "Schritte",
     chooseMethod = "Lösungsverfahren",
     methodsAvailable = { n -> "$n Verfahren verfügbar" },
     verifiedProved = "Bewiesen",
