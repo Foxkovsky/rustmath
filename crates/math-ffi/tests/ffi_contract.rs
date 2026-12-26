@@ -137,7 +137,7 @@ fn out_of_scope_ru_maps_localized_message() {
     let response = solve(OUT_OF_SCOPE, LocaleDto::Ru);
     let error = assert_error(&response);
     assert_eq!(error.code, ErrorCodeDto::OutOfScope);
-    assert_eq!(error.message, "Эта задача выходит за рамки поддерживаемых");
+    assert_eq!(error.message, "Задачи такого типа пока не поддерживаются");
 }
 
 #[test]

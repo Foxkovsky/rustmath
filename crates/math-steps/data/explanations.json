@@ -472,7 +472,7 @@
     "arity": 0,
     "templates": {
       "default": "This problem is outside the supported scope",
-      "ru": "Эта задача выходит за рамки поддерживаемых"
+      "ru": "Задачи такого типа пока не поддерживаются"
     }
   },
   "err_parse_failure": {

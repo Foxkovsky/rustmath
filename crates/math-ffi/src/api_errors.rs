@@ -207,7 +207,7 @@ pub(super) fn fixed_message(code: ErrorCodeDto, locale: LocaleDto) -> String {
             ErrorCodeDto::ParseError => PARSE_ERROR,
             ErrorCodeDto::OutOfScope => [
                 "This problem is outside the supported scope",
-                "Эта задача выходит за рамки поддерживаемых",
+                "Задачи такого типа пока не поддерживаются",
                 "Este tipo de problema no es compatible",
                 "Ce type de problème n’est pas pris en charge",
                 "Dieser Aufgabentyp wird nicht unterstützt",
