@@ -13,6 +13,12 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import org.rustmath.editor.engine.EditorCommand
 import org.rustmath.editor.headless.HeadlessEditorSession
 import org.rustmath.editor.model.Cursor
@@ -22,12 +28,6 @@ import org.rustmath.ui.math.CaretMap
 import org.rustmath.ui.math.MathFormulaView
 import org.rustmath.ui.theme.RustMathTheme
 import org.rustmath.ui.theme.ThemeMode
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertNotNull
-import kotlin.test.assertNull
-import kotlin.test.assertTrue
 
 /**
  * Real Compose + Skia verification of Phase 3 features:
@@ -160,6 +160,10 @@ class RealComposePhase3LayoutTest {
             scene.render(nanoTime = 0L)
             val addCol = assertNotNull(bounds["add_col:root#0"], "Missing matrix +col pill")
             val addRow = assertNotNull(bounds["add_row:root#0"], "Missing matrix +row pill")
+            for (target in listOf(addRow, addCol)) {
+                assertTrue(target.width >= 96f && target.height >= 96f, "Undersized add action: $target")
+            }
+            assertFalse(addRow.overlaps(addCol))
             // Pills must not register any extra slots in CaretMap (only root + 4 cells = 5 slots).
             assertEquals(5, matMap.allAnchors().map { it.path }.toSet().size)
 

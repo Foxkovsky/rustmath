@@ -1,12 +1,9 @@
 package org.rustmath.ui.math
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -24,9 +21,6 @@ import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.delay
 import org.rustmath.editor.engine.EditorCommand
 import org.rustmath.editor.model.Cursor
 import org.rustmath.editor.model.NormalizedRange
@@ -36,8 +30,10 @@ import org.rustmath.editor.model.SlotPath
 import org.rustmath.editor.model.TreeOps
 import org.rustmath.model.LocaleDto
 import org.rustmath.ui.i18n.uiStringsFor
-import org.rustmath.ui.motion.LocalBackgroundObscured
-import org.rustmath.ui.motion.LocalMotionScale
+import org.rustmath.ui.motion.rememberCaretBlinkAlpha
+import org.rustmath.ui.theme.EditorMetrics
+import org.rustmath.ui.theme.FluidSize
+import org.rustmath.ui.theme.MathTextSize
 
 /**
  * Recursive 2D mathematical formula renderer with TeX-style [MathAxis] alignment,
@@ -47,7 +43,7 @@ import org.rustmath.ui.motion.LocalMotionScale
 fun MathFormulaView(
     root: RowNode,
     modifier: Modifier = Modifier,
-    baseFontSize: TextUnit = 28.sp,
+    baseFontSize: TextUnit = MathTextSize.Editor,
     textColor: Color = MaterialTheme.colorScheme.onSurface,
     editable: Boolean = false,
     selection: Selection = Selection(),
@@ -65,6 +61,7 @@ fun MathFormulaView(
     onDragDropPreview: ((Cursor?, Offset?) -> Unit)? = null,
     onStructureAction: ((EditorCommand) -> Unit)? = null,
     onInspectBounds: ((tag: String, bounds: Rect) -> Unit)? = null,
+    showCaret: Boolean = editable,
 ) {
     val normalized = remember(root, selection, editable) {
         if (editable) TreeOps.normalizeSelection(root, selection) else null
@@ -83,7 +80,7 @@ fun MathFormulaView(
         onInspectBounds = onInspectBounds,
     )
     val canvasMod = modifier.formulaCanvas(
-        root, ctx, editorContentDescription, onTapSlot, onDoubleTapSlot, onLongPressNode,
+        root, ctx, showCaret, editorContentDescription, onTapSlot, onDoubleTapSlot, onLongPressNode,
         onBalancedSelect, onMoveRange, onDragDropPreview,
     )
     val mathFonts = rememberMathFontSet()
@@ -102,6 +99,7 @@ fun MathFormulaView(
 private fun Modifier.formulaCanvas(
     root: RowNode,
     ctx: FormulaRenderContext,
+    showCaret: Boolean,
     editorContentDescription: String,
     onTapSlot: ((SlotPath, Int) -> Unit)?,
     onDoubleTapSlot: ((SlotPath, Int) -> Unit)?,
@@ -114,7 +112,7 @@ private fun Modifier.formulaCanvas(
     val activeMap = ctx.caretMap
     var dragDropTarget by remember { mutableStateOf<Cursor?>(null) }
     var isMousePointer by remember { mutableStateOf(false) }
-    val activeCursor = if (normalized != null && normalized.isEmpty) {
+    val activeCursor = if (showCaret && normalized != null && normalized.isEmpty) {
         Cursor(normalized.path, normalized.start)
     } else {
         null
@@ -171,22 +169,6 @@ private fun Modifier.bindCanvasCoordinates(caretMap: CaretMap?): Modifier = if (
     this
 }
 
-@Composable
-private fun rememberCaretBlinkAlpha(activeCursor: Cursor?): () -> Float {
-    if (activeCursor == null) return { 0f }
-    if (LocalMotionScale.current <= 0f || LocalBackgroundObscured.current) return { 1f }
-    val alpha = remember { Animatable(1f) }
-    LaunchedEffect(activeCursor) {
-        alpha.snapTo(1f)
-        delay(450L)
-        while (true) {
-            alpha.animateTo(0.15f, tween(durationMillis = 480))
-            alpha.animateTo(1f, tween(durationMillis = 480))
-        }
-    }
-    return { alpha.value }
-}
-
 private fun Modifier.caretOverlay(
     activeCursor: Cursor?,
     caretMap: CaretMap?,
@@ -197,13 +179,13 @@ private fun Modifier.caretOverlay(
     return drawWithContent {
         drawContent()
         val anchor = caretMap.anchorFor(activeCursor) ?: return@drawWithContent
-        val caretWidth = 2.dp.toPx()
-        val rawH = (anchor.yBottom - anchor.yTop).coerceIn(11.dp.toPx(), 42.dp.toPx())
+        val caretWidth = FluidSize.Stroke.toPx()
+        val rawH = (anchor.yBottom - anchor.yTop).coerceIn(EditorMetrics.CaretMin.toPx(), EditorMetrics.CaretMax.toPx())
         drawRoundRect(
             color = primaryColor.copy(alpha = alphaProvider()),
             topLeft = Offset(anchor.x - caretWidth * 0.5f, anchor.midY - rawH * 0.5f),
             size = Size(caretWidth, rawH),
-            cornerRadius = CornerRadius(1.dp.toPx()),
+            cornerRadius = CornerRadius(FluidSize.Hairline.toPx()),
         )
     }
 }

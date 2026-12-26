@@ -22,6 +22,7 @@ import kotlin.test.Test
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import org.rustmath.bridge.SolverClient
+import org.rustmath.editor.headless.HeadlessEditorSession
 import org.rustmath.model.ErrorCodeDto
 import org.rustmath.model.LocaleDto
 import org.rustmath.model.ParseResponse
@@ -38,6 +39,7 @@ import org.rustmath.state.RustMathController
 import org.rustmath.state.StateStorage
 import org.rustmath.ui.i18n.UiStrings
 import org.rustmath.ui.i18n.uiStringsFor
+import org.rustmath.ui.math.FormulaViewport
 import org.rustmath.ui.motion.ProvideFluidMotion
 import org.rustmath.ui.plot.InteractivePlotCard
 import org.rustmath.ui.screens.ExamplesSheet
@@ -70,6 +72,17 @@ class UiGalleryTest {
         }
         pair("steps") { strings ->
             StepsScreen(quadratic, 0, strings, {}, {}, {})
+        }
+        pair("selection", LocaleDto.RU, width = 320, fontScale = 1.4f) { strings ->
+            val editor = remember {
+                HeadlessEditorSession().apply { runScript("sqrt x + 1 select_slot select_slot") }
+            }
+            val state = editor.state
+            FormulaViewport(
+                state.root, state.cursor, state.selection, false, { _, _ -> }, { _, _ -> }, { _, _ -> },
+                capabilities = editor.capabilities(), strings = strings, onStructureAction = {},
+                modifier = Modifier.padding(16.dp),
+            )
         }
         pair("settings", LocaleDto.RU) { strings ->
             SettingsSheet(controller(LocaleDto.RU), strings, {}, rememberModalBottomSheetState(skipPartiallyExpanded = true))

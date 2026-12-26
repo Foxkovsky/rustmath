@@ -1,12 +1,16 @@
 package org.rustmath.ui.math
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.MaterialTheme
@@ -20,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -31,7 +36,6 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.TextUnit
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -48,13 +52,14 @@ import org.rustmath.ui.MathLayout
 import org.rustmath.ui.i18n.UiStrings
 import org.rustmath.ui.i18n.uiStringsFor
 import org.rustmath.ui.motion.FluidMotion
-import org.rustmath.ui.motion.lazyAnimateFloatAsState
-
-private val VIEWPORT_HORIZONTAL_PADDING = 4.dp
-private val VIEWPORT_VERTICAL_PADDING = 8.dp
+import org.rustmath.ui.motion.LocalMotionScale
+import org.rustmath.ui.overflowScroll
+import org.rustmath.ui.theme.EditorMetrics
+import org.rustmath.ui.theme.FluidSize
+import org.rustmath.ui.theme.FluidSpacing
 
 /**
- * Pure hysteresis font-size controller: shrinks smoothly down to [MIN_FONT_SP] when content width
+ * Pure hysteresis font-size controller: shrinks down to [MIN_FONT_SP] when content width
  * exceeds 95% of the viewport, and grows back only once content shrinks below 70% of the viewport.
  */
 object FormulaFontScaler {
@@ -142,16 +147,19 @@ fun FormulaViewport(
     scrollState: ScrollState = rememberScrollState(),
     caretMap: CaretMap = remember { CaretMap() },
     editorModifier: Modifier = Modifier,
-) = MathLayout {
+    statusHeader: (@Composable () -> Unit)? = null,
+    showCaret: Boolean = true,
+) {
     FormulaViewportLayout(
         root, cursor, selection, modifier, editorModifier, capabilities, strings, onTapSlot,
-        onStructureAction, onInspectBounds, scrollState, caretMap,
+        onStructureAction, onInspectBounds, scrollState, caretMap, statusHeader,
     ) { sizeModifier, fontSize, onPreview ->
         MathFormulaView(
             root = root,
             baseFontSize = fontSize,
             textColor = MaterialTheme.colorScheme.onSurface,
             editable = true,
+            showCaret = showCaret,
             selection = selection,
             highlightEmptySlots = highlightEmptySlots,
             caretMap = caretMap,
@@ -186,50 +194,60 @@ private fun FormulaViewportLayout(
     onInspectBounds: ((String, Rect) -> Unit)?,
     scrollState: ScrollState,
     caretMap: CaretMap,
+    statusHeader: (@Composable () -> Unit)?,
     content: @Composable (Modifier, TextUnit, (Cursor?, Offset?) -> Unit) -> Unit,
 ) {
     val density = LocalDensity.current
-    val hPadPx = with(density) { VIEWPORT_HORIZONTAL_PADDING.toPx() }
-    val edgeZonePx = with(density) { 40.dp.toPx() }
+    val hPadPx = with(density) { EditorMetrics.CanvasInset.toPx() }
+    val edgeZonePx = with(density) { EditorMetrics.EdgeZone.toPx() }
     val scope = rememberCoroutineScope()
 
     var viewportWidthPx by remember { mutableIntStateOf(0) }
     var dragging by remember { mutableStateOf(false) }
     var measuredWidth by remember { mutableStateOf(MeasuredFormulaWidth(0, FormulaFontScaler.BASE_FONT_SP)) }
-    val animatedFontSp = rememberFormulaFontScale(root.isEmpty, measuredWidth, viewportWidthPx)
+    val fontSp = rememberFormulaFontScale(root.isEmpty, measuredWidth, viewportWidthPx, dragging)
 
     val normalized = remember(root, selection) { TreeOps.normalizeSelection(root, selection) }
     val hasToolbar = capabilities != null && onStructureAction != null
-    val toolbarHeadroom = if (hasToolbar) (22f + 20f * density.fontScale).dp else 0.dp
     CaretAutoScrollEffect(cursor, caretMap, scrollState, viewportWidthPx, hPadPx)
 
-    // Constant overlay headroom guarantees literal 0.0px layout shift when selection appears or clears.
-    Box(modifier = modifier.fillMaxWidth()) {
-        Box(
-            contentAlignment = Alignment.CenterStart,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = toolbarHeadroom)
-                .then(editorModifier)
-                .onSizeChanged { viewportWidthPx = it.width }
-                .viewportBlankTapFallback(root, caretMap, onTapSlot)
-                .horizontalScroll(scrollState)
-                .padding(vertical = VIEWPORT_VERTICAL_PADDING, horizontal = VIEWPORT_HORIZONTAL_PADDING),
-        ) {
-            val sizeModifier = Modifier.onSizeChanged { measuredWidth = MeasuredFormulaWidth(it.width, animatedFontSp) }
-            content(sizeModifier, animatedFontSp.sp) { _, point ->
-                dragging = point != null
-                if (point != null) {
-                    val viewX = point.x + hPadPx - scrollState.value
-                    scrollState.nudgeAtDragEdge(viewX, viewportWidthPx, edgeZonePx, scope)
+    Column(modifier = modifier.fillMaxWidth()) {
+        // The title and contextual actions share a single row. Selecting never moves the caret.
+        if (statusHeader != null || hasToolbar) {
+            val labelHeight = with(density) { MaterialTheme.typography.labelLarge.lineHeight.toDp() }
+            val rowHeight = maxOf(FluidSize.TouchTarget, labelHeight + FluidSpacing.Standard)
+            val showTools = hasToolbar && !normalized.isEmpty && !dragging
+            Box(Modifier.fillMaxWidth().heightIn(min = rowHeight), contentAlignment = Alignment.CenterStart) {
+                if (!showTools) statusHeader?.invoke()
+                SelectionToolbar(
+                    capabilities, strings, onStructureAction, onInspectBounds, viewportWidthPx, visible = showTools,
+                ) {
+                    caretMap.selectionBoundsFor(normalized)?.let { (it.left + it.right) * 0.5f + hPadPx - scrollState.value }
                 }
             }
         }
-        SelectionToolbar(
-            capabilities, strings, onStructureAction, onInspectBounds, viewportWidthPx,
-            visible = !normalized.isEmpty && !dragging,
-        ) {
-            caretMap.selectionBoundsFor(normalized)?.let { (it.left + it.right) * 0.5f + hPadPx - scrollState.value }
+        MathLayout {
+            Box(
+                contentAlignment = Alignment.CenterStart,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(editorModifier)
+                    .onSizeChanged { viewportWidthPx = it.width }
+                    .viewportBlankTapFallback(root, caretMap, onTapSlot)
+                    .overflowScroll(scrollState)
+                    .padding(EditorMetrics.CanvasInset),
+            ) {
+                val sizeModifier = Modifier
+                    .reportBounds("editor_canvas", onInspectBounds)
+                    .onSizeChanged { measuredWidth = MeasuredFormulaWidth(it.width, fontSp) }
+                content(sizeModifier, fontSp.sp) { _, point ->
+                    dragging = point != null
+                    if (point != null) {
+                        val viewX = point.x + hPadPx - scrollState.value
+                        scrollState.nudgeAtDragEdge(viewX, viewportWidthPx, edgeZonePx, scope)
+                    }
+                }
+            }
         }
     }
 }
@@ -245,21 +263,28 @@ private fun BoxScope.SelectionToolbar(
     selectionCenter: () -> Float?,
 ) {
     var toolbarWidthPx by remember { mutableIntStateOf(0) }
-    if (!visible || capabilities == null || onCommand == null) return
-    FloatingSelectionActionBar(
-        capabilities = capabilities,
-        strings = strings,
-        onCommand = onCommand,
-        onInspectBounds = onInspectBounds,
+    if (capabilities == null || onCommand == null) return
+    val motion = LocalMotionScale.current
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(FluidMotion.NavFade.float(motion)),
+        exit = fadeOut(FluidMotion.NavFade.float(motion)),
         modifier = Modifier
-            .align(Alignment.TopStart)
+            .align(AbsoluteAlignment.CenterLeft)
             .onSizeChanged { toolbarWidthPx = it.width }
-            .offset {
+            .absoluteOffset {
                 val center = selectionCenter() ?: viewportWidthPx * 0.5f
                 val maxOffsetX = (viewportWidthPx - toolbarWidthPx).coerceAtLeast(0)
                 IntOffset((center - toolbarWidthPx * 0.5f).roundToInt().coerceIn(0, maxOffsetX), 0)
             },
-    )
+    ) {
+        FloatingSelectionActionBar(
+            capabilities = capabilities,
+            strings = strings,
+            onCommand = { if (visible) onCommand(it) },
+            onInspectBounds = onInspectBounds,
+        )
+    }
 }
 
 @Composable
@@ -289,12 +314,13 @@ private fun rememberFormulaFontScale(
     isEmpty: Boolean,
     measured: MeasuredFormulaWidth,
     viewportWidthPx: Int,
+    dragging: Boolean,
 ): Float {
     var targetFontSp by remember { mutableFloatStateOf(FormulaFontScaler.BASE_FONT_SP) }
-    val animatedFontSp by lazyAnimateFloatAsState(targetFontSp, FluidMotion.NavFade)
-
-    // Evaluate only once `measured.widthPx` was laid out at the settled `targetFontSp` (no 1-frame lag).
-    LaunchedEffect(isEmpty, measured, viewportWidthPx) {
+    // Typeset once at each target. Interpolating the font forces the entire editable tree
+    // through composition per frame. Animating only scroll preserves exact hit targets.
+    LaunchedEffect(isEmpty, measured, viewportWidthPx, dragging) {
+        if (dragging) return@LaunchedEffect
         if (!isEmpty && !FormulaFontScaler.isSettled(measured.measuredAtFontSp, targetFontSp)) {
             return@LaunchedEffect
         }
@@ -306,7 +332,7 @@ private fun rememberFormulaFontScale(
         )
         if (next != targetFontSp) targetFontSp = next
     }
-    return animatedFontSp
+    return targetFontSp
 }
 
 private data class MeasuredFormulaWidth(

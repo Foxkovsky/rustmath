@@ -7,7 +7,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.dp
+import kotlin.math.abs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.currentCoroutineContext
@@ -17,9 +17,7 @@ import kotlinx.coroutines.launch
 import org.rustmath.editor.model.Cursor
 import org.rustmath.ui.motion.FluidMotion
 import org.rustmath.ui.motion.LocalMotionScale
-import kotlin.math.abs
-
-private val CARET_SCROLL_MARGIN = 48.dp
+import org.rustmath.ui.theme.EditorMetrics
 
 internal fun ScrollState.nudgeAtDragEdge(
     viewX: Float,
@@ -45,7 +43,7 @@ internal fun CaretAutoScrollEffect(
     viewportWidthPx: Int,
     hPadPx: Float,
 ) {
-    val scrollMarginPx = with(LocalDensity.current) { CARET_SCROLL_MARGIN.toPx() }
+    val scrollMarginPx = with(LocalDensity.current) { EditorMetrics.ScrollMargin.toPx() }
     // Track only active user drags so programmatic rapid-step scrolls are never dropped.
     val userDragState = remember(scrollState) { UserDragState() }
     LaunchedEffect(scrollState) {
@@ -76,7 +74,7 @@ internal fun CaretAutoScrollEffect(
                 )
                 if (target != scrollState.value) {
                     try {
-                        if (motion) scrollState.animateScrollTo(target, FluidMotion.HeaderChrome.float())
+                        if (motion) scrollState.animateScrollTo(target, FluidMotion.NavFade.float())
                         else scrollState.scrollTo(target)
                     } catch (ce: CancellationException) {
                         if (!currentCoroutineContext().isActive) throw ce

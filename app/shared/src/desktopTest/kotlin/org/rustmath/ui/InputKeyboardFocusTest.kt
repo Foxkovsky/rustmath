@@ -16,6 +16,11 @@ import androidx.compose.ui.semantics.SemanticsOwner
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.IntSize
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -25,11 +30,6 @@ import org.rustmath.state.RustMathController
 import org.rustmath.state.StateStorage
 import org.rustmath.ui.i18n.uiStringsFor
 import org.rustmath.ui.screens.InputScreen
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertNotNull
-import kotlin.test.assertTrue
 
 @OptIn(InternalComposeUiApi::class)
 class InputKeyboardFocusTest {
@@ -106,6 +106,21 @@ class InputKeyboardFocusTest {
         assertTrue(focused(strings.tabFunctions))
     }
 
+    @Test
+    fun selectionActionsAreAccessibleOutsideTheEditorAndCanDelete() = withInput {
+        controller.dispatch(EditorCommand.InsertDigit('7'))
+        controller.dispatch(EditorCommand.ExpandSelection)
+        render()
+        render()
+        for (label in listOf(strings.cut, strings.copy, strings.deleteLabel)) {
+            val action = assertNotNull(owner.rootSemanticsNode.find(label), label)
+            assertNotNull(action.getOrNull(SemanticsActions.OnClick))
+            assertFalse(action == node(strings.formulaEditorLabel))
+        }
+        assertTrue(node(strings.deleteLabel)[SemanticsActions.OnClick].action!!.invoke())
+        assertTrue(controller.editorState.isEmpty)
+    }
+
     private fun withInput(check: () -> Unit) {
         try {
             scene.setContent { InputScreen(controller, strings, {}, {}, {}, {}) }
@@ -149,6 +164,8 @@ class InputKeyboardFocusTest {
     private fun node(label: String) = assertNotNull(owner.rootSemanticsNode.find(label), label)
 
     private fun SemanticsNode.find(label: String): SemanticsConfiguration? =
-        if (config.getOrNull(SemanticsProperties.ContentDescription)?.contains(label) == true) config
+        if (config.getOrNull(SemanticsProperties.ContentDescription)?.contains(label) == true ||
+            config.getOrNull(SemanticsProperties.Text)?.any { it.text == label } == true && SemanticsActions.OnClick in config
+        ) config
         else children.firstNotNullOfOrNull { it.find(label) }
 }

@@ -32,13 +32,17 @@ internal fun lineIcon(name: String, autoMirror: Boolean = false, draw: PathBuild
         )
     }
 
-internal object PlotIcons {
-    val ZoomIn = lineIcon("ZoomIn") {
+internal object ActionIcons {
+    val Add = lineIcon("Add") {
         moveTo(5f, 12f)
         lineTo(19f, 12f)
         moveTo(12f, 5f)
         lineTo(12f, 19f)
     }
+}
+
+internal object PlotIcons {
+    val ZoomIn = ActionIcons.Add
     val ZoomOut = lineIcon("ZoomOut") {
         moveTo(5f, 12f)
         lineTo(19f, 12f)

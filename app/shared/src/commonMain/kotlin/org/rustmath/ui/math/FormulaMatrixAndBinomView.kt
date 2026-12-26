@@ -1,27 +1,21 @@
 package org.rustmath.ui.math
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -33,6 +27,8 @@ import org.rustmath.editor.model.MathNode
 import org.rustmath.editor.model.SlotPath
 import org.rustmath.model.LocaleDto
 import org.rustmath.model.MatrixDelimDto
+import org.rustmath.ui.icons.ActionIcons
+import org.rustmath.ui.theme.FluidSize
 
 /**
  * Renders combinatorial `Binom` (`0 = n`, `1 = k`):
@@ -180,27 +176,10 @@ internal fun CanvasAddPill(
     onInspectBounds: ((String, androidx.compose.ui.geometry.Rect) -> Unit)?,
     onClick: () -> Unit,
 ) {
-    val bg = MaterialTheme.colorScheme.surfaceContainerHigh
-    val border = MaterialTheme.colorScheme.outlineVariant
-    val fg = MaterialTheme.colorScheme.primary
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .defaultMinSize(minWidth = 22.dp, minHeight = 20.dp)
-            .clip(RoundedCornerShape(6.dp))
-            .background(bg)
-            .border(1.dp, border, RoundedCornerShape(6.dp))
-            .clickable(role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = contentDesc }
-            .reportBounds(tag, onInspectBounds)
-            .padding(horizontal = 6.dp, vertical = 1.dp),
+    FilledTonalIconButton(
+        onClick = onClick,
+        modifier = Modifier.size(FluidSize.TouchTarget).reportBounds(tag, onInspectBounds),
     ) {
-        Text(
-            text = "+",
-            color = fg,
-            fontSize = 13.sp,
-            lineHeight = 14.sp,
-            fontWeight = FontWeight.SemiBold,
-        )
+        Icon(ActionIcons.Add, contentDescription = contentDesc, modifier = Modifier.size(FluidSize.IconMedium))
     }
 }

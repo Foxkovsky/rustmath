@@ -20,6 +20,12 @@ import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.abs
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -36,12 +42,6 @@ import org.rustmath.ui.math.FormulaViewport
 import org.rustmath.ui.math.MathFormulaView
 import org.rustmath.ui.theme.RustMathTheme
 import org.rustmath.ui.theme.ThemeMode
-import kotlin.math.abs
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertNotNull
-import kotlin.test.assertNull
-import kotlin.test.assertTrue
 
 /**
  * Real Compose pointer-routing, scroll-invariance, auto-scroll, and live AST mutation tests
@@ -56,6 +56,7 @@ class RealComposeFormulaViewportTest {
         val scrollState = ScrollState(initial = 0)
         val caretMap = CaretMap()
         val taps = mutableListOf<Cursor>()
+        val bounds = mutableMapOf<String, Rect>()
 
         val scene = ImageComposeScene(width = 400, height = 160, density = Density(2f)) {
             RustMathTheme(themeMode = ThemeMode.LIGHT) {
@@ -70,6 +71,7 @@ class RealComposeFormulaViewportTest {
                         onLongPressNode = { _, _ -> },
                         scrollState = scrollState,
                         caretMap = caretMap,
+                        onInspectBounds = { name, rect -> bounds[name] = rect },
                     )
                 }
             }
@@ -79,8 +81,11 @@ class RealComposeFormulaViewportTest {
             val unscrolled = caretMap.allAnchors().associateBy { Cursor(it.path, it.index) }
             assertTrue(scrollState.maxValue > 50, "Expected overflow, maxValue=${scrollState.maxValue}")
 
+            val start = bounds.getValue("editor_canvas")
             runBlocking { scrollState.scrollTo(scrollState.maxValue) }
+            Snapshot.sendApplyNotifications()
             scene.render(nanoTime = 500_000_000L)
+            assertEquals(start.left - scrollState.value, bounds.getValue("editor_canvas").left)
             val scrolled = caretMap.allAnchors().associateBy { Cursor(it.path, it.index) }
             assertEquals(unscrolled.keys, scrolled.keys)
             for ((cursor, before) in unscrolled) {
@@ -91,11 +96,11 @@ class RealComposeFormulaViewportTest {
             // Tap the visible end anchor after scrolling all the way right.
             val target = Cursor(SlotPath(), s.state.root.size - 1)
             val anchor = assertNotNull(caretMap.anchorFor(target))
-            val scenePos = Offset(8f + anchor.x - scrollState.value, 16f + anchor.midY)
+            val scenePos = bounds.getValue("editor_canvas").topLeft + Offset(anchor.x, anchor.midY)
             scene.sendPointerEvent(PointerEventType.Press, position = scenePos, timeMillis = 600L)
             scene.sendPointerEvent(PointerEventType.Release, position = scenePos, timeMillis = 620L)
             scene.render(nanoTime = 650_000_000L)
-            assertEquals(listOf(target), taps)
+            assertEquals(listOf(target), taps, "Tap $scenePos in canvas ${bounds["editor_canvas"]}, scroll ${scrollState.value}/${scrollState.maxValue}")
         } finally {
             scene.close()
         }
@@ -135,6 +140,7 @@ class RealComposeFormulaViewportTest {
         val s = HeadlessEditorSession().apply { runScript("x + 2 * y") }
         var editorState by mutableStateOf(s.state)
         val caretMap = CaretMap()
+        val bounds = mutableMapOf<String, Rect>()
         val scheduler = TestCoroutineScheduler()
         val dispatcher = StandardTestDispatcher(scheduler)
         val scene = ImageComposeScene(width = 600, height = 200, density = Density(2f), coroutineContext = dispatcher) {
@@ -147,6 +153,7 @@ class RealComposeFormulaViewportTest {
                     onTapSlot = { p, i -> editorState = MathEditorEngine.reduce(editorState, EditorCommand.TapSlot(p, i)) },
                     onDoubleTapSlot = { _, _ -> editorState = MathEditorEngine.reduce(editorState, EditorCommand.ExpandSelection) },
                     onLongPressNode = { _, _ -> editorState = MathEditorEngine.reduce(editorState, EditorCommand.ExpandSelection) },
+                    onInspectBounds = { name, rect -> bounds[name] = rect },
                     caretMap = caretMap,
                 )
             }
@@ -155,8 +162,7 @@ class RealComposeFormulaViewportTest {
             scene.render(nanoTime = 0L)
             scheduler.runCurrent()
             val anchor = assertNotNull(caretMap.anchorFor(Cursor(SlotPath(), 2)))
-            val slotRect = assertNotNull(caretMap.slotBoundsFor(SlotPath())).rect
-            val pos = Offset(8f + anchor.x, 16f + (anchor.midY - slotRect.top))
+            val pos = bounds.getValue("editor_canvas").topLeft + Offset(anchor.x, anchor.midY)
 
             scene.sendPointerEvent(PointerEventType.Press, position = pos, timeMillis = 100L)
             scheduler.advanceTimeBy(700L)

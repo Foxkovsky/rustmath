@@ -1,19 +1,17 @@
 package org.rustmath.ui.math
 
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -21,19 +19,20 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import org.rustmath.editor.engine.EditorCommand
 import org.rustmath.editor.model.ContextCapabilities
 import org.rustmath.editor.model.Cursor
 import org.rustmath.editor.model.NormalizedRange
 import org.rustmath.ui.i18n.UiStrings
-
-internal const val SELECTION_HANDLE_RADIUS_DP = 6.5f
-internal const val SELECTION_HANDLE_DROP_FACTOR = 0.85f
-internal const val SELECTION_HANDLE_TOUCH_SLOP_DP = 22f
+import org.rustmath.ui.overflowScroll
+import org.rustmath.ui.theme.EditorMetrics
+import org.rustmath.ui.theme.FluidElevation
+import org.rustmath.ui.theme.FluidShapes
+import org.rustmath.ui.theme.FluidSize
+import org.rustmath.ui.theme.FluidSpacing
 
 /**
  * Pure overlay drawing teardrop selection handles (for touch selections) and the live
@@ -53,30 +52,30 @@ internal fun Modifier.selectionHandlesAndDropOverlay(
         if (selection != null && !selection.isEmpty && showTouchHandles && dragDropTarget == null) {
             val startA = caretMap.anchorFor(Cursor(selection.path, selection.start))
             val endA = caretMap.anchorFor(Cursor(selection.path, selection.end))
-            val r = SELECTION_HANDLE_RADIUS_DP.dp.toPx()
-            val stemW = 2.dp.toPx()
+            val r = EditorMetrics.HandleRadius.toPx()
+            val stemW = FluidSize.Stroke.toPx()
             if (startA != null) {
                 drawLine(primaryColor, Offset(startA.x, startA.yTop), Offset(startA.x, startA.yBottom), stemW)
-                drawCircle(primaryColor, radius = r, center = Offset(startA.x, startA.yBottom + r * SELECTION_HANDLE_DROP_FACTOR))
+                drawCircle(primaryColor, radius = r, center = Offset(startA.x, startA.yBottom + r * EditorMetrics.HandleDropFactor))
             }
             if (endA != null) {
                 drawLine(primaryColor, Offset(endA.x, endA.yTop), Offset(endA.x, endA.yBottom), stemW)
-                drawCircle(primaryColor, radius = r, center = Offset(endA.x, endA.yBottom + r * SELECTION_HANDLE_DROP_FACTOR))
+                drawCircle(primaryColor, radius = r, center = Offset(endA.x, endA.yBottom + r * EditorMetrics.HandleDropFactor))
             }
         }
         if (dragDropTarget != null) {
             val dropA = caretMap.anchorFor(dragDropTarget) ?: return@drawWithContent
-            val barW = 3.dp.toPx()
-            val rawH = (dropA.yBottom - dropA.yTop).coerceIn(18.dp.toPx(), 44.dp.toPx())
+            val barW = EditorMetrics.DropStroke.toPx()
+            val rawH = (dropA.yBottom - dropA.yTop).coerceIn(EditorMetrics.DropMin.toPx(), EditorMetrics.CaretMax.toPx())
             val top = dropA.midY - rawH * 0.5f
             drawRoundRect(
                 color = dropColor,
                 topLeft = Offset(dropA.x - barW * 0.5f, top),
                 size = Size(barW, rawH),
-                cornerRadius = CornerRadius(1.5.dp.toPx()),
+                cornerRadius = CornerRadius(barW / 2),
             )
-            drawCircle(dropColor, radius = 3.8.dp.toPx(), center = Offset(dropA.x, top))
-            drawCircle(dropColor, radius = 3.8.dp.toPx(), center = Offset(dropA.x, top + rawH))
+            drawCircle(dropColor, radius = EditorMetrics.DropDotRadius.toPx(), center = Offset(dropA.x, top))
+            drawCircle(dropColor, radius = EditorMetrics.DropDotRadius.toPx(), center = Offset(dropA.x, top + rawH))
         }
     }
 }
@@ -94,18 +93,18 @@ internal fun FloatingSelectionActionBar(
     onInspectBounds: ((String, Rect) -> Unit)? = null,
 ) {
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = FluidShapes.Control,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        tonalElevation = 4.dp,
-        shadowElevation = 4.dp,
+        tonalElevation = FluidElevation.Flat,
+        shadowElevation = FluidElevation.Raised,
         modifier = modifier.reportBounds("sel_bar", onInspectBounds),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            horizontalArrangement = Arrangement.spacedBy(FluidSpacing.Tight),
             modifier = Modifier
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 4.dp, vertical = 3.dp),
+                .overflowScroll(rememberScrollState())
+                .padding(horizontal = FluidSpacing.Tight),
         ) {
             ToolbarVerbButton(
                 label = strings.cut,
@@ -156,16 +155,27 @@ private fun ToolbarVerbButton(
     onInspectBounds: ((String, Rect) -> Unit)?,
     onClick: () -> Unit,
 ) {
-    Text(
-        text = label,
-        style = MaterialTheme.typography.labelLarge,
-        fontWeight = if (accent) FontWeight.SemiBold else FontWeight.Medium,
-        color = if (accent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+    Surface(
+        onClick = onClick,
+        shape = FluidShapes.Chip,
+        color = Color.Transparent,
         modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
-            .clickable(role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = label }
-            .reportBounds(tag, onInspectBounds)
-            .padding(horizontal = 10.dp, vertical = 6.dp),
-    )
+            .sizeIn(minWidth = FluidSize.TouchTarget, minHeight = FluidSize.TouchTarget)
+            .semantics { role = Role.Button }
+            .reportBounds(tag, onInspectBounds),
+    ) {
+        Box(
+            modifier = Modifier.padding(horizontal = FluidSpacing.Small, vertical = FluidSpacing.Tight),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = if (accent) FontWeight.SemiBold else FontWeight.Medium,
+                color = if (accent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
+    }
 }

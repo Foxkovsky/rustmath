@@ -154,14 +154,14 @@ private fun InputContentBody(
     val haptics = rememberFluidHaptics()
 
     Column(modifier = modifier) {
-        InputStatusHeader(
-            isEmpty = editorState.isEmpty,
-            nodeKind = controller.liveParse?.nodeKind,
-            strings = strings,
-            onPasteFromSystemClipboard = onPasteFromSystemClipboard,
-        )
-        Spacer(Modifier.height(FluidSpacing.Small))
-        InputFormulaRow(controller = controller, strings = strings)
+        InputFormulaRow(controller, strings) {
+            InputStatusHeader(
+                isEmpty = editorState.isEmpty,
+                nodeKind = controller.liveParse?.nodeKind,
+                strings = strings,
+                onPasteFromSystemClipboard = onPasteFromSystemClipboard,
+            )
+        }
         Spacer(Modifier.height(FluidSpacing.Small))
 
         if (validation is InputValidation.Incomplete && !controller.keyboardVisible) {
@@ -225,6 +225,7 @@ private fun InputStatusHeader(
 private fun InputFormulaRow(
     controller: RustMathController,
     strings: UiStrings,
+    statusHeader: @Composable () -> Unit,
 ) {
     val editorState = controller.editorState
     val focus = remember { FocusRequester() }
@@ -237,6 +238,8 @@ private fun InputFormulaRow(
     }
     FormulaViewport(
         root = editorState.root,
+        statusHeader = statusHeader,
+        showCaret = focused && active,
         cursor = editorState.cursor,
         selection = editorState.selection,
         highlightEmptySlots = controller.validation is InputValidation.Incomplete,
@@ -255,7 +258,7 @@ private fun InputFormulaRow(
         onBalancedSelect = { a, f -> controller.dispatch(EditorCommand.SetBalancedSelection(a, f)) },
         onMoveRange = { from, to -> controller.dispatch(EditorCommand.MoveRange(from, to)) },
         onStructureAction = { cmd -> controller.dispatch(cmd) },
-        modifier = Modifier.fillMaxWidth().padding(vertical = FluidSpacing.Small),
+        modifier = Modifier.fillMaxWidth(),
         // Only the canvas contributes to the focusable editor. The floating tools stay siblings.
         editorModifier = Modifier
             .semantics(mergeDescendants = true) {}

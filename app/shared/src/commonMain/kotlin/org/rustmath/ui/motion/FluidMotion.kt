@@ -51,6 +51,7 @@ object FluidMotion {
     const val ShakeVelocity = -300f
     const val ShakeThreshold = 0.5f
     val ErrorShake = SpringToken(dampingRatio = 0.28f, stiffness = 900f)
+    const val CARET_HOLD_MS = 450L
     const val CARET_HALF_CYCLE_MS = 480
     val HeaderChrome = SpringToken(dampingRatio = 0.90f, stiffness = 360f, visibilityThreshold = 0.001f)
     val Morph = SpringToken(dampingRatio = 0.88f, stiffness = 300f, visibilityThreshold = 0.0005f)

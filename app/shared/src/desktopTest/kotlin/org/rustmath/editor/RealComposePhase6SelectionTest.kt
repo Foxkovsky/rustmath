@@ -16,6 +16,12 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import kotlin.math.abs
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import org.rustmath.editor.engine.EditorCommand
 import org.rustmath.editor.headless.HeadlessEditorSession
 import org.rustmath.editor.model.Cursor
@@ -26,12 +32,6 @@ import org.rustmath.ui.math.CaretMap
 import org.rustmath.ui.math.FormulaViewport
 import org.rustmath.ui.theme.RustMathTheme
 import org.rustmath.ui.theme.ThemeMode
-import kotlin.math.abs
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertNotNull
-import kotlin.test.assertNull
-import kotlin.test.assertTrue
 
 /**
  * Real Compose + Skia verification of Phase 6 canvas UX:
@@ -111,6 +111,13 @@ class RealComposePhase6SelectionTest {
             assertNotNull(bounds["sel_bar:delete"])
             val rootVerb = assertNotNull(bounds["sel_bar:root_degree"], "Expected 'Root degree' verb on selected Root")
             assertNull(bounds["sel_bar:integral_limits"], "Integral limits verb must not appear on Root")
+
+            val tools = bounds.filterKeys { it.startsWith("sel_bar:") }.values
+            for (tool in tools) {
+                assertTrue(tool.width >= 96f && tool.height >= 96f, "Undersized action: $tool")
+                assertTrue(tool.bottom <= tokAfter.top, "Tool obscures the formula")
+                assertTrue(tools.none { it !== tool && it.overlaps(tool) })
+            }
 
             // Click `Root degree` verb -> opens Root.degree slot immediately!
             scene.sendPointerEvent(PointerEventType.Press, position = rootVerb.center, timeMillis = 200L)

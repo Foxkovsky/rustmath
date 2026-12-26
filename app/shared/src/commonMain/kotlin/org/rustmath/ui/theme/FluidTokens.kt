@@ -89,6 +89,7 @@ internal object FluidEmphasis {
     const val GraphAxis = 0.72f
     const val GraphGuide = 0.55f
     const val GraphDirectrix = 0.8f
+    const val CaretDim = 0.15f
     const val Ghost = 0.34f
     const val Outline = 0.75f
 

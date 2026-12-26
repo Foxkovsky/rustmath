@@ -21,12 +21,14 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
 import org.rustmath.editor.engine.MoveRangeOps
 import org.rustmath.editor.model.Cursor
 import org.rustmath.editor.model.NormalizedRange
 import org.rustmath.editor.model.RowNode
 import org.rustmath.editor.model.SlotPath
+import org.rustmath.ui.motion.FluidHaptics
+import org.rustmath.ui.motion.rememberFluidHaptics
+import org.rustmath.ui.theme.EditorMetrics
 
 private class TapTracker {
     var lastTapUpUptimeMs: Long = -1L
@@ -60,8 +62,9 @@ internal fun Modifier.formulaTapGestures(
     val latestOnMoveRange by rememberUpdatedState(onMoveRange)
     val latestOnDragPreview by rememberUpdatedState(onDragDropPreview)
     val latestOnPointerMode by rememberUpdatedState(onPointerModeChanged)
-    val handleSlopPx = with(LocalDensity.current) { SELECTION_HANDLE_TOUCH_SLOP_DP.dp.toPx() }
-    val handleDropPx = with(LocalDensity.current) { (SELECTION_HANDLE_RADIUS_DP * SELECTION_HANDLE_DROP_FACTOR).dp.toPx() }
+    val haptics by rememberUpdatedState(rememberFluidHaptics())
+    val handleSlopPx = with(LocalDensity.current) { EditorMetrics.HandleSlop.toPx() }
+    val handleDropPx = with(LocalDensity.current) { (EditorMetrics.HandleRadius * EditorMetrics.HandleDropFactor).toPx() }
 
     return this
         .pointerHoverIcon(PointerIcon.Text)
@@ -74,6 +77,7 @@ internal fun Modifier.formulaTapGestures(
             if (latestOnLongPress != null) {
                 onLongClick {
                     latestOnTap?.invoke(SlotPath(), latestRoot.size)
+                    haptics.longPress()
                     latestOnLongPress?.invoke(SlotPath(), latestRoot.size)
                     true
                 }
@@ -88,6 +92,7 @@ internal fun Modifier.formulaTapGestures(
             awaitEachGesture {
                 handleFormulaGesture(
                     tracker = tracker,
+                    haptics = haptics,
                     caretMap = caretMap,
                     doubleTapTimeoutMs = doubleTapTimeoutMs,
                     doubleTapSlop = doubleTapSlop,
@@ -111,6 +116,7 @@ internal fun Modifier.formulaTapGestures(
 
 private suspend fun AwaitPointerEventScope.handleFormulaGesture(
     tracker: TapTracker,
+    haptics: FluidHaptics,
     caretMap: CaretMap,
     doubleTapTimeoutMs: Long,
     doubleTapSlop: Float,
@@ -141,12 +147,14 @@ private suspend fun AwaitPointerEventScope.handleFormulaGesture(
         val hitHandle = hitTestSelectionHandle(nonEmptySel, caretMap, down.position, handleSlopPx, handleDropPx)
         if (hitHandle != null) {
             down.consume()
+            haptics.threshold()
             val fixedAnchor = if (hitHandle == HandleEnd.START) {
                 Cursor(nonEmptySel.path, nonEmptySel.end)
             } else {
                 Cursor(nonEmptySel.path, nonEmptySel.start)
             }
             dragBalancedSelection(caretMap, down.id, fixedAnchor, selCallback)
+            haptics.release()
             return
         }
     }
@@ -180,6 +188,7 @@ private suspend fun AwaitPointerEventScope.handleFormulaGesture(
         try {
             withTimeout(longPressTimeoutMs) { waitForUpOrCancellation() }
         } catch (_: PointerEventTimeoutCancellationException) {
+            haptics.longPress()
             tracker.lastTapUpUptimeMs = -1L
             val touchDragFrom = nonEmptySel?.takeIf { sel ->
                 val selBounds = caretMap.selectionBoundsFor(sel)

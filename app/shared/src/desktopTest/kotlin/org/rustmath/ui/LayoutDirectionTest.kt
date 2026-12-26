@@ -4,12 +4,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.sp
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import org.rustmath.editor.headless.HeadlessEditorSession
 import org.rustmath.editor.headless.KeyboardTab
 import org.rustmath.editor.model.InputValidation
@@ -25,14 +29,13 @@ import org.rustmath.ui.math.FormulaViewport
 import org.rustmath.ui.math.LocalFormulaLocale
 import org.rustmath.ui.math.TextSpansView
 import org.rustmath.ui.math.mathRunEnd
-import kotlin.test.Test
-import kotlin.test.assertEquals
 
 class LayoutDirectionTest {
     @Test
     fun selectedLanguageOverridesHostButMathSurfacesStayLeftToRight() {
         val editor = HeadlessEditorSession()
         val directions = mutableMapOf<String, LayoutDirection>()
+        val keys = mutableMapOf<String, Rect>()
         fun probe(name: String) = Modifier.layout { measurable, constraints ->
             directions[name] = layoutDirection
             val child = measurable.measure(constraints)
@@ -50,11 +53,13 @@ class LayoutDirectionTest {
                     )
                     FormulaViewport(
                         editor.state.root, editor.state.cursor, editor.state.selection, false,
-                        { _, _ -> }, { _, _ -> }, { _, _ -> }, probe("editor"),
+                        { _, _ -> }, { _, _ -> }, { _, _ -> }, editorModifier = probe("editor"),
+                        statusHeader = { Column(probe("header")) {} },
                     )
                     MathKeyboard(
                         KeyboardTab.MAIN, locale, InputValidation.Empty, editor.capabilities(), true,
                         uiStringsFor(locale), {}, {}, {}, {}, probe("keyboard"),
+                        onInspectKeyBounds = { name, bounds -> keys[name] = bounds },
                     )
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                         ProvideAppLocale(LocaleDto.EN) { Column(probe("english")) {} }
@@ -65,7 +70,10 @@ class LayoutDirectionTest {
         try {
             scene.render(nanoTime = 0L)
             assertEquals(LayoutDirection.Rtl, directions["app"])
-            for (name in listOf("answer", "editor", "keyboard", "english")) {
+            assertEquals(LayoutDirection.Rtl, directions["header"])
+            assertEquals(LayoutDirection.Rtl, directions["keyboard"])
+            assertTrue(keys.getValue("DIGIT_7").right < keys.getValue("DIGIT_9").left)
+            for (name in listOf("answer", "editor", "english")) {
                 assertEquals(LayoutDirection.Ltr, directions[name], name)
             }
         } finally {
