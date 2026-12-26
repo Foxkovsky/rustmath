@@ -25,8 +25,8 @@ import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.unit.dp
 import org.rustmath.ui.theme.FluidEmphasis
+import org.rustmath.ui.theme.FluidGlass
 import org.rustmath.ui.theme.FluidSpacing
 
 private const val GRAIN_TILE_SIZE = 64
@@ -62,9 +62,9 @@ fun Modifier.opticalGlassChrome(
     shape: Shape,
     tint: Color,
     darkTheme: Boolean,
-    hairlineAlpha: Float = if (darkTheme) 0.08f else 0.14f,
-    grainAlpha: Float = 0.035f,
-    physicalHairlinePx: Float = 2f,
+    hairlineAlpha: Float = if (darkTheme) FluidGlass.DarkRim else FluidGlass.LightRim,
+    grainAlpha: Float = FluidGlass.Grain,
+    physicalHairlinePx: Float = FluidGlass.RimWidthPx,
     clip: Boolean = true,
 ): Modifier {
     val base = if (clip) this.clip(shape) else this
@@ -84,7 +84,7 @@ fun Modifier.opticalGlassChrome(
  */
 fun Modifier.progressiveGlassScrim(
     baseColor: Color,
-    maxAlpha: Float = 0.92f,
+    maxAlpha: Float = FluidEmphasis.GuideScrim,
     fromBottom: Boolean = true,
 ): Modifier = this then ProgressiveGlassScrimElement(baseColor, maxAlpha, fromBottom)
 
@@ -143,11 +143,7 @@ private class OpticalGlassChromeNode(
                 null
             }
             val drawHairline = physicalHairlinePx > 0f && hairlineAlpha > 0f
-            val highlightColor = if (darkTheme) {
-                Color.White.copy(alpha = hairlineAlpha)
-            } else {
-                Color.Black.copy(alpha = hairlineAlpha * 0.55f)
-            }
+            val highlightColor = FluidGlass.rim(darkTheme, hairlineAlpha)
             val hairlineStroke = if (drawHairline) Stroke(width = physicalHairlinePx * 2f) else null
             val path = if (drawHairline) {
                 when (outline) {

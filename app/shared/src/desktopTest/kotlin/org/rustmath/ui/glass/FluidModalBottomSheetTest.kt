@@ -18,22 +18,23 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.launch
-import org.rustmath.ui.motion.LocalMotionScale
-import org.rustmath.ui.motion.ProvideFluidMotion
-import org.rustmath.ui.theme.RustMathTheme
-import org.rustmath.ui.theme.ThemeMode
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+import org.rustmath.model.LocaleDto
+import org.rustmath.ui.i18n.uiStringsFor
+import org.rustmath.ui.motion.LocalMotionScale
+import org.rustmath.ui.motion.ProvideFluidMotion
+import org.rustmath.ui.theme.RustMathTheme
+import org.rustmath.ui.theme.ThemeMode
 
 @OptIn(ExperimentalMaterial3Api::class)
 class FluidModalBottomSheetTest {
@@ -82,7 +83,7 @@ class FluidModalBottomSheetTest {
     }
 
     @Test
-    fun reducedSheetShowsAndHidesWithinAFewFramesAndDrawsItsRim() {
+    fun reducedSheetShowsAndHidesWithoutAnInnerRectangularRim() {
         lateinit var state: SheetState
         lateinit var scope: CoroutineScope
         val scene = ImageComposeScene(320, 400, Density(1f)) {
@@ -90,7 +91,7 @@ class FluidModalBottomSheetTest {
                 ProvideFluidMotion(userMotionScale = 0f) {
                     scope = rememberCoroutineScope()
                     state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-                    FluidModalBottomSheet(onDismissRequest = {}, sheetState = state) {
+                    FluidModalBottomSheet("Settings", uiStringsFor(LocaleDto.EN), {}, state) {
                         Spacer(Modifier.height(100.dp))
                     }
                 }
@@ -102,7 +103,7 @@ class FluidModalBottomSheetTest {
             assertEquals(SheetValue.Expanded, state.currentValue)
             scene.render(nanoTime = 6_000_000L).use { image ->
                 val pixels = image.toComposeImageBitmap().toPixelMap()
-                assertTrue(pixels[0, 350].luminance() < pixels[3, 350].luminance())
+                assertEquals(pixels[0, 350], pixels[3, 350], "No extra frame around the sheet content")
                 assertEquals(pixels[3, 350], pixels[160, 350])
             }
             scope.launch { state.hide() }

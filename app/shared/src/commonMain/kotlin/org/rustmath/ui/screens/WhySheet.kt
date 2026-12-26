@@ -20,7 +20,8 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.TextUnit
 import org.rustmath.model.StepCardDto
 import org.rustmath.model.TextSpanDto
@@ -48,7 +49,7 @@ fun WhySheet(
     sheetState: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
 ) {
     if (!hasSubstantiveWhy(step, theoryCards)) return
-    FluidModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+    FluidModalBottomSheet(strings.whyTitle, strings, onDismiss, sheetState) {
         WhySheetContent(
             step = step,
             theoryCards = theoryCards,
@@ -62,23 +63,16 @@ fun WhySheet(
 }
 
 @Composable
-internal fun WhySheetContent(
+private fun WhySheetContent(
     step: StepCardDto,
     theoryCards: Map<String, TheoryCardDto>,
     strings: UiStrings,
     modifier: Modifier = Modifier,
 ) {
-    val scheme = MaterialTheme.colorScheme
     Column(
         verticalArrangement = Arrangement.spacedBy(FluidSpacing.Standard),
         modifier = modifier.padding(horizontal = FluidSpacing.Screen, vertical = FluidSpacing.Small),
     ) {
-        Text(
-            text = strings.whyTitle,
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.SemiBold,
-            color = scheme.onSurface,
-        )
         CurrentStepContextCard(step = step, strings = strings)
         val theory = resolveTheory(step, theoryCards)
         if (theory != null) {
@@ -88,7 +82,7 @@ internal fun WhySheetContent(
                 TheoryExampleCard(theory = theory, strings = strings)
             }
         }
-        Spacer(Modifier.height(FluidSpacing.Large))
+        Spacer(Modifier.height(FluidSpacing.Section))
     }
 }
 
@@ -107,6 +101,7 @@ private fun WhyCard(title: String, content: @Composable () -> Unit) {
         ) {
             Text(
                 text = title,
+                modifier = Modifier.semantics { heading() },
                 style = MaterialTheme.typography.labelMedium,
                 color = scheme.primary,
             )
@@ -318,6 +313,6 @@ private fun RewriteTransition(
     afterColor: Color,
 ) {
     Text(before, fontSize = beforeFontSize, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    StepDownArrow(modifier = Modifier.height(FluidSize.Icon).width(FluidSize.Icon))
+    StepDownArrow(modifier = Modifier.height(FluidSize.Icon).width(StepMetrics.ConnectorWidth))
     Text(after, fontSize = afterFontSize, color = afterColor)
 }

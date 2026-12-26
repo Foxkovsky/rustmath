@@ -154,10 +154,7 @@ private fun StepsSheets(
             methods = methods,
             selectedIndex = safeIdx,
             strings = strings,
-            onSelect = { idx ->
-                onSelectMethod(idx)
-                onDismissPanel(Panel.Methods)
-            },
+            onSelect = onSelectMethod,
             onDismiss = { onDismissPanel(Panel.Methods) },
             sheetState = rememberTrackedSheetState(sheetTracker),
         )

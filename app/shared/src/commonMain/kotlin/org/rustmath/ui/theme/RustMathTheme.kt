@@ -90,6 +90,8 @@ internal val RustMathDarkColors = darkColorScheme(
     outlineVariant = Color(0xFF49454F),
 ).withStatusColors(dark = true)
 
+internal expect val supportsDynamicColor: Boolean
+
 @Composable
 expect fun platformDynamicColorScheme(darkTheme: Boolean): ColorScheme?
 

@@ -1,6 +1,5 @@
 package org.rustmath.ui.screens.steps
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,6 +9,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.DropdownMenu
@@ -26,6 +28,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import org.rustmath.model.ConditionalBranchDto
 import org.rustmath.model.PlotDataDto
@@ -45,6 +50,7 @@ import org.rustmath.ui.theme.FluidEmphasis
 import org.rustmath.ui.theme.FluidShapes
 import org.rustmath.ui.theme.FluidSize
 import org.rustmath.ui.theme.FluidSpacing
+import org.rustmath.ui.theme.LocalSemanticColors
 
 internal data class MethodOption(
     val methodId: String,
@@ -191,23 +197,26 @@ internal fun MethodPickerSheet(
 ) {
     val scheme = MaterialTheme.colorScheme
     val haptics = rememberFluidHaptics()
-    FluidModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+    FluidModalBottomSheet(strings.chooseMethod, strings, onDismiss, sheetState) { exit ->
         Column(
             verticalArrangement = Arrangement.spacedBy(FluidSpacing.Small),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = FluidSpacing.Screen, vertical = FluidSpacing.Small),
+                .verticalScroll(rememberScrollState())
+                .selectableGroup()
+                .padding(horizontal = FluidSpacing.Screen, vertical = FluidSpacing.Medium),
         ) {
-            Text(strings.chooseMethod, style = MaterialTheme.typography.titleLarge)
             methods.forEachIndexed { idx, option ->
                 val selected = idx == selectedIndex
                 Surface(
-                    shape = FluidShapes.CardCompact,
-                    color = if (selected) scheme.primaryContainer else scheme.surfaceContainerLow,
+                    selected = selected,
+                    onClick = { haptics.confirm(); exit.close { onSelect(idx) } },
+                    shape = FluidShapes.Card,
+                    color = if (selected) scheme.primaryContainer else LocalSemanticColors.current.raisedSurface,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .pressBounce(pressedScale = PRESS_SCALE_ROW)
-                        .clickable { haptics.confirm(); onSelect(idx) },
+                        .semantics { role = Role.RadioButton }
+                        .pressBounce(pressedScale = PRESS_SCALE_ROW),
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -237,7 +246,7 @@ internal fun MethodPickerSheet(
                     }
                 }
             }
-            Spacer(Modifier.height(FluidSpacing.Large))
+            Spacer(Modifier.height(FluidSpacing.Section))
         }
     }
 }

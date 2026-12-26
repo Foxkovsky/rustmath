@@ -14,7 +14,6 @@ import androidx.compose.ui.unit.Dp
 import org.jetbrains.skia.Bitmap
 import org.jetbrains.skia.ColorAlphaType
 import org.jetbrains.skia.ImageInfo
-import org.rustmath.ui.motion.LocalMotionScale
 
 @Composable
 actual fun rememberPlatformGlassTier(): GlassTier = GlassTier.FULL_BLUR
@@ -31,11 +30,10 @@ actual fun Modifier.modalBackdropLayer(
     fullRadius: Dp,
     downscaledRadius: Dp,
 ): Modifier {
-    val motionScale = LocalMotionScale.current
     val radiusPx = with(LocalDensity.current) {
         (if (tier == GlassTier.FULL_BLUR) fullRadius else downscaledRadius).toPx()
     }
-    val quantized = if (blurActive && motionScale > 0f && tier != GlassTier.TINTED_TRANSLUCENT) {
+    val quantized = if (blurActive && tier != GlassTier.TINTED_TRANSLUCENT) {
         quantizeBlurRadiusPx(radiusPx, apiLevel = 35)
     } else {
         null

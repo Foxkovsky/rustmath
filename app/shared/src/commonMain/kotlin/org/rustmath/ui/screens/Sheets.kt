@@ -1,12 +1,12 @@
 package org.rustmath.ui.screens
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -24,10 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import org.rustmath.editor.io.TextToAstParser
 import org.rustmath.editor.model.RowNode
 import org.rustmath.model.LocaleDto
@@ -47,6 +44,10 @@ import org.rustmath.ui.motion.pressBounce
 import org.rustmath.ui.motion.rememberFluidHaptics
 import org.rustmath.ui.overflowScroll
 import org.rustmath.ui.theme.FluidShapes
+import org.rustmath.ui.theme.FluidSize
+import org.rustmath.ui.theme.FluidSpacing
+import org.rustmath.ui.theme.LocalSemanticColors
+import org.rustmath.ui.theme.MathTextSize
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -58,16 +59,15 @@ fun ExamplesSheet(
     sheetState: SheetState = rememberModalBottomSheetState(),
 ) {
     val haptics = rememberFluidHaptics()
-    FluidModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+    FluidModalBottomSheet(strings.examplesTitle, strings, onDismiss, sheetState) { exit ->
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp),
+                .padding(horizontal = FluidSpacing.Screen),
         ) {
-            Text(text = strings.examplesTitle, style = MaterialTheme.typography.titleLarge)
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(FluidSpacing.Medium))
             LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(FluidSpacing.Small),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 itemsIndexed(
@@ -76,10 +76,9 @@ fun ExamplesSheet(
                     contentType = { _, _ -> "example" },
                 ) { _, item ->
                     val ast = remember(item.protocol) { TextToAstParser.parse(item.protocol) }
-                    SheetCard(spacing = 6.dp, onClick = {
+                    SheetCard(onClick = {
                         haptics.confirm()
-                        onSelect(item)
-                        onDismiss()
+                        exit.close { onSelect(item) }
                     }) {
                         Text(
                             text = item.title(locale),
@@ -89,7 +88,7 @@ fun ExamplesSheet(
                         SheetFormula(ast)
                     }
                 }
-                item(key = "examples_tail", contentType = "spacer") { Spacer(Modifier.height(24.dp)) }
+                item(key = "examples_tail", contentType = "spacer") { Spacer(Modifier.height(FluidSpacing.Section)) }
             }
         }
     }
@@ -106,35 +105,28 @@ fun HistorySheet(
     sheetState: SheetState = rememberModalBottomSheetState(),
 ) {
     val haptics = rememberFluidHaptics()
-    FluidModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+    FluidModalBottomSheet(strings.historyTitle, strings, onDismiss, sheetState) { exit ->
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp),
+                .padding(horizontal = FluidSpacing.Screen),
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(text = strings.historyTitle, style = MaterialTheme.typography.titleLarge)
-                if (entries.isNotEmpty()) {
-                    TextButton(onClick = { haptics.confirm(); onClear() }) { Text(strings.clearHistory) }
+            if (entries.isNotEmpty()) {
+                TextButton(onClick = { haptics.confirm(); onClear() }, modifier = Modifier.align(Alignment.End)) {
+                    Text(strings.clearHistory)
                 }
             }
-            Spacer(Modifier.height(8.dp))
             if (entries.isEmpty()) {
                 Text(
                     text = strings.historyEmpty,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(vertical = 24.dp),
+                    modifier = Modifier.padding(vertical = FluidSpacing.Section),
                 )
             } else {
                 HistoryList(entries) { entry ->
                     haptics.confirm()
-                    onSelect(entry)
-                    onDismiss()
+                    exit.close { onSelect(entry) }
                 }
             }
         }
@@ -153,7 +145,7 @@ private fun HistoryList(entries: List<HistoryEntry>, onSelect: (HistoryEntry) ->
         }.asReversed()
     }
     LazyColumn(
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(FluidSpacing.Small),
         modifier = Modifier.fillMaxWidth(),
     ) {
         itemsIndexed(
@@ -161,28 +153,29 @@ private fun HistoryList(entries: List<HistoryEntry>, onSelect: (HistoryEntry) ->
             key = { index, _ -> keys[index] },
             contentType = { _, _ -> "history_entry" },
         ) { _, entry ->
-            SheetCard(spacing = 4.dp, onClick = { onSelect(entry) }) {
+            SheetCard(onClick = { onSelect(entry) }) {
                 SheetFormula(entry.root)
                 HistoryAnswer(entry)
             }
         }
-        item(key = "history_tail", contentType = "spacer") { Spacer(Modifier.height(24.dp)) }
+        item(key = "history_tail", contentType = "spacer") { Spacer(Modifier.height(FluidSpacing.Section)) }
     }
 }
 
 @Composable
-private fun SheetCard(spacing: Dp, onClick: () -> Unit, content: @Composable () -> Unit) {
+private fun SheetCard(onClick: () -> Unit, content: @Composable () -> Unit) {
     Surface(
-        shape = FluidShapes.CardCompact,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        onClick = onClick,
+        shape = FluidShapes.Card,
+        color = LocalSemanticColors.current.raisedSurface,
         modifier = Modifier
             .fillMaxWidth()
-            .pressBounce(pressedScale = PRESS_SCALE_ROW)
-            .clickable(onClick = onClick),
+            .heightIn(min = FluidSize.TouchTarget)
+            .pressBounce(pressedScale = PRESS_SCALE_ROW),
     ) {
         Column(
-            verticalArrangement = Arrangement.spacedBy(spacing),
-            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(FluidSpacing.Small),
+            modifier = Modifier.padding(FluidSpacing.Card),
         ) { content() }
     }
 }
@@ -190,7 +183,7 @@ private fun SheetCard(spacing: Dp, onClick: () -> Unit, content: @Composable () 
 @Composable
 private fun SheetFormula(root: RowNode) {
     MathScroll(modifier = Modifier.fillMaxWidth()) {
-        MathFormulaView(root = root, baseFontSize = 18.sp)
+        MathFormulaView(root = root, baseFontSize = MathTextSize.Explanation)
     }
 }
 
@@ -212,17 +205,17 @@ private fun HistoryAnswer(entry: HistoryEntry) {
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(FluidSpacing.Tight),
             modifier = Modifier
                 .fillMaxWidth()
                 .overflowScroll(answerScroll),
         ) {
-            DisplayText("=", 16.sp, MaterialTheme.colorScheme.primary)
+            DisplayText("=", MathTextSize.Inline, MaterialTheme.colorScheme.primary)
             TextSpansView(
                 scrollMath = false,
                 spans = entry.answerSpans,
                 textStyle = MaterialTheme.typography.labelLarge,
-                mathFontSize = 16.sp,
+                mathFontSize = MathTextSize.Inline,
                 textColor = MaterialTheme.colorScheme.primary,
                 showDiffHighlights = false,
             )

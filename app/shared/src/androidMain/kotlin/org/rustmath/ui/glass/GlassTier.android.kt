@@ -19,7 +19,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
-import org.rustmath.ui.motion.LocalMotionScale
 import java.util.concurrent.ConcurrentHashMap
 
 @Composable
@@ -68,11 +67,10 @@ actual fun Modifier.modalBackdropLayer(
     fullRadius: Dp,
     downscaledRadius: Dp,
 ): Modifier {
-    val motionScale = LocalMotionScale.current
     val radiusPx = with(LocalDensity.current) {
         (if (tier == GlassTier.FULL_BLUR) fullRadius else downscaledRadius).toPx()
     }
-    val effect = if (blurActive && motionScale > 0f && tier != GlassTier.TINTED_TRANSLUCENT) {
+    val effect = if (blurActive && tier != GlassTier.TINTED_TRANSLUCENT) {
         AndroidBlurEffectCache.blurEffectOrNull(radiusPx)
     } else {
         null

@@ -1,38 +1,30 @@
 package org.rustmath.ui.screens.steps
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.runtime.Composable
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.SheetState
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.ui.ImageComposeScene
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.dp
-import org.rustmath.bridge.NativeSolverClient
-import org.rustmath.model.LocaleDto
-import org.rustmath.model.SolveRequest
-import org.rustmath.model.StepCardDto
-import org.rustmath.model.TextSpanDto
-import org.rustmath.model.TheoryCardDto
-import org.rustmath.ui.i18n.uiStringsFor
-import org.rustmath.ui.screens.WhySheetContent
-import org.rustmath.ui.screens.hasSubstantiveWhy
-import org.rustmath.ui.screens.resolveTheory
-import org.rustmath.ui.theme.RustMathTheme
-import org.rustmath.ui.theme.ThemeMode
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import org.rustmath.bridge.NativeSolverClient
+import org.rustmath.model.LocaleDto
+import org.rustmath.model.SolveRequest
+import org.rustmath.model.StepCardDto
+import org.rustmath.model.TextSpanDto
+import org.rustmath.model.TheoryCardDto
+import org.rustmath.ui.ProvideAppLocale
+import org.rustmath.ui.i18n.uiStringsFor
+import org.rustmath.ui.motion.ProvideFluidMotion
+import org.rustmath.ui.screens.WhySheet
+import org.rustmath.ui.screens.hasSubstantiveWhy
+import org.rustmath.ui.screens.resolveTheory
+import org.rustmath.ui.theme.RustMathTheme
+import org.rustmath.ui.theme.ThemeMode
 
 /**
  * Headless Skia visual & contract regression suite for `WhySheet` across 12 live solved
@@ -44,40 +36,32 @@ class WhySheetRenderTest {
         ?.takeIf { it.isNotBlank() }
         ?.let { File(it).apply { mkdirs() } }
 
+    @OptIn(ExperimentalMaterial3Api::class)
     private fun renderSheetPng(
         name: String,
-        theme: ThemeMode = ThemeMode.LIGHT,
-        height: Int = 1400,
-        content: @Composable () -> Unit,
+        theme: ThemeMode,
+        locale: LocaleDto,
+        step: StepCardDto,
+        theory: Map<String, TheoryCardDto>,
     ): ByteArray {
-        var measured = IntSize.Zero
-        val scene = ImageComposeScene(width = 824, height = height, density = Density(2f)) {
+        lateinit var state: SheetState
+        val scene = ImageComposeScene(width = 824, height = 1400, density = Density(2f)) {
             RustMathTheme(themeMode = theme) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.2f))
-                        .padding(top = 40.dp)
-                        .onGloballyPositioned { measured = it.size },
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        content()
+                ProvideAppLocale(locale) {
+                    ProvideFluidMotion(userMotionScale = 0f) {
+                        state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+                        WhySheet(step, theory, uiStringsFor(locale), {}, state)
                     }
                 }
             }
         }
         val bytes = try {
-            val image = scene.render(nanoTime = 0L)
-            assertTrue(image.width > 0 && image.height > 0, "Skia render failed for $name")
-            image.encodeToData()?.bytes ?: ByteArray(0)
+            repeat(6) { scene.render(nanoTime = it * 16_000_000L).close() }
+            assertTrue(state.isVisible, "Missing Why sheet for $name")
+            scene.render(nanoTime = 96_000_000L).use { it.encodeToData()?.use { data -> data.bytes } ?: ByteArray(0) }
         } finally {
             scene.close()
         }
-        assertTrue(measured.width > 0 && measured.height > 0, "Scene did not lay out for $name")
         assertTrue(bytes.size > 3_000, "Rendered PNG unexpectedly tiny for $name (${bytes.size} bytes)")
         galleryDir?.let { File(it, "$name.png").writeBytes(bytes) }
         return bytes
@@ -151,16 +135,9 @@ class WhySheetRenderTest {
             val targetStep = allSteps.firstOrNull {
                 it.ruleId in setOf("quad_discriminant", "quad_zero_product", "divide_leading_coeff")
             } ?: allSteps.first { hasSubstantiveWhy(it, response.theoryCards) }
-            val strings = uiStringsFor(request.locale)
-            val light = renderSheetPng("${name}_light", theme = ThemeMode.LIGHT) {
-                WhySheetContent(targetStep, response.theoryCards, strings)
-            }
-            if (name in setOf("why_frac_add_ru", "why_quad_formula_ru", "why_conic_hyp_ru")) {
-                val dark = renderSheetPng("${name}_dark", theme = ThemeMode.DARK) {
-                    WhySheetContent(targetStep, response.theoryCards, strings)
-                }
-                assertFalse(light.contentEquals(dark), "Light and dark WhySheet must differ for $name")
-            }
+            val light = renderSheetPng("${name}_light", ThemeMode.LIGHT, request.locale, targetStep, response.theoryCards)
+            val dark = renderSheetPng("${name}_dark", ThemeMode.DARK, request.locale, targetStep, response.theoryCards)
+            assertFalse(light.contentEquals(dark), "Light and dark WhySheet must differ for $name")
         }
     }
 

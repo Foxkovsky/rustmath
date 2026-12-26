@@ -6,8 +6,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
+import org.rustmath.ui.theme.FluidGlass
 
 /**
  * Hardware capability tier for optical glass and blur effects.
@@ -55,8 +55,8 @@ expect fun Modifier.modalBackdropLayer(
     inTransition: () -> Boolean,
     blurActive: Boolean,
     tier: GlassTier,
-    fullRadius: Dp = 6.dp,
-    downscaledRadius: Dp = 3.dp,
+    fullRadius: Dp = FluidGlass.FullRadius,
+    downscaledRadius: Dp = FluidGlass.ReducedRadius,
 ): Modifier
 
 /**

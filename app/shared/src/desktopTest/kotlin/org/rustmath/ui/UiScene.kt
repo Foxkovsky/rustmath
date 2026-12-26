@@ -32,6 +32,7 @@ internal class UiScene(
     height: Int = 900,
     width: Int = 420,
     fontScale: Float = 1f,
+    motionScale: Float = 0f,
     content: @Composable () -> Unit,
 ) : AutoCloseable {
     private lateinit var owner: SemanticsOwner
@@ -51,7 +52,7 @@ internal class UiScene(
     init {
         scene.setContent {
             RustMathTheme(theme) {
-                ProvideAppLocale(locale) { ProvideFluidMotion(userMotionScale = 0f, content = content) }
+                ProvideAppLocale(locale) { ProvideFluidMotion(userMotionScale = motionScale, content = content) }
             }
         }
     }
@@ -74,8 +75,8 @@ internal class UiScene(
     fun render() = repeat(3) { frame() }
 
     /** Let effects that request a second layout complete, without sleeping or polling wall time. */
-    fun renderUntil(message: String, condition: () -> Boolean) {
-        repeat(8) {
+    fun renderUntil(message: String, maxFrames: Int = 8, condition: () -> Boolean) {
+        repeat(maxFrames) {
             frame()
             if (condition()) return
         }
