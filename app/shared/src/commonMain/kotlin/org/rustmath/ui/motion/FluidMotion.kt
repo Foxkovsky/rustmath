@@ -1,12 +1,10 @@
 package org.rustmath.ui.motion
 
-import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.MonotonicFrameClock
 import kotlin.math.abs
@@ -43,7 +41,6 @@ data class SpringToken(
 /** Unified motion vocabulary shared by every surface so the whole app moves as one world. */
 object FluidMotion {
     val Sheet = SpringToken(dampingRatio = 0.92f, stiffness = 340f, visibilityThreshold = 0.0005f)
-    val ExpandableSheet = SpringToken(dampingRatio = 0.94f, stiffness = 240f)
     val NavSlide = SpringToken(dampingRatio = 0.92f, stiffness = 420f)
     val NavFade = SpringToken(dampingRatio = 1.00f, stiffness = 480f)
     val FastEffect = SpringToken(dampingRatio = 1f, stiffness = 900f)
@@ -58,20 +55,12 @@ object FluidMotion {
     val Snappy = SpringToken(dampingRatio = 0.82f, stiffness = 460f, visibilityThreshold = 0.001f)
     val PillLead = SpringToken(dampingRatio = 0.82f, stiffness = 700f)
     val PillTrail = SpringToken(dampingRatio = 0.82f, stiffness = 320f)
-    val ContainerOpen = SpringToken(dampingRatio = 0.88f, stiffness = 150f)
-
-    /** Gentle-start close so a slow first destination frame cannot swallow the shrink. */
-    const val CLOSE_DURATION_MS: Int = 560
-    val CloseEasing = CubicBezierEasing(0.40f, 0.00f, 0.10f, 1.00f)
 
     /** Minimum visible press-in time so quick taps inside scrolling lists still register. */
     const val PRESS_FEEDBACK_FLOOR_MS: Long = 70L
 
     /** Largest single frame step for glide-critical animations. */
     const val MAX_FRAME_DELTA_MS: Long = 25L
-
-    fun <T> containerClose(motionScale: Float = 1f): FiniteAnimationSpec<T> =
-        if (motionScale <= 0f) snap() else tween(CLOSE_DURATION_MS, easing = CloseEasing)
 }
 
 /**

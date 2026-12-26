@@ -52,8 +52,6 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.toSize
 import kotlin.math.roundToInt
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.rustmath.editor.engine.EditorCommand
 import org.rustmath.editor.headless.KeyboardTab
@@ -64,6 +62,7 @@ import org.rustmath.ui.icons.KeyboardIcons
 import org.rustmath.ui.math.LocalFormulaLocale
 import org.rustmath.ui.motion.FluidHaptic
 import org.rustmath.ui.motion.FluidMotion
+import org.rustmath.ui.motion.KeyGestureTiming
 import org.rustmath.ui.motion.LocalMotionScale
 import org.rustmath.ui.motion.PRESS_SCALE_ROW
 import org.rustmath.ui.motion.lazyAnimateFloatAsState
@@ -76,11 +75,6 @@ import org.rustmath.ui.theme.FluidSpacing
 import org.rustmath.ui.theme.KeyboardMetrics
 import org.rustmath.ui.theme.LocalSemanticColors
 import org.rustmath.ui.theme.withPresence
-
-private const val BS_INITIAL_DELAY_MS = 360L
-private const val BS_SLOW_REPEAT_MS = 95L
-private const val BS_FAST_REPEAT_MS = 45L
-private const val BS_ACCEL_THRESHOLD = 6
 
 /** Non-snapshot holder so tracking the previous tab never schedules a second recomposition. */
 private class TabSlotTracker(var prevTab: KeyboardTab, var lastSlot: Int)
@@ -285,13 +279,9 @@ private fun RepeatableBackspaceKey(
                     haptics.perform(FluidHaptic.KeyTap)
                     latestOnBackspace()
                     val repeatJob = scope.launch {
-                        delay(BS_INITIAL_DELAY_MS)
-                        var count = 0
-                        while (isActive) {
+                        KeyGestureTiming.Erase.run {
                             haptics.perform(FluidHaptic.FrequentTick)
                             latestOnBackspace()
-                            count++
-                            delay(if (count >= BS_ACCEL_THRESHOLD) BS_FAST_REPEAT_MS else BS_SLOW_REPEAT_MS)
                         }
                     }
                     try { waitForUpOrCancellation()?.consume() } finally { repeatJob.cancel(); pressed = false }

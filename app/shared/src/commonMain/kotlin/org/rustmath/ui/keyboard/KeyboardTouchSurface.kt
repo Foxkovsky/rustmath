@@ -34,18 +34,16 @@ import androidx.compose.ui.unit.toSize
 import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.rustmath.editor.headless.KeyRowSpec
 import org.rustmath.editor.headless.KeySpec
 import org.rustmath.editor.headless.KeyVariant
 import org.rustmath.ui.motion.FluidHaptic
+import org.rustmath.ui.motion.KeyGestureTiming
 import org.rustmath.ui.motion.KeyPressFeedback
 import org.rustmath.ui.motion.rememberFluidHaptics
 import org.rustmath.ui.theme.FluidSize
 import org.rustmath.ui.theme.KeyboardMetrics
-
-private const val POPUP_HOLD_DELAY_MS = 280L
 
 private class GridTouchConfig(
     val flickUpPx: Float,
@@ -282,7 +280,7 @@ private fun scheduleVariantPopup(
     val popupVariants = hit.spec.longPressVariants()
     if (popupVariants.isEmpty()) return null
     return scope.launch {
-        delay(POPUP_HOLD_DELAY_MS)
+        KeyGestureTiming.awaitVariants()
         val cur = getActive() ?: return@launch
         if (cur.pointerId == pointerId && !cur.flickActive) {
             val itemWidth = KeyboardGeometry.popupItemWidthPx(

@@ -1,11 +1,19 @@
 package org.rustmath.ui.motion
 
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import kotlin.math.abs
+import kotlin.math.sqrt
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
 import org.rustmath.ui.theme.FluidShapes
 import org.rustmath.ui.theme.SmoothCornerShape
 import org.rustmath.ui.theme.WCAG_AA_TEXT_CONTRAST
@@ -16,14 +24,6 @@ import org.rustmath.ui.theme.toHsl
 import org.rustmath.ui.theme.wcagContrastRatio
 import org.rustmath.ui.theme.wcagRelativeLuminance
 import org.rustmath.ui.theme.withGuaranteedContrast
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
-import kotlin.math.abs
-import kotlin.math.sqrt
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertSame
-import kotlin.test.assertTrue
 
 /** Pure contract tests for motion physics, WCAG color math, and smooth-corner shapes. */
 class FluidCraftPrimitivesTest {
@@ -145,7 +145,9 @@ class FluidCraftPrimitivesTest {
         assertEquals(700f, FluidMotion.PillLead.stiffness)
         assertEquals(320f, FluidMotion.PillTrail.stiffness)
         assertTrue(FluidMotion.PillLead.stiffness > FluidMotion.PillTrail.stiffness, "lead outruns trail")
-        assertEquals(560, FluidMotion.CLOSE_DURATION_MS)
+        assertEquals(450L, FluidMotion.CARET_HOLD_MS)
+        assertEquals(480, FluidMotion.CARET_HALF_CYCLE_MS)
+        assertEquals(0.28f, FluidMotion.ErrorShake.dampingRatio)
         assertEquals(70L, FluidMotion.PRESS_FEEDBACK_FLOOR_MS)
         val reduced = FluidMotion.Morph.float(motionScale = 0f)
         assertTrue(reduced is androidx.compose.animation.core.SnapSpec<*>, "reduced motion snaps")

@@ -122,8 +122,20 @@ tasks.register("checkKotlinModularity") {
     }
 }
 
+// Use the Kotlin compiler already resolved for this module, outside the app runtime.
+tasks.register<JavaExec>("checkUiTokens") {
+    group = "verification"
+    description = "Check Kotlin UI sources for local colors, metrics, shapes and animation specs."
+    val checker = rootProject.file("scripts/CheckUiTokens.java")
+    val roots = kotlinModules.filter { it.endsWith("Main") }.map { file("src/$it/kotlin/org/rustmath/ui") }
+    inputs.files(checker, roots).withPathSensitivity(PathSensitivity.RELATIVE)
+    classpath = configurations.getByName("kotlinCompilerClasspath")
+    mainClass.set(checker.absolutePath)
+    args(roots.map { it.relativeTo(projectDir) })
+}
+
 tasks.named("check") {
-    dependsOn("checkKotlinModularity")
+    dependsOn("checkKotlinModularity", "checkUiTokens")
 }
 
 // A rendered controller persists the document immediately. Keep every test

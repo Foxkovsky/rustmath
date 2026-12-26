@@ -1,19 +1,20 @@
 SHELL := /usr/bin/bash
 
 .DEFAULT_GOAL := help
-.PHONY: help fmt lint modularity test matrix-check oracle gap-finder bench deny ci kani seedgen seedgen-audit clean
+.PHONY: help fmt lint modularity ui-check test matrix-check oracle gap-finder bench deny ci kani seedgen seedgen-audit clean
 
 help:
 	@echo "make fmt        - check Rust formatting"
 	@echo "make lint       - run cargo clippy with -D warnings"
 	@echo "make modularity - enforce file LOC caps and crate boundaries"
+	@echo "make ui-check   - check UI tokens in the shared application"
 	@echo "make test       - run workspace Rust tests (excluding Python math-oracle)"
 	@echo "make matrix-check - verify the generated topic coverage document"
 	@echo "make oracle     - run offline SymPy 1.14.0 differential tests (dev-only)"
 	@echo "make gap-finder - run tiered differential SymPy gap explorer (pass ARGS=\"...\")"
 	@echo "make bench      - execute latency benchmarks and peak RSS check"
 	@echo "make deny       - check dependency licenses against deny.toml"
-	@echo "make ci         - run full per-task local CI suite (fmt, lint, modularity, test)"
+	@echo "make ci         - run full per-task local CI suite (fmt, lint, modularity, UI, test, matrix)"
 	@echo "make kani       - run Kani bounded model checking on the math-core TCB"
 	@echo "make seedgen       - run seedgen difficulty-ladder inspector (pass ARGS=\"...\")"
 	@echo "make seedgen-audit - run release-mode seedgen coverage and 5k sweep audit"
@@ -75,7 +76,10 @@ deny:
 		echo "[skip] deny.toml or cargo-deny not yet available"; \
 	fi
 
-ci: fmt lint modularity test matrix-check
+ui-check:
+	cd app && ./gradlew :shared:checkUiTokens
+
+ci: fmt lint modularity ui-check test matrix-check
 	@echo "Local CI passed."
 
 kani:

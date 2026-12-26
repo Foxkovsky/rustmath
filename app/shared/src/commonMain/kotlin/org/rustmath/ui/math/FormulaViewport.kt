@@ -98,7 +98,7 @@ object FormulaFontScaler {
 }
 
 /**
- * Pure auto-scroll target computation keeping [caretLeft..caretRight] inside the visible window
+ * Pure auto-scroll target computation keeping the range from [caretLeft] to [caretRight] inside the visible window
  * with [marginPx] horizontal breathing room.
  */
 fun computeCaretScrollTarget(

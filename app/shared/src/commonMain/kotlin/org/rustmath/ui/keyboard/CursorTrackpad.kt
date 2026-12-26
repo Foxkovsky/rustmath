@@ -33,8 +33,6 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.rustmath.editor.engine.EditorCommand
 import org.rustmath.ui.MathLayout
@@ -43,6 +41,7 @@ import org.rustmath.ui.icons.KeyboardIcons
 import org.rustmath.ui.icons.RustMathIcons
 import org.rustmath.ui.math.LocalFormulaLocale
 import org.rustmath.ui.motion.FluidHaptic
+import org.rustmath.ui.motion.KeyGestureTiming
 import org.rustmath.ui.motion.PRESS_SCALE_ROW
 import org.rustmath.ui.motion.pressBounce
 import org.rustmath.ui.motion.rememberFluidHaptics
@@ -51,9 +50,6 @@ import org.rustmath.ui.theme.FluidShapes
 import org.rustmath.ui.theme.FluidSize
 import org.rustmath.ui.theme.KeyboardMetrics
 import org.rustmath.ui.theme.LocalSemanticColors
-
-private const val TRACKPAD_REPEAT_INITIAL_MS = 320L
-private const val TRACKPAD_REPEAT_INTERVAL_MS = 85L
 
 /**
  * 2D cursor navigation trackpad (`◀ ↕ ▶`):
@@ -162,11 +158,9 @@ private suspend fun AwaitPointerEventScope.handleTrackpadGesture(
     var repeatFired = false
 
     val repeatJob = scope.launch {
-        delay(TRACKPAD_REPEAT_INITIAL_MS)
-        while (isActive) {
+        KeyGestureTiming.Trackpad.run {
             repeatFired = true
             emit(tapCmd)
-            delay(TRACKPAD_REPEAT_INTERVAL_MS)
         }
     }
 

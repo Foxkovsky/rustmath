@@ -161,7 +161,10 @@ internal fun VerticalStepRow(
                     .padding(horizontal = FluidSpacing.Screen)
                     .fillMaxWidth()
                     .height(FluidSize.Hairline)
-                    .drawBehind { drawRect(outlineColor.copy(alpha = (1f - expand.value.coerceIn(0f, 1f)) * 0.45f)) },
+                    .drawBehind {
+                        val divider = (1f - expand.value.coerceIn(0f, 1f)) * FluidEmphasis.Divider
+                        drawRect(outlineColor.copy(alpha = divider))
+                    },
             )
         }
     }
