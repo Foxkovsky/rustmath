@@ -6,8 +6,7 @@ import org.rustmath.model.PlotMarkerDto
 import org.rustmath.model.PlotMarkerKindDto
 import org.rustmath.model.PlotParamSnapshotDto
 import org.rustmath.ui.i18n.UiStrings
-
-private fun math(text: String) = "\u2066$text\u2069"
+import org.rustmath.ui.isolateMath
 
 // Keep all micro-units for point coordinates; grid labels can be coarser.
 private fun Long.decimal(): String {
@@ -21,12 +20,12 @@ internal fun PlotMarkerDto.displayLabel(describe: Boolean = false): String {
     if (kind == PlotMarkerKindDto.LOCAL_MIN || kind == PlotMarkerKindDto.LOCAL_MAX) {
         val start = label.indexOf(" (")
         if (start >= 0 && label.endsWith(')') && ',' in label) {
-            return label.take(start + 1) + math(label.substring(start + 1))
+            return label.take(start + 1) + isolateMath(label.substring(start + 1))
         }
     }
     val formatted = plotMathText(label)
     if (!describe && formatted.isNotBlank()) return formatted
-    return math("$formatted (${xMicros.decimal()}, ${yMicros.decimal()})".trim())
+    return isolateMath("$formatted (${xMicros.decimal()}, ${yMicros.decimal()})".trim())
 }
 
 internal fun PlotViewport.describe(plot: PlotDataDto, size: IntSize): String {
@@ -36,7 +35,7 @@ internal fun PlotViewport.describe(plot: PlotDataDto, size: IntSize): String {
             if (plot.xLabel.isNotBlank()) add("${plot.xLabel}: ${formatTick(xMin)} … ${formatTick(xMax)}")
             if (plot.yLabel.isNotBlank()) add("${plot.yLabel}: ${formatTick(yMin)} … ${formatTick(yMax)}")
         }
-        if (axes.isEmpty()) "" else math(axes.joinToString("; "))
+        if (axes.isEmpty()) "" else isolateMath(axes.joinToString("; "))
     }
 }
 
@@ -45,9 +44,9 @@ internal fun PlotDataDto.shadingAt(snapshot: PlotParamSnapshotDto?) =
     if (snapshot == null) shaded else snapshot.shaded.orEmpty()
 
 internal fun PlotDataDto.describe(snapshot: PlotParamSnapshotDto?, strings: UiStrings): String = buildList {
-    if (title.isNotBlank()) add(math(plotMathText(title)))
+    if (title.isNotBlank()) add(isolateMath(plotMathText(title)))
     if (snapshot != null) {
-        if (snapshot.paramValueLabel.isNotBlank()) add(math(plotMathText(snapshot.paramValueLabel)))
+        if (snapshot.paramValueLabel.isNotBlank()) add(isolateMath(plotMathText(snapshot.paramValueLabel)))
         if (snapshot.regimeLabel.isNotBlank()) add(snapshot.regimeLabel)
     }
     val curves = snapshot?.segments ?: segments
@@ -59,14 +58,14 @@ internal fun PlotDataDto.describe(snapshot: PlotParamSnapshotDto?, strings: UiSt
     for (interval in intervals) {
         val a = interval.leftMicros?.decimal() ?: "−∞"
         val b = interval.rightMicros?.decimal() ?: "+∞"
-        add("${strings.labelPrefix(strings.plotIntervals)}${math("$a … $b")}")
+        add("${strings.labelPrefix(strings.plotIntervals)}${isolateMath("$a … $b")}")
     }
     for (region in shadingAt(snapshot)) {
         val left = region.polygon.minOfOrNull { it.xMicros } ?: continue
         val right = region.polygon.maxOf { it.xMicros }
         val sign = if (region.positive) "+" else "−"
-        add("${strings.labelPrefix(strings.plotShading)}${math("$sign, $xLabel: ${left.decimal()} … ${right.decimal()}")}")
+        add("${strings.labelPrefix(strings.plotShading)}${isolateMath("$sign, $xLabel: ${left.decimal()} … ${right.decimal()}")}")
     }
-    for (v in vectors) add(math("${plotMathText(v.label)} (0, 0) → (${v.xMicros.decimal()}, ${v.yMicros.decimal()})"))
-    for (c in circles) add(math("○ (${c.cxMicros.decimal()}, ${c.cyMicros.decimal()}), r = ${c.radiusMicros.decimal()}"))
+    for (v in vectors) add(isolateMath("${plotMathText(v.label)} (0, 0) → (${v.xMicros.decimal()}, ${v.yMicros.decimal()})"))
+    for (c in circles) add(isolateMath("○ (${c.cxMicros.decimal()}, ${c.cyMicros.decimal()}), r = ${c.radiusMicros.decimal()}"))
 }.joinToString(". ")

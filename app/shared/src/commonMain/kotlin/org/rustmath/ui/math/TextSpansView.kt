@@ -9,11 +9,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import org.rustmath.model.DisplayNodeKindDto
@@ -79,53 +82,65 @@ private fun TextSpansLine(
     scrollMath: Boolean = true,
 ) {
     val hasInlineMath = spans.size > 1 && spans.any { it is TextSpanDto.Math }
-    FlowRow(
-        modifier = modifier,
-        horizontalArrangement = Arrangement.Start,
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-        itemVerticalAlignment = Alignment.CenterVertically,
+    // A wrapping list of equations still reads left to right. Preserve paragraph direction
+    // for localized sentences that embed one or more formulas.
+    val mathOnly = hasInlineMath && spans.all { it !is TextSpanDto.Text || it.text.trim() in MATH_PUNCTUATION }
+    val direction = if (mathOnly) LayoutDirection.Ltr else LocalLayoutDirection.current
+    CompositionLocalProvider(
+        LocalLayoutDirection provides direction,
+        LocalMathFonts provides if (hasInlineMath) rememberMathFontSet() else LocalMathFonts.current,
     ) {
-        var index = 0
-        while (index < spans.size) {
-            val start = index
-            val end = spans.mathRunEnd(start)
-            if (end > start) {
-                MathLayout {
-                    Row(
-                        modifier = if (scrollMath) Modifier.scrollableMath(rememberScrollState()) else Modifier,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        for (i in start until end) {
-                            when (val part = spans[i]) {
-                                is TextSpanDto.Text -> Text(part.text, style = textStyle, color = textColor)
-                                is TextSpanDto.Math -> DisplayFormulaView(
-                                    node = part.display,
-                                    fontSize = mathFontSize,
-                                    textColor = textColor,
-                                    fontWeight = mathFontWeight,
-                                    showDiffHighlights = showDiffHighlights,
-                                    modifier = Modifier.padding(horizontal = 2.dp),
-                                )
+        FlowRow(
+            modifier = modifier,
+            horizontalArrangement = Arrangement.Start,
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            var index = 0
+            while (index < spans.size) {
+                val start = index
+                val end = spans.mathRunEnd(start)
+                if (end > start) {
+                    MathLayout {
+                        Row(
+                            modifier = if (scrollMath) Modifier.scrollableMath(rememberScrollState()) else Modifier,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            for (i in start until end) {
+                                when (val part = spans[i]) {
+                                    is TextSpanDto.Text -> DisplayText(
+                                        part.text, mathFontSize, textColor, fontWeight = mathFontWeight,
+                                    )
+                                    is TextSpanDto.Math -> DisplayFormulaView(
+                                        node = part.display,
+                                        fontSize = mathFontSize,
+                                        textColor = textColor,
+                                        fontWeight = mathFontWeight,
+                                        showDiffHighlights = showDiffHighlights,
+                                        modifier = Modifier.padding(horizontal = 2.dp),
+                                    )
+                                }
                             }
                         }
                     }
-                }
-                index = end
-            } else {
-                val text = (spans[start] as TextSpanDto.Text).text
-                val chunks = if (hasInlineMath && text.length > 16 && text.contains(' ')) {
-                    splitProseWords(text)
+                    index = end
                 } else {
-                    listOf(text)
+                    val text = (spans[start] as TextSpanDto.Text).text
+                    val chunks = if (hasInlineMath && text.length > 16 && text.contains(' ')) {
+                        splitProseWords(text)
+                    } else {
+                        listOf(text)
+                    }
+                    chunks.forEach { chunk -> Text(chunk, style = textStyle, color = textColor) }
+                    index++
                 }
-                chunks.forEach { chunk -> Text(chunk, style = textStyle, color = textColor) }
-                index++
             }
         }
     }
 }
 
 private val INLINE_MATH_CONNECTORS = setOf("←", "↔", "→", "⇒", "⇔", ":", ",", "=", "≠", "≈", "<", ">", "≤", "≥")
+private val MATH_PUNCTUATION = INLINE_MATH_CONNECTORS + setOf("", "(", ")", "[", "]", "{", "}", ";", "|", "·")
 private val ASCII_LHS_ASSIGN = Regex("^[;\\s]*[A-Za-z][A-Za-z0-9_()]*\\s*=$")
 
 // Put multi-clause `; `-separated branches, row-ops, and eigenpairs on stacked lines.

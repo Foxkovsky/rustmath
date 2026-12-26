@@ -43,6 +43,7 @@ import org.rustmath.ui.components.leadingAccent
 import org.rustmath.ui.glass.opticalGlassChrome
 import org.rustmath.ui.i18n.UiStrings
 import org.rustmath.ui.icons.RustMathIcons
+import org.rustmath.ui.isolateMath
 import org.rustmath.ui.math.TextSpansView
 import org.rustmath.ui.motion.FluidMotion
 import org.rustmath.ui.motion.LocalMotionScale
@@ -188,7 +189,7 @@ private fun LiveAnswerMetadata(
         )
     } else if (response.alternativeForms.isNotEmpty()) {
         Text(
-            text = "${strings.labelPrefix(strings.alternateForms)}${response.alternativeForms.joinToString("  ·  ")}",
+            text = "${strings.labelPrefix(strings.alternateForms)}${isolateMath(response.alternativeForms.joinToString("  ·  "))}",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

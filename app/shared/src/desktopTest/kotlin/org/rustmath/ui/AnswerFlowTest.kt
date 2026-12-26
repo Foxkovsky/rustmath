@@ -27,6 +27,7 @@ import org.rustmath.ui.i18n.uiStringsFor
 import org.rustmath.ui.screens.LiveResultCard
 import org.rustmath.ui.screens.StepsScreen
 import org.rustmath.ui.screens.steps.SolutionFooterRow
+import org.rustmath.ui.screens.steps.syntheticMultiMethodResponse
 import org.rustmath.ui.theme.RustMathTheme
 import org.rustmath.ui.theme.ThemeMode
 
@@ -49,6 +50,22 @@ class AnswerFlowTest {
             }
         } finally {
             scene.close()
+        }
+    }
+
+    @Test
+    fun equationListsKeepTheirOrderInArabic() {
+        val response = syntheticMultiMethodResponse()
+        val strings = uiStringsFor(LocaleDto.AR)
+        UiScene(locale = LocaleDto.AR, width = 320, fontScale = 1.4f) {
+            LiveResultCard(response, null, false, strings, {})
+        }.use { ui ->
+            ui.render()
+            val two = ui.nodes.single { it.hasText("2") }.boundsInRoot
+            val three = ui.nodes.single { it.hasText("3") }.boundsInRoot
+            assertTrue(two.right < three.left, "Reordered equation list: $two, $three")
+            val forms = ui.nodes.single { it.hasText(strings.labelPrefix(strings.alternateForms) + "\u2066{2, 3}\u2069") }
+            assertTrue(forms.boundsInRoot.width > 0f)
         }
     }
 

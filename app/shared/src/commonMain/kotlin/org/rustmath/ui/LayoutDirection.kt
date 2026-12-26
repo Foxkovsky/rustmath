@@ -25,6 +25,9 @@ internal fun ProvideAppLocale(locale: LocaleDto, content: @Composable () -> Unit
     )
 }
 
+/** Unicode isolates protect math embedded in localized prose, including punctuation and signs. */
+internal fun isolateMath(text: String): String = "\u2066$text\u2069"
+
 @Composable
 internal fun MathLayout(content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr, content = content)

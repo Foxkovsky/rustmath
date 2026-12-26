@@ -53,6 +53,7 @@ import org.rustmath.ui.MathLayout
 import org.rustmath.ui.MathScroll
 import org.rustmath.ui.components.StatusBadge
 import org.rustmath.ui.i18n.UiStrings
+import org.rustmath.ui.isolateMath
 import org.rustmath.ui.math.DisplayFormulaView
 import org.rustmath.ui.math.DisplayText
 import org.rustmath.ui.math.LocalFormulaLocale
@@ -269,7 +270,7 @@ private fun PointTarget(variable: String, point: CriticalPointDto, strings: UiSt
         modifier = Modifier
             .selectable(selected = active, role = Role.Button, onClick = onClick)
             .clearAndSetSemantics {
-                contentDescription = "\u2066$variable = $value\u2069. ${point.description(strings)}"
+                contentDescription = "${isolateMath("$variable = $value")}. ${point.description(strings)}"
             }
             .drawBehind {
                 val alpha = highlight.coerceIn(0f, 1f)

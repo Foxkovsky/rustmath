@@ -4,6 +4,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import org.rustmath.model.TextSpanDto
 import org.rustmath.ui.i18n.UiStrings
+import org.rustmath.ui.isolateMath
 import org.rustmath.ui.math.TextSpansView
 import org.rustmath.ui.theme.MathTextSize
 
@@ -12,7 +13,7 @@ internal fun DomainLine(domain: String, spans: List<TextSpanDto>, strings: UiStr
     if (spans.isEmpty() && domain.isBlank()) return
     val prefix = strings.labelPrefix(strings.domainLabel)
     TextSpansView(
-        spans = if (spans.isEmpty()) listOf(TextSpanDto.Text("$prefix\u2066$domain\u2069"))
+        spans = if (spans.isEmpty()) listOf(TextSpanDto.Text("$prefix${isolateMath(domain)}"))
             else listOf(TextSpanDto.Text(prefix)) + spans,
         textStyle = MaterialTheme.typography.bodyMedium,
         mathFontSize = MathTextSize.Detail,

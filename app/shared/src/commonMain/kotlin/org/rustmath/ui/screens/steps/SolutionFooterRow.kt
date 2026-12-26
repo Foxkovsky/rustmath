@@ -22,6 +22,7 @@ import org.rustmath.ui.components.CloseIconButton
 import org.rustmath.ui.components.DomainLine
 import org.rustmath.ui.components.leadingAccent
 import org.rustmath.ui.i18n.UiStrings
+import org.rustmath.ui.isolateMath
 import org.rustmath.ui.math.TextSpansView
 import org.rustmath.ui.motion.FluidMotion
 import org.rustmath.ui.motion.PRESS_SCALE_ROW
@@ -168,7 +169,7 @@ internal fun SolutionFooterRow(
                             )
                         } else {
                             Text(
-                                text = alternativeForms.joinToString("  |  "),
+                                text = isolateMath(alternativeForms.joinToString("  |  ")),
                                 style = MaterialTheme.typography.bodyLarge,
                                 color = scheme.onSurface,
                             )

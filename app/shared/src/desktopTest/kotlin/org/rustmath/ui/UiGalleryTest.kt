@@ -1,0 +1,153 @@
+package org.rustmath.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import java.io.File
+import kotlin.math.roundToLong
+import kotlin.math.sin
+import kotlin.test.Test
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+import org.rustmath.bridge.SolverClient
+import org.rustmath.model.ErrorCodeDto
+import org.rustmath.model.LocaleDto
+import org.rustmath.model.ParseResponse
+import org.rustmath.model.PlotDataDto
+import org.rustmath.model.PlotMarkerDto
+import org.rustmath.model.PlotPointDto
+import org.rustmath.model.PlotSegmentDto
+import org.rustmath.model.SolveErrorDto
+import org.rustmath.model.SolveRequest
+import org.rustmath.model.SolveResponse
+import org.rustmath.state.BuiltinExamples
+import org.rustmath.state.ExampleItem
+import org.rustmath.state.RustMathController
+import org.rustmath.state.StateStorage
+import org.rustmath.ui.i18n.UiStrings
+import org.rustmath.ui.i18n.uiStringsFor
+import org.rustmath.ui.motion.ProvideFluidMotion
+import org.rustmath.ui.plot.InteractivePlotCard
+import org.rustmath.ui.screens.ExamplesSheet
+import org.rustmath.ui.screens.InputScreen
+import org.rustmath.ui.screens.SettingsSheet
+import org.rustmath.ui.screens.StepsScreen
+import org.rustmath.ui.screens.steps.syntheticMultiMethodResponse
+import org.rustmath.ui.theme.RustMathTheme
+import org.rustmath.ui.theme.ThemeMode
+
+/** Phone-size scenes with no native solver, live storage, cursor blink or wall clock dependency. */
+@OptIn(ExperimentalMaterial3Api::class)
+class UiGalleryTest {
+    private val quadratic = syntheticMultiMethodResponse()
+    private val graph = PlotDataDto(
+        title = "y = sin(x)",
+        segments = listOf(PlotSegmentDto((-60..60).map {
+            val x = it / 10.0
+            PlotPointDto(it * 100_000L, (sin(x) * 1_000_000).roundToLong())
+        })),
+        yMinMicros = -2_000_000,
+        yMaxMicros = 2_000_000,
+        markers = listOf(PlotMarkerDto(1_570_796L, 1_000_000L, "(1/2)*pi")),
+    )
+
+    @Test
+    fun keyScreensInBothThemes() {
+        pair("input", LocaleDto.RU) { strings ->
+            InputScreen(controller(LocaleDto.RU, quadratic), strings, {}, {}, {}, {})
+        }
+        pair("steps") { strings ->
+            StepsScreen(quadratic, 0, strings, {}, {}, {})
+        }
+        pair("settings", LocaleDto.RU) { strings ->
+            SettingsSheet(controller(LocaleDto.RU), strings, {}, rememberModalBottomSheetState(skipPartiallyExpanded = true))
+        }
+        pair("examples", LocaleDto.RU) { strings ->
+            ExamplesSheet(LocaleDto.RU, strings, {}, {}, rememberModalBottomSheetState(skipPartiallyExpanded = true))
+        }
+        pair("plot", height = 468) { strings ->
+            InteractivePlotCard(graph, strings, modifier = Modifier.padding(12.dp), onCollapse = {})
+        }
+        val error = SolveResponse(error = SolveErrorDto(ErrorCodeDto.OUT_OF_SCOPE, "This problem is outside the supported scope"))
+        pair("error", width = 320, height = 928, fontScale = 1.4f) { strings ->
+            InputScreen(controller(LocaleDto.EN, error), strings, {}, {}, {}, {})
+        }
+        pair("rtl", LocaleDto.AR, width = 320, height = 928, fontScale = 1.4f) { strings ->
+            InputScreen(controller(LocaleDto.AR, quadratic), strings, {}, {}, {}, {})
+        }
+    }
+
+    private fun pair(
+        name: String,
+        locale: LocaleDto = LocaleDto.EN,
+        width: Int = 384,
+        height: Int = 828,
+        fontScale: Float = 1f,
+        content: @Composable (UiStrings) -> Unit,
+    ) {
+        val strings = uiStringsFor(locale)
+        val frames = listOf(ThemeMode.LIGHT, ThemeMode.DARK).map { theme ->
+            val scene = ImageComposeScene(width, height, Density(1f, fontScale)) {
+                RustMathTheme(theme) {
+                    ProvideAppLocale(locale) {
+                        ProvideFluidMotion(userMotionScale = 0f) {
+                            Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) { content(strings) }
+                        }
+                    }
+                }
+            }
+            val bytes = try {
+                repeat(9) {
+                    Snapshot.sendApplyNotifications()
+                    scene.render(nanoTime = it * 16_000_000L).close()
+                }
+                scene.render(nanoTime = 144_000_000L).use { it.encodeToData()!!.use { data -> data.bytes } }
+            } finally {
+                scene.close()
+            }
+            val id = "phone_${name}_${theme.name.lowercase()}"
+            assertTrue(bytes.size > 4000, "Empty frame for $id")
+            System.getProperty("rustmath.gallery.outDir")?.let { dir ->
+                File(dir).mkdirs()
+                File(dir, "$id.png").writeBytes(bytes)
+            }
+            bytes
+        }
+        assertFalse(frames.first().contentEquals(frames.last()), "No theme change in $name")
+    }
+
+    @Composable
+    private fun controller(locale: LocaleDto, response: SolveResponse? = null): RustMathController {
+        val scope = rememberCoroutineScope()
+        return remember(locale, response, scope) {
+            val fixture = object : SolverClient, StateStorage {
+                override fun readText(key: String) = null
+                override fun writeText(key: String, value: String) = Unit
+                override fun version() = "4.2.0"
+                override fun parse(protocolInput: String) = ParseResponse(ok = true)
+                override fun solve(request: SolveRequest) = requireNotNull(response)
+            }
+            RustMathController(scope, fixture, storage = fixture, systemLocale = locale) { request ->
+                fixture.parse(request.protocolInput) to fixture.solve(request)
+            }.apply {
+                when (response?.ok) {
+                    true -> loadExample(BuiltinExamples.all.first())
+                    false -> loadExample(ExampleItem({ "Finite sum" }, "{sigma_def({i},{n},{5},{i})}"))
+                    null -> Unit
+                }
+            }
+        }
+    }
+}
