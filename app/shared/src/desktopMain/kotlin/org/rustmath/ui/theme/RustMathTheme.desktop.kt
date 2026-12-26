@@ -7,3 +7,9 @@ internal actual val supportsDynamicColor: Boolean get() = false
 
 @Composable
 actual fun platformDynamicColorScheme(darkTheme: Boolean): ColorScheme? = null
+
+@Composable
+internal actual fun SyncLaunchTheme(mode: ThemeMode) = Unit
+
+@Composable
+internal actual fun SyncSystemBars(dark: Boolean) = Unit

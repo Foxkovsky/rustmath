@@ -90,6 +90,13 @@ internal val RustMathDarkColors = darkColorScheme(
     outlineVariant = Color(0xFF49454F),
 ).withStatusColors(dark = true)
 
+/** Keep platform chrome and the next launch in sync with the root app preference. */
+@Composable
+internal expect fun SyncLaunchTheme(mode: ThemeMode)
+
+@Composable
+internal expect fun SyncSystemBars(dark: Boolean)
+
 internal expect val supportsDynamicColor: Boolean
 
 @Composable

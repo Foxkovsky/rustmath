@@ -44,7 +44,10 @@ import org.rustmath.ui.screens.InputScreen
 import org.rustmath.ui.screens.SettingsSheet
 import org.rustmath.ui.screens.StepsScreen
 import org.rustmath.ui.screens.steps.navigationSign
+import org.rustmath.ui.theme.LocalIsDarkTheme
 import org.rustmath.ui.theme.RustMathTheme
+import org.rustmath.ui.theme.SyncLaunchTheme
+import org.rustmath.ui.theme.SyncSystemBars
 
 @Composable
 fun RustMathApp(
@@ -59,6 +62,8 @@ fun RustMathApp(
         themeMode = controller.themeMode,
         useDynamicColor = controller.useDynamicColor,
     ) {
+        SyncLaunchTheme(controller.themeMode)
+        SyncSystemBars(LocalIsDarkTheme.current)
         val modalOpen = controller.activeScreen == ActiveScreen.INPUT && controller.panel != null
         ProvideFluidMotion(obscured = modalOpen, userMotionScale = if (controller.reduceMotion) 0f else 1f) {
             val glassTier = LocalGlassTier.current

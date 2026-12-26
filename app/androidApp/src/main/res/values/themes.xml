@@ -1,4 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.RustMath" parent="android:Theme.Material.Light.NoActionBar" />
+    <color name="launcher_background">#B3261E</color>
+    <color name="launch_surface">#FCFCFC</color>
+
+    <style name="RustMathWindow" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/launch_surface</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+    <style name="Theme.RustMath" parent="RustMathWindow" />
 </resources>

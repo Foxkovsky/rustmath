@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="launch_surface">#121316</color>
+
+    <style name="RustMathWindow" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/launch_surface</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+</resources>
