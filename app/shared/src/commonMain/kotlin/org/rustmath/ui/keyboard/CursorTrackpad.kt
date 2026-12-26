@@ -59,8 +59,8 @@ private const val TRACKPAD_REPEAT_INTERVAL_MS = 85L
  * 2D cursor navigation trackpad (`◀ ↕ ▶`):
  * - Tap left / right half -> single step left / right.
  * - Hold left / right half -> smooth repeating step.
- * - Drag horizontally -> continuous 1D scrubbing (`14.dp` per step).
- * - Drag vertically -> floor elevator between numerator/denominator/exponent/system rows (`22.dp` per step).
+ * - Drag horizontally for continuous scrubbing across caret stops.
+ * - Drag vertically to move between fraction slots, exponents and system rows.
  */
 @Composable
 internal fun CursorTrackpad(

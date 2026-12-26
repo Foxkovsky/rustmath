@@ -14,12 +14,13 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import org.rustmath.model.PlotMarkerDto
 import org.rustmath.model.PlotStrokeDto
 import org.rustmath.ui.math.MathFontSet
 import org.rustmath.ui.theme.FluidEmphasis
 import org.rustmath.ui.theme.MathTextSize
+import org.rustmath.ui.theme.PlotMetrics
 
 /** One instance per canvas drawing cache. No mutable drawing state is shared between plots. */
 internal class PlotDrawCache(
@@ -31,7 +32,7 @@ internal class PlotDrawCache(
     val occupied = ArrayList<Rect>(32)
     private val scratch = Path()
     private val strokes = PlotStrokeDto.entries.associateWith { density.strokeFor(it, palette) }
-    val arc = Stroke(width = with(density) { 1.6.dp.toPx() }, cap = StrokeCap.Round)
+    val arc = Stroke(width = with(density) { PlotMetrics.AxisStroke.toPx() }, cap = StrokeCap.Round)
     val angleColor = palette.secondaryCurve.copy(alpha = FluidEmphasis.GraphArc)
     val bandColor = palette.positiveFill.copy(alpha = FluidEmphasis.GraphBand)
     private val tickStyle = TextStyle(
@@ -70,31 +71,37 @@ internal class PlotDrawCache(
     }
 }
 
+private fun Density.dashes(on: Dp, off: Dp, dot: Dp? = null): PathEffect {
+    val intervals = if (dot == null) floatArrayOf(on.toPx(), off.toPx())
+    else floatArrayOf(on.toPx(), off.toPx(), dot.toPx(), off.toPx())
+    return PathEffect.dashPathEffect(intervals)
+}
+
 private fun Density.strokeFor(style: PlotStrokeDto, palette: PlotPalette): Pair<Color, Stroke> = when (style) {
     PlotStrokeDto.PRIMARY -> palette.primaryCurve to Stroke(
-        width = 2.5.dp.toPx(),
+        width = PlotMetrics.Curve.toPx(),
         cap = StrokeCap.Round,
         join = StrokeJoin.Round,
     )
     PlotStrokeDto.SECONDARY -> palette.secondaryCurve to Stroke(
-        width = 2.0.dp.toPx(),
-        pathEffect = PathEffect.dashPathEffect(floatArrayOf(12.dp.toPx(), 5.dp.toPx())),
+        width = PlotMetrics.Secondary.toPx(),
+        pathEffect = dashes(PlotMetrics.CurveDash, PlotMetrics.CurveGap),
         cap = StrokeCap.Round,
         join = StrokeJoin.Round,
     )
     PlotStrokeDto.ASYMPTOTE -> palette.asymptote to Stroke(
-        width = 1.5.dp.toPx(),
+        width = PlotMetrics.Construction.toPx(),
         cap = StrokeCap.Butt,
-        pathEffect = PathEffect.dashPathEffect(floatArrayOf(7.dp.toPx(), 5.dp.toPx())),
+        pathEffect = dashes(PlotMetrics.AsymptoteDash, PlotMetrics.CurveGap),
     )
     PlotStrokeDto.DIRECTRIX -> palette.directrix to Stroke(
-        width = 1.5.dp.toPx(),
+        width = PlotMetrics.Construction.toPx(),
         cap = StrokeCap.Butt,
-        pathEffect = PathEffect.dashPathEffect(floatArrayOf(8.dp.toPx(), 4.dp.toPx(), 2.dp.toPx(), 4.dp.toPx())),
+        pathEffect = dashes(PlotMetrics.DirectrixDash, PlotMetrics.ConstructionGap, PlotMetrics.DirectrixDot),
     )
     PlotStrokeDto.GUIDE -> palette.guide to Stroke(
-        width = 1.2.dp.toPx(),
+        width = PlotMetrics.Guide.toPx(),
         cap = StrokeCap.Round,
-        pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 4.dp.toPx())),
+        pathEffect = dashes(PlotMetrics.GuideDash, PlotMetrics.ConstructionGap),
     )
 }

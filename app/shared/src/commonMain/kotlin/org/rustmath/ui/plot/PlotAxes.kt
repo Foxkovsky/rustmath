@@ -9,11 +9,12 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.drawText
-import androidx.compose.ui.unit.dp
 import kotlin.math.PI
 import org.rustmath.model.PlotDataDto
 import org.rustmath.ui.theme.FluidEmphasis
 import org.rustmath.ui.theme.FluidSemanticColors
+import org.rustmath.ui.theme.FluidSize
+import org.rustmath.ui.theme.PlotMetrics
 import org.rustmath.ui.theme.ensureForeground
 import org.rustmath.ui.theme.semanticColors
 import org.rustmath.ui.theme.wcagRelativeLuminance
@@ -91,12 +92,12 @@ internal fun DrawScope.drawPlotGridAndAxes(
     val yStep = if (equalAspect) xStep else niceGridStep(eff.ySpan, targetTicks = 5)
     val xTicks = gridTicks(eff.xMin, eff.xMax, xStep)
     val yTicks = gridTicks(eff.yMin, eff.yMax, yStep)
-    val gridStroke = 1.dp.toPx()
+    val gridStroke = FluidSize.Hairline.toPx()
 
     val origin = viewport.worldToScreen(0f, 0f, w, h)
     val xAxisVisible = origin.y in 0f..h
     val yAxisVisible = origin.x in 0f..w
-    val tickLen = 3.dp.toPx()
+    val tickLen = PlotMetrics.TickLength.toPx()
     xTicks.forEach { wx ->
         val sx = viewport.worldToScreen(wx, 0f, w, h).x
         drawLine(palette.grid, Offset(sx, 0f), Offset(sx, h), strokeWidth = gridStroke)
@@ -111,14 +112,14 @@ internal fun DrawScope.drawPlotGridAndAxes(
             drawLine(palette.axis, Offset(origin.x - tickLen, sy), Offset(origin.x + tickLen, sy), strokeWidth = gridStroke)
         }
     }
-    val axisStroke = 1.6.dp.toPx()
+    val axisStroke = PlotMetrics.AxisStroke.toPx()
     if (xAxisVisible) {
         drawLine(palette.axis, Offset(0f, origin.y), Offset(w, origin.y), strokeWidth = axisStroke)
-        drawArrowHead(cache, Offset(w - gridStroke, origin.y), angleRad = 0f, sizePx = 6.dp.toPx(), color = palette.axis)
+        drawArrowHead(cache, Offset(w - gridStroke, origin.y), angleRad = 0f, sizePx = PlotMetrics.Arrow.toPx(), color = palette.axis)
     }
     if (yAxisVisible) {
         drawLine(palette.axis, Offset(origin.x, h), Offset(origin.x, 0f), strokeWidth = axisStroke)
-        drawArrowHead(cache, Offset(origin.x, gridStroke), angleRad = (-PI / 2.0).toFloat(), sizePx = 6.dp.toPx(), color = palette.axis)
+        drawArrowHead(cache, Offset(origin.x, gridStroke), angleRad = (-PI / 2.0).toFloat(), sizePx = PlotMetrics.Arrow.toPx(), color = palette.axis)
     }
     // Reserve room for the points and their labels before filling in tick labels.
     val occupied = cache.occupied.apply { clear() }
@@ -137,7 +138,7 @@ private fun DrawScope.drawAxisLabels(
 ) {
     val w = size.width
     val h = size.height
-    val pad = 4.dp.toPx()
+    val pad = PlotMetrics.LabelInset.toPx()
     val x = origin.x.takeIf { it in 0f..w } ?: 0f
     val y = origin.y.takeIf { it in 0f..h } ?: h
     fun label(layout: TextLayoutResult, position: (Float, Float) -> Offset) {

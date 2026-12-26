@@ -34,7 +34,6 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.unit.dp
 import org.rustmath.model.PlotDataDto
 import org.rustmath.model.PlotMarkerDto
 import org.rustmath.model.PlotParamSnapshotDto
@@ -46,6 +45,7 @@ import org.rustmath.ui.theme.FluidShapes
 import org.rustmath.ui.theme.FluidSize
 import org.rustmath.ui.theme.FluidSpacing
 import org.rustmath.ui.theme.LocalSemanticColors
+import org.rustmath.ui.theme.PlotMetrics
 
 private fun List<PlotParamSnapshotDto>.forStep(index: Int?, current: Int): Int {
     if (index == null || getOrNull(current)?.markers?.any { it.stepIndex == index } == true) return current
@@ -162,7 +162,7 @@ internal fun PlotCanvas(
     val shape = FluidShapes.Control
     var focused by remember { mutableStateOf(false) }
     Box(
-        modifier = modifier.fillMaxWidth().height(248.dp).clip(shape).background(scheme.surface)
+        modifier = modifier.fillMaxWidth().height(PlotMetrics.Height).clip(shape).background(scheme.surface)
             .border(if (focused) FluidSize.Stroke else FluidSize.Hairline, if (focused) scheme.primary else scheme.outlineVariant, shape)
             .onFocusChanged { focused = it.isFocused }
             .focusable()

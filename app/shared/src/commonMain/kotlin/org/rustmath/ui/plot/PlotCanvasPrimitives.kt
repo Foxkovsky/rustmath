@@ -9,7 +9,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.drawText
-import androidx.compose.ui.unit.dp
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -23,6 +22,8 @@ import org.rustmath.model.PlotMarkerKindDto
 import org.rustmath.model.PlotSegmentDto
 import org.rustmath.model.PlotShadedRegionDto
 import org.rustmath.model.PlotVectorDto
+import org.rustmath.ui.theme.FluidSize
+import org.rustmath.ui.theme.PlotMetrics
 
 internal fun DrawScope.drawPlotIntervals(
     intervals: List<PlotIntervalDto>,
@@ -37,8 +38,8 @@ internal fun DrawScope.drawPlotIntervals(
     val axisY = viewport.worldToScreen(0f, 0f, w, h).y
     val axisVisible = axisY in 0f..h
     val bandColor = cache.bandColor
-    val barWidth = 4.dp.toPx()
-    val arrowSize = 7.dp.toPx()
+    val barWidth = PlotMetrics.IntervalBand.toPx()
+    val arrowSize = PlotMetrics.BandArrow.toPx()
     intervals.forEach { interval ->
         val rawLeft = interval.left ?: eff.xMin
         val rawRight = interval.right ?: eff.xMax
@@ -51,10 +52,10 @@ internal fun DrawScope.drawPlotIntervals(
         if (axisVisible) {
             drawLine(palette.primaryCurve, Offset(sx0, axisY), Offset(sx1, axisY), strokeWidth = barWidth, cap = StrokeCap.Butt)
             if (interval.left == null) {
-                drawArrowHead(cache, Offset(sx0 + 2.dp.toPx(), axisY), PI.toFloat(), arrowSize, palette.primaryCurve)
+                drawArrowHead(cache, Offset(sx0 + barWidth * 0.5f, axisY), PI.toFloat(), arrowSize, palette.primaryCurve)
             }
             if (interval.right == null) {
-                drawArrowHead(cache, Offset(sx1 - 2.dp.toPx(), axisY), 0f, arrowSize, palette.primaryCurve)
+                drawArrowHead(cache, Offset(sx1 - barWidth * 0.5f, axisY), 0f, arrowSize, palette.primaryCurve)
             }
         }
     }
@@ -144,17 +145,18 @@ internal fun DrawScope.drawArgandVectors(
     vectors.forEach { vec ->
         val tip = viewport.worldToScreen(vec.x, vec.y, w, h)
         val color = if (vec.primary) palette.primaryCurve else palette.secondaryCurve
-        val width = if (vec.primary) 2.6.dp.toPx() else 1.8.dp.toPx()
+        val width = if (vec.primary) PlotMetrics.Vector.toPx() else PlotMetrics.SecondaryVector.toPx()
         val dx = tip.x - origin.x
         val dy = tip.y - origin.y
         val len = hypot(dx, dy)
         if (len > 1f) {
             drawLine(color, origin, tip, strokeWidth = width, cap = StrokeCap.Round)
-            drawArrowHead(cache, tip, atan2(dy, dx), sizePx = if (vec.primary) 8.dp.toPx() else 6.dp.toPx(), color = color)
+            val head = if (vec.primary) PlotMetrics.VectorArrow else PlotMetrics.Arrow
+            drawArrowHead(cache, tip, atan2(dy, dx), head.toPx(), color)
         }
         val angleDeg = vec.angleDegrees
-        if (vec.primary && angleDeg != null && abs(angleDeg) > 0.5f && len > 20.dp.toPx()) {
-            val arcRadius = (len * 0.28f).coerceIn(14.dp.toPx(), 32.dp.toPx())
+        if (vec.primary && angleDeg != null && abs(angleDeg) > 0.5f && len > PlotMetrics.AngleThreshold.toPx()) {
+            val arcRadius = (len * 0.28f).coerceIn(PlotMetrics.MinArc.toPx(), PlotMetrics.MaxArc.toPx())
             drawArc(
                 color = cache.angleColor,
                 startAngle = 0f,
@@ -179,7 +181,7 @@ internal fun DrawScope.drawPlotAnnotations(
     val palette = cache.palette
     val w = size.width
     val h = size.height
-    val pad = 12.dp.toPx()
+    val pad = PlotMetrics.PointClearance.toPx()
     val start = occupied.size
     for (marker in markers) {
         val center = viewport.worldToScreen(marker.x, marker.y, w, h)
@@ -194,11 +196,11 @@ internal fun DrawScope.drawPlotAnnotations(
         if (pos.x < -pad || pos.x > w + pad || pos.y < -pad || pos.y > h + pad) return@forEachIndexed
         val fill = markerColor(marker.kind, palette)
         val active = activeStep != null && activeStep == marker.stepIndex
-        val radius = if (marker.open || active) 5.5.dp.toPx() else 4.2.dp.toPx()
+        val radius = if (marker.open || active) PlotMetrics.OpenRadius.toPx() else PlotMetrics.PointRadius.toPx()
         if (active) {
-            drawCircle(palette.axis, radius + 5.dp.toPx(), pos, style = cache.arc)
+            drawCircle(palette.axis, radius + PlotMetrics.Halo.toPx(), pos, style = cache.arc)
         }
-        drawCircle(palette.markerRing, radius = radius + 1.8.dp.toPx(), center = pos)
+        drawCircle(palette.markerRing, radius = radius + PlotMetrics.PointRing.toPx(), center = pos)
         if (marker.kind == PlotMarkerKindDto.FOCUS) {
             val diamond = cache.path().apply {
                 moveTo(pos.x, pos.y - radius * 1.25f)
@@ -211,7 +213,7 @@ internal fun DrawScope.drawPlotAnnotations(
         } else {
             drawCircle(fill, radius = radius, center = pos)
             if (marker.open) {
-                drawCircle(palette.markerRing, radius = radius - 2.dp.toPx(), center = pos)
+                drawCircle(palette.markerRing, radius = radius - FluidSize.Stroke.toPx(), center = pos)
             } else if (marker.kind == PlotMarkerKindDto.SPLIT_ZERO || marker.kind == PlotMarkerKindDto.CENTER) {
                 drawCircle(palette.markerRing, radius = radius * 0.45f, center = pos)
             }
@@ -272,8 +274,8 @@ private fun DrawScope.drawPillLabel(
 ) {
     val palette = cache.palette
     if (point.x !in 0f..size.width || point.y !in 0f..size.height) return
-    val hPad = 4.dp.toPx()
-    val vPad = 2.dp.toPx()
+    val hPad = PlotMetrics.LabelInset.toPx()
+    val vPad = hPad * 0.5f
     val pillW = layout.size.width + hPad * 2f
     val pillH = layout.size.height + vPad * 2f
     val rect = markerLabelBounds(point, Size(pillW, pillH), size, hPad, occupied) ?: return
@@ -282,7 +284,7 @@ private fun DrawScope.drawPillLabel(
         color = palette.labelBg,
         topLeft = rect.topLeft,
         size = rect.size,
-        cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx()),
+        cornerRadius = CornerRadius(PlotMetrics.LabelCorner.toPx()),
     )
     drawText(layout, topLeft = rect.topLeft + Offset(hPad, vPad))
 }
