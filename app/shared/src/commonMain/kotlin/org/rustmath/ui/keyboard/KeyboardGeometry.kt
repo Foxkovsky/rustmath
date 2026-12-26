@@ -46,6 +46,18 @@ object KeyboardGeometry {
         return boxes.minByOrNull { box -> distSquaredToRect(point, box.rect) }
     }
 
+    /** Round down to whole pixels so the visual and hit rectangles cannot drift across a row. */
+    internal fun popupItemWidthPx(
+        containerWidthPx: Float,
+        count: Int,
+        marginPx: Float,
+        paddingPx: Float,
+        preferredPx: Float,
+    ): Float {
+        val available = (containerWidthPx - 2 * (marginPx + paddingPx)).coerceAtLeast(0f)
+        return kotlin.math.floor(minOf(preferredPx, available / count.coerceAtLeast(1))).coerceAtLeast(1f)
+    }
+
     /**
      * Computes the horizontal origin of a floating popup or preview bubble clamped cleanly
      * inside `[marginPx .. containerWidthPx - popupWidthPx - marginPx]`.

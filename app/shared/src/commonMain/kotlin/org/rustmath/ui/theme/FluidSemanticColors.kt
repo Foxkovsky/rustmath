@@ -22,6 +22,9 @@ internal data class FluidSemanticColors(
     val changed: FluidTone,
     val substituted: FluidTone,
     val raisedSurface: Color,
+    val keyboardBase: Color,
+    val operatorKey: Color,
+    val functionKey: Color,
     val series: List<Color>,
 )
 
@@ -68,6 +71,9 @@ internal fun ColorScheme.semanticColors(dark: Boolean): FluidSemanticColors {
         changed = changed,
         substituted = positive,
         raisedSurface = if (dark) surfaceContainerHighest else surfaceContainerLowest,
+        keyboardBase = if (dark) surfaceDim else surfaceContainerHighest,
+        operatorKey = if (dark) surfaceContainer else surfaceContainerHigh,
+        functionKey = if (dark) surfaceContainerHigh else surfaceContainerLow,
         // Blue and vermilion first. Curves also use distinct line patterns.
         series = listOf(positive.ink, negative.ink, success.ink, changed.ink, error.ink),
     )

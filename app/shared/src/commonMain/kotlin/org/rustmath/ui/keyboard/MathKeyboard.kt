@@ -16,7 +16,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.unit.dp
 import org.rustmath.editor.engine.EditorCommand
 import org.rustmath.editor.headless.KeyId
 import org.rustmath.editor.headless.KeyboardTab
@@ -24,12 +23,15 @@ import org.rustmath.editor.headless.MathKeyboardLayouts
 import org.rustmath.editor.model.ContextCapabilities
 import org.rustmath.editor.model.InputValidation
 import org.rustmath.model.LocaleDto
-import org.rustmath.ui.MathLayout
 import org.rustmath.ui.i18n.UiStrings
+import org.rustmath.ui.theme.FluidElevation
+import org.rustmath.ui.theme.FluidSpacing
+import org.rustmath.ui.theme.KeyboardMetrics
+import org.rustmath.ui.theme.LocalSemanticColors
 
 /**
  * Three-sheet (`123` / `ƒ` / `abc`) zero-dead-zone mathematical keyboard with constant height
- * across all sheets, fixed `40.dp` top strip, flick-up + press-slide-release popups,
+ * across all sheets, shared status strip, flick-up + press-slide-release popups,
  * 2D cursor trackpad, accelerating backspace, and contextual enter key.
  */
 @Composable
@@ -50,7 +52,7 @@ fun MathKeyboard(
     errorStatusText: String? = null,
     enterShakeTick: Int = 0,
     onInspectKeyBounds: ((String, Rect) -> Unit)? = null,
-) = MathLayout {
+) {
     var sheetState by remember { mutableStateOf(KeyboardSheetState(activeTab = activeTab)) }
 
     // Synchronize external tab changes while keeping local lock/shift state coherent.
@@ -76,15 +78,15 @@ fun MathKeyboard(
     }
 
     Surface(
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        tonalElevation = 2.dp,
+        color = LocalSemanticColors.current.keyboardBase,
+        tonalElevation = FluidElevation.Flat,
         modifier = modifier.fillMaxWidth(),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(bottom = 6.dp),
+                .padding(bottom = FluidSpacing.Small),
         ) {
             KeyboardTopStrip(
                 validation = validation,
@@ -102,7 +104,7 @@ fun MathKeyboard(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                        .padding(horizontal = KeyboardMetrics.Side, vertical = KeyboardMetrics.Gap),
                 ) {
                     KeyboardTouchSurface(
                         rows = rows,
@@ -119,7 +121,7 @@ fun MathKeyboard(
                         },
                         onInspectKeyBounds = onInspectKeyBounds,
                     )
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.height(KeyboardMetrics.Gap))
                     KeyboardControlRow(
                         sheetState = sheetState,
                         validation = validation,

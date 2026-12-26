@@ -48,6 +48,8 @@ object FluidMotion {
     val NavFade = SpringToken(dampingRatio = 1.00f, stiffness = 480f)
     val FastEffect = SpringToken(dampingRatio = 1f, stiffness = 900f)
     val SlowEffect = SpringToken(dampingRatio = 1f, stiffness = 260f)
+    const val ShakeVelocity = -300f
+    const val ShakeThreshold = 0.5f
     val ErrorShake = SpringToken(dampingRatio = 0.28f, stiffness = 900f)
     const val CARET_HALF_CYCLE_MS = 480
     val HeaderChrome = SpringToken(dampingRatio = 0.90f, stiffness = 360f, visibilityThreshold = 0.001f)

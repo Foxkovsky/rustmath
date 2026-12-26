@@ -8,9 +8,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -21,11 +21,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -33,17 +31,26 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.rustmath.editor.engine.EditorCommand
+import org.rustmath.ui.MathLayout
 import org.rustmath.ui.i18n.EditorText
+import org.rustmath.ui.icons.KeyboardIcons
+import org.rustmath.ui.icons.RustMathIcons
 import org.rustmath.ui.math.LocalFormulaLocale
-import kotlin.math.abs
+import org.rustmath.ui.motion.FluidHaptic
+import org.rustmath.ui.motion.PRESS_SCALE_ROW
+import org.rustmath.ui.motion.pressBounce
+import org.rustmath.ui.motion.rememberFluidHaptics
+import org.rustmath.ui.theme.FluidEmphasis
+import org.rustmath.ui.theme.FluidShapes
+import org.rustmath.ui.theme.FluidSize
+import org.rustmath.ui.theme.KeyboardMetrics
+import org.rustmath.ui.theme.LocalSemanticColors
 
 private const val TRACKPAD_REPEAT_INITIAL_MS = 320L
 private const val TRACKPAD_REPEAT_INTERVAL_MS = 85L
@@ -61,24 +68,25 @@ internal fun CursorTrackpad(
     onCommand: (EditorCommand) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val haptics = LocalHapticFeedback.current
+    val haptics = rememberFluidHaptics()
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
-    val stepXPx = with(density) { 14.dp.toPx() }
-    val stepYPx = with(density) { 22.dp.toPx() }
-    val dragSlopPx = with(density) { 8.dp.toPx() }
+    val stepXPx = with(density) { KeyboardMetrics.HorizontalDetent.toPx() }
+    val stepYPx = with(density) { KeyboardMetrics.VerticalDetent.toPx() }
+    val dragSlopPx = with(density) { KeyboardMetrics.DragSlop.toPx() }
     val latestOnCommand by rememberUpdatedState(onCommand)
     var pressed by remember { mutableStateOf(false) }
 
     val colors = MaterialTheme.colorScheme
-    val bg = if (pressed) colors.secondaryContainer else colors.surfaceContainerHigh
-    val fg = colors.onSurface
+    val bg = if (pressed) colors.secondaryContainer else LocalSemanticColors.current.operatorKey
+    val fg = if (pressed) colors.onSecondaryContainer else colors.onSurface
 
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
-            .height(50.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .height(FluidSize.TouchTarget)
+            .pressBounce(pressedScale = PRESS_SCALE_ROW)
+            .clip(FluidShapes.Key)
             .background(bg)
             .trackpadSemantics(contentDesc) { latestOnCommand(it) }
             .pointerInput(stepXPx, stepYPx, dragSlopPx) {
@@ -91,21 +99,25 @@ internal fun CursorTrackpad(
                         dragSlopPx = dragSlopPx,
                         setPressed = { pressed = it },
                         emit = { cmd ->
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            haptics.perform(FluidHaptic.FrequentTick)
                             latestOnCommand(cmd)
                         },
                     )
                 }
             },
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            Text("◀", color = fg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-            Text("↕", color = fg.copy(alpha = 0.65f), fontSize = 15.sp, fontWeight = FontWeight.Medium)
-            Text("▶", color = fg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        // A drag follows the physical position of the caret even in a mirrored app.
+        MathLayout {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                val icon = Modifier.size(FluidSize.IconMedium)
+                Icon(RustMathIcons.ChevronLeft, contentDescription = null, modifier = icon, tint = fg)
+                Icon(KeyboardIcons.Vertical, contentDescription = null, modifier = icon, tint = FluidEmphasis.hintOn(bg, fg))
+                Icon(RustMathIcons.ChevronRight, contentDescription = null, modifier = icon, tint = fg)
+            }
         }
     }
 }

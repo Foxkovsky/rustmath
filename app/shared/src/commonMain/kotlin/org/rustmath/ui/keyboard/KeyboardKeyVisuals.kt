@@ -4,13 +4,15 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -23,34 +25,34 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.TextUnit
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import kotlin.math.roundToInt
 import org.rustmath.editor.headless.KeyId
 import org.rustmath.editor.headless.KeySpec
 import org.rustmath.editor.headless.KeyStyle
+import org.rustmath.editor.headless.KeyVariant
 import org.rustmath.ui.theme.FluidElevation
 import org.rustmath.ui.theme.FluidEmphasis
 import org.rustmath.ui.theme.FluidShapes
+import org.rustmath.ui.theme.FluidSize
+import org.rustmath.ui.theme.FluidSpacing
+import org.rustmath.ui.theme.KeyboardMetrics
 import org.rustmath.ui.theme.LocalSemanticColors
+import org.rustmath.ui.theme.MathTextSize
 import org.rustmath.ui.theme.ensureForeground
-
-internal val KEY_HEIGHT = 48.dp
-internal val POPUP_ITEM_WIDTH = 48.dp
-private val POPUP_ITEM_HEIGHT = 44.dp
-private val POPUP_GAP = 8.dp
-private val BUBBLE_SIZE = 52.dp
 
 private val WRAPPER_KEY_IDS = setOf(
     KeyId.FRACTION, KeyId.SQRT, KeyId.CUBE_ROOT, KeyId.NTH_ROOT,
@@ -70,6 +72,7 @@ internal data class ActiveKeyPress(
     val flickActive: Boolean = false,
     val popupOpen: Boolean = false,
     val popupLeftPx: Float = 0f,
+    val popupItemWidthPx: Float = 0f,
     val popupSelectedIndex: Int = 0,
 )
 
@@ -80,7 +83,7 @@ internal fun KeyCapCell(
     isFlickActive: Boolean,
     selectionActive: Boolean,
     shiftMode: ShiftMode,
-    onAccessibilityClick: () -> Unit,
+    onAccessibilityClick: (KeyVariant?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val isShiftLocked = spec.keyId == KeyId.SHIFT && shiftMode == ShiftMode.LOCKED
@@ -91,8 +94,8 @@ internal fun KeyCapCell(
         isPressed -> MaterialTheme.colorScheme.secondaryContainer
         isShiftOn || highlightWrapper -> MaterialTheme.colorScheme.primaryContainer
         spec.style == KeyStyle.DIGIT -> LocalSemanticColors.current.raisedSurface
-        spec.style == KeyStyle.OPERATOR -> MaterialTheme.colorScheme.surfaceContainerHigh
-        else -> MaterialTheme.colorScheme.surfaceContainerLow
+        spec.style == KeyStyle.OPERATOR -> LocalSemanticColors.current.operatorKey
+        else -> LocalSemanticColors.current.functionKey
     }
     val fg = when {
         isPressed -> MaterialTheme.colorScheme.onSecondaryContainer
@@ -101,57 +104,75 @@ internal fun KeyCapCell(
     }
     val hint = FluidEmphasis.hintOn(bg, fg)
     val fontSize = when {
-        spec.label.length >= 5 -> 12.sp
-        spec.label.length >= 4 -> 13.sp
-        spec.label.length == 3 -> 15.sp
-        else -> 18.sp
+        spec.label.length >= 5 -> KeyboardMetrics.Compact
+        spec.label.length >= 4 -> KeyboardMetrics.LongFunction
+        spec.label.length == 3 -> KeyboardMetrics.Function
+        else -> KeyboardMetrics.Glyph
     }
 
     Box(
         modifier = modifier
-            .height(KEY_HEIGHT)
+            .height(FluidSize.TouchTarget)
             .clip(FluidShapes.Key)
             .background(bg)
             .then(
-                if (isShiftLocked) Modifier.border(1.5.dp, MaterialTheme.colorScheme.primary, FluidShapes.Key)
+                if (isShiftLocked) Modifier.border(KeyboardMetrics.LockStroke, MaterialTheme.colorScheme.primary, FluidShapes.Key)
                 else Modifier,
             )
-            .semantics {
+            .clearAndSetSemantics {
                 contentDescription = spec.contentDescription
                 role = Role.Button
                 onClick {
-                    onAccessibilityClick()
+                    onAccessibilityClick(null)
                     true
+                }
+                if (spec.flickUp != null || spec.variants.isNotEmpty()) {
+                    customActions = (listOfNotNull(spec.flickUp) + spec.variants)
+                        .distinctBy { it.command() }
+                        .map { variant ->
+                            CustomAccessibilityAction(variant.contentDescription) {
+                                onAccessibilityClick(variant)
+                                true
+                            }
+                        }
                 }
             },
     ) {
-        KeyGlyphContent(
-            keyId = spec.keyId,
-            label = spec.label,
-            color = if (isFlickActive) hint else fg,
-            fontSize = fontSize,
-            fontWeight = if (spec.style == KeyStyle.DIGIT) FontWeight.SemiBold else FontWeight.Medium,
-            iconHeight = 24.dp,
-            modifier = Modifier.align(Alignment.Center),
-        )
-        spec.flickUp?.let { flick ->
-            KeyGlyphContent(
-                keyId = flick.keyId,
-                label = flick.label,
-                color = if (isFlickActive) ensureForeground(bg, MaterialTheme.colorScheme.primary) else hint,
-                fontSize = MaterialTheme.typography.labelSmall.fontSize,
-                fontWeight = if (isFlickActive) FontWeight.Bold else FontWeight.Medium,
-                iconHeight = 12.dp,
-                modifier = Modifier.align(Alignment.TopEnd).padding(top = 1.dp, end = 3.dp),
-            )
+        Column(
+            modifier = Modifier.matchParentSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            spec.flickUp?.let { flick ->
+                KeyGlyphContent(
+                    keyId = flick.keyId,
+                    label = flick.label,
+                    color = if (isFlickActive) ensureForeground(bg, MaterialTheme.colorScheme.primary) else hint,
+                    fontSize = KeyboardMetrics.MinText,
+                    fontWeight = if (isFlickActive) FontWeight.Bold else FontWeight.Medium,
+                    iconHeight = KeyboardMetrics.HintIcon,
+                    modifier = Modifier.align(Alignment.End)
+                        .padding(top = KeyboardMetrics.HintInset, end = KeyboardMetrics.HintSide),
+                )
+            }
+            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                KeyGlyphContent(
+                    keyId = spec.keyId,
+                    label = spec.label,
+                    color = if (isFlickActive) hint else fg,
+                    fontSize = fontSize,
+                    fontWeight = if (spec.style == KeyStyle.DIGIT) FontWeight.SemiBold else FontWeight.Medium,
+                    iconHeight = FluidSize.Icon,
+                )
+            }
         }
         if (spec.variants.isNotEmpty()) {
-            Text(
-                text = "⋯",
-                color = hint,
-                fontSize = MaterialTheme.typography.labelSmall.fontSize,
-                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 4.dp),
-            )
+            Canvas(
+                Modifier.align(Alignment.BottomEnd)
+                    .padding(end = KeyboardMetrics.HintSide, bottom = FluidSpacing.Tight)
+                    .size(KeyboardMetrics.VariantDotsWidth, FluidSize.Stroke),
+            ) {
+                repeat(3) { drawCircle(hint, size.height / 2f, Offset(size.width * (it + 0.5f) / 3, center.y)) }
+            }
         }
     }
 }
@@ -162,9 +183,9 @@ internal fun KeyPreviewBubble(
     surfaceWidthPx: Float,
 ) {
     val density = LocalDensity.current
-    val bubblePx = with(density) { BUBBLE_SIZE.toPx() }
-    val gapPx = with(density) { POPUP_GAP.toPx() }
-    val marginPx = with(density) { 4.dp.toPx() }
+    val bubblePx = with(density) { KeyboardMetrics.Preview.toPx() }
+    val gapPx = with(density) { KeyboardMetrics.PopupGap.toPx() }
+    val marginPx = with(density) { KeyboardMetrics.PopupMargin.toPx() }
     val leftPx = KeyboardGeometry.computePopupLeftPx(press.hitBox.rect.center.x, bubblePx, surfaceWidthPx, marginPx)
     val topPx = press.hitBox.rect.top - bubblePx - gapPx
     val activeFlick = press.hitBox.spec.flickUp?.takeIf { press.flickActive }
@@ -180,16 +201,16 @@ internal fun KeyPreviewBubble(
             shape = FluidShapes.Popup,
             color = MaterialTheme.colorScheme.inverseSurface,
             shadowElevation = FluidElevation.Popup,
-            modifier = Modifier.size(BUBBLE_SIZE),
+            modifier = Modifier.size(KeyboardMetrics.Preview),
         ) {
             Box(contentAlignment = Alignment.Center) {
                 KeyGlyphContent(
                     keyId = activeKeyId,
                     label = text,
                     color = MaterialTheme.colorScheme.inverseOnSurface,
-                    fontSize = if (text.length >= 4) 14.sp else 20.sp,
+                    fontSize = if (text.length >= 4) MathTextSize.Detail else KeyboardMetrics.PreviewText,
                     fontWeight = FontWeight.Bold,
-                    iconHeight = 26.dp,
+                    iconHeight = FluidSize.Icon,
                 )
             }
         }
@@ -199,9 +220,10 @@ internal fun KeyPreviewBubble(
 @Composable
 internal fun VariantSlidePopup(press: ActiveKeyPress) {
     val density = LocalDensity.current
-    val itemHeightPx = with(density) { POPUP_ITEM_HEIGHT.toPx() }
-    val padPx = with(density) { 6.dp.toPx() }
-    val gapPx = with(density) { POPUP_GAP.toPx() }
+    val itemWidth = with(density) { press.popupItemWidthPx.toDp() }
+    val itemHeightPx = with(density) { FluidSize.TouchTarget.roundToPx().toFloat() }
+    val padPx = with(density) { KeyboardMetrics.PopupPadding.roundToPx().toFloat() }
+    val gapPx = with(density) { KeyboardMetrics.PopupGap.toPx() }
     val topPx = press.hitBox.rect.top - (itemHeightPx + padPx * 2f) - gapPx
 
     Popup(
@@ -211,17 +233,17 @@ internal fun VariantSlidePopup(press: ActiveKeyPress) {
     ) {
         Surface(
             shape = FluidShapes.Popup,
-            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+            color = LocalSemanticColors.current.keyboardBase,
             tonalElevation = FluidElevation.Flat,
             shadowElevation = FluidElevation.Popup,
         ) {
-            Row(modifier = Modifier.padding(6.dp)) {
+            Row(modifier = Modifier.padding(KeyboardMetrics.PopupPadding)) {
                 press.hitBox.spec.longPressVariants().forEachIndexed { idx, variant ->
                     val selected = idx == press.popupSelectedIndex
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .size(width = POPUP_ITEM_WIDTH, height = POPUP_ITEM_HEIGHT)
+                            .size(width = itemWidth, height = FluidSize.TouchTarget)
                             .clip(FluidShapes.KeyInner)
                             .background(
                                 if (selected) MaterialTheme.colorScheme.primary
@@ -232,9 +254,9 @@ internal fun VariantSlidePopup(press: ActiveKeyPress) {
                             keyId = variant.keyId,
                             label = variant.label,
                             color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                            fontSize = if (variant.label.length >= 4) 13.sp else 16.sp,
+                            fontSize = if (variant.label.length >= 4) KeyboardMetrics.LongFunction else MathTextSize.Inline,
                             fontWeight = FontWeight.SemiBold,
-                            iconHeight = 22.dp,
+                            iconHeight = FluidSize.Icon,
                         )
                     }
                 }
@@ -256,15 +278,33 @@ private fun KeyGlyphContent(
     when (keyId) {
         KeyId.FRACTION -> FractionKeyIcon(mixed = false, color = color, heightDp = iconHeight, modifier = modifier)
         KeyId.MIXED_FRACTION -> FractionKeyIcon(mixed = true, color = color, heightDp = iconHeight, modifier = modifier)
-        else -> Text(
-            text = label,
+        else -> KeyText(label, color, fontSize, fontWeight, modifier)
+    }
+}
+
+@Composable
+internal fun KeyText(
+    label: String,
+    color: Color,
+    fontSize: TextUnit,
+    fontWeight: FontWeight,
+    modifier: Modifier = Modifier,
+) {
+    BasicText(
+        text = label,
+        modifier = modifier,
+        style = TextStyle(
             color = color,
+            fontFamily = MaterialTheme.typography.labelLarge.fontFamily,
             fontSize = fontSize,
             fontWeight = fontWeight,
-            maxLines = 1,
-            modifier = modifier,
-        )
-    }
+        ),
+        maxLines = 1,
+        softWrap = false,
+        autoSize = if (fontSize > KeyboardMetrics.MinText) {
+            TextAutoSize.StepBased(KeyboardMetrics.MinText, fontSize, KeyboardMetrics.AutoSizeStep)
+        } else null,
+    )
 }
 
 /**
@@ -282,8 +322,8 @@ private fun FractionKeyIcon(
     Canvas(modifier = modifier.size(width = widthDp, height = heightDp)) {
         val h = size.height
         val cy = h * 0.5f
-        val boxStroke = (h * 0.065f).coerceIn(0.85.dp.toPx(), 1.6.dp.toPx())
-        val barStroke = (h * 0.075f).coerceIn(1.0.dp.toPx(), 1.8.dp.toPx())
+        val boxStroke = (h * 0.065f).coerceIn(KeyboardMetrics.MinSlotStroke.toPx(), KeyboardMetrics.MaxSlotStroke.toPx())
+        val barStroke = (h * 0.075f).coerceIn(FluidSize.Hairline.toPx(), KeyboardMetrics.MaxBarStroke.toPx())
         val corner = CornerRadius(h * 0.075f, h * 0.075f)
         val fill = color.copy(alpha = FluidEmphasis.SlotFill)
 

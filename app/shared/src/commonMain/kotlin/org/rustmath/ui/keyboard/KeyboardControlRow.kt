@@ -1,10 +1,8 @@
 package org.rustmath.ui.keyboard
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
@@ -18,8 +16,9 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -45,14 +44,14 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.toSize
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -61,7 +60,9 @@ import org.rustmath.editor.headless.KeyboardTab
 import org.rustmath.editor.model.InputValidation
 import org.rustmath.ui.i18n.EditorText
 import org.rustmath.ui.i18n.UiStrings
+import org.rustmath.ui.icons.KeyboardIcons
 import org.rustmath.ui.math.LocalFormulaLocale
+import org.rustmath.ui.motion.FluidHaptic
 import org.rustmath.ui.motion.FluidMotion
 import org.rustmath.ui.motion.LocalMotionScale
 import org.rustmath.ui.motion.PRESS_SCALE_ROW
@@ -70,8 +71,11 @@ import org.rustmath.ui.motion.pressBounce
 import org.rustmath.ui.motion.rememberElasticPill
 import org.rustmath.ui.motion.rememberFluidHaptics
 import org.rustmath.ui.theme.FluidShapes
+import org.rustmath.ui.theme.FluidSize
+import org.rustmath.ui.theme.FluidSpacing
+import org.rustmath.ui.theme.KeyboardMetrics
+import org.rustmath.ui.theme.LocalSemanticColors
 import org.rustmath.ui.theme.withPresence
-import kotlin.math.roundToInt
 
 private const val BS_INITIAL_DELAY_MS = 360L
 private const val BS_SLOW_REPEAT_MS = 95L
@@ -82,8 +86,8 @@ private const val BS_ACCEL_THRESHOLD = 6
 private class TabSlotTracker(var prevTab: KeyboardTab, var lastSlot: Int)
 
 /**
- * Fixed-weight bottom control row (`1 / 1 / 2 / 1 / 1`, height `50.dp`) shared across all 3 sheets.
- * All five keys remain direct siblings with identical `5.dp` gaps so key widths align with the
+ * Fixed-weight bottom control row (`1 / 1 / 2 / 1 / 1`, full touch targets) shared across all 3 sheets.
+ * All five keys remain direct siblings with identical gaps so key widths align with the
  * 6-column keyboard grid. A foreground dual-spring elastic accent pill glides between `FUNCTIONS`
  * and `ABC` in the draw phase (honoring RTL) without being occluded by key backgrounds.
  */
@@ -107,9 +111,9 @@ internal fun KeyboardControlRow(
     }
 
     Row(
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        horizontalArrangement = Arrangement.spacedBy(KeyboardMetrics.Gap),
         verticalAlignment = Alignment.CenterVertically,
-        modifier = modifier.fillMaxWidth().height(50.dp).sheetIndicator(sheetState.activeTab),
+        modifier = modifier.fillMaxWidth().height(FluidSize.TouchTarget).sheetIndicator(sheetState.activeTab),
     ) {
         PositionalSheetKey(
             KeyboardTab.FUNCTIONS, strings.tabFunctions,
@@ -171,12 +175,12 @@ private fun Modifier.sheetIndicator(tab: KeyboardTab): Modifier {
         drawContent()
         val presence = sheetPillPresence.value
         if (presence <= 0.001f) return@drawWithContent
-        val gapPx = 5.dp.toPx()
+        val gapPx = KeyboardMetrics.Gap.toPx()
         val slotWidth = (size.width - 4f * gapPx) / 6f
         if (slotWidth <= 0f) return@drawWithContent
         val stride = slotWidth + gapPx
-        val insetPx = 10.dp.toPx().coerceAtMost(slotWidth * 0.25f)
-        val barHeightPx = 3.dp.toPx()
+        val insetPx = KeyboardMetrics.TabInset.toPx().coerceAtMost(slotWidth * 0.25f)
+        val barHeightPx = KeyboardMetrics.TabUnderline.toPx()
         val ltrLeft = (sheetPill.start * stride + insetPx).coerceIn(0f, size.width)
         val ltrRight = (sheetPill.end * stride + slotWidth - insetPx).coerceIn(ltrLeft, size.width)
         val isRtl = layoutDirection == LayoutDirection.Rtl
@@ -186,7 +190,7 @@ private fun Modifier.sheetIndicator(tab: KeyboardTab): Modifier {
         val radiusPx = barHeightPx / 2f
         drawRoundRect(
             color = pillAccent.withPresence(presence),
-            topLeft = Offset(left, size.height - barHeightPx - 3.dp.toPx()),
+            topLeft = Offset(left, size.height - barHeightPx - KeyboardMetrics.TabUnderline.toPx()),
             size = Size(barWidth, barHeightPx),
             cornerRadius = CornerRadius(radiusPx, radiusPx),
         )
@@ -213,18 +217,18 @@ private fun PositionalSheetKey(
     val bg = when {
         isLocked -> MaterialTheme.colorScheme.primaryContainer
         isActive -> MaterialTheme.colorScheme.secondaryContainer
-        else -> MaterialTheme.colorScheme.surfaceContainerHigh
+        else -> LocalSemanticColors.current.operatorKey
     }
     val fg = if (isLocked) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
 
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
-            .height(50.dp)
+            .height(FluidSize.TouchTarget)
             .pressBounce(pressedScale = PRESS_SCALE_ROW)
-            .clip(FluidShapes.CardCompact)
+            .clip(FluidShapes.Key)
             .background(bg)
-            .then(if (isLocked) Modifier.border(1.5.dp, MaterialTheme.colorScheme.primary, FluidShapes.CardCompact) else Modifier)
+            .then(if (isLocked) Modifier.border(KeyboardMetrics.LockStroke, MaterialTheme.colorScheme.primary, FluidShapes.Key) else Modifier)
             .keyboardButton { haptics.tick(); latestOnTap(KeyboardGeometry.SEMANTIC_TAP) }
             .semantics {
                 contentDescription = label
@@ -242,10 +246,10 @@ private fun PositionalSheetKey(
             ),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-            Text(label, color = fg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            KeyText(label, fg, KeyboardMetrics.Function, FontWeight.SemiBold, Modifier.weight(1f, fill = false))
             if (isLocked) {
-                Spacer(Modifier.width(3.dp))
-                Box(Modifier.size(5.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary))
+                Spacer(Modifier.width(FluidSpacing.Tight))
+                Box(Modifier.size(KeyboardMetrics.LockDot).clip(CircleShape).background(MaterialTheme.colorScheme.primary))
             }
         }
     }
@@ -261,15 +265,15 @@ private fun RepeatableBackspaceKey(
     val scope = rememberCoroutineScope()
     val latestOnBackspace by rememberUpdatedState(onBackspace)
     var pressed by remember { mutableStateOf(false) }
-    val bg = if (pressed) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainerHigh
-    val fg = if (pressed) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface
+    val bg = if (pressed) MaterialTheme.colorScheme.secondaryContainer else LocalSemanticColors.current.operatorKey
+    val fg = if (pressed) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface
 
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
-            .height(50.dp)
+            .height(FluidSize.TouchTarget)
             .pressBounce(pressedScale = PRESS_SCALE_ROW)
-            .clip(FluidShapes.CardCompact)
+            .clip(FluidShapes.Key)
             .background(bg)
             .keyboardButton { latestOnBackspace() }
             .semantics { contentDescription = contentDesc }
@@ -278,13 +282,15 @@ private fun RepeatableBackspaceKey(
                     val down = awaitFirstDown(requireUnconsumed = false)
                     down.consume()
                     pressed = true
-                    haptics.tick()
+                    haptics.perform(FluidHaptic.KeyTap)
                     latestOnBackspace()
                     val repeatJob = scope.launch {
                         delay(BS_INITIAL_DELAY_MS)
                         var count = 0
                         while (isActive) {
-                            haptics.tick(); latestOnBackspace(); count++
+                            haptics.perform(FluidHaptic.FrequentTick)
+                            latestOnBackspace()
+                            count++
                             delay(if (count >= BS_ACCEL_THRESHOLD) BS_FAST_REPEAT_MS else BS_SLOW_REPEAT_MS)
                         }
                     }
@@ -292,7 +298,7 @@ private fun RepeatableBackspaceKey(
                 }
             },
     ) {
-        Text("⌫", color = fg, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+        Icon(KeyboardIcons.Backspace, contentDescription = null, tint = fg, modifier = Modifier.size(FluidSize.Icon))
     }
 }
 
@@ -317,30 +323,32 @@ private fun ContextualEnterKey(
         // Density-scaled underdamped spring gives a consistent ~7dp shake peak across 1x-4x screens.
         shakeOffset.animateTo(
             targetValue = 0f,
-            animationSpec = spring(dampingRatio = 0.28f, stiffness = 900f, visibilityThreshold = 0.5f * density),
-            initialVelocity = -300f * density,
+            animationSpec = FluidMotion.ErrorShake.spec(threshold = FluidMotion.ShakeThreshold * density),
+            initialVelocity = FluidMotion.ShakeVelocity * density,
         )
     }
 
     val bg = if (hasEmptySlot) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.primary
     val fg = if (hasEmptySlot) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onPrimary
-    val label = if (hasEmptySlot) "→□" else "⏎"
+    val icon = if (hasEmptySlot) KeyboardIcons.NextSlot else KeyboardIcons.Enter
     val desc = if (hasEmptySlot) strings.nextEmptySlotLabel else strings.solveActionLabel
 
-    Box(
-        contentAlignment = Alignment.Center,
+    Surface(
+        onClick = {
+            if (hasEmptySlot) haptics.tick() else haptics.confirm()
+            onClick()
+        },
+        shape = FluidShapes.Key,
+        color = bg,
+        contentColor = fg,
         modifier = modifier
-            .height(50.dp)
+            .height(FluidSize.TouchTarget)
             .offset { IntOffset(shakeOffset.value.roundToInt(), 0) }
             .pressBounce(pressedScale = PRESS_SCALE_ROW)
-            .clip(FluidShapes.CardCompact)
-            .background(bg)
-            .clickable(role = Role.Button) {
-                if (hasEmptySlot) haptics.tick() else haptics.confirm()
-                onClick()
-            }
-            .semantics { contentDescription = desc },
+            .semantics { role = Role.Button },
     ) {
-        Text(label, color = fg, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        Box(contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = desc, modifier = Modifier.size(FluidSize.Icon))
+        }
     }
 }

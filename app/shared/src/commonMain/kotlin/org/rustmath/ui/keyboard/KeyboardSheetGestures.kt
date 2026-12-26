@@ -24,9 +24,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
 import org.rustmath.editor.headless.KeyboardTab
 import org.rustmath.ui.theme.FluidShapes
+import org.rustmath.ui.theme.FluidSize
 
 // Pointer gestures already own taps and holds. Activate once on a matching key release.
 @Composable
@@ -34,7 +34,7 @@ internal fun Modifier.keyboardButton(activate: () -> Unit): Modifier {
     var focused by remember { mutableStateOf(false) }
     var down by remember { mutableStateOf<Key?>(null) }
     return this
-        .then(if (focused) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, FluidShapes.CardCompact) else Modifier)
+        .then(if (focused) Modifier.border(FluidSize.Stroke, MaterialTheme.colorScheme.primary, FluidShapes.Key) else Modifier)
         .semantics {
             role = Role.Button
             onClick { activate(); true }

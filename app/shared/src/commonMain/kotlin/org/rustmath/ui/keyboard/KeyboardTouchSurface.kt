@@ -30,8 +30,8 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
+import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -40,11 +40,12 @@ import org.rustmath.editor.headless.KeyRowSpec
 import org.rustmath.editor.headless.KeySpec
 import org.rustmath.editor.headless.KeyVariant
 import org.rustmath.ui.motion.FluidHaptic
+import org.rustmath.ui.motion.KeyPressFeedback
 import org.rustmath.ui.motion.rememberFluidHaptics
-import kotlin.math.abs
+import org.rustmath.ui.theme.FluidSize
+import org.rustmath.ui.theme.KeyboardMetrics
 
 private const val POPUP_HOLD_DELAY_MS = 280L
-private val GRID_SPACING = 5.dp
 
 private class GridTouchConfig(
     val flickUpPx: Float,
@@ -52,6 +53,7 @@ private class GridTouchConfig(
     val popupSlopPx: Float,
     val popupItemWidthPx: Float,
     val popupPaddingPx: Float,
+    val popupMarginPx: Float,
 )
 
 private class SurfaceCoordsRef {
@@ -91,11 +93,12 @@ internal fun KeyboardTouchSurface(
     val cfg = remember(density) {
         with(density) {
             GridTouchConfig(
-                flickUpPx = 22.dp.toPx(),
-                flickCancelPx = 12.dp.toPx(),
-                popupSlopPx = 14.dp.toPx(),
-                popupItemWidthPx = POPUP_ITEM_WIDTH.toPx(),
-                popupPaddingPx = 6.dp.toPx(),
+                flickUpPx = KeyboardMetrics.FlickThreshold.toPx(),
+                flickCancelPx = KeyboardMetrics.FlickCancel.toPx(),
+                popupSlopPx = KeyboardMetrics.VariantSlop.toPx(),
+                popupItemWidthPx = FluidSize.TouchTarget.roundToPx().toFloat(),
+                popupPaddingPx = KeyboardMetrics.PopupPadding.roundToPx().toFloat(),
+                popupMarginPx = KeyboardMetrics.PopupMargin.roundToPx().toFloat(),
             )
         }
     }
@@ -129,21 +132,22 @@ internal fun KeyboardTouchSurface(
                         getActive = { activePress },
                         setActive = {
                             activePress = it
-                            pressFeedback.onActivePress(it)
+                            pressFeedback.onActivePress(it?.slotId)
                         },
                         onHaptic = { haptics.perform(it) },
                         onCommit = { spec, variant, now -> latestOnCommit(spec, variant, now) },
                     )
                 },
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(GRID_SPACING), modifier = Modifier.fillMaxWidth()) {
+            Column(verticalArrangement = Arrangement.spacedBy(KeyboardMetrics.Gap), modifier = Modifier.fillMaxWidth()) {
                 var slotCounter = 0
                 rows.forEach { rowSpec ->
                     KeyGridRow(
                         rowSpec, slotCounter, registry, activePress, pressFeedback.highlightedSlot,
                         selectionActive, shiftMode, onInspectKeyBounds,
-                    ) { spec ->
-                        latestOnCommit(spec, null, 0L)
+                    ) { spec, variant ->
+                        haptics.perform(if (variant == null) FluidHaptic.KeyTap else FluidHaptic.Confirm)
+                        latestOnCommit(spec, variant, KeyboardGeometry.SEMANTIC_TAP)
                     }
                     slotCounter += rowSpec.keys.size
                 }
@@ -170,12 +174,12 @@ private fun KeyGridRow(
     selectionActive: Boolean,
     shiftMode: ShiftMode,
     onInspectKeyBounds: ((String, Rect) -> Unit)?,
-    onAccessibilityCommit: (KeySpec) -> Unit,
+    onAccessibilityCommit: (KeySpec, KeyVariant?) -> Unit,
 ) {
     Row(
-        horizontalArrangement = Arrangement.spacedBy(GRID_SPACING),
+        horizontalArrangement = Arrangement.spacedBy(KeyboardMetrics.Gap),
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth().height(KEY_HEIGHT),
+        modifier = Modifier.fillMaxWidth().height(FluidSize.TouchTarget),
     ) {
         if (rowSpec.horizontalPadWeight > 0f) Spacer(Modifier.weight(rowSpec.horizontalPadWeight))
         rowSpec.keys.forEachIndexed { idx, spec ->
@@ -187,7 +191,7 @@ private fun KeyGridRow(
                 isFlickActive = isPressed && activePress?.flickActive == true,
                 selectionActive = selectionActive,
                 shiftMode = shiftMode,
-                onAccessibilityClick = { onAccessibilityCommit(spec) },
+                onAccessibilityClick = { variant -> onAccessibilityCommit(spec, variant) },
                 modifier = Modifier
                     .weight(spec.weight)
                     .onGloballyPositioned { coords ->
@@ -281,16 +285,21 @@ private fun scheduleVariantPopup(
         delay(POPUP_HOLD_DELAY_MS)
         val cur = getActive() ?: return@launch
         if (cur.pointerId == pointerId && !cur.flickActive) {
-            val popupWidth = popupVariants.size * cfg.popupItemWidthPx + cfg.popupPaddingPx * 2f
-            val popupLeft = KeyboardGeometry.computePopupLeftPx(hit.rect.center.x, popupWidth, surfaceRef.widthPx, 4f)
+            val itemWidth = KeyboardGeometry.popupItemWidthPx(
+                surfaceRef.widthPx, popupVariants.size, cfg.popupMarginPx, cfg.popupPaddingPx, cfg.popupItemWidthPx,
+            )
+            val popupWidth = popupVariants.size * itemWidth + cfg.popupPaddingPx * 2f
+            val popupLeft = KeyboardGeometry.computePopupLeftPx(
+                hit.rect.center.x, popupWidth, surfaceRef.widthPx, cfg.popupMarginPx,
+            )
             val idx = KeyboardGeometry.selectPopupVariantIndex(
                 fingerX = downPos.x,
                 popupLeftPx = popupLeft + cfg.popupPaddingPx,
-                itemWidthPx = cfg.popupItemWidthPx,
+                itemWidthPx = itemWidth,
                 count = popupVariants.size,
             )
             onHaptic(FluidHaptic.LongPress)
-            setActive(cur.copy(popupOpen = true, popupLeftPx = popupLeft, popupSelectedIndex = idx))
+            setActive(cur.copy(popupOpen = true, popupLeftPx = popupLeft, popupItemWidthPx = itemWidth, popupSelectedIndex = idx))
         }
     }
 }
@@ -307,7 +316,7 @@ private fun updateActiveDrag(
         val nextIdx = KeyboardGeometry.selectPopupVariantIndex(
             fingerX = pos.x,
             popupLeftPx = cur.popupLeftPx + cfg.popupPaddingPx,
-            itemWidthPx = cfg.popupItemWidthPx,
+            itemWidthPx = cur.popupItemWidthPx,
             count = cur.hitBox.spec.longPressVariants().size,
         )
         if (nextIdx != cur.popupSelectedIndex) {

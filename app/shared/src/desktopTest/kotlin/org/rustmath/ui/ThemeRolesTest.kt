@@ -116,10 +116,14 @@ class ThemeRolesTest {
                     assertTrue(wcagRelativeLuminance(raisedSurface) > wcagRelativeLuminance(scheme.surfaceContainer))
                 }
             }
+            with(roles) {
+                val levels = listOf(keyboardBase, operatorKey, functionKey, raisedSurface)
+                assertTrue(levels.map(::wcagRelativeLuminance).zipWithNext().all { (lower, higher) -> lower < higher })
+            }
             val keyPairs = listOf(
                 scheme.onSurface to roles.raisedSurface,
-                scheme.onSurface to scheme.surfaceContainerHigh,
-                scheme.onSurface to scheme.surfaceContainerLow,
+                scheme.onSurface to roles.operatorKey,
+                scheme.onSurface to roles.functionKey,
                 scheme.onSecondaryContainer to scheme.secondaryContainer,
                 scheme.onPrimaryContainer to scheme.primaryContainer,
             )

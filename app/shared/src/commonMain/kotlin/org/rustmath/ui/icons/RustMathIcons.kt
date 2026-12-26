@@ -197,7 +197,7 @@ object RustMathIcons {
     }
 
     val Undo: ImageVector by lazy {
-        strokeIcon("Undo") {
+        strokeIcon("Undo", autoMirror = true) {
             path(
                 stroke = FluidIcon.Ink,
                 strokeLineWidth = FluidIcon.StrokeWidth,
@@ -216,7 +216,7 @@ object RustMathIcons {
     }
 
     val Redo: ImageVector by lazy {
-        strokeIcon("Redo") {
+        strokeIcon("Redo", autoMirror = true) {
             path(
                 stroke = FluidIcon.Ink,
                 strokeLineWidth = FluidIcon.StrokeWidth,

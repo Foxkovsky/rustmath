@@ -2,6 +2,12 @@ package org.rustmath.ui.keyboard
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 import org.rustmath.editor.engine.EditorCommand
 import org.rustmath.editor.headless.HeadlessEditorSession
 import org.rustmath.editor.headless.KeyId
@@ -11,12 +17,6 @@ import org.rustmath.editor.headless.MathKeyboardLayouts
 import org.rustmath.editor.model.InputValidation
 import org.rustmath.model.LocaleDto
 import org.rustmath.ui.math.MathNotation
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
-import kotlin.test.assertFalse
-import kotlin.test.assertNotNull
-import kotlin.test.assertTrue
 
 class KeyboardGeometryAndLayoutsTest {
     @Test
@@ -43,6 +43,30 @@ class KeyboardGeometryAndLayoutsTest {
         assertEquals(0, KeyboardGeometry.selectPopupVariantIndex(120f, 100f, 50f, 4))
         assertEquals(2, KeyboardGeometry.selectPopupVariantIndex(225f, 100f, 50f, 4))
         assertEquals(3, KeyboardGeometry.selectPopupVariantIndex(500f, 100f, 50f, 4))
+    }
+
+    @Test
+    fun popupGeometryAndHitTestingAgreeAtEveryDensityAndEdge() {
+        for (dp in listOf(320, 384, 480)) {
+            for (scale in listOf(1f, 1.5f, 2f, 2.625f, 3f)) {
+                val width = (dp - 8) * scale
+                val padding = kotlin.math.round(4f * scale)
+                for (count in 1..7) {
+                    val cell = KeyboardGeometry.popupItemWidthPx(width, count, padding, padding, 48 * scale)
+                    val popup = count * cell + 2 * padding
+                    assertEquals(cell, kotlin.math.floor(cell))
+                    assertTrue(cell <= 48 * scale)
+                    for (anchor in listOf(0f, width / 2, width)) {
+                        val left = KeyboardGeometry.computePopupLeftPx(anchor, popup, width, padding)
+                        assertTrue(left >= padding && left + popup <= width - padding)
+                        for (index in 0 until count) {
+                            val x = left + padding + (index + 0.5f) * cell
+                            assertEquals(index, KeyboardGeometry.selectPopupVariantIndex(x, left + padding, cell, count))
+                        }
+                    }
+                }
+            }
+        }
     }
 
     @Test

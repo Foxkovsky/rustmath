@@ -1,29 +1,26 @@
 package org.rustmath.ui.keyboard
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import org.rustmath.editor.engine.EditorCommand
 import org.rustmath.editor.model.ContextCapabilities
 import org.rustmath.editor.model.InputValidation
@@ -31,12 +28,13 @@ import org.rustmath.ui.i18n.UiStrings
 import org.rustmath.ui.icons.RustMathIcons
 import org.rustmath.ui.motion.pressBounce
 import org.rustmath.ui.motion.rememberFluidHaptics
+import org.rustmath.ui.overflowScroll
+import org.rustmath.ui.theme.FluidShapes
+import org.rustmath.ui.theme.FluidSize
+import org.rustmath.ui.theme.FluidSpacing
+import org.rustmath.ui.theme.LocalSemanticColors
 
-/**
- * Fixed `40.dp` top strip (never swaps content when selection changes):
- * - Left: quiet status / tappable "Fill □" jump hint / solver error feedback.
- * - Right: fixed `48.dp`-wide Undo · Redo · Clear targets under the thumb.
- */
+/** Localized editor status and actions keep their order in the app's reading direction. */
 @Composable
 internal fun KeyboardTopStrip(
     validation: InputValidation,
@@ -60,7 +58,7 @@ internal fun KeyboardTopStrip(
     }
     val statusColor = when {
         !errorStatusText.isNullOrBlank() -> MaterialTheme.colorScheme.error
-        hasEmptySlot -> MaterialTheme.colorScheme.primary
+        hasEmptySlot -> LocalSemanticColors.current.warning.ink
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
 
@@ -69,33 +67,36 @@ internal fun KeyboardTopStrip(
         horizontalArrangement = Arrangement.SpaceBetween,
         modifier = modifier
             .fillMaxWidth()
-            .height(40.dp)
-            .padding(horizontal = 6.dp),
+            .height(FluidSize.TouchTarget)
+            .padding(horizontal = FluidSpacing.Tight),
     ) {
-        Box(
-            contentAlignment = Alignment.CenterStart,
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight()
-                .clip(RoundedCornerShape(8.dp))
-                .then(
-                    if (hasEmptySlot) {
-                        Modifier.pressBounce().clickable { haptics.tick(); onJumpEmptySlot() }
-                    } else {
-                        Modifier
-                    },
-                )
-                .padding(horizontal = 6.dp),
-        ) {
-            if (statusText.isNotEmpty()) {
-                Text(
-                    text = statusText,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = statusColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+        val statusModifier = Modifier.weight(1f).fillMaxHeight()
+        val message: @Composable () -> Unit = {
+            Box(
+                contentAlignment = Alignment.CenterStart,
+                modifier = Modifier.fillMaxSize().padding(horizontal = FluidSpacing.Small),
+            ) {
+                if (statusText.isNotEmpty()) {
+                    Text(
+                        text = statusText,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = statusColor,
+                        maxLines = 1,
+                        modifier = Modifier.overflowScroll(rememberScrollState()),
+                    )
+                }
             }
+        }
+        if (hasEmptySlot) {
+            Surface(
+                onClick = { haptics.confirm(); onJumpEmptySlot() },
+                modifier = statusModifier.pressBounce(),
+                color = Color.Transparent,
+                shape = FluidShapes.Control,
+                content = message,
+            )
+        } else {
+            Box(statusModifier) { message() }
         }
 
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -103,31 +104,31 @@ internal fun KeyboardTopStrip(
                 TopStripIconButton(
                     enabled = true,
                     contentDesc = strings.toggleKeyboardLabel,
-                    onClick = { haptics.tick(); onExpandKeyboard() },
+                    onClick = { haptics.confirm(); onExpandKeyboard() },
                 ) {
-                    Icon(RustMathIcons.KeyboardToggle, contentDescription = null, modifier = Modifier.size(19.dp))
+                    Icon(RustMathIcons.KeyboardToggle, contentDescription = null, modifier = Modifier.size(FluidSize.IconMedium))
                 }
             }
             TopStripIconButton(
                 enabled = capabilities.canUndo,
                 contentDesc = strings.undoLabel,
-                onClick = { haptics.tick(); onCommand(EditorCommand.Undo) },
+                onClick = { haptics.confirm(); onCommand(EditorCommand.Undo) },
             ) {
-                Icon(RustMathIcons.Undo, contentDescription = null, modifier = Modifier.size(19.dp))
+                Icon(RustMathIcons.Undo, contentDescription = null, modifier = Modifier.size(FluidSize.IconMedium))
             }
             TopStripIconButton(
                 enabled = capabilities.canRedo,
                 contentDesc = strings.redoLabel,
-                onClick = { haptics.tick(); onCommand(EditorCommand.Redo) },
+                onClick = { haptics.confirm(); onCommand(EditorCommand.Redo) },
             ) {
-                Icon(RustMathIcons.Redo, contentDescription = null, modifier = Modifier.size(19.dp))
+                Icon(RustMathIcons.Redo, contentDescription = null, modifier = Modifier.size(FluidSize.IconMedium))
             }
             TopStripIconButton(
                 enabled = !isFormulaEmpty,
                 contentDesc = strings.clearAllLabel,
                 onClick = { haptics.confirm(); onCommand(EditorCommand.ClearAll) },
             ) {
-                Icon(RustMathIcons.Close, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(RustMathIcons.Close, contentDescription = null, modifier = Modifier.size(FluidSize.IconMedium))
             }
         }
     }
@@ -140,17 +141,12 @@ private fun TopStripIconButton(
     onClick: () -> Unit,
     icon: @Composable () -> Unit,
 ) {
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .width(48.dp)
-            .fillMaxHeight()
-            .clip(RoundedCornerShape(10.dp))
-            .alpha(if (enabled) 1f else 0.35f)
+    IconButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.size(FluidSize.TouchTarget)
             .pressBounce(enabled = enabled)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = contentDesc },
-    ) {
-        icon()
-    }
+        content = icon,
+    )
 }

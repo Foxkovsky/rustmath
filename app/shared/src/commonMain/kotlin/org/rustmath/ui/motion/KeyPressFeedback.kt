@@ -1,16 +1,15 @@
-package org.rustmath.ui.keyboard
+package org.rustmath.ui.motion
 
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import org.rustmath.ui.motion.FluidMotion
-import kotlin.time.TimeMark
-import kotlin.time.TimeSource
 
 /**
  * Visual-only pressed highlight with a minimum on-screen time, so a tap whose press and
@@ -24,8 +23,8 @@ internal class KeyPressFeedback(private val scope: CoroutineScope) {
     private var pressMark: TimeMark? = null
     private var clearJob: Job? = null
 
-    fun onActivePress(press: ActiveKeyPress?) {
-        if (press == null) onRelease() else onPress(press.slotId)
+    fun onActivePress(slot: Int?) {
+        if (slot == null) onRelease() else onPress(slot)
     }
 
     fun clear() {
