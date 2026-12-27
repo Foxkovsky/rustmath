@@ -153,3 +153,70 @@ fn stage3a_implicit_ivp_and_general_2x2_system_prove() {
     let sol_c = solve(&coupled, &Opts::new()).expect("coupled 2x2 ODE system should solve");
     assert!(verify(&sol_c).passed() && sol_c.confidence == Confidence::Proved);
 }
+
+fn constant_pair(a: i64, b: i64, prime: bool) -> Expr {
+    let (p, q) = if prime {
+        ("{derivation_prime({x})+y=0}", "{x+derivation_prime({y})=0}")
+    } else {
+        (
+            "{derivation_diff({t},{x})+y=0}",
+            "{x+derivation_diff({t},{y})=0}",
+        )
+    };
+    Expr::system(vec![
+        parse_p(p),
+        parse_p(q),
+        ic("x", 0, Expr::int(0), Expr::int(a + b)),
+        ic("y", 0, Expr::int(0), Expr::int(b - a)),
+    ])
+}
+
+#[test]
+fn an_implicit_time_axis_is_checked_like_an_explicit_one() {
+    // x = a exp(t) + b exp(-t), y = -a exp(t) + b exp(-t).
+    for a in -1..=1 {
+        for b in -1..=1 {
+            let input = constant_pair(a, b, true);
+            let mut s = solve(&input, &Opts::new()).unwrap();
+            let explicit = solve(&constant_pair(a, b, false), &Opts::new()).unwrap();
+            assert!(verify(&s).passed() && verify(&explicit).passed());
+            assert_eq!(s.answer, explicit.answer);
+            let Answer::SystemSolution {
+                assignments,
+                free_vars,
+                ..
+            } = &s.answer
+            else {
+                panic!()
+            };
+            assert!(free_vars.is_empty());
+            for e in assignments.values() {
+                assert!(e.free_symbols().iter().all(|v| v.as_str() == "t"));
+            }
+            s.problem = constant_pair(a + 1, b, true);
+            assert!(!verify(&s).passed(), "accepted an altered initial value");
+        }
+    }
+}
+
+#[test]
+fn a_general_prime_system_declares_only_its_axis_and_two_constants() {
+    let Expr::System(mut equations) = constant_pair(1, 1, true) else {
+        panic!()
+    };
+    equations.truncate(2);
+    let s = solve(&Expr::system(equations), &Opts::new()).unwrap();
+    assert!(verify(&s).passed());
+    let Answer::SystemSolution { free_vars, .. } = &s.answer else {
+        panic!()
+    };
+    assert_eq!(free_vars, &[SymbolId::new("C1"), SymbolId::new("C2")]);
+    for name in ["t", "u", "C3"] {
+        let mut bad = s.clone();
+        let Answer::SystemSolution { free_vars, .. } = &mut bad.answer else {
+            panic!()
+        };
+        free_vars.push(SymbolId::new(name));
+        assert!(!verify(&bad).passed());
+    }
+}

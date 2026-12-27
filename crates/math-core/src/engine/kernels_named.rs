@@ -137,7 +137,7 @@ fn apply_m4_named(
         return Some(outcome);
     }
     if name.starts_with("ode_") {
-        return Some(super::ode::named_kernel(name, problem));
+        return Some(super::ode::named_kernel(name, problem, current));
     }
     if matches!(name, "laplace_direct" | "laplace_inverse") {
         return Some(super::m4_laplace::solve(problem, name == "laplace_direct"));

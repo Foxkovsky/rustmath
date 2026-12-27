@@ -199,14 +199,21 @@ pub(super) fn log_without_abs(expr: &Expr, _var: &SymbolId) -> Expr {
 /// integration constant(s) from the initial condition when solvable.
 pub(super) fn ivp_proof(
     problem: &OdeProblem,
+    current: &Expr,
     general: &OdeSolution,
     particular: &OdeSolution,
+    guards: &[Constraint],
 ) -> SubProof {
     if problem.order == 1
-        && let Some(proof) = first_order_ivp_subproof(problem, general)
+        && let Some(proof) = first_order_ivp_subproof(problem, current, general)
     {
         return proof;
     }
+    // A scalar initial equation already has its own domain after
+    // substituting the initial point. Only a replay of the full ODE
+    // carries the original independent-variable guards.
+    let mut domain = Domain::real();
+    domain.constraints.extend(guards.iter().cloned());
     let mut items = vec![problem.equation.clone()];
     items.extend(problem.conditions.iter().cloned());
     let system = Expr::system(items);
@@ -228,35 +235,47 @@ pub(super) fn ivp_proof(
         problem: system,
         method: problem.method,
         target_vars: vec![problem.dependent.clone()],
-        domain: Domain::real(),
+        domain,
         steps: vec![step],
         answer: Answer::Ode(particular.clone()),
         confidence: Confidence::Proved,
     }
 }
 
-fn first_order_ivp_subproof(problem: &OdeProblem, general: &OdeSolution) -> Option<SubProof> {
+fn first_order_ivp_subproof(
+    problem: &OdeProblem,
+    current: &Expr,
+    general: &OdeSolution,
+) -> Option<SubProof> {
     let c1 = general.constants.first()?;
     let (point, initial) =
         super::ode_ivp_solve::condition(&problem.conditions, &problem.dependent, 0)?;
-    let Expr::Rel(RelOp::Eq, lhs, rhs) = &general.relation else {
+    // The displayed family can still include its integrating factor or
+    // be implicit. Substitute into that exact relation before solving.
+    let Expr::System(items) = current else {
         return None;
     };
-    let general_rhs = if matches!(lhs.as_ref(), Expr::Symbol(s) if s == &problem.dependent) {
-        rhs.as_ref()
-    } else if matches!(rhs.as_ref(), Expr::Symbol(s) if s == &problem.dependent) {
-        lhs.as_ref()
-    } else {
+    let Expr::Rel(RelOp::Eq, lhs, rhs) = items.first()? else {
         return None;
     };
-    let substituted = ode::substitute(general_rhs, &problem.independent, &point);
-    let eq = Expr::rel(RelOp::Eq, substituted, initial);
+    let at = |side: &Expr| {
+        let v = ode::substitute(side, &problem.dependent, &initial);
+        ode::substitute(&v, &problem.independent, &point)
+    };
+    let eq = Expr::rel(RelOp::Eq, at(lhs), at(rhs));
+    if !eq.free_symbols().contains(c1) {
+        return None;
+    }
     let opts = crate::ast::Opts::new().with_target_var(c1.clone());
     let solved = crate::solve(&eq, &opts).ok()?;
     if solved.confidence != Confidence::Proved {
         return None;
     }
-    let Answer::RootSet { roots, .. } = &solved.answer else {
+    let Answer::RootSet {
+        roots,
+        completeness: crate::ast::Completeness::Complete,
+    } = &solved.answer
+    else {
         return None;
     };
     (roots.len() == 1).then_some(SubProof {

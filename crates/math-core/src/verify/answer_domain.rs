@@ -106,12 +106,13 @@ fn declared_symbols(ctx: &VerificationContext<'_>, answer: &Answer) -> BTreeSet<
         }
     }
     if let Answer::SystemSolution { free_vars, .. } = answer
-        && super::ode_system_verify::declares_constants(
+        && let Some(axis) = super::ode_system_verify::declared_axis(
             ctx.original_problem,
             ctx.target_vars,
             free_vars,
         )
     {
+        source.insert(axis);
         source.extend(free_vars.iter().cloned());
     }
     source

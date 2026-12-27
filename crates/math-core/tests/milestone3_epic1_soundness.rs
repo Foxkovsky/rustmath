@@ -83,8 +83,44 @@ fn tangent_initial_values_must_avoid_poles() {
             "ode_initial_point_undefined"
         ))
     ));
-    let s = ivp(4, "frac({root2({2})},{2})").unwrap();
+    let mut s = ivp(4, "frac({root2({2})},{2})").unwrap();
     assert!(verify(&s).passed());
+    let Answer::Ode(ode) = &s.answer else {
+        panic!()
+    };
+    assert_eq!(ode.relation.to_string(), "y = sin(x)");
+    let detail = &s.steps.last().unwrap().detail;
+    let Some(math_core::ast::StepDetail::SubProof(sub)) = detail else {
+        panic!()
+    };
+    assert!(sub.domain.constraints.is_empty());
+    assert!(
+        s.domain
+            .constraints
+            .iter()
+            .any(|c| matches!(c,math_core::ast::Constraint::NonZero(e) if e.to_string()=="cos(x)"))
+    );
+    let mut omitted = s.clone();
+    omitted.steps.last_mut().unwrap().detail = None;
+    assert!(
+        !verify(&omitted).passed(),
+        "skipped the specialization of the general family"
+    );
+    let mut moved = s.clone();
+    let same = ivp(6, "frac({1},{2})").unwrap();
+    assert_eq!(same.answer, s.answer);
+    moved.steps.last_mut().unwrap().detail = same.steps.last().unwrap().detail.clone();
+    assert!(
+        !verify(&moved).passed(),
+        "same constant obtained from a different point"
+    );
+    let other = ivp(6, "1").unwrap();
+    assert!(verify(&other).passed());
+    s.steps.last_mut().unwrap().detail = other.steps.last().unwrap().detail.clone();
+    assert!(
+        !verify(&s).passed(),
+        "accepted the proof for a different initial value"
+    );
 }
 
 #[test]

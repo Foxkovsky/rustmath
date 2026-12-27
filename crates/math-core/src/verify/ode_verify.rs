@@ -36,7 +36,8 @@ fn ode(ctx: &VerificationContext<'_>, step: &Step, form: OdeForm) -> Check {
     if solution.form != form {
         return Err(VerifyFailure::OdeMismatch);
     }
-    let (raw_equation, conditions) = problem_parts(ctx.original_problem)?;
+    let (raw_equation, conditions) = super::ode_step_support::split_equations(ctx.original_problem)
+        .ok_or(VerifyFailure::OdeMismatch)?;
     let dependent = solution.dependent_var.clone();
     let independent = solution.independent_var.clone();
     let equation = effective_ode_equation(&raw_equation, &dependent, &independent)?;
@@ -58,6 +59,8 @@ fn ode(ctx: &VerificationContext<'_>, step: &Step, form: OdeForm) -> Check {
             confidence = check_explicit(ctx, &equation, None, solution, &dependent, &independent)?;
         }
         OdeForm::Particular => {
+            super::ode_step::reduction::bound_initial(ctx, step, solution, &conditions)
+                .ok_or(VerifyFailure::OdeIvpMismatch)?;
             confidence = check_explicit(
                 ctx,
                 &equation,
@@ -100,21 +103,6 @@ fn variables_match(e: &Expr, dep: &SymbolId, ind: &SymbolId) -> bool {
     }
 }
 
-fn problem_parts(problem: &Expr) -> Result<(Expr, Vec<Expr>), VerifyFailure> {
-    match problem {
-        Expr::Rel(RelOp::Eq, _, _) => Ok((problem.clone(), Vec::new())),
-        Expr::System(items) => {
-            let mut iter = items.iter();
-            let equation = iter.next().ok_or(VerifyFailure::OdeMismatch)?;
-            if !matches!(equation, Expr::Rel(RelOp::Eq, _, _)) {
-                return Err(VerifyFailure::OdeMismatch);
-            }
-            Ok((equation.clone(), iter.cloned().collect()))
-        }
-        _ => Err(VerifyFailure::OdeMismatch),
-    }
-}
-
 /// Differentiates an integral-form ODE `∫ h(y) dy = ∫ f(x) dx` once via FTC.
 fn effective_ode_equation(
     equation: &Expr,
@@ -137,7 +125,7 @@ fn contains_integral(expr: &Expr) -> bool {
     matches!(expr, Expr::Integral { .. }) || expr.any_child(contains_integral)
 }
 
-fn relation_value(
+pub(super) fn relation_value(
     relation: &Expr,
     dependent: &SymbolId,
     independent: &SymbolId,
@@ -312,29 +300,10 @@ fn check_condition(
     dependent: &SymbolId,
     independent: &SymbolId,
 ) -> Result<(), VerifyFailure> {
-    let Expr::Rel(RelOp::Eq, left, right) = condition else {
-        return Err(VerifyFailure::OdeIvpMismatch);
-    };
-    let (call, claimed) = match (left.as_ref(), right.as_ref()) {
-        (call @ Expr::FuncCall { name, .. }, claimed)
-            if name == dependent && !matches!(claimed, Expr::FuncCall { .. }) =>
-        {
-            (call, claimed)
-        }
-        (claimed, call @ Expr::FuncCall { name, .. }) if name == dependent => (call, claimed),
-        _ => return Err(VerifyFailure::OdeIvpMismatch),
-    };
-    let Expr::FuncCall {
-        order,
-        args,
-        name: _,
-    } = call
-    else {
-        return Err(VerifyFailure::OdeIvpMismatch);
-    };
-    let point = args.first().ok_or(VerifyFailure::OdeIvpMismatch)?;
+    let (order, point, claimed) = super::ode_step::reduction::condition_parts(condition, dependent)
+        .ok_or(VerifyFailure::OdeIvpMismatch)?;
     let source = values
-        .get(usize::from(*order))
+        .get(usize::from(order))
         .ok_or(VerifyFailure::OdeIvpMismatch)?;
     let evaluated = substitute_expr(source, independent, point);
     if same(&evaluated, claimed) || eval::equivalent(&evaluated, claimed) {

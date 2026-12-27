@@ -60,7 +60,7 @@ pub(crate) fn apply(
         },
         PhaseId::SplitAtZeros => area::step(current, target),
         PhaseId::OdeSolveGeneral | PhaseId::OdeApplyIvp => {
-            super::ode::phase(phase, method, problem)
+            super::ode::phase(phase, method, problem, current)
         }
         PhaseId::OdeSystemSolve => super::ode_system::solve(problem),
         PhaseId::LaplaceDirect => super::m4_laplace::solve(problem, true),

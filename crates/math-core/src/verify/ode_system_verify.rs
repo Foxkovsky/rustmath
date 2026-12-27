@@ -26,12 +26,24 @@ fn integration_constants() -> [SymbolId; 2] {
     [SymbolId::new("C1"), SymbolId::new("C2")]
 }
 
-/// A general solution introduces two fresh integration constants. An
-/// initial value problem, or an algebraic system, cannot introduce them.
-pub(super) fn declares_constants(input: &Expr, targets: &[SymbolId], free: &[SymbolId]) -> bool {
-    targets.len() == 2
-        && free == integration_constants()
-        && shape(input).is_ok_and(|s| s.conditions.is_empty() && s.dependent == targets)
+/// Recover the time variable even for prime notation, where it has no
+/// separate occurrence in the input. Only a general solution may also
+/// introduce the integration constants. An algebraic system declares neither.
+pub(super) fn declared_axis(
+    input: &Expr,
+    targets: &[SymbolId],
+    free: &[SymbolId],
+) -> Option<SymbolId> {
+    if targets.len() != 2 {
+        return None;
+    }
+    let s = shape(input).ok()?;
+    let valid = if s.conditions.is_empty() {
+        free == integration_constants()
+    } else {
+        free.is_empty()
+    };
+    (valid && s.dependent == targets).then_some(s.independent)
 }
 
 /// Entry point for `Obligation::OdeSystemCheck`.

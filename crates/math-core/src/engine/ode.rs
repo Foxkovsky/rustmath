@@ -70,6 +70,7 @@ pub(super) fn phase(
     phase: PhaseId,
     method: MethodId,
     problem: &Expr,
+    current: &Expr,
 ) -> Result<Option<KernelOutcome>, Unsupported> {
     if !is_ode_method(method) {
         return Ok(None);
@@ -79,7 +80,7 @@ pub(super) fn phase(
     };
     match phase {
         PhaseId::OdeSolveGeneral => general_auto(&parsed),
-        PhaseId::OdeApplyIvp => apply_ivp(&parsed),
+        PhaseId::OdeApplyIvp => apply_ivp(&parsed, current),
         _ => Ok(None),
     }
 }
@@ -88,6 +89,7 @@ pub(super) fn phase(
 pub(super) fn named_kernel(
     name: &str,
     problem: &Expr,
+    current: &Expr,
 ) -> Result<Option<KernelOutcome>, Unsupported> {
     if !name.starts_with("ode_") {
         return Ok(None);
@@ -99,7 +101,7 @@ pub(super) fn named_kernel(
         return Ok(None);
     };
     match name {
-        "ode_apply_ivp" => apply_ivp(&parsed),
+        "ode_apply_ivp" => apply_ivp(&parsed, current),
         "ode_second_const_coeff" => second_general(&parsed),
         "ode_cauchy_euler" => {
             if parsed.order == 2 {
@@ -376,7 +378,7 @@ fn separator_guard(step: &KernelStep) -> Option<Constraint> {
     }
 }
 
-fn apply_ivp(parsed: &OdeProblem) -> Result<Option<KernelOutcome>, Unsupported> {
+fn apply_ivp(parsed: &OdeProblem, current: &Expr) -> Result<Option<KernelOutcome>, Unsupported> {
     if parsed.conditions.is_empty() {
         return Ok(None);
     }
@@ -394,8 +396,7 @@ fn apply_ivp(parsed: &OdeProblem) -> Result<Option<KernelOutcome>, Unsupported> 
         return Ok(None);
     };
     let guards = first_guards(parsed, &particular, &[]);
-    let mut proof = m4_ode_support::ivp_proof(parsed, &solution, &particular);
-    proof.domain.constraints.extend(guards.iter().cloned());
+    let proof = m4_ode_support::ivp_proof(parsed, current, &solution, &particular, &guards);
     let mut result = outcome(
         particular.relation.clone(),
         Obligation::OdeCheck {

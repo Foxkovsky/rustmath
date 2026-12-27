@@ -86,27 +86,125 @@ fn nonzero(domain: &Domain, e: &Expr) -> bool {
             .any(|guard| matches!(guard, Constraint::NonZero(value) if m4_support::same(e, value)))
 }
 
-fn initial<'a>(conditions: &'a [Expr], y: &SymbolId) -> Option<(&'a Expr, &'a Expr)> {
-    let [Expr::Rel(RelOp::Eq, a, b)] = conditions else {
+pub(in super::super) fn condition_parts<'a>(
+    condition: &'a Expr,
+    y: &SymbolId,
+) -> Option<(u8, &'a Expr, &'a Expr)> {
+    let Expr::Rel(RelOp::Eq, a, b) = condition else {
         return None;
     };
-    for (call, val) in [(a, b), (b, a)] {
-        if let Expr::FuncCall {
-            name,
-            order: 0,
-            args,
-        } = call.as_ref()
+    for (call, claimed) in [(a, b), (b, a)] {
+        if let Expr::FuncCall { name, order, args } = call.as_ref()
             && name == y
             && let [point] = args.as_slice()
-            && (eval::constant_value(point).is_some()
-                || crate::verify::rat_interval::is_finite_real_const(point, 0)
-                    && crate::verify::trig_equiv_angles::pi_multiple(point).is_some())
-            && eval::constant_value(val).is_some()
+            && point.free_symbols().is_empty()
+            && claimed.free_symbols().is_empty()
         {
-            return Some((point, val));
+            return Some((*order, point, claimed));
         }
     }
     None
+}
+
+fn initial<'a>(conditions: &'a [Expr], y: &SymbolId) -> Option<(&'a Expr, &'a Expr)> {
+    let [condition] = conditions else {
+        return None;
+    };
+    let (0, t, v) = condition_parts(condition, y)? else {
+        return None;
+    };
+    ((eval::constant_value(t).is_some()
+        || crate::verify::rat_interval::is_finite_real_const(t, 0)
+            && crate::verify::trig_equiv_angles::pi_multiple(t).is_some())
+        && eval::constant_value(v).is_some())
+    .then_some((t, v))
+}
+
+/// An initial-value calculation must specialize this very family at the
+/// supplied point. A different equation with its own proof proves nothing
+/// about the integration constant in the parent step.
+pub(crate) fn bound_initial(
+    ctx: &VerificationContext<'_>,
+    step: &Step,
+    sol: &OdeSolution,
+    conditions: &[Expr],
+) -> Option<()> {
+    use crate::ast::{StepDetail, SubProofRole};
+    let Some(StepDetail::SubProof(proof)) = &step.detail else {
+        // A direct replay validates the whole IVP. Specializing a
+        // preceding general family also needs its own derivation.
+        return (&step.before == ctx.original_problem).then_some(());
+    };
+    if proof.role != SubProofRole::OdeIvp
+        || proof.domain.base_set != BaseSet::Real
+        || proof.confidence != Confidence::Proved
+        || proof.steps.is_empty()
+    {
+        return None;
+    }
+    if let Answer::Ode(child) = &proof.answer {
+        return (child == sol
+            && &proof.problem == ctx.original_problem
+            && super::super::domain_check::entails_domain(ctx.active_domain, &proof.domain)
+            && proof.target_vars.as_slice() == std::slice::from_ref(&sol.dependent_var))
+        .then_some(());
+    }
+    scalar_specialization(ctx, step, sol, conditions, proof)
+}
+
+fn scalar_specialization(
+    ctx: &VerificationContext<'_>,
+    step: &Step,
+    sol: &OdeSolution,
+    conditions: &[Expr],
+    proof: &crate::ast::SubProof,
+) -> Option<()> {
+    let Answer::RootSet {
+        roots,
+        completeness: crate::ast::Completeness::Complete,
+    } = &proof.answer
+    else {
+        return None;
+    };
+    let [root] = roots.as_slice() else {
+        return None;
+    };
+    let [k] = proof.target_vars.as_slice() else {
+        return None;
+    };
+    let [condition] = conditions else {
+        return None;
+    };
+    let (y, x) = (&sol.dependent_var, &sol.independent_var);
+    let (0, t, v) = condition_parts(condition, y)? else {
+        return None;
+    };
+    let (family, kept) = split_equations(&step.before)?;
+    let Expr::Rel(RelOp::Eq, left, right) = &family else {
+        return None;
+    };
+    if kept != conditions
+        || !ode_step_support::is_constant_symbol(k)
+        || k == x
+        || k == y
+        || ctx.original_problem.free_symbols().contains(k)
+        || !family.free_symbols().contains(y)
+        || !family.free_symbols().contains(k)
+        || !root.expr.free_symbols().is_empty()
+    {
+        return None;
+    }
+    let at = |side: &Expr| substitute(side, y, x, t, v);
+    let eq = Expr::rel(RelOp::Eq, at(left), at(right));
+    if eq != proof.problem
+        || !super::super::domain_check::intrinsic_only(&proof.domain, &eq)
+        || super::super::domain_check::check_domain(&proof.domain, &eq, &root.expr).is_err()
+    {
+        return None;
+    }
+    let result = ode_verify::relation_value(&sol.relation, y, x).ok()?;
+    let actual = |side: &Expr| substitute_expr(&substitute_expr(side, k, &root.expr), y, &result);
+    ode_step_support::equivalent(&actual(left), &actual(right), y).then_some(())
 }
 
 fn substitute(e: &Expr, y: &SymbolId, x: &SymbolId, t: &Expr, v: &Expr) -> Expr {
