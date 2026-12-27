@@ -57,7 +57,7 @@ pub(super) fn region_witnesses_tcb(
 ) -> Option<Vec<(QuadSurd, bool)>> {
     if let Some(p) = &pc.eq_pt {
         let s = QuadSurd::from_rat(p);
-        return satisfies_constraints(pc, &s).then(|| vec![(s, true)]);
+        return satisfies_constraints(pc, &s)?.then(|| vec![(s, true)]);
     }
     let mut all_crit: Vec<QuadSurd> = extra_crit.to_vec();
     for (_, poly) in &pc.poly_guards {
@@ -70,25 +70,26 @@ pub(super) fn region_witnesses_tcb(
     let probes = v_rat_cell_samples(&crit)?;
     let mut out = Vec::new();
     for pt in &crit {
-        if satisfies_constraints(pc, pt) {
+        if satisfies_constraints(pc, pt)? {
             out.push((pt.clone(), true));
         }
     }
     for pr in &probes {
-        if satisfies_constraints(pc, pr) {
+        if satisfies_constraints(pc, pr)? {
             out.push((pr.clone(), false));
         }
     }
     (!out.is_empty()).then_some(out)
 }
 
-fn satisfies_constraints(pc: &VParamConstraints, pt: &QuadSurd) -> bool {
-    pc.poly_guards.iter().all(|(op, poly)| {
-        poly.eval_surd(pt)
-            .ok()
-            .and_then(|v| v.sign_real().ok())
-            .is_some_and(|ord| v_rel_holds(*op, ord))
-    })
+fn satisfies_constraints(pc: &VParamConstraints, pt: &QuadSurd) -> Option<bool> {
+    for (op, guard) in &pc.poly_guards {
+        let sign = guard.eval_surd(pt).ok()?.sign_real().ok()?;
+        if !v_rel_holds(*op, sign) {
+            return Some(false);
+        }
+    }
+    Some(true)
 }
 
 pub(super) fn mismatch_err(ob: &Obligation) -> VerifyFailure {

@@ -250,3 +250,40 @@ fn direct_literal_root_claim_is_also_bound_to_the_parameter() {
         }
     });
 }
+
+fn poly_optimum(lo: &str, hi: &str, function: &str) -> String {
+    format!(
+        "{{function({{opt_min}},{{function({{set_in}},{{x}},{{function({{interval_cc}},{{{lo}}},{{{hi}}})}})}},{{{function}}})}}"
+    )
+}
+
+#[test]
+fn an_optimum_claim_must_hold_beyond_a_single_witness() {
+    // The true minimum on [0,1] equals a. A probe at a=0 also accepts a².
+    let sol = solve(&poly_optimum("0", "1", "x^2+a"), &Opts::new());
+    assert_eq!(sol.answer, Answer::Expr(Expr::sym("a")));
+    reject(&sol, |bad| {
+        let forged = Expr::pow(Expr::sym("a"), Expr::int(2));
+        bad.answer = Answer::Expr(forged.clone());
+        bad.steps[0].after = forged;
+    });
+}
+
+#[test]
+fn a_conditional_optimum_needs_an_identity_on_its_whole_branch() {
+    let sol = solve(&poly_optimum("0", "1", "x^2+a*x"), &Opts::new());
+    reject(&sol, |bad| {
+        let Answer::Conditional { branches } = &mut bad.answer else {
+            panic!("case split")
+        };
+        let b = branches
+            .iter_mut()
+            .find(|b| *b.answer == Answer::Expr(Expr::int(0)))
+            .expect("a>=0");
+        // On a>=0 the minimum is 0. Both the boundary and the old sample
+        // also satisfy a(a-2)=0. The value at a=1 exposes the forgery.
+        let forged = to_expr(&parse_protocol("{a*(a-2)}").expect("protocol")).expect("expression");
+        *b.answer = Answer::Expr(forged.clone());
+        b.steps[0].after = forged;
+    });
+}
