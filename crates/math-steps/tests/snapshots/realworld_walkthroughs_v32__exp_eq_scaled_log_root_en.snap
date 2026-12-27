@@ -9,6 +9,7 @@ domain: ℝ
 status: Symbolically proved
 step 0 [Transform]: Use injectivity | 3^(x/14) = 1/10 -> (1/14)*x = log(1/10,3)
   text: Use injectivity
-step 1 [Conclusion]: Rewrite the exponential equation with a common base | (1/14)*x = log(1/10,3) -> (1/14)*x = log(1/10,3)
-  text: Rewrite the exponential equation with a common base
+step 1 [Conclusion]: Divide by the leading coefficient | (1/14)*x = log(1/10,3) -> (1/14)*x = log(1/10,3)
+  text: Divide by the leading coefficient
   summary: 14*log_3(1/10)
+  calc: x = log_3(1/10)/1/14 = 14*log_3(1/10)

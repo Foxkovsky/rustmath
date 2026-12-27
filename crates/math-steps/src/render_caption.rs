@@ -148,10 +148,13 @@ pub(super) fn keys<'a>(
     steps: &'a [Step],
     index: usize,
     explain_key: &'a str,
-    geometric: bool,
+    extra: Option<&crate::render_arithmetic::Supplement>,
 ) -> (&'a str, &'a str) {
     let step = &steps[index];
-    if let Some(key) = school_caption(step, index == 0) {
+    if let Some(key) = extra
+        .and_then(|s| s.caption)
+        .or_else(|| school_caption(step, index == 0))
+    {
         return (key, key);
     }
     let input = steps.first().map(|s| &s.before);
@@ -181,7 +184,7 @@ pub(super) fn keys<'a>(
             "ineq_abs_split"
         }
         "ineq_find_critical_points" if seen("ineq_radical_domain") => "radical_eq_isolate_square",
-        "series_convergence_test" if geometric => "series_geometric_params",
+        "series_convergence_test" if extra.is_some() => "series_geometric_params",
         "powers_logs_abs" => "abs_nonnegative_arg",
         "kernel_trig_evaluate"
             if matches!(step.detail, Some(StepDetail::Calculations(_)))

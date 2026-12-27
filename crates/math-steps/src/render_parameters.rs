@@ -199,7 +199,7 @@ mod tests {
                 "param_v43_quad_solve",
             ] {
                 let steps = [conclusion(rule, expr.clone())];
-                assert_eq!(render_caption::keys(&steps, 0, rule, false), (key, key));
+                assert_eq!(render_caption::keys(&steps, 0, rule, None), (key, key));
                 for locale in [Locale::Ru, Locale::En, Locale::Ar] {
                     let label = render_detail::method_label(
                         "inequality_parametric",

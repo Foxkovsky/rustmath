@@ -8,24 +8,35 @@ use math_core::{
     Answer, Expr, FuncKind, LimitDir, RelOp, SeriesTestKind, Step, StepKind, StepReport, canon,
 };
 
+pub(super) struct Supplement {
+    pub detail: StepDetailCard,
+    pub caption: Option<&'static str>,
+}
+
 pub(super) fn calculations(
     steps: &[Step],
     step: &Step,
     answer: Option<&Answer>,
     locale: Locale,
     report: Option<&StepReport>,
-) -> Option<StepDetailCard> {
+) -> Option<Supplement> {
     if step.detail.is_some() {
         return None;
     }
+    let mut caption = None;
+    let confirmed = report
+        .is_some_and(|r| r.rule == step.rule && r.effective_confidence() == Some(step.confidence));
     let rows = match (step.rule.as_str(), &steps.first()?.before) {
         ("comb_cancel_factors", Expr::Func(FuncKind::Choose, args)) => choose(args, &step.after)?,
         ("sum_finite_eval", _) => finite(&step.before, &step.after)?,
         ("series_convergence_test", input) => geometric(input, answer?)?,
+        ("kernel_filter_domain_roots", _) if steps.len() > 1 && confirmed => {
+            let row = scaled_unknown(steps, step, answer?)?;
+            caption = Some("kernel_divide_leading_coeff");
+            vec![row]
+        }
         _ if steps.len() == 1
-            && report.is_some_and(|r| {
-                r.rule == step.rule && r.effective_confidence() == Some(step.confidence)
-            })
+            && confirmed
             && (step.kind == StepKind::Conclusion
                 || matches!(
                     step.rule.as_str(),
@@ -60,7 +71,59 @@ pub(super) fn calculations(
             })
         })
         .collect::<Vec<_>>();
-    (!lines.is_empty()).then_some(StepDetailCard::Calculations { lines })
+    (!lines.is_empty()).then_some(Supplement {
+        detail: StepDetailCard::Calculations { lines },
+        caption,
+    })
+}
+
+// Taking logarithms may leave k*x = c as the last checked relation. Show
+// how the reported root follows without changing the domain certificate.
+fn scaled_unknown(steps: &[Step], step: &Step, answer: &Answer) -> Option<Vec<Expr>> {
+    use math_core::ast::{InjectiveKind, Obligation};
+    if step.kind != StepKind::Conclusion
+        || step.before != step.after
+        || !step.args.is_empty()
+        || !step.substeps.is_empty()
+        || !matches!(&step.obligation,Obligation::DomainFilter{discarded} if discarded.is_empty())
+        || !steps.iter().any(|s| {
+            matches!(
+                s.obligation,
+                Obligation::ApplyInjective {
+                    kind: InjectiveKind::ExpTakeLog
+                }
+            )
+        })
+    {
+        return None;
+    }
+    let Answer::RootSet { roots, .. } = answer else {
+        return None;
+    };
+    let [root] = roots.as_slice() else {
+        return None;
+    };
+    let Expr::Rel(RelOp::Eq, left, right) = &step.before else {
+        return None;
+    };
+    let mut names = left.free_symbols();
+    let x = names.pop_first()?;
+    if !names.is_empty() || !right.free_symbols().is_empty() {
+        return None;
+    }
+    let affine = UniPoly::from_expr(left, &x).ok()??;
+    let k = affine.coeff(1);
+    if affine.degree() != Some(1) || !affine.coeff(0).is_zero() || k.is_one() {
+        return None;
+    }
+    let divide = Expr::mul(vec![
+        (**right).clone(),
+        Expr::pow(canon(&Expr::Rat(k)).ok()?, Expr::int(-1)),
+    ]);
+    if canon(&divide).ok()? != canon(&root.expr).ok()? {
+        return None;
+    }
+    Some(vec![Expr::Symbol(x), divide, root.expr.clone()])
 }
 
 fn choose(args: &[Expr], after: &Expr) -> Option<Vec<Vec<Expr>>> {

@@ -358,8 +358,7 @@ impl Context<'_> {
         let report = reports.iter().find(|report| report.step_index == index);
         let passed = report.map_or(self.fallback_ok, StepReport::passed);
         let extra = calculations(self.steps, step, final_answer, self.locale, report);
-        let geometric = rule_id == "series_convergence_test" && extra.is_some();
-        let (title, theory) = crate::render_caption::keys(self.steps, index, key, geometric);
+        let (title, theory) = crate::render_caption::keys(self.steps, index, key, extra.as_ref());
         let (text, title_spans, why) = self.caption(title, theory, key, &args)?;
         if let Some(card) = &why {
             theory_cards
@@ -380,7 +379,7 @@ impl Context<'_> {
                 )
             })
             .transpose()?
-            .or(extra);
+            .or_else(|| extra.map(|s| s.detail));
         let substeps = self.substeps(step, report, passed, theory_cards)?;
         let (before_display, after_display) = display_sides(step);
         Ok(StepCard {

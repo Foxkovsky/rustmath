@@ -243,3 +243,30 @@ fn school_domains_and_inverse_angles_use_their_own_theory() {
         }
     }
 }
+
+#[test]
+fn scaled_unknown_after_taking_a_log_has_a_division_step_in_every_locale() {
+    for (locale, _) in LOCALES {
+        for formula in [
+            "{5^(3*x)=7}",
+            "{3^(-2*y)=7}",
+            "{3^(frac({x},{14}))=frac({1},{10})}",
+            "{3^(2*x+1)=5}",
+        ] {
+            let view = common::render(formula, locale);
+            let last = &view.steps[view.steps.len() - 1];
+            assert_eq!(last.rule_id, "kernel_filter_domain_roots");
+            assert_eq!(last.explain_key, "kernel_divide_leading_coeff", "{formula}");
+            assert_eq!(last.why_id.as_deref(), Some("kernel_divide_leading_coeff"));
+            assert!(
+                matches!(&last.detail,Some(StepDetailCard::Calculations{lines}) if lines.len()==1 && lines[0].chain.len()>=2)
+            );
+            assert!(!last.text.contains("ARG"));
+        }
+        let plain = common::render("{3^x=5}", locale);
+        assert_ne!(
+            plain.steps[plain.steps.len() - 1].explain_key,
+            "kernel_divide_leading_coeff"
+        );
+    }
+}
