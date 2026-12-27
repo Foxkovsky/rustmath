@@ -19,7 +19,10 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.swing.Swing
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import org.rustmath.model.PlotDataDto
@@ -35,6 +38,8 @@ import org.rustmath.ui.theme.ThemeMode
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PlotNavigationGestureTest {
+    // Desktop's global snapshot manager dispatches on Swing. Drive the scene on the
+    // same thread so applying mutations cannot race the manual frame clock.
     private val clock = TestCoroutineScheduler()
 
     private fun ImageComposeScene.frames(count: Int = 3) {
@@ -42,12 +47,12 @@ class PlotNavigationGestureTest {
             Snapshot.sendApplyNotifications()
             clock.advanceTimeBy(16L)
             clock.runCurrent()
-            render(nanoTime = clock.currentTime * 1_000_000L)
+            render(nanoTime = clock.currentTime * 1_000_000L).close()
         }
     }
 
     @Test
-    fun delayedTapCannotSelectAReplacementMarker() {
+    fun delayedTapCannotSelectAReplacementMarker() = runBlocking(Dispatchers.Swing) {
         fun snapshot(i: Int) = PlotParamSnapshotDto("a = $i", markers = listOf(PlotMarkerDto(stepIndex = i)))
         var current by mutableStateOf(snapshot(0))
         val opened = mutableListOf<Int>()
@@ -86,8 +91,19 @@ class PlotNavigationGestureTest {
         }
     }
 
+    // requestScrollToItem updates the requested index before the lazy layout commits it.
+    // Wait for the measured item and its inset, including when a previous row is partly visible.
+    private fun ImageComposeScene.awaitRow(list: LazyListState, index: Int, offset: Int = 0) {
+        fun measuredOffset() = list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }?.offset
+        repeat(8) {
+            frames(1)
+            if (measuredOffset() == offset) return
+        }
+        assertEquals(offset, measuredOffset(), "Row $index not measured at the requested offset")
+    }
+
     @Test
-    fun motionChangesDoNotRepeatCompletedGuideNavigation() {
+    fun motionChangesDoNotRepeatCompletedGuideNavigation() = runBlocking(Dispatchers.Swing) {
         val list = LazyListState()
         var motion by mutableFloatStateOf(0f)
         var request by mutableIntStateOf(1)
@@ -99,11 +115,11 @@ class PlotNavigationGestureTest {
             }
         }
         try {
-            scene.frames()
+            scene.awaitRow(list, 15, offset = 8)
             val initial = list.firstVisibleItemIndex
             assertEquals(14, initial)
             list.requestScrollToItem(30)
-            scene.frames()
+            scene.awaitRow(list, 30)
             assertEquals(30, list.firstVisibleItemIndex)
             motion = 1f
             scene.frames(3)
@@ -111,17 +127,17 @@ class PlotNavigationGestureTest {
             scene.frames()
             assertEquals(30, list.firstVisibleItemIndex)
             request++
-            scene.frames()
+            scene.awaitRow(list, 15, offset = 8)
             assertEquals(initial, list.firstVisibleItemIndex)
             motion = 1f
             request = 0
             plotRequest++
             scene.frames(3)
             motion = 0f
-            scene.frames()
+            scene.awaitRow(list, 50)
             assertEquals(50, list.firstVisibleItemIndex, "Reducing motion finishes the pending plot scroll")
             list.requestScrollToItem(30)
-            scene.frames()
+            scene.awaitRow(list, 30)
             motion = 1f
             scene.frames(30)
             assertEquals(30, list.firstVisibleItemIndex)
