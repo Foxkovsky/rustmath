@@ -399,18 +399,7 @@ pub(super) fn read(
     m: &mut Meter<'_>,
     differentiate: bool,
 ) -> Result<Value> {
-    let n = program.terms.len();
-    if n == 0 {
-        return Err(CertError::MalformedEnvelope("empty_program"));
-    }
-    if n > m.limit.arithmetic.max_nodes {
-        return Err(CertError::BudgetExceeded("nodes"));
-    }
-    m.pay(n, n.saturating_mul(size_of::<Value>() + 16))?;
-    let mut values = Vec::with_capacity(n);
-    let mut used = vec![false; n];
-    let mut depths = vec![1usize; n];
-    for (i, t) in program.terms.iter().enumerate() {
+    let root = program.evaluate(m, |t, operands, m| {
         m.pay(line.len(), line.len().saturating_mul(2))?;
         let v = match t {
             Term::Variable { name } if name == var => {
@@ -421,24 +410,8 @@ pub(super) fn read(
             Term::Number { decimal: text } => {
                 Value::Scalar(Scalar::new(constant(decimal(text, m)?), line))
             }
-            Term::Apply { op, args } => {
-                m.pay(args.len(), args.len().saturating_mul(size_of::<&Value>()))?;
-                let mut operands = Vec::with_capacity(args.len());
-                for index in args {
-                    let j = *index as usize;
-                    let arg = values
-                        .get(j)
-                        .ok_or(CertError::MalformedEnvelope("forward_reference"))?;
-                    depths[i] = depths[i].max(1 + depths[j]);
-                    used[j] = true;
-                    operands.push(arg);
-                }
-                apply(*op, &operands, line, m)?
-            }
+            Term::Apply { op, .. } => apply(*op, operands, line, m)?,
         };
-        if depths[i] > m.limit.arithmetic.max_depth {
-            return Err(CertError::BudgetExceeded("depth"));
-        }
         // A squared radical could otherwise masquerade as an ordinary
         // quotient with a closed endpoint. This rule assumes an open domain.
         if differentiate
@@ -452,16 +425,12 @@ pub(super) fn read(
         {
             return Err(CertError::UnsupportedOperator);
         }
-        values.push(v);
-    }
-    if used[..n - 1].iter().any(|v| !*v) {
-        return Err(CertError::MalformedEnvelope("unreachable_term"));
-    }
-    finish_program(values.pop(), differentiate, m)
+        Ok(v)
+    })?;
+    finish_program(root, differentiate, m)
 }
 
-fn finish_program(root: Option<Value>, differentiate: bool, m: &mut Meter<'_>) -> Result<Value> {
-    let root = root.ok_or(CertError::MalformedEnvelope("empty_program"))?;
+fn finish_program(root: Value, differentiate: bool, m: &mut Meter<'_>) -> Result<Value> {
     if !differentiate {
         return Ok(root);
     }

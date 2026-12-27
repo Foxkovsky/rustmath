@@ -3,12 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Mode {
-    School,
-    Programmable,
-}
+use super::{Mode, Program};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -28,50 +23,6 @@ pub enum Goal {
     Solutions,
     /// Each true point of the first predicate satisfies the second.
     Implies,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Op {
-    Add,
-    Subtract,
-    Negate,
-    Multiply,
-    Divide,
-    Power,
-    Sqrt,
-    Root,
-    Abs,
-    Equal,
-    NotEqual,
-    Less,
-    LessEqual,
-    Greater,
-    GreaterEqual,
-    And,
-    Or,
-    Not,
-    Implies,
-    Equivalent,
-    Element,
-    Require,
-    System,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
-pub enum Term {
-    Number { decimal: String },
-    Variable { name: String },
-    Reals,
-    Apply { op: Op, args: Vec<u32> },
-}
-
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Program {
-    /// The last instruction is the root. All instructions must be reachable.
-    pub terms: Vec<Term>,
 }
 
 /// This schema is restricted to the real line with one named indeterminate.

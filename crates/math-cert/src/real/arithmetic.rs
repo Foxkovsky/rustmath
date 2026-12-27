@@ -6,45 +6,7 @@ use crate::{CertError, ExactRat as Q, poly_q};
 
 pub(super) type P = Vec<Q>;
 
-pub(super) fn rational(text: &str, m: &mut Meter<'_>) -> Result<Q> {
-    m.pay(text.len(), text.len().saturating_mul(4))?;
-    if text.len() as u64 > m.bits().saturating_add(4) {
-        return Err(CertError::BudgetExceeded("coefficient"));
-    }
-    let (a, d) = text.split_once('/').unwrap_or((text, "1"));
-    let q = Q::from_decimal_pair(a, d, m.bits())?;
-    if q.canonical() != text {
-        return Err(CertError::NonCanonicalRational);
-    }
-    Ok(q)
-}
-
-pub(super) fn decimal(text: &str, m: &mut Meter<'_>) -> Result<Q> {
-    m.pay(text.len(), text.len().saturating_mul(8))?;
-    if text.len() as u64 > m.bits().saturating_add(3) {
-        return Err(CertError::BudgetExceeded("literal"));
-    }
-    let (whole, frac) = text.split_once('.').unwrap_or((text, ""));
-    if whole.is_empty()
-        || (whole.starts_with('0') && whole.len() > 1)
-        || text.ends_with('.')
-        || frac.ends_with('0')
-        || !whole
-            .bytes()
-            .chain(frac.bytes())
-            .all(|c| c.is_ascii_digit())
-    {
-        return Err(CertError::NonCanonicalRational);
-    }
-    if frac.is_empty() {
-        return rational(whole, m);
-    }
-    let digits = format!("{whole}{frac}");
-    let n = digits.trim_start_matches('0');
-    let numerator = rational(n, m)?;
-    let denominator = rational(&format!("1{}", "0".repeat(frac.len())), m)?;
-    numerator.checked_div(&denominator, m.bits())
-}
+pub(super) use crate::program::{decimal, rational};
 
 pub(super) fn polynomial(xs: &[String], m: &mut Meter<'_>) -> Result<P> {
     m.coefficients(xs.len())?;
