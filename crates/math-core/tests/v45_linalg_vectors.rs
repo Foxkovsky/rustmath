@@ -81,30 +81,62 @@ fn underdetermined_indexed_linear_systems_solve_and_verify_without_hints() {
 }
 
 #[test]
-fn parametric_system_still_requires_unknowns_assumption() {
-    let sys = Expr::system(vec![
-        Expr::rel(
-            RelOp::Eq,
-            Expr::add(vec![
-                Expr::mul(vec![Expr::sym("a"), Expr::sym("x")]),
-                Expr::sym("y"),
-            ]),
-            Expr::int(1),
-        ),
-        Expr::rel(
-            RelOp::Eq,
-            Expr::add(vec![
-                Expr::sym("x"),
-                Expr::mul(vec![Expr::sym("a"), Expr::sym("y")]),
-            ]),
-            Expr::int(1),
-        ),
-    ]);
+fn infer_conventional_unknowns_only_when_the_target_is_unambiguous() {
+    let system = |x: &str, y: &str| {
+        Expr::system(vec![
+            Expr::rel(
+                RelOp::Eq,
+                Expr::add(vec![
+                    Expr::mul(vec![Expr::sym("a"), Expr::sym(x)]),
+                    Expr::sym(y),
+                ]),
+                Expr::int(1),
+            ),
+            Expr::rel(
+                RelOp::Eq,
+                Expr::add(vec![
+                    Expr::sym(x),
+                    Expr::mul(vec![Expr::sym("a"), Expr::sym(y)]),
+                ]),
+                Expr::int(1),
+            ),
+        ])
+    };
+    let sys = system("x", "y");
+    let (implicit, report) = solve_with_report(&sys, &Opts::new()).unwrap();
+    assert!(report.passed());
+    let targets = vec![SymbolId::new("x"), SymbolId::new("y")];
+    assert_eq!(implicit.target_vars, targets);
+    let (explicit, report) =
+        solve_with_report(&sys, &Opts::new().with_system_vars(targets)).unwrap();
+    assert!(report.passed());
+    assert_eq!(implicit.target_vars, explicit.target_vars);
+    let outcomes = |result: Answer| {
+        let Answer::Conditional { branches } = result else {
+            panic!("expected a parameter split")
+        };
+        assert_eq!(branches.len(), 3);
+        branches
+            .into_iter()
+            .map(|b| {
+                let guards = b
+                    .condition
+                    .guards()
+                    .iter()
+                    .map(|g| (g.op(), math_core::canon(g.lhs()).unwrap()))
+                    .collect::<std::collections::BTreeSet<_>>();
+                (guards, b.answer)
+            })
+            .collect::<std::collections::BTreeMap<_, _>>()
+    };
+    assert_eq!(outcomes(implicit.answer), outcomes(explicit.answer));
+
+    let sys = system("u", "v");
     assert_eq!(
         solve_with_report(&sys, &Opts::new()),
         Err(Unsupported::NeedsAssumption {
             reason: "parametric_system_specify_unknowns",
-            symbols: vec![SymbolId::new("a"), SymbolId::new("x"), SymbolId::new("y")],
+            symbols: vec![SymbolId::new("a"), SymbolId::new("u"), SymbolId::new("v")],
         })
     );
 }

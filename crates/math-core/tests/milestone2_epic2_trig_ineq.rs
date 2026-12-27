@@ -207,11 +207,18 @@ fn direct_periodic_claims_require_all_unit_circle_roots() {
 
 #[test]
 fn sign_charts_must_not_erase_zero_power_holes() {
-    for text in [
-        "{root2({frac({x*x^0},{2-x})})<1}",
-        "{frac({x^2+2},{root2({x^2+x^0})})>=2}",
-        "{2^(x*x^0)<=4^x}",
-    ] {
+    use math_core::ast::{Bound, Interval};
+    // For 0 <= x/(2-x) < 1, x=0 is the only removable endpoint.
+    // The original x^0 forbids it regardless of any simplification.
+    let mut sol = checked("{root2({frac({x*x^0},{2-x})})<1}");
+    let Answer::IntervalSet { intervals, .. } = &mut sol.answer else {
+        panic!("expected interval")
+    };
+    let open = Interval::new(Bound::open(Expr::int(0)), Bound::open(Expr::int(1))).unwrap();
+    assert_eq!(intervals.as_slice(), &[open]);
+    intervals[0] = Interval::new(Bound::closed(Expr::int(0)), Bound::open(Expr::int(1))).unwrap();
+    assert!(!verify(&sol).passed());
+    for text in ["{frac({x^2+2},{root2({x^2+x^0})})>=2}", "{2^(x*x^0)<=4^x}"] {
         let invalid = to_expr_for_solve(&parse_protocol(text).unwrap()).unwrap();
         assert!(solve(&invalid, &Opts::new()).is_err(), "{text}");
     }

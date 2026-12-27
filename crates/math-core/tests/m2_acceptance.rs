@@ -6,7 +6,7 @@
 mod acceptance {
 use std::collections::BTreeMap;
 use math_core::ast::{Answer, Bound, ConditionalBranch, Confidence, Endpoint, Expr, Guard, Interval,
-    MethodId, Opts, RelOp, Solution, SymbolId, Unsupported};
+    MethodId, Opts, RelOp, Solution, SymbolId};
 use math_core::canon::surd::QuadSurd;
 use math_core::num::{Int, Rat};
 use math_core::poly::multivar::MultiPoly;
@@ -325,9 +325,24 @@ fn six_witnesses() -> [[(&'static str, i64); 3]; 6] {
     assert!(matches!(solution.answer, Answer::SystemSolution { .. }));
     assert_eq!(solution.method, MethodId::SystemParametric);
 }
-#[test] fn det_a2_minus_two_is_out_of_scope() {
-    let problem = expr("{system({=({a*x+y},{1})},{=({2x+a*y},{1})})}");
-    assert_eq!(solve(&problem, &opts(&["x", "y"])), Err(Unsupported::OutOfScope("det_irreducible_over_q")));
+#[test] fn det_a2_minus_two_covers_both_irrational_singularities() {
+    let solution = solve_vars("{system({=({a*x+y},{1})},{=({2x+a*y},{1})})}", &["x", "y"]);
+    let all = branches(&solution);
+    assert_eq!(all.len(), 2);
+    for sign in [-1, 1] {
+        let a = QuadSurd::new(Rat::zero(), Rat::from_i64(sign), Int::from_i64(2)).unwrap();
+        let hits: Vec<_> = all.iter().filter(|b| b.condition.guards().iter().all(|g| {
+            let p = math_core::poly::UniPoly::from_expr(g.lhs(), &SymbolId::new("a")).unwrap().unwrap();
+            let zero = p.eval_surd(&a).unwrap().is_zero();
+            match g.op() { RelOp::Eq => zero, RelOp::Neq => !zero, _ => false }
+        })).collect();
+        assert_eq!(hits.len(), 1);
+        assert!(matches!(&*hits[0].answer, Answer::NoSolution { .. }));
+    }
+    let at = values(&[("a", 0)]);
+    let regular = assignments(select(all, &[("a", 0)]), &at).unwrap();
+    assert_eq!(regular[&SymbolId::new("x")], canon(&expr("{1/2}")).unwrap());
+    assert_eq!(regular[&SymbolId::new("y")], Expr::int(1));
 }
 #[test] fn repeated_solves_are_byte_identical() {
     let cases = [("{x^2-5x+6=0}", Opts::new()), ("{a*x^2+b*x+c=0}", Opts::new().with_target_var(SymbolId::new("x"))),
