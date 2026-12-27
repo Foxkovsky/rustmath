@@ -297,6 +297,7 @@ pub(crate) fn arith_kernel(
             rect_expr(&value)?,
             (!value.re.is_zero() && !value.im.is_zero()).then_some((value.re, value.im)),
         ),
+        Err(err @ Unsupported::OutOfScope("complex_arg_use_polar")) => return Err(err),
         Err(_) => {
             let ms = super::complex_multisurd::eval_expr(current)?;
             (ms.to_expr()?, None)
