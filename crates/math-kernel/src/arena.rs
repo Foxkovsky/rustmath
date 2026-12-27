@@ -75,6 +75,7 @@ pub enum Error {
     InvalidNumber,
     InvalidSymbol,
     InvalidOrigin,
+    InvalidRule,
     Capacity,
 }
 
@@ -91,6 +92,9 @@ impl fmt::Display for Error {
             Self::InvalidPath => f.write_str("the occurrence path does not exist"),
             Self::InvalidNumber => f.write_str("expected an unsigned decimal literal"),
             Self::InvalidSymbol => f.write_str("invalid symbol"),
+            Self::InvalidRule => {
+                f.write_str("expected a first-order structural rule with bound placeholders")
+            }
             Self::InvalidOrigin => f.write_str("source occurrence does not match the expression"),
             Self::Capacity => f.write_str("graph storage exhausted"),
         }

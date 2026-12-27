@@ -28,6 +28,8 @@ pub struct Expansion {
     pub bindings: Vec<String>,
     /// Function displays are scoped previews, not standalone definitions.
     pub contains_function: bool,
+    /// Number of structural matches. A rule is not an equality proof.
+    pub rewrites: usize,
 }
 
 impl Session {
@@ -97,6 +99,7 @@ impl Session {
                 original,
                 bindings: vec![],
                 contains_function: false,
+                rewrites: 0,
             });
         }
         Runtime::start(self.context.clone(), b)?.run(original)
@@ -183,6 +186,7 @@ struct Runtime<'b> {
     names: BTreeSet<Name>,
     used: BTreeSet<Name>,
     serial: usize,
+    rewrites: usize,
 }
 
 impl<'b> Runtime<'b> {
@@ -201,6 +205,7 @@ impl<'b> Runtime<'b> {
             names: BTreeSet::new(),
             used: BTreeSet::new(),
             serial: 0,
+            rewrites: 0,
         })
     }
 

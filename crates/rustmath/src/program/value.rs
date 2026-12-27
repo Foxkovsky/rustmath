@@ -141,6 +141,38 @@ impl Runtime<'_> {
         })
     }
 
+    pub(super) fn rule(&self, args: &[Id]) -> Result<(Id, Id, Id)> {
+        match args {
+            [subject, pattern, template] => Ok((*subject, *pattern, *template)),
+            [subject, rule] => {
+                if let Term::Apply { head, args } = self.arena.term(*rule)?
+                    && self.arena.term(*head)?.as_system() == Some("Rule")
+                    && let [lhs, rhs] = args.as_ref()
+                {
+                    return Ok((*subject, *lhs, *rhs));
+                }
+                Err(Error::Invalid("replace expects a rule"))
+            }
+            _ => Err(Error::Invalid(
+                "replace expects a subject, pattern and template",
+            )),
+        }
+    }
+
+    pub(super) fn replace(&mut self, subject: Value, pattern: Id, template: Id) -> Result<Value> {
+        let old = subject.scalar()?;
+        let edit = self.arena.replace_all(old, pattern, template, self.b)?;
+        self.rewrites = self.rewrites.saturating_add(edit.matches);
+        if edit.root == old {
+            return Ok(subject);
+        }
+        let mut result = Value::atom(edit.root);
+        if matches!(self.arena.term(edit.root)?, Term::Apply { .. }) {
+            result.required = Some(edit.root);
+        }
+        self.restrict(result, subject.required)
+    }
+
     pub(super) fn simplified(&mut self, operand: Value) -> Result<Value> {
         let expr = self.arena.snapshot(operand.scalar()?, self.b)?;
         let names = expr.names(self.b)?;

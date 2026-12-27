@@ -124,3 +124,22 @@ fn replay_requires_the_expanded_statement_and_preserves_partial_domains() -> Res
     );
     Ok(())
 }
+
+#[test]
+fn structural_rules_never_claim_a_proof_for_the_edit() -> Result {
+    let mut c = Client::new()?;
+    let result = c.call(
+        "evaluate",
+        json!({
+            "interpretation":"programmable",
+            "expression":r"\operatorname{replace}(x,x,x+1)"
+        }),
+    )?;
+    assert_eq!(result["expansion"]["rewrites"], 1);
+    assert_eq!(result["expansion"]["certified"], false);
+    assert_eq!(result["expansion"]["rule_status"], "not_checked");
+    assert_eq!(result["result"]["value_claim"]["left"], "x + 1");
+    let proof = c.call("transform", json!({"left":"x","right":"x+1"}))?;
+    assert_eq!(proof["status"], "disproved");
+    Ok(())
+}

@@ -41,7 +41,7 @@ different trust boundaries.
   expressions, including cancellations, poles and negative exponents.
 - The [program interpreter](LATEX.md) supports captured and delayed
   definitions, lexical closures, local bindings, strict lists, composition,
-  mapping and bounded recursion. Branches require closed rational
+  mapping, first-order structural replacement and bounded recursion. Branches require closed rational
   comparisons. Function previews are scoped. Proofs cover expanded
   mathematical statements. A certificate for program evaluation itself
   remains open. The [local server](PROTOCOL.md) shares this implementation.

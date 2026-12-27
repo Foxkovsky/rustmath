@@ -112,6 +112,11 @@ to 6. The operator binds a formal variable before applying the argument.
 Negative powers, poles and cancelled factors still restrict its domain.
 Request `differentiate` separately to certify the derivative itself.
 
+For `replace`, `expansion.rewrites` counts distinct structural matches.
+The server marks executed rules as `not_checked`. To prove an edit, call
+`transform` with the original input, proposed output and any necessary
+guards, and examine its independent domain and equality obligations.
+
 The `expansion` object reports `certified` as false. Execution, including
 the choice of an arm in a conditional, is outside the proof boundary.
 The mathematical status belongs to the expanded claim. In the example the

@@ -71,7 +71,7 @@ fn convention_for_calls_is_explicit() -> Result<(), Diagnostic> {
         r"\mathit{let}(x)",
         r"\operatorname{apply}(f(x),y)",
         r"\operatorname{map}(x\mapsto x^2,\operatorname{list}(1,2))",
-        r"\operatorname{replace}(f(a,a),f(\square_u,\square_u),u)",
+        r"\operatorname{replace}(f(a,a),f(\square_u,\square_u),\square_u)",
     ] {
         roundtrip(source, Programmable)?;
     }

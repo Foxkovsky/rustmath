@@ -16,6 +16,7 @@ enum Action {
     Restrict(Id),
     List(usize),
     Branch(Scope, Id, Id),
+    Replace(Id, Id),
     Derive(Scope, Name, Name),
     Let(Scope, Name, Id),
 }
@@ -82,6 +83,7 @@ impl Runtime<'_> {
             original,
             expression: self.arena.freeze(value.display)?,
             contains_function: value.contains_function,
+            rewrites: self.rewrites,
             bindings,
         })
     }
@@ -122,6 +124,11 @@ impl Runtime<'_> {
                 };
                 stack.visit(selected, scope);
             }
+            Action::Replace(pattern, template) => {
+                let subject = stack.pop()?;
+                let result = self.replace(subject, pattern, template)?;
+                stack.results.push(result);
+            }
             Action::Derive(scope, target, formal) => {
                 let input = self.arena.snapshot(stack.pop()?.scalar()?, self.b)?;
                 let f = math_algebra::reduce(&input, &formal, self.b)?;
@@ -137,6 +144,20 @@ impl Runtime<'_> {
         Ok(())
     }
 
+    fn closure(&mut self, id: Id, param: Id, body: Id, scope: Scope) -> Result<Value> {
+        let parameter = self.name(param)?;
+        let display = self.quote(id, scope)?;
+        self.store(
+            display,
+            Data::Closure {
+                parameter,
+                body,
+                scope,
+            },
+            None,
+        )
+    }
+
     fn visit(&mut self, id: Id, scope: Scope, stack: &mut Stack) -> Result<()> {
         if let Some(value) = self.cache.get(&(id, scope)) {
             stack.results.push(*value);
@@ -150,6 +171,14 @@ impl Runtime<'_> {
                 self.b.work(args.len() as u64)?;
                 self.b.reserve(args.len().saturating_mul(288))?;
                 match (self.arena.term(head)?.as_system(), args.as_ref()) {
+                    (Some(op::REPLACE), operands) => {
+                        let (subject, pattern, template) = self.rule(operands)?;
+                        stack.push(Action::Replace(pattern, template));
+                        stack.visit(subject, scope);
+                    }
+                    (Some(op::PATTERN | "Rule"), _) => {
+                        return Err(Error::Invalid("pattern syntax requires replace"));
+                    }
                     (Some("Differentiate"), [expr, param]) => {
                         let target = self.name(*param)?;
                         // No LaTeX input can spell this internal name. The
@@ -161,14 +190,7 @@ impl Runtime<'_> {
                         stack.visit(*expr, local);
                     }
                     (Some(op::LAMBDA), [param, body]) => {
-                        let parameter = self.name(*param)?;
-                        let display = self.quote(id, scope)?;
-                        let closure = Data::Closure {
-                            parameter,
-                            body: *body,
-                            scope,
-                        };
-                        stack.results.push(self.store(display, closure, None)?);
+                        stack.results.push(self.closure(id, *param, *body, scope)?);
                     }
                     (Some(op::LET), [param, value, body]) => {
                         stack.push(Action::Let(scope, self.name(*param)?, *body));

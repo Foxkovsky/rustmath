@@ -51,6 +51,9 @@ impl From<math_kernel::Error> for Error {
     fn from(e: math_kernel::Error) -> Self {
         match e {
             math_kernel::Error::Resource(r) => Self::Resource(r),
+            math_kernel::Error::InvalidRule => {
+                Self::Invalid("expected first-order terms and declared placeholders in replace")
+            }
             other => Self::Graph(other),
         }
     }

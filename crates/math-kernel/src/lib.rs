@@ -8,7 +8,9 @@ mod arena;
 mod budget;
 mod context;
 pub mod op;
+mod pattern;
 mod traverse;
+pub use pattern::Replacement;
 
 pub use arena::{Builder, Edge, Error, Expr, Id, Namespace, Term};
 pub use budget::{Budget, Cancellation, Limits, Resource, Usage};

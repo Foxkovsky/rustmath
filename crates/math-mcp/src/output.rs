@@ -65,11 +65,14 @@ impl View {
         let x = &evaluation.expansion;
         let mut expansion = json!({
             "certified":false,"expression":latex(&x.expression, b)?,
-            "contains_function":x.contains_function
+            "contains_function":x.contains_function,"rewrites":x.rewrites
         });
         if self.detail != Detail::Minimal {
             expansion["input"] = json!(latex(&x.original, b)?);
             expansion["bindings"] = json!(x.bindings);
+        }
+        if x.rewrites > 0 {
+            expansion["rule_status"] = json!("not_checked");
         }
         if x.contains_function {
             expansion["note"] = json!("Function previews depend on their original environment");

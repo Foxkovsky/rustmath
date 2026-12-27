@@ -49,7 +49,7 @@ premise to the question.
 
 Examples of supported syntax include `x \mapsto x^2`,
 `\operatorname{map}(f,\operatorname{list}(1,2))` and
-`\operatorname{replace}(f(a,a),f(\square_u,\square_u),u)`. The parser
+`\operatorname{replace}(f(a,a),f(\square_u,\square_u),\square_u)`. The parser
 recognizes these forms without executing them. Consult the operation
 capabilities for evaluation support.
 
@@ -75,6 +75,24 @@ zero. Expansion can introduce `\operatorname{require}` to carry this
 restriction, including when a local binding discards the argument.
 Recursion, including cycles between definitions, consumes the same
 depth, work and storage budget as the rest of the query.
+
+### Structural replacement
+
+`\operatorname{replace}(x-x,\square_u-\square_u,0)` matches the two
+occurrences of `x` with the same placeholder. The two sides of a rule
+can also be grouped as `\operatorname{rule}(pattern,template)`.
+Write `\square_u` on both sides to use a matched term. Every ordinary
+symbol in a pattern or template is literal. Templates are quoted and
+cannot call program instructions. The subject is evaluated first.
+
+Matches are syntactic, top down and outermost. An equal subgraph is
+processed once across all its occurrences. Heads are fixed. Matching
+does not cross closures or introduce binders. A replaced term is never
+examined again during that pass. Evaluation retains the original scalar
+domain as an additional requirement. A new denominator may restrict the
+result further. To check a claimed equality, compare the original and
+the replacement with the strict goal. The replacement itself gives no
+such evidence.
 
 ## Replay
 
