@@ -120,31 +120,48 @@ fn primitive_gcd(a: &MultiPoly, b: &MultiPoly, depth: usize) -> Result<MultiPoly
     if a == b {
         return normalize_sign(a);
     }
-    // Strip common monomial factor first (O(vars) fast path for monomials).
-    let common_mono = common_monomial(a, b);
-    let (a_red, b_red) = if common_mono.is_empty() {
-        (a.clone(), b.clone())
-    } else {
-        let m_poly = MultiPoly::from_terms(BTreeMap::from([(common_mono.clone(), Rat::one())]))?;
-        let Some(ar) = a.exact_div_by(&m_poly)? else {
-            return Err(Unsupported::OutOfScope("poly_gcd_div_failure"));
-        };
-        let Some(br) = b.exact_div_by(&m_poly)? else {
-            return Err(Unsupported::OutOfScope("poly_gcd_div_failure"));
-        };
-        (ar, br)
-    };
+    let (a_red, b_red, common) = cancel_monomial(a.clone(), b.clone())?;
     let rest = if a_red.as_constant().is_some() || b_red.as_constant().is_some() {
         MultiPoly::one()
     } else {
         primitive_gcd_coprime_mono(&a_red, &b_red, depth)?
     };
-    if common_mono.is_empty() {
-        normalize_sign(&rest)
-    } else {
-        let m_poly = MultiPoly::from_terms(BTreeMap::from([(common_mono, Rat::one())]))?;
-        normalize_sign(&m_poly.checked_mul(&rest)?)
+    match common {
+        None => normalize_sign(&rest),
+        Some(m) => normalize_sign(&m.checked_mul(&rest)?),
     }
+}
+
+/// Divide both polynomials by the same coefficient-one monomial in a single
+/// pass over their terms. No polynomial long division or coefficient rounding.
+pub(crate) fn cancel_monomial(
+    a: MultiPoly,
+    b: MultiPoly,
+) -> Result<(MultiPoly, MultiPoly, Option<MultiPoly>), Unsupported> {
+    let common = common_monomial([&a, &b]);
+    if common.is_empty() {
+        return Ok((a, b, None));
+    }
+    let strip = |p: &MultiPoly| {
+        let terms = p
+            .terms()
+            .iter()
+            .map(|(mon, c)| {
+                let m = super::multivar::divide_monomials(mon, &common)
+                    .ok_or(Unsupported::OutOfScope("poly_gcd_div_failure"))?;
+                Ok((m, c.clone()))
+            })
+            .collect::<Result<_, Unsupported>>()?;
+        MultiPoly::from_terms(terms)
+    };
+    Ok((
+        strip(&a)?,
+        strip(&b)?,
+        Some(MultiPoly::from_terms(BTreeMap::from([(
+            common,
+            Rat::one(),
+        )]))?),
+    ))
 }
 
 fn primitive_gcd_coprime_mono(
@@ -296,8 +313,8 @@ fn to_unipoly(p: &MultiPoly, var: &SymbolId) -> Result<UniPoly, Unsupported> {
     UniPoly::from_coeffs(coeffs)
 }
 
-fn common_monomial(a: &MultiPoly, b: &MultiPoly) -> Monomial {
-    let mut iter = a.terms().keys().chain(b.terms().keys());
+pub(super) fn common_monomial<'a>(polys: impl IntoIterator<Item = &'a MultiPoly>) -> Monomial {
+    let mut iter = polys.into_iter().flat_map(|p| p.terms().keys());
     let Some(first) = iter.next() else {
         return Monomial::new();
     };

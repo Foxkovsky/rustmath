@@ -121,6 +121,7 @@ fn parameter_system_proofs_do_not_accept_a_shrunken_domain_or_unrelated_steps() 
     let sol = split(FAMILY);
     for mode in [
         "domain",
+        "hidden_pole",
         "assignment",
         "partial",
         "leaf",
@@ -147,6 +148,10 @@ fn parameter_system_proofs_do_not_accept_a_shrunken_domain_or_unrelated_steps() 
         match mode {
             "domain" => {
                 bad.domain.insert(Constraint::non_zero(Expr::sym("b")));
+            }
+            "hidden_pole" => {
+                bad.domain
+                    .insert(Constraint::non_zero(expr("{frac({b-2},{b-2})+1}")));
             }
             "assignment" => *assignments.values_mut().next().unwrap() = Expr::int(42),
             "partial" => *completeness = Completeness::SoundOnly,

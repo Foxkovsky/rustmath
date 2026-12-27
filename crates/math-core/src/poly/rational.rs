@@ -315,7 +315,22 @@ fn collect_mul(items: &[Expr], var: &SymbolId) -> Result<Option<Collected>, Unsu
     Ok(Some(accumulated))
 }
 
-fn signed_int_i64(expr: &Expr) -> Option<i64> {
+pub(crate) const MAX_MONOMIAL_EXP: u32 = 128;
+
+/// True when `expr` is built purely from rationals, symbols, `+`, `*`, and bounded integer powers.
+pub(crate) fn is_pure_algebraic_expr(expr: &Expr) -> bool {
+    match expr {
+        Expr::Int(_) | Expr::Rat(_) | Expr::Symbol(_) => true,
+        Expr::Add(items) | Expr::Mul(items) => items.iter().all(is_pure_algebraic_expr),
+        Expr::Pow(base, exp) => {
+            signed_int_i64(exp).is_some_and(|n| n.unsigned_abs() <= u64::from(MAX_MONOMIAL_EXP))
+                && is_pure_algebraic_expr(base)
+        }
+        _ => false,
+    }
+}
+
+pub(crate) fn signed_int_i64(expr: &Expr) -> Option<i64> {
     match expr {
         Expr::Int(v) => v.to_i64(),
         Expr::Mul(items) => match items.as_slice() {

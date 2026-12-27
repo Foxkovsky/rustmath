@@ -53,7 +53,20 @@ pub(super) fn intrinsic_only(active: &Domain, problem: &Expr) -> bool {
     }
     let mut intrinsic = Domain::real();
     collect_required(problem, BaseSet::Real, &mut intrinsic.constraints);
-    super::domain_check_imply::covers_set(&intrinsic, &active.constraints).is_ok()
+    entails_domain(&intrinsic, active)
+}
+
+/// Every proposed constraint must be defined as well as true. For example
+/// 1 + (x-2)/(x-2) != 0 cannot be attached to a domain containing x = 2.
+pub(super) fn entails_domain(active: &Domain, proposed: &Domain) -> bool {
+    if active.base_set != proposed.base_set {
+        return false;
+    }
+    let mut required = proposed.constraints.clone();
+    for constraint in &proposed.constraints {
+        collect_required(constraint.expr(), proposed.base_set, &mut required);
+    }
+    super::domain_check_imply::covers_set(active, &required).is_ok()
 }
 /// Collects every domain guard required by `expr`.
 pub(crate) fn collect_required(expr: &Expr, base_set: BaseSet, out: &mut BTreeSet<Constraint>) {

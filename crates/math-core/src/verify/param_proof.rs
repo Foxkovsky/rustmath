@@ -4,7 +4,7 @@ mod standalone;
 use super::obligations::VerificationContext;
 use crate::ast::{Answer, Confidence, MethodId, Step, VerifyFailure};
 
-use super::{domain_check_imply, param_partition, param_verify};
+use super::{domain_check::entails_domain, param_partition, param_verify};
 use crate::ast::{
     BaseSet, BranchConnector, CaseSplitKind, Completeness, ConditionalBranch, Domain, Expr,
     Obligation, RelOp, StepDetail, StepKind, SymbolId,
@@ -233,10 +233,7 @@ fn valid_split(
 }
 
 fn same_domain(given: &Domain, required: &Domain) -> bool {
-    given.base_set == required.base_set
-        && (given == required
-            || domain_check_imply::covers_set(given, &required.constraints).is_ok()
-                && domain_check_imply::covers_set(required, &given.constraints).is_ok())
+    given == required || entails_domain(given, required) && entails_domain(required, given)
 }
 
 fn valid_leaf(ctx: &VerificationContext<'_>, kind: Split, b: &ConditionalBranch) -> bool {

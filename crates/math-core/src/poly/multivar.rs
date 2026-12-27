@@ -453,7 +453,7 @@ fn multiply_monomials(left: &Monomial, right: &Monomial) -> Result<Monomial, Uns
     }
     Ok(product)
 }
-fn divide_monomials(lead: &Monomial, divisor: &Monomial) -> Option<Monomial> {
+pub(super) fn divide_monomials(lead: &Monomial, divisor: &Monomial) -> Option<Monomial> {
     let mut quotient = lead.clone();
     for (var, exponent) in divisor {
         let available = quotient.get(var).copied().unwrap_or(0);
@@ -467,8 +467,8 @@ fn divide_monomials(lead: &Monomial, divisor: &Monomial) -> Option<Monomial> {
     Some(quotient)
 }
 fn cmp_monomial_graded(a: &Monomial, b: &Monomial) -> core::cmp::Ordering {
-    let deg_a: u32 = a.values().copied().sum();
-    let deg_b: u32 = b.values().copied().sum();
+    let deg_a = total_degree(a);
+    let deg_b = total_degree(b);
     deg_a.cmp(&deg_b).then_with(|| {
         let (mut ia, mut ib) = (a.iter().peekable(), b.iter().peekable());
         loop {
@@ -490,4 +490,8 @@ fn cmp_monomial_graded(a: &Monomial, b: &Monomial) -> core::cmp::Ordering {
             }
         }
     })
+}
+
+pub(crate) fn total_degree(m: &Monomial) -> u64 {
+    m.values().map(|&n| u64::from(n)).sum()
 }

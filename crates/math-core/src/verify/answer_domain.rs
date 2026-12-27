@@ -19,6 +19,9 @@ pub(super) fn check(ctx: &VerificationContext<'_>) -> Result<(), VerifyFailure> 
     if ctx.active_domain.base_set == BaseSet::Complex {
         return Ok(());
     }
+    if let Answer::Expr(value) = answer {
+        return check_expression(ctx, value);
+    }
     if !matches!(
         answer,
         Answer::Conditional { .. }
@@ -66,6 +69,24 @@ pub(super) fn check(ctx: &VerificationContext<'_>) -> Result<(), VerifyFailure> 
         regular_locus(ctx, answer, &mut intrinsic);
         leaf(answer, &source, &params, &intrinsic)
     }
+}
+
+// The first step may already have discarded a pole, e.g. (x+y)^0 -> 1.
+// Check both directions against the uncancelled rational input.
+fn check_expression(ctx: &VerificationContext<'_>, value: &Expr) -> Result<(), VerifyFailure> {
+    let input = ctx.original_problem;
+    if ctx.active_domain.base_set != BaseSet::Real
+        || !crate::poly::rational::is_pure_algebraic_expr(input)
+    {
+        return Ok(());
+    }
+    domain_check::check_domain(ctx.active_domain, input, value)?;
+    if !domain_check::intrinsic_only(ctx.active_domain, input)
+        || !value.free_symbols().is_subset(&input.free_symbols())
+    {
+        return Err(VerifyFailure::InvalidConclusion);
+    }
+    Ok(())
 }
 
 fn declared_symbols(ctx: &VerificationContext<'_>, answer: &Answer) -> BTreeSet<SymbolId> {

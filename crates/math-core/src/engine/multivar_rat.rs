@@ -8,28 +8,19 @@
 
 #![forbid(unsafe_code)]
 
-use std::collections::BTreeMap;
-
 use crate::ast::{Constraint, Expr, Unsupported};
 use crate::canon::canon;
 use crate::canon::eval::{as_rat, to_unsupported};
 use crate::num::{Int, Rat};
-use crate::poly::multivar::{Monomial, MultiPoly};
+use crate::poly::mfactor::{MultiFactorization, factor_multipoly};
+use crate::poly::mgcd::{cancel_monomial, poly_gcd_pair};
+use crate::poly::multivar::MultiPoly;
 
-const MAX_MONOMIAL_EXP: u32 = 128;
+pub(crate) use crate::poly::rational::is_pure_algebraic_expr;
+use crate::poly::rational::{MAX_MONOMIAL_EXP, signed_int_i64};
+
 const MAX_POLY_POW: u32 = 12;
 const MAX_TERMS: usize = 256;
-
-fn signed_int_i64(expr: &Expr) -> Option<i64> {
-    match expr {
-        Expr::Int(v) => v.to_i64(),
-        Expr::Mul(items) => match items.as_slice() {
-            [Expr::Int(a), Expr::Int(b)] => a.to_i64()?.checked_mul(b.to_i64()?),
-            _ => None,
-        },
-        _ => None,
-    }
-}
 
 /// True when `expr` contains nested/product/sum symbolic powers that need expansion.
 pub(crate) fn needs_algebraic_expand(expr: &Expr) -> bool {
@@ -43,19 +34,6 @@ pub(crate) fn needs_algebraic_expand(expr: &Expr) -> bool {
             nested || needs_algebraic_expand(base) || needs_algebraic_expand(exp)
         }
         Expr::Add(items) | Expr::Mul(items) => items.iter().any(needs_algebraic_expand),
-        _ => false,
-    }
-}
-
-/// True when `expr` is built purely from rationals, symbols, `+`, `*`, and bounded integer powers.
-pub(crate) fn is_pure_algebraic_expr(expr: &Expr) -> bool {
-    match expr {
-        Expr::Int(_) | Expr::Rat(_) | Expr::Symbol(_) => true,
-        Expr::Add(items) | Expr::Mul(items) => items.iter().all(is_pure_algebraic_expr),
-        Expr::Pow(base, exp) => {
-            signed_int_i64(exp).is_some_and(|n| n.unsigned_abs() <= u64::from(MAX_MONOMIAL_EXP))
-                && is_pure_algebraic_expr(base)
-        }
         _ => false,
     }
 }
@@ -77,7 +55,7 @@ pub(crate) fn has_symbolic_denom(expr: &Expr) -> bool {
     }
 }
 
-/// Collects `base != 0` guards for every negative-power symbolic denominator in `expr`.
+/// Collects `base != 0` guards for every symbolic zero or negative power in `expr`.
 pub(crate) fn collect_denom_guards(expr: &Expr) -> Vec<Constraint> {
     let mut guards = Vec::new();
     collect_denoms(expr, &mut guards);
@@ -87,9 +65,9 @@ pub(crate) fn collect_denom_guards(expr: &Expr) -> Vec<Constraint> {
 fn collect_denoms(expr: &Expr, out: &mut Vec<Constraint>) {
     match expr {
         Expr::Pow(base, exp) => {
-            let neg = signed_int_i64(exp).is_some_and(|n| n < 0)
-                || as_rat(exp).is_some_and(|r| r.is_negative());
-            if !base.free_symbols().is_empty() && neg {
+            let needs_nonzero = signed_int_i64(exp).is_some_and(|n| n <= 0)
+                || as_rat(exp).is_some_and(|r| !r.is_positive());
+            if !base.free_symbols().is_empty() && needs_nonzero {
                 let norm = canon(base).unwrap_or_else(|_| base.as_ref().clone());
                 let guard = Constraint::non_zero(norm);
                 if !out.contains(&guard) {
@@ -118,28 +96,12 @@ pub(crate) fn extract_fraction(expr: &Expr) -> Result<Option<(MultiPoly, MultiPo
 
 /// Simplifies a pure multivariate/high-degree algebraic or rational expression.
 pub(crate) fn simplify(expr: &Expr) -> Result<Option<(Expr, Vec<Constraint>)>, Unsupported> {
-    if !is_pure_algebraic_expr(expr) {
-        return Ok(None);
-    }
-    let Some((num, den)) = to_fraction(expr, 0)? else {
+    let Some((num, den)) = extract_fraction(expr)? else {
         return Ok(None);
     };
-    if den.is_zero() {
-        return Err(Unsupported::OutOfScope("division_by_zero"));
-    }
     let guards = collect_denom_guards(expr);
-    if num.is_zero() {
-        return Ok(Some((Expr::int(0), guards)));
-    }
-    let (num, den) = reduce_fraction(num, den, expr)?;
-    let num_expr = num.to_expr();
-    let combined = if den == MultiPoly::one() {
-        num_expr
-    } else {
-        Expr::mul(vec![num_expr, Expr::pow(den.to_expr(), Expr::int(-1))])
-    };
-    let after = canon(&combined)?;
-    Ok(Some((after, guards)))
+    let after = reduce_fraction(num, den, &guards)?;
+    Ok(Some((canon(&after)?, guards)))
 }
 
 fn to_fraction(expr: &Expr, depth: usize) -> Result<Option<(MultiPoly, MultiPoly)>, Unsupported> {
@@ -254,63 +216,146 @@ fn checked_pow_capped(poly: &MultiPoly, exp: u32) -> Result<Option<MultiPoly>, U
     Ok(Some(res))
 }
 
-fn reduce_fraction(
-    mut num: MultiPoly,
-    mut den: MultiPoly,
-    source: &Expr,
-) -> Result<(MultiPoly, MultiPoly), Unsupported> {
-    (num, den) = cancel_monomial_and_content(num, den)?;
-    if den.as_constant().is_some() {
-        return normalize_unit_den(num, den);
-    }
-    if let Some(q) = num.exact_div(&den)? {
-        return Ok((q, MultiPoly::one()));
-    }
-    if let Some(q) = den.exact_div(&num)? {
-        return cancel_monomial_and_content(MultiPoly::one(), q);
-    }
-    let mut candidates = Vec::new();
-    collect_poly_hints(source, &mut candidates);
-    push_binomial_factors(&den, &mut candidates);
-    push_binomial_factors(&num, &mut candidates);
-    for poly in [&num, &den] {
-        if poly.terms().len() <= 4 {
-            candidates.push(primitive_poly(poly)?);
-        }
-    }
-    for factor in candidates {
-        if factor.terms().len() < 2 {
-            continue;
-        }
-        while let (Some(qn), Some(qd)) = (num.exact_div(&factor)?, den.exact_div(&factor)?) {
-            (num, den) = (qn, qd);
-        }
-    }
-    cancel_monomial_and_content(num, den)
-}
-
 /// Render n/d on a branch where the *original* d is known to be nonzero.
 /// Never use the reduced denominator to infer the domain of the branch.
 pub(super) fn guarded_ratio(n: &MultiPoly, d: &MultiPoly) -> Result<Expr, Unsupported> {
-    if let Some(q) = n.exact_div_by(d)? {
+    reduce_fraction(n.clone(), d.clone(), &[])
+}
+
+fn reduce_fraction(
+    num: MultiPoly,
+    den: MultiPoly,
+    guards: &[Constraint],
+) -> Result<Expr, Unsupported> {
+    if den.is_zero() {
+        return Err(Unsupported::OutOfScope("division_by_zero"));
+    }
+    if den.as_constant().is_some() {
+        return Ok(normalize_unit_den(num, den)?.0.to_expr());
+    }
+    if let Some(q) = num.exact_div(&den)? {
         return Ok(q.to_expr());
     }
-    let (mut num, mut den) = cancel_monomial_and_content(n.clone(), d.clone())?;
-    if den.as_constant().is_none()
-        && num.as_constant().is_none()
-        && let Ok(g) = crate::poly::mgcd::poly_gcd_pair(&num, &den)
-        && g.as_constant().is_none()
-        && let (Some(a), Some(b)) = (num.exact_div(&g)?, den.exact_div(&g)?)
-    {
-        (num, den) = cancel_monomial_and_content(a, b)?;
+    let (mut num, mut den) = cancel_monomial_and_content(num, den)?;
+    let hints = denominator_factors(guards);
+    let common = if den.as_constant().is_none() && num.as_constant().is_none() {
+        poly_gcd_pair(&num, &den)
+            .ok()
+            .filter(|g| g.as_constant().is_none())
+    } else {
+        None
+    };
+    // The GCD algorithm is bounded. An input factor may still prove a
+    // cancellation by two exact divisions when that budget was exhausted.
+    let mut reduced = false;
+    for factor in common.iter().chain(&hints) {
+        while let (Ok(Some(a)), Ok(Some(b))) = (num.exact_div(factor), den.exact_div(factor)) {
+            (num, den) = (a, b);
+            reduced = true;
+        }
+    }
+    if reduced {
+        (num, den) = cancel_monomial_and_content(num, den)?;
     }
     if den == MultiPoly::one() {
         return Ok(num.to_expr());
     }
-    canon(&Expr::mul(vec![
-        num.to_expr(),
-        Expr::pow(den.to_expr(), Expr::int(-1)),
-    ]))
+    let bottom = compact_form(&den, &hints);
+    let top = compact_form(&num, &hints);
+    canon(&Expr::mul(vec![top, Expr::pow(bottom, Expr::int(-1))]))
+}
+
+/// Recover factors from the original denominators, including bases of powers.
+/// These are only hints. Rewrites require exact divisibility and keep all guards.
+fn denominator_factors(guards: &[Constraint]) -> Vec<MultiPoly> {
+    let mut hints = Vec::new();
+    for guard in guards {
+        let Constraint::NonZero(e) = guard else {
+            continue;
+        };
+        collect_factors(e, &mut hints);
+    }
+    hints.sort_by_key(|p| {
+        p.graded_leading_term()
+            .map(|(m, _)| crate::poly::multivar::total_degree(m))
+    });
+    hints
+}
+
+fn collect_factors(e: &Expr, hints: &mut Vec<MultiPoly>) {
+    match e {
+        Expr::Pow(base, _) => collect_factors(base, hints),
+        Expr::Mul(items) => {
+            for item in items {
+                collect_factors(item, hints);
+            }
+        }
+        _ => {
+            let Ok(Some(p)) = MultiPoly::from_expr(e) else {
+                return;
+            };
+            add_factors(&p, hints);
+        }
+    }
+}
+
+fn add_factors(p: &MultiPoly, hints: &mut Vec<MultiPoly>) {
+    if p.terms().len() < 2 {
+        return;
+    }
+    let factors = match factor_multipoly(p) {
+        Ok(Some(f)) => f.factors,
+        _ => vec![(p.clone(), 1)],
+    };
+    for (f, _) in factors {
+        // A monic factor over Q can introduce a fraction within a
+        // fraction, e.g. 2(n+1/2). Prefer its primitive integral associate.
+        if f.terms().len() > 1
+            && let Ok((_, primitive)) = f.primitive_canonical()
+            && let Ok(f) = crate::poly::mgcd::normalize_sign(&primitive)
+            && !hints.contains(&f)
+        {
+            hints.push(f);
+        }
+    }
+}
+
+/// Show repeated factors as powers when this shortens a fraction.
+/// Check the expression after canonicalization, independently of the hints.
+fn compact_form(p: &MultiPoly, hints: &[MultiPoly]) -> Expr {
+    let expanded = p.to_expr();
+    if hints.is_empty() || p.terms().len() < 2 {
+        return expanded;
+    }
+    let mut factors = Vec::new();
+    let mut rem = p.clone();
+    let mut candidates = hints.to_vec();
+    add_factors(p, &mut candidates);
+    for f in &candidates {
+        let mut count = 0;
+        while let Ok(Some(q)) = rem.exact_div(f) {
+            count += 1;
+            rem = q;
+        }
+        if count > 0 {
+            factors.push((f.clone(), count));
+        }
+    }
+    if factors.is_empty() {
+        return expanded;
+    }
+    if rem != MultiPoly::one() {
+        factors.push((rem, 1));
+    }
+    let product = MultiFactorization { factors }.to_expr();
+    if let Ok(value) = canon(&product)
+        && value.node_count() < expanded.node_count()
+        && MultiPoly::from_expr(&value).ok().flatten().as_ref() == Some(p)
+    {
+        value
+    } else {
+        expanded
+    }
 }
 
 fn normalize_unit_den(
@@ -330,11 +375,8 @@ fn cancel_monomial_and_content(
     num: MultiPoly,
     den: MultiPoly,
 ) -> Result<(MultiPoly, MultiPoly), Unsupported> {
-    let common = common_monomial(&num, &den);
-    let (num, den) = clear_rational_denoms(
-        divide_monomial(&num, &common)?,
-        divide_monomial(&den, &common)?,
-    )?;
+    let (num, den, _) = cancel_monomial(num, den)?;
+    let (num, den) = clear_rational_denoms(num, den)?;
     if den.as_constant().is_some() {
         return normalize_unit_den(num, den);
     }
@@ -372,119 +414,4 @@ fn clear_rational_denoms(
     }
     let inv = Rat::new(Int::one(), g).map_err(to_unsupported)?;
     Ok((num.checked_scale(&inv)?, den.checked_scale(&inv)?))
-}
-
-fn common_monomial(a: &MultiPoly, b: &MultiPoly) -> Monomial {
-    let mut iter = a.terms().keys().chain(b.terms().keys());
-    let Some(first) = iter.next() else {
-        return Monomial::new();
-    };
-    let mut common = first.clone();
-    for mon in iter {
-        common.retain(|var, exp| {
-            if let Some(&other) = mon.get(var) {
-                *exp = (*exp).min(other);
-                *exp > 0
-            } else {
-                false
-            }
-        });
-        if common.is_empty() {
-            break;
-        }
-    }
-    common
-}
-
-fn divide_monomial(poly: &MultiPoly, common: &Monomial) -> Result<MultiPoly, Unsupported> {
-    if common.is_empty() {
-        return Ok(poly.clone());
-    }
-    let mut terms = BTreeMap::new();
-    for (mon, coeff) in poly.terms() {
-        let mut next = mon.clone();
-        for (var, &sub) in common {
-            if let Some(exp) = next.get_mut(var) {
-                *exp = exp.saturating_sub(sub);
-                if *exp == 0 {
-                    next.remove(var);
-                }
-            }
-        }
-        terms.insert(next, coeff.clone());
-    }
-    MultiPoly::from_terms(terms)
-}
-
-fn primitive_poly(poly: &MultiPoly) -> Result<MultiPoly, Unsupported> {
-    let common = common_monomial(poly, poly);
-    let stripped = divide_monomial(poly, &common)?;
-    let (scaled, _) = clear_rational_denoms(stripped, MultiPoly::one())?;
-    Ok(scaled)
-}
-
-fn collect_poly_hints(expr: &Expr, out: &mut Vec<MultiPoly>) {
-    match expr {
-        Expr::Add(_) => {
-            if let Ok(Some((n, d))) = to_fraction(expr, 0)
-                && d == MultiPoly::one()
-                && n.terms().len() >= 2
-                && let Ok(p) = primitive_poly(&n)
-                && !out.contains(&p)
-            {
-                out.push(p);
-            }
-        }
-        Expr::Mul(items) => {
-            for item in items {
-                collect_poly_hints(item, out);
-            }
-        }
-        Expr::Pow(base, _) => collect_poly_hints(base, out),
-        _ => {}
-    }
-}
-
-fn push_binomial_factors(poly: &MultiPoly, out: &mut Vec<MultiPoly>) {
-    if poly.terms().len() != 2 {
-        return;
-    }
-    let mut iter = poly.terms().iter();
-    let (Some((m1, c1)), Some((m2, c2))) = (iter.next(), iter.next()) else {
-        return;
-    };
-    if c1.is_positive() != c2.is_positive()
-        && let (Some(r1), Some(r2)) = (
-            abs_rat(c1).checked_exact_sqrt().ok().flatten(),
-            abs_rat(c2).checked_exact_sqrt().ok().flatten(),
-        )
-        && let (Some(h1), Some(h2)) = (div_monomial_exp(m1, 2), div_monomial_exp(m2, 2))
-    {
-        for sign in [Rat::one(), Rat::from_i64(-1)] {
-            if let Ok(s2) = r2.checked_mul(&sign)
-                && let Ok(f) = MultiPoly::from_terms(BTreeMap::from([
-                    (h1.clone(), r1.clone()),
-                    (h2.clone(), s2),
-                ]))
-                && let Ok(p) = primitive_poly(&f)
-                && !out.contains(&p)
-            {
-                out.push(p);
-            }
-        }
-    }
-}
-
-fn abs_rat(r: &Rat) -> Rat {
-    if r.is_negative() {
-        r.neg_val()
-    } else {
-        r.clone()
-    }
-}
-
-fn div_monomial_exp(mon: &Monomial, k: u32) -> Option<Monomial> {
-    mon.iter()
-        .map(|(v, &e)| e.is_multiple_of(k).then(|| (v.clone(), e / k)))
-        .collect()
 }

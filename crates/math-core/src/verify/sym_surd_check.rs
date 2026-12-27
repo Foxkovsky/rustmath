@@ -106,52 +106,62 @@ pub(crate) fn nonzero(domain: &Domain, poly: &MultiPoly) -> bool {
 }
 
 pub(super) fn nonzero_guards(domain: &Domain) -> Vec<MultiPoly> {
-    domain
-        .constraints
-        .iter()
-        .filter_map(|constraint| match constraint {
-            crate::ast::Constraint::NonZero(expr)
-            | crate::ast::Constraint::Positive(expr)
-            | crate::ast::Constraint::Negative(expr) => poly_of(expr).filter(|p| !p.is_zero()),
-            _ => None,
-        })
-        .collect()
+    use crate::ast::Constraint;
+    let mut known = Vec::new();
+    for constraint in &domain.constraints {
+        let (Constraint::NonZero(e) | Constraint::Positive(e) | Constraint::Negative(e)) =
+            constraint
+        else {
+            continue;
+        };
+        if let Some(p) = poly_of(e) {
+            known.push(p);
+        } else if let Ok(Some((n, d))) = crate::poly::rational::extract_multivar_rational(e) {
+            // An asserted nonzero fraction requires both numerator and
+            // denominator, including poles lost in an algebraic simplification.
+            known.extend([n, d]);
+        }
+    }
+    known.retain(|p| !p.is_zero() && p.as_constant().is_none());
+    known
 }
 
 /// Remove only factors certified nonzero by the given polynomial guards.
-/// After each cancellation the remaining factor may divide another guard.
+/// A target can share different proper divisors with several guards, e.g.
+/// x(x+1) and x(x-1) together certify x^2-1. A proposed GCD is merely a
+/// witness: both exact divisions must succeed before removing anything.
 pub(super) fn unproven_factor(poly: &MultiPoly, knowns: &[MultiPoly]) -> MultiPoly {
-    if poly.is_zero() {
-        return poly.clone();
-    }
     let mut rem = poly.clone();
     for _ in 0..16 {
-        if rem.as_constant().is_some() {
+        if rem.is_zero() || rem.as_constant().is_some() {
             break;
         }
-        let Some(next) = knowns
-            .iter()
-            .filter(|g| g.as_constant().is_none() && !g.is_zero())
-            .find_map(|g| rem.exact_div_by(g).ok().flatten())
-        else {
+        let Some(next) = knowns.iter().find_map(|g| strip_factor(&rem, g)) else {
             break;
         };
         rem = next;
     }
-    if rem.as_constant().is_none()
-        && knowns.iter().filter(|g| !g.is_zero()).any(|known| {
-            known == &rem
-                || known.exact_div_by(&rem).ok().flatten().is_some()
-                || known
-                    .checked_mul(known)
-                    .ok()
-                    .and_then(|sq| sq.exact_div_by(&rem).ok().flatten())
-                    .is_some()
-        })
-    {
-        return MultiPoly::one();
-    }
     rem
+}
+
+fn strip_factor(target: &MultiPoly, guard: &MultiPoly) -> Option<MultiPoly> {
+    if guard.is_zero() || guard.as_constant().is_some() {
+        return None;
+    }
+    if let Some(q) = target.exact_div(guard).ok().flatten() {
+        return Some(q);
+    }
+    if guard.exact_div(target).ok().flatten().is_some() {
+        return Some(MultiPoly::one());
+    }
+    let (_, a) = target.primitive_canonical().ok()?;
+    let (_, b) = guard.primitive_canonical().ok()?;
+    let g = crate::poly::mgcd::poly_gcd_pair(&a, &b).ok()?;
+    if g.is_zero() || g.as_constant().is_some() {
+        return None;
+    }
+    guard.exact_div(&g).ok()??;
+    target.exact_div(&g).ok()?
 }
 
 pub(crate) fn coeff(coeffs: &BTreeMap<u32, MultiPoly>, degree: u32) -> MultiPoly {

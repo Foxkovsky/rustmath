@@ -10,7 +10,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::ast::{Expr, FuncKind, MathConst, SymbolId};
 use crate::num::{Int, Rat};
-use crate::poly::multivar::{Monomial, MultiPoly};
+use crate::poly::mgcd::cancel_monomial;
+use crate::poly::multivar::MultiPoly;
 
 use super::eval;
 use super::trig_equiv_angles::{self, atom};
@@ -68,14 +69,8 @@ pub(super) fn simplify_frac(num: MultiPoly, den: MultiPoly) -> Option<Frac> {
     if num.is_zero() {
         return Some((MultiPoly::zero(), MultiPoly::one()));
     }
-    let common = common_monomial(&num, &den);
-    if common.is_empty() {
-        return Some((bounded(num)?, bounded(den)?));
-    }
-    Some((
-        bounded(div_monomial(&num, &common)?)?,
-        bounded(div_monomial(&den, &common)?)?,
-    ))
+    let (num, den, _) = cancel_monomial(num, den).ok()?;
+    Some((bounded(num)?, bounded(den)?))
 }
 
 /// Adds two rational forms using their monomial-reduced common denominator.
@@ -90,9 +85,7 @@ pub(super) fn frac_add_reduced(left: Frac, right: Frac) -> Option<Frac> {
         let num = bounded(left.0.checked_add(&right.0).ok()?)?;
         return simplify_frac(num, left.1);
     }
-    let gcd_den = common_monomial(&left.1, &right.1);
-    let left_scale = div_monomial(&right.1, &gcd_den)?;
-    let right_scale = div_monomial(&left.1, &gcd_den)?;
+    let (left_scale, right_scale, _) = cancel_monomial(right.1, left.1.clone()).ok()?;
     let a = bounded(left.0.checked_mul(&left_scale).ok()?)?;
     let b = bounded(right.0.checked_mul(&right_scale).ok()?)?;
     let num = bounded(a.checked_add(&b).ok()?)?;
@@ -105,49 +98,6 @@ pub(super) fn frac_mul_reduced(left: Frac, right: Frac) -> Option<Frac> {
     let num = bounded(left.0.checked_mul(&right.0).ok()?)?;
     let den = bounded(left.1.checked_mul(&right.1).ok()?)?;
     simplify_frac(num, den)
-}
-
-fn common_monomial(a: &MultiPoly, b: &MultiPoly) -> Monomial {
-    let mut iter = a.terms().keys().chain(b.terms().keys());
-    let Some(first) = iter.next() else {
-        return Monomial::new();
-    };
-    let mut acc = first.clone();
-    for mon in iter {
-        acc.retain(|sym, exp| {
-            if let Some(&other) = mon.get(sym) {
-                *exp = (*exp).min(other);
-                *exp > 0
-            } else {
-                false
-            }
-        });
-        if acc.is_empty() {
-            break;
-        }
-    }
-    acc
-}
-
-fn div_monomial(poly: &MultiPoly, divisor: &Monomial) -> Option<MultiPoly> {
-    if divisor.is_empty() {
-        return Some(poly.clone());
-    }
-    let mut terms = BTreeMap::new();
-    for (mon, coeff) in poly.terms() {
-        let mut reduced = mon.clone();
-        for (sym, &drop_exp) in divisor {
-            let current = reduced.get(sym).copied().unwrap_or(0);
-            let next = current.checked_sub(drop_exp)?;
-            if next == 0 {
-                reduced.remove(sym);
-            } else {
-                reduced.insert(sym.clone(), next);
-            }
-        }
-        terms.insert(reduced, coeff.clone());
-    }
-    MultiPoly::from_terms(terms).ok()
 }
 
 /// Factors a strictly positive rational content `c > 0` out of a polynomial radicand

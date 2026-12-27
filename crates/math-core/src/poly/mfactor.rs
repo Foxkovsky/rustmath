@@ -132,19 +132,7 @@ fn verify_parts(p: &MultiPoly, parts: &[(MultiPoly, u32)]) -> Result<(), Unsuppo
 }
 
 fn monomial_content(p: &MultiPoly) -> Result<Option<(MultiPoly, MultiPoly)>, Unsupported> {
-    let Some(first) = p.terms().keys().next() else {
-        return Ok(None);
-    };
-    let mut common = first.clone();
-    for monomial in p.terms().keys() {
-        common.retain(|var, exponent| {
-            let Some(other) = monomial.get(var) else {
-                return false;
-            };
-            *exponent = (*exponent).min(*other);
-            *exponent > 0
-        });
-    }
+    let common = super::mgcd::common_monomial([p]);
     if common.is_empty() {
         return Ok(None);
     }
