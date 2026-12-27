@@ -225,14 +225,8 @@ fn closed_proof(c: &Constraint) -> bool {
     if !e.free_symbols().is_empty() {
         return false;
     }
-    if let Some(sign) = super::exact_log_sum_sign(e) {
+    if let Some(sign) = super::domain_check_const::certified_sign(e) {
         return c.accepts(sign);
-    }
-    if super::rat_interval::is_interval_positive(e) {
-        return c.accepts(Ordering::Greater);
-    }
-    if super::rat_interval::is_interval_negative(e) {
-        return c.accepts(Ordering::Less);
     }
     // The exponent's own prerequisites are collected independently.
     matches!(e,Expr::Pow(base,_) if super::domain_check_const::constant_positive(base))

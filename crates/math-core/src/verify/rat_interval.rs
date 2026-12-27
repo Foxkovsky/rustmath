@@ -7,6 +7,9 @@ use crate::ast::{Expr, FuncKind, MathConst};
 use crate::num::{Int, Rat};
 
 use super::exact_eval;
+#[path = "rat_interval_log.rs"]
+mod log;
+use log::{interval_ln, interval_log};
 
 /// Proves `expr > 0` via certified exact `Rat` interval arithmetic.
 pub(crate) fn is_interval_positive(expr: &Expr) -> bool {
@@ -268,36 +271,6 @@ fn int_isqrt(n: &Int) -> Option<Int> {
         }
     }
     Some(low)
-}
-
-/// Certified bounds for `ln(x)` using `1 - 1/x <= ln(x) <= x - 1` for all `x > 0`.
-fn interval_ln(lo: &Rat, hi: &Rat) -> Option<(Rat, Rat)> {
-    if !lo.is_positive() {
-        return None;
-    }
-    let lower = Rat::one()
-        .checked_sub(&Rat::one().checked_div(lo).ok()?)
-        .ok()?;
-    let upper = hi.checked_sub(&Rat::one()).ok()?;
-    Some((lower, upper))
-}
-
-fn interval_log(a_lo: &Rat, a_hi: &Rat, b_lo: &Rat, b_hi: &Rat) -> Option<(Rat, Rat)> {
-    let (ln_a_lo, ln_a_hi) = interval_ln(a_lo, a_hi)?;
-    let (ln_b_lo, ln_b_hi) = interval_ln(b_lo, b_hi)?;
-    if !ln_b_lo.is_positive() && !ln_b_hi.is_negative() {
-        return None;
-    }
-    let quotients = [
-        ln_a_lo.checked_div(&ln_b_lo).ok()?,
-        ln_a_lo.checked_div(&ln_b_hi).ok()?,
-        ln_a_hi.checked_div(&ln_b_lo).ok()?,
-        ln_a_hi.checked_div(&ln_b_hi).ok()?,
-    ];
-    Some((
-        quotients.iter().min()?.clone(),
-        quotients.iter().max()?.clone(),
-    ))
 }
 
 fn interval_real_pow(b_lo: &Rat, b_hi: &Rat, e_lo: &Rat, e_hi: &Rat) -> Option<(Rat, Rat)> {

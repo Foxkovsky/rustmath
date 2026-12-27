@@ -25,11 +25,23 @@ pub(crate) fn visit(
     integer: fn(&Expr) -> Option<i64>,
     mut factor: impl FnMut(&MultiPoly, i32) -> Option<()>,
 ) -> Option<()> {
+    visit_atoms(expr, integer, |e, m| {
+        factor(&MultiPoly::from_expr(e).ok()??, m)
+    })
+}
+
+/// Visit each factor before interpreting the atom. The verifier can thus
+/// apply the same pole and parity rules to products of logarithmic constants.
+pub(crate) fn visit_atoms(
+    expr: &Expr,
+    integer: fn(&Expr) -> Option<i64>,
+    mut factor: impl FnMut(&Expr, i32) -> Option<()>,
+) -> Option<()> {
     fn walk(
         expr: &Expr,
         mult: i32,
         integer: fn(&Expr) -> Option<i64>,
-        factor: &mut impl FnMut(&MultiPoly, i32) -> Option<()>,
+        factor: &mut impl FnMut(&Expr, i32) -> Option<()>,
     ) -> Option<()> {
         match expr {
             Expr::Mul(items) => {
@@ -39,7 +51,7 @@ pub(crate) fn visit(
                 Some(())
             }
             Expr::Pow(base, exp) => walk(base, compose(mult, integer(exp)?)?, integer, factor),
-            other => factor(&MultiPoly::from_expr(other).ok()??, mult),
+            other => factor(other, mult),
         }
     }
     walk(expr, 1, integer, &mut factor)

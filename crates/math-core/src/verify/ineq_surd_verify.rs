@@ -10,7 +10,7 @@ use crate::poly::unipoly::UniPoly;
 
 use super::interval_scan::{cell_samples, rel_parts, roots_of, sorted_critical};
 use super::obligations::VerificationContext;
-use super::{domain_check, eval, exact_eval, rat_interval, rational_eval, sturm, trig_equiv};
+use super::{domain_check, eval, exact_eval, rational_eval, sturm, trig_equiv};
 
 /// Independently verifies constant-surd linear or scaled rational inequalities.
 pub(super) fn check_surd_linear(
@@ -255,14 +255,8 @@ fn bound_eq(a: &Bound, b: &Bound) -> bool {
 }
 
 fn const_sign(expr: &Expr) -> Option<Ordering> {
-    if let Some(v) = exact_eval::constant_expr_value(expr) {
-        return v.sign_real().ok();
-    }
-    if rat_interval::is_interval_positive(expr) {
-        return Some(Ordering::Greater);
-    }
-    if rat_interval::is_interval_negative(expr) {
-        return Some(Ordering::Less);
+    if let Some(sign) = super::domain_check_const::certified_sign(expr) {
+        return Some(sign);
     }
     if eval::eval_diff_is_zero(expr, &Expr::int(0)) {
         return Some(Ordering::Equal);

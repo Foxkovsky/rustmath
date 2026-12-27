@@ -200,3 +200,84 @@ pub(super) fn constant_nonnegative(expr: &Expr) -> bool {
             )
         })
 }
+
+/// Certify signs of products even when direct interval bounds straddle zero.
+/// For example ln(2/5)-ln(3/5) is negative by monotonicity at 2/3.
+pub(super) fn certified_sign(expr: &Expr) -> Option<Ordering> {
+    if !expr.free_symbols().is_empty() {
+        return None;
+    }
+    if let Some(value) = atom_sign(expr) {
+        return Some(value);
+    }
+    if !matches!(expr, Expr::Mul(_) | Expr::Pow(..)) {
+        return None;
+    }
+    let mut sign = Ordering::Greater;
+    crate::poly::sign_product::visit_atoms(
+        expr,
+        |e| exact_eval::as_int(e)?.to_i64(),
+        |factor, m| {
+            match atom_sign(factor)? {
+                Ordering::Equal if m < 0 => return None,
+                Ordering::Equal => sign = Ordering::Equal,
+                Ordering::Less if m % 2 != 0 => sign = sign.reverse(),
+                _ => {}
+            }
+            Some(())
+        },
+    )?;
+    Some(sign)
+}
+fn atom_sign(e: &Expr) -> Option<Ordering> {
+    if let Some(v) = exact_eval::constant_expr_value(e) {
+        return v.sign_real().ok();
+    }
+    if let Some(s) = super::exact_log_sum_sign(e) {
+        return Some(s);
+    }
+    let (lo, hi) = super::rat_interval::rat_interval(e, 0)?;
+    if lo.is_positive() {
+        Some(Ordering::Greater)
+    } else if hi.is_negative() {
+        Some(Ordering::Less)
+    } else {
+        None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn signs_of_log_quotients_and_undefined_reciprocals() {
+        let ln = |n| Expr::func(FuncKind::Ln, vec![Expr::rat(n, 5)]);
+        let diff = |a, b| Expr::add(vec![ln(a), Expr::mul(vec![Expr::int(-1), ln(b)])]);
+        let ratio = |n, d| Expr::mul(vec![n, Expr::pow(d, Expr::int(-1))]);
+        assert_eq!(
+            certified_sign(&ratio(ln(4), diff(2, 3))),
+            Some(Ordering::Greater)
+        );
+        assert_eq!(
+            certified_sign(&ratio(ln(4), diff(3, 2))),
+            Some(Ordering::Less)
+        );
+        assert_eq!(certified_sign(&ratio(ln(4), diff(3, 3))), None);
+        let inv = |v| Expr::pow(v, Expr::int(-1));
+        for n in [4, 5, 6] {
+            let pair = Expr::add(vec![
+                inv(Expr::func(FuncKind::Ln, vec![Expr::int(n)])),
+                inv(ln(1)),
+            ]);
+            match n.cmp(&5) {
+                Ordering::Less => assert_eq!(certified_sign(&pair), Some(Ordering::Greater)),
+                Ordering::Greater => assert_eq!(certified_sign(&pair), Some(Ordering::Less)),
+                Ordering::Equal => assert!(!matches!(
+                    certified_sign(&pair),
+                    Some(Ordering::Greater | Ordering::Less)
+                )),
+            }
+        }
+        assert_eq!(certified_sign(&ratio(diff(4, 4), diff(3, 3))), None);
+    }
+}
