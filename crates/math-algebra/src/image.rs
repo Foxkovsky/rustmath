@@ -21,6 +21,26 @@ impl Fraction {
                 return Ok(None);
             }
         }
+        self.image_of_root(r, b)
+    }
+
+    /// The two-sided limit at a finite point before adding any assumptions.
+    /// Returns `None` at a pole or for an expression with empty domain.
+    /// The limit can exist even when `value_at` is undefined.
+    pub fn finite_limit_at(&self, r: &ExactReal, b: &mut Budget) -> Result<Option<ExactReal>> {
+        b.work(1)?;
+        if self.nowhere() {
+            return Ok(None);
+        }
+        if let Some(q) = r.as_rational() {
+            return self
+                .reduced_value(q, b)
+                .map(|value| value.map(ExactReal::rational));
+        }
+        self.image_of_root(r, b)
+    }
+
+    fn image_of_root(&self, r: &ExactReal, b: &mut Budget) -> Result<Option<ExactReal>> {
         let d = self.denominator();
         if r.sign_of(d, b)?.is_eq() {
             return Ok(None);

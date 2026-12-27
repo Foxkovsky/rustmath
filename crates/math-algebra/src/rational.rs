@@ -50,6 +50,10 @@ impl Fraction {
                 return Ok(None);
             }
         }
+        self.reduced_value(point, b)
+    }
+
+    pub(super) fn reduced_value(&self, point: &Q, b: &mut Budget) -> Result<Option<Q>> {
         let d = self.denominator.eval(point, b)?;
         if d.is_zero() {
             return Ok(None);

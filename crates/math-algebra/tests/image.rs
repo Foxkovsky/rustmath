@@ -112,3 +112,24 @@ fn cubic_values_compose_with_their_exact_inverse_and_stop_on_budget_exhaustion()
     ));
     Ok(())
 }
+
+#[test]
+fn finite_limits_ignore_only_removable_guards() -> Result<()> {
+    let b = &mut Budget::default();
+    for (p, point) in [
+        (p(&[-2, 0, 1]), root(&p(&[-2, 0, 1]), 1, 2, b)?),
+        (p(&[1, 1]), ExactReal::rational(Q::from(-1))),
+    ] {
+        let hole = div(&p, &p, b)?;
+        assert!(hole.value_at(&point, b)?.is_none());
+        let y = hole
+            .finite_limit_at(&point, b)?
+            .ok_or(Error::Invariant("missing limit"))?;
+        assert_eq!(y.as_rational(), Some(&Q::one()));
+        for d in [p, Poly::zero()] {
+            let f = div(&Poly::one(), &d, b)?;
+            assert!(f.finite_limit_at(&point, b)?.is_none());
+        }
+    }
+    Ok(())
+}
