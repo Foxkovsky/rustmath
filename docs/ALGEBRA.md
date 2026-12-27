@@ -1,0 +1,74 @@
+# Exact algebra
+
+`math-algebra` is an internal producer of mathematical candidates. Its
+algorithms operate on exact rationals with caller-supplied budgets. See the
+[native API](RUST_API.md) for supported operations and the
+[proof boundary](CERTIFICATES.md) for how a caller obtains a checked result.
+
+## Real algebraic values
+
+A value consists of a rational number or a square-free defining polynomial
+and a strict rational isolator. Rational reconstruction uses the leading
+coefficient bound after clearing denominators. A representation need not
+be unique. [Comparison](CERTIFICATES.md#comparing-exact-real-values) and
+sign evaluation use polynomial gcds and exact interval refinement.
+
+## Column elimination
+
+`ColumnBasis` accepts vectors over the rationals one at a time. It keeps
+independent vectors in insertion order. For a dependent input it returns
+the unique coefficients in the current basis. A failed operation leaves
+the basis unchanged. This allows clients to stop at the first linear
+relation between successive vectors without constructing a square matrix.
+
+The implementation uses a column-wise version of fraction-free Gaussian
+elimination. The [factorization with pivot permutations](https://arxiv.org/abs/1603.03565)
+applies to rectangular matrices of deficient rank. A related
+[analysis of common factors](https://link.springer.com/article/10.1007/s11786-020-00495-9)
+discusses the choice of pivots. Here the order of the columns matters.
+Only the pivot rows are chosen during elimination. Among nonzero residuals
+the producer prefers a small bit length and breaks ties by row index.
+
+Clear the denominators of each column with its own positive scale `sⱼ`.
+Write `d₀ = 1` and `dₖ` for the signed pivot at elimination step `k`,
+using one-based indices. Before the step the pending column is `v`.
+Let `h` be its entry in the pivot row. For each active row `j` update
+
+```text
+vⱼ ← (dₖ vⱼ − Lⱼₖ h) / dₖ₋₁
+```
+
+The quantities in the numerator come from bordered minors. Division
+must leave an integer, even when `h` vanishes. The implementation checks
+this invariant. A zero residual yields a dependency by triangular back
+substitution, with column scales removed at the end.
+
+For accepted columns `I` and pivot rows `P`, both in acceptance order, the
+stored triangular factors satisfy
+
+```text
+A[P,I] diag(sᵢ) = L D⁻¹ U
+Dₖₖ = dₖ₋₁ dₖ
+```
+
+The returned minor factors have unit lower diagonal. Divide column `k`
+of `L` by `dₖ` and entry `(k,j)` of `U` by `dₖ₋₁ sⱼ`. The strict lower
+part and the upper triangle fit in one square array. Their product equals
+the original rational minor, with no remaining column scale.
+
+## Rectangular systems
+
+`solve_linear` accepts a nonempty rectangular coefficient matrix and
+a matching right-hand side. There is no fixed dimension cutoff. The work,
+allocated bytes, bit size of intermediates and cancellation checks apply
+throughout. One pivot search uses at most the height of the matrix.
+For `m` equations, `n` unknowns and rank `r` the elimination uses
+`O(m n (r+1))` rational operations. Their cost depends on coefficient size.
+
+If the right-hand side lies in the column span, the proposed result
+contains a particular solution, a direction per free variable and a
+full-rank pivot minor. Each direction has one unit free coordinate
+and zero in the others. If the right-hand side leaves a nonzero
+residual, a backward pass over the stored lower factor constructs
+a row functional `y` with `y A = 0` and `y b = 1`. Either result is
+independently testable using matrix products alone.

@@ -5,6 +5,10 @@
 
 mod algebraic;
 pub use algebraic::ExactReal;
+mod columns;
+mod linear;
+pub use columns::{ColumnBasis, Reduction, SpanTest};
+pub use linear::{LinearSolution, Minor, solve_linear};
 mod enclosure;
 pub use enclosure::Enclosure;
 mod factor;

@@ -39,6 +39,11 @@ different trust boundaries.
   Search alone gives no verdict. Parameters, nested radicals and arbitrary
   powers need other methods.
 
+- [Column elimination](ALGEBRA.md#column-elimination) in `math-algebra`
+  builds candidate affine solutions and contradiction witnesses for
+  rectangular rational systems. It has no fixed dimension limit. The
+  solver on its own cannot confer certification.
+
 - `math-cert::real` independently replays sign tables for the supported
   univariate fragment. Claim binding includes mode, assumptions and domain.
   Standalone Lean 4 proofs are available for a subset of ordered-field
