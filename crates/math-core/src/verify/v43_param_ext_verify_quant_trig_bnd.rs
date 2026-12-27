@@ -13,7 +13,7 @@ use crate::poly::unipoly::UniPoly;
 use super::super::interval_roots::compare_surds;
 use super::super::obligations::VerificationContext;
 use super::v43_param_ext_verify_match::verify_param_oracle;
-use super::v43_param_ext_verify_util::{v_as_rat, v_diff_expr, v_rel_holds};
+use super::v43_param_ext_verify_util::{v_as_rat, v_diff_expr};
 
 pub(super) fn verify_bounded_trig(
     ctx: &VerificationContext<'_>,
@@ -65,10 +65,10 @@ fn verify_double_angle_abs(
             if gs == Ordering::Less || (op == RelOp::Lt && gs == Ordering::Equal) {
                 return Some(false);
             }
-            Some(v_rel_holds(
-                op,
-                compare_surds(&c12.eval_surd(pv).ok()?, &gap.checked_mul(&gap).ok()?)?,
-            ))
+            Some(op.accepts(compare_surds(
+                &c12.eval_surd(pv).ok()?,
+                &gap.checked_mul(&gap).ok()?,
+            )?))
         },
     ))
 }
@@ -295,6 +295,6 @@ fn v_quad_holds_unit_interval(
     Some(pts.iter().all(|u| {
         ev(u)
             .and_then(|v| v.sign_real().ok())
-            .is_some_and(|ord| v_rel_holds(op, ord))
+            .is_some_and(|ord| op.accepts(ord))
     }))
 }

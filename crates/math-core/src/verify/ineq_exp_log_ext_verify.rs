@@ -20,17 +20,6 @@ use super::interval_scan::{cell_samples, rel_parts, sorted_critical};
 use super::obligations::VerificationContext;
 use super::{eval, rational_eval};
 
-fn holds_op(op: RelOp, s: Ordering) -> bool {
-    match op {
-        RelOp::Lt => s == Ordering::Less,
-        RelOp::Le => s != Ordering::Greater,
-        RelOp::Gt => s == Ordering::Greater,
-        RelOp::Ge => s != Ordering::Less,
-        RelOp::Neq => s != Ordering::Equal,
-        RelOp::Eq => s == Ordering::Equal,
-    }
-}
-
 fn log_parts(expr: &Expr) -> Option<(&Expr, Expr)> {
     match expr {
         Expr::Func(FuncKind::Log, args) if args.len() == 2 => Some((&args[0], args[1].clone())),
@@ -261,14 +250,11 @@ fn leaf_model_holds(leaf: &LeafModel, pt: &QuadSurd) -> Option<bool> {
                 return Some(false);
             }
             let ns = num.eval_surd(pt).ok()?.sign_real().ok()?;
-            Some(holds_op(
-                *op,
-                if ds == Ordering::Less {
-                    ns.reverse()
-                } else {
-                    ns
-                },
-            ))
+            Some(op.accepts(if ds == Ordering::Less {
+                ns.reverse()
+            } else {
+                ns
+            }))
         }
         LeafModel::Log(m) => m.holds_at(pt),
     }

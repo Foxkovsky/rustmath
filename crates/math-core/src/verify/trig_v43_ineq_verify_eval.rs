@@ -5,7 +5,7 @@
 
 use core::cmp::Ordering;
 
-use crate::ast::{BaseSet, Domain, Expr, FuncKind, MathConst, RelOp, SymbolId};
+use crate::ast::{BaseSet, Domain, Expr, FuncKind, MathConst, SymbolId};
 use crate::num::Rat;
 
 use super::super::{
@@ -62,17 +62,6 @@ pub(super) fn has_var_trig(e: &Expr, var: &SymbolId) -> bool {
         e,
         &|x| matches!(x, Expr::Func(k, a) if is_circ(*k) && a.iter().any(|c| c.free_symbols().contains(var))),
     )
-}
-
-pub(super) fn holds_ord(op: RelOp, ord: Ordering) -> bool {
-    match op {
-        RelOp::Lt => ord == Ordering::Less,
-        RelOp::Le => ord != Ordering::Greater,
-        RelOp::Gt => ord == Ordering::Greater,
-        RelOp::Ge => ord != Ordering::Less,
-        RelOp::Eq => ord == Ordering::Equal,
-        RelOp::Neq => ord != Ordering::Equal,
-    }
 }
 
 pub(super) fn flatten_add<'a>(e: &'a Expr, out: &mut Vec<&'a Expr>) {

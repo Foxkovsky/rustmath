@@ -160,6 +160,20 @@ pub enum RelOp {
 }
 
 impl RelOp {
+    /// Test a comparison from the ordering of its left and right sides.
+    #[must_use]
+    pub fn accepts(self, order: core::cmp::Ordering) -> bool {
+        use core::cmp::Ordering::{Equal, Greater, Less};
+        match self {
+            Self::Eq => order == Equal,
+            Self::Neq => order != Equal,
+            Self::Lt => order == Less,
+            Self::Le => order != Greater,
+            Self::Gt => order == Greater,
+            Self::Ge => order != Less,
+        }
+    }
+
     /// Relation after swapping the two sides, or applying a decreasing map.
     #[must_use]
     pub const fn converse(self) -> Self {

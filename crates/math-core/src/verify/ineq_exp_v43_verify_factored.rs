@@ -9,7 +9,7 @@ use super::super::exp_subst_eval::{
 };
 use super::super::ineq_exp_subst_parse::{PrimeVec, has_var_exp};
 use super::super::ineq_varbase_verify::poly_pow;
-use super::super::ineq_verify::holds;
+
 use super::super::interval_scan::{cell_samples, sorted_critical};
 use super::{
     FactoredModel, MixedPt, ReqGuards, build_intervals, cert_roots, collect_affine_vecs, int_exp,
@@ -317,21 +317,18 @@ fn eval_merged_ivs(
     );
     let cell_ok: Vec<bool> = (0..=merged.len())
         .map(|i| {
-            holds(
-                f.op,
-                if ez {
-                    Ordering::Equal
-                } else if (merged[i..].iter().filter(|m| m.e_flip).count() % 2 == 1) ^ en {
-                    p_signs[merged[..i].iter().filter(|m| m.is_p).count()].reverse()
-                } else {
-                    p_signs[merged[..i].iter().filter(|m| m.is_p).count()]
-                },
-            )
+            f.op.accepts(if ez {
+                Ordering::Equal
+            } else if (merged[i..].iter().filter(|m| m.e_flip).count() % 2 == 1) ^ en {
+                p_signs[merged[..i].iter().filter(|m| m.is_p).count()].reverse()
+            } else {
+                p_signs[merged[..i].iter().filter(|m| m.is_p).count()]
+            })
         })
         .collect();
     let pt_ok: Vec<bool> = merged
         .iter()
-        .map(|m| !m.is_pole && (m.is_zero || ez) && holds(f.op, Ordering::Equal))
+        .map(|m| !m.is_pole && (m.is_zero || ez) && f.op.accepts(Ordering::Equal))
         .collect();
     build_intervals(merged, &cell_ok, &pt_ok)
 }

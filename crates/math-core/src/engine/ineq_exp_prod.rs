@@ -9,7 +9,7 @@ use crate::num::Rat;
 use crate::poly::unipoly::UniPoly;
 
 use super::exp_common_base::common_base_exp_diff;
-use super::ineq_extra::{finish, holds, intervals_from_checks, relation, roots_of, sorted_roots};
+use super::ineq_extra::{finish, intervals_from_checks, relation, roots_of, sorted_roots};
 use super::kernels::KernelOutcome;
 use super::poly_extract::{num_error, rat_expr};
 use super::transcendental_eq::is_valid_base;
@@ -47,7 +47,7 @@ fn exp_product_ineq(
             return Ok(false);
         }
         let val = diff_form.numer.eval_surd(pt)?.checked_div(&d)?;
-        Ok(holds(eff_op, val.sign_real()?))
+        Ok(eff_op.accepts(val.sign_real()?))
     };
     let intervals = intervals_from_checks(&critical, check, check)?;
     let chart_points = super::m2_sign_chart::points_of(critical);
@@ -70,7 +70,7 @@ fn exp_factored_poly(
         return Ok(None);
     };
     let critical = sorted_roots(roots_of(&poly)?)?;
-    let check = |pt: &QuadSurd| Ok(holds(op, poly.eval_surd(pt)?.sign_real()?));
+    let check = |pt: &QuadSurd| Ok(op.accepts(poly.eval_surd(pt)?.sign_real()?));
     let intervals = intervals_from_checks(&critical, check, check)?;
     let chart_points = super::m2_sign_chart::points_of(critical);
     let result = finish(current, var, intervals, Vec::new())?;

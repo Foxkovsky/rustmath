@@ -19,17 +19,6 @@ use super::{eval, exact_eval, interval_scan};
 #[path = "ineq_guard_steps.rs"]
 mod reductions;
 
-pub(crate) fn holds(op: RelOp, sign: Ordering) -> bool {
-    match op {
-        RelOp::Neq => sign != Ordering::Equal,
-        RelOp::Lt => sign == Ordering::Less,
-        RelOp::Le => sign != Ordering::Greater,
-        RelOp::Gt => sign == Ordering::Greater,
-        RelOp::Ge => sign != Ordering::Less,
-        RelOp::Eq => sign == Ordering::Equal,
-    }
-}
-
 /// Verifies that an inequality step preserves its direction.
 pub(crate) fn check_inequality_preserved(
     ctx: &VerificationContext<'_>,

@@ -14,9 +14,7 @@ use super::super::interval_roots::compare_surds;
 use super::super::obligations::VerificationContext;
 use super::v43_param_ext_verify_match::verify_param_oracle;
 use super::v43_param_ext_verify_opt::{v_eval_q, v_pick_ext};
-use super::v43_param_ext_verify_util::{
-    v_as_rat, v_certified_roots, v_func_args, v_mp_to_uni, v_rel_holds,
-};
+use super::v43_param_ext_verify_util::{v_as_rat, v_certified_roots, v_func_args, v_mp_to_uni};
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn v_verify_coercive_abs_quad(
@@ -44,7 +42,7 @@ pub(super) fn v_verify_coercive_abs_quad(
         |p| {
             let val = v_eval_abs_quad_opt(&c2, &c1, &c0, &abs_t, p, is_min)?;
             let bv = bound.eval_surd(p).ok()?;
-            Some(v_rel_holds(op, compare_surds(&val, &bv)?))
+            Some(op.accepts(compare_surds(&val, &bv)?))
         },
     ))
 }

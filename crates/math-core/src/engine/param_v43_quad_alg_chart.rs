@@ -8,7 +8,7 @@ use crate::ast::RelOp;
 use crate::canon::surd::QuadSurd;
 use crate::num::Rat;
 
-use super::alg::{cmp_radical, rel_holds, sign_poly_at_rad};
+use super::alg::{cmp_radical, sign_poly_at_rad};
 use super::ir::{RBound, RadicalNum, RealIv, RealSet};
 
 /// Real roots (sorted ascending) of a degree `<= 2` polynomial with `QuadSurd` coeffs.
@@ -79,14 +79,14 @@ pub(super) fn factored_rat_set(
     let mut raw = Vec::new();
     for (idx, sample) in samples.iter().enumerate() {
         if let Some(sign) = eval_factored_sign(nums, dens, sample)?
-            && rel_holds(op, sign)
+            && op.accepts(sign)
         {
             raw.push(open_cell_iv(&crit, idx));
         }
     }
     for pt in &crit {
         if let Some(sign) = eval_factored_sign(nums, dens, pt)?
-            && rel_holds(op, sign)
+            && op.accepts(sign)
         {
             raw.push(point_iv(pt));
         }

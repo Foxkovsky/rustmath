@@ -4,7 +4,6 @@
 
 use core::cmp::Ordering;
 
-use crate::ast::RelOp;
 use crate::canon::surd::QuadSurd;
 use crate::num::Rat;
 
@@ -265,18 +264,6 @@ pub(super) fn sign_pair_two_sqrt(
         Ordering::Greater => st,
         Ordering::Less => sw,
     })
-}
-
-/// Checks if `op` holds for sign `ord`.
-pub(super) fn rel_holds(op: RelOp, ord: Ordering) -> bool {
-    match op {
-        RelOp::Eq => ord == Ordering::Equal,
-        RelOp::Neq => ord != Ordering::Equal,
-        RelOp::Lt => ord == Ordering::Less,
-        RelOp::Le => ord != Ordering::Greater,
-        RelOp::Gt => ord == Ordering::Greater,
-        RelOp::Ge => ord != Ordering::Less,
-    }
 }
 
 pub(super) use crate::poly::surd_poly::real_cuts as certified_poly_roots;

@@ -13,7 +13,7 @@ use crate::poly::{
 };
 use core::cmp::Ordering;
 
-use super::v43_param_ext_util::{clean_expr, rel_holds};
+use super::v43_param_ext_util::clean_expr;
 
 pub(super) fn solve(input: &Expr) -> Option<Expr> {
     let mut task = Task::read(input)?;
@@ -51,7 +51,7 @@ fn project(f: &Fiber, task: &Task<'_>, goal: &Target<'_>) -> Option<UniPoly> {
 
 fn allowed(f: &Fiber, r: &Q) -> Option<bool> {
     for (op, p) in &f.guards {
-        if !rel_holds(*op, p.eval_surd(r).ok()?.sign_real().ok()?) {
+        if !op.accepts(p.eval_surd(r).ok()?.sign_real().ok()?) {
             return Some(false);
         }
     }

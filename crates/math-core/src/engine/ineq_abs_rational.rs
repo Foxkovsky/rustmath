@@ -8,7 +8,7 @@ use crate::num::Rat;
 use crate::poly::rational::extract_rational;
 
 use super::ineq_extra::{
-    finish, holds, intervals_from_checks, relation, roots_of, sample_between, sorted_roots,
+    finish, intervals_from_checks, relation, roots_of, sample_between, sorted_roots,
 };
 use super::kernels::KernelOutcome;
 
@@ -41,7 +41,7 @@ pub(super) fn solve_rational_abs(
     );
     let check = |point: &QuadSurd| -> Result<bool, Unsupported> {
         match eval_surd_expr(&residual, var, point)? {
-            Some(val) => Ok(holds(op, val.sign_real()?)),
+            Some(val) => Ok(op.accepts(val.sign_real()?)),
             None => Ok(false),
         }
     };

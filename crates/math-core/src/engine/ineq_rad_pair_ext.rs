@@ -13,7 +13,7 @@ use crate::canon::surd::QuadSurd;
 use crate::num::Rat;
 use crate::poly::unipoly::UniPoly;
 
-use super::super::ineq_extra::{holds, intervals_from_checks, roots_of, sorted_roots};
+use super::super::ineq_extra::{intervals_from_checks, roots_of, sorted_roots};
 use super::super::ineq_steps::parse_radical_term;
 use super::super::kernels::KernelOutcome;
 use super::super::poly_extract::rat_expr;
@@ -241,7 +241,7 @@ fn solve_two_sqrt_const(
         if va.sign_real()? == Ordering::Less || vb.sign_real()? == Ordering::Less {
             return Ok(false);
         }
-        Ok(eval_two_sqrt_cmp(&m, &va, &vb).is_some_and(|s| holds(op, s)))
+        Ok(eval_two_sqrt_cmp(&m, &va, &vb).is_some_and(|s| op.accepts(s)))
     };
     let guards = vec![
         Constraint::non_negative(m.a_expr.clone()),

@@ -17,7 +17,7 @@ use super::v43_param_ext_verify_match::verify_param_oracle;
 use super::v43_param_ext_verify_quant_inter::verify_set_inter_empty;
 use super::v43_param_ext_verify_util::{
     v_as_rat, v_between_rat, v_certified_roots, v_diff_expr, v_exact_poly_sqrt,
-    v_extract_known_roots, v_func_args, v_mp_to_uni, v_rat_cell_samples, v_rel_holds,
+    v_extract_known_roots, v_func_args, v_mp_to_uni, v_rat_cell_samples,
 };
 
 pub(super) fn verify_implies_or_subset(
@@ -139,7 +139,7 @@ fn v_perfect_sq_at(
     if av.is_zero() {
         if bv.is_zero() {
             return Some(
-                !v_rel_holds(d.aop, cv.sign_real().ok()?) || v_con_all_true(con_crits, con_holds)?,
+                !d.aop.accepts(cv.sign_real().ok()?) || v_con_all_true(con_crits, con_holds)?,
             );
         }
         let r = QuadSurd::from_rat(&Rat::zero())
@@ -192,7 +192,7 @@ fn v_parse_const_x_pred(con: &Expr, var: &SymbolId) -> Option<VConstXPred> {
                 } else {
                     x.clone()
                 };
-                Some(v_rel_holds(opc, compare_surds(&ax, &bs)?))
+                Some(opc.accepts(compare_surds(&ax, &bs)?))
             }),
         ));
     }
@@ -201,9 +201,7 @@ fn v_parse_const_x_pred(con: &Expr, var: &SymbolId) -> Option<VConstXPred> {
     let opc = *op;
     Some((
         crits,
-        Box::new(move |x: &QuadSurd| {
-            Some(v_rel_holds(opc, u.eval_surd(x).ok()?.sign_real().ok()?))
-        }),
+        Box::new(move |x: &QuadSurd| Some(opc.accepts(u.eval_surd(x).ok()?.sign_real().ok()?))),
     ))
 }
 

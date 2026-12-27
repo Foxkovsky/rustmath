@@ -9,7 +9,7 @@ use crate::num::Rat;
 
 use super::exp_cells::{all_reals_or_id, answer_from_x_rel, lift_t_to_x, no_sol};
 use super::exp_quad::QuadExpModel;
-use super::util::{make_log_expr, neg_expr, rel_holds};
+use super::util::{make_log_expr, neg_expr};
 
 type TSpan = (Option<(Expr, bool)>, Option<(Expr, bool)>);
 
@@ -76,8 +76,8 @@ pub(super) fn lift_ineq_roots(
         .collect();
     let lead_ord = av.cmp(&Rat::zero());
     let inclusive = matches!(m.op, RelOp::Le | RelOp::Ge);
-    let inside = rel_holds(m.op, lead_ord.reverse());
-    let outside = rel_holds(m.op, lead_ord);
+    let inside = m.op.accepts(lead_ord.reverse());
+    let outside = m.op.accepts(lead_ord);
     if roots.len() == 1 {
         return lift_double_root_ineq(m, lead_ord, &pos_roots, var);
     }
@@ -118,8 +118,8 @@ fn lift_double_root_ineq(
     pos_roots: &[&(QuadSurd, Expr)],
     var: &SymbolId,
 ) -> Option<Answer> {
-    let out_holds = rel_holds(m.op, lead_ord);
-    let eq_holds = rel_holds(m.op, Ordering::Equal);
+    let out_holds = m.op.accepts(lead_ord);
+    let eq_holds = m.op.accepts(Ordering::Equal);
     if out_holds && eq_holds {
         return Some(all_reals_or_id(m.op, var));
     }

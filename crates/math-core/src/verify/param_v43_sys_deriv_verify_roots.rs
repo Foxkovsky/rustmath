@@ -10,7 +10,7 @@ use crate::canon::surd::QuadSurd;
 use crate::num::Rat;
 use crate::poly::unipoly::UniPoly;
 
-use super::num::{VRad, certified_tcb_roots, cmp_vrad, sign_poly_at_vrad, v_rel_holds};
+use super::num::{VRad, certified_tcb_roots, cmp_vrad, sign_poly_at_vrad};
 use super::setop::VRealSet;
 
 pub(super) fn v_rational_rel_set(
@@ -31,14 +31,11 @@ pub(super) fn v_rational_rel_set(
             return Some(false);
         }
         let ns = sign_poly_at_vrad(num, pt)?;
-        Some(v_rel_holds(
-            op,
-            if ds == Ordering::Less {
-                ns.reverse()
-            } else {
-                ns
-            },
-        ))
+        Some(op.accepts(if ds == Ordering::Less {
+            ns.reverse()
+        } else {
+            ns
+        }))
     };
     let pt_in = pts.iter().map(eval_pt).collect::<Option<Vec<_>>>()?;
     let open_in = samples.iter().map(eval_pt).collect::<Option<Vec<_>>>()?;

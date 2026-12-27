@@ -9,7 +9,7 @@ use super::super::exp_eq_v43_helpers::{
 };
 use super::super::exp_log_ext::push_unique;
 use super::super::exp_subst_common::{eval_const_rat, vec_ratio};
-use super::super::ineq_extra::{finish, holds, roots_of, sorted_roots};
+use super::super::ineq_extra::{finish, roots_of, sorted_roots};
 use super::super::kernels::KernelOutcome;
 use super::super::poly_extract::{num_error, rat_expr};
 use super::{
@@ -412,12 +412,12 @@ fn solve_homog_y(
         };
         for (f, m) in factors {
             match f.eval_surd(y)?.sign_real()? {
-                Ordering::Equal => return Ok(holds(op, Ordering::Equal)),
+                Ordering::Equal => return Ok(op.accepts(Ordering::Equal)),
                 Ordering::Less if m % 2 == 1 => s = s.reverse(),
                 _ => {}
             }
         }
-        Ok(holds(op, s))
+        Ok(op.accepts(s))
     };
     let (cell_ok, pt_ok) = (
         samples_for(&crit)?

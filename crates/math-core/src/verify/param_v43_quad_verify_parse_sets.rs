@@ -365,5 +365,5 @@ fn parse_root_cons_tcb(
     }
     let lr = const_rat_tcb(l)?;
     let rr = const_rat_tcb(r)?;
-    super::alg::rel_holds(op, lr.cmp(&rr)).then_some(())
+    op.accepts(lr.cmp(&rr)).then_some(())
 }

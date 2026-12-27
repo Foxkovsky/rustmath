@@ -168,7 +168,7 @@ fn build_expected(
     let mut t_spans: Vec<ExpectedSpan> = Vec::new();
     for (lo, hi, sample) in cells {
         let sign = poly.eval_surd(&sample).ok()?.sign_real().ok()?;
-        if super::ineq_verify::holds(op, sign) {
+        if op.accepts(sign) {
             let (lo_c, hi_c) = (lo.is_some() && eq_holds, hi.is_some() && eq_holds);
             if let Some(prev) = t_spans.last_mut()
                 && prev.2 == lo

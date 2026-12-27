@@ -12,7 +12,7 @@ use crate::canon::surd::QuadSurd;
 use crate::num::Rat;
 use crate::poly::unipoly::UniPoly;
 
-use super::ineq_extra::{finish, holds, intervals_from_checks, relation, roots_of, sorted_roots};
+use super::ineq_extra::{finish, intervals_from_checks, relation, roots_of, sorted_roots};
 use super::ineq_rad_val::{RadVal, sign_rad};
 use super::ineq_steps::parse_radical_term;
 use super::kernels::KernelOutcome;
@@ -103,7 +103,7 @@ fn solve_same_root_pair(
         if even && (va.sign_real()? == Ordering::Less || vb.sign_real()? == Ordering::Less) {
             return Ok(false);
         }
-        Ok(holds(op, va.checked_sub(&vb)?.sign_real()?))
+        Ok(op.accepts(va.checked_sub(&vb)?.sign_real()?))
     };
     let guards = if even {
         vec![Constraint::non_negative(al), Constraint::non_negative(ar)]
@@ -222,7 +222,7 @@ fn solve_three_sqrt_zero(
             a: va.checked_sub(&vb)?.checked_sub(&vc)?,
             b: QuadSurd::from_rat(&Rat::from_i64(-2)),
         };
-        Ok(sign_rad(&v, &vb.checked_mul(&vc)?).is_some_and(|s| holds(op_a, s)))
+        Ok(sign_rad(&v, &vb.checked_mul(&vc)?).is_some_and(|s| op_a.accepts(s)))
     };
     let guards = vec![
         Constraint::non_negative(a),
@@ -332,7 +332,7 @@ fn solve_sqrt_linear_abs(
         } else {
             u.checked_sub(&rv.checked_pow(2)?)?.sign_real()?
         };
-        Ok(holds(eff_op, cmp))
+        Ok(eff_op.accepts(cmp))
     };
     let guards = vec![Constraint::non_negative(rad)];
     let intervals = intervals_from_checks(&critical, check_pt, check_pt)?;

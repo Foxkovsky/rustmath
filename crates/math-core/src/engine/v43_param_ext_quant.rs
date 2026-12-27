@@ -15,7 +15,7 @@ use super::v43_param_ext_quant_set::try_implies_or_subset;
 use super::v43_param_ext_quant_trig_bnd::try_bounded_trig_forall;
 use super::v43_param_ext_util::{
     as_rat, certified_uni_roots, collect_math_symbols, diff_expr, func_call_args, mp_to_uni,
-    rel_holds, sort_surds, surd_cell_samples,
+    sort_surds, surd_cell_samples,
 };
 
 pub(super) fn try_solve_quant(
@@ -176,7 +176,7 @@ fn poly_rel_all_reals(u: &UniPoly, op: RelOp) -> Option<bool> {
     let crit = certified_uni_roots(u)?;
     let probes = surd_cell_samples(&crit)?;
     for pt in crit.iter().chain(probes.iter()) {
-        if !rel_holds(op, u.eval_surd(pt).ok()?.sign_real().ok()?) {
+        if !op.accepts(u.eval_surd(pt).ok()?.sign_real().ok()?) {
             return Some(false);
         }
     }
@@ -187,7 +187,7 @@ fn poly_rel_exists_real(u: &UniPoly, op: RelOp) -> Option<bool> {
     let crit = certified_uni_roots(u)?;
     let probes = surd_cell_samples(&crit)?;
     for pt in crit.iter().chain(probes.iter()) {
-        if rel_holds(op, u.eval_surd(pt).ok()?.sign_real().ok()?) {
+        if op.accepts(u.eval_surd(pt).ok()?.sign_real().ok()?) {
             return Some(true);
         }
     }
@@ -360,7 +360,7 @@ fn exists_lin_rows_at(rows: &[(UniPoly, UniPoly, RelOp)], pv: &QuadSurd) -> Opti
                 .ok()
                 .and_then(|p| p.checked_add(bv).ok())
                 .and_then(|v| v.sign_real().ok())
-                .is_some_and(|ord| rel_holds(*op, ord))
+                .is_some_and(|ord| op.accepts(ord))
         }) {
             return Some(true);
         }

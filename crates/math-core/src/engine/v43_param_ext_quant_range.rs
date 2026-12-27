@@ -17,7 +17,7 @@ use super::v43_param_ext_opt::exact_rat_base_log;
 use super::v43_param_ext_quant_ext::replace_exact;
 use super::v43_param_ext_util::{
     as_i64, as_rat, certified_uni_roots, diff_expr, floor_surd, func_call_args, mp_to_uni,
-    rel_holds, sort_surds, surd_cell_samples,
+    sort_surds, surd_cell_samples,
 };
 
 pub(super) fn try_quant_range(
@@ -110,7 +110,7 @@ fn check_log_y_sq_at(
             .cmp_real(&QuadSurd::from_rat(&base_r.checked_pow(k).ok()?))
             .ok()?;
         if ord == Ordering::Equal {
-            return Some(rel_holds(op, disc.eval_surd(ur).ok()?.sign_real().ok()?));
+            return Some(op.accepts(disc.eval_surd(ur).ok()?.sign_real().ok()?));
         }
         if (gt1 && ord == Ordering::Greater) || (!gt1 && ord == Ordering::Less) {
             idx += 1;
@@ -121,7 +121,7 @@ fn check_log_y_sq_at(
     } else {
         &u_probes[u_roots.len() - idx]
     };
-    Some(rel_holds(op, disc.eval_surd(up).ok()?.sign_real().ok()?))
+    Some(op.accepts(disc.eval_surd(up).ok()?.sign_real().ok()?))
 }
 
 fn find_log_y_sq(expr: &Expr, x: &SymbolId) -> Option<(Expr, Rat, SymbolId)> {

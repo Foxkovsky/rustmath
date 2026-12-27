@@ -15,7 +15,7 @@ use super::super::exact_eval;
 use super::super::ineq_rad_val_verify::{RadVal, sign_rad};
 use super::super::interval_scan::{cell_samples, sorted_critical};
 use super::super::obligations::VerificationContext;
-use super::{build_ivs, certified_roots, has_nonneg_guard, holds_op, nth_root_argument};
+use super::{build_ivs, certified_roots, has_nonneg_guard, nth_root_argument};
 
 #[path = "ineq_rad_pair_verify_ext2.rs"]
 mod ext2;
@@ -289,7 +289,7 @@ fn two_sqrt_const_intervals(
         if va.sign_real().ok()? == Ordering::Less || vb.sign_real().ok()? == Ordering::Less {
             return Some(false);
         }
-        Some(holds_op(op, eval_two_sqrt_cmp(&m, &va, &vb)?))
+        Some(op.accepts(eval_two_sqrt_cmp(&m, &va, &vb)?))
     };
     Some((
         vec![m.a_expr.clone(), m.b_expr.clone()],

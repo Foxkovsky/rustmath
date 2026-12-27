@@ -15,7 +15,7 @@ use crate::poly::rational::extract_rational;
 use crate::poly::unipoly::UniPoly;
 
 use super::exp_subst_common::{const_base_primes, eval_const_rat, scale_vec, vec_to_const_rat};
-use super::ineq_extra::{finish, holds, intervals_from_checks, relation, roots_of, sorted_roots};
+use super::ineq_extra::{finish, intervals_from_checks, relation, roots_of, sorted_roots};
 use super::ineq_rad_val::{RadVal, collect_denoms, collect_single_sqrt, eval_rad_val, sign_rad};
 use super::kernels::KernelOutcome;
 use super::m2_sign_chart::{self, ChartPoint};
@@ -310,7 +310,7 @@ fn plan_holds_at(
     let Some(tv) = eval_rad_val(&plan.target_expr, var, &plan.rad_norm, pt, &g) else {
         return Ok(false);
     };
-    Ok(sign_rad(&tv, &g).is_some_and(|s| holds(plan.op, s)))
+    Ok(sign_rad(&tv, &g).is_some_and(|s| plan.op.accepts(s)))
 }
 
 fn solve_single_sqrt_plan(
@@ -441,7 +441,7 @@ fn solve_three_sqrt_ineq(
             a: va.checked_sub(&vb)?.checked_sub(&vc)?,
             b: QuadSurd::from_rat(&Rat::from_i64(-2)),
         };
-        Ok(sign_rad(&v, &vb.checked_mul(&vc)?).is_some_and(|s| holds(eff_op, s)))
+        Ok(sign_rad(&v, &vb.checked_mul(&vc)?).is_some_and(|s| eff_op.accepts(s)))
     };
     let guards = vec![
         Constraint::non_negative(a),

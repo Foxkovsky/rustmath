@@ -15,7 +15,6 @@ use super::query_alg::{
 };
 use super::query_cert::{VDomRange, VQKind};
 use super::query_eval::{VModel, VTIv};
-use super::util::rel_holds;
 
 /// Collects all critical univariate parameter polynomials for `model`.
 pub(super) fn collect_vmodel_crit_tcb(model: &VModel, out: &mut Vec<UniPoly>) -> Option<()> {
@@ -152,10 +151,10 @@ pub(super) fn eval_harm_abs_tcb(
     Some(match m.sign_real().ok()? {
         Ordering::Less => false,
         Ordering::Equal => op == RelOp::Le && r2.is_zero(),
-        Ordering::Greater => rel_holds(
-            op,
-            interval_roots::compare_surds(&r2, &m.checked_mul(&m).ok()?)?,
-        ),
+        Ordering::Greater => op.accepts(interval_roots::compare_surds(
+            &r2,
+            &m.checked_mul(&m).ok()?,
+        )?),
     })
 }
 
@@ -182,12 +181,12 @@ pub(super) fn eval_harm_lin_tcb(
     let hz = cmp != Ordering::Greater;
     let hp = s0 == Ordering::Greater || cmp == Ordering::Less;
     let hn = s0 == Ordering::Less || cmp == Ordering::Less;
-    let any = (hz && rel_holds(op, Ordering::Equal))
-        || (hp && rel_holds(op, Ordering::Greater))
-        || (hn && rel_holds(op, Ordering::Less));
-    let all = (!hz || rel_holds(op, Ordering::Equal))
-        && (!hp || rel_holds(op, Ordering::Greater))
-        && (!hn || rel_holds(op, Ordering::Less));
+    let any = (hz && op.accepts(Ordering::Equal))
+        || (hp && op.accepts(Ordering::Greater))
+        || (hn && op.accepts(Ordering::Less));
+    let all = (!hz || op.accepts(Ordering::Equal))
+        && (!hp || op.accepts(Ordering::Greater))
+        && (!hn || op.accepts(Ordering::Less));
     Some(match kind {
         VQKind::ForAll => all,
         VQKind::Exists => any,

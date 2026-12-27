@@ -12,7 +12,7 @@ use crate::poly::unipoly::UniPoly;
 use super::crit::extract_query_critical;
 use super::eval_x::eval_rel_atom;
 use super::ir::{Card, Pred, QueryKind, QueryTask, RBound, RadNum, RealSet, VarDom};
-use super::num::{cell_samples_rat, cmp_rad, rel_holds, sign_one_sqrt};
+use super::num::{cell_samples_rat, cmp_rad, sign_one_sqrt};
 use super::parse::parse_query;
 
 use super::super::interval_roots::sorted_critical;
@@ -128,7 +128,7 @@ fn eval_weighted_2d(
 
 fn cmp_card(card: Card, op: RelOp, target: usize) -> bool {
     match card {
-        Card::Finite(n) => rel_holds(op, n.cmp(&target)),
+        Card::Finite(n) => op.accepts(n.cmp(&target)),
         Card::Infinite => matches!(op, RelOp::Gt | RelOp::Ge | RelOp::Neq),
     }
 }

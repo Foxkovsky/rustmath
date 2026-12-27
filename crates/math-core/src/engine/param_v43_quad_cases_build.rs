@@ -14,7 +14,7 @@ use crate::verify::verify;
 
 use super::super::ineq_param::ratio;
 use super::super::parametric_helpers::{split_detail, substitute_into};
-use super::alg::rel_holds;
+
 use super::cases_dom::{build_branch_domain, intrinsic_domain, substitute_branch_answer};
 
 /// One symbolic root/pole group after merging colliding factors on a branch.
@@ -51,14 +51,14 @@ pub(super) fn answer_from_sign_chart(
         lead_sign
     };
     let mut open_holds = Vec::with_capacity(groups.len() + 1);
-    open_holds.push(rel_holds(op, cur_sign));
+    open_holds.push(op.accepts(cur_sign));
     let mut pt_holds = Vec::with_capacity(groups.len());
     for g in groups {
-        pt_holds.push(g.den_mult == 0 && rel_holds(op, Ordering::Equal));
+        pt_holds.push(g.den_mult == 0 && op.accepts(Ordering::Equal));
         if (g.num_mult + g.den_mult) % 2 == 1 {
             cur_sign = cur_sign.reverse();
         }
-        open_holds.push(rel_holds(op, cur_sign));
+        open_holds.push(op.accepts(cur_sign));
     }
     let intervals = intervals_from_groups(groups, &open_holds, &pt_holds)?;
     if intervals.is_empty() {
@@ -116,7 +116,7 @@ fn constant_zero_answer(
     var: &SymbolId,
     groups: &[RootGroup],
 ) -> Option<(Answer, Obligation)> {
-    if !rel_holds(op, Ordering::Equal) {
+    if !op.accepts(Ordering::Equal) {
         return Some((
             Answer::NoSolution {
                 base_set: BaseSet::Real,

@@ -10,7 +10,7 @@ use crate::num::Rat;
 
 use super::super::{domain_check, domain_check_const, numeric_eval};
 use super::eval_util::{
-    PeriodKind, cmp_const_real, holds_ord, is_circ, lcm_period, linear_angle, simplify_const,
+    PeriodKind, cmp_const_real, is_circ, lcm_period, linear_angle, simplify_const,
 };
 
 const NUM_TOL: f64 = 1e-7;
@@ -187,7 +187,7 @@ pub(super) fn eval_rel_at_expr(
         }
     }
     if let Some(ord) = cmp_const_real(&sl, &sr) {
-        return Some(holds_ord(op, ord));
+        return Some(op.accepts(ord));
     }
     let x = numeric_eval::numeric_value(pt)?;
     eval_rel_f64(op, left, right, var, x, req)

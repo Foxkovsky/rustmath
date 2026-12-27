@@ -16,7 +16,7 @@ use crate::poly::unipoly::UniPoly;
 use super::eval_num::{const_f64, flatten_add, flatten_mul, has_trig_or_inv, is_inv_trig};
 use super::ext::{finalize_direct, finalize_subproof, neg_expr, rat_expr, sum_expr};
 use super::sub::split_scaled_inv;
-use crate::engine::ineq_extra::{holds, intervals_from_checks, roots_of, sorted_roots};
+use crate::engine::ineq_extra::{intervals_from_checks, roots_of, sorted_roots};
 
 /// Route 3B: monotonic `inv_trig(A) op inv_trig(B)` or `inv_trig(A) op c`.
 pub(super) fn try_inv_trig_mono(
@@ -243,7 +243,7 @@ fn eval_factors(op: RelOp, factors: &[MonoFactor], pt: &QuadSurd) -> Result<bool
             total = total.reverse();
         }
     }
-    Ok(holds(op, total))
+    Ok(op.accepts(total))
 }
 
 fn parse_mono_factor(expr: &Expr, var: &SymbolId, in_denom: bool) -> Option<MonoFactor> {

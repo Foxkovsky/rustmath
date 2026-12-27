@@ -14,7 +14,7 @@ use crate::poly::unipoly::UniPoly;
 use super::v43_param_ext_build::{assemble_intervals, finalize_param_set};
 use super::v43_param_ext_util::{
     as_i64, as_rat, certified_uni_roots, collect_math_symbols, func_call_args, mp_to_uni,
-    rel_holds, sort_surds, surd_cell_samples,
+    sort_surds, surd_cell_samples,
 };
 
 enum ArgLo {
@@ -146,9 +146,9 @@ fn log_forall_holds_at(
     if lo_v.sign_real().ok()? != Ordering::Greater {
         return Some(false);
     }
-    let lo_ok = rel_holds(eff_op, lo_v.cmp_real(&rhs_v).ok()?);
+    let lo_ok = eff_op.accepts(lo_v.cmp_real(&rhs_v).ok()?);
     let hi_ok = match arg_hi {
-        Some(hi) => rel_holds(eff_op, hi.eval_surd(pv).ok()?.cmp_real(&rhs_v).ok()?),
+        Some(hi) => eff_op.accepts(hi.eval_surd(pv).ok()?.cmp_real(&rhs_v).ok()?),
         None => matches!(eff_op, RelOp::Gt | RelOp::Ge),
     };
     Some(lo_ok && hi_ok)

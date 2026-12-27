@@ -20,7 +20,7 @@ use super::exp_subst_common::{
 use super::ineq_exp_subst_parse::{
     PrimeVec, flatten_signed, parse_simple_x_exp, poly_of_exp_expr, root_multiplicity, split_frac,
 };
-use super::ineq_extra::{finish, holds, intervals_from_checks, relation, roots_of, sorted_roots};
+use super::ineq_extra::{finish, intervals_from_checks, relation, roots_of, sorted_roots};
 use super::ineq_log_sum_parse::push_unique;
 use super::kernels::KernelOutcome;
 use super::m2_sign_chart::{self, ChartPoint};
@@ -76,8 +76,8 @@ fn finish_exp_plan(
     let critical = sorted_roots(critical)?;
     let intervals = intervals_from_checks(
         &critical,
-        |s| Ok(in_domain(&plan, s)? && holds(plan.op, plan.equiv.eval_surd(s)?.sign_real()?)),
-        |r| Ok(in_domain(&plan, r)? && holds(plan.op, plan.equiv.eval_surd(r)?.sign_real()?)),
+        |s| Ok(in_domain(&plan, s)? && plan.op.accepts(plan.equiv.eval_surd(s)?.sign_real()?)),
+        |r| Ok(in_domain(&plan, r)? && plan.op.accepts(plan.equiv.eval_surd(r)?.sign_real()?)),
     )?;
     let chart_guards = plan.guards.clone();
     let mut result = finish(current, var, intervals, plan.guards)?;

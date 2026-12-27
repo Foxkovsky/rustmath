@@ -11,7 +11,7 @@ use crate::num::Rat;
 
 use super::eval_num::{flatten_add, flatten_mul};
 use super::ext::{diff_expr, neg_expr};
-use crate::engine::ineq_extra::{holds, intervals_from_checks, sorted_roots};
+use crate::engine::ineq_extra::{intervals_from_checks, sorted_roots};
 
 /// Solves single-abs surd-quadratic inequalities like `t^2 >= (|t - sqrt(3)| + sqrt(3)) * t`.
 pub(super) fn solve_t_piecewise_abs(
@@ -48,7 +48,7 @@ pub(super) fn solve_t_piecewise_abs(
             ord != Ordering::Greater
         };
         let poly = if use_pos { &p_pos } else { &p_neg };
-        Ok(holds(op, eval_surd_quad(poly, pt)?.sign_real()?))
+        Ok(op.accepts(eval_surd_quad(poly, pt)?.sign_real()?))
     };
     intervals_from_checks(&critical, eval_pt, eval_pt).map(Some)
 }
@@ -69,7 +69,7 @@ pub(super) fn solve_t_surd_quad(
     }
     let critical = sorted_roots(surd_quad_roots(&q)?)?;
     let eval_pt = |pt: &QuadSurd| -> Result<bool, Unsupported> {
-        Ok(holds(op, eval_surd_quad(&q, pt)?.sign_real()?))
+        Ok(op.accepts(eval_surd_quad(&q, pt)?.sign_real()?))
     };
     intervals_from_checks(&critical, eval_pt, eval_pt).map(Some)
 }

@@ -19,7 +19,7 @@ use super::v43_param_ext_verify_opt::v_rat_log;
 use super::v43_param_ext_verify_quant_ext::v_rep_exact;
 use super::v43_param_ext_verify_util::{
     v_as_i64, v_as_rat, v_certified_roots, v_diff_expr, v_func_args, v_mp_to_uni,
-    v_rat_cell_samples, v_rel_holds,
+    v_rat_cell_samples,
 };
 
 pub(super) fn check_step(
@@ -112,7 +112,7 @@ fn v_check_log_ysq_at(
         let th = QuadSurd::from_rat(&base_r.checked_pow(k).ok()?);
         let ord = compare_surds(&y2, &th)?;
         if ord == Ordering::Equal {
-            return Some(v_rel_holds(op, disc.eval_surd(ur).ok()?.sign_real().ok()?));
+            return Some(op.accepts(disc.eval_surd(ur).ok()?.sign_real().ok()?));
         }
         if (gt1 && ord == Ordering::Greater) || (!gt1 && ord == Ordering::Less) {
             idx += 1;
@@ -123,7 +123,7 @@ fn v_check_log_ysq_at(
     } else {
         &u_probes[uro.len() - idx]
     };
-    Some(v_rel_holds(op, disc.eval_surd(up).ok()?.sign_real().ok()?))
+    Some(op.accepts(disc.eval_surd(up).ok()?.sign_real().ok()?))
 }
 
 fn v_find_log_ysq(e: &Expr, x: &SymbolId) -> Option<(Expr, Rat, SymbolId)> {

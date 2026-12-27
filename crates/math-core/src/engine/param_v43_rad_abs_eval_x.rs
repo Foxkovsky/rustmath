@@ -11,8 +11,8 @@ use crate::num::Rat;
 use super::eval_rad::collect_abs_free_crit;
 use super::ir::{RBound, RadAbsExpr, RadNum, RealIv, RealSet, RelAtom};
 use super::num::{
-    eval_poly_rad, rad_cell_samples, rel_holds, sign_one_sqrt, sign_pair_one_sqrt,
-    sign_pair_two_sqrt, sort_dedup_rad,
+    eval_poly_rad, rad_cell_samples, sign_one_sqrt, sign_pair_one_sqrt, sign_pair_two_sqrt,
+    sort_dedup_rad,
 };
 
 /// Concrete 1D expression in `x` with coefficients in a single quadratic field `Q(sqrt(d))`.
@@ -255,7 +255,7 @@ pub(super) fn eval_cx_rel_at(op: RelOp, lhs: &CxExpr, rhs: &CxExpr, x: &RadNum) 
     let Some(s) = expr_sign else {
         return Some(false);
     };
-    Some(rel_holds(eff_op, s))
+    Some(eff_op.accepts(s))
 }
 
 /// Exact sign of `CxExpr` at `x: RadNum`. `Some(None)` signals a domain violation.

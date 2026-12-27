@@ -15,7 +15,7 @@ use super::query_alg::{
     surd_poly_roots, surd_pow_i32, tiv_contains,
 };
 use super::query_sub::{TIv, TransModel};
-use super::util::rel_holds;
+
 use crate::canon::interval::samples::open_cells as cell_samples_surd;
 use crate::poly::surd_poly::sort_dedup_surds;
 
@@ -234,7 +234,7 @@ fn eval_poly_sub_at(
     let (mut all_ok, mut any_ok) = (true, false);
     for t in pts.iter().chain(samples.iter()) {
         if pieces_contain(pieces, t)? {
-            let h = rel_holds(op, eval_surd_poly(&f_at_p, t)?.sign_real().ok()?);
+            let h = op.accepts(eval_surd_poly(&f_at_p, t)?.sign_real().ok()?);
             all_ok &= h;
             any_ok |= h;
         }
@@ -252,14 +252,11 @@ fn eval_card_at(f_at_p: &[QuadSurd], pieces: &[TIv], kind: QKind) -> Option<bool
         let non_empty = pieces.iter().any(piece_nonempty);
         return Some(match kind {
             QKind::ExistsUnique => false,
-            QKind::Card(op, target) => rel_holds(
-                op,
-                if non_empty {
-                    Ordering::Greater
-                } else {
-                    0_usize.cmp(&target)
-                },
-            ),
+            QKind::Card(op, target) => op.accepts(if non_empty {
+                Ordering::Greater
+            } else {
+                0_usize.cmp(&target)
+            }),
             _ => return None,
         });
     }
@@ -274,7 +271,7 @@ fn eval_card_at(f_at_p: &[QuadSurd], pieces: &[TIv], kind: QKind) -> Option<bool
     }
     Some(match kind {
         QKind::ExistsUnique => count == 1,
-        QKind::Card(op, target) => rel_holds(op, count.cmp(&target)),
+        QKind::Card(op, target) => op.accepts(count.cmp(&target)),
         _ => return None,
     })
 }
@@ -345,7 +342,7 @@ fn log_arg_grid_check(
                 Some(qa) => eval_surd_poly(qa, xv)?.sign_real().ok()? == Ordering::Greater,
                 None => true,
             };
-            let r_ok = rel_holds(eff_op, eval_surd_poly(r_at, xv)?.sign_real().ok()?);
+            let r_ok = eff_op.accepts(eval_surd_poly(r_at, xv)?.sign_real().ok()?);
             let h = p_pos && q_pos && r_ok;
             all_ok &= h;
             any_ok |= h;
@@ -389,7 +386,7 @@ fn eval_harmonic_abs_at(
     Some(match margin.sign_real().ok()? {
         Ordering::Less => false,
         Ordering::Equal => op == RelOp::Le && r_sq.is_zero(),
-        Ordering::Greater => rel_holds(op, r_sq.cmp_real(&margin.checked_mul(&margin).ok()?).ok()?),
+        Ordering::Greater => op.accepts(r_sq.cmp_real(&margin.checked_mul(&margin).ok()?).ok()?),
     })
 }
 
@@ -414,12 +411,12 @@ fn eval_harmonic_lin_at(
     let has_zero = cmp_sq != Ordering::Greater;
     let has_pos = v0_sgn == Ordering::Greater || cmp_sq == Ordering::Less;
     let has_neg = v0_sgn == Ordering::Less || cmp_sq == Ordering::Less;
-    let any_ok = (has_zero && rel_holds(op, Ordering::Equal))
-        || (has_pos && rel_holds(op, Ordering::Greater))
-        || (has_neg && rel_holds(op, Ordering::Less));
-    let all_ok = (!has_zero || rel_holds(op, Ordering::Equal))
-        && (!has_pos || rel_holds(op, Ordering::Greater))
-        && (!has_neg || rel_holds(op, Ordering::Less));
+    let any_ok = (has_zero && op.accepts(Ordering::Equal))
+        || (has_pos && op.accepts(Ordering::Greater))
+        || (has_neg && op.accepts(Ordering::Less));
+    let all_ok = (!has_zero || op.accepts(Ordering::Equal))
+        && (!has_pos || op.accepts(Ordering::Greater))
+        && (!has_neg || op.accepts(Ordering::Less));
     Some(match kind {
         QKind::ForAll => all_ok,
         QKind::Exists => any_ok,

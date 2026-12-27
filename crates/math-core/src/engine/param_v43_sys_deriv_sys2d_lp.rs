@@ -11,7 +11,7 @@ use crate::poly::multivar::MultiPoly;
 use crate::poly::unipoly::UniPoly;
 
 use super::iff2d::eq_multipoly;
-use super::num::{int_to_rat, rel_holds};
+use super::num::int_to_rat;
 use super::parse::{collect_math_symbols, func_call_args, parse_tuple_vars};
 use super::roots::{assemble_intervals, certified_roots, outer_samples, push_crit_poly};
 use super::subst::{solve_2x2_rat, substitute_expr};
@@ -277,7 +277,7 @@ fn solve_unique_point_filter(
     let eval_at = |pv: &QuadSurd| -> Option<bool> {
         let mut cnt = 0usize;
         for u in &preds {
-            if rel_holds(*op_p, u.eval_surd(pv).ok()?.sign_real().ok()?) {
+            if op_p.accepts(u.eval_surd(pv).ok()?.sign_real().ok()?) {
                 cnt += 1;
             }
         }
@@ -372,7 +372,7 @@ fn eval_rel_at_z2(rel: &Expr, x: &SymbolId, y: &SymbolId, xv: i64, yv: i64) -> O
             (y.clone(), int_to_rat(yv)),
         ]))
         .ok()?;
-    Some(rel_holds(*op, val.cmp(&Rat::zero())))
+    Some(op.accepts(val.cmp(&Rat::zero())))
 }
 
 pub(super) fn ineq_to_le_zero(expr: &Expr) -> Option<MultiPoly> {

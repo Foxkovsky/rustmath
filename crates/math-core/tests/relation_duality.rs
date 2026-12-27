@@ -23,7 +23,8 @@ fn swapping_and_complementing_are_distinct_commuting_involutions() {
         assert_eq!(op.converse_if(true), op.converse());
         assert_eq!(op.complement().complement(), op);
         assert_eq!(op.converse().complement(), op.complement().converse());
-        for v in [-1, 0, 1] {
+        for v in [-1_i32, 0, 1] {
+            assert_eq!(op.accepts(v.cmp(&0)), holds(op, v, 0));
             assert_eq!(holds(op.converse(), v, 0), holds(op, 0, v));
             assert_eq!(holds(op.complement(), v, 0), !holds(op, v, 0));
             assert_eq!(holds(op.converse(), -v, 0), holds(op, v, 0));

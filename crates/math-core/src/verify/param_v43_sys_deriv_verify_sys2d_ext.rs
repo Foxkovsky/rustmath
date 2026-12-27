@@ -15,7 +15,7 @@ use crate::poly::unipoly::UniPoly;
 use super::super::obligations::VerificationContext;
 use super::cad::{VPred1D, VQuery1D, v_verify_query_1d};
 use super::claim::verify_oracle_against_claimed;
-use super::num::{VBiPoly, push_crit, v_int_to_rat, v_rel_holds};
+use super::num::{VBiPoly, push_crit, v_int_to_rat};
 use super::parse::{VVarDom, v_func_args};
 use super::setop::VCard;
 use super::subst::v_eq_multipoly;
@@ -71,7 +71,7 @@ fn try_v_sym_quad_pair(
         &crit_p,
         |pv| {
             let cnt = eval_v_sym_count(&a_u, &b_u, &c_u, &d_diag, &d_off, pv)?;
-            Some(v_rel_holds(op, cnt.cmp(&VCard::Finite(target))))
+            Some(op.accepts(cnt.cmp(&VCard::Finite(target))))
         },
     ))
 }

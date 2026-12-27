@@ -6,7 +6,7 @@ use super::super::{
     exact_eval::constant_expr_value,
     interval_roots::{certified_cuts, compare_surds, sorted_critical},
 };
-use super::v43_param_ext_verify_util::v_rel_holds;
+
 use crate::ast::{
     Expr,
     binders::call_args,
@@ -54,7 +54,7 @@ pub(super) fn check(input: &Expr, claimed: &Expr) -> Option<bool> {
 fn admissible(f: &Fiber, point: &Q) -> Option<bool> {
     for (op, q) in &f.guards {
         let s = q.eval_surd(point).ok()?.sign_real().ok()?;
-        if !v_rel_holds(*op, s) {
+        if !op.accepts(s) {
             return Some(false);
         }
     }

@@ -2,7 +2,6 @@
 //! root certification, Sturm root-set equality, and rational cell probing.
 #![forbid(unsafe_code)]
 
-use core::cmp::Ordering;
 use std::collections::BTreeSet;
 
 use crate::ast::{Expr, RelOp, SymbolId};
@@ -70,17 +69,6 @@ pub(super) fn v_diff_expr(lhs: &Expr, rhs: &Expr) -> Expr {
         lhs.clone(),
         Expr::mul(vec![Expr::int(-1), rhs.clone()]),
     ])
-}
-
-pub(super) fn v_rel_holds(op: RelOp, ord: Ordering) -> bool {
-    match op {
-        RelOp::Eq => ord == Ordering::Equal,
-        RelOp::Neq => ord != Ordering::Equal,
-        RelOp::Lt => ord == Ordering::Less,
-        RelOp::Le => ord != Ordering::Greater,
-        RelOp::Gt => ord == Ordering::Greater,
-        RelOp::Ge => ord != Ordering::Less,
-    }
 }
 
 pub(super) use crate::ast::binders::call_args as v_func_args;

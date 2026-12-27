@@ -141,7 +141,7 @@ fn build_intervals(
         } else {
             Ordering::Less
         };
-        Ok(super::ineq_extra::holds(op, val_sign))
+        Ok(op.accepts(val_sign))
     };
     super::ineq_extra::intervals_from_checks(critical, &eval_holds, &eval_holds)
 }

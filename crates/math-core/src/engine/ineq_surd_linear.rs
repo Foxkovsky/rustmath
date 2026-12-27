@@ -10,7 +10,7 @@ use crate::canon::{canon, canon_expand};
 use crate::num::Rat;
 use crate::poly::rational::extract_rational;
 
-use super::ineq_extra::{finish, holds, relation};
+use super::ineq_extra::{finish, relation};
 use super::kernels::KernelOutcome;
 use super::poly_extract::{num_error, rat_expr};
 
@@ -52,7 +52,7 @@ fn solve_surd_linear(
         let Some(sign_b) = surd_const_sign(&b)? else {
             return Ok(None);
         };
-        let intervals = if holds(op, sign_b) {
+        let intervals = if op.accepts(sign_b) {
             vec![Interval::all_reals()]
         } else {
             Vec::new()

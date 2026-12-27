@@ -18,17 +18,6 @@ pub(crate) fn relation(expr: &Expr) -> Option<(RelOp, &Expr, &Expr)> {
     }
 }
 
-pub(crate) fn holds(op: RelOp, sign: Ordering) -> bool {
-    match op {
-        RelOp::Neq => sign != Ordering::Equal,
-        RelOp::Lt => sign == Ordering::Less,
-        RelOp::Le => sign != Ordering::Greater,
-        RelOp::Gt => sign == Ordering::Greater,
-        RelOp::Ge => sign != Ordering::Less,
-        RelOp::Eq => sign == Ordering::Equal,
-    }
-}
-
 fn minus_one() -> QuadSurd {
     QuadSurd::from_rat(&Rat::from_i64(-1))
 }
@@ -62,7 +51,7 @@ fn abs_holds(
     } else {
         right
     };
-    Ok(holds(op, left.checked_sub(&right)?.sign_real()?))
+    Ok(op.accepts(left.checked_sub(&right)?.sign_real()?))
 }
 
 fn abs_offset(argument: &Expr) -> Option<(&Expr, QuadSurd)> {
@@ -143,7 +132,7 @@ fn nested_abs_intervals(
         let Some(value) = crate::verify::eval_at_point(&residual, var, point) else {
             return Err(Unsupported::OutOfScope("mixed_transcendental_equation"));
         };
-        Ok(holds(original_op, value.sign_real()?))
+        Ok(original_op.accepts(value.sign_real()?))
     };
     intervals_from_checks(&critical, check, check).map(Some)
 }

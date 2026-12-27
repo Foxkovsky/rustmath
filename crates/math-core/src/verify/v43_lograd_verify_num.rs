@@ -9,7 +9,7 @@ use crate::ast::{
 use super::super::obligations::VerificationContext;
 use super::super::{domain_check, exact_eval, trans_const_eq_holds};
 use super::eval_num::{EvalDiff, EvalRel, EvalVal, eval_const_f64, eval_diff_f64, eval_rel_f64};
-use super::rel_holds_ord;
+
 use super::scan::{
     NumIv, check_cells_and_rays, collect_domain_crits_f64, in_num_ivs, nearest_gap,
     parse_and_validate_num_ivs, sort_dedup_f64,
@@ -256,7 +256,7 @@ fn eval_endpoint_holds(
             )
             .is_none()
         {
-            return Some(rel_holds_ord(op, val.sign_real().ok()?));
+            return Some(op.accepts(val.sign_real().ok()?));
         }
     }
     match eval_rel_f64(op, left, right, var, v, true) {

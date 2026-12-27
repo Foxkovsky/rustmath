@@ -13,7 +13,7 @@ use super::build::{finalize_conditional, finalize_uniform};
 use super::exp_cells::{all_reals_or_id, merge_exp_cells, no_sol, sample_in_rat_cell};
 use super::util::{
     as_exact_i64, as_exact_rat, clean_expr, diff_expr, exact_rat_log, mp_to_uni, poly_ratio_expr,
-    rat_to_expr, rel_holds,
+    rat_to_expr,
 };
 use crate::poly::surd_poly::collect_rat_roots;
 
@@ -107,7 +107,7 @@ fn eval_fixed_lin_log(
         if !bv.is_positive() {
             return Some(no_sol());
         }
-        return Some(if rel_holds(lift_op, bv.cmp(rhs_lift)) {
+        return Some(if lift_op.accepts(bv.cmp(rhs_lift)) {
             all_reals_or_id(lift_op, var)
         } else {
             no_sol()
@@ -234,7 +234,7 @@ fn eval_lin_log_x(
     let av = a_u.eval_rat(sample).ok()?;
     let bv = b_u.eval_rat(sample).ok()?;
     if av.is_zero() {
-        return Some(if rel_holds(op, bv.cmp(&Rat::zero())) {
+        return Some(if op.accepts(bv.cmp(&Rat::zero())) {
             if op == RelOp::Eq {
                 Answer::Identity(Domain::real())
             } else {

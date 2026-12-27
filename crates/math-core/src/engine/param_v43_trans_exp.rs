@@ -26,7 +26,7 @@ use super::exp_cells::{
 };
 use super::exp_quad;
 use super::util::{
-    as_exact_rat, diff_expr, make_log_expr, mp_to_uni, poly_ratio_expr, rat_to_expr, rel_holds,
+    as_exact_rat, diff_expr, make_log_expr, mp_to_uni, poly_ratio_expr, rat_to_expr,
 };
 use crate::poly::surd_poly::collect_rat_roots;
 use crate::poly::surd_poly::real_cuts as certified_poly_roots;
@@ -246,7 +246,7 @@ fn eval_var_base_cell(
     }
     let c_val = c_num.eval_rat(sample).ok()?.checked_div(&den_v).ok()?;
     if sample.is_one() {
-        let holds = rel_holds(op, Rat::one().cmp(&c_val));
+        let holds = op.accepts(Rat::one().cmp(&c_val));
         return Some(if holds {
             all_reals_or_id(op, var)
         } else {
@@ -254,7 +254,7 @@ fn eval_var_base_cell(
         });
     }
     if !c_val.is_positive() {
-        return Some(if rel_holds(op, Ordering::Greater) {
+        return Some(if op.accepts(Ordering::Greater) {
             all_reals_or_id(op, var)
         } else {
             no_sol()
@@ -355,7 +355,7 @@ fn eval_linear_exp_cell(
     let av = a_poly.eval_rat(sample).ok()?;
     let bv = b_poly.eval_rat(sample).ok()?;
     if av.is_zero() {
-        let holds = rel_holds(op, bv.cmp(&Rat::zero()));
+        let holds = op.accepts(bv.cmp(&Rat::zero()));
         return Some(if holds {
             all_reals_or_id(op, var)
         } else {
@@ -365,7 +365,7 @@ fn eval_linear_exp_cell(
     let t_op = op.converse_if(av.is_negative());
     let t_val = bv.neg_val().checked_div(&av).ok()?;
     if !t_val.is_positive() {
-        return Some(if rel_holds(t_op, Ordering::Greater) {
+        return Some(if t_op.accepts(Ordering::Greater) {
             all_reals_or_id(op, var)
         } else {
             no_sol()

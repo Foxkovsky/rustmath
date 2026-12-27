@@ -13,7 +13,7 @@ use crate::poly::unipoly::UniPoly;
 
 use super::super::obligations::VerificationContext;
 use super::super::{domain_check, exact_eval, interval_roots, interval_scan, rational_eval};
-use super::{exact_mono, exact_trans, rel_holds_ord};
+use super::{exact_mono, exact_trans};
 
 /// Attempts an exact symbolic proof (`Confidence::Proved`).
 /// Returns `Some(true)` if certified, `Some(false)` on proven contradiction,
@@ -162,7 +162,7 @@ fn verify_piecewise_abs(
             return Some(false);
         }
         let val = exact_eval::eval_at_point(&residual, var, pt)?;
-        Some(rel_holds_ord(op, val.sign_real().ok()?))
+        Some(op.accepts(val.sign_real().ok()?))
     })?;
     Some(match_surd_answer(ctx.answer?, op, var, &expected))
 }

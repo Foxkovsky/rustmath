@@ -13,7 +13,7 @@ use crate::poly::unipoly::UniPoly;
 use super::v43_param_ext_build::assemble_intervals;
 use super::v43_param_ext_opt::{eval_quad_poly, pick_extremum};
 use super::v43_param_ext_util::{
-    as_rat, certified_uni_roots, clean_expr, func_call_args, mp_to_uni, rel_holds, sort_surds,
+    as_rat, certified_uni_roots, clean_expr, func_call_args, mp_to_uni, sort_surds,
     surd_cell_samples,
 };
 
@@ -35,7 +35,7 @@ pub(super) fn solve_coercive_abs_quad_opt(
     let eval_at = |p: &QuadSurd| -> Option<bool> {
         let val = eval_abs_quad_opt(&c2, &c1, &c0, &abs_terms, p, is_min)?;
         let bv = bound.eval_surd(p).ok()?;
-        Some(rel_holds(op, val.cmp_real(&bv).ok()?))
+        Some(op.accepts(val.cmp_real(&bv).ok()?))
     };
     let open_h = probes.iter().map(eval_at).collect::<Option<Vec<_>>>()?;
     let pt_h = crit.iter().map(eval_at).collect::<Option<Vec<_>>>()?;

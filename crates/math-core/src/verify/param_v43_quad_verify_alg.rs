@@ -6,7 +6,6 @@
 
 use core::cmp::Ordering;
 
-use crate::ast::RelOp;
 use crate::canon::surd::QuadSurd;
 use crate::num::Rat;
 use crate::poly::multivar::MultiPoly;
@@ -125,17 +124,6 @@ pub(super) fn eval_rat_at_vrad(
 pub(super) fn sign_poly_at_vrad(coeffs: &[QuadSurd], x: &VRadical) -> Option<Ordering> {
     let (a, b) = eval_poly_at_vrad(coeffs, x)?;
     sign_one_sqrt(&a, &b, &x.rad)
-}
-
-pub(super) fn rel_holds(op: RelOp, ord: Ordering) -> bool {
-    match op {
-        RelOp::Eq => ord == Ordering::Equal,
-        RelOp::Neq => ord != Ordering::Equal,
-        RelOp::Lt => ord == Ordering::Less,
-        RelOp::Le => ord != Ordering::Greater,
-        RelOp::Gt => ord == Ordering::Greater,
-        RelOp::Ge => ord != Ordering::Less,
-    }
 }
 
 /// Independent Sturm-certified real roots of `poly` as `QuadSurd`s.

@@ -18,7 +18,7 @@ use super::v43_param_ext_verify_quant_set::verify_implies_or_subset;
 use super::v43_param_ext_verify_quant_trig_bnd::verify_bounded_trig;
 use super::v43_param_ext_verify_util::{
     v_as_rat, v_certified_roots, v_collect_syms, v_diff_expr, v_func_args, v_mp_to_uni,
-    v_rat_cell_samples, v_rel_holds,
+    v_rat_cell_samples,
 };
 
 pub(super) fn check_step(
@@ -172,7 +172,7 @@ fn v_poly_all_reals(u: &UniPoly, op: RelOp) -> Option<bool> {
     let crit = v_certified_roots(u)?;
     let probes = v_rat_cell_samples(&crit)?;
     for pt in crit.iter().chain(probes.iter()) {
-        if !v_rel_holds(op, u.eval_surd(pt).ok()?.sign_real().ok()?) {
+        if !op.accepts(u.eval_surd(pt).ok()?.sign_real().ok()?) {
             return Some(false);
         }
     }
@@ -183,7 +183,7 @@ fn v_poly_exists_real(u: &UniPoly, op: RelOp) -> Option<bool> {
     let crit = v_certified_roots(u)?;
     let probes = v_rat_cell_samples(&crit)?;
     for pt in crit.iter().chain(probes.iter()) {
-        if v_rel_holds(op, u.eval_surd(pt).ok()?.sign_real().ok()?) {
+        if op.accepts(u.eval_surd(pt).ok()?.sign_real().ok()?) {
             return Some(true);
         }
     }
@@ -336,7 +336,7 @@ fn v_exists_lin_rows_at(rows: &[(UniPoly, UniPoly, RelOp)], pv: &QuadSurd) -> Op
                 .and_then(|av| av.checked_mul(xv).ok())
                 .and_then(|p| p.checked_add(&b.eval_surd(pv).ok()?).ok())
                 .and_then(|v| v.sign_real().ok())
-                .is_some_and(|ord| v_rel_holds(*op, ord))
+                .is_some_and(|ord| op.accepts(ord))
         }) {
             return Some(true);
         }

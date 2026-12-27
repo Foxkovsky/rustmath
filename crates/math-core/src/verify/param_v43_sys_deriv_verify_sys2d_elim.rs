@@ -15,7 +15,7 @@ use super::super::sturm;
 use super::cad::{
     VPred1D, VQuery1D, v_emit_crit, v_eval_pred_1d, v_verify_query_1d, verify_over_domain,
 };
-use super::num::{VBiPoly, push_crit, v_rel_holds};
+use super::num::{VBiPoly, push_crit};
 use super::parse::VVarDom;
 use super::pred::v_parse_rat_pred;
 use super::setop::VCard;
@@ -148,7 +148,7 @@ fn verify_v_cubic_card(
                 Equal => 1 + usize::from(!derivative_disc.eval_surd(pv).ok()?.is_zero()),
             })
         };
-        Some(v_rel_holds(op, cnt.cmp(&VCard::Finite(target))))
+        Some(op.accepts(cnt.cmp(&VCard::Finite(target))))
     })
 }
 
@@ -351,6 +351,6 @@ fn verify_v_sum_card(
             (VCard::Finite(a), VCard::Finite(b)) => VCard::Finite(a + b),
             _ => VCard::Infinite,
         };
-        Some(v_rel_holds(op, sum.cmp(&VCard::Finite(target))))
+        Some(op.accepts(sum.cmp(&VCard::Finite(target))))
     }))
 }

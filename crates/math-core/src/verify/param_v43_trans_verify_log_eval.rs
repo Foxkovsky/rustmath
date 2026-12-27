@@ -8,7 +8,7 @@ use crate::num::{Int, Rat};
 use crate::poly::unipoly::UniPoly;
 
 use super::log_cert::VLogModel;
-use super::util::{poly_ratio_tcb, rat_expr_tcb, rel_holds};
+use super::util::{poly_ratio_tcb, rat_expr_tcb};
 
 /// Independently constructs the expected Part A logarithmic answer at `sample`.
 pub(super) fn build_expected_log(
@@ -295,7 +295,7 @@ fn eval_fixed_lin_tcb(
     let lift_op = if base_gt1 { op } else { op.converse() };
     let (av, bv) = (a.eval_rat(sample).ok()?, b.eval_rat(sample).ok()?);
     if av.is_zero() {
-        if !bv.is_positive() || !rel_holds(lift_op, bv.cmp(rhs_lift)) {
+        if !bv.is_positive() || !lift_op.accepts(bv.cmp(rhs_lift)) {
             return Some(Answer::NoSolution {
                 base_set: BaseSet::Real,
             });
@@ -351,7 +351,7 @@ fn eval_poly_log_tcb(
 ) -> Option<Answer> {
     let (av, bv) = (a.eval_rat(sample).ok()?, b.eval_rat(sample).ok()?);
     if av.is_zero() {
-        if !rel_holds(op, bv.cmp(&Rat::zero())) {
+        if !op.accepts(bv.cmp(&Rat::zero())) {
             return Some(Answer::NoSolution {
                 base_set: BaseSet::Real,
             });

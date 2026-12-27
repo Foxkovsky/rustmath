@@ -6,7 +6,7 @@ use crate::ast::Interval;
 use crate::canon::surd::QuadSurd;
 
 use super::super::param_cells::assemble_intervals;
-use super::alg::{certified_poly_roots, outer_samples, rel_holds};
+use super::alg::{certified_poly_roots, outer_samples};
 use super::alg_chart::factored_rat_set;
 use super::eval_crit::collect_query_crit;
 use super::eval_extra::{eval_even_card, eval_root_loc};
@@ -56,7 +56,7 @@ fn eval_query_node(node: &QueryNode, p_val: &QuadSurd) -> Option<bool> {
             target,
         } => {
             let inter = eval_var_dom(dom, p_val)?.intersect(&eval_body_pred(body, p_val)?)?;
-            Some(rel_holds(*op, inter.card()?.cmp(&Card::Finite(*target))))
+            Some(op.accepts(inter.card()?.cmp(&Card::Finite(*target))))
         }
         QueryNode::CardCmp {
             dom1,
@@ -67,7 +67,7 @@ fn eval_query_node(node: &QueryNode, p_val: &QuadSurd) -> Option<bool> {
         } => {
             let s1 = eval_var_dom(dom1, p_val)?.intersect(&eval_body_pred(body1, p_val)?)?;
             let s2 = eval_var_dom(dom2, p_val)?.intersect(&eval_body_pred(body2, p_val)?)?;
-            Some(rel_holds(*op, s1.card()?.cmp(&s2.card()?)))
+            Some(op.accepts(s1.card()?.cmp(&s2.card()?)))
         }
         QueryNode::EvenCardConst {
             shift,
@@ -77,7 +77,7 @@ fn eval_query_node(node: &QueryNode, p_val: &QuadSurd) -> Option<bool> {
             target,
         } => {
             let c = eval_even_card(shift, x_dom, u_poly, p_val)?;
-            Some(rel_holds(*op, c.cmp(&Card::Finite(*target))))
+            Some(op.accepts(c.cmp(&Card::Finite(*target))))
         }
         QueryNode::EvenCardCmp {
             shift,
@@ -88,7 +88,7 @@ fn eval_query_node(node: &QueryNode, p_val: &QuadSurd) -> Option<bool> {
         } => {
             let c1 = eval_even_card(shift, x_dom1, u_poly, p_val)?;
             let c2 = eval_even_card(shift, x_dom2, u_poly, p_val)?;
-            Some(rel_holds(*op, c1.cmp(&c2)))
+            Some(op.accepts(c1.cmp(&c2)))
         }
         other => eval_query_node_ext(other, p_val),
     }

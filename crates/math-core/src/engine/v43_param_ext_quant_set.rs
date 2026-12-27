@@ -14,7 +14,7 @@ use super::v43_param_ext_build::assemble_intervals;
 use super::v43_param_ext_quant_inter::try_set_inter_factored_empty;
 use super::v43_param_ext_util::{
     as_rat, between_rat, certified_uni_roots, diff_expr, exact_poly_sqrt, extract_known_roots,
-    func_call_args, mp_to_uni, rel_holds, sort_surds, surd_cell_samples,
+    func_call_args, mp_to_uni, sort_surds, surd_cell_samples,
 };
 
 pub(super) fn try_implies_or_subset(
@@ -142,7 +142,7 @@ fn perfect_sq_implies_at(
     if av.is_zero() {
         if bv.is_zero() {
             return Some(
-                !rel_holds(q.a_op, cv.sign_real().ok()?) || con_all_true(con_crits, con_holds)?,
+                !q.a_op.accepts(cv.sign_real().ok()?) || con_all_true(con_crits, con_holds)?,
             );
         }
         let r = QuadSurd::from_rat(&Rat::zero())
@@ -200,7 +200,7 @@ fn parse_const_x_pred(con: &Expr, var: &SymbolId) -> Option<ConstXPred> {
                 } else {
                     x.clone()
                 };
-                Some(rel_holds(op_c, ax.cmp_real(&b_s).ok()?))
+                Some(op_c.accepts(ax.cmp_real(&b_s).ok()?))
             }),
         ));
     }
@@ -209,7 +209,7 @@ fn parse_const_x_pred(con: &Expr, var: &SymbolId) -> Option<ConstXPred> {
     let op_c = *op;
     Some((
         crits,
-        Box::new(move |x: &QuadSurd| Some(rel_holds(op_c, u.eval_surd(x).ok()?.sign_real().ok()?))),
+        Box::new(move |x: &QuadSurd| Some(op_c.accepts(u.eval_surd(x).ok()?.sign_real().ok()?))),
     ))
 }
 

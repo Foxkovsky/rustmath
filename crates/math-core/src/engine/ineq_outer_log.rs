@@ -20,7 +20,7 @@ use crate::poly::unipoly::UniPoly;
 
 use self::parse::{parse_outer_log, rat_to_i32};
 use super::exp_subst_common::eval_const_rat;
-use super::ineq_extra::{finish, holds, intervals_from_checks, relation, roots_of, sorted_roots};
+use super::ineq_extra::{finish, intervals_from_checks, relation, roots_of, sorted_roots};
 use super::ineq_log_sum_parse::push_unique;
 use super::kernels::KernelOutcome;
 
@@ -130,7 +130,7 @@ fn solve_surd_poly_sub(
     };
     if let Some(poly) = UniPoly::from_expr(&diff, var)? {
         let crit = sorted_roots(roots_of(&poly)?)?;
-        let check = |pt: &QuadSurd| Ok(holds(op, poly.eval_surd(pt)?.sign_real()?));
+        let check = |pt: &QuadSurd| Ok(op.accepts(poly.eval_surd(pt)?.sign_real()?));
         return intervals_from_checks(&crit, check, check).map(Some);
     }
     let Some([c0, c1, c2]) = extract_quad_surd(&diff, var)? else {
@@ -150,7 +150,7 @@ fn solve_surd_poly_sub(
         return Ok(None);
     };
     Ok((disc.sign_real()? == Ordering::Less).then(|| {
-        if holds(op, c2.sign_real().unwrap_or(Ordering::Equal)) {
+        if op.accepts(c2.sign_real().unwrap_or(Ordering::Equal)) {
             vec![Interval::all_reals()]
         } else {
             Vec::new()

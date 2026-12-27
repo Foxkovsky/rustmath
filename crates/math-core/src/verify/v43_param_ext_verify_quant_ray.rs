@@ -15,7 +15,7 @@ use super::super::obligations::VerificationContext;
 use super::v43_param_ext_verify_match::verify_param_oracle;
 use super::v43_param_ext_verify_quant::{v_split_eq_ineq, v_unique_param};
 use super::v43_param_ext_verify_util::{
-    v_certified_roots, v_diff_expr, v_func_args, v_mp_to_uni, v_rat_cell_samples, v_rel_holds,
+    v_certified_roots, v_diff_expr, v_func_args, v_mp_to_uni, v_rat_cell_samples,
 };
 
 pub(super) fn verify_exists_r2_parabola(
@@ -192,12 +192,12 @@ fn v_quad_disc_uni(a: &UniPoly, b: &UniPoly, c: &UniPoly) -> Option<UniPoly> {
 fn v_inf_poly_rel(u: &UniPoly, op: RelOp) -> Option<Rat> {
     let crit = v_certified_roots(u)?;
     let probes = v_rat_cell_samples(&crit)?;
-    if v_rel_holds(op, u.eval_surd(&probes[0]).ok()?.sign_real().ok()?) {
+    if op.accepts(u.eval_surd(&probes[0]).ok()?.sign_real().ok()?) {
         return None;
     }
     for (i, r) in crit.iter().enumerate() {
-        if v_rel_holds(op, u.eval_surd(r).ok()?.sign_real().ok()?)
-            || v_rel_holds(op, u.eval_surd(&probes[i + 1]).ok()?.sign_real().ok()?)
+        if op.accepts(u.eval_surd(r).ok()?.sign_real().ok()?)
+            || op.accepts(u.eval_surd(&probes[i + 1]).ok()?.sign_real().ok()?)
         {
             return r.b().is_zero().then(|| r.a().clone());
         }
@@ -259,7 +259,7 @@ fn v_lin_exists_ray(
 ) -> Option<bool> {
     let z = QuadSurd::from_rat(&Rat::zero());
     match b.sign_real().ok()? {
-        Ordering::Equal => Some(v_rel_holds(op, c.sign_real().ok()?)),
+        Ordering::Equal => Some(op.accepts(c.sign_real().ok()?)),
         Ordering::Less => v_lin_exists_ray(
             &z.checked_sub(b).ok()?,
             &z.checked_sub(c).ok()?,

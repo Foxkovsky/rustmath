@@ -12,8 +12,8 @@ use crate::poly::unipoly::UniPoly;
 use super::v43_param_ext_build::assemble_intervals;
 use super::v43_param_ext_quant::sub_param_to_uni;
 use super::v43_param_ext_util::{
-    as_rat, between_rat, certified_uni_roots, diff_expr, func_call_args, mp_to_uni, rel_holds,
-    sort_surds, surd_cell_samples,
+    as_rat, between_rat, certified_uni_roots, diff_expr, func_call_args, mp_to_uni, sort_surds,
+    surd_cell_samples,
 };
 
 pub(super) fn try_set_inter_factored_empty(
@@ -195,7 +195,7 @@ fn set_inter_empty_at(
             .ok()?
             .checked_mul(&u1.eval_surd(xv).ok()?)
             .ok()?;
-        Some(rel_holds(pop, v.sign_real().ok()?))
+        Some(pop.accepts(v.sign_real().ok()?))
     };
     if xcs.iter().any(|pt| holds(pt) == Some(true)) {
         return Some(false);

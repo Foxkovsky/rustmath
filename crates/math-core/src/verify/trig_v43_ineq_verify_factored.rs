@@ -13,7 +13,7 @@ use crate::poly::unipoly::UniPoly;
 use super::super::{
     exact_eval, ineq_verify, interval_roots, interval_scan, obligations::VerificationContext, sturm,
 };
-use super::eval_util::{flatten_add, flatten_mul, holds_ord, tcb_special_trig};
+use super::eval_util::{flatten_add, flatten_mul, tcb_special_trig};
 use super::sub_check::tcb_split_scaled_inv;
 
 struct TcbFactor {
@@ -289,5 +289,5 @@ fn eval_factors_at(op: RelOp, factors: &[TcbFactor], pt: &QuadSurd) -> Option<bo
             total = total.reverse();
         }
     }
-    Some(holds_ord(op, total))
+    Some(op.accepts(total))
 }

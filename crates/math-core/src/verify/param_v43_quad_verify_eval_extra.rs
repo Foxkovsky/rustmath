@@ -8,7 +8,7 @@ use crate::canon::surd::QuadSurd;
 use crate::num::Rat;
 use crate::poly::unipoly::UniPoly;
 
-use super::alg::{cmp_vrad, rel_holds};
+use super::alg::cmp_vrad;
 use super::chart::quad_roots_tcb;
 use super::eval_range::eval_vdom_tcb;
 use super::ir::{VBiPoly, VCard, VDom, VDomIv, VEnd, VRadical, VRootCons};
@@ -183,7 +183,7 @@ fn check_vroot_pair(
             } => {
                 let b_val = VRadical::from_surd(bound.eval_surd(p_val).ok()?);
                 let rv = if *root_idx == 0 { x0 } else { x1 };
-                if !rel_holds(*op, cmp_vrad(rv, &b_val)?) {
+                if !op.accepts(cmp_vrad(rv, &b_val)?) {
                     return Some(false);
                 }
             }

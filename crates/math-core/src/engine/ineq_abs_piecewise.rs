@@ -7,7 +7,7 @@ use crate::canon::surd::QuadSurd;
 use crate::num::Rat;
 use crate::poly::unipoly::UniPoly;
 
-use super::ineq_extra::{finish, holds, intervals_from_checks, relation, sorted_roots};
+use super::ineq_extra::{finish, intervals_from_checks, relation, sorted_roots};
 use super::kernels::KernelOutcome;
 use super::poly_extract::num_error;
 
@@ -57,7 +57,7 @@ pub(crate) fn solve(
     }
     let critical = sorted_roots(critical)?;
     let check = |point: &QuadSurd| -> Result<bool, Unsupported> {
-        Ok(holds(op, form.eval_surd(point)?.sign_real()?))
+        Ok(op.accepts(form.eval_surd(point)?.sign_real()?))
     };
     let intervals = intervals_from_checks(&critical, check, check)?;
     let chart_points = super::m2_sign_chart::points_of(critical.iter().cloned());

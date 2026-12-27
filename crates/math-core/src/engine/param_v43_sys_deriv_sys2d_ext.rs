@@ -12,7 +12,7 @@ use crate::poly::unipoly::UniPoly;
 
 use super::cad::{Pred1D, Query1D, solve_query_1d};
 use super::iff2d::eq_multipoly;
-use super::num::{BiPoly, int_to_rat, rel_holds};
+use super::num::{BiPoly, int_to_rat};
 use super::parse::{VarDom, func_call_args};
 use super::roots::{assemble_intervals, certified_roots, outer_samples, push_crit_poly};
 use super::setop::Card;
@@ -56,7 +56,7 @@ fn try_symmetric_quad_pair(
     let (d_diag, d_off, crit) = sym_quad_discs_and_crit(&a_u, &b_u, &c_u)?;
     let eval_at = |pv: &QuadSurd| -> Option<bool> {
         let cnt = eval_sym_quad_count(&a_u, &b_u, &c_u, &d_diag, &d_off, pv)?;
-        Some(rel_holds(op, cnt.cmp(&Card::Finite(target))))
+        Some(op.accepts(cnt.cmp(&Card::Finite(target))))
     };
     let samples = outer_samples(&crit)?;
     let open_h = samples.iter().map(eval_at).collect::<Option<Vec<_>>>()?;

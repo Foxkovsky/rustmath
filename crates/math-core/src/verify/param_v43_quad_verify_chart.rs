@@ -8,7 +8,7 @@ use crate::ast::RelOp;
 use crate::canon::surd::QuadSurd;
 use crate::num::Rat;
 
-use super::alg::{cmp_vrad, rel_holds, sign_poly_at_vrad};
+use super::alg::{cmp_vrad, sign_poly_at_vrad};
 use super::ir::{VBound, VIv, VRadical, VSet};
 
 pub(super) fn quad_roots_tcb(coeffs: &[QuadSurd]) -> Option<Vec<VRadical>> {
@@ -77,14 +77,14 @@ pub(super) fn factored_rat_set_tcb(
     let mut raw = Vec::new();
     for (idx, sample) in samples.iter().enumerate() {
         if let Some(sign) = eval_factored_sign_tcb(nums, dens, sample)?
-            && rel_holds(op, sign)
+            && op.accepts(sign)
         {
             raw.push(open_cell_viv(&crit, idx));
         }
     }
     for pt in &crit {
         if let Some(sign) = eval_factored_sign_tcb(nums, dens, pt)?
-            && rel_holds(op, sign)
+            && op.accepts(sign)
         {
             raw.push(point_viv(pt));
         }

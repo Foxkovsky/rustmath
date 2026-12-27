@@ -12,7 +12,7 @@ use super::exp_cert::{VExpAtom, VExpModel};
 use super::exp_lift::{
     all_r, lift_eq_tcb, lift_ineq_tcb, lift_t_tcb, make_log_tcb, no_sol, x_rel_ans,
 };
-use super::util::{exact_sqrt_poly_tcb, poly_ratio_tcb, rat_expr_tcb, rel_holds};
+use super::util::{exact_sqrt_poly_tcb, poly_ratio_tcb, rat_expr_tcb};
 
 /// Builds the independently derived expected Part A exponential answer at `sample`.
 pub(super) fn build_expected_exp(
@@ -48,14 +48,14 @@ pub(super) fn build_expected_exp(
 
 fn eval_const_base_pow_tcb(op: RelOp, base: &Rat, rhs: &Rat, var: &SymbolId) -> Option<Answer> {
     if base.is_one() {
-        return Some(if rel_holds(op, Rat::one().cmp(rhs)) {
+        return Some(if op.accepts(Rat::one().cmp(rhs)) {
             all_r(op, var)
         } else {
             no_sol()
         });
     }
     if !rhs.is_positive() {
-        return Some(if rel_holds(op, Ordering::Greater) {
+        return Some(if op.accepts(Ordering::Greater) {
             all_r(op, var)
         } else {
             no_sol()
@@ -84,14 +84,14 @@ fn eval_var_base_tcb(
     }
     let cv = c_num.eval_rat(sample).ok()?.checked_div(&dv).ok()?;
     if sample.is_one() {
-        return Some(if rel_holds(op, Rat::one().cmp(&cv)) {
+        return Some(if op.accepts(Rat::one().cmp(&cv)) {
             all_r(op, var)
         } else {
             no_sol()
         });
     }
     if !cv.is_positive() {
-        return Some(if rel_holds(op, Ordering::Greater) {
+        return Some(if op.accepts(Ordering::Greater) {
             all_r(op, var)
         } else {
             no_sol()
@@ -145,7 +145,7 @@ fn eval_poly_exp_tcb(
         .ok()?;
     let dv = disc.eval_rat(sample).ok()?;
     if dv.is_negative() {
-        return Some(if rel_holds(op, av.cmp(&Rat::zero())) {
+        return Some(if op.accepts(av.cmp(&Rat::zero())) {
             all_r(op, var)
         } else {
             no_sol()
@@ -173,7 +173,7 @@ fn eval_degen_exp_tcb(
     at_pt: bool,
 ) -> Option<Answer> {
     if bv.is_zero() {
-        return Some(if rel_holds(op, cv.cmp(&Rat::zero())) {
+        return Some(if op.accepts(cv.cmp(&Rat::zero())) {
             all_r(op, var)
         } else {
             no_sol()
@@ -199,7 +199,7 @@ fn eval_degen_exp_tcb(
     }
     let t_op = op.converse_if(bv.is_negative());
     if !tv.is_positive() {
-        return Some(if rel_holds(t_op, Ordering::Greater) {
+        return Some(if t_op.accepts(Ordering::Greater) {
             all_r(op, var)
         } else {
             no_sol()

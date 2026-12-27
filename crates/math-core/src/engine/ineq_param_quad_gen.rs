@@ -375,7 +375,7 @@ fn guards_satisfiable(guards: &[Guard]) -> bool {
             poly.eval_surd(pt)
                 .ok()
                 .and_then(|v| v.sign_real().ok())
-                .is_some_and(|s| super::ineq_extra::holds(*op, s))
+                .is_some_and(|s| op.accepts(s))
         })
     })
 }

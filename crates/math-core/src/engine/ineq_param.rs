@@ -31,17 +31,6 @@ fn relation(expr: &Expr) -> Option<(RelOp, &Expr, &Expr)> {
     }
 }
 
-fn holds(op: RelOp, sign: Ordering) -> bool {
-    match op {
-        RelOp::Neq => sign != Ordering::Equal,
-        RelOp::Lt => sign == Ordering::Less,
-        RelOp::Le => sign != Ordering::Greater,
-        RelOp::Gt => sign == Ordering::Greater,
-        RelOp::Ge => sign != Ordering::Less,
-        RelOp::Eq => sign == Ordering::Equal,
-    }
-}
-
 pub(super) fn guard(op: RelOp, poly: &MultiPoly) -> Result<Guard, Unsupported> {
     canonical_guard(op, poly.to_expr(), Expr::int(0))
 }
@@ -91,7 +80,7 @@ fn constant_answer(op: RelOp, constant: &MultiPoly, var: &SymbolId) -> Answer {
     } else {
         return no_solution();
     };
-    if holds(op, sign) {
+    if op.accepts(sign) {
         all_reals(var)
     } else {
         no_solution()

@@ -11,7 +11,6 @@ mod ext;
 #[path = "trig_v43_systems_verify_nosol.rs"]
 mod nosol;
 
-use core::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::ast::{
@@ -325,7 +324,8 @@ fn check_ineq(
         return Err(VerifyFailure::NonlinearTupleMismatch);
     }
     if let Some(ord) = compare_const(&sl, &sr) {
-        return ord_holds(*op, ord)
+        return op
+            .accepts(ord)
             .then_some(())
             .ok_or(VerifyFailure::NonlinearTupleMismatch);
     }
@@ -340,17 +340,6 @@ fn check_ineq(
         Ok(())
     } else {
         Err(VerifyFailure::NonlinearTupleMismatch)
-    }
-}
-
-fn ord_holds(op: RelOp, ord: Ordering) -> bool {
-    match op {
-        RelOp::Lt => ord == Ordering::Less,
-        RelOp::Le => ord != Ordering::Greater,
-        RelOp::Gt => ord == Ordering::Greater,
-        RelOp::Ge => ord != Ordering::Less,
-        RelOp::Eq => ord == Ordering::Equal,
-        RelOp::Neq => ord != Ordering::Equal,
     }
 }
 

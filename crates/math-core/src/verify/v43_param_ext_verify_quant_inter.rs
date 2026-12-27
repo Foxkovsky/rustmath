@@ -14,7 +14,7 @@ use super::super::obligations::VerificationContext;
 use super::v43_param_ext_verify_match::verify_param_oracle;
 use super::v43_param_ext_verify_quant::v_sub_param_uni;
 use super::v43_param_ext_verify_util::{
-    v_as_rat, v_between_rat, v_certified_roots, v_diff_expr, v_func_args, v_mp_to_uni, v_rel_holds,
+    v_as_rat, v_between_rat, v_certified_roots, v_diff_expr, v_func_args, v_mp_to_uni,
 };
 
 pub(super) fn verify_set_inter_empty(
@@ -173,15 +173,16 @@ fn v_set_inter_empty_at(
     }
     let xcs = sorted_critical(xcs)?;
     let ph = |xv: &QuadSurd| -> Option<bool> {
-        Some(v_rel_holds(
-            pop,
-            u0.eval_surd(xv)
-                .ok()?
-                .checked_mul(&u1.eval_surd(xv).ok()?)
-                .ok()?
-                .sign_real()
-                .ok()?,
-        ))
+        Some(
+            pop.accepts(
+                u0.eval_surd(xv)
+                    .ok()?
+                    .checked_mul(&u1.eval_surd(xv).ok()?)
+                    .ok()?
+                    .sign_real()
+                    .ok()?,
+            ),
+        )
     };
     if xcs.iter().any(|pt| ph(pt) == Some(true)) {
         return Some(false);

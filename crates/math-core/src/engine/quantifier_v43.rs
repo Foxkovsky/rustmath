@@ -26,7 +26,7 @@ impl Quantifier {
             return all;
         };
         let cmp = finite.map_or(core::cmp::Ordering::Greater, |n| n.cmp(&bound));
-        super::alg::rel_holds(op, cmp)
+        op.accepts(cmp)
     }
 
     fn distinguishes_finite_counts(self) -> bool {

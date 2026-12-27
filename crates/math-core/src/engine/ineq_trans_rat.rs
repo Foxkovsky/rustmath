@@ -11,7 +11,7 @@ use crate::num::Rat;
 use crate::poly::rational::{RationalForm, extract_rational};
 
 use super::exp_common_base::push_denom_guards;
-use super::ineq_extra::{finish, holds, intervals_from_checks, relation, roots_of, sorted_roots};
+use super::ineq_extra::{finish, intervals_from_checks, relation, roots_of, sorted_roots};
 use super::ineq_trans::base_order;
 use super::kernels::KernelOutcome;
 use super::poly_extract::{num_error, rat_expr};
@@ -104,7 +104,7 @@ fn rational_log_ineq(
             return Ok(false);
         };
         Ok(val.sign_real()? == Ordering::Greater
-            && holds(effective, val.checked_sub(&bound)?.sign_real()?))
+            && effective.accepts(val.checked_sub(&bound)?.sign_real()?))
     };
     let intervals = intervals_from_checks(&critical, check, check)?;
     let mut guards = vec![Constraint::positive(argument.clone())];
@@ -164,7 +164,7 @@ pub(super) fn rational_same_base_log(
         if vl.sign_real()? != Ordering::Greater || vr.sign_real()? != Ordering::Greater {
             return Ok(false);
         }
-        Ok(holds(effective, vl.checked_sub(&vr)?.sign_real()?))
+        Ok(effective.accepts(vl.checked_sub(&vr)?.sign_real()?))
     };
     let intervals = intervals_from_checks(&critical, check, check)?;
     let mut guards = vec![
@@ -270,7 +270,7 @@ fn eval_log_sum_point(
         }
         den = den.checked_mul(&v)?;
     }
-    Ok(holds(effective, num.checked_sub(&den)?.sign_real()?))
+    Ok(effective.accepts(num.checked_sub(&den)?.sign_real()?))
 }
 
 fn log_sum_guards(

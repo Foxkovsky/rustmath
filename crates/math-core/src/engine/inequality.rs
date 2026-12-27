@@ -8,7 +8,7 @@ use crate::num::Rat;
 use crate::poly::rational::{RationalForm, extract_rational};
 use crate::poly::unipoly::UniPoly;
 
-use super::ineq_extra::{finish, holds, intervals_from_checks, relation};
+use super::ineq_extra::{finish, intervals_from_checks, relation};
 use super::kernels::{KernelOutcome, KernelStep, outcome};
 use super::m2_sign_chart;
 use super::poly_extract::{self, coefficient, num_error, rat_expr};
@@ -219,8 +219,8 @@ fn polynomial_outcome(
     let critical = m2_sign_chart::sorted_values(&chart_points)?;
     let intervals = intervals_from_checks(
         &critical,
-        |sample| Ok(holds(op, poly.eval_surd(sample)?.sign_real()?)),
-        |root| Ok(holds(op, poly.eval_surd(root)?.sign_real()?)),
+        |sample| Ok(op.accepts(poly.eval_surd(sample)?.sign_real()?)),
+        |root| Ok(op.accepts(poly.eval_surd(root)?.sign_real()?)),
     )?;
     let chart_guards = guards.clone();
     let result = with_critical_points(finish(current, var, intervals, guards)?, &critical)?;
@@ -281,12 +281,12 @@ fn rational_outcome(
     let critical = m2_sign_chart::sorted_values(&chart_points)?;
     let intervals = intervals_from_checks(
         &critical,
-        |sample| Ok(holds(op, ratio_sign(form, sample)?)),
+        |sample| Ok(op.accepts(ratio_sign(form, sample)?)),
         |root| {
             if chart_points.iter().any(|p| p.pole && p.value == *root) {
                 return Ok(false);
             }
-            Ok(holds(op, ratio_sign(form, root)?))
+            Ok(op.accepts(ratio_sign(form, root)?))
         },
     )?;
     let chart_guards = guards.clone();
@@ -368,7 +368,7 @@ pub(super) fn scaled_chart(
     };
     let test = |x: &QuadSurd| {
         at(x)
-            .map(|s| s.is_some_and(|s| holds(op, s)))
+            .map(|s| s.is_some_and(|s| op.accepts(s)))
             .ok_or(Unsupported::OutOfScope("unknown_sign"))
     };
     let intervals = intervals_from_checks(&critical, test, test)?;

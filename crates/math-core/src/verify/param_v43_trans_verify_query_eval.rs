@@ -20,7 +20,6 @@ use super::query_sub_explog::{
     vdom_to_tiv,
 };
 use super::query_sub_trig::{try_harm_abs_tcb, try_harm_lin_tcb, try_trig_sub_tcb};
-use super::util::rel_holds;
 
 #[derive(Clone, Debug)]
 pub(super) struct VTIv {
@@ -162,7 +161,7 @@ fn eval_polysub_tcb(
     let (mut all, mut any) = (true, false);
     for t in pts.iter().chain(samples.iter()) {
         if pieces.iter().any(|iv| vtiv_has(iv, t) == Some(true)) {
-            let h = rel_holds(op, eval_spoly_tcb(&f, t)?.sign_real().ok()?);
+            let h = op.accepts(eval_spoly_tcb(&f, t)?.sign_real().ok()?);
             all &= h;
             any |= h;
         }
@@ -180,14 +179,11 @@ fn eval_card_tcb(f: &[QuadSurd], pieces: &[VTIv], kind: VQKind) -> Option<bool> 
         let ne = pieces.iter().any(vtiv_nonempty);
         return Some(match kind {
             VQKind::ExistsUnique => false,
-            VQKind::Card(cop, t) => rel_holds(
-                cop,
-                if ne {
-                    Ordering::Greater
-                } else {
-                    0_usize.cmp(&t)
-                },
-            ),
+            VQKind::Card(cop, t) => cop.accepts(if ne {
+                Ordering::Greater
+            } else {
+                0_usize.cmp(&t)
+            }),
             _ => return None,
         });
     }
@@ -202,7 +198,7 @@ fn eval_card_tcb(f: &[QuadSurd], pieces: &[VTIv], kind: VQKind) -> Option<bool> 
     }
     Some(match kind {
         VQKind::ExistsUnique => cnt == 1,
-        VQKind::Card(cop, t) => rel_holds(cop, cnt.cmp(&t)),
+        VQKind::Card(cop, t) => cop.accepts(cnt.cmp(&t)),
         _ => return None,
     })
 }
@@ -273,7 +269,7 @@ fn logarg_grid_tcb(
             let q_ok = qa.is_none_or(|q| {
                 eval_spoly_tcb(q, xv).and_then(|v| v.sign_real().ok()) == Some(Ordering::Greater)
             });
-            let r_ok = rel_holds(eff, eval_spoly_tcb(ra, xv)?.sign_real().ok()?);
+            let r_ok = eff.accepts(eval_spoly_tcb(ra, xv)?.sign_real().ok()?);
             let h = p_ok && q_ok && r_ok;
             all &= h;
             any |= h;

@@ -11,7 +11,7 @@ use crate::poly::unipoly::UniPoly;
 
 use super::super::super::exact_eval;
 use super::super::super::interval_scan::{cell_samples, sorted_critical};
-use super::super::{build_ivs, certified_roots, holds_op, scaled_abs};
+use super::super::{build_ivs, certified_roots, scaled_abs};
 use super::{collect_diff_terms, flatten_signed, rad_sign, scaled_var_sqrts};
 
 fn mul_ord(a: Ordering, b: Ordering) -> Ordering {
@@ -131,7 +131,7 @@ pub(super) fn factorable_prod_intervals(
         }
         let sa = rad_sign(QuadSurd::from_rat(&m.c2), &m.c0, &va)?;
         let sb = rad_sign(QuadSurd::from_rat(&m.c1), &m.c0, &vb)?;
-        Some(holds_op(op, mul_ord(s_c0, mul_ord(sa, sb))))
+        Some(op.accepts(mul_ord(s_c0, mul_ord(sa, sb))))
     };
     Some((m.rads, build_ivs(&critical, &samples, check)?))
 }
@@ -324,7 +324,7 @@ pub(super) fn two_branch_sqrt_intervals(
         } else {
             (&m.a_pos, &m.q_pos)
         };
-        Some(holds_op(op, rad_sign(qb.eval_surd(pt).ok()?, ab, &vu)?))
+        Some(op.accepts(rad_sign(qb.eval_surd(pt).ok()?, ab, &vu)?))
     };
     Some((m.rads, build_ivs(&critical, &samples, check)?))
 }

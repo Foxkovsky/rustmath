@@ -2,8 +2,6 @@
 //! construction for `v43_lograd`.
 #![forbid(unsafe_code)]
 
-use core::cmp::Ordering;
-
 use crate::ast::{
     Confidence, Constraint, Domain, Expr, FuncKind, MethodId, RelOp, Report, RuleId, Solution,
     Step, SymbolId,
@@ -113,22 +111,11 @@ pub(super) fn eval_rel_at_crit(
         {
             let dom = collect_intrinsic_domain(raw_input, var);
             if violated_constraint(&dom, raw_input, var, surd).is_none() {
-                return Some(rel_holds(op, ord));
+                return Some(op.accepts(ord));
             }
         }
     }
     eval_rel_at_f64(op, left, right, var, pt.approx, at_ep)
-}
-
-fn rel_holds(op: RelOp, ord: Ordering) -> bool {
-    match op {
-        RelOp::Eq => ord == Ordering::Equal,
-        RelOp::Neq => ord != Ordering::Equal,
-        RelOp::Lt => ord == Ordering::Less,
-        RelOp::Le => ord != Ordering::Greater,
-        RelOp::Gt => ord == Ordering::Greater,
-        RelOp::Ge => ord != Ordering::Less,
-    }
 }
 
 /// Builds a coalesced `RawSet` from exact critical points by testing every open

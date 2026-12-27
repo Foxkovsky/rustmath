@@ -1,10 +1,9 @@
 //! Shared exact algebra, AST inspection, and polynomial helpers for `v43_param_ext`.
 #![forbid(unsafe_code)]
 
-use core::cmp::Ordering;
 use std::collections::BTreeSet;
 
-use crate::ast::{Expr, RelOp, SymbolId};
+use crate::ast::{Expr, SymbolId};
 use crate::canon::canon;
 use crate::num::Rat;
 use crate::poly::multivar::MultiPoly;
@@ -66,17 +65,6 @@ pub(super) fn diff_expr(lhs: &Expr, rhs: &Expr) -> Expr {
         lhs.clone(),
         Expr::mul(vec![Expr::int(-1), rhs.clone()]),
     ])
-}
-
-pub(super) fn rel_holds(op: RelOp, ord: Ordering) -> bool {
-    match op {
-        RelOp::Eq => ord == Ordering::Equal,
-        RelOp::Neq => ord != Ordering::Equal,
-        RelOp::Lt => ord == Ordering::Less,
-        RelOp::Le => ord != Ordering::Greater,
-        RelOp::Gt => ord == Ordering::Greater,
-        RelOp::Ge => ord != Ordering::Less,
-    }
 }
 
 pub(super) use crate::ast::binders::call_args as func_call_args;

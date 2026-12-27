@@ -17,7 +17,7 @@ use super::super::diff;
 use super::super::obligations::VerificationContext;
 use super::cad::{VPred1D, VQuery1D, v_verify_query_1d};
 use super::claim::verify_oracle_against_claimed;
-use super::num::{VBiPoly, push_crit, sign_one_sqrt, v_const_rat, v_rel_holds};
+use super::num::{VBiPoly, push_crit, sign_one_sqrt, v_const_rat};
 use super::parse::{
     VEndSpec, VVarDom, v_collect_syms, v_func_args, v_has_deriv, v_parse_binder, v_parse_var_dom,
     v_pick_param,
@@ -231,7 +231,7 @@ fn eval_single_sqrt_rat_at(
     } else {
         num_s
     };
-    Some(v_rel_holds(op, q_s))
+    Some(op.accepts(q_s))
 }
 
 fn try_verify_named_extrema(

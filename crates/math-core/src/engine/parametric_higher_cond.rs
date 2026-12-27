@@ -86,12 +86,30 @@ pub(super) fn condition_feasible(cond: &Condition) -> bool {
             return false;
         }
     }
-    let guards: Vec<_> = cond.guards().iter().collect();
-    for (i, a) in guards.iter().enumerate() {
-        for b in &guards[i + 1..] {
-            if same_guard_lhs_up_to_sign(a.lhs(), b.lhs())
-                && ops_contradict_up_to_sign(a.lhs(), a.op(), b.lhs(), b.op())
-            {
+    if cond.guards().len() < 2 {
+        return true;
+    }
+    let guards: Vec<_> = cond
+        .guards()
+        .iter()
+        .map(|g| (g, MultiPoly::from_expr(g.lhs()).ok().flatten()))
+        .collect();
+    for (i, (a, p)) in guards.iter().enumerate() {
+        for (b, q) in &guards[i + 1..] {
+            let reverse = if a.lhs() == b.lhs() {
+                false
+            } else if let (Some(p), Some(q)) = (p, q) {
+                if p == q {
+                    false
+                } else if p.checked_neg().ok().as_ref() == Some(q) {
+                    true
+                } else {
+                    continue;
+                }
+            } else {
+                continue;
+            };
+            if ops_contradict(a.op(), b.op().converse_if(reverse)) {
                 return false;
             }
         }
@@ -115,44 +133,11 @@ fn pinned_point_satisfies_guards(cond: &Condition, sym: &SymbolId, pt: &Rat) -> 
         else {
             continue;
         };
-        let ok = match g.op() {
-            RelOp::Eq => ev.is_zero(),
-            RelOp::Neq => !ev.is_zero(),
-            RelOp::Gt => ev.is_positive(),
-            RelOp::Ge => !ev.is_negative(),
-            RelOp::Lt => ev.is_negative(),
-            RelOp::Le => !ev.is_positive(),
-        };
-        if !ok {
+        if !g.op().accepts(ev.cmp(&Rat::zero())) {
             return false;
         }
     }
     true
-}
-
-fn same_guard_lhs_up_to_sign(a: &Expr, b: &Expr) -> bool {
-    if a == b {
-        return true;
-    }
-    match (MultiPoly::from_expr(a), MultiPoly::from_expr(b)) {
-        (Ok(Some(pa)), Ok(Some(pb))) => pa == pb || pa.checked_neg().ok() == Some(pb),
-        _ => false,
-    }
-}
-
-fn ops_contradict_up_to_sign(a: &Expr, op_a: RelOp, b: &Expr, op_b: RelOp) -> bool {
-    if a == b {
-        return ops_contradict(op_a, op_b);
-    }
-    let flipped = match op_b {
-        RelOp::Eq => RelOp::Eq,
-        RelOp::Neq => RelOp::Neq,
-        RelOp::Gt => RelOp::Lt,
-        RelOp::Ge => RelOp::Le,
-        RelOp::Lt => RelOp::Gt,
-        RelOp::Le => RelOp::Ge,
-    };
-    ops_contradict(op_a, flipped)
 }
 
 /// Exact positive rational square root, if `r = s^2` for `s > 0`.
@@ -351,15 +336,10 @@ fn parse_sqrt_term(expr: &Expr) -> Result<Option<(MultiPoly, MultiPoly)>, Unsupp
 }
 
 fn ops_contradict(a: RelOp, b: RelOp) -> bool {
-    matches!(
-        (a, b),
-        (RelOp::Eq, RelOp::Neq | RelOp::Gt | RelOp::Lt)
-            | (RelOp::Neq | RelOp::Gt | RelOp::Lt, RelOp::Eq)
-            | (RelOp::Gt, RelOp::Lt | RelOp::Le)
-            | (RelOp::Lt | RelOp::Le, RelOp::Gt)
-            | (RelOp::Lt, RelOp::Ge)
-            | (RelOp::Ge, RelOp::Lt)
-    )
+    use core::cmp::Ordering::{Equal, Greater, Less};
+    ![Less, Equal, Greater]
+        .into_iter()
+        .any(|sign| a.accepts(sign) && b.accepts(sign))
 }
 
 fn tighten_lo(cur: Bound, next: Bound) -> Bound {
@@ -414,4 +394,79 @@ pub(super) fn point_in_bounds(pt: &Rat, lo: &Bound, hi: &Bound) -> bool {
         Bound::Closed(b) => pt <= b,
     };
     above && below
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Condition, Expr, Guard, RelOp, condition_feasible};
+
+    fn variants() -> [Expr; 6] {
+        let a = Expr::sym("a");
+        let b = Expr::sym("b");
+        let a2 = Expr::pow(a.clone(), Expr::int(2));
+        let b2 = Expr::pow(b.clone(), Expr::int(2));
+        let minus = |x: &Expr, y: &Expr| {
+            Expr::add(vec![x.clone(), Expr::mul(vec![Expr::int(-1), y.clone()])])
+        };
+        let sum = Expr::add(vec![a.clone(), b.clone()]);
+        [
+            minus(&a2, &b2),
+            Expr::mul(vec![minus(&a, &b), sum.clone()]),
+            minus(&b2, &a2),
+            Expr::mul(vec![minus(&b, &a), sum]),
+            Expr::add(vec![a2, b2]),
+            minus(&a, &b),
+        ]
+    }
+
+    fn satisfied(op: RelOp, n: i32) -> bool {
+        match op {
+            RelOp::Eq => n == 0,
+            RelOp::Neq => n != 0,
+            RelOp::Lt => n < 0,
+            RelOp::Le => n <= 0,
+            RelOp::Gt => n > 0,
+            RelOp::Ge => n >= 0,
+        }
+    }
+
+    #[test]
+    fn pruning_preserves_witnesses_for_equal_and_negated_polynomials() {
+        use RelOp::{Eq, Ge, Gt, Le, Lt, Neq};
+        let forms = variants();
+        let ops = [Eq, Neq, Lt, Le, Gt, Ge];
+        let evaluations: Vec<_> = (-2..=2)
+            .flat_map(|a| {
+                (-2..=2).map(move |b| {
+                    [
+                        a * a - b * b,
+                        (a - b) * (a + b),
+                        b * b - a * a,
+                        (b - a) * (a + b),
+                        a * a + b * b,
+                        a - b,
+                    ]
+                })
+            })
+            .collect();
+        for (i, p) in forms.iter().enumerate() {
+            for (j, q) in forms.iter().enumerate() {
+                for op in ops {
+                    for other in ops {
+                        let found = evaluations
+                            .iter()
+                            .any(|v| satisfied(op, v[i]) && satisfied(other, v[j]));
+                        let condition = Condition::from_guards(vec![
+                            Guard::new(op, p.clone()),
+                            Guard::new(other, q.clone()),
+                        ]);
+                        // The first four expressions are +/- one polynomial, which takes all three signs.
+                        if found || (i < 4 && j < 4) {
+                            assert_eq!(condition_feasible(&condition), found, "{condition:?}");
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

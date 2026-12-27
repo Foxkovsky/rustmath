@@ -10,7 +10,7 @@ use crate::poly::unipoly::UniPoly;
 
 use super::cad::{Pred1D, Query1D, emit_all_crit, eval_pred_1d, solve_over_domain, solve_query_1d};
 use super::iff2d::eq_multipoly;
-use super::num::{BiPoly, rel_holds};
+use super::num::BiPoly;
 use super::parse::VarDom;
 use super::pred::{parse_rat_pred, replace_exact};
 use super::roots::push_crit_poly;
@@ -163,7 +163,7 @@ fn solve_cubic_card_2d(
             }),
             _ => return None,
         };
-        Some(rel_holds(op, cnt.cmp(&Card::Finite(target))))
+        Some(op.accepts(cnt.cmp(&Card::Finite(target))))
     })
 }
 
@@ -352,7 +352,7 @@ fn solve_sum_card_2d(
             (Card::Finite(a), Card::Finite(b)) => Card::Finite(a + b),
             _ => Card::Infinite,
         };
-        Some(rel_holds(op, sum.cmp(&Card::Finite(target))))
+        Some(op.accepts(sum.cmp(&Card::Finite(target))))
     })
 }
 

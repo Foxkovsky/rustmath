@@ -20,7 +20,7 @@ use crate::poly::rational::{RationalForm, extract_rational};
 use crate::poly::unipoly::UniPoly;
 
 use super::exp_subst_common::{eval_const_rat, scale_vec, vec_to_const_rat};
-use super::ineq_extra::{finish, holds, intervals_from_checks, relation, roots_of, sorted_roots};
+use super::ineq_extra::{finish, intervals_from_checks, relation, roots_of, sorted_roots};
 use super::ineq_log_atom_parse::{LogAtomModel, PrimeVec, extract_model};
 use super::ineq_log_sum_parse::has_var_log;
 use super::kernels::KernelOutcome;
@@ -299,17 +299,15 @@ fn in_any_span(uv: &QuadSurd, spans: &[YSpan]) -> Result<bool, Unsupported> {
     for (lo, lo_c, hi, hi_c) in spans {
         let ok_lo = match lo {
             None => true,
-            Some(v) => holds(
-                if *lo_c { RelOp::Ge } else { RelOp::Gt },
-                uv.checked_sub(v)?.sign_real()?,
-            ),
+            Some(v) => {
+                (if *lo_c { RelOp::Ge } else { RelOp::Gt }).accepts(uv.checked_sub(v)?.sign_real()?)
+            }
         };
         let ok_hi = match hi {
             None => true,
-            Some(v) => holds(
-                if *hi_c { RelOp::Le } else { RelOp::Lt },
-                uv.checked_sub(v)?.sign_real()?,
-            ),
+            Some(v) => {
+                (if *hi_c { RelOp::Le } else { RelOp::Lt }).accepts(uv.checked_sub(v)?.sign_real()?)
+            }
         };
         if ok_lo && ok_hi {
             return Ok(true);

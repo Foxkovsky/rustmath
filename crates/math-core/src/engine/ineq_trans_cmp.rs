@@ -8,7 +8,7 @@ use crate::canon::surd::QuadSurd;
 use crate::num::Rat;
 use crate::poly::unipoly::UniPoly;
 
-use super::ineq_extra::{finish, holds, intervals_from_checks, relation, roots_of, sorted_roots};
+use super::ineq_extra::{finish, intervals_from_checks, relation, roots_of, sorted_roots};
 use super::ineq_trans::base_order;
 use super::kernels::KernelOutcome;
 use super::poly_extract::rat_expr;
@@ -66,7 +66,7 @@ pub(super) fn exp_power_bases(
         return Ok(None);
     };
     let critical = sorted_roots(roots_of(&diff)?)?;
-    let check = |point: &QuadSurd| Ok(holds(op, diff.eval_surd(point)?.sign_real()?));
+    let check = |point: &QuadSurd| Ok(op.accepts(diff.eval_surd(point)?.sign_real()?));
     let intervals = intervals_from_checks(&critical, check, check)?;
     let mut result = finish(current, var, intervals, Vec::new())?;
     if let Some(out) = &mut result {
@@ -148,7 +148,7 @@ pub(super) fn same_base_log(
         if vl.sign_real()? != Ordering::Greater || vr.sign_real()? != Ordering::Greater {
             return Ok(false);
         }
-        Ok(holds(effective, vl.checked_sub(&vr)?.sign_real()?))
+        Ok(effective.accepts(vl.checked_sub(&vr)?.sign_real()?))
     };
     let intervals = intervals_from_checks(&critical, check, check)?;
     let chart_points = super::m2_sign_chart::points_of(critical.iter().cloned());
@@ -370,7 +370,7 @@ pub(super) fn abs_log_ineq(
             Ordering::Less => val = val.checked_mul(&neg_one)?,
             Ordering::Greater => {}
         }
-        Ok(holds(effective, val.checked_sub(&bound)?.sign_real()?))
+        Ok(effective.accepts(val.checked_sub(&bound)?.sign_real()?))
     };
     let intervals = intervals_from_checks(&critical, check, check)?;
     let guards = vec![Constraint::positive(Expr::func(
@@ -407,7 +407,7 @@ pub(super) fn finish_log_poly(
     let check = |point: &QuadSurd| -> Result<bool, Unsupported> {
         let value = poly.eval_surd(point)?;
         Ok(value.sign_real()? == Ordering::Greater
-            && holds(effective, value.checked_sub(bound)?.sign_real()?))
+            && effective.accepts(value.checked_sub(bound)?.sign_real()?))
     };
     let intervals = intervals_from_checks(&critical, check, check)?;
     let chart_points = super::m2_sign_chart::points_of(critical);

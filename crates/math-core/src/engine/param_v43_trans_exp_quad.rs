@@ -20,7 +20,7 @@ use super::exp_cells::{
 };
 use super::exp_lift::{lift_eq_roots, lift_ineq_roots};
 use super::exp_split::ExpAtom;
-use super::util::{clean_expr, diff_expr, mp_to_uni, poly_ratio_expr, rat_to_expr, rel_holds};
+use super::util::{clean_expr, diff_expr, mp_to_uni, poly_ratio_expr, rat_to_expr};
 use crate::poly::factor::exact_poly_sqrt;
 use crate::poly::surd_poly::real_cuts as certified_poly_roots;
 
@@ -224,7 +224,7 @@ fn eval_quad_cell(
     }
     let dv = disc.eval_rat(sample).ok()?;
     if dv.is_negative() {
-        return Some(if rel_holds(m.op, av.cmp(&Rat::zero())) {
+        return Some(if m.op.accepts(av.cmp(&Rat::zero())) {
             all_reals_or_id(m.op, var)
         } else {
             no_sol()
@@ -246,7 +246,7 @@ fn eval_degen_linear(
     at_point: bool,
 ) -> Option<Answer> {
     if bv.is_zero() {
-        return Some(if rel_holds(m.op, cv.cmp(&Rat::zero())) {
+        return Some(if m.op.accepts(cv.cmp(&Rat::zero())) {
             all_reals_or_id(m.op, var)
         } else {
             no_sol()
@@ -275,7 +275,7 @@ fn eval_degen_linear(
         m.op
     };
     if !t_val.is_positive() {
-        return Some(if rel_holds(t_op, Ordering::Greater) {
+        return Some(if t_op.accepts(Ordering::Greater) {
             all_reals_or_id(m.op, var)
         } else {
             no_sol()

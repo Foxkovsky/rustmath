@@ -10,7 +10,7 @@ use crate::poly::multivar::MultiPoly;
 
 use super::super::sym_surd::{Sign, SymQuadSurd};
 use super::super::sym_surd_check::{sign_of, sym_expr, zero_constraints};
-use super::alg::rel_holds;
+
 use super::part_b::VFactored;
 
 #[derive(Clone, Debug)]
@@ -161,7 +161,7 @@ fn multiparam_cells(
     let mut open = Vec::with_capacity(groups.len() + 1);
     let mut pts = Vec::with_capacity(groups.len());
     if lead == Ordering::Equal {
-        let holds = rel_holds(op, Ordering::Equal);
+        let holds = op.accepts(Ordering::Equal);
         open.resize(groups.len() + 1, holds);
         for g in groups {
             pts.push(holds && g.den_mult == 0);
@@ -172,13 +172,13 @@ fn multiparam_cells(
             .filter(|g| (g.num_mult + g.den_mult) % 2 == 1)
             .count();
         let mut cur = if odd % 2 == 1 { lead.reverse() } else { lead };
-        open.push(rel_holds(op, cur));
+        open.push(op.accepts(cur));
         for g in groups {
-            pts.push(g.den_mult == 0 && rel_holds(op, Ordering::Equal));
+            pts.push(g.den_mult == 0 && op.accepts(Ordering::Equal));
             if (g.num_mult + g.den_mult) % 2 == 1 {
                 cur = cur.reverse();
             }
-            open.push(rel_holds(op, cur));
+            open.push(op.accepts(cur));
         }
     }
     coalesce_sym_cells(groups.len(), &open, &pts)

@@ -16,9 +16,7 @@ use super::super::obligations::VerificationContext;
 use super::super::sturm::real_root_count_in;
 use super::v43_param_ext_verify_match::verify_param_oracle;
 use super::v43_param_ext_verify_quant_trig_bnd::{v_rep_sc, v_unwrap_forall_x};
-use super::v43_param_ext_verify_util::{
-    v_certified_roots, v_diff_expr, v_func_args, v_mp_to_uni, v_rel_holds,
-};
+use super::v43_param_ext_verify_util::{v_certified_roots, v_diff_expr, v_func_args, v_mp_to_uni};
 
 pub(super) fn verify_trig_lin(
     ctx: &VerificationContext<'_>,
@@ -70,7 +68,7 @@ fn verify_lin_param_trig(
             false,
             &[],
             core::slice::from_ref(&max_r),
-            |pv| Some(v_rel_holds(*op, compare_surds(pv, &max_r)?)),
+            |pv| Some(op.accepts(compare_surds(pv, &max_r)?)),
         ));
     }
     None
@@ -164,7 +162,7 @@ fn verify_forall_a_x_abs_sin(
             } else {
                 pv.clone()
             };
-            Some(v_rel_holds(op, compare_surds(&ap, &lim)?))
+            Some(op.accepts(compare_surds(&ap, &lim)?))
         },
     ))
 }

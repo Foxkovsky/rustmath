@@ -1,9 +1,7 @@
 //! Independent TCB algebraic, rational, square-root, and equivalence helpers.
 #![forbid(unsafe_code)]
 
-use core::cmp::Ordering;
-
-use crate::ast::{Expr, FuncKind, MathConst, RelOp, SymbolId};
+use crate::ast::{Expr, FuncKind, MathConst, SymbolId};
 use crate::canon::surd::QuadSurd;
 use crate::num::{Int, Rat};
 use crate::poly::multivar::MultiPoly;
@@ -11,17 +9,6 @@ use crate::poly::rational::extract_multivar_rational;
 use crate::poly::unipoly::UniPoly;
 
 use super::super::{eval, exact_eval, trig_equiv};
-
-pub(super) fn rel_holds(op: RelOp, ord: Ordering) -> bool {
-    match op {
-        RelOp::Eq => ord == Ordering::Equal,
-        RelOp::Neq => ord != Ordering::Equal,
-        RelOp::Lt => ord == Ordering::Less,
-        RelOp::Le => ord != Ordering::Greater,
-        RelOp::Gt => ord == Ordering::Greater,
-        RelOp::Ge => ord != Ordering::Less,
-    }
-}
 
 pub(super) fn as_rat_tcb(expr: &Expr) -> Option<Rat> {
     exact_eval::constant_rational(expr)

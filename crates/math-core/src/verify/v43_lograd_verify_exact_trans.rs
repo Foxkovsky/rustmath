@@ -13,7 +13,6 @@ use super::super::{eval, exact_eval, interval_roots, root_poles};
 use super::exact::{
     build_surd_intervals, cert_roots, exact_in_domain, match_surd_answer, poly_pow_tcb, rat_poly_of,
 };
-use super::rel_holds_ord;
 
 type LogRatModel = (Vec<UniPoly>, Vec<(UniPoly, UniPoly)>, Vec<UniPoly>);
 
@@ -112,7 +111,7 @@ fn eval_log_rat_point(
             Ordering::Greater => {}
         }
     }
-    Some(rel_holds_ord(op, s))
+    Some(op.accepts(s))
 }
 
 fn extract_log_rat_model(left: &Expr, right: &Expr, var: &SymbolId) -> Option<LogRatModel> {
@@ -233,7 +232,7 @@ pub(super) fn verify_exact_radical(
             return Some(false);
         }
         let val = exact_eval::eval_at_point(&diff, var, pt)?;
-        Some(rel_holds_ord(op, val.sign_real().ok()?))
+        Some(op.accepts(val.sign_real().ok()?))
     })?;
     Some(match_surd_answer(ctx.answer?, op, var, &expected))
 }

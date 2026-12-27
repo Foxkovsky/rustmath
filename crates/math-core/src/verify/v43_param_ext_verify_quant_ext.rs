@@ -16,7 +16,7 @@ use super::super::interval_roots::compare_surds;
 use super::super::obligations::VerificationContext;
 use super::v43_param_ext_verify_match::verify_param_oracle;
 use super::v43_param_ext_verify_util::{
-    v_as_i64, v_as_rat, v_collect_syms, v_func_args, v_mp_to_uni, v_rel_holds,
+    v_as_i64, v_as_rat, v_collect_syms, v_func_args, v_mp_to_uni,
 };
 
 enum VArgLo {
@@ -133,9 +133,9 @@ fn v_log_forall_at(
     if lv.sign_real().ok()? != Ordering::Greater {
         return Some(false);
     }
-    let lo_ok = v_rel_holds(eff_op, compare_surds(&lv, &rv)?);
+    let lo_ok = eff_op.accepts(compare_surds(&lv, &rv)?);
     let hi_ok = match arg_hi {
-        Some(hi) => v_rel_holds(eff_op, compare_surds(&hi.eval_surd(pv).ok()?, &rv)?),
+        Some(hi) => eff_op.accepts(compare_surds(&hi.eval_surd(pv).ok()?, &rv)?),
         None => matches!(eff_op, RelOp::Gt | RelOp::Ge),
     };
     Some(lo_ok && hi_ok)

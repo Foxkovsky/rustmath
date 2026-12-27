@@ -13,7 +13,7 @@ use crate::poly::unipoly::UniPoly;
 use super::exp_subst_common::{
     const_base_primes, eval_const_rat, rat_prime_vec, scale_vec, vec_ratio, vec_to_const_rat,
 };
-use super::ineq_extra::{finish, holds, intervals_from_checks, relation, roots_of, sorted_roots};
+use super::ineq_extra::{finish, intervals_from_checks, relation, roots_of, sorted_roots};
 use super::ineq_log_sum::{self, RationalizedIneq};
 use super::kernels::KernelOutcome;
 use super::m2_sign_chart::{self, ChartPoint};
@@ -290,14 +290,11 @@ fn leaf_holds(leaf: &LeafCond, pt: &QuadSurd) -> Result<bool, Unsupported> {
                 return Ok(false);
             }
             let ns = num.eval_surd(pt)?.sign_real()?;
-            Ok(holds(
-                *op,
-                if ds == Ordering::Less {
-                    ns.reverse()
-                } else {
-                    ns
-                },
-            ))
+            Ok(op.accepts(if ds == Ordering::Less {
+                ns.reverse()
+            } else {
+                ns
+            }))
         }
         LeafCond::Log(plan) => plan.holds_at(pt),
     }

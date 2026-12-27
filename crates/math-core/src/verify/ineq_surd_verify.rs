@@ -59,7 +59,7 @@ fn check_affine(
     let sign_a = const_sign(&a)?;
     if sign_a == Ordering::Equal {
         let sign_b = const_sign(&b)?;
-        let expected_all = super::ineq_verify::holds(op, sign_b);
+        let expected_all = op.accepts(sign_b);
         let ok = if expected_all {
             claimed.len() == 1
                 && matches!(claimed[0].lower().endpoint(), Endpoint::NegInf)

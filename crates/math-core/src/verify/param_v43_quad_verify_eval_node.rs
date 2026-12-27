@@ -3,7 +3,6 @@
 
 use crate::canon::surd::QuadSurd;
 
-use super::alg::rel_holds;
 use super::chart::factored_rat_set_tcb;
 use super::eval_extra::{eval_even_card_tcb, eval_root_loc_tcb};
 use super::eval_range::{eval_range_subset_tcb, eval_vdom_tcb};
@@ -27,7 +26,7 @@ fn eval_vnode_at(node: &VNode, p_val: &QuadSurd) -> Option<bool> {
             target,
         } => {
             let inter = eval_vdom_tcb(dom, p_val)?.intersect(&eval_vpred_at(body, p_val)?)?;
-            Some(rel_holds(*op, inter.card()?.cmp(&VCard::Finite(*target))))
+            Some(op.accepts(inter.card()?.cmp(&VCard::Finite(*target))))
         }
         VNode::CardCmp {
             dom1,
@@ -38,7 +37,7 @@ fn eval_vnode_at(node: &VNode, p_val: &QuadSurd) -> Option<bool> {
         } => {
             let s1 = eval_vdom_tcb(dom1, p_val)?.intersect(&eval_vpred_at(body1, p_val)?)?;
             let s2 = eval_vdom_tcb(dom2, p_val)?.intersect(&eval_vpred_at(body2, p_val)?)?;
-            Some(rel_holds(*op, s1.card()?.cmp(&s2.card()?)))
+            Some(op.accepts(s1.card()?.cmp(&s2.card()?)))
         }
         VNode::EvenCardConst {
             shift,
@@ -48,7 +47,7 @@ fn eval_vnode_at(node: &VNode, p_val: &QuadSurd) -> Option<bool> {
             target,
         } => {
             let c = eval_even_card_tcb(shift, x_dom, u_poly, p_val)?;
-            Some(rel_holds(*op, c.cmp(&VCard::Finite(*target))))
+            Some(op.accepts(c.cmp(&VCard::Finite(*target))))
         }
         VNode::EvenCardCmp {
             shift,
@@ -59,7 +58,7 @@ fn eval_vnode_at(node: &VNode, p_val: &QuadSurd) -> Option<bool> {
         } => {
             let c1 = eval_even_card_tcb(shift, x_dom1, u_poly, p_val)?;
             let c2 = eval_even_card_tcb(shift, x_dom2, u_poly, p_val)?;
-            Some(rel_holds(*op, c1.cmp(&c2)))
+            Some(op.accepts(c1.cmp(&c2)))
         }
         other => eval_vnode_ext_at(other, p_val),
     }

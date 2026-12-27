@@ -265,10 +265,7 @@ pub(super) fn check(ctx: &VerificationContext<'_>, step: &Step) -> Option<Option
         && domain_check::entails_domain(&intrinsic, ctx.active_domain)
         && domain_check::entails_domain(ctx.active_domain, &intrinsic)
         && super::ineq_chart::valid_set(ctx, &var, grid.cuts.clone(), |x| {
-            Some(
-                grid.at(x)?
-                    .is_some_and(|s| super::ineq_verify::holds(*op, s)),
-            )
+            Some(grid.at(x)?.is_some_and(|s| op.accepts(s)))
         })
         .is_some();
     Some((!ok).then_some(VerifyFailure::IntervalSignMismatch))

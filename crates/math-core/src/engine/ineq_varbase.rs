@@ -19,7 +19,7 @@ use crate::canon::surd::QuadSurd;
 use crate::num::Rat;
 use crate::poly::unipoly::UniPoly;
 
-use super::ineq_extra::{finish, holds, intervals_from_checks, relation, roots_of, sorted_roots};
+use super::ineq_extra::{finish, intervals_from_checks, relation, roots_of, sorted_roots};
 use super::ineq_log_sum_parse::push_unique;
 use super::kernels::KernelOutcome;
 use super::m2_sign_chart::{self, ChartPoint};
@@ -108,7 +108,7 @@ fn eval_plan(plan: &Rationalized, pt: &QuadSurd) -> Result<bool, Unsupported> {
             return Ok(false);
         }
     }
-    Ok(holds(plan.op, product_sign(&plan.equiv_factors, pt)?))
+    Ok(plan.op.accepts(product_sign(&plan.equiv_factors, pt)?))
 }
 
 fn parse_varbase(

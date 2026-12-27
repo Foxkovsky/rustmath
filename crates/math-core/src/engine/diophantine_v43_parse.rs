@@ -1,7 +1,6 @@
 //! Parsing, relation flattening, integer-domain extraction, and exact tuple testing.
 #![forbid(unsafe_code)]
 
-use core::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::ast::{Expr, FuncKind, RelOp, SymbolId};
@@ -294,7 +293,7 @@ fn rel_holds(rel: &Expr, vals: &BTreeMap<SymbolId, Rat>) -> bool {
         return false;
     };
     if let (Some(lv), Some(rv)) = (eval_exact_rat(lhs, vals), eval_exact_rat(rhs, vals)) {
-        return match_rel_ord(*op, lv.cmp(&rv));
+        return op.accepts(lv.cmp(&rv));
     }
     let mut ls = (**lhs).clone();
     let mut rs = (**rhs).clone();
@@ -309,18 +308,7 @@ fn rel_holds(rel: &Expr, vals: &BTreeMap<SymbolId, Rat>) -> bool {
     let Some(ord) = prove_real_ordering(&ls, &rs, 0) else {
         return false;
     };
-    match_rel_ord(*op, ord)
-}
-
-fn match_rel_ord(op: RelOp, ord: Ordering) -> bool {
-    match op {
-        RelOp::Eq => ord == Ordering::Equal,
-        RelOp::Neq => ord != Ordering::Equal,
-        RelOp::Lt => ord == Ordering::Less,
-        RelOp::Le => ord != Ordering::Greater,
-        RelOp::Gt => ord == Ordering::Greater,
-        RelOp::Ge => ord != Ordering::Less,
-    }
+    op.accepts(ord)
 }
 
 fn radicals_valid(expr: &Expr) -> bool {

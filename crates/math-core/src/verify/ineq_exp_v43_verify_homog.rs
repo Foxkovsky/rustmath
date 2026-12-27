@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use super::super::exp_subst_eval::{eval_const_exp_rat, flatten_scaled, vec_ratio};
 use super::super::ineq_exp_subst_parse::{PrimeVec, parse_term};
 use super::super::ineq_varbase_verify::assemble_intervals;
-use super::super::ineq_verify::holds;
+
 use super::super::interval_scan::{cell_samples, roots_of, sorted_critical};
 use super::super::rational_eval;
 use super::{FactoredModel, ReqGuards, cert_roots, factored, int_exp, rat, root_mult};
@@ -250,12 +250,12 @@ fn eval_homog_y(
         };
         for (f, m) in factors {
             match f.eval_surd(y).ok()?.sign_real().ok()? {
-                Ordering::Equal => return Some(holds(op, Ordering::Equal)),
+                Ordering::Equal => return Some(op.accepts(Ordering::Equal)),
                 Ordering::Less if m % 2 == 1 => s = s.reverse(),
                 _ => {}
             }
         }
-        Some(holds(op, s))
+        Some(op.accepts(s))
     };
     let (cell_ok, pt_ok) = (
         cell_samples(&crit)?

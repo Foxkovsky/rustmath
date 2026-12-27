@@ -108,17 +108,6 @@ pub(super) fn certified_roots(poly: &UniPoly, hints: &[QuadSurd]) -> Option<Vec<
     (unique.len() == count).then_some(unique)
 }
 
-pub(super) fn holds_op(op: RelOp, s: Ordering) -> bool {
-    match op {
-        RelOp::Lt => s == Ordering::Less,
-        RelOp::Le => s != Ordering::Greater,
-        RelOp::Gt => s == Ordering::Greater,
-        RelOp::Ge => s != Ordering::Less,
-        RelOp::Neq => s != Ordering::Equal,
-        RelOp::Eq => s == Ordering::Equal,
-    }
-}
-
 pub(super) fn has_nonneg_guard(ctx: &VerificationContext<'_>, rad: &Expr) -> bool {
     ctx.active_domain.constraints.iter().any(|c| {
         matches!(
@@ -219,7 +208,7 @@ fn same_root_pair_intervals(
         {
             return Some(false);
         }
-        Some(holds_op(op, va.checked_sub(&vb).ok()?.sign_real().ok()?))
+        Some(op.accepts(va.checked_sub(&vb).ok()?.sign_real().ok()?))
     };
     let ivs = build_ivs(&critical, &samples, check)?;
     Some((even, al.clone(), ar.clone(), ivs))
@@ -325,7 +314,7 @@ fn three_sqrt_zero_intervals(
             a: va.checked_sub(&vb).ok()?.checked_sub(&vc).ok()?,
             b: QuadSurd::from_rat(&Rat::from_i64(-2)),
         };
-        Some(sign_rad(&v, &vb.checked_mul(&vc).ok()?).is_some_and(|s| holds_op(op_a, s)))
+        Some(sign_rad(&v, &vb.checked_mul(&vc).ok()?).is_some_and(|s| op_a.accepts(s)))
     };
     Some((a, b, c, build_ivs(&critical, &samples, check)?))
 }
@@ -457,7 +446,7 @@ fn sqrt_linear_abs_intervals(
                 .sign_real()
                 .ok()?
         };
-        Some(holds_op(eff_op, cmp))
+        Some(eff_op.accepts(cmp))
     };
     Some((rad.clone(), build_ivs(&critical, &samples, check)?))
 }

@@ -277,7 +277,7 @@ fn check_trig_guard(
             None => return Ok(false),
         },
     };
-    Ok(rel_ord_holds(*op, ord))
+    Ok(op.accepts(ord))
 }
 
 fn extract_pi_bound(guard: &Expr, var: &SymbolId) -> Option<(bool, Rat, bool)> {
@@ -357,16 +357,5 @@ fn ord_to_i8(ord: Ordering) -> i8 {
         Ordering::Less => -1,
         Ordering::Equal => 0,
         Ordering::Greater => 1,
-    }
-}
-
-fn rel_ord_holds(op: RelOp, ord: Ordering) -> bool {
-    match op {
-        RelOp::Eq => ord == Ordering::Equal,
-        RelOp::Neq => ord != Ordering::Equal,
-        RelOp::Lt => ord == Ordering::Less,
-        RelOp::Le => ord != Ordering::Greater,
-        RelOp::Gt => ord == Ordering::Greater,
-        RelOp::Ge => ord != Ordering::Less,
     }
 }

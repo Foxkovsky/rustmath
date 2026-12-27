@@ -4,7 +4,6 @@
 
 use core::cmp::Ordering;
 
-use crate::ast::RelOp;
 use crate::canon::surd::QuadSurd;
 use crate::num::Rat;
 
@@ -179,18 +178,6 @@ pub(super) fn eval_rat_at_rad(
 pub(super) fn sign_poly_at_rad(coeffs: &[QuadSurd], x: &RadicalNum) -> Option<Ordering> {
     let (a, b) = eval_poly_at_rad(coeffs, x)?;
     sign_one_sqrt(&a, &b, &x.rad)
-}
-
-/// Checks if `op` holds for ordering `ord`.
-pub(super) fn rel_holds(op: RelOp, ord: Ordering) -> bool {
-    match op {
-        RelOp::Eq => ord == Ordering::Equal,
-        RelOp::Neq => ord != Ordering::Equal,
-        RelOp::Lt => ord == Ordering::Less,
-        RelOp::Le => ord != Ordering::Greater,
-        RelOp::Gt => ord == Ordering::Greater,
-        RelOp::Ge => ord != Ordering::Less,
-    }
 }
 
 pub(super) use super::super::param_cells::certified_roots as certified_poly_roots;

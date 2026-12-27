@@ -206,7 +206,7 @@ pub(super) fn display(
         points.push(CriticalPoint {
             value: x.to_expr(),
             is_pole: value.is_none(),
-            included: value.is_some_and(|s| cells::holds(op, s)),
+            included: value.is_some_and(|s| op.accepts(s)),
             multiplicity: 1,
         });
     }
@@ -232,7 +232,7 @@ pub(super) fn display(
             test_point: Some(x.to_expr()),
             test_value: None,
             sign,
-            selected: value.is_some_and(|s| cells::holds(op, s)),
+            selected: value.is_some_and(|s| op.accepts(s)),
         });
     }
     Some(StepDetail::SignChart {
@@ -269,7 +269,7 @@ fn partition(op: RelOp, comparison: &Comparison, var: &SymbolId) -> Option<Parti
     };
     let test = |x: &Q| {
         at(x)
-            .map(|sign| sign.is_some_and(|v| cells::holds(op, v)))
+            .map(|sign| sign.is_some_and(|v| op.accepts(v)))
             .ok_or(Unsupported::OutOfScope("unknown_sign"))
     };
     let intervals = cells::intervals_from_checks(&roots, test, test).ok()?;

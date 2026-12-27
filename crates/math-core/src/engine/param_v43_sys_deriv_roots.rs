@@ -10,7 +10,7 @@ use crate::num::Rat;
 use crate::poly::unipoly::UniPoly;
 
 pub(super) use super::super::param_cells::assemble_intervals;
-use super::num::{RadNum, cmp_rad, rel_holds, sign_poly_at_rad};
+use super::num::{RadNum, cmp_rad, sign_poly_at_rad};
 use super::setop::RealSet;
 
 pub(super) use super::super::param_cells::certified_roots;
@@ -148,14 +148,11 @@ pub(super) fn rational_rel_set(num: &[QuadSurd], den: &[QuadSurd], op: RelOp) ->
             return Some(false);
         }
         let ns = sign_poly_at_rad(num, pt)?;
-        Some(rel_holds(
-            op,
-            if ds == Ordering::Less {
-                ns.reverse()
-            } else {
-                ns
-            },
-        ))
+        Some(op.accepts(if ds == Ordering::Less {
+            ns.reverse()
+        } else {
+            ns
+        }))
     };
     let pt_in = pts.iter().map(eval_pt).collect::<Option<Vec<_>>>()?;
     let open_in = samples.iter().map(eval_pt).collect::<Option<Vec<_>>>()?;

@@ -10,7 +10,7 @@ use crate::poly::unipoly::UniPoly;
 
 use super::super::obligations::VerificationContext;
 use super::claim::verify_oracle_against_claimed;
-use super::num::{VBiPoly, VRad, push_crit, v_rel_holds};
+use super::num::{VBiPoly, VRad, push_crit};
 use super::parse::VVarDom;
 use super::roots::v_rational_rel_set;
 use super::setop::{VCard, VRealSet};
@@ -91,7 +91,7 @@ pub(super) fn v_eval_query_1d(query: &VQuery1D, pv: &QuadSurd) -> Option<bool> {
             } else {
                 inter.card()?
             };
-            Some(v_rel_holds(*op, c.cmp(&VCard::Finite(*target))))
+            Some(op.accepts(c.cmp(&VCard::Finite(*target))))
         }
         VQuery1D::SetEq {
             dom1,

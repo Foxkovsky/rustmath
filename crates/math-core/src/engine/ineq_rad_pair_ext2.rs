@@ -10,7 +10,7 @@ use crate::canon::surd::QuadSurd;
 use crate::num::Rat;
 use crate::poly::unipoly::UniPoly;
 
-use super::super::super::ineq_extra::{holds, intervals_from_checks, sorted_roots};
+use super::super::super::ineq_extra::{intervals_from_checks, sorted_roots};
 use super::super::super::kernels::KernelOutcome;
 use super::super::{
     collect_diff_terms, finalize_rad_pair, flatten_signed, mul_ord, rad_sign, scaled_abs,
@@ -134,7 +134,7 @@ pub(super) fn solve_factorable_prod(
         let sb = rad_sign(QuadSurd::from_rat(&m.c1), &m.c0, &vb);
         Ok(sa
             .zip(sb)
-            .is_some_and(|(x, y)| holds(op, mul_ord(s_c0, mul_ord(x, y)))))
+            .is_some_and(|(x, y)| op.accepts(mul_ord(s_c0, mul_ord(x, y)))))
     };
     let ivs = intervals_from_checks(&critical, check_pt, check_pt)?;
     finalize_rad_pair(current, problem, var, op, critical, ivs, m.guards)
@@ -335,7 +335,7 @@ pub(super) fn solve_two_branch_sqrt(
         } else {
             (&m.a_pos, &m.q_pos)
         };
-        Ok(rad_sign(qb.eval_surd(pt)?, ab, &vu).is_some_and(|s| holds(op, s)))
+        Ok(rad_sign(qb.eval_surd(pt)?, ab, &vu).is_some_and(|s| op.accepts(s)))
     };
     let ivs = intervals_from_checks(&critical, check_pt, check_pt)?;
     finalize_rad_pair(current, problem, var, op, critical, ivs, m.guards)

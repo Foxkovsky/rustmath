@@ -8,7 +8,7 @@ use crate::canon::surd::QuadSurd;
 use crate::num::Rat;
 use crate::poly::unipoly::UniPoly;
 
-use super::alg::{cmp_radical, rel_holds};
+use super::alg::cmp_radical;
 use super::alg_chart::quad_roots_surd;
 use super::eval_range::eval_var_dom;
 use super::ir::{BiPoly, Card, DomIv, EndSpec, RadicalNum, RootConstraint, VarDom};
@@ -187,7 +187,7 @@ fn check_root_pair(
             } => {
                 let b_val = RadicalNum::from_surd(bound.eval_surd(p_val).ok()?);
                 let rv = if *root_idx == 0 { x0 } else { x1 };
-                if !rel_holds(*op, cmp_radical(rv, &b_val)?) {
+                if !op.accepts(cmp_radical(rv, &b_val)?) {
                     return Some(false);
                 }
             }

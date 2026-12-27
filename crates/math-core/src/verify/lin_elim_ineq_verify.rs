@@ -2,8 +2,8 @@
 //! either coordinate. Reconstruct the truth set separately from the subproof.
 #![forbid(unsafe_code)]
 use super::{
-    domain_check, ineq_chart, ineq_verify::holds, interval_roots::certified_cuts,
-    interval_scan::rel_parts, obligations::VerificationContext, system_verify,
+    domain_check, ineq_chart, interval_roots::certified_cuts, interval_scan::rel_parts,
+    obligations::VerificationContext, system_verify,
 };
 use crate::ast::{
     Answer, Confidence, Domain, Expr, MethodId, Obligation, RelOp, Step, StepDetail, StepKind,
@@ -209,7 +209,7 @@ fn check_result(ctx: &VerificationContext<'_>, step: &Step, param: &SymbolId) ->
         }
         let p = polynomial(l)?;
         if let Some(value) = p.constant_value() {
-            impossible |= !holds(op, value.cmp(&Rat::zero()));
+            impossible |= !op.accepts(value.cmp(&Rat::zero()));
         } else {
             let poly = UniPoly::from_sparse(&p, param).ok()?;
             cuts.extend(certified_cuts(&poly)?);
@@ -223,7 +223,7 @@ fn check_result(ctx: &VerificationContext<'_>, step: &Step, param: &SymbolId) ->
             return Some(false);
         }
         for (op, p) in &tests {
-            if !holds(*op, domain_check::surd_sign(&p.eval_surd(x).ok()?)?) {
+            if !op.accepts(domain_check::surd_sign(&p.eval_surd(x).ok()?)?) {
                 return Some(false);
             }
         }

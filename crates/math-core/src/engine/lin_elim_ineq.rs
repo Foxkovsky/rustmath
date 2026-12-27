@@ -1,7 +1,7 @@
 //! Projection onto an explicitly requested parameter. Eliminate a unique
 //! polynomial pair, retaining every inequality (including constant rows).
 #![forbid(unsafe_code)]
-use super::{ineq_extra::holds, real_domain::intrinsic_domain, systems_param::rank};
+use super::{real_domain::intrinsic_domain, systems_param::rank};
 use crate::ast::{
     Answer, BaseSet, Confidence, Domain, Expr, Interval, MethodId, Obligation, Opts, RelOp, Report,
     RuleId, Solution, Step, StepDetail, SymbolId, Unsupported, substitution::substitute,
@@ -100,7 +100,7 @@ fn project(input: &Expr, param: &SymbolId) -> Option<(Step, Vec<Expr>, bool)> {
         let p = residual(&l, &r)?;
         let reduced = Expr::rel(op, p.to_expr(), Expr::int(0));
         if let Some(value) = p.constant_value() {
-            impossible |= !holds(op, value.cmp(&Rat::zero()));
+            impossible |= !op.accepts(value.cmp(&Rat::zero()));
         } else {
             variable.push(reduced.clone());
         }

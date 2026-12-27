@@ -14,9 +14,7 @@ use super::super::eval::equivalent;
 use super::super::exact_eval::constant_expr_value;
 use super::super::interval_roots::sorted_critical;
 use super::super::obligations::VerificationContext;
-use super::v43_param_ext_verify_util::{
-    VParamConstraints, v_certified_roots, v_rat_cell_samples, v_rel_holds,
-};
+use super::v43_param_ext_verify_util::{VParamConstraints, v_certified_roots, v_rat_cell_samples};
 
 /// Decodes all univariate polynomial constraints on `param` from `domain`.
 pub(super) fn decode_param_constraints(
@@ -85,7 +83,7 @@ pub(super) fn region_witnesses_tcb(
 fn satisfies_constraints(pc: &VParamConstraints, pt: &QuadSurd) -> Option<bool> {
     for (op, guard) in &pc.poly_guards {
         let sign = guard.eval_surd(pt).ok()?.sign_real().ok()?;
-        if !v_rel_holds(*op, sign) {
+        if !op.accepts(sign) {
             return Some(false);
         }
     }

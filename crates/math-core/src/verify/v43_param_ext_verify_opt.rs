@@ -22,7 +22,7 @@ use super::v43_param_ext_verify_opt_abs::{v_chebyshev_expected, v_verify_coerciv
 use super::v43_param_ext_verify_opt_exp::v_verify_compact_exp;
 pub(super) use super::v43_param_ext_verify_opt_exp::{v_rat_log, v_rewrite_exp_t};
 use super::v43_param_ext_verify_opt_expr::{is_bare_opt_or_tuple, verify_bare_opt_expr};
-use super::v43_param_ext_verify_util::{v_collect_syms, v_func_args, v_mp_to_uni, v_rel_holds};
+use super::v43_param_ext_verify_util::{v_collect_syms, v_func_args, v_mp_to_uni};
 
 pub(super) fn check_step(
     ctx: &VerificationContext<'_>,
@@ -240,7 +240,7 @@ pub(super) fn v_verify_compact_poly(
             }
             let val = v_quad_opt_val(&c2, &c1, &c0, p, &lv, &hv, is_min)?;
             let bv = bound.eval_surd(p).ok()?;
-            Some(v_rel_holds(op, compare_surds(&val, &bv)?))
+            Some(op.accepts(compare_surds(&val, &bv)?))
         },
     ))
 }

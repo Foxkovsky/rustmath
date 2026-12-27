@@ -160,13 +160,10 @@ fn radical_holds(
             return Ok(false);
         }
         if rhs.sign_real()? == Ordering::Less {
-            return Ok(super::ineq_extra::holds(op, Ordering::Greater));
+            return Ok(op.accepts(Ordering::Greater));
         }
     }
-    Ok(super::ineq_extra::holds(
-        op,
-        value.checked_sub(&rhs.checked_pow(degree)?)?.sign_real()?,
-    ))
+    Ok(op.accepts(value.checked_sub(&rhs.checked_pow(degree)?)?.sign_real()?))
 }
 
 type RadicalParts = (UniPoly, Vec<QuadSurd>, Vec<QuadSurd>, Vec<QuadSurd>);
@@ -422,10 +419,7 @@ pub(crate) fn exponential_intervals(
         op.converse()
     };
     let check = |point: &QuadSurd| {
-        Ok(super::ineq_extra::holds(
-            effective,
-            poly.eval_surd(point)?.checked_sub(log)?.sign_real()?,
-        ))
+        Ok(effective.accepts(poly.eval_surd(point)?.checked_sub(log)?.sign_real()?))
     };
     super::ineq_extra::intervals_from_checks(critical, check, check)
 }

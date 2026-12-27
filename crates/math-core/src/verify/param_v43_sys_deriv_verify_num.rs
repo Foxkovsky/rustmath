@@ -6,7 +6,7 @@
 
 use core::cmp::Ordering;
 
-use crate::ast::{Expr, RelOp};
+use crate::ast::Expr;
 use crate::canon::surd::QuadSurd;
 use crate::num::{Int, Rat};
 
@@ -113,17 +113,6 @@ pub(super) fn cmp_vrad(lhs: &VRad, rhs: &VRad) -> Option<Ordering> {
 }
 
 pub(super) use super::super::interval_roots::certified_cuts as certified_tcb_roots;
-
-pub(super) fn v_rel_holds(op: RelOp, ord: Ordering) -> bool {
-    match op {
-        RelOp::Eq => ord == Ordering::Equal,
-        RelOp::Neq => ord != Ordering::Equal,
-        RelOp::Lt => ord == Ordering::Less,
-        RelOp::Le => ord != Ordering::Greater,
-        RelOp::Gt => ord == Ordering::Greater,
-        RelOp::Ge => ord != Ordering::Less,
-    }
-}
 
 pub(super) fn v_const_rat(expr: &Expr) -> Option<Rat> {
     exact_eval::constant_rational(expr)

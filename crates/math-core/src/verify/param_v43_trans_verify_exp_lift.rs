@@ -11,7 +11,7 @@ use crate::canon::surd::QuadSurd;
 use crate::num::Rat;
 
 use super::exp_cert::VExpAtom;
-use super::util::{as_rat_tcb, exact_rat_log_tcb, neg_expr_tcb, rat_expr_tcb, rel_holds};
+use super::util::{as_rat_tcb, exact_rat_log_tcb, neg_expr_tcb, rat_expr_tcb};
 
 type VSpan = (Option<(Expr, bool)>, Option<(Expr, bool)>);
 
@@ -86,12 +86,7 @@ pub(super) fn lift_ineq_tcb(
         return lift_double_ineq_tcb(op, atom, lead, &pos, var);
     }
     let inc = matches!(op, RelOp::Le | RelOp::Ge);
-    let spans = pos_t_spans_tcb(
-        &pos,
-        rel_holds(op, lead),
-        rel_holds(op, lead.reverse()),
-        inc,
-    );
+    let spans = pos_t_spans_tcb(&pos, op.accepts(lead), op.accepts(lead.reverse()), inc);
     lift_spans_to_x(spans, atom, var)
 }
 
@@ -137,8 +132,8 @@ fn lift_double_ineq_tcb(
     pos: &[&(QuadSurd, Expr)],
     var: &SymbolId,
 ) -> Option<Answer> {
-    let outside = rel_holds(op, lead);
-    let eq_h = rel_holds(op, Ordering::Equal);
+    let outside = op.accepts(lead);
+    let eq_h = op.accepts(Ordering::Equal);
     if outside && eq_h {
         return Some(all_r(op, var));
     }

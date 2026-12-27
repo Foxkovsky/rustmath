@@ -23,12 +23,10 @@ pub(crate) fn holds_at(problem: &Expr, var: &SymbolId, point: &QuadSurd, op: Rel
     };
     let residual = difference_expr(left, right);
     if let Some(value) = super::exact_eval::eval_at_point(&residual, var, point) {
-        return value
-            .sign_real()
-            .is_ok_and(|sign| super::ineq_verify::holds(op, sign));
+        return value.sign_real().is_ok_and(|sign| op.accepts(sign));
     }
     super::ineq_shapes::transcendental_sign(problem, var, point)
-        .is_some_and(|sign| super::ineq_verify::holds(op, sign))
+        .is_some_and(|sign| op.accepts(sign))
 }
 pub(crate) fn in_domain(ctx: &VerificationContext<'_>, var: &SymbolId, point: &QuadSurd) -> bool {
     domain_check::violated_constraint(ctx.active_domain, ctx.original_problem, var, point).is_none()

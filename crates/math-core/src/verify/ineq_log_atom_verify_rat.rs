@@ -55,14 +55,11 @@ pub(super) fn expected_t_poly_rat(spec: &LogAtomSpec) -> Option<Vec<Interval>> {
                 return Some(false);
             }
             let nv = num.eval_surd(pt).ok()?.sign_real().ok()?;
-            Some(super::super::ineq_verify::holds(
-                op,
-                if dv == Ordering::Less {
-                    nv.reverse()
-                } else {
-                    nv
-                },
-            ))
+            Some(op.accepts(if dv == Ordering::Less {
+                nv.reverse()
+            } else {
+                nv
+            }))
         };
         let cell_ok: Option<Vec<bool>> = samples.iter().map(holds_pt).collect();
         let root_ok: Option<Vec<bool>> = critical.iter().map(holds_pt).collect();
@@ -91,7 +88,7 @@ fn expected_t_abs_rat(spec: &LogAtomSpec, op: RelOp, l: &Expr, r: &Expr) -> Opti
             return Some(false);
         };
         let s = lv.checked_sub(&rv).ok()?.sign_real().ok()?;
-        Some(super::super::ineq_verify::holds(op, s))
+        Some(op.accepts(s))
     };
     let cell_ok: Option<Vec<bool>> = samples.iter().map(eval_pt).collect();
     let root_ok: Option<Vec<bool>> = critical.iter().map(eval_pt).collect();
@@ -165,17 +162,13 @@ fn in_any_span(uv: &QuadSurd, spans: &[YSpan]) -> Option<bool> {
     for (lo, lo_c, hi, hi_c) in spans {
         let ok_lo = match lo {
             None => true,
-            Some(v) => super::super::ineq_verify::holds(
-                if *lo_c { RelOp::Ge } else { RelOp::Gt },
-                uv.checked_sub(v).ok()?.sign_real().ok()?,
-            ),
+            Some(v) => (if *lo_c { RelOp::Ge } else { RelOp::Gt })
+                .accepts(uv.checked_sub(v).ok()?.sign_real().ok()?),
         };
         let ok_hi = match hi {
             None => true,
-            Some(v) => super::super::ineq_verify::holds(
-                if *hi_c { RelOp::Le } else { RelOp::Lt },
-                uv.checked_sub(v).ok()?.sign_real().ok()?,
-            ),
+            Some(v) => (if *hi_c { RelOp::Le } else { RelOp::Lt })
+                .accepts(uv.checked_sub(v).ok()?.sign_real().ok()?),
         };
         if ok_lo && ok_hi {
             return Some(true);

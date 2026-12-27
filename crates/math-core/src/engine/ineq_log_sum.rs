@@ -10,7 +10,7 @@ use crate::num::Rat;
 use crate::poly::unipoly::UniPoly;
 
 use super::exp_subst_common::eval_const_rat;
-use super::ineq_extra::{finish, holds, intervals_from_checks, relation, roots_of, sorted_roots};
+use super::ineq_extra::{finish, intervals_from_checks, relation, roots_of, sorted_roots};
 use super::ineq_log_sum_parse::{
     FactorSign, MAX_DEG, has_var_log, push_unique, rationalize_factor, rationalize_log_sum,
 };
@@ -44,7 +44,7 @@ impl RationalizedIneq {
                 return Ok(false);
             }
         }
-        Ok(holds(self.op, product_sign(&self.equiv_factors, pt)?))
+        Ok(self.op.accepts(product_sign(&self.equiv_factors, pt)?))
     }
 
     pub(super) fn collect_points(

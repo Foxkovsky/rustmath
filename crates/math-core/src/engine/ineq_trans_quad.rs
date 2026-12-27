@@ -9,7 +9,7 @@ use crate::canon::surd::QuadSurd;
 use crate::num::Rat;
 use crate::poly::unipoly::UniPoly;
 
-use super::ineq_extra::{finish, holds, relation, roots_of, sorted_roots};
+use super::ineq_extra::{finish, relation, roots_of, sorted_roots};
 use super::ineq_trans::base_order;
 use super::kernels::KernelOutcome;
 use super::poly_extract::{num_error, rat_expr};
@@ -140,7 +140,7 @@ fn positive_t_intervals(
     let mut out: Vec<(Option<QuadSurd>, bool, Option<QuadSurd>, bool)> = Vec::new();
     let eq_holds = matches!(op, RelOp::Le | RelOp::Ge);
     for (lo, hi, sample) in cells {
-        if holds(op, poly.eval_surd(&sample)?.sign_real()?) {
+        if op.accepts(poly.eval_surd(&sample)?.sign_real()?) {
             let lo_c = lo.is_some() && eq_holds;
             let hi_c = hi.is_some() && eq_holds;
             if let Some(prev) = out.last_mut()

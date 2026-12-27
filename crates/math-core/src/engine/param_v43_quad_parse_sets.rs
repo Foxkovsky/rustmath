@@ -366,5 +366,5 @@ fn parse_root_constraint(
     }
     let lr = const_rat(l)?;
     let rr = const_rat(r)?;
-    super::alg::rel_holds(op, lr.cmp(&rr)).then_some(())
+    op.accepts(lr.cmp(&rr)).then_some(())
 }

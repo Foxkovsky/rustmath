@@ -3,7 +3,7 @@
 
 use core::cmp::Ordering;
 
-use crate::ast::{Expr, RelOp};
+use crate::ast::Expr;
 use crate::canon::canon;
 use crate::canon::surd::QuadSurd;
 use crate::num::{Int, Rat};
@@ -157,17 +157,6 @@ pub(super) fn cmp_rad(lhs: &RadNum, rhs: &RadNum) -> Option<Ordering> {
         Ordering::Greater => su,
         Ordering::Less => sx,
     })
-}
-
-pub(super) fn rel_holds(op: RelOp, ord: Ordering) -> bool {
-    match op {
-        RelOp::Eq => ord == Ordering::Equal,
-        RelOp::Neq => ord != Ordering::Equal,
-        RelOp::Lt => ord == Ordering::Less,
-        RelOp::Le => ord != Ordering::Greater,
-        RelOp::Gt => ord == Ordering::Greater,
-        RelOp::Ge => ord != Ordering::Less,
-    }
 }
 
 pub(super) fn const_rat(expr: &Expr) -> Option<Rat> {

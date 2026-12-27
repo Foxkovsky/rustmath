@@ -12,7 +12,7 @@ use crate::canon::surd::QuadSurd;
 use crate::poly::unipoly::UniPoly;
 
 use super::ir::{RBound, RadNum, RealIv, RealSet, RelAtom, SplitTask, VarDom};
-use super::num::{cmp_rad, rel_holds};
+use super::num::cmp_rad;
 use super::parse::{contains_rad_or_abs, math_free_symbols};
 use super::parse_expr::{flatten_chained_rel, parse_rad_abs_expr, rat_to_expr};
 
@@ -184,10 +184,10 @@ pub(super) fn condition_holds_at(
 ) -> Option<bool> {
     for g in cond.guards() {
         let holds = if let Some((op, root)) = linear_boundary(g.lhs(), g.op(), param) {
-            rel_holds(op, p_val.cmp_real(&root).ok()?)
+            op.accepts(p_val.cmp_real(&root).ok()?)
         } else {
             let uni = UniPoly::from_expr(g.lhs(), param).ok()??;
-            rel_holds(g.op(), uni.eval_surd(p_val).ok()?.sign_real().ok()?)
+            g.op().accepts(uni.eval_surd(p_val).ok()?.sign_real().ok()?)
         };
         if !holds {
             return Some(false);

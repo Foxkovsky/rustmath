@@ -13,7 +13,7 @@ use super::exp_subst_eval::{eval_const_exp_rat, rat_expr};
 use super::ineq_exp_subst_parse::split_frac;
 use super::ineq_log_sum_parse::{FactorSign, MAX_DEG, has_var_log, rat_factor, rat_log_sum};
 use super::ineq_varbase_verify::{assemble_intervals, intervals_match};
-use super::ineq_verify::holds;
+
 use super::interval_scan::{cell_samples, rel_parts, roots_of, sorted_critical};
 use super::obligations::VerificationContext;
 use super::sturm;
@@ -393,7 +393,7 @@ fn model_holds_at(model: &LogSignModel, pt: &QuadSurd) -> Option<bool> {
         }
     }
     let s = product_sign(&model.equiv_factors, pt)?;
-    Some(holds(model.op, s))
+    Some(model.op.accepts(s))
 }
 
 fn build_expected_intervals(model: &LogSignModel) -> Option<Vec<Interval>> {

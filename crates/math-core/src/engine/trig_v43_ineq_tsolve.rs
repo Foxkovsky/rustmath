@@ -12,7 +12,7 @@ use crate::poly::unipoly::UniPoly;
 
 use super::eval_num::{flatten_add, flatten_mul};
 use super::ext::{diff_expr, neg_expr};
-use crate::engine::ineq_extra::{holds, intervals_from_checks, roots_of, sorted_roots};
+use crate::engine::ineq_extra::{intervals_from_checks, roots_of, sorted_roots};
 use crate::engine::m2_ineq_system::intersect_sets;
 
 /// Solves a substituted inequality `tl op tr` in `t_sym` into canonical real intervals.
@@ -267,7 +267,7 @@ fn solve_t_sqrt_varlog(
             return Ok(false);
         }
         if rv == Ordering::Equal {
-            return Ok(holds(eff_op, Ordering::Equal));
+            return Ok(eff_op.accepts(Ordering::Equal));
         }
         let cs = cmp_p.eval_surd(pt)?.sign_real()?;
         let q = if ds == Ordering::Less {
@@ -276,7 +276,7 @@ fn solve_t_sqrt_varlog(
             cs
         };
         let ls = if bs == Ordering::Less { q.reverse() } else { q };
-        Ok(holds(eff_op, ls))
+        Ok(eff_op.accepts(ls))
     };
     intervals_from_checks(&critical, eval_pt, eval_pt).map(Some)
 }

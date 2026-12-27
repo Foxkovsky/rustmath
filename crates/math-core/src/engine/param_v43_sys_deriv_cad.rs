@@ -7,7 +7,7 @@ use crate::canon::interval::real_set;
 use crate::canon::surd::QuadSurd;
 use crate::poly::unipoly::UniPoly;
 
-use super::num::{BiPoly, RadNum, rel_holds};
+use super::num::{BiPoly, RadNum};
 use super::parse::VarDom;
 use super::roots::{
     assemble_intervals, certified_roots, outer_samples, push_crit_poly, rational_rel_set,
@@ -68,7 +68,7 @@ fn eval_query_1d(query: &Query1D, p: &QuadSurd) -> Option<bool> {
     let is_int = query.operands()?.first()?.0.is_int;
     for (set, op, target) in witnesses(query, p)? {
         let c = if is_int { set.int_card()? } else { set.card()? };
-        if !rel_holds(op, c.cmp(&Card::Finite(target))) {
+        if !op.accepts(c.cmp(&Card::Finite(target))) {
             return Some(false);
         }
     }

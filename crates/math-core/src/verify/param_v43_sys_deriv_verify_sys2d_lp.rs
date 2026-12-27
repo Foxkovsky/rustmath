@@ -13,7 +13,7 @@ use crate::poly::unipoly::UniPoly;
 
 use super::super::obligations::VerificationContext;
 use super::claim::verify_oracle_against_claimed;
-use super::num::{push_crit, v_int_to_rat, v_rel_holds};
+use super::num::{push_crit, v_int_to_rat};
 use super::parse::{v_func_args, v_parse_tuple_vars};
 use super::subst::{v_eq_multipoly, v_solve_2x2_rat, v_subst};
 use super::sys2d::{v_find_param, v_parse_2d_card};
@@ -253,7 +253,7 @@ fn try_v_z2_dioph(
         |pv| {
             let mut cnt = 0usize;
             for u in &preds {
-                if v_rel_holds(op_p, u.eval_surd(pv).ok()?.sign_real().ok()?) {
+                if op_p.accepts(u.eval_surd(pv).ok()?.sign_real().ok()?) {
                     cnt += 1;
                 }
             }
@@ -366,7 +366,7 @@ fn v_eval_rel_z2(rel: &Expr, x: &SymbolId, y: &SymbolId, xv: i64, yv: i64) -> Op
             (y.clone(), v_int_to_rat(yv)),
         ]))
         .ok()?;
-    Some(v_rel_holds(*op, val.cmp(&Rat::zero())))
+    Some(op.accepts(val.cmp(&Rat::zero())))
 }
 
 pub(super) fn v_ineq_to_le_zero(expr: &Expr) -> Option<MultiPoly> {

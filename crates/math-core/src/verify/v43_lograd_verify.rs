@@ -209,15 +209,3 @@ fn has_unsupported_node(expr: &Expr) -> bool {
         _ => true,
     }
 }
-
-pub(super) fn rel_holds_ord(op: RelOp, ord: core::cmp::Ordering) -> bool {
-    use core::cmp::Ordering;
-    match op {
-        RelOp::Eq => ord == Ordering::Equal,
-        RelOp::Neq => ord != Ordering::Equal,
-        RelOp::Lt => ord == Ordering::Less,
-        RelOp::Le => ord != Ordering::Greater,
-        RelOp::Gt => ord == Ordering::Greater,
-        RelOp::Ge => ord != Ordering::Less,
-    }
-}

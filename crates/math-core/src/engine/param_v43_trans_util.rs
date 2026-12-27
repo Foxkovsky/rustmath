@@ -1,26 +1,12 @@
 //! Core algebraic, trigonometric, and logarithmic expression utilities for `param_v43_trans`.
 #![forbid(unsafe_code)]
 
-use core::cmp::Ordering;
-
-use crate::ast::{Expr, FuncKind, MathConst, RelOp, SymbolId};
+use crate::ast::{Expr, FuncKind, MathConst, SymbolId};
 use crate::canon::canon;
 use crate::canon::surd::QuadSurd;
 use crate::num::{Int, Rat};
 use crate::poly::multivar::MultiPoly;
 use crate::poly::unipoly::UniPoly;
-
-/// Evaluates whether a sign ordering satisfies a comparison operator.
-pub(super) fn rel_holds(op: RelOp, ord: Ordering) -> bool {
-    match op {
-        RelOp::Eq => ord == Ordering::Equal,
-        RelOp::Neq => ord != Ordering::Equal,
-        RelOp::Lt => ord == Ordering::Less,
-        RelOp::Le => ord != Ordering::Greater,
-        RelOp::Gt => ord == Ordering::Greater,
-        RelOp::Ge => ord != Ordering::Less,
-    }
-}
 
 /// Builds a canonical `Expr` from an exact `Rat`.
 pub(super) fn rat_to_expr(r: &Rat) -> Expr {

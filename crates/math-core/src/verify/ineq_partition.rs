@@ -22,7 +22,7 @@ pub(super) fn check_evidence(
     for (x, p) in boundaries.iter().zip(points) {
         let s = sign_at(x)?;
         if Q::try_from_expr(&p.value).ok()?? != *x
-            || p.included != s.is_some_and(|v| ineq_verify::holds(op, v))
+            || p.included != s.is_some_and(|v| op.accepts(v))
             || p.is_pole != s.is_none()
             || p.multiplicity
                 != match fraction {
@@ -51,7 +51,7 @@ pub(super) fn check_evidence(
             None => SignValue::Undefined,
             Some(Equal) => SignValue::Zero,
         };
-        if sign != iv.sign || iv.selected != s.is_some_and(|v| ineq_verify::holds(op, v)) {
+        if sign != iv.sign || iv.selected != s.is_some_and(|v| op.accepts(v)) {
             return None;
         }
     }
@@ -88,7 +88,7 @@ pub(super) fn valid(
         if guarded && scan::in_intrinsic_domain(ctx, var, point)? != sign.is_some() {
             return None;
         }
-        Some(sign.is_some_and(|s| ineq_verify::holds(op, s)))
+        Some(sign.is_some_and(|s| op.accepts(s)))
     })
 }
 

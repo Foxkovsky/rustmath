@@ -18,17 +18,6 @@ use super::interval_scan::{cell_samples, rel_parts, roots_of, sorted_critical};
 use super::obligations::VerificationContext;
 use super::{eval, exact_eval, rational_eval, single_sqrt_rat_verify, sturm};
 
-fn holds_op(op: RelOp, s: Ordering) -> bool {
-    match op {
-        RelOp::Lt => s == Ordering::Less,
-        RelOp::Le => s != Ordering::Greater,
-        RelOp::Gt => s == Ordering::Greater,
-        RelOp::Ge => s != Ordering::Less,
-        RelOp::Neq => s != Ordering::Equal,
-        RelOp::Eq => s == Ordering::Equal,
-    }
-}
-
 fn contains_func(expr: &Expr) -> bool {
     matches!(expr, Expr::Func(_, _)) || expr.any_child(contains_func)
 }
@@ -309,7 +298,7 @@ fn rad_model_holds(model: &RadModel, var: &SymbolId, pt: &QuadSurd) -> Option<bo
     let Some(tv) = eval_rad(&model.target, var, &model.rad_expr, pt, &g) else {
         return Some(false);
     };
-    Some(holds_op(model.op, sign_rad(&tv, &g)?))
+    Some(model.op.accepts(sign_rad(&tv, &g)?))
 }
 
 fn expected_rad_intervals(
@@ -395,7 +384,7 @@ fn expected_three_sqrt(
             a: va.checked_sub(&vb).ok()?.checked_sub(&vc).ok()?,
             b: QuadSurd::from_rat(&Rat::from_i64(-2)),
         };
-        Some(holds_op(eff_op, sign_rad(&v, &vb.checked_mul(&vc).ok()?)?))
+        Some(eff_op.accepts(sign_rad(&v, &vb.checked_mul(&vc).ok()?)?))
     };
     let samples = cell_samples(&critical)?;
     let cell_ok: Vec<bool> = samples.iter().map(holds_at).collect::<Option<_>>()?;

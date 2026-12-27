@@ -12,7 +12,7 @@ use crate::poly::unipoly::UniPoly;
 
 use super::v43_param_ext_build::assemble_intervals;
 use super::v43_param_ext_util::{
-    as_rat, certified_uni_roots, diff_expr, rel_holds, sort_surds, surd_cell_samples,
+    as_rat, certified_uni_roots, diff_expr, sort_surds, surd_cell_samples,
 };
 
 pub(super) fn try_bounded_trig_forall(
@@ -96,14 +96,15 @@ fn solve_double_angle_bound(
         if gs == Ordering::Less || (op == RelOp::Lt && gs == Ordering::Equal) {
             return Some(false);
         }
-        Some(rel_holds(
-            op,
-            c12_sq
-                .eval_surd(pv)
-                .ok()?
-                .cmp_real(&gap.checked_mul(&gap).ok()?)
-                .ok()?,
-        ))
+        Some(
+            op.accepts(
+                c12_sq
+                    .eval_surd(pv)
+                    .ok()?
+                    .cmp_real(&gap.checked_mul(&gap).ok()?)
+                    .ok()?,
+            ),
+        )
     };
     let open_h = probes.iter().map(check).collect::<Option<Vec<_>>>()?;
     let pt_h = crit.iter().map(check).collect::<Option<Vec<_>>>()?;
@@ -316,6 +317,6 @@ fn quad_holds_on_unit_at(
     Some(pts.iter().all(|u| {
         ev(u)
             .and_then(|v| v.sign_real().ok())
-            .is_some_and(|ord| rel_holds(op, ord))
+            .is_some_and(|ord| op.accepts(ord))
     }))
 }

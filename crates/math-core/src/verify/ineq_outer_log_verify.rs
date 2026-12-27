@@ -21,7 +21,7 @@ use self::parse::{OuterLogModel, expected_exp_sub, parse_model};
 use super::exp_subst_eval::{const_base_primes, eval_const_exp_rat, vec_ratio};
 use super::ineq_exp_subst_parse::has_var_exp;
 use super::ineq_varbase_verify::assemble_intervals;
-use super::ineq_verify::holds;
+
 use super::interval_scan::{cell_samples, rel_parts, roots_of, sorted_critical};
 use super::obligations::VerificationContext;
 use super::{eval, exact_eval, rational_eval, sturm, trig_equiv};
@@ -174,12 +174,12 @@ pub(super) fn eval_factored_poly(
         let mut s = Ordering::Greater;
         for f in factors {
             match f.eval_surd(pt).ok()?.sign_real().ok()? {
-                Ordering::Equal => return Some(holds(op, Ordering::Equal)),
+                Ordering::Equal => return Some(op.accepts(Ordering::Equal)),
                 Ordering::Less => s = s.reverse(),
                 Ordering::Greater => {}
             }
         }
-        Some(holds(op, s))
+        Some(op.accepts(s))
     })
 }
 
@@ -187,7 +187,7 @@ fn solve_deg12_surd_poly(op: RelOp, [c0, c1, c2]: [QuadSurd; 3]) -> Option<Vec<I
     let (a, b, c) = (c2, c1, c0);
     if a.is_zero() {
         if b.is_zero() {
-            return Some(if holds(op, c.sign_real().ok()?) {
+            return Some(if op.accepts(c.sign_real().ok()?) {
                 vec![Interval::all_reals()]
             } else {
                 Vec::new()
@@ -200,7 +200,7 @@ fn solve_deg12_surd_poly(op: RelOp, [c0, c1, c2]: [QuadSurd; 3]) -> Option<Vec<I
             .ok()?;
         return scan_crit(&[r], |pt| {
             let val = b.checked_mul(pt).ok()?.checked_add(&c).ok()?;
-            Some(holds(op, val.sign_real().ok()?))
+            Some(op.accepts(val.sign_real().ok()?))
         });
     }
     let four_ac = QuadSurd::from_rat(&Rat::from_i64(4))
@@ -210,7 +210,7 @@ fn solve_deg12_surd_poly(op: RelOp, [c0, c1, c2]: [QuadSurd; 3]) -> Option<Vec<I
         .ok()?;
     let disc = b.checked_mul(&b).ok()?.checked_sub(&four_ac).ok()?;
     (disc.sign_real().ok()? == Ordering::Less).then(|| {
-        if holds(op, a.sign_real().ok().unwrap_or(Ordering::Equal)) {
+        if op.accepts(a.sign_real().ok().unwrap_or(Ordering::Equal)) {
             vec![Interval::all_reals()]
         } else {
             Vec::new()
@@ -264,7 +264,7 @@ fn expected_abs_sub(op: RelOp, lhs: &Expr, rv: &QuadSurd, var: &SymbolId) -> Opt
         })?;
     let critical = sorted_critical(crit_raw)?;
     let eval_pt = |pt: &QuadSurd, allow_pole: bool| match exact_eval::eval_at_point(lhs, var, pt) {
-        Some(lv) => Some(holds(op, lv.checked_sub(rv).ok()?.sign_real().ok()?)),
+        Some(lv) => Some(op.accepts(lv.checked_sub(rv).ok()?.sign_real().ok()?)),
         None => (allow_pole && has_zero_denom(lhs, var, pt)).then_some(false),
     };
     let cell_ok: Vec<bool> = cell_samples(&critical)?

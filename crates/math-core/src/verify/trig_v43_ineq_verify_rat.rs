@@ -14,7 +14,7 @@ use crate::poly::unipoly::UniPoly;
 
 use super::super::{interval_roots, interval_scan, rational_eval, sturm, trig_equiv_angles};
 use super::alg_check::match_u_intervals;
-use super::eval_util::{AngleLin, cmp_const_real, const_eq, holds_ord, linear_angle, pi_expr};
+use super::eval_util::{AngleLin, cmp_const_real, const_eq, linear_angle, pi_expr};
 use super::rat_rw::{smallest_trig_arg, tcb_rw_atom};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -166,7 +166,7 @@ fn eval_t_holds(
     } else {
         ns
     };
-    Some(holds_ord(op, s))
+    Some(op.accepts(s))
 }
 
 fn build_t_intervals(pts: &[QuadSurd], pt_ok: &[bool], cell_ok: &[bool]) -> Vec<TInterval> {

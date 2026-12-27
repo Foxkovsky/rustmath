@@ -15,7 +15,7 @@ use super::super::exp_subst_eval::{
 };
 use super::super::ineq_exp_subst_parse::{PrimeVec, norm_unit_gt_one, poly_of_exp, root_mult};
 use super::super::ineq_varbase_verify::assemble_intervals;
-use super::super::ineq_verify::holds;
+
 use super::super::interval_scan::{cell_samples, sorted_critical};
 use super::super::{exact_eval, rational_eval};
 use super::{cert_roots, eval_factored_poly, rat_to_i32, scaled_log, surd_pow_int};
@@ -185,12 +185,12 @@ fn expected_exp_linear_log(
     all_t.extend_from_slice(t_pos);
     let cell_ok: Vec<bool> = cell_samples(&all_t)?[1..]
         .iter()
-        .map(|s| Some(holds(op, poly_t.eval_surd(s).ok()?.sign_real().ok()?)))
+        .map(|s| Some(op.accepts(poly_t.eval_surd(s).ok()?.sign_real().ok()?)))
         .collect::<Option<_>>()?;
     let t_ivs = assemble_intervals(
         t_pos,
         &cell_ok,
-        &vec![holds(op, Ordering::Equal); t_pos.len()],
+        &vec![op.accepts(Ordering::Equal); t_pos.len()],
     )?;
     let neg = m.is_negative();
     let lin = (c0, inv_m, base_r);

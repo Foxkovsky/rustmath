@@ -12,8 +12,7 @@ use crate::poly::unipoly::UniPoly;
 use super::v43_param_ext_build::assemble_intervals;
 use super::v43_param_ext_quant::{split_eq_and_ineq_pair, unique_param};
 use super::v43_param_ext_util::{
-    certified_uni_roots, diff_expr, func_call_args, mp_to_uni, rel_holds, sort_surds,
-    surd_cell_samples,
+    certified_uni_roots, diff_expr, func_call_args, mp_to_uni, sort_surds, surd_cell_samples,
 };
 
 pub(super) fn try_r2_ray_quant(
@@ -172,7 +171,7 @@ fn lin_holds_on_ray(
 ) -> Option<bool> {
     let z = QuadSurd::from_rat(&Rat::zero());
     match b.sign_real().ok()? {
-        Ordering::Equal => Some(rel_holds(op, c.sign_real().ok()?)),
+        Ordering::Equal => Some(op.accepts(c.sign_real().ok()?)),
         Ordering::Less => lin_holds_on_ray(
             &z.checked_sub(b).ok()?,
             &z.checked_sub(c).ok()?,
@@ -249,12 +248,12 @@ fn try_forall_xy_order_implies(
 fn inf_of_poly_rel(u: &UniPoly, op: RelOp) -> Option<Rat> {
     let crit = certified_uni_roots(u)?;
     let probes = surd_cell_samples(&crit)?;
-    if rel_holds(op, u.eval_surd(&probes[0]).ok()?.sign_real().ok()?) {
+    if op.accepts(u.eval_surd(&probes[0]).ok()?.sign_real().ok()?) {
         return None;
     }
     for (i, r) in crit.iter().enumerate() {
-        if rel_holds(op, u.eval_surd(r).ok()?.sign_real().ok()?)
-            || rel_holds(op, u.eval_surd(&probes[i + 1]).ok()?.sign_real().ok()?)
+        if op.accepts(u.eval_surd(r).ok()?.sign_real().ok()?)
+            || op.accepts(u.eval_surd(&probes[i + 1]).ok()?.sign_real().ok()?)
         {
             return r.b().is_zero().then(|| r.a().clone());
         }

@@ -12,7 +12,7 @@ use super::super::exp_log_ext::push_unique;
 use super::super::exp_subst_common::{
     add_scaled_vec, has_var_exp, scale_vec, vec_ratio, vec_to_const_rat,
 };
-use super::super::ineq_extra::{finish, holds, roots_of, sorted_roots};
+use super::super::ineq_extra::{finish, roots_of, sorted_roots};
 use super::super::ineq_varbase::poly_pow;
 use super::super::kernels::KernelOutcome;
 use super::super::poly_extract::{num_error, rat_expr};
@@ -400,21 +400,18 @@ fn eval_factored_ivs(
                 merged[..idx].iter().filter(|m| m.is_p).count(),
                 merged[idx..].iter().filter(|m| m.e_flip).count(),
             );
-            holds(
-                f.op,
-                if e_zero {
-                    Ordering::Equal
-                } else if (flips % 2 == 1) ^ e_neg {
-                    p_signs[pi].reverse()
-                } else {
-                    p_signs[pi]
-                },
-            )
+            f.op.accepts(if e_zero {
+                Ordering::Equal
+            } else if (flips % 2 == 1) ^ e_neg {
+                p_signs[pi].reverse()
+            } else {
+                p_signs[pi]
+            })
         })
         .collect();
     let pt_ok: Vec<bool> = merged
         .iter()
-        .map(|m| !m.is_pole && (m.is_zero || e_zero) && holds(f.op, Ordering::Equal))
+        .map(|m| !m.is_pole && (m.is_zero || e_zero) && f.op.accepts(Ordering::Equal))
         .collect();
     build_intervals(&merged, &cell_ok, &pt_ok, |m| Ok(Some(m.expr.clone())))
 }

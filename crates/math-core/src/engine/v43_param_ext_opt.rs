@@ -16,7 +16,7 @@ use super::v43_param_ext_opt_abs::{solve_coercive_abs_quad_opt, try_chebyshev_mi
 use super::v43_param_ext_opt_expr::try_bare_opt_or_tuple;
 use super::v43_param_ext_util::{
     as_rat, certified_uni_roots, collect_math_symbols, func_call_args, mp_to_uni, rat_expr,
-    rel_holds, sort_surds, surd_cell_samples,
+    sort_surds, surd_cell_samples,
 };
 
 pub(super) fn try_solve_opt(
@@ -166,7 +166,7 @@ fn solve_compact_poly_opt_rel(
         }
         let val = eval_quad_opt_on_iv(&c2, &c1, &c0, p, &lv, &hv, is_min)?;
         let bv = bound.eval_surd(p).ok()?;
-        Some(rel_holds(op, val.cmp_real(&bv).ok()?))
+        Some(op.accepts(val.cmp_real(&bv).ok()?))
     };
     let open_h = probes.iter().map(eval_at).collect::<Option<Vec<_>>>()?;
     let pt_h = crit.iter().map(eval_at).collect::<Option<Vec<_>>>()?;
