@@ -99,8 +99,16 @@ pub(super) fn rows(step: &Step) -> Option<Vec<Vec<Expr>>> {
         let above = matches!(op, RelOp::Gt | RelOp::Ge);
         if a.as_constant().is_some_and(|k| k.is_positive() != above) {
             rows.push(unbounded(&p, x, above));
+        } else if ray
+            && a.as_constant().is_some()
+            && (b.is_zero() || b.as_constant().is_some_and(|k| k.is_positive() == above))
+        {
+            // Moving away from zero strictly increases the signed value.
+            // Zero itself is not in the domain, even for a strict predicate.
+            rows.push(test(c.to_expr(), if above { RelOp::Ge } else { RelOp::Le }));
         } else if !ray && a.as_constant().is_some()
-            || b.as_constant().is_some_and(|k| k.is_negative() == above)
+            || b.as_constant()
+                .is_some_and(|k| !k.is_zero() && k.is_negative() == above)
         {
             // On the open ray, the linear term must put the vertex strictly inside.
             if a.as_constant().is_none() {
@@ -213,6 +221,34 @@ mod tests {
         let lead = Expr::add(vec![Expr::int(1), Expr::sym("r")]);
         assert_eq!(*linear, test(lead, RelOp::Eq));
         assert!(positive_quadratic(&square(Expr::sym("r"))).is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn a_parameter_may_lower_the_degree_to_a_strictly_negative_constant() {
+        // m=0 still satisfies the predicate when a<0.
+        let query = r"{function({forall_rel},{function({set_in},{x},{function({set_R},{0})})},{-m*x^2+a<0})}";
+        assert_eq!(derive(query).map(|rows| rows.len()), Some(1));
+    }
+
+    #[test]
+    fn an_open_ray_with_monotone_growth_allows_zero_at_its_boundary() -> Result<(), &'static str> {
+        // For a=0, -x^2+a<0 holds on x>0 even though D=0.
+        let query = r"{function({forall_rel},{function({set_in},{x},{function({interval_oo},{0},{\infty})})},{-x^2+a<0})}";
+        for (predicate, expected) in [
+            ("-x^2+a<0", RelOp::Le),
+            ("-x^2-2*x+a<=0", RelOp::Le),
+            ("x^2+a>0", RelOp::Ge),
+            ("x^2+2*x+a>=0", RelOp::Ge),
+        ] {
+            let rows = derive(&query.replace("-x^2+a<0", predicate))
+                .ok_or("missing quadratic reasoning")?;
+            assert_eq!(
+                rows.last(),
+                Some(&test(Expr::sym("a"), expected)),
+                "{predicate}"
+            );
+        }
         Ok(())
     }
 
