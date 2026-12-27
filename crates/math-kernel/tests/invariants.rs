@@ -177,3 +177,22 @@ fn literals_are_canonical_and_exact() -> Result<(), Error> {
     assert_eq!(a.user("", &mut b), Err(Error::InvalidSymbol));
     Ok(())
 }
+
+#[test]
+fn postorder_follows_operands_and_visits_shared_children_once() -> Result<(), Error> {
+    let mut b = Budget::default();
+    let mut builder = Builder::new()?;
+    let x = builder.user("x", &mut b)?;
+    let _unused = builder.user("z", &mut b)?;
+    let two = builder.number("2", &mut b)?;
+    let mul = builder.symbol(Namespace::System, op::MUL, &mut b)?;
+    let add = builder.symbol(Namespace::System, op::ADD, &mut b)?;
+    let doubled = builder.apply(mul, &[two, x], &mut b)?;
+    let parent = builder.apply(add, &[doubled, x, doubled], &mut b)?;
+    let graph = builder.freeze(parent)?;
+    assert_eq!(
+        graph.postorder(&mut b)?,
+        [add, mul, two, x, doubled, parent]
+    );
+    Ok(())
+}

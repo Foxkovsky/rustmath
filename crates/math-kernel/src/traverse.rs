@@ -15,25 +15,38 @@ impl Expr {
         self.at(id)
     }
 
-    /// Reachable nodes in child-before-parent order. Unused builder entries
-    /// are deliberately excluded, including superseded intermediate roots.
+    /// First-visit postorder with the head followed by arguments from
+    /// left to right. Equivalent interned graphs get the same numbering
+    /// regardless of builder insertion order or unused entries.
     pub fn postorder(&self, budget: &mut Budget) -> Result<Vec<Id>, Error> {
         budget.depth(self.depth())?;
-        let mut todo = vec![self.root()];
-        let mut seen = BTreeSet::new();
-        while let Some(id) = todo.pop() {
+        let mut todo = vec![(self.root(), false)];
+        let mut seen = HashSet::new();
+        let mut ordered = Vec::new();
+        while let Some((id, exit)) = todo.pop() {
             budget.work(1)?;
+            if exit {
+                ordered.push(id);
+                continue;
+            }
             if !seen.insert(id) {
                 continue;
             }
-            budget.reserve(4 * size_of::<Id>())?;
+            budget.reserve(5 * size_of::<Id>())?;
             if let Term::Apply { head, args } = self.term(id)? {
-                budget.reserve(size_of_val(args.as_ref()).saturating_add(size_of::<Id>()))?;
-                todo.push(*head);
-                todo.extend(args.iter().copied());
+                budget.reserve(
+                    args.len()
+                        .saturating_add(2)
+                        .saturating_mul(size_of::<(Id, bool)>()),
+                )?;
+                todo.push((id, true));
+                todo.extend(args.iter().rev().map(|&arg| (arg, false)));
+                todo.push((*head, false));
+            } else {
+                ordered.push(id);
             }
         }
-        Ok(seen.into_iter().collect())
+        Ok(ordered)
     }
 
     /// Syntactic occurrences of user names, including heads and binders.

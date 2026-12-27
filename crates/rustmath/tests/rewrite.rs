@@ -94,3 +94,33 @@ fn a_placeholder_value_never_escapes_for_undefined_arithmetic() -> Result<()> {
     assert!(empty.value().is_none());
     Ok(())
 }
+
+#[test]
+fn generated_results_replay_from_their_published_latex() -> rustmath::Result<()> {
+    use rustmath::{Query, Session};
+    let s = Session::default();
+    for input in [
+        "x+x",
+        "5x-2x+7",
+        r"\frac{x^3+x^2}{x}",
+        r"\frac{2x^3-6x+1}{3x^2-1}",
+    ] {
+        let mut b = s.budget();
+        let checked = s.simplify(input, &mut b)?;
+        for proof in std::iter::once(checked.domain_check()).chain(checked.equality_check()) {
+            let claim = proof.statement();
+            let mut context = s.for_variable(&claim.variable, &mut b)?;
+            for assumption in &claim.assumptions {
+                context = context.assuming(assumption, &mut b)?;
+            }
+            let q = Query {
+                goal: claim.goal,
+                left: &claim.left,
+                right: claim.right.as_deref(),
+            };
+            let replay = context.verify_certificate(q, &proof.export(&mut b)?, &mut b)?;
+            assert_eq!(replay, *proof);
+        }
+    }
+    Ok(())
+}
