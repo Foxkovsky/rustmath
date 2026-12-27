@@ -236,6 +236,23 @@ class ProtocolNotationTest {
     }
 
     @Test
+    fun conditionalSumIncludesTheIntegerIntersectionWithAnImageOrInterval() {
+        val interval = call("interval_cc", zero, y)
+        val image = call("set_builder", x, call("set_in", x, interval))
+        for (domain in listOf(image, interval)) {
+            val integers = call("set_inter", call("set_Z", zero), domain)
+            val index = call("set_in", y, integers)
+            val sum = call("sum_cond", index, y)
+            val latex = tex(sum)
+            assertEquals("\\sum_{${tex(index)}} \\left(y\\right)", latex)
+            assertTrue("\\mathbb{Z}" in latex && "\\cap" in latex && "\\in" in latex, latex)
+            val tokens = rendered(sum)
+            assertTrue(tokens.containsAll(listOf("Σ", "∈", "ℤ", "∩")) && tokens.last() == "y", tokens.toString())
+            assertTrue(tokens.none { '_' in it }, tokens.toString())
+        }
+    }
+
+    @Test
     fun conditionalSumKeepsExclusionAndComparisonLeavesOrderingOpen() {
         val thirteen = DisplayNodeDto(DisplayNodeKindDto.Atom(AtomKindDto.NUMBER, "13"))
         val exclusion = call("not_divides", thirteen, x)

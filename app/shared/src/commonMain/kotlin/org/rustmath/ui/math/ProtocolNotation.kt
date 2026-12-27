@@ -155,7 +155,9 @@ internal fun Func.protocolNotation(): ProtocolNotation? {
         "not_rel" -> if (args.size == 1) ProtocolNotation.Call("¬", args) else null
         "not_divides" -> binary("∤", "\\nmid")
         "compare", "compare_real" -> binary("?", "\\mathrel{?}")
-        "sum_cond" -> ProtocolNotation.ConditionalSum.takeIf { args.size == 2 && args[0].node.isSystem() }
+        "sum_cond" -> ProtocolNotation.ConditionalSum.takeIf {
+            args.size == 2 && (args[0].node.isSystem() || (args[0].node as? Func)?.isMembership() == true)
+        }
         "set_builder" -> if (isBuilder()) ProtocolNotation.Braces(" ∣ ", " \\mid ") else null
         "set_list" -> if (args.isNotEmpty()) ProtocolNotation.Braces(", ", ", ") else null
         "card_set" -> ProtocolNotation.Cardinality.takeIf { (args.singleOrNull()?.node as? Func)?.isSet() == true }
