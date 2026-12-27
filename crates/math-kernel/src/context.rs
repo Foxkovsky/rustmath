@@ -32,12 +32,25 @@ impl Profile {
     }
 }
 
-#[derive(Debug)]
 pub struct Definition {
     parameters: Box<[Arc<str>]>,
     body: Expr,
-    delayed: bool,
+    captured: Option<Context>,
+    height: usize,
 }
+
+// A captured binding may refer to a shared forest of older bindings. Do not
+// expand that forest recursively when a caller inspects a session.
+impl std::fmt::Debug for Definition {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Definition")
+            .field("parameters", &self.parameters)
+            .field("body", &self.body)
+            .field("delayed", &self.is_delayed())
+            .finish_non_exhaustive()
+    }
+}
+
 impl Definition {
     pub fn parameters(&self) -> &[Arc<str>] {
         &self.parameters
@@ -46,7 +59,12 @@ impl Definition {
         &self.body
     }
     pub fn is_delayed(&self) -> bool {
-        self.delayed
+        self.captured.is_none()
+    }
+    /// The lexical globals of this definition, or the dynamic snapshot for
+    /// a delayed definition. Caller-local variables never enter this scope.
+    pub fn globals<'a>(&'a self, dynamic: &'a Context) -> &'a Context {
+        self.captured.as_ref().unwrap_or(dynamic)
     }
 }
 
@@ -116,6 +134,51 @@ impl Context {
         })))
     }
 
+    // Keep only reachable globals, including free names of delayed
+    // references. An older lexical definition already owns its own scope.
+    // In particular, replacing an unrelated variable cannot retain every
+    // historical value and every assumption of the session.
+    fn capture(
+        &self,
+        body: &Expr,
+        parameters: &BTreeSet<&str>,
+        b: &mut Budget,
+    ) -> Result<(Self, usize), Error> {
+        let mut pending = body.names(b)?;
+        pending.retain(|name| !parameters.contains(name.as_ref()));
+        let mut kept = BTreeMap::new();
+        let mut height = 1;
+        while let Some(name) = pending.pop_first() {
+            b.work(1)?;
+            let Some(binding) = self.0.bindings.get(&name) else {
+                continue;
+            };
+            if kept.contains_key(&name) {
+                continue;
+            }
+            height = height.max(binding.height.saturating_add(1));
+            b.depth(height)?;
+            b.reserve(128)?;
+            kept.insert(name, Arc::clone(binding));
+            if binding.is_delayed() {
+                let mut free = binding.body.names(b)?;
+                for parameter in &binding.parameters {
+                    b.work(1)?;
+                    free.remove(parameter);
+                }
+                pending.extend(free);
+            }
+        }
+        b.reserve(size_of::<Snapshot>())?;
+        let scope = Self(Arc::new(Snapshot {
+            mode: self.mode(),
+            profile: self.profile(),
+            assumptions: Arc::from([]),
+            bindings: Arc::new(kept),
+        }));
+        Ok((scope, height))
+    }
+
     pub fn define(
         &self,
         name: &str,
@@ -145,13 +208,20 @@ impl Context {
             }
             params.push(Arc::from(param));
         }
+        let (captured, height) = if delayed {
+            (None, 1)
+        } else {
+            let (scope, height) = self.capture(&body, &distinct, budget)?;
+            (Some(scope), height)
+        };
         let mut bindings = (*self.0.bindings).clone();
         bindings.insert(
             Arc::from(name),
             Arc::new(Definition {
                 parameters: params.into_boxed_slice(),
                 body,
-                delayed,
+                captured,
+                height,
             }),
         );
         Ok(Self(Arc::new(Snapshot {

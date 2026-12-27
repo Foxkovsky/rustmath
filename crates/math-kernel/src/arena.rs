@@ -98,13 +98,13 @@ impl fmt::Display for Error {
 }
 impl std::error::Error for Error {}
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 struct Entry {
     term: Term,
     depth: usize,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 struct Arena {
     id: u64,
     nodes: Vec<Entry>,
@@ -275,6 +275,22 @@ impl Builder {
             };
         }
         Ok(node)
+    }
+
+    /// Publish an immutable prefix of this append-only builder. A later
+    /// node is never valid in the snapshot. Child arrays remain shared.
+    pub fn snapshot(&self, root: Id, b: &mut Budget) -> Result<Expr, Error> {
+        self.arena.entry(root)?;
+        let n = root.index as usize + 1;
+        b.work(n as u64)?;
+        b.reserve(n.saturating_mul(size_of::<Entry>()).saturating_add(64))?;
+        Ok(Expr {
+            arena: Arc::new(Arena {
+                id: self.arena.id,
+                nodes: self.arena.nodes[..n].to_vec(),
+            }),
+            root,
+        })
     }
 
     pub fn freeze(self, root: Id) -> Result<Expr, Error> {
