@@ -31,6 +31,7 @@ import org.rustmath.model.LocaleDto
 import org.rustmath.state.BuiltinExamples
 import org.rustmath.state.ExampleItem
 import org.rustmath.state.HistoryEntry
+import org.rustmath.ui.MathLayout
 import org.rustmath.ui.MathScroll
 import org.rustmath.ui.glass.FluidModalBottomSheet
 import org.rustmath.ui.i18n.UiStrings
@@ -82,8 +83,8 @@ fun ExamplesSheet(
                     }) {
                         Text(
                             text = item.title(locale),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
                         )
                         SheetFormula(ast)
                     }
@@ -190,11 +191,13 @@ private fun SheetFormula(root: RowNode) {
 @Composable
 private fun HistoryAnswer(entry: HistoryEntry) {
     if (entry.answerSpans.isEmpty()) {
-        Text(
-            text = "= ${entry.answer}",
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.primary,
-        )
+        MathLayout {
+            Text(
+                text = "= ${entry.answer}",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
         return
     }
     val mathFonts = rememberMathFontSet()
@@ -210,13 +213,13 @@ private fun HistoryAnswer(entry: HistoryEntry) {
                 .fillMaxWidth()
                 .overflowScroll(answerScroll),
         ) {
-            DisplayText("=", MathTextSize.Inline, MaterialTheme.colorScheme.primary)
+            DisplayText("=", MathTextSize.Inline, MaterialTheme.colorScheme.onSurface)
             TextSpansView(
                 scrollMath = false,
                 spans = entry.answerSpans,
                 textStyle = MaterialTheme.typography.labelLarge,
                 mathFontSize = MathTextSize.Inline,
-                textColor = MaterialTheme.colorScheme.primary,
+                textColor = MaterialTheme.colorScheme.onSurface,
                 showDiffHighlights = false,
             )
         }

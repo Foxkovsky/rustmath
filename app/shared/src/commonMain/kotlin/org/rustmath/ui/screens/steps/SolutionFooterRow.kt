@@ -35,6 +35,7 @@ import org.rustmath.ui.theme.FluidEmphasis
 import org.rustmath.ui.theme.FluidShapes
 import org.rustmath.ui.theme.FluidSize
 import org.rustmath.ui.theme.FluidSpacing
+import org.rustmath.ui.theme.LocalSemanticColors
 import org.rustmath.ui.theme.MathTextSize
 import org.rustmath.ui.theme.guidedEmphasis
 
@@ -63,6 +64,7 @@ internal fun SolutionFooterRow(
     domainSpans: List<TextSpanDto> = emptyList(),
 ) {
     val scheme = MaterialTheme.colorScheme
+    val accent = if (verified) LocalSemanticColors.current.success.ink else scheme.onSurface
     val haptics = rememberFluidHaptics()
     val spotlight = lazyAnimateFloatAsState(if (isSpotlighted) 1f else 0f, FluidMotion.Morph)
     val selectWithCue = { haptics.tick(); onClick() }
@@ -77,7 +79,7 @@ internal fun SolutionFooterRow(
             enabled = !isSpotlighted,
             shape = FluidShapes.CardCompact,
             color = scheme.surfaceContainerLow,
-            border = if (isSpotlighted) BorderStroke(FluidSize.Hairline, scheme.primary.copy(alpha = FluidEmphasis.Border)) else null,
+            border = if (isSpotlighted) BorderStroke(FluidSize.Hairline, accent.copy(alpha = FluidEmphasis.Border)) else null,
             modifier = Modifier
                 .fillMaxWidth()
                 .graphicsLayer {
@@ -92,7 +94,7 @@ internal fun SolutionFooterRow(
                 verticalArrangement = Arrangement.spacedBy(FluidSpacing.Small),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .leadingAccent { scheme.primary }
+                    .leadingAccent { accent }
                     .padding(start = FluidSpacing.Standard, end = if (isSpotlighted) FluidSpacing.Small else FluidSpacing.Standard, top = FluidSpacing.Standard, bottom = FluidSpacing.Standard),
             ) {
                 Row(
@@ -105,7 +107,7 @@ internal fun SolutionFooterRow(
                         modifier = Modifier.weight(1f, fill = false).semantics { heading() },
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = scheme.primary,
+                        color = accent,
                     )
                     if (isSpotlighted) {
                         CloseIconButton(strings.closeStepLabel, onDismissSpotlight)
@@ -151,7 +153,7 @@ internal fun SolutionFooterRow(
                         Text(
                             text = strings.alternateForms,
                             style = MaterialTheme.typography.labelMedium,
-                            color = scheme.primary,
+                            color = scheme.onSurfaceVariant,
                         )
                         if (alternativeFormSpans.isNotEmpty()) {
                             val joined = buildList {

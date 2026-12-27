@@ -81,7 +81,7 @@ private fun ProofHeader(proofHeader: SubProofDto, showDivider: Boolean) {
         modifier = Modifier.fillMaxWidth().padding(horizontal = FluidSpacing.Screen, vertical = FluidSpacing.Medium),
     ) {
         if (proofHeader.methodLabel.isNotBlank()) {
-            Text(proofHeader.methodLabel, style = MaterialTheme.typography.labelLarge, color = scheme.primary)
+            Text(proofHeader.methodLabel, style = MaterialTheme.typography.labelLarge, color = scheme.onSurfaceVariant)
         }
         MathScroll {
             DisplayFormulaView(

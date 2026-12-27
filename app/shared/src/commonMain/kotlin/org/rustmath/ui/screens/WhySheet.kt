@@ -29,6 +29,7 @@ import org.rustmath.model.TheoryCardDto
 import org.rustmath.ui.MathScroll
 import org.rustmath.ui.glass.FluidModalBottomSheet
 import org.rustmath.ui.i18n.UiStrings
+import org.rustmath.ui.isolateMath
 import org.rustmath.ui.math.DisplayFormulaView
 import org.rustmath.ui.math.TextSpansView
 import org.rustmath.ui.screens.steps.StepDownArrow
@@ -103,7 +104,7 @@ private fun WhyCard(title: String, content: @Composable () -> Unit) {
                 text = title,
                 modifier = Modifier.semantics { heading() },
                 style = MaterialTheme.typography.labelMedium,
-                color = scheme.primary,
+                color = scheme.onSurfaceVariant,
             )
             content()
         }
@@ -142,7 +143,7 @@ private fun CurrentStepMathBody(step: StepCardDto) {
             SingleOrFlowSpans(
                 spans = step.summarySpans,
                 mathFontSize = MathTextSize.Explanation,
-                color = scheme.primary,
+                color = scheme.onSurface,
             )
         }
         before != null && after != null && before != after -> {
@@ -151,21 +152,18 @@ private fun CurrentStepMathBody(step: StepCardDto) {
             }
             StepDownArrow(modifier = Modifier.height(FluidSize.Icon).width(StepMetrics.ConnectorWidth))
             MathScroll {
-                DisplayFormulaView(after, MathTextSize.Explanation, scheme.primary, showDiffHighlights = false)
+                DisplayFormulaView(after, MathTextSize.Explanation, scheme.onSurface, showDiffHighlights = false)
             }
         }
         after != null -> {
             MathScroll {
-                DisplayFormulaView(after, MathTextSize.Explanation, scheme.primary, showDiffHighlights = false)
+                DisplayFormulaView(after, MathTextSize.Explanation, scheme.onSurface, showDiffHighlights = false)
             }
         }
         step.before.isNotBlank() && step.after.isNotBlank() && step.before != step.after -> {
             RewriteTransition(
                 before = step.before,
                 after = step.after,
-                beforeFontSize = MathTextSize.Explanation,
-                afterFontSize = MathTextSize.Explanation,
-                afterColor = scheme.primary,
             )
         }
     }
@@ -232,19 +230,16 @@ private fun TheoryExampleCard(theory: TheoryCardDto, strings: UiStrings) {
             afterSpans.isNotEmpty() -> SingleOrFlowSpans(
                 spans = afterSpans,
                 mathFontSize = MathTextSize.Explanation,
-                color = scheme.primary,
+                color = scheme.onSurface,
             )
             after != null -> MathScroll {
-                DisplayFormulaView(after, MathTextSize.Explanation, scheme.primary, showDiffHighlights = false)
+                DisplayFormulaView(after, MathTextSize.Explanation, scheme.onSurface, showDiffHighlights = false)
             }
             theory.exampleBefore.isNotBlank() &&
                 theory.exampleAfter.isNotBlank() &&
                 theory.exampleBefore != theory.exampleAfter -> RewriteTransition(
                 before = theory.exampleBefore,
                 after = theory.exampleAfter,
-                beforeFontSize = MathTextSize.Explanation,
-                afterFontSize = MathTextSize.Explanation,
-                afterColor = scheme.primary,
             )
         }
     }
@@ -253,8 +248,8 @@ private fun TheoryExampleCard(theory: TheoryCardDto, strings: UiStrings) {
 @Composable
 private fun SingleOrFlowSpans(
     spans: List<TextSpanDto>,
-    mathFontSize: androidx.compose.ui.unit.TextUnit,
-    color: androidx.compose.ui.graphics.Color,
+    mathFontSize: TextUnit,
+    color: Color,
 ) {
     val singleMath = spans.singleOrNull() as? TextSpanDto.Math
     if (singleMath != null) {
@@ -308,11 +303,8 @@ internal fun whyVerificationText(step: StepCardDto, strings: UiStrings): String 
 private fun RewriteTransition(
     before: String,
     after: String,
-    beforeFontSize: TextUnit,
-    afterFontSize: TextUnit,
-    afterColor: Color,
 ) {
-    Text(before, fontSize = beforeFontSize, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(isolateMath(before), fontSize = MathTextSize.Explanation, color = MaterialTheme.colorScheme.onSurfaceVariant)
     StepDownArrow(modifier = Modifier.height(FluidSize.Icon).width(StepMetrics.ConnectorWidth))
-    Text(after, fontSize = afterFontSize, color = afterColor)
+    Text(isolateMath(after), fontSize = MathTextSize.Explanation, color = MaterialTheme.colorScheme.onSurface)
 }
