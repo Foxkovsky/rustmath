@@ -89,6 +89,11 @@ fn apply(op: Op, args: &[&Value], n: usize, m: &mut Meter<'_>) -> Result<Value> 
             }
             Ok(Rows(rows))
         }
+        (Op::Require, [Scalar(x), rest @ ..])
+            if !rest.is_empty() && rest.iter().all(|v| matches!(v, Scalar(_))) =>
+        {
+            Ok(Scalar(scale(x, &Q::one(), false, m)?))
+        }
         (Op::Negate, [Scalar(x)]) => Ok(Scalar(scale(x, &Q::one().neg(), false, m)?)),
         (Op::Add | Op::Subtract, [Scalar(x), Scalar(y)]) => {
             Ok(Scalar(combine(x, y, op == Op::Subtract, m)?))

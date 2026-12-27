@@ -401,3 +401,31 @@ fn a_long_shared_dag_is_processed_linearly_under_a_meter() {
         Err(CertError::BudgetExceeded(_))
     ));
 }
+
+#[test]
+fn unused_strict_scalar_arguments_must_still_be_total() {
+    let mut c = line();
+    c.request.variables = values(&["x"]);
+    c.witness = Witness::PivotMinor {
+        rows: vec![0],
+        columns: vec![0],
+        lu: vec![values(&["1"])],
+    };
+    c.report = Report::Affine {
+        origin: values(&["0"]),
+        directions: vec![],
+    };
+    c.request.input.terms = vec![
+        var("x"),
+        num("1"),
+        num("0"),
+        apply(Op::Multiply, &[1, 0]),
+        apply(Op::Require, &[2, 3, 2]),
+        apply(Op::Equal, &[0, 4]),
+    ];
+    assert!(valid(&c));
+    c.request.input.terms[3] = apply(Op::Divide, &[1, 0]);
+    assert!(!valid(&c));
+    c.request.input.terms[3] = apply(Op::Equal, &[1, 0]);
+    assert!(!valid(&c));
+}

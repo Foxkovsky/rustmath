@@ -3,6 +3,8 @@
 
 #![forbid(unsafe_code)]
 
+mod affine_input;
+pub use affine_input::LinearSystem;
 mod algebraic;
 pub use algebraic::ExactReal;
 mod columns;
