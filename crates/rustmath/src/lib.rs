@@ -17,6 +17,7 @@
 #![forbid(unsafe_code)]
 
 mod bind;
+mod chain;
 mod compose;
 mod error;
 mod present;
@@ -24,6 +25,7 @@ mod proof;
 mod session;
 mod step;
 
+pub use chain::{CaseCheck, Chain, ChainCheck, ChainIssue, Link, LinkCheck};
 pub use error::{Error, Result};
 pub use math_cert::{
     CertError,

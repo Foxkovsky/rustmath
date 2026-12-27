@@ -84,6 +84,30 @@ condition for a rule leaves the independent assessment of the proposition
 intact. `needs_reverse_check()` reports extra candidates after a valid
 implication.
 
+## Checking a derivation
+
+`Session::verify_chain` checks a `Chain` with a start, nonempty list of
+`Link` values, optional answer and optional overall goal. Node zero is
+the start. Links are numbered from one and refer to an earlier node
+through `from`. Each edit causes a full recheck. The default goal is
+strict equality for scalars and equal solution sets for predicates.
+
+- A `Step` transforms the indicated node. It can supply a reason, a
+  direction and a `when` guard. Siblings require explicit guards.
+  The checker proves coverage of the parent solutions, including points
+  where a guard is undefined. Cases may overlap.
+- An `Exclude` proves that no parent solution satisfies its guard.
+  It cannot have descendants.
+- A `Filter` after an implication must retain a subset of the candidates
+  and prove equality with the original solution set in that branch.
+
+A terminal predicate includes every guard on its path. The guarded union
+is compared with any explicit answer. The checker separately compares
+the original question with the final answer. Inspect `ChainCheck::issue`
+and `accepted` before relying on the derivation. A failed link blocks its
+descendants. Its siblings can still provide diagnostics. A missing case
+or an unfiltered extra root blocks a complete proof.
+
 ## Resources and snapshots
 
 Clone `Session` to fork it. `assuming` and `for_variable` return new
