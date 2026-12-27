@@ -3,6 +3,8 @@
 
 #![forbid(unsafe_code)]
 
+mod enclosure;
+pub use enclosure::Enclosure;
 mod factor;
 pub use factor::RationalFactors;
 mod lower;

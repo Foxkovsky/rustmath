@@ -62,6 +62,22 @@ evidence supply the expected LaTeX question independently to
 `Session::verify_certificate`. The decoder rejects unknown fields,
 duplicate keys and noncanonical coefficients.
 
+## Rational enclosures
+
+`Enclosure::new(lo, hi)` accepts ordered `Rational` endpoints, including
+a singleton. The closed interval supports addition, subtraction,
+multiplication, division, intersection and integer powers. Division fails
+when its divisor contains zero. A nonpositive power requires a base
+interval disjoint from zero. `sign()` returns `None` when more than one
+sign is possible. Only `[0,0]` proves a zero this way.
+
+`sqrt(bits, budget)` requires the whole interval to be nonnegative.
+Exact rational square roots stay exact. Each remaining endpoint rounds
+outwards to a multiple of `2^(-bits)` with error below one grid step.
+The resulting width includes the variation across the original interval.
+These operations carry numerical inclusion bounds. They do not issue
+a certificate for an arbitrary mathematical claim.
+
 ## Simplifying without losing exclusions
 
 `Session::simplify` proposes a normalized rational expression with explicit

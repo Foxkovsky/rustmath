@@ -139,6 +139,16 @@ agreement. Replay independently checks proposed points by substitution
 and completeness by the global root count. It makes no irreducibility
 claim about an isolating polynomial.
 
+### Square-root enclosures
+
+For a nonnegative rational `n/d` and positive scale `s` let `N = n s²`.
+Given a floor square root `a` of the integer quotient `N / d`, the
+[SqrtGrid model](../formal/lean/SqrtGrid.lean) proves that `d a² ≤ N`
+and `N < d (a+1)²`. It also checks the exact endpoint case and that the
+rounded indices differ by at most one. A perfect square after flooring
+does not by itself establish equality. The model assumes the local
+inequalities characterizing the integer square root.
+
 ### Concrete ordered-field proofs
 
 `rustmath::Checked::export_lean` translates a bound, replayed claim into
