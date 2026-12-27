@@ -22,9 +22,9 @@ fn school_rules_have_translated_titles_explanations_and_typeset_examples()
 -> Result<(), Box<dyn std::error::Error>> {
     let catalog = Catalog::embedded()?;
     for (data, count) in [
-        (include_str!("../data/school/explanations.json"), 16),
+        (include_str!("../data/school/explanations.json"), 19),
         (include_str!("../data/school_trig/explanations.json"), 10),
-        (include_str!("../data/school_systems/explanations.json"), 19),
+        (include_str!("../data/school_systems/explanations.json"), 27),
         (include_str!("../data/school_exact/explanations.json"), 11),
         (
             include_str!("../data/school_parameters/explanations.json"),
@@ -33,7 +33,11 @@ fn school_rules_have_translated_titles_explanations_and_typeset_examples()
     ] {
         let keys: BTreeMap<String, serde_json::Value> = serde_json::from_str(data)?;
         assert_eq!(keys.len(), count);
-        for key in keys.keys() {
+        for (key, spec) in &keys {
+            let arity = spec["arity"].as_u64().ok_or("missing template arity")?;
+            let args = (1..=arity)
+                .map(|i| math_core::Expr::sym(&format!("x_{i}")))
+                .collect::<Vec<_>>();
             if key.starts_with("method_") {
                 let titles = LOCALES
                     .map(|(locale, _)| catalog.render(key, &[], locale))
@@ -41,7 +45,7 @@ fn school_rules_have_translated_titles_explanations_and_typeset_examples()
                     .collect::<Result<BTreeSet<_>, _>>()?;
                 assert_eq!(titles.len(), LOCALES.len());
             } else {
-                check_school_card(&catalog, key)?;
+                check_school_card(&catalog, key, &args)?;
             }
         }
     }
@@ -139,12 +143,22 @@ fn worked_calculations_preserve_the_verified_confidence() -> Result<(), Box<dyn 
     Ok(())
 }
 
-fn check_school_card(catalog: &Catalog, key: &str) -> Result<(), Box<dyn std::error::Error>> {
+fn check_school_card(
+    catalog: &Catalog,
+    key: &str,
+    args: &[math_core::Expr],
+) -> Result<(), Box<dyn std::error::Error>> {
     let card = catalog.theory_card(key).ok_or_else(|| key.to_owned())?;
     let mut titles = BTreeSet::new();
     let mut prose = BTreeSet::new();
     for (locale, _) in LOCALES {
-        let title = catalog.render(key, &[], locale)?;
+        let title = catalog.render(key, args, locale)?;
+        for arg in args {
+            assert!(
+                title.contains(&arg.to_string()),
+                "{key} {locale:?}: {title}"
+            );
+        }
         assert!(!title.is_empty() && !title.contains("ARG"));
         assert!(titles.insert(title), "{key} {locale:?}");
         let text = card.explanation(locale);

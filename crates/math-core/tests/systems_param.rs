@@ -420,3 +420,6 @@ mod rank;
 
 #[path = "systems_param/reciprocal.rs"]
 mod reciprocal;
+
+#[path = "systems_param/trace.rs"]
+mod trace;

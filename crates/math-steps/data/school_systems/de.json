@@ -1,5 +1,13 @@
 {
   "explanations": {
+    "system_parameter_minors": "Die drei Determinanten für ARG1 und ARG2 berechnen",
+    "system_reciprocal_minors": "ARG1 und ARG2 als Unbekannte wählen und die Determinanten berechnen",
+    "system_inconsistent": "Wir erhalten einen Widerspruch",
+    "system_reciprocal_zero": "Ein Kehrwert müsste null sein",
+    "system_reciprocal_result": "Wir bilden die Kehrwerte beider Ergebnisse",
+    "system_free_line": "Wir drücken eine Unbekannte durch die andere aus",
+    "system_reciprocal_line": "Wir wählen die freie Variable ungleich null und lösen nach der anderen auf",
+    "system_free_pair": "Beide Unbekannten sind frei",
     "sys_v43_log_exp_atoms": "Für jeden wiederkehrenden Ausdruck eine Unbekannte einführen",
     "sys_v43_log_exp_elim": "Die Logarithmen auf eine gemeinsame Basis bringen und beseitigen",
     "sys_v43_log_exp_varbase": "Einen Logarithmus als Kehrwert des anderen schreiben",
@@ -21,6 +29,14 @@
     "sys_v43_ap_sum": "Die Summe der arithmetischen Folge auf die bekannte Summe zurückführen"
   },
   "theory": {
+    "system_parameter_minors": "Für jede Unbekannte ersetzen wir ihre Koeffizientenspalte durch die rechten Seiten und berechnen die Determinante. Wir dürfen nur durch die ursprüngliche Determinante teilen, wenn sie ungleich null ist. Sonst prüfen wir, ob sich die Gleichungen widersprechen.",
+    "system_reciprocal_minors": "Beide Kehrwerte sind ungleich null. Wir ersetzen nacheinander jede Koeffizientenspalte durch die rechten Seiten. Ist die ursprüngliche Determinante ungleich null, teilen wir die beiden anderen durch sie. Ist ein Quotient null, gibt es keine Lösung.",
+    "system_inconsistent": "Nach dem Eliminieren steht links null und rechts eine von null verschiedene Zahl. Keine Wahl der Unbekannten erfüllt diese Gleichung.",
+    "system_reciprocal_zero": "Multiplizieren wir die Gleichung mit dem von null verschiedenen Nenner, wäre eins gleich null. Das ursprüngliche System hat daher keine Lösung.",
+    "system_reciprocal_result": "Die Cramersche Regel liefert die Kehrwerte der Unbekannten. Da beide von null verschieden sind, vertauschen wir jeweils Zähler und Nenner.",
+    "system_free_line": "Es bleibt nur eine unabhängige Gleichung. Wir wählen eine Unbekannte mit einem Koeffizienten ungleich null, bringen den anderen Term nach rechts und teilen durch diesen Koeffizienten.",
+    "system_reciprocal_line": "Wir multiplizieren die verbleibende Gleichung mit dem Produkt der Nenner. Wir fassen die Terme mit der ersten Unbekannten zusammen und teilen durch ihren Koeffizienten. Werte, für die er null wird, schließen wir aus.",
+    "system_free_pair": "Beide Gleichungen sind Identitäten. Jedes Paar aus dem ursprünglichen Definitionsbereich ist eine Lösung. Die Einschränkungen für die Nenner gelten weiterhin.",
     "sys_v43_log_exp_atoms": "Für jede wiederkehrende Potenz und jeden wiederkehrenden Logarithmus setzen wir eine Unbekannte ein. Nach dem Lösen des algebraischen Systems streichen wir unzulässige Werte: Eine Potenz mit positiver Basis ist stets positiv. Für jedes übrige Paar machen wir beide Ersetzungen rückgängig.",
     "sys_v43_log_exp_elim": "Wir bringen die Logarithmen auf dieselbe Basis, fassen sie zusammen und wenden die zugehörige Exponentialfunktion an. Jedes ursprüngliche Argument muss positiv sein, denn auch zwei negative Faktoren ergeben ein positives Produkt.",
     "sys_v43_log_exp_varbase": "Beide Basen müssen positiv und von eins verschieden sein. Beim Vertauschen von Basis und Argument entsteht der Kehrwert des Logarithmus. Wir bestimmen die Werte eines Logarithmus, schließen null aus und setzen jeden übrigen Wert in die andere Gleichung ein.",

@@ -111,7 +111,20 @@ fn case_items_count(items: &[CaseItem]) -> usize {
 }
 
 fn calc_line_card(line: &math_core::CalcLine, locale: Locale) -> CalcLineCard {
-    let lhs = line.lhs.as_ref().map(expr_to_display);
+    let lhs = line.lhs.as_ref().map(|name| {
+        if line.kind == CalcKind::Det
+            && let Expr::Symbol(s) = name
+            && let Some(suffix) = s.as_str().strip_prefix("Delta")
+            && (suffix.is_empty()
+                || suffix
+                    .strip_prefix('_')
+                    .is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit())))
+        {
+            expr_to_display(&Expr::sym(&format!("Δ{suffix}")))
+        } else {
+            expr_to_display(name)
+        }
+    });
     let mut chain: Vec<DisplayNode> = line.chain.iter().map(expr_to_display).collect();
     chain.dedup();
     if let Some(lhs_node) = lhs.as_ref()
@@ -366,6 +379,13 @@ pub(crate) fn augmented_col(expr: &Expr, step: &Step) -> Option<u8> {
         Obligation::MatrixCheck {
             kind: MatrixCheckKind::Inverse,
         } if columns == 2 * rows.len() => rows.len(),
+        Obligation::ParametricCaseSplit
+            if step.rule.as_str() == "system_parametric_split"
+                && rows.len() == 2
+                && columns == 3 =>
+        {
+            2
+        }
         _ => return None,
     };
     u8::try_from(count).ok().filter(|value| *value >= 1)

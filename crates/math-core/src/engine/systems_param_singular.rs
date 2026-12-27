@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use crate::ast::{
     Answer, BaseSet, Completeness, Condition, Constraint, Domain, Expr, MAX_CONDITIONAL_BRANCHES,
-    Obligation, RelOp, SymbolId, Unsupported,
+    RelOp, SymbolId, Unsupported,
 };
 use crate::canon::canon;
 use crate::num::Rat;
@@ -210,20 +210,14 @@ fn build_generic_branch(
         guards.push(guard);
     }
     let condition = Condition::from_guards(guards);
-    let (answer, obligation) = if inconsistent {
-        (
-            Answer::NoSolution {
-                base_set: BaseSet::Real,
-            },
-            Obligation::NoSolutionProof,
-        )
+    let answer = if inconsistent {
+        Answer::NoSolution {
+            base_set: BaseSet::Real,
+        }
     } else {
-        (
-            parametric_rref_answer(vars, rows, pivots, param)?,
-            Obligation::SystemSubstitution,
-        )
+        parametric_rref_answer(vars, rows, pivots, param)?
     };
-    Ok(branch(problem, condition, answer, obligation, domain))
+    Ok(branch(problem, condition, answer, domain))
 }
 
 fn parametric_rref_answer(

@@ -153,6 +153,30 @@ pub struct ConditionalBranch {
     pub confidence: Confidence,
 }
 
+impl Answer {
+    /// Names for the conclusions of a two-column split. The solver supplies
+    /// the coordinate choice from elimination and the verifier from the
+    /// certified matrix. Neither infers it from a simplified quotient.
+    pub(crate) fn system_case_rule(&self, reciprocal: bool) -> &'static str {
+        if let Answer::SystemSolution {
+            assignments,
+            free_vars,
+            ..
+        } = self
+            && assignments.len() + free_vars.len() == 2
+        {
+            return match (free_vars.len(), reciprocal) {
+                (0, true) => "system_reciprocal_result",
+                (0, false) => "system_cramer",
+                (1, true) => "system_reciprocal_line",
+                (1, false) => "system_free_line",
+                _ => "system_free_pair",
+            };
+        }
+        "system_parametric_split"
+    }
+}
+
 impl ConditionalBranch {
     /// Restrictions on the coordinates used to parametrize this solution.
     /// Conditions on the parameters are already shown by the branch header.

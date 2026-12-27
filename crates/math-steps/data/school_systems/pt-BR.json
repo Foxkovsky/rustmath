@@ -1,5 +1,13 @@
 {
   "explanations": {
+    "system_parameter_minors": "Vamos calcular os três determinantes para ARG1 e ARG2",
+    "system_reciprocal_minors": "Vamos usar ARG1 e ARG2 como incógnitas e calcular os determinantes",
+    "system_inconsistent": "Chegamos a uma contradição",
+    "system_reciprocal_zero": "Um inverso teria de ser zero",
+    "system_reciprocal_result": "Vamos inverter os dois resultados",
+    "system_free_line": "Vamos escrever uma incógnita em função da outra",
+    "system_reciprocal_line": "Vamos escolher uma variável livre não nula e isolar a outra",
+    "system_free_pair": "As duas incógnitas são livres",
     "sys_v43_log_exp_atoms": "Introduzir uma incógnita para cada expressão repetida",
     "sys_v43_log_exp_elim": "Usar uma base comum para eliminar os logaritmos",
     "sys_v43_log_exp_varbase": "Escrever um logaritmo como o inverso multiplicativo do outro",
@@ -21,6 +29,14 @@
     "sys_v43_ap_sum": "Relacionar a soma da progressão aritmética com a soma conhecida"
   },
   "theory": {
+    "system_parameter_minors": "Para cada incógnita, substituímos a coluna dos seus coeficientes pelos termos independentes e calculamos o determinante. Só podemos dividir pelo determinante original se ele for diferente de zero. Caso contrário, verificamos se as equações são compatíveis.",
+    "system_reciprocal_minors": "Os dois inversos são diferentes de zero. Substituímos cada coluna de coeficientes pelos termos independentes, uma de cada vez. Se o determinante original for diferente de zero, dividimos os outros dois por ele. Se algum quociente for zero, não há solução.",
+    "system_inconsistent": "Ao eliminar as incógnitas, obtemos zero à esquerda e um número diferente de zero à direita. Nenhum valor satisfaz essa igualdade.",
+    "system_reciprocal_zero": "Se multiplicarmos a igualdade pelo denominador não nulo, teremos que um é igual a zero. Portanto, o sistema original não tem solução.",
+    "system_reciprocal_result": "A regra de Cramer fornece os inversos das incógnitas. Como ambos são diferentes de zero, trocamos o numerador pelo denominador em cada fração.",
+    "system_free_line": "Resta apenas uma equação independente. Escolhemos uma incógnita com coeficiente não nulo, passamos o outro termo para a direita e dividimos por esse coeficiente.",
+    "system_reciprocal_line": "Multiplicamos a equação restante pelo produto dos denominadores. Agrupamos os termos da primeira incógnita e dividimos pelo seu coeficiente. Excluímos os valores que anulam esse coeficiente.",
+    "system_free_pair": "As duas equações são identidades. Qualquer par do domínio original serve. As restrições dos denominadores continuam valendo.",
     "sys_v43_log_exp_atoms": "Substituímos cada potência ou logaritmo que se repete por uma incógnita. Resolvemos o sistema algébrico e descartamos valores impossíveis: uma potência de base positiva é sempre positiva. Para cada par restante, desfazemos as duas substituições.",
     "sys_v43_log_exp_elim": "Escrevemos os logaritmos na mesma base, reunimos os termos e aplicamos a exponencial correspondente. Cada logaritmando original deve ser positivo, pois dois fatores negativos também dão um produto positivo.",
     "sys_v43_log_exp_varbase": "As duas bases devem ser positivas e diferentes de um. Ao trocar a base pelo logaritmando, obtemos o inverso multiplicativo do logaritmo. Encontramos os valores de um dos logaritmos, excluímos o zero e usamos cada valor restante na outra equação.",

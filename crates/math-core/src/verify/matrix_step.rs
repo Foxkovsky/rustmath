@@ -60,6 +60,9 @@ fn augment_system(ctx: &VerificationContext<'_>, step: &Step) -> CheckResult<boo
     if ctx.target_vars.is_empty() {
         return Ok(false);
     }
+    if super::system_minors::is_preparation(step) {
+        return Ok(super::system_minors::check(ctx, step).is_some());
+    }
     if super::system_verify_trig::contains_trig(&step.before) {
         return Ok(super::system_verify_trig::augment(ctx, step));
     }
@@ -363,7 +366,10 @@ fn augmented_row_poly(cells: &[Expr], vars: &[SymbolId]) -> Option<MultiPoly> {
     total.checked_sub(&rhs).ok()
 }
 
-fn system_rows(expr: &Expr, vars: &[SymbolId]) -> Option<Vec<(Vec<MultiPoly>, MultiPoly)>> {
+pub(super) fn system_rows(
+    expr: &Expr,
+    vars: &[SymbolId],
+) -> Option<Vec<(Vec<MultiPoly>, MultiPoly)>> {
     match expr {
         Expr::System(items) => items
             .iter()

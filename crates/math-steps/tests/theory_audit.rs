@@ -174,7 +174,7 @@ fn theory_catalog_has_all_cards() {
     ])
     .expect("school cards must parse without duplicate IDs");
     let builtin = TheoryCatalog::builtin();
-    assert_eq!(school.len(), 79);
+    assert_eq!(school.len(), 87);
     assert_eq!(
         school
             .iter()

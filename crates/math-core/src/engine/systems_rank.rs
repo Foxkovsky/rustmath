@@ -6,10 +6,10 @@ use super::super::{
     systems_param_cramer::rational_row,
 };
 use super::{
-    Answer, BaseSet, Completeness, Condition, Expr, MultiPoly as P, Obligation, RelOp, SymbolId,
-    branch, substitute_parameters,
+    Answer, BaseSet, Completeness, Condition, Expr, KernelStep, MultiPoly as P, Obligation, RelOp,
+    SymbolId, case_with_rule, substitute_parameters,
 };
-use crate::ast::{ConditionalBranch, Constraint, Domain};
+use crate::ast::{ConditionalBranch, Constraint, Domain, MatrixStepKind, StepDetail, StepKind};
 
 #[path = "systems_rank_facts.rs"]
 mod facts;
@@ -60,6 +60,7 @@ fn rows(e: &Expr, vars: &[SymbolId], coords: Coordinates) -> Option<Matrix> {
 enum Decision {
     Split(P),
     Done(Box<Answer>, Option<Constraint>),
+    ZeroReciprocal,
 }
 
 fn done(answer: Answer) -> Decision {
@@ -121,7 +122,7 @@ fn regular(
         // both axes, including their intersection.
         let product = dx.checked_mul(dy).ok()?;
         return Some(if facts.vanishes(&product) {
-            empty()
+            Decision::ZeroReciprocal
         } else {
             facts.split(&product)
         });
@@ -154,7 +155,7 @@ fn line(
             Coordinates::Direct => ratio(&e.checked_sub(&b.checked_mul(&y).ok()?).ok()?, a),
             Coordinates::Reciprocal if facts.vanishes(b) => {
                 if facts.vanishes(e) {
-                    return Some(empty());
+                    return Some(Decision::ZeroReciprocal);
                 }
                 if !facts.nonzero(e) {
                     return Some(facts.split(e));
@@ -268,20 +269,75 @@ pub(super) fn split(
                     pending.push(next);
                 }
             }
+            Decision::ZeroReciprocal => {
+                let none = Answer::NoSolution {
+                    base_set: BaseSet::Real,
+                };
+                result.push(case_with_rule(
+                    problem,
+                    cond,
+                    none,
+                    domain,
+                    "system_reciprocal_zero",
+                ));
+            }
             Decision::Done(answer, extra) => {
                 if let Some(c) = extra {
                     domain.insert(c);
                 }
-                let answer = *answer;
-                let proof = if matches!(answer, Answer::NoSolution { .. }) {
-                    Obligation::NoSolutionProof
-                } else {
-                    Obligation::SystemSubstitution
-                };
-                result.push(branch(problem, cond, answer, proof, domain));
+                let rule = answer.system_case_rule(coords == Coordinates::Reciprocal);
+                result.push(case_with_rule(problem, cond, *answer, domain, rule));
             }
         }
     }
     result.sort_by(|a, b| a.condition.cmp(&b.condition));
     Some(result)
+}
+
+/// Write the augmented matrix and the three original minors just once.
+/// No division occurs here, including when a whole row vanishes.
+pub(super) fn preparation(problem: &Expr, vars: &[SymbolId]) -> Option<KernelStep> {
+    let [x, y] = vars else { return None };
+    let (coords, name) = if super::super::alg_systems_v43_recip::reciprocal_pair(problem, vars) {
+        (Coordinates::Reciprocal, "system_reciprocal_minors")
+    } else {
+        (Coordinates::Direct, "system_parameter_minors")
+    };
+    let m = rows(problem, vars, coords)?;
+    let augmented = m
+        .iter()
+        .map(|r| r.iter().map(P::to_expr).collect())
+        .collect();
+    let mut work = Vec::new();
+    for (symbol, l, r) in [("Delta", 0, 1), ("Delta_1", 2, 1), ("Delta_2", 0, 2)] {
+        let matrix = m
+            .iter()
+            .map(|row| vec![row[l].to_expr(), row[r].to_expr()])
+            .collect();
+        let value = minor(&m[0][l], &m[1][l], &m[0][r], &m[1][r])?.to_expr();
+        let mut line = super::super::systems_param_cramer::det_line(&matrix, &value);
+        line.lhs = Some(Expr::sym(symbol));
+        work.push(line);
+    }
+    let mut step = super::super::m4_matrix_steps::step(
+        Expr::Matrix(augmented),
+        Obligation::MatrixStep {
+            kind: MatrixStepKind::AugmentSystem,
+        },
+        StepKind::Transform,
+        name,
+    );
+    step.args = [x, y]
+        .into_iter()
+        .map(|s| {
+            let v = Expr::Symbol(s.clone());
+            if coords == Coordinates::Reciprocal {
+                Expr::pow(v, Expr::int(-1))
+            } else {
+                v
+            }
+        })
+        .collect();
+    step.detail = Some(StepDetail::Calculations(work));
+    Some(step)
 }

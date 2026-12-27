@@ -358,7 +358,9 @@ impl Context<'_> {
         let report = reports.iter().find(|report| report.step_index == index);
         let passed = report.map_or(self.fallback_ok, StepReport::passed);
         let extra = calculations(self.steps, step, final_answer, self.locale, report);
-        let (title, theory) = crate::render_caption::keys(self.steps, index, key, extra.as_ref());
+        let (title, theory) = crate::render_parameters::system_case(step, final_answer)
+            .map(|case| (case, case))
+            .unwrap_or_else(|| crate::render_caption::keys(self.steps, index, key, extra.as_ref()));
         let (text, title_spans, why) = self.caption(title, theory, key, &args)?;
         if let Some(card) = &why {
             theory_cards

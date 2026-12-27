@@ -1,5 +1,13 @@
 {
   "explanations": {
+    "system_parameter_minors": "Calculer les trois déterminants pour ARG1 et ARG2",
+    "system_reciprocal_minors": "Prendre ARG1 et ARG2 comme inconnues et calculer les déterminants",
+    "system_inconsistent": "Nous obtenons une contradiction",
+    "system_reciprocal_zero": "Un inverse devrait être nul",
+    "system_reciprocal_result": "Prenons les inverses des deux résultats",
+    "system_free_line": "Exprimons une inconnue en fonction de l’autre",
+    "system_reciprocal_line": "Choisissons une variable libre non nulle et isolons l’autre",
+    "system_free_pair": "Les deux inconnues sont libres",
     "sys_v43_log_exp_atoms": "Introduire une inconnue pour chaque expression répétée",
     "sys_v43_log_exp_elim": "Ramener les logarithmes à une même base pour les éliminer",
     "sys_v43_log_exp_varbase": "Écrire un logarithme comme l’inverse de l’autre",
@@ -21,6 +29,14 @@
     "sys_v43_ap_sum": "Relier la somme des termes de la suite arithmétique à la somme donnée"
   },
   "theory": {
+    "system_parameter_minors": "Pour chaque inconnue, remplaçons sa colonne de coefficients par les seconds membres et calculons le déterminant. On ne peut diviser par le déterminant initial que s’il est non nul. Sinon, vérifions la compatibilité des équations.",
+    "system_reciprocal_minors": "Les deux inverses sont non nuls. Remplaçons à tour de rôle les colonnes de coefficients par les seconds membres. Si le déterminant initial est non nul, divisons les deux autres par celui-ci. Si un quotient est nul, il n’y a pas de solution.",
+    "system_inconsistent": "Après élimination, le membre de gauche est nul, mais celui de droite ne l’est pas. Aucune valeur ne vérifie cette égalité.",
+    "system_reciprocal_zero": "En multipliant cette égalité par le dénominateur non nul, on obtiendrait que un est égal à zéro. Le système initial n’a donc pas de solution.",
+    "system_reciprocal_result": "La règle de Cramer donne les inverses des inconnues. Puisque les deux résultats sont non nuls, échangeons le numérateur et le dénominateur de chaque fraction.",
+    "system_free_line": "Il ne reste qu’une équation indépendante. Choisissons une inconnue de coefficient non nul, passons l’autre terme à droite et divisons par ce coefficient.",
+    "system_reciprocal_line": "Multiplions l’équation restante par le produit des dénominateurs. Regroupons les termes contenant la première inconnue et divisons par son coefficient. Écartons les valeurs qui annulent ce coefficient.",
+    "system_free_pair": "Les deux équations sont des identités. Tout couple du domaine initial convient. Les restrictions liées aux dénominateurs restent en vigueur.",
     "sys_v43_log_exp_atoms": "On remplace chaque puissance ou logarithme qui se répète par une inconnue. On résout le système algébrique et on écarte les valeurs impossibles : une puissance de base strictement positive reste strictement positive. On revient ensuite aux inconnues initiales pour chaque couple.",
     "sys_v43_log_exp_elim": "On écrit les logarithmes dans une même base, on les regroupe puis on applique l’exponentielle correspondante. Chaque argument initial doit être strictement positif, car deux facteurs négatifs peuvent aussi donner un produit positif.",
     "sys_v43_log_exp_varbase": "Les deux bases doivent être strictement positives et différentes de un. Échanger la base et l’argument donne l’inverse du logarithme. On détermine les valeurs d’un logarithme, on exclut zéro et on reporte chaque valeur restante dans l’autre équation.",

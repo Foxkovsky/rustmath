@@ -168,7 +168,11 @@ pub(crate) fn render_branches(
                 .find(|report| report.branch_index == index)
                 .map_or(&[], |report| report.step_reports.as_slice());
             Ok(ConditionalBranchCard {
-                condition_spans: condition_spans(&branch.condition, locale),
+                condition_spans: if branches.len() == 1 && branch.condition.is_empty() {
+                    Vec::new()
+                } else {
+                    condition_spans(&branch.condition, locale)
+                },
                 steps: render_step_cards(
                     catalog,
                     registry,

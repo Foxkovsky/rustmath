@@ -6,6 +6,33 @@ use math_core::{
 };
 use std::borrow::Cow;
 
+pub(super) fn system_case(step: &Step, answer: Option<&Answer>) -> Option<&'static str> {
+    use math_core::Obligation;
+    if step.rule.as_str() != "system_parametric_split" {
+        return None;
+    }
+    match (&step.obligation, answer?) {
+        (Obligation::NoSolutionProof, Answer::NoSolution { .. }) => Some("system_inconsistent"),
+        (
+            Obligation::SystemSubstitution,
+            Answer::SystemSolution {
+                assignments,
+                free_vars,
+                ..
+            },
+        ) => {
+            if free_vars.is_empty()
+                && matches!(&step.before,Expr::System(rows) if rows.len()==assignments.len())
+            {
+                Some("system_cramer")
+            } else {
+                Some("system_gaussian_rref")
+            }
+        }
+        _ => None,
+    }
+}
+
 pub(super) fn call(expr: &Expr) -> Option<(&str, &[Expr])> {
     match expr {
         Expr::FuncCall {

@@ -1,5 +1,13 @@
 {
   "explanations": {
+    "system_parameter_minors": "计算关于 ARG1 和 ARG2 的三个行列式",
+    "system_reciprocal_minors": "以 ARG1 和 ARG2 为未知数，计算行列式",
+    "system_inconsistent": "消元后出现矛盾",
+    "system_reciprocal_zero": "倒数不可能为零",
+    "system_reciprocal_result": "对两个结果分别取倒数，还原未知数",
+    "system_free_line": "用一个未知数表示另一个未知数",
+    "system_reciprocal_line": "选取非零的自由变量，求出另一个未知数",
+    "system_free_pair": "两个未知数都可以自由取值",
     "sys_v43_log_exp_atoms": "用新未知数分别表示重复出现的式子",
     "sys_v43_log_exp_elim": "统一底数后消去对数",
     "sys_v43_log_exp_varbase": "利用两个对数互为倒数的关系",
@@ -21,6 +29,14 @@
     "sys_v43_ap_sum": "找出等差数列的待求和与已知和之间的关系"
   },
   "theory": {
+    "system_parameter_minors": "依次用等号右边的常数项替换每个未知数的系数列，并计算相应的行列式。只有原系数行列式不为零时，才能用它作除数。若它为零，需检查各方程是否相容。",
+    "system_reciprocal_minors": "两个倒数都不能为零。依次用等号右边的常数项替换每一列系数。若原系数行列式不为零，用它分别除另外两个行列式。只要有一个商为零，原方程组就无解。",
+    "system_inconsistent": "消元后，等号左边为零，右边却是一个非零数。无论未知数取何值，这个等式都不成立。",
+    "system_reciprocal_zero": "等式两边同乘非零的分母，会得到一等于零的矛盾。因此原方程组无解。",
+    "system_reciprocal_result": "用克拉默法则求出的是两个未知数的倒数。它们都不为零，因此把每个分数的分子和分母交换即可。",
+    "system_free_line": "只剩一个独立方程。选取系数不为零的未知数，把另一项移到等号右边，再将等式两边同除以这个系数。",
+    "system_reciprocal_line": "将剩下的方程两边同乘两个分母的积。合并含第一个未知数的项，再除以它的系数。使这个系数为零的取值必须排除。",
+    "system_free_pair": "两个方程都化成了恒等式。原定义域内的任意一对数都是解。分母不能为零的限制仍然有效。",
     "sys_v43_log_exp_atoms": "用一个新未知数表示每个重复出现的幂或对数。解代数方程组后，舍去不可能的值，例如正数的实数次幂必为正。对其余每组解分别回代，求出原来的两个未知数。",
     "sys_v43_log_exp_elim": "先换成同底对数，再合并对数，化为指数式。原来每个对数的真数都必须为正，因为两个负数相乘也能得到正数。",
     "sys_v43_log_exp_varbase": "两个底数都必须为正且不等于一。交换底数与真数后，所得对数与原对数互为倒数。先求其中一个对数的值，排除零，再将其余各值代入另一个方程。",

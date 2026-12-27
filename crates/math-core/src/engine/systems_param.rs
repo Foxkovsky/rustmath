@@ -20,6 +20,25 @@ pub(crate) fn solve(
     problem: &Expr,
     vars: &[SymbolId],
 ) -> Result<Option<KernelOutcome>, Unsupported> {
+    let Some(mut out) = solve_cases(current, problem, vars)? else {
+        return Ok(None);
+    };
+    if vars.len() == 2 && matches!(out.answer, Some(Answer::Conditional { .. })) {
+        let Some(matrix) = rank::preparation(current, vars) else {
+            return Ok(None);
+        };
+        out.step.after = matrix.after.clone();
+        let split = std::mem::replace(&mut out.step, matrix);
+        out.extra_steps.push((None, split));
+    }
+    Ok(Some(out))
+}
+
+fn solve_cases(
+    current: &Expr,
+    problem: &Expr,
+    vars: &[SymbolId],
+) -> Result<Option<KernelOutcome>, Unsupported> {
     let params = problem
         .free_symbols()
         .into_iter()
@@ -128,13 +147,16 @@ pub(super) fn cases(current: &Expr, branches: Vec<crate::ast::ConditionalBranch>
         extra_steps: Vec::new(),
     }
 }
-fn conclusion(current: &Expr, answer: Answer) -> KernelOutcome {
-    let after = answer_system(&answer).unwrap_or_else(|| current.clone());
-    let obligation = if matches!(answer, Answer::NoSolution { .. }) {
+fn proof(answer: &Answer) -> Obligation {
+    if matches!(answer, Answer::NoSolution { .. }) {
         Obligation::NoSolutionProof
     } else {
         Obligation::SystemSubstitution
-    };
+    }
+}
+fn conclusion(current: &Expr, answer: Answer) -> KernelOutcome {
+    let after = answer_system(&answer).unwrap_or_else(|| current.clone());
+    let obligation = proof(&answer);
     KernelOutcome {
         step: KernelStep {
             after,
@@ -290,24 +312,18 @@ pub(super) fn exceptional_branch(
         rows.push(values);
     }
     let reduced: Rref = rref(rows, count)?;
-    let (answer, obligation) = if reduced.inconsistent {
-        (
-            Answer::NoSolution {
-                base_set: BaseSet::Real,
-            },
-            Obligation::NoSolutionProof,
-        )
+    let answer = if reduced.inconsistent {
+        Answer::NoSolution {
+            base_set: BaseSet::Real,
+        }
     } else {
-        (
-            solution_answer(vars, &reduced)?,
-            Obligation::SystemSubstitution,
-        )
+        solution_answer(vars, &reduced)?
     };
     let guard = root_guard(RelOp::Eq, param, root)?;
     let condition = Condition::from_guards([guard.clone()]);
     let mut domain = Domain::real();
     domain.insert(Constraint::zero(guard.lhs().clone()));
-    Ok(branch(problem, condition, answer, obligation, domain))
+    Ok(branch(problem, condition, answer, domain))
 }
 fn generic_branch(
     problem: &Expr,
@@ -327,30 +343,30 @@ fn generic_branch(
         guards.push(guard);
     }
     let condition = Condition::from_guards(guards);
-    Ok(branch(
-        problem,
-        condition,
-        answer,
-        Obligation::SystemSubstitution,
-        domain,
-    ))
+    Ok(branch(problem, condition, answer, domain))
 }
 pub(super) fn branch(
     problem: &Expr,
     condition: Condition,
     answer: Answer,
-    obligation: Obligation,
     domain: Domain,
 ) -> crate::ast::ConditionalBranch {
+    let rule = answer.system_case_rule(false);
+    case_with_rule(problem, condition, answer, domain, rule)
+}
+fn case_with_rule(
+    problem: &Expr,
+    condition: Condition,
+    answer: Answer,
+    domain: Domain,
+    rule: &'static str,
+) -> crate::ast::ConditionalBranch {
+    let obligation = proof(&answer);
     let kind = Step::default_kind_for(&obligation);
     let substituted = substitute_parameters(problem, &condition);
-    let after = if matches!(obligation, Obligation::NoSolutionProof) {
-        substituted.clone()
-    } else {
-        answer_system(&answer).unwrap_or_else(|| substituted.clone())
-    };
+    let after = answer_system(&answer).unwrap_or_else(|| substituted.clone());
     let step = Step {
-        rule: RuleId::new("system_parametric_split"),
+        rule: RuleId::new(rule),
         before: substituted,
         after,
         obligation,

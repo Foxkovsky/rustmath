@@ -1,4 +1,84 @@
 {
+  "system_parameter_minors": {
+    "formula": "det(A) xᵢ = det(Aᵢ)",
+    "formula_spans_en": [{"k": "math", "proto": "{det({A})*x_i=det({A_i})}"}],
+    "formula_spans_ru": [{"k": "math", "proto": "{det({A})*x_i=det({A_i})}"}],
+    "text": {
+      "en": "For each unknown, replace its column of coefficients by the right-hand sides and take the determinant. Divide by the original determinant only if it is nonzero. If it is zero, check whether the equations are consistent.",
+      "ru": "По очереди заменим каждый столбец коэффициентов правыми частями и вычислим определители. Делить их на определитель исходной матрицы можно, только если он ненулевой. Если он равен нулю, проверим совместность уравнений."
+    },
+    "example": {"before": "{system({=({x+y},{3})},{=({x-y},{1})})}", "after": "{system({=({x},{2})},{=({y},{1})})}"}
+  },
+  "system_reciprocal_minors": {
+    "formula": "det(A) / xᵢ = det(Aᵢ), xᵢ ≠ 0",
+    "formula_spans_en": [{"k": "math", "proto": "{frac({det({A})},{x_i})=det({A_i})}"}, {"k": "text", "text": ", "}, {"k": "math", "proto": "{neq({x_i},{0})}"}],
+    "formula_spans_ru": [{"k": "math", "proto": "{frac({det({A})},{x_i})=det({A_i})}"}, {"k": "text", "text": ", "}, {"k": "math", "proto": "{neq({x_i},{0})}"}],
+    "text": {
+      "en": "Neither reciprocal can be zero. Replace each column of coefficients in turn by the right-hand sides. If the original determinant is nonzero, divide the other two by it. A zero result rules out a solution.",
+      "ru": "Обе обратные величины отличны от нуля. По очереди заменим столбцы коэффициентов правыми частями. Если исходный определитель ненулевой, разделим на него два других. Если хотя бы одно частное равно нулю, решений нет."
+    },
+    "example": {"before": "{system({=({frac({1},{x})+frac({1},{y})},{3})},{=({frac({1},{x})-frac({1},{y})},{1})})}", "after": "{system({=({x},{frac({1},{2})})},{=({y},{1})})}"}
+  },
+  "system_inconsistent": {
+    "formula": "0 = c, c ≠ 0",
+    "formula_spans_en": [{"k": "math", "proto": "{0=c}"}, {"k": "text", "text": ", "}, {"k": "math", "proto": "{neq({c},{0})}"}],
+    "formula_spans_ru": [{"k": "math", "proto": "{0=c}"}, {"k": "text", "text": ", "}, {"k": "math", "proto": "{neq({c},{0})}"}],
+    "text": {
+      "en": "Elimination gives a row with zero coefficients and a nonzero right-hand side. No values can satisfy that row.",
+      "ru": "После исключения неизвестных слева остался ноль, а справа отличное от нуля число. Такое равенство невозможно."
+    },
+    "example": {"before": "{system({=({x+y},{1})},{=({x+y},{2})})}", "after": "{0=1}"}
+  },
+  "system_reciprocal_zero": {
+    "formula": "1/x ≠ 0, x ≠ 0",
+    "formula_spans_en": [{"k": "math", "proto": "{neq({frac({1},{x})},{0})}"}, {"k": "text", "text": ", "}, {"k": "math", "proto": "{neq({x},{0})}"}],
+    "formula_spans_ru": [{"k": "math", "proto": "{neq({frac({1},{x})},{0})}"}, {"k": "text", "text": ", "}, {"k": "math", "proto": "{neq({x},{0})}"}],
+    "text": {
+      "en": "Multiplying this equality by the nonzero denominator would give one equals zero. The original system therefore has no solution.",
+      "ru": "Умножим равенство на ненулевой знаменатель. Получится, что единица равна нулю. Значит, у исходной системы нет решений."
+    },
+    "example": {"before": "{frac({1},{x})=0}", "after": "{1=0}"}
+  },
+  "system_reciprocal_result": {
+    "formula": "xᵢ = det(A)/det(Aᵢ), det(A) det(Aᵢ) ≠ 0",
+    "formula_spans_en": [{"k": "math", "proto": "{x_i=frac({det({A})},{det({A_i})})}"}, {"k": "text", "text": ", "}, {"k": "math", "proto": "{neq({det({A})*det({A_i})},{0})}"}],
+    "formula_spans_ru": [{"k": "math", "proto": "{x_i=frac({det({A})},{det({A_i})})}"}, {"k": "text", "text": ", "}, {"k": "math", "proto": "{neq({det({A})*det({A_i})},{0})}"}],
+    "text": {
+      "en": "Cramer's rule gives the reciprocals of the unknowns. Both are nonzero in this case, so invert each ratio to get the original values.",
+      "ru": "По правилу Крамера мы нашли обратные величины. Обе отличны от нуля, поэтому поменяем местами числитель и знаменатель каждой дроби."
+    },
+    "example": {"before": "{frac({1},{x})=frac({2},{3})}", "after": "{x=frac({3},{2})}"}
+  },
+  "system_free_line": {
+    "formula": "x = (c − by)/a, a ≠ 0",
+    "formula_spans_en": [{"k": "math", "proto": "{x=frac({c-b*y},{a})}"}, {"k": "text", "text": ", "}, {"k": "math", "proto": "{neq({a},{0})}"}],
+    "formula_spans_ru": [{"k": "math", "proto": "{x=frac({c-b*y},{a})}"}, {"k": "text", "text": ", "}, {"k": "math", "proto": "{neq({a},{0})}"}],
+    "text": {
+      "en": "Only one independent equation remains. Choose an unknown with a nonzero coefficient, move the other term to the right and divide by that coefficient.",
+      "ru": "Осталось одно независимое уравнение. Выберем неизвестную с ненулевым коэффициентом, перенесём другое слагаемое вправо и разделим обе части на этот коэффициент."
+    },
+    "example": {"before": "{2*x+y=4}", "after": "{x=frac({4-y},{2})}"}
+  },
+  "system_reciprocal_line": {
+    "formula": "x = ay/(cy − b), ay ≠ 0, cy − b ≠ 0",
+    "formula_spans_en": [{"k": "math", "proto": "{x=frac({a*y},{c*y-b})}"}, {"k": "text", "text": ", "}, {"k": "math", "proto": "{neq({a*y},{0})}"}, {"k": "text", "text": ", "}, {"k": "math", "proto": "{neq({c*y-b},{0})}"}],
+    "formula_spans_ru": [{"k": "math", "proto": "{x=frac({a*y},{c*y-b})}"}, {"k": "text", "text": ", "}, {"k": "math", "proto": "{neq({a*y},{0})}"}, {"k": "text", "text": ", "}, {"k": "math", "proto": "{neq({c*y-b},{0})}"}],
+    "text": {
+      "en": "Multiply the remaining equation by both denominators. Collect the terms containing the first unknown and divide by its coefficient. Exclude any value that makes this coefficient zero.",
+      "ru": "Умножим оставшееся уравнение на произведение знаменателей. Соберём слагаемые с первой неизвестной и разделим на её коэффициент. Исключим значения, при которых этот коэффициент равен нулю."
+    },
+    "example": {"before": "{frac({1},{x})+frac({1},{y})=1}", "after": "{x=frac({y},{y-1})}"}
+  },
+  "system_free_pair": {
+    "formula": "0 = 0, 0 = 0",
+    "formula_spans_en": [{"k": "math", "proto": "{system({=({0},{0})},{=({0},{0})})}"}],
+    "formula_spans_ru": [{"k": "math", "proto": "{system({=({0},{0})},{=({0},{0})})}"}],
+    "text": {
+      "en": "Both equations have become identities. Every pair in the original domain works. If the unknowns occur in denominators, the restrictions still apply.",
+      "ru": "Оба уравнения превратились в тождества. Подходит любая пара из исходной области определения. Если неизвестные стояли в знаменателях, запреты на ноль сохраняются."
+    },
+    "example": {"before": "{system({=({0*x},{0})},{=({0*y},{0})})}", "after": "{system({=({0},{0})},{=({0},{0})})}"}
+  },
   "sys_v43_log_exp_atoms": {
     "formula": "u = 6ˣ, v = 3ʸ",
     "formula_spans_en": [{"k":"math","proto":"{u=6^x}"},{"k":"text","text":", "},{"k":"math","proto":"{v=3^y}"}],

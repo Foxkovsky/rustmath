@@ -38,19 +38,15 @@ pub(super) fn check(
         }) {
             return Some(VerifyFailure::InvalidConclusion);
         }
-        let specialized = method == MethodId::SystemParametric
-            || steps.iter().any(is_wave_split)
-            || steps
-                .iter()
-                .chain(branches.iter().flat_map(|b| &b.steps))
-                .any(|s| s.rule.as_str() == "system_parametric_split")
-            || branches.iter().any(|b| b.steps.iter().any(is_wave_leaf));
-        if specialized {
+        if specialized_split(method, steps, branches) {
             return (confidence != Confidence::Proved
                 || !valid_split(ctx, method, steps, branches))
             .then_some(VerifyFailure::InvalidConclusion);
         }
-    } else if steps.iter().any(is_wave_split) {
+    } else if steps
+        .iter()
+        .any(|s| is_wave_split(s) || needs_system_split(s))
+    {
         return Some(VerifyFailure::ParametricPartitionIncomplete);
     }
     if standalone::applies(ctx, method, steps) {
@@ -159,6 +155,28 @@ impl Split {
     }
 }
 
+fn specialized_split(method: MethodId, steps: &[Step], branches: &[ConditionalBranch]) -> bool {
+    method == MethodId::SystemParametric
+        || steps.iter().any(is_wave_split)
+        || steps
+            .iter()
+            .chain(branches.iter().flat_map(|b| &b.steps))
+            .any(|s| s.rule.as_str() == "system_parametric_split" || needs_system_split(s))
+        || branches.iter().any(|b| b.steps.iter().any(is_wave_leaf))
+}
+
+fn needs_system_split(step: &Step) -> bool {
+    super::system_minors::is_preparation(step)
+        || matches!(
+            step.rule.as_str(),
+            "system_reciprocal_zero"
+                | "system_reciprocal_line"
+                | "system_reciprocal_result"
+                | "system_free_line"
+                | "system_free_pair"
+        )
+}
+
 fn is_wave_split(step: &Step) -> bool {
     matches!(
         step.rule.as_str(),
@@ -176,18 +194,14 @@ fn is_wave_leaf(step: &Step) -> bool {
     )
 }
 
-/// Validate both the proof header and the role of every branch before any
-/// semantic checks. The classifier sees the original problem, including the
-/// parameter that may disappear when a point guard is specialized.
-fn valid_split(
-    ctx: &VerificationContext<'_>,
+fn split_input<'a>(
+    ctx: &VerificationContext<'a>,
     method: MethodId,
-    steps: &[Step],
-    branches: &[ConditionalBranch],
-) -> bool {
-    let (step, input) = match steps {
-        [step] => (step, ctx.original_problem),
-        [mixed, step]
+    kind: Split,
+    prefix: &'a [Step],
+) -> Option<&'a Expr> {
+    let (input, rest) = match prefix {
+        [mixed, rest @ ..]
             if method == MethodId::SystemParametric
                 && mixed.rule.as_str() == "arith_mixed_to_improper"
                 && mixed.obligation == Obligation::SystemEquivStep
@@ -199,11 +213,34 @@ fn valid_split(
                 && mixed.substeps.is_empty()
                 && matches!(mixed.detail, Some(StepDetail::Calculations(_))) =>
         {
-            (step, &mixed.after)
+            (&mixed.after, rest)
         }
-        _ => return false,
+        _ => (ctx.original_problem, prefix),
+    };
+    if kind == Split::LinearSystem && ctx.target_vars.len() == 2 {
+        let [matrix] = rest else { return None };
+        super::system_minors::connects(input, matrix).then_some(&matrix.after)
+    } else {
+        rest.is_empty().then_some(input)
+    }
+}
+
+/// Validate both the proof header and the role of every branch before any
+/// semantic checks. The classifier sees the original problem, including the
+/// parameter that may disappear when a point guard is specialized.
+fn valid_split(
+    ctx: &VerificationContext<'_>,
+    method: MethodId,
+    steps: &[Step],
+    branches: &[ConditionalBranch],
+) -> bool {
+    let Some((step, prefix)) = steps.split_last() else {
+        return false;
     };
     let Some(kind) = Split::select(ctx.original_problem, step.rule.as_str()) else {
+        return false;
+    };
+    let Some(input) = split_input(ctx, method, kind, prefix) else {
         return false;
     };
     if !kind.accepts_target(ctx.original_problem, ctx.target_vars, method)
@@ -229,14 +266,24 @@ fn valid_split(
     if !same_domain(ctx.active_domain, &required) {
         return false;
     }
-    branches.iter().all(|branch| valid_leaf(ctx, kind, branch))
+    let reciprocal = prefix
+        .last()
+        .is_some_and(|s| s.rule.as_str() == "system_reciprocal_minors");
+    branches
+        .iter()
+        .all(|branch| valid_leaf(ctx, kind, branch, reciprocal))
 }
 
 fn same_domain(given: &Domain, required: &Domain) -> bool {
     given == required || entails_domain(given, required) && entails_domain(required, given)
 }
 
-fn valid_leaf(ctx: &VerificationContext<'_>, kind: Split, b: &ConditionalBranch) -> bool {
+fn valid_leaf(
+    ctx: &VerificationContext<'_>,
+    kind: Split,
+    b: &ConditionalBranch,
+    reciprocal: bool,
+) -> bool {
     let [s] = b.steps.as_slice() else {
         return false;
     };
@@ -256,7 +303,6 @@ fn valid_leaf(ctx: &VerificationContext<'_>, kind: Split, b: &ConditionalBranch)
     if !same_domain(&b.domain, &domain)
         || b.confidence != Confidence::Proved
         || s.confidence != Confidence::Proved
-        || s.rule.as_str() != kind.leaf_rule()
         || s.before != input
         || !s.args.is_empty()
         || !s.substeps.is_empty()
@@ -268,7 +314,16 @@ fn valid_leaf(ctx: &VerificationContext<'_>, kind: Split, b: &ConditionalBranch)
         if s.kind != StepKind::Conclusion {
             return false;
         }
-        return linear_conclusion(&b.answer, s);
+        let rule_matches = match &*b.answer {
+            Answer::NoSolution { .. } => {
+                super::system_recip::exclusion(ctx, &input, b, s.rule.as_str())
+            }
+            answer => s.rule.as_str() == answer.system_case_rule(reciprocal),
+        };
+        return rule_matches && linear_conclusion(&b.answer, s);
+    }
+    if s.rule.as_str() != kind.leaf_rule() {
+        return false;
     }
     if kind == Split::Extremum {
         return matches!(&*b.answer, Answer::Expr(v) if *v == s.after)

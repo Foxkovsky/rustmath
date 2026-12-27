@@ -1,4 +1,36 @@
 {
+  "system_parameter_minors": {
+    "arity": 2,
+    "templates": {"default": "Calculate the three determinants for ARG1 and ARG2", "ru": "Вычислим три определителя для ARG1 и ARG2"}
+  },
+  "system_reciprocal_minors": {
+    "arity": 2,
+    "templates": {"default": "Use ARG1 and ARG2 as the unknowns and calculate the determinants", "ru": "Примем ARG1 и ARG2 за неизвестные и вычислим определители"}
+  },
+  "system_inconsistent": {
+    "arity": 0,
+    "templates": {"default": "One equation contradicts the other conditions", "ru": "Получили противоречие"}
+  },
+  "system_reciprocal_zero": {
+    "arity": 0,
+    "templates": {"default": "A reciprocal would have to be zero", "ru": "Обратная величина не может равняться нулю"}
+  },
+  "system_reciprocal_result": {
+    "arity": 0,
+    "templates": {"default": "Invert both values to recover the unknowns", "ru": "Вернёмся от обратных величин к исходным"}
+  },
+  "system_free_line": {
+    "arity": 0,
+    "templates": {"default": "Express one unknown in terms of the other", "ru": "Выразим одну неизвестную через другую"}
+  },
+  "system_reciprocal_line": {
+    "arity": 0,
+    "templates": {"default": "Choose a nonzero free variable and solve for the other", "ru": "Выберем ненулевую свободную переменную и выразим через неё другую"}
+  },
+  "system_free_pair": {
+    "arity": 0,
+    "templates": {"default": "Both unknowns are free", "ru": "Обе неизвестные свободны"}
+  },
   "sys_v43_log_exp_atoms": {
     "arity": 0,
     "templates": {"default":"Introduce a new unknown for each repeated expression","ru":"Обозначим повторяющиеся выражения новыми переменными"}

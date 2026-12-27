@@ -76,12 +76,13 @@ impl<'a> Pair<'a> {
     }
 
     fn impossible(&self) -> bool {
-        if inconsistent_pair(self.domain, &self.rows)
-            || self.rows.iter().any(|(row, e)| {
-                self.zero(e)
-                    && (0..2).any(|j| nonzero(self.domain, &row[j]) && self.zero(&row[1 - j]))
-            })
-        {
+        inconsistent_pair(self.domain, &self.rows) || self.forces_zero()
+    }
+
+    fn forces_zero(&self) -> bool {
+        if self.rows.iter().any(|(row, e)| {
+            self.zero(e) && (0..2).any(|j| nonzero(self.domain, &row[j]) && self.zero(&row[1 - j]))
+        }) {
             return true;
         }
         self.regular().is_some_and(|(_, nums)| {
@@ -174,6 +175,34 @@ impl<'a> Pair<'a> {
                 .then_some(()),
             _ => None,
         }
+    }
+}
+
+pub(super) fn rows(problem: &Expr, vars: &[SymbolId], domain: &Domain) -> Option<Vec<(Vec<P>, P)>> {
+    Some(Pair::read(problem, vars, domain)?.rows)
+}
+
+/// An inconsistent linear system and a consistent system whose solution
+/// lies on a forbidden axis need different conclusions. Prove the stated one.
+pub(super) fn exclusion(
+    ctx: &VerificationContext<'_>,
+    input: &Expr,
+    branch: &ConditionalBranch,
+    rule: &str,
+) -> bool {
+    let domain = param_verify::branch_domain(
+        ctx.original_problem,
+        input,
+        BaseSet::Real,
+        &branch.condition,
+    );
+    let Some(pair) = Pair::read(input, ctx.target_vars, &domain) else {
+        return rule == "system_parametric_split";
+    };
+    match rule {
+        "system_reciprocal_zero" => pair.forces_zero(),
+        "system_parametric_split" => inconsistent_pair(&domain, &pair.rows),
+        _ => false,
     }
 }
 
