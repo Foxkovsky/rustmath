@@ -99,7 +99,7 @@ accepting the answer.
 | `verify_step` | Assess a proposition and its optional reason separately |
 | `verify_chain` | Verify a proof graph, case coverage, filters and final answer |
 | `solve` | Compute all true points of a real predicate, or solve an affine system with `variables` |
-| `analyze` | Determine the domain, zeros and signs of a scalar |
+| `analyze` | Check signs of a scalar or study a rational function on a restricted domain |
 | `differentiate` | Compute or verify the derivative of a rational function with its original domain |
 | `simplify`, `transform` | Generate or check a rational rewrite with domain restrictions |
 | `verify_certificate` | Independently replay the supplied certificate against a separately specified question |
@@ -222,6 +222,32 @@ change commits only after successful bounded encoding and an atomic check
 for cancellation. A cancelled or failed computation still consumes its call
 and actual work. Cancelling a queued request before execution costs no work.
 
+
+## Function analysis
+
+```json
+{"name":"analyze","arguments":{"expression":"x+1/x","assumptions":["x>0"],"goal":"analysis","detail":"proof"}}
+```
+
+The result has a pole at zero, a right limit of positive infinity,
+a decreasing interval `(0,1]` and an increasing interval `[1,∞)`.
+The only strict local minimum is at 1. Extrema fields contain input
+points, so use `evaluate` for the corresponding function values.
+
+`goal="analysis"` requires a rational function. `goal="sign"` asks only for
+domain, zeros and signs, including supported outer radicals. Omitting
+the goal selects rational analysis where available and otherwise tries
+signs for unsupported operations. Inspect `claim.goal` before using
+any conclusion. Replay an analysis via `verify_certificate` with the
+returned claim fields and its certificate.
+
+The proof covers the original domain, the joint sign table and the
+reduced rational extension. The [native projection](RUST_API.md#rational-function-analysis)
+derives intervals, asymptotes and local extrema. `include=["cells"]`
+exposes the table, boundary points and extension. Fields prefixed by
+`intrinsic_` describe the input before imposing caller assumptions.
+One missing side of a vertical asymptote means the admitted domain
+cannot approach the pole from that side.
 
 ## Exact substitution
 

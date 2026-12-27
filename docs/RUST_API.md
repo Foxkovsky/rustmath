@@ -173,6 +173,55 @@ holes and poles, including canceled denominators. Only `Value` supplies
 an exact number. All three are independently checked outcomes. See the
 [point evaluation contract](CERTIFICATES.md#version-2-point-evaluation).
 
+## Rational function analysis
+
+`Session::analyze` studies a univariate rational expression over the
+reals. It preserves all exclusions in the original input. For the
+larger sign fragment, including an outer radical or absolute value,
+use `Session::run(Query::sign(...), budget)`.
+
+```rust
+use rustmath::{Infinity, Session};
+let s = Session::default();
+let b = &mut s.budget();
+let v = s.analyze("x+1/x", b)?;
+let a = v.conclusion();
+assert_eq!(a.intrinsic_poles, r"\{0\}");
+assert_eq!(a.strict_local_minima, r"\{1\}");
+assert_eq!(a.vertical_asymptotes[0].left, Some(Infinity::Negative));
+let json = v.export(b)?;
+let same = s.verify_analysis_certificate(&v.statement().left, &json, b)?;
+assert_eq!(same, v);
+# Ok::<(), rustmath::Error>(())
+```
+
+The [independent certificate](CERTIFICATES.md#version-2-rational-function-analysis)
+covers the joint sign table and reduced extension. The library uses the
+first derivative test to present their consequences. Read `proof_scope`
+when displaying or reusing this result.
+
+- `intrinsic_domain`, `intrinsic_holes` and `intrinsic_poles` describe the
+  original expression before restrictions. An everywhere undefined input
+  has no extension and no isolated holes or poles.
+- `domain`, `signs` and `derivative_signs` restrict the table to the
+  caller's premises. `derivative_signs.zero` gives the admitted stationary
+  points of the original function, including entire constant pieces.
+- `variation` gives maximal nontrivial intervals of strict increase,
+  strict decrease or constancy. Included turning points belong to both
+  adjacent pieces. Removing a point always separates intervals.
+- Strict local extrema are relative to the admitted domain. An included
+  endpoint can be a one-sided extremum. By convention isolated points
+  appear separately and are omitted from both strict extrema sets.
+- A vertical asymptote needs a pole and at least one adjacent interval in
+  the admitted domain. A missing side has no admissible approach.
+  `end_behavior` describes only unbounded tails of that domain. On each
+  reported tail the difference from `polynomial` tends to zero. A constant
+  gives a horizontal line and a degree-one polynomial an oblique line.
+  `exact` records agreement everywhere on the original domain.
+
+An inconsistent premise set gives `Unknown`. A consistent premise set may
+still leave an empty function domain. This is a checked empty domain.
+
 ## Rational enclosures
 
 `Enclosure::new(lo, hi)` accepts ordered `Rational` endpoints, including

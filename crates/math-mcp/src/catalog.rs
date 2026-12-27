@@ -38,7 +38,7 @@ tools! {
     "simplify": "Normalize a rational expression and retain all nonzero conditions. Check domain and equality independently.", ["expression"], [];
     "transform": "Check a proposed guarded rewrite. Supply the original left, candidate right and optional guards in LaTeX.", ["left","right"], ["guards"];
     "differentiate": "Differentiate a rational function on its original real domain or verify a candidate with its guards. See both the domain and value obligations.", ["expression"], ["candidate","guards"];
-    "analyze": "Partition a real scalar expression into its domain, zeros and positive and negative sets.", ["expression"], [];
+    "analyze": "Check the domain, derivative signs, variation intervals, poles, holes and strict local extrema of a rational function. Set goal=sign for a scalar sign table. With no goal, fall back to signs for outer radicals.", ["expression"], ["goal"];
     "export_lean": "Generate a standalone Lean 4 proof candidate from a checked ordered-field claim or replayed certificate. Generation does not run Lean. Specify goal and left, plus right for comparisons.", ["goal","left"], ["right","certificate"];
     "verify_certificate": "Replay a certificate against a separately supplied LaTeX claim, intent and assumptions. Pass the returned claim fields and certificate. Use at for a value claim or variables for affine systems.", ["goal","left","certificate"], ["right","variables","at"];
     "session": "Manage explicit local contexts. Open a session, define a function such as f(x) with a LaTeX body in programmable mode, assume premises, snapshot, fork, restore, inspect or close. Stateless calls inherit nothing.", ["action"], ["snapshot","signature","body","timing"];
@@ -162,6 +162,7 @@ fn link() -> Value {
 fn property(key: &str, tool: &str) -> Value {
     match key {
         "review" => strings(&["validate", "diagnose", "repair"]),
+        "goal" if tool == "analyze" => strings(&["sign", "analysis"]),
         "goal" if tool == "verify_chain" => strings(&["strict", "solutions"]),
         "goal" if tool == "export_lean" => {
             strings(&["sign", "solve", "strict", "common", "solutions", "implies"])
@@ -171,6 +172,7 @@ fn property(key: &str, tool: &str) -> Value {
             "solve",
             "derivative",
             "value",
+            "analysis",
             "strict",
             "common",
             "solutions",

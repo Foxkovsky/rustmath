@@ -35,7 +35,7 @@ fn info() -> Value {
         "status":"ok","input":"latex","default_interpretation":"school","interpretations":["school","programmable"],
         "tools":catalog::list().iter().map(|t|t["name"].clone()).collect::<Vec<_>>(),
         "domain":"one real variable or a real affine system with explicit ordered variables and rational coefficients",
-        "supported":["rational evaluation at exact algebraic points","exact rectangular linear systems with checked free coordinates","integer powers","outer absolute value or principal square root of a rational function",
+        "supported":["rational variation and sign tables","rational evaluation at exact algebraic points","exact rectangular linear systems with checked free coordinates","integer powers","outer absolute value or principal square root of a rational function",
             "standalone ordered-field Lean 4 proof candidates","single-pass first-order structural replacement","scoped definitions and lexical closures","strict lists, map and composition","bounded recursion",
             "comparisons and three-valued logic","exact real solutions","scoped proof graphs","verified step and chain repairs","rational simplification","rational derivatives with domain checks"],
         "limits":{"frame_bytes":crate::wire::MAX_LINE,"response_bytes":crate::wire::MAX_OUTPUT,
@@ -50,6 +50,7 @@ fn info() -> Value {
                 {"kind":"filter","from":1,"to":"x=2"}]}},
             {"name":"evaluate","arguments":{"interpretation":"programmable","expression":r"\operatorname{map}(x\mapsto x^2,\operatorname{list}(1,2,3))"}},
             {"name":"evaluate","arguments":{"expression":"1/(x-3)","at":r"\sqrt{2}","detail":"proof"}},
+            {"name":"analyze","arguments":{"expression":"x+1/x","assumptions":["x>0"],"goal":"analysis"}},
             {"name":"simplify","arguments":{"expression":r"\frac{x^2-1}{x-1}"}}
         ],
         "limitations":["No general parameter or transcendental proofs","An unresolved obligation prevents acceptance",
@@ -109,44 +110,32 @@ fn run(
     let replay = args.get("certificate").is_some();
     let s = sessions.scope(args, replay, b)?;
     let expr = || field(args, "expression");
-    let left = || field(args, "left");
-    let right = || field(args, "right");
-    let relation = || -> Result<Query<'_>> {
-        let goal = read(args, "goal")?.unwrap_or(Goal::Strict);
-        if matches!(goal, Goal::Solve | Goal::Sign | Goal::Derivative) {
-            return Err(Error::Invalid("expected a binary comparison goal"));
-        }
-        Ok(Query::compare(goal, left()?, right()?))
-    };
     let mut response = match spec.name {
         "parse" => parse_info(&s, expr()?, b)?,
         "evaluate" | "verify_certificate" if args.get("at").is_some() => {
             point(&s, spec.name, args, view, b)?
         }
         "evaluate" => view.evaluate(&s.evaluate(expr()?, b)?, b)?,
-        "check_equivalence" | "find_counterexample" => view.checked(&s.run(relation()?, b)?),
+        "check_equivalence" | "find_counterexample" => view.checked(&s.run(relation(args)?, b)?),
         "verify_step" => {
             let mode = read(args, "review")?.unwrap_or_default();
-            let result = s.review_step(relation()?, read(args, "reason")?.as_ref(), mode, b)?;
+            let result = s.review_step(relation(args)?, read(args, "reason")?.as_ref(), mode, b)?;
             view.review_step(&result, mode)
         }
-        "verify_chain" => {
-            let chain = Chain {
-                start: field(args, "start")?.to_owned(),
-                answer: read(args, "answer")?,
-                goal: read(args, "goal")?,
-                steps: read(args, "steps")?.ok_or(Error::Invalid("missing steps"))?,
-            };
-            let mode = read(args, "review")?.unwrap_or_default();
-            view.review_chain(&s.review_chain(&chain, mode, b)?, mode)
-        }
+        "verify_chain" => review_chain(&s, args, view, b)?,
         "solve" | "verify_certificate" if args.get("variables").is_some() => {
             system(&s, spec.name, args, view, b)?
         }
         "solve" => view.solved(&s.solve(expr()?, b)?, b)?,
         "simplify" => view.rewrite(&s.simplify(expr()?, b)?),
         "transform" | "differentiate" => view.rewrite(&transform(&s, spec.name, args, b)?),
-        "analyze" => view.checked(&s.run(Query::sign(expr()?), b)?),
+        "analyze" => analyze(
+            &s,
+            expr()?,
+            args.get("goal").and_then(Value::as_str),
+            view,
+            b,
+        )?,
         "verify_certificate" | "export_lean" => evidence(&s, spec.name, args, view, b)?,
         _ => return Err(Error::Invariant("no handler for this tool")),
     };
@@ -158,6 +147,48 @@ fn run(
         response["expansion"] = json!({"certified":false,"proof_scope":"expanded_claims_only"});
     }
     Ok(response)
+}
+
+fn relation(args: &Value) -> Result<Query<'_>> {
+    let goal = read(args, "goal")?.unwrap_or(Goal::Strict);
+    if matches!(goal, Goal::Solve | Goal::Sign | Goal::Derivative) {
+        return Err(Error::Invalid("expected a binary comparison goal"));
+    }
+    Ok(Query::compare(
+        goal,
+        field(args, "left")?,
+        field(args, "right")?,
+    ))
+}
+
+fn review_chain(s: &Session, args: &Value, view: &View, b: &mut Budget) -> Result<Value> {
+    let chain = Chain {
+        start: field(args, "start")?.to_owned(),
+        answer: read(args, "answer")?,
+        goal: read(args, "goal")?,
+        steps: read(args, "steps")?.ok_or(Error::Invalid("missing steps"))?,
+    };
+    let mode = read(args, "review")?.unwrap_or_default();
+    Ok(view.review_chain(&s.review_chain(&chain, mode, b)?, mode))
+}
+
+fn analyze(
+    s: &Session,
+    expr: &str,
+    goal: Option<&str>,
+    view: &View,
+    b: &mut Budget,
+) -> Result<Value> {
+    match goal {
+        Some("sign") => {}
+        None | Some("analysis") => match s.analyze(expr, b) {
+            Ok(analysis) => return view.analysis(&analysis, b),
+            Err(Error::Unsupported(_)) if goal.is_none() => {}
+            Err(e) => return Err(e),
+        },
+        _ => return Err(Error::Invalid("expected analysis or sign")),
+    }
+    Ok(view.checked(&s.run(Query::sign(expr), b)?))
 }
 
 fn point(s: &Session, name: &str, args: &Value, view: &View, b: &mut Budget) -> Result<Value> {
@@ -202,6 +233,17 @@ fn system(s: &Session, name: &str, args: &Value, view: &View, b: &mut Budget) ->
 }
 
 fn evidence(s: &Session, name: &str, args: &Value, view: &View, b: &mut Budget) -> Result<Value> {
+    if name == "verify_certificate" && args["goal"] == "analysis" {
+        if args.get("right").is_some() {
+            return Err(Error::Invalid("expected a single scalar analysis claim"));
+        }
+        let claim = s.verify_analysis_certificate(
+            field(args, "left")?,
+            &args["certificate"].to_string(),
+            b,
+        )?;
+        return view.analysis(&claim, b);
+    }
     let q = Query {
         goal: read(args, "goal")?.ok_or(Error::Invalid("missing goal"))?,
         left: field(args, "left")?,

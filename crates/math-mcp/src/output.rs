@@ -118,6 +118,17 @@ impl View {
         Ok(v)
     }
 
+    pub fn analysis(&self, c: &rustmath::CheckedAnalysis, b: &mut Budget) -> Result<Value> {
+        let mut v = self.bound(c, b)?;
+        if self.show(Part::Cells) {
+            let evidence = c.certificate();
+            v["cells"] = json!(evidence.report.cells);
+            v["points"] = json!(evidence.witness.points);
+            v["extension"] = json!(evidence.report.extension);
+        }
+        Ok(v)
+    }
+
     pub fn solved(&self, c: &Checked, b: &mut Budget) -> Result<Value> {
         let mut v = self.checked(c);
         if self.show(Part::SolutionPoints) && c.conclusion().status == Status::Certified {

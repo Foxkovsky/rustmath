@@ -119,6 +119,33 @@ and a separate replay including decoding took 408 ms. The producing
 request charged 7,433,971 operations and 171,555,437 bytes. These figures
 describe one sample and depend strongly on coefficient sizes.
 
+## Rational functions at algebraic points
+
+Two generated comparisons used the release Rust library, independent
+LaTeX readers and exact SymPy 1.14.0 arithmetic. These results describe
+the specified test families. They are separate from book coverage.
+
+- Seed `0x51350317` covered 480 images of roots of shifted `t^d − 2` for
+  degrees 2 through 6, including extra factors, other poles and closely
+  spaced images. A further 432 substitutions exercised strict powers,
+  canceled denominators, reordered premises and missing values.
+  All 912 cases agreed. There were 243 irrational results, 235 rational
+  results, 218 undefined inputs and 216 outside the premises. Both the
+  display label and the reusable descriptor were checked for each of the
+  478 values. The oracle inverted the denominator modulo the selected
+  irreducible factor and checked the result against the returned isolator.
+  Replay rejected 3,060 changed requests, premises or outcomes.
+- Seed `0x53207A1E` covered 168 combinations of fixed functions and
+  restrictions plus 500 shifted rational functions. The latter include
+  even and odd poles, removable stationary points, irrational poles,
+  flat stationary inflections and higher-degree polynomial parts.
+  The oracle differentiated independently and refined the input,
+  output and witness boundaries onto one axis. All 668 tables and
+  displayed sets agreed on 14,740 refined cells. They contained
+  1,528 intervals of variation, 356 vertical asymptotes, 208 strict
+  local minima, 189 strict local maxima and 122 isolated points.
+  Replay rejected 3,338 alterations of cells or root coverage.
+
 ## Process and transport
 
 The `497d6de7` stdio executable measured 4,736,120 bytes in release mode.

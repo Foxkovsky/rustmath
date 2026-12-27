@@ -148,9 +148,17 @@ pub(crate) fn runs(
     test: impl Fn(&Cell) -> bool,
     b: &mut Budget,
 ) -> Result<Vec<(usize, usize)>> {
+    runs_by(cells, |_, c| c.admitted && test(c), b)
+}
+
+fn runs_by<T>(
+    cells: &[T],
+    test: impl Fn(usize, &T) -> bool,
+    b: &mut Budget,
+) -> Result<Vec<(usize, usize)>> {
     b.work(cells.len() as u64)?;
     b.reserve(cells.len().saturating_mul(size_of::<(usize, usize)>()))?;
-    let included = |i: usize| cells.get(i).is_some_and(|c| c.admitted && test(c));
+    let included = |i: usize| cells.get(i).is_some_and(|c| test(i, c));
     let mut i = 0;
     let mut parts = Vec::new();
     while i < cells.len() {
@@ -166,13 +174,24 @@ pub(crate) fn runs(
     Ok(parts)
 }
 
-struct Line<'a> {
-    cells: &'a [Cell],
-    points: Vec<String>,
+pub(crate) struct Line<'a, T = Cell> {
+    pub(crate) cells: &'a [T],
+    pub(crate) points: Vec<String>,
 }
 
-impl Line<'_> {
-    fn interval(&self, first: usize, last: usize) -> String {
+impl<'a, T> Line<'a, T> {
+    pub(crate) fn render(cells: &'a [T], points: &[Point], b: &mut Budget) -> Result<Self> {
+        if cells.len() != points.len().saturating_mul(2).saturating_add(1) {
+            return Err(Error::Invariant("incomplete partition"));
+        }
+        let points = points
+            .iter()
+            .map(|q| point(q, b))
+            .collect::<Result<Vec<_>>>()?;
+        Ok(Self { cells, points })
+    }
+
+    pub(crate) fn interval(&self, first: usize, last: usize) -> String {
         if first == 0 && last + 1 == self.cells.len() {
             return r"\mathbb{R}".into();
         }
@@ -189,10 +208,14 @@ impl Line<'_> {
         format!("{l}{lo},{hi}{r}")
     }
 
-    fn set(&self, test: impl Fn(&Cell) -> bool, b: &mut Budget) -> Result<String> {
+    pub(crate) fn region(
+        &self,
+        test: impl Fn(usize, &T) -> bool,
+        b: &mut Budget,
+    ) -> Result<String> {
         let mut pieces = Vec::new();
         let mut group = Vec::new();
-        for (start, i) in runs(self.cells, test, b)? {
+        for (start, i) in runs_by(self.cells, test, b)? {
             if start == i && i % 2 == 1 {
                 group.push(self.points[i / 2].as_str());
             } else {
@@ -209,6 +232,20 @@ impl Line<'_> {
         b.reserve(text.len().saturating_mul(2))?;
         b.output(text.len())?;
         Ok(text)
+    }
+
+    pub(crate) fn signs(&self, sign: impl Fn(&T) -> Order, b: &mut Budget) -> Result<SignSets> {
+        Ok(SignSets {
+            negative: self.region(|_, c| sign(c) == Order::Negative, b)?,
+            zero: self.region(|_, c| sign(c) == Order::Zero, b)?,
+            positive: self.region(|_, c| sign(c) == Order::Positive, b)?,
+        })
+    }
+}
+
+impl Line<'_, Cell> {
+    fn set(&self, test: impl Fn(&Cell) -> bool, b: &mut Budget) -> Result<String> {
+        self.region(|_, c| c.admitted && test(c), b)
     }
 
     fn counterexample(&self, index: usize, b: &mut Budget) -> Result<Counterexample> {
@@ -238,14 +275,7 @@ fn flush(parts: &mut Vec<String>, points: &mut Vec<&str>) {
 }
 
 pub(crate) fn conclude(cert: &Certificate, predicate: bool, b: &mut Budget) -> Result<Conclusion> {
-    let cells = cert.report.cells.as_slice();
-    let points = cert
-        .witness
-        .points
-        .iter()
-        .map(|q| point(q, b))
-        .collect::<Result<Vec<_>>>()?;
-    let line = Line { cells, points };
+    let line = Line::render(&cert.report.cells, &cert.witness.points, b)?;
     let (status, reason, counterexample) = match cert.report.decision {
         Decision::Established => (Status::Certified, None, None),
         Decision::Counterexample { cell } => {
@@ -276,11 +306,16 @@ pub(crate) fn conclude(cert: &Certificate, predicate: bool, b: &mut Budget) -> R
         .then(|| line.set(|c| c.left != State::True && c.right == State::True, b))
         .transpose()?;
     let signs = if cert.request.goal == Goal::Sign {
-        Some(SignSets {
-            negative: line.set(|c| c.order == Order::Negative, b)?,
-            zero: line.set(|c| c.order == Order::Zero, b)?,
-            positive: line.set(|c| c.order == Order::Positive, b)?,
-        })
+        Some(line.signs(
+            |c| {
+                if c.admitted {
+                    c.order
+                } else {
+                    Order::Unavailable
+                }
+            },
+            b,
+        )?)
     } else {
         None
     };

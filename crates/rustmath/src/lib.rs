@@ -17,6 +17,7 @@
 #![forbid(unsafe_code)]
 
 mod affine;
+mod analysis;
 mod bind;
 mod chain;
 mod compose;
@@ -37,6 +38,10 @@ mod values;
 pub use values::{AtPoint, ExactReal};
 
 pub use affine::{Affine, AffineEquation};
+pub use analysis::{
+    AnalysisConclusion, AnalysisStatement, CheckedAnalysis, Direction, EndBehavior, Infinity,
+    Variation, VerticalAsymptote,
+};
 pub use chain::{CaseCheck, Chain, ChainCheck, ChainIssue, Link, LinkCheck};
 pub use error::{Error, Result};
 pub use evaluate::{Computation, Evaluation};
@@ -45,6 +50,7 @@ pub use lean::{LeanExport, LeanProposition};
 pub use linear::{CheckedLinear, LinearConclusion, LinearSpace, LinearStatement};
 pub use math_algebra::{Enclosure, Q as Rational};
 pub use math_cert::linear::Certificate as LinearCertificate;
+pub use math_cert::real::analysis::Certificate as AnalysisCertificate;
 pub use math_cert::real::image::Certificate as ValueCertificate;
 pub use math_cert::{
     CertError,
