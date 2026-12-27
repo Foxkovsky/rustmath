@@ -8,7 +8,7 @@ use crate::canon::surd::QuadSurd as Q;
 use crate::num::Rat;
 use crate::poly::unipoly::{
     UniPoly as P,
-    sign::{Comparison, Coordinates as C, coordinates},
+    sign::{Comparison, Coordinates as C, LogTest, coordinates},
 };
 use core::cmp::Ordering::{self, Equal, Greater, Less};
 
@@ -57,8 +57,10 @@ fn cuts(c: &C) -> Option<Vec<Q>> {
         C::Log(p, q, b, outer) => {
             add(p)?;
             add(q)?;
-            if let Some((_, t)) = outer {
-                add(&shifted(p, q, t)?)?;
+            match outer {
+                LogTest::Sign => {}
+                LogTest::Quotient { threshold, .. } => add(&shifted(p, q, threshold)?)?,
+                LogTest::Arguments { .. } => add(&p.checked_sub(q).ok()?)?,
             }
             let mut out = vec![Q::from_rat(&Rat::zero())];
             for v in list {
@@ -134,18 +136,25 @@ fn logarithmic(c: &C, x: &Q) -> Option<Option<Ordering>> {
         if x.sign_real().ok()? != Greater {
             return Some(None);
         }
-        let denominator = log_sign(q, b, x)?;
-        let s = ratio(log_sign(p, b, x)?, denominator);
-        if let Some((base, t)) = outer {
-            if s != Some(Greater) {
-                return Some(None);
+        let left = log_sign(p, b, x)?;
+        let right = log_sign(q, b, x)?;
+        match outer {
+            LogTest::Arguments { base } => {
+                if left != Greater || right != Greater {
+                    return Some(None);
+                }
+                Some(orient(log_sign(&p.checked_sub(q).ok()?, b, x)?, base))
             }
-            Some(orient(
-                ratio(log_sign(&shifted(p, q, t)?, b, x)?, denominator)?,
-                base,
-            ))
-        } else {
-            s
+            LogTest::Quotient { base, threshold } => {
+                if ratio(left, right) != Some(Greater) {
+                    return Some(None);
+                }
+                Some(orient(
+                    ratio(log_sign(&shifted(p, q, threshold)?, b, x)?, right)?,
+                    base,
+                ))
+            }
+            LogTest::Sign => ratio(left, right),
         }
     })
 }
@@ -211,6 +220,7 @@ fn evaluate(c: &C, x: &Q) -> Option<Option<Ordering>> {
 
 #[path = "ineq_partition.rs"]
 mod partition;
+pub(super) use partition::valid_set;
 #[path = "ineq_fraction.rs"]
 mod rational;
 use partition::{check_evidence, valid};
@@ -428,6 +438,23 @@ pub(super) fn rational_proof(ctx: &VerificationContext<'_>, step: &Step) -> Opti
             .and_then(|cuts| valid(ctx, step, &var, implicit, cuts, f.op, |point| f.sign(point)))
             .is_some(),
     )
+}
+
+/// Empty and nonempty chart answers require the same boundary evidence.
+/// A numeric fallback cannot establish completeness or isolated holes.
+pub(super) fn required(ctx: &VerificationContext<'_>, step: &Step) -> bool {
+    if !matches!(ctx.original_problem, Expr::Rel(op,..) if *op!=RelOp::Eq) {
+        return false;
+    }
+    if crate::poly::unipoly::coordinate::needs_zero_power_guard(ctx.original_problem)
+        && ctx.original_problem.free_symbols().len() == 1
+    {
+        return true;
+    }
+    matches!(step.detail, Some(StepDetail::SignChart { .. }))
+        && ctx
+            .target_var
+            .is_some_and(|x| coordinates(ctx.original_problem, x).is_some())
 }
 
 pub(super) fn check(ctx: &VerificationContext<'_>, step: &Step) -> Option<VerifyFailure> {

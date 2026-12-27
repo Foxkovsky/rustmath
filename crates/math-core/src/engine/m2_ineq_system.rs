@@ -3,9 +3,8 @@
 use core::cmp::Ordering;
 
 use crate::ast::{
-    Answer, BaseSet, Bound, BranchConnector, CaseItem, CaseSplitKind, Condition, Confidence,
-    Endpoint, Expr, Interval, Obligation, Opts, RelOp, Step, StepDetail, SubProof, SubProofRole,
-    SymbolId, Unsupported,
+    Answer, BaseSet, Bound, BranchConnector, CaseItem, CaseSplitKind, Condition, Endpoint, Expr,
+    Interval, Obligation, Opts, RelOp, Step, StepDetail, SubProof, SymbolId, Unsupported,
 };
 use crate::canon::interval::{cmp_endpoint, coalesce_intervals};
 
@@ -78,6 +77,9 @@ fn outcome(
     let mut branches = Vec::with_capacity(members.len());
     for member in members {
         let solution = super::api::solve(member, &Opts::new().with_target_var(var.clone()))?;
+        if solution.confidence != crate::ast::Confidence::Proved {
+            return Ok(None);
+        }
         let intervals = member_intervals(&solution.answer)?;
         intersection = Some(match intersection {
             None => intervals,
@@ -85,7 +87,7 @@ fn outcome(
         });
         branches.push(CaseItem::Branch {
             guard: None,
-            subproof: Box::new(member_proof(member, &solution)),
+            subproof: Box::new(SubProof::eliminated(solution)),
         });
     }
     let intervals = intersection.unwrap_or_default();
@@ -165,19 +167,6 @@ fn member_intervals(answer: &Answer) -> Result<Vec<Interval>, Unsupported> {
         Answer::NoSolution { .. } => Ok(Vec::new()),
         Answer::Identity(_) => Ok(vec![Interval::all_reals()]),
         _ => Err(Unsupported::OutOfScope("inequality_system_member_answer")),
-    }
-}
-
-fn member_proof(problem: &Expr, solution: &crate::ast::Solution) -> SubProof {
-    SubProof {
-        role: SubProofRole::SystemEliminated,
-        problem: problem.clone(),
-        method: solution.method,
-        target_vars: solution.target_vars.clone(),
-        domain: solution.domain.clone(),
-        steps: solution.steps.clone(),
-        answer: solution.answer.clone(),
-        confidence: Confidence::Proved,
     }
 }
 

@@ -13,7 +13,7 @@ use crate::poly::unipoly::{MAX_POLY_DEGREE, UniPoly};
 use std::collections::BTreeMap;
 type Matrix = Vec<Vec<UniPoly>>;
 #[path = "systems_rank.rs"]
-mod rank;
+pub(super) mod rank;
 /// Solves a linear system by exact case analysis before clearing parameter denominators.
 pub(crate) fn solve(
     current: &Expr,

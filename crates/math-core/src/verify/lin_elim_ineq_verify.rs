@@ -1,260 +1,232 @@
-//! Independent TCB verification for 2x2 linear-equation elimination into an inequality
-//! system in a single parameter `a`.
+//! Verify a projection by uniqueness and substitution, without solving for
+//! either coordinate. Reconstruct the truth set separately from the subproof.
 #![forbid(unsafe_code)]
-
-use std::collections::BTreeSet;
-
+use super::{
+    domain_check, ineq_chart, ineq_verify::holds, interval_roots::certified_cuts,
+    interval_scan::rel_parts, obligations::VerificationContext, system_verify,
+};
 use crate::ast::{
-    Confidence, Expr, RelOp, Step, StepDetail, SubProofRole, SymbolId, VerifyFailure,
+    Answer, Confidence, Domain, Expr, MethodId, Obligation, RelOp, Step, StepDetail, StepKind,
+    SubProofRole, SymbolId, VerifyFailure,
 };
 use crate::num::Rat;
-use crate::poly::multivar::MultiPoly;
+use crate::poly::{multivar::MultiPoly as P, unipoly::UniPoly};
 
-use super::obligations::VerificationContext;
-
-/// True when `problem` is a mixed system of 2 equations and >= 1 inequalities.
-pub(crate) fn is_lin_elim_system(problem: &Expr) -> bool {
+pub(super) fn is_lin_elim_system(problem: &Expr) -> bool {
     let Expr::System(rows) = problem else {
         return false;
     };
-    if rows.len() < 3 {
-        return false;
-    }
-    let eqs = rows
-        .iter()
-        .filter(|r| matches!(r, Expr::Rel(RelOp::Eq, _, _)))
-        .count();
-    let ineqs = rows
-        .iter()
-        .filter(|r| {
+    rows.len() >= 3
+        && rows
+            .iter()
+            .filter(|row| matches!(row, Expr::Rel(RelOp::Eq, ..)))
+            .count()
+            == 2
+        && rows.iter().all(|row| {
             matches!(
-                r,
-                Expr::Rel(RelOp::Lt | RelOp::Le | RelOp::Gt | RelOp::Ge, _, _)
+                row,
+                Expr::Rel(
+                    RelOp::Eq | RelOp::Gt | RelOp::Ge | RelOp::Lt | RelOp::Le,
+                    ..
+                )
             )
         })
-        .count();
-    eqs == 2 && ineqs >= 1 && eqs + ineqs == rows.len()
 }
 
-/// Independently verifies both steps of a linear-elimination-to-inequality proof.
-pub(crate) fn check(ctx: &VerificationContext<'_>, step: &Step) -> Option<VerifyFailure> {
-    if verify_inner(ctx, step).is_some() {
-        None
-    } else {
-        Some(VerifyFailure::IntervalSignMismatch)
-    }
+pub(super) fn handles(step: &Step) -> bool {
+    matches!(
+        step.rule.as_str(),
+        "system_project_coordinates"
+            | "system_project_conditions"
+            | "system_project_all"
+            | "system_project_impossible"
+    )
 }
 
-fn verify_inner(ctx: &VerificationContext<'_>, step: &Step) -> Option<()> {
-    let param = ctx.target_var?;
-    let Expr::System(rows) = ctx.original_problem else {
-        return None;
-    };
-    let (eqs, ineqs): (Vec<&Expr>, Vec<&Expr>) = rows
-        .iter()
-        .partition(|r| matches!(r, Expr::Rel(RelOp::Eq, _, _)));
-    if eqs.len() != 2 || ineqs.is_empty() {
-        return None;
-    }
-    let others: Vec<SymbolId> = rows
-        .iter()
-        .flat_map(Expr::free_symbols)
-        .collect::<BTreeSet<_>>()
-        .into_iter()
-        .filter(|s| s != param)
-        .collect();
-    let [x, y]: [SymbolId; 2] = others.try_into().ok()?;
-    let (x_expr, y_expr) = solve_cramer(eqs[0], eqs[1], &x, &y, param)?;
-    let expected_rows: Vec<Expr> = ineqs
-        .iter()
-        .map(|row| substitute_two(row, &x, &x_expr, &y, &y_expr))
-        .collect();
-    match step.rule.as_str() {
-        "kernel_eliminate_variable" => {
-            if step.before != *ctx.original_problem || step.detail.is_some() {
-                return None;
+pub(super) fn valid_frame(
+    ctx: &VerificationContext<'_>,
+    method: MethodId,
+    confidence: Confidence,
+    steps: &[Step],
+) -> bool {
+    let [first, last] = steps else { return false };
+    method == MethodId::InequalitySystem
+        && confidence == Confidence::Proved
+        && first.rule.as_str() == "system_project_coordinates"
+        && handles(last)
+        && first.before == *ctx.original_problem
+        && first.after == last.before
+        && first.kind == StepKind::Transform
+        && last.kind == StepKind::Conclusion
+}
+
+pub(super) fn check(ctx: &VerificationContext<'_>, step: &Step) -> Option<VerifyFailure> {
+    let valid = match ctx.target_vars {
+        [param]
+            if is_lin_elim_system(ctx.original_problem)
+                && handles(step)
+                && ctx.active_domain == &Domain::real()
+                && ctx.target_var == Some(param)
+                && step.confidence == Confidence::Proved
+                && step.substeps.is_empty() =>
+        {
+            if step.rule.as_str() == "system_project_coordinates" {
+                check_pair(ctx, step, param)
+            } else {
+                check_result(ctx, step, param)
             }
-            rows_match(&step.after, &expected_rows)
-        }
-        "ineq_system_intersect" => {
-            let Some(StepDetail::SubProof(proof)) = &step.detail else {
-                return None;
-            };
-            if step.before != step.after
-                || proof.role != SubProofRole::SystemEliminated
-                || proof.confidence != Confidence::Proved
-                || proof.problem != step.after
-                || proof.target_vars != [param.clone()]
-                || ctx.answer != Some(&proof.answer)
-            {
-                return None;
-            }
-            rows_match(&step.after, &expected_rows)
         }
         _ => None,
+    };
+    valid
+        .is_none()
+        .then_some(VerifyFailure::IntervalSignMismatch)
+}
+
+fn single_or_rows(expr: &Expr) -> &[Expr] {
+    match expr {
+        Expr::System(rows) => rows,
+        _ => std::slice::from_ref(expr),
     }
 }
 
-fn rows_match(after: &Expr, expected: &[Expr]) -> Option<()> {
-    let after_rows = system_or_single(after);
-    if after_rows.len() != expected.len() {
-        return None;
-    }
-    after_rows
-        .iter()
-        .zip(expected)
-        .all(|(a, b)| ineq_equiv(a, b))
-        .then_some(())
+fn polynomial(expr: &Expr) -> Option<P> {
+    domain_check::check_domain(&Domain::real(), expr, &Expr::int(0)).ok()?;
+    P::from_expr(expr).ok()?
 }
 
-fn system_or_single(e: &Expr) -> Vec<&Expr> {
-    match e {
-        Expr::System(rows) => rows.iter().collect(),
-        other => vec![other],
-    }
-}
-
-fn ineq_equiv(a: &Expr, b: &Expr) -> bool {
-    let (Expr::Rel(op1, l1, r1), Expr::Rel(op2, l2, r2)) = (a, b) else {
-        return false;
-    };
-    let Ok(Some(p1)) = MultiPoly::from_expr(l1)
-        .and_then(|lp| MultiPoly::from_expr(r1).map(|rp| lp.zip(rp)))
-        .map(|o| o.and_then(|(l, r)| l.checked_sub(&r).ok()))
-    else {
-        return false;
-    };
-    let Ok(Some(p2)) = MultiPoly::from_expr(l2)
-        .and_then(|lp| MultiPoly::from_expr(r2).map(|rp| lp.zip(rp)))
-        .map(|o| o.and_then(|(l, r)| l.checked_sub(&r).ok()))
-    else {
-        return false;
-    };
-    if p1 == p2 && op1 == op2 {
-        return true;
-    }
-    let flipped = match op2 {
-        RelOp::Lt => RelOp::Gt,
-        RelOp::Le => RelOp::Ge,
-        RelOp::Gt => RelOp::Lt,
-        RelOp::Ge => RelOp::Le,
-        _ => return false,
-    };
-    if *op1 == flipped && p2.checked_neg().is_ok_and(|neg| p1 == neg) {
-        return true;
-    }
-    // Positive rational scalar multiple check
-    if *op1 == *op2
-        && let (Some(c1), Some(c2)) = (lead_rat(&p1), lead_rat(&p2))
-        && let Ok(k) = c1.checked_div(&c2)
-        && k.is_positive()
-        && p2.checked_scale(&k).is_ok_and(|sp| p1 == sp)
+fn check_pair(ctx: &VerificationContext<'_>, step: &Step, param: &SymbolId) -> Option<()> {
+    if step.before != *ctx.original_problem
+        || step.kind != StepKind::Transform
+        || step.detail.is_some()
+        || step.obligation != Obligation::Substitution
     {
-        return true;
-    }
-    *op1 == flipped
-        && lead_rat(&p1)
-            .zip(lead_rat(&p2))
-            .and_then(|(c1, c2)| c1.checked_div(&c2).ok())
-            .is_some_and(|k| k.is_negative() && p2.checked_scale(&k).is_ok_and(|sp| p1 == sp))
-}
-
-fn lead_rat(p: &MultiPoly) -> Option<Rat> {
-    p.terms().iter().next().map(|(_, c)| c.clone())
-}
-
-fn solve_cramer(
-    eq1: &Expr,
-    eq2: &Expr,
-    x: &SymbolId,
-    y: &SymbolId,
-    param: &SymbolId,
-) -> Option<(Expr, Expr)> {
-    let (a1, b1, c1) = linear_row(eq1, x, y, param)?;
-    let (a2, b2, c2) = linear_row(eq2, x, y, param)?;
-    let det = a1
-        .checked_mul(&b2)
-        .ok()?
-        .checked_sub(&a2.checked_mul(&b1).ok()?)
-        .ok()?;
-    if det.is_zero() {
         return None;
     }
-    let inv = det.checked_recip().ok()?;
-    let dx = c1
-        .checked_scale(&b2)
-        .ok()?
-        .checked_sub(&c2.checked_scale(&b1).ok()?)
-        .ok()?;
-    let dy = c2
-        .checked_scale(&a1)
-        .ok()?
-        .checked_sub(&c1.checked_scale(&a2).ok()?)
-        .ok()?;
-    Some((
-        dx.checked_scale(&inv).ok()?.to_expr(),
-        dy.checked_scale(&inv).ok()?.to_expr(),
-    ))
+    let mut vars = step.before.free_symbols();
+    if !vars.remove(param) || vars.len() != 2 || step.args.len() != 2 {
+        return None;
+    }
+    let vars: Vec<_> = vars.into_iter().collect();
+    let mut pair = Vec::new();
+    for (var, assignment) in vars.iter().zip(&step.args) {
+        let (RelOp::Eq, Expr::Symbol(x), expr) = rel_parts(assignment)? else {
+            return None;
+        };
+        if x != var || expr.free_symbols().iter().any(|s| s != param) {
+            return None;
+        }
+        pair.push(polynomial(expr)?);
+    }
+    let mut matrix = Vec::new();
+    let mut conditions = single_or_rows(&step.after).iter();
+    for row in single_or_rows(&step.before) {
+        let (op, left, right) = rel_parts(row)?;
+        let mut p = polynomial(left)?.checked_sub(&polynomial(right)?).ok()?;
+        if op == RelOp::Eq {
+            matrix.push(system_verify::polynomial_row(&p, &vars)?.0);
+        }
+        // Neither polynomial contains a solved coordinate. Substituting
+        // in either order is equivalent to simultaneous evaluation.
+        for (x, value) in vars.iter().zip(&pair) {
+            p = p.substitute_var(x, value).ok()?;
+        }
+        if op == RelOp::Eq {
+            if !p.is_zero() {
+                return None;
+            }
+        } else if *conditions.next()? != Expr::rel(op, p.to_expr(), Expr::int(0)) {
+            return None;
+        }
+    }
+    // A solution of a singular system does not establish an equivalence.
+    let det = system_verify::determinant(&matrix)?;
+    (conditions.next().is_none() && det.as_constant().is_some_and(|c| !c.is_zero())).then_some(())
 }
 
-fn linear_row(
-    eq: &Expr,
-    x: &SymbolId,
-    y: &SymbolId,
-    param: &SymbolId,
-) -> Option<(Rat, Rat, MultiPoly)> {
-    let Expr::Rel(RelOp::Eq, l, r) = eq else {
-        return None;
-    };
-    let p = MultiPoly::from_expr(l)
-        .ok()??
-        .checked_sub(&MultiPoly::from_expr(r).ok()??)
-        .ok()?;
-    if p.degree_in(x) > 1 || p.degree_in(y) > 1 {
-        return None;
+fn check_conditions(
+    ctx: &VerificationContext<'_>,
+    step: &Step,
+    active: Vec<&Expr>,
+    impossible: bool,
+) -> Option<()> {
+    if impossible || active.is_empty() {
+        let rule = if impossible {
+            "system_project_impossible"
+        } else {
+            "system_project_all"
+        };
+        if step.rule.as_str() != rule || step.detail.is_some() {
+            return None;
+        }
+    } else {
+        let Some(StepDetail::SubProof(sub)) = &step.detail else {
+            return None;
+        };
+        let method = match &sub.problem {
+            Expr::System(items) => items.len() > 1 && sub.method == MethodId::InequalitySystem,
+            Expr::Rel(..) => matches!(
+                sub.method,
+                MethodId::InequalityLinear | MethodId::InequalitySignChart
+            ),
+            _ => false,
+        };
+        if !method
+            || step.rule.as_str() != "system_project_conditions"
+            || sub.role != SubProofRole::SystemEliminated
+            || sub.target_vars != ctx.target_vars
+            || sub.domain != Domain::real()
+            || sub.confidence != Confidence::Proved
+            || !single_or_rows(&sub.problem).iter().eq(active)
+            || Some(&sub.answer) != ctx.answer
+        {
+            return None;
+        }
     }
-    let xt = p.coeffs_in(x);
-    let a = xt
-        .get(&1)
-        .cloned()
-        .unwrap_or_else(MultiPoly::zero)
-        .as_constant()?
-        .clone();
-    let rem = xt.get(&0).cloned().unwrap_or_else(MultiPoly::zero);
-    let yt = rem.coeffs_in(y);
-    let b = yt
-        .get(&1)
-        .cloned()
-        .unwrap_or_else(MultiPoly::zero)
-        .as_constant()?
-        .clone();
-    let c = yt
-        .get(&0)
-        .cloned()
-        .unwrap_or_else(MultiPoly::zero)
-        .checked_neg()
-        .ok()?;
-    if c.to_expr().free_symbols().iter().any(|s| s != param) {
-        return None;
-    }
-    Some((a, b, c))
+    Some(())
 }
 
-fn substitute_two(e: &Expr, x: &SymbolId, xv: &Expr, y: &SymbolId, yv: &Expr) -> Expr {
-    match e {
-        Expr::Symbol(s) if s == x => xv.clone(),
-        Expr::Symbol(s) if s == y => yv.clone(),
-        Expr::Add(xs) => Expr::add(xs.iter().map(|c| substitute_two(c, x, xv, y, yv)).collect()),
-        Expr::Mul(xs) => Expr::mul(xs.iter().map(|c| substitute_two(c, x, xv, y, yv)).collect()),
-        Expr::Pow(b, p) => Expr::pow(
-            substitute_two(b, x, xv, y, yv),
-            substitute_two(p, x, xv, y, yv),
-        ),
-        Expr::Rel(op, l, r) => Expr::rel(
-            *op,
-            substitute_two(l, x, xv, y, yv),
-            substitute_two(r, x, xv, y, yv),
-        ),
-        other => other.clone(),
+fn check_result(ctx: &VerificationContext<'_>, step: &Step, param: &SymbolId) -> Option<()> {
+    if step.kind != StepKind::Conclusion
+        || step.before != step.after
+        || !matches!(step.args.as_slice(),[Expr::Symbol(x)] if x==param)
+        || !matches!(
+            (ctx.answer?, &step.obligation),
+            (Answer::IntervalSet { .. }, Obligation::IntervalSignProof)
+                | (Answer::NoSolution { .. }, Obligation::NoSolutionProof)
+        )
+    {
+        return None;
     }
+    let mut cuts = Vec::new();
+    let mut tests = Vec::new();
+    let mut active = Vec::new();
+    let mut impossible = false;
+    for row in single_or_rows(&step.before) {
+        let (op, l, r) = rel_parts(row)?;
+        if *r != Expr::int(0) || matches!(op, RelOp::Eq | RelOp::Neq) {
+            return None;
+        }
+        let p = polynomial(l)?;
+        if let Some(value) = p.constant_value() {
+            impossible |= !holds(op, value.cmp(&Rat::zero()));
+        } else {
+            let poly = UniPoly::from_sparse(&p, param).ok()?;
+            cuts.extend(certified_cuts(&poly)?);
+            tests.push((op, poly));
+            active.push(row);
+        }
+    }
+    check_conditions(ctx, step, active, impossible)?;
+    ineq_chart::valid_set(ctx, param, cuts, |x| {
+        if impossible {
+            return Some(false);
+        }
+        for (op, p) in &tests {
+            if !holds(*op, domain_check::surd_sign(&p.eval_surd(x).ok()?)?) {
+                return Some(false);
+            }
+        }
+        Some(true)
+    })
 }

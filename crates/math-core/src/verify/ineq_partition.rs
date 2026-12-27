@@ -62,7 +62,7 @@ pub(super) fn valid(
     step: &Step,
     var: &SymbolId,
     allow_implicit: bool,
-    mut boundaries: Vec<Q>,
+    boundaries: Vec<Q>,
     op: RelOp,
     sign_at: impl Fn(&Q) -> Option<Option<Ordering>>,
 ) -> Option<()> {
@@ -73,8 +73,37 @@ pub(super) fn valid(
         None if allow_implicit => {}
         _ => return None,
     }
+    if ctx.active_domain.base_set != BaseSet::Real
+        || step.before != step.after
+        || !domain_check::intrinsic_only(ctx.active_domain, ctx.original_problem)
+        || !domain_check::records_zero_powers(ctx.active_domain, ctx.original_problem)
+    {
+        return None;
+    }
+    domain_check::check_domain(ctx.active_domain, ctx.original_problem, &Expr::int(0)).ok()?;
+    let guarded = crate::poly::unipoly::coordinate::needs_zero_power_guard(ctx.original_problem);
+    valid_set(ctx, var, boundaries, |point| {
+        let sign = sign_at(point)?;
+        // Re-evaluate the guards of the original AST, before any substitutions.
+        if guarded && scan::in_intrinsic_domain(ctx, var, point)? != sign.is_some() {
+            return None;
+        }
+        Some(sign.is_some_and(|s| ineq_verify::holds(op, s)))
+    })
+}
+
+/// Check both inclusions. Cuts of the input alone would miss a gap or
+/// a spurious island lying entirely inside a cell of constant truth.
+pub(in super::super) fn valid_set(
+    ctx: &VerificationContext<'_>,
+    var: &SymbolId,
+    mut boundaries: Vec<Q>,
+    selected: impl Fn(&Q) -> Option<bool>,
+) -> Option<()> {
     let intervals = match ctx.answer? {
-        Answer::IntervalSet { var: x, intervals } if x == var && !intervals.is_empty() => {
+        Answer::IntervalSet { var: x, intervals }
+            if x == var && !intervals.is_empty() && intervals.len() <= 32 =>
+        {
             intervals.as_slice()
         }
         Answer::NoSolution {
@@ -82,15 +111,6 @@ pub(super) fn valid(
         } => &[],
         _ => return None,
     };
-    if ctx.active_domain.base_set != BaseSet::Real
-        || step.before != step.after
-        || !domain_check::intrinsic_only(ctx.active_domain, ctx.original_problem)
-        || !domain_check::records_zero_powers(ctx.active_domain, ctx.original_problem)
-        || intervals.len() > 32
-    {
-        return None;
-    }
-    domain_check::check_domain(ctx.active_domain, ctx.original_problem, &Expr::int(0)).ok()?;
     ineq_verify::validate_intervals(intervals)?;
     for iv in intervals {
         for bound in [iv.lower(), iv.upper()] {
@@ -100,15 +120,8 @@ pub(super) fn valid(
         }
     }
     let points = scan::sorted_critical(boundaries)?;
-    let guarded = crate::poly::unipoly::coordinate::needs_zero_power_guard(ctx.original_problem);
     for point in scan::cell_samples(&points)?.iter().chain(&points) {
-        let sign = sign_at(point)?;
-        // Re-evaluate the guards of the original AST, before any substitutions.
-        if guarded && scan::in_intrinsic_domain(ctx, var, point)? != sign.is_some() {
-            return None;
-        }
-        let selected = sign.is_some_and(|s| ineq_verify::holds(op, s));
-        if selected != scan::point_in_intervals(intervals, point) {
+        if selected(point)? != scan::point_in_intervals(intervals, point) {
             return None;
         }
     }

@@ -1,4 +1,44 @@
 {
+  "system_project_coordinates": {
+    "formula": "x = 3 − a, y = 2a − 3",
+    "formula_spans_en": [{"k": "math", "proto": "{system({x=3-a},{y=2*a-3})}"}],
+    "formula_spans_ru": [{"k": "math", "proto": "{system({x=3-a},{y=2*a-3})}"}],
+    "text": {
+      "en": "The determinant of the coefficients is a nonzero constant. The equations therefore give exactly one pair for each value of the parameter. Test that pair against every inequality.",
+      "ru": "Определитель матрицы коэффициентов постоянен и отличен от нуля. Значит, для каждого значения параметра уравнения задают ровно одну пару. Проверим её во всех неравенствах."
+    },
+    "example": {"before": "{system({x+y=a},{2*x+y=3})}", "after": "{system({x=3-a},{y=2*a-3})}"}
+  },
+  "system_project_conditions": {
+    "formula": "3 − a < 0, 2a − 3 > 0",
+    "formula_spans_en": [{"k": "math", "proto": "{system({3-a<0},{2*a-3>0})}"}],
+    "formula_spans_ru": [{"k": "math", "proto": "{system({3-a<0},{2*a-3>0})}"}],
+    "text": {
+      "en": "Solve each remaining inequality and intersect the solution sets. Include an endpoint only if it satisfies every condition.",
+      "ru": "Решим каждое оставшееся неравенство и пересечём множества решений. Границу включим, только если она удовлетворяет всем условиям."
+    },
+    "example": {"before": "{system({3-a<0},{2*a-3>0})}", "after": "{a>3}"}
+  },
+  "system_project_all": {
+    "formula": "0 ≥ 0",
+    "formula_spans_en": [{"k": "math", "proto": "{0>=0}"}],
+    "formula_spans_ru": [{"k": "math", "proto": "{0>=0}"}],
+    "text": {
+      "en": "After substitution, each inequality is a true comparison of numbers. None of them restricts the parameter.",
+      "ru": "После подстановки каждое неравенство стало верным числовым сравнением. Ни одно из них не ограничивает параметр."
+    },
+    "example": {"before": "{system({x+y=a},{x-y=a},{y>=0})}", "after": "{0>=0}"}
+  },
+  "system_project_impossible": {
+    "formula": "0 > 0",
+    "formula_spans_en": [{"k": "math", "proto": "{0>0}"}],
+    "formula_spans_ru": [{"k": "math", "proto": "{0>0}"}],
+    "text": {
+      "en": "Substitution gives a false comparison of numbers. Changing the parameter cannot make it true, so the system has no solution.",
+      "ru": "После подстановки получилось неверное числовое неравенство. От параметра оно уже не зависит, поэтому решений у системы нет."
+    },
+    "example": {"before": "{system({x+y=a},{x-y=a},{y>0})}", "after": "{0>0}"}
+  },
   "system_parameter_minors": {
     "formula": "det(A) xᵢ = det(Aᵢ)",
     "formula_spans_en": [{"k": "math", "proto": "{det({A})*x_i=det({A_i})}"}],

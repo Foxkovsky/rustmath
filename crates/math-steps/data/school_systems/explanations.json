@@ -1,4 +1,20 @@
 {
+  "system_project_coordinates": {
+    "arity": 2,
+    "templates": {"default": "The equations give a unique pair ARG1 and ARG2. Substitute these values into the inequalities", "ru": "Уравнения задают единственную пару. Подставим ARG1 и ARG2 в неравенства"}
+  },
+  "system_project_conditions": {
+    "arity": 1,
+    "templates": {"default": "Find the values of ARG1 for which all the inequalities hold", "ru": "Найдём значения ARG1, при которых выполняются все неравенства"}
+  },
+  "system_project_all": {
+    "arity": 1,
+    "templates": {"default": "All conditions hold for every real value of ARG1", "ru": "Подходит любое действительное значение ARG1"}
+  },
+  "system_project_impossible": {
+    "arity": 1,
+    "templates": {"default": "One condition fails for every value of ARG1", "ru": "Одно из условий ложно при любом значении ARG1"}
+  },
   "system_parameter_minors": {
     "arity": 2,
     "templates": {"default": "Calculate the three determinants for ARG1 and ARG2", "ru": "Вычислим три определителя для ARG1 и ARG2"}

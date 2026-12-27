@@ -1,5 +1,9 @@
 {
   "explanations": {
+    "system_project_coordinates": "Die Gleichungen liefern genau ein Paar. Wir setzen ARG1 und ARG2 in die Ungleichungen ein",
+    "system_project_conditions": "Bestimme alle Werte von ARG1, die sämtliche Ungleichungen erfüllen",
+    "system_project_all": "Jeder reelle Wert von ARG1 ist zulässig",
+    "system_project_impossible": "Eine Bedingung ist für jeden Wert von ARG1 falsch",
     "system_parameter_minors": "Die drei Determinanten für ARG1 und ARG2 berechnen",
     "system_reciprocal_minors": "ARG1 und ARG2 als Unbekannte wählen und die Determinanten berechnen",
     "system_inconsistent": "Wir erhalten einen Widerspruch",
@@ -29,6 +33,10 @@
     "sys_v43_ap_sum": "Die Summe der arithmetischen Folge auf die bekannte Summe zurückführen"
   },
   "theory": {
+    "system_project_coordinates": "Die Determinante der Koeffizientenmatrix ist konstant und ungleich null. Daher gibt es für jeden Parameterwert genau ein Paar. Wir prüfen, ob es alle Ungleichungen erfüllt.",
+    "system_project_conditions": "Wir lösen jede verbleibende Ungleichung und bilden die Schnittmenge der Lösungsmengen. Ein Randpunkt gehört nur dann dazu, wenn er alle Bedingungen erfüllt.",
+    "system_project_all": "Nach dem Einsetzen erhalten wir nur wahre Zahlenungleichungen. Keine davon schränkt den Parameter ein.",
+    "system_project_impossible": "Nach dem Einsetzen ergibt sich eine falsche Zahlenungleichung. Sie hängt nicht mehr vom Parameter ab. Das System hat daher keine Lösung.",
     "system_parameter_minors": "Für jede Unbekannte ersetzen wir ihre Koeffizientenspalte durch die rechten Seiten und berechnen die Determinante. Wir dürfen nur durch die ursprüngliche Determinante teilen, wenn sie ungleich null ist. Sonst prüfen wir, ob sich die Gleichungen widersprechen.",
     "system_reciprocal_minors": "Beide Kehrwerte sind ungleich null. Wir ersetzen nacheinander jede Koeffizientenspalte durch die rechten Seiten. Ist die ursprüngliche Determinante ungleich null, teilen wir die beiden anderen durch sie. Ist ein Quotient null, gibt es keine Lösung.",
     "system_inconsistent": "Nach dem Eliminieren steht links null und rechts eine von null verschiedene Zahl. Keine Wahl der Unbekannten erfüllt diese Gleichung.",

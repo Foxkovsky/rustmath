@@ -1,5 +1,9 @@
 {
   "explanations": {
+    "system_project_coordinates": "Las ecuaciones determinan un único par. Sustituimos ARG1 y ARG2 en las desigualdades",
+    "system_project_conditions": "Buscamos los valores de ARG1 que cumplen todas las desigualdades",
+    "system_project_all": "Sirve cualquier valor real de ARG1",
+    "system_project_impossible": "Una condición es falsa para cualquier valor de ARG1",
     "system_parameter_minors": "Calculemos los tres determinantes para ARG1 y ARG2",
     "system_reciprocal_minors": "Tomemos ARG1 y ARG2 como incógnitas y calculemos los determinantes",
     "system_inconsistent": "Llegamos a una contradicción",
@@ -29,6 +33,10 @@
     "sys_v43_ap_sum": "Relacionar la suma de la progresión aritmética con la suma conocida"
   },
   "theory": {
+    "system_project_coordinates": "El determinante de los coeficientes es constante y distinto de cero. Para cada valor del parámetro hay un único par. Comprobamos si cumple todas las desigualdades.",
+    "system_project_conditions": "Resolvemos cada desigualdad restante y tomamos la intersección de los conjuntos de soluciones. Incluimos un extremo solo si cumple todas las condiciones.",
+    "system_project_all": "Tras la sustitución, cada desigualdad se reduce a una comparación numérica verdadera. Ninguna restringe el parámetro.",
+    "system_project_impossible": "La sustitución da una desigualdad numérica falsa. Ya no depende del parámetro, por lo que el sistema no tiene solución.",
     "system_parameter_minors": "Para cada incógnita sustituimos su columna de coeficientes por los términos independientes y calculamos el determinante. Solo podemos dividir por el determinante original si es distinto de cero. Si vale cero, comprobamos si el sistema es compatible.",
     "system_reciprocal_minors": "Los dos recíprocos son distintos de cero. Sustituimos cada columna de coeficientes por los términos independientes, una por vez. Si el determinante original no es cero, dividimos los otros dos por él. Si un cociente es cero, no hay solución.",
     "system_inconsistent": "Al eliminar las incógnitas queda cero a la izquierda y un número distinto de cero a la derecha. Ningún valor satisface esa igualdad.",

@@ -91,6 +91,22 @@ fn minor(p: &P, q: &P, u: &P, v: &P) -> Option<P> {
         .checked_sub(&q.checked_mul(u).ok()?)
         .ok()
 }
+
+fn minors([[a, b, u], [c, d, v]]: &Matrix) -> Option<[P; 3]> {
+    Some([minor(a, c, b, d)?, minor(u, v, b, d)?, minor(a, c, u, v)?])
+}
+
+/// A constant nonzero determinant makes this substitution valid for every
+/// parameter value. Do not cancel a factor with a parameter-dependent zero.
+pub(in super::super) fn polynomial_pair(problem: &Expr, vars: &[SymbolId]) -> Option<[Expr; 2]> {
+    let [det, dx, dy] = minors(&rows(problem, vars, Coordinates::Direct)?)?;
+    let inv = det.as_constant()?.checked_recip().ok()?;
+    Some([
+        dx.checked_scale(&inv).ok()?.to_expr(),
+        dy.checked_scale(&inv).ok()?.to_expr(),
+    ])
+}
+
 // Prefer an already nonzero pivot. When no such entry exists split on
 // one coefficient, never on a ratio that could be undefined.
 fn pivot(rows: &Matrix, facts: &Facts) -> Option<(usize, usize)> {
@@ -192,10 +208,7 @@ fn decide(rows: Matrix, vars: &[SymbolId], facts: &Facts, coords: Coordinates) -
             return Some(empty());
         }
     }
-    let [[a, b, u], [c, d, v]] = &rows;
-    let det = minor(a, c, b, d)?;
-    let dy = minor(a, c, u, v)?;
-    let dx = minor(u, v, b, d)?;
+    let [det, dx, dy] = minors(&rows)?;
     if !facts.vanishes(&det) {
         if !facts.nonzero(&det) {
             return Some(facts.split(&det));

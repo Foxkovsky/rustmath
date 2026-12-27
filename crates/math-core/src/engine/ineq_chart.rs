@@ -8,7 +8,7 @@ use crate::canon::surd::QuadSurd as Q;
 use crate::num::Rat;
 use crate::poly::unipoly::{
     UniPoly as P,
-    sign::{Comparison, Coordinates as C, coordinates},
+    sign::{Comparison, Coordinates as C, LogTest, coordinates},
 };
 use std::cmp::Ordering::{self, Equal, Greater, Less};
 use std::collections::BTreeSet;
@@ -56,8 +56,12 @@ fn boundaries(c: &C) -> Option<(Vec<P>, Option<Rat>)> {
         ),
         C::Log(p, q, b, outer) => {
             let mut list = vec![p.clone(), q.clone()];
-            if let Some((_, target)) = outer {
-                list.push(p.checked_sub(&q.checked_scale(target).ok()?).ok()?);
+            match outer {
+                LogTest::Sign => {}
+                LogTest::Quotient { threshold, .. } => {
+                    list.push(p.checked_sub(&q.checked_scale(threshold).ok()?).ok()?)
+                }
+                LogTest::Arguments { .. } => list.push(p.checked_sub(q).ok()?),
             }
             return Some((list, Some(b.clone())));
         }
@@ -168,9 +172,14 @@ impl Chart {
             }
             C::Pair(..) => None,
             C::Log(_, _, _, _) if b == Equal => None,
-            C::Log(_, _, _, Some((base, _))) if a == b => Some(orient(product(s(2)?, b), base)),
-            C::Log(_, _, _, Some(_)) => None,
-            C::Log(_, _, _, None) => Some(product(a, b)),
+            C::Log(_, _, _, LogTest::Quotient { base, .. }) if a == b => {
+                Some(orient(product(s(2)?, b), base))
+            }
+            C::Log(_, _, _, LogTest::Arguments { base }) if a == Greater && b == Greater => {
+                Some(orient(s(2)?, base))
+            }
+            C::Log(_, _, _, LogTest::Sign) => Some(product(a, b)),
+            C::Log(..) => None,
         })
     }
 }
@@ -264,9 +273,6 @@ fn partition(op: RelOp, comparison: &Comparison, var: &SymbolId) -> Option<Parti
             .ok_or(Unsupported::OutOfScope("unknown_sign"))
     };
     let intervals = cells::intervals_from_checks(&roots, test, test).ok()?;
-    if intervals.is_empty() && required.is_empty() {
-        return None;
-    }
     let detail = display(&roots, at, var, op)?;
     Some(Partition {
         roots,

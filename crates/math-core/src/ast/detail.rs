@@ -234,6 +234,22 @@ pub struct SubProof {
     pub confidence: Confidence,
 }
 
+impl SubProof {
+    /// Converts a verified sub-solution into a `SubProof` with role `SystemEliminated`.
+    pub(crate) fn eliminated(sol: super::Solution) -> SubProof {
+        SubProof {
+            role: SubProofRole::SystemEliminated,
+            problem: sol.problem,
+            method: sol.method,
+            target_vars: sol.target_vars,
+            domain: sol.domain,
+            steps: sol.steps,
+            answer: sol.answer,
+            confidence: sol.confidence,
+        }
+    }
+}
+
 /// One item inside a case split.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]

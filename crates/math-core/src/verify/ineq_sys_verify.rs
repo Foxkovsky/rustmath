@@ -54,6 +54,7 @@ pub(super) fn bound_members(ctx: &VerificationContext<'_>, step: &crate::ast::St
                 return false;
             };
             subproof.role == SubProofRole::SystemEliminated
+                && subproof.confidence == crate::ast::Confidence::Proved
                 && subproof.problem == *row
                 && subproof.target_vars.len() == 1
                 && subproof.target_vars.first() == ctx.target_var

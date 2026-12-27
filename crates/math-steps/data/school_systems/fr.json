@@ -1,5 +1,9 @@
 {
   "explanations": {
+    "system_project_coordinates": "Les équations donnent un couple unique. Remplaçons les inconnues dans les inégalités à l’aide de ARG1 et ARG2",
+    "system_project_conditions": "Cherchons les valeurs de ARG1 qui vérifient toutes les inégalités",
+    "system_project_all": "Toute valeur réelle de ARG1 convient",
+    "system_project_impossible": "Une condition est fausse pour toute valeur de ARG1",
     "system_parameter_minors": "Calculer les trois déterminants pour ARG1 et ARG2",
     "system_reciprocal_minors": "Prendre ARG1 et ARG2 comme inconnues et calculer les déterminants",
     "system_inconsistent": "Nous obtenons une contradiction",
@@ -29,6 +33,10 @@
     "sys_v43_ap_sum": "Relier la somme des termes de la suite arithmétique à la somme donnée"
   },
   "theory": {
+    "system_project_coordinates": "Le déterminant des coefficients est constant et non nul. À chaque valeur du paramètre correspond donc un seul couple. Vérifions toutes les inégalités pour ce couple.",
+    "system_project_conditions": "Résolvons chaque inégalité restante et prenons l’intersection des ensembles de solutions. Une borne est incluse seulement si elle vérifie toutes les conditions.",
+    "system_project_all": "Après substitution, chaque inégalité se réduit à une comparaison numérique vraie. Aucune ne restreint le paramètre.",
+    "system_project_impossible": "La substitution donne une inégalité numérique fausse. Elle ne dépend plus du paramètre, donc le système n’a pas de solution.",
     "system_parameter_minors": "Pour chaque inconnue, remplaçons sa colonne de coefficients par les seconds membres et calculons le déterminant. On ne peut diviser par le déterminant initial que s’il est non nul. Sinon, vérifions la compatibilité des équations.",
     "system_reciprocal_minors": "Les deux inverses sont non nuls. Remplaçons à tour de rôle les colonnes de coefficients par les seconds membres. Si le déterminant initial est non nul, divisons les deux autres par celui-ci. Si un quotient est nul, il n’y a pas de solution.",
     "system_inconsistent": "Après élimination, le membre de gauche est nul, mais celui de droite ne l’est pas. Aucune valeur ne vérifie cette égalité.",

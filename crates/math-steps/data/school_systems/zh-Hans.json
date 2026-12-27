@@ -1,5 +1,9 @@
 {
   "explanations": {
+    "system_project_coordinates": "方程组有唯一解。将 ARG1 和 ARG2 代入各个不等式",
+    "system_project_conditions": "求使所有不等式同时成立的 ARG1 的值",
+    "system_project_all": "ARG1 可以取任意实数",
+    "system_project_impossible": "无论 ARG1 取何值，总有一个条件不成立",
     "system_parameter_minors": "计算关于 ARG1 和 ARG2 的三个行列式",
     "system_reciprocal_minors": "以 ARG1 和 ARG2 为未知数，计算行列式",
     "system_inconsistent": "消元后出现矛盾",
@@ -29,6 +33,10 @@
     "sys_v43_ap_sum": "找出等差数列的待求和与已知和之间的关系"
   },
   "theory": {
+    "system_project_coordinates": "系数矩阵的行列式是非零常数，所以每个参数值都对应唯一的一对解。逐一检验这对解是否满足所有不等式。",
+    "system_project_conditions": "分别解其余的不等式，再取各解集的交集。只有满足全部条件的端点才能计入解集。",
+    "system_project_all": "代入后，每个不等式都化为成立的数值不等式，因此参数的取值不受限制。",
+    "system_project_impossible": "代入后得到一个不成立的数值不等式。它已经与参数无关，因此方程组在给定条件下无解。",
     "system_parameter_minors": "依次用等号右边的常数项替换每个未知数的系数列，并计算相应的行列式。只有原系数行列式不为零时，才能用它作除数。若它为零，需检查各方程是否相容。",
     "system_reciprocal_minors": "两个倒数都不能为零。依次用等号右边的常数项替换每一列系数。若原系数行列式不为零，用它分别除另外两个行列式。只要有一个商为零，原方程组就无解。",
     "system_inconsistent": "消元后，等号左边为零，右边却是一个非零数。无论未知数取何值，这个等式都不成立。",

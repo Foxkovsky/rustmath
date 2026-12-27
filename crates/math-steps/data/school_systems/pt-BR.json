@@ -1,5 +1,9 @@
 {
   "explanations": {
+    "system_project_coordinates": "As equações determinam um único par. Substituímos ARG1 e ARG2 nas desigualdades",
+    "system_project_conditions": "Encontramos os valores de ARG1 que satisfazem todas as desigualdades",
+    "system_project_all": "Qualquer valor real de ARG1 serve",
+    "system_project_impossible": "Uma das condições é falsa para qualquer valor de ARG1",
     "system_parameter_minors": "Vamos calcular os três determinantes para ARG1 e ARG2",
     "system_reciprocal_minors": "Vamos usar ARG1 e ARG2 como incógnitas e calcular os determinantes",
     "system_inconsistent": "Chegamos a uma contradição",
@@ -29,6 +33,10 @@
     "sys_v43_ap_sum": "Relacionar a soma da progressão aritmética com a soma conhecida"
   },
   "theory": {
+    "system_project_coordinates": "O determinante da matriz dos coeficientes é constante e diferente de zero. Assim, para cada valor do parâmetro há exatamente um par. Verificamos se ele satisfaz todas as desigualdades.",
+    "system_project_conditions": "Resolvemos cada desigualdade restante e tomamos a interseção dos conjuntos de soluções. Incluímos um extremo somente se ele satisfizer todas as condições.",
+    "system_project_all": "Após a substituição, cada desigualdade se reduz a uma comparação numérica verdadeira. Nenhuma delas restringe o parâmetro.",
+    "system_project_impossible": "A substituição produz uma desigualdade numérica falsa que já não depende do parâmetro. Portanto, o sistema não tem solução.",
     "system_parameter_minors": "Para cada incógnita, substituímos a coluna dos seus coeficientes pelos termos independentes e calculamos o determinante. Só podemos dividir pelo determinante original se ele for diferente de zero. Caso contrário, verificamos se as equações são compatíveis.",
     "system_reciprocal_minors": "Os dois inversos são diferentes de zero. Substituímos cada coluna de coeficientes pelos termos independentes, uma de cada vez. Se o determinante original for diferente de zero, dividimos os outros dois por ele. Se algum quociente for zero, não há solução.",
     "system_inconsistent": "Ao eliminar as incógnitas, obtemos zero à esquerda e um número diferente de zero à direita. Nenhum valor satisfaz essa igualdade.",

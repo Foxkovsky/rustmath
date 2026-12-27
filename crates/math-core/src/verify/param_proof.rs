@@ -19,6 +19,13 @@ pub(super) fn check(
     if let Err(failure) = super::answer_domain::check(ctx) {
         return Some(failure);
     }
+    if steps.iter().any(super::lin_elim_ineq_verify::handles)
+        || (method == MethodId::InequalitySystem
+            && super::lin_elim_ineq_verify::is_lin_elim_system(ctx.original_problem))
+    {
+        return (!super::lin_elim_ineq_verify::valid_frame(ctx, method, confidence, steps))
+            .then_some(VerifyFailure::InvalidConclusion);
+    }
     if method == MethodId::InequalityParametric
         && steps.iter().any(|s| {
             matches!(
@@ -53,6 +60,15 @@ pub(super) fn check(
         return (confidence != Confidence::Proved || !standalone::valid(ctx, method, steps))
             .then_some(VerifyFailure::InvalidConclusion);
     }
+    check_query(ctx, method, confidence, steps)
+}
+
+fn check_query(
+    ctx: &VerificationContext<'_>,
+    method: MethodId,
+    confidence: Confidence,
+    steps: &[Step],
+) -> Option<VerifyFailure> {
     let query = steps.iter().find(|step| {
         matches!(
             step.rule.as_str(),

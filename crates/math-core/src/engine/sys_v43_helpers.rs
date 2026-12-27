@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use crate::ast::{
     Answer, BaseSet, Completeness, Confidence, Domain, Expr, MethodId, Obligation, Opts, Root,
-    RuleId, Solution, Step, StepDetail, StepKind, SubProof, SubProofRole, SymbolId,
+    RuleId, Solution, Step, StepDetail, StepKind, SubProof, SymbolId,
 };
 use crate::canon::canon;
 
@@ -40,18 +40,8 @@ pub(super) fn sub_one(expr: &Expr, var: &SymbolId, value: &Expr) -> Expr {
     sub_expr(expr, &map)
 }
 
-/// Converts a verified sub-solution into a `SubProof` with role `SystemEliminated`.
 pub(super) fn subproof_from(sol: Solution) -> SubProof {
-    SubProof {
-        role: SubProofRole::SystemEliminated,
-        problem: sol.problem,
-        method: sol.method,
-        target_vars: sol.target_vars,
-        domain: sol.domain,
-        steps: sol.steps,
-        answer: sol.answer,
-        confidence: sol.confidence,
-    }
+    SubProof::eliminated(sol)
 }
 
 /// Solves an auxiliary sub-problem via `api::solve_with_report`, requiring `Proved`.

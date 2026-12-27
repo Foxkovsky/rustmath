@@ -396,15 +396,12 @@ fn numeric_parts(system: &System) -> Option<(Vec<Vec<Rat>>, Vec<Rat>)> {
     for (coeffs, rhs) in &system.rows {
         let mut row = Vec::with_capacity(coeffs.len());
         for coeff in coeffs {
-            row.push(constant_value(coeff)?);
+            row.push(coeff.constant_value()?);
         }
         a.push(row);
-        b.push(constant_value(rhs)?);
+        b.push(rhs.constant_value()?);
     }
     Some((a, b))
-}
-fn constant_value(poly: &MultiPoly) -> Option<Rat> {
-    if poly.is_zero() { Some(Rat::zero()) } else { poly.as_constant().cloned() }
 }
 fn rref_rat(a: &[Vec<Rat>], b: &[Rat]) -> Option<Rref> {
     let columns = a.first().map_or(0, Vec::len);

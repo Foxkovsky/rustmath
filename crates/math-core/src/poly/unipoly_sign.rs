@@ -29,8 +29,16 @@ pub(crate) enum Coordinates {
     Sum(P, P, P),
     /// log_b(A/B) - log_b(C/D).
     Pair(P, P, P, P, Rat),
-    /// P(t)/Q(t), t=log_b(x), with optional outer logarithm.
-    Log(P, P, Rat, Option<(Rat, Rat)>),
+    /// Two polynomials in t = log_b(x) and their use in the comparison.
+    Log(P, P, Rat, LogTest),
+}
+
+/// A single logarithm of P/Q admits two negative factors. Two separate
+/// logarithms require P and Q to be strictly positive individually.
+pub(crate) enum LogTest {
+    Sign,
+    Quotient { base: Rat, threshold: Rat },
+    Arguments { base: Rat },
 }
 
 use super::rational as literal;
@@ -155,21 +163,32 @@ fn bases(e: &Expr, v: &mut Vec<Rat>) {
         bases(a, v)
     }
 }
-fn log_polys(l: &Expr, r: &Expr, x: &SymbolId) -> Option<(P, P, Rat)> {
+fn in_log_coordinate(
+    l: &Expr,
+    r: &Expr,
+    convert: impl Fn(&Rat) -> Option<(P, P)>,
+) -> Option<(P, P, Rat)> {
     let mut candidates = vec![];
     bases(l, &mut candidates);
     bases(r, &mut candidates);
+    candidates.into_iter().take(4).find_map(|radix| {
+        let (p, q) = convert(&radix)?;
+        (p.degree().unwrap_or(0) <= 2 && q.degree().unwrap_or(0) <= 2).then_some((p, q, radix))
+    })
+}
+
+fn log_polys(l: &Expr, r: &Expr, x: &SymbolId) -> Option<(P, P, Rat)> {
     let (a, b) = fraction(l)?;
     let (c, d) = fraction(r)?;
-    candidates.into_iter().take(4).find_map(|radix| {
-        let p = |e: &Expr| poly(&substitute(e, x, &radix)?, x);
+    in_log_coordinate(l, r, |radix| {
+        let p = |e: &Expr| poly(&substitute(e, x, radix)?, x);
         let top = p(&a)?
             .checked_mul(&p(&d)?)
             .ok()?
             .checked_sub(&p(&b)?.checked_mul(&p(&c)?).ok()?)
             .ok()?;
         let bottom = p(&b)?.checked_mul(&p(&d)?).ok()?;
-        (top.degree()? <= 2 && bottom.degree()? <= 2).then_some((top, bottom, radix))
+        (!bottom.is_zero()).then_some((top, bottom))
     })
 }
 
@@ -216,6 +235,27 @@ pub(crate) fn coordinates(e: &Expr, x: &SymbolId) -> Option<(RelOp, Comparison)>
     ))
 }
 
+fn log_pair(arg: &Expr, other: &Expr, base: Rat, x: &SymbolId) -> Option<Coordinates> {
+    let (a, d) = fraction(arg)?;
+    let (u, v) = fraction(other)?;
+    if d == Expr::int(1) && v == Expr::int(1) {
+        let (p, q, inner) = in_log_coordinate(arg, other, |t| {
+            Some((
+                poly(&substitute(arg, x, t)?, x)?,
+                poly(&substitute(other, x, t)?, x)?,
+            ))
+        })?;
+        return Some(Coordinates::Log(p, q, inner, LogTest::Arguments { base }));
+    }
+    Some(Coordinates::Pair(
+        poly(&a, x)?,
+        poly(&d, x)?,
+        poly(&u, x)?,
+        poly(&v, x)?,
+        base,
+    ))
+}
+
 fn ordinary(e: &Expr, x: &SymbolId) -> Option<(RelOp, Coordinates)> {
     let Expr::Rel(op, l, r) = e else { return None };
     if *op == RelOp::Eq {
@@ -234,15 +274,7 @@ fn ordinary(e: &Expr, x: &SymbolId) -> Option<(RelOp, Coordinates)> {
         if let Some((other, c)) = log(r)
             && b == c
         {
-            let (a, d) = fraction(arg)?;
-            let (u, v) = fraction(other)?;
-            if d == Expr::int(1) && v == Expr::int(1) {
-                return None;
-            }
-            return Some((
-                *op,
-                Coordinates::Pair(poly(&a, x)?, poly(&d, x)?, poly(&u, x)?, poly(&v, x)?, b),
-            ));
+            return Some((*op, log_pair(arg, other, b, x)?));
         }
         let k = literal(r)?;
         if !k.is_integer() {
@@ -254,12 +286,20 @@ fn ordinary(e: &Expr, x: &SymbolId) -> Option<(RelOp, Coordinates)> {
         let (p, q, base) = log_polys(arg, &Expr::int(0), x)?;
         return Some((
             *op,
-            Coordinates::Log(p, q, base, Some((b.clone(), b.checked_pow(exponent).ok()?))),
+            Coordinates::Log(
+                p,
+                q,
+                base,
+                LogTest::Quotient {
+                    threshold: b.checked_pow(exponent).ok()?,
+                    base: b,
+                },
+            ),
         ));
     }
     let (p, q, base) = log_polys(l, r, x)?;
     if p.degree()? < 2 && q.degree()? == 0 {
         return None;
     }
-    Some((*op, Coordinates::Log(p, q, base, None)))
+    Some((*op, Coordinates::Log(p, q, base, LogTest::Sign)))
 }

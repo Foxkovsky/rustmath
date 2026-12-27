@@ -11,6 +11,8 @@ use math_core::{parse_protocol, solve, to_expr, verify};
 mod guarded;
 #[path = "ineq_poly_rational/holes.rs"]
 mod holes;
+#[path = "ineq_poly_rational/nested.rs"]
+mod nested;
 
 fn expression(input: &str) -> Expr {
     to_expr(&parse_protocol(input).unwrap()).unwrap()

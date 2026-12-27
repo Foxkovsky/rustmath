@@ -162,3 +162,62 @@ fn captions_explain_the_case_instead_of_splitting_again() -> Result<(), &'static
     }
     Ok(())
 }
+
+#[test]
+fn projecting_the_pair_explains_which_parameter_values_work() -> Result<(), &'static str> {
+    let opts = math_core::Opts::new().with_target_var(math_core::SymbolId::new("a"));
+    for (input, ending) in [
+        (
+            "{system({x+y=a},{2*x+y=3},{x<0},{y>0})}",
+            "system_project_conditions",
+        ),
+        ("{system({x+y=a},{x-y=a},{y>=0})}", "system_project_all"),
+        (
+            "{system({x+y=a},{x-y=a},{y>0})}",
+            "system_project_impossible",
+        ),
+    ] {
+        let mut titles = std::collections::BTreeSet::new();
+        let mut reasons = std::collections::BTreeSet::new();
+        for locale in LOCALES {
+            let result = common::render_with(input, &opts, locale);
+            let text = common::walkthrough_with_display(&result);
+            common::assert_clean(&text);
+            assert_eq!(result.steps.len(), 2, "{text}");
+            for (step, (rule, n)) in result
+                .steps
+                .iter()
+                .zip([("system_project_coordinates", 2), (ending, 1)])
+            {
+                assert!(step.verified, "{text}");
+                assert_eq!(step.why_id.as_deref(), Some(rule), "{text}");
+                assert_eq!(
+                    step.title_spans
+                        .iter()
+                        .filter(|s| matches!(s, math_steps::TextSpan::Math { .. }))
+                        .count(),
+                    n,
+                    "{text}"
+                );
+                assert!(titles.insert(step.text.clone()), "{locale:?}: {text}");
+                let card = result
+                    .theory_cards
+                    .get(rule)
+                    .ok_or("missing projection theory")?;
+                assert!(
+                    reasons.insert(card.explanation(locale).to_string()),
+                    "{locale:?}"
+                );
+            }
+            if ending == "system_project_conditions" {
+                assert!(
+                    result.answer.contains('3')
+                        && !result.answer.contains('x')
+                        && !result.answer.contains('y'),
+                    "{text}"
+                );
+            }
+        }
+    }
+    Ok(())
+}

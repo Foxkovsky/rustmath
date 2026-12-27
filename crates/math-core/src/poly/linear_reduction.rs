@@ -73,6 +73,15 @@ impl LinearReduction {
 }
 
 impl MultiPoly {
+    /// Zero has an empty term map. A nonconstant coefficient is never zero by default.
+    pub(crate) fn constant_value(&self) -> Option<Rat> {
+        if self.is_zero() {
+            Some(Rat::zero())
+        } else {
+            self.as_constant().cloned()
+        }
+    }
+
     /// Recover a base of c*(x-r)^k, k>1, with r a polynomial in the
     /// other coordinates. The next coefficient suggests r, but the
     /// expansion must agree in *every* term before erasing multiplicity.
