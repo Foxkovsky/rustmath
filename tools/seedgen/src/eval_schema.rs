@@ -21,21 +21,20 @@ macro_rules! selector {
             pub const fn as_str(self) -> &'static str {
                 match self { $(Self::$variant => $slug),+ }
             }
-            #[must_use]
-            pub fn parse(value: &str) -> Option<Self> {
-                match value { $($slug => Some(Self::$variant),)+ _ => None }
-            }
         }
-        impl TryFrom<&str> for $name {
-            type Error = String;
-            fn try_from(value: &str) -> Result<Self, Self::Error> {
-                Self::parse(value).ok_or_else(|| format!("unknown selector '{value}'"))
+        impl std::str::FromStr for $name {
+            type Err = String;
+            fn from_str(value: &str) -> Result<Self, Self::Err> {
+                match value {
+                    $($slug => Ok(Self::$variant),)+
+                    _ => Err(format!("unknown selector '{value}'")),
+                }
             }
         }
         impl<'de> Deserialize<'de> for $name {
             fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
                 let value = String::deserialize(deserializer)?;
-                Self::try_from(value.as_str()).map_err(D::Error::custom)
+                value.parse().map_err(D::Error::custom)
             }
         }
     };

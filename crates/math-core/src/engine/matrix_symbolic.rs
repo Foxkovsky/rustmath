@@ -109,7 +109,7 @@ pub(super) fn inverse(m: &Matrix) -> Result<Option<KernelOutcome>, Unsupported> 
         "matrix_inverse_eval",
     );
     first.detail = Some(crate::ast::StepDetail::Calculations(vec![
-        super::systems_param_cramer::det_line(m, &det),
+        super::m4_matrix_steps::det_line(m, &det),
     ]));
     let last = arith(after.clone(), false, true);
     let mut outcome = assemble(vec![first, last], Some(Answer::Expr(after)));

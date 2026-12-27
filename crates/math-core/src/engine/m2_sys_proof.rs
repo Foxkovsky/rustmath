@@ -19,13 +19,14 @@ use super::systems_methods::rref_trace;
 
 use super::m2_sys_steps::{AUGMENT, EXTRACT, ROW_OP, row_equation};
 
-/// Renders dense rational rows as an `Expr::Matrix`.
+pub(super) fn matrix_entries(rows: &[Vec<Rat>]) -> super::matrix_ops::Matrix {
+    rows.iter()
+        .map(|row| row.iter().map(rat_expr).collect())
+        .collect()
+}
+
 pub(crate) fn matrix_expr(rows: &[Vec<Rat>]) -> Expr {
-    Expr::matrix(
-        rows.iter()
-            .map(|row| row.iter().map(rat_expr).collect())
-            .collect(),
-    )
+    Expr::matrix(matrix_entries(rows))
 }
 
 /// Builds a sub-proof for the reduced system left after one elimination.

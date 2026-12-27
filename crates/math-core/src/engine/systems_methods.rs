@@ -186,60 +186,10 @@ fn ratio_line(
 }
 
 fn det_line(name: &str, matrix: &[Vec<Rat>], value: &Rat) -> CalcLine {
-    let chain = match determinant_expansion(matrix) {
-        Some(expansion) => eval_chain::arith_eval_chain(&expansion, &rat_expr(value)),
-        None => vec![rat_expr(value)],
-    };
-    CalcLine {
-        kind: CalcKind::Det,
-        lhs: Some(Expr::sym(name)),
-        var: None,
-        formula: Some(Expr::det(super::m2_sys_proof::matrix_expr(matrix))),
-        chain,
-        confidence: Confidence::Proved,
-    }
-}
-
-/// Cofactor expansion of a 2x2 or 3x3 numeric matrix, or `None`.
-fn determinant_expansion(matrix: &[Vec<Rat>]) -> Option<Expr> {
-    match matrix.len() {
-        2 => Some(Expr::add(vec![
-            Expr::mul(vec![entry(matrix, 0, 0)?, entry(matrix, 1, 1)?]),
-            Expr::mul(vec![
-                Expr::int(-1),
-                entry(matrix, 0, 1)?,
-                entry(matrix, 1, 0)?,
-            ]),
-        ])),
-        3 => Some(Expr::add(vec![
-            Expr::mul(vec![entry(matrix, 0, 0)?, minor(matrix, [1, 2], [1, 2])?]),
-            Expr::mul(vec![
-                Expr::int(-1),
-                entry(matrix, 0, 1)?,
-                minor(matrix, [1, 2], [0, 2])?,
-            ]),
-            Expr::mul(vec![entry(matrix, 0, 2)?, minor(matrix, [1, 2], [0, 1])?]),
-        ])),
-        _ => None,
-    }
-}
-
-fn minor(matrix: &[Vec<Rat>], rows: [usize; 2], columns: [usize; 2]) -> Option<Expr> {
-    Some(Expr::add(vec![
-        Expr::mul(vec![
-            entry(matrix, rows[0], columns[0])?,
-            entry(matrix, rows[1], columns[1])?,
-        ]),
-        Expr::mul(vec![
-            Expr::int(-1),
-            entry(matrix, rows[0], columns[1])?,
-            entry(matrix, rows[1], columns[0])?,
-        ]),
-    ]))
-}
-
-fn entry(matrix: &[Vec<Rat>], row: usize, column: usize) -> Option<Expr> {
-    Some(rat_expr(matrix.get(row)?.get(column)?))
+    let data = super::m2_sys_proof::matrix_entries(matrix);
+    let mut line = super::m4_matrix_steps::det_line(&data, &rat_expr(value));
+    line.lhs = Some(Expr::sym(name));
+    line
 }
 
 /// Matrix inverse: exact adjugate divided by `det(A)`, then `A^-1 * b`.

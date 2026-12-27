@@ -2,12 +2,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::kernels::KernelOutcome;
-use super::m4_matrix_steps::{assemble, step};
+use super::m4_matrix_steps::{assemble, det_line, step};
 use super::matrix_ops::Matrix;
 use super::parametric_helpers::substitute_into;
 use crate::ast::{
-    Answer, CalcKind, CalcLine, Completeness, Confidence, Constraint, Expr, FuncKind,
-    MatrixStepKind, Obligation, StepDetail, StepKind, SymbolId, Unsupported,
+    Answer, Completeness, Constraint, Expr, FuncKind, MatrixStepKind, Obligation, StepDetail,
+    StepKind, SymbolId, Unsupported,
 };
 use crate::canon::{canon, canon_expand};
 use crate::poly::multivar::MultiPoly;
@@ -213,17 +213,6 @@ pub(super) fn row(e: &Expr, vars: &[SymbolId]) -> Result<(Vec<Expr>, Expr), Unsu
         point.insert(var.clone(), Expr::int(0));
     }
     Ok((coeffs, rhs))
-}
-
-pub(super) fn det_line(matrix: &Matrix, value: &Expr) -> CalcLine {
-    CalcLine {
-        kind: CalcKind::Det,
-        lhs: None,
-        var: None,
-        formula: Some(Expr::det(Expr::Matrix(matrix.clone()))),
-        chain: vec![value.clone()],
-        confidence: Confidence::Proved,
-    }
 }
 
 fn polynomial_inverse(det: &Expr, guards: &mut BTreeSet<Constraint>) -> Result<Expr, Unsupported> {

@@ -35,12 +35,6 @@ fn corpora_join_the_matrix_and_pass_three_way_rules() {
             .any(|c| c.status == CaseStatus::OutOfScope)
     );
     assert_eq!(report.overdue().len(), 0, "v1.3.0 gate has overdue xfails");
-    assert_eq!(
-        report.hard_failures(),
-        0,
-        "hard failures: {}",
-        report.hard_failures()
-    );
     for case in report.cases.iter().filter(|c| c.is_hard_failure()) {
         eprintln!(
             "{} {:?}: {}",
@@ -49,6 +43,12 @@ fn corpora_join_the_matrix_and_pass_three_way_rules() {
             case.failures.join("; ")
         );
     }
+    assert_eq!(
+        report.hard_failures(),
+        0,
+        "hard failures: {}",
+        report.hard_failures()
+    );
 }
 
 #[test]
@@ -71,12 +71,12 @@ fn invalid_selectors_are_rejected_on_parse() {
 #[test]
 fn every_selector_round_trips() {
     for selector in DetailSelector::ALL {
-        assert_eq!(DetailSelector::parse(selector.as_str()), Some(*selector));
+        assert_eq!(selector.as_str().parse::<DetailSelector>(), Ok(*selector));
     }
     for selector in ObligationSelector::ALL {
         assert_eq!(
-            ObligationSelector::parse(selector.as_str()),
-            Some(*selector)
+            selector.as_str().parse::<ObligationSelector>(),
+            Ok(*selector)
         );
     }
 }

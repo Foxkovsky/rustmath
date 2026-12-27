@@ -56,6 +56,47 @@ fn the_three_minors_are_computed_once_before_the_cases() {
 }
 
 #[test]
+fn parameter_minors_show_the_products_before_the_value() {
+    let simple = solve_system("{system({a*x+2*y=3},{x+y=1})}", &["x", "y"]);
+    let Some(StepDetail::Calculations(work)) = &simple.steps[0].detail else {
+        panic!("missing minors");
+    };
+    assert!(work[1].chain.len() >= 2);
+    assert_eq!(work[1].chain.last(), Some(&Expr::int(1)));
+    let source = solve_system("{system({a*x+2*y=3},{x+4*y=5})}", &["x", "y"]);
+    assert!(verify(&source).passed());
+    let Some(StepDetail::Calculations(lines)) = &source.steps[0].detail else {
+        panic!("missing minors");
+    };
+    let [a, b, c, d] = [3, 2, 5, 4].map(Expr::int);
+    let products = Expr::add(vec![
+        Expr::mul(vec![a, d]),
+        Expr::mul(vec![Expr::int(-1), b, c]),
+    ]);
+    assert_eq!(lines[1].chain.first(), Some(&products));
+    assert_eq!(lines[1].chain.last(), Some(&Expr::int(2)));
+    for (i, line) in lines.iter().enumerate() {
+        if i == 1 {
+            assert!(line.chain.len() >= 2);
+            let mut shortened = source.clone();
+            let Some(StepDetail::Calculations(work)) = &mut shortened.steps[0].detail else {
+                panic!("missing minors");
+            };
+            work[i].chain = vec![line.chain.last().unwrap().clone()];
+            assert!(!verify(&shortened).passed());
+        }
+        for j in 0..line.chain.len() {
+            let mut bad = source.clone();
+            let Some(StepDetail::Calculations(work)) = &mut bad.steps[0].detail else {
+                panic!("missing minors");
+            };
+            work[i].chain[j] = Expr::int(77);
+            assert!(!verify(&bad).passed(), "minor {i}, node {j}");
+        }
+    }
+}
+
+#[test]
 fn a_different_matrix_with_the_same_determinant_is_not_a_certificate() {
     for input in [DIRECT, RECIP] {
         let source = solve_system(input, &["x", "y"]);

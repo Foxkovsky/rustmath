@@ -333,7 +333,7 @@ pub(super) fn preparation(problem: &Expr, vars: &[SymbolId]) -> Option<KernelSte
             .map(|row| vec![row[l].to_expr(), row[r].to_expr()])
             .collect();
         let value = minor(&m[0][l], &m[1][l], &m[0][r], &m[1][r])?.to_expr();
-        let mut line = super::super::systems_param_cramer::det_line(&matrix, &value);
+        let mut line = super::super::m4_matrix_steps::det_line(&matrix, &value);
         line.lhs = Some(Expr::sym(symbol));
         work.push(line);
     }

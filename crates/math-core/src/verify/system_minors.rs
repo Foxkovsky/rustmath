@@ -3,7 +3,7 @@
 use super::obligations::VerificationContext;
 use super::{matrix_step, system_recip, system_verify};
 use crate::ast::{
-    CalcKind, Confidence, Expr, MatrixStepKind, Obligation, Step, StepDetail, StepKind,
+    CalcKind, CalcLine, Confidence, Expr, MatrixStepKind, Obligation, Step, StepDetail, StepKind,
 };
 use crate::poly::MultiPoly as P;
 
@@ -69,18 +69,34 @@ pub(super) fn check(ctx: &VerificationContext<'_>, step: &Step) -> Option<()> {
             }
             matrix.push(row);
         }
-        let value = system_verify::determinant(&matrix)?;
-        let expected = matrix
-            .iter()
-            .map(|row| row.iter().map(P::to_expr).collect())
-            .collect();
-        if line.kind != CalcKind::Det
+        check_line(line, labels[i], &matrix)?;
+    }
+    Some(())
+}
+
+fn check_line(line: &CalcLine, label: &str, matrix: &[Vec<P>]) -> Option<()> {
+    let value = system_verify::determinant(matrix)?;
+    let expected = matrix
+        .iter()
+        .map(|row| row.iter().map(P::to_expr).collect())
+        .collect();
+    if line.kind != CalcKind::Det
             || line.confidence != Confidence::Proved
             || line.var.is_some()
-            || line.lhs != Some(Expr::sym(labels[i]))
-            || line.chain != [value.to_expr()]
+            || line.lhs != Some(Expr::sym(label))
+            // A symbolic expansion such as a·1 − 2·1 can already
+            // display as a−2. A closed determinant needs arithmetic.
+            || (line.chain.len() < 2 && matrix.iter().flatten().all(|p| p.as_constant().is_some()))
+            || line.chain.last() != Some(&value.to_expr())
+            || line.chain.windows(2).any(|p| p[0] == p[1])
             || line.formula != Some(Expr::det(Expr::Matrix(expected)))
-        {
+    {
+        return None;
+    }
+    // Check every displayed product sum over the original parameters.
+    // An intermediate cancellation may not introduce a domain hole.
+    for term in &line.chain {
+        if P::from_expr(term).ok()?? != value {
             return None;
         }
     }

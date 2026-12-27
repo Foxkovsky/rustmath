@@ -147,10 +147,35 @@ fn zero_row_detail(original: &Expr, after: &Expr) -> StepDetail {
 /// First-row expansion up to 3x3; the zero-sparse row expansion for 4x4/5x5.
 fn determinant_expansion(matrix: &Matrix) -> Option<Expr> {
     if matrix.len() <= 3 {
-        return super::steps_m4_alg::cofactor_expansion(matrix);
+        return matrix_ops::determinant(matrix).ok();
     }
     let row = super::steps_m4_alg::best_expansion_row(matrix);
     super::steps_m4_alg::cofactor_expansion_along(matrix, row)
+}
+
+/// Use the same unreduced cofactor expression for numeric Cramer systems,
+/// symbolic matrices and the minors shown before parameter cases.
+pub(super) fn det_line(matrix: &Matrix, value: &Expr) -> CalcLine {
+    let expansion = (2..=3)
+        .contains(&matrix.len())
+        .then(|| matrix_ops::determinant(matrix).ok())
+        .flatten()
+        .filter(|e| {
+            e.free_symbols().is_empty()
+                || matches!(crate::poly::MultiPoly::from_expr(e), Ok(Some(_)))
+        });
+    let chain = match expansion {
+        Some(e) => eval_chain::arith_eval_chain(&e, value),
+        None => vec![value.clone()],
+    };
+    CalcLine {
+        kind: CalcKind::Det,
+        lhs: None,
+        var: None,
+        formula: Some(Expr::det(Expr::Matrix(matrix.clone()))),
+        chain,
+        confidence: Confidence::Proved,
+    }
 }
 
 /// Stepwise cofactor-expansion arithmetic for a numeric 2x2..5x5 determinant.

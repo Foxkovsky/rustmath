@@ -15,27 +15,6 @@ pub(crate) fn polar_shapes(form: &ComplexForm) -> [Expr; 2] {
     [form.modulus.clone(), form.argument.clone()]
 }
 
-/// First-row cofactor expansion of a square matrix determinant.
-pub(crate) fn cofactor_expansion(matrix: &Matrix) -> Option<Expr> {
-    if matrix.is_empty() || matrix.len() != matrix[0].len() {
-        return None;
-    }
-    if matrix.len() == 1 {
-        return matrix[0].first().cloned();
-    }
-    let mut terms = Vec::new();
-    for (column, entry) in matrix[0].iter().enumerate() {
-        let minor = minor_excluding(matrix, 0, column);
-        let cofactor = matrix_ops::determinant(&minor).ok()?;
-        let mut factors = vec![entry.clone(), cofactor];
-        if column % 2 == 1 {
-            factors.insert(0, Expr::int(-1));
-        }
-        terms.push(Expr::mul(factors));
-    }
-    Some(Expr::add(terms))
-}
-
 /// Cofactor expansion along `row`, skipping exact-zero entries.
 pub(crate) fn cofactor_expansion_along(matrix: &Matrix, row: usize) -> Option<Expr> {
     if matrix.is_empty() || matrix.len() != matrix[0].len() || row >= matrix.len() {
