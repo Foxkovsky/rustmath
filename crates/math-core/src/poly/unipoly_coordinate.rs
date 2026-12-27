@@ -7,6 +7,8 @@ use crate::num::Rat;
 pub(crate) mod common;
 #[path = "unipoly_log.rs"]
 mod logs;
+#[path = "unipoly_zero.rs"]
+pub(crate) mod zero;
 
 pub(crate) enum Shape {
     /// a root_n(P) + c = 0.
@@ -51,6 +53,7 @@ pub(crate) enum Shape {
         atom: Expr,
         base: Rat,
         argument: P,
+        excluded: Vec<P>,
         polynomial: P,
     },
 }
@@ -279,11 +282,15 @@ pub(crate) fn needs_zero_power_guard(e: &Expr) -> bool {
 
 pub(crate) fn parse(e: &Expr, x: &SymbolId) -> Option<Shape> {
     let shape = extract(e, x)?;
-    (!needs_zero_power_guard(e)).then_some(shape)
+    (!needs_zero_power_guard(e) || guarded(&shape)).then_some(shape)
 }
 
 pub(crate) fn loses_zero_power_guard(e: &Expr, x: &SymbolId) -> bool {
-    needs_zero_power_guard(e) && extract(e, x).is_some()
+    needs_zero_power_guard(e) && extract(e, x).is_some_and(|s| !guarded(&s))
+}
+
+fn guarded(shape: &Shape) -> bool {
+    matches!(shape, Shape::Log { excluded, .. } if !excluded.is_empty())
 }
 
 fn nested(l: &Expr, r: &Expr, x: &SymbolId) -> Option<Shape> {

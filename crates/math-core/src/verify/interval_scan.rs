@@ -34,18 +34,28 @@ pub(crate) fn in_domain(ctx: &VerificationContext<'_>, var: &SymbolId, point: &Q
     domain_check::violated_constraint(ctx.active_domain, ctx.original_problem, var, point).is_none()
 }
 
-/// Checks only the problem's intrinsic domain constraints (ignoring untrusted `solution.domain`)
-/// so a forged constraint cannot shrink the domain to certify a false `NoSolution`.
+/// Only a proved violation of an original constraint can exclude a root.
+/// An unknown sign does not establish that the domain is empty there.
 pub(super) fn in_intrinsic_domain(
     ctx: &VerificationContext<'_>,
     var: &SymbolId,
     point: &QuadSurd,
-) -> bool {
-    let intrinsic = crate::ast::Domain {
-        base_set: ctx.active_domain.base_set,
-        constraints: std::collections::BTreeSet::new(),
-    };
-    domain_check::violated_constraint(&intrinsic, ctx.original_problem, var, point).is_none()
+) -> Option<bool> {
+    let mut guards = std::collections::BTreeSet::new();
+    domain_check::collect_required(
+        ctx.original_problem,
+        ctx.active_domain.base_set,
+        &mut guards,
+    );
+    let mut status = Some(true);
+    for guard in guards {
+        match domain_check::constraint_holds(&guard, var, point) {
+            Some(false) => return Some(false),
+            None => status = None,
+            Some(true) => {}
+        }
+    }
+    status
 }
 
 pub(crate) fn point_in_intervals(intervals: &[Interval], point: &QuadSurd) -> bool {
@@ -114,44 +124,28 @@ fn same_base_log_empty(ctx: &VerificationContext<'_>, left: &Expr, right: &Expr)
     let Some((numer, _)) = super::rational_eval::univariate_fraction(first, second, &var) else {
         return false;
     };
-    if numer.is_zero() {
-        return false;
-    }
-    let Some(roots) = roots_of(&numer) else {
-        return false;
-    };
-    roots
-        .iter()
-        .all(|root| !in_intrinsic_domain(ctx, &var, root))
+    all_excluded(ctx, &var, &numer, |_| false)
 }
-fn sqrt_equation_empty(ctx: &VerificationContext<'_>, left: &Expr, right: &Expr) -> bool {
-    let Some((radicand, other)) = isolated_single_sqrt(left, right) else {
+fn root_equation_empty(ctx: &VerificationContext<'_>, left: &Expr, right: &Expr) -> bool {
+    let isolated = [(left, right), (right, left)]
+        .into_iter()
+        .find_map(|(root, rhs)| {
+            let (degree, radicand) = super::ineq_chart::nth_root_argument(root)?;
+            Some((degree, radicand.clone(), rhs.clone()))
+        })
+        .or_else(|| isolated_single_sqrt(left, right).map(|(r, b)| (2, r, b)));
+    let Some((degree, radicand, other)) = isolated else {
         return false;
     };
     let Some(var) = super::obligations::target_symbol(ctx, ctx.original_problem) else {
         return false;
     };
-    let squared = Expr::pow(other.clone(), Expr::int(2));
-    let Some((numer, _)) = rational_eval::univariate_fraction(&radicand, &squared, &var) else {
+    let raised = Expr::pow(other.clone(), Expr::int(i64::from(degree)));
+    let Some((numer, _)) = rational_eval::univariate_fraction(&radicand, &raised, &var) else {
         return false;
     };
-    if numer.is_zero() {
-        return false;
-    }
-    if sturm::real_root_count(&numer) == Ok(0) {
-        return true;
-    }
-    let Some(roots) = roots_of(&numer) else {
-        return false;
-    };
-    if sturm::real_root_count(&numer) != Ok(roots.len()) {
-        return false;
-    }
-    roots.iter().all(|root| {
-        !in_intrinsic_domain(ctx, &var, root)
-            || super::exact_eval::eval_at_point(&other, &var, root)
-                .and_then(|value| value.sign_real().ok())
-                == Some(Ordering::Less)
+    all_excluded(ctx, &var, &numer, |root| {
+        degree.is_multiple_of(2) && negative_at(&other, &var, root)
     })
 }
 
@@ -254,22 +248,9 @@ fn two_sqrt_equation_empty(ctx: &VerificationContext<'_>, left: &Expr, right: &E
     let Some((numer, _)) = rational_eval::univariate_fraction(&squared, &Expr::int(0), &var) else {
         return false;
     };
-    if numer.is_zero() {
-        return false;
-    }
-    if sturm::real_root_count(&numer) == Ok(0) {
-        return true;
-    }
-    let Some(roots) = roots_of(&numer) else {
-        return false;
-    };
-    if sturm::real_root_count(&numer) != Ok(roots.len()) {
-        return false;
-    }
-    roots.iter().all(|root| {
-        !in_intrinsic_domain(ctx, &var, root)
-            || super::exact_eval::eval_at_point(ctx.original_problem, &var, root)
-                .is_some_and(|value| !value.is_zero())
+    all_excluded(ctx, &var, &numer, |root| {
+        super::exact_eval::eval_at_point(ctx.original_problem, &var, root)
+            .is_some_and(|value| !value.is_zero())
     })
 }
 
@@ -316,24 +297,26 @@ fn abs_equation_empty(ctx: &VerificationContext<'_>, left: &Expr, right: &Expr) 
     let Some((numer, _)) = rational_eval::univariate_fraction(&lhs_sq, &rhs_sq, &var) else {
         return false;
     };
-    if numer.is_zero() {
-        return false;
-    }
-    if sturm::real_root_count(&numer) == Ok(0) {
-        return true;
-    }
-    let Some(roots) = roots_of(&numer) else {
-        return false;
-    };
-    if sturm::real_root_count(&numer) != Ok(roots.len()) {
-        return false;
-    }
-    roots.iter().all(|root| {
-        !in_intrinsic_domain(ctx, &var, root)
-            || super::exact_eval::eval_at_point(other, &var, root)
-                .and_then(|value| value.sign_real().ok())
-                == Some(Ordering::Less)
-    })
+    all_excluded(ctx, &var, &numer, |root| negative_at(other, &var, root))
+}
+
+fn negative_at(expr: &Expr, var: &SymbolId, root: &QuadSurd) -> bool {
+    super::exact_eval::eval_at_point(expr, var, root).and_then(|value| value.sign_real().ok())
+        == Some(Ordering::Less)
+}
+
+pub(super) fn all_excluded(
+    ctx: &VerificationContext<'_>,
+    var: &SymbolId,
+    numer: &UniPoly,
+    extraneous: impl Fn(&QuadSurd) -> bool,
+) -> bool {
+    !numer.is_zero()
+        && super::interval_roots::certified_cuts(numer).is_some_and(|roots| {
+            roots
+                .iter()
+                .all(|root| in_intrinsic_domain(ctx, var, root) == Some(false) || extraneous(root))
+        })
 }
 
 fn abs_argument(expr: &Expr) -> Option<&Expr> {
@@ -364,7 +347,7 @@ fn same_base_exp_empty(ctx: &VerificationContext<'_>, left: &Expr, right: &Expr)
 fn empty_equation(ctx: &VerificationContext<'_>, left: &Expr, right: &Expr) -> bool {
     if same_base_log_empty(ctx, left, right)
         || super::domain_filter_log_ext::diff_linear_log_empty(ctx, left, right)
-        || sqrt_equation_empty(ctx, left, right)
+        || root_equation_empty(ctx, left, right)
         || two_sqrt_equation_empty(ctx, left, right)
         || super::radical_empty::proves_empty(ctx, left, right)
         || abs_equation_empty(ctx, left, right)

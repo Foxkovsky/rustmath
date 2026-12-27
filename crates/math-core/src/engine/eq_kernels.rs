@@ -119,7 +119,7 @@ pub(crate) fn filter_domain_roots(
 
 fn final_guards(method: MethodId, problem: &Expr, var: &SymbolId) -> Vec<Constraint> {
     match method {
-        MethodId::RadicalEqIsolateSquare => radical_eq::radical_guards(problem, var),
+        MethodId::RadicalEqIsolateSquare => radical_eq::expression_guards(problem, var),
         MethodId::LogarithmicEqStandard => log_eq::log_guards(problem, var),
         _ => Vec::new(),
     }
@@ -409,7 +409,7 @@ fn radical_final(
     problem: &Expr,
     var: &SymbolId,
 ) -> Result<Option<KernelOutcome>, Unsupported> {
-    let guards = radical_eq::radical_guards(problem, var);
+    let guards = radical_eq::expression_guards(problem, var);
     let solution = radical_eq::radical_solution(problem, var)?;
     let result = if solution.kept.is_empty() {
         let result = outcome(

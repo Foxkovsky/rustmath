@@ -412,77 +412,25 @@ fn substitute(expr: &Expr, var: &crate::ast::SymbolId, root: &Expr, depth: usize
         _ => expr.clone(),
     }
 }
-/// Returns the first scope or derived guard violated at `point`.
-pub(crate) fn violated_constraint(
-    domain: &Domain,
-    problem: &Expr,
-    var: &crate::ast::SymbolId,
-    point: &QuadSurd,
-) -> Option<Constraint> {
-    let mut required = BTreeSet::new();
-    collect_required(problem, domain.base_set, &mut required);
-    for constraint in domain.constraints.iter().chain(required.iter()) {
-        let symbols = constraint.expr().free_symbols();
-        if !symbols.is_empty() && !symbols.contains(var) {
-            if required.contains(constraint) && !covers(domain, constraint) {
-                return Some(constraint.clone());
-            }
-            continue;
-        }
-        if !constraint_holds(constraint, var, point) {
-            return Some(constraint.clone());
-        }
-    }
-    None
-}
-fn constraint_holds(constraint: &Constraint, var: &crate::ast::SymbolId, point: &QuadSurd) -> bool {
-    let expr = constraint.expr();
-    if let Expr::Func(FuncKind::Sqrt, args) = expr
-        && let [arg] = args.as_slice()
+#[path = "domain_check_point.rs"]
+mod point;
+pub(super) use point::constraint_holds;
+pub(crate) use point::violated_constraint;
+
+/// A formula that still contains u^0 cannot itself witness u != 0.
+/// Keep the restriction visible even when the surrounding formula is positive.
+pub(super) fn records_zero_powers(active: &Domain, e: &Expr) -> bool {
+    if let Expr::Pow(base, exp) = e
+        && exact_eval::constant_rational(exp).is_some_and(|v| v.is_zero())
+        && !base.free_symbols().is_empty()
+        && !active.constraints.iter().any(|g| {
+            matches!(
+                g,
+                Constraint::NonZero(_) | Constraint::Positive(_) | Constraint::Negative(_)
+            ) && g.expr() == base.as_ref()
+        })
     {
-        let inner = match constraint {
-            Constraint::NonNegative(_) => Constraint::NonNegative(arg.clone()),
-            Constraint::Positive(_) | Constraint::NonZero(_) => Constraint::Positive(arg.clone()),
-            Constraint::Zero(_) => Constraint::Zero(arg.clone()),
-            Constraint::Negative(_) => return false,
-        };
-        return constraint_holds(&inner, var, point);
-    }
-    let sign = if let Some(value) = exact_eval::eval_at_point(expr, var, point) {
-        let Some(s) = surd_sign(&value) else {
-            return false;
-        };
-        s
-    } else if let Expr::Pow(base, exp) = expr
-        && pow_positive_at(base, exp, var, point)
-    {
-        Ordering::Greater
-    } else if let Some(s) = super::exact_log_sum_sign(&substitute_expr(expr, var, &point.to_expr()))
-    {
-        s
-    } else if super::exp_subst_eval::const_exp_product_positive(&substitute_expr(
-        expr,
-        var,
-        &point.to_expr(),
-    )) {
-        Ordering::Greater
-    } else {
-        return false;
-    };
-    constraint.accepts(sign)
-}
-fn pow_positive_at(base: &Expr, exp: &Expr, var: &crate::ast::SymbolId, point: &QuadSurd) -> bool {
-    let base_pos = known_positive(base)
-        || exact_eval::eval_at_point(base, var, point)
-            .and_then(|v| surd_sign(&v))
-            .is_some_and(|s| s == Ordering::Greater);
-    if !base_pos || matches!(exp, Expr::Const(MathConst::I | MathConst::Infinity)) {
         return false;
     }
-    if exact_eval::eval_at_point(exp, var, point).is_some() {
-        return true;
-    }
-    let mut req = BTreeSet::new();
-    collect_required(exp, BaseSet::Real, &mut req);
-    !req.is_empty() && req.iter().all(|c| constraint_holds(c, var, point))
+    !e.any_child(|child| !records_zero_powers(active, child))
 }

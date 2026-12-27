@@ -415,9 +415,30 @@ pub(crate) fn vieta_totals(roots: &[Root]) -> Option<(QuadSurd, QuadSurd)> {
     }
     Some((sum, product))
 }
-pub(crate) use super::solution_sym::{
-    check_no_solution, check_symbolic_identity, check_symbolic_no_solution,
-};
+pub(crate) use super::solution_sym::{check_symbolic_identity, check_symbolic_no_solution};
+
+pub(crate) fn check_no_solution(ctx: &VerificationContext<'_>) -> Option<VerifyFailure> {
+    let symbols = ctx.original_problem.free_symbols();
+    if ctx.active_domain.base_set != crate::ast::BaseSet::Real
+        || symbols.len() != 1
+        || !matches!(ctx.original_problem, Expr::Rel(..))
+    {
+        return super::solution_sym::check_no_solution(ctx);
+    }
+    // A specialized branch may still carry guards on its original parameters.
+    // Prove emptiness using only restrictions derived from the equation itself.
+    let mut domain = crate::ast::Domain::real();
+    super::domain_check::collect_required(
+        ctx.original_problem,
+        domain.base_set,
+        &mut domain.constraints,
+    );
+    super::solution_sym::check_no_solution(&VerificationContext {
+        active_domain: &domain,
+        prior_bindings: ctx.prior_bindings.clone(),
+        ..*ctx
+    })
+}
 pub(crate) fn check_identity(ctx: &VerificationContext<'_>) -> Option<VerifyFailure> {
     let Expr::Rel(RelOp::Eq, left, right) = ctx.original_problem else {
         return Some(VerifyFailure::IdentityUnproved);

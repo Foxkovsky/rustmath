@@ -2,7 +2,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 use math_core::ast::{
     Answer, BaseSet, Completeness, Confidence, Constraint, Expr, Obligation, Opts, Solution,
-    StepDetail, Unsupported,
+    StepDetail,
 };
 use math_core::{parse_protocol, solve, to_expr_for_solve, verify};
 const CASES: &[&str] = &[
@@ -19,12 +19,16 @@ const CASES: &[&str] = &[
     r"{6^((log({x},{6}))^2)+x^(log({x},{6}))=12}",
     r"{z^(log({z},{5}))=25*root({3},{z^4})}",
 ];
-fn checked(text: &str) -> Solution {
+fn proved(text: &str) -> Solution {
     let expr = to_expr_for_solve(&parse_protocol(text).unwrap()).unwrap();
     let s = solve(&expr, &Opts::new()).unwrap_or_else(|e| panic!("{text}: {e:?}"));
     let report = verify(&s);
     assert!(report.passed(), "{text}: {report:?}");
     assert_eq!(s.confidence, Confidence::Proved, "{text}");
+    s
+}
+fn checked(text: &str) -> Solution {
+    let s = proved(text);
     assert!(
         s.steps
             .iter()
@@ -107,16 +111,54 @@ fn changes_of_constants_and_variables() {
 
 #[test]
 fn zeroth_powers_cannot_hide_undefined_points() {
-    for text in [
-        "{root({5},{x+x^0})=1}",
-        "{root({5},{x^2-x+x^0})=1}",
-        "{log({log({x+(x-1)^0},{2})},{3})=0}",
+    for (text, root) in [
+        ("{root({5},{x+x^0})=1}", None),
+        ("{root({2},{(x-1)+((x-1)^0)^0})=1}", None),
+        ("{root({5},{x^2-x+x^0})=1}", Some(1)),
+        ("{root({5},{x^2-x+((x-1)/(x-1))^0})=1}", Some(0)),
+        ("{log({log({x+(x-1)^0},{2})},{3})=0}", None),
+        ("{log({log({x+x^0},{2})},{3})=0}", Some(1)),
     ] {
-        let expr = to_expr_for_solve(&parse_protocol(text).unwrap()).unwrap();
-        assert!(
-            matches!(solve(&expr, &Opts::new()), Err(Unsupported::OutOfScope(_))),
-            "{text}"
-        );
+        let s = proved(text);
+        if text.contains("root(") {
+            assert!(s.steps.iter().any(|step| matches!(&step.detail,
+                Some(StepDetail::RootChecks(items)) if items.iter().any(|item|
+                    item.verdict == math_core::ast::RootVerdict::DomainViolation))));
+        }
+        match (&s.answer, root) {
+            (
+                Answer::NoSolution {
+                    base_set: BaseSet::Real,
+                },
+                None,
+            ) => {}
+            (
+                Answer::RootSet {
+                    roots,
+                    completeness: Completeness::Complete,
+                },
+                Some(n),
+            ) => {
+                assert_eq!(roots.len(), 1);
+                assert_eq!(roots[0].expr, Expr::int(n));
+            }
+            _ => panic!("{text}: {:?}", s.answer),
+        }
+        if text.contains("log(") && root.is_none() {
+            let mut hidden = s.clone();
+            let last = hidden.steps.last_mut().unwrap();
+            assert_eq!(last.args, [Expr::int(1)]);
+            last.args.clear();
+            assert!(!verify(&hidden).passed());
+        }
+        let mut missing = s.clone();
+        let guards = &mut missing.domain.constraints;
+        assert!(guards.iter().any(|g| matches!(g, Constraint::NonZero(_))));
+        guards.retain(|g| !matches!(g, Constraint::NonZero(_)));
+        assert!(!verify(&missing).passed(), "{text}");
+        let mut wrong = s;
+        wrong.answer = proved("{root({5},{x^2-x+1})=1}").answer;
+        assert!(!verify(&wrong).passed(), "{text}");
     }
 
     let mut s = checked("{root({5},{x+1})=1}");

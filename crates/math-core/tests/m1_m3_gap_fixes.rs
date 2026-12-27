@@ -142,6 +142,14 @@ fn forged_solutions_are_still_rejected_by_verifier() -> TestResult {
         "forged radical NoSolution with injected constraint must fail NoSolutionUnproved: {rep:?}"
     );
 
+    // The rejection must survive removal of all optional explanations.
+    forged_nosol
+        .steps
+        .last_mut()
+        .ok_or("missing final step")?
+        .detail = None;
+    assert!(!verify(&forged_nosol).passed());
+
     // 2. Forging a wrong area (80 instead of 84) on 14*cos(2x) over [0, 3*pi] must fail.
     let opts = Opts::new().with_area_mode(true);
     let mut area_sol = solve_verified("{integral_def({0},{3*pi},{14*cos({2*x})},{x})}", &opts)?;

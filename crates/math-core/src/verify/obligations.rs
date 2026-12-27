@@ -323,38 +323,9 @@ fn compositional_result(
     })
 }
 
-fn check_no_solution(ctx: &VerificationContext<'_>, step: &Step) -> Option<VerifyFailure> {
-    if let Some(result) = super::ode_step::reduction::no_solution(ctx, step) {
-        return calc_gate(step, result);
-    }
-    if super::ineq_union_verify::is_union(ctx.original_problem) {
-        return super::ineq_union_verify::check(ctx, step);
-    }
-    if super::lin_elim_ineq_verify::is_lin_elim_system(ctx.original_problem) {
-        return super::lin_elim_ineq_verify::check(ctx, step);
-    }
-    if let Some(result) = super::trig_v43_dispatch::check_sys_no_solution(ctx, step) {
-        return calc_gate(step, result);
-    }
-    if super::ineq_sys_verify::is_system(ctx.original_problem) {
-        if !super::ineq_sys_verify::bound_members(ctx, step) {
-            return Some(VerifyFailure::NoSolutionUnproved);
-        }
-        return super::ineq_sys_verify::check_no_solution(ctx, Some(step));
-    }
-    if super::sos_quad_eq_verify::check(ctx, step)
-        || super::alg_eq_v43_verify::check(ctx, step)
-        || super::rad_eq_v43_verify::check(ctx, step)
-        || super::exp_eq_v43_verify::check(ctx, step)
-        || super::trig_v43_dispatch::check_no_solution(ctx, step)
-    {
-        return None;
-    }
-    match super::trig_eq_verify::check_no_solution(ctx) {
-        Some(result) => calc_gate(step, result),
-        None => super::solution::check_no_solution(ctx),
-    }
-}
+#[path = "obligations_empty.rs"]
+mod empty;
+use empty::check_no_solution;
 
 #[allow(clippy::too_many_lines)]
 fn check_step(ctx: &VerificationContext<'_>, step: &Step) -> Option<VerifyFailure> {

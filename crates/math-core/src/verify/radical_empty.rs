@@ -15,7 +15,7 @@ use super::radical_imply_ext::{
     split_cleared_sqrt_prod, split_monomial_cbrt, split_reciprocal_root, split_sqrt_eq_cbrt,
     split_three_cbrts, split_three_sqrts,
 };
-use super::{eval, exact_eval, interval_scan, radical_imply, rational_eval, sturm};
+use super::{eval, exact_eval, interval_scan, radical_imply, rational_eval};
 
 fn consequence_poly(l1: &Expr, r1: &Expr) -> Option<Expr> {
     if radical_imply::has_abs(l1) || radical_imply::has_abs(r1) {
@@ -64,22 +64,8 @@ pub(super) fn proves_empty(ctx: &VerificationContext<'_>, left: &Expr, right: &E
     let Some((numer, _)) = rational_eval::univariate_fraction(&poly, &Expr::int(0), &var) else {
         return false;
     };
-    if numer.is_zero() {
-        return false;
-    }
-    if sturm::real_root_count(&numer) == Ok(0) {
-        return true;
-    }
-    let Some(roots) = interval_scan::roots_of(&numer) else {
-        return false;
-    };
-    if sturm::real_root_count(&numer) != Ok(roots.len()) {
-        return false;
-    }
-    roots.iter().all(|root| {
-        !interval_scan::in_intrinsic_domain(ctx, &var, root)
-            || exact_eval::eval_at_point(ctx.original_problem, &var, root)
-                .is_some_and(|v| !v.is_zero())
+    interval_scan::all_excluded(ctx, &var, &numer, |root| {
+        exact_eval::eval_at_point(ctx.original_problem, &var, root).is_some_and(|v| !v.is_zero())
             || satisfies_at_surd(left, right, &var, root) == Some(false)
     })
 }

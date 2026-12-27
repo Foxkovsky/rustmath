@@ -303,12 +303,13 @@ fn regression_soundness_and_symbolic_cases() {
     )
     .unwrap();
     assert!(
-        matches!(nonnegative.answer, Answer::IntervalSet { intervals, .. } if intervals == [ray])
+        matches!(&nonnegative.answer, Answer::IntervalSet { intervals, .. } if intervals.as_slice() == [ray])
     );
-    assert_eq!(
-        solve(&expr("{abs({x})=abs({x})}"), &Opts::new()).unwrap_err(),
-        Unsupported::OutOfScope("abs_interval_solution")
-    );
+    let mut full = solve_ok("{abs({x})=abs({x})}");
+    assert!(matches!(&full.answer, Answer::IntervalSet { intervals, .. }
+                     if intervals.as_slice() == [math_core::ast::Interval::all_reals()]));
+    full.answer = nonnegative.answer.clone();
+    assert!(!verify(&full).passed());
     let abs_sqrt = solve(&expr("{abs({x})=root2({x})}"), &Opts::new()).unwrap();
     assert!(math_core::verify(&abs_sqrt).passed());
     assert!(matches!(

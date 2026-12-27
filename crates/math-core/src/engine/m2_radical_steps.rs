@@ -195,7 +195,7 @@ fn same_display(left: &Expr, right: &Expr) -> bool {
 
 fn verified(problem: &Expr, var: &SymbolId, steps: &[Step]) -> bool {
     let mut domain = Domain::real();
-    for guard in radical_eq::radical_guards(problem, var) {
+    for guard in radical_eq::expression_guards(problem, var) {
         domain.insert(guard);
     }
     let ctx = VerificationContext::new(

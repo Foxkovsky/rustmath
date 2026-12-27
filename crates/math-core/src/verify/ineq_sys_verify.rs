@@ -234,8 +234,10 @@ fn matches_system(
         return Some(failure);
     };
     for point in samples.iter().chain(critical.iter()) {
-        let expected = interval_scan::in_intrinsic_domain(ctx, var, point)
-            && items.iter().all(|item| member_holds(item, var, point));
+        let Some(defined) = interval_scan::in_intrinsic_domain(ctx, var, point) else {
+            return Some(failure);
+        };
+        let expected = defined && items.iter().all(|item| member_holds(item, var, point));
         if expected != interval_scan::point_in_intervals(intervals, point) {
             return Some(failure);
         }

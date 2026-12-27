@@ -66,9 +66,9 @@ pub(crate) fn powers_logs_guards(
             guards.push(g);
         }
     }
-    for g in super::radical_eq::radical_guards(problem, var)
+    for g in super::radical_eq::expression_guards(problem, var)
         .into_iter()
-        .chain(super::radical_eq::radical_guards(current, var))
+        .chain(super::radical_eq::expression_guards(current, var))
     {
         if !guards.contains(&g) {
             guards.push(g);

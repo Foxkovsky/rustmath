@@ -2,7 +2,7 @@
 
 use core::cmp::Ordering;
 
-use crate::ast::{Constraint, Expr, FuncKind, SymbolId, Unsupported};
+use crate::ast::{Expr, FuncKind, SymbolId, Unsupported};
 use crate::canon::eval::as_rat;
 use crate::canon::surd::QuadSurd;
 use crate::num::Rat;
@@ -136,14 +136,17 @@ pub(super) fn eval_rat_surd(
     var: &SymbolId,
     point: &QuadSurd,
 ) -> Result<Option<QuadSurd>, Unsupported> {
-    if let Some(poly) = alg_eq::expression_unipoly(expr, var)? {
+    // A polynomial expansion erases the excluded points of a zeroth power.
+    if !crate::poly::unipoly::coordinate::needs_zero_power_guard(expr)
+        && let Some(poly) = alg_eq::expression_unipoly(expr, var)?
+    {
         return Ok(Some(poly.eval_surd(point)?));
     }
     let Some(form) = crate::poly::rational::extract_rational(expr, var)? else {
         return Err(Unsupported::OutOfScope("nested_radicals"));
     };
     let denom = form.denom.eval_surd(point)?;
-    if denom.is_zero() {
+    if denom.is_zero() || !alg_eq::guards_hold(&form.guards, var, &point.to_expr())? {
         return Ok(None);
     }
     let numer = form.numer.eval_surd(point)?;
@@ -402,70 +405,5 @@ fn rewrite_squared_sqrt(expr: &Expr, radicands: &mut Vec<Expr>) -> Option<Expr> 
             .collect::<Option<Vec<_>>>()
             .map(|v| Expr::func(*k, v)),
         other => Some(other.clone()),
-    }
-}
-
-/// Collects every required radicand and negative-power guard of an expression.
-pub(super) fn expression_guards(expr: &Expr, var: &SymbolId) -> Vec<Constraint> {
-    let mut guards = Vec::new();
-    collect_guards(expr, var, &mut guards);
-    guards
-}
-
-fn collect_guards(expr: &Expr, var: &SymbolId, guards: &mut Vec<Constraint>) {
-    match expr {
-        Expr::Func(FuncKind::Sqrt, args) => {
-            if let [radicand] = args.as_slice()
-                && radicand.free_symbols().contains(var)
-            {
-                push_guard(guards, Constraint::non_negative(radicand.clone()));
-            }
-            args.iter().for_each(|arg| collect_guards(arg, var, guards));
-        }
-        Expr::Func(FuncKind::Root, args) => {
-            if let [degree, radicand] = args.as_slice()
-                && int_of(degree).is_none_or(|value| value % 2 == 0)
-                && radicand.free_symbols().contains(var)
-            {
-                push_guard(guards, Constraint::non_negative(radicand.clone()));
-            }
-            args.iter().for_each(|arg| collect_guards(arg, var, guards));
-        }
-        Expr::Func(_, args) | Expr::Add(args) | Expr::Mul(args) => {
-            args.iter().for_each(|arg| collect_guards(arg, var, guards));
-        }
-        Expr::Rel(_, left, right) => {
-            collect_guards(left, var, guards);
-            collect_guards(right, var, guards);
-        }
-        Expr::Pow(base, exp) => {
-            if let Some(r) =
-                as_rat(exp).or_else(|| crate::canon::canon(exp).ok().and_then(|c| as_rat(&c)))
-                && base.free_symbols().contains(var)
-            {
-                if r.is_negative() {
-                    push_guard(guards, Constraint::non_zero(base.as_ref().clone()));
-                }
-                if r.denom().to_i64().is_some_and(|d| d >= 2 && d % 2 == 0) {
-                    push_guard(guards, Constraint::non_negative(base.as_ref().clone()));
-                }
-            }
-            collect_guards(base, var, guards);
-            collect_guards(exp, var, guards);
-        }
-        _ => {}
-    }
-}
-
-fn push_guard(guards: &mut Vec<Constraint>, guard: Constraint) {
-    if !guards.contains(&guard) {
-        guards.push(guard);
-    }
-}
-
-fn int_of(expr: &Expr) -> Option<i64> {
-    match expr {
-        Expr::Int(value) => value.to_i64(),
-        _ => None,
     }
 }

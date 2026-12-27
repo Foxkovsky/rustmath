@@ -108,6 +108,18 @@ fn common_preimage(c: &coordinate::common::Coordinate, t: &Q) -> Option<Vec<(Exp
     };
     Some(vec![(x, valid)])
 }
+fn log_candidate(argument: &P, base: &Rat, excluded: &[P], t: &Q) -> Option<Vec<(Expr, bool)>> {
+    let x = logarithmic(base, argument, t)?;
+    if !excluded.is_empty() {
+        let point = Q::try_from_expr(&x).ok()??;
+        for hole in excluded {
+            if hole.eval_surd(&point).ok()?.is_zero() {
+                return Some(vec![(x, false)]);
+            }
+        }
+    }
+    Some(vec![(x, true)])
+}
 fn back(shape: &S, t: &Q) -> Option<Vec<(Expr, bool)>> {
     let nonnegative = |v: &Q| Some(!v.sign_real().ok()?.is_lt());
     let good = match shape {
@@ -119,8 +131,13 @@ fn back(shape: &S, t: &Q) -> Option<Vec<(Expr, bool)>> {
             return Some(vec![(t.to_expr(), true), (minus.to_expr(), true)]);
         }
         S::Common(c) => return common_preimage(c, t),
-        S::Log { argument, base, .. } => {
-            return Some(vec![(logarithmic(base, argument, t)?, true)]);
+        S::Log {
+            argument,
+            base,
+            excluded,
+            ..
+        } => {
+            return log_candidate(argument, base, excluded, t);
         }
         S::Triple(a, b, c) => {
             let aa = a.eval_surd(t).ok()?;
@@ -201,6 +218,14 @@ fn candidates(shape: &S, p: &P) -> Option<(Answer, Vec<Expr>)> {
         }
     }
     if keep.is_empty() {
+        if matches!(shape, S::Log { excluded, .. } if !excluded.is_empty()) && !reject.is_empty() {
+            return Some((
+                Answer::NoSolution {
+                    base_set: crate::ast::BaseSet::Real,
+                },
+                reject.into_iter().collect(),
+            ));
+        }
         return None;
     }
     let discarded = reject.difference(&keep).cloned().collect();
@@ -300,6 +325,18 @@ pub(super) fn solve(problem: &Expr, var: &SymbolId, method: MethodId) -> Option<
     solve_coordinate(problem, var, method)
 }
 
+fn reduction_rule(method: MethodId, shape: &S) -> &'static str {
+    match shape {
+        _ if method == MethodId::LogarithmicEqStandard => "kernel_apply_log_rules",
+        S::Power(..) => "kernel_normalize_standard_form",
+        S::Common(c) if c.denominator == P::one() => "kernel_normalize_standard_form",
+        S::Isolated(..) | S::FracPower { .. } | S::Triple(..) | S::Nested(..) => {
+            "kernel_raise_both_sides"
+        }
+        _ => "kernel_clear_denominators",
+    }
+}
+
 fn solve_coordinate(problem: &Expr, var: &SymbolId, method: MethodId) -> Option<KernelOutcome> {
     let shape = coordinate::parse(problem, var)?;
     if let Some(empty) = frac_power_no_solution(problem, &shape) {
@@ -334,28 +371,25 @@ fn solve_coordinate(problem: &Expr, var: &SymbolId, method: MethodId) -> Option<
     let mut guards = BTreeSet::new();
     functions_domain::collect_domain(problem, &mut guards);
     out.guards = guards.into_iter().collect();
-    out.step.rule = Some(if method == MethodId::LogarithmicEqStandard {
-        "kernel_apply_log_rules"
-    } else if matches!(shape, S::Power(..))
-        || matches!(&shape,S::Common(c) if c.denominator==P::one())
-    {
-        "kernel_normalize_standard_form"
-    } else if matches!(
-        shape,
-        S::Isolated(..) | S::FracPower { .. } | S::Triple(..) | S::Nested(..)
-    ) {
-        "kernel_raise_both_sides"
-    } else {
-        "kernel_clear_denominators"
-    });
+    out.step.rule = Some(reduction_rule(method, &shape));
     attach_proof(&mut out, &relation, &p, &symbol, &atom, var)?;
-    let mut last = kernels::outcome(
-        relation,
-        Obligation::DomainFilter { discarded },
-        None,
-        vec![],
-    )
-    .step;
+    let mut last = if matches!(out.answer, Some(Answer::NoSolution { .. })) {
+        let last = kernels::outcome(
+            relation,
+            Obligation::NoSolutionProof,
+            None,
+            discarded.clone(),
+        );
+        super::eq_kernels::with_root_checks(last, problem, var, &out.guards, &[], &discarded).step
+    } else {
+        kernels::outcome(
+            relation,
+            Obligation::DomainFilter { discarded },
+            None,
+            vec![],
+        )
+        .step
+    };
     last.rule = Some("kernel_filter_domain_roots");
     out.extra_steps.push((None, last));
     Some(out)

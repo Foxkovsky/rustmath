@@ -341,8 +341,8 @@ pub(super) fn empty_shape_inequality(ctx: &VerificationContext<'_>, op: RelOp) -
         return false;
     };
     critical.iter().chain(samples.iter()).all(|point| {
-        !(super::interval_scan::in_intrinsic_domain(ctx, &var, point)
-            && holds_at(ctx.original_problem, &var, point, op))
+        super::interval_scan::in_intrinsic_domain(ctx, &var, point)
+            .is_some_and(|defined| !defined || !holds_at(ctx.original_problem, &var, point, op))
     })
 }
 

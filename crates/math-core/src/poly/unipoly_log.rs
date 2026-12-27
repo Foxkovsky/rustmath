@@ -33,7 +33,8 @@ fn nested(l: &Expr, r: &Expr, x: &SymbolId) -> Option<Shape> {
             (inner, 1)
         };
         let (arg, b) = log(atom)?;
-        if let Some(p) = P::from_expr(arg, x).ok()?
+        let (body, excluded) = super::zero::split(arg, x)?;
+        if let Some(p) = P::from_expr(&body, x).ok()?
             && p.degree() == Some(1)
         {
             let mut coeffs = vec![Rat::zero(); k + 1];
@@ -43,6 +44,7 @@ fn nested(l: &Expr, r: &Expr, x: &SymbolId) -> Option<Shape> {
                 atom: atom.clone(),
                 base: b,
                 argument: p,
+                excluded,
                 polynomial: P::from_coeffs(coeffs).ok()?,
             });
         }
@@ -208,6 +210,7 @@ pub(super) fn parse(l: &Expr, r: &Expr, x: &SymbolId) -> Option<Shape> {
     };
     Some(Shape::Log {
         atom: Expr::func(FuncKind::Log, vec![arg.clone(), b]),
+        excluded: Vec::new(),
         base,
         argument: P::from_expr(&arg, x).ok()??,
         polynomial: p,

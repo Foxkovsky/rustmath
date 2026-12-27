@@ -97,7 +97,7 @@ fn domain_guards(
             .into_iter()
             .map(Constraint::non_zero)
             .collect(),
-        MethodId::RadicalEqIsolateSquare => radical_eq::radical_guards(problem, var),
+        MethodId::RadicalEqIsolateSquare => radical_eq::expression_guards(problem, var),
         MethodId::LogarithmicEqStandard => log_eq::log_guards(problem, var),
         MethodId::PowersLogsStandard => {
             let mut guards = Vec::new();

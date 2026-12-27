@@ -56,14 +56,13 @@ pub(super) enum Form {
     Extended(super::radical_eq_ext::ExtForm),
 }
 
-/// Collects every required radicand guard of the equation.
-pub(crate) fn radical_guards(problem: &Expr, var: &SymbolId) -> Vec<Constraint> {
-    super::m2_radical_filter::expression_guards(problem, var)
-}
-
-/// Collects every required radicand guard of an arbitrary relation or expression.
+/// Keep the restrictions of the original expression before reducing a radical.
 pub(crate) fn expression_guards(expr: &Expr, var: &SymbolId) -> Vec<Constraint> {
-    super::m2_radical_filter::expression_guards(expr, var)
+    super::real_domain::intrinsic_domain(expr)
+        .constraints
+        .into_iter()
+        .filter(|guard| guard.expr().free_symbols().contains(var))
+        .collect()
 }
 
 /// Parses `sqrt(A) = B`, `sqrt(A) + sqrt(B) = C`, or `root(n, A) = B`.
@@ -419,8 +418,17 @@ pub(crate) fn radical_solution(
     }
     let mut kept = Vec::new();
     let mut discarded = Vec::new();
+    // The parsed radical may already have simplified its radicand.
+    let mut exclusions = Vec::new();
+    if crate::poly::unipoly::coordinate::needs_zero_power_guard(problem) {
+        let (_, holes) = crate::poly::unipoly::coordinate::zero::split(problem, var)
+            .ok_or(Unsupported::OutOfScope("coordinate_zero_power_domain"))?;
+        exclusions.extend(holes.iter().map(|p| p.to_expr(var)));
+    }
     for (expr, multiplicity) in extraction.roots {
-        if super::m2_radical_filter::satisfies_form(&form, problem, var, &expr)? {
+        if alg_eq::guards_hold(&exclusions, var, &expr)?
+            && super::m2_radical_filter::satisfies_form(&form, problem, var, &expr)?
+        {
             kept.push(Root { expr, multiplicity });
         } else {
             discarded.push(expr);

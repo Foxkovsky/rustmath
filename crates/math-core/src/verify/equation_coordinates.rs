@@ -115,6 +115,7 @@ fn certificate(ctx: &VerificationContext<'_>, e: &Expr) -> Option<Certificate> {
 
 fn domain(ctx: &VerificationContext<'_>, e: &Expr) -> bool {
     domain_check::intrinsic_only(ctx.active_domain, ctx.original_problem)
+        && domain_check::records_zero_powers(ctx.active_domain, ctx.original_problem)
         && domain_check::check_domain(ctx.active_domain, ctx.original_problem, e).is_ok()
 }
 pub(super) fn implication(ctx: &VerificationContext<'_>, step: &Step) -> Option<bool> {
@@ -239,10 +240,13 @@ fn log_preimage(p: &P, b: &Rat, t: &Q) -> Option<Expr> {
     }
     Some(Expr::pow(Q::from_rat(b).to_expr(), t.to_expr()))
 }
-fn sets(c: &Certificate) -> Option<(BTreeSet<Expr>, BTreeSet<Expr>)> {
+fn sets(
+    ctx: &VerificationContext<'_>,
+    c: &Certificate,
+) -> Option<(BTreeSet<Expr>, BTreeSet<Expr>)> {
     let mut keep = BTreeSet::new();
     let mut rejected = BTreeSet::new();
-    for t in interval_scan::roots_of(&c.poly)? {
+    for t in super::interval_roots::certified_cuts(&c.poly)? {
         if !c.poly.eval_surd(&t).ok()?.is_zero() {
             return None;
         }
@@ -263,7 +267,16 @@ fn sets(c: &Certificate) -> Option<(BTreeSet<Expr>, BTreeSet<Expr>)> {
             S::Power(n, ..) => power_preimage(*n, &t)?,
             S::Reciprocal { p, q, n, .. } if !t.is_zero() => inverse(p, q, *n, &t)?,
             S::Offset { p, q, .. } => inverse(p, q, 2, &t)?,
-            S::Log { base, argument, .. } => vec![(log_preimage(argument, base, &t)?, true)],
+            S::Log { base, argument, .. } => {
+                let x = log_preimage(argument, base, &t)?;
+                let valid = if coordinate::needs_zero_power_guard(ctx.original_problem) {
+                    let point = Q::try_from_expr(&x).ok()??;
+                    interval_scan::in_intrinsic_domain(ctx, ctx.target_var?, &point)?
+                } else {
+                    true
+                };
+                vec![(x, valid)]
+            }
             S::FracPower { p, m, n, a, c }
                 if p.degree()? > 1 && !(m % 2 == 1 && p.degree()? <= 2) =>
             {
@@ -282,6 +295,27 @@ fn sets(c: &Certificate) -> Option<(BTreeSet<Expr>, BTreeSet<Expr>)> {
     rejected.retain(|v| !keep.contains(v));
     Some((keep, rejected))
 }
+pub(super) fn empty(ctx: &VerificationContext<'_>, step: &Step) -> Option<bool> {
+    let c = certificate(ctx, &step.before)?;
+    let S::Log { excluded, .. } = &c.shape else {
+        return None;
+    };
+    if excluded.is_empty() {
+        return None;
+    }
+    let valid = matches!(
+        ctx.answer,
+        Some(Answer::NoSolution {
+            base_set: BaseSet::Real
+        })
+    ) && step.before == step.after
+        && domain(ctx, &step.before)
+        && sets(ctx, &c).is_some_and(|(kept, rejected)| {
+            kept.is_empty() && !rejected.is_empty() && step.args.iter().eq(rejected.iter())
+        });
+    Some(valid)
+}
+
 pub(super) fn filter(
     ctx: &VerificationContext<'_>,
     step: &Step,
@@ -312,7 +346,7 @@ pub(super) fn filter(
             && common::cubic(c, roots) == Some(true);
         return Some((!valid).then_some(VerifyFailure::NonZeroResidual));
     }
-    let Some((mut keep, mut reject)) = sets(&cert) else {
+    let Some((mut keep, mut reject)) = sets(ctx, &cert) else {
         return Some(failure);
     };
     let valid = ctx.active_domain.base_set == BaseSet::Real
@@ -333,148 +367,6 @@ mod common;
 #[path = "equation_mixed.rs"]
 mod mixed;
 
-fn power_preimage(n: i64, t: &Q) -> Option<Vec<(Expr, bool)>> {
-    let negative = t.sign_real().ok()?.is_lt();
-    if n % 2 == 0 && negative {
-        return Some(vec![]);
-    }
-    let magnitude = if negative {
-        Q::from_rat(&Rat::zero()).checked_sub(t).ok()?
-    } else {
-        t.clone()
-    };
-    let root = Expr::func(
-        crate::ast::FuncKind::Root,
-        vec![Expr::int(n), magnitude.to_expr()],
-    );
-    let mut out = Vec::new();
-    if !negative {
-        out.push((root.clone(), true));
-    }
-    if negative || n % 2 == 0 {
-        out.push((Expr::mul(vec![Expr::int(-1), root]), true));
-    }
-    Some(out)
-}
-
-fn monomial_affine_degree(p: &P) -> Option<(u32, Rat, Rat)> {
-    let deg = p.degree()?;
-    if deg == 0 || (1..deg).any(|k| !p.coeff(k).is_zero()) {
-        return None;
-    }
-    Some((u32::try_from(deg).ok()?, p.coeff(deg), p.coeff(0)))
-}
-
-fn frac_power_reduction(
-    p: &P,
-    m: u32,
-    n: u32,
-    a: &Rat,
-    c: &Rat,
-    x: &SymbolId,
-) -> Option<(P, Expr)> {
-    let rhs = c.neg_val().checked_div(a).ok()?;
-    if rhs.is_negative() && (m.is_multiple_of(2) || n.is_multiple_of(2)) {
-        return None;
-    }
-    let rhs_pow_n = rhs.checked_pow(i32::try_from(n).ok()?).ok()?;
-    let atom_for = |d: u32| {
-        if d == 1 {
-            Expr::Symbol(x.clone())
-        } else {
-            Expr::pow(Expr::Symbol(x.clone()), Expr::int(i64::from(d)))
-        }
-    };
-    if m == 2 {
-        let (d, pd, p0) = monomial_affine_degree(p)?;
-        let lin = P::from_coeffs(vec![p0, pd]).ok()?;
-        let poly = lin
-            .checked_mul(&lin)
-            .ok()?
-            .checked_sub(&P::constant(rhs_pow_n))
-            .ok()?;
-        return Some((poly, atom_for(d)));
-    }
-    let k = super::ineq_power_verify::exact_nth_root_rat(&rhs_pow_n, m)?;
-    if m % 2 == 1 {
-        if p.degree()? <= 2 {
-            return Some((
-                p.checked_sub(&P::constant(k)).ok()?,
-                Expr::Symbol(x.clone()),
-            ));
-        }
-        let (d, pd, p0) = monomial_affine_degree(p)?;
-        let poly = P::from_coeffs(vec![p0.checked_sub(&k).ok()?, pd]).ok()?;
-        return Some((poly, atom_for(d)));
-    }
-    let (d, pd, p0) = monomial_affine_degree(p)?;
-    let lin = P::from_coeffs(vec![p0, pd]).ok()?;
-    let k2 = k.checked_pow(2).ok()?;
-    let poly = lin
-        .checked_mul(&lin)
-        .ok()?
-        .checked_sub(&P::constant(k2))
-        .ok()?;
-    Some((poly, atom_for(d)))
-}
-
-fn rat_to_expr(v: &Rat) -> Expr {
-    if v.is_integer() {
-        Expr::Int(v.numer())
-    } else {
-        Expr::Rat(v.clone())
-    }
-}
-
-fn frac_power_preimage(
-    p: &P,
-    m: u32,
-    n: u32,
-    a: &Rat,
-    c: &Rat,
-    t: &Q,
-) -> Option<Vec<(Expr, bool)>> {
-    let (d, pd, p0) = monomial_affine_degree(p)?;
-    if !t.b().is_zero() {
-        return None;
-    }
-    let rhs = c.neg_val().checked_div(a).ok()?;
-    let rhs_pow_n = rhs.checked_pow(i32::try_from(n).ok()?).ok()?;
-    let tv = t.a();
-    let pv = pd.checked_mul(tv).ok()?.checked_add(&p0).ok()?;
-    if pv.checked_pow(i32::try_from(m).ok()?).ok()? != rhs_pow_n {
-        return None;
-    }
-    if n.is_multiple_of(2) && pv.is_negative() {
-        return Some(vec![]);
-    }
-    if tv.is_zero() {
-        return Some(vec![(Expr::int(0), true)]);
-    }
-    if d.is_multiple_of(2) && tv.is_negative() {
-        return Some(vec![]);
-    }
-    if d == 2 {
-        let pos = Q::from_sqrt_rat(tv).ok()?;
-        let neg = pos.checked_mul(&Q::from_rat(&Rat::from_i64(-1))).ok()?;
-        return Some(vec![(pos.to_expr(), true), (neg.to_expr(), true)]);
-    }
-    let root = if let Some(exact) = super::ineq_power_verify::exact_nth_root_rat(tv, d) {
-        rat_to_expr(&exact)
-    } else if tv.is_negative() {
-        Expr::mul(vec![
-            Expr::int(-1),
-            Expr::root(Expr::int(i64::from(d)), rat_to_expr(&tv.neg_val())),
-        ])
-    } else {
-        Expr::root(Expr::int(i64::from(d)), rat_to_expr(tv))
-    };
-    Some(if d.is_multiple_of(2) {
-        vec![
-            (root.clone(), true),
-            (Expr::mul(vec![Expr::int(-1), root]), true),
-        ]
-    } else {
-        vec![(root, true)]
-    })
-}
+#[path = "equation_power_preimage.rs"]
+mod power;
+use power::{frac_power_preimage, frac_power_reduction, power_preimage};

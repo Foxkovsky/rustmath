@@ -377,7 +377,7 @@ pub(crate) fn proves_empty_exp_log(ctx: &VerificationContext<'_>) -> bool {
     sturm::real_root_count(&numer) == Ok(roots.len())
         && roots
             .iter()
-            .all(|r| !interval_scan::in_intrinsic_domain(ctx, &var, r))
+            .all(|r| interval_scan::in_intrinsic_domain(ctx, &var, r) == Some(false))
 }
 
 /// Proves a substituted constant exponential-log equality holds (`left == right`).

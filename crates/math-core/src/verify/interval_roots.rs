@@ -325,7 +325,7 @@ pub(super) fn single_abs_empty(
     roots_of(&numer).is_some_and(|roots| {
         roots.len() == count
             && roots.iter().all(|r| {
-                !super::interval_scan::in_intrinsic_domain(ctx, var, r)
+                super::interval_scan::in_intrinsic_domain(ctx, var, r) == Some(false)
                     || !super::interval_scan::holds_at(
                         ctx.original_problem,
                         var,
