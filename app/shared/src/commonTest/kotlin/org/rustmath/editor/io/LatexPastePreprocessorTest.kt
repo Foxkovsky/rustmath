@@ -304,6 +304,20 @@ class LatexPastePreprocessorTest {
     }
 
     @Test
+    fun pastedDefinitionsKeepCallsSeparateFromImplicitAndExplicitProducts() {
+        assertPaste("{function({f},{x})=x^2}", "f(x)=x²")
+        assertPaste("{function({g},{u})=u+1}", "g(u) = u+1")
+        assertPaste("{f*(x)=x^2}", "f*(x)=x²")
+        assertPaste("{a*(x)=x^2}", "a(x)=x²")
+        assertPaste("{f*(x)+1}", "f(x)+1")
+        assertPaste("{f*(x+1)=x^2}", "f(x+1)=x²")
+        assertPaste("{2f*(x)=x}", "2f(x)=x")
+        val system = toProto("""\begin{cases}f(x)=x^2 \\ f(-x)=f(x) \\ g(x)=f*(x)+2\end{cases}""")
+        assertTrue("function({f},{-x})" in system && "function({g},{x})" in system, system)
+        assertTrue("f*(x)+2" in system, system)
+    }
+
+    @Test
     fun splitsDoubleInequalitiesWithoutLosingTheirSharedOperandOrDirection() {
         assertPaste(
             "{system({<=({6},{x^2+5x+6})},{<=({x^2+5x+6},{12})})}",

@@ -18,6 +18,7 @@ import kotlin.test.Test
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import org.rustmath.bridge.NativeSolverClient
+import org.rustmath.editor.io.ProtocolSerializer
 import org.rustmath.editor.io.TextToAstParser
 import org.rustmath.model.CalcLineDto
 import org.rustmath.model.CaseItemDto
@@ -26,6 +27,7 @@ import org.rustmath.model.DisplayNodeKindDto
 import org.rustmath.model.LocaleDto
 import org.rustmath.model.SolveRequest
 import org.rustmath.model.SolveResponse
+import org.rustmath.model.StackDelimDto
 import org.rustmath.model.StepCardDto
 import org.rustmath.model.StepDetailDto
 import org.rustmath.model.SubProofDto
@@ -120,6 +122,30 @@ class VerticalStepsRenderTest {
             render(rhs, "quotient").contentEquals(render(swapped, "quotient_swapped")),
             "Changing the order of the factors must change the rendered calculation",
         )
+    }
+
+    @Test
+    fun aPastedFunctionAndItsUniversalConditionRemainVisibleTogether() {
+        val input = """f(x)=(c-12)x^3+3(c-12)x^2+6x+7,\quad \frac{d}{dx}\left((c-12)x^3+3(c-12)x^2+6x+7\right)\ge 0,\quad \forall x\in\mathbb{R}"""
+        val protocol = ProtocolSerializer.serialize(TextToAstParser.parse(input))
+        val response = NativeSolverClient.solve(SolveRequest(protocol, locale = LocaleDto.RU))
+        assertTrue(response.ok && response.verify.passed, "$protocol ${response.error}")
+        val problem = requireNotNull(response.problemDisplay)
+        val rows = (problem.node as DisplayNodeKindDto.Stack).rows
+        assertTrue(rows.size == 3)
+        val shortened = problem.copy(node = DisplayNodeKindDto.Stack(StackDelimDto.BRACE, rows.dropLast(1)))
+        for (theme in listOf(ThemeMode.LIGHT, ThemeMode.DARK)) {
+            fun render(suffix: String, result: SolveResponse) = renderPng(
+                "universal_${theme.name.lowercase()}$suffix", width = 640, height = 1520, theme = theme,
+            ) {
+                ProvideAppLocale(LocaleDto.RU) {
+                    ProvideFluidMotion(userMotionScale = 0f) {
+                        StepsScreen(result, 0, uiStringsFor(LocaleDto.RU), {}, {}, {})
+                    }
+                }
+            }
+            assertFalse(render("", response).contentEquals(render("_missing_domain", response.copy(problemDisplay = shortened))))
+        }
     }
 
     @Test

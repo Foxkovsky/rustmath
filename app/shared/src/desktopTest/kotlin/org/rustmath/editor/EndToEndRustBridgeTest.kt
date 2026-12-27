@@ -177,10 +177,34 @@ class EndToEndRustBridgeTest {
                 if (variable == "a") {
                     assertTrue("-12/5" in result.answer && "0" in result.answer, result.answer)
                 } else {
+                    assertTrue("\\forall x \\in \\mathbb{R}" in math, math)
+                    assertTrue("f\\left(x\\right)" in math, math)
                     assertTrue("12" in result.answer && "14" in result.answer, result.answer)
                 }
             }
         }
+    }
+
+    @Test
+    fun aFunctionSymbolNeverBecomesACoefficientDividedByItsArgument() {
+        val definition = """f(x)=x^3+6x^2-3x+3,\quad x\in\left(-5,\frac{1}{5}\right)"""
+        val root = MathEditorEngine.reduce(EditorState.EMPTY, EditorCommand.PasteText(definition)).root
+        val ready = ProtocolSerializer.validate(root) as InputValidation.Ready
+        assertTrue("function({f},{x})" in ready.protocol, ready.protocol)
+        val protocol = SolveRequest(ready.protocol, locale = LocaleDto.EN)
+        for (request in listOf(protocol, protocol.copy(protocolInput = "", editorAst = ready.ast))) {
+            val result = NativeSolverClient.solve(request)
+            // f(0) = 3. Treating the left-hand side as f times x wrongly rules out this point.
+            assertTrue(!result.ok || "no solution" !in result.answer, result.answer)
+        }
+        val atZero = TextToAstParser.parse("""f(0),\ f(x)=x^3+6x^2-3x+3""")
+        assertEquals("3", solveBothWays(atZero, LocaleDto.EN).answer)
+        val evaluation = """f(2),\ f(x)=\frac{x}{5}+\frac{3}{x}+\frac{1}{10}"""
+        val expr = MathEditorEngine.reduce(EditorState.EMPTY, EditorCommand.PasteText(evaluation)).root
+        val wire = ProtocolSerializer.serialize(expr)
+        assertTrue("function({f},{x})" in wire && "function({f},{2})" in wire, wire)
+        val result = solveBothWays(expr, LocaleDto.EN)
+        assertEquals("2", result.answer)
     }
 
     @Test

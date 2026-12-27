@@ -82,6 +82,41 @@ internal object SmartPasteNormalizer {
         return visit(row, 0)
     }
 
+    /** A pasted definition binds a function name throughout its problem, including calls before the definition. */
+    fun recognizeFunctionDefinitions(problem: RowNode): RowNode {
+        val defined = mutableSetOf<String>()
+        fun collect(row: RowNode) {
+            val nodes = row.children
+            fun token(index: Int) = nodes.getOrNull(index) as? MathNode.Token
+            for ((i, node) in nodes.withIndex()) {
+                if (node is MathNode.Token && node.kind == TokenKind.VARIABLE && node.text in AstCallBuilders.FUNCTION_SYMBOLS &&
+                    (i == 0 || token(i - 1)?.kind == TokenKind.COMMA || token(i - 1)?.kind == TokenKind.LPAREN) &&
+                    token(i + 1)?.kind == TokenKind.LPAREN && token(i + 2)?.kind == TokenKind.VARIABLE &&
+                    token(i + 3)?.kind == TokenKind.RPAREN && token(i + 4)?.text == "=" && i + 5 < nodes.size
+                ) defined.add(node.text)
+                for (slot in node.activeSlotIndices()) collect(node.slotAt(slot))
+            }
+        }
+        collect(problem)
+        return if (defined.isEmpty()) problem else markCalls(problem, defined)
+    }
+
+    private fun markCalls(row: RowNode, names: Set<String>): RowNode = RowNode(row.children.mapIndexed { i, node ->
+        if (node is MathNode.Token && node.kind == TokenKind.VARIABLE &&
+            node.text in names && row.children.getOrNull(i + 1)?.isLParen() == true
+        ) {
+            MathNode.FuncHead(node.text)
+        } else {
+            var current = node
+            for (slot in node.activeSlotIndices()) {
+                val nested = node.slotAt(slot)
+                val updated = markCalls(nested, names)
+                if (updated != nested) current = current.withSlot(slot, updated)
+            }
+            current
+        }
+    })
+
     // Split only a complete top-level chain. Reuse its parsed middle operand verbatim.
     fun expandInequalityChain(row: RowNode): RowNode {
         var depth = 0
@@ -101,11 +136,7 @@ internal object SmartPasteNormalizer {
             }
         }
         if (depth != 0 || first <= 0 || second <= first + 1 || second >= row.size - 1) return row
-        val nodes = row.children.mapIndexed { i, node ->
-            if (node is MathNode.Token && node.kind == TokenKind.VARIABLE &&
-                node.text in AstCallBuilders.FUNCTION_SYMBOLS && row.children.getOrNull(i + 1)?.isLParen() == true
-            ) MathNode.FuncHead(node.text) else node
-        }
+        val nodes = markCalls(row, AstCallBuilders.FUNCTION_SYMBOLS).children
         val left = RowNode(nodes.take(second))
         val right = RowNode(nodes.drop(first + 1))
         return RowNode(listOf(MathNode.SystemNode(listOf(left, right))))

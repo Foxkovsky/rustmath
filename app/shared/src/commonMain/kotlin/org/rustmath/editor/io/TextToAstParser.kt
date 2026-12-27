@@ -30,8 +30,11 @@ object TextToAstParser {
             LatexAlgebraNormalizer.unwrapProtocolCalls(unwrapped)
         } else SmartPasteNormalizer.normalizePlaintext(unwrapped)
         val row = Parser(normalized, preserveInlineDivision = isProtocol).parseRow(stopChars = emptySet())
-        val result = if (isProtocol) row else SmartPasteNormalizer.expandInequalityChain(row)
-        return if (SmartPasteNormalizer.withinBudget(result)) result else RowNode()
+        if (!SmartPasteNormalizer.withinBudget(row)) return RowNode()
+        if (isProtocol) return row
+        val expanded = SmartPasteNormalizer.expandInequalityChain(row)
+        if (expanded !== row && !SmartPasteNormalizer.withinBudget(expanded)) return RowNode()
+        return SmartPasteNormalizer.recognizeFunctionDefinitions(expanded)
     }
 
     /**
