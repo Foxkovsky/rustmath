@@ -6,6 +6,26 @@ use crate::Locale;
 pub(super) struct Label([&'static str; 8]);
 
 impl Label {
+    pub(super) const NUMERIC_WITNESSES: Self = Self([
+        "Found solutions checked numerically. Others may exist.",
+        "Найденные решения проверены численно. Возможны и другие.",
+        "Soluciones comprobadas numéricamente. Podría haber otras.",
+        "Solutions vérifiées numériquement. D’autres sont possibles.",
+        "Lösungen numerisch geprüft. Weitere sind möglich.",
+        "تم التحقق من الحلول المعروضة عدديًا. قد توجد حلول أخرى.",
+        "已对列出的解做数值检验，可能还有其他解。",
+        "Soluções verificadas numericamente. Pode haver outras.",
+    ]);
+    pub(super) const PROVED_WITNESSES: Self = Self([
+        "Listed solutions proven correct. Others may exist.",
+        "Верность найденных решений доказана. Возможны и другие.",
+        "Se demostró que las soluciones indicadas son válidas. Podría haber otras.",
+        "Validité des solutions indiquées démontrée. D’autres sont possibles.",
+        "Angegebene Lösungen nachweislich korrekt. Weitere sind möglich.",
+        "ثبتت صحة الحلول المعروضة. قد توجد حلول أخرى.",
+        "已证明所列解均正确，可能还有其他解。",
+        "A validade das soluções listadas foi provada. Pode haver outras.",
+    ]);
     pub(super) const READ_INVERSE: Self = Self([
         "Read the inverse from the right block",
         "Выпишем обратную матрицу из правого блока",

@@ -11,6 +11,25 @@ use crate::dto_detail::{ActionHintDto, ConditionalBranchDto, PropertySectionDto,
 use crate::dto_display::{DisplayNode, TextSpanDto};
 use crate::dto_plot::PlotDataDto;
 
+/// Coverage of a set of solutions, separate from verification confidence.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CompletenessDto {
+    /// Every solution is accounted for.
+    Complete,
+    /// Verification covers the returned candidates only.
+    SoundOnly,
+}
+
+impl CompletenessDto {
+    pub(crate) fn of(claim: Option<math_core::Completeness>) -> Option<Self> {
+        claim.map(|value| match value {
+            math_core::Completeness::Complete => Self::Complete,
+            _ => Self::SoundOnly,
+        })
+    }
+}
+
 /// Output locale requested by the caller.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -194,6 +213,9 @@ pub struct AlternativeDto {
     pub verified: bool,
     #[serde(default)]
     pub confidence: String,
+    /// Optional claim about whether all solutions have been found.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub completeness: Option<crate::dto::CompletenessDto>,
     #[serde(default)]
     pub confidence_label: String,
     #[serde(default)]
@@ -275,6 +297,9 @@ pub struct SolveResponse {
     pub verified: bool,
     #[serde(default)]
     pub confidence: String,
+    /// Optional claim about whether all solutions have been found.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub completeness: Option<crate::dto::CompletenessDto>,
     #[serde(default)]
     pub confidence_label: String,
     #[serde(default)]

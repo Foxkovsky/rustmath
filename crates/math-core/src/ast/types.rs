@@ -298,6 +298,14 @@ impl Answer {
             | Self::PeriodicSet { completeness, .. }
             | Self::SystemSolution { completeness, .. }
             | Self::SolutionTuples { completeness, .. } => Some(*completeness),
+            Self::Ode(solution) => Some(solution.completeness),
+            Self::Conditional { branches }
+                if branches
+                    .iter()
+                    .any(|b| b.answer.completeness() == Some(Completeness::SoundOnly)) =>
+            {
+                Some(Completeness::SoundOnly)
+            }
             _ => None,
         }
     }

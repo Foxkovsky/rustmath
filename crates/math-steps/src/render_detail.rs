@@ -16,7 +16,7 @@ use crate::catalog::Catalog;
 use crate::render::render_step_cards;
 pub(crate) use crate::render_sections::render_structured_sections;
 use crate::render_spans::{
-    condition_spans, render_answer_spans, render_answer_text, render_confidence,
+    condition_spans, render_answer_confidence, render_answer_spans, render_answer_text,
 };
 use crate::render_step_detail::substep_count;
 use crate::{StepsError, TheoryCard};
@@ -192,7 +192,12 @@ pub(crate) fn render_branches(
                 domain: render_domain(&domain, locale),
                 domain_spans: render_domain_spans(&domain, locale),
                 confidence: branch.confidence,
-                confidence_label: render_confidence(branch.confidence, locale),
+                completeness: branch.answer.completeness(),
+                confidence_label: render_answer_confidence(
+                    &branch.answer,
+                    branch.confidence,
+                    locale,
+                ),
             })
         })
         .collect()
@@ -290,7 +295,12 @@ pub(crate) fn render_alternative(
         domain_spans: render_domain_spans(&alternative.domain, locale),
         verified,
         confidence: alternative.confidence,
-        confidence_label: render_confidence(alternative.confidence, locale),
+        completeness: alternative.answer.completeness(),
+        confidence_label: render_answer_confidence(
+            &alternative.answer,
+            alternative.confidence,
+            locale,
+        ),
         verified_step_count,
         substep_count: substep_count(&alternative.steps),
         branches,

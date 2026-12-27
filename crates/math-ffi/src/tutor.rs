@@ -108,6 +108,7 @@ fn render(lesson: &Lesson, labels: &Labels, b: &mut Budget) -> Result<SolveRespo
         steps,
         plot,
         verified: true,
+        completeness: Some(crate::dto::CompletenessDto::Complete),
         verified_step_count: count,
         confidence: CERTIFIED.into(),
         confidence_label: labels.certified.into(),

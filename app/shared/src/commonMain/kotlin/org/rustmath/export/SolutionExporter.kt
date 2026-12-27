@@ -1,6 +1,8 @@
 package org.rustmath.export
 
+import org.rustmath.model.CompletenessDto
 import org.rustmath.model.DisplayNodeDto
+import org.rustmath.model.needsAnswerNotice
 import org.rustmath.model.SolveResponse
 import org.rustmath.model.StepCardDto
 import org.rustmath.model.TextSpanDto
@@ -12,7 +14,8 @@ object SolutionExporter {
         val method = methodOf(response, methodIndex)
         return buildString {
             appendLine(response.problem)
-            appendLine("${strings.answerLabel}: ${method.answer}")
+            appendLine("${strings.labelPrefix(strings.answerLabel)}${method.answer}")
+            method.notice(strings)?.let { appendLine(it) }
             if (method.alternativeForms.isNotEmpty()) {
                 appendLine("${strings.alternateForms}: ${method.alternativeForms.joinToString(" · ")}")
             }
@@ -65,7 +68,8 @@ object SolutionExporter {
             appendLine()
             appendLine("\\[${problemLatex(response, method)}\\]")
             appendLine()
-            appendLine("\\textbf{${LatexDisplayFormatter.escape(strings.answerLabel)}:} ${answerLatex(method)}")
+            appendLine("\\textbf{${LatexDisplayFormatter.escape(strings.labelPrefix(strings.answerLabel))}}${answerLatex(method)}")
+            method.notice(strings)?.let { appendLine("\\\\ ${LatexDisplayFormatter.escape(it)}") }
             if (method.domain.isNotBlank()) {
                 appendLine("\\\\ ${LatexDisplayFormatter.escape(strings.domainLabel)}: ${LatexDisplayFormatter.escape(method.domain)}")
             }
@@ -117,6 +121,9 @@ object SolutionExporter {
         appendLine()
     }
 
+    private fun ExportMethod.notice(strings: UiStrings): String? =
+        if (needsAnswerNotice(confidence, completeness)) verificationBadge(this, strings) else null
+
     private fun verificationBadge(method: ExportMethod, strings: UiStrings): String =
         method.confidenceLabel.ifBlank {
             when {
@@ -133,6 +140,7 @@ object SolutionExporter {
         val alternativeForms: List<String>,
         val domain: String,
         val confidence: String,
+        val completeness: CompletenessDto?,
         val confidenceLabel: String,
         val verified: Boolean,
         val steps: List<StepCardDto>,
@@ -148,6 +156,7 @@ object SolutionExporter {
                 alternativeForms = alternative.alternativeForms,
                 domain = alternative.domain.ifBlank { response.domain },
                 confidence = alternative.confidence,
+                completeness = alternative.completeness,
                 confidenceLabel = alternative.confidenceLabel,
                 verified = alternative.verified,
                 steps = alternative.steps,
@@ -160,6 +169,7 @@ object SolutionExporter {
             alternativeForms = response.alternativeForms,
             domain = response.domain,
             confidence = response.confidence,
+            completeness = response.completeness,
             confidenceLabel = response.confidenceLabel,
             verified = response.verified,
             steps = response.steps,

@@ -37,6 +37,7 @@ import org.rustmath.model.ActionHintDto
 import org.rustmath.model.SolveResponse
 import org.rustmath.model.TextSpanDto
 import org.rustmath.model.extractCandidateVariables
+import org.rustmath.ui.components.AnswerNotice
 import org.rustmath.ui.components.ChoiceChip
 import org.rustmath.ui.components.DomainLine
 import org.rustmath.ui.components.leadingAccent
@@ -134,6 +135,7 @@ private fun LiveAnswerBody(
             color = MaterialTheme.colorScheme.onSurface,
         )
     }
+    AnswerNotice(response.confidence, response.completeness, response.confidenceLabel, strings)
     if (!isStale) LiveAnswerMetadata(response = response, strings = strings)
 }
 

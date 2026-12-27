@@ -105,6 +105,10 @@ pub struct SubProofDto {
     #[serde(default)]
     pub domain_spans: Vec<TextSpanDto>,
     pub confidence: String,
+    /// Optional claim about whether all solutions have been found.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub completeness: Option<crate::dto::CompletenessDto>,
+    #[serde(default)]
     pub confidence_label: String,
 }
 
@@ -146,7 +150,7 @@ pub enum StepDetailDto {
     },
     SubProof {
         /// The sub-proof payload.
-        proof: SubProofDto,
+        proof: Box<SubProofDto>,
     },
     CaseSplit {
         /// Connector between the items.
@@ -174,6 +178,10 @@ pub struct ConditionalBranchDto {
     #[serde(default)]
     pub domain_spans: Vec<TextSpanDto>,
     pub confidence: String,
+    /// Optional claim about whether all solutions have been found.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub completeness: Option<crate::dto::CompletenessDto>,
+    #[serde(default)]
     pub confidence_label: String,
 }
 

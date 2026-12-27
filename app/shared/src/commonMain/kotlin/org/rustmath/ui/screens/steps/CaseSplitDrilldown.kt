@@ -81,6 +81,7 @@ private fun CaseItemBlock(
                     domainSpans = proof.domainSpans,
                     confidence = proof.confidence,
                     confidenceLabel = proof.confidenceLabel,
+                    completeness = proof.completeness,
                 )
             }
             BranchCard(branch, strings, theoryCards, onOpenWhy, onPushDrilldown) {

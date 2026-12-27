@@ -87,6 +87,7 @@ pub(crate) fn map_didactic(
         answer_spans: didactic.answer_spans,
         verified: didactic.verified,
         confidence: confidence_label(Some(didactic.confidence)),
+        completeness: crate::dto::CompletenessDto::of(didactic.completeness),
         confidence_label: didactic.confidence_label,
         verified_step_count: to_u32(didactic.verified_step_count),
         substep_count: to_u32(didactic.substep_count),
@@ -238,6 +239,7 @@ fn map_alternatives(
                 },
                 verified: card.verified,
                 confidence: confidence_label(Some(card.confidence)),
+                completeness: crate::dto::CompletenessDto::of(card.completeness),
                 confidence_label: card.confidence_label.clone(),
                 verified_step_count: to_u32(card.verified_step_count),
                 substep_count: to_u32(card.substep_count),
@@ -262,6 +264,7 @@ fn map_branches(
             domain: card.domain.clone(),
             domain_spans: card.domain_spans.clone(),
             confidence: confidence_label(Some(card.confidence)),
+            completeness: crate::dto::CompletenessDto::of(card.completeness),
             confidence_label: card.confidence_label.clone(),
         })
         .collect()

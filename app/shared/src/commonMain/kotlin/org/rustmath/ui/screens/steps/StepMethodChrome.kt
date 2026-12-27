@@ -32,6 +32,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import org.rustmath.model.CompletenessDto
 import org.rustmath.model.ConditionalBranchDto
 import org.rustmath.model.PlotDataDto
 import org.rustmath.model.PropertySectionDto
@@ -64,6 +65,7 @@ internal data class MethodOption(
     val verified: Boolean,
     val confidence: String,
     val confidenceLabel: String,
+    val completeness: CompletenessDto?,
     val branches: List<ConditionalBranchDto>,
     val structuredSections: List<PropertySectionDto>,
     val steps: List<StepCardDto>,
@@ -73,13 +75,13 @@ internal fun buildMethodOptions(r: SolveResponse): List<MethodOption> =
     listOf(
         MethodOption(
             r.methodId, r.methodLabel.ifBlank { r.methodId }, r.answer, r.answerSpans, r.alternativeForms,
-            r.alternativeFormSpans, r.domain, r.domainSpans, r.verified, r.confidence, r.confidenceLabel,
+            r.alternativeFormSpans, r.domain, r.domainSpans, r.verified, r.confidence, r.confidenceLabel, r.completeness,
             r.branches, r.structuredSections, r.steps,
         ),
     ) + r.alternatives.map { a ->
         MethodOption(
             a.methodId, a.methodLabel.ifBlank { a.methodId }, a.answer, a.answerSpans, a.alternativeForms,
-            a.alternativeFormSpans, a.domain, a.domainSpans, a.verified, a.confidence, a.confidenceLabel,
+            a.alternativeFormSpans, a.domain, a.domainSpans, a.verified, a.confidence, a.confidenceLabel, a.completeness,
             a.branches, a.structuredSections, a.steps,
         )
     }

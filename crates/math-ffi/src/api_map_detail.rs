@@ -81,7 +81,7 @@ pub(crate) fn map_detail(
             items: items.iter().map(map_guard_item).collect(),
         },
         StepDetailCard::SubProof { proof } => StepDetailDto::SubProof {
-            proof: map_subproof(proof, locale, theory_cards),
+            proof: Box::new(map_subproof(proof, locale, theory_cards)),
         },
         StepDetailCard::CaseSplit { connector, items } => StepDetailDto::CaseSplit {
             connector: map_connector(*connector),
@@ -179,6 +179,7 @@ fn map_subproof(
         domain: proof.domain.clone(),
         domain_spans: proof.domain_spans.clone(),
         confidence: confidence_label(Some(proof.confidence)),
+        completeness: crate::dto::CompletenessDto::of(proof.completeness),
         confidence_label: proof.confidence_label.clone(),
     }
 }

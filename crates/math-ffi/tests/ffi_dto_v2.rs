@@ -230,6 +230,7 @@ fn integer(value: i64) -> DisplayNode {
 
 fn subproof() -> SubProofDto {
     SubProofDto {
+        completeness: Some(math_ffi::CompletenessDto::Complete),
         problem_display: atom("x^2"),
         method_id: "quadratic_formula".to_owned(),
         method_label: "Quadratic formula".to_owned(),
@@ -294,7 +295,12 @@ fn step_detail_enum_round_trips_with_tags() {
         &StepDetailDto::DomainGuards { items: Vec::new() },
         "domain_guards",
     );
-    tagged(&StepDetailDto::SubProof { proof: subproof() }, "sub_proof");
+    tagged(
+        &StepDetailDto::SubProof {
+            proof: Box::new(subproof()),
+        },
+        "sub_proof",
+    );
     tagged(
         &StepDetailDto::CaseSplit {
             connector: BranchConnectorDto::Or,

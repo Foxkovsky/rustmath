@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
+import org.rustmath.model.CompletenessDto
 import org.rustmath.model.ErrorCodeDto
 import org.rustmath.model.LocaleDto
 import org.rustmath.model.SolveErrorDto
@@ -21,6 +22,27 @@ class LiveResultStateTest {
         ErrorCodeDto.NEEDS_ASSUMPTION, "Select a variable", "ambiguous_target_var: x, y",
     ))
     private val answer = SolveResponse(ok = true, answer = "42")
+
+    @Test
+    fun candidateWarningIsVisibleWithoutOpeningATooltipAndClearsWithTheClaim() {
+        val strings = uiStringsFor(LocaleDto.EN)
+        val warning = "Listed solutions proven correct. Others may exist."
+        var result by mutableStateOf(answer.copy(
+            confidence = "proved",
+            confidenceLabel = warning,
+            verified = true,
+            completeness = CompletenessDto.SOUND_ONLY,
+        ))
+        UiScene(locale = LocaleDto.EN, fontScale = 1.4f, width = 320) {
+            LiveResultCard(result, null, false, strings, {})
+        }.use { ui ->
+            ui.render()
+            assertTrue(ui.nodes.any { it.hasText(warning) })
+            result = result.copy(completeness = CompletenessDto.COMPLETE, confidenceLabel = strings.verifiedProved)
+            ui.render()
+            assertTrue(ui.nodes.none { it.hasText(warning) })
+        }
+    }
 
     @Test
     fun errorsAndClarificationsHaveDistinctLocalizedHeadingsAndActions() {

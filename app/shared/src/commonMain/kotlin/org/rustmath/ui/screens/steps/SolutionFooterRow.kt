@@ -17,7 +17,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import org.rustmath.model.CompletenessDto
 import org.rustmath.model.TextSpanDto
+import org.rustmath.ui.components.AnswerNotice
+import org.rustmath.model.needsAnswerNotice
 import org.rustmath.ui.components.CloseIconButton
 import org.rustmath.ui.components.DomainLine
 import org.rustmath.ui.components.leadingAccent
@@ -62,9 +65,15 @@ internal fun SolutionFooterRow(
     modifier: Modifier = Modifier,
     alternativeFormSpans: List<List<TextSpanDto>> = emptyList(),
     domainSpans: List<TextSpanDto> = emptyList(),
+    completeness: CompletenessDto? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val accent = if (verified) LocalSemanticColors.current.success.ink else scheme.onSurface
+    val needsNotice = needsAnswerNotice(confidence, completeness)
+    val accent = when {
+        needsNotice -> LocalSemanticColors.current.warning.ink
+        verified -> LocalSemanticColors.current.success.ink
+        else -> scheme.onSurface
+    }
     val haptics = rememberFluidHaptics()
     val spotlight = lazyAnimateFloatAsState(if (isSpotlighted) 1f else 0f, FluidMotion.Morph)
     val selectWithCue = { haptics.tick(); onClick() }
@@ -179,8 +188,9 @@ internal fun SolutionFooterRow(
                     }
                 }
 
+                AnswerNotice(confidence, completeness, confidenceLabel, strings)
                 val hasDomain = domainSpans.isNotEmpty() || domain.isNotBlank()
-                val showVerifiedIcon = verified && (confidence.isNotBlank() || confidenceLabel.isNotBlank() || verifiedStepCount > 0)
+                val showVerifiedIcon = verified && !needsNotice && (confidence.isNotBlank() || confidenceLabel.isNotBlank() || verifiedStepCount > 0)
                 if (hasDomain || showVerifiedIcon) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,

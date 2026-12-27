@@ -102,6 +102,7 @@ data class SubProofDto(
     val confidence: String = "",
     @SerialName("confidence_label") val confidenceLabel: String = "",
     @SerialName("domain_spans") val domainSpans: List<TextSpanDto> = emptyList(),
+    val completeness: CompletenessDto? = null,
 )
 
 @Serializable
@@ -160,6 +161,7 @@ data class ConditionalBranchDto(
     val confidence: String = "",
     @SerialName("confidence_label") val confidenceLabel: String = "",
     @SerialName("domain_spans") val domainSpans: List<TextSpanDto> = emptyList(),
+    val completeness: CompletenessDto? = null,
 )
 
 @Serializable

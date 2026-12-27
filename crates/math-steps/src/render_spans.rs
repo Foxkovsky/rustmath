@@ -476,3 +476,19 @@ pub(crate) fn render_confidence(confidence: Confidence, locale: Locale) -> Strin
         _ => Label::UNVERIFIED.get(locale).to_owned(),
     }
 }
+
+pub(crate) fn render_answer_confidence(
+    answer: &Answer,
+    confidence: Confidence,
+    locale: Locale,
+) -> String {
+    if answer.completeness() != Some(math_core::Completeness::SoundOnly) {
+        return render_confidence(confidence, locale);
+    }
+    let label = match confidence {
+        Confidence::Proved => Label::PROVED_WITNESSES,
+        Confidence::Numeric => Label::NUMERIC_WITNESSES,
+        _ => Label::UNVERIFIED,
+    };
+    label.get(locale).to_owned()
+}

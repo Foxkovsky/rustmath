@@ -67,8 +67,8 @@ mod tutor_plot;
 
 pub use api::{ffi_parse, ffi_solve, ffi_solve_json};
 pub use dto::{
-    AlternativeDto, ErrorCodeDto, LocaleDto, ParseResponse, SolveErrorDto, SolveRequest,
-    SolveResponse, StepCardDto, TheoryCardDto, VerifySummaryDto,
+    AlternativeDto, CompletenessDto, ErrorCodeDto, LocaleDto, ParseResponse, SolveErrorDto,
+    SolveRequest, SolveResponse, StepCardDto, TheoryCardDto, VerifySummaryDto,
 };
 pub use dto_detail::{
     ActionHintDto, CaseItemDto, ConditionalBranchDto, PropertySectionDto, SolveModePatchDto,

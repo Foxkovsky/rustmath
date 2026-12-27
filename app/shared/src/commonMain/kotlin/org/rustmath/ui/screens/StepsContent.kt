@@ -251,6 +251,7 @@ private fun LazyListScope.solutionFooter(
             verified = method.verified,
             confidence = method.confidence.ifBlank { response.verify.overallConfidence },
             confidenceLabel = method.confidenceLabel,
+            completeness = method.completeness,
             verifiedStepCount = method.steps.size.coerceAtLeast(
                 if (method.methodId == response.methodId) response.verify.stepCount else 0,
             ),

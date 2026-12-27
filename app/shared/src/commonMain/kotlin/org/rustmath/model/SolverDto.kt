@@ -24,6 +24,15 @@ enum class LocaleDto(val tag: String, val nativeName: String) {
 }
 
 @Serializable
+enum class CompletenessDto {
+    @SerialName("complete") COMPLETE,
+    @SerialName("sound_only") SOUND_ONLY,
+}
+
+internal fun needsAnswerNotice(confidence: String, completeness: CompletenessDto?): Boolean =
+    completeness == CompletenessDto.SOUND_ONLY || confidence == "numeric"
+
+@Serializable
 enum class ErrorCodeDto {
     @SerialName("parse_error")
     PARSE_ERROR,
@@ -153,6 +162,7 @@ data class AlternativeDto(
     val alternativeFormSpans: List<List<TextSpanDto>> = emptyList(),
     @SerialName("domain_spans")
     val domainSpans: List<TextSpanDto> = emptyList(),
+    val completeness: CompletenessDto? = null,
 )
 
 @Serializable
@@ -221,6 +231,7 @@ data class SolveResponse(
     val alternativeFormSpans: List<List<TextSpanDto>> = emptyList(),
     @SerialName("domain_spans")
     val domainSpans: List<TextSpanDto> = emptyList(),
+    val completeness: CompletenessDto? = null,
 )
 
 @Serializable

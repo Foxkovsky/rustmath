@@ -18,6 +18,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import org.rustmath.model.ErrorCodeDto
 import org.rustmath.model.SolveResponse
+import org.rustmath.model.needsAnswerNotice
 import org.rustmath.ui.i18n.UiStrings
 import org.rustmath.ui.icons.RustMathIcons
 import org.rustmath.ui.icons.lineIcon
@@ -27,13 +28,14 @@ import org.rustmath.ui.theme.FluidSpacing
 import org.rustmath.ui.theme.LocalSemanticColors
 
 internal enum class LiveResultStatus {
-    Idle, Loading, Previous, Answer, Clarification, Error,
+    Idle, Loading, Previous, Answer, Candidates, Clarification, Error,
 }
 
 /** A stale error or variable choice belongs to the old expression and can never be applied. */
 internal fun liveResultStatus(response: SolveResponse?, stale: Boolean, busy: Boolean): LiveResultStatus = when {
     stale && response?.ok == true -> LiveResultStatus.Previous
     stale || response == null -> if (busy) LiveResultStatus.Loading else LiveResultStatus.Idle
+    response.ok && needsAnswerNotice(response.confidence, response.completeness) -> LiveResultStatus.Candidates
     response.ok -> LiveResultStatus.Answer
     response.error?.code == ErrorCodeDto.NEEDS_ASSUMPTION -> LiveResultStatus.Clarification
     else -> LiveResultStatus.Error
@@ -42,7 +44,7 @@ internal fun liveResultStatus(response: SolveResponse?, stale: Boolean, busy: Bo
 @Composable
 internal fun LiveResultStatus.ink(): Color = when (this) {
     LiveResultStatus.Answer -> LocalSemanticColors.current.success.ink
-    LiveResultStatus.Clarification -> LocalSemanticColors.current.warning.ink
+    LiveResultStatus.Candidates, LiveResultStatus.Clarification -> LocalSemanticColors.current.warning.ink
     LiveResultStatus.Error -> LocalSemanticColors.current.error.ink
     else -> MaterialTheme.colorScheme.onSurfaceVariant
 }
@@ -65,7 +67,7 @@ internal fun LiveResultHeading(status: LiveResultStatus, busy: Boolean, strings:
     val label = when (status) {
         LiveResultStatus.Idle -> return
         LiveResultStatus.Loading -> strings.calculating
-        LiveResultStatus.Answer -> strings.answerLabel
+        LiveResultStatus.Answer, LiveResultStatus.Candidates -> strings.answerLabel
         LiveResultStatus.Previous -> strings.previousAnswer
         LiveResultStatus.Clarification -> strings.clarificationNeeded
         LiveResultStatus.Error -> strings.solveFailed
@@ -74,7 +76,7 @@ internal fun LiveResultHeading(status: LiveResultStatus, busy: Boolean, strings:
         LiveResultStatus.Answer -> RustMathIcons.Check
         LiveResultStatus.Previous -> RustMathIcons.History
         LiveResultStatus.Clarification -> RustMathIcons.QuestionMark
-        LiveResultStatus.Error -> warningIcon
+        LiveResultStatus.Error, LiveResultStatus.Candidates -> warningIcon
         else -> null
     }
     val color = status.ink()

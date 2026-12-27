@@ -141,7 +141,9 @@ pub struct SubProofCard {
     pub domain_spans: Vec<crate::TextSpan>,
     /// Verification confidence.
     pub confidence: Confidence,
-    /// Localized verification status label.
+    /// Scope of the answer set when the method describes one.
+    pub completeness: Option<math_core::Completeness>,
+    /// Localized evidence including any limit on coverage.
     pub confidence_label: String,
 }
 

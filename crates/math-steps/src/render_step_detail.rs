@@ -25,7 +25,7 @@ use crate::catalog::Catalog;
 use crate::render::render_step_cards_with;
 use crate::render_detail::{method_label, render_domain, render_domain_spans};
 use crate::render_labels::Label;
-use crate::render_spans::{render_answer_spans, render_confidence};
+use crate::render_spans::{render_answer_confidence, render_answer_spans, render_confidence};
 
 pub(crate) fn render_detail(
     detail: &StepDetail,
@@ -305,7 +305,8 @@ fn subproof_card(
         domain: render_domain(&proof.domain, locale),
         domain_spans: render_domain_spans(&proof.domain, locale),
         confidence: proof.confidence,
-        confidence_label: render_confidence(proof.confidence, locale),
+        completeness: proof.answer.completeness(),
+        confidence_label: render_answer_confidence(&proof.answer, proof.confidence, locale),
     })
 }
 

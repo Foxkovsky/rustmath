@@ -102,7 +102,9 @@ pub struct ConditionalBranchCard {
     pub domain_spans: Vec<TextSpan>,
     /// Verification confidence carried by the branch.
     pub confidence: Confidence,
-    /// Localized verification status label.
+    /// Scope of the answer set when the method describes one.
+    pub completeness: Option<math_core::Completeness>,
+    /// Localized evidence including any limit on coverage.
     pub confidence_label: String,
 }
 
@@ -170,7 +172,9 @@ pub struct AlternativeCard {
     pub verified: bool,
     /// Verification confidence carried by the alternative.
     pub confidence: Confidence,
-    /// Localized verification status label.
+    /// Scope of the answer set when the method describes one.
+    pub completeness: Option<math_core::Completeness>,
+    /// Localized evidence including any limit on coverage.
     pub confidence_label: String,
     /// Number of verified steps in the skeleton and its branches.
     pub verified_step_count: usize,
@@ -208,7 +212,9 @@ pub struct DidacticSolution {
     pub verified: bool,
     /// Overall verification confidence of the solution.
     pub confidence: Confidence,
-    /// Localized verification status label (never says "proved" for `Numeric`).
+    /// Scope of the answer set when the method describes one.
+    pub completeness: Option<math_core::Completeness>,
+    /// Localized evidence including any limit on coverage.
     pub confidence_label: String,
     /// Number of methods that could produce an alternative result.
     pub alternative_eligible_count: u32,

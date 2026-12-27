@@ -21,7 +21,7 @@ import org.rustmath.model.ConditionalBranchDto
 import org.rustmath.model.StepCardDto
 import org.rustmath.model.TheoryCardDto
 import org.rustmath.ui.components.DomainLine
-import org.rustmath.ui.components.StatusBadge
+import org.rustmath.ui.components.AnswerNotice
 import org.rustmath.ui.i18n.UiStrings
 import org.rustmath.ui.math.TextSpansView
 import org.rustmath.ui.screens.steps.StepDrilldownTarget
@@ -101,9 +101,7 @@ internal fun BranchCard(
                 )
             }
             DomainLine(branch.domain, branch.domainSpans, strings)
-            if (branch.confidence == "numeric") {
-                StatusBadge(branch.confidenceLabel.ifBlank { strings.verifiedNumeric })
-            }
+            AnswerNotice(branch.confidence, branch.completeness, branch.confidenceLabel, strings)
         }
     }
 }

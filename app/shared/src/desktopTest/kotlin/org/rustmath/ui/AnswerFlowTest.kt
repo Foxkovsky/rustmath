@@ -20,6 +20,8 @@ import javax.imageio.ImageIO
 import kotlin.test.Test
 import kotlin.test.assertTrue
 import org.rustmath.bridge.NativeSolverClient
+import org.rustmath.export.SolutionExporter
+import org.rustmath.model.CompletenessDto
 import org.rustmath.model.LocaleDto
 import org.rustmath.model.SolveRequest
 import org.rustmath.model.TextSpanDto
@@ -66,6 +68,42 @@ class AnswerFlowTest {
             assertTrue(two.right < three.left, "Reordered equation list: $two, $three")
             val forms = ui.nodes.single { it.hasText(strings.labelPrefix(strings.alternateForms) + "\u2066{2, 3}\u2069") }
             assertTrue(forms.boundsInRoot.width > 0f)
+        }
+    }
+
+    @Test
+    fun candidateScopeSurvivesNativeTransportInBothThemes() {
+        val strings = uiStringsFor(LocaleDto.RU)
+        val problem = "{tan({x+frac({root2({3})},{2})})=1}"
+        val response = NativeSolverClient.solve(SolveRequest(problem, locale = LocaleDto.RU))
+        assertTrue(response.verified && response.completeness == CompletenessDto.SOUND_ONLY)
+        assertTrue(response.confidenceLabel.contains("Возможны и другие"))
+        for (export in listOf(
+            SolutionExporter.exportUnicode(response, 0, strings),
+            SolutionExporter.exportMarkdown(response, 0, strings),
+            SolutionExporter.exportLatex(response, 0, strings),
+        )) assertTrue(export.contains(response.confidenceLabel), export)
+        for (theme in themes) {
+            render("candidate_preview", theme, 640, 1.35f) {
+                LiveResultCard(response, null, false, strings, {})
+            }
+            render("candidate_solution", theme, 640, 1.35f) {
+                SolutionFooterRow(
+                    answer = response.answer, answerSpans = response.answerSpans, alternativeForms = emptyList(),
+                    domain = response.domain, domainSpans = response.domainSpans,
+                    verified = response.verified, confidence = response.confidence,
+                    confidenceLabel = response.confidenceLabel, completeness = response.completeness,
+                    verifiedStepCount = response.verifiedStepCount,
+                    isSpotlighted = false, isDimmed = false, strings = strings, onClick = {}, onDismissSpotlight = {},
+                )
+            }
+        }
+        UiScene(locale = LocaleDto.RU, width = 320, fontScale = 1.4f) {
+            LiveResultCard(response, null, false, strings, {})
+        }.use { ui ->
+            ui.render()
+            val message = ui.nodes.single { it.hasText(response.confidenceLabel) }
+            assertTrue(message.boundsInRoot.width > 0 && message.boundsInRoot.height > 0)
         }
     }
 

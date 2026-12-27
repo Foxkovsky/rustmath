@@ -119,6 +119,7 @@ private fun ProofFooter(
         verified = proofHeader.confidence.isNotBlank(),
         confidence = proofHeader.confidence,
         confidenceLabel = proofHeader.confidenceLabel,
+        completeness = proofHeader.completeness,
         verifiedStepCount = stepCount,
         isSpotlighted = walk.isSolutionFocused(),
         isDimmed = walk.hasSpotlight() && !walk.isSolutionFocused(),

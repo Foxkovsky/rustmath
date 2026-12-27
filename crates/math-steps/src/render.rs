@@ -17,8 +17,8 @@ use crate::render_detail::{
 };
 use crate::render_parameters::display_answer;
 use crate::render_spans::{
-    render_answer_spans, render_answer_text, render_confidence, render_step_summary_spans,
-    render_template_spans,
+    render_answer_confidence, render_answer_spans, render_answer_text, render_confidence,
+    render_step_summary_spans, render_template_spans,
 };
 use crate::render_step_detail::{display_step, render_detail, substep_count};
 
@@ -121,26 +121,13 @@ pub fn render_solution_with_report_opts(
         )?,
         _ => Vec::new(),
     };
-    let (answer, answer_spans) = answer_pair(&shown, catalog, locale, solution.confidence, opts);
     Ok(DidacticSolution {
-        problem: solution.problem.to_string(),
-        method_id: solution.method,
-        method_label: method_label(solution.method.as_str(), &solution.steps, catalog, locale)?,
-        answer,
-        answer_spans,
         steps,
         alternatives,
-        domain: render_domain(&solution.domain, locale),
-        domain_spans: render_domain_spans(&solution.domain, locale),
-        verified: report.passed(),
-        confidence: solution.confidence,
-        confidence_label: render_confidence(solution.confidence, locale),
-        alternative_eligible_count: solution.alternative_eligible_count,
-        verified_step_count: skeleton_steps(solution),
-        substep_count: substep_count(&solution.steps),
         branches,
         structured_sections: render_structured_sections(&solution.answer, locale),
         theory_cards,
+        ..answer_card(solution, report, locale, opts, catalog, &shown)?
     })
 }
 /// Renders the answer-only preview using explicit presentation options.
@@ -182,7 +169,18 @@ pub fn render_preview_with_report_opts(
 ) -> Result<DidacticSolution, StepsError> {
     let catalog = Catalog::embedded_ref()?;
     let shown = display_answer(&solution.steps, &solution.target_vars, &solution.answer);
-    let (answer, answer_spans) = answer_pair(&shown, catalog, locale, solution.confidence, opts);
+    answer_card(solution, report, locale, opts, catalog, &shown)
+}
+
+fn answer_card(
+    solution: &Solution,
+    report: &Report,
+    locale: Locale,
+    opts: RenderOpts,
+    catalog: &Catalog,
+    shown: &Answer,
+) -> Result<DidacticSolution, StepsError> {
+    let (answer, answer_spans) = answer_pair(shown, catalog, locale, solution.confidence, opts);
     Ok(DidacticSolution {
         problem: solution.problem.to_string(),
         method_id: solution.method,
@@ -195,7 +193,8 @@ pub fn render_preview_with_report_opts(
         domain_spans: render_domain_spans(&solution.domain, locale),
         verified: report.passed(),
         confidence: solution.confidence,
-        confidence_label: render_confidence(solution.confidence, locale),
+        completeness: solution.answer.completeness(),
+        confidence_label: render_answer_confidence(&solution.answer, solution.confidence, locale),
         alternative_eligible_count: solution.alternative_eligible_count,
         verified_step_count: skeleton_steps(solution),
         substep_count: substep_count(&solution.steps),
