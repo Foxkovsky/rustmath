@@ -39,6 +39,7 @@ tools! {
     "transform": "Check a proposed guarded rewrite. Supply the original left, candidate right and optional guards in LaTeX.", ["left","right"], ["guards"];
     "differentiate": "Differentiate a rational function on its original real domain or verify a candidate with its guards. See both the domain and value obligations.", ["expression"], ["candidate","guards"];
     "analyze": "Partition a real scalar expression into its domain, zeros and positive and negative sets.", ["expression"], [];
+    "export_lean": "Generate a standalone Lean 4 proof candidate from a checked ordered-field claim or replayed certificate. Generation does not run Lean. Specify goal and left, plus right for comparisons.", ["goal","left"], ["right","certificate"];
     "verify_certificate": "Replay a certificate against a separately supplied LaTeX claim, intent and assumptions. For solve or sign use only left.", ["goal","left","certificate"], ["right"];
     "session": "Manage explicit local contexts. Open a session, define a function such as f(x) with a LaTeX body in programmable mode, assume premises, snapshot, fork, restore, inspect or close. Stateless calls inherit nothing.", ["action"], ["snapshot","signature","body","timing"];
 }
@@ -162,6 +163,9 @@ fn property(key: &str, tool: &str) -> Value {
     match key {
         "review" => strings(&["validate", "diagnose", "repair"]),
         "goal" if tool == "verify_chain" => strings(&["strict", "solutions"]),
+        "goal" if tool == "export_lean" => {
+            strings(&["sign", "solve", "strict", "common", "solutions", "implies"])
+        }
         "goal" if tool == "verify_certificate" => strings(&[
             "sign",
             "solve",

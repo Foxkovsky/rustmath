@@ -65,6 +65,7 @@ accepting the answer.
 | `differentiate` | Compute or verify the derivative of a rational function with its original domain |
 | `simplify`, `transform` | Generate or check a rational rewrite with domain restrictions |
 | `verify_certificate` | Independently replay the supplied certificate against a separately specified question |
+| `export_lean` | Generate a standalone Lean 4 theorem for a replayed claim |
 | `session` | Manage explicit, process-local contexts |
 
 See the [native API](RUST_API.md) for proof semantics. Supply
@@ -87,6 +88,20 @@ verifying the domain check against the original premises.
   }
 }
 ```
+
+## Lean proof candidates
+
+```json
+{"name":"export_lean","arguments":{"left":"x^2-5x+6=0","goal":"solve"}}
+```
+
+Provide the same fields as `verify_certificate` to export previously
+obtained evidence. If `certificate` is absent a new search and independent
+replay precede export. `verification` gives the Rust verdict. A response
+with `status` equal to `generated` always has `lean_checked` equal to
+false. Pass `artifact.source` to Lean independently and examine the
+[theorem, scope and axioms](CERTIFICATES.md). The server never executes
+supplied Lean code or launches an external prover.
 
 ## Programs
 

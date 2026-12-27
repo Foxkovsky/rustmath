@@ -36,7 +36,7 @@ fn info() -> Value {
         "tools":catalog::list().iter().map(|t|t["name"].clone()).collect::<Vec<_>>(),
         "domain":"one real variable and exact rational coefficients",
         "supported":["integer powers","outer absolute value or principal square root of a rational function",
-            "single-pass first-order structural replacement","scoped definitions and lexical closures","strict lists, map and composition","bounded recursion",
+            "standalone ordered-field Lean 4 proof candidates","single-pass first-order structural replacement","scoped definitions and lexical closures","strict lists, map and composition","bounded recursion",
             "comparisons and three-valued logic","exact real solutions","scoped proof graphs","verified step and chain repairs","rational simplification","rational derivatives with domain checks"],
         "limits":{"frame_bytes":crate::wire::MAX_LINE,"response_bytes":crate::wire::MAX_OUTPUT,
             "json_tokens":crate::wire::MAX_TOKENS,"id_bytes":crate::wire::MAX_ID,
@@ -104,7 +104,8 @@ fn run(
     if spec.name == "session" {
         return sessions.action(args, b);
     }
-    let s = sessions.scope(args, spec.name == "verify_certificate", b)?;
+    let replay = args.get("certificate").is_some();
+    let s = sessions.scope(args, replay, b)?;
     let expr = || field(args, "expression");
     let left = || field(args, "left");
     let right = || field(args, "right");
@@ -138,24 +139,37 @@ fn run(
         "simplify" => view.rewrite(&s.simplify(expr()?, b)?),
         "transform" | "differentiate" => view.rewrite(&transform(&s, spec.name, args, b)?),
         "analyze" => view.checked(&s.run(Query::sign(expr()?), b)?),
-        "verify_certificate" => {
-            let goal = read(args, "goal")?.ok_or(Error::Invalid("missing goal"))?;
-            let q = Query {
-                goal,
-                left: left()?,
-                right: args["right"].as_str(),
-            };
-            let json = args["certificate"].to_string();
-            view.checked(&s.verify_certificate(q, &json, b)?)
-        }
+        "verify_certificate" | "export_lean" => evidence(&s, spec.name, args, view, b)?,
         _ => return Err(Error::Invariant("no handler for this tool")),
     };
     if s.context().mode() == Interpretation::Programmable
-        && !matches!(spec.name, "parse" | "verify_certificate" | "evaluate")
+        && !replay
+        && !matches!(spec.name, "parse" | "evaluate")
     {
         response["expansion"] = json!({"certified":false,"proof_scope":"expanded_claims_only"});
     }
     Ok(response)
+}
+
+fn evidence(s: &Session, name: &str, args: &Value, view: &View, b: &mut Budget) -> Result<Value> {
+    let q = Query {
+        goal: read(args, "goal")?.ok_or(Error::Invalid("missing goal"))?,
+        left: field(args, "left")?,
+        right: args["right"].as_str(),
+    };
+    let checked = if let Some(cert) = args.get("certificate") {
+        s.verify_certificate(q, &cert.to_string(), b)?
+    } else {
+        s.run(q, b)?
+    };
+    if name == "verify_certificate" {
+        return Ok(view.checked(&checked));
+    }
+    let export = checked.export_lean(b)?;
+    Ok(json!({
+        "status":"generated","lean_checked":false,
+        "verification":view.checked(&checked),"artifact":export
+    }))
 }
 
 fn transform(

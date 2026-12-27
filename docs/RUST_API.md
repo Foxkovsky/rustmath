@@ -180,6 +180,15 @@ The search is intentionally incomplete. An interval of missing solutions
 cannot be replaced by a single sample. A change that would need a second
 repair downstream is withheld. A resource failure still ends the call.
 
+## Export a theorem
+
+Call `checked.export_lean(&mut budget)?` after `run` or
+`verify_certificate`. The resulting `LeanExport` has `theorem`,
+`proposition`, `scope` and `source` fields. A refuted comparison exports
+a counterexample. Check the returned file in Lean before attributing
+any formal guarantee to it. The [coverage and proof boundaries](CERTIFICATES.md)
+apply independently of the Rust verdict.
+
 ## Program snapshots
 
 ```rust

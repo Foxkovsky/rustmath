@@ -117,6 +117,47 @@ arithmetic, see [Li, Passmore and Paulson](https://arxiv.org/abs/1506.08238).
 This route uses a common square-free cover and rational sign tests.
 Version 2 replay currently has no Lean correspondence proof.
 
+### Concrete ordered-field proofs
+
+`rustmath::Checked::export_lean` translates a bound, replayed claim into
+a standalone Lean 4 declaration using `Std`. The statement quantifies over
+a linearly ordered field and a fresh variable `x`. Original names and LaTeX
+never become Lean code. Numerals use exact rational coercions. Polynomial
+and rational operations appear in the statement before simplification.
+Every divisor and every nonpositive power carries its domain restriction.
+
+A predicate is represented by two propositions for truth and falsity.
+Both are false when the predicate is undefined. For a conjunction, truth
+requires both true inputs and falsity requires either false input. This
+retains the three-valued semantics even for a disjunction with an
+undefined operand. Only true assumptions admit a point.
+
+- `solve` proves the domain and complete solution set simultaneously.
+  `sign` proves the domain and all three sign sets. Each right-hand side
+  is assembled from the admitted runs in the replayed table.
+- `strict` includes domains. `solutions` and `implies` use the true sets.
+  `common` includes a concrete witness for nonempty overlap.
+- Refutations produce an existential statement with a checked sample.
+  The source proves a failure of the requested relation.
+- The exporter requires explicit rational boundaries for rendered sets
+  and witnesses. It supports integer literal powers and rational
+  expressions. A square root, an absolute value, a formal derivative,
+  unresolved evidence or an oversized term fails explicitly.
+
+The generated proof uses [Lean 4.24's grind tactic](https://lean-lang.org/doc/reference/4.24.0/The--grind--tactic/).
+Hints instantiate ordered-field laws or prove auxiliary identities
+within Lean. The answer is part of the goal. The proof never assumes a
+replayed row as an axiom. Search can still fail for an individual file.
+Check the artifact with `lean`, inspect the statement against the claim
+and examine `#print axioms rustmath_result` following the
+[Lean verification guidance](https://lean-lang.org/doc/reference/latest/ValidatingProofs/).
+
+To exercise concrete checks run `RUSTMATH_LEAN_BIN=/path/to/lean cargo test -p rustmath --test ordered_field`.
+The suite uses Lean 4.24.0, inspects axiom reports and verifies rejection
+of mutations to a sign, endpoint, domain and counterexample. Without the
+environment variable these tests cover generation and Rust replay only.
+This route does not establish a general correspondence theorem.
+
 ## Formal assurance
 
 Rust replay checks concrete claims. A Lean model proves the stated theorem

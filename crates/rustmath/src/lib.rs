@@ -22,6 +22,7 @@ mod chain;
 mod compose;
 mod error;
 mod evaluate;
+mod lean;
 mod present;
 mod program;
 mod proof;
@@ -35,6 +36,7 @@ pub use affine::{Affine, AffineEquation};
 pub use chain::{CaseCheck, Chain, ChainCheck, ChainIssue, Link, LinkCheck};
 pub use error::{Error, Result};
 pub use evaluate::{Computation, Evaluation};
+pub use lean::{LeanExport, LeanProposition};
 pub use math_algebra::Q as Rational;
 pub use math_cert::{
     CertError,

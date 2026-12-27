@@ -32,7 +32,9 @@ different trust boundaries.
 
 - `math-cert::real` independently replays sign tables for the supported
   univariate fragment. Claim binding includes mode, assumptions and domain.
-  See [certificate scope](CERTIFICATES.md) for proof boundaries.
+  Standalone Lean 4 proofs are available for a subset of ordered-field
+  claims with rational endpoints. Tactic success must be checked on the
+  concrete file. See [certificate scope](CERTIFICATES.md) for proof boundaries.
 - `rustmath` exposes the [native library](RUST_API.md) for checked real
   solutions, signs, equivalence, implication and counterexamples. A single
   free real variable is supported by this route. Multi-variable statements,

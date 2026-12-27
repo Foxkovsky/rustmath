@@ -130,6 +130,31 @@ fn point(value: &Point, b: &mut Budget) -> Result<String> {
     }
 }
 
+/// Maximal adjacent runs of admitted points and intervals. Both
+/// presentation and proof export must agree on endpoint inclusion.
+pub(crate) fn runs(
+    cells: &[Cell],
+    test: impl Fn(&Cell) -> bool,
+    b: &mut Budget,
+) -> Result<Vec<(usize, usize)>> {
+    b.work(cells.len() as u64)?;
+    b.reserve(cells.len().saturating_mul(size_of::<(usize, usize)>()))?;
+    let included = |i: usize| cells.get(i).is_some_and(|c| c.admitted && test(c));
+    let mut i = 0;
+    let mut parts = Vec::new();
+    while i < cells.len() {
+        if included(i) {
+            let start = i;
+            while included(i + 1) {
+                i += 1;
+            }
+            parts.push((start, i));
+        }
+        i += 1;
+    }
+    Ok(parts)
+}
+
 struct Line<'a> {
     cells: &'a [Cell],
     points: Vec<String>,
@@ -154,27 +179,15 @@ impl Line<'_> {
     }
 
     fn set(&self, test: impl Fn(&Cell) -> bool, b: &mut Budget) -> Result<String> {
-        b.work(self.cells.len() as u64)?;
-        let included = |i: usize| self.cells.get(i).is_some_and(|c| c.admitted && test(c));
-        let mut i = 0;
         let mut pieces = Vec::new();
         let mut group = Vec::new();
-        while i < self.cells.len() {
-            if !included(i) {
-                i += 1;
-                continue;
-            }
-            let start = i;
-            while included(i + 1) {
-                i += 1;
-            }
+        for (start, i) in runs(self.cells, test, b)? {
             if start == i && i % 2 == 1 {
                 group.push(self.points[i / 2].as_str());
             } else {
                 flush(&mut pieces, &mut group);
                 pieces.push(self.interval(start, i));
             }
-            i += 1;
         }
         flush(&mut pieces, &mut group);
         let text = if pieces.is_empty() {
