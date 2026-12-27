@@ -220,3 +220,41 @@ fn malformed_dependencies_and_scope_changes_are_rejected() -> Result<()> {
     );
     Ok(())
 }
+
+#[test]
+fn single_and_nested_guards_apply_to_terminals() -> Result<()> {
+    let s = Session::default();
+    let mut b = s.budget();
+    let partial = derive("x^2=1", vec![branch(0, "x>0", "x=1")]);
+    let r = s.verify_chain(&partial, &mut b)?;
+    assert_eq!(r.issue(), Some(ChainIssue::MissingCase { parent: 0 }));
+    assert_eq!(r.endpoint().conclusion().lost.as_deref(), Some(r"\{-1\}"));
+    let nested = derive(
+        "x^2=1",
+        vec![
+            branch(0, "x>0", "x=1"),
+            branch(0, "x<0", "x=-1"),
+            branch(1, r"x\ne 0", r"(x-1)\cdot(x+2)=0"),
+        ],
+    );
+    let r = s.verify_chain(&nested, &mut b)?;
+    assert!(r.accepted());
+    assert_eq!(
+        r.endpoint().conclusion().right_solutions.as_deref(),
+        Some(r"\{-1,1\}")
+    );
+    Ok(())
+}
+
+#[test]
+fn false_and_undefined_are_distinct_in_a_strict_derivation() -> Result<()> {
+    let s = Session::default();
+    let mut b = s.budget();
+    let mut chain = derive(r"\frac{x}{x}=1", vec![step(0, r"x\ne 0")]);
+    assert!(s.verify_chain(&chain, &mut b)?.accepted());
+    chain.goal = Some(Goal::Strict);
+    let r = s.verify_chain(&chain, &mut b)?;
+    assert_eq!(r.issue(), Some(ChainIssue::InvalidLink { node: 1 }));
+    assert_eq!(r.endpoint().conclusion().status, Status::Disproved);
+    Ok(())
+}
