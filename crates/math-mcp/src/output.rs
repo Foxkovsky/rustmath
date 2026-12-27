@@ -7,6 +7,7 @@ use rustmath::{
     StepCheck,
 };
 use rustmath::{ChainReview, Diagnosis, ReviewMode, StepRepair, StepReview};
+use rustmath::{Computation, Evaluation, latex};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -58,6 +59,41 @@ impl View {
                 "allocated_bytes_estimate":u.bytes,"operations":u.operations,"nodes":u.nodes,
                 "max_depth":u.max_depth,"max_bits":u.max_bits});
         }
+    }
+
+    pub fn evaluate(&self, evaluation: &Evaluation, b: &mut Budget) -> Result<Value> {
+        let x = &evaluation.expansion;
+        let mut expansion = json!({
+            "certified":false,"expression":latex(&x.expression, b)?,
+            "contains_function":x.contains_function
+        });
+        if self.detail != Detail::Minimal {
+            expansion["input"] = json!(latex(&x.original, b)?);
+            expansion["bindings"] = json!(x.bindings);
+        }
+        if x.contains_function {
+            expansion["note"] = json!("Function previews depend on their original environment");
+        }
+        Ok(
+            json!({"status":"ok","expansion":expansion,"result":self.computation(&evaluation.result)}),
+        )
+    }
+
+    fn computation(&self, result: &Computation) -> Value {
+        let (kind, mut data) = match result {
+            Computation::Scalar(proof) => ("scalar", self.rewrite(proof)),
+            Computation::Signs(proof) => ("signs", self.checked(proof)),
+            Computation::Predicate(proof) => ("predicate", self.checked(proof)),
+            Computation::List(items) => {
+                let values: Vec<_> = items.iter().map(|x| self.computation(x)).collect();
+                return json!({"kind":"list","items":values,"domain_policy":"intersection"});
+            }
+            Computation::Symbolic(value) => {
+                return json!({"kind":"symbolic","status":"not_checked","value":value});
+            }
+        };
+        data["kind"] = json!(kind);
+        data
     }
 
     pub fn checked(&self, c: &Checked) -> Value {
@@ -142,6 +178,7 @@ impl View {
             out["domain_check"] = self.checked(r.domain_check());
         }
         if let Some(eq) = r.equality_check() {
+            out["value_claim"] = json!(eq.statement());
             if full || eq.conclusion().status != Status::Certified {
                 out["value_check"] = self.checked(eq)
             }

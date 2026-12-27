@@ -67,6 +67,12 @@ impl Session {
         self.assuming_expr(condition, b)
     }
 
+    /// Reconstruct a premise of an already expanded proof without
+    /// executing definitions or any instruction from the expression.
+    pub fn assuming_claim(&self, source: &str, b: &mut Budget) -> Result<Self> {
+        self.assuming_expr(self.parse(source, b)?, b)
+    }
+
     pub(crate) fn assuming_expr(&self, condition: Expr, b: &mut Budget) -> Result<Self> {
         if !crate::bind::predicate(&condition) {
             return Err(Error::Invalid("an assumption must be a predicate"));

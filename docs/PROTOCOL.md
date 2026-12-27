@@ -56,6 +56,7 @@ accepting the answer.
 | Tool | Purpose |
 | --- | --- |
 | `parse` | Inspect the interpretation, canonical LaTeX and names in a formula |
+| `evaluate` | Expand definitions and return a scalar, a checked predicate, a sign analysis, list items or a symbolic preview |
 | `check_equivalence`, `find_counterexample` | Check `strict`, `common`, `solutions` or `implies` and report an exact witness on failure |
 | `verify_step` | Assess a proposition and its optional reason separately |
 | `verify_chain` | Verify a proof graph, case coverage, filters and final answer |
@@ -86,6 +87,36 @@ verifying the domain check against the original premises.
   }
 }
 ```
+
+## Programs
+
+Open a programmable session. Supply the returned handle as `session`
+in subsequent requests. The following three lines are separate tool calls.
+
+```jsonl
+{"name":"session","arguments":{"action":"open","interpretation":"programmable"}}
+{"name":"session","arguments":{"action":"define","session":"HANDLE","signature":"f(t)","body":"t^2+1","timing":"captured","if_revision":0}}
+{"name":"evaluate","arguments":{"session":"HANDLE","expression":"f(3)","if_revision":1}}
+```
+
+`define` installs or replaces a definition. The default `captured` timing
+fixes its global bindings. Choose `delayed` to consult the current snapshot
+at invocation. See [program examples](LATEX.md). Each change to an existing
+session, including restore, advances its `revision`. An optional `if_revision`
+checks that handle before executing a request. Forked handles then evolve
+independently. The value 10 in this example is available at `result.value`.
+
+The `expansion` object reports `certified` as false. Execution, including
+the choice of an arm in a conditional, is outside the proof boundary.
+The mathematical status belongs to the expanded claim. In the example the
+checked equality is between `3^2+1` and `10`. A list reports the intersection
+policy for element domains. A symbolic result claims no proof. Function
+previews can depend on captured environments that cannot be copied as text.
+
+Use `solve`, `verify_step`, `differentiate` and other mathematical tools
+directly with the active session. `verify_certificate` takes the expanded
+claim and premises. It never interprets the program again. A receipt for an
+expanded claim does not prove that the original source expands to that claim.
 
 ## Reading responses
 

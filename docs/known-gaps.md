@@ -39,6 +39,12 @@ different trust boundaries.
   nonalgebraic functions and general operations on radicals remain outside it.
   The checked calculus route handles derivatives of univariate rational
   expressions, including cancellations, poles and negative exponents.
+- The [program interpreter](LATEX.md) supports captured and delayed
+  definitions, lexical closures, local bindings, strict lists, composition,
+  mapping and bounded recursion. Branches require closed rational
+  comparisons. Function previews are scoped. Proofs cover expanded
+  mathematical statements. A certificate for program evaluation itself
+  remains open. The [local server](PROTOCOL.md) shares this implementation.
 
 - `math-tutor` derives real affine equations over rational coefficients.
   It checks the original answer in both preview and full presentations.

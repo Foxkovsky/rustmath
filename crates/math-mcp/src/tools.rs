@@ -36,6 +36,7 @@ fn info() -> Value {
         "tools":catalog::list().iter().map(|t|t["name"].clone()).collect::<Vec<_>>(),
         "domain":"one real variable and exact rational coefficients",
         "supported":["integer powers","outer absolute value or principal square root of a rational function",
+            "scoped definitions and lexical closures","strict lists, map and composition","bounded recursion",
             "comparisons and three-valued logic","exact real solutions","scoped proof graphs","verified step and chain repairs","rational simplification","rational derivatives with domain checks"],
         "limits":{"frame_bytes":crate::wire::MAX_LINE,"response_bytes":crate::wire::MAX_OUTPUT,
             "json_tokens":crate::wire::MAX_TOKENS,"id_bytes":crate::wire::MAX_ID,
@@ -46,9 +47,11 @@ fn info() -> Value {
             {"name":"verify_chain","arguments":{"start":r"\sqrt{x+2}=x","steps":[
                 {"kind":"step","from":0,"to":"x+2=x^2","goal":"implies","reason":{"rule":"square"}},
                 {"kind":"filter","from":1,"to":"x=2"}]}},
+            {"name":"evaluate","arguments":{"interpretation":"programmable","expression":r"\operatorname{map}(x\mapsto x^2,\operatorname{list}(1,2,3))"}},
             {"name":"simplify","arguments":{"expression":r"\frac{x^2-1}{x-1}"}}
         ],
         "limitations":["No general parameter or transcendental proofs","An unresolved obligation prevents acceptance",
+            "Program expansion is outside the proof boundary. Replay the displayed expanded claims.",
             "Set notation and isolated roots in answers are display forms"]
     })
 }
@@ -101,7 +104,7 @@ fn run(
     if spec.name == "session" {
         return sessions.action(args, b);
     }
-    let s = sessions.scope(args, b)?;
+    let s = sessions.scope(args, spec.name == "verify_certificate", b)?;
     let expr = || field(args, "expression");
     let left = || field(args, "left");
     let right = || field(args, "right");
@@ -112,8 +115,9 @@ fn run(
         }
         Ok(Query::compare(goal, left()?, right()?))
     };
-    Ok(match spec.name {
+    let mut response = match spec.name {
         "parse" => parse_info(&s, expr()?, b)?,
+        "evaluate" => view.evaluate(&s.evaluate(expr()?, b)?, b)?,
         "check_equivalence" | "find_counterexample" => view.checked(&s.run(relation()?, b)?),
         "verify_step" => {
             let mode = read(args, "review")?.unwrap_or_default();
@@ -145,7 +149,13 @@ fn run(
             view.checked(&s.verify_certificate(q, &json, b)?)
         }
         _ => return Err(Error::Invariant("no handler for this tool")),
-    })
+    };
+    if s.context().mode() == Interpretation::Programmable
+        && !matches!(spec.name, "parse" | "verify_certificate" | "evaluate")
+    {
+        response["expansion"] = json!({"certified":false,"proof_scope":"expanded_claims_only"});
+    }
+    Ok(response)
 }
 
 fn transform(

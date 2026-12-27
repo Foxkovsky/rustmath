@@ -79,6 +79,15 @@ impl Session {
 
     fn normal_form(&self, goal: Goal, source: &str, b: &mut Budget) -> Result<RewriteCheck> {
         let input = self.interpret(source, b)?;
+        self.normalize(goal, input, b)
+    }
+
+    pub(crate) fn normalize(
+        &self,
+        goal: Goal,
+        input: Expr,
+        b: &mut Budget,
+    ) -> Result<RewriteCheck> {
         let variable = self.target(std::slice::from_ref(&input), b)?;
         let mut fraction = math_algebra::reduce(&input, &variable, b)?;
         if goal == Goal::Derivative {

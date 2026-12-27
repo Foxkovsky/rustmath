@@ -202,6 +202,12 @@ can enter a named function only through its arguments. The target variable
 and names free in premises cannot be rebound. Definitions are scoped to
 the returned session. Keep the parent to restore or fork.
 
+`Session::evaluate` returns an `Evaluation` with a separate `expansion`
+and `result`. Inspect the `Computation` variant to distinguish a checked
+scalar rewrite, a predicate, sign information, a list or symbolic output.
+Each element of a list can carry its own proof. Evaluating a strict list
+requires every element to be defined.
+
 `Session::parse` reads syntax. `Session::expand` returns the original and
 expanded graphs and a trace of the names used. Function previews with
 `contains_function` set cannot carry captured environments through text.

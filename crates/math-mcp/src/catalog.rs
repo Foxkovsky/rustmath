@@ -9,7 +9,13 @@ pub(crate) struct Spec {
     optional: &'static [&'static str],
 }
 
-const SCOPE: &[&str] = &["session", "interpretation", "variable", "assumptions"];
+const SCOPE: &[&str] = &[
+    "session",
+    "if_revision",
+    "interpretation",
+    "variable",
+    "assumptions",
+];
 const DISPLAY: &[&str] = &["detail", "include", "timeout_ms", "operations"];
 
 macro_rules! tools {
@@ -22,7 +28,8 @@ macro_rules! tools {
 
 tools! {
     "capabilities": "List supported mathematics, input notation, limits and examples. All formulas are LaTeX.", [], [];
-    "parse": "Inspect canonical LaTeX and free symbols before relying on an interpretation.", ["expression"], [];
+    "parse": "Inspect canonical LaTeX and syntactic names before relying on an interpretation.", ["expression"], [];
+    "evaluate": "Expand a LaTeX program and check its mathematical result. Use programmable for functions and lists. Proofs cover only the displayed expanded claims.", ["expression"], [];
     "check_equivalence": "Compare two LaTeX values or predicates. Strict includes domains. Solutions compares true sets. Implies checks left to right.", ["left","right"], ["goal"];
     "verify_step": "Check a LaTeX transition and its optional typed justification separately. Inspect accepted and any pending reverse check. Use review=diagnose or repair to inspect a failure.", ["left","right"], ["goal","reason","review"];
     "verify_chain": "Check a derivation. Node 0 is start. Each step references an earlier node. Give when guards for all siblings and filter after generating candidates.", ["start","steps"], ["answer","goal","review"];
@@ -33,7 +40,7 @@ tools! {
     "differentiate": "Differentiate a rational function on its original real domain or verify a candidate with its guards. See both the domain and value obligations.", ["expression"], ["candidate","guards"];
     "analyze": "Partition a real scalar expression into its domain, zeros and positive and negative sets.", ["expression"], [];
     "verify_certificate": "Replay a certificate against a separately supplied LaTeX claim, intent and assumptions. For solve or sign use only left.", ["goal","left","certificate"], ["right"];
-    "session": "Manage explicit local contexts. Open a session, assume premises, snapshot, fork, restore, inspect or close. Stateless calls inherit nothing.", ["action"], ["snapshot"];
+    "session": "Manage explicit local contexts. Open a session, define a function such as f(x) with a LaTeX body in programmable mode, assume premises, snapshot, fork, restore, inspect or close. Stateless calls inherit nothing.", ["action"], ["snapshot","signature","body","timing"];
 }
 
 pub(crate) fn get(name: &str) -> Option<&'static Spec> {
@@ -71,6 +78,7 @@ impl Spec {
             let valid = match key.as_str() {
                 "steps" | "assumptions" | "guards" | "include" => value.is_array(),
                 "certificate" | "reason" => value.is_object(),
+                "if_revision" => value.as_u64().is_some(),
                 "operations" | "timeout_ms" => value.as_u64().is_some_and(|n| n > 0),
                 _ => value.as_str().is_some_and(|s| !s.trim().is_empty()),
             };
@@ -178,8 +186,14 @@ fn property(key: &str, tool: &str) -> Value {
             "obligations",
         ])),
         "action" => strings(&[
-            "open", "assume", "inspect", "snapshot", "fork", "restore", "close",
+            "open", "assume", "define", "inspect", "snapshot", "fork", "restore", "close",
         ]),
+        "signature" => text("A LaTeX user symbol or function signature such as f(t)"),
+        "body" => text("LaTeX expression defining the binding"),
+        "timing" => strings(&["captured", "delayed"]),
+        "if_revision" => {
+            json!({"type":"integer","minimum":0,"description":"Require an exact handle revision"})
+        }
         "session" => text("Explicit session handle issued by this process"),
         "snapshot" => text("Snapshot handle for fork, restore or close"),
         "variable" => text("One free symbol in LaTeX, inferred if omitted"),
