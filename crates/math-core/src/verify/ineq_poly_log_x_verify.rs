@@ -14,8 +14,7 @@ use crate::poly::unipoly::UniPoly;
 
 use super::exp_subst_eval::{const_base_primes, eval_const_exp_rat, rat_prime_vec, vec_ratio};
 use super::ineq_varbase_verify::assemble_intervals;
-use super::interval_scan::{cell_samples, roots_of, sorted_critical};
-use super::sturm;
+use super::interval_scan::{cell_samples, sorted_critical};
 
 fn flip_op(op: RelOp) -> RelOp {
     match op {
@@ -49,13 +48,7 @@ fn log_parts(expr: &Expr) -> Option<(&Expr, Expr)> {
     }
 }
 
-fn certified_roots(poly: &UniPoly) -> Option<Vec<QuadSurd>> {
-    if poly.is_zero() {
-        return Some(Vec::new());
-    }
-    let rs = roots_of(poly)?;
-    (sturm::real_root_count(poly) == Ok(rs.len())).then_some(rs)
-}
+use super::interval_roots::certified_cuts as certified_roots;
 
 fn find_log_x_base(expr: &Expr, var: &SymbolId) -> Option<Rat> {
     if let Some((arg, base)) = log_parts(expr) {

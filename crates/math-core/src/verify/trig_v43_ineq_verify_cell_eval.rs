@@ -3,7 +3,6 @@
 
 #![forbid(unsafe_code)]
 
-use core::cmp::Ordering;
 use std::collections::BTreeSet;
 
 use crate::ast::{BaseSet, Constraint, Expr, FuncKind, RelOp, SymbolId};
@@ -197,11 +196,5 @@ pub(super) fn eval_rel_at_expr(
 fn eval_guard_exact(g: &Constraint, var: &SymbolId, pt: &Expr) -> Option<bool> {
     let sub = simplify_const(&domain_check::substitute_expr(g.expr(), var, pt), 0);
     let ord = cmp_const_real(&sub, &Expr::int(0))?;
-    Some(match g {
-        Constraint::NonZero(_) => ord != Ordering::Equal,
-        Constraint::NonNegative(_) => ord != Ordering::Less,
-        Constraint::Positive(_) => ord == Ordering::Greater,
-        Constraint::Negative(_) => ord == Ordering::Less,
-        Constraint::Zero(_) => ord == Ordering::Equal,
-    })
+    Some(g.accepts(ord))
 }

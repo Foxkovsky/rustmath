@@ -9,7 +9,7 @@ use crate::num::{Int, Rat};
 use crate::poly::unipoly::UniPoly;
 
 use super::super::numeric_eval::rat_expr;
-use super::super::{diff, domain_check, eval, interval_roots, sturm, trig_equiv};
+use super::super::{diff, domain_check, eval, interval_roots, trig_equiv};
 
 pub(super) fn const_rat(expr: &Expr) -> Option<Rat> {
     match expr {
@@ -55,22 +55,7 @@ pub(super) fn diff_expr(a: &Expr, b: &Expr) -> Expr {
 }
 
 /// Returns complete real roots of `poly`, independently certified via Sturm count.
-pub(super) fn certified_poly_roots(poly: &UniPoly) -> Option<Vec<QuadSurd>> {
-    if poly.degree().is_none_or(|d| d == 0) {
-        return Some(Vec::new());
-    }
-    let roots = interval_roots::sorted_critical(interval_roots::roots_of(poly)?)?;
-    let expected = sturm::real_root_count(poly).ok()?;
-    if roots.len() != expected {
-        return None;
-    }
-    for r in &roots {
-        if !eval_poly_surd(poly, r)?.is_zero() {
-            return None;
-        }
-    }
-    Some(roots)
-}
+pub(super) use super::super::interval_roots::certified_cuts as certified_poly_roots;
 
 pub(super) fn eval_poly_surd(poly: &UniPoly, x: &QuadSurd) -> Option<QuadSurd> {
     let Some(deg) = poly.degree() else {

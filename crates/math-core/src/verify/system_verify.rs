@@ -239,7 +239,13 @@ fn symbolic_nonzero(domain: &Domain, poly: &MultiPoly, depth: usize) -> bool {
             if !quotient.is_zero() && quotient != *poly && symbolic_nonzero(domain, &quotient, depth + 1))
     })
 }
-fn determinant(matrix: &[Vec<MultiPoly>]) -> Option<MultiPoly> {
+pub(crate) fn linear_determinant(problem: &Expr, vars: &[SymbolId]) -> Option<MultiPoly> {
+    if !(2..=4).contains(&vars.len()) {return None;}
+    let system = extract(problem, vars)?;
+    let matrix: Vec<_> = system.rows.into_iter().map(|(row,_)|row).collect();
+    determinant(&matrix)
+}
+pub(crate) fn determinant(matrix: &[Vec<MultiPoly>]) -> Option<MultiPoly> {
     let size = matrix.len();
     if size == 0 {
         return Some(MultiPoly::one());

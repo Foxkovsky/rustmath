@@ -28,14 +28,7 @@ use nosol::prove_no_solution;
 const NUM_TOL: f64 = 1e-8;
 const MAX_TUPLES: usize = 64;
 
-/// Verifies multivariable trigonometric systems (`Obligation::NonlinearSystemProof`).
-///
-/// Returns `None` when the problem is not a multivariable trigonometric system so
-/// algebraic nonlinear systems continue to `nonlinear_sys_verify`.
-pub(super) fn check(
-    ctx: &VerificationContext<'_>,
-    step: &Step,
-) -> Option<Result<Confidence, VerifyFailure>> {
+pub(super) fn periodic_system<'a>(ctx: &VerificationContext<'a>) -> Option<&'a [Expr]> {
     let Expr::System(items) = ctx.original_problem else {
         return None;
     };
@@ -46,6 +39,18 @@ pub(super) fn check(
     {
         return None;
     }
+    Some(items)
+}
+
+/// Verifies multivariable trigonometric systems (`Obligation::NonlinearSystemProof`).
+///
+/// Returns `None` when the problem is not a multivariable trigonometric system so
+/// algebraic nonlinear systems continue to `nonlinear_sys_verify`.
+pub(super) fn check(
+    ctx: &VerificationContext<'_>,
+    step: &Step,
+) -> Option<Result<Confidence, VerifyFailure>> {
+    let items = periodic_system(ctx)?;
     Some(verify_system(ctx, step, items))
 }
 
@@ -361,22 +366,10 @@ fn check_guard(
     point: &BTreeMap<SymbolId, Expr>,
     exact: &mut bool,
 ) -> Result<(), VerifyFailure> {
-    let raw = match guard {
-        Constraint::NonZero(e)
-        | Constraint::NonNegative(e)
-        | Constraint::Positive(e)
-        | Constraint::Negative(e)
-        | Constraint::Zero(e) => e,
-    };
+    let raw = guard.expr();
     let val = simplify_trig_point(&sub_map(raw, point), 0);
     if let Some(ord) = compare_const(&val, &Expr::int(0)) {
-        let ok = match guard {
-            Constraint::NonZero(_) => ord != Ordering::Equal,
-            Constraint::Zero(_) => ord == Ordering::Equal,
-            Constraint::Positive(_) => ord == Ordering::Greater,
-            Constraint::NonNegative(_) => ord != Ordering::Less,
-            Constraint::Negative(_) => ord == Ordering::Less,
-        };
+        let ok = guard.accepts(ord);
         return ok
             .then_some(())
             .ok_or(VerifyFailure::NonlinearTupleMismatch);

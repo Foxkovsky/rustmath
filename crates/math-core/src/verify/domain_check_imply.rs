@@ -26,11 +26,15 @@ pub(crate) fn covers_set(
     required: &BTreeSet<Constraint>,
 ) -> Result<(), VerifyFailure> {
     for constraint in required {
-        if !implies(active, constraint, 0) {
+        if !proves(active, constraint) {
             return Err(VerifyFailure::MissingDomainGuard(constraint.clone()));
         }
     }
     Ok(())
+}
+
+pub(super) fn proves(active: &Domain, needed: &Constraint) -> bool {
+    implies(active, needed, 0)
 }
 
 fn implies(active: &Domain, needed: &Constraint, depth: usize) -> bool {

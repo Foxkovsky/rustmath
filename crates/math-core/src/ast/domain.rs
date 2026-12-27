@@ -193,6 +193,18 @@ pub enum Constraint {
 }
 
 impl Constraint {
+    /// Whether the sign of the constrained expression satisfies this guard.
+    pub(crate) fn accepts(&self, sign: core::cmp::Ordering) -> bool {
+        use core::cmp::Ordering::{Equal, Greater, Less};
+        match self {
+            Self::NonZero(_) => sign != Equal,
+            Self::NonNegative(_) => sign != Less,
+            Self::Positive(_) => sign == Greater,
+            Self::Negative(_) => sign == Less,
+            Self::Zero(_) => sign == Equal,
+        }
+    }
+
     /// The expression compared with zero by this constraint.
     pub(crate) fn expr(&self) -> &Expr {
         match self {

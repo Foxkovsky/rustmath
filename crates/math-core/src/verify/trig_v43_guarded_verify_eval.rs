@@ -12,13 +12,7 @@ const NUM_TOL: f64 = 1e-8;
 /// Evaluates whether a real-domain constraint holds at `var = pt`.
 /// Returns `(holds, exact)`.
 pub(super) fn eval_guard_at(g: &Constraint, var: &SymbolId, pt: &Expr) -> Option<(bool, bool)> {
-    let e = match g {
-        Constraint::NonZero(e)
-        | Constraint::NonNegative(e)
-        | Constraint::Positive(e)
-        | Constraint::Negative(e)
-        | Constraint::Zero(e) => e,
-    };
+    let e = g.expr();
     let f = fold_const(&super::super::domain_check::substitute_expr(e, var, pt), 0);
     let (ord, ex) = if let Some(v) = super::super::exact_eval::constant_expr_value(&f)
         && let Ok(o) = v.sign_real()
@@ -48,13 +42,7 @@ pub(super) fn eval_guard_at(g: &Constraint, var: &SymbolId, pt: &Expr) -> Option
             return None;
         }
     };
-    let ok = match g {
-        Constraint::NonZero(_) => ord != Ordering::Equal,
-        Constraint::NonNegative(_) => ord != Ordering::Less,
-        Constraint::Positive(_) => ord == Ordering::Greater,
-        Constraint::Negative(_) => ord == Ordering::Less,
-        Constraint::Zero(_) => ord == Ordering::Equal,
-    };
+    let ok = g.accepts(ord);
     Some((ok, ex))
 }
 

@@ -336,3 +336,6 @@ mod radical;
 
 #[path = "v43_param_domains/poles.rs"]
 mod poles;
+
+#[path = "v43_param_domains/answer_guards.rs"]
+mod answer_guards;

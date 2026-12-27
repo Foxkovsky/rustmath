@@ -192,10 +192,11 @@ pub(super) fn constant_positive(expr: &Expr) -> bool {
 }
 
 pub(super) fn constant_nonnegative(expr: &Expr) -> bool {
-    exact_eval::constant_expr_value(expr).is_some_and(|value| {
-        matches!(
-            value.sign_real().ok(),
-            Some(Ordering::Greater | Ordering::Equal)
-        )
-    })
+    constant_positive(expr)
+        || exact_eval::constant_expr_value(expr).is_some_and(|value| {
+            matches!(
+                value.sign_real().ok(),
+                Some(Ordering::Greater | Ordering::Equal)
+            )
+        })
 }

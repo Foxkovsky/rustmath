@@ -237,10 +237,7 @@ pub(super) fn collect_m4(expr: &Expr, base_set: BaseSet, out: &mut BTreeSet<Cons
 pub(super) fn sym_covers(active: &crate::ast::Domain, needed: &Constraint) -> bool {
     use super::sym_surd::{Sign, sign_of};
     let expr = needed.expr();
-    let Some(poly) = crate::poly::multivar::MultiPoly::from_expr(expr)
-        .ok()
-        .flatten()
-    else {
+    let Some(poly) = super::sym_surd::poly_of(expr) else {
         return false;
     };
     let Some(sign) = sign_of(active, &poly) else {

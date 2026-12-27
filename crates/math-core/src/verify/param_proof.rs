@@ -16,6 +16,9 @@ pub(super) fn check(
     confidence: Confidence,
     steps: &[Step],
 ) -> Option<VerifyFailure> {
+    if let Err(failure) = super::answer_domain::check(ctx) {
+        return Some(failure);
+    }
     if method == MethodId::InequalityParametric
         && steps.iter().any(|s| {
             matches!(

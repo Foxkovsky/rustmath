@@ -17,9 +17,9 @@ use super::exp_subst_eval::{
 use super::ineq_log_sum_verify::{self, LogSignModel};
 use super::ineq_poly_log_x_verify::expected_poly_log_x;
 use super::ineq_varbase_verify::{assemble_intervals, intervals_match};
-use super::interval_scan::{cell_samples, rel_parts, roots_of, sorted_critical};
+use super::interval_scan::{cell_samples, rel_parts, sorted_critical};
 use super::obligations::VerificationContext;
-use super::{eval, rational_eval, sturm};
+use super::{eval, rational_eval};
 
 fn flip_op(op: RelOp) -> RelOp {
     match op {
@@ -53,13 +53,7 @@ fn log_parts(expr: &Expr) -> Option<(&Expr, Expr)> {
     }
 }
 
-fn certified_roots(poly: &UniPoly) -> Option<Vec<QuadSurd>> {
-    if poly.is_zero() {
-        return Some(Vec::new());
-    }
-    let rs = roots_of(poly)?;
-    (sturm::real_root_count(poly) == Ok(rs.len())).then_some(rs)
-}
+use super::interval_roots::certified_cuts as certified_roots;
 
 fn split_const_log_denom(expr: &Expr, var: &SymbolId) -> Option<(Expr, Expr)> {
     let Expr::Mul(xs) = expr else { return None };

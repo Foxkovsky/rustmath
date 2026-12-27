@@ -434,7 +434,7 @@ fn log_affine_argument(expr: &Expr) -> Option<Expr> {
         .then(|| Expr::log(rat_to_expr(&product), base_expr))
 }
 
-fn coefficient_and_log(item: &Expr) -> Option<(Rat, &Expr)> {
+pub(super) fn coefficient_and_log(item: &Expr) -> Option<(Rat, &Expr)> {
     if matches!(item, Expr::Func(FuncKind::Log, _)) {
         return Some((Rat::one(), item));
     }
@@ -455,7 +455,7 @@ fn constant_rational_of(expr: &Expr) -> Option<Rat> {
     value.b().is_zero().then(|| value.a().clone())
 }
 
-fn rational_power(base: &Rat, exponent: &Rat) -> Option<Rat> {
+pub(super) fn rational_power(base: &Rat, exponent: &Rat) -> Option<Rat> {
     if !exponent.is_integer() {
         return None;
     }

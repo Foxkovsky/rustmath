@@ -10,7 +10,7 @@ use crate::poly::multivar::MultiPoly;
 use crate::poly::rational::extract_multivar_rational;
 use crate::poly::unipoly::UniPoly;
 
-use super::super::{eval, exact_eval, interval_roots, sturm, trig_equiv};
+use super::super::{eval, exact_eval, trig_equiv};
 
 pub(super) fn flip_op(op: RelOp) -> RelOp {
     match op {
@@ -136,19 +136,7 @@ pub(super) fn tan_cot_pi_rat_tcb(is_tan: bool, q: &Rat) -> Option<QuadSurd> {
 }
 
 /// Independently extracts all real roots of `poly` and certifies completeness with Sturm.
-pub(super) fn certified_roots_tcb(poly: &UniPoly) -> Option<Vec<QuadSurd>> {
-    if poly.is_zero() {
-        return Some(Vec::new());
-    }
-    let deg = poly.degree()?;
-    if deg == 0 {
-        return Some(Vec::new());
-    }
-    let expected = sturm::real_root_count(poly).ok()?;
-    let roots = interval_roots::roots_of(poly)?;
-    let sorted = interval_roots::sorted_critical(roots)?;
-    (sorted.len() == expected).then_some(sorted)
-}
+pub(super) use super::super::interval_roots::certified_cuts as certified_roots_tcb;
 
 pub(super) fn exact_rat_log_tcb(arg: &Rat, base: &Rat) -> Option<Rat> {
     if !arg.is_positive() || !base.is_positive() || base.is_one() {

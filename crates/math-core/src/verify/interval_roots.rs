@@ -136,6 +136,25 @@ fn floor_sqrt_int(value: &Int) -> Option<Int> {
     }
     Some(low)
 }
+/// Distinct real cuts of a polynomial, with an independent check of both
+/// membership and completeness. Constant polynomials, including zero, have
+/// constant sign everywhere and therefore contribute no cuts.
+pub(crate) fn certified_cuts(poly: &UniPoly) -> Option<Vec<QuadSurd>> {
+    if poly.degree().is_none_or(|d| d == 0) {
+        return Some(Vec::new());
+    }
+    let expected = sturm::real_root_count(poly).ok()?;
+    if expected == 0 {
+        return Some(Vec::new());
+    }
+    let sorted = sorted_critical(roots_of(poly)?)?;
+    (sorted.len() == expected
+        && sorted
+            .iter()
+            .all(|r| poly.eval_surd(r).is_ok_and(|v| v.is_zero())))
+    .then_some(sorted)
+}
+
 pub(crate) fn roots_of(poly: &UniPoly) -> Option<Vec<QuadSurd>> {
     let degree = poly.degree()?;
     if degree == 0 {

@@ -9,9 +9,8 @@ use core::cmp::Ordering;
 use crate::ast::{Expr, RelOp};
 use crate::canon::surd::QuadSurd;
 use crate::num::{Int, Rat};
-use crate::poly::unipoly::UniPoly;
 
-use super::super::{exact_eval, interval_roots, sturm};
+use super::super::exact_eval;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct VRad {
@@ -64,56 +63,8 @@ impl VRad {
 
 pub(super) type VBiPoly = crate::poly::bivariate::BiPoly<6>;
 
-pub(super) fn sign_one_sqrt(a: &QuadSurd, b: &QuadSurd, r: &QuadSurd) -> Option<Ordering> {
-    let rs = r.sign_real().ok()?;
-    if rs == Ordering::Less {
-        return None;
-    }
-    if b.is_zero() || rs == Ordering::Equal {
-        return a.sign_real().ok();
-    }
-    let (sa, sb) = (a.sign_real().ok()?, b.sign_real().ok()?);
-    if sa == Ordering::Equal || sa == sb {
-        return Some(sb);
-    }
-    let a2 = a.checked_mul(a).ok()?;
-    let b2r = b.checked_mul(b).ok()?.checked_mul(r).ok()?;
-    Some(match a2.checked_sub(&b2r).ok()?.sign_real().ok()? {
-        Ordering::Equal => Ordering::Equal,
-        Ordering::Greater => sa,
-        Ordering::Less => sb,
-    })
-}
-
-fn sign_two_sqrts(y: &QuadSurd, d1: &QuadSurd, z: &QuadSurd, d2: &QuadSurd) -> Option<Ordering> {
-    let (s1, s2) = (d1.sign_real().ok()?, d2.sign_real().ok()?);
-    if s1 == Ordering::Less || s2 == Ordering::Less {
-        return None;
-    }
-    let sy = if s1 == Ordering::Equal {
-        Ordering::Equal
-    } else {
-        y.sign_real().ok()?
-    };
-    let sz = if s2 == Ordering::Equal {
-        Ordering::Equal
-    } else {
-        z.sign_real().ok()?
-    };
-    if sy == Ordering::Equal {
-        return Some(sz);
-    }
-    if sz == Ordering::Equal || sy == sz {
-        return Some(sy);
-    }
-    let lhs = y.checked_mul(y).ok()?.checked_mul(d1).ok()?;
-    let rhs = z.checked_mul(z).ok()?.checked_mul(d2).ok()?;
-    Some(match lhs.checked_sub(&rhs).ok()?.sign_real().ok()? {
-        Ordering::Equal => Ordering::Equal,
-        Ordering::Greater => sy,
-        Ordering::Less => sz,
-    })
-}
+pub(super) use super::super::radical_sign::sign_one_sqrt;
+use super::super::radical_sign::sign_two_sqrts;
 
 pub(super) fn cmp_vrad(lhs: &VRad, rhs: &VRad) -> Option<Ordering> {
     let x = lhs.base.checked_sub(&rhs.base).ok()?;
@@ -161,18 +112,7 @@ pub(super) fn cmp_vrad(lhs: &VRad, rhs: &VRad) -> Option<Ordering> {
     })
 }
 
-pub(super) fn certified_tcb_roots(poly: &UniPoly) -> Option<Vec<QuadSurd>> {
-    if poly.degree().is_none_or(|d| d == 0) {
-        return Some(Vec::new());
-    }
-    let expected = sturm::real_root_count(poly).ok()?;
-    if expected == 0 {
-        return Some(Vec::new());
-    }
-    let roots = interval_roots::roots_of(poly)?;
-    let sorted = interval_roots::sorted_critical(roots)?;
-    (sorted.len() == expected).then_some(sorted)
-}
+pub(super) use super::super::interval_roots::certified_cuts as certified_tcb_roots;
 
 pub(super) fn v_rel_holds(op: RelOp, ord: Ordering) -> bool {
     match op {

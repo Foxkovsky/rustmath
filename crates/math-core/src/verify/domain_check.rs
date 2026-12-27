@@ -423,20 +423,15 @@ pub(crate) fn violated_constraint(
     None
 }
 fn constraint_holds(constraint: &Constraint, var: &crate::ast::SymbolId, point: &QuadSurd) -> bool {
-    let (expr, kind) = match constraint {
-        Constraint::NonZero(expr) => (expr, 0u8),
-        Constraint::NonNegative(expr) => (expr, 1u8),
-        Constraint::Positive(expr) => (expr, 2u8),
-        Constraint::Negative(expr) => (expr, 3u8),
-        Constraint::Zero(expr) => (expr, 4u8),
-    };
+    let expr = constraint.expr();
     if let Expr::Func(FuncKind::Sqrt, args) = expr
-        && args.len() == 1
-        && matches!(kind, 0..=2)
+        && let [arg] = args.as_slice()
     {
-        let inner = match kind {
-            1 => Constraint::NonNegative(args[0].clone()),
-            _ => Constraint::Positive(args[0].clone()),
+        let inner = match constraint {
+            Constraint::NonNegative(_) => Constraint::NonNegative(arg.clone()),
+            Constraint::Positive(_) | Constraint::NonZero(_) => Constraint::Positive(arg.clone()),
+            Constraint::Zero(_) => Constraint::Zero(arg.clone()),
+            Constraint::Negative(_) => return false,
         };
         return constraint_holds(&inner, var, point);
     }
@@ -461,13 +456,7 @@ fn constraint_holds(constraint: &Constraint, var: &crate::ast::SymbolId, point: 
     } else {
         return false;
     };
-    match kind {
-        0 => sign != Ordering::Equal,
-        1 => sign != Ordering::Less,
-        2 => sign == Ordering::Greater,
-        3 => sign == Ordering::Less,
-        _ => sign == Ordering::Equal,
-    }
+    constraint.accepts(sign)
 }
 fn pow_positive_at(base: &Expr, exp: &Expr, var: &crate::ast::SymbolId, point: &QuadSurd) -> bool {
     let base_pos = known_positive(base)

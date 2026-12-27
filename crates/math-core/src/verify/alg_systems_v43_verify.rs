@@ -108,34 +108,48 @@ fn check_gp_pair(ctx: &VerificationContext<'_>, eqs: &[Expr]) -> Option<()> {
     verify_tuples_count_and_sat(ctx, ctx.target_vars, eqs, expected_count, false)
 }
 
-fn check_reciprocal_system(ctx: &VerificationContext<'_>, eqs: &[Expr]) -> Option<()> {
-    let vars = ctx.target_vars;
-    if vars.len() != eqs.len() {
+/// Independent determinants for the system in reciprocal variables.
+/// A solution on the regular locus requires every reciprocal to be nonzero.
+pub(super) fn reciprocal_minors(
+    eqs: &[Expr],
+    vars: &[SymbolId],
+) -> Option<(MultiPoly, Vec<MultiPoly>)> {
+    use super::system_verify::determinant;
+    if vars.len() != eqs.len() || !(2..=3).contains(&vars.len()) {
         return None;
     }
     let (matrix, rhs) = extract_recip_matrix_tcb(eqs, vars)?;
-    let det = poly_det_tcb(&matrix)?;
+    let det = determinant(&matrix)?;
     if det.is_zero() {
+        return None;
+    }
+    let mut nums = Vec::new();
+    for col in 0..vars.len() {
+        let mut repl = matrix.clone();
+        for (row, v) in repl.iter_mut().zip(&rhs) {
+            row[col] = v.clone();
+        }
+        nums.push(determinant(&repl)?);
+    }
+    Some((det, nums))
+}
+
+fn check_reciprocal_system(ctx: &VerificationContext<'_>, eqs: &[Expr]) -> Option<()> {
+    let vars = ctx.target_vars;
+    let (det, nums) = reciprocal_minors(eqs, vars)?;
+    let regular = |p: &MultiPoly| super::sym_surd::nonzero(ctx.active_domain, p);
+    if !regular(&det) {
         return None;
     }
     match ctx.answer {
         Some(Answer::NoSolution {
             base_set: BaseSet::Real,
-        }) => {
-            let has_zero_u = (0..vars.len()).any(|col| {
-                let mut repl = matrix.clone();
-                for (r, rhs_r) in rhs.iter().enumerate() {
-                    repl[r][col] = rhs_r.clone();
-                }
-                poly_det_tcb(&repl).is_some_and(|num| num.is_zero())
-            });
-            has_zero_u.then_some(())
-        }
+        }) => nums.iter().any(MultiPoly::is_zero).then_some(()),
         Some(Answer::SolutionTuples {
             vars: ans_vars,
             tuples,
             completeness: Completeness::Complete,
-        }) if ans_vars == vars && tuples.len() == 1 => {
+        }) if ans_vars == vars && tuples.len() == 1 && nums.iter().all(regular) => {
             verify_single_recip_tuple(vars, eqs, &tuples[0])
         }
         _ => None,
@@ -439,29 +453,4 @@ fn poly_from_mono(mono: &BTreeMap<SymbolId, u32>, c: &Rat) -> Option<MultiPoly> 
         e = Expr::mul(vec![e, f]);
     }
     MultiPoly::from_expr(&e).ok().flatten()
-}
-
-fn poly_det_tcb(m: &[Vec<MultiPoly>]) -> Option<MultiPoly> {
-    let d2 = |a: &MultiPoly, b: &MultiPoly, c: &MultiPoly, d: &MultiPoly| {
-        a.checked_mul(d)
-            .ok()?
-            .checked_sub(&b.checked_mul(c).ok()?)
-            .ok()
-    };
-    match m.len() {
-        2 => d2(&m[0][0], &m[0][1], &m[1][0], &m[1][1]),
-        3 => {
-            let t0 = m[0][0]
-                .checked_mul(&d2(&m[1][1], &m[1][2], &m[2][1], &m[2][2])?)
-                .ok()?;
-            let t1 = m[0][1]
-                .checked_mul(&d2(&m[1][0], &m[1][2], &m[2][0], &m[2][2])?)
-                .ok()?;
-            let t2 = m[0][2]
-                .checked_mul(&d2(&m[1][0], &m[1][1], &m[2][0], &m[2][1])?)
-                .ok()?;
-            t0.checked_sub(&t1).ok()?.checked_add(&t2).ok()
-        }
-        _ => None,
-    }
 }

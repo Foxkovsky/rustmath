@@ -7,63 +7,12 @@ use core::cmp::Ordering;
 use crate::ast::RelOp;
 use crate::canon::surd::QuadSurd;
 use crate::num::Rat;
-use crate::poly::unipoly::UniPoly;
 
 use super::ir::RadNum;
 
 /// Exact sign of `a + b * sqrt(r)` where `a, b, r` share a `QuadSurd` field.
-pub(super) fn sign_one_sqrt(a: &QuadSurd, b: &QuadSurd, r: &QuadSurd) -> Option<Ordering> {
-    let rs = r.sign_real().ok()?;
-    if rs == Ordering::Less {
-        return None;
-    }
-    if b.is_zero() || rs == Ordering::Equal {
-        return a.sign_real().ok();
-    }
-    let (sa, sb) = (a.sign_real().ok()?, b.sign_real().ok()?);
-    if sa == Ordering::Equal || sa == sb {
-        return Some(sb);
-    }
-    let a2 = a.checked_mul(a).ok()?;
-    let b2r = b.checked_mul(b).ok()?.checked_mul(r).ok()?;
-    let diff = a2.checked_sub(&b2r).ok()?.sign_real().ok()?;
-    Some(match diff {
-        Ordering::Equal => Ordering::Equal,
-        Ordering::Greater => sa,
-        Ordering::Less => sb,
-    })
-}
-
-fn sign_two_sqrts(y: &QuadSurd, d1: &QuadSurd, z: &QuadSurd, d2: &QuadSurd) -> Option<Ordering> {
-    let (s1, s2) = (d1.sign_real().ok()?, d2.sign_real().ok()?);
-    if s1 == Ordering::Less || s2 == Ordering::Less {
-        return None;
-    }
-    let sy = if s1 == Ordering::Equal {
-        Ordering::Equal
-    } else {
-        y.sign_real().ok()?
-    };
-    let sz = if s2 == Ordering::Equal {
-        Ordering::Equal
-    } else {
-        z.sign_real().ok()?
-    };
-    if sy == Ordering::Equal {
-        return Some(sz);
-    }
-    if sz == Ordering::Equal || sy == sz {
-        return Some(sy);
-    }
-    let lhs = y.checked_mul(y).ok()?.checked_mul(d1).ok()?;
-    let rhs = z.checked_mul(z).ok()?.checked_mul(d2).ok()?;
-    let cmp = lhs.checked_sub(&rhs).ok()?.sign_real().ok()?;
-    Some(match cmp {
-        Ordering::Equal => Ordering::Equal,
-        Ordering::Greater => sy,
-        Ordering::Less => sz,
-    })
-}
+pub(super) use super::super::radical_sign::sign_one_sqrt;
+use super::super::radical_sign::sign_two_sqrts;
 
 /// Exact real comparison of two `RadNum` values sharing a `QuadSurd` base field.
 pub(super) fn cmp_rad(lhs: &RadNum, rhs: &RadNum) -> Option<Ordering> {
@@ -271,15 +220,7 @@ pub(super) fn rel_holds(op: RelOp, ord: Ordering) -> bool {
 }
 
 /// Independent TCB Sturm-certified `QuadSurd` roots using `verify::interval_roots` + `sturm`.
-pub(super) fn certified_poly_roots(poly: &UniPoly) -> Option<Vec<QuadSurd>> {
-    if poly.degree().is_none_or(|d| d == 0) {
-        return Some(Vec::new());
-    }
-    let roots = super::super::interval_roots::roots_of(poly)?;
-    let expected = super::super::sturm::real_root_count(poly).ok()?;
-    let sorted = super::super::interval_roots::sorted_critical(roots)?;
-    (sorted.len() == expected).then_some(sorted)
-}
+pub(super) use super::super::interval_roots::certified_cuts as certified_poly_roots;
 
 /// Exact rational strictly between `lo` and `hi` (`lo < hi`).
 pub(super) fn sample_between_rat(lo: &QuadSurd, hi: &QuadSurd) -> Option<Rat> {
