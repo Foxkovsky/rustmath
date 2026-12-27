@@ -563,6 +563,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "math-kernel"
+version = "5.0.0-alpha.1"
+
+[[package]]
 name = "math-oracle"
 version = "4.2.0"
 dependencies = [
