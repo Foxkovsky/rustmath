@@ -55,6 +55,7 @@ impl<'a> Query<'a> {
 /// Canonical LaTeX of the exact claim that crossed the replay boundary.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 pub struct Statement {
+    #[serde(rename = "interpretation")]
     pub mode: Mode,
     pub variable: String,
     pub goal: Goal,
@@ -89,14 +90,18 @@ impl Checked {
     }
 
     pub fn export(&self, b: &mut Budget) -> Result<String> {
-        b.check()?;
-        let text = serde_json::to_string(&self.evidence)
-            .map_err(|_| Error::Invariant("could not encode certificate"))?;
-        b.reserve(text.len())?;
-        b.output(text.len())?;
-        math_cert::reject_duplicate_json_keys(&text)?;
-        Ok(text)
+        export(&self.evidence, b)
     }
+}
+
+pub(crate) fn export(value: &impl Serialize, b: &mut Budget) -> Result<String> {
+    b.check()?;
+    let text = serde_json::to_string(value)
+        .map_err(|_| Error::Invariant("could not encode certificate"))?;
+    b.reserve(text.len())?;
+    b.output(text.len())?;
+    math_cert::reject_duplicate_json_keys(&text)?;
+    Ok(text)
 }
 
 fn replay(
@@ -105,6 +110,22 @@ fn replay(
     witness: &real::Witness,
     b: &mut Budget,
 ) -> Result<Report> {
+    metered(b, |limits, charge| {
+        if let Some(proof) = evidence {
+            real::verify_with(expected, proof, limits, charge)
+        } else {
+            real::replay_with(expected, witness, limits, charge)
+        }
+    })
+}
+
+pub(crate) fn metered<T>(
+    b: &mut Budget,
+    replay: impl FnOnce(
+        real::Limits,
+        &mut dyn FnMut(u64, usize) -> std::result::Result<(), CertError>,
+    ) -> std::result::Result<T, CertError>,
+) -> Result<T> {
     let host = b.limits();
     let mut limits = real::Limits::default();
     let arithmetic = &mut limits.arithmetic;
@@ -116,11 +137,7 @@ fn replay(
             .and_then(|()| b.reserve(bytes))
             .map_err(|_| CertError::BudgetExceeded("host"))
     };
-    let result = if let Some(proof) = evidence {
-        real::verify_with(expected, proof, limits, &mut charge)
-    } else {
-        real::replay_with(expected, witness, limits, &mut charge)
-    };
+    let result = replay(limits, &mut charge);
     // Preserve the host's more specific interruption reason.
     b.check()?;
     Ok(result?)

@@ -28,6 +28,7 @@ fn check() -> Result<()> {
 
 | Request | Claim checked over real numbers |
 | --- | --- |
+| `session.solve_linear(p, vars, budget)` | Complete real affine space or a checked contradiction |
 | `session.solve(p, budget)` | All true points of a predicate, including isolated points |
 | `Query::sign(x)` | Positive, zero and negative sets of a scalar, with its domain |
 | `Query::derivative(f,d)` | Same domain and exact values for the derivative of `f` and the expression `d` |
@@ -61,6 +62,44 @@ For storage use `Checked::export`. To [replay](CERTIFICATES.md) untrusted
 evidence supply the expected LaTeX question independently to
 `Session::verify_certificate`. The decoder rejects unknown fields,
 duplicate keys and noncanonical coefficients.
+
+## Rectangular affine systems
+
+Use `solve_linear` for a real system with an explicit order of unknowns.
+An input may be an equality, multiple equations in `cases`, or a rectangular
+augmented matrix. The final matrix column is always the right-hand side.
+The variable list selects the coordinates, even if a coefficient is zero.
+
+```rust
+use rustmath::{Session, Rational};
+let session = Session::default();
+let b = &mut session.budget();
+let input = r"\begin{cases}2x+y=3\\4x+2y=6\end{cases}";
+let vars = ["x", "y"];
+let answer = session.solve_linear(input, &vars, b)?;
+let point = answer.point_at(&[Rational::from(1)], b)?;
+assert_eq!(point, Some(vec![Rational::one(), Rational::one()]));
+let wire = answer.export(b)?;
+let checked = session.verify_linear_certificate(input, &vars, &wire, b)?;
+assert_eq!(answer, checked);
+# Ok::<(), rustmath::Error>(())
+```
+
+`CheckedLinear::conclusion` contains a LaTeX description of the complete
+set and a structured `LinearSpace`. For an affine space each direction
+belongs to the free coordinate at the corresponding zero-based index
+in `free_indices`. Any tuple of real parameter values is allowed.
+`point_at` computes particular points at exact rational values. For a
+unique point use `point_at(&[], b)`. An empty set returns `None`.
+
+All operands must be affine at every step. Division requires a nonzero
+constant. A matrix entry cannot contain variables. Use a context without
+premises or a separate single-variable target. As with other questions,
+review the expanded statement before replaying a definition. Evidence
+binds the [actual program and variable order](CERTIFICATES.md#version-2-affine-spaces).
+Choose the batch profile for large systems. Each certificate has a 1 MiB
+wire limit. A computation which fits in memory can still exceed the
+serialization or replay budget.
 
 ## Exact real solutions
 

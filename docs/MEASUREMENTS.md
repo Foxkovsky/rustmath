@@ -80,6 +80,28 @@ the exported answer are measured separately.
 | Repeated subexpression | 100 | 66.4 / 69.8 | 4.6 | 51.9 / 53.7 | 703 |
 | Seven rational roots | 100 | 800.1 / 816.3 | 24.2 | 208.7 / 214.9 | 3,117 |
 
+## Exact rational systems
+
+A separate release run on the same host used seed `0xB37712F3` with
+250 pairs of small rectangular systems, plus three dense square ones
+of sizes 32, 64 and 100. Each pair used the same rational coefficient
+matrix and both a constructed and a random right-hand side. Every input
+passed through the native batch profile as an augmented LaTeX matrix.
+The 501 systems of width at most 32 were also written as equations.
+Both forms produced the same displayed solutions.
+
+All 503 certificates were serialized, decoded and checked again. SymPy
+1.14 checked the displayed coordinates, the free block, the products
+of the pivot factors or the contradiction. The small systems also
+agreed with independent reduced row echelon forms. The set contained
+38 points, 243 positive-dimensional solution spaces and 222 empty sets.
+
+The dense 100 by 100 example took 617 ms for parsing, solving, independent
+checking and presentation. Export took 1.3 ms for 650,672 bytes of JSON,
+and a separate replay including decoding took 408 ms. The producing
+request charged 7,433,971 operations and 171,555,437 bytes. These figures
+describe one sample and depend strongly on coefficient sizes.
+
 ## Process and transport
 
 The `497d6de7` stdio executable measured 4,736,120 bytes in release mode.

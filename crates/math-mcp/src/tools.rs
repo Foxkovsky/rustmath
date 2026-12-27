@@ -34,8 +34,8 @@ fn info() -> Value {
     json!({
         "status":"ok","input":"latex","default_interpretation":"school","interpretations":["school","programmable"],
         "tools":catalog::list().iter().map(|t|t["name"].clone()).collect::<Vec<_>>(),
-        "domain":"one real variable and exact rational coefficients",
-        "supported":["integer powers","outer absolute value or principal square root of a rational function",
+        "domain":"one real variable or a real affine system with explicit ordered variables and rational coefficients",
+        "supported":["exact rectangular linear systems with checked free coordinates","integer powers","outer absolute value or principal square root of a rational function",
             "standalone ordered-field Lean 4 proof candidates","single-pass first-order structural replacement","scoped definitions and lexical closures","strict lists, map and composition","bounded recursion",
             "comparisons and three-valued logic","exact real solutions","scoped proof graphs","verified step and chain repairs","rational simplification","rational derivatives with domain checks"],
         "limits":{"frame_bytes":crate::wire::MAX_LINE,"response_bytes":crate::wire::MAX_OUTPUT,
@@ -43,6 +43,7 @@ fn info() -> Value {
             "input_bytes":l.input_bytes,"output_bytes":l.output_bytes,"operations":l.operations,"timeout_ms":l.timeout.as_millis(),
             "handles":MAX_HANDLES,"calls_per_family":MAX_CALLS,"operations_per_family":MAX_WORK},
         "examples":[
+            {"name":"solve","arguments":{"expression":r"\begin{cases}2x+y=5\\x-y=1\end{cases}","variables":["x","y"],"detail":"proof"}},
             {"name":"verify_step","arguments":{"left":"x^2=x","right":"x=1","goal":"solutions","reason":{"rule":"divide","divisor":"x"}}},
             {"name":"verify_chain","arguments":{"start":r"\sqrt{x+2}=x","steps":[
                 {"kind":"step","from":0,"to":"x+2=x^2","goal":"implies","reason":{"rule":"square"}},
@@ -135,6 +136,9 @@ fn run(
             let mode = read(args, "review")?.unwrap_or_default();
             view.review_chain(&s.review_chain(&chain, mode, b)?, mode)
         }
+        "solve" | "verify_certificate" if args.get("variables").is_some() => {
+            system(&s, spec.name, args, view, b)?
+        }
         "solve" => view.checked(&s.solve(expr()?, b)?),
         "simplify" => view.rewrite(&s.simplify(expr()?, b)?),
         "transform" | "differentiate" => view.rewrite(&transform(&s, spec.name, args, b)?),
@@ -149,6 +153,28 @@ fn run(
         response["expansion"] = json!({"certified":false,"proof_scope":"expanded_claims_only"});
     }
     Ok(response)
+}
+
+fn system(s: &Session, name: &str, args: &Value, view: &View, b: &mut Budget) -> Result<Value> {
+    let variables: Vec<String> =
+        read(args, "variables")?.ok_or(Error::Invalid("missing variables"))?;
+    let names = variables.iter().map(String::as_str).collect::<Vec<_>>();
+    let checked = if name == "solve" {
+        s.solve_linear(field(args, "expression")?, &names, b)?
+    } else {
+        if args["goal"] != "solve" || args.get("right").is_some() {
+            return Err(Error::Invalid(
+                "expected a single solve claim with variables",
+            ));
+        }
+        s.verify_linear_certificate(
+            field(args, "left")?,
+            &names,
+            &args["certificate"].to_string(),
+            b,
+        )?
+    };
+    view.linear(&checked, b)
 }
 
 fn evidence(s: &Session, name: &str, args: &Value, view: &View, b: &mut Budget) -> Result<Value> {

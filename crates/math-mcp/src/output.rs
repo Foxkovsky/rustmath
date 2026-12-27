@@ -99,6 +99,26 @@ impl View {
         data
     }
 
+    pub fn linear(&self, c: &rustmath::CheckedLinear, b: &mut Budget) -> Result<Value> {
+        let mut v = json!(c.conclusion());
+        let statement = c.statement();
+        v["claim"] = json!(statement);
+        if self.show(Part::Certificate) {
+            let text = c.export(b)?;
+            let len = statement
+                .variables
+                .iter()
+                .fold(statement.left.len() + text.len(), |n, x| {
+                    n.saturating_add(x.len())
+                });
+            if len > b.limits().input_bytes {
+                return Err(Error::Resource(rustmath::Resource::Input));
+            }
+            v["certificate"] = json!(c.certificate());
+        }
+        Ok(v)
+    }
+
     pub fn checked(&self, c: &Checked) -> Value {
         let mut v = json!(c.conclusion());
         v["claim"] = json!(c.statement());

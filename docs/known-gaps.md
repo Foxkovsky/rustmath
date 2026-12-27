@@ -42,7 +42,12 @@ different trust boundaries.
 - [Column elimination](ALGEBRA.md#column-elimination) in `math-algebra`
   builds candidate affine solutions and contradiction witnesses for
   rectangular rational systems. It has no fixed dimension limit. The
-  solver on its own cannot confer certification.
+  solver on its own cannot confer certification. `math-cert::linear` checks
+  the original affine system, pivot minor and free coordinates or a
+  separator. The [native API](RUST_API.md#rectangular-affine-systems) and
+  [service](PROTOCOL.md#linear-systems) accept an ordered list of unknowns.
+  This route excludes nonlinear intermediates, symbolic coefficients and
+  extra premises. No standalone Lean export exists for concrete systems.
 
 - `math-cert::real` independently replays sign tables for the supported
   univariate fragment. Claim binding includes mode, assumptions and domain.
@@ -51,7 +56,7 @@ different trust boundaries.
   concrete file. See [certificate scope](CERTIFICATES.md) for proof boundaries.
 - `rustmath` exposes the [native library](RUST_API.md) for checked real
   solutions, signs, equivalence, implication and counterexamples. A single
-  free real variable is supported by this route. Multi-variable statements,
+  free real variable is supported by this route. General nonlinear systems,
   nonalgebraic functions and general operations on radicals remain outside it.
   The checked calculus route handles derivatives of univariate rational
   expressions, including cancellations, poles and negative exponents.

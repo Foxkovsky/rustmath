@@ -57,7 +57,7 @@ pub struct Conclusion {
     pub counterexample: Option<Counterexample>,
 }
 
-fn rational(value: &str) -> String {
+pub(crate) fn rational(value: &str) -> String {
     let Some((num, den)) = value.split_once('/') else {
         return value.to_string();
     };

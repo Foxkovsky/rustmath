@@ -23,6 +23,7 @@ mod compose;
 mod error;
 mod evaluate;
 mod lean;
+mod linear;
 mod present;
 mod program;
 mod proof;
@@ -39,7 +40,9 @@ pub use chain::{CaseCheck, Chain, ChainCheck, ChainIssue, Link, LinkCheck};
 pub use error::{Error, Result};
 pub use evaluate::{Computation, Evaluation};
 pub use lean::{LeanExport, LeanProposition};
+pub use linear::{CheckedLinear, LinearConclusion, LinearSpace, LinearStatement};
 pub use math_algebra::{Enclosure, Q as Rational};
+pub use math_cert::linear::Certificate as LinearCertificate;
 pub use math_cert::{
     CertError,
     real::{Certificate, Goal, Mode, Order, State},

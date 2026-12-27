@@ -2,7 +2,7 @@
 //! Only declarative input operations cross the replay boundary.
 
 use crate::{Budget, Error, Expr, Goal, Interpretation, Result, Session};
-use math_algebra::{Boundary, Partition, Poly};
+use math_algebra::{Boundary, Partition, Q};
 use math_cert::real::{self, Mode, Op, Point, Program, Request, Witness};
 use math_kernel::{Namespace, Term, op};
 use std::collections::HashMap;
@@ -32,6 +32,8 @@ fn operator(name: &str) -> Result<Op> {
         op::IN => Op::Element,
         op::REQUIRE => Op::Require,
         "System" => Op::System,
+        op::MATRIX => Op::Matrix,
+        op::LIST => Op::List,
         _ => {
             return Err(Error::Unsupported(
                 "no independent real-line rule for this operation",
@@ -54,7 +56,7 @@ pub(crate) fn predicate(x: &Expr) -> bool {
     })
 }
 
-fn program(x: &Expr, b: &mut Budget) -> Result<Program> {
+pub(crate) fn program(x: &Expr, b: &mut Budget) -> Result<Program> {
     use real::Term as T;
     let order = x.postorder(b)?;
     b.reserve(order.len().saturating_mul(64 + size_of::<T>()))?;
@@ -109,6 +111,13 @@ fn program(x: &Expr, b: &mut Budget) -> Result<Program> {
     Ok(Program { terms })
 }
 
+pub(crate) fn mode(session: &Session) -> Mode {
+    match session.context.mode() {
+        Interpretation::School => Mode::School,
+        Interpretation::Programmable => Mode::Programmable,
+    }
+}
+
 pub(crate) fn request(
     session: &Session,
     goal: Goal,
@@ -127,10 +136,7 @@ pub(crate) fn request(
             ));
         }
     }
-    let mode = match session.context.mode() {
-        Interpretation::School => Mode::School,
-        Interpretation::Programmable => Mode::Programmable,
-    };
+    let mode = mode(session);
     let inputs = xs.iter().map(|x| program(x, b)).collect::<Result<_>>()?;
     let assumptions = session
         .context
@@ -148,8 +154,8 @@ pub(crate) fn request(
     })
 }
 
-fn coefficients(poly: &Poly, b: &mut Budget) -> Result<Vec<String>> {
-    poly.coefficients()
+pub(crate) fn coefficients(values: &[Q], b: &mut Budget) -> Result<Vec<String>> {
+    values
         .iter()
         .map(|q| {
             b.work(1)?;
@@ -160,7 +166,7 @@ fn coefficients(poly: &Poly, b: &mut Budget) -> Result<Vec<String>> {
 }
 
 pub(crate) fn witness(partition: Partition, b: &mut Budget) -> Result<Witness> {
-    let basis = coefficients(&partition.basis, b)?;
+    let basis = coefficients(partition.basis.coefficients(), b)?;
     b.reserve(partition.roots.len().saturating_mul(size_of::<Point>()))?;
     let points = partition
         .roots
@@ -179,7 +185,7 @@ pub(crate) fn witness(partition: Partition, b: &mut Budget) -> Result<Witness> {
                 } => Point::Isolated {
                     lower: lower.to_string(),
                     upper: upper.to_string(),
-                    polynomial: coefficients(&polynomial, b)?,
+                    polynomial: coefficients(polynomial.coefficients(), b)?,
                 },
             })
         })

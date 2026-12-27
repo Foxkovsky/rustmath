@@ -98,7 +98,7 @@ accepting the answer.
 | `check_equivalence`, `find_counterexample` | Check `strict`, `common`, `solutions` or `implies` and report an exact witness on failure |
 | `verify_step` | Assess a proposition and its optional reason separately |
 | `verify_chain` | Verify a proof graph, case coverage, filters and final answer |
-| `solve` | Compute all true points of a real predicate |
+| `solve` | Compute all true points of a real predicate, or solve an affine system with `variables` |
 | `analyze` | Determine the domain, zeros and signs of a scalar |
 | `differentiate` | Compute or verify the derivative of a rational function with its original domain |
 | `simplify`, `transform` | Generate or check a rational rewrite with domain restrictions |
@@ -222,6 +222,29 @@ change commits only after successful bounded encoding and an atomic check
 for cancellation. A cancelled or failed computation still consumes its call
 and actual work. Cancelling a queued request before execution costs no work.
 
+
+## Linear systems
+
+The `variables` field selects rectangular affine solving. Each entry
+is one LaTeX symbol in column order. Give a single equation, a system in
+`cases` or an augmented matrix with exactly one extra column on the right.
+
+```json
+{"expression":"\\begin{cases}2x+y=3\\\\4x+2y=6\\end{cases}","variables":["x","y"],"detail":"proof"}
+```
+
+For these `solve` arguments the solution is `x=(3-y)/2` for every real `y`.
+The structured `space` contains `kind="affine"`, the point
+`origin=["\\frac{3}{2}","0"]`, `free_indices=[1]` and one direction
+`["-\\frac{1}{2}","1"]`. Free indices are zero-based. An empty directions
+array describes a point. `kind="empty"` reports a checked contradiction.
+
+To repeat a check, confirm the expanded `claim` against the intended
+question. Pass its fields and the `certificate` object as arguments of
+`verify_certificate`. The ordered `variables` are part of the proof.
+Omit `variable`, `right` and `assumptions`. All entries use total affine
+arithmetic over rational constants. A proof response must also fit a
+subsequent replay input. Use the native batch profile for larger systems.
 
 ## Reviewing mistakes
 

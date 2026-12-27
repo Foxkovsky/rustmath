@@ -277,7 +277,6 @@ fn derivative_domain_and_value_can_be_replayed_independently() -> Result {
     assert_eq!(data["domain"], r"(-\infty,0) \cup (0,\infty)");
     for key in ["domain_check", "value_check"] {
         let mut args = data[key]["claim"].clone();
-        args.as_object_mut().ok_or("missing claim")?.remove("mode");
         args["certificate"] = data[key]["certificate"].clone();
         let replay = c.call("verify_certificate", args)?;
         assert_eq!(replay["status"], "certified");

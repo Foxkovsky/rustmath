@@ -72,3 +72,10 @@ and zero in the others. If the right-hand side leaves a nonzero
 residual, a backward pass over the stored lower factor constructs
 a row functional `y` with `y A = 0` and `y b = 1`. Either result is
 independently testable using matrix products alone.
+
+`LinearSystem::read` extracts coefficient rows from an immutable graph.
+Each scalar maps a constant and a sparse list of terms to a variable
+order. Addition merges terms, scaling removes zeros, and the final
+consumer of a subexpression can reuse its map. The original form of
+each input is independently checked using dense coefficient vectors in
+[the affine replay kernel](CERTIFICATES.md#version-2-affine-spaces).

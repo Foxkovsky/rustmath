@@ -34,13 +34,13 @@ tools! {
     "verify_step": "Check a LaTeX transition and its optional typed justification separately. Inspect accepted and any pending reverse check. Use review=diagnose or repair to inspect a failure.", ["left","right"], ["goal","reason","review"];
     "verify_chain": "Check a derivation. Node 0 is start. Each step references an earlier node. Give when guards for all siblings and filter after generating candidates.", ["start","steps"], ["answer","goal","review"];
     "find_counterexample": "Refute a claim with an exact real witness or provide the checked result over the requested domain. Default goal is strict.", ["left","right"], ["goal"];
-    "solve": "Find the complete real truth set of one LaTeX predicate, including isolated solutions and domain exclusions.", ["expression"], [];
+    "solve": "Find all real solutions of a LaTeX predicate. For a rational affine system give variables in order and an equality, cases or augmented matrix [A | b].", ["expression"], ["variables"];
     "simplify": "Normalize a rational expression and retain all nonzero conditions. Check domain and equality independently.", ["expression"], [];
     "transform": "Check a proposed guarded rewrite. Supply the original left, candidate right and optional guards in LaTeX.", ["left","right"], ["guards"];
     "differentiate": "Differentiate a rational function on its original real domain or verify a candidate with its guards. See both the domain and value obligations.", ["expression"], ["candidate","guards"];
     "analyze": "Partition a real scalar expression into its domain, zeros and positive and negative sets.", ["expression"], [];
     "export_lean": "Generate a standalone Lean 4 proof candidate from a checked ordered-field claim or replayed certificate. Generation does not run Lean. Specify goal and left, plus right for comparisons.", ["goal","left"], ["right","certificate"];
-    "verify_certificate": "Replay a certificate against a separately supplied LaTeX claim, intent and assumptions. For solve or sign use only left.", ["goal","left","certificate"], ["right"];
+    "verify_certificate": "Replay a certificate against a separately supplied LaTeX claim, intent and assumptions. Pass the returned claim fields and certificate. Include variables in the original order for affine systems.", ["goal","left","certificate"], ["right","variables"];
     "session": "Manage explicit local contexts. Open a session, define a function such as f(x) with a LaTeX body in programmable mode, assume premises, snapshot, fork, restore, inspect or close. Stateless calls inherit nothing.", ["action"], ["snapshot","signature","body","timing"];
 }
 
@@ -77,7 +77,7 @@ impl Spec {
                 return Err(Error::Invalid("unknown tool argument"));
             }
             let valid = match key.as_str() {
-                "steps" | "assumptions" | "guards" | "include" => value.is_array(),
+                "steps" | "assumptions" | "guards" | "include" | "variables" => value.is_array(),
                 "certificate" | "reason" => value.is_object(),
                 "if_revision" => value.as_u64().is_some(),
                 "operations" | "timeout_ms" => value.as_u64().is_some_and(|n| n > 0),
@@ -200,6 +200,9 @@ fn property(key: &str, tool: &str) -> Value {
         }
         "session" => text("Explicit session handle issued by this process"),
         "snapshot" => text("Snapshot handle for fork, restore or close"),
+        "variables" => json!({"type":"array","minItems":1,"uniqueItems":true,
+            "items":text("One free name in LaTeX"),
+            "description":"Select affine system mode. Give one name per column. Omit variable and assumptions."}),
         "variable" => text("One free symbol in LaTeX, inferred if omitted"),
         "timeout_ms" | "operations" => {
             json!({"type":"integer","minimum":1,"description":"Optional lower request limit"})
