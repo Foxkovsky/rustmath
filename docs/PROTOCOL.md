@@ -19,6 +19,44 @@ for the 2025-11-25 and 2025-06-18 revisions. See the protocol specifications
 for [stdio framing](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/stdio)
 and [tools](https://modelcontextprotocol.io/specification/2026-07-28/server/tools).
 
+## Explicit HTTP transport
+
+Build the optional executable with
+`cargo build --locked --release -p math-mcp --features streamable-http --bin rustmath-mcp-http`.
+Launch `rustmath-mcp-http` separately. Supply a freshly generated secret in
+`RUSTMATH_HTTP_TOKEN` through a private environment. Use 32–256 characters
+from the ASCII letters, digits and `-._~+/=`. Pass the same secret to the
+client as a bearer token. Keep it out of arguments, URLs and logs.
+
+The executable listens on IPv4 loopback only. By default the operating
+system selects the port. Set `RUSTMATH_HTTP_PORT` for a fixed port.
+Standard error prints the endpoint `http://127.0.0.1:<port>/rustmath`.
+Stop the process to discard all state. One process serves one owner.
+All clients holding its token share the same session store, active request
+IDs and limits. Use separate processes for separate owners. There is no
+TLS, remote access configuration, OAuth or browser client support.
+
+Send one JSON-RPC message per POST with `Content-Type: application/json`
+and `Accept: application/json, text/event-stream`. Host must name
+`127.0.0.1` or `localhost` and the bound port. When present, Origin must
+match the local HTTP origin. The service uses the single JSON response
+option of [Streamable HTTP](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http).
+Notifications receive an empty 202 response. GET and DELETE return 405.
+There is no event stream or transport session. Use the explicit math
+session handles across calls.
+
+For the current revision, mirror the request metadata in
+`MCP-Protocol-Version`, the method in `Mcp-Method` and the tool name in
+`Mcp-Name` on tool calls. Conflicting headers fail before dispatch.
+[Earlier clients](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports)
+may initialize and send their negotiated version on subsequent POSTs.
+HTTP requests share one worker and a queue of 16 frames. Limits include
+24 connections, a 1 MiB request, five seconds each for headers and body,
+eight seconds for queuing and calculation and 16 seconds total per
+connection. Cancellation observed before publication discards staged
+changes. A lost response alone cannot establish that a write was rolled
+back. Check the session revision before retrying.
+
 ## Calls
 
 Start with `capabilities` for examples and live limits. Each formula is a

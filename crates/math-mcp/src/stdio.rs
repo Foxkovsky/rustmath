@@ -1,73 +1,16 @@
 //! Bound input before parsing. One reader handles cancellation while a
 //! single worker computes in order. A full queue cannot block cancellation.
 
+use crate::active::{Active, Id, MAX_PENDING, id};
 use crate::rpc::{Server, failure};
-use crate::wire::{MAX_ID, MAX_LINE, parse};
+use crate::wire::{MAX_LINE, parse};
 use rustmath::Cancellation;
 use serde_json::Value;
-use std::collections::BTreeMap;
 use std::io::{self, BufRead, Write};
 use std::sync::{
     Mutex,
     mpsc::{self, TrySendError},
 };
-
-const MAX_PENDING: usize = 16;
-
-#[derive(Clone, Debug, Eq, PartialEq, Ord, PartialOrd)]
-enum Id {
-    Number(i64),
-    Text(String),
-}
-
-fn id(value: &Value) -> Option<Id> {
-    if let Some(n) = value.as_i64() {
-        Some(Id::Number(n))
-    } else {
-        value
-            .as_str()
-            .filter(|s| s.len() <= MAX_ID)
-            .map(|s| Id::Text(s.to_owned()))
-    }
-}
-
-#[derive(Default)]
-struct Active(Mutex<BTreeMap<Id, Cancellation>>);
-impl Active {
-    fn begin(&self, key: &Id) -> io::Result<Option<Cancellation>> {
-        let mut map = self
-            .0
-            .lock()
-            .map_err(|_| io::Error::other("request state"))?;
-        if map.contains_key(key) {
-            return Ok(None);
-        }
-        let token = Cancellation::default();
-        map.insert(key.clone(), token.clone());
-        Ok(Some(token))
-    }
-    fn cancel(&self, key: &Id) -> io::Result<()> {
-        let map = self
-            .0
-            .lock()
-            .map_err(|_| io::Error::other("request state"))?;
-        if let Some(token) = map.get(key) {
-            token.cancel()
-        }
-        Ok(())
-    }
-    fn finish(&self, key: &Id, commit: impl FnOnce()) -> io::Result<bool> {
-        let mut map = self
-            .0
-            .lock()
-            .map_err(|_| io::Error::other("request state"))?;
-        if map.remove(key).is_some_and(|c| !c.is_cancelled()) {
-            commit();
-            return Ok(true);
-        }
-        Ok(false)
-    }
-}
 
 struct QueueItem {
     key: Id,
@@ -104,13 +47,13 @@ fn process<W: Write>(
         // The reader validated these exact bytes. Keep expanded trees
         // out of the waiting queue, even for arrays of tiny values.
         let request = serde_json::from_slice(&frame)?;
-        let (next, response) = server.prepare(&request, cancel);
+        let response = server.prepare(&request, cancel);
         if active.finish(&key, || {
-            if let Some(state) = next {
+            if let Some(state) = response.next {
                 server = state
             }
         })? {
-            out.send_frame(&response)?;
+            out.send_frame(&response.bytes)?;
         }
     }
     Ok(())
@@ -254,6 +197,7 @@ mod tests {
 #[cfg(test)]
 mod queue_tests {
     use super::*;
+    use crate::wire::MAX_ID;
     use serde_json::json;
 
     #[test]

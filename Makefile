@@ -39,7 +39,7 @@ fmt:
 
 lint:
 	@if [ -f Cargo.toml ]; then \
-		cargo clippy --workspace --all-targets -- -D warnings; \
+		cargo clippy --workspace --features math-mcp/streamable-http --all-targets -- -D warnings; \
 	else \
 		echo "[skip] Cargo.toml not yet initialized"; \
 	fi
@@ -50,8 +50,8 @@ layers:
 
 ci-v5: layers
 	cargo fmt $(V5_ARGS) -- --check
-	cargo clippy --locked $(V5_ARGS) --all-targets -- -D warnings
-	cargo test --locked $(V5_ARGS) --no-fail-fast
+	cargo clippy --locked $(V5_ARGS) --features math-mcp/streamable-http --all-targets -- -D warnings
+	cargo test --locked $(V5_ARGS) --features math-mcp/streamable-http --no-fail-fast
 
 ci-legacy: modularity ui-check matrix-check
 	cargo fmt $(LEGACY_ARGS) -- --check
@@ -63,7 +63,7 @@ modularity:
 
 test:
 	@if [ -f Cargo.toml ]; then \
-		cargo test --workspace --exclude math-oracle; \
+		cargo test --workspace --exclude math-oracle --features math-mcp/streamable-http; \
 	else \
 		echo "[skip] Cargo.toml not yet initialized"; \
 	fi

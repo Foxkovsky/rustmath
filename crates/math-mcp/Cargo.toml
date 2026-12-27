@@ -5,16 +5,31 @@ edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 publish = false
+default-run = "rustmath-mcp"
+
+[features]
+streamable-http = ["dep:base64", "dep:http-body-util", "dep:hyper", "dep:hyper-util", "dep:subtle", "dep:tokio"]
 
 [dependencies]
 rustmath = { path = "../rustmath" }
 getrandom = "0.4"
 serde.workspace = true
 serde_json.workspace = true
+base64 = { version = "0.22", optional = true }
+http-body-util = { version = "0.1", optional = true }
+hyper = { version = "1.8", features = ["server", "http1"], optional = true }
+hyper-util = { version = "0.1", features = ["tokio"], optional = true }
+subtle = { version = "2.6", default-features = false, optional = true }
+tokio = { version = "1", features = ["rt", "net", "time", "sync"], optional = true }
 
 [[bin]]
 name = "rustmath-mcp"
 path = "src/main.rs"
+
+[[bin]]
+name = "rustmath-mcp-http"
+path = "src/bin/http.rs"
+required-features = ["streamable-http"]
 
 [lints]
 workspace = true

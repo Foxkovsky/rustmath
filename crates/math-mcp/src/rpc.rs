@@ -6,8 +6,8 @@ use rustmath::Cancellation;
 use serde_json::{Value, json};
 
 pub(crate) const CURRENT: &str = "2026-07-28";
-const LEGACY: [&str; 2] = ["2025-11-25", "2025-06-18"];
-const VERSION: &str = "io.modelcontextprotocol/protocolVersion";
+pub(crate) const LEGACY: [&str; 2] = ["2025-11-25", "2025-06-18"];
+pub(crate) const VERSION: &str = "io.modelcontextprotocol/protocolVersion";
 const CLIENT: &str = "io.modelcontextprotocol/clientCapabilities";
 const INFO: &str = "io.modelcontextprotocol/serverInfo";
 
@@ -32,16 +32,27 @@ fn versions() -> [&'static str; 3] {
     [CURRENT, LEGACY[0], LEGACY[1]]
 }
 
-fn unsupported(id: &Value, requested: &str) -> Value {
+pub(crate) fn unsupported(id: &Value, requested: &str) -> Value {
     let mut error = failure(id, -32022, "Unsupported protocol version");
     error["error"]["data"] = json!({"supported":versions(),"requested":requested});
     error
 }
 
+pub(crate) struct Prepared {
+    pub next: Option<Server>,
+    pub bytes: Vec<u8>,
+    #[cfg(feature = "streamable-http")]
+    pub missing: bool,
+}
+
 impl Server {
+    #[cfg(feature = "streamable-http")]
+    pub(crate) fn for_request(&mut self, revision: Option<&'static str>) {
+        self.negotiated = revision;
+    }
     /// Prepare a reply before publishing state. Transport cancellation
     /// can discard the transaction without refunding actual work.
-    pub(crate) fn prepare(&self, request: &Value, cancel: Cancellation) -> (Option<Self>, Vec<u8>) {
+    pub(crate) fn prepare(&self, request: &Value, cancel: Cancellation) -> Prepared {
         let mut candidate = self.clone();
         let reply = candidate.handle(request, cancel);
         let Some(bytes) = crate::wire::encode(&reply) else {
@@ -50,10 +61,20 @@ impl Server {
                 -32603,
                 "Response too large. Request fewer details",
             );
-            return (None, error.to_string().into_bytes());
+            return Prepared {
+                next: None,
+                bytes: error.to_string().into_bytes(),
+                #[cfg(feature = "streamable-http")]
+                missing: false,
+            };
         };
         let success = reply.get("error").is_none() && reply["result"]["isError"] != true;
-        (success.then_some(candidate), bytes)
+        Prepared {
+            next: success.then_some(candidate),
+            bytes,
+            #[cfg(feature = "streamable-http")]
+            missing: reply["error"]["code"] == -32601,
+        }
     }
 
     pub(crate) fn handle(&mut self, request: &Value, cancel: Cancellation) -> Value {
