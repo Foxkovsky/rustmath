@@ -8,17 +8,10 @@ use crate::num::Rat;
 use crate::poly::rational::{RationalForm, extract_rational};
 use crate::poly::unipoly::UniPoly;
 
-use super::ineq_roots::{finish, intervals_from_checks, roots_of, sorted_roots};
+use super::ineq_extra::{finish, flip_op, holds, intervals_from_checks, relation};
 use super::kernels::{KernelOutcome, KernelStep, outcome};
 use super::m2_sign_chart;
 use super::poly_extract::{self, coefficient, num_error, rat_expr};
-
-fn relation(expr: &Expr) -> Option<(RelOp, &Expr, &Expr)> {
-    match expr {
-        Expr::Rel(op, left, right) => Some((*op, left, right)),
-        _ => None,
-    }
-}
 
 fn residual(problem: &Expr) -> Option<Expr> {
     let (_, left, right) = relation(problem)?;
@@ -26,27 +19,6 @@ fn residual(problem: &Expr) -> Option<Expr> {
         left.clone(),
         Expr::mul(vec![Expr::int(-1), right.clone()]),
     ]))
-}
-
-fn flip_op(op: RelOp) -> RelOp {
-    match op {
-        RelOp::Lt => RelOp::Gt,
-        RelOp::Gt => RelOp::Lt,
-        RelOp::Le => RelOp::Ge,
-        RelOp::Ge => RelOp::Le,
-        RelOp::Eq | RelOp::Neq => op,
-    }
-}
-
-fn holds(op: RelOp, sign: Ordering) -> bool {
-    match op {
-        RelOp::Neq => sign != Ordering::Equal,
-        RelOp::Lt => sign == Ordering::Less,
-        RelOp::Le => sign != Ordering::Greater,
-        RelOp::Gt => sign == Ordering::Greater,
-        RelOp::Ge => sign != Ordering::Less,
-        RelOp::Eq => sign == Ordering::Equal,
-    }
 }
 
 fn linear_coefficients(problem: &Expr, var: &SymbolId) -> Result<Option<(Rat, Rat)>, Unsupported> {
@@ -301,33 +273,24 @@ fn rational_outcome(
     let Some((op, _, _)) = relation(problem) else {
         return Ok(None);
     };
-    let mut critical = roots_of(&form.numer)?;
-    let denom_roots = roots_of(&form.denom)?;
-    let mut poles = denom_roots.clone();
-    critical.extend(denom_roots);
-    let mut guards = Vec::new();
+    let guards: Vec<_> = super::real_domain::intrinsic_domain(problem)
+        .constraints
+        .into_iter()
+        .collect();
     let mut chart_points = m2_sign_chart::poly_points(&form.numer, false)?;
     chart_points.extend(m2_sign_chart::poly_points(&form.denom, true)?);
     for guard in &form.guards {
         let Some(poly) = UniPoly::from_expr(guard, var)? else {
             return Err(Unsupported::OutOfScope("irreducible_high_degree_poly"));
         };
-        let roots = roots_of(&poly)?;
-        poles.extend(roots.iter().cloned());
-        critical.extend(roots);
-        guards.push(Constraint::non_zero(guard.clone()));
         chart_points.extend(m2_sign_chart::poly_points(&poly, true)?);
     }
-    if form.denom.degree().is_some_and(|degree| degree >= 1) {
-        guards.push(Constraint::non_zero(form.denom.to_expr(var)));
-    }
-    let critical = sorted_roots(critical)?;
-    let poles = sorted_roots(poles)?;
+    let critical = m2_sign_chart::sorted_values(&chart_points)?;
     let intervals = intervals_from_checks(
         &critical,
         |sample| Ok(holds(op, ratio_sign(form, sample)?)),
         |root| {
-            if poles.iter().any(|pole| pole == root) {
+            if chart_points.iter().any(|p| p.pole && p.value == *root) {
                 return Ok(false);
             }
             Ok(holds(op, ratio_sign(form, root)?))

@@ -2,8 +2,7 @@
 //! signs use factor multiplicities after mapping the roots through the base.
 use super::{domain_check, ineq_verify, interval_scan as scan, obligations::VerificationContext};
 use crate::ast::{
-    Answer, CriticalPoint, Endpoint, Expr, RelOp, SignInterval, SignValue, Step, StepDetail,
-    SymbolId, VerifyFailure,
+    CriticalPoint, Expr, RelOp, SignInterval, Step, StepDetail, SymbolId, VerifyFailure,
 };
 use crate::canon::surd::QuadSurd as Q;
 use crate::num::Rat;
@@ -195,6 +194,12 @@ fn value(c: &C, x: &Q) -> Option<Option<Ordering>> {
     })
 }
 
+#[path = "ineq_partition.rs"]
+mod partition;
+#[path = "ineq_fraction.rs"]
+mod rational;
+use partition::{check_evidence, valid};
+use rational::Fraction;
 fn check_points(
     boundaries: Vec<Q>,
     sign_at: impl Fn(&Q) -> Option<Option<Ordering>>,
@@ -202,39 +207,7 @@ fn check_points(
     points: &[CriticalPoint],
     intervals: &[SignInterval],
 ) -> Option<()> {
-    if boundaries.len() != points.len() || intervals.len() != points.len() + 1 {
-        return None;
-    }
-    for (x, p) in boundaries.iter().zip(points) {
-        let s = sign_at(x)?;
-        if Q::try_from_expr(&p.value).ok()?? != *x
-            || p.included != s.is_some_and(|v| ineq_verify::holds(op, v))
-            || p.is_pole != s.is_none()
-            || p.multiplicity != 1
-        {
-            return None;
-        }
-    }
-    for (i, iv) in intervals.iter().enumerate() {
-        let x = Q::try_from_expr(iv.test_point.as_ref()?).ok()??;
-        if iv.test_value.is_some()
-            || (i > 0 && x.cmp_real(&boundaries[i - 1]).ok()? != Greater)
-            || (i < points.len() && x.cmp_real(&boundaries[i]).ok()? != Less)
-        {
-            return None;
-        }
-        let s = sign_at(&x)?;
-        let sign = match s {
-            Some(Greater) => SignValue::Pos,
-            Some(Less) => SignValue::Neg,
-            None => SignValue::Undefined,
-            Some(Equal) => return None,
-        };
-        if sign != iv.sign || iv.selected != s.is_some_and(|v| ineq_verify::holds(op, v)) {
-            return None;
-        }
-    }
-    Some(())
+    check_evidence(boundaries, sign_at, op, points, intervals, None)
 }
 /// The displayed critical coordinates must be the same ordered roots as in the chart.
 pub(super) fn critical_lines(ctx: &VerificationContext<'_>, step: &Step) -> Option<VerifyFailure> {
@@ -392,6 +365,9 @@ pub(super) fn detail(
     points: &[CriticalPoint],
     intervals: &[SignInterval],
 ) -> Option<bool> {
+    if let Some(f) = Fraction::parse(problem, var) {
+        return Some(f.detail(points, intervals).is_some());
+    }
     if crate::poly::unipoly::coordinate::needs_zero_power_guard(problem) {
         return Some(false);
     }
@@ -424,46 +400,30 @@ pub(super) fn detail(
     Some(valid.is_some())
 }
 
-fn valid(ctx: &VerificationContext<'_>, var: &SymbolId, c: &C, op: RelOp) -> Option<()> {
-    let Some(Answer::IntervalSet { var: x, intervals }) = ctx.answer else {
-        return None;
-    };
-    if ctx.active_domain.base_set != crate::ast::BaseSet::Real
-        || x != var
-        || !domain_check::intrinsic_only(ctx.active_domain, ctx.original_problem)
-        || intervals.is_empty()
-        || intervals.len() > 32
-    {
-        return None;
-    }
-    domain_check::check_domain(ctx.active_domain, ctx.original_problem, &Expr::int(0)).ok()?;
-    ineq_verify::validate_intervals(intervals)?;
-    let mut boundaries = critical(c)?;
-    for iv in intervals {
-        for bound in [iv.lower(), iv.upper()] {
-            if let Endpoint::Finite(e) = bound.endpoint() {
-                boundaries.push(Q::try_from_expr(e).ok()??);
-            }
-        }
-    }
-    let points = scan::sorted_critical(boundaries)?;
-    for point in scan::cell_samples(&points)?.iter().chain(&points) {
-        let selected = value(c, point)?.is_some_and(|s| ineq_verify::holds(op, s));
-        if selected != scan::point_in_intervals(intervals, point) {
-            return None;
-        }
-    }
-    Some(())
+pub(super) fn rational_proof(ctx: &VerificationContext<'_>, step: &Step) -> Option<bool> {
+    let var = super::obligations::target_symbol(ctx, ctx.original_problem)?;
+    let f = Fraction::parse(ctx.original_problem, &var)?;
+    let implicit = !crate::poly::unipoly::coordinate::needs_zero_power_guard(ctx.original_problem);
+    Some(
+        f.cuts()
+            .and_then(|cuts| valid(ctx, step, &var, implicit, cuts, f.op, |point| f.sign(point)))
+            .is_some(),
+    )
 }
+
 pub(super) fn check(ctx: &VerificationContext<'_>, step: &Step) -> Option<VerifyFailure> {
+    if let Some(ok) = rational_proof(ctx, step) {
+        return (!ok).then_some(VerifyFailure::IntervalSignMismatch);
+    }
     if crate::poly::unipoly::coordinate::needs_zero_power_guard(ctx.original_problem) {
         return Some(VerifyFailure::IntervalSignMismatch);
     }
     if let Some(var) = ctx.target_var
         && let Some((op, c)) = coordinates(ctx.original_problem, var)
     {
-        let chart = matches!(&step.detail, Some(StepDetail::SignChart { var: x, .. }) if x == var);
-        return (!chart || step.before != step.after || valid(ctx, var, &c, op).is_none())
+        return critical(&c)
+            .and_then(|cuts| valid(ctx, step, var, false, cuts, op, |x| value(&c, x)))
+            .is_none()
             .then_some(VerifyFailure::IntervalSignMismatch);
     }
     ineq_verify::check_interval_sign_proof(ctx, step)

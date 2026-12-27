@@ -56,6 +56,8 @@ internal object NumberLineMetrics {
     val Band = 5.dp
     val ArrowHead = 9.dp
     val PointRadius = 5.dp
+    val PoleRadius = 8.dp
+    val PoleMark = 3.dp
     val SelectionRadius = 14.dp
     const val AxisFraction = 0.66f
 }

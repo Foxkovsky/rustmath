@@ -27,6 +27,11 @@ import org.rustmath.editor.headless.HeadlessEditorSession
 import org.rustmath.editor.headless.KeyboardTab
 import org.rustmath.editor.model.EditorState
 import org.rustmath.editor.model.InputValidation
+import org.rustmath.model.AtomKindDto
+import org.rustmath.model.CriticalPointDto
+import org.rustmath.model.DisplayNodeDto
+import org.rustmath.model.DisplayNodeKindDto
+import org.rustmath.model.EndpointDto
 import org.rustmath.model.ErrorCodeDto
 import org.rustmath.model.LocaleDto
 import org.rustmath.model.ParseResponse
@@ -34,6 +39,9 @@ import org.rustmath.model.PlotDataDto
 import org.rustmath.model.PlotMarkerDto
 import org.rustmath.model.PlotPointDto
 import org.rustmath.model.PlotSegmentDto
+import org.rustmath.model.SignChartDto
+import org.rustmath.model.SignIntervalDto
+import org.rustmath.model.SignValueDto
 import org.rustmath.model.SolveErrorDto
 import org.rustmath.model.SolveRequest
 import org.rustmath.model.SolveResponse
@@ -49,6 +57,7 @@ import org.rustmath.ui.motion.ProvideFluidMotion
 import org.rustmath.ui.plot.InteractivePlotCard
 import org.rustmath.ui.screens.ExamplesSheet
 import org.rustmath.ui.screens.InputScreen
+import org.rustmath.ui.screens.NumberLineSignChartView
 import org.rustmath.ui.screens.SettingsSheet
 import org.rustmath.ui.screens.StepsScreen
 import org.rustmath.ui.screens.steps.syntheticMultiMethodResponse
@@ -103,6 +112,24 @@ class UiGalleryTest {
 
     @Test
     fun otherPhoneLayoutsInBothThemes() {
+        val one = DisplayNodeDto(DisplayNodeKindDto.Atom(AtomKindDto.NUMBER, "1"))
+        val hole = EndpointDto.Finite(one, false)
+        val chart = SignChartDto(
+            variable = "x",
+            points = listOf(CriticalPointDto(one, isPole = true)),
+            intervals = listOf(
+                SignIntervalDto(EndpointDto.NegInf, hole, sign = SignValueDto.ZERO, selected = true),
+                SignIntervalDto(hole, EndpointDto.PosInf, sign = SignValueDto.ZERO, selected = true),
+            ),
+        )
+        pair("zero", LocaleDto.RU, width = 320, height = 216, fontScale = 1.4f) { strings ->
+            NumberLineSignChartView(chart, strings)
+        }
+        pair("undefined", LocaleDto.AR, width = 320, height = 216, fontScale = 1.4f) { strings ->
+            val left = chart.intervals.first().copy(sign = SignValueDto.UNDEFINED, selected = false)
+            val right = chart.intervals.last().copy(sign = SignValueDto.POS)
+            NumberLineSignChartView(chart.copy(intervals = listOf(left, right)), strings)
+        }
         pair("landscape", LocaleDto.RU, width = 680, height = 272, fontScale = 1.4f) { strings ->
             InputScreen(controller(LocaleDto.RU, quadratic), strings, {}, {}, {}, {})
         }

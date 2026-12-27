@@ -37,6 +37,7 @@ import org.rustmath.ui.math.LocalFormulaLocale
 import org.rustmath.ui.screens.ConditionalBranchesView
 import org.rustmath.ui.screens.NumberLineSignChartView
 import org.rustmath.ui.screens.RootCheckView
+import org.rustmath.ui.screens.description
 import org.rustmath.ui.screens.signSymbol
 import org.rustmath.ui.screens.steps.CaseSplitDrilldownContent
 import org.rustmath.ui.theme.RustMathTheme
@@ -181,7 +182,13 @@ class M2StepDetailRenderTest {
     fun signSymbolsMatchVisualSemantics() {
         assertEquals("+", signSymbol(SignValueDto.POS))
         assertEquals("\u2212", signSymbol(SignValueDto.NEG))
-        assertEquals("\u2205", signSymbol(SignValueDto.UNDEFINED))
+        assertEquals("0", signSymbol(SignValueDto.ZERO))
+        assertEquals("×", signSymbol(SignValueDto.UNDEFINED))
+        for (locale in LocaleDto.entries) {
+            val strings = uiStringsFor(locale)
+            val labels = SignValueDto.entries.map { it.description(strings) }
+            assertEquals(4, labels.filter { it.isNotBlank() }.distinct().size)
+        }
     }
 
     @Test

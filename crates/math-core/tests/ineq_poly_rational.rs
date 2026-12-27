@@ -7,6 +7,9 @@ use math_core::ast::{
 };
 use math_core::{parse_protocol, solve, to_expr, verify};
 
+#[path = "ineq_poly_rational/holes.rs"]
+mod holes;
+
 fn expression(input: &str) -> Expr {
     to_expr(&parse_protocol(input).unwrap()).unwrap()
 }

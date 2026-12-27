@@ -233,6 +233,7 @@ fn sign_interval_card(interval: &SignInterval) -> SignIntervalCard {
         sign: match interval.sign {
             SignValue::Pos => SignValueCard::Pos,
             SignValue::Neg => SignValueCard::Neg,
+            SignValue::Zero => SignValueCard::Zero,
             SignValue::Undefined => SignValueCard::Undefined,
             _ => SignValueCard::Undefined,
         },

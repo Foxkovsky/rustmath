@@ -179,6 +179,7 @@ fn sign(value: SignValueCard) -> &'static str {
     match value {
         SignValueCard::Pos => "+",
         SignValueCard::Neg => "-",
+        SignValueCard::Zero => "0",
         SignValueCard::Undefined => "undefined",
     }
 }

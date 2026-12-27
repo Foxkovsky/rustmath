@@ -302,6 +302,15 @@ pub(crate) fn univariate_fraction(
     Some((to_unipoly(&numer, var)?, to_unipoly(&denom, var)?))
 }
 
+/// Coprime numerator and denominator of the residual. Keep the separately
+/// derived original domain when using this pair for roots or sign charts.
+pub(super) fn coprime(n: &UniPoly, d: &UniPoly) -> Option<(UniPoly, UniPoly)> {
+    let gcd = n.checked_gcd(d).ok()?;
+    let (a, rn) = n.checked_div_rem(&gcd).ok()?;
+    let (b, rd) = d.checked_div_rem(&gcd).ok()?;
+    (rn.is_zero() && rd.is_zero() && !b.is_zero()).then_some((a, b))
+}
+
 fn to_unipoly(poly: &Polynomial, var: &SymbolId) -> Option<UniPoly> {
     let mut coefficients: BTreeMap<usize, Rat> = BTreeMap::new();
     for (monomial, coefficient) in poly {

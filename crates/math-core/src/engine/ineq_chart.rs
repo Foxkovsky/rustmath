@@ -213,7 +213,7 @@ pub(super) fn display(
             Some(Greater) => SignValue::Pos,
             Some(Less) => SignValue::Neg,
             None => SignValue::Undefined,
-            Some(Equal) => return None,
+            Some(Equal) => SignValue::Zero,
         };
         intervals.push(SignInterval {
             lower: l.map_or(Endpoint::NegInf, endpoint),

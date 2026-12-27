@@ -6,6 +6,9 @@ pub(super) fn check_no_solution(
     ctx: &VerificationContext<'_>,
     step: &Step,
 ) -> Option<VerifyFailure> {
+    if let Some(ok) = verify::ineq_chart::rational_proof(ctx, step) {
+        return (!ok).then_some(VerifyFailure::NoSolutionUnproved);
+    }
     if let Some(ok) = verify::equation_coordinates::empty(ctx, step) {
         return (!ok).then_some(VerifyFailure::NoSolutionUnproved);
     }

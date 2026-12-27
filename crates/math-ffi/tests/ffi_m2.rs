@@ -157,3 +157,34 @@ fn ffi_solve_json_polynomial_ru_round_trips() {
     assert_eq!(response.answer, "1");
     assert!(!response.method_label.is_empty());
 }
+
+#[test]
+fn zero_on_an_open_cell_and_a_pole_are_different_wire_states() {
+    use math_ffi::dto_detail::{SignValueDto, StepDetailDto};
+    for (wire, value) in [
+        ("pos", SignValueDto::Pos),
+        ("neg", SignValueDto::Neg),
+        ("zero", SignValueDto::Zero),
+        ("undefined", SignValueDto::Undefined),
+    ] {
+        let json = serde_json::to_string(&value).unwrap();
+        assert_eq!(json, format!("\"{wire}\""));
+        assert_eq!(serde_json::from_str::<SignValueDto>(&json).unwrap(), value);
+    }
+    for (source, selected) in [("{0/(x-1)<=0}", true), ("{0/(x-1)<0}", false)] {
+        let result = solve(source, LocaleDto::En);
+        assert_ok(&result);
+        let Some(StepDetailDto::SignChart { chart }) =
+            result.steps.last().and_then(|step| step.detail.as_ref())
+        else {
+            panic!("missing sign chart for {source}");
+        };
+        assert_eq!(chart.points.len(), 1);
+        assert!(chart.points[0].is_pole && !chart.points[0].included);
+        assert_eq!(chart.intervals.len(), 2);
+        for cell in &chart.intervals {
+            assert_eq!(cell.sign, SignValueDto::Zero);
+            assert_eq!(cell.selected, selected);
+        }
+    }
+}

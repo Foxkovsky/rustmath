@@ -1,10 +1,10 @@
 package org.rustmath.model
 
-import kotlinx.serialization.encodeToString
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlinx.serialization.encodeToString
 
 class FfiDtoV2RoundTripTest {
     private val x = DisplayNodeDto(DisplayNodeKindDto.Atom(AtomKindDto.SYMBOL, "x"))
@@ -29,6 +29,23 @@ class FfiDtoV2RoundTripTest {
         confidence = "proved",
         confidenceLabel = "proved",
     )
+
+    @Test
+    fun signValuesUseStableWireNamesIndependentOfSelection() {
+        for ((key, sign) in mapOf(
+            "pos" to SignValueDto.POS,
+            "neg" to SignValueDto.NEG,
+            "zero" to SignValueDto.ZERO,
+            "undefined" to SignValueDto.UNDEFINED,
+        )) {
+            assertEquals("\"$key\"", FfiJson.codec.encodeToString(sign))
+            assertEquals(sign, FfiJson.codec.decodeFromString<SignValueDto>("\"$key\""))
+        }
+        for (included in listOf(false, true)) {
+            val row = SignIntervalDto(EndpointDto.NegInf, EndpointDto.PosInf, sign = SignValueDto.ZERO, selected = included)
+            assertEquals(row, roundTrip(row))
+        }
+    }
 
     @Test
     fun allTwentyTwoDisplayNodeKindsRoundTripWithKTag() {

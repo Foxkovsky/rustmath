@@ -345,6 +345,15 @@ fn inequality_guards(
     problem: &Expr,
     var: &SymbolId,
 ) -> Result<Vec<Constraint>, Unsupported> {
+    if let Expr::Rel(_, l, r) = problem
+        && crate::poly::rational::is_pure_algebraic_expr(l)
+        && crate::poly::rational::is_pure_algebraic_expr(r)
+    {
+        return Ok(super::real_domain::intrinsic_domain(problem)
+            .constraints
+            .into_iter()
+            .collect());
+    }
     let mut guards = Vec::new();
     if let Expr::Rel(_, left, right) = current {
         let diff = Expr::add(vec![

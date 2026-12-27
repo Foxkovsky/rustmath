@@ -235,7 +235,7 @@ fn sign_of(value: Option<&QuadSurd>, op: RelOp, selected: bool) -> SignValue {
         return match ordering {
             Ordering::Greater => SignValue::Pos,
             Ordering::Less => SignValue::Neg,
-            Ordering::Equal => SignValue::Undefined,
+            Ordering::Equal => SignValue::Zero,
         };
     }
     let (satisfies, opposite) = match op {

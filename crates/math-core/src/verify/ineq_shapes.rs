@@ -189,7 +189,9 @@ pub(crate) fn root_complete(problem: &Expr, var: &SymbolId, critical: &[QuadSurd
         return false;
     }
     if let Some((numer, denom)) = rational_eval::univariate_fraction(left, right, var) {
-        return poly_roots_covered(&numer, critical) && poly_roots_covered(&denom, critical);
+        // A zero residual has constant sign on each cell and no isolated roots.
+        return (numer.is_zero() || poly_roots_covered(&numer, critical))
+            && poly_roots_covered(&denom, critical);
     }
     if is_rational_expr(left) && is_rational_expr(right) {
         return false;

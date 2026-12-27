@@ -31,6 +31,7 @@ pub enum RootVerdictDto {
 pub enum SignValueDto {
     Pos,
     Neg,
+    Zero,
     Undefined,
 }
 

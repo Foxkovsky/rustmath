@@ -24,7 +24,7 @@ pub(super) fn has_rational_residual(ctx: &VerificationContext<'_>, var: &SymbolI
     fraction(ctx, var).is_some()
 }
 
-fn required(problem: &Expr, base_set: BaseSet) -> BTreeSet<Constraint> {
+pub(super) fn required(problem: &Expr, base_set: BaseSet) -> BTreeSet<Constraint> {
     let mut guards = BTreeSet::new();
     domain_check::collect_required(problem, base_set, &mut guards);
     guards
@@ -70,7 +70,7 @@ fn equivalent_poles(
     covered(&a, &b) && covered(&b, &a)
 }
 
-fn poles(guards: &BTreeSet<Constraint>, var: &SymbolId) -> Option<Vec<UniPoly>> {
+pub(super) fn poles(guards: &BTreeSet<Constraint>, var: &SymbolId) -> Option<Vec<UniPoly>> {
     let mut polys = Vec::new();
     for guard in guards {
         let Constraint::NonZero(e) = guard else {
@@ -145,10 +145,7 @@ pub(super) fn complex_filter(
     if n.is_zero() {
         return None;
     }
-    let (candidate, rem) = n.checked_div_rem(&n.checked_gcd(&d).ok()?).ok()?;
-    if !rem.is_zero() {
-        return None;
-    }
+    let (candidate, _) = super::rational_eval::coprime(&n, &d)?;
     let mut kept = candidate.clone();
     saturate(ctx, var, &mut kept)?;
     let (excluded, rem) = candidate.checked_div_rem(&kept).ok()?;

@@ -32,6 +32,8 @@ pub enum SignValueCard {
     Pos,
     /// Negative on the interval.
     Neg,
+    /// Identically zero on the interval.
+    Zero,
     /// Undefined on the interval.
     Undefined,
 }

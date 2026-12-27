@@ -11,23 +11,14 @@ use crate::canon::surd::QuadSurd;
 use crate::num::Rat;
 use crate::poly::unipoly::UniPoly;
 
-use super::alg_eq;
 use super::kernels::{KernelOutcome, outcome};
 use super::poly_extract::num_error;
 
 pub(super) fn roots_of(poly: &UniPoly) -> Result<Vec<QuadSurd>, Unsupported> {
-    let extraction = alg_eq::real_roots(poly)?;
-    if extraction.unresolved_real {
-        return Err(Unsupported::OutOfScope("irreducible_high_degree_poly"));
-    }
-    let mut roots = Vec::with_capacity(extraction.roots.len());
-    for (expr, _) in extraction.roots {
-        let Some(value) = QuadSurd::try_from_expr(&expr)? else {
-            return Err(Unsupported::OutOfScope("irreducible_high_degree_poly"));
-        };
-        roots.push(value);
-    }
-    Ok(roots)
+    Ok(super::m2_sign_chart::poly_points(poly, false)?
+        .into_iter()
+        .map(|p| p.value)
+        .collect())
 }
 
 pub(super) fn sorted_roots(mut roots: Vec<QuadSurd>) -> Result<Vec<QuadSurd>, Unsupported> {
@@ -56,7 +47,6 @@ where
     G: FnMut(&QuadSurd) -> Result<bool, Unsupported>,
 {
     let one = QuadSurd::from_rat(&Rat::one());
-    let two = QuadSurd::from_rat(&Rat::from_i64(2));
     let zero = QuadSurd::from_rat(&Rat::zero());
     let mut raw = Vec::new();
     let Some(first) = critical.first() else {
@@ -73,7 +63,7 @@ where
     }
     for pair in critical.windows(2) {
         let [low, high] = pair else { continue };
-        let sample = sample_between(low, high, &two)?;
+        let sample = sample_between(low, high)?;
         if cell_holds(&sample)? {
             raw.push(Interval::new(
                 Bound::open(low.to_expr()),
@@ -98,38 +88,18 @@ where
     coalesce_intervals(raw, &Condition::empty())
 }
 
-fn sample_between(
-    low: &QuadSurd,
-    high: &QuadSurd,
-    two: &QuadSurd,
-) -> Result<QuadSurd, Unsupported> {
+pub(super) fn sample_between(low: &QuadSurd, high: &QuadSurd) -> Result<QuadSurd, Unsupported> {
+    let two = QuadSurd::from_rat(&Rat::from_i64(2));
     if let Ok(sum) = low.checked_add(high) {
-        return sum.checked_div(two);
+        return sum.checked_div(&two);
     }
-    let radius = |s: &QuadSurd| -> Result<Rat, Unsupported> {
-        let a_abs = if s.a().is_negative() {
-            s.a().neg_val()
-        } else {
-            s.a().clone()
-        };
-        let b_abs = if s.b().is_negative() {
-            s.b().neg_val()
-        } else {
-            s.b().clone()
-        };
-        let d_plus = Rat::from_int(s.d().clone())
-            .checked_add(&Rat::one())
-            .map_err(num_error)?;
-        a_abs
-            .checked_add(&b_abs.checked_mul(&d_plus).map_err(num_error)?)
-            .map_err(num_error)
-    };
     let bound = radius(low)?
         .checked_add(&radius(high)?)
         .map_err(num_error)?
         .checked_add(&Rat::one())
         .map_err(num_error)?;
-    let (mut lo, mut hi, half) = (bound.neg_val(), bound, Rat::from_i64(2));
+    let (mut lo, mut hi) = (bound.neg_val(), bound);
+    let half = Rat::from_i64(2);
     for _ in 0..64 {
         let mid = lo
             .checked_add(&hi)
@@ -144,6 +114,24 @@ fn sample_between(
         }
     }
     Err(Unsupported::OutOfScope("unorderable_interval_endpoint"))
+}
+
+fn radius(value: &QuadSurd) -> Result<Rat, Unsupported> {
+    let a_abs = if value.a().is_negative() {
+        value.a().neg_val()
+    } else {
+        value.a().clone()
+    };
+    let b_abs = if value.b().is_negative() {
+        value.b().neg_val()
+    } else {
+        value.b().clone()
+    };
+    let d_plus = Rat::from_int(value.d().clone())
+        .checked_add(&Rat::one())
+        .map_err(num_error)?;
+    let spread = b_abs.checked_mul(&d_plus).map_err(num_error)?;
+    a_abs.checked_add(&spread).map_err(num_error)
 }
 
 pub(super) fn finish(

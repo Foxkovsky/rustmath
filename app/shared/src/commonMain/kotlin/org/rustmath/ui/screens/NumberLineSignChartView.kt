@@ -135,12 +135,21 @@ private fun segmentCount(chart: SignChartDto): Int =
 internal fun signSymbol(sign: SignValueDto): String = when (sign) {
     SignValueDto.POS -> "+"
     SignValueDto.NEG -> "\u2212"
-    SignValueDto.UNDEFINED -> "\u2205"
+    SignValueDto.ZERO -> "0"
+    SignValueDto.UNDEFINED -> "×"
+}
+
+internal fun SignValueDto.description(strings: UiStrings): String = when (this) {
+    SignValueDto.POS -> strings.intervalPositive
+    SignValueDto.NEG -> strings.intervalNegative
+    SignValueDto.ZERO -> strings.intervalZero
+    SignValueDto.UNDEFINED -> strings.intervalUndefined
 }
 
 internal fun FluidSemanticColors.signTone(sign: SignValueDto): FluidTone = when (sign) {
     SignValueDto.POS -> positive
     SignValueDto.NEG -> negative
+    SignValueDto.ZERO -> zero
     SignValueDto.UNDEFINED -> warning
 }
 
@@ -199,9 +208,15 @@ private fun NumberLineCanvas(chart: SignChartDto, end: Dp, variableLayout: TextL
             val x = xAt((index + 1).toFloat() / segments)
             when {
                 point.isPole -> {
-                    drawLine(semantic.warning.ink, Offset(x, axisY - 2 * radius), Offset(x, axisY + 2 * radius), FluidSize.Stroke.toPx())
-                    drawLine(semantic.warning.ink, Offset(x - radius, axisY - radius), Offset(x + radius, axisY + radius), NumberLineMetrics.Ink.toPx())
-                    drawLine(semantic.warning.ink, Offset(x - radius, axisY + radius), Offset(x + radius, axisY - radius), NumberLineMetrics.Ink.toPx())
+                    val center = Offset(x, axisY)
+                    val outer = NumberLineMetrics.PoleRadius.toPx()
+                    val mark = NumberLineMetrics.PoleMark.toPx()
+                    val ink = semantic.warning.ink
+                    drawCircle(scheme.surface, outer + FluidSpacing.Tight.toPx(), center)
+                    drawCircle(semantic.warning.container, outer, center)
+                    drawCircle(ink, outer, center, style = pointOutline)
+                    drawLine(ink, Offset(x - mark, axisY - mark), Offset(x + mark, axisY + mark), pointOutline.width, StrokeCap.Round)
+                    drawLine(ink, Offset(x - mark, axisY + mark), Offset(x + mark, axisY - mark), pointOutline.width, StrokeCap.Round)
                 }
 
                 point.included -> drawCircle(semantic.success.ink, radius = radius, center = Offset(x, axisY))
@@ -311,7 +326,11 @@ private fun SignTable(chart: SignChartDto, strings: UiStrings) {
                     fontWeight = FontWeight.Bold,
                 )
                 IntervalBoundsLabel(interval)
-                StatusBadge(signSymbol(interval.sign), LocalSemanticColors.current.signTone(interval.sign))
+                StatusBadge(
+                    if (interval.sign == SignValueDto.UNDEFINED) strings.intervalUndefined else signSymbol(interval.sign),
+                    LocalSemanticColors.current.signTone(interval.sign),
+                    Modifier.clearAndSetSemantics { contentDescription = interval.sign.description(strings) },
+                )
                 interval.testPoint?.let { point ->
                     Row(
                         verticalAlignment = Alignment.CenterVertically,

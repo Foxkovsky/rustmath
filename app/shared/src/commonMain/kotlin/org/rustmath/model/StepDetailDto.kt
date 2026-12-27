@@ -33,6 +33,9 @@ enum class SignValueDto {
     @SerialName("neg")
     NEG,
 
+    @SerialName("zero")
+    ZERO,
+
     @SerialName("undefined")
     UNDEFINED,
 }

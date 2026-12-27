@@ -96,7 +96,7 @@ class ThemeRolesTest {
             val roles = scheme.semanticColors(dark)
             val wash = scheme.background.copy(alpha = FluidEmphasis.InactiveWash)
             with(roles) {
-                val pairs = listOf(success, warning, error, positive, negative, added, removed, changed, substituted)
+                val pairs = listOf(success, warning, error, positive, negative, zero, added, removed, changed, substituted)
                 for ((ink, fill) in pairs) {
                     for (background in listOf(fill, scheme.surface, scheme.surfaceContainerLow, raisedSurface)) {
                         assertReadable(ink, background)
@@ -147,6 +147,9 @@ class ThemeRolesTest {
                 assertEquals(error, verdictTone(RootVerdictDto.EXTRANEOUS_MISMATCH))
                 assertEquals(positive, signTone(SignValueDto.POS))
                 assertEquals(negative, signTone(SignValueDto.NEG))
+                assertEquals(zero, signTone(SignValueDto.ZERO))
+                assertEquals(warning, signTone(SignValueDto.UNDEFINED))
+                assertEquals(4, SignValueDto.entries.map { signTone(it) }.distinct().size)
                 assertEquals(added, highlight(DiffRoleDto.ADDED))
                 assertEquals(removed, highlight(DiffRoleDto.REMOVED))
                 assertEquals(removed, highlight(DiffRoleDto.CANCELLED))

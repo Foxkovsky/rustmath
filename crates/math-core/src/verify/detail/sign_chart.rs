@@ -163,6 +163,7 @@ fn computed_sign(
         return match value.sign_real().ok() {
             Some(Ordering::Greater) => SignValue::Pos,
             Some(Ordering::Less) => SignValue::Neg,
+            Some(Ordering::Equal) => SignValue::Zero,
             _ => SignValue::Undefined,
         };
     }

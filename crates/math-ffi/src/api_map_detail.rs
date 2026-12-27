@@ -151,6 +151,7 @@ fn map_interval(interval: &SignIntervalCard) -> SignIntervalDto {
         sign: match interval.sign {
             SignValueCard::Pos => SignValueDto::Pos,
             SignValueCard::Neg => SignValueDto::Neg,
+            SignValueCard::Zero => SignValueDto::Zero,
             SignValueCard::Undefined => SignValueDto::Undefined,
         },
         selected: interval.selected,
