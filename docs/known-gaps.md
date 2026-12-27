@@ -13,6 +13,16 @@ and 565 to trace verification. The independent `math-cert/src` contains
 and tests inside those directories. The two verification counts measure
 different trust boundaries.
 
+## Implemented library layers
+
+- `math-kernel` stores immutable interned expressions, separate occurrence paths,
+  context snapshots and per-request work limits. Memory charges are estimates
+  of allocation volume. The library cannot enforce a process-wide memory cap.
+- `math-parse` implements the [LaTeX subset](LATEX.md). The parser retains
+  occurrence spans and checks round trips. Formula recognition does not imply
+  an operation can evaluate or prove the result. Unresolved ambiguities return
+  diagnostics. The historical editor has its own import path until transfer.
+
 ## Transfer inventory
 
 | Area | Existing consumer | Required evidence to retire the existing route |

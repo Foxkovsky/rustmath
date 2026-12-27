@@ -17,6 +17,7 @@ See the [capability ledger](docs/known-gaps.md) for what has moved and the
 [roadmap](ROADMAP.md) for release criteria. Internal development executables
 and the application bridge carry no public API guarantee.
 
+- [LaTeX syntax and interpretation](docs/LATEX.md)
 - [Engineering principles](PHILOSOPHY.md)
 - [Architecture and crate boundaries](docs/ARCHITECTURE.md)
 - [Certificate semantics and trust boundary](docs/CERTIFICATES.md)
@@ -25,7 +26,9 @@ and the application bridge carry no public API guarantee.
 
 ## Local development
 
-Use `make help` to list checks. `make ci` runs the local quality gates.
+Use `make help` to list checks. `make ci-v5` checks the new layers.
+`make ci-legacy` checks the existing solver and application during transfer.
+`make ci` runs the combined local quality gates.
 `make oracle` exercises the separate offline differential harness.
 `make ui-check` checks interface conventions and paired gallery images.
 See [license decisions](docs/LICENSE-DECISION.md) for dependency policy.

@@ -577,6 +577,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "math-parse"
+version = "5.0.0-alpha.1"
+dependencies = [
+ "math-kernel",
+]
+
+[[package]]
 name = "math-steps"
 version = "4.2.0"
 dependencies = [

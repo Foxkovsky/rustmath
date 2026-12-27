@@ -1,0 +1,62 @@
+# Mathematical input
+
+RustMath accepts a LaTeX math body. Matching outer `$…$`, `$$…$$`, `\(…\)`
+and `\[…\]` are optional. Input is bounded UTF-8. Spans are half-open byte
+ranges into the original input. There is no TeX macro expansion, host
+execution, alternative string parser or public JSON expression syntax.
+
+## Names and intent
+
+| LaTeX | Interpretation |
+| --- | --- |
+| `xy` | Two variables multiplied in both modes |
+| `\mathit{speed}` | One user symbol |
+| `x_1`, `x_{12}`, `\alpha` | Indexed variables and Greek symbols |
+| `\pi`, `\mathrm{e}` | Constants, distinct from a variable named `e` |
+| `f(x)` | A user call in programmable mode. School mode requests clarification. |
+| `\operatorname{f}(x)` | An explicit call in either mode |
+| `f\cdot(x)` | A product in either mode |
+| `\operatorname{apply}(f,x)` | An explicit application, also available for non-symbol heads |
+
+Unknown control words are errors. An unknown user function remains a
+symbolic application. Bare `sin(x)` is ambiguous. Use `\sin(x)` for the
+trigonometric function. An inverse function such as `\arcsin(x)` differs
+from the reciprocal `(\sin(x))^{-1}`. Use an explicit base with
+`\log_{2}(x)` or write `\ln(x)`. Parenthesize multi-factor function
+arguments, as in `\sin(2x)`.
+
+## Precedence and domain
+
+Powers bind more tightly than a leading minus. `-x^2` and `(-x)^2` have
+different trees. Group multi-token exponents in braces. Prefer
+`\frac{1}{2x}` or `\frac{1}{2}\cdot x` to the ambiguous `1/2x`.
+Decimal literals denote exact decimal values. Fraction and root operations
+stay in the graph even when their arguments can be reduced immediately.
+
+The parser accepts absolute values, indexed roots, comparisons, chains,
+logical connectives, number sets, finite sets, matrices and systems in
+`cases` environments. A comparison chain represents a conjunction of
+adjacent comparisons. Matrix rows must have the same number of entries.
+
+## Programmable expressions
+
+Examples of supported syntax include `x \mapsto x^2`,
+`\operatorname{map}(f,\operatorname{list}(1,2))` and
+`\operatorname{replace}(f(a,a),f(\square_u,\square_u),u)`. The parser
+recognizes these forms without executing them. Consult the operation
+capabilities for evaluation support.
+
+## Replay
+
+The canonical printer uses explicit multiplication, grouped exponents and
+unambiguous function calls. Printing then parsing must reproduce the same
+structural expression, including the argument order. Whitespace, redundant
+groups and equivalent typography can change. Keep the original source for
+diagnostics and editing.
+
+Run `cargo test -p math-parse` for generated and directed checks. To replay
+an independent set of original LaTeX strings, set `RUSTMATH_LATEX_CORPUS`
+to a NUL-separated UTF-8 file and run
+`cargo test -p math-parse --test corpus -- --ignored --nocapture`.
+The report separates accepted syntax from ambiguity and unsupported forms.
+A structural round trip alone does not establish mathematical truth.
