@@ -240,11 +240,35 @@ impl Sturm {
     }
 }
 
+/// Require a strict isolating interval for a square-free polynomial.
+/// A sign change can also cover three or more distinct real roots.
+pub(crate) fn unique_sign(p: &Poly, range: &crate::Enclosure, b: &mut Budget) -> Result<Ordering> {
+    let lo = range.lower();
+    let hi = range.upper();
+    let invalid =
+        Error::Unsupported("expected exactly one root strictly between non-root endpoints");
+    if p.is_constant() || lo >= hi {
+        return Err(invalid);
+    }
+    let before = p.eval(lo, b)?.sign();
+    let after = p.eval(hi, b)?.sign();
+    if before.is_eq() || after != before.reverse() {
+        return Err(invalid);
+    }
+    let chain = Sturm::new(p, b)?;
+    let left = chain.endpoint(lo.clone(), b)?;
+    let right = chain.endpoint(hi.clone(), b)?;
+    if left.changes.checked_sub(right.changes) != Some(1) {
+        return Err(invalid);
+    }
+    Ok(before)
+}
+
 /// A monic square-free polynomial has one root in (lo, hi). Multiplying
 /// by the least common denominator B of its coefficients gives an integer
 /// polynomial with leading coefficient B. Thus each rational root is k/B.
 /// For negative numbers the left index must round toward minus infinity.
-fn on_grid(p: &Poly, lo: &Q, hi: &Q, b: &mut Budget) -> Result<Option<Q>> {
+pub(crate) fn on_grid(p: &Poly, lo: &Q, hi: &Q, b: &mut Budget) -> Result<Option<Q>> {
     if let Some(q) = lo.simplest_inside(hi, b)?
         && p.eval(&q, b)?.is_zero()
     {

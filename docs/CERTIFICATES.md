@@ -139,6 +139,30 @@ agreement. Replay independently checks proposed points by substitution
 and completeness by the global root count. It makes no irreducibility
 claim about an isolating polynomial.
 
+### Comparing exact real values
+
+The [Isabelle formalization of algebraic numbers](https://www.isa-afp.org/entries/Algebraic_Numbers.html)
+and the [paper by Joosten, Thiemann and Yamada](https://group-mmm.org/~ayamada/JTY2018.pdf)
+describe a representation with canonical polynomials. The native library
+allows reducible square-free definitions, avoiding the need to factor
+over the rationals when comparing roots.
+
+After a Sturm uniqueness test and rational reconstruction, consider two
+irrational roots. Disjoint intervals determine order. For overlapping
+intervals first locate both roots relative to the endpoints of the
+intersection. If both are strictly inside, they coincide exactly when
+the polynomial gcd changes sign there. It divides each square-free
+definition and can have at most one root in the intersection. Otherwise
+rational bisection separates the distinct roots within the available
+budget or reports exhaustion.
+
+To evaluate the sign of a polynomial at a selected root, reduce it modulo
+the defining polynomial. A common root in the isolator establishes zero.
+For a nonzero result, interval Horner evaluation on shrinking intervals
+eventually excludes zero. Matching endpoint signs alone would be unsound.
+These computations help consumers use an existing proof. They do not
+extend the replay boundary or grant a new certificate.
+
 ### Square-root enclosures
 
 For a nonnegative rational `n/d` and positive scale `s` let `N = n s²`.

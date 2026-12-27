@@ -27,6 +27,8 @@ different trust boundaries.
   It can propose the boundaries needed by rational comparisons, absolute
   values and principal square roots of rational functions. An isolated
   real root is described by a square-free polynomial and rational bracket.
+  The [native API](RUST_API.md#exact-real-solutions) compares exact real
+  algebraic values, refines bounds and locates them on checked partitions.
   Rational roots of polynomials of arbitrary degree are reconstructed by
   [grid search](CERTIFICATES.md#rational-points-in-an-isolator).
   `Poly::split_rational` extracts all linear factors with multiplicity.

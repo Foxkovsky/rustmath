@@ -3,6 +3,8 @@
 
 #![forbid(unsafe_code)]
 
+mod algebraic;
+pub use algebraic::ExactReal;
 mod enclosure;
 pub use enclosure::Enclosure;
 mod factor;

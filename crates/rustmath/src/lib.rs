@@ -31,6 +31,8 @@ mod review;
 mod rewrite;
 mod session;
 mod step;
+mod values;
+pub use values::{AtPoint, ExactReal};
 
 pub use affine::{Affine, AffineEquation};
 pub use chain::{CaseCheck, Chain, ChainCheck, ChainIssue, Link, LinkCheck};

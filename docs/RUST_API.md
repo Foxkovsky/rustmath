@@ -62,6 +62,38 @@ evidence supply the expected LaTeX question independently to
 `Session::verify_certificate`. The decoder rejects unknown fields,
 duplicate keys and noncanonical coefficients.
 
+## Exact real solutions
+
+`Checked::finite_solutions` requires a certified solve result. It returns
+`Some(values)` in increasing order for a finite set, including an empty
+vector when there is no solution. `None` denotes an infinite set. A
+failed computation or inconsistent premises give an error.
+
+```rust
+use rustmath::{AtPoint, Error, Order, Query, Session};
+let s = Session::default();
+let b = &mut s.budget();
+let values = s.solve("x^3=2", b)?.finite_solutions(b)?
+    .ok_or(Error::Invalid("expected a finite set"))?;
+let point = &values[0];
+let test = s.run(Query::sign("x^6-4"), b)?;
+assert!(matches!(test.at(point, b)?, AtPoint::Admitted { order: Order::Zero, .. }));
+# Ok::<(), rustmath::Error>(())
+```
+
+An `ExactReal` is either a `Rational` or an irrational root of a
+square-free polynomial in `t` with strict isolating bounds. Use
+`as_rational`, `defining_polynomial` and `isolator` to inspect it.
+`try_cmp` tests mathematical order even across unrelated proofs and
+distinct defining polynomials. `enclose(bits, budget)` returns a
+closed rational interval of width at most `2^-bits`.
+
+`Checked::at` locates a value in the replayed partition. A point outside
+the premises gives `OutsideAssumptions`. Inside the premises, a hole in
+the domain still gives `State::Undefined`. The certificate establishes
+the cells. [Point lookup](CERTIFICATES.md#comparing-exact-real-values)
+and refinement are separate computations, charged to the caller's budget.
+
 ## Rational enclosures
 
 `Enclosure::new(lo, hi)` accepts ordered `Rational` endpoints, including
