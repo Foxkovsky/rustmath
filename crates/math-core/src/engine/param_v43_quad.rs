@@ -33,6 +33,8 @@ mod eval_crit;
 mod eval_extra;
 #[path = "param_v43_quad_eval_range.rs"]
 mod eval_range;
+#[path = "quantifier_v43.rs"]
+pub(super) mod explicit;
 #[path = "param_v43_quad_ir.rs"]
 mod ir;
 #[path = "param_v43_quad_parse.rs"]
@@ -45,6 +47,9 @@ mod parse_body;
 mod parse_dom;
 #[path = "param_v43_quad_parse_sets.rs"]
 mod parse_sets;
+#[path = "param_v43_quad_roots.rs"]
+mod roots;
+pub(super) use roots::{quadratic_cells, supports_quadratic_cells};
 #[path = "param_v43_quad_subst.rs"]
 mod subst;
 #[path = "param_v43_quad_subst_qe.rs"]

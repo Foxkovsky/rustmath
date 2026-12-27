@@ -5,9 +5,9 @@
 use core::cmp::Ordering;
 
 use crate::ast::{
-    Answer, BaseSet, Bound, Completeness, Condition, ConditionalBranch, Confidence, Domain, Expr,
-    Interval, MAX_CONDITIONAL_BRANCHES, MethodId, Obligation, RelOp, Report, Root, RuleId,
-    Solution, Step, SymbolId,
+    Answer, BaseSet, Bound, Completeness, ConditionalBranch, Confidence, Domain, Expr, Interval,
+    MAX_CONDITIONAL_BRANCHES, MethodId, Obligation, RelOp, Report, Root, RuleId, Solution, Step,
+    SymbolId,
 };
 use crate::poly::multivar::MultiPoly;
 use crate::verify::verify;
@@ -25,12 +25,7 @@ pub(super) struct RootGroup {
     pub(super) den_mult: u32,
 }
 
-/// One raw branch before final `ConditionalBranch` construction.
-pub(super) struct RawBranch {
-    pub(super) condition: Condition,
-    pub(super) answer: Answer,
-    pub(super) obligation: Obligation,
-}
+pub(super) use super::super::parametric_helpers::Branch as RawBranch;
 
 /// Builds the exact `Answer` and `Obligation` from an ordered list of root groups
 /// and the leading sign (`lead_sign`: `Greater` = positive, `Less` = negative, `Equal` = zero).

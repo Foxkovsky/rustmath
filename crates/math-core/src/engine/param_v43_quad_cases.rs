@@ -128,6 +128,19 @@ fn solve_1d_rational_cells(
     param: &SymbolId,
     crit: &[Rat],
 ) -> Option<(Solution, Report)> {
+    let branches = rational_cells(param, crit, |sample, point| {
+        build_cell_answer(fp, param, sample, point)
+    })?;
+    finalize_conditional(problem, &fp.var, fp.op, branches)
+}
+
+/// One point per cut and one witness in each open component. Construct
+/// the answer over the whole component, specializing only the point cells.
+pub(super) fn rational_cells(
+    param: &SymbolId,
+    crit: &[Rat],
+    build: impl Fn(&Rat, bool) -> Option<(Answer, Obligation)>,
+) -> Option<Vec<RawBranch>> {
     if 2 * crit.len() + 1 > MAX_CONDITIONAL_BRANCHES {
         return None;
     }
@@ -143,7 +156,7 @@ fn solve_1d_rational_cells(
             guards.push(param_guard(RelOp::Lt, param, &crit[idx])?);
         }
         let cond = Condition::from_guards(guards);
-        let (ans, obl) = build_cell_answer(fp, param, witnesses[idx].a(), false)?;
+        let (ans, obl) = build(witnesses[idx].a(), false)?;
         branches.push(RawBranch {
             condition: cond,
             answer: ans,
@@ -151,7 +164,7 @@ fn solve_1d_rational_cells(
         });
         if idx < crit.len() {
             let eq_cond = Condition::from_guards([param_guard(RelOp::Eq, param, &crit[idx])?]);
-            let (pt_ans, pt_obl) = build_cell_answer(fp, param, &crit[idx], true)?;
+            let (pt_ans, pt_obl) = build(&crit[idx], true)?;
             branches.push(RawBranch {
                 condition: eq_cond,
                 answer: pt_ans,
@@ -159,7 +172,7 @@ fn solve_1d_rational_cells(
             });
         }
     }
-    finalize_conditional(problem, &fp.var, fp.op, branches)
+    Some(branches)
 }
 
 fn solve_single_quad_split(

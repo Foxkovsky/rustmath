@@ -30,7 +30,14 @@ pub(crate) fn solve(
     };
     let branches = match degree {
         1 => linear_branches(&coefficients[1], &coefficients[0], &[])?,
-        2 => quadratic_branches(&coefficients[2], &coefficients[1], &coefficients[0], &[])?,
+        2 => {
+            let (a, b, c) = (&coefficients[2], &coefficients[1], &coefficients[0]);
+            if let Some(cells) = super::param_v43_quad::quadratic_cells(RelOp::Eq, var, a, b, c) {
+                cells
+            } else {
+                quadratic_branches(a, b, c, &[])?
+            }
+        }
         _ => return Ok(None),
     };
     let finished = finish(var, branches, problem, &[])?;

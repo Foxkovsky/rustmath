@@ -6,7 +6,7 @@ use crate::ast::{Bound, Domain, Endpoint, Interval, RelOp};
 use crate::poly::multivar::MultiPoly;
 
 use super::sym_surd::{
-    self, Sign, SymQuadSurd, coeff, discriminant, holds, negate, residual_at, sign_of,
+    self, Sign, SymQuadSurd, coeff, discriminant, holds, negate, param_sign as sign_of, residual_at,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -211,6 +211,22 @@ pub(super) fn structure_ok(parsed: &[ParsedInterval], expected: &Expected) -> bo
         Expected::Segment { inclusive } => parsed.len() == 1 && segment_ok(&parsed[0], *inclusive),
         Expected::Empty => false,
     }
+}
+
+/// The two finite roots of a segment or of its complement have
+/// mathematical roles. Checking their residuals alone permits a reversed
+/// interval or a pair of overlapping rays.
+pub(super) fn ordered(parsed: &[ParsedInterval], domain: &Domain, roots: usize) -> Option<()> {
+    if roots != 2 {
+        return Some(());
+    }
+    let (lo, hi) = match parsed {
+        [segment] | [_, segment, _] => (segment.lower.as_ref()?, segment.upper.as_ref()?),
+        [a, b] if a.lower.is_none() => (a.upper.as_ref()?, b.lower.as_ref()?),
+        [a, b] => (b.upper.as_ref()?, a.lower.as_ref()?),
+        _ => return None,
+    };
+    super::sym_surd_interval::strictly_before(domain, lo, hi)?.then_some(())
 }
 
 fn point_ok(interval: &ParsedInterval) -> bool {

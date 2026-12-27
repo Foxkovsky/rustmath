@@ -286,3 +286,19 @@ fn reduction_cannot_multiply_by_an_unguarded_zero() {
     s.steps[1].before = s.steps[0].after.clone();
     assert!(!verify(&s).passed());
 }
+
+#[test]
+fn the_diagonal_system_declares_only_its_two_integration_constants() {
+    let mut sol = solve_protocol(
+        "{system({=({derivation_diff({t},{x})},{2*x})},{=({derivation_diff({t},{y})},{3*y})})}",
+    );
+    let Answer::SystemSolution { free_vars, .. } = &mut sol.answer else {
+        panic!("system")
+    };
+    assert_eq!(
+        free_vars.as_slice(),
+        [SymbolId::new("C1"), SymbolId::new("C2")]
+    );
+    free_vars.push(SymbolId::new("extra"));
+    assert!(!verify(&sol).passed());
+}

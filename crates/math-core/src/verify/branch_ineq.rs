@@ -42,7 +42,9 @@ fn check_base(
         let Some(roots) = real_roots(&coeffs, domain) else {
             return Some(VerifyFailure::IntervalSignMismatch);
         };
-        if check_endpoints(&parsed, &coeffs, &zero_constraints(domain), roots).is_none() {
+        if check_endpoints(&parsed, &coeffs, &zero_constraints(domain), roots).is_none()
+            || super::branch_ineq_helpers::ordered(&parsed, domain, roots).is_none()
+        {
             return Some(VerifyFailure::IntervalSignMismatch);
         }
     }

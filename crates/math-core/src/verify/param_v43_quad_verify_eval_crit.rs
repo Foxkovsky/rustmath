@@ -8,6 +8,10 @@ use crate::poly::unipoly::UniPoly;
 use super::ir::{VBiPoly, VDom, VDomIv, VEnd, VNode, VPred, VRootCons};
 
 pub(super) fn collect_vnode_crit(node: &VNode, out: &mut Vec<UniPoly>) -> Option<()> {
+    if let Some(cuts) = super::quantifier::polynomial_cuts(node) {
+        out.extend(cuts);
+        return Some(());
+    }
     match node {
         VNode::Quant1D { dom, body, .. } | VNode::CardConst { dom, body, .. } => {
             let mut polys = Vec::new();

@@ -93,14 +93,30 @@ fn active_implied_stripped(condition: &Condition, problem_domain: &Domain) -> BT
 }
 fn domain_within(active: &Domain, domain: &Domain, condition: &Condition) -> bool {
     let mut extended = active.clone();
-    for guard in condition.guards() {
-        extended.insert(guard.constraint());
+    // A total guard such as a != 0 may justify testing 1/a in the
+    // same conjunction. Two undefined guards cannot justify each other.
+    let mut pending = condition.guards().iter().collect::<Vec<_>>();
+    while !pending.is_empty() {
+        let n = pending.len();
+        pending.retain(|guard| {
+            if !super::answer_domain::defined(&extended, guard.lhs()) {
+                return true;
+            }
+            extended.insert(guard.constraint());
+            false
+        });
+        if pending.len() == n {
+            return false;
+        }
     }
     let bindings = condition_bindings(condition);
     for present in &active.constraints {
         extended.insert(specialized_constraint(present, &bindings));
     }
     domain.constraints.iter().all(|added| {
+        if !super::answer_domain::defined(&extended, added.expr()) {
+            return false;
+        }
         extended
             .constraints
             .iter()
@@ -363,5 +379,31 @@ pub(super) fn constant_root(lhs: &Expr) -> Option<(SymbolId, Rat)> {
             Some((symbol?, Rat::zero().checked_sub(&constant?).ok()?))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn only_a_defined_guard_may_justify_a_pole_exclusion() {
+        let a = Expr::sym("a");
+        let b = Expr::sym("b");
+        let reciprocal = |x: Expr| Expr::pow(x, Expr::int(-1));
+        let check = |guards: Vec<Guard>| {
+            let condition = Condition::from_guards(guards);
+            let mut domain = Domain::real();
+            for guard in condition.guards() {
+                domain.insert(guard.constraint());
+            }
+            domain_within(&Domain::real(), &domain, &condition)
+        };
+        let needs_a = Guard::positive(reciprocal(a.clone()));
+        assert!(!check(vec![needs_a.clone()]));
+        assert!(check(vec![needs_a, Guard::non_zero(a.clone())]));
+        assert!(!check(vec![
+            Guard::non_zero(Expr::mul(vec![b.clone(), reciprocal(a.clone())])),
+            Guard::non_zero(Expr::mul(vec![a, reciprocal(b)]))
+        ]));
     }
 }

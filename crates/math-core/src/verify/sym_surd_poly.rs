@@ -9,22 +9,9 @@ use crate::num::Rat;
 use crate::poly::multivar::MultiPoly;
 
 use super::sym_surd::{Sign, SymQuadSurd};
-use super::sym_surd_check::{discriminant, nonzero, sign_of};
+use super::sym_surd_check::{discriminant, nonzero, param_nonzero, param_sign};
 
 type PolyInX = Vec<MultiPoly>;
-
-fn param_sign(domain: &Domain, poly: &MultiPoly) -> Option<Sign> {
-    sign_of(domain, poly)
-        .or_else(|| super::sym_surd_interval::sign_under_domain_ineqs(domain, poly))
-}
-
-fn param_nonzero(domain: &Domain, poly: &MultiPoly) -> bool {
-    nonzero(domain, poly)
-        || matches!(
-            super::sym_surd_interval::sign_under_domain_ineqs(domain, poly),
-            Some(Sign::Positive | Sign::Negative | Sign::NonZero)
-        )
-}
 
 /// Verifies completeness and pairwise distinctness for a degree `3..=6` parametric root set.
 pub(super) fn check_higher_roots(

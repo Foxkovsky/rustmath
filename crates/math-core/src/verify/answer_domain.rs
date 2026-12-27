@@ -6,10 +6,10 @@
 //! cannot be used to justify itself.
 
 use super::obligations::VerificationContext;
-use super::{domain_check, domain_check_imply, interval_roots, interval_scan, param_partition};
+use super::{
+    domain_check, domain_check_imply, param_partition, sym_surd_interval::univariate_implication,
+};
 use crate::ast::{Answer, BaseSet, Constraint, Domain, Endpoint, Expr, SymbolId, VerifyFailure};
-use crate::canon::surd::QuadSurd;
-use crate::poly::unipoly::UniPoly;
 use std::collections::BTreeSet;
 
 pub(super) fn check(ctx: &VerificationContext<'_>) -> Result<(), VerifyFailure> {
@@ -41,16 +41,7 @@ pub(super) fn check(ctx: &VerificationContext<'_>) -> Result<(), VerifyFailure> 
             _ => return Err(VerifyFailure::InvalidConclusion),
         }
     }
-    let mut source = ctx.original_problem.free_symbols();
-    // Periodic tuples declare integer indices implicitly. The trigonometric
-    // checker independently verifies that each tuple is affine in them.
-    if let Answer::SolutionTuples { tuples, .. } = answer
-        && super::trig_v43_systems_verify::periodic_system(ctx).is_some()
-    {
-        for value in tuples.iter().flat_map(|t| t.values()) {
-            source.extend(value.free_symbols());
-        }
-    }
+    let source = declared_symbols(ctx, answer);
     let mut params = source.clone();
     for target in ctx.target_vars.iter().chain(ctx.target_var) {
         params.remove(target);
@@ -75,6 +66,29 @@ pub(super) fn check(ctx: &VerificationContext<'_>) -> Result<(), VerifyFailure> 
         regular_locus(ctx, answer, &mut intrinsic);
         leaf(answer, &source, &params, &intrinsic)
     }
+}
+
+fn declared_symbols(ctx: &VerificationContext<'_>, answer: &Answer) -> BTreeSet<SymbolId> {
+    let mut source = ctx.original_problem.free_symbols();
+    // Periodic tuples declare integer indices implicitly. The trigonometric
+    // checker independently verifies that each tuple is affine in them.
+    if let Answer::SolutionTuples { tuples, .. } = answer
+        && super::trig_v43_systems_verify::periodic_system(ctx).is_some()
+    {
+        for value in tuples.iter().flat_map(|t| t.values()) {
+            source.extend(value.free_symbols());
+        }
+    }
+    if let Answer::SystemSolution { free_vars, .. } = answer
+        && super::ode_system_verify::declares_constants(
+            ctx.original_problem,
+            ctx.target_vars,
+            free_vars,
+        )
+    {
+        source.extend(free_vars.iter().cloned());
+    }
+    source
 }
 
 // Some system methods explicitly state a result only where their matrix
@@ -160,6 +174,10 @@ fn leaf(
         }
         _ => return Ok(()),
     }
+    prove_all(active, required)
+}
+
+fn prove_all(active: &Domain, required: BTreeSet<Constraint>) -> Result<(), VerifyFailure> {
     for c in required {
         if !domain_check_imply::proves(active, &c)
             && !closed_proof(&c)
@@ -172,99 +190,12 @@ fn leaf(
     Ok(())
 }
 
-// An algebraic guard with one radical. On each cell all four signs
-// below and the comparison of the two squared summands are invariant.
-// The original expression, not this field representation, supplies
-// exclusions for removable singularities.
-struct Curve {
-    a: UniPoly,
-    b: UniPoly,
-    r: UniPoly,
-    d: UniPoly,
-}
-
-impl Curve {
-    fn parse(e: &Expr, param: &SymbolId) -> Option<Self> {
-        let v = super::sym_surd::sym_expr(e)?;
-        let univariate =
-            |p: &crate::poly::MultiPoly| UniPoly::from_expr(&p.to_expr(), param).ok().flatten();
-        Some(Self {
-            a: univariate(v.a())?,
-            b: univariate(v.b())?,
-            r: match v.radicand() {
-                Some(r) => univariate(r)?,
-                None => UniPoly::zero(),
-            },
-            d: univariate(v.den())?,
-        })
-    }
-
-    fn cuts(&self) -> Option<Vec<QuadSurd>> {
-        let mut cuts = Vec::new();
-        for p in [&self.a, &self.b, &self.r, &self.d] {
-            cuts.extend(interval_roots::certified_cuts(p)?);
-        }
-        if !self.b.is_zero() {
-            let aa = self.a.checked_mul(&self.a).ok()?;
-            let bbr = self
-                .b
-                .checked_mul(&self.b)
-                .ok()?
-                .checked_mul(&self.r)
-                .ok()?;
-            cuts.extend(interval_roots::certified_cuts(&aa.checked_sub(&bbr).ok()?)?);
-        }
-        Some(cuts)
-    }
-
-    fn sign(&self, w: &QuadSurd) -> Option<core::cmp::Ordering> {
-        use core::cmp::Ordering;
-        let n = super::radical_sign::sign_one_sqrt(
-            &self.a.eval_surd(w).ok()?,
-            &self.b.eval_surd(w).ok()?,
-            &self.r.eval_surd(w).ok()?,
-        )?;
-        match self.d.eval_surd(w).ok()?.sign_real().ok()? {
-            Ordering::Equal => None,
-            Ordering::Less => Some(n.reverse()),
-            Ordering::Greater => Some(n),
-        }
-    }
-}
-
-// Ignoring conditions on other symbols only enlarges the set to prove over.
-// Test every cut separately, including tangencies and the two different
-// real roots of an irreducible quadratic.
-fn univariate_implication(active: &Domain, needed: &Constraint) -> Option<bool> {
-    let names = needed.expr().free_symbols();
-    if names.len() != 1 {
-        return None;
-    }
-    let param = names.first()?;
-    let target = Curve::parse(needed.expr(), param)?;
-    let mut cuts = target.cuts()?;
-    let mut guards = Vec::new();
-    for c in &active.constraints {
-        let Some(p) = Curve::parse(c.expr(), param) else {
-            continue;
-        };
-        let Some(zeros) = p.cuts() else { continue };
-        cuts.extend(zeros);
-        guards.push((c, p));
-    }
-    let cuts = interval_roots::sorted_critical(cuts)?;
-    let samples = interval_scan::cell_samples(&cuts)?;
-    'points: for w in cuts.iter().chain(&samples) {
-        for (c, p) in &guards {
-            if p.sign(w).is_some_and(|s| !c.accepts(s)) {
-                continue 'points;
-            }
-        }
-        if !needed.accepts(target.sign(w)?) {
-            return Some(false);
-        }
-    }
-    Some(true)
+/// Guard expressions and extra constraints are claims too. Prove that
+/// they are defined before allowing them to justify a cancellation.
+pub(super) fn defined(active: &Domain, expr: &Expr) -> bool {
+    let mut required = BTreeSet::new();
+    domain_check::collect_required(expr, active.base_set, &mut required);
+    prove_all(active, required).is_ok()
 }
 
 fn closed_proof(c: &Constraint) -> bool {

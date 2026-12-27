@@ -1,211 +1,183 @@
-//! Univariate linear/quadratic interval sign certification over `Q[params]`.
-#![forbid(unsafe_code)]
+//! Exact signs of polynomial and radical expressions on parameter cells.
+use super::{
+    interval_roots, interval_scan,
+    sym_surd::{Sign, SymQuadSurd},
+};
+use crate::ast::{BaseSet, Constraint, Domain, Expr, SymbolId};
+use crate::canon::surd::QuadSurd;
+use crate::poly::{MultiPoly, UniPoly};
+use core::cmp::Ordering;
+use std::collections::BTreeSet;
 
-use crate::ast::{BaseSet, Constraint, Domain, SymbolId};
-use crate::num::Rat;
-use crate::poly::multivar::MultiPoly;
+// An algebraic guard with one radical. On each cell all four signs
+// below and the comparison of the two squared summands are invariant.
+// The original expression, not this field representation, supplies
+// exclusions for removable singularities.
+struct Curve {
+    a: UniPoly,
+    b: UniPoly,
+    r: UniPoly,
+    d: UniPoly,
+}
 
-use super::sym_surd::{Sign, poly_of};
+impl Curve {
+    fn parse(e: &Expr, param: &SymbolId) -> Option<Self> {
+        Self::from_value(&super::sym_surd::sym_expr(e)?, param)
+    }
+    fn from_value(v: &SymQuadSurd, param: &SymbolId) -> Option<Self> {
+        let univariate =
+            |p: &crate::poly::MultiPoly| UniPoly::from_expr(&p.to_expr(), param).ok().flatten();
+        Some(Self {
+            a: univariate(v.a())?,
+            b: univariate(v.b())?,
+            r: match v.radicand() {
+                Some(r) => univariate(r)?,
+                None => UniPoly::zero(),
+            },
+            d: univariate(v.den())?,
+        })
+    }
 
-/// Certifies the sign of a 1-parameter linear or quadratic polynomial on the
-/// interval implied by `domain` constraints.
-pub(super) fn sign_under_domain_ineqs(domain: &Domain, poly: &MultiPoly) -> Option<Sign> {
-    if domain.base_set != BaseSet::Real {
+    fn cuts(&self) -> Option<Vec<QuadSurd>> {
+        let mut cuts = Vec::new();
+        for p in [&self.a, &self.b, &self.r, &self.d] {
+            cuts.extend(interval_roots::certified_cuts(p)?);
+        }
+        if !self.b.is_zero() {
+            let aa = self.a.checked_mul(&self.a).ok()?;
+            let bbr = self
+                .b
+                .checked_mul(&self.b)
+                .ok()?
+                .checked_mul(&self.r)
+                .ok()?;
+            cuts.extend(interval_roots::certified_cuts(&aa.checked_sub(&bbr).ok()?)?);
+        }
+        Some(cuts)
+    }
+
+    fn sign(&self, w: &QuadSurd) -> Option<core::cmp::Ordering> {
+        use core::cmp::Ordering;
+        let n = super::radical_sign::sign_one_sqrt(
+            &self.a.eval_surd(w).ok()?,
+            &self.b.eval_surd(w).ok()?,
+            &self.r.eval_surd(w).ok()?,
+        )?;
+        match self.d.eval_surd(w).ok()?.sign_real().ok()? {
+            Ordering::Equal => None,
+            Ordering::Less => Some(n.reverse()),
+            Ordering::Greater => Some(n),
+        }
+    }
+}
+
+// Ignoring conditions on other symbols only enlarges the set to prove over.
+// Test every cut separately, including tangencies and the two different
+// real roots of an irreducible quadratic.
+fn signs(active: &Domain, param: &SymbolId, target: &Curve) -> Option<BTreeSet<Ordering>> {
+    if active.base_set != BaseSet::Real {
         return None;
     }
-    let syms = poly.to_expr().free_symbols();
-    if syms.len() != 1 {
+    let mut seen = BTreeSet::new();
+    let mut cuts = target.cuts()?;
+    let mut guards = Vec::new();
+    for c in &active.constraints {
+        let Some(p) = Curve::parse(c.expr(), param) else {
+            continue;
+        };
+        let Some(zeros) = p.cuts() else { continue };
+        cuts.extend(zeros);
+        guards.push((c, p));
+    }
+    let cuts = interval_roots::sorted_critical(cuts)?;
+    let samples = interval_scan::cell_samples(&cuts)?;
+    'points: for w in cuts.iter().chain(&samples) {
+        for (c, p) in &guards {
+            if p.sign(w).is_some_and(|s| !c.accepts(s)) {
+                continue 'points;
+            }
+        }
+        seen.insert(target.sign(w)?);
+    }
+    Some(seen)
+}
+
+pub(super) fn univariate_implication(active: &Domain, needed: &Constraint) -> Option<bool> {
+    let names = needed.expr().free_symbols();
+    if names.len() != 1 {
         return None;
     }
-    let sym = syms.into_iter().next()?;
-    let (lo, hi) = domain_param_bounds(domain, &sym)?;
-    let coeffs = poly.coeffs_in(&sym);
-    let deg = *coeffs.keys().next_back()?;
-    match deg {
-        1 => {
-            let a = coeffs.get(&1)?.as_constant()?;
-            let b = coeffs
-                .get(&0)
-                .and_then(MultiPoly::as_constant)
-                .cloned()
-                .unwrap_or_else(Rat::zero);
-            let root = b.neg_val().checked_div(a).ok()?;
-            if strictly_above(&lo, &root) {
-                return Some(if a.is_positive() {
-                    Sign::Positive
-                } else {
-                    Sign::Negative
-                });
-            }
-            if strictly_below(&hi, &root) {
-                return Some(if a.is_positive() {
-                    Sign::Negative
-                } else {
-                    Sign::Positive
-                });
-            }
-            None
-        }
-        2 => {
-            let a = coeffs.get(&2)?.as_constant()?;
-            let b = coeffs
-                .get(&1)
-                .and_then(MultiPoly::as_constant)
-                .cloned()
-                .unwrap_or_else(Rat::zero);
-            let c = coeffs
-                .get(&0)
-                .and_then(MultiPoly::as_constant)
-                .cloned()
-                .unwrap_or_else(Rat::zero);
-            quad_sign_on_bounds(a, &b, &c, &lo, &hi)
-        }
+    let param = names.first()?;
+    let target = Curve::parse(needed.expr(), param)?;
+    Some(
+        signs(active, param, &target)?
+            .iter()
+            .all(|s| needed.accepts(*s)),
+    )
+}
+
+pub(super) fn sign_under_domain_ineqs(active: &Domain, poly: &MultiPoly) -> Option<Sign> {
+    let names = poly.to_expr().free_symbols();
+    if names.len() != 1 {
+        return None;
+    }
+    let param = names.first()?;
+    let v = SymQuadSurd::from_poly(poly.clone());
+    let target = Curve::from_value(&v, param)?;
+    let seen = signs(active, param, &target)?;
+    use Ordering::{Equal, Greater, Less};
+    match (
+        seen.contains(&Less),
+        seen.contains(&Equal),
+        seen.contains(&Greater),
+    ) {
+        (true, false, false) => Some(Sign::Negative),
+        (false, true, false) => Some(Sign::Zero),
+        (false, false, true) => Some(Sign::Positive),
+        (true, true, false) => Some(Sign::NonPositive),
+        (false, true, true) => Some(Sign::NonNegative),
+        (true, false, true) => Some(Sign::NonZero),
         _ => None,
     }
 }
 
-#[derive(Clone)]
-enum Bound {
-    Unbounded,
-    Open(Rat),
-    Closed(Rat),
-}
-
-fn domain_param_bounds(domain: &Domain, sym: &SymbolId) -> Option<(Bound, Bound)> {
-    let (mut lo, mut hi) = (Bound::Unbounded, Bound::Unbounded);
-    let mut found = false;
-    for c in &domain.constraints {
-        if let Some((next_lo, next_hi)) = constraint_bound(c, sym) {
-            found = true;
-            lo = max_lo(lo, next_lo);
-            hi = min_hi(hi, next_hi);
-        }
+/// Compare symbolic endpoints throughout the whole branch. Different
+/// expressions for the same value do not describe two distinct roots.
+pub(super) fn strictly_before(domain: &Domain, lo: &SymQuadSurd, hi: &SymQuadSurd) -> Option<bool> {
+    let diff = hi.checked_sub(lo).ok()?;
+    // The squared denominator is positive wherever the claim is defined.
+    // These cases also cover independent parameters, e.g. x in (a,b), a<b.
+    if diff.b().is_zero() || diff.a().is_zero() {
+        let scalar = if diff.b().is_zero() {
+            diff.a()
+        } else {
+            diff.b()
+        };
+        let product = scalar.checked_mul(diff.den()).ok()?;
+        let pos = super::sym_surd::param_sign(domain, &product) == Some(Sign::Positive);
+        return Some(
+            pos && diff
+                .radicand()
+                .is_none_or(|r| super::sym_surd::param_sign(domain, r) == Some(Sign::Positive)),
+        );
     }
-    found.then_some((lo, hi))
-}
-
-fn constraint_bound(c: &Constraint, sym: &SymbolId) -> Option<(Bound, Bound)> {
-    let (expr, kind) = match c {
-        Constraint::Positive(e) => (e, 0_u8),
-        Constraint::NonNegative(e) => (e, 1),
-        Constraint::Negative(e) => (e, 2),
-        Constraint::Zero(e) => (e, 3),
-        Constraint::NonZero(_) => return None,
-    };
-    let p = poly_of(expr)?;
-    let syms = p.to_expr().free_symbols();
-    if syms.len() != 1 || !syms.contains(sym) {
+    let names = [diff.a(), diff.b(), diff.den(), diff.radicand()?]
+        .into_iter()
+        .flat_map(|p| p.to_expr().free_symbols())
+        .collect::<BTreeSet<_>>();
+    if names.is_empty() {
+        let val = |p: &MultiPoly| Some(QuadSurd::from_rat(p.as_constant()?));
+        let s = super::radical_sign::sign_one_sqrt(
+            &val(diff.a())?,
+            &val(diff.b())?,
+            &val(diff.radicand()?)?,
+        )?;
+        return Some(s != Ordering::Equal && val(diff.den())?.sign_real().ok()? == s);
+    }
+    if names.len() != 1 {
         return None;
     }
-    let map = p.coeffs_in(sym);
-    if map.keys().next_back().copied() != Some(1) {
-        return None;
-    }
-    let a = map.get(&1)?.as_constant()?;
-    let b = map
-        .get(&0)
-        .and_then(MultiPoly::as_constant)
-        .cloned()
-        .unwrap_or_else(Rat::zero);
-    let root = b.neg_val().checked_div(a).ok()?;
-    let pos = a.is_positive();
-    let bounds = match (kind, pos) {
-        (3, _) => (Bound::Closed(root.clone()), Bound::Closed(root)),
-        (0, true) | (2, false) => (Bound::Open(root), Bound::Unbounded),
-        (1, true) => (Bound::Closed(root), Bound::Unbounded),
-        (2, true) | (0, false) => (Bound::Unbounded, Bound::Open(root)),
-        (1, false) => (Bound::Unbounded, Bound::Closed(root)),
-        _ => return None,
-    };
-    Some(bounds)
-}
-
-fn quad_sign_on_bounds(a: &Rat, b: &Rat, c: &Rat, lo: &Bound, hi: &Bound) -> Option<Sign> {
-    let eval = |x: &Rat| -> Option<Rat> {
-        let ax2 = a.checked_mul(x).ok()?.checked_mul(x).ok()?;
-        let bx = b.checked_mul(x).ok()?;
-        ax2.checked_add(&bx).ok()?.checked_add(c).ok()
-    };
-    let vertex = b
-        .neg_val()
-        .checked_div(&Rat::from_i64(2).checked_mul(a).ok()?)
-        .ok()?;
-    let at_v = eval(&vertex)?;
-    if a.is_positive() {
-        if at_v.is_positive() {
-            return Some(Sign::Positive);
-        }
-        if strictly_below(hi, &vertex)
-            && let Bound::Open(r) | Bound::Closed(r) = hi
-            && !eval(r)?.is_negative()
-            && (matches!(hi, Bound::Open(_)) || eval(r)?.is_positive())
-        {
-            return Some(Sign::Positive);
-        }
-        if strictly_above(lo, &vertex)
-            && let Bound::Open(l) | Bound::Closed(l) = lo
-            && !eval(l)?.is_negative()
-            && (matches!(lo, Bound::Open(_)) || eval(l)?.is_positive())
-        {
-            return Some(Sign::Positive);
-        }
-    } else if a.is_negative() {
-        if at_v.is_negative() {
-            return Some(Sign::Negative);
-        }
-        if let (Bound::Open(l), Bound::Open(r)) = (lo, hi)
-            && l < r
-            && !eval(l)?.is_negative()
-            && !eval(r)?.is_negative()
-        {
-            return Some(Sign::Positive);
-        }
-    }
-    None
-}
-
-fn strictly_above(lo: &Bound, root: &Rat) -> bool {
-    match lo {
-        Bound::Open(l) => l >= root,
-        Bound::Closed(l) => l > root,
-        Bound::Unbounded => false,
-    }
-}
-
-fn strictly_below(hi: &Bound, root: &Rat) -> bool {
-    match hi {
-        Bound::Open(r) => r <= root,
-        Bound::Closed(r) => r < root,
-        Bound::Unbounded => false,
-    }
-}
-
-fn max_lo(cur: Bound, next: Bound) -> Bound {
-    match (cur, next) {
-        (Bound::Unbounded, b) | (b, Bound::Unbounded) => b,
-        (Bound::Open(a), Bound::Open(b)) => Bound::Open(a.max(b)),
-        (Bound::Closed(a), Bound::Closed(b)) => Bound::Closed(a.max(b)),
-        (Bound::Open(a), Bound::Closed(b)) | (Bound::Closed(b), Bound::Open(a)) => {
-            if b > a {
-                Bound::Closed(b)
-            } else {
-                Bound::Open(a)
-            }
-        }
-    }
-}
-
-fn min_hi(cur: Bound, next: Bound) -> Bound {
-    match (cur, next) {
-        (Bound::Unbounded, b) | (b, Bound::Unbounded) => b,
-        (Bound::Open(a), Bound::Open(b)) => Bound::Open(a.min(b)),
-        (Bound::Closed(a), Bound::Closed(b)) => Bound::Closed(a.min(b)),
-        (Bound::Open(a), Bound::Closed(b)) | (Bound::Closed(b), Bound::Open(a)) => {
-            if b < a {
-                Bound::Closed(b)
-            } else {
-                Bound::Open(a)
-            }
-        }
-    }
+    let param = names.first()?;
+    let target = Curve::from_value(&diff, param)?;
+    Some(signs(domain, param, &target)? == BTreeSet::from([Ordering::Greater]))
 }

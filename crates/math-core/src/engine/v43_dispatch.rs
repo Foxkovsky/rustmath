@@ -8,6 +8,7 @@ pub(super) fn pre_solve_v43(
     input: &Expr,
     opts: &Opts,
 ) -> Result<Option<(Solution, Report)>, Unsupported> {
+    super::param_v43_quad::explicit::check_options(input, opts)?;
     if let Ok(Some(res)) = super::area_v43_region::try_solve(input, opts) {
         return Ok(Some(res));
     }
@@ -28,6 +29,10 @@ pub(super) fn pre_solve_v43(
     }
     if let Ok(Some(res)) = super::v43_sysopt::try_solve_pre(input, opts) {
         return Ok(Some(res));
+    }
+    // An explicitly selected method bypasses the ordinary fallback chain.
+    if opts.method().is_some() {
+        return super::param_v43_quad::explicit::try_solve(input, opts);
     }
     Ok(None)
 }
@@ -102,6 +107,10 @@ pub(super) fn fallback_v43(input: &Expr, opts: &Opts) -> Option<(Solution, Repor
         return Some(res);
     }
     if let Ok(Some(res)) = super::v43_param_ext::try_solve_parametric(input, opts) {
+        return Some(res);
+    }
+    // Preserve the full set, radical, transcendental and system projections.
+    if let Ok(Some(res)) = super::param_v43_quad::explicit::try_solve(input, opts) {
         return Some(res);
     }
     super::sos_quad_eq::try_solve(input, opts).ok().flatten()

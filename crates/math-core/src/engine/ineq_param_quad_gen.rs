@@ -36,7 +36,10 @@ pub(super) fn supports_general_quadratic(
         return false;
     }
     let param = a_syms.iter().next().unwrap_or(var);
-    a.degree_in(param) == 1 || (a.degree_in(param) == 2 && perfect_square_poly(a).is_some())
+    a.degree_in(param) == 1
+        || (a.degree_in(param) == 2
+            && (perfect_square_poly(a).is_some()
+                || super::param_v43_quad::supports_quadratic_cells(a, &b, &c)))
 }
 
 /// Builds complete parametric branches for `a*x^2 + b*x + c op 0`.

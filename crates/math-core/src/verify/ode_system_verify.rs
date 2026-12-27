@@ -22,6 +22,18 @@ struct SystemShape {
     conditions: Vec<(usize, Expr)>,
 }
 
+fn integration_constants() -> [SymbolId; 2] {
+    [SymbolId::new("C1"), SymbolId::new("C2")]
+}
+
+/// A general solution introduces two fresh integration constants. An
+/// initial value problem, or an algebraic system, cannot introduce them.
+pub(super) fn declares_constants(input: &Expr, targets: &[SymbolId], free: &[SymbolId]) -> bool {
+    targets.len() == 2
+        && free == integration_constants()
+        && shape(input).is_ok_and(|s| s.conditions.is_empty() && s.dependent == targets)
+}
+
 /// Entry point for `Obligation::OdeSystemCheck`.
 pub(super) fn check(ctx: &VerificationContext<'_>, step: &Step) -> Check {
     let Some(Answer::SystemSolution {
@@ -37,7 +49,7 @@ pub(super) fn check(ctx: &VerificationContext<'_>, step: &Step) -> Check {
         return Err(VerifyFailure::OdeMismatch);
     }
     let general = shape.conditions.is_empty();
-    let constants = [SymbolId::new("C1"), SymbolId::new("C2")];
+    let constants = integration_constants();
     if (general && free_vars != &constants) || (!general && !free_vars.is_empty()) {
         return Err(VerifyFailure::OdeMismatch);
     }

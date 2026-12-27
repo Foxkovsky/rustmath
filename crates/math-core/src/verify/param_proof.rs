@@ -30,6 +30,14 @@ pub(super) fn check(
         return Some(VerifyFailure::InvalidConclusion);
     }
     if let Some(Answer::Conditional { branches }) = ctx.answer {
+        if steps.iter().any(|s| {
+            s.obligation == Obligation::ParametricCaseSplit
+                && s.after != *ctx.original_problem
+                && s.after != s.before
+                && !super::chain_equiv::chain_equiv(&s.after, ctx.original_problem)
+        }) {
+            return Some(VerifyFailure::InvalidConclusion);
+        }
         let specialized = steps.iter().any(is_wave_split)
             || branches.iter().any(|b| b.steps.iter().any(is_wave_leaf));
         if specialized {

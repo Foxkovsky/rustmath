@@ -321,6 +321,14 @@ fn solve_quadratic_branches(
     c: &MultiPoly,
     var: &SymbolId,
 ) -> Result<Vec<Branch>, Unsupported> {
+    if let Some(cells) =
+        super::param_v43_quad::quadratic_cells(op, var, a, b_opt.unwrap_or(&MultiPoly::zero()), c)
+    {
+        return Ok(cells
+            .into_iter()
+            .map(|item| branch(item.condition, item.answer, item.obligation))
+            .collect());
+    }
     if let Some(linear) = b_opt.filter(|v| !v.is_zero()) {
         let factored = factored_quadratic_branches(op, a, linear, c, var)?;
         if !factored.is_empty() {

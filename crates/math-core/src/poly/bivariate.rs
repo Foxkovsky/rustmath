@@ -253,27 +253,28 @@ mod tests {
 
     type Poly = BiPoly<4>;
 
-    fn sparse(s: &str) -> MultiPoly {
-        let expr = to_expr(&parse_protocol(s).expect("protocol")).expect("expression");
+    type Check<T = ()> = Result<T, &'static str>;
+    fn sparse(s: &str) -> Check<MultiPoly> {
+        let proto = parse_protocol(s).map_err(|_| "protocol")?;
+        let expr = to_expr(&proto).map_err(|_| "expression")?;
         MultiPoly::from_expr(&expr)
-            .expect("budget")
-            .expect("polynomial")
+            .map_err(|_| "budget")?
+            .ok_or("polynomial")
     }
-
-    fn dense(s: &str) -> Poly {
-        Poly::from_multi(&sparse(s), &SymbolId::new("x"), &SymbolId::new("a"))
-            .expect("two variables")
+    fn dense(s: &str) -> Check<Poly> {
+        Poly::from_multi(&sparse(s)?, &SymbolId::new("x"), &SymbolId::new("a"))
+            .ok_or("two variables")
     }
-
     #[test]
-    fn specialization_and_substitution_agree_with_sparse_evaluation() {
+    fn specialization_and_substitution_agree_with_sparse_evaluation() -> Check {
         let x = SymbolId::new("x");
         let a = SymbolId::new("a");
         let expr = "{(a^2-2)*x^2+(a-1)*x+7*a^4-28}";
-        let original = sparse(expr);
-        let poly = dense(expr);
-        let path = UniPoly::from_coeffs(vec![Rat::from_i64(-1), Rat::from_i64(3)]).expect("3a-1");
-        let composed = poly.eval_at_x_poly(&path).expect("substitution");
+        let original = sparse(expr)?;
+        let poly = dense(expr)?;
+        let path =
+            UniPoly::from_coeffs(vec![Rat::from_i64(-1), Rat::from_i64(3)]).map_err(|_| "3a-1")?;
+        let composed = poly.eval_at_x_poly(&path).ok_or("substitution")?;
         for i in -5..=5 {
             let value = Rat::from_i64(i);
             let d = BTreeMap::from([
@@ -282,45 +283,48 @@ mod tests {
             ]);
             assert_eq!(composed.eval_rat(&value), original.eval(&d));
         }
-        let root = QuadSurd::from_sqrt_rat(&Rat::from_i64(2)).expect("sqrt");
-        let line = poly.eval_param(&root).expect("specialization");
+        let root = QuadSurd::from_sqrt_rat(&Rat::from_i64(2)).map_err(|_| "sqrt")?;
+        let line = poly.eval_param(&root).ok_or("specialization")?;
         assert_eq!(line.len(), 2);
         assert!(line[0].is_zero());
         assert_eq!(
             line[1],
             root.checked_sub(&QuadSurd::from_rat(&Rat::one()))
-                .expect("slope")
+                .map_err(|_| "slope")?
         );
         assert!(
-            dense("{(a^2-2)*(x^2-1)}")
+            dense("{(a^2-2)*(x^2-1)}")?
                 .eval_param(&root)
-                .expect("zero")
+                .ok_or("zero")?
                 .is_empty()
         );
+        Ok(())
     }
 
     #[test]
-    fn multiplication_and_quotient_derivative_keep_degenerate_factors() {
-        let p = dense("{a*x^2+x+1}");
-        let q = dense("{x^2+a}");
-        let w = p.wronskian_deg2(&q).expect("N'D-ND'");
-        assert_eq!(w, dense("{-x^2+2*(a^2-1)*x+a}"));
-        let product = p.checked_mul(&q).expect("degree four");
-        assert_eq!(product, dense("{a*x^4+x^3+(a^2+1)*x^2+a*x+a}"));
+    fn multiplication_and_quotient_derivative_keep_degenerate_factors() -> Check {
+        let p = dense("{a*x^2+x+1}")?;
+        let q = dense("{x^2+a}")?;
+        let w = p.wronskian_deg2(&q).ok_or("N'D-ND'")?;
+        assert_eq!(w, dense("{-x^2+2*(a^2-1)*x+a}")?);
+        let product = p.checked_mul(&q).ok_or("degree four")?;
+        assert_eq!(product, dense("{a*x^4+x^3+(a^2+1)*x^2+a*x+a}")?);
         assert!(product.checked_mul(&p).is_none());
         assert!(product.disc_quad().is_none());
         assert_eq!(p.checked_sub(&p), Some(Poly::zero()));
-        assert_eq!(p.checked_add(&q), Some(dense("{(a+1)*x^2+x+(a+1)}")));
+        assert_eq!(p.checked_add(&q), Some(dense("{(a+1)*x^2+x+(a+1)}")?));
+        Ok(())
     }
 
     #[test]
-    fn conversion_rejects_bad_coordinates_and_respects_the_family_budget() {
+    fn conversion_rejects_bad_coordinates_and_respects_the_family_budget() -> Check {
         let x = SymbolId::new("x");
         let a = SymbolId::new("a");
         for raw in ["{x+y+a}", "{a^9*x}", "{x^5}"] {
-            assert!(Poly::from_multi(&sparse(raw), &x, &a).is_none(), "{raw}");
+            assert!(Poly::from_multi(&sparse(raw)?, &x, &a).is_none(), "{raw}");
         }
-        assert!(BiPoly::<6>::from_multi(&sparse("{x^5}"), &x, &a).is_some());
-        assert!(Poly::from_multi(&sparse("{x}"), &x, &x).is_none());
+        assert!(BiPoly::<6>::from_multi(&sparse("{x^5}")?, &x, &a).is_some());
+        assert!(Poly::from_multi(&sparse("{x}")?, &x, &x).is_none());
+        Ok(())
     }
 }
