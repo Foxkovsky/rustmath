@@ -11,6 +11,9 @@ use math_core::num::Rat;
 use math_core::poly::multivar::MultiPoly;
 use math_core::{canon, parse_protocol, solve, to_expr, verify};
 
+#[path = "ineq_param_cases/intersections.rs"]
+mod intersections;
+
 fn expression(input: &str) -> Expr {
     to_expr(&parse_protocol(input).unwrap()).unwrap()
 }

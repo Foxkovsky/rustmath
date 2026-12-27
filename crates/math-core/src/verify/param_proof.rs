@@ -48,7 +48,9 @@ pub(super) fn check(
         }) {
             return Some(VerifyFailure::InvalidConclusion);
         }
-        if specialized_split(method, steps, branches) {
+        if super::ineq_sys_verify::is_system(ctx.original_problem)
+            || specialized_split(method, steps, branches)
+        {
             return (confidence != Confidence::Proved
                 || !valid_split(ctx, method, steps, branches))
             .then_some(VerifyFailure::InvalidConclusion);
@@ -99,12 +101,16 @@ enum Split {
     Transcendental,
     System,
     LinearSystem,
+    Rays,
     Extremum,
 }
 
 impl Split {
     fn select(problem: &Expr, rule: &str) -> Option<Self> {
         match (rule, problem) {
+            ("ineq_rays_split", _) if super::ineq_sys_verify::is_system(problem) => {
+                Some(Self::Rays)
+            }
             ("system_parametric_split", Expr::System(rows))
                 if !rows.is_empty()
                     && rows.iter().all(|e| matches!(e, Expr::Rel(RelOp::Eq, ..))) =>
@@ -131,6 +137,10 @@ impl Split {
 
     fn accepts_target(self, problem: &Expr, vars: &[SymbolId], method: MethodId) -> bool {
         let eq = match self {
+            Self::Rays => {
+                return method == MethodId::InequalityParametric
+                    && matches!(vars,[x] if problem.free_symbols().contains(x));
+            }
             Self::Extremum => return vars.is_empty() && method == MethodId::InequalityParametric,
             Self::LinearSystem => {
                 let names = problem.free_symbols();
@@ -163,14 +173,14 @@ impl Split {
             }
     }
 
-    fn leaf_rule(self) -> &'static str {
-        match self {
-            Self::LinearSystem => "system_parametric_split",
+    fn leaf_rule(self) -> Option<&'static str> {
+        Some(match self {
+            Self::LinearSystem | Self::Rays => return None,
             Self::Radical => "param_rad_abs_branch",
             Self::Transcendental => "param_v43_trans_branch",
             Self::Extremum => "param_v43_sys_deriv_expr",
             Self::Algebraic | Self::System => "param_v43_quad_case",
-        }
+        })
     }
 }
 
@@ -199,7 +209,10 @@ fn needs_system_split(step: &Step) -> bool {
 fn is_wave_split(step: &Step) -> bool {
     matches!(
         step.rule.as_str(),
-        "param_v43_quad_split" | "param_rad_abs_case_split" | "param_v43_trans_split"
+        "param_v43_quad_split"
+            | "param_rad_abs_case_split"
+            | "param_v43_trans_split"
+            | "ineq_rays_split"
     )
 }
 
@@ -341,7 +354,13 @@ fn valid_leaf(
         };
         return rule_matches && linear_conclusion(&b.answer, s);
     }
-    if s.rule.as_str() != kind.leaf_rule() {
+    if kind == Split::Rays {
+        // The inequality checker binds each displayed relation to these
+        // endpoints and verifies both implications on the full guard.
+        return s.kind == StepKind::Conclusion
+            && conclusion_matches(kind, &b.answer, &s.obligation, ctx.target_vars, &b.domain);
+    }
+    if Some(s.rule.as_str()) != kind.leaf_rule() {
         return false;
     }
     if kind == Split::Extremum {

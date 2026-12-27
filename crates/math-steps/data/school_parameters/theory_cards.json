@@ -1,4 +1,74 @@
 {
+  "ineq_rays_split": {
+    "formula": "ax < 1, x > 4a",
+    "formula_spans_en": [{"k": "math", "proto": "{system({a*x<1},{x>4*a})}"}],
+    "formula_spans_ru": [{"k": "math", "proto": "{system({a*x<1},{x>4*a})}"}],
+    "text": {
+      "en": "A positive coefficient keeps the inequality direction and a negative one reverses it. If the coefficient vanishes, test the remaining numerical statement before dividing. Between such values the order of the bounds can change only when two endpoints meet.",
+      "ru": "При делении на положительный коэффициент знак неравенства сохраняется, при делении на отрицательный меняется на противоположный. Если коэффициент равен нулю, проверим оставшееся числовое неравенство. При неизменных знаках коэффициентов границы могут поменяться местами только при совпадении."
+    },
+    "example": {"before": "{system({a*x<1},{x>4*a},{a>0})}", "after": "{system({x<frac({1},{a})},{x>4*a},{a>0})}"}
+  },
+  "ineq_rays_lower": {
+    "formula": "x > 4",
+    "formula_spans_en": [{"k": "math", "proto": "{x>4}"}],
+    "formula_spans_ru": [{"k": "math", "proto": "{x>4}"}],
+    "text": {
+      "en": "The common part of several rightward rays starts at the greatest lower bound. If several rays start there, include the endpoint only when all of them include it.",
+      "ru": "Пересечение лучей, направленных вправо, начинается у наибольшей из нижних границ. Если здесь начинаются несколько лучей, точка входит в пересечение лишь тогда, когда она принадлежит каждому из них."
+    },
+    "example": {"before": "{system({x>=1},{x>4})}", "after": "{x>4}"}
+  },
+  "ineq_rays_upper": {
+    "formula": "x ≤ −2",
+    "formula_spans_en": [{"k": "math", "proto": "{x<=-2}"}],
+    "formula_spans_ru": [{"k": "math", "proto": "{x<=-2}"}],
+    "text": {
+      "en": "The common part of several leftward rays ends at the smallest upper bound. A strict inequality at that endpoint excludes it even if another condition allows equality.",
+      "ru": "Пересечение лучей, направленных влево, заканчивается у наименьшей из верхних границ. Строгое неравенство исключает эту точку, даже если другое условие допускает равенство."
+    },
+    "example": {"before": "{system({x<3},{-2*x>=4})}", "after": "{x<=-2}"}
+  },
+  "ineq_rays_between": {
+    "formula": "1 < x ≤ 4",
+    "formula_spans_en": [{"k": "math", "proto": "{system({x>1},{x<=4})}"}],
+    "formula_spans_ru": [{"k": "math", "proto": "{system({x>1},{x<=4})}"}],
+    "text": {
+      "en": "Use the greatest lower bound on the left and the smallest upper bound on the right. Check each endpoint against all the inequalities to decide whether it belongs to the interval.",
+      "ru": "Слева берём наибольшую из нижних границ, справа — наименьшую из верхних. Чтобы выбрать скобки, проверяем каждую граничную точку по всем неравенствам."
+    },
+    "example": {"before": "{system({2*x>2},{3*x<=12})}", "after": "{system({x>1},{x<=4})}"}
+  },
+  "ineq_rays_point": {
+    "formula": "x = 2",
+    "formula_spans_en": [{"k": "math", "proto": "{x=2}"}],
+    "formula_spans_ru": [{"k": "math", "proto": "{x=2}"}],
+    "text": {
+      "en": "The lower and upper bounds coincide. An admissible number must equal both bounds. As all the inequalities hold there, this one point is the whole solution.",
+      "ru": "Нижняя и верхняя границы равны. Между ними остаётся единственная возможная точка. Все неравенства допускают её, поэтому она и образует всё решение."
+    },
+    "example": {"before": "{system({x>=2},{x<=2})}", "after": "{x=2}"}
+  },
+  "ineq_rays_empty": {
+    "formula": "x ∈ ∅",
+    "formula_spans_en": [{"k": "math", "proto": "{function({set_in},{x},{function({set_empty},{0})})}"}],
+    "formula_spans_ru": [{"k": "math", "proto": "{function({set_in},{x},{function({set_empty},{0})})}"}],
+    "text": {
+      "en": "The system has no solution if a constant condition is false, if the lower bound exceeds the upper bound, or if the only possible common endpoint is excluded by a strict inequality.",
+      "ru": "Система несовместна, если одно из числовых условий ложно или нижняя граница больше верхней. При совпадении границ решений тоже нет, если хотя бы одно строгое неравенство исключает общую точку."
+    },
+    "example": {"before": "{system({x>=2},{x<2})}", "after": "{function({set_in},{x},{function({set_empty},{0})})}"}
+  },
+  "ineq_rays_all": {
+    "formula": "x ∈ ℝ",
+    "formula_spans_en": [{"k": "math", "proto": "{function({set_in},{x},{function({set_R},{0})})}"}],
+    "formula_spans_ru": [{"k": "math", "proto": "{function({set_in},{x},{function({set_R},{0})})}"}],
+    "text": {
+      "en": "When all coefficients of the unknown vanish, test each constant inequality. If every one is true, the unknown can take any real value.",
+      "ru": "Если все коэффициенты при неизвестной обратились в ноль, проверим оставшиеся числовые неравенства. Когда все они верны, на неизвестную нет ограничений."
+    },
+    "example": {"before": "{system({0*x>=0},{0*x<1})}", "after": "{function({set_in},{x},{function({set_R},{0})})}"}
+  },
   "param_v43_quad_solve": {
     "formula": "x² + a ≥ a",
     "formula_spans_en": [{"k": "math", "proto": "{x^2+a>=a}"}],

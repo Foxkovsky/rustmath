@@ -130,6 +130,7 @@ fn exact_start(method: MethodId, problem: &Expr) -> bool {
         || is_m4_textbook(method)
         || method == MethodId::TaylorExpand
         || method == MethodId::SystemParametric
+        || (method == MethodId::InequalityParametric && matches!(problem, Expr::System(_)))
         || (matches!(
             method,
             MethodId::InequalityLinear | MethodId::InequalitySignChart

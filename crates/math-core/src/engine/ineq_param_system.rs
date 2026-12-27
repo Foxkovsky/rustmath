@@ -1,236 +1,194 @@
-//! Intersect two affine rays (opposite or same direction) over one real parameter.
-use super::{
-    Branch, MultiPoly as P, branch, condition, flip, guard, obligation_for, relation,
-    substitute_parameters,
+//! Intersections of half-lines whose endpoints and directions depend on a
+//! parameter. Signs of coefficients and pairwise minors determine the order.
+use super::super::{
+    ineq_extra::sorted_roots,
+    param_cells::{certified_roots, classify},
 };
+use super::{Branch, MultiPoly as P, branch, obligation_for, ratio, relation};
 use crate::ast::{Answer, BaseSet, Bound, Expr, Interval, RelOp, SymbolId};
-use crate::canon::canon;
+use crate::canon::surd::QuadSurd as Q;
+use crate::poly::{
+    parameter::add_cut,
+    unipoly::{UniPoly as U, coordinate::needs_zero_power_guard},
+};
+use core::cmp::Ordering::{self, Equal, Greater, Less};
 
-fn endpoint(row: &Expr, x: &SymbolId) -> Option<(RelOp, P)> {
-    if crate::poly::unipoly::coordinate::needs_zero_power_guard(row) {
-        return None;
-    }
-    let (op, l, r) = relation(row)?;
-    let p = P::from_expr(l)
-        .ok()??
-        .checked_sub(&P::from_expr(r).ok()??)
-        .ok()?;
-    if p.degree_in(x) != 1 {
-        return None;
-    }
-    let terms = p.coeffs_in(x);
-    let a = terms.get(&1)?.as_constant()?;
-    let b = terms.get(&0).cloned().unwrap_or_else(P::zero);
-    let root = b.checked_scale(&a.checked_recip().ok()?.neg_val()).ok()?;
-    Some((if a.is_negative() { flip(op) } else { op }, root))
+/// A*x <= B or A*x < B, without dividing by the possibly zero A.
+struct Row {
+    a: U,
+    b: U,
+    strict: bool,
+    formula: Option<Expr>,
 }
 
-fn is_lower(op: RelOp) -> bool {
-    matches!(op, RelOp::Ge | RelOp::Gt)
-}
-
-fn is_closed(op: RelOp) -> bool {
-    matches!(op, RelOp::Ge | RelOp::Le)
-}
-
-pub(super) fn intersection(rows: &[Expr], x: &SymbolId) -> Option<Vec<Branch>> {
-    if rows.len() == 2 {
-        let (a, b) = (&rows[0], &rows[1]);
-        if let Some(branches) = param_guard_and_ray(a, b, x) {
-            return Some(branches);
-        }
-        if let Some(branches) = param_guard_and_ray(b, a, x) {
-            return Some(branches);
-        }
-        let (r1, r2) = (endpoint(a, x)?, endpoint(b, x)?);
-        return two_ray_intersection(r1, r2, x);
-    }
-    if rows.len() == 3 {
-        return three_row_intersection(rows, x);
-    }
-    None
-}
-
-fn two_ray_intersection(r1: (RelOp, P), r2: (RelOp, P), x: &SymbolId) -> Option<Vec<Branch>> {
-    if !matches!(r1.0, RelOp::Lt | RelOp::Le | RelOp::Gt | RelOp::Ge)
-        || !matches!(r2.0, RelOp::Lt | RelOp::Le | RelOp::Gt | RelOp::Ge)
-    {
+fn read(expr: &Expr, x: &SymbolId, param: &SymbolId) -> Option<Row> {
+    if needs_zero_power_guard(expr) {
         return None;
     }
-    if is_lower(r1.0) == is_lower(r2.0) {
-        return same_direction(r1, r2, x);
-    }
-    opposite_direction(r1, r2, x)
-}
-
-/// Handles `{param_cond, linear_ray(x, param)}` such as `{x < 3, x > a}` solved for `a`.
-fn param_guard_and_ray(guard_row: &Expr, ray_row: &Expr, x: &SymbolId) -> Option<Vec<Branch>> {
-    if guard_row.free_symbols().contains(x) {
-        return None;
-    }
-    let (gop, gl, gr) = relation(guard_row)?;
-    if !matches!(gop, RelOp::Lt | RelOp::Le | RelOp::Gt | RelOp::Ge) {
-        return None;
-    }
-    let gp = P::from_expr(gl)
-        .ok()??
-        .checked_sub(&P::from_expr(gr).ok()??)
-        .ok()?;
-    let param = gp.to_expr().free_symbols().into_iter().next()?;
-    if gp.degree_in(&param) != 1 || gp.to_expr().free_symbols().len() != 1 {
-        return None;
-    }
-    let (rop, root) = endpoint(ray_row, x)?;
-    if !matches!(rop, RelOp::Lt | RelOp::Le | RelOp::Gt | RelOp::Ge) || root.degree_in(&param) > 1 {
-        return None;
-    }
-    let mut branches = Vec::new();
-    for sign in [RelOp::Lt, RelOp::Eq, RelOp::Gt] {
-        let cond = condition(vec![guard(sign, &gp).ok()?]);
-        let active = matches!(
-            (gop, sign),
-            (RelOp::Lt, RelOp::Lt)
-                | (RelOp::Gt, RelOp::Gt)
-                | (RelOp::Le, RelOp::Lt | RelOp::Eq)
-                | (RelOp::Ge, RelOp::Gt | RelOp::Eq)
-        );
-        let answer = if active {
-            let e = canon(&substitute_parameters(&root.to_expr(), &cond)).ok()?;
-            let bound = if is_closed(rop) {
-                Bound::closed(e)
-            } else {
-                Bound::open(e)
-            };
-            let iv = if is_lower(rop) {
-                Interval::new(bound, Bound::pos_inf()).ok()?
-            } else {
-                Interval::new(Bound::neg_inf(), bound).ok()?
-            };
-            Answer::IntervalSet {
-                var: x.clone(),
-                intervals: vec![iv],
-            }
-        } else {
-            Answer::NoSolution {
-                base_set: BaseSet::Real,
-            }
-        };
-        let proof = obligation_for(&answer);
-        branches.push(branch(cond, answer, proof));
-    }
-    Some(branches)
-}
-
-/// Handles 3-row parametric affine ray systems by intersecting two constant-endpoint rays first.
-fn three_row_intersection(rows: &[Expr], x: &SymbolId) -> Option<Vec<Branch>> {
-    let mut const_rays = Vec::new();
-    let mut param_rays = Vec::new();
-    for row in rows {
-        let r = endpoint(row, x)?;
-        if r.1.to_expr().free_symbols().is_empty() {
-            const_rays.push(r);
-        } else {
-            param_rays.push(r);
-        }
-    }
-    if const_rays.len() != 2 || param_rays.len() != 1 {
-        return None;
-    }
-    let (c1, c2) = (&const_rays[0], &const_rays[1]);
-    if is_lower(c1.0) != is_lower(c2.0) {
-        return None;
-    }
-    let v1 = c1.1.as_constant()?;
-    let v2 = c2.1.as_constant()?;
-    let lower = is_lower(c1.0);
-    let tighter = match (lower, v1.cmp(v2)) {
-        (true, core::cmp::Ordering::Greater) | (false, core::cmp::Ordering::Less) => c1.clone(),
-        (true, core::cmp::Ordering::Less) | (false, core::cmp::Ordering::Greater) => c2.clone(),
-        (_, core::cmp::Ordering::Equal) => {
-            let op = if is_closed(c1.0) && is_closed(c2.0) {
-                c1.0
-            } else if lower {
-                RelOp::Gt
-            } else {
-                RelOp::Lt
-            };
-            (op, c1.1.clone())
-        }
+    let (op, left, right) = relation(expr)?;
+    let (lhs, rhs) = match op {
+        RelOp::Lt | RelOp::Le => (left, right),
+        RelOp::Gt | RelOp::Ge => (right, left),
+        _ => return None,
     };
-    two_ray_intersection(tighter, param_rays.remove(0), x)
-}
-
-fn opposite_direction(mut lo: (RelOp, P), mut hi: (RelOp, P), x: &SymbolId) -> Option<Vec<Branch>> {
-    if !is_lower(lo.0) {
-        std::mem::swap(&mut lo, &mut hi);
-    }
-    let width = hi.1.checked_sub(&lo.1).ok()?;
-    let param = width.to_expr().free_symbols().into_iter().next()?;
-    if width.degree_in(&param) != 1 || lo.1.degree_in(&param) > 1 || hi.1.degree_in(&param) > 1 {
+    let diff = P::from_expr(lhs)
+        .ok()??
+        .checked_sub(&P::from_expr(rhs).ok()??)
+        .ok()?;
+    if diff.degree_in(x) > 1 {
         return None;
     }
-    let mut branches = vec![];
-    for sign in [RelOp::Lt, RelOp::Eq, RelOp::Gt] {
-        let cond = condition(vec![guard(sign, &width).ok()?]);
-        let answer =
-            if sign == RelOp::Gt || (sign == RelOp::Eq && is_closed(lo.0) && is_closed(hi.0)) {
-                let bound = |(op, p): &(RelOp, P)| {
-                    let e = canon(&substitute_parameters(&p.to_expr(), &cond)).ok()?;
-                    Some(if is_closed(*op) {
-                        Bound::closed(e)
-                    } else {
-                        Bound::open(e)
-                    })
+    let mut cols = diff.coeffs_in(x);
+    let a = cols.remove(&1).unwrap_or_else(P::zero);
+    let b = cols.remove(&0).unwrap_or_else(P::zero).checked_neg().ok()?;
+    Some(Row {
+        a: U::from_sparse(&a, param).ok()?,
+        b: U::from_sparse(&b, param).ok()?,
+        strict: matches!(op, RelOp::Lt | RelOp::Gt),
+        formula: if a.is_zero() {
+            None
+        } else {
+            Some(ratio(&b, &a).ok()?)
+        },
+    })
+}
+
+/// A zero of A changes the direction or deletes a bound. On a zero
+/// row, B alone decides feasibility. Other switches require a tie.
+fn boundaries(rows: &[Row]) -> Option<Vec<Q>> {
+    let mut cuts = vec![];
+    for (i, p) in rows.iter().enumerate() {
+        add_cut(&mut cuts, p.a.clone());
+        if p.a.is_zero() {
+            add_cut(&mut cuts, p.b.clone());
+        }
+        for r in &rows[..i] {
+            let left = p.a.checked_mul(&r.b).ok()?;
+            let right = r.a.checked_mul(&p.b).ok()?;
+            add_cut(&mut cuts, left.checked_sub(&right).ok()?);
+        }
+    }
+    let mut roots = vec![];
+    for poly in cuts {
+        roots.extend(certified_roots(&poly)?);
+    }
+    sorted_roots(roots).ok()
+}
+
+struct End<'a> {
+    row: &'a Row,
+    expr: &'a Expr,
+    value: Q,
+}
+
+impl End<'_> {
+    fn bound(&self) -> Bound {
+        if self.row.strict {
+            Bound::open(self.expr.clone())
+        } else {
+            Bound::closed(self.expr.clone())
+        }
+    }
+
+    fn priority(&self) -> (bool, Option<usize>, usize) {
+        (
+            !self.row.strict,
+            self.row.a.degree(),
+            self.expr.node_count(),
+        )
+    }
+
+    fn tighter(&self, other: &Self, direction: Ordering) -> Option<bool> {
+        Some(match self.value.cmp_real(&other.value).ok()? {
+            Equal => self.priority() < other.priority(),
+            cmp => cmp == direction,
+        })
+    }
+}
+
+fn empty() -> Answer {
+    Answer::NoSolution {
+        base_set: BaseSet::Real,
+    }
+}
+
+fn answer_at(rows: &[Row], x: &SymbolId, t: &Q, point: bool) -> Option<Answer> {
+    let (mut lo, mut hi) = (None, None);
+    for row in rows {
+        let (a, b) = (row.a.eval_surd(t).ok()?, row.b.eval_surd(t).ok()?);
+        let (slot, dir) = match a.sign_real().ok()? {
+            Less => (&mut lo, Greater),
+            Greater => (&mut hi, Less),
+            Equal => {
+                let sign = b.sign_real().ok()?;
+                if sign == Less || (sign == Equal && row.strict) {
+                    return Some(empty());
+                }
+                continue;
+            }
+        };
+        let end = End {
+            row,
+            expr: row.formula.as_ref()?,
+            value: b.checked_div(&a).ok()?,
+        };
+        if let Some(old) = slot
+            && !end.tighter(old, dir)?
+        {
+            continue;
+        }
+        *slot = Some(end);
+    }
+    let interval = |iv| Answer::IntervalSet {
+        var: x.clone(),
+        intervals: vec![iv],
+    };
+    if let (Some(l), Some(h)) = (&lo, &hi) {
+        match l.value.cmp_real(&h.value).ok()? {
+            Greater => return Some(empty()),
+            Equal if l.row.strict || h.row.strict => return Some(empty()),
+            Equal => {
+                let value = if point && l.value.b().is_zero() {
+                    l.value.to_expr()
+                } else if h.priority() < l.priority() {
+                    h.expr.clone()
+                } else {
+                    l.expr.clone()
                 };
-                Answer::IntervalSet {
-                    var: x.clone(),
-                    intervals: vec![Interval::new(bound(&lo)?, bound(&hi)?).ok()?],
-                }
-            } else {
-                Answer::NoSolution {
-                    base_set: BaseSet::Real,
-                }
-            };
-        let proof = obligation_for(&answer);
-        branches.push(branch(cond, answer, proof));
+                return Some(interval(Interval::point(value)));
+            }
+            Less => {}
+        }
     }
-    Some(branches)
+    let lower = lo.as_ref().map_or_else(Bound::neg_inf, End::bound);
+    let upper = hi.as_ref().map_or_else(Bound::pos_inf, End::bound);
+    Some(interval(Interval::new(lower, upper).ok()?))
 }
 
-fn same_direction(r1: (RelOp, P), r2: (RelOp, P), x: &SymbolId) -> Option<Vec<Branch>> {
-    let lower = is_lower(r1.0);
-    let diff = r1.1.checked_sub(&r2.1).ok()?;
-    let param = diff.to_expr().free_symbols().into_iter().next()?;
-    if diff.degree_in(&param) != 1 || r1.1.degree_in(&param) > 1 || r2.1.degree_in(&param) > 1 {
+pub(super) fn intersection(input: &[Expr], x: &SymbolId) -> Option<Vec<Branch>> {
+    if !(2..=3).contains(&input.len()) {
         return None;
     }
-    let mut branches = vec![];
-    for sign in [RelOp::Lt, RelOp::Eq, RelOp::Gt] {
-        let cond = condition(vec![guard(sign, &diff).ok()?]);
-        // For lower rays: max(r1, r2); for upper rays: min(r1, r2).
-        let (winner_poly, closed) = match (lower, sign) {
-            (true, RelOp::Gt) | (false, RelOp::Lt) => (&r1.1, is_closed(r1.0)),
-            (true, RelOp::Lt) | (false, RelOp::Gt) => (&r2.1, is_closed(r2.0)),
-            (_, RelOp::Eq) => (&r1.1, is_closed(r1.0) && is_closed(r2.0)),
-            _ => return None,
-        };
-        let e = canon(&substitute_parameters(&winner_poly.to_expr(), &cond)).ok()?;
-        let bound = if closed {
-            Bound::closed(e)
-        } else {
-            Bound::open(e)
-        };
-        let iv = if lower {
-            Interval::new(bound, Bound::pos_inf()).ok()?
-        } else {
-            Interval::new(Bound::neg_inf(), bound).ok()?
-        };
-        let answer = Answer::IntervalSet {
-            var: x.clone(),
-            intervals: vec![iv],
-        };
-        let proof = obligation_for(&answer);
-        branches.push(branch(cond, answer, proof));
+    let mut vars = input
+        .iter()
+        .flat_map(Expr::free_symbols)
+        .collect::<std::collections::BTreeSet<_>>();
+    if vars.len() != 2 || !vars.remove(x) {
+        return None;
     }
-    Some(branches)
+    let param = vars.pop_first()?;
+    let rows = input
+        .iter()
+        .map(|e| read(e, x, &param))
+        .collect::<Option<Vec<_>>>()?;
+    let cuts = boundaries(&rows)?;
+    let runs = classify(&param, &cuts, |t, point| answer_at(&rows, x, t, point))?;
+    Some(
+        runs.into_iter()
+            .map(|(guard, answer)| {
+                let obligation = obligation_for(&answer);
+                branch(guard, answer, obligation)
+            })
+            .collect(),
+    )
 }

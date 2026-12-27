@@ -1,5 +1,12 @@
 {
   "explanations": {
+    "ineq_rays_split": "Distinguons les cas selon le signe des coefficients et l’ordre des bornes",
+    "ineq_rays_lower": "Retenons la borne inférieure la plus restrictive",
+    "ineq_rays_upper": "Retenons la borne supérieure la plus restrictive",
+    "ineq_rays_between": "Prenons la partie commune entre les deux bornes",
+    "ineq_rays_point": "Les bornes coïncident et le point commun convient",
+    "ineq_rays_empty": "Aucun nombre ne vérifie toutes les inégalités",
+    "ineq_rays_all": "Tous les réels conviennent",
     "param_v43_quad_solve": "Déterminer les valeurs du paramètre qui vérifient toute la condition",
     "param_v43_quad_split": "Distinguer les cas où les zéros ou les pôles changent d’ordre",
     "param_v43_quad_case": "Étudier les facteurs et exclure les zéros du dénominateur",
@@ -23,6 +30,13 @@
     "param_v43_sys_deriv_solve": "Traduire les conditions en contraintes sur le paramètre"
   },
   "theory": {
+    "ineq_rays_split": "Diviser par un coefficient positif conserve le sens de l’inégalité. Un coefficient négatif l’inverse. Pour un coefficient nul, vérifions directement l’inégalité numérique. Tant que les signes restent les mêmes, deux bornes ne peuvent changer d’ordre qu’en coïncidant.",
+    "ineq_rays_lower": "L’intersection des demi-droites orientées vers la droite commence à la plus grande des bornes inférieures. Si plusieurs demi-droites commencent au même point, elles doivent toutes l’inclure pour qu’il appartienne à l’intersection.",
+    "ineq_rays_upper": "L’intersection des demi-droites orientées vers la gauche se termine à la plus petite des bornes supérieures. Une inégalité stricte y exclut le point, même si une autre autorise l’égalité.",
+    "ineq_rays_between": "Choisissons la plus grande borne inférieure à gauche et la plus petite borne supérieure à droite. Vérifions chaque extrémité dans toutes les inégalités avant de choisir les crochets.",
+    "ineq_rays_point": "Les bornes inférieure et supérieure étant égales, il ne reste qu’un seul point possible. Il satisfait toutes les inégalités et constitue donc l’unique solution.",
+    "ineq_rays_empty": "Une condition numérique fausse ou une borne inférieure supérieure à la borne supérieure rend le système impossible. Si les bornes coïncident, une inégalité stricte peut aussi exclure le seul point commun.",
+    "ineq_rays_all": "Lorsque tous les coefficients de l’inconnue sont nuls, vérifions les inégalités numériques restantes. Si elles sont toutes vraies, l’inconnue peut prendre toute valeur réelle.",
     "param_v43_quad_solve": "Fixons le paramètre et vérifions toute la condition, y compris aux bornes. Ici, l’expression prend toutes les valeurs à partir de son minimum. Son image contient le segment de un à deux si et seulement si le minimum est inférieur ou égal à un.",
     "param_v43_quad_split": "Repérons les valeurs où le coefficient dominant s’annule ou deux points critiques se confondent. Étudions ces valeurs séparément des intervalles qui les séparent. Ici, les racines se confondent lorsque le paramètre vaut un et changent d’ordre au passage de cette valeur.",
     "param_v43_quad_case": "Dans chaque cas, ordonnons les zéros des facteurs et vérifions le signe entre eux. Les zéros du dénominateur initial restent exclus même après simplification. Ici, le numérateur s’annule en un et le dénominateur y vaut deux.",

@@ -98,7 +98,7 @@ fn verify_branch(
         Some(&branch.answer),
     );
     if super::ineq_sys_verify::is_system(problem) {
-        return inequality_system::verify(&ctx, branch, index);
+        return inequality_system::verify(problem, &ctx, branch, index);
     }
     let mut step_reports = Vec::with_capacity(branch.steps.len());
     for (step_index, step) in branch.steps.iter().enumerate() {

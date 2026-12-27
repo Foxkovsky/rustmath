@@ -2,30 +2,20 @@
 #![forbid(unsafe_code)]
 
 use crate::ast::{
-    Answer, Condition, Confidence, Expr, Guard, Interval, MAX_CONDITIONAL_BRANCHES, MethodId,
-    Obligation, RelOp, Report, RuleId, Solution, Step, SymbolId,
+    Answer, Condition, Confidence, Expr, Interval, MAX_CONDITIONAL_BRANCHES, MethodId, Obligation,
+    Report, RuleId, Solution, Step, SymbolId,
 };
 use crate::num::Rat;
 use crate::verify::verify;
 
-pub(super) use super::super::param_cells::assemble_intervals;
+pub(super) use super::super::param_cells::{assemble_intervals, linear_guard};
 use super::v43_param_ext_dom::{build_branch, intrinsic_domain, obligation_for_answer};
-use super::v43_param_ext_util::rat_expr;
 
 /// Raw conditional branch before assembly and verification.
 pub(super) struct RawBranch {
     pub(super) condition: Condition,
     pub(super) answer: Answer,
     pub(super) rule: &'static str,
-}
-
-pub(super) fn linear_guard(param: &SymbolId, op: RelOp, r: &Rat) -> Guard {
-    let lhs = if r.is_zero() {
-        Expr::Symbol(param.clone())
-    } else {
-        Expr::add(vec![Expr::Symbol(param.clone()), rat_expr(&r.neg_val())])
-    };
-    Guard::new(op, lhs)
 }
 
 /// Builds a coalesced 1D linear-guard branch partition over sorted rational cuts.
@@ -38,86 +28,20 @@ pub(super) fn build_merged_1d_rat_branches<F>(
 where
     F: FnMut(&Rat) -> Option<Answer>,
 {
-    let open_ans = sample_open_rat_answers(crit, &mut ans_at)?;
-    let pt_ans: Vec<Answer> = crit.iter().map(&mut ans_at).collect::<Option<Vec<_>>>()?;
-    let mut branches = Vec::new();
-    let mut i = 0usize;
-    while i < open_ans.len() {
-        let cur = open_ans[i].clone();
-        let lo_i = i.checked_sub(1);
-        let lo_incl = lo_i
-            .is_some_and(|k| pt_ans[k] == cur && !branches_cover_pt(&branches, param, &crit[k]));
-        let mut end = i;
-        while end < crit.len() && pt_ans[end] == cur && open_ans[end + 1] == cur {
-            end += 1;
-        }
-        let hi_i = (end < crit.len()).then_some(end);
-        let hi_incl = hi_i.is_some_and(|k| pt_ans[k] == cur);
-        let cond = cell_condition(param, crit, lo_i, lo_incl, hi_i, hi_incl);
-        branches.push(RawBranch {
-            condition: cond,
-            answer: cur,
-            rule,
-        });
-        if let Some(hi) = hi_i
-            && !hi_incl
-            && pt_ans[hi] != open_ans[end + 1]
-        {
-            branches.push(RawBranch {
-                condition: Condition::from_guards([linear_guard(param, RelOp::Eq, &crit[hi])]),
-                answer: pt_ans[hi].clone(),
-                rule,
-            });
-        }
-        i = end + 1;
-    }
-    Some(branches)
-}
-
-fn sample_open_rat_answers<F>(crit: &[Rat], ans_at: &mut F) -> Option<Vec<Answer>>
-where
-    F: FnMut(&Rat) -> Option<Answer>,
-{
-    let two = Rat::from_i64(2);
-    let mut open_ans = Vec::with_capacity(crit.len() + 1);
-    for i in 0..=crit.len() {
-        let s = match (i.checked_sub(1).map(|k| &crit[k]), crit.get(i)) {
-            (None, None) => Rat::zero(),
-            (None, Some(h)) => h.checked_sub(&Rat::one()).ok()?,
-            (Some(l), None) => l.checked_add(&Rat::one()).ok()?,
-            (Some(l), Some(h)) => l.checked_add(h).ok()?.checked_div(&two).ok()?,
-        };
-        open_ans.push(ans_at(&s)?);
-    }
-    Some(open_ans)
-}
-
-fn cell_condition(
-    param: &SymbolId,
-    crit: &[Rat],
-    lo_i: Option<usize>,
-    lo_incl: bool,
-    hi_i: Option<usize>,
-    hi_incl: bool,
-) -> Condition {
-    let mut guards = Vec::new();
-    if let Some(li) = lo_i {
-        let op = if lo_incl { RelOp::Ge } else { RelOp::Gt };
-        guards.push(linear_guard(param, op, &crit[li]));
-    }
-    if let Some(hi) = hi_i {
-        let op = if hi_incl { RelOp::Le } else { RelOp::Lt };
-        guards.push(linear_guard(param, op, &crit[hi]));
-    }
-    Condition::from_guards(guards)
-}
-
-fn branches_cover_pt(branches: &[RawBranch], param: &SymbolId, c: &Rat) -> bool {
-    let le_g = linear_guard(param, RelOp::Le, c);
-    let eq_g = linear_guard(param, RelOp::Eq, c);
-    branches
+    let cuts = crit
         .iter()
-        .any(|b| b.condition.guards().contains(&le_g) || b.condition.guards().contains(&eq_g))
+        .map(crate::canon::surd::QuadSurd::from_rat)
+        .collect::<Vec<_>>();
+    let runs = super::super::param_cells::classify(param, &cuts, |r, _| ans_at(r.a()))?;
+    Some(
+        runs.into_iter()
+            .map(|(condition, answer)| RawBranch {
+                condition,
+                answer,
+                rule,
+            })
+            .collect(),
+    )
 }
 
 pub(super) fn finalize_param_set(

@@ -1,4 +1,32 @@
 {
+  "ineq_rays_split": {
+    "arity": 0,
+    "templates": {"default": "Split into cases where a coefficient changes sign or two bounds meet", "ru": "Разделим случаи по знакам коэффициентов и порядку границ"}
+  },
+  "ineq_rays_lower": {
+    "arity": 0,
+    "templates": {"default": "Keep the strongest lower bound", "ru": "Оставим самую строгую нижнюю границу"}
+  },
+  "ineq_rays_upper": {
+    "arity": 0,
+    "templates": {"default": "Keep the strongest upper bound", "ru": "Оставим самую строгую верхнюю границу"}
+  },
+  "ineq_rays_between": {
+    "arity": 0,
+    "templates": {"default": "Take the overlap of the lower and upper bounds", "ru": "Найдём общую часть лучей между двумя границами"}
+  },
+  "ineq_rays_point": {
+    "arity": 0,
+    "templates": {"default": "Both bounds allow equality at the same point", "ru": "Границы совпали, и общая точка подходит"}
+  },
+  "ineq_rays_empty": {
+    "arity": 0,
+    "templates": {"default": "No number satisfies every inequality", "ru": "Нет числа, которое удовлетворяет всем неравенствам"}
+  },
+  "ineq_rays_all": {
+    "arity": 0,
+    "templates": {"default": "Every real number satisfies the system", "ru": "Системе удовлетворяет любое действительное число"}
+  },
   "param_v43_quad_solve": {
     "arity": 0,
     "templates": {"default": "Find which parameter values satisfy the whole condition", "ru": "Найдём значения параметра, при которых выполняется всё условие"}

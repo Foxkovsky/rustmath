@@ -153,3 +153,50 @@ fn write_endpoint(f: &mut fmt::Formatter<'_>, bound: &Bound) -> fmt::Result {
         Endpoint::PosInf => f.write_str("+inf"),
     }
 }
+
+impl super::Answer {
+    /// Express one real interval as a statement about its unknown. The
+    /// checker proves the set independently before accepting the caption.
+    pub(crate) fn interval_statement(&self, x: &super::SymbolId) -> Option<(&'static str, Expr)> {
+        use super::{Answer, BaseSet, RelOp, SymbolId};
+        let variable = Expr::Symbol(x.clone());
+        let member = |name: &str| {
+            let set = Expr::func_call(SymbolId::new(name), 0, vec![Expr::int(0)]);
+            Expr::func_call(SymbolId::new("set_in"), 0, vec![variable.clone(), set])
+        };
+        let interval = match self {
+            Answer::NoSolution {
+                base_set: BaseSet::Real,
+            } => return Some(("ineq_rays_empty", member("set_empty"))),
+            Answer::IntervalSet { var, intervals } if var == x && intervals.len() == 1 => {
+                intervals.first()?
+            }
+            _ => return None,
+        };
+        let (lo, hi) = (interval.lower(), interval.upper());
+        let lower = if lo.is_inclusive() {
+            RelOp::Ge
+        } else {
+            RelOp::Gt
+        };
+        let upper = if hi.is_inclusive() {
+            RelOp::Le
+        } else {
+            RelOp::Lt
+        };
+        let rel = |op, v: &Expr| Expr::rel(op, variable.clone(), v.clone());
+        Some(match (lo.endpoint(), hi.endpoint()) {
+            (Endpoint::NegInf, Endpoint::PosInf) => ("ineq_rays_all", member("set_R")),
+            (Endpoint::Finite(l), Endpoint::PosInf) => ("ineq_rays_lower", rel(lower, l)),
+            (Endpoint::NegInf, Endpoint::Finite(h)) => ("ineq_rays_upper", rel(upper, h)),
+            (Endpoint::Finite(l), Endpoint::Finite(_)) if lo == hi && lo.is_inclusive() => {
+                ("ineq_rays_point", rel(RelOp::Eq, l))
+            }
+            (Endpoint::Finite(l), Endpoint::Finite(h)) => (
+                "ineq_rays_between",
+                Expr::system(vec![rel(lower, l), rel(upper, h)]),
+            ),
+            _ => return None,
+        })
+    }
+}

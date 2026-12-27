@@ -4,8 +4,8 @@ use core::cmp::Ordering;
 
 pub(super) use super::multivar_rat::guarded_ratio as ratio;
 use crate::ast::{
-    Answer, Condition, Confidence, Constraint, Domain, Expr, Guard, MAX_CONDITIONAL_BRANCHES,
-    Obligation, RelOp, RuleId, Step, StepKind, SymbolId, Unsupported,
+    Answer, Condition, Confidence, Domain, Expr, Guard, MAX_CONDITIONAL_BRANCHES, Obligation,
+    RelOp, RuleId, Step, StepKind, SymbolId, Unsupported,
 };
 use crate::canon::interval::canonical_guard;
 use crate::poly::multivar::MultiPoly;
@@ -63,17 +63,7 @@ pub(super) fn condition(guards: Vec<Guard>) -> Condition {
 pub(super) fn domain_of(condition: &Condition) -> Domain {
     let mut domain = Domain::real();
     for guard in condition.guards() {
-        let constraint = match guard.op() {
-            RelOp::Eq => Constraint::zero(guard.lhs().clone()),
-            RelOp::Neq => Constraint::non_zero(guard.lhs().clone()),
-            RelOp::Gt => Constraint::positive(guard.lhs().clone()),
-            RelOp::Ge => Constraint::non_negative(guard.lhs().clone()),
-            RelOp::Lt => Constraint::negative(guard.lhs().clone()),
-            RelOp::Le => {
-                Constraint::non_negative(Expr::mul(vec![Expr::int(-1), guard.lhs().clone()]))
-            }
-        };
-        domain.insert(constraint);
+        domain.insert(guard.constraint());
     }
     domain
 }
@@ -228,10 +218,49 @@ fn ray_branch(
 #[path = "ineq_param_factor.rs"]
 mod factor;
 
+fn assemble_branch(
+    branch: Branch,
+    problem: &Expr,
+    system_var: Option<&SymbolId>,
+) -> crate::ast::ConditionalBranch {
+    let substituted = substitute_parameters(problem, &branch.condition);
+    let (rule, after, kind) =
+        if let Some((id, expr)) = system_var.and_then(|x| branch.answer.interval_statement(x)) {
+            (id, expr, StepKind::Conclusion)
+        } else if let Some(after) = branch.after {
+            ("ineq_param_case_split", after, StepKind::Transform)
+        } else {
+            (
+                "ineq_param_case_split",
+                substituted.clone(),
+                StepKind::Conclusion,
+            )
+        };
+    let step = Step {
+        rule: RuleId::new(rule),
+        before: substituted,
+        after,
+        obligation: branch.obligation,
+        confidence: Confidence::Proved,
+        args: Vec::new(),
+        kind,
+        detail: None,
+        substeps: Vec::new(),
+    };
+    crate::ast::ConditionalBranch::new(
+        branch.condition,
+        vec![step],
+        branch.answer,
+        branch.domain,
+        Confidence::Proved,
+    )
+}
+
 fn finish(
     current: &Expr,
     problem: &Expr,
     mut branches: Vec<Branch>,
+    system_var: Option<&SymbolId>,
 ) -> Result<Option<KernelOutcome>, Unsupported> {
     if branches.is_empty() {
         return Ok(None);
@@ -239,7 +268,9 @@ fn finish(
     if branches.len() > MAX_CONDITIONAL_BRANCHES {
         return Err(Unsupported::OutOfScope("conditional_branch_budget"));
     }
-    branches.sort_by(|left, right| left.condition.cmp(&right.condition));
+    if system_var.is_none() {
+        branches.sort_by(|left, right| left.condition.cmp(&right.condition));
+    }
     let entries = branches
         .iter()
         .enumerate()
@@ -248,31 +279,7 @@ fn finish(
     let answer = Answer::Conditional {
         branches: branches
             .into_iter()
-            .map(|branch| {
-                let substituted = substitute_parameters(problem, &branch.condition);
-                let (after, kind) = match branch.after {
-                    Some(after) => (after, StepKind::Transform),
-                    None => (substituted.clone(), StepKind::Conclusion),
-                };
-                let step = Step {
-                    rule: RuleId::new("ineq_param_case_split"),
-                    before: substituted,
-                    after,
-                    obligation: branch.obligation,
-                    confidence: Confidence::Proved,
-                    args: Vec::new(),
-                    kind,
-                    detail: None,
-                    substeps: Vec::new(),
-                };
-                crate::ast::ConditionalBranch::new(
-                    branch.condition,
-                    vec![step],
-                    branch.answer,
-                    branch.domain,
-                    Confidence::Proved,
-                )
-            })
+            .map(|branch| assemble_branch(branch, problem, system_var))
             .collect(),
     };
     Ok(Some(KernelOutcome {
@@ -281,8 +288,12 @@ fn finish(
             obligation: Obligation::ParametricCaseSplit,
             args: Vec::new(),
             kind: Step::default_kind_for(&Obligation::ParametricCaseSplit),
-            rule: None,
-            detail: Some(case_split_detail(entries)),
+            rule: system_var.map(|_| "ineq_rays_split"),
+            detail: Some(if system_var.is_some() {
+                super::parametric_helpers::ordered_split_detail(entries)
+            } else {
+                case_split_detail(entries)
+            }),
             substeps: Vec::new(),
         },
         answer: Some(answer),
@@ -397,7 +408,8 @@ pub(crate) fn solve(
 ) -> Result<Option<KernelOutcome>, Unsupported> {
     let Some(var) = target else { return Ok(None) };
     if let Expr::System(rows) = problem {
-        return system::intersection(rows, var).map_or(Ok(None), |b| finish(current, problem, b));
+        return system::intersection(rows, var)
+            .map_or(Ok(None), |b| finish(current, problem, b, Some(var)));
     }
     let Some((op, left, right)) = relation(problem) else {
         return Ok(None);
@@ -413,7 +425,7 @@ pub(crate) fn solve(
         let Some(abs_branches) = super::ineq_param_abs::branches(problem, var)? else {
             return Ok(None);
         };
-        return finish(current, problem, abs_branches);
+        return finish(current, problem, abs_branches, None);
     };
     let coefficients = poly.coeffs_in(var);
     let degree = coefficients.keys().next_back().copied().unwrap_or(0);
@@ -439,7 +451,7 @@ pub(crate) fn solve(
         }
         _ => return Ok(None),
     };
-    let Some(result) = finish(current, problem, branches)? else {
+    let Some(result) = finish(current, problem, branches, None)? else {
         return Ok(None);
     };
     Ok(Some(with_ineq_prefix(

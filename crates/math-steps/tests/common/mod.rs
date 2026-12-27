@@ -277,7 +277,7 @@ fn walkthrough_inner(card: &DidacticSolution, use_display: bool) -> String {
         step_card_with(&mut out, step, "", use_display);
     }
     for branch in &card.branches {
-        detail::conditional(&mut out, branch);
+        detail::conditional(&mut out, branch, card.branches.len() == 1);
     }
     for alternative in &card.alternatives {
         assert!(
@@ -293,7 +293,7 @@ fn walkthrough_inner(card: &DidacticSolution, use_display: bool) -> String {
             step_card_with(&mut out, step, "", use_display);
         }
         for branch in &alternative.branches {
-            detail::conditional(&mut out, branch);
+            detail::conditional(&mut out, branch, alternative.branches.len() == 1);
         }
     }
     out

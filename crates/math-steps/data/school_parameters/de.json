@@ -1,5 +1,12 @@
 {
   "explanations": {
+    "ineq_rays_split": "Wir unterscheiden die Fälle nach Vorzeichen der Koeffizienten und Reihenfolge der Grenzen",
+    "ineq_rays_lower": "Wir wählen die stärkste untere Schranke",
+    "ineq_rays_upper": "Wir wählen die stärkste obere Schranke",
+    "ineq_rays_between": "Wir bestimmen den gemeinsamen Bereich zwischen den Schranken",
+    "ineq_rays_point": "Beide Schranken stimmen überein und lassen den gemeinsamen Punkt zu",
+    "ineq_rays_empty": "Keine Zahl erfüllt alle Ungleichungen",
+    "ineq_rays_all": "Jede reelle Zahl erfüllt das System",
     "param_v43_quad_solve": "Bestimmen, für welche Parameterwerte die gesamte Bedingung gilt",
     "param_v43_quad_split": "Fälle nach der Reihenfolge von Nullstellen und Polstellen trennen",
     "param_v43_quad_case": "Faktoren untersuchen und Nullstellen des Nenners ausschließen",
@@ -23,6 +30,13 @@
     "param_v43_sys_deriv_solve": "Die Bedingungen auf den Parameter zurückführen"
   },
   "theory": {
+    "ineq_rays_split": "Beim Teilen durch eine positive Zahl bleibt die Richtung der Ungleichung erhalten. Bei einer negativen Zahl kehrt sie sich um. Bei einem Koeffizienten null prüfen wir die verbleibende Zahlenaussage. Zwischen den Vorzeichenwechseln können Grenzen ihre Reihenfolge nur bei Gleichheit tauschen.",
+    "ineq_rays_lower": "Der Schnitt der nach rechts gerichteten Halbstrahlen beginnt bei der größten unteren Schranke. Beginnen dort mehrere Halbstrahlen, muss jeder diesen Punkt enthalten, damit er zum Schnitt gehört.",
+    "ineq_rays_upper": "Der Schnitt der nach links gerichteten Halbstrahlen endet bei der kleinsten oberen Schranke. Eine strenge Ungleichung an dieser Stelle schließt den Randpunkt aus, auch wenn eine andere Gleichheit zulässt.",
+    "ineq_rays_between": "Links steht die größte untere Schranke, rechts die kleinste obere. Wir prüfen jeden Randpunkt in allen Ungleichungen, um die richtigen Intervallklammern zu wählen.",
+    "ineq_rays_point": "Bei gleicher unterer und oberer Schranke kommt nur ein einziger Wert infrage. Er erfüllt alle Ungleichungen und ist deshalb die einzige Lösung.",
+    "ineq_rays_empty": "Eine falsche Zahlenaussage oder eine untere Schranke oberhalb der oberen macht das System unlösbar. Bei gleichen Schranken kann auch eine strenge Ungleichung den einzigen möglichen Wert ausschließen.",
+    "ineq_rays_all": "Wenn alle Koeffizienten der Unbekannten null sind, bleiben nur Zahlenvergleiche übrig. Sind sie alle wahr, darf die Unbekannte jeden reellen Wert annehmen.",
     "param_v43_quad_solve": "Wir halten den Parameter fest und prüfen die gesamte Bedingung einschließlich der Randpunkte. Hier nimmt der Ausdruck alle Werte ab seinem Minimum an. Das ganze Intervall von eins bis zwei ist genau dann enthalten, wenn das Minimum höchstens eins ist.",
     "param_v43_quad_split": "Wir markieren die Werte, bei denen der Leitkoeffizient null wird oder zwei kritische Stellen zusammenfallen. Diese Werte prüfen wir getrennt von den Zwischenräumen. Hier fallen die Nullstellen beim Parameterwert eins zusammen und tauschen dort ihre Reihenfolge.",
     "param_v43_quad_case": "In jedem Fall ordnen wir die Nullstellen der Faktoren und prüfen das Vorzeichen dazwischen. Die Nullstellen des ursprünglichen Nenners bleiben auch nach dem Kürzen ausgeschlossen. Hier ist der Zähler bei eins gleich null und der Nenner gleich zwei.",

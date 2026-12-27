@@ -1,5 +1,12 @@
 {
   "explanations": {
+    "ineq_rays_split": "Separamos os casos pelos sinais dos coeficientes e pela ordem dos limites",
+    "ineq_rays_lower": "Mantemos o limite inferior mais restritivo",
+    "ineq_rays_upper": "Mantemos o limite superior mais restritivo",
+    "ineq_rays_between": "Tomamos a parte comum entre os dois limites",
+    "ineq_rays_point": "Os limites coincidem e o ponto comum satisfaz as condições",
+    "ineq_rays_empty": "Nenhum número satisfaz todas as desigualdades",
+    "ineq_rays_all": "Todo número real satisfaz o sistema",
     "param_v43_quad_solve": "Determinar os valores do parâmetro que satisfazem toda a condição",
     "param_v43_quad_split": "Separar os casos em que muda a ordem dos zeros ou dos polos",
     "param_v43_quad_case": "Analisar os fatores e excluir os zeros do denominador",
@@ -23,6 +30,13 @@
     "param_v43_sys_deriv_solve": "Expressar as condições em termos do parâmetro"
   },
   "theory": {
+    "ineq_rays_split": "Dividir por um coeficiente positivo mantém o sentido da desigualdade. Um coeficiente negativo inverte o sentido. Se ele for zero, verificamos diretamente a desigualdade numérica. Enquanto os sinais se mantêm, dois limites só podem trocar de ordem ao coincidir.",
+    "ineq_rays_lower": "A interseção das semirretas orientadas para a direita começa no maior dos limites inferiores. Se várias começarem nesse ponto, todas precisam incluí-lo para que ele pertença à interseção.",
+    "ineq_rays_upper": "A interseção das semirretas orientadas para a esquerda termina no menor dos limites superiores. Uma desigualdade estrita nesse ponto o exclui mesmo que outra permita a igualdade.",
+    "ineq_rays_between": "À esquerda fica o maior limite inferior e à direita o menor limite superior. Para escolher os colchetes ou parênteses, verificamos cada extremidade em todas as desigualdades.",
+    "ineq_rays_point": "Quando o limite inferior é igual ao superior, só resta um valor possível. Esse valor satisfaz todas as desigualdades e é a única solução.",
+    "ineq_rays_empty": "Não há solução se uma condição numérica for falsa ou se o limite inferior superar o superior. Se os limites coincidirem, uma desigualdade estrita pode excluir o único ponto comum.",
+    "ineq_rays_all": "Quando todos os coeficientes da incógnita são zero, verificamos as desigualdades numéricas restantes. Se todas forem verdadeiras, a incógnita pode assumir qualquer valor real.",
     "param_v43_quad_solve": "Fixamos o parâmetro e verificamos toda a condição, inclusive nos extremos. Aqui a expressão assume todos os valores a partir do mínimo. A imagem contém todo o intervalo de um a dois se, e somente se, o mínimo for menor ou igual a um.",
     "param_v43_quad_split": "Marcamos os valores em que o coeficiente dominante se anula ou dois pontos críticos coincidem. Analisamos esses valores separadamente dos intervalos entre eles. Aqui as raízes coincidem quando o parâmetro vale um e trocam de ordem ao passar por esse valor.",
     "param_v43_quad_case": "Em cada caso, ordenamos os zeros dos fatores e verificamos o sinal entre eles. Os zeros do denominador original continuam excluídos mesmo após a simplificação. Aqui o numerador se anula em um, onde o denominador vale dois.",

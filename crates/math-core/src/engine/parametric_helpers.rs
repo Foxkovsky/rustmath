@@ -223,8 +223,14 @@ pub(super) fn split_detail(branches: &[crate::ast::ConditionalBranch]) -> StepDe
 }
 
 /// Groups sorted branches by their shared guard prefixes into a decision tree.
-pub(super) fn case_split_detail(entries: Vec<(Condition, usize)>) -> StepDetail {
-    let mut sorted = entries
+pub(super) fn case_split_detail(mut entries: Vec<(Condition, usize)>) -> StepDetail {
+    entries.sort();
+    ordered_split_detail(entries)
+}
+
+/// Keep an existing left-to-right order, e.g. a partition of the real line.
+pub(super) fn ordered_split_detail(entries: Vec<(Condition, usize)>) -> StepDetail {
+    let groups = entries
         .into_iter()
         .map(|(condition, index)| {
             (
@@ -233,11 +239,10 @@ pub(super) fn case_split_detail(entries: Vec<(Condition, usize)>) -> StepDetail 
             )
         })
         .collect::<Vec<_>>();
-    sorted.sort();
     StepDetail::CaseSplit {
         kind: CaseSplitKind::ParametricTree,
         connector: BranchConnector::Or,
-        items: build_level(&sorted),
+        items: build_level(&groups),
     }
 }
 

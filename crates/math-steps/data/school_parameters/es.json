@@ -1,5 +1,12 @@
 {
   "explanations": {
+    "ineq_rays_split": "Separamos los casos según el signo de los coeficientes y el orden de los extremos",
+    "ineq_rays_lower": "Conservamos la cota inferior más restrictiva",
+    "ineq_rays_upper": "Conservamos la cota superior más restrictiva",
+    "ineq_rays_between": "Tomamos la parte común entre las dos cotas",
+    "ineq_rays_point": "Las cotas coinciden y el punto común cumple las condiciones",
+    "ineq_rays_empty": "Ningún número satisface todas las desigualdades",
+    "ineq_rays_all": "Todo número real satisface el sistema",
     "param_v43_quad_solve": "Determinar para qué valores del parámetro se cumple toda la condición",
     "param_v43_quad_split": "Separar los casos en que cambia el orden de los ceros o los polos",
     "param_v43_quad_case": "Estudiar los factores y excluir los ceros del denominador",
@@ -23,6 +30,13 @@
     "param_v43_sys_deriv_solve": "Expresar las condiciones mediante el parámetro"
   },
   "theory": {
+    "ineq_rays_split": "Al dividir por un coeficiente positivo se conserva el sentido de la desigualdad. Si es negativo, se invierte. Si vale cero, comprobamos la desigualdad numérica que queda. Mientras los signos no cambien, dos extremos solo pueden invertir su orden al coincidir.",
+    "ineq_rays_lower": "La intersección de las semirrectas hacia la derecha comienza en la mayor de las cotas inferiores. Si varias empiezan en ese punto, todas deben incluirlo para que pertenezca a la intersección.",
+    "ineq_rays_upper": "La intersección de las semirrectas hacia la izquierda termina en la menor de las cotas superiores. Una desigualdad estricta en ese extremo lo excluye aunque otra permita la igualdad.",
+    "ineq_rays_between": "A la izquierda elegimos la mayor de las cotas inferiores y a la derecha la menor de las superiores. Para decidir si se incluye cada extremo, lo comprobamos en todas las desigualdades.",
+    "ineq_rays_point": "Cuando la cota inferior coincide con la superior solo hay un valor posible. Como satisface todas las desigualdades, es la única solución.",
+    "ineq_rays_empty": "No hay solución si una condición numérica es falsa o la cota inferior supera a la superior. Si ambas coinciden, basta con que una desigualdad estricta descarte el punto común.",
+    "ineq_rays_all": "Cuando todos los coeficientes de la incógnita valen cero, comprobamos las desigualdades numéricas. Si todas son verdaderas, la incógnita puede tomar cualquier valor real.",
     "param_v43_quad_solve": "Fijamos el parámetro y comprobamos toda la condición, incluidos los extremos. En el ejemplo, la expresión toma todos los valores a partir de su mínimo. Cubre todo el intervalo de uno a dos si y solo si el mínimo es menor o igual que uno.",
     "param_v43_quad_split": "Marcamos los valores para los que se anula el coeficiente principal o coinciden dos puntos críticos. Los estudiamos por separado de los intervalos entre ellos. Aquí las raíces coinciden cuando el parámetro vale uno y cambian de orden al pasar por ese valor.",
     "param_v43_quad_case": "En cada caso ordenamos los ceros de los factores y comprobamos el signo entre ellos. Los ceros del denominador original siguen excluidos aunque se simplifique la fracción. Aquí el numerador se anula en uno, donde el denominador vale dos.",

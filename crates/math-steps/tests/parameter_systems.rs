@@ -221,3 +221,65 @@ fn projecting_the_pair_explains_which_parameter_values_work() -> Result<(), &'st
     }
     Ok(())
 }
+
+#[test]
+fn the_ray_intersections_follow_the_parameter_line_in_every_locale() -> Result<(), &'static str> {
+    let opts = math_core::Opts::new().with_target_var(math_core::SymbolId::new("x"));
+    let mut titles = std::collections::BTreeMap::new();
+    let mut explanations = std::collections::BTreeMap::new();
+    for (input, roles) in [
+        (
+            "{system({a*x<1},{x>4*a})}",
+            &["lower", "lower", "between", "empty"][..],
+        ),
+        ("{system({x<=5},{x>=a})}", &["between", "point", "empty"]),
+        ("{system({a*x>=0},{a*x<=0})}", &["point", "all", "point"]),
+        ("{system({x<=a},{x<=a+1})}", &["upper"]),
+    ] {
+        for locale in LOCALES {
+            let result = common::render_with(input, &opts, locale);
+            let text = common::walkthrough_with_display(&result);
+            common::assert_clean(&text);
+            assert_eq!(result.steps.len(), 1, "{text}");
+            assert_eq!(result.branches.len(), roles.len(), "{text}");
+            for branch in &result.branches {
+                assert_eq!(
+                    branch.condition_spans.is_empty(),
+                    roles.len() == 1,
+                    "{text}"
+                );
+                assert!(!branch.answer_spans.is_empty(), "{text}");
+            }
+            for (step, role) in std::iter::once((&result.steps[0], "split")).chain(
+                result
+                    .branches
+                    .iter()
+                    .zip(roles)
+                    .map(|(b, &r)| (&b.steps[0], r)),
+            ) {
+                let key = format!("ineq_rays_{role}");
+                assert!(step.verified, "{text}");
+                assert_eq!(step.why_id.as_deref(), Some(key.as_str()), "{text}");
+                titles
+                    .entry(role)
+                    .or_insert_with(std::collections::BTreeSet::new)
+                    .insert(step.text.clone());
+                let card = result
+                    .theory_cards
+                    .get(&key)
+                    .ok_or("missing explanation for a ray intersection")?;
+                explanations
+                    .entry(role)
+                    .or_insert_with(std::collections::BTreeSet::new)
+                    .insert(card.explanation(locale).to_string());
+            }
+        }
+    }
+    for group in [titles, explanations] {
+        assert_eq!(group.len(), 7);
+        for (role, strings) in group {
+            assert_eq!(strings.len(), LOCALES.len(), "{role}");
+        }
+    }
+    Ok(())
+}

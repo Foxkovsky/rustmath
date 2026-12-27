@@ -196,10 +196,16 @@ fn proof_block(out: &mut String, label: &str, proof: &SubProofCard, indent: &str
     }
 }
 
-pub(super) fn conditional(out: &mut String, branch: &ConditionalBranchCard) {
+pub(super) fn conditional(out: &mut String, branch: &ConditionalBranchCard, single: bool) {
+    // A single unconditional branch deliberately has no condition heading.
+    let caption = if single && branch.condition_spans.is_empty() {
+        "unconditional".to_owned()
+    } else {
+        spans(&branch.condition_spans)
+    };
     out.push_str(&format!(
         "\nbranch: {}\nanswer: {}\n",
-        spans(&branch.condition_spans),
+        caption,
         spans(&branch.answer_spans)
     ));
     for step in &branch.steps {

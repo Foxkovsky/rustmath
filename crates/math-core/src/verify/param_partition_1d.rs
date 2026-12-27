@@ -46,6 +46,15 @@ pub(super) fn linear_1d_complete(conditions: &[BTreeSet<Guard>]) -> bool {
     disjoint_cover(conditions) == Some(true)
 }
 
+pub(super) fn region(guards: &BTreeSet<Guard>, param: &SymbolId) -> Option<RealSet<QuadSurd>> {
+    let mut set = RealSet::all();
+    for guard in guards {
+        let (op, root) = linear_boundary(guard.lhs(), guard.op(), param)?;
+        set = set.intersect(&RealSet::relation(op, root)?)?;
+    }
+    Some(set)
+}
+
 fn disjoint_cover(conditions: &[BTreeSet<Guard>]) -> Option<bool> {
     let param = conditions
         .iter()
@@ -56,11 +65,7 @@ fn disjoint_cover(conditions: &[BTreeSet<Guard>]) -> Option<bool> {
         .pop_first()?;
     let mut covered = RealSet::empty();
     for cond in conditions {
-        let mut region = RealSet::all();
-        for guard in cond {
-            let (op, root) = linear_boundary(guard.lhs(), guard.op(), &param)?;
-            region = region.intersect(&RealSet::relation(op, root)?)?;
-        }
+        let region = region(cond, &param)?;
         if region.is_empty() || !covered.intersect(&region)?.is_empty() {
             return Some(false);
         }

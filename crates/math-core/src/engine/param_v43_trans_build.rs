@@ -9,24 +9,13 @@ use crate::ast::{
 use crate::num::Rat;
 use crate::verify::verify;
 
-pub(super) use super::super::param_cells::assemble_intervals;
+pub(super) use super::super::param_cells::{assemble_intervals, linear_guard};
 use super::build_dom::{apply_bindings, build_branch_domain, intrinsic_domain, substitute_answer};
-use super::util::rat_to_expr;
 
 /// Raw branch prior to `ConditionalBranch` assembly and verification.
 pub(super) struct RawBranch {
     pub(super) condition: Condition,
     pub(super) answer: Answer,
-}
-
-/// Builds a canonical monic linear guard `param - r <op> 0`.
-pub(super) fn linear_guard(param: &SymbolId, op: RelOp, r: &Rat) -> Guard {
-    let lhs = if r.is_zero() {
-        Expr::Symbol(param.clone())
-    } else {
-        Expr::add(vec![Expr::Symbol(param.clone()), rat_to_expr(&r.neg_val())])
-    };
-    Guard::new(op, lhs)
 }
 
 /// Builds the condition for an open or half-open interval `(lo, hi)` on `param`.
