@@ -4,7 +4,7 @@ expression: rendered
 ---
 problem: a*x^2 - 2x + 1 = 0
 method: Solve the equation with a parameter
-answer: if a = 0: 1/2; if a - 1 = 0 and a != 0: 2/(2) (multiplicity 2); if a != 0 and a - 1 < 0: (-sqrt(-4a + 4) + 2)/(2a), (sqrt(-4a + 4) + 2)/(2a); if a != 0 and a - 1 > 0: No real solution
+answer: if a = 0: 1/2; if a - 1 = 0 and a != 0: 1 (multiplicity 2); if a != 0 and a - 1 < 0: (-sqrt(-4a + 4) + 2)/(2a), (sqrt(-4a + 4) + 2)/(2a); if a != 0 and a - 1 > 0: No real solution
 domain: ℝ
 status: Symbolically proved
 step 0 [Conclusion]: Identify the coefficients and compute the discriminant | a*x^2 - 2x + 1 = 0 -> a*x^2 - 2x + 1 = 0
@@ -16,7 +16,7 @@ step 0 [Conclusion]: Identify the coefficients and compute the discriminant | a*
   calc: D = Neg(4*a)+(Neg(2))^2 = Neg(4*a)+4
 step 1 [Conclusion]: Split the parametric equation into cases | a*x^2 - 2x + 1 = 0 -> a*x^2 - 2x + 1 = 0
   text: Split the parametric equation into cases
-  summary: if Eq(a,0): 1/2; if Eq(a+Neg(1),0) and Neq(a,0): 2/2 (multiplicity 2); if Neq(a,0) and Lt(a+Neg(1),0): Neg(sqrt(Neg(4*a)+4))+2/2*a, sqrt(Neg(4*a)+4)+2/2*a; if Neq(a,0) and Gt(a+Neg(1),0): ∅
+  summary: if Eq(a,0): 1/2; if Eq(a+Neg(1),0) and Neq(a,0): 1 (multiplicity 2); if Neq(a,0) and Lt(a+Neg(1),0): Neg(sqrt(Neg(4*a)+4))+2/2*a, sqrt(Neg(4*a)+4)+2/2*a; if Neq(a,0) and Gt(a+Neg(1),0): ∅
   case split:
     group: if Eq(a,0)
       conditional branch 0
@@ -35,10 +35,10 @@ step 0 [Transform]: Split the parametric equation into cases | 0*x^2 - 2x + 1 = 
   text: Split the parametric equation into cases
 
 branch: if Eq(a+Neg(1),0) and Neq(a,0)
-answer: 2/2 (multiplicity 2)
+answer: 1 (multiplicity 2)
 step 0 [Conclusion]: Split the parametric equation into cases | x^2 - 2x + 1 = 0 -> x^2 - 2x + 1 = 0
   text: Split the parametric equation into cases
-  summary: 2/2 (multiplicity 2)
+  summary: 1 (multiplicity 2)
   calc: D = Neg(4*a)+(Neg(2))^2 = Neg(4*a)+4
 
 branch: if Neq(a,0) and Lt(a+Neg(1),0)

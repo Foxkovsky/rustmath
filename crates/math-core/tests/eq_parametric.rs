@@ -126,6 +126,20 @@ fn linear_congruential(seed: &mut u64) -> i64 {
     let solution = solve_for("{a*x^2+b*x+c=0}", "x");
     assert!(matches!(&*matching(branches(&solution), &values(&[("a", 1), ("b", 0), ("c", 1)])).answer, Answer::NoSolution { .. }));
 }
+#[test] fn rational_double_roots_are_simplified_after_specialization() {
+    for (problem, a, value) in [
+        ("{a*x^2-2*x+1=0}", 1, Expr::int(1)),
+        ("{a*x^2-4*x+1=0}", 4, Expr::rat(1, 2)),
+        ("{a*x^2+2*x+1=0}", 1, Expr::int(-1)),
+    ] {
+        let solution = solve_for(problem, "x");
+        assert!(verify(&solution).passed());
+        let branch = matching(branches(&solution), &values(&[("a", a)]));
+        assert!(matches!(branch.answer.as_ref(), Answer::RootSet { roots, .. }
+            if roots.len() == 1 && roots[0].multiplicity == 2 && roots[0].expr == value),
+            "{problem}: {:?}", branch.answer);
+    }
+}
 #[test] fn quadratic_zero_discriminant_witness_has_double_root() {
     let solution = solve_for("{a*x^2+b*x+c=0}", "x");
     let bindings = values(&[("a", 1), ("b", -2), ("c", 1)]);

@@ -303,7 +303,13 @@ fn substitute_answer(answer: &Answer, bindings: &BTreeMap<SymbolId, Expr>) -> An
             roots: roots
                 .iter()
                 .map(|root| Root {
-                    expr: substitute_into(&root.expr, bindings),
+                    expr: {
+                        let value = substitute_into(&root.expr, bindings);
+                        super::steps_m1_arith::numeric(&value)
+                            .as_ref()
+                            .map(rat_expr)
+                            .unwrap_or(value)
+                    },
                     multiplicity: root.multiplicity,
                 })
                 .collect(),
