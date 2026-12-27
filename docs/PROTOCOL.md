@@ -1,0 +1,103 @@
+# Local reasoning server
+
+`rustmath-mcp` is the Model Context Protocol product. It uses standard
+input and output. It does not open a network listener. Build from the
+workspace with `cargo build --locked --release -p math-mcp` and configure
+the client to launch the resulting `rustmath-mcp` executable without
+arguments. When the binary is on the executable search path, clients that
+use a command and argument list can use the following registration.
+
+```json
+{"command":"rustmath-mcp","args":[]}
+```
+
+The server implements [discovery](https://modelcontextprotocol.io/specification/2026-07-28/server/discover)
+and [request metadata](https://modelcontextprotocol.io/specification/2026-07-28/basic/index)
+for the 2026-07-28 revision. It also accepts
+[initialization](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle)
+for the 2025-11-25 and 2025-06-18 revisions. See the protocol specifications
+for [stdio framing](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/stdio)
+and [tools](https://modelcontextprotocol.io/specification/2026-07-28/server/tools).
+
+## Calls
+
+Start with `capabilities` for examples and live limits. Each formula is a
+[LaTeX math body](LATEX.md). Escape backslashes once when writing JSON.
+The following examples show the parameters of `tools/call`, excluding
+any required protocol metadata.
+
+```json
+{
+  "name": "verify_step",
+  "arguments": {
+    "left": "x^2=x", "right": "x=1", "goal": "solutions",
+    "reason": {"rule": "divide", "divisor": "x"}
+  }
+}
+```
+
+The step loses zero. Both the proposition and the stated reason fail.
+For a forward candidate step, verify the remaining direction before
+accepting the answer.
+
+```json
+{
+  "name": "verify_chain",
+  "arguments": {
+    "start": "\\sqrt{x+2}=x",
+    "steps": [
+      {"kind":"step","from":0,"to":"x+2=x^2","goal":"implies","reason":{"rule":"square"}},
+      {"kind":"filter","from":1,"to":"x=2"}
+    ]
+  }
+}
+```
+
+| Tool | Purpose |
+| --- | --- |
+| `parse` | Inspect the interpretation, canonical LaTeX and names in a formula |
+| `check_equivalence`, `find_counterexample` | Check `strict`, `common`, `solutions` or `implies` and report an exact witness on failure |
+| `verify_step` | Assess a proposition and its optional reason separately |
+| `verify_chain` | Verify a proof graph, case coverage, filters and final answer |
+| `solve` | Compute all true points of a real predicate |
+| `analyze` | Determine the domain, zeros and signs of a scalar |
+| `simplify`, `transform` | Generate or check a rational rewrite with domain restrictions |
+| `verify_certificate` | Independently replay the supplied certificate against a separately specified question |
+| `session` | Manage explicit, process-local contexts |
+
+See the [native API](RUST_API.md) for proof semantics. Supply
+`interpretation` (school or programmable), a LaTeX `variable` and
+`assumptions` as needed. For a certificate pass `goal`, `left`, optional
+`right` and `certificate`. Supply the original context.
+
+## Reading responses
+
+Tool results contain structured data and the same JSON as text.
+A counterexample is a successful computation. The checked proposition
+has status `disproved`. Check `accepted` before trusting a step or graph.
+An invalid derivation can end in a correct answer. Inspect `claim_status`
+and `reason_status` for steps, then `first_issue` and `endpoint` for chains.
+Numbers in display formulas and counterexamples are exact.
+
+`detail` selects `minimal`, `standard` (default), `detailed` or `proof`.
+`include` can request `cells`, `certificate`, `steps`, `obligations` or
+`usage`. Proof output includes individual [certificates](CERTIFICATES.md)
+for checked comparisons. A graph is checked again by submitting the
+complete graph. A certificate for the endpoint alone does not establish
+the intermediate reasoning.
+
+## Context and resource ownership
+
+Calls without handles are independent. `session` accepts `action`.
+Use `open` and retain the returned `session` handle. `assume` adds
+premises to that context. Assumptions on a mathematical call apply only
+to that call. `snapshot` returns an immutable `snapshot` handle. `fork`
+copies either kind of handle. `restore` takes a target session and a
+snapshot of the same family. `inspect` and `close` take one handle.
+Restarting the process discards all contexts.
+
+Each invocation can lower `timeout_ms` and `operations`. A session, its
+snapshots and its forks share a work budget. The stdio reader limits
+frames to 1 MiB and the waiting queue to 16 requests. The computation
+worker processes them sequentially. The reader can accept cancellation
+during a computation. A cancelled request cannot commit a pending change.

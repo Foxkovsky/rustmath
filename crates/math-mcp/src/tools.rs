@@ -1,0 +1,171 @@
+//! Decode tool options and route them to the same Rust entry points used
+//! by native callers. An invocation gets a fresh, cancellable budget.
+
+use crate::{
+    catalog::{self, Spec},
+    output::{self, View},
+    sessions::{MAX_CALLS, MAX_HANDLES, MAX_WORK, Sessions},
+};
+use rustmath::{
+    Budget, Cancellation, Chain, Error, Goal, Interpretation, Limits, Query, Result, Session,
+    latex, parse,
+};
+use serde::de::DeserializeOwned;
+use serde_json::{Value, json};
+use std::time::Duration;
+
+pub(crate) fn field<'a>(args: &'a Value, key: &str) -> Result<&'a str> {
+    args[key]
+        .as_str()
+        .ok_or(Error::Invalid("expected a string argument"))
+}
+
+pub(crate) fn read<T: DeserializeOwned>(args: &Value, key: &str) -> Result<Option<T>> {
+    args.get(key)
+        .map(|value| {
+            serde_json::from_value(value.clone())
+                .map_err(|_| Error::Invalid("argument does not match the tool schema"))
+        })
+        .transpose()
+}
+
+fn info() -> Value {
+    let l = Limits::INTERACTIVE;
+    json!({
+        "status":"ok","input":"latex","default_interpretation":"school","interpretations":["school","programmable"],
+        "tools":catalog::list().iter().map(|t|t["name"].clone()).collect::<Vec<_>>(),
+        "domain":"one real variable and exact rational coefficients",
+        "supported":["integer powers","outer absolute value or principal square root of a rational function",
+            "comparisons and three-valued logic","exact real solutions","scoped proof graphs","rational simplification"],
+        "limits":{"input_bytes":l.input_bytes,"output_bytes":l.output_bytes,"operations":l.operations,"timeout_ms":l.timeout.as_millis(),
+            "handles":MAX_HANDLES,"calls_per_family":MAX_CALLS,"operations_per_family":MAX_WORK},
+        "examples":[
+            {"name":"verify_step","arguments":{"left":"x^2=x","right":"x=1","goal":"solutions","reason":{"rule":"divide","divisor":"x"}}},
+            {"name":"verify_chain","arguments":{"start":r"\sqrt{x+2}=x","steps":[
+                {"kind":"step","from":0,"to":"x+2=x^2","goal":"implies","reason":{"rule":"square"}},
+                {"kind":"filter","from":1,"to":"x=2"}]}},
+            {"name":"simplify","arguments":{"expression":r"\frac{x^2-1}{x-1}"}}
+        ],
+        "limitations":["No general parameter or transcendental proofs","An unresolved obligation prevents acceptance",
+            "Set notation and isolated roots in answers are display forms"]
+    })
+}
+
+pub(crate) fn call(
+    spec: &Spec,
+    args: &Value,
+    sessions: &mut Sessions,
+    cancel: Cancellation,
+) -> Value {
+    output::wrap(execute(spec, args, sessions, cancel))
+}
+
+fn execute(
+    spec: &Spec,
+    args: &Value,
+    sessions: &mut Sessions,
+    cancel: Cancellation,
+) -> Result<Value> {
+    spec.validate(args)?;
+    let view = View::from(args)?;
+    let mut limits = Limits::INTERACTIVE;
+    if let Some(ms) = read(args, "timeout_ms")? {
+        limits.timeout = limits.timeout.min(Duration::from_millis(ms));
+    }
+    if let Some(n) = read(args, "operations")? {
+        limits.operations = limits.operations.min(n);
+    }
+    let closing = spec.name == "session" && args["action"] == "close";
+    let family = sessions.limit(args, &mut limits, closing)?;
+    let mut budget = Budget::with_cancellation(limits, cancel);
+    let mut pending = sessions.clone();
+    let result = run(spec, args, &view, &mut pending, &mut budget);
+    sessions.charge(family.as_deref(), &budget);
+    let mut out = result?;
+    budget.check()?;
+    pending.charge(family.as_deref(), &budget);
+    *sessions = pending;
+    view.usage(&mut out, &budget);
+    Ok(out)
+}
+
+fn run(
+    spec: &Spec,
+    args: &Value,
+    view: &View,
+    sessions: &mut Sessions,
+    b: &mut Budget,
+) -> Result<Value> {
+    if spec.name == "capabilities" {
+        return Ok(info());
+    }
+    if spec.name == "session" {
+        return sessions.action(args, b);
+    }
+    let s = sessions.scope(args, b)?;
+    let expr = || field(args, "expression");
+    let left = || field(args, "left");
+    let right = || field(args, "right");
+    let relation = || -> Result<Query<'_>> {
+        let goal = read(args, "goal")?.unwrap_or(Goal::Strict);
+        if matches!(goal, Goal::Solve | Goal::Sign) {
+            return Err(Error::Invalid("expected a binary comparison goal"));
+        }
+        Ok(Query::compare(goal, left()?, right()?))
+    };
+    Ok(match spec.name {
+        "parse" => parse_info(&s, expr()?, b)?,
+        "check_equivalence" | "find_counterexample" => view.checked(&s.run(relation()?, b)?),
+        "verify_step" => {
+            view.step(&s.verify_step(relation()?, read(args, "reason")?.as_ref(), b)?)
+        }
+        "verify_chain" => {
+            let chain = Chain {
+                start: field(args, "start")?.to_owned(),
+                answer: read(args, "answer")?,
+                goal: read(args, "goal")?,
+                steps: read(args, "steps")?.ok_or(Error::Invalid("missing steps"))?,
+            };
+            view.chain(&s.verify_chain(&chain, b)?)
+        }
+        "solve" => view.checked(&s.solve(expr()?, b)?),
+        "simplify" => view.rewrite(&s.simplify(expr()?, b)?),
+        "transform" => {
+            let conditions: Vec<String> = read(args, "guards")?.unwrap_or_default();
+            let guards = conditions.iter().map(String::as_str).collect::<Vec<_>>();
+            view.rewrite(&s.check_rewrite(left()?, right()?, &guards, b)?)
+        }
+        "analyze" => view.checked(&s.run(Query::sign(expr()?), b)?),
+        "verify_certificate" => {
+            let goal = read(args, "goal")?.ok_or(Error::Invalid("missing goal"))?;
+            let q = Query {
+                goal,
+                left: left()?,
+                right: args["right"].as_str(),
+            };
+            let json = args["certificate"].to_string();
+            view.checked(&s.verify_certificate(q, &json, b)?)
+        }
+        _ => return Err(Error::Invariant("no handler for this tool")),
+    })
+}
+
+fn parse_info(s: &Session, expression: &str, b: &mut Budget) -> Result<Value> {
+    let mode = s.context().mode();
+    let parsed = parse(expression, mode, b)?;
+    let graph = parsed.expr();
+    let text = latex(graph, b)?;
+    let symbols = graph
+        .names(b)?
+        .into_iter()
+        .map(|s| s.to_string())
+        .collect::<Vec<_>>();
+    let interpretation = match mode {
+        Interpretation::School => "school",
+        Interpretation::Programmable => "programmable",
+    };
+    Ok(
+        json!({"status":"ok","latex":text,"interpretation":interpretation,"symbols":symbols,
+        "nodes":graph.node_count(),"occurrences":parsed.occurrences().len(),"depth":graph.depth()}),
+    )
+}

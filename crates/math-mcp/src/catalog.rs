@@ -1,0 +1,184 @@
+//! The declared top-level properties also govern argument validation.
+use rustmath::Error;
+use serde_json::{Value, json};
+
+pub(crate) struct Spec {
+    pub name: &'static str,
+    description: &'static str,
+    required: &'static [&'static str],
+    optional: &'static [&'static str],
+}
+
+const SCOPE: &[&str] = &["session", "interpretation", "variable", "assumptions"];
+const DISPLAY: &[&str] = &["detail", "include", "timeout_ms", "operations"];
+
+macro_rules! tools {
+    ($( $name:literal : $description:literal, [$($req:literal),*], [$($opt:literal),*] );* $(;)?)=>{
+        const CATALOG:&[Spec]=&[
+            $(Spec {name:$name,description:$description,required:&[$($req),*],optional:&[$($opt),*]}),*
+        ];
+    }
+}
+
+tools! {
+    "capabilities": "List supported mathematics, input notation, limits and examples. All formulas are LaTeX.", [], [];
+    "parse": "Inspect canonical LaTeX and free symbols before relying on an interpretation.", ["expression"], [];
+    "check_equivalence": "Compare two LaTeX values or predicates. Strict includes domains. Solutions compares true sets. Implies checks left to right.", ["left","right"], ["goal"];
+    "verify_step": "Check a LaTeX transition and its optional typed justification separately. Inspect accepted and any pending reverse check.", ["left","right"], ["goal","reason"];
+    "verify_chain": "Check a derivation. Node 0 is start. Each step references an earlier node. Give when guards for all siblings and filter after generating candidates.", ["start","steps"], ["answer","goal"];
+    "find_counterexample": "Refute a claim with an exact real witness or provide the checked result over the requested domain. Default goal is strict.", ["left","right"], ["goal"];
+    "solve": "Find the complete real truth set of one LaTeX predicate, including isolated solutions and domain exclusions.", ["expression"], [];
+    "simplify": "Normalize a rational expression and retain all nonzero conditions. Check domain and equality independently.", ["expression"], [];
+    "transform": "Check a proposed guarded rewrite. Supply the original left, candidate right and optional guards in LaTeX.", ["left","right"], ["guards"];
+    "analyze": "Partition a real scalar expression into its domain, zeros and positive and negative sets.", ["expression"], [];
+    "verify_certificate": "Replay a certificate against a separately supplied LaTeX claim, intent and assumptions. For solve or sign use only left.", ["goal","left","certificate"], ["right"];
+    "session": "Manage explicit local contexts. Open a session, assume premises, snapshot, fork, restore, inspect or close. Stateless calls inherit nothing.", ["action"], ["snapshot"];
+}
+
+pub(crate) fn get(name: &str) -> Option<&'static Spec> {
+    CATALOG.iter().find(|spec| spec.name == name)
+}
+pub(crate) fn list() -> Vec<Value> {
+    CATALOG.iter().map(Spec::definition).collect()
+}
+
+impl Spec {
+    fn keys(&self) -> impl Iterator<Item = &'static str> {
+        let scope = if self.name == "capabilities" {
+            &[][..]
+        } else {
+            SCOPE
+        };
+        self.required
+            .iter()
+            .chain(self.optional)
+            .chain(scope)
+            .chain(DISPLAY)
+            .copied()
+    }
+    pub fn validate(&self, args: &Value) -> Result<(), Error> {
+        let map = args
+            .as_object()
+            .ok_or(Error::Invalid("expected an object"))?;
+        if self.required.iter().any(|key| !map.contains_key(*key)) {
+            return Err(Error::Invalid("missing required tool argument"));
+        }
+        for (key, value) in map {
+            if !self.keys().any(|name| name == key) {
+                return Err(Error::Invalid("unknown tool argument"));
+            }
+            let valid = match key.as_str() {
+                "steps" | "assumptions" | "guards" | "include" => value.is_array(),
+                "certificate" | "reason" => value.is_object(),
+                "operations" | "timeout_ms" => value.as_u64().is_some_and(|n| n > 0),
+                _ => value.as_str().is_some_and(|s| !s.trim().is_empty()),
+            };
+            if !valid {
+                return Err(Error::Invalid("invalid or empty tool argument"));
+            }
+        }
+        Ok(())
+    }
+
+    fn definition(&self) -> Value {
+        let properties = self
+            .keys()
+            .map(|key| (key.into(), property(key, self.name)))
+            .collect::<serde_json::Map<_, _>>();
+        let read = self.name != "session";
+        json!({
+            "name":self.name,"description":self.description,
+            "inputSchema":{"type":"object","properties":properties,"required":self.required,"additionalProperties":false},
+            "annotations":{"readOnlyHint":read,"destructiveHint":false,"idempotentHint":read,"openWorldHint":false}
+        })
+    }
+}
+
+fn strings(names: &[&str]) -> Value {
+    json!({"type":"string","enum":names})
+}
+fn text(info: &str) -> Value {
+    json!({"type":"string","minLength":1,"description":info})
+}
+fn array(items: Value) -> Value {
+    json!({"type":"array","items":items})
+}
+fn object(keys: Value, required: &[&str]) -> Value {
+    json!({"type":"object","properties":keys,"required":required,"additionalProperties":false})
+}
+
+fn relation() -> Value {
+    strings(&["strict", "common", "solutions", "implies"])
+}
+
+fn reason() -> Value {
+    let rules = strings(&[
+        "sign_table",
+        "identity",
+        "swap",
+        "add",
+        "multiply",
+        "divide",
+        "square",
+        "remove_sqrt",
+        "remove_abs",
+    ]);
+    object(
+        json!({
+            "rule":rules,
+            "term":text("LaTeX addend for add"),
+            "factor":text("LaTeX factor for multiply"),
+            "divisor":text("LaTeX divisor for divide")
+        }),
+        &["rule"],
+    )
+}
+
+fn link() -> Value {
+    object(
+        json!({
+            "kind":strings(&["step","exclude","filter"]),
+            "from":{"type":"integer","minimum":0},
+            "to":text("Required for step and filter. LaTeX destination"),
+            "when":text("Case guard in LaTeX. Required for exclude and all sibling branches"),
+            "goal":strings(&["strict","solutions","implies"]),
+            "reason":reason()
+        }),
+        &["kind", "from"],
+    )
+}
+
+fn property(key: &str, tool: &str) -> Value {
+    match key {
+        "goal" if tool == "verify_chain" => strings(&["strict", "solutions"]),
+        "goal" if tool == "verify_certificate" => {
+            strings(&["sign", "solve", "strict", "common", "solutions", "implies"])
+        }
+        "goal" => relation(),
+        "steps" => json!({"type":"array","minItems":1,"items":link()}),
+        "reason" => reason(),
+        "assumptions" | "guards" => array(text("LaTeX predicate")),
+        "interpretation" => strings(&["school", "programmable"]),
+        "detail" => strings(&["minimal", "standard", "detailed", "proof"]),
+        "include" => array(strings(&[
+            "cells",
+            "certificate",
+            "usage",
+            "steps",
+            "obligations",
+        ])),
+        "action" => strings(&[
+            "open", "assume", "inspect", "snapshot", "fork", "restore", "close",
+        ]),
+        "session" => text("Explicit session handle issued by this process"),
+        "snapshot" => text("Snapshot handle for fork, restore or close"),
+        "variable" => text("One free symbol in LaTeX, inferred if omitted"),
+        "timeout_ms" | "operations" => {
+            json!({"type":"integer","minimum":1,"description":"Optional lower request limit"})
+        }
+        "certificate" => {
+            json!({"type":"object","description":"An unmodified certificate object from a proof response"})
+        }
+        _ => text("LaTeX math body"),
+    }
+}

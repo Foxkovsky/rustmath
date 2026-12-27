@@ -1,6 +1,6 @@
 SHELL := /usr/bin/bash
 
-V5_CRATES := rustmath math-algebra math-parse math-kernel math-cert
+V5_CRATES := math-mcp rustmath math-algebra math-parse math-kernel math-cert
 LEGACY_CRATES := math-core math-steps math-ffi seedgen
 V5_ARGS := $(addprefix -p ,$(V5_CRATES))
 LEGACY_ARGS := $(addprefix -p ,$(LEGACY_CRATES))

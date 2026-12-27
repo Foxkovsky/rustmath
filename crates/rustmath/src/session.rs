@@ -35,6 +35,12 @@ impl Session {
         self.variable.as_deref()
     }
 
+    pub fn variable_latex(&self, b: &mut Budget) -> Result<Option<String>> {
+        self.variable()
+            .map(|name| Self::target_latex(name, b))
+            .transpose()
+    }
+
     pub fn parse(&self, source: &str, b: &mut Budget) -> Result<Expr> {
         Ok(parse(source, self.context.mode(), b)?.into_expr())
     }

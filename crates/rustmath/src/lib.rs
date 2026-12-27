@@ -31,6 +31,7 @@ pub use error::{Error, Result};
 pub use math_cert::{
     CertError,
     real::{Certificate, Goal, Mode, Order, State},
+    reject_duplicate_json_keys,
 };
 pub use math_kernel::{
     Budget, Cancellation, Context, Edge, Expr, Interpretation, Limits, Profile, Resource, Usage,

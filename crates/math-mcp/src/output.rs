@@ -1,0 +1,193 @@
+//! Presentation uses only native results. Failing a rule and refuting a
+//! mathematical statement are different outcomes.
+
+use crate::tools::read;
+use rustmath::{
+    Budget, ChainCheck, ChainIssue, Checked, Error, LinkCheck, Result, RewriteCheck, Status,
+    StepCheck,
+};
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Detail {
+    Minimal,
+    #[default]
+    Standard,
+    Detailed,
+    Proof,
+}
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Part {
+    Cells,
+    Certificate,
+    Usage,
+    Steps,
+    Obligations,
+}
+
+pub(crate) struct View {
+    detail: Detail,
+    include: Vec<Part>,
+}
+
+impl View {
+    pub fn from(args: &Value) -> Result<Self> {
+        Ok(Self {
+            detail: read(args, "detail")?.unwrap_or_default(),
+            include: read(args, "include")?.unwrap_or_default(),
+        })
+    }
+
+    fn show(&self, item: Part) -> bool {
+        self.include.contains(&item)
+            || match item {
+                Part::Certificate => self.detail == Detail::Proof,
+                Part::Cells => false,
+                _ => matches!(self.detail, Detail::Detailed | Detail::Proof),
+            }
+    }
+
+    pub fn usage(&self, result: &mut Value, b: &Budget) {
+        if self.show(Part::Usage) {
+            let u = b.usage();
+            result["usage"] = json!({"input_bytes":u.input_bytes,"output_bytes":u.output_bytes,
+                "allocated_bytes_estimate":u.bytes,"operations":u.operations,"nodes":u.nodes,
+                "max_depth":u.max_depth,"max_bits":u.max_bits});
+        }
+    }
+
+    pub fn checked(&self, c: &Checked) -> Value {
+        let mut v = json!(c.conclusion());
+        v["claim"] = json!(c.statement());
+        if self.detail == Detail::Minimal {
+            for (key, value) in [("right_domain", "domain"), ("right_solutions", "solutions")] {
+                if v[key] == v[value]
+                    && let Some(map) = v.as_object_mut()
+                {
+                    map.remove(key);
+                }
+            }
+        }
+        if self.show(Part::Cells) {
+            v["cells"] = json!(c.certificate().report.cells);
+            v["points"] = json!(c.certificate().witness.points);
+        }
+        if self.show(Part::Certificate) {
+            v["certificate"] = json!(c.certificate())
+        }
+        v
+    }
+
+    pub fn step(&self, s: &StepCheck) -> Value {
+        let mut out = self.checked(s.statement());
+        out["accepted"] = json!(s.accepted());
+        out["reason_status"] = json!(s.reason());
+        out["needs_reverse_check"] = json!(s.needs_reverse_check());
+        out["claim_status"] = json!(s.statement().conclusion().status);
+        if !s.accepted() && s.statement().conclusion().status == Status::Certified {
+            out["status"] = json!("rejected");
+        }
+        let obligations = s
+            .obligations()
+            .iter()
+            .filter(|o| {
+                self.show(Part::Obligations)
+                    || self.show(Part::Certificate)
+                    || o.proof.conclusion().status != Status::Certified
+            })
+            .map(|o| json!({"kind":o.kind,"check":self.checked(&o.proof)}))
+            .collect::<Vec<_>>();
+        if !obligations.is_empty() {
+            out["obligations"] = Value::Array(obligations)
+        }
+        out
+    }
+
+    pub fn rewrite(&self, r: &RewriteCheck) -> Value {
+        let mut out = json!({"status":r.status(),"domain":r.domain(),"guards":r.guards(),
+            "value":r.value(),"domain_claim":r.domain_check().statement()});
+        let full =
+            self.show(Part::Obligations) || self.show(Part::Certificate) || self.show(Part::Cells);
+        if full || r.domain_check().conclusion().status != Status::Certified {
+            out["domain_check"] = self.checked(r.domain_check());
+        }
+        if let Some(eq) = r.equality_check() {
+            if full || eq.conclusion().status != Status::Certified {
+                out["value_check"] = self.checked(eq)
+            }
+        } else if r.status() == Status::Certified {
+            out["reason"] = json!("empty_domain")
+        }
+        out
+    }
+
+    fn link(&self, link: &LinkCheck) -> Value {
+        match link {
+            LinkCheck::Step(s) => self.step(s),
+            LinkCheck::Exclude(proof) => {
+                json!({"excluded":link.accepted(),"check":self.checked(proof)})
+            }
+            LinkCheck::Filter { subset, exact } => {
+                json!({"accepted":link.accepted(),"subset":self.checked(subset),"exact":self.checked(exact)})
+            }
+            LinkCheck::Blocked { ancestor } => json!({"blocked_by":ancestor}),
+        }
+    }
+
+    pub fn chain(&self, r: &ChainCheck) -> Value {
+        let outcome = if r.accepted() {
+            "certified"
+        } else if r.endpoint().conclusion().status == Status::Unknown {
+            "unknown"
+        } else {
+            "rejected"
+        };
+        let mut out = json!({"status":outcome,"accepted":r.accepted(),"first_issue":r.issue(),
+            "endpoint":self.checked(r.endpoint()),"step_count":r.links().len()});
+        if let Some(assembly) = r.assembly() {
+            out["assembly"] = self.checked(assembly);
+        }
+        let full = self.show(Part::Steps) || self.show(Part::Certificate) || self.show(Part::Cells);
+        if full || r.issue().is_some() || self.detail != Detail::Minimal {
+            let links=r.links().iter().enumerate().map(|(i,link)| {
+                let mut v=if full||!link.accepted() {self.link(link)}
+                else if let LinkCheck::Step(s)=link {
+                    json!({"accepted":true,"reason_status":s.reason(),"generated_candidates":s.needs_reverse_check()})
+                } else {json!({"accepted":true})};
+                v["node"]=json!(i+1);
+                v
+            }).collect::<Vec<_>>();
+            out["steps"] = Value::Array(links);
+        }
+        if !r.cases().is_empty()
+            && (full
+                || self.detail != Detail::Minimal
+                || matches!(r.issue(), Some(ChainIssue::MissingCase { .. })))
+        {
+            out["cases"] = Value::Array(
+                r.cases()
+                    .iter()
+                    .map(|c| json!({"parent":c.parent,"coverage":self.checked(&c.coverage)}))
+                    .collect(),
+            );
+        }
+        out
+    }
+}
+
+pub(crate) fn wrap(result: Result<Value>) -> Value {
+    let (error, content) = match result {
+        Ok(data) => (false, data),
+        Err(e) => {
+            let mut out = json!({"status":"unknown","code":e.code(),"message":e.to_string()});
+            if let Error::Parse(d) = e {
+                out["span"] = json!({"start":d.span.start,"end":d.span.end,"unit":"utf8_byte"});
+            }
+            (true, out)
+        }
+    };
+    json!({"isError":error,"content":[{"type":"text","text":content.to_string()}],"structuredContent":content})
+}

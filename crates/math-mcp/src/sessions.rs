@@ -1,0 +1,247 @@
+//! Handles are process-local. A snapshot shares immutable graphs and a
+//! resource account with every fork, even after its parent is closed.
+
+use crate::tools::{field, read};
+use rustmath::{Budget, Error, Interpretation, Limits, Profile, Result, Session, latex};
+use serde_json::{Value, json};
+use std::collections::BTreeMap;
+
+pub(crate) const MAX_HANDLES: usize = 64;
+pub(crate) const MAX_CALLS: usize = 512;
+pub(crate) const MAX_WORK: u64 = 40_000_000;
+const STORED_BYTES: usize = 32 * 1024 * 1024;
+
+#[derive(Clone, Debug)]
+struct Handle {
+    family: String,
+    context: Session,
+    snapshot: bool,
+    size: usize,
+}
+
+#[derive(Clone, Debug, Default)]
+struct Account {
+    calls: usize,
+    work: u64,
+}
+
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Sessions {
+    records: BTreeMap<String, Handle>,
+    accounts: BTreeMap<String, Account>,
+}
+
+fn base(args: &Value) -> Result<Session> {
+    let mode = match args
+        .get("interpretation")
+        .and_then(Value::as_str)
+        .unwrap_or("school")
+    {
+        "school" => Interpretation::School,
+        "programmable" => Interpretation::Programmable,
+        _ => return Err(Error::Invalid("unknown interpretation")),
+    };
+    Ok(Session::new(mode, Profile::Interactive))
+}
+
+fn extend(mut session: Session, args: &Value, b: &mut Budget) -> Result<Session> {
+    if let Some(target) = args.get("variable").and_then(Value::as_str) {
+        if session.variable().is_some() {
+            return Err(Error::Invalid("session target already set"));
+        }
+        session = session.for_variable(target, b)?;
+    }
+    let inputs: Vec<String> = read(args, "assumptions")?.unwrap_or_default();
+    for x in inputs {
+        session = session.assuming(&x, b)?;
+    }
+    Ok(session)
+}
+
+fn describe(id: &str, h: &Handle, b: &mut Budget) -> Result<Value> {
+    let ctx = h.context.context();
+    let mode = match ctx.mode() {
+        Interpretation::School => "school",
+        Interpretation::Programmable => "programmable",
+    };
+    let assumptions = ctx
+        .assumptions()
+        .iter()
+        .map(|a| latex(a, b))
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+    let key = if h.snapshot { "snapshot" } else { "session" };
+    Ok(
+        json!({"status":"ok",(key):id,"interpretation":mode,"variable":h.context.variable_latex(b)?,
+        "assumptions":assumptions}),
+    )
+}
+
+impl Sessions {
+    fn get(&self, key: &str, snapshot: bool) -> Result<&Handle> {
+        self.records
+            .get(key)
+            .filter(|r| r.snapshot == snapshot)
+            .ok_or(Error::Invalid(
+                "unknown or closed handle, open a new session",
+            ))
+    }
+
+    pub fn scope(&self, args: &Value, b: &mut Budget) -> Result<Session> {
+        let session = if let Some(id) = args.get("session").and_then(Value::as_str) {
+            if args.get("interpretation").is_some() {
+                return Err(Error::Invalid("use the session interpretation"));
+            }
+            self.get(id, false)?.context.clone()
+        } else {
+            base(args)?
+        };
+        extend(session, args, b)
+    }
+
+    /// Keep a family-wide budget. Restoring a snapshot never restores fuel.
+    pub fn limit(
+        &mut self,
+        args: &Value,
+        limits: &mut Limits,
+        closing: bool,
+    ) -> Result<Option<String>> {
+        let Some(id) = args
+            .get("session")
+            .or_else(|| args.get("snapshot"))
+            .and_then(Value::as_str)
+        else {
+            return Ok(None);
+        };
+        if closing {
+            return Ok(None);
+        }
+        let record = self
+            .records
+            .get(id)
+            .ok_or(Error::Invalid("unknown or closed handle"))?;
+        let account = self
+            .accounts
+            .get_mut(&record.family)
+            .ok_or(Error::Invariant("missing account"))?;
+        if account.calls >= MAX_CALLS || account.work >= MAX_WORK {
+            return Err(Error::Invalid(
+                "session budget exhausted, close unused handles",
+            ));
+        }
+        account.calls += 1;
+        limits.operations = limits.operations.min(MAX_WORK - account.work);
+        Ok(Some(record.family.clone()))
+    }
+    pub fn charge(&mut self, family: Option<&str>, b: &Budget) {
+        if let Some(acct) = family.and_then(|id| self.accounts.get_mut(id)) {
+            acct.work = acct.work.saturating_add(b.usage().operations);
+        }
+    }
+
+    fn store(&mut self, id: Option<&str>, mut item: Handle, b: &mut Budget) -> Result<Value> {
+        if self.records.len() >= MAX_HANDLES && id.is_none() {
+            return Err(Error::Invalid(
+                "handle limit reached, close a session or snapshot",
+            ));
+        }
+        let existing = self
+            .records
+            .iter()
+            .filter(|(k, _)| Some(k.as_str()) != id)
+            .fold(0usize, |s, (_, v)| s.saturating_add(v.size));
+        if existing.saturating_add(item.size) > STORED_BYTES {
+            return Err(Error::Invalid(
+                "session storage limit reached, close unused handles",
+            ));
+        }
+        let key = if let Some(name) = id {
+            name.to_string()
+        } else {
+            let mut random = [0u8; 16];
+            getrandom::fill(&mut random)
+                .map_err(|_| Error::Invariant("could not allocate handle"))?;
+            let key = format!("{:032x}", u128::from_be_bytes(random));
+            if self.records.contains_key(&key) || self.accounts.contains_key(&key) {
+                return Err(Error::Invariant("handle collision"));
+            }
+            key
+        };
+        if item.family.is_empty() {
+            item.family = key.clone()
+        }
+        let response = describe(&key, &item, b)?;
+        self.accounts.entry(item.family.clone()).or_default();
+        self.records.insert(key, item);
+        Ok(response)
+    }
+
+    pub fn action(&mut self, args: &Value, b: &mut Budget) -> Result<Value> {
+        let action = field(args, "action")?;
+        let target = args.get("session").and_then(Value::as_str);
+        let source = args.get("snapshot").and_then(Value::as_str);
+        validate_action(action, args)?;
+        match (action, target, source) {
+            ("open", None, None) => {
+                let context = self.scope(args, b)?;
+                let item = Handle {
+                    family: String::new(),
+                    context,
+                    snapshot: false,
+                    size: b.usage().bytes,
+                };
+                self.store(None, item, b)
+            }
+            ("assume", Some(id), None) => {
+                if !args["assumptions"]
+                    .as_array()
+                    .is_some_and(|x| !x.is_empty())
+                {
+                    return Err(Error::Invalid("expected at least one assumption"));
+                }
+                let mut h = self.get(id, false)?.clone();
+                h.context = extend(h.context, args, b)?;
+                h.size = h.size.saturating_add(b.usage().bytes);
+                self.store(Some(id), h, b)
+            }
+            ("inspect", Some(id), None) => describe(id, self.get(id, false)?, b),
+            ("inspect", None, Some(id)) => describe(id, self.get(id, true)?, b),
+            ("snapshot" | "fork", Some(id), None) | ("fork", None, Some(id)) => {
+                let mut h = self.get(id, source.is_some())?.clone();
+                h.snapshot = action == "snapshot";
+                self.store(None, h, b)
+            }
+            ("restore", Some(id), Some(snap)) => {
+                let mut h = self.get(snap, true)?.clone();
+                if self.get(id, false)?.family != h.family {
+                    return Err(Error::Invalid(
+                        "the snapshot belongs to a different session family",
+                    ));
+                }
+                h.snapshot = false;
+                self.store(Some(id), h, b)
+            }
+            ("close", Some(id), None) | ("close", None, Some(id)) => {
+                let family = self.get(id, source.is_some())?.family.clone();
+                self.records.remove(id);
+                if !self.records.values().any(|e| e.family == family) {
+                    self.accounts.remove(&family);
+                }
+                Ok(json!({"status":"ok","closed":true}))
+            }
+            _ => Err(Error::Invalid("invalid action or incompatible handles")),
+        }
+    }
+}
+
+fn validate_action(action: &str, args: &Value) -> Result<()> {
+    if action != "open" && (args.get("interpretation").is_some() || args.get("variable").is_some())
+    {
+        return Err(Error::Invalid(
+            "set interpretation and variable when opening a session",
+        ));
+    }
+    if !matches!(action, "open" | "assume") && args.get("assumptions").is_some() {
+        return Err(Error::Invalid("supply assumptions with open or assume"));
+    }
+    Ok(())
+}

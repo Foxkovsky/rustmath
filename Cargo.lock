@@ -575,6 +575,16 @@ name = "math-kernel"
 version = "5.0.0-alpha.1"
 
 [[package]]
+name = "math-mcp"
+version = "5.0.0-alpha.1"
+dependencies = [
+ "getrandom",
+ "rustmath",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "math-oracle"
 version = "4.2.0"
 dependencies = [
