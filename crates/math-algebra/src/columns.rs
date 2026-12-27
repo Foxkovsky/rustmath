@@ -70,9 +70,15 @@ impl ColumnBasis {
         if height == 0 {
             return Err(Error::Unsupported("columns need at least one entry"));
         }
-        b.reserve(height.saturating_mul(size_of::<usize>()))?;
+        let memory = Error::Resource(math_kernel::Resource::Memory);
+        let layout = std::alloc::Layout::array::<usize>(height).map_err(|_| memory.clone())?;
+        b.work(height as u64)?;
+        b.reserve(layout.size())?;
+        let mut owner = Vec::new();
+        owner.try_reserve_exact(height).map_err(|_| memory)?;
+        owner.resize(height, usize::MAX);
         Ok(Self {
-            owner: vec![usize::MAX; height],
+            owner,
             pivots: Vec::new(),
         })
     }

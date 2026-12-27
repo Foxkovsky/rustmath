@@ -222,3 +222,16 @@ fn reject_mismatched_shapes_and_check_large_sparse_systems() -> Result<()> {
     assert_eq!(origin, vec![Q::one(); n]);
     Ok(())
 }
+
+#[test]
+fn an_unrepresentable_column_height_is_an_error() {
+    let mut b = Budget::new(Limits {
+        bytes: usize::MAX,
+        operations: u64::MAX,
+        ..Limits::BATCH
+    });
+    assert!(matches!(
+        ColumnBasis::new(usize::MAX, &mut b),
+        Err(Error::Resource(Resource::Memory))
+    ));
+}
