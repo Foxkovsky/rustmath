@@ -3,6 +3,61 @@
 use super::{MultiPoly, bivariate::BiPoly};
 use crate::ast::{Expr, SymbolId};
 
+// Mixed numerals have their own conversion obligation before arithmetic.
+fn mixed(e: &Expr) -> bool {
+    matches!(e, Expr::Func(crate::ast::FuncKind::Mixed, ..)) || e.any_child(mixed)
+}
+
+/// Split a comparison against zero into a closed non-rational factor and
+/// a rational expression, preserving the orientation of left minus right.
+/// This is purely syntactic. The constant still needs a defined real sign,
+/// and cancellation must preserve exclusions from the unsimplified product.
+pub(crate) fn scaled_rational(problem: &Expr, var: &SymbolId) -> Option<(Expr, Expr)> {
+    use super::rational::is_pure_algebraic_expr as rational;
+    let Expr::Rel(op, left, right) = problem else {
+        return None;
+    };
+    if *op == crate::ast::RelOp::Eq {
+        return None;
+    }
+    let (expr, negated) = if **right == Expr::int(0) {
+        (left, false)
+    } else if **left == Expr::int(0) {
+        (right, true)
+    } else {
+        return None;
+    };
+    let Expr::Mul(_) = expr.as_ref() else {
+        return None;
+    };
+    let mut constants = Vec::new();
+    let mut terms = Vec::new();
+    for e in expr.product_factors() {
+        if rational(e) {
+            if e.free_symbols().iter().any(|name| name != var) {
+                return None;
+            }
+            terms.push(e.clone());
+        } else if e.free_symbols().is_empty() && !mixed(e) {
+            constants.push(e.clone());
+        } else {
+            return None;
+        }
+    }
+    if negated {
+        terms.push(Expr::int(-1));
+    }
+    let product = |items: Vec<Expr>| match items.as_slice() {
+        [] => None,
+        [e] => Some(e.clone()),
+        _ => Some(Expr::mul(items)),
+    };
+    let part = product(terms)?;
+    part.free_symbols()
+        .contains(var)
+        .then_some((product(constants)?, part))
+}
+
 /// A negative multiplicity means the factor must be nonzero. Once an
 /// inverse has excluded zero, a second inversion cannot bring it back.
 /// Reciprocation preserves sign, so only parity matters for such factors.

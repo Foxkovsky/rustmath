@@ -1,18 +1,16 @@
-//! Independent TCB verification for constant-surd linear (`A*x + B op 0`)
-//! and constant-surd-scaled rational (`C * P(x)/Q(x) op 0`) inequalities.
+//! Independent verification for constant-surd linear inequalities.
 #![forbid(unsafe_code)]
 
 use core::cmp::Ordering;
 
-use crate::ast::{Bound, Constraint, Endpoint, Expr, Interval, RelOp, SymbolId, VerifyFailure};
+use crate::ast::{Endpoint, Expr, Interval, RelOp, SymbolId, VerifyFailure};
 use crate::canon::surd::QuadSurd;
-use crate::poly::unipoly::UniPoly;
 
-use super::interval_scan::{cell_samples, rel_parts, roots_of, sorted_critical};
+use super::interval_scan::rel_parts;
 use super::obligations::VerificationContext;
-use super::{domain_check, eval, exact_eval, rational_eval, sturm, trig_equiv};
+use super::{domain_check, eval, exact_eval, trig_equiv};
 
-/// Independently verifies constant-surd linear or scaled rational inequalities.
+/// Scaled rational products go through the ordinary fraction checker.
 pub(super) fn check_surd_linear(
     ctx: &VerificationContext<'_>,
     var: &SymbolId,
@@ -22,10 +20,7 @@ pub(super) fn check_surd_linear(
     if op == RelOp::Eq {
         return None;
     }
-    if let Some(verdict) = check_affine(op, left, right, var, claimed) {
-        return Some(verdict);
-    }
-    check_scaled_rational(ctx, op, left, right, var, claimed)
+    check_affine(op, left, right, var, claimed)
 }
 
 /// Evaluates the exact sign of `left - right` at `point` for constant-surd inequalities.
@@ -124,136 +119,6 @@ fn match_half_line(op: RelOp, a: &Expr, b: &Expr, claimed: &[Interval]) -> bool 
     }
 }
 
-fn check_scaled_rational(
-    ctx: &VerificationContext<'_>,
-    op: RelOp,
-    left: &Expr,
-    right: &Expr,
-    var: &SymbolId,
-    claimed: &[Interval],
-) -> Option<Option<VerifyFailure>> {
-    let (eff0, expr) = if matches!(right, Expr::Int(v) if v.is_zero()) {
-        (op, left)
-    } else if matches!(left, Expr::Int(v) if v.is_zero()) {
-        (flip_op(op), right)
-    } else {
-        return None;
-    };
-    let (const_part, var_part) = split_const_factor(expr, var)?;
-    if exact_eval::constant_rational(&const_part).is_some() {
-        return None;
-    }
-    let sign_c = const_sign(&const_part)?;
-    if sign_c == Ordering::Equal {
-        return None;
-    }
-    let (numer, denom) = rational_eval::univariate_fraction(&var_part, &Expr::int(0), var)?;
-    if denom.is_zero() {
-        return None;
-    }
-    if denom.degree().is_some_and(|d| d >= 1)
-        && !domain_check::covers(ctx.active_domain, &Constraint::non_zero(denom.to_expr(var)))
-    {
-        return Some(Some(VerifyFailure::IntervalSignMismatch));
-    }
-    let mut crit = roots_of(&numer)?;
-    crit.extend(roots_of(&denom)?);
-    if sturm::real_root_count(&numer) != Ok(roots_of(&numer)?.len())
-        || sturm::real_root_count(&denom) != Ok(roots_of(&denom)?.len())
-    {
-        return Some(Some(VerifyFailure::IntervalSignMismatch));
-    }
-    let critical = sorted_critical(crit)?;
-    let eff_op = if sign_c == Ordering::Greater {
-        eff0
-    } else {
-        flip_op(eff0)
-    };
-    let expected = build_rat_intervals(&numer, &denom, eff_op, &critical)?;
-    let ok = expected.len() == claimed.len()
-        && expected.iter().zip(claimed).all(|(e, g)| interval_eq(e, g));
-    Some((!ok).then_some(VerifyFailure::IntervalSignMismatch))
-}
-
-fn build_rat_intervals(
-    numer: &UniPoly,
-    denom: &UniPoly,
-    op: RelOp,
-    critical: &[QuadSurd],
-) -> Option<Vec<Interval>> {
-    let holds_pt = |pt: &QuadSurd| -> Option<bool> {
-        let dv = denom.eval_surd(pt).ok()?;
-        if dv.is_zero() {
-            return Some(false);
-        }
-        let nv = numer.eval_surd(pt).ok()?;
-        let s = nv.checked_div(&dv).ok()?.sign_real().ok()?;
-        Some(super::ineq_verify::holds(op, s))
-    };
-    let samples = cell_samples(critical)?;
-    let mut out: Vec<Interval> = Vec::new();
-    for (idx, sample) in samples.iter().enumerate() {
-        if holds_pt(sample)? {
-            let lo = if idx == 0 {
-                Bound::neg_inf()
-            } else {
-                let p = &critical[idx - 1];
-                if holds_pt(p)? {
-                    Bound::closed(p.to_expr())
-                } else {
-                    Bound::open(p.to_expr())
-                }
-            };
-            let hi = if idx == critical.len() {
-                Bound::pos_inf()
-            } else {
-                let p = &critical[idx];
-                if holds_pt(p)? {
-                    Bound::closed(p.to_expr())
-                } else {
-                    Bound::open(p.to_expr())
-                }
-            };
-            if let Some(prev) = out.last_mut()
-                && prev.upper().is_inclusive()
-                && lo.is_inclusive()
-                && prev.upper().endpoint() == lo.endpoint()
-            {
-                *prev = Interval::new(prev.lower().clone(), hi).ok()?;
-            } else {
-                out.push(Interval::new(lo, hi).ok()?);
-            }
-        } else if idx < critical.len() && holds_pt(&critical[idx])? {
-            let p = &critical[idx];
-            let already = out.last().is_some_and(|iv| {
-                iv.upper().is_inclusive()
-                    && matches!(iv.upper().endpoint(), Endpoint::Finite(e) if eval::equivalent(e, &p.to_expr()))
-            });
-            if !already {
-                out.push(
-                    Interval::new(Bound::closed(p.to_expr()), Bound::closed(p.to_expr())).ok()?,
-                );
-            }
-        }
-    }
-    Some(out)
-}
-
-fn interval_eq(a: &Interval, b: &Interval) -> bool {
-    bound_eq(a.lower(), b.lower()) && bound_eq(a.upper(), b.upper())
-}
-
-fn bound_eq(a: &Bound, b: &Bound) -> bool {
-    a.is_inclusive() == b.is_inclusive()
-        && match (a.endpoint(), b.endpoint()) {
-            (Endpoint::NegInf, Endpoint::NegInf) | (Endpoint::PosInf, Endpoint::PosInf) => true,
-            (Endpoint::Finite(ea), Endpoint::Finite(eb)) => {
-                eval::eval_diff_is_zero(ea, eb) || trig_equiv::equivalent(ea, eb)
-            }
-            _ => false,
-        }
-}
-
 fn const_sign(expr: &Expr) -> Option<Ordering> {
     if let Some(sign) = super::domain_check_const::certified_sign(expr) {
         return Some(sign);
@@ -315,32 +180,6 @@ fn extract_affine(expr: &Expr, var: &SymbolId) -> Option<(Expr, Expr)> {
         }
         _ => None,
     }
-}
-
-fn split_const_factor(expr: &Expr, var: &SymbolId) -> Option<(Expr, Expr)> {
-    let Expr::Mul(items) = expr else {
-        return None;
-    };
-    let (mut consts, mut vars) = (Vec::new(), Vec::new());
-    for item in items {
-        if item.free_symbols().contains(var) {
-            vars.push(item.clone());
-        } else {
-            consts.push(item.clone());
-        }
-    }
-    if consts.is_empty() || vars.is_empty() {
-        return None;
-    }
-    let c = match consts.len() {
-        1 => consts.remove(0),
-        _ => Expr::mul(consts),
-    };
-    let v = match vars.len() {
-        1 => vars.remove(0),
-        _ => Expr::mul(vars),
-    };
-    Some((c, v))
 }
 
 fn flip_op(op: RelOp) -> RelOp {

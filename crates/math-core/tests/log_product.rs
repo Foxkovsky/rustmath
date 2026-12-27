@@ -353,3 +353,124 @@ fn a_double_zero_still_needs_its_boundary_even_for_an_empty_answer() {
         }
     }
 }
+
+#[test]
+fn scaled_rational_charts_preserve_orientation_and_original_factors() {
+    use math_core::ast::StepDetail;
+    let outside = [
+        interval(Bound::neg_inf(), open(2)),
+        interval(open(8), Bound::pos_inf()),
+    ];
+    let inside = [interval(open(2), open(8))];
+    for (n, base, positive) in [
+        (5, "frac({3},{10})", false),
+        (3, "frac({3},{10})", true),
+        (5, "frac({10},{3})", true),
+    ] {
+        let c = format!("log({{frac({{10}},{{7}})*(log({{{n}}},{{2}})-1)}},{{{base}}})");
+        let value = format!("frac({{{c}}},{{(x-8)*(2-x)}})");
+        for test in [format!("{value}>0"), format!("0<{value}")] {
+            let sol = intervals(&test, if positive { &inside } else { &outside });
+            assert!(
+                sol.domain.constraints.iter().any(|guard|matches!(guard, math_core::ast::Constraint::NonZero(e) if e.free_symbols().contains(&SymbolId::new("x")))),
+                "guard omitted for {test} {:?}",sol.domain
+            );
+            for guard in &sol.domain.constraints {
+                if !matches!(guard, math_core::ast::Constraint::NonZero(e) if e.free_symbols().contains(&SymbolId::new("x")))
+                {
+                    continue;
+                }
+                let mut missing = sol.clone();
+                missing.domain.constraints.remove(guard);
+                assert!(!verify(&missing).passed(), "removed {guard:?} in {test}");
+            }
+            let mut corrupted = sol.clone();
+            let step = corrupted
+                .steps
+                .iter_mut()
+                .find(|s| matches!(s.detail, Some(StepDetail::SignChart { .. })))
+                .unwrap();
+            let Some(StepDetail::SignChart {
+                points, intervals, ..
+            }) = &mut step.detail
+            else {
+                unreachable!()
+            };
+            assert_eq!(points.len(), 2);
+            assert!(points.iter().all(|p| p.is_pole && !p.included));
+            intervals[0].selected = !intervals[0].selected;
+            assert!(!verify(&corrupted).passed(), "{test}");
+            let mut omitted = sol.clone();
+            omitted.steps.last_mut().unwrap().detail = None;
+            assert!(!verify(&omitted).passed(), "missing chart for {test}");
+        }
+    }
+}
+
+#[test]
+fn zero_logarithm_and_cancellation_keep_excluded_points() {
+    let c = "log({log({3},{3})},{2})";
+    let zero = format!("frac({{{c}}},{{(x-1)^2}})");
+    intervals(&format!("{zero}>0"), &[]);
+    intervals(
+        &format!("{zero}>=0"),
+        &[
+            interval(Bound::neg_inf(), open(1)),
+            interval(open(1), Bound::pos_inf()),
+        ],
+    );
+    let expr = "(1-root2({2}))*frac({(x-1)^3},{(x-1)^2})>=0";
+    let mut sol = intervals(expr, &[interval(Bound::neg_inf(), open(1))]);
+    let Answer::IntervalSet { intervals, .. } = &mut sol.answer else {
+        unreachable!()
+    };
+    intervals[0] = interval(Bound::neg_inf(), Bound::closed(Expr::int(1)));
+    assert!(!verify(&sol).passed());
+}
+
+#[test]
+fn independent_holes_cannot_be_dropped_or_invented_in_a_scaled_fraction() {
+    use math_core::ast::Constraint;
+    let s = intervals(
+        "root2({3})*frac({1},{x-2})*frac({1},{8-x})>=0",
+        &[interval(open(2), open(8))],
+    );
+    for pole in [2, 8] {
+        let mut bad = s.clone();
+        bad.domain.constraints.clear();
+        let other = Expr::add(vec![Expr::sym("x"), Expr::int(-pole)]);
+        bad.domain.constraints.insert(Constraint::non_zero(other));
+        assert!(!verify(&bad).passed());
+    }
+    let mut skipped = s.clone();
+    let Answer::IntervalSet { intervals, .. } = &mut skipped.answer else {
+        unreachable!()
+    };
+    *intervals = vec![interval(open(2), open(3)), interval(open(3), open(8))];
+    assert!(!verify(&skipped).passed());
+    let mut narrowed = s;
+    narrowed
+        .domain
+        .constraints
+        .insert(Constraint::non_zero(Expr::add(vec![
+            Expr::sym("x"),
+            Expr::int(-3),
+        ])));
+    assert!(!verify(&narrowed).passed());
+}
+
+#[test]
+fn an_undefined_closed_factor_is_not_a_zero_coefficient() {
+    for s in [
+        "frac({x^2},{log({1},{3})})>=0",
+        "0*log({-1},{2})*frac({1},{x-1})>=0",
+    ] {
+        if let Ok(sol) = solved(s) {
+            assert!(
+                matches!(sol.answer, Answer::NoSolution { .. }),
+                "{s} {:?}",
+                sol.answer
+            );
+        }
+    }
+}

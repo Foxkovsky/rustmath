@@ -10,10 +10,7 @@ use crate::canon::{canon, canon_expand};
 use crate::num::Rat;
 use crate::poly::rational::extract_rational;
 
-use super::exp_common_base::push_denom_guards;
-use super::ineq_extra::{
-    finish, flip_op, holds, intervals_from_checks, relation, roots_of, sorted_roots,
-};
+use super::ineq_extra::{finish, flip_op, holds, relation};
 use super::kernels::KernelOutcome;
 use super::poly_extract::{num_error, rat_expr};
 
@@ -24,10 +21,10 @@ pub(super) fn solve_surd_ineq(
     problem: &Expr,
     var: &SymbolId,
 ) -> Result<Option<KernelOutcome>, Unsupported> {
-    if let Some(out) = solve_surd_linear(current, problem, var)? {
+    if let Some(out) = solve_surd_scaled_rational(current, problem, var)? {
         return Ok(Some(out));
     }
-    solve_surd_scaled_rational(current, problem, var)
+    solve_surd_linear(current, problem, var)
 }
 
 fn solve_surd_linear(
@@ -93,65 +90,31 @@ fn solve_surd_scaled_rational(
     problem: &Expr,
     var: &SymbolId,
 ) -> Result<Option<KernelOutcome>, Unsupported> {
-    let Some((op, left, right)) = relation(problem) else {
+    let Some((constant, part)) = crate::poly::sign_product::scaled_rational(problem, var) else {
         return Ok(None);
     };
-    let (eff0, expr) = if matches!(right, Expr::Int(v) if v.is_zero()) {
-        (op, left)
-    } else if matches!(left, Expr::Int(v) if v.is_zero()) {
-        (flip_op(op), right)
-    } else {
+    let Some(scale) = surd_const_sign(&constant)?
+        .or_else(|| crate::verify::exact_log_sum_sign(&constant))
+        .or_else(|| {
+            let Expr::Pow(base, exp) = &constant else {
+                return None;
+            };
+            (crate::poly::rational::signed_int_i64(exp) == Some(-1))
+                .then(|| crate::verify::exact_log_sum_sign(base))?
+                .filter(|s| !s.is_eq())
+        })
+    else {
         return Ok(None);
     };
-    let Some((const_part, var_part)) = split_const_factor(expr, var) else {
+    let Some(mut form) = extract_rational(&part, var)? else {
         return Ok(None);
     };
-    let Some(sign_c) = surd_const_sign(&const_part)? else {
-        return Ok(None);
-    };
-    if sign_c == Ordering::Equal {
-        return Ok(None);
+    if scale.is_eq() {
+        // All points of the original domain are zeros. The guards remain.
+        form.numer = crate::poly::unipoly::UniPoly::zero();
+        form.denom = crate::poly::unipoly::UniPoly::one();
     }
-    let Some(form) = extract_rational(&var_part, var)? else {
-        return Ok(None);
-    };
-    let eff_op = if sign_c == Ordering::Greater {
-        eff0
-    } else {
-        flip_op(eff0)
-    };
-    let mut crit = roots_of(&form.numer)?;
-    crit.extend(roots_of(&form.denom)?);
-    let critical = sorted_roots(crit)?;
-    let check = |pt: &QuadSurd| -> Result<bool, Unsupported> {
-        let d = form.denom.eval_surd(pt)?;
-        if d.is_zero() {
-            return Ok(false);
-        }
-        let n = form.numer.eval_surd(pt)?;
-        Ok(holds(eff_op, n.checked_div(&d)?.sign_real()?))
-    };
-    let intervals = intervals_from_checks(&critical, check, check)?;
-    let mut guards = Vec::new();
-    push_denom_guards(&form, var, &mut guards);
-    let mut result = finish(current, var, intervals, guards)?;
-    let sign_fn = |pt: &QuadSurd| -> Option<Option<Ordering>> {
-        let d = form.denom.eval_surd(pt).ok()?;
-        if d.is_zero() {
-            return Some(None);
-        }
-        let n = form.numer.eval_surd(pt).ok()?;
-        let s = n.checked_div(&d).ok()?.sign_real().ok()?;
-        Some(Some(if sign_c == Ordering::Greater {
-            s
-        } else {
-            s.reverse()
-        }))
-    };
-    if let Some(out) = &mut result {
-        out.step.detail = super::ineq_chart::display(&critical, sign_fn, var, op);
-    }
-    Ok(result)
+    super::inequality::scaled_chart(current, problem, var, &form, scale)
 }
 
 /// Extracts `(A, B)` such that `expr = A*var + B` with `A, B` free of `var`.
@@ -216,32 +179,6 @@ fn extract_affine(expr: &Expr, var: &SymbolId) -> Result<Option<(Expr, Expr)>, U
         }
         _ => Ok(None),
     }
-}
-
-fn split_const_factor(expr: &Expr, var: &SymbolId) -> Option<(Expr, Expr)> {
-    let Expr::Mul(items) = expr else {
-        return None;
-    };
-    let (mut consts, mut vars) = (Vec::new(), Vec::new());
-    for item in items {
-        if item.free_symbols().contains(var) {
-            vars.push(item.clone());
-        } else {
-            consts.push(item.clone());
-        }
-    }
-    if consts.is_empty() || vars.is_empty() {
-        return None;
-    }
-    let c = match consts.len() {
-        1 => consts.remove(0),
-        _ => Expr::mul(consts),
-    };
-    let v = match vars.len() {
-        1 => vars.remove(0),
-        _ => Expr::mul(vars),
-    };
-    Some((c, v))
 }
 
 fn simplify_surd_quotient(num: &Expr, den: &Expr) -> Result<Expr, Unsupported> {

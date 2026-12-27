@@ -5,6 +5,23 @@ use std::collections::BTreeSet;
 use super::{Expr, SymbolId};
 
 impl Expr {
+    /// Borrow factors in source order without expanding powers or cancelling
+    /// inverses. Parenthesizing a product never changes its factor list.
+    pub(crate) fn product_factors(&self) -> Vec<&Self> {
+        fn collect<'a>(e: &'a Expr, out: &mut Vec<&'a Expr>) {
+            if let Expr::Mul(items) = e {
+                for item in items {
+                    collect(item, out);
+                }
+            } else {
+                out.push(e);
+            }
+        }
+        let mut factors = Vec::new();
+        collect(self, &mut factors);
+        factors
+    }
+
     /// Returns true if any subterm is opaque.
     #[must_use]
     pub fn contains_opaque(&self) -> bool {

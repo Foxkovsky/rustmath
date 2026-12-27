@@ -449,7 +449,8 @@ pub(super) fn detail(
 pub(super) fn rational_proof(ctx: &VerificationContext<'_>, step: &Step) -> Option<bool> {
     let var = super::obligations::target_symbol(ctx, ctx.original_problem)?;
     let f = Fraction::parse(ctx.original_problem, &var)?;
-    let implicit = !crate::poly::unipoly::coordinate::needs_zero_power_guard(ctx.original_problem);
+    let implicit = !f.scaled
+        && !crate::poly::unipoly::coordinate::needs_zero_power_guard(ctx.original_problem);
     Some(
         f.cuts()
             .and_then(|cuts| valid(ctx, step, &var, implicit, cuts, f.op, |point| f.sign(point)))

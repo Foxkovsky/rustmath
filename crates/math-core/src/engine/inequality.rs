@@ -277,14 +277,7 @@ fn rational_outcome(
         .constraints
         .into_iter()
         .collect();
-    let mut chart_points = m2_sign_chart::poly_points(&form.numer, false)?;
-    chart_points.extend(m2_sign_chart::poly_points(&form.denom, true)?);
-    for guard in &form.guards {
-        let Some(poly) = UniPoly::from_expr(guard, var)? else {
-            return Err(Unsupported::OutOfScope("irreducible_high_degree_poly"));
-        };
-        chart_points.extend(m2_sign_chart::poly_points(&poly, true)?);
-    }
+    let chart_points = rational_points(form, var)?;
     let critical = m2_sign_chart::sorted_values(&chart_points)?;
     let intervals = intervals_from_checks(
         &critical,
@@ -331,4 +324,69 @@ fn ratio_sign(form: &RationalForm, point: &QuadSurd) -> Result<Ordering, Unsuppo
         (left, right) if left == right => Ordering::Greater,
         _ => Ordering::Less,
     })
+}
+
+fn rational_points(
+    form: &RationalForm,
+    var: &SymbolId,
+) -> Result<Vec<m2_sign_chart::ChartPoint>, Unsupported> {
+    let mut chart_points = m2_sign_chart::poly_points(&form.numer, false)?;
+    chart_points.extend(m2_sign_chart::poly_points(&form.denom, true)?);
+    for guard in &form.guards {
+        let Some(poly) = UniPoly::from_expr(guard, var)? else {
+            return Err(Unsupported::OutOfScope("irreducible_high_degree_poly"));
+        };
+        chart_points.extend(m2_sign_chart::poly_points(&poly, true)?);
+    }
+    Ok(chart_points)
+}
+
+/// For a closed irrational coefficient we can transport the sign, but
+/// a rational sample value would be a value of a different expression.
+pub(super) fn scaled_chart(
+    current: &Expr,
+    problem: &Expr,
+    var: &SymbolId,
+    form: &RationalForm,
+    scale: Ordering,
+) -> Result<Option<KernelOutcome>, Unsupported> {
+    let Some((op, _, _)) = relation(problem) else {
+        return Ok(None);
+    };
+    let merged = m2_sign_chart::merge_points(&rational_points(form, var)?)?;
+    let critical: Vec<_> = merged.iter().map(|p| p.value.clone()).collect();
+    let at = |x: &QuadSurd| {
+        if merged.iter().any(|p| p.pole && p.value == *x) {
+            return Some(None);
+        }
+        let sign = ratio_sign(form, x).ok()?;
+        Some(Some(match scale {
+            Ordering::Less => sign.reverse(),
+            Ordering::Greater => sign,
+            Ordering::Equal => Ordering::Equal,
+        }))
+    };
+    let test = |x: &QuadSurd| {
+        at(x)
+            .map(|s| s.is_some_and(|s| holds(op, s)))
+            .ok_or(Unsupported::OutOfScope("unknown_sign"))
+    };
+    let intervals = intervals_from_checks(&critical, test, test)?;
+    let Some(mut detail) = super::ineq_chart::display(&critical, at, var, op) else {
+        return Ok(None);
+    };
+    if let crate::ast::StepDetail::SignChart { points, .. } = &mut detail {
+        for (point, source) in points.iter_mut().zip(merged) {
+            point.multiplicity = source.multiplicity;
+        }
+    }
+    let guards = super::real_domain::intrinsic_domain(problem)
+        .constraints
+        .into_iter()
+        .collect();
+    let mut result = with_critical_points(finish(current, var, intervals, guards)?, &critical)?;
+    if let Some(out) = &mut result {
+        out.step.detail = Some(detail);
+    }
+    Ok(result)
 }

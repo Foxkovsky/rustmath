@@ -31,19 +31,8 @@ fn contains_log(expr: &Expr) -> bool {
     log_parts(expr).is_some() || expr.any_child(contains_log)
 }
 
-fn flatten_mul<'a>(expr: &'a Expr, out: &mut Vec<&'a Expr>) {
-    if let Expr::Mul(items) = expr {
-        for item in items {
-            flatten_mul(item, out);
-        }
-    } else {
-        out.push(expr);
-    }
-}
-
 fn split_quotient(expr: &Expr) -> Option<(Expr, Expr)> {
-    let mut items = Vec::new();
-    flatten_mul(expr, &mut items);
+    let items = expr.product_factors();
     if items.len() < 2 {
         return None;
     }
@@ -167,8 +156,7 @@ fn signed_log(term: &Expr, common: &Expr) -> Option<(Rat, Expr)> {
     if let Some(res) = log_in_base(term, common) {
         return Some(res);
     }
-    let mut items = Vec::new();
-    flatten_mul(term, &mut items);
+    let items = term.product_factors();
     if items.len() < 2 {
         return None;
     }

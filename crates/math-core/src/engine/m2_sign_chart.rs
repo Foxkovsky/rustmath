@@ -21,7 +21,7 @@ use super::parametric_helpers::substitute_into;
 pub(super) struct ChartPoint {
     pub(super) value: QuadSurd,
     pub(super) pole: bool,
-    multiplicity: u8,
+    pub(super) multiplicity: u8,
 }
 
 pub(super) fn poly_points(poly: &UniPoly, pole: bool) -> Result<Vec<ChartPoint>, Unsupported> {
@@ -61,7 +61,7 @@ pub(super) fn sorted_values(points: &[ChartPoint]) -> Result<Vec<QuadSurd>, Unsu
         .collect())
 }
 
-fn merge_points(points: &[ChartPoint]) -> Result<Vec<ChartPoint>, Unsupported> {
+pub(super) fn merge_points(points: &[ChartPoint]) -> Result<Vec<ChartPoint>, Unsupported> {
     let mut sorted = points.to_vec();
     let mut failed = false;
     sorted.sort_by(|left, right| match left.value.cmp_real(&right.value) {
