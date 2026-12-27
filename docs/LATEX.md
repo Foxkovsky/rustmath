@@ -53,6 +53,27 @@ Examples of supported syntax include `x \mapsto x^2`,
 recognizes these forms without executing them. Consult the operation
 capabilities for evaluation support.
 
+In programmable mode, a definition accepts a user name or a signature
+such as `f(x,y)` with distinct parameters. The body is a separate LaTeX
+expression. Arguments are evaluated in the calling environment before
+simultaneous substitution.
+
+| Input | Meaning |
+| --- | --- |
+| `\operatorname{let}(a,2,a+1)` | Bind `a` only inside the last argument |
+| `\operatorname{apply}(x\mapsto x^2,3)` | Apply a lexical closure |
+| `\operatorname{map}(f,\operatorname{list}(1,2))` | Apply `f` to every element |
+| `\operatorname{apply}(\operatorname{compose}(g,f),x)` | Compute `g(f(x))` |
+| `\operatorname{if}(n=0,1,n\cdot f(n-1))` | Body of a delayed recursive factorial |
+
+A branch requires a closed rational comparison. Only the chosen arm
+executes. A lambda body waits for application. A list evaluates all
+elements. When `g(t)` is the constant `1`, evaluating `g(1/x)` still excludes
+zero. Expansion can introduce `\operatorname{require}` to carry this
+restriction, including when a local binding discards the argument.
+Recursion, including cycles between definitions, consumes the same
+depth, work and storage budget as the rest of the query.
+
 ## Replay
 
 The canonical printer uses explicit multiplication, grouped exponents and

@@ -44,9 +44,9 @@ impl<'a> Query<'a> {
     }
 
     pub(crate) fn parse(self, session: &Session, b: &mut Budget) -> Result<Vec<Expr>> {
-        let mut inputs = vec![session.parse(self.left, b)?];
+        let mut inputs = vec![session.interpret(self.left, b)?];
         if let Some(second) = self.right {
-            inputs.push(session.parse(second, b)?);
+            inputs.push(session.interpret(second, b)?);
         }
         Ok(inputs)
     }
@@ -152,7 +152,12 @@ impl Session {
         b.input(json.len())?;
         b.reserve(json.len().saturating_mul(16))?;
         let certificate = real::decode(json)?;
-        let inputs = query.parse(self, b)?;
+        // A certificate only binds the mathematical statement. Do not
+        // trust this session's program or execute it during replay.
+        let mut inputs = vec![self.parse(query.left, b)?];
+        if let Some(second) = query.right {
+            inputs.push(self.parse(second, b)?);
+        }
         let expected = bind::request(self, query.goal, &inputs, b)?;
         replay(&expected, Some(&certificate), &certificate.witness, b)?;
         self.finish(&inputs, certificate, b)

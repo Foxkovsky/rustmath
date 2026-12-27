@@ -179,3 +179,40 @@ checked proposal. Always inspect `original` for the submitted verdict.
 The search is intentionally incomplete. An interval of missing solutions
 cannot be replaced by a single sample. A change that would need a second
 repair downstream is withheld. A resource failure still ends the call.
+
+## Program snapshots
+
+```rust
+use rustmath::{Interpretation, Profile, Session, Timing};
+let s = Session::new(Interpretation::Programmable, Profile::Interactive);
+let mut b = s.budget();
+let s = s.define("a", "2", Timing::Captured, &mut b)?
+    .define("f(t)", r"a\cdot t", Timing::Delayed, &mut b)?
+    .define("g(x)", "f(x)+a", Timing::Captured, &mut b)?;
+let fork = s.define("a", "3", Timing::Captured, &mut b)?;
+assert_eq!(fork.simplify("f(5)", &mut b)?.value(), Some("15"));
+assert_eq!(fork.simplify("g(5)", &mut b)?.value(), Some("12"));
+# Ok::<(), rustmath::Error>(())
+```
+
+`Captured` freezes the reachable globals of the current snapshot.
+`Delayed` resolves globals when invoked and supports bounded recursion.
+Bodies are pure and are evaluated on demand. A caller's local variables
+can enter a named function only through its arguments. The target variable
+and names free in premises cannot be rebound. Definitions are scoped to
+the returned session. Keep the parent to restore or fork.
+
+`Session::parse` reads syntax. `Session::expand` returns the original and
+expanded graphs and a trace of the names used. Function previews with
+`contains_function` set cannot carry captured environments through text.
+Use the binding in the original snapshot to apply the function.
+[Language examples](LATEX.md) cover strict arguments and lazy branches.
+
+Mathematical operations in programmable mode interpret user expressions
+once. Definitions, branch choices and substitutions are outside the
+trusted checker. A proof covers precisely the expanded `Statement`,
+including its variable, mode and assumptions. For `verify_certificate`
+supply that statement verbatim. Replay neither runs definitions nor trusts
+a user rule. Supplying the initial program instead of its expanded claim
+can therefore fail. A repair that would reinterpret a captured free name
+under a different global binding is withheld.

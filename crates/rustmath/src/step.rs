@@ -269,7 +269,7 @@ impl Audit<'_> {
         let forward = self.goal == Goal::Implies && a.op == op::EQ;
         match rule {
             Reason::Add { term } => {
-                let t = self.session.parse(term, b)?;
+                let t = self.session.interpret(term, b)?;
                 let obligation = Some(("defined_addend", defined(&t, b)?));
                 Ok(Operation {
                     action: Action::Binary(op::ADD, t),
@@ -277,7 +277,7 @@ impl Audit<'_> {
                 })
             }
             Reason::Multiply { factor } | Reason::Divide { divisor: factor } => {
-                let t = self.session.parse(factor, b)?;
+                let t = self.session.interpret(factor, b)?;
                 let div = matches!(rule, Reason::Divide { .. });
                 let test = if !a.equation() {
                     if reversed {

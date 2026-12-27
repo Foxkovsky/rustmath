@@ -179,7 +179,7 @@ impl<'a> Graph<'a> {
         }
         let count = chain.steps.len().saturating_add(1);
         b.reserve(count.saturating_mul(size_of::<Node>() + size_of::<LinkCheck>() + 64))?;
-        let start = session.parse(&chain.start, b)?;
+        let start = session.interpret(&chain.start, b)?;
         let pred = predicate(&start);
         let goal = chain
             .goal
@@ -196,7 +196,7 @@ impl<'a> Graph<'a> {
         let answer = chain
             .answer
             .as_deref()
-            .map(|text| session.parse(text, b))
+            .map(|text| session.interpret(text, b))
             .transpose()?;
         let mut graph = Self {
             nodes: vec![root],
@@ -236,7 +236,10 @@ impl<'a> Graph<'a> {
                 "case splitting requires a solution-set claim",
             ));
         }
-        let guard = link.guard().map(|s| parent.scope.parse(s, b)).transpose()?;
+        let guard = link
+            .guard()
+            .map(|s| parent.scope.interpret(s, b))
+            .transpose()?;
         let scope = if let Some(g) = &guard {
             parent.scope.assuming_expr(g.clone(), b)?
         } else {
@@ -262,7 +265,7 @@ impl<'a> Graph<'a> {
             }
             Link::Exclude { .. } => "0=1",
         };
-        let value = scope.parse(to, b)?;
+        let value = scope.interpret(to, b)?;
         if predicate(&parent.value) != predicate(&value) {
             return Err(Error::Invalid("a step must preserve the expression kind"));
         }

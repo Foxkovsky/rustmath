@@ -22,6 +22,7 @@ mod chain;
 mod compose;
 mod error;
 mod present;
+mod program;
 mod proof;
 mod repair;
 mod review;
@@ -44,6 +45,7 @@ pub use math_kernel::{
 pub use math_kernel::{Id, Namespace, Term, op};
 pub use math_parse::{Diagnostic, Kind, Parsed, Span, latex, parse};
 pub use present::{Conclusion, Counterexample, SignSets, Status};
+pub use program::{Expansion, Timing};
 pub use proof::{Checked, Query, Statement};
 pub use review::{
     ChainRepair, ChainReview, Change, Diagnosis, Issue, Review, ReviewMode, StepRepair, StepReview,

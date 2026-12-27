@@ -53,6 +53,9 @@ impl Session {
             .term(expr.root())?
             .as_user()
             .ok_or(Error::Invalid("expected a single free symbol as target"))?;
+        if self.context.binding(symbol).is_some() {
+            return Err(Error::Invalid("a bound name cannot be a target variable"));
+        }
         Ok(Self {
             variable: Some(Arc::from(symbol)),
             ..self.clone()
@@ -60,7 +63,7 @@ impl Session {
     }
 
     pub fn assuming(&self, source: &str, b: &mut Budget) -> Result<Self> {
-        let condition = self.parse(source, b)?;
+        let condition = self.interpret(source, b)?;
         self.assuming_expr(condition, b)
     }
 

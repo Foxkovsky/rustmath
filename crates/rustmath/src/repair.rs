@@ -151,12 +151,23 @@ fn proposal(s: &Session, check: &Checked, b: &mut Budget) -> Result<Option<Propo
 }
 
 impl Session {
+    // Rechecking a proposed edit parses its LaTeX in this snapshot.
+    // A captured free variable may now name a different global value.
+    fn shadowed(&self, proof: &Checked) -> bool {
+        self.context
+            .binding(&proof.certificate().request.variable)
+            .is_some()
+    }
+
     pub(crate) fn repair_step(
         &self,
         original: &StepCheck,
         b: &mut Budget,
     ) -> Result<Option<StepRepair>> {
         let proof = original.statement();
+        if self.shadowed(proof) {
+            return Ok(None);
+        }
         let claim = proof.statement();
         if let Some(p) = proposal(self, proof, b)? {
             let q = Query::compare(claim.goal, &claim.left, &p.right);
@@ -219,6 +230,9 @@ impl Session {
         original: &ChainCheck,
         b: &mut Budget,
     ) -> Result<Option<ChainRepair>> {
+        if self.shadowed(original.endpoint()) {
+            return Ok(None);
+        }
         let mut proposed = submitted.clone();
         let change = match original.issue() {
             Some(ChainIssue::InvalidLink { node }) => {

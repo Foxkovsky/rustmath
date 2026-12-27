@@ -78,7 +78,7 @@ impl Session {
     }
 
     fn normal_form(&self, goal: Goal, source: &str, b: &mut Budget) -> Result<RewriteCheck> {
-        let input = self.parse(source, b)?;
+        let input = self.interpret(source, b)?;
         let variable = self.target(std::slice::from_ref(&input), b)?;
         let mut fraction = math_algebra::reduce(&input, &variable, b)?;
         if goal == Goal::Derivative {
@@ -125,11 +125,11 @@ impl Session {
         guards: &[&str],
         b: &mut Budget,
     ) -> Result<RewriteCheck> {
-        let input = self.parse(source, b)?;
-        let candidate = self.parse(value, b)?;
+        let input = self.interpret(source, b)?;
+        let candidate = self.interpret(value, b)?;
         let guards = guards
             .iter()
-            .map(|s| self.parse(s, b))
+            .map(|s| self.interpret(s, b))
             .collect::<Result<Vec<_>>>()?;
         self.rewrite(goal, input, candidate, guards, b)
     }
