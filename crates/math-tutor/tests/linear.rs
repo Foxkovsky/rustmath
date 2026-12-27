@@ -178,3 +178,18 @@ fn no_fallback_on_interruption_and_no_cancellation_of_poles() -> Result<()> {
     ));
     Ok(())
 }
+
+#[test]
+fn collecting_terms_proves_both_sides_separately() -> Result<()> {
+    let lesson = teach("2(x+3)=10")?;
+    let first = &lesson.steps()[0];
+    assert_eq!(first.action(), &Move::Simplify);
+    let facts = first
+        .proof()
+        .obligations()
+        .iter()
+        .map(|o| o.kind)
+        .collect::<Vec<_>>();
+    assert_eq!(facts, ["left_side", "right_side"]);
+    Ok(())
+}

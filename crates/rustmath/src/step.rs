@@ -12,10 +12,18 @@ use serde::{Deserialize, Serialize};
 pub enum Reason {
     SignTable {},
     Identity {},
+    /// Both sides retain their individual values and domains.
+    Simplify {},
     Swap {},
-    Add { term: String },
-    Multiply { factor: String },
-    Divide { divisor: String },
+    Add {
+        term: String,
+    },
+    Multiply {
+        factor: String,
+    },
+    Divide {
+        divisor: String,
+    },
     Square {},
     RemoveSqrt {},
     RemoveAbs {},
@@ -197,8 +205,11 @@ impl Audit<'_> {
         let Some(reversed) = a.orient(&d) else {
             return Ok(ReasonStatus::WrongForm);
         };
-        if reversed && matches!(rule, Add { .. }) {
+        if reversed && matches!(rule, Add { .. } | Simplify {}) {
             return Ok(ReasonStatus::WrongForm);
+        }
+        if matches!(rule, Simplify {}) {
+            return self.check_sides(&a, &d, &Action::Keep, self.session, b);
         }
         let domain = a.domain(b)?;
         let operation = self.operation(rule, &a, reversed, b)?;
@@ -215,11 +226,22 @@ impl Audit<'_> {
         // Side comparison is local to the source domain. For instance
         // squaring a radical can define a new value outside that domain.
         let scope = self.session.assuming_expr(domain, b)?;
+        self.check_sides(&a, &d, &operation.action, &scope, b)
+    }
+
+    fn check_sides(
+        &mut self,
+        a: &Sides<'_>,
+        d: &Sides<'_>,
+        action: &Action,
+        scope: &Session,
+        b: &mut Budget,
+    ) -> Result<ReasonStatus> {
         for (kind, old, new) in [
             ("left_side", &a.left, &d.left),
             ("right_side", &a.right, &d.right),
         ] {
-            let expected = operation.action.apply(old, b)?;
+            let expected = action.apply(old, b)?;
             let proof = scope.prove(Goal::Strict, &[expected, new.clone()], b)?;
             let outcome = proof.conclusion().status;
             self.obligations.push(Obligation { kind, proof });
@@ -299,6 +321,7 @@ struct Operation {
     obligation: Option<(&'static str, Expr)>,
 }
 enum Action {
+    Keep,
     Binary(&'static str, Expr),
     Square,
 }
@@ -306,6 +329,7 @@ enum Action {
 impl Action {
     fn apply(&self, old: &Expr, b: &mut Budget) -> Result<Expr> {
         match self {
+            Self::Keep => Ok(old.clone()),
             Self::Binary(op, term) => call(op, &[old, term], b),
             Self::Square => square(old, b),
         }

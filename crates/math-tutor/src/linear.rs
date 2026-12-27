@@ -30,7 +30,7 @@ pub enum Move {
 impl Move {
     fn reason(&self) -> Reason {
         match self {
-            Self::Simplify => Reason::SignTable {},
+            Self::Simplify => Reason::Simplify {},
             Self::Exchange => Reason::Swap {},
             Self::Add { term } => Reason::Add { term: term.clone() },
             Self::Divide { divisor } => Reason::Divide {

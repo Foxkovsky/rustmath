@@ -115,6 +115,7 @@ fn reason() -> Value {
     let rules = strings(&[
         "sign_table",
         "identity",
+        "simplify",
         "swap",
         "add",
         "multiply",

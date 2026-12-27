@@ -140,3 +140,24 @@ fn squaring_requires_a_reverse_check_until_candidates_are_filtered() -> Result<(
     assert!(!fixed.needs_reverse_check());
     Ok(())
 }
+
+#[test]
+fn simplification_preserves_each_side_even_when_equations_are_equivalent() -> Result<()> {
+    let s = Session::default();
+    let mut b = s.budget();
+    for (before, after, ok) in [
+        ("2(x+3)=6", "2x+6=6", true),
+        ("x=2", "2x=4", false),
+        (r"\frac{x}{x}=0", "1=0", false),
+        ("x<1", "1>x", false),
+    ] {
+        let q = Query::compare(Goal::Solutions, before, after);
+        let step = s.verify_step(q, Some(&Reason::Simplify {}), &mut b)?;
+        assert_eq!(step.statement().conclusion().status, Status::Certified);
+        assert_eq!(step.accepted(), ok, "{before} => {after}");
+        if ok {
+            assert_eq!(step.obligations().len(), 2);
+        }
+    }
+    Ok(())
+}

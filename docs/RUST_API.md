@@ -82,6 +82,9 @@ statement can come with an invalid explanation. For example, `x=0` and
 
 - `Identity` checks the original graph. `Swap` exchanges the operands and
   reverses an order relation. `SignTable` uses direct replay.
+- `Simplify` checks both corresponding operands with strict equality under
+  the session assumptions. Each operand retains its own domain. Equal
+  solution sets alone cannot justify collecting like terms.
 - `Add`, `Multiply` and `Divide` check the operand on the source domain,
   including its sign for inequalities. The expected operation on each
   side must agree with the corresponding submitted side on that domain.
