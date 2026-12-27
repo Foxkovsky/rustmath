@@ -8,7 +8,7 @@ use super::{
 use crate::CertError;
 use State::{Absent, Defined, True, Undefined};
 
-fn order(s: Option<i8>) -> Order {
+pub(super) fn order(s: Option<i8>) -> Order {
     match s {
         None => Order::Unavailable,
         Some(0) => Order::Zero,

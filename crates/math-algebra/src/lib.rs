@@ -18,7 +18,7 @@ mod image;
 pub use factor::RationalFactors;
 mod lower;
 mod to_expr;
-pub use lower::{cover, cover_derivative, reduce};
+pub use lower::{cover, cover_derivative, cover_variation, reduce};
 mod number;
 mod poly;
 mod rational;

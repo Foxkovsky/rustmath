@@ -222,6 +222,27 @@ pub fn cover(
     finish(set, lhs, right, assumptions, target, b)
 }
 
+/// Joint cover for the function, its original domain, its reduced poles,
+/// the zeros of its derivative and all caller-supplied restrictions.
+pub fn cover_variation(
+    source: &Expr,
+    assumptions: &[Expr],
+    target: &str,
+    b: &mut Budget,
+) -> Result<Partition> {
+    let f = reduce(source, target, b)?;
+    let mut set = Cover::default();
+    set.add(f.derivative(b)?.numerator(), b)?;
+    finish(
+        set,
+        Item::Value(Form::Plain, f),
+        None,
+        assumptions,
+        target,
+        b,
+    )
+}
+
 /// Construct comparison boundaries for the derivative on the original
 /// domain. Conditions restrict where the claim is checked, never the
 /// independent variable while taking the derivative.

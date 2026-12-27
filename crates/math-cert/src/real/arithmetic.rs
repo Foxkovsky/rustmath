@@ -38,6 +38,14 @@ impl Meter<'_> {
         poly_q::poly_deriv(p, self.bits())
     }
 
+    pub(super) fn quotient_numerator(&mut self, p: &[Q], q: &[Q]) -> Result<P> {
+        let dp = self.derivative(p)?;
+        let dq = self.derivative(q)?;
+        let left = self.product(&dp, q)?;
+        let right = self.product(p, &dq)?;
+        self.combine(&left, &right, true)
+    }
+
     pub(super) fn combine(&mut self, a: &[Q], b: &[Q], minus: bool) -> Result<P> {
         self.coefficients(a.len().max(b.len()))?;
         if minus {
@@ -113,14 +121,18 @@ impl Meter<'_> {
 
     pub(super) fn square_free(&mut self, p: &[Q]) -> Result<P> {
         self.coefficients(p.len())?;
-        let mut a = p.to_vec();
-        let mut d = poly_q::poly_deriv(p, self.bits())?;
+        let derivative = self.derivative(p)?;
+        let gcd = self.gcd(p.to_vec(), derivative)?;
+        self.divide(p, &gcd).map(|(q, _)| q)
+    }
+
+    pub(super) fn gcd(&mut self, mut a: P, mut d: P) -> Result<P> {
         while !d.is_empty() {
             let r = self.divide(&a, &d)?.1;
             a = d;
             d = r;
         }
-        self.divide(p, &a).map(|(q, _)| q)
+        Ok(a)
     }
 }
 

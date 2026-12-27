@@ -4,6 +4,7 @@
 //! This module checks the cover, all original domains, truth on every cell
 //! and coverage of the proposed conclusion. No approximate evaluation occurs.
 
+pub mod analysis;
 mod arithmetic;
 mod basis;
 mod expression;

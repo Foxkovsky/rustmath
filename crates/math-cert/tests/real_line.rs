@@ -329,3 +329,6 @@ fn malformed_programs_and_limit_failures_never_grant_a_verdict() -> Result {
 
 #[path = "real/point.rs"]
 mod point;
+
+#[path = "real/analysis.rs"]
+mod variation;

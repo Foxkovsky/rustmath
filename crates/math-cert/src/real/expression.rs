@@ -54,11 +54,7 @@ impl Scalar {
     /// remain excluded, even when both polynomials share a factor.
     fn derivative(self, m: &mut Meter<'_>) -> Result<Self> {
         self.plain()?;
-        let dp = m.derivative(&self.p)?;
-        let dq = m.derivative(&self.q)?;
-        let l = m.product(&dp, &self.q)?;
-        let r = m.product(&self.p, &dq)?;
-        let numerator = m.combine(&l, &r, true)?;
+        let numerator = m.quotient_numerator(&self.p, &self.q)?;
         let denominator = m.product(&self.q, &self.q)?;
         Ok(Self::checked(numerator, denominator, self.valid))
     }
@@ -417,7 +413,33 @@ pub(super) fn read(
     m: &mut Meter<'_>,
     differentiate: bool,
 ) -> Result<Value> {
-    let root = program.evaluate(m, |t, operands, m| {
+    let root = evaluate(program, var, line, m, differentiate)?;
+    finish_program(root, differentiate, m)
+}
+
+/// A rational function with its original definedness, before reduction.
+/// A radical at an intermediate node would require more domain reasoning.
+pub(super) fn rational_parts(
+    program: &Program,
+    var: &str,
+    line: &dyn SignDomain,
+    m: &mut Meter<'_>,
+) -> Result<(P, P, Vec<bool>)> {
+    let Value::Scalar(s) = evaluate(program, var, line, m, true)? else {
+        return Err(CertError::ProblemConclusionMismatch);
+    };
+    s.plain()?;
+    Ok((s.p, s.q, s.valid))
+}
+
+fn evaluate(
+    program: &Program,
+    var: &str,
+    line: &dyn SignDomain,
+    m: &mut Meter<'_>,
+    open_domain: bool,
+) -> Result<Value> {
+    program.evaluate(m, |t, operands, m| {
         m.pay(line.len(), line.len().saturating_mul(2))?;
         let v = match t {
             Term::Variable { name } if name == var => {
@@ -432,7 +454,7 @@ pub(super) fn read(
         };
         // A squared radical could otherwise masquerade as an ordinary
         // quotient with a closed endpoint. This rule assumes an open domain.
-        if differentiate
+        if open_domain
             && matches!(
                 v,
                 Value::Scalar(Scalar {
@@ -444,8 +466,7 @@ pub(super) fn read(
             return Err(CertError::UnsupportedOperator);
         }
         Ok(v)
-    })?;
-    finish_program(root, differentiate, m)
+    })
 }
 
 fn finish_program(root: Value, differentiate: bool, m: &mut Meter<'_>) -> Result<Value> {

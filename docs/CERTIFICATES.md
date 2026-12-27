@@ -272,6 +272,38 @@ claim. Evaluating at a supplied point establishes no assertion about
 where that point came from. Retain the original solve certificate when
 membership in an earlier solution set matters.
 
+## Version 2 rational function analysis
+
+`math_cert::real::analysis` replays a single scalar sign question on one
+joint cover. The producer adds derivative boundaries to the original
+domain, zeros and premise boundaries. The checker reads the unreduced
+program, retaining all division and power exclusions. The derivative
+fragment requires a rational function on an open intrinsic domain.
+It excludes even a nested principal square root with a closed endpoint.
+
+Each cell records the truth of all premises, the original function sign
+and its derivative sign. An unavailable sign means an intrinsic exclusion,
+even if the premises also exclude that cell. If every cell is excluded
+intrinsically, `extension` is absent. Otherwise every open cell must be
+defined before imposing premises.
+
+On a nonempty intrinsic domain, replay computes the reduced fraction
+`A/B` by polynomial GCD and exact division, with monic `B`. It checks
+coverage of all roots of `A`, `B` and `A'B − AB'`. On the original
+domain the function has sign `sign(A) sign(B)`. The denominator of
+the derivative is `B²`, so the numerator alone determines its sign.
+The report includes the reduced denominator sign even at excluded points.
+An intrinsic exclusion with nonzero reduced denominator is removable.
+A zero of the reduced denominator is a pole. The polynomial quotient
+of `A` by `B` gives its polynomial part at infinity. See the
+[behavior of rational functions](https://openstax.org/books/precalculus-2e/pages/3-7-rational-functions).
+
+Replay binds the full table and the reduced polynomials. Presentation of
+intervals and extrema applies the
+[first derivative test](https://openstax.org/books/calculus-volume-1/pages/4-5-derivatives-and-the-shape-of-a-graph)
+to that table. The checker does not attest to arbitrary natural-language
+claims about a graph or to monotonicity across disconnected intervals.
+
 ## Version 2 affine spaces
 
 `math_cert::linear` checks a real system with rational coefficients.
