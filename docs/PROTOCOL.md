@@ -94,7 +94,7 @@ accepting the answer.
 | Tool | Purpose |
 | --- | --- |
 | `parse` | Inspect the interpretation, canonical LaTeX and names in a formula |
-| `evaluate` | Expand definitions and return a scalar, a checked predicate, a sign analysis, list items or a symbolic preview |
+| `evaluate` | With `at`, check a rational function at an exact real argument. Otherwise expand definitions and return a scalar, a checked predicate, a sign analysis, list items or a symbolic preview |
 | `check_equivalence`, `find_counterexample` | Check `strict`, `common`, `solutions` or `implies` and report an exact witness on failure |
 | `verify_step` | Assess a proposition and its optional reason separately |
 | `verify_chain` | Verify a proof graph, case coverage, filters and final answer |
@@ -192,7 +192,7 @@ and `reason_status` for steps, then `first_issue` and `endpoint` for chains.
 Numbers in display formulas and counterexamples are exact.
 
 `detail` selects `minimal`, `standard` (default), `detailed` or `proof`.
-`include` can request `cells`, `certificate`, `steps`, `obligations` or
+`include` can request `cells`, `solution_points`, `certificate`, `steps`, `obligations` or
 `usage`. Proof output includes individual [certificates](CERTIFICATES.md)
 for checked comparisons. A graph is checked again by submitting the
 complete graph. A certificate for the endpoint alone does not establish
@@ -222,6 +222,38 @@ change commits only after successful bounded encoding and an atomic check
 for cancellation. A cancelled or failed computation still consumes its call
 and actual work. Cancelling a queued request before execution costs no work.
 
+
+## Exact substitution
+
+Use `include=["solution_points"]` on a scalar `solve` call. For a certified
+finite set this returns an ordered array of exact LaTeX descriptors.
+`[]` means the empty set and `null` means infinitely many solutions.
+Detailed and proof responses include this field automatically.
+
+```json
+{"name":"solve","arguments":{"expression":"x^2=2\\land x>0","include":["solution_points"]}}
+{"name":"evaluate","arguments":{"expression":"1/(x-3)","at":"\\sqrt{2}","detail":"proof"}}
+```
+
+An agent can copy any element of `solution_points` into `at`. A rational
+expression in one variable may be evaluated at a rational, a signed square
+root of a nonnegative rational or a selected algebraic root. Here `t` is
+local to the point, even when the surrounding session defines `t`.
+
+```json
+{"name":"evaluate","arguments":{"expression":"x^3","at":"\\operatorname{Root}(t^3-2,(1,2))"}}
+```
+
+Check `kind`. Only `value` carries a number in `value` and a reusable
+descriptor in `exact`. An excluded point yields `outside_assumptions`.
+An admitted hole or pole yields `undefined`. The point certificate
+covers the reported outcome at the supplied argument. To prove membership
+in a solution set keep the separate `solve` certificate.
+
+Supply `verify_certificate` with the fields of the reviewed `claim`,
+including `goal="value"` and the unchanged `at`, and add `certificate`.
+Check the returned value or exclusion against the one you need.
+Saving only the human-readable radical may lose the original isolator.
 
 ## Linear systems
 

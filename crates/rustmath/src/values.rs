@@ -90,6 +90,24 @@ impl Checked {
     /// Distinct solutions in increasing order for a certified solve query.
     /// `None` denotes an infinite set. The empty set is `Some(vec![])`.
     pub fn finite_solutions(&self, b: &mut Budget) -> Result<Option<Vec<ExactReal>>> {
+        self.finite(b, ExactReal::from_point)
+    }
+
+    /// The same finite solution set as copyable point descriptors. This
+    /// projection does not isolate roots again or run algebraic search.
+    pub fn solution_points(&self, b: &mut Budget) -> Result<Option<Vec<String>>> {
+        self.finite(b, |point, b| {
+            let text = crate::present::descriptor(point, b)?;
+            b.output(text.len())?;
+            Ok(text)
+        })
+    }
+
+    fn finite<T>(
+        &self,
+        b: &mut Budget,
+        mut project: impl FnMut(&Point, &mut Budget) -> Result<T>,
+    ) -> Result<Option<Vec<T>>> {
         b.check()?;
         let proof = self.certificate();
         if proof.request.goal != Goal::Solve || self.conclusion().status != Status::Certified {
@@ -117,8 +135,8 @@ impl Checked {
                 .points
                 .get(index)
                 .ok_or(Error::Invariant("missing root"))?;
-            b.reserve(size_of::<ExactReal>())?;
-            values.push(ExactReal::from_point(point, b)?);
+            b.reserve(size_of::<T>())?;
+            values.push(project(point, b)?);
         }
         Ok(Some(values))
     }

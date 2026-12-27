@@ -29,18 +29,18 @@ macro_rules! tools {
 tools! {
     "capabilities": "List supported mathematics, input notation, limits and examples. All formulas are LaTeX.", [], [];
     "parse": "Inspect canonical LaTeX and syntactic names before relying on an interpretation.", ["expression"], [];
-    "evaluate": "Expand a LaTeX program and check its mathematical result. Use programmable for functions and lists. Proofs cover only the displayed expanded claims.", ["expression"], [];
+    "evaluate": "Evaluate a LaTeX program. Optionally supply at for a checked rational function value at a real point. Copy one of solution_points from solve. Proofs cover only the expanded claims.", ["expression"], ["at"];
     "check_equivalence": "Compare two LaTeX values or predicates. Strict includes domains. Solutions compares true sets. Implies checks left to right.", ["left","right"], ["goal"];
     "verify_step": "Check a LaTeX transition and its optional typed justification separately. Inspect accepted and any pending reverse check. Use review=diagnose or repair to inspect a failure.", ["left","right"], ["goal","reason","review"];
     "verify_chain": "Check a derivation. Node 0 is start. Each step references an earlier node. Give when guards for all siblings and filter after generating candidates.", ["start","steps"], ["answer","goal","review"];
     "find_counterexample": "Refute a claim with an exact real witness or provide the checked result over the requested domain. Default goal is strict.", ["left","right"], ["goal"];
-    "solve": "Find all real solutions of a LaTeX predicate. For a rational affine system give variables in order and an equality, cases or augmented matrix [A | b].", ["expression"], ["variables"];
+    "solve": "Find all real solutions of a LaTeX predicate. Include solution_points for reusable finite roots. For a rational affine system give variables in order and an equality, cases or augmented matrix [A | b].", ["expression"], ["variables"];
     "simplify": "Normalize a rational expression and retain all nonzero conditions. Check domain and equality independently.", ["expression"], [];
     "transform": "Check a proposed guarded rewrite. Supply the original left, candidate right and optional guards in LaTeX.", ["left","right"], ["guards"];
     "differentiate": "Differentiate a rational function on its original real domain or verify a candidate with its guards. See both the domain and value obligations.", ["expression"], ["candidate","guards"];
     "analyze": "Partition a real scalar expression into its domain, zeros and positive and negative sets.", ["expression"], [];
     "export_lean": "Generate a standalone Lean 4 proof candidate from a checked ordered-field claim or replayed certificate. Generation does not run Lean. Specify goal and left, plus right for comparisons.", ["goal","left"], ["right","certificate"];
-    "verify_certificate": "Replay a certificate against a separately supplied LaTeX claim, intent and assumptions. Pass the returned claim fields and certificate. Include variables in the original order for affine systems.", ["goal","left","certificate"], ["right","variables"];
+    "verify_certificate": "Replay a certificate against a separately supplied LaTeX claim, intent and assumptions. Pass the returned claim fields and certificate. Use at for a value claim or variables for affine systems.", ["goal","left","certificate"], ["right","variables","at"];
     "session": "Manage explicit local contexts. Open a session, define a function such as f(x) with a LaTeX body in programmable mode, assume premises, snapshot, fork, restore, inspect or close. Stateless calls inherit nothing.", ["action"], ["snapshot","signature","body","timing"];
 }
 
@@ -170,6 +170,7 @@ fn property(key: &str, tool: &str) -> Value {
             "sign",
             "solve",
             "derivative",
+            "value",
             "strict",
             "common",
             "solutions",
@@ -184,6 +185,7 @@ fn property(key: &str, tool: &str) -> Value {
         "detail" => strings(&["minimal", "standard", "detailed", "proof"]),
         "include" => array(strings(&[
             "cells",
+            "solution_points",
             "certificate",
             "usage",
             "steps",
@@ -203,6 +205,9 @@ fn property(key: &str, tool: &str) -> Value {
         "variables" => json!({"type":"array","minItems":1,"uniqueItems":true,
             "items":text("One free name in LaTeX"),
             "description":"Select affine system mode. Give one name per column. Omit variable and assumptions."}),
+        "at" => {
+            text(r"An exact LaTeX point such as -1, \sqrt{2} or \operatorname{Root}(t^3-2,(1,2))")
+        }
         "variable" => text("One free symbol in LaTeX, inferred if omitted"),
         "timeout_ms" | "operations" => {
             json!({"type":"integer","minimum":1,"description":"Optional lower request limit"})

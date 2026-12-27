@@ -24,6 +24,7 @@ enum Detail {
 #[serde(rename_all = "snake_case")]
 enum Part {
     Cells,
+    SolutionPoints,
     Certificate,
     Usage,
     Steps,
@@ -99,22 +100,28 @@ impl View {
         data
     }
 
-    pub fn linear(&self, c: &rustmath::CheckedLinear, b: &mut Budget) -> Result<Value> {
+    pub fn bound<S: serde::Serialize, C: serde::Serialize, E: serde::Serialize>(
+        &self,
+        c: &rustmath::Replayed<S, C, E>,
+        b: &mut Budget,
+    ) -> Result<Value> {
         let mut v = json!(c.conclusion());
-        let statement = c.statement();
-        v["claim"] = json!(statement);
+        v["claim"] = json!(c.statement());
         if self.show(Part::Certificate) {
             let text = c.export(b)?;
-            let len = statement
-                .variables
-                .iter()
-                .fold(statement.left.len() + text.len(), |n, x| {
-                    n.saturating_add(x.len())
-                });
+            let len = v["claim"].to_string().len().saturating_add(text.len());
             if len > b.limits().input_bytes {
                 return Err(Error::Resource(rustmath::Resource::Input));
             }
             v["certificate"] = json!(c.certificate());
+        }
+        Ok(v)
+    }
+
+    pub fn solved(&self, c: &Checked, b: &mut Budget) -> Result<Value> {
+        let mut v = self.checked(c);
+        if self.show(Part::SolutionPoints) && c.conclusion().status == Status::Certified {
+            v["solution_points"] = json!(c.solution_points(b)?);
         }
         Ok(v)
     }

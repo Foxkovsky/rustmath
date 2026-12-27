@@ -106,7 +106,9 @@ serialization or replay budget.
 `Checked::finite_solutions` requires a certified solve result. It returns
 `Some(values)` in increasing order for a finite set, including an empty
 vector when there is no solution. `None` denotes an infinite set. A
-failed computation or inconsistent premises give an error.
+failed computation or inconsistent premises give an error. Use
+`Checked::solution_points` for reusable LaTeX descriptors of the same
+finite set without another root search.
 
 ```rust
 use rustmath::{AtPoint, Error, Order, Query, Session};

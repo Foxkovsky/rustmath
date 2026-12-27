@@ -35,7 +35,7 @@ fn info() -> Value {
         "status":"ok","input":"latex","default_interpretation":"school","interpretations":["school","programmable"],
         "tools":catalog::list().iter().map(|t|t["name"].clone()).collect::<Vec<_>>(),
         "domain":"one real variable or a real affine system with explicit ordered variables and rational coefficients",
-        "supported":["exact rectangular linear systems with checked free coordinates","integer powers","outer absolute value or principal square root of a rational function",
+        "supported":["rational evaluation at exact algebraic points","exact rectangular linear systems with checked free coordinates","integer powers","outer absolute value or principal square root of a rational function",
             "standalone ordered-field Lean 4 proof candidates","single-pass first-order structural replacement","scoped definitions and lexical closures","strict lists, map and composition","bounded recursion",
             "comparisons and three-valued logic","exact real solutions","scoped proof graphs","verified step and chain repairs","rational simplification","rational derivatives with domain checks"],
         "limits":{"frame_bytes":crate::wire::MAX_LINE,"response_bytes":crate::wire::MAX_OUTPUT,
@@ -49,11 +49,12 @@ fn info() -> Value {
                 {"kind":"step","from":0,"to":"x+2=x^2","goal":"implies","reason":{"rule":"square"}},
                 {"kind":"filter","from":1,"to":"x=2"}]}},
             {"name":"evaluate","arguments":{"interpretation":"programmable","expression":r"\operatorname{map}(x\mapsto x^2,\operatorname{list}(1,2,3))"}},
+            {"name":"evaluate","arguments":{"expression":"1/(x-3)","at":r"\sqrt{2}","detail":"proof"}},
             {"name":"simplify","arguments":{"expression":r"\frac{x^2-1}{x-1}"}}
         ],
         "limitations":["No general parameter or transcendental proofs","An unresolved obligation prevents acceptance",
             "Program expansion is outside the proof boundary. Replay the displayed expanded claims.",
-            "Set notation and isolated roots in answers are display forms"]
+            "Use solution_points and exact for point inputs. Set notation is for display."]
     })
 }
 
@@ -119,6 +120,9 @@ fn run(
     };
     let mut response = match spec.name {
         "parse" => parse_info(&s, expr()?, b)?,
+        "evaluate" | "verify_certificate" if args.get("at").is_some() => {
+            point(&s, spec.name, args, view, b)?
+        }
         "evaluate" => view.evaluate(&s.evaluate(expr()?, b)?, b)?,
         "check_equivalence" | "find_counterexample" => view.checked(&s.run(relation()?, b)?),
         "verify_step" => {
@@ -139,7 +143,7 @@ fn run(
         "solve" | "verify_certificate" if args.get("variables").is_some() => {
             system(&s, spec.name, args, view, b)?
         }
-        "solve" => view.checked(&s.solve(expr()?, b)?),
+        "solve" => view.solved(&s.solve(expr()?, b)?, b)?,
         "simplify" => view.rewrite(&s.simplify(expr()?, b)?),
         "transform" | "differentiate" => view.rewrite(&transform(&s, spec.name, args, b)?),
         "analyze" => view.checked(&s.run(Query::sign(expr()?), b)?),
@@ -148,11 +152,31 @@ fn run(
     };
     if s.context().mode() == Interpretation::Programmable
         && !replay
-        && !matches!(spec.name, "parse" | "evaluate")
+        && spec.name != "parse"
+        && (spec.name != "evaluate" || args.get("at").is_some())
     {
         response["expansion"] = json!({"certified":false,"proof_scope":"expanded_claims_only"});
     }
     Ok(response)
+}
+
+fn point(s: &Session, name: &str, args: &Value, view: &View, b: &mut Budget) -> Result<Value> {
+    let at = field(args, "at")?;
+    let checked = if name == "evaluate" {
+        s.evaluate_at(field(args, "expression")?, at, b)?
+    } else {
+        if args["goal"] != "value" || args.get("right").is_some() || args.get("variables").is_some()
+        {
+            return Err(Error::Invalid("expected a single value claim with at"));
+        }
+        s.verify_value_certificate(
+            field(args, "left")?,
+            at,
+            &args["certificate"].to_string(),
+            b,
+        )?
+    };
+    view.bound(&checked, b)
 }
 
 fn system(s: &Session, name: &str, args: &Value, view: &View, b: &mut Budget) -> Result<Value> {
@@ -174,7 +198,7 @@ fn system(s: &Session, name: &str, args: &Value, view: &View, b: &mut Budget) ->
             b,
         )?
     };
-    view.linear(&checked, b)
+    view.bound(&checked, b)
 }
 
 fn evidence(s: &Session, name: &str, args: &Value, view: &View, b: &mut Budget) -> Result<Value> {
@@ -189,7 +213,11 @@ fn evidence(s: &Session, name: &str, args: &Value, view: &View, b: &mut Budget) 
         s.run(q, b)?
     };
     if name == "verify_certificate" {
-        return Ok(view.checked(&checked));
+        return if q.goal == Goal::Solve {
+            view.solved(&checked, b)
+        } else {
+            Ok(view.checked(&checked))
+        };
     }
     let export = checked.export_lean(b)?;
     Ok(json!({
