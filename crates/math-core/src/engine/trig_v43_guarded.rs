@@ -11,11 +11,10 @@ use std::collections::BTreeSet;
 use crate::ast::{
     Answer, BaseSet, Completeness, Confidence, Domain, Expr, FuncKind, MathConst, MethodId,
     Obligation, Opts, PeriodicFamily, RelOp, Report, RuleId, Solution, Step, StepKind, SymbolId,
-    Unsupported, VerifyFailure,
+    Unsupported,
 };
 use crate::canon::{canon, canon_expand};
 use crate::num::Rat;
-use crate::verify::verify;
 
 use super::alg_eq::difference;
 use super::exp_subst_common::{eval_const_rat, has_var_exp};
@@ -92,23 +91,9 @@ pub(super) fn solve_trig_branches(
         disc: &disc,
         witness: wit.as_ref(),
     };
-    let sol = build_sol(&spec, domain.clone(), Confidence::Proved);
-    let rep = verify(&sol);
-    if rep.passed() {
-        return Ok(Some((sol, rep)));
-    }
-    let only_downgrade = rep
-        .step_reports
-        .iter()
-        .any(|s| s.failure == Some(VerifyFailure::FalseProvedDowngrade));
-    if !kept.is_empty() && only_downgrade {
-        let sol_n = build_sol(&spec, domain, Confidence::Numeric);
-        let rep_n = verify(&sol_n);
-        if rep_n.passed() {
-            return Ok(Some((sol_n, rep_n)));
-        }
-    }
-    Ok(None)
+    Ok(super::runner_commit::verified_candidates(build_sol(
+        &spec, domain,
+    )))
 }
 
 fn solve_sub_eq(eq: &Expr, var: &SymbolId, depth: usize) -> Option<Vec<(Expr, Expr)>> {
@@ -214,7 +199,8 @@ fn build_answer_meta(spec: &SolSpec<'_>) -> (Answer, Obligation, &'static str) {
     )
 }
 
-fn build_sol(spec: &SolSpec<'_>, domain: Domain, confidence: Confidence) -> Solution {
+fn build_sol(spec: &SolSpec<'_>, domain: Domain) -> Solution {
+    let confidence = Confidence::Proved;
     let mut args = Vec::with_capacity(spec.disc.len() * 2 + usize::from(spec.witness.is_some()));
     if let Some(w) = spec.witness {
         args.push(w.clone());

@@ -20,14 +20,23 @@ mod num;
 mod scan;
 
 use crate::ast::{
-    Answer, BaseSet, Completeness, Confidence, Expr, FuncKind, MathConst, Obligation, RelOp, Step,
-    StepKind, SymbolId, VerifyFailure,
+    Answer, BaseSet, Confidence, Expr, FuncKind, MathConst, Obligation, RelOp, Step, StepKind,
+    SymbolId, VerifyFailure,
 };
 
 use super::domain_check;
 use super::obligations::VerificationContext;
 
 use num::NumVerdict;
+
+// The same proof also applies to a conclusion following an injectivity
+// transformation. Always compute the full pullback from the original equation.
+pub(super) fn log_preimage(ctx: &VerificationContext<'_>, var: &SymbolId) -> Option<bool> {
+    let Expr::Rel(RelOp::Eq, l, r) = ctx.original_problem else {
+        return None;
+    };
+    exact_trans::verify_log_rationalized(ctx, RelOp::Eq, l, r, var)
+}
 
 /// Independently verifies a 1-variable log/exp/rad/abs conclusion step.
 /// Returns `None` for any step outside this verifier's scope.
@@ -43,6 +52,11 @@ pub(crate) fn check(
     };
     if !domain_check::intrinsic_only(ctx.active_domain, ctx.original_problem) {
         return Some(Err(fail));
+    }
+    if matches!(ctx.answer, Some(Answer::NoSolution { .. }))
+        && super::sym_surd_interval::incompatible(ctx.original_problem, &var)
+    {
+        return Some(Ok(Confidence::Proved));
     }
     if let Some(exact_ok) = exact::try_verify_exact(ctx, op, left, right, &var) {
         return Some(if exact_ok {
@@ -67,6 +81,7 @@ fn match_step_scope<'a>(
     if ctx.active_domain.base_set != BaseSet::Real
         || step.kind != StepKind::Conclusion
         || step.before != step.after
+        || &step.before != ctx.original_problem
         || step.detail.is_some()
         || !step.substeps.is_empty()
         || !step.args.is_empty()
@@ -108,20 +123,14 @@ fn check_obligation_shape(ob: &Obligation, ans: &Answer, op: RelOp, var: &Symbol
                 ShapeCheck::Ok(VerifyFailure::IntervalSignMismatch)
             }
         }
-        (
-            Obligation::RootIsolation { .. },
-            Answer::RootSet {
-                roots,
-                completeness,
-            },
-        ) => check_rootset_shape(op, roots, *completeness),
-        (
-            Obligation::DomainFilter { discarded },
-            Answer::RootSet {
-                roots,
-                completeness,
-            },
-        ) if discarded.is_empty() => check_rootset_shape(op, roots, *completeness),
+        (Obligation::RootIsolation { .. }, Answer::RootSet { roots, .. }) => {
+            check_rootset_shape(op, roots)
+        }
+        (Obligation::DomainFilter { discarded }, Answer::RootSet { roots, .. })
+            if discarded.is_empty() =>
+        {
+            check_rootset_shape(op, roots)
+        }
         (
             Obligation::NoSolutionProof,
             Answer::NoSolution {
@@ -132,13 +141,8 @@ fn check_obligation_shape(ob: &Obligation, ans: &Answer, op: RelOp, var: &Symbol
     }
 }
 
-fn check_rootset_shape(
-    op: RelOp,
-    roots: &[crate::ast::Root],
-    completeness: Completeness,
-) -> ShapeCheck {
+fn check_rootset_shape(op: RelOp, roots: &[crate::ast::Root]) -> ShapeCheck {
     if op != RelOp::Eq
-        || completeness != Completeness::Complete
         || roots.is_empty()
         || roots.len() > 64
         || roots.iter().any(|r| r.multiplicity == 0)

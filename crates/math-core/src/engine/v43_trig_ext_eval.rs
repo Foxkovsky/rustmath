@@ -16,7 +16,7 @@ const NONNEG_TOL: f64 = 1e-9;
 
 pub(super) use super::build::{
     build_interval_sol, build_no_sol, build_periodic_ineq_sol, build_periodic_sol, build_roots_sol,
-    build_sys_no_sol, build_sys_sol, finalize_verified,
+    build_sys_no_sol, build_sys_sol,
 };
 
 pub(super) fn eval_f64_var(expr: &Expr, var: &SymbolId, x: f64) -> Option<f64> {

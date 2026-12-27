@@ -251,41 +251,39 @@ fn first_inv_arg(expr: &Expr, p1: FuncKind, p2: FuncKind, var: &SymbolId) -> Opt
     found
 }
 
+// Let P denote a formal, nonzero angle scale. All monomials must
+// have one and the same degree in P after substituting u = P*t.
 fn complementary_homog_poly(diff: &Expr, p1: FuncKind, p2: FuncKind, u: &Expr) -> Option<UniPoly> {
-    let t_sym = SymbolId::new("__t_inv");
-    let eval_at = |ps: i64| -> Option<UniPoly> {
-        let r1 = Expr::mul(vec![Expr::int(ps), Expr::Symbol(t_sym.clone())]);
-        let r2 = Expr::add(vec![
-            Expr::rat(ps, 2),
-            Expr::mul(vec![Expr::int(-1), r1.clone()]),
-        ]);
-        let sub = map_expr(diff, &mut |e| match e {
-            Expr::Func(k, fa) if *k == p1 && fa.as_slice() == [u.clone()] => Some(r1.clone()),
-            Expr::Func(k, fa) if *k == p2 && fa.as_slice() == [u.clone()] => Some(r2.clone()),
-            Expr::Const(MathConst::Pi) => Some(Expr::int(ps)),
-            _ => None,
-        });
-        UniPoly::from_expr(&sub, &t_sym).ok()?
-    };
-    let (p0, q1, q2, q3) = (eval_at(0)?, eval_at(1)?, eval_at(2)?, eval_at(3)?);
-    let deg1 = q1
-        .checked_scale(&Rat::from_i64(2))
-        .ok()
-        .is_some_and(|p| p == q2)
-        && q1
-            .checked_scale(&Rat::from_i64(3))
-            .ok()
-            .is_some_and(|p| p == q3);
-    let deg2 = q1
-        .checked_scale(&Rat::from_i64(4))
-        .ok()
-        .is_some_and(|p| p == q2)
-        && q1
-            .checked_scale(&Rat::from_i64(9))
-            .ok()
-            .is_some_and(|p| p == q3);
-    (p0.is_zero() && (deg1 || deg2) && q1.degree().is_some_and(|d| (1..=2).contains(&d)))
-        .then_some(q1)
+    let (t, scale) = (SymbolId::new("\u{1}angle"), SymbolId::new("\u{1}scale"));
+    let first = Expr::Symbol(t.clone());
+    let other = Expr::add(vec![
+        Expr::rat(1, 2),
+        Expr::mul(vec![Expr::int(-1), first.clone()]),
+    ]);
+    let normalized = diff.rewrite_scalar(&mut |e| match e {
+        Expr::Func(k, a) if (*k == p1 || *k == p2) && a.as_slice() == std::slice::from_ref(u) => {
+            Some(Expr::mul(vec![
+                Expr::Symbol(scale.clone()),
+                if *k == p1 {
+                    first.clone()
+                } else {
+                    other.clone()
+                },
+            ]))
+        }
+        Expr::Const(MathConst::Pi) => Some(Expr::Symbol(scale.clone())),
+        _ => None,
+    });
+    let terms = crate::poly::MultiPoly::from_expr(&normalized).ok()??;
+    let mut groups = terms.coeffs_in(&scale);
+    let (weight, q) = groups.pop_first()?;
+    if weight == 0 || !groups.is_empty() {
+        return None;
+    }
+    let p = UniPoly::from_expr(&q.to_expr(), &t).ok()??;
+    p.degree()
+        .is_some_and(|d| (1..=2).contains(&d))
+        .then_some(p)
 }
 
 pub(super) fn try_inv_two_term(

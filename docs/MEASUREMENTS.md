@@ -202,6 +202,40 @@ It checked minima, maxima and their complete optimizer sets. All 312
 attained results agreed. The other 156 inputs, including 36 perturbations
 that distinguish the two branches, produced no verified answer.
 
+## Exclusion and candidate coverage in the legacy engine
+
+Against `e85931dc` the internal protocol rerun went from 6,752 to 6,755
+accepted traces among the same 7,941 inputs. All earlier displayed values
+survived. In 85 textual answers the only change was a narrower coverage
+claim. Periodic results now expose that claim in the structured response
+too. This comparison uses the archived protocol conversion, independently
+of editor and native LaTeX measurements.
+
+A separate audit read the proof output of 1,069 one-step traces selected
+by method family or a real emptiness result. It found 81 numeric periodic
+sets, 55 numeric root sets and 30 numeric tuple sets. All 166 carried
+`sound_only`. Fifteen tuple checks previously marked as symbolic relied
+on samples of integer parameters. Four numerical exclusions now have
+exact witnesses from incompatible real domains or strict bounds.
+One periodic result gained an exact proof through angle reduction.
+
+The three additional candidate sets were checked separately.
+
+- With `sin(t) = 1/√3`, the product `|sin(t) sin(3t)|` equals `5/9`.
+  Both inverse branches give the same base-`9/5` logarithm, −1.
+- The zero set of `(cos x − sin x + √2) √(−x² − 7x − 12)` includes
+  the two endpoints −4 and −3 and the interior contact −5π/4.
+- For `t = 3^(3^x)` the equation `t + 3/t = 4` gives 1 and 3. Only
+  3 is attainable, at `x = 0`.
+
+A generated replay run with seed `0x15aafc23` accepted all 516 valid
+claims and rejected all 721 invalid ones, including perturbations smaller
+than floating-point resolution. Independent substitution and log-chart
+runs covered 792 and 960 generated problems respectively. The permanent
+regression examples are in `math-core/tests/finite_sampling.rs`.
+These numbers concern the legacy checker. Version 2 certificates have
+a separate acceptance path.
+
 ## Checker isolation
 
 At `74e60777`, before separating historical replay, the `math-cert`

@@ -146,7 +146,12 @@ pub fn answer_json(answer: &Answer) -> Value {
             "kind": "diverges",
             "divergence": divergence_name(*kind),
         }),
-        Answer::PeriodicSet { var, families, .. } => json!({
+        Answer::PeriodicSet {
+            var,
+            families,
+            completeness,
+        } => json!({
+            "completeness": crate::json_out::completeness_name(*completeness),
             "kind": "periodic_set",
             "var": var.as_str(),
             "families": families.iter().map(|family| json!({

@@ -254,7 +254,7 @@ fn has_pi(e: &Expr) -> bool {
 
 fn simplify_affine_const(expr: &Expr, a: &Rat, b: &Rat) -> Option<Expr> {
     let pi_sym = SymbolId::new("__pi");
-    let replaced = replace_pi(expr, &pi_sym);
+    let replaced = expr.formal_pi(&pi_sym)?;
     let poly = crate::poly::unipoly::UniPoly::from_expr(&replaced, &pi_sym).ok()??;
     if poly.degree().unwrap_or(0) > 1 {
         return None;
@@ -269,16 +269,6 @@ fn simplify_affine_const(expr: &Expr, a: &Rat, b: &Rat) -> Option<Expr> {
     } else {
         Expr::mul(vec![Expr::Rat(c1), Expr::constant(MathConst::Pi)])
     })
-}
-
-fn replace_pi(expr: &Expr, sym: &SymbolId) -> Expr {
-    match expr {
-        Expr::Const(MathConst::Pi) => Expr::Symbol(sym.clone()),
-        Expr::Add(v) => Expr::add(v.iter().map(|e| replace_pi(e, sym)).collect()),
-        Expr::Mul(v) => Expr::mul(v.iter().map(|e| replace_pi(e, sym)).collect()),
-        Expr::Pow(l, r) => Expr::pow(replace_pi(l, sym), replace_pi(r, sym)),
-        other => other.clone(),
-    }
 }
 
 fn fold_const_special_trig(expr: &Expr) -> Expr {
@@ -319,7 +309,7 @@ fn fold_const_special_trig(expr: &Expr) -> Expr {
 
 fn const_pi_multiple(expr: &Expr) -> Option<Rat> {
     let pi_sym = SymbolId::new("__pi");
-    let replaced = replace_pi(expr, &pi_sym);
+    let replaced = expr.formal_pi(&pi_sym)?;
     let poly = crate::poly::unipoly::UniPoly::from_expr(&replaced, &pi_sym).ok()??;
     (poly.degree() == Some(1) && poly.coeff(0).is_zero()).then(|| poly.coeff(1))
 }

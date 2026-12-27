@@ -309,58 +309,45 @@ fn expected_complementary_roots(left: &Expr, right: &Expr, var: &SymbolId) -> Op
     None
 }
 
+/// Verify homogeneity by exact coefficient extraction in two formal
+/// indeterminates. Evaluation at finitely many integer scales would miss
+/// nonhomogeneous terms vanishing on those samples.
 fn complementary_poly_tcb(diff: &Expr, p1: FuncKind, p2: FuncKind, u: &Expr) -> Option<UniPoly> {
-    let t_sym = SymbolId::new("__t_v_inv");
-    let eval_at = |ps: i64| -> Option<UniPoly> {
-        let r1 = Expr::mul(vec![Expr::int(ps), Expr::Symbol(t_sym.clone())]);
-        let r2 = Expr::add(vec![
-            Expr::rat(ps, 2),
-            Expr::mul(vec![Expr::int(-1), r1.clone()]),
-        ]);
-        let sub = subst_inv_pair(diff, p1, p2, u, &r1, &r2, ps);
-        UniPoly::from_expr(&sub, &t_sym).ok()?
-    };
-    let (p0, q1, q2, q3) = (eval_at(0)?, eval_at(1)?, eval_at(2)?, eval_at(3)?);
-    let deg1 = q1
-        .checked_scale(&Rat::from_i64(2))
-        .ok()
-        .is_some_and(|p| p == q2)
-        && q1
-            .checked_scale(&Rat::from_i64(3))
-            .ok()
-            .is_some_and(|p| p == q3);
-    let deg2 = q1
-        .checked_scale(&Rat::from_i64(4))
-        .ok()
-        .is_some_and(|p| p == q2)
-        && q1
-            .checked_scale(&Rat::from_i64(9))
-            .ok()
-            .is_some_and(|p| p == q3);
-    (p0.is_zero() && (deg1 || deg2) && q1.degree().is_some_and(|d| (1..=2).contains(&d)))
-        .then_some(q1)
-}
-
-fn subst_inv_pair(
-    e: &Expr,
-    p1: FuncKind,
-    p2: FuncKind,
-    u: &Expr,
-    r1: &Expr,
-    r2: &Expr,
-    ps: i64,
-) -> Expr {
-    let rec = |x: &Expr| subst_inv_pair(x, p1, p2, u, r1, r2, ps);
-    match e {
-        Expr::Func(k, a) if *k == p1 && a.as_slice() == [u.clone()] => r1.clone(),
-        Expr::Func(k, a) if *k == p2 && a.as_slice() == [u.clone()] => r2.clone(),
-        Expr::Const(MathConst::Pi) => Expr::int(ps),
-        Expr::Add(xs) => Expr::add(xs.iter().map(rec).collect()),
-        Expr::Mul(xs) => Expr::mul(xs.iter().map(rec).collect()),
-        Expr::Pow(b, ex) => Expr::pow(rec(b), rec(ex)),
-        Expr::Func(k, a) => Expr::func(*k, a.iter().map(rec).collect()),
-        _ => e.clone(),
+    let t = SymbolId::new("\u{1}theta");
+    let scale = eval::const_atom("pi");
+    let pi = Expr::Const(MathConst::Pi);
+    let theta = Expr::mul(vec![pi.clone(), Expr::Symbol(t.clone())]);
+    let complement = Expr::add(vec![
+        Expr::mul(vec![Expr::rat(1, 2), pi.clone()]),
+        Expr::mul(vec![Expr::int(-1), theta.clone()]),
+    ]);
+    let expr = diff.rewrite_scalar(&mut |e| match e {
+        Expr::Func(k, a) if a.as_slice() == std::slice::from_ref(u) && *k == p1 => {
+            Some(theta.clone())
+        }
+        Expr::Func(k, a) if a.as_slice() == std::slice::from_ref(u) && *k == p2 => {
+            Some(complement.clone())
+        }
+        _ => None,
+    });
+    // The affine argument is total. No guard in the angle variable
+    // may be silently dropped by normalizing the polynomial.
+    if !crate::verify::root_poles::required(&expr, crate::ast::BaseSet::Real).is_empty() {
+        return None;
     }
+    let mut reduced = eval::Polynomial::new();
+    let mut common = None;
+    for (mut monomial, value) in eval::polynomial(&expr).ok()?? {
+        let weight = monomial.remove(&scale)?;
+        if weight <= 0 || common.replace(weight).is_some_and(|w| w != weight) {
+            return None;
+        }
+        reduced.insert(monomial, value);
+    }
+    let p = crate::verify::rational_eval::to_unipoly(&reduced, &t)?;
+    p.degree()
+        .is_some_and(|d| (1..=2).contains(&d))
+        .then_some(p)
 }
 
 fn tcb_unit_pi_ratio(r: &Rat, k: &QuadSurd) -> Option<bool> {
@@ -412,7 +399,7 @@ fn in_range_tcb(v: &QuadSurd, lo: &QuadSurd, hi: &QuadSurd, closed: bool) -> Opt
 
 fn inv_root_tcb(fwd: FuncKind, th: &QuadSurd, a: &Rat, b: &Rat) -> Option<Expr> {
     let ang = Expr::mul(vec![th.to_expr(), Expr::constant(MathConst::Pi)]);
-    let u_val = Expr::func(fwd, vec![ang]);
+    let u_val = tcb_fold_const_trig(&Expr::func(fwd, vec![ang]));
     let shifted = Expr::add(vec![u_val, rat_to_ast(&b.neg_val())]);
     Some(Expr::mul(vec![
         shifted,

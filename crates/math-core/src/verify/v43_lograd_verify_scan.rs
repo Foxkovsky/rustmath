@@ -1,4 +1,4 @@
-//! Grid-probing, bisection completeness scanner, and interval geometry helpers
+//! Grid-probing, bisection, and interval geometry helpers
 //! for `v43_lograd_verify_num`.
 #![forbid(unsafe_code)]
 
@@ -61,63 +61,6 @@ pub(super) fn check_cells_and_rays(
         }
     }
     NumVerdict::Pass
-}
-
-pub(super) fn scan_missing_eq_root(
-    left: &Expr,
-    right: &Expr,
-    var: &SymbolId,
-    master: &[f64],
-    claimed: &[f64],
-) -> bool {
-    let is_claimed = |x: f64| {
-        claimed
-            .iter()
-            .any(|&r| (x - r).abs() <= 1e-4 * (1.0 + r.abs()))
-    };
-    let probes = build_grid_probes(master);
-    let mut prev: Option<(f64, f64)> = None;
-    for &x in &probes {
-        match eval_diff_f64(left, right, var, x, false) {
-            EvalDiff::Ok(d, mag) => {
-                if d.abs() <= 1e-11 * mag
-                    && !is_claimed(x)
-                    && is_local_zero_min(left, right, var, x, d.abs())
-                {
-                    return true;
-                }
-                if let Some((px, pd)) = prev
-                    && ((pd < 0.0 && d > 0.0) || (pd > 0.0 && d < 0.0))
-                    && let Some(root) = bisect_root(left, right, var, px, x, pd)
-                    && !is_claimed(root)
-                {
-                    return true;
-                }
-                prev = Some((x, d));
-            }
-            EvalDiff::OutOfDomain | EvalDiff::Overflow => prev = None,
-        }
-    }
-    false
-}
-
-pub(super) fn is_local_zero_min(
-    left: &Expr,
-    right: &Expr,
-    var: &SymbolId,
-    x: f64,
-    abs_d: f64,
-) -> bool {
-    let h = 1e-3 * (1.0 + x.abs());
-    let l_ok = matches!(
-        eval_diff_f64(left, right, var, x - h, false),
-        EvalDiff::Ok(dl, _) if dl.abs() > abs_d * 1.5
-    );
-    let r_ok = matches!(
-        eval_diff_f64(left, right, var, x + h, false),
-        EvalDiff::Ok(dr, _) if dr.abs() > abs_d * 1.5
-    );
-    l_ok && r_ok
 }
 
 pub(super) fn bisect_root(

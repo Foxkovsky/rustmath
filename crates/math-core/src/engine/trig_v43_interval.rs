@@ -19,7 +19,7 @@ use crate::canon::canon;
 use crate::verify::trig_v43_interval_verify::{
     Bounds, const_eq, expand_fams, extract_bound, parse_fams, simplify_const, trig_period_pi,
 };
-use crate::verify::{domain_check_const, domain_check_substitute, verify};
+use crate::verify::{domain_check_const, domain_check_substitute};
 
 use build::{
     build_box_root_answer, build_interval_answer, build_periodic_guard_answer, build_root_answer,
@@ -136,25 +136,18 @@ fn dispatch_sub_answer(
             "trig_eq_no_solution",
             Obligation::NoSolutionProof,
         )),
-        Answer::RootSet {
-            roots,
-            completeness: Completeness::Complete,
-        } => build_root_answer(
+        Answer::RootSet { roots, .. } => build_root_answer(
             roots.iter().map(|r| r.expr.clone()).collect(),
             bnd,
             others,
             var,
         ),
-        Answer::PeriodicSet {
-            families,
-            completeness: Completeness::Complete,
-            ..
-        } if has_box => build_box_root_answer(families, bnd, others, var),
-        Answer::PeriodicSet {
-            families,
-            completeness: Completeness::Complete,
-            ..
-        } if no_box && !others.is_empty() => build_periodic_guard_answer(families, others, var),
+        Answer::PeriodicSet { families, .. } if has_box => {
+            build_box_root_answer(families, bnd, others, var)
+        }
+        Answer::PeriodicSet { families, .. } if no_box && !others.is_empty() => {
+            build_periodic_guard_answer(families, others, var)
+        }
         Answer::PeriodicIntervalSet { .. } | Answer::IntervalSet { .. }
             if has_box && others.is_empty() =>
         {
@@ -216,15 +209,8 @@ fn set_builder_pts(sub_ans: &Answer, target: &Expr, var: &SymbolId) -> Option<Ve
         Answer::NoSolution {
             base_set: BaseSet::Real,
         } => Some(Vec::new()),
-        Answer::RootSet {
-            roots,
-            completeness: Completeness::Complete,
-        } => Some(roots.iter().map(|r| r.expr.clone()).collect()),
-        Answer::PeriodicSet {
-            families,
-            completeness: Completeness::Complete,
-            ..
-        } => {
+        Answer::RootSet { roots, .. } => Some(roots.iter().map(|r| r.expr.clone()).collect()),
+        Answer::PeriodicSet { families, .. } => {
             let mut lcm = trig_period_pi(target, var)?;
             let src = parse_fams(families, var, false, &mut lcm)?;
             expand_fams(&src, &lcm, false)
@@ -251,7 +237,15 @@ fn finalize(
         answer: sub_sol.answer.clone(),
         confidence: sub_sol.confidence,
     };
-    let build = |conf: Confidence| {
+    let mut answer = answer;
+    if sub_sol.answer.completeness() == Some(Completeness::SoundOnly)
+        || sub_sol.confidence == Confidence::Numeric
+            && (answer.completeness().is_some() || matches!(answer, Answer::NoSolution { .. }))
+    {
+        answer.restrict_to_witnesses()?;
+    }
+    let conf = sub_sol.confidence;
+    let solution = {
         let step = Step::conclusion(
             RuleId::new(rule),
             input.clone(),
@@ -260,30 +254,18 @@ fn finalize(
             conf,
             Vec::new(),
         )
-        .with_detail(StepDetail::SubProof(Box::new(sub.clone())));
+        .with_detail(StepDetail::SubProof(Box::new(sub)));
         Solution {
             problem: input.clone(),
             method: sub_sol.method,
             target_vars: vec![var.clone()],
             steps: vec![step],
-            answer: answer.clone(),
+            answer,
             alternatives: Vec::new(),
             domain: Domain::real(),
             confidence: conf,
             alternative_eligible_count: 1,
         }
     };
-    let first = build(sub_sol.confidence);
-    let report = verify(&first);
-    if report.passed() {
-        return Some((first, report));
-    }
-    if sub_sol.confidence == Confidence::Proved {
-        let fallback = build(Confidence::Numeric);
-        let fallback_report = verify(&fallback);
-        if fallback_report.passed() {
-            return Some((fallback, fallback_report));
-        }
-    }
-    None
+    super::runner_commit::verified_candidates(solution)
 }

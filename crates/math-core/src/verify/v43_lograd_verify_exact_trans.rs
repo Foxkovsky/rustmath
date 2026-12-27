@@ -9,7 +9,7 @@ use crate::canon::surd::QuadSurd;
 use crate::poly::unipoly::UniPoly;
 
 use super::super::obligations::VerificationContext;
-use super::super::{eval, exact_eval, interval_roots};
+use super::super::{eval, exact_eval, interval_roots, root_poles};
 use super::exact::{
     build_surd_intervals, cert_roots, exact_in_domain, match_surd_answer, poly_pow_tcb, rat_poly_of,
 };
@@ -34,7 +34,17 @@ pub(super) fn verify_log_rationalized(
     right: &Expr,
     var: &SymbolId,
 ) -> Option<bool> {
-    let (factors, pos_pairs, neq_polys) = extract_log_rat_model(left, right, var)?;
+    let (op, left, right) = strip_shared_exponents(op, left, right);
+    let (factors, pos_pairs, mut neq_polys) = extract_log_rat_model(left, right, var)?;
+    // The model includes both positive arguments and the common positive
+    // base. Collect exclusions *before* clearing denominators or zeroth powers.
+    let guards = root_poles::required(ctx.original_problem, crate::ast::BaseSet::Real);
+    for guard in guards {
+        if let crate::ast::Constraint::NonZero(e) = guard {
+            let (n, d) = rat_poly_of(&e, var)?;
+            neq_polys.extend([n, d]);
+        }
+    }
     let mut crits = Vec::new();
     for p in factors.iter().chain(neq_polys.iter()) {
         crits.extend(cert_roots(p)?);
@@ -48,6 +58,28 @@ pub(super) fn verify_log_rationalized(
         eval_log_rat_point(&factors, &pos_pairs, &neq_polys, op, pt)
     })?;
     Some(match_surd_answer(ctx.answer?, op, var, &expected))
+}
+
+// For a constant b > 0, b != 1, the two real powers have exactly the
+// domains of their exponents. The direction is reversed iff b < 1.
+fn strip_shared_exponents<'a>(
+    mut op: RelOp,
+    mut l: &'a Expr,
+    mut r: &'a Expr,
+) -> (RelOp, &'a Expr, &'a Expr) {
+    while let (Expr::Pow(b, u), Expr::Pow(c, v)) = (l, r)
+        && b == c
+        && b.free_symbols().is_empty()
+        && let Some(base) = exact_eval::constant_rational(b)
+        && base.is_positive()
+        && !base.is_one()
+    {
+        if base < crate::num::Rat::one() {
+            op = op.converse();
+        }
+        (l, r) = (u, v);
+    }
+    (op, l, r)
 }
 
 fn eval_log_rat_point(
@@ -125,7 +157,7 @@ fn extract_log_const_model(left: &Expr, right: &Expr, var: &SymbolId) -> Option<
         return None;
     };
     let (p_i, q_i) = (c_rat.numer().to_i64()?, c_rat.denom().to_i64()?);
-    if p_i.abs() > 4 || !(1..=3).contains(&q_i) {
+    if p_i.unsigned_abs() > 4 || !(1..=3).contains(&q_i) {
         return None;
     }
     let (bn, bd) = rat_poly_of(&base, var)?;

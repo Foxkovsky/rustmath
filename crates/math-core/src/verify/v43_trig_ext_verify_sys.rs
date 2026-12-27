@@ -1,7 +1,7 @@
 //! Independent TCB verifier for trigonometric systems
 //! (`Obligation::NonlinearSystemProof`): verifies 2..=3 variable `SolutionTuples`
 //! via multi-point independent evaluation + guards, and `NoSolution` via exact
-//! contradiction or 1-variable dense scan.
+//! contradiction only.
 
 #![forbid(unsafe_code)]
 
@@ -13,13 +13,15 @@ use crate::ast::{
 
 use super::super::chain_equiv::chain_equiv;
 use super::super::domain_check::intrinsic_only;
+use super::super::eval;
 use super::super::obligations::VerificationContext;
 use super::super::trig_equiv::equivalent;
-use super::roots::{exact_no_solution_proof, numeric_no_solution_scan};
+use super::bounds::impossible;
 use super::util::{
     EQ_TOL, POLE_TOL, tcb_eval_env, tcb_guards, tcb_guards_hold_env, tcb_has_trig_or_inv,
     tcb_holds_f64,
 };
+use crate::canon::surd::QuadSurd as Q;
 
 /// Verifies trigonometric systems under `Obligation::NonlinearSystemProof`.
 /// Returns `None` when the step is not verified here so other verifiers run.
@@ -50,19 +52,21 @@ pub(crate) fn check_system(
     }
     let (eqs, ineqs) = split_sys_rels(items)?;
     match ctx.answer {
-        Some(Answer::SolutionTuples { vars, tuples, .. }) if ctx.target_vars.len() >= 2 => {
-            verify_sys_tuples(
-                ctx.original_problem,
-                vars,
-                ctx.target_vars,
-                tuples,
-                &eqs,
-                &ineqs,
-            )
-        }
+        Some(Answer::SolutionTuples {
+            vars,
+            tuples,
+            completeness: crate::ast::Completeness::SoundOnly,
+        }) if ctx.target_vars.len() >= 2 => verify_sys_tuples(
+            ctx.original_problem,
+            vars,
+            ctx.target_vars,
+            tuples,
+            &eqs,
+            &ineqs,
+        ),
         Some(Answer::NoSolution {
             base_set: BaseSet::Real,
-        }) => verify_sys_no_solution(ctx.original_problem, ctx.target_vars, &eqs, step.confidence),
+        }) => verify_sys_no_solution(ctx.original_problem, ctx.target_vars, &eqs),
         _ => None,
     }
 }
@@ -136,14 +140,13 @@ fn check_tuple_exact(tup: &BTreeMap<SymbolId, Expr>, eqs: &[&Expr]) -> bool {
 }
 
 fn sub_map_tcb(e: &Expr, map: &BTreeMap<SymbolId, Expr>) -> Expr {
-    match e {
-        Expr::Symbol(s) => map.get(s).cloned().unwrap_or_else(|| e.clone()),
-        Expr::Add(xs) => Expr::add(xs.iter().map(|x| sub_map_tcb(x, map)).collect()),
-        Expr::Mul(xs) => Expr::mul(xs.iter().map(|x| sub_map_tcb(x, map)).collect()),
-        Expr::Pow(b, ex) => Expr::pow(sub_map_tcb(b, map), sub_map_tcb(ex, map)),
-        Expr::Func(k, a) => Expr::func(*k, a.iter().map(|x| sub_map_tcb(x, map)).collect()),
-        _ => e.clone(),
-    }
+    e.rewrite_scalar(&mut |node| {
+        if let Expr::Symbol(s) = node {
+            map.get(s).cloned()
+        } else {
+            None
+        }
+    })
 }
 
 fn check_tuple_samples(
@@ -225,47 +228,41 @@ fn verify_sys_no_solution(
     problem: &Expr,
     vars: &[SymbolId],
     eqs: &[&Expr],
-    step_conf: Confidence,
 ) -> Option<Result<Confidence, VerifyFailure>> {
-    if vars.len() == 1 {
-        if exact_no_solution_proof(problem, &vars[0]) {
-            return Some(Ok(Confidence::Proved));
-        }
-        if step_conf == Confidence::Numeric && numeric_no_solution_scan(problem, &vars[0]) {
-            return Some(Ok(Confidence::Numeric));
-        }
-        return None;
-    }
-    // 2-variable exact contradiction: linear in two bounded atoms with inconsistent RHS or out-of-range solution!
-    if vars.len() == 2 && eqs.len() == 2 && prove_2var_linear_contradiction(eqs[0], eqs[1], vars) {
-        return Some(Ok(Confidence::Proved));
-    }
-    None
+    let empty = match vars {
+        [var] => impossible(problem, var),
+        [_, _] if eqs.len() == 2 => prove_2var_linear_contradiction(eqs[0], eqs[1], vars)?,
+        _ => false,
+    };
+    empty.then_some(Ok(Confidence::Proved))
 }
 
-/// Independently proves a 2x2 linear system in `(u, v)` (`u, v` trig atoms) has
-/// either singular inconsistent RHS or unique `(u*, v*)` outside `[-1, 1]` for `sin`/`cos`.
-fn prove_2var_linear_contradiction(eq1: &Expr, eq2: &Expr, vars: &[SymbolId]) -> bool {
-    let Some((u, v)) = find_two_trig_atoms(eq1, eq2, vars) else {
-        return false;
+/// A contradiction in an affine relaxation remains a contradiction when
+/// the two atoms are dependent. A feasible relaxation proves nothing.
+fn prove_2var_linear_contradiction(eq1: &Expr, eq2: &Expr, vars: &[SymbolId]) -> Option<bool> {
+    let (u, v) = find_two_trig_atoms(eq1, eq2, vars)?;
+    let (a, b, c) = coefficients(eq1, &u, &v)?;
+    let (d, e, f) = coefficients(eq2, &u, &v)?;
+    let det = |a: &Q, b: &Q, d: &Q, e: &Q| {
+        a.checked_mul(e)
+            .ok()?
+            .checked_sub(&b.checked_mul(d).ok()?)
+            .ok()
     };
-    let (Some(c1), Some(c2)) = (
-        lin_atom_coeffs_f64(eq1, &u, &v),
-        lin_atom_coeffs_f64(eq2, &u, &v),
-    ) else {
-        return false;
-    };
-    let (a1, b1, d1) = c1;
-    let (a2, b2, d2) = c2;
-    let det = a1 * b2 - a2 * b1;
-    if det.abs() < 1e-10 {
-        let num = d1 * b2 - d2 * b1;
-        return num.abs() > 1e-7;
+    let den = det(&a, &b, &d, &e)?;
+    let du = det(&b, &c, &e, &f)?;
+    let dv = det(&c, &a, &f, &d)?;
+    if den.is_zero() {
+        return Some(
+            !du.is_zero()
+                || !dv.is_zero()
+                || (a.is_zero() && b.is_zero() && !c.is_zero())
+                || (d.is_zero() && e.is_zero() && !f.is_zero()),
+        );
     }
-    let u_val = (-d1 * b2 + d2 * b1) / det;
-    let v_val = (-a1 * d2 + a2 * d1) / det;
-    (is_unit_bounded(&u) && u_val.abs() > 1.0 + 1e-6)
-        || (is_unit_bounded(&v) && v_val.abs() > 1.0 + 1e-6)
+    let limit = den.checked_pow(2).ok()?;
+    let outside = |n: &Q| Some(n.checked_pow(2).ok()?.cmp_real(&limit).ok()?.is_gt());
+    Some((is_unit_bounded(&u) && outside(&du)?) || (is_unit_bounded(&v) && outside(&dv)?))
 }
 
 fn is_unit_bounded(e: &Expr) -> bool {
@@ -304,46 +301,31 @@ fn collect_sys_atoms(e: &Expr, vars: &[SymbolId], out: &mut Vec<Expr>) {
     }
 }
 
-fn lin_atom_coeffs_f64(eq: &Expr, u: &Expr, v: &Expr) -> Option<(f64, f64, f64)> {
+fn coefficients(eq: &Expr, u: &Expr, v: &Expr) -> Option<(Q, Q, Q)> {
     let Expr::Rel(RelOp::Eq, l, r) = eq else {
         return None;
     };
-    let diff = Expr::add(vec![
-        l.as_ref().clone(),
-        Expr::mul(vec![Expr::int(-1), r.as_ref().clone()]),
-    ]);
     let (su, sv) = (SymbolId::new("__tcb_u"), SymbolId::new("__tcb_v"));
-    let rw = replace_two(&diff, u, &su, v, &sv);
-    if rw.free_symbols().iter().any(|s| s != &su && s != &sv) {
+    let names = eq.free_symbols();
+    if names.contains(&su) || names.contains(&sv) {
         return None;
     }
-    let eval_at = |uv: f64, vv: f64| {
-        let mut env = BTreeMap::new();
-        env.insert(su.clone(), uv);
-        env.insert(sv.clone(), vv);
-        tcb_eval_env(&rw, &env, 0)
+    let rewrite = |expr: &Expr| {
+        let p = expr.rewrite_scalar(&mut |x| {
+            if x == u {
+                Some(Expr::Symbol(su.clone()))
+            } else if x == v {
+                Some(Expr::Symbol(sv.clone()))
+            } else {
+                None
+            }
+        });
+        crate::verify::trig_v43_interval_verify::simplify_const(&p, 0)
     };
-    let d = eval_at(0.0, 0.0)?;
-    let a = eval_at(1.0, 0.0)? - d;
-    let b = eval_at(0.0, 1.0)? - d;
-    let chk = eval_at(2.0, -3.0)?;
-    ((2.0 * a - 3.0 * b + d - chk).abs() < 1e-7).then_some((a, b, d))
-}
-
-fn replace_two(e: &Expr, u: &Expr, su: &SymbolId, v: &Expr, sv: &SymbolId) -> Expr {
-    if e == u {
-        return Expr::Symbol(su.clone());
-    }
-    if e == v {
-        return Expr::Symbol(sv.clone());
-    }
-    match e {
-        Expr::Add(xs) => Expr::add(xs.iter().map(|x| replace_two(x, u, su, v, sv)).collect()),
-        Expr::Mul(xs) => Expr::mul(xs.iter().map(|x| replace_two(x, u, su, v, sv)).collect()),
-        Expr::Pow(b, ex) => Expr::pow(replace_two(b, u, su, v, sv), replace_two(ex, u, su, v, sv)),
-        Expr::Func(k, a) => {
-            Expr::func(*k, a.iter().map(|x| replace_two(x, u, su, v, sv)).collect())
-        }
-        _ => e.clone(),
-    }
+    let mut p = eval::difference(&rewrite(l), &rewrite(r)).ok()??;
+    let mut take = |key| p.remove(&key).unwrap_or_else(eval::zero_surd);
+    let a = take(BTreeMap::from([(su, 1)]));
+    let b = take(BTreeMap::from([(sv, 1)]));
+    let c = take(BTreeMap::new());
+    p.is_empty().then_some((a, b, c))
 }

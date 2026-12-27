@@ -188,7 +188,7 @@ pub(crate) fn check_interval(
     let guards = tcb_guards(ctx.original_problem);
     if !tcb_has_var_trig(ctx.original_problem, var) {
         return verify_const_folded_intervals(*op, left, right, var, &guards, &spans)
-            .then_some(Ok(Confidence::Proved));
+            .then_some(Ok(Confidence::Numeric));
     }
     let fbox = tcb_extract_box(ctx.original_problem, var)?;
     if spans

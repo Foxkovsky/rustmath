@@ -1,21 +1,18 @@
-//! Independent 1D numeric endpoint, root, and no-solution TCB verifier for
+//! Independent 1D numerical endpoint and candidate checks for
 //! logarithmic, exponential, radical, and absolute-value relations.
 #![forbid(unsafe_code)]
 
 use crate::ast::{
-    Answer, BaseSet, Bound, Endpoint, Expr, Interval, RelOp, Root, SymbolId, VerifyFailure,
+    Answer, Bound, Completeness, Endpoint, Expr, Interval, RelOp, Root, SymbolId, VerifyFailure,
 };
 
 use super::super::obligations::VerificationContext;
 use super::super::{domain_check, exact_eval, trans_const_eq_holds};
-use super::eval_num::{
-    EvalDiff, EvalRel, EvalVal, diff_holds, eval_const_f64, eval_diff_f64, eval_rel_f64,
-};
+use super::eval_num::{EvalDiff, EvalRel, EvalVal, eval_const_f64, eval_diff_f64, eval_rel_f64};
 use super::rel_holds_ord;
 use super::scan::{
-    NumIv, bisect_root, build_grid_probes, check_cells_and_rays, collect_domain_crits_f64,
-    in_num_ivs, is_local_zero_min, nearest_gap, parse_and_validate_num_ivs, scan_missing_eq_root,
-    sort_dedup_f64,
+    NumIv, check_cells_and_rays, collect_domain_crits_f64, in_num_ivs, nearest_gap,
+    parse_and_validate_num_ivs, sort_dedup_f64,
 };
 
 /// Outcome of the independent numeric & bisection verification pass.
@@ -25,9 +22,8 @@ pub(super) enum NumVerdict {
     Indeterminate,
 }
 
-/// Independently verifies `RootSet`, `IntervalSet`, or `NoSolution` via strict
-/// domain checking, endpoint/boundary transitions, interior & complement probing,
-/// and bisection root-completeness scanning.
+/// Finite sampling can reject proposed witnesses. It cannot prove the
+/// absence of other roots, including isolated tangencies without a sign change.
 pub(super) fn verify_numeric(
     ctx: &VerificationContext<'_>,
     op: RelOp,
@@ -36,13 +32,13 @@ pub(super) fn verify_numeric(
     var: &SymbolId,
 ) -> NumVerdict {
     match ctx.answer {
-        Some(Answer::RootSet { roots, .. }) => verify_rootset(ctx, left, right, var, roots),
+        Some(Answer::RootSet {
+            roots,
+            completeness: Completeness::SoundOnly,
+        }) => verify_rootset(ctx, left, right, var, roots),
         Some(Answer::IntervalSet { intervals, .. }) => {
             verify_intervalset(ctx, op, left, right, var, intervals)
         }
-        Some(Answer::NoSolution {
-            base_set: BaseSet::Real,
-        }) => verify_no_solution(ctx, op, left, right, var),
         _ => NumVerdict::Indeterminate,
     }
 }
@@ -81,12 +77,6 @@ fn verify_rootset(
             return NumVerdict::Reject(VerifyFailure::VietaMismatch);
         }
         vals.push(v);
-    }
-    let mut master = collect_domain_crits_f64(ctx.original_problem, var);
-    master.extend(vals.iter().copied());
-    sort_dedup_f64(&mut master);
-    if scan_missing_eq_root(left, right, var, &master, &vals) {
-        return NumVerdict::Reject(VerifyFailure::VietaMismatch);
     }
     NumVerdict::Pass
 }
@@ -274,49 +264,4 @@ fn eval_endpoint_holds(
         EvalRel::OutOfDomain => Some(false),
         EvalRel::Indeterminate => None,
     }
-}
-
-fn verify_no_solution(
-    ctx: &VerificationContext<'_>,
-    op: RelOp,
-    left: &Expr,
-    right: &Expr,
-    var: &SymbolId,
-) -> NumVerdict {
-    let mut master = collect_domain_crits_f64(ctx.original_problem, var);
-    sort_dedup_f64(&mut master);
-    for &c in &master {
-        if matches!(
-            eval_rel_f64(op, left, right, var, c, true),
-            EvalRel::Holds(true)
-        ) {
-            return NumVerdict::Reject(VerifyFailure::NoSolutionUnproved);
-        }
-    }
-    let probes = build_grid_probes(&master);
-    let mut prev: Option<(f64, f64)> = None;
-    for &x in &probes {
-        match eval_diff_f64(left, right, var, x, false) {
-            EvalDiff::Ok(d, mag) => {
-                if op != RelOp::Eq && diff_holds(op, d, mag, false) {
-                    return NumVerdict::Reject(VerifyFailure::NoSolutionUnproved);
-                }
-                if op == RelOp::Eq
-                    && d.abs() <= 1e-11 * mag
-                    && is_local_zero_min(left, right, var, x, d.abs())
-                {
-                    return NumVerdict::Reject(VerifyFailure::NoSolutionUnproved);
-                }
-                if let Some((px, pd)) = prev
-                    && ((pd < 0.0 && d > 0.0) || (pd > 0.0 && d < 0.0))
-                    && bisect_root(left, right, var, px, x, pd).is_some()
-                {
-                    return NumVerdict::Reject(VerifyFailure::NoSolutionUnproved);
-                }
-                prev = Some((x, d));
-            }
-            EvalDiff::OutOfDomain | EvalDiff::Overflow => prev = None,
-        }
-    }
-    NumVerdict::Pass
 }

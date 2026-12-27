@@ -62,8 +62,9 @@ mod sys_uv;
 
 use crate::ast::{Confidence, Expr, Opts, RelOp, Report, Solution, SymbolId, Unsupported};
 
+use super::runner_commit::verified_candidates as finalize_verified;
 use common::has_trig_or_inv;
-use eval::{build_periodic_sol, finalize_verified};
+use eval::build_periodic_sol;
 
 /// Attempts to solve a non-parametric trigonometric equation, inequality, or system
 /// over `R`, returning a TCB-verified `(Solution, Report)` only when `verify()` passes.

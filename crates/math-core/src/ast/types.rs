@@ -289,3 +289,39 @@ pub enum Unsupported {
     /// The input could not be parsed or converted.
     ParseFailure(ParseError),
 }
+
+impl Answer {
+    /// Scope of a root or assignment claim, independent of how each value was checked.
+    pub fn completeness(&self) -> Option<Completeness> {
+        match self {
+            Self::RootSet { completeness, .. }
+            | Self::PeriodicSet { completeness, .. }
+            | Self::SystemSolution { completeness, .. }
+            | Self::SolutionTuples { completeness, .. } => Some(*completeness),
+            _ => None,
+        }
+    }
+
+    /// Keep a nonempty collection of candidates without claiming exhaustiveness.
+    pub(crate) fn restrict_to_witnesses(&mut self) -> Option<()> {
+        let marker = match self {
+            Self::RootSet {
+                roots,
+                completeness,
+            } if !roots.is_empty() => completeness,
+            Self::PeriodicSet {
+                families,
+                completeness,
+                ..
+            } if !families.is_empty() => completeness,
+            Self::SolutionTuples {
+                tuples,
+                completeness,
+                ..
+            } if !tuples.is_empty() => completeness,
+            _ => return None,
+        };
+        *marker = Completeness::SoundOnly;
+        Some(())
+    }
+}

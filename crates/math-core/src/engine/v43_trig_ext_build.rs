@@ -6,40 +6,12 @@ use std::collections::BTreeMap;
 
 use crate::ast::{
     Answer, BaseSet, Completeness, Confidence, Expr, Interval, MethodId, Obligation,
-    PeriodicFamily, PeriodicInterval, Report, Root, RuleId, Solution, Step, SymbolId,
-    VerifyFailure,
+    PeriodicFamily, PeriodicInterval, Root, RuleId, Solution, Step, SymbolId,
 };
 use crate::canon::canon;
-use crate::verify::verify;
 
 use super::common::{Family, fresh_param, period_expr};
 use super::eval::intrinsic_domain;
-
-/// Verifies a solution, downgrading `Proved` -> `Numeric` only on `FalseProvedDowngrade`.
-pub(super) fn finalize_verified(mut sol: Solution) -> Option<(Solution, Report)> {
-    let report = verify(&sol);
-    if report.passed() {
-        return Some((sol, report));
-    }
-    let only_down = report
-        .cross_step_failures
-        .iter()
-        .all(|f| *f == VerifyFailure::FalseProvedDowngrade)
-        && report.step_reports.iter().all(|sr| {
-            sr.failure.is_none() || sr.failure == Some(VerifyFailure::FalseProvedDowngrade)
-        });
-    if only_down {
-        sol.confidence = Confidence::Numeric;
-        sol.steps
-            .iter_mut()
-            .for_each(|s| s.confidence = Confidence::Numeric);
-        let rep_n = verify(&sol);
-        if rep_n.passed() {
-            return Some((sol, rep_n));
-        }
-    }
-    None
-}
 
 pub(super) fn build_periodic_sol(
     input: &Expr,
@@ -67,7 +39,11 @@ pub(super) fn build_periodic_sol(
         Answer::PeriodicSet {
             var: var.clone(),
             families,
-            completeness: Completeness::Complete,
+            completeness: if conf == Confidence::Numeric {
+                Completeness::SoundOnly
+            } else {
+                Completeness::Complete
+            },
         },
         Obligation::TrigEquationProof,
         rule,
@@ -93,7 +69,11 @@ pub(super) fn build_roots_sol(
                 multiplicity: 1,
             })
             .collect(),
-        completeness: Completeness::Complete,
+        completeness: if conf == Confidence::Proved {
+            Completeness::Complete
+        } else {
+            Completeness::SoundOnly
+        },
     };
     mk_sol(
         input,
@@ -195,7 +175,7 @@ pub(super) fn build_sys_sol(
         Answer::SolutionTuples {
             vars,
             tuples,
-            completeness: Completeness::Complete,
+            completeness: Completeness::SoundOnly,
         },
         Obligation::NonlinearSystemProof,
         rule,
@@ -226,6 +206,13 @@ fn mk_sol(
     rule: &'static str,
     confidence: Confidence,
 ) -> Solution {
+    // Empty sets must survive exact replay even if a numerical search
+    // suggested the candidate. A failed search is never a certificate.
+    let confidence = if matches!(answer, Answer::NoSolution { .. }) {
+        Confidence::Proved
+    } else {
+        confidence
+    };
     let domain = intrinsic_domain(input);
     let step = Step::conclusion(
         RuleId::new(rule),

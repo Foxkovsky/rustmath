@@ -76,20 +76,9 @@ pub(super) fn pi_multiple_rat_tcb(expr: &Expr) -> Option<Rat> {
         return r.is_zero().then(Rat::zero);
     }
     let sym = SymbolId::new("__v_pi");
-    let rw = replace_pi_tcb(expr, &sym);
+    let rw = expr.formal_pi(&sym)?;
     let u = UniPoly::from_expr(&rw, &sym).ok()??;
     (u.degree() == Some(1) && u.coeff(0).is_zero()).then(|| u.coeff(1))
-}
-
-fn replace_pi_tcb(expr: &Expr, sym: &SymbolId) -> Expr {
-    match expr {
-        Expr::Const(MathConst::Pi) => Expr::Symbol(sym.clone()),
-        Expr::Add(xs) => Expr::add(xs.iter().map(|c| replace_pi_tcb(c, sym)).collect()),
-        Expr::Mul(xs) => Expr::mul(xs.iter().map(|c| replace_pi_tcb(c, sym)).collect()),
-        Expr::Pow(a, b) => Expr::pow(replace_pi_tcb(a, sym), replace_pi_tcb(b, sym)),
-        Expr::Func(k, xs) => Expr::func(*k, xs.iter().map(|c| replace_pi_tcb(c, sym)).collect()),
-        _ => expr.clone(),
-    }
 }
 
 pub(super) fn trig_pi_rat_tcb(kind: FuncKind, q: &Rat) -> Option<QuadSurd> {

@@ -15,16 +15,6 @@ use super::exp_subst_eval::{const_base_primes, eval_const_exp_rat, rat_prime_vec
 use super::interval_scan::{cell_samples, sorted_critical};
 use super::{domain_check, obligations::VerificationContext};
 
-fn flip_op(op: RelOp) -> RelOp {
-    match op {
-        RelOp::Lt => RelOp::Gt,
-        RelOp::Gt => RelOp::Lt,
-        RelOp::Le => RelOp::Ge,
-        RelOp::Ge => RelOp::Le,
-        _ => op,
-    }
-}
-
 fn log_parts(expr: &Expr) -> Option<(&Expr, Expr)> {
     match expr {
         Expr::Func(FuncKind::Log, args) if args.len() == 2 => Some((&args[0], args[1].clone())),
@@ -68,6 +58,11 @@ fn poly_in_log_x(expr: &Expr, var: &SymbolId, log_bp: &BTreeMap<i64, Rat>) -> Op
         let base_ratio = vec_ratio(log_bp, &const_base_primes(&base)?)?;
         let arg_scale = match arg {
             Expr::Symbol(s) if s == var => Rat::one(),
+            // find_log_x_base requires an actual log(x) or log(sqrt(x)).
+            // Only on that strictly positive axis can we open even powers.
+            Expr::Pow(b, k) if matches!(b.as_ref(),Expr::Symbol(x) if x==var) => {
+                Rat::from_int(super::exact_eval::as_int(k)?.clone())
+            }
             Expr::Func(FuncKind::Sqrt, a)
                 if a.len() == 1 && matches!(&a[0], Expr::Symbol(s) if s == var) =>
             {
@@ -136,7 +131,7 @@ fn try_power_log_tcb(
         if *base_r > Rat::one() {
             op
         } else {
-            flip_op(op)
+            op.converse()
         },
         diff,
     ))
@@ -151,9 +146,19 @@ fn parse_poly_log(
     let base_r = find_log_x_base(left, var).or_else(|| find_log_x_base(right, var))?;
     let log_bp = rat_prime_vec(&base_r)?;
     if let Some((eff_op, poly)) = try_power_log_tcb(op, left, right, var, &base_r, &log_bp)
-        .or_else(|| try_power_log_tcb(flip_op(op), right, left, var, &base_r, &log_bp))
+        .or_else(|| try_power_log_tcb(op.converse(), right, left, var, &base_r, &log_bp))
     {
         return Some((eff_op, poly, base_r));
+    }
+    if op == RelOp::Eq
+        && let (Some(a), Some(b)) = (
+            poly_in_log_x(left, var, &log_bp),
+            poly_in_log_x(right, var, &log_bp),
+        )
+    {
+        let residual = a.checked_sub(&b).ok()?;
+        residual.degree()?;
+        return Some((op, residual, base_r));
     }
     let (e0, direction) =
         super::exp_subst_common::prime_polynomial(left, right, |e| poly_in_log_x(e, var, &log_bp))?;
@@ -162,10 +167,24 @@ fn parse_poly_log(
     }
     let effective = match direction {
         core::cmp::Ordering::Greater => op,
-        core::cmp::Ordering::Less => flip_op(op),
+        core::cmp::Ordering::Less => op.converse(),
         core::cmp::Ordering::Equal => return None,
     };
     Some((effective, e0, base_r))
+}
+
+/// Pull every isolated level back to the original positive half-line.
+pub(super) fn equation_roots(problem: &Expr, var: &SymbolId) -> Option<Vec<QuadSurd>> {
+    let Expr::Rel(RelOp::Eq, l, r) = problem else {
+        return None;
+    };
+    let (_, p, base) = parse_poly_log(RelOp::Eq, l, r, var)?;
+    p.degree()?;
+    let levels = sorted_critical(certified_roots(&p)?)?;
+    levels
+        .iter()
+        .map(|t| super::ineq_chart::map(&base, t))
+        .collect()
 }
 
 /// The sign is constant between consecutive images of the roots of P.

@@ -89,6 +89,19 @@ pub(crate) fn completeness_failure(
         );
         return (matched < count).then_some(VerifyFailure::VietaMismatch);
     }
+    if let Some(ok) = super::v43_lograd_verify::log_preimage(ctx, var) {
+        return (!ok).then_some(VerifyFailure::VietaMismatch);
+    }
+    if let Some(expected) = super::ineq_poly_log_x_verify::equation_roots(ctx.original_problem, var)
+    {
+        let present = |v: &QuadSurd| {
+            roots
+                .iter()
+                .any(|r| exact_eval::constant_expr_value(&r.expr).as_ref() == Some(v))
+        };
+        return (expected.len() != roots.len() || !expected.iter().all(present))
+            .then_some(VerifyFailure::VietaMismatch);
+    }
     if non_rational_complete(ctx, step, var, roots, discarded)
         || super::filter_cert_ext::factored_surd_linear_complete(step, var, roots, discarded)
         || super::filter_cert_ext::factored_const_linear_complete(step, var, roots, discarded)

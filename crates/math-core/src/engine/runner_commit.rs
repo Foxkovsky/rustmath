@@ -193,7 +193,7 @@ impl State<'_> {
     pub(crate) fn try_commit(
         &mut self,
         mut step: Step,
-        answer: Option<Answer>,
+        mut answer: Option<Answer>,
         terminal: bool,
         guards: &[Constraint],
     ) -> Result<bool, RunError> {
@@ -224,21 +224,24 @@ impl State<'_> {
                 limit: self.budget.max_steps,
             });
         }
-        let check = |step: &Step| {
+        let check = |step: &Step, answer: Option<&Answer>| {
             let mut context = VerificationContext::new(
                 &self.classification.problem,
                 self.classification.target.as_ref(),
                 &self.classification.target_vars,
                 &next_domain,
-                answer.as_ref(),
+                answer,
             );
             context.prior_bindings = self.prior_bindings.clone();
             verify_step(&context, step, self.steps.len())
         };
-        let mut report = check(&step);
+        let mut report = check(&step, answer.as_ref());
         if report.failure == Some(VerifyFailure::FalseProvedDowngrade) {
             step.confidence = Confidence::Numeric;
-            report = check(&step);
+            if let Some(periodic @ Answer::PeriodicSet { .. }) = &mut answer {
+                let _ = periodic.restrict_to_witnesses();
+            }
+            report = check(&step, answer.as_ref());
         }
         if let Some(failure) = report.failure {
             self.last_failure = Some((step.rule.clone(), failure));
@@ -294,6 +297,39 @@ fn case_confidence(item: &crate::ast::CaseItem) -> Confidence {
         }
         crate::ast::CaseItem::ConditionalLeaf { .. } => Confidence::Proved,
     }
+}
+
+/// Recheck a candidate set after an explicit evidence downgrade. A numerical
+/// fallback can provide witnesses, never a proof that no solution exists.
+pub(super) fn verified_candidates(
+    mut solution: crate::ast::Solution,
+) -> Option<(crate::ast::Solution, crate::ast::Report)> {
+    let report = crate::verify::verify(&solution);
+    if report.passed() {
+        return Some((solution, report));
+    }
+    let downgrade = VerifyFailure::FalseProvedDowngrade;
+    if matches!(solution.answer, Answer::NoSolution { .. })
+        || report.cross_step_failures.iter().any(|e| *e != downgrade)
+        || report
+            .step_reports
+            .iter()
+            .filter_map(|s| s.failure.as_ref())
+            .any(|e| *e != downgrade)
+    {
+        return None;
+    }
+    if solution.answer.completeness().is_some() {
+        solution.answer.restrict_to_witnesses()?;
+    }
+    solution.confidence = Confidence::Numeric;
+    for (step, status) in solution.steps.iter_mut().zip(report.step_reports) {
+        if status.failure.is_some() {
+            step.confidence = Confidence::Numeric;
+        }
+    }
+    let report = crate::verify::verify(&solution);
+    report.passed().then_some((solution, report))
 }
 
 #[cfg(test)]

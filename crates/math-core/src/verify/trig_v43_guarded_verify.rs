@@ -176,11 +176,14 @@ fn decode_args(
         let Some(Answer::PeriodicSet {
             var: av,
             families,
-            completeness: Completeness::Complete,
+            completeness,
         }) = ctx.answer
         else {
             return None;
         };
+        if step.confidence == Confidence::Numeric && *completeness == Completeness::Complete {
+            return None;
+        }
         if av != var || families.is_empty() || families.len() > 32 {
             return None;
         }

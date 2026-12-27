@@ -258,7 +258,14 @@ pub(super) fn finalize_solution(
     if rep.passed() {
         return Some((proved, rep));
     }
-    let numeric = build(Confidence::Numeric);
+    let mut numeric = build(Confidence::Numeric);
+    match &mut numeric.answer {
+        crate::ast::Answer::NoSolution { .. } => return None,
+        crate::ast::Answer::RootSet { completeness, .. } => {
+            *completeness = crate::ast::Completeness::SoundOnly;
+        }
+        _ => {}
+    }
     let num_rep = verify(&numeric);
     num_rep.passed().then_some((numeric, num_rep))
 }

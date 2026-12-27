@@ -5,6 +5,35 @@ use std::collections::BTreeSet;
 use super::{Expr, SymbolId};
 
 impl Expr {
+    /// Preorder substitution on scalar expressions, relations and systems.
+    /// A replacement is terminal. Binding forms are opaque to this walk.
+    pub(crate) fn rewrite_scalar(&self, replace: &mut impl FnMut(&Self) -> Option<Self>) -> Self {
+        if let Some(value) = replace(self) {
+            return value;
+        }
+        let mut next = |child: &Self| child.rewrite_scalar(replace);
+        match self {
+            Self::Mul(items) => Self::mul(items.iter().map(next).collect()),
+            Self::Add(items) => Self::add(items.iter().map(next).collect()),
+            Self::Pow(b, n) => Self::pow(next(b), next(n)),
+            Self::Func(k, args) => Self::func(*k, args.iter().map(next).collect()),
+            Self::Rel(op, l, r) => Self::rel(*op, next(l), next(r)),
+            Self::System(items) => Self::system(items.iter().map(next).collect()),
+            _ => self.clone(),
+        }
+    }
+
+    /// Keep the scale formal when comparing powers of π. The marker must
+    /// be distinct from every symbol in the source.
+    pub(crate) fn formal_pi(&self, marker: &SymbolId) -> Option<Self> {
+        if self.free_symbols().contains(marker) {
+            return None;
+        }
+        Some(self.rewrite_scalar(&mut |x| {
+            matches!(x, Self::Const(super::MathConst::Pi)).then(|| Self::Symbol(marker.clone()))
+        }))
+    }
+
     /// Borrow factors in source order without expanding powers or cancelling
     /// inverses. Parenthesizing a product never changes its factor list.
     pub(crate) fn product_factors(&self) -> Vec<&Self> {

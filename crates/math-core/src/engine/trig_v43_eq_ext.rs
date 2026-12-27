@@ -8,12 +8,10 @@
 use crate::ast::{
     Answer, BaseSet, Completeness, Confidence, Constraint, Domain, Expr, FuncKind, MethodId,
     Obligation, Opts, RelOp, Report, Root, RuleId, Solution, Step, SymbolId, Unsupported,
-    VerifyFailure,
 };
 use crate::canon::canon_expand;
 use crate::canon::surd::QuadSurd;
 use crate::num::Rat;
-use crate::verify::verify;
 
 use super::alg_eq::difference;
 use super::m3_trig_eq::periodic_answer;
@@ -59,29 +57,7 @@ pub(crate) fn try_solve(
             .or_else(|| try_normalized_poly(input, left, right, &var))
             .or_else(|| sumprod::try_sum_to_product(input, left, right, &var)),
     };
-    let Some(mut solution) = candidate else {
-        return Ok(None);
-    };
-    let report = verify(&solution);
-    if report.passed() {
-        return Ok(Some((solution, report)));
-    }
-    let only_downgrade = report
-        .step_reports
-        .iter()
-        .any(|s| s.failure == Some(VerifyFailure::FalseProvedDowngrade));
-    if only_downgrade && !matches!(solution.answer, Answer::NoSolution { .. }) {
-        solution.confidence = Confidence::Numeric;
-        solution
-            .steps
-            .iter_mut()
-            .for_each(|s| s.confidence = Confidence::Numeric);
-        let rep_n = verify(&solution);
-        if rep_n.passed() {
-            return Ok(Some((solution, rep_n)));
-        }
-    }
-    Ok(None)
+    Ok(candidate.and_then(super::runner_commit::verified_candidates))
 }
 
 // ---- Route D: Phase-Shift + MultiSurd Poly (tan/sin/cos) ---------------

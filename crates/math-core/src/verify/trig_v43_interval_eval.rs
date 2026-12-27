@@ -11,7 +11,8 @@ use crate::poly::unipoly::UniPoly;
 
 use super::super::{
     compare_verify, domain_check, domain_check_const, eval, exact_eval, numeric_eval, rat_interval,
-    trans_const_eq_holds, trig_eq_verify_poles, trig_equiv, trig_equiv_angles, trig_equiv_radicals,
+    trans_const_eq_holds, trig_eq_verify_poles, trig_equiv, trig_equiv_angles, trig_equiv_inv_ext,
+    trig_equiv_radicals,
 };
 
 /// Evaluates `rel` at `var = pt` using certified exact real arithmetic (rejects poles).
@@ -219,7 +220,7 @@ pub(crate) fn simplify_const(expr: &Expr, d: usize) -> Expr {
                     other => flat.push(other),
                 }
             }
-            Expr::add(flat)
+            log_sum(&flat).unwrap_or_else(|| Expr::add(flat))
         }
         Expr::Mul(xs) => Expr::mul(xs.iter().map(|x| simplify_const(x, d + 1)).collect()),
         Expr::Pow(b, e) => Expr::pow(simplify_const(b, d + 1), simplify_const(e, d + 1)),
@@ -241,6 +242,11 @@ fn simplify_func(k: FuncKind, args: &[Expr], d: usize) -> Expr {
     let [a] = sa.as_slice() else {
         return Expr::func(k, sa);
     };
+    if matches!(k, FuncKind::Sin | FuncKind::Cos)
+        && let Some(value) = shifted_inverse(k, a)
+    {
+        return value;
+    }
     let arg = if is_circ(k) {
         reduce_trig_arg(
             a,
@@ -280,6 +286,82 @@ fn simplify_func(k: FuncKind, args: &[Expr], d: usize) -> Expr {
         }
         _ => Expr::func(k, vec![arg]),
     }
+}
+
+// Split a*theta + b*pi through the parentheses introduced by substitution.
+// Each nonconstant term must be the same inverse angle or a rational shift.
+fn angle_parts<'a>(e: &'a Expr, atom: &mut Option<&'a Expr>) -> Option<(Rat, Rat)> {
+    match e {
+        Expr::Const(MathConst::Pi) => Some((Rat::zero(), Rat::one())),
+        Expr::Func(FuncKind::Asin | FuncKind::Acos | FuncKind::Atan | FuncKind::Acot, args)
+            if args.len() == 1 && *atom.get_or_insert(e) == e =>
+        {
+            Some((Rat::one(), Rat::zero()))
+        }
+        Expr::Add(xs) => xs.iter().try_fold((Rat::zero(), Rat::zero()), |(a, b), x| {
+            let (ax, bx) = angle_parts(x, atom)?;
+            Some((a.checked_add(&ax).ok()?, b.checked_add(&bx).ok()?))
+        }),
+        Expr::Mul(xs) => {
+            let mut part = None;
+            let mut scale = Rat::one();
+            for x in xs {
+                if let Some(q) = exact_eval::constant_rational(x) {
+                    scale = scale.checked_mul(&q).ok()?;
+                } else if part.is_none() {
+                    part = Some(angle_parts(x, atom)?);
+                } else {
+                    return None;
+                }
+            }
+            let (a, b) = part?;
+            Some((a.checked_mul(&scale).ok()?, b.checked_mul(&scale).ok()?))
+        }
+        _ if exact_eval::constant_rational(e)?.is_zero() => Some((Rat::zero(), Rat::zero())),
+        _ => None,
+    }
+}
+
+fn shifted_inverse(k: FuncKind, angle: &Expr) -> Option<Expr> {
+    let mut atom = None;
+    let (a, b) = angle_parts(angle, &mut atom)?;
+    let base = Expr::mul(vec![Expr::Rat(a), atom?.clone()]);
+    if b.is_zero() {
+        return trig_equiv_inv_ext::exact_scaled_inv(k, &base);
+    }
+    let expanded = trig_equiv_inv_ext::shifted_trig_expr(k, &Expr::add(vec![base, pi_mul(b)]))?;
+    let exact = expanded.rewrite_scalar(&mut |node| {
+        if let Expr::Func(kind, args) = node
+            && let [arg] = args.as_slice()
+        {
+            return trig_equiv_inv_ext::exact_scaled_inv(*kind, arg);
+        }
+        None
+    });
+    Some(exact_eval::constant_expr_value(&exact)?.to_expr())
+}
+
+// Validate each logarithm before combining. An even number of negative
+// arguments would also give a positive product.
+fn log_sum(terms: &[Expr]) -> Option<Expr> {
+    let mut base = None;
+    let mut factors = Vec::new();
+    for term in terms {
+        let Expr::Func(FuncKind::Log, args) = term else {
+            return None;
+        };
+        let [arg, b] = args.as_slice() else {
+            return None;
+        };
+        if *base.get_or_insert(b) != b
+            || exact_eval::constant_expr_value(arg)?.sign_real().ok()? != Ordering::Greater
+        {
+            return None;
+        }
+        factors.push(arg.clone());
+    }
+    let log = Expr::func(FuncKind::Log, vec![Expr::mul(factors), base?.clone()]);
+    Some(exact_eval::constant_expr_value(&log)?.to_expr())
 }
 
 fn reduce_trig_arg(expr: &Expr, mod_pi: i64) -> Expr {

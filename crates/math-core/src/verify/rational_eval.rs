@@ -311,7 +311,7 @@ pub(super) fn coprime(n: &UniPoly, d: &UniPoly) -> Option<(UniPoly, UniPoly)> {
     (rn.is_zero() && rd.is_zero() && !b.is_zero()).then_some((a, b))
 }
 
-fn to_unipoly(poly: &Polynomial, var: &SymbolId) -> Option<UniPoly> {
+pub(super) fn to_unipoly(poly: &Polynomial, var: &SymbolId) -> Option<UniPoly> {
     let mut coefficients: BTreeMap<usize, Rat> = BTreeMap::new();
     for (monomial, coefficient) in poly {
         let mut degree = 0usize;

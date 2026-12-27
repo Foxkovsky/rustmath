@@ -7,10 +7,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::ast::{
     Answer, BaseSet, Completeness, Confidence, Domain, Expr, MethodId, Obligation, RelOp, Report,
-    RuleId, Solution, Step, SymbolId, Unsupported, VerifyFailure,
+    RuleId, Solution, Step, SymbolId, Unsupported,
 };
 use crate::canon::{canon, canon_expand};
-use crate::verify::verify;
 
 use super::super::m3_trig_eq_forms::{flatten_add, split_coefficient};
 use super::ext::{TrigOutcome, Tuple, eval_f64, point_satisfies_all, sub_map};
@@ -117,42 +116,16 @@ pub(super) fn finalize_solution(
                     Answer::SolutionTuples {
                         vars: vars.to_vec(),
                         tuples: sorted,
-                        completeness: Completeness::Complete,
+                        completeness: Completeness::SoundOnly,
                     },
                     r,
                 )
             }
         }
     };
-    Ok(verify_with_downgrade(input, vars, answer, rule))
-}
-
-fn verify_with_downgrade(
-    input: &Expr,
-    vars: &[SymbolId],
-    answer: Answer,
-    rule: &str,
-) -> Option<(Solution, Report)> {
-    let sol = build_solution(input, vars, answer.clone(), rule, Confidence::Proved);
-    let report = verify(&sol);
-    if report.passed() {
-        return Some((sol, report));
-    }
-    let only_down = report
-        .cross_step_failures
-        .iter()
-        .all(|f| *f == VerifyFailure::FalseProvedDowngrade)
-        && report.step_reports.iter().all(|sr| {
-            sr.failure.is_none() || sr.failure == Some(VerifyFailure::FalseProvedDowngrade)
-        });
-    if only_down {
-        let num_sol = build_solution(input, vars, answer, rule, Confidence::Numeric);
-        let num_rep = verify(&num_sol);
-        if num_rep.passed() {
-            return Some((num_sol, num_rep));
-        }
-    }
-    None
+    Ok(super::super::runner_commit::verified_candidates(
+        build_solution(input, vars, answer, rule, Confidence::Proved),
+    ))
 }
 
 fn build_solution(

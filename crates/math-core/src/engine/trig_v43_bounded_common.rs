@@ -16,19 +16,8 @@ const PI_LO_NUM: i64 = 314_159;
 const PI_HI_NUM: i64 = 314_160;
 const PI_DEN: i64 = 100_000;
 
-/// Recursively transforms `e`, short-circuiting whenever `f(e)` returns `Some`.
 pub(crate) fn map_expr(e: &Expr, f: &mut impl FnMut(&Expr) -> Option<Expr>) -> Expr {
-    if let Some(rw) = f(e) {
-        return rw;
-    }
-    match e {
-        Expr::Add(xs) => Expr::add(xs.iter().map(|x| map_expr(x, f)).collect()),
-        Expr::Mul(xs) => Expr::mul(xs.iter().map(|x| map_expr(x, f)).collect()),
-        Expr::Pow(b, ex) => Expr::pow(map_expr(b, f), map_expr(ex, f)),
-        Expr::Func(k, a) => Expr::func(*k, a.iter().map(|x| map_expr(x, f)).collect()),
-        Expr::Rel(op, l, r) => Expr::rel(*op, map_expr(l, f), map_expr(r, f)),
-        _ => e.clone(),
-    }
+    e.rewrite_scalar(f)
 }
 
 /// Folds every symbol-free subexpression using exact trig-table + canonicalization.

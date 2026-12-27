@@ -3,7 +3,7 @@ use super::{
     interval_roots, interval_scan,
     sym_surd::{Sign, SymQuadSurd},
 };
-use crate::ast::{BaseSet, Constraint, Domain, Expr, SymbolId};
+use crate::ast::{BaseSet, Constraint, Domain, Expr, FuncKind, SymbolId};
 use crate::canon::surd::QuadSurd;
 use crate::poly::{MultiPoly, UniPoly};
 use core::cmp::Ordering;
@@ -71,6 +71,38 @@ impl Curve {
     }
 }
 
+// These are real constraints. An absolute value is the principal square
+// root of a square, including on the negative half of the real line.
+fn lift_absolute(e: &Expr) -> Expr {
+    match e {
+        Expr::Func(FuncKind::Abs, args) if args.len() == 1 => Expr::func(
+            FuncKind::Sqrt,
+            vec![Expr::pow(args[0].clone(), Expr::int(2))],
+        ),
+        Expr::Add(xs) => Expr::add(xs.iter().map(lift_absolute).collect()),
+        Expr::Mul(xs) => Expr::mul(xs.iter().map(lift_absolute).collect()),
+        Expr::Pow(base, exp) => Expr::pow(lift_absolute(base), *exp.clone()),
+        _ => e.clone(),
+    }
+}
+
+/// Prove that the original guards leave no real point. Unsupported guards
+/// are ignored, so an empty superset still witnesses a contradiction.
+pub(super) fn incompatible(problem: &Expr, var: &SymbolId) -> bool {
+    let mut intrinsic = Domain::real();
+    super::domain_check::collect_required(problem, BaseSet::Real, &mut intrinsic.constraints);
+    if intrinsic.constraints.is_empty() {
+        return false;
+    }
+    let whole = Curve {
+        a: UniPoly::one(),
+        b: UniPoly::zero(),
+        r: UniPoly::one(),
+        d: UniPoly::one(),
+    };
+    signs(&intrinsic, var, &whole).is_some_and(|s| s.is_empty())
+}
+
 // Ignoring conditions on other symbols only enlarges the set to prove over.
 // Test every cut separately, including tangencies and the two different
 // real roots of an irreducible quadratic.
@@ -82,7 +114,12 @@ fn signs(active: &Domain, param: &SymbolId, target: &Curve) -> Option<BTreeSet<O
     let mut cuts = target.cuts()?;
     let mut guards = Vec::new();
     for c in &active.constraints {
-        let Some(p) = Curve::parse(c.expr(), param) else {
+        let Some(p) = Curve::parse(c.expr(), param).or_else(|| {
+            fn has_abs(e: &Expr) -> bool {
+                matches!(e, Expr::Func(FuncKind::Abs, ..)) || e.any_child(has_abs)
+            }
+            has_abs(c.expr()).then(|| Curve::parse(&lift_absolute(c.expr()), param))?
+        }) else {
             continue;
         };
         let Some(zeros) = p.cuts() else { continue };

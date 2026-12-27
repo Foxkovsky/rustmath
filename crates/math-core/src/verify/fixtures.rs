@@ -12,6 +12,14 @@ use std::collections::BTreeMap;
 
 pub use super::complex_verify::fixtures::complex_form;
 pub use super::matrix_verify_eigen::fixtures::{eigen_pair, eigen_result};
+/// The real guards required by the original expression, before any rewrites.
+#[must_use]
+pub fn intrinsic_real(problem: &Expr) -> Domain {
+    Domain {
+        base_set: BaseSet::Real,
+        constraints: super::root_poles::required(problem, BaseSet::Real),
+    }
+}
 /// Builds a flat conditional answer.
 #[must_use]
 pub fn conditional(branches: Vec<crate::ast::ConditionalBranch>) -> Answer {

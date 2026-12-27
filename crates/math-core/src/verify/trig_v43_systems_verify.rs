@@ -72,9 +72,11 @@ fn verify_system(
     }
     let (eqs, ineqs) = split_relations(items)?;
     match ctx.answer {
-        Some(Answer::SolutionTuples { vars, tuples, .. }) => {
-            verify_tuples(ctx, vars, tuples, &eqs, &ineqs)
-        }
+        Some(Answer::SolutionTuples {
+            vars,
+            tuples,
+            completeness: crate::ast::Completeness::SoundOnly,
+        }) => verify_tuples(ctx, vars, tuples, &eqs, &ineqs),
         Some(Answer::NoSolution {
             base_set: BaseSet::Real,
         }) => prove_no_solution(ctx.target_vars, &eqs, &ineqs)
@@ -117,6 +119,8 @@ fn verify_tuples(
     let mut seen: Vec<&BTreeMap<SymbolId, Expr>> = Vec::with_capacity(tuples.len());
     for tuple in tuples {
         let params = validate_tuple_shape(vars, tuple, &seen)?;
+        // Fixed samples do not establish an identity in the integer parameters.
+        exact &= params.is_empty();
         seen.push(tuple);
         for sample in param_samples(&params) {
             let point = instantiate_tuple(vars, tuple, &sample);

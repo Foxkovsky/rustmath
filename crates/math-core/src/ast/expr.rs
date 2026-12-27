@@ -160,6 +160,18 @@ pub enum RelOp {
 }
 
 impl RelOp {
+    /// Relation after swapping the two sides, or applying a decreasing map.
+    #[must_use]
+    pub const fn converse(self) -> Self {
+        match self {
+            Self::Lt => Self::Gt,
+            Self::Le => Self::Ge,
+            Self::Gt => Self::Lt,
+            Self::Ge => Self::Le,
+            Self::Eq | Self::Neq => self,
+        }
+    }
+
     /// Returns the protocol symbol of the operator.
     #[must_use]
     pub fn as_str(self) -> &'static str {

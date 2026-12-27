@@ -142,6 +142,25 @@ blocks this method. An optimizer set includes all ties and preserves
 excluded points. A missing extremum does not become an attained value
 just because a finite one-sided limit exists.
 
+### Legacy numeric evidence
+
+A finite sample can detect a bad witness. It cannot establish an empty
+real domain or an exhaustive set of roots. Extended trigonometric and
+mixed logarithmic searches now require exact exclusions. The checker
+can use interval signs of domain constraints, bounds with an exact
+contact point, and affine contradictions over the range of sine and
+cosine. When an exact exclusion is unavailable, the search can decline
+the problem. A numerical witness may still be inaccurate near poles
+and multiple roots. It carries `Numeric` evidence.
+
+`SoundOnly` restricts the claim to the listed values. Its confidence
+describes how those values were checked. Intersecting such a set with
+bounds or evaluating a function on its elements preserves the restriction.
+An empty selection cannot justify `NoSolution`. The historical interval
+answer types still lack an explicit field for completeness. Treat
+numerical intervals and parameter samples as exploratory output.
+See [candidate measurements](MEASUREMENTS.md#exclusion-and-candidate-coverage-in-the-legacy-engine).
+
 The current application, comparison tools and historical test fixtures still depend on
 `math-core`. Its internal command-line test driver is outside the v5 API.
 The [v4 gap inventory](known-gaps-v4.md) documents its algorithm limits and

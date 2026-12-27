@@ -3,6 +3,8 @@
 
 #![forbid(unsafe_code)]
 
+#[path = "trig_bounds.rs"]
+mod bounds;
 #[path = "v43_trig_ext_verify_box.rs"]
 mod box_range;
 #[path = "v43_trig_ext_verify_eq.rs"]

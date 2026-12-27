@@ -170,9 +170,9 @@ pub(super) fn linear_pi_arg(expr: &Expr, var: &SymbolId) -> Option<(Rat, Rat)> {
     flatten_add(expr, &mut terms);
     let (mut a, mut b) = (Rat::zero(), Rat::zero());
     for term in terms {
-        if let Some(coeff) = var_coeff(term, var) {
+        if let Some(coeff) = factor_of(term, &Expr::Symbol(var.clone())) {
             a = a.checked_add(&coeff).ok()?;
-        } else if let Some(coeff) = pi_coeff(term) {
+        } else if let Some(coeff) = factor_of(term, &Expr::Const(MathConst::Pi)) {
             b = b.checked_add(&coeff).ok()?;
         } else if exact_eval::constant_rational(term).is_some_and(|r| r.is_zero()) {
             continue;
@@ -183,44 +183,17 @@ pub(super) fn linear_pi_arg(expr: &Expr, var: &SymbolId) -> Option<(Rat, Rat)> {
     Some((a, b))
 }
 
-fn var_coeff(term: &Expr, var: &SymbolId) -> Option<Rat> {
-    if matches!(term, Expr::Symbol(name) if name == var) {
-        return Some(Rat::one());
-    }
-    let Expr::Mul(items) = term else {
-        return None;
-    };
-    let mut coeff = Rat::one();
-    let mut saw_var = false;
-    for item in items {
-        if matches!(item, Expr::Symbol(name) if name == var) && !saw_var {
-            saw_var = true;
+fn factor_of(term: &Expr, symbol: &Expr) -> Option<Rat> {
+    let mut value = Rat::one();
+    let mut seen = false;
+    for x in term.product_factors() {
+        if x == symbol && !seen {
+            seen = true;
         } else {
-            let r = exact_eval::constant_rational(item)?;
-            coeff = coeff.checked_mul(&r).ok()?;
+            value = value.checked_mul(&exact_eval::constant_rational(x)?).ok()?;
         }
     }
-    saw_var.then_some(coeff)
-}
-
-fn pi_coeff(term: &Expr) -> Option<Rat> {
-    if matches!(term, Expr::Const(MathConst::Pi)) {
-        return Some(Rat::one());
-    }
-    let Expr::Mul(items) = term else {
-        return None;
-    };
-    let mut coeff = Rat::one();
-    let mut saw_pi = false;
-    for item in items {
-        if matches!(item, Expr::Const(MathConst::Pi)) && !saw_pi {
-            saw_pi = true;
-        } else {
-            let r = exact_eval::constant_rational(item)?;
-            coeff = coeff.checked_mul(&r).ok()?;
-        }
-    }
-    saw_pi.then_some(coeff)
+    seen.then_some(value)
 }
 
 fn flatten_add<'a>(expr: &'a Expr, out: &mut Vec<&'a Expr>) {

@@ -68,6 +68,17 @@ pub(super) fn check(
     if !hdr {
         return Some(Err(err));
     }
+    let incomplete = sub.answer.completeness() == Some(Completeness::SoundOnly);
+    if let Some(ans) = ctx.answer {
+        let numeric =
+            step.confidence == Confidence::Numeric || sub.confidence == Confidence::Numeric;
+        if (incomplete || numeric)
+            && (ans.completeness() == Some(Completeness::Complete)
+                || matches!(ans, Answer::NoSolution { .. }))
+        {
+            return Some(Err(err));
+        }
+    }
     let var = &sub.target_vars[0];
     let res = match ctx.original_problem {
         Expr::FuncCall { args, .. } => verify_set_builder(ctx, sub, var, &args[0], &args[1]),
@@ -116,10 +127,7 @@ fn check_sub_answer(
             }
         )
         .then_some(sub.confidence),
-        Answer::RootSet {
-            roots,
-            completeness: Completeness::Complete,
-        } => {
+        Answer::RootSet { roots, .. } => {
             let exp = filter_pts(roots.iter().map(|r| r.expr.clone()), bnd, others, var)?;
             match_roots(
                 &exp,
@@ -131,11 +139,7 @@ fn check_sub_answer(
                 sub.confidence,
             )
         }
-        Answer::PeriodicSet {
-            families,
-            completeness: Completeness::Complete,
-            ..
-        } if has_box => {
+        Answer::PeriodicSet { families, .. } if has_box => {
             let exp = collect_box_roots(families, bnd, others, var)?;
             match_roots(
                 &exp,
@@ -147,11 +151,7 @@ fn check_sub_answer(
                 sub.confidence,
             )
         }
-        Answer::PeriodicSet {
-            families,
-            completeness: Completeness::Complete,
-            ..
-        } if no_box && !others.is_empty() => {
+        Answer::PeriodicSet { families, .. } if no_box && !others.is_empty() => {
             verify_periodic_guards(&sub.problem, families, others, var, ans, sub.confidence)
         }
         Answer::PeriodicIntervalSet { .. } | Answer::IntervalSet { .. }
@@ -211,10 +211,7 @@ fn match_roots(
         Answer::NoSolution {
             base_set: BaseSet::Real,
         } => expected.is_empty().then_some(base_conf),
-        Answer::RootSet {
-            roots,
-            completeness: Completeness::Complete,
-        } if !roots.is_empty() && roots.len() == expected.len() => {
+        Answer::RootSet { roots, .. } if !roots.is_empty() && roots.len() == expected.len() => {
             let mut exact = base_conf == Confidence::Proved;
             for (i, r) in roots.iter().enumerate() {
                 let ok = r.multiplicity == 1
@@ -254,9 +251,7 @@ fn verify_periodic_guards(
             base_set: BaseSet::Real,
         } => &[],
         Answer::PeriodicSet {
-            var: av,
-            families,
-            completeness: Completeness::Complete,
+            var: av, families, ..
         } if av == var && !families.is_empty() => families.as_slice(),
         _ => return None,
     };
@@ -314,15 +309,8 @@ fn verify_set_builder(
         Answer::NoSolution {
             base_set: BaseSet::Real,
         } => Vec::new(),
-        Answer::RootSet {
-            roots,
-            completeness: Completeness::Complete,
-        } => roots.iter().map(|r| r.expr.clone()).collect(),
-        Answer::PeriodicSet {
-            families,
-            completeness: Completeness::Complete,
-            ..
-        } => {
+        Answer::RootSet { roots, .. } => roots.iter().map(|r| r.expr.clone()).collect(),
+        Answer::PeriodicSet { families, .. } => {
             let mut lcm = trig_period_pi(target, var)?;
             let src = parse_fams(families, var, false, &mut lcm)?;
             expand_fams(&src, &lcm, false)?

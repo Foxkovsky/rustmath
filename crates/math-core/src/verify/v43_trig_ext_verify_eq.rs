@@ -5,8 +5,8 @@
 #![forbid(unsafe_code)]
 
 use crate::ast::{
-    Answer, BaseSet, Confidence, Expr, PeriodicFamily, RelOp, Step, StepKind, SymbolId,
-    VerifyFailure,
+    Answer, BaseSet, Completeness, Confidence, Expr, PeriodicFamily, RelOp, Step, StepKind,
+    SymbolId, VerifyFailure,
 };
 
 use super::super::chain_equiv::chain_equiv;
@@ -31,9 +31,17 @@ pub(crate) fn check_trig_eq(
     {
         return None;
     }
-    let Some(Answer::PeriodicSet { var, families, .. }) = ctx.answer else {
+    let Some(Answer::PeriodicSet {
+        var,
+        families,
+        completeness,
+    }) = ctx.answer
+    else {
         return None;
     };
+    if step.confidence == Confidence::Numeric && *completeness == Completeness::Complete {
+        return None;
+    }
     if families.is_empty() || families.len() > 64 || ctx.target_vars != [var.clone()] {
         return None;
     }
@@ -52,7 +60,7 @@ pub(crate) fn check_trig_eq(
     all_covered.then_some(Ok(Confidence::Numeric))
 }
 
-fn split_1var_problem<'a>(
+pub(super) fn split_1var_problem<'a>(
     problem: &'a Expr,
     var: &SymbolId,
 ) -> Option<(Vec<&'a Expr>, Vec<&'a Expr>)> {

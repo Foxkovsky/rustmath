@@ -403,6 +403,12 @@ pub(super) fn check(
         && super::chain_equiv::is_no_op(&step.after, ctx.original_problem)
     {
         let confidence = super::trig_eq_verify::check_equation(ctx, step)?;
+        if confidence == Confidence::Numeric
+            && step.confidence == Confidence::Numeric
+            && ctx.answer.and_then(Answer::completeness) != Some(Completeness::SoundOnly)
+        {
+            return Err(VerifyFailure::NonZeroResidual);
+        }
         if confidence == Confidence::Proved
             && direct_coverage(ctx).or_else(|| super::harmonic_affine::affine_coverage(ctx))
                 != Some(true)

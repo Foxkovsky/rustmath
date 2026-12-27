@@ -12,7 +12,7 @@ use crate::canon::surd::QuadSurd;
 use crate::poly::unipoly::UniPoly;
 
 use super::super::obligations::VerificationContext;
-use super::super::{domain_check, exact_eval, interval_roots, interval_scan, rational_eval, sturm};
+use super::super::{domain_check, exact_eval, interval_roots, interval_scan, rational_eval};
 use super::{exact_mono, exact_trans, rel_holds_ord};
 
 /// Attempts an exact symbolic proof (`Confidence::Proved`).
@@ -37,22 +37,7 @@ pub(super) fn try_verify_exact(
     exact_mono::verify_strict_monotone(ctx, op, left, right, var)
 }
 
-pub(super) fn cert_roots(poly: &UniPoly) -> Option<Vec<QuadSurd>> {
-    if poly.is_zero() {
-        return Some(Vec::new());
-    }
-    let deg = poly.degree()?;
-    if deg == 0 {
-        return Some(Vec::new());
-    }
-    let count = sturm::real_root_count(poly).ok()?;
-    if count == 0 {
-        return Some(Vec::new());
-    }
-    let roots = interval_roots::roots_of(poly)?;
-    let sorted = interval_roots::sorted_critical(roots)?;
-    (sorted.len() == count).then_some(sorted)
-}
+pub(super) use super::super::interval_roots::certified_cuts as cert_roots;
 
 pub(super) fn rat_poly_of(expr: &Expr, var: &SymbolId) -> Option<(UniPoly, UniPoly)> {
     rational_eval::univariate_fraction(expr, &Expr::int(0), var)
@@ -90,9 +75,9 @@ fn contains_only_poly_abs(expr: &Expr, var: &SymbolId) -> bool {
         Expr::Symbol(s) => s == var,
         Expr::Add(xs) | Expr::Mul(xs) => xs.iter().all(|c| contains_only_poly_abs(c, var)),
         Expr::Pow(b, e) => {
-            exact_eval::constant_rational(e)
-                .is_some_and(|r| r.is_integer() && r.numer().to_i64().is_some_and(|k| k.abs() <= 4))
-                && contains_only_poly_abs(b, var)
+            exact_eval::constant_rational(e).is_some_and(|r| {
+                r.is_integer() && r.numer().to_i64().is_some_and(|k| k.unsigned_abs() <= 4)
+            }) && contains_only_poly_abs(b, var)
         }
         Expr::Func(FuncKind::Abs, a) if a.len() == 1 => contains_only_poly_abs(&a[0], var),
         _ => false,
