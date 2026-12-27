@@ -111,28 +111,37 @@ impl Session {
         b: &mut Budget,
     ) -> Result<CheckedBounds> {
         let statement = self.analysis_statement(expr, &evidence.request, "bounds", b)?;
-        let line = present::Line::render(&report.cells, &evidence.witness.points, b)?;
-        let premises = report.cells.iter().any(|c| c.admitted);
-        let result = match &evidence.claim {
-            Claim::Empty => Bounds::Empty,
-            Claim::Nonempty { infimum, supremum } => Bounds::Nonempty {
-                infimum: render(&line, infimum, &report.minima, b)?,
-                supremum: render(&line, supremum, &report.maxima, b)?,
-            },
-        };
-        let conclusion = BoundsConclusion {
-            status: if premises {
-                Status::Certified
-            } else {
-                Status::Unknown
-            },
-            reason: (!premises).then_some("inconsistent_assumptions"),
-            domain: line.region(|_, c| c.in_domain(), b)?,
-            result,
-        };
+        let conclusion = conclude(&evidence.claim, &evidence.witness, &report, b)?;
         b.check()?;
         Ok(CheckedBounds::from_replay(statement, conclusion, evidence))
     }
+}
+
+pub(crate) fn conclude(
+    claim: &Claim,
+    witness: &real::Witness,
+    report: &bounds::Report,
+    b: &mut Budget,
+) -> Result<BoundsConclusion> {
+    let line = present::Line::render(&report.cells, &witness.points, b)?;
+    let premises = report.cells.iter().any(|c| c.admitted);
+    let result = match claim {
+        Claim::Empty => Bounds::Empty,
+        Claim::Nonempty { infimum, supremum } => Bounds::Nonempty {
+            infimum: render(&line, infimum, &report.minima, b)?,
+            supremum: render(&line, supremum, &report.maxima, b)?,
+        },
+    };
+    Ok(BoundsConclusion {
+        status: if premises {
+            Status::Certified
+        } else {
+            Status::Unknown
+        },
+        reason: (!premises).then_some("inconsistent_assumptions"),
+        domain: line.region(|_, c| c.in_domain(), b)?,
+        result,
+    })
 }
 
 fn verify(
@@ -224,7 +233,7 @@ impl Candidates {
     }
 }
 
-fn propose(expr: &Expr, table: &analysis::Certificate, b: &mut Budget) -> Result<Claim> {
+pub(crate) fn propose(expr: &Expr, table: &analysis::Certificate, b: &mut Budget) -> Result<Claim> {
     let cells = &table.report.cells;
     if !cells.iter().any(|c| c.in_domain()) {
         return Ok(Claim::Empty);

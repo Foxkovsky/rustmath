@@ -84,13 +84,7 @@ impl Session {
     ) -> Result<CheckedLinear> {
         let expr = self.interpret(source, b)?;
         let request = self.linear_request(&expr, variables, false, b)?;
-        let names = request
-            .variables
-            .iter()
-            .map(String::as_str)
-            .collect::<Vec<_>>();
-        let solution = LinearSystem::read(&expr, &names, b)?.solve(b)?;
-        let (report, witness) = encode(solution, b)?;
+        let (report, witness) = propose(&expr, &request, b)?;
         let evidence = Certificate {
             version: linear::VERSION,
             request,
@@ -131,6 +125,19 @@ impl Session {
                 "linear systems require explicit variables and no premises",
             ));
         }
+        self.affine_request(expr, variables, replay, b)
+    }
+
+    pub(crate) fn affine_request(
+        &self,
+        expr: &Expr,
+        variables: &[&str],
+        replay: bool,
+        b: &mut Budget,
+    ) -> Result<Request> {
+        if self.variable().is_some() {
+            return Err(Error::Invalid("use only the explicit coordinate list"));
+        }
         if variables.is_empty() {
             return Err(Error::Invalid("expected at least one variable"));
         }
@@ -158,6 +165,16 @@ impl Session {
             input: bind::program(expr, b)?,
         })
     }
+}
+
+pub(crate) fn propose(expr: &Expr, request: &Request, b: &mut Budget) -> Result<(Report, Witness)> {
+    let names = request
+        .variables
+        .iter()
+        .map(String::as_str)
+        .collect::<Vec<_>>();
+    let solution = LinearSystem::read(expr, &names, b)?.solve(b)?;
+    encode(solution, b)
 }
 
 fn encode(solution: LinearSolution, b: &mut Budget) -> Result<(Report, Witness)> {
@@ -203,41 +220,13 @@ fn replay(expected: &Request, c: &Certificate, b: &mut Budget) -> Result<()> {
 
 fn finish(expr: &Expr, evidence: Certificate, b: &mut Budget) -> Result<CheckedLinear> {
     let request = &evidence.request;
-    let variables = request
-        .variables
-        .iter()
-        .map(|s| Session::target_latex(s, b))
-        .collect::<Result<Vec<_>>>()?;
+    let variables = labels(request, b)?;
     let domain = if variables.len() == 1 {
         r"\mathbb{R}".into()
     } else {
         format!(r"\mathbb{{R}}^{{{}}}", variables.len())
     };
-    let (space, solutions) = match (&evidence.report, &evidence.witness) {
-        (Report::Empty, Witness::Contradiction { .. }) => {
-            (LinearSpace::Empty, r"\varnothing".into())
-        }
-        (Report::Affine { origin, directions }, Witness::PivotMinor { columns, .. }) => {
-            let free_indices = (0..variables.len())
-                .filter(|i| columns.binary_search(i).is_err())
-                .collect::<Vec<_>>();
-            let origin = tex_vector(origin, b)?;
-            let directions = directions
-                .iter()
-                .map(|d| tex_vector(d, b))
-                .collect::<Result<Vec<_>>>()?;
-            let text = equations(&variables, &origin, &directions, &free_indices, b)?;
-            (
-                LinearSpace::Affine {
-                    origin,
-                    directions,
-                    free_indices,
-                },
-                text,
-            )
-        }
-        _ => return Err(Error::Invariant("unexpected checked solution space")),
-    };
+    let (space, solutions) = describe(&variables, &evidence.report, &evidence.witness, b)?;
     let statement = LinearStatement {
         mode: request.mode,
         goal: Goal::Solve,
@@ -253,6 +242,47 @@ fn finish(expr: &Expr, evidence: Certificate, b: &mut Budget) -> Result<CheckedL
     };
     b.check()?;
     Ok(CheckedLinear::from_replay(statement, conclusion, evidence))
+}
+
+pub(crate) fn labels(request: &Request, b: &mut Budget) -> Result<Vec<String>> {
+    request
+        .variables
+        .iter()
+        .map(|s| Session::target_latex(s, b))
+        .collect()
+}
+
+pub(crate) fn describe(
+    variables: &[String],
+    report: &Report,
+    witness: &Witness,
+    b: &mut Budget,
+) -> Result<(LinearSpace, String)> {
+    Ok(match (report, witness) {
+        (Report::Empty, Witness::Contradiction { .. }) => {
+            (LinearSpace::Empty, r"\varnothing".into())
+        }
+        (Report::Affine { origin, directions }, Witness::PivotMinor { columns, .. }) => {
+            let free_indices = (0..variables.len())
+                .filter(|i| columns.binary_search(i).is_err())
+                .collect::<Vec<_>>();
+            let origin = tex_vector(origin, b)?;
+            let directions = directions
+                .iter()
+                .map(|d| tex_vector(d, b))
+                .collect::<Result<Vec<_>>>()?;
+            let text = equations(variables, &origin, &directions, &free_indices, b)?;
+            (
+                LinearSpace::Affine {
+                    origin,
+                    directions,
+                    free_indices,
+                },
+                text,
+            )
+        }
+        _ => return Err(Error::Invariant("unexpected checked solution space")),
+    })
 }
 
 fn tex_vector(v: &[String], b: &mut Budget) -> Result<Vec<String>> {

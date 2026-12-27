@@ -33,6 +33,7 @@ mod proof;
 mod repair;
 mod review;
 mod rewrite;
+mod section;
 mod session;
 mod step;
 mod values;
@@ -55,6 +56,9 @@ pub use math_cert::linear::Certificate as LinearCertificate;
 pub use math_cert::real::analysis::Certificate as AnalysisCertificate;
 pub use math_cert::real::bounds::Certificate as BoundsCertificate;
 pub use math_cert::real::image::Certificate as ValueCertificate;
+pub use math_cert::real::section::{
+    Certificate as SectionCertificate, Outcome as SectionOutcome, Task as SectionTask,
+};
 pub use math_cert::{
     CertError,
     real::{Certificate, Goal, Mode, Order, State},
@@ -72,5 +76,8 @@ pub use review::{
     ChainRepair, ChainReview, Change, Diagnosis, Issue, Review, ReviewMode, StepRepair, StepReview,
 };
 pub use rewrite::RewriteCheck;
+pub use section::{
+    CheckedSection, SectionConclusion, SectionQuery, SectionResult, SectionStatement,
+};
 pub use session::Session;
 pub use step::{Obligation, Reason, ReasonStatus, StepCheck};

@@ -7,7 +7,9 @@ use rustmath::{
     StepCheck,
 };
 use rustmath::{ChainReview, Diagnosis, ReviewMode, StepRepair, StepReview};
-use rustmath::{Computation, Evaluation, latex};
+use rustmath::{
+    CheckedSection, Computation, Evaluation, ExactReal, Goal, SectionOutcome, SectionTask, latex,
+};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -125,6 +127,46 @@ impl View {
             v["cells"] = json!(evidence.report.cells);
             v["points"] = json!(evidence.witness.points);
             v["extension"] = json!(evidence.report.extension);
+        }
+        Ok(v)
+    }
+
+    pub fn section(&self, c: &CheckedSection, b: &mut Budget) -> Result<Value> {
+        fn point(xs: Vec<ExactReal>, b: &mut Budget) -> Result<Vec<String>> {
+            xs.iter().map(|x| x.latex(b)).collect()
+        }
+        fn points(xs: Option<Vec<Vec<ExactReal>>>, b: &mut Budget) -> Result<Value> {
+            let data = xs
+                .map(|set| {
+                    set.into_iter()
+                        .map(|p| point(p, b))
+                        .collect::<Result<Vec<_>>>()
+                })
+                .transpose()?;
+            Ok(json!(data))
+        }
+        let mut v = self.bound(c, b)?;
+        if let Some(p) = c.counterexample_point(b)? {
+            v["counterexample"]["coordinates"] = json!(point(p, b)?);
+        }
+        if self.show(Part::Cells) {
+            v["points"] = json!(c.certificate().witness.points);
+            v["cells"] = match c.conclusion().outcome() {
+                SectionOutcome::Real(r) => json!(r.cells),
+                SectionOutcome::Bounds(r) => json!(r.cells),
+            };
+        }
+        if self.show(Part::SolutionPoints) && c.conclusion().status() == Status::Certified {
+            match c.statement().goal {
+                SectionTask::Real { goal: Goal::Solve } => {
+                    v["solution_points"] = points(c.finite_solutions(b)?, b)?
+                }
+                SectionTask::Bounds => {
+                    v["minimizer_points"] = points(c.finite_minimizers(b)?, b)?;
+                    v["maximizer_points"] = points(c.finite_maximizers(b)?, b)?;
+                }
+                _ => {}
+            }
         }
         Ok(v)
     }

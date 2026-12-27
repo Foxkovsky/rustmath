@@ -101,6 +101,49 @@ Choose the batch profile for large systems. Each certificate has a 1 MiB
 wire limit. A computation which fits in memory can still exceed the
 serialization or replay budget.
 
+## Nonlinear questions on a line
+
+Use `Session::on_affine` with a separate system and the ordered variable
+names. One question can compare expressions, find solutions or signs, or
+bound a rational function. All its premises have their original meaning.
+For example, `xy` on the unit segment has a maximum at the midpoint.
+Deleting that point leaves a supremum of `1/4` and no maximizer.
+
+```rust
+use rustmath::{SectionQuery, Session, Status};
+
+let mut b = rustmath::Budget::default();
+let s = Session::default().assuming(r"x\ge0", &mut b)?
+    .assuming(r"y\ge0", &mut b)?.assuming(r"x\ne y", &mut b)?;
+let vars = &["x", "y"];
+let q = SectionQuery::Bounds("xy");
+let r = s.on_affine(q, "x+y=1", vars, &mut b)?;
+assert_eq!(r.conclusion().status(), Status::Certified);
+assert_eq!(r.conclusion().coordinate, "y");
+assert_eq!(r.finite_minimizers(&mut b)?.map(|v| v.len()), Some(2));
+assert_eq!(r.finite_maximizers(&mut b)?, Some(vec![]));
+let wire = r.export(&mut b)?;
+let verified = s.verify_section_certificate(q, "x+y=1", vars, &wire, &mut b)?;
+assert_eq!(r, verified);
+# Ok::<(), rustmath::Error>(())
+```
+
+Pass `Query::solve("xy=0")` instead of `SectionQuery::Bounds("xy")`
+for the zeros. All printed sets refer to `conclusion().coordinate`.
+`finite_solutions`, `finite_minimizers`, `finite_maximizers` and
+`counterexample_point` return full exact vectors in the supplied order.
+For finite-set methods `None` denotes infinitely many points. A finite
+set is sorted by increasing projected coordinate. `lift` recovers the
+point in the affine space before the extra premises and question.
+
+[Replay](CERTIFICATES.md#version-2-affine-sections) accepts at most one
+free coordinate. A point or contradiction uses the first column as
+projection. An inconsistent system certifies empty solution and value
+sets. A comparison on that system, or mutually inconsistent additional
+premises, gives `Unknown`. A function undefined everywhere on a feasible
+set has an empty domain. For an expanded program, pass the mathematical
+inputs returned by `statement()` and its premises to replay.
+
 ## Exact real solutions
 
 `Checked::finite_solutions` requires a certified solve result. It returns

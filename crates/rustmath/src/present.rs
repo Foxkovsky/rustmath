@@ -275,8 +275,18 @@ fn flush(parts: &mut Vec<String>, points: &mut Vec<&str>) {
 }
 
 pub(crate) fn conclude(cert: &Certificate, predicate: bool, b: &mut Budget) -> Result<Conclusion> {
-    let line = Line::render(&cert.report.cells, &cert.witness.points, b)?;
-    let (status, reason, counterexample) = match cert.report.decision {
+    project(cert.request.goal, &cert.report, &cert.witness, predicate, b)
+}
+
+pub(crate) fn project(
+    goal: Goal,
+    report: &math_cert::real::Report,
+    witness: &math_cert::real::Witness,
+    predicate: bool,
+    b: &mut Budget,
+) -> Result<Conclusion> {
+    let line = Line::render(&report.cells, &witness.points, b)?;
+    let (status, reason, counterexample) = match report.decision {
         Decision::Established => (Status::Certified, None, None),
         Decision::Counterexample { cell } => {
             (Status::Disproved, None, Some(line.counterexample(cell, b)?))
@@ -287,7 +297,7 @@ pub(crate) fn conclude(cert: &Certificate, predicate: bool, b: &mut Budget) -> R
         Decision::EmptyDerivativeDomain => (Status::Unknown, Some("empty_domain"), None),
         Decision::NoCommonDomain => (Status::Unknown, Some("no_common_domain"), None),
     };
-    let pair = cert.request.inputs.len() == 2;
+    let pair = !matches!(goal, Goal::Solve | Goal::Sign);
     let domain = line.set(|c| c.left.is_defined(), b)?;
     let right_domain = pair
         .then(|| line.set(|c| c.right.is_defined(), b))
@@ -305,7 +315,7 @@ pub(crate) fn conclude(cert: &Certificate, predicate: bool, b: &mut Budget) -> R
     let extra = both
         .then(|| line.set(|c| c.left != State::True && c.right == State::True, b))
         .transpose()?;
-    let signs = if cert.request.goal == Goal::Sign {
+    let signs = if goal == Goal::Sign {
         Some(line.signs(
             |c| {
                 if c.admitted {

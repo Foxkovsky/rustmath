@@ -7,8 +7,8 @@ use crate::{
     sessions::{MAX_CALLS, MAX_HANDLES, MAX_WORK, Sessions},
 };
 use rustmath::{
-    Budget, Cancellation, Chain, Error, Goal, Interpretation, Limits, Query, Result, Session,
-    latex, parse,
+    Budget, Cancellation, Chain, Error, Goal, Interpretation, Limits, Query, Result, SectionQuery,
+    Session, latex, parse,
 };
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -35,7 +35,7 @@ fn info() -> Value {
         "status":"ok","input":"latex","default_interpretation":"school","interpretations":["school","programmable"],
         "tools":catalog::list().iter().map(|t|t["name"].clone()).collect::<Vec<_>>(),
         "domain":"one real variable or a real affine system with explicit ordered variables and rational coefficients",
-        "supported":["sharp global bounds and attaining sets of rational functions","rational variation and sign tables","rational evaluation at exact algebraic points","exact rectangular linear systems with checked free coordinates","integer powers","outer absolute value or principal square root of a rational function",
+        "supported":["solve, compare and bound functions on affine lines and points","sharp global bounds and attaining sets of rational functions","rational variation and sign tables","rational evaluation at exact algebraic points","exact rectangular linear systems with checked free coordinates","integer powers","outer absolute value or principal square root of a rational function",
             "standalone ordered-field Lean 4 proof candidates","single-pass first-order structural replacement","scoped definitions and lexical closures","strict lists, map and composition","bounded recursion",
             "comparisons and three-valued logic","exact real solutions","scoped proof graphs","verified step and chain repairs","rational simplification","rational derivatives with domain checks"],
         "limits":{"frame_bytes":crate::wire::MAX_LINE,"response_bytes":crate::wire::MAX_OUTPUT,
@@ -52,6 +52,7 @@ fn info() -> Value {
             {"name":"evaluate","arguments":{"expression":"1/(x-3)","at":r"\sqrt{2}","detail":"proof"}},
             {"name":"analyze","arguments":{"expression":"x+1/x","assumptions":["x>0",r"x\ne 1"],"goal":"bounds"}},
             {"name":"analyze","arguments":{"expression":"x+1/x","assumptions":["x>0"],"goal":"analysis"}},
+            {"name":"analyze","arguments":{"expression":"xy","goal":"bounds","variables":["x","y"],"affine":"x+y=1","assumptions":[r"x\ge0",r"y\ge0"]}},
             {"name":"simplify","arguments":{"expression":r"\frac{x^2-1}{x-1}"}}
         ],
         "limitations":["No general parameter or transcendental proofs","An unresolved obligation prevents acceptance",
@@ -112,6 +113,7 @@ fn run(
     let s = sessions.scope(args, replay, b)?;
     let expr = || field(args, "expression");
     let mut response = match spec.name {
+        name if args.get("affine").is_some() => section(&s, name, args, view, b)?,
         "parse" => parse_info(&s, expr()?, b)?,
         "evaluate" | "verify_certificate" if args.get("at").is_some() => {
             point(&s, spec.name, args, view, b)?
@@ -232,6 +234,40 @@ fn system(s: &Session, name: &str, args: &Value, view: &View, b: &mut Budget) ->
         )?
     };
     view.bound(&checked, b)
+}
+
+fn section(s: &Session, name: &str, args: &Value, view: &View, b: &mut Budget) -> Result<Value> {
+    let vars: Vec<String> = read(args, "variables")?.ok_or(Error::Invalid("missing variables"))?;
+    let names = vars.iter().map(String::as_str).collect::<Vec<_>>();
+    let affine = field(args, "affine")?;
+    let query = match name {
+        "solve" => SectionQuery::Real(Query::solve(field(args, "expression")?)),
+        "check_equivalence" | "find_counterexample" => SectionQuery::Real(relation(args)?),
+        "analyze" => match args.get("goal").and_then(Value::as_str) {
+            None | Some("sign") => SectionQuery::Real(Query::sign(field(args, "expression")?)),
+            Some("bounds") => SectionQuery::Bounds(field(args, "expression")?),
+            _ => return Err(Error::Invalid("use sign or bounds on an affine section")),
+        },
+        "verify_certificate" => {
+            let left = field(args, "left")?;
+            match field(args, "goal")? {
+                "bounds" if args.get("right").is_none() => SectionQuery::Bounds(left),
+                "solve" | "sign" => SectionQuery::Real(Query {
+                    goal: read(args, "goal")?.ok_or(Error::Invalid("missing goal"))?,
+                    left,
+                    right: args["right"].as_str(),
+                }),
+                _ => SectionQuery::Real(relation(args)?),
+            }
+        }
+        _ => return Err(Error::Invalid("unsupported affine question")),
+    };
+    let answer = if name == "verify_certificate" {
+        s.verify_section_certificate(query, affine, &names, &args["certificate"].to_string(), b)?
+    } else {
+        s.on_affine(query, affine, &names, b)?
+    };
+    view.section(&answer, b)
 }
 
 fn evidence(s: &Session, name: &str, args: &Value, view: &View, b: &mut Budget) -> Result<Value> {

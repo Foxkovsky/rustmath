@@ -52,7 +52,11 @@ See the [source inventory](MEASUREMENTS.md#checker-isolation) for counts.
   separator. The [native API](RUST_API.md#rectangular-affine-systems) and
   [service](PROTOCOL.md#linear-systems) accept an ordered list of unknowns.
   This route excludes nonlinear intermediates, symbolic coefficients and
-  extra premises. No standalone Lean export exists for concrete systems.
+  extra premises. A [separate question on a line](RUST_API.md#nonlinear-questions-on-a-line)
+  can use a nonlinear predicate, a rational objective and extra premises
+  on a checked space of dimension at most one. That route does not yet
+  offer variation tables or derivatives. No standalone Lean export exists
+  for concrete systems.
 
 - `math-cert::real` independently replays sign tables for the supported
   univariate fragment. Claim binding includes mode, assumptions and domain.

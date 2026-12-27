@@ -189,6 +189,16 @@ impl Session {
     }
 
     pub(crate) fn prove(&self, goal: Goal, inputs: &[Expr], b: &mut Budget) -> Result<Checked> {
+        let evidence = self.real_evidence(goal, inputs, b)?;
+        self.finish(inputs, evidence, b)
+    }
+
+    pub(crate) fn real_evidence(
+        &self,
+        goal: Goal,
+        inputs: &[Expr],
+        b: &mut Budget,
+    ) -> Result<Certificate> {
         let request = bind::request(self, goal, inputs, b)?;
         let assumptions = self.context.assumptions();
         let partition = if goal == Goal::Derivative {
@@ -204,13 +214,12 @@ impl Session {
         };
         let witness = bind::witness(partition, b)?;
         let report = replay(&request, None, &witness, b)?;
-        let evidence = Certificate {
+        Ok(Certificate {
             version: real::VERSION,
             request,
             witness,
             report,
-        };
-        self.finish(inputs, evidence, b)
+        })
     }
 
     pub(crate) fn premises_latex(&self, b: &mut Budget) -> Result<Vec<String>> {

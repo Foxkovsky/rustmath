@@ -124,6 +124,20 @@ pub(crate) fn request(
     xs: &[Expr],
     b: &mut Budget,
 ) -> Result<Request> {
+    let mode = mode(session);
+    let inputs = inputs(goal, xs, b)?;
+    let assumptions = assumptions(session, b)?;
+    let variable = session.target(xs, b)?.to_string();
+    Ok(Request {
+        mode,
+        goal,
+        variable,
+        inputs,
+        assumptions,
+    })
+}
+
+pub(crate) fn inputs(goal: Goal, xs: &[Expr], b: &mut Budget) -> Result<Vec<Program>> {
     match (goal, xs) {
         (Goal::Solve, [x]) if predicate(x) => {}
         (Goal::Sign, [x]) if !predicate(x) => {}
@@ -136,22 +150,16 @@ pub(crate) fn request(
             ));
         }
     }
-    let mode = mode(session);
-    let inputs = xs.iter().map(|x| program(x, b)).collect::<Result<_>>()?;
-    let assumptions = session
+    xs.iter().map(|x| program(x, b)).collect()
+}
+
+pub(crate) fn assumptions(session: &Session, b: &mut Budget) -> Result<Vec<Program>> {
+    session
         .context
         .assumptions()
         .iter()
         .map(|x| program(x, b))
-        .collect::<Result<_>>()?;
-    let variable = session.target(xs, b)?.to_string();
-    Ok(Request {
-        mode,
-        goal,
-        variable,
-        inputs,
-        assumptions,
-    })
+        .collect()
 }
 
 pub(crate) fn coefficients(values: &[Q], b: &mut Budget) -> Result<Vec<String>> {

@@ -318,6 +318,32 @@ Omit `variable`, `right` and `assumptions`. All entries use total affine
 arithmetic over rational constants. A proof response must also fit a
 subsequent replay input. Use the native batch profile for larger systems.
 
+## Questions on a line
+
+Supply `affine` and `variables` together to `solve`, `analyze`,
+`check_equivalence` or `find_counterexample`. The system in `affine`
+uses the linear input convention above. Use `expression` or `left` and
+`right` for the separate question. Extra `assumptions` constrain that
+question. Omit `variable` and `at`. The system must have at most one
+free coordinate before imposing the extra assumptions. For `analyze`
+choose `sign` (the default on a line) or `bounds`.
+
+```json
+{"expression":"xy","affine":"x+y=1","variables":["x","y"],"assumptions":["x\\ge0","y\\ge0","x\\ne y"],"goal":"bounds","detail":"proof"}
+```
+
+For these `analyze` arguments, `coordinate="y"` indexes the reported
+sets and `space` maps them back to the full plane. The minimum of zero
+occurs at both `["1","0"]` and `["0","1"]`. The supremum is `1/4`
+and `attained=false` because the midpoint is excluded.
+
+`detailed`, `proof` or `include=["solution_points"]` requests full
+vectors for solutions or for `minimizer_points` and `maximizer_points`.
+An empty array means no such points, `null` means infinitely many.
+A counterexample always includes its original `coordinates`. To replay,
+pass the expanded `claim` fields with `certificate` to `verify_certificate`.
+The checker binds both the original system and the separate question.
+
 ## Reviewing mistakes
 
 For `verify_step` and `verify_chain`, `review` accepts `validate` (default),

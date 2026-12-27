@@ -161,6 +161,25 @@ the specified test families. They are separate from book coverage.
   displayed values and exact descriptors. Replay rejected all 4,008
   mutations of sharpness, finiteness, emptiness or root coverage.
 
+## Nonlinear questions on affine sections
+
+A separate Python oracle used seed `0x5DD13241` to send 1,950 questions
+through the release stdio server. It parametrized two lines independently,
+`(1+2u, 3-3u, 5u-2, 7)` and `(u, 1-u, 2+u)/100`, permuted the columns
+in all 30 orders across both families and applied elementary row
+operations and redundant equations. Adding one or two conditions produced
+unique points and contradictions. The 90 systems exercised 270 solves,
+480 sign or bound questions and 1,200 comparisons.
+
+A separate LaTeX reader and SymPy 1.14 checked 1,410 displayed sets
+on 13,050 refined cells, including holes, repeated roots, constant
+coordinates and both signs of the projection slope. The oracle also
+checked 1,230 full vectors and their algebraic coordinates. Every claim
+replayed from its expanded fields. The server rejected all 9,690 changes
+to the variable order, premises, system, question or direction.
+The total of 13,590 requests includes the original calls, replays and
+rejected mutations. This measures the generated families only.
+
 ## Parameter extrema in the legacy engine
 
 Replacing four paths for quadratic constraints reduced `math-core` from
