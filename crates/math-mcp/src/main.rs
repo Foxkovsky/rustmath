@@ -8,6 +8,7 @@ mod rpc;
 mod sessions;
 mod stdio;
 mod tools;
+mod wire;
 
 fn main() -> std::io::Result<()> {
     stdio::serve(std::io::stdin().lock(), std::io::stdout())

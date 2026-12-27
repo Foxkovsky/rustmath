@@ -98,6 +98,14 @@ Restarting the process discards all contexts.
 
 Each invocation can lower `timeout_ms` and `operations`. A session, its
 snapshots and its forks share a work budget. The stdio reader limits
-frames to 1 MiB and the waiting queue to 16 requests. The computation
-worker processes them sequentially. The reader can accept cancellation
-during a computation. A cancelled request cannot commit a pending change.
+frames to 1 MiB and string IDs to 256 UTF-8 bytes. At most 65,536 opening
+brackets, opening braces, commas and colons outside strings are allowed
+per frame. The queue holds at most 16 raw frames. Responses are limited
+to 4 MiB including the text copy. Select a smaller detail level for large
+derivations.
+
+A single worker processes requests in order. The reader accepts cancellation
+during computation, including when the queue is full. A pending session
+change commits only after successful bounded encoding and an atomic check
+for cancellation. A cancelled or failed computation still consumes its call
+and actual work. Cancelling a queued request before execution costs no work.

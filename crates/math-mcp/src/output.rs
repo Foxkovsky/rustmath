@@ -189,5 +189,9 @@ pub(crate) fn wrap(result: Result<Value>) -> Value {
             (true, out)
         }
     };
-    json!({"isError":error,"content":[{"type":"text","text":content.to_string()}],"structuredContent":content})
+    let Some(text) = crate::wire::text(&content) else {
+        return json!({"isError":true,"content":[{"type":"text","text":"Response too large. Request fewer details"}],
+            "structuredContent":{"status":"unknown","code":"response_limit"}});
+    };
+    json!({"isError":error,"content":[{"type":"text","text":text}],"structuredContent":content})
 }

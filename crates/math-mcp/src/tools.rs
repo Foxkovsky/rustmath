@@ -37,7 +37,9 @@ fn info() -> Value {
         "domain":"one real variable and exact rational coefficients",
         "supported":["integer powers","outer absolute value or principal square root of a rational function",
             "comparisons and three-valued logic","exact real solutions","scoped proof graphs","rational simplification"],
-        "limits":{"input_bytes":l.input_bytes,"output_bytes":l.output_bytes,"operations":l.operations,"timeout_ms":l.timeout.as_millis(),
+        "limits":{"frame_bytes":crate::wire::MAX_LINE,"response_bytes":crate::wire::MAX_OUTPUT,
+            "json_tokens":crate::wire::MAX_TOKENS,"id_bytes":crate::wire::MAX_ID,
+            "input_bytes":l.input_bytes,"output_bytes":l.output_bytes,"operations":l.operations,"timeout_ms":l.timeout.as_millis(),
             "handles":MAX_HANDLES,"calls_per_family":MAX_CALLS,"operations_per_family":MAX_WORK},
         "examples":[
             {"name":"verify_step","arguments":{"left":"x^2=x","right":"x=1","goal":"solutions","reason":{"rule":"divide","divisor":"x"}}},
@@ -78,13 +80,10 @@ fn execute(
     let closing = spec.name == "session" && args["action"] == "close";
     let family = sessions.limit(args, &mut limits, closing)?;
     let mut budget = Budget::with_cancellation(limits, cancel);
-    let mut pending = sessions.clone();
-    let result = run(spec, args, &view, &mut pending, &mut budget);
-    sessions.charge(family.as_deref(), &budget);
+    let result = run(spec, args, &view, sessions, &mut budget);
+    sessions.charge(family.as_deref(), &budget)?;
     let mut out = result?;
     budget.check()?;
-    pending.charge(family.as_deref(), &budget);
-    *sessions = pending;
     view.usage(&mut out, &budget);
     Ok(out)
 }

@@ -39,8 +39,23 @@ fn unsupported(id: &Value, requested: &str) -> Value {
 }
 
 impl Server {
-    /// A clone is used as the transaction. Stdio commits it only when the
-    /// request has not been cancelled at the point of publication.
+    /// Prepare a reply before publishing state. Transport cancellation
+    /// can discard the transaction without refunding actual work.
+    pub(crate) fn prepare(&self, request: &Value, cancel: Cancellation) -> (Option<Self>, Vec<u8>) {
+        let mut candidate = self.clone();
+        let reply = candidate.handle(request, cancel);
+        let Some(bytes) = crate::wire::encode(&reply) else {
+            let error = failure(
+                &request["id"],
+                -32603,
+                "Response too large. Request fewer details",
+            );
+            return (None, error.to_string().into_bytes());
+        };
+        let success = reply.get("error").is_none() && reply["result"]["isError"] != true;
+        (success.then_some(candidate), bytes)
+    }
+
     pub(crate) fn handle(&mut self, request: &Value, cancel: Cancellation) -> Value {
         let id = &request["id"];
         let method = request["method"].as_str().unwrap_or_default();

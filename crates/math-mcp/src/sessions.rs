@@ -5,6 +5,7 @@ use crate::tools::{field, read};
 use rustmath::{Budget, Error, Interpretation, Limits, Profile, Result, Session, latex};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex};
 
 pub(crate) const MAX_HANDLES: usize = 64;
 pub(crate) const MAX_CALLS: usize = 512;
@@ -28,7 +29,9 @@ struct Account {
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Sessions {
     records: BTreeMap<String, Handle>,
-    accounts: BTreeMap<String, Account>,
+    // Context changes are provisional until the response commits. Charges
+    // are irrevocable across every clone, including aborted transactions.
+    accounts: BTreeMap<String, Arc<Mutex<Account>>>,
 }
 
 fn base(args: &Value) -> Result<Session> {
@@ -119,10 +122,12 @@ impl Sessions {
             .records
             .get(id)
             .ok_or(Error::Invalid("unknown or closed handle"))?;
-        let account = self
+        let mut account = self
             .accounts
-            .get_mut(&record.family)
-            .ok_or(Error::Invariant("missing account"))?;
+            .get(&record.family)
+            .ok_or(Error::Invariant("missing account"))?
+            .lock()
+            .map_err(|_| Error::Invariant("unavailable resource account"))?;
         if account.calls >= MAX_CALLS || account.work >= MAX_WORK {
             return Err(Error::Invalid(
                 "session budget exhausted, close unused handles",
@@ -132,10 +137,17 @@ impl Sessions {
         limits.operations = limits.operations.min(MAX_WORK - account.work);
         Ok(Some(record.family.clone()))
     }
-    pub fn charge(&mut self, family: Option<&str>, b: &Budget) {
-        if let Some(acct) = family.and_then(|id| self.accounts.get_mut(id)) {
+    pub fn charge(&self, family: Option<&str>, b: &Budget) -> Result<()> {
+        if let Some(id) = family {
+            let mut acct = self
+                .accounts
+                .get(id)
+                .ok_or(Error::Invariant("missing account"))?
+                .lock()
+                .map_err(|_| Error::Invariant("unavailable resource account"))?;
             acct.work = acct.work.saturating_add(b.usage().operations);
         }
+        Ok(())
     }
 
     fn store(&mut self, id: Option<&str>, mut item: Handle, b: &mut Budget) -> Result<Value> {
@@ -244,4 +256,58 @@ fn validate_action(action: &str, args: &Value) -> Result<()> {
         return Err(Error::Invalid("supply assumptions with open or assume"));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rustmath::Cancellation;
+
+    #[test]
+    fn discarded_candidate_keeps_charges_but_loses_context_edits() -> Result<()> {
+        let mut sessions = Sessions::default();
+        let mut b = Budget::new(Limits::INTERACTIVE);
+        let opened = sessions.action(&json!({"action":"open"}), &mut b)?;
+        let key = field(&opened, "session")?;
+        let change = json!({"session":key,"action":"assume","assumptions":["x>0"]});
+        let mut provisional = sessions.clone();
+        let mut limits = Limits::INTERACTIVE;
+        let family = provisional.limit(&change, &mut limits, false)?;
+        let token = Cancellation::default();
+        let mut call = Budget::with_cancellation(limits, token.clone());
+        provisional.action(&change, &mut call)?;
+        token.cancel();
+        assert!(call.check().is_err());
+        provisional.charge(family.as_deref(), &call)?;
+        drop(provisional);
+        let current = sessions.action(&json!({"session":key,"action":"inspect"}), &mut b)?;
+        assert_eq!(current["assumptions"], json!([]));
+        let account = sessions.accounts[key]
+            .lock()
+            .map_err(|_| Error::Invariant("account"))?;
+        assert_eq!(account.calls, 1);
+        assert!(account.work > 0);
+        assert_eq!(account.work, call.usage().operations);
+        Ok(())
+    }
+
+    #[test]
+    fn repeated_rollbacks_cannot_replenish_calls() -> Result<()> {
+        let mut sessions = Sessions::default();
+        let mut b = Budget::new(Limits::INTERACTIVE);
+        let opened = sessions.action(&json!({"action":"open"}), &mut b)?;
+        let key = field(&opened, "session")?;
+        let inspect = json!({"session":key,"action":"inspect"});
+        for _ in 0..MAX_CALLS {
+            let mut limits = Limits::INTERACTIVE;
+            sessions.clone().limit(&inspect, &mut limits, false)?;
+        }
+        let mut limits = Limits::INTERACTIVE;
+        assert!(sessions.limit(&inspect, &mut limits, false).is_err());
+        let close = json!({"session":key,"action":"close"});
+        sessions.limit(&close, &mut limits, true)?;
+        sessions.action(&close, &mut b)?;
+        assert!(sessions.accounts.is_empty());
+        Ok(())
+    }
 }

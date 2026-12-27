@@ -2,6 +2,7 @@
 //! single worker computes in order. A full queue cannot block cancellation.
 
 use crate::rpc::{Server, failure};
+use crate::wire::{MAX_ID, MAX_LINE, parse};
 use rustmath::Cancellation;
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -11,9 +12,7 @@ use std::sync::{
     mpsc::{self, TrySendError},
 };
 
-const MAX_LINE: usize = 1024 * 1024;
 const MAX_PENDING: usize = 16;
-const MAX_OUTPUT: usize = 4 * 1024 * 1024;
 
 #[derive(Clone, Debug, Eq, PartialEq, Ord, PartialOrd)]
 enum Id {
@@ -25,7 +24,10 @@ fn id(value: &Value) -> Option<Id> {
     if let Some(n) = value.as_i64() {
         Some(Id::Number(n))
     } else {
-        value.as_str().map(|s| Id::Text(s.to_owned()))
+        value
+            .as_str()
+            .filter(|s| s.len() <= MAX_ID)
+            .map(|s| Id::Text(s.to_owned()))
     }
 }
 
@@ -69,17 +71,20 @@ impl Active {
 
 struct QueueItem {
     key: Id,
-    request: Value,
+    frame: Box<[u8]>,
     cancel: Cancellation,
 }
 struct Sink<W>(Mutex<W>);
 impl<W: Write> Sink<W> {
     fn send(&self, value: &Value) -> io::Result<()> {
+        self.send_frame(&serde_json::to_vec(value)?)
+    }
+    fn send_frame(&self, bytes: &[u8]) -> io::Result<()> {
         let mut out = self
             .0
             .lock()
             .map_err(|_| io::Error::other("protocol writer"))?;
-        serde_json::to_writer(&mut *out, value)?;
+        out.write_all(bytes)?;
         out.write_all(b"\n")?;
         out.flush()
     }
@@ -91,32 +96,21 @@ fn process<W: Write>(
     out: &Sink<W>,
 ) -> io::Result<()> {
     let mut server = Server::default();
-    for QueueItem {
-        key,
-        request,
-        cancel,
-    } in items
-    {
+    for QueueItem { key, frame, cancel } in items {
         if cancel.is_cancelled() {
             active.finish(&key, || {})?;
             continue;
         }
-        let mut candidate = server.clone();
-        let mut response = candidate.handle(&request, cancel);
-        let fits = serde_json::to_vec(&response)?.len() <= MAX_OUTPUT;
-        if !fits {
-            response = failure(
-                &request["id"],
-                -32603,
-                "Response too large. Request fewer details",
-            );
-        }
+        // The reader validated these exact bytes. Keep expanded trees
+        // out of the waiting queue, even for arrays of tiny values.
+        let request = serde_json::from_slice(&frame)?;
+        let (next, response) = server.prepare(&request, cancel);
         if active.finish(&key, || {
-            if fits {
-                server = candidate
+            if let Some(state) = next {
+                server = state
             }
         })? {
-            out.send(&response)?;
+            out.send_frame(&response)?;
         }
     }
     Ok(())
@@ -169,7 +163,7 @@ fn receive<W: Write>(
             out.send(&failure(
                 &Value::Null,
                 -32600,
-                "Expected a string or integer id",
+                "Expected an integer or a string id of at most 256 bytes",
             ))?;
             continue;
         };
@@ -179,17 +173,13 @@ fn receive<W: Write>(
         };
         match tx.try_send(QueueItem {
             key,
-            request,
+            frame: line.as_slice().into(),
             cancel,
         }) {
             Ok(()) => {}
             Err(TrySendError::Full(item)) => {
                 active.finish(&item.key, || {})?;
-                out.send(&failure(
-                    &item.request["id"],
-                    -32603,
-                    "Request queue is full",
-                ))?;
+                out.send(&failure(raw, -32603, "Request queue is full"))?;
             }
             Err(TrySendError::Disconnected(_)) => {
                 return Err(io::Error::other("worker disconnected"));
@@ -197,15 +187,6 @@ fn receive<W: Write>(
         }
     }
     Ok(())
-}
-
-fn parse(line: &[u8]) -> Option<Value> {
-    if line.len() > MAX_LINE {
-        return None;
-    }
-    let text = std::str::from_utf8(line).ok()?;
-    rustmath::reject_duplicate_json_keys(text).ok()?;
-    serde_json::from_str(text).ok()
 }
 
 /// Retain at most MAX_LINE + 1 bytes even if no newline arrives.
@@ -267,5 +248,39 @@ mod tests {
         assert!(read_line(&mut input, &mut line)?);
         assert_eq!(parse(&line), Some(json!({})));
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod queue_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn reader_handles_cancellation_while_queue_is_full() -> io::Result<()> {
+        let active = Active::default();
+        let sink = Sink(Mutex::new(Vec::new()));
+        let (tx, rx) = mpsc::sync_channel(1);
+        let frame = r#"{"jsonrpc":"2.0","id":1,"method":"ping"}"#;
+        let input = format!(
+            "{frame}\n{}\n{}\n",
+            json!({"jsonrpc":"2.0","id":2,"method":"ping"}),
+            json!({"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":1}})
+        );
+        receive(input.as_bytes(), &tx, &active, &sink)?;
+        let item = rx.try_recv().map_err(io::Error::other)?;
+        assert_eq!(item.frame.as_ref(), frame.as_bytes());
+        assert!(item.cancel.is_cancelled());
+        let bytes = sink.0.into_inner().map_err(|_| io::Error::other("sink"))?;
+        let response: Value = serde_json::from_slice(&bytes)?;
+        assert_eq!(response["id"], 2);
+        assert_eq!(response["error"]["code"], -32603);
+        Ok(())
+    }
+
+    #[test]
+    fn compact_ids_bound_the_active_table() {
+        assert!(id(&json!("x".repeat(MAX_ID))).is_some());
+        assert!(id(&json!("x".repeat(MAX_ID + 1))).is_none());
     }
 }
