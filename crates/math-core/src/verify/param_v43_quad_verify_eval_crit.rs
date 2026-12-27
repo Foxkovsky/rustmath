@@ -5,7 +5,6 @@ use super::super::param_projection::intersection_cut;
 use crate::num::Rat;
 use crate::poly::unipoly::UniPoly;
 
-use super::alg::{bipoly_disc_quad, eval_bipoly_at_x_poly, wronskian_deg2};
 use super::ir::{VBiPoly, VDom, VDomIv, VEnd, VNode, VPred, VRootCons};
 
 pub(super) fn collect_vnode_crit(node: &VNode, out: &mut Vec<UniPoly>) -> Option<()> {
@@ -124,10 +123,10 @@ fn add_system_crit(polys: &[&VBiPoly], dom: &VDom, out: &mut Vec<UniPoly>) -> Op
             push_nonconst(c.clone(), out);
         }
         if p.deg_x() == Some(2) {
-            push_nonconst(bipoly_disc_quad(p)?, out);
+            push_nonconst(p.disc_quad()?, out);
         }
         for e in &ends {
-            push_nonconst(eval_bipoly_at_x_poly(p, e)?, out);
+            push_nonconst(p.eval_at_x_poly(e)?, out);
             if p.deg_x() == Some(2) {
                 let two_ae = p
                     .coeff(2)
@@ -162,14 +161,14 @@ fn add_even_crit(
         push_nonconst(c.clone(), out);
     }
     if u_poly.deg_x() == Some(2) {
-        push_nonconst(bipoly_disc_quad(u_poly)?, out);
+        push_nonconst(u_poly.disc_quad()?, out);
     }
     let ends = x_dom.finite_polys();
     for (i, e) in ends.iter().enumerate() {
         let diff = e.checked_sub(shift).ok()?;
         push_nonconst(diff.clone(), out);
         let u_val = diff.checked_mul(&diff).ok()?;
-        push_nonconst(eval_bipoly_at_x_poly(u_poly, &u_val)?, out);
+        push_nonconst(u_poly.eval_at_x_poly(&u_val)?, out);
         for e2 in &ends[(i + 1)..] {
             push_nonconst(e.checked_sub(e2).ok()?, out);
         }
@@ -187,7 +186,7 @@ fn add_range_crit(
     if let (VEnd::Poly(lo), VEnd::Poly(hi)) = (&target.lo, &target.hi) {
         push_nonconst(lo.checked_sub(hi).ok()?, out);
     }
-    let w = wronskian_deg2(num, den)?;
+    let w = num.wronskian_deg2(den)?;
     add_system_crit(&[num, den, &w], dom, out)?;
     for end in [&target.lo, &target.hi] {
         let VEnd::Poly(y_poly) = end else {
@@ -209,10 +208,10 @@ fn add_root_loc_crit(quad: &VBiPoly, cons: &[VRootCons], out: &mut Vec<UniPoly>)
     for c in &quad.coeffs {
         push_nonconst(c.clone(), out);
     }
-    push_nonconst(bipoly_disc_quad(quad)?, out);
+    push_nonconst(quad.disc_quad()?, out);
     for c in cons {
         if let VRootCons::CmpBound { bound, .. } = c {
-            push_nonconst(eval_bipoly_at_x_poly(quad, bound)?, out);
+            push_nonconst(quad.eval_at_x_poly(bound)?, out);
             let two_ab = quad
                 .coeff(2)
                 .checked_mul(bound)

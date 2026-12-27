@@ -5,7 +5,6 @@
 use crate::num::Rat;
 use crate::poly::unipoly::UniPoly;
 
-use super::bipoly::{bipoly_add, bipoly_mul, bipoly_sub};
 use super::ir::{BiPoly, RadAbsExpr};
 
 #[derive(Clone)]
@@ -53,10 +52,10 @@ pub(super) fn collect_sum_bipolys(
             push_bipoly(r1, x_polys, p_polys);
             push_bipoly(c1, x_polys, p_polys);
             push_bipoly(&f.p0, x_polys, p_polys);
-            let sq = bipoly_sub(
-                &bipoly_mul(&bipoly_mul(c1, c1)?, r1)?,
-                &bipoly_mul(&f.p0, &f.p0)?,
-            )?;
+            let sq = c1
+                .checked_mul(c1)?
+                .checked_mul(r1)?
+                .checked_sub(&f.p0.checked_mul(&f.p0)?)?;
             push_bipoly(&sq, x_polys, p_polys);
             Some(())
         }
@@ -79,15 +78,18 @@ fn collect_two_sym_rad(
     push_bipoly(r1, x_polys, p_polys);
     push_bipoly(r2, x_polys, p_polys);
     push_bipoly(p0, x_polys, p_polys);
-    let a = bipoly_mul(&bipoly_mul(c1, c1)?, r1)?;
-    let b = bipoly_mul(&bipoly_mul(c2, c2)?, r2)?;
-    let p0_2 = bipoly_mul(p0, p0)?;
-    let diff_ab = bipoly_sub(&a, &b)?;
-    let sum_ab = bipoly_add(&a, &b)?;
+    let a = c1.checked_mul(c1)?.checked_mul(r1)?;
+    let b = c2.checked_mul(c2)?.checked_mul(r2)?;
+    let p0_2 = p0.checked_mul(p0)?;
+    let diff_ab = a.checked_sub(&b)?;
+    let sum_ab = a.checked_add(&b)?;
     let two = BiPoly::from_param(UniPoly::constant(Rat::from_i64(2)));
-    let mid = bipoly_mul(&two, &bipoly_mul(&p0_2, &sum_ab)?)?;
-    let p0_4 = bipoly_mul(&p0_2, &p0_2)?;
-    let t = bipoly_add(&bipoly_sub(&bipoly_mul(&diff_ab, &diff_ab)?, &mid)?, &p0_4)?;
+    let mid = two.checked_mul(&p0_2.checked_mul(&sum_ab)?)?;
+    let p0_4 = p0_2.checked_mul(&p0_2)?;
+    let t = diff_ab
+        .checked_mul(&diff_ab)?
+        .checked_sub(&mid)?
+        .checked_add(&p0_4)?;
     push_bipoly(&t, x_polys, p_polys);
     Some(())
 }
@@ -161,7 +163,7 @@ fn div_sym_rad(fn_: &SymRadForm, fd: &SymRadForm) -> Option<SymRadForm> {
                 p0: BiPoly::zero(),
                 r1: Some((fd.den.clone(), rd.clone())),
                 r2: None,
-                den: bipoly_mul(cd, rd)?,
+                den: cd.checked_mul(rd)?,
                 extra,
             },
         );
@@ -171,10 +173,13 @@ fn div_sym_rad(fn_: &SymRadForm, fd: &SymRadForm) -> Option<SymRadForm> {
 
 fn add_sym_rad(a: &SymRadForm, b: &SymRadForm) -> Option<SymRadForm> {
     let mut out = SymRadForm {
-        p0: bipoly_add(&bipoly_mul(&a.p0, &b.den)?, &bipoly_mul(&b.p0, &a.den)?)?,
+        p0: a
+            .p0
+            .checked_mul(&b.den)?
+            .checked_add(&b.p0.checked_mul(&a.den)?)?,
         r1: None,
         r2: None,
-        den: bipoly_mul(&a.den, &b.den)?,
+        den: a.den.checked_mul(&b.den)?,
         extra: a.extra.clone(),
     };
     out.extra.extend(b.extra.iter().cloned());
@@ -185,7 +190,7 @@ fn add_sym_rad(a: &SymRadForm, b: &SymRadForm) -> Option<SymRadForm> {
         (&b.r2, &a.den),
     ] {
         if let Some((c, r)) = term {
-            insert_sym_rad(&mut out, bipoly_mul(c, sc)?, r.clone())?;
+            insert_sym_rad(&mut out, c.checked_mul(sc)?, r.clone())?;
         }
     }
     Some(out)
@@ -198,7 +203,7 @@ fn insert_sym_rad(out: &mut SymRadForm, c: BiPoly, r: BiPoly) -> Option<()> {
     if let Some((c1, r1)) = &mut out.r1
         && *r1 == r
     {
-        *c1 = bipoly_add(c1, &c)?;
+        *c1 = c1.checked_add(&c)?;
         if c1.is_zero() {
             out.r1 = out.r2.take();
         }
@@ -207,7 +212,7 @@ fn insert_sym_rad(out: &mut SymRadForm, c: BiPoly, r: BiPoly) -> Option<()> {
     if let Some((c2, r2)) = &mut out.r2
         && *r2 == r
     {
-        *c2 = bipoly_add(c2, &c)?;
+        *c2 = c2.checked_add(&c)?;
         if c2.is_zero() {
             out.r2 = None;
         }
@@ -229,10 +234,10 @@ fn mul_sym_rad(a: &SymRadForm, b: &SymRadForm) -> Option<SymRadForm> {
         let mut extra = a.extra.clone();
         extra.extend(b.extra.iter().cloned());
         return Some(SymRadForm {
-            p0: bipoly_mul(&a.p0, &b.p0)?,
+            p0: a.p0.checked_mul(&b.p0)?,
             r1: None,
             r2: None,
-            den: bipoly_mul(&a.den, &b.den)?,
+            den: a.den.checked_mul(&b.den)?,
             extra,
         });
     }
@@ -256,13 +261,12 @@ fn mul_two_sym_rad(a: &SymRadForm, b: &SymRadForm) -> Option<SymRadForm> {
     extra.extend(b.extra.iter().cloned());
     extra.push(ra.clone());
     extra.push(rb.clone());
-    let den = bipoly_mul(&a.den, &b.den)?;
+    let den = a.den.checked_mul(&b.den)?;
     if ra == rb {
-        let p0 = bipoly_add(
-            &bipoly_mul(&a.p0, &b.p0)?,
-            &bipoly_mul(&bipoly_mul(ca, cb)?, ra)?,
-        )?;
-        let c1 = bipoly_add(&bipoly_mul(&a.p0, cb)?, &bipoly_mul(ca, &b.p0)?)?;
+        let p0 =
+            a.p0.checked_mul(&b.p0)?
+                .checked_add(&ca.checked_mul(cb)?.checked_mul(ra)?)?;
+        let c1 = a.p0.checked_mul(cb)?.checked_add(&ca.checked_mul(&b.p0)?)?;
         return Some(SymRadForm {
             p0,
             r1: (!c1.is_zero()).then_some((c1, ra.clone())),
@@ -274,7 +278,7 @@ fn mul_two_sym_rad(a: &SymRadForm, b: &SymRadForm) -> Option<SymRadForm> {
     if a.p0.is_zero() && b.p0.is_zero() {
         return Some(SymRadForm {
             p0: BiPoly::zero(),
-            r1: Some((bipoly_mul(ca, cb)?, bipoly_mul(ra, rb)?)),
+            r1: Some((ca.checked_mul(cb)?, ra.checked_mul(rb)?)),
             r2: None,
             den,
             extra,
@@ -285,18 +289,18 @@ fn mul_two_sym_rad(a: &SymRadForm, b: &SymRadForm) -> Option<SymRadForm> {
 
 fn scale_sym_rad(f: &SymRadForm, n: &BiPoly, d: &BiPoly, extra: &[BiPoly]) -> Option<SymRadForm> {
     let mut out = SymRadForm {
-        p0: bipoly_mul(&f.p0, n)?,
+        p0: f.p0.checked_mul(n)?,
         r1: None,
         r2: None,
-        den: bipoly_mul(&f.den, d)?,
+        den: f.den.checked_mul(d)?,
         extra: f.extra.clone(),
     };
     out.extra.extend(extra.iter().cloned());
     if let Some((c, r)) = &f.r1 {
-        insert_sym_rad(&mut out, bipoly_mul(c, n)?, r.clone())?;
+        insert_sym_rad(&mut out, c.checked_mul(n)?, r.clone())?;
     }
     if let Some((c, r)) = &f.r2 {
-        insert_sym_rad(&mut out, bipoly_mul(c, n)?, r.clone())?;
+        insert_sym_rad(&mut out, c.checked_mul(n)?, r.clone())?;
     }
     Some(out)
 }

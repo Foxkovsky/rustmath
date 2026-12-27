@@ -8,7 +8,7 @@ use crate::canon::surd::QuadSurd;
 use crate::num::Rat;
 use crate::poly::unipoly::UniPoly;
 
-use super::alg::{cmp_vrad, eval_bipoly_param, rel_holds};
+use super::alg::{cmp_vrad, rel_holds};
 use super::chart::quad_roots_tcb;
 use super::eval_range::eval_vdom_tcb;
 use super::ir::{VBiPoly, VCard, VDom, VDomIv, VEnd, VRadical, VRootCons};
@@ -19,7 +19,7 @@ pub(super) fn eval_even_card_tcb(
     u_poly: &VBiPoly,
     p_val: &QuadSurd,
 ) -> Option<VCard> {
-    let u_coeffs = eval_bipoly_param(u_poly, p_val)?;
+    let u_coeffs = u_poly.eval_param(p_val)?;
     if u_coeffs.is_empty() {
         return eval_vdom_tcb(x_dom, p_val)?.card();
     }
@@ -142,7 +142,7 @@ pub(super) fn eval_root_loc_tcb(
     constraints: &[VRootCons],
     p_val: &QuadSurd,
 ) -> Option<bool> {
-    let coeffs = eval_bipoly_param(quad, p_val)?;
+    let coeffs = quad.eval_param(p_val)?;
     if coeffs.len() != 3 {
         return Some(false);
     }

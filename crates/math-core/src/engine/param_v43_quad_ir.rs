@@ -5,7 +5,6 @@
 use crate::ast::{RelOp, SymbolId};
 use crate::canon::surd::QuadSurd;
 use crate::num::Rat;
-use crate::poly::multivar::MultiPoly;
 use crate::poly::unipoly::UniPoly;
 
 /// Exact real number `base + coeff * sqrt(rad)` where `base, coeff, rad` lie
@@ -63,54 +62,7 @@ impl real_set::RealPoint for RadicalNum {
 
 pub(super) use crate::canon::interval::domain::{DomIv, EndSpec, VarDom};
 
-/// Polynomial in `x` with coefficients in `Q[param]`, stored dense low-to-high.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct BiPoly {
-    pub(super) coeffs: Vec<UniPoly>,
-}
-
-impl BiPoly {
-    /// Constant polynomial `1`.
-    pub(super) fn one() -> Self {
-        Self {
-            coeffs: vec![UniPoly::one()],
-        }
-    }
-
-    /// Builds a trimmed `BiPoly` from low-to-high `UniPoly` coefficients.
-    pub(super) fn from_coeffs(mut coeffs: Vec<UniPoly>) -> Self {
-        while coeffs.last().is_some_and(UniPoly::is_zero) {
-            coeffs.pop();
-        }
-        Self { coeffs }
-    }
-
-    /// Converts a bivariate `MultiPoly` in `(x, param)` into a `BiPoly` in `x`.
-    pub(super) fn from_multi(poly: &MultiPoly, x: &SymbolId, param: &SymbolId) -> Option<Self> {
-        let grouped = poly.coeffs_in(x);
-        let deg = grouped.keys().next_back().copied().unwrap_or(0);
-        if deg > 4 {
-            return None;
-        }
-        let mut coeffs = Vec::with_capacity(usize::try_from(deg).ok()? + 1);
-        for k in 0..=deg {
-            let c_poly = grouped.get(&k).cloned().unwrap_or_else(MultiPoly::zero);
-            let uni = UniPoly::from_expr(&c_poly.to_expr(), param).ok()??;
-            coeffs.push(uni);
-        }
-        Some(Self::from_coeffs(coeffs))
-    }
-
-    /// Degree in `x`, or `None` for zero.
-    pub(super) fn deg_x(&self) -> Option<usize> {
-        self.coeffs.len().checked_sub(1)
-    }
-
-    /// Coefficient of `x^k`, or zero if past the end.
-    pub(super) fn coeff(&self, k: usize) -> UniPoly {
-        self.coeffs.get(k).cloned().unwrap_or_else(UniPoly::zero)
-    }
-}
+pub(super) type BiPoly = crate::poly::bivariate::BiPoly<4>;
 
 /// Boolean predicate in `x` with parameter `param`.
 #[derive(Clone, Debug)]

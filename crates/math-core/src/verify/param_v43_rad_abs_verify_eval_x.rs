@@ -7,7 +7,6 @@ use crate::ast::RelOp;
 use crate::canon::surd::QuadSurd;
 use crate::num::Rat;
 
-use super::bipoly::eval_bipoly_param;
 use super::eval_rad::{collect_abs_free_crit, to_rad_lin};
 use super::ir::{RBound, RadAbsExpr, RadNum, RealIv, RealSet, RelAtom};
 use super::num::{
@@ -38,7 +37,7 @@ pub(super) fn eval_rel_atom(rel: &RelAtom, p_val: &QuadSurd) -> Option<RealSet> 
 
 fn specialize_expr(expr: &RadAbsExpr, p_val: &QuadSurd) -> Option<Option<CxExpr>> {
     match expr {
-        RadAbsExpr::Poly(bp) => Some(Some(CxExpr::Poly(eval_bipoly_param(bp, p_val)?))),
+        RadAbsExpr::Poly(bp) => Some(Some(CxExpr::Poly(bp.eval_param(p_val)?))),
         RadAbsExpr::Abs(inner) => specialize_abs(inner, p_val),
         RadAbsExpr::Sqrt(inner) => specialize_sqrt(inner, p_val),
         RadAbsExpr::Add(xs) => specialize_list(xs, p_val).map(|o| o.map(CxExpr::Add)),

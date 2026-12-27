@@ -5,7 +5,6 @@
 use crate::ast::{RelOp, SymbolId};
 use crate::canon::surd::QuadSurd;
 use crate::num::Rat;
-use crate::poly::multivar::MultiPoly;
 use crate::poly::unipoly::UniPoly;
 
 /// Exact real number `base + coeff * sqrt(rad)` where `base, coeff, rad` lie
@@ -72,74 +71,7 @@ impl real_set::RealPoint for RadNum {
     }
 }
 
-/// Polynomial in `x` with coefficients in `Q[param]`, stored low-to-high.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct BiPoly {
-    pub(super) coeffs: Vec<UniPoly>,
-}
-
-impl BiPoly {
-    /// Zero polynomial.
-    pub(super) fn zero() -> Self {
-        Self { coeffs: Vec::new() }
-    }
-
-    /// Constant polynomial `1`.
-    pub(super) fn one() -> Self {
-        Self {
-            coeffs: vec![UniPoly::one()],
-        }
-    }
-
-    /// Constant polynomial in `x` equal to `c(param)`.
-    pub(super) fn from_param(c: UniPoly) -> Self {
-        Self::from_coeffs(vec![c])
-    }
-
-    /// Trims trailing zero coefficients.
-    pub(super) fn from_coeffs(mut coeffs: Vec<UniPoly>) -> Self {
-        while coeffs.last().is_some_and(UniPoly::is_zero) {
-            coeffs.pop();
-        }
-        Self { coeffs }
-    }
-
-    /// Converts a bivariate `MultiPoly` in `(x, param)` into a `BiPoly` in `x`.
-    pub(super) fn from_multi(poly: &MultiPoly, x: &SymbolId, param: &SymbolId) -> Option<Self> {
-        let grouped = poly.coeffs_in(x);
-        let deg = grouped.keys().next_back().copied().unwrap_or(0);
-        if deg > 4 {
-            return None;
-        }
-        let mut coeffs = Vec::with_capacity(usize::try_from(deg).ok()? + 1);
-        for k in 0..=deg {
-            let c_poly = grouped.get(&k).cloned().unwrap_or_else(MultiPoly::zero);
-            let uni = UniPoly::from_expr(&c_poly.to_expr(), param).ok()??;
-            coeffs.push(uni);
-        }
-        Some(Self::from_coeffs(coeffs))
-    }
-
-    /// Degree in `x`, or `None` for the zero polynomial.
-    pub(super) fn deg_x(&self) -> Option<usize> {
-        self.coeffs.len().checked_sub(1)
-    }
-
-    /// True for the zero polynomial.
-    pub(super) fn is_zero(&self) -> bool {
-        self.coeffs.is_empty()
-    }
-
-    /// Coefficient of `x^k`, or zero past the end.
-    pub(super) fn coeff(&self, k: usize) -> UniPoly {
-        self.coeffs.get(k).cloned().unwrap_or_else(UniPoly::zero)
-    }
-
-    /// Leading coefficient in `x`.
-    pub(super) fn lead(&self) -> Option<&UniPoly> {
-        self.coeffs.last()
-    }
-}
+pub(super) type BiPoly = crate::poly::bivariate::BiPoly<4>;
 
 pub(super) use crate::canon::interval::domain::{EndSpec, VarDom};
 

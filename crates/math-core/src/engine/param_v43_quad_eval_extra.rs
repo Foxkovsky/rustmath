@@ -8,7 +8,7 @@ use crate::canon::surd::QuadSurd;
 use crate::num::Rat;
 use crate::poly::unipoly::UniPoly;
 
-use super::alg::{cmp_radical, eval_bipoly_param, rel_holds};
+use super::alg::{cmp_radical, rel_holds};
 use super::alg_chart::quad_roots_surd;
 use super::eval_range::eval_var_dom;
 use super::ir::{BiPoly, Card, DomIv, EndSpec, RadicalNum, RootConstraint, VarDom};
@@ -20,7 +20,7 @@ pub(super) fn eval_even_card(
     u_poly: &BiPoly,
     p_val: &QuadSurd,
 ) -> Option<Card> {
-    let u_coeffs = eval_bipoly_param(u_poly, p_val)?;
+    let u_coeffs = u_poly.eval_param(p_val)?;
     if u_coeffs.is_empty() {
         return eval_var_dom(x_dom, p_val)?.card();
     }
@@ -144,7 +144,7 @@ pub(super) fn eval_root_loc(
     constraints: &[RootConstraint],
     p_val: &QuadSurd,
 ) -> Option<bool> {
-    let coeffs = eval_bipoly_param(quad, p_val)?;
+    let coeffs = quad.eval_param(p_val)?;
     if coeffs.len() != 3 {
         return Some(false);
     }

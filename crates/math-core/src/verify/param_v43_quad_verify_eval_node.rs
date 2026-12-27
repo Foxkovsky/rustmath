@@ -3,7 +3,7 @@
 
 use crate::canon::surd::QuadSurd;
 
-use super::alg::{eval_bipoly_param, rel_holds};
+use super::alg::rel_holds;
 use super::chart::factored_rat_set_tcb;
 use super::eval_extra::{eval_even_card_tcb, eval_root_loc_tcb};
 use super::eval_range::{eval_range_subset_tcb, eval_vdom_tcb};
@@ -151,8 +151,8 @@ fn eval_vpred_at(pred: &VPred, p_val: &QuadSurd) -> Option<VSet> {
     match pred {
         VPred::True => Some(VSet::all()),
         VPred::RatRel { op, num, den } => {
-            let nc = eval_bipoly_param(num, p_val)?;
-            let dc = eval_bipoly_param(den, p_val)?;
+            let nc = num.eval_param(p_val)?;
+            let dc = den.eval_param(p_val)?;
             factored_rat_set_tcb(*op, &[(nc, 1)], &[(dc, 1)])
         }
         VPred::FactoredRel {
@@ -162,11 +162,11 @@ fn eval_vpred_at(pred: &VPred, p_val: &QuadSurd) -> Option<VSet> {
         } => {
             let mut nums = Vec::with_capacity(num_factors.len());
             for (bp, e) in num_factors {
-                nums.push((eval_bipoly_param(bp, p_val)?, *e));
+                nums.push((bp.eval_param(p_val)?, *e));
             }
             let mut dens = Vec::with_capacity(den_factors.len());
             for (bp, e) in den_factors {
-                dens.push((eval_bipoly_param(bp, p_val)?, *e));
+                dens.push((bp.eval_param(p_val)?, *e));
             }
             factored_rat_set_tcb(*op, &nums, &dens)
         }

@@ -9,8 +9,6 @@
 //! Independently verified by `verify::param_v43_rad_abs_verify`.
 #![forbid(unsafe_code)]
 
-#[path = "param_v43_rad_abs_bipoly.rs"]
-mod bipoly;
 #[path = "param_v43_rad_abs_crit.rs"]
 mod crit;
 #[path = "param_v43_rad_abs_crit_rad.rs"]

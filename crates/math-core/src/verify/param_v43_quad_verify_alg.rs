@@ -13,7 +13,7 @@ use crate::poly::multivar::MultiPoly;
 use crate::poly::unipoly::UniPoly;
 
 use super::super::{interval_roots, sturm};
-use super::ir::{VBiPoly, VRadical};
+use super::ir::VRadical;
 
 /// Exact sign of `a + b * sqrt(r)` over one `Q(sqrt(d))` field with `r >= 0`.
 pub(super) fn sign_one_sqrt(a: &QuadSurd, b: &QuadSurd, r: &QuadSurd) -> Option<Ordering> {
@@ -178,65 +178,6 @@ pub(super) fn eval_rat_at_vrad(
 pub(super) fn sign_poly_at_vrad(coeffs: &[QuadSurd], x: &VRadical) -> Option<Ordering> {
     let (a, b) = eval_poly_at_vrad(coeffs, x)?;
     sign_one_sqrt(&a, &b, &x.rad)
-}
-
-pub(super) fn eval_bipoly_param(bp: &VBiPoly, p_val: &QuadSurd) -> Option<Vec<QuadSurd>> {
-    let mut out = Vec::with_capacity(bp.coeffs.len());
-    for c in &bp.coeffs {
-        out.push(c.eval_surd(p_val).ok()?);
-    }
-    while out.last().is_some_and(QuadSurd::is_zero) {
-        out.pop();
-    }
-    Some(out)
-}
-
-pub(super) fn eval_bipoly_at_x_poly(bp: &VBiPoly, x_of_p: &UniPoly) -> Option<UniPoly> {
-    let mut acc = UniPoly::zero();
-    for c in bp.coeffs.iter().rev() {
-        acc = acc.checked_mul(x_of_p).ok()?.checked_add(c).ok()?;
-    }
-    Some(acc)
-}
-
-pub(super) fn bipoly_disc_quad(bp: &VBiPoly) -> Option<UniPoly> {
-    if bp.deg_x().unwrap_or(0) > 2 {
-        return None;
-    }
-    let (a, b, c) = (bp.coeff(2), bp.coeff(1), bp.coeff(0));
-    let b2 = b.checked_mul(&b).ok()?;
-    let four_ac = a
-        .checked_mul(&c)
-        .ok()?
-        .checked_scale(&Rat::from_i64(4))
-        .ok()?;
-    b2.checked_sub(&four_ac).ok()
-}
-
-pub(super) fn wronskian_deg2(num: &VBiPoly, den: &VBiPoly) -> Option<VBiPoly> {
-    if num.deg_x().unwrap_or(0) > 2 || den.deg_x().unwrap_or(0) > 2 {
-        return None;
-    }
-    let (n2, n1, n0) = (num.coeff(2), num.coeff(1), num.coeff(0));
-    let (d2, d1, d0) = (den.coeff(2), den.coeff(1), den.coeff(0));
-    let w2 = n2
-        .checked_mul(&d1)
-        .ok()?
-        .checked_sub(&n1.checked_mul(&d2).ok()?)
-        .ok()?;
-    let w1 = n2
-        .checked_mul(&d0)
-        .ok()?
-        .checked_sub(&n0.checked_mul(&d2).ok()?)
-        .ok()?
-        .checked_scale(&Rat::from_i64(2))
-        .ok()?;
-    let w0 = n1
-        .checked_mul(&d0)
-        .ok()?
-        .checked_sub(&n0.checked_mul(&d1).ok()?)
-        .ok()?;
-    Some(VBiPoly::from_coeffs(vec![w0, w1, w2]))
 }
 
 pub(super) fn rel_holds(op: RelOp, ord: Ordering) -> bool {

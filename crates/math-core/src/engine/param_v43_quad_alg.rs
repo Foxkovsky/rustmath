@@ -9,7 +9,7 @@ use crate::canon::surd::QuadSurd;
 use crate::num::Rat;
 use crate::poly::unipoly::UniPoly;
 
-use super::ir::{BiPoly, RadicalNum};
+use super::ir::RadicalNum;
 
 /// Exact sign of `a + b * sqrt(r)` where `a, b, r` share a `QuadSurd` field and `r >= 0`.
 pub(super) fn sign_one_sqrt(a: &QuadSurd, b: &QuadSurd, r: &QuadSurd) -> Option<Ordering> {
@@ -180,71 +180,6 @@ pub(super) fn eval_rat_at_rad(
 pub(super) fn sign_poly_at_rad(coeffs: &[QuadSurd], x: &RadicalNum) -> Option<Ordering> {
     let (a, b) = eval_poly_at_rad(coeffs, x)?;
     sign_one_sqrt(&a, &b, &x.rad)
-}
-
-/// Evaluates each coefficient of `BiPoly` at `p_val`, trimming trailing zeros.
-pub(super) fn eval_bipoly_param(bp: &BiPoly, p_val: &QuadSurd) -> Option<Vec<QuadSurd>> {
-    let mut out = Vec::with_capacity(bp.coeffs.len());
-    for c in &bp.coeffs {
-        out.push(c.eval_surd(p_val).ok()?);
-    }
-    while out.last().is_some_and(QuadSurd::is_zero) {
-        out.pop();
-    }
-    Some(out)
-}
-
-/// Substitutes `x = x_of_p` into `BiPoly`, yielding a `UniPoly` in `param`.
-pub(super) fn eval_bipoly_at_x_poly(bp: &BiPoly, x_of_p: &UniPoly) -> Option<UniPoly> {
-    let mut acc = UniPoly::zero();
-    for c in bp.coeffs.iter().rev() {
-        acc = acc.checked_mul(x_of_p).ok()?.checked_add(c).ok()?;
-    }
-    Some(acc)
-}
-
-/// Discriminant `B(p)^2 - 4 A(p) C(p)` of a degree `<= 2` `BiPoly`.
-pub(super) fn bipoly_disc_quad(bp: &BiPoly) -> Option<UniPoly> {
-    if bp.deg_x().unwrap_or(0) > 2 {
-        return None;
-    }
-    let a = bp.coeff(2);
-    let b = bp.coeff(1);
-    let c = bp.coeff(0);
-    let b2 = b.checked_mul(&b).ok()?;
-    let four_ac = a
-        .checked_mul(&c)
-        .ok()?
-        .checked_scale(&Rat::from_i64(4))
-        .ok()?;
-    b2.checked_sub(&four_ac).ok()
-}
-
-/// Computes `W(x) = N'(x) D(x) - N(x) D'(x)` for `deg_x(N), deg_x(D) <= 2` (`deg_x(W) <= 2`).
-pub(super) fn wronskian_deg2(num: &BiPoly, den: &BiPoly) -> Option<BiPoly> {
-    if num.deg_x().unwrap_or(0) > 2 || den.deg_x().unwrap_or(0) > 2 {
-        return None;
-    }
-    let (n2, n1, n0) = (num.coeff(2), num.coeff(1), num.coeff(0));
-    let (d2, d1, d0) = (den.coeff(2), den.coeff(1), den.coeff(0));
-    let w2 = n2
-        .checked_mul(&d1)
-        .ok()?
-        .checked_sub(&n1.checked_mul(&d2).ok()?)
-        .ok()?;
-    let w1 = n2
-        .checked_mul(&d0)
-        .ok()?
-        .checked_sub(&n0.checked_mul(&d2).ok()?)
-        .ok()?
-        .checked_scale(&Rat::from_i64(2))
-        .ok()?;
-    let w0 = n1
-        .checked_mul(&d0)
-        .ok()?
-        .checked_sub(&n0.checked_mul(&d1).ok()?)
-        .ok()?;
-    Some(BiPoly::from_coeffs(vec![w0, w1, w2]))
 }
 
 /// Checks if `op` holds for ordering `ord`.

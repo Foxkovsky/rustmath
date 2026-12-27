@@ -8,7 +8,6 @@ use crate::canon::surd::QuadSurd;
 use crate::num::Rat;
 use crate::poly::unipoly::UniPoly;
 
-use super::bipoly::{bipoly_disc_quad, bipoly_eval_x};
 use super::crit_rad::{collect_sum_bipolys, push_bipoly};
 use super::ir::{BiPoly, Pred, QueryKind, QueryTask, RadAbsExpr, RelAtom, VarDom};
 use super::num::certified_poly_roots;
@@ -266,7 +265,7 @@ fn split_perfect_square_quads(x_polys: &[BiPoly]) -> Vec<BiPoly> {
     let mut out = Vec::new();
     for bp in x_polys {
         if bp.deg_x() == Some(2)
-            && let Some(disc) = bipoly_disc_quad(bp)
+            && let Some(disc) = bp.disc_quad()
             && let Some(q) = perfect_square_unipoly(&disc)
             && let (Ok(a2), Ok(b_plus), Ok(b_minus)) = (
                 bp.coeff(2).checked_scale(&Rat::from_i64(2)),
@@ -323,20 +322,20 @@ fn collect_bipoly_projections(
         if deg == 1 {
             p_polys.push(bp.coeff(0));
         } else if deg == 2 {
-            if let Some(disc) = bipoly_disc_quad(bp) {
+            if let Some(disc) = bp.disc_quad() {
                 p_polys.push(disc);
             }
         } else if deg == 4 && bp.coeff(1).is_zero() && bp.coeff(3).is_zero() {
             let u_quad = BiPoly::from_coeffs(vec![bp.coeff(0), bp.coeff(2), bp.coeff(4)]);
             p_polys.push(bp.coeff(0));
-            if let Some(disc) = bipoly_disc_quad(&u_quad) {
+            if let Some(disc) = u_quad.disc_quad() {
                 p_polys.push(disc);
             }
         } else {
             return None;
         }
         for e in x_ends {
-            if let Some(val) = bipoly_eval_x(bp, e) {
+            if let Some(val) = bp.eval_at_x_poly(e) {
                 p_polys.push(val);
             }
         }

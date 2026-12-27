@@ -5,8 +5,6 @@
 //! Sturm root counting, and verification primitives inside this module tree.
 #![forbid(unsafe_code)]
 
-#[path = "param_v43_rad_abs_verify_bipoly.rs"]
-mod bipoly;
 #[path = "param_v43_rad_abs_verify_crit.rs"]
 mod crit;
 #[path = "param_v43_rad_abs_verify_crit_rad.rs"]

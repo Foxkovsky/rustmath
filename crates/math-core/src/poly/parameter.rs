@@ -56,6 +56,16 @@ pub(crate) fn add_cut(out: &mut Vec<UniPoly>, poly: UniPoly) {
     }
 }
 
+/// Discriminant of a x² + b x + c in the parameter ring.
+pub(crate) fn discriminant(c: &UniPoly, b: &UniPoly, a: &UniPoly) -> Option<UniPoly> {
+    let four_ac = a
+        .checked_mul(c)
+        .ok()?
+        .checked_scale(&Rat::from_i64(4))
+        .ok()?;
+    b.checked_mul(b).ok()?.checked_sub(&four_ac).ok()
+}
+
 /// Linear factors in x on cells where the leading coefficient is nonzero.
 /// 4 A P(x) = (2 A x + B - sqrt(D)) (2 A x + B + sqrt(D)).
 pub(crate) fn linear_factors(coeffs: &[UniPoly]) -> Option<Vec<[UniPoly; 2]>> {
@@ -64,12 +74,7 @@ pub(crate) fn linear_factors(coeffs: &[UniPoly]) -> Option<Vec<[UniPoly; 2]>> {
         [b, a] => Some(vec![[b.clone(), a.clone()]]),
         [c, b, a] => {
             let two_a = a.checked_scale(&Rat::from_i64(2)).ok()?;
-            let ac4 = a
-                .checked_mul(c)
-                .ok()?
-                .checked_scale(&Rat::from_i64(4))
-                .ok()?;
-            let disc = b.checked_mul(b).ok()?.checked_sub(&ac4).ok()?;
+            let disc = discriminant(c, b, a)?;
             let d = perfect_square_unipoly(&disc)?;
             Some(vec![
                 [b.checked_sub(&d).ok()?, two_a.clone()],

@@ -6,9 +6,7 @@ use core::cmp::Ordering;
 use crate::canon::surd::QuadSurd;
 use crate::num::Rat;
 
-use super::alg::{
-    cmp_vrad, eval_bipoly_param, eval_rat_at_vrad, sign_poly_at_vrad, wronskian_deg2,
-};
+use super::alg::{cmp_vrad, eval_rat_at_vrad, sign_poly_at_vrad};
 use super::chart::{quad_roots_tcb, sort_dedup_vrads, vrad_cell_samples};
 use super::ir::{VBiPoly, VBound, VDom, VDomIv, VIv, VRadical, VSet};
 
@@ -34,8 +32,8 @@ pub(super) fn eval_range_subset_tcb(
     if target.is_empty() {
         return Some(true);
     }
-    let n_c = eval_bipoly_param(num, p_val)?;
-    let d_c = eval_bipoly_param(den, p_val)?;
+    let n_c = num.eval_param(p_val)?;
+    let d_c = den.eval_param(p_val)?;
     if d_c.is_empty() {
         return Some(false);
     }
@@ -46,7 +44,7 @@ pub(super) fn eval_range_subset_tcb(
     if active.is_empty() {
         return Some(false);
     }
-    let w_c = eval_bipoly_param(&wronskian_deg2(num, den)?, p_val)?;
+    let w_c = num.wronskian_deg2(den)?.eval_param(p_val)?;
     let w_roots = quad_roots_tcb(&w_c)?;
     let mut img_ivs = Vec::new();
     for iv in &active.ivs {

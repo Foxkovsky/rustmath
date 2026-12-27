@@ -6,7 +6,7 @@ use crate::ast::Interval;
 use crate::canon::surd::QuadSurd;
 
 use super::super::param_cells::assemble_intervals;
-use super::alg::{certified_poly_roots, eval_bipoly_param, outer_samples, rel_holds};
+use super::alg::{certified_poly_roots, outer_samples, rel_holds};
 use super::alg_chart::factored_rat_set;
 use super::eval_crit::collect_query_crit;
 use super::eval_extra::{eval_even_card, eval_root_loc};
@@ -185,8 +185,8 @@ fn eval_body_pred(pred: &BodyPred, p_val: &QuadSurd) -> Option<RealSet> {
     match pred {
         BodyPred::True => Some(RealSet::all()),
         BodyPred::RatRel { op, num, den } => {
-            let nc = eval_bipoly_param(num, p_val)?;
-            let dc = eval_bipoly_param(den, p_val)?;
+            let nc = num.eval_param(p_val)?;
+            let dc = den.eval_param(p_val)?;
             factored_rat_set(*op, &[(nc, 1)], &[(dc, 1)])
         }
         BodyPred::FactoredRel {
@@ -196,11 +196,11 @@ fn eval_body_pred(pred: &BodyPred, p_val: &QuadSurd) -> Option<RealSet> {
         } => {
             let mut nums = Vec::with_capacity(num_factors.len());
             for (bp, e) in num_factors {
-                nums.push((eval_bipoly_param(bp, p_val)?, *e));
+                nums.push((bp.eval_param(p_val)?, *e));
             }
             let mut dens = Vec::with_capacity(den_factors.len());
             for (bp, e) in den_factors {
-                dens.push((eval_bipoly_param(bp, p_val)?, *e));
+                dens.push((bp.eval_param(p_val)?, *e));
             }
             factored_rat_set(*op, &nums, &dens)
         }

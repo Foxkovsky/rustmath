@@ -53,7 +53,7 @@ fn stationary_root(task: &SplitTask, p: &QuadSurd) -> Option<Option<QuadSurd>> {
     let (RadAbsExpr::Poly(l), RadAbsExpr::Poly(r)) = (&task.rel.lhs, &task.rel.rhs) else {
         return Some(None);
     };
-    let poly = super::bipoly::bipoly_sub(l, r)?;
+    let poly = l.checked_sub(r)?;
     if poly.deg_x()? > 2 {
         return None;
     }

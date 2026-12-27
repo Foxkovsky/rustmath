@@ -12,7 +12,6 @@ use crate::canon::surd::QuadSurd;
 use crate::num::Rat;
 use crate::poly::unipoly::UniPoly;
 
-use super::bipoly::{bipoly_disc_quad, bipoly_sub};
 use super::eval_x::eval_rel_atom;
 use super::ir::{BiPoly, Card, RBound, RadAbsExpr, RadNum, RealSet, SplitTask, VarDom};
 use super::query::eval_var_dom;
@@ -60,7 +59,7 @@ pub(super) fn build_sym_candidates(x_polys: &[BiPoly], x_dom: &VarDom) -> Vec<Sy
 
 fn push_quad_sym_candidates(bp: &BiPoly, out: &mut Vec<SymX>) {
     if let (Some(disc), Ok(neg_b), Ok(two_a)) = (
-        bipoly_disc_quad(bp),
+        bp.disc_quad(),
         bp.coeff(1).checked_neg(),
         bp.coeff(2).checked_scale(&Rat::from_i64(2)),
     ) {
@@ -240,14 +239,14 @@ fn multiplicity(task: &SplitTask, point: &QuadSurd) -> Option<u8> {
     let (RadAbsExpr::Poly(l), RadAbsExpr::Poly(r)) = (&task.rel.lhs, &task.rel.rhs) else {
         return Some(1);
     };
-    let p = bipoly_sub(l, r)?;
+    let p = l.checked_sub(r)?;
     if p.deg_x()? > 2 {
         return None;
     }
     if p.coeff(2).eval_surd(point).ok()?.is_zero() {
         return Some(1);
     }
-    let double = bipoly_disc_quad(&p)?.eval_surd(point).ok()?.is_zero();
+    let double = p.disc_quad()?.eval_surd(point).ok()?.is_zero();
     Some(if double { 2 } else { 1 })
 }
 

@@ -6,10 +6,9 @@
 
 use core::cmp::Ordering;
 
-use crate::ast::{Expr, RelOp, SymbolId};
+use crate::ast::{Expr, RelOp};
 use crate::canon::surd::QuadSurd;
 use crate::num::{Int, Rat};
-use crate::poly::multivar::MultiPoly;
 use crate::poly::unipoly::UniPoly;
 
 use super::super::{exact_eval, interval_roots, sturm};
@@ -63,79 +62,7 @@ impl VRad {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct VBiPoly {
-    pub(super) coeffs: Vec<UniPoly>,
-}
-
-impl VBiPoly {
-    pub(super) fn one() -> Self {
-        Self {
-            coeffs: vec![UniPoly::one()],
-        }
-    }
-
-    pub(super) fn from_coeffs(mut coeffs: Vec<UniPoly>) -> Self {
-        while coeffs.last().is_some_and(UniPoly::is_zero) {
-            coeffs.pop();
-        }
-        Self { coeffs }
-    }
-
-    pub(super) fn from_multi(poly: &MultiPoly, x: &SymbolId, param: &SymbolId) -> Option<Self> {
-        let grouped = poly.coeffs_in(x);
-        let deg = grouped.keys().next_back().copied().unwrap_or(0);
-        if deg > 6 {
-            return None;
-        }
-        let mut coeffs = Vec::with_capacity(usize::try_from(deg).ok()? + 1);
-        for k in 0..=deg {
-            let c_mp = grouped.get(&k).cloned().unwrap_or_else(MultiPoly::zero);
-            coeffs.push(UniPoly::from_expr(&c_mp.to_expr(), param).ok()??);
-        }
-        Some(Self::from_coeffs(coeffs))
-    }
-
-    pub(super) fn deg_x(&self) -> Option<usize> {
-        self.coeffs.len().checked_sub(1)
-    }
-
-    pub(super) fn coeff(&self, k: usize) -> UniPoly {
-        self.coeffs.get(k).cloned().unwrap_or_else(UniPoly::zero)
-    }
-
-    pub(super) fn eval_param(&self, p_val: &QuadSurd) -> Option<Vec<QuadSurd>> {
-        let mut out = Vec::with_capacity(self.coeffs.len());
-        for c in &self.coeffs {
-            out.push(c.eval_surd(p_val).ok()?);
-        }
-        while out.last().is_some_and(QuadSurd::is_zero) {
-            out.pop();
-        }
-        Some(out)
-    }
-
-    pub(super) fn eval_at_x_poly(&self, x_of_p: &UniPoly) -> Option<UniPoly> {
-        let mut acc = UniPoly::zero();
-        for c in self.coeffs.iter().rev() {
-            acc = acc.checked_mul(x_of_p).ok()?.checked_add(c).ok()?;
-        }
-        Some(acc)
-    }
-
-    pub(super) fn disc_quad(&self) -> Option<UniPoly> {
-        if self.deg_x().unwrap_or(0) > 2 {
-            return None;
-        }
-        let (a, b, c) = (self.coeff(2), self.coeff(1), self.coeff(0));
-        let four_ac = a
-            .checked_mul(&c)
-            .ok()?
-            .checked_scale(&Rat::from_i64(4))
-            .ok()?;
-        b.checked_mul(&b).ok()?.checked_sub(&four_ac).ok()
-    }
-}
+pub(super) type VBiPoly = crate::poly::bivariate::BiPoly<6>;
 
 pub(super) fn sign_one_sqrt(a: &QuadSurd, b: &QuadSurd, r: &QuadSurd) -> Option<Ordering> {
     let rs = r.sign_real().ok()?;
