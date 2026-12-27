@@ -28,7 +28,7 @@ ALLOWED = {
     "seedgen": {"math-core", "math-steps"},
 }
 CHECKERS = {"math-cert", "math-cert-legacy"}
-LEGACY_MODULES = {"math-core": 595, "math-cert-legacy": 10, "math-ffi": 11, "math-oracle": 1}
+LEGACY_MODULES = {"math-core": 593, "math-cert-legacy": 10, "math-ffi": 11, "math-oracle": 1}
 PRODUCTS = {"math-kernel", "math-parse", "math-algebra", "rustmath", "math-tutor", "math-mcp"}
 REGISTRY = "registry+https://github.com/rust-lang/crates.io-index"
 CERT_DIRECT = {"malachite-base", "malachite-nz", "serde", "serde_json"}
@@ -130,10 +130,21 @@ def length_errors(files, policy):
     return errors
 
 
+def independent_core_path(path):
+    """The checker also shares syntax and basic polynomial operations."""
+    if not path.parts:
+        return False
+    if path.parts[0] in {"verify", "ast"}:
+        return True
+    search = {"mod.rs", "surd_poly.rs", "mfactor.rs", "factor_split.rs",
+              "algebra_bridge.rs", "factor.rs"}
+    return path.parts[0] == "poly" and path.relative_to("poly").as_posix() not in search
+
+
 def solver_reference(text):
     """Block direct and grouped references to the legacy search adapters."""
     code = re.sub(r"(?s)/\*.*?\*/|//[^\n]*", " ", text)
-    if re.search(r"\b(?:math_algebra|algebra_bridge)\b|\bfactor\s*::", code):
+    if re.search(r"\b(?:math_algebra|algebra_bridge|engine)\b|\bfactor\s*::", code):
         return True
     return any(re.search(r"\bpoly\b", path) and re.search(r"\bfactor\b|\bpoly\s*::\s*\*", path)
                for path in re.findall(r"(?s)\buse\s+([^;]+);", code))
@@ -217,8 +228,9 @@ def check():
                 versioned[name] += 1
             if name == "math-core" and re.search(r"\bmath_algebra\b",text) and path.parent != directory / "src/poly":
                 errors.append(f"{filename} bypasses the polynomial migration adapter")
-            if name == "math-core" and path.is_relative_to(directory / "src/verify") and solver_reference(text.split("#[cfg(test)]", 1)[0]):
-                errors.append(f"{filename} references a solver adapter from verification")
+            if name == "math-core" and independent_core_path(path.relative_to(directory / "src")):
+                if solver_reference(text.split("#[cfg(test)]", 1)[0]):
+                    errors.append(f"{filename} uses a solver adapter in replay or shared code")
             if name in PRODUCTS:
                 errors.extend(check_text(filename, text))
                 products.append((filename, text))

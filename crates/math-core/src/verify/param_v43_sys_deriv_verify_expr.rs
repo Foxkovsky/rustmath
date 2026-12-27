@@ -39,8 +39,7 @@ pub(super) fn verify_expr_step(
     let ok = verify_tangent_secant_x(ctx.original_problem, ctx.target_var, claimed)
         || verify_ellipsoid_ext(ctx.original_problem, claimed)
         || verify_cubic_root_opt(ctx.original_problem, claimed)
-        || super::expr_ext::verify_chebyshev_opt(ctx.original_problem, claimed)
-        || super::expr_ext::verify_vieta_opt(ctx.original_problem, claimed);
+        || super::expr_ext::verify_chebyshev_opt(ctx.original_problem, claimed);
     if ok {
         Ok(Confidence::Proved)
     } else {

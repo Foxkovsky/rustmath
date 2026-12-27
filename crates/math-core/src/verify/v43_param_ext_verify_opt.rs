@@ -18,9 +18,7 @@ use super::super::interval_roots::compare_surds;
 use super::super::obligations::VerificationContext;
 use super::super::param_verify::check_partition_ctx;
 use super::v43_param_ext_verify_match::{expr_equiv_ext, verify_param_oracle};
-use super::v43_param_ext_verify_opt_abs::{
-    v_chebyshev_expected, v_verify_coercive_abs_quad, v_vieta_ext_expected,
-};
+use super::v43_param_ext_verify_opt_abs::{v_chebyshev_expected, v_verify_coercive_abs_quad};
 use super::v43_param_ext_verify_opt_exp::v_verify_compact_exp;
 pub(super) use super::v43_param_ext_verify_opt_exp::{v_rat_log, v_rewrite_exp_t};
 use super::v43_param_ext_verify_opt_expr::{is_bare_opt_or_tuple, verify_bare_opt_expr};
@@ -80,12 +78,17 @@ fn verify_expr_opt(
     ctx: &VerificationContext<'_>,
     claimed: &Expr,
 ) -> Option<Result<Confidence, VerifyFailure>> {
+    if let Some(valid) = super::fiber_extrema::check(ctx.original_problem, claimed) {
+        return Some(if valid {
+            Ok(Confidence::Proved)
+        } else {
+            Err(VerifyFailure::NonZeroResidual)
+        });
+    }
     if is_bare_opt_or_tuple(ctx.original_problem) {
         return verify_bare_opt_expr(ctx, claimed);
     }
-    if let Some(expected) = v_chebyshev_expected(ctx.original_problem)
-        .or_else(|| v_vieta_ext_expected(ctx.original_problem))
-    {
+    if let Some(expected) = v_chebyshev_expected(ctx.original_problem) {
         return Some(if expr_equiv_ext(claimed, &expected) {
             Ok(Confidence::Proved)
         } else {

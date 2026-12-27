@@ -1,263 +1,32 @@
-//! Part C2 extended: Vieta root-expression optimization, `max2`/`min2`
+//! Part C2 extended: `max2`/`min2`
 //! parametric equations, and `x_0 in opt_argmin` parameter queries.
 #![forbid(unsafe_code)]
 
 use std::collections::BTreeSet;
 
 use crate::ast::{Expr, Interval, RelOp, Report, Solution, SymbolId, Unsupported};
-use crate::canon::surd::QuadSurd;
-use crate::num::{Int, Rat};
+use crate::num::Rat;
 use crate::poly::multivar::MultiPoly;
-use crate::poly::unipoly::UniPoly;
 
 use super::cad::{Query1D, solve_query_1d};
 use super::deriv::pick_param;
-use super::iff2d::eq_multipoly;
-use super::num::{RadNum, clean_expr, const_rat, flip_op};
+use super::finalize_param_set;
+use super::num::{const_rat, flip_op};
 use super::opt::compact_const_endpoints;
 use super::parse::{VarDom, collect_math_symbols, func_call_args, parse_binder};
 use super::pred::{parse_rat_pred, unwrap_param_wrapper};
-use super::roots::{certified_roots, rational_rel_set};
-use super::setop::RBound;
 use super::subst::{expr_minmax_pair, substitute_expr};
-use super::{finalize_expr_ans, finalize_param_set};
 
 pub(super) fn try_solve_ext(
     input: &Expr,
     opt_target: Option<&SymbolId>,
 ) -> Result<Option<(Solution, Report)>, Unsupported> {
-    if let Some(val) = try_vieta_opt(input) {
-        return Ok(finalize_expr_ans(input, val, Vec::new()));
-    }
     if let Some((param, ivs)) =
         try_max2_min2_eq(input, opt_target).or_else(|| try_argmin_membership(input, opt_target))
     {
         return Ok(finalize_param_set(input, &param, ivs));
     }
     Ok(None)
-}
-
-fn try_vieta_opt(input: &Expr) -> Option<Expr> {
-    if let Some([opt_e, sys_e]) = func_call_args(input, "eval_where", 2) {
-        return try_vieta_sum_sq_opt(opt_e, sys_e);
-    }
-    let Expr::System(items) = input else {
-        return None;
-    };
-    if items.len() != 2 {
-        return None;
-    }
-    let Expr::Rel(RelOp::Eq, l, r) = &items[0] else {
-        return None;
-    };
-    let [Expr::Symbol(x1), Expr::Symbol(x2)] = func_call_args(l, "set_list", 2)? else {
-        return None;
-    };
-    let [xb, eq_expr] = func_call_args(r, "set_builder", 2)? else {
-        return None;
-    };
-    let (x, _) = parse_binder(xb, None)?;
-    let (is_min, is_arg, a_sym, obj) = parse_opt_call(&items[1])?;
-    let mp = eq_multipoly(eq_expr)?;
-    let cs = mp.coeffs_in(&x);
-    if mp.degree_in(&x) != 2 || cs.get(&2)?.as_constant() != Some(&Rat::one()) {
-        return None;
-    }
-    let b_u = UniPoly::from_expr(
-        &cs.get(&1)
-            .cloned()
-            .unwrap_or_else(MultiPoly::zero)
-            .to_expr(),
-        &a_sym,
-    )
-    .ok()??;
-    let c_u = UniPoly::from_expr(
-        &cs.get(&0)
-            .cloned()
-            .unwrap_or_else(MultiPoly::zero)
-            .to_expr(),
-        &a_sym,
-    )
-    .ok()??;
-    let disc = b_u
-        .checked_mul(&b_u)
-        .ok()?
-        .checked_sub(&c_u.checked_scale(&Rat::from_i64(4)).ok()?)
-        .ok()?;
-    let obj_u = sym_vieta_obj_poly(obj, x1, x2, &b_u.checked_neg().ok()?, &c_u)?;
-    optimize_poly_on_ge0(&obj_u, &disc, is_min, is_arg)
-}
-
-fn try_vieta_sum_sq_opt(opt_e: &Expr, sys_e: &Expr) -> Option<Expr> {
-    let (is_min, is_arg, a_sym, obj) = parse_opt_call(opt_e)?;
-    let Expr::System(eqs) = sys_e else {
-        return None;
-    };
-    if eqs.len() != 2 {
-        return None;
-    }
-    let (x, y) = (SymbolId::new("x"), SymbolId::new("y"));
-    let s_poly = extract_sum_rhs(&eq_multipoly(&eqs[0])?, &x, &y, &a_sym)?;
-    let q_poly = extract_sum_sq_rhs(&eq_multipoly(&eqs[1])?, &x, &y, &a_sym)?;
-    let s2 = s_poly.checked_mul(&s_poly).ok()?;
-    let half = Rat::new(Int::one(), Int::from_i64(2)).ok()?;
-    let p_poly = s2.checked_sub(&q_poly).ok()?.checked_scale(&half).ok()?;
-    let disc = q_poly
-        .checked_scale(&Rat::from_i64(2))
-        .ok()?
-        .checked_sub(&s2)
-        .ok()?;
-    let obj_u = sym_vieta_obj_poly(obj, &x, &y, &s_poly, &p_poly)?;
-    optimize_poly_on_ge0(&obj_u, &disc, is_min, is_arg)
-}
-
-fn parse_opt_call(expr: &Expr) -> Option<(bool, bool, SymbolId, &Expr)> {
-    for (tag, is_min, is_arg) in [
-        ("opt_min", true, false),
-        ("opt_max", false, false),
-        ("opt_argmin", true, true),
-        ("opt_argmax", false, true),
-    ] {
-        if let Some([b, obj]) = func_call_args(expr, tag, 2) {
-            return Some((is_min, is_arg, parse_binder(b, None)?.0, obj));
-        }
-    }
-    None
-}
-
-fn extract_sum_rhs(mp: &MultiPoly, x: &SymbolId, y: &SymbolId, a: &SymbolId) -> Option<UniPoly> {
-    let rem = mp
-        .checked_sub(
-            &MultiPoly::var(x.clone())
-                .checked_add(&MultiPoly::var(y.clone()))
-                .ok()?,
-        )
-        .ok()?;
-    (rem.degree_in(x) == 0 && rem.degree_in(y) == 0)
-        .then(|| {
-            UniPoly::from_expr(&rem.checked_neg().ok()?.to_expr(), a)
-                .ok()
-                .flatten()
-        })
-        .flatten()
-}
-
-fn extract_sum_sq_rhs(mp: &MultiPoly, x: &SymbolId, y: &SymbolId, a: &SymbolId) -> Option<UniPoly> {
-    let x2_y2 = MultiPoly::var(x.clone())
-        .checked_pow(2)
-        .ok()?
-        .checked_add(&MultiPoly::var(y.clone()).checked_pow(2).ok()?)
-        .ok()?;
-    let rem = mp.checked_sub(&x2_y2).ok()?;
-    (rem.degree_in(x) == 0 && rem.degree_in(y) == 0)
-        .then(|| {
-            UniPoly::from_expr(&rem.checked_neg().ok()?.to_expr(), a)
-                .ok()
-                .flatten()
-        })
-        .flatten()
-}
-
-fn sym_vieta_obj_poly(
-    obj: &Expr,
-    x: &SymbolId,
-    y: &SymbolId,
-    s: &UniPoly,
-    p: &UniPoly,
-) -> Option<UniPoly> {
-    let mp = MultiPoly::from_expr(obj).ok()??;
-    if mp
-        == MultiPoly::var(x.clone())
-            .checked_mul(&MultiPoly::var(y.clone()))
-            .ok()?
-    {
-        return Some(p.clone());
-    }
-    if mp
-        == MultiPoly::var(x.clone())
-            .checked_add(&MultiPoly::var(y.clone()))
-            .ok()?
-    {
-        return Some(s.clone());
-    }
-    let x2_y2 = MultiPoly::var(x.clone())
-        .checked_pow(2)
-        .ok()?
-        .checked_add(&MultiPoly::var(y.clone()).checked_pow(2).ok()?)
-        .ok()?;
-    (mp == x2_y2)
-        .then(|| {
-            s.checked_mul(s)
-                .ok()?
-                .checked_sub(&p.checked_scale(&Rat::from_i64(2)).ok()?)
-                .ok()
-        })
-        .flatten()
-}
-
-fn optimize_poly_on_ge0(
-    obj: &UniPoly,
-    dom_ge0: &UniPoly,
-    is_min: bool,
-    is_arg: bool,
-) -> Option<Expr> {
-    let d_surd: Vec<_> = dom_ge0.coeffs().iter().map(QuadSurd::from_rat).collect();
-    let dom_set = rational_rel_set(&d_surd, &[QuadSurd::from_rat(&Rat::one())], RelOp::Ge)?;
-    if dom_set.is_empty() || !poly_bounded_on_set(obj, &dom_set, is_min) {
-        return None;
-    }
-    let mut cands = certified_roots(dom_ge0)?;
-    cands.extend(certified_roots(&obj.derivative().ok()?)?);
-    let (pt, val) = pick_best_on_set(obj, &dom_set, &cands, is_min)?;
-    Some(clean_expr(if is_arg {
-        pt.to_expr()
-    } else {
-        val.to_expr()
-    }))
-}
-
-fn poly_bounded_on_set(obj: &UniPoly, dom_set: &super::setop::RealSet, is_min: bool) -> bool {
-    let unbounded = dom_set
-        .ivs
-        .iter()
-        .any(|iv| matches!(iv.lo, RBound::NegInf) || matches!(iv.hi, RBound::PosInf));
-    if !unbounded {
-        return true;
-    }
-    let Some(lead) = obj.leading_coeff() else {
-        return false;
-    };
-    obj.degree() == Some(2) && ((is_min && lead.is_positive()) || (!is_min && lead.is_negative()))
-}
-
-fn pick_best_on_set(
-    obj: &UniPoly,
-    dom_set: &super::setop::RealSet,
-    cands: &[QuadSurd],
-    is_min: bool,
-) -> Option<(QuadSurd, QuadSurd)> {
-    let mut best: Option<(QuadSurd, QuadSurd)> = None;
-    for pt in cands {
-        if !dom_set.contains(&RadNum::from_surd(pt.clone()))? {
-            continue;
-        }
-        let val = obj.eval_surd(pt).ok()?;
-        let better = match &best {
-            None => true,
-            Some((_, bv)) => {
-                let ord = val.cmp_real(bv).ok()?;
-                if is_min {
-                    ord == core::cmp::Ordering::Less
-                } else {
-                    ord == core::cmp::Ordering::Greater
-                }
-            }
-        };
-        if better {
-            best = Some((pt.clone(), val));
-        }
-    }
-    best
 }
 
 fn try_max2_min2_eq(

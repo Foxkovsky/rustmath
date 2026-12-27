@@ -12,7 +12,6 @@ use crate::poly::unipoly::UniPoly;
 
 use super::v43_param_ext_build::assemble_intervals;
 use super::v43_param_ext_opt::{eval_quad_poly, pick_extremum};
-pub(super) use super::v43_param_ext_opt_vieta::try_vieta_opt_ext;
 use super::v43_param_ext_util::{
     as_rat, certified_uni_roots, clean_expr, func_call_args, mp_to_uni, rel_holds, sort_surds,
     surd_cell_samples,

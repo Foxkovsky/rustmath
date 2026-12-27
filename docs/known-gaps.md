@@ -125,6 +125,19 @@ linear factors by substitution and exact division, and retains unresolved
 cofactors. This is a separate algorithm from version 2 independent replay
 in `math-cert`. A successful old trace keeps the `Verified` designation.
 
+Four legacy paths for parameter extrema now share a polynomial projection.
+A system can determine one coordinate by a linear pivot and leave a
+quadratic in the other. Both pivot coefficients must be nonzero constants.
+An explicit quadratic root pair includes multiplicities. One square root
+in its coefficients is supported when the projected discriminant and
+objective reduce to polynomials. Its radicand must remain nonnegative.
+All additional comparisons must involve the parameter alone. Search
+reduces the objective modulo the quadratic and replay substitutes the
+quadratic formula independently. A dependence on the choice of branch
+blocks this method. An optimizer set includes all ties and preserves
+excluded points. A missing extremum does not become an attained value
+just because a finite one-sided limit exists.
+
 The current application, comparison tools and historical test fixtures still depend on
 `math-core`. Its internal command-line test driver is outside the v5 API.
 The [v4 gap inventory](known-gaps-v4.md) documents its algorithm limits and

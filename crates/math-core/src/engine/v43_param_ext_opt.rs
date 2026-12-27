@@ -12,9 +12,7 @@ use crate::poly::multivar::MultiPoly;
 use crate::poly::unipoly::UniPoly;
 
 use super::v43_param_ext_build::{assemble_intervals, finalize_expr_ans, finalize_param_set};
-use super::v43_param_ext_opt_abs::{
-    solve_coercive_abs_quad_opt, try_chebyshev_minimax, try_vieta_opt_ext,
-};
+use super::v43_param_ext_opt_abs::{solve_coercive_abs_quad_opt, try_chebyshev_minimax};
 use super::v43_param_ext_opt_expr::try_bare_opt_or_tuple;
 use super::v43_param_ext_util::{
     as_rat, certified_uni_roots, collect_math_symbols, flip_op, func_call_args, mp_to_uni,
@@ -31,7 +29,7 @@ pub(super) fn try_solve_opt(
     if let Some(res) = try_bare_opt_or_tuple(input, opts.target_var()) {
         return Ok(Some(res));
     }
-    if let Some(val) = try_chebyshev_minimax(input).or_else(|| try_vieta_opt_ext(input)) {
+    if let Some(val) = try_chebyshev_minimax(input).or_else(|| super::fiber_extrema::solve(input)) {
         return Ok(finalize_expr_ans(input, val));
     }
     Ok(None)

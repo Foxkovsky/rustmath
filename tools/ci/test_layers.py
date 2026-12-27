@@ -1,8 +1,9 @@
 """Mutation tests for the architecture policy. No repository files are modified."""
 
 import unittest
+from pathlib import Path
 from check_layers import (check_graph, check_text, clones, length_errors,
-                          trusted_closure, REGISTRY, ROOT, solver_reference)
+                          trusted_closure, REGISTRY, ROOT, solver_reference, independent_core_path)
 
 
 class Layers(unittest.TestCase):
@@ -70,11 +71,19 @@ class Layers(unittest.TestCase):
         self.assertTrue(length_errors({name: 501}, {}))
         self.assertTrue(length_errors({}, policy))
 
+    def test_shared_polynomials_remain_independent(self):
+        for name in ("ast/input.rs", "verify/foo.rs", "poly/new.rs",
+                     "poly/nested/mod.rs", "poly/quadratic_fiber.rs"):
+            self.assertTrue(independent_core_path(Path(name)))
+        for name in ("engine/solve.rs", "poly/factor.rs", "poly/algebra_bridge.rs"):
+            self.assertFalse(independent_core_path(Path(name)))
+
     def test_search_adapter_boundary(self):
         for source in ["use crate::poly::algebra_bridge as bridge;",
                        "use crate::poly::{self, algebra_bridge::{det, rref}};",
                        "crate::poly::factor::split(x)", "use crate::poly::factor as x;",
                        "use crate::poly::*;", "use crate::{poly::{factor as x, UniPoly}};",
+                       "use crate::{engine as e, ast};", "crate::engine::solve(x)",
                        "math_algebra::rref(a, b)"]:
             self.assertTrue(solver_reference(source), source)
         self.assertFalse(solver_reference("// no poly::factor::split\nuse crate::poly::UniPoly;"))

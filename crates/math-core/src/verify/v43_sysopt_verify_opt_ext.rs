@@ -41,7 +41,6 @@ pub(super) fn check(
     }
     if super::opt_cs_v::check_two_circle_cs(ctx.original_problem, ans)
         || super::opt_poly_v::check_polygon_quad(ctx.original_problem, ans, &step.args)
-        || super::opt_vieta_v::check_vieta_opt(ctx.original_problem, ans)
         || super::opt_poly_v::check_linear_y_opt(ctx.original_problem, ans)
         || check_elim_system_opt(ctx.original_problem, ans, &step.args)
     {

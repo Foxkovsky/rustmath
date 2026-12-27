@@ -4,6 +4,8 @@
 //! optimization thresholds, and quantifier queries independently.
 #![forbid(unsafe_code)]
 
+#[path = "fiber_extrema.rs"]
+mod fiber_extrema;
 #[path = "v43_param_ext_verify_match.rs"]
 mod v43_param_ext_verify_match;
 #[path = "v43_param_ext_verify_opt.rs"]
@@ -14,8 +16,6 @@ mod v43_param_ext_verify_opt_abs;
 mod v43_param_ext_verify_opt_exp;
 #[path = "v43_param_ext_verify_opt_expr.rs"]
 mod v43_param_ext_verify_opt_expr;
-#[path = "v43_param_ext_verify_opt_vieta.rs"]
-mod v43_param_ext_verify_opt_vieta;
 #[path = "v43_param_ext_verify_parta.rs"]
 mod v43_param_ext_verify_parta;
 #[path = "v43_param_ext_verify_parta_exp.rs"]

@@ -161,6 +161,28 @@ the specified test families. They are separate from book coverage.
   displayed values and exact descriptors. Replay rejected all 4,008
   mutations of sharpness, finiteness, emptiness or root coverage.
 
+## Parameter extrema in the legacy engine
+
+Replacing four paths for quadratic constraints reduced `math-core` from
+421,863 to 420,528 production lines and removed two versioned modules.
+The same 7,941 internal inputs produced 6,752 `Verified` results, two
+additional answers and one correction. No verified result was lost.
+For the corrected problem the admissible parameters satisfy
+`(a²−1)(a²−4) ≥ 0`. The objective `4−2(a−1)(a−2)` attains 4 at both
+1 and 2. The old answer omitted 2. The three changes were checked
+separately against the original questions.
+
+A separate run with seed `0x1081ACD5` used twelve variants of
+`L = 2u−3v−t = 0` and `(v−kt)² + t²−4 + (mu+nv)L = 0` with renamed
+variables, shuffled rows and expanded terms. The explicit solutions are
+`v = kt ± √(4−t²)` and `u = (3v+t)/2`. On these two branches the objective
+`c+b((2u−3v)²−1)²+(v−kt)²+t²−4` reduces to `c+b(t²−1)²`.
+An independent enumeration of the five points `−2,−1,0,1,2` and four
+monotone intervals applied nine sets of constraints to each variant.
+It checked minima, maxima and their complete optimizer sets. All 312
+attained results agreed. The other 156 inputs, including 36 perturbations
+that distinguish the two branches, produced no verified answer.
+
 ## Checker isolation
 
 At `74e60777`, before separating historical replay, the `math-cert`

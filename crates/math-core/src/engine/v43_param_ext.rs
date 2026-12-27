@@ -17,6 +17,8 @@
 //! Independently verified by `verify::v43_param_ext_verify`.
 #![forbid(unsafe_code)]
 
+#[path = "fiber_extrema.rs"]
+mod fiber_extrema;
 #[path = "v43_param_ext_build.rs"]
 mod v43_param_ext_build;
 #[path = "v43_param_ext_dom.rs"]
@@ -27,8 +29,6 @@ mod v43_param_ext_opt;
 mod v43_param_ext_opt_abs;
 #[path = "v43_param_ext_opt_expr.rs"]
 mod v43_param_ext_opt_expr;
-#[path = "v43_param_ext_opt_vieta.rs"]
-mod v43_param_ext_opt_vieta;
 #[path = "v43_param_ext_parta.rs"]
 mod v43_param_ext_parta;
 #[path = "v43_param_ext_parta_exp.rs"]

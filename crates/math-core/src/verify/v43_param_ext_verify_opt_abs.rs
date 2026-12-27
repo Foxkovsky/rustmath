@@ -14,7 +14,6 @@ use super::super::interval_roots::compare_surds;
 use super::super::obligations::VerificationContext;
 use super::v43_param_ext_verify_match::verify_param_oracle;
 use super::v43_param_ext_verify_opt::{v_eval_q, v_pick_ext};
-pub(super) use super::v43_param_ext_verify_opt_vieta::v_vieta_ext_expected;
 use super::v43_param_ext_verify_util::{
     v_as_rat, v_certified_roots, v_func_args, v_mp_to_uni, v_rel_holds,
 };

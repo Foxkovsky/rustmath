@@ -1,6 +1,5 @@
 //! Family C1 (part 2): Tangent-derivative / elimination / linear-`y` extrema,
-//! two-circle Cauchy-Schwarz optimization, convex quadratic on bounded polygon,
-//! and Vieta optimization.
+//! two-circle Cauchy-Schwarz optimization, convex quadratic on bounded polygon.
 #![forbid(unsafe_code)]
 
 use core::cmp::Ordering;
@@ -22,7 +21,7 @@ use super::common::{
 };
 use super::opt::OptKind;
 
-/// Dispatches extended multivariable, elimination, polygon, and Vieta optimization.
+/// Dispatches extended multivariable, elimination, and polygon optimization.
 pub(super) fn try_solve_ext(
     input: &Expr,
     _opts: &Opts,
@@ -31,9 +30,6 @@ pub(super) fn try_solve_ext(
         return Ok(Some(res));
     }
     if let Some(res) = super::opt_poly::try_solve_polygon_quad(input) {
-        return Ok(Some(res));
-    }
-    if let Some(res) = super::opt_vieta::try_solve_vieta_opt(input) {
         return Ok(Some(res));
     }
     if let Some(res) = super::opt_poly::try_solve_linear_y_opt(input) {
