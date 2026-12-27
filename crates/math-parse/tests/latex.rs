@@ -201,3 +201,54 @@ fn ambiguous_calls_request_explicit_notation() -> Result<(), Diagnostic> {
     }
     Ok(())
 }
+
+#[test]
+fn school_mixed_numerals_bind_as_one_operand() -> Result<(), Diagnostic> {
+    for s in [
+        r"2\frac{1}{3}",
+        r"2\,\dfrac{1}{3}",
+        r"2\tfrac13",
+        r"2 \frac1{3}",
+        r"2\frac{1}3",
+    ] {
+        assert_eq!(roundtrip(s, School)?, r"2 + \frac{1}{3}");
+        assert!(matches!(
+            parse(s, Programmable, &mut Budget::default()),
+            Err(Diagnostic {
+                kind: Kind::Ambiguous,
+                ..
+            })
+        ));
+    }
+    for (s, explicit) in [
+        (r"-2\frac{1}{3}", r"-(2+\frac{1}{3})"),
+        (r"4-2\frac{1}{3}", r"4-(2+\frac{1}{3})"),
+        (r"2\frac{1}{3}^2", r"(2+\frac{1}{3})^2"),
+        (r"\frac{2\frac{1}{3}}{x}", r"\frac{2+\frac{1}{3}}{x}"),
+        (r"2\frac{x}{3}", r"2\cdot\frac{x}{3}"),
+        (r"x^2\frac{1}{3}", r"x^2\cdot\frac{1}{3}"),
+        (r"x_2\frac{1}{3}", r"x_2\cdot\frac{1}{3}"),
+        (r"\frac12\frac34", r"\frac12\cdot\frac34"),
+        (
+            r"2\frac{123456789012345678901}{123456789012345678902}",
+            r"2+\frac{123456789012345678901}{123456789012345678902}",
+        ),
+    ] {
+        assert_eq!(roundtrip(s, School)?, roundtrip(explicit, School)?);
+    }
+    for s in [
+        r"2\frac{5}{3}",
+        r"2\frac{0}{3}",
+        r"2\frac{1}{0}",
+        r"0\frac{1}{2}",
+    ] {
+        assert!(matches!(
+            parse(s, School, &mut Budget::default()),
+            Err(Diagnostic {
+                kind: Kind::Ambiguous,
+                ..
+            })
+        ));
+    }
+    Ok(())
+}

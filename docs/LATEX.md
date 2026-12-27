@@ -33,6 +33,16 @@ different trees. Group multi-token exponents in braces. Prefer
 Decimal literals denote exact decimal values. Fraction and root operations
 stay in the graph even when their arguments can be reduced immediately.
 
+In school mode an unsigned positive integer followed by a proper positive
+numeric fraction forms one mixed numeral. For example `-2\frac{1}{3}`
+means `-(2+\frac{1}{3})`. Canonical LaTeX always spells out the addition.
+Write `2\cdot\frac{1}{3}` for multiplication. Programmable mode requests
+an explicit operation for adjacent whole and fractional numerals.
+In either mode use an explicit operation for a zero whole part, a zero
+numerator or an improper numeric fraction. Symbolic coefficients like
+`2\frac{x}{3}` remain products. A digit serving as a TeX argument or
+exponent is separate, as in `x^2\frac{1}{3}`.
+
 The parser accepts absolute values, indexed roots, comparisons, chains,
 logical connectives, number sets, finite sets, matrices and systems in
 `cases` environments. A comparison chain represents a conjunction of

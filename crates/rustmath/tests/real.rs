@@ -224,3 +224,27 @@ fn invalid_requests_and_interruption_are_distinct_from_a_mathematical_verdict() 
     );
     Ok(())
 }
+
+#[test]
+fn school_mixed_values_and_negated_groups_change_the_solution() -> rustmath::Result<()> {
+    let s = rustmath::Session::default();
+    for (source, expected) in [
+        (r"x-2\frac{1}{3}=0", r"\{\frac{7}{3}\}"),
+        (r"x-2\cdot\frac{1}{3}=0", r"\{\frac{2}{3}\}"),
+        (r"x=-2\frac{1}{3}", r"\{-\frac{7}{3}\}"),
+        (r"x=-{2x+9}", r"\{-3\}"),
+    ] {
+        let b = &mut s.budget();
+        let check = s.solve(source, b)?;
+        assert_eq!(
+            check.conclusion().solutions.as_deref(),
+            Some(expected),
+            "{source}"
+        );
+        assert_eq!(
+            s.verify_certificate(rustmath::Query::solve(source), &check.export(b)?, b)?,
+            check
+        );
+    }
+    Ok(())
+}

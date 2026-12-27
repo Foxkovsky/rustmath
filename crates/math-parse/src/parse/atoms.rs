@@ -1,6 +1,38 @@
 use super::{Diagnostic, Interpretation, Kind, Mark, Parser, Result, Span, infix::PREFIX, symbols};
 use math_kernel::{Namespace, op};
 
+/// Recognize a literal numerator and denominator without consuming
+/// symbolic fractions or the following operand of an unbraced script.
+fn literal_pair<'s>(tokens: &[super::Token<'s>]) -> Option<(&'s str, &'s str)> {
+    fn digits<'s>(tokens: &mut &[super::Token<'s>]) -> Option<&'s str> {
+        let (first, rest) = tokens.split_first()?;
+        let digits = if first.raw == "{" {
+            let [value, end, tail @ ..] = rest else {
+                return None;
+            };
+            if end.raw != "}" {
+                return None;
+            }
+            *tokens = tail;
+            value.raw
+        } else {
+            if first.raw.len() != 1 {
+                return None;
+            }
+            *tokens = rest;
+            first.raw
+        };
+        (!digits.is_empty() && digits.bytes().all(|c| c.is_ascii_digit())).then_some(digits)
+    }
+
+    let t = tokens.first()?.raw;
+    if t.len() == 2 && t.bytes().all(|c| c.is_ascii_digit()) {
+        return Some(t.split_at(1));
+    }
+    let mut rest = tokens;
+    Some((digits(&mut rest)?, digits(&mut rest)?))
+}
+
 impl Parser<'_, '_> {
     pub(super) fn number_ahead(&self) -> bool {
         self.peek()
@@ -13,6 +45,35 @@ impl Parser<'_, '_> {
         let t = self.bump();
         let id = self.builder.number(t.raw, self.budget)?;
         self.atom(id, t.span)
+    }
+
+    /// In school notation the whole part and the proper fraction
+    /// form one operand, including under negation or exponentiation.
+    fn numeral(&mut self) -> Result<Mark> {
+        let whole = self.peek();
+        let n = self.number()?;
+        if whole.contains('.') || !matches!(self.peek(), r"\frac" | r"\dfrac" | r"\tfrac") {
+            return Ok(n);
+        }
+        let Some((a, d)) = literal_pair(&self.tokens[self.at + 1..]) else {
+            return Ok(n);
+        };
+        self.budget.work((whole.len() + a.len() + d.len()) as u64)?;
+        let a = a.trim_start_matches('0');
+        let d = d.trim_start_matches('0');
+        let proper = !a.is_empty() && (a.len(), a) < (d.len(), d);
+        if self.mode != Interpretation::School
+            || whole.trim_start_matches('0').is_empty()
+            || !proper
+        {
+            return Err(self.ambiguous(r"write a mixed value with + or a product with \cdot"));
+        }
+        let fraction = self.fraction()?;
+        self.system(
+            op::ADD,
+            &[n, fraction],
+            Span::new(n.span.start, fraction.span.end),
+        )
     }
 
     fn constant(&mut self, name: &str, start: usize) -> Result<Mark> {
@@ -214,7 +275,7 @@ impl Parser<'_, '_> {
     pub(super) fn prefix(&mut self) -> Result<Mark> {
         let t = self.token();
         if self.number_ahead() {
-            return self.number();
+            return self.numeral();
         }
         if let Some(name) = symbols::letter(t.raw) {
             self.bump();
