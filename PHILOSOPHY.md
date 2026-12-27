@@ -1,42 +1,74 @@
-# RustMath Philosophy
+# How RustMath makes decisions
 
-RustMath is built as a **work of art** — an engineering, mathematical, and aesthetic reference implementation worthy of a museum of software craft. Every decision serves a single vector: **absolute mathematical truth delivered through effortless human form, permanently on the bleeding edge.**
+A person reading a solution and a program composing two operations both need to
+know what an expression means, where it is defined and what has been proved.
+Preserve those facts even when a shorter answer looks obvious.
 
-When principles conflict, preserve mathematical soundness first, then semantic integrity, pedagogical clarity, accessible human interaction, and finally architectural elegance and technological advancement.
+## Keep the question intact
 
-## 1. Bleeding Edge, Zero Legacy Attachment
+Interpret the original LaTeX before doing algebra. Retain the source of each
+occurrence, the base set, the ordered unknowns and the caller's assumptions.
+Show the interpretation. Return ambiguity when the notation does not determine
+a unique reading in the selected mode.
 
-Loyalty belongs to truth, clarity, and craft. Any layer may be replaced, including the implementation language. Demonstrate the improvement against the existing system with reproducible evidence, preserving or strengthening every established mathematical, semantic, and behavioral guarantee.
+The expressions `x/x` and `1` agree wherever the first exists. As real partial
+functions they differ at zero. Cancelling a factor can change the question.
+Every comparison must say which notion of equality it uses. A solver may ask
+for a premise. It cannot grant itself that premise.
 
-## 2. Mathematical Infallibility
+## Generalize before expanding
 
-A wrong mathematical answer is a catastrophic defect; the system is structured so that incorrect results approach mathematical impossibility.
+State the mathematical preconditions of a method before implementing it.
+Find all consumers of the same operation. Extract one implementation, move
+the callers and delete the redundant paths. Keep independent proof replay
+separate. Reuse root isolation, set operations, substitution, case partitions
+and quantification across topics. A distinct algorithm needs a mathematical
+reason or a measured resource advantage.
 
-- **Fail-Closed Truth**: Ambiguity in syntax, domain, poles, branch cuts, or completeness resolves to an honest refusal rather than a heuristic guess.
-- **Zero-Trust Search & Shrinking Micro-TCB**: The solver is untrusted search with zero authority to certify results. Certification belongs exclusively to an independent, minimal Trusted Computing Base that compresses over time toward checking explicit mathematical witnesses.
-- **Durable Proofs**: A certificate records the claim, assumptions, and evidence in a versioned format that remains independently checkable beyond the lifetime of the solver, its language, and its presentation layer.
-- **Layered Formal Assurance**: Type-level invariants, bounded model checking on live code, unbounded theorem proving, exact and certified interval arithmetic, and continuous differential oracles reinforce one another so no single verification method stands alone.
-- **Class-Level Immunity**: Every discovered defect eliminates an entire class of failures permanently through stronger invariants, formal checks, or automated gates rather than isolated point fixes.
+Books and user reports supply regression cases. A page, exercise identifier,
+release number or particular tuple of coefficients cannot select a production
+algorithm. For each new family, test a transformed input and a nearby example
+that violates the hypotheses. Score unseen cases independently. A smaller
+supported domain is acceptable when a counterexample invalidates an old claim.
+Record the withdrawal and retain the failing case.
 
-## 3. Lossless Semantics, Headless State & One Organism
+## Require evidence
 
-Correctness extends from the first keystroke to the final rendered glyph across every device.
+Search proposes. A small independent checker replays a claim provided by its
+caller and bounded evidence from an untrusted producer. Only a successful
+replay in `math-cert` can yield `Certified`. Track proof of a statement,
+validity of the stated reason, open conditions and coverage separately.
+One counterexample suffices for disproof. Thousands of matching samples
+cannot prove a universal claim.
 
-- **Lossless Boundaries**: Meaning crosses parsers, FFI boundaries, and display trees without lossy round-trips. What the core certifies is identically what the user sees.
-- **Deterministic, Headless-First Control**: Every interactive subsystem — formula editor, keyboard, navigation, and application workflows — exists as a pure, deterministic state machine with a first-class headless control surface. Visual interfaces are thin projections over this state engine, enabling exhaustive stateful verification and swarms of autonomous agents to press keys and drive every flow directly at full speed without a GUI.
-- **One Organism Across Platforms**: One mathematical kernel and one shared behavioral core power every target platform. Native shells contribute only OS-level craft and integration, producing byte-for-byte identical mathematics with an unmistakably native feel.
+A Rust replay, a theorem about a formal model and a checked correspondence
+between them have different scopes. Publish their scopes and the limits of
+numeric estimates. Unsupported cases and resource exhaustion must tell the
+caller what remains unknown.
 
-## 4. Monograph Code, Pedagogy & Craft
+## Share semantics across products
 
-Code and solutions are read far more often than they are written; both aspire to the clarity of a well-edited mathematical monograph.
+The expression model is open to new heads and user definitions. Sessions
+carry immutable contexts. Mathematical limits belong to documented algorithms.
+Resource limits belong to explicit policies, including mobile profiles.
+A smaller budget may yield less information. It must preserve every guarantee
+attached to a successful result.
 
-- **Strict Modularity & Determinism**: Architecture flows through unidirectional layers of small, cohesive, bounded, and deterministic modules, with concise design records preceding any contract change.
-- **Generalize Before Expanding**: When two problem families use the same mathematical idea, extract the common operation, migrate both callers, and delete the duplication. Compose parameter partitions, set and domain operations, substitutions, and quantifiers under explicit hypotheses. Give each proof obligation one unambiguous verification route. The verifier must establish those hypotheses and check completeness independently of the solver. Justify a new specialized path by the distinct mathematics it requires.
-- **Complete Vertical Slices**: Every new mathematical capability arrives whole — derivation, independent verification, bilingual pedagogy, and automated oracle coverage together.
-- **Reproducibility**: Record the input, versions, configuration, and any random seed needed to replay each experiment or verification result. Reduce failures to minimal regression cases.
-- **Zero-Black-Box Pedagogy**: Solutions reveal the *why* and the *how* with textbook continuity, verified mechanically against hidden leaps.
-- **Art of Form**: Mathematical typography, fluid physically grounded motion, accessible contrast, and hardware-aware rendering receive the same rigor as formal proofs.
+The Rust library, Model Context Protocol server and tutoring application
+share mathematical operations. Tutor chooses an understandable route,
+explains each transition in the supported languages and presents formulas
+and diagrams accessibly. An operation can be available in the library while
+its teaching material is unfinished. Document these capabilities separately.
 
-## 5. Lean, Immaculate Repository
+## Make the cost visible
 
-The repository itself reflects the discipline of the software inside it. Tracked history remains strictly clean, English-only on the engineering surface, and permanently lean: large test spaces are generated deterministically at runtime rather than committed as bloated corpora, curated fixtures stay minimal, and every merged state satisfies all automated quality and verification gates.
+Measure clean and incremental builds, binary size, latency, peak memory,
+the trusted dependency graph and the amount of evidence required for replay.
+Keep modules cohesive. Review modules over 500 lines and document exceptions
+for indivisible algorithms. Splitting a duplicated method across smaller
+files does nothing to address its cost.
+
+Preserve reproducible seeds, minimal counterexamples, checks on altered
+evidence and independent oracles. Keep private datasets, machine configuration
+and generated bulk output outside the repository. Prefer small fixtures that
+explain the property being tested.
