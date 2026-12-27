@@ -80,6 +80,8 @@ fn check_concrete_ordered_field_proofs_in_lean() -> Result {
         (Query::sign("x^2-5x+6"), &[]),
         (Query::compare(Strict, "x/x", "1"), &["x>0"]),
         (Query::compare(Common, "x/x", "1"), &[]),
+        (Query::compare(Common, "x/x", "x"), &["x>2"]),
+        (Query::compare(Common, "x=0", "1/x=1"), &["x>0"]),
         (Query::compare(Strict, "x/x", "1"), &[]),
         (Query::compare(Solutions, "x^2=x", "x=1"), &[]),
         (Query::compare(Implies, "x=1", "x^2=x"), &[]),
@@ -112,17 +114,21 @@ fn check_concrete_ordered_field_proofs_in_lean() -> Result {
             .ok_or("missing import")?;
         all.push_str(&format!("\nnamespace Case{i}\n{text}end Case{i}\n"));
     }
+    run_checked(&all, questions.len())
+}
+
+fn run_checked(all: &str, count: usize) -> Result {
     let Some(bin) = std::env::var_os("RUSTMATH_LEAN_BIN") else {
         return Ok(());
     };
-    let result = lean(&bin, &all)?;
+    let result = lean(&bin, all)?;
     let log = String::from_utf8(result.stdout)?;
     assert!(
         result.status.success(),
         "{} {log}",
         String::from_utf8_lossy(&result.stderr)
     );
-    check_axioms(&log, questions.len())
+    check_axioms(&log, count)
 }
 
 fn check_axioms(log: &str, expected: usize) -> Result {
@@ -170,4 +176,94 @@ fn altered_answers_guards_and_counterexamples_are_rejected_by_lean() -> Result {
         }
     }
     Ok(())
+}
+
+#[test]
+fn semantic_models_have_no_unchecked_axioms() -> Result {
+    for (model, count) in [
+        (
+            include_str!("../../../formal/lean/PredicateSemantics.lean"),
+            7,
+        ),
+        (include_str!("../../../formal/lean/PartialScalar.lean"), 9),
+    ] {
+        for marker in ["sorry", "admit", "axiom ", "native_decide", "unsafe"] {
+            assert!(!model.contains(marker));
+        }
+        assert_eq!(model.matches("#print axioms").count(), count);
+        run_checked(model, count)?;
+    }
+    Ok(())
+}
+
+const ATOM: [&str; 3] = ["0=0", "0=1", "1/0=0"];
+
+fn add_proof(text: &mut String, idx: usize, query: Query<'_>, expected: Status) -> Result {
+    let s = Session::default();
+    let b = &mut s.budget();
+    let report = s.run(query, b)?;
+    assert_eq!(report.conclusion().status, expected, "{query:?}");
+    if expected == Status::Unknown {
+        assert_eq!(report.conclusion().reason, Some("no_common_domain"));
+        assert!(report.export_lean(b).is_err());
+    } else {
+        let proof = report.export_lean(b)?;
+        let body = proof
+            .source
+            .strip_prefix("import Std\n")
+            .ok_or("missing import")?;
+        text.push_str(&format!(
+            "\nnamespace Predicate{idx}\n{body}end Predicate{idx}\n"
+        ));
+    }
+    Ok(())
+}
+
+/// Row and column order is true, false, undefined. Use explicit truth
+/// tables independent of the paired propositions and the checker's logic.
+#[test]
+fn all_predicate_operators_agree_with_their_truth_tables() -> Result {
+    let mut text = String::from("import Std\n");
+    let mut index = 0;
+    for (op, table) in [
+        (r"\land", [0, 1, 2, 1, 1, 1, 2, 1, 2]),
+        (r"\lor", [0, 0, 0, 0, 1, 2, 0, 2, 2]),
+        (r"\implies", [0, 1, 2, 0, 0, 0, 0, 2, 2]),
+        (r"\iff", [0, 1, 2, 1, 0, 2, 2, 2, 2]),
+    ] {
+        for (i, result) in table.into_iter().enumerate() {
+            let input = format!("({}){op}({})", ATOM[i / 3], ATOM[i % 3]);
+            let query = Query::compare(Goal::Strict, &input, ATOM[result]);
+            add_proof(&mut text, index, query, Status::Certified)?;
+            index += 1;
+        }
+    }
+    for (i, result) in [1, 0, 2].into_iter().enumerate() {
+        let input = format!(r"\neg({})", ATOM[i]);
+        let query = Query::compare(Goal::Strict, &input, ATOM[result]);
+        add_proof(&mut text, index, query, Status::Certified)?;
+        index += 1;
+    }
+    run_checked(&text, index)
+}
+
+#[test]
+fn truth_set_domain_and_implication_checks_have_distinct_meanings() -> Result {
+    use Status::{Certified as Y, Disproved as N, Unknown as U};
+    let mut text = String::from("import Std\n");
+    let mut index = 0;
+    for (goal, table) in [
+        (Goal::Strict, [Y, N, N, N, Y, N, N, N, Y]),
+        (Goal::Common, [Y, N, U, N, Y, U, U, U, U]),
+        (Goal::Solutions, [Y, N, N, N, Y, Y, N, Y, Y]),
+        (Goal::Implies, [Y, N, N, Y, Y, Y, Y, Y, Y]),
+    ] {
+        for (i, result) in table.into_iter().enumerate() {
+            let query = Query::compare(goal, ATOM[i / 3], ATOM[i % 3]);
+            add_proof(&mut text, index, query, result)?;
+            index += usize::from(result != U);
+        }
+    }
+    assert_eq!(index, 31);
+    run_checked(&text, index)
 }

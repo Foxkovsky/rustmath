@@ -159,10 +159,19 @@ impl Question {
         match c.report.decision {
             Decision::Counterexample { cell } => {
                 let point = sets::sample(c, cell, b)?;
+                let binder = if claim.contains('x') { "x" } else { "_x" };
+                // On an overlap, discharge admission and both domains at
+                // the witness before contradicting equality. A quantified
+                // comparison can hide a disjunction inside the premise.
+                let apply = if c.request.goal == Goal::Common {
+                    "  intro h\n  have atPoint := h (by grind) (by grind)\n"
+                } else {
+                    ""
+                };
                 Ok((
                     LeanProposition::Counterexample,
-                    format!("∃ x : R, ¬ {claim}"),
-                    format!("  refine ⟨{point}, ?_⟩\n  grind\n"),
+                    format!("∃ {binder} : R, ¬ {claim}"),
+                    format!("  refine ⟨{point}, ?_⟩\n{apply}  grind\n"),
                 ))
             }
             Decision::Established => {
@@ -179,7 +188,8 @@ impl Question {
                     let sample = sets::sample(c, i, b)?;
                     let both = and(&self.inputs[0].domain()?, &self.inputs[1].domain()?);
                     let common = and(admitted, &both);
-                    statement = format!("(∃ x : R, {common}) ∧ ({statement})");
+                    let name = if common.contains('x') { "x" } else { "_x" };
+                    statement = format!("(∃ {name} : R, {common}) ∧ ({statement})");
                     proof += &format!("  refine ⟨⟨{sample}, by grind⟩, ?_⟩\n");
                 }
                 proof += "  intro x\n";

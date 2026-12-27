@@ -115,7 +115,8 @@ undefined. A point enters the context only if every premise is true.
 For background on separating untrusted root search from checked real
 arithmetic, see [Li, Passmore and Paulson](https://arxiv.org/abs/1506.08238).
 This route uses a common square-free cover and rational sign tests.
-Version 2 replay currently has no Lean correspondence proof.
+Version 2 replay is implemented in Rust. The following Lean models justify
+the semantic translation used by the exporter at the mathematical level.
 
 ### Concrete ordered-field proofs
 
@@ -157,6 +158,29 @@ The suite uses Lean 4.24.0, inspects axiom reports and verifies rejection
 of mutations to a sign, endpoint, domain and counterexample. Without the
 environment variable these tests cover generation and Rust replay only.
 This route does not establish a general correspondence theorem.
+
+### Domain and predicate semantics
+
+[PartialScalar](../formal/lean/PartialScalar.lean) interprets a raw value
+and a domain condition as an optional value. It proves that strict
+comparison means equality of the resulting partial functions. Common
+comparison requires a nonempty overlap and agreement everywhere in it.
+The model also relates a strict call to option binding. An undefined
+argument poisons a constant call. Binary guards include both operands and
+the local restriction, such as a nonzero divisor.
+
+[PredicateSemantics](../formal/lean/PredicateSemantics.lean) proves by
+structural induction that paired propositions reproduce the three-valued
+tables for negation, conjunction, disjunction, implication and equivalence.
+The hypothesis is the correct interpretation of each atomic predicate.
+The comparison theorem covers the four relations under true assumptions.
+A separate theorem covers the required witness of overlap.
+
+The ordered-field suite checks both models and exercises every row of the
+operator and comparison tables through the parser, checker and exporter.
+Inputs use true, false and undefined constant equations. Cases with empty
+overlap must remain unresolved. The models leave atom interpretation and
+correspondence with the running Rust implementation as obligations.
 
 ## Formal assurance
 
