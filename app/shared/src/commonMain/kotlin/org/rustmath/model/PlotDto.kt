@@ -43,6 +43,9 @@ enum class PlotMarkerKindDto {
     @SerialName("intercept")
     INTERCEPT,
 
+    @SerialName("intersection")
+    INTERSECTION,
+
     @SerialName("local_min")
     LOCAL_MIN,
 

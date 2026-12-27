@@ -59,6 +59,9 @@ pub enum ErrorCodeDto {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SolveRequest {
+    /// A single school LaTeX expression for a migrated lesson.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub latex: Option<String>,
     /// Keyboard-protocol input, for example `{2x+3=7}`.
     pub protocol_input: String,
     /// Versioned structured input, mutually exclusive with nonempty protocol text.

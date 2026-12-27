@@ -68,6 +68,7 @@ data class SolveRequest(
     val mixedAnswers: Boolean = false,
     @SerialName("editor_ast")
     val editorAst: kotlinx.serialization.json.JsonObject? = null,
+    val latex: String? = null,
 )
 
 @Serializable

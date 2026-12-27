@@ -43,6 +43,9 @@ pub fn ffi_parse(protocol_input: &str) -> ParseResponse {
 /// Solves a protocol request and renders the result in the requested locale.
 #[must_use]
 pub fn ffi_solve(request: &SolveRequest) -> SolveResponse {
+    if let Some(latex) = &request.latex {
+        return crate::tutor::solve(request, latex);
+    }
     let (expr, opts, input) = match prepare(request) {
         Ok(prepared) => prepared,
         Err(response) => return *response,

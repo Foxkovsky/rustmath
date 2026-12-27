@@ -47,6 +47,8 @@ pub enum PlotMarkerKindDto {
     /// Axis intercept (`x`- or `y`-intercept).
     #[default]
     Intercept,
+    /// A point shared by the two plotted sides of an equation.
+    Intersection,
     /// Local minimum of a function.
     LocalMin,
     /// Local maximum of a function.

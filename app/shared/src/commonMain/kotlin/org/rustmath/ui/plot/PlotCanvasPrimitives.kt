@@ -228,6 +228,7 @@ internal fun DrawScope.drawPlotAnnotations(
 
 private fun markerColor(kind: PlotMarkerKindDto, palette: PlotPalette): Color = when (kind) {
     PlotMarkerKindDto.INTERCEPT -> palette.primaryCurve
+    PlotMarkerKindDto.INTERSECTION -> palette.extrema
     PlotMarkerKindDto.LOCAL_MIN, PlotMarkerKindDto.LOCAL_MAX -> palette.extrema
     PlotMarkerKindDto.INFLECTION -> palette.inflection
     PlotMarkerKindDto.CENTER -> palette.center

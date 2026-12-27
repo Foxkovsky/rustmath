@@ -9,6 +9,8 @@ rust-version.workspace = true
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+math-tutor = { path = "../math-tutor" }
+rustmath = { path = "../rustmath" }
 math-core = { path = "../math-core" }
 math-steps = { path = "../math-steps" }
 serde.workspace = true

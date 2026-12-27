@@ -566,6 +566,8 @@ version = "4.2.0"
 dependencies = [
  "math-core",
  "math-steps",
+ "math-tutor",
+ "rustmath",
  "serde",
  "serde_json",
 ]
@@ -608,6 +610,7 @@ dependencies = [
  "insta",
  "math-cert",
  "math-core",
+ "math-tutor",
  "serde",
  "serde_json",
 ]

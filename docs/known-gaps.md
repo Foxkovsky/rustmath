@@ -43,6 +43,16 @@ different trust boundaries.
   The full path also verifies each proposed operation and samples both
   lines with exact rational coordinates. Division by a variable with
   excluded inputs needs a separate guarded method.
+- The visual editor sends an unambiguous single equality with ordinary
+  letters, decimals, groups, arithmetic and stacked fractions to this
+  lesson in school LaTeX. The eight locales have structured operands,
+  reasons and a conclusion. The chart samples both sides and marks a
+  unique intersection. If the screen projection loses a distinction
+  between lines, the exact answer remains available without the chart.
+  Other input forms, explicit modes and mixed-number output still use
+  the earlier application path. Only an unsupported family can trigger
+  a retry after dispatch. Invalid input, exhausted budgets and failed
+  proofs remain terminal.
 
 ## Transfer inventory
 

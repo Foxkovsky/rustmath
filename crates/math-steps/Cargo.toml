@@ -6,6 +6,7 @@ license.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+math-tutor = { path = "../math-tutor" }
 math-core = { path = "../math-core" }
 serde = { workspace = true }
 serde_json = { workspace = true }

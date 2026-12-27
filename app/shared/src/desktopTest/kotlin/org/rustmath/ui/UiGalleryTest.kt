@@ -163,7 +163,7 @@ class UiGalleryTest {
         }
     }
 
-    private fun pair(
+    internal fun pair(
         name: String,
         locale: LocaleDto = LocaleDto.EN,
         width: Int = 384,

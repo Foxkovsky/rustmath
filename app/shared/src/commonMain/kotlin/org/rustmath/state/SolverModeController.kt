@@ -57,6 +57,7 @@ internal class SolverModeController {
         SolveRequest(
             protocolInput = input.protocol,
             editorAst = input.ast,
+            latex = input.latex,
             targetVar = selectedTargetVar,
             method = selectedMethod,
             locale = locale,

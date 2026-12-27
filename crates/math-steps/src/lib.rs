@@ -19,6 +19,7 @@ macro_rules! school_sources {
     };
 }
 
+pub mod affine;
 mod card;
 mod card_detail;
 mod catalog;

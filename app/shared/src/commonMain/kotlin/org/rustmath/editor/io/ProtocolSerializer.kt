@@ -27,7 +27,8 @@ object ProtocolSerializer {
         val wire = serializeRow(root)
         // serde_json permits fewer than 128 nested containers, including request and envelope.
         if (wire.jsonDepth + 2 >= 128) return InputValidation.Incomplete(reason = IncompleteReason.TOO_DEEP)
-        return InputValidation.Ready("{$wire}", wire.envelope())
+        val latex = wire.latex?.takeIf { formula -> formula.count { it == '=' } == 1 }
+        return InputValidation.Ready("{$wire}", wire.envelope(), latex)
     }
 
     fun serialize(root: RowNode): String {

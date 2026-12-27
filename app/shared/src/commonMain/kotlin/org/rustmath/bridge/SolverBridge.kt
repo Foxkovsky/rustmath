@@ -51,8 +51,11 @@ object NativeSolverClient : SolverClient {
     }
 
     override fun solve(request: SolveRequest): SolveResponse {
-        val input = if (request.editorAst == null) request else request.copy(protocolInput = "")
-        val encoded = FfiJson.codec.encodeToString(SolveRequest.serializer(), input)
+        return routeLesson(request, ::invokeSolver)
+    }
+
+    private fun invokeSolver(request: SolveRequest): SolveResponse {
+        val encoded = FfiJson.codec.encodeToString(SolveRequest.serializer(), request)
         val raw = runCatching { SolverBridge.solveJson(encoded) }
             .getOrElse { err ->
                 return SolveResponse(
@@ -80,4 +83,21 @@ object NativeSolverClient : SolverClient {
     }
 
     override fun version(): String = runCatching { SolverBridge.bridgeVersion() }.getOrDefault("unavailable")
+}
+
+/** Send exactly one representation per call. Replay errors are terminal. */
+internal fun routeLesson(request: SolveRequest, solve: (SolveRequest) -> SolveResponse): SolveResponse {
+    val hasEditorInput = request.editorAst != null
+    if (!hasEditorInput) return solve(request)
+    val defaults = request.targetVar == null && request.method == null && request.systemVars == null &&
+        request.derivOrder == null && request.analysisMode == null && !request.areaMode &&
+        !request.allowComplex && !request.mixedAnswers
+    if (defaults && request.latex != null) {
+        val lesson = solve(request.copy(protocolInput = "", editorAst = null))
+        val error = lesson.error
+        if (lesson.ok || error?.code != ErrorCodeDto.OUT_OF_SCOPE || error.detail != "tutor_not_applicable") {
+            return lesson
+        }
+    }
+    return solve(request.copy(protocolInput = "", latex = null))
 }

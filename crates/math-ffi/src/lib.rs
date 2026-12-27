@@ -61,6 +61,9 @@ mod plot_v43_opt_parse;
 mod plot_v43_param_dioph;
 mod plot_v43_slider;
 mod plot_v43_trig;
+mod tutor;
+mod tutor_display;
+mod tutor_plot;
 
 pub use api::{ffi_parse, ffi_solve, ffi_solve_json};
 pub use dto::{
