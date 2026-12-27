@@ -234,6 +234,16 @@ impl Printer<'_> {
 
     fn collection(&mut self, name: &str, args: &[Id]) -> Result<()> {
         match (name, args) {
+            (op::ALGEBRAIC_ROOT, [p, lo, hi]) => {
+                self.put(r"\operatorname{Root}\left(")?;
+                self.write(*p, 0)?;
+                self.put(",(")?;
+                self.write(*lo, 0)?;
+                self.put(",")?;
+                self.write(*hi, 0)?;
+                self.put(r")\right)")
+            }
+            (op::ALGEBRAIC_ROOT, _) => Err(unsupported()),
             (op::LOG, [base, a]) => {
                 self.put(r"\log_{")?;
                 self.write(*base, 0)?;

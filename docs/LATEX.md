@@ -104,6 +104,16 @@ result further. To check a claimed equality, compare the original and
 the replacement with the strict goal. The replacement itself gives no
 such evidence.
 
+## Describing a selected root
+
+`\operatorname{Root}\left(t^3 - 2,(1,2)\right)` describes a root by
+its polynomial and a strict open interval. The two endpoints belong
+inside one pair of parentheses. The parser preserves three operands
+under a dedicated head, separate from the indexed radical `\sqrt[n]{x}`.
+An operation accepting a point must check the polynomial and prove
+uniqueness before relying on such a description. A parsed expression
+alone makes no existence or uniqueness claim.
+
 ## Replay
 
 The canonical printer uses explicit multiplication, grouped exponents and

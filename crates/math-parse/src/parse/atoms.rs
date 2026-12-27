@@ -136,6 +136,21 @@ impl Parser<'_, '_> {
             (r"\mathbb", "Z") => self.constant(op::INTEGERS, t.span.start),
             (r"\mathbb", _) => Err(self.syntax("unsupported number set")),
             (r"\mathrm", "e") => self.constant(op::E, t.span.start),
+            (r"\operatorname", "Root") => {
+                self.require("(", "expected a polynomial and an open interval")?;
+                let p = self.expression(0)?;
+                self.require(",", "expected an isolating interval")?;
+                let endpoints = self.arguments("(", ")")?;
+                let [lo, hi] = endpoints.as_slice() else {
+                    return Err(self.syntax("an isolating interval needs two endpoints"));
+                };
+                self.require(")", "missing end of root description")?;
+                self.system(
+                    op::ALGEBRAIC_ROOT,
+                    &[p, *lo, *hi],
+                    Span::new(t.span.start, self.end()),
+                )
+            }
             (r"\operatorname", "apply") => {
                 let args = self.arguments("(", ")")?;
                 let Some((head, args)) = args.split_first() else {

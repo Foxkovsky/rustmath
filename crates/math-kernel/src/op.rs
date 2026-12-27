@@ -7,6 +7,7 @@ pub const MUL: &str = "Multiply";
 pub const DIV: &str = "Divide";
 pub const POW: &str = "Power";
 pub const ROOT: &str = "Root";
+pub const ALGEBRAIC_ROOT: &str = "AlgebraicRoot";
 pub const SQRT: &str = "Sqrt";
 pub const ABS: &str = "Abs";
 pub const EQ: &str = "Equal";

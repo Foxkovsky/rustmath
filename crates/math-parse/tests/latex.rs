@@ -252,3 +252,20 @@ fn school_mixed_numerals_bind_as_one_operand() -> Result<(), Diagnostic> {
     }
     Ok(())
 }
+
+#[test]
+fn algebraic_points_keep_the_polynomial_and_open_interval() -> Result<(), Diagnostic> {
+    let descriptor = r"\operatorname{Root}\left(t^{3} - 2,(\frac{1}{2},2)\right)";
+    for mode in [School, Programmable] {
+        assert_eq!(roundtrip(descriptor, mode)?, descriptor);
+        for bad in [
+            r"\operatorname{Root}(t,0,1)",
+            r"\operatorname{Root}(t,(0))",
+            r"\operatorname{Root}(t,(0,1,2))",
+            r"\operatorname{Root}(t,[0,1])",
+        ] {
+            assert!(parse(bad, mode, &mut Budget::default()).is_err());
+        }
+    }
+    Ok(())
+}

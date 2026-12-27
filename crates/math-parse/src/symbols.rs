@@ -76,6 +76,7 @@ pub(super) const FUNCTIONS: &[(&str, &str)] = &[
 pub(super) const NAMED: &[(&str, &str)] = &[
     ("list", op::LIST),
     ("map", op::MAP),
+    ("Root", op::ALGEBRAIC_ROOT),
     ("let", op::LET),
     ("require", op::REQUIRE),
     ("replace", op::REPLACE),
