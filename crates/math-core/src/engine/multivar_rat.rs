@@ -260,9 +260,30 @@ fn reduce_fraction(
     if den == MultiPoly::one() {
         return Ok(num.to_expr());
     }
+    // Keep supplied denominator factors in their original orientation.
+    // Without such hints a homogeneous difference has no preferred sign
+    // by degree, so avoid a leading minus on a single-term numerator.
+    if hints.is_empty() && negative_over_difference(&num, &den) {
+        num = num.checked_neg()?;
+        den = den.checked_neg()?;
+    }
     let bottom = compact_form(&den, &hints);
     let top = compact_form(&num, &hints);
     canon(&Expr::mul(vec![top, Expr::pow(bottom, Expr::int(-1))]))
+}
+
+fn negative_over_difference(n: &MultiPoly, d: &MultiPoly) -> bool {
+    use crate::poly::multivar::total_degree;
+    let Some((lead, _)) = d.graded_leading_term() else {
+        return false;
+    };
+    n.terms().len() == 1
+        && n.as_constant().is_none()
+        && n.terms().values().any(Rat::is_negative)
+        && d.terms().values().any(Rat::is_negative)
+        && d.terms()
+            .keys()
+            .all(|m| total_degree(m) == total_degree(lead))
 }
 
 /// Recover factors from the original denominators, including bases of powers.
