@@ -16,6 +16,7 @@
 
 #![forbid(unsafe_code)]
 
+mod affine;
 mod bind;
 mod chain;
 mod compose;
@@ -26,8 +27,10 @@ mod rewrite;
 mod session;
 mod step;
 
+pub use affine::{Affine, AffineEquation};
 pub use chain::{CaseCheck, Chain, ChainCheck, ChainIssue, Link, LinkCheck};
 pub use error::{Error, Result};
+pub use math_algebra::Q as Rational;
 pub use math_cert::{
     CertError,
     real::{Certificate, Goal, Mode, Order, State},
@@ -36,6 +39,7 @@ pub use math_cert::{
 pub use math_kernel::{
     Budget, Cancellation, Context, Edge, Expr, Interpretation, Limits, Profile, Resource, Usage,
 };
+pub use math_kernel::{Id, Namespace, Term, op};
 pub use math_parse::{Diagnostic, Kind, Parsed, Span, latex, parse};
 pub use present::{Conclusion, Counterexample, SignSets, Status};
 pub use proof::{Checked, Query, Statement};

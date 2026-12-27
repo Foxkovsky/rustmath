@@ -92,6 +92,18 @@ impl Q {
     pub fn is_integer(&self) -> bool {
         self.0.denominator_ref() == &1u32
     }
+    /// Approximate for display only. Round ties to even and reject values
+    /// outside the target range before conversion.
+    pub fn nearest_i64(&self, b: &mut Budget) -> Result<Option<i64>> {
+        use malachite::base::{
+            num::conversion::traits::RoundingFrom, rounding_modes::RoundingMode::Nearest,
+        };
+        self.charge(&Self::one(), b)?;
+        if self.0 < i64::MIN || self.0 > i64::MAX {
+            return Ok(None);
+        }
+        Ok(Some(i64::rounding_from(&self.0, Nearest).0))
+    }
     pub fn integer(&self) -> Option<i64> {
         i64::try_from(&self.0).ok()
     }
