@@ -57,6 +57,23 @@ overbar as a variable name in nine more. The latter now abstain on
 unsupported symbolic conjugation. Keep these separate from the
 [proof statuses](CERTIFICATES.md#results-and-coverage).
 
+### Explicit systems in the same archive
+
+A separate selection kept real `solve` entries in the systems section
+with no specified method or single target. An independent grammar
+accepted `cases` with at least two equations, at least two names from
+`u, v, w, x, y, z`, rational constants, total affine products and divisions
+by nonzero constants. This probe treats all those names as unknowns and
+relies on the supplied system as the full question. It excludes general
+parameter tasks and matrices of unspecified purpose.
+
+Under this interpretation 152 distinct source systems outside the 485
+univariate claims produced independently replayed certificates. An
+independent rational reduction in SymPy checked the displayed LaTeX,
+the solution dimensions and the free coordinates or the contradiction.
+There were 145 points, four affine families and three empty sets.
+All 145 unique points also matched the earlier protocol output.
+
 ## Native latency
 
 Run on a quiet machine with the release profile.

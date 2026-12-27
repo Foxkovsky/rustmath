@@ -232,4 +232,43 @@ impl ColumnBasis {
         }
         Ok(result)
     }
+
+    /// The last fraction-free pivot is the determinant in pivot row order
+    /// after clearing each column's denominators. Each cycle of length k
+    /// contributes k - 1 transpositions to the row permutation.
+    pub(super) fn square_determinant(&self, b: &mut Budget) -> Result<Q> {
+        b.work(self.owner.len() as u64)?;
+        if self.rank() != self.owner.len() {
+            return Ok(Q::zero());
+        }
+        let Some(last) = self.pivots.last() else {
+            return Ok(Q::one());
+        };
+        b.reserve(self.rank())?;
+        let mut visited = vec![false; self.rank()];
+        let mut odd = false;
+        for i in 0..self.rank() {
+            if visited[i] {
+                continue;
+            }
+            visited[i] = true;
+            let mut j = self.owner[i];
+            while !visited[j] {
+                visited[j] = true;
+                odd = !odd;
+                j = self.owner[j];
+            }
+        }
+        let mut det = if odd {
+            last.diagonal().neg()
+        } else {
+            last.diagonal().clone()
+        };
+        for p in &self.pivots {
+            if !p.column.scale.is_one() {
+                det = det.div(&p.column.scale, b)?;
+            }
+        }
+        Ok(det)
+    }
 }

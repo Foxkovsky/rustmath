@@ -79,3 +79,19 @@ order. Addition merges terms, scaling removes zeros, and the final
 consumer of a subexpression can reuse its map. The original form of
 each input is independently checked using dense coefficient vectors in
 [the affine replay kernel](CERTIFICATES.md#version-2-affine-spaces).
+
+## Row reduction and determinant
+
+The same column stream gives the unique reduced row echelon form.
+Map each independent column to the next unit vector. Each dependent
+column has coordinates supported only on earlier pivots. These images
+are attained by an invertible row operation, since one can extend the
+selected columns to a basis. All remaining rows are zero. With an
+augmented matrix the last column is a pivot exactly for an inconsistent
+system.
+
+For a square matrix a missing pivot means a zero determinant. Otherwise
+the last fraction-free pivot gives the determinant of the scaled matrix
+in pivot row order. Divide out every column scale and correct the sign
+using the cycle parity of the row permutation. The empty determinant
+is one. A resource error leaves the value unknown.

@@ -26,29 +26,109 @@ pub enum LinearSolution {
     Empty { contradiction: Vec<Q> },
 }
 
-/// Solve any nonempty rectangular system A x = b with rational entries.
-/// Dimensions are subject to caller resources. Evidence needs separate
-/// replay before being trusted.
-pub fn solve_linear(matrix: &[Vec<Q>], rhs: &[Q], b: &mut Budget) -> Result<LinearSolution> {
+/// Reduced row echelon form of the whole input, including a final
+/// right-hand side when present. Pivot indices are zero-based.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Rref {
+    pub matrix: Vec<Vec<Q>>,
+    pub pivots: Vec<usize>,
+}
+
+struct Decomposition {
+    basis: ColumnBasis,
+    pivots: Vec<usize>,
+    free: Vec<(usize, Vec<Q>)>,
+}
+
+fn width(matrix: &[Vec<Q>], b: &mut Budget) -> Result<usize> {
     b.work(matrix.len() as u64)?;
     let n = matrix.first().map_or(0, Vec::len);
-    if n == 0 || rhs.len() != matrix.len() || matrix.iter().any(|r| r.len() != n) {
-        return Err(Error::Unsupported(
-            "expected a nonempty rectangular system and matching right-hand side",
-        ));
+    if matrix.iter().any(|r| r.len() != n) {
+        return Err(Error::Unsupported("expected rectangular coefficients"));
     }
+    Ok(n)
+}
+
+fn decompose(matrix: &[Vec<Q>], n: usize, b: &mut Budget) -> Result<Decomposition> {
     let mut basis = ColumnBasis::new(matrix.len(), b)?;
     charge(n, b)?;
     let mut pivots = Vec::new();
     let mut free = Vec::new();
     for j in 0..n {
         charge(matrix.len(), b)?;
-        let col = matrix.iter().map(|row| row[j].clone()).collect::<Vec<_>>();
+        let mut col = Vec::with_capacity(matrix.len());
+        for row in matrix {
+            b.reserve(row[j].bits().div_ceil(4))?;
+            col.push(row[j].clone());
+        }
         match basis.push(&col, b)? {
             Reduction::Independent { .. } => pivots.push(j),
             Reduction::Dependent { coefficients } => free.push((j, coefficients)),
         }
     }
+    Ok(Decomposition {
+        basis,
+        pivots,
+        free,
+    })
+}
+
+/// Each dependent column is a combination of earlier pivots. Mapping
+/// the pivots to successive unit vectors therefore gives the unique RREF.
+pub fn rref(matrix: &[Vec<Q>], b: &mut Budget) -> Result<Rref> {
+    let n = width(matrix, b)?;
+    b.reserve(matrix.len().saturating_mul(size_of::<Vec<Q>>()))?;
+    if n == 0 {
+        return Ok(Rref {
+            matrix: vec![Vec::new(); matrix.len()],
+            pivots: Vec::new(),
+        });
+    }
+    let Decomposition { pivots, free, .. } = decompose(matrix, n, b)?;
+    charge(matrix.len().saturating_mul(n), b)?;
+    let mut reduced = vec![vec![Q::zero(); n]; matrix.len()];
+    for (i, &j) in pivots.iter().enumerate() {
+        reduced[i][j] = Q::one();
+    }
+    for (j, entries) in free {
+        b.check()?;
+        for (row, v) in reduced.iter_mut().zip(entries) {
+            row[j] = v;
+        }
+    }
+    Ok(Rref {
+        matrix: reduced,
+        pivots,
+    })
+}
+
+/// Determinant of a rational square matrix, with det([]) = 1.
+pub fn determinant(matrix: &[Vec<Q>], b: &mut Budget) -> Result<Q> {
+    let n = width(matrix, b)?;
+    if n != matrix.len() {
+        return Err(Error::Unsupported("expected a square matrix"));
+    }
+    if n == 0 {
+        return Ok(Q::one());
+    }
+    decompose(matrix, n, b)?.basis.square_determinant(b)
+}
+
+/// Solve any nonempty rectangular system A x = b with rational entries.
+/// Dimensions are subject to caller resources. Evidence needs separate
+/// replay before being trusted.
+pub fn solve_linear(matrix: &[Vec<Q>], rhs: &[Q], b: &mut Budget) -> Result<LinearSolution> {
+    let n = width(matrix, b)?;
+    if n == 0 || rhs.len() != matrix.len() {
+        return Err(Error::Unsupported(
+            "expected a nonempty rectangular system and matching right-hand side",
+        ));
+    }
+    let Decomposition {
+        basis,
+        pivots,
+        free,
+    } = decompose(matrix, n, b)?;
     let coefficients = match basis.express(rhs, b)? {
         SpanTest::Separated { witness } => {
             return Ok(LinearSolution::Empty {
