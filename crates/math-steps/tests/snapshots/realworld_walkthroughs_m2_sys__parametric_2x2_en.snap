@@ -10,7 +10,7 @@ status: Symbolically proved
 step 0 [Transform]: Calculate the three determinants for x and y | system(a*x + y = 1, x + y = 2) -> mat({mat_row({a},{1},{1})},{mat_row({1},{1},{2})})
   text: Calculate the three determinants for x and y
   calc: Δ = [a 1; 1 1] = a+Neg(1)
-  calc: Δ_1 = [1 1; 2 1] = Neg(1)
+  calc: Δ_1 = [1 1; 2 1] = 1+Neg(2) = Neg(1)
   calc: Δ_2 = [a 1; 1 2] = 2*a+Neg(1)
 step 1 [Conclusion]: Split the parametric system into cases | mat({mat_row({a},{1},{1})},{mat_row({1},{1},{2})}) -> mat({mat_row({a},{1},{1})},{mat_row({1},{1},{2})})
   text: Split the parametric system into cases

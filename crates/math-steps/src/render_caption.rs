@@ -43,6 +43,22 @@ fn trig_caption(expr: &Expr, guarded: bool) -> Option<&'static str> {
     nested.then_some("trig_inner_range")
 }
 
+fn exact_caption(expr: &Expr) -> Option<&'static str> {
+    let Expr::FuncCall {
+        name,
+        order: 0,
+        args,
+    } = expr
+    else {
+        return None;
+    };
+    match (name.as_str(), args.len()) {
+        ("eval_where", 2) => Some("eval_where_conditions"),
+        ("compare" | "compare_real", 2) => Some("compare_real_exact"),
+        _ => None,
+    }
+}
+
 fn school_caption(step: &Step, first: bool) -> Option<&'static str> {
     let expr = &step.before;
     match step.rule.as_str() {
@@ -59,24 +75,16 @@ fn school_caption(step: &Step, first: bool) -> Option<&'static str> {
         "param_eq_case_split" | "ineq_param_case_split" => {
             crate::render_parameters::quadratic(expr)
         }
-        "kernel_eval_exact_arith" => match expr {
-            Expr::FuncCall {
-                name,
-                order: 0,
-                args,
-            } if args.len() == 2 => match name.as_str() {
-                "eval_where" => Some("eval_where_conditions"),
-                "compare" | "compare_real" => Some("compare_real_exact"),
-                _ => None,
-            },
-            _ => None,
-        },
-        "log_eq_exponentiate" | "kernel_build_sign_chart" | "exp_eq_same_base"
+        "kernel_eval_exact_arith" => exact_caption(expr),
+        "log_eq_exponentiate"
+        | "kernel_build_sign_chart"
+        | "exp_eq_same_base"
+        | "kernel_collect_domain"
             if variable_log(expr) =>
         {
             Some("log_variable_base")
         }
-        "kernel_build_sign_chart"
+        "kernel_build_sign_chart" | "kernel_collect_domain"
             if matches!(expr, Expr::Rel(RelOp::Gt, a, b)
             if **b == Expr::int(1) && matches!(&**a, Expr::Pow(base, _)
                 if matches!(&**base, Expr::Func(FuncKind::Abs, _)))) =>

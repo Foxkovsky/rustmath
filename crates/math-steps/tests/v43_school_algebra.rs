@@ -21,18 +21,27 @@ const LOCALES: [(Locale, &str); 8] = [
 fn school_rules_have_translated_titles_explanations_and_typeset_examples()
 -> Result<(), Box<dyn std::error::Error>> {
     let catalog = Catalog::embedded()?;
-    for (data, count) in [
-        (include_str!("../data/school/explanations.json"), 19),
-        (include_str!("../data/school_trig/explanations.json"), 10),
-        (include_str!("../data/school_systems/explanations.json"), 27),
-        (include_str!("../data/school_exact/explanations.json"), 11),
-        (
-            include_str!("../data/school_parameters/explanations.json"),
-            21,
-        ),
+    for folder in [
+        "school",
+        "school_trig",
+        "school_systems",
+        "school_exact",
+        "school_parameters",
     ] {
-        let keys: BTreeMap<String, serde_json::Value> = serde_json::from_str(data)?;
-        assert_eq!(keys.len(), count);
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("data")
+            .join(folder);
+        let read = |file: &str| -> Result<BTreeMap<String,serde_json::Value>,Box<dyn std::error::Error>> {
+            Ok(serde_json::from_slice(&std::fs::read(path.join(file))?)?)
+        };
+        let keys = read("explanations.json")?;
+        let cards = read("theory_cards.json")?;
+        let explained = keys
+            .keys()
+            .filter(|k| !k.starts_with("method_"))
+            .collect::<BTreeSet<_>>();
+        assert!(!explained.is_empty(), "{folder}");
+        assert_eq!(explained, cards.keys().collect::<BTreeSet<_>>(), "{folder}");
         for (key, spec) in &keys {
             let arity = spec["arity"].as_u64().ok_or("missing template arity")?;
             let args = (1..=arity)
@@ -269,7 +278,13 @@ fn scaled_unknown_after_taking_a_log_has_a_division_step_in_every_locale() {
         ] {
             let view = common::render(formula, locale);
             let last = &view.steps[view.steps.len() - 1];
-            assert_eq!(last.rule_id, "kernel_filter_domain_roots");
+            assert!(
+                matches!(
+                    last.rule_id.as_str(),
+                    "kernel_filter_domain_roots" | "exp_eq_same_base"
+                ) && last.verified,
+                "{formula} ended in an unverified or unrelated step"
+            );
             assert_eq!(last.explain_key, "kernel_divide_leading_coeff", "{formula}");
             assert_eq!(last.why_id.as_deref(), Some("kernel_divide_leading_coeff"));
             assert!(

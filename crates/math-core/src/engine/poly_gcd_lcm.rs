@@ -14,20 +14,27 @@ use crate::canon::canon;
 use crate::poly::{MultiPoly, mfactor, mgcd};
 use crate::verify::verify;
 
-/// True when `input` is a symbolic `gcd(...)` or `lcm(...)` call eligible for
-/// polynomial GCD/LCM evaluation.
+/// Select the polynomial ring only for polynomial input or an explicit
+/// request. Bare symbols with integer arguments can denote integer values
+/// (for example the value of gcd(x, 6) depends on x).
 pub(crate) fn is_poly_gcd_lcm(input: &Expr, opts: &Opts) -> bool {
-    if opts.deriv_order().is_some()
+    let Expr::Func(FuncKind::Gcd | FuncKind::Lcm, args) = input else {
+        return false;
+    };
+    if args.len() < 2
+        || opts.deriv_order().is_some()
         || opts.area_mode()
         || opts.analysis_mode().is_some()
-        || opts
-            .method()
-            .is_some_and(|m| m != MethodId::PolyStandard && m != MethodId::ArithmeticStandard)
+        || input.free_symbols().is_empty()
     {
         return false;
     }
-    matches!(input, Expr::Func(FuncKind::Gcd | FuncKind::Lcm, args) if args.len() >= 2)
-        && !input.free_symbols().is_empty()
+    match opts.method() {
+        Some(method) => method == MethodId::PolyStandard,
+        None => args
+            .iter()
+            .any(|arg| !matches!(arg, Expr::Symbol(_)) && !arg.free_symbols().is_empty()),
+    }
 }
 
 /// Solves a symbolic polynomial or monomial `gcd(...)` / `lcm(...)` expression.

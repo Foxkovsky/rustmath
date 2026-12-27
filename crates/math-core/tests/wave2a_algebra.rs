@@ -133,8 +133,22 @@ fn higher_deriv_eval_at_and_no_unverified_echo() {
     let sym_exp = parse_expr(
         "{(frac({a^(2n-1)*b^(3n+2)},{c^(3-n)}))^4*(frac({a^(1-n) b^(2-2n)},{c^(3n+1)}))^3*(frac({1},{b^(2n-1)}))^3*(frac({c^(n+3)},{a^(n-1)}))^5}",
     );
-    assert!(matches!(
-        solve(&sym_exp, &Opts::new()),
-        Err(math_core::Unsupported::NeedsAssumption { .. })
-    ));
+    // Exponent cancellation is valid for real n because the domain
+    // requires every symbolic power base to be strictly positive.
+    let sol = solve(&sym_exp, &Opts::new()).unwrap();
+    assert!(verify(&sol).passed());
+    assert_eq!(sol.answer, Answer::Expr(parse_expr("{a^4*b^17}")));
+    for symbol in ["a", "b", "c"] {
+        let mut missing = sol.clone();
+        let guard = math_core::Constraint::Positive(Expr::sym(symbol));
+        assert!(
+            missing.domain.constraints.remove(&guard),
+            "{symbol} {:?}",
+            sol.domain
+        );
+        assert!(!verify(&missing).passed(), "lost guard {symbol} > 0");
+    }
+    let mut wrong = sol;
+    wrong.answer = Answer::Expr(parse_expr("{a^4*b^16}"));
+    assert!(!verify(&wrong).passed());
 }

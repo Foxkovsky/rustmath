@@ -142,6 +142,12 @@ blocks this method. An optimizer set includes all ties and preserves
 excluded points. A missing extremum does not become an attained value
 just because a finite one-sided limit exists.
 
+For legacy `gcd` and `lcm`, a bare variable and an integer such as
+`gcd(x, 6)` leave the ring ambiguous. Choose `PolyStandard` explicitly
+for the polynomial ring over the integers. Automatic dispatch requires
+a compound symbolic argument to select polynomial arithmetic.
+`ArithmeticStandard` does not infer a polynomial interpretation.
+
 ### Legacy numeric evidence
 
 A finite sample can detect a bad witness. It cannot establish an empty

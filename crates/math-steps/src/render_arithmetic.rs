@@ -30,7 +30,12 @@ pub(super) fn calculations(
         ("comb_cancel_factors", Expr::Func(FuncKind::Choose, args)) => choose(args, &step.after)?,
         ("sum_finite_eval", _) => finite(&step.before, &step.after)?,
         ("series_convergence_test", input) => geometric(input, answer?)?,
-        ("kernel_filter_domain_roots", _) if steps.len() > 1 && confirmed => {
+        // A terminal filter can be owned by a named method or by the
+        // shared kernel. The verified obligation and algebra select the caption.
+        _ if steps.len() > 1
+            && confirmed
+            && matches!(step.obligation, math_core::Obligation::DomainFilter { .. }) =>
+        {
             let row = scaled_unknown(steps, step, answer?)?;
             caption = Some("kernel_divide_leading_coeff");
             vec![row]

@@ -129,6 +129,28 @@ fn symbolic_number_theory_is_out_of_scope() {
 }
 
 #[test]
+fn integer_and_polynomial_gcd_have_different_domains() {
+    use math_core::MethodId;
+    for (source, expected) in [("{gcd({x},{6})}", "{1}"), ("{lcm({x},{6})}", "{6x}")] {
+        let problem = expr(source);
+        for opts in [
+            Opts::default(),
+            Opts::new().with_method(MethodId::ArithmeticStandard),
+        ] {
+            assert!(solve(&problem, &opts).is_err(), "{source}");
+        }
+        let polynomial = solve(&problem, &Opts::new().with_method(MethodId::PolyStandard)).unwrap();
+        assert!(verify(&polynomial).passed());
+        assert_eq!(polynomial.method, MethodId::PolyStandard);
+        let Answer::Expr(value) = polynomial.answer else {
+            panic!()
+        };
+        assert_eq!(canon(&value).unwrap(), canonical(expected));
+    }
+    assert_answer("{gcd({18},{6})}", "{6}");
+}
+
+#[test]
 fn number_theory_evaluates_closed_integer_power_operands() {
     for (input, expected) in [
         ("{mod({14},{2^3})}", "{6}"),

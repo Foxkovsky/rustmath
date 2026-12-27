@@ -162,3 +162,31 @@ fn prime_exponents_must_be_proportional_including_the_constant() {
         assert_eq!(verify_step(&ctx, &step, 0).passed(), ok, "{rhs}");
     }
 }
+
+#[test]
+fn injective_logarithms_leave_one_root_for_nonconstant_linear_exponents() {
+    for source in [
+        "{5^(3*x)=7}",
+        "{3^(-2*y)=7}",
+        "{3^(frac({x},{14}))=frac({1},{10})}",
+        "{3^(2*x+1)=5}",
+        "{3^x=5}",
+    ] {
+        let mut sol = math_core::solve(&parse_p(source), &math_core::Opts::new()).unwrap();
+        assert!(math_core::verify(&sol).passed(), "{source}");
+        let Answer::RootSet {
+            roots,
+            completeness,
+        } = &mut sol.answer
+        else {
+            panic!()
+        };
+        assert_eq!(*completeness, Completeness::Complete, "{source}");
+        assert_eq!(roots.len(), 1);
+        roots[0].expr = Expr::int(0);
+        assert!(
+            !math_core::verify(&sol).passed(),
+            "forged root for {source}"
+        );
+    }
+}

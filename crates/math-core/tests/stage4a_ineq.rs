@@ -58,37 +58,6 @@ fn factored_quadratic_parametric_inequalities() {
     assert!(matches!(s2.answer, Answer::Conditional { ref branches } if branches.len() == 3));
 }
 
-#[test]
-fn same_direction_parametric_ray_systems() {
-    let x = Expr::sym("x");
-    let a = Expr::sym("a");
-    let opts = Opts::new().with_target_var(SymbolId::new("x"));
-
-    // { x > 3, x > a }
-    let s1 = Expr::system(vec![
-        Expr::rel(RelOp::Gt, x.clone(), Expr::int(3)),
-        Expr::rel(RelOp::Gt, x.clone(), a.clone()),
-    ]);
-    let r1 = solve_verified(&s1, &opts);
-    assert!(matches!(r1.answer, Answer::Conditional { ref branches } if branches.len() == 3));
-
-    // { x <= 5, x < a }
-    let s2 = Expr::system(vec![
-        Expr::rel(RelOp::Le, x.clone(), Expr::int(5)),
-        Expr::rel(RelOp::Lt, x.clone(), a.clone()),
-    ]);
-    let r2 = solve_verified(&s2, &opts);
-    assert!(matches!(r2.answer, Answer::Conditional { ref branches } if branches.len() == 3));
-
-    // { x >= 2, x > a }
-    let s3 = Expr::system(vec![
-        Expr::rel(RelOp::Ge, x.clone(), Expr::int(2)),
-        Expr::rel(RelOp::Gt, x, a),
-    ]);
-    let r3 = solve_verified(&s3, &opts);
-    assert!(matches!(r3.answer, Answer::Conditional { ref branches } if branches.len() == 3));
-}
-
 fn lin(a: i64, b: i64) -> Expr {
     Expr::add(vec![
         Expr::mul(vec![Expr::int(a), Expr::sym("x")]),

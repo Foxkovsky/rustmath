@@ -165,10 +165,19 @@ pub(crate) fn equation_solve_named(
     }
 }
 
-/// Claims `Complete` only when `current` is a univariate rational/polynomial equation
-/// whose root count can be independently certified by Sturm's theorem.
+/// A strict affine equation with a closed right side has at most one
+/// root, even for an irrational logarithm. Replay checks the witness
+/// against the transformed equation. Rational residuals use Sturm.
 pub(super) fn filter_completeness(current: &Expr, var: &SymbolId) -> Completeness {
     if let Expr::Rel(crate::ast::RelOp::Eq, left, right) = current {
+        if right.free_symbols().is_empty()
+            && crate::poly::UniPoly::from_expr(left, var)
+                .ok()
+                .flatten()
+                .is_some_and(|p| p.degree() == Some(1))
+        {
+            return Completeness::Complete;
+        }
         let (a, b) = log_sum_product_args(left, right, var)
             .unwrap_or_else(|| (left.as_ref().clone(), right.as_ref().clone()));
         let diff = Expr::add(vec![a, Expr::mul(vec![Expr::int(-1), b])]);

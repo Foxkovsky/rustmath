@@ -158,17 +158,27 @@ fn cubic_equation_is_out_of_scope() {
 }
 
 #[test]
-fn non_polynomial_equation_is_out_of_scope() {
-    let problem = eq(
+fn exact_radical_constants_can_be_isolated_as_linear_coefficients() {
+    for constant in [
         Expr::func(FuncKind::Root, vec![Expr::int(3), Expr::int(2)]),
-        Expr::sym("x"),
-    );
-    assert_eq!(
-        solve(&problem, &Opts::new()).unwrap_err(),
-        Unsupported::OutOfScope("equation_degree_or_form: M2")
-    );
-    let surd_linear = solve(&eq(sqrt(2), Expr::sym("x")), &Opts::new()).unwrap();
-    assert!(passes(&surd_linear));
+        sqrt(2),
+    ] {
+        let problem = eq(constant.clone(), Expr::sym("x"));
+        let mut sol = solve(&problem, &Opts::new()).unwrap();
+        assert!(passes(&sol));
+        let Answer::RootSet {
+            roots,
+            completeness,
+        } = &mut sol.answer
+        else {
+            panic!("expected isolated root")
+        };
+        assert_eq!(*completeness, math_core::Completeness::Complete);
+        assert_eq!(roots.len(), 1);
+        assert_eq!(roots[0].expr, constant);
+        roots[0].expr = Expr::int(2);
+        assert!(!passes(&sol));
+    }
 }
 
 #[test]

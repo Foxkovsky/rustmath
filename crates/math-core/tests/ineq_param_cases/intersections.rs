@@ -219,3 +219,54 @@ fn a_double_cut_and_two_irrational_switches_are_certified() {
     }
     assert!(!verify(&bad).passed());
 }
+
+#[test]
+fn same_direction_parametric_ray_systems() {
+    // Merging the equality guard with either neighbor is allowed only if
+    // it keeps the correct open/closed endpoint at the switch.
+    for (problem, expected) in [
+        (
+            "{system({x>3},{x>a})}",
+            [
+                (2, 1, "(3, +inf)"),
+                (3, 1, "(3, +inf)"),
+                (4, 1, "(4, +inf)"),
+            ],
+        ),
+        (
+            "{system({x<=5},{x<a})}",
+            [
+                (4, 1, "(-inf, 4)"),
+                (5, 1, "(-inf, 5)"),
+                (6, 1, "(-inf, 5]"),
+            ],
+        ),
+        (
+            "{system({x>=2},{x>a})}",
+            [
+                (1, 1, "[2, +inf)"),
+                (2, 1, "(2, +inf)"),
+                (3, 1, "(3, +inf)"),
+            ],
+        ),
+        (
+            "{system({2*a+1<=x},{7-a<x})}",
+            [
+                (1, 1, "(6, +inf)"),
+                (2, 1, "(5, +inf)"),
+                (3, 1, "[7, +inf)"),
+            ],
+        ),
+    ] {
+        witnesses(problem, &expected);
+        let source = solve_for(problem);
+        for i in 0..branches(&source).len() {
+            let mut missing = source.clone();
+            let Answer::Conditional { branches } = &mut missing.answer else {
+                panic!()
+            };
+            branches.remove(i);
+            assert!(!verify(&missing).passed(), "{problem} missing branch {i}");
+        }
+    }
+}
