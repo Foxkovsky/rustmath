@@ -35,6 +35,7 @@ pub mod poly_gcd_q;
 pub mod poly_q;
 pub mod rat;
 pub mod rat_interval;
+pub mod real;
 mod school_algebra;
 pub use school_algebra::{
     SchoolAbsolute, SchoolEquation, SchoolExponential, SchoolLogInequality, SchoolTrig,

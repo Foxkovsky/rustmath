@@ -62,6 +62,51 @@ coverage of cases. A discarded branch requires a proof of impossibility.
 Record the first invalid step and recheck all dependent conclusions after
 a change. A proposed repair must pass the same checks as a submitted step.
 
+## Version 2 real-line replay
+
+`math_cert::real::verify_json` takes a separately constructed `Request`,
+the certificate JSON and replay limits. `verify_with` accepts a decoded
+envelope and a budget callback. `replay_with` derives a report from the
+expected request and a proposed witness. Only replayed rows and decisions
+are authoritative. JSON input is limited to 1 MiB and 64 nesting levels.
+The envelope contains `version`, `request`, `witness` and `report`. The
+request fixes the interpretation, real variable, goal, original programs
+and assumptions. Programs are flat with backward edges, a single final
+root and no unreachable instructions. Coefficients use reduced rationals
+in ascending power order.
+
+The current fragment covers rational arithmetic with integer powers,
+a square root or absolute value around a rational function, comparisons,
+membership in the reals and three-valued logical combinations. Both
+`0^0` and division by zero are undefined. A negative radicand is
+undefined. A point enters the context only if every premise is true.
+
+1. Check that the supplied monic polynomial is square-free. Count its
+   real roots by the change in Sturm variations from negative to positive
+   infinity. Each strictly ordered, disjoint rational point or isolating
+   interval has to contain a root. Intervals require a sign change for
+   both the polynomial and the proposed monic factor. Check divisibility.
+   Equality with the global count establishes unique and complete coverage.
+2. Reconstruct each operation from the original terms, including guards
+   for divisors and powers. For every nonconstant polynomial needed for a
+   sign, prove that its square-free part divides the supplied polynomial.
+   A change of sign of that part across an isolator detects zeros even at
+   repeated roots of the original polynomial.
+3. Compute signs at boundaries and in every open cell. Compare signs
+   before comparing squared magnitudes. Recompute the entire report,
+   including the first counterexample. An inconsistent context or an
+   empty common domain gets a separate decision.
+4. `sign` and `solve` cover one scalar or predicate. `strict` includes
+   definedness. `common` requires a nonempty overlap. `solutions` compares
+   truth sets and `implies` checks inclusion in the stated direction.
+   The report for `solve` establishes the complete set of true cells.
+   Conversion of this set to display text is outside the checker.
+
+For background on separating untrusted root search from checked real
+arithmetic, see [Li, Passmore and Paulson](https://arxiv.org/abs/1506.08238).
+This route uses a common square-free cover and rational sign tests.
+Version 2 replay currently has no Lean correspondence proof.
+
 ## Formal assurance
 
 Rust replay checks concrete claims. A Lean model proves the stated theorem

@@ -1,0 +1,118 @@
+//! Each disjoint point or sign-changing box supplies at least one root.
+//! Equality to the global Sturm count then proves uniqueness and coverage.
+
+use super::{
+    Location, Meter, Point, Result, Witness,
+    arithmetic::{P, polynomial, rational, root_count},
+};
+use crate::{CertError, ExactRat as Q};
+
+#[derive(Debug)]
+enum Position {
+    Rational(Q),
+    Root(Q, Q),
+}
+#[derive(Debug)]
+pub(super) struct Line {
+    basis: P,
+    cells: Vec<Position>,
+}
+
+impl Line {
+    pub(super) fn check(witness: &Witness, m: &mut Meter<'_>) -> Result<Self> {
+        let basis = polynomial(&witness.basis, m)?;
+        let n = root_count(&basis, m)?;
+        if n != witness.points.len() {
+            return Err(CertError::CompletenessUnproved);
+        }
+        m.pay(n + 1, (2 * n + 1).saturating_mul(size_of::<Position>()))?;
+        let mut cells = Vec::with_capacity(2 * n + 1);
+        let mut prev: Option<Q> = None;
+        for point in &witness.points {
+            let (lo, hi, position) = match point {
+                Point::Rational { value } => {
+                    let q = rational(value, m)?;
+                    if m.eval(&basis, &q)? != 0 {
+                        return Err(CertError::ConclusionMismatch);
+                    }
+                    (q.clone(), q.clone(), Position::Rational(q))
+                }
+                Point::Isolated {
+                    lower,
+                    upper,
+                    polynomial: factor,
+                } => {
+                    let (lo, hi) = (rational(lower, m)?, rational(upper, m)?);
+                    let factor = polynomial(factor, m)?;
+                    m.divides(&basis, &factor)?;
+                    if lo >= hi
+                        || m.eval(&basis, &lo)? * m.eval(&basis, &hi)? != -1
+                        || m.eval(&factor, &lo)? * m.eval(&factor, &hi)? != -1
+                    {
+                        return Err(CertError::CompletenessUnproved);
+                    }
+                    (lo.clone(), hi.clone(), Position::Root(lo, hi))
+                }
+            };
+            if prev.as_ref().is_some_and(|x| *x >= lo) {
+                return Err(CertError::NonCanonicalWitness);
+            }
+            let sample = interior(prev.as_ref(), Some(&lo), m)?;
+            cells.push(Position::Rational(sample));
+            cells.push(position);
+            prev = Some(hi);
+        }
+        cells.push(Position::Rational(interior(prev.as_ref(), None, m)?));
+        Ok(Self { basis, cells })
+    }
+
+    pub(super) fn len(&self) -> usize {
+        self.cells.len()
+    }
+
+    pub(super) fn locations(&self) -> impl Iterator<Item = Location> + '_ {
+        self.cells.iter().enumerate().map(|(i, p)| match p {
+            Position::Rational(q) if i % 2 == 0 => Location::Interior {
+                sample: q.canonical(),
+            },
+            _ => Location::Boundary { index: i / 2 },
+        })
+    }
+
+    /// Every zero of p is a zero of the basis. At an isolated algebraic
+    /// point, the square-free part detects even-multiplicity zeros as well.
+    pub(super) fn signs(&self, p: &[Q], m: &mut Meter<'_>) -> Result<Vec<i8>> {
+        m.pay(self.len(), self.len())?;
+        if p.len() <= 1 {
+            return Ok(vec![p.first().map_or(0, Q::sign_i8); self.len()]);
+        }
+        let distinct = m.square_free(p)?;
+        m.divides(&self.basis, &distinct)?;
+        self.cells
+            .iter()
+            .map(|cell| match cell {
+                Position::Rational(q) => m.eval(p, q),
+                Position::Root(a, b) => {
+                    let crossing = m.eval(&distinct, a)? != m.eval(&distinct, b)?;
+                    if crossing { Ok(0) } else { m.eval(p, a) }
+                }
+            })
+            .collect()
+    }
+}
+
+fn interior(a: Option<&Q>, b: Option<&Q>, m: &mut Meter<'_>) -> Result<Q> {
+    m.pay(4, 4 * size_of::<Q>())?;
+    if a.is_none_or(|x| x.sign_i8() < 0) && b.is_none_or(|x| x.sign_i8() > 0) {
+        return Ok(Q::zero());
+    }
+    let bits = m.bits();
+    match (a, b) {
+        (Some(lo), Some(hi)) => lo
+            .checked_add(hi, bits)?
+            .checked_div(&Q::one().checked_add(&Q::one(), bits)?, bits),
+        (Some(lo), None) => lo.checked_add(&Q::one(), bits),
+        (None, Some(hi)) => hi.checked_sub(&Q::one(), bits),
+        (None, None) => Ok(Q::zero()),
+    }
+}

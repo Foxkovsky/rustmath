@@ -222,6 +222,15 @@ impl ExactRat {
         Ok(acc)
     }
 
+    /// Canonical evidence encoding for arbitrary-precision coefficients.
+    pub(crate) fn canonical(&self) -> String {
+        if self.den == Natural::ONE {
+            self.num.to_string()
+        } else {
+            format!("{}/{}", self.num, self.den)
+        }
+    }
+
     /// Formats this canonical rational for Lean 4 certificate export (`RatQ.ofInt` or `r n d`).
     #[must_use]
     pub fn to_lean_literal(&self) -> String {
