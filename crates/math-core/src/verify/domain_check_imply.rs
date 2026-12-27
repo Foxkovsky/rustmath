@@ -35,6 +35,8 @@ pub(crate) fn covers_set(
 
 pub(super) fn proves(active: &Domain, needed: &Constraint) -> bool {
     implies(active, needed, 0)
+        || matches!(needed, Constraint::NonZero(e) if active.base_set==BaseSet::Real
+            && super::sym_surd::poly_of(e).is_some_and(|p|super::sym_surd::nonzero(active,&p)))
 }
 
 fn implies(active: &Domain, needed: &Constraint, depth: usize) -> bool {
@@ -135,13 +137,10 @@ fn matrix_provably_nonzero(active: &Domain, expr: &Expr, depth: usize) -> bool {
 /// or factors completely into guarded polynomials (`A != 0 && B != 0 => A*B != 0`).
 fn poly_divisibility_nonzero(active: &Domain, expr: &Expr) -> bool {
     let symbols = expr.free_symbols();
-    if symbols.len() != 1 {
-        return false;
-    }
-    let Some(var) = symbols.into_iter().next() else {
+    let Some(var) = symbols.first().filter(|_| symbols.len() == 1) else {
         return false;
     };
-    let Some((target, den)) = super::rational_eval::univariate_fraction(expr, &Expr::int(0), &var)
+    let Some((target, den)) = super::rational_eval::univariate_fraction(expr, &Expr::int(0), var)
     else {
         return false;
     };
@@ -152,7 +151,7 @@ fn poly_divisibility_nonzero(active: &Domain, expr: &Expr) -> bool {
     for constraint in &active.constraints {
         if let Constraint::NonZero(present) = constraint
             && let Some((g, g_den)) =
-                super::rational_eval::univariate_fraction(present, &Expr::int(0), &var)
+                super::rational_eval::univariate_fraction(present, &Expr::int(0), var)
             && g_den.degree() == Some(0)
             && g.degree().is_some_and(|d| d >= 1)
         {
@@ -313,21 +312,18 @@ fn sub_monomial_i32(a: &eval::Monomial, b: &eval::Monomial) -> Option<eval::Mono
 
 fn rational_fraction_nonzero(active: &Domain, expr: &Expr, depth: usize) -> bool {
     let symbols = expr.free_symbols();
-    if symbols.len() != 1 {
-        return false;
-    }
-    let Some(var) = symbols.into_iter().next() else {
+    let Some(var) = symbols.first().filter(|_| symbols.len() == 1) else {
         return false;
     };
-    let Some((numer, denom)) = super::rational_eval::univariate_fraction(expr, &Expr::int(0), &var)
+    let Some((numer, denom)) = super::rational_eval::univariate_fraction(expr, &Expr::int(0), var)
     else {
         return false;
     };
     if !denom.degree().is_some_and(|degree| degree >= 1) || numer.is_zero() {
         return false;
     }
-    implies(active, &Constraint::NonZero(numer.to_expr(&var)), depth)
-        && implies(active, &Constraint::NonZero(denom.to_expr(&var)), depth)
+    implies(active, &Constraint::NonZero(numer.to_expr(var)), depth)
+        && implies(active, &Constraint::NonZero(denom.to_expr(var)), depth)
 }
 
 fn implies_positive(active: &Domain, expr: &Expr, depth: usize) -> bool {

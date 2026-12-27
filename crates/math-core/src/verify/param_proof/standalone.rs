@@ -9,7 +9,7 @@ pub(super) fn applies(ctx: &VerificationContext<'_>, method: MethodId, steps: &[
         super::is_wave_leaf(s)
             || matches!(
                 s.rule.as_str(),
-                "param_v43_trans_uniform" | "param_rad_abs_odd_root"
+                "param_v43_trans_uniform" | "param_rad_abs_odd_root" | "system_parametric_split"
             )
     }) {
         return true;
@@ -50,6 +50,11 @@ pub(super) fn valid(ctx: &VerificationContext<'_>, method: MethodId, steps: &[St
     }
     if s.kind != StepKind::Conclusion || !s.args.is_empty() {
         return false;
+    }
+    if s.rule.as_str() == "system_parametric_split" {
+        return Split::select(problem, s.rule.as_str()) == Some(Split::LinearSystem)
+            && Split::LinearSystem.accepts_target(problem, ctx.target_vars, method)
+            && super::linear_conclusion(answer, s);
     }
     if s.rule.as_str() == "param_rad_abs_odd_root" {
         return ctx.target_vars.len() == 1

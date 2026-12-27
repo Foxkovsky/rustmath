@@ -121,7 +121,7 @@ pub(super) fn param_rational_linear(equation: &Expr, unknowns: &[SymbolId]) -> b
 }
 
 /// Infers standard textbook unknowns `{x, y}` or `{x, y, z}` when a square system
-/// has at least 2 literal parameters from `{a, b, c, d, k, m, n, p, q}`.
+/// has multiple literal parameters or a parameter in a coefficient denominator.
 pub(super) fn multi_param_unknowns(
     problem: &Expr,
     symbols: &BTreeSet<SymbolId>,
@@ -129,7 +129,12 @@ pub(super) fn multi_param_unknowns(
     let Expr::System(eqs) = problem else {
         return None;
     };
-    if symbols.len() < eqs.len() + 2 {
+    let rational_pair = eqs.len() == 2
+        && symbols.len() == 3
+        && !super::real_domain::intrinsic_domain(problem)
+            .constraints
+            .is_empty();
+    if symbols.len() < eqs.len() + 2 && !rational_pair {
         return None;
     }
     let candidates: &[&str] = match eqs.len() {

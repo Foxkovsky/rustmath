@@ -142,7 +142,7 @@ pub(super) fn condition_bindings(condition: &Condition) -> BTreeMap<SymbolId, Ex
     bindings
 }
 
-fn specialized_constraint(
+pub(super) fn specialized_constraint(
     constraint: &Constraint,
     bindings: &BTreeMap<SymbolId, Expr>,
 ) -> Constraint {

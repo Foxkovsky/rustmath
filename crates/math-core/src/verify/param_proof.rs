@@ -38,7 +38,12 @@ pub(super) fn check(
         }) {
             return Some(VerifyFailure::InvalidConclusion);
         }
-        let specialized = steps.iter().any(is_wave_split)
+        let specialized = method == MethodId::SystemParametric
+            || steps.iter().any(is_wave_split)
+            || steps
+                .iter()
+                .chain(branches.iter().flat_map(|b| &b.steps))
+                .any(|s| s.rule.as_str() == "system_parametric_split")
             || branches.iter().any(|b| b.steps.iter().any(is_wave_leaf));
         if specialized {
             return (confidence != Confidence::Proved
@@ -78,12 +83,19 @@ enum Split {
     Radical,
     Transcendental,
     System,
+    LinearSystem,
     Extremum,
 }
 
 impl Split {
     fn select(problem: &Expr, rule: &str) -> Option<Self> {
         match (rule, problem) {
+            ("system_parametric_split", Expr::System(rows))
+                if !rows.is_empty()
+                    && rows.iter().all(|e| matches!(e, Expr::Rel(RelOp::Eq, ..))) =>
+            {
+                Some(Self::LinearSystem)
+            }
             ("param_rad_abs_case_split", _) => Some(Self::Radical),
             ("param_v43_trans_split", Expr::Rel(..)) => Some(Self::Transcendental),
             ("param_v43_quad_split", Expr::Rel(..)) => Some(Self::Algebraic),
@@ -105,6 +117,13 @@ impl Split {
     fn accepts_target(self, problem: &Expr, vars: &[SymbolId], method: MethodId) -> bool {
         let eq = match self {
             Self::Extremum => return vars.is_empty() && method == MethodId::InequalityParametric,
+            Self::LinearSystem => {
+                let names = problem.free_symbols();
+                return method == MethodId::SystemParametric
+                    && (1..=4).contains(&vars.len())
+                    && vars.windows(2).all(|a| a[0] < a[1])
+                    && vars.iter().all(|x| names.contains(x));
+            }
             Self::System => {
                 return matches!(vars, [x, y] if x != y) && method == MethodId::SystemParametric;
             }
@@ -131,6 +150,7 @@ impl Split {
 
     fn leaf_rule(self) -> &'static str {
         match self {
+            Self::LinearSystem => "system_parametric_split",
             Self::Radical => "param_rad_abs_branch",
             Self::Transcendental => "param_v43_trans_branch",
             Self::Extremum => "param_v43_sys_deriv_expr",
@@ -165,12 +185,29 @@ fn valid_split(
     steps: &[Step],
     branches: &[ConditionalBranch],
 ) -> bool {
-    let [step] = steps else { return false };
+    let (step, input) = match steps {
+        [step] => (step, ctx.original_problem),
+        [mixed, step]
+            if method == MethodId::SystemParametric
+                && mixed.rule.as_str() == "arith_mixed_to_improper"
+                && mixed.obligation == Obligation::SystemEquivStep
+                && mixed.kind == StepKind::Transform
+                && mixed.confidence == Confidence::Proved
+                && mixed.before == *ctx.original_problem
+                && mixed.before != mixed.after
+                && mixed.args.is_empty()
+                && mixed.substeps.is_empty()
+                && matches!(mixed.detail, Some(StepDetail::Calculations(_))) =>
+        {
+            (step, &mixed.after)
+        }
+        _ => return false,
+    };
     let Some(kind) = Split::select(ctx.original_problem, step.rule.as_str()) else {
         return false;
     };
     if !kind.accepts_target(ctx.original_problem, ctx.target_vars, method)
-        || step.before != *ctx.original_problem
+        || step.before != *input
         || step.before != step.after
         || step.kind != StepKind::Conclusion
         || step.confidence != Confidence::Proved
@@ -227,6 +264,12 @@ fn valid_leaf(ctx: &VerificationContext<'_>, kind: Split, b: &ConditionalBranch)
     {
         return false;
     }
+    if kind == Split::LinearSystem {
+        if s.kind != StepKind::Conclusion {
+            return false;
+        }
+        return linear_conclusion(&b.answer, s);
+    }
     if kind == Split::Extremum {
         return matches!(&*b.answer, Answer::Expr(v) if *v == s.after)
             && s.kind == StepKind::Transform
@@ -235,6 +278,34 @@ fn valid_leaf(ctx: &VerificationContext<'_>, kind: Split, b: &ConditionalBranch)
     s.kind == StepKind::Conclusion
         && s.after == input
         && conclusion_matches(kind, &b.answer, &s.obligation, ctx.target_vars, &b.domain)
+}
+
+fn linear_conclusion(answer: &Answer, s: &Step) -> bool {
+    match (answer, &s.obligation) {
+        (
+            Answer::SystemSolution {
+                assignments,
+                completeness: Completeness::Complete,
+                ..
+            },
+            Obligation::SystemSubstitution,
+        ) => {
+            s.after
+                == Expr::system(
+                    assignments
+                        .iter()
+                        .map(|(x, f)| Expr::rel(RelOp::Eq, Expr::Symbol(x.clone()), f.clone()))
+                        .collect(),
+                )
+        }
+        (
+            Answer::NoSolution {
+                base_set: BaseSet::Real,
+            },
+            Obligation::NoSolutionProof,
+        ) => s.after == s.before,
+        _ => false,
+    }
 }
 
 fn conclusion_matches(

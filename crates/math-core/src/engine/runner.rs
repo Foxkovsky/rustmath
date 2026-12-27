@@ -123,12 +123,13 @@ pub(crate) fn is_m2_textbook(method: MethodId) -> bool {
     )
 }
 
-/// Integral and ODE methods start from the exact classified problem so the
+/// Some methods start from the exact classified problem so the
 /// anchored first step matches the original node without algebraic rewrites.
 fn exact_start(method: MethodId, problem: &Expr) -> bool {
     method.is_integral()
         || is_m4_textbook(method)
         || method == MethodId::TaylorExpand
+        || method == MethodId::SystemParametric
         || method == MethodId::InequalityTranscendental
         || method == MethodId::InequalityAbsSplit
         || (matches!(problem, Expr::Limit { .. }) && super::complex::contains_complex(problem))

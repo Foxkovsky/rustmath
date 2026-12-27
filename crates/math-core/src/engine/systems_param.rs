@@ -1,4 +1,4 @@
-//! Single-parameter 2x2/3x3 systems: rational det roots split into exact RREF branches; generic Cramer otherwise.
+//! Parametric systems by minors or by exact RREF at each rational determinant root.
 use super::kernels::{KernelOutcome, KernelStep};
 use super::parametric_helpers::{split_detail, substitute_parameters};
 use super::systems::{Rref, rref, solution_answer};
@@ -14,7 +14,7 @@ use std::collections::BTreeMap;
 type Matrix = Vec<Vec<UniPoly>>;
 #[path = "systems_rank.rs"]
 mod rank;
-/// Solves a single-parameter linear system by exact case analysis.
+/// Solves a linear system by exact case analysis before clearing parameter denominators.
 pub(crate) fn solve(
     current: &Expr,
     problem: &Expr,
@@ -25,17 +25,55 @@ pub(crate) fn solve(
         .into_iter()
         .filter(|symbol| !vars.contains(symbol))
         .collect::<Vec<_>>();
-    if params.len() > 1
-        && let Some(branches) = rank::split(problem, vars)
-    {
-        return Ok(Some(cases(current, branches)));
+    let required = super::real_domain::intrinsic_domain(problem);
+    if super::systems_param_cramer::trig_linear(problem, vars) {
+        return super::systems_param_cramer::solve(problem, vars);
     }
-    if params.len() > 1 || super::systems_param_cramer::trig_linear(problem, vars) {
+    if params.len() > 1 || !required.constraints.is_empty() {
+        if let Some(branches) = rank::split(problem, vars) {
+            let mut outcome = if let [branch] = branches.as_slice()
+                && branch.condition.is_empty()
+            {
+                // Keep the worked Cramer calculation when it adds no
+                // hypotheses. A singular matrix may have a single answer too.
+                if vars.len() == 2
+                    && matches!(&*branch.answer, Answer::SystemSolution{free_vars,..} if free_vars.is_empty())
+                    && let Ok(Some(out)) = super::systems_param_cramer::solve(problem, vars)
+                    && out.guards.is_empty()
+                {
+                    return Ok(Some(out));
+                }
+                conclusion(current, (*branch.answer).clone())
+            } else {
+                cases(current, branches)
+            };
+            outcome.guards = required.constraints.into_iter().collect();
+            return Ok(Some(outcome));
+        }
+        // Never replace an exhausted two-row proof with a solution that
+        // silently excludes a zero determinant.
+        if vars.len() == 2
+            && matches!(problem,Expr::System(eqs) if eqs.len()==2
+            && eqs.iter().all(|e|super::systems_param_cramer::param_rational_linear(e,vars)))
+        {
+            return Ok(None);
+        }
+    }
+    if params.len() > 1 {
         return super::systems_param_cramer::solve(problem, vars);
     }
     let [param] = params.as_slice() else {
         return Ok(None);
     };
+    single_parameter(current, problem, vars, param)
+}
+
+fn single_parameter(
+    current: &Expr,
+    problem: &Expr,
+    vars: &[SymbolId],
+    param: &SymbolId,
+) -> Result<Option<KernelOutcome>, Unsupported> {
     let Some((matrix, rhs)) = extract(problem, vars, param)? else {
         return Ok(None);
     };
@@ -58,14 +96,8 @@ pub(crate) fn solve(
         split_rational_roots(&determinant)?
     };
     if roots.is_empty() {
-        return Ok(Some(symbolic_outcome(
-            current,
-            vars,
-            &matrix,
-            &rhs,
-            &determinant,
-            param,
-        )?));
+        let answer = symbolic_answer(vars, &matrix, &rhs, &determinant, param)?;
+        return Ok(Some(conclusion(current, answer)));
     }
     let branches = build_branches(problem, vars, &matrix, &rhs, &determinant, param, &roots)?;
     Ok(Some(cases(current, branches)))
@@ -86,22 +118,19 @@ pub(super) fn cases(current: &Expr, branches: Vec<crate::ast::ConditionalBranch>
         extra_steps: Vec::new(),
     }
 }
-fn symbolic_outcome(
-    current: &Expr,
-    vars: &[SymbolId],
-    matrix: &Matrix,
-    rhs: &[UniPoly],
-    determinant: &UniPoly,
-    param: &SymbolId,
-) -> Result<KernelOutcome, Unsupported> {
-    let answer = symbolic_answer(vars, matrix, rhs, determinant, param)?;
+fn conclusion(current: &Expr, answer: Answer) -> KernelOutcome {
     let after = answer_system(&answer).unwrap_or_else(|| current.clone());
-    Ok(KernelOutcome {
+    let obligation = if matches!(answer, Answer::NoSolution { .. }) {
+        Obligation::NoSolutionProof
+    } else {
+        Obligation::SystemSubstitution
+    };
+    KernelOutcome {
         step: KernelStep {
             after,
-            obligation: Obligation::SystemSubstitution,
+            kind: Step::default_kind_for(&obligation),
+            obligation,
             args: Vec::new(),
-            kind: Step::default_kind_for(&Obligation::SystemSubstitution),
             rule: None,
             detail: None,
             substeps: Vec::new(),
@@ -109,7 +138,7 @@ fn symbolic_outcome(
         answer: Some(answer),
         guards: Vec::new(),
         extra_steps: Vec::new(),
-    })
+    }
 }
 pub(super) fn answer_system(answer: &Answer) -> Option<Expr> {
     let Answer::SystemSolution { assignments, .. } = answer else {

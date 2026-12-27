@@ -195,31 +195,14 @@ pub(super) fn has_negative_radicand(expr: &Expr, domain: &Domain) -> bool {
 /// or some domain `NonZero` constraint vanishes if all those variables are zero
 /// (e.g. `m^2 + n^2 > 0` under `m^2 - n^2 != 0`).
 pub(super) fn definite_even_sign(domain: &Domain, poly: &MultiPoly) -> Option<Sign> {
-    let (mut has_const, mut all_pos, mut all_neg) = (false, true, true);
-    let mut even_vars = std::collections::BTreeSet::new();
-    for (monomial, coeff) in poly.terms() {
-        if coeff.is_zero() {
-            continue;
-        }
-        if monomial.values().any(|exp| *exp % 2 != 0) {
-            return None;
-        }
-        if monomial.is_empty() {
-            has_const = true;
-        } else if monomial.len() == 1
-            && let Some(sym) = monomial.keys().next()
-        {
-            even_vars.insert(sym.clone());
-        }
-        if coeff.is_positive() {
-            all_neg = false;
-        } else {
-            all_pos = false;
-        }
-    }
-    if !(all_pos || all_neg) {
-        return None;
-    }
+    let all_pos = poly.even_form_sign()? == core::cmp::Ordering::Greater;
+    let has_const = poly.terms().keys().any(|m| m.is_empty());
+    let even_vars = poly
+        .terms()
+        .keys()
+        .filter(|m| m.len() == 1)
+        .flat_map(|m| m.keys())
+        .collect::<std::collections::BTreeSet<_>>();
     let guaranteed_nonzero = has_const
         || (!even_vars.is_empty()
             && domain.constraints.iter().any(|c| match c {

@@ -130,6 +130,7 @@ fn an_assignment_must_exist_at_each_regular_parameter() {
 fn the_regular_system_locus_cannot_be_extended_with_an_unrelated_assumption() {
     for input in [
         "{system({a*x-b*y=-1},{a*x+b*y=7})}",
+        "{system({a*x=1},{b*y=1},{z=1})}",
         "{system({frac({1},{x})+frac({1},{y})=a},{frac({1},{x})-frac({1},{y})=b})}",
     ] {
         let (mut sol, report) =
@@ -137,13 +138,28 @@ fn the_regular_system_locus_cannot_be_extended_with_an_unrelated_assumption() {
         assert!(report.passed() && verify(&sol).passed());
         let pole = expr("{a-2}");
         let factor = Expr::mul(vec![pole.clone(), Expr::pow(pole.clone(), Expr::int(-1))]);
-        let assignments = match &mut sol.answer {
-            Answer::SolutionTuples { tuples, .. } => &mut tuples[0],
-            Answer::SystemSolution { assignments, .. } => assignments,
-            _ => unreachable!(),
+        let corrupt = |answer: &mut Answer| {
+            let assignments = match answer {
+                Answer::SolutionTuples { tuples, .. } => &mut tuples[0],
+                Answer::SystemSolution { assignments, .. } => assignments,
+                _ => unreachable!(),
+            };
+            let x = assignments.get_mut(&SymbolId::new("x")).expect("pivot");
+            *x = Expr::mul(vec![x.clone(), factor.clone()]);
+            Expr::system(
+                assignments
+                    .iter()
+                    .map(|(var, f)| Expr::rel(RelOp::Eq, Expr::Symbol(var.clone()), f.clone()))
+                    .collect(),
+            )
         };
-        let x = assignments.get_mut(&SymbolId::new("x")).expect("pivot");
-        *x = Expr::mul(vec![x.clone(), factor]);
+        if let Answer::Conditional { branches } = &mut sol.answer {
+            let regular=branches.iter_mut().find(|b|matches!(&*b.answer,Answer::SystemSolution{free_vars,..} if free_vars.is_empty())).expect("regular case");
+            regular.steps[0].after = corrupt(&mut regular.answer);
+        } else {
+            corrupt(&mut sol.answer);
+        }
+        assert!(!verify(&sol).passed(), "{input}");
         sol.domain.insert(Constraint::non_zero(pole));
         assert!(!verify(&sol).passed(), "{input}");
     }

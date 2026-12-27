@@ -27,17 +27,8 @@ pub(super) fn single_param(poly: &MultiPoly) -> Option<SymbolId> {
 }
 
 pub(super) fn linear_root_val(poly: &MultiPoly, sym: &SymbolId) -> Option<Rat> {
-    let c = poly.coeffs_in(sym);
-    if c.keys().next_back().copied() != Some(1) {
-        return None;
-    }
-    let a = c.get(&1)?.as_constant()?;
-    let b = c
-        .get(&0)
-        .and_then(MultiPoly::as_constant)
-        .cloned()
-        .unwrap_or_else(Rat::zero);
-    (!a.is_zero()).then(|| b.neg_val().checked_div(a).ok())?
+    let (name, root) = poly.linear_root()?;
+    (name == *sym).then_some(root)
 }
 
 pub(super) fn param_interval(cond: &Condition, sym: &SymbolId) -> Option<(Bound, Bound)> {

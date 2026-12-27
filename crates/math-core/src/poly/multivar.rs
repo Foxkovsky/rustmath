@@ -45,6 +45,31 @@ impl MultiPoly {
         let constant = self.terms.get(&Monomial::new())?;
         (self.terms.len() == 1).then_some(constant)
     }
+    /// Common coefficient sign of a nonempty sum of even monomials.
+    /// The sum can still be zero when every monomial vanishes.
+    pub(crate) fn even_form_sign(&self) -> Option<core::cmp::Ordering> {
+        let sign = self.terms.values().next()?.cmp(&Rat::zero());
+        self.terms
+            .iter()
+            .all(|(m, c)| m.values().all(|e| e % 2 == 0) && c.cmp(&Rat::zero()) == sign)
+            .then_some(sign)
+    }
+
+    /// The unique rational zero of a polynomial a*t+b with constant a and b.
+    pub(crate) fn linear_root(&self) -> Option<(SymbolId, Rat)> {
+        let (m, a) = self.terms.iter().find(|(m, _)| !m.is_empty())?;
+        let (name, &power) = m.first_key_value()?;
+        if m.len() != 1 || power != 1 || self.terms.keys().any(|q| !q.is_empty() && q != m) {
+            return None;
+        }
+        let b = self
+            .terms
+            .get(&Monomial::new())
+            .cloned()
+            .unwrap_or_else(Rat::zero);
+        Some((name.clone(), b.neg_val().checked_div(a).ok()?))
+    }
+
     /// Adds two polynomials.
     pub fn checked_add(&self, other: &Self) -> Result<Self, Unsupported> {
         self.combine(other, Rat::checked_add)
@@ -301,17 +326,7 @@ pub fn provably_nonzero(expr: &Expr) -> bool {
     let Ok(Some(poly)) = MultiPoly::from_expr(expr) else {
         return false;
     };
-    if poly.is_zero() || !even_monomials(&poly) {
-        return false;
-    }
-    let constant = constant_term(&poly);
-    if constant.is_positive() {
-        poly.terms().values().all(|value| !value.is_negative())
-    } else if constant.is_negative() {
-        poly.terms().values().all(|value| !value.is_positive())
-    } else {
-        false
-    }
+    poly.terms().contains_key(&Monomial::new()) && poly.even_form_sign().is_some()
 }
 
 /// True when the polynomial is identically nonnegative over `R` (even-monomial sum with
@@ -323,10 +338,8 @@ pub fn provably_nonnegative(expr: &Expr) -> bool {
     if poly.is_zero() {
         return true;
     }
-    let even_nonneg = even_monomials(&poly)
-        && !constant_term(&poly).is_negative()
-        && poly.terms().values().all(|value| !value.is_negative());
-    even_nonneg || univariate_quadratic_nonnegative(&poly)
+    poly.even_form_sign() == Some(core::cmp::Ordering::Greater)
+        || univariate_quadratic_nonnegative(&poly)
 }
 
 fn univariate_quadratic_nonnegative(poly: &MultiPoly) -> bool {
@@ -366,19 +379,6 @@ fn univariate_quadratic_nonnegative(poly: &MultiPoly) -> bool {
     };
     b_sq.checked_sub(&four_ac)
         .is_ok_and(|disc| !disc.is_positive())
-}
-
-fn even_monomials(poly: &MultiPoly) -> bool {
-    poly.terms()
-        .keys()
-        .all(|monomial| monomial.values().all(|exponent| exponent % 2 == 0))
-}
-
-fn constant_term(poly: &MultiPoly) -> Rat {
-    poly.terms()
-        .get(&Monomial::new())
-        .cloned()
-        .unwrap_or_else(Rat::zero)
 }
 
 fn parse_expr(expr: &Expr) -> Result<Option<MultiPoly>, Unsupported> {

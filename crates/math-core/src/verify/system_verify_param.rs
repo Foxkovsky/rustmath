@@ -1,6 +1,7 @@
 //! Independent symbolic rank & inconsistency checks for parametric systems up to 4x4.
 #![forbid(unsafe_code)]
 
+use super::sym_surd::nonzero;
 use crate::ast::Domain;
 use crate::num::Rat;
 use crate::poly::multivar::MultiPoly;
@@ -14,7 +15,6 @@ pub(super) fn symbolic_rank_general(
     domain: &Domain,
     rows: &[PolyRow],
     pivot_cols: &[usize],
-    symbolic_nonzero: fn(&Domain, &MultiPoly, usize) -> bool,
     determinant: fn(&[Vec<MultiPoly>]) -> Option<MultiPoly>,
 ) -> bool {
     let m = rows.len();
@@ -25,7 +25,7 @@ pub(super) fn symbolic_rank_general(
     }
     let has_pivot_minor = combinations(m, k).into_iter().any(|row_sel| {
         let sub = submatrix(rows, &row_sel, pivot_cols);
-        determinant(&sub).is_some_and(|det| symbolic_nonzero(domain, &det, 0))
+        determinant(&sub).is_some_and(|det| nonzero(domain, &det))
     });
     if !has_pivot_minor {
         return false;
@@ -43,13 +43,67 @@ pub(super) fn symbolic_rank_general(
     })
 }
 
-/// Proves a symbolic system with constant rational coefficient matrix `A` is inconsistent
-/// under `domain` via exact rational row reduction mirrored onto the `MultiPoly` RHS column.
-pub(super) fn symbolic_inconsistent_const_matrix(
+fn minor(p: &MultiPoly, q: &MultiPoly, r: &MultiPoly, s: &MultiPoly) -> Option<MultiPoly> {
+    p.checked_mul(s)
+        .ok()?
+        .checked_sub(&q.checked_mul(r).ok()?)
+        .ok()
+}
+
+/// Once the other equation holds, the remaining one follows if their
+/// augmented rows are proportional and the first has a nonzero pivot.
+/// This avoids requiring a single zero constraint to divide a sum of
+/// two independently vanishing minors.
+pub(super) fn implied_row(
     domain: &Domain,
     rows: &[PolyRow],
-    symbolic_nonzero: fn(&Domain, &MultiPoly, usize) -> bool,
+    index: usize,
+    zeros: &[MultiPoly],
 ) -> bool {
+    if rows.len() != 2 || index >= 2 {
+        return false;
+    }
+    let (a, u) = &rows[1 - index];
+    let (b, v) = &rows[index];
+    a.len() == b.len()
+        && a.iter().zip(b).any(|(p, r)| {
+            nonzero(domain, p)
+                && a.iter().zip(b).chain([(u, v)]).all(|(q, s)| {
+                    minor(p, q, r, s)
+                        .is_some_and(|m| super::zero_simplify::poly_zero_mod(&m, zeros))
+                })
+        })
+}
+
+/// The augmented matrix has strictly larger rank if a zero row has a
+/// nonzero right side, or if its two rows are independent while those of
+/// the coefficient matrix are dependent. Treat failed arithmetic as unknown.
+pub(super) fn inconsistent_pair(domain: &Domain, rows: &[PolyRow]) -> bool {
+    let zeros = super::sym_surd::zero_constraints(domain);
+    let zero = |p: &MultiPoly| super::zero_simplify::poly_zero_mod(p, &zeros);
+    if rows
+        .iter()
+        .any(|(row, value)| row.iter().all(zero) && nonzero(domain, value))
+    {
+        return true;
+    }
+    let [(a, u), (b, v)] = rows else {
+        return false;
+    };
+    if a.len() != b.len() || !(1..=2).contains(&a.len()) {
+        return false;
+    }
+    if a.len() == 2 && !minor(&a[0], &a[1], &b[0], &b[1]).as_ref().is_some_and(zero) {
+        return false;
+    }
+    a.iter()
+        .zip(b)
+        .any(|(p, q)| minor(p, u, q, v).is_some_and(|m| nonzero(domain, &m)))
+}
+
+/// Proves a symbolic system with constant rational coefficient matrix `A` is inconsistent
+/// under `domain` via exact rational row reduction mirrored onto the `MultiPoly` RHS column.
+pub(super) fn symbolic_inconsistent_const_matrix(domain: &Domain, rows: &[PolyRow]) -> bool {
     let m = rows.len();
     let n = rows.first().map_or(0, |(c, _)| c.len());
     if m == 0 || n == 0 || m > 4 || n > 4 {
@@ -86,7 +140,7 @@ pub(super) fn symbolic_inconsistent_const_matrix(
         }
         rank += 1;
     }
-    (0..m).any(|r| a[r].iter().all(Rat::is_zero) && symbolic_nonzero(domain, &b[r], 0))
+    (0..m).any(|r| a[r].iter().all(Rat::is_zero) && nonzero(domain, &b[r]))
 }
 
 fn eliminate_const_col(a: &mut [Vec<Rat>], b: &mut [MultiPoly], rank: usize, col: usize) -> bool {

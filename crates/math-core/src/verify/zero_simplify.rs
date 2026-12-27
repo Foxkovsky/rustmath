@@ -3,6 +3,7 @@
 use std::collections::BTreeSet;
 
 use crate::ast::{BaseSet, Constraint, Domain, Expr, FuncKind, MathConst, SymbolId};
+use crate::poly::MultiPoly;
 
 use super::{domain_check, exact_eval, sym_surd};
 
@@ -285,7 +286,7 @@ pub(super) fn sign_under_linear_zeros(
         let Some(z) = super::sym_surd::poly_of(expr) else {
             continue;
         };
-        let Some((sym, root)) = linear_zero_root(&z) else {
+        let Some((sym, root)) = z.linear_root() else {
             continue;
         };
         if let Ok(next) = reduced.substitute_var(&sym, &MultiPoly::constant(root))
@@ -318,7 +319,12 @@ pub(super) fn poly_zero_mod(
     if poly.is_zero() || zeros.iter().any(|z| sym_surd::divisible(poly, z)) {
         return true;
     }
-    reduce_by_linear_zeros(poly, zeros).is_zero()
+    let reduced = reduce_by_linear_zeros(poly, zeros);
+    reduced.is_zero()
+        || zeros.iter().any(|z| {
+            let divisor = reduce_by_linear_zeros(z, zeros);
+            !divisor.is_zero() && sym_surd::divisible(&reduced, &divisor)
+        })
 }
 
 /// Iteratively eliminates variables appearing linearly with constant coefficient in `zeros`.
@@ -387,73 +393,51 @@ fn extract_linear_elim(
     None
 }
 
-/// True when `poly` divides a known nonzero domain guard after substituting linear `Zero` guards,
-/// or when a univariate linear `poly` has a root where some `Zero` guard is a nonzero constant.
-pub(super) fn nonzero_under_linear_zeros(
-    domain: &Domain,
-    poly: &crate::poly::multivar::MultiPoly,
-) -> bool {
+/// A linear equality can reduce the target and the known nonzero guards
+/// simultaneously. Check the original and the reduced target, since a
+/// substitution can also increase the polynomial degree.
+pub(super) fn nonzero_under_linear_zeros(domain: &Domain, poly: &MultiPoly) -> bool {
     let zeros = sym_surd::zero_constraints(domain);
-    if zeros.is_empty() {
+    if zeros.is_empty() || poly.is_zero() {
         return false;
     }
-    let p_red = reduce_by_linear_zeros(poly, &zeros);
-    if p_red.is_zero() {
-        return false;
-    }
-    if p_red.as_constant().is_some() {
-        return true;
-    }
-    if linear_root_contradicts_zero(&p_red, &zeros) {
-        return true;
-    }
-    domain.constraints.iter().any(|c| match c {
-        Constraint::NonZero(e) | Constraint::Positive(e) | Constraint::Negative(e) => {
-            sym_surd::poly_of(e).is_some_and(|raw| {
-                let g = reduce_by_linear_zeros(&raw, &zeros);
-                !g.is_zero() && g.exact_div_by(&p_red).ok().flatten().is_some()
+    let guards = super::sym_surd_check::nonzero_guards(domain);
+    let at_root = |p: &MultiPoly| {
+        let Some((sym, root)) = p.linear_root() else {
+            return false;
+        };
+        let val = MultiPoly::constant(root);
+        zeros.iter().any(|z| {
+            z.substitute_var(&sym, &val).is_ok_and(|v| {
+                !v.is_zero()
+                    && super::sym_surd_check::unproven_factor(&v, &guards)
+                        .as_constant()
+                        .is_some()
             })
-        }
-        _ => false,
-    })
-}
-
-/// If `poly = a*v + b` (1-var linear, root `r = -b/a`) and some `z in zeros` satisfies `z(r) != 0`
-/// (constant), then `z = 0` implies `poly != 0`.
-fn linear_root_contradicts_zero(
-    poly: &crate::poly::multivar::MultiPoly,
-    zeros: &[crate::poly::multivar::MultiPoly],
-) -> bool {
-    let Some((sym, root)) = linear_zero_root(poly) else {
-        return false;
+        })
     };
-    let val = crate::poly::multivar::MultiPoly::constant(root);
-    zeros.iter().any(|z| {
-        z.substitute_var(&sym, &val)
-            .ok()
-            .and_then(|ev| ev.as_constant().cloned())
-            .is_some_and(|c| !c.is_zero())
-    })
-}
-
-fn linear_zero_root(
-    poly: &crate::poly::multivar::MultiPoly,
-) -> Option<(crate::ast::SymbolId, crate::num::Rat)> {
-    let mut sym: Option<crate::ast::SymbolId> = None;
-    let (mut lin, mut c) = (crate::num::Rat::zero(), crate::num::Rat::zero());
-    for (m, coeff) in poly.terms() {
-        match m.len() {
-            0 => c = coeff.clone(),
-            1 => {
-                let (name, &exp) = m.iter().next()?;
-                if exp != 1 || sym.as_ref().is_some_and(|prev| prev != name) {
-                    return None;
-                }
-                sym = Some(name.clone());
-                lin = coeff.clone();
-            }
-            _ => return None,
-        }
+    if at_root(poly) {
+        return true;
     }
-    (!lin.is_zero()).then(|| Some((sym?, c.neg_val().checked_div(&lin).ok()?)))?
+    let reduced = reduce_by_linear_zeros(poly, &zeros);
+    if reduced.is_zero() {
+        return false;
+    }
+    let known: Vec<_> = guards
+        .iter()
+        .map(|g| reduce_by_linear_zeros(g, &zeros))
+        .filter(|g| !g.is_zero())
+        .collect();
+    let rem = super::sym_surd_check::unproven_factor(&reduced, &known);
+    if rem.as_constant().is_some() || (rem != *poly && at_root(&rem)) {
+        return true;
+    }
+    // For a monomial it suffices to rule out zero for every remaining
+    // variable. For instance d^2-1=0 forbids d=0 and hence d^k=0.
+    rem.terms().len() == 1
+        && rem
+            .terms()
+            .keys()
+            .flat_map(|m| m.keys())
+            .all(|v| at_root(&MultiPoly::var(v.clone())))
 }

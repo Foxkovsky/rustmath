@@ -141,8 +141,15 @@ fn branch_domain(
     {
         domain.insert(constraint);
     }
+    let bindings = condition_bindings(condition);
     for guard in condition.guards() {
-        domain.insert(guard.constraint());
+        let c = guard.constraint();
+        if matches!(problem, Expr::System(_)) && !bindings.is_empty() {
+            domain.insert(super::param_partition::specialized_constraint(
+                &c, &bindings,
+            ));
+        }
+        domain.insert(c);
     }
     domain
 }

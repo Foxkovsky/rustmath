@@ -95,7 +95,18 @@ pub(crate) fn nonzero(domain: &Domain, poly: &MultiPoly) -> bool {
     {
         return true;
     }
-    let knowns: Vec<MultiPoly> = domain
+    let rem = unproven_factor(poly, &nonzero_guards(domain));
+    rem.as_constant().is_some_and(|c| !c.is_zero())
+        || (rem != *poly
+            && (super::zero_simplify::nonzero_under_linear_zeros(domain, &rem)
+                || matches!(
+                    sign_of(domain, &rem),
+                    Some(Sign::Positive | Sign::Negative | Sign::NonZero)
+                )))
+}
+
+pub(super) fn nonzero_guards(domain: &Domain) -> Vec<MultiPoly> {
+    domain
         .constraints
         .iter()
         .filter_map(|constraint| match constraint {
@@ -104,40 +115,43 @@ pub(crate) fn nonzero(domain: &Domain, poly: &MultiPoly) -> bool {
             | crate::ast::Constraint::Negative(expr) => poly_of(expr).filter(|p| !p.is_zero()),
             _ => None,
         })
-        .collect();
-    if knowns.iter().any(|known| {
-        known == poly
-            || known.exact_div_by(poly).ok().flatten().is_some()
-            || known
-                .checked_mul(known)
-                .ok()
-                .and_then(|sq| sq.exact_div_by(poly).ok().flatten())
-                .is_some()
-    }) {
-        return true;
+        .collect()
+}
+
+/// Remove only factors certified nonzero by the given polynomial guards.
+/// After each cancellation the remaining factor may divide another guard.
+pub(super) fn unproven_factor(poly: &MultiPoly, knowns: &[MultiPoly]) -> MultiPoly {
+    if poly.is_zero() {
+        return poly.clone();
     }
-    // A product of provably nonzero factors is nonzero.
-    let deg = |p: &MultiPoly| {
-        p.terms()
-            .keys()
-            .map(|m| m.values().sum::<u32>())
-            .max()
-            .unwrap_or(0)
-    };
     let mut rem = poly.clone();
     for _ in 0..16 {
-        if rem.as_constant().is_some_and(|c| !c.is_zero()) {
-            return true;
+        if rem.as_constant().is_some() {
+            break;
         }
-        let Some(next) = knowns.iter().find_map(|known| {
-            let q = rem.exact_div_by(known).ok()??;
-            (deg(&q) < deg(&rem)).then_some(q)
-        }) else {
+        let Some(next) = knowns
+            .iter()
+            .filter(|g| g.as_constant().is_none() && !g.is_zero())
+            .find_map(|g| rem.exact_div_by(g).ok().flatten())
+        else {
             break;
         };
         rem = next;
     }
-    rem.as_constant().is_some_and(|c| !c.is_zero())
+    if rem.as_constant().is_none()
+        && knowns.iter().filter(|g| !g.is_zero()).any(|known| {
+            known == &rem
+                || known.exact_div_by(&rem).ok().flatten().is_some()
+                || known
+                    .checked_mul(known)
+                    .ok()
+                    .and_then(|sq| sq.exact_div_by(&rem).ok().flatten())
+                    .is_some()
+        })
+    {
+        return MultiPoly::one();
+    }
+    rem
 }
 
 pub(crate) fn coeff(coeffs: &BTreeMap<u32, MultiPoly>, degree: u32) -> MultiPoly {
@@ -216,6 +230,20 @@ pub(crate) fn zero_constraints(domain: &Domain) -> Vec<MultiPoly> {
         .iter()
         .filter_map(|poly| single_remaining_factor(domain, poly))
         .collect::<Vec<_>>();
+    if domain.base_set == crate::ast::BaseSet::Real {
+        let pure = zeros
+            .iter()
+            .filter(|z| z.even_form_sign().is_some())
+            .flat_map(|z| {
+                z.terms()
+                    .keys()
+                    .filter(|m| m.len() == 1)
+                    .flat_map(|m| m.keys())
+            })
+            .cloned()
+            .collect::<std::collections::BTreeSet<_>>();
+        zeros.extend(pure.into_iter().map(MultiPoly::var));
+    }
     zeros.extend(derived);
     zeros
 }

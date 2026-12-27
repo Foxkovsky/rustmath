@@ -270,10 +270,33 @@ fn quadratic_det_witness_answers_match_numeric() {
 }
 
 #[test]
-fn multi_param_system_is_guarded() {
-    let solution = solve_system("{system({=({a*x+b*y},{1})},{=({x+y},{2})})}", &["x", "y"]);
+fn multi_param_determinant_is_a_case_not_an_exclusion() {
+    let input = "{system({=({a*x+b*y},{1})},{=({x+y},{2})})}";
+    let solution = solve_system(input, &["x", "y"]);
     assert!(verify(&solution).passed());
-    assert_eq!(solution.domain.constraints.len(), 1);
+    assert!(solution.domain.constraints.is_empty());
+    let problem = expr(input);
+    let params = [-2, -1, 0, 1, 2].map(|n| rational(n, 2));
+    for a in &params {
+        for b in &params {
+            let bindings = BTreeMap::from([
+                (SymbolId::new("a"), a.clone()),
+                (SymbolId::new("b"), b.clone()),
+            ]);
+            let branch = matching(branches(&solution), &bindings);
+            // The exceptional fiber at a=b=1/2 is a line. All other
+            // points on that diagonal give inconsistent equations.
+            match &*branch.answer {
+                Answer::SystemSolution { free_vars, .. } if a != b => assert!(free_vars.is_empty()),
+                Answer::SystemSolution { free_vars, .. } if *a == rational(1, 2) => {
+                    assert_eq!(free_vars, &[SymbolId::new("y")])
+                }
+                Answer::NoSolution { .. } => assert!(a == b && *a != rational(1, 2)),
+                _ => panic!("wrong answer at {a:?}, {b:?}"),
+            }
+            assert_branch_matches_numeric(branch, &problem, &bindings, &["x", "y"]);
+        }
+    }
 }
 
 #[test]

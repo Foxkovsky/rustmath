@@ -414,3 +414,6 @@ fn irrational_system_rejects_a_wrong_assignment_or_omitted_singularities() {
     }
     assert!(!verify(&changed).passed());
 }
+
+#[path = "systems_param/rank.rs"]
+mod rank;

@@ -5,11 +5,11 @@
 #[rustfmt::skip]
 mod dense {
 use std::collections::{BTreeMap, BTreeSet};
-use crate::ast::{Answer, Completeness, Constraint, Domain, Expr, RelOp, Step, SymbolId, VerifyFailure};
+use crate::ast::{Answer, Completeness, Domain, Expr, RelOp, Step, SymbolId, VerifyFailure};
 use crate::num::Rat;
 use crate::poly::multivar::MultiPoly;
 use super::super::obligations::VerificationContext;
-use super::super::sym_surd::{self, Sign, SymQuadSurd};
+use super::super::sym_surd::{self, nonzero, SymQuadSurd};
 type Assignments = BTreeMap<SymbolId, Expr>;
 #[derive(Clone, Debug)]
 struct System {
@@ -106,8 +106,8 @@ fn no_solution_inner(ctx: &VerificationContext<'_>) -> Result<(), VerifyFailure>
     let vars = sorted(ctx.target_vars);
     let system = extract(ctx.original_problem, &vars).ok_or(VerifyFailure::NoSolutionUnproved)?;
     if system.symbolic {
-        if system.rows.iter().any(|(row,rhs)|row.iter().all(MultiPoly::is_zero) && symbolic_nonzero(ctx.active_domain,rhs,0))
-            || super::super::system_verify_param::symbolic_inconsistent_const_matrix(ctx.active_domain, &system.rows, symbolic_nonzero)
+        if super::super::system_verify_param::inconsistent_pair(ctx.active_domain, &system.rows)
+            || super::super::system_verify_param::symbolic_inconsistent_const_matrix(ctx.active_domain, &system.rows)
         {
             return Ok(());
         }
@@ -139,13 +139,15 @@ fn check_residuals(system: &System, assignments: &Assignments, domain:&Domain) -
             Some(expr) => {
                 if expr.free_symbols().iter().any(|v|assignments.contains_key(v)){return Err(VerifyFailure::SystemRankMismatch)}
                 let value=sym_surd::sym_expr(expr).ok_or(VerifyFailure::SystemRankMismatch)?;
-                if !symbolic_nonzero(domain,value.den(),0){return Err(VerifyFailure::SystemRankMismatch)}
+                if !nonzero(domain, value.den()){return Err(VerifyFailure::SystemRankMismatch)}
                 value
             }
             None => SymQuadSurd::from_poly(MultiPoly::var(var.clone())),
         };
         values.push(value);
     }
+    let zeros=sym_surd::zero_constraints(domain);
+    let mut unproved=None;
     for (index, (coeffs, rhs)) in system.rows.iter().enumerate() {
         let mut residual = SymQuadSurd::from_poly(rhs.clone())
             .checked_neg()
@@ -156,9 +158,13 @@ fn check_residuals(system: &System, assignments: &Assignments, domain:&Domain) -
                 .map_err(|_| residual_error(index))?;
             residual = residual.checked_add(&term).map_err(|_| residual_error(index))?;
         }
-        if !residual.is_zero_mod(&sym_surd::zero_constraints(domain)).unwrap_or(false) {
+        if !residual.is_zero_mod(&zeros).unwrap_or(false) && unproved.replace(index).is_some() {
             return Err(residual_error(index));
         }
+    }
+    if let Some(index)=unproved
+        && !super::super::system_verify_param::implied_row(domain,&system.rows,index,&zeros) {
+        return Err(residual_error(index));
     }
     Ok(())
 }
@@ -195,9 +201,13 @@ fn symbolic_rank(
     free_vars: &[SymbolId],
 ) -> Result<(), VerifyFailure> {
     // The verified graph over all free variables provides the matching upper bound on rank.
+    if system.vars.len()==free_vars.len() {
+        // With no assignments, the residuals were zero identically in all unknowns.
+        return Ok(());
+    }
     if system.vars.len()==free_vars.len()+1 {
         let pivot=system.vars.iter().position(|v|!free_vars.contains(v)).ok_or(VerifyFailure::SystemRankMismatch)?;
-        return system.rows.iter().any(|(row,_)|symbolic_nonzero(domain,&row[pivot],0)).then_some(()).ok_or(VerifyFailure::SystemRankMismatch)
+        return system.rows.iter().any(|(row,_)|nonzero(domain, &row[pivot])).then_some(()).ok_or(VerifyFailure::SystemRankMismatch)
     }
     if !free_vars.is_empty() {
         let pivot_cols: Vec<usize> = system.vars.iter().enumerate()
@@ -205,7 +215,7 @@ fn symbolic_rank(
             .map(|(i, _)| i)
             .collect();
         return super::super::system_verify_param::symbolic_rank_general(
-            domain, &system.rows, &pivot_cols, symbolic_nonzero, determinant,
+            domain, &system.rows, &pivot_cols, determinant,
         ).then_some(()).ok_or(VerifyFailure::SystemRankMismatch);
     }
     if system.rows.len() != system.vars.len() || system.vars.len() > 4 {
@@ -213,31 +223,9 @@ fn symbolic_rank(
     }
     let matrix = system.rows.iter().map(|(coeffs, _)| coeffs.clone()).collect::<Vec<_>>();
     let determinant = determinant(&matrix).ok_or(VerifyFailure::SystemRankMismatch)?;
-    symbolic_nonzero(domain, &determinant, 0)
+    nonzero(domain, &determinant)
         .then_some(())
         .ok_or(VerifyFailure::SystemRankMismatch)
-}
-fn symbolic_nonzero(domain: &Domain, poly: &MultiPoly, depth: usize) -> bool {
-    if matches!(sym_surd::sign_of(domain, poly), Some(Sign::Positive | Sign::Negative | Sign::NonZero)) {
-        return true;
-    }
-    if super::super::sturm::poly_has_no_real_roots(poly) {
-        return true;
-    }
-    if depth > 8 {
-        return false;
-    }
-    domain.constraints.iter().any(|constraint| {
-        let Constraint::NonZero(expr) = constraint else { return false };
-        let Some(known) = MultiPoly::from_expr(expr).ok().flatten() else { return false };
-        if known == *poly
-            || matches!(known.exact_div_by(poly), Ok(Some(q)) if !q.is_zero())
-        {
-            return true;
-        }
-        matches!(poly.exact_div_by(&known), Ok(Some(quotient))
-            if !quotient.is_zero() && quotient != *poly && symbolic_nonzero(domain, &quotient, depth + 1))
-    })
 }
 pub(crate) fn linear_determinant(problem: &Expr, vars: &[SymbolId]) -> Option<MultiPoly> {
     if !(2..=4).contains(&vars.len()) {return None;}
