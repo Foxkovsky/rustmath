@@ -1,0 +1,349 @@
+//! Check a mathematical statement independently of a named justification.
+
+use crate::compose::{call, defined, fold, number, relation, reverse, zero_test};
+use crate::{Budget, Checked, Error, Expr, Goal, Query, Result, Session, Status};
+use math_kernel::op;
+use serde::{Deserialize, Serialize};
+
+/// A precise claim about the transformation. Terms are LaTeX.
+/// No free-text explanation can grant a verdict.
+#[derive(Clone, Debug, Eq, PartialEq, Deserialize, Serialize)]
+#[serde(tag = "rule", rename_all = "snake_case", deny_unknown_fields)]
+pub enum Reason {
+    SignTable {},
+    Identity {},
+    Swap {},
+    Add { term: String },
+    Multiply { factor: String },
+    Divide { divisor: String },
+    Square {},
+    RemoveSqrt {},
+    RemoveAbs {},
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReasonStatus {
+    NotClaimed,
+    Accepted,
+    WrongForm,
+    UnmetCondition,
+    NotEstablished,
+}
+
+/// Separately replayable facts justifying application of a rule.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Obligation {
+    pub kind: &'static str,
+    pub proof: Checked,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct StepCheck {
+    statement: Checked,
+    reason: ReasonStatus,
+    obligations: Vec<Obligation>,
+}
+
+impl StepCheck {
+    pub fn statement(&self) -> &Checked {
+        &self.statement
+    }
+    pub fn reason(&self) -> ReasonStatus {
+        self.reason
+    }
+    pub fn obligations(&self) -> &[Obligation] {
+        &self.obligations
+    }
+    pub fn accepted(&self) -> bool {
+        self.statement.conclusion().status == Status::Certified
+            && matches!(
+                self.reason,
+                ReasonStatus::NotClaimed | ReasonStatus::Accepted
+            )
+    }
+    pub fn needs_reverse_check(&self) -> bool {
+        self.accepted()
+            && self.statement.statement().goal == Goal::Implies
+            && self
+                .statement
+                .certificate()
+                .report
+                .cells
+                .iter()
+                .any(|cell| {
+                    cell.admitted
+                        && cell.right == crate::State::True
+                        && cell.left != crate::State::True
+                })
+    }
+}
+
+impl Session {
+    pub fn verify_step(
+        &self,
+        query: Query<'_>,
+        reason: Option<&Reason>,
+        b: &mut Budget,
+    ) -> Result<StepCheck> {
+        let inputs = query.parse(self, b)?;
+        self.step(query.goal, &inputs, reason, b)
+    }
+
+    pub(crate) fn step(
+        &self,
+        goal: Goal,
+        xs: &[Expr],
+        reason: Option<&Reason>,
+        b: &mut Budget,
+    ) -> Result<StepCheck> {
+        let [from, to] = xs else {
+            return Err(Error::Invalid("a step needs two expressions"));
+        };
+        let statement = self.prove(goal, xs, b)?;
+        let mut audit = Audit {
+            session: self,
+            goal,
+            obligations: Vec::new(),
+        };
+        let mut outcome = match reason {
+            Some(rule) => audit.check(rule, from, to, b)?,
+            None => ReasonStatus::NotClaimed,
+        };
+        if outcome == ReasonStatus::Accepted && statement.conclusion().status != Status::Certified {
+            outcome = ReasonStatus::NotEstablished;
+        }
+        Ok(StepCheck {
+            statement,
+            reason: outcome,
+            obligations: audit.obligations,
+        })
+    }
+}
+
+struct Audit<'a> {
+    session: &'a Session,
+    goal: Goal,
+    obligations: Vec<Obligation>,
+}
+
+struct Sides<'a> {
+    op: &'a str,
+    left: Expr,
+    right: Expr,
+}
+
+impl<'a> Sides<'a> {
+    fn read(value: &'a Expr) -> Result<Option<Self>> {
+        Ok(relation(value)?.map(|(op, left, right)| Self { op, left, right }))
+    }
+    fn domain(&self, b: &mut Budget) -> Result<Expr> {
+        let operands = [defined(&self.left, b)?, defined(&self.right, b)?];
+        fold(op::AND, &operands, b)
+    }
+    fn equation(&self) -> bool {
+        matches!(self.op, op::EQ | op::NE)
+    }
+
+    fn orient(&self, other: &Self) -> Option<bool> {
+        if self.op == other.op {
+            Some(false)
+        } else if reverse(self.op) == other.op {
+            Some(true)
+        } else {
+            None
+        }
+    }
+}
+
+fn form(ok: bool) -> ReasonStatus {
+    if ok {
+        ReasonStatus::Accepted
+    } else {
+        ReasonStatus::WrongForm
+    }
+}
+
+impl Audit<'_> {
+    fn check(
+        &mut self,
+        rule: &Reason,
+        from: &Expr,
+        to: &Expr,
+        b: &mut Budget,
+    ) -> Result<ReasonStatus> {
+        use Reason::*;
+        let a = match rule {
+            SignTable {} => return Ok(ReasonStatus::Accepted),
+            Identity {} => return Ok(form(from.structural_eq(to, b)?)),
+            _ => match Sides::read(from)? {
+                Some(a) => a,
+                None => return Ok(ReasonStatus::WrongForm),
+            },
+        };
+        if matches!(rule, RemoveSqrt {} | RemoveAbs {}) {
+            return eliminate(rule, &a, to, b);
+        }
+        let Some(d) = Sides::read(to)? else {
+            return Ok(ReasonStatus::WrongForm);
+        };
+        if matches!(rule, Swap {}) {
+            return Ok(form(
+                reverse(a.op) == d.op
+                    && a.left.structural_eq(&d.right, b)?
+                    && a.right.structural_eq(&d.left, b)?,
+            ));
+        }
+        let Some(reversed) = a.orient(&d) else {
+            return Ok(ReasonStatus::WrongForm);
+        };
+        if reversed && matches!(rule, Add { .. }) {
+            return Ok(ReasonStatus::WrongForm);
+        }
+        let domain = a.domain(b)?;
+        let operation = self.operation(rule, &a, reversed, b)?;
+        if let Some((label, test)) = operation.obligation {
+            let proof = self
+                .session
+                .prove(Goal::Implies, &[domain.clone(), test], b)?;
+            let holds = proof.conclusion().status == Status::Certified;
+            self.obligations.push(Obligation { kind: label, proof });
+            if !holds {
+                return Ok(ReasonStatus::UnmetCondition);
+            }
+        }
+        // Side comparison is local to the source domain. For instance
+        // squaring a radical can define a new value outside that domain.
+        let scope = self.session.assuming_expr(domain, b)?;
+        for (kind, old, new) in [
+            ("left_side", &a.left, &d.left),
+            ("right_side", &a.right, &d.right),
+        ] {
+            let expected = operation.action.apply(old, b)?;
+            let proof = scope.prove(Goal::Strict, &[expected, new.clone()], b)?;
+            let outcome = proof.conclusion().status;
+            self.obligations.push(Obligation { kind, proof });
+            match outcome {
+                Status::Disproved => return Ok(ReasonStatus::WrongForm),
+                Status::Unknown => return Ok(ReasonStatus::NotEstablished),
+                Status::Certified => {}
+            }
+        }
+        Ok(ReasonStatus::Accepted)
+    }
+
+    fn operation(
+        &self,
+        rule: &Reason,
+        a: &Sides<'_>,
+        reversed: bool,
+        b: &mut Budget,
+    ) -> Result<Operation> {
+        let forward = self.goal == Goal::Implies && a.op == op::EQ;
+        match rule {
+            Reason::Add { term } => {
+                let t = self.session.parse(term, b)?;
+                let obligation = Some(("defined_addend", defined(&t, b)?));
+                Ok(Operation {
+                    action: Action::Binary(op::ADD, t),
+                    obligation,
+                })
+            }
+            Reason::Multiply { factor } | Reason::Divide { divisor: factor } => {
+                let t = self.session.parse(factor, b)?;
+                let div = matches!(rule, Reason::Divide { .. });
+                let test = if !a.equation() {
+                    if reversed {
+                        ("negative_factor", zero_test(&t, op::LT, b)?)
+                    } else {
+                        ("positive_factor", zero_test(&t, op::GT, b)?)
+                    }
+                } else if div || !forward {
+                    ("nonzero_factor", zero_test(&t, op::NE, b)?)
+                } else {
+                    ("defined_factor", defined(&t, b)?)
+                };
+                let head = if div { op::DIV } else { op::MUL };
+                Ok(Operation {
+                    action: Action::Binary(head, t),
+                    obligation: Some(test),
+                })
+            }
+            Reason::Square {} => {
+                let both = |cmp, b: &mut Budget| {
+                    let tests = [zero_test(&a.left, cmp, b)?, zero_test(&a.right, cmp, b)?];
+                    fold(op::AND, &tests, b)
+                };
+                let obligation = if forward {
+                    None
+                } else if a.equation() {
+                    let same = [both(op::GE, b)?, both(op::LE, b)?];
+                    Some(("same_sign", fold(op::OR, &same, b)?))
+                } else if reversed {
+                    Some(("nonpositive_sides", both(op::LE, b)?))
+                } else {
+                    Some(("nonnegative_sides", both(op::GE, b)?))
+                };
+                Ok(Operation {
+                    action: Action::Square,
+                    obligation,
+                })
+            }
+            _ => Err(Error::Invariant("unexpected operation on both sides")),
+        }
+    }
+}
+
+struct Operation {
+    action: Action,
+    obligation: Option<(&'static str, Expr)>,
+}
+enum Action {
+    Binary(&'static str, Expr),
+    Square,
+}
+
+impl Action {
+    fn apply(&self, old: &Expr, b: &mut Budget) -> Result<Expr> {
+        match self {
+            Self::Binary(op, term) => call(op, &[old, term], b),
+            Self::Square => square(old, b),
+        }
+    }
+}
+
+fn square(x: &Expr, b: &mut Budget) -> Result<Expr> {
+    match x.system_call(x.root()) {
+        Some((op::SQRT, [arg])) => Ok(x.at(*arg)?),
+        Some((op::ABS, [arg])) => call(op::POW, &[&x.at(*arg)?, &number("2", b)?], b),
+        _ => call(op::POW, &[x, &number("2", b)?], b),
+    }
+}
+
+/// Radical elimination has an exact output shape with a sign guard.
+/// Normalization can be submitted as a separate sign-table step.
+fn eliminate(rule: &Reason, sides: &Sides<'_>, to: &Expr, b: &mut Budget) -> Result<ReasonStatus> {
+    if sides.op != op::EQ {
+        return Ok(ReasonStatus::WrongForm);
+    }
+    let x = &sides.left;
+    let y = &sides.right;
+    let Some((op, [arg])) = x.system_call(x.root()) else {
+        return Ok(ReasonStatus::WrongForm);
+    };
+    let u = x.at(*arg)?;
+    let equation = match (op, rule) {
+        (op::SQRT, Reason::RemoveSqrt {}) => {
+            let square = call(op::POW, &[y, &number("2", b)?], b)?;
+            call(op::EQ, &[&u, &square], b)?
+        }
+        (op::ABS, Reason::RemoveAbs {}) => {
+            let pos = call(op::EQ, &[&u, y], b)?;
+            let neg = call(op::EQ, &[&u, &call(op::NEG, &[y], b)?], b)?;
+            call(op::OR, &[&pos, &neg], b)?
+        }
+        _ => return Ok(ReasonStatus::WrongForm),
+    };
+    let expected = call(op::AND, &[&equation, &zero_test(y, op::GE, b)?], b)?;
+    Ok(form(expected.structural_eq(to, b)?))
+}

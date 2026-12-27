@@ -17,10 +17,12 @@
 #![forbid(unsafe_code)]
 
 mod bind;
+mod compose;
 mod error;
 mod present;
 mod proof;
 mod session;
+mod step;
 
 pub use error::{Error, Result};
 pub use math_cert::{
@@ -34,3 +36,4 @@ pub use math_parse::{Diagnostic, Kind, Parsed, Span, latex, parse};
 pub use present::{Conclusion, Counterexample, SignSets, Status};
 pub use proof::{Checked, Query, Statement};
 pub use session::Session;
+pub use step::{Obligation, Reason, ReasonStatus, StepCheck};

@@ -58,6 +58,32 @@ evidence supply the expected LaTeX question independently to
 `Session::verify_certificate`. The decoder rejects unknown fields,
 duplicate keys and noncanonical coefficients.
 
+## Checking a reason
+
+`Session::verify_step(query, reason, budget)` returns a checked statement
+and a separate assessment of the proposed rule. An omitted reason is
+`NotClaimed`. Check `accepted()` before using a transition. A true
+statement can come with an invalid explanation. For example, `x=0` and
+`x^2=0` have the same solutions. Claiming an invertible multiplication by
+`x` fails the nonzero condition at zero.
+
+- `Identity` checks the original graph. `Swap` exchanges the operands and
+  reverses an order relation. `SignTable` uses direct replay.
+- `Add`, `Multiply` and `Divide` check the operand on the source domain,
+  including its sign for inequalities. The expected operation on each
+  side must agree with the corresponding submitted side on that domain.
+- `Square` can generate candidates in the forward direction. For a
+  reversible equality the rule requires a common sign. For inequalities
+  it checks the direction on nonnegative or nonpositive sides.
+- `RemoveSqrt` expects `u=v^2\land v\ge 0` for `\sqrt{u}=v`.
+  `RemoveAbs` expects `(u=v\lor u=-v)\land v\ge 0` for `|u|=v`.
+  These two rules check the exact shape of the intermediate expression.
+
+Each obligation has its own checked statement. Failure of a sufficient
+condition for a rule leaves the independent assessment of the proposition
+intact. `needs_reverse_check()` reports extra candidates after a valid
+implication.
+
 ## Resources and snapshots
 
 Clone `Session` to fork it. `assuming` and `for_variable` return new
