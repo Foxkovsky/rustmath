@@ -3,10 +3,9 @@
 #![forbid(unsafe_code)]
 
 use crate::ast::{
-    Answer, Completeness, Confidence, Domain, Expr, FuncKind, MethodId, Obligation, RelOp, Report,
-    Root, RuleId, Solution, Step, SymbolId, Unsupported,
+    Answer, Completeness, Confidence, Expr, FuncKind, MethodId, Obligation, RelOp, Report, Root,
+    RuleId, Solution, Step, SymbolId, Unsupported,
 };
-use crate::canon::canon;
 use crate::poly::unipoly::UniPoly;
 
 use super::crit::extract_rel_critical;
@@ -28,7 +27,7 @@ pub(super) fn try_solve_split(
     {
         return Ok(None);
     }
-    if let Some(res) = try_odd_root_eq(input, var)? {
+    if let Some(res) = try_odd_root_eq(input, var) {
         return Ok(Some(res));
     }
     let Some(task) = parse_split_task(input, var) else {
@@ -203,17 +202,12 @@ fn update_var_bound(
 }
 
 /// Handles odd-root equality `root(2k+1, x) = a^(1/(2k+1))` -> `x = a`.
-fn try_odd_root_eq(
-    input: &Expr,
-    var: &SymbolId,
-) -> Result<Option<(Solution, Report)>, Unsupported> {
-    let Some(root_expr) = extract_odd_root_rhs(input, var) else {
-        return Ok(None);
-    };
+fn try_odd_root_eq(input: &Expr, var: &SymbolId) -> Option<(Solution, Report)> {
+    let root_expr = extract_odd_root_rhs(input, var)?;
     let lifted = Expr::rel(RelOp::Eq, Expr::Symbol(var.clone()), root_expr.clone());
     let answer = Answer::RootSet {
         roots: vec![Root {
-            expr: canon(&root_expr)?,
+            expr: root_expr,
             multiplicity: 1,
         }],
         completeness: Completeness::Complete,
@@ -233,12 +227,12 @@ fn try_odd_root_eq(
         steps: vec![step],
         answer,
         alternatives: Vec::new(),
-        domain: Domain::real(),
+        domain: super::split_dom::intrinsic_domain(input),
         confidence: Confidence::Proved,
         alternative_eligible_count: 1,
     };
     let report = crate::verify::verify(&solution);
-    Ok(report.passed().then_some((solution, report)))
+    report.passed().then_some((solution, report))
 }
 
 fn extract_odd_root_rhs(input: &Expr, var: &SymbolId) -> Option<Expr> {

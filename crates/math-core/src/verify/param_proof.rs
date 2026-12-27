@@ -1,4 +1,6 @@
 //! Parameter proof metadata common to full solutions, alternatives and subproofs.
+mod standalone;
+
 use super::obligations::VerificationContext;
 use crate::ast::{Answer, Confidence, MethodId, Step, VerifyFailure};
 
@@ -34,6 +36,10 @@ pub(super) fn check(
         }
     } else if steps.iter().any(is_wave_split) {
         return Some(VerifyFailure::ParametricPartitionIncomplete);
+    }
+    if standalone::applies(ctx, method, steps) {
+        return (confidence != Confidence::Proved || !standalone::valid(ctx, method, steps))
+            .then_some(VerifyFailure::InvalidConclusion);
     }
     let query = steps.iter().find(|step| {
         matches!(

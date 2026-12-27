@@ -20,7 +20,6 @@ use super::split_eval::{
     parse_concrete_task, parse_split_task,
 };
 
-use super::super::eval::eval_diff_is_zero;
 use super::super::interval_roots::sorted_critical;
 use super::super::obligations::VerificationContext;
 use super::super::param_partition::check_partition_ctx;
@@ -274,12 +273,7 @@ pub(super) fn verify_odd_root(
     let var = ctx.target_var.ok_or(VerifyFailure::NonZeroResidual)?;
     let rhs =
         extract_odd_root_rhs(ctx.original_problem, var).ok_or(VerifyFailure::NonZeroResidual)?;
-    let Expr::Rel(RelOp::Eq, al, ar) = &step.after else {
-        return Err(VerifyFailure::NonZeroResidual);
-    };
-    let after_ok = (al.as_ref() == &Expr::Symbol(var.clone()) && eval_diff_is_zero(ar, &rhs))
-        || (ar.as_ref() == &Expr::Symbol(var.clone()) && eval_diff_is_zero(al, &rhs));
-    if !after_ok {
+    if step.after != Expr::rel(RelOp::Eq, Expr::Symbol(var.clone()), rhs.clone()) {
         return Err(VerifyFailure::NonZeroResidual);
     }
     let Some(Answer::RootSet {
@@ -289,7 +283,7 @@ pub(super) fn verify_odd_root(
     else {
         return Err(VerifyFailure::NonZeroResidual);
     };
-    if roots.len() != 1 || roots[0].multiplicity != 1 || !eval_diff_is_zero(&roots[0].expr, &rhs) {
+    if roots.len() != 1 || roots[0].multiplicity != 1 || roots[0].expr != rhs {
         return Err(VerifyFailure::NonZeroResidual);
     }
     Ok(Confidence::Proved)

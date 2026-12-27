@@ -2,7 +2,7 @@
 
 #![forbid(unsafe_code)]
 
-use crate::ast::{ConditionalBranch, Confidence, Obligation, Step, VerifyFailure};
+use crate::ast::{ConditionalBranch, Confidence, Obligation, Step, StepKind, VerifyFailure};
 
 use super::obligations::VerificationContext;
 
@@ -11,17 +11,35 @@ pub(super) fn check_interval(
     ctx: &VerificationContext<'_>,
     step: &Step,
 ) -> Option<Result<Confidence, VerifyFailure>> {
-    // A parameter query has one proof route. Once its parser recognizes
-    // the problem an error cannot be rescued by an unrelated verifier.
-    let query = match step.rule.as_str() {
+    // The step role and the original AST select the parameter verifier.
+    // None may delegate an unrecognized input. An Err is always final.
+    let selected = match step.rule.as_str() {
         "param_v43_quad_solve" => super::param_v43_quad_verify::check(ctx, step),
-        "param_rad_abs_query" => super::param_v43_rad_abs_verify::check_step(ctx, step),
+        "param_rad_abs_query"
+        | "param_rad_abs_branch"
+        | "param_rad_abs_case_split"
+        | "param_rad_abs_odd_root" => super::param_v43_rad_abs_verify::check_step(ctx, step),
+        "param_v43_trans_split" | "param_v43_trans_branch" | "param_v43_trans_uniform" => {
+            super::param_v43_trans_verify::check(ctx, step)
+                .or_else(|| super::v43_param_ext_verify::check(ctx, step))
+        }
+        "param_v43_sys_deriv_expr" => match step.kind {
+            StepKind::Transform => super::v43_param_ext_verify::check(ctx, step)
+                .or_else(|| super::param_v43_sys_deriv_verify::check(ctx, step)),
+            StepKind::Conclusion => super::v43_sysopt_verify::check_interval(ctx, step),
+        },
+        // A specialized polynomial leaf may reduce to an ordinary
+        // equation after substitution. Leave it to its base obligation.
+        "param_v43_quad_split" | "param_v43_quad_case" => {
+            return super::param_v43_quad_verify::check(ctx, step)
+                .or_else(|| super::v43_param_ext_verify::check(ctx, step));
+        }
         "param_v43_trans_query" => super::param_v43_trans_verify::check(ctx, step),
         "param_v43_sys_deriv_solve" => super::param_v43_sys_deriv_verify::check(ctx, step)
             .or_else(|| super::v43_param_ext_verify::check(ctx, step)),
         _ => return check_other(ctx, step),
     };
-    Some(query.unwrap_or(Err(VerifyFailure::InvalidConclusion)))
+    Some(selected.unwrap_or(Err(VerifyFailure::InvalidConclusion)))
 }
 
 fn check_other(
@@ -40,29 +58,7 @@ fn check_other(
         super::v43_lograd_verify::check(ctx, step),
         super::v43_sysopt_verify::check_interval(ctx, step),
         area_res,
-        check_opt_or_param_v43(ctx, step),
-    ] {
-        match res {
-            Some(Ok(conf)) => return Some(Ok(conf)),
-            Some(Err(err)) if first_err.is_none() => first_err = Some(err),
-            _ => {}
-        }
-    }
-    first_err.map(Err)
-}
-
-fn check_opt_or_param_v43(
-    ctx: &VerificationContext<'_>,
-    step: &Step,
-) -> Option<Result<Confidence, VerifyFailure>> {
-    let mut first_err = None;
-    for res in [
         super::opt_v43_verify::check(ctx, step),
-        super::param_v43_rad_abs_verify::check_step(ctx, step),
-        super::param_v43_quad_verify::check(ctx, step),
-        super::param_v43_trans_verify::check(ctx, step),
-        super::param_v43_sys_deriv_verify::check(ctx, step),
-        super::v43_param_ext_verify::check(ctx, step),
     ] {
         match res {
             Some(Ok(conf)) => return Some(Ok(conf)),

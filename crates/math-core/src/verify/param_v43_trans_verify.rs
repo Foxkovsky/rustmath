@@ -181,6 +181,10 @@ fn obligation_matches_answer(ob: &Obligation, ans: &Answer) -> bool {
     )
 }
 
+pub(super) fn is_trig_uniform(problem: &Expr, var: &SymbolId) -> bool {
+    detect_param_opt(problem, var).is_some_and(|p| trig_cert::is_trig_part_a(problem, var, &p))
+}
+
 fn detect_param_opt(problem: &Expr, var: &SymbolId) -> Option<SymbolId> {
     let mut syms = problem.free_symbols();
     syms.remove(var);

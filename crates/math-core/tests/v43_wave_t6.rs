@@ -287,3 +287,115 @@ fn a_conditional_optimum_needs_an_identity_on_its_whole_branch() {
         b.steps[0].after = forged;
     });
 }
+
+#[test]
+fn optimization_proof_cannot_inject_an_assumption_or_target() {
+    let input = "{function({opt_max},{function({set_builder},{z},{function({exists_rel},{function({tuple_expr},{x},{y})},{2*x^2+2*y^2+z^2+x*y+x*z+y*z=4})})})}";
+    let sol = solve(input, &Opts::new());
+    assert_eq!(sol.steps[0].rule.as_str(), "param_v43_sys_deriv_expr");
+    reject(&sol, |bad| bad.target_vars.push(SymbolId::new("z")));
+    reject(&sol, |bad| {
+        bad.domain.insert(Constraint::positive(Expr::sym("z")));
+    });
+    reject(&sol, |bad| bad.steps[0].rule = RuleId::new("bogus"));
+    reject(&sol, |bad| {
+        bad.steps[0].obligation = Obligation::TrigIdentity
+    });
+}
+
+#[test]
+fn standalone_parameter_claims_bind_the_entire_header() {
+    let opts = Opts::new().with_target_var(SymbolId::new("x"));
+    for (input, rule, options) in [
+        ("{root2({x})=abs({a})}", "param_rad_abs_branch", &opts),
+        (
+            "{root({3},{x})=a^(frac({1},{3}))}",
+            "param_rad_abs_odd_root",
+            &opts,
+        ),
+        (
+            "{a^2 root2({x-3})+abs({x})=0}",
+            "param_v43_trans_uniform",
+            &opts,
+        ),
+        ("{tan({x})>=a}", "param_v43_trans_uniform", &opts),
+        (
+            "{system({=({2x-y},{3a})},{=({x-2y},{0})})}",
+            "param_v43_trans_uniform",
+            &Opts::new(),
+        ),
+        (
+            &poly_optimum("0", "1", "x^2+a"),
+            "param_v43_sys_deriv_expr",
+            &Opts::new(),
+        ),
+    ] {
+        let sol = solve(input, options);
+        assert_eq!(sol.steps[0].rule.as_str(), rule);
+        reject(&sol, |bad| {
+            bad.domain.insert(Constraint::positive(Expr::sym("a")))
+        });
+        reject(&sol, |bad| bad.target_vars.push(SymbolId::new("w")));
+        reject(&sol, |bad| bad.steps.push(bad.steps[0].clone()));
+        reject(&sol, |bad| bad.method = MethodId::QuadraticFormula);
+        reject(&sol, |bad| bad.steps[0].args.push(Expr::int(42)));
+        reject(&sol, |bad| bad.steps[0].after = Expr::int(42));
+        reject(&sol, |bad| bad.steps[0].rule = RuleId::new("bogus"));
+        reject(&sol, |bad| {
+            bad.steps[0].obligation = Obligation::RootIsolation { degree: 4 }
+        });
+    }
+}
+
+#[test]
+fn odd_root_lifting_retains_poles_and_cannot_create_new_ones() {
+    let opts = Opts::new().with_target_var(SymbolId::new("x"));
+    let sol = solve("{root({3},{x})=root({3},{frac({1},{a})})}", &opts);
+    assert_eq!(sol.steps[0].rule.as_str(), "param_rad_abs_odd_root");
+    assert!(
+        sol.domain
+            .constraints
+            .contains(&Constraint::non_zero(Expr::sym("a")))
+    );
+    reject(&sol, |bad| bad.domain.constraints.clear());
+    let sol = solve("{root({3},{x})=root({3},{a})}", &opts);
+    let fake =
+        to_expr(&parse_protocol("{frac({a*(a-2)},{a-2})}").expect("protocol")).expect("expression");
+    reject(&sol, |bad| {
+        let Answer::RootSet { roots, .. } = &mut bad.answer else {
+            unreachable!()
+        };
+        roots[0].expr = fake.clone();
+        bad.steps[0].after = Expr::rel(math_core::RelOp::Eq, Expr::sym("x"), fake);
+    });
+}
+
+#[test]
+fn parameter_headers_leave_other_proofs_for_the_same_operators_intact() {
+    // The number of symbols in a set comprehension does not tell us
+    // whether it asks for an extremum, a root condition or a parameter.
+    for (raw, method) in [
+        (
+            "{system({=({x+y},{a+b})},{=({x-y},{a-b})})}",
+            MethodId::SystemParametric,
+        ),
+        (
+            "{function({opt_min},{function({set_builder},{x^2+y^2+z^2},{x+y+z=1})})}",
+            MethodId::FunctionAnalyze,
+        ),
+        (
+            "{system({=({x^2-x+a},{0})},{<=({x_1^3+x_2^3},{1})})}",
+            MethodId::InequalitySystem,
+        ),
+        (
+            r"{function({set_builder},{cos({x})},{cos({x+frac({\pi},{6})})=-frac({1},{2})})}",
+            MethodId::TrigEquation,
+        ),
+    ] {
+        let input = math_core::to_expr_for_solve(&parse_protocol(raw).expect("protocol"))
+            .expect("expression");
+        let (sol, report) = solve_with_report(&input, &Opts::new()).expect("solution");
+        assert_eq!(sol.method, method);
+        assert!(report.passed() && verify(&sol).passed(), "{raw}");
+    }
+}
