@@ -37,3 +37,67 @@ fn outside_a_positive_radius_uses_two_rays() {
         "{text}"
     );
 }
+
+#[test]
+fn guarded_power_steps_have_localized_reasons_and_display_math() -> Result<(), &'static str> {
+    let locales = [
+        Locale::En,
+        Locale::Ru,
+        Locale::Es,
+        Locale::Fr,
+        Locale::De,
+        Locale::Ar,
+        Locale::Zh,
+        Locale::Pt,
+    ];
+    for (problem, key) in [
+        ("{2^(x*x^0)<=4^x}", "ineq_nonzero_power"),
+        ("{2^(x*x^0)<=4^x}", "ineq_common_base"),
+        (
+            "{frac({x^2+2},{root2({x^2+x^0})})>=2}",
+            "ineq_square_positive",
+        ),
+    ] {
+        let mut titles = std::collections::BTreeSet::new();
+        let mut reasons = std::collections::BTreeSet::new();
+        for locale in locales {
+            let result = render(problem, locale);
+            let text = common::walkthrough_with_display(&result);
+            common::assert_clean(&text);
+            let step = result
+                .steps
+                .iter()
+                .find(|step| step.why_id.as_deref() == Some(key))
+                .ok_or("missing verified step")?;
+            assert!(
+                step.verified && step.before_display.is_some() && step.after_display.is_some(),
+                "{text}"
+            );
+            assert!(titles.insert(step.text.clone()), "{key} {locale:?}");
+            let why = result.theory_cards.get(key).ok_or("missing theory card")?;
+            assert!(
+                reasons.insert(why.explanation(locale).to_string()),
+                "{key} {locale:?}"
+            );
+            assert!(
+                why.formula_spans(locale)
+                    .iter()
+                    .any(|span| matches!(span, math_steps::TextSpan::Math { .. }))
+            );
+            let points = result
+                .steps
+                .iter()
+                .find(|step| step.rule_id == "ineq_find_critical_points")
+                .ok_or("missing boundaries")?;
+            assert_eq!(points.why_id.as_deref(), Some("ineq_find_critical_points"));
+            assert!(
+                points
+                    .title_spans
+                    .iter()
+                    .any(|span| matches!(span, math_steps::TextSpan::Text { .. })),
+                "{text}"
+            );
+        }
+    }
+    Ok(())
+}

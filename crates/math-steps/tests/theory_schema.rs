@@ -31,7 +31,15 @@ fn has(errors: &[String], part: &str) -> bool {
 
 #[test]
 fn builtin_has_all_rule_cards() {
-    assert_eq!(TheoryCatalog::builtin().len(), 392);
+    let cards = TheoryCatalog::builtin();
+    assert_eq!(cards.len(), 395);
+    for id in [
+        "ineq_nonzero_power",
+        "ineq_common_base",
+        "ineq_square_positive",
+    ] {
+        assert!(cards.get(id).is_some(), "{id}");
+    }
 }
 
 #[test]

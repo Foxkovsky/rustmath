@@ -180,10 +180,7 @@ pub(super) fn keys<'a>(
         "add" | "sub" if matches!(step.detail, Some(StepDetail::Calculations(_))) => {
             "kernel_combine_fractions"
         }
-        "ineq_find_critical_points" if crate::render_inequality::absolute(step).is_some() => {
-            "ineq_abs_split"
-        }
-        "ineq_find_critical_points" if seen("ineq_radical_domain") => "radical_eq_isolate_square",
+        "ineq_find_critical_points" => crate::render_inequality::critical_theory(step, &steps[0]),
         "series_convergence_test" if extra.is_some() => "series_geometric_params",
         "powers_logs_abs" => "abs_nonnegative_arg",
         "kernel_trig_evaluate"

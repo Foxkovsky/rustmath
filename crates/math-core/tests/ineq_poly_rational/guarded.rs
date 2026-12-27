@@ -110,3 +110,100 @@ fn verifier_reconstructs_all_guard_and_equality_boundaries() {
         assert!(!verify(&bad).passed(), "mutation {i}");
     }
 }
+
+#[test]
+fn guarded_comparisons_show_the_algebra_before_the_chart() {
+    for (problem, expected) in [
+        (
+            "{2^(x*x^0)<=4^x}",
+            [
+                "ineq_nonzero_power",
+                "ineq_common_base",
+                "ineq_exp_compare_exponents",
+            ],
+        ),
+        (
+            "{frac({x^2+2},{root2({x^2+x^0})})>=2}",
+            [
+                "ineq_nonzero_power",
+                "ineq_square_positive",
+                "kernel_combine_like_terms",
+            ],
+        ),
+    ] {
+        let s = solve_ok(problem);
+        let rules: Vec<_> = s.steps.iter().map(|step| step.rule.as_str()).collect();
+        assert_eq!(rules.len(), 6, "{problem}: {rules:?}");
+        assert_eq!(&rules[1..4], expected.as_slice(), "{problem}");
+        for (i, pair) in s.steps.windows(2).enumerate() {
+            assert_eq!(pair[0].after, pair[1].before, "broken link at {i}");
+        }
+        let fourth = &s.steps[3].after;
+        let expected = if problem.starts_with("{2^") {
+            "{x<=2*x}"
+        } else {
+            "{x^4>=0}"
+        };
+        assert_eq!(
+            math_core::canon(fourth).unwrap(),
+            math_core::canon(&super::expression(expected)).unwrap()
+        );
+    }
+}
+
+#[test]
+fn each_rewrite_is_checked_before_using_the_final_answer() {
+    use math_core::ast::SymbolId;
+    use math_core::verify::{VerificationContext, verify_step};
+    let x = SymbolId::new("x");
+    for (input, rule, after) in [
+        ("{2^(x*x^0)<=4^x}", "ineq_nonzero_power", "{2^(x+1)<=4^x}"),
+        ("{2^(x*x^0)<=4^x}", "ineq_common_base", "{2^x<=2^(3*x)}"),
+        (
+            "{(1/4)^(x*(x-2)^0)<(1/2)^3}",
+            "ineq_common_base",
+            "{2^(2*x)<2^(-3)}",
+        ),
+        ("{2^(x*x^0)<=4^x}", "ineq_exp_compare_exponents", "{x>=2*x}"),
+        (
+            "{frac({x^2+2},{root2({x^2+x^0})})>=2}",
+            "ineq_square_positive",
+            "{(x^2+2)^2>=2*(x^2+1)}",
+        ),
+    ] {
+        let s = solve_ok(input);
+        let ctx = VerificationContext::new(&s.problem, Some(&x), &[], &s.domain, None);
+        let mut step = s
+            .steps
+            .iter()
+            .find(|step| step.rule.as_str() == rule)
+            .unwrap()
+            .clone();
+        assert!(
+            verify_step(&ctx, &step, 1).failure.is_none(),
+            "{input} {rule}"
+        );
+        step.after = super::expression(after);
+        assert!(
+            verify_step(&ctx, &step, 1).failure.is_some(),
+            "{input} {rule}"
+        );
+    }
+    let negative = solve_ok("{frac({-x^2-2},{root2({x^2+x^0})})>=2}");
+    assert!(
+        !negative
+            .steps
+            .iter()
+            .any(|s| s.rule.as_str() == "ineq_square_positive")
+    );
+    let positive = solve_ok("{frac({x^2+2},{root2({x^2+x^0})})>=2}");
+    let mut invalid = positive
+        .steps
+        .iter()
+        .find(|s| s.rule.as_str() == "ineq_square_positive")
+        .unwrap()
+        .clone();
+    invalid.before = super::expression("{frac({-x^2-2},{root2({x^2+1})})>=2}");
+    let ctx = VerificationContext::new(&negative.problem, Some(&x), &[], &negative.domain, None);
+    assert!(verify_step(&ctx, &invalid, 1).failure.is_some());
+}

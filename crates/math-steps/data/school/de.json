@@ -1,6 +1,9 @@
 {
   "explanations": {
     "abs_distance_ratio": "Nullstellen des Nenners ausschließen und die Abstände vergleichen",
+    "ineq_nonzero_power": "Potenzen mit Exponent null durch eins ersetzen",
+    "ineq_common_base": "Beide Potenzen mit derselben Basis schreiben",
+    "ineq_square_positive": "Mit der Wurzel multiplizieren und beide Seiten quadrieren",
     "log_variable_base": "Prüfen, ob Argument und Basis positiv sind und die Basis von eins verschieden ist",
     "log_substitution": "Einen Logarithmus als neue Unbekannte wählen und den Definitionsbereich prüfen",
     "power_variable_base": "Die Basis mit eins vergleichen und das Vorzeichen des Exponenten bestimmen",
@@ -25,6 +28,9 @@
     "trig_guarded": "Für jeden Winkel schließen wir Nenner mit dem Wert null aus und prüfen, ob alle Logarithmusargumente positiv und alle Quadratwurzeln definiert sind. Eine Quadratwurzel ist nichtnegativ. Einsetzen in die Ausgangsgleichung deckt einen beim Quadrieren verlorenen Vorzeichenunterschied auf.",
     "trig_inner_range": "Zuerst bestimmen wir die Werte des inneren Sinus oder Kosinus. Nur Werte zwischen minus eins und eins einschließlich der Randwerte sind möglich. Für die verbleibenden Werte lösen wir die trigonometrischen Gleichungen nach dem ursprünglichen Winkel auf.",
     "trig_restricted": "Wir wenden die Bedingungen auf jede periodische Lösungsfamilie an. Bei einem beschränkten Intervall suchen wir alle ganzzahligen Vielfachen der Periode, die den Winkel in das Intervall verschieben. Randpunkte und zusätzliche Vorzeichenbedingungen prüfen wir getrennt.",
+    "ineq_nonzero_power": "Jede Zahl außer null ergibt hoch null den Wert eins. Die Basis muss weiterhin definiert und ungleich null sein.",
+    "ineq_common_base": "Wir wählen eine gemeinsame Basis größer als eins. Beim Potenzieren einer Potenz multiplizieren wir die Exponenten. Einen Kehrwert schreiben wir mit negativem Exponenten.",
+    "ineq_square_positive": "Die Wurzel im Nenner ist positiv. Beim Multiplizieren mit ihr bleibt das Ungleichheitszeichen erhalten. Da beide Seiten positiv sind, bleibt es auch beim Quadrieren erhalten.",
     "log_variable_base": "Argument und Basis müssen positiv sein, die Basis muss von eins verschieden sein. Beim Potenzieren bleibt die Richtung der Ungleichung für Basen über eins erhalten. Für Basen zwischen null und eins kehrt sie sich um. Bei einer Gleichung prüfen wir jede Lösung anhand der ursprünglichen Bedingungen.",
     "trig_inverse_acot": "Der Arkuskotangens liefert einen Winkel zwischen null und einem gestreckten Winkel, ohne die Randwerte. Negative Argumente ergeben stumpfe Winkel. Wir behalten alle zulässigen Winkel und berechnen ihren Kotangens, um das Argument zurückzugewinnen.",
     "trig_sys_linear_subst": "Wir lösen die lineare Beziehung nach einem Winkel auf, dessen Koeffizient ungleich null ist. Wir setzen ihn in die übrigen Gleichungen ein und bestimmen ihn für jede Lösung durch Rücksubstitution. Für jedes Tupel prüfen wir die ursprünglichen Bedingungen.",

@@ -8,6 +8,7 @@ use crate::num::Rat;
 pub(crate) mod bases;
 #[path = "unipoly_sign_guards.rs"]
 mod guarded;
+pub(crate) use guarded::commensurable;
 
 pub(crate) struct Comparison {
     pub value: Coordinates,

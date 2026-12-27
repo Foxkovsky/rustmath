@@ -14,6 +14,8 @@ use std::cmp::Ordering::{self, Equal, Greater, Less};
 use std::collections::BTreeSet;
 #[path = "ineq_bases.rs"]
 mod bases;
+#[path = "ineq_guard_steps.rs"]
+mod reductions;
 
 fn boundaries(c: &C) -> Option<(Vec<P>, Option<Rat>)> {
     let sq = |r: &Rat| r.checked_pow(2).ok();
@@ -307,6 +309,10 @@ pub(super) fn solve(current: &Expr, problem: &Expr, var: &SymbolId) -> Option<Ke
         ));
         steps.push(guard);
     }
+    if !comparison.required.is_empty() {
+        reductions::append(&mut steps, problem, c, var)?;
+    }
+    let current = steps.last().map_or(current, |(_, k)| &k.after);
     if let Some(points) = ineq_steps::critical_points(current, var, &roots) {
         steps.push(points)
     }

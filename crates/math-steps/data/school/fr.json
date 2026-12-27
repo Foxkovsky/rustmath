@@ -1,6 +1,9 @@
 {
   "explanations": {
     "abs_distance_ratio": "Écarter les valeurs qui annulent le dénominateur et comparer les distances",
+    "ineq_nonzero_power": "Remplacer les puissances d’exposant nul par un",
+    "ineq_common_base": "Écrire les deux puissances avec la même base",
+    "ineq_square_positive": "Multiplier par la racine puis élever les deux membres au carré",
     "log_variable_base": "Vérifier que l’argument et la base sont strictement positifs et que la base diffère de un",
     "log_substitution": "Prendre un logarithme pour inconnue et vérifier son domaine de définition",
     "power_variable_base": "Comparer la base à un et déterminer le signe de l’exposant",
@@ -25,6 +28,9 @@
     "trig_guarded": "Pour chaque angle, on écarte les dénominateurs nuls et on vérifie que les arguments des logarithmes sont strictement positifs et que les racines carrées existent. Une racine carrée est positive ou nulle. La substitution dans l’équation initiale révèle toute erreur de signe due à la mise au carré.",
     "trig_inner_range": "On détermine d’abord les valeurs du sinus ou du cosinus intérieur. On élimine celles qui sortent de l’intervalle de moins un à un, bornes comprises. Pour les valeurs restantes, on résout les équations trigonométriques en revenant à l’angle initial.",
     "trig_restricted": "On applique les contraintes à chaque famille périodique. Sur un intervalle borné, on cherche les multiples entiers de la période qui placent l’angle dans l’intervalle. On vérifie séparément les bornes et les éventuelles conditions de signe.",
+    "ineq_nonzero_power": "Tout nombre non nul élevé à la puissance zéro vaut un. La base doit toujours être définie et non nulle.",
+    "ineq_common_base": "Choisissons une base commune supérieure à un. Pour élever une puissance à une autre puissance, on multiplie les exposants. Un exposant négatif permet d’écrire l’inverse.",
+    "ineq_square_positive": "La racine au dénominateur est positive. La multiplication par cette racine conserve le sens de l’inégalité. Les deux membres étant positifs, le passage au carré le conserve aussi.",
     "log_variable_base": "L’argument et la base doivent être strictement positifs et la base doit être différente de un. Le passage aux puissances conserve le sens de l’inégalité pour une base supérieure à un et l’inverse pour une base comprise entre zéro et un. Dans une équation, on vérifie chaque racine avec les restrictions initiales.",
     "trig_inverse_acot": "L’arc cotangente donne un angle strictement compris entre zéro et un angle plat. Un argument négatif donne un angle obtus. On conserve tous les angles admissibles et on prend leur cotangente pour retrouver l’argument.",
     "trig_sys_linear_subst": "On isole dans la relation linéaire un angle de coefficient non nul. On le remplace dans les autres équations puis on le retrouve pour chaque solution. On vérifie les restrictions initiales pour chaque n-uplet.",

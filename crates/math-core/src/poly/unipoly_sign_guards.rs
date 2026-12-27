@@ -108,8 +108,16 @@ fn exponents(e: &Expr) -> Option<Expr> {
     } else {
         (b, negated(a)?)
     };
+    let [(_, p, u), (_, q, v)] = commensurable(left, &right)?;
+    Some(Expr::add(vec![
+        Expr::mul(vec![Expr::int(p), u]),
+        Expr::mul(vec![Expr::int(-q), v]),
+    ]))
+}
+/// Bases, signed scales and exponents, expressed relative to a base above one.
+pub(crate) fn commensurable(left: &Expr, right: &Expr) -> Option<[(Rat, i64, Expr); 2]> {
     let (l, u) = power(left)?;
-    let (r, v) = power(&right)?;
+    let (r, v) = power(right)?;
     let direction = |base: &Rat| {
         if base.is_one() {
             0
@@ -124,10 +132,7 @@ fn exponents(e: &Expr) -> Option<Expr> {
     } else {
         l.common_exponents(&r)?
     };
-    Some(Expr::add(vec![
-        Expr::mul(vec![Expr::int(p), u]),
-        Expr::mul(vec![Expr::int(-q), v]),
-    ]))
+    Some([(l, p, u), (r, q, v)])
 }
 
 fn scalar(e: &Expr, x: &SymbolId, required: &mut Vec<C>) -> Option<C> {

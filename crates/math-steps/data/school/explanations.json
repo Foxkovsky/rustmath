@@ -3,6 +3,27 @@
     "arity": 0,
     "templates": {"default": "Exclude zeros of the denominator and compare the distances", "ru": "Исключим нули знаменателя и сравним расстояния"}
   },
+  "ineq_nonzero_power": {
+    "arity": 0,
+    "templates": {
+      "default": "Replace zeroth powers with one",
+      "ru": "Заменим нулевые степени единицей"
+    }
+  },
+  "ineq_common_base": {
+    "arity": 0,
+    "templates": {
+      "default": "Write both powers with the same base",
+      "ru": "Приведём степени к общему основанию"
+    }
+  },
+  "ineq_square_positive": {
+    "arity": 0,
+    "templates": {
+      "default": "Multiply by the square root and square both sides",
+      "ru": "Умножим на корень и возведём обе части в квадрат"
+    }
+  },
   "log_variable_base": {
     "arity": 0,
     "templates": {

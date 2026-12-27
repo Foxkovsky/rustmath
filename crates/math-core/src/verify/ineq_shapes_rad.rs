@@ -149,7 +149,7 @@ fn rational_sqrt_zero(left: &Expr, right: &Expr, var: &SymbolId) -> Option<(Expr
     }
 }
 
-fn parse_rational_sqrt(expr: &Expr, var: &SymbolId) -> Option<(Expr, Expr, bool)> {
+pub(super) fn parse_rational_sqrt(expr: &Expr, var: &SymbolId) -> Option<(Expr, Expr, bool)> {
     let mut factors = Vec::new();
     flatten_mul(expr, &mut factors);
     let mut sqrt_term: Option<(Expr, bool)> = None;

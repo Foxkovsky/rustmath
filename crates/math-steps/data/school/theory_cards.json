@@ -9,6 +9,36 @@
     },
     "example": {"before": "{abs({x})-abs({x-3})=3}", "after": "{x>=3}"}
   },
+  "ineq_nonzero_power": {
+    "formula": "a ≠ 0 ⇒ a^0 = 1",
+    "formula_spans_en": [{"k": "math", "proto": "{neq({a},{0})}"}, {"k": "text", "text": " ⇒ "}, {"k": "math", "proto": "{a^0=1}"}],
+    "formula_spans_ru": [{"k": "math", "proto": "{neq({a},{0})}"}, {"k": "text", "text": " ⇒ "}, {"k": "math", "proto": "{a^0=1}"}],
+    "text": {
+      "en": "Any nonzero number raised to the zeroth power equals one. The base must still be defined and nonzero.",
+      "ru": "Любое ненулевое число в нулевой степени равно единице. Условия на основание сохраняем. Оно должно быть определено и отлично от нуля."
+    },
+    "example": {"before": "{5^0+3}", "after": "{1+3}"}
+  },
+  "ineq_common_base": {
+    "formula": "(b^m)^x = b^(mx) for b > 0",
+    "formula_spans_en": [{"k": "math", "proto": "{b>0}"}, {"k": "text", "text": " ⇒ "}, {"k": "math", "proto": "{(b^m)^x=b^(m*x)}"}],
+    "formula_spans_ru": [{"k": "math", "proto": "{b>0}"}, {"k": "text", "text": " ⇒ "}, {"k": "math", "proto": "{(b^m)^x=b^(m*x)}"}],
+    "text": {
+      "en": "Choose a common base greater than one. Raising a power to a power multiplies the exponents. A reciprocal contributes a negative exponent.",
+      "ru": "Выберем общее основание больше единицы. При возведении степени в степень показатели перемножаются. Обратное число записываем с отрицательным показателем."
+    },
+    "example": {"before": "{2^x<=4^x}", "after": "{2^x<=2^(2*x)}"}
+  },
+  "ineq_square_positive": {
+    "formula": "a/√b ≥ c ⇔ a² ≥ c²b for a, b, c > 0",
+    "formula_spans_en": [{"k": "math", "proto": "{a>0}"}, {"k": "text", "text": ", "}, {"k": "math", "proto": "{b>0}"}, {"k": "text", "text": ", "}, {"k": "math", "proto": "{c>0}"}, {"k": "text", "text": " ⇒ "}, {"k": "math", "proto": "{frac({a},{root2({b})})>=c}"}, {"k": "text", "text": " ⇔ "}, {"k": "math", "proto": "{a^2>=c^2*b}"}],
+    "formula_spans_ru": [{"k": "math", "proto": "{a>0}"}, {"k": "text", "text": ", "}, {"k": "math", "proto": "{b>0}"}, {"k": "text", "text": ", "}, {"k": "math", "proto": "{c>0}"}, {"k": "text", "text": " ⇒ "}, {"k": "math", "proto": "{frac({a},{root2({b})})>=c}"}, {"k": "text", "text": " ⇔ "}, {"k": "math", "proto": "{a^2>=c^2*b}"}],
+    "text": {
+      "en": "The square root in the denominator is positive, so multiplying by it preserves the inequality. Both sides are now positive, so squaring also preserves the inequality.",
+      "ru": "Корень в знаменателе положителен, поэтому умножение на него сохраняет знак неравенства. Обе части положительны, значит, при возведении в квадрат знак тоже сохранится."
+    },
+    "example": {"before": "{frac({6},{root2({x^2+1})})>=2}", "after": "{36>=4*(x^2+1)}"}
+  },
   "log_variable_base": {
     "formula": "log_b(u) = t ⇔ u = b^t (u > 0, b > 0, b ≠ 1)",
     "formula_spans_en": [

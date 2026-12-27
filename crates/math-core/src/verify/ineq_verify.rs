@@ -16,6 +16,9 @@ use super::obligations::VerificationContext;
 use super::solution::difference_expr;
 use super::{eval, exact_eval, interval_scan};
 
+#[path = "ineq_guard_steps.rs"]
+mod reductions;
+
 fn flip(op: RelOp) -> RelOp {
     match op {
         RelOp::Lt => RelOp::Gt,
@@ -57,6 +60,9 @@ pub(crate) fn check_inequality_preserved(
         None => {
             if flipped || op1 != op2 {
                 return Some(VerifyFailure::InequalityDirectionInvalid);
+            }
+            if let Some(ok) = reductions::check(ctx, step) {
+                return (!ok).then_some(VerifyFailure::NonZeroResidual);
             }
             let before = difference_expr(l1, r1);
             let after = difference_expr(l2, r2);

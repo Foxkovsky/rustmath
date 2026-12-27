@@ -1,6 +1,9 @@
 {
   "explanations": {
     "abs_distance_ratio": "Excluir los ceros del denominador y comparar las distancias",
+    "ineq_nonzero_power": "Sustituir las potencias de exponente cero por uno",
+    "ineq_common_base": "Escribir ambas potencias con la misma base",
+    "ineq_square_positive": "Multiplicar por la raíz y elevar ambos lados al cuadrado",
     "log_variable_base": "Comprobar que el argumento y la base sean positivos y que la base no sea uno",
     "log_substitution": "Tomar un logaritmo como incógnita y comprobar su dominio",
     "power_variable_base": "Comparar la base con uno y determinar el signo del exponente",
@@ -25,6 +28,9 @@
     "trig_guarded": "Para cada ángulo, descartamos denominadores nulos y comprobamos que los argumentos de los logaritmos sean positivos y las raíces cuadradas estén definidas. Una raíz cuadrada es no negativa. Al sustituir en la ecuación original se detectan los cambios de signo introducidos al elevar al cuadrado.",
     "trig_inner_range": "Primero hallamos los valores del seno o coseno interior. Descartamos los que quedan fuera del intervalo de menos uno a uno, con ambos extremos incluidos. Para cada valor restante, resolvemos la ecuación trigonométrica en el ángulo original.",
     "trig_restricted": "Aplicamos las restricciones a cada familia periódica. Si el intervalo es acotado, buscamos los múltiplos enteros del período que sitúan el ángulo dentro de él. Comprobamos por separado los extremos y las condiciones de signo adicionales.",
+    "ineq_nonzero_power": "Todo número distinto de cero elevado a cero vale uno. La base debe seguir definida y ser distinta de cero.",
+    "ineq_common_base": "Elegimos una base común mayor que uno. Al elevar una potencia a otra se multiplican los exponentes. El recíproco se expresa con un exponente negativo.",
+    "ineq_square_positive": "La raíz del denominador es positiva, así que al multiplicar por ella se conserva el sentido de la desigualdad. Ambos lados son positivos y al elevarlos al cuadrado también se conserva el sentido.",
     "log_variable_base": "El argumento y la base deben ser positivos y la base debe ser distinta de uno. Al pasar a potencias, el sentido de la desigualdad se conserva si la base es mayor que uno y se invierte si está entre cero y uno. En una ecuación se comprueba cada raíz con las restricciones iniciales.",
     "trig_inverse_acot": "La arcocotangente toma valores entre cero y un ángulo llano, sin incluir los extremos. A los argumentos negativos les corresponden ángulos obtusos. Conservamos todos los ángulos admisibles y calculamos sus cotangentes para recuperar el argumento.",
     "trig_sys_linear_subst": "Despejamos un ángulo con coeficiente no nulo en la relación lineal. Sustituimos en las demás ecuaciones y recuperamos el ángulo para cada solución. Comprobamos las restricciones iniciales en cada tupla.",

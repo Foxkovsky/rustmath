@@ -49,7 +49,7 @@ pub(super) fn interval_spans(var: &SymbolId, intervals: &[Interval]) -> Vec<Text
     ]
 }
 
-pub(super) fn absolute(step: &Step) -> Option<(RelOp, &Expr, &Expr, &SymbolId, &Expr)> {
+fn absolute(step: &Step) -> Option<(RelOp, &Expr, &Expr, &SymbolId, &Expr)> {
     let StepDetail::Calculations(lines) = step.detail.as_ref()? else {
         return None;
     };
@@ -104,6 +104,20 @@ fn label_residual(card: &mut StepCard, problem: &Expr) {
         .push(math(Expr::rel(RelOp::Eq, f, residual)));
 }
 
+fn original_radical(step: &Step, first: &Step) -> bool {
+    first.rule.as_str() == "ineq_radical_domain" && step.before == first.before
+}
+
+pub(super) fn critical_theory(step: &Step, first: &Step) -> &'static str {
+    if absolute(step).is_some() {
+        "ineq_abs_split"
+    } else if original_radical(step, first) {
+        "radical_eq_isolate_square"
+    } else {
+        "ineq_find_critical_points"
+    }
+}
+
 pub(super) fn focus(card: &mut StepCard, step: &Step, first: &Step) {
     let radical = first.rule.as_str() == "ineq_radical_domain";
     if card.rule_id == "ineq_test_intervals" && (radical || absolute(first).is_some()) {
@@ -112,7 +126,11 @@ pub(super) fn focus(card: &mut StepCard, step: &Step, first: &Step) {
     if card.rule_id != "ineq_find_critical_points" {
         return;
     }
-    if radical && let Expr::Rel(_, left, right) = &first.before {
+    // After a rewrite the chart also includes excluded points. Equating the
+    // original radical to the right side would present those as valid zeros.
+    if original_radical(step, first)
+        && let Expr::Rel(_, left, right) = &first.before
+    {
         card.title_spans = vec![math(Expr::rel(RelOp::Eq, *left.clone(), *right.clone()))];
         if let Some(StepDetail::Calculations(lines)) = &step.detail
             && lines.iter().all(|line| line.lhs.is_none())
