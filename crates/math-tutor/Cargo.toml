@@ -1,0 +1,13 @@
+[package]
+name = "math-tutor"
+version = "5.0.0-alpha.1"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+rustmath = { path = "../rustmath" }
+
+[lints]
+workspace = true

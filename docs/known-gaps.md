@@ -38,6 +38,12 @@ different trust boundaries.
   free real variable is supported by this route. Multi-variable statements,
   nonalgebraic functions and general operations on radicals remain outside it.
 
+- `math-tutor` derives real affine equations over rational coefficients.
+  It checks the original answer in both preview and full presentations.
+  The full path also verifies each proposed operation and samples both
+  lines with exact rational coordinates. Division by a variable with
+  excluded inputs needs a separate guarded method.
+
 ## Transfer inventory
 
 | Area | Existing consumer | Required evidence to retire the existing route |

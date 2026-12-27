@@ -613,6 +613,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "math-tutor"
+version = "5.0.0-alpha.1"
+dependencies = [
+ "rustmath",
+]
+
+[[package]]
 name = "memchr"
 version = "2.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
