@@ -7,6 +7,7 @@
 mod arithmetic;
 mod basis;
 mod expression;
+pub mod image;
 mod table;
 mod wire;
 

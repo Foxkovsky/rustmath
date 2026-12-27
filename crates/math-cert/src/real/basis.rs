@@ -66,10 +66,6 @@ impl Line {
         Ok(Self { basis, cells })
     }
 
-    pub(super) fn len(&self) -> usize {
-        self.cells.len()
-    }
-
     pub(super) fn locations(&self) -> impl Iterator<Item = Location> + '_ {
         self.cells.iter().enumerate().map(|(i, p)| match p {
             Position::Rational(q) if i % 2 == 0 => Location::Interior {
@@ -78,10 +74,21 @@ impl Line {
             _ => Location::Boundary { index: i / 2 },
         })
     }
+}
+
+pub(super) trait SignDomain {
+    fn len(&self) -> usize;
+    fn signs(&self, p: &[Q], m: &mut Meter<'_>) -> Result<Vec<i8>>;
+}
+
+impl SignDomain for Line {
+    fn len(&self) -> usize {
+        self.cells.len()
+    }
 
     /// Every zero of p is a zero of the basis. At an isolated algebraic
     /// point, the square-free part detects even-multiplicity zeros as well.
-    pub(super) fn signs(&self, p: &[Q], m: &mut Meter<'_>) -> Result<Vec<i8>> {
+    fn signs(&self, p: &[Q], m: &mut Meter<'_>) -> Result<Vec<i8>> {
         m.pay(self.len(), self.len())?;
         if p.len() <= 1 {
             return Ok(vec![p.first().map_or(0, Q::sign_i8); self.len()]);

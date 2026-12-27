@@ -124,30 +124,54 @@ impl Meter<'_> {
     }
 }
 
-/// Count distinct roots of a square-free polynomial on the whole real line.
-/// Sign variation at infinity depends only on the leading term.
+/// Count roots over the whole line and require a square-free cover.
 pub(super) fn root_count(p: &[Q], m: &mut Meter<'_>) -> Result<usize> {
+    usize::try_from(tarski(p, None, None, m)?).map_err(|_| CertError::NonCanonicalWitness)
+}
+
+/// Signed sum of h over the roots of p. With no h, count roots and
+/// require gcd(p,p') = 1. Finite endpoints must not be roots of p.
+/// Subtracting a multiple of p from p' h preserves the Cauchy index.
+/// The two endpoint variations omit zeros independently.
+pub(super) fn tarski(
+    p: &[Q],
+    h: Option<&[Q]>,
+    bounds: Option<(&Q, &Q)>,
+    m: &mut Meter<'_>,
+) -> Result<isize> {
     m.coefficients(p.len())?;
-    let (mut a, mut d) = (p.to_vec(), poly_q::poly_deriv(p, m.bits())?);
-    let mut left = 0usize;
-    let mut right = 0usize;
-    let mut prev = (0, 0);
+    let (mut a, mut d) = (p.to_vec(), m.derivative(p)?);
+    if let Some(h) = h {
+        let r = m.divide(h, p)?.1;
+        let product = m.product(&d, &r)?;
+        d = m.divide(&product, p)?.1;
+    }
+    let mut total = 0isize;
+    let mut prev = [0, 0];
     loop {
-        let high = a.last().ok_or(CertError::NonCanonicalWitness)?.sign_i8();
-        let low = if a.len() % 2 == 0 { -high } else { high };
-        left += usize::from(low * prev.0 < 0);
-        right += usize::from(high * prev.1 < 0);
-        prev = (low, high);
+        let pair = if let Some((lo, hi)) = bounds {
+            [m.eval(&a, lo)?, m.eval(&a, hi)?]
+        } else {
+            let high = a.last().ok_or(CertError::NonCanonicalWitness)?.sign_i8();
+            [if a.len() % 2 == 0 { -high } else { high }, high]
+        };
+        for ((last, sign), weight) in prev.iter_mut().zip(pair).zip([1, -1]) {
+            if *last * sign < 0 {
+                total += weight;
+            }
+            if sign != 0 {
+                *last = sign;
+            }
+        }
         if d.is_empty() {
-            if a.len() != 1 {
+            if h.is_none() && a.len() != 1 {
                 return Err(CertError::NonCanonicalWitness);
             }
-            return left
-                .checked_sub(right)
-                .ok_or(CertError::NonCanonicalWitness);
+            return Ok(total);
         }
         let r = m.divide(&a, &d)?.1;
         a = d;
+        // Only positive rescaling preserves variations.
         d = if let Some(c) = r.last() {
             let k = Q::one().neg().checked_div(&c.abs(), m.bits())?;
             m.coefficients(r.len())?;

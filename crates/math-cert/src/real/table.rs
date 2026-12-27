@@ -2,7 +2,7 @@
 
 use super::{
     Cell, Decision, Goal, Meter, Order, Report, Request, Result, State,
-    basis::Line,
+    basis::{Line, SignDomain},
     expression::{Value, read},
 };
 use crate::CertError;
@@ -91,8 +91,12 @@ fn decide(goal: Goal, cells: &[Cell]) -> Decision {
     }
 }
 
-pub(super) fn evaluate(request: &Request, line: &Line, m: &mut Meter<'_>) -> Result<Report> {
-    m.pay(line.len(), line.len().saturating_mul(2 * size_of::<Cell>()))?;
+pub(super) fn admitted(
+    request: &Request,
+    line: &dyn SignDomain,
+    m: &mut Meter<'_>,
+) -> Result<Vec<bool>> {
+    m.pay(line.len(), line.len())?;
     let mut admitted = vec![true; line.len()];
     for assumption in &request.assumptions {
         let Value::Predicate(test) = read(assumption, &request.variable, line, m, false)? else {
@@ -102,6 +106,12 @@ pub(super) fn evaluate(request: &Request, line: &Line, m: &mut Meter<'_>) -> Res
             *ok &= v == True;
         }
     }
+    Ok(admitted)
+}
+
+pub(super) fn evaluate(request: &Request, line: &Line, m: &mut Meter<'_>) -> Result<Report> {
+    m.pay(line.len(), line.len().saturating_mul(2 * size_of::<Cell>()))?;
+    let admitted = admitted(request, line, m)?;
     let inputs = request
         .inputs
         .iter()

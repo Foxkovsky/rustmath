@@ -237,6 +237,33 @@ Inputs use true, false and undefined constant equations. Cases with empty
 overlap must remain unresolved. The models leave atom interpretation and
 correspondence with the running Rust implementation as obligations.
 
+## Version 2 point evaluation
+
+`math_cert::real::image::verify` binds one scalar program, its premises and
+a chosen argument. The report itself supplies the witness. It states either
+that a premise was not true, that the admitted point was undefined, or that
+the result equals a proposed exact number. Every isolated number must have
+a monic square-free polynomial and exactly one real root strictly inside
+the supplied rational bounds. Neither endpoint may be a root.
+
+At an isolated root `r` of `p`, the checker computes signs by the
+[Sturm–Tarski theorem](https://arxiv.org/pdf/1506.08238#page=9). It takes the
+difference in endpoint variations of the signed remainder sequence for
+`p` and `p' h mod p`. The interval contains one root, so this sum gives
+the sign of `h(r)`, including zero when only some factors of `p` divide `h`.
+Using `h = 1` also counts roots. The original, unreduced expression and
+intermediate restrictions are evaluated on this single point.
+
+For an admitted defined value `A(r)/B(r)`, the checker first establishes
+`B(r) ≠ 0`. A rational answer `q` requires `A(r) − q B(r) = 0`. An isolated
+answer requires strict comparisons with **both** bounds and vanishing
+of `B^deg(H) H(A/B)` at `r` for its proposed polynomial `H`. A homogeneous
+Horner pass reduces intermediate degrees modulo `p` without division by
+`B`. Thus an unrelated pole at a different root cannot invalidate the
+claim. Evaluating at a supplied point establishes no assertion about
+where that point came from. Retain the original solve certificate when
+membership in an earlier solution set matters.
+
 ## Version 2 affine spaces
 
 `math_cert::linear` checks a real system with rational coefficients.

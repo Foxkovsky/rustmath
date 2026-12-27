@@ -4,7 +4,7 @@
 use super::{
     Meter, Op, Program, Result, State, Term,
     arithmetic::{P, constant, decimal},
-    basis::Line,
+    basis::SignDomain,
 };
 use crate::{CertError, ExactRat as Q};
 use State::{False, True, Undefined};
@@ -25,7 +25,7 @@ pub(super) struct Scalar {
 }
 
 impl Scalar {
-    fn new(p: P, line: &Line) -> Self {
+    fn new(p: P, line: &dyn SignDomain) -> Self {
         Self {
             p,
             q: vec![Q::one()],
@@ -63,6 +63,15 @@ impl Scalar {
         Ok(Self::checked(numerator, denominator, self.valid))
     }
 
+    pub(super) fn at_point(self) -> Result<Option<(P, P)>> {
+        self.plain()?;
+        match self.valid.as_slice() {
+            [true] => Ok(Some((self.p, self.q))),
+            [false] => Ok(None),
+            _ => Err(CertError::InvalidTargetArity),
+        }
+    }
+
     fn plain(&self) -> Result<()> {
         if self.form != Form::Plain {
             return Err(CertError::UnsupportedOperator);
@@ -96,7 +105,7 @@ impl Scalar {
         Ok(result)
     }
 
-    fn pow(&self, exponent: &Self, line: &Line, m: &mut Meter<'_>) -> Result<Self> {
+    fn pow(&self, exponent: &Self, line: &dyn SignDomain, m: &mut Meter<'_>) -> Result<Self> {
         let exponent = exponent.constant(m)?.canonical();
         if exponent == "1/2" {
             return self.unary(Op::Sqrt, m);
@@ -136,7 +145,7 @@ impl Scalar {
         ))
     }
 
-    fn binary(&self, op: Op, r: &Self, line: &Line, m: &mut Meter<'_>) -> Result<Self> {
+    fn binary(&self, op: Op, r: &Self, line: &dyn SignDomain, m: &mut Meter<'_>) -> Result<Self> {
         self.plain()?;
         r.plain()?;
         let mut valid = self
@@ -173,7 +182,11 @@ impl Scalar {
         m.product(&self.p, second)
     }
 
-    pub(super) fn signs(&self, line: &Line, m: &mut Meter<'_>) -> Result<Vec<Option<i8>>> {
+    pub(super) fn signs(
+        &self,
+        line: &dyn SignDomain,
+        m: &mut Meter<'_>,
+    ) -> Result<Vec<Option<i8>>> {
         let p = line.signs(&self.p, m)?;
         let q = line.signs(&self.q, m)?;
         Ok((0..line.len())
@@ -194,7 +207,7 @@ impl Scalar {
     pub(super) fn compare(
         &self,
         r: &Self,
-        line: &Line,
+        line: &dyn SignDomain,
         m: &mut Meter<'_>,
     ) -> Result<Vec<OrderingCell>> {
         m.pay(line.len(), line.len().saturating_mul(16))?;
@@ -308,7 +321,12 @@ fn logic(op: Op, l: State, r: State) -> State {
     }
 }
 
-fn require(value: &Value, operands: &[&Value], line: &Line, m: &mut Meter<'_>) -> Result<Value> {
+fn require(
+    value: &Value,
+    operands: &[&Value],
+    line: &dyn SignDomain,
+    m: &mut Meter<'_>,
+) -> Result<Value> {
     m.pay(line.len(), line.len().saturating_mul(4))?;
     let mut valid = vec![true; line.len()];
     for dependency in operands {
@@ -347,7 +365,7 @@ fn require(value: &Value, operands: &[&Value], line: &Line, m: &mut Meter<'_>) -
     })
 }
 
-fn apply(op: Op, args: &[&Value], line: &Line, m: &mut Meter<'_>) -> Result<Value> {
+fn apply(op: Op, args: &[&Value], line: &dyn SignDomain, m: &mut Meter<'_>) -> Result<Value> {
     use Value::{Predicate as B, Reals, Scalar as S};
     let result = match (op, args) {
         (Op::Negate | Op::Abs | Op::Sqrt, [S(x)]) => S(x.unary(op, m)?),
@@ -395,7 +413,7 @@ fn apply(op: Op, args: &[&Value], line: &Line, m: &mut Meter<'_>) -> Result<Valu
 pub(super) fn read(
     program: &Program,
     var: &str,
-    line: &Line,
+    line: &dyn SignDomain,
     m: &mut Meter<'_>,
     differentiate: bool,
 ) -> Result<Value> {
