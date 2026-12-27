@@ -29,7 +29,7 @@ pub fn solve(input: &Expr, opts: &Opts) -> Result<Solution, Unsupported> {
 /// Returns [`Unsupported`] for out-of-scope constructs, exhausted step
 /// budgets, or when every candidate method fails independent verification.
 pub fn solve_with_report(input: &Expr, opts: &Opts) -> Result<(Solution, Report), Unsupported> {
-    if has_unsupported_macro_symbol(input) {
+    if has_invalid_protocol_symbol(input) {
         return Err(Unsupported::OutOfScope("unsupported_operator"));
     }
     if let Ok(Some(res)) = super::opt_v43::try_solve(input, opts) {
@@ -393,7 +393,7 @@ fn first_branch_failure(
     None
 }
 
-fn has_unsupported_macro_symbol(input: &Expr) -> bool {
+fn has_invalid_protocol_symbol(input: &Expr) -> bool {
     // Reject unparsed LaTeX floor/ceiling/ellipsis command names (single symbol or implicit-mul letter sequence).
     if input.free_symbols().iter().any(|s| {
         matches!(
@@ -403,10 +403,13 @@ fn has_unsupported_macro_symbol(input: &Expr) -> bool {
     }) {
         return true;
     }
-    has_split_macro_product(input)
+    has_invalid_protocol_node(input)
 }
 
-fn has_split_macro_product(expr: &Expr) -> bool {
+fn has_invalid_protocol_node(expr: &Expr) -> bool {
+    if crate::ast::binders::invalid_set_marker(expr) {
+        return true;
+    }
     if matches!(expr, Expr::Mul(_)) {
         let mut syms = Vec::new();
         collect_mul_symbols(expr, &mut syms);
@@ -424,7 +427,7 @@ fn has_split_macro_product(expr: &Expr) -> bool {
             return true;
         }
     }
-    expr.any_child(has_split_macro_product)
+    expr.any_child(has_invalid_protocol_node)
 }
 
 fn collect_mul_symbols<'a>(expr: &'a Expr, out: &mut Vec<&'a str>) {

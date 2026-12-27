@@ -13,6 +13,15 @@ pub(crate) fn call_args<'a>(expr: &'a Expr, tag: &str, arity: usize) -> Option<&
     }
 }
 
+/// The editor encodes nullary set constants with a single zero argument.
+/// Discarding any other payload could silently introduce a variable or a pole.
+pub(crate) fn invalid_set_marker(expr: &Expr) -> bool {
+    matches!(expr, Expr::FuncCall {name, order, args}
+        if matches!(name.as_str(), "set_R" | "set_R2" | "set_Z" | "set_Z0" |
+           "set_Z2" | "set_N" | "set_Q" | "set_empty")
+        && (*order != 0 || !matches!(args.as_slice(), [Expr::Int(i)] if i.is_zero())))
+}
+
 /// Separate a membership guard from the other conjunct without dropping its domain.
 pub(crate) fn membership_conjunction(expr: &Expr) -> Option<(&Expr, &Expr)> {
     let terms = match expr {

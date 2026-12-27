@@ -333,3 +333,6 @@ mod trees;
 
 #[path = "v43_param_domains/radical.rs"]
 mod radical;
+
+#[path = "v43_param_domains/poles.rs"]
+mod poles;

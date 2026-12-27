@@ -14,33 +14,34 @@ use super::super::parametric_helpers::substitute_into;
 
 pub(super) fn intrinsic_domain(problem: &Expr) -> Domain {
     let mut required = BTreeSet::new();
-    collect_neg_pow_denoms(problem, &mut required);
+    collect_power_guards(problem, &mut required);
     Domain {
         base_set: BaseSet::Real,
         constraints: required,
     }
 }
 
-fn collect_neg_pow_denoms(expr: &Expr, out: &mut BTreeSet<Constraint>) {
+fn collect_power_guards(expr: &Expr, out: &mut BTreeSet<Constraint>) {
     if let Expr::Pow(base, exp) = expr {
         if let Expr::Int(v) = exp.as_ref()
-            && v.is_negative()
+            && !v.is_positive()
+            && !base.free_symbols().is_empty()
         {
             out.insert(Constraint::NonZero(base.as_ref().clone()));
         }
-        collect_neg_pow_denoms(base, out);
-        collect_neg_pow_denoms(exp, out);
+        collect_power_guards(base, out);
+        collect_power_guards(exp, out);
         return;
     }
     match expr {
         Expr::Add(xs) | Expr::Mul(xs) | Expr::System(xs) | Expr::Func(_, xs) => {
             for item in xs {
-                collect_neg_pow_denoms(item, out);
+                collect_power_guards(item, out);
             }
         }
         Expr::Rel(_, a, b) => {
-            collect_neg_pow_denoms(a, out);
-            collect_neg_pow_denoms(b, out);
+            collect_power_guards(a, out);
+            collect_power_guards(b, out);
         }
         _ => {}
     }

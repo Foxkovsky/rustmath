@@ -4,7 +4,6 @@
 use std::collections::BTreeSet;
 
 use crate::ast::{Expr, FuncKind, RelOp, SymbolId};
-use crate::poly::multivar::MultiPoly;
 use crate::poly::rational::extract_multivar_rational;
 
 use super::ir::{VBiPoly, VEnd, VPred};
@@ -248,60 +247,10 @@ fn try_parse_factored_vrel(
     x: &SymbolId,
     param: &SymbolId,
 ) -> Option<VPred> {
-    let (mut nums, mut dens) = (Vec::new(), Vec::new());
-    if !collect_vfactors(expr, x, param, 1, &mut nums, &mut dens) {
-        return None;
-    }
-    if nums.len() + dens.len() <= 1 && nums.iter().all(|(_, e)| *e == 1) && dens.is_empty() {
-        return None;
-    }
+    let factors = crate::poly::sign_product::quadratic_factors(expr, x, param, const_i64_tcb)?;
     Some(VPred::FactoredRel {
         op,
-        num_factors: nums,
-        den_factors: dens,
+        num_factors: factors.numerator,
+        den_factors: factors.denominator,
     })
-}
-
-fn collect_vfactors(
-    expr: &Expr,
-    x: &SymbolId,
-    param: &SymbolId,
-    mult: i32,
-    nums: &mut Vec<(VBiPoly, u32)>,
-    dens: &mut Vec<(VBiPoly, u32)>,
-) -> bool {
-    match expr {
-        Expr::Mul(items) => items
-            .iter()
-            .all(|it| collect_vfactors(it, x, param, mult, nums, dens)),
-        Expr::Pow(b, e) => {
-            let Some(k) = const_i64_tcb(e).and_then(|v| i32::try_from(v).ok()) else {
-                return false;
-            };
-            if k == 0 || k.unsigned_abs() > 8 {
-                return false;
-            }
-            let Some(next) = mult.checked_mul(k) else {
-                return false;
-            };
-            collect_vfactors(b, x, param, next, nums, dens)
-        }
-        other => {
-            let Ok(Some(mp)) = MultiPoly::from_expr(other) else {
-                return false;
-            };
-            if mp.degree_in(x) > 2 {
-                return false;
-            }
-            let Some(bp) = VBiPoly::from_multi(&mp, x, param) else {
-                return false;
-            };
-            if mult > 0 {
-                nums.push((bp, mult.unsigned_abs()));
-            } else {
-                dens.push((bp, mult.unsigned_abs()));
-            }
-            true
-        }
-    }
 }

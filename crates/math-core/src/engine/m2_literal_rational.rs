@@ -76,10 +76,16 @@ fn power_parts(base: &Expr, exponent: &Expr) -> Result<Option<RationalParts>, Un
     let Some((numer, denom, guards)) = rational_parts(base)? else {
         return Ok(None);
     };
-    if value.is_negative() {
+    if !value.is_positive() {
         if numer.is_zero() {
-            return Err(Unsupported::OutOfScope("division_by_zero"));
+            return Err(Unsupported::OutOfScope(if power == 0 {
+                "indeterminate_zero_pow_zero"
+            } else {
+                "division_by_zero"
+            }));
         }
+        // The inverse and the zeroth power both require a nonzero base.
+        // At power zero the two powered polynomials are both one.
         let guard = Constraint::non_zero(numer.to_expr());
         Ok(Some((
             denom.checked_pow(power)?,

@@ -247,7 +247,7 @@ fn reserved_symbol(expr: &Expr) -> bool {
         | Expr::EvalBar { var, .. } => var.as_ref().is_some_and(reserved_name),
         _ => false,
     };
-    own || expr.any_child(reserved_symbol)
+    own || crate::ast::binders::invalid_set_marker(expr) || expr.any_child(reserved_symbol)
 }
 
 fn precheck_step(ctx: &VerificationContext<'_>, step: &Step) -> Option<VerifyFailure> {

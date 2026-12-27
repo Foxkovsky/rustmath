@@ -52,30 +52,10 @@ fn extract_syntactic_product(op: RelOp, expr: &Expr, var: &SymbolId) -> Option<F
         lead_factors: Vec::new(),
         factors: Vec::new(),
     };
-    walk_product(expr, 1, var, &mut fp)?;
+    crate::poly::sign_product::visit(expr, const_i64, |mp, mult| {
+        decompose_poly(mp, mult, var, &mut fp)
+    })?;
     Some(fp)
-}
-
-fn walk_product(expr: &Expr, mult: i32, var: &SymbolId, fp: &mut FactoredParam) -> Option<()> {
-    match expr {
-        Expr::Mul(items) => {
-            for it in items {
-                walk_product(it, mult, var, fp)?;
-            }
-            Some(())
-        }
-        Expr::Pow(base, exp) => {
-            let k = const_i64(exp).and_then(|v| i32::try_from(v).ok())?;
-            if k == 0 || k.unsigned_abs() > 8 {
-                return None;
-            }
-            walk_product(base, mult.checked_mul(k)?, var, fp)
-        }
-        other => {
-            let mp = MultiPoly::from_expr(other).ok()??;
-            decompose_poly(&mp, mult, var, fp)
-        }
-    }
 }
 
 fn decompose_poly(mp: &MultiPoly, mult: i32, var: &SymbolId, fp: &mut FactoredParam) -> Option<()> {

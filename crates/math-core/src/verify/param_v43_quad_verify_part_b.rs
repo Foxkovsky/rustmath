@@ -193,32 +193,12 @@ fn empty_vfactored(op: RelOp, params: &[SymbolId]) -> VFactored {
 
 fn walk_top(op: RelOp, expr: &Expr, var: &SymbolId, params: &[SymbolId]) -> Option<VFactored> {
     let mut vf = empty_vfactored(op, params);
-    walk_prod_tcb(expr, 1, var, &mut vf)?;
+    crate::poly::sign_product::visit(
+        expr,
+        |exp| exact_eval::as_int(exp)?.to_i64(),
+        |mp, mult| decompose_tcb(mp, mult, var, &mut vf),
+    )?;
     Some(vf)
-}
-
-fn walk_prod_tcb(expr: &Expr, mult: i32, var: &SymbolId, vf: &mut VFactored) -> Option<()> {
-    match expr {
-        Expr::Mul(items) => {
-            for it in items {
-                walk_prod_tcb(it, mult, var, vf)?;
-            }
-            Some(())
-        }
-        Expr::Pow(base, exp) => {
-            let k = exact_eval::as_int(exp)?
-                .to_i64()
-                .and_then(|v| i32::try_from(v).ok())?;
-            if k == 0 || k.unsigned_abs() > 8 {
-                return None;
-            }
-            walk_prod_tcb(base, mult.checked_mul(k)?, var, vf)
-        }
-        other => {
-            let mp = MultiPoly::from_expr(other).ok()??;
-            decompose_tcb(&mp, mult, var, vf)
-        }
-    }
 }
 
 fn decompose_tcb(mp: &MultiPoly, mult: i32, var: &SymbolId, vf: &mut VFactored) -> Option<()> {

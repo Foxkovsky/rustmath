@@ -13,6 +13,7 @@ pub mod multivar;
 pub(crate) mod parameter;
 pub(crate) mod radical;
 pub mod rational;
+pub(crate) mod sign_product;
 pub(crate) mod surd_poly;
 pub mod sym_exp;
 mod sym_exp_parse;

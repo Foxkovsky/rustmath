@@ -302,6 +302,15 @@ pub(crate) fn constraint_kind_implies(
                 | (Zero(_), Zero(_))
         )
 }
+/// Even a polynomial with constant coefficients can have a moving
+/// excluded root, as in (x-a)^0 (x-1)=0. Its guards must be proved symbolically.
+pub(super) fn has_moving_guard(domain: &Domain, var: &crate::ast::SymbolId) -> bool {
+    domain.constraints.iter().any(|constraint| {
+        let symbols = constraint_expr(constraint).free_symbols();
+        symbols.len() > 1 && symbols.contains(var)
+    })
+}
+
 fn constraint_expr(c: &Constraint) -> &Expr {
     match c {
         Constraint::NonZero(e)

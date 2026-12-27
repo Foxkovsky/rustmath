@@ -187,7 +187,8 @@ pub(super) fn check_root_isolation(
     let coefficients = eval::equation_residual(ctx.original_problem)
         .ok()
         .flatten()
-        .and_then(|poly| univariate(&poly, &var));
+        .and_then(|poly| univariate(&poly, &var))
+        .filter(|_| !domain_check::has_moving_guard(ctx.active_domain, &var));
     let Some(coefficients) = coefficients else {
         if let Some(result) = radical_root_isolation(ctx, &var, roots, degree) {
             return result;
