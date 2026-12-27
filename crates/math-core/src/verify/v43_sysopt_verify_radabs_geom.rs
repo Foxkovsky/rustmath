@@ -102,38 +102,6 @@ fn v_parse_sym_quad_surd(
     Some((sq_k?, mix?))
 }
 
-fn v_denest(s: &QuadSurd) -> Option<QuadSurd> {
-    if s.sign_real().ok()? == Ordering::Less {
-        return None;
-    }
-    if s.b().is_zero() {
-        return QuadSurd::from_sqrt_rat(s.a()).ok();
-    }
-    let d_rat = Rat::from_int(s.d().clone());
-    let norm = s
-        .a()
-        .checked_mul(s.a())
-        .ok()?
-        .checked_sub(&s.b().checked_mul(s.b()).ok()?.checked_mul(&d_rat).ok()?)
-        .ok()?;
-    let m = norm.checked_exact_sqrt().ok()??;
-    let two = Rat::from_i64(2);
-    let u = s
-        .a()
-        .checked_add(&m)
-        .ok()?
-        .checked_div(&two)
-        .ok()?
-        .checked_exact_sqrt()
-        .ok()??;
-    if u.is_zero() {
-        return None;
-    }
-    let v = s.b().checked_div(&two.checked_mul(&u).ok()?).ok()?;
-    let r = QuadSurd::new(u, v, s.d().clone()).ok()?;
-    (r.checked_mul(&r).ok()? == *s).then_some(r)
-}
-
 fn v_quad_surd_roots(a: &QuadSurd, b: &QuadSurd, c: &QuadSurd) -> Option<Vec<QuadSurd>> {
     if a.is_zero() {
         return None;
@@ -150,7 +118,7 @@ fn v_quad_surd_roots(a: &QuadSurd, b: &QuadSurd, c: &QuadSurd) -> Option<Vec<Qua
         Ordering::Less => Some(Vec::new()),
         Ordering::Equal => Some(vec![neg_b.checked_div(&two_a).ok()?]),
         Ordering::Greater => {
-            let sd = v_denest(&disc)?;
+            let sd = disc.principal_sqrt()?;
             Some(vec![
                 neg_b.checked_sub(&sd).ok()?.checked_div(&two_a).ok()?,
                 neg_b.checked_add(&sd).ok()?.checked_div(&two_a).ok()?,

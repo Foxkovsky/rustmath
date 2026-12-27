@@ -11,7 +11,7 @@ use crate::num::{Int, Rat};
 use super::super::alg_eq::difference;
 use super::super::m3_trig_eq_forms::{flatten_add, split_coefficient};
 use super::ext::{
-    extract_quad_coeffs, linear_2var, pi_expr, replace_expr, solve_quad_expr, sqrt_surd, sub_var,
+    extract_quad_coeffs, linear_2var, pi_expr, replace_expr, solve_quad_expr, sub_var,
 };
 use super::uv::collect_func_calls;
 
@@ -288,7 +288,7 @@ fn solve_uv_vieta(r0: &Expr, r1: &Expr, u: &SymbolId, v: &SymbolId) -> Option<Ve
         ((1, p), (2, q)) | ((2, q), (1, p)) => {
             let two_p = p.checked_mul(&QuadSurd::from_rat(&Rat::from_i64(2))).ok()?;
             let s_sq = q.checked_add(&two_p).ok()?;
-            let Some(s) = sqrt_surd(&s_sq) else {
+            let Some(s) = s_sq.principal_sqrt() else {
                 return Some(Vec::new());
             };
             let neg_s = QuadSurd::from_rat(&Rat::zero()).checked_sub(&s).ok()?;

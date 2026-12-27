@@ -135,52 +135,10 @@ fn sqrt_surd_expr(t: &QuadSurd) -> Option<Expr> {
     if t.b().is_zero() {
         return Some(QuadSurd::from_sqrt_rat(t.a()).ok()?.to_expr());
     }
-    if let Some(denested) = denest_quad_surd(t) {
+    if let Some(denested) = t.principal_sqrt() {
         return Some(denested.to_expr());
     }
     Some(Expr::func(FuncKind::Sqrt, vec![canon(&t.to_expr()).ok()?]))
-}
-
-pub(super) fn denest_quad_surd(v: &QuadSurd) -> Option<QuadSurd> {
-    if v.b().is_zero() {
-        return (!v.a().is_negative())
-            .then(|| QuadSurd::from_sqrt_rat(v.a()).ok())
-            .flatten();
-    }
-    let (a, b) = (v.a(), v.b());
-    let d_rat = Rat::from_int(v.d().clone());
-    let norm = a
-        .checked_mul(a)
-        .ok()?
-        .checked_sub(&b.checked_mul(b).ok()?.checked_mul(&d_rat).ok()?)
-        .ok()?;
-    let nr = norm.checked_exact_sqrt().ok()??;
-    let two = Rat::from_i64(2);
-    for first in [
-        a.checked_add(&nr).ok()?.checked_div(&two).ok()?,
-        a.checked_sub(&nr).ok()?.checked_div(&two).ok()?,
-    ] {
-        let Some(fr) = first.checked_exact_sqrt().ok().flatten() else {
-            continue;
-        };
-        if fr.is_zero() {
-            continue;
-        }
-        let sec = b.checked_div(&two.checked_mul(&fr).ok()?).ok()?;
-        let Ok(cand) = QuadSurd::new(fr, sec, v.d().clone()) else {
-            continue;
-        };
-        let pos = if cand.sign_real().ok()? == Ordering::Less {
-            cand.checked_mul(&QuadSurd::from_rat(&Rat::from_i64(-1)))
-                .ok()?
-        } else {
-            cand
-        };
-        if pos.checked_pow(2).ok().as_ref() == Some(v) {
-            return Some(pos);
-        }
-    }
-    None
 }
 
 /// Solves `a*x^2 + b*x + c = 0` over `Q(sqrt(d))`.
@@ -210,7 +168,7 @@ fn surd_quad_roots(a: &QuadSurd, b: &QuadSurd, c: &QuadSurd) -> Option<Vec<CritP
         Ordering::Less => Some(Vec::new()),
         Ordering::Equal => Some(vec![crit_from_surd(neg_b.checked_div(&two_a).ok()?)?]),
         Ordering::Greater => {
-            if let Some(sd) = denest_quad_surd(&disc) {
+            if let Some(sd) = disc.principal_sqrt() {
                 let r1 = neg_b.checked_sub(&sd).ok()?.checked_div(&two_a).ok()?;
                 let r2 = neg_b.checked_add(&sd).ok()?.checked_div(&two_a).ok()?;
                 return sort_dedup_crits(vec![crit_from_surd(r1)?, crit_from_surd(r2)?]);

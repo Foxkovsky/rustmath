@@ -11,7 +11,7 @@ use crate::poly::unipoly::UniPoly;
 use super::crit_rad::{collect_sum_bipolys, push_bipoly};
 use super::ir::{BiPoly, Pred, QueryKind, QueryTask, RadAbsExpr, RelAtom, VarDom};
 use super::num::certified_poly_roots;
-use crate::poly::parameter::perfect_square_unipoly;
+use crate::poly::parameter::{add_cut, discriminant, perfect_square_unipoly};
 
 /// Extracts all sorted, deduplicated critical parameter values for a Part B `QueryTask`.
 pub(super) fn extract_query_critical(task: &QueryTask) -> Option<Vec<QuadSurd>> {
@@ -42,8 +42,12 @@ pub(super) fn extract_rel_critical(
     param_dom.parameter_cuts(&mut p_polys)?;
     let x_ends: Vec<UniPoly> = x_dom.finite_polys().into_iter().cloned().collect();
     collect_rel_polys(rel, &mut x_polys, &mut p_polys)?;
-    let expanded = split_perfect_square_quads(&x_polys);
-    let crit = project_critical(&expanded, &x_ends, &mut p_polys)?;
+    let mut expanded = Vec::new();
+    for p in &x_polys {
+        p.separate_factors(&mut expanded, &mut p_polys)?;
+    }
+    collect_bipoly_projections(&expanded, &x_ends, &mut p_polys)?;
+    let crit = solve_param_polys(&p_polys)?;
     Some((expanded, crit))
 }
 
@@ -259,92 +263,59 @@ fn collect_abs_free_expr_polys(
     }
 }
 
-/// Factors any quadratic `BiPoly` whose discriminant is a perfect square `q(a)^2`
-/// into two linear `BiPoly`s (preventing irreducible-cubic false obstructions).
-fn split_perfect_square_quads(x_polys: &[BiPoly]) -> Vec<BiPoly> {
-    let mut out = Vec::new();
-    for bp in x_polys {
-        if bp.deg_x() == Some(2)
-            && let Some(disc) = bp.disc_quad()
-            && let Some(q) = perfect_square_unipoly(&disc)
-            && let (Ok(a2), Ok(b_plus), Ok(b_minus)) = (
-                bp.coeff(2).checked_scale(&Rat::from_i64(2)),
-                bp.coeff(1).checked_add(&q),
-                bp.coeff(1).checked_sub(&q),
-            )
-        {
-            for fac in [
-                BiPoly::from_coeffs(vec![b_plus, a2.clone()]),
-                BiPoly::from_coeffs(vec![b_minus, a2]),
-            ] {
-                if !out.contains(&fac) {
-                    out.push(fac);
-                }
-            }
-            continue;
-        }
-        if !out.contains(bp) {
-            out.push(bp.clone());
-        }
-    }
-    out
-}
-
 fn project_critical(
-    raw_x_polys: &[BiPoly],
-    x_ends: &[UniPoly],
-    p_polys: &mut Vec<UniPoly>,
+    raw: &[BiPoly],
+    ends: &[UniPoly],
+    cuts: &mut Vec<UniPoly>,
 ) -> Option<Vec<QuadSurd>> {
-    let x_polys = split_perfect_square_quads(raw_x_polys);
-    collect_bipoly_projections(&x_polys, x_ends, p_polys)?;
-    solve_param_polys(p_polys)
+    let mut factors = Vec::new();
+    for poly in raw {
+        poly.separate_factors(&mut factors, cuts)?;
+    }
+    collect_bipoly_projections(&factors, ends, cuts)?;
+    solve_param_polys(cuts)
 }
 
 fn collect_bipoly_projections(
-    x_polys: &[BiPoly],
-    x_ends: &[UniPoly],
-    p_polys: &mut Vec<UniPoly>,
+    polys: &[BiPoly],
+    ends: &[UniPoly],
+    cuts: &mut Vec<UniPoly>,
 ) -> Option<()> {
-    for i in 0..x_ends.len() {
-        for j in (i + 1)..x_ends.len() {
-            if let Ok(d) = x_ends[i].checked_sub(&x_ends[j]) {
-                p_polys.push(d);
-            }
+    for (i, end) in ends.iter().enumerate() {
+        for other in &ends[..i] {
+            add_cut(cuts, end.checked_sub(other).ok()?);
         }
     }
-    for bp in x_polys {
-        let Some(deg) = bp.deg_x() else {
-            continue;
-        };
-        if let Some(lead) = bp.lead() {
-            p_polys.push(lead.clone());
+    let has_quartic = polys.iter().any(|b| b.deg_x() == Some(4));
+    for (i, p) in polys.iter().enumerate() {
+        add_cut(cuts, p.lead()?.clone());
+        match p.deg_x()? {
+            1 => add_cut(cuts, p.coeff(0)),
+            2 => {
+                add_cut(cuts, p.disc_quad()?);
+                if has_quartic {
+                    // Squared roots can collide at x1=-x2 as well as x1=x2.
+                    add_cut(cuts, p.coeff(1));
+                    add_cut(cuts, p.coeff(0));
+                }
+            }
+            4 => {
+                let [c, b, a] = p.quadratic_in_square()?;
+                add_cut(cuts, discriminant(&c, &b, &a)?);
+                add_cut(cuts, c);
+            }
+            _ => return None,
         }
-        if deg == 1 {
-            p_polys.push(bp.coeff(0));
-        } else if deg == 2 {
-            if let Some(disc) = bp.disc_quad() {
-                p_polys.push(disc);
-            }
-        } else if deg == 4 && bp.coeff(1).is_zero() && bp.coeff(3).is_zero() {
-            let u_quad = BiPoly::from_coeffs(vec![bp.coeff(0), bp.coeff(2), bp.coeff(4)]);
-            p_polys.push(bp.coeff(0));
-            if let Some(disc) = u_quad.disc_quad() {
-                p_polys.push(disc);
-            }
-        } else {
-            return None;
+        for e in ends {
+            add_cut(cuts, p.eval_at_x_poly(e)?);
         }
-        for e in x_ends {
-            if let Some(val) = bp.eval_at_x_poly(e) {
-                p_polys.push(val);
-            }
-        }
-    }
-    for i in 0..x_polys.len() {
-        for j in (i + 1)..x_polys.len() {
-            if x_polys[i].deg_x().unwrap_or(0) <= 2 && x_polys[j].deg_x().unwrap_or(0) <= 2 {
-                p_polys.push(intersection_cut(&x_polys[i].coeffs, &x_polys[j].coeffs)?);
-            }
+        for q in &polys[..i] {
+            let cut = if p.deg_x() == Some(4) || q.deg_x() == Some(4) {
+                intersection_cut(&p.squared_roots()?, &q.squared_roots()?)?
+            } else {
+                intersection_cut(&p.coeffs, &q.coeffs)?
+            };
+            add_cut(cuts, cut);
         }
     }
     Some(())

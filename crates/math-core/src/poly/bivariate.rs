@@ -160,6 +160,91 @@ impl<const MAX_X: usize> BiPoly<MAX_X> {
     }
 }
 
+impl BiPoly<4> {
+    /// Write an even quartic as a quadratic in t=x².
+    pub(crate) fn quadratic_in_square(&self) -> Option<[UniPoly; 3]> {
+        let [c, x, b, y, a] = self.coeffs.as_slice() else {
+            return None;
+        };
+        (x.is_zero() && y.is_zero()).then(|| [c.clone(), b.clone(), a.clone()])
+    }
+
+    /// Polynomial whose roots in t are the squares of the roots of self.
+    /// For D x² + E x + F eliminate x using (Dt+F)² - E²t.
+    pub(crate) fn squared_roots(&self) -> Option<Vec<UniPoly>> {
+        if let Some(q) = self.quadratic_in_square() {
+            return Some(q.to_vec());
+        }
+        let f = self.coeff(0);
+        let e = self.coeff(1);
+        let d = self.coeff(2);
+        if e.is_zero() {
+            return Some(vec![f, d]);
+        }
+        let e2 = e.checked_mul(&e).ok()?;
+        let f2 = f.checked_mul(&f).ok()?;
+        if d.is_zero() {
+            return Some(vec![f2, e2.checked_neg().ok()?]);
+        }
+        let df = d.checked_mul(&f).ok()?;
+        let b = df.checked_add(&df).ok()?.checked_sub(&e2).ok()?;
+        Some(vec![f2, b, d.checked_mul(&d).ok()?])
+    }
+
+    /// Decompose into x-factors and scalar factors in Q[a]. All scalar
+    /// factors, including the multiplier 4A from the quadratic formula,
+    /// must be checked separately at their zeros in the original problem.
+    pub(crate) fn separate_factors(
+        &self,
+        out: &mut Vec<Self>,
+        scalars: &mut Vec<UniPoly>,
+    ) -> Option<()> {
+        use super::parameter::{add_cut, linear_factors};
+        let Some(lead) = self.lead() else {
+            return Some(());
+        };
+        let mut content = lead.clone();
+        for c in &self.coeffs[..self.coeffs.len() - 1] {
+            if content.degree() == Some(0) {
+                break;
+            }
+            content = content.checked_gcd(c).ok()?;
+        }
+        if content.degree().is_some_and(|d| d > 0) {
+            let quotient = self
+                .coeffs
+                .iter()
+                .map(|c| {
+                    let (q, r) = c.checked_div_rem(&content).ok()?;
+                    r.is_zero().then_some(q)
+                })
+                .collect::<Option<Vec<_>>>()?;
+            add_cut(scalars, content);
+            return Self::from_coeffs(quotient).separate_factors(out, scalars);
+        }
+        let even = self.quadratic_in_square();
+        let coeffs = even
+            .as_ref()
+            .map_or(self.coeffs.as_slice(), |q| q.as_slice());
+        if coeffs.len() == 3
+            && let Some(lines) = linear_factors(coeffs)
+        {
+            add_cut(scalars, lead.clone());
+            for [c, a] in lines {
+                let factor = if even.is_some() {
+                    vec![c, UniPoly::zero(), a]
+                } else {
+                    vec![c, a]
+                };
+                Self::from_coeffs(factor).separate_factors(out, scalars)?;
+            }
+        } else if !out.contains(self) {
+            out.push(self.clone());
+        }
+        Some(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

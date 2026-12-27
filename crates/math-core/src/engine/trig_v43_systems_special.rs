@@ -18,7 +18,7 @@ use super::super::m3_trig_eq_forms::{flatten_add, linear_argument, split_coeffic
 use super::super::m3_trig_eq_values::{self, ValueFamilies};
 use super::ext::{
     TrigOutcome, Tuple, atan2_exact, extract_quad_coeffs, fresh_params, pi_expr, pi_multiple,
-    replace_expr, solve_quad_expr, sqrt_surd, sub_var,
+    replace_expr, solve_quad_expr, sub_var,
 };
 
 // ---- 3-variable tangent product + angle sum ----------------------------
@@ -57,7 +57,7 @@ pub(super) fn try_3var_tan_sum(
     if disc.sign_real().ok()? != Ordering::Greater {
         return Some(TrigOutcome::NoSolution("trig_sys_no_solution"));
     }
-    let tuples = build_3var_tan_tuples(&x, &y, &z, &a, &b, &c_pi, &sqrt_surd(&disc)?, prob)?;
+    let tuples = build_3var_tan_tuples(&x, &y, &z, &a, &b, &c_pi, &disc.principal_sqrt()?, prob)?;
     Some(TrigOutcome::Tuples(tuples, "trig_sys_linear_subst"))
 }
 
@@ -311,7 +311,9 @@ fn lift_sin_sq_roots(w_roots: &[Expr]) -> Option<Vec<(Expr, Expr)>> {
     let mut out = Vec::new();
     for wr in w_roots {
         let ws = QuadSurd::try_from_expr(wr).ok()??;
-        let Some(sv) = sqrt_surd(&ws) else { continue };
+        let Some(sv) = ws.principal_sqrt() else {
+            continue;
+        };
         let neg_sv = QuadSurd::from_rat(&Rat::zero()).checked_sub(&sv).ok()?;
         let vals = if sv.is_zero() {
             vec![sv]

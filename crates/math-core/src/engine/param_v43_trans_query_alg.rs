@@ -51,7 +51,7 @@ pub(super) fn surd_poly_roots(coeffs: &[QuadSurd]) -> Option<Vec<QuadSurd>> {
                     Ordering::Less => {}
                     Ordering::Equal => out.push(QuadSurd::from_rat(&Rat::zero())),
                     Ordering::Greater => {
-                        let r = surd_sqrt(&u)?;
+                        let r = u.principal_sqrt()?;
                         out.push(r.checked_mul(&neg1).ok()?);
                         out.push(r);
                     }
@@ -88,44 +88,11 @@ fn surd_quad_roots(a: &QuadSurd, b: &QuadSurd, c: &QuadSurd) -> Option<Vec<QuadS
     if disc.is_zero() {
         return Some(vec![mid]);
     }
-    let delta = surd_sqrt(&disc)?.checked_div(&two_a).ok()?;
+    let delta = disc.principal_sqrt()?.checked_div(&two_a).ok()?;
     sort_dedup_surds(vec![
         mid.checked_sub(&delta).ok()?,
         mid.checked_add(&delta).ok()?,
     ])
-}
-
-fn surd_sqrt(v: &QuadSurd) -> Option<QuadSurd> {
-    if v.b().is_zero() {
-        return QuadSurd::from_sqrt_rat(v.a()).ok();
-    }
-    let norm = v
-        .a()
-        .checked_mul(v.a())
-        .ok()?
-        .checked_sub(
-            &v.b()
-                .checked_mul(v.b())
-                .ok()?
-                .checked_mul(&Rat::from_int(v.d().clone()))
-                .ok()?,
-        )
-        .ok()?;
-    let n_rt = norm.checked_exact_sqrt().ok()??;
-    let two = Rat::from_i64(2);
-    let u = v
-        .a()
-        .checked_add(&n_rt)
-        .ok()?
-        .checked_div(&two)
-        .ok()?
-        .checked_exact_sqrt()
-        .ok()??;
-    if u.is_zero() {
-        return None;
-    }
-    let w = v.b().checked_div(&u.checked_mul(&two).ok()?).ok()?;
-    QuadSurd::new(u, w, v.d().clone()).ok()
 }
 
 /// Raises a `QuadSurd` to an integer power `k`.

@@ -228,3 +228,13 @@ case!(complex_fraction_with_rational_denominator_verifies, {
     let sol = math_core::solve(&expr, &math_core::ast::Opts::new()).unwrap();
     assert!(math_core::verify(&sol).passed());
 });
+case!(
+    extract_zero_power_preserves_nonconstant_base_and_denominator,
+    {
+        let form = extract(&pow(mul(vec![s("x"), pow(add(vec![s("x"), e(1)]), -1)]), 0));
+        assert_eq!(form.numer, UniPoly::one());
+        assert_eq!(form.denom, UniPoly::one());
+        assert!(form.guards.contains(&s("x")));
+        assert!(form.guards.contains(&add(vec![e(1), s("x")])));
+    }
+);

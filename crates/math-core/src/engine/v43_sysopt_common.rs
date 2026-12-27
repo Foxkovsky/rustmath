@@ -223,34 +223,6 @@ pub(super) fn solve_quad_rat(a: &Rat, b: &Rat, c: &Rat) -> Option<Vec<Expr>> {
     Some(out)
 }
 
-/// Denests `sqrt(a + b * sqrt(d))` into `u + v * sqrt(d)` when exact over `Q(sqrt(d))`.
-pub(super) fn denest_quad_surd(s: &QuadSurd) -> Option<QuadSurd> {
-    if s.sign_real().ok()? == Ordering::Less {
-        return None;
-    }
-    if s.b().is_zero() {
-        return QuadSurd::from_sqrt_rat(s.a()).ok();
-    }
-    let d_rat = Rat::from_int(s.d().clone());
-    let norm = s
-        .a()
-        .checked_mul(s.a())
-        .ok()?
-        .checked_sub(&s.b().checked_mul(s.b()).ok()?.checked_mul(&d_rat).ok()?)
-        .ok()?;
-    let m = norm.checked_exact_sqrt().ok()??;
-    let two = Rat::from_i64(2);
-    let u_sq = s.a().checked_add(&m).ok()?.checked_div(&two).ok()?;
-    let u = u_sq.checked_exact_sqrt().ok()??;
-    if u.is_zero() {
-        return None;
-    }
-    let v = s.b().checked_div(&two.checked_mul(&u).ok()?).ok()?;
-    let root = QuadSurd::new(u, v, s.d().clone()).ok()?;
-    let check = root.checked_mul(&root).ok()?;
-    (check == *s).then_some(root)
-}
-
 pub(super) fn solve_quad_surd(a: &QuadSurd, b: &QuadSurd, c: &QuadSurd) -> Option<Vec<Expr>> {
     if a.is_zero() {
         if b.is_zero() {
@@ -277,7 +249,7 @@ pub(super) fn solve_quad_surd(a: &QuadSurd, b: &QuadSurd, c: &QuadSurd) -> Optio
         let r = neg_b.checked_div(&two_a).ok()?;
         return Some(vec![clean(&r.to_expr())]);
     }
-    let sd = denest_quad_surd(&disc)?;
+    let sd = disc.principal_sqrt()?;
     let r1 = neg_b.checked_sub(&sd).ok()?.checked_div(&two_a).ok()?;
     let r2 = neg_b.checked_add(&sd).ok()?.checked_div(&two_a).ok()?;
     Some(dedup_exprs(vec![

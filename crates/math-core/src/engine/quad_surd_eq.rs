@@ -156,7 +156,7 @@ fn build_quad_outcome(
             )))
         }
         Ordering::Greater => {
-            let Some(sqrt_d) = sqrt_quad_surd(disc) else {
+            let Some(sqrt_d) = disc.principal_sqrt() else {
                 return Ok(None);
             };
             let neg_b = QuadSurd::from_rat(&Rat::zero()).checked_sub(b)?;
@@ -285,44 +285,6 @@ fn build_standard_eq(
     }
     let lhs = canon(&Expr::add(terms))?;
     Ok(Expr::rel(RelOp::Eq, lhs, Expr::int(0)))
-}
-
-/// Computes `sqrt(p + q*sqrt(d))` in `Q(sqrt(d))` when exact or denestable.
-fn sqrt_quad_surd(val: &QuadSurd) -> Option<QuadSurd> {
-    if val.b().is_zero() {
-        return QuadSurd::from_sqrt_rat(val.a()).ok();
-    }
-    // Denest `p + q*sqrt(d)`: need `s = sqrt(p^2 - q^2*d)` rational so
-    // `sqrt(p + q*sqrt(d)) = sqrt((p+s)/2) + sign(q)*sqrt((p-s)/2)`.
-    let p = val.a();
-    let q = val.b();
-    let d_rat = Rat::from_int(val.d().clone());
-    let norm = p
-        .checked_mul(p)
-        .ok()?
-        .checked_sub(&q.checked_mul(q).ok()?.checked_mul(&d_rat).ok()?)
-        .ok()?;
-    if norm.is_negative() {
-        return None;
-    }
-    let s_surd = QuadSurd::from_sqrt_rat(&norm).ok()?;
-    if !s_surd.b().is_zero() {
-        return None;
-    }
-    let s = s_surd.a();
-    let two = Rat::from_i64(2);
-    let u = p.checked_add(s).ok()?.checked_div(&two).ok()?;
-    let v = p.checked_sub(s).ok()?.checked_div(&two).ok()?;
-    if u.is_negative() || v.is_negative() {
-        return None;
-    }
-    let su = QuadSurd::from_sqrt_rat(&u).ok()?;
-    let sv = QuadSurd::from_sqrt_rat(&v).ok()?;
-    if q.is_negative() {
-        su.checked_sub(&sv).ok()
-    } else {
-        su.checked_add(&sv).ok()
-    }
 }
 
 /// Extracts univariate polynomial coefficients in `Q(sqrt(d))` up to degree 2.

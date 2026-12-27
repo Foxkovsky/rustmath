@@ -13,7 +13,7 @@ use crate::num::Rat;
 
 use super::super::m3_trig_eq_forms::{flatten_add, split_coefficient, within_unit};
 use super::super::m3_trig_eq_values::{self, ValueFamilies};
-use super::ext::{TrigOutcome, atan2_exact, fresh_params, pi_expr, sqrt_surd};
+use super::ext::{TrigOutcome, atan2_exact, fresh_params, pi_expr};
 
 /// Dispatches sum-to-product and product-to-sum / tan-cot ratio routes.
 pub(super) fn solve_coupled(eqs: &[Expr], vars: &[SymbolId], prob: &Expr) -> Option<TrigOutcome> {
@@ -52,7 +52,7 @@ fn try_sum_to_product(
     if r_sq.cmp_real(&QuadSurd::from_rat(&Rat::from_i64(4))).ok()? == Ordering::Greater {
         return Some(TrigOutcome::NoSolution("trig_sys_no_solution"));
     }
-    let pairs = sum_to_prod_pairs(s1, s2, &a, &b, &sqrt_surd(&r_sq)?)?;
+    let pairs = sum_to_prod_pairs(s1, s2, &a, &b, &r_sq.principal_sqrt()?)?;
     let params = fresh_params(prob, 2);
     let (pk, pm) = (params.first()?.clone(), params.get(1)?.clone());
     let two_pi = pi_expr(&Rat::from_i64(2));

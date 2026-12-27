@@ -330,3 +330,6 @@ mod claims;
 
 #[path = "v43_param_domains/trees.rs"]
 mod trees;
+
+#[path = "v43_param_domains/radical.rs"]
+mod radical;

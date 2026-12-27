@@ -395,7 +395,9 @@ fn parse_expr(expr: &Expr) -> Result<Option<MultiPoly>, Unsupported> {
             let Some(base) = parse_expr(base)? else {
                 return Ok(None);
             };
-            if power_i64 < 0 {
+            // A plain polynomial cannot carry the missing points of x^0.
+            // Nonpositive powers need a constant nonzero base or a guarded form.
+            if power_i64 <= 0 {
                 let Some(constant) = base.as_constant() else {
                     return Ok(None);
                 };

@@ -36,13 +36,11 @@ impl RadNum {
         if coeff.is_zero() || rsign == core::cmp::Ordering::Equal {
             return Some(Self::from_surd(base));
         }
-        if rad.b().is_zero() && rad.a().is_one() {
-            return Some(Self::from_surd(base.checked_add(&coeff).ok()?));
-        }
-        if base.b().is_zero() && coeff.b().is_zero() && rad.b().is_zero() {
-            let root = QuadSurd::from_sqrt_rat(rad.a()).ok()?;
-            let scaled = root.checked_mul(&coeff).ok()?;
-            return Some(Self::from_surd(base.checked_add(&scaled).ok()?));
+        if let Some(root) = rad.principal_sqrt()
+            && let Ok(scaled) = coeff.checked_mul(&root)
+            && let Ok(value) = base.checked_add(&scaled)
+        {
+            return Some(Self::from_surd(value));
         }
         Some(Self { base, coeff, rad })
     }
@@ -69,15 +67,7 @@ pub(super) type BiPoly = crate::poly::bivariate::BiPoly<4>;
 pub(super) use crate::canon::interval::domain::{EndSpec, VarDom};
 
 /// Expression over `(x, param)` built from `BiPoly`, `Abs`, `Sqrt`, and field ops.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) enum RadAbsExpr {
-    Poly(BiPoly),
-    Abs(Box<RadAbsExpr>),
-    Sqrt(Box<RadAbsExpr>),
-    Add(Vec<RadAbsExpr>),
-    Mul(Vec<RadAbsExpr>),
-    Div(Box<RadAbsExpr>, Box<RadAbsExpr>),
-}
+pub(super) type RadAbsExpr = crate::poly::radical::RadicalExpr<BiPoly>;
 
 /// Atomic relation `lhs <op> rhs` in `(x, param)`.
 #[derive(Clone, Debug, PartialEq, Eq)]

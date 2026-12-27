@@ -13,7 +13,7 @@ use crate::poly::unipoly::UniPoly;
 use super::super::alg_eq;
 use super::dom::{CritPt, RawSet, build_cells_from_crits, crit_from_expr, sort_dedup_crits};
 use super::surd::shifted_biquad_roots;
-pub(super) use super::surd::{denest_quad_surd, surd_or_vieta_roots};
+pub(super) use super::surd::surd_or_vieta_roots;
 
 pub(super) fn flip_op(op: RelOp) -> RelOp {
     match op {

@@ -456,7 +456,7 @@ fn pow_bounded(base: &UniPoly, exponent: u32) -> Result<Option<UniPoly>, Unsuppo
     let degree = base
         .degree()
         .map_or(0, |value| value.saturating_mul(exponent as usize));
-    if degree > MAX_POLY_DEGREE {
+    if degree > MAX_POLY_DEGREE || (exponent == 0 && base.degree() != Some(0)) {
         return Ok(None);
     }
     let mut result = UniPoly::one();

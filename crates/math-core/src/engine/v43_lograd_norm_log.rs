@@ -13,9 +13,7 @@ use crate::poly::unipoly::UniPoly;
 
 use super::super::poly_extract::rat_expr;
 use super::norm::is_known_pos;
-use super::poly::{
-    denest_quad_surd, exact_sqrt_unipoly, extract_rat_poly, flatten_mul, int_from_expr,
-};
+use super::poly::{exact_sqrt_unipoly, extract_rat_poly, flatten_mul, int_from_expr};
 
 pub(super) fn simplify_log(
     mut arg: Expr,
@@ -189,7 +187,7 @@ fn const_base_power(base: &Expr) -> Option<(Expr, Rat)> {
         && !s.b().is_zero()
         && s.sign_real().ok() == Some(Ordering::Greater)
     {
-        if let Some(root) = denest_quad_surd(&s)
+        if let Some(root) = s.principal_sqrt()
             && root != s
         {
             return Some((root.to_expr(), Rat::from_i64(2)));

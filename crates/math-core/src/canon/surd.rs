@@ -92,6 +92,45 @@ impl QuadSurd {
         let scale = Rat::new(Int::one(), value.denom()).map_err(to_unsupported)?;
         root.checked_mul(&Self::from_rat(&scale))
     }
+    /// The nonnegative square root, when expressible in a single quadratic field.
+    /// If (u+v√d)²=a+b√d, then 2u²=a±√(a²-db²). Either sign can give
+    /// the rational square. Verify both the value and the principal sign.
+    pub(crate) fn principal_sqrt(&self) -> Option<Self> {
+        if self.b.is_zero() {
+            return Self::from_sqrt_rat(&self.a).ok();
+        }
+        if self.sign_real().ok()? == Ordering::Less {
+            return None;
+        }
+        let db2 = self
+            .b
+            .checked_mul(&self.b)
+            .ok()?
+            .checked_mul(&Rat::from_int(self.d.clone()))
+            .ok()?;
+        let norm = self.a.checked_mul(&self.a).ok()?.checked_sub(&db2).ok()?;
+        let delta = norm.checked_exact_sqrt().ok()??;
+        let two = Rat::from_i64(2);
+        for sign in [delta.clone(), delta.neg_val()] {
+            let square = self.a.checked_add(&sign).ok()?.checked_div(&two).ok()?;
+            let Some(u) = square.checked_exact_sqrt().ok()? else {
+                continue;
+            };
+            if u.is_zero() {
+                continue;
+            }
+            let v = self.b.checked_div(&two.checked_mul(&u).ok()?).ok()?;
+            let mut value = Self::new(u, v, self.d.clone()).ok()?;
+            if value.sign_real().ok()? == Ordering::Less {
+                value = Self::from_rat(&Rat::zero()).checked_sub(&value).ok()?;
+            }
+            if value.checked_mul(&value).ok()? == *self {
+                return Some(value);
+            }
+        }
+        None
+    }
+
     /// Returns the rational part.
     #[must_use]
     pub fn a(&self) -> &Rat {
@@ -371,11 +410,33 @@ fn sqrt_expr(argument: &Expr, depth: usize) -> Result<Option<QuadSurd>, Unsuppor
             let Some(value) = from_expr(argument, depth)? else {
                 return Ok(None);
             };
-            if value.b().is_zero() && !value.a().is_negative() {
-                Ok(Some(QuadSurd::from_sqrt_rat(value.a())?))
-            } else {
-                Ok(None)
+            Ok(value.principal_sqrt())
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn principal_roots_round_trip_squares_in_both_embeddings() -> Result<(), Unsupported> {
+        let zero = QuadSurd::from_rat(&Rat::zero());
+        for d in [2, 3, 5, 7] {
+            for a in -3..=3 {
+                for b in -3..=3 {
+                    let s = QuadSurd::new(Rat::from_i64(a), Rat::from_i64(b), Int::from_i64(d))?;
+                    let expected = if s.sign_real()? == Ordering::Less {
+                        zero.checked_sub(&s)?
+                    } else {
+                        s.clone()
+                    };
+                    assert_eq!(s.checked_mul(&s)?.principal_sqrt(), Some(expected));
+                }
             }
         }
+        let two = QuadSurd::from_sqrt_int(&Int::from_i64(2))?;
+        assert!(two.principal_sqrt().is_none());
+        assert!(zero.checked_sub(&two)?.principal_sqrt().is_none());
+        Ok(())
     }
 }

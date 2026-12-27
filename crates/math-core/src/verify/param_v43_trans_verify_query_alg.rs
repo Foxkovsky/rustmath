@@ -51,7 +51,7 @@ pub(super) fn surd_roots_tcb(cs: &[QuadSurd]) -> Option<Vec<QuadSurd>> {
                     Ordering::Less => {}
                     Ordering::Equal => out.push(QuadSurd::from_rat(&Rat::zero())),
                     Ordering::Greater => {
-                        let r = surd_sqrt_tcb(&u)?;
+                        let r = u.principal_sqrt()?;
                         out.push(r.checked_mul(&neg1).ok()?);
                         out.push(r);
                     }
@@ -95,42 +95,8 @@ fn surd_quad_roots_tcb(a: &QuadSurd, b: &QuadSurd, c: &QuadSurd) -> Option<Vec<Q
     if d.is_zero() {
         return Some(vec![mid]);
     }
-    let sd = surd_sqrt_tcb(&d)?.checked_div(&ta).ok()?;
+    let sd = d.principal_sqrt()?.checked_div(&ta).ok()?;
     interval_roots::sorted_critical(vec![mid.checked_sub(&sd).ok()?, mid.checked_add(&sd).ok()?])
-}
-
-fn surd_sqrt_tcb(v: &QuadSurd) -> Option<QuadSurd> {
-    if v.b().is_zero() {
-        return QuadSurd::from_sqrt_rat(v.a()).ok();
-    }
-    let n = v
-        .a()
-        .checked_mul(v.a())
-        .ok()?
-        .checked_sub(
-            &v.b()
-                .checked_mul(v.b())
-                .ok()?
-                .checked_mul(&Rat::from_int(v.d().clone()))
-                .ok()?,
-        )
-        .ok()?
-        .checked_exact_sqrt()
-        .ok()??;
-    let two = Rat::from_i64(2);
-    let u = v
-        .a()
-        .checked_add(&n)
-        .ok()?
-        .checked_div(&two)
-        .ok()?
-        .checked_exact_sqrt()
-        .ok()??;
-    if u.is_zero() {
-        return None;
-    }
-    let w = v.b().checked_div(&u.checked_mul(&two).ok()?).ok()?;
-    QuadSurd::new(u, w, v.d().clone()).ok()
 }
 
 pub(super) fn spow_i32(v: &QuadSurd, k: i32) -> Option<QuadSurd> {

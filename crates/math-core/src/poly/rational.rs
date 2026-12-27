@@ -89,12 +89,27 @@ fn collect_multi_pow(
         return Ok(None);
     };
     let p = u32::try_from(k.unsigned_abs()).unwrap_or(0);
-    if k >= 0 {
+    if k == 0 {
+        if bn.is_zero() {
+            return Err(Unsupported::OutOfScope("indeterminate_zero_pow_zero"));
+        }
+        // A pair carries its own exclusions. Neither a pole of the base
+        // nor a zero of a nonconstant base can become an admissible 1.
+        let guard = bn.checked_mul(&bd)?;
+        return Ok(Some((guard.clone(), guard)));
+    }
+    if k > 0 {
         Ok(Some((bn.checked_pow(p)?, bd.checked_pow(p)?)))
     } else if bn.is_zero() {
         Err(Unsupported::OutOfScope("division_by_zero"))
-    } else {
+    } else if bd.as_constant().is_some() {
         Ok(Some((bd.checked_pow(p)?, bn.checked_pow(p)?)))
+    } else {
+        // (N/D)^(-p) has both N != 0 and D != 0 as preconditions.
+        Ok(Some((
+            bd.checked_pow(p + 1)?,
+            bn.checked_pow(p)?.checked_mul(&bd)?,
+        )))
     }
 }
 
@@ -325,6 +340,12 @@ fn collect_pow(
     if power == 0 {
         if value.numer.is_zero() {
             return Err(Unsupported::OutOfScope("indeterminate_zero_pow_zero"));
+        }
+        if value.numer.degree().is_some_and(|degree| degree > 0) {
+            let guard = value.numer.to_expr(var);
+            if !value.guards.contains(&guard) {
+                value.guards.push(guard);
+            }
         }
         value.numer = UniPoly::one();
         value.denom = UniPoly::one();

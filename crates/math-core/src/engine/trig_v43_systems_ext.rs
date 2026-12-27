@@ -141,54 +141,6 @@ pub(super) fn linear_2var(expr: &Expr, x: &SymbolId, y: &SymbolId) -> Option<(Ra
     Some((a, b, shift))
 }
 
-pub(super) fn sqrt_surd(val: &QuadSurd) -> Option<QuadSurd> {
-    if val.sign_real().ok()? == Ordering::Less {
-        return None;
-    }
-    if val.is_zero() {
-        return Some(QuadSurd::from_rat(&Rat::zero()));
-    }
-    if val.b().is_zero() {
-        return QuadSurd::from_sqrt_rat(val.a()).ok();
-    }
-    let b2d = val
-        .b()
-        .checked_mul(val.b())
-        .ok()?
-        .checked_mul(&Rat::from_int(val.d().clone()))
-        .ok()?;
-    let norm = val.a().checked_mul(val.a()).ok()?.checked_sub(&b2d).ok()?;
-    let m = exact_rat_sqrt(&norm)?;
-    let two = Rat::from_i64(2);
-    for cand in [
-        val.a().checked_add(&m).ok()?.checked_div(&two).ok()?,
-        val.a().checked_sub(&m).ok()?.checked_div(&two).ok()?,
-    ] {
-        if let Some(p) = exact_rat_sqrt(&cand)
-            && !p.is_zero()
-        {
-            let q = val.b().checked_div(&p.checked_mul(&two).ok()?).ok()?;
-            let s = QuadSurd::new(p, q, val.d().clone()).ok()?;
-            if s.sign_real().ok()? != Ordering::Less {
-                return Some(s);
-            }
-            return QuadSurd::from_rat(&Rat::zero()).checked_sub(&s).ok();
-        }
-    }
-    None
-}
-
-fn exact_rat_sqrt(r: &Rat) -> Option<Rat> {
-    if r.is_negative() {
-        return None;
-    }
-    if r.is_zero() {
-        return Some(Rat::zero());
-    }
-    let s = QuadSurd::from_sqrt_rat(r).ok()?;
-    s.b().is_zero().then(|| s.a().clone())
-}
-
 pub(super) fn solve_quad_expr(a: &QuadSurd, b: &QuadSurd, c: &QuadSurd) -> Option<Vec<Expr>> {
     let zero = QuadSurd::from_rat(&Rat::zero());
     if a.is_zero() {
@@ -221,7 +173,7 @@ fn solve_pos_disc(
     two_a: &QuadSurd,
     disc: &QuadSurd,
 ) -> Option<Vec<Expr>> {
-    if let Some(sd) = sqrt_surd(disc)
+    if let Some(sd) = disc.principal_sqrt()
         && let (Ok(n1), Ok(n2)) = (
             zero.checked_sub(b).and_then(|nb| nb.checked_add(&sd)),
             zero.checked_sub(b).and_then(|nb| nb.checked_sub(&sd)),

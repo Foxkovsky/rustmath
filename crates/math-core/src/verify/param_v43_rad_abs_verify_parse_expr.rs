@@ -231,7 +231,10 @@ fn parse_pow_expr(
         return None;
     }
     if k == 0 {
-        return Some(RadAbsExpr::Poly(BiPoly::one()));
+        // P/P is 1 exactly where the polynomial base is nonzero.
+        let p = MultiPoly::from_expr(base).ok()??;
+        let b = RadAbsExpr::Poly(BiPoly::from_multi(&p, x, param)?);
+        return Some(RadAbsExpr::Div(Box::new(b.clone()), Box::new(b)));
     }
     let b = parse_rad_abs_expr(base, x, param, depth)?;
     Some(if k == 1 {

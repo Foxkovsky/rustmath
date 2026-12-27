@@ -7,7 +7,7 @@ use crate::ast::RelOp;
 use crate::canon::surd::QuadSurd;
 use crate::num::Rat;
 
-use super::eval_rad::{collect_abs_free_crit, to_rad_lin};
+use super::eval_rad::collect_abs_free_crit;
 use super::ir::{RBound, RadAbsExpr, RadNum, RealIv, RealSet, RelAtom};
 use super::num::{
     eval_poly_rad, rad_cell_samples, rel_holds, sign_one_sqrt, sign_pair_one_sqrt,
@@ -15,15 +15,7 @@ use super::num::{
 };
 use super::parse_set::flip_op;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) enum CxExpr {
-    Poly(Vec<QuadSurd>),
-    Abs(Box<CxExpr>),
-    Sqrt(Box<CxExpr>),
-    Add(Vec<CxExpr>),
-    Mul(Vec<CxExpr>),
-    Div(Box<CxExpr>, Box<CxExpr>),
-}
+pub(super) type CxExpr = crate::poly::radical::RadicalExpr<Vec<QuadSurd>>;
 
 pub(super) fn eval_rel_atom(rel: &RelAtom, p_val: &QuadSurd) -> Option<RealSet> {
     let Some(lhs) = specialize_expr(&rel.lhs, p_val)? else {
@@ -297,13 +289,19 @@ fn eval_cx_sign(expr: &CxExpr, x: &RadNum) -> Option<Option<Ordering>> {
 }
 
 fn eval_rad_lin_sign(expr: &CxExpr, x: &RadNum) -> Option<Option<Ordering>> {
-    let form = to_rad_lin(expr)?;
+    let (form, guards) = expr.normalize()?;
     let den_v = eval_poly_rad(&form.den, x)?;
     let sd = sign_one_sqrt(&den_v.0, &den_v.1, &x.rad)?;
     if sd == Ordering::Equal {
         return Some(None);
     }
-    for er in &form.extra_rads {
+    for pole in &guards.nonzero {
+        let v = eval_poly_rad(pole, x)?;
+        if sign_one_sqrt(&v.0, &v.1, &x.rad)? == Ordering::Equal {
+            return Some(None);
+        }
+    }
+    for er in &guards.radicands {
         let ev = eval_poly_rad(er, x)?;
         if sign_one_sqrt(&ev.0, &ev.1, &x.rad)? == Ordering::Less {
             return Some(None);
