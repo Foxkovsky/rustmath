@@ -22,6 +22,7 @@ mod chain;
 mod compose;
 mod error;
 mod evaluate;
+mod image;
 mod lean;
 mod linear;
 mod present;
@@ -39,10 +40,12 @@ pub use affine::{Affine, AffineEquation};
 pub use chain::{CaseCheck, Chain, ChainCheck, ChainIssue, Link, LinkCheck};
 pub use error::{Error, Result};
 pub use evaluate::{Computation, Evaluation};
+pub use image::{CheckedValue, PointInput, PointResult, ValueConclusion, ValueStatement};
 pub use lean::{LeanExport, LeanProposition};
 pub use linear::{CheckedLinear, LinearConclusion, LinearSpace, LinearStatement};
 pub use math_algebra::{Enclosure, Q as Rational};
 pub use math_cert::linear::Certificate as LinearCertificate;
+pub use math_cert::real::image::Certificate as ValueCertificate;
 pub use math_cert::{
     CertError,
     real::{Certificate, Goal, Mode, Order, State},
@@ -55,7 +58,7 @@ pub use math_kernel::{Id, Namespace, Term, op};
 pub use math_parse::{Diagnostic, Kind, Parsed, Span, latex, parse};
 pub use present::{Conclusion, Counterexample, SignSets, Status};
 pub use program::{Expansion, Timing};
-pub use proof::{Checked, Query, Statement};
+pub use proof::{Checked, Query, Replayed, Statement};
 pub use review::{
     ChainRepair, ChainReview, Change, Diagnosis, Issue, Review, ReviewMode, StepRepair, StepReview,
 };

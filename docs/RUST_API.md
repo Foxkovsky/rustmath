@@ -133,6 +133,44 @@ the domain still gives `State::Undefined`. The certificate establishes
 the cells. [Point lookup](CERTIFICATES.md#comparing-exact-real-values)
 and refinement are separate computations, charged to the caller's budget.
 
+## Exact values by substitution
+
+`Session::evaluate_at` takes a rational function and an argument supplied
+as LaTeX or as a borrowed `ExactReal`. The latter can come directly from
+`finite_solutions` or from a previous `CheckedValue::value`. Replay
+confirms the result at that argument independently of the search.
+
+```rust
+use rustmath::{Error, PointResult, Session};
+let s = Session::default();
+let b = &mut s.budget();
+let v = s.evaluate_at("1/(x-3)", r"\sqrt{2}", b)?;
+let q = v.statement();
+let wire = v.export(b)?;
+let checked = s.verify_value_certificate(&q.left, q.at.as_str(), &wire, b)?;
+let y = checked.value(b)?.ok_or(Error::Invalid("expected a value"))?;
+let inverse = s.evaluate_at("1/x+3", &y, b)?;
+assert!(matches!(inverse.conclusion().result, PointResult::Value { .. }));
+# Ok::<(), rustmath::Error>(())
+```
+
+An argument may be a rational expression with no symbols, a signed square
+root of a nonnegative rational, or `\operatorname{Root}(P,(a,b))`.
+Here `P` is a nonconstant square-free polynomial in the local symbol `t`.
+The endpoints are rational, neither is a root and exactly one root lies
+strictly between them. The argument never executes session definitions.
+`ExactReal::latex` and the `exact` field of `PointResult::Value` return
+a descriptor that can be used again. The `value` field is for display.
+
+The statement fixes the expanded function, target, premises, interpretation
+and canonical argument. The checker binds the full defining polynomial
+and isolator, so a mathematically equivalent description with a different
+isolator can require a new certificate. `OutsideAssumptions` takes priority
+if any premise is false or undefined. `Undefined` then accounts for all
+holes and poles, including canceled denominators. Only `Value` supplies
+an exact number. All three are independently checked outcomes. See the
+[point evaluation contract](CERTIFICATES.md#version-2-point-evaluation).
+
 ## Rational enclosures
 
 `Enclosure::new(lo, hi)` accepts ordered `Rational` endpoints, including

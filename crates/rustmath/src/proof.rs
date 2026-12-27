@@ -66,35 +66,43 @@ pub struct Statement {
     pub assumptions: Vec<String>,
 }
 
-/// The private constructor is only used after independent replay. The
-/// certificate on its own is untrusted data whenever it changes hands.
+/// Only independent replay can construct a checked result. An exported
+/// certificate becomes untrusted data whenever it changes hands.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct Checked {
-    statement: Statement,
-    conclusion: Conclusion,
-    evidence: Certificate,
+pub struct Replayed<S, C, E> {
+    statement: S,
+    conclusion: C,
+    evidence: E,
 }
 
-impl Checked {
-    pub fn statement(&self) -> &Statement {
+impl<S, C, E: Serialize> Replayed<S, C, E> {
+    pub(crate) fn from_replay(statement: S, conclusion: C, evidence: E) -> Self {
+        Self {
+            statement,
+            conclusion,
+            evidence,
+        }
+    }
+    pub fn statement(&self) -> &S {
         &self.statement
     }
-    pub fn conclusion(&self) -> &Conclusion {
+    pub fn conclusion(&self) -> &C {
         &self.conclusion
     }
-    pub fn certificate(&self) -> &Certificate {
+    pub fn certificate(&self) -> &E {
         &self.evidence
     }
-    pub fn into_certificate(self) -> Certificate {
+    pub fn into_certificate(self) -> E {
         self.evidence
     }
-
     pub fn export(&self, b: &mut Budget) -> Result<String> {
         export(&self.evidence, b)
     }
 }
 
-pub(crate) fn export(value: &impl Serialize, b: &mut Budget) -> Result<String> {
+pub type Checked = Replayed<Statement, Conclusion, Certificate>;
+
+fn export(value: &impl Serialize, b: &mut Budget) -> Result<String> {
     b.check()?;
     let text = serde_json::to_string(value)
         .map_err(|_| Error::Invariant("could not encode certificate"))?;
@@ -205,6 +213,15 @@ impl Session {
         self.finish(inputs, evidence, b)
     }
 
+    pub(crate) fn premises_latex(&self, b: &mut Budget) -> Result<Vec<String>> {
+        Ok(self
+            .context
+            .assumptions()
+            .iter()
+            .map(|x| latex(x, b))
+            .collect::<std::result::Result<_, _>>()?)
+    }
+
     fn finish(&self, inputs: &[Expr], evidence: Certificate, b: &mut Budget) -> Result<Checked> {
         let request = &evidence.request;
         let statement = Statement {
@@ -213,19 +230,10 @@ impl Session {
             variable: Self::target_latex(&request.variable, b)?,
             left: latex(&inputs[0], b)?,
             right: inputs.get(1).map(|x| latex(x, b)).transpose()?,
-            assumptions: self
-                .context
-                .assumptions()
-                .iter()
-                .map(|x| latex(x, b))
-                .collect::<std::result::Result<_, _>>()?,
+            assumptions: self.premises_latex(b)?,
         };
         let conclusion = present::conclude(&evidence, crate::bind::predicate(&inputs[0]), b)?;
         b.check()?;
-        Ok(Checked {
-            statement,
-            conclusion,
-            evidence,
-        })
+        Ok(Checked::from_replay(statement, conclusion, evidence))
     }
 }

@@ -42,30 +42,9 @@ pub struct LinearConclusion {
     pub space: LinearSpace,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct CheckedLinear {
-    statement: LinearStatement,
-    conclusion: LinearConclusion,
-    evidence: Certificate,
-}
+pub type CheckedLinear = proof::Replayed<LinearStatement, LinearConclusion, Certificate>;
 
 impl CheckedLinear {
-    pub fn statement(&self) -> &LinearStatement {
-        &self.statement
-    }
-    pub fn conclusion(&self) -> &LinearConclusion {
-        &self.conclusion
-    }
-    pub fn certificate(&self) -> &Certificate {
-        &self.evidence
-    }
-    pub fn into_certificate(self) -> Certificate {
-        self.evidence
-    }
-    pub fn export(&self, b: &mut Budget) -> Result<String> {
-        proof::export(&self.evidence, b)
-    }
-
     /// Evaluate the checked parametrization at exact rational coordinates.
     /// For a point use an empty parameter list. Empty sets return `None`.
     pub fn point_at(
@@ -74,7 +53,7 @@ impl CheckedLinear {
         b: &mut Budget,
     ) -> Result<Option<Vec<Rational>>> {
         b.check()?;
-        let Report::Affine { origin, directions } = &self.evidence.report else {
+        let Report::Affine { origin, directions } = &self.certificate().report else {
             return Ok(None);
         };
         if parameters.len() != directions.len() {
@@ -273,11 +252,7 @@ fn finish(expr: &Expr, evidence: Certificate, b: &mut Budget) -> Result<CheckedL
         space,
     };
     b.check()?;
-    Ok(CheckedLinear {
-        statement,
-        conclusion,
-        evidence,
-    })
+    Ok(CheckedLinear::from_replay(statement, conclusion, evidence))
 }
 
 fn tex_vector(v: &[String], b: &mut Budget) -> Result<Vec<String>> {

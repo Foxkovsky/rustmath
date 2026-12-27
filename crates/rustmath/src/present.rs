@@ -103,31 +103,42 @@ fn quadratic(c: &Q, linear: &Q, lower: &Q, b: &mut Budget) -> Result<String> {
     Ok(format!(r"{shift}{sign}\sqrt{{{radicand}}}"))
 }
 
-fn point(value: &Point, b: &mut Budget) -> Result<String> {
-    let (lower, upper, poly) = match value {
-        Point::Rational { value } => return Ok(rational(value)),
+/// Always copyable as a point input. A display radical can involve
+/// arithmetic which is outside the input grammar for selected points.
+pub(crate) fn descriptor(value: &Point, b: &mut Budget) -> Result<String> {
+    render_point(value, false, b)
+}
+
+pub(crate) fn point(value: &Point, b: &mut Budget) -> Result<String> {
+    render_point(value, true, b)
+}
+
+fn render_point(value: &Point, pretty: bool, b: &mut Budget) -> Result<String> {
+    let text = match value {
+        Point::Rational { value } => rational(value),
         Point::Isolated {
             lower,
             upper,
             polynomial,
-        } => (lower, upper, polynomial),
-    };
-    let coeffs = poly
-        .iter()
-        .map(|q| coefficient(q, b))
-        .collect::<Result<Vec<_>>>()?;
-    match &coeffs[..] {
-        [constant, _] => Ok(rational(&constant.neg().to_string())),
-        [c, d, _] => quadratic(c, d, &coefficient(lower, b)?, b),
-        _ => {
-            let expr = Poly::from_coefficients(coeffs).to_expr("t", b)?;
-            let p = crate::latex(&expr, b)?;
-            let (lo, hi) = (rational(lower), rational(upper));
-            Ok(format!(
-                r"\operatorname{{Root}}\left({p},({lo},{hi})\right)"
-            ))
+        } => {
+            let coeffs = polynomial
+                .iter()
+                .map(|q| coefficient(q, b))
+                .collect::<Result<Vec<_>>>()?;
+            match &coeffs[..] {
+                [constant, _] if pretty => rational(&constant.neg().to_string()),
+                [c, d, _] if pretty => quadratic(c, d, &coefficient(lower, b)?, b)?,
+                _ => {
+                    let expr = Poly::from_coefficients(coeffs).to_expr("t", b)?;
+                    let p = crate::latex(&expr, b)?;
+                    let (lo, hi) = (rational(lower), rational(upper));
+                    format!(r"\operatorname{{Root}}\left({p},({lo},{hi})\right)")
+                }
+            }
         }
-    }
+    };
+    b.reserve(text.len())?;
+    Ok(text)
 }
 
 /// Maximal adjacent runs of admitted points and intervals. Both
