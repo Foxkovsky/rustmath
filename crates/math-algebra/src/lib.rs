@@ -18,6 +18,7 @@ pub use poly::Poly;
 pub use rational::{Binary, Fraction};
 pub use real::{Boundary, Partition};
 
+pub use math_kernel::{Budget, Limits};
 use math_kernel::{Error as GraphError, Resource};
 use std::fmt;
 pub type Result<T> = std::result::Result<T, Error>;

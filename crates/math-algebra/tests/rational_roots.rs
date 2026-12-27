@@ -161,3 +161,31 @@ fn no_partial_factor_list_on_exhaustion_or_cancellation() -> Result<()> {
     );
     Ok(())
 }
+
+#[test]
+fn square_free_layers_preserve_gaps_sign_and_nonrational_roots() -> Result<()> {
+    let b = &mut Budget::default();
+    let first = polynomial(&[-1, 0, 0, 1]);
+    let second = polynomial(&[-2, 0, 1]);
+    let scale = Q::ratio(-9, 49)?;
+    let p = first
+        .pow(2, b)?
+        .mul(&second.pow(6, b)?, b)?
+        .scale(&scale, b)?;
+    assert_eq!(
+        p.square_free_layers(b)?,
+        [(first.clone(), 2), (second.clone(), 6)]
+    );
+    assert!(p.exact_sqrt(b)?.is_none());
+    let root = first
+        .mul(&second.pow(3, b)?, b)?
+        .scale(&Q::ratio(3, 7)?, b)?;
+    assert_eq!(p.neg(b)?.exact_sqrt(b)?, Some(root));
+    assert!(first.mul(&second, b)?.exact_sqrt(b)?.is_none());
+    assert!(second.exact_sqrt(b)?.is_none());
+    assert!(polynomial(&[2]).exact_sqrt(b)?.is_none());
+    assert!(polynomial(&[4]).square_free_layers(b)?.is_empty());
+    assert_eq!(Poly::zero().exact_sqrt(b)?, Some(Poly::zero()));
+    assert!(Poly::zero().square_free_layers(b).is_err());
+    Ok(())
+}
