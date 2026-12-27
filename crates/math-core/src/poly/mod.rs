@@ -4,6 +4,7 @@
 //! holds sparse multivariate polynomials keyed by [`Monomial`]. Both enforce
 //! small structural budgets so untrusted input cannot exhaust memory.
 
+pub(crate) mod algebra_bridge;
 pub(crate) mod bivariate;
 pub mod factor;
 mod factor_split;

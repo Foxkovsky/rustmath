@@ -222,34 +222,58 @@ fn rotation_and_tangent_systems_are_certified_over_the_reals() {
 
 #[test]
 fn cramer_guards_survive_cancellation() {
-    let vars = ["x", "y", "z"];
-    for (input, expected, count) in [
-        (
-            "{system({=({a*x+b*y},{a*d})},{=({b*x+c*y},{b*d})})}",
-            vec!["{d}", "{0}"],
-            1,
-        ),
-        (
-            "{system({=({2*a*x-3*b*y+c*z},{0})},{=({3*a*x-6*b*y+5*c*z},{2*a*b*c})},{=({5*a*x-4*b*y+2*c*z},{3*a*b*c})})}",
-            vec!["{b*c}", "{a*c}", "{a*b}"],
-            3,
-        ),
-    ] {
-        let sol = proved(&expr(input), &vars[..expected.len()]);
-        if let Answer::Conditional { branches } = &sol.answer {
-            assert_eq!(branches.len(), 5);
-            assert_eq!(branches.iter().filter(|b|matches!(&*b.answer,Answer::SystemSolution{assignments,free_vars,..} if free_vars.is_empty() && assignments.values().cloned().collect::<Vec<_>>()==expected.iter().map(|s|expr(s)).collect::<Vec<_>>())).count(),2);
-            continue;
-        }
-        guards(&sol, count);
-        let Answer::SystemSolution { assignments, .. } = sol.answer else {
-            panic!("expected assignments")
+    // When the right side is a multiple of the first column, cancellation
+    // produces (d, 0) only on the invertible part. Keep every singular fiber.
+    let input = expr("{system({=({a*x+b*y},{a*d})},{=({b*x+c*y},{b*d})})}");
+    let sol = proved(&input, &["x", "y"]);
+    let Answer::Conditional { branches } = &sol.answer else {
+        panic!("missing singular cases")
+    };
+    assert!(sol.domain.constraints.is_empty());
+    let mut dimensions = std::collections::BTreeSet::new();
+    for (i, branch) in branches.iter().enumerate() {
+        let Answer::SystemSolution {
+            assignments,
+            free_vars,
+            ..
+        } = &*branch.answer
+        else {
+            panic!("(d,0) always satisfies the system");
         };
-        assert_eq!(
-            assignments.into_values().collect::<Vec<_>>(),
-            expected.into_iter().map(expr).collect::<Vec<_>>()
-        );
+        dimensions.insert(free_vars.len());
+        if free_vars.is_empty() {
+            assert_eq!(assignments[&SymbolId::new("x")], expr("{d}"));
+            assert_eq!(assignments[&SymbolId::new("y")], Expr::int(0));
+        }
+        let mut missing = sol.clone();
+        if let Answer::Conditional { branches } = &mut missing.answer {
+            branches.remove(i);
+        }
+        assert!(!verify(&missing).passed(), "omitted branch {i}");
     }
+    assert_eq!(dimensions, std::collections::BTreeSet::from([0, 1, 2]));
+}
+
+#[test]
+fn cramer_three_variable_guards_survive_cancellation() {
+    let input = expr(
+        "{system({=({2*a*x-3*b*y+c*z},{0})},{=({3*a*x-6*b*y+5*c*z},{2*a*b*c})},{=({5*a*x-4*b*y+2*c*z},{3*a*b*c})})}",
+    );
+    let sol = proved(&input, &["x", "y", "z"]);
+    guards(&sol, 3);
+    let Answer::SystemSolution {
+        assignments,
+        free_vars,
+        ..
+    } = sol.answer
+    else {
+        panic!("expected assignments");
+    };
+    assert!(free_vars.is_empty());
+    assert_eq!(
+        assignments.into_values().collect::<Vec<_>>(),
+        vec![expr("{b*c}"), expr("{a*c}"), expr("{a*b}")]
+    );
 }
 
 #[test]

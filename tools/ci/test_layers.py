@@ -2,7 +2,7 @@
 
 import unittest
 from check_layers import (check_graph, check_text, clones, length_errors,
-                          trusted_closure, REGISTRY, ROOT)
+                          trusted_closure, REGISTRY, ROOT, solver_reference)
 
 
 class Layers(unittest.TestCase):
@@ -48,6 +48,16 @@ class Layers(unittest.TestCase):
         self.assertTrue(length_errors({name: 500}, policy))
         self.assertTrue(length_errors({name: 501}, {}))
         self.assertTrue(length_errors({}, policy))
+
+    def test_search_adapter_boundary(self):
+        for source in ["use crate::poly::algebra_bridge as bridge;",
+                       "use crate::poly::{self, algebra_bridge::{det, rref}};",
+                       "crate::poly::factor::split(x)", "use crate::poly::factor as x;",
+                       "use crate::poly::*;", "use crate::{poly::{factor as x, UniPoly}};",
+                       "math_algebra::rref(a, b)"]:
+            self.assertTrue(solver_reference(source), source)
+        self.assertFalse(solver_reference("// no poly::factor::split\nuse crate::poly::UniPoly;"))
+        self.assertFalse(solver_reference("match x { EqScale { factor } => foo(factor) }"))
 
     def test_specialization_and_replay(self):
         self.assertFalse(check_text("roots.rs", "let x: i128 = 4"))

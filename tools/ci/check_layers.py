@@ -124,6 +124,15 @@ def length_errors(files, policy):
     return errors
 
 
+def solver_reference(text):
+    """Block direct and grouped references to the legacy search adapters."""
+    code = re.sub(r"(?s)/\*.*?\*/|//[^\n]*", " ", text)
+    if re.search(r"\b(?:math_algebra|algebra_bridge)\b|\bfactor\s*::", code):
+        return True
+    return any(re.search(r"\bpoly\b", path) and re.search(r"\bfactor\b|\bpoly\s*::\s*\*", path)
+               for path in re.findall(r"(?s)\buse\s+([^;]+);", code))
+
+
 def check_text(name, text, trusted=False):
     errors = []
     if not trusted and (SPECIAL.search(name) or SPECIAL.search(text)):
@@ -198,6 +207,8 @@ def check():
                 versioned[name] += 1
             if name == "math-core" and re.search(r"\bmath_algebra\b",text) and path.parent != directory / "src/poly":
                 errors.append(f"{filename} bypasses the polynomial migration adapter")
+            if name == "math-core" and path.is_relative_to(directory / "src/verify") and solver_reference(text.split("#[cfg(test)]", 1)[0]):
+                errors.append(f"{filename} references a solver adapter from verification")
             if name in PRODUCTS:
                 errors.extend(check_text(filename, text))
                 products.append((filename, text))

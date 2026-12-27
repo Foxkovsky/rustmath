@@ -1,11 +1,12 @@
 //! Exact univariate factorization over `Q` with budgeted rational-root search
 //! and exact biquadratic/cube-pattern splittings.
+use super::algebra_bridge::{lift_number, lower_number};
 use super::factor_split::split_special;
 use super::unipoly::UniPoly;
 use crate::ast::{Expr, SymbolId, Unsupported};
-use crate::canon::eval::{rat_to_expr, to_unsupported};
-use crate::num::{Int, Rat};
-use math_algebra::{Budget, Poly, Q};
+use crate::canon::eval::rat_to_expr;
+use crate::num::Rat;
+use math_algebra::{Budget, Poly};
 /// One monic factor and its multiplicity.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Factor {
@@ -24,29 +25,12 @@ pub struct Factorization {
 // Conversion at the old expression boundary preserves arbitrary precision.
 // The common polynomial implementation owns search and multiplicities.
 fn lift(p: &UniPoly, b: &mut Budget) -> Result<Poly, Unsupported> {
-    let mut coefficients = Vec::with_capacity(p.coeffs().len());
-    for r in p.coeffs() {
-        let n = r.numer();
-        let d = r.denom();
-        let q = if let (Some(a), Some(c)) = (n.to_i64(), d.to_i64()) {
-            Q::ratio(a, c)
-        } else {
-            let a = Q::decimal(&n.to_string(), b).map_err(algebra_error)?;
-            let c = Q::decimal(&d.to_string(), b).map_err(algebra_error)?;
-            a.div(&c, b)
-        };
-        coefficients.push(q.map_err(algebra_error)?);
-    }
-    Ok(Poly::from_coefficients(coefficients))
-}
-
-fn lower_number(q: &Q) -> Result<Rat, Unsupported> {
-    if let Some(i) = q.integer() {
-        return Ok(Rat::from_i64(i));
-    }
-    let n = Int::parse_decimal(&q.numerator()).map_err(to_unsupported)?;
-    let d = Int::parse_decimal(&q.denominator()).map_err(to_unsupported)?;
-    Rat::new(n, d).map_err(to_unsupported)
+    let values = p
+        .coeffs()
+        .iter()
+        .map(|q| lift_number(q, b).map_err(algebra_error))
+        .collect::<Result<_, _>>()?;
+    Ok(Poly::from_coefficients(values))
 }
 
 fn lower(p: &Poly) -> Result<UniPoly, Unsupported> {

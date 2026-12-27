@@ -190,17 +190,26 @@ fn solve_chain_eq(input: &Expr, args: &[Expr]) -> Result<Solution, Unsupported> 
         return Err(Unsupported::OutOfScope("chain_eq_not_square"));
     }
     let mut mat = Vec::with_capacity(n_eq);
-    let mut rhs = Vec::with_capacity(n_eq);
     for pair in args.windows(2) {
         let diff = Expr::add(vec![
             pair[0].clone(),
             Expr::mul(vec![Expr::int(-1), pair[1].clone()]),
         ]);
-        let (row, b) = extract_rat_linear_row(&diff, &vars)?;
-        mat.push(row);
-        rhs.push(b);
+        let nonlinear = Unsupported::OutOfScope("chain_eq_nonlinear");
+        let Some(poly) = MultiPoly::from_expr(&diff)? else {
+            return Err(nonlinear);
+        };
+        mat.push(super::systems::rational_row(&poly, &vars)?.ok_or(nonlinear)?);
     }
-    let solved = gaussian_solve_rat(mat, rhs)?;
+    let reduced = super::systems::rref(mat, n_eq)?;
+    if reduced.inconsistent || reduced.pivots.len() != n_eq {
+        return Err(Unsupported::OutOfScope("chain_eq_singular"));
+    }
+    let solved = reduced
+        .matrix
+        .into_iter()
+        .map(|mut row| row.pop().ok_or(Unsupported::OutOfScope("chain_eq_size")))
+        .collect::<Result<_, _>>()?;
     Ok(build_chain_solution(input, vars, solved))
 }
 
@@ -338,78 +347,4 @@ fn var_degree(poly: &MultiPoly, var: &SymbolId) -> usize {
         .map(|m| usize::try_from(m.get(var).copied().unwrap_or(0)).unwrap_or(0))
         .max()
         .unwrap_or(0)
-}
-
-fn extract_rat_linear_row(diff: &Expr, vars: &[SymbolId]) -> Result<(Vec<Rat>, Rat), Unsupported> {
-    let Some(poly) = MultiPoly::from_expr(diff)? else {
-        return Err(Unsupported::OutOfScope("chain_eq_nonlinear"));
-    };
-    let mut row = vec![Rat::zero(); vars.len()];
-    let mut constant = Rat::zero();
-    for (mono, coeff) in poly.terms() {
-        if mono.is_empty() {
-            constant = constant
-                .checked_add(coeff)
-                .map_err(|_| Unsupported::OutOfScope("arithmetic_overflow"))?;
-            continue;
-        }
-        if mono.len() != 1 {
-            return Err(Unsupported::OutOfScope("chain_eq_nonlinear"));
-        }
-        let Some((sym, &exp)) = mono.iter().next() else {
-            return Err(Unsupported::OutOfScope("chain_eq_nonlinear"));
-        };
-        if exp != 1 {
-            return Err(Unsupported::OutOfScope("chain_eq_nonlinear"));
-        }
-        let Some(col) = vars.iter().position(|v| v == sym) else {
-            return Err(Unsupported::OutOfScope("chain_eq_unknown_var"));
-        };
-        row[col] = row[col]
-            .checked_add(coeff)
-            .map_err(|_| Unsupported::OutOfScope("arithmetic_overflow"))?;
-    }
-    let _ = BTreeSet::<SymbolId>::new();
-    Ok((row, constant.neg_val()))
-}
-
-fn gaussian_solve_rat(mut a: Vec<Vec<Rat>>, mut b: Vec<Rat>) -> Result<Vec<Rat>, Unsupported> {
-    let n = a.len();
-    for col in 0..n {
-        let Some(piv) = (col..n).find(|&r| !a[r][col].is_zero()) else {
-            return Err(Unsupported::OutOfScope("chain_eq_singular"));
-        };
-        a.swap(col, piv);
-        b.swap(col, piv);
-        let pivot_val = a[col][col].clone();
-        for cell in a[col].iter_mut().take(n).skip(col) {
-            *cell = cell
-                .checked_div(&pivot_val)
-                .map_err(|_| Unsupported::OutOfScope("arithmetic_overflow"))?;
-        }
-        b[col] = b[col]
-            .checked_div(&pivot_val)
-            .map_err(|_| Unsupported::OutOfScope("arithmetic_overflow"))?;
-        for r in 0..n {
-            if r == col || a[r][col].is_zero() {
-                continue;
-            }
-            let factor = a[r][col].clone();
-            for c in col..n {
-                let prod = factor
-                    .checked_mul(&a[col][c])
-                    .map_err(|_| Unsupported::OutOfScope("arithmetic_overflow"))?;
-                a[r][c] = a[r][c]
-                    .checked_sub(&prod)
-                    .map_err(|_| Unsupported::OutOfScope("arithmetic_overflow"))?;
-            }
-            let b_prod = factor
-                .checked_mul(&b[col])
-                .map_err(|_| Unsupported::OutOfScope("arithmetic_overflow"))?;
-            b[r] = b[r]
-                .checked_sub(&b_prod)
-                .map_err(|_| Unsupported::OutOfScope("arithmetic_overflow"))?;
-        }
-    }
-    Ok(b)
 }

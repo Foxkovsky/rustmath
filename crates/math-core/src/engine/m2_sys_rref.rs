@@ -150,3 +150,60 @@ fn eliminate_column(
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::engine::systems;
+
+    #[test]
+    fn teaching_trace_agrees_with_fraction_free_reduction() -> Result<(), Unsupported> {
+        let mut state = 0xE220_456C_u32;
+        let mut sample = || {
+            state = state.wrapping_mul(1664525).wrapping_add(1013904223);
+            Rat::from_i64(i64::from((state >> 16) % 7) - 3)
+        };
+        for height in 1..=5 {
+            for width in 1..=5 {
+                for i in 0..12 {
+                    let mut a: Rows = (0..height)
+                        .map(|_| (0..=width).map(|_| sample()).collect())
+                        .collect();
+                    if i % 2 == 0 && height > 1 {
+                        a[height - 1] = a[0].clone();
+                        if i % 4 == 0 {
+                            a[height - 1][width] = sample();
+                        }
+                    }
+                    let (steps, _) = trace(a.clone(), width)?;
+                    let exact = systems::rref(a, width)?;
+                    assert_eq!(steps.inconsistent, exact.inconsistent);
+                    assert_eq!(steps.pivots, exact.pivots);
+                    if !steps.inconsistent {
+                        assert_eq!(steps.matrix, exact.matrix);
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn rational_bridge_keeps_arbitrary_precision_and_rejects_ragged_input()
+    -> Result<(), Unsupported> {
+        let a = Rat::parse_decimal("340282366920938463463374607431768211456")
+            .map_err(crate::engine::poly_extract::num_error)?;
+        let x = Rat::from_i64(3)
+            .checked_div(&a)
+            .map_err(crate::engine::poly_extract::num_error)?;
+        let matrix = vec![vec![a.clone(), Rat::from_i64(3)]];
+        let r = systems::rref(matrix, 1)?;
+        assert_eq!(r.matrix, vec![vec![Rat::one(), x]]);
+        assert_eq!(
+            systems::det(&[vec![Rat::zero(), a.clone()], vec![Rat::one(), Rat::one()]])?,
+            a.neg_val()
+        );
+        assert!(systems::rref(vec![vec![a]], 1).is_err());
+        Ok(())
+    }
+}

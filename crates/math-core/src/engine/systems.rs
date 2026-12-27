@@ -1,7 +1,7 @@
 //! Exact rational linear-system kernels shared by the five system methods.
 //!
-//! The engine extracts a dense augmented matrix `[A|b]`, runs exact rational
-//! Gauss-Jordan elimination and renders intermediate systems as `Expr::System`
+//! The engine extracts a dense augmented matrix `[A|b]`, uses the common rational
+//! reduction and renders intermediate systems as `Expr::System`
 //! values. Every emitted step is re-checked independently by `verify`.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -17,20 +17,12 @@ use super::kernels::{KernelOutcome, outcome};
 use super::poly_extract::{num_error, rat_expr};
 use super::systems_methods;
 
-/// Dense augmented rows: `[a_0 ... a_{n-1} | b]`.
-pub(crate) type Rows = Vec<Vec<Rat>>;
+pub(crate) use crate::poly::algebra_bridge::{Rows, Rref, det, rref};
 
 /// One numeric system with its ordered unknowns.
 pub(crate) struct Dense {
     pub(crate) vars: Vec<SymbolId>,
     pub(crate) rows: Rows,
-}
-
-/// Row-reduced form together with pivot columns and inconsistency flag.
-pub(crate) struct Rref {
-    pub(crate) matrix: Rows,
-    pub(crate) pivots: Vec<usize>,
-    pub(crate) inconsistent: bool,
 }
 
 /// Dispatches one named system kernel.
@@ -179,6 +171,13 @@ fn equation_row(equation: &Expr, vars: &[SymbolId]) -> Result<Option<Vec<Rat>>, 
     let Some(poly) = MultiPoly::from_expr(&residual)? else {
         return Ok(super::surd_scale::scaled_linear_row(equation, vars)?.map(|(row, _)| row));
     };
+    rational_row(&poly, vars)
+}
+
+pub(super) fn rational_row(
+    poly: &MultiPoly,
+    vars: &[SymbolId],
+) -> Result<Option<Vec<Rat>>, Unsupported> {
     let mut row = vec![Rat::zero(); vars.len() + 1];
     for (monomial, coefficient) in poly.terms() {
         let mut selected = None;
@@ -195,44 +194,6 @@ fn equation_row(equation: &Expr, vars: &[SymbolId]) -> Result<Option<Vec<Rat>>, 
     }
     row[vars.len()] = row[vars.len()].neg_val();
     Ok(Some(row))
-}
-
-/// Exact rational Gauss-Jordan elimination on an augmented matrix.
-pub(crate) fn rref(mut matrix: Rows, columns: usize) -> Result<Rref, Unsupported> {
-    let mut pivots = Vec::new();
-    let mut rank = 0;
-    for column in 0..columns {
-        let Some(pivot) = (rank..matrix.len()).find(|row| !matrix[*row][column].is_zero()) else {
-            continue;
-        };
-        matrix.swap(rank, pivot);
-        let divisor = matrix[rank][column].clone();
-        for value in matrix[rank].iter_mut().skip(column) {
-            *value = value.checked_div(&divisor).map_err(num_error)?;
-        }
-        for row in 0..matrix.len() {
-            if row == rank || matrix[row][column].is_zero() {
-                continue;
-            }
-            let factor = matrix[row][column].clone();
-            for index in column..=columns {
-                let term = factor
-                    .checked_mul(&matrix[rank][index])
-                    .map_err(num_error)?;
-                matrix[row][index] = matrix[row][index].checked_sub(&term).map_err(num_error)?;
-            }
-        }
-        pivots.push(column);
-        rank += 1;
-    }
-    let inconsistent = matrix
-        .iter()
-        .any(|row| row[..columns].iter().all(Rat::is_zero) && !row[columns].is_zero());
-    Ok(Rref {
-        matrix,
-        pivots,
-        inconsistent,
-    })
 }
 
 /// Renders dense rows as an `Expr::System` equation list.
@@ -322,41 +283,6 @@ fn sum_expr(mut terms: Vec<Expr>) -> Expr {
         1 => terms.remove(0),
         _ => Expr::add(terms),
     }
-}
-
-/// Exact determinant of a square rational matrix.
-pub(crate) fn det(matrix: &[Vec<Rat>]) -> Result<Rat, Unsupported> {
-    let size = matrix.len();
-    if size == 0 {
-        return Ok(Rat::one());
-    }
-    if matrix.iter().any(|row| row.len() != size) {
-        return Err(Unsupported::OutOfScope("invalid_system_matrix"));
-    }
-    if size == 1 {
-        return Ok(matrix[0][0].clone());
-    }
-    let mut total = Rat::zero();
-    for column in 0..size {
-        let minor = matrix[1..]
-            .iter()
-            .map(|row| {
-                row.iter()
-                    .enumerate()
-                    .filter(|(index, _)| *index != column)
-                    .map(|(_, value)| value.clone())
-                    .collect::<Vec<_>>()
-            })
-            .collect::<Vec<_>>();
-        let sign = if column.is_multiple_of(2) { 1 } else { -1 };
-        let scale = Rat::from_i64(sign);
-        let cofactor = matrix[0][column]
-            .checked_mul(&det(&minor)?)
-            .and_then(|value| value.checked_mul(&scale))
-            .map_err(num_error)?;
-        total = total.checked_add(&cofactor).map_err(num_error)?;
-    }
-    Ok(total)
 }
 
 /// Copies the coefficient columns of an augmented system.

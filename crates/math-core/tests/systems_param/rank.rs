@@ -368,3 +368,48 @@ fn an_unconditional_dependent_pair_still_has_a_rank_certificate() {
         }
     }
 }
+
+#[test]
+fn symmetric_rank_changes_keep_every_canceled_cramer_case() {
+    let solution = split("{system({=({a*x+b*y},{a*d})},{=({b*x+c*y},{b*d})})}");
+    let x = SymbolId::new("x");
+    let y = SymbolId::new("y");
+    for a in -2..=2 {
+        for b in -2..=2 {
+            for c in -2..=2 {
+                for d in [-5, 0, 3] {
+                    let at = values(&[("a", a), ("b", b), ("c", c), ("d", d)]);
+                    let branch = matching(branches(&solution), &at);
+                    let dim = if [a, b, c] == [0; 3] {
+                        2
+                    } else {
+                        usize::from(a * c == b * b)
+                    };
+                    assert_eq!(freedom(branch), Some(dim));
+                    // Two values per free coordinate check the actual affine
+                    // assignments independently of the chosen pivot column.
+                    for (u, v) in [(0, 0), (1, 0), (0, 1)] {
+                        let mut bound = at.clone();
+                        bound.extend(values(&[("x", u), ("y", v)]));
+                        let assigned = substituted_assignments(branch, &bound);
+                        let point = |key: &SymbolId, free| {
+                            assigned
+                                .get(key)
+                                .cloned()
+                                .unwrap_or_else(|| Expr::int(free))
+                        };
+                        let lhs = |p, q| {
+                            canon(&Expr::add(vec![
+                                Expr::mul(vec![Expr::int(p), point(&x, u)]),
+                                Expr::mul(vec![Expr::int(q), point(&y, v)]),
+                            ]))
+                            .unwrap()
+                        };
+                        assert_eq!(lhs(a, b), Expr::int(a * d));
+                        assert_eq!(lhs(b, c), Expr::int(b * d));
+                    }
+                }
+            }
+        }
+    }
+}
