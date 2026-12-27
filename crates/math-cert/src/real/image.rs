@@ -193,3 +193,137 @@ fn homogeneous(h: &[Q], a: &[Q], b: &[Q], modulus: &[Q], m: &mut Meter<'_>) -> R
     }
     Ok(total)
 }
+
+/// A caller-supplied description of the argument, before any algebraic
+/// simplification. Only the polynomial can mention the formal symbol t.
+#[derive(Clone, Debug)]
+pub enum Argument {
+    Rational(super::Program),
+    SquareRoot {
+        radicand: super::Program,
+        negative: bool,
+    },
+    Root {
+        polynomial: super::Program,
+        lower: super::Program,
+        upper: super::Program,
+    },
+}
+
+/// Construct the expected argument without searching for a root. The
+/// resulting descriptor must still pass isolation checks in `verify_with`.
+pub fn describe_with(
+    arg: &Argument,
+    limits: Limits,
+    charge: &mut dyn FnMut(u64, usize) -> Result<()>,
+) -> Result<Point> {
+    let mut m = Meter {
+        limit: limits,
+        external: charge,
+    };
+    let rational = |q: Q| Point::Rational {
+        value: q.canonical(),
+    };
+    Ok(match arg {
+        Argument::Rational(program) => rational(number(program, &mut m)?),
+        Argument::SquareRoot { radicand, negative } => {
+            let q = number(radicand, &mut m)?;
+            if q.sign_i8() < 0 {
+                return Err(CertError::NonCanonicalWitness);
+            }
+            if q.is_zero() {
+                return Ok(rational(q));
+            }
+            let h = q.checked_add(&Q::one(), m.bits())?;
+            let (lower, upper) = if *negative {
+                (h.neg(), Q::zero())
+            } else {
+                (Q::zero(), h)
+            };
+            Point::Isolated {
+                polynomial: vec![q.neg().canonical(), "0".into(), "1".into()],
+                lower: lower.canonical(),
+                upper: upper.canonical(),
+            }
+        }
+        Argument::Root {
+            polynomial,
+            lower,
+            upper,
+        } => {
+            let (p, _) = pair(polynomial, "t", &mut m)?;
+            let lead = p
+                .last()
+                .filter(|_| p.len() > 1)
+                .ok_or(CertError::NonCanonicalWitness)?;
+            m.pay(p.len(), p.len().saturating_mul(size_of::<String>()))?;
+            let polynomial = p
+                .iter()
+                .map(|x| {
+                    let text = x.checked_div(lead, m.bits())?.canonical();
+                    m.pay(text.len(), text.len())?;
+                    Ok(text)
+                })
+                .collect::<Result<Vec<_>>>()?;
+            Point::Isolated {
+                polynomial,
+                lower: number(lower, &mut m)?.canonical(),
+                upper: number(upper, &mut m)?.canonical(),
+            }
+        }
+    })
+}
+
+/// Restrict every divisor and every domain check to constants. In
+/// particular, (t²-1)/(t-1) is not accepted as a polynomial description.
+struct Formal;
+impl SignDomain for Formal {
+    fn len(&self) -> usize {
+        1
+    }
+    fn signs(&self, p: &[Q], m: &mut Meter<'_>) -> Result<Vec<i8>> {
+        m.pay(1, 1)?;
+        match p {
+            [] => Ok(vec![0]),
+            [c] => Ok(vec![c.sign_i8()]),
+            _ => Err(CertError::UnsupportedOperator),
+        }
+    }
+}
+
+fn number(program: &super::Program, m: &mut Meter<'_>) -> Result<Q> {
+    let (a, b) = pair(program, "", m)?;
+    if a.len() > 1 {
+        return Err(CertError::UnsupportedOperator);
+    }
+    a.first()
+        .cloned()
+        .unwrap_or_else(Q::zero)
+        .checked_div(&b, m.bits())
+}
+
+fn pair(program: &super::Program, var: &str, m: &mut Meter<'_>) -> Result<(P, Q)> {
+    use super::{Op, Term};
+    m.pay(program.terms.len(), 0)?;
+    for term in &program.terms {
+        match term {
+            Term::Number { .. }
+            | Term::Apply {
+                op: Op::Add | Op::Subtract | Op::Negate | Op::Multiply | Op::Divide | Op::Power,
+                ..
+            } => {}
+            Term::Variable { name } if !var.is_empty() && name == var => {}
+            _ => return Err(CertError::UnsupportedOperator),
+        }
+    }
+    let Value::Scalar(s) = read(program, var, &Formal, m, false)? else {
+        return Err(CertError::UnsupportedOperator);
+    };
+    let Some((a, b)) = s.at_point()? else {
+        return Err(CertError::NonCanonicalWitness);
+    };
+    let [denom] = b.as_slice() else {
+        return Err(CertError::UnsupportedOperator);
+    };
+    Ok((a, denom.clone()))
+}

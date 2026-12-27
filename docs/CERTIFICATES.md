@@ -246,6 +246,14 @@ the result equals a proposed exact number. Every isolated number must have
 a monic square-free polynomial and exactly one real root strictly inside
 the supplied rational bounds. Neither endpoint may be a root.
 
+`describe_with` constructs the expected point from caller programs for a
+rational, a signed square root of a nonnegative rational or a polynomial
+in `t` with rational endpoints. This uses the checker's unreduced
+arithmetic. Variable denominators are rejected even when they cancel.
+Only normalization by nonzero scalar coefficients is allowed in the
+polynomial. This step describes the point. Uniqueness is checked during
+replay, so a descriptor alone is untrusted.
+
 At an isolated root `r` of `p`, the checker computes signs by the
 [Sturm–Tarski theorem](https://arxiv.org/pdf/1506.08238#page=9). It takes the
 difference in endpoint variations of the signed remainder sequence for

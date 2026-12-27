@@ -200,3 +200,48 @@ fn replay_binds_argument_program_budget_and_wire() -> Result {
     assert!(image::decode(&wire.replace("\"version\":2", "\"version\":2,\"other\":true")).is_err());
     Ok(())
 }
+
+#[test]
+fn argument_construction_never_cancels_variable_denominators() -> Result {
+    use image::Argument::{Rational, Root, SquareRoot};
+    let bind = |arg| image::describe_with(&arg, Limits::default(), &mut |_, _| Ok(()));
+    let t = Term::Variable { name: "t".into() };
+    let described = |terms| Root {
+        polynomial: program(terms),
+        lower: program(vec![n("0")]),
+        upper: program(vec![n("2")]),
+    };
+    let linear = described(vec![
+        t.clone(),
+        n("2"),
+        apply(Op::Multiply, &[1, 0]),
+        apply(Op::Subtract, &[2, 1]),
+    ]);
+    assert_eq!(bind(linear)?, bracket("0", "2", &["-1", "1"]));
+    let hole = described(vec![
+        t.clone(),
+        n("1"),
+        apply(Op::Subtract, &[0, 1]),
+        n("2"),
+        apply(Op::Power, &[2, 3]),
+        apply(Op::Divide, &[4, 2]),
+    ]);
+    assert!(bind(hole).is_err());
+    assert!(bind(Rational(program(vec![t]))).is_err());
+    let root = |radicand, negative| SquareRoot {
+        radicand: program(radicand),
+        negative,
+    };
+    assert_eq!(
+        bind(root(vec![n("2")], true))?,
+        bracket("-3", "0", &["-2", "0", "1"])
+    );
+    assert_eq!(
+        bind(root(vec![n("2")], false))?,
+        bracket("0", "3", &["-2", "0", "1"])
+    );
+    assert_eq!(bind(root(vec![n("0")], true))?, rational("0"));
+    assert!(bind(root(vec![n("1"), apply(Op::Negate, &[0])], false)).is_err());
+    assert!(bind(Rational(program(vec![n("0"), apply(Op::Divide, &[0, 0])]))).is_err());
+    Ok(())
+}
