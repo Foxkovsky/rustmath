@@ -1,0 +1,3 @@
+# Each exception names one file, its reviewed maximum and the mathematical
+# reason to keep the algorithm together. Remove it when the file shrinks.
+[exceptions]

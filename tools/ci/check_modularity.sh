@@ -6,27 +6,9 @@ set -euo pipefail
 # workspace rustc/clippy lints (`forbid(unsafe_code)`, `deny(unwrap_used/expect_used/panic)`,
 # and `clippy.toml: too-many-lines-threshold = 60`).
 
-SOFT_LOC=350
-HARD_LOC=500
 FAIL=0
-
-SCAN_DIRS=()
-[[ -d crates ]] && SCAN_DIRS+=(crates)
-[[ -d tools ]] && SCAN_DIRS+=(tools)
-
-if (( ${#SCAN_DIRS[@]} > 0 )); then
-  # 1. File size limits across all Rust sources (excluding generated files and data tables)
-  while IFS= read -r -d '' f; do
-    [[ "$f" == *"generated"* || "$f" == *"tables"* || "$f" == *"fixtures"* ]] && continue
-    LINES=$(wc -l < "$f")
-    if (( LINES > HARD_LOC )); then
-      echo "ERROR: ${f} has ${LINES} LOC (hard cap: ${HARD_LOC})" >&2
-      FAIL=1
-    elif (( LINES > SOFT_LOC )); then
-      echo "WARN:  ${f} has ${LINES} LOC (soft cap: ${SOFT_LOC})"
-    fi
-  done < <(find "${SCAN_DIRS[@]}" -name '*.rs' -print0)
-fi
+python3 tools/ci/test_layers.py
+python3 tools/ci/check_layers.py
 
 if [[ -d crates ]]; then
 

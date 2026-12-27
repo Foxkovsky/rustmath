@@ -1,0 +1,58 @@
+"""Mutation tests for the architecture policy. No repository files are modified."""
+
+import unittest
+from check_layers import (check_graph, check_text, clones, length_errors,
+                          trusted_closure, REGISTRY, ROOT)
+
+
+class Layers(unittest.TestCase):
+    def package(self, name, dependencies):
+        return {"name": name, "dependencies": dependencies, "targets": []}
+
+    def test_direct_and_renamed_edges(self):
+        for kind in (None, "build", "dev"):
+            dep = {"name": "math-core", "rename": "helpers", "kind": kind,
+                   "path": str(ROOT / "crates/math-core")}
+            self.assertTrue(check_graph([self.package("math-cert", [dep])]))
+            self.assertTrue(check_graph([self.package("math-kernel", [dep])]))
+            self.assertTrue(check_graph([self.package("rustmath", [dep])]))
+        dep = {"name": "math-kernel", "path": str(ROOT / "crates/math-kernel"), "kind": None}
+        self.assertFalse(check_graph([self.package("math-parse", [dep])]))
+        dep["path"] = "/unrelated"
+        self.assertTrue(check_graph([self.package("math-parse", [dep])]))
+
+    def test_checker_closure(self):
+        lock = {"package": [
+            {"name": "math-cert", "version": "1", "dependencies": ["serde"]},
+            {"name": "serde", "version": "1", "source": REGISTRY, "checksum": "fixture"},
+        ]}
+        self.assertFalse(trusted_closure(lock)[1])
+        lock["package"][1]["dependencies"] = ["other 1"]
+        self.assertTrue(trusted_closure(lock)[1])
+        lock["package"].append({"name": "other", "version": "1", "source": REGISTRY, "checksum": "fixture"})
+        self.assertTrue(trusted_closure(lock)[1])
+
+    def test_reviewed_size_bound(self):
+        name = "src/group.rs"
+        policy = {name: {"limit": 551, "reason": "one structural recursion that must be reviewed together"}}
+        self.assertFalse(length_errors({name: 550}, policy))
+        self.assertTrue(length_errors({name: 552}, policy))
+        self.assertTrue(length_errors({name: 500}, policy))
+        self.assertTrue(length_errors({name: 501}, {}))
+        self.assertTrue(length_errors({}, policy))
+
+    def test_specialization_and_replay(self):
+        self.assertFalse(check_text("roots.rs", "let x: i128 = 4"))
+        for bad in ["mod v43_solve", "fn from_tka_345()", 'include!("source")',
+                    '#[path = "../engine.rs"]', "fn solve_problem_78()"]:
+            self.assertTrue(check_text("file.rs", bad))
+        self.assertTrue(check_text("check.rs", "let x: f64 = 0.", trusted=True))
+
+    def test_copied_body(self):
+        body = "\n".join(f"let term_{n} = reduce(bound({n}));" for n in range(25))
+        self.assertFalse(list(clones([("first", body)])))
+        self.assertTrue(list(clones([("first", body), ("second", body.replace("\n", " // note\n"))])))
+
+
+if __name__ == "__main__":
+    unittest.main()

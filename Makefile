@@ -1,12 +1,22 @@
 SHELL := /usr/bin/bash
 
+V5_CRATES := math-kernel math-cert
+LEGACY_CRATES := math-core math-steps math-ffi seedgen
+V5_ARGS := $(addprefix -p ,$(V5_CRATES))
+LEGACY_ARGS := $(addprefix -p ,$(LEGACY_CRATES))
+
+.NOTPARALLEL: ci ci-v5 ci-legacy
+.PHONY: ci-v5 ci-legacy layers
 .DEFAULT_GOAL := help
 .PHONY: help fmt lint modularity ui-check test matrix-check oracle gap-finder bench deny ci kani seedgen seedgen-audit clean
 
 help:
+	@echo "make ci-v5      - check the library, independent replay and protocol layers"
+	@echo "make ci-legacy  - check the application and existing solver during transfer"
+	@echo "make layers     - check dependencies, replay footprint and source structure"
 	@echo "make fmt        - check Rust formatting"
 	@echo "make lint       - run cargo clippy with -D warnings"
-	@echo "make modularity - enforce file LOC caps and crate boundaries"
+	@echo "make modularity - check module cohesion and crate boundaries"
 	@echo "make ui-check   - check UI tokens and paired light/dark screenshots"
 	@echo "make test       - run workspace Rust tests (excluding Python math-oracle)"
 	@echo "make matrix-check - verify the generated topic coverage document"
@@ -33,6 +43,20 @@ lint:
 	else \
 		echo "[skip] Cargo.toml not yet initialized"; \
 	fi
+
+layers:
+	python3 tools/ci/test_layers.py
+	python3 tools/ci/check_layers.py
+
+ci-v5: layers
+	cargo fmt $(V5_ARGS) -- --check
+	cargo clippy --locked $(V5_ARGS) --all-targets -- -D warnings
+	cargo test --locked $(V5_ARGS) --no-fail-fast
+
+ci-legacy: modularity ui-check matrix-check
+	cargo fmt $(LEGACY_ARGS) -- --check
+	cargo clippy --locked $(LEGACY_ARGS) --all-targets -- -D warnings
+	cargo test --locked $(LEGACY_ARGS) --no-fail-fast
 
 modularity:
 	./tools/ci/check_modularity.sh
