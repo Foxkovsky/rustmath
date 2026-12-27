@@ -1,168 +1,22 @@
 //! End-to-end coverage for 3x3 and fuzz-checked single-parameter linear systems (M2-13b).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-use math_core::ast::{
-    Answer, ConditionalBranch, Expr, Guard, Opts, RelOp, Solution, SymbolId, Unsupported,
-};
+#[path = "support/branch_witness.rs"]
+mod branch_witness;
+#[path = "support/system_witness.rs"]
+mod system_witness;
+use branch_witness::{branches, expr, matching, values};
+use math_core::ast::{Answer, SymbolId, Unsupported};
 use math_core::num::{Int, Rat};
-use math_core::poly::multivar::MultiPoly;
-use math_core::{canon, parse_protocol, solve, to_expr, verify};
+use system_witness::{assert_branch_matches_numeric, opts, solve_system};
+
+use math_core::{solve, verify};
 use std::collections::BTreeMap;
 
 const LINEAR_3X3: &str = "{system({=({a*x+y+z},{1})},{=({x+y},{2})},{=({y+z},{1})})}";
 const QUADRATIC_3X3: &str = "{system({=({a*x+y},{1})},{=({x+a*y},{1})},{=({z},{a})})}";
 
-fn expr(input: &str) -> Expr {
-    to_expr(&parse_protocol(input).unwrap()).unwrap()
-}
-
-fn opts(vars: &[&str]) -> Opts {
-    Opts::default().with_system_vars(vars.iter().map(|name| SymbolId::new(*name)).collect())
-}
-
-fn solve_system(input: &str, vars: &[&str]) -> Solution {
-    solve(&expr(input), &opts(vars)).unwrap()
-}
-
-fn branches(solution: &Solution) -> &[ConditionalBranch] {
-    match &solution.answer {
-        Answer::Conditional { branches } => branches,
-        other => panic!("expected conditional, got {other:?}"),
-    }
-}
-
-fn values(pairs: &[(&str, i64)]) -> BTreeMap<SymbolId, Rat> {
-    pairs
-        .iter()
-        .map(|(name, value)| (SymbolId::new(*name), Rat::from_i64(*value)))
-        .collect()
-}
-
 fn rational(num: i64, den: i64) -> Rat {
     Rat::new(Int::from_i64(num), Int::from_i64(den)).unwrap()
-}
-
-fn rat_expr(value: &Rat) -> Expr {
-    if value.is_integer() {
-        Expr::Int(value.numer())
-    } else {
-        Expr::Rat(value.clone())
-    }
-}
-
-fn substitute(expr: &Expr, bindings: &BTreeMap<SymbolId, Rat>) -> Expr {
-    match expr {
-        Expr::Symbol(name) => bindings.get(name).map_or_else(|| expr.clone(), rat_expr),
-        Expr::Add(items) => Expr::add(
-            items
-                .iter()
-                .map(|item| substitute(item, bindings))
-                .collect(),
-        ),
-        Expr::Mul(items) => Expr::mul(
-            items
-                .iter()
-                .map(|item| substitute(item, bindings))
-                .collect(),
-        ),
-        Expr::Pow(base, exponent) => {
-            Expr::pow(substitute(base, bindings), substitute(exponent, bindings))
-        }
-        Expr::Func(kind, args) => Expr::func(
-            *kind,
-            args.iter().map(|arg| substitute(arg, bindings)).collect(),
-        ),
-        Expr::System(items) => Expr::system(
-            items
-                .iter()
-                .map(|item| substitute(item, bindings))
-                .collect(),
-        ),
-        Expr::Rel(op, left, right) => {
-            Expr::rel(*op, substitute(left, bindings), substitute(right, bindings))
-        }
-        _ => expr.clone(),
-    }
-}
-
-fn guard_holds(guard: &Guard, bindings: &BTreeMap<SymbolId, Rat>) -> bool {
-    let Some(poly) = MultiPoly::from_expr(guard.lhs()).unwrap() else {
-        return false;
-    };
-    let value = poly.eval(bindings).unwrap();
-    let zero = Rat::zero();
-    match guard.op() {
-        RelOp::Eq => value == zero,
-        RelOp::Neq => value != zero,
-        RelOp::Gt => value > zero,
-        RelOp::Ge => value >= zero,
-        RelOp::Lt => value < zero,
-        RelOp::Le => value <= zero,
-        _ => false,
-    }
-}
-
-fn branch_matches(branch: &ConditionalBranch, bindings: &BTreeMap<SymbolId, Rat>) -> bool {
-    branch
-        .condition
-        .guards()
-        .iter()
-        .all(|guard| guard_holds(guard, bindings))
-}
-
-fn matching<'a>(
-    branches: &'a [ConditionalBranch],
-    bindings: &BTreeMap<SymbolId, Rat>,
-) -> &'a ConditionalBranch {
-    let selected: Vec<_> = branches
-        .iter()
-        .filter(|branch| branch_matches(branch, bindings))
-        .collect();
-    assert_eq!(selected.len(), 1, "witness must select exactly one branch");
-    selected[0]
-}
-
-fn substituted_assignments(
-    branch: &ConditionalBranch,
-    bindings: &BTreeMap<SymbolId, Rat>,
-) -> BTreeMap<SymbolId, Expr> {
-    let Answer::SystemSolution { assignments, .. } = &*branch.answer else {
-        panic!("expected system solution, got {:?}", branch.answer);
-    };
-    assignments
-        .iter()
-        .map(|(var, value)| (var.clone(), canon(&substitute(value, bindings)).unwrap()))
-        .collect()
-}
-
-fn assert_branch_matches_numeric(
-    branch: &ConditionalBranch,
-    problem: &Expr,
-    bindings: &BTreeMap<SymbolId, Rat>,
-    vars: &[&str],
-) {
-    let numeric = solve(&substitute(problem, bindings), &opts(vars)).unwrap();
-    assert!(verify(&numeric).passed());
-    match (&*branch.answer, &numeric.answer) {
-        (
-            Answer::SystemSolution {
-                free_vars: left_free,
-                ..
-            },
-            Answer::SystemSolution {
-                free_vars: right_free,
-                assignments: right_assignments,
-                ..
-            },
-        ) => {
-            assert_eq!(left_free, right_free);
-            assert_eq!(
-                &substituted_assignments(branch, bindings),
-                right_assignments
-            );
-        }
-        (Answer::NoSolution { .. }, Answer::NoSolution { .. }) => {}
-        (left, right) => panic!("branch answer {left:?} disagrees with numeric {right:?}"),
-    }
 }
 
 fn linear_congruential(seed: &mut u64) -> u64 {

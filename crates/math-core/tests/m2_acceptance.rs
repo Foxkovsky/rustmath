@@ -2,22 +2,23 @@
 //! multi-method linear systems and end-to-end determinism.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+#[path = "support/branch_witness.rs"]
+mod branch_witness;
 #[rustfmt::skip]
 mod acceptance {
+use super::branch_witness::{branches,expr,index_matching,matching,substitute,values};
 use std::collections::BTreeMap;
-use math_core::ast::{Answer, Bound, ConditionalBranch, Confidence, Endpoint, Expr, Guard, Interval,
-    MethodId, Opts, RelOp, Solution, SymbolId};
+use math_core::ast::{Answer, Bound, ConditionalBranch, Confidence, Endpoint, Expr, Guard, Interval, MethodId, Opts, RelOp, Solution, SymbolId};
 use math_core::canon::surd::QuadSurd;
 use math_core::num::{Int, Rat};
-use math_core::poly::multivar::MultiPoly;
-use math_core::{canon, parse_protocol, solve, to_expr, verify};
+
+use math_core::{canon, solve, verify};
 
 const FLAGSHIP_2X2: &str = "{system({=({a*x+y},{1})},{=({x+a*y},{1})})}";
 const FLAGSHIP_3X3: &str = "{system({=({a*x+y},{1})},{=({x+a*y},{1})},{=({z},{a})})}";
 const UNIQUE_2X2: &str = "{system({=({x+y},{3})},{=({x-y},{1})})}";
 const UNIQUE_3X3: &str = "{system({=({x+y+z},{6})},{=({x-y},{0})},{=({y-z},{0})})}";
 
-fn expr(input: &str) -> Expr { to_expr(&parse_protocol(input).unwrap()).unwrap() }
 fn opts(vars: &[&str]) -> Opts { Opts::new().with_system_vars(vars.iter().map(|n| SymbolId::new(*n)).collect()) }
 fn checked(solution: Solution) -> Solution {
     assert_eq!(solution.confidence, Confidence::Proved);
@@ -26,42 +27,8 @@ fn checked(solution: Solution) -> Solution {
 }
 fn solve_for(input: &str, var: &str) -> Solution { checked(solve(&expr(input), &Opts::new().with_target_var(SymbolId::new(var))).unwrap()) }
 fn solve_vars(input: &str, vars: &[&str]) -> Solution { checked(solve(&expr(input), &opts(vars)).unwrap()) }
-fn branches(solution: &Solution) -> &[ConditionalBranch] {
-    match &solution.answer { Answer::Conditional { branches } => branches, other => panic!("expected conditional, got {other:?}") }
-}
-fn values(pairs: &[(&str, i64)]) -> BTreeMap<SymbolId, Rat> { pairs.iter().map(|(n, v)| (SymbolId::new(*n), Rat::from_i64(*v))).collect() }
-fn rat_expr(value: &Rat) -> Expr { if value.is_integer() { Expr::Int(value.numer()) } else { Expr::Rat(value.clone()) } }
-fn substitute(expr: &Expr, bindings: &BTreeMap<SymbolId, Rat>) -> Expr {
-    match expr {
-        Expr::Symbol(name) => bindings.get(name).map_or_else(|| expr.clone(), rat_expr),
-        Expr::Add(items) => Expr::add(items.iter().map(|i| substitute(i, bindings)).collect()),
-        Expr::Mul(items) => Expr::mul(items.iter().map(|i| substitute(i, bindings)).collect()),
-        Expr::Pow(base, exponent) => Expr::pow(substitute(base, bindings), substitute(exponent, bindings)),
-        Expr::Func(kind, args) => Expr::func(*kind, args.iter().map(|a| substitute(a, bindings)).collect()),
-        Expr::System(items) => Expr::system(items.iter().map(|i| substitute(i, bindings)).collect()),
-        Expr::Rel(op, left, right) => Expr::rel(*op, substitute(left, bindings), substitute(right, bindings)),
-        _ => expr.clone(),
-    }
-}
-fn guard_holds(guard: &Guard, bindings: &BTreeMap<SymbolId, Rat>) -> bool {
-    let Some(poly) = MultiPoly::from_expr(guard.lhs()).unwrap() else { return false };
-    let value = poly.eval(bindings).unwrap();
-    let zero = Rat::zero();
-    match guard.op() {
-        RelOp::Eq => value == zero, RelOp::Neq => value != zero, RelOp::Gt => value > zero,
-        RelOp::Ge => value >= zero, RelOp::Lt => value < zero, RelOp::Le => value <= zero,
-        _ => false,
-    }
-}
-fn index_matching(branches: &[ConditionalBranch], bindings: &BTreeMap<SymbolId, Rat>) -> usize {
-    let selected = branches.iter().enumerate()
-        .filter(|(_, b)| b.condition.guards().iter().all(|g| guard_holds(g, bindings)))
-        .map(|(i, _)| i).collect::<Vec<_>>();
-    assert_eq!(selected.len(), 1, "witness must select exactly one branch");
-    selected[0]
-}
 fn select<'a>(branches: &'a [ConditionalBranch], pairs: &[(&str, i64)]) -> &'a ConditionalBranch {
-    &branches[index_matching(branches, &values(pairs))]
+    matching(branches, &values(pairs))
 }
 fn guard_ops(branches: &[ConditionalBranch]) -> Vec<RelOp> {
     branches.iter().flat_map(|b| b.condition.guards().iter().map(Guard::op)).collect()

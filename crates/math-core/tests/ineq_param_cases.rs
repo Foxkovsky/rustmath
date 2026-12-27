@@ -3,21 +3,21 @@
 
 use std::collections::BTreeMap;
 
+use branch_witness::{branch_matches, branches, matching, substitute, values};
 use math_core::ast::{
-    Answer, Bound, ConditionalBranch, Confidence, Constraint, Endpoint, Expr, Guard, Interval,
-    MethodId, Opts, RelOp, Solution, SymbolId,
+    Answer, Bound, Confidence, Constraint, Endpoint, Expr, Guard, Interval, MethodId, Opts, RelOp,
+    Solution, SymbolId,
 };
 use math_core::num::Rat;
-use math_core::poly::multivar::MultiPoly;
-use math_core::{canon, parse_protocol, solve, to_expr, verify};
+
+use math_core::{canon, solve, verify};
 
 #[path = "ineq_param_cases/intersections.rs"]
 mod intersections;
 
-fn expression(input: &str) -> Expr {
-    to_expr(&parse_protocol(input).unwrap()).unwrap()
-}
-
+#[path = "support/branch_witness.rs"]
+mod branch_witness;
+use branch_witness::expr as expression;
 fn solve_for(input: &str) -> Solution {
     let solution = solve(
         &expression(input),
@@ -27,94 +27,6 @@ fn solve_for(input: &str) -> Solution {
     assert!(verify(&solution).passed(), "{input}");
     assert_eq!(solution.confidence, Confidence::Proved, "{input}");
     solution
-}
-
-fn branches(solution: &Solution) -> &[ConditionalBranch] {
-    match &solution.answer {
-        Answer::Conditional { branches } => branches,
-        other => panic!("expected conditional, got {other:?}"),
-    }
-}
-
-fn values(pairs: &[(&str, i64)]) -> BTreeMap<SymbolId, Rat> {
-    pairs
-        .iter()
-        .map(|(name, value)| (SymbolId::new(*name), Rat::from_i64(*value)))
-        .collect()
-}
-
-fn rat_expr(value: &Rat) -> Expr {
-    if value.is_integer() {
-        Expr::Int(value.numer())
-    } else {
-        Expr::Rat(value.clone())
-    }
-}
-
-fn substitute(expr: &Expr, bindings: &BTreeMap<SymbolId, Rat>) -> Expr {
-    match expr {
-        Expr::Symbol(name) => bindings.get(name).map_or_else(|| expr.clone(), rat_expr),
-        Expr::Add(items) => Expr::add(
-            items
-                .iter()
-                .map(|item| substitute(item, bindings))
-                .collect(),
-        ),
-        Expr::Mul(items) => Expr::mul(
-            items
-                .iter()
-                .map(|item| substitute(item, bindings))
-                .collect(),
-        ),
-        Expr::Pow(base, exponent) => {
-            Expr::pow(substitute(base, bindings), substitute(exponent, bindings))
-        }
-        Expr::Func(kind, args) => Expr::func(
-            *kind,
-            args.iter().map(|arg| substitute(arg, bindings)).collect(),
-        ),
-        Expr::Rel(op, left, right) => {
-            Expr::rel(*op, substitute(left, bindings), substitute(right, bindings))
-        }
-        _ => expr.clone(),
-    }
-}
-
-fn guard_holds(guard: &Guard, bindings: &BTreeMap<SymbolId, Rat>) -> bool {
-    let Some(poly) = MultiPoly::from_expr(guard.lhs()).unwrap() else {
-        return false;
-    };
-    let value = poly.eval(bindings).unwrap();
-    let zero = Rat::zero();
-    match guard.op() {
-        RelOp::Eq => value == zero,
-        RelOp::Neq => value != zero,
-        RelOp::Gt => value > zero,
-        RelOp::Ge => value >= zero,
-        RelOp::Lt => value < zero,
-        RelOp::Le => value <= zero,
-        _ => false,
-    }
-}
-
-fn branch_matches(branch: &ConditionalBranch, bindings: &BTreeMap<SymbolId, Rat>) -> bool {
-    branch
-        .condition
-        .guards()
-        .iter()
-        .all(|guard| guard_holds(guard, bindings))
-}
-
-fn matching<'a>(
-    branches: &'a [ConditionalBranch],
-    bindings: &BTreeMap<SymbolId, Rat>,
-) -> &'a ConditionalBranch {
-    let selected: Vec<_> = branches
-        .iter()
-        .filter(|branch| branch_matches(branch, bindings))
-        .collect();
-    assert_eq!(selected.len(), 1, "witness must select exactly one branch");
-    selected[0]
 }
 
 fn sub_bound(bound: &Bound, bindings: &BTreeMap<SymbolId, Rat>) -> Bound {
