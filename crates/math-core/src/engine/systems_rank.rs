@@ -3,13 +3,25 @@ use super::super::real_domain::intrinsic_domain;
 use super::super::{
     ineq_param::{domain_of, guard},
     multivar_rat::guarded_ratio as ratio,
-    systems_param_cramer::row,
+    systems_param_cramer::rational_row,
 };
 use super::{
     Answer, BaseSet, Completeness, Condition, Expr, MultiPoly as P, Obligation, RelOp, SymbolId,
     branch, substitute_parameters,
 };
 use crate::ast::{ConditionalBranch, Constraint, Domain};
+
+#[path = "systems_rank_facts.rs"]
+mod facts;
+use facts::Facts;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Coordinates {
+    Direct,
+    Reciprocal,
+}
+
+type Matrix = [[P; 3]; 2];
 
 fn solution(vars: &[SymbolId], values: Vec<(SymbolId, Expr)>) -> Answer {
     let mut free_vars = vars
@@ -25,35 +37,33 @@ fn solution(vars: &[SymbolId], values: Vec<(SymbolId, Expr)>) -> Answer {
     }
 }
 
-fn rows(e: &Expr, vars: &[SymbolId]) -> Option<[[P; 3]; 2]> {
+fn rows(e: &Expr, vars: &[SymbolId], coords: Coordinates) -> Option<Matrix> {
     let Expr::System(items) = e else { return None };
     let [a, b] = items.as_slice() else {
         return None;
     };
     let read = |item: &Expr| {
-        if !super::super::systems_param_cramer::param_rational_linear(item, vars) {
-            return None;
-        }
-        let (c, r) = row(item, vars).ok()?;
-        Some([
-            P::from_expr(c.first()?).ok()??,
-            match c.get(1) {
-                Some(x) => P::from_expr(x).ok()??,
-                None => P::zero(),
-            },
-            P::from_expr(&r).ok()??,
-        ])
+        let (row, rhs) = match coords {
+            Coordinates::Direct => rational_row(item, vars)?,
+            Coordinates::Reciprocal => {
+                let (row, rhs, _) =
+                    super::super::alg_systems_v43_recip::extract_recip_row(item, vars)?;
+                (row, rhs)
+            }
+        };
+        let mut row = row.into_iter();
+        Some([row.next()?, row.next().unwrap_or_else(P::zero), rhs])
     };
     Some([read(a)?, read(b)?])
 }
 
 enum Decision {
     Split(P),
-    Done(Box<Answer>),
+    Done(Box<Answer>, Option<Constraint>),
 }
 
 fn done(answer: Answer) -> Decision {
-    Decision::Done(Box::new(answer))
+    Decision::Done(Box::new(answer), None)
 }
 fn empty() -> Decision {
     done(Answer::NoSolution {
@@ -61,129 +71,7 @@ fn empty() -> Decision {
     })
 }
 
-#[derive(Default)]
-struct Facts {
-    zero: Vec<P>,
-    zero_vars: std::collections::BTreeSet<SymbolId>,
-    nonzero: Vec<P>,
-}
-
-impl Facts {
-    fn new(domain: &Domain, condition: &Condition) -> Option<Self> {
-        let mut result = Self::default();
-        for c in &domain.constraints {
-            let terms = match c {
-                Constraint::NonZero(e) => (&mut result.nonzero, e),
-                Constraint::Zero(e) => (&mut result.zero, e),
-                _ => continue,
-            };
-            let expr = substitute_parameters(terms.1, condition);
-            if let Some(p) = P::from_expr(&expr).ok()?
-                && !p.is_zero()
-                && p.as_constant().is_none()
-            {
-                terms.0.push(p);
-            }
-        }
-        for p in &result.zero {
-            // A nonzero equality after setting t=0 proves that t itself
-            // cannot vanish here, even if the remaining coefficient depends
-            // on a parameter (e.g. 2m-mn+n^2=0 with m nonzero).
-            for v in p.to_expr().free_symbols() {
-                let atom = P::var(v.clone());
-                if !result.known_factor(&atom)
-                    && p.substitute_var(&v, &P::zero())
-                        .is_ok_and(|at_zero| result.nonzero(&at_zero))
-                {
-                    result.nonzero.push(atom);
-                }
-            }
-        }
-        for p in &result.zero {
-            if p.terms().len() == 1 || p.even_form_sign().is_some() {
-                for m in p.terms().keys().filter(|m| m.len() == 1) {
-                    result.zero_vars.extend(m.keys().cloned());
-                }
-            }
-        }
-        Some(result)
-    }
-
-    fn vanishes(&self, p: &P) -> bool {
-        p.terms()
-            .keys()
-            .all(|m| m.keys().any(|v| self.zero_vars.contains(v)))
-            || self
-                .zero
-                .iter()
-                .any(|q| p.exact_div(q).ok().flatten().is_some())
-    }
-
-    // Dividing a test by a factor requires its own nonzero witness.
-    // In particular a common x or y in an augmented row is not enough.
-    fn known_factor(&self, p: &P) -> bool {
-        !p.is_zero()
-            && (p.as_constant().is_some()
-                || self
-                    .nonzero
-                    .iter()
-                    .any(|q| q.exact_div(p).ok().flatten().is_some()))
-    }
-
-    fn strip(&self, p: &P) -> P {
-        if p.is_zero() {
-            return p.clone();
-        }
-        let mut part = p.clone();
-        let vars = p
-            .terms()
-            .keys()
-            .next()
-            .into_iter()
-            .flat_map(|m| m.keys())
-            .map(|x| P::var(x.clone()))
-            .filter(|v| self.known_factor(v));
-        for q in self.nonzero.iter().cloned().chain(vars) {
-            while let Ok(Some(r)) = part.exact_div(&q) {
-                part = r;
-            }
-        }
-        part
-    }
-
-    fn nonzero(&self, p: &P) -> bool {
-        if self.known_factor(p) {
-            return true;
-        }
-        let reduced = self.strip(p);
-        if self.known_factor(&reduced) {
-            return true;
-        }
-        // Like-signed even terms cannot cancel over the reals. At least
-        // one of them must be nonzero on this entire branch.
-        reduced.even_form_sign().is_some()
-            && reduced
-                .terms()
-                .keys()
-                .any(|m| m.keys().all(|v| self.known_factor(&P::var(v.clone()))))
-    }
-
-    fn split(&self, p: &P) -> Decision {
-        let reduced = self.strip(p);
-        // Specialize a common parameter at zero before splitting the
-        // remaining polynomial. This keeps the leading-coefficient drop.
-        if let Some(m) = reduced.terms().keys().next()
-            && let Some(v) = m
-                .keys()
-                .find(|v| reduced.terms().keys().all(|q| q.contains_key(*v)))
-        {
-            return Decision::Split(P::var(v.clone()));
-        }
-        Decision::Split(reduced)
-    }
-}
-
-fn zero_rows(rows: &[[P; 3]; 2], vars: &[SymbolId], facts: &Facts) -> Decision {
+fn zero_rows(rows: &Matrix, vars: &[SymbolId], facts: &Facts) -> Decision {
     for r in rows {
         if facts.vanishes(&r[2]) {
             continue;
@@ -204,7 +92,7 @@ fn minor(p: &P, q: &P, u: &P, v: &P) -> Option<P> {
 }
 // Prefer an already nonzero pivot. When no such entry exists split on
 // one coefficient, never on a ratio that could be undefined.
-fn pivot(rows: &[[P; 3]; 2], facts: &Facts) -> Option<(usize, usize)> {
+fn pivot(rows: &Matrix, facts: &Facts) -> Option<(usize, usize)> {
     (0..2)
         .flat_map(|j| (0..2).map(move |i| (i, j)))
         .filter(|&(i, j)| !facts.vanishes(&rows[i][j]))
@@ -219,7 +107,85 @@ fn pivot(rows: &[[P; 3]; 2], facts: &Facts) -> Option<(usize, usize)> {
         })
 }
 
-fn decide(mut rows: [[P; 3]; 2], vars: &[SymbolId], facts: &Facts) -> Option<Decision> {
+fn regular(
+    vars: &[SymbolId],
+    coords: Coordinates,
+    facts: &Facts,
+    det: &P,
+    dx: &P,
+    dy: &P,
+) -> Option<Decision> {
+    let [x, y] = vars else { return None };
+    if coords == Coordinates::Reciprocal && !(facts.nonzero(dx) && facts.nonzero(dy)) {
+        // The inverse of a zero coordinate does not exist. One test covers
+        // both axes, including their intersection.
+        let product = dx.checked_mul(dy).ok()?;
+        return Some(if facts.vanishes(&product) {
+            empty()
+        } else {
+            facts.split(&product)
+        });
+    }
+    let value = |p: &P| match coords {
+        Coordinates::Direct => ratio(p, det),
+        Coordinates::Reciprocal => ratio(det, p),
+    };
+    Some(done(solution(
+        vars,
+        vec![(x.clone(), value(dx).ok()?), (y.clone(), value(dy).ok()?)],
+    )))
+}
+
+fn line(
+    row: &[P; 3],
+    j: usize,
+    vars: &[SymbolId],
+    coords: Coordinates,
+    facts: &Facts,
+) -> Option<Decision> {
+    let (a, b, e) = (&row[j], &row[1 - j], &row[2]);
+    let x = vars[j].clone();
+    let mut extra = None;
+    let value = if vars.len() == 1 {
+        ratio(e, a)
+    } else {
+        let y = P::var(vars[1 - j].clone());
+        match coords {
+            Coordinates::Direct => ratio(&e.checked_sub(&b.checked_mul(&y).ok()?).ok()?, a),
+            Coordinates::Reciprocal if facts.vanishes(b) => {
+                if facts.vanishes(e) {
+                    return Some(empty());
+                }
+                if !facts.nonzero(e) {
+                    return Some(facts.split(e));
+                }
+                ratio(a, e)
+            }
+            Coordinates::Reciprocal => {
+                if !facts.nonzero(b) && !facts.nonzero(e) {
+                    return Some(facts.split(b));
+                }
+                // A/x+B/y=E is equivalent on the punctured plane to
+                // x(Ey-B)=Ay. Keep the missing value even after reduction.
+                let t = if facts.vanishes(e) {
+                    b.checked_neg().ok()?
+                } else {
+                    let t = e.checked_mul(&y).ok()?.checked_sub(b).ok()?;
+                    extra = Some(Constraint::non_zero(t.to_expr()));
+                    t
+                };
+                ratio(&a.checked_mul(&y).ok()?, &t)
+            }
+        }
+    }
+    .ok()?;
+    Some(Decision::Done(
+        Box::new(solution(vars, vec![(x, value)])),
+        extra,
+    ))
+}
+
+fn decide(rows: Matrix, vars: &[SymbolId], facts: &Facts, coords: Coordinates) -> Option<Decision> {
     for [a, b, rhs] in &rows {
         if facts.vanishes(a) && facts.vanishes(b) && facts.nonzero(rhs) {
             return Some(empty());
@@ -233,26 +199,15 @@ fn decide(mut rows: [[P; 3]; 2], vars: &[SymbolId], facts: &Facts) -> Option<Dec
         if !facts.nonzero(&det) {
             return Some(facts.split(&det));
         }
-        let [x, y] = vars else {
-            return None;
-        };
-        return Some(done(solution(
-            vars,
-            vec![
-                (x.clone(), ratio(&dx, &det).ok()?),
-                (y.clone(), ratio(&dy, &det).ok()?),
-            ],
-        )));
+        return regular(vars, coords, facts, &det, &dx, &dy);
     }
     let Some((i, j)) = pivot(&rows, facts) else {
         return Some(zero_rows(&rows, vars, facts));
     };
-    rows.swap(0, i);
-    let pivot = &rows[0][j];
+    let pivot = &rows[i][j];
     if !facts.nonzero(pivot) {
         return Some(facts.split(pivot));
     }
-    let u = &rows[0][2];
     // With this pivot nonzero, vanishing of the other augmented minor
     // follows from the tested one and the zero determinant.
     let residual = if j == 0 { dy } else { dx };
@@ -263,20 +218,7 @@ fn decide(mut rows: [[P; 3]; 2], vars: &[SymbolId], facts: &Facts) -> Option<Dec
             facts.split(&residual)
         });
     }
-    let rhs = if vars.len() == 1 {
-        u.clone()
-    } else {
-        u.checked_sub(
-            &rows[0][1 - j]
-                .checked_mul(&P::var(vars[1 - j].clone()))
-                .ok()?,
-        )
-        .ok()?
-    };
-    Some(done(solution(
-        vars,
-        vec![(vars[j].clone(), ratio(&rhs, pivot).ok()?)],
-    )))
+    line(&rows[i], j, vars, coords, facts)
 }
 
 fn case_guard(op: RelOp, p: &P) -> Option<crate::ast::Guard> {
@@ -286,7 +228,11 @@ fn case_guard(op: RelOp, p: &P) -> Option<crate::ast::Guard> {
     guard(op, p).ok()
 }
 
-pub(super) fn split(problem: &Expr, vars: &[SymbolId]) -> Option<Vec<ConditionalBranch>> {
+pub(super) fn split(
+    problem: &Expr,
+    vars: &[SymbolId],
+    coords: Coordinates,
+) -> Option<Vec<ConditionalBranch>> {
     if !(1..=2).contains(&vars.len())
         || crate::poly::unipoly::coordinate::needs_zero_power_guard(problem)
     {
@@ -295,7 +241,7 @@ pub(super) fn split(problem: &Expr, vars: &[SymbolId]) -> Option<Vec<Conditional
     // If only a projected variable was requested, an independent row
     // can determine it by eliminating the other symbols. Leave those
     // projections to the elimination method.
-    if vars.len() == 1 && rows(problem, vars)?.iter().any(|r| r[0].is_zero()) {
+    if vars.len() == 1 && rows(problem, vars, coords)?.iter().any(|r| r[0].is_zero()) {
         return None;
     }
     let intrinsic = intrinsic_domain(problem);
@@ -303,13 +249,13 @@ pub(super) fn split(problem: &Expr, vars: &[SymbolId]) -> Option<Vec<Conditional
     let mut result = vec![];
     while let Some(guards) = pending.pop() {
         let cond = Condition::from_guards(guards.clone());
-        let matrix = rows(&substitute_parameters(problem, &cond), vars)?;
+        let matrix = rows(&substitute_parameters(problem, &cond), vars, coords)?;
         let mut domain = domain_of(&cond);
         domain
             .constraints
             .extend(intrinsic.constraints.iter().cloned());
         let facts = Facts::new(&domain, &cond)?;
-        match decide(matrix, vars, &facts)? {
+        match decide(matrix, vars, &facts, coords)? {
             Decision::Split(p) => {
                 if guards.len() >= 12
                     || pending.len() + result.len() + 2 > crate::ast::MAX_CONDITIONAL_BRANCHES
@@ -322,7 +268,10 @@ pub(super) fn split(problem: &Expr, vars: &[SymbolId]) -> Option<Vec<Conditional
                     pending.push(next);
                 }
             }
-            Decision::Done(answer) => {
+            Decision::Done(answer, extra) => {
+                if let Some(c) = extra {
+                    domain.insert(c);
+                }
                 let answer = *answer;
                 let proof = if matches!(answer, Answer::NoSolution { .. }) {
                     Obligation::NoSolutionProof

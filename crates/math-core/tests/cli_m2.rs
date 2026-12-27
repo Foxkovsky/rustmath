@@ -359,3 +359,22 @@ fn conditional_systems_include_the_solutions_of_each_branch_in_text() {
     assert!(text.contains("(x, y) ∈"), "{text}");
     assert!(!text.contains("unknown"), "{text}");
 }
+
+#[test]
+fn a_free_reciprocal_answer_includes_the_missing_values_in_plain_text() {
+    for rhs in ["a", "b"] {
+        let input = format!(
+            "{{system({{frac({{1}},{{x}})+frac({{1}},{{y}})=1}},{{frac({{a}},{{x}})+frac({{a}},{{y}})={rhs}}})}}"
+        );
+        let text = stdout(&run(&["solve", &input]));
+        let answer = text
+            .lines()
+            .find(|line| line.starts_with("answer: "))
+            .expect("solution line");
+        assert!(
+            answer.contains("y != 0") && answer.contains("y != 1"),
+            "{answer}"
+        );
+        assert!(!answer.contains("otherwise:"), "{answer}");
+    }
+}

@@ -62,6 +62,11 @@ pub(super) fn check(ctx: &VerificationContext<'_>) -> Result<(), VerifyFailure> 
             for guard in branch.condition.guards() {
                 active.insert(guard.constraint());
             }
+            if let Some(c) =
+                super::system_recip::projection(ctx.original_problem, ctx.target_vars, branch)
+            {
+                active.insert(c);
+            }
             leaf(&branch.answer, &source, &params, &active)?;
         }
         Ok(())

@@ -2,8 +2,7 @@
 use math_core::display_ast::sort_roots_for_display;
 use math_core::poly::MultiPoly;
 use math_core::{
-    Answer, Completeness, ConditionalBranch, Constraint, Domain, Expr, RelOp, Step, StepKind,
-    SymbolId,
+    Answer, Completeness, ConditionalBranch, Domain, Expr, RelOp, Step, StepKind, SymbolId,
 };
 use std::borrow::Cow;
 
@@ -142,17 +141,7 @@ pub(super) fn quadratic(expr: &Expr) -> Option<&'static str> {
 pub(super) fn additional_domain(branch: &ConditionalBranch) -> Domain {
     let mut domain = branch.domain.clone();
     for guard in branch.condition.guards() {
-        let lhs = guard.lhs().clone();
-        let condition = match guard.op() {
-            RelOp::Eq => Constraint::zero(lhs),
-            RelOp::Neq => Constraint::non_zero(lhs),
-            RelOp::Gt => Constraint::positive(lhs),
-            RelOp::Ge => Constraint::non_negative(lhs),
-            RelOp::Lt => Constraint::negative(lhs),
-            RelOp::Le => Constraint::non_negative(Expr::mul(vec![Expr::int(-1), lhs])),
-            _ => continue,
-        };
-        domain.constraints.remove(&condition);
+        domain.constraints.remove(&guard.constraint());
     }
     domain
 }
@@ -161,6 +150,7 @@ pub(super) fn additional_domain(branch: &ConditionalBranch) -> Domain {
 mod tests {
     use super::*;
     use crate::{Catalog, Locale, TextSpan, render_caption, render_detail, render_inequality};
+    use math_core::Constraint;
     use math_core::display_ast::expr_to_display;
     use math_core::{
         Condition, Confidence, Guard, Interval, Obligation, RuleId, SymbolId, parse_protocol,

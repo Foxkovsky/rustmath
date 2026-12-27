@@ -242,9 +242,15 @@ fn render_conditional(
     branches
         .iter()
         .map(|branch| {
-            let answer =
+            let mut answer =
                 render_answer_text(&branch.answer, catalog, locale, branch.confidence, mixed);
-            if branch.condition.is_empty() {
+            for restriction in branch.free_restrictions() {
+                answer.push_str(", ");
+                answer.push_str(&restriction.to_string());
+            }
+            if branches.len() == 1 && branch.condition.is_empty() {
+                answer
+            } else if branch.condition.is_empty() {
                 format!("{otherwise}: {answer}")
             } else {
                 let cond = branch

@@ -12,7 +12,6 @@ use crate::num::Rat;
 use crate::poly::MultiPoly;
 
 use super::alg_systems_v43::wrap_tuple_solution;
-use super::poly_extract::rat_expr;
 
 struct ReciprocalPlan {
     vars: Vec<SymbolId>,
@@ -20,8 +19,18 @@ struct ReciprocalPlan {
     guards: Vec<Constraint>,
 }
 
-pub(super) fn has_reciprocal_plan(eqs: &[Expr]) -> bool {
-    extract_reciprocal_plan(eqs).is_some()
+pub(super) fn has_reciprocal_plan(eqs: &[Expr], requested: Option<&[SymbolId]>) -> bool {
+    extract_reciprocal_plan(eqs).is_some_and(|p| {
+        requested.is_none_or(|vs| vs.len() == p.vars.len() && p.vars.iter().all(|v| vs.contains(v)))
+    })
+}
+
+/// Two reciprocal coordinates give an affine problem on the complement
+/// of the axes. Both inverses must occur in the uncancelled input.
+pub(super) fn reciprocal_pair(input: &Expr, vars: &[SymbolId]) -> bool {
+    matches!(input, Expr::System(eqs) if eqs.len() == 2 && vars.len() == 2
+        && vars.iter().all(|v| eqs.iter().any(|e| contains_neg_power_of(e, std::slice::from_ref(v))))
+        && eqs.iter().all(|e| extract_recip_row(e,vars).is_some()))
 }
 
 pub(super) fn try_solve_reciprocal(
@@ -241,12 +250,10 @@ fn extract_reciprocal_plan(eqs: &[Expr]) -> Option<ReciprocalPlan> {
     let n = eqs.len();
     let vars: Vec<SymbolId> = if all_syms.len() == n {
         all_syms.into_iter().collect()
-    } else if all_syms.len() > n {
-        let std_names: &[&str] = if n == 2 {
-            &["x", "y"]
-        } else {
-            &["x", "y", "z"]
-        };
+    } else if n == 3 && all_syms.len() > n {
+        // Parameter-dependent pairs use the complete rank split, including
+        // singular and non-invertible fibers, through SystemParametric.
+        let std_names = ["x", "y", "z"];
         let cand: Vec<SymbolId> = std_names.iter().map(|s| SymbolId::new(*s)).collect();
         if !cand.iter().all(|v| all_syms.contains(v)) {
             return None;
@@ -283,7 +290,7 @@ fn contains_neg_power_of(expr: &Expr, vars: &[SymbolId]) -> bool {
     }
 }
 
-fn extract_recip_row(
+pub(super) fn extract_recip_row(
     eq: &Expr,
     vars: &[SymbolId],
 ) -> Option<(Vec<MultiPoly>, MultiPoly, Vec<Constraint>)> {
@@ -297,6 +304,9 @@ fn extract_recip_row(
     let u_names: Vec<SymbolId> = (0..vars.len())
         .map(|i| SymbolId::new(format!("__recip_u{i}")))
         .collect();
+    if diff.free_symbols().iter().any(|s| u_names.contains(s)) {
+        return None;
+    }
     let replaced = replace_reciprocals(&diff, vars, &u_names)?;
     let (num, den) = crate::poly::rational::extract_multivar_rational(&replaced).ok()??;
     if !den
@@ -306,44 +316,19 @@ fn extract_recip_row(
     {
         return None;
     }
-    let (coeffs, constant) = split_linear_u_terms(&num, vars, &u_names)?;
+    if num
+        .terms()
+        .keys()
+        .any(|m| m.keys().any(|s| vars.contains(s)))
+    {
+        return None;
+    }
+    let (coeffs, rhs) = super::systems_param_cramer::affine_row(num, &u_names)?;
     let mut guards = Vec::new();
     if den.as_constant().is_none() {
         guards.push(Constraint::non_zero(den.to_expr()));
     }
-    Some((coeffs, constant.checked_neg().ok()?, guards))
-}
-
-fn split_linear_u_terms(
-    num: &MultiPoly,
-    vars: &[SymbolId],
-    u_names: &[SymbolId],
-) -> Option<(Vec<MultiPoly>, MultiPoly)> {
-    let mut coeffs = vec![MultiPoly::zero(); vars.len()];
-    let mut constant = MultiPoly::zero();
-    for (mono, c) in num.terms() {
-        if mono.keys().any(|s| vars.contains(s)) {
-            return None;
-        }
-        let mut found = None;
-        for (idx, u) in u_names.iter().enumerate() {
-            if let Some(&exp) = mono.get(u)
-                && (exp != 1 || found.replace(idx).is_some())
-            {
-                return None;
-            }
-        }
-        let mut reduced = mono.clone();
-        if let Some(idx) = found {
-            reduced.remove(&u_names[idx]);
-            let term = single_term(&reduced, c);
-            coeffs[idx] = coeffs[idx].checked_add(&term).ok()?;
-        } else {
-            let term = single_term(&reduced, c);
-            constant = constant.checked_add(&term).ok()?;
-        }
-    }
-    Some((coeffs, constant))
+    Some((coeffs, rhs, guards))
 }
 
 fn replace_reciprocals(expr: &Expr, vars: &[SymbolId], us: &[SymbolId]) -> Option<Expr> {
@@ -375,22 +360,6 @@ fn replace_reciprocals(expr: &Expr, vars: &[SymbolId], us: &[SymbolId]) -> Optio
         )),
         other => Some(other.clone()),
     }
-}
-
-fn single_term(mono: &BTreeMap<SymbolId, u32>, coeff: &Rat) -> MultiPoly {
-    let mut e = rat_expr(coeff);
-    for (s, &p) in mono {
-        let factor = if p == 1 {
-            Expr::Symbol(s.clone())
-        } else {
-            Expr::pow(Expr::Symbol(s.clone()), Expr::int(i64::from(p)))
-        };
-        e = Expr::mul(vec![e, factor]);
-    }
-    MultiPoly::from_expr(&e)
-        .ok()
-        .flatten()
-        .unwrap_or_else(MultiPoly::zero)
 }
 
 fn poly_det(m: &[Vec<MultiPoly>]) -> Result<MultiPoly, Unsupported> {

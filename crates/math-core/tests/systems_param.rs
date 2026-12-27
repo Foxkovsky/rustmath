@@ -417,3 +417,6 @@ fn irrational_system_rejects_a_wrong_assignment_or_omitted_singularities() {
 
 #[path = "systems_param/rank.rs"]
 mod rank;
+
+#[path = "systems_param/reciprocal.rs"]
+mod reciprocal;

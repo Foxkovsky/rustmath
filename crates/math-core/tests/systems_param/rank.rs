@@ -15,7 +15,7 @@ fn split(text: &str) -> Solution {
     s
 }
 
-fn freedom(branch: &ConditionalBranch) -> Option<usize> {
+pub(super) fn freedom(branch: &ConditionalBranch) -> Option<usize> {
     match &*branch.answer {
         Answer::SystemSolution {
             free_vars,
@@ -224,7 +224,7 @@ fn a_drop_in_rank_survives_row_scaling_and_changing_the_pivot_column() {
     }
 }
 
-fn sync_system(branch: &mut ConditionalBranch) {
+pub(super) fn sync_system(branch: &mut ConditionalBranch) {
     let Answer::SystemSolution { assignments, .. } = &*branch.answer else {
         unreachable!()
     };

@@ -16,14 +16,19 @@ pub(super) const MAX_GUARDS_PER_BRANCH: usize = 16;
 
 pub(crate) fn check_partition_ctx(ctx: &VerificationContext<'_>) -> Option<VerifyFailure> {
     match ctx.answer {
-        Some(Answer::Conditional { branches }) => {
-            check_partition(ctx.original_problem, branches, ctx.active_domain).err()
-        }
+        Some(Answer::Conditional { branches }) => check_partition(
+            ctx.original_problem,
+            ctx.target_vars,
+            branches,
+            ctx.active_domain,
+        )
+        .err(),
         _ => Some(VerifyFailure::ParametricPartitionIncomplete),
     }
 }
 pub(super) fn check_partition(
     problem: &Expr,
+    vars: &[SymbolId],
     branches: &[ConditionalBranch],
     active: &Domain,
 ) -> Result<(), VerifyFailure> {
@@ -54,7 +59,13 @@ pub(super) fn check_partition(
                 branch_index: index,
             });
         }
-        if !domain_within(&problem_domain, &branch.domain, &branch.condition) {
+        let projection = super::system_recip::projection(problem, vars, branch);
+        if !domain_within(
+            &problem_domain,
+            &branch.domain,
+            &branch.condition,
+            projection,
+        ) {
             return Err(VerifyFailure::ParametricPartitionIncomplete);
         }
     }
@@ -91,7 +102,12 @@ fn active_implied_stripped(condition: &Condition, problem_domain: &Domain) -> BT
         .cloned()
         .collect()
 }
-fn domain_within(active: &Domain, domain: &Domain, condition: &Condition) -> bool {
+fn domain_within(
+    active: &Domain,
+    domain: &Domain,
+    condition: &Condition,
+    projection: Option<Constraint>,
+) -> bool {
     let mut extended = active.clone();
     // A total guard such as a != 0 may justify testing 1/a in the
     // same conjunction. Two undefined guards cannot justify each other.
@@ -108,6 +124,11 @@ fn domain_within(active: &Domain, domain: &Domain, condition: &Condition) -> boo
         if pending.len() == n {
             return false;
         }
+    }
+    // A projected pole belongs to the free coordinate, never to the
+    // parameter partition or to the hypotheses of its guard expressions.
+    if let Some(c) = projection {
+        extended.insert(c);
     }
     let bindings = condition_bindings(condition);
     for present in &active.constraints {
@@ -396,7 +417,7 @@ mod tests {
             for guard in condition.guards() {
                 domain.insert(guard.constraint());
             }
-            domain_within(&Domain::real(), &domain, &condition)
+            domain_within(&Domain::real(), &domain, &condition, None)
         };
         let needs_a = Guard::positive(reciprocal(a.clone()));
         assert!(!check(vec![needs_a.clone()]));

@@ -7,6 +7,7 @@
 pub(crate) mod bivariate;
 pub mod factor;
 mod factor_split;
+pub(crate) mod linear_reduction;
 pub mod mfactor;
 pub mod mgcd;
 pub mod multivar;

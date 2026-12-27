@@ -54,13 +54,11 @@ pub(crate) fn render_domain_spans(domain: &Domain, _locale: Locale) -> Vec<TextS
         if domain.base_set == BaseSet::Real && is_tautological_real_constraint(constraint) {
             continue;
         }
-        if let Some(rel) = constraint_expr(constraint) {
-            let disp = expr_to_display(&rel);
-            if !seen.contains(&disp) {
-                seen.push(disp.clone());
-                spans.push(TextSpan::text(", "));
-                spans.push(TextSpan::math(disp));
-            }
+        let disp = expr_to_display(&constraint.display_relation());
+        if !seen.contains(&disp) {
+            seen.push(disp.clone());
+            spans.push(TextSpan::text(", "));
+            spans.push(TextSpan::math(disp));
         }
     }
     spans
@@ -72,7 +70,7 @@ fn symmetric_poles(domain: &Domain) -> Option<(Expr, Expr)> {
         return None;
     }
     for guard in &domain.constraints {
-        if let Expr::Rel(RelOp::Neq, x, a) = constraint_expr(guard)?
+        if let Expr::Rel(RelOp::Neq, x, a) = guard.display_relation()
             && matches!(x.as_ref(), Expr::Symbol(_))
             && matches!(a.as_ref(), Expr::Int(n) if n.is_positive())
         {
@@ -143,48 +141,8 @@ fn domain_base_symbol(base_set: BaseSet) -> &'static str {
     }
 }
 
-fn constraint_expr(constraint: &Constraint) -> Option<Expr> {
-    let (op, expr) = match constraint {
-        Constraint::NonZero(expr) => (RelOp::Neq, expr),
-        Constraint::NonNegative(expr) => (RelOp::Ge, expr),
-        Constraint::Positive(expr) => (RelOp::Gt, expr),
-        Constraint::Negative(expr) => (RelOp::Lt, expr),
-        Constraint::Zero(expr) => (RelOp::Eq, expr),
-        _ => return None,
-    };
-    Some(simplify_simple_constraint(expr, op))
-}
-
-fn simplify_simple_constraint(expr: &Expr, op: RelOp) -> Expr {
-    if let Expr::Add(items) = expr
-        && items.len() == 2
-    {
-        let pair = match (&items[0], &items[1]) {
-            (Expr::Symbol(var), c @ (Expr::Int(_) | Expr::Rat(_)))
-            | (c @ (Expr::Int(_) | Expr::Rat(_)), Expr::Symbol(var)) => Some((var, c)),
-            _ => None,
-        };
-        if let Some((var, c)) = pair {
-            let rhs = match c {
-                Expr::Int(v) => Expr::Int(v.neg_val()),
-                Expr::Rat(v) => Expr::Rat(v.neg_val()),
-                _ => Expr::int(0),
-            };
-            return Expr::rel(op, Expr::Symbol(var.clone()), rhs);
-        }
-    }
-    Expr::rel(op, expr.clone(), Expr::int(0))
-}
-
 fn render_constraint(constraint: &Constraint) -> String {
-    match constraint {
-        Constraint::NonZero(expr) => format!("{expr} != 0"),
-        Constraint::NonNegative(expr) => format!("{expr} >= 0"),
-        Constraint::Positive(expr) => format!("{expr} > 0"),
-        Constraint::Negative(expr) => format!("{expr} < 0"),
-        Constraint::Zero(expr) => format!("{expr} = 0"),
-        _ => "constraint".to_owned(),
-    }
+    constraint.relation().to_string()
 }
 
 /// Renders every parametric branch with its own step reports.

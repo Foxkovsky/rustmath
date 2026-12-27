@@ -250,6 +250,9 @@ fn valid_leaf(ctx: &VerificationContext<'_>, kind: Split, b: &ConditionalBranch)
             .constraints
             .extend(param_partition::problem_intrinsic_domain(&input, BaseSet::Real).constraints);
     }
+    if let Some(c) = super::system_recip::projection(ctx.original_problem, ctx.target_vars, b) {
+        domain.insert(c);
+    }
     if !same_domain(&b.domain, &domain)
         || b.confidence != Confidence::Proved
         || s.confidence != Confidence::Proved

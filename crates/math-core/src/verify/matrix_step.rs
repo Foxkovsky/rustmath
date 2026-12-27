@@ -10,7 +10,6 @@ use super::matrix_verify_core::{
     CheckResult, Matrix, identity, is_zero, matrix_equal_in, matrix_expr,
 };
 use super::obligations::VerificationContext;
-use super::sym_surd::monomial_term;
 use super::{eval, exact_eval};
 
 /// Verifies one matrix step against `before` and `after`.
@@ -391,27 +390,5 @@ fn equation_row(equation: &Expr, vars: &[SymbolId]) -> Option<(Vec<MultiPoly>, M
             .all(|m| m.keys().all(|v| !vars.contains(v)))
             .then_some(num)
     })?;
-    let mut coeffs = vec![MultiPoly::zero(); vars.len()];
-    let mut constant = MultiPoly::zero();
-    for (monomial, coefficient) in poly.terms() {
-        let mut selected = None;
-        for (var, exponent) in monomial {
-            if let Some(index) = vars.iter().position(|candidate| candidate == var) {
-                if *exponent != 1 || selected.is_some() {
-                    return None;
-                }
-                selected = Some(index);
-            }
-        }
-        let mut reduced = monomial.clone();
-        if let Some(index) = selected {
-            reduced.remove(&vars[index]);
-            let term = monomial_term(&reduced, coefficient)?;
-            coeffs[index] = coeffs[index].checked_add(&term).ok()?;
-        } else {
-            let term = monomial_term(&reduced, coefficient)?;
-            constant = constant.checked_add(&term).ok()?;
-        }
-    }
-    Some((coeffs, constant.checked_neg().ok()?))
+    super::system_verify::polynomial_row(&poly, vars)
 }

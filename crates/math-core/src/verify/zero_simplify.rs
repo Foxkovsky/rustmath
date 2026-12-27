@@ -4,6 +4,7 @@ use std::collections::BTreeSet;
 
 use crate::ast::{BaseSet, Constraint, Domain, Expr, FuncKind, MathConst, SymbolId};
 use crate::poly::MultiPoly;
+use crate::poly::linear_reduction::LinearReduction;
 
 use super::{domain_check, exact_eval, sym_surd};
 
@@ -319,78 +320,13 @@ pub(super) fn poly_zero_mod(
     if poly.is_zero() || zeros.iter().any(|z| sym_surd::divisible(poly, z)) {
         return true;
     }
-    let reduced = reduce_by_linear_zeros(poly, zeros);
+    let reduction = LinearReduction::new(zeros);
+    let reduced = reduction.reduce(poly);
     reduced.is_zero()
-        || zeros.iter().any(|z| {
-            let divisor = reduce_by_linear_zeros(z, zeros);
-            !divisor.is_zero() && sym_surd::divisible(&reduced, &divisor)
-        })
-}
-
-/// Iteratively eliminates variables appearing linearly with constant coefficient in `zeros`.
-pub(super) fn reduce_by_linear_zeros(
-    poly: &crate::poly::multivar::MultiPoly,
-    zeros: &[crate::poly::multivar::MultiPoly],
-) -> crate::poly::multivar::MultiPoly {
-    let mut active: Vec<crate::poly::multivar::MultiPoly> = zeros.to_vec();
-    let mut reduced = poly.clone();
-    for _ in 0..8 {
-        let Some((sym, rhs)) = active.iter().find_map(extract_linear_elim) else {
-            break;
-        };
-        let Ok(next_red) = reduced.substitute_var(&sym, &rhs) else {
-            break;
-        };
-        let mut next_active = Vec::with_capacity(active.len());
-        let mut any_changed = next_red != reduced;
-        for z in &active {
-            if let Ok(nz) = z.substitute_var(&sym, &rhs) {
-                if nz != *z {
-                    any_changed = true;
-                }
-                if !nz.is_zero() {
-                    next_active.push(nz);
-                }
-            }
-        }
-        reduced = next_red;
-        active = next_active;
-        if !any_changed {
-            break;
-        }
-    }
-    reduced
-}
-
-fn extract_linear_elim(
-    poly: &crate::poly::multivar::MultiPoly,
-) -> Option<(SymbolId, crate::poly::multivar::MultiPoly)> {
-    let syms: Vec<SymbolId> = poly.to_expr().free_symbols().into_iter().collect();
-    // Pick the lexicographically largest variable that appears linearly with a nonzero constant
-    // coefficient (and does not appear in any other term), guaranteeing well-founded termination.
-    for sym in syms.into_iter().rev() {
-        let coeffs = poly.coeffs_in(&sym);
-        if coeffs.keys().next_back().copied() != Some(1) {
-            continue;
-        }
-        let Some(lead) = coeffs.get(&1).and_then(|p| p.as_constant()) else {
-            continue;
-        };
-        if lead.is_zero() {
-            continue;
-        }
-        let rest = coeffs
-            .get(&0)
-            .cloned()
-            .unwrap_or_else(crate::poly::multivar::MultiPoly::zero);
-        let Ok(inv) = crate::num::Rat::one().checked_div(&lead.neg_val()) else {
-            continue;
-        };
-        if let Ok(rhs) = rest.checked_scale(&inv) {
-            return Some((sym, rhs));
-        }
-    }
-    None
+        || reduction
+            .remaining
+            .iter()
+            .any(|z| !z.is_zero() && sym_surd::divisible(&reduced, z))
 }
 
 /// A linear equality can reduce the target and the known nonzero guards
@@ -419,25 +355,28 @@ pub(super) fn nonzero_under_linear_zeros(domain: &Domain, poly: &MultiPoly) -> b
     if at_root(poly) {
         return true;
     }
-    let reduced = reduce_by_linear_zeros(poly, &zeros);
+    let reduction = LinearReduction::new(&zeros);
+    let reduced = reduction.reduce(poly);
     if reduced.is_zero() {
         return false;
     }
     let known: Vec<_> = guards
         .iter()
-        .map(|g| reduce_by_linear_zeros(g, &zeros))
+        .map(|g| reduction.reduce(g))
         .filter(|g| !g.is_zero())
         .collect();
     let rem = super::sym_surd_check::unproven_factor(&reduced, &known);
-    if rem.as_constant().is_some() || (rem != *poly && at_root(&rem)) {
+    if rem.as_constant().is_some()
+        || (rem != *poly && at_root(&rem))
+        || reduction.excludes_zero(&rem)
+    {
         return true;
     }
     // For a monomial it suffices to rule out zero for every remaining
     // variable. For instance d^2-1=0 forbids d=0 and hence d^k=0.
     rem.terms().len() == 1
-        && rem
-            .terms()
-            .keys()
-            .flat_map(|m| m.keys())
-            .all(|v| at_root(&MultiPoly::var(v.clone())))
+        && rem.terms().keys().flat_map(|m| m.keys()).all(|v| {
+            let atom = MultiPoly::var(v.clone());
+            at_root(&atom) || reduction.excludes_zero(&atom)
+        })
 }

@@ -93,19 +93,44 @@ fn degree(e: &Expr, vars: &[SymbolId]) -> Option<usize> {
 
 /// True when `equation` is linear in `unknowns` after clearing parameter-only denominators.
 pub(super) fn param_rational_linear(equation: &Expr, unknowns: &[SymbolId]) -> bool {
-    let Some(residual) = super::poly_extract::equation_residual(equation) else {
-        return false;
-    };
-    let Ok(Some((num, den))) = crate::poly::rational::extract_multivar_rational(&residual) else {
-        return false;
-    };
-    let den_free_of_unknowns = den
-        .terms()
+    rational_residual(equation, unknowns).is_some_and(|p| affine_in(&p, unknowns))
+}
+
+fn rational_residual(equation: &Expr, unknowns: &[SymbolId]) -> Option<MultiPoly> {
+    let residual = super::poly_extract::equation_residual(equation)?;
+    let (num, den) = crate::poly::rational::extract_multivar_rational(&residual).ok()??;
+    den.terms()
         .keys()
-        .all(|m| m.keys().all(|v| !unknowns.contains(v)));
-    if !den_free_of_unknowns {
-        return false;
+        .all(|m| m.keys().all(|v| !unknowns.contains(v)))
+        .then_some(num)
+}
+
+pub(super) fn rational_row(
+    equation: &Expr,
+    vars: &[SymbolId],
+) -> Option<(Vec<MultiPoly>, MultiPoly)> {
+    affine_row(rational_residual(equation, vars)?, vars)
+}
+
+/// Take each coefficient and its constant remainder in turn. Linearity
+/// rules out both mixed terms and higher powers in the selected variables.
+pub(super) fn affine_row(
+    mut p: MultiPoly,
+    vars: &[SymbolId],
+) -> Option<(Vec<MultiPoly>, MultiPoly)> {
+    if !affine_in(&p, vars) {
+        return None;
     }
+    let mut row = Vec::with_capacity(vars.len());
+    for x in vars {
+        let mut coefficients = p.coeffs_in(x);
+        row.push(coefficients.remove(&1).unwrap_or_else(MultiPoly::zero));
+        p = coefficients.remove(&0).unwrap_or_else(MultiPoly::zero);
+    }
+    Some((row, p.checked_neg().ok()?))
+}
+
+fn affine_in(num: &MultiPoly, unknowns: &[SymbolId]) -> bool {
     num.terms().keys().all(|m| {
         let mut seen = 0_usize;
         for (v, e) in m {
@@ -154,9 +179,9 @@ pub(super) fn multi_param_unknowns(
     if !all_params_ok {
         return None;
     }
-    eqs.iter()
-        .all(|eq| param_rational_linear(eq, &unknowns))
-        .then_some(unknowns)
+    (eqs.iter().all(|eq| param_rational_linear(eq, &unknowns))
+        || super::alg_systems_v43_recip::reciprocal_pair(problem, &unknowns))
+    .then_some(unknowns)
 }
 
 /// Evaluate an affine residual at zero and the coordinate unit vectors.

@@ -38,7 +38,7 @@ pub(crate) fn is_v43_system(input: &Expr, opts: &Opts) -> bool {
     {
         return false;
     }
-    alg_systems_v43_recip::has_reciprocal_plan(eqs)
+    alg_systems_v43_recip::has_reciprocal_plan(eqs, opts.system_vars())
         || alg_systems_v43_recip::has_vieta_sym_2x2(eqs)
         || extract_gp_pair(eqs).is_some()
 }

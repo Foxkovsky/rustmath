@@ -34,7 +34,7 @@ pub(super) fn verify_conditional_at_depth(
             vec![VerifyFailure::BudgetExceeded("substep_depth")],
         );
     }
-    if let Err(failure) = check_partition(problem, branches, active) {
+    if let Err(failure) = check_partition(problem, target_vars, branches, active) {
         return (Vec::new(), vec![failure]);
     }
     let mut reports = Vec::with_capacity(branches.len());
@@ -74,7 +74,10 @@ fn verify_branch(
     depth: usize,
 ) -> BranchReport {
     let substituted = substitute_params(problem, &branch.condition);
-    let domain = branch_domain(problem, &substituted, active.base_set, &branch.condition);
+    let mut domain = branch_domain(problem, &substituted, active.base_set, &branch.condition);
+    if let Some(c) = super::system_recip::projection(problem, target_vars, branch) {
+        domain.insert(c);
+    }
     if constrains_unknown(problem, branch, target_vars)
         || branch.domain.base_set != active.base_set
         || has_contradictory_guards(&domain)
@@ -129,7 +132,7 @@ fn verify_branch(
     }
     BranchReport::new(index, step_reports, failures)
 }
-fn branch_domain(
+pub(super) fn branch_domain(
     problem: &Expr,
     substituted: &Expr,
     base_set: crate::ast::BaseSet,
@@ -403,7 +406,7 @@ mod tests {
             ),
         ];
         assert_eq!(
-            check_partition(&Expr::int(0), &branches, &Domain::real()),
+            check_partition(&Expr::int(0), &[], &branches, &Domain::real()),
             Err(VerifyFailure::ParametricPartitionIncomplete)
         );
     }
@@ -423,7 +426,7 @@ mod tests {
             ),
         ];
         assert_eq!(
-            check_partition(&Expr::int(0), &branches, &Domain::real()),
+            check_partition(&Expr::int(0), &[], &branches, &Domain::real()),
             Err(VerifyFailure::ParametricPartitionIncomplete)
         );
     }

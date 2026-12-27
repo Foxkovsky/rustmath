@@ -134,19 +134,26 @@ pub(super) fn reciprocal_minors(
     eqs: &[Expr],
     vars: &[SymbolId],
 ) -> Option<(MultiPoly, Vec<MultiPoly>)> {
-    use super::system_verify::determinant;
     if vars.len() != eqs.len() || !(2..=3).contains(&vars.len()) {
         return None;
     }
     let (matrix, rhs) = extract_recip_matrix_tcb(eqs, vars)?;
-    let det = determinant(&matrix)?;
+    minors(&matrix, &rhs)
+}
+
+pub(super) fn minors(
+    matrix: &[Vec<MultiPoly>],
+    rhs: &[MultiPoly],
+) -> Option<(MultiPoly, Vec<MultiPoly>)> {
+    use super::system_verify::determinant;
+    let det = determinant(matrix)?;
     if det.is_zero() {
         return None;
     }
     let mut nums = Vec::new();
-    for col in 0..vars.len() {
-        let mut repl = matrix.clone();
-        for (row, v) in repl.iter_mut().zip(&rhs) {
+    for col in 0..matrix.len() {
+        let mut repl = matrix.to_vec();
+        for (row, v) in repl.iter_mut().zip(rhs) {
             row[col] = v.clone();
         }
         nums.push(determinant(&repl)?);
@@ -156,6 +163,16 @@ pub(super) fn reciprocal_minors(
 
 fn check_reciprocal_system(ctx: &VerificationContext<'_>, eqs: &[Expr]) -> Option<()> {
     let vars = ctx.target_vars;
+    // A regular-locus tuple omits exceptional parameter fibers.
+    if vars.len() == 2
+        && ctx
+            .original_problem
+            .free_symbols()
+            .iter()
+            .any(|v| !vars.contains(v))
+    {
+        return None;
+    }
     let (det, nums) = reciprocal_minors(eqs, vars)?;
     let regular = |p: &MultiPoly| super::sym_surd::nonzero(ctx.active_domain, p);
     if !regular(&det) {
@@ -197,7 +214,7 @@ fn verify_single_recip_tuple(
     Some(())
 }
 
-fn extract_recip_matrix_tcb(
+pub(super) fn extract_recip_matrix_tcb(
     eqs: &[Expr],
     vars: &[SymbolId],
 ) -> Option<(Vec<Vec<MultiPoly>>, Vec<MultiPoly>)> {
@@ -214,6 +231,9 @@ fn extract_recip_matrix_tcb(
             l.as_ref().clone(),
             Expr::mul(vec![Expr::int(-1), r.as_ref().clone()]),
         ]);
+        if diff.free_symbols().iter().any(|s| u_names.contains(s)) {
+            return None;
+        }
         let replaced = replace_recip_tcb(&diff, vars, &u_names)?;
         let (num, den) = crate::poly::rational::extract_multivar_rational(&replaced).ok()??;
         if !den
@@ -223,41 +243,18 @@ fn extract_recip_matrix_tcb(
         {
             return None;
         }
-        let (row, c_poly) = extract_u_row_tcb(&num, vars, &u_names)?;
-        matrix.push(row);
-        rhs.push(c_poly.checked_neg().ok()?);
-    }
-    Some((matrix, rhs))
-}
-
-fn extract_u_row_tcb(
-    num: &MultiPoly,
-    vars: &[SymbolId],
-    u_names: &[SymbolId],
-) -> Option<(Vec<MultiPoly>, MultiPoly)> {
-    let mut row = vec![MultiPoly::zero(); vars.len()];
-    let mut constant = MultiPoly::zero();
-    for (mono, c) in num.terms() {
-        if mono.keys().any(|s| vars.contains(s)) {
+        if num
+            .terms()
+            .keys()
+            .any(|m| m.keys().any(|s| vars.contains(s)))
+        {
             return None;
         }
-        let mut found = None;
-        for (idx, u) in u_names.iter().enumerate() {
-            if let Some(&exp) = mono.get(u)
-                && (exp != 1 || found.replace(idx).is_some())
-            {
-                return None;
-            }
-        }
-        let mut red = mono.clone();
-        if let Some(idx) = found {
-            red.remove(&u_names[idx]);
-            row[idx] = row[idx].checked_add(&poly_from_mono(&red, c)?).ok()?;
-        } else {
-            constant = constant.checked_add(&poly_from_mono(&red, c)?).ok()?;
-        }
+        let (row, value) = super::system_verify::polynomial_row(&num, &u_names)?;
+        matrix.push(row);
+        rhs.push(value);
     }
-    Some((row, constant))
+    Some((matrix, rhs))
 }
 
 fn verify_tuples_count_and_sat(
@@ -456,21 +453,4 @@ fn replace_recip_tcb(expr: &Expr, vars: &[SymbolId], us: &[SymbolId]) -> Option<
         )),
         other => Some(other.clone()),
     }
-}
-
-fn poly_from_mono(mono: &BTreeMap<SymbolId, u32>, c: &Rat) -> Option<MultiPoly> {
-    let mut e = if c.is_integer() {
-        Expr::Int(c.numer())
-    } else {
-        Expr::Rat(c.clone())
-    };
-    for (s, &p) in mono {
-        let f = if p == 1 {
-            Expr::Symbol(s.clone())
-        } else {
-            Expr::pow(Expr::Symbol(s.clone()), Expr::int(i64::from(p)))
-        };
-        e = Expr::mul(vec![e, f]);
-    }
-    MultiPoly::from_expr(&e).ok().flatten()
 }

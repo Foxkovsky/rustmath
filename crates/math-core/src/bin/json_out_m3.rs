@@ -231,7 +231,7 @@ pub fn answer_text(answer: &Answer) -> String {
         }
         Answer::Conditional { branches } => branches
             .iter()
-            .map(branch_text)
+            .map(|branch| branch_text(branch, branches.len() == 1))
             .collect::<Vec<_>>()
             .join("; "),
         Answer::Antiderivative { expr, constant, .. } => format!("{expr} + {constant}"),
@@ -263,9 +263,15 @@ fn system_text(assignments: &BTreeMap<SymbolId, Expr>, free_vars: &[SymbolId]) -
     }
 }
 
-fn branch_text(branch: &ConditionalBranch) -> String {
-    let answer = answer_text(&branch.answer);
-    if branch.condition.is_empty() {
+fn branch_text(branch: &ConditionalBranch, only: bool) -> String {
+    let mut answer = answer_text(&branch.answer);
+    for restriction in branch.free_restrictions() {
+        answer.push_str(", ");
+        answer.push_str(&restriction.to_string());
+    }
+    if only && branch.condition.is_empty() {
+        answer
+    } else if branch.condition.is_empty() {
         format!("otherwise: {answer}")
     } else {
         format!("if {}: {answer}", branch.condition)

@@ -19,7 +19,8 @@ pub struct Guard {
 impl Guard {
     /// Every canonical guard compares its left side with zero. Encode
     /// "less than or equal" as nonnegativity of the opposite expression.
-    pub(crate) fn constraint(&self) -> Constraint {
+    #[must_use]
+    pub fn constraint(&self) -> Constraint {
         let lhs = self.lhs().clone();
         match self.op() {
             RelOp::Eq => Constraint::Zero(lhs),
@@ -153,6 +154,22 @@ pub struct ConditionalBranch {
 }
 
 impl ConditionalBranch {
+    /// Restrictions on the coordinates used to parametrize this solution.
+    /// Conditions on the parameters are already shown by the branch header.
+    pub fn free_restrictions(&self) -> impl Iterator<Item = Expr> + '_ {
+        let free = match self.answer.as_ref() {
+            Answer::SystemSolution { free_vars, .. } => free_vars.as_slice(),
+            _ => &[],
+        };
+        self.domain
+            .constraints
+            .iter()
+            .filter(move |c| {
+                !free.is_empty() && c.expr().free_symbols().iter().any(|v| free.contains(v))
+            })
+            .map(Constraint::display_relation)
+    }
+
     /// Builds a flat conditional branch.
     #[must_use]
     pub fn new(

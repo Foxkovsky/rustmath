@@ -8,8 +8,8 @@ use math_core::display_ast::{
     expr_to_display_with_opts, sort_roots_for_display,
 };
 use math_core::{
-    Answer, Condition, ConditionalBranch, Confidence, Constraint, DivergenceKind, Expr, RelOp,
-    Root, RootCheckItem, RootVerdict, Step, StepDetail, StepKind, SymbolId,
+    Answer, Condition, ConditionalBranch, Confidence, DivergenceKind, Expr, RelOp, Root,
+    RootCheckItem, RootVerdict, Step, StepDetail, StepKind, SymbolId,
 };
 
 use crate::StepsError;
@@ -172,8 +172,10 @@ fn render_conditional_spans(
         if idx > 0 {
             spans.push(TextSpan::text("; "));
         }
-        spans.extend(condition_spans(&branch.condition, locale));
-        spans.push(TextSpan::text(": "));
+        if branches.len() > 1 || !branch.condition.is_empty() {
+            spans.extend(condition_spans(&branch.condition, locale));
+            spans.push(TextSpan::text(": "));
+        }
         spans.extend(render_answer_spans(
             &branch.answer,
             catalog,
@@ -181,6 +183,10 @@ fn render_conditional_spans(
             branch.confidence,
             mixed,
         ));
+        for restriction in branch.free_restrictions() {
+            spans.push(TextSpan::text(", "));
+            spans.push(TextSpan::math(expr_to_display(&restriction)));
+        }
     }
     spans
 }
@@ -393,7 +399,7 @@ fn domain_guard_summary(items: &[math_core::DomainGuardItem]) -> Vec<TextSpan> {
     let mut spans = Vec::new();
     for item in items {
         let conditions: Vec<Expr> = if item.simplified.is_empty() {
-            constraint_rel(&item.constraint).into_iter().collect()
+            vec![item.constraint.relation()]
         } else {
             item.simplified.clone()
         };
@@ -402,18 +408,6 @@ fn domain_guard_summary(items: &[math_core::DomainGuardItem]) -> Vec<TextSpan> {
         }
     }
     spans
-}
-
-fn constraint_rel(constraint: &Constraint) -> Option<Expr> {
-    let (op, expr) = match constraint {
-        Constraint::NonZero(expr) => (RelOp::Neq, expr),
-        Constraint::NonNegative(expr) => (RelOp::Ge, expr),
-        Constraint::Positive(expr) => (RelOp::Gt, expr),
-        Constraint::Negative(expr) => (RelOp::Lt, expr),
-        Constraint::Zero(expr) => (RelOp::Eq, expr),
-        _ => return None,
-    };
-    Some(Expr::rel(op, expr.clone(), Expr::int(0)))
 }
 
 fn append_condition(spans: &mut Vec<TextSpan>, condition: &Expr) {

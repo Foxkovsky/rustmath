@@ -56,8 +56,10 @@ fn answer_inner(ctx: &VerificationContext<'_>) -> Result<(), VerifyFailure> {
         return Err(VerifyFailure::SystemRankMismatch);
     };
     let vars = sorted(ctx.target_vars);
-    let system = extract(ctx.original_problem, &vars).ok_or(VerifyFailure::SystemRankMismatch)?;
     check_partition_keys(assignments, free_vars, &vars)?;
+    let Some(system) = extract(ctx.original_problem, &vars) else {
+        return super::super::system_recip::check(ctx).ok_or(VerifyFailure::SystemRankMismatch);
+    };
     check_residuals(&system, assignments,ctx.active_domain)?;
     if *completeness != Completeness::Complete {
         return Ok(());
@@ -104,7 +106,9 @@ pub(crate) fn check_system_no_solution(ctx: &VerificationContext<'_>) -> Option<
 }
 fn no_solution_inner(ctx: &VerificationContext<'_>) -> Result<(), VerifyFailure> {
     let vars = sorted(ctx.target_vars);
-    let system = extract(ctx.original_problem, &vars).ok_or(VerifyFailure::NoSolutionUnproved)?;
+    let Some(system) = extract(ctx.original_problem, &vars) else {
+        return super::super::system_recip::check(ctx).ok_or(VerifyFailure::NoSolutionUnproved);
+    };
     if system.symbolic {
         if super::super::system_verify_param::inconsistent_pair(ctx.active_domain, &system.rows)
             || super::super::system_verify_param::symbolic_inconsistent_const_matrix(ctx.active_domain, &system.rows)
@@ -307,6 +311,10 @@ fn equation_row(equation: &Expr, vars: &[SymbolId]) -> Option<(Vec<MultiPoly>, M
     } else {
         return surd_equation_row(&diff, vars);
     };
+    polynomial_row(&poly,vars)
+}
+/// Read a row by extracting one unknown from each original monomial.
+pub(crate) fn polynomial_row(poly:&MultiPoly,vars:&[SymbolId])->Option<(Vec<MultiPoly>,MultiPoly)>{
     let mut coeffs = vec![MultiPoly::zero(); vars.len()];
     let mut constant = MultiPoly::zero();
     for (monomial, coefficient) in poly.terms() {

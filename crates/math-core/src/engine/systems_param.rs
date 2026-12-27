@@ -30,7 +30,17 @@ pub(crate) fn solve(
         return super::systems_param_cramer::solve(problem, vars);
     }
     if params.len() > 1 || !required.constraints.is_empty() {
-        if let Some(branches) = rank::split(problem, vars) {
+        if super::alg_systems_v43_recip::reciprocal_pair(problem, vars) {
+            // Keep the branch container even for a single parameter stratum:
+            // a free coordinate can have a smaller domain than the input.
+            let Some(branches) = rank::split(problem, vars, rank::Coordinates::Reciprocal) else {
+                return Ok(None);
+            };
+            let mut outcome = cases(current, branches);
+            outcome.guards = required.constraints.into_iter().collect();
+            return Ok(Some(outcome));
+        }
+        if let Some(branches) = rank::split(problem, vars, rank::Coordinates::Direct) {
             let mut outcome = if let [branch] = branches.as_slice()
                 && branch.condition.is_empty()
             {

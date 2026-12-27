@@ -9,8 +9,8 @@ use math_core::display_ast::{
 use math_core::rules::RuleRegistry;
 use math_core::{
     CalcKind, CaseItem, Constraint, CriticalPoint, DomainGuardItem, Endpoint, Expr,
-    IndeterminateForm, MatrixCheckKind, MatrixStepKind, Obligation, RelOp, RootCheckItem,
-    RootVerdict, SignInterval, SignValue, Step, StepDetail, SubProof,
+    IndeterminateForm, MatrixCheckKind, MatrixStepKind, Obligation, RootCheckItem, RootVerdict,
+    SignInterval, SignValue, Step, StepDetail, SubProof,
 };
 
 use crate::StepsError;
@@ -255,15 +255,7 @@ fn endpoint_card(endpoint: &Endpoint) -> EndpointDto {
 }
 
 fn constraint_display(constraint: &Constraint) -> DisplayNode {
-    let (op, expr) = match constraint {
-        Constraint::NonZero(expr) => (RelOp::Neq, expr),
-        Constraint::NonNegative(expr) => (RelOp::Ge, expr),
-        Constraint::Positive(expr) => (RelOp::Gt, expr),
-        Constraint::Negative(expr) => (RelOp::Lt, expr),
-        Constraint::Zero(expr) => (RelOp::Eq, expr),
-        _ => return DisplayNode::atom(AtomKind::Symbol, "constraint"),
-    };
-    expr_to_display(&Expr::rel(op, expr.clone(), Expr::int(0)))
+    expr_to_display(&constraint.relation())
 }
 
 fn connector_card(connector: math_core::BranchConnector) -> BranchConnectorCard {

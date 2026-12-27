@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use super::{AnalysisMode, Expr, MethodId, SymbolId};
+use super::{AnalysisMode, Expr, MethodId, RelOp, SymbolId};
 
 /// Options passed to `solve`.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -193,6 +193,39 @@ pub enum Constraint {
 }
 
 impl Constraint {
+    fn operator(&self) -> RelOp {
+        match self {
+            Self::NonZero(_) => RelOp::Neq,
+            Self::NonNegative(_) => RelOp::Ge,
+            Self::Positive(_) => RelOp::Gt,
+            Self::Negative(_) => RelOp::Lt,
+            Self::Zero(_) => RelOp::Eq,
+        }
+    }
+
+    /// The original comparison with zero, including any uncancelled terms.
+    #[must_use]
+    pub fn relation(&self) -> Expr {
+        Expr::rel(self.operator(), self.expr().clone(), Expr::int(0))
+    }
+
+    /// Equivalent display form with a lone additive constant moved to the right.
+    #[must_use]
+    pub fn display_relation(&self) -> Expr {
+        if let Expr::Add(items) = self.expr()
+            && let [l, r] = items.as_slice()
+            && let (Expr::Symbol(x), c) | (c, Expr::Symbol(x)) = (l, r)
+        {
+            let rhs = match c {
+                Expr::Int(n) => Expr::Int(n.neg_val()),
+                Expr::Rat(n) => Expr::Rat(n.neg_val()),
+                _ => return self.relation(),
+            };
+            return Expr::rel(self.operator(), Expr::Symbol(x.clone()), rhs);
+        }
+        self.relation()
+    }
+
     /// Whether the sign of the constrained expression satisfies this guard.
     pub(crate) fn accepts(&self, sign: core::cmp::Ordering) -> bool {
         use core::cmp::Ordering::{Equal, Greater, Less};

@@ -314,7 +314,9 @@ pub(crate) fn classify_system(
     if equations.len() > 5 || unknowns.len() > 5 || unknowns.is_empty() {
         return Err(Unsupported::OutOfScope("systems_over_5x5"));
     }
-    let all_linear = super::systems_param_cramer::trig_linear(input, &unknowns)
+    let all_linear = (!params.is_empty()
+        && super::alg_systems_v43_recip::reciprocal_pair(input, &unknowns))
+        || super::systems_param_cramer::trig_linear(input, &unknowns)
         || equations
             .iter()
             .all(|equation| linear_in_unknowns(equation, &unknowns));
