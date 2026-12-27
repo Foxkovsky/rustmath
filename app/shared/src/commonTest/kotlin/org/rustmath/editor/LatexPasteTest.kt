@@ -7,6 +7,26 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class LatexPasteTest {
+    @Test
+    fun keepsBareArithmeticGroupsSeparateFromCommandArguments() {
+        for ((braced, explicit) in listOf(
+            "x=-{2x+9}" to "x=-(2x+9)",
+            "x-{2x-{x+5}}" to "x-(2x-(x+5))",
+            "4{a+b}" to "4(a+b)",
+            "{x-1}^2" to "(x-1)^2",
+            "\\frac{1-{x+2}}{x-3}" to "\\frac{1-(x+2)}{x-3}",
+        )) assertEquals(toProto(explicit), toProto(braced), braced)
+        assertEquals("{frac({x+1},{x-1})}", toProto("""\frac{x+1}{x-1}"""))
+        assertEquals("{frac({x+1},{x-1})}", toProto("{frac({x+1},{x-1})}"))
+    }
+
+    @Test
+    fun barsAreConjugationUnlessConsumedAsRepeatingDecimalDigits() {
+        assertEquals(toProto("conj(x+y)"), toProto("""\overline{x+y}"""))
+        assertEquals(toProto("2-conj(3+i)"), toProto("""2-\bar{3+i}"""))
+        assertEquals("{frac({12},{99})}", toProto("""0.\overline{12}"""))
+    }
+
     private fun toProto(latex: String): String = ProtocolSerializer.serialize(TextToAstParser.parse(latex))
 
     @Test

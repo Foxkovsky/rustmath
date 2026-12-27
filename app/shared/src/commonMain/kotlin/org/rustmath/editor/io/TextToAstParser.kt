@@ -4,6 +4,7 @@ import org.rustmath.editor.analysis.RowAnalyzer
 import org.rustmath.editor.model.MathNode
 import org.rustmath.editor.model.RowNode
 import org.rustmath.editor.model.TokenKind
+import org.rustmath.editor.model.isBinaryOperatorToken
 import org.rustmath.editor.model.isLParen
 import org.rustmath.editor.model.isRParen
 import org.rustmath.editor.model.lparenToken
@@ -111,26 +112,27 @@ object TextToAstParser {
                         raw.add(MathNode.Token(TokenKind.DECIMAL, "."))
                     }
 
-                    ch == '(' -> {
+                    ch == '(' || ch == '{' -> {
+                        val close = if (ch == '(') ')' else '}'
                         pos++
-                        val inner = parseRow(setOf(')'))
-                        val hasClose = pos < src.length && src[pos] == ')'
+                        val inner = parseRow(setOf(close))
+                        val hasClose = src.getOrNull(pos) == close
                         if (hasClose) pos++
-                        raw.add(lparenToken())
+                        // A whole argument in a protocol call can be wrapped in braces.
+                        // Preserve the grouping of a subexpression such as a - {b + c}.
+                        var after = pos
+                        while (after < src.length && src[after].isWhitespace()) after++
+                        val wholeRow = raw.isEmpty() && (after == src.length || src[after] in stopChars)
+                        val wrapper = ch == '{' && hasClose &&
+                            (wholeRow || inner.children.singleOrNull()?.isBinaryOperatorToken() == true)
+                        if (!wrapper) raw.add(lparenToken())
                         raw.addAll(inner.children)
-                        if (hasClose) raw.add(rparenToken())
+                        if (!wrapper && hasClose) raw.add(rparenToken())
                     }
 
                     ch == ')' -> {
                         pos++
                         raw.add(rparenToken())
-                    }
-
-                    ch == '{' -> {
-                        pos++
-                        val inner = parseRow(setOf('}'))
-                        if (pos < src.length && src[pos] == '}') pos++
-                        raw.addAll(inner.children)
                     }
 
                     ch == '^' -> {
@@ -218,11 +220,8 @@ object TextToAstParser {
             while (pos < src.length && src[pos].isLetter()) pos++
             val cmd = src.substring(start, pos)
             return when (cmd) {
-                "frac" -> {
-                    val num = parseBracedArg()
-                    val den = parseBracedArg()
-                    listOf(MathNode.Fraction(num, den))
-                }
+                "frac" -> listOf(MathNode.Fraction(parseBracedArg(), parseBracedArg()))
+                "overline", "bar" -> AstCallBuilders.build("conj", listOf(parseBracedArg()))
 
                 "sqrt" -> {
                     skipSpaces()
