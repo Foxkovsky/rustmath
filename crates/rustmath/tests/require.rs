@@ -40,3 +40,21 @@ fn normalization_and_calculus_require_strict_inputs_too() -> Result<()> {
     );
     Ok(())
 }
+
+#[test]
+fn an_empty_final_domain_still_covers_intermediate_exclusions() -> rustmath::Result<()> {
+    let s = rustmath::Session::default();
+    let b = &mut s.budget();
+    for expr in [
+        "1/x+1/(x-x)",
+        "0/(x-x)+(x-1)^{-1}",
+        "(1/x+1/(x-x))^{-1}",
+        "(x/x)/(x-x)",
+    ] {
+        let q = rustmath::Query::sign(expr);
+        let checked = s.run(q, b)?;
+        assert_eq!(checked.conclusion().domain, r"\varnothing", "{expr}");
+        assert_eq!(s.verify_certificate(q, &checked.export(b)?, b)?, checked);
+    }
+    Ok(())
+}

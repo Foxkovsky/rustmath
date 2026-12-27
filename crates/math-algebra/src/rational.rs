@@ -88,7 +88,9 @@ impl Fraction {
     /// value zero and the unsatisfiable guard 0 != 0.
     fn normalize(mut self, b: &mut Budget) -> Result<Self> {
         if self.denominator.is_zero() || self.nowhere() {
-            self.nonzero = BTreeSet::from([Poly::zero()]);
+            // The final domain is empty, but replay still evaluates each
+            // original operand. Its nonconstant exclusions need boundaries.
+            self.nonzero.insert(Poly::zero());
             self.numerator = Poly::zero();
             self.denominator = Poly::one();
             return Ok(self);
