@@ -94,6 +94,12 @@ impl Server {
         };
         if modern {
             result["resultType"] = json!("complete");
+            if matches!(method, "server/discover" | "tools/list") {
+                // Only discovery and the static catalog are public. Tools
+                // never cache a result or expose a context through metadata.
+                result["ttlMs"] = json!(60_000);
+                result["cacheScope"] = json!("public");
+            }
             result["_meta"] = json!({(INFO):identity()});
         }
         json!({"jsonrpc":"2.0","id":id,"result":result})

@@ -16,6 +16,10 @@ fn discovery_and_handshake_share_the_native_tool_set() -> Result {
     let discovery = c.modern("server/discover", json!({}))?;
     assert_eq!(discovery["result"]["supportedVersions"][0], "2026-07-28");
     let list = c.modern("tools/list", json!({}))?;
+    for response in [&discovery, &list] {
+        assert_eq!(response["result"]["cacheScope"], "public");
+        assert!(response["result"]["ttlMs"].as_u64().is_some_and(|n| n > 0));
+    }
     let tools = list["result"]["tools"].as_array().ok_or("no tool list")?;
     let info = c.call("capabilities", json!({}))?;
     assert_eq!(info["input"], "latex");
