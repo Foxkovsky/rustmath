@@ -155,7 +155,7 @@ fn convert_func_call(node: &CoreNode, depth: usize) -> Result<Expr, ParseError> 
     } else {
         1
     };
-    let args = node
+    let mut args = node
         .children
         .iter()
         .skip(start)
@@ -163,6 +163,14 @@ fn convert_func_call(node: &CoreNode, depth: usize) -> Result<Expr, ParseError> 
         .collect::<Result<Vec<_>, _>>()?;
     if args.is_empty() {
         return Err(arity(node, "1 or more"));
+    }
+    if order == 0
+        && name.as_str() == "eval_where"
+        && let [marker, Expr::Rel(..)] = args.as_slice()
+        && let Some(x) = super::binders::forall_marker(marker)
+    {
+        args[0] = Expr::Symbol(x);
+        return Ok(Expr::func_call(SymbolId::new("forall_rel"), 0, args));
     }
     Ok(Expr::func_call(name, order, args))
 }

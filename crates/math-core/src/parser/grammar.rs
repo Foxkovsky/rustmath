@@ -331,12 +331,48 @@ impl Parser {
         leaf(&token.value, token.pos)
     }
 
+    /// The editor can append a binder as a separate argument, e.g.
+    /// function({eval_where},{forall x},{x^2>=a}). Preserve the keyword
+    /// only in this slot. A product f*o*r*a*l*l*x is never a declaration.
+    fn trailing_binder(&mut self, name: &str, args: &[CoreNode]) -> Option<CoreNode> {
+        let [tag] = args else {
+            return None;
+        };
+        if name != "function" || !matches!(tag.value.as_deref(), Some("eval_where" | "set_in")) {
+            return None;
+        }
+        let [open, keyword, var, close, ..] = self.tokens.get(self.index..)? else {
+            return None;
+        };
+        if open.kind != Kind::BraceOpen
+            || close.kind != Kind::BraceClose
+            || keyword.value != "forall"
+            || !keywords::is_identifier(&var.value)
+            || (var.value.chars().count() > 1 && !var.value.contains('_'))
+        {
+            return None;
+        }
+        let variable = leaf(&var.value, var.pos).ok()?;
+        if variable.kind != CoreNodeType::Variable {
+            return None;
+        }
+        self.index += 4;
+        Some(CoreNode::branch(
+            CoreNodeType::MultiplyImplicit,
+            vec![CoreNode::leaf(CoreNodeType::Variable, "forall"), variable],
+        ))
+    }
+
     fn parse_call(&mut self, token: &Token, depth: usize) -> Result<CoreNode, ParseError> {
         self.expect("(")?;
         let mut args = vec![self.parse_argument(depth + 1)?];
         while self.peek().is_some_and(|next| next.value == ",") {
             self.take();
-            args.push(self.parse_argument(depth + 1)?);
+            let arg = match self.trailing_binder(&token.value, &args) {
+                Some(arg) => arg,
+                None => self.parse_argument(depth + 1)?,
+            };
+            args.push(arg);
         }
         self.expect(")")?;
         call(&token.value, args, token.pos)

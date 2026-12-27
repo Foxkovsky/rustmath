@@ -100,3 +100,44 @@ pub(crate) fn real_exists(mut expr: &Expr) -> Option<(Vec<SymbolId>, &Expr)> {
     }
     (vars.len() >= 2).then_some((vars, expr))
 }
+
+/// A trailing quantifier encoded by the editor in a membership or evaluation
+/// argument. Matching letters of a product would bind an unrelated variable.
+pub(crate) fn forall_marker(expr: &Expr) -> Option<SymbolId> {
+    match expr {
+        Expr::Mul(xs) => match xs.as_slice() {
+            [Expr::Symbol(marker), Expr::Symbol(x)] if marker.as_str() == "forall" => {
+                Some(x.clone())
+            }
+            _ => None,
+        },
+        Expr::Symbol(s) => {
+            let name = s.as_str().strip_prefix("forall ")?.trim();
+            (!name.is_empty() && !name.contains(char::is_whitespace)).then(|| SymbolId::new(name))
+        }
+        _ => None,
+    }
+}
+
+/// Read a scalar universal quantifier over all reals, including the older
+/// postfix spelling used by editor ASTs built outside the protocol parser.
+pub(crate) fn real_forall(expr: &Expr) -> Option<(SymbolId, &Expr)> {
+    if let Some([marker, body]) = call_args(expr, "eval_where", 2) {
+        return Some((forall_marker(marker)?, body));
+    }
+    let [binder, body] = call_args(expr, "forall_rel", 2)? else {
+        return None;
+    };
+    let scalar = match call_args(binder, "set_in", 2) {
+        Some([v, domain])
+            if call_args(domain, "set_R", 1).is_some() && !invalid_set_marker(domain) =>
+        {
+            v
+        }
+        _ => binder,
+    };
+    let Expr::Symbol(name) = scalar else {
+        return None;
+    };
+    Some((name.clone(), body))
+}

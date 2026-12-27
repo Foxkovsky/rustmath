@@ -12,8 +12,7 @@ use crate::poly::unipoly::UniPoly;
 
 use super::v43_param_ext_build::assemble_intervals;
 use super::v43_param_ext_util::{
-    as_rat, certified_uni_roots, diff_expr, func_call_args, rel_holds, sort_surds,
-    surd_cell_samples,
+    as_rat, certified_uni_roots, diff_expr, rel_holds, sort_surds, surd_cell_samples,
 };
 
 pub(super) fn try_bounded_trig_forall(
@@ -25,33 +24,7 @@ pub(super) fn try_bounded_trig_forall(
         .or_else(|| super::v43_param_ext_quant_trig_lin::try_trig_lin_forall(input, tv))
 }
 
-pub(super) fn unwrap_forall_x(input: &Expr) -> Option<(SymbolId, &Expr)> {
-    if let Some([e1, e2]) = func_call_args(input, "eval_where", 2) {
-        if let Expr::Symbol(s) = e1
-            && let Some(rest) = s.as_str().strip_prefix("forall ")
-        {
-            return Some((SymbolId::new(rest.trim()), e2));
-        }
-        if let Expr::Mul(xs) = e1
-            && xs.len() == 2
-            && xs[0] == Expr::sym("forall")
-            && let Expr::Symbol(x) = &xs[1]
-        {
-            return Some((x.clone(), e2));
-        }
-    }
-    let [binder, body] = func_call_args(input, "forall_rel", 2)? else {
-        return None;
-    };
-    let x = match binder {
-        Expr::Symbol(s) => s.clone(),
-        other => match func_call_args(other, "set_in", 2)? {
-            [Expr::Symbol(s), r] if func_call_args(r, "set_R", 1).is_some() => s.clone(),
-            _ => return None,
-        },
-    };
-    Some((x, body))
-}
+pub(super) use crate::ast::binders::real_forall as unwrap_forall_x;
 
 fn try_double_angle_abs_forall(
     input: &Expr,

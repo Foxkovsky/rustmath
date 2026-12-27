@@ -13,7 +13,7 @@ use crate::poly::unipoly::UniPoly;
 use super::super::interval_roots::compare_surds;
 use super::super::obligations::VerificationContext;
 use super::v43_param_ext_verify_match::verify_param_oracle;
-use super::v43_param_ext_verify_util::{v_as_rat, v_diff_expr, v_func_args, v_rel_holds};
+use super::v43_param_ext_verify_util::{v_as_rat, v_diff_expr, v_rel_holds};
 
 pub(super) fn verify_bounded_trig(
     ctx: &VerificationContext<'_>,
@@ -24,33 +24,7 @@ pub(super) fn verify_bounded_trig(
         .or_else(|| super::v43_param_ext_verify_quant_trig_lin::verify_trig_lin(ctx, step))
 }
 
-pub(super) fn v_unwrap_forall_x(input: &Expr) -> Option<(SymbolId, &Expr)> {
-    if let Some([e1, e2]) = v_func_args(input, "eval_where", 2) {
-        if let Expr::Symbol(s) = e1
-            && let Some(rest) = s.as_str().strip_prefix("forall ")
-        {
-            return Some((SymbolId::new(rest.trim()), e2));
-        }
-        if let Expr::Mul(xs) = e1
-            && xs.len() == 2
-            && xs[0] == Expr::sym("forall")
-            && let Expr::Symbol(x) = &xs[1]
-        {
-            return Some((x.clone(), e2));
-        }
-    }
-    let [b, body] = v_func_args(input, "forall_rel", 2)? else {
-        return None;
-    };
-    let x = match b {
-        Expr::Symbol(s) => s.clone(),
-        other => match v_func_args(other, "set_in", 2)? {
-            [Expr::Symbol(s), r] if v_func_args(r, "set_R", 1).is_some() => s.clone(),
-            _ => return None,
-        },
-    };
-    Some((x, body))
-}
+pub(super) use crate::ast::binders::real_forall as v_unwrap_forall_x;
 
 fn verify_double_angle_abs(
     ctx: &VerificationContext<'_>,

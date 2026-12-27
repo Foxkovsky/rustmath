@@ -198,25 +198,7 @@ pub(super) fn v_parse_binder(expr: &Expr, param: Option<&SymbolId>) -> Option<(S
     None
 }
 
-pub(super) fn v_extract_forall_var(expr: &Expr) -> Option<SymbolId> {
-    let mut seq = Vec::new();
-    flatten_syms(expr, &mut seq)?;
-    if seq.len() == 7 && seq[..6] == ["f", "o", "r", "a", "l", "l"] {
-        return Some(SymbolId::new(seq[6]));
-    }
-    (seq.len() == 2 && seq[0] == "forall").then(|| SymbolId::new(seq[1]))
-}
-
-fn flatten_syms<'a>(expr: &'a Expr, out: &mut Vec<&'a str>) -> Option<()> {
-    match expr {
-        Expr::Symbol(s) => {
-            out.push(s.as_str());
-            Some(())
-        }
-        Expr::Mul(xs) => xs.iter().try_for_each(|x| flatten_syms(x, out)),
-        _ => None,
-    }
-}
+pub(super) use crate::ast::binders::forall_marker as v_extract_forall_var;
 
 pub(super) fn v_flatten_rels(expr: &Expr, out: &mut Vec<(RelOp, Expr, Expr)>) {
     let Expr::Rel(op, l, r) = expr else { return };
