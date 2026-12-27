@@ -4,7 +4,7 @@
 
 use crate::ast::{
     Answer, BaseSet, Confidence, Domain, Expr, MethodId, Obligation, RelOp, Report, RuleId,
-    Solution, Step, StepKind, SymbolId, Unsupported,
+    Solution, Step, SymbolId, Unsupported,
 };
 use crate::num::{Int, Rat};
 use crate::poly::unipoly::UniPoly;
@@ -34,20 +34,24 @@ pub(super) fn try_solve_sum_cond(input: &Expr) -> Result<Option<(Solution, Repor
     let Expr::Symbol(var) = &args[1] else {
         return Ok(None);
     };
-    let Some(total) = eval_sum_cond(&args[0], var) else {
-        return Ok(None);
-    };
-    let answer_expr = Expr::Int(total);
-    let step = Step {
-        rule: RuleId::new("nt_sum_cond"),
-        before: input.clone(),
-        after: answer_expr.clone(),
-        kind: StepKind::Conclusion,
-        obligation: Obligation::NumberTheoryCheck,
-        confidence: Confidence::Proved,
-        args: Vec::new(),
-        detail: None,
-        substeps: Vec::new(),
+    let (total, steps) = if let Some(image) = crate::ast::integer_image::Image::read(input) {
+        let Some(result) = range::sum_image(input, &image) else {
+            return Ok(None);
+        };
+        result
+    } else {
+        let Some(total) = eval_sum_cond(&args[0], var) else {
+            return Ok(None);
+        };
+        let step = Step::conclusion(
+            RuleId::new("nt_sum_cond"),
+            input.clone(),
+            Expr::Int(total.clone()),
+            Obligation::NumberTheoryCheck,
+            Confidence::Proved,
+            vec![],
+        );
+        (total, vec![step])
     };
     let mut dom = Domain::real();
     dom.base_set = BaseSet::Integer;
@@ -55,8 +59,8 @@ pub(super) fn try_solve_sum_cond(input: &Expr) -> Result<Option<(Solution, Repor
         problem: input.clone(),
         method: MethodId::ArithmeticStandard,
         target_vars: Vec::new(),
-        steps: vec![step],
-        answer: Answer::Expr(answer_expr),
+        steps,
+        answer: Answer::Expr(Expr::Int(total)),
         alternatives: Vec::new(),
         domain: dom,
         confidence: Confidence::Proved,
@@ -70,7 +74,6 @@ fn eval_sum_cond(cond: &Expr, var: &SymbolId) -> Option<Int> {
     eval_sum_inclusion_exclusion(cond, var)
         .or_else(|| eval_sum_divisors(cond, var))
         .or_else(|| range::eval_sum_ap_intersection(cond, var))
-        .or_else(|| range::eval_sum_quad_int_range(cond, var))
 }
 
 fn eval_sum_inclusion_exclusion(cond: &Expr, var: &SymbolId) -> Option<Int> {
@@ -128,15 +131,17 @@ pub(super) fn sum_range(a: i64, b: i64, step: i64) -> Option<Int> {
     if first > last {
         return Some(Int::zero());
     }
-    let count = (last - first) / step + 1;
-    let sum2 = Int::from_i64(count)
-        .checked_mul(
-            &Int::from_i64(first)
-                .checked_add(&Int::from_i64(last))
-                .ok()?,
-        )
+    let first = Int::from_i64(first);
+    let last = Int::from_i64(last);
+    let count = last
+        .checked_sub(&first)
+        .ok()?
+        .checked_div_exact(&Int::from_i64(step))
+        .ok()??
+        .checked_add(&Int::one())
         .ok()?;
-    sum2.checked_div_euclid(&Int::from_i64(2)).ok()
+    let sum2 = count.checked_mul(&first.checked_add(&last).ok()?).ok()?;
+    sum2.checked_div_exact(&Int::from_i64(2)).ok()?
 }
 
 fn match_not_divides(expr: &Expr, var: &SymbolId) -> Option<i64> {

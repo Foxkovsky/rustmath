@@ -110,3 +110,22 @@ fn point_root(iv: &Interval) -> Option<Root> {
         multiplicity: 1,
     })
 }
+
+/// Count real roots independently of the extractor and check each value
+/// before treating it as an exact cut of the parameter axis.
+pub(super) fn certified_roots(poly: &crate::poly::unipoly::UniPoly) -> Option<Vec<QuadSurd>> {
+    if poly.degree().is_none_or(|d| d == 0) {
+        return Some(vec![]);
+    }
+    let expected = crate::poly::sturm::real_root_count(poly).ok()?;
+    if expected == 0 {
+        return Some(vec![]);
+    }
+    let roots = super::ineq_extra::roots_of(poly).ok()?;
+    let sorted = super::ineq_extra::sorted_roots(roots).ok()?;
+    (sorted.len() == expected
+        && sorted
+            .iter()
+            .all(|v| poly.eval_surd(v).is_ok_and(|q| q.is_zero())))
+    .then_some(sorted)
+}

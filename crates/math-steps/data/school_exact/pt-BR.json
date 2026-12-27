@@ -1,5 +1,9 @@
 {
   "explanations": {
+    "nt_quad_image": "O mínimo ocorre em ARG1 e o máximo em ARG2. Incluímos todos os valores intermediários e os dois extremos",
+    "nt_integer_endpoints": "Os inteiros vão de ARG1 até ARG2, incluindo os extremos. Temos ARG3 parcelas",
+    "nt_range_sum": "Multiplicamos o número de parcelas pela média da primeira e da última",
+    "nt_range_empty": "O limite inteiro inferior ARG1 é maior que o superior ARG2. A soma é zero",
     "eval_where_conditions": "Calcular o valor da expressão nas condições dadas",
     "compare_real_exact": "Comparar os valores sem arredondar",
     "opt_extremum_cert": "Demonstrar o limite e verificar onde ele é atingido",
@@ -13,6 +17,10 @@
     "dioph_no_solution": "Demonstrar que não há solução inteira"
   },
   "theory": {
+    "nt_quad_image": "Comparamos os valores da função nas extremidades do intervalo. Se a abscissa do vértice da parábola estiver no intervalo, verificamos o valor no vértice também. Pela continuidade, a função assume todos os valores intermediários. Contamos cada valor uma única vez.",
+    "nt_integer_endpoints": "Arredondamos o limite inferior para cima e o superior para baixo. Se o limite já for inteiro, ele permanece igual. Somamos um à diferença entre o último inteiro e o primeiro para contar os dois extremos.",
+    "nt_range_sum": "Escrevemos os inteiros em ordem crescente e, na linha de baixo, em ordem decrescente. Cada coluna dá a soma do primeiro inteiro com o último. Como cada termo aparece duas vezes, dividimos o total por dois.",
+    "nt_range_empty": "O menor inteiro maior ou igual ao mínimo já ultrapassa o máximo. Não há inteiros no intervalo. A soma sobre o conjunto vazio é zero.",
     "eval_where_conditions": "Escreva a expressão em função das quantidades conhecidas. Neste exemplo, conhecemos a soma e a diferença, então basta multiplicá-las. Se houver vários casos, confira todas as condições em cada um.",
     "compare_real_exact": "Simplifique os dois lados e verifique os sinais. Para números não negativos, elevar os dois lados à mesma potência inteira positiva preserva a ordem. Assim eliminamos a raiz quadrada do exemplo sem arredondar.",
     "opt_extremum_cert": "O mínimo é um limite inferior atingido em um ponto admissível. Para o máximo, procura-se um limite superior que seja atingido. No exemplo, o quadrado é não negativo e se anula em três, então o mínimo é dois.",

@@ -8,36 +8,12 @@ use crate::poly::unipoly::UniPoly;
 
 use super::sturm;
 
-pub(super) fn outer_below(value: &QuadSurd) -> Option<QuadSurd> {
-    let floor = floor_surd(value)?;
-    let target = floor.checked_sub(&Int::one()).ok()?;
-    Some(QuadSurd::from_rat(&Rat::from_int(target)))
-}
-pub(super) fn outer_above(value: &QuadSurd) -> Option<QuadSurd> {
-    let floor = floor_surd(value)?;
-    let two = Int::from_i64(2);
-    let target = floor.checked_add(&two).ok()?;
-    Some(QuadSurd::from_rat(&Rat::from_int(target)))
-}
+pub(super) use crate::canon::interval::samples::{outer_above, outer_below};
 
 pub(super) fn between(low: &QuadSurd, high: &QuadSurd) -> Option<QuadSurd> {
-    if let Some(middle) = exact_midpoint(low, high) {
-        return Some(middle);
-    }
-    let mut lo = Rat::from_int(floor_surd(low)?);
-    let mut hi = Rat::from_int(floor_surd(high)?.checked_add(&Int::one()).ok()?);
-    let two = Rat::from_i64(2);
-    for _ in 0..64 {
-        let mid = lo.checked_add(&hi).ok()?.checked_div(&two).ok()?;
-        let candidate = QuadSurd::from_rat(&mid);
-        match (compare(&candidate, low)?, compare(&candidate, high)?) {
-            (Ordering::Greater, Ordering::Less) => return Some(candidate),
-            (Ordering::Less | Ordering::Equal, _) => lo = mid,
-            (_, Ordering::Greater | Ordering::Equal) => hi = mid,
-        }
-    }
-    None
+    exact_midpoint(low, high).or_else(|| crate::canon::interval::samples::between(low, high))
 }
+
 fn exact_midpoint(low: &QuadSurd, high: &QuadSurd) -> Option<QuadSurd> {
     let sum = low.checked_add(high).ok()?;
     let two = QuadSurd::from_rat(&Rat::from_i64(2));
@@ -67,75 +43,7 @@ pub(crate) fn sorted_critical(mut values: Vec<QuadSurd>) -> Option<Vec<QuadSurd>
 fn compare(left: &QuadSurd, right: &QuadSurd) -> Option<Ordering> {
     compare_surds(left, right)
 }
-fn floor_surd(value: &QuadSurd) -> Option<Int> {
-    let base = value
-        .a()
-        .numer()
-        .checked_div_euclid(&value.a().denom())
-        .ok()?;
-    let radius = surd_radius(value)?;
-    let one = Int::one();
-    let two = Int::from_i64(2);
-    let mut low = base.checked_sub(&radius).ok()?.checked_sub(&one).ok()?;
-    let mut high = base.checked_add(&radius).ok()?.checked_add(&one).ok()?;
-    while low.checked_add(&one).ok()? <= high {
-        let mid = low
-            .checked_add(&high)
-            .ok()?
-            .checked_add(&one)
-            .ok()?
-            .checked_div_euclid(&two)
-            .ok()?;
-        if compare_to_int(value, &mid)? != Ordering::Less {
-            low = mid;
-        } else {
-            high = mid.checked_sub(&one).ok()?;
-        }
-    }
-    Some(low)
-}
 
-fn compare_to_int(value: &QuadSurd, integer: &Int) -> Option<Ordering> {
-    let other = QuadSurd::from_rat(&Rat::from_int(integer.clone()));
-    compare(value, &other)
-}
-fn surd_radius(value: &QuadSurd) -> Option<Int> {
-    let sqrt_ceil = floor_sqrt_int(value.d())?.checked_add(&Int::one()).ok()?;
-    let numer = value.b().numer().abs().checked_mul(&sqrt_ceil).ok()?;
-    let denom = value.b().denom();
-    let one = Int::one();
-    let adjusted = numer.checked_add(&denom.checked_sub(&one).ok()?).ok()?;
-    adjusted
-        .checked_div_euclid(&denom)
-        .ok()?
-        .checked_add(&one)
-        .ok()
-}
-fn floor_sqrt_int(value: &Int) -> Option<Int> {
-    if value.is_negative() {
-        return None;
-    }
-    if value.is_zero() {
-        return Some(Int::zero());
-    }
-    let bits = value.bit_len() / 2 + 1;
-    let two = Int::from_i64(2);
-    let one = Int::one();
-    let mut high = Int::one();
-    for _ in 0..bits {
-        high = high.checked_mul(&two).ok()?;
-    }
-    let mut low = Int::zero();
-    while low.checked_add(&one).ok()? < high {
-        let mid = low.checked_add(&high).ok()?.checked_div_euclid(&two).ok()?;
-        if mid.checked_mul(&mid).ok()? <= *value {
-            low = mid;
-        } else {
-            high = mid;
-        }
-    }
-    Some(low)
-}
 /// Distinct real cuts of a polynomial, with an independent check of both
 /// membership and completeness. Constant polynomials, including zero, have
 /// constant sign everywhere and therefore contribute no cuts.

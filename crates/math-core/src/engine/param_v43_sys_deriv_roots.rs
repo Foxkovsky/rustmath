@@ -13,62 +13,8 @@ pub(super) use super::super::param_cells::assemble_intervals;
 use super::num::{RadNum, cmp_rad, rel_holds, sign_poly_at_rad};
 use super::setop::RealSet;
 
-pub(super) fn certified_roots(poly: &UniPoly) -> Option<Vec<QuadSurd>> {
-    if poly.degree().is_none_or(|d| d == 0) {
-        return Some(Vec::new());
-    }
-    let expected = crate::poly::sturm::real_root_count(poly).ok()?;
-    if expected == 0 {
-        return Some(Vec::new());
-    }
-    let roots = super::super::ineq_extra::roots_of(poly).ok()?;
-    let sorted = super::super::ineq_extra::sorted_roots(roots).ok()?;
-    (sorted.len() == expected).then_some(sorted)
-}
-
-pub(super) fn sample_between(lo: &QuadSurd, hi: &QuadSurd) -> Option<QuadSurd> {
-    let mut a = Rat::from_i64(-1);
-    let mut b = Rat::from_i64(1);
-    while QuadSurd::from_rat(&a).cmp_real(lo).ok()? != Ordering::Less {
-        a = a.checked_mul(&Rat::from_i64(2)).ok()?;
-    }
-    while QuadSurd::from_rat(&b).cmp_real(hi).ok()? != Ordering::Greater {
-        b = b.checked_mul(&Rat::from_i64(2)).ok()?;
-    }
-    let two = Rat::from_i64(2);
-    for _ in 0..96 {
-        let mid = a.checked_add(&b).ok()?.checked_div(&two).ok()?;
-        let cand = QuadSurd::from_rat(&mid);
-        match (cand.cmp_real(lo).ok()?, cand.cmp_real(hi).ok()?) {
-            (Ordering::Greater, Ordering::Less) => return Some(cand),
-            (Ordering::Less | Ordering::Equal, _) => a = mid,
-            (_, Ordering::Greater | Ordering::Equal) => b = mid,
-        }
-    }
-    None
-}
-
-pub(super) fn outer_samples(crit: &[QuadSurd]) -> Option<Vec<QuadSurd>> {
-    let Some(first) = crit.first() else {
-        return Some(vec![QuadSurd::from_rat(&Rat::zero())]);
-    };
-    let last = crit.last().unwrap_or(first);
-    let mut below = Rat::from_i64(-1);
-    while QuadSurd::from_rat(&below).cmp_real(first).ok()? != Ordering::Less {
-        below = below.checked_mul(&Rat::from_i64(2)).ok()?;
-    }
-    let mut out = Vec::with_capacity(crit.len() + 1);
-    out.push(QuadSurd::from_rat(&below));
-    for pair in crit.windows(2) {
-        out.push(sample_between(&pair[0], &pair[1])?);
-    }
-    let mut above = Rat::from_i64(1);
-    while QuadSurd::from_rat(&above).cmp_real(last).ok()? != Ordering::Greater {
-        above = above.checked_mul(&Rat::from_i64(2)).ok()?;
-    }
-    out.push(QuadSurd::from_rat(&above));
-    Some(out)
-}
+pub(super) use super::super::param_cells::certified_roots;
+pub(super) use crate::canon::interval::samples::open_cells as outer_samples;
 
 pub(super) use crate::poly::parameter::add_cut as push_crit_poly;
 

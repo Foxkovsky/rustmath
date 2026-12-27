@@ -9,7 +9,7 @@ use crate::num::{Int, Rat};
 use crate::poly::unipoly::UniPoly;
 
 use super::super::numeric_eval::rat_expr;
-use super::super::{diff, domain_check, eval, interval_roots, trig_equiv};
+use super::super::{diff, domain_check, eval, trig_equiv};
 
 pub(super) fn const_rat(expr: &Expr) -> Option<Rat> {
     match expr {
@@ -69,91 +69,7 @@ pub(super) fn eval_poly_surd(poly: &UniPoly, x: &QuadSurd) -> Option<QuadSurd> {
     Some(acc)
 }
 
-pub(super) fn rational_between(lo: &QuadSurd, hi: &QuadSurd) -> Option<Rat> {
-    if lo.cmp_real(hi).ok()? != Ordering::Less {
-        return None;
-    }
-    let mid = interval_roots::between(lo, hi)?;
-    if mid.b().is_zero() {
-        return Some(mid.a().clone());
-    }
-    let mut a = Rat::from_int(floor_surd(lo)?);
-    let mut b = Rat::from_int(floor_surd(hi)?.checked_add(&Int::one()).ok()?);
-    let two = Rat::from_i64(2);
-    for _ in 0..80 {
-        let m = a.checked_add(&b).ok()?.checked_div(&two).ok()?;
-        let ms = QuadSurd::from_rat(&m);
-        match (ms.cmp_real(lo).ok()?, ms.cmp_real(hi).ok()?) {
-            (Ordering::Greater, Ordering::Less) => return Some(m),
-            (Ordering::Less | Ordering::Equal, _) => a = m,
-            (_, Ordering::Greater | Ordering::Equal) => b = m,
-        }
-    }
-    None
-}
-
-pub(super) fn floor_surd(v: &QuadSurd) -> Option<Int> {
-    let q = v.a().numer().checked_div_euclid(&v.a().denom()).ok()?;
-    let b_ceil = v
-        .b()
-        .numer()
-        .abs()
-        .checked_div_euclid(&v.b().denom())
-        .ok()?
-        .checked_add(&Int::one())
-        .ok()?;
-    let d_ceil = isqrt_floor(v.d())?.checked_add(&Int::one()).ok()?;
-    let rad = b_ceil
-        .checked_mul(&d_ceil)
-        .ok()?
-        .checked_add(&Int::from_i64(2))
-        .ok()?;
-    let mut lo = q.checked_sub(&rad).ok()?;
-    let mut hi = q.checked_add(&rad).ok()?;
-    let one = Int::one();
-    let two = Int::from_i64(2);
-    while lo.checked_add(&one).ok()? <= hi {
-        let mid = lo
-            .checked_add(&hi)
-            .ok()?
-            .checked_add(&one)
-            .ok()?
-            .checked_div_euclid(&two)
-            .ok()?;
-        let ms = QuadSurd::from_rat(&Rat::from_int(mid.clone()));
-        if v.cmp_real(&ms).ok()? != Ordering::Less {
-            lo = mid;
-        } else {
-            hi = mid.checked_sub(&one).ok()?;
-        }
-    }
-    Some(lo)
-}
-
-fn isqrt_floor(n: &Int) -> Option<Int> {
-    if n.is_negative() {
-        return None;
-    }
-    if n.is_zero() {
-        return Some(Int::zero());
-    }
-    let mut hi = Int::one();
-    let two = Int::from_i64(2);
-    for _ in 0..(n.bit_len() / 2 + 1) {
-        hi = hi.checked_mul(&two).ok()?;
-    }
-    let mut lo = Int::zero();
-    let one = Int::one();
-    while lo.checked_add(&one).ok()? < hi {
-        let mid = lo.checked_add(&hi).ok()?.checked_div_euclid(&two).ok()?;
-        if mid.checked_mul(&mid).ok()? <= *n {
-            lo = mid;
-        } else {
-            hi = mid;
-        }
-    }
-    Some(lo)
-}
+pub(super) use crate::canon::interval::samples::{floor_surd, rational_between};
 
 /// Evaluates `int_lo^hi poly(x) dx` and independently verifies `dP/dx == poly(x)`.
 pub(super) fn poly_integral_verified(poly: &UniPoly, lo: &QuadSurd, hi: &QuadSurd) -> Option<Expr> {

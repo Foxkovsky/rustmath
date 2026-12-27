@@ -1,4 +1,44 @@
 {
+  "nt_quad_image": {
+    "formula": "y = 7 − (x − 2)²",
+    "formula_spans_en": [{"k": "math", "proto": "{y=7-(x-2)^2}"}],
+    "formula_spans_ru": [{"k": "math", "proto": "{y=7-(x-2)^2}"}],
+    "text": {
+      "en": "Compare the values at both endpoints. For a quadratic also check the vertex if it lies on the segment. A continuous function takes every value between its minimum and maximum. The same value reached twice still counts only once.",
+      "ru": "Сравним значения функции на концах отрезка. Если вершина параболы лежит на отрезке, проверим и её. По непрерывности функция принимает все промежуточные значения. Совпадающие значения учтём один раз."
+    },
+    "example": {"before": "{y=-x^2+4*x+3}", "after": "{y=7-(x-2)^2}"}
+  },
+  "nt_integer_endpoints": {
+    "formula": "n = v − u + 1",
+    "formula_spans_en": [{"k": "math", "proto": "{n=v-u+1}"}],
+    "formula_spans_ru": [{"k": "math", "proto": "{n=v-u+1}"}],
+    "text": {
+      "en": "Round the lower endpoint up and the upper endpoint down. Keep an endpoint that is already an integer. Subtract the first integer from the last and add one to count both ends.",
+      "ru": "Нижнюю границу округлим вверх, верхнюю вниз. Целые границы оставим без изменения. Чтобы учесть оба конца, к разности последнего и первого целых чисел прибавим единицу."
+    },
+    "example": {"before": "{n=7-5+1}", "after": "{n=3}"}
+  },
+  "nt_range_sum": {
+    "formula": "S = n(u + v)/2",
+    "formula_spans_en": [{"k": "math", "proto": "{S=frac({n*(u+v)},{2})}"}],
+    "formula_spans_ru": [{"k": "math", "proto": "{S=frac({n*(u+v)},{2})}"}],
+    "text": {
+      "en": "Write the integers in ascending order and also in reverse order. Adding corresponding terms gives the same sum in every column. The columns count the original sum twice, so divide by two.",
+      "ru": "Запишем числа в двух строках, по возрастанию и по убыванию. В каждом столбце сумма равна сумме первого и последнего чисел. Каждое слагаемое записано дважды, поэтому полученный результат разделим пополам."
+    },
+    "example": {"before": "{frac({3*(5+7)},{2})}", "after": "{18}"}
+  },
+  "nt_range_empty": {
+    "formula": "u > v",
+    "formula_spans_en": [{"k": "math", "proto": "{u>v}"}],
+    "formula_spans_ru": [{"k": "math", "proto": "{u>v}"}],
+    "text": {
+      "en": "The least integer at or above the minimum lies above the maximum. There are no integer values to add. The sum of an empty set is zero.",
+      "ru": "Наименьшее целое число, не меньшее минимума функции, уже превышает её максимум. На отрезке значений нет целых чисел. Сумму по пустому множеству принимают равной нулю."
+    },
+    "example": {"before": "{function({set_inter},{function({set_Z},{0})},{function({interval_cc},{frac({1},{3})},{frac({2},{3})})})}", "after": "{function({set_empty},{0})}"}
+  },
   "eval_where_conditions": {
     "formula": "x² − y² = (x + y)(x − y)",
     "formula_spans_en": [{"k": "math", "proto": "{x^2-y^2=(x+y)*(x-y)}"}],

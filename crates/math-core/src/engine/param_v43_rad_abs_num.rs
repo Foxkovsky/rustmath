@@ -291,51 +291,12 @@ pub(super) fn certified_poly_roots(poly: &UniPoly) -> Option<Vec<QuadSurd>> {
     (sorted.len() == expected).then_some(sorted)
 }
 
-/// Exact rational strictly between `lo` and `hi` (`lo < hi`).
-pub(super) fn sample_between_rat(lo: &QuadSurd, hi: &QuadSurd) -> Option<Rat> {
-    let mut a = Rat::from_i64(-1);
-    let mut b = Rat::from_i64(1);
-    let two = Rat::from_i64(2);
-    while QuadSurd::from_rat(&a).cmp_real(lo).ok()? != Ordering::Less {
-        a = a.checked_mul(&two).ok()?;
-    }
-    while QuadSurd::from_rat(&b).cmp_real(hi).ok()? != Ordering::Greater {
-        b = b.checked_mul(&two).ok()?;
-    }
-    for _ in 0..96 {
-        let mid = a.checked_add(&b).ok()?.checked_div(&two).ok()?;
-        let cand = QuadSurd::from_rat(&mid);
-        match (cand.cmp_real(lo).ok()?, cand.cmp_real(hi).ok()?) {
-            (Ordering::Greater, Ordering::Less) => return Some(mid),
-            (Ordering::Less | Ordering::Equal, _) => a = mid,
-            (_, Ordering::Greater | Ordering::Equal) => b = mid,
-        }
-    }
-    None
-}
-
-/// Exact rational cell samples for sorted critical `QuadSurd` points `crit`.
+/// Purely rational witnesses for the radical sign tests.
 pub(super) fn cell_samples_rat(crit: &[QuadSurd]) -> Option<Vec<Rat>> {
-    let Some(first) = crit.first() else {
-        return Some(vec![Rat::zero()]);
-    };
-    let last = crit.last().unwrap_or(first);
-    let mut out = Vec::with_capacity(crit.len() + 1);
-    let two = Rat::from_i64(2);
-    let mut below = Rat::from_i64(-1);
-    while QuadSurd::from_rat(&below).cmp_real(first).ok()? != Ordering::Less {
-        below = below.checked_mul(&two).ok()?;
-    }
-    out.push(below);
-    for pair in crit.windows(2) {
-        out.push(sample_between_rat(&pair[0], &pair[1])?);
-    }
-    let mut above = Rat::from_i64(1);
-    while QuadSurd::from_rat(&above).cmp_real(last).ok()? != Ordering::Greater {
-        above = above.checked_mul(&two).ok()?;
-    }
-    out.push(above);
-    Some(out)
+    crate::canon::interval::samples::open_cells(crit)?
+        .into_iter()
+        .map(|q| q.b().is_zero().then(|| q.a().clone()))
+        .collect()
 }
 
 /// Exact rational strictly between two `RadNum` values `lo < hi`.

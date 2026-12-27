@@ -18,6 +18,7 @@ mod expr_m3;
 mod expr_walk;
 pub(crate) mod ftc_forms;
 mod ids;
+pub(crate) mod integer_image;
 mod interval;
 mod m4_types;
 mod method_names;

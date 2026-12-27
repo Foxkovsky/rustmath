@@ -1,5 +1,9 @@
 {
   "explanations": {
+    "nt_quad_image": "Le minimum est atteint pour ARG1 et le maximum pour ARG2. Retenons toutes les valeurs entre les deux, bornes comprises",
+    "nt_integer_endpoints": "Les entiers vont de ARG1 à ARG2 inclus, ce qui donne ARG3 termes",
+    "nt_range_sum": "Multiplions le nombre de termes par la moyenne du premier et du dernier",
+    "nt_range_empty": "La borne entière inférieure ARG1 dépasse la borne entière supérieure ARG2. La somme est nulle",
     "eval_where_conditions": "Calculer la valeur de l’expression sous les conditions données",
     "compare_real_exact": "Comparer les valeurs sans arrondir",
     "opt_extremum_cert": "Établir la borne et vérifier où elle est atteinte",
@@ -13,6 +17,10 @@
     "dioph_no_solution": "Prouver l’absence de solution entière"
   },
   "theory": {
+    "nt_quad_image": "Comparons les valeurs aux deux extrémités de l’intervalle. Pour une parabole, vérifions aussi le sommet si son abscisse appartient à l’intervalle. Par continuité, toutes les valeurs intermédiaires sont atteintes. On compte chaque valeur une seule fois.",
+    "nt_integer_endpoints": "Arrondissons la borne inférieure vers le haut et la borne supérieure vers le bas. Une borne entière reste inchangée. Ajoutons un à la différence entre le dernier et le premier entier pour compter les deux extrémités.",
+    "nt_range_sum": "Écrivons les entiers dans l’ordre croissant puis, en dessous, dans l’ordre décroissant. La somme de chaque colonne est celle du premier et du dernier entier. Chaque terme figure deux fois, il faut donc diviser le total par deux.",
+    "nt_range_empty": "Le plus petit entier supérieur ou égal au minimum dépasse déjà le maximum. L’intervalle ne contient aucun entier. La somme sur l’ensemble vide vaut zéro.",
     "eval_where_conditions": "Réécrivons l’expression à l’aide des quantités connues. Ici, on connaît la somme et la différence : leur produit donne la réponse. Si plusieurs cas sont possibles, vérifions toutes les contraintes pour chacun.",
     "compare_real_exact": "Simplifions les deux membres et vérifions leurs signes. Pour des nombres positifs ou nuls, élever les deux membres à une même puissance entière strictement positive conserve l’ordre. On élimine ainsi la racine carrée sans arrondir.",
     "opt_extremum_cert": "Un minimum est un minorant atteint en un point admissible. Pour un maximum, on cherche un majorant atteint. Ici le carré est positif ou nul et s’annule en trois : le minimum vaut donc deux.",

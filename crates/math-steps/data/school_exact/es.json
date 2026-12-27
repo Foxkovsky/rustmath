@@ -1,5 +1,9 @@
 {
   "explanations": {
+    "nt_quad_image": "El mínimo se alcanza en ARG1 y el máximo en ARG2. Tomemos todos los valores intermedios y ambos extremos",
+    "nt_integer_endpoints": "Los enteros van de ARG1 a ARG2, ambos incluidos. Hay ARG3 sumandos",
+    "nt_range_sum": "Multipliquemos el número de términos por la media del primero y el último",
+    "nt_range_empty": "El límite entero inferior ARG1 supera al superior ARG2. La suma es cero",
     "eval_where_conditions": "Evaluar la expresión con las condiciones dadas",
     "compare_real_exact": "Comparar los valores sin redondear",
     "opt_extremum_cert": "Demostrar la cota y comprobar dónde se alcanza",
@@ -13,6 +17,10 @@
     "dioph_no_solution": "Demostrar que no hay soluciones enteras"
   },
   "theory": {
+    "nt_quad_image": "Comparamos los valores de la función en los extremos del intervalo. Si la abscisa del vértice de la parábola pertenece al intervalo, lo comprobamos también. Por continuidad se alcanzan todos los valores intermedios. Cada valor se cuenta una sola vez.",
+    "nt_integer_endpoints": "Redondeamos el extremo inferior hacia arriba y el superior hacia abajo. Si un extremo ya es entero, lo conservamos. A la diferencia entre el último entero y el primero le sumamos uno para contar ambos extremos.",
+    "nt_range_sum": "Escribimos los enteros en orden creciente y debajo en orden decreciente. Cada columna suma lo mismo que el primer entero y el último juntos. Como cada entero aparece dos veces, dividimos el total entre dos.",
+    "nt_range_empty": "El menor entero mayor o igual que el mínimo ya supera el máximo. El intervalo no contiene ningún entero. La suma sobre el conjunto vacío vale cero.",
     "eval_where_conditions": "Expresa la cantidad buscada en función de las conocidas. Aquí se conocen la suma y la diferencia, así que basta con multiplicarlas. Si hay varios casos, comprueba todas las restricciones en cada uno.",
     "compare_real_exact": "Simplifica ambos lados y comprueba sus signos. Para números no negativos, elevar ambos lados a la misma potencia entera positiva conserva el orden. En el ejemplo se elimina así la raíz cuadrada sin redondear.",
     "opt_extremum_cert": "Un mínimo es una cota inferior que se alcanza en un punto permitido. Para el máximo se busca una cota superior alcanzable. En el ejemplo, el cuadrado es no negativo y se anula en tres, así que el mínimo es dos.",

@@ -31,6 +31,13 @@ pub(super) fn check_sum_cond(
     let Expr::Symbol(var) = &args[1] else {
         return Some(Err(VerifyFailure::NumberTheoryMismatch));
     };
+    if let Some(image) = crate::ast::integer_image::Image::read(ctx.original_problem) {
+        return Some(
+            sum_range::check_image(&image, step)
+                .map(|()| Confidence::Proved)
+                .ok_or(VerifyFailure::NumberTheoryMismatch),
+        );
+    }
     let Some(expected) = recompute_sum_cond(&args[0], var) else {
         return Some(Err(VerifyFailure::NumberTheoryMismatch));
     };
@@ -51,7 +58,6 @@ fn recompute_sum_cond(cond: &Expr, var: &SymbolId) -> Option<Int> {
     verify_sum_inclusion_exclusion(cond, var)
         .or_else(|| verify_sum_divisors(cond, var))
         .or_else(|| sum_range::verify_sum_ap_intersection(cond, var))
-        .or_else(|| sum_range::verify_sum_quad_int_range(cond, var))
 }
 
 fn verify_sum_inclusion_exclusion(cond: &Expr, var: &SymbolId) -> Option<Int> {
@@ -109,15 +115,17 @@ pub(super) fn sum_range_exact(a: i64, b: i64, step: i64) -> Option<Int> {
     if first > last {
         return Some(Int::zero());
     }
-    let count = (last - first) / step + 1;
-    let sum2 = Int::from_i64(count)
-        .checked_mul(
-            &Int::from_i64(first)
-                .checked_add(&Int::from_i64(last))
-                .ok()?,
-        )
+    // Subtract the triangular numbers at the two indices.
+    let lo = Int::from_i64(first / step);
+    let hi = Int::from_i64(last / step);
+    let upper = hi.checked_mul(&hi.checked_add(&Int::one()).ok()?).ok()?;
+    let lower = lo.checked_mul(&lo.checked_sub(&Int::one()).ok()?).ok()?;
+    let sum2 = upper
+        .checked_sub(&lower)
+        .ok()?
+        .checked_mul(&Int::from_i64(step))
         .ok()?;
-    sum2.checked_div_euclid(&Int::from_i64(2)).ok()
+    sum2.checked_div_exact(&Int::from_i64(2)).ok()?
 }
 
 fn match_not_divides(expr: &Expr, var: &SymbolId) -> Option<i64> {

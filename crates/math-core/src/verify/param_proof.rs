@@ -19,6 +19,9 @@ pub(super) fn check(
     if let Err(failure) = super::answer_domain::check(ctx) {
         return Some(failure);
     }
+    if !super::diophantine_v43_verify::valid_sum_frame(ctx, method, confidence, steps) {
+        return Some(VerifyFailure::InvalidConclusion);
+    }
     if steps.iter().any(super::lin_elim_ineq_verify::handles)
         || (method == MethodId::InequalitySystem
             && super::lin_elim_ineq_verify::is_lin_elim_system(ctx.original_problem))

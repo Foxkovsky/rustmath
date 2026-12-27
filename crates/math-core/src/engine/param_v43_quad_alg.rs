@@ -7,7 +7,6 @@ use core::cmp::Ordering;
 use crate::ast::RelOp;
 use crate::canon::surd::QuadSurd;
 use crate::num::Rat;
-use crate::poly::unipoly::UniPoly;
 
 use super::ir::RadicalNum;
 
@@ -194,69 +193,5 @@ pub(super) fn rel_holds(op: RelOp, ord: Ordering) -> bool {
     }
 }
 
-/// Exact certified real roots of `poly` as `QuadSurd`s (returns `None` if any real root is non-surd).
-pub(super) fn certified_poly_roots(poly: &UniPoly) -> Option<Vec<QuadSurd>> {
-    if poly.degree().is_none_or(|d| d == 0) {
-        return Some(Vec::new());
-    }
-    let roots = super::super::ineq_extra::roots_of(poly).ok()?;
-    let expected = crate::poly::sturm::real_root_count(poly).ok()?;
-    let sorted = super::super::ineq_extra::sorted_roots(roots).ok()?;
-    (sorted.len() == expected).then_some(sorted)
-}
-
-/// Exact rational sample strictly between `lo` and `hi` (`lo < hi`).
-pub(super) fn sample_between_surds(lo: &QuadSurd, hi: &QuadSurd) -> Option<QuadSurd> {
-    let two = QuadSurd::from_rat(&Rat::from_i64(2));
-    if let Ok(sum) = lo.checked_add(hi)
-        && let Ok(mid) = sum.checked_div(&two)
-        && mid.cmp_real(lo).ok() == Some(Ordering::Greater)
-        && mid.cmp_real(hi).ok() == Some(Ordering::Less)
-    {
-        return Some(mid);
-    }
-    let mut a = Rat::from_i64(-1);
-    let mut b = Rat::from_i64(1);
-    while QuadSurd::from_rat(&a).cmp_real(lo).ok()? != Ordering::Less {
-        a = a.checked_mul(&Rat::from_i64(2)).ok()?;
-    }
-    while QuadSurd::from_rat(&b).cmp_real(hi).ok()? != Ordering::Greater {
-        b = b.checked_mul(&Rat::from_i64(2)).ok()?;
-    }
-    let half = Rat::from_i64(2);
-    for _ in 0..96 {
-        let mid = a.checked_add(&b).ok()?.checked_div(&half).ok()?;
-        let cand = QuadSurd::from_rat(&mid);
-        match (cand.cmp_real(lo).ok()?, cand.cmp_real(hi).ok()?) {
-            (Ordering::Greater, Ordering::Less) => return Some(cand),
-            (Ordering::Less | Ordering::Equal, _) => a = mid,
-            (_, Ordering::Greater | Ordering::Equal) => b = mid,
-        }
-    }
-    None
-}
-
-/// Exact sample strictly below `first` and strictly above `last`.
-pub(super) fn outer_samples(crit: &[QuadSurd]) -> Option<Vec<QuadSurd>> {
-    let Some(first) = crit.first() else {
-        return Some(vec![QuadSurd::from_rat(&Rat::zero())]);
-    };
-    let last = crit.last().unwrap_or(first);
-    let one = QuadSurd::from_rat(&Rat::one());
-    let mut out = Vec::with_capacity(crit.len() + 1);
-    let mut below = Rat::from_i64(-1);
-    while QuadSurd::from_rat(&below).cmp_real(first).ok()? != Ordering::Less {
-        below = below.checked_mul(&Rat::from_i64(2)).ok()?;
-    }
-    let _ = &one;
-    out.push(QuadSurd::from_rat(&below));
-    for pair in crit.windows(2) {
-        out.push(sample_between_surds(&pair[0], &pair[1])?);
-    }
-    let mut above = Rat::from_i64(1);
-    while QuadSurd::from_rat(&above).cmp_real(last).ok()? != Ordering::Greater {
-        above = above.checked_mul(&Rat::from_i64(2)).ok()?;
-    }
-    out.push(QuadSurd::from_rat(&above));
-    Some(out)
-}
+pub(super) use super::super::param_cells::certified_roots as certified_poly_roots;
+pub(super) use crate::canon::interval::samples::open_cells as outer_samples;

@@ -1,4 +1,20 @@
 {
+  "nt_quad_image": {
+    "arity": 2,
+    "templates": {"default": "The minimum occurs at ARG1 and the maximum at ARG2. Keep the whole interval between their values", "ru": "Минимум достигается при ARG1, максимум при ARG2. Возьмём все значения между ними, включая границы"}
+  },
+  "nt_integer_endpoints": {
+    "arity": 3,
+    "templates": {"default": "The integers run from ARG1 to ARG2, giving ARG3 terms", "ru": "Целые числа идут от ARG1 до ARG2 включительно. Число слагаемых равно ARG3"}
+  },
+  "nt_range_sum": {
+    "arity": 0,
+    "templates": {"default": "Multiply the number of terms by the average of the first and last", "ru": "Умножим число слагаемых на среднее арифметическое первого и последнего"}
+  },
+  "nt_range_empty": {
+    "arity": 2,
+    "templates": {"default": "The first possible integer ARG1 exceeds the last possible integer ARG2. The sum is zero", "ru": "Нижняя целая граница ARG1 больше верхней ARG2. Сумма равна нулю"}
+  },
   "eval_where_conditions": {
     "arity": 0,
     "templates": {"default": "Evaluate the expression using the conditions", "ru": "Вычислим значение выражения при заданных условиях"}

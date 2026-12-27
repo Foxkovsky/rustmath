@@ -33,6 +33,7 @@ mod polytope;
 mod sum;
 #[path = "diophantine_v43_verify_sum_range.rs"]
 mod sum_range;
+pub(super) use sum_range::valid_frame as valid_sum_frame;
 
 /// Verifies extended `compare_real`, `sum_cond`, or Diophantine system conclusions.
 pub(super) fn check(

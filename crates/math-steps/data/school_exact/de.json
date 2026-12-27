@@ -1,5 +1,9 @@
 {
   "explanations": {
+    "nt_quad_image": "Das Minimum liegt bei ARG1, das Maximum bei ARG2. Wir nehmen alle Werte dazwischen einschließlich der Randwerte",
+    "nt_integer_endpoints": "Von ARG1 bis einschließlich ARG2 erhalten wir ARG3 Summanden",
+    "nt_range_sum": "Wir multiplizieren die Anzahl der Summanden mit dem Mittelwert des ersten und des letzten",
+    "nt_range_empty": "Die untere ganzzahlige Grenze ARG1 übersteigt die obere Grenze ARG2. Die Summe ist null",
     "eval_where_conditions": "Den Ausdruck unter den gegebenen Bedingungen auswerten",
     "compare_real_exact": "Die Werte ohne Rundung vergleichen",
     "opt_extremum_cert": "Die Schranke beweisen und prüfen, wo sie erreicht wird",
@@ -13,6 +17,10 @@
     "dioph_no_solution": "Zeigen, dass es keine ganzzahlige Lösung gibt"
   },
   "theory": {
+    "nt_quad_image": "Wir vergleichen die Funktionswerte an den Intervallenden. Bei einer Parabel prüfen wir auch den Scheitelpunkt, falls er im betrachteten Bereich liegt. Wegen der Stetigkeit werden alle Zwischenwerte angenommen. Wir zählen jeden Wert nur einmal.",
+    "nt_integer_endpoints": "Wir runden die untere Grenze auf und die obere ab. Ganzzahlige Grenzen bleiben unverändert. Damit beide Enden mitzählen, addieren wir zur Differenz aus letzter und erster ganzer Zahl noch eins.",
+    "nt_range_sum": "Wir schreiben die Zahlen zuerst aufsteigend und darunter absteigend auf. Die Summe jeder Spalte ist gleich der Summe der ersten und der letzten Zahl. Da jede Zahl zweimal vorkommt, teilen wir das Ergebnis durch zwei.",
+    "nt_range_empty": "Die kleinste ganze Zahl, die mindestens so groß wie das Minimum ist, übersteigt schon das Maximum. Im Intervall liegt keine ganze Zahl. Die leere Summe hat den Wert null.",
     "eval_where_conditions": "Schreibe den Ausdruck mithilfe bekannter Größen um. Hier sind Summe und Differenz gegeben, also genügt ihr Produkt. Prüfe bei mehreren möglichen Fällen jeweils alle Bedingungen.",
     "compare_real_exact": "Vereinfache beide Seiten und prüfe ihre Vorzeichen. Bei nichtnegativen Zahlen bleibt die Reihenfolge erhalten, wenn man beide Seiten mit demselben positiven ganzzahligen Exponenten potenziert. So entfällt im Beispiel die Quadratwurzel.",
     "opt_extremum_cert": "Ein Minimum ist eine untere Schranke, die an einer zulässigen Stelle erreicht wird. Für ein Maximum gilt das entsprechend mit einer oberen Schranke. Das Quadrat ist hier nichtnegativ und wird bei drei null. Das Minimum ist also zwei.",

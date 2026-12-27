@@ -3,6 +3,7 @@
 pub(crate) mod domain;
 pub(crate) mod query;
 pub(crate) mod real_set;
+pub(crate) mod samples;
 
 use crate::ast::{
     Bound, Condition, Endpoint, Expr, FuncKind, Guard, Interval, MathConst, RelOp, Unsupported,

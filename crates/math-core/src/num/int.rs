@@ -6,7 +6,7 @@ use core::hash::{Hash, Hasher};
 
 use malachite::Integer;
 use malachite::base::num::arithmetic::traits::{
-    CheckedSqrt, DivEuclidean, DivExact, Gcd, Pow, Sign,
+    CheckedSqrt, DivEuclidean, DivExact, FloorSqrt, Gcd, Pow, Sign,
 };
 use malachite::base::num::logic::traits::SignificantBits;
 
@@ -198,6 +198,14 @@ impl Int {
     pub fn gcd(&self, other: &Self) -> Self {
         let gcd = self.0.unsigned_abs_ref().gcd(other.0.unsigned_abs_ref());
         Self(Integer::from(gcd))
+    }
+
+    /// Largest integer whose square is at most the nonnegative input.
+    pub(crate) fn checked_floor_sqrt(&self) -> Result<Self, NumError> {
+        if self.is_negative() {
+            return Err(NumError::NegativeRadicand);
+        }
+        Ok(Self(self.0.clone().floor_sqrt()))
     }
 
     /// Exact square root: `Err` for negatives, `Ok(None)` when not a perfect square.

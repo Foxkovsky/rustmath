@@ -5,12 +5,12 @@ use core::cmp::Ordering;
 use std::collections::BTreeSet;
 
 use crate::ast::{Expr, SymbolId};
-use crate::canon::surd::QuadSurd;
+use crate::canon::surd::QuadSurd as Q;
 use crate::num::{Int, Rat};
 
 use super::super::exact_eval::constant_expr_value;
-use super::parse::{const_i64, const_rat, flatten_rel, floor_rat_i64};
-use super::sum::{linear_int_coeffs, sum_range_exact, update_var_range};
+use super::parse::flatten_rel;
+use super::sum::{linear_int_coeffs, update_var_range};
 
 pub(super) fn verify_sum_ap_intersection(cond: &Expr, var: &SymbolId) -> Option<Int> {
     let (s1, s2) = match_set_in_inter(cond, var)?;
@@ -50,7 +50,7 @@ fn eval_finite_ap_set(expr: &Expr) -> Option<BTreeSet<i64>> {
         update_var_range(&rel, &k_var, &mut lo, &mut hi)?;
     }
     let (l, h) = (lo?, hi?);
-    if l > h || h - l > 10_000 {
+    if l > h || h.checked_sub(l)? > 10_000 {
         return None;
     }
     let mut set = BTreeSet::new();
@@ -60,218 +60,196 @@ fn eval_finite_ap_set(expr: &Expr) -> Option<BTreeSet<i64>> {
     Some(set)
 }
 
-pub(super) fn verify_sum_quad_int_range(cond: &Expr, var: &SymbolId) -> Option<Int> {
-    let (s1, s2) = match_set_in_inter(cond, var)?;
-    let builder = if is_set_z(s1) {
-        s2
-    } else if is_set_z(s2) {
-        s1
-    } else {
-        return None;
+use super::super::{exact_eval::eval_at_point, obligations::VerificationContext};
+use crate::ast::integer_image::{Image, intersection as match_set_in_inter, progression};
+use crate::ast::{Answer, BaseSet, Confidence, MethodId, Obligation, RelOp, Step, StepKind};
+
+pub(in super::super) fn valid_frame(
+    ctx: &VerificationContext<'_>,
+    method: MethodId,
+    confidence: Confidence,
+    steps: &[Step],
+) -> bool {
+    let mut rules = steps.iter().map(|s| s.rule.as_str());
+    if Image::read(ctx.original_problem).is_none() {
+        return !rules.any(|id| {
+            matches!(
+                id,
+                "nt_quad_image" | "nt_integer_endpoints" | "nt_range_empty" | "nt_range_sum"
+            )
+        });
+    }
+    let Some((last, chain)) = steps.split_last() else {
+        return false;
     };
-    let Expr::FuncCall {
-        name,
-        order: 0,
-        args,
-    } = builder
-    else {
-        return None;
+    let structure = match chain {
+        [first] => first.rule.as_str() == "nt_quad_image" && last.rule.as_str() == "nt_range_empty",
+        [first, second] => {
+            first.rule.as_str() == "nt_quad_image"
+                && second.rule.as_str() == "nt_integer_endpoints"
+                && last.rule.as_str() == "nt_range_sum"
+        }
+        _ => false,
     };
-    if name.as_str() != "set_builder" || args.len() != 2 {
-        return None;
-    }
-    let (x_var, x_lo, x_hi) = parse_interval_cc_in(&args[1])?;
-    let (qa, qb, qc) = parse_surd_quad(&args[0], &x_var)?;
-    let mut cands = vec![
-        eval_surd_quad(&qa, &qb, &qc, &QuadSurd::from_rat(&x_lo))?,
-        eval_surd_quad(&qa, &qb, &qc, &QuadSurd::from_rat(&x_hi))?,
-    ];
-    if !qa.is_zero() {
-        let two_a = qa
-            .checked_mul(&QuadSurd::from_rat(&Rat::from_i64(2)))
-            .ok()?;
-        let vx = QuadSurd::from_rat(&Rat::zero())
-            .checked_sub(&qb)
-            .ok()?
-            .checked_div(&two_a)
-            .ok()?;
-        if vx.cmp_real(&QuadSurd::from_rat(&x_lo)).ok()? != Ordering::Less
-            && vx.cmp_real(&QuadSurd::from_rat(&x_hi)).ok()? != Ordering::Greater
-        {
-            cands.push(eval_surd_quad(&qa, &qb, &qc, &vx)?);
-        }
-    }
-    let (mut min_v, mut max_v) = (cands[0].clone(), cands[0].clone());
-    for v in &cands[1..] {
-        if v.cmp_real(&min_v).ok()? == Ordering::Less {
-            min_v = v.clone();
-        }
-        if v.cmp_real(&max_v).ok()? == Ordering::Greater {
-            max_v = v.clone();
-        }
-    }
-    sum_range_exact(ceil_surd_i64(&min_v)?, floor_surd_i64(&max_v)?, 1)
+    structure
+        && method == MethodId::ArithmeticStandard
+        && confidence == Confidence::Proved
+        && ctx.active_domain.base_set == BaseSet::Integer
+        && ctx.active_domain.constraints.is_empty()
+        && ctx.target_vars.is_empty()
+        && steps[0].before == *ctx.original_problem
+        && steps.windows(2).all(|pair| pair[0].after == pair[1].before)
+        && matches!(ctx.answer,Some(Answer::Expr(total)) if *total==last.after)
+        && last.kind == StepKind::Conclusion
+        && chain.iter().all(|s| s.kind == StepKind::Transform)
+        && steps.iter().all(|s| {
+            s.obligation == Obligation::NumberTheoryCheck
+                && s.confidence == Confidence::Proved
+                && s.detail.is_none()
+                && s.substeps.is_empty()
+        })
 }
 
-fn match_set_in_inter<'a>(cond: &'a Expr, var: &SymbolId) -> Option<(&'a Expr, &'a Expr)> {
-    let Expr::FuncCall {
-        name,
-        order: 0,
-        args,
-    } = cond
-    else {
+fn q(n: i64) -> Q {
+    Q::from_rat(&Rat::from_i64(n))
+}
+fn number(expr: &Expr) -> Option<Q> {
+    Q::try_from_expr(expr).ok()?
+}
+
+/// Bound the degree without cancelling factors. In particular, a pole or
+/// a variable to the power zero cannot be hidden behind a zero coefficient.
+fn degree(e: &Expr, x: &SymbolId, depth: usize) -> Option<usize> {
+    if depth > crate::ast::MAX_EXPR_DEPTH {
+        return None;
+    }
+    if number(e).is_some() {
+        return Some(0);
+    }
+    let deg = |arg: &Expr| degree(arg, x, depth + 1);
+    let d = match e {
+        Expr::Symbol(t) if t == x => 1,
+        Expr::Add(v) => v.iter().try_fold(0, |m, a| Some(m.max(deg(a)?)))?,
+        Expr::Mul(v) => v.iter().try_fold(0usize, |s, a| s.checked_add(deg(a)?))?,
+        Expr::Pow(b, k) if **k == Expr::int(2) => 2 * deg(b)?,
+        Expr::Pow(b, k) if **k == Expr::int(1) => deg(b)?,
+        _ => return None,
+    };
+    (d <= 2).then_some(d)
+}
+
+/// Interpolate the nonconstant coefficients at -1, 0, 1 independently of
+/// the expansion used to find the image.
+fn coefficients(image: &Image<'_>) -> Option<(Q, Q)> {
+    degree(image.body, image.var, 0)?;
+    let f = |i| eval_at_point(image.body, image.var, &q(i));
+    let (l, c, r) = (f(-1)?, f(0)?, f(1)?);
+    let b = r.checked_sub(&l).ok()?.checked_div(&q(2)).ok()?;
+    let a = r.checked_sub(&b).ok()?.checked_sub(&c).ok()?;
+    Some((a, b))
+}
+
+/// q(x)-q(w)=(x-w)(a(x+w)+b). At an endpoint we need only the
+/// signs of a linear function at both ends. In the interior, its zero
+/// must coincide with w and the remaining square has the sign of a.
+fn extreme(image: &Image<'_>, ab: &(Q, Q), at: &Expr, value: &Q, min: bool) -> Option<()> {
+    let Expr::Rel(RelOp::Eq, x, point) = at else {
         return None;
     };
-    if name.as_str() != "set_in"
-        || args.len() != 2
-        || !matches!(&args[0], Expr::Symbol(s) if s == var)
+    if !matches!(x.as_ref(),Expr::Symbol(t) if t==image.var) {
+        return None;
+    }
+    let (w, l, h) = (number(point)?, number(image.lo)?, number(image.hi)?);
+    let (left, right) = (w.cmp_real(&l).ok()?, w.cmp_real(&h).ok()?);
+    if left == Ordering::Less || right == Ordering::Greater {
+        return None;
+    }
+    if eval_at_point(image.body, image.var, &w)?
+        .cmp_real(value)
+        .ok()?
+        != Ordering::Equal
     {
         return None;
     }
-    let Expr::FuncCall {
-        name: iname,
-        order: 0,
-        args: iargs,
-    } = &args[1]
-    else {
-        return None;
-    };
-    (iname.as_str() == "set_inter" && iargs.len() == 2).then_some((&iargs[0], &iargs[1]))
-}
-
-fn is_set_z(expr: &Expr) -> bool {
-    matches!(
-        expr,
-        Expr::FuncCall { name, order: 0, args } if name.as_str() == "set_Z" && args.len() == 1
-    )
-}
-
-fn parse_interval_cc_in(expr: &Expr) -> Option<(SymbolId, Rat, Rat)> {
-    let Expr::FuncCall {
-        name,
-        order: 0,
-        args,
-    } = expr
-    else {
-        return None;
-    };
-    if name.as_str() != "set_in" || args.len() != 2 {
-        return None;
+    if left == right {
+        return Some(());
     }
-    let Expr::Symbol(var) = &args[0] else {
-        return None;
+    let (a, b) = ab;
+    let linear = |x: &Q| -> Option<Q> {
+        a.checked_mul(&x.checked_add(&w).ok()?)
+            .ok()?
+            .checked_add(b)
+            .ok()
     };
-    let Expr::FuncCall {
-        name: iv,
-        order: 0,
-        args: iv_args,
-    } = &args[1]
-    else {
-        return None;
-    };
-    if iv.as_str() != "interval_cc" || iv_args.len() != 2 {
-        return None;
-    }
-    let lo = const_rat(&iv_args[0])?;
-    let hi = const_rat(&iv_args[1])?;
-    (lo <= hi).then_some((var.clone(), lo, hi))
-}
-
-fn parse_surd_quad(expr: &Expr, x: &SymbolId) -> Option<(QuadSurd, QuadSurd, QuadSurd)> {
-    let zero = QuadSurd::from_rat(&Rat::zero());
-    let mut c = [zero.clone(), zero.clone(), zero];
-    accum_surd_quad(expr, &QuadSurd::from_rat(&Rat::one()), x, &mut c)?;
-    Some((c[2].clone(), c[1].clone(), c[0].clone()))
-}
-
-fn accum_surd_quad(
-    expr: &Expr,
-    scale: &QuadSurd,
-    x: &SymbolId,
-    c: &mut [QuadSurd; 3],
-) -> Option<()> {
-    match expr {
-        Expr::Add(xs) => {
-            for item in xs {
-                accum_surd_quad(item, scale, x, c)?;
-            }
-            Some(())
-        }
-        Expr::Mul(xs) => {
-            let (mut fac, mut deg) = (scale.clone(), 0usize);
-            for item in xs {
-                if let Some(v) = constant_expr_value(item) {
-                    fac = fac.checked_mul(&v).ok()?;
-                } else if matches!(item, Expr::Symbol(s) if s == x) {
-                    deg += 1;
-                } else if let Expr::Pow(b, e) = item
-                    && matches!(b.as_ref(), Expr::Symbol(s) if s == x)
-                    && let Some(p) = const_i64(e)
-                    && (0..=2).contains(&p)
-                {
-                    deg += usize::try_from(p).ok()?;
-                } else {
-                    return None;
-                }
-            }
-            if deg > 2 {
-                return None;
-            }
-            c[deg] = c[deg].checked_add(&fac).ok()?;
-            Some(())
-        }
-        Expr::Symbol(s) if s == x => {
-            c[1] = c[1].checked_add(scale).ok()?;
-            Some(())
-        }
-        Expr::Pow(b, e) if matches!(b.as_ref(), Expr::Symbol(s) if s == x) => {
-            let p = usize::try_from(const_i64(e)?).ok()?;
-            if p > 2 {
-                return None;
-            }
-            c[p] = c[p].checked_add(scale).ok()?;
-            Some(())
-        }
-        other => {
-            let v = constant_expr_value(other)?;
-            c[0] = c[0].checked_add(&scale.checked_mul(&v).ok()?).ok()?;
-            Some(())
-        }
-    }
-}
-
-fn eval_surd_quad(a: &QuadSurd, b: &QuadSurd, c: &QuadSurd, x: &QuadSurd) -> Option<QuadSurd> {
-    a.checked_mul(x)
-        .ok()?
-        .checked_mul(x)
-        .ok()?
-        .checked_add(&b.checked_mul(x).ok()?)
-        .ok()?
-        .checked_add(c)
-        .ok()
-}
-
-fn floor_surd_i64(v: &QuadSurd) -> Option<i64> {
-    let base = floor_rat_i64(v.a())?;
-    let mut lo = base.checked_sub(1_000_000)?;
-    let mut hi = base.checked_add(1_000_000)?;
-    while lo < hi {
-        let mid = lo + (hi - lo + 1) / 2;
-        let ms = QuadSurd::from_rat(&Rat::from_i64(mid));
-        if v.cmp_real(&ms).ok()? != Ordering::Less {
-            lo = mid;
+    let wrong = |positive| {
+        if positive {
+            Ordering::Less
         } else {
-            hi = mid - 1;
+            Ordering::Greater
         }
+    };
+    if left == Ordering::Equal || right == Ordering::Equal {
+        let bad = wrong((left == Ordering::Equal) == min);
+        return (linear(&l)?.cmp_real(&q(0)).ok()? != bad
+            && linear(&h)?.cmp_real(&q(0)).ok()? != bad)
+            .then_some(());
     }
-    Some(lo)
+    (linear(&w)?.is_zero() && a.cmp_real(&q(0)).ok()? != wrong(min)).then_some(())
 }
 
-fn ceil_surd_i64(v: &QuadSurd) -> Option<i64> {
-    let fl = floor_surd_i64(v)?;
-    if v.cmp_real(&QuadSurd::from_rat(&Rat::from_i64(fl))).ok()? == Ordering::Equal {
-        Some(fl)
-    } else {
-        fl.checked_add(1)
+/// A pair of adjacent integers certifies each endpoint without calling
+/// floor, ceil, or an approximation routine.
+fn consecutive(image: &Image<'_>, step: &Step) -> Option<()> {
+    let (lo, hi) = image.bounds(&step.before)?;
+    let (m, max) = (number(lo)?, number(hi)?);
+    let [Expr::Int(first), Expr::Int(last), extra @ ..] = step.args.as_slice() else {
+        return None;
+    };
+    let int = |v: &Int| Q::from_rat(&Rat::from_int(v.clone()));
+    let u = int(first);
+    let v = int(last);
+    if m.cmp_real(&u.checked_sub(&q(1)).ok()?).ok()? != Ordering::Greater
+        || m.cmp_real(&u).ok()? == Ordering::Greater
+        || max.cmp_real(&v).ok()? == Ordering::Less
+        || max.cmp_real(&v.checked_add(&q(1)).ok()?).ok()? != Ordering::Less
+    {
+        return None;
+    }
+    if step.rule.as_str() == "nt_range_empty" {
+        return (extra.is_empty() && first > last && step.after == Expr::int(0)).then_some(());
+    }
+    let [Expr::Int(count)] = extra else {
+        return None;
+    };
+    (first <= last
+        && count.checked_add(first).ok()? == last.checked_add(&Int::one()).ok()?
+        && step.after == progression(first, last, count))
+    .then_some(())
+}
+
+pub(super) fn check_image(image: &Image<'_>, step: &Step) -> Option<()> {
+    match step.rule.as_str() {
+        "nt_quad_image" => {
+            let [low, high] = step.args.as_slice() else {
+                return None;
+            };
+            let (lo, hi) = image.bounds(&step.after)?;
+            let (m, max) = (number(lo)?, number(hi)?);
+            if m.cmp_real(&max).ok()? == Ordering::Greater {
+                return None;
+            }
+            let ab = coefficients(image)?;
+            extreme(image, &ab, low, &m, true)?;
+            extreme(image, &ab, high, &max, false)
+        }
+        "nt_integer_endpoints" | "nt_range_empty" => consecutive(image, step),
+        "nt_range_sum" => {
+            let Expr::Int(n) = &step.after else {
+                return None;
+            };
+            let sum = constant_expr_value(&step.before)?;
+            (step.args.is_empty() && sum == Q::from_rat(&Rat::from_int(n.clone()))).then_some(())
+        }
+        _ => None,
     }
 }
