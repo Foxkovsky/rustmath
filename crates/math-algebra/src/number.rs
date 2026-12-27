@@ -2,10 +2,11 @@
 
 use crate::{Error, Result};
 use malachite::base::num::{
-    arithmetic::traits::{Abs, CheckedSqrt, Pow, Sign},
+    arithmetic::traits::{Abs, Ceiling, CheckedSqrt, Floor, Lcm, Pow, Sign},
     logic::traits::SignificantBits,
 };
-use malachite::{Integer, Rational};
+use malachite::rational::arithmetic::traits::SimplestRationalInInterval;
+use malachite::{Integer, Natural, Rational};
 use math_kernel::Budget;
 use std::{cmp::Ordering, fmt, str::FromStr};
 
@@ -182,6 +183,43 @@ impl Q {
         }
         self.charge(self, b)?;
         Ok((&self.0).checked_sqrt().map(Self))
+    }
+    pub(crate) fn common_denominator(values: &[Self], b: &mut Budget) -> Result<Self> {
+        let mut d = Natural::from(1u8);
+        for q in values {
+            let bits = d
+                .significant_bits()
+                .saturating_add(q.0.denominator_ref().significant_bits());
+            b.work(1 + bits / 64)?;
+            b.reserve((bits as usize).div_ceil(8).saturating_mul(4))?;
+            d = d.lcm(q.0.denominator_ref());
+            b.bits(d.significant_bits() as usize)?;
+        }
+        Ok(Self(Rational::from(d)))
+    }
+    pub(crate) fn floor(&self, b: &mut Budget) -> Result<Self> {
+        self.charge(&Self::one(), b)?;
+        Self::checked(Rational::from((&self.0).floor()), b)
+    }
+    pub(crate) fn ceil(&self, b: &mut Budget) -> Result<Self> {
+        self.charge(&Self::one(), b)?;
+        Self::checked(Rational::from((&self.0).ceiling()), b)
+    }
+    /// The continued-fraction shortcut is optional. Skip it on large
+    /// inputs when its quadratic cost would dominate the remaining work.
+    pub(crate) fn simplest_inside(&self, hi: &Self, b: &mut Budget) -> Result<Option<Self>> {
+        if self >= hi {
+            return Err(Error::Invariant("empty rational interval"));
+        }
+        let bits = self.bits().max(hi.bits()) as u64;
+        let work = 1 + bits.saturating_mul(bits) / 64;
+        if work > (b.limits().operations - b.usage().operations) / 8 {
+            return Ok(None);
+        }
+        b.work(work)?;
+        self.charge(hi, b)?;
+        let q = Rational::simplest_rational_in_open_interval(&self.0, &hi.0);
+        Self::checked(q, b).map(Some)
     }
     pub fn midpoint(&self, other: &Self, b: &mut Budget) -> Result<Self> {
         self.add(other, b)?.div(&Self::from(2), b)

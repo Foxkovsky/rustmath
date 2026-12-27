@@ -3,6 +3,8 @@
 
 #![forbid(unsafe_code)]
 
+mod factor;
+pub use factor::RationalFactors;
 mod lower;
 mod to_expr;
 pub use lower::{cover, cover_derivative, reduce};

@@ -50,6 +50,9 @@ partition. It can be true even when the claim is false. Inconsistent
 assumptions and empty common domains give `Unknown` with a reason.
 An error during parsing, search or replay produces no `Checked` value.
 
+A solution boundary that is rational is shown as a reduced number,
+including when found inside a higher-degree polynomial. For example
+`3x^3-7x^2-6x+14=0` gives `\{-\sqrt{2},\sqrt{2},\frac{7}{3}\}`.
 The output notation `\operatorname{Root}(P,(a,b))` denotes the unique
 real root of `P` in the open interval `(a,b)`. It is a display form for
 algebraic numbers. Use `Checked::certificate` for the ordered rational

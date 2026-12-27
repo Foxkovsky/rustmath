@@ -27,6 +27,13 @@ different trust boundaries.
   It can propose the boundaries needed by rational comparisons, absolute
   values and principal square roots of rational functions. An isolated
   real root is described by a square-free polynomial and rational bracket.
+  Rational roots of polynomials of arbitrary degree are reconstructed by
+  [grid search](CERTIFICATES.md#rational-points-in-an-isolator).
+  `Poly::split_rational` extracts all linear factors with multiplicity.
+  It retains the leading coefficient in the remaining polynomial, which
+  can contain reducible factors of higher degree. The operation rejects
+  the zero polynomial and fails on resource exhaustion. Large intermediate
+  coefficients can exhaust a budget even when an answer is small.
   Search alone gives no verdict. Parameters, nested radicals and arbitrary
   powers need other methods.
 

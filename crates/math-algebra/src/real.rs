@@ -67,19 +67,15 @@ impl Partition {
         } else {
             let chain = Sturm::new(&basis, b)?;
             let bound = cauchy_bound(&basis, b)?;
-            for k in -2..=2 {
-                let q = Q::from(k);
-                if basis.eval(&q, b)?.is_zero() {
-                    rational.insert(q);
-                }
-            }
-            chain.separate(bound, &mut rational, &factors, b)?
+            let mut roots = chain.separate(bound, &mut rational, &factors, b)?;
+            reduce_definitions(&mut roots, b)?;
+            roots
         };
         Ok(Self { basis, roots })
     }
 }
 
-fn known_roots(p: &Poly, out: &mut BTreeSet<Q>, b: &mut Budget) -> Result<()> {
+pub(crate) fn known_roots(p: &Poly, out: &mut BTreeSet<Q>, b: &mut Budget) -> Result<()> {
     match p.coefficients() {
         [c, d] => {
             out.insert(c.neg().div(d, b)?);
@@ -231,10 +227,86 @@ impl Sturm {
                 polynomial = factor;
             }
         }
+        if polynomial.degree() > Some(2)
+            && let Some(q) = on_grid(polynomial, &lo.value, &hi.value, b)?
+        {
+            return Ok(Boundary::Exact(q));
+        }
         Ok(Boundary::Isolated {
             lower: lo.value,
             upper: hi.value,
             polynomial: polynomial.clone(),
         })
     }
+}
+
+/// A monic square-free polynomial has one root in (lo, hi). Multiplying
+/// by the least common denominator B of its coefficients gives an integer
+/// polynomial with leading coefficient B. Thus each rational root is k/B.
+/// For negative numbers the left index must round toward minus infinity.
+fn on_grid(p: &Poly, lo: &Q, hi: &Q, b: &mut Budget) -> Result<Option<Q>> {
+    if let Some(q) = lo.simplest_inside(hi, b)?
+        && p.eval(&q, b)?.is_zero()
+    {
+        return Ok(Some(q));
+    }
+    let grid = Q::common_denominator(p.coefficients(), b)?;
+    let mut left = lo.mul(&grid, b)?.floor(b)?;
+    let mut right = hi.mul(&grid, b)?.ceil(b)?;
+    // The outer indices can lie beyond the isolator or on a neighboring
+    // root. Evaluate only interior indices and use the original left sign.
+    let before = p.eval(lo, b)?.sign();
+    loop {
+        let mid = left.midpoint(&right, b)?.floor(b)?;
+        if mid <= left {
+            return Ok(None);
+        }
+        let candidate = mid.div(&grid, b)?;
+        match p.eval(&candidate, b)?.sign() {
+            Ordering::Equal => return Ok(Some(candidate)),
+            s if s == before => left = mid,
+            _ => right = mid,
+        }
+    }
+}
+
+/// After recovering rational points, remove their linear factors from
+/// the other definitions. For example, a cubic with one rational zero
+/// can then display both remaining real roots as exact square roots.
+fn reduce_definitions(roots: &mut [Boundary], b: &mut Budget) -> Result<()> {
+    use std::collections::BTreeMap;
+    if !roots.iter().any(|r| matches!(r, Boundary::Exact(_))) {
+        return Ok(());
+    }
+    let mut reduced = BTreeMap::new();
+    for cut in roots.iter() {
+        let Boundary::Isolated { polynomial, .. } = cut else {
+            continue;
+        };
+        if polynomial.degree() <= Some(2) || reduced.contains_key(polynomial) {
+            continue;
+        }
+        let mut rem = polynomial.clone();
+        for other in roots.iter() {
+            b.work(1)?;
+            if let Boundary::Exact(q) = other
+                && let Some(cofactor) = rem.divide_linear(q, b)?
+            {
+                rem = cofactor;
+            }
+            if rem.degree() <= Some(2) {
+                break;
+            }
+        }
+        b.reserve(128)?;
+        reduced.insert(polynomial.clone(), rem);
+    }
+    for cut in roots {
+        if let Boundary::Isolated { polynomial, .. } = cut
+            && let Some(smaller) = reduced.get(polynomial)
+        {
+            *polynomial = smaller.clone();
+        }
+    }
+    Ok(())
 }

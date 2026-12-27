@@ -186,6 +186,7 @@ fn semantic_models_have_no_unchecked_axioms() -> Result {
             7,
         ),
         (include_str!("../../../formal/lean/PartialScalar.lean"), 9),
+        (include_str!("../../../formal/lean/RootGrid.lean"), 2),
     ] {
         for marker in ["sorry", "admit", "axiom ", "native_decide", "unsafe"] {
             assert!(!model.contains(marker));

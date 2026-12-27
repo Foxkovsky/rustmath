@@ -118,6 +118,27 @@ This route uses a common square-free cover and rational sign tests.
 Version 2 replay is implemented in Rust. The following Lean models justify
 the semantic translation used by the exporter at the mathematical level.
 
+### Rational points in an isolator
+
+For a square-free monic polynomial let `B` be the least common denominator
+of its coefficients. Clearing those denominators yields an integer
+polynomial with leading coefficient `B`. The [rational root criterion](https://mathweb.ucsd.edu/~asalehig/math100b-21-w-lecturenotes.pdf#page=62)
+places every rational root on the grid `k/B`. Given a strict interval
+`(l,h)` containing exactly one root, use `floor(l B)` and `ceil(h B)` as
+exclusive integer bounds. Every interior index tests a point of the
+isolator. The polynomial changes sign once there. Compare against the sign
+at `l` since the rounded bound itself could lie on a different root.
+
+The search first tries a continued-fraction candidate when affordable.
+An exact substitution is required. Binary search on the grid handles
+the remaining cases without enumerating divisors. [RootGrid](../formal/lean/RootGrid.lean)
+proves that the model returns only an interior hit. For any interior root
+index with a correct sign oracle, a search budget of `n` steps suffices
+when the initial index width is at most `2^n`. The lemma assumes oracle
+agreement. Replay independently checks proposed points by substitution
+and completeness by the global root count. It makes no irreducibility
+claim about an isolating polynomial.
+
 ### Concrete ordered-field proofs
 
 `rustmath::Checked::export_lean` translates a bound, replayed claim into
@@ -176,7 +197,7 @@ The hypothesis is the correct interpretation of each atomic predicate.
 The comparison theorem covers the four relations under true assumptions.
 A separate theorem covers the required witness of overlap.
 
-The ordered-field suite checks both models and exercises every row of the
+The ordered-field suite checks these models and exercises every row of the
 operator and comparison tables through the parser, checker and exporter.
 Inputs use true, false and undefined constant equations. Cases with empty
 overlap must remain unresolved. The models leave atom interpretation and
