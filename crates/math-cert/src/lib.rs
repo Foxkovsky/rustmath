@@ -25,6 +25,7 @@ pub mod lean_export;
 mod lean_export_ext;
 mod lean_export_model;
 mod lean_export_steps;
+pub mod linear;
 pub mod linear_q;
 pub mod multivar_q;
 pub mod ode_poly_q;

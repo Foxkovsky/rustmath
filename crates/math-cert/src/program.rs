@@ -39,6 +39,8 @@ pub enum Op {
     Element,
     Require,
     System,
+    List,
+    Matrix,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]

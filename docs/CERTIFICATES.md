@@ -237,6 +237,34 @@ Inputs use true, false and undefined constant equations. Cases with empty
 overlap must remain unresolved. The models leave atom interpretation and
 correspondence with the running Rust implementation as obligations.
 
+## Version 2 affine spaces
+
+`math_cert::linear` checks a real system with rational coefficients.
+The caller supplies the interpreted mode, ordered list of distinct free names
+and a program for an equality, a system of equalities or the augmented
+matrix `[A | b]`. All names must occur in the list. Matrix entries must be
+closed. Every scalar operation must be total and stay affine. In particular
+a variable denominator is rejected even inside a term multiplied by zero.
+
+The checker evaluates the original program in coefficient vectors.
+Two disjoint kinds of evidence give complete results.
+
+* An empty set requires a rational row `y` with `y A = 0` and `y b = 1`.
+* An affine set requires a point `p` satisfying every equation, vectors
+  `K` satisfying `A K = 0` and an invertible pivot minor. Its packed
+  triangular factors must multiply to that exact minor in the declared
+  row and column order. The diagonal of `L` is one and that of `U`
+  must be nonzero. For the other columns `F` in increasing order we require
+  `p[F] = 0` and `K[F,:] = I`. Any solution with free coordinates `t`
+  is then `p + K t`, since the minor fixes every remaining coordinate
+  uniquely. Rank zero and a basis with no free coordinates are both allowed.
+
+The [Lean model](../formal/lean/AffineCert.lean) proves local coordinate
+recovery for triangular maps, injectivity, the parametrization theorem
+and the separator argument. It assumes the checked matrix identities and
+the coordinate partition. The byte decoder, the coefficient extraction and
+their correspondence to these identities remain outside that proof.
+
 ## Formal assurance
 
 Rust replay checks concrete claims. A Lean model proves the stated theorem

@@ -125,9 +125,13 @@ impl ExactRat {
         lhs_cross.cmp(&rhs_cross)
     }
 
+    pub(crate) fn width(&self) -> u64 {
+        self.num.significant_bits().max(self.den.significant_bits())
+    }
+
     /// Checks that numerator and denominator stay within the bit budget.
     pub fn check_bits(&self, max_bits: u64) -> Result<(), CertError> {
-        if self.num.significant_bits() > max_bits || self.den.significant_bits() > max_bits {
+        if self.width() > max_bits {
             return Err(CertError::BudgetExceeded("rational_bits"));
         }
         Ok(())
