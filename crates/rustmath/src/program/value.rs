@@ -141,6 +141,19 @@ impl Runtime<'_> {
         })
     }
 
+    pub(super) fn simplified(&mut self, operand: Value) -> Result<Value> {
+        let expr = self.arena.snapshot(operand.scalar()?, self.b)?;
+        let names = expr.names(self.b)?;
+        let name = names.first().map_or("x", AsRef::as_ref);
+        let fraction = math_algebra::reduce(&expr, name, self.b)?;
+        let reduced = fraction.guarded_expr(name, self.b)?;
+        let mut out = Value::atom(self.import(&reduced)?);
+        if fraction.guards().next().is_some() || !fraction.denominator().is_one() {
+            out.required = Some(out.display);
+        }
+        Ok(out)
+    }
+
     fn scalar(&mut self, id: Id) -> Result<Rational> {
         let expr = self.arena.snapshot(id, self.b)?;
         if !expr.names(self.b)?.is_empty() {

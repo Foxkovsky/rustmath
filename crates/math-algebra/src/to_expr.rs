@@ -85,6 +85,27 @@ impl Fraction {
         };
         Ok(a.freeze(id)?)
     }
+    /// Reify a rational value as a strict term. Each reciprocal retains one
+    /// original exclusion, even if normalization cancelled its factor.
+    pub fn guarded_expr(&self, target: &str, b: &mut Budget) -> Result<Expr> {
+        let value = self.value_expr(target, b)?;
+        let count = self.guards().count();
+        if count == 0 {
+            return Ok(value);
+        }
+        b.reserve(count.saturating_add(1).saturating_mul(size_of::<Id>()))?;
+        let mut a = Builder::new()?;
+        let mut args = Vec::with_capacity(count + 1);
+        args.push(a.import(&value, b)?);
+        let one = a.number("1", b)?;
+        for p in self.guards() {
+            let denominator = p.insert(&mut a, target, b)?;
+            args.push(a.call(op::DIV, &[one, denominator], b)?);
+        }
+        let root = a.call(op::REQUIRE, &args, b)?;
+        Ok(a.freeze(root)?)
+    }
+
     pub fn restrictions(&self, target: &str, b: &mut Budget) -> Result<Vec<Expr>> {
         self.guards().map(|p| p.nonzero_expr(target, b)).collect()
     }

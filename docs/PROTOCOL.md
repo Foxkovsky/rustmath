@@ -106,6 +106,12 @@ session, including restore, advances its `revision`. An optional `if_revision`
 checks that handle before executing a request. Forked handles then evolve
 independently. The value 10 in this example is available at `result.value`.
 
+To retain a symbolic derivative in the same session, define `g(x)` with
+body `\operatorname{diff}(f(x),x)`. For the example above `g(3)` evaluates
+to 6. The operator binds a formal variable before applying the argument.
+Negative powers, poles and cancelled factors still restrict its domain.
+Request `differentiate` separately to certify the derivative itself.
+
 The `expansion` object reports `certified` as false. Execution, including
 the choice of an arm in a conditional, is outside the proof boundary.
 The mathematical status belongs to the expanded claim. In the example the

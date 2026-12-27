@@ -60,6 +60,8 @@ simultaneous substitution.
 
 | Input | Meaning |
 | --- | --- |
+| `\operatorname{diff}(f(t),t)` | Differentiate a rational value before substituting the actual parameter |
+| `\operatorname{simplify}(t/t)` | Normalize a rational function and keep its original exclusions |
 | `\operatorname{let}(a,2,a+1)` | Bind `a` only inside the last argument |
 | `\operatorname{apply}(x\mapsto x^2,3)` | Apply a lexical closure |
 | `\operatorname{map}(f,\operatorname{list}(1,2))` | Apply `f` to every element |

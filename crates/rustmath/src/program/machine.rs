@@ -16,6 +16,7 @@ enum Action {
     Restrict(Id),
     List(usize),
     Branch(Scope, Id, Id),
+    Derive(Scope, Name, Name),
     Let(Scope, Name, Id),
 }
 
@@ -121,6 +122,12 @@ impl Runtime<'_> {
                 };
                 stack.visit(selected, scope);
             }
+            Action::Derive(scope, target, formal) => {
+                let input = self.arena.snapshot(stack.pop()?.scalar()?, self.b)?;
+                let f = math_algebra::reduce(&input, &formal, self.b)?;
+                let derivative = f.derivative(self.b)?.guarded_expr(&target, self.b)?;
+                stack.visit(self.import(&derivative)?, scope);
+            }
             Action::Let(scope, name, body) => {
                 let value = stack.pop()?;
                 stack.restrict(value.required);
@@ -143,6 +150,16 @@ impl Runtime<'_> {
                 self.b.work(args.len() as u64)?;
                 self.b.reserve(args.len().saturating_mul(288))?;
                 match (self.arena.term(head)?.as_system(), args.as_ref()) {
+                    (Some("Differentiate"), [expr, param]) => {
+                        let target = self.name(*param)?;
+                        // No LaTeX input can spell this internal name. The
+                        // formal is eliminated before offering the result.
+                        let formal: Name = format!("@diff{}", self.frames.len()).into();
+                        let symbol = self.arena.user(&formal, self.b)?;
+                        let local = self.bind(scope, target.clone(), Value::atom(symbol))?;
+                        stack.push(Action::Derive(scope, target, formal));
+                        stack.visit(*expr, local);
+                    }
                     (Some(op::LAMBDA), [param, body]) => {
                         let parameter = self.name(*param)?;
                         let display = self.quote(id, scope)?;
@@ -161,7 +178,7 @@ impl Runtime<'_> {
                         stack.push(Action::Branch(scope, *yes, *no));
                         stack.visit(*test, scope);
                     }
-                    (Some(op::LAMBDA | op::LET | "If"), _) => {
+                    (Some(op::LAMBDA | op::LET | "If" | "Differentiate"), _) => {
                         return Err(Error::Invalid(
                             "incorrect number of binder or branch arguments",
                         ));
@@ -257,6 +274,10 @@ impl Runtime<'_> {
 
     fn builtin(&mut self, head: Value, args: &[Value], stack: &mut Stack) -> Result<()> {
         match (self.arena.term(head.display)?.as_system(), args) {
+            (Some("Simplify"), [operand]) => stack.results.push(self.simplified(*operand)?),
+            (Some("Simplify"), _) => {
+                return Err(Error::Invalid("simplify expects a single argument"));
+            }
             (Some(op::LIST), _) => stack.results.push(self.aggregate(op::LIST, args)?),
             (Some("Compose"), _) => stack.results.push(self.aggregate("Compose", args)?),
             (Some(op::MAP), [function, list]) => {
