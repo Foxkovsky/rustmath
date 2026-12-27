@@ -28,10 +28,9 @@ use crate::ast::{
     Report, Root, RuleId, Solution, Step, StepDetail, SubProof, SymbolId, Unsupported,
 };
 use crate::canon::surd::QuadSurd;
-use crate::num::Rat;
 use crate::verify::{compare_verify, domain_check_const, verify};
 
-pub(crate) use dom::collect_intrinsic_domain;
+use super::real_domain::{as_exact_rat, collect_intrinsic_domain};
 pub(super) use dom::push_unique_val;
 
 use super::deriv_eval_v43::{eval_closed_with_abs, has_any_deriv};
@@ -322,33 +321,4 @@ pub(super) fn finalize_roots_solution(
     };
     let report = verify(&solution);
     report.passed().then_some((solution, report))
-}
-
-pub(super) fn as_exact_rat(expr: &Expr) -> Option<Rat> {
-    match expr {
-        Expr::Int(i) => Some(Rat::from_int(i.clone())),
-        Expr::Rat(r) => Some(r.clone()),
-        Expr::Add(xs) => {
-            let mut acc = Rat::zero();
-            for x in xs {
-                acc = acc.checked_add(&as_exact_rat(x)?).ok()?;
-            }
-            Some(acc)
-        }
-        Expr::Mul(xs) => {
-            let mut acc = Rat::one();
-            for x in xs {
-                acc = acc.checked_mul(&as_exact_rat(x)?).ok()?;
-            }
-            Some(acc)
-        }
-        Expr::Pow(b, e) => {
-            let br = as_exact_rat(b)?;
-            let er = as_exact_rat(e)?;
-            let k = er.is_integer().then(|| er.numer().to_i64())??;
-            let k32 = i32::try_from(k).ok()?;
-            (k32.unsigned_abs() <= 64).then(|| br.checked_pow(k32).ok())?
-        }
-        _ => None,
-    }
 }

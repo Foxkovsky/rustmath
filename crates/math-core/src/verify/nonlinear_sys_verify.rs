@@ -199,7 +199,7 @@ fn check_guards(
         return Err(VerifyFailure::NonlinearTupleMismatch);
     }
     for constraint in &ctx.active_domain.constraints {
-        let expr = constraint_expr(constraint);
+        let expr = constraint.expr();
         let value = substitute(expr, tuple);
         let Some(value) =
             eval::constant_value(&value).or_else(|| exact_eval::constant_expr_value(&value))
@@ -225,16 +225,6 @@ fn check_guards(
         }
     }
     Ok(())
-}
-
-fn constraint_expr(constraint: &Constraint) -> &Expr {
-    match constraint {
-        Constraint::NonZero(expr)
-        | Constraint::NonNegative(expr)
-        | Constraint::Positive(expr)
-        | Constraint::Negative(expr)
-        | Constraint::Zero(expr) => expr,
-    }
 }
 
 fn residual(equation: &Expr) -> Expr {

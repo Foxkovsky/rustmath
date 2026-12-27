@@ -20,7 +20,7 @@ use crate::verify::verify;
 
 pub(crate) use expand::{eval_closed_with_abs, has_any_deriv};
 
-use super::eval_where_v43::collect_intrinsic_domain;
+use super::real_domain::collect_intrinsic_domain;
 use expand::{expand_eval_where_deriv, expand_nodes, has_eval_where_deriv};
 
 /// Attempts to expand embedded derivatives and solve `input`.

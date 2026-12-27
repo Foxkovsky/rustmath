@@ -3,7 +3,7 @@
 use core::fmt;
 use std::collections::BTreeSet;
 
-use super::{Answer, Confidence, Domain, Expr, RelOp, Step};
+use super::{Answer, Confidence, Constraint, Domain, Expr, RelOp, Step};
 
 /// Maximum number of flat branches in one `Answer::Conditional`.
 pub const MAX_CONDITIONAL_BRANCHES: usize = 16;
@@ -17,6 +17,20 @@ pub struct Guard {
 }
 
 impl Guard {
+    /// Every canonical guard compares its left side with zero. Encode
+    /// "less than or equal" as nonnegativity of the opposite expression.
+    pub(crate) fn constraint(&self) -> Constraint {
+        let lhs = self.lhs().clone();
+        match self.op() {
+            RelOp::Eq => Constraint::Zero(lhs),
+            RelOp::Neq => Constraint::NonZero(lhs),
+            RelOp::Gt => Constraint::Positive(lhs),
+            RelOp::Ge => Constraint::NonNegative(lhs),
+            RelOp::Lt => Constraint::Negative(lhs),
+            RelOp::Le => Constraint::NonNegative(Expr::mul(vec![Expr::int(-1), lhs])),
+        }
+    }
+
     /// Builds the raw canonical guard `lhs <op> 0`.
     #[must_use]
     pub fn new(op: RelOp, lhs: Expr) -> Self {

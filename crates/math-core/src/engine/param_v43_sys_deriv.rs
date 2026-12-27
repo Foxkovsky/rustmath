@@ -104,8 +104,8 @@ pub(super) fn finalize_expr_ans(
     args: Vec<Expr>,
 ) -> Option<(Solution, Report)> {
     let mut domain = Domain::real();
-    super::eval_where_v43::collect_intrinsic_domain(input, &mut domain);
-    super::eval_where_v43::collect_intrinsic_domain(&claimed, &mut domain);
+    super::real_domain::collect_intrinsic_domain(input, &mut domain);
+    super::real_domain::collect_intrinsic_domain(&claimed, &mut domain);
     let step = Step::transform(
         RuleId::new("param_v43_sys_deriv_expr"),
         input.clone(),

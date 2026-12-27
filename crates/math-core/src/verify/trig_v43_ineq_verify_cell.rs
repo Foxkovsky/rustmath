@@ -15,8 +15,7 @@ use super::super::{
 };
 use super::alg_check;
 use super::cell_eval::{
-    collect_trig_poles, compute_period, constraint_expr, eval_rel_at_expr, eval_rel_f64,
-    period_f64, sort_dedup_f64,
+    collect_trig_poles, compute_period, eval_rel_at_expr, eval_rel_f64, period_f64, sort_dedup_f64,
 };
 use super::eval_util::{PeriodKind, lcm_period, parse_period};
 
@@ -261,7 +260,7 @@ fn verify_endpoint(
     }
     let guard_bdry = req
         .iter()
-        .any(|g| numeric_eval::eval_at(constraint_expr(g), var, x).is_none_or(|v| v.abs() <= 1e-5));
+        .any(|g| numeric_eval::eval_at(g.expr(), var, x).is_none_or(|v| v.abs() <= 1e-5));
     let zero_res = numeric_eval::eval_at(left, var, x)
         .zip(numeric_eval::eval_at(right, var, x))
         .is_some_and(|(a, b)| (a - b).abs() <= 1e-5);

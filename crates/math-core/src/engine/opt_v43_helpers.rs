@@ -17,8 +17,8 @@ use crate::verify::{
 
 use super::super::alg_eq::real_roots;
 use super::super::eval_point::eval_closed_real;
-use super::super::eval_where_v43::collect_intrinsic_domain;
 use super::super::poly_extract::rat_expr;
+use super::super::real_domain::collect_intrinsic_domain;
 use super::parse::{OptBounds, OptKind};
 
 /// Solved 1-variable optimization result (value + achieving points or periodic families).

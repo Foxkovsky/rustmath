@@ -306,28 +306,15 @@ pub(crate) fn constraint_kind_implies(
 /// excluded root, as in (x-a)^0 (x-1)=0. Its guards must be proved symbolically.
 pub(super) fn has_moving_guard(domain: &Domain, var: &crate::ast::SymbolId) -> bool {
     domain.constraints.iter().any(|constraint| {
-        let symbols = constraint_expr(constraint).free_symbols();
+        let symbols = constraint.expr().free_symbols();
         symbols.len() > 1 && symbols.contains(var)
     })
 }
 
-fn constraint_expr(c: &Constraint) -> &Expr {
-    match c {
-        Constraint::NonZero(e)
-        | Constraint::NonNegative(e)
-        | Constraint::Positive(e)
-        | Constraint::Negative(e)
-        | Constraint::Zero(e) => e,
-    }
-}
 pub(crate) fn covers(active: &Domain, needed: &Constraint) -> bool {
     let direct = active.constraints.iter().any(|present| {
-        let eq = constraint_expr(present) == constraint_expr(needed)
-            || eval::eval_diff_is_zero_in(
-                constraint_expr(present),
-                constraint_expr(needed),
-                active.base_set,
-            );
+        let eq = present.expr() == needed.expr()
+            || eval::eval_diff_is_zero_in(present.expr(), needed.expr(), active.base_set);
         constraint_kind_implies(present, needed, eq)
     });
     direct
@@ -422,7 +409,7 @@ pub(crate) fn violated_constraint(
     let mut required = BTreeSet::new();
     collect_required(problem, domain.base_set, &mut required);
     for constraint in domain.constraints.iter().chain(required.iter()) {
-        let symbols = constraint_expr(constraint).free_symbols();
+        let symbols = constraint.expr().free_symbols();
         if !symbols.is_empty() && !symbols.contains(var) {
             if required.contains(constraint) && !covers(domain, constraint) {
                 return Some(constraint.clone());

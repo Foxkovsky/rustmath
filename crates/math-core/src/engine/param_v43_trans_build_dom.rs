@@ -4,11 +4,11 @@
 use std::collections::BTreeMap;
 
 use crate::ast::{
-    Answer, Bound, Completeness, Condition, Constraint, Domain, Endpoint, Expr, FuncKind, Guard,
-    Interval, MathConst, PeriodicFamily, PeriodicInterval, RelOp, Root, SymbolId,
+    Answer, Bound, Completeness, Condition, Domain, Endpoint, Expr, Interval, PeriodicFamily,
+    PeriodicInterval, Root, SymbolId,
 };
 
-use super::util::{as_exact_rat, clean_expr};
+use super::util::clean_expr;
 
 pub(super) use super::super::parametric_helpers::substitute_into as apply_bindings;
 
@@ -134,113 +134,9 @@ fn sub_bound(b: &Bound, bindings: &BTreeMap<SymbolId, Expr>) -> Bound {
 pub(super) fn build_branch_domain(intrinsic: &Domain, cond: &Condition) -> Domain {
     let mut dom = intrinsic.clone();
     for g in cond.guards() {
-        dom.insert(guard_to_constraint(g));
+        dom.insert(g.constraint());
     }
     dom
 }
 
-fn guard_to_constraint(g: &Guard) -> Constraint {
-    match g.op() {
-        RelOp::Eq => Constraint::Zero(g.lhs().clone()),
-        RelOp::Neq => Constraint::NonZero(g.lhs().clone()),
-        RelOp::Gt => Constraint::Positive(g.lhs().clone()),
-        RelOp::Ge => Constraint::NonNegative(g.lhs().clone()),
-        RelOp::Lt => Constraint::Negative(g.lhs().clone()),
-        RelOp::Le => Constraint::NonNegative(Expr::mul(vec![Expr::int(-1), g.lhs().clone()])),
-    }
-}
-
-/// Collects intrinsic real-domain constraints for a transcendental problem.
-pub(super) fn intrinsic_domain(expr: &Expr) -> Domain {
-    let mut dom = Domain::real();
-    collect_dom(expr, &mut dom);
-    dom
-}
-
-fn collect_dom(expr: &Expr, dom: &mut Domain) {
-    match expr {
-        Expr::Pow(b, e) => {
-            collect_pow_dom(b, e, dom);
-            collect_dom(b, dom);
-            collect_dom(e, dom);
-        }
-        Expr::Func(k, args) => {
-            collect_func_dom(*k, args, dom);
-            for a in args {
-                collect_dom(a, dom);
-            }
-        }
-        Expr::Add(xs) | Expr::Mul(xs) | Expr::System(xs) => {
-            for x in xs {
-                collect_dom(x, dom);
-            }
-        }
-        Expr::Rel(_, l, r) => {
-            collect_dom(l, dom);
-            collect_dom(r, dom);
-        }
-        Expr::FuncCall { args, .. } => {
-            for a in args {
-                collect_dom(a, dom);
-            }
-        }
-        _ => {}
-    }
-}
-
-fn collect_pow_dom(base: &Expr, exp: &Expr, dom: &mut Domain) {
-    if let Some(r) = as_exact_rat(exp) {
-        if (r.is_negative() || r.is_zero()) && !base.free_symbols().is_empty() {
-            dom.insert(Constraint::NonZero(base.clone()));
-        }
-        if r.denom().to_i64().is_some_and(|d| d % 2 == 0) && !base.free_symbols().is_empty() {
-            dom.insert(Constraint::NonNegative(base.clone()));
-        }
-    } else if !base.free_symbols().is_empty() {
-        dom.insert(Constraint::Positive(base.clone()));
-    }
-}
-
-fn collect_func_dom(kind: FuncKind, args: &[Expr], dom: &mut Domain) {
-    match (kind, args) {
-        (FuncKind::Sqrt, [a]) if !a.free_symbols().is_empty() => {
-            dom.insert(Constraint::NonNegative(a.clone()));
-        }
-        (FuncKind::Ln | FuncKind::Log10, [a]) if !a.free_symbols().is_empty() => {
-            dom.insert(Constraint::Positive(a.clone()));
-        }
-        (FuncKind::Log, [a, b]) => {
-            if !a.free_symbols().is_empty() {
-                dom.insert(Constraint::Positive(a.clone()));
-            }
-            if !b.free_symbols().is_empty()
-                && !matches!(b, Expr::Const(MathConst::E | MathConst::Pi))
-            {
-                dom.insert(Constraint::Positive(b.clone()));
-                dom.insert(Constraint::NonZero(Expr::add(vec![
-                    b.clone(),
-                    Expr::int(-1),
-                ])));
-            }
-        }
-        (FuncKind::Tan | FuncKind::Sec, [a]) if !a.free_symbols().is_empty() => {
-            dom.insert(Constraint::NonZero(Expr::func(
-                FuncKind::Cos,
-                vec![a.clone()],
-            )));
-        }
-        (FuncKind::Cot | FuncKind::Csc, [a]) if !a.free_symbols().is_empty() => {
-            dom.insert(Constraint::NonZero(Expr::func(
-                FuncKind::Sin,
-                vec![a.clone()],
-            )));
-        }
-        (FuncKind::Asin | FuncKind::Acos, [a]) if !a.free_symbols().is_empty() => {
-            dom.insert(Constraint::NonNegative(Expr::add(vec![
-                Expr::int(1),
-                Expr::mul(vec![Expr::int(-1), Expr::pow(a.clone(), Expr::int(2))]),
-            ])));
-        }
-        _ => {}
-    }
-}
+pub(super) use super::super::real_domain::intrinsic_domain;

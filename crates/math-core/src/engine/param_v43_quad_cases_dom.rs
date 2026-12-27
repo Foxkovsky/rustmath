@@ -2,50 +2,16 @@
 //! parametric `Answer::Conditional` solutions.
 #![forbid(unsafe_code)]
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use crate::ast::{
-    Answer, BaseSet, Bound, Condition, Constraint, Domain, Endpoint, Expr, Guard, Interval, RelOp,
-    Root, SymbolId,
+    Answer, Bound, Condition, Constraint, Domain, Endpoint, Expr, Interval, Root, SymbolId,
 };
 use crate::canon::canon;
 
 use super::super::parametric_helpers::substitute_into;
 
-pub(super) fn intrinsic_domain(problem: &Expr) -> Domain {
-    let mut required = BTreeSet::new();
-    collect_power_guards(problem, &mut required);
-    Domain {
-        base_set: BaseSet::Real,
-        constraints: required,
-    }
-}
-
-fn collect_power_guards(expr: &Expr, out: &mut BTreeSet<Constraint>) {
-    if let Expr::Pow(base, exp) = expr {
-        if let Expr::Int(v) = exp.as_ref()
-            && !v.is_positive()
-            && !base.free_symbols().is_empty()
-        {
-            out.insert(Constraint::NonZero(base.as_ref().clone()));
-        }
-        collect_power_guards(base, out);
-        collect_power_guards(exp, out);
-        return;
-    }
-    match expr {
-        Expr::Add(xs) | Expr::Mul(xs) | Expr::System(xs) | Expr::Func(_, xs) => {
-            for item in xs {
-                collect_power_guards(item, out);
-            }
-        }
-        Expr::Rel(_, a, b) => {
-            collect_power_guards(a, out);
-            collect_power_guards(b, out);
-        }
-        _ => {}
-    }
-}
+pub(super) use super::super::real_domain::intrinsic_domain;
 
 pub(super) fn build_branch_domain(
     intrinsic: &Domain,
@@ -59,7 +25,7 @@ pub(super) fn build_branch_domain(
         }
     }
     for g in cond.guards() {
-        dom.insert(guard_to_constraint(g));
+        dom.insert(g.constraint());
     }
     dom
 }
@@ -72,17 +38,6 @@ fn specialize_constraint(c: &Constraint, bindings: &BTreeMap<SymbolId, Expr>) ->
         Constraint::Positive(e) => Constraint::Positive(sub(e)),
         Constraint::Negative(e) => Constraint::Negative(sub(e)),
         Constraint::Zero(e) => Constraint::Zero(sub(e)),
-    }
-}
-
-fn guard_to_constraint(g: &Guard) -> Constraint {
-    match g.op() {
-        RelOp::Eq => Constraint::Zero(g.lhs().clone()),
-        RelOp::Neq => Constraint::NonZero(g.lhs().clone()),
-        RelOp::Gt => Constraint::Positive(g.lhs().clone()),
-        RelOp::Ge => Constraint::NonNegative(g.lhs().clone()),
-        RelOp::Lt => Constraint::Negative(g.lhs().clone()),
-        RelOp::Le => Constraint::NonNegative(Expr::mul(vec![Expr::int(-1), g.lhs().clone()])),
     }
 }
 

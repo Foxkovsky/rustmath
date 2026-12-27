@@ -198,10 +198,7 @@ fn valid_leaf(ctx: &VerificationContext<'_>, kind: Split, b: &ConditionalBranch)
     let input = param_verify::substitute_params(ctx.original_problem, &b.condition);
     let mut domain = ctx.active_domain.clone();
     for guard in b.condition.guards() {
-        let Some(constraint) = param_partition::guard_constraint(guard) else {
-            return false;
-        };
-        domain.insert(constraint);
+        domain.insert(guard.constraint());
     }
     if matches!(kind, Split::Algebraic | Split::System | Split::Extremum) {
         domain

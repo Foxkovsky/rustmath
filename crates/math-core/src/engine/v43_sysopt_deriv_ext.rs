@@ -16,7 +16,7 @@ use crate::verify::verify;
 use super::super::alg_eq::real_roots;
 use super::super::deriv_rules::differentiate;
 use super::super::eval_point::substitute_many;
-use super::super::eval_where_v43::collect_intrinsic_domain;
+use super::super::real_domain::collect_intrinsic_domain;
 use super::build_tuple_sol;
 use super::common::{
     Tuple, clean, const_rat, dedup_exprs, dedup_tuples, diff_expr, exact_eq, func_args, rat_expr,

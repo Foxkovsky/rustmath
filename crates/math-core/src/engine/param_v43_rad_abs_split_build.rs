@@ -14,9 +14,7 @@ use crate::verify::verify;
 
 use super::ir::{RealSet, SplitTask, VarDom};
 
-use super::split_dom::{
-    answer_matches_at, branch_obligation, guard_to_constraint, intrinsic_domain,
-};
+use super::split_dom::{answer_matches_at, branch_obligation, intrinsic_domain};
 
 /// Computed answer and exact `x`-solution set at one boundary point.
 pub(super) struct CellOutcome {
@@ -327,7 +325,7 @@ fn build_branch(
     let substituted = super::super::parametric_helpers::substitute_parameters(problem, &condition);
     let mut domain = problem_domain.clone();
     for g in condition.guards() {
-        domain.insert(guard_to_constraint(g));
+        domain.insert(g.constraint());
     }
     let step = Step::conclusion(
         RuleId::new("param_rad_abs_branch"),

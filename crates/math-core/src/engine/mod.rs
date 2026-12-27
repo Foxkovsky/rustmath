@@ -303,6 +303,7 @@ mod radical_eq_ext2;
 mod radical_eq_ext2_parse;
 mod radical_power_subst;
 mod rational_eq;
+mod real_domain;
 mod runner;
 mod runner_commit;
 mod runner_helpers;

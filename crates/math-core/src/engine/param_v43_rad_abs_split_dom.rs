@@ -4,10 +4,7 @@
 
 use core::cmp::Ordering;
 
-use crate::ast::{
-    Answer, BaseSet, Constraint, Domain, Endpoint, Expr, FuncKind, Guard, Interval, Obligation,
-    RelOp, Root, SymbolId,
-};
+use crate::ast::{Answer, BaseSet, Endpoint, Expr, Interval, Obligation, Root, SymbolId};
 use crate::canon::surd::QuadSurd;
 
 use crate::verify::{constant_expr_surd, domain_check_substitute};
@@ -146,66 +143,4 @@ pub(super) fn branch_obligation(answer: &Answer) -> Obligation {
     }
 }
 
-pub(super) fn guard_to_constraint(guard: &Guard) -> Constraint {
-    match guard.op() {
-        RelOp::Eq => Constraint::zero(guard.lhs().clone()),
-        RelOp::Neq => Constraint::non_zero(guard.lhs().clone()),
-        RelOp::Gt => Constraint::positive(guard.lhs().clone()),
-        RelOp::Ge => Constraint::non_negative(guard.lhs().clone()),
-        RelOp::Lt => Constraint::negative(guard.lhs().clone()),
-        RelOp::Le => Constraint::non_negative(Expr::mul(vec![Expr::int(-1), guard.lhs().clone()])),
-    }
-}
-
-pub(super) fn intrinsic_domain(problem: &Expr) -> Domain {
-    let mut domain = Domain::real();
-    collect_intrinsic(problem, &mut domain);
-    domain
-}
-
-fn collect_intrinsic(expr: &Expr, domain: &mut Domain) {
-    match expr {
-        Expr::Func(FuncKind::Sqrt, args) if args.len() == 1 => {
-            domain.insert(Constraint::non_negative(args[0].clone()));
-            collect_intrinsic(&args[0], domain);
-        }
-        Expr::Func(FuncKind::Root, args) if args.len() == 2 => {
-            if let Expr::Int(n) = &args[0]
-                && n.to_i64().is_some_and(|k| k > 0 && k % 2 == 0)
-            {
-                domain.insert(Constraint::non_negative(args[1].clone()));
-            }
-            args.iter().for_each(|a| collect_intrinsic(a, domain));
-        }
-        Expr::Pow(base, exp) => {
-            collect_pow_intrinsic(base, exp, domain);
-            collect_intrinsic(base, domain);
-            collect_intrinsic(exp, domain);
-        }
-        Expr::Add(xs) | Expr::Mul(xs) | Expr::System(xs) | Expr::Func(_, xs) => {
-            xs.iter().for_each(|x| collect_intrinsic(x, domain));
-        }
-        Expr::Rel(_, l, r) => {
-            collect_intrinsic(l, domain);
-            collect_intrinsic(r, domain);
-        }
-        _ => {}
-    }
-}
-
-fn collect_pow_intrinsic(base: &Expr, exp: &Expr, domain: &mut Domain) {
-    if let Expr::Int(n) = exp
-        && !n.is_positive()
-        && !base.free_symbols().is_empty()
-    {
-        domain.insert(Constraint::non_zero(base.clone()));
-    }
-    if let Expr::Rat(r) = exp {
-        if !r.is_positive() && !base.free_symbols().is_empty() {
-            domain.insert(Constraint::non_zero(base.clone()));
-        }
-        if r.denom().to_i64().is_some_and(|d| d % 2 == 0) {
-            domain.insert(Constraint::non_negative(base.clone()));
-        }
-    }
-}
+pub(super) use super::super::real_domain::intrinsic_domain;

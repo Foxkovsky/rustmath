@@ -117,7 +117,7 @@ fn eval_one_embedded(
         .filter(|c| {
             bound_var
                 .as_ref()
-                .is_none_or(|bv| !constraint_expr(c).free_symbols().contains(bv))
+                .is_none_or(|bv| !c.expr().free_symbols().contains(bv))
         })
         .cloned()
         .collect();
@@ -142,17 +142,6 @@ fn eval_one_embedded(
         substeps: Vec::new(),
     };
     Ok((next, step, free_guards))
-}
-
-fn constraint_expr(c: &crate::ast::Constraint) -> &Expr {
-    use crate::ast::Constraint;
-    match c {
-        Constraint::NonZero(e)
-        | Constraint::Positive(e)
-        | Constraint::Negative(e)
-        | Constraint::NonNegative(e)
-        | Constraint::Zero(e) => e,
-    }
 }
 
 fn scan_embedded(expr: &Expr, count: &mut usize, depth: usize) -> bool {

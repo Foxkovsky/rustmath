@@ -75,19 +75,9 @@ fn covered_by<'a>(
         domain_check::constraint_kind_implies(
             present,
             needed,
-            eval::equivalent(constraint_expr(present), constraint_expr(needed)),
+            eval::equivalent(present.expr(), needed.expr()),
         )
     })
-}
-
-fn constraint_expr(constraint: &Constraint) -> &Expr {
-    match constraint {
-        Constraint::NonZero(expr)
-        | Constraint::NonNegative(expr)
-        | Constraint::Positive(expr)
-        | Constraint::Negative(expr)
-        | Constraint::Zero(expr) => expr,
-    }
 }
 
 fn simplification_equivalent(constraint: &Constraint, simplified: &[Expr]) -> bool {
@@ -97,7 +87,7 @@ fn simplification_equivalent(constraint: &Constraint, simplified: &[Expr]) -> bo
     if relations_match(constraint, simplified) {
         return true;
     }
-    let target = constraint_expr(constraint);
+    let target = constraint.expr();
     if simplified
         .iter()
         .all(|candidate| individual_matches(constraint, target, candidate))
@@ -126,7 +116,7 @@ fn simplification_equivalent(constraint: &Constraint, simplified: &[Expr]) -> bo
 }
 
 fn relations_match(constraint: &Constraint, simplified: &[Expr]) -> bool {
-    let Some(target_poly) = residual_polynomial(constraint_expr(constraint)) else {
+    let Some(target_poly) = residual_polynomial(constraint.expr()) else {
         return false;
     };
     let Some((factors, flip_sign)) = collect_relation_factors(constraint, simplified) else {

@@ -193,6 +193,17 @@ pub enum Constraint {
 }
 
 impl Constraint {
+    /// The expression compared with zero by this constraint.
+    pub(crate) fn expr(&self) -> &Expr {
+        match self {
+            Self::NonZero(e)
+            | Self::NonNegative(e)
+            | Self::Positive(e)
+            | Self::Negative(e)
+            | Self::Zero(e) => e,
+        }
+    }
+
     /// Builds `expr != 0`.
     #[must_use]
     pub fn non_zero(expr: Expr) -> Self {

@@ -11,9 +11,9 @@ use super::common::Tuple;
 
 fn collect_dom(input: &Expr, extra: Option<&Expr>) -> Domain {
     let mut dom = Domain::real();
-    super::super::eval_where_v43::collect_intrinsic_domain(input, &mut dom);
+    super::super::real_domain::collect_intrinsic_domain(input, &mut dom);
     if let Some(e) = extra {
-        super::super::eval_where_v43::collect_intrinsic_domain(e, &mut dom);
+        super::super::real_domain::collect_intrinsic_domain(e, &mut dom);
     }
     dom
 }

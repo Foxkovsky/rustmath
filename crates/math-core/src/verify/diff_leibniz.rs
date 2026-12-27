@@ -60,7 +60,7 @@ pub(crate) fn leibniz_supported(
         let mut required = BTreeSet::new();
         super::domain_check::collect_required(expr, BaseSet::Real, &mut required);
         required.retain(|c| {
-            let symbols = constraint_expr(c).free_symbols();
+            let symbols = c.expr().free_symbols();
             if expr == body
                 && matches!(c, Constraint::NonZero(Expr::Symbol(s)) if s == dummy)
                 && has_removable_zero_sinc(body, dummy)
@@ -97,16 +97,6 @@ fn leibniz_body_domain(dummy: &SymbolId, lo: &Expr, hi: &Expr, real: &Domain) ->
             .insert(Constraint::NonNegative(Expr::Symbol(dummy.clone())));
     }
     dom
-}
-
-fn constraint_expr(c: &Constraint) -> &Expr {
-    match c {
-        Constraint::NonZero(e)
-        | Constraint::NonNegative(e)
-        | Constraint::Positive(e)
-        | Constraint::Negative(e)
-        | Constraint::Zero(e) => e,
-    }
 }
 
 /// True when `body` is `c * sin(k * dummy) / dummy` (removable singularity at `dummy = 0`).

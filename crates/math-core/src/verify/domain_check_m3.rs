@@ -211,7 +211,7 @@ pub(super) fn collect_m4(expr: &Expr, base_set: BaseSet, out: &mut BTreeSet<Cons
                 &mut inner,
             );
             for constraint in inner {
-                if !constraint_expr(&constraint).free_symbols().contains(var) {
+                if !constraint.expr().free_symbols().contains(var) {
                     out.insert(constraint);
                 }
             }
@@ -233,20 +233,10 @@ pub(super) fn collect_m4(expr: &Expr, base_set: BaseSet, out: &mut BTreeSet<Cons
     }
 }
 
-fn constraint_expr(constraint: &Constraint) -> &Expr {
-    match constraint {
-        Constraint::NonZero(e)
-        | Constraint::NonNegative(e)
-        | Constraint::Positive(e)
-        | Constraint::Negative(e)
-        | Constraint::Zero(e) => e,
-    }
-}
-
 /// Checks whether polynomial scaling of `active` implies `needed`.
 pub(super) fn sym_covers(active: &crate::ast::Domain, needed: &Constraint) -> bool {
     use super::sym_surd::{Sign, sign_of};
-    let expr = constraint_expr(needed);
+    let expr = needed.expr();
     let Some(poly) = crate::poly::multivar::MultiPoly::from_expr(expr)
         .ok()
         .flatten()

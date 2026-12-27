@@ -7,7 +7,7 @@ use crate::ast::{
 
 use super::chain_equiv::chain_equiv;
 use super::obligations::{VerificationContext, target_symbol, verify_step_at_depth};
-use super::param_partition::{check_partition, condition_bindings, guard_constraint};
+use super::param_partition::{check_partition, condition_bindings};
 use super::{branch_ineq, sym_surd, system_verify};
 
 pub(crate) use super::param_partition::check_partition_ctx;
@@ -142,9 +142,7 @@ fn branch_domain(
         domain.insert(constraint);
     }
     for guard in condition.guards() {
-        if let Some(constraint) = guard_constraint(guard) {
-            domain.insert(constraint);
-        }
+        domain.insert(guard.constraint());
     }
     domain
 }

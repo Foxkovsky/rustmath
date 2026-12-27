@@ -16,9 +16,9 @@ use crate::poly::rational::extract_multivar_rational;
 use crate::verify::{domain_check_const, verify};
 
 use super::super::eval_point::substitute_many;
-use super::super::eval_where_v43::collect_intrinsic_domain;
 use super::super::limits_helpers::substitute;
 use super::super::poly_extract::rat_expr;
+use super::super::real_domain::collect_intrinsic_domain;
 use super::eval_closed_with_abs;
 
 /// Solves a 2x2 linear system with exact constant (possibly `pi`/`sqrt`) coefficients.

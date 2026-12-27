@@ -354,17 +354,7 @@ fn simultaneous_bindings_preserve_call_order_and_replacement_symbols() {
 fn domain_of(condition: &Condition) -> Domain {
     let mut domain = Domain::real();
     for guard in condition.guards() {
-        let constraint = match guard.op() {
-            RelOp::Eq => Constraint::zero(guard.lhs().clone()),
-            RelOp::Neq => Constraint::non_zero(guard.lhs().clone()),
-            RelOp::Gt => Constraint::positive(guard.lhs().clone()),
-            RelOp::Ge => Constraint::non_negative(guard.lhs().clone()),
-            RelOp::Lt => Constraint::negative(guard.lhs().clone()),
-            RelOp::Le => {
-                Constraint::non_negative(Expr::mul(vec![Expr::int(-1), guard.lhs().clone()]))
-            }
-        };
-        domain.insert(constraint);
+        domain.insert(guard.constraint());
     }
     domain
 }

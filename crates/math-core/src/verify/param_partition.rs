@@ -84,9 +84,7 @@ fn active_implied_stripped(condition: &Condition, problem_domain: &Domain) -> BT
         .guards()
         .iter()
         .filter(|guard| {
-            let Some(constraint) = guard_constraint(guard) else {
-                return true;
-            };
+            let constraint = guard.constraint();
             super::domain_check_imply::covers_set(problem_domain, &BTreeSet::from([constraint]))
                 .is_err()
         })
@@ -96,9 +94,7 @@ fn active_implied_stripped(condition: &Condition, problem_domain: &Domain) -> BT
 fn domain_within(active: &Domain, domain: &Domain, condition: &Condition) -> bool {
     let mut extended = active.clone();
     for guard in condition.guards() {
-        if let Some(constraint) = guard_constraint(guard) {
-            extended.insert(constraint);
-        }
+        extended.insert(guard.constraint());
     }
     let bindings = condition_bindings(condition);
     for present in &active.constraints {
@@ -165,19 +161,10 @@ fn constraint_implies(from: &Constraint, to: &Constraint) -> bool {
     eval::equivalent(subject_from, subject_to)
 }
 fn domain_covers(domain: &Domain, condition: &Condition) -> bool {
-    condition.guards().iter().all(|guard| {
-        guard_constraint(guard).is_some_and(|needed| constraint_covered(domain, &needed))
-    })
-}
-pub(super) fn guard_constraint(guard: &Guard) -> Option<Constraint> {
-    Some(match guard.op() {
-        RelOp::Eq => Constraint::Zero(guard.lhs().clone()),
-        RelOp::Neq => Constraint::NonZero(guard.lhs().clone()),
-        RelOp::Gt => Constraint::Positive(guard.lhs().clone()),
-        RelOp::Ge => Constraint::NonNegative(guard.lhs().clone()),
-        RelOp::Lt => Constraint::Negative(guard.lhs().clone()),
-        RelOp::Le => Constraint::NonNegative(Expr::mul(vec![Expr::int(-1), guard.lhs().clone()])),
-    })
+    condition
+        .guards()
+        .iter()
+        .all(|guard| constraint_covered(domain, &guard.constraint()))
 }
 fn constraint_covered(domain: &Domain, needed: &Constraint) -> bool {
     domain.constraints.iter().any(|present| {

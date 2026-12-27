@@ -150,7 +150,7 @@ pub(super) fn eval_rel_f64(
 }
 
 fn guard_holds_f64(g: &Constraint, var: &SymbolId, x: f64) -> bool {
-    let v = numeric_eval::eval_at(constraint_expr(g), var, x);
+    let v = numeric_eval::eval_at(g.expr(), var, x);
     match g {
         Constraint::NonZero(_) => v.is_some_and(|w| w.abs() > GUARD_TOL),
         Constraint::NonNegative(_) => v.is_some_and(|w| w >= -GUARD_TOL),
@@ -195,10 +195,7 @@ pub(super) fn eval_rel_at_expr(
 }
 
 fn eval_guard_exact(g: &Constraint, var: &SymbolId, pt: &Expr) -> Option<bool> {
-    let sub = simplify_const(
-        &domain_check::substitute_expr(constraint_expr(g), var, pt),
-        0,
-    );
+    let sub = simplify_const(&domain_check::substitute_expr(g.expr(), var, pt), 0);
     let ord = cmp_const_real(&sub, &Expr::int(0))?;
     Some(match g {
         Constraint::NonZero(_) => ord != Ordering::Equal,
@@ -207,14 +204,4 @@ fn eval_guard_exact(g: &Constraint, var: &SymbolId, pt: &Expr) -> Option<bool> {
         Constraint::Negative(_) => ord == Ordering::Less,
         Constraint::Zero(_) => ord == Ordering::Equal,
     })
-}
-
-pub(super) fn constraint_expr(g: &Constraint) -> &Expr {
-    match g {
-        Constraint::NonZero(e)
-        | Constraint::NonNegative(e)
-        | Constraint::Positive(e)
-        | Constraint::Negative(e)
-        | Constraint::Zero(e) => e,
-    }
 }
