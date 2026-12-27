@@ -342,6 +342,17 @@ fn check_step(ctx: &VerificationContext<'_>, step: &Step) -> Option<VerifyFailur
     {
         return Some(failure);
     }
+    // A numeric fall-back has no evidence for isolated holes, even if a forged
+    // proof changes the rule, confidence or claimed answer to the empty set.
+    if matches!(
+        step.obligation,
+        Obligation::IntervalSignProof | Obligation::NoSolutionProof
+    ) && matches!(ctx.original_problem,Expr::Rel(op,..) if *op!=crate::ast::RelOp::Eq)
+        && crate::poly::unipoly::coordinate::needs_zero_power_guard(ctx.original_problem)
+        && ctx.original_problem.free_symbols().len() == 1
+    {
+        return super::ineq_chart::check(ctx, step);
+    }
     if let Some(result) = super::trig_v43_dispatch::check_interval(ctx, step) {
         return calc_gate(step, result);
     }

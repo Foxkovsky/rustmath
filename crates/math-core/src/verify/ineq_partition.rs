@@ -100,8 +100,14 @@ pub(super) fn valid(
         }
     }
     let points = scan::sorted_critical(boundaries)?;
+    let guarded = crate::poly::unipoly::coordinate::needs_zero_power_guard(ctx.original_problem);
     for point in scan::cell_samples(&points)?.iter().chain(&points) {
-        let selected = sign_at(point)?.is_some_and(|s| ineq_verify::holds(op, s));
+        let sign = sign_at(point)?;
+        // Re-evaluate the guards of the original AST, before any substitutions.
+        if guarded && scan::in_intrinsic_domain(ctx, var, point)? != sign.is_some() {
+            return None;
+        }
+        let selected = sign.is_some_and(|s| ineq_verify::holds(op, s));
         if selected != scan::point_in_intervals(intervals, point) {
             return None;
         }

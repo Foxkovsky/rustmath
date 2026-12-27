@@ -218,8 +218,21 @@ fn sign_charts_must_not_erase_zero_power_holes() {
     assert_eq!(intervals.as_slice(), &[open]);
     intervals[0] = Interval::new(Bound::closed(Expr::int(0)), Bound::open(Expr::int(1))).unwrap();
     assert!(!verify(&sol).passed());
-    for text in ["{frac({x^2+2},{root2({x^2+x^0})})>=2}", "{2^(x*x^0)<=4^x}"] {
-        let invalid = to_expr_for_solve(&parse_protocol(text).unwrap()).unwrap();
-        assert!(solve(&invalid, &Opts::new()).is_err(), "{text}");
+    let left = Interval::new(Bound::neg_inf(), Bound::open(Expr::int(0))).unwrap();
+    let right = Interval::new(Bound::open(Expr::int(0)), Bound::pos_inf()).unwrap();
+    for (text, expected) in [
+        (
+            "{frac({x^2+2},{root2({x^2+x^0})})>=2}",
+            vec![left, right.clone()],
+        ),
+        ("{2^(x*x^0)<=4^x}", vec![right]),
+    ] {
+        let mut sol = checked(text);
+        let Answer::IntervalSet { intervals, .. } = &mut sol.answer else {
+            panic!("expected intervals for {text}")
+        };
+        assert_eq!(*intervals, expected);
+        *intervals = vec![Interval::new(Bound::closed(Expr::int(0)), Bound::pos_inf()).unwrap()];
+        assert!(!verify(&sol).passed(), "{text}");
     }
 }

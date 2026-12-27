@@ -8,7 +8,7 @@ use crate::canon::surd::QuadSurd as Q;
 use crate::num::Rat;
 use crate::poly::unipoly::{
     UniPoly as P,
-    sign::{Coordinates as C, coordinates},
+    sign::{Comparison, Coordinates as C, coordinates},
 };
 use std::cmp::Ordering::{self, Equal, Greater, Less};
 use std::collections::BTreeSet;
@@ -19,7 +19,7 @@ fn boundaries(c: &C) -> Option<(Vec<P>, Option<Rat>)> {
     let sq = |r: &Rat| r.checked_pow(2).ok();
     let (a, b, extra) = match c {
         C::Variable(v) => return Some((bases::boundaries(v)?, None)),
-        C::Absolute(a, b) => (a, b, vec![]),
+        C::Ratio(a, b) => (a, b, vec![]),
         C::Radical(a, b, r) => (
             a,
             b,
@@ -152,7 +152,7 @@ impl Chart {
         let orient = |v: Ordering, base: &Rat| if base < &Rat::one() { v.reverse() } else { v };
         Some(match c {
             C::Variable(v) => return bases::sign(v, s),
-            C::Absolute(..) => (b != Equal).then(|| product(a, b)),
+            C::Ratio(..) => (b != Equal).then(|| product(a, b)),
             C::Radical(..) if b == Equal || (a != Equal && a != b) => None,
             C::Radical(..) => Some(product(s(2)?, b)),
             C::Reciprocal(..) if b != Greater => None,
@@ -231,25 +231,62 @@ pub(super) fn display(
     })
 }
 
-pub(super) fn solve(current: &Expr, problem: &Expr, var: &SymbolId) -> Option<KernelOutcome> {
-    let (op, c) = coordinates(problem, var)?;
-    let chart = Chart::new(&c)?;
+struct Partition {
+    roots: Vec<Q>,
+    intervals: Vec<crate::ast::Interval>,
+    detail: StepDetail,
+}
+
+fn partition(op: RelOp, comparison: &Comparison, var: &SymbolId) -> Option<Partition> {
+    let c = &comparison.value;
+    let chart = Chart::new(c)?;
+    let mut roots = chart.roots.clone();
+    let mut required = vec![];
+    for f in &comparison.required {
+        let condition = Chart::new(f)?;
+        roots.extend(condition.roots.iter().cloned());
+        required.push((f, condition));
+    }
+    let roots = cells::sorted_roots(roots).ok()?;
+    let at = |x: &Q| {
+        for (f, condition) in &required {
+            if matches!(condition.sign(f, x)?, None | Some(Equal)) {
+                return Some(None);
+            }
+        }
+        chart.sign(c, x)
+    };
     let test = |x: &Q| {
-        chart
-            .sign(&c, x)
+        at(x)
             .map(|sign| sign.is_some_and(|v| cells::holds(op, v)))
             .ok_or(Unsupported::OutOfScope("unknown_sign"))
     };
-    let intervals = cells::intervals_from_checks(&chart.roots, test, test).ok()?;
-    if intervals.is_empty() {
+    let intervals = cells::intervals_from_checks(&roots, test, test).ok()?;
+    if intervals.is_empty() && required.is_empty() {
         return None;
     }
+    let detail = display(&roots, at, var, op)?;
+    Some(Partition {
+        roots,
+        intervals,
+        detail,
+    })
+}
+
+pub(super) fn solve(current: &Expr, problem: &Expr, var: &SymbolId) -> Option<KernelOutcome> {
+    let (op, comparison) = coordinates(problem, var)?;
+    let Partition {
+        roots,
+        intervals,
+        detail,
+    } = partition(op, &comparison, var)?;
+    let c = &comparison.value;
     let mut guards = BTreeSet::new();
     functions_domain::collect_domain(problem, &mut guards);
     let mut out =
         cells::finish(current, var, intervals, guards.iter().cloned().collect()).ok()??;
-    out.step.detail = Some(display(&chart.roots, |x| chart.sign(&c, x), var, op)?);
-    let rule = if matches!(c, C::Absolute(..) | C::Variable(_)) {
+    out.step.detail = Some(detail);
+    let rule = if matches!(c, C::Ratio(..) | C::Variable(_)) {
         "kernel_collect_domain"
     } else if matches!(c, C::Log(..) | C::Pair(..)) {
         "ineq_log_domain"
@@ -270,10 +307,10 @@ pub(super) fn solve(current: &Expr, problem: &Expr, var: &SymbolId) -> Option<Ke
         ));
         steps.push(guard);
     }
-    if let Some(points) = ineq_steps::critical_points(current, var, &chart.roots) {
+    if let Some(points) = ineq_steps::critical_points(current, var, &roots) {
         steps.push(points)
     }
-    if matches!(c, C::Absolute(..)) {
+    if matches!(problem, Expr::Rel(RelOp::Eq, ..)) {
         for (_, step) in &mut steps {
             step.obligation = crate::ast::Obligation::EqAddSub;
         }

@@ -130,6 +130,10 @@ fn exact_start(method: MethodId, problem: &Expr) -> bool {
         || is_m4_textbook(method)
         || method == MethodId::TaylorExpand
         || method == MethodId::SystemParametric
+        || (matches!(
+            method,
+            MethodId::InequalityLinear | MethodId::InequalitySignChart
+        ) && crate::poly::unipoly::coordinate::needs_zero_power_guard(problem))
         || method == MethodId::InequalityTranscendental
         || method == MethodId::InequalityAbsSplit
         || (matches!(problem, Expr::Limit { .. }) && super::complex::contains_complex(problem))
@@ -256,13 +260,28 @@ fn run_phases(
     registry: &crate::rules::RuleRegistry,
     method: MethodId,
 ) -> Result<(), RunError> {
-    if method == MethodId::AbsoluteEqSplit
+    let guarded_inequality = matches!(
+        method,
+        MethodId::InequalityTranscendental
+            | MethodId::InequalityAbsSplit
+            | MethodId::InequalityLinear
+            | MethodId::InequalitySignChart
+    ) && crate::poly::unipoly::coordinate::needs_zero_power_guard(
+        &state.classification.problem,
+    );
+    if (method == MethodId::AbsoluteEqSplit || guarded_inequality)
         && let Some(var) = state.classification.target.as_ref()
         && let Some(out) =
             super::ineq_chart::solve(&state.current, &state.classification.problem, var)
-        && state.commit_outcome(RuleId::new("abs_eq_split_cases"), out, true)?
     {
-        return Ok(());
+        let rule = if guarded_inequality {
+            "kernel_build_sign_chart"
+        } else {
+            "abs_eq_split_cases"
+        };
+        if state.commit_outcome(RuleId::new(rule), out, true)? {
+            return Ok(());
+        }
     }
     if let Some(var) = state.classification.target.as_ref()
         && let Some(out) =

@@ -6,12 +6,20 @@ use crate::ast::{Expr, FuncKind, RelOp, SymbolId};
 use crate::num::Rat;
 #[path = "unipoly_bases.rs"]
 pub(crate) mod bases;
+#[path = "unipoly_sign_guards.rs"]
+mod guarded;
+
+pub(crate) struct Comparison {
+    pub value: Coordinates,
+    /// Every retained expression must be defined and nonzero.
+    pub required: Vec<Coordinates>,
+}
 
 /// Coordinates only. Root finding, sorting and interval tests are caller responsibilities.
 pub(crate) enum Coordinates {
     Variable(bases::Comparison),
-    /// |A/B| = ±A/B, with B retained even when a factor cancels.
-    Absolute(P, P),
+    /// A/B, retaining the denominator even when a factor cancels.
+    Ratio(P, P),
     /// sqrt(A/B) - c, c positive.
     Radical(P, P, Rat),
     /// A/sqrt(B) - c, c positive.
@@ -71,13 +79,13 @@ fn sqrt(e: &Expr) -> Option<&Expr> {
 fn poly(e: &Expr, x: &SymbolId) -> Option<P> {
     P::from_expr(e, x).ok()?
 }
-fn radical(l: &Expr, r: &Expr, x: &SymbolId) -> Option<Coordinates> {
+fn radical(l: &Expr, r: &Expr, x: &SymbolId, allow_polynomial: bool) -> Option<Coordinates> {
     let c = literal(r)?;
     if c.is_positive()
         && let Some(inner) = sqrt(l)
     {
         let (a, b) = fraction(inner)?;
-        if b == Expr::int(1) {
+        if !allow_polynomial && b == Expr::int(1) {
             return None;
         }
         return Some(Coordinates::Radical(poly(&a, x)?, poly(&b, x)?, c));
@@ -187,13 +195,27 @@ fn absolute(l: &Expr, r: &Expr, x: &SymbolId) -> Option<Coordinates> {
     {
         return None;
     }
-    Some(Coordinates::Absolute(p, q))
+    Some(Coordinates::Ratio(p, q))
 }
 
-pub(crate) fn coordinates(e: &Expr, x: &SymbolId) -> Option<(RelOp, Coordinates)> {
-    if e.node_count() > 96 || e.depth() > 18 || super::coordinate::needs_zero_power_guard(e) {
+pub(crate) fn coordinates(e: &Expr, x: &SymbolId) -> Option<(RelOp, Comparison)> {
+    if e.node_count() > 96 || e.depth() > 18 {
         return None;
     }
+    if super::coordinate::needs_zero_power_guard(e) {
+        return guarded::comparison(e, x);
+    }
+    let (op, value) = ordinary(e, x)?;
+    Some((
+        op,
+        Comparison {
+            value,
+            required: vec![],
+        },
+    ))
+}
+
+fn ordinary(e: &Expr, x: &SymbolId) -> Option<(RelOp, Coordinates)> {
     let Expr::Rel(op, l, r) = e else { return None };
     if *op == RelOp::Eq {
         return Some((RelOp::Ge, absolute(l, r, x).or_else(|| absolute(r, l, x))?));
@@ -204,7 +226,7 @@ pub(crate) fn coordinates(e: &Expr, x: &SymbolId) -> Option<(RelOp, Coordinates)
     if let Some(c) = bases::parse(l, r, x) {
         return Some((*op, Coordinates::Variable(c)));
     }
-    if let Some(form) = radical(l, r, x) {
+    if let Some(form) = radical(l, r, x, false) {
         return Some((*op, form));
     }
     if let Some((arg, b)) = log(l) {

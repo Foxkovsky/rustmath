@@ -8,7 +8,7 @@ use crate::canon::surd::QuadSurd as Q;
 use crate::num::Rat;
 use crate::poly::unipoly::{
     UniPoly as P,
-    sign::{Coordinates as C, coordinates},
+    sign::{Comparison, Coordinates as C, coordinates},
 };
 use core::cmp::Ordering::{self, Equal, Greater, Less};
 
@@ -34,17 +34,23 @@ mod bases;
 #[path = "ineq_radical.rs"]
 mod radical;
 pub(crate) use radical::{nth_root_argument, nth_root_vs_expr_sign};
-fn critical(c: &C) -> Option<Vec<Q>> {
+fn critical(c: &Comparison) -> Option<Vec<Q>> {
+    let mut points = cuts(&c.value)?;
+    for guard in &c.required {
+        points.extend(cuts(guard)?);
+    }
+    scan::sorted_critical(points)
+}
+
+fn cuts(c: &C) -> Option<Vec<Q>> {
     let mut list = vec![];
     let mut add = |p: &P| -> Option<()> {
-        if !p.is_zero() {
-            list.extend(scan::roots_of(p)?)
-        }
+        list.extend(super::interval_roots::certified_cuts(p)?);
         Some(())
     };
     match c {
         C::Variable(v) => return bases::critical(v),
-        C::Absolute(a, b) => {
+        C::Ratio(a, b) => {
             add(a)?;
             add(b)?;
         }
@@ -143,11 +149,20 @@ fn logarithmic(c: &C, x: &Q) -> Option<Option<Ordering>> {
         }
     })
 }
-fn value(c: &C, x: &Q) -> Option<Option<Ordering>> {
+fn value(c: &Comparison, x: &Q) -> Option<Option<Ordering>> {
+    for guard in &c.required {
+        if !matches!(evaluate(guard, x)?, Some(Less | Greater)) {
+            return Some(None);
+        }
+    }
+    evaluate(&c.value, x)
+}
+
+fn evaluate(c: &C, x: &Q) -> Option<Option<Ordering>> {
     let at = |p: &P| p.eval_surd(x).ok();
     Some(match c {
         C::Variable(v) => return bases::value(v, x),
-        C::Absolute(a, b) => ratio(at(a)?.sign_real().ok()?, at(b)?.sign_real().ok()?),
+        C::Ratio(a, b) => ratio(at(a)?.sign_real().ok()?, at(b)?.sign_real().ok()?),
         C::Log(..) => return logarithmic(c, x),
         C::Pair(a, b, u, v, base) => {
             if at(b)?.is_zero() || at(v)?.is_zero() {
@@ -215,7 +230,9 @@ pub(super) fn critical_lines(ctx: &VerificationContext<'_>, step: &Step) -> Opti
         return None;
     };
     let var = ctx.target_var?;
-    if let Some(boundary) = radical::Boundary::parse(ctx.original_problem, var) {
+    if !crate::poly::unipoly::coordinate::needs_zero_power_guard(ctx.original_problem)
+        && let Some(boundary) = radical::Boundary::parse(ctx.original_problem, var)
+    {
         let valid = match step.rule.as_str() {
             "ineq_find_critical_points" => boundary.lines(lines),
             "ineq_test_intervals" => boundary
@@ -259,6 +276,8 @@ pub(super) fn critical_lines(ctx: &VerificationContext<'_>, step: &Step) -> Opti
                 let name = Expr::Symbol(SymbolId::new(format!("{var}_{}", i + 1)));
                 line.lhs.as_ref() == Some(&name)
                     && line.kind == crate::ast::CalcKind::ExprChain
+                    && line.var.is_none()
+                    && line.formula.is_none()
                     && line.chain == [x.to_expr()]
             })
     });
@@ -368,15 +387,15 @@ pub(super) fn detail(
     if let Some(f) = Fraction::parse(problem, var) {
         return Some(f.detail(points, intervals).is_some());
     }
-    if crate::poly::unipoly::coordinate::needs_zero_power_guard(problem) {
-        return Some(false);
-    }
     if let Some((op, c)) = coordinates(problem, var) {
         return Some(
             critical(&c)
                 .and_then(|roots| check_points(roots, |x| value(&c, x), op, points, intervals))
                 .is_some(),
         );
+    }
+    if crate::poly::unipoly::coordinate::needs_zero_power_guard(problem) {
+        return Some(false);
     }
     if let Some(boundary) = radical::Boundary::parse(problem, var) {
         return Some(boundary.chart(problem, points, intervals).is_some());
@@ -415,9 +434,6 @@ pub(super) fn check(ctx: &VerificationContext<'_>, step: &Step) -> Option<Verify
     if let Some(ok) = rational_proof(ctx, step) {
         return (!ok).then_some(VerifyFailure::IntervalSignMismatch);
     }
-    if crate::poly::unipoly::coordinate::needs_zero_power_guard(ctx.original_problem) {
-        return Some(VerifyFailure::IntervalSignMismatch);
-    }
     if let Some(var) = ctx.target_var
         && let Some((op, c)) = coordinates(ctx.original_problem, var)
     {
@@ -425,6 +441,9 @@ pub(super) fn check(ctx: &VerificationContext<'_>, step: &Step) -> Option<Verify
             .and_then(|cuts| valid(ctx, step, var, false, cuts, op, |x| value(&c, x)))
             .is_none()
             .then_some(VerifyFailure::IntervalSignMismatch);
+    }
+    if crate::poly::unipoly::coordinate::needs_zero_power_guard(ctx.original_problem) {
+        return Some(VerifyFailure::IntervalSignMismatch);
     }
     ineq_verify::check_interval_sign_proof(ctx, step)
 }

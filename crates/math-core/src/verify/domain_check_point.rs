@@ -45,6 +45,12 @@ pub(in crate::verify) fn constraint_holds(
     }
     let sign = if let Some(value) = exact_eval::eval_at_point(expr, var, point) {
         surd_sign(&value)?
+    } else if matches!(expr, Expr::Add(_))
+        && let Some(s) = crate::verify::ineq_shapes_rad::sign_at(expr, &Expr::int(0), var, point)
+    {
+        // A nested radical need not fit in the field of the sample. Its sign
+        // can still be certified without taking the square root.
+        s
     } else if let Expr::Pow(base, exp) = expr
         && pow_positive_at(base, exp, var, point)
     {

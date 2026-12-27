@@ -7,6 +7,8 @@ use math_core::ast::{
 };
 use math_core::{parse_protocol, solve, to_expr, verify};
 
+#[path = "ineq_poly_rational/guarded.rs"]
+mod guarded;
 #[path = "ineq_poly_rational/holes.rs"]
 mod holes;
 
@@ -15,7 +17,8 @@ fn expression(input: &str) -> Expr {
 }
 
 fn solve_ok(input: &str) -> Solution {
-    let solution = solve(&expression(input), &Opts::default()).unwrap();
+    let solution =
+        solve(&expression(input), &Opts::default()).unwrap_or_else(|e| panic!("{input}: {e:?}"));
     assert!(verify(&solution).passed(), "{input}");
     assert_eq!(solution.confidence, Confidence::Proved, "{input}");
     solution

@@ -78,7 +78,10 @@ pub(crate) fn try_solve(
     let Expr::Rel(op, left, right) = input else {
         return Ok(None);
     };
-    if *op == RelOp::Neq {
+    // Sampling cannot certify that an isolated undefined point was preserved.
+    if *op == RelOp::Neq
+        || (*op != RelOp::Eq && crate::poly::unipoly::coordinate::needs_zero_power_guard(input))
+    {
         return Ok(None);
     }
     let syms = input.free_symbols();
