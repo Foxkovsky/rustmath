@@ -134,8 +134,58 @@ tasks.register<JavaExec>("checkUiTokens") {
     args(roots.map { it.relativeTo(projectDir) })
 }
 
+// Skia uses the host's default font unless Fontconfig is isolated before the fork starts.
+tasks.register<Test>("checkUiGoldens") {
+    group = "verification"
+    description = "Compare paired phone scenes with reviewed lossless images on Linux."
+    val tests = kotlin.targets.getByName("desktop").compilations.getByName("test")
+    dependsOn("desktopTestClasses")
+    testClassesDirs = tests.output.classesDirs
+    classpath = files(tests.output.allOutputs, tests.runtimeDependencyFiles)
+    filter {
+        includeTestsMatching("org.rustmath.ui.UiGalleryTest.keyScreensInBothThemes")
+        includeTestsMatching("org.rustmath.ui.UiGoldensTest")
+    }
+    systemProperty("java.awt.headless", "true")
+    systemProperty("user.language", "en")
+    systemProperty("user.country", "US")
+    val references = file("src/desktopTest/goldens")
+    val report = layout.buildDirectory.dir("reports/ui-goldens").get().asFile
+    inputs.files(fileTree(references)).withPathSensitivity(PathSensitivity.RELATIVE)
+    outputs.dir(report)
+    outputs.upToDateWhen { false }
+    outputs.doNotCacheIf("Verify actual rasterization on the current system") { true }
+    if (System.getProperty("os.name") == "Linux") {
+        val overrideDir = providers.environmentVariable("RUSTMATH_UI_FONT_DIR").orNull
+        val locations = overrideDir?.let { listOf(file(it)) }
+            ?: listOf("truetype/dejavu", "TTF", "dejavu", "dejavu-sans-fonts").map { file("/usr/share/fonts/$it") }
+        val names = listOf("DejaVuSans.ttf", "DejaVuSans-Bold.ttf")
+        val dir = locations.firstOrNull { location -> names.all { location.resolve(it).isFile } }
+        if (dir != null) inputs.files(names.map { dir.resolve(it) }).withPathSensitivity(PathSensitivity.NAME_ONLY)
+        systemProperty("rustmath.goldens.dir", references.absolutePath)
+        systemProperty("rustmath.goldens.report", report.absolutePath)
+        doFirst {
+            checkNotNull(dir) { "Install DejaVu Sans regular and bold, or set RUSTMATH_UI_FONT_DIR." }
+            val fonts = temporaryDir.resolve("fonts").apply { mkdirs() }
+            for (name in names) dir.resolve(name).copyTo(fonts.resolve(name), overwrite = true)
+            val config = temporaryDir.resolve("fonts.conf")
+            config.writeText(
+                """<fontconfig>
+                   <dir prefix="relative">fonts</dir>
+                   <cachedir prefix="xdg">fontconfig</cachedir>
+                   <alias><family>sans-serif</family><prefer><family>DejaVu Sans</family></prefer></alias>
+                 </fontconfig>""",
+            )
+            environment("FONTCONFIG_FILE", config.absolutePath)
+            environment("XDG_CACHE_HOME", temporaryDir.resolve("cache").absolutePath)
+        }
+    } else {
+        doFirst { logger.warn("Running paired scene tests only. Linux is required to compare reference pixels.") }
+    }
+}
+
 tasks.named("check") {
-    dependsOn("checkKotlinModularity", "checkUiTokens")
+    dependsOn("checkKotlinModularity", "checkUiTokens", "checkUiGoldens")
 }
 
 // A rendered controller persists the document immediately. Keep every test
@@ -173,7 +223,7 @@ tasks.register("exportAuditClasspath") {
 tasks.withType<Test>().configureEach {
     doFirst { systemProperty("rustmath.storage.dir", isolatedStorage().absolutePath) }
     val gallery = providers.environmentVariable("RUSTMATH_GALLERY_OUT_DIR")
-    if (gallery.isPresent) {
+    if (name == "desktopTest" && gallery.isPresent) {
         outputs.upToDateWhen { false }
         outputs.doNotCacheIf("Gallery output must be rendered on this machine") { true }
         systemProperty("rustmath.gallery.outDir", gallery.get())

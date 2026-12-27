@@ -87,12 +87,22 @@ class UiGalleryTest {
 
     @Test
     fun keyScreensInBothThemes() {
-        pair("input", LocaleDto.RU) { strings ->
+        val frames = pair("input", LocaleDto.RU) { strings ->
             InputScreen(controller(LocaleDto.RU, quadratic), strings, {}, {}, {}, {})
-        }
-        pair("steps") { strings ->
+        } + pair("steps") { strings ->
             StepsScreen(quadratic, 0, strings, {}, {}, {}, onOpenInEditor = {})
+        } + pair("examples", LocaleDto.RU) { strings ->
+            ExamplesSheet(LocaleDto.RU, strings, {}, {}, rememberModalBottomSheetState(skipPartiallyExpanded = true))
+        } + pair("plot", height = 468) { strings ->
+            InteractivePlotCard(graph, strings, modifier = Modifier.padding(12.dp), onCollapse = {})
         }
+        val directory = System.getProperty("rustmath.goldens.dir") ?: return
+        val report = File(requireNotNull(System.getProperty("rustmath.goldens.report")))
+        verifyUiGoldens(frames, File(directory), report)
+    }
+
+    @Test
+    fun otherPhoneLayoutsInBothThemes() {
         pair("landscape", LocaleDto.RU, width = 680, height = 272, fontScale = 1.4f) { strings ->
             InputScreen(controller(LocaleDto.RU, quadratic), strings, {}, {}, {}, {})
         }
@@ -117,12 +127,6 @@ class UiGalleryTest {
         pair("settings", LocaleDto.RU) { strings ->
             SettingsSheet(controller(LocaleDto.RU), strings, {}, rememberModalBottomSheetState(skipPartiallyExpanded = true))
         }
-        pair("examples", LocaleDto.RU) { strings ->
-            ExamplesSheet(LocaleDto.RU, strings, {}, {}, rememberModalBottomSheetState(skipPartiallyExpanded = true))
-        }
-        pair("plot", height = 468) { strings ->
-            InteractivePlotCard(graph, strings, modifier = Modifier.padding(12.dp), onCollapse = {})
-        }
         val error = SolveResponse(error = SolveErrorDto(ErrorCodeDto.OUT_OF_SCOPE, "This problem is outside the supported scope"))
         pair("error", width = 320, height = 928, fontScale = 1.4f) { strings ->
             InputScreen(controller(LocaleDto.EN, error), strings, {}, {}, {}, {})
@@ -139,7 +143,7 @@ class UiGalleryTest {
         height: Int = 828,
         fontScale: Float = 1f,
         content: @Composable (UiStrings) -> Unit,
-    ) {
+    ): Map<String, ByteArray> {
         val strings = uiStringsFor(locale)
         val frames = listOf(ThemeMode.LIGHT, ThemeMode.DARK).map { theme ->
             val scene = ImageComposeScene(width, height, Density(1f, fontScale)) {
@@ -166,9 +170,10 @@ class UiGalleryTest {
                 File(dir).mkdirs()
                 File(dir, "$id.png").writeBytes(bytes)
             }
-            bytes
+            id to bytes
         }
-        assertFalse(frames.first().contentEquals(frames.last()), "No theme change in $name")
+        assertFalse(frames.first().second.contentEquals(frames.last().second), "No theme change in $name")
+        return frames.toMap()
     }
 
     @Composable

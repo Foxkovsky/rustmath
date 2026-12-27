@@ -7,7 +7,7 @@ help:
 	@echo "make fmt        - check Rust formatting"
 	@echo "make lint       - run cargo clippy with -D warnings"
 	@echo "make modularity - enforce file LOC caps and crate boundaries"
-	@echo "make ui-check   - check UI tokens in the shared application"
+	@echo "make ui-check   - check UI tokens and paired light/dark screenshots"
 	@echo "make test       - run workspace Rust tests (excluding Python math-oracle)"
 	@echo "make matrix-check - verify the generated topic coverage document"
 	@echo "make oracle     - run offline SymPy 1.14.0 differential tests (dev-only)"
@@ -77,7 +77,7 @@ deny:
 	fi
 
 ui-check:
-	cd app && ./gradlew :shared:checkUiTokens
+	cd app && ./gradlew :shared:checkUiTokens :shared:checkUiGoldens
 
 ci: fmt lint modularity ui-check test matrix-check
 	@echo "Local CI passed."
