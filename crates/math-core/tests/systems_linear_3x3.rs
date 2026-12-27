@@ -246,10 +246,10 @@ rejects!(
     ),
     (
         parametric_system_needs_unknowns,
-        "{system({=({a*x+y},{1})},{=({x+a*y},{1})})}",
+        "{system({=({u*v+w},{1})},{=({v+u*w},{1})})}",
         Unsupported::NeedsAssumption {
             reason: "parametric_system_specify_unknowns",
-            symbols: vec![SymbolId::new("a"), SymbolId::new("x"), SymbolId::new("y")],
+            symbols: vec![SymbolId::new("u"), SymbolId::new("v"), SymbolId::new("w")],
         }
     ),
 );

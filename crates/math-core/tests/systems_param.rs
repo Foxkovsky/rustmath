@@ -246,16 +246,27 @@ fn flagship_witnesses_select_one_branch() {
 }
 #[test]
 fn flagship_witness_answers_match_numeric() {
-    let solution = solve_system(FLAGSHIP, &["x", "y"]);
     let problem = expr(FLAGSHIP);
-    for a in [1, -1, 0, 2] {
-        let bindings = values(&[("a", a)]);
-        assert_branch_matches_numeric(
-            matching(branches(&solution), &bindings),
-            &problem,
-            &bindings,
-            &["x", "y"],
+    // Compare solutions, not proof syntax. The inferred and explicit routes
+    // use different elimination steps, including at the two singularities.
+    for options in [Opts::default(), opts(&["x", "y"])] {
+        let solution = solve(&problem, &options).unwrap();
+        assert!(verify(&solution).passed());
+        assert_eq!(solution.method, MethodId::SystemParametric);
+        assert_eq!(
+            solution.target_vars,
+            [SymbolId::new("x"), SymbolId::new("y")]
         );
+        assert_eq!(branches(&solution).len(), 3);
+        for a in -3..=3 {
+            let bindings = values(&[("a", a)]);
+            assert_branch_matches_numeric(
+                matching(branches(&solution), &bindings),
+                &problem,
+                &bindings,
+                &["x", "y"],
+            );
+        }
     }
 }
 #[test]
