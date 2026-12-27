@@ -38,7 +38,7 @@ fn states(
                 )
             })
             .collect(),
-        (Goal::Strict | Goal::Common, [Scalar(a), Scalar(b)]) => a
+        (Goal::Strict | Goal::Common | Goal::Derivative, [Scalar(a), Scalar(b)]) => a
             .compare(b, line, m)?
             .into_iter()
             .map(|s| {
@@ -62,7 +62,7 @@ fn agrees(goal: Goal, cell: &Cell) -> bool {
         Goal::Solutions => (cell.left == True) == (cell.right == True),
         Goal::Implies => cell.left != True || cell.right == True,
         Goal::Common if !cell.left.is_defined() || !cell.right.is_defined() => true,
-        Goal::Strict | Goal::Common => {
+        Goal::Strict | Goal::Common | Goal::Derivative => {
             cell.left == cell.right && (cell.left != Defined || cell.order == Order::Zero)
         }
     }
@@ -71,8 +71,10 @@ fn agrees(goal: Goal, cell: &Cell) -> bool {
 fn decide(goal: Goal, cells: &[Cell]) -> Decision {
     let mut admitted = false;
     let mut common = false;
+    let mut source = false;
     for (i, c) in cells.iter().enumerate().filter(|(_, c)| c.admitted) {
         admitted = true;
+        source |= c.left.is_defined();
         common |= c.left.is_defined() && c.right.is_defined();
         if !agrees(goal, c) {
             return Decision::Counterexample { cell: i };
@@ -80,6 +82,8 @@ fn decide(goal: Goal, cells: &[Cell]) -> Decision {
     }
     if !admitted {
         Decision::InconsistentAssumptions
+    } else if goal == Goal::Derivative && !source {
+        Decision::EmptyDerivativeDomain
     } else if goal == Goal::Common && !common {
         Decision::NoCommonDomain
     } else {
@@ -91,7 +95,7 @@ pub(super) fn evaluate(request: &Request, line: &Line, m: &mut Meter<'_>) -> Res
     m.pay(line.len(), line.len().saturating_mul(2 * size_of::<Cell>()))?;
     let mut admitted = vec![true; line.len()];
     for assumption in &request.assumptions {
-        let Value::Predicate(test) = read(assumption, &request.variable, line, m)? else {
+        let Value::Predicate(test) = read(assumption, &request.variable, line, m, false)? else {
             return Err(CertError::UnexpectedSideConditions);
         };
         for (ok, v) in admitted.iter_mut().zip(test) {
@@ -101,7 +105,16 @@ pub(super) fn evaluate(request: &Request, line: &Line, m: &mut Meter<'_>) -> Res
     let inputs = request
         .inputs
         .iter()
-        .map(|p| read(p, &request.variable, line, m))
+        .enumerate()
+        .map(|(i, p)| {
+            read(
+                p,
+                &request.variable,
+                line,
+                m,
+                i == 0 && request.goal == Goal::Derivative,
+            )
+        })
         .collect::<Result<Vec<_>>>()?;
     let states = states(&inputs, request.goal, line, m)?;
     if states.len() != line.len() {

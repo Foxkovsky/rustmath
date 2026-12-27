@@ -61,6 +61,7 @@ accepting the answer.
 | `verify_chain` | Verify a proof graph, case coverage, filters and final answer |
 | `solve` | Compute all true points of a real predicate |
 | `analyze` | Determine the domain, zeros and signs of a scalar |
+| `differentiate` | Compute or verify the derivative of a rational function with its original domain |
 | `simplify`, `transform` | Generate or check a rational rewrite with domain restrictions |
 | `verify_certificate` | Independently replay the supplied certificate against a separately specified question |
 | `session` | Manage explicit, process-local contexts |
@@ -69,6 +70,22 @@ See the [native API](RUST_API.md) for proof semantics. Supply
 `interpretation` (school or programmable), a LaTeX `variable` and
 `assumptions` as needed. For a certificate pass `goal`, `left`, optional
 `right` and `certificate`. Supply the original context.
+
+For `differentiate`, pass `expression` alone to generate a derivative.
+To check proposed work add `candidate` and optional `guards`. Asking for
+`detail` equal to `proof` returns independent `domain_check` and
+`value_check` evidence when a value can be certified. Supply the guards
+as additional assumptions only for replay of the value check, after
+verifying the domain check against the original premises.
+
+```json
+{
+  "name": "differentiate",
+  "arguments": {
+    "expression": "\\frac{x^3}{x}", "candidate": "2x", "guards": ["x\\ne0"]
+  }
+}
+```
 
 ## Reading responses
 

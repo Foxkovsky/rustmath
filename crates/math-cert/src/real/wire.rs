@@ -21,6 +21,9 @@ pub enum Goal {
     Strict,
     /// Agree wherever both operands are defined. Requires nonempty intersection.
     Common,
+    /// The right side has the source domain and equals the derivative
+    /// of the left rational expression at each admitted point of it.
+    Derivative,
     /// The two predicates have the same set of true points.
     Solutions,
     /// Each true point of the first predicate satisfies the second.
@@ -153,6 +156,7 @@ pub enum Decision {
     Counterexample { cell: usize },
     InconsistentAssumptions,
     NoCommonDomain,
+    EmptyDerivativeDomain,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]

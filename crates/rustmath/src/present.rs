@@ -230,6 +230,7 @@ pub(crate) fn conclude(cert: &Certificate, predicate: bool, b: &mut Budget) -> R
         Decision::InconsistentAssumptions => {
             (Status::Unknown, Some("inconsistent_assumptions"), None)
         }
+        Decision::EmptyDerivativeDomain => (Status::Unknown, Some("empty_domain"), None),
         Decision::NoCommonDomain => (Status::Unknown, Some("no_common_domain"), None),
     };
     let pair = cert.request.inputs.len() == 2;

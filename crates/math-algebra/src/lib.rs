@@ -5,7 +5,7 @@
 
 mod lower;
 mod to_expr;
-pub use lower::{cover, reduce};
+pub use lower::{cover, cover_derivative, reduce};
 mod number;
 mod poly;
 mod rational;

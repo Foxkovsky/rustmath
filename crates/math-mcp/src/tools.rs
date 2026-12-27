@@ -36,7 +36,7 @@ fn info() -> Value {
         "tools":catalog::list().iter().map(|t|t["name"].clone()).collect::<Vec<_>>(),
         "domain":"one real variable and exact rational coefficients",
         "supported":["integer powers","outer absolute value or principal square root of a rational function",
-            "comparisons and three-valued logic","exact real solutions","scoped proof graphs","verified step and chain repairs","rational simplification"],
+            "comparisons and three-valued logic","exact real solutions","scoped proof graphs","verified step and chain repairs","rational simplification","rational derivatives with domain checks"],
         "limits":{"frame_bytes":crate::wire::MAX_LINE,"response_bytes":crate::wire::MAX_OUTPUT,
             "json_tokens":crate::wire::MAX_TOKENS,"id_bytes":crate::wire::MAX_ID,
             "input_bytes":l.input_bytes,"output_bytes":l.output_bytes,"operations":l.operations,"timeout_ms":l.timeout.as_millis(),
@@ -107,7 +107,7 @@ fn run(
     let right = || field(args, "right");
     let relation = || -> Result<Query<'_>> {
         let goal = read(args, "goal")?.unwrap_or(Goal::Strict);
-        if matches!(goal, Goal::Solve | Goal::Sign) {
+        if matches!(goal, Goal::Solve | Goal::Sign | Goal::Derivative) {
             return Err(Error::Invalid("expected a binary comparison goal"));
         }
         Ok(Query::compare(goal, left()?, right()?))
@@ -132,11 +132,7 @@ fn run(
         }
         "solve" => view.checked(&s.solve(expr()?, b)?),
         "simplify" => view.rewrite(&s.simplify(expr()?, b)?),
-        "transform" => {
-            let conditions: Vec<String> = read(args, "guards")?.unwrap_or_default();
-            let guards = conditions.iter().map(String::as_str).collect::<Vec<_>>();
-            view.rewrite(&s.check_rewrite(left()?, right()?, &guards, b)?)
-        }
+        "transform" | "differentiate" => view.rewrite(&transform(&s, spec.name, args, b)?),
         "analyze" => view.checked(&s.run(Query::sign(expr()?), b)?),
         "verify_certificate" => {
             let goal = read(args, "goal")?.ok_or(Error::Invalid("missing goal"))?;
@@ -150,6 +146,27 @@ fn run(
         }
         _ => return Err(Error::Invariant("no handler for this tool")),
     })
+}
+
+fn transform(
+    s: &Session,
+    name: &str,
+    args: &Value,
+    b: &mut Budget,
+) -> Result<rustmath::RewriteCheck> {
+    let conditions: Vec<String> = read(args, "guards")?.unwrap_or_default();
+    let guards = conditions.iter().map(String::as_str).collect::<Vec<_>>();
+    if name == "transform" {
+        return s.check_rewrite(field(args, "left")?, field(args, "right")?, &guards, b);
+    }
+    let source = field(args, "expression")?;
+    if args.get("candidate").is_some() {
+        s.check_derivative(source, field(args, "candidate")?, &guards, b)
+    } else if args.get("guards").is_none() {
+        s.differentiate(source, b)
+    } else {
+        Err(Error::Invalid("guards require an explicit candidate"))
+    }
 }
 
 fn parse_info(s: &Session, expression: &str, b: &mut Budget) -> Result<Value> {

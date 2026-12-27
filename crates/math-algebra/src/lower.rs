@@ -199,12 +199,40 @@ pub fn cover(
     b: &mut Budget,
 ) -> Result<Partition> {
     let mut set = Cover::default();
+    let lhs = set.read(left, target, b)?;
+    finish(set, lhs, right, assumptions, target, b)
+}
+
+/// Construct comparison boundaries for the derivative on the original
+/// domain. Conditions restrict where the claim is checked, never the
+/// independent variable while taking the derivative.
+pub fn cover_derivative(
+    source: &Expr,
+    candidate: &Expr,
+    assumptions: &[Expr],
+    target: &str,
+    b: &mut Budget,
+) -> Result<Partition> {
+    let original = reduce(source, target, b)?;
+    let mut set = Cover::default();
+    set.domain(&original, b)?;
+    let lhs = Item::Value(Form::Plain, original.derivative(b)?);
+    finish(set, lhs, Some(candidate), assumptions, target, b)
+}
+
+fn finish(
+    mut set: Cover,
+    lhs: Item,
+    right: Option<&Expr>,
+    assumptions: &[Expr],
+    target: &str,
+    b: &mut Budget,
+) -> Result<Partition> {
     for a in assumptions {
         if !matches!(set.read(a, target, b)?, Item::Predicate) {
             return Err(Error::Unsupported("an assumption must be a predicate"));
         }
     }
-    let lhs = set.read(left, target, b)?;
     match right {
         Some(r) => {
             let rhs = set.read(r, target, b)?;

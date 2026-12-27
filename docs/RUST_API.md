@@ -30,6 +30,7 @@ fn check() -> Result<()> {
 | --- | --- |
 | `session.solve(p, budget)` | All true points of a predicate, including isolated points |
 | `Query::sign(x)` | Positive, zero and negative sets of a scalar, with its domain |
+| `Query::derivative(f,d)` | Same domain and exact values for the derivative of `f` and the expression `d` |
 | `Goal::Strict` | Same domain and values, including undefinedness of predicates |
 | `Goal::Common` | Same values on a nonempty overlap, with both domains reported |
 | `Goal::Solutions` | Equal sets of true points of two predicates |
@@ -99,6 +100,21 @@ Each obligation has its own checked statement. Failure of a sufficient
 condition for a rule leaves the independent assessment of the proposition
 intact. `needs_reverse_check()` reports extra candidates after a valid
 implication.
+
+## Differentiation
+
+`Session::differentiate` computes the derivative of a univariate rational
+expression over the reals. `Session::check_derivative` checks a supplied
+candidate and optional guards. Both return a `RewriteCheck` with the domain,
+all required guards and separate checks for domain and value. To verify a
+claim without guards use `Session::run(Query::derivative(f,d), budget)`.
+
+For `\frac{x^3}{x}` the result is `2 \cdot x` subject to `x\ne0`. Dropping
+the guard would extend the domain. The checker differentiates the original
+expression before restricting comparisons by assumptions, even when the
+context admits only a single point. An empty source domain cannot produce
+a certified derivative. The candidate must be defined precisely on the
+original domain after applying any proposed guards.
 
 ## Checking a derivation
 

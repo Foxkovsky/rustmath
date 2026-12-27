@@ -37,6 +37,8 @@ different trust boundaries.
   solutions, signs, equivalence, implication and counterexamples. A single
   free real variable is supported by this route. Multi-variable statements,
   nonalgebraic functions and general operations on radicals remain outside it.
+  The checked calculus route handles derivatives of univariate rational
+  expressions, including cancellations, poles and negative exponents.
 
 - `math-tutor` derives real affine equations over rational coefficients.
   It checks the original answer in both preview and full presentations.

@@ -134,7 +134,7 @@ impl View {
     }
 
     pub fn rewrite(&self, r: &RewriteCheck) -> Value {
-        let mut out = json!({"status":r.status(),"domain":r.domain(),"guards":r.guards(),
+        let mut out = json!({"status":r.status(),"goal":r.goal(),"domain":r.domain(),"guards":r.guards(),
             "value":r.value(),"domain_claim":r.domain_check().statement()});
         let full =
             self.show(Part::Obligations) || self.show(Part::Certificate) || self.show(Part::Cells);
@@ -145,7 +145,7 @@ impl View {
             if full || eq.conclusion().status != Status::Certified {
                 out["value_check"] = self.checked(eq)
             }
-        } else if r.status() == Status::Certified {
+        } else if r.domain_check().conclusion().status == Status::Certified {
             out["reason"] = json!("empty_domain")
         }
         out

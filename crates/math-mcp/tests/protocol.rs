@@ -266,3 +266,33 @@ fn recheck_the_repaired_graph_as_a_fresh_request() -> Result {
     assert_eq!(direct["step_count"], 2);
     Ok(())
 }
+
+#[test]
+fn derivative_domain_and_value_can_be_replayed_independently() -> Result {
+    let mut c = Client::new()?;
+    let f = r"\frac{x^3}{x}";
+    let data = c.call("differentiate", json!({"expression":f,"detail":"proof"}))?;
+    assert_eq!(data["goal"], "derivative");
+    assert_eq!(data["value"], r"2 \cdot x");
+    assert_eq!(data["domain"], r"(-\infty,0) \cup (0,\infty)");
+    for key in ["domain_check", "value_check"] {
+        let mut args = data[key]["claim"].clone();
+        args.as_object_mut().ok_or("missing claim")?.remove("mode");
+        args["certificate"] = data[key]["certificate"].clone();
+        let replay = c.call("verify_certificate", args)?;
+        assert_eq!(replay["status"], "certified");
+    }
+    let raw = c.call("differentiate", json!({"expression":f,"candidate":"2x"}))?;
+    assert_eq!(raw["status"], "disproved");
+    let explicit = c.call(
+        "differentiate",
+        json!({"expression":f,"candidate":"2x","guards":[r"x\ne0"]}),
+    )?;
+    assert_eq!(explicit["status"], "certified");
+    c.invoke(
+        "differentiate",
+        json!({"expression":"x","guards":["x>0"]}),
+        true,
+    )?;
+    Ok(())
+}

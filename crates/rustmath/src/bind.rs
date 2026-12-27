@@ -113,6 +113,7 @@ pub(crate) fn request(
     match (goal, xs) {
         (Goal::Solve, [x]) if predicate(x) => {}
         (Goal::Sign, [x]) if !predicate(x) => {}
+        (Goal::Derivative, [x, y]) if !predicate(x) && !predicate(y) => {}
         (Goal::Solutions | Goal::Implies, [x, y]) if predicate(x) && predicate(y) => {}
         (Goal::Strict | Goal::Common, [x, y]) if predicate(x) == predicate(y) => {}
         _ => {

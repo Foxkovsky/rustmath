@@ -105,6 +105,11 @@ impl Session {
         reason: Option<&Reason>,
         b: &mut Budget,
     ) -> Result<StepCheck> {
+        if goal == Goal::Derivative {
+            return Err(Error::Invalid(
+                "use a derivative query for a calculus claim",
+            ));
+        }
         let [from, to] = xs else {
             return Err(Error::Invalid("a step needs two expressions"));
         };

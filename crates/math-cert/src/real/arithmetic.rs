@@ -71,6 +71,11 @@ impl Meter<'_> {
         Ok(poly_q::poly_eval(p, q, self.bits())?.sign_i8())
     }
 
+    pub(super) fn derivative(&mut self, p: &[Q]) -> Result<P> {
+        self.coefficients(p.len())?;
+        poly_q::poly_deriv(p, self.bits())
+    }
+
     pub(super) fn combine(&mut self, a: &[Q], b: &[Q], minus: bool) -> Result<P> {
         self.coefficients(a.len().max(b.len()))?;
         if minus {

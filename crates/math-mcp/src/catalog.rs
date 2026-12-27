@@ -30,6 +30,7 @@ tools! {
     "solve": "Find the complete real truth set of one LaTeX predicate, including isolated solutions and domain exclusions.", ["expression"], [];
     "simplify": "Normalize a rational expression and retain all nonzero conditions. Check domain and equality independently.", ["expression"], [];
     "transform": "Check a proposed guarded rewrite. Supply the original left, candidate right and optional guards in LaTeX.", ["left","right"], ["guards"];
+    "differentiate": "Differentiate a rational function on its original real domain or verify a candidate with its guards. See both the domain and value obligations.", ["expression"], ["candidate","guards"];
     "analyze": "Partition a real scalar expression into its domain, zeros and positive and negative sets.", ["expression"], [];
     "verify_certificate": "Replay a certificate against a separately supplied LaTeX claim, intent and assumptions. For solve or sign use only left.", ["goal","left","certificate"], ["right"];
     "session": "Manage explicit local contexts. Open a session, assume premises, snapshot, fork, restore, inspect or close. Stateless calls inherit nothing.", ["action"], ["snapshot"];
@@ -153,10 +154,17 @@ fn property(key: &str, tool: &str) -> Value {
     match key {
         "review" => strings(&["validate", "diagnose", "repair"]),
         "goal" if tool == "verify_chain" => strings(&["strict", "solutions"]),
-        "goal" if tool == "verify_certificate" => {
-            strings(&["sign", "solve", "strict", "common", "solutions", "implies"])
-        }
+        "goal" if tool == "verify_certificate" => strings(&[
+            "sign",
+            "solve",
+            "derivative",
+            "strict",
+            "common",
+            "solutions",
+            "implies",
+        ]),
         "goal" => relation(),
+        "candidate" => text("A proposed derivative in LaTeX"),
         "steps" => json!({"type":"array","minItems":1,"items":link()}),
         "reason" => reason(),
         "assumptions" | "guards" => array(text("LaTeX predicate")),

@@ -30,6 +30,11 @@ impl<'a> Query<'a> {
         }
     }
 
+    /// Require the same domain and check every value of the proposed derivative.
+    pub fn derivative(source: &'a str, candidate: &'a str) -> Self {
+        Self::compare(Goal::Derivative, source, candidate)
+    }
+
     pub fn compare(goal: Goal, left: &'a str, right: &'a str) -> Self {
         Self {
             goal,
@@ -155,13 +160,18 @@ impl Session {
 
     pub(crate) fn prove(&self, goal: Goal, inputs: &[Expr], b: &mut Budget) -> Result<Checked> {
         let request = bind::request(self, goal, inputs, b)?;
-        let partition = math_algebra::cover(
-            &inputs[0],
-            inputs.get(1),
-            self.context.assumptions(),
-            &request.variable,
-            b,
-        )?;
+        let assumptions = self.context.assumptions();
+        let partition = if goal == Goal::Derivative {
+            math_algebra::cover_derivative(
+                &inputs[0],
+                &inputs[1],
+                assumptions,
+                &request.variable,
+                b,
+            )?
+        } else {
+            math_algebra::cover(&inputs[0], inputs.get(1), assumptions, &request.variable, b)?
+        };
         let witness = bind::witness(partition, b)?;
         let report = replay(&request, None, &witness, b)?;
         let evidence = Certificate {

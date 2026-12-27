@@ -75,6 +75,15 @@ and assumptions. Programs are flat with backward edges, a single final
 root and no unreachable instructions. Coefficients use reduced rationals
 in ascending power order.
 
+For `derivative` the checker first reconstructs an unreduced rational
+pair `P,Q` and its original exclusions. It computes the polynomials
+`P'Q−PQ'` and `Q²` independently, then compares this quotient to the
+candidate on every admitted cell. The domains must agree. Restricting
+the comparison to an isolated point does not make the variable constant.
+A radical in the source is rejected even if squaring would eliminate it.
+The producer numbers instructions in head-first, left-to-right postorder,
+independent of insertion order or unused nodes in a producer arena.
+
 The current fragment covers rational arithmetic with integer powers,
 a square root or absolute value around a rational function, even integral
 powers of those forms with their original domains, comparisons,

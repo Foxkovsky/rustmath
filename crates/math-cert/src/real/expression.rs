@@ -50,6 +50,19 @@ impl Scalar {
         }
     }
 
+    /// Differentiate the unreduced pair. All original undefined points
+    /// remain excluded, even when both polynomials share a factor.
+    fn derivative(self, m: &mut Meter<'_>) -> Result<Self> {
+        self.plain()?;
+        let dp = m.derivative(&self.p)?;
+        let dq = m.derivative(&self.q)?;
+        let l = m.product(&dp, &self.q)?;
+        let r = m.product(&self.p, &dq)?;
+        let numerator = m.combine(&l, &r, true)?;
+        let denominator = m.product(&self.q, &self.q)?;
+        Ok(Self::checked(numerator, denominator, self.valid))
+    }
+
     fn plain(&self) -> Result<()> {
         if self.form != Form::Plain {
             return Err(CertError::UnsupportedOperator);
@@ -339,7 +352,13 @@ fn apply(op: Op, args: &[&Value], line: &Line, m: &mut Meter<'_>) -> Result<Valu
     Ok(result)
 }
 
-pub(super) fn read(program: &Program, var: &str, line: &Line, m: &mut Meter<'_>) -> Result<Value> {
+pub(super) fn read(
+    program: &Program,
+    var: &str,
+    line: &Line,
+    m: &mut Meter<'_>,
+    differentiate: bool,
+) -> Result<Value> {
     let n = program.terms.len();
     if n == 0 {
         return Err(CertError::MalformedEnvelope("empty_program"));
@@ -380,12 +399,34 @@ pub(super) fn read(program: &Program, var: &str, line: &Line, m: &mut Meter<'_>)
         if depths[i] > m.limit.arithmetic.max_depth {
             return Err(CertError::BudgetExceeded("depth"));
         }
+        // A squared radical could otherwise masquerade as an ordinary
+        // quotient with a closed endpoint. This rule assumes an open domain.
+        if differentiate
+            && matches!(
+                v,
+                Value::Scalar(Scalar {
+                    form: Form::Sqrt,
+                    ..
+                })
+            )
+        {
+            return Err(CertError::UnsupportedOperator);
+        }
         values.push(v);
     }
     if used[..n - 1].iter().any(|v| !*v) {
         return Err(CertError::MalformedEnvelope("unreachable_term"));
     }
-    values
-        .pop()
-        .ok_or(CertError::MalformedEnvelope("empty_program"))
+    finish_program(values.pop(), differentiate, m)
+}
+
+fn finish_program(root: Option<Value>, differentiate: bool, m: &mut Meter<'_>) -> Result<Value> {
+    let root = root.ok_or(CertError::MalformedEnvelope("empty_program"))?;
+    if !differentiate {
+        return Ok(root);
+    }
+    let Value::Scalar(x) = root else {
+        return Err(CertError::ProblemConclusionMismatch);
+    };
+    Ok(Value::Scalar(x.derivative(m)?))
 }
