@@ -11,6 +11,7 @@ use core::cmp::Ordering;
 use crate::ast::{Domain, Expr, RelOp, Step, SymbolId, VerifyFailure};
 use crate::canon::surd::QuadSurd;
 use crate::num::Rat;
+use crate::poly::unipoly::UniPoly;
 
 use self::helpers::{
     AtomCtx, PrimeVec, base_pow_surd_tcb, find_atom_tcb, frac_roots_sturm, replace_log_atom_tcb,
@@ -23,26 +24,37 @@ use super::exp_log_ext_verify::{
 };
 use super::exp_subst_common::opaque_diff_is_zero;
 use super::exp_subst_eval::{
-    eval_const_exp_rat, rat_expr, scale_vec, substituted_exp_surd_equal, vec_to_const_rat,
+    const_base_primes, eval_const_exp_rat, rat_expr, rat_prime_vec, scale_vec,
+    substituted_exp_surd_equal, vec_ratio, vec_to_const_rat,
 };
 use super::solution::difference_expr;
 use super::{domain_check, eval, exact_eval, interval_scan, rational_eval};
+
+/// Unknown evaluations cannot be used to discard a candidate in a
+/// transformation claiming equivalence in both directions.
+fn retain_proven(
+    roots: Vec<QuadSurd>,
+    test: impl Fn(&QuadSurd) -> Option<bool>,
+) -> Option<Vec<QuadSurd>> {
+    let mut out = Vec::new();
+    for root in roots {
+        if test(&root)? {
+            out.push(root);
+        }
+    }
+    Some(out)
+}
 
 fn solve_t_roots_rad_or_log(tl: &Expr, tr: &Expr, t_sym: &SymbolId) -> Option<Vec<QuadSurd>> {
     if let Some((rad, rhs)) = interval_scan::isolated_single_sqrt(tl, tr)
         .or_else(|| interval_scan::isolated_single_sqrt(tr, tl))
     {
         let rs = frac_roots_sturm(&rad, &Expr::pow(rhs.clone(), Expr::int(2)), t_sym)?;
-        let nonneg = |e: &Expr, r: &QuadSurd| {
-            exact_eval::eval_at_point(e, t_sym, r)
-                .and_then(|v| v.sign_real().ok())
-                .is_some_and(|s| s != Ordering::Less)
-        };
-        return Some(
-            rs.into_iter()
-                .filter(|r| nonneg(&rad, r) && nonneg(&rhs, r))
-                .collect(),
-        );
+        let sign =
+            |e: &Expr, r: &QuadSurd| exact_eval::eval_at_point(e, t_sym, r)?.sign_real().ok();
+        return retain_proven(rs, |r| {
+            Some(!sign(&rad, r)?.is_lt() && !sign(&rhs, r)?.is_lt())
+        });
     }
     if let Some((a, b, c)) = super::radical_imply::split_two_sqrts(tl, tr) {
         let rs = frac_roots_sturm(
@@ -50,11 +62,9 @@ fn solve_t_roots_rad_or_log(tl: &Expr, tr: &Expr, t_sym: &SymbolId) -> Option<Ve
             &Expr::int(0),
             t_sym,
         )?;
-        return Some(
-            rs.into_iter()
-                .filter(|r| super::radical_empty::satisfies_at_surd(tl, tr, t_sym, r) == Some(true))
-                .collect(),
-        );
+        return retain_proven(rs, |r| {
+            super::radical_empty::satisfies_at_surd(tl, tr, t_sym, r)
+        });
     }
     let (el, er) = super::log_eq_reduce_verify::exponentiate_same_base_tcb(tl, tr)?;
     let rs = frac_roots_sturm(&el, &er, t_sym)?;
@@ -62,16 +72,18 @@ fn solve_t_roots_rad_or_log(tl: &Expr, tr: &Expr, t_sym: &SymbolId) -> Option<Ve
     for side in [tl, tr] {
         collect_log_args(side, &mut args);
     }
-    Some(
-        rs.into_iter()
-            .filter(|r| {
-                args.iter().all(|a| {
-                    exact_eval::eval_at_point(a, t_sym, r).and_then(|v| v.sign_real().ok())
-                        == Some(Ordering::Greater)
-                })
-            })
-            .collect(),
-    )
+    retain_proven(rs, |r| {
+        for a in &args {
+            if !exact_eval::eval_at_point(a, t_sym, r)?
+                .sign_real()
+                .ok()?
+                .is_gt()
+            {
+                return Some(false);
+            }
+        }
+        Some(true)
+    })
 }
 
 fn solve_t_roots_tcb(
@@ -81,15 +93,21 @@ fn solve_t_roots_tcb(
     denoms: &[Expr],
 ) -> Option<Vec<QuadSurd>> {
     let rs = frac_roots_sturm(tl, tr, t_sym)
+        .or_else(|| {
+            let (poly, _) =
+                super::exp_subst_common::prime_polynomial(tl, tr, |e| strict_polynomial(e, t_sym))?;
+            super::interval_roots::certified_cuts(&poly)
+        })
         .or_else(|| solve_surd_poly_t(tl, tr, t_sym))
         .or_else(|| solve_t_roots_rad_or_log(tl, tr, t_sym))?;
     let mut out = Vec::new();
-    for r in rs {
-        if !denoms
-            .iter()
-            .any(|d| exact_eval::eval_at_point(d, t_sym, &r).is_some_and(|v| v.is_zero()))
-            && !out.contains(&r)
-        {
+    'roots: for r in rs {
+        for d in denoms {
+            if exact_eval::eval_at_point(d, t_sym, &r)?.is_zero() {
+                continue 'roots;
+            }
+        }
+        if !out.contains(&r) {
             out.push(r);
         }
     }
@@ -181,7 +199,16 @@ fn bijective_match<A, B>(expected: &[A], claimed: &[B], eq: impl Fn(&A, &B) -> b
     })
 }
 
-fn parse_monotone_exp_atom(atom: &Expr, var: &SymbolId) -> Option<(Rat, Rat)> {
+fn strict_polynomial(e: &Expr, var: &SymbolId) -> Option<UniPoly> {
+    if crate::poly::unipoly::coordinate::needs_zero_power_guard(e) {
+        return None;
+    }
+    UniPoly::from_expr(e, var).ok()?
+}
+
+/// Recognize A b^P(x) + D. Positive rational level sets reduce exactly
+/// to polynomial equations when their logarithm in base b is rational.
+fn exp_atom<'a>(atom: &'a Expr, var: &SymbolId) -> Option<(Rat, &'a Expr, UniPoly, Rat)> {
     let items = match atom {
         Expr::Add(xs) => xs.as_slice(),
         o => core::slice::from_ref(o),
@@ -215,47 +242,45 @@ fn parse_monotone_exp_atom(atom: &Expr, var: &SymbolId) -> Option<(Rat, Rat)> {
         if !exact_eval::valid_exp_base(b) || coeff.is_zero() {
             return None;
         }
-        if crate::poly::unipoly::UniPoly::from_expr(e, var)
-            .ok()
-            .flatten()?
-            .degree()
-            != Some(1)
-        {
+        let p = strict_polynomial(e, var)?;
+        if p.degree()? == 0 {
             return None;
         }
-        c_exp = Some(coeff);
+        c_exp = Some((coeff, b, p));
     }
-    Some((c_exp?, d_shift))
+    let (a, b, p) = c_exp?;
+    Some((a, b, p, d_shift))
 }
 
-fn check_monotone_exp_roots(
-    atom_arg: &Expr,
-    vals: &[Rat],
-    al: &Expr,
-    ar: &Expr,
-    var: &SymbolId,
-) -> Option<VerifyFailure> {
-    let (Some((c_exp, d_shift)), Some(claimed)) = (
-        parse_monotone_exp_atom(atom_arg, var),
-        extract_claimed_roots(al, ar, var),
-    ) else {
-        return Some(VerifyFailure::NonZeroResidual);
-    };
-    let solvable: Vec<&Rat> = vals
-        .iter()
-        .filter(|v| {
-            v.checked_sub(&d_shift)
-                .and_then(|n| n.checked_div(&c_exp))
-                .is_ok_and(|q| q.is_positive())
+fn check_exp_levels(atom: &Expr, vals: &[Rat], al: &Expr, ar: &Expr, var: &SymbolId) -> Option<()> {
+    let (a, b, p, d) = exp_atom(atom, var)?;
+    let claimed = extract_claimed_roots(al, ar, var)?;
+    let mut possible = Vec::new();
+    for v in vals {
+        let q = v.checked_sub(&d).ok()?.checked_div(&a).ok()?;
+        if q.is_positive() {
+            possible.push((v, q));
+        }
+    }
+    if p.degree()? == 1 {
+        // A nonconstant affine exponent is a bijection. This also covers
+        // symbolic logarithms that need not have rational values.
+        return bijective_match(&possible, &claimed, |(v, _), r| {
+            substituted_exp_log_zero(&domain_check::substitute_expr(atom, var, r), &rat_expr(v))
         })
-        .collect();
-    let ok = bijective_match(&solvable, &claimed, |v, r| {
-        substituted_exp_log_zero(
-            &domain_check::substitute_expr(atom_arg, var, r),
-            &rat_expr(v),
-        )
-    });
-    (!ok).then_some(VerifyFailure::NonZeroResidual)
+        .then_some(());
+    }
+    let base = const_base_primes(b)?;
+    let mut roots = Vec::new();
+    for (_, q) in possible {
+        let level = vec_ratio(&rat_prime_vec(&q)?, &base)?;
+        let shifted = p.checked_sub(&UniPoly::constant(level)).ok()?;
+        roots.extend(super::interval_roots::certified_cuts(&shifted)?);
+    }
+    bijective_match(&roots, &claimed, |root, e| {
+        exact_eval::constant_expr_value(e).as_ref() == Some(root)
+    })
+    .then_some(())
 }
 
 fn check_nonvar_atom_roots(
@@ -297,7 +322,9 @@ fn check_nonvar_atom_roots(
     {
         return None;
     }
-    check_monotone_exp_roots(atom_arg, &vals, al, ar, var)
+    check_exp_levels(atom_arg, &vals, al, ar, var)
+        .is_none()
+        .then_some(VerifyFailure::NonZeroResidual)
 }
 
 /// Independently verifies upgraded `log_atom_subst` steps (`ApplyInjective::LogSameBase`).
@@ -315,7 +342,12 @@ pub(crate) fn check_log_atom_subst_step(step: &Step) -> Option<VerifyFailure> {
     let Some((atom_arg, bp, atom_pos)) = find_atom_tcb(&step.before, &var) else {
         return Some(VerifyFailure::NonZeroResidual);
     };
-    let (t_sym, mut denoms) = (SymbolId::new("__t_tcb"), Vec::new());
+    let mut denoms = Vec::new();
+    let t_sym = SymbolId::new(if var.as_str() == "__t_tcb" {
+        "__s_tcb"
+    } else {
+        "__t_tcb"
+    });
     let ac = AtomCtx {
         var: &var,
         arg: &atom_arg,

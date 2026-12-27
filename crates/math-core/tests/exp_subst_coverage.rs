@@ -69,7 +69,7 @@ fn exp_subst_common_base_and_poly_coverage() {
         ],
         true,
     );
-    assert_proved_roots(r"{2^log({x^2},{3})*5^log({x},{3})=400}", &[r"{9}"], false);
+    assert_proved_roots(r"{2^log({x^2},{3})*5^log({x},{3})=400}", &[r"{9}"], true);
 
     // Homogeneous and polynomial substitutions in B^{u(x)}.
     assert_proved_roots(
@@ -99,4 +99,66 @@ fn exp_subst_common_base_and_poly_coverage() {
         &[r"{0}", r"{-frac({1},{3})}"],
         true,
     );
+}
+
+#[test]
+fn logarithmic_substitutions_keep_every_polynomial_preimage() {
+    // At the required argument 1/3 the exponential term must equal 1/9.
+    // The following polynomials have two simple roots or one repeated root.
+    for (p, roots) in [
+        ("x^2-13*x+28", vec!["{3}", "{10}"]),
+        ("x^2-4*x+2", vec!["{2}"]),
+        ("x^2-6", vec!["{-2}", "{2}"]),
+        ("x^2-4", vec!["{-root2({2})}", "{root2({2})}"]),
+    ] {
+        let text = format!("{{log({{3^({p})+frac({{2}},{{9}})}},{{3}})=log({{0.2}},{{5}})}}");
+        assert_proved_roots(&text, &roots, true);
+    }
+    for (base, rhs, root) in [(2, 20, "{2}"), (3, 400, "{9}"), (5, 8000, "{125}")] {
+        let text = format!("{{2^log({{x^2}},{{{base}}})*5^log({{x}},{{{base}}})={rhs}}}");
+        assert_proved_roots(&text, &[root], true);
+    }
+}
+
+#[test]
+fn a_true_witness_is_insufficient_for_a_logarithmic_change_of_variable() {
+    use math_core::verify::{VerificationContext, verify_step};
+    let text = "{log({3^(x^2-13*x+28)+frac({2},{9})},{3})=log({0.2},{5})}";
+    let sol = solve(&parse_p(text), &Opts::new()).unwrap();
+    let x = SymbolId::new("x");
+    let ctx = VerificationContext::new(
+        &sol.problem,
+        Some(&x),
+        std::slice::from_ref(&x),
+        &sol.domain,
+        Some(&sol.answer),
+    );
+    let mut step = sol.steps[0].clone();
+    assert!(verify_step(&ctx, &step, 0).passed());
+    for wrong in ["{x=3}", "{x=10}", "{(x-3)*(x-3)=0}", "{(x-3)*(x-11)=0}"] {
+        step.after = parse_p(wrong);
+        assert!(!verify_step(&ctx, &step, 0).passed(), "accepted {wrong}");
+    }
+}
+
+#[test]
+fn prime_exponents_must_be_proportional_including_the_constant() {
+    use math_core::verify::{VerificationContext, verify_step};
+    let text = "{2^log({x^2},{3})*5^log({x},{3})=400}";
+    let sol = solve(&parse_p(text), &Opts::new()).unwrap();
+    let x = SymbolId::new("x");
+    let mut step = sol.steps[0].clone();
+    for (rhs, ok) in [(400, true), (200, false), (500, false), (80, false)] {
+        // Keeping only the exponent at 2 or at 5 would accept a wrong x.
+        let problem = parse_p(&text.replace("400", &rhs.to_string()));
+        let ctx = VerificationContext::new(
+            &problem,
+            Some(&x),
+            std::slice::from_ref(&x),
+            &sol.domain,
+            Some(&sol.answer),
+        );
+        step.before = problem.clone();
+        assert_eq!(verify_step(&ctx, &step, 0).passed(), ok, "{rhs}");
+    }
 }

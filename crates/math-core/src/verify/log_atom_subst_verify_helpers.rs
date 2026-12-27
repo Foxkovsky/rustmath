@@ -16,7 +16,7 @@ use super::super::exp_subst_eval::{
 };
 use super::super::log_eq_reduce_ext::{gcd_i64, lcm_i64};
 use super::super::solution::difference_expr;
-use super::super::{eval, interval_roots, rational_eval, sturm};
+use super::super::{eval, interval_roots, rational_eval};
 
 pub(super) type PrimeVec = BTreeMap<i64, Rat>;
 
@@ -344,12 +344,16 @@ pub(super) fn replace_log_atom_tcb(
 
 pub(super) fn frac_roots_sturm(a: &Expr, b: &Expr, var: &SymbolId) -> Option<Vec<QuadSurd>> {
     let (num, den) = rational_eval::univariate_fraction(a, b, var)?;
-    let rs = interval_roots::roots_of(&num)?;
-    (sturm::real_root_count(&num) == Ok(rs.len())).then(|| {
-        rs.into_iter()
-            .filter(|r| !den.eval_surd(r).is_ok_and(|v| v.is_zero()))
-            .collect()
-    })
+    if num.is_zero() || den.is_zero() {
+        return None;
+    }
+    let mut out = Vec::new();
+    for root in interval_roots::certified_cuts(&num)? {
+        if !den.eval_surd(&root).ok()?.is_zero() {
+            out.push(root);
+        }
+    }
+    Some(out)
 }
 
 pub(super) fn solve_surd_poly_t(tl: &Expr, tr: &Expr, t_sym: &SymbolId) -> Option<Vec<QuadSurd>> {

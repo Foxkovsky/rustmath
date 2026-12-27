@@ -146,6 +146,7 @@ fn decompose_exp_product(
     expr: &Expr,
     scale: &Expr,
     map: &mut BTreeMap<i64, Vec<Expr>>,
+    exponent: &impl Fn(&Expr) -> bool,
 ) -> Option<()> {
     if let Some(r) = eval_const_exp_rat(expr, 0) {
         for (p, m) in rat_prime_vec(&r)? {
@@ -158,14 +159,18 @@ fn decompose_exp_product(
     match expr {
         Expr::Mul(xs) => xs
             .iter()
-            .try_for_each(|i| decompose_exp_product(i, scale, map)),
-        Expr::Pow(b, e) => {
-            decompose_exp_product(b, &Expr::mul(vec![scale.clone(), e.as_ref().clone()]), map)
-        }
+            .try_for_each(|i| decompose_exp_product(i, scale, map, exponent)),
+        Expr::Pow(b, e) if exponent(e) => decompose_exp_product(
+            b,
+            &Expr::mul(vec![scale.clone(), e.as_ref().clone()]),
+            map,
+            exponent,
+        ),
         Expr::Func(FuncKind::Sqrt, args) if args.len() == 1 => decompose_exp_product(
             &args[0],
             &Expr::mul(vec![Expr::rat(1, 2), scale.clone()]),
             map,
+            exponent,
         ),
         Expr::Func(FuncKind::Root, args) if args.len() == 2 => {
             let n = eval_const_exp_rat(&args[0], 0)?;
@@ -178,10 +183,71 @@ fn decompose_exp_product(
                 &args[1],
                 &Expr::mul(vec![Expr::rat(1, ni), scale.clone()]),
                 map,
+                exponent,
             )
         }
         _ => None,
     }
+}
+
+fn prime_terms(
+    left: &Expr,
+    right: &Expr,
+    exponent: impl Fn(&Expr) -> bool,
+) -> Option<BTreeMap<i64, Vec<Expr>>> {
+    let mut terms = BTreeMap::new();
+    decompose_exp_product(left, &Expr::int(1), &mut terms, &exponent)?;
+    decompose_exp_product(right, &Expr::int(-1), &mut terms, &exponent)?;
+    Some(terms)
+}
+
+fn poly_ratio(a: &UniPoly, b: &UniPoly) -> Option<Rat> {
+    let deg = b.degree()?;
+    if a.degree() != Some(deg) {
+        return None;
+    }
+    let ratio = a.coeff(deg).checked_div(&b.coeff(deg)).ok()?;
+    (0..=deg)
+        .all(|k| {
+            b.coeff(k)
+                .checked_mul(&ratio)
+                .ok()
+                .is_some_and(|v| v == a.coeff(k))
+        })
+        .then_some(ratio)
+}
+
+/// Certify left / right = B^P on the chosen coordinate. The coefficient
+/// vectors for every prime, including the constant terms, must be proportional.
+/// The sign of B - 1 also fixes the direction for inequalities.
+pub(super) fn prime_polynomial(
+    left: &Expr,
+    right: &Expr,
+    parse: impl Fn(&Expr) -> Option<UniPoly>,
+) -> Option<(UniPoly, core::cmp::Ordering)> {
+    // Check exponents even when a unit base contributes no prime terms.
+    let map = prime_terms(left, right, |e| parse(e).is_some())?;
+    let mut common = None;
+    let mut powers = BTreeMap::new();
+    for (p, terms) in map {
+        let poly = parse(&Expr::add(terms))?;
+        if poly.is_zero() {
+            continue;
+        }
+        let ratio = if let Some(ref pivot) = common {
+            poly_ratio(&poly, pivot)?
+        } else {
+            common = Some(poly);
+            Rat::one()
+        };
+        powers.insert(p, ratio);
+    }
+    let poly = common?;
+    if poly.degree()? == 0 {
+        return None;
+    }
+    let sign = crate::num::power_product::compare_to_one(&powers)?;
+    (!sign.is_eq()).then_some((poly, sign))
 }
 
 pub(super) fn verify_common_base_nonpoly(
@@ -191,12 +257,9 @@ pub(super) fn verify_common_base_nonpoly(
     after_r: &Expr,
     var: &SymbolId,
 ) -> bool {
-    let mut map = BTreeMap::new();
-    if decompose_exp_product(left, &Expr::int(1), &mut map).is_none()
-        || decompose_exp_product(right, &Expr::int(-1), &mut map).is_none()
-    {
+    let Some(map) = prime_terms(left, right, |_| true) else {
         return false;
-    }
+    };
     let bare_log = has_bare_var_log(left, var) || has_bare_var_log(right, var);
     let mut non_zero = Vec::new();
     for (p, terms) in map {
