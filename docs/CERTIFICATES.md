@@ -321,6 +321,39 @@ intervals and extrema applies the
 to that table. The checker does not attest to arbitrary natural-language
 claims about a graph or to monotonicity across disconnected intervals.
 
+## Version 2 global bounds
+
+`math_cert::real::bounds` checks an empty-domain claim or the exact
+infimum and supremum. An infinite bound has its direction fixed by its
+position. The wire contains the original request, a variation witness and
+the two proposed values. Replay derives all attaining cells. A sender
+cannot select a subset of maximizers.
+
+On every admitted open interval the derivative has constant sign. A
+nonzero sign rules out interior extrema and leaves only the two limits.
+Zero on an interval forces the reduced rational function to be constant.
+Every admitted point contributes its actual value, including isolated
+points. A deleted point contributes a limit only if an adjacent interval
+is in the domain. At a removable hole use the reduced value. At a pole
+use the sign of the function on each accessible side separately. At
+infinity a constant or zero polynomial part gives the finite limit.
+A part of positive degree gives divergence with the verified tail sign.
+
+Each proposed bound must contain all these values and limits on its
+permitted side and agree with at least one of them. Equality at an
+excluded point or at infinity establishes sharpness, never attainment.
+Equality at some *other* included point still counts. For example
+`x²(x−1)/(x−1)` on `{−1} ∪ (0,1)` has infimum zero without a minimum
+and maximum one attained only at −1.
+
+To compare a finite image `z=A(r)/B(r)` with the sole root of `H`
+in `(l,h)`, first compare with both rational endpoints. Inside the box,
+the sign of the difference from the root is `sign(H(z)) sign(H(h))`.
+The checker has proved uniqueness, nonzero endpoints and a sign change.
+It uses the same homogeneous evaluation as point replay, correcting
+the sign when `B(r)` is negative and the degree of `H` is odd. Root
+search and comparisons of approximate midpoints play no role in replay.
+
 ## Version 2 affine spaces
 
 `math_cert::linear` checks a real system with rational coefficients.

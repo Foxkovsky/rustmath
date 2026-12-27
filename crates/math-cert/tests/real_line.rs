@@ -332,3 +332,6 @@ mod point;
 
 #[path = "real/analysis.rs"]
 mod variation;
+
+#[path = "real/bounds.rs"]
+mod extrema;

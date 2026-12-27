@@ -100,6 +100,29 @@ pub fn replay_with(
         limit: limits,
         external: charge,
     };
+    let (cells, function) = table(request, witness, &mut m)?;
+    let extension = match function {
+        Some(f) => Some(Extension {
+            numerator: encode(&f.a, &mut m)?,
+            denominator: encode(&f.b, &mut m)?,
+            polynomial_part: encode(&f.part, &mut m)?,
+        }),
+        None => None,
+    };
+    Ok(Report { extension, cells })
+}
+
+pub(super) struct Reduced {
+    pub a: P,
+    pub b: P,
+    pub part: P,
+}
+
+pub(super) fn table(
+    request: &Request,
+    witness: &Witness,
+    m: &mut Meter<'_>,
+) -> Result<(Vec<Cell>, Option<Reduced>)> {
     let [input] = request.inputs.as_slice() else {
         return Err(CertError::InvalidTargetArity);
     };
@@ -107,11 +130,11 @@ pub fn replay_with(
         return Err(CertError::ProblemConclusionMismatch);
     }
     m.pay(request.variable.len(), 0)?;
-    let line = Line::check(witness, &mut m)?;
+    let line = Line::check(witness, m)?;
     m.pay(line.len(), line.len().saturating_mul(size_of::<Cell>()))?;
-    let allowed = admitted(request, &line, &mut m)?;
-    let (p, q, mut valid) = expression::rational_parts(input, &request.variable, &line, &mut m)?;
-    for (ok, s) in valid.iter_mut().zip(line.signs(&q, &mut m)?) {
+    let allowed = admitted(request, &line, m)?;
+    let (p, q, mut valid) = expression::rational_parts(input, &request.variable, &line, m)?;
+    for (ok, s) in valid.iter_mut().zip(line.signs(&q, m)?) {
         *ok &= s != 0;
     }
     let mut cells = allowed
@@ -128,11 +151,11 @@ pub fn replay_with(
         if valid.iter().step_by(2).any(|&ok| !ok) {
             return Err(CertError::CompletenessUnproved);
         }
-        Some(derive(&p, &q, &line, &valid, &mut cells, &mut m)?)
+        Some(derive(&p, &q, &line, &valid, &mut cells, m)?)
     } else {
         None
     };
-    Ok(Report { extension, cells })
+    Ok((cells, extension))
 }
 
 fn reduce(p: &[Q], q: &[Q], m: &mut Meter<'_>) -> Result<(P, P)> {
@@ -160,7 +183,7 @@ fn derive(
     valid: &[bool],
     cells: &mut [Cell],
     m: &mut Meter<'_>,
-) -> Result<Extension> {
+) -> Result<Reduced> {
     let (a, d) = reduce(p, q, m)?;
     let (part, _) = m.divide(&a, &d)?;
     // The squared denominator is strictly positive wherever defined.
@@ -178,11 +201,7 @@ fn derive(
             c.derivative = order(Some(slope[i]));
         }
     }
-    Ok(Extension {
-        numerator: encode(&a, m)?,
-        denominator: encode(&d, m)?,
-        polynomial_part: encode(&part, m)?,
-    })
+    Ok(Reduced { a, b: d, part })
 }
 
 fn encode(p: &[Q], m: &mut Meter<'_>) -> Result<Vec<String>> {

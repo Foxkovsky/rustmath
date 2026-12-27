@@ -7,6 +7,7 @@
 pub mod analysis;
 mod arithmetic;
 mod basis;
+pub mod bounds;
 mod expression;
 pub mod image;
 mod table;

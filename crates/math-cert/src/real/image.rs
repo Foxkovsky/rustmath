@@ -86,7 +86,10 @@ pub fn verify_with(
             let Report::Value { value } = &proof.report else {
                 return Err(CertError::ConclusionMismatch);
             };
-            return x.confirm(&a, &b, denom, Selected::check(value, &mut m)?, &mut m);
+            let y = Selected::check(value, &mut m)?;
+            return (x.compare(&a, &b, denom, &y, &mut m)? == 0)
+                .then_some(())
+                .ok_or(CertError::ConclusionMismatch);
         }
     }
     matches!(proof.report, Report::Undefined)
@@ -95,7 +98,7 @@ pub fn verify_with(
 }
 
 #[derive(Debug)]
-enum Selected {
+pub(super) enum Selected {
     Rational(Q),
     Root { p: P, lo: Q, hi: Q },
 }
@@ -111,7 +114,7 @@ impl SignDomain for Selected {
 }
 
 impl Selected {
-    fn check(point: &Point, m: &mut Meter<'_>) -> Result<Self> {
+    pub(super) fn check(point: &Point, m: &mut Meter<'_>) -> Result<Self> {
         match point {
             Point::Rational { value } => Ok(Self::Rational(rational(value, m)?)),
             Point::Isolated {
@@ -146,32 +149,43 @@ impl Selected {
         }
     }
 
-    fn confirm(&self, a: &[Q], b: &[Q], denom: i8, value: Self, m: &mut Meter<'_>) -> Result<()> {
-        // sign(a/b - q) = sign(a - bq) sign(b), even for b < 0.
-        let mut compare = |q: Q| -> Result<i8> {
-            let qb = m.product(b, &constant(q))?;
+    /// Sign of A(x)/B(x) − value, with the verified nonzero sign of B(x).
+    pub(super) fn compare(
+        &self,
+        a: &[Q],
+        b: &[Q],
+        denom: i8,
+        value: &Self,
+        m: &mut Meter<'_>,
+    ) -> Result<i8> {
+        let mut compare = |q: &Q| -> Result<i8> {
+            let qb = m.product(b, &constant(q.clone()))?;
             let diff = m.combine(a, &qb, true)?;
             Ok(self.sign(&diff, m)? * denom)
         };
-        match value {
-            Self::Rational(q) if compare(q.clone())? == 0 => Ok(()),
-            Self::Root { p, lo, hi } if compare(lo.clone())? == 1 && compare(hi.clone())? == -1 => {
-                let linear;
-                let modulus = match self {
-                    Self::Rational(q) => {
-                        linear = vec![q.neg(), Q::one()];
-                        &linear
-                    }
-                    Self::Root { p, .. } => p,
-                };
-                let test = homogeneous(&p, a, b, modulus, m)?;
-                if self.sign(&test, m)? != 0 {
-                    return Err(CertError::ConclusionMismatch);
-                }
-                Ok(())
-            }
-            _ => Err(CertError::ConclusionMismatch),
+        let (p, lo, hi) = match value {
+            Self::Rational(q) => return compare(q),
+            Self::Root { p, lo, hi } => (p, lo, hi),
+        };
+        if compare(lo)? <= 0 {
+            return Ok(-1);
         }
+        if compare(hi)? >= 0 {
+            return Ok(1);
+        }
+        // Inside this box p has exactly one simple root. On its right
+        // the sign is p(hi)'s sign, on its left the opposite sign.
+        let linear;
+        let modulus = match self {
+            Self::Rational(q) => {
+                linear = vec![q.neg(), Q::one()];
+                &linear
+            }
+            Self::Root { p, .. } => p,
+        };
+        let test = homogeneous(p, a, b, modulus, m)?;
+        let scale = if p.len() % 2 == 0 { denom } else { 1 };
+        Ok(self.sign(&test, m)? * scale * m.eval(p, hi)?)
     }
 }
 
