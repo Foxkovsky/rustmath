@@ -76,7 +76,8 @@ root and no unreachable instructions. Coefficients use reduced rationals
 in ascending power order.
 
 The current fragment covers rational arithmetic with integer powers,
-a square root or absolute value around a rational function, comparisons,
+a square root or absolute value around a rational function, even integral
+powers of those forms with their original domains, comparisons,
 membership in the reals and three-valued logical combinations. Both
 `0^0` and division by zero are undefined. A negative radicand is
 undefined. A point enters the context only if every premise is true.

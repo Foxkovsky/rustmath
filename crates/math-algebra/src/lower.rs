@@ -30,6 +30,9 @@ impl Item {
 #[derive(Default)]
 struct Cover {
     polys: BTreeSet<Poly>,
+    // A nonnegativity condition cannot be stored as a nonzero guard in
+    // a rational function. Cell replay can represent it independently.
+    needs_sign_domain: bool,
 }
 
 impl Cover {
@@ -70,6 +73,29 @@ impl Cover {
         self.add(&diff, b)
     }
 
+    fn power(&mut self, a: &Item, exponent: &Item, b: &mut Budget) -> Result<Item> {
+        let Some(e) = exponent.plain()?.as_scalar(b)? else {
+            return Err(Error::Unsupported("the exponent must be constant"));
+        };
+        if e == Q::ratio(1, 2)? {
+            return Ok(Item::Value(Form::Sqrt, a.plain()?.clone()));
+        }
+        let n = e.integer().ok_or(Error::Unsupported(
+            "expected an integral power or a square root",
+        ))?;
+        let f = match a {
+            Item::Value(Form::Sqrt, f) if n % 2 == 0 => {
+                self.needs_sign_domain = true;
+                self.domain(f, b)?;
+                self.add(f.numerator(), b)?;
+                f.pow(n / 2, b)?
+            }
+            Item::Value(Form::Abs, f) if n % 2 == 0 => f.pow(n, b)?,
+            _ => a.plain()?.pow(n, b)?,
+        };
+        Ok(Item::Value(Form::Plain, f))
+    }
+
     fn call(&mut self, name: &str, args: &[&Item], b: &mut Budget) -> Result<Item> {
         use Item::{Predicate, Reals, Value};
         let fraction = match (name, args) {
@@ -78,20 +104,7 @@ impl Cover {
             (op::NEG, [a]) => a.plain()?.neg(b)?,
             (op::MUL, [a, d]) => a.plain()?.combine(Binary::Multiply, d.plain()?, b)?,
             (op::DIV, [a, d]) => a.plain()?.combine(Binary::Divide, d.plain()?, b)?,
-            (op::POW, [a, d]) => {
-                let Some(e) = d.plain()?.as_scalar(b)? else {
-                    return Err(Error::Unsupported("the exponent must be constant"));
-                };
-                if e == Q::ratio(1, 2)? {
-                    return Ok(Value(Form::Sqrt, a.plain()?.clone()));
-                }
-                a.plain()?.pow(
-                    e.integer().ok_or(Error::Unsupported(
-                        "expected an integral power or a square root",
-                    ))?,
-                    b,
-                )?
-            }
+            (op::POW, [a, d]) => return self.power(a, d, b),
             (op::ROOT, [degree, a]) if degree.plain()?.as_scalar(b)? == Some(Q::from(2)) => {
                 return Ok(Value(Form::Sqrt, a.plain()?.clone()));
             }
@@ -167,9 +180,10 @@ impl Cover {
 
 /// Preserve nonzero guards separately from the normalized value.
 pub fn reduce(expr: &Expr, target: &str, b: &mut Budget) -> Result<Fraction> {
-    let value = Cover::default().read(expr, target, b)?;
+    let mut cover = Cover::default();
+    let value = cover.read(expr, target, b)?;
     match value {
-        Item::Value(Form::Plain, f) => Ok(f),
+        Item::Value(Form::Plain, f) if !cover.needs_sign_domain => Ok(f),
         _ => Err(Error::Unsupported(
             "only rational functions can be reduced by this operation",
         )),

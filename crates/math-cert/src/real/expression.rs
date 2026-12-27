@@ -84,7 +84,6 @@ impl Scalar {
     }
 
     fn pow(&self, exponent: &Self, line: &Line, m: &mut Meter<'_>) -> Result<Self> {
-        self.plain()?;
         let exponent = exponent.constant(m)?.canonical();
         if exponent == "1/2" {
             return self.unary(Op::Sqrt, m);
@@ -92,9 +91,23 @@ impl Scalar {
         let n = exponent
             .parse::<i64>()
             .map_err(|_| CertError::UnsupportedOperator)?;
+        let mut valid = self.valid.clone();
+        let n = match self.form {
+            Form::Sqrt if n % 2 == 0 => {
+                // Check the unsquared radical on every cell, including
+                // the boundary and any poles inherited from its operand.
+                m.pay(line.len(), line.len())?;
+                for (v, sign) in valid.iter_mut().zip(self.signs(line, m)?) {
+                    *v = sign.is_some();
+                }
+                n / 2
+            }
+            Form::Abs if n % 2 == 0 => n,
+            Form::Plain => n,
+            _ => return Err(CertError::UnsupportedOperator),
+        };
         let magnitude =
             u32::try_from(n.unsigned_abs()).map_err(|_| CertError::BudgetExceeded("exponent"))?;
-        let mut valid = self.valid.clone();
         if n <= 0 {
             restrict(&mut valid, &line.signs(&self.p, m)?);
         }
