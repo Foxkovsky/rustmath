@@ -96,6 +96,24 @@ impl Cover {
         Ok(Item::Value(Form::Plain, f))
     }
 
+    fn require(&mut self, value: &Item, operands: &[&Item], b: &mut Budget) -> Result<Item> {
+        let mut result = value.clone();
+        for operand in operands {
+            let Item::Value(form, f) = operand else {
+                return Err(Error::Unsupported("expected a scalar dependency"));
+            };
+            self.domain(f, b)?;
+            if *form == Form::Sqrt {
+                self.needs_sign_domain = true;
+                self.add(f.numerator(), b)?;
+            }
+            if let Item::Value(_, v) = &mut result {
+                v.require(f, b)?;
+            }
+        }
+        Ok(result)
+    }
+
     fn call(&mut self, name: &str, args: &[&Item], b: &mut Budget) -> Result<Item> {
         use Item::{Predicate, Reals, Value};
         let fraction = match (name, args) {
@@ -105,6 +123,7 @@ impl Cover {
             (op::MUL, [a, d]) => a.plain()?.combine(Binary::Multiply, d.plain()?, b)?,
             (op::DIV, [a, d]) => a.plain()?.combine(Binary::Divide, d.plain()?, b)?,
             (op::POW, [a, d]) => return self.power(a, d, b),
+            (op::REQUIRE, [a, rest @ ..]) if !rest.is_empty() => return self.require(a, rest, b),
             (op::ROOT, [degree, a]) if degree.plain()?.as_scalar(b)? == Some(Q::from(2)) => {
                 return Ok(Value(Form::Sqrt, a.plain()?.clone()));
             }

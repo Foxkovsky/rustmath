@@ -308,12 +308,52 @@ fn logic(op: Op, l: State, r: State) -> State {
     }
 }
 
+fn require(value: &Value, operands: &[&Value], line: &Line, m: &mut Meter<'_>) -> Result<Value> {
+    m.pay(line.len(), line.len().saturating_mul(4))?;
+    let mut valid = vec![true; line.len()];
+    for dependency in operands {
+        m.pay(line.len(), 0)?;
+        let Value::Scalar(arg) = dependency else {
+            return Err(CertError::UnsupportedOperator);
+        };
+        if arg.form == Form::Sqrt {
+            for (v, s) in valid.iter_mut().zip(arg.signs(line, m)?) {
+                *v &= s.is_some();
+            }
+        } else {
+            for (v, ok) in valid.iter_mut().zip(&arg.valid) {
+                *v &= *ok;
+            }
+            restrict(&mut valid, &line.signs(&arg.q, m)?);
+        }
+    }
+    Ok(match value {
+        Value::Scalar(x) => {
+            m.coefficients(x.p.len())?;
+            m.coefficients(x.q.len())?;
+            let mut out = x.clone();
+            for (v, ok) in out.valid.iter_mut().zip(valid) {
+                *v &= ok;
+            }
+            Value::Scalar(out)
+        }
+        Value::Predicate(test) => Value::Predicate(
+            test.iter()
+                .zip(valid)
+                .map(|(value, ok)| if ok { *value } else { Undefined })
+                .collect(),
+        ),
+        _ => return Err(CertError::UnsupportedOperator),
+    })
+}
+
 fn apply(op: Op, args: &[&Value], line: &Line, m: &mut Meter<'_>) -> Result<Value> {
     use Value::{Predicate as B, Reals, Scalar as S};
     let result = match (op, args) {
         (Op::Negate | Op::Abs | Op::Sqrt, [S(x)]) => S(x.unary(op, m)?),
         (Op::Root, [S(n), S(x)]) if n.constant(m)?.canonical() == "2" => S(x.unary(Op::Sqrt, m)?),
         (Op::Power, [S(x), S(y)]) => S(x.pow(y, line, m)?),
+        (Op::Require, [value, rest @ ..]) if !rest.is_empty() => require(value, rest, line, m)?,
         (Op::Add | Op::Subtract | Op::Multiply | Op::Divide, [S(x), S(y)]) => {
             S(x.binary(op, y, line, m)?)
         }

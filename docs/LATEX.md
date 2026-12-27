@@ -38,6 +38,13 @@ logical connectives, number sets, finite sets, matrices and systems in
 `cases` environments. A comparison chain represents a conjunction of
 adjacent comparisons. Matrix rows must have the same number of entries.
 
+`\operatorname{require}(v,a,b)` keeps the value of `v` only where the
+scalar arguments `a` and `b` are both defined. A single argument after `v`
+also suffices. For example, `\operatorname{require}(1,\frac{1}{x})` is
+undefined at zero. This notation preserves the domain of strict arguments
+that disappear during expansion of a user definition. It does not add a
+premise to the question.
+
 ## Programmable expressions
 
 Examples of supported syntax include `x \mapsto x^2`,

@@ -77,6 +77,7 @@ pub(super) const NAMED: &[(&str, &str)] = &[
     ("list", op::LIST),
     ("map", op::MAP),
     ("let", op::LET),
+    ("require", op::REQUIRE),
     ("replace", op::REPLACE),
     ("rule", "Rule"),
     ("if", "If"),

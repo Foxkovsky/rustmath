@@ -37,6 +37,8 @@ pub const LAMBDA: &str = "Lambda";
 pub const REPLACE: &str = "Replace";
 pub const PATTERN: &str = "Pattern";
 pub const LET: &str = "Let";
+/// Keep a value only where all strict scalar arguments are defined.
+pub const REQUIRE: &str = "Require";
 pub const MAP: &str = "Map";
 pub const REALS: &str = "Reals";
 pub const INTEGERS: &str = "Integers";

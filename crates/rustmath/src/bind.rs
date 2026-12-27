@@ -30,6 +30,7 @@ fn operator(name: &str) -> Result<Op> {
         op::IMPLIES => Op::Implies,
         op::IFF => Op::Equivalent,
         op::IN => Op::Element,
+        op::REQUIRE => Op::Require,
         "System" => Op::System,
         _ => {
             return Err(Error::Unsupported(
@@ -40,7 +41,11 @@ fn operator(name: &str) -> Result<Op> {
 }
 
 pub(crate) fn predicate(x: &Expr) -> bool {
-    x.system_call(x.root()).is_some_and(|(op, _)| {
+    let mut root = x.root();
+    while let Some((op::REQUIRE, [body, ..])) = x.system_call(root) {
+        root = *body;
+    }
+    x.system_call(root).is_some_and(|(op, _)| {
         op::is_relation(op)
             || matches!(
                 op,

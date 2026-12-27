@@ -76,6 +76,14 @@ impl Fraction {
         Ok(())
     }
 
+    /// Keep a strict operand domain even when its value is unused.
+    pub(crate) fn require(&mut self, operand: &Self, b: &mut Budget) -> Result<()> {
+        b.reserve(operand.nonzero.len().saturating_mul(96))?;
+        b.work(operand.nonzero.len() as u64)?;
+        self.nonzero.extend(operand.nonzero.iter().cloned());
+        self.exclude(&operand.denominator, b)
+    }
+
     /// The denominator is monic. A nowhere-defined term has the placeholder
     /// value zero and the unsatisfiable guard 0 != 0.
     fn normalize(mut self, b: &mut Budget) -> Result<Self> {

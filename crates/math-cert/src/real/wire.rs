@@ -54,6 +54,7 @@ pub enum Op {
     Implies,
     Equivalent,
     Element,
+    Require,
     System,
 }
 
