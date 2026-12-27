@@ -22,6 +22,7 @@ mod compose;
 mod error;
 mod present;
 mod proof;
+mod rewrite;
 mod session;
 mod step;
 
@@ -37,5 +38,6 @@ pub use math_kernel::{
 pub use math_parse::{Diagnostic, Kind, Parsed, Span, latex, parse};
 pub use present::{Conclusion, Counterexample, SignSets, Status};
 pub use proof::{Checked, Query, Statement};
+pub use rewrite::RewriteCheck;
 pub use session::Session;
 pub use step::{Obligation, Reason, ReasonStatus, StepCheck};

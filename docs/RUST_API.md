@@ -58,6 +58,19 @@ evidence supply the expected LaTeX question independently to
 `Session::verify_certificate`. The decoder rejects unknown fields,
 duplicate keys and noncanonical coefficients.
 
+## Simplifying without losing exclusions
+
+`Session::simplify` proposes a normalized rational expression with explicit
+nonzero guards. `Session::check_rewrite` accepts an independently supplied
+candidate and guards. Both check that the original domain equals the full
+guarded domain before assuming any new condition. Strict equality under
+the guards then checks the values. Both proofs are separately available.
+
+For `\frac{x}{x}` the value is `1` with guard `x \ne 0`. Omitting that
+guard fails. Adding `x>0` would discard negative inputs and fails as well.
+An empty original domain can be certified. Then `RewriteCheck::value`
+returns `None` and no placeholder constant is presented as a result.
+
 ## Checking a reason
 
 `Session::verify_step(query, reason, budget)` returns a checked statement
