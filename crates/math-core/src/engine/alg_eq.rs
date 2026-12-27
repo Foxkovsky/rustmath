@@ -129,8 +129,7 @@ pub(crate) fn real_roots(poly: &UniPoly) -> Result<RootExtraction, Unsupported> 
                             for (root, inner) in roots {
                                 add_root(&mut merged, root, multiplicity.saturating_mul(inner))?;
                             }
-                        } else if crate::verify::fixtures::sturm_real_root_count(&factor.poly)? > 0
-                        {
+                        } else if crate::poly::sturm::real_root_count(&factor.poly)? > 0 {
                             unresolved_real = true;
                         }
                     }

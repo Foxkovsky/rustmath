@@ -9,9 +9,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::multivar::{Monomial, MultiPoly};
-use super::unipoly::{MAX_POLY_DEGREE, UniPoly};
+use super::unipoly::UniPoly;
 use crate::ast::{MAX_EXPR_NODES, SymbolId, Unsupported};
-use crate::canon::eval::to_unsupported;
 use crate::num::{Int, Rat};
 
 const MAX_MGCD_DEPTH: usize = 16;
@@ -289,8 +288,8 @@ fn univariate_prim_gcd(
     b: &MultiPoly,
     var: &SymbolId,
 ) -> Result<MultiPoly, Unsupported> {
-    let ua = to_unipoly(a, var)?;
-    let ub = to_unipoly(b, var)?;
+    let ua = UniPoly::from_sparse(a, var)?;
+    let ub = UniPoly::from_sparse(b, var)?;
     let ug = ua.checked_gcd(&ub)?;
     let expr = ug.to_expr(var);
     let Some(mp) = MultiPoly::from_expr(&expr)? else {
@@ -298,19 +297,6 @@ fn univariate_prim_gcd(
     };
     let (_, prim) = mp.primitive_canonical()?;
     normalize_sign(&prim)
-}
-
-fn to_unipoly(p: &MultiPoly, var: &SymbolId) -> Result<UniPoly, Unsupported> {
-    let deg = p.degree_in(var) as usize;
-    if deg > MAX_POLY_DEGREE {
-        return Err(Unsupported::OutOfScope("poly_degree_budget"));
-    }
-    let mut coeffs = vec![Rat::zero(); deg + 1];
-    for (mono, coeff) in p.terms() {
-        let e = mono.get(var).copied().unwrap_or(0) as usize;
-        coeffs[e] = coeffs[e].checked_add(coeff).map_err(to_unsupported)?;
-    }
-    UniPoly::from_coeffs(coeffs)
 }
 
 pub(super) fn common_monomial<'a>(polys: impl IntoIterator<Item = &'a MultiPoly>) -> Monomial {
@@ -346,4 +332,42 @@ fn var_power(var: &SymbolId, exp: u32) -> Result<MultiPoly, Unsupported> {
         Monomial::from([(var.clone(), exp)]),
         Rat::one(),
     )]))
+}
+
+/// Remove only factors certified nonzero by the given polynomial guards.
+/// A target can share different proper divisors with several guards, e.g.
+/// x(x+1) and x(x-1) together certify x^2-1. A proposed GCD is merely a
+/// witness: both exact divisions must succeed before removing anything.
+pub(crate) fn unproven_factor(poly: &MultiPoly, knowns: &[MultiPoly]) -> MultiPoly {
+    let mut rem = poly.clone();
+    for _ in 0..16 {
+        if rem.is_zero() || rem.as_constant().is_some() {
+            break;
+        }
+        let Some(next) = knowns.iter().find_map(|g| strip_factor(&rem, g)) else {
+            break;
+        };
+        rem = next;
+    }
+    rem
+}
+
+fn strip_factor(target: &MultiPoly, guard: &MultiPoly) -> Option<MultiPoly> {
+    if guard.is_zero() || guard.as_constant().is_some() {
+        return None;
+    }
+    if let Some(q) = target.exact_div(guard).ok().flatten() {
+        return Some(q);
+    }
+    if guard.exact_div(target).ok().flatten().is_some() {
+        return Some(MultiPoly::one());
+    }
+    let (_, a) = target.primitive_canonical().ok()?;
+    let (_, b) = guard.primitive_canonical().ok()?;
+    let g = poly_gcd_pair(&a, &b).ok()?;
+    if g.is_zero() || g.as_constant().is_some() {
+        return None;
+    }
+    guard.exact_div(&g).ok()??;
+    target.exact_div(&g).ok()?
 }

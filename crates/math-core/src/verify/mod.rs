@@ -209,7 +209,7 @@ mod solution_alt;
 mod solution_area;
 mod solution_sym;
 pub(crate) mod sos_quad_eq_verify;
-mod sturm;
+use crate::poly::sturm;
 mod sum_step;
 mod sym_exp_verify;
 mod sym_surd;
@@ -295,7 +295,6 @@ pub(crate) fn exact_log_sum_sign(expr: &crate::ast::Expr) -> Option<core::cmp::O
 }
 pub use obligations::{VerificationContext, verify_step};
 pub use solution::verify;
-pub(crate) use sturm::real_root_count as sturm_real_root_count;
 #[cfg(kani)]
 pub(crate) use tcb_gates::{
     calc_gate, conclusion_kind_allowed, conclusion_obligation_allowed,

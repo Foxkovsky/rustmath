@@ -240,7 +240,17 @@ pub(super) fn projection(
     let input = param_verify::substitute_params(problem, &branch.condition);
     let active = param_verify::branch_domain(problem, &input, BaseSet::Real, &branch.condition);
     let pair = Pair::read(&input, vars, &active)?;
-    (0..2)
-        .filter_map(|i| pair.graph(free, i)?.restriction)
-        .find(|c| domain_check_imply::proves(&branch.domain, c))
+    // Either row can describe the same excluded point. A one-way
+    // implication for the first pivot must not mask an exact certificate
+    // from the second. Both candidates come from the original equations.
+    let mut implied = None;
+    for c in (0..2).filter_map(|i| pair.graph(free, i)?.restriction) {
+        if branch.domain.constraints.contains(&c) {
+            return Some(c);
+        }
+        if implied.is_none() && domain_check_imply::proves(&branch.domain, &c) {
+            implied = Some(c);
+        }
+    }
+    implied
 }

@@ -11,8 +11,8 @@ use crate::canon::surd::QuadSurd;
 use crate::num::Rat;
 use crate::poly::multivar::MultiPoly;
 use crate::poly::rational::extract_multivar_rational;
+use crate::poly::sturm::real_root_count;
 use crate::poly::unipoly::UniPoly;
-use crate::verify::sturm_real_root_count;
 
 use super::v43_param_ext_build::{RawBranch, finalize_conditional, finalize_uniform, linear_guard};
 use super::v43_param_ext_sys_quad::try_solve_quad_sys2;
@@ -163,7 +163,7 @@ fn solve_lin_sys2(problem: &Expr, sys: &LinSys2) -> Option<(Solution, Report)> {
         return None;
     }
     let unique_ans = build_unique_sys_ans(&sys.vars, &sys.param, &det, &dx, &dy)?;
-    if sturm_real_root_count(&det).ok()? == 0 {
+    if real_root_count(&det).ok()? == 0 {
         return finalize_uniform(
             problem,
             sys.vars.to_vec(),

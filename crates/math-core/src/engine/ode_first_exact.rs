@@ -387,7 +387,7 @@ fn collect_singular_roots(expr: &Expr, var: &SymbolId, out: &mut Vec<Expr>) -> O
         _ => {
             let poly = UniPoly::from_expr(expr, var).ok()??;
             let roots = poly_rational_roots(&poly);
-            if crate::verify::sturm_real_root_count(&poly).ok()? > roots.len() {
+            if crate::poly::sturm::real_root_count(&poly).ok()? > roots.len() {
                 return None;
             }
             for root in roots {

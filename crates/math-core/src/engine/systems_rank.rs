@@ -223,6 +223,11 @@ fn decide(rows: Matrix, vars: &[SymbolId], facts: &Facts, coords: Coordinates) -
 }
 
 fn case_guard(op: RelOp, p: &P) -> Option<crate::ast::Guard> {
+    if !matches!(op, RelOp::Eq | RelOp::Neq) {
+        return guard(op, p).ok();
+    }
+    let base = p.repeated_base();
+    let p = base.as_ref().unwrap_or(p);
     if let Some((x, root)) = p.linear_root() {
         return super::root_guard(op, &x, &root).ok();
     }

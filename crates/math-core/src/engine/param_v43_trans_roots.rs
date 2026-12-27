@@ -5,8 +5,8 @@ use core::cmp::Ordering;
 
 use crate::canon::surd::QuadSurd;
 use crate::num::{Int, Rat};
+use crate::poly::sturm::real_root_count;
 use crate::poly::unipoly::UniPoly;
-use crate::verify::sturm_real_root_count;
 
 /// Finds all distinct real roots of `poly` as exact `QuadSurd`s, certified complete via Sturm.
 pub(super) fn certified_poly_roots(poly: &UniPoly) -> Option<Vec<QuadSurd>> {
@@ -17,7 +17,7 @@ pub(super) fn certified_poly_roots(poly: &UniPoly) -> Option<Vec<QuadSurd>> {
     if deg == 0 {
         return Some(Vec::new());
     }
-    let expected = sturm_real_root_count(poly).ok()?;
+    let expected = real_root_count(poly).ok()?;
     let mut rem = poly.clone();
     let mut roots = Vec::new();
     while rem.degree().is_some_and(|d| d > 2) {

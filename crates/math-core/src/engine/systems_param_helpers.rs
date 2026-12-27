@@ -59,7 +59,7 @@ pub(super) fn split_rational_roots(determinant: &UniPoly) -> Result<Vec<Rat>, Un
         roots.push(root);
     }
     if residual.degree().is_some_and(|degree| degree >= 1)
-        && crate::verify::sturm_real_root_count(&residual)? > 0
+        && crate::poly::sturm::real_root_count(&residual)? > 0
     {
         return Err(Unsupported::OutOfScope("det_irreducible_over_q"));
     }

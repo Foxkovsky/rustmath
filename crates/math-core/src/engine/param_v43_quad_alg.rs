@@ -200,7 +200,7 @@ pub(super) fn certified_poly_roots(poly: &UniPoly) -> Option<Vec<QuadSurd>> {
         return Some(Vec::new());
     }
     let roots = super::super::ineq_extra::roots_of(poly).ok()?;
-    let expected = crate::verify::sturm_real_root_count(poly).ok()?;
+    let expected = crate::poly::sturm::real_root_count(poly).ok()?;
     let sorted = super::super::ineq_extra::sorted_roots(roots).ok()?;
     (sorted.len() == expected).then_some(sorted)
 }

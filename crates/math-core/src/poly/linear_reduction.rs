@@ -48,23 +48,76 @@ impl LinearReduction {
         reduced
     }
 
-    /// Assuming this expression is zero yields a nonzero constant
-    /// equation. Failure to eliminate a variable is never a certificate.
-    pub(crate) fn excludes_zero(&self, p: &MultiPoly) -> bool {
+    /// If p=0, every existing nonzero guard must stay nonzero and
+    /// every remaining equation must vanish. Exact division by the
+    /// specialized guards can certify a contradiction without guessing roots.
+    pub(crate) fn excludes_zero(&self, p: &MultiPoly, nonzero: &[MultiPoly]) -> bool {
         if self.remaining.is_empty() || extract_linear_elim(p).is_none() {
             return false;
         }
         let mut extended = vec![p.clone()];
         extended.extend_from_slice(&self.remaining);
-        Self::new(&extended)
-            .remaining
+        let reduced = Self::new(&extended);
+        let known = nonzero
             .iter()
-            .any(|z| z.as_constant().is_some_and(|c| !c.is_zero()))
+            .map(|g| reduced.reduce(g))
+            .collect::<Vec<_>>();
+        known.iter().any(MultiPoly::is_zero)
+            || reduced.remaining.iter().any(|z| {
+                !z.is_zero()
+                    && super::mgcd::unproven_factor(z, &known)
+                        .as_constant()
+                        .is_some()
+            })
+    }
+}
+
+impl MultiPoly {
+    /// Recover a base of c*(x-r)^k, k>1, with r a polynomial in the
+    /// other coordinates. The next coefficient suggests r, but the
+    /// expansion must agree in *every* term before erasing multiplicity.
+    /// This preserves equality and disequality only.
+    pub(crate) fn repeated_base(&self) -> Option<Self> {
+        self.terms()
+            .keys()
+            .filter_map(|m| {
+                let (x, &k) = m.first_key_value()?;
+                (m.len() == 1 && k > 1 && self.degree_in(x) == k).then_some((x, k))
+            })
+            .find_map(|(x, k)| {
+                let coeffs = self.coeffs_in(x);
+                let lead = coeffs.get(&k)?.as_constant()?;
+                let mut base = Self::var(x.clone());
+                if let Some(next) = coeffs.get(&(k - 1)) {
+                    let scale = lead.checked_mul(&Rat::from_i64(i64::from(k))).ok()?;
+                    let inv = Rat::one().checked_div(&scale).ok()?;
+                    base = base.checked_add(&next.checked_scale(&inv).ok()?).ok()?;
+                } else if coeffs.len() > 1 {
+                    return None;
+                }
+                let check = base.checked_pow(k).ok()?.checked_scale(lead).ok()?;
+                (check == *self).then_some(base)
+            })
+    }
+
+    /// The unique rational point of c*(x-r)^k for constant r and c != 0.
+    pub(crate) fn single_zero(&self) -> Option<(SymbolId, Rat)> {
+        self.linear_root()
+            .or_else(|| self.repeated_base()?.linear_root())
     }
 }
 
 fn extract_linear_elim(poly: &MultiPoly) -> Option<(SymbolId, MultiPoly)> {
-    let syms: Vec<SymbolId> = poly.to_expr().free_symbols().into_iter().collect();
+    let base = poly.repeated_base();
+    let poly = base.as_ref().unwrap_or(poly);
+    if let Some((x, r)) = poly.linear_root() {
+        return Some((x, MultiPoly::constant(r)));
+    }
+    let syms: std::collections::BTreeSet<_> = poly
+        .terms()
+        .keys()
+        .flat_map(|m| m.keys().cloned())
+        .collect();
     // A nonzero rational leading coefficient introduces no new exclusions.
     for sym in syms.into_iter().rev() {
         let coeffs = poly.coeffs_in(&sym);
@@ -86,4 +139,29 @@ fn extract_linear_elim(poly: &MultiPoly) -> Option<(SymbolId, MultiPoly)> {
         }
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ast::Unsupported;
+
+    #[test]
+    fn only_a_proved_power_can_be_replaced_by_its_base() -> Result<(), Unsupported> {
+        let v = |name| MultiPoly::var(SymbolId::new(name));
+        let base = v("a")
+            .checked_pow(2)?
+            .checked_sub(&v("b"))?
+            .checked_add(&MultiPoly::one())?;
+        for k in 1..=4 {
+            let p = base.checked_pow(k)?.checked_scale(&Rat::from_i64(-3))?;
+            let reduction = LinearReduction::new(std::slice::from_ref(&p));
+            assert!(reduction.reduce(&base).is_zero());
+            let different = p.checked_add(&MultiPoly::one())?;
+            assert!(!LinearReduction::new(&[different]).reduce(&base).is_zero());
+        }
+        let product = base.checked_mul(&v("c"))?;
+        assert!(!LinearReduction::new(&[product]).reduce(&base).is_zero());
+        Ok(())
+    }
 }

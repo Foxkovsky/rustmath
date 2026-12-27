@@ -287,7 +287,7 @@ pub(super) fn sign_under_linear_zeros(
         let Some(z) = super::sym_surd::poly_of(expr) else {
             continue;
         };
-        let Some((sym, root)) = z.linear_root() else {
+        let Some((sym, root)) = z.single_zero() else {
             continue;
         };
         if let Ok(next) = reduced.substitute_var(&sym, &MultiPoly::constant(root))
@@ -339,14 +339,14 @@ pub(super) fn nonzero_under_linear_zeros(domain: &Domain, poly: &MultiPoly) -> b
     }
     let guards = super::sym_surd_check::nonzero_guards(domain);
     let at_root = |p: &MultiPoly| {
-        let Some((sym, root)) = p.linear_root() else {
+        let Some((sym, root)) = p.single_zero() else {
             return false;
         };
         let val = MultiPoly::constant(root);
         zeros.iter().any(|z| {
             z.substitute_var(&sym, &val).is_ok_and(|v| {
                 !v.is_zero()
-                    && super::sym_surd_check::unproven_factor(&v, &guards)
+                    && crate::poly::mgcd::unproven_factor(&v, &guards)
                         .as_constant()
                         .is_some()
             })
@@ -365,10 +365,10 @@ pub(super) fn nonzero_under_linear_zeros(domain: &Domain, poly: &MultiPoly) -> b
         .map(|g| reduction.reduce(g))
         .filter(|g| !g.is_zero())
         .collect();
-    let rem = super::sym_surd_check::unproven_factor(&reduced, &known);
+    let rem = crate::poly::mgcd::unproven_factor(&reduced, &known);
     if rem.as_constant().is_some()
         || (rem != *poly && at_root(&rem))
-        || reduction.excludes_zero(&rem)
+        || reduction.excludes_zero(&rem, &known)
     {
         return true;
     }
@@ -377,6 +377,6 @@ pub(super) fn nonzero_under_linear_zeros(domain: &Domain, poly: &MultiPoly) -> b
     rem.terms().len() == 1
         && rem.terms().keys().flat_map(|m| m.keys()).all(|v| {
             let atom = MultiPoly::var(v.clone());
-            at_root(&atom) || reduction.excludes_zero(&atom)
+            at_root(&atom) || reduction.excludes_zero(&atom, &known)
         })
 }

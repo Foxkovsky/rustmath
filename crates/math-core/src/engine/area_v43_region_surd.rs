@@ -9,8 +9,8 @@ use crate::canon::eval::rat_to_expr;
 use crate::canon::surd::QuadSurd;
 use crate::num::{Int, Rat};
 use crate::poly::factor::factor_unipoly;
+use crate::poly::sturm::real_root_count;
 use crate::poly::unipoly::UniPoly;
-use crate::verify::sturm_real_root_count;
 
 pub(super) fn diff_expr(left: &Expr, right: &Expr) -> Expr {
     Expr::add(vec![
@@ -95,7 +95,7 @@ pub(super) fn complete_poly_roots(poly: &UniPoly) -> Option<Vec<QuadSurd>> {
         }
     }
     let roots = sort_dedup_surds(raw)?;
-    (sturm_real_root_count(poly).ok()? == roots.len()).then_some(roots)
+    (real_root_count(poly).ok()? == roots.len()).then_some(roots)
 }
 
 pub(super) fn rational_between(lo: &QuadSurd, hi: &QuadSurd) -> Option<Rat> {

@@ -15,6 +15,7 @@ pub(crate) mod parameter;
 pub(crate) mod radical;
 pub mod rational;
 pub(crate) mod sign_product;
+pub(crate) mod sturm;
 pub(crate) mod surd_poly;
 pub mod sym_exp;
 mod sym_exp_parse;
@@ -23,9 +24,29 @@ pub mod unipoly;
 pub use multivar::{Monomial, MultiPoly};
 pub use unipoly::{MAX_POLY_DEGREE, UniPoly};
 
-use crate::ast::Unsupported;
+use crate::ast::{SymbolId, Unsupported};
 use crate::canon::eval::to_unsupported;
-use crate::num::Int;
+use crate::num::{Int, Rat};
+
+impl UniPoly {
+    /// Dense coefficients in one named variable. Reject any other symbol
+    /// before dropping the monomials, including in a constant coefficient.
+    pub(crate) fn from_sparse(p: &MultiPoly, var: &SymbolId) -> Result<Self, Unsupported> {
+        let degree = p.degree_in(var) as usize;
+        if degree > MAX_POLY_DEGREE {
+            return Err(Unsupported::OutOfScope("poly_degree_budget"));
+        }
+        let mut coeffs = vec![Rat::zero(); degree + 1];
+        for (m, c) in p.terms() {
+            if m.keys().any(|v| v != var) {
+                return Err(Unsupported::OutOfScope("not_univariate"));
+            }
+            let e = m.get(var).copied().unwrap_or(0) as usize;
+            coeffs[e] = c.clone();
+        }
+        Self::from_coeffs(coeffs)
+    }
+}
 
 /// Returns the least common multiple of two non-negative integers.
 pub(crate) fn lcm(left: &Int, right: &Int) -> Result<Int, Unsupported> {

@@ -7,8 +7,8 @@ use crate::ast::{Expr, Interval, RelOp, SymbolId};
 use crate::canon::surd::QuadSurd;
 use crate::num::Rat;
 use crate::poly::multivar::MultiPoly;
+use crate::poly::sturm::real_root_count;
 use crate::poly::unipoly::UniPoly;
-use crate::verify::sturm_real_root_count;
 
 use super::v43_param_ext_build::assemble_intervals;
 use super::v43_param_ext_opt::rewrite_exp_in_t;
@@ -94,7 +94,7 @@ fn parse_nexists_exp_eq(input: &Expr, tv: Option<&SymbolId>) -> Option<(SymbolId
 fn poly_strictly_pos(u: &UniPoly) -> bool {
     !u.is_zero()
         && u.leading_coeff().is_some_and(Rat::is_positive)
-        && sturm_real_root_count(u).ok() == Some(0)
+        && real_root_count(u).ok() == Some(0)
 }
 
 fn try_homog_exp_exists_uniq(

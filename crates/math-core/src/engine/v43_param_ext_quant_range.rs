@@ -9,8 +9,8 @@ use crate::canon::surd::QuadSurd;
 use crate::num::Rat;
 use crate::poly::multivar::MultiPoly;
 use crate::poly::rational::extract_multivar_rational;
+use crate::poly::sturm::real_root_count;
 use crate::poly::unipoly::UniPoly;
-use crate::verify::sturm_real_root_count;
 
 use super::v43_param_ext_build::assemble_intervals;
 use super::v43_param_ext_opt::exact_rat_base_log;
@@ -258,7 +258,7 @@ fn try_forall_exp_rat_range(
     }
     let den_u = UniPoly::from_expr(&den.to_expr(), &x).ok()??;
     if !den_u.leading_coeff().is_some_and(Rat::is_positive)
-        || sturm_real_root_count(&den_u).ok() != Some(0)
+        || real_root_count(&den_u).ok() != Some(0)
     {
         return None;
     }

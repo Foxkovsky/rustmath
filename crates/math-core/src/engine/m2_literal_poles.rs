@@ -288,7 +288,7 @@ fn is_definite_nonzero_poly(poly: &MultiPoly, constraints: &[Constraint]) -> boo
         && let Some(sym) = syms.into_iter().next()
         && let Ok(Some(uni)) = crate::poly::unipoly::UniPoly::from_expr(&poly.to_expr(), &sym)
         && uni.degree().is_some_and(|d| d >= 2 && d % 2 == 0)
-        && crate::verify::sturm_real_root_count(&uni).ok() == Some(0)
+        && crate::poly::sturm::real_root_count(&uni).ok() == Some(0)
     {
         return true;
     }

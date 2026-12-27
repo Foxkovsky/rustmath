@@ -5,15 +5,15 @@ use core::cmp::Ordering;
 
 use crate::canon::surd::QuadSurd;
 use crate::num::{Int, Rat};
+use crate::poly::sturm::real_root_count;
 use crate::poly::unipoly::UniPoly;
-use crate::verify::sturm_real_root_count;
 
 /// Extracts ALL distinct real roots of `poly` as `QuadSurd`s, certified via Sturm.
 pub(super) fn certified_uni_roots(poly: &UniPoly) -> Option<Vec<QuadSurd>> {
     if poly.is_zero() {
         return Some(Vec::new());
     }
-    let expected = sturm_real_root_count(poly).ok()?;
+    let expected = real_root_count(poly).ok()?;
     if expected == 0 {
         return Some(Vec::new());
     }
@@ -265,20 +265,7 @@ pub(super) fn floor_surd(v: &QuadSurd) -> Option<Int> {
 
 /// Counts distinct real roots of `poly` in the open interval `(lo, hi)` via Sturm.
 pub(super) fn sturm_roots_in_open(poly: &UniPoly, lo: &Rat, hi: &Rat) -> Option<usize> {
-    if poly.is_zero() || lo >= hi {
-        return Some(0);
-    }
-    let mut sf = sqfree_part(poly)?;
-    for ep in [lo, hi] {
-        if sf.degree().is_some_and(|d| d >= 1) && sf.eval_rat(ep).ok()?.is_zero() {
-            let lin = UniPoly::from_coeffs(vec![ep.neg_val(), Rat::one()]).ok()?;
-            sf = sf.checked_div_rem(&lin).ok()?.0;
-        }
-    }
-    let chain = build_sturm_chain(&sf)?;
-    let v_lo = sign_variations(&chain, lo)?;
-    let v_hi = sign_variations(&chain, hi)?;
-    Some(v_lo.saturating_sub(v_hi))
+    crate::poly::sturm::real_root_count_in(poly, lo, hi).ok()
 }
 
 /// Returns `true` iff two polynomials have the exact same real root set in `R`.
@@ -286,57 +273,10 @@ pub(super) fn polys_same_real_roots(p: &UniPoly, q: &UniPoly) -> Option<bool> {
     if p.is_zero() || q.is_zero() {
         return Some(p.is_zero() && q.is_zero());
     }
-    let rp = sqfree_part(p)?;
-    let rq = sqfree_part(q)?;
+    let rp = crate::poly::sturm::square_free_part(p).ok()?;
+    let rq = crate::poly::sturm::square_free_part(q).ok()?;
     let g = rp.checked_gcd(&rq).ok()?;
     let dp = rp.checked_div_rem(&g).ok()?.0;
     let dq = rq.checked_div_rem(&g).ok()?.0;
-    Some(sturm_real_root_count(&dp).ok()? == 0 && sturm_real_root_count(&dq).ok()? == 0)
-}
-
-fn sqfree_part(p: &UniPoly) -> Option<UniPoly> {
-    if p.is_zero() {
-        return Some(UniPoly::zero());
-    }
-    let dp = p.derivative().ok()?;
-    let g = p.checked_gcd(&dp).ok()?;
-    if g.is_zero() {
-        return Some(p.clone());
-    }
-    Some(p.checked_div_rem(&g).ok()?.0)
-}
-
-fn build_sturm_chain(sf: &UniPoly) -> Option<Vec<UniPoly>> {
-    if sf.is_zero() || sf.degree() == Some(0) {
-        return Some(vec![sf.clone()]);
-    }
-    let mut chain = vec![sf.clone(), sf.derivative().ok()?];
-    for _ in 0..32 {
-        let len = chain.len();
-        if chain[len - 1].degree().is_none_or(|d| d == 0) {
-            break;
-        }
-        let (_, rem) = chain[len - 2].checked_div_rem(&chain[len - 1]).ok()?;
-        if rem.is_zero() {
-            break;
-        }
-        chain.push(rem.checked_scale(&Rat::from_i64(-1)).ok()?);
-    }
-    Some(chain)
-}
-
-fn sign_variations(chain: &[UniPoly], x: &Rat) -> Option<usize> {
-    let mut prev = Ordering::Equal;
-    let mut count = 0usize;
-    for p in chain {
-        let ord = p.eval_rat(x).ok()?.cmp(&Rat::zero());
-        if ord == Ordering::Equal {
-            continue;
-        }
-        if prev != Ordering::Equal && prev != ord {
-            count += 1;
-        }
-        prev = ord;
-    }
-    Some(count)
+    Some(real_root_count(&dp).ok()? == 0 && real_root_count(&dq).ok()? == 0)
 }

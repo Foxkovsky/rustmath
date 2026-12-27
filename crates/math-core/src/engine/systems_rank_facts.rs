@@ -90,24 +90,7 @@ impl Facts {
     }
 
     fn strip(&self, p: &P) -> P {
-        if p.is_zero() {
-            return p.clone();
-        }
-        let mut part = p.clone();
-        let vars = p
-            .terms()
-            .keys()
-            .next()
-            .into_iter()
-            .flat_map(|m| m.keys())
-            .map(|x| P::var(x.clone()))
-            .filter(|v| self.known_factor(v));
-        for q in self.nonzero.iter().cloned().chain(vars) {
-            while let Ok(Some(r)) = part.exact_div(&q) {
-                part = r;
-            }
-        }
-        part
+        crate::poly::mgcd::unproven_factor(p, &self.nonzero)
     }
 
     pub(super) fn nonzero(&self, p: &P) -> bool {
@@ -122,11 +105,11 @@ impl Facts {
         }
         let reduced = self.strip(&self.reduction.reduce(p));
         (reduced != raw && self.certified_nonzero(&reduced))
-            || self.reduction.excludes_zero(&reduced)
+            || self.reduction.excludes_zero(&reduced, &self.nonzero)
     }
 
     fn certified_nonzero(&self, reduced: &P) -> bool {
-        if self.known_factor(reduced) {
+        if self.known_factor(reduced) || crate::poly::sturm::poly_has_no_real_roots(reduced) {
             return true;
         }
         // Like-signed even terms cannot cancel over the reals. At least

@@ -17,7 +17,7 @@ pub(super) fn certified_roots(poly: &UniPoly) -> Option<Vec<QuadSurd>> {
     if poly.degree().is_none_or(|d| d == 0) {
         return Some(Vec::new());
     }
-    let expected = crate::verify::sturm_real_root_count(poly).ok()?;
+    let expected = crate::poly::sturm::real_root_count(poly).ok()?;
     if expected == 0 {
         return Some(Vec::new());
     }

@@ -386,7 +386,7 @@ fn interior_singularity(
             {
                 return Ok(true);
             }
-        } else if crate::verify::sturm_real_root_count(&poly).ok() != Some(0) {
+        } else if crate::poly::sturm::real_root_count(&poly).ok() != Some(0) {
             // Fail closed whenever an unfactored denominator has a real root.
             return Ok(true);
         }

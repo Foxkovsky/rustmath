@@ -95,10 +95,12 @@ pub(crate) fn nonzero(domain: &Domain, poly: &MultiPoly) -> bool {
     {
         return true;
     }
-    let rem = unproven_factor(poly, &nonzero_guards(domain));
+    let rem = crate::poly::mgcd::unproven_factor(poly, &nonzero_guards(domain));
     rem.as_constant().is_some_and(|c| !c.is_zero())
         || (rem != *poly
-            && (super::zero_simplify::nonzero_under_linear_zeros(domain, &rem)
+            && ((domain.base_set == crate::ast::BaseSet::Real
+                && super::sturm::poly_has_no_real_roots(&rem))
+                || super::zero_simplify::nonzero_under_linear_zeros(domain, &rem)
                 || matches!(
                     sign_of(domain, &rem),
                     Some(Sign::Positive | Sign::Negative | Sign::NonZero)
@@ -124,44 +126,6 @@ pub(super) fn nonzero_guards(domain: &Domain) -> Vec<MultiPoly> {
     }
     known.retain(|p| !p.is_zero() && p.as_constant().is_none());
     known
-}
-
-/// Remove only factors certified nonzero by the given polynomial guards.
-/// A target can share different proper divisors with several guards, e.g.
-/// x(x+1) and x(x-1) together certify x^2-1. A proposed GCD is merely a
-/// witness: both exact divisions must succeed before removing anything.
-pub(super) fn unproven_factor(poly: &MultiPoly, knowns: &[MultiPoly]) -> MultiPoly {
-    let mut rem = poly.clone();
-    for _ in 0..16 {
-        if rem.is_zero() || rem.as_constant().is_some() {
-            break;
-        }
-        let Some(next) = knowns.iter().find_map(|g| strip_factor(&rem, g)) else {
-            break;
-        };
-        rem = next;
-    }
-    rem
-}
-
-fn strip_factor(target: &MultiPoly, guard: &MultiPoly) -> Option<MultiPoly> {
-    if guard.is_zero() || guard.as_constant().is_some() {
-        return None;
-    }
-    if let Some(q) = target.exact_div(guard).ok().flatten() {
-        return Some(q);
-    }
-    if guard.exact_div(target).ok().flatten().is_some() {
-        return Some(MultiPoly::one());
-    }
-    let (_, a) = target.primitive_canonical().ok()?;
-    let (_, b) = guard.primitive_canonical().ok()?;
-    let g = crate::poly::mgcd::poly_gcd_pair(&a, &b).ok()?;
-    if g.is_zero() || g.as_constant().is_some() {
-        return None;
-    }
-    guard.exact_div(&g).ok()??;
-    target.exact_div(&g).ok()?
 }
 
 pub(crate) fn coeff(coeffs: &BTreeMap<u32, MultiPoly>, degree: u32) -> MultiPoly {

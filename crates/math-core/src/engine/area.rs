@@ -82,13 +82,13 @@ pub(crate) fn polynomial_roots(poly: &UniPoly) -> Option<Vec<QuadSurd>> {
                 roots.push(QuadSurd::from_rat(&root));
             }
             2 => roots.extend(quadratic_roots(&factor.poly)?),
-            _ if crate::verify::sturm_real_root_count(&factor.poly).ok()? == 0 => {}
+            _ if crate::poly::sturm::real_root_count(&factor.poly).ok()? == 0 => {}
             _ => return None,
         }
     }
     roots.sort_by(|left, right| left.cmp_real(right).unwrap_or(core::cmp::Ordering::Equal));
     roots.dedup_by(|left, right| left.cmp_real(right).ok() == Some(core::cmp::Ordering::Equal));
-    (crate::verify::sturm_real_root_count(poly).ok()? == roots.len()).then_some(roots)
+    (crate::poly::sturm::real_root_count(poly).ok()? == roots.len()).then_some(roots)
 }
 
 fn quadratic_roots(poly: &UniPoly) -> Option<Vec<QuadSurd>> {
