@@ -23,6 +23,8 @@ and the application bridge carry no public API guarantee.
 - [Engineering principles](PHILOSOPHY.md)
 - [Architecture and crate boundaries](docs/ARCHITECTURE.md)
 - [Certificate semantics and trust boundary](docs/CERTIFICATES.md)
+- [Migration measurements](docs/MEASUREMENTS.md)
+- [Exact algebra](docs/ALGEBRA.md)
 - [Release history](CHANGELOG.md)
 - [Previous release checks](docs/ROADMAP-v4.md)
 

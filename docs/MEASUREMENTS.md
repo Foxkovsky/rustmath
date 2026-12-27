@@ -1,0 +1,110 @@
+# Migration measurements
+
+This is a dated observation of the migration, with different scopes for
+the native solver, editor and protocol service. No coverage percentage or
+wall time is a release gate. New measurements should retain the original
+questions, resource policies and unsuccessful outcomes.
+
+## Original questions
+
+At `497d6de7` the evaluation used the original LaTeX of 7,941 eligible
+records from the existing three-bank archive. The full manifest has 8,526
+entries. The historical exclusions consist of 469 out of scope, 115
+ambiguous and one invalid record. These 585 were probed separately. Three
+excluded formulas yielded a certified one-variable solution. They remain
+outside the comparable sample since a formula alone may omit the task.
+
+For the eligible records, use school interpretation and the recorded
+target when present. Keep the requested operation fixed. There were 832
+requests for a specific method, 96 remaining requests allowing complex
+answers and 40 requests for another action. They were retained in the
+denominator and excluded from the general real predicate probe.
+
+| Outcome of `solve` | Records |
+| --- | ---: |
+| Complete certified real predicate | 485 |
+| Wrong kind of input, including bare expressions | 2,494 |
+| Unsupported mathematics or multiple free names | 2,264 |
+| Ambiguous LaTeX | 753 |
+| Rejected syntax | 649 |
+| Unsupported notation | 328 |
+| **Submitted** | **6,973** |
+
+Of 940 records labeled equations, 293 yielded certified solutions. The
+corresponding count for inequalities was 130 of 680. Use `Limits::BATCH`
+with a ten-second timeout. Export each certificate, reconstruct a fresh
+session, then replay against the original LaTeX with a new budget. All
+485 passed. Median proof size was 1,409 bytes, p95 was 2,407 bytes.
+
+A separate offline check used an independent grammar for the accepted
+fragment, exact rational polynomials in SymPy 1.14 and independent parsing
+of the displayed sets. Critical factors from the source include the original
+denominators and radicands. Refine the partition with the supplied and
+displayed endpoints. Compare signs on both tails, each interval and each
+isolated point. Domain and truth agreed on 8,785 refined cells. Mutating
+an endpoint bracket, inserting zero, removing a solution, omitting a hole,
+altering a proof cell or supplying a false root isolator triggered failures.
+The check covers the given expressions with the documented school
+conventions. It does not reconstruct missing word-problem constraints.
+
+After the editor fixes through `0635c435`, the same eligible archive
+produced 6,740 solutions accepted by the **legacy** verifier and 529
+step warnings. There were 480 cases checked by both routes. Their
+solution sets agreed, including the localized editor output. Five
+additional questions received complete new certificates. The older editor
+had lost arithmetic grouping in 24 incorrect answers and treated an
+overbar as a variable name in nine more. The latter now abstain on
+unsupported symbolic conjugation. Keep these separate from the
+[proof statuses](CERTIFICATES.md#results-and-coverage).
+
+## Native latency
+
+Run on a quiet machine with the release profile.
+
+```sh
+cargo test --locked --release -p rustmath --test measurements -- --ignored --nocapture
+```
+
+The [test](../crates/rustmath/tests/measurements.rs) validates exact
+solutions, deterministic evidence and fresh replay on each iteration.
+Measurements at `a1f7b1a5` used x86-64 Linux, rustc 1.101.0, a single
+process and eight warmup iterations per case. Times below are microseconds.
+Solve includes search and independent checking. Encoding and replay of
+the exported answer are measured separately.
+
+| Case | Samples | Solve p50 / p95 | Encode p50 | Replay p50 / p95 | Proof bytes |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Quadratic | 1,000 | 50.4 / 81.5 | 7.9 | 50.7 / 81.7 | 1,228 |
+| Rational cancellation with a hole | 1,000 | 36.6 / 38.4 | 6.0 | 44.2 / 46.4 | 945 |
+| Principal root | 1,000 | 79.5 / 82.9 | 11.9 | 60.2 / 63.9 | 1,580 |
+| Repeated subexpression | 100 | 66.4 / 69.8 | 4.6 | 51.9 / 53.7 | 703 |
+| Seven rational roots | 100 | 800.1 / 816.3 | 24.2 | 208.7 / 214.9 | 3,117 |
+
+## Process and transport
+
+The `497d6de7` stdio executable measured 4,736,120 bytes in release mode.
+The client used one JSON-RPC call with the 2026-07-28 protocol metadata
+and read the complete response, including structured and textual output.
+The file cache stayed warm. A launch sample used a new process. Steady
+samples used one open connection. Every reply was checked for the expected
+status and mathematical result.
+
+| Request | Launch through first reply p50 / p95, ms | Steady p50 / p95, µs |
+| --- | ---: | ---: |
+| Quadratic | 2.46 / 2.64 | 82 / 269 |
+| Rational cancellation | 2.39 / 2.54 | 59 / 72 |
+| Deliberately exhausted budget | — | 17 / 22 |
+| Lost-root diagnosis with repair | — | 164 / 188 |
+| Square followed by filtering | — | 549 / 616 |
+
+Each launch series used 60 samples and each steady series used 500,
+after discarding three warmups. The steady process reported a 4,980 KiB
+resident high-water mark on Linux. Resource counters in the library
+measure charged work and allocation estimates separately.
+
+For historical context the `6a628c8a` internal executable measured
+41,664,832 bytes. Its process-per-call median including exit was 14.24 ms
+for the quadratic and 13.49 ms for the rational equation. That executable
+included the wider topic catalog, a different input protocol, step
+construction and a different verifier. A ratio between the two executable
+sizes or latencies would conflate those changes.
