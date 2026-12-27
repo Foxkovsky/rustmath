@@ -156,33 +156,7 @@ fn rat_deflate_real_roots(p: &[QuadSurd]) -> Option<Vec<QuadSurd>> {
     }
     let coeffs: Vec<Rat> = p.iter().map(|c| c.a().clone()).collect();
     let up = UniPoly::from_coeffs(coeffs).ok()?;
-    let mut rem = up.clone();
-    let mut out = Vec::new();
-    for (r, _) in super::trans_combo::small_rational_roots(&up)? {
-        while rem.degree().is_some_and(|d| d > 0) && rem.eval_rat(&r).ok()?.is_zero() {
-            let lin = UniPoly::from_coeffs(vec![r.neg_val(), Rat::one()]).ok()?;
-            rem = rem.checked_div_rem(&lin).ok()?.0;
-        }
-        out.push(QuadSurd::from_rat(&r));
-    }
-    match rem.degree() {
-        None | Some(0) => Some(out),
-        Some(1) => {
-            let r = rem.coeff(0).neg_val().checked_div(&rem.coeff(1)).ok()?;
-            out.push(QuadSurd::from_rat(&r));
-            Some(out)
-        }
-        Some(2) => {
-            let (a, b, c) = (
-                QuadSurd::from_rat(&rem.coeff(2)),
-                QuadSurd::from_rat(&rem.coeff(1)),
-                QuadSurd::from_rat(&rem.coeff(0)),
-            );
-            out.extend(quad_surd_roots(&a, &b, &c)?);
-            Some(out)
-        }
-        _ => None,
-    }
+    crate::verify::interval_roots::certified_cuts(&up)
 }
 
 fn quad_surd_roots(a: &QuadSurd, b: &QuadSurd, c: &QuadSurd) -> Option<Vec<QuadSurd>> {

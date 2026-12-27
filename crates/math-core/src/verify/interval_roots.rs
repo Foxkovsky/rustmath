@@ -3,7 +3,7 @@
 use core::cmp::Ordering;
 
 use crate::canon::surd::QuadSurd;
-use crate::num::{Int, Rat};
+use crate::num::Rat;
 use crate::poly::unipoly::UniPoly;
 
 use super::sturm;
@@ -36,8 +36,18 @@ pub(crate) fn sorted_critical(mut values: Vec<QuadSurd>) -> Option<Vec<QuadSurd>
             current -= 1;
         }
     }
-    values.dedup();
-    Some(values)
+    let mut distinct: Vec<QuadSurd> = Vec::with_capacity(values.len());
+    for x in values {
+        if let Some(last) = distinct.last() {
+            match compare_surds(last, &x)? {
+                Ordering::Less => {}
+                Ordering::Equal => continue,
+                Ordering::Greater => return None,
+            }
+        }
+        distinct.push(x);
+    }
+    Some(distinct)
 }
 
 fn compare(left: &QuadSurd, right: &QuadSurd) -> Option<Ordering> {
@@ -55,7 +65,11 @@ pub(crate) fn certified_cuts(poly: &UniPoly) -> Option<Vec<QuadSurd>> {
     if expected == 0 {
         return Some(Vec::new());
     }
-    let sorted = sorted_critical(roots_of(poly)?)?;
+    complete(poly, roots_of(poly)?, expected)
+}
+
+fn complete(poly: &UniPoly, values: Vec<QuadSurd>, expected: usize) -> Option<Vec<QuadSurd>> {
+    let sorted = sorted_critical(values)?;
     (sorted.len() == expected
         && sorted
             .iter()
@@ -102,58 +116,37 @@ pub(crate) fn roots_of(poly: &UniPoly) -> Option<Vec<QuadSurd>> {
     Some(vec![first, second])
 }
 fn higher_degree_roots(poly: &UniPoly) -> Option<Vec<QuadSurd>> {
-    if sturm::real_root_count(poly).ok()? == 0 {
+    let count = sturm::real_root_count(poly).ok()?;
+    if count == 0 {
         return Some(Vec::new());
     }
-    let deriv = poly.derivative().ok()?;
-    let gcd = poly.checked_gcd(&deriv).ok()?;
-    let (sqfree, _) = poly.checked_div_rem(&gcd).ok()?;
-    if sqfree.degree()? <= 2 {
-        return roots_of(&sqfree);
+    let square_free = sturm::square_free_part(poly).ok()?;
+    if square_free.degree()? <= 2 {
+        return roots_of(&square_free);
     }
-    let mut found = if gcd.degree().is_some_and(|d| d >= 1) {
-        roots_of(&gcd).unwrap_or_default()
-    } else {
-        Vec::new()
-    };
-    // Pull out rational roots so a cubic such as (x-1)(x^2-2) stays exact.
-    let mut remaining = sqfree;
-    loop {
-        if let 0..=2 = remaining.degree()? {
-            found.extend(roots_of(&remaining)?);
-            break;
+    let factors = rational_part(&square_free)?;
+    let rem = factors.quotient;
+    let mut found = factors
+        .roots
+        .iter()
+        .map(|(r, _)| QuadSurd::from_rat(r))
+        .collect::<Vec<_>>();
+    match rem.degree()? {
+        0 => {}
+        1 | 2 => found.extend(roots_of(&rem)?),
+        4 if rem.coeff(1).is_zero() && rem.coeff(3).is_zero() => {
+            if let Some(biquad) = biquadratic_roots(&rem) {
+                found.extend(biquad)
+            }
         }
-        let Some(root) = rational_root(&remaining) else {
-            break;
-        };
-        let linear = UniPoly::from_coeffs(vec![root.neg_val(), Rat::one()]).ok()?;
-        let (quotient, remainder) = remaining.checked_div_rem(&linear).ok()?;
-        if !remainder.is_zero() {
-            break;
+        4 => {
+            if let Some(pal) = palindromic_quartic_roots(&rem) {
+                found.extend(pal)
+            }
         }
-        found.push(QuadSurd::from_rat(&root));
-        remaining = quotient;
+        _ => {}
     }
-    if remaining.degree() == Some(4)
-        && remaining.coeff(1).is_zero()
-        && remaining.coeff(3).is_zero()
-        && let Some(biquad) = biquadratic_roots(&remaining)
-    {
-        found.extend(biquad);
-        return Some(unique_roots(found));
-    }
-    if remaining.degree() == Some(4)
-        && let Some(pal) = palindromic_quartic_roots(&remaining)
-    {
-        found.extend(pal);
-        return Some(unique_roots(found));
-    }
-    if remaining.degree().is_some_and(|degree| degree > 2)
-        && sturm::real_root_count(&remaining).ok()? != 0
-    {
-        return None;
-    }
-    Some(unique_roots(found))
+    complete(poly, found, count)
 }
 
 /// Solves palindromic (`a*x^4 + b*x^3 + c*x^2 + b*x + a = 0`, `s = +1`) and
@@ -188,7 +181,7 @@ fn palindromic_quartic_roots(poly: &UniPoly) -> Option<Vec<QuadSurd>> {
             UniPoly::from_coeffs(vec![Rat::from_i64(sign), u.a().neg_val(), Rat::one()]).ok()?;
         out.extend(roots_of(&quad)?);
     }
-    let out = unique_roots(out);
+    let out = sorted_critical(out)?;
     (out.len() == sturm::real_root_count(poly).ok()?).then_some(out)
 }
 
@@ -211,7 +204,7 @@ fn biquadratic_roots(poly: &UniPoly) -> Option<Vec<QuadSurd>> {
             out.push(neg);
         }
     }
-    let out = unique_roots(out);
+    let out = sorted_critical(out)?;
     (out.len() == sturm::real_root_count(poly).ok()?).then_some(out)
 }
 
@@ -268,68 +261,163 @@ pub(super) fn single_abs_branch_product(
     super::abs_branch_verify::multi_abs_branch_product(left, right, var)
 }
 
-/// Finds one rational root by the rational-root theorem, if it is cheap.
-fn rational_root(poly: &UniPoly) -> Option<Rat> {
-    let (_, coeffs) = poly.primitive_int_coeffs().ok()?;
-    let constant = coeffs.first()?;
-    let leading = coeffs.last()?;
-    if constant.is_zero() {
-        return Some(Rat::zero());
-    }
-    // shortcut: only small constant/leading terms are enumerated, otherwise fail closed.
-    let limit = 1_000_000i64;
-    let constant = constant
-        .abs()
-        .to_i64()
-        .filter(|v| (1..=limit).contains(v))?;
-    let leading = leading.abs().to_i64().filter(|v| (1..=limit).contains(v))?;
-    let constant = u64::try_from(constant).ok()?;
-    let leading = u64::try_from(leading).ok()?;
-    let mut budget = 2_048usize;
-    for denominator in divisors(leading) {
-        for numerator in divisors(constant) {
-            for sign in [1i64, -1] {
-                if budget == 0 {
-                    return None;
-                }
-                budget -= 1;
-                let numer = sign.checked_mul(i64::try_from(numerator).ok()?)?;
-                let candidate = Rat::new(
-                    Int::from_i64(numer),
-                    Int::from_i64(i64::try_from(denominator).ok()?),
-                )
-                .ok()?;
-                if poly.eval_rat(&candidate).ok()?.is_zero() {
-                    return Some(candidate);
-                }
-            }
-        }
-    }
-    None
+/// Positive evidence only. A nonconstant quotient may still have real
+/// roots. No caller may infer completeness from the candidate generator.
+pub(super) struct RationalPart {
+    pub(super) roots: Vec<(Rat, u32)>,
+    pub(super) quotient: UniPoly,
 }
 
-fn divisors(value: u64) -> Vec<u64> {
-    let mut out = Vec::new();
-    let mut candidate = 1u64;
-    while candidate * candidate <= value {
-        if value.is_multiple_of(candidate) {
-            out.push(candidate);
-            let paired = value / candidate;
-            if paired != candidate {
-                out.push(paired);
-            }
-        }
-        candidate += 1;
-    }
-    out
+pub(super) fn rational_part(p: &UniPoly) -> Option<RationalPart> {
+    check_linear_factors(p, sturm::rational_points(p)?)
 }
 
-fn unique_roots(roots: Vec<QuadSurd>) -> Vec<QuadSurd> {
-    let mut unique = Vec::with_capacity(roots.len());
-    for root in roots {
-        if !unique.contains(&root) {
-            unique.push(root);
-        }
+fn check_linear_factors(p: &UniPoly, roots: impl IntoIterator<Item = Rat>) -> Option<RationalPart> {
+    if p.is_zero() {
+        return None;
     }
-    unique
+    let mut quotient = p.clone();
+    let mut verified = Vec::new();
+    for q in roots {
+        if !p.eval_rat(&q).ok()?.is_zero() {
+            return None;
+        }
+        let linear = UniPoly::from_coeffs(vec![q.neg_val(), Rat::one()]).ok()?;
+        let mut multiplicity = 0;
+        while quotient.degree()? > 0 && quotient.eval_rat(&q).ok()?.is_zero() {
+            let (next, r) = quotient.checked_div_rem(&linear).ok()?;
+            if !r.is_zero() || next.degree()? >= quotient.degree()? {
+                return None;
+            }
+            multiplicity += 1;
+            quotient = next;
+        }
+        if multiplicity == 0 {
+            return None;
+        }
+        verified.push((q, multiplicity));
+    }
+    Some(RationalPart {
+        roots: verified,
+        quotient,
+    })
+}
+
+/// Recover proven points for callers which separately cover unresolved
+/// factors or check a supplied list against an independent root count.
+pub(super) fn known_cuts(p: &UniPoly) -> Option<Vec<QuadSurd>> {
+    if let Some(all) = certified_cuts(p) {
+        return Some(all);
+    }
+    let part = rational_part(p)?;
+    let mut cuts: Vec<_> = part
+        .roots
+        .iter()
+        .map(|(r, _)| QuadSurd::from_rat(r))
+        .collect();
+    if part.quotient.degree()? <= 2 {
+        cuts.extend(certified_cuts(&part.quotient)?);
+    }
+    sorted_critical(cuts)
+}
+
+/// Reconstruct coefficients from highest degree down, then verify every
+/// coefficient by squaring. Independent of the search decomposition.
+pub(super) fn exact_poly_sqrt(p: &UniPoly) -> Option<UniPoly> {
+    if p.is_zero() {
+        return Some(UniPoly::zero());
+    }
+    let deg = p.degree()?;
+    if deg % 2 != 0 {
+        return None;
+    }
+    let half = deg / 2;
+    let lead_sq = p.coeff(deg).checked_exact_sqrt().ok()??;
+    let mut q = vec![Rat::zero(); half + 1];
+    q[half] = lead_sq.clone();
+    let two_lead = lead_sq.checked_mul(&Rat::from_i64(2)).ok()?;
+    for k in (0..half).rev() {
+        let mut rem = p.coeff(k + half);
+        for j in (k + 1)..half {
+            let prod = q[j].checked_mul(&q[k + half - j]).ok()?;
+            rem = rem.checked_sub(&prod).ok()?;
+        }
+        q[k] = rem.checked_div(&two_lead).ok()?;
+    }
+    let cand = UniPoly::from_coeffs(q).ok()?;
+    (cand.checked_mul(&cand).ok()? == *p).then_some(cand)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ast::Unsupported;
+
+    fn p(c: &[i64]) -> Result<UniPoly, Unsupported> {
+        UniPoly::from_coeffs(c.iter().copied().map(Rat::from_i64).collect())
+    }
+
+    #[test]
+    fn search_multiplicities_and_omissions_are_never_evidence() -> Result<(), Unsupported> {
+        let residual = p(&[1, 0, 0, 0, 1])?;
+        let source = residual.checked_mul(&p(&[2, -3, 0, 1])?)?;
+        let a = Rat::one();
+        let b = Rat::from_i64(-2);
+        let count = sturm::real_root_count(&source)?;
+        let qr = |x: &Rat| QuadSurd::from_rat(x);
+        let check = |v: Vec<Rat>| check_linear_factors(&source, v);
+        let good =
+            check(vec![a.clone(), b.clone()]).ok_or(Unsupported::OutOfScope("test_failed"))?;
+        assert_eq!(good.roots, [(a.clone(), 2), (b.clone(), 1)]);
+        assert_eq!(good.quotient, residual);
+        assert!(check(vec![a.clone(), a.clone()]).is_none());
+        assert!(check(vec![b.clone(), Rat::from_i64(99)]).is_none());
+        let omitted = check(vec![a.clone()]).ok_or(Unsupported::OutOfScope("test_failed"))?;
+        assert!(omitted.quotient.eval_rat(&b)?.is_zero());
+        for v in [
+            vec![],
+            vec![qr(&a)],
+            vec![qr(&a), qr(&a)],
+            vec![qr(&a), qr(&Rat::zero())],
+        ] {
+            assert!(complete(&source, v, count).is_none());
+        }
+        let expected = vec![qr(&b), qr(&a)];
+        assert_eq!(complete(&source, expected.clone(), count), Some(expected));
+        assert!(check_linear_factors(&UniPoly::zero(), vec![]).is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn checked_part_retains_denominators_beyond_old_divisor_limits() -> Result<(), Unsupported> {
+        let p = p(&[-1, 1_000_000_001, -1, 1_000_000_001])?;
+        let roots = certified_cuts(&p).ok_or(Unsupported::OutOfScope("test_failed"))?;
+        assert_eq!(roots.len(), 1);
+        assert!(p.eval_surd(&roots[0])?.is_zero());
+        Ok(())
+    }
+    #[test]
+    fn sturm_grid_never_double_counts_a_split_point() -> Result<(), Unsupported> {
+        let polynomial = p(&[0, -6, 0, 6])?
+            .checked_mul(&p(&[-3, 2])?)?
+            .checked_mul(&p(&[-2, 0, 1])?)?;
+        let expected = vec![
+            Rat::from_i64(-1),
+            Rat::zero(),
+            Rat::one(),
+            Rat::from_i64(3)
+                .checked_div(&Rat::from_i64(2))
+                .map_err(|_| Unsupported::OutOfScope("test_failed"))?,
+        ];
+        assert_eq!(sturm::rational_points(&polynomial), Some(expected.clone()));
+        let repeated = polynomial.checked_mul(&p(&[1, 2, 1])?)?;
+        assert_eq!(sturm::rational_points(&repeated), Some(expected));
+        assert_eq!(
+            sturm::rational_points(&p(&[0, 0, -1])?),
+            Some(vec![Rat::zero()])
+        );
+        assert_eq!(sturm::rational_points(&p(&[2])?), Some(vec![]));
+        assert!(sturm::rational_points(&UniPoly::zero()).is_none());
+        Ok(())
+    }
 }

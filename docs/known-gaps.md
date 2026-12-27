@@ -94,8 +94,14 @@ exact substitution, distinct values in order and an independent count of
 all distinct real roots. A polynomial with an unsupported real root
 therefore cannot yield a complete chart by dropping that root.
 
-The current
-application, comparison tools and historical test fixtures still depend on
+Trace replay reconstructs rational candidates separately from the solver.
+It evaluates Sturm variations on the grid given by the primitive leading
+coefficient. The legacy checker stops after 4,096 grid probes. It checks
+linear factors by substitution and exact division, and retains unresolved
+cofactors. This is a separate algorithm from version 2 independent replay
+in `math-cert`. A successful old trace keeps the `Verified` designation.
+
+The current application, comparison tools and historical test fixtures still depend on
 `math-core`. Its internal command-line test driver is outside the v5 API.
 The [v4 gap inventory](known-gaps-v4.md) documents its algorithm limits and
 historic differential runs. Those results do not establish coverage of the

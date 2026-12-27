@@ -189,8 +189,11 @@ fn extract_alg_combo_roots(alg: &Expr, vars: &[SymbolId; 2], r_ratio: &Rat) -> O
     if deg == 0 || deg > 3 {
         return None;
     }
-    let roots = small_rational_roots(&up)?;
-    if roots.iter().map(|(_, m)| *m as usize).sum::<usize>() != deg {
+    let split = crate::verify::interval_roots::rational_part(&up)?;
+    let roots = split.roots;
+    if split.quotient.degree() != Some(0)
+        || roots.iter().map(|(_, m)| *m as usize).sum::<usize>() != deg
+    {
         return None;
     }
     let l_expr = Expr::add(vec![
@@ -218,85 +221,6 @@ fn extract_alg_combo_roots(alg: &Expr, vars: &[SymbolId; 2], r_ratio: &Rat) -> O
         Expr::int(0),
     );
     eq_equiv(alg, &rebuilt).then_some(out)
-}
-
-pub(super) fn small_rational_roots(p: &UniPoly) -> Option<Vec<(Rat, u32)>> {
-    let deg = p.degree()?;
-    let scale = Rat::from_i64(poly_denom_lcm(p)?);
-    let mut rem = p.clone();
-    let mut out = Vec::new();
-    let zm = strip_root(&mut rem, &Rat::zero())?;
-    if zm > 0 {
-        out.push((Rat::zero(), zm));
-    }
-    let Some(rd) = rem.degree() else {
-        return Some(out);
-    };
-    if rd == 0 || deg > 4 {
-        return Some(out);
-    }
-    let c0 = scaled_abs_numer(&rem.coeff(0), &scale)?;
-    let cl = scaled_abs_numer(&rem.coeff(rd), &scale)?;
-    if c0 == 0 || cl == 0 || c0 > 10_000 || cl > 10_000 {
-        return None;
-    }
-    for p_div in divisors(c0) {
-        for q_div in divisors(cl) {
-            for sgn in [1_i64, -1_i64] {
-                let cand = Rat::new(Int::from_i64(sgn * p_div), Int::from_i64(q_div)).ok()?;
-                if out.iter().any(|(r, _)| *r == cand) {
-                    continue;
-                }
-                let mult = strip_root(&mut rem, &cand)?;
-                if mult > 0 {
-                    out.push((cand, mult));
-                }
-            }
-        }
-    }
-    Some(out)
-}
-
-fn poly_denom_lcm(p: &UniPoly) -> Option<i64> {
-    let mut lcm_d = 1_i64;
-    for c in p.coeffs() {
-        let d = c.denom().to_i64()?;
-        let (mut a, mut b) = (lcm_d, d);
-        while b != 0 {
-            (a, b) = (b, a % b);
-        }
-        lcm_d = (lcm_d / a).checked_mul(d)?;
-    }
-    Some(lcm_d)
-}
-
-fn scaled_abs_numer(c: &Rat, scale: &Rat) -> Option<i64> {
-    Some(c.checked_mul(scale).ok()?.numer().to_i64()?.abs())
-}
-
-fn strip_root(rem: &mut UniPoly, root: &Rat) -> Option<u32> {
-    let mut mult = 0_u32;
-    while rem.degree().is_some_and(|d| d > 0) && rem.eval_rat(root).ok()?.is_zero() {
-        let lin = UniPoly::from_coeffs(vec![root.neg_val(), Rat::one()]).ok()?;
-        *rem = rem.checked_div_rem(&lin).ok()?.0;
-        mult += 1;
-    }
-    Some(mult)
-}
-
-fn divisors(n: i64) -> Vec<i64> {
-    let mut out = Vec::new();
-    let mut i = 1_i64;
-    while i * i <= n {
-        if n % i == 0 {
-            out.push(i);
-            if i * i != n {
-                out.push(n / i);
-            }
-        }
-        i += 1;
-    }
-    out
 }
 
 fn has_no_positive_roots(p: &UniPoly) -> bool {

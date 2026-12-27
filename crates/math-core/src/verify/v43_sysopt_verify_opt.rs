@@ -4,14 +4,13 @@
 #![forbid(unsafe_code)]
 
 use core::cmp::Ordering;
-use std::collections::BTreeSet;
 
 use crate::ast::{
     Answer, BaseSet, Confidence, Endpoint, Expr, FuncKind, Interval, Obligation, RelOp, Step,
     StepKind, SymbolId, VerifyFailure,
 };
 
-use crate::num::{Int, Rat};
+use crate::num::Rat;
 
 use crate::poly::unipoly::UniPoly;
 
@@ -19,7 +18,7 @@ use super::super::obligations::VerificationContext;
 use super::super::sturm;
 use super::common::{
     v_cmp, v_const_eq, v_const_rat, v_diff, v_func_args, v_intersect_ivs, v_intervals_equal,
-    v_rat_expr, v_sub_one, v_union_ivs,
+    v_sub_one, v_union_ivs,
 };
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -187,126 +186,53 @@ fn collect_minmax2_crits(
             }
         }
     }
-    let mut expected_crits: Vec<Expr> = Vec::new();
+    let mut expected = Vec::new();
     for p in polys {
         for r in collect_verified_roots(p, var, &crit)? {
-            if !expected_crits.iter().any(|e| v_const_eq(e, &r)) {
-                expected_crits.push(r);
-            }
+            insert_distinct(&mut expected, r)?;
         }
     }
-    for i in 0..expected_crits.len() {
-        for j in (i + 1)..expected_crits.len() {
-            if v_cmp(&expected_crits[i], &expected_crits[j]) == Some(Ordering::Greater) {
-                expected_crits.swap(i, j);
-            }
-        }
-    }
-    Some(expected_crits)
+    Some(expected)
 }
 
-fn collect_verified_roots(p: &UniPoly, var: &SymbolId, hint: &[Expr]) -> Option<Vec<Expr>> {
-    if p.is_zero() || p.degree() == Some(0) {
-        return Some(Vec::new());
-    }
-    let count = sturm::real_root_count(p).ok()?;
-    let pe = p.to_expr(var);
-    let mut found = Vec::new();
-    for c in hint {
-        if v_const_eq(&v_sub_one(&pe, var, c), &Expr::int(0))
-            && !found.iter().any(|x| v_const_eq(x, c))
-        {
-            found.push(c.clone());
-        }
-    }
-    if found.len() == count {
-        return Some(found);
-    }
-    if matches!(p.degree(), Some(1 | 2)) {
-        let a = if p.degree() == Some(2) {
-            p.coeff(2)
-        } else {
-            Rat::zero()
-        };
-        let rts = super::common::v_quad_roots_rat(&a, &p.coeff(1), &p.coeff(0))?;
-        if rts.len() == count {
-            return Some(rts);
-        }
-    }
-    for r in rational_root_candidates(p) {
-        let re = v_rat_expr(&r);
-        if p.eval_rat(&r).is_ok_and(|v| v.is_zero()) && !found.iter().any(|x| v_const_eq(x, &re)) {
-            found.push(re);
-        }
-    }
-    deflate_quad_roots(p, &mut found)?;
-    (found.len() == count).then_some(found)
-}
-
-fn deflate_quad_roots(p: &UniPoly, found: &mut Vec<Expr>) -> Option<()> {
-    let mut rem = p.clone();
-    for r in found.iter() {
-        if let Some(rr) = v_const_rat(r) {
-            let lin = UniPoly::from_coeffs(vec![rr.neg_val(), Rat::one()]).ok()?;
-            while !rem.is_zero() && rem.eval_rat(&rr).is_ok_and(|v| v.is_zero()) {
-                rem = rem.checked_div_rem(&lin).ok()?.0;
+/// Equality failure is not evidence that two expressions denote
+/// different numbers. Count a point only after proving how it orders.
+fn insert_distinct(points: &mut Vec<Expr>, value: Expr) -> Option<()> {
+    for (i, p) in points.iter().enumerate() {
+        match v_cmp(&value, p)? {
+            Ordering::Less => {
+                points.insert(i, value);
+                return Some(());
             }
+            Ordering::Equal => return Some(()),
+            Ordering::Greater => {}
         }
     }
-    if rem.degree() == Some(2) {
-        for r in super::common::v_quad_roots_rat(&rem.coeff(2), &rem.coeff(1), &rem.coeff(0))? {
-            if !found.iter().any(|x| v_const_eq(x, &r)) {
-                found.push(r);
-            }
-        }
-    }
+    points.push(value);
     Some(())
 }
 
-fn rational_root_candidates(p: &UniPoly) -> Vec<Rat> {
-    let Ok((_, ints)) = p.primitive_int_coeffs() else {
-        return Vec::new();
-    };
-    let (Some(c0), Some(cn)) = (
-        ints.first().and_then(|v| v.to_i64()),
-        ints.last().and_then(|v| v.to_i64()),
-    ) else {
-        return Vec::new();
-    };
-    let mut out = vec![Rat::zero()];
-    let p_divs = small_divisors(c0.abs());
-    let q_divs = small_divisors(cn.abs());
-    let mut seen = BTreeSet::new();
-    for pd in &p_divs {
-        for qd in &q_divs {
-            for s in [-1i64, 1i64] {
-                if let Ok(r) = Rat::new(Int::from_i64(s * pd), Int::from_i64(*qd))
-                    && seen.insert(r.clone())
-                {
-                    out.push(r);
-                }
-            }
+fn collect_verified_roots(p: &UniPoly, var: &SymbolId, hints: &[Expr]) -> Option<Vec<Expr>> {
+    let count = sturm::real_root_count(p).ok()?;
+    if count == 0 {
+        return Some(vec![]);
+    }
+    let expr = p.to_expr(var);
+    let mut found = Vec::new();
+    for point in hints {
+        if v_const_eq(&v_sub_one(&expr, var, point), &Expr::int(0)) {
+            insert_distinct(&mut found, point.clone())?;
         }
     }
-    out
-}
-
-fn small_divisors(n: i64) -> Vec<i64> {
-    if n == 0 || n > 10_000 {
-        return vec![1];
-    }
-    let mut out = Vec::new();
-    let mut d = 1i64;
-    while d * d <= n {
-        if n % d == 0 {
-            out.push(d);
-            if d * d != n {
-                out.push(n / d);
+    if found.len() < count {
+        for r in crate::verify::interval_roots::known_cuts(p)? {
+            if !p.eval_surd(&r).ok()?.is_zero() {
+                return None;
             }
+            insert_distinct(&mut found, r.to_expr())?;
         }
-        d += 1;
     }
-    out
+    (found.len() == count).then_some(found)
 }
 
 fn sign_chart_from_roots(

@@ -206,41 +206,7 @@ pub(super) fn poly_ratio_tcb(num: &UniPoly, den: &UniPoly, param: &SymbolId) -> 
     ]))
 }
 
-/// Checks if `poly` is a perfect square `q^2` in `Q[param]`, returning exact `q`.
-pub(super) fn exact_sqrt_poly_tcb(poly: &UniPoly) -> Option<UniPoly> {
-    if poly.is_zero() {
-        return Some(UniPoly::zero());
-    }
-    let deg = poly.degree()?;
-    if deg % 2 != 0 {
-        return None;
-    }
-    let lr = poly.leading_coeff()?.checked_exact_sqrt().ok()??;
-    if deg == 0 {
-        return Some(UniPoly::constant(lr));
-    }
-    let half = deg / 2;
-    let two_l = lr.checked_mul(&Rat::from_i64(2)).ok()?;
-    let mut q = vec![Rat::zero(); half + 1];
-    q[half] = lr;
-    for k in (0..half).rev() {
-        let mut s = Rat::zero();
-        for j in (k + 1)..=half {
-            let o = k + half - j;
-            if o < half && o > k {
-                s = s.checked_add(&q[j].checked_mul(&q[o]).ok()?).ok()?;
-            }
-        }
-        q[k] = poly
-            .coeff(k + half)
-            .checked_sub(&s)
-            .ok()?
-            .checked_div(&two_l)
-            .ok()?;
-    }
-    let cand = UniPoly::from_coeffs(q).ok()?;
-    (cand.checked_mul(&cand).ok()? == *poly).then_some(cand)
-}
+pub(super) use crate::verify::interval_roots::exact_poly_sqrt as exact_sqrt_poly_tcb;
 
 /// Independently checks symbolic equivalence between two expressions (algebraic, rational,
 /// trigonometric, logarithmic, or exponential).

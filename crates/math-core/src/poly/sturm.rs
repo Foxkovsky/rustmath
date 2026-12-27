@@ -3,7 +3,7 @@
 use core::cmp::Ordering;
 
 use crate::ast::{Expr, Unsupported};
-use crate::num::Rat;
+use crate::num::{Int, Rat};
 use crate::poly::multivar::MultiPoly;
 use crate::poly::unipoly::UniPoly;
 
@@ -150,6 +150,65 @@ fn sign_at(poly: &UniPoly, negative_infinity: bool) -> Result<Ordering, Unsuppor
 
 fn sign_at_rat(poly: &UniPoly, value: &Rat) -> Result<Ordering, Unsupported> {
     Ok(poly.eval_rat(value)?.cmp(&Rat::zero()))
+}
+
+/// Rational candidates for the independent trace checker. Work directly
+/// on an integer grid using Sturm variations. This path does not consume
+/// any root, cofactor or multiplicity supplied by factorization.
+pub(crate) fn rational_points(p: &UniPoly) -> Option<Vec<Rat>> {
+    let square_free = square_free_part(p).ok()?;
+    if square_free.degree()? == 0 {
+        return Some(vec![]);
+    }
+    let (_, coeffs) = square_free.primitive_int_coeffs().ok()?;
+    let (d, tail) = coeffs.split_last()?;
+    // The primitive leading coefficient d is positive. Each candidate
+    // has the form k/d. Cauchy's bound puts every k strictly inside
+    // (-bound,bound), even if the only root is zero.
+    let bound = d.checked_add(&tail.iter().map(Int::abs).max()?).ok()?;
+    let chain = sturm_chain(square_free).ok()?;
+    let left = variations(&chain, |q| sign_at(q, true)).ok()?;
+    let right = variations(&chain, |q| sign_at(q, false)).ok()?;
+    let mut stack = vec![(bound.neg_val(), left, bound, right)];
+    let mut found = Vec::new();
+    let mut probes = 4_096usize;
+    while let Some((lo, a, hi, b)) = stack.pop() {
+        if a == b {
+            continue;
+        }
+        let mid = lo
+            .checked_add(&hi)
+            .ok()?
+            .checked_div_euclid(&Int::from_i64(2))
+            .ok()?;
+        if mid <= lo {
+            continue;
+        }
+        probes = probes.checked_sub(1)?;
+        let q = Rat::new(mid.clone(), d.clone()).ok()?;
+        let changes = variations(&chain, |f| sign_at_rat(f, &q)).ok()?;
+        if !(b..=a).contains(&changes) {
+            return None;
+        }
+        // At a simple zero, variation at the zero equals its right
+        // limit. Remove this hit from the left subinterval count.
+        let hit = chain.first()?.eval_rat(&q).ok()?.is_zero();
+        let before = changes + usize::from(hit);
+        if before > a {
+            return None;
+        }
+        if hit {
+            found.push(q)
+        }
+        if a > before {
+            stack.push((lo, a, mid.clone(), before));
+        }
+        if changes > b {
+            stack.push((mid, changes, hi, b));
+        }
+    }
+    found.sort();
+    Some(found)
 }
 
 #[cfg(test)]
