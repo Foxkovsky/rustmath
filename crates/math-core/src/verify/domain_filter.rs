@@ -291,7 +291,7 @@ pub(crate) fn check_domain_filter(
         return Some(VerifyFailure::NonZeroResidual);
     };
     if ctx.active_domain.base_set == crate::ast::BaseSet::Complex {
-        return check_complex_domain_filter(ctx, &var, roots, discarded);
+        return super::root_check::check_complex_completeness(ctx, &var, roots, discarded);
     }
     for root in roots {
         if let Some(failure) = kept_root_failure(ctx, &var, &root.expr) {
@@ -306,24 +306,6 @@ pub(crate) fn check_domain_filter(
     completeness_failure(ctx, step, &var, roots, discarded, *completeness)
 }
 
-fn check_complex_domain_filter(
-    ctx: &VerificationContext<'_>,
-    var: &SymbolId,
-    roots: &[crate::ast::Root],
-    discarded: &[Expr],
-) -> Option<VerifyFailure> {
-    if let Some(failure) = super::root_check::check_roots(ctx, var, roots) {
-        return Some(failure);
-    }
-    for candidate in discarded {
-        if super::root_check::complex_nonzero_guard(ctx, var, candidate).is_none()
-            && super::complex_verify::check_complex_root(ctx.original_problem, var, candidate)
-        {
-            return Some(VerifyFailure::ValidRootDiscarded(candidate.clone()));
-        }
-    }
-    super::root_check::check_complex_completeness(ctx, var, roots)
-}
 fn root_zero(ctx: &VerificationContext<'_>, var: &SymbolId, root: &Expr) -> bool {
     if super::root_check::radical_zero(ctx, var, root)
         || domain_check::substituted_residual_is_zero(ctx.original_problem, var, root)

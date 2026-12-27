@@ -54,9 +54,6 @@ pub(crate) fn check_no_solution(ctx: &VerificationContext<'_>) -> Option<VerifyF
     {
         return None;
     }
-    if empty_numerator(ctx) {
-        return None;
-    }
     if let Some(var) = target_symbol(ctx, ctx.original_problem)
         && check_symbolic_no_solution(ctx.original_problem, ctx.active_domain, &var).is_none()
     {
@@ -131,47 +128,6 @@ fn real_roots(poly: &crate::poly::unipoly::UniPoly) -> Option<Vec<QuadSurd>> {
     })
 }
 
-/// True when the cleared numerator has no real root outside denominator poles.
-fn empty_numerator(ctx: &VerificationContext<'_>) -> bool {
-    if ctx.active_domain.base_set != BaseSet::Real {
-        return false;
-    }
-    let Expr::Rel(RelOp::Eq, left, right) = ctx.original_problem else {
-        return false;
-    };
-    if ctx.active_domain.base_set == BaseSet::Complex
-        && (eval::contains_real_only_op(left) || eval::contains_real_only_op(right))
-    {
-        return false;
-    }
-    let Some(var) = target_symbol(ctx, ctx.original_problem) else {
-        return false;
-    };
-    let Some((mut numer, denom)) = univariate_fraction(left, right, &var) else {
-        return false;
-    };
-    if numer.is_zero() {
-        return false;
-    }
-    let max_rounds = numer.degree().unwrap_or(0) + 1;
-    for _ in 0..max_rounds {
-        let Ok(common) = numer.checked_gcd(&denom) else {
-            return false;
-        };
-        if common.degree().unwrap_or(0) == 0 {
-            break;
-        }
-        let Ok((quotient, remainder)) = numer.checked_div_rem(&common) else {
-            return false;
-        };
-        if !remainder.is_zero() {
-            return false;
-        }
-        numer = quotient;
-    }
-    sturm::real_root_count(&numer).is_ok_and(|count| count == 0)
-}
-
 /// True when the univariate polynomial has degree two and a negative discriminant.
 fn negative_quadratic_discriminant(poly: &eval::Polynomial, var: &SymbolId) -> bool {
     let Some(coefficients) = univariate(poly, var) else {
@@ -206,43 +162,17 @@ fn negative_quadratic_discriminant(poly: &eval::Polynomial, var: &SymbolId) -> b
         == Some(core::cmp::Ordering::Less)
 }
 
-/// Proves a rational equation has no solutions over ℝ or ℂ when every root of
-/// its cleared numerator divides a power of its denominator.
+/// A nonzero constant after removing all original poles proves emptiness
+/// over either base set. Over the reals Sturm can also exclude a nonconstant.
 fn rational_all_roots_excluded(ctx: &VerificationContext<'_>) -> bool {
-    let Expr::Rel(RelOp::Eq, left, right) = ctx.original_problem else {
-        return false;
-    };
-    if ctx.active_domain.base_set == BaseSet::Complex
-        && (eval::contains_real_only_op(left) || eval::contains_real_only_op(right))
-    {
-        return false;
-    }
     let Some(var) = target_symbol(ctx, ctx.original_problem) else {
         return false;
     };
-    let Some((mut numer, denom)) = super::rational_eval::univariate_fraction(left, right, &var)
-    else {
-        return false;
-    };
-    if numer.is_zero() || denom.degree().is_none_or(|d| d == 0) {
-        return false;
-    }
-    for _ in 0..=16 {
-        let Ok(gcd) = numer.checked_gcd(&denom) else {
-            return false;
-        };
-        if gcd.degree().is_none_or(|d| d == 0) {
-            break;
-        }
-        let Ok((quot, rem)) = numer.checked_div_rem(&gcd) else {
-            return false;
-        };
-        if !rem.is_zero() {
-            return false;
-        }
-        numer = quot;
-    }
-    numer.degree() == Some(0) && !numer.is_zero()
+    super::root_poles::reduced_unipoly(ctx, &var).is_some_and(|p| {
+        p.degree() == Some(0)
+            || (ctx.active_domain.base_set == BaseSet::Real
+                && sturm::real_root_count(&p).is_ok_and(|count| count == 0))
+    })
 }
 
 /// Symbolic identity check reducing every coefficient modulo `Zero` guards.

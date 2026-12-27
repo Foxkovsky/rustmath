@@ -90,26 +90,25 @@ fn factor_roots(poly: &UniPoly) -> Result<Vec<(Expr, u8)>, Unsupported> {
 }
 
 /// Returns the cleared polynomial and whether the equation was polynomial as-is.
-fn cleared_polynomial(
+pub(super) fn cleared_polynomial(
     problem: &Expr,
     var: &SymbolId,
 ) -> Result<Option<(UniPoly, bool)>, Unsupported> {
     let Some(residual) = equation_residual(problem) else {
         return Ok(None);
     };
-    if let Some(poly) = expression_unipoly(&residual, var)? {
+    if !crate::poly::unipoly::coordinate::needs_zero_power_guard(problem)
+        && let Some(poly) = expression_unipoly(&residual, var)?
+    {
         return Ok(Some((poly, true)));
     }
     let Some(form) = crate::poly::rational::extract_rational(&residual, var)? else {
         return Ok(None);
     };
-    if form.numer.is_zero() {
-        return Ok(None);
-    }
-    Ok(expression_unipoly(&form.numer.to_expr(var), var)?.map(|poly| (poly, false)))
+    Ok(Some((form.numer, false)))
 }
 
-/// Emits the complete complex root set for a degree `1..=8` polynomial.
+/// Solve a rational equation over C, including constant and zero residuals.
 pub(crate) fn poly_roots_kernel(
     problem: &Expr,
     current: &Expr,
@@ -121,15 +120,23 @@ pub(crate) fn poly_roots_kernel(
     let Some((poly, direct)) = cleared_polynomial(problem, var)? else {
         return super::complex_eq::solve_complex_eq(problem, current, var);
     };
+    let raw_guards = super::rational_eq::rational_guards(problem, var)?;
+    let guards: Vec<Constraint> = raw_guards
+        .iter()
+        .cloned()
+        .map(Constraint::non_zero)
+        .collect();
     let Some(degree) = poly.degree() else {
-        return Ok(None);
+        return Ok(Some(identity_outcome(current, guards)));
     };
-    if !(1..=8).contains(&degree) {
+    if degree == 0 {
+        return Ok(Some(no_solution_outcome(current, guards)));
+    }
+    if degree > 8 {
         return Ok(None);
     }
     let degree_u8 =
         u8::try_from(degree).map_err(|_| Unsupported::OutOfScope("equation_degree_or_form: M2"))?;
-    let raw_guards = super::rational_eq::rational_guards(problem, var)?;
     let (roots, discarded) = match collect_filtered_roots(&poly, &raw_guards, var) {
         Ok(found) => found,
         Err(Unsupported::OutOfScope("complex_irreducible_deg_gt_2")) => {
@@ -140,7 +147,6 @@ pub(crate) fn poly_roots_kernel(
         }
         Err(err) => return Err(err),
     };
-    let guards: Vec<Constraint> = raw_guards.into_iter().map(Constraint::non_zero).collect();
     if roots.is_empty() {
         return Ok(Some(no_solution_outcome(current, guards)));
     }
@@ -165,24 +171,45 @@ pub(crate) fn poly_roots_kernel(
     )? {
         return Ok(Some(rich));
     }
+    Ok(Some(polynomial_outcome(
+        current, guards, obligation, answer,
+    )))
+}
+
+fn polynomial_outcome(
+    current: &Expr,
+    guards: Vec<Constraint>,
+    obligation: Obligation,
+    answer: Answer,
+) -> KernelOutcome {
     let mut result = outcome(current.clone(), obligation, Some(answer), Vec::new());
     result.step.rule = Some("complex_poly_roots");
     result.guards = guards;
-    Ok(Some(result))
+    result
+}
+
+fn identity_outcome(current: &Expr, guards: Vec<Constraint>) -> KernelOutcome {
+    let domain = crate::ast::Domain {
+        base_set: crate::ast::BaseSet::Complex,
+        constraints: guards.iter().cloned().collect(),
+    };
+    polynomial_outcome(
+        current,
+        guards,
+        Obligation::IdentityProof,
+        Answer::Identity(domain),
+    )
 }
 
 fn no_solution_outcome(current: &Expr, guards: Vec<Constraint>) -> KernelOutcome {
-    let mut result = outcome(
-        current.clone(),
+    polynomial_outcome(
+        current,
+        guards,
         Obligation::NoSolutionProof,
-        Some(Answer::NoSolution {
+        Answer::NoSolution {
             base_set: crate::ast::BaseSet::Complex,
-        }),
-        Vec::new(),
-    );
-    result.step.rule = Some("complex_poly_roots");
-    result.guards = guards;
-    result
+        },
+    )
 }
 
 fn collect_filtered_roots(

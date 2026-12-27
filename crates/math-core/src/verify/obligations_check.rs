@@ -200,9 +200,13 @@ pub(super) fn check_root_isolation(
     }
     match degree {
         1 => check_linear_isolation(step, &coefficients, &var, roots),
-        2 => check_quadratic_vieta(&coefficients, roots)
-            .and_then(|_| symbolic_root_isolation(ctx, step, &var, roots, degree)),
-        3..=6 => symbolic_root_isolation(ctx, step, &var, roots, degree),
+        2 if roots
+            .iter()
+            .all(|r| eval::constant_value(&r.expr).is_some()) =>
+        {
+            check_quadratic_vieta(&coefficients, roots)
+        }
+        2..=6 => symbolic_root_isolation(ctx, step, &var, roots, degree),
         _ => Some(VerifyFailure::VietaMismatch),
     }
 }
@@ -419,7 +423,9 @@ fn check_quadratic_vieta(
     let max_deg = coefficients.keys().copied().max().unwrap_or(0);
     let a = coefficient(coefficients, 2);
     let mults: Vec<u8> = roots.iter().map(|r| r.multiplicity).collect();
-    if !root_isolation_shape_ok(2, max_deg, a.is_zero(), &mults) {
+    if !root_isolation_shape_ok(2, max_deg, a.is_zero(), &mults)
+        || matches!(roots, [l, r] if eval::constant_value(&l.expr) == eval::constant_value(&r.expr))
+    {
         return Some(VerifyFailure::VietaMismatch);
     }
     let b = coefficient(coefficients, 1);
@@ -431,9 +437,8 @@ fn check_quadratic_vieta(
         Ok(value) => value,
         Err(_) => return Some(VerifyFailure::VietaMismatch),
     };
-    let expected_product = match c.checked_div(&a) {
-        Ok(value) => value,
-        Err(_) => return Some(VerifyFailure::VietaMismatch),
+    let Ok(expected_product) = c.checked_div(&a) else {
+        return Some(VerifyFailure::VietaMismatch);
     };
     let Some((sum, product)) = vieta_totals(roots) else {
         return Some(VerifyFailure::VietaMismatch);

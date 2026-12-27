@@ -3,7 +3,6 @@
 use crate::ast::{AnalysisMode, Expr, FuncKind, MathConst, MethodId, Opts, Unsupported};
 
 use super::classifier::{Classification, ProblemKind};
-use super::poly_extract;
 use super::{combinatorics, complex};
 
 /// Returns the pending M4 topic when `expr` needs an M4 solver.
@@ -376,27 +375,26 @@ fn poly_roots_auto(input: &Expr, opts: &Opts) -> Option<Classification> {
             .flatten()
     })?;
     if !contains_real_only_func(input)
-        && let Some(coefficients) = poly_extract::rational_numerator_coefficients(input, &target)
+        && let Some((poly, direct)) = super::complex_roots::cleared_polynomial(input, &target)
             .ok()
             .flatten()
+        && poly.degree().unwrap_or(0) <= 8
     {
-        let degree = poly_extract::degree_of(&coefficients);
-        if (1..=8).contains(&degree) {
-            let quad_completable = degree == 2
-                && super::plan::quadratic_coefficients(input, &target)
-                    .ok()
-                    .flatten()
-                    .is_some_and(|(a, b, _)| !a.is_zero() && !b.is_zero());
-            return Some(Classification {
-                problem: input.clone(),
-                kind: ProblemKind::ComplexPolyRoots {
-                    var: target.clone(),
-                    quad_completable,
-                },
-                target_vars: vec![target.clone()],
-                target: Some(target),
-            });
-        }
+        let quad_completable = direct
+            && poly.degree() == Some(2)
+            && super::plan::quadratic_coefficients(input, &target)
+                .ok()
+                .flatten()
+                .is_some_and(|(a, b, _)| !a.is_zero() && !b.is_zero());
+        return Some(Classification {
+            problem: input.clone(),
+            kind: ProblemKind::ComplexPolyRoots {
+                var: target.clone(),
+                quad_completable,
+            },
+            target_vars: vec![target.clone()],
+            target: Some(target),
+        });
     }
     super::complex_eq::is_supported_complex_eq(input, &target).then(|| Classification {
         problem: input.clone(),

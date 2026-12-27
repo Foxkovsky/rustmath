@@ -100,17 +100,21 @@ pub(super) fn complex_root_isolation(
     roots: &[Root],
     degree: u8,
 ) -> Option<VerifyFailure> {
-    match check_roots(ctx, var, roots) {
-        None => {
-            let total: u32 = roots.iter().map(|root| u32::from(root.multiplicity)).sum();
-            if total == u32::from(degree) && check_complex_completeness(ctx, var, roots).is_none() {
-                return None;
-            }
-        }
-        Some(failure @ VerifyFailure::MissingDomainGuard(_)) => return Some(failure),
-        Some(_) => {}
+    if !super::root_poles::has_rational_residual(ctx, var)
+        || roots
+            .iter()
+            .any(|r| super::complex_verify_core::split(&r.expr).is_none())
+    {
+        return super::complex_eq_verify::check_complex_eq_isolation(ctx, var, roots, degree);
     }
-    super::complex_eq_verify::check_complex_eq_isolation(ctx, var, roots, degree)
+    if roots
+        .iter()
+        .try_fold(0u8, |n, r| n.checked_add(r.multiplicity))
+        != Some(degree)
+    {
+        return Some(VerifyFailure::VietaMismatch);
+    }
+    check_complex_completeness(ctx, var, roots, &[])
 }
 
 /// Verifies distinctness, positive multiplicities, derivative vanishing `P^(k)(r)=0`
@@ -119,8 +123,11 @@ pub(super) fn check_complex_completeness(
     ctx: &VerificationContext<'_>,
     var: &SymbolId,
     roots: &[Root],
+    discarded: &[Expr],
 ) -> Option<VerifyFailure> {
-    if roots.iter().any(|root| root.multiplicity == 0) {
+    if roots.len() > crate::poly::unipoly::MAX_POLY_DEGREE
+        || roots.iter().any(|root| root.multiplicity == 0)
+    {
         return Some(VerifyFailure::VietaMismatch);
     }
     for (i, left) in roots.iter().enumerate() {
@@ -130,7 +137,10 @@ pub(super) fn check_complex_completeness(
             }
         }
     }
-    let Some(poly) = reduced_unipoly(ctx, var) else {
+    if let Some(failure) = check_roots(ctx, var, roots) {
+        return Some(failure);
+    }
+    let Some(poly) = super::root_poles::complex_filter(ctx, var, discarded) else {
         return Some(VerifyFailure::VietaMismatch);
     };
     let Some(actual) = poly.degree().and_then(|d| u32::try_from(d).ok()) else {
@@ -153,32 +163,6 @@ pub(super) fn check_complex_completeness(
         }
     }
     None
-}
-
-/// Pole-reduced univariate numerator polynomial over `Q[var]` (rejects real-only ops).
-fn reduced_unipoly(
-    ctx: &VerificationContext<'_>,
-    var: &SymbolId,
-) -> Option<crate::poly::unipoly::UniPoly> {
-    if eval::contains_real_only_op(ctx.original_problem) {
-        return None;
-    }
-    let Expr::Rel(crate::ast::RelOp::Eq, left, right) = ctx.original_problem else {
-        return None;
-    };
-    let (mut reduced, denom) = univariate_fraction(left, right, var)?;
-    for _ in 0..=16 {
-        let gcd = reduced.checked_gcd(&denom).ok()?;
-        if gcd.degree().is_none_or(|d| d == 0) {
-            break;
-        }
-        let (quot, rem) = reduced.checked_div_rem(&gcd).ok()?;
-        if !rem.is_zero() {
-            return None;
-        }
-        reduced = quot;
-    }
-    Some(reduced)
 }
 
 pub(super) fn complex_nonzero_guard(

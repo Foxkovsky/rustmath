@@ -218,6 +218,8 @@ mod cases {
     passes!(accepts_identity_proof_zero, eq(i(0), i(0)), d0(), None, eq(i(0), i(0)), eq(i(0), i(0)), Obligation::IdentityProof);
 
     // Rejected sabotage.
+    rejects!(rejects_split_double_root, quad_double(), d0(), Some(&rs(vec![r(i(1), 1), r(add(vec![i(2), i(-1)]), 1)])), quad_double(), quad_double(), Obligation::RootIsolation { degree: 2 }, VerifyFailure::VietaMismatch);
+    rejects!(rejects_repeated_surd_alias, quad_minus2(), d0(), Some(&rs(vec![r(sqrt(2), 1), r(mul(vec![Expr::rat(1,2), sqrt(8)]), 1)])), quad_minus2(), quad_minus2(), Obligation::RootIsolation { degree: 2 }, VerifyFailure::VietaMismatch);
     rejects!(rejects_flipped_sign, linear(), d0(), None, linear(), eq(mul(vec![i(2), x()]), add(vec![i(7), i(3)])), Obligation::EqAddSub, VerifyFailure::NonZeroResidual);
     rejects!(rejects_divide_by_zero, eq(mul(vec![i(0), x()]), i(0)), d0(), None, eq(mul(vec![i(0), x()]), i(0)), eq(x(), i(1)), Obligation::EqScale { factor: i(0) }, VerifyFailure::FactorNotProvablyNonZero(i(0)));
     rejects!(rejects_unguarded_symbol_factor, eq(mul(vec![s("a"), x()]), mul(vec![i(2), s("a")])), d0(), None, eq(mul(vec![s("a"), x()]), mul(vec![i(2), s("a")])), eq(x(), i(2)), Obligation::EqScale { factor: s("a") }, VerifyFailure::FactorNotProvablyNonZero(s("a")));

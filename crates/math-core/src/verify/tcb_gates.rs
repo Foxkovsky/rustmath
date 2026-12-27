@@ -319,15 +319,7 @@ pub(crate) fn root_isolation_shape_ok(
     if lead_is_zero || max_coeff_degree > u32::from(degree) {
         return false;
     }
-    if multiplicities.contains(&0) {
-        return false;
-    }
-    let total: u32 = multiplicities.iter().map(|&m| u32::from(m)).sum();
-    match degree {
-        1 => multiplicities.len() == 1 && total == 1,
-        2 => total == 2,
-        _ => false,
-    }
+    matches!((degree, multiplicities), (1, [1]) | (2, [2] | [1, 1]))
 }
 
 /// Constant-residual soundness gate for `NoSolutionProof`: `0 = 0` must never pass.

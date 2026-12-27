@@ -90,6 +90,12 @@ fn check_complex_poly(
             return Some(VerifyFailure::VietaMismatch);
         }
     }
+    // A nonzero rectangular value with no certified angle cannot be
+    // assumed distinct from a polar candidate. Zero has no positive modulus.
+    let zeros = seen_rect.iter().filter(|z| z.is_zero()).count();
+    if seen_rect.len() != roots.len() && seen_polar.len() + zeros != roots.len() {
+        return Some(VerifyFailure::VietaMismatch);
+    }
     None
 }
 

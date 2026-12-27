@@ -320,6 +320,13 @@ fn roots_inner(
     if degree > 6 {
         return Err(VerifyFailure::NonZeroResidual);
     }
+    if roots.len() > degree as usize
+        || roots
+            .iter()
+            .any(|r| r.multiplicity == 0 || u32::from(r.multiplicity) > degree)
+    {
+        return Err(VerifyFailure::VietaMismatch);
+    }
     let zeros = zero_constraints(domain);
     let mut values = Vec::new();
     for root in roots {

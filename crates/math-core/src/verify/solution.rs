@@ -189,6 +189,10 @@ pub(crate) fn check_answer(
     answer: &Answer,
     base_set: crate::ast::BaseSet,
 ) -> Option<VerifyFailure> {
+    if matches!(answer, Answer::RootSet { roots, .. } if roots.iter().any(|r| r.multiplicity == 0))
+    {
+        return Some(VerifyFailure::VietaMismatch);
+    }
     let Some(last) = steps.last().filter(|step| is_answer_step(step)) else {
         return Some(VerifyFailure::NonZeroResidual);
     };
@@ -443,6 +447,11 @@ pub(crate) fn check_identity(ctx: &VerificationContext<'_>) -> Option<VerifyFail
     let Expr::Rel(RelOp::Eq, left, right) = ctx.original_problem else {
         return Some(VerifyFailure::IdentityUnproved);
     };
+    if ctx.active_domain.base_set == crate::ast::BaseSet::Complex {
+        return (!target_symbol(ctx, ctx.original_problem)
+            .is_some_and(|var| super::root_poles::complex_identity(ctx, &var)))
+        .then_some(VerifyFailure::IdentityUnproved);
+    }
     if super::domain_check::check_domain(ctx.active_domain, left, right).is_err() {
         return Some(VerifyFailure::IdentityUnproved);
     }

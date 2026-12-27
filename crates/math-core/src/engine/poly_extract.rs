@@ -40,30 +40,6 @@ pub(crate) fn expression_coefficients(
     polynomial_map(&expanded, var, 0)
 }
 
-/// Expands an equation into coefficients after clearing rational denominators.
-///
-/// # Errors
-///
-/// Propagates canonicalization and numeric failures.
-pub(crate) fn rational_numerator_coefficients(
-    problem: &Expr,
-    var: &SymbolId,
-) -> Result<Option<BTreeMap<u32, Rat>>, Unsupported> {
-    if let Some(map) = polynomial_coefficients(problem, var)? {
-        return Ok(Some(map));
-    }
-    let Some(residual) = equation_residual(problem) else {
-        return Ok(None);
-    };
-    let Some(form) = extract_rational(&residual, var)? else {
-        return Ok(None);
-    };
-    if form.numer.is_zero() {
-        return Ok(None);
-    }
-    expression_coefficients(&form.numer.to_expr(var), var)
-}
-
 pub(crate) fn equation_residual(problem: &Expr) -> Option<Expr> {
     match problem {
         Expr::Rel(crate::ast::RelOp::Eq, left, right) => Some(Expr::add(vec![

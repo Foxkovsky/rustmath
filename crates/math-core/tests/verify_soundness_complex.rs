@@ -10,6 +10,9 @@ use math_core::verify::fixtures::{expression_answer, root, root_set, step};
 use math_core::verify::{VerificationContext, verify_step};
 use math_core::{parse_protocol, solve, to_expr_for_solve, verify};
 
+#[path = "verify_soundness_complex/poles.rs"]
+mod poles;
+
 fn parse_solve(proto: &str) -> Expr {
     to_expr_for_solve(&parse_protocol(proto).unwrap()).unwrap()
 }

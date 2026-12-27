@@ -332,6 +332,16 @@ fn check_step(ctx: &VerificationContext<'_>, step: &Step) -> Option<VerifyFailur
     if let Some(failure) = precheck_step(ctx, step) {
         return Some(failure);
     }
+    if matches!(
+        step.obligation,
+        Obligation::RootIsolation { .. }
+            | Obligation::DomainFilter { .. }
+            | Obligation::NoSolutionProof
+            | Obligation::IdentityProof
+    ) && let Some(failure) = super::root_poles::check_domain(ctx)
+    {
+        return Some(failure);
+    }
     if let Some(result) = super::trig_v43_dispatch::check_interval(ctx, step) {
         return calc_gate(step, result);
     }
@@ -361,7 +371,11 @@ fn check_step(ctx: &VerificationContext<'_>, step: &Step) -> Option<VerifyFailur
         Obligation::EqScale { factor } => check_eq_scale(ctx, step, factor),
         Obligation::Substitution => check_substitution(ctx, step),
         Obligation::RootIsolation { degree } => {
-            check_root_isolation(ctx, step, *degree).and_then(|f| {
+            let result = check_root_isolation(ctx, step, *degree);
+            if ctx.active_domain.base_set == crate::ast::BaseSet::Complex {
+                return result;
+            }
+            result.and_then(|f| {
                 (!super::monotone_eq_verify::check(ctx, step)
                     && !super::alg_eq_v43_verify::check(ctx, step)
                     && !super::rad_eq_v43_verify::check(ctx, step)

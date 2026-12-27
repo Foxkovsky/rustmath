@@ -189,6 +189,7 @@ mod radical_sign;
 mod rat_interval;
 mod rational_eval;
 mod root_check;
+mod root_poles;
 mod series_analytic;
 mod series_classical_sums;
 mod series_comparison;

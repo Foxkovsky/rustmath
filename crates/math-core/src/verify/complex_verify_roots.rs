@@ -63,6 +63,7 @@ fn verify_mixed_roots(roots: &[Root], n: i64, target: &Complex) -> bool {
     let target_r_sq = norm_sq(target);
     let mut seen_rect: Vec<Complex> = Vec::new();
     let mut seen_angles: BTreeSet<Rat> = BTreeSet::new();
+    let mut has_polar = false;
     for root in roots {
         if let Some(w) = split(&root.expr)
             && pow_complex(&w, n).is_some_and(|p| p == *target)
@@ -82,6 +83,7 @@ fn verify_mixed_roots(roots: &[Root], n: i64, target: &Complex) -> bool {
         let Some(ref r_sq) = target_r_sq else {
             return false;
         };
+        has_polar = true;
         let Some(angle) = verify_one_polar_root(&root.expr, n, target, r_sq) else {
             return false;
         };
@@ -89,7 +91,8 @@ fn verify_mixed_roots(roots: &[Root], n: i64, target: &Complex) -> bool {
             return false;
         }
     }
-    seen_rect.len() + seen_angles.len() == n as usize
+    // Cross-form distinctness needs a common angle for every candidate.
+    (!has_polar || seen_rect.is_empty()) && seen_rect.len() + seen_angles.len() == n as usize
 }
 
 fn verify_one_polar_root(expr: &Expr, n: i64, target: &Complex, target_r_sq: &Rat) -> Option<Rat> {
