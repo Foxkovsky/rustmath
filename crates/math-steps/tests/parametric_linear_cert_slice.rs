@@ -153,10 +153,26 @@ fn verify_parametric_slice(
             d_cofactor,
         },
     };
+    verify_denominator(&claim, env, input);
+}
+
+fn verify_denominator(claim: &Claim, mut env: CertificateEnvelope, input: &str) {
     let json = serde_json::to_string(&env).unwrap();
     assert_eq!(
-        verify_certificate_json(&json, &claim, &Budget::default()),
+        verify_certificate_json(&json, claim, &Budget::default()),
         Ok(Verdict::Accepted)
+    );
+    // A witness for the unsimplified denominator must fail on the
+    // simplified root, even though its numerator identity is valid.
+    let Witness::ParametricLinearQ { d_cofactor, .. } = &mut env.witness else {
+        panic!("missing parametric witness");
+    };
+    *d_cofactor = vec![CertRat::from_int(1)];
+    let tampered = serde_json::to_string(&env).unwrap();
+    assert_eq!(
+        verify_certificate_json(&tampered, claim, &Budget::default()),
+        Err(math_cert::CertError::ConclusionMismatch),
+        "{input}"
     );
 }
 
@@ -185,7 +201,9 @@ fn parametric_linear_slices_render_all_locales_and_verify_covering_certificates(
                 multiplicity: 1,
             },
         ],
-        vec![CertRat::from_int(1)],
+        // The generic root reduces to 1/(a+1). The omitted factor a-1
+        // belongs to the certificate and still has its own exceptional fiber.
+        vec![CertRat::from_int(-1), CertRat::from_int(1)],
     );
     verify_parametric_slice(
         "{(a-1)*x=a^2-1}",
