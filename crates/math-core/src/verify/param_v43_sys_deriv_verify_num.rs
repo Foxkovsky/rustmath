@@ -125,16 +125,6 @@ pub(super) fn v_rel_holds(op: RelOp, ord: Ordering) -> bool {
     }
 }
 
-pub(super) fn v_flip_op(op: RelOp) -> RelOp {
-    match op {
-        RelOp::Lt => RelOp::Gt,
-        RelOp::Gt => RelOp::Lt,
-        RelOp::Le => RelOp::Ge,
-        RelOp::Ge => RelOp::Le,
-        other => other,
-    }
-}
-
 pub(super) fn v_const_rat(expr: &Expr) -> Option<Rat> {
     exact_eval::constant_rational(expr)
 }

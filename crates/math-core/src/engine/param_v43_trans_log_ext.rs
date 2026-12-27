@@ -12,8 +12,8 @@ use crate::poly::unipoly::UniPoly;
 use super::build::{finalize_conditional, finalize_uniform};
 use super::exp_cells::{all_reals_or_id, merge_exp_cells, no_sol, sample_in_rat_cell};
 use super::util::{
-    as_exact_i64, as_exact_rat, clean_expr, diff_expr, exact_rat_log, flip_op, mp_to_uni,
-    poly_ratio_expr, rat_to_expr, rel_holds,
+    as_exact_i64, as_exact_rat, clean_expr, diff_expr, exact_rat_log, mp_to_uni, poly_ratio_expr,
+    rat_to_expr, rel_holds,
 };
 use crate::poly::surd_poly::collect_rat_roots;
 
@@ -28,7 +28,7 @@ pub(super) fn try_fixed_base_linear_log(
 ) -> Option<(Solution, Report)> {
     let (eff_op, log_e, c_val) = match (as_exact_rat(rhs), as_exact_rat(lhs)) {
         (Some(c), _) => (op, lhs, c),
-        (_, Some(c)) => (flip_op(op), rhs, c),
+        (_, Some(c)) => (op.converse(), rhs, c),
         _ => return None,
     };
     let (arg, base_gt1, base_r) = unwrap_const_rat_log(log_e)?;
@@ -46,7 +46,7 @@ pub(super) fn try_fixed_base_linear_log(
     if crit.len() > 6 {
         return None;
     }
-    let lift_op = if base_gt1 { eff_op } else { flip_op(eff_op) };
+    let lift_op = if base_gt1 { eff_op } else { eff_op.converse() };
     solve_fixed_lin_cells(
         problem, op, lift_op, &a_u, &b_u, &rhs_lift, &crit, var, param,
     )
@@ -135,7 +135,7 @@ fn eval_fixed_lin_log(
     if av.is_positive() {
         open_ray_with_lower(lift_op, var, dom_e, root_e)
     } else {
-        open_ray_with_upper(flip_op(lift_op), var, root_e, dom_e)
+        open_ray_with_upper(lift_op.converse(), var, root_e, dom_e)
     }
 }
 
@@ -255,9 +255,9 @@ fn eval_lin_log_x(
         poly_ratio_expr(&b_u.checked_neg().ok()?, a_u, param)?
     };
     let x_e = clean_expr(Expr::pow(base_e.clone(), t_e));
-    let mut x_op = if av.is_negative() { flip_op(op) } else { op };
+    let mut x_op = op.converse_if(av.is_negative());
     if !base_gt1 {
-        x_op = flip_op(x_op);
+        x_op = x_op.converse();
     }
     if x_op == RelOp::Eq {
         return Some(root_set(vec![Root {

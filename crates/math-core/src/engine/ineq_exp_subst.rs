@@ -20,9 +20,7 @@ use super::exp_subst_common::{
 use super::ineq_exp_subst_parse::{
     PrimeVec, flatten_signed, parse_simple_x_exp, poly_of_exp_expr, root_multiplicity, split_frac,
 };
-use super::ineq_extra::{
-    finish, flip_op, holds, intervals_from_checks, relation, roots_of, sorted_roots,
-};
+use super::ineq_extra::{finish, holds, intervals_from_checks, relation, roots_of, sorted_roots};
 use super::ineq_log_sum_parse::push_unique;
 use super::kernels::KernelOutcome;
 use super::m2_sign_chart::{self, ChartPoint};
@@ -117,7 +115,7 @@ fn build_exp_plan(
     if let Some(p) = try_log_exponent(op, left, right, var)? {
         return Ok(Some(p));
     }
-    if let Some(p) = try_log_exponent(flip_op(op), right, left, var)? {
+    if let Some(p) = try_log_exponent(op.converse(), right, left, var)? {
         return Ok(Some(p));
     }
     if let Some(p) = try_exp_recip_diff(op, left, right, var)? {
@@ -153,7 +151,11 @@ fn try_log_exponent(
     if !b_rat.is_positive() || b_rat.is_one() {
         return Ok(None);
     }
-    let eff_op = if b_rat > Rat::one() { op } else { flip_op(op) };
+    let eff_op = if b_rat > Rat::one() {
+        op
+    } else {
+        op.converse()
+    };
     let k_expr = rat_expr(&k);
     let Some(log_plan) = super::ineq_log_sum::build_plan(eff_op, exp, &k_expr, var)? else {
         return Ok(None);

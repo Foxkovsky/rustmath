@@ -10,8 +10,8 @@ use crate::poly::unipoly::UniPoly;
 
 use super::super::sturm;
 use super::common::{
-    VTuple, v_const_eq, v_const_rat, v_diff, v_flip_rel, v_poly_c1, v_poly_c2, v_poly_const,
-    v_poly_total_deg, v_rat_expr, v_rootset_matches, v_tuple_satisfies, v_verify_unipoly_roots,
+    VTuple, v_const_eq, v_const_rat, v_diff, v_poly_c1, v_poly_c2, v_poly_const, v_poly_total_deg,
+    v_rat_expr, v_rootset_matches, v_tuple_satisfies, v_verify_unipoly_roots,
 };
 
 pub(super) fn verify_circle_sq(items: &[Expr], syms: &[SymbolId]) -> Option<Vec<VTuple>> {
@@ -145,7 +145,7 @@ fn v_is_ge0(rel: &Expr, v: &SymbolId) -> bool {
     };
     let iv = |e: &Expr| matches!(e, Expr::Symbol(s) if s == v);
     let iz = |e: &Expr| v_const_rat(e).is_some_and(|c| c.is_zero());
-    (*op == RelOp::Ge && iv(l) && iz(r)) || (v_flip_rel(*op) == RelOp::Ge && iz(l) && iv(r))
+    (*op == RelOp::Ge && iv(l) && iz(r)) || (op.converse() == RelOp::Ge && iz(l) && iv(r))
 }
 
 fn v_circle_xz(mp: &MultiPoly, x: &SymbolId, z: &SymbolId) -> Option<Rat> {
@@ -225,11 +225,7 @@ fn v_parse_01_poly(items: &[Expr]) -> Option<UniPoly> {
         } else if let Ok(Some(lp)) = UniPoly::from_expr(&v_diff(l, r), x)
             && lp.degree() == Some(1)
         {
-            let eff = if lp.coeff(1).is_negative() {
-                v_flip_rel(*op)
-            } else {
-                *op
-            };
+            let eff = op.converse_if(lp.coeff(1).is_negative());
             let rt = lp.coeff(0).neg_val().checked_div(&lp.coeff(1)).ok()?;
             if eff == RelOp::Ge && rt.is_zero() {
                 lo = true;

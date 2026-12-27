@@ -10,7 +10,7 @@ use crate::poly::rational::extract_multivar_rational;
 use crate::poly::unipoly::UniPoly;
 
 use super::cad::VPred1D;
-use super::num::{VBiPoly, v_flip_op};
+use super::num::VBiPoly;
 use super::parse::{VVarDom, v_flatten_rels, v_func_args, v_parse_binder};
 use super::subst::v_replace_exact;
 
@@ -153,7 +153,7 @@ fn v_split_monomial(
         VPred1D::And(vec![
             rr(RelOp::Lt, x_bp.clone(), VBiPoly::one()),
             rr(
-                if k % 2 == 0 { op } else { v_flip_op(op) },
+                if k % 2 == 0 { op } else { op.converse() },
                 q_bp,
                 d_bp.clone(),
             ),
@@ -259,7 +259,7 @@ fn v_parse_single_sqrt(
             VPred1D::And(vec![rr(RelOp::Gt), v_sqrt_cmp(op, &rad, &rhs_e, x, param)?]),
             VPred1D::And(vec![
                 rr(RelOp::Lt),
-                v_sqrt_cmp(v_flip_op(op), &rad, &rhs_e, x, param)?,
+                v_sqrt_cmp(op.converse(), &rad, &rhs_e, x, param)?,
             ]),
             VPred1D::And(vec![
                 rr(RelOp::Eq),

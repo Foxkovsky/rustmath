@@ -107,21 +107,11 @@ fn guards_present(ctx: &VerificationContext<'_>, m: &ExpIneqModel) -> bool {
     })
 }
 
-fn flip_op(op: RelOp) -> RelOp {
-    match op {
-        RelOp::Lt => RelOp::Gt,
-        RelOp::Gt => RelOp::Lt,
-        RelOp::Le => RelOp::Ge,
-        RelOp::Ge => RelOp::Le,
-        other => other,
-    }
-}
-
 fn build_model(op: RelOp, left: &Expr, right: &Expr, var: &SymbolId) -> Option<ExpIneqModel> {
     if let Some(m) = try_log_exp(op, left, right, var) {
         return Some(m);
     }
-    if let Some(m) = try_log_exp(flip_op(op), right, left, var) {
+    if let Some(m) = try_log_exp(op.converse(), right, left, var) {
         return Some(m);
     }
     if let Some(m) = try_recip_diff(op, left, right, var) {
@@ -146,7 +136,11 @@ fn try_log_exp(op: RelOp, left: &Expr, right: &Expr, var: &SymbolId) -> Option<E
     if !b_rat.is_positive() || b_rat.is_one() {
         return None;
     }
-    let eff_op = if b_rat > Rat::one() { op } else { flip_op(op) };
+    let eff_op = if b_rat > Rat::one() {
+        op
+    } else {
+        op.converse()
+    };
     let lm = super::ineq_log_sum_verify::build_model(eff_op, exp, &rat_expr(&k), var)?;
     let equiv = lm.combined_equiv()?;
     Some(ExpIneqModel {

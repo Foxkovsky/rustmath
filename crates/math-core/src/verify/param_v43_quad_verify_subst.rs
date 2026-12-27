@@ -1,7 +1,7 @@
 //! Independent TCB algebraic variable substitutions and quartic reductions.
 #![forbid(unsafe_code)]
 
-use crate::ast::{Expr, FuncKind, RelOp, SymbolId};
+use crate::ast::{Expr, FuncKind, SymbolId};
 use crate::num::{Int, Rat};
 use crate::poly::multivar::MultiPoly;
 use crate::poly::rational::extract_multivar_rational;
@@ -59,9 +59,9 @@ pub(super) fn try_strip_outer_exp_tcb(rel: &Expr, x: &SymbolId) -> Option<Expr> 
         return None;
     }
     let k = exact_log_int_tcb(&base, &rhs)?;
-    let mut eff = if flipped_sides { flip_op(*op) } else { *op };
+    let mut eff = op.converse_if(flipped_sides);
     if base < Rat::one() {
-        eff = flip_op(eff);
+        eff = eff.converse();
     }
     Some(Expr::rel(eff, pow_side.1.clone(), Expr::int(k)))
 }
@@ -396,25 +396,4 @@ pub(super) fn exact_log_int_tcb(base: &Rat, val: &Rat) -> Option<i64> {
         }
     }
     None
-}
-
-pub(super) fn flip_op(op: RelOp) -> RelOp {
-    match op {
-        RelOp::Lt => RelOp::Gt,
-        RelOp::Gt => RelOp::Lt,
-        RelOp::Le => RelOp::Ge,
-        RelOp::Ge => RelOp::Le,
-        other => other,
-    }
-}
-
-pub(super) fn negate_op(op: RelOp) -> RelOp {
-    match op {
-        RelOp::Eq => RelOp::Neq,
-        RelOp::Neq => RelOp::Eq,
-        RelOp::Lt => RelOp::Ge,
-        RelOp::Le => RelOp::Gt,
-        RelOp::Gt => RelOp::Le,
-        RelOp::Ge => RelOp::Lt,
-    }
 }

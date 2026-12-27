@@ -10,7 +10,7 @@ use crate::poly::multivar::MultiPoly;
 
 use super::super::obligations::VerificationContext;
 use super::cad::{VPred1D, VQuery1D, v_verify_query_1d};
-use super::num::{v_const_rat, v_flip_op};
+use super::num::v_const_rat;
 use super::parse::{VEndSpec, VVarDom, v_func_args, v_parse_binder, v_pick_param};
 use super::pred::v_parse_rat_pred;
 use super::subst::v_replace_exact;
@@ -83,10 +83,10 @@ fn v_extract_opt_rel<'a>(
         return Some((false, b, f, op, r));
     }
     if let Some([b, f]) = v_func_args(r, "opt_min", 2) {
-        return Some((true, b, f, v_flip_op(op), l));
+        return Some((true, b, f, op.converse(), l));
     }
     if let Some([b, f]) = v_func_args(r, "opt_max", 2) {
-        return Some((false, b, f, v_flip_op(op), l));
+        return Some((false, b, f, op.converse(), l));
     }
     None
 }

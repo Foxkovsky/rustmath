@@ -219,7 +219,7 @@ fn parse_rel_binder(expr: &Expr, param: &SymbolId) -> Option<(SymbolId, VarDom)>
         let (eff_op, bound_e) = if l == Expr::Symbol(var.clone()) {
             (op, r)
         } else if r == Expr::Symbol(var.clone()) {
-            (flip_op(op), l)
+            (op.converse(), l)
         } else {
             return None;
         };
@@ -366,14 +366,4 @@ pub(super) fn as_usize(expr: &Expr) -> Option<usize> {
     };
     let n = v.to_i64()?;
     usize::try_from(n).ok()
-}
-
-pub(super) fn flip_op(op: RelOp) -> RelOp {
-    match op {
-        RelOp::Lt => RelOp::Gt,
-        RelOp::Gt => RelOp::Lt,
-        RelOp::Le => RelOp::Ge,
-        RelOp::Ge => RelOp::Le,
-        other => other,
-    }
 }

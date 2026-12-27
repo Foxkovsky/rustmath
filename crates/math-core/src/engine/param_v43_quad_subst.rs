@@ -1,7 +1,7 @@
 //! Algebraic variable substitutions and quartic reductions for 1D parametric queries.
 #![forbid(unsafe_code)]
 
-use crate::ast::{Expr, FuncKind, RelOp, SymbolId};
+use crate::ast::{Expr, FuncKind, SymbolId};
 use crate::num::{Int, Rat};
 use crate::poly::multivar::MultiPoly;
 use crate::poly::rational::extract_multivar_rational;
@@ -61,9 +61,9 @@ pub(super) fn try_strip_outer_exp(rel: &Expr, x: &SymbolId) -> Option<Expr> {
         return None;
     }
     let k = exact_log_int(&base, &rhs)?;
-    let mut eff_op = if flipped_sides { flip_op(*op) } else { *op };
+    let mut eff_op = op.converse_if(flipped_sides);
     if base < Rat::one() {
-        eff_op = flip_op(eff_op);
+        eff_op = eff_op.converse();
     }
     Some(Expr::rel(eff_op, pow_side.1.clone(), Expr::int(k)))
 }
@@ -404,25 +404,4 @@ pub(super) fn exact_log_int(base: &Rat, val: &Rat) -> Option<i64> {
         }
     }
     None
-}
-
-pub(super) fn flip_op(op: RelOp) -> RelOp {
-    match op {
-        RelOp::Lt => RelOp::Gt,
-        RelOp::Gt => RelOp::Lt,
-        RelOp::Le => RelOp::Ge,
-        RelOp::Ge => RelOp::Le,
-        other => other,
-    }
-}
-
-pub(super) fn negate_op(op: RelOp) -> RelOp {
-    match op {
-        RelOp::Eq => RelOp::Neq,
-        RelOp::Neq => RelOp::Eq,
-        RelOp::Lt => RelOp::Ge,
-        RelOp::Le => RelOp::Gt,
-        RelOp::Gt => RelOp::Le,
-        RelOp::Ge => RelOp::Lt,
-    }
 }

@@ -17,16 +17,6 @@ use super::exp_subst_eval::{
 use super::ineq_varbase_verify::intervals_match;
 use super::obligations::VerificationContext;
 
-fn flip_op(op: RelOp) -> RelOp {
-    match op {
-        RelOp::Lt => RelOp::Gt,
-        RelOp::Gt => RelOp::Lt,
-        RelOp::Le => RelOp::Ge,
-        RelOp::Ge => RelOp::Le,
-        _ => op,
-    }
-}
-
 pub(super) fn check_diff_base(
     ctx: &VerificationContext<'_>,
     op: RelOp,
@@ -229,7 +219,7 @@ pub(super) fn check_nested(
     };
     let (op, expr, c) = match (eval_const_exp_rat(left, 0), eval_const_exp_rat(right, 0)) {
         (None, Some(c)) => (*op, left, c),
-        (Some(c), None) => (flip_op(*op), right, c),
+        (Some(c), None) => (op.converse(), right, c),
         _ => return None,
     };
     if matches!(op, RelOp::Eq | RelOp::Neq) {
@@ -378,7 +368,7 @@ fn expected_two_base_log_x(
 ) -> Option<Vec<Interval>> {
     let (eff_op, lhs, rhs_r) = match (eval_const_exp_rat(right, 0), eval_const_exp_rat(left, 0)) {
         (Some(r), None) => (op, left, r),
-        (None, Some(r)) => (flip_op(op), right, r),
+        (None, Some(r)) => (op.converse(), right, r),
         _ => return None,
     };
     let Expr::Add(items) = lhs else { return None };
@@ -399,7 +389,7 @@ fn expected_two_base_log_x(
     let target_op = if s_num == s_den {
         eff_op
     } else {
-        flip_op(eff_op)
+        eff_op.converse()
     };
     let coeff_expr = Expr::add(vec![
         Expr::mul(vec![

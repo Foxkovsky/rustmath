@@ -10,17 +10,6 @@ use crate::num::{Int, Rat};
 use crate::poly::multivar::MultiPoly;
 use crate::poly::unipoly::UniPoly;
 
-/// Reverses an inequality operator, leaving `Eq` and `Neq` unchanged.
-pub(super) fn flip_op(op: RelOp) -> RelOp {
-    match op {
-        RelOp::Lt => RelOp::Gt,
-        RelOp::Gt => RelOp::Lt,
-        RelOp::Le => RelOp::Ge,
-        RelOp::Ge => RelOp::Le,
-        RelOp::Eq | RelOp::Neq => op,
-    }
-}
-
 /// Evaluates whether a sign ordering satisfies a comparison operator.
 pub(super) fn rel_holds(op: RelOp, ord: Ordering) -> bool {
     match op {

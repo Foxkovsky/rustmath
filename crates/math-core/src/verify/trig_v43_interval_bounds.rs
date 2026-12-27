@@ -30,7 +30,7 @@ pub(crate) fn extract_bound(rel: &Expr, var: &SymbolId, bounds: &mut Bounds) -> 
     }
     let (lhs, c, eff) = match (l.free_symbols().is_empty(), r.free_symbols().is_empty()) {
         (false, true) => (l.as_ref(), r.as_ref(), *op),
-        (true, false) => (r.as_ref(), l.as_ref(), flip_rel(*op)),
+        (true, false) => (r.as_ref(), l.as_ref(), op.converse()),
         _ => return false,
     };
     let (inner, is_abs) = match lhs {
@@ -101,16 +101,6 @@ fn tighter_bound(a: BoundVal, b: &BoundVal, is_lo: bool) -> Option<BoundVal> {
         ord == Ordering::Less
     }) || (ord == Ordering::Equal && !a.1 && b.1);
     Some(if pick_a { a } else { b.clone() })
-}
-
-fn flip_rel(op: RelOp) -> RelOp {
-    match op {
-        RelOp::Lt => RelOp::Gt,
-        RelOp::Le => RelOp::Ge,
-        RelOp::Gt => RelOp::Lt,
-        RelOp::Ge => RelOp::Le,
-        _ => op,
-    }
 }
 
 /// True when lower bound strictly exceeds upper bound (or equals it with an open end).

@@ -18,16 +18,6 @@ pub(crate) fn relation(expr: &Expr) -> Option<(RelOp, &Expr, &Expr)> {
     }
 }
 
-pub(crate) fn flip_op(op: RelOp) -> RelOp {
-    match op {
-        RelOp::Lt => RelOp::Gt,
-        RelOp::Gt => RelOp::Lt,
-        RelOp::Le => RelOp::Ge,
-        RelOp::Ge => RelOp::Le,
-        RelOp::Eq | RelOp::Neq => op,
-    }
-}
-
 pub(crate) fn holds(op: RelOp, sign: Ordering) -> bool {
     match op {
         RelOp::Neq => sign != Ordering::Equal,
@@ -171,7 +161,7 @@ pub(crate) fn abs_solve(
     let (op, argument, other) = if let Some(argument) = abs_argument(left) {
         (original_op, argument, right)
     } else if let Some(argument) = abs_argument(right) {
-        (flip_op(original_op), argument, left)
+        (original_op.converse(), argument, left)
     } else {
         if let Some(out) = super::ineq_abs_piecewise::solve(current, problem, var)? {
             return Ok(Some(out));

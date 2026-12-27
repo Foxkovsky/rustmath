@@ -6,7 +6,7 @@ use crate::num::Rat;
 use crate::poly::unipoly::UniPoly;
 
 use super::query_cert::{VDomRange, VQKind, is_query_problem_tcb};
-use super::util::{as_i64_tcb, as_rat_tcb, flip_op, pi_multiple_rat_tcb};
+use super::util::{as_i64_tcb, as_rat_tcb, pi_multiple_rat_tcb};
 
 pub(super) fn unwrap_outer_tcb(input: &Expr) -> (Option<SymbolId>, VDomRange, Expr) {
     if let Some([b, body]) = fc_tcb(input, "set_builder", 2)
@@ -76,7 +76,7 @@ fn parse_card_tcb(op: RelOp, l: &Expr, r: &Expr) -> Option<(VQKind, SymbolId, VD
     let (inner, eff_op, target) = match (fc_tcb(l, "card_set", 1), as_i64_tcb(r)) {
         (Some([i]), Some(n)) if n >= 0 => (i, op, usize::try_from(n).ok()?),
         _ => match (as_i64_tcb(l), fc_tcb(r, "card_set", 1)) {
-            (Some(n), Some([i])) if n >= 0 => (i, flip_op(op), usize::try_from(n).ok()?),
+            (Some(n), Some([i])) if n >= 0 => (i, op.converse(), usize::try_from(n).ok()?),
             _ => return None,
         },
     };
@@ -133,9 +133,12 @@ fn parse_opt_tcb(op: RelOp, l: &Expr, r: &Expr) -> Option<(VQKind, SymbolId, VDo
                 order: 0,
                 args,
             },
-        ) if matches!(name.as_str(), "opt_min" | "opt_max") && args.len() == 2 => {
-            (name.as_str() == "opt_min", args.as_slice(), flip_op(op), o)
-        }
+        ) if matches!(name.as_str(), "opt_min" | "opt_max") && args.len() == 2 => (
+            name.as_str() == "opt_min",
+            args.as_slice(),
+            op.converse(),
+            o,
+        ),
         _ => return None,
     };
     let (x, d) = parse_binder_tcb(&opt_a[0])?;
@@ -175,11 +178,7 @@ fn parse_binder_tcb(expr: &Expr) -> Option<(SymbolId, VDomRange)> {
         }
         let lead = u.coeff(1);
         let root = u.coeff(0).neg_val().checked_div(&lead).ok()?;
-        let eff = if lead.is_negative() {
-            flip_op(*op)
-        } else {
-            *op
-        };
+        let eff = op.converse_if(lead.is_negative());
         let mut dom = VDomRange::all_reals();
         match eff {
             RelOp::Gt => dom.lo = Some((root, false)),

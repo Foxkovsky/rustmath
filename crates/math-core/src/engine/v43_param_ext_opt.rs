@@ -15,8 +15,8 @@ use super::v43_param_ext_build::{assemble_intervals, finalize_expr_ans, finalize
 use super::v43_param_ext_opt_abs::{solve_coercive_abs_quad_opt, try_chebyshev_minimax};
 use super::v43_param_ext_opt_expr::try_bare_opt_or_tuple;
 use super::v43_param_ext_util::{
-    as_rat, certified_uni_roots, collect_math_symbols, flip_op, func_call_args, mp_to_uni,
-    rat_expr, rel_holds, sort_surds, surd_cell_samples,
+    as_rat, certified_uni_roots, collect_math_symbols, func_call_args, mp_to_uni, rat_expr,
+    rel_holds, sort_surds, surd_cell_samples,
 };
 
 pub(super) fn try_solve_opt(
@@ -75,10 +75,10 @@ fn extract_opt_rel<'a>(
         return Some((false, b, f, op, r));
     }
     if let Some([b, f]) = func_call_args(r, "opt_min", 2) {
-        return Some((true, b, f, flip_op(op), l));
+        return Some((true, b, f, op.converse(), l));
     }
     if let Some([b, f]) = func_call_args(r, "opt_max", 2) {
-        return Some((false, b, f, flip_op(op), l));
+        return Some((false, b, f, op.converse(), l));
     }
     None
 }

@@ -340,16 +340,6 @@ fn push_coalesced(out: &mut Vec<Interval>, next: Interval) -> Result<(), Unsuppo
     Ok(())
 }
 
-fn flip_op(op: RelOp) -> RelOp {
-    match op {
-        RelOp::Lt => RelOp::Gt,
-        RelOp::Gt => RelOp::Lt,
-        RelOp::Le => RelOp::Ge,
-        RelOp::Ge => RelOp::Le,
-        other => other,
-    }
-}
-
 fn prefix_step(
     current: &Expr,
     var: &SymbolId,
@@ -373,7 +363,7 @@ fn binomial_prefix(
 ) -> Option<(Option<&'static str>, KernelStep)> {
     let rhs = c.neg_val().checked_div(a).ok()?;
     let flipped = a.is_negative();
-    let after_op = if flipped { flip_op(op) } else { op };
+    let after_op = op.converse_if(flipped);
     let after = Expr::rel(
         after_op,
         Expr::pow(Expr::Symbol(var.clone()), Expr::int(i64::from(n))),

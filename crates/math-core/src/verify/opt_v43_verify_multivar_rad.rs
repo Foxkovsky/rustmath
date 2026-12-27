@@ -12,7 +12,7 @@ use crate::poly::unipoly::UniPoly;
 
 use super::super::{domain_check, eval, exact_eval};
 use super::multivar_cert::poly_lin_coeff;
-use super::parse::{MultivarOpt, flip_rel};
+use super::parse::MultivarOpt;
 use super::parse_mv::{eval_closed_matches, rat_to_expr};
 use super::sturm_cert::rational_bound_surd_on;
 
@@ -312,7 +312,7 @@ fn extract_box_bounds(mv: &MultivarOpt) -> Option<(Rat, Rat, Rat, Rat)> {
         };
         let (v, val, eff) = match (l.as_ref(), rhs.as_ref()) {
             (Expr::Symbol(s), c) => (s, exact_eval::constant_rational(c)?, *op),
-            (c, Expr::Symbol(s)) => (s, exact_eval::constant_rational(c)?, flip_rel(*op)),
+            (c, Expr::Symbol(s)) => (s, exact_eval::constant_rational(c)?, op.converse()),
             _ => return None,
         };
         let (lo, hi) = if v == x {

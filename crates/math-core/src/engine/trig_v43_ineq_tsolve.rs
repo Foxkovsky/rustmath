@@ -12,7 +12,7 @@ use crate::poly::unipoly::UniPoly;
 
 use super::eval_num::{flatten_add, flatten_mul};
 use super::ext::{diff_expr, neg_expr};
-use crate::engine::ineq_extra::{flip_op, holds, intervals_from_checks, roots_of, sorted_roots};
+use crate::engine::ineq_extra::{holds, intervals_from_checks, roots_of, sorted_roots};
 use crate::engine::m2_ineq_system::intersect_sets;
 
 /// Solves a substituted inequality `tl op tr` in `t_sym` into canonical real intervals.
@@ -292,7 +292,7 @@ fn parse_sqrt_varlog(
     let (expr, eff_op) = if *tr == Expr::int(0) {
         (tl, op)
     } else if *tl == Expr::int(0) {
-        (tr, flip_op(op))
+        (tr, op.converse())
     } else {
         return Ok(None);
     };

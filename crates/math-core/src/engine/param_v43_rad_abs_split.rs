@@ -13,7 +13,7 @@ use super::ir::{RelAtom, SplitTask, VarDom};
 use super::num::cell_samples_rat;
 use super::parse::{contains_rad_or_abs, has_forbidden_ops, math_free_symbols};
 use super::parse_expr::{flatten_chained_rel, parse_rad_abs_expr};
-use super::parse_set::flip_op;
+
 use super::split_build::{CellOutcome, build_conditional_solution};
 use super::split_eval::{build_sym_candidates, solve_boundary_point, solve_open_cell};
 
@@ -176,7 +176,7 @@ fn update_const_bound(
     }
     let lead = uni.coeff(1);
     let root = uni.coeff(0).neg_val().checked_div(&lead).ok()?;
-    let eff = if lead.is_negative() { flip_op(op) } else { op };
+    let eff = op.converse_if(lead.is_negative());
     acc.tighten(eff, UniPoly::constant(root))
 }
 
@@ -191,7 +191,7 @@ fn update_var_bound(
     let (eff, b_expr) = if l == &Expr::Symbol(var.clone()) && !r.free_symbols().contains(var) {
         (op, r)
     } else if r == &Expr::Symbol(var.clone()) && !l.free_symbols().contains(var) {
-        (flip_op(op), l)
+        (op.converse(), l)
     } else {
         return false;
     };

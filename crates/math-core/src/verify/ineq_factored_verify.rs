@@ -29,16 +29,6 @@ struct VerifyFactored {
     factors: Vec<VerifyFactor>,
 }
 
-fn flip_op(op: RelOp) -> RelOp {
-    match op {
-        RelOp::Lt => RelOp::Gt,
-        RelOp::Le => RelOp::Ge,
-        RelOp::Gt => RelOp::Lt,
-        RelOp::Ge => RelOp::Le,
-        other => other,
-    }
-}
-
 fn collect_factors(
     expr: &Expr,
     var: &SymbolId,
@@ -97,7 +87,7 @@ fn parse_factored(problem: &Expr, var: &SymbolId) -> Option<VerifyFactored> {
     let (op, target) = if exact_eval::constant_rational(right).is_some_and(|r| r.is_zero()) {
         (raw_op, left)
     } else if exact_eval::constant_rational(left).is_some_and(|r| r.is_zero()) {
-        (flip_op(raw_op), right)
+        (raw_op.converse(), right)
     } else {
         return None;
     };

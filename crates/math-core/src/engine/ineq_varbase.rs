@@ -19,9 +19,7 @@ use crate::canon::surd::QuadSurd;
 use crate::num::Rat;
 use crate::poly::unipoly::UniPoly;
 
-use super::ineq_extra::{
-    finish, flip_op, holds, intervals_from_checks, relation, roots_of, sorted_roots,
-};
+use super::ineq_extra::{finish, holds, intervals_from_checks, relation, roots_of, sorted_roots};
 use super::ineq_log_sum_parse::push_unique;
 use super::kernels::KernelOutcome;
 use super::m2_sign_chart::{self, ChartPoint};
@@ -122,7 +120,7 @@ fn parse_varbase(
     if let Some(r) = try_varbase_log_const(op, left, right, var)? {
         return Ok(Some(r));
     }
-    if let Some(r) = try_varbase_log_const(flip_op(op), right, left, var)? {
+    if let Some(r) = try_varbase_log_const(op.converse(), right, left, var)? {
         return Ok(Some(r));
     }
     if let Some(r) = try_varbase_log_log(op, left, right, var)? {
@@ -131,7 +129,7 @@ fn parse_varbase(
     if let Some(r) = try_recip_log_base(op, left, right, var)? {
         return Ok(Some(r));
     }
-    if let Some(r) = try_recip_log_base(flip_op(op), right, left, var)? {
+    if let Some(r) = try_recip_log_base(op.converse(), right, left, var)? {
         return Ok(Some(r));
     }
     if let Some(r) = try_varbase_exp_exp(op, left, right, var)? {
@@ -345,7 +343,7 @@ fn try_recip_log_base(
         return Ok(None);
     }
     let b_m1 = b_l.checked_sub(&UniPoly::one())?;
-    let eff_op = if a < Rat::one() { flip_op(op) } else { op };
+    let eff_op = op.converse_if(a < Rat::one());
     let equiv_factors = if k <= 0 {
         vec![b_m1.clone()]
     } else {

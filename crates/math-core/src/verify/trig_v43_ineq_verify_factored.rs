@@ -13,7 +13,7 @@ use crate::poly::unipoly::UniPoly;
 use super::super::{
     exact_eval, ineq_verify, interval_roots, interval_scan, obligations::VerificationContext, sturm,
 };
-use super::eval_util::{flatten_add, flatten_mul, flip_op, holds_ord, tcb_special_trig};
+use super::eval_util::{flatten_add, flatten_mul, holds_ord, tcb_special_trig};
 use super::sub_check::tcb_split_scaled_inv;
 
 struct TcbFactor {
@@ -63,7 +63,7 @@ fn parse_tcb_factored(
     let (expr, eff) = if *right == Expr::int(0) {
         (left, op)
     } else if *left == Expr::int(0) {
-        (right, flip_op(op))
+        (right, op.converse())
     } else {
         return None;
     };
@@ -89,7 +89,7 @@ fn parse_tcb_factored(
     factors
         .iter()
         .any(|f| f.is_inv)
-        .then_some((if flip { flip_op(eff) } else { eff }, factors))
+        .then_some((eff.converse_if(flip), factors))
 }
 
 fn parse_one_tcb_factor(expr: &Expr, var: &SymbolId, in_denom: bool) -> Option<TcbFactor> {

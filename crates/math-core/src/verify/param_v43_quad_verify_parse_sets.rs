@@ -14,7 +14,7 @@ use super::parse_dom::{
     expr_to_param_poly_tcb, flatten_rels_tcb, parse_binder_tcb, parse_vdom_tcb,
 };
 use super::subst::{
-    const_i64_tcb, const_rat_tcb, detect_antipalindromic_tcb, detect_shifted_biquad_tcb, flip_op,
+    const_i64_tcb, const_rat_tcb, detect_antipalindromic_tcb, detect_shifted_biquad_tcb,
     is_all_reals_vdom, try_substitute_tcb,
 };
 
@@ -41,7 +41,7 @@ pub(super) fn parse_card_or_set_tcb(expr: &Expr, param: &SymbolId) -> Option<VNo
     if let Some([sb1]) = func_call_args(r, "card_set", 1)
         && let Some(k) = const_i64_tcb(l).and_then(|v| usize::try_from(v).ok())
     {
-        return parse_card_const_tcb(sb1, flip_op(*op), k, param);
+        return parse_card_const_tcb(sb1, op.converse(), k, param);
     }
     if *op == RelOp::Eq
         && let Some([binder, body]) = func_call_args(l, "set_builder", 2)
@@ -350,7 +350,7 @@ fn parse_root_cons_tcb(
     if is_x1(r) {
         out.push(VRootCons::CmpBound {
             root_idx: 0,
-            op: flip_op(op),
+            op: op.converse(),
             bound: expr_to_param_poly_tcb(l, Some(param))?,
         });
         return Some(());
@@ -358,7 +358,7 @@ fn parse_root_cons_tcb(
     if is_x2(r) {
         out.push(VRootCons::CmpBound {
             root_idx: 1,
-            op: flip_op(op),
+            op: op.converse(),
             bound: expr_to_param_poly_tcb(l, Some(param))?,
         });
         return Some(());

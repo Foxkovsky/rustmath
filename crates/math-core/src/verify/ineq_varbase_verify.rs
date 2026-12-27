@@ -23,7 +23,7 @@ use super::sturm;
 mod helpers;
 
 pub(super) use helpers::{
-    assemble_intervals, flip_op, intervals_match, log_const_base, poly_pow, rat_parts,
+    assemble_intervals, intervals_match, log_const_base, poly_pow, rat_parts,
 };
 use helpers::{has_nonzero_guard, has_positive_guard, try_even_pow_m1};
 
@@ -149,7 +149,7 @@ fn build_expected_intervals(model: &VarBaseModel) -> Option<Vec<Interval>> {
 
 fn parse_model(op: RelOp, left: &Expr, right: &Expr, var: &SymbolId) -> Option<VarBaseModel> {
     parse_log_const(op, left, right, var)
-        .or_else(|| parse_log_const(flip_op(op), right, left, var))
+        .or_else(|| parse_log_const(op.converse(), right, left, var))
         .or_else(|| parse_log_log(op, left, right, var))
         .or_else(|| super::ineq_varbase_verify_ext::parse_extended(op, left, right, var))
 }

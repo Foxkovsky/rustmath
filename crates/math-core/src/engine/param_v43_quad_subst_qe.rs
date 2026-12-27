@@ -7,7 +7,6 @@ use crate::num::Rat;
 use crate::poly::multivar::MultiPoly;
 
 use super::ir::{BiPoly, BodyPred, QuantKind};
-use super::subst::negate_op;
 
 /// Eliminates a degree `<= 2` inner variable `v_in in R` into a `BodyPred` in `(v_out, param)`.
 pub(super) fn elim_inner_quad_on_r(
@@ -41,10 +40,14 @@ pub(super) fn elim_inner_quad_on_r(
     let d = BiPoly::from_multi(&d_mp, v_out, param)?;
     Some(match kind {
         QuantKind::ForAll => forall_quad_formula(op, &a, &b, &c, &d),
-        QuantKind::NotExists => forall_quad_formula(negate_op(op), &a, &b, &c, &d),
-        QuantKind::Exists => {
-            BodyPred::Not(Box::new(forall_quad_formula(negate_op(op), &a, &b, &c, &d)))
-        }
+        QuantKind::NotExists => forall_quad_formula(op.complement(), &a, &b, &c, &d),
+        QuantKind::Exists => BodyPred::Not(Box::new(forall_quad_formula(
+            op.complement(),
+            &a,
+            &b,
+            &c,
+            &d,
+        ))),
         QuantKind::ExistsUnique if op == RelOp::Eq => BodyPred::Or(vec![
             BodyPred::And(vec![poly_rel(RelOp::Eq, &a), poly_rel(RelOp::Neq, &b)]),
             BodyPred::And(vec![poly_rel(RelOp::Neq, &a), poly_rel(RelOp::Eq, &d)]),

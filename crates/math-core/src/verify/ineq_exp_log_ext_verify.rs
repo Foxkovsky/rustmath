@@ -20,16 +20,6 @@ use super::interval_scan::{cell_samples, rel_parts, sorted_critical};
 use super::obligations::VerificationContext;
 use super::{eval, rational_eval};
 
-fn flip_op(op: RelOp) -> RelOp {
-    match op {
-        RelOp::Lt => RelOp::Gt,
-        RelOp::Gt => RelOp::Lt,
-        RelOp::Le => RelOp::Ge,
-        RelOp::Ge => RelOp::Le,
-        _ => op,
-    }
-}
-
 fn holds_op(op: RelOp, s: Ordering) -> bool {
     match op {
         RelOp::Lt => s == Ordering::Less,
@@ -114,7 +104,7 @@ fn peel_const_log(
         let eff = if sign == Ordering::Greater {
             op
         } else {
-            flip_op(op)
+            op.converse()
         };
         let nr = if c.is_zero() {
             Expr::int(0)
@@ -133,7 +123,7 @@ fn peel_const_log(
         let eff = if sign == Ordering::Greater {
             op
         } else {
-            flip_op(op)
+            op.converse()
         };
         return Some(vec![(eff, rest, Expr::int(0))]);
     }
@@ -158,7 +148,11 @@ fn peel_one(
         && let Some(bp) = const_base_primes(&base)
         && let Some(val) = scale_vec(&bp, &c).and_then(|s| vec_to_const_rat(&s))
     {
-        let eff = if b_rat > Rat::one() { op } else { flip_op(op) };
+        let eff = if b_rat > Rat::one() {
+            op
+        } else {
+            op.converse()
+        };
         req_pos.push(arg.clone());
         let mut next = vec![(eff, arg.clone(), rat_expr(&val))];
         if !matches!(eff, RelOp::Gt | RelOp::Ge) {
@@ -177,14 +171,18 @@ fn peel_one(
             return Some(matches!(op, RelOp::Gt | RelOp::Ge).then(Vec::new));
         }
         let k = vec_ratio(&rat_prime_vec(&c)?, &const_base_primes(base)?)?;
-        let eff = if b_rat > Rat::one() { op } else { flip_op(op) };
+        let eff = if b_rat > Rat::one() {
+            op
+        } else {
+            op.converse()
+        };
         return Some(Some(vec![(eff, exp.as_ref().clone(), rat_expr(&k))]));
     }
     if let Some((a, k, inner)) = split_affine_term(lhs, var)
         && let Some(c) = eval_const_exp_rat(rhs, 0)
         && let Ok(rhs_val) = c.checked_sub(&a).and_then(|d| d.checked_div(&k))
     {
-        let eff = if k.is_positive() { op } else { flip_op(op) };
+        let eff = if k.is_positive() { op } else { op.converse() };
         return Some(Some(vec![(eff, inner, rat_expr(&rhs_val))]));
     }
     None
@@ -284,7 +282,7 @@ fn peel_to_models(
     req_pos: &mut Vec<Expr>,
 ) -> Option<Option<Vec<LeafModel>>> {
     let first = peel_one(op, left, right, var, req_pos)
-        .or_else(|| peel_one(flip_op(op), right, left, var, req_pos))?;
+        .or_else(|| peel_one(op.converse(), right, left, var, req_pos))?;
     let Some(mut queue) = first else {
         return Some(None);
     };
@@ -305,7 +303,7 @@ fn peel_to_models(
             continue;
         }
         match peel_one(cop, &l, &r, var, req_pos)
-            .or_else(|| peel_one(flip_op(cop), &r, &l, var, req_pos))
+            .or_else(|| peel_one(cop.converse(), &r, &l, var, req_pos))
         {
             Some(Some(more)) => queue.extend(more),
             Some(None) => return Some(None),

@@ -13,7 +13,7 @@ pub(super) use crate::canon::interval::domain::{
 use crate::poly::multivar::MultiPoly;
 use crate::poly::unipoly::UniPoly;
 
-use super::num::{v_const_rat, v_flip_op};
+use super::num::v_const_rat;
 
 pub(super) use crate::ast::binders::{call_args as v_func_args, tuple_vars as v_parse_tuple_vars};
 
@@ -246,7 +246,7 @@ fn v_parse_rel_dom(expr: &Expr, var: &SymbolId, param: Option<&SymbolId>) -> Opt
                 .to_expr(),
             param,
         )?;
-        match if a.is_negative() { v_flip_op(op) } else { op } {
+        match op.converse_if(a.is_negative()) {
             RelOp::Gt => lo = (VEndSpec::Poly(root_u), false),
             RelOp::Ge => lo = (VEndSpec::Poly(root_u), true),
             RelOp::Lt => hi = (VEndSpec::Poly(root_u), false),

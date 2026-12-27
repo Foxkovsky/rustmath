@@ -17,7 +17,7 @@ use super::v43_param_ext_verify_quant_ray::{verify_exists_r2_parabola, verify_fo
 use super::v43_param_ext_verify_quant_set::verify_implies_or_subset;
 use super::v43_param_ext_verify_quant_trig_bnd::verify_bounded_trig;
 use super::v43_param_ext_verify_util::{
-    v_as_rat, v_certified_roots, v_collect_syms, v_diff_expr, v_flip_op, v_func_args, v_mp_to_uni,
+    v_as_rat, v_certified_roots, v_collect_syms, v_diff_expr, v_func_args, v_mp_to_uni,
     v_rat_cell_samples, v_rel_holds,
 };
 
@@ -351,7 +351,7 @@ fn v_ray_binder(b: &Expr) -> Option<(SymbolId, RelOp, Rat)> {
     }
     match (l.as_ref(), r.as_ref()) {
         (Expr::Symbol(v), c) => Some((v.clone(), *op, v_as_rat(c)?)),
-        (c, Expr::Symbol(v)) => Some((v.clone(), v_flip_op(*op), v_as_rat(c)?)),
+        (c, Expr::Symbol(v)) => Some((v.clone(), op.converse(), v_as_rat(c)?)),
         _ => None,
     }
 }

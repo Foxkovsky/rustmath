@@ -13,7 +13,7 @@ use super::dom::{RawSet, build_cells_from_crits, crit_from_expr, eval_const_f64}
 use super::log::collect_endpoints;
 use super::norm::{expr_same, presimplify};
 use super::poly::{
-    diff_expr, extract_rat_poly, flatten_add, flatten_mul, flip_op, int_from_expr, mul_expr,
+    diff_expr, extract_rat_poly, flatten_add, flatten_mul, int_from_expr, mul_expr,
     poly_all_real_crits, substitute, sum_expr, surd_or_vieta_roots,
 };
 use super::rad_multi::{try_bilinear_two_sqrt, try_multi_sqrt_reduce};
@@ -81,7 +81,7 @@ fn try_direct_root_cmp(
     let (n, a, rhs, cur_op) = if let Some((n, a)) = unwrap_root_node(left, var) {
         (n, a, right, op)
     } else if let Some((n, a)) = unwrap_root_node(right, var) {
-        (n, a, left, flip_op(op))
+        (n, a, left, op.converse())
     } else {
         return None;
     };

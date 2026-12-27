@@ -9,9 +9,9 @@ use crate::poly::multivar::MultiPoly;
 use crate::poly::unipoly::UniPoly;
 
 use super::common::{
-    clean, const_rat, dedup_tuples, diff_expr, flatten_items, flip_rel, intersect_intervals,
-    poly_coeff_1, poly_coeff_2, poly_const, poly_total_degree, rat_expr, solve_poly_ineq,
-    solve_quad_rat, tuple_ok,
+    clean, const_rat, dedup_tuples, diff_expr, flatten_items, intersect_intervals, poly_coeff_1,
+    poly_coeff_2, poly_const, poly_total_degree, rat_expr, solve_poly_ineq, solve_quad_rat,
+    tuple_ok,
 };
 use super::radabs::RadSysAns;
 
@@ -298,7 +298,7 @@ fn is_var_cmp_zero(rel: &Expr, v: &SymbolId, want: RelOp) -> bool {
     };
     let is_v = |e: &Expr| matches!(e, Expr::Symbol(s) if s == v);
     let is_z = |e: &Expr| const_rat(e).is_some_and(|c| c.is_zero());
-    (*op == want && is_v(l) && is_z(r)) || (flip_rel(*op) == want && is_z(l) && is_v(r))
+    (*op == want && is_v(l) && is_z(r)) || (op.converse() == want && is_z(l) && is_v(r))
 }
 
 fn parse_circle_origin(rel: &Expr, x: &SymbolId, y: &SymbolId) -> Option<Rat> {

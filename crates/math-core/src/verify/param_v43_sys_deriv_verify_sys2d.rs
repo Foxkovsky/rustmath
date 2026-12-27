@@ -16,7 +16,7 @@ use crate::poly::unipoly::UniPoly;
 
 use super::super::obligations::VerificationContext;
 use super::cad::{VPred1D, VQuery1D, v_verify_query_1d};
-use super::num::{VBiPoly, certified_tcb_roots, v_const_rat, v_flip_op};
+use super::num::{VBiPoly, certified_tcb_roots, v_const_rat};
 use super::parse::{VVarDom, v_collect_syms, v_func_args, v_parse_binder};
 use super::pred::{v_parse_rat_pred, v_unwrap_param_wrapper};
 use super::subst::{v_eq_multipoly, v_solve_linear_var, v_subst};
@@ -313,7 +313,7 @@ pub(super) fn v_parse_2d_card(expr: &Expr) -> Option<(Vec<SymbolId>, &Expr, RelO
         _ => match (v_const_rat(l), v_func_args(r, "card_set", 1)) {
             (Some(v), Some([sb])) if v.is_integer() => (
                 sb,
-                v_flip_op(*op),
+                op.converse(),
                 usize::try_from(v.numer().to_i64()?).ok()?,
             ),
             _ => return None,

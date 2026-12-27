@@ -13,7 +13,7 @@ use crate::poly::unipoly::UniPoly;
 
 use super::v43_param_ext_build::{assemble_intervals, finalize_param_set};
 use super::v43_param_ext_util::{
-    as_i64, as_rat, certified_uni_roots, collect_math_symbols, flip_op, func_call_args, mp_to_uni,
+    as_i64, as_rat, certified_uni_roots, collect_math_symbols, func_call_args, mp_to_uni,
     rel_holds, sort_surds, surd_cell_samples,
 };
 
@@ -135,7 +135,7 @@ fn log_forall_holds_at(
     let eff_op = if b_val.cmp_real(&one).ok()? == Ordering::Greater {
         op
     } else {
-        flip_op(op)
+        op.converse()
     };
     let rhs_v = bpn
         .eval_surd(pv)
@@ -242,7 +242,7 @@ fn parse_neg_sum_logs_const(
     }
     let (c, b) = (const_val?, base?);
     if prods.len() == 2 && !b.free_symbols().contains(var) {
-        return Some((b, Expr::mul(prods), flip_op(op), c));
+        return Some((b, Expr::mul(prods), op.converse(), c));
     }
     None
 }

@@ -7,8 +7,8 @@ use crate::poly::multivar::MultiPoly;
 use crate::poly::unipoly::UniPoly;
 
 use super::common::{
-    v_const_eq, v_const_rat, v_diff, v_flip_rel, v_intersect_ivs, v_poly_c1, v_poly_c2,
-    v_poly_const, v_quad_roots_rat, v_solve_quad_ineq, v_sub_one,
+    v_const_eq, v_const_rat, v_diff, v_intersect_ivs, v_poly_c1, v_poly_c2, v_poly_const,
+    v_quad_roots_rat, v_solve_quad_ineq, v_sub_one,
 };
 use super::vieta_v::parse_vieta_sys_v;
 
@@ -268,7 +268,7 @@ fn match_both_abs_lt_v(conds: &[&Expr], x1: &SymbolId, x2: &SymbolId) -> Option<
         let (eff, ae, c) = match (l.as_ref(), r.as_ref()) {
             (Expr::Func(FuncKind::Abs, a), rhs) if a.len() == 1 => (*op, &a[0], v_const_rat(rhs)?),
             (lhs, Expr::Func(FuncKind::Abs, a)) if a.len() == 1 => {
-                (v_flip_rel(*op), &a[0], v_const_rat(lhs)?)
+                (op.converse(), &a[0], v_const_rat(lhs)?)
             }
             _ => return None,
         };
@@ -285,7 +285,7 @@ fn match_both_bound_v(conds: &[&Expr], x1: &SymbolId, x2: &SymbolId) -> Option<(
         let Expr::Rel(op, l, r) = e else { return None };
         let (s, eff, c) = match (l.as_ref(), r.as_ref()) {
             (Expr::Symbol(s), rhs) => (s, *op, v_const_rat(rhs)?),
-            (lhs, Expr::Symbol(s)) => (s, v_flip_rel(*op), v_const_rat(lhs)?),
+            (lhs, Expr::Symbol(s)) => (s, op.converse(), v_const_rat(lhs)?),
             _ => return None,
         };
         match eff {
@@ -372,7 +372,7 @@ fn v_solve_rat_ineq_quad(num: &UniPoly, den: &UniPoly, op: RelOp) -> Option<Vec<
     let d_pos = v_solve_quad_ineq(den, RelOp::Gt)?;
     let d_neg = v_solve_quad_ineq(den, RelOp::Lt)?;
     let n_same = v_solve_quad_ineq(num, op)?;
-    let n_flip = v_solve_quad_ineq(num, v_flip_rel(op))?;
+    let n_flip = v_solve_quad_ineq(num, op.converse())?;
     let mut out = v_intersect_ivs(&n_same, &d_pos)?;
     out.extend(v_intersect_ivs(&n_flip, &d_neg)?);
     super::common::v_union_ivs(out)

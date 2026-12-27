@@ -19,16 +19,6 @@ use super::{eval, exact_eval, interval_scan};
 #[path = "ineq_guard_steps.rs"]
 mod reductions;
 
-fn flip(op: RelOp) -> RelOp {
-    match op {
-        RelOp::Lt => RelOp::Gt,
-        RelOp::Gt => RelOp::Lt,
-        RelOp::Le => RelOp::Ge,
-        RelOp::Ge => RelOp::Le,
-        RelOp::Eq | RelOp::Neq => op,
-    }
-}
-
 pub(crate) fn holds(op: RelOp, sign: Ordering) -> bool {
     match op {
         RelOp::Neq => sign != Ordering::Equal,
@@ -85,7 +75,7 @@ fn scaled_step(
     let direction_ok = if sign == Ordering::Greater {
         !flipped && before.0 == after.0
     } else {
-        flipped && after.0 == flip(before.0)
+        flipped && after.0 == before.0.converse()
     };
     if !direction_ok {
         return Some(VerifyFailure::InequalityDirectionInvalid);

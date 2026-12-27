@@ -11,8 +11,8 @@ use super::dom::{
     CritPt, RawSet, Span, build_cells_from_crits, eval_rel_at_crit, sort_dedup_crits,
 };
 use super::poly::{
-    diff_expr, exact_sqrt_unipoly, extract_domain_crits, extract_rat_poly, flatten_add, flip_op,
-    neg_expr, poly_all_real_crits,
+    diff_expr, exact_sqrt_unipoly, extract_domain_crits, extract_rat_poly, flatten_add, neg_expr,
+    poly_all_real_crits,
 };
 use super::solve_sub;
 
@@ -72,7 +72,7 @@ fn try_direct_top_abs(
         (lhs, Expr::Func(FuncKind::Abs, a))
             if a.len() == 1 && a[0].free_symbols().contains(var) =>
         {
-            (&a[0], lhs, flip_op(op))
+            (&a[0], lhs, op.converse())
         }
         _ => return None,
     };
@@ -86,12 +86,12 @@ fn try_direct_top_abs(
     match cur_op {
         RelOp::Le | RelOp::Lt => {
             let (s1, _, _) = solve_sub(raw_input, cur_op, u, v, var, depth + 1)?;
-            let (s2, _, _) = solve_sub(raw_input, flip_op(cur_op), u, &neg_v, var, depth + 1)?;
+            let (s2, _, _) = solve_sub(raw_input, cur_op.converse(), u, &neg_v, var, depth + 1)?;
             s1.intersect(&s2)
         }
         RelOp::Ge | RelOp::Gt => {
             let (s1, _, _) = solve_sub(raw_input, cur_op, u, v, var, depth + 1)?;
-            let (s2, _, _) = solve_sub(raw_input, flip_op(cur_op), u, &neg_v, var, depth + 1)?;
+            let (s2, _, _) = solve_sub(raw_input, cur_op.converse(), u, &neg_v, var, depth + 1)?;
             s1.union(&s2)
         }
         RelOp::Eq => {
@@ -195,7 +195,7 @@ fn extract_sum_two_abs(
     if let Some((a, b)) = two_abs_sum(right, var)
         && !has_var_abs(left, var)
     {
-        return Some((a, b, left.clone(), flip_op(op)));
+        return Some((a, b, left.clone(), op.converse()));
     }
     None
 }

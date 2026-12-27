@@ -8,9 +8,7 @@ use crate::canon::surd::QuadSurd;
 use crate::num::Rat;
 use crate::poly::unipoly::UniPoly;
 
-use super::ineq_extra::{
-    finish, flip_op, holds, intervals_from_checks, relation, roots_of, sorted_roots,
-};
+use super::ineq_extra::{finish, holds, intervals_from_checks, relation, roots_of, sorted_roots};
 use super::ineq_trans::base_order;
 use super::kernels::KernelOutcome;
 use super::poly_extract::rat_expr;
@@ -142,7 +140,7 @@ pub(super) fn same_base_log(
     let effective = if order == Ordering::Greater {
         op
     } else {
-        flip_op(op)
+        op.converse()
     };
     let check = |point: &QuadSurd| -> Result<bool, Unsupported> {
         let vl = poly_l.eval_surd(point)?;
@@ -273,7 +271,7 @@ pub(super) fn affine_single_log(
         return None;
     }
     let rhs = const_sum.neg_val().checked_div(&coeff).ok()?;
-    let eff_op = if coeff.is_negative() { flip_op(op) } else { op };
+    let eff_op = op.converse_if(coeff.is_negative());
     Some((eff_op, arg, base, rat_expr(&rhs)))
 }
 
@@ -362,7 +360,7 @@ pub(super) fn abs_log_ineq(
     let effective = if order == Ordering::Greater {
         op
     } else {
-        flip_op(op)
+        op.converse()
     };
     let neg_one = QuadSurd::from_rat(&Rat::from_i64(-1));
     let check = |point: &QuadSurd| -> Result<bool, Unsupported> {

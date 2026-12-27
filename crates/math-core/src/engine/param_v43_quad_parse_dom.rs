@@ -9,7 +9,7 @@ use crate::poly::unipoly::UniPoly;
 
 use super::ir::{DomIv, EndSpec, VarDom};
 use super::parse_body::{collect_math_symbols, func_call_args};
-use super::subst::{const_rat, flip_op};
+use super::subst::const_rat;
 
 /// Parses a variable binder (`x`, `set_in(x, D)`, `x > c`, `a < x < b`) into `(var, VarDom)`.
 pub(super) fn parse_binder(expr: &Expr, param: Option<&SymbolId>) -> Option<(SymbolId, VarDom)> {
@@ -145,7 +145,7 @@ fn parse_rel_dom(expr: &Expr, var: &SymbolId, param: Option<&SymbolId>) -> Optio
             .checked_scale(&a_rat.checked_recip().ok()?)
             .ok()?;
         let root_uni = expr_to_param_poly(&root_mp.to_expr(), param)?;
-        let eff = if a_rat.is_negative() { flip_op(op) } else { op };
+        let eff = op.converse_if(a_rat.is_negative());
         match eff {
             RelOp::Gt => lo = (EndSpec::Poly(root_uni), false),
             RelOp::Ge => lo = (EndSpec::Poly(root_uni), true),

@@ -10,7 +10,7 @@ use crate::poly::unipoly::UniPoly;
 
 use super::cad::{Pred1D, Query1D, solve_query_1d};
 use super::finalize_param_set;
-use super::num::{BiPoly, const_rat, flip_op, int_to_rat};
+use super::num::{BiPoly, const_rat, int_to_rat};
 use super::parse::{VarDom, collect_math_symbols, func_call_args, has_deriv, parse_binder};
 use super::pred::parse_rat_pred;
 use super::subst::{
@@ -162,9 +162,11 @@ fn parse_deriv_card(
             (sb, *op, usize::try_from(k.numer().to_i64()?).ok()?)
         }
         _ => match (const_rat(l), func_call_args(r, "card_set", 1)) {
-            (Some(k), Some([sb])) if k.is_integer() => {
-                (sb, flip_op(*op), usize::try_from(k.numer().to_i64()?).ok()?)
-            }
+            (Some(k), Some([sb])) if k.is_integer() => (
+                sb,
+                op.converse(),
+                usize::try_from(k.numer().to_i64()?).ok()?,
+            ),
             _ => return None,
         },
     };

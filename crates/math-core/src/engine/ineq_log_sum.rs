@@ -10,9 +10,7 @@ use crate::num::Rat;
 use crate::poly::unipoly::UniPoly;
 
 use super::exp_subst_common::eval_const_rat;
-use super::ineq_extra::{
-    finish, flip_op, holds, intervals_from_checks, relation, roots_of, sorted_roots,
-};
+use super::ineq_extra::{finish, holds, intervals_from_checks, relation, roots_of, sorted_roots};
 use super::ineq_log_sum_parse::{
     FactorSign, MAX_DEG, has_var_log, push_unique, rationalize_factor, rationalize_log_sum,
 };
@@ -134,7 +132,7 @@ pub(super) fn build_plan(
     if let Some(p) = try_squared_or_abs_log(op, left, right, var)? {
         return Ok(Some(p));
     }
-    if let Some(p) = try_squared_or_abs_log(flip_op(op), right, left, var)? {
+    if let Some(p) = try_squared_or_abs_log(op.converse(), right, left, var)? {
         return Ok(Some(p));
     }
     if let Some(p) = try_recip_diff(op, left, right, var)? {
@@ -143,7 +141,7 @@ pub(super) fn build_plan(
     if let Some(p) = try_log_quot_const(op, left, right, var)? {
         return Ok(Some(p));
     }
-    if let Some(p) = try_log_quot_const(flip_op(op), right, left, var)? {
+    if let Some(p) = try_log_quot_const(op.converse(), right, left, var)? {
         return Ok(Some(p));
     }
     if matches!(right, Expr::Int(v) if v.is_zero())
@@ -152,7 +150,7 @@ pub(super) fn build_plan(
         return Ok(Some(p));
     }
     if matches!(left, Expr::Int(v) if v.is_zero())
-        && let Some(p) = try_product_quotient(flip_op(op), right, var)?
+        && let Some(p) = try_product_quotient(op.converse(), right, var)?
     {
         return Ok(Some(p));
     }

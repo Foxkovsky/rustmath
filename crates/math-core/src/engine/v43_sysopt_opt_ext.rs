@@ -16,8 +16,7 @@ use super::super::deriv_rules::differentiate;
 
 use super::build_expr_sol;
 use super::common::{
-    clean, const_rat, diff_expr, exact_cmp, flatten_items, flip_rel, func_args, neg_expr, rat_expr,
-    sub_one,
+    clean, const_rat, diff_expr, exact_cmp, flatten_items, func_args, neg_expr, rat_expr, sub_one,
 };
 use super::opt::OptKind;
 
@@ -392,7 +391,7 @@ pub(super) fn extract_rat_box(bounds: &[Expr], var: &SymbolId) -> Option<(Rat, R
         };
         let (eff, c) = match (l.as_ref(), r.as_ref()) {
             (Expr::Symbol(s), c) if s == var => (*op, const_rat(c)?),
-            (c, Expr::Symbol(s)) if s == var => (flip_rel(*op), const_rat(c)?),
+            (c, Expr::Symbol(s)) if s == var => (op.converse(), const_rat(c)?),
             _ => continue,
         };
         match eff {

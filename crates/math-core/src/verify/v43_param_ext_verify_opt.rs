@@ -22,9 +22,7 @@ use super::v43_param_ext_verify_opt_abs::{v_chebyshev_expected, v_verify_coerciv
 use super::v43_param_ext_verify_opt_exp::v_verify_compact_exp;
 pub(super) use super::v43_param_ext_verify_opt_exp::{v_rat_log, v_rewrite_exp_t};
 use super::v43_param_ext_verify_opt_expr::{is_bare_opt_or_tuple, verify_bare_opt_expr};
-use super::v43_param_ext_verify_util::{
-    v_collect_syms, v_flip_op, v_func_args, v_mp_to_uni, v_rel_holds,
-};
+use super::v43_param_ext_verify_util::{v_collect_syms, v_func_args, v_mp_to_uni, v_rel_holds};
 
 pub(super) fn check_step(
     ctx: &VerificationContext<'_>,
@@ -140,10 +138,10 @@ fn v_extract_opt_rel<'a>(
         return Some((false, b, f, op, r));
     }
     if let Some([b, f]) = v_func_args(r, "opt_min", 2) {
-        return Some((true, b, f, v_flip_op(op), l));
+        return Some((true, b, f, op.converse(), l));
     }
     if let Some([b, f]) = v_func_args(r, "opt_max", 2) {
-        return Some((false, b, f, v_flip_op(op), l));
+        return Some((false, b, f, op.converse(), l));
     }
     None
 }

@@ -11,7 +11,7 @@ use crate::poly::rational::extract_multivar_rational;
 use crate::poly::unipoly::UniPoly;
 
 use super::cad::{VPred1D, VQuery1D};
-use super::num::{VBiPoly, v_const_rat, v_flip_op, v_int_to_rat};
+use super::num::{VBiPoly, v_const_rat, v_int_to_rat};
 use super::parse::{VVarDom, v_func_args, v_parse_binder, v_parse_var_dom, v_pick_param};
 use super::pred::v_parse_rat_pred;
 use super::trans::{v_log_base_int, v_rewrite_trig_poly};
@@ -193,7 +193,7 @@ pub(super) fn parse_int_param_query(
         if !bv.is_positive() || bv.is_one() || !rv.is_positive() {
             return None;
         }
-        let eff_op = if bv > Rat::one() { *op } else { v_flip_op(*op) };
+        let eff_op = if bv > Rat::one() { *op } else { op.converse() };
         let pred = v_parse_rat_pred(
             eff_op,
             exp,

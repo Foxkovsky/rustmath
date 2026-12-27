@@ -13,7 +13,7 @@ use crate::poly::unipoly::UniPoly;
 
 use super::algsys::{AlgRootAns, AlgSysAns};
 use super::common::{
-    clean, const_rat, dedup_tuples, diff_expr, flatten_items, flip_rel, func_args, poly_coeff_1,
+    clean, const_rat, dedup_tuples, diff_expr, flatten_items, func_args, poly_coeff_1,
     poly_coeff_2, rat_expr, solve_quad_rat, sub_one, tuple_ok,
 };
 
@@ -303,7 +303,7 @@ fn parse_var_gt_zero(rel: &Expr) -> Option<SymbolId> {
     {
         return Some(s.clone());
     }
-    if flip_rel(*op) == RelOp::Gt
+    if op.converse() == RelOp::Gt
         && let Expr::Symbol(s) = r.as_ref()
         && const_rat(l).is_some_and(|c| c.is_zero())
     {

@@ -217,7 +217,7 @@ fn parse_single_bound(op: RelOp, l: &Expr, r: &Expr) -> Option<(SymbolId, OptBou
     }
     let (var, bound, eff) = match (l, r) {
         (Expr::Symbol(v), c) if c.free_symbols().is_empty() => (v, c, op),
-        (c, Expr::Symbol(v)) if c.free_symbols().is_empty() => (v, c, flip_rel(op)),
+        (c, Expr::Symbol(v)) if c.free_symbols().is_empty() => (v, c, op.converse()),
         _ => return None,
     };
     let closed = matches!(eff, RelOp::Ge | RelOp::Le);
@@ -235,17 +235,6 @@ fn parse_single_bound(op: RelOp, l: &Expr, r: &Expr) -> Option<(SymbolId, OptBou
     Some((var.clone(), bounds))
 }
 
-/// Flips a comparison operator direction.
-pub(super) fn flip_rel(op: RelOp) -> RelOp {
-    match op {
-        RelOp::Lt => RelOp::Gt,
-        RelOp::Le => RelOp::Ge,
-        RelOp::Gt => RelOp::Lt,
-        RelOp::Ge => RelOp::Le,
-        other => other,
-    }
-}
-
 /// Parses `opt_min/opt_max(set_list(...)) op rhs` or `min2/max2(a, b) op rhs`.
 pub(super) fn parse_minmax_rel(expr: &Expr) -> Option<(bool, RelOp, Vec<Expr>, Expr)> {
     let Expr::Rel(op, l, r) = expr else {
@@ -255,7 +244,7 @@ pub(super) fn parse_minmax_rel(expr: &Expr) -> Option<(bool, RelOp, Vec<Expr>, E
         return Some((is_min, *op, items, r.as_ref().clone()));
     }
     if let Some((is_min, items)) = as_minmax_list(r) {
-        return Some((is_min, flip_rel(*op), items, l.as_ref().clone()));
+        return Some((is_min, op.converse(), items, l.as_ref().clone()));
     }
     None
 }

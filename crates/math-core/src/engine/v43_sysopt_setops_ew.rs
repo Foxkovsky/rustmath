@@ -9,7 +9,7 @@ use crate::poly::multivar::MultiPoly;
 use crate::poly::unipoly::UniPoly;
 
 use super::common::{
-    clean, const_rat, diff_expr, flatten_items, flip_rel, func_args, poly_coeff_1, poly_const,
+    clean, const_rat, diff_expr, flatten_items, func_args, poly_coeff_1, poly_const,
     poly_total_degree, rat_expr, sub_one,
 };
 use super::setops::{SetOpAns, parse_rat_tuple};
@@ -153,11 +153,7 @@ fn parse_closed_box(cond: &Expr, x: &SymbolId) -> Option<(Rat, Rat)> {
         if lp.degree() != Some(1) {
             return None;
         }
-        let eff = if lp.coeff(1).is_negative() {
-            flip_rel(*op)
-        } else {
-            *op
-        };
+        let eff = op.converse_if(lp.coeff(1).is_negative());
         let rt = lp.coeff(0).neg_val().checked_div(&lp.coeff(1)).ok()?;
         match eff {
             RelOp::Ge => lo = Some(rt),

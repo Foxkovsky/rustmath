@@ -18,16 +18,6 @@ use super::interval_scan::{cell_samples, rel_parts, roots_of, sorted_critical};
 use super::obligations::VerificationContext;
 use super::{eval, exact_eval, rational_eval, single_sqrt_rat_verify, sturm};
 
-fn flip_op(op: RelOp) -> RelOp {
-    match op {
-        RelOp::Lt => RelOp::Gt,
-        RelOp::Gt => RelOp::Lt,
-        RelOp::Le => RelOp::Ge,
-        RelOp::Ge => RelOp::Le,
-        _ => op,
-    }
-}
-
 fn holds_op(op: RelOp, s: Ordering) -> bool {
     match op {
         RelOp::Lt => s == Ordering::Less,
@@ -157,7 +147,11 @@ fn build_log_single_model(
     }
     let rad_expr = rad_opt?;
     let (rn, rd) = rational_eval::univariate_fraction(&rad_expr, &Expr::int(0), var)?;
-    let eff_op = if b_rat > Rat::one() { op } else { flip_op(op) };
+    let eff_op = if b_rat > Rat::one() {
+        op
+    } else {
+        op.converse()
+    };
     let target = Expr::add(vec![
         arg.clone(),
         Expr::mul(vec![Expr::int(-1), rat_expr(&val)]),
@@ -226,7 +220,7 @@ fn build_log_quot_model(op: RelOp, left: &Expr, right: &Expr, var: &SymbolId) ->
 }
 
 fn build_rad_model(op: RelOp, left: &Expr, right: &Expr, var: &SymbolId) -> Option<RadModel> {
-    for (o, l, r) in [(op, left, right), (flip_op(op), right, left)] {
+    for (o, l, r) in [(op, left, right), (op.converse(), right, left)] {
         if let Some(m) =
             build_log_single_model(o, l, r, var).or_else(|| build_log_quot_model(o, l, r, var))
         {
@@ -360,7 +354,7 @@ fn expected_three_sqrt(
     let (eff_op, a, b, c) = if let (Some(a), Some((b, c))) = (one(left), two(right)) {
         (op, a, b, c)
     } else if let (Some((b, c)), Some(a)) = (two(left), one(right)) {
-        (flip_op(op), a, b, c)
+        (op.converse(), a, b, c)
     } else {
         return None;
     };

@@ -14,8 +14,8 @@ use super::v43_param_ext_quant_ray::try_r2_ray_quant;
 use super::v43_param_ext_quant_set::try_implies_or_subset;
 use super::v43_param_ext_quant_trig_bnd::try_bounded_trig_forall;
 use super::v43_param_ext_util::{
-    as_rat, certified_uni_roots, collect_math_symbols, diff_expr, flip_op, func_call_args,
-    mp_to_uni, rel_holds, sort_surds, surd_cell_samples,
+    as_rat, certified_uni_roots, collect_math_symbols, diff_expr, func_call_args, mp_to_uni,
+    rel_holds, sort_surds, surd_cell_samples,
 };
 
 pub(super) fn try_solve_quant(
@@ -276,7 +276,7 @@ fn parse_ray_binder(b: &Expr) -> Option<(SymbolId, RelOp, Rat)> {
     }
     match (l.as_ref(), r.as_ref()) {
         (Expr::Symbol(v), c) => Some((v.clone(), *op, as_rat(c)?)),
-        (c, Expr::Symbol(v)) => Some((v.clone(), flip_op(*op), as_rat(c)?)),
+        (c, Expr::Symbol(v)) => Some((v.clone(), op.converse(), as_rat(c)?)),
         _ => None,
     }
 }

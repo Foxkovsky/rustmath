@@ -26,8 +26,7 @@ use super::exp_cells::{
 };
 use super::exp_quad;
 use super::util::{
-    as_exact_rat, diff_expr, flip_op, make_log_expr, mp_to_uni, poly_ratio_expr, rat_to_expr,
-    rel_holds,
+    as_exact_rat, diff_expr, make_log_expr, mp_to_uni, poly_ratio_expr, rat_to_expr, rel_holds,
 };
 use crate::poly::surd_poly::collect_rat_roots;
 use crate::poly::surd_poly::real_cuts as certified_poly_roots;
@@ -144,7 +143,7 @@ fn try_var_base_exp(
         if matches_var_base_pow(lhs, param, var) && !rhs.free_symbols().contains(var) {
             (op, rhs)
         } else if matches_var_base_pow(rhs, param, var) && !lhs.free_symbols().contains(var) {
-            (flip_op(op), lhs)
+            (op.converse(), lhs)
         } else {
             return None;
         };
@@ -272,11 +271,7 @@ fn eval_var_base_cell(
         Expr::Symbol(param.clone())
     };
     let log_val = make_log_expr(rhs_expr, &base_expr);
-    let x_op = if *sample < Rat::one() {
-        flip_op(op)
-    } else {
-        op
-    };
+    let x_op = op.converse_if(*sample < Rat::one());
     answer_from_x_rel(x_op, var, log_val)
 }
 
@@ -367,7 +362,7 @@ fn eval_linear_exp_cell(
             no_sol()
         });
     }
-    let t_op = if av.is_negative() { flip_op(op) } else { op };
+    let t_op = op.converse_if(av.is_negative());
     let t_val = bv.neg_val().checked_div(&av).ok()?;
     if !t_val.is_positive() {
         return Some(if rel_holds(t_op, Ordering::Greater) {

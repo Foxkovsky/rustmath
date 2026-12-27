@@ -10,7 +10,7 @@ use crate::poly::unipoly::UniPoly;
 use super::build::{RawBranch, finalize_conditional, finalize_uniform, linear_guard};
 use super::exp_cells::no_sol;
 use super::log_ext::{open_ray_with_lower, root_set};
-use super::util::{as_exact_i64, as_exact_rat, clean_expr, flip_op, rat_to_expr};
+use super::util::{as_exact_i64, as_exact_rat, clean_expr, rat_to_expr};
 
 /// Handles `1 + log_a(1 - x) * log_x(a) = 2 / log_a(x)` (`x*(1 - x) = a^2`, `0 < x < 1`).
 pub(super) fn try_recip_log_x_a(
@@ -150,7 +150,7 @@ pub(super) fn try_var_base_log_rel(
 ) -> Option<(Solution, Report)> {
     let (eff_op, log_side, k) = match (as_exact_i64(rhs), as_exact_i64(lhs)) {
         (Some(k), _) => (op, lhs, k),
-        (_, Some(k)) => (flip_op(op), rhs, k),
+        (_, Some(k)) => (op.converse(), rhs, k),
         _ => return None,
     };
     if k.unsigned_abs() > 4 {
@@ -198,7 +198,7 @@ fn solve_single_varbase_log(
         );
     }
     let ans_gt1 = open_ray_with_lower(eff_op, var, rat_to_expr(d), root_x.clone())?;
-    let ans_lt1 = open_ray_with_lower(flip_op(eff_op), var, rat_to_expr(d), root_x)?;
+    let ans_lt1 = open_ray_with_lower(eff_op.converse(), var, rat_to_expr(d), root_x)?;
     finalize_conditional(
         problem,
         var,
@@ -271,7 +271,7 @@ fn solve_sum_two_varbase_logs(
         );
     }
     let ans_gt1 = open_ray_with_lower(op, var, rat_to_expr(d1), r_plus.clone())?;
-    let ans_lt1 = open_ray_with_lower(flip_op(op), var, rat_to_expr(d1), r_plus)?;
+    let ans_lt1 = open_ray_with_lower(op.converse(), var, rat_to_expr(d1), r_plus)?;
     finalize_conditional(
         problem,
         var,

@@ -15,9 +15,7 @@ use crate::poly::rational::extract_rational;
 use crate::poly::unipoly::UniPoly;
 
 use super::exp_subst_common::{const_base_primes, eval_const_rat, scale_vec, vec_to_const_rat};
-use super::ineq_extra::{
-    finish, flip_op, holds, intervals_from_checks, relation, roots_of, sorted_roots,
-};
+use super::ineq_extra::{finish, holds, intervals_from_checks, relation, roots_of, sorted_roots};
 use super::ineq_rad_val::{RadVal, collect_denoms, collect_single_sqrt, eval_rad_val, sign_rad};
 use super::kernels::KernelOutcome;
 use super::m2_sign_chart::{self, ChartPoint};
@@ -106,7 +104,11 @@ fn try_log_single_rad(
     let Some(form) = extract_rational(&rad_norm, var)? else {
         return Ok(None);
     };
-    let eff_op = if b_rat > Rat::one() { op } else { flip_op(op) };
+    let eff_op = if b_rat > Rat::one() {
+        op
+    } else {
+        op.converse()
+    };
     let target_expr = Expr::add(vec![
         arg.clone(),
         Expr::mul(vec![Expr::int(-1), rat_expr(&val)]),
@@ -208,7 +210,7 @@ fn build_single_sqrt_plan(
     right: &Expr,
     var: &SymbolId,
 ) -> Result<Option<SingleSqrtPlan>, Unsupported> {
-    for (o, l, r) in [(op, left, right), (flip_op(op), right, left)] {
+    for (o, l, r) in [(op, left, right), (op.converse(), right, left)] {
         if let Some(p) = try_log_single_rad(o, l, r, var)? {
             return Ok(Some(p));
         }
@@ -391,7 +393,7 @@ fn split_three_sqrt_ineq(
         return Some((op, a, b, c));
     }
     if let (Some((b, c)), Some(a)) = (sum_two(left), one_sqrt(right)) {
-        return Some((flip_op(op), a, b, c));
+        return Some((op.converse(), a, b, c));
     }
     None
 }

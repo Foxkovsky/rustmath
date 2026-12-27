@@ -6,7 +6,6 @@ use crate::num::Rat;
 use crate::poly::multivar::MultiPoly;
 
 use super::ir::{VBiPoly, VPred, VQuant};
-use super::subst::negate_op;
 
 pub(super) fn elim_inner_quad_tcb(
     kind: VQuant,
@@ -39,8 +38,8 @@ pub(super) fn elim_inner_quad_tcb(
     let d = VBiPoly::from_multi(&d_mp, v_out, param)?;
     Some(match kind {
         VQuant::ForAll => forall_quad_vpred(op, &a, &b, &c, &d),
-        VQuant::NotExists => forall_quad_vpred(negate_op(op), &a, &b, &c, &d),
-        VQuant::Exists => VPred::Not(Box::new(forall_quad_vpred(negate_op(op), &a, &b, &c, &d))),
+        VQuant::NotExists => forall_quad_vpred(op.complement(), &a, &b, &c, &d),
+        VQuant::Exists => VPred::Not(Box::new(forall_quad_vpred(op.complement(), &a, &b, &c, &d))),
         VQuant::ExistsUnique if op == RelOp::Eq => VPred::Or(vec![
             VPred::And(vec![vpoly_rel(RelOp::Eq, &a), vpoly_rel(RelOp::Neq, &b)]),
             VPred::And(vec![vpoly_rel(RelOp::Neq, &a), vpoly_rel(RelOp::Eq, &d)]),

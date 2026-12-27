@@ -175,7 +175,7 @@ fn linear_bound(g: &Guard) -> Option<(SymbolId, RelOp, Rat)> {
     let a = uni.coeff(1);
     let root = uni.coeff(0).neg_val().checked_div(&a).ok()?;
     let eff = if a.is_negative() {
-        super::ineq_param::flip(g.op())
+        g.op().converse()
     } else {
         g.op()
     };

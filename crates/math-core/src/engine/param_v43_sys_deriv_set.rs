@@ -9,7 +9,7 @@ use crate::ast::{Expr, Interval, RelOp, Report, Solution, SymbolId, Unsupported}
 use super::cad::{Pred1D, Query1D, solve_query_1d};
 use super::deriv::pick_param;
 use super::finalize_param_set;
-use super::num::{const_rat, flip_op};
+use super::num::const_rat;
 use super::parse::{
     EndSpec, VarDom, collect_math_symbols, func_call_args, parse_binder, parse_var_dom,
 };
@@ -222,9 +222,11 @@ fn parse_card_set_rel(
             (sb, *op, usize::try_from(k.numer().to_i64()?).ok()?)
         }
         _ => match (const_rat(l), func_call_args(r, "card_set", 1)) {
-            (Some(k), Some([sb])) if k.is_integer() => {
-                (sb, flip_op(*op), usize::try_from(k.numer().to_i64()?).ok()?)
-            }
+            (Some(k), Some([sb])) if k.is_integer() => (
+                sb,
+                op.converse(),
+                usize::try_from(k.numer().to_i64()?).ok()?,
+            ),
             _ => return None,
         },
     };

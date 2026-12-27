@@ -14,7 +14,7 @@ use crate::verify::{domain_check_substitute, trig_v43_interval_verify};
 
 use super::super::eval_point::substitute_many;
 use super::helpers::{const_rat, eval_clean, poly_const, poly_lin_coeff, rat_to_expr};
-use super::parse::{MultivarOpt, OptBounds, OptDomain, OptKind, UnivarOpt, flip_rel};
+use super::parse::{MultivarOpt, OptBounds, OptDomain, OptKind, UnivarOpt};
 use super::parse_mv::encode_mv_result;
 use super::univar::solve_rational_opt;
 
@@ -284,7 +284,7 @@ fn extract_box_bounds(mv: &MultivarOpt) -> Option<(Rat, Rat, Rat, Rat)> {
         };
         let (v, val, eff) = match (l.as_ref(), rhs.as_ref()) {
             (Expr::Symbol(s), c) => (s, const_rat(c)?, *op),
-            (c, Expr::Symbol(s)) => (s, const_rat(c)?, flip_rel(*op)),
+            (c, Expr::Symbol(s)) => (s, const_rat(c)?, op.converse()),
             _ => return None,
         };
         let (lo, hi) = if v == x {

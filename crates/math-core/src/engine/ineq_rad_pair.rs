@@ -12,9 +12,7 @@ use crate::canon::surd::QuadSurd;
 use crate::num::Rat;
 use crate::poly::unipoly::UniPoly;
 
-use super::ineq_extra::{
-    finish, flip_op, holds, intervals_from_checks, relation, roots_of, sorted_roots,
-};
+use super::ineq_extra::{finish, holds, intervals_from_checks, relation, roots_of, sorted_roots};
 use super::ineq_rad_val::{RadVal, sign_rad};
 use super::ineq_steps::parse_radical_term;
 use super::kernels::KernelOutcome;
@@ -146,7 +144,7 @@ fn parse_three_sqrt_zero(
     let (sum_side, eff_op) = if as_rat(right).is_some_and(|r| r.is_zero()) {
         (left, op)
     } else if as_rat(left).is_some_and(|r| r.is_zero()) {
-        (right, flip_op(op))
+        (right, op.converse())
     } else {
         return None;
     };
@@ -170,7 +168,7 @@ fn parse_three_sqrt_zero(
             neg.swap_remove(0),
             pos.swap_remove(0),
             pos.swap_remove(0),
-            flip_op(eff_op),
+            eff_op.converse(),
         )),
         (1, 2) => Some((
             pos.swap_remove(0),
@@ -297,7 +295,7 @@ fn solve_sqrt_linear_abs(
 ) -> Result<Option<KernelOutcome>, Unsupported> {
     let (eff_op, rad, rhs_expr) = match (parse_radical_term(left), parse_radical_term(right)) {
         (Some((2, r)), None) => (op, r, right),
-        (None, Some((2, r))) => (flip_op(op), r, left),
+        (None, Some((2, r))) => (op.converse(), r, left),
         _ => return Ok(None),
     };
     let Some((c, d, lin)) = parse_affine_abs(&rad, var) else {

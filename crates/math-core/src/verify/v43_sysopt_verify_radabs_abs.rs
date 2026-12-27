@@ -10,9 +10,9 @@ use crate::poly::multivar::MultiPoly;
 use crate::poly::unipoly::UniPoly;
 
 use super::common::{
-    VTuple, v_const_eq, v_const_rat, v_diff, v_flatten_items, v_flip_rel, v_intersect_ivs,
-    v_intervals_equal, v_poly_c1, v_poly_c2, v_poly_const, v_poly_total_deg, v_quad_roots_rat,
-    v_rat_expr, v_solve_quad_ineq, v_tuple_satisfies,
+    VTuple, v_const_eq, v_const_rat, v_diff, v_flatten_items, v_intersect_ivs, v_intervals_equal,
+    v_poly_c1, v_poly_c2, v_poly_const, v_poly_total_deg, v_quad_roots_rat, v_rat_expr,
+    v_solve_quad_ineq, v_tuple_satisfies,
 };
 
 /// Verifies RA5a 1-var `abs`+poly/exp systems yielding `IntervalSet` or `NoSolution`.
@@ -278,7 +278,7 @@ fn v_var_cmp_z(rel: &Expr, v: &SymbolId, want: RelOp) -> bool {
     };
     let iv = |e: &Expr| matches!(e, Expr::Symbol(s) if s == v);
     let iz = |e: &Expr| v_const_rat(e).is_some_and(|c| c.is_zero());
-    (*op == want && iv(l) && iz(r)) || (v_flip_rel(*op) == want && iz(l) && iv(r))
+    (*op == want && iv(l) && iz(r)) || (op.converse() == want && iz(l) && iv(r))
 }
 
 fn v_circle_orig(rel: &Expr, x: &SymbolId, y: &SymbolId) -> Option<Rat> {

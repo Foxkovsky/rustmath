@@ -12,8 +12,8 @@ use super::parse_2var::build_range_subset;
 use super::parse_body::{collect_math_symbols, func_call_args, parse_body_pred};
 use super::parse_dom::{expr_to_param_poly, flatten_rels, parse_binder, parse_var_dom};
 use super::subst::{
-    const_i64, const_rat, detect_antipalindromic_quartic, detect_shifted_biquad, flip_op,
-    is_all_reals_dom, try_substitute_expr,
+    const_i64, const_rat, detect_antipalindromic_quartic, detect_shifted_biquad, is_all_reals_dom,
+    try_substitute_expr,
 };
 
 pub(super) fn looks_like_root_loc(items: &[Expr]) -> bool {
@@ -39,7 +39,7 @@ pub(super) fn parse_card_or_set_rel(expr: &Expr, param: &SymbolId) -> Option<Que
     if let Some([sb1]) = func_call_args(r, "card_set", 1)
         && let Some(k) = const_i64(l).and_then(|v| usize::try_from(v).ok())
     {
-        return parse_card_const(sb1, flip_op(*op), k, param);
+        return parse_card_const(sb1, op.converse(), k, param);
     }
     if *op == RelOp::Eq
         && let Some([binder, body]) = func_call_args(l, "set_builder", 2)
@@ -351,7 +351,7 @@ fn parse_root_constraint(
     if is_x1(r) {
         out.push(RootConstraint::CmpBound {
             root_idx: 0,
-            op: flip_op(op),
+            op: op.converse(),
             bound: expr_to_param_poly(l, Some(param))?,
         });
         return Some(());
@@ -359,7 +359,7 @@ fn parse_root_constraint(
     if is_x2(r) {
         out.push(RootConstraint::CmpBound {
             root_idx: 1,
-            op: flip_op(op),
+            op: op.converse(),
             bound: expr_to_param_poly(l, Some(param))?,
         });
         return Some(());

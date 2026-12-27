@@ -14,7 +14,7 @@ use super::super::exp_subst_eval::{
     rat_expr, rat_prime_vec, scale_vec, vec_ratio, vec_to_const_rat,
 };
 use super::super::ineq_exp_subst_parse::{PrimeVec, norm_unit_gt_one, poly_of_exp, root_mult};
-use super::super::ineq_varbase_verify::{assemble_intervals, flip_op};
+use super::super::ineq_varbase_verify::assemble_intervals;
 use super::super::ineq_verify::holds;
 use super::super::interval_scan::{cell_samples, sorted_critical};
 use super::super::{exact_eval, rational_eval};
@@ -281,10 +281,10 @@ pub(super) fn parse_model(
     if !allow_simple && simple {
         return None;
     }
-    let op1 = if coeff.is_negative() { flip_op(op) } else { op };
+    let op1 = op.converse_if(coeff.is_negative());
     Some(OuterLogModel {
         arg,
-        eff_op: if inc { op1 } else { flip_op(op1) },
+        eff_op: if inc { op1 } else { op1.converse() },
         target,
     })
 }

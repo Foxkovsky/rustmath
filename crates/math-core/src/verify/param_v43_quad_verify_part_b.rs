@@ -162,7 +162,7 @@ pub(super) fn extract_factored_tcb(problem: &Expr, var: &SymbolId) -> Option<VFa
         return Some(vf);
     }
     if lhs.as_ref() == &Expr::int(0)
-        && let Some(vf) = walk_top(flip_op(*op), rhs, var, &params)
+        && let Some(vf) = walk_top(op.converse(), rhs, var, &params)
     {
         return Some(vf);
     }
@@ -244,16 +244,6 @@ fn split_quad_tcb(mp: &MultiPoly, mult: i32, var: &SymbolId, vf: &mut VFactored)
         vf.factors.push(VLinFactor { c0, c1, mult });
     }
     Some(())
-}
-
-fn flip_op(op: RelOp) -> RelOp {
-    match op {
-        RelOp::Lt => RelOp::Gt,
-        RelOp::Gt => RelOp::Lt,
-        RelOp::Le => RelOp::Ge,
-        RelOp::Ge => RelOp::Le,
-        other => other,
-    }
 }
 
 pub(super) fn expr_symbols(expr: &Expr) -> BTreeSet<SymbolId> {

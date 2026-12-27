@@ -13,7 +13,7 @@ use super::query::{DomRange, QKind};
 use super::query_sub::{TIv, TransModel, extract_poly_x_coeffs, map_opt};
 use super::trig_angle::{LinAngle, unwrap_trig_lin};
 use super::trig_quad_lift::{find_primary_trig_atom, replace_trig_linear, replace_trig_sq};
-use super::util::{as_exact_rat, diff_expr, flip_op, mp_to_uni, tan_cot_pi_rat, trig_pi_rat};
+use super::util::{as_exact_rat, diff_expr, mp_to_uni, tan_cot_pi_rat, trig_pi_rat};
 
 /// Builds a polynomial-in-trig substitution model with exact monotone-piece images over `x_dom`.
 pub(super) fn try_trig_sub_model(
@@ -212,7 +212,7 @@ pub(super) fn try_harmonic_abs(
     let (eff_op, inner, bound) = match (lhs, as_exact_rat(rhs)) {
         (Expr::Func(FuncKind::Abs, a), Some(b)) if a.len() == 1 => (op, &a[0], b),
         _ => match (as_exact_rat(lhs), rhs) {
-            (Some(b), Expr::Func(FuncKind::Abs, a)) if a.len() == 1 => (flip_op(op), &a[0], b),
+            (Some(b), Expr::Func(FuncKind::Abs, a)) if a.len() == 1 => (op.converse(), &a[0], b),
             _ => return None,
         },
     };

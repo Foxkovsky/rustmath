@@ -9,7 +9,7 @@ use crate::poly::unipoly::UniPoly;
 
 use super::ir::{VDom, VDomIv, VEnd};
 use super::parse_body::{collect_math_symbols_tcb, func_call_args};
-use super::subst::{const_rat_tcb, flip_op};
+use super::subst::const_rat_tcb;
 
 pub(super) fn parse_binder_tcb(expr: &Expr, param: Option<&SymbolId>) -> Option<(SymbolId, VDom)> {
     if let Expr::Symbol(s) = expr {
@@ -133,7 +133,7 @@ fn parse_rel_dom_tcb(expr: &Expr, var: &SymbolId, param: Option<&SymbolId>) -> O
             .checked_scale(&a_rat.checked_recip().ok()?)
             .ok()?;
         let root_uni = expr_to_param_poly_tcb(&root_mp.to_expr(), param)?;
-        let eff = if a_rat.is_negative() { flip_op(op) } else { op };
+        let eff = op.converse_if(a_rat.is_negative());
         match eff {
             RelOp::Gt => lo = (VEnd::Poly(root_uni), false),
             RelOp::Ge => lo = (VEnd::Poly(root_uni), true),

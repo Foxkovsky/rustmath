@@ -9,7 +9,7 @@ use crate::poly::multivar::MultiPoly;
 
 use super::cad::{Pred1D, Query1D, solve_query_1d};
 use super::deriv::pick_param;
-use super::num::{const_rat, flip_op};
+use super::num::const_rat;
 use super::parse::{EndSpec, VarDom, func_call_args, parse_binder};
 use super::pred::{parse_rat_pred, replace_exact};
 use super::subst::rewrite_exp_poly;
@@ -74,10 +74,10 @@ fn extract_opt_rel<'a>(
         return Some((false, b, f, op, r));
     }
     if let Some([b, f]) = func_call_args(r, "opt_min", 2) {
-        return Some((true, b, f, flip_op(op), l));
+        return Some((true, b, f, op.converse(), l));
     }
     if let Some([b, f]) = func_call_args(r, "opt_max", 2) {
-        return Some((false, b, f, flip_op(op), l));
+        return Some((false, b, f, op.converse(), l));
     }
     None
 }

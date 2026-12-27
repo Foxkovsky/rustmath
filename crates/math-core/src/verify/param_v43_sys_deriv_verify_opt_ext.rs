@@ -11,7 +11,7 @@ use crate::poly::multivar::MultiPoly;
 
 use super::super::obligations::VerificationContext;
 use super::cad::{VPred1D, VQuery1D, v_verify_query_1d};
-use super::num::{v_const_rat, v_flip_op};
+use super::num::v_const_rat;
 use super::opt::v_compact_endpoints;
 use super::parse::{VVarDom, v_collect_syms, v_func_args, v_parse_binder, v_pick_param};
 use super::pred::{v_parse_rat_pred, v_unwrap_param_wrapper};
@@ -153,7 +153,7 @@ fn v_argmin_pred(
         .ok()??;
     let (lo, hi) = v_compact_endpoints(x_dom)?;
     let qop = if x0_r == hi {
-        v_flip_op(op)
+        op.converse()
     } else if x0_r == lo {
         op
     } else {

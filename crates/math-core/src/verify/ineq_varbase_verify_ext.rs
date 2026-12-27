@@ -11,7 +11,7 @@ use crate::poly::unipoly::UniPoly;
 use super::exact_eval;
 use super::ineq_log_sum_parse::{has_var_log, rat_log_sum};
 use super::ineq_varbase_verify::{
-    VarBaseModel, flip_op, log_const_base, log_pair, push_base_req, push_rat_pos, rat_parts,
+    VarBaseModel, log_const_base, log_pair, push_base_req, push_rat_pos, rat_parts,
 };
 
 #[path = "ineq_varbase_verify_ext2.rs"]
@@ -26,7 +26,7 @@ pub(super) fn parse_extended(
     if let Some(m) = parse_exp_exp(op, left, right, var) {
         return Some(m);
     }
-    for (o, l, r) in [(op, left, right), (flip_op(op), right, left)] {
+    for (o, l, r) in [(op, left, right), (op.converse(), right, left)] {
         if let Some(m) = parse_recip_log(o, l, r, var) {
             return Some(m);
         }
@@ -113,7 +113,7 @@ fn parse_recip_log(op: RelOp, left: &Expr, right: &Expr, var: &SymbolId) -> Opti
         return None;
     }
     let b_m1 = b_l.checked_sub(&UniPoly::one()).ok()?;
-    let eff_op = if a < Rat::one() { flip_op(op) } else { op };
+    let eff_op = op.converse_if(a < Rat::one());
     let factors = if k <= 0 {
         vec![b_m1.clone()]
     } else {
@@ -181,7 +181,7 @@ fn parse_log_exp_zero(
         neq.push(pd.clone());
         req_neq.push(pd.to_expr(var));
     }
-    let eff_op = if a < Rat::one() { flip_op(op) } else { op };
+    let eff_op = op.converse_if(a < Rat::one());
     Some(VarBaseModel {
         op: eff_op,
         equiv_factors: vec![b_m1, bd, pn, pd],
@@ -237,7 +237,7 @@ fn parse_same_const_arg_logs(
         .ok()?
         .checked_sub(&bn1.checked_mul(&bd2).ok()?)
         .ok()?;
-    let eff_op = if cl < Rat::one() { flip_op(op) } else { op };
+    let eff_op = op.converse_if(cl < Rat::one());
     Some(VarBaseModel {
         op: eff_op,
         equiv_factors: vec![b2_sub_b1, b1_m1, b2_m1],

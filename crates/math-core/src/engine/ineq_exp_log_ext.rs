@@ -13,9 +13,7 @@ use crate::poly::unipoly::UniPoly;
 use super::exp_subst_common::{
     const_base_primes, eval_const_rat, rat_prime_vec, scale_vec, vec_ratio, vec_to_const_rat,
 };
-use super::ineq_extra::{
-    finish, flip_op, holds, intervals_from_checks, relation, roots_of, sorted_roots,
-};
+use super::ineq_extra::{finish, holds, intervals_from_checks, relation, roots_of, sorted_roots};
 use super::ineq_log_sum::{self, RationalizedIneq};
 use super::kernels::KernelOutcome;
 use super::m2_sign_chart::{self, ChartPoint};
@@ -78,7 +76,7 @@ fn peel_step(
     guards: &mut Vec<Constraint>,
 ) -> Option<Option<Vec<(RelOp, Expr, Expr)>>> {
     peel_one_side(op, lhs, rhs, var, guards)
-        .or_else(|| peel_one_side(flip_op(op), rhs, lhs, var, guards))
+        .or_else(|| peel_one_side(op.converse(), rhs, lhs, var, guards))
 }
 
 fn split_const_log_factor(expr: &Expr, var: &SymbolId) -> Option<(Expr, Expr)> {
@@ -118,7 +116,7 @@ fn peel_const_log(
         let eff_op = if sign == Ordering::Greater {
             op
         } else {
-            flip_op(op)
+            op.converse()
         };
         let new_rhs = if c.is_zero() {
             Expr::int(0)
@@ -137,7 +135,7 @@ fn peel_const_log(
         let eff_op = if sign == Ordering::Greater {
             op
         } else {
-            flip_op(op)
+            op.converse()
         };
         return Some(vec![(eff_op, rest, Expr::int(0))]);
     }
@@ -162,7 +160,11 @@ fn peel_one_side(
         && let Some(bp) = const_base_primes(&base)
         && let Some(val) = scale_vec(&bp, &c).and_then(|s| vec_to_const_rat(&s))
     {
-        let eff_op = if b_rat > Rat::one() { op } else { flip_op(op) };
+        let eff_op = if b_rat > Rat::one() {
+            op
+        } else {
+            op.converse()
+        };
         push_unique(guards, Constraint::positive(arg.clone()));
         let mut next = vec![(eff_op, arg.clone(), rat_expr(&val))];
         if !matches!(eff_op, RelOp::Gt | RelOp::Ge) {
@@ -181,14 +183,18 @@ fn peel_one_side(
             return Some(matches!(op, RelOp::Gt | RelOp::Ge).then(Vec::new));
         }
         let k = vec_ratio(&rat_prime_vec(&c)?, &const_base_primes(base)?)?;
-        let eff_op = if b_rat > Rat::one() { op } else { flip_op(op) };
+        let eff_op = if b_rat > Rat::one() {
+            op
+        } else {
+            op.converse()
+        };
         return Some(Some(vec![(eff_op, exp.as_ref().clone(), rat_expr(&k))]));
     }
     if let Some((a, k, inner)) = split_affine_term(lhs, var)
         && let Some(c) = eval_const_rat(rhs)
         && let Ok(rhs_val) = c.checked_sub(&a).and_then(|d| d.checked_div(&k))
     {
-        let eff_op = if k.is_positive() { op } else { flip_op(op) };
+        let eff_op = if k.is_positive() { op } else { op.converse() };
         return Some(Some(vec![(eff_op, inner, rat_expr(&rhs_val))]));
     }
     None

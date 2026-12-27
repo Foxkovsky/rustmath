@@ -8,8 +8,8 @@ use crate::poly::unipoly::UniPoly;
 
 use super::log_cert::VLogModel;
 use super::util::{
-    as_i64_tcb, as_rat_tcb, diff_expr_tcb, exact_rat_log_tcb, flip_op, mp_to_const_uni_tcb,
-    mp_to_uni_tcb, rat_expr_tcb,
+    as_i64_tcb, as_rat_tcb, diff_expr_tcb, exact_rat_log_tcb, mp_to_const_uni_tcb, mp_to_uni_tcb,
+    rat_expr_tcb,
 };
 
 pub(super) fn extract_fixed_lin_log(
@@ -21,7 +21,7 @@ pub(super) fn extract_fixed_lin_log(
 ) -> Option<VLogModel> {
     let (eff_op, log_e, c_val) = match (as_rat_tcb(rhs), as_rat_tcb(lhs)) {
         (Some(c), _) => (op, lhs, c),
-        (_, Some(c)) => (flip_op(op), rhs, c),
+        (_, Some(c)) => (op.converse(), rhs, c),
         _ => return None,
     };
     let (arg, base_r) = match log_e {

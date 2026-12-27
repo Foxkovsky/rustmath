@@ -8,7 +8,7 @@ use super::ir::{Pred, QueryKind, QueryTask, VarDom};
 use super::parse::math_free_symbols;
 use super::parse_2d_ext::{as_const_rat, isolate_sqrt_curve, try_diamond_circle};
 use super::parse_expr::{parse_pred, rat_to_expr, substitute_var};
-use super::parse_set::{as_usize, flip_op, unwrap_card_set, unwrap_set_builder};
+use super::parse_set::{as_usize, unwrap_card_set, unwrap_set_builder};
 
 pub(super) fn try_parse_2d_query(
     expr: &Expr,
@@ -27,7 +27,7 @@ fn try_parse_2d_card(expr: &Expr, expected_param: Option<&SymbolId>) -> Option<Q
     let (card_arg, eff_op, target) = match (unwrap_card_set(l), as_usize(r)) {
         (Some(inner), Some(k)) => (inner, *op, k),
         _ => match (as_usize(l), unwrap_card_set(r)) {
-            (Some(k), Some(inner)) => (inner, flip_op(*op), k),
+            (Some(k), Some(inner)) => (inner, op.converse(), k),
             _ => return None,
         },
     };

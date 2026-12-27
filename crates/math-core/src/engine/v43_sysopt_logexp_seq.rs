@@ -11,7 +11,7 @@ use crate::poly::unipoly::UniPoly;
 use super::super::alg_eq::real_roots;
 use super::common::{
     clean, const_rat, dedup_exprs, dedup_tuples, diff_expr, eval_rel_at, exact_cmp, exact_eq,
-    flip_rel, func_args, rat_expr, sqrt_expr, sub_one, tuple_ok,
+    func_args, rat_expr, sqrt_expr, sub_one, tuple_ok,
 };
 
 use super::logexp_comp::replace_exact_expr;
@@ -341,7 +341,7 @@ fn parse_int_log_ineq(items: &[Expr], opts: &Opts) -> Result<Option<IntLogIneq>,
     }
     let (lin_e, log_e, eff) = match (l.as_ref(), r.as_ref()) {
         (lin, Expr::Func(FuncKind::Log, a)) if a.len() == 2 => (lin, a, *op),
-        (Expr::Func(FuncKind::Log, a), lin) if a.len() == 2 => (lin, a, flip_rel(*op)),
+        (Expr::Func(FuncKind::Log, a), lin) if a.len() == 2 => (lin, a, op.converse()),
         _ => return Ok(None),
     };
     if !matches!(eff, RelOp::Lt | RelOp::Le) {

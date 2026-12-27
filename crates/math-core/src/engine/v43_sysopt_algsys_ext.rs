@@ -11,8 +11,8 @@ use crate::poly::unipoly::UniPoly;
 use super::super::alg_eq::real_roots;
 use super::algsys::{AlgRootAns, AlgSysAns};
 use super::common::{
-    const_rat, dedup_exprs, dedup_tuples, diff_expr, flip_rel, poly_coeff_1, poly_coeff_2,
-    poly_const, poly_total_degree, rat_expr, tuple_ok,
+    const_rat, dedup_exprs, dedup_tuples, diff_expr, poly_coeff_1, poly_coeff_2, poly_const,
+    poly_total_degree, rat_expr, tuple_ok,
 };
 
 /// A2c: 3-var `{y + c = (k - x)^3, 2*z*(y + c) = (y + d)^2, (x-r)^2 + z^2 = r^2, z >= 0}`.
@@ -165,7 +165,7 @@ fn is_ge_zero(rel: &Expr, v: &SymbolId) -> bool {
     };
     let iv = |e: &Expr| matches!(e, Expr::Symbol(s) if s == v);
     let iz = |e: &Expr| const_rat(e).is_some_and(|c| c.is_zero());
-    (*op == RelOp::Ge && iv(l) && iz(r)) || (flip_rel(*op) == RelOp::Ge && iz(l) && iv(r))
+    (*op == RelOp::Ge && iv(l) && iz(r)) || (op.converse() == RelOp::Ge && iz(l) && iv(r))
 }
 
 fn parse_circle_xz(mp: &MultiPoly, x: &SymbolId, z: &SymbolId) -> Option<Rat> {
@@ -234,11 +234,7 @@ fn parse_01_poly_eq(items: &[Expr]) -> Option<(SymbolId, UniPoly)> {
         } else if let Ok(Some(lp)) = UniPoly::from_expr(&diff_expr(l, r), &x)
             && lp.degree() == Some(1)
         {
-            let eff = if lp.coeff(1).is_negative() {
-                flip_rel(*op)
-            } else {
-                *op
-            };
+            let eff = op.converse_if(lp.coeff(1).is_negative());
             let rt = lp.coeff(0).neg_val().checked_div(&lp.coeff(1)).ok()?;
             if eff == RelOp::Ge && rt.is_zero() {
                 has_lo = true;

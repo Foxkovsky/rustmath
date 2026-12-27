@@ -10,7 +10,6 @@ use crate::ast::{Constraint, Expr, FuncKind, RelOp, SymbolId, Unsupported};
 use crate::num::Rat;
 use crate::poly::unipoly::UniPoly;
 
-use super::ineq_extra::flip_op;
 use super::ineq_log_sum_parse::{has_var_log, push_unique, rationalize_log_sum};
 use super::ineq_varbase::{
     Rationalized, const_rat, log_pair, push_base_guards, push_rat_pos, rat_parts,
@@ -22,7 +21,7 @@ pub(super) fn parse_extended(
     right: &Expr,
     var: &SymbolId,
 ) -> Result<Option<Rationalized>, Unsupported> {
-    for (o, l, r) in [(op, left, right), (flip_op(op), right, left)] {
+    for (o, l, r) in [(op, left, right), (op.converse(), right, left)] {
         if let Some(p) = try_varbase_log_exp_zero(o, l, r, var)? {
             return Ok(Some(p));
         }
@@ -85,7 +84,7 @@ fn try_varbase_log_exp_zero(
         neq_polys.push(pd.clone());
         push_unique(&mut guards, Constraint::non_zero(pd.to_expr(var)));
     }
-    let eff_op = if a < Rat::one() { flip_op(op) } else { op };
+    let eff_op = op.converse_if(a < Rat::one());
     Ok(Some(Rationalized {
         op: eff_op,
         equiv_factors: vec![b_m1, bd, pn, pd],
@@ -139,7 +138,7 @@ fn try_same_const_arg_logs(
     let b2_sub_b1 = bn2
         .checked_mul(&bd1)?
         .checked_sub(&bn1.checked_mul(&bd2)?)?;
-    let eff_op = if cl < Rat::one() { flip_op(op) } else { op };
+    let eff_op = op.converse_if(cl < Rat::one());
     Ok(Some(Rationalized {
         op: eff_op,
         equiv_factors: vec![b2_sub_b1, b1_m1, b2_m1],

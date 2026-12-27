@@ -98,16 +98,6 @@ pub(super) fn v_func_args<'a>(e: &'a Expr, tag: &str, arity: usize) -> Option<&'
     (name.as_str() == tag && args.len() == arity).then_some(args.as_slice())
 }
 
-pub(super) fn v_flip_rel(op: RelOp) -> RelOp {
-    match op {
-        RelOp::Lt => RelOp::Gt,
-        RelOp::Le => RelOp::Ge,
-        RelOp::Gt => RelOp::Lt,
-        RelOp::Ge => RelOp::Le,
-        other => other,
-    }
-}
-
 pub(super) fn v_flatten_items(items: &[Expr]) -> Vec<Expr> {
     let mut out = Vec::new();
     for item in items {

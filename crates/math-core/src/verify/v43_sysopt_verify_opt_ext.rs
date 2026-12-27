@@ -17,8 +17,8 @@ use crate::poly::unipoly::UniPoly;
 use super::super::obligations::VerificationContext;
 use super::super::{diff, numeric_eval, sturm};
 use super::common::{
-    v_cmp, v_const_eq, v_const_rat, v_diff, v_flatten_items, v_flip_rel, v_func_args,
-    v_probe_1d_opt, v_rat_expr, v_sub_one,
+    v_cmp, v_const_eq, v_const_rat, v_diff, v_flatten_items, v_func_args, v_probe_1d_opt,
+    v_rat_expr, v_sub_one,
 };
 use super::opt_v::VOptKind;
 
@@ -398,7 +398,7 @@ pub(super) fn extract_box_v(bounds: &[Expr], var: &SymbolId) -> Option<(Rat, Rat
         };
         let (eff, c) = match (l.as_ref(), r.as_ref()) {
             (Expr::Symbol(s), c) if s == var => (*op, v_const_rat(c)?),
-            (c, Expr::Symbol(s)) if s == var => (v_flip_rel(*op), v_const_rat(c)?),
+            (c, Expr::Symbol(s)) if s == var => (op.converse(), v_const_rat(c)?),
             _ => continue,
         };
         match eff {

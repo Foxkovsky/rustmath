@@ -11,9 +11,7 @@ use crate::num::Rat;
 use crate::poly::rational::{RationalForm, extract_rational};
 
 use super::exp_common_base::push_denom_guards;
-use super::ineq_extra::{
-    finish, flip_op, holds, intervals_from_checks, relation, roots_of, sorted_roots,
-};
+use super::ineq_extra::{finish, holds, intervals_from_checks, relation, roots_of, sorted_roots};
 use super::ineq_trans::base_order;
 use super::kernels::KernelOutcome;
 use super::poly_extract::{num_error, rat_expr};
@@ -88,7 +86,7 @@ fn rational_log_ineq(
     let effective = if order == Ordering::Greater {
         op
     } else {
-        flip_op(op)
+        op.converse()
     };
     let shifted = Expr::add(vec![
         argument.clone(),
@@ -157,7 +155,7 @@ pub(super) fn rational_same_base_log(
     let effective = if order == Ordering::Greater {
         op
     } else {
-        flip_op(op)
+        op.converse()
     };
     let check = |pt: &QuadSurd| -> Result<bool, Unsupported> {
         let (Some(vl), Some(vr)) = (eval_rat(&fl, pt)?, eval_rat(&fr, pt)?) else {
@@ -221,7 +219,7 @@ pub(super) fn log_sum_ineq(
     let effective = if order == Ordering::Greater {
         op
     } else {
-        flip_op(op)
+        op.converse()
     };
     let check = |pt: &QuadSurd| eval_log_sum_point(&pos_forms, &neg_forms, &bound, effective, pt);
     let intervals = intervals_from_checks(&critical, check, check)?;

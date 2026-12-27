@@ -12,16 +12,6 @@ use crate::poly::unipoly::UniPoly;
 
 use super::super::{eval, exact_eval, trig_equiv};
 
-pub(super) fn flip_op(op: RelOp) -> RelOp {
-    match op {
-        RelOp::Lt => RelOp::Gt,
-        RelOp::Gt => RelOp::Lt,
-        RelOp::Le => RelOp::Ge,
-        RelOp::Ge => RelOp::Le,
-        RelOp::Eq | RelOp::Neq => op,
-    }
-}
-
 pub(super) fn rel_holds(op: RelOp, ord: Ordering) -> bool {
     match op {
         RelOp::Eq => ord == Ordering::Equal,

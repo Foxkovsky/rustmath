@@ -12,7 +12,7 @@ use super::exp_cert::{VExpAtom, VExpModel};
 use super::exp_lift::{
     all_r, lift_eq_tcb, lift_ineq_tcb, lift_t_tcb, make_log_tcb, no_sol, x_rel_ans,
 };
-use super::util::{exact_sqrt_poly_tcb, flip_op, poly_ratio_tcb, rat_expr_tcb, rel_holds};
+use super::util::{exact_sqrt_poly_tcb, poly_ratio_tcb, rat_expr_tcb, rel_holds};
 
 /// Builds the independently derived expected Part A exponential answer at `sample`.
 pub(super) fn build_expected_exp(
@@ -61,7 +61,7 @@ fn eval_const_base_pow_tcb(op: RelOp, base: &Rat, rhs: &Rat, var: &SymbolId) -> 
             no_sol()
         });
     }
-    let x_op = if *base < Rat::one() { flip_op(op) } else { op };
+    let x_op = op.converse_if(*base < Rat::one());
     x_rel_ans(
         x_op,
         var,
@@ -107,11 +107,7 @@ fn eval_var_base_tcb(
     } else {
         Expr::Symbol(param?.clone())
     };
-    let x_op = if *sample < Rat::one() {
-        flip_op(op)
-    } else {
-        op
-    };
+    let x_op = op.converse_if(*sample < Rat::one());
     x_rel_ans(x_op, var, make_log_tcb(rhs_e, &base_e))
 }
 
@@ -201,7 +197,7 @@ fn eval_degen_exp_tcb(
             lift_eq_tcb(atom, abs_x, poles, &[(QuadSurd::from_rat(&tv), te)])
         };
     }
-    let t_op = if bv.is_negative() { flip_op(op) } else { op };
+    let t_op = op.converse_if(bv.is_negative());
     if !tv.is_positive() {
         return Some(if rel_holds(t_op, Ordering::Greater) {
             all_r(op, var)

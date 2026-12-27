@@ -12,9 +12,7 @@ use super::query::{DomRange, QKind};
 use super::query_parse::fc_args;
 use super::query_sub_exp::{try_exp_sub_model, try_log_x_sub_model};
 use super::query_sub_trig::{try_harmonic_abs, try_harmonic_lin, try_trig_sub_model};
-use super::util::{
-    as_exact_i64, as_exact_rat, diff_expr, exact_rat_log, flip_op, mp_to_uni, rat_to_expr,
-};
+use super::util::{as_exact_i64, as_exact_rat, diff_expr, exact_rat_log, mp_to_uni, rat_to_expr};
 
 /// One exact `QuadSurd` interval in `t`-space (representing one monotone branch).
 #[derive(Clone, Debug)]
@@ -119,7 +117,7 @@ fn try_exp_poly_rel(
         }
         _ => match (as_exact_rat(lhs), rhs) {
             (Some(c), Expr::Pow(b, e)) if e.free_symbols().contains(x) => {
-                (flip_op(op), b.as_ref(), e.as_ref(), c)
+                (op.converse(), b.as_ref(), e.as_ref(), c)
             }
             _ => return None,
         },
@@ -132,7 +130,7 @@ fn try_exp_poly_rel(
     let lifted_op = if b_r > Rat::one() {
         eff_op
     } else {
-        flip_op(eff_op)
+        eff_op.converse()
     };
     let diff = diff_expr(exp_e, &rat_to_expr(&k));
     Some(TransModel::PolySub {
@@ -156,7 +154,7 @@ fn try_log_arg_rel(
         return None;
     }
     match_single_log_rel(op, lhs, rhs, x, x_dom, param)
-        .or_else(|| match_single_log_rel(flip_op(op), rhs, lhs, x, x_dom, param))
+        .or_else(|| match_single_log_rel(op.converse(), rhs, lhs, x, x_dom, param))
         .or_else(|| match_two_log_rel(op, lhs, rhs, x, x_dom, param))
 }
 

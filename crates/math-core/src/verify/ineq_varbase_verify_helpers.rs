@@ -3,7 +3,7 @@
 
 #![forbid(unsafe_code)]
 
-use crate::ast::{Bound, Constraint, Endpoint, Expr, FuncKind, Interval, RelOp, SymbolId};
+use crate::ast::{Bound, Constraint, Endpoint, Expr, FuncKind, Interval, SymbolId};
 use crate::canon::surd::QuadSurd;
 use crate::num::Rat;
 use crate::poly::unipoly::UniPoly;
@@ -129,16 +129,6 @@ fn bound_match(expected: &Bound, got: &Bound) -> bool {
         (Endpoint::NegInf, Endpoint::NegInf) | (Endpoint::PosInf, Endpoint::PosInf) => true,
         (Endpoint::Finite(a), Endpoint::Finite(b)) => eval::eval_diff_is_zero(a, b),
         _ => false,
-    }
-}
-
-pub(in super::super) fn flip_op(op: RelOp) -> RelOp {
-    match op {
-        RelOp::Lt => RelOp::Gt,
-        RelOp::Gt => RelOp::Lt,
-        RelOp::Le => RelOp::Ge,
-        RelOp::Ge => RelOp::Le,
-        RelOp::Eq | RelOp::Neq => op,
     }
 }
 

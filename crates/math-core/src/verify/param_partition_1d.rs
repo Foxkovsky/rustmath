@@ -18,7 +18,7 @@ pub(super) fn linear_boundary(
         && let [Expr::Int(n), sub] = parts.as_slice()
         && n.to_i64() == Some(-1)
     {
-        return linear_boundary(sub, reversed(op), param);
+        return linear_boundary(sub, op.converse(), param);
     }
     if total_polynomial(expr) {
         let uni = UniPoly::from_expr(expr, param).ok()??;
@@ -27,7 +27,7 @@ pub(super) fn linear_boundary(
         }
         let a = uni.coeff(1);
         let root = uni.coeff(0).neg_val().checked_div(&a).ok()?;
-        let normalized = if a.is_negative() { reversed(op) } else { op };
+        let normalized = op.converse_if(a.is_negative());
         return Some((normalized, QuadSurd::from_rat(&root)));
     }
     let Expr::Add(parts) = expr else { return None };
@@ -72,14 +72,4 @@ fn disjoint_cover(conditions: &[BTreeSet<Guard>]) -> Option<bool> {
         covered = covered.union(&region)?;
     }
     covered.equals(&RealSet::all())
-}
-
-fn reversed(op: RelOp) -> RelOp {
-    match op {
-        RelOp::Lt => RelOp::Gt,
-        RelOp::Gt => RelOp::Lt,
-        RelOp::Le => RelOp::Ge,
-        RelOp::Ge => RelOp::Le,
-        other => other,
-    }
 }

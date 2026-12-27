@@ -172,6 +172,26 @@ impl RelOp {
         }
     }
 
+    /// Select the converse for a decreasing transformation or a side swap.
+    #[must_use]
+    pub const fn converse_if(self, reverse: bool) -> Self {
+        if reverse { self.converse() } else { self }
+    }
+
+    /// Relation that holds exactly where the original comparison is false
+    /// on the common domain of its operands.
+    #[must_use]
+    pub const fn complement(self) -> Self {
+        match self {
+            Self::Lt => Self::Ge,
+            Self::Le => Self::Gt,
+            Self::Gt => Self::Le,
+            Self::Ge => Self::Lt,
+            Self::Eq => Self::Neq,
+            Self::Neq => Self::Eq,
+        }
+    }
+
     /// Returns the protocol symbol of the operator.
     #[must_use]
     pub fn as_str(self) -> &'static str {

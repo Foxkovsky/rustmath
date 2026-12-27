@@ -83,7 +83,7 @@ pub(super) fn check_linear_log(
         Expr::add(vec![target, Expr::Rat(b.neg_val())]),
         Expr::Rat(inv_a),
     ]);
-    let effective = if increasing { op } else { flip_op(op) };
+    let effective = if increasing { op } else { op.converse() };
     let expected = build_expected(a.is_positive(), effective, x0, x1);
     let matched = expected.len() == claimed.len()
         && expected
@@ -118,7 +118,7 @@ fn parse_linear_log(problem: &Expr) -> Option<(RelOp, Expr, Expr, Expr)> {
     if let Some((arg, base)) = log_parts(right)
         && left.free_symbols().is_empty()
     {
-        return Some((flip_op(op), arg.clone(), base, left.clone()));
+        return Some((op.converse(), arg.clone(), base, left.clone()));
     }
     parse_affine_log(op, left, right)
 }
@@ -151,7 +151,7 @@ fn parse_affine_log(op: RelOp, left: &Expr, right: &Expr) -> Option<(RelOp, Expr
         return None;
     }
     let rhs = const_sum.neg_val().checked_div(&coeff).ok()?;
-    let eff_op = if coeff.is_negative() { flip_op(op) } else { op };
+    let eff_op = op.converse_if(coeff.is_negative());
     Some((eff_op, arg, base, rat_expr(&rhs)))
 }
 
@@ -354,16 +354,6 @@ fn abs_pair<'a>(left: &'a Expr, right: &'a Expr) -> Option<(&'a Expr, &'a Expr)>
     }
 }
 
-fn flip_op(op: RelOp) -> RelOp {
-    match op {
-        RelOp::Lt => RelOp::Gt,
-        RelOp::Gt => RelOp::Lt,
-        RelOp::Le => RelOp::Ge,
-        RelOp::Ge => RelOp::Le,
-        other => other,
-    }
-}
-
 /// Rewrites `c*F op r` as `F op' r/c` for a negative rational `c`.
 ///
 /// Exact and domain-preserving: division by a nonzero constant needs no guard.
@@ -381,7 +371,7 @@ pub(super) fn normalize_negative_scale(problem: &Expr) -> Option<Expr> {
     } else {
         Expr::mul(vec![Expr::Rat(inverse), right.clone()])
     };
-    Some(Expr::rel(flip_op(op), rest, scaled))
+    Some(Expr::rel(op.converse(), rest, scaled))
 }
 
 fn split_negative_scale(expr: &Expr) -> Option<(Rat, Expr)> {

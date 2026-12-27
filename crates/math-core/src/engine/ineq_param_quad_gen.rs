@@ -9,9 +9,7 @@ use crate::num::Rat;
 use crate::poly::multivar::MultiPoly;
 use crate::poly::unipoly::UniPoly;
 
-use super::ineq_param::{
-    Branch, branch, condition, flip, guard, linear_branches, obligation_for, ratio,
-};
+use super::ineq_param::{Branch, branch, condition, guard, linear_branches, obligation_for, ratio};
 use super::ineq_param_quad::{all_reals, distinct_roots_answer, double_root_answer, no_solution};
 use super::parametric::reduce_under_zero;
 use super::parametric_guards::perfect_square_poly;
@@ -56,7 +54,7 @@ pub(super) fn general_quadratic_branches(
         }
         let (eff_op, ea, eb, ec) = if a_rat.is_negative() {
             (
-                flip(op),
+                op.converse(),
                 a.checked_neg()?,
                 b.checked_neg()?,
                 c.checked_neg()?,
@@ -69,7 +67,7 @@ pub(super) fn general_quadratic_branches(
     if let Some((q, scale)) = perfect_square_poly(a) {
         let mut out = Vec::new();
         let neg_lead = scale.is_negative();
-        let eff_op = if neg_lead { flip(op) } else { op };
+        let eff_op = op.converse_if(neg_lead);
         out.extend(disc_branches(
             vec![guard(RelOp::Neq, &q)?],
             eff_op,
@@ -95,7 +93,15 @@ pub(super) fn general_quadratic_branches(
     let g_neg = guard(RelOp::Lt, a)?;
     let g_zero = guard(RelOp::Eq, a)?;
     out.extend(disc_branches(vec![g_pos], op, a, b, c, false, var)?);
-    out.extend(disc_branches(vec![g_neg], flip(op), a, b, c, true, var)?);
+    out.extend(disc_branches(
+        vec![g_neg],
+        op.converse(),
+        a,
+        b,
+        c,
+        true,
+        var,
+    )?);
     let red_b = reduce_under_zero(b, a)?;
     let red_c = reduce_under_zero(c, a)?;
     out.extend(zero_lead_branches(op, &red_b, &red_c, g_zero, var)?);
@@ -115,7 +121,7 @@ fn zero_lead_branches(
     if let Some(br) = red_b.as_constant() {
         let root = ratio(&red_c.checked_neg()?, red_b)?;
         let cond = condition(vec![g_zero]);
-        let eff = if br.is_negative() { flip(op) } else { op };
+        let eff = op.converse_if(br.is_negative());
         let sub_root = canon(&substitute_parameters(&root, &cond))?;
         let ans = super::ineq_param_quad::ray(var, eff, sub_root)?;
         let obl = obligation_for(&ans);
@@ -167,7 +173,7 @@ fn disc_branches(
     let mut sat = Vec::with_capacity(3);
     let (guard_poly, flip_guard) = strip_prefix_sign_factors(&disc, &prefix);
     for sign in [RelOp::Lt, RelOp::Eq, RelOp::Gt] {
-        let g_sign = if flip_guard { flip(sign) } else { sign };
+        let g_sign = sign.converse_if(flip_guard);
         let mut guards = prefix.clone();
         guards.push(guard(g_sign, &guard_poly)?);
         if guards_satisfiable(&guards) {

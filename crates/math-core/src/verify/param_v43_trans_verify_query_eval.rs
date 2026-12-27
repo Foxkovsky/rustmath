@@ -20,7 +20,7 @@ use super::query_sub_explog::{
     vdom_to_tiv,
 };
 use super::query_sub_trig::{try_harm_abs_tcb, try_harm_lin_tcb, try_trig_sub_tcb};
-use super::util::{flip_op, rel_holds};
+use super::util::rel_holds;
 
 #[derive(Clone, Debug)]
 pub(super) struct VTIv {
@@ -233,7 +233,7 @@ fn eval_logarg_tcb(
     let eff = if interval_roots::compare_surds(&bv, &one)? == Ordering::Greater {
         op
     } else {
-        flip_op(op)
+        op.converse()
     };
     let bk = spow_i32(&bv, exp_k)?;
     let pa = eval_vec_tcb(p_c, p_val)?;

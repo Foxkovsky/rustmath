@@ -15,7 +15,7 @@ use super::exp_cells::no_sol;
 use super::trig_angle::{LinAngle, fresh_k, lift_family, lift_pinterval, unwrap_trig_lin};
 use super::trig_extra::{sin_cos_ineq_pieces, try_inv_trig_prod, try_sin_shift_sum};
 use super::trig_quad;
-use super::util::{clean_expr, flip_op, neg_expr, pi_expr};
+use super::util::{clean_expr, neg_expr, pi_expr};
 
 /// Attempts Part A parametric trigonometric or inverse-trig solving for `target_var = var`.
 pub(super) fn try_solve_trig(
@@ -57,7 +57,7 @@ fn try_elem_trig(
     } else if let Some((k, ang)) = unwrap_trig_lin(rhs, var)
         && !lhs.free_symbols().contains(var)
     {
-        (flip_op(op), k, ang, lhs)
+        (op.converse(), k, ang, lhs)
     } else {
         return None;
     };

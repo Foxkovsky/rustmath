@@ -8,7 +8,7 @@ use crate::poly::rational::extract_multivar_rational;
 use crate::poly::unipoly::UniPoly;
 
 use super::cad::Pred1D;
-use super::num::{BiPoly, flip_op};
+use super::num::BiPoly;
 use super::parse::{VarDom, flatten_rels, func_call_args, parse_binder};
 
 /// Parses `lhs <op> rhs` into a `Pred1D` in `(x, param)` supporting rational relations,
@@ -152,7 +152,11 @@ fn build_x_pow_pred(
         den: d,
     };
     let q_neg = rr(
-        if k.is_multiple_of(2) { op } else { flip_op(op) },
+        if k.is_multiple_of(2) {
+            op
+        } else {
+            op.converse()
+        },
         q_bp.clone(),
         d_bp.clone(),
     );
@@ -241,7 +245,7 @@ pub(super) fn parse_single_sqrt_pred(
             ]),
             Pred1D::And(vec![
                 rr(RelOp::Lt),
-                sqrt_cmp_pred(flip_op(op), &rad, &neg_b_over_a, x, param)?,
+                sqrt_cmp_pred(op.converse(), &rad, &neg_b_over_a, x, param)?,
             ]),
             Pred1D::And(vec![
                 rr(RelOp::Eq),

@@ -14,7 +14,7 @@ use super::region::{
     answers_match_tcb, extract_param_region_tcb, region_subcell_witnesses_tcb, subst_answer_tcb,
 };
 use super::util::{
-    as_rat_tcb, certified_roots_tcb, diff_expr_tcb, flip_op, mp_to_const_uni_tcb, mp_to_uni_tcb,
+    as_rat_tcb, certified_roots_tcb, diff_expr_tcb, mp_to_const_uni_tcb, mp_to_uni_tcb,
     rat_expr_tcb,
 };
 
@@ -168,7 +168,7 @@ fn extract_var_base(
     let (eff_op, rhs_e) = if is_ax(lhs) && !rhs.free_symbols().contains(var) {
         (op, rhs)
     } else if is_ax(rhs) && !lhs.free_symbols().contains(var) {
-        (flip_op(op), lhs)
+        (op.converse(), lhs)
     } else {
         return None;
     };
@@ -201,7 +201,7 @@ fn extract_const_pow_0param(
     }
     if let (Some(c), Some(base)) = (as_rat_tcb(lhs), unwrap_bx(rhs)) {
         return Some(VExpModel::ConstBasePow {
-            op: flip_op(op),
+            op: op.converse(),
             base,
             rhs: c,
         });

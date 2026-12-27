@@ -68,16 +68,6 @@ pub(super) fn diff_expr(lhs: &Expr, rhs: &Expr) -> Expr {
     ])
 }
 
-pub(super) fn flip_op(op: RelOp) -> RelOp {
-    match op {
-        RelOp::Lt => RelOp::Gt,
-        RelOp::Le => RelOp::Ge,
-        RelOp::Gt => RelOp::Lt,
-        RelOp::Ge => RelOp::Le,
-        other => other,
-    }
-}
-
 pub(super) fn rel_holds(op: RelOp, ord: Ordering) -> bool {
     match op {
         RelOp::Eq => ord == Ordering::Equal,

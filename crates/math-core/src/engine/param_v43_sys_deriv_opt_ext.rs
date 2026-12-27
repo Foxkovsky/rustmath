@@ -11,7 +11,7 @@ use crate::poly::multivar::MultiPoly;
 use super::cad::{Query1D, solve_query_1d};
 use super::deriv::pick_param;
 use super::finalize_param_set;
-use super::num::{const_rat, flip_op};
+use super::num::const_rat;
 use super::opt::compact_const_endpoints;
 use super::parse::{VarDom, collect_math_symbols, func_call_args, parse_binder};
 use super::pred::{parse_rat_pred, unwrap_param_wrapper};
@@ -141,7 +141,7 @@ fn argmin_diff_pred(
     let quot = mp.exact_div_by(&fac).ok()??;
     let (lo, hi) = compact_const_endpoints(x_dom)?;
     let q_op = if x0_r == hi {
-        flip_op(op)
+        op.converse()
     } else if x0_r == lo {
         op
     } else {

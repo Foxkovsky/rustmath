@@ -12,8 +12,8 @@ use crate::num::{Int, Rat};
 
 use super::m3_trig_eq_values::principal_angle;
 use super::m3_trig_ineq::{
-    Bound, IneqSolution, TrigIneq, TrigIneqMode, add, finish, flatten_add_signed, flip,
-    full_period, neg, neg_one, pi_times, scaled_trig,
+    Bound, IneqSolution, TrigIneq, TrigIneqMode, add, finish, flatten_add_signed, full_period, neg,
+    neg_one, pi_times, scaled_trig,
 };
 
 fn parse_trig_sq(e: &Expr) -> Option<(FuncKind, Expr)> {
@@ -109,11 +109,7 @@ pub(super) fn extract_trig_sq_ineq(
         .ok()?
         .checked_div(&cos2_coeff)
         .ok()?;
-    let eff_op = if cos2_coeff.sign_real().ok()? == Ordering::Less {
-        flip(op)
-    } else {
-        op
-    };
+    let eff_op = op.converse_if(cos2_coeff.sign_real().ok()? == Ordering::Less);
     let doubled = canon(&Expr::mul(vec![Expr::int(2), arg])).ok()?;
     Some((FuncKind::Cos, doubled, rhs, eff_op, TrigIneqMode::Plain))
 }
@@ -156,7 +152,7 @@ pub(super) fn extract_half_angle_trig(
         .ok()?
         .checked_div(&coeff)
         .ok()?;
-    let eff_op = if sign == Ordering::Less { flip(op) } else { op };
+    let eff_op = op.converse_if(sign == Ordering::Less);
     Some((kind, half_arg, rhs, eff_op, TrigIneqMode::Plain))
 }
 
@@ -274,7 +270,7 @@ pub(super) fn extract_auxiliary_trig(
             a.checked_mul(&neg_one()).ok()?,
             b.checked_mul(&neg_one()).ok()?,
             c.checked_mul(&neg_one()).ok()?,
-            flip(op),
+            op.converse(),
         )
     } else {
         (a, b, c, op)
@@ -369,11 +365,7 @@ pub(super) fn extract_sin_double_sin(
     {
         return None;
     }
-    let eff_op = if two_b.sign_real().ok()? == Ordering::Less {
-        flip(op)
-    } else {
-        op
-    };
+    let eff_op = op.converse_if(two_b.sign_real().ok()? == Ordering::Less);
     Some((
         FuncKind::Sin,
         base_u,

@@ -16,16 +16,6 @@ struct AbsBranchForm {
     rest: MultiPoly,
 }
 
-fn flip(op: RelOp) -> RelOp {
-    match op {
-        RelOp::Lt => RelOp::Gt,
-        RelOp::Gt => RelOp::Lt,
-        RelOp::Le => RelOp::Ge,
-        RelOp::Ge => RelOp::Le,
-        other => other,
-    }
-}
-
 fn linear_var(expr: &Expr, var: &SymbolId) -> Option<(Rat, Rat)> {
     let mp = MultiPoly::from_expr(expr).ok()??;
     if !mp.to_expr().free_symbols().iter().all(|s| s == var) {
@@ -222,7 +212,7 @@ fn expected_for_branch(problem: &Expr, domain: &Domain, var: &SymbolId) -> Optio
                 form.rest.checked_neg().ok()?.to_expr(),
                 Expr::pow(form.abs_coeff.to_expr(), Expr::int(-1)),
             ]);
-            (flip(form.op), r_sign, r_expr)
+            (form.op.converse(), r_sign, r_expr)
         }
         _ => return None,
     };

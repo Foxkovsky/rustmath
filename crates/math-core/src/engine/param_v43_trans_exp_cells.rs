@@ -8,14 +8,14 @@ use crate::num::Rat;
 
 use super::build::{RawBranch, interval_condition, point_condition};
 use super::exp_split::ExpAtom;
-use super::util::{clean_expr, flip_op, make_log_expr, rat_to_expr};
+use super::util::{clean_expr, make_log_expr, rat_to_expr};
 
 /// Lifts `base^(slope*x + shift) <op> t_expr` (`t_expr > 0`) to `x <x_op> x_expr`.
 pub(super) fn lift_t_to_x(t_op: RelOp, t_expr: Expr, atom: &ExpAtom) -> Option<(RelOp, Expr)> {
     let mut x_op = if atom.base_gt_one {
         t_op
     } else {
-        flip_op(t_op)
+        t_op.converse()
     };
     let log_t = make_log_expr(t_expr, &atom.base_expr);
     let shifted = if atom.shift.is_zero() {
@@ -24,7 +24,7 @@ pub(super) fn lift_t_to_x(t_op: RelOp, t_expr: Expr, atom: &ExpAtom) -> Option<(
         clean_expr(Expr::add(vec![log_t, rat_to_expr(&atom.shift.neg_val())]))
     };
     if atom.slope.is_negative() {
-        x_op = flip_op(x_op);
+        x_op = x_op.converse();
     }
     let x_expr = if atom.slope.is_one() {
         shifted

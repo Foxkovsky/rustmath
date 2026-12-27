@@ -10,9 +10,8 @@ use crate::poly::multivar::MultiPoly;
 use crate::poly::unipoly::UniPoly;
 
 use super::common::{
-    VTuple, v_cmp, v_const_eq, v_const_rat, v_diff, v_flatten_items, v_flip_rel, v_poly_c1,
-    v_poly_const, v_poly_total_deg, v_quad_roots_rat, v_rat_expr, v_sub_one, v_tuple_satisfies,
-    v_tuples_match,
+    VTuple, v_cmp, v_const_eq, v_const_rat, v_diff, v_flatten_items, v_poly_c1, v_poly_const,
+    v_poly_total_deg, v_quad_roots_rat, v_rat_expr, v_sub_one, v_tuple_satisfies, v_tuples_match,
 };
 use super::radabs_abs_v::v_abs_lin;
 
@@ -274,7 +273,7 @@ fn verify_decoupled_abs(items: &[Expr], syms: &[SymbolId]) -> Option<Vec<VTuple>
             let mut out = Vec::new();
             for xv in xs {
                 let bound = v_const_rat(&v_sub_one(&lx, x, &xv))?.checked_div(&c).ok()?;
-                let eff = if c.is_negative() { v_flip_rel(op) } else { op };
+                let eff = op.converse_if(c.is_negative());
                 if eff != RelOp::Le {
                     return None;
                 }
@@ -362,7 +361,7 @@ fn v_sqrt_quad_ineq(rel: &Expr, x: &SymbolId, y: &SymbolId) -> Option<(Rat, UniP
     }
     for (se, le, uo) in [
         (l.as_ref(), r.as_ref(), *op),
-        (r.as_ref(), l.as_ref(), v_flip_rel(*op)),
+        (r.as_ref(), l.as_ref(), op.converse()),
     ] {
         if !le.free_symbols().iter().all(|s| s == x) {
             continue;

@@ -6,7 +6,7 @@ use crate::ast::{Answer, Bound, Expr, FuncKind, Interval, RelOp, SymbolId, Unsup
 use crate::num::Rat;
 use crate::poly::multivar::MultiPoly;
 
-use super::ineq_param::{Branch, branch, condition, flip, guard, obligation_for};
+use super::ineq_param::{Branch, branch, condition, guard, obligation_for};
 use super::poly_extract::num_error;
 
 pub(super) fn no_solution() -> Answer {
@@ -148,7 +148,7 @@ pub(super) fn quadratic_branches(
         return Ok(Vec::new());
     }
     let (op, abs_scale, scaled_const) = if scale.is_negative() {
-        (flip(op), scale.neg_val(), constant.checked_neg()?)
+        (op.converse(), scale.neg_val(), constant.checked_neg()?)
     } else {
         (op, scale.clone(), constant.clone())
     };
@@ -238,7 +238,7 @@ pub(super) fn factored_quadratic_branches(
     // Normalize so leading coefficient > 0.
     let (op, a, b, c) = if a_rat.is_negative() {
         (
-            flip(op),
+            op.converse(),
             a_rat.neg_val(),
             b_poly.checked_neg()?,
             c_poly.checked_neg()?,

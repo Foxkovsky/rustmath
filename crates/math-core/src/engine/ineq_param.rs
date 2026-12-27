@@ -31,16 +31,6 @@ fn relation(expr: &Expr) -> Option<(RelOp, &Expr, &Expr)> {
     }
 }
 
-pub(super) fn flip(op: RelOp) -> RelOp {
-    match op {
-        RelOp::Lt => RelOp::Gt,
-        RelOp::Gt => RelOp::Lt,
-        RelOp::Le => RelOp::Ge,
-        RelOp::Ge => RelOp::Le,
-        RelOp::Eq | RelOp::Neq => op,
-    }
-}
-
 fn holds(op: RelOp, sign: Ordering) -> bool {
     match op {
         RelOp::Neq => sign != Ordering::Equal,
@@ -181,13 +171,13 @@ pub(super) fn linear_branches(
     upper.after = Some(Expr::rel(op, Expr::Symbol(var.clone()), root.clone()));
     let mut lower = branch(
         condition(vec![negative]),
-        ray(var, flip(op), root.clone())?,
+        ray(var, op.converse(), root.clone())?,
         Obligation::InequalityPreserved {
             scale,
             flipped: true,
         },
     );
-    lower.after = Some(Expr::rel(flip(op), Expr::Symbol(var.clone()), root));
+    lower.after = Some(Expr::rel(op.converse(), Expr::Symbol(var.clone()), root));
     let mut branches = vec![upper, lower];
     let reduced_const = super::parametric::reduce_under_zero(constant, coefficient)?;
     branches.extend(zero_branches(op, &reduced_const, zero, var)?);
@@ -202,7 +192,7 @@ fn ray_branch(
     scale: &MultiPoly,
     flipped: bool,
 ) -> Result<Branch, Unsupported> {
-    let eff = if flipped { flip(op) } else { op };
+    let eff = op.converse_if(flipped);
     let mut b = branch(
         cond,
         ray(var, eff, root.clone())?,
@@ -344,7 +334,7 @@ fn constant_lead_linear(
         return Ok(None);
     }
     let flipped = k.is_negative();
-    let eff = if flipped { flip(op) } else { op };
+    let eff = op.converse_if(flipped);
     let root = ratio(&constant.checked_neg()?, coefficient)?;
     let answer = ray(var, eff, root.clone())?;
     let isolated = Expr::rel(eff, Expr::Symbol(var.clone()), root);

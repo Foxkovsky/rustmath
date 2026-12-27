@@ -12,9 +12,7 @@ use super::super::{
     domain_check, domain_check_const, eval, exact_eval, obligations::VerificationContext,
     rat_interval,
 };
-use super::eval_util::{
-    any_node, const_eq, flatten_mul, flip_op, is_circ, is_inv_trig, tcb_special_trig,
-};
+use super::eval_util::{any_node, const_eq, flatten_mul, is_circ, is_inv_trig, tcb_special_trig};
 
 /// Verifies a `SubProof`-backed reduction (`original <=> sub.problem`) and answer equality.
 pub(super) fn verify_subproof_rel(
@@ -325,7 +323,7 @@ fn inv_trig_mono_equiv_rel(
             let eff = if *k1 == FuncKind::Atan {
                 op
             } else {
-                flip_op(op)
+                op.converse()
             };
             sop == eff && eval::equivalent(&a1[0], sl) && eval::equivalent(&a2[0], sr)
         }
@@ -341,7 +339,7 @@ fn inv_trig_mono_equiv_rel(
                 && a.len() == 1
                 && c.free_symbols().is_empty() =>
         {
-            inv_const_match(*k, &a[0], flip_op(op), c, sop, sl, sr)
+            inv_const_match(*k, &a[0], op.converse(), c, sop, sl, sr)
         }
         _ => false,
     }
@@ -361,7 +359,7 @@ fn inv_trig_mono_equiv_sys(op: RelOp, l: &Expr, r: &Expr, mems: &[Expr]) -> bool
             let eff = if *k1 == FuncKind::Asin {
                 op
             } else {
-                flip_op(op)
+                op.converse()
             };
             *mop == eff
                 && eval::equivalent(&a1[0], ml)
@@ -381,7 +379,7 @@ fn inv_trig_mono_equiv_sys(op: RelOp, l: &Expr, r: &Expr, mems: &[Expr]) -> bool
                 && a.len() == 1
                 && c.free_symbols().is_empty() =>
         {
-            inv_const_match(*k, &a[0], flip_op(op), c, *mop, ml, mr)
+            inv_const_match(*k, &a[0], op.converse(), c, *mop, ml, mr)
                 && unit_args_bounded_by(rest, &[a[0].clone()])
         }
         _ => false,
@@ -399,9 +397,9 @@ fn inv_const_match(
 ) -> bool {
     let (trig_k, eff) = match k {
         FuncKind::Asin => (FuncKind::Sin, op),
-        FuncKind::Acos => (FuncKind::Cos, flip_op(op)),
+        FuncKind::Acos => (FuncKind::Cos, op.converse()),
         FuncKind::Atan => (FuncKind::Tan, op),
-        FuncKind::Acot => (FuncKind::Cot, flip_op(op)),
+        FuncKind::Acot => (FuncKind::Cot, op.converse()),
         _ => return false,
     };
     let Some(expected) = tcb_special_trig(trig_k, c) else {

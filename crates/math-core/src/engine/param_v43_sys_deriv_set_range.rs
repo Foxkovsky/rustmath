@@ -11,7 +11,7 @@ use crate::poly::unipoly::UniPoly;
 
 use super::cad::{Pred1D, Query1D, solve_query_1d};
 use super::deriv::pick_param;
-use super::num::{BiPoly, const_rat, flip_op, int_to_rat};
+use super::num::{BiPoly, const_rat, int_to_rat};
 use super::parse::{VarDom, func_call_args, parse_binder, parse_var_dom};
 use super::pred::parse_rat_pred;
 use super::subst::{log_base_int, rewrite_trig_poly};
@@ -220,7 +220,7 @@ fn parse_exp_base_rel(body: &Expr, x: &SymbolId, param: &SymbolId) -> Option<Pre
     if !b.is_positive() || b.is_one() || !rhs.is_positive() {
         return None;
     }
-    let eff_op = if b > Rat::one() { *op } else { flip_op(*op) };
+    let eff_op = if b > Rat::one() { *op } else { op.converse() };
     parse_rat_pred(eff_op, exp, &Expr::int(log_rat_base(&rhs, &b)?), x, param)
 }
 

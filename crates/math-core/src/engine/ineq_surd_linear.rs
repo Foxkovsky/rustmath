@@ -10,7 +10,7 @@ use crate::canon::{canon, canon_expand};
 use crate::num::Rat;
 use crate::poly::rational::extract_rational;
 
-use super::ineq_extra::{finish, flip_op, holds, relation};
+use super::ineq_extra::{finish, holds, relation};
 use super::kernels::KernelOutcome;
 use super::poly_extract::{num_error, rat_expr};
 
@@ -64,7 +64,7 @@ fn solve_surd_linear(
     let eff_op = if sign_a == Ordering::Greater {
         op
     } else {
-        flip_op(op)
+        op.converse()
     };
     let intervals = half_line_intervals(eff_op, x0.clone())?;
     let mut result = finish(current, var, intervals, Vec::new())?;

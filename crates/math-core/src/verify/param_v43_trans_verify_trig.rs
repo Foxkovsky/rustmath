@@ -14,7 +14,7 @@ use super::trig_extra::{
     extract_inv_prod, match_sin_shift_tcb, unwrap_trig_lin_tcb, verify_sin_shift_branch,
 };
 use super::trig_quad::extract_trig_quad_tcb;
-use super::util::{as_rat_tcb, certified_roots_tcb, flip_op};
+use super::util::{as_rat_tcb, certified_roots_tcb};
 
 #[derive(Clone, Debug)]
 pub(super) struct VLinAngle {
@@ -179,7 +179,7 @@ fn extract_elem_trig(
     } else if let Some((k, a)) = unwrap_trig_lin_tcb(rhs, var)
         && !lhs.free_symbols().contains(var)
     {
-        (flip_op(op), k, a, lhs)
+        (op.converse(), k, a, lhs)
     } else {
         return None;
     };

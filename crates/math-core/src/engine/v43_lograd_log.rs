@@ -14,7 +14,7 @@ use super::log_aux::{
     try_scaled_const_log_absorb, try_shifted_dual_base_log, try_two_const_base_same_arg,
 };
 use super::norm::{expr_same, log_arg_base, presimplify};
-use super::poly::{diff_expr, flatten_add, flatten_mul, flip_op, mul_expr, sum_expr};
+use super::poly::{diff_expr, flatten_add, flatten_mul, mul_expr, sum_expr};
 use super::solve_sub;
 
 pub(super) fn has_var_log(expr: &Expr, var: &SymbolId) -> bool {
@@ -191,7 +191,7 @@ fn rationalize_const_base(
     if bv <= 0.0 || (bv - 1.0).abs() <= 1e-12 {
         return Some(RawSet::empty());
     }
-    let eff_op = if bv > 1.0 { op } else { flip_op(op) };
+    let eff_op = if bv > 1.0 { op } else { op.converse() };
     let b_pow = if *target == Expr::int(0) {
         Expr::int(1)
     } else {

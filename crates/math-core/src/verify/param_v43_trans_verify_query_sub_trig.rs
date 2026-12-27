@@ -15,9 +15,7 @@ use super::query_sub_explog::{map_q, poly_coeffs_tcb};
 use super::trig_cert::VLinAngle;
 use super::trig_extra::unwrap_trig_lin_tcb;
 use super::trig_quad_lift::{collect_trig_tcb, rw_trig_lin_tcb, rw_trig_sq_tcb};
-use super::util::{
-    as_rat_tcb, diff_expr_tcb, flip_op, mp_to_uni_tcb, tan_cot_pi_rat_tcb, trig_pi_rat_tcb,
-};
+use super::util::{as_rat_tcb, diff_expr_tcb, mp_to_uni_tcb, tan_cot_pi_rat_tcb, trig_pi_rat_tcb};
 
 pub(super) fn try_trig_sub_tcb(
     op: RelOp,
@@ -209,7 +207,7 @@ pub(super) fn try_harm_abs_tcb(
     let (eff, inner, b) = match (l, as_rat_tcb(r)) {
         (Expr::Func(FuncKind::Abs, a), Some(b)) if a.len() == 1 => (op, &a[0], b),
         _ => match (as_rat_tcb(l), r) {
-            (Some(b), Expr::Func(FuncKind::Abs, a)) if a.len() == 1 => (flip_op(op), &a[0], b),
+            (Some(b), Expr::Func(FuncKind::Abs, a)) if a.len() == 1 => (op.converse(), &a[0], b),
             _ => return None,
         },
     };

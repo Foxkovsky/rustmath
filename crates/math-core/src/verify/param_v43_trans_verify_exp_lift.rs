@@ -11,7 +11,7 @@ use crate::canon::surd::QuadSurd;
 use crate::num::Rat;
 
 use super::exp_cert::VExpAtom;
-use super::util::{as_rat_tcb, exact_rat_log_tcb, flip_op, neg_expr_tcb, rat_expr_tcb, rel_holds};
+use super::util::{as_rat_tcb, exact_rat_log_tcb, neg_expr_tcb, rat_expr_tcb, rel_holds};
 
 type VSpan = (Option<(Expr, bool)>, Option<(Expr, bool)>);
 
@@ -198,7 +198,7 @@ fn pos_t_spans_tcb(pos: &[&(QuadSurd, Expr)], out: bool, inside: bool, inc: bool
 }
 
 pub(super) fn lift_t_tcb(t_op: RelOp, te: Expr, atom: &VExpAtom) -> Option<(RelOp, Expr)> {
-    let mut xo = if atom.base_gt1 { t_op } else { flip_op(t_op) };
+    let mut xo = if atom.base_gt1 { t_op } else { t_op.converse() };
     let lg = make_log_tcb(te, &atom.base_e);
     let sh = if atom.shift.is_zero() {
         lg
@@ -206,7 +206,7 @@ pub(super) fn lift_t_tcb(t_op: RelOp, te: Expr, atom: &VExpAtom) -> Option<(RelO
         Expr::add(vec![lg, rat_expr_tcb(&atom.shift.neg_val())])
     };
     if atom.slope.is_negative() {
-        xo = flip_op(xo);
+        xo = xo.converse();
     }
     let xe = if atom.slope.is_one() {
         sh

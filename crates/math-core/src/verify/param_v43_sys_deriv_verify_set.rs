@@ -10,7 +10,7 @@ use crate::ast::{Confidence, Expr, RelOp, Step, SymbolId, VerifyFailure};
 
 use super::super::obligations::VerificationContext;
 use super::cad::{VPred1D, VQuery1D, v_verify_query_1d};
-use super::num::{v_const_rat, v_flip_op};
+use super::num::v_const_rat;
 use super::parse::{
     VEndSpec, VVarDom, v_collect_syms, v_func_args, v_parse_binder, v_parse_var_dom, v_pick_param,
 };
@@ -207,7 +207,7 @@ fn parse_v_card_rel(
         _ => match (v_const_rat(l), v_func_args(r, "card_set", 1)) {
             (Some(v), Some([sb])) if v.is_integer() => (
                 sb,
-                v_flip_op(*op),
+                op.converse(),
                 usize::try_from(v.numer().to_i64()?).ok()?,
             ),
             _ => return None,

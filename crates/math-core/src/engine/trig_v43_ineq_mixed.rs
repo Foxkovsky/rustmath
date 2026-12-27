@@ -13,7 +13,7 @@ use crate::poly::unipoly::UniPoly;
 use super::cell::{PT_TOL, solve_periodic_raw};
 use super::eval_num::{const_f64, flatten_mul, has_var_trig};
 use super::ext::finalize_direct;
-use crate::engine::ineq_extra::{flip_op, roots_of, sorted_roots};
+use crate::engine::ineq_extra::{roots_of, sorted_roots};
 
 /// Route 5B: bounded-domain mixed `sqrt(P(x)) * T(x) op 0` or `T(x) / sqrt(P(x)) op 0`.
 pub(super) fn try_bounded_mixed(
@@ -27,7 +27,7 @@ pub(super) fn try_bounded_mixed(
     let (prod, eff_op) = if *right == Expr::int(0) {
         (left, op)
     } else if *left == Expr::int(0) {
-        (right, flip_op(op))
+        (right, op.converse())
     } else {
         return Ok(None);
     };

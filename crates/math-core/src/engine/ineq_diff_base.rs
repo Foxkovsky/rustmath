@@ -14,7 +14,7 @@ use crate::num::Rat;
 use crate::poly::unipoly::UniPoly;
 
 use super::exp_subst_common::{const_base_primes, eval_const_rat, scale_vec, vec_to_const_rat};
-use super::ineq_extra::{finish, flip_op};
+use super::ineq_extra::finish;
 use super::kernels::KernelOutcome;
 use super::poly_extract::rat_expr;
 
@@ -243,7 +243,7 @@ fn nested_image(
 ) -> Option<(Bound, Bound, Vec<Constraint>)> {
     let (op, mut lhs, c) = match (eval_const_rat(left), eval_const_rat(right)) {
         (None, Some(c)) => (op, left, c),
-        (Some(c), None) => (flip_op(op), right, c),
+        (Some(c), None) => (op.converse(), right, c),
         _ => return None,
     };
     let level = mk_bound(matches!(op, RelOp::Le | RelOp::Ge), rat_expr(&c));
@@ -315,7 +315,7 @@ fn solve_two_base_log_x(
 ) -> Result<Option<KernelOutcome>, Unsupported> {
     let (eff_op, lhs, rhs_r) = match (eval_const_rat(right), eval_const_rat(left)) {
         (Some(r), None) => (op, left, r),
-        (None, Some(r)) => (flip_op(op), right, r),
+        (None, Some(r)) => (op.converse(), right, r),
         _ => return Ok(None),
     };
     let Expr::Add(items) = lhs else {
@@ -342,7 +342,7 @@ fn solve_two_base_log_x(
     let target_op = if s_num == s_den {
         eff_op
     } else {
-        flip_op(eff_op)
+        eff_op.converse()
     };
     let coeff_expr = Expr::add(vec![
         Expr::mul(vec![

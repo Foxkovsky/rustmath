@@ -162,7 +162,7 @@ pub(super) fn check_no_solution(
         Expr::Rel(op, left, right) => {
             let (value, op) = match constant_func(left, right) {
                 Some(value) => (value, *op),
-                None => (constant_func(right, left)?, flip(*op)),
+                None => (constant_func(right, left)?, op.converse()),
             };
             let neg_one = QuadSurd::from_rat(&Rat::from_i64(-1));
             let empty = match op {
@@ -464,16 +464,6 @@ fn substitute(expr: &Expr, var: &SymbolId, value: &Expr) -> Expr {
             substitute(right, var, value),
         ),
         other => other.clone(),
-    }
-}
-
-fn flip(op: RelOp) -> RelOp {
-    match op {
-        RelOp::Lt => RelOp::Gt,
-        RelOp::Le => RelOp::Ge,
-        RelOp::Gt => RelOp::Lt,
-        RelOp::Ge => RelOp::Le,
-        RelOp::Eq | RelOp::Neq => op,
     }
 }
 

@@ -15,7 +15,7 @@ use super::query_alg::{
     surd_poly_roots, surd_pow_i32, tiv_contains,
 };
 use super::query_sub::{TIv, TransModel};
-use super::util::{flip_op, rel_holds};
+use super::util::rel_holds;
 use crate::canon::interval::samples::open_cells as cell_samples_surd;
 use crate::poly::surd_poly::sort_dedup_surds;
 
@@ -304,7 +304,7 @@ fn eval_log_arg_at(
     let eff_op = if b_val.cmp_real(&one).ok()? == Ordering::Greater {
         op
     } else {
-        flip_op(op)
+        op.converse()
     };
     let bk = surd_pow_i32(&b_val, exp_k)?;
     let p_at = eval_coeffs_at(p_coeffs, p_val)?;

@@ -147,11 +147,7 @@ pub fn canonical_guard(op: RelOp, lhs: Expr, rhs: Expr) -> Result<Guard, Unsuppo
         return Err(Unsupported::OutOfScope("non_polynomial_guard"));
     };
     let (content, primitive) = poly.primitive_canonical()?;
-    let normalized = if content.is_negative() {
-        flip_op(op)
-    } else {
-        op
-    };
+    let normalized = op.converse_if(content.is_negative());
     Ok(Guard::new(normalized, primitive.to_expr()))
 }
 fn sign_cross(p: &Rat, d1: &Int, q: &Rat, d2: &Int) -> Result<Ordering, Unsupported> {
@@ -394,15 +390,5 @@ fn make_bound(endpoint: &Endpoint, inclusive: bool) -> Bound {
         Endpoint::PosInf => Bound::pos_inf(),
         Endpoint::Finite(value) if inclusive => Bound::closed(value.clone()),
         Endpoint::Finite(value) => Bound::open(value.clone()),
-    }
-}
-fn flip_op(op: RelOp) -> RelOp {
-    match op {
-        RelOp::Lt => RelOp::Gt,
-        RelOp::Gt => RelOp::Lt,
-        RelOp::Le => RelOp::Ge,
-        RelOp::Ge => RelOp::Le,
-        RelOp::Eq => RelOp::Eq,
-        RelOp::Neq => RelOp::Neq,
     }
 }

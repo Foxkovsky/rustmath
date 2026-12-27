@@ -15,7 +15,7 @@ use super::super::{
     domain_check, interval_roots, numeric_eval, obligations::VerificationContext, sturm,
 };
 use super::cell_eval::eval_rel_f64;
-use super::eval_util::{flatten_mul, flip_op, has_var_trig};
+use super::eval_util::{flatten_mul, has_var_trig};
 
 const GRID_POINTS: usize = 97;
 const EPS: f64 = 1e-7;
@@ -39,7 +39,7 @@ pub(super) fn verify_bounded_mixed(
     let (prod, eff_op) = if *right == Expr::int(0) {
         (left, op)
     } else if *left == Expr::int(0) {
-        (right, flip_op(op))
+        (right, op.converse())
     } else {
         return None;
     };

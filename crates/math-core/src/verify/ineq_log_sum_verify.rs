@@ -12,7 +12,7 @@ use crate::poly::unipoly::UniPoly;
 use super::exp_subst_eval::{eval_const_exp_rat, rat_expr};
 use super::ineq_exp_subst_parse::split_frac;
 use super::ineq_log_sum_parse::{FactorSign, MAX_DEG, has_var_log, rat_factor, rat_log_sum};
-use super::ineq_varbase_verify::{assemble_intervals, flip_op, intervals_match};
+use super::ineq_varbase_verify::{assemble_intervals, intervals_match};
 use super::ineq_verify::holds;
 use super::interval_scan::{cell_samples, rel_parts, roots_of, sorted_critical};
 use super::obligations::VerificationContext;
@@ -153,7 +153,7 @@ pub(super) fn build_model(
     if let Some(m) = try_sq_abs(op, left, right, var) {
         return Some(m);
     }
-    if let Some(m) = try_sq_abs(flip_op(op), right, left, var) {
+    if let Some(m) = try_sq_abs(op.converse(), right, left, var) {
         return Some(m);
     }
     if let Some(m) = try_recip_diff(op, left, right, var) {
@@ -162,7 +162,7 @@ pub(super) fn build_model(
     if let Some(m) = try_log_quot_const(op, left, right, var) {
         return Some(m);
     }
-    if let Some(m) = try_log_quot_const(flip_op(op), right, left, var) {
+    if let Some(m) = try_log_quot_const(op.converse(), right, left, var) {
         return Some(m);
     }
     if matches!(right, Expr::Int(v) if v.is_zero())
@@ -171,7 +171,7 @@ pub(super) fn build_model(
         return Some(m);
     }
     if matches!(left, Expr::Int(v) if v.is_zero())
-        && let Some(m) = try_prod_quot(flip_op(op), right, var)
+        && let Some(m) = try_prod_quot(op.converse(), right, var)
     {
         return Some(m);
     }

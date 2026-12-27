@@ -16,7 +16,7 @@ use crate::poly::unipoly::UniPoly;
 use super::eval_num::{const_f64, flatten_add, flatten_mul, has_trig_or_inv, is_inv_trig};
 use super::ext::{finalize_direct, finalize_subproof, neg_expr, rat_expr, sum_expr};
 use super::sub::split_scaled_inv;
-use crate::engine::ineq_extra::{flip_op, holds, intervals_from_checks, roots_of, sorted_roots};
+use crate::engine::ineq_extra::{holds, intervals_from_checks, roots_of, sorted_roots};
 
 /// Route 3B: monotonic `inv_trig(A) op inv_trig(B)` or `inv_trig(A) op c`.
 pub(super) fn try_inv_trig_mono(
@@ -47,7 +47,7 @@ fn build_mono_reduced(op: RelOp, left: &Expr, right: &Expr) -> Option<Expr> {
             let eff = if matches!(k1, FuncKind::Asin | FuncKind::Atan) {
                 op
             } else {
-                flip_op(op)
+                op.converse()
             };
             let main = Expr::rel(eff, a1[0].clone(), a2[0].clone());
             Some(if matches!(k1, FuncKind::Asin | FuncKind::Acos) {
@@ -66,7 +66,7 @@ fn build_mono_reduced(op: RelOp, left: &Expr, right: &Expr) -> Option<Expr> {
             inv_vs_const_system(*k, &a[0], op, c)
         }
         (c, Expr::Func(k, a)) if is_inv_trig(*k) && a.len() == 1 && c.free_symbols().is_empty() => {
-            inv_vs_const_system(*k, &a[0], flip_op(op), c)
+            inv_vs_const_system(*k, &a[0], op.converse(), c)
         }
         _ => None,
     }
@@ -84,14 +84,14 @@ fn inv_vs_const_system(k: FuncKind, u: &Expr, op: RelOp, c: &Expr) -> Option<Exp
         FuncKind::Acos => (
             (-1e-12..=pi + 1e-12).contains(&cv),
             FuncKind::Cos,
-            flip_op(op),
+            op.converse(),
         ),
         FuncKind::Atan => (
             cv > -half_pi + 1e-12 && cv < half_pi - 1e-12,
             FuncKind::Tan,
             op,
         ),
-        FuncKind::Acot => (cv > 1e-12 && cv < pi - 1e-12, FuncKind::Cot, flip_op(op)),
+        FuncKind::Acot => (cv > 1e-12 && cv < pi - 1e-12, FuncKind::Cot, op.converse()),
         _ => return None,
     };
     if !in_range {
@@ -162,7 +162,7 @@ fn parse_factored_list(
     let (expr, eff_op) = if *right == Expr::int(0) {
         (left, op)
     } else if *left == Expr::int(0) {
-        (right, flip_op(op))
+        (right, op.converse())
     } else {
         return None;
     };
@@ -188,7 +188,7 @@ fn parse_factored_list(
     factors
         .iter()
         .any(|f| f.is_inv)
-        .then_some((if sign_flip { flip_op(eff_op) } else { eff_op }, factors))
+        .then_some((eff_op.converse_if(sign_flip), factors))
 }
 
 fn collect_factor_crits(factors: &[MonoFactor]) -> Result<Vec<QuadSurd>, Unsupported> {

@@ -120,11 +120,7 @@ fn extract_affine_trig(
         .ok()?
         .checked_div(&coeff)
         .ok()?;
-    let eff_op = if sign == core::cmp::Ordering::Less {
-        flip(op)
-    } else {
-        op
-    };
+    let eff_op = op.converse_if(sign == core::cmp::Ordering::Less);
     let mode = if abs_wrapped {
         TrigIneqMode::AbsWrapped
     } else {
@@ -197,16 +193,6 @@ pub(super) fn flatten_add_signed<'a>(expr: &'a Expr, sign: i8, out: &mut Vec<(i8
             }
         }
         other => out.push((sign, other)),
-    }
-}
-
-pub(super) fn flip(op: RelOp) -> RelOp {
-    match op {
-        RelOp::Lt => RelOp::Gt,
-        RelOp::Gt => RelOp::Lt,
-        RelOp::Le => RelOp::Ge,
-        RelOp::Ge => RelOp::Le,
-        RelOp::Eq | RelOp::Neq => op,
     }
 }
 

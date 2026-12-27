@@ -32,16 +32,6 @@ struct FactoredForm {
     total_degree: u64,
 }
 
-fn flip_op(op: RelOp) -> RelOp {
-    match op {
-        RelOp::Lt => RelOp::Gt,
-        RelOp::Le => RelOp::Ge,
-        RelOp::Gt => RelOp::Lt,
-        RelOp::Ge => RelOp::Le,
-        other => other,
-    }
-}
-
 fn const_rat(expr: &Expr) -> Option<Rat> {
     match expr {
         Expr::Int(v) => Some(Rat::from_int(v.clone())),
@@ -131,7 +121,7 @@ fn parse_factored(problem: &Expr, var: &SymbolId) -> Option<FactoredForm> {
     let (op, target) = if is_zero_expr(right) {
         (raw_op, left)
     } else if is_zero_expr(left) {
-        (flip_op(raw_op), right)
+        (raw_op.converse(), right)
     } else {
         return None;
     };

@@ -11,7 +11,7 @@ use crate::poly::unipoly::UniPoly;
 use super::query_cert::{VDomRange, VQKind};
 use super::query_eval::{VModel, VTIv};
 use super::util::{
-    as_i64_tcb, as_rat_tcb, diff_expr_tcb, exact_rat_log_tcb, flip_op, mp_to_uni_tcb, rat_expr_tcb,
+    as_i64_tcb, as_rat_tcb, diff_expr_tcb, exact_rat_log_tcb, mp_to_uni_tcb, rat_expr_tcb,
 };
 
 pub(super) fn try_exp_poly_tcb(
@@ -31,7 +31,7 @@ pub(super) fn try_exp_poly_tcb(
         }
         _ => match (as_rat_tcb(l), r) {
             (Some(c), Expr::Pow(b, e)) if e.free_symbols().contains(x) => {
-                (flip_op(op), b.as_ref(), e.as_ref(), c)
+                (op.converse(), b.as_ref(), e.as_ref(), c)
             }
             _ => return None,
         },
@@ -41,7 +41,7 @@ pub(super) fn try_exp_poly_tcb(
         return None;
     }
     let k = exact_rat_log_tcb(&cr, &br)?;
-    let lo = if br > Rat::one() { eff } else { flip_op(eff) };
+    let lo = if br > Rat::one() { eff } else { eff.converse() };
     Some(VModel::PolySub {
         op: lo,
         coeffs: poly_coeffs_tcb(&diff_expr_tcb(e, &rat_expr_tcb(&k)), x, p, 2)?,
@@ -63,7 +63,7 @@ pub(super) fn try_log_arg_tcb(
         return None;
     }
     if let Some(m) = single_log_arg_tcb(op, l, r, x, dom, p)
-        .or_else(|| single_log_arg_tcb(flip_op(op), r, l, x, dom, p))
+        .or_else(|| single_log_arg_tcb(op.converse(), r, l, x, dom, p))
     {
         return Some(m);
     }

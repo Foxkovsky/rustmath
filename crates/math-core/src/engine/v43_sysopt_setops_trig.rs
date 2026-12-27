@@ -11,7 +11,7 @@ use crate::num::{Int, Rat};
 use crate::poly::unipoly::UniPoly;
 
 use super::common::{
-    clean, const_rat, dedup_exprs, diff_expr, exact_eq, flatten_items, flip_rel, func_args,
+    clean, const_rat, dedup_exprs, diff_expr, exact_eq, flatten_items, func_args,
     intersect_intervals, neg_expr, rat_expr, solve_poly_ineq, sqrt_expr,
 };
 use super::radabs_abs::const_log_base;
@@ -141,7 +141,7 @@ fn match_trig_k_rel(rel: &Expr, var: &SymbolId, kind: FuncKind) -> Option<(Rat, 
     };
     for (fe, ce, uo) in [
         (l.as_ref(), r.as_ref(), *op),
-        (r.as_ref(), l.as_ref(), flip_rel(*op)),
+        (r.as_ref(), l.as_ref(), op.converse()),
     ] {
         let Some(cv) = const_rat(ce) else { continue };
         let Expr::Func(k, a) = fe else { continue };

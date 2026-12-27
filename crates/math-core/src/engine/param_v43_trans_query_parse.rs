@@ -6,7 +6,7 @@ use crate::num::Rat;
 use crate::poly::unipoly::UniPoly;
 
 use super::query::{DomRange, QKind, is_query_candidate};
-use super::util::{as_exact_i64, as_exact_rat, flip_op, pi_multiple_rat};
+use super::util::{as_exact_i64, as_exact_rat, pi_multiple_rat};
 
 /// Unwraps outer parameter-domain wrappers (`set_builder`, `and_rel`, or 2-item `System`).
 pub(super) fn unwrap_outer_param(input: &Expr) -> (Option<SymbolId>, DomRange, Expr) {
@@ -78,7 +78,7 @@ fn parse_card_rel(op: RelOp, l: &Expr, r: &Expr) -> Option<(QKind, SymbolId, Dom
     let (card_inner, eff_op, target) = match (fc_args(l, "card_set", 1), as_exact_i64(r)) {
         (Some([inner]), Some(n)) if n >= 0 => (inner, op, usize::try_from(n).ok()?),
         _ => match (as_exact_i64(l), fc_args(r, "card_set", 1)) {
-            (Some(n), Some([inner])) if n >= 0 => (inner, flip_op(op), usize::try_from(n).ok()?),
+            (Some(n), Some([inner])) if n >= 0 => (inner, op.converse(), usize::try_from(n).ok()?),
             _ => return None,
         },
     };
@@ -142,7 +142,7 @@ fn parse_opt_threshold_rel(
         ) if matches!(name.as_str(), "opt_min" | "opt_max") && args.len() == 2 => (
             name.as_str() == "opt_min",
             args.as_slice(),
-            flip_op(op),
+            op.converse(),
             other,
         ),
         _ => return None,
@@ -270,7 +270,7 @@ fn apply_rel_bound(dom: &mut DomRange, op: RelOp, l: &Expr, r: &Expr, s: &Symbol
     }
     let lead = u.coeff(1);
     let root = u.coeff(0).neg_val().checked_div(&lead).ok()?;
-    let eff = if lead.is_negative() { flip_op(op) } else { op };
+    let eff = op.converse_if(lead.is_negative());
     match eff {
         RelOp::Gt => dom.lo = Some((root, false)),
         RelOp::Ge => dom.lo = Some((root, true)),

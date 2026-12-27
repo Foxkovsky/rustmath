@@ -108,16 +108,6 @@ pub(super) fn certified_roots(poly: &UniPoly, hints: &[QuadSurd]) -> Option<Vec<
     (unique.len() == count).then_some(unique)
 }
 
-fn flip_op(op: RelOp) -> RelOp {
-    match op {
-        RelOp::Lt => RelOp::Gt,
-        RelOp::Gt => RelOp::Lt,
-        RelOp::Le => RelOp::Ge,
-        RelOp::Ge => RelOp::Le,
-        _ => op,
-    }
-}
-
 pub(super) fn holds_op(op: RelOp, s: Ordering) -> bool {
     match op {
         RelOp::Lt => s == Ordering::Less,
@@ -260,7 +250,7 @@ fn parse_three_sqrt_zero(
     let (sum_side, eff_op) = if exact_eval::constant_rational(right).is_some_and(|r| r.is_zero()) {
         (left, op)
     } else if exact_eval::constant_rational(left).is_some_and(|r| r.is_zero()) {
-        (right, flip_op(op))
+        (right, op.converse())
     } else {
         return None;
     };
@@ -284,7 +274,7 @@ fn parse_three_sqrt_zero(
             neg.swap_remove(0),
             pos.swap_remove(0),
             pos.swap_remove(0),
-            flip_op(eff_op),
+            eff_op.converse(),
         )),
         (1, 2) => Some((
             pos.swap_remove(0),
@@ -431,7 +421,7 @@ fn sqrt_linear_abs_intervals(
 ) -> Option<(Expr, Vec<Interval>)> {
     let (eff_op, rad, rhs_expr) = match (nth_root_argument(left), nth_root_argument(right)) {
         (Some((2, r)), None) => (op, r, right),
-        (None, Some((2, r))) => (flip_op(op), r, left),
+        (None, Some((2, r))) => (op.converse(), r, left),
         _ => return None,
     };
     let (c, d, lin) = parse_affine_abs(rad, var)?;

@@ -16,7 +16,7 @@ use crate::verify::{domain_check_substitute, trig_v43_interval_verify};
 use super::super::deriv_rules::differentiate;
 use super::super::eval_point::substitute_many;
 use super::helpers::{eval_clean, poly_roots_in_bounds, rat_to_expr};
-use super::parse::{MultivarOpt, OptBounds, OptDomain, UnivarOpt, flip_rel};
+use super::parse::{MultivarOpt, OptBounds, OptDomain, UnivarOpt};
 use super::parse_mv::encode_mv_result;
 use super::univar::solve_univar;
 
@@ -391,7 +391,7 @@ fn collect_1d_bounds(ineqs: &[Expr], var: &SymbolId) -> Option<OptBounds> {
         };
         let (val, eff) = match (l.as_ref(), r.as_ref()) {
             (Expr::Symbol(s), c) if s == var && c.free_symbols().is_empty() => (c, *op),
-            (c, Expr::Symbol(s)) if s == var && c.free_symbols().is_empty() => (c, flip_rel(*op)),
+            (c, Expr::Symbol(s)) if s == var && c.free_symbols().is_empty() => (c, op.converse()),
             _ => return None,
         };
         let closed = matches!(eff, RelOp::Ge | RelOp::Le);

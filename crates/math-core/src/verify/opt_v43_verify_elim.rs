@@ -12,7 +12,7 @@ use crate::poly::unipoly::UniPoly;
 use super::super::{diff, domain_check, eval, exact_eval, interval_roots};
 use super::elim_ext::{verify_arith_geom_elim, verify_branch_factor_elim};
 use super::multivar_cert::{decode_multivar_claim, witness_feasible};
-use super::parse::{MultivarOpt, OptBounds, OptDomain, UnivarOpt, flip_rel};
+use super::parse::{MultivarOpt, OptBounds, OptDomain, UnivarOpt};
 use super::parse_mv::rat_to_expr;
 
 /// Verifies elimination-based constrained multivariable optimization problems.
@@ -330,7 +330,7 @@ pub(super) fn collect_1d_bounds(ineqs: &[Expr], var: &SymbolId) -> Option<OptBou
         };
         let (val, eff) = match (l.as_ref(), r.as_ref()) {
             (Expr::Symbol(s), c) if s == var && c.free_symbols().is_empty() => (c, *op),
-            (c, Expr::Symbol(s)) if s == var && c.free_symbols().is_empty() => (c, flip_rel(*op)),
+            (c, Expr::Symbol(s)) if s == var && c.free_symbols().is_empty() => (c, op.converse()),
             _ => return None,
         };
         let closed = matches!(eff, RelOp::Ge | RelOp::Le);

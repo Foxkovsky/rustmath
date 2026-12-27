@@ -14,7 +14,6 @@ use super::num::{
     eval_poly_rad, rad_cell_samples, rel_holds, sign_one_sqrt, sign_pair_one_sqrt,
     sign_pair_two_sqrt, sort_dedup_rad,
 };
-use super::parse_set::flip_op;
 
 /// Concrete 1D expression in `x` with coefficients in a single quadratic field `Q(sqrt(d))`.
 pub(super) type CxExpr = crate::poly::radical::RadicalExpr<Vec<QuadSurd>>;
@@ -249,7 +248,7 @@ pub(super) fn eval_cx_rel_at(op: RelOp, lhs: &CxExpr, rhs: &CxExpr, x: &RadNum) 
     let (expr_sign, eff_op) = if is_zero_cx(rhs) {
         (eval_cx_sign(lhs, x)?, op)
     } else if is_zero_cx(lhs) {
-        (eval_cx_sign(rhs, x)?, flip_op(op))
+        (eval_cx_sign(rhs, x)?, op.converse())
     } else {
         (eval_cx_sign(&make_cx_diff(lhs, rhs), x)?, op)
     };

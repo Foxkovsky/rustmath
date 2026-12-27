@@ -72,7 +72,7 @@ fn check_affine(
     let eff_op = if sign_a == Ordering::Greater {
         op
     } else {
-        flip_op(op)
+        op.converse()
     };
     let ok = match_half_line(eff_op, &a, &b, claimed);
     Some((!ok).then_some(VerifyFailure::IntervalSignMismatch))
@@ -179,15 +179,5 @@ fn extract_affine(expr: &Expr, var: &SymbolId) -> Option<(Expr, Expr)> {
             Some((Expr::mul(vec![scale.clone(), a]), Expr::mul(vec![scale, b])))
         }
         _ => None,
-    }
-}
-
-fn flip_op(op: RelOp) -> RelOp {
-    match op {
-        RelOp::Lt => RelOp::Gt,
-        RelOp::Gt => RelOp::Lt,
-        RelOp::Le => RelOp::Ge,
-        RelOp::Ge => RelOp::Le,
-        RelOp::Eq | RelOp::Neq => op,
     }
 }

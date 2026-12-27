@@ -9,7 +9,7 @@ pub(super) use crate::canon::interval::domain::{DomIv, EndSpec, VarDom};
 use crate::poly::multivar::MultiPoly;
 use crate::poly::unipoly::UniPoly;
 
-use super::num::{const_rat, flip_op};
+use super::num::const_rat;
 
 pub(super) use crate::ast::binders::{call_args as func_call_args, tuple_vars as parse_tuple_vars};
 
@@ -236,7 +236,7 @@ fn parse_rel_dom(expr: &Expr, var: &SymbolId, param: Option<&SymbolId>) -> Optio
             .checked_scale(&a.checked_recip().ok()?)
             .ok()?;
         let root_u = expr_to_param_poly(&root_mp.to_expr(), param)?;
-        match if a.is_negative() { flip_op(op) } else { op } {
+        match op.converse_if(a.is_negative()) {
             RelOp::Gt => lo = (EndSpec::Poly(root_u), false),
             RelOp::Ge => lo = (EndSpec::Poly(root_u), true),
             RelOp::Lt => hi = (EndSpec::Poly(root_u), false),

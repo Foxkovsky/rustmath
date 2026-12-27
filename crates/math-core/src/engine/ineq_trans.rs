@@ -75,7 +75,7 @@ fn parse_form(problem: &Expr, var: &SymbolId) -> Option<(RelOp, Form)> {
         return Some((op, form));
     }
     if let Some(form) = left_form(right, left, var) {
-        return Some((super::ineq_extra::flip_op(op), form));
+        return Some((op.converse(), form));
     }
     if let Some((eff_op, degree, radicand, other)) =
         super::ineq_trans_rad::affine_single_radical(op, left, right)
@@ -238,7 +238,7 @@ fn logarithmic(
         let effective = if order == Ordering::Greater {
             op
         } else {
-            super::ineq_extra::flip_op(op)
+            op.converse()
         };
         let result = super::ineq_trans_cmp::finish_log_poly(
             current,
@@ -311,7 +311,7 @@ fn linear_symbolic_log(
     let effective = if order == Ordering::Greater {
         op
     } else {
-        super::ineq_extra::flip_op(op)
+        op.converse()
     };
     let intervals = linear_log_intervals(a.is_positive(), effective, x0, x1)?;
     let simplified =

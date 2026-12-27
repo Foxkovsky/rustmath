@@ -8,8 +8,8 @@ use crate::poly::unipoly::UniPoly;
 
 use super::log_cert::VLogModel;
 use super::util::{
-    as_i64_tcb, as_rat_tcb, diff_expr_tcb, exact_rat_log_tcb, flip_op, mp_const_rat_tcb,
-    mp_to_uni_tcb, rat_expr_tcb,
+    as_i64_tcb, as_rat_tcb, diff_expr_tcb, exact_rat_log_tcb, mp_const_rat_tcb, mp_to_uni_tcb,
+    rat_expr_tcb,
 };
 
 pub(super) fn extract_prod_log(
@@ -283,7 +283,7 @@ pub(super) fn extract_var_base_log(
     let p = param?;
     let (eff_op, log_s, k) = match (as_i64_tcb(rhs), as_i64_tcb(lhs)) {
         (Some(k), _) => (op, lhs, k),
-        (_, Some(k)) => (flip_op(op), rhs, k),
+        (_, Some(k)) => (op.converse(), rhs, k),
         _ => return None,
     };
     if k.unsigned_abs() > 4 {

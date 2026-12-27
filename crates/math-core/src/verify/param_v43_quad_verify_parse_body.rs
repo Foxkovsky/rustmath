@@ -8,7 +8,7 @@ use crate::poly::rational::extract_multivar_rational;
 
 use super::ir::{VBiPoly, VEnd, VPred};
 use super::parse_dom::{flatten_rels_tcb, parse_vdom_tcb};
-use super::subst::{const_i64_tcb, flip_op, try_split_homog_quartic_tcb, try_strip_outer_exp_tcb};
+use super::subst::{const_i64_tcb, try_split_homog_quartic_tcb, try_strip_outer_exp_tcb};
 
 pub(super) fn collect_math_symbols_tcb(expr: &Expr, out: &mut BTreeSet<SymbolId>) {
     match expr {
@@ -216,7 +216,7 @@ fn try_parse_abs_vrel(
 ) -> Option<VPred> {
     let (inner, bound, eff_op) = match (lhs, rhs) {
         (Expr::Func(FuncKind::Abs, a), b) if a.len() == 1 => (&a[0], b, op),
-        (b, Expr::Func(FuncKind::Abs, a)) if a.len() == 1 => (&a[0], b, flip_op(op)),
+        (b, Expr::Func(FuncKind::Abs, a)) if a.len() == 1 => (&a[0], b, op.converse()),
         _ => return None,
     };
     let neg_b = Expr::mul(vec![Expr::int(-1), bound.clone()]);

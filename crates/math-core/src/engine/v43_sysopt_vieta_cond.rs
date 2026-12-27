@@ -10,8 +10,8 @@ use crate::poly::unipoly::UniPoly;
 
 use super::build_root_sol;
 use super::common::{
-    const_rat, dedup_exprs, diff_expr, flip_rel, intersect_intervals, point_in_intervals,
-    poly_coeff_1, poly_coeff_2, poly_const, solve_poly_ineq,
+    const_rat, dedup_exprs, diff_expr, intersect_intervals, point_in_intervals, poly_coeff_1,
+    poly_coeff_2, poly_const, solve_poly_ineq,
 };
 
 #[allow(clippy::too_many_arguments)]
@@ -269,7 +269,7 @@ fn match_both_abs_lt(conds: &[&Expr], x1: &SymbolId, x2: &SymbolId) -> Option<(b
         let (eff, abs_e, c) = match (l.as_ref(), r.as_ref()) {
             (Expr::Func(FuncKind::Abs, a), rhs) if a.len() == 1 => (*op, &a[0], const_rat(rhs)?),
             (lhs, Expr::Func(FuncKind::Abs, a)) if a.len() == 1 => {
-                (flip_rel(*op), &a[0], const_rat(lhs)?)
+                (op.converse(), &a[0], const_rat(lhs)?)
             }
             _ => return None,
         };
@@ -291,7 +291,7 @@ fn match_both_bound(conds: &[&Expr], x1: &SymbolId, x2: &SymbolId) -> Option<(bo
         };
         let (s, eff, c) = match (l.as_ref(), r.as_ref()) {
             (Expr::Symbol(s), rhs) => (s, *op, const_rat(rhs)?),
-            (lhs, Expr::Symbol(s)) => (s, flip_rel(*op), const_rat(lhs)?),
+            (lhs, Expr::Symbol(s)) => (s, op.converse(), const_rat(lhs)?),
             _ => return None,
         };
         match eff {

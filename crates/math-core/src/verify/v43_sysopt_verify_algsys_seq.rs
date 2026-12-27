@@ -11,7 +11,7 @@ use crate::poly::rational::extract_multivar_rational;
 use crate::poly::unipoly::UniPoly;
 
 use super::common::{
-    VTuple, v_const_eq, v_const_rat, v_diff, v_flatten_items, v_flip_rel, v_poly_c1, v_poly_c2,
+    VTuple, v_const_eq, v_const_rat, v_diff, v_flatten_items, v_poly_c1, v_poly_c2,
     v_quad_roots_rat, v_rat_expr, v_rootset_matches, v_sub_one, v_tuple_satisfies, v_tuples_match,
 };
 
@@ -266,7 +266,7 @@ fn v_var_gt0(rel: &Expr) -> Option<SymbolId> {
     {
         return Some(s.clone());
     }
-    if v_flip_rel(*op) == RelOp::Gt
+    if op.converse() == RelOp::Gt
         && let Expr::Symbol(s) = r.as_ref()
         && v_const_rat(l).is_some_and(|c| c.is_zero())
     {

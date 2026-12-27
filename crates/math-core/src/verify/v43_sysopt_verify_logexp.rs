@@ -15,8 +15,8 @@ use crate::poly::unipoly::UniPoly;
 use super::super::obligations::VerificationContext;
 
 use super::common::{
-    VTuple, v_cmp, v_const_eq, v_const_rat, v_diff, v_eval_rel, v_flip_rel, v_intervals_equal,
-    v_rat_expr, v_rootset_matches, v_sub_one, v_tuple_satisfies,
+    VTuple, v_cmp, v_const_eq, v_const_rat, v_diff, v_eval_rel, v_intervals_equal, v_rat_expr,
+    v_rootset_matches, v_sub_one, v_tuple_satisfies,
 };
 
 /// Verifies monotone log-product interval conclusions (`[229]`).
@@ -210,7 +210,7 @@ fn parse_monotone_log_v(items: &[Expr]) -> Option<(SymbolId, Rat, bool, &Expr, R
     };
     let (pe, rhs, eff) = match (v_const_rat(r), v_const_rat(l)) {
         (Some(c), None) => (l.as_ref(), c, *op),
-        (None, Some(c)) => (r.as_ref(), c, v_flip_rel(*op)),
+        (None, Some(c)) => (r.as_ref(), c, op.converse()),
         _ => return None,
     };
     let Expr::Mul(fs) = pe else { return None };

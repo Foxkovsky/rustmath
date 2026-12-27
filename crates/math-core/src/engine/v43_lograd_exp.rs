@@ -16,7 +16,7 @@ use super::exp_sub::{regroup_two_base_sides, try_single_base_sub};
 use super::log::collect_endpoints;
 use super::norm::{exact_const_log_ratio, expr_same, presimplify, rational_primitive_base};
 use super::poly::{
-    diff_expr, extract_rat_poly, flatten_add, flatten_mul, flip_op, mul_expr, neg_expr, sum_expr,
+    diff_expr, extract_rat_poly, flatten_add, flatten_mul, mul_expr, neg_expr, sum_expr,
 };
 use super::solve_sub;
 
@@ -219,7 +219,7 @@ fn solve_same_base_pair(
     } else {
         Expr::log(ratio.clone(), base.clone())
     };
-    let eff_op = if bv > 1.0 { op } else { flip_op(op) };
+    let eff_op = if bv > 1.0 { op } else { op.converse() };
     let rhs_total = presimplify(&Expr::add(vec![rhs_exp, shift]), var);
     let lhs_total = presimplify(&lhs_exp, var);
     let (sub, _, _) = solve_sub(raw_input, eff_op, &lhs_total, &rhs_total, var, depth + 1)?;

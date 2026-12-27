@@ -7,7 +7,7 @@ use crate::poly::multivar::MultiPoly;
 use crate::poly::rational::extract_multivar_rational;
 
 use super::cases::{FactoredParam, LinFactor};
-use super::subst::{const_i64, flip_op};
+use super::subst::const_i64;
 
 pub(super) fn extract_factored(
     op: RelOp,
@@ -21,7 +21,7 @@ pub(super) fn extract_factored(
         return Some(fp);
     }
     if lhs == &Expr::int(0)
-        && let Some(fp) = extract_syntactic_product(flip_op(op), rhs, var)
+        && let Some(fp) = extract_syntactic_product(op.converse(), rhs, var)
     {
         return Some(fp);
     }

@@ -8,7 +8,7 @@ use crate::num::{Int, Rat};
 use crate::poly::unipoly::UniPoly;
 
 use super::log_cert::VLogModel;
-use super::util::{flip_op, poly_ratio_tcb, rat_expr_tcb, rel_holds};
+use super::util::{poly_ratio_tcb, rat_expr_tcb, rel_holds};
 
 /// Independently constructs the expected Part A logarithmic answer at `sample`.
 pub(super) fn build_expected_log(
@@ -233,11 +233,7 @@ fn eval_var_base_lin_tcb(
             completeness: Completeness::Complete,
         });
     }
-    let eff = if *sample < Rat::one() {
-        flip_op(op)
-    } else {
-        op
-    };
+    let eff = op.converse_if(*sample < Rat::one());
     ray_lower_tcb(eff, var, rat_expr_tcb(d), rx)
 }
 
@@ -280,11 +276,7 @@ fn eval_var_base_sum_tcb(
             completeness: Completeness::Complete,
         });
     }
-    let eff = if *sample < Rat::one() {
-        flip_op(op)
-    } else {
-        op
-    };
+    let eff = op.converse_if(*sample < Rat::one());
     ray_lower_tcb(eff, var, rat_expr_tcb(d1), rp)
 }
 
@@ -300,7 +292,7 @@ fn eval_fixed_lin_tcb(
     sample: &Rat,
     at_pt: bool,
 ) -> Option<Answer> {
-    let lift_op = if base_gt1 { op } else { flip_op(op) };
+    let lift_op = if base_gt1 { op } else { op.converse() };
     let (av, bv) = (a.eval_rat(sample).ok()?, b.eval_rat(sample).ok()?);
     if av.is_zero() {
         if !bv.is_positive() || !rel_holds(lift_op, bv.cmp(rhs_lift)) {
@@ -341,7 +333,7 @@ fn eval_fixed_lin_tcb(
     if av.is_positive() {
         ray_lower_tcb(lift_op, var, dom_e, root_e)
     } else {
-        ray_upper_tcb(flip_op(lift_op), var, root_e, dom_e)
+        ray_upper_tcb(lift_op.converse(), var, root_e, dom_e)
     }
 }
 
@@ -379,9 +371,9 @@ fn eval_poly_log_tcb(
         poly_ratio_tcb(&b.checked_neg().ok()?, a, param?)?
     };
     let xe = Expr::pow(base_e.clone(), t_e);
-    let mut xo = if av.is_negative() { flip_op(op) } else { op };
+    let mut xo = op.converse_if(av.is_negative());
     if !base_gt1 {
-        xo = flip_op(xo);
+        xo = xo.converse();
     }
     if xo == RelOp::Eq {
         return Some(Answer::RootSet {

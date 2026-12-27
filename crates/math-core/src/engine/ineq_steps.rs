@@ -419,7 +419,7 @@ pub(crate) fn exponential_intervals(
     let effective = if radix_order == core::cmp::Ordering::Greater {
         op
     } else {
-        super::ineq_extra::flip_op(op)
+        op.converse()
     };
     let check = |point: &QuadSurd| {
         Ok(super::ineq_extra::holds(

@@ -10,8 +10,8 @@ use crate::poly::multivar::MultiPoly;
 use crate::poly::unipoly::UniPoly;
 
 use super::common::{
-    clean, const_rat, dedup_tuples, diff_expr, exact_cmp, flatten_items, flip_rel, neg_expr,
-    poly_coeff_1, poly_const, poly_total_degree, rat_expr, solve_quad_rat, sub_one, tuple_ok,
+    clean, const_rat, dedup_tuples, diff_expr, exact_cmp, flatten_items, neg_expr, poly_coeff_1,
+    poly_const, poly_total_degree, rat_expr, solve_quad_rat, sub_one, tuple_ok,
 };
 use super::radabs::RadSysAns;
 use super::radabs_abs::abs_linear_1var;
@@ -311,7 +311,7 @@ fn collect_decoupled_tuples(
     y_vert: &Rat,
     q_min: &Rat,
 ) -> Option<Vec<BTreeMap<SymbolId, Expr>>> {
-    let eff_op = if c.is_negative() { flip_rel(op) } else { op };
+    let eff_op = op.converse_if(c.is_negative());
     if eff_op != RelOp::Le {
         return None;
     }
@@ -406,7 +406,7 @@ fn parse_sqrt_quad_ineq(
     }
     for (sq_e, lx_e, use_op) in [
         (l.as_ref(), r.as_ref(), *op),
-        (r.as_ref(), l.as_ref(), flip_rel(*op)),
+        (r.as_ref(), l.as_ref(), op.converse()),
     ] {
         if !lx_e.free_symbols().iter().all(|s| s == x) {
             continue;

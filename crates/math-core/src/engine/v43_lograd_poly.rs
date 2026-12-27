@@ -15,16 +15,6 @@ use super::dom::{CritPt, RawSet, build_cells_from_crits, crit_from_expr, sort_de
 use super::surd::shifted_biquad_roots;
 pub(super) use super::surd::surd_or_vieta_roots;
 
-pub(super) fn flip_op(op: RelOp) -> RelOp {
-    match op {
-        RelOp::Lt => RelOp::Gt,
-        RelOp::Gt => RelOp::Lt,
-        RelOp::Le => RelOp::Ge,
-        RelOp::Ge => RelOp::Le,
-        RelOp::Eq | RelOp::Neq => op,
-    }
-}
-
 pub(super) fn neg_expr(e: Expr) -> Expr {
     Expr::mul(vec![Expr::int(-1), e])
 }

@@ -170,16 +170,6 @@ pub(super) fn rel_holds(op: RelOp, ord: Ordering) -> bool {
     }
 }
 
-pub(super) fn flip_op(op: RelOp) -> RelOp {
-    match op {
-        RelOp::Lt => RelOp::Gt,
-        RelOp::Gt => RelOp::Lt,
-        RelOp::Le => RelOp::Ge,
-        RelOp::Ge => RelOp::Le,
-        other => other,
-    }
-}
-
 pub(super) fn const_rat(expr: &Expr) -> Option<Rat> {
     let s = QuadSurd::try_from_expr(expr).ok().flatten()?;
     s.b().is_zero().then(|| s.a().clone())

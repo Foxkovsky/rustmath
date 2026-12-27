@@ -12,7 +12,7 @@ use crate::poly::unipoly::UniPoly;
 use super::v43_param_ext_build::assemble_intervals;
 use super::v43_param_ext_quant::{split_eq_and_ineq_pair, unique_param};
 use super::v43_param_ext_util::{
-    certified_uni_roots, diff_expr, flip_op, func_call_args, mp_to_uni, rel_holds, sort_surds,
+    certified_uni_roots, diff_expr, func_call_args, mp_to_uni, rel_holds, sort_surds,
     surd_cell_samples,
 };
 
@@ -131,7 +131,7 @@ fn quad_holds_on_ray(
     let neg_s = |s: &QuadSurd| z.checked_sub(s).ok();
     match a.sign_real().ok()? {
         Ordering::Less => {
-            quad_holds_on_ray(&neg_s(a)?, &neg_s(b)?, &neg_s(c)?, flip_op(op), lo, incl)
+            quad_holds_on_ray(&neg_s(a)?, &neg_s(b)?, &neg_s(c)?, op.converse(), lo, incl)
         }
         Ordering::Greater => {
             if matches!(op, RelOp::Gt | RelOp::Ge | RelOp::Neq) {
@@ -176,7 +176,7 @@ fn lin_holds_on_ray(
         Ordering::Less => lin_holds_on_ray(
             &z.checked_sub(b).ok()?,
             &z.checked_sub(c).ok()?,
-            flip_op(op),
+            op.converse(),
             lo,
             incl,
         ),

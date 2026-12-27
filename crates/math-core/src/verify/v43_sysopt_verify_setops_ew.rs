@@ -9,8 +9,8 @@ use crate::poly::multivar::MultiPoly;
 use crate::poly::unipoly::UniPoly;
 
 use super::common::{
-    v_const_eq, v_const_rat, v_diff, v_flatten_items, v_flip_rel, v_func_args, v_intervals_equal,
-    v_poly_c1, v_poly_const, v_poly_total_deg, v_rat_expr, v_sub_one,
+    v_const_eq, v_const_rat, v_diff, v_flatten_items, v_func_args, v_intervals_equal, v_poly_c1,
+    v_poly_const, v_poly_total_deg, v_rat_expr, v_sub_one,
 };
 use super::setops_v::v_rat_tuple;
 
@@ -161,11 +161,7 @@ fn v_parse_closed_box(cond: &Expr, x: &SymbolId) -> Option<(Rat, Rat)> {
         if lp.degree() != Some(1) {
             return None;
         }
-        let eff = if lp.coeff(1).is_negative() {
-            v_flip_rel(*op)
-        } else {
-            *op
-        };
+        let eff = op.converse_if(lp.coeff(1).is_negative());
         let rt = lp.coeff(0).neg_val().checked_div(&lp.coeff(1)).ok()?;
         match eff {
             RelOp::Ge => lo = Some(rt),

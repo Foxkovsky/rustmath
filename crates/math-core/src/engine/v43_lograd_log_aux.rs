@@ -10,9 +10,7 @@ use super::super::poly_extract::rat_expr;
 use super::dom::{RawSet, build_cells_from_crits, eval_const_f64};
 use super::log::{collect_endpoints, common_denom_lcm, pow_pos_int, split_scaled_log};
 use super::norm::{expr_same, log_arg_base, presimplify};
-use super::poly::{
-    diff_expr, flatten_add, flatten_mul, flip_op, int_from_expr, mul_expr, sum_expr,
-};
+use super::poly::{diff_expr, flatten_add, flatten_mul, int_from_expr, mul_expr, sum_expr};
 use super::solve_sub;
 
 /// Solves `p*log_{B1}(A) ± q*log_{B2}(A) op 0` via exact sign rationalization.
@@ -42,7 +40,7 @@ pub(super) fn try_same_arg_dual_base(
     if k1 < 0 {
         k1 = -k1;
         k2 = -k2;
-        eff_op = flip_op(eff_op);
+        eff_op = eff_op.converse();
     }
     if k1 == 0 || k2 == 0 || k1.abs() > 4 || k2.abs() > 4 {
         return None;
@@ -79,7 +77,7 @@ pub(super) fn try_log_quotient_ratio(
     let (quot, k_expr, cur_op) = if !right.free_symbols().contains(var) {
         (left, right, op)
     } else if !left.free_symbols().contains(var) {
-        (right, left, flip_op(op))
+        (right, left, op.converse())
     } else {
         return None;
     };
@@ -94,7 +92,11 @@ pub(super) fn try_log_quotient_ratio(
     if !verify_log_ratio_identity(&num, &den, k_expr, &target_rat, var) {
         return None;
     }
-    let eff_op = if ratio > 0.0 { cur_op } else { flip_op(cur_op) };
+    let eff_op = if ratio > 0.0 {
+        cur_op
+    } else {
+        cur_op.converse()
+    };
     let reduced = Expr::log(u_arg, v_arg);
     let rhs = rat_expr(&target_rat);
     let (sub, _, _) = solve_sub(raw_input, eff_op, &reduced, &rhs, var, depth + 1)?;
@@ -286,7 +288,7 @@ pub(super) fn try_scaled_const_log_absorb(
     let (prod, rhs, cur_op) = if !right.free_symbols().contains(var) {
         (left, right, op)
     } else if !left.free_symbols().contains(var) {
-        (right, left, flip_op(op))
+        (right, left, op.converse())
     } else {
         return None;
     };
@@ -358,7 +360,7 @@ pub(super) fn try_two_const_base_same_arg(
     let d_val = eval_const_f64(&sum_expr(d_terms))?;
     let target = (-d_val / k_sum).exp();
     let r = snap_pos_rat(target)?;
-    let eff_op = if k_sum > 0.0 { op } else { flip_op(op) };
+    let eff_op = if k_sum > 0.0 { op } else { op.converse() };
     let (sub, _, _) = solve_sub(raw_input, eff_op, &arg?, &rat_expr(&r), var, depth + 1)?;
     build_cells_from_crits(raw_input, op, left, right, var, collect_endpoints(&sub))
 }

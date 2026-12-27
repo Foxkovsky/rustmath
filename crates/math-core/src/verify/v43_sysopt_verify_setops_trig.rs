@@ -10,8 +10,8 @@ use crate::poly::unipoly::UniPoly;
 
 use super::super::eval;
 use super::common::{
-    v_const_eq, v_const_rat, v_diff, v_flatten_items, v_flip_rel, v_func_args, v_intersect_ivs,
-    v_rat_expr, v_rootset_matches, v_solve_quad_ineq,
+    v_const_eq, v_const_rat, v_diff, v_flatten_items, v_func_args, v_intersect_ivs, v_rat_expr,
+    v_rootset_matches, v_solve_quad_ineq,
 };
 
 pub(super) fn check_setops_trig_expr(problem: &Expr, claimed: &Expr) -> Option<Confidence> {
@@ -139,7 +139,7 @@ fn v_trig_k_rel(rel: &Expr, var: &SymbolId, kind: FuncKind) -> Option<(Rat, RelO
     };
     for (fe, ce, uo) in [
         (l.as_ref(), r.as_ref(), *op),
-        (r.as_ref(), l.as_ref(), v_flip_rel(*op)),
+        (r.as_ref(), l.as_ref(), op.converse()),
     ] {
         let Some(cv) = v_const_rat(ce) else { continue };
         let Expr::Func(k, a) = fe else { continue };

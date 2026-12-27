@@ -9,8 +9,7 @@ use super::ir::{Pred, QueryKind, QueryTask, RelAtom, VarDom};
 use super::parse_2d::try_parse_2d_query;
 use super::parse_expr::{parse_pred, parse_rad_abs_expr, substitute_var};
 use super::parse_set::{
-    as_usize, binder_var, flip_op, parse_binder, try_parse_set_query, unwrap_card_set,
-    unwrap_set_builder,
+    as_usize, binder_var, parse_binder, try_parse_set_query, unwrap_card_set, unwrap_set_builder,
 };
 
 const MAX_DEPTH: usize = 64;
@@ -372,7 +371,7 @@ fn try_parse_card1d(expr: &Expr, expected_param: Option<&SymbolId>) -> Option<Qu
     let (card_arg, eff_op, target) = match (unwrap_card_set(l), as_usize(r)) {
         (Some(inner), Some(k)) => (inner, *op, k),
         _ => match (as_usize(l), unwrap_card_set(r)) {
-            (Some(k), Some(inner)) => (inner, flip_op(*op), k),
+            (Some(k), Some(inner)) => (inner, op.converse(), k),
             _ => return None,
         },
     };

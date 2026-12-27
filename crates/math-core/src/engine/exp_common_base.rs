@@ -10,7 +10,6 @@ use crate::canon::canon;
 use crate::num::{Int, Rat};
 use crate::poly::rational::{RationalForm, extract_rational};
 
-use super::ineq_extra::flip_op;
 use super::poly_extract::num_error;
 
 /// Reduces `left op right` of rational-base exponential products/roots/powers into `diff op' 0`.
@@ -61,7 +60,7 @@ pub(crate) fn common_base_exp_diff(
     let eff_op = if base_ord == Ordering::Greater {
         op
     } else {
-        flip_op(op)
+        op.converse()
     };
     Ok(Some((eff_op, f0.clone(), guards)))
 }

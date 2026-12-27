@@ -8,7 +8,7 @@ use crate::canon::canon;
 use crate::num::Rat;
 use crate::poly::multivar::MultiPoly;
 
-use super::ineq_param::{Branch, branch, condition, flip, guard, obligation_for};
+use super::ineq_param::{Branch, branch, condition, guard, obligation_for};
 use super::ineq_param_quad::{all_reals, no_solution};
 use super::poly_extract::rat_expr;
 
@@ -205,7 +205,7 @@ fn const_coeff_branches(
     rest: &MultiPoly,
     var: &SymbolId,
 ) -> Result<Vec<Branch>, Unsupported> {
-    let eff_op = if c.is_negative() { flip(op) } else { op };
+    let eff_op = op.converse_if(c.is_negative());
     let inv = Rat::one()
         .checked_div(c)
         .map_err(super::poly_extract::num_error)?;
@@ -332,7 +332,7 @@ fn linear_coeff_branches(
         obligation_for(&z_ans),
     ));
     let neg_c = c.neg_val();
-    for (g_op, eff_op, sign_mul) in [(RelOp::Gt, op, 1i64), (RelOp::Lt, flip(op), -1i64)] {
+    for (g_op, eff_op, sign_mul) in [(RelOp::Gt, op, 1i64), (RelOp::Lt, op.converse(), -1i64)] {
         let radius_sign = neg_c
             .checked_mul(&Rat::from_i64(sign_mul))
             .map_err(super::poly_extract::num_error)?;

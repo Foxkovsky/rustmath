@@ -8,7 +8,7 @@ use super::super::exp_subst_eval::{
     add_scaled_vec, eval_const_exp_rat, flatten_mul_expr, rat_expr, vec_ratio,
 };
 use super::super::ineq_exp_subst_parse::{PrimeVec, has_var_exp};
-use super::super::ineq_varbase_verify::{flip_op, poly_pow};
+use super::super::ineq_varbase_verify::poly_pow;
 use super::super::ineq_verify::holds;
 use super::super::interval_scan::{cell_samples, sorted_critical};
 use super::{
@@ -94,7 +94,7 @@ pub(super) fn extract_factored_mul(
     let (op, target) = if eval_const_exp_rat(right, 0) == Some(Rat::zero()) {
         (op, left)
     } else if eval_const_exp_rat(left, 0) == Some(Rat::zero()) {
-        (flip_op(op), right)
+        (op.converse(), right)
     } else {
         return None;
     };

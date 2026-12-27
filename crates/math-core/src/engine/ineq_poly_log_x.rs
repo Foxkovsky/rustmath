@@ -11,7 +11,6 @@ use crate::poly::unipoly::{
 };
 
 use super::exp_subst_common::{const_base_primes, eval_const_rat, rat_prime_vec, vec_ratio};
-use super::ineq_extra::flip_op;
 
 fn log_parts(expr: &Expr) -> Option<(&Expr, Expr)> {
     match expr {
@@ -164,7 +163,7 @@ fn try_power_log_x(
         if *base_r > Rat::one() {
             op
         } else {
-            flip_op(op)
+            op.converse()
         },
         diff,
     ))
@@ -179,7 +178,7 @@ fn build_poly_log_x(
     let base_r = find_log_x_base(left, var).or_else(|| find_log_x_base(right, var))?;
     let log_bp = rat_prime_vec(&base_r)?;
     if let Some((eff_op, poly)) = try_power_log_x(op, left, right, var, &base_r, &log_bp)
-        .or_else(|| try_power_log_x(flip_op(op), right, left, var, &base_r, &log_bp))
+        .or_else(|| try_power_log_x(op.converse(), right, left, var, &base_r, &log_bp))
     {
         return Some((eff_op, poly, base_r));
     }
@@ -199,7 +198,7 @@ fn build_poly_log_x(
     }
     let effective = match crate::num::power_product::compare_to_one(&powers)? {
         core::cmp::Ordering::Greater => op,
-        core::cmp::Ordering::Less => flip_op(op),
+        core::cmp::Ordering::Less => op.converse(),
         core::cmp::Ordering::Equal => return None,
     };
     Some((effective, e0, base_r))

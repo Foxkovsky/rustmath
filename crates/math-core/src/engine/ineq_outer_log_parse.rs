@@ -13,7 +13,7 @@ use super::super::exp_subst_common::{
     add_scaled_vec, eval_const_rat, rat_prime_vec, scale_vec, vec_ratio, vec_to_const_rat,
 };
 use super::super::ineq_exp_subst_parse::flatten_signed;
-use super::super::ineq_extra::flip_op;
+
 use super::super::poly_extract::num_error;
 use super::scaled_log;
 
@@ -65,10 +65,10 @@ pub(super) fn parse_outer_log(
     let Some(target) = eval_target(&base, &rhs_exp, &coeff, &const_logs)? else {
         return Ok(None);
     };
-    let op1 = if coeff.is_negative() { flip_op(op) } else { op };
+    let op1 = op.converse_if(coeff.is_negative());
     Ok(Some(OuterLogPlan {
         arg,
-        eff_op: if inc { op1 } else { flip_op(op1) },
+        eff_op: if inc { op1 } else { op1.converse() },
         target,
         has_const_logs: !const_logs.is_empty(),
     }))

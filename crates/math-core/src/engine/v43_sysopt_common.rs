@@ -75,16 +75,6 @@ pub(super) fn exact_cmp(a: &Expr, b: &Expr) -> Option<Ordering> {
     trig_v43_interval_verify::cmp_const_real(a, b)
 }
 
-pub(super) fn flip_rel(op: RelOp) -> RelOp {
-    match op {
-        RelOp::Lt => RelOp::Gt,
-        RelOp::Le => RelOp::Ge,
-        RelOp::Gt => RelOp::Lt,
-        RelOp::Ge => RelOp::Le,
-        other => other,
-    }
-}
-
 pub(super) fn func_args<'a>(e: &'a Expr, tag: &str, arity: usize) -> Option<&'a [Expr]> {
     let Expr::FuncCall {
         name,

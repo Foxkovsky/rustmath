@@ -383,15 +383,7 @@ fn empty_equation(ctx: &VerificationContext<'_>, left: &Expr, right: &Expr) -> b
         _ => false,
     }
 }
-fn flip_rel(op: RelOp) -> RelOp {
-    match op {
-        RelOp::Lt => RelOp::Gt,
-        RelOp::Gt => RelOp::Lt,
-        RelOp::Le => RelOp::Ge,
-        RelOp::Ge => RelOp::Le,
-        RelOp::Eq | RelOp::Neq => op,
-    }
-}
+
 fn empty_shape_pair(op: RelOp, left: &Expr, right: &Expr) -> bool {
     if let Expr::Func(FuncKind::Abs, args) = left
         && let Some(value) = super::exact_eval::constant_expr_value(right)
@@ -423,7 +415,7 @@ fn empty_shape_pair(op: RelOp, left: &Expr, right: &Expr) -> bool {
 }
 fn empty_inequality(ctx: &VerificationContext<'_>, op: RelOp, left: &Expr, right: &Expr) -> bool {
     if empty_shape_pair(op, left, right)
-        || empty_shape_pair(flip_rel(op), right, left)
+        || empty_shape_pair(op.converse(), right, left)
         || super::ineq_trans_verify::empty_abs_inequality(ctx, op, left, right)
         || super::ineq_trans_verify::empty_shape_inequality(ctx, op)
     {

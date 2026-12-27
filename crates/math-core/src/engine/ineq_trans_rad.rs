@@ -10,7 +10,7 @@ use crate::num::Rat;
 use crate::poly::rational::extract_rational;
 use crate::poly::unipoly::UniPoly;
 
-use super::ineq_extra::{finish, flip_op, relation, roots_of, sorted_roots};
+use super::ineq_extra::{finish, relation, roots_of, sorted_roots};
 use super::kernels::KernelOutcome;
 
 /// Isolates `c * root_n(u) + rest OP 0` into `root_n(u) OP' rhs` for nonzero rational `c`.
@@ -50,7 +50,7 @@ pub(super) fn affine_single_radical(
     };
     let inv = Rat::one().checked_div(&coeff).ok()?;
     let rhs = canon(&Expr::mul(vec![Expr::Rat(inv), neg_rest])).ok()?;
-    let eff_op = if coeff.is_negative() { flip_op(op) } else { op };
+    let eff_op = op.converse_if(coeff.is_negative());
     Some((eff_op, deg, radicand, rhs))
 }
 
@@ -66,7 +66,7 @@ pub(super) fn solve_rational_sqrt(
     let (eff_op, expr) = if is_zero_expr(right) {
         (op, left)
     } else if is_zero_expr(left) {
-        (flip_op(op), right)
+        (op.converse(), right)
     } else {
         return Ok(None);
     };

@@ -8,7 +8,7 @@ use crate::num::Rat;
 use crate::poly::rational::{RationalForm, extract_rational};
 use crate::poly::unipoly::UniPoly;
 
-use super::ineq_extra::{finish, flip_op, holds, intervals_from_checks, relation};
+use super::ineq_extra::{finish, holds, intervals_from_checks, relation};
 use super::kernels::{KernelOutcome, KernelStep, outcome};
 use super::m2_sign_chart;
 use super::poly_extract::{self, coefficient, num_error, rat_expr};
@@ -58,7 +58,7 @@ pub(crate) fn linear_scaling(
     };
     let root = b.neg_val().checked_div(&a).map_err(num_error)?;
     let root_expr = rat_expr(&root);
-    let after_op = if flipped { flip_op(op) } else { op };
+    let after_op = op.converse_if(flipped);
     let after = Expr::rel(after_op, Expr::Symbol(var.clone()), root_expr.clone());
     if after == *current {
         return Ok(None);

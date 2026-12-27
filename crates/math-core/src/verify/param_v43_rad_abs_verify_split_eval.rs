@@ -15,7 +15,6 @@ use super::ir::{RBound, RadNum, RealIv, RealSet, RelAtom, SplitTask, VarDom};
 use super::num::{cmp_rad, rel_holds};
 use super::parse::{contains_rad_or_abs, math_free_symbols};
 use super::parse_expr::{flatten_chained_rel, parse_rad_abs_expr, rat_to_expr};
-use super::parse_set::flip_op;
 
 use super::super::domain_check::substitute_expr;
 use super::super::exact_eval::{constant_expr_value, eval_at_point};
@@ -340,7 +339,7 @@ fn apply_param_bound(
     }
     let lead = uni.coeff(1);
     let root = uni.coeff(0).neg_val().checked_div(&lead).ok()?;
-    let eff = if lead.is_negative() { flip_op(op) } else { op };
+    let eff = op.converse_if(lead.is_negative());
     acc.tighten(eff, UniPoly::constant(root))
 }
 
@@ -355,7 +354,7 @@ fn apply_x_bound(
     let (eff, b_expr) = if l == &Expr::Symbol(var.clone()) && !r.free_symbols().contains(var) {
         (op, r)
     } else if r == &Expr::Symbol(var.clone()) && !l.free_symbols().contains(var) {
-        (flip_op(op), l)
+        (op.converse(), l)
     } else {
         return false;
     };

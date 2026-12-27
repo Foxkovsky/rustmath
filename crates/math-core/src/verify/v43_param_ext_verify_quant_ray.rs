@@ -15,8 +15,7 @@ use super::super::obligations::VerificationContext;
 use super::v43_param_ext_verify_match::verify_param_oracle;
 use super::v43_param_ext_verify_quant::{v_split_eq_ineq, v_unique_param};
 use super::v43_param_ext_verify_util::{
-    v_certified_roots, v_diff_expr, v_flip_op, v_func_args, v_mp_to_uni, v_rat_cell_samples,
-    v_rel_holds,
+    v_certified_roots, v_diff_expr, v_func_args, v_mp_to_uni, v_rat_cell_samples, v_rel_holds,
 };
 
 pub(super) fn verify_exists_r2_parabola(
@@ -218,7 +217,7 @@ fn v_quad_exists_ray(
     let neg_s = |s: &QuadSurd| z.checked_sub(s).ok();
     match a.sign_real().ok()? {
         Ordering::Less => {
-            v_quad_exists_ray(&neg_s(a)?, &neg_s(b)?, &neg_s(c)?, v_flip_op(op), lo, incl)
+            v_quad_exists_ray(&neg_s(a)?, &neg_s(b)?, &neg_s(c)?, op.converse(), lo, incl)
         }
         Ordering::Greater => {
             if matches!(op, RelOp::Gt | RelOp::Ge | RelOp::Neq) {
@@ -264,7 +263,7 @@ fn v_lin_exists_ray(
         Ordering::Less => v_lin_exists_ray(
             &z.checked_sub(b).ok()?,
             &z.checked_sub(c).ok()?,
-            v_flip_op(op),
+            op.converse(),
             lo,
             incl,
         ),

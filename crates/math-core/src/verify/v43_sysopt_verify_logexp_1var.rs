@@ -11,7 +11,7 @@ use crate::poly::unipoly::UniPoly;
 use super::super::obligations::VerificationContext;
 
 use super::common::{
-    v_cmp, v_const_rat, v_diff, v_eval_rel, v_flip_rel, v_func_args, v_rat_expr, v_rootset_matches,
+    v_cmp, v_const_rat, v_diff, v_eval_rel, v_func_args, v_rat_expr, v_rootset_matches,
 };
 
 pub(super) fn check_1var_exp_side_v(ctx: &VerificationContext<'_>, items: &[Expr]) -> bool {
@@ -139,7 +139,7 @@ fn parse_int_log_v(items: &[Expr]) -> Option<(SymbolId, UniPoly, UniPoly, Rat, R
     };
     let (lin_e, log_e, eff) = match (l.as_ref(), r.as_ref()) {
         (lin, Expr::Func(FuncKind::Log, a)) if a.len() == 2 => (lin, a, *op),
-        (Expr::Func(FuncKind::Log, a), lin) if a.len() == 2 => (lin, a, v_flip_rel(*op)),
+        (Expr::Func(FuncKind::Log, a), lin) if a.len() == 2 => (lin, a, op.converse()),
         _ => return None,
     };
     if !matches!(eff, RelOp::Lt | RelOp::Le) {

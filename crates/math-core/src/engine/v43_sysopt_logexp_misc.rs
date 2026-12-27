@@ -12,7 +12,7 @@ use crate::poly::unipoly::UniPoly;
 
 use super::super::alg_eq::real_roots;
 use super::common::{
-    const_rat, dedup_tuples, diff_expr, flip_rel, rat_expr, solve_quad_rat, sub_one, tuple_ok,
+    const_rat, dedup_tuples, diff_expr, rat_expr, solve_quad_rat, sub_one, tuple_ok,
 };
 use super::logexp_seq::exact_int_log;
 use super::{build_interval_sol, build_tuple_sol};
@@ -69,7 +69,7 @@ fn parse_monotone_log_prod(
     };
     let (prod_e, rhs, eff) = match (const_rat(r), const_rat(l)) {
         (Some(c), None) => (l.as_ref(), c, *op),
-        (None, Some(c)) => (r.as_ref(), c, flip_rel(*op)),
+        (None, Some(c)) => (r.as_ref(), c, op.converse()),
         _ => return Ok(None),
     };
     let Expr::Mul(fs) = prod_e else {

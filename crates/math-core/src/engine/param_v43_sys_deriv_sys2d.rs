@@ -14,7 +14,7 @@ use crate::poly::unipoly::UniPoly;
 use super::cad::{Pred1D, Query1D, solve_query_1d};
 use super::finalize_param_set;
 use super::iff2d::eq_multipoly;
-use super::num::{BiPoly, const_rat, flip_op};
+use super::num::{BiPoly, const_rat};
 use super::parse::{VarDom, collect_math_symbols, func_call_args, parse_binder};
 use super::pred::{parse_rat_pred, unwrap_param_wrapper};
 use super::roots::certified_roots;
@@ -329,9 +329,11 @@ pub(super) fn parse_2d_card_or_exists(
             (sb, *op, usize::try_from(v.numer().to_i64()?).ok()?)
         }
         _ => match (const_rat(l), func_call_args(r, "card_set", 1)) {
-            (Some(v), Some([sb])) if v.is_integer() => {
-                (sb, flip_op(*op), usize::try_from(v.numer().to_i64()?).ok()?)
-            }
+            (Some(v), Some([sb])) if v.is_integer() => (
+                sb,
+                op.converse(),
+                usize::try_from(v.numer().to_i64()?).ok()?,
+            ),
             _ => return None,
         },
     };

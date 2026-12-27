@@ -64,16 +64,6 @@ pub(super) fn has_var_trig(e: &Expr, var: &SymbolId) -> bool {
     )
 }
 
-pub(super) fn flip_op(op: RelOp) -> RelOp {
-    match op {
-        RelOp::Lt => RelOp::Gt,
-        RelOp::Gt => RelOp::Lt,
-        RelOp::Le => RelOp::Ge,
-        RelOp::Ge => RelOp::Le,
-        RelOp::Eq | RelOp::Neq => op,
-    }
-}
-
 pub(super) fn holds_ord(op: RelOp, ord: Ordering) -> bool {
     match op {
         RelOp::Lt => ord == Ordering::Less,

@@ -16,7 +16,7 @@ use super::super::interval_roots::compare_surds;
 use super::super::obligations::VerificationContext;
 use super::v43_param_ext_verify_match::verify_param_oracle;
 use super::v43_param_ext_verify_util::{
-    v_as_i64, v_as_rat, v_collect_syms, v_flip_op, v_func_args, v_mp_to_uni, v_rel_holds,
+    v_as_i64, v_as_rat, v_collect_syms, v_func_args, v_mp_to_uni, v_rel_holds,
 };
 
 enum VArgLo {
@@ -122,7 +122,7 @@ fn v_log_forall_at(
     let eff_op = if compare_surds(&bv, &one)? == Ordering::Greater {
         op
     } else {
-        v_flip_op(op)
+        op.converse()
     };
     let rv = bpn
         .eval_surd(pv)
@@ -229,7 +229,7 @@ fn v_parse_neg_sum_logs(
     }
     let (c, b) = (cv?, base?);
     if prods.len() == 2 && !b.free_symbols().contains(var) {
-        return Some((b, Expr::mul(prods), v_flip_op(op), c));
+        return Some((b, Expr::mul(prods), op.converse(), c));
     }
     None
 }

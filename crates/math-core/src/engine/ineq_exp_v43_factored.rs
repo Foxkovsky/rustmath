@@ -12,7 +12,7 @@ use super::super::exp_log_ext::push_unique;
 use super::super::exp_subst_common::{
     add_scaled_vec, has_var_exp, scale_vec, vec_ratio, vec_to_const_rat,
 };
-use super::super::ineq_extra::{finish, flip_op, holds, roots_of, sorted_roots};
+use super::super::ineq_extra::{finish, holds, roots_of, sorted_roots};
 use super::super::ineq_varbase::poly_pow;
 use super::super::kernels::KernelOutcome;
 use super::super::poly_extract::{num_error, rat_expr};
@@ -159,7 +159,7 @@ pub(super) fn extract_factored_mul(
     {
         (op, left)
     } else if super::super::exp_subst_common::eval_const_rat(left) == Some(Rat::zero()) {
-        (flip_op(op), right)
+        (op.converse(), right)
     } else {
         return Ok(None);
     };
