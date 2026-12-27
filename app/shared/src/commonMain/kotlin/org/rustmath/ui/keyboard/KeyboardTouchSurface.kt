@@ -29,6 +29,7 @@ import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.toSize
 import kotlin.math.abs
@@ -79,6 +80,7 @@ private class GridSlotsRegistry(val surfaceRef: SurfaceCoordsRef) {
 @Composable
 internal fun KeyboardTouchSurface(
     rows: List<KeyRowSpec>,
+    rowGap: Dp,
     selectionActive: Boolean,
     shiftMode: ShiftMode,
     onCommitKey: (KeySpec, KeyVariant?, Long) -> Unit,
@@ -137,7 +139,7 @@ internal fun KeyboardTouchSurface(
                     )
                 },
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(KeyboardMetrics.Gap), modifier = Modifier.fillMaxWidth()) {
+            Column(verticalArrangement = Arrangement.spacedBy(rowGap), modifier = Modifier.fillMaxWidth()) {
                 var slotCounter = 0
                 rows.forEach { rowSpec ->
                     KeyGridRow(

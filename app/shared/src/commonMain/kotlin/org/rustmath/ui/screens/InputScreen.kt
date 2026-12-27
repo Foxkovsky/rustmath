@@ -1,11 +1,5 @@
 package org.rustmath.ui.screens
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.VisibilityThreshold
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
@@ -13,19 +7,15 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -51,7 +41,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.text.style.TextOverflow
 import org.rustmath.editor.engine.EditorCommand
 import org.rustmath.editor.model.InputValidation
 import org.rustmath.state.ActiveScreen
@@ -62,8 +52,6 @@ import org.rustmath.ui.i18n.UiStrings
 import org.rustmath.ui.icons.RustMathIcons
 import org.rustmath.ui.keyboard.MathKeyboard
 import org.rustmath.ui.math.FormulaViewport
-import org.rustmath.ui.motion.FluidMotion
-import org.rustmath.ui.motion.LocalMotionScale
 import org.rustmath.ui.motion.pressBounce
 import org.rustmath.ui.motion.rememberFluidHaptics
 import org.rustmath.ui.theme.FluidShapes
@@ -80,68 +68,56 @@ fun InputScreen(
     onPasteFromSystemClipboard: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            InputTopBar(
+    MathKeyboard(
+        activeTab = controller.activeTab,
+        locale = controller.locale,
+        validation = controller.validation,
+        capabilities = controller.capabilities,
+        isFormulaEmpty = controller.editorState.isEmpty,
+        strings = strings,
+        onSelectTab = { controller.activeTab = it },
+        onCommand = { controller.dispatch(it) },
+        onJumpEmptySlot = { controller.jumpToFirstEmptySlot() },
+        onEnterAction = { controller.onEnterPressed() },
+        gridCollapsed = controller.keyboardCollapsedByHardware,
+        onExpandGrid = { controller.keyboardCollapsedByHardware = false },
+        errorStatusText = controller.enterErrorStatus,
+        enterShakeTick = controller.enterShakeTick,
+    ) { strip, grid ->
+        AdaptiveInputLayout(
+            modifier = modifier,
+            keyboardVisible = controller.keyboardVisible,
+            collapsed = controller.keyboardCollapsedByHardware,
+            strip = strip,
+            grid = grid,
+            topBar = {
+                InputTopBar(
+                    strings = strings,
+                    keyboardVisible = controller.keyboardVisible && !controller.keyboardCollapsedByHardware,
+                    showFallbackClear = !controller.keyboardVisible && !controller.editorState.isEmpty,
+                    onClearAll = { controller.dispatch(EditorCommand.ClearAll) },
+                    onToggleKeyboard = { controller.toggleOnScreenKeyboard() },
+                    onOpenExamples = onOpenExamples,
+                    onOpenHistory = onOpenHistory,
+                    onOpenSettings = onOpenSettings,
+                )
+            },
+        ) { body, compact ->
+            InputContentBody(
+                controller = controller,
                 strings = strings,
-                keyboardVisible = controller.keyboardVisible && !controller.keyboardCollapsedByHardware,
-                showFallbackClear = !controller.keyboardVisible && !controller.editorState.isEmpty,
-                onClearAll = { controller.dispatch(EditorCommand.ClearAll) },
-                onToggleKeyboard = { controller.toggleOnScreenKeyboard() },
                 onOpenExamples = onOpenExamples,
-                onOpenHistory = onOpenHistory,
-                onOpenSettings = onOpenSettings,
+                onPasteFromSystemClipboard = onPasteFromSystemClipboard,
+                modifier = body,
+                compact = compact,
             )
-        },
-        bottomBar = { InputKeyboard(controller, strings) },
-    ) { innerPadding ->
-        InputContentBody(
-            controller = controller,
-            strings = strings,
-            onOpenExamples = onOpenExamples,
-            onPasteFromSystemClipboard = onPasteFromSystemClipboard,
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = FluidSpacing.Screen),
-        )
-    }
-}
-
-@Composable
-private fun InputKeyboard(controller: RustMathController, strings: UiStrings) {
-    val motionScale = LocalMotionScale.current
-    AnimatedVisibility(
-        visible = controller.keyboardVisible,
-        enter = expandVertically(FluidMotion.Sheet.spec(motionScale, IntSize.VisibilityThreshold)) +
-            fadeIn(FluidMotion.NavFade.float(motionScale)),
-        exit = shrinkVertically(FluidMotion.Sheet.spec(motionScale, IntSize.VisibilityThreshold)) +
-            fadeOut(FluidMotion.NavFade.float(motionScale)),
-    ) {
-        MathKeyboard(
-            activeTab = controller.activeTab,
-            locale = controller.locale,
-            validation = controller.validation,
-            capabilities = controller.capabilities,
-            isFormulaEmpty = controller.editorState.isEmpty,
-            strings = strings,
-            onSelectTab = { controller.activeTab = it },
-            onCommand = { controller.dispatch(it) },
-            onJumpEmptySlot = { controller.jumpToFirstEmptySlot() },
-            onEnterAction = { controller.onEnterPressed() },
-            gridCollapsed = controller.keyboardCollapsedByHardware,
-            onExpandGrid = { controller.keyboardCollapsedByHardware = false },
-            errorStatusText = controller.enterErrorStatus,
-            enterShakeTick = controller.enterShakeTick,
-        )
+        }
     }
 }
 
 @Composable
 private fun InputContentBody(
+    compact: Boolean,
     controller: RustMathController,
     strings: UiStrings,
     onOpenExamples: () -> Unit,
@@ -157,6 +133,7 @@ private fun InputContentBody(
         InputFormulaRow(controller, strings) {
             InputStatusHeader(
                 isEmpty = editorState.isEmpty,
+                compact = compact,
                 nodeKind = controller.liveParse?.nodeKind,
                 strings = strings,
                 onPasteFromSystemClipboard = onPasteFromSystemClipboard,
@@ -194,6 +171,7 @@ private fun InputContentBody(
 
 @Composable
 private fun InputStatusHeader(
+    compact: Boolean,
     isEmpty: Boolean,
     nodeKind: String?,
     strings: UiStrings,
@@ -204,12 +182,19 @@ private fun InputStatusHeader(
         horizontalArrangement = Arrangement.SpaceBetween,
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Text(
-            text = if (isEmpty) strings.problemPlaceholder else strings.nodeKindLabel(nodeKind),
-            modifier = Modifier.weight(1f, fill = false),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        // A multiline hint next to Paste can push the whole editor below the fold.
+        if (isEmpty && compact) {
+            Spacer(Modifier.weight(1f))
+        } else {
+            Text(
+                text = if (isEmpty) strings.problemPlaceholder else strings.nodeKindLabel(nodeKind),
+                modifier = Modifier.weight(1f, fill = false),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = if (compact) 1 else Int.MAX_VALUE,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
         if (isEmpty) {
             TextButton(
                 onClick = onPasteFromSystemClipboard,

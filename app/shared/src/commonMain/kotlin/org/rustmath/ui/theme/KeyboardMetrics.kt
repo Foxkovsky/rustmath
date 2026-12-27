@@ -6,6 +6,10 @@ import androidx.compose.ui.unit.sp
 internal object KeyboardMetrics {
     val Gap = FluidSpacing.Tight
     val Side = FluidSpacing.Tight
+    val SidePanelWidth = 320.dp
+    val EditorPanelWidth = 280.dp
+    val SidePanelMaxWidth = 500.dp
+    val StackedHeight = 504.dp
     val Preview = 52.dp
     val PopupGap = FluidSpacing.Small
     val PopupPadding = FluidSpacing.Tight

@@ -93,6 +93,9 @@ class UiGalleryTest {
         pair("steps") { strings ->
             StepsScreen(quadratic, 0, strings, {}, {}, {}, onOpenInEditor = {})
         }
+        pair("landscape", LocaleDto.RU, width = 680, height = 272, fontScale = 1.4f) { strings ->
+            InputScreen(controller(LocaleDto.RU, quadratic), strings, {}, {}, {}, {})
+        }
         pair("functions", LocaleDto.RU, width = 320, height = 336, fontScale = 2f) { strings ->
             MathKeyboard(
                 KeyboardTab.FUNCTIONS, LocaleDto.RU, InputValidation.Empty,

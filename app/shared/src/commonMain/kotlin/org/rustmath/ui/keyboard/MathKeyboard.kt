@@ -1,12 +1,13 @@
 package org.rustmath.ui.keyboard
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -25,6 +26,7 @@ import org.rustmath.editor.model.InputValidation
 import org.rustmath.model.LocaleDto
 import org.rustmath.ui.i18n.UiStrings
 import org.rustmath.ui.theme.FluidElevation
+import org.rustmath.ui.theme.FluidSize
 import org.rustmath.ui.theme.FluidSpacing
 import org.rustmath.ui.theme.KeyboardMetrics
 import org.rustmath.ui.theme.LocalSemanticColors
@@ -52,6 +54,7 @@ fun MathKeyboard(
     errorStatusText: String? = null,
     enterShakeTick: Int = 0,
     onInspectKeyBounds: ((String, Rect) -> Unit)? = null,
+    layout: (@Composable (strip: @Composable () -> Unit, grid: @Composable () -> Unit) -> Unit)? = null,
 ) {
     var sheetState by remember { mutableStateOf(KeyboardSheetState(activeTab = activeTab)) }
 
@@ -77,6 +80,71 @@ fun MathKeyboard(
         )
     }
 
+    val strip: @Composable () -> Unit = {
+        KeyboardTopStrip(
+            validation = validation,
+            capabilities = capabilities,
+            isFormulaEmpty = isFormulaEmpty,
+            errorStatusText = errorStatusText,
+            strings = strings,
+            showExpandKeyboard = gridCollapsed && onExpandGrid != null,
+            onExpandKeyboard = onExpandGrid,
+            onJumpEmptySlot = onJumpEmptySlot,
+            onCommand = onCommand,
+        )
+    }
+    val grid: @Composable () -> Unit = {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            // Compress only the four gaps. Key and control targets keep their full height.
+            val gap = ((maxHeight - FluidSize.TouchTarget * 5) / 4).coerceIn(FluidSpacing.None, KeyboardMetrics.Gap)
+            Column(Modifier.fillMaxWidth().padding(horizontal = KeyboardMetrics.Side)) {
+                KeyboardTouchSurface(
+                    rows = rows,
+                    rowGap = gap,
+                    selectionActive = capabilities.hasSelection,
+                    shiftMode = sheetState.shiftMode,
+                    onCommitKey = { spec, variant, nowMs ->
+                        if (spec.keyId == KeyId.SHIFT && variant == null) {
+                            updateSheetState(KeyboardGeometry.onShiftTap(sheetState, nowMs))
+                        } else {
+                            val cmd = variant?.command() ?: spec.primaryCommand()
+                            onCommand(cmd)
+                            updateSheetState(KeyboardGeometry.onContentKeyCommitted(sheetState, spec.autoReturnSheet))
+                        }
+                    },
+                    onInspectKeyBounds = onInspectKeyBounds,
+                )
+                Spacer(Modifier.height(gap))
+                KeyboardControlRow(
+                    sheetState = sheetState,
+                    validation = validation,
+                    enterShakeTick = enterShakeTick,
+                    strings = strings,
+                    onSheetKeyTap = { owned, nowMs ->
+                        updateSheetState(KeyboardGeometry.onSheetKeyTap(sheetState, owned, nowMs))
+                    },
+                    onSheetKeyLongPress = { owned ->
+                        updateSheetState(KeyboardGeometry.onSheetKeyLongPress(sheetState, owned))
+                    },
+                    onCommand = onCommand,
+                    onEnterAction = onEnterAction,
+                    onInspectKeyBounds = onInspectKeyBounds,
+                )
+            }
+        }
+    }
+    if (layout != null) {
+        layout(strip, grid)
+    } else {
+        KeyboardDock(modifier) {
+            strip()
+            if (!gridCollapsed) PaddedGrid(grid)
+        }
+    }
+}
+
+@Composable
+internal fun KeyboardDock(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Surface(
         color = LocalSemanticColors.current.keyboardBase,
         tonalElevation = FluidElevation.Flat,
@@ -87,58 +155,11 @@ fun MathKeyboard(
                 .fillMaxWidth()
                 .navigationBarsPadding()
                 .padding(bottom = FluidSpacing.Small),
-        ) {
-            KeyboardTopStrip(
-                validation = validation,
-                capabilities = capabilities,
-                isFormulaEmpty = isFormulaEmpty,
-                errorStatusText = errorStatusText,
-                strings = strings,
-                showExpandKeyboard = gridCollapsed && onExpandGrid != null,
-                onExpandKeyboard = onExpandGrid,
-                onJumpEmptySlot = onJumpEmptySlot,
-                onCommand = onCommand,
-            )
-
-            if (!gridCollapsed) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = KeyboardMetrics.Side, vertical = KeyboardMetrics.Gap),
-                ) {
-                    KeyboardTouchSurface(
-                        rows = rows,
-                        selectionActive = capabilities.hasSelection,
-                        shiftMode = sheetState.shiftMode,
-                        onCommitKey = { spec, variant, nowMs ->
-                            if (spec.keyId == KeyId.SHIFT && variant == null) {
-                                updateSheetState(KeyboardGeometry.onShiftTap(sheetState, nowMs))
-                            } else {
-                                val cmd = variant?.command() ?: spec.primaryCommand()
-                                onCommand(cmd)
-                                updateSheetState(KeyboardGeometry.onContentKeyCommitted(sheetState, spec.autoReturnSheet))
-                            }
-                        },
-                        onInspectKeyBounds = onInspectKeyBounds,
-                    )
-                    Spacer(Modifier.height(KeyboardMetrics.Gap))
-                    KeyboardControlRow(
-                        sheetState = sheetState,
-                        validation = validation,
-                        enterShakeTick = enterShakeTick,
-                        strings = strings,
-                        onSheetKeyTap = { owned, nowMs ->
-                            updateSheetState(KeyboardGeometry.onSheetKeyTap(sheetState, owned, nowMs))
-                        },
-                        onSheetKeyLongPress = { owned ->
-                            updateSheetState(KeyboardGeometry.onSheetKeyLongPress(sheetState, owned))
-                        },
-                        onCommand = onCommand,
-                        onEnterAction = onEnterAction,
-                        onInspectKeyBounds = onInspectKeyBounds,
-                    )
-                }
-            }
-        }
+        ) { content() }
     }
+}
+
+@Composable
+internal fun PaddedGrid(content: @Composable () -> Unit) {
+    Box(Modifier.fillMaxWidth().padding(vertical = KeyboardMetrics.Gap)) { content() }
 }
