@@ -1,8 +1,8 @@
 //! End-to-end coverage for single-parameter 2x2 and 3x3 linear systems (M2-13b).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 use math_core::ast::{
-    Answer, ConditionalBranch, Confidence, Constraint, Expr, Guard, MethodId, Obligation, Opts,
-    RelOp, Solution, SymbolId, Unsupported,
+    Answer, Completeness, ConditionalBranch, Confidence, Constraint, Expr, Guard, MethodId,
+    Obligation, Opts, RelOp, Solution, SymbolId,
 };
 use math_core::num::{Int, Rat};
 use math_core::poly::multivar::MultiPoly;
@@ -328,9 +328,78 @@ fn det_a2_plus_1_instantiations_match_numeric() {
     }
 }
 #[test]
-fn irreducible_real_det_rejected() {
-    assert_eq!(
-        solve(&expr(DET_IRRATIONAL), &opts(&["x", "y"])),
-        Err(Unsupported::OutOfScope("det_irreducible_over_q"))
-    );
+fn irrational_singularities_and_regular_solution_are_exact() {
+    use math_core::poly::rational::extract_multivar_rational;
+    let solution = solve_system(DET_IRRATIONAL, &["x", "y"]);
+    assert!(verify(&solution).passed());
+    assert_eq!(solution.confidence, Confidence::Proved);
+    let branches = branches(&solution);
+    assert_eq!(branches.len(), 2);
+
+    let poly = |s| MultiPoly::from_expr(&expr(s)).unwrap().unwrap();
+    let det = poly("{a^2-2}");
+    for branch in branches {
+        let guards = branch.condition.guards();
+        assert_eq!(guards.len(), 1);
+        let guard = guards.first().unwrap();
+        assert_eq!(
+            MultiPoly::from_expr(guard.lhs()).unwrap().as_ref(),
+            Some(&det)
+        );
+    }
+    let branch = |op| {
+        branches
+            .iter()
+            .find(|b| b.condition.guards().first().unwrap().op() == op)
+            .unwrap()
+    };
+    // At either root of a² = 2, the second left side is a times the
+    // first, but the right sides would then require a = 1.
+    assert!(matches!(
+        &*branch(RelOp::Eq).answer,
+        Answer::NoSolution { .. }
+    ));
+    let Answer::SystemSolution {
+        assignments,
+        free_vars,
+        completeness: Completeness::Complete,
+        ..
+    } = &*branch(RelOp::Neq).answer
+    else {
+        panic!("expected a complete regular solution");
+    };
+    assert!(free_vars.is_empty());
+    assert_eq!(assignments.len(), 2);
+    for (name, expected) in [("x", "{a-1}"), ("y", "{a-2}")] {
+        let (num, den) = extract_multivar_rational(&assignments[&SymbolId::new(name)])
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            num.checked_mul(&det).unwrap(),
+            poly(expected).checked_mul(&den).unwrap()
+        );
+    }
+}
+
+#[test]
+fn irrational_system_rejects_a_wrong_assignment_or_omitted_singularities() {
+    let solution = solve_system(DET_IRRATIONAL, &["x", "y"]);
+    let mut missing = solution.clone();
+    let Answer::Conditional { branches } = &mut missing.answer else {
+        unreachable!()
+    };
+    branches.retain(|b| !matches!(&*b.answer, Answer::NoSolution { .. }));
+    assert_eq!(branches.len(), 1);
+    assert!(!verify(&missing).passed());
+
+    let mut changed = solution;
+    let Answer::Conditional { branches } = &mut changed.answer else {
+        unreachable!()
+    };
+    for branch in branches {
+        if let Answer::SystemSolution { assignments, .. } = &mut *branch.answer {
+            assignments.insert(SymbolId::new("x"), Expr::int(0));
+        }
+    }
+    assert!(!verify(&changed).passed());
 }
