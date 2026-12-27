@@ -67,3 +67,47 @@ fn request_a_sign_table_or_require_full_rational_analysis() -> Result {
     }
     Ok(())
 }
+
+#[test]
+fn sharp_bounds_with_and_without_attainment() -> Result {
+    let mut c = Client::new()?;
+    let result = c.call(
+        "analyze",
+        json!({
+            "expression":"x+1/x","assumptions":["x>0",r"x\ne 1"],
+            "goal":"bounds","detail":"proof"
+        }),
+    )?;
+    assert_eq!(result["status"], "certified");
+    assert_eq!(result["claim"]["goal"], "bounds");
+    assert_eq!(
+        result["infimum"],
+        json!({
+            "kind":"finite","value":"2","exact":"2","attained":false,"optimizers":r"\varnothing"
+        })
+    );
+    assert_eq!(result["supremum"], json!({"kind":"unbounded"}));
+    let mut req = result["claim"].clone();
+    req["certificate"] = result["certificate"].clone();
+    let replay = c.call("verify_certificate", req.clone())?;
+    assert_eq!(replay["infimum"], result["infimum"]);
+    for (field, val) in [
+        ("goal", json!("analysis")),
+        ("right", json!("x")),
+        ("at", json!("0")),
+        ("assumptions", json!(["x>0"])),
+        ("variables", json!(["x"])),
+    ] {
+        let mut bad = req.clone();
+        bad[field] = val;
+        c.invoke("verify_certificate", bad, true)?;
+    }
+    req["certificate"]["claim"]["infimum"]["value"]["value"] = json!("1");
+    c.invoke("verify_certificate", req, true)?;
+    let v = c.call("analyze", json!({"expression":"x^2+2/x^2","goal":"bounds"}))?;
+    assert_eq!(v["infimum"]["attained"], true);
+    let at = &v["infimum"]["exact"];
+    let sq = c.call("evaluate", json!({"expression":"x^2","at":at}))?;
+    assert_eq!(sq["value"], "8");
+    Ok(())
+}

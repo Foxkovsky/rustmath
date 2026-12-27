@@ -146,6 +146,21 @@ the specified test families. They are separate from book coverage.
   local minima, 189 strict local maxima and 122 isolated points.
   Replay rejected 3,338 alterations of cells or root coverage.
 
+- Global bounds, shuffle seed `0x5D1A12FE`. For `u=x−d/x` with
+  `d ∈ {1,2,3,5}`, each open half-axis has an explicit inverse branch
+  `(u ± sqrt(u²+4d))/2`. Test `u`, `u²`, `1/u`, `1/(1+u²)`, `u+2/u`,
+  `(u²−2)²` and `u/(1+u²)` on 14 restricted domains with two input forms,
+  one with a canceled factor `x²−d`. An independent reader parses the
+  original LaTeX and displayed answers. The oracle uses the images of
+  elementary intervals cut at 0, ±1, ±√2 and ±2 and exact comparisons
+  of signed squared values. SymPy isolates irreducible factors and
+  resolves the original domains and all optimizing arguments. All 784
+  requests agreed on 34,526 refined cells, with 92 empty domains, 328
+  infinite bounds, 396 unattained and 660 attained finite bounds. Of
+  the latter, 492 had multiple optimizers. The oracle checked 2,112
+  displayed values and exact descriptors. Replay rejected all 4,008
+  mutations of sharpness, finiteness, emptiness or root coverage.
+
 ## Checker isolation
 
 At `74e60777`, before separating historical replay, the `math-cert`

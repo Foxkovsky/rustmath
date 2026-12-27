@@ -19,6 +19,7 @@
 mod affine;
 mod analysis;
 mod bind;
+mod bounds;
 mod chain;
 mod compose;
 mod error;
@@ -42,6 +43,7 @@ pub use analysis::{
     AnalysisConclusion, AnalysisStatement, CheckedAnalysis, Direction, EndBehavior, Infinity,
     Variation, VerticalAsymptote,
 };
+pub use bounds::{Bound, Bounds, BoundsConclusion, CheckedBounds};
 pub use chain::{CaseCheck, Chain, ChainCheck, ChainIssue, Link, LinkCheck};
 pub use error::{Error, Result};
 pub use evaluate::{Computation, Evaluation};
@@ -51,6 +53,7 @@ pub use linear::{CheckedLinear, LinearConclusion, LinearSpace, LinearStatement};
 pub use math_algebra::{Enclosure, Q as Rational};
 pub use math_cert::linear::Certificate as LinearCertificate;
 pub use math_cert::real::analysis::Certificate as AnalysisCertificate;
+pub use math_cert::real::bounds::Certificate as BoundsCertificate;
 pub use math_cert::real::image::Certificate as ValueCertificate;
 pub use math_cert::{
     CertError,

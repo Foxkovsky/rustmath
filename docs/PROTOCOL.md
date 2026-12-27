@@ -99,7 +99,7 @@ accepting the answer.
 | `verify_step` | Assess a proposition and its optional reason separately |
 | `verify_chain` | Verify a proof graph, case coverage, filters and final answer |
 | `solve` | Compute all true points of a real predicate, or solve an affine system with `variables` |
-| `analyze` | Check signs of a scalar or study a rational function on a restricted domain |
+| `analyze` | Check signs, rational function variation or sharp global bounds on a restricted domain |
 | `differentiate` | Compute or verify the derivative of a rational function with its original domain |
 | `simplify`, `transform` | Generate or check a rational rewrite with domain restrictions |
 | `verify_certificate` | Independently replay the supplied certificate against a separately specified question |
@@ -248,6 +248,20 @@ exposes the table, boundary points and extension. Fields prefixed by
 `intrinsic_` describe the input before imposing caller assumptions.
 One missing side of a vertical asymptote means the admitted domain
 cannot approach the pole from that side.
+
+## Global bounds
+
+```json
+{"name":"analyze","arguments":{"expression":"x+1/x","assumptions":["x>0","x\\ne 1"],"goal":"bounds","detail":"proof"}}
+```
+
+The result has a finite `infimum` of 2 with `attained=false`, an empty
+`optimizers` set and an unbounded `supremum`. Removing the second assumption
+makes the lower bound a minimum at 1. Each finite bound has a readable
+`value` and a reusable `exact` LaTeX argument for `evaluate`. The result
+`kind="empty"` has neither bound. Always check `status` first. The proof
+covers [both bounds and attainment](CERTIFICATES.md#version-2-global-bounds).
+Pass the fields of `claim` with `certificate` to `verify_certificate`.
 
 ## Exact substitution
 

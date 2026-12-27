@@ -82,7 +82,7 @@ impl ExactReal {
         Ok(at)
     }
 
-    fn point(&self, b: &mut Budget) -> Result<Point> {
+    pub(crate) fn point(&self, b: &mut Budget) -> Result<Point> {
         b.work(1)?;
         if let Some(q) = self.as_rational() {
             b.bits(q.bits())?;

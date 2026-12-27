@@ -93,20 +93,40 @@ impl Session {
     /// derivative, the reduced denominator and the caller's assumptions.
     pub fn analyze(&self, source: &str, b: &mut Budget) -> Result<CheckedAnalysis> {
         let expr = self.interpret(source, b)?;
-        let request = bind::request(self, Goal::Sign, std::slice::from_ref(&expr), b)?;
+        let evidence = self.variation_table(&expr, b)?;
+        self.finish_analysis(&expr, evidence, b)
+    }
+
+    pub(crate) fn variation_table(&self, expr: &Expr, b: &mut Budget) -> Result<Certificate> {
+        let request = bind::request(self, Goal::Sign, std::slice::from_ref(expr), b)?;
         let partition =
-            math_algebra::cover_variation(&expr, self.context.assumptions(), &request.variable, b)?;
+            math_algebra::cover_variation(expr, self.context.assumptions(), &request.variable, b)?;
         let witness = bind::witness(partition, b)?;
         let report = proof::metered(b, |limits, charge| {
             analysis::replay_with(&request, &witness, limits, charge)
         })?;
-        let evidence = Certificate {
+        Ok(Certificate {
             version: real::VERSION,
             request,
             witness,
             report,
-        };
-        self.finish_analysis(&expr, evidence, b)
+        })
+    }
+
+    pub(crate) fn analysis_statement(
+        &self,
+        expr: &Expr,
+        request: &real::Request,
+        goal: &'static str,
+        b: &mut Budget,
+    ) -> Result<AnalysisStatement> {
+        Ok(AnalysisStatement {
+            mode: request.mode,
+            variable: Self::target_latex(&request.variable, b)?,
+            goal,
+            left: latex(expr, b)?,
+            assumptions: self.premises_latex(b)?,
+        })
     }
 
     /// Check the expanded claim without executing any program definitions.
@@ -134,13 +154,7 @@ impl Session {
         b: &mut Budget,
     ) -> Result<CheckedAnalysis> {
         let request = &evidence.request;
-        let statement = AnalysisStatement {
-            mode: request.mode,
-            variable: Self::target_latex(&request.variable, b)?,
-            goal: "analysis",
-            left: latex(expr, b)?,
-            assumptions: self.premises_latex(b)?,
-        };
+        let statement = self.analysis_statement(expr, request, "analysis", b)?;
         let report = &evidence.report;
         let line = Line::render(&report.cells, &evidence.witness.points, b)?;
         let conclusion = project(&line, report.extension.as_ref(), &request.variable, b)?;

@@ -222,6 +222,41 @@ when displaying or reusing this result.
 An inconsistent premise set gives `Unknown`. A consistent premise set may
 still leave an empty function domain. This is a checked empty domain.
 
+## Global bounds
+
+`Session::bounds` computes the exact infimum and supremum of a rational
+function over the domain left by the caller's assumptions and all
+original exclusions. A finite bound can be sharp even if the function
+never takes that value. `optimizers` contains every argument of attainment.
+
+```rust
+use rustmath::{Bound, Bounds, Session};
+let s = Session::default();
+let b = &mut s.budget();
+let s = s.assuming("x>0", b)?.assuming(r"x\ne 1", b)?;
+let v = s.bounds("x+1/x", b)?;
+if let Bounds::Nonempty {
+    infimum: Bound::Finite { value, attained, optimizers, .. },
+    supremum: Bound::Unbounded,
+} = &v.conclusion().result {
+    assert_eq!(value, "2");
+    assert!(!attained);
+    assert_eq!(optimizers, r"\varnothing");
+}
+let wire = v.export(b)?;
+let same = s.verify_bounds_certificate(&v.statement().left, &wire, b)?;
+assert_eq!(same, v);
+# Ok::<(), rustmath::Error>(())
+```
+
+`Bounds::Empty` has no bounds. Check `status` before using it. Inconsistent
+assumptions give `Unknown`. For a finite bound `infimum(b)?` or
+`supremum(b)?` returns a reusable `Some(ExactReal)` regardless of attainment.
+Both an infinite bound and an empty domain return `None`. The
+[checker](CERTIFICATES.md#version-2-global-bounds) derives every attaining
+cell from the original question, so no search for images is needed
+during external replay.
+
 ## Rational enclosures
 
 `Enclosure::new(lo, hi)` accepts ordered `Rational` endpoints, including

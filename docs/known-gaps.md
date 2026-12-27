@@ -69,7 +69,9 @@ See the [source inventory](MEASUREMENTS.md#checker-isolation) for counts.
   a rational or a selected algebraic point. [Rational analysis](RUST_API.md#rational-function-analysis)
   gives a joint table with derivative signs, holes, poles and polynomial
   behavior at infinity. The library projects local extrema and connected
-  variation intervals from it.
+  variation intervals from it. [Global bounds](RUST_API.md#global-bounds)
+  include exact infima, suprema and full sets of optimizers on the same
+  rational fragment. General multivariate optimization remains open.
 - The [program interpreter](LATEX.md) supports captured and delayed
   definitions, lexical closures, local bindings, strict lists, composition,
   mapping, first-order structural replacement and bounded recursion. Branches require closed rational

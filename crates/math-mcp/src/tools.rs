@@ -35,7 +35,7 @@ fn info() -> Value {
         "status":"ok","input":"latex","default_interpretation":"school","interpretations":["school","programmable"],
         "tools":catalog::list().iter().map(|t|t["name"].clone()).collect::<Vec<_>>(),
         "domain":"one real variable or a real affine system with explicit ordered variables and rational coefficients",
-        "supported":["rational variation and sign tables","rational evaluation at exact algebraic points","exact rectangular linear systems with checked free coordinates","integer powers","outer absolute value or principal square root of a rational function",
+        "supported":["sharp global bounds and attaining sets of rational functions","rational variation and sign tables","rational evaluation at exact algebraic points","exact rectangular linear systems with checked free coordinates","integer powers","outer absolute value or principal square root of a rational function",
             "standalone ordered-field Lean 4 proof candidates","single-pass first-order structural replacement","scoped definitions and lexical closures","strict lists, map and composition","bounded recursion",
             "comparisons and three-valued logic","exact real solutions","scoped proof graphs","verified step and chain repairs","rational simplification","rational derivatives with domain checks"],
         "limits":{"frame_bytes":crate::wire::MAX_LINE,"response_bytes":crate::wire::MAX_OUTPUT,
@@ -50,6 +50,7 @@ fn info() -> Value {
                 {"kind":"filter","from":1,"to":"x=2"}]}},
             {"name":"evaluate","arguments":{"interpretation":"programmable","expression":r"\operatorname{map}(x\mapsto x^2,\operatorname{list}(1,2,3))"}},
             {"name":"evaluate","arguments":{"expression":"1/(x-3)","at":r"\sqrt{2}","detail":"proof"}},
+            {"name":"analyze","arguments":{"expression":"x+1/x","assumptions":["x>0",r"x\ne 1"],"goal":"bounds"}},
             {"name":"analyze","arguments":{"expression":"x+1/x","assumptions":["x>0"],"goal":"analysis"}},
             {"name":"simplify","arguments":{"expression":r"\frac{x^2-1}{x-1}"}}
         ],
@@ -181,12 +182,13 @@ fn analyze(
 ) -> Result<Value> {
     match goal {
         Some("sign") => {}
+        Some("bounds") => return view.bound(&s.bounds(expr, b)?, b),
         None | Some("analysis") => match s.analyze(expr, b) {
             Ok(analysis) => return view.analysis(&analysis, b),
             Err(Error::Unsupported(_)) if goal.is_none() => {}
             Err(e) => return Err(e),
         },
-        _ => return Err(Error::Invalid("expected analysis or sign")),
+        _ => return Err(Error::Invalid("expected analysis, bounds or sign")),
     }
     Ok(view.checked(&s.run(Query::sign(expr), b)?))
 }
@@ -233,16 +235,17 @@ fn system(s: &Session, name: &str, args: &Value, view: &View, b: &mut Budget) ->
 }
 
 fn evidence(s: &Session, name: &str, args: &Value, view: &View, b: &mut Budget) -> Result<Value> {
-    if name == "verify_certificate" && args["goal"] == "analysis" {
+    if name == "verify_certificate" && (args["goal"] == "analysis" || args["goal"] == "bounds") {
         if args.get("right").is_some() {
             return Err(Error::Invalid("expected a single scalar analysis claim"));
         }
-        let claim = s.verify_analysis_certificate(
-            field(args, "left")?,
-            &args["certificate"].to_string(),
-            b,
-        )?;
-        return view.analysis(&claim, b);
+        let source = field(args, "left")?;
+        let wire = args["certificate"].to_string();
+        return if args["goal"] == "bounds" {
+            view.bound(&s.verify_bounds_certificate(source, &wire, b)?, b)
+        } else {
+            view.analysis(&s.verify_analysis_certificate(source, &wire, b)?, b)
+        };
     }
     let q = Query {
         goal: read(args, "goal")?.ok_or(Error::Invalid("missing goal"))?,
