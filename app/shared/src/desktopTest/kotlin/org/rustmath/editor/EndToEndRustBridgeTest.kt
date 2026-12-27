@@ -1,5 +1,9 @@
 package org.rustmath.editor
 
+import java.io.File
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -7,15 +11,15 @@ import org.rustmath.bridge.NativeSolverClient
 import org.rustmath.editor.headless.HeadlessEditorSession
 import org.rustmath.editor.io.ProtocolSerializer
 import org.rustmath.editor.io.TextToAstParser
+import org.rustmath.model.DisplayNodeKindDto
 import org.rustmath.model.ErrorCodeDto
 import org.rustmath.model.LocaleDto
+import org.rustmath.model.RelOpDto
 import org.rustmath.model.SolveRequest
 import org.rustmath.model.SolverJson
+import org.rustmath.model.StepDetailDto
+import org.rustmath.model.TextSpanDto
 import org.rustmath.model.extractCandidateVariables
-import java.io.File
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 
 /**
  * End-to-end JVM integration tests driving the real compiled `librustmath_bridge.so`
@@ -90,6 +94,57 @@ class EndToEndRustBridgeTest {
             }
         }
     }
+
+    @Test
+    fun parameterSystemsKeepTheirMatrixAndFreeCoordinateExclusionsAcrossLocales() {
+        val line = "1 / x -> + 1 / y -> = 1 sys2 a / x -> + a / y -> = b"
+        val tasks = mapOf(
+            "a * x + b * y = 2 sys2 x + y = 3" to "system_parameter_minors",
+            line to "system_reciprocal_minors",
+            "1 / x -> + 1 / y -> = a sys2 1 / x -> - 1 / y -> = b" to "system_reciprocal_minors",
+        )
+        for ((script, rule) in tasks) {
+            val session = HeadlessEditorSession()
+            session.runScript(script)
+            val protocol = session.toProtocol()
+            assertTrue(NativeSolverClient.parse(protocol).ok, "$script -> $protocol")
+            val captions = mutableSetOf<String>()
+            for (locale in LocaleDto.entries) {
+                val response = NativeSolverClient.solve(SolveRequest(protocol, locale = locale))
+                assertTrue(response.ok && response.verify.passed, "$protocol ($locale) ${response.error}")
+                val (first, split) = response.steps
+                assertEquals(rule, first.whyId, protocol)
+                assertTrue(rule in response.theoryCards, "$locale $rule")
+                assertTrue(captions.add(first.text), "$locale ${first.text}")
+                assertEquals(2, first.titleSpans.count { it is TextSpanDto.Math })
+                val matrix = first.afterDisplay?.node as DisplayNodeKindDto.Matrix
+                assertEquals(2, matrix.augmentedCol)
+                assertEquals(listOf(3, 3), matrix.rows.map { it.size })
+                assertEquals(matrix, split.beforeDisplay?.node)
+                assertEquals(matrix, split.afterDisplay?.node)
+                val lines = (first.detail as StepDetailDto.Calculations).lines
+                assertEquals(3, lines.size)
+                assertTrue(lines.all { it.lhs != null && it.formula != null && it.chain.isNotEmpty() })
+                assertTrue(split.detail is StepDetailDto.CaseSplit && response.branches.isNotEmpty())
+                if (script == line) {
+                    val family = response.branches.single { branch ->
+                        branch.steps.any { it.whyId == "system_reciprocal_line" }
+                    }
+                    val limits = exclusionsOfY(family.domainSpans)
+                    assertTrue(limits.containsAll(setOf("0", "1")), "$protocol $limits")
+                    assertTrue(exclusionsOfY(response.answerSpans).containsAll(limits))
+                }
+            }
+        }
+    }
+
+    private fun exclusionsOfY(spans: List<TextSpanDto>): Set<String> =
+        spans.filterIsInstance<TextSpanDto.Math>().mapNotNull { math ->
+            val rel = math.display.node as? DisplayNodeKindDto.Rel ?: return@mapNotNull null
+            val lhs = rel.left.node as? DisplayNodeKindDto.Atom
+            if (rel.op != RelOpDto.NEQ || lhs?.text != "y") return@mapNotNull null
+            (rel.right.node as? DisplayNodeKindDto.Atom)?.text
+        }.toSet()
 
     @Test
     fun needsAssumptionCandidateExtractionResolvesParametricInequality() {

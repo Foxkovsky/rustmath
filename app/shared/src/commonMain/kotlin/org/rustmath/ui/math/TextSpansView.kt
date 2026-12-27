@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.TextUnit
 import org.rustmath.model.DisplayNodeKindDto
 import org.rustmath.model.TextSpanDto
 import org.rustmath.ui.MathLayout
+import org.rustmath.ui.overflowScroll
 import org.rustmath.ui.scrollableMath
 import org.rustmath.ui.theme.FluidSpacing
 import org.rustmath.ui.theme.mathMetrics
@@ -102,27 +103,26 @@ private fun TextSpansLine(
                 val start = index
                 val end = spans.mathRunEnd(start)
                 if (end > start) {
-                    MathLayout {
+                    val prefix = spans[start]
+                    if (prefix is TextSpanDto.Text && prefix.isNoteStart()) {
+                        // Wrap the entire parenthetical note. Its label and closing mark follow
+                        // the paragraph direction, while the variable list stays left to right.
                         Row(
-                            modifier = if (scrollMath) Modifier.scrollableMath(rememberScrollState()) else Modifier,
+                            modifier = if (scrollMath) Modifier.overflowScroll(rememberScrollState()) else Modifier,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            for (i in start until end) {
-                                when (val part = spans[i]) {
-                                    is TextSpanDto.Text -> DisplayText(
-                                        part.text, mathFontSize, textColor, fontWeight = mathFontWeight,
-                                    )
-                                    is TextSpanDto.Math -> DisplayFormulaView(
-                                        node = part.display,
-                                        fontSize = mathFontSize,
-                                        textColor = textColor,
-                                        fontWeight = mathFontWeight,
-                                        showDiffHighlights = showDiffHighlights,
-                                        modifier = Modifier.padding(horizontal = mathMetrics(mathFontSize).innerGap),
-                                    )
-                                }
-                            }
+                            Text(prefix.text, style = textStyle, color = textColor)
+                            FormulaRun(
+                                spans.subList(start + 1, end - 1), mathFontSize, textColor, mathFontWeight,
+                                showDiffHighlights, scrollMath = false,
+                            )
+                            Text((spans[end - 1] as TextSpanDto.Text).text, style = textStyle, color = textColor)
                         }
+                    } else {
+                        FormulaRun(
+                            spans.subList(start, end), mathFontSize, textColor, mathFontWeight,
+                            showDiffHighlights, scrollMath,
+                        )
                     }
                     index = end
                 } else {
@@ -138,6 +138,42 @@ private fun TextSpansLine(
             }
         }
     }
+}
+
+@Composable
+private fun FormulaRun(
+    parts: List<TextSpanDto>,
+    mathFontSize: TextUnit,
+    textColor: Color,
+    mathFontWeight: FontWeight,
+    showDiffHighlights: Boolean,
+    scrollMath: Boolean,
+) = MathLayout {
+    Row(
+        modifier = if (scrollMath) Modifier.scrollableMath(rememberScrollState()) else Modifier,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        for (part in parts) {
+            when (part) {
+                is TextSpanDto.Text -> DisplayText(
+                    part.text, mathFontSize, textColor, fontWeight = mathFontWeight,
+                )
+                is TextSpanDto.Math -> DisplayFormulaView(
+                    node = part.display,
+                    fontSize = mathFontSize,
+                    textColor = textColor,
+                    fontWeight = mathFontWeight,
+                    showDiffHighlights = showDiffHighlights,
+                    modifier = Modifier.padding(horizontal = mathMetrics(mathFontSize).innerGap),
+                )
+            }
+        }
+    }
+}
+
+private fun TextSpanDto.isNoteStart(): Boolean {
+    val prefix = (this as? TextSpanDto.Text)?.text?.trim() ?: return false
+    return prefix.startsWith('(') && (prefix.endsWith(':') || prefix.endsWith('：'))
 }
 
 private val INLINE_MATH_CONNECTORS = setOf("←", "↔", "→", "⇒", "⇔", ":", ",", "=", "≠", "≈", "<", ">", "≤", "≥")
@@ -163,6 +199,10 @@ internal fun splitSemicolonClauses(spans: List<TextSpanDto>): List<List<TextSpan
 
 // Keep coordinates, `f(0) = value`, and adjacent arrow/relation math connectors inside one LTR run.
 internal fun List<TextSpanDto>.mathRunEnd(start: Int): Int {
+    if (this[start].isNoteStart() && getOrNull(start + 1) is TextSpanDto.Math) {
+        val close = mathRunEnd(start + 1)
+        if (getOrNull(close) == TextSpanDto.Text(")")) return close + 1
+    }
     if (this[start] == TextSpanDto.Text("(") && getOrNull(start + 1) is TextSpanDto.Math &&
         (getOrNull(start + 2) as? TextSpanDto.Text)?.text?.trim() == "," &&
         getOrNull(start + 3) is TextSpanDto.Math && getOrNull(start + 4) == TextSpanDto.Text(")")

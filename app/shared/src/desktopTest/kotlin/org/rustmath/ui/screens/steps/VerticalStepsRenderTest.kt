@@ -31,7 +31,9 @@ import org.rustmath.model.StepDetailDto
 import org.rustmath.model.SubProofDto
 import org.rustmath.model.TextSpanDto
 import org.rustmath.state.HistoryEntry
+import org.rustmath.ui.ProvideAppLocale
 import org.rustmath.ui.i18n.uiStringsFor
+import org.rustmath.ui.motion.ProvideFluidMotion
 import org.rustmath.ui.screens.LiveResultCard
 import org.rustmath.ui.screens.StepsScreen
 import org.rustmath.ui.theme.RustMathTheme
@@ -118,6 +120,47 @@ class VerticalStepsRenderTest {
             render(rhs, "quotient").contentEquals(render(swapped, "quotient_swapped")),
             "Changing the order of the factors must change the rendered calculation",
         )
+    }
+
+    @Test
+    fun parameterSystemsShowAllMinorsAndKeepTheFreeDomainVisible() {
+        val direct = "{system({a*x+b*y=2},{x+y=3})}"
+        val reciprocal = "{system({frac({1},{x})+frac({1},{y})=1},{frac({a},{x})+frac({a},{y})=b})}"
+        for ((key, input) in mapOf("direct" to direct, "reciprocal" to reciprocal)) {
+            for (locale in listOf(LocaleDto.RU, LocaleDto.AR)) {
+                val result = NativeSolverClient.solve(SolveRequest(input, locale = locale))
+                assertTrue(result.ok && result.verify.passed, "$input ${result.error}")
+                val strings = uiStringsFor(locale)
+                val first = result.steps.first()
+                val calculations = first.detail as StepDetailDto.Calculations
+                val split = result.steps[1].detail as StepDetailDto.CaseSplit
+                for (theme in listOf(ThemeMode.LIGHT, ThemeMode.DARK)) {
+                    val name = "system_${key}_${locale.tag}_${theme.name.lowercase()}"
+                    fun screen(suffix: String, content: @Composable () -> Unit) =
+                        renderPng(name + suffix, width = 640, height = 2400, theme = theme) {
+                            ProvideAppLocale(locale) {
+                                ProvideFluidMotion(userMotionScale = 0f, content = content)
+                            }
+                        }
+                    fun solveView(suffix: String, response: SolveResponse) = screen(suffix) {
+                        StepsScreen(response, 0, strings, {}, {}, {}, expandAllSubstepsByDefault = true)
+                    }
+                    val full = solveView("", result)
+                    val altered = first.copy(detail = calculations.copy(lines = calculations.lines.dropLast(1)))
+                    val fewer = result.copy(steps = listOf(altered) + result.steps.drop(1))
+                    assertFalse(full.contentEquals(solveView("_missing_minor", fewer)), "$name last determinant")
+                    fun cases(suffix: String, response: SolveResponse) = screen(suffix) {
+                        CaseSplitDrilldownContent(split, response.branches, response.theoryCards, strings, {}, {})
+                    }
+                    val branches = cases("_cases", result)
+                    if (input == reciprocal) {
+                        val missing = result.branches.map { it.copy(domain = "", domainSpans = emptyList()) }
+                        val incomplete = cases("_missing_domain", result.copy(branches = missing))
+                        assertFalse(branches.contentEquals(incomplete), "$name free coordinate domain")
+                    }
+                }
+            }
+        }
     }
 
     @Test

@@ -82,6 +82,23 @@ class LayoutDirectionTest {
     }
 
     @Test
+    fun freeVariableNotesWrapWithTheirClosingParenthesis() {
+        val x = TextSpanDto.Math(DisplayNodeDto(DisplayNodeKindDto.Atom(AtomKindDto.SYMBOL, "x")))
+        val y = TextSpanDto.Math(DisplayNodeDto(DisplayNodeKindDto.Atom(AtomKindDto.SYMBOL, "y")))
+        for (prefix in listOf(" (free: ", " (свободные: ", " (حرة: ", " (自由：")) {
+            val free = listOf(x, TextSpanDto.Text(prefix), y, TextSpanDto.Text(")"), TextSpanDto.Text(", "), x)
+            assertEquals(1, free.mathRunEnd(0))
+            assertEquals(4, free.mathRunEnd(1), prefix)
+            val pair = listOf(TextSpanDto.Text(prefix), x, TextSpanDto.Text(", "), y, TextSpanDto.Text(")"))
+            assertEquals(5, pair.mathRunEnd(0))
+            assertEquals(0, pair.dropLast(1).mathRunEnd(0))
+        }
+        // A running sentence is still breakable prose even when it contains a formula.
+        val ordinary = listOf(TextSpanDto.Text("Assume ("), x, TextSpanDto.Text(")"))
+        assertEquals(0, ordinary.mathRunEnd(0))
+    }
+
+    @Test
     fun rowOperationAndImplicationArrowsStayGroupedInOneLtrRun() {
         val m = { label: String ->
             TextSpanDto.Math(DisplayNodeDto(DisplayNodeKindDto.Atom(AtomKindDto.SYMBOL, label)))
