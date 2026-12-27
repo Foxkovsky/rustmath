@@ -156,21 +156,8 @@ pub(super) fn exact_log(argument: &QuadSurd, base: &QuadSurd) -> Option<QuadSurd
     if !radix.is_positive() || radix.is_one() || !target.is_positive() {
         return None;
     }
-    let mut power = Rat::one();
-    for exponent in 0..=64i64 {
-        if power == *target {
-            return Some(QuadSurd::from_rat(&Rat::from_i64(exponent)));
-        }
-        power = power.checked_mul(radix).ok()?;
-    }
-    let mut power = Rat::one();
-    for exponent in 1..=64i64 {
-        power = power.checked_div(radix).ok()?;
-        if power == *target {
-            return Some(QuadSurd::from_rat(&Rat::from_i64(-exponent)));
-        }
-    }
-    None
+    let exponent = crate::canon::eval::exact_power(radix, target).ok()??;
+    Some(QuadSurd::from_rat(&Rat::from_i64(i64::from(exponent))))
 }
 fn exponential(
     current: &Expr,

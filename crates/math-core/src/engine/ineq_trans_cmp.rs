@@ -44,61 +44,7 @@ pub(super) fn common_gt_one_exponents(left: &Expr, right: &Expr) -> Option<(i64,
     }
     let rl = crate::canon::eval::as_rat(&canon(left).ok()?)?;
     let rr = crate::canon::eval::as_rat(&canon(right).ok()?)?;
-    if !rl.is_positive() || rl.is_one() || !rr.is_positive() || rr.is_one() {
-        return None;
-    }
-    let (a, sl) = normalize_gt_one(&rl)?;
-    let (b, sr) = normalize_gt_one(&rr)?;
-    if a == b {
-        return Some((sl, sr));
-    }
-    if let Some(k) = rat_power_exp(&a, &b) {
-        return Some((sl * k, sr));
-    }
-    if let Some(k) = rat_power_exp(&b, &a) {
-        return Some((sl, sr * k));
-    }
-    let ai = a.is_integer().then(|| a.numer().to_i64()).flatten()?;
-    let bi = b.is_integer().then(|| b.numer().to_i64()).flatten()?;
-    for g in 2..=32_i64 {
-        if let (Some(p), Some(q)) = (int_log_exact(ai, g), int_log_exact(bi, g)) {
-            return Some((sl * p, sr * q));
-        }
-    }
-    None
-}
-
-fn normalize_gt_one(value: &Rat) -> Option<(Rat, i64)> {
-    if *value > Rat::one() {
-        Some((value.clone(), 1))
-    } else {
-        Some((Rat::one().checked_div(value).ok()?, -1))
-    }
-}
-
-fn rat_power_exp(target: &Rat, base: &Rat) -> Option<i64> {
-    let mut acc = base.clone();
-    for k in 2..=12_i64 {
-        acc = acc.checked_mul(base).ok()?;
-        if acc == *target {
-            return Some(k);
-        }
-    }
-    None
-}
-
-fn int_log_exact(value: i64, base: i64) -> Option<i64> {
-    let mut acc = 1_i64;
-    for k in 1..=12_i64 {
-        acc = acc.checked_mul(base)?;
-        if acc == value {
-            return Some(k);
-        }
-        if acc > value {
-            return None;
-        }
-    }
-    None
+    rl.common_exponents(&rr)
 }
 
 /// Solves `b1^e1 op b2^e2` when `b1 = g^p` and `b2 = g^q` for a real base `g > 1`.

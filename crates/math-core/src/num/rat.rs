@@ -245,6 +245,41 @@ impl Rat {
         Ok(self.0.clone().checked_sqrt().map(Self))
     }
 
+    /// Find signed p, q such that self = g^p and other = g^q for a real g > 1.
+    /// After inverting bases below one, the powers of both bases increase
+    /// strictly. Their first intersection gives the reduced exponent ratio.
+    pub(crate) fn common_exponents(&self, other: &Self) -> Option<(i64, i64)> {
+        const LIMIT: i64 = 12;
+        fn increasing(r: &Rat) -> Option<(Rat, i64)> {
+            if !r.is_positive() || r.is_one() {
+                return None;
+            }
+            if *r > Rat::one() {
+                Some((r.clone(), 1))
+            } else {
+                Some((r.checked_recip().ok()?, -1))
+            }
+        }
+        let (a, sa) = increasing(self)?;
+        let (b, sb) = increasing(other)?;
+        let (mut ap, mut bp) = (a.clone(), b.clone());
+        let (mut i, mut j) = (1, 1);
+        loop {
+            match ap.cmp(&bp) {
+                Ordering::Equal => return Some((sa * j, sb * i)),
+                Ordering::Less if i < LIMIT => {
+                    ap = ap.checked_mul(&a).ok()?;
+                    i += 1;
+                }
+                Ordering::Greater if j < LIMIT => {
+                    bp = bp.checked_mul(&b).ok()?;
+                    j += 1;
+                }
+                _ => return None,
+            }
+        }
+    }
+
     /// Wraps a backend value, enforcing the bit budget.
     fn bounded(value: Rational) -> Result<Self, NumError> {
         let candidate = Self(value);
@@ -283,6 +318,43 @@ impl Hash for Rat {
 mod tests {
     use super::*;
 
+    #[test]
+    fn common_powers_preserve_order_and_direction() {
+        for base in [
+            Rat::from_i64(2),
+            Rat::from_i64(37),
+            Rat::parse_decimal("1.5").unwrap(),
+        ] {
+            for p in -12..=12 {
+                for q in -12..=12 {
+                    let a = base.checked_pow(p).unwrap();
+                    let b = base.checked_pow(q).unwrap();
+                    let pair = a.common_exponents(&b);
+                    if p == 0 || q == 0 {
+                        assert_eq!(pair, None);
+                    } else {
+                        let (u, v) = pair.unwrap();
+                        assert_eq!(i64::from(p) * v, i64::from(q) * u);
+                        assert_eq!(u.signum(), i64::from(p.signum()));
+                        assert_eq!(v.signum(), i64::from(q.signum()));
+                    }
+                }
+            }
+        }
+        let two = Rat::from_i64(2);
+        for b in [
+            Rat::zero(),
+            Rat::from_i64(-2),
+            Rat::from_i64(3),
+            two.checked_pow(13).unwrap(),
+        ] {
+            assert!(two.common_exponents(&b).is_none());
+        }
+        assert_eq!(
+            Rat::from_i64(16).common_exponents(&Rat::from_i64(64)),
+            Some((2, 3))
+        );
+    }
     #[test]
     fn decimal_parsing_is_exact() {
         assert_eq!(
