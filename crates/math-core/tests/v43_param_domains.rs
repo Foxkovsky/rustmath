@@ -339,3 +339,82 @@ mod poles;
 
 #[path = "v43_param_domains/answer_guards.rs"]
 mod answer_guards;
+
+#[test]
+fn guarded_quotients_preserve_the_original_parameter_split() -> Result<(), &'static str> {
+    for formula in [
+        "{(a^2-9)*x^2+2*a*x+1=0}",
+        "{(a^2-9)*x^2+2*a*x+1>0}",
+        "{(a-1)*(a-3)*x=(a-1)*(a+2)}",
+    ] {
+        let opts = Opts::new().with_target_var(math_core::SymbolId::new("x"));
+        let (sol, report) = solve_with_report(&expr(formula), &opts).expect("solvable");
+        assert!(report.passed());
+        let Answer::Conditional { branches } = sol.answer else {
+            return Err("missing degree drops");
+        };
+        check_compact_values(formula, &branches);
+        if formula.contains("(a-1)") {
+            assert!(
+                branches
+                    .iter()
+                    .any(|b| matches!(*b.answer, Answer::NoSolution { .. }))
+            );
+            assert!(
+                branches
+                    .iter()
+                    .any(|b| matches!(*b.answer, Answer::Identity(_)))
+            );
+        } else {
+            assert!(
+                branches
+                    .iter()
+                    .filter(|b| b
+                        .condition
+                        .guards()
+                        .iter()
+                        .any(|g| g.op() == math_core::RelOp::Eq))
+                    .count()
+                    >= 2
+            );
+        }
+    }
+    Ok(())
+}
+
+fn check_compact_values(formula: &str, branches: &[math_core::ConditionalBranch]) {
+    fn has_fraction_or_square(expr: &Expr) -> bool {
+        matches!(expr,Expr::Rat(k) if !k.is_integer())
+            || matches!(expr,Expr::Pow(_,n) if **n==Expr::int(2))
+            || expr.any_child(has_fraction_or_square)
+    }
+    let mut endpoints = 0;
+    for branch in branches {
+        let check = |value: &Expr| {
+            if !value.free_symbols().is_empty() {
+                assert!(!has_fraction_or_square(value), "{formula}: {value}");
+                1
+            } else {
+                0
+            }
+        };
+        match &*branch.answer {
+            Answer::RootSet { roots, .. } => {
+                for root in roots {
+                    endpoints += check(&root.expr);
+                }
+            }
+            Answer::IntervalSet { intervals, .. } => {
+                for i in intervals {
+                    for bound in [i.lower(), i.upper()] {
+                        if let math_core::Endpoint::Finite(value) = bound.endpoint() {
+                            endpoints += check(value);
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    assert!(endpoints > 0);
+}

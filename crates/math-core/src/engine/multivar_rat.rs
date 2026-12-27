@@ -289,6 +289,30 @@ fn reduce_fraction(
     cancel_monomial_and_content(num, den)
 }
 
+/// Render n/d on a branch where the *original* d is known to be nonzero.
+/// Never use the reduced denominator to infer the domain of the branch.
+pub(super) fn guarded_ratio(n: &MultiPoly, d: &MultiPoly) -> Result<Expr, Unsupported> {
+    if let Some(q) = n.exact_div_by(d)? {
+        return Ok(q.to_expr());
+    }
+    let (mut num, mut den) = cancel_monomial_and_content(n.clone(), d.clone())?;
+    if den.as_constant().is_none()
+        && num.as_constant().is_none()
+        && let Ok(g) = crate::poly::mgcd::poly_gcd_pair(&num, &den)
+        && g.as_constant().is_none()
+        && let (Some(a), Some(b)) = (num.exact_div(&g)?, den.exact_div(&g)?)
+    {
+        (num, den) = cancel_monomial_and_content(a, b)?;
+    }
+    if den == MultiPoly::one() {
+        return Ok(num.to_expr());
+    }
+    canon(&Expr::mul(vec![
+        num.to_expr(),
+        Expr::pow(den.to_expr(), Expr::int(-1)),
+    ]))
+}
+
 fn normalize_unit_den(
     num: MultiPoly,
     den: MultiPoly,

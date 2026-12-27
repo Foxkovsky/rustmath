@@ -10,8 +10,8 @@ use crate::num::Rat;
 use crate::poly::multivar::MultiPoly;
 
 use super::kernels::{KernelOutcome, KernelStep};
+pub(super) use super::multivar_rat::guarded_ratio as poly_ratio;
 use super::parametric_helpers::{Branch, finish};
-use super::poly_extract::num_error;
 
 /// Solves `A*x + B = 0` and `A*x^2 + B*x + C = 0` for one target symbol.
 pub(crate) fn solve(
@@ -435,20 +435,6 @@ pub(super) fn root_set(roots: Vec<(Expr, u8)>) -> Answer {
             .collect(),
         completeness: Completeness::Complete,
     }
-}
-
-pub(super) fn poly_ratio(
-    numerator: &MultiPoly,
-    denominator: &MultiPoly,
-) -> Result<Expr, Unsupported> {
-    if let Some(quotient) = numerator.exact_div_by(denominator)? {
-        return Ok(quotient.to_expr());
-    }
-    if let Some(value) = denominator.as_constant() {
-        let inverse = Rat::one().checked_div(value).map_err(num_error)?;
-        return Ok(numerator.checked_scale(&inverse)?.to_expr());
-    }
-    ratio_expr(&numerator.to_expr(), denominator)
 }
 
 pub(super) fn ratio_expr(numerator: &Expr, denominator: &MultiPoly) -> Result<Expr, Unsupported> {

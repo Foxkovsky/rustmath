@@ -2,11 +2,11 @@
 
 use core::cmp::Ordering;
 
+pub(super) use super::multivar_rat::guarded_ratio as ratio;
 use crate::ast::{
     Answer, Condition, Confidence, Constraint, Domain, Expr, Guard, MAX_CONDITIONAL_BRANCHES,
     Obligation, RelOp, RuleId, Step, StepKind, SymbolId, Unsupported,
 };
-use crate::canon::canon;
 use crate::canon::interval::canonical_guard;
 use crate::poly::multivar::MultiPoly;
 
@@ -95,26 +95,6 @@ pub(super) fn obligation_for(answer: &Answer) -> Obligation {
     } else {
         Obligation::IntervalSignProof
     }
-}
-
-pub(super) fn ratio(numerator: &MultiPoly, denominator: &MultiPoly) -> Result<Expr, Unsupported> {
-    if let Some(quotient) = numerator.exact_div_by(denominator)? {
-        return Ok(quotient.to_expr());
-    }
-    let (num, den) = match denominator.terms().values().next() {
-        Some(lead) if !lead.is_zero() && !lead.is_one() => {
-            let inv = crate::num::Rat::one()
-                .checked_div(lead)
-                .map_err(super::poly_extract::num_error)?;
-            (
-                numerator.checked_scale(&inv)?,
-                denominator.checked_scale(&inv)?,
-            )
-        }
-        _ => (numerator.clone(), denominator.clone()),
-    };
-    let inverse = Expr::pow(den.to_expr(), Expr::int(-1));
-    canon(&Expr::mul(vec![num.to_expr(), inverse]))
 }
 
 fn constant_answer(op: RelOp, constant: &MultiPoly, var: &SymbolId) -> Answer {

@@ -67,7 +67,7 @@ pub(super) fn try_solve_reciprocal(
             domain.insert(Constraint::non_zero(num.to_expr()));
         }
         // u_col = num / det => x_col = det / num.
-        let val = simplify_poly_ratio(&det, &num)?;
+        let val = super::multivar_rat::guarded_ratio(&det, &num)?;
         tuple.insert(var.clone(), val);
     }
     let detail = Some(crate::ast::StepDetail::Calculations(vec![
@@ -391,23 +391,6 @@ fn single_term(mono: &BTreeMap<SymbolId, u32>, coeff: &Rat) -> MultiPoly {
         .ok()
         .flatten()
         .unwrap_or_else(MultiPoly::zero)
-}
-
-fn simplify_poly_ratio(num: &MultiPoly, den: &MultiPoly) -> Result<Expr, Unsupported> {
-    if let (Some(nc), Some(dc)) = (num.as_constant(), den.as_constant()) {
-        let q = nc
-            .checked_div(dc)
-            .map_err(|_| Unsupported::OutOfScope("division_by_zero"))?;
-        return Ok(rat_expr(&q));
-    }
-    let ratio = crate::canon::canon(&Expr::mul(vec![
-        num.to_expr(),
-        Expr::pow(den.to_expr(), Expr::int(-1)),
-    ]))?;
-    if let Some((simple, _)) = super::multivar_rat::simplify(&ratio)? {
-        return Ok(simple);
-    }
-    Ok(ratio)
 }
 
 fn poly_det(m: &[Vec<MultiPoly>]) -> Result<MultiPoly, Unsupported> {

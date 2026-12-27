@@ -1,6 +1,7 @@
 //! Two-row systems with a monomial pivot. Split on its factors before dividing.
 use super::super::{
     ineq_param::{domain_of, guard},
+    multivar_rat::guarded_ratio as ratio,
     systems_param_cramer::row,
 };
 use super::{
@@ -8,30 +9,6 @@ use super::{
     branch, substitute_parameters,
 };
 use crate::ast::{ConditionalBranch, Guard};
-
-fn ratio(n: &P, d: &P) -> Option<Expr> {
-    if n.is_zero() {
-        return Some(Expr::int(0));
-    }
-    if let Some(q) = n.exact_div(d).ok()? {
-        return Some(q.to_expr());
-    }
-    if let Some(q) = d.exact_div(n).ok()? {
-        return Some(Expr::pow(q.to_expr(), Expr::int(-1)));
-    }
-    if d.terms().len() == 1 {
-        for symbol in d.terms().keys().next()?.keys() {
-            let factor = P::var(symbol.clone());
-            if let Some(reduced) = n.exact_div(&factor).ok()? {
-                return ratio(&reduced, &d.exact_div(&factor).ok()??);
-            }
-        }
-    }
-    Some(Expr::mul(vec![
-        n.to_expr(),
-        Expr::pow(d.to_expr(), Expr::int(-1)),
-    ]))
-}
 
 fn solution(vars: &[SymbolId], values: Vec<(SymbolId, Expr)>) -> Answer {
     let mut free_vars = vars
@@ -144,8 +121,8 @@ fn decide(mut rows: [[P; 3]; 2], vars: &[SymbolId], guards: &[Guard]) -> Option<
         return Some(done(solution(
             vars,
             vec![
-                (vars[0].clone(), ratio(&dx, &det)?),
-                (vars[1].clone(), ratio(&dy, &det)?),
+                (vars[0].clone(), ratio(&dx, &det).ok()?),
+                (vars[1].clone(), ratio(&dy, &det).ok()?),
             ],
         )));
     }
@@ -165,7 +142,7 @@ fn decide(mut rows: [[P; 3]; 2], vars: &[SymbolId], guards: &[Guard]) -> Option<
     };
     Some(done(solution(
         vars,
-        vec![(vars[j].clone(), ratio(&rhs, pivot)?)],
+        vec![(vars[j].clone(), ratio(&rhs, pivot).ok()?)],
     )))
 }
 
