@@ -3,12 +3,13 @@
 #![forbid(unsafe_code)]
 
 use super::super::param_projection::intersection_cut;
+use crate::ast::{Answer, Endpoint, Expr, RelOp};
 use crate::canon::surd::QuadSurd;
 use crate::num::Rat;
 use crate::poly::unipoly::UniPoly;
 
 use super::crit_rad::{collect_sum_bipolys, push_bipoly};
-use super::ir::{BiPoly, Pred, QueryKind, QueryTask, RadAbsExpr, RelAtom, VarDom};
+use super::ir::{BiPoly, Pred, QueryKind, QueryTask, RadAbsExpr, RelAtom, SplitTask};
 use super::num::certified_poly_roots;
 use crate::poly::parameter::{add_cut, discriminant, perfect_square_unipoly};
 
@@ -29,17 +30,89 @@ pub(super) fn extract_query_critical(task: &QueryTask) -> Option<Vec<QuadSurd>> 
     project_critical(&x_polys, &x_ends, &mut p_polys)
 }
 
+/// Include the entire graph of each claimed endpoint in the decomposition.
+/// A sample proves equality on its cell only if a moving claim cannot cross a
+/// true boundary, a pole or another endpoint inside that cell.
 pub(super) fn extract_rel_critical(
-    rel: &RelAtom,
-    param_dom: &VarDom,
-    x_dom: &VarDom,
+    task: &SplitTask,
+    claim: Option<&Answer>,
 ) -> Option<Vec<QuadSurd>> {
     let mut x_polys = Vec::new();
     let mut p_polys = Vec::new();
-    param_dom.parameter_cuts(&mut p_polys)?;
-    let x_ends: Vec<UniPoly> = x_dom.finite_polys().into_iter().cloned().collect();
-    collect_rel_polys(rel, &mut x_polys, &mut p_polys)?;
-    project_critical(&x_polys, &x_ends, &mut p_polys)
+    task.param_dom.parameter_cuts(&mut p_polys)?;
+    let mut ends: Vec<_> = task.x_dom.finite_polys().into_iter().cloned().collect();
+    collect_rel_polys(&task.rel, &mut x_polys, &mut p_polys)?;
+    let Some(claim) = claim else {
+        return project_critical(&x_polys, &ends, &mut p_polys);
+    };
+    let mut include =
+        |expr: &Expr| include_boundary(task, expr, &mut ends, &mut x_polys, &mut p_polys);
+    match claim {
+        Answer::RootSet { roots, .. } => {
+            for root in roots {
+                include(&root.expr)?;
+            }
+        }
+        Answer::IntervalSet { intervals, .. } => {
+            for interval in intervals {
+                for bound in [interval.lower(), interval.upper()] {
+                    if let Endpoint::Finite(e) = bound.endpoint() {
+                        include(e)?;
+                    }
+                }
+            }
+        }
+        Answer::NoSolution { .. } => {}
+        _ => return None,
+    }
+    project_critical(&x_polys, &ends, &mut p_polys)
+}
+
+fn include_boundary(
+    task: &SplitTask,
+    expr: &Expr,
+    ends: &mut Vec<UniPoly>,
+    x_polys: &mut Vec<BiPoly>,
+    p_polys: &mut Vec<UniPoly>,
+) -> Option<()> {
+    if expr.free_symbols().iter().any(|name| name != &task.param)
+        || crate::poly::unipoly::coordinate::needs_zero_power_guard(expr)
+    {
+        return None;
+    }
+    let rhs = super::parse_expr::parse_rad_abs_expr(expr, &task.var, &task.param, 0)?;
+    if let RadAbsExpr::Poly(p) = rhs {
+        ends.push(p.coeff(0));
+        return Some(());
+    }
+    let x = BiPoly::from_coeffs(vec![UniPoly::zero(), UniPoly::one()]);
+    // A single-valued graph d x = u + c sqrt(r) follows one of the
+    // roots of (d x-u)²-c²r. Its branch cannot switch while d,c,r
+    // have fixed nonzero signs. There is no cut at the midpoint u/d.
+    if let Some((form, guards)) = rhs.normalize()
+        && form.r2.is_none()
+    {
+        for b in guards.boundaries().chain([&form.den]) {
+            push_bipoly(b, x_polys, p_polys);
+        }
+        let line = x.checked_mul(&form.den)?.checked_sub(&form.p0)?;
+        let graph = if let Some((c, r)) = form.r1 {
+            push_bipoly(&c, x_polys, p_polys);
+            push_bipoly(&r, x_polys, p_polys);
+            line.checked_mul(&line)?
+                .checked_sub(&c.checked_mul(&c)?.checked_mul(&r)?)?
+        } else {
+            line
+        };
+        push_bipoly(&graph, x_polys, p_polys);
+        return Some(());
+    }
+    let graph = RelAtom {
+        op: RelOp::Eq,
+        lhs: RadAbsExpr::Poly(x),
+        rhs,
+    };
+    collect_rel_polys(&graph, x_polys, p_polys)
 }
 
 fn collect_pred_polys(

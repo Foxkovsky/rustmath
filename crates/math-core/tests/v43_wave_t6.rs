@@ -1,0 +1,252 @@
+//! Public replay of the four v4.3 extensions with deliberately corrupted evidence.
+#![allow(clippy::expect_used, clippy::panic)]
+
+use math_core::{
+    Answer, Bound, BranchConnector, CaseItem, Completeness, Constraint, Expr, Guard, Interval,
+    MethodId, Obligation, Opts, RuleId, Solution, StepDetail, SymbolId, parse_protocol,
+    solve_with_report, to_expr, verify,
+};
+
+fn solve(raw: &str, opts: &Opts) -> Solution {
+    let expr = to_expr(&parse_protocol(raw).expect("protocol")).expect("expression");
+    let (sol, report) = solve_with_report(&expr, opts).expect("solution");
+    assert!(report.passed() && verify(&sol).passed(), "{raw}");
+    assert_eq!(sol.steps.len(), 1);
+    sol
+}
+
+#[track_caller]
+fn reject(sol: &Solution, mutate: impl FnOnce(&mut Solution)) {
+    let mut bad = sol.clone();
+    mutate(&mut bad);
+    assert_ne!(&bad, sol);
+    assert!(!verify(&bad).passed(), "{}", sol.steps[0].rule.as_str());
+}
+
+#[test]
+fn finite_answers_bind_every_root_and_its_multiplicity() {
+    for (raw, values) in [
+        ("{sin({5 acot({x})})=1}", 3),
+        ("{(log({x},{2}))^2+(x-1) log({x},{2})=6-2x}", 2),
+        ("{function({divides},{x-5},{7x^2-5x+k})}", 1),
+    ] {
+        let sol = solve(raw, &Opts::new());
+        assert!(matches!(&sol.answer, Answer::RootSet { roots, .. } if roots.len() == values));
+        for mode in ["wrong value", "multiplicity", "incomplete", "drop"] {
+            reject(&sol, |bad| {
+                let Answer::RootSet {
+                    roots,
+                    completeness,
+                } = &mut bad.answer
+                else {
+                    panic!("expected roots")
+                };
+                match mode {
+                    "wrong value" => roots[0].expr = Expr::int(91),
+                    "multiplicity" => roots[0].multiplicity = 0,
+                    "incomplete" => *completeness = Completeness::SoundOnly,
+                    _ => {
+                        roots.pop();
+                    }
+                }
+            });
+        }
+    }
+}
+
+#[test]
+fn split_metadata_and_leaf_rules_are_part_of_the_proof() {
+    let opts = Opts::new().with_target_var(SymbolId::new("x"));
+    for (input, rule) in [
+        ("{((a-1)*x+1)*((a+1)*x-1)>0}", "param_v43_quad_split"),
+        ("{root2({x})<=a}", "param_rad_abs_case_split"),
+        ("{a*2^x<=a^2}", "param_v43_trans_split"),
+    ] {
+        let sol = solve(input, &opts);
+        assert_eq!(sol.steps[0].rule.as_str(), rule);
+        reject_tree_mutations(&sol);
+    }
+}
+
+fn reject_tree_mutations(sol: &Solution) {
+    for mode in [
+        "duplicate",
+        "guard",
+        "and",
+        "drop",
+        "mixed",
+        "rule",
+        "after",
+        "no tree",
+    ] {
+        reject(sol, |bad| {
+            let Answer::Conditional { branches } = &mut bad.answer else {
+                panic!("conditional")
+            };
+            let step = &mut bad.steps[0];
+            let Some(StepDetail::CaseSplit {
+                items, connector, ..
+            }) = &mut step.detail
+            else {
+                panic!("tree")
+            };
+            match mode {
+                "duplicate" => items.push(items[0].clone()),
+                "guard" => {
+                    let CaseItem::Group { guard, .. } = &mut items[0] else {
+                        panic!("guard")
+                    };
+                    *guard = Guard::zero(Expr::int(0));
+                }
+                "and" => *connector = BranchConnector::And,
+                "drop" => {
+                    items.pop();
+                }
+                "mixed" => branches[0].steps[0].rule = RuleId::new("param_eq_case_split"),
+                "rule" => step.rule = RuleId::new("param_eq_case_split"),
+                "after" => step.after = Expr::int(0),
+                _ => step.detail = None,
+            }
+        });
+    }
+}
+
+#[test]
+fn shared_split_rule_respects_system_and_optimization_targets() {
+    for (input, targets) in [
+        ("{system({=({a*x+y},{1})},{=({x+a*y},{1})})}", 2),
+        ("{system({=({a*x+y},{1})},{=({x+a*y},{2})})}", 2),
+        (
+            "{function({opt_min},{function({set_in},{x},{function({interval_cc},{0},{1})})},{x^2+a*x})}",
+            0,
+        ),
+    ] {
+        let sol = solve(input, &Opts::new());
+        assert_eq!(sol.target_vars.len(), targets);
+        assert_eq!(sol.steps[0].rule.as_str(), "param_v43_quad_split");
+        reject_tree_mutations(&sol);
+        reject(&sol, |bad| bad.target_vars = vec![SymbolId::new("x")]);
+        reject(&sol, |bad| bad.method = MethodId::QuadraticFormula);
+        reject(&sol, |bad| bad.steps.push(bad.steps[0].clone()));
+    }
+}
+
+#[test]
+fn point_queries_require_the_parameter_and_a_complete_unit_multiplicity_answer() {
+    for input in [
+        "{function({card_set},{function({set_builder},{x},{(1+a)*x^2+3*a*x-1=0})})=1}",
+        "{function({exists_uniq_rel},{function({tuple_expr},{x},{y})},{x^2+y^2=a})}",
+    ] {
+        let sol = solve(input, &Opts::new());
+        assert_eq!(sol.target_vars, [SymbolId::new("a")]);
+        reject(&sol, |bad| bad.target_vars.clear());
+        reject(&sol, |bad| bad.target_vars = vec![SymbolId::new("x")]);
+        reject(&sol, |bad| {
+            bad.steps[0].rule = RuleId::new("param_v43_quad_case")
+        });
+        reject(&sol, |bad| bad.steps[0].after = Expr::int(7));
+        reject(&sol, |bad| {
+            bad.steps[0].obligation = Obligation::RootIsolation { degree: 1 }
+        });
+        reject(&sol, |bad| {
+            let Answer::RootSet { roots, .. } = &mut bad.answer else {
+                panic!("finite parameter set")
+            };
+            roots[0].multiplicity = 2;
+        });
+    }
+}
+
+#[test]
+fn radical_branch_endpoints_are_checked_between_the_original_samples() {
+    let opts = Opts::new().with_target_var(SymbolId::new("x"));
+    let sol = solve("{root2({x})<=a}", &opts);
+    for mode in ["endpoint", "obligation", "domain"] {
+        reject(&sol, |bad| {
+            let Answer::Conditional { branches } = &mut bad.answer else {
+                panic!("conditional")
+            };
+            for b in branches {
+                if let Answer::IntervalSet { intervals, .. } = &mut *b.answer {
+                    match mode {
+                        // a and a² agree at 0 and 1, but only a² includes x=3 at a=2.
+                        "endpoint" => {
+                            intervals[0] = Interval::new(
+                                Bound::closed(Expr::int(0)),
+                                Bound::closed(Expr::sym("a")),
+                            )
+                            .expect("ordered endpoints")
+                        }
+                        "obligation" => b.steps[0].obligation = Obligation::NoSolutionProof,
+                        _ => {
+                            b.domain
+                                .constraints
+                                .remove(&Constraint::non_negative(Expr::sym("x")));
+                        }
+                    }
+                }
+            }
+        });
+    }
+}
+
+#[test]
+fn radical_claims_include_their_own_poles_and_moving_roots() {
+    let opts = Opts::new().with_target_var(SymbolId::new("x"));
+    let sol = solve("{root2({x})-a=0}", &opts);
+    assert_eq!(sol.steps[0].rule.as_str(), "param_rad_abs_case_split");
+    for changed in [
+        "{a}",
+        "{a^2+(a-1)*a^2}",
+        "{frac({a^2*(a-2)},{a-2})}",
+        "{a^2*(a-2)^0}",
+        "{a^2+frac({1},{frac({1},{a-2})})-a+2}",
+        "{a^2+root2({(a-2)*(a-3)})-root2({(a-2)*(a-3)})}",
+        "{a^2+(a-2)*root2({(a-2)^2})+(a-2)^2}",
+    ] {
+        let item = to_expr(&parse_protocol(changed).expect("protocol")).expect("expression");
+        reject(&sol, |bad| {
+            let Answer::Conditional { branches } = &mut bad.answer else {
+                unreachable!()
+            };
+            for b in branches {
+                if let Answer::RootSet { roots, .. } = &mut *b.answer
+                    && roots[0].expr.free_symbols().contains(&SymbolId::new("a"))
+                {
+                    roots[0].expr = item.clone();
+                }
+            }
+        });
+    }
+}
+
+#[test]
+fn uniform_radical_answers_are_not_determined_by_zero_and_unit_samples() {
+    let opts = Opts::new().with_target_var(SymbolId::new("x"));
+    let sol = solve("{root2({x})=abs({a})}", &opts);
+    assert_eq!(sol.steps[0].rule.as_str(), "param_rad_abs_branch");
+    reject(&sol, |bad| {
+        let Answer::RootSet { roots, .. } = &mut bad.answer else {
+            unreachable!()
+        };
+        roots[0].expr = to_expr(&parse_protocol("{a^4}").expect("protocol")).expect("expression");
+    });
+}
+
+#[test]
+fn direct_literal_root_claim_is_also_bound_to_the_parameter() {
+    let input = to_expr(&parse_protocol("{root2({x})=a}").expect("protocol")).expect("expression");
+    let opts = Opts::new().with_target_var(SymbolId::new("x"));
+    let (sol, report) = solve_with_report(&input, &opts).expect("solution");
+    assert!(report.passed());
+    reject(&sol, |bad| {
+        let Answer::Conditional { branches } = &mut bad.answer else {
+            unreachable!()
+        };
+        for branch in branches {
+            if let Answer::RootSet { roots, .. } = &mut *branch.answer {
+                roots[0].expr = Expr::sym("a");
+            }
+        }
+    });
+}

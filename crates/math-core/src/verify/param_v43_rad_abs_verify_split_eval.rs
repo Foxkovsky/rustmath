@@ -161,6 +161,9 @@ fn eval_ep(
 }
 
 fn eval_param_expr(expr: &Expr, param: Option<&SymbolId>, p_val: &QuadSurd) -> Option<QuadSurd> {
+    if crate::poly::unipoly::coordinate::needs_zero_power_guard(expr) {
+        return None;
+    }
     let Some(p) = param else {
         return constant_expr_value(expr);
     };

@@ -44,18 +44,42 @@ pub(super) fn verify_part_a_case_split(
         .ok_or(VerifyFailure::ParametricPartitionIncomplete)?;
     let task = parse_split_task(ctx.original_problem, var)
         .ok_or(VerifyFailure::ParametricPartitionIncomplete)?;
-    let mut pts = extract_rel_critical(&task.rel, &task.param_dom, &task.x_dom)
+    let pdom = eval_var_dom(&task.param_dom, &QuadSurd::from_rat(&Rat::zero()))
+        .ok_or(VerifyFailure::ParametricPartitionIncomplete)?;
+    let mut pts = collect_guard_points(branches, &task.param)
         .ok_or(VerifyFailure::ParametricPartitionIncomplete)?;
     pts.extend(
-        collect_guard_points(branches, &task.param)
-            .ok_or(VerifyFailure::ParametricPartitionIncomplete)?,
+        extract_rel_critical(&task, None).ok_or(VerifyFailure::ParametricPartitionIncomplete)?,
     );
+    let mut pts = sorted_critical(pts).ok_or(VerifyFailure::ParametricPartitionIncomplete)?;
+    if pts.len() > 64 {
+        return Err(VerifyFailure::BudgetExceeded("param_rad_abs_split_grid"));
+    }
+    // Guards are constant on these open cells. Only project a moving answer
+    // where it applies. Point branches are checked at their exact value below.
+    let mut seen = vec![false; branches.len()];
+    let samples = cell_samples_rat(&pts).ok_or(VerifyFailure::ParametricPartitionIncomplete)?;
+    for s in samples {
+        let Some(idx) = branch_at(&task, &pdom, branches, &QuadSurd::from_rat(&s))? else {
+            continue;
+        };
+        let b = &branches[idx];
+        if seen[idx] || matches!(&*b.answer, Answer::NoSolution { .. }) {
+            continue;
+        }
+        seen[idx] = true;
+        let invalid = VerifyFailure::ParametricBranchInvalid { branch_index: idx };
+        let cuts = extract_rel_critical(&task, Some(&b.answer)).ok_or_else(|| invalid.clone())?;
+        for cut in cuts {
+            if condition_holds_at(&b.condition, &task.param, &cut).ok_or_else(|| invalid.clone())? {
+                pts.push(cut);
+            }
+        }
+    }
     let grid = sorted_critical(pts).ok_or(VerifyFailure::ParametricPartitionIncomplete)?;
     if grid.len() > 64 {
         return Err(VerifyFailure::BudgetExceeded("param_rad_abs_split_grid"));
     }
-    let pdom = eval_var_dom(&task.param_dom, &QuadSurd::from_rat(&Rat::zero()))
-        .ok_or(VerifyFailure::ParametricPartitionIncomplete)?;
     verify_split_grid(&task, &pdom, branches, &grid)?;
     Ok(Confidence::Proved)
 }
@@ -76,19 +100,19 @@ fn verify_split_grid(
     Ok(())
 }
 
-fn verify_split_point(
+fn branch_at(
     task: &SplitTask,
     pdom: &RealSet,
     branches: &[crate::ast::ConditionalBranch],
     p_val: &QuadSurd,
-) -> Result<(), VerifyFailure> {
+) -> Result<Option<usize>, VerifyFailure> {
     let in_dom = pdom
         .contains(&RadNum::from_surd(p_val.clone()))
         .ok_or(VerifyFailure::ParametricPartitionIncomplete)?;
     if !in_dom {
-        return Ok(());
+        return Ok(None);
     }
-    let mut active: Option<(usize, &crate::ast::ConditionalBranch)> = None;
+    let mut active = None;
     for (idx, b) in branches.iter().enumerate() {
         let holds = condition_holds_at(&b.condition, &task.param, p_val)
             .ok_or(VerifyFailure::ParametricBranchInvalid { branch_index: idx })?;
@@ -96,10 +120,24 @@ fn verify_split_point(
             if active.is_some() {
                 return Err(VerifyFailure::ParametricPartitionIncomplete);
             }
-            active = Some((idx, b));
+            active = Some(idx);
         }
     }
-    let (idx, branch) = active.ok_or(VerifyFailure::ParametricPartitionIncomplete)?;
+    active
+        .map(Some)
+        .ok_or(VerifyFailure::ParametricPartitionIncomplete)
+}
+
+fn verify_split_point(
+    task: &SplitTask,
+    pdom: &RealSet,
+    branches: &[crate::ast::ConditionalBranch],
+    p_val: &QuadSurd,
+) -> Result<(), VerifyFailure> {
+    let Some(idx) = branch_at(task, pdom, branches, p_val)? else {
+        return Ok(());
+    };
+    let branch = &branches[idx];
     let expected = eval_task_set(task, p_val)
         .ok_or(VerifyFailure::ParametricBranchInvalid { branch_index: idx })?;
     let claimed = eval_answer_at(&branch.answer, task, Some(&task.param), p_val)
@@ -183,7 +221,11 @@ fn verify_parametric_branch(
     if region.is_empty() {
         return Err(fail.clone());
     }
-    pts.extend(extract_rel_critical(&task.rel, &task.param_dom, &task.x_dom).ok_or(fail.clone())?);
+    let moving = matches!(
+        region.card().ok_or_else(|| fail.clone())?,
+        super::ir::Card::Infinite
+    );
+    pts.extend(extract_rel_critical(task, moving.then_some(answer)).ok_or_else(|| fail.clone())?);
     let grid = sorted_critical(pts).ok_or(fail.clone())?;
     if grid.len() > 64 {
         return Err(VerifyFailure::BudgetExceeded("param_rad_abs_branch_grid"));
