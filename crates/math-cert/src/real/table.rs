@@ -1,9 +1,10 @@
 //! Truth, definedness, directional implication and completeness are distinct.
 
 use super::{
-    Cell, Decision, Goal, Meter, Order, Report, Request, Result, State,
+    Cell, Decision, Goal, Meter, Order, Program, Report, Result, State,
     basis::{Line, SignDomain},
     expression::{Value, read},
+    section::Axis,
 };
 use crate::CertError;
 use State::{Absent, Defined, True, Undefined};
@@ -92,14 +93,14 @@ fn decide(goal: Goal, cells: &[Cell]) -> Decision {
 }
 
 pub(super) fn admitted(
-    request: &Request,
+    premises: &[Program],
+    axis: &Axis<'_>,
     line: &dyn SignDomain,
     m: &mut Meter<'_>,
 ) -> Result<Vec<bool>> {
-    m.pay(line.len(), line.len())?;
-    let mut admitted = vec![true; line.len()];
-    for assumption in &request.assumptions {
-        let Value::Predicate(test) = read(assumption, &request.variable, line, m, false)? else {
+    let mut admitted = axis.mask(line, m)?;
+    for assumption in premises {
+        let Value::Predicate(test) = read(assumption, axis, line, m, false)? else {
             return Err(CertError::UnexpectedSideConditions);
         };
         for (ok, v) in admitted.iter_mut().zip(test) {
@@ -109,24 +110,30 @@ pub(super) fn admitted(
     Ok(admitted)
 }
 
-pub(super) fn evaluate(request: &Request, line: &Line, m: &mut Meter<'_>) -> Result<Report> {
+pub(super) fn evaluate(
+    goal: Goal,
+    inputs: &[Program],
+    premises: &[Program],
+    axis: &Axis<'_>,
+    line: &Line,
+    m: &mut Meter<'_>,
+) -> Result<Report> {
+    let arity = if matches!(goal, Goal::Solve | Goal::Sign) {
+        1
+    } else {
+        2
+    };
+    if inputs.len() != arity {
+        return Err(CertError::InvalidTargetArity);
+    }
     m.pay(line.len(), line.len().saturating_mul(2 * size_of::<Cell>()))?;
-    let admitted = admitted(request, line, m)?;
-    let inputs = request
-        .inputs
+    let admitted = admitted(premises, axis, line, m)?;
+    let inputs = inputs
         .iter()
         .enumerate()
-        .map(|(i, p)| {
-            read(
-                p,
-                &request.variable,
-                line,
-                m,
-                i == 0 && request.goal == Goal::Derivative,
-            )
-        })
+        .map(|(i, p)| read(p, axis, line, m, i == 0 && goal == Goal::Derivative))
         .collect::<Result<Vec<_>>>()?;
-    let states = states(&inputs, request.goal, line, m)?;
+    let states = states(&inputs, goal, line, m)?;
     if states.len() != line.len() {
         return Err(CertError::CompletenessUnproved);
     }
@@ -142,6 +149,6 @@ pub(super) fn evaluate(request: &Request, line: &Line, m: &mut Meter<'_>) -> Res
             order,
         })
         .collect::<Vec<_>>();
-    let decision = decide(request.goal, &cells);
+    let decision = decide(goal, &cells);
     Ok(Report { decision, cells })
 }

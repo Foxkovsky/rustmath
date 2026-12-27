@@ -8,6 +8,7 @@ use super::{
     arithmetic::{P, constant, polynomial, rational, tarski},
     basis::SignDomain,
     expression::{Value, read},
+    section::Axis,
     table,
 };
 use crate::{CertError, ExactRat as Q};
@@ -70,8 +71,9 @@ pub fn verify_with(
     }
     m.pay(question.variable.len(), 0)?;
     let x = Selected::check(&expected.argument, &mut m)?;
-    let admitted = table::admitted(question, &x, &mut m)?;
-    let Value::Scalar(scalar) = read(input, &question.variable, &x, &mut m, false)? else {
+    let axis = Axis::Free(&question.variable);
+    let admitted = table::admitted(&question.assumptions, &axis, &x, &mut m)?;
+    let Value::Scalar(scalar) = read(input, &axis, &x, &mut m, false)? else {
         return Err(CertError::ProblemConclusionMismatch);
     };
     let pair = scalar.at_point()?;
@@ -330,7 +332,7 @@ fn pair(program: &super::Program, var: &str, m: &mut Meter<'_>) -> Result<(P, Q)
             _ => return Err(CertError::UnsupportedOperator),
         }
     }
-    let Value::Scalar(s) = read(program, var, &Formal, m, false)? else {
+    let Value::Scalar(s) = read(program, &Axis::Free(var), &Formal, m, false)? else {
         return Err(CertError::UnsupportedOperator);
     };
     let Some((a, b)) = s.at_point()? else {

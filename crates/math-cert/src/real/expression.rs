@@ -5,6 +5,7 @@ use super::{
     Meter, Op, Program, Result, State, Term,
     arithmetic::{P, constant, decimal},
     basis::SignDomain,
+    section::Axis,
 };
 use crate::{CertError, ExactRat as Q};
 use State::{False, True, Undefined};
@@ -408,7 +409,7 @@ fn apply(op: Op, args: &[&Value], line: &dyn SignDomain, m: &mut Meter<'_>) -> R
 
 pub(super) fn read(
     program: &Program,
-    var: &str,
+    var: &Axis<'_>,
     line: &dyn SignDomain,
     m: &mut Meter<'_>,
     differentiate: bool,
@@ -421,7 +422,7 @@ pub(super) fn read(
 /// A radical at an intermediate node would require more domain reasoning.
 pub(super) fn rational_parts(
     program: &Program,
-    var: &str,
+    var: &Axis<'_>,
     line: &dyn SignDomain,
     m: &mut Meter<'_>,
 ) -> Result<(P, P, Vec<bool>)> {
@@ -434,7 +435,7 @@ pub(super) fn rational_parts(
 
 fn evaluate(
     program: &Program,
-    var: &str,
+    var: &Axis<'_>,
     line: &dyn SignDomain,
     m: &mut Meter<'_>,
     open_domain: bool,
@@ -442,10 +443,7 @@ fn evaluate(
     program.evaluate(m, |t, operands, m| {
         m.pay(line.len(), line.len().saturating_mul(2))?;
         let v = match t {
-            Term::Variable { name } if name == var => {
-                Value::Scalar(Scalar::new(vec![Q::zero(), Q::one()], line))
-            }
-            Term::Variable { name } => return Err(CertError::UnboundVariable(name.clone())),
+            Term::Variable { name } => Value::Scalar(Scalar::new(var.coordinate(name, m)?, line)),
             Term::Reals => Value::Reals,
             Term::Number { decimal: text } => {
                 Value::Scalar(Scalar::new(constant(decimal(text, m)?), line))

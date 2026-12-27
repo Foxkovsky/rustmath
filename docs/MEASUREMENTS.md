@@ -202,6 +202,12 @@ across 43 integration targets matched before and after separation, with
 zero ignored in either inventory. All passed, as did 28 tests in the
 12 teaching suites which consume historical certificates.
 
+After adding global bounds and affine section replay, the isolated
+checker has 3,323 production Rust lines and 23 packages. The release
+archive measured 4,706,900 bytes in the same profile. A fresh standalone
+build ran 11 linear and 34 real-line tests. The historical verifier is
+absent from that build.
+
 Reproduce current counts using `make layers` and archive size with
 `cargo build --release --locked -p math-cert` followed by the byte count
 of `release/libmath_cert.rlib` under the Cargo target directory. Use the

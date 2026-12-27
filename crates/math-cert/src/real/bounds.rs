@@ -66,17 +66,23 @@ pub fn verify_with(
         limit: limits,
         external: charge,
     };
-    let (cells, extension) = analysis::table(expected, &proof.witness, &mut m)?;
+    let table = analysis::table(expected, &proof.witness, &mut m)?;
+    check(table, &proof.witness, &proof.claim, &mut m)
+}
+
+pub(super) fn check(
+    (cells, extension): (Vec<Cell>, Option<Reduced>),
+    witness: &Witness,
+    claim: &Claim,
+    m: &mut Meter<'_>,
+) -> Result<Report> {
     let any = cells.iter().any(|c| c.in_domain());
-    let (minima, maxima) = match &proof.claim {
+    let (minima, maxima) = match claim {
         Claim::Empty if !any => (vec![], vec![]),
         Claim::Nonempty { infimum, supremum } if any => {
             let f = extension.ok_or(CertError::CompletenessUnproved)?;
-            let mut sides = [
-                Side::new(infimum, -1, &mut m)?,
-                Side::new(supremum, 1, &mut m)?,
-            ];
-            candidates(&cells, &proof.witness, &f, &mut sides, &mut m)?;
+            let mut sides = [Side::new(infimum, -1, m)?, Side::new(supremum, 1, m)?];
+            candidates(&cells, witness, &f, &mut sides, m)?;
             let [lower, upper] = sides;
             if !lower.tight || !upper.tight {
                 return Err(CertError::ConclusionMismatch);

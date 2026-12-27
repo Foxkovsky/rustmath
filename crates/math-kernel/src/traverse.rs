@@ -2,7 +2,7 @@
 //! once here. A renderer must separately charge for the actual emitted text.
 
 use crate::{Budget, Builder, Edge, Error, Expr, Id, Namespace, Term};
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
 impl Expr {
@@ -96,6 +96,18 @@ impl Expr {
 impl Builder {
     /// Explicit import prevents a local index from being used in a sibling arena.
     pub fn import(&mut self, expr: &Expr, budget: &mut Budget) -> Result<Id, Error> {
+        self.import_with(expr, &BTreeMap::new(), budget)
+    }
+
+    /// Simultaneous structural substitution of user symbols during import.
+    /// The replacement IDs belong to this builder. Newly inserted terms are
+    /// not rewritten again. For binders, resolve lexical scope before import.
+    pub fn import_with(
+        &mut self,
+        expr: &Expr,
+        symbols: &BTreeMap<&str, Id>,
+        budget: &mut Budget,
+    ) -> Result<Id, Error> {
         let order = expr.postorder(budget)?;
         budget.reserve(order.len().saturating_mul(4 * size_of::<Id>()))?;
         let mut remap: HashMap<Id, Id> = HashMap::with_capacity(order.len());
@@ -103,6 +115,16 @@ impl Builder {
             let resolve = |key: &Id| remap.get(key).copied().ok_or(Error::ForeignId);
             let fresh = match expr.term(id)? {
                 Term::Number(text) => self.number(text, budget)?,
+                Term::Symbol(Namespace::User, name) if !symbols.is_empty() => {
+                    budget.work(name.len() as u64)?;
+                    match symbols.get(name.as_ref()) {
+                        Some(&id) => {
+                            self.term(id)?;
+                            id
+                        }
+                        None => self.user(name, budget)?,
+                    }
+                }
                 Term::Symbol(ns, name) => self.symbol(*ns, name, budget)?,
                 Term::Apply { head, args } => {
                     budget.reserve(size_of_val(args.as_ref()))?;

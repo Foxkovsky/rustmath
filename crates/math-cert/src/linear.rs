@@ -87,28 +87,39 @@ pub fn verify_with(
         limit: limits,
         external: charge,
     };
+    verify_components(expected, &proof.report, &proof.witness, &mut m).map(|_| ())
+}
+
+/// Return exactly the free columns justified by the rank witness.
+/// A contradiction has no free parameters.
+pub(crate) fn verify_components(
+    expected: &Request,
+    report: &Report,
+    witness: &Witness,
+    m: &mut Meter<'_>,
+) -> Result<Vec<usize>> {
     let n = expected.variables.len();
-    let a = affine::rows(expected, &mut m)?;
-    match (&proof.report, &proof.witness) {
+    let a = affine::rows(expected, m)?;
+    match (report, witness) {
         (Report::Empty, Witness::Contradiction { weights }) => {
-            let y = vector(weights, a.len(), &mut m)?;
+            let y = vector(weights, a.len(), m)?;
             for j in 0..=n {
-                let v = dot(y.iter().zip(a.iter().map(|row| &row[j])), &mut m)?;
+                let v = dot(y.iter().zip(a.iter().map(|row| &row[j])), m)?;
                 equal(&v, &if j == n { Q::one() } else { Q::zero() })?;
             }
-            Ok(())
+            Ok(vec![])
         }
         (Report::Affine { origin, directions }, Witness::PivotMinor { rows, columns, lu }) => {
             let r = columns.len();
             if r > n || r > a.len() || directions.len() != n - r {
                 return Err(CertError::CompletenessUnproved);
             }
-            let free = check_minor(&a, n, rows, columns, lu, &mut m)?;
-            check_vector(&a, &free, &vector(origin, n, &mut m)?, None, &mut m)?;
+            let free = check_minor(&a, n, rows, columns, lu, m)?;
+            check_vector(&a, &free, &vector(origin, n, m)?, None, m)?;
             for (i, d) in directions.iter().enumerate() {
-                check_vector(&a, &free, &vector(d, n, &mut m)?, Some(i), &mut m)?;
+                check_vector(&a, &free, &vector(d, n, m)?, Some(i), m)?;
             }
-            Ok(())
+            Ok(free)
         }
         _ => Err(CertError::RouteMismatch),
     }

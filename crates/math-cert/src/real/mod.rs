@@ -10,6 +10,7 @@ mod basis;
 pub mod bounds;
 mod expression;
 pub mod image;
+pub mod section;
 mod table;
 mod wire;
 
@@ -35,17 +36,19 @@ pub fn replay_with(
         limit: limits,
         external: charge,
     };
-    let arity = if matches!(request.goal, Goal::Solve | Goal::Sign) {
-        1
-    } else {
-        2
-    };
-    if request.inputs.len() != arity || request.variable.is_empty() {
+    if request.variable.is_empty() {
         return Err(CertError::InvalidTargetArity);
     }
     m.pay(request.variable.len(), 0)?;
     let line = basis::Line::check(witness, &mut m)?;
-    table::evaluate(request, &line, &mut m)
+    table::evaluate(
+        request.goal,
+        &request.inputs,
+        &request.assumptions,
+        &section::Axis::Free(&request.variable),
+        &line,
+        &mut m,
+    )
 }
 
 pub fn replay(request: &Request, witness: &Witness, limits: Limits) -> Result<Report> {

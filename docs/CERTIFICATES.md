@@ -382,6 +382,36 @@ and the separator argument. It assumes the checked matrix identities and
 the coordinate partition. The byte decoder, the coefficient extraction and
 their correspondence to these identities remain outside that proof.
 
+## Version 2 affine sections
+
+`math_cert::real::section` composes rank evidence and real-line evidence
+under one meter. Bind the mode, the original affine system, its ordered
+names, the original premises and the question to the caller's request.
+The verifier first checks the entire affine space as above. It accepts a
+line, a point or a contradiction. A plane does not qualify even if the
+objective happens to mention a single variable.
+
+For a line, the verified free column `j` identifies a coordinate
+`t = x[j]`. From `p[j] = 0` and `v[j] = 1` the map `x = p + v t`
+has that coordinate as an inverse. The verifier evaluates each variable
+occurrence in the original programs as the polynomial `p[i] + v[i] t`.
+All existing definedness checks run on these values. The proof cannot
+supply rewritten formulas or choose to drop extra premises.
+
+For a point, evaluation substitutes constants. A separate constraint on
+the parameter admits exactly `t = p[0]`. For a contradiction the allowed
+set is empty. Apply this mask outside the question, including under
+negation. The same sign and comparison machinery then checks solutions,
+counterexamples or sharp bounds with attainment. Projected sets refer
+to the identified coordinate. The client can recover full vectors by
+the inverse map. Rendering and lifting in the caller are outside replay.
+
+[Section.lean](../formal/lean/Section.lean) proves projection, transport
+of predicates, preservation of the range of a partial function and the
+optimizer correspondence given a pair of inverse laws. It also constructs
+the singleton and empty cases. The abstract result assumes that evaluating
+a substituted expression agrees with its value at the lifted point.
+
 ## Formal assurance
 
 Rust replay checks concrete claims. A Lean model proves the stated theorem

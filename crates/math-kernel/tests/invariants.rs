@@ -196,3 +196,36 @@ fn postorder_follows_operands_and_visits_shared_children_once() -> Result<(), Er
     );
     Ok(())
 }
+
+#[test]
+fn simultaneous_import_swaps_names_once_and_preserves_every_shared_edge() -> Result<(), Error> {
+    use std::collections::BTreeMap;
+    let b = &mut Budget::default();
+    let mut source = Builder::new()?;
+    let x = source.user("x", b)?;
+    let y = source.user("y", b)?;
+    let d = source.call(op::SUB, &[x, y], b)?;
+    let z = source.call(op::DIV, &[d, d], b)?;
+    let expr = source.freeze(z)?;
+    let mut out = Builder::new()?;
+    let a = out.user("x", b)?;
+    let q = out.user("y", b)?;
+    let next = out.import_with(
+        &expr,
+        &BTreeMap::from([("x", q), ("y", a), (op::DIV, a)]),
+        b,
+    )?;
+    let rev = out.call(op::SUB, &[q, a], b)?;
+    let both = out.call(op::DIV, &[rev, rev], b)?;
+    assert_eq!(next, both);
+    let at_x = expr.at(x)?;
+    assert_eq!(
+        out.import_with(&at_x, &BTreeMap::from([("x", y)]), b),
+        Err(Error::ForeignId)
+    );
+    assert_eq!(
+        out.import_with(&at_x, &BTreeMap::from([("x", rev)]), b)?,
+        rev
+    );
+    Ok(())
+}

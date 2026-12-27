@@ -5,10 +5,11 @@
 //! no such extension. Caller premises never change the derivative.
 
 use super::{
-    Goal, Limits, Meter, Order, Request, Result, VERSION, Witness,
+    Goal, Limits, Meter, Order, Program, Request, Result, VERSION, Witness,
     arithmetic::P,
     basis::{Line, SignDomain},
     expression,
+    section::Axis,
     table::{admitted, order},
 };
 use crate::{CertError, ExactRat as Q, poly_q};
@@ -130,10 +131,26 @@ pub(super) fn table(
         return Err(CertError::ProblemConclusionMismatch);
     }
     m.pay(request.variable.len(), 0)?;
+    on_axis(
+        input,
+        &request.assumptions,
+        &Axis::Free(&request.variable),
+        witness,
+        m,
+    )
+}
+
+pub(super) fn on_axis(
+    input: &Program,
+    premises: &[Program],
+    axis: &Axis<'_>,
+    witness: &Witness,
+    m: &mut Meter<'_>,
+) -> Result<(Vec<Cell>, Option<Reduced>)> {
     let line = Line::check(witness, m)?;
     m.pay(line.len(), line.len().saturating_mul(size_of::<Cell>()))?;
-    let allowed = admitted(request, &line, m)?;
-    let (p, q, mut valid) = expression::rational_parts(input, &request.variable, &line, m)?;
+    let allowed = admitted(premises, axis, &line, m)?;
+    let (p, q, mut valid) = expression::rational_parts(input, axis, &line, m)?;
     for (ok, s) in valid.iter_mut().zip(line.signs(&q, m)?) {
         *ok &= s != 0;
     }

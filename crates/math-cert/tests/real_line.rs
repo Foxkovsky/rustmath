@@ -335,3 +335,6 @@ mod variation;
 
 #[path = "real/bounds.rs"]
 mod extrema;
+
+#[path = "real/section.rs"]
+mod composed;
