@@ -1,0 +1,57 @@
+//! Exact algebra and untrusted evidence construction for RustMath.
+//! Independent replay is outside this crate.
+
+#![forbid(unsafe_code)]
+
+mod lower;
+mod to_expr;
+pub use lower::{cover, reduce};
+mod number;
+mod poly;
+mod rational;
+mod real;
+
+pub use number::Q;
+pub use poly::Poly;
+pub use rational::{Binary, Fraction};
+pub use real::{Boundary, Partition};
+
+use math_kernel::{Error as GraphError, Resource};
+use std::fmt;
+pub type Result<T> = std::result::Result<T, Error>;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Error {
+    Resource(Resource),
+    Graph(GraphError),
+    InvalidNumber,
+    DivisionByZero,
+    Unsupported(&'static str),
+    Invariant(&'static str),
+}
+
+impl From<Resource> for Error {
+    fn from(limit: Resource) -> Self {
+        Self::Resource(limit)
+    }
+}
+impl From<GraphError> for Error {
+    fn from(error: GraphError) -> Self {
+        match error {
+            GraphError::Resource(limit) => Self::Resource(limit),
+            other => Self::Graph(other),
+        }
+    }
+}
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Resource(limit) => write!(f, "limit reached ({limit})"),
+            Self::Graph(problem) => write!(f, "{problem}"),
+            Self::InvalidNumber => f.write_str("invalid exact number"),
+            Self::DivisionByZero => f.write_str("division by zero"),
+            Self::Unsupported(message) | Self::Invariant(message) => f.write_str(message),
+        }
+    }
+}
+impl std::error::Error for Error {}

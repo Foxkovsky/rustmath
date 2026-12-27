@@ -531,6 +531,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "math-algebra"
+version = "5.0.0-alpha.1"
+dependencies = [
+ "malachite",
+ "math-kernel",
+]
+
+[[package]]
 name = "math-cert"
 version = "4.2.0"
 dependencies = [

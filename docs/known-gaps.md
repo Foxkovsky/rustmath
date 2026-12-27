@@ -22,6 +22,13 @@ different trust boundaries.
   occurrence spans and checks round trips. Formula recognition does not imply
   an operation can evaluate or prove the result. Unresolved ambiguities return
   diagnostics. The historical editor has its own import path until transfer.
+- `math-algebra` reduces univariate rational expressions with explicit holes,
+  differentiates rational functions and constructs real sign partitions.
+  It can propose the boundaries needed by rational comparisons, absolute
+  values and principal square roots of rational functions. An isolated
+  real root is described by a square-free polynomial and rational bracket.
+  Search alone gives no verdict. Parameters, nested radicals and arbitrary
+  powers need other methods.
 
 ## Transfer inventory
 
