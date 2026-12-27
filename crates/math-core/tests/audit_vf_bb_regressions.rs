@@ -53,20 +53,39 @@ fn poly_log_x_inequalities_have_sign_chart_and_steps() {
     let cases = [
         "{5*0.2^(log({x},{10}))>0.04^((log({x},{10}))^2)}",
         "{root2({x^(log({root2({x})},{2}))})>2}",
+        "{2^((log({x},{2})-1)^2)<=1}",
+        "{(frac({1},{5}))^(log({x},{frac({1},{2})})^2)>=frac({1},{5})}",
     ];
     for proto in cases {
         let expr = parse_p(proto);
         let sol = solve(&expr, &Opts::new()).unwrap_or_else(|e| panic!("{proto}: {e:?}"));
         let rep = verify(&sol);
         assert!(rep.passed(), "{proto}: {rep:?}");
+        assert!(sol.steps.len() >= 2, "{proto}");
+        let mut missing = sol.clone();
+        let last = missing.steps.last_mut().unwrap();
         assert!(
-            sol.steps.len() >= 2
-                || sol
-                    .steps
-                    .iter()
-                    .any(|s| matches!(s.detail, Some(StepDetail::SignChart { .. }))),
-            "{proto}: expected non-black-box steps/sign-chart, got {:?}",
-            sol.steps
+            matches!(last.detail, Some(StepDetail::SignChart { .. })),
+            "{proto}"
+        );
+        last.detail = None;
+        assert!(
+            !verify(&missing).passed(),
+            "accepted a missing chart for {proto}"
+        );
+        let mut altered = sol;
+        let Some(StepDetail::SignChart {
+            points, intervals, ..
+        }) = altered.steps.last_mut().unwrap().detail.as_mut()
+        else {
+            panic!("missing chart for {proto}")
+        };
+        assert!(points[0].is_pole && !points[0].included, "{proto}");
+        assert_eq!(points[0].value, Expr::int(0), "{proto}");
+        intervals[1].selected = !intervals[1].selected;
+        assert!(
+            !verify(&altered).passed(),
+            "accepted an altered sign for {proto}"
         );
     }
 }

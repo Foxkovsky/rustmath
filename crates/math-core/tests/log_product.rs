@@ -320,3 +320,36 @@ fn single_affine_logs_keep_their_general_power_endpoint() {
     solved("log({x},{5})<=frac({1},{3})").unwrap();
     solved("log({x},{5})>=frac({1},{7})").unwrap();
 }
+
+#[test]
+fn a_double_zero_still_needs_its_boundary_even_for_an_empty_answer() {
+    use math_core::ast::StepDetail;
+    for (op, expected) in [
+        ("<", vec![]),
+        (">=", vec![interval(open(0), Bound::pos_inf())]),
+        (
+            "<=",
+            vec![interval(
+                Bound::closed(Expr::int(1)),
+                Bound::closed(Expr::int(1)),
+            )],
+        ),
+    ] {
+        for t in ["log({x},{2})", "log({x},{frac({1},{2})})"] {
+            let input = format!("2^({t}^2){op}1");
+            let mut s = intervals(&input, &expected);
+            let mut missing = s.clone();
+            missing.steps.last_mut().unwrap().detail = None;
+            assert!(!verify(&missing).passed(), "{input}");
+            let Some(StepDetail::SignChart { points, .. }) =
+                s.steps.last_mut().unwrap().detail.as_mut()
+            else {
+                panic!("no chart for {input}")
+            };
+            assert_eq!(points.len(), 2, "{input}");
+            assert_eq!(points[1].value, Expr::int(1), "{input}");
+            points[1].included = !points[1].included;
+            assert!(!verify(&s).passed(), "{input}");
+        }
+    }
+}

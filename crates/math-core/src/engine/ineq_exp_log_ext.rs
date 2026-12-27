@@ -380,7 +380,7 @@ fn solve_peeled_nested(
     m2_sign_chart::attach(result, problem, var, orig_op, chart_points, &chart_guards)
 }
 
-/// Solves extended nested monotone log/exp and `P(log_B(x)) op 0` inequalities.
+/// Solves extended nested monotone log/exp inequalities.
 pub(super) fn solve_exp_log_ext(
     current: &Expr,
     problem: &Expr,
@@ -391,11 +391,6 @@ pub(super) fn solve_exp_log_ext(
     };
     if op == RelOp::Eq {
         return Ok(None);
-    }
-    if let Some(out) =
-        super::ineq_poly_log_x::solve_poly_log_x(current, problem, op, left, right, var)?
-    {
-        return Ok(Some(out));
     }
     if let Some(out) = solve_peeled_nested(current, problem, op, left, right, var)? {
         return Ok(Some(out));

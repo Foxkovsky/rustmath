@@ -282,7 +282,10 @@ fn partition(op: RelOp, comparison: &Comparison, var: &SymbolId) -> Option<Parti
 }
 
 pub(super) fn solve(current: &Expr, problem: &Expr, var: &SymbolId) -> Option<KernelOutcome> {
-    let (op, comparison) = coordinates(problem, var)?;
+    let ordinary = coordinates(problem, var);
+    let power_product = ordinary.is_none();
+    let (op, comparison) =
+        ordinary.or_else(|| super::ineq_poly_log_x::coordinates(problem, var))?;
     let Partition {
         roots,
         intervals,
@@ -291,6 +294,9 @@ pub(super) fn solve(current: &Expr, problem: &Expr, var: &SymbolId) -> Option<Ke
     let c = &comparison.value;
     let mut guards = BTreeSet::new();
     functions_domain::collect_domain(problem, &mut guards);
+    if power_product {
+        guards.insert(crate::ast::Constraint::positive(Expr::Symbol(var.clone())));
+    }
     let mut out =
         cells::finish(current, var, intervals, guards.iter().cloned().collect()).ok()??;
     out.step.detail = Some(detail);

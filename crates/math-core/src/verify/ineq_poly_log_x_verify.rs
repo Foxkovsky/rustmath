@@ -281,6 +281,9 @@ pub(super) fn check(ctx: &VerificationContext<'_>, step: &Step) -> Option<Option
         return None;
     };
     let var = super::obligations::target_symbol(ctx, ctx.original_problem)?;
+    if matches!(op, RelOp::Eq | RelOp::Neq) {
+        return None;
+    }
     let grid = LogGrid::build(*op, left, right, &var)?;
     let mut intrinsic = Domain::real();
     domain_check::collect_required(
@@ -289,7 +292,8 @@ pub(super) fn check(ctx: &VerificationContext<'_>, step: &Step) -> Option<Option
         &mut intrinsic.constraints,
     );
     intrinsic.insert(Constraint::positive(Expr::Symbol(var.clone())));
-    let ok = step.before == step.after
+    let ok = matches!(&step.detail, Some(crate::ast::StepDetail::SignChart {var:x,..}) if x==&var)
+        && step.before == step.after
         && domain_check::entails_domain(&intrinsic, ctx.active_domain)
         && domain_check::entails_domain(ctx.active_domain, &intrinsic)
         && super::ineq_chart::valid_set(ctx, &var, grid.cuts.clone(), |x| {

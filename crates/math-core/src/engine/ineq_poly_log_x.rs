@@ -3,19 +3,15 @@
 
 use std::collections::BTreeMap;
 
-use crate::ast::{
-    Bound, Condition, Constraint, Endpoint, Expr, FuncKind, Interval, MathConst, RelOp, SymbolId,
-    Unsupported,
-};
-use crate::canon::interval::coalesce_intervals;
-use crate::canon::surd::QuadSurd;
+use crate::ast::{Expr, FuncKind, MathConst, RelOp, SymbolId};
 use crate::num::{Int, Rat};
-use crate::poly::unipoly::UniPoly;
+use crate::poly::unipoly::{
+    UniPoly,
+    sign::{Comparison, Coordinates, LogTest},
+};
 
 use super::exp_subst_common::{const_base_primes, eval_const_rat, rat_prime_vec, vec_ratio};
-use super::ineq_extra::{finish, flip_op, holds, intervals_from_checks, sorted_roots};
-use super::kernels::KernelOutcome;
-use super::m2_sign_chart::{self, ChartPoint};
+use super::ineq_extra::flip_op;
 
 fn log_parts(expr: &Expr) -> Option<(&Expr, Expr)> {
     match expr {
@@ -209,109 +205,25 @@ fn build_poly_log_x(
     Some((effective, e0, base_r))
 }
 
-fn map_t_to_x(base_r: &Rat, t: &QuadSurd) -> Option<QuadSurd> {
-    if !t.b().is_zero() {
+/// Positive factors have the same ordering as their ratio to one.
+/// The sign chart always uses the original comparison, so reverse the
+/// polynomial itself when the common power product is decreasing.
+pub(super) fn coordinates(problem: &Expr, var: &SymbolId) -> Option<(RelOp, Comparison)> {
+    let Expr::Rel(op, left, right) = problem else {
+        return None;
+    };
+    if matches!(op, RelOp::Eq | RelOp::Neq) {
         return None;
     }
-    let twice = t.a().checked_mul(&Rat::from_i64(2)).ok()?;
-    let k2 = twice
-        .is_integer()
-        .then(|| twice.numer().to_i64())
-        .flatten()?;
-    let k2i = i32::try_from(k2).ok().filter(|v| (-24..=24).contains(v))?;
-    QuadSurd::from_sqrt_rat(&base_r.checked_pow(k2i).ok()?).ok()
-}
-
-fn map_t_bound(b: &Bound, base_r: &Rat, increasing: bool) -> Option<Bound> {
-    match b.endpoint() {
-        Endpoint::NegInf => Some(if increasing {
-            Bound::open(Expr::int(0))
-        } else {
-            Bound::pos_inf()
-        }),
-        Endpoint::PosInf => Some(if increasing {
-            Bound::pos_inf()
-        } else {
-            Bound::open(Expr::int(0))
-        }),
-        Endpoint::Finite(e) => {
-            let q = QuadSurd::try_from_expr(e).ok()??;
-            let val = map_t_to_x(base_r, &q)?.to_expr();
-            Some(if b.is_inclusive() {
-                Bound::closed(val)
-            } else {
-                Bound::open(val)
-            })
-        }
+    let (effective, mut p, base) = build_poly_log_x(*op, left, right, var)?;
+    if effective != *op {
+        p = p.checked_neg().ok()?;
     }
-}
-
-pub(super) fn solve_poly_log_x(
-    current: &Expr,
-    problem: &Expr,
-    orig_op: RelOp,
-    left: &Expr,
-    right: &Expr,
-    var: &SymbolId,
-) -> Result<Option<KernelOutcome>, Unsupported> {
-    let Some((eff_op, poly, base_r)) = build_poly_log_x(orig_op, left, right, var) else {
-        return Ok(None);
-    };
-    let Some(t_crit) = super::param_cells::certified_roots(&poly) else {
-        return Ok(None);
-    };
-    let t_intervals = intervals_from_checks(
-        &t_crit,
-        |s| Ok(holds(eff_op, poly.eval_surd(s)?.sign_real()?)),
-        |r| Ok(holds(eff_op, poly.eval_surd(r)?.sign_real()?)),
-    )?;
-    let inc = base_r > Rat::one();
-    let mut x_intervals = Vec::new();
-    for iv in t_intervals {
-        let (Some(b1), Some(b2)) = (
-            map_t_bound(iv.lower(), &base_r, inc),
-            map_t_bound(iv.upper(), &base_r, inc),
-        ) else {
-            return Ok(None);
-        };
-        x_intervals.push(if inc {
-            Interval::new(b1, b2)?
-        } else {
-            Interval::new(b2, b1)?
-        });
-    }
-    let intervals = coalesce_intervals(x_intervals, &Condition::empty())?;
-    let chart_guards = vec![Constraint::positive(Expr::Symbol(var.clone()))];
-    let mut guards = chart_guards.clone();
-    for g in super::radical_eq::expression_guards(problem, var)
-        .into_iter()
-        .chain(super::log_eq::log_guards(problem, var))
-    {
-        if !guards.contains(&g) {
-            guards.push(g);
-        }
-    }
-    let zero = QuadSurd::from_rat(&Rat::zero());
-    let mut x_crit = vec![zero.clone()];
-    let mut chart_points = vec![ChartPoint::simple(zero, true)];
-    for tr in &t_crit {
-        let Some(xq) = map_t_to_x(&base_r, tr) else {
-            return Ok(None);
-        };
-        chart_points.push(ChartPoint::simple(xq.clone(), false));
-        x_crit.push(xq);
-    }
-    let x_crit = sorted_roots(x_crit)?;
-    let mut result = finish(current, var, intervals, guards)?;
-    if let Some(out) = &mut result {
-        out.step.args.extend(x_crit.iter().map(QuadSurd::to_expr));
-    }
-    let result = m2_sign_chart::attach(result, problem, var, orig_op, chart_points, &chart_guards)?;
-    if let Some(out) = result {
-        if let Some(crit_step) = super::ineq_steps::critical_points(current, var, &x_crit) {
-            return Ok(Some(super::ineq_steps::prepend(out, vec![crit_step])));
-        }
-        return Ok(Some(out));
-    }
-    Ok(None)
+    Some((
+        *op,
+        Comparison {
+            value: Coordinates::Log(p, UniPoly::one(), base, LogTest::Sign),
+            required: vec![],
+        },
+    ))
 }

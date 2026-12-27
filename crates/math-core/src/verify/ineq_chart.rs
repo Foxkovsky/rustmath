@@ -468,21 +468,26 @@ pub(super) fn required(ctx: &VerificationContext<'_>, step: &Step) -> bool {
     {
         return true;
     }
+    // A monotone fallback cannot replace a chart whose complete cuts
+    // are representable, even if a submission drops the detail field.
+    let Some((_, c)) = super::obligations::target_symbol(ctx, ctx.original_problem)
+        .and_then(|x| coordinates(ctx.original_problem, &x))
+    else {
+        return false;
+    };
     matches!(step.detail, Some(StepDetail::SignChart { .. }))
-        && ctx
-            .target_var
-            .is_some_and(|x| coordinates(ctx.original_problem, x).is_some())
+        || (matches!(c.value, C::Log(..)) && critical(&c).is_some())
 }
 
 pub(super) fn check(ctx: &VerificationContext<'_>, step: &Step) -> Option<VerifyFailure> {
     if let Some(ok) = rational_proof(ctx, step) {
         return (!ok).then_some(VerifyFailure::IntervalSignMismatch);
     }
-    if let Some(var) = ctx.target_var
-        && let Some((op, c)) = coordinates(ctx.original_problem, var)
+    if let Some(var) = super::obligations::target_symbol(ctx, ctx.original_problem)
+        && let Some((op, c)) = coordinates(ctx.original_problem, &var)
     {
         return critical(&c)
-            .and_then(|cuts| valid(ctx, step, var, false, cuts, op, |x| value(&c, x)))
+            .and_then(|cuts| valid(ctx, step, &var, false, cuts, op, |x| value(&c, x)))
             .is_none()
             .then_some(VerifyFailure::IntervalSignMismatch);
     }
