@@ -9,6 +9,7 @@
 //!    `AllBaseSet` iff `B(r_i) = 0` and `NoSolution` iff `B(r_i) != 0`.
 
 use crate::ineq_q::expand_sorted_factors;
+use crate::poly_q::poly_eval;
 use crate::poly_q::{
     decode_canonical_witness, normalize_poly_q, poly_add, poly_mul, poly_pow, poly_sub, trim_zeros,
 };
@@ -108,15 +109,6 @@ fn verify_exceptional_branches(
         }
     }
     Ok(())
-}
-
-fn poly_eval(coeffs: &[ExactRat], x: &ExactRat, max_bits: u64) -> Result<ExactRat, CertError> {
-    let mut acc = ExactRat::zero();
-    for c in coeffs.iter().rev() {
-        let prod = acc.checked_mul(x, max_bits)?;
-        acc = prod.checked_add(c, max_bits)?;
-    }
-    Ok(acc)
 }
 
 type AffinePoly = (Vec<ExactRat>, Vec<ExactRat>);

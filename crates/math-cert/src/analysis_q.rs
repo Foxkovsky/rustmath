@@ -6,7 +6,7 @@
 //! and `formal/lean/FuncAnalysisCert.lean`.
 
 use crate::multivar_q::{mv_eval, parse_mv_poly};
-use crate::ode_poly_q::{parse_canonical_poly, poly_deriv, poly_eval};
+use crate::poly_q::{parse_canonical_poly, poly_deriv, poly_eval};
 use crate::rat::{CertRat, ExactRat};
 use crate::schema_types::{FuncFeatureKind, MvTerm};
 use crate::{Budget, CertError};

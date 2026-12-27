@@ -3,7 +3,7 @@
 //!
 //! Mirrors `formal/lean/MatrixRowStepCert.lean` and `formal/lean/RatLimitCert.lean`.
 
-use crate::ode_poly_q::{parse_canonical_poly, poly_eval, trim_poly};
+use crate::poly_q::{parse_canonical_poly, poly_eval, poly_mul};
 use crate::rat::{CertRat, ExactRat};
 use crate::schema_types::RowOpSpec;
 use crate::{Budget, CertError};
@@ -86,20 +86,6 @@ pub fn check_matrix_row_step_q(
     Ok(())
 }
 
-fn poly_mul(a: &[ExactRat], b: &[ExactRat], bits: u64) -> Result<Vec<ExactRat>, CertError> {
-    if a.is_empty() || b.is_empty() {
-        return Ok(Vec::new());
-    }
-    let mut out = vec![ExactRat::zero(); a.len() + b.len() - 1];
-    for (i, ca) in a.iter().enumerate() {
-        for (j, cb) in b.iter().enumerate() {
-            let prod = ca.checked_mul(cb, bits)?;
-            out[i + j] = out[i + j].checked_add(&prod, bits)?;
-        }
-    }
-    Ok(trim_poly(out))
-}
-
 fn linear_factor_pow(x0: &ExactRat, m: u32, budget: &Budget) -> Result<Vec<ExactRat>, CertError> {
     if m > budget.max_exponent {
         return Err(CertError::BudgetExceeded("exponent"));
@@ -107,7 +93,7 @@ fn linear_factor_pow(x0: &ExactRat, m: u32, budget: &Budget) -> Result<Vec<Exact
     let factor = vec![x0.neg(), ExactRat::one()];
     let mut acc = vec![ExactRat::one()];
     for _ in 0..m {
-        acc = poly_mul(&acc, &factor, budget.max_int_bits)?;
+        acc = poly_mul(&acc, &factor, budget)?;
     }
     Ok(acc)
 }
@@ -140,7 +126,7 @@ pub fn check_rat_limit_finite_q(
     let lim = value.to_exact(bits)?;
 
     let fac = linear_factor_pow(&x, multiplicity, budget)?;
-    if poly_mul(&fac, &n1, bits)? != n || poly_mul(&fac, &d1, bits)? != d {
+    if poly_mul(&fac, &n1, budget)? != n || poly_mul(&fac, &d1, budget)? != d {
         return Err(CertError::ConclusionMismatch);
     }
     let d1_at = poly_eval(&d1, &x, bits)?;

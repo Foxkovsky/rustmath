@@ -8,8 +8,8 @@ use crate::ineq_q::{
     build_canonical_intervals, expand_sorted_factors, push_coalesced, sign_matches,
     validate_claimed_intervals,
 };
-use crate::ode_poly_q::{poly_eval, poly_scale};
 use crate::poly_q::{decode_canonical_witness, poly_add, poly_mul};
+use crate::poly_q::{poly_eval, poly_scale};
 use crate::rat::{CertRat, ExactRat};
 use crate::schema_types::{CertBound, CertInterval, CertRelOp};
 use crate::schema_v43::{

@@ -3,8 +3,8 @@
 
 use crate::ineq_q::sign_matches;
 use crate::multivar_q::{ExactMvTerm, mv_eval, parse_mv_poly};
-use crate::ode_poly_q::poly_eval;
 use crate::poly_q::decode_canonical_witness;
+use crate::poly_q::poly_eval;
 use crate::rat::{CertRat, ExactRat};
 use crate::schema_types::CertRelOp;
 use crate::schema_v43::{

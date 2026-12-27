@@ -4,7 +4,8 @@
 //! Mirrors `DerivStepCert.lean`, `IntegralStepCert.lean`, `FtcBarCert.lean`,
 //! and `OdeStepCert.lean`.
 
-use crate::ode_poly_q::{parse_canonical_poly, poly_add, poly_deriv, poly_eval, trim_poly};
+use crate::poly_q::poly_mul;
+use crate::poly_q::{parse_canonical_poly, poly_add, poly_deriv, poly_eval, trim_zeros};
 use crate::rat::{CertRat, ExactRat};
 use crate::schema_types2::DerivStepKind;
 use crate::{Budget, CertError};
@@ -16,28 +17,6 @@ fn check_deg(p: &[CertRat], budget: &Budget) -> Result<(), CertError> {
     Ok(())
 }
 
-pub(crate) fn poly_mul_exact(
-    a: &[ExactRat],
-    b: &[ExactRat],
-    budget: &Budget,
-) -> Result<Vec<ExactRat>, CertError> {
-    if a.is_empty() || b.is_empty() {
-        return Ok(Vec::new());
-    }
-    let out_len = a.len() + b.len() - 1;
-    if out_len > budget.max_degree + 1 {
-        return Err(CertError::BudgetExceeded("degree"));
-    }
-    let mut out = vec![ExactRat::zero(); out_len];
-    for (i, ca) in a.iter().enumerate() {
-        for (j, cb) in b.iter().enumerate() {
-            let prod = ca.checked_mul(cb, budget.max_int_bits)?;
-            out[i + j] = out[i + j].checked_add(&prod, budget.max_int_bits)?;
-        }
-    }
-    Ok(trim_poly(out))
-}
-
 fn poly_compose_exact(
     f: &[ExactRat],
     g: &[ExactRat],
@@ -45,10 +24,10 @@ fn poly_compose_exact(
 ) -> Result<Vec<ExactRat>, CertError> {
     let mut acc: Vec<ExactRat> = Vec::new();
     for coeff in f.iter().rev() {
-        let prod = poly_mul_exact(g, &acc, budget)?;
+        let prod = poly_mul(g, &acc, budget)?;
         acc = poly_add(std::slice::from_ref(coeff), &prod, budget.max_int_bits)?;
     }
-    Ok(trim_poly(acc))
+    Ok(trim_zeros(acc))
 }
 
 /// Verifies a single symbolic differentiation rule step (sum, product, or chain) over `Q[x]`.
@@ -75,18 +54,15 @@ pub fn check_deriv_step_q(
             (poly_deriv(&sum, bits)?, poly_add(&df, &dg, bits)?)
         }
         DerivStepKind::ProductRule => {
-            let prod = poly_mul_exact(&f, &g, budget)?;
-            let t1 = poly_mul_exact(&df, &g, budget)?;
-            let t2 = poly_mul_exact(&f, &dg, budget)?;
+            let prod = poly_mul(&f, &g, budget)?;
+            let t1 = poly_mul(&df, &g, budget)?;
+            let t2 = poly_mul(&f, &dg, budget)?;
             (poly_deriv(&prod, bits)?, poly_add(&t1, &t2, bits)?)
         }
         DerivStepKind::ChainRule => {
             let comp = poly_compose_exact(&f, &g, budget)?;
             let df_g = poly_compose_exact(&df, &g, budget)?;
-            (
-                poly_deriv(&comp, bits)?,
-                poly_mul_exact(&df_g, &dg, budget)?,
-            )
+            (poly_deriv(&comp, bits)?, poly_mul(&df_g, &dg, budget)?)
         }
     };
     if direct != out || rule_rhs != out {
@@ -117,11 +93,11 @@ pub fn check_ibp_step_q(
         return Err(CertError::ConclusionMismatch);
     }
     let du = poly_deriv(&u, bits)?;
-    if poly_mul_exact(&du, &v, budget)? != rem {
+    if poly_mul(&du, &v, budget)? != rem {
         return Err(CertError::ConclusionMismatch);
     }
-    let uv_deriv = poly_deriv(&poly_mul_exact(&u, &v, budget)?, bits)?;
-    let rhs = poly_add(&poly_mul_exact(&u, &dv, budget)?, &rem, bits)?;
+    let uv_deriv = poly_deriv(&poly_mul(&u, &v, budget)?, bits)?;
+    let rhs = poly_add(&poly_mul(&u, &dv, budget)?, &rem, bits)?;
     if uv_deriv != rhs {
         return Err(CertError::ConclusionMismatch);
     }
@@ -154,7 +130,7 @@ pub fn check_usubst_step_q(
     }
     let df = poly_deriv(&outer_f, bits)?;
     let dg = poly_deriv(&inner_g, bits)?;
-    let chain = poly_mul_exact(&poly_compose_exact(&df, &inner_g, budget)?, &dg, budget)?;
+    let chain = poly_mul(&poly_compose_exact(&df, &inner_g, budget)?, &dg, budget)?;
     if chain != integrand {
         return Err(CertError::ConclusionMismatch);
     }
@@ -215,11 +191,11 @@ pub fn check_ode_step_q(
         return Err(CertError::ConclusionMismatch);
     }
     let dmu = poly_deriv(&mu, bits)?;
-    if dmu != poly_mul_exact(&mu, &p, budget)? {
+    if dmu != poly_mul(&mu, &p, budget)? {
         return Err(CertError::ConclusionMismatch);
     }
-    let mu_y_deriv = poly_deriv(&poly_mul_exact(&mu, &y, budget)?, bits)?;
-    if mu_y_deriv != poly_mul_exact(&mu, &q, budget)? {
+    let mu_y_deriv = poly_deriv(&poly_mul(&mu, &y, budget)?, bits)?;
+    if mu_y_deriv != poly_mul(&mu, &q, budget)? {
         return Err(CertError::ConclusionMismatch);
     }
     Ok(())

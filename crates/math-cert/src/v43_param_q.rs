@@ -3,8 +3,8 @@
 
 use crate::area_sign::check_all_real_roots_listed;
 use crate::ineq_q::{push_coalesced, validate_claimed_intervals};
-use crate::ode_poly_q::{poly_eval, poly_scale};
 use crate::poly_q::{decode_canonical_witness, poly_mul, poly_sub};
+use crate::poly_q::{poly_eval, poly_scale};
 use crate::rat::{CertRat, ExactRat};
 use crate::schema_types::{CertBound, CertInterval};
 use crate::schema_v43::{ParamQuantKind, ParamQuantifierSpec, ParamQuantifierWitness};

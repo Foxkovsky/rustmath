@@ -164,14 +164,7 @@ pub(crate) fn decode_canonical_witness(
     if coeffs.len() > budget.max_degree.saturating_add(1) {
         return Err(CertError::BudgetExceeded("polynomial_degree"));
     }
-    let mut out = Vec::with_capacity(coeffs.len());
-    for c in coeffs {
-        out.push(c.to_exact(budget.max_int_bits)?);
-    }
-    if out.last().is_some_and(ExactRat::is_zero) {
-        return Err(CertError::NonCanonicalWitness);
-    }
-    Ok(out)
+    parse_canonical_poly(coeffs, budget.max_int_bits)
 }
 
 fn eval_poly(
@@ -311,4 +304,51 @@ pub(crate) fn trim_zeros(mut coeffs: Vec<ExactRat>) -> Vec<ExactRat> {
         coeffs.pop();
     }
     coeffs
+}
+
+pub(crate) fn parse_canonical_poly(raw: &[CertRat], bits: u64) -> Result<Vec<ExactRat>, CertError> {
+    let mut out = Vec::with_capacity(raw.len());
+    for c in raw {
+        out.push(c.to_exact(bits)?);
+    }
+    if out.last().is_some_and(ExactRat::is_zero) {
+        return Err(CertError::NonCanonicalWitness);
+    }
+    Ok(out)
+}
+
+pub(crate) fn poly_deriv(p: &[ExactRat], bits: u64) -> Result<Vec<ExactRat>, CertError> {
+    if p.len() <= 1 {
+        return Ok(Vec::new());
+    }
+    let mut out = Vec::with_capacity(p.len() - 1);
+    for (idx, coeff) in p.iter().enumerate().skip(1) {
+        let k = i64::try_from(idx).map_err(|_| CertError::BudgetExceeded("degree"))?;
+        let k_rat = CertRat::from_int(k).to_exact(bits)?;
+        out.push(coeff.checked_mul(&k_rat, bits)?);
+    }
+    Ok(trim_zeros(out))
+}
+
+pub(crate) fn poly_scale(
+    c: &ExactRat,
+    p: &[ExactRat],
+    bits: u64,
+) -> Result<Vec<ExactRat>, CertError> {
+    if c.is_zero() || p.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut out = Vec::with_capacity(p.len());
+    for coeff in p {
+        out.push(c.checked_mul(coeff, bits)?);
+    }
+    Ok(trim_zeros(out))
+}
+
+pub(crate) fn poly_eval(p: &[ExactRat], x: &ExactRat, bits: u64) -> Result<ExactRat, CertError> {
+    let mut acc = ExactRat::zero();
+    for coeff in p.iter().rev() {
+        acc = acc.checked_mul(x, bits)?.checked_add(coeff, bits)?;
+    }
+    Ok(acc)
 }

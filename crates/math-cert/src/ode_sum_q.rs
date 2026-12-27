@@ -3,8 +3,8 @@
 //!
 //! Mirrors `formal/lean/OdeSystemCert.lean` and `formal/lean/FiniteSumCert.lean`.
 
-use crate::ode_poly_q::{
-    parse_canonical_poly, poly_add, poly_deriv, poly_eval, poly_scale, trim_poly,
+use crate::poly_q::{
+    parse_canonical_poly, poly_add, poly_deriv, poly_eval, poly_scale, trim_zeros,
 };
 use crate::rat::{CertRat, ExactRat};
 use crate::{Budget, CertError};
@@ -87,7 +87,7 @@ fn poly_shift_one(p: &[ExactRat], bits: u64) -> Result<Vec<ExactRat>, CertError>
         let mul_k_plus_1 = poly_add(&shifted, &k_shifted, bits)?;
         shifted = poly_add(std::slice::from_ref(coeff), &mul_k_plus_1, bits)?;
     }
-    Ok(trim_poly(shifted))
+    Ok(trim_zeros(shifted))
 }
 
 /// Verifies `sum_{j = 0}^{count - 1} f(start + j) = total` via telescoping primitive `G(k)`:

@@ -4,7 +4,8 @@
 //! Verifies `a2 * y''(x) + a1 * y'(x) + a0 * y(x) = forcing(x)` for all `x in Q`
 //! and optional exact initial condition `y(x0) = y0`.
 
-use crate::rat::{CertRat, ExactRat};
+use crate::poly_q::{parse_canonical_poly, poly_add, poly_deriv, poly_eval, poly_scale};
+use crate::rat::CertRat;
 use crate::{Budget, CertError};
 
 /// Verifies `a2 * y'' + a1 * y' + a0 * y = forcing` in `Q[x]` and optional `y(x0) = y0`.
@@ -46,73 +47,4 @@ pub fn check_ode_poly_q(
         }
     }
     Ok(())
-}
-
-pub(crate) fn parse_canonical_poly(raw: &[CertRat], bits: u64) -> Result<Vec<ExactRat>, CertError> {
-    let mut out = Vec::with_capacity(raw.len());
-    for c in raw {
-        out.push(c.to_exact(bits)?);
-    }
-    if out.last().is_some_and(ExactRat::is_zero) {
-        return Err(CertError::NonCanonicalWitness);
-    }
-    Ok(out)
-}
-
-pub(crate) fn trim_poly(mut p: Vec<ExactRat>) -> Vec<ExactRat> {
-    while p.last().is_some_and(ExactRat::is_zero) {
-        p.pop();
-    }
-    p
-}
-
-pub(crate) fn poly_deriv(p: &[ExactRat], bits: u64) -> Result<Vec<ExactRat>, CertError> {
-    if p.len() <= 1 {
-        return Ok(Vec::new());
-    }
-    let mut out = Vec::with_capacity(p.len() - 1);
-    for (idx, coeff) in p.iter().enumerate().skip(1) {
-        let k = i64::try_from(idx).map_err(|_| CertError::BudgetExceeded("degree"))?;
-        let k_rat = CertRat::from_int(k).to_exact(bits)?;
-        out.push(coeff.checked_mul(&k_rat, bits)?);
-    }
-    Ok(trim_poly(out))
-}
-
-pub(crate) fn poly_scale(
-    c: &ExactRat,
-    p: &[ExactRat],
-    bits: u64,
-) -> Result<Vec<ExactRat>, CertError> {
-    if c.is_zero() || p.is_empty() {
-        return Ok(Vec::new());
-    }
-    let mut out = Vec::with_capacity(p.len());
-    for coeff in p {
-        out.push(c.checked_mul(coeff, bits)?);
-    }
-    Ok(trim_poly(out))
-}
-
-pub(crate) fn poly_add(
-    a: &[ExactRat],
-    b: &[ExactRat],
-    bits: u64,
-) -> Result<Vec<ExactRat>, CertError> {
-    let len = a.len().max(b.len());
-    let mut out = Vec::with_capacity(len);
-    for i in 0..len {
-        let x = a.get(i).cloned().unwrap_or_else(ExactRat::zero);
-        let y = b.get(i).cloned().unwrap_or_else(ExactRat::zero);
-        out.push(x.checked_add(&y, bits)?);
-    }
-    Ok(trim_poly(out))
-}
-
-pub(crate) fn poly_eval(p: &[ExactRat], x: &ExactRat, bits: u64) -> Result<ExactRat, CertError> {
-    let mut acc = ExactRat::zero();
-    for coeff in p.iter().rev() {
-        acc = acc.checked_mul(x, bits)?.checked_add(coeff, bits)?;
-    }
-    Ok(acc)
 }

@@ -2,7 +2,7 @@
 //! equations and inequalities (`TrigIntervalQ`).
 
 use crate::multivar_q::{ExactMvTerm, mv_eval, parse_mv_poly};
-use crate::ode_poly_q::poly_scale;
+use crate::poly_q::poly_scale;
 use crate::poly_q::{poly_add, poly_mul, poly_pow};
 use crate::rat::{CertRat, ExactRat};
 use crate::schema_v43::{

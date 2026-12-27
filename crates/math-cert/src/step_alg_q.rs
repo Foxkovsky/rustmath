@@ -5,7 +5,7 @@
 //! Mirrors `EqEquivCert.lean`, `IneqStepCert.lean`, `DomainFilterCert.lean`,
 //! `PolyOutcomeCert.lean`, `InjectiveCert.lean`, and `SystemEquivCert.lean`.
 
-use crate::ode_poly_q::{parse_canonical_poly, poly_add, poly_eval, poly_scale, trim_poly};
+use crate::poly_q::{parse_canonical_poly, poly_add, poly_eval, poly_scale, trim_zeros};
 use crate::rat::{CertRat, ExactRat};
 use crate::row_limit_q::check_matrix_row_step_q;
 use crate::schema_types::{CertRelOp, RowOpSpec};
@@ -189,7 +189,7 @@ pub fn check_poly_outcome_q(
     let l = parse_canonical_poly(lhs, bits)?;
     let r = parse_canonical_poly(rhs, bits)?;
     let neg_one = CertRat::from_int(-1).to_exact(bits)?;
-    let diff = trim_poly(poly_add(&l, &poly_scale(&neg_one, &r, bits)?, bits)?);
+    let diff = trim_zeros(poly_add(&l, &poly_scale(&neg_one, &r, bits)?, bits)?);
     let ok = match kind {
         PolyOutcomeKind::Identity => diff.is_empty(),
         PolyOutcomeKind::NoSolution => diff.len() == 1 && !diff[0].is_zero(),

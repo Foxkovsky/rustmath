@@ -117,8 +117,8 @@ impl ClosedRatInterval {
         if exp == 0 {
             return Ok(Self::point(ExactRat::one()));
         }
-        let a = exact_pow(&self.lo, exp, budget.max_int_bits)?;
-        let b = exact_pow(&self.hi, exp, budget.max_int_bits)?;
+        let a = self.lo.checked_pow(exp, budget.max_int_bits)?;
+        let b = self.hi.checked_pow(exp, budget.max_int_bits)?;
         if exp % 2 == 1 {
             return Ok(Self { lo: a, hi: b });
         }
@@ -163,7 +163,7 @@ impl ClosedRatInterval {
         if i16::from(v_lo.sign_i8()) * i16::from(v_hi.sign_i8()) >= 0 {
             return Err(CertError::ConclusionMismatch);
         }
-        let deriv = poly_deriv_exact(poly, budget)?;
+        let deriv = crate::poly_q::poly_deriv(poly, budget.max_int_bits)?;
         let deriv_encl = Self::eval_poly_horner(&deriv, box_iv, budget)?;
         if !deriv_encl.is_disjoint_from_zero() {
             return Err(CertError::ConclusionMismatch);
@@ -197,42 +197,7 @@ fn eval_poly_exact(
     if coeffs.len() > budget.max_degree.saturating_add(1) {
         return Err(CertError::BudgetExceeded("poly_degree"));
     }
-    let mut acc = ExactRat::zero();
-    for c in coeffs.iter().rev() {
-        acc = acc
-            .checked_mul(x, budget.max_int_bits)?
-            .checked_add(c, budget.max_int_bits)?;
-    }
-    Ok(acc)
-}
-
-fn poly_deriv_exact(coeffs: &[ExactRat], budget: &Budget) -> Result<Vec<ExactRat>, CertError> {
-    let mut out = Vec::with_capacity(coeffs.len().saturating_sub(1));
-    for (idx, c) in coeffs.iter().enumerate().skip(1) {
-        let k = i64::try_from(idx).map_err(|_| CertError::BudgetExceeded("poly_degree"))?;
-        let k_rat = crate::rat::CertRat::from_int(k).to_exact(budget.max_int_bits)?;
-        out.push(c.checked_mul(&k_rat, budget.max_int_bits)?);
-    }
-    while out.last().is_some_and(ExactRat::is_zero) {
-        out.pop();
-    }
-    Ok(out)
-}
-
-fn exact_pow(base: &ExactRat, exp: u32, max_bits: u64) -> Result<ExactRat, CertError> {
-    let mut result = ExactRat::one();
-    let mut factor = base.clone();
-    let mut rem = exp;
-    while rem > 0 {
-        if rem & 1 == 1 {
-            result = result.checked_mul(&factor, max_bits)?;
-        }
-        rem >>= 1;
-        if rem > 0 {
-            factor = factor.checked_mul(&factor, max_bits)?;
-        }
-    }
-    Ok(result)
+    crate::poly_q::poly_eval(coeffs, x, budget.max_int_bits)
 }
 
 fn rat_min(a: ExactRat, b: ExactRat) -> ExactRat {

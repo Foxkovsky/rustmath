@@ -4,27 +4,10 @@
 //!   definite integrals via the Fundamental Theorem of Calculus `F(b) - F(a) = V`.
 
 use crate::poly_q::{decode_canonical_witness, normalize_poly_q};
+use crate::poly_q::{poly_deriv, poly_eval};
 use crate::rat::{CertRat, ExactRat};
 use crate::schema::CertExpr;
 use crate::{Budget, CertError};
-
-/// Computes the trimmed formal derivative `d/dx` of a polynomial coefficient vector.
-fn poly_deriv_once(coeffs: &[ExactRat], max_bits: u64) -> Result<Vec<ExactRat>, CertError> {
-    if coeffs.len() <= 1 {
-        return Ok(Vec::new());
-    }
-    let mut out = Vec::with_capacity(coeffs.len() - 1);
-    for (idx, c) in coeffs.iter().enumerate().skip(1) {
-        let idx_i64 =
-            i64::try_from(idx).map_err(|_| CertError::BudgetExceeded("polynomial_degree"))?;
-        let k = CertRat::from_int(idx_i64).to_exact(max_bits)?;
-        out.push(c.checked_mul(&k, max_bits)?);
-    }
-    while out.last().is_some_and(ExactRat::is_zero) {
-        out.pop();
-    }
-    Ok(out)
-}
 
 /// Computes the `order`-th formal derivative `d^order/dx^order` of a polynomial.
 fn poly_deriv_n(
@@ -37,23 +20,9 @@ fn poly_deriv_n(
         if cur.is_empty() {
             break;
         }
-        cur = poly_deriv_once(&cur, max_bits)?;
+        cur = poly_deriv(&cur, max_bits)?;
     }
     Ok(cur)
-}
-
-/// Evaluates a polynomial coefficient vector at `x` by Horner's rule.
-fn poly_eval_horner(
-    coeffs: &[ExactRat],
-    x: &ExactRat,
-    max_bits: u64,
-) -> Result<ExactRat, CertError> {
-    let mut acc = ExactRat::zero();
-    for c in coeffs.iter().rev() {
-        let prod = acc.checked_mul(x, max_bits)?;
-        acc = prod.checked_add(c, max_bits)?;
-    }
-    Ok(acc)
 }
 
 /// Checks `d^order/dx^order input == deriv` over `Q` against explicit canonical witnesses.
@@ -102,7 +71,7 @@ pub fn check_poly_antideriv_q(
     if p_norm != p_w || f_norm != f_w {
         return Err(CertError::ConclusionMismatch);
     }
-    let df = poly_deriv_once(&f_w, budget.max_int_bits)?;
+    let df = poly_deriv(&f_w, budget.max_int_bits)?;
     if df != p_w {
         return Err(CertError::ConclusionMismatch);
     }
@@ -131,12 +100,12 @@ pub fn check_poly_definite_q(
     if p_norm != p_w {
         return Err(CertError::ConclusionMismatch);
     }
-    let df = poly_deriv_once(&f_w, budget.max_int_bits)?;
+    let df = poly_deriv(&f_w, budget.max_int_bits)?;
     if df != p_w {
         return Err(CertError::ConclusionMismatch);
     }
-    let fb = poly_eval_horner(&f_w, &b, budget.max_int_bits)?;
-    let fa = poly_eval_horner(&f_w, &a, budget.max_int_bits)?;
+    let fb = poly_eval(&f_w, &b, budget.max_int_bits)?;
+    let fa = poly_eval(&f_w, &a, budget.max_int_bits)?;
     let diff = fb.checked_sub(&fa, budget.max_int_bits)?;
     if diff != expected {
         return Err(CertError::ConclusionMismatch);

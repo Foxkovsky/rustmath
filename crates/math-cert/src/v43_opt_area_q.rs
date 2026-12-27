@@ -2,8 +2,8 @@
 //! and piecewise-polynomial planar region area (`PlanarAreaQ`).
 
 use crate::area_sign::check_partition;
-use crate::ode_poly_q::{parse_canonical_poly, poly_deriv, poly_eval, poly_scale};
 use crate::poly_q::{decode_canonical_witness, poly_add, poly_mul, poly_sub};
+use crate::poly_q::{parse_canonical_poly, poly_deriv, poly_eval, poly_scale};
 use crate::rat::{CertRat, ExactRat};
 use crate::schema_v43::{
     OptExtremumSpec, OptExtremumWitness, OptKind, PlanarAreaSpec, PlanarAreaWitness, SosTerm,

@@ -1,6 +1,6 @@
 //! Exact sign-change detection for polynomial area certificates.
 use crate::CertError;
-use crate::ode_poly_q::{poly_deriv, poly_eval, trim_poly};
+use crate::poly_q::{poly_deriv, poly_eval, trim_zeros};
 use crate::rat::ExactRat;
 
 type Poly = Vec<ExactRat>;
@@ -100,7 +100,7 @@ fn negative_remainder(
         for (c, d) in dividend[shift..].iter_mut().zip(divisor) {
             *c = c.checked_sub(&factor.checked_mul(d, bits)?, bits)?;
         }
-        dividend = trim_poly(dividend);
+        dividend = trim_zeros(dividend);
     }
     Ok(dividend.iter().map(ExactRat::neg).collect())
 }

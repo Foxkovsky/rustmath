@@ -5,10 +5,10 @@
 //! Mirrors `ImplicationCert.lean`, `TrigEqBoundCert.lean`, `LimitStepCert.lean`,
 //! and `SubstCert.lean`.
 
-use crate::ode_poly_q::{parse_canonical_poly, poly_deriv, poly_eval};
+use crate::poly_q::poly_mul;
+use crate::poly_q::{parse_canonical_poly, poly_deriv, poly_eval};
 use crate::rat::{CertRat, ExactRat};
 use crate::schema_types2::ImplicationOpSpec;
-use crate::step_calc_q::poly_mul_exact;
 use crate::{Budget, CertError};
 
 fn check_deg(p: &[CertRat], budget: &Budget) -> Result<(), CertError> {
@@ -37,17 +37,13 @@ pub fn check_implication_step_q(
     let l2 = parse_canonical_poly(lhs_after_raw, bits)?;
     let r2 = parse_canonical_poly(rhs_after_raw, bits)?;
     let (exp_l, exp_r) = match op {
-        ImplicationOpSpec::SquareBothSides => (
-            poly_mul_exact(&l, &l, budget)?,
-            poly_mul_exact(&r, &r, budget)?,
-        ),
+        ImplicationOpSpec::SquareBothSides => {
+            (poly_mul(&l, &l, budget)?, poly_mul(&r, &r, budget)?)
+        }
         ImplicationOpSpec::MultiplyPoly { factor } => {
             check_deg(factor, budget)?;
             let d = parse_canonical_poly(factor, bits)?;
-            (
-                poly_mul_exact(&d, &l, budget)?,
-                poly_mul_exact(&d, &r, budget)?,
-            )
+            (poly_mul(&d, &l, budget)?, poly_mul(&d, &r, budget)?)
         }
     };
     if exp_l != l2 || exp_r != r2 {
@@ -158,7 +154,7 @@ pub fn check_limit_lhopital_step_q(
         return Err(CertError::ConclusionMismatch);
     }
     let lin = vec![x0.neg(), ExactRat::one()];
-    if poly_mul_exact(&lin, &q, budget)? != n || poly_mul_exact(&lin, &r, budget)? != d {
+    if poly_mul(&lin, &q, budget)? != n || poly_mul(&lin, &r, budget)? != d {
         return Err(CertError::ConclusionMismatch);
     }
     let dn_at = poly_eval(&poly_deriv(&n, bits)?, &x0, bits)?;
