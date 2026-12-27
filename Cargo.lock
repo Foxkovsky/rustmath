@@ -810,6 +810,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "rustmath"
+version = "5.0.0-alpha.1"
+dependencies = [
+ "math-algebra",
+ "math-cert",
+ "math-kernel",
+ "math-parse",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "rustversion"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"

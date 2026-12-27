@@ -1,0 +1,275 @@
+//! Project replayed cells to exact sets. No new sampling or root search.
+
+use crate::{Budget, Certificate, Error, Goal, Order, Result, State};
+use math_algebra::{Poly, Q};
+use math_cert::real::{Cell, Decision, Location, Point};
+use serde::Serialize;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Status {
+    Certified,
+    Disproved,
+    Unknown,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
+pub struct Counterexample {
+    /// A rational sample or a uniquely specified algebraic root, in LaTeX.
+    pub point: String,
+    pub left: State,
+    pub right: State,
+    /// Sign of left minus right when both operands are defined scalars.
+    pub order: Order,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
+pub struct SignSets {
+    pub negative: String,
+    pub zero: String,
+    pub positive: String,
+}
+
+/// Each displayed set is restricted to the true points of the premises.
+/// `complete` describes the evaluated partition, independently of status.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
+pub struct Conclusion {
+    pub status: Status,
+    pub complete: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<&'static str>,
+    pub domain: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub right_domain: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub solutions: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub right_solutions: Option<String>,
+    /// True on the left but missing on the right, even if undefined there.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lost: Option<String>,
+    /// True on the right but missing on the left.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub extra: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub signs: Option<SignSets>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub counterexample: Option<Counterexample>,
+}
+
+fn rational(value: &str) -> String {
+    let Some((num, den)) = value.split_once('/') else {
+        return value.to_string();
+    };
+    let (sign, n) = num.strip_prefix('-').map_or(("", num), |n| ("-", n));
+    format!(r"{sign}\frac{{{n}}}{{{den}}}")
+}
+
+/// Only invoked on canonical rationals already accepted by math-cert.
+fn coefficient(value: &str, b: &mut Budget) -> Result<Q> {
+    if let Some((p, q)) = value.split_once('/') {
+        return Ok(Q::decimal(p, b)?.div(&Q::decimal(q, b)?, b)?);
+    }
+    Ok(Q::decimal(value, b)?)
+}
+
+fn quadratic(c: &Q, linear: &Q, lower: &Q, b: &mut Budget) -> Result<String> {
+    let center = linear.neg().div(&Q::from(2), b)?;
+    let delta = center.mul(&center, b)?.sub(c, b)?;
+    // A monic quadratic is positive outside its two roots. A strict
+    // isolator has nonzero endpoints with opposite values.
+    let smaller = lower.mul(&lower.add(linear, b)?, b)?.add(c, b)? > Q::zero();
+    if let Some(root) = delta.exact_sqrt(b)? {
+        let q = if smaller {
+            center.sub(&root, b)?
+        } else {
+            center.add(&root, b)?
+        };
+        return Ok(rational(&q.to_string()));
+    }
+    let sign = if smaller {
+        "-"
+    } else if center.is_zero() {
+        ""
+    } else {
+        "+"
+    };
+    let shift = if center.is_zero() {
+        String::new()
+    } else {
+        rational(&center.to_string())
+    };
+    let radicand = rational(&delta.to_string());
+    Ok(format!(r"{shift}{sign}\sqrt{{{radicand}}}"))
+}
+
+fn point(value: &Point, b: &mut Budget) -> Result<String> {
+    let (lower, upper, poly) = match value {
+        Point::Rational { value } => return Ok(rational(value)),
+        Point::Isolated {
+            lower,
+            upper,
+            polynomial,
+        } => (lower, upper, polynomial),
+    };
+    let coeffs = poly
+        .iter()
+        .map(|q| coefficient(q, b))
+        .collect::<Result<Vec<_>>>()?;
+    match &coeffs[..] {
+        [constant, _] => Ok(rational(&constant.neg().to_string())),
+        [c, d, _] => quadratic(c, d, &coefficient(lower, b)?, b),
+        _ => {
+            let expr = Poly::from_coefficients(coeffs).to_expr("t", b)?;
+            let p = crate::latex(&expr, b)?;
+            let (lo, hi) = (rational(lower), rational(upper));
+            Ok(format!(
+                r"\operatorname{{Root}}\left({p},({lo},{hi})\right)"
+            ))
+        }
+    }
+}
+
+struct Line<'a> {
+    cells: &'a [Cell],
+    points: Vec<String>,
+}
+
+impl Line<'_> {
+    fn interval(&self, first: usize, last: usize) -> String {
+        if first == 0 && last + 1 == self.cells.len() {
+            return r"\mathbb{R}".into();
+        }
+        let (l, lo) = match first {
+            0 => ("(", r"-\infty"),
+            n if n % 2 == 0 => ("(", self.points[n / 2 - 1].as_str()),
+            n => ("[", self.points[n / 2].as_str()),
+        };
+        let (r, hi) = match last {
+            n if n + 1 == self.cells.len() => (")", r"\infty"),
+            n if n % 2 == 0 => (")", self.points[n / 2].as_str()),
+            n => ("]", self.points[n / 2].as_str()),
+        };
+        format!("{l}{lo},{hi}{r}")
+    }
+
+    fn set(&self, test: impl Fn(&Cell) -> bool, b: &mut Budget) -> Result<String> {
+        b.work(self.cells.len() as u64)?;
+        let included = |i: usize| self.cells.get(i).is_some_and(|c| c.admitted && test(c));
+        let mut i = 0;
+        let mut pieces = Vec::new();
+        let mut group = Vec::new();
+        while i < self.cells.len() {
+            if !included(i) {
+                i += 1;
+                continue;
+            }
+            let start = i;
+            while included(i + 1) {
+                i += 1;
+            }
+            if start == i && i % 2 == 1 {
+                group.push(self.points[i / 2].as_str());
+            } else {
+                flush(&mut pieces, &mut group);
+                pieces.push(self.interval(start, i));
+            }
+            i += 1;
+        }
+        flush(&mut pieces, &mut group);
+        let text = if pieces.is_empty() {
+            r"\varnothing".into()
+        } else {
+            pieces.join(r" \cup ")
+        };
+        b.reserve(text.len().saturating_mul(2))?;
+        b.output(text.len())?;
+        Ok(text)
+    }
+
+    fn counterexample(&self, index: usize, b: &mut Budget) -> Result<Counterexample> {
+        let cell = self
+            .cells
+            .get(index)
+            .ok_or(Error::Invariant("bad counterexample index"))?;
+        let point = match &cell.location {
+            Location::Interior { sample } => rational(sample),
+            Location::Boundary { index } => self.points[*index].clone(),
+        };
+        b.output(point.len())?;
+        Ok(Counterexample {
+            point,
+            left: cell.left,
+            right: cell.right,
+            order: cell.order,
+        })
+    }
+}
+
+fn flush(parts: &mut Vec<String>, points: &mut Vec<&str>) {
+    if !points.is_empty() {
+        parts.push(format!(r"\{{{}\}}", points.join(",")));
+        points.clear();
+    }
+}
+
+pub(crate) fn conclude(cert: &Certificate, predicate: bool, b: &mut Budget) -> Result<Conclusion> {
+    let cells = cert.report.cells.as_slice();
+    let points = cert
+        .witness
+        .points
+        .iter()
+        .map(|q| point(q, b))
+        .collect::<Result<Vec<_>>>()?;
+    let line = Line { cells, points };
+    let (status, reason, counterexample) = match cert.report.decision {
+        Decision::Established => (Status::Certified, None, None),
+        Decision::Counterexample { cell } => {
+            (Status::Disproved, None, Some(line.counterexample(cell, b)?))
+        }
+        Decision::InconsistentAssumptions => {
+            (Status::Unknown, Some("inconsistent_assumptions"), None)
+        }
+        Decision::NoCommonDomain => (Status::Unknown, Some("no_common_domain"), None),
+    };
+    let pair = cert.request.inputs.len() == 2;
+    let domain = line.set(|c| c.left.is_defined(), b)?;
+    let right_domain = pair
+        .then(|| line.set(|c| c.right.is_defined(), b))
+        .transpose()?;
+    let solutions = predicate
+        .then(|| line.set(|c| c.left == State::True, b))
+        .transpose()?;
+    let both = pair && predicate;
+    let right_solutions = both
+        .then(|| line.set(|c| c.right == State::True, b))
+        .transpose()?;
+    let lost = both
+        .then(|| line.set(|c| c.left == State::True && c.right != State::True, b))
+        .transpose()?;
+    let extra = both
+        .then(|| line.set(|c| c.left != State::True && c.right == State::True, b))
+        .transpose()?;
+    let signs = if cert.request.goal == Goal::Sign {
+        Some(SignSets {
+            negative: line.set(|c| c.order == Order::Negative, b)?,
+            zero: line.set(|c| c.order == Order::Zero, b)?,
+            positive: line.set(|c| c.order == Order::Positive, b)?,
+        })
+    } else {
+        None
+    };
+    Ok(Conclusion {
+        status,
+        complete: true,
+        reason,
+        domain,
+        right_domain,
+        solutions,
+        right_solutions,
+        lost,
+        extra,
+        signs,
+        counterexample,
+    })
+}

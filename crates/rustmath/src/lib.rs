@@ -1,0 +1,36 @@
+//! Native Rust interface for checked mathematics. Textual input is LaTeX.
+//!
+//! `Session` is an immutable mathematical context. Each budget spans parsing,
+//! algebra, independent replay and conversion of checked results.
+//!
+//! ```
+//! use rustmath::{Budget, Limits, Session, Status};
+//! # fn main() -> rustmath::Result<()> {
+//! let session = Session::default();
+//! let mut budget = Budget::new(Limits::INTERACTIVE);
+//! let answer = session.solve("x^2-5x+6=0", &mut budget)?;
+//! assert_eq!(answer.conclusion().status, Status::Certified);
+//! assert_eq!(answer.conclusion().solutions.as_deref(), Some(r"\{2,3\}"));
+//! # Ok(()) }
+//! ```
+
+#![forbid(unsafe_code)]
+
+mod bind;
+mod error;
+mod present;
+mod proof;
+mod session;
+
+pub use error::{Error, Result};
+pub use math_cert::{
+    CertError,
+    real::{Certificate, Goal, Mode, Order, State},
+};
+pub use math_kernel::{
+    Budget, Cancellation, Context, Edge, Expr, Interpretation, Limits, Profile, Resource, Usage,
+};
+pub use math_parse::{Diagnostic, Kind, Parsed, Span, latex, parse};
+pub use present::{Conclusion, Counterexample, SignSets, Status};
+pub use proof::{Checked, Query, Statement};
+pub use session::Session;

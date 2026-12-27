@@ -30,6 +30,14 @@ different trust boundaries.
   Search alone gives no verdict. Parameters, nested radicals and arbitrary
   powers need other methods.
 
+- `math-cert::real` independently replays sign tables for the supported
+  univariate fragment. Claim binding includes mode, assumptions and domain.
+  See [certificate scope](CERTIFICATES.md) for proof boundaries.
+- `rustmath` exposes the [native library](RUST_API.md) for checked real
+  solutions, signs, equivalence, implication and counterexamples. A single
+  free real variable is supported by this route. Multi-variable statements,
+  nonalgebraic functions and general operations on radicals remain outside it.
+
 ## Transfer inventory
 
 | Area | Existing consumer | Required evidence to retire the existing route |

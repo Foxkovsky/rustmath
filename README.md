@@ -17,6 +17,7 @@ See the [capability ledger](docs/known-gaps.md) for what has moved and the
 [roadmap](ROADMAP.md) for release criteria. Internal development executables
 and the application bridge carry no public API guarantee.
 
+- [Native Rust API](docs/RUST_API.md)
 - [LaTeX syntax and interpretation](docs/LATEX.md)
 - [Engineering principles](PHILOSOPHY.md)
 - [Architecture and crate boundaries](docs/ARCHITECTURE.md)
