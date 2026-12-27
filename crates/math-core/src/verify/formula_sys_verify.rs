@@ -253,8 +253,15 @@ fn collect_coeff(expr: &Expr, var: &SymbolId, sign: i64, out: &mut Vec<Expr>) ->
 
 /// Independent TCB verifier for parametric Vieta 2x2 symmetric systems
 /// `{x + y = S(p), x*y = P(p)}`.
-pub(super) fn check_vieta_sym_2x2(ctx: &VerificationContext<'_>, eqs: &[Expr]) -> Option<()> {
-    if eqs.len() != 2 || ctx.target_vars.len() != 2 {
+pub(super) fn check_vieta_sym_2x2(
+    ctx: &VerificationContext<'_>,
+    eqs: &[Expr],
+    step: &Step,
+) -> Option<()> {
+    if eqs.len() != 2
+        || ctx.target_vars.len() != 2
+        || ctx.original_problem.free_symbols().len() <= 2
+    {
         return None;
     }
     let (x, y) = (&ctx.target_vars[0], &ctx.target_vars[1]);
@@ -276,7 +283,10 @@ pub(super) fn check_vieta_sym_2x2(ctx: &VerificationContext<'_>, eqs: &[Expr]) -
     else {
         return None;
     };
-    if vars != ctx.target_vars || !(1..=2).contains(&tuples.len()) {
+    if vars != ctx.target_vars
+        || !(1..=2).contains(&tuples.len())
+        || tuples.iter().any(|t| t.len() != 2)
+    {
         return None;
     }
     let (u, v) = (tuples[0].get(x)?, tuples[0].get(y)?);
@@ -284,16 +294,41 @@ pub(super) fn check_vieta_sym_2x2(ctx: &VerificationContext<'_>, eqs: &[Expr]) -
         super::eval::eval_diff_is_zero(u, v)
     } else {
         let (u2, v2) = (tuples[1].get(x)?, tuples[1].get(y)?);
-        super::eval::eval_diff_is_zero(u, v2) && super::eval::eval_diff_is_zero(v, u2)
+        !super::eval::eval_diff_is_zero(u, v)
+            && super::eval::eval_diff_is_zero(u, v2)
+            && super::eval::eval_diff_is_zero(v, u2)
     };
     if !order_ok {
         return None;
     }
     let sum_uv = Expr::add(vec![u.clone(), v.clone()]);
     let prod_uv = Expr::mul(vec![u.clone(), v.clone()]);
-    (super::eval::eval_diff_is_zero(&sum_uv, &s_poly.to_expr())
-        && super::eval::eval_diff_is_zero(&prod_uv, &p_poly.to_expr()))
-    .then_some(())
+    verify_vieta_rows(
+        step,
+        [(sum_uv, s_poly.to_expr()), (prod_uv, p_poly.to_expr())],
+    )
+}
+
+fn verify_vieta_rows(step: &Step, expected: [(Expr, Expr); 2]) -> Option<()> {
+    let Some(crate::ast::StepDetail::Calculations(rows)) = &step.detail else {
+        return None;
+    };
+    if rows.len() != expected.len() {
+        return None;
+    }
+    for (row, (lhs, rhs)) in rows.iter().zip(expected) {
+        if row.kind != crate::ast::CalcKind::ExprChain
+            || row.lhs.as_ref() != Some(&lhs)
+            || row.var.is_some()
+            || row.formula.is_some()
+            || row.chain.as_slice() != std::slice::from_ref(&rhs)
+            || row.confidence != crate::ast::Confidence::Proved
+            || !super::eval::eval_diff_is_zero(&lhs, &rhs)
+        {
+            return None;
+        }
+    }
+    Some(())
 }
 
 fn parse_sym_target_tcb(

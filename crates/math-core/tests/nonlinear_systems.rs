@@ -371,3 +371,43 @@ fn squared_factor_keeps_the_zero_branch() {
     let solution = solve_ok("{system({x^2*y=0},{x^2+y=1})}");
     assert_pairs(&solution, &[(-1, 0), (0, 1), (1, 0)]);
 }
+
+#[test]
+fn symbolic_vieta_requires_the_actual_pair_and_both_calculations() {
+    let solution = solve_ok("{system({x+y=a+b},{x*y=a*b})}");
+    assert_eq!(solution.steps.len(), 1);
+    assert_eq!(tuples(&solution).len(), 2);
+    for mode in ["detail", "sum", "product", "after", "extra", "swap", "rule"] {
+        let mut bad = solution.clone();
+        let step = &mut bad.steps[0];
+        let Some(StepDetail::Calculations(rows)) = &mut step.detail else {
+            unreachable!()
+        };
+        match mode {
+            "detail" => step.detail = None,
+            "sum" => rows[0].lhs = Some(expression("{a+b+1}")),
+            "product" => rows[1].chain[0] = expression("{a+b}"),
+            "after" => step.after = Expr::int(0),
+            "rule" => step.rule = math_core::RuleId::new("system_nonlinear_back_sub"),
+            _ => {
+                let Answer::SolutionTuples { tuples, .. } = &mut bad.answer else {
+                    unreachable!()
+                };
+                if mode == "extra" {
+                    tuples[0].insert(SymbolId::new("z"), Expr::int(1));
+                } else {
+                    tuples.swap(0, 1);
+                }
+            }
+        }
+        assert!(!verify(&bad).passed(), "{mode}");
+    }
+
+    let mut repeated = solve_ok("{system({x+y=2*a},{x*y=a^2})}");
+    let Answer::SolutionTuples { tuples, .. } = &mut repeated.answer else {
+        unreachable!()
+    };
+    assert_eq!(tuples.len(), 1);
+    tuples.push(tuples[0].clone());
+    assert!(!verify(&repeated).passed());
+}

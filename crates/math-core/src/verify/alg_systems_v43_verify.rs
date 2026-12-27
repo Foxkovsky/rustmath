@@ -17,8 +17,28 @@ use crate::poly::MultiPoly;
 use super::obligations::VerificationContext;
 
 /// Verifies geometric `chain_eq`, reciprocal linear systems, or GP monomial pairs.
-pub(super) fn check(ctx: &VerificationContext<'_>, _step: &Step) -> Option<()> {
-    if ctx.active_domain.base_set != BaseSet::Real {
+pub(super) fn check(ctx: &VerificationContext<'_>, step: &Step) -> Option<()> {
+    // A one-step tuple proof must not certify intermediate elimination
+    // or back-substitution lines merely because the final pairs are valid.
+    let aligned = match (step.rule.as_str(), ctx.answer?) {
+        ("sys_nonlinear_no_solution", Answer::NoSolution { .. }) => step.after == step.before,
+        ("sys_nonlinear_subst", Answer::SolutionTuples { tuples, .. }) => {
+            let assignment = tuples
+                .first()?
+                .iter()
+                .map(|(v, e)| Expr::rel(RelOp::Eq, Expr::Symbol(v.clone()), e.clone()));
+            step.after == Expr::system(assignment.collect())
+        }
+        _ => false,
+    };
+    if !aligned
+        || ctx.active_domain.base_set != BaseSet::Real
+        || step.kind != crate::ast::StepKind::Conclusion
+        || step.before != *ctx.original_problem
+        || step.confidence != crate::ast::Confidence::Proved
+        || !step.args.is_empty()
+        || !step.substeps.is_empty()
+    {
         return None;
     }
     if let Expr::FuncCall {
@@ -39,7 +59,7 @@ pub(super) fn check(ctx: &VerificationContext<'_>, _step: &Step) -> Option<()> {
         return None;
     }
     check_gp_pair(ctx, eqs)
-        .or_else(|| super::formula_sys_verify::check_vieta_sym_2x2(ctx, eqs))
+        .or_else(|| super::formula_sys_verify::check_vieta_sym_2x2(ctx, eqs, step))
         .or_else(|| check_reciprocal_system(ctx, eqs))
 }
 
