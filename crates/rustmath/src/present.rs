@@ -66,7 +66,7 @@ fn rational(value: &str) -> String {
 }
 
 /// Only invoked on canonical rationals already accepted by math-cert.
-fn coefficient(value: &str, b: &mut Budget) -> Result<Q> {
+pub(crate) fn coefficient(value: &str, b: &mut Budget) -> Result<Q> {
     if let Some((p, q)) = value.split_once('/') {
         return Ok(Q::decimal(p, b)?.div(&Q::decimal(q, b)?, b)?);
     }

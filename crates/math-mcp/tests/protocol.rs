@@ -220,3 +220,49 @@ fn snapshots_forks_and_stateless_calls_do_not_leak_assumptions() -> Result {
     session(&mut c, json!({"action":"close","session":parent}))?;
     Ok(())
 }
+
+#[test]
+fn diagnostics_and_repair_are_separate_from_acceptance() -> Result {
+    let mut c = Client::new()?;
+    let mut args = json!({"left":"x^2=x", "right":"x=1", "goal":"solutions","review":"diagnose"});
+    let result = c.call("verify_step", args.clone())?;
+    assert_eq!(result["accepted"], false);
+    assert_eq!(result["diagnosis"]["issue"], "lost_solutions");
+    assert_eq!(result["diagnosis"]["witness"]["point"], "0");
+    assert!(result.get("repair").is_none());
+    args["review"] = json!("repair");
+    let result = c.call("verify_step", args.clone())?;
+    assert_eq!(result["accepted"], false);
+    let patch = &result["repair"];
+    assert_eq!(patch["verification"]["accepted"], true);
+    args["right"] = patch["right"].clone();
+    args["reason"] = patch["reason"].clone();
+    let replay = c.call("verify_step", args)?;
+    assert_eq!(replay["accepted"], true);
+    assert!(replay.get("repair").is_none());
+
+    let q = json!({"left":r"\frac{x^2-1}{x-1}","right":"x+1","review":"repair","detail":"proof"});
+    let r = c.call("verify_step", q)?;
+    assert_eq!(r["repair"]["change"], "restore_domain");
+    assert!(r["repair"]["verification"]["domain_check"]["certificate"].is_object());
+    let d = c.call(
+        "verify_step",
+        json!({"left":"x","right":"x+1","review":"repair"}),
+    )?;
+    assert_eq!(d["repair"]["status"], "no_verified_repair");
+    Ok(())
+}
+
+#[test]
+fn recheck_the_repaired_graph_as_a_fresh_request() -> Result {
+    let mut c = Client::new()?;
+    let chain = json!({"start":"x^2=1","steps":[{"kind":"step","from":0,"when":"x>0","to":"x=1"}],"review":"repair"});
+    let r = c.call("verify_chain", chain)?;
+    assert_eq!(r["accepted"], false);
+    assert_eq!(r["diagnosis"]["issue"], "missing_case");
+    assert_eq!(r["repair"]["verification"]["accepted"], true);
+    let direct = c.call("verify_chain", r["repair"]["chain"].clone())?;
+    assert_eq!(direct["accepted"], true);
+    assert_eq!(direct["step_count"], 2);
+    Ok(())
+}

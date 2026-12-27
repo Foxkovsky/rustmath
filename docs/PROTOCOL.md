@@ -109,3 +109,30 @@ during computation, including when the queue is full. A pending session
 change commits only after successful bounded encoding and an atomic check
 for cancellation. A cancelled or failed computation still consumes its call
 and actual work. Cancelling a queued request before execution costs no work.
+
+
+## Reviewing mistakes
+
+For `verify_step` and `verify_chain`, `review` accepts `validate` (default),
+`diagnose` and `repair`. The top-level verdict always concerns the original
+submission. Diagnosis reports an issue, the failing node when applicable,
+and a witness when available. Repair returns a separate proposal only on
+failure. A proposal with `status` equal to `certified` includes its own
+`verification`. A missing verified correction is `no_verified_repair`.
+
+```json
+{
+  "name": "verify_step",
+  "arguments": {
+    "left": "x\\cdot(x-1)=0", "right": "x=1",
+    "goal": "solutions", "review": "repair"
+  }
+}
+```
+
+Here the original still fails at zero. A corrected right side restores
+the missing solution with a disjunction. For a guarded scalar replacement
+use the returned `value` and `guards` together. For a corrected chain pass
+`repair.chain` to `verify_chain` in the same context. See the [native
+review contract](RUST_API.md#diagnose-a-submission-and-request-a-correction)
+for the scope of each edit.

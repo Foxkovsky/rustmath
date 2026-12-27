@@ -24,8 +24,8 @@ tools! {
     "capabilities": "List supported mathematics, input notation, limits and examples. All formulas are LaTeX.", [], [];
     "parse": "Inspect canonical LaTeX and free symbols before relying on an interpretation.", ["expression"], [];
     "check_equivalence": "Compare two LaTeX values or predicates. Strict includes domains. Solutions compares true sets. Implies checks left to right.", ["left","right"], ["goal"];
-    "verify_step": "Check a LaTeX transition and its optional typed justification separately. Inspect accepted and any pending reverse check.", ["left","right"], ["goal","reason"];
-    "verify_chain": "Check a derivation. Node 0 is start. Each step references an earlier node. Give when guards for all siblings and filter after generating candidates.", ["start","steps"], ["answer","goal"];
+    "verify_step": "Check a LaTeX transition and its optional typed justification separately. Inspect accepted and any pending reverse check. Use review=diagnose or repair to inspect a failure.", ["left","right"], ["goal","reason","review"];
+    "verify_chain": "Check a derivation. Node 0 is start. Each step references an earlier node. Give when guards for all siblings and filter after generating candidates.", ["start","steps"], ["answer","goal","review"];
     "find_counterexample": "Refute a claim with an exact real witness or provide the checked result over the requested domain. Default goal is strict.", ["left","right"], ["goal"];
     "solve": "Find the complete real truth set of one LaTeX predicate, including isolated solutions and domain exclusions.", ["expression"], [];
     "simplify": "Normalize a rational expression and retain all nonzero conditions. Check domain and equality independently.", ["expression"], [];
@@ -151,6 +151,7 @@ fn link() -> Value {
 
 fn property(key: &str, tool: &str) -> Value {
     match key {
+        "review" => strings(&["validate", "diagnose", "repair"]),
         "goal" if tool == "verify_chain" => strings(&["strict", "solutions"]),
         "goal" if tool == "verify_certificate" => {
             strings(&["sign", "solve", "strict", "common", "solutions", "implies"])

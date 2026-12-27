@@ -6,6 +6,7 @@ use rustmath::{
     Budget, ChainCheck, ChainIssue, Checked, Error, LinkCheck, Result, RewriteCheck, Status,
     StepCheck,
 };
+use rustmath::{ChainReview, Diagnosis, ReviewMode, StepRepair, StepReview};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -106,6 +107,32 @@ impl View {
         out
     }
 
+    pub fn review_step(&self, review: &StepReview, mode: ReviewMode) -> Value {
+        let out = self.step(&review.original);
+        let patch = review.repair.as_ref().map(|fix| match fix {
+            StepRepair::Replacement{change,right,reason,check} => json!({
+                "status":"certified","change":change,"right":right,"reason":reason,
+                "verification":self.step(check)
+            }),
+            StepRepair::Guarded(check) => json!({
+                "status":"certified","change":"restore_domain","value":check.value(),"guards":check.guards(),
+                "verification":self.rewrite(check)
+            })
+        });
+        reviewed(out, &review.diagnosis, mode, patch)
+    }
+
+    pub fn review_chain(&self, review: &ChainReview, mode: ReviewMode) -> Value {
+        let out = self.chain(&review.original);
+        let patch = review.repair.as_ref().map(|fix| {
+            json!({
+                "status":"certified","change":fix.change,"chain":fix.proposed,
+                "verification":self.chain(&fix.check)
+            })
+        });
+        reviewed(out, &review.diagnosis, mode, patch)
+    }
+
     pub fn rewrite(&self, r: &RewriteCheck) -> Value {
         let mut out = json!({"status":r.status(),"domain":r.domain(),"guards":r.guards(),
             "value":r.value(),"domain_claim":r.domain_check().statement()});
@@ -176,6 +203,21 @@ impl View {
         }
         out
     }
+}
+
+fn reviewed(
+    mut out: Value,
+    diagnosis: &Option<Diagnosis>,
+    mode: ReviewMode,
+    patch: Option<Value>,
+) -> Value {
+    if let Some(d) = diagnosis {
+        out["diagnosis"] = json!(d);
+        if mode == ReviewMode::Repair {
+            out["repair"] = patch.unwrap_or_else(|| json!({"status":"no_verified_repair"}));
+        }
+    }
+    out
 }
 
 pub(crate) fn wrap(result: Result<Value>) -> Value {

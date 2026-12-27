@@ -16,9 +16,11 @@ use serde::{Deserialize, Serialize};
 pub struct Chain {
     pub start: String,
     pub steps: Vec<Link>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub answer: Option<String>,
     /// Defaults to equality of solution sets for predicates and strict
     /// equality for partial functions.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub goal: Option<Goal>,
 }
 
@@ -28,8 +30,11 @@ pub enum Link {
     Step {
         from: usize,
         to: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
         goal: Option<Goal>,
+        #[serde(skip_serializing_if = "Option::is_none")]
         when: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
         reason: Option<Reason>,
     },
     /// Discard spurious candidates after a forward implication.

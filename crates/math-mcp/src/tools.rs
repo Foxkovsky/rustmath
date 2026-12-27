@@ -36,7 +36,7 @@ fn info() -> Value {
         "tools":catalog::list().iter().map(|t|t["name"].clone()).collect::<Vec<_>>(),
         "domain":"one real variable and exact rational coefficients",
         "supported":["integer powers","outer absolute value or principal square root of a rational function",
-            "comparisons and three-valued logic","exact real solutions","scoped proof graphs","rational simplification"],
+            "comparisons and three-valued logic","exact real solutions","scoped proof graphs","verified step and chain repairs","rational simplification"],
         "limits":{"frame_bytes":crate::wire::MAX_LINE,"response_bytes":crate::wire::MAX_OUTPUT,
             "json_tokens":crate::wire::MAX_TOKENS,"id_bytes":crate::wire::MAX_ID,
             "input_bytes":l.input_bytes,"output_bytes":l.output_bytes,"operations":l.operations,"timeout_ms":l.timeout.as_millis(),
@@ -116,7 +116,9 @@ fn run(
         "parse" => parse_info(&s, expr()?, b)?,
         "check_equivalence" | "find_counterexample" => view.checked(&s.run(relation()?, b)?),
         "verify_step" => {
-            view.step(&s.verify_step(relation()?, read(args, "reason")?.as_ref(), b)?)
+            let mode = read(args, "review")?.unwrap_or_default();
+            let result = s.review_step(relation()?, read(args, "reason")?.as_ref(), mode, b)?;
+            view.review_step(&result, mode)
         }
         "verify_chain" => {
             let chain = Chain {
@@ -125,7 +127,8 @@ fn run(
                 goal: read(args, "goal")?,
                 steps: read(args, "steps")?.ok_or(Error::Invalid("missing steps"))?,
             };
-            view.chain(&s.verify_chain(&chain, b)?)
+            let mode = read(args, "review")?.unwrap_or_default();
+            view.review_chain(&s.review_chain(&chain, mode, b)?, mode)
         }
         "solve" => view.checked(&s.solve(expr()?, b)?),
         "simplify" => view.rewrite(&s.simplify(expr()?, b)?),

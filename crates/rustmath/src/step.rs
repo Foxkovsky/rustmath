@@ -347,27 +347,48 @@ fn square(x: &Expr, b: &mut Budget) -> Result<Expr> {
 /// Radical elimination has an exact output shape with a sign guard.
 /// Normalization can be submitted as a separate sign-table step.
 fn eliminate(rule: &Reason, sides: &Sides<'_>, to: &Expr, b: &mut Budget) -> Result<ReasonStatus> {
-    if sides.op != op::EQ {
+    let Some((required, _, expected)) = elimination(sides, b)? else {
         return Ok(ReasonStatus::WrongForm);
+    };
+    Ok(form(required == *rule && expected.structural_eq(to, b)?))
+}
+
+pub(crate) fn missing_sign(
+    from: &Expr,
+    to: &Expr,
+    b: &mut Budget,
+) -> Result<Option<(Reason, Expr)>> {
+    let Some(sides) = Sides::read(from)? else {
+        return Ok(None);
+    };
+    let Some((reason, body, expected)) = elimination(&sides, b)? else {
+        return Ok(None);
+    };
+    Ok(body.structural_eq(to, b)?.then_some((reason, expected)))
+}
+
+fn elimination(sides: &Sides<'_>, b: &mut Budget) -> Result<Option<(Reason, Expr, Expr)>> {
+    if sides.op != op::EQ {
+        return Ok(None);
     }
     let x = &sides.left;
     let y = &sides.right;
     let Some((op, [arg])) = x.system_call(x.root()) else {
-        return Ok(ReasonStatus::WrongForm);
+        return Ok(None);
     };
     let u = x.at(*arg)?;
-    let equation = match (op, rule) {
-        (op::SQRT, Reason::RemoveSqrt {}) => {
+    let (rule, equation) = match op {
+        op::SQRT => {
             let square = call(op::POW, &[y, &number("2", b)?], b)?;
-            call(op::EQ, &[&u, &square], b)?
+            (Reason::RemoveSqrt {}, call(op::EQ, &[&u, &square], b)?)
         }
-        (op::ABS, Reason::RemoveAbs {}) => {
+        op::ABS => {
             let pos = call(op::EQ, &[&u, y], b)?;
             let neg = call(op::EQ, &[&u, &call(op::NEG, &[y], b)?], b)?;
-            call(op::OR, &[&pos, &neg], b)?
+            (Reason::RemoveAbs {}, call(op::OR, &[&pos, &neg], b)?)
         }
-        _ => return Ok(ReasonStatus::WrongForm),
+        _ => return Ok(None),
     };
     let expected = call(op::AND, &[&equation, &zero_test(y, op::GE, b)?], b)?;
-    Ok(form(expected.structural_eq(to, b)?))
+    Ok(Some((rule, equation, expected)))
 }

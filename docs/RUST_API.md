@@ -137,3 +137,29 @@ larger operation. Retain `budget.cancellation()` to interrupt work from
 another thread. `budget.usage()` exposes the counters. Large proofs need
 enough input and output capacity for the complete envelope. The independent
 checker also enforces its own [limits](CERTIFICATES.md).
+
+
+## Diagnose a submission and request a correction
+
+`Session::review_step` and `Session::review_chain` take a `ReviewMode`
+alongside the original question and the shared budget. `Validate` keeps
+the direct verdict. `Diagnose` classifies the first issue and includes an
+exact witness when available. `Repair` can also return an independently
+checked proposal. Always inspect `original` for the submitted verdict.
+
+- A true statement with an invalid explanation may be justified by direct
+  replay, marked `ReplaceReason`. The original justification still fails.
+- Missing or extra isolated solutions can be restored or excluded using
+  the certified boundary points. A nonrational boundary uses its defining
+  polynomial and isolation interval. A missing sign condition in removal
+  of a principal square root or absolute value has its own check.
+- When a scalar rewrite extends the domain, `StepRepair::Guarded` retains
+  the candidate and explicitly proves the domain of the restricted result.
+  The guards are part of the output. They cannot change the premises.
+- A graph edit can replace one link, add a missing finite case or assemble
+  a corrected answer from proven leaves. All nodes, coverage, dependencies
+  and the endpoint must pass a fresh check for the proposal to be returned.
+
+The search is intentionally incomplete. An interval of missing solutions
+cannot be replaced by a single sample. A change that would need a second
+repair downstream is withheld. A resource failure still ends the call.

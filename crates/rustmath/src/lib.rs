@@ -23,6 +23,8 @@ mod compose;
 mod error;
 mod present;
 mod proof;
+mod repair;
+mod review;
 mod rewrite;
 mod session;
 mod step;
@@ -43,6 +45,9 @@ pub use math_kernel::{Id, Namespace, Term, op};
 pub use math_parse::{Diagnostic, Kind, Parsed, Span, latex, parse};
 pub use present::{Conclusion, Counterexample, SignSets, Status};
 pub use proof::{Checked, Query, Statement};
+pub use review::{
+    ChainRepair, ChainReview, Change, Diagnosis, Issue, Review, ReviewMode, StepRepair, StepReview,
+};
 pub use rewrite::RewriteCheck;
 pub use session::Session;
 pub use step::{Obligation, Reason, ReasonStatus, StepCheck};
