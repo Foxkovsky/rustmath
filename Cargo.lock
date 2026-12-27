@@ -644,6 +644,7 @@ dependencies = [
  "criterion",
  "insta",
  "malachite",
+ "math-algebra",
  "proptest",
  "serde",
  "serde_json",

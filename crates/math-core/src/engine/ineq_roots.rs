@@ -21,20 +21,9 @@ pub(super) fn roots_of(poly: &UniPoly) -> Result<Vec<QuadSurd>, Unsupported> {
         .collect())
 }
 
-pub(super) fn sorted_roots(mut roots: Vec<QuadSurd>) -> Result<Vec<QuadSurd>, Unsupported> {
-    let mut failed = false;
-    roots.sort_by(|left, right| match left.cmp_real(right) {
-        Ok(ordering) => ordering,
-        Err(_) => {
-            failed = true;
-            Ordering::Equal
-        }
-    });
-    if failed {
-        return Err(Unsupported::OutOfScope("unorderable_interval_endpoint"));
-    }
-    roots.dedup();
-    Ok(roots)
+pub(super) fn sorted_roots(roots: Vec<QuadSurd>) -> Result<Vec<QuadSurd>, Unsupported> {
+    crate::poly::surd_poly::sort_dedup_surds(roots)
+        .ok_or(Unsupported::OutOfScope("unorderable_interval_endpoint"))
 }
 
 pub(super) fn intervals_from_checks<F, G>(

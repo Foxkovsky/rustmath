@@ -36,7 +36,12 @@ and presentation data. Mathematical decisions stay in Rust.
 
 During transfer, the application and development tools also depend on
 `math-core`. No new library or protocol dependency may lead back to that
-dispatcher. The checker cannot call the solver, parser, a presentation layer
+dispatcher. During the transition the old polynomial adapter may call
+`math-algebra`. It converts exact numerator and denominator values and
+requests rational factors, square-free components and polynomial square
+roots. This one-way edge lets existing lessons share new algorithms before
+their presentation migrates. `math-cert` has no such dependency.
+The checker cannot call the solver, parser, a presentation layer
 or an oracle. A build dependency has the same review requirements as a
 runtime dependency. Keep the independent side of an oracle separate from
 the adapter that calls the code being tested.

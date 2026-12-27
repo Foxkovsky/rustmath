@@ -21,6 +21,14 @@ class Layers(unittest.TestCase):
         dep["path"] = "/unrelated"
         self.assertTrue(check_graph([self.package("math-parse", [dep])]))
 
+    def test_legacy_dispatch_can_consume_algebra_only_in_one_direction(self):
+        def edge(name):
+            return {"name": name, "kind": None, "path": str(ROOT / "crates" / name)}
+        self.assertFalse(check_graph([self.package("math-core", [edge("math-algebra")])]))
+        for source,target in [("math-algebra","math-core"),("math-cert","math-algebra"),
+                              ("math-core","rustmath"),("math-core","math-cert")]:
+            self.assertTrue(check_graph([self.package(source, [edge(target)])]))
+
     def test_checker_closure(self):
         lock = {"package": [
             {"name": "math-cert", "version": "1", "dependencies": ["serde"]},

@@ -5,11 +5,7 @@ use super::unipoly::UniPoly;
 use crate::ast::{Expr, SymbolId, Unsupported};
 use crate::canon::eval::{rat_to_expr, to_unsupported};
 use crate::num::{Int, Rat};
-use std::collections::BTreeSet;
-/// Maximum number of rational-root candidates examined before giving up.
-pub const MAX_RRT_CANDIDATES: usize = 1_024;
-/// Absolute coefficient ceiling for the rational-root search.
-pub const MAX_FACTOR_COEFF_ABS: i64 = 1_000_000_000;
+use math_algebra::{Budget, Poly, Q};
 /// One monic factor and its multiplicity.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Factor {
@@ -25,40 +21,72 @@ pub struct Factorization {
     /// Deterministically sorted monic factors.
     pub factors: Vec<Factor>,
 }
-/// Yun's square-free decomposition over `Q`.
+// Conversion at the old expression boundary preserves arbitrary precision.
+// The common polynomial implementation owns search and multiplicities.
+fn lift(p: &UniPoly, b: &mut Budget) -> Result<Poly, Unsupported> {
+    let mut coefficients = Vec::with_capacity(p.coeffs().len());
+    for r in p.coeffs() {
+        let n = r.numer();
+        let d = r.denom();
+        let q = if let (Some(a), Some(c)) = (n.to_i64(), d.to_i64()) {
+            Q::ratio(a, c)
+        } else {
+            let a = Q::decimal(&n.to_string(), b).map_err(algebra_error)?;
+            let c = Q::decimal(&d.to_string(), b).map_err(algebra_error)?;
+            a.div(&c, b)
+        };
+        coefficients.push(q.map_err(algebra_error)?);
+    }
+    Ok(Poly::from_coefficients(coefficients))
+}
+
+fn lower_number(q: &Q) -> Result<Rat, Unsupported> {
+    if let Some(i) = q.integer() {
+        return Ok(Rat::from_i64(i));
+    }
+    let n = Int::parse_decimal(&q.numerator()).map_err(to_unsupported)?;
+    let d = Int::parse_decimal(&q.denominator()).map_err(to_unsupported)?;
+    Rat::new(n, d).map_err(to_unsupported)
+}
+
+fn lower(p: &Poly) -> Result<UniPoly, Unsupported> {
+    UniPoly::from_coeffs(
+        p.coefficients()
+            .iter()
+            .map(lower_number)
+            .collect::<Result<_, _>>()?,
+    )
+}
+
+fn algebra_error(e: math_algebra::Error) -> Unsupported {
+    match e {
+        math_algebra::Error::Resource(_) => Unsupported::OutOfScope("factor_budget_exceeded"),
+        _ => Unsupported::OutOfScope("factor_internal_error"),
+    }
+}
+
+fn count(value: usize) -> Result<u32, Unsupported> {
+    u32::try_from(value).map_err(|_| Unsupported::OutOfScope("factor_budget_exceeded"))
+}
+
+pub(crate) fn exact_poly_sqrt(p: &UniPoly) -> Option<UniPoly> {
+    let b = &mut Budget::default();
+    let root = lift(p, b).ok()?.exact_sqrt(b).ok()??;
+    lower(&root).ok()
+}
+
+/// Monic square-free components sorted by degree and coefficients.
 pub fn square_free_decomposition(p: &UniPoly) -> Result<Vec<Factor>, Unsupported> {
     if p.is_zero() {
-        return Ok(Vec::new());
+        return Ok(vec![]);
     }
-    let monic = p.monic()?;
-    if monic.degree().is_none_or(|degree| degree == 0) {
-        return Ok(Vec::new());
-    }
-    let derivative = monic.derivative()?;
-    let common = monic.checked_gcd(&derivative)?;
-    let mut b = monic.checked_div_rem(&common)?.0;
-    let mut d = derivative
-        .checked_div_rem(&common)?
-        .0
-        .checked_sub(&b.derivative()?)?;
+    let b = &mut Budget::default();
     let mut factors = Vec::new();
-    let mut multiplicity: u32 = 1;
-    while b.degree().is_some_and(|degree| degree > 0) {
-        let factor = b.checked_gcd(&d)?;
-        let next_b = b.checked_div_rem(&factor)?.0;
-        let next_d = d
-            .checked_div_rem(&factor)?
-            .0
-            .checked_sub(&next_b.derivative()?)?;
-        if factor.degree().is_some_and(|degree| degree > 0) {
-            factors.push(Factor {
-                poly: factor.monic()?,
-                multiplicity,
-            });
-        }
-        b = next_b;
-        d = next_d;
-        multiplicity = multiplicity.saturating_add(1);
+    for (layer, power) in lift(p, b)?.square_free_layers(b).map_err(algebra_error)? {
+        factors.push(Factor {
+            poly: lower(&layer)?,
+            multiplicity: count(power)?,
+        });
     }
     Ok(sort_and_coalesce(factors))
 }
@@ -130,97 +158,16 @@ fn factor_square_free_component(p: &UniPoly) -> Result<Vec<Factor>, Unsupported>
     Ok(factors)
 }
 fn rational_roots_and_quotient(p: &UniPoly) -> Result<(Vec<(Rat, u32)>, UniPoly), Unsupported> {
-    let mut roots = Vec::new();
-    let mut remaining = extract_zero_root(p, &mut roots)?;
-    if remaining.degree().is_none_or(|degree| degree == 0) {
-        return Ok((roots, remaining));
+    if p.is_zero() {
+        return Ok((vec![], p.clone()));
     }
-    for candidate in root_candidates(&remaining)? {
-        let mut multiplicity = 0u32;
-        while remaining.eval_rat(&candidate)?.is_zero() {
-            let (quotient, remainder) = remaining.checked_div_rem(&linear_factor(&candidate)?)?;
-            if !remainder.is_zero() {
-                return Err(Unsupported::OutOfScope("factor_internal_error"));
-            }
-            remaining = quotient;
-            multiplicity = multiplicity.saturating_add(1);
-            if remaining.degree().is_none_or(|degree| degree == 0) {
-                break;
-            }
-        }
-        if multiplicity > 0 {
-            roots.push((candidate, multiplicity));
-        }
-        if remaining.degree().is_none_or(|degree| degree == 0) {
-            break;
-        }
+    let b = &mut Budget::default();
+    let split = lift(p, b)?.split_rational(b).map_err(algebra_error)?;
+    let mut roots = Vec::with_capacity(split.roots.len());
+    for (q, n) in split.roots {
+        roots.push((lower_number(&q)?, count(n)?));
     }
-    Ok((roots, remaining))
-}
-fn extract_zero_root(p: &UniPoly, roots: &mut Vec<(Rat, u32)>) -> Result<UniPoly, Unsupported> {
-    let mut remaining = p.clone();
-    let mut zeros = 0u32;
-    while remaining.degree().is_some_and(|degree| degree > 0) && remaining.coeff(0).is_zero() {
-        let shifted = remaining.coeffs().get(1..).unwrap_or(&[]).to_vec();
-        remaining = UniPoly::from_coeffs(shifted)?;
-        zeros = zeros.saturating_add(1);
-    }
-    if zeros > 0 {
-        roots.push((Rat::zero(), zeros));
-    }
-    Ok(remaining)
-}
-fn root_candidates(p: &UniPoly) -> Result<Vec<Rat>, Unsupported> {
-    let (_, ints) = p.primitive_int_coeffs()?;
-    let (Some(constant), Some(leading)) = (ints.first(), ints.last()) else {
-        return Ok(Vec::new());
-    };
-    let limit = Int::from_i64(MAX_FACTOR_COEFF_ABS);
-    let constant_abs = constant.abs();
-    let leading_abs = leading.abs();
-    if constant_abs > limit || leading_abs > limit {
-        return Err(Unsupported::OutOfScope("factor_budget_exceeded"));
-    }
-    let (Some(constant), Some(leading)) = (constant_abs.to_i64(), leading_abs.to_i64()) else {
-        return Err(Unsupported::OutOfScope("factor_budget_exceeded"));
-    };
-    let numerators = positive_divisors(constant);
-    let denominators = positive_divisors(leading);
-    let mut seen = BTreeSet::new();
-    for numerator in numerators {
-        for &denominator in &denominators {
-            for sign in [1i64, -1i64] {
-                let candidate = Rat::new(
-                    Int::from_i64(sign.saturating_mul(numerator)),
-                    Int::from_i64(denominator),
-                )
-                .map_err(to_unsupported)?;
-                if seen.insert(candidate) && seen.len() > MAX_RRT_CANDIDATES {
-                    return Err(Unsupported::OutOfScope("factor_budget_exceeded"));
-                }
-            }
-        }
-    }
-    Ok(seen.into_iter().collect())
-}
-fn positive_divisors(n: i64) -> Vec<i64> {
-    let mut divisors = Vec::new();
-    if n <= 0 {
-        return divisors;
-    }
-    let mut divisor = 1i64;
-    while divisor.saturating_mul(divisor) <= n {
-        if n % divisor == 0 {
-            divisors.push(divisor);
-            let paired = n / divisor;
-            if paired != divisor {
-                divisors.push(paired);
-            }
-        }
-        divisor += 1;
-    }
-    divisors.sort_unstable();
-    divisors
+    Ok((roots, lower(&split.cofactor)?))
 }
 fn linear_factor(root: &Rat) -> Result<UniPoly, Unsupported> {
     UniPoly::from_coeffs(vec![root.neg_val(), Rat::one()])

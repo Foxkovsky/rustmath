@@ -46,8 +46,6 @@ mod query_sub;
 mod query_sub_exp;
 #[path = "param_v43_trans_query_sub_trig.rs"]
 mod query_sub_trig;
-#[path = "param_v43_trans_roots.rs"]
-mod roots;
 #[path = "param_v43_trans_trig_angle.rs"]
 mod trig_angle;
 #[path = "param_v43_trans_trig_extra.rs"]

@@ -85,7 +85,16 @@ different trust boundaries.
 | Proof replay | Trace checker plus standalone v1 certificates | Explicit expected claims, small composable primitives, corrupted evidence rejected |
 | Teaching | `math-steps`, `math-ffi`, Android and Desktop | An end-to-end topic, all supported locales, visualization, accessibility and screenshot checks |
 
-The transfer starts with new library and protocol paths. The current
+The old univariate factorizer now uses the common rational linear split
+and square-free decomposition. The remaining bounded heuristics can split
+some higher-degree factors. A residual polynomial is not guaranteed to be
+irreducible. Several parameter and area methods share the same real cuts.
+A partial list may be used for candidate generation. Full cuts require
+exact substitution, distinct values in order and an independent count of
+all distinct real roots. A polynomial with an unsupported real root
+therefore cannot yield a complete chart by dropping that root.
+
+The current
 application, comparison tools and historical test fixtures still depend on
 `math-core`. Its internal command-line test driver is outside the v5 API.
 The [v4 gap inventory](known-gaps-v4.md) documents its algorithm limits and

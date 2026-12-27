@@ -9,7 +9,9 @@ use super::build::{assemble_intervals, finalize_part_b};
 use super::query_eval::{collect_model_crit, eval_model_at};
 use super::query_parse::{parse_core_query, unwrap_outer_param};
 use super::query_sub::{TransModel, build_trans_model};
-use super::roots::{cell_samples_surd, certified_poly_roots, sort_dedup_surds};
+use crate::canon::interval::samples::open_cells as cell_samples_surd;
+use crate::poly::surd_poly::real_cuts as certified_poly_roots;
+use crate::poly::surd_poly::sort_dedup_surds;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum QKind {

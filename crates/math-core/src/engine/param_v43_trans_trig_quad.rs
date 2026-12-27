@@ -9,12 +9,13 @@ use crate::poly::unipoly::UniPoly;
 
 use super::build::{finalize_conditional, finalize_uniform};
 use super::exp_cells::{merge_exp_cells, no_sol, sample_in_rat_cell};
-use super::roots::{certified_poly_roots, exact_poly_sqrt};
 use super::trig_angle::{LinAngle, fresh_k};
 use super::trig_quad_lift::{
     find_primary_trig_atom, lift_trig_roots, replace_trig_linear, replace_trig_sq,
 };
 use super::util::{clean_expr, diff_expr, mp_to_uni, poly_ratio_expr, rat_to_expr};
+use crate::poly::factor::exact_poly_sqrt;
+use crate::poly::surd_poly::real_cuts as certified_poly_roots;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum TrigAtomKind {

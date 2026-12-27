@@ -2,7 +2,7 @@
 //! Exact factorization and rational-expression behavior.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use math_core::ast::{Expr, SymbolId, Unsupported};
+use math_core::ast::{Expr, SymbolId};
 use math_core::num::{Int, Rat};
 use math_core::poly::UniPoly;
 use math_core::poly::factor::{
@@ -226,26 +226,34 @@ case!(factor_rational_linear_content, {
     assert_eq!(result.factors.len(), 1);
     assert_eq!(result.factors[0].poly, pr(&[f(6, 5), r(1)]));
 });
-case!(factor_budget_constant, {
+case!(factor_large_constant, {
     let value = p(&[1_000_000_001, 1]);
-    assert!(matches!(
-        factor_unipoly(&value),
-        Err(Unsupported::OutOfScope("factor_budget_exceeded"))
-    ));
+    assert_eq!(rational_roots(&value).unwrap(), [(r(-1_000_000_001), 1)]);
+    assert_eq!(expand(&factor_unipoly(&value).unwrap()), value);
 });
-case!(factor_budget_leading, {
+case!(factor_large_leading, {
     let value = p(&[1, 1_000_000_001]);
-    assert!(matches!(
-        factor_unipoly(&value),
-        Err(Unsupported::OutOfScope("factor_budget_exceeded"))
-    ));
+    assert_eq!(rational_roots(&value).unwrap(), [(f(-1, 1_000_000_001), 1)]);
+    assert_eq!(expand(&factor_unipoly(&value).unwrap()), value);
 });
-case!(factor_budget_candidates, {
-    let value = p(&[720_720, 0, 247_110_827]);
-    assert!(matches!(
-        rational_roots(&value),
-        Err(Unsupported::OutOfScope("factor_budget_exceeded"))
-    ));
+case!(factor_many_divisors, {
+    assert!(
+        rational_roots(&p(&[720_720, 0, 247_110_827]))
+            .unwrap()
+            .is_empty()
+    );
+    let value = p(&[-17_017, 32_400]).checked_mul(&p(&[-1, -1, 1])).unwrap();
+    assert_eq!(rational_roots(&value).unwrap(), [(f(17_017, 32_400), 1)]);
+    assert_eq!(expand(&factor_unipoly(&value).unwrap()), value);
+});
+case!(factor_roundtrip_beyond_machine_integer, {
+    let n = Int::parse_decimal("340282366920938463463374607431768211463").unwrap();
+    let q = Rat::new(Int::from_i64(-37), n).unwrap();
+    let value = pr(&[q.neg_val(), r(1)])
+        .checked_mul(&p(&[1, 0, 1]))
+        .unwrap();
+    assert_eq!(rational_roots(&value).unwrap(), [(q, 1)]);
+    assert_eq!(expand(&factor_unipoly(&value).unwrap()), value);
 });
 case!(square_free_square_free, {
     let factors = square_free_decomposition(&p(&[-1, 0, 1])).unwrap();

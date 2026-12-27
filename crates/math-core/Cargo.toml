@@ -7,6 +7,7 @@ rust-version.workspace = true
 autobins = false
 
 [dependencies]
+math-algebra = { path = "../math-algebra" }
 malachite = "0.9.2"
 serde.workspace = true
 serde_json.workspace = true

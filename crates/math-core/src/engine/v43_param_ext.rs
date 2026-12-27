@@ -69,8 +69,6 @@ mod v43_param_ext_sys;
 mod v43_param_ext_sys_quad;
 #[path = "v43_param_ext_util.rs"]
 mod v43_param_ext_util;
-#[path = "v43_param_ext_util_roots.rs"]
-mod v43_param_ext_util_roots;
 
 use crate::ast::{Expr, Opts, Report, Solution, Unsupported};
 

@@ -10,9 +10,12 @@ use crate::num::Rat;
 use crate::poly::multivar::MultiPoly;
 use crate::poly::unipoly::UniPoly;
 
-pub(super) use super::v43_param_ext_util_roots::{
-    between_rat, certified_uni_roots, extract_known_roots, floor_surd, polys_same_real_roots,
-    sort_surds, sturm_roots_in_open, surd_cell_samples,
+pub(super) use crate::canon::interval::samples::{
+    between as between_rat, floor_surd, open_cells as surd_cell_samples,
+};
+pub(super) use crate::poly::surd_poly::{
+    extract_known_roots, polys_same_real_roots, real_cuts as certified_uni_roots,
+    sort_dedup_surds as sort_surds, sturm_roots_in_open,
 };
 
 pub(super) fn rat_expr(r: &Rat) -> Expr {
@@ -198,31 +201,7 @@ pub(super) fn poly_ratio_expr(num: &UniPoly, den: &UniPoly, var: &SymbolId) -> O
     ])))
 }
 
-/// Computes the exact polynomial square root `q` with `q^2 == p` (degree <= 6).
-pub(super) fn exact_poly_sqrt(p: &UniPoly) -> Option<UniPoly> {
-    if p.is_zero() {
-        return Some(UniPoly::zero());
-    }
-    let deg = p.degree()?;
-    if deg % 2 != 0 || deg > 6 {
-        return None;
-    }
-    let half = deg / 2;
-    let lead_sq = p.coeff(deg).checked_exact_sqrt().ok()??;
-    let mut q = vec![Rat::zero(); half + 1];
-    q[half] = lead_sq.clone();
-    let two_lead = lead_sq.checked_mul(&Rat::from_i64(2)).ok()?;
-    for k in (0..half).rev() {
-        let mut rem = p.coeff(k + half);
-        for j in (k + 1)..half {
-            let prod = q[j].checked_mul(&q[k + half - j]).ok()?;
-            rem = rem.checked_sub(&prod).ok()?;
-        }
-        q[k] = rem.checked_div(&two_lead).ok()?;
-    }
-    let cand = UniPoly::from_coeffs(q).ok()?;
-    (cand.checked_mul(&cand).ok()? == *p).then_some(cand)
-}
+pub(super) use crate::poly::factor::exact_poly_sqrt;
 
 pub(super) fn replace_exact(e: &Expr, from: &Expr, to: &Expr) -> Expr {
     if e == from {

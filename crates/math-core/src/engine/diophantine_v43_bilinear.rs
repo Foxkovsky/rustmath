@@ -253,36 +253,7 @@ fn solve_perfect_square_disc(
     Some(out)
 }
 
-/// Computes exact `S(x)` with `S(x)^2 == poly(x)` over `Q[x]`, if it exists.
-pub(super) fn exact_poly_sqrt(poly: &UniPoly) -> Option<UniPoly> {
-    if poly.is_zero() {
-        return Some(UniPoly::zero());
-    }
-    let deg = poly.degree()?;
-    if deg % 2 != 0 {
-        return None;
-    }
-    let m = deg / 2;
-    let lead_s = poly.coeff(deg).checked_exact_sqrt().ok().flatten()?;
-    let two_lead = lead_s.checked_mul(&Rat::from_i64(2)).ok()?;
-    let mut s = vec![Rat::zero(); m + 1];
-    s[m] = lead_s;
-    for step in 1..=m {
-        let k = m - step;
-        let target_deg = m + k;
-        let mut sum = poly.coeff(target_deg);
-        for i in (k + 1)..m {
-            let j = target_deg - i;
-            if j <= m {
-                sum = sum.checked_sub(&s[i].checked_mul(&s[j]).ok()?).ok()?;
-            }
-        }
-        s[k] = sum.checked_div(&two_lead).ok()?;
-    }
-    let cand = UniPoly::from_coeffs(s).ok()?;
-    let sq = cand.checked_mul(&cand).ok()?;
-    (sq == *poly).then_some(cand)
-}
+pub(super) use crate::poly::factor::exact_poly_sqrt;
 
 fn split_in_y(poly: &MultiPoly, x: &SymbolId, y: &SymbolId) -> Option<Vec<UniPoly>> {
     let mut max_y = 0usize;

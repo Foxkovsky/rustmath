@@ -8,8 +8,6 @@ use crate::ast::{Expr, FuncKind, MathConst, SymbolId};
 use crate::canon::eval::rat_to_expr;
 use crate::canon::surd::QuadSurd;
 use crate::num::{Int, Rat};
-use crate::poly::factor::factor_unipoly;
-use crate::poly::sturm::real_root_count;
 use crate::poly::unipoly::UniPoly;
 
 pub(super) fn diff_expr(left: &Expr, right: &Expr) -> Expr {
@@ -47,56 +45,9 @@ pub(super) fn sqrt_surd_nonneg(value: &QuadSurd) -> Option<QuadSurd> {
         .flatten()
 }
 
-pub(super) fn sort_dedup_surds(mut pts: Vec<QuadSurd>) -> Option<Vec<QuadSurd>> {
-    for i in 1..pts.len() {
-        let mut j = i;
-        while j > 0 && pts[j - 1].cmp_real(&pts[j]).ok()? == Ordering::Greater {
-            pts.swap(j - 1, j);
-            j -= 1;
-        }
-    }
-    let mut out: Vec<QuadSurd> = Vec::with_capacity(pts.len());
-    for pt in pts {
-        let dup = match out.last() {
-            Some(prev) => prev.cmp_real(&pt).ok()? == Ordering::Equal,
-            None => false,
-        };
-        if !dup {
-            out.push(pt);
-        }
-    }
-    Some(out)
-}
+pub(super) use crate::poly::surd_poly::sort_dedup_surds;
 
-pub(super) fn complete_poly_roots(poly: &UniPoly) -> Option<Vec<QuadSurd>> {
-    if poly.degree().is_none_or(|d| d == 0) {
-        return Some(Vec::new());
-    }
-    let factorization = factor_unipoly(poly).ok()?;
-    let mut raw = Vec::new();
-    for factor in &factorization.factors {
-        match factor.poly.degree()? {
-            1 => {
-                let root = factor
-                    .poly
-                    .coeff(0)
-                    .neg_val()
-                    .checked_div(&factor.poly.coeff(1))
-                    .ok()?;
-                raw.push(QuadSurd::from_rat(&root));
-            }
-            2 => {
-                let a = QuadSurd::from_rat(&factor.poly.coeff(2));
-                let b = QuadSurd::from_rat(&factor.poly.coeff(1));
-                let c = QuadSurd::from_rat(&factor.poly.coeff(0));
-                raw.extend(quad_roots_surd(&a, &b, &c)?);
-            }
-            _ => return None,
-        }
-    }
-    let roots = sort_dedup_surds(raw)?;
-    (real_root_count(poly).ok()? == roots.len()).then_some(roots)
-}
+pub(super) use crate::poly::surd_poly::real_cuts as complete_poly_roots;
 
 pub(super) use crate::canon::interval::samples::{floor_surd, rational_between};
 

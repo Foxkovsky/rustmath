@@ -7,8 +7,8 @@ use crate::poly::multivar::MultiPoly;
 use crate::poly::unipoly::UniPoly;
 
 use super::exp_split::ExpAtom;
-use super::roots::certified_poly_roots;
 use super::util::{as_exact_rat, exact_rat_log, mp_to_uni, rat_to_expr};
+use crate::poly::surd_poly::real_cuts as certified_poly_roots;
 
 /// Finds a common constant exponential atom `b^(slope*x + shift)` in `expr`.
 pub(super) fn find_const_exp_atom(expr: &Expr, var: &SymbolId) -> Option<ExpAtom> {

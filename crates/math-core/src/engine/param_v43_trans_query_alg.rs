@@ -8,7 +8,8 @@ use crate::num::Rat;
 use crate::poly::unipoly::UniPoly;
 
 use super::query_sub::TIv;
-use super::roots::{certified_poly_roots, sort_dedup_surds};
+use crate::poly::surd_poly::real_cuts as certified_poly_roots;
+use crate::poly::surd_poly::sort_dedup_surds;
 
 /// Evaluates a slice of parameter polynomials at `p_val`, trimming trailing zeros.
 pub(super) fn eval_coeffs_at(coeffs: &[UniPoly], p_val: &QuadSurd) -> Option<Vec<QuadSurd>> {

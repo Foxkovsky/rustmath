@@ -20,10 +20,11 @@ use super::exp_cells::{
 };
 use super::exp_lift::{lift_eq_roots, lift_ineq_roots};
 use super::exp_split::ExpAtom;
-use super::roots::{certified_poly_roots, exact_poly_sqrt};
 use super::util::{
     clean_expr, diff_expr, flip_op, mp_to_uni, poly_ratio_expr, rat_to_expr, rel_holds,
 };
+use crate::poly::factor::exact_poly_sqrt;
+use crate::poly::surd_poly::real_cuts as certified_poly_roots;
 
 pub(super) struct QuadExpModel {
     pub(super) op: RelOp,

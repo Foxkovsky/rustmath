@@ -7,7 +7,6 @@ use core::cmp::Ordering;
 use crate::ast::RelOp;
 use crate::canon::surd::QuadSurd;
 use crate::num::Rat;
-use crate::poly::unipoly::UniPoly;
 
 use super::ir::RadNum;
 
@@ -280,16 +279,7 @@ pub(super) fn rel_holds(op: RelOp, ord: Ordering) -> bool {
     }
 }
 
-/// Exact certified `QuadSurd` roots of `poly` (fails closed if any root is non-surd).
-pub(super) fn certified_poly_roots(poly: &UniPoly) -> Option<Vec<QuadSurd>> {
-    if poly.degree().is_none_or(|d| d == 0) {
-        return Some(Vec::new());
-    }
-    let roots = super::super::ineq_extra::roots_of(poly).ok()?;
-    let expected = crate::poly::sturm::real_root_count(poly).ok()?;
-    let sorted = super::super::ineq_extra::sorted_roots(roots).ok()?;
-    (sorted.len() == expected).then_some(sorted)
-}
+pub(super) use crate::poly::surd_poly::real_cuts as certified_poly_roots;
 
 /// Purely rational witnesses for the radical sign tests.
 pub(super) fn cell_samples_rat(crit: &[QuadSurd]) -> Option<Vec<Rat>> {

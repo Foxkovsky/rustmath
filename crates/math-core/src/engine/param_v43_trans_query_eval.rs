@@ -15,8 +15,9 @@ use super::query_alg::{
     surd_poly_roots, surd_pow_i32, tiv_contains,
 };
 use super::query_sub::{TIv, TransModel};
-use super::roots::{cell_samples_surd, sort_dedup_surds};
 use super::util::{flip_op, rel_holds};
+use crate::canon::interval::samples::open_cells as cell_samples_surd;
+use crate::poly::surd_poly::sort_dedup_surds;
 
 /// Collects all univariate critical polynomials in `param` for `model`.
 pub(super) fn collect_model_crit(model: &TransModel, out: &mut Vec<UniPoly>) -> Option<()> {

@@ -22,11 +22,11 @@ ALLOWED = {
     "math-tutor": {"rustmath"},
     "math-steps": {"math-tutor", "rustmath", "math-core"},
     "math-ffi": {"math-tutor", "rustmath", "math-steps", "math-core"},
-    "math-core": set(),
+    "math-core": {"math-algebra"},
     "math-oracle": {"rustmath", "math-core", "seedgen"},
     "seedgen": {"math-core", "math-steps"},
 }
-LEGACY_MODULES = {"math-core": 597, "math-cert": 10, "math-ffi": 11, "math-oracle": 1}
+LEGACY_MODULES = {"math-core": 595, "math-cert": 10, "math-ffi": 11, "math-oracle": 1}
 PRODUCTS = {"math-kernel", "math-parse", "math-algebra", "rustmath", "math-tutor", "math-mcp"}
 REGISTRY = "registry+https://github.com/rust-lang/crates.io-index"
 CERT_DIRECT = {"malachite", "serde", "serde_json"}
@@ -196,6 +196,8 @@ def check():
             counts[name] += files[filename]
             if re.search(r"v\d{2,}", path.name):
                 versioned[name] += 1
+            if name == "math-core" and re.search(r"\bmath_algebra\b",text) and path.parent != directory / "src/poly":
+                errors.append(f"{filename} bypasses the polynomial migration adapter")
             if name in PRODUCTS:
                 errors.extend(check_text(filename, text))
                 products.append((filename, text))

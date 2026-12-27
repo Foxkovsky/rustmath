@@ -25,11 +25,12 @@ use super::exp_cells::{
     all_reals_or_id, answer_from_x_rel, lift_t_to_x, merge_exp_cells, no_sol, sample_in_rat_cell,
 };
 use super::exp_quad;
-use super::roots::{certified_poly_roots, collect_rat_roots};
 use super::util::{
     as_exact_rat, diff_expr, flip_op, make_log_expr, mp_to_uni, poly_ratio_expr, rat_to_expr,
     rel_holds,
 };
+use crate::poly::surd_poly::collect_rat_roots;
+use crate::poly::surd_poly::real_cuts as certified_poly_roots;
 
 /// Base specification for an exponential atom `base^(slope*x + shift)`.
 #[derive(Clone, Debug)]

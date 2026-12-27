@@ -11,11 +11,11 @@ use crate::poly::unipoly::UniPoly;
 
 use super::build::{finalize_conditional, finalize_uniform};
 use super::exp_cells::{all_reals_or_id, merge_exp_cells, no_sol, sample_in_rat_cell};
-use super::roots::collect_rat_roots;
 use super::util::{
     as_exact_i64, as_exact_rat, clean_expr, diff_expr, exact_rat_log, flip_op, mp_to_uni,
     poly_ratio_expr, rat_to_expr, rel_holds,
 };
+use crate::poly::surd_poly::collect_rat_roots;
 
 /// Solves `log_b(A(a)*x + B(a)) op c` (constant base `b > 0, b != 1`, integer `c`).
 pub(super) fn try_fixed_base_linear_log(
