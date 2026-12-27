@@ -16,6 +16,7 @@ internal sealed interface ProtocolNotation {
     data class Infix(val glyph: String, val latex: String, val left: DisplayNodeDto, val right: DisplayNodeDto) : ProtocolNotation
     data class Call(val head: String, val args: List<DisplayNodeDto>, val binder: DisplayNodeDto? = null) : ProtocolNotation
     data class Quantifier(val glyph: String, val latex: String) : ProtocolNotation
+    data class UniversalDomain(val variable: DisplayNodeDto, val domain: DisplayNodeDto) : ProtocolNotation
     data object ConditionalSum : ProtocolNotation
     data object Evaluation : ProtocolNotation
     data class Braces(val separator: String, val latex: String) : ProtocolNotation
@@ -119,6 +120,24 @@ private fun DisplayNodeKindDto.isBinder(): Boolean = when (this) {
     else -> false
 }
 
+// The protocol parser and older editor ASTs encode the same binder in two forms.
+// Match ast::binders::forall_marker only in a well-formed set membership.
+private fun DisplayNodeDto.forallVariable(): DisplayNodeDto? = when (val marker = node) {
+    is DisplayNodeKindDto.Mul -> {
+        val factors = marker.factors
+        factors.getOrNull(1)?.takeIf {
+            factors.size == 2 && factors[0].node == DisplayNodeKindDto.Atom(AtomKindDto.SYMBOL, "forall") &&
+                (it.node as? DisplayNodeKindDto.Atom)?.kind == AtomKindDto.SYMBOL
+        }
+    }
+    is DisplayNodeKindDto.Atom -> if (marker.kind == AtomKindDto.SYMBOL && marker.text.startsWith("forall ")) {
+        marker.text.removePrefix("forall ").trim()
+            .takeIf { it.isNotEmpty() && it.none(Char::isWhitespace) }
+            ?.let { copy(node = marker.copy(text = it)) }
+    } else null
+    else -> null
+}
+
 private fun Func.binary(glyph: String, latex: String): ProtocolNotation.Infix? {
     if (args.size != 2) return null
     fun operand(index: Int): DisplayNodeDto {
@@ -141,7 +160,10 @@ internal fun Func.protocolNotation(): ProtocolNotation? {
     if (!plain) return null
     return when (name) {
         in intervalNames -> interval()
-        "set_in" -> if (isMembership()) binary("∈", "\\in") else null
+        "set_in" -> if (isMembership()) {
+            val variable = args[0].forallVariable()
+            if (variable == null) binary("∈", "\\in") else ProtocolNotation.UniversalDomain(variable, args[1])
+        } else null
         "set_notin" -> if (hasSetDomain()) binary("∉", "\\notin") else null
         "set_diff" -> binary("∖", "\\setminus")
         "set_inter" -> binary("∩", "\\cap")

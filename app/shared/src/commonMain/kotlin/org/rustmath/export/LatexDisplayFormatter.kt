@@ -150,6 +150,7 @@ internal object LatexDisplayFormatter {
             is ProtocolNotation.Infix -> return "${node(form.left, locale)} ${form.latex} ${node(form.right, locale)}"
             ProtocolNotation.ConditionalSum -> return "\\sum_{${arg(0)}} \\left(${arg(1)}\\right)"
             ProtocolNotation.Evaluation -> return "\\left.${arg(0)}\\right|_{${arg(1)}}"
+            is ProtocolNotation.UniversalDomain -> return "\\forall ${node(form.variable, locale)} \\in ${node(form.domain, locale)}"
             is ProtocolNotation.Quantifier -> return "${form.latex} ${arg(0)}\\colon ${arg(1)}"
             is ProtocolNotation.Braces -> return kind.args.joinToString(form.latex, "\\left\\{", "\\right\\}") { node(it, locale) }
             ProtocolNotation.Cardinality -> return "\\left|${arg(0)}\\right|"

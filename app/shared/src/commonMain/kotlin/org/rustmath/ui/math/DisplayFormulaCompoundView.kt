@@ -94,6 +94,12 @@ internal fun DisplayFuncView(kind: DisplayNodeKindDto.Func, style: DisplayStyle)
             upper = {},
             lower = { DisplayNodeView(args[1], style.script) },
         ) { DisplayBodyWithParens(args[0], style) }
+        is ProtocolNotation.UniversalDomain -> MathAxisRowLayout {
+            DisplayText("∀ ", style)
+            DisplayNodeView(form.variable, style)
+            DisplayText(" ∈ ", style)
+            DisplayNodeView(form.domain, style)
+        }
         is ProtocolNotation.Quantifier -> MathAxisRowLayout {
             DisplayText("${form.glyph} ", style)
             DisplayNodeView(args[0], style)

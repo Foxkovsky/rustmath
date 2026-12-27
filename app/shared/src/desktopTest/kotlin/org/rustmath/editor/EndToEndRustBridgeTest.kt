@@ -8,14 +8,21 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.rustmath.bridge.NativeSolverClient
+import org.rustmath.editor.engine.EditorCommand
+import org.rustmath.editor.engine.MathEditorEngine
 import org.rustmath.editor.headless.HeadlessEditorSession
 import org.rustmath.editor.io.ProtocolSerializer
 import org.rustmath.editor.io.TextToAstParser
+import org.rustmath.editor.model.EditorState
+import org.rustmath.editor.model.InputValidation
+import org.rustmath.editor.model.RowNode
+import org.rustmath.export.LatexDisplayFormatter
 import org.rustmath.model.DisplayNodeKindDto
 import org.rustmath.model.ErrorCodeDto
 import org.rustmath.model.LocaleDto
 import org.rustmath.model.RelOpDto
 import org.rustmath.model.SolveRequest
+import org.rustmath.model.SolveResponse
 import org.rustmath.model.SolverJson
 import org.rustmath.model.StepDetailDto
 import org.rustmath.model.TextSpanDto
@@ -110,8 +117,7 @@ class EndToEndRustBridgeTest {
             assertTrue(NativeSolverClient.parse(protocol).ok, "$script -> $protocol")
             val captions = mutableSetOf<String>()
             for (locale in LocaleDto.entries) {
-                val response = NativeSolverClient.solve(SolveRequest(protocol, locale = locale))
-                assertTrue(response.ok && response.verify.passed, "$protocol ($locale) ${response.error}")
+                val response = solveBothWays(session.state.root, locale)
                 val (first, split) = response.steps
                 assertEquals(rule, first.whyId, protocol)
                 assertTrue(rule in response.theoryCards, "$locale $rule")
@@ -134,6 +140,82 @@ class EndToEndRustBridgeTest {
                     assertTrue(limits.containsAll(setOf("0", "1")), "$protocol $limits")
                     assertTrue(exclusionsOfY(response.answerSpans).containsAll(limits))
                 }
+            }
+        }
+    }
+
+    private fun solveBothWays(root: RowNode, locale: LocaleDto, target: String? = null): SolveResponse {
+        val protocol = ProtocolSerializer.serialize(root)
+        val ready = ProtocolSerializer.validate(root) as InputValidation.Ready
+        val request = SolveRequest(protocol, targetVar = target, locale = locale)
+        val wire = NativeSolverClient.solve(request)
+        val ast = NativeSolverClient.solve(request.copy(protocolInput = "", editorAst = ready.ast))
+        for (result in listOf(wire, ast)) {
+            assertTrue(result.ok && result.verify.passed, "$protocol ($locale) ${result.error}")
+        }
+        assertEquals(wire.methodId, ast.methodId, protocol)
+        assertEquals(wire.answer, ast.answer, protocol)
+        assertEquals(wire.answerSpans, ast.answerSpans, protocol)
+        assertEquals(wire.steps, ast.steps, protocol)
+        assertEquals(wire.branches, ast.branches, protocol)
+        return ast
+    }
+
+    @Test
+    fun aPastedUniversalConditionKeepsItsQuantifierAndItsParameter() {
+        val expressions = mapOf(
+            """\left|3\sin^2 x + 2a\sin x\cos x + \cos^2 x + a\right| \le 3,\ \forall x""" to "a",
+            """f(x)=(c-12)x^3+3(c-12)x^2+6x+7,\quad \frac{d}{dx}\left((c-12)x^3+3(c-12)x^2+6x+7\right)\ge 0,\quad \forall x\in\mathbb{R}""" to "c",
+        )
+        for ((input, variable) in expressions) {
+            val root = MathEditorEngine.reduce(EditorState.EMPTY, EditorCommand.PasteText(input)).root
+            for (locale in LocaleDto.entries) {
+                val result = solveBothWays(root, locale)
+                val math = LatexDisplayFormatter.node(requireNotNull(result.problemDisplay), locale)
+                assertTrue("\\forall" in math && "eval_where" !in math, math)
+                assertTrue(variable in result.answer, result.answer)
+                if (variable == "a") {
+                    assertTrue("-12/5" in result.answer && "0" in result.answer, result.answer)
+                } else {
+                    assertTrue("12" in result.answer && "14" in result.answer, result.answer)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun aPastedIntegerImageShowsTheRangeAndNumberOfTerms() {
+        val input = """\sum_{y\in\mathbb{Z}\cap\left\{\frac{x}{\sqrt{5}}-\frac{x^2}{20}+6\mid x\in[2,12]\right\}} y"""
+        val root = MathEditorEngine.reduce(EditorState.EMPTY, EditorCommand.PasteText(input)).root
+        for (locale in LocaleDto.entries) {
+            val result = solveBothWays(root, locale)
+            assertEquals("18", result.answer)
+            val (image, integers, sum) = result.steps
+            assertEquals("nt_quad_image", image.whyId)
+            assertEquals("nt_integer_endpoints", integers.whyId)
+            assertEquals("nt_range_sum", sum.whyId)
+            assertEquals(2, image.titleSpans.count { it is TextSpanDto.Math })
+            assertEquals(3, integers.titleSpans.count { it is TextSpanDto.Math })
+            for (node in listOf(result.problemDisplay, image.afterDisplay)) {
+                val math = LatexDisplayFormatter.node(requireNotNull(node), locale)
+                assertTrue("\\sum" in math && "\\cap" in math && "\\mathbb{Z}" in math, math)
+                assertTrue("sum_cond" !in math && "set_in" !in math, math)
+            }
+        }
+    }
+
+    @Test
+    fun theEditorPreservesTheOrderAndTheEqualityCasesOfRayIntersections() {
+        val inputs = mapOf(
+            """\begin{cases} ax - 1 < 0 \\ x > 4a \end{cases}""" to listOf("lower", "lower", "between", "empty"),
+            """\begin{cases} ax > -1 \\ x + a > 0 \end{cases}""" to listOf("empty", "between", "lower", "lower"),
+        )
+        for ((input, roles) in inputs) {
+            val root = MathEditorEngine.reduce(EditorState.EMPTY, EditorCommand.PasteText(input)).root
+            for (locale in LocaleDto.entries) {
+                val result = solveBothWays(root, locale, "x")
+                assertEquals("ineq_rays_split", result.steps.single().whyId)
+                assertEquals(roles.map { "ineq_rays_$it" }, result.branches.map { it.steps.single().whyId })
             }
         }
     }

@@ -43,6 +43,22 @@ class ProtocolNotationTest {
     private fun tex(node: DisplayNodeDto) = LatexDisplayFormatter.node(node, LocaleDto.AR)
 
     @Test
+    fun onlyACompleteUniversalMarkerInAMembershipBecomesAQuantifier() {
+        fun symbol(s: String) = DisplayNodeDto(DisplayNodeKindDto.Atom(AtomKindDto.SYMBOL, s))
+        fun product(vararg terms: DisplayNodeDto) = DisplayNodeDto(DisplayNodeKindDto.Mul(terms.toList()))
+        fun member(lhs: DisplayNodeDto) = call("set_in", lhs, call("set_R", zero))
+        val marker = symbol("forall")
+        for (lhs in listOf(product(marker, x), symbol("forall x"))) {
+            assertEquals("\\forall x \\in \\mathbb{R}", tex(member(lhs)))
+            assertEquals(listOf("∀", "x", "∈", "ℝ"), rendered(member(lhs)))
+            assertTrue("\\forall" !in tex(lhs))
+        }
+        for (lhs in listOf(symbol("forallx"), symbol("forall x y"), product(marker, x, y), product(marker, zero), product(x, y))) {
+            assertEquals("${tex(lhs)} \\in \\mathbb{R}", tex(member(lhs)))
+        }
+    }
+
+    @Test
     fun finiteSumGroupsTheEntireSummandInLatex() {
         fun sum(body: DisplayNodeDto) = DisplayNodeDto(DisplayNodeKindDto.Sigma("k", zero, y, body))
         val plus = DisplayNodeDto(DisplayNodeKindDto.Add(listOf(x, y)))
