@@ -346,7 +346,9 @@ fn check_step(ctx: &VerificationContext<'_>, step: &Step) -> Option<VerifyFailur
         step.obligation,
         Obligation::IntervalSignProof | Obligation::NoSolutionProof
     ) {
-        if let Some(result) = super::ineq_poly_log_x_verify::check(ctx, step) {
+        if let Some(result) = super::ineq_poly_log_x_verify::check(ctx, step)
+            .or_else(|| super::ineq_diff_base_verify::check_nested(ctx, step))
+        {
             return result;
         }
         if super::ineq_chart::required(ctx, step) {

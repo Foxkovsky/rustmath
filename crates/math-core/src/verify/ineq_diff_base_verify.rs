@@ -43,16 +43,6 @@ pub(super) fn check_diff_base(
                 .all(|(e, g)| intervals_match(e, g));
         return Some((!ok).then_some(VerifyFailure::IntervalSignMismatch));
     }
-    if let Some((expected, req_pos)) = expected_nested_log_root(op, left, right, var) {
-        let has_guards = req_pos.iter().all(|p| has_pos(ctx, p));
-        let ok = has_guards
-            && expected.len() == claimed.len()
-            && expected
-                .iter()
-                .zip(claimed)
-                .all(|(e, g)| intervals_match(e, g));
-        return Some((!ok).then_some(VerifyFailure::IntervalSignMismatch));
-    }
     if let Some(expected) = expected_two_base_log_x(op, left, right, var) {
         let ok = has_pos(ctx, &Expr::Symbol(var.clone()))
             && expected.len() == claimed.len()
@@ -72,7 +62,6 @@ pub(super) fn check_diff_base_no_solution(
     var: &SymbolId,
 ) -> bool {
     expected_exp_diff_base(op, left, right, var).is_some_and(|iv| iv.is_empty())
-        || expected_nested_log_root(op, left, right, var).is_some_and(|(iv, _)| iv.is_empty())
 }
 
 fn has_pos(ctx: &VerificationContext<'_>, target: &Expr) -> bool {
@@ -225,99 +214,160 @@ fn log_base_arg(e: &Expr) -> Option<(&Expr, Expr)> {
     }
 }
 
-fn expected_nested_log_root(
-    op: RelOp,
-    left: &Expr,
-    right: &Expr,
-    var: &SymbolId,
-) -> Option<(Vec<Interval>, Vec<Expr>)> {
-    let (mut cur_op, mut lhs, mut rhs) = if !right.free_symbols().contains(var) {
-        (op, left.clone(), right.clone())
-    } else if !left.free_symbols().contains(var) {
-        (flip_op(op), right.clone(), left.clone())
-    } else {
+/// A constant level has exactly one inverse under a chain of logarithms.
+/// The other endpoint is the limit on the requested side of that level.
+/// Reconstruct both from the original argument list. No evaluation at a
+/// floating-point test point can distinguish all the possible narrow cells.
+pub(super) fn check_nested(
+    ctx: &VerificationContext<'_>,
+    step: &crate::ast::Step,
+) -> Option<Option<VerifyFailure>> {
+    use super::domain_check;
+    use crate::ast::Answer;
+    let Expr::Rel(op, left, right) = ctx.original_problem else {
         return None;
     };
-    let mut req_pos = Vec::new();
-    let mut lo = (false, Rat::zero());
-    let mut hi: Option<(bool, Expr, f64)> = None;
-    for _ in 0..6 {
-        let Some((arg, base)) = log_base_arg(&lhs) else {
-            break;
-        };
-        let b_rat = eval_const_exp_rat(&base, 0)?;
-        if !b_rat.is_positive() || b_rat.is_one() {
+    let (op, expr, c) = match (eval_const_exp_rat(left, 0), eval_const_exp_rat(right, 0)) {
+        (None, Some(c)) => (*op, left, c),
+        (Some(c), None) => (flip_op(*op), right, c),
+        _ => return None,
+    };
+    if matches!(op, RelOp::Eq | RelOp::Neq) {
+        return None;
+    }
+    let var = super::obligations::target_symbol(ctx, ctx.original_problem)?;
+    let bases = log_chain(expr, &var)?;
+    let (inner, outer) = bases.split_last()?;
+    let level = outer.iter().try_fold(c, rational_image)?;
+    // Single logarithms have a separate proof for affine arguments and arbitrary powers.
+    if outer.is_empty() && !matches!(level.denom().to_i64(), Some(2..=6)) {
+        return None;
+    }
+    let upper = matches!(op, RelOp::Lt | RelOp::Le);
+    let backwards = bases.iter().filter(|b| **b < Rat::one()).count() % 2 == 1;
+    let closed = matches!(op, RelOp::Le | RelOp::Ge);
+    let limit = limit_before_inner(outer, upper)?;
+    let valid = match ctx.answer {
+        Some(Answer::IntervalSet { var: x, intervals }) if x == &var && intervals.len() == 1 => {
+            let item = &intervals[0];
+            let (at, edge) = if upper != backwards {
+                (item.upper(), item.lower())
+            } else {
+                (item.lower(), item.upper())
+            };
+            at.is_inclusive() == closed
+                && !edge.is_inclusive()
+                && is_power(at, inner, &level)
+                && limit.matches(edge, inner)
+        }
+        _ => false,
+    };
+    let ok = valid
+        && step.before == step.after
+        && domain_check::intrinsic_only(ctx.active_domain, ctx.original_problem)
+        && domain_check::check_domain(ctx.active_domain, ctx.original_problem, &Expr::int(0))
+            .is_ok();
+    Some((!ok).then_some(VerifyFailure::IntervalSignMismatch))
+}
+
+fn log_chain(mut e: &Expr, var: &SymbolId) -> Option<Vec<Rat>> {
+    let mut bases = Vec::new();
+    while let Some((arg, base)) = log_base_arg(e) {
+        let b = eval_const_exp_rat(&base, 0)?;
+        if bases.len() >= 6 || !b.is_positive() || b.is_one() {
             return None;
         }
-        let c_rat = eval_const_exp_rat(&rhs, 0)?;
-        req_pos.push(arg.clone());
-        let eff = if b_rat > Rat::one() {
-            cur_op
-        } else {
-            flip_op(cur_op)
-        };
-        if arg == &Expr::Symbol(var.clone()) {
-            let (end_e, end_f) = rat_pow_root(&b_rat, &c_rat)?;
-            if !matches!(eff, RelOp::Lt | RelOp::Le) {
-                return None;
+        bases.push(b);
+        e = arg;
+    }
+    matches!(e,Expr::Symbol(x) if x==var).then_some(bases)
+}
+
+fn rational_image(level: Rat, b: &Rat) -> Option<Rat> {
+    if level.is_integer() {
+        return b
+            .checked_pow(i32::try_from(level.numer().to_i64()?).ok()?)
+            .ok();
+    }
+    let prime = const_base_primes(&rat_expr(b))?;
+    vec_to_const_rat(&scale_vec(&prime, &level)?)
+}
+
+/// There is at most one transition from an infinite limit to a finite one.
+/// It occurs at the first layer where b^t tends to zero.
+enum Limit {
+    Infinite(bool),
+    Finite(Rat),
+}
+
+fn limit_before_inner(outer: &[Rat], lower: bool) -> Option<Limit> {
+    let mut positive = !lower;
+    for (i, b) in outer.iter().enumerate() {
+        if positive != (*b > Rat::one()) {
+            let y = outer[i + 1..]
+                .iter()
+                .try_fold(Rat::zero(), rational_image)?;
+            return Some(Limit::Finite(y));
+        }
+        positive = true;
+    }
+    Some(Limit::Infinite(positive))
+}
+
+impl Limit {
+    fn matches(&self, bound: &Bound, b: &Rat) -> bool {
+        match self {
+            Self::Finite(t) => is_power(bound, b, t),
+            Self::Infinite(positive) if *positive == (*b > Rat::one()) => {
+                bound == &Bound::pos_inf()
             }
-            hi = Some((matches!(eff, RelOp::Le), end_e, end_f));
-            break;
+            Self::Infinite(_) => bound == &Bound::open(Expr::int(0)),
         }
-        let bp = const_base_primes(&base)?;
-        let val = scale_vec(&bp, &c_rat).and_then(|s| vec_to_const_rat(&s))?;
-        if matches!(eff, RelOp::Lt | RelOp::Le)
-            && let Some((a2, b2)) = log_base_arg(arg)
-            && a2 == &Expr::Symbol(var.clone())
-            && eval_const_exp_rat(&b2, 0).is_some_and(|r| r > Rat::one())
-        {
-            lo = (false, Rat::one());
-        }
-        cur_op = eff;
-        lhs = arg.clone();
-        rhs = rat_expr(&val);
     }
-    let (hi_closed, hi_e, hi_f) = hi?;
-    build_nested_interval(lo, hi_closed, hi_e, hi_f, req_pos)
 }
 
-fn build_nested_interval(
-    lo: (bool, Rat),
-    hi_closed: bool,
-    hi_e: Expr,
-    hi_f: f64,
-    req_pos: Vec<Expr>,
-) -> Option<(Vec<Interval>, Vec<Expr>)> {
-    let lo_f = lo.1.numer().to_i64()? as f64 / lo.1.denom().to_i64()? as f64;
-    if lo_f >= hi_f {
-        return Some((Vec::new(), req_pos));
+fn is_power(bound: &Bound, b: &Rat, t: &Rat) -> bool {
+    let crate::ast::Endpoint::Finite(value) = bound.endpoint() else {
+        return false;
+    };
+    if !value.free_symbols().is_empty() {
+        return false;
     }
-    let lb = if lo.0 {
-        Bound::closed(rat_expr(&lo.1))
-    } else {
-        Bound::open(rat_expr(&lo.1))
-    };
-    let ub = if hi_closed {
-        Bound::closed(hi_e)
-    } else {
-        Bound::open(hi_e)
-    };
-    Some((vec![Interval::new(lb, ub).ok()?], req_pos))
-}
-
-fn rat_pow_root(base: &Rat, exp: &Rat) -> Option<(Expr, f64)> {
-    let (p, q) = (exp.numer().to_i64()?, exp.denom().to_i64()?);
-    if !(2..=6).contains(&q) || p.abs() > 6 {
-        return None;
+    if let Expr::Pow(base, exp) = value {
+        return eval_const_exp_rat(base, 0).as_ref() == Some(b)
+            && eval_const_exp_rat(exp, 0).as_ref() == Some(t);
     }
-    let bp = base.checked_pow(i32::try_from(p).ok()?).ok()?;
-    let bf = base.numer().to_i64()? as f64 / base.denom().to_i64()? as f64;
-    let e = if q == 2 {
-        Expr::func(FuncKind::Sqrt, vec![rat_expr(&bp)])
-    } else {
-        Expr::func(FuncKind::Root, vec![Expr::int(q), rat_expr(&bp)])
+    let Some(p) = t.numer().to_i64().and_then(|n| i32::try_from(n).ok()) else {
+        return false;
     };
-    Some((e, bf.powf(p as f64 / q as f64)))
+    let Some(q @ 1..=6) = t.denom().to_i64() else {
+        return false;
+    };
+    let Ok(target) = b.checked_pow(p) else {
+        return false;
+    };
+    let (degree, radicand) = match value {
+        Expr::Func(FuncKind::Root, a) if a.len() == 2 => {
+            let Expr::Int(d) = &a[0] else {
+                return false;
+            };
+            let Some(d @ 2..=6) = d.to_i64() else {
+                return false;
+            };
+            (d, &a[1])
+        }
+        Expr::Func(FuncKind::Sqrt, a) if a.len() == 1 => (2, &a[0]),
+        _ => (1, value),
+    };
+    let Some(r) = eval_const_exp_rat(radicand, 0) else {
+        return false;
+    };
+    r.is_positive()
+        && (if q == degree {
+            r == target
+        } else {
+            matches!((r.checked_pow(q as i32),target.checked_pow(degree as i32)),(Ok(a),Ok(b)) if a==b)
+        })
 }
 
 fn expected_two_base_log_x(

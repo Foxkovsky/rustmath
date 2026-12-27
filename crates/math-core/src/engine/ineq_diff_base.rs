@@ -219,7 +219,9 @@ fn log_base_arg(e: &Expr) -> Option<(&Expr, Expr)> {
     }
 }
 
-/// Peels nested `log_{b1}(... log_{bk}(x) ...) op c` when the innermost bound is `b^{p/q}` (`q in 2..=6`).
+/// Every layer is a bijection from its own domain to the real line.
+/// Invert both ends of the requested half line, including the open limit.
+/// Rounding a positive base close to one could turn this image into the empty set.
 fn solve_nested_log_root_leaf(
     current: &Expr,
     op: RelOp,
@@ -227,93 +229,83 @@ fn solve_nested_log_root_leaf(
     right: &Expr,
     var: &SymbolId,
 ) -> Result<Option<KernelOutcome>, Unsupported> {
-    let Some(((lo_closed, lo_r), (hi_closed, hi_e, hi_f), guards)) =
-        peel_nested_log(op, left, right, var)
-    else {
+    let Some((lo, hi, guards)) = nested_image(op, left, right, var) else {
         return Ok(None);
     };
-    let lo_f =
-        lo_r.numer().to_i64().unwrap_or(0) as f64 / lo_r.denom().to_i64().unwrap_or(1) as f64;
-    if lo_f >= hi_f {
-        return finish(current, var, Vec::new(), guards);
-    }
-    let iv = Interval::new(
-        mk_bound(lo_closed, rat_expr(&lo_r)),
-        mk_bound(hi_closed, hi_e),
-    )?;
-    finish(current, var, vec![iv], guards)
+    finish(current, var, vec![Interval::new(lo, hi)?], guards)
 }
 
-#[allow(clippy::type_complexity)]
-fn peel_nested_log(
+fn nested_image(
     op: RelOp,
     left: &Expr,
     right: &Expr,
     var: &SymbolId,
-) -> Option<((bool, Rat), (bool, Expr, f64), Vec<Constraint>)> {
-    let (mut cur_op, mut lhs, mut rhs) = if !right.free_symbols().contains(var) {
-        (op, left.clone(), right.clone())
-    } else if !left.free_symbols().contains(var) {
-        (flip_op(op), right.clone(), left.clone())
-    } else {
-        return None;
+) -> Option<(Bound, Bound, Vec<Constraint>)> {
+    let (op, mut lhs, c) = match (eval_const_rat(left), eval_const_rat(right)) {
+        (None, Some(c)) => (op, left, c),
+        (Some(c), None) => (flip_op(op), right, c),
+        _ => return None,
+    };
+    let level = mk_bound(matches!(op, RelOp::Le | RelOp::Ge), rat_expr(&c));
+    let (mut lo, mut hi) = match op {
+        RelOp::Lt | RelOp::Le => (Bound::neg_inf(), level),
+        RelOp::Gt | RelOp::Ge => (level, Bound::pos_inf()),
+        _ => return None,
     };
     let mut guards = Vec::new();
-    let mut lo = (false, Rat::zero());
     for _ in 0..6 {
-        let (arg, base) = log_base_arg(&lhs)?;
-        let b_rat = eval_const_rat(&base)?;
-        if !b_rat.is_positive() || b_rat.is_one() {
+        let (arg, base) = log_base_arg(lhs)?;
+        let b = eval_const_rat(&base)?;
+        if !b.is_positive() || b.is_one() {
             return None;
         }
-        let c_rat = eval_const_rat(&rhs)?;
         guards.push(Constraint::positive(arg.clone()));
-        let eff = if b_rat > Rat::one() {
-            cur_op
-        } else {
-            flip_op(cur_op)
-        };
-        if arg == &Expr::Symbol(var.clone()) {
-            let (end_e, end_f) = rat_pow_root_expr(&b_rat, &c_rat)?;
-            if !matches!(eff, RelOp::Lt | RelOp::Le) {
-                return None;
-            }
-            return Some((lo, (matches!(eff, RelOp::Le), end_e, end_f), guards));
+        let last = matches!(arg, Expr::Symbol(x) if x==var);
+        lo = exponential_image(&b, &lo, last)?;
+        hi = exponential_image(&b, &hi, last)?;
+        if b < Rat::one() {
+            core::mem::swap(&mut lo, &mut hi);
         }
-        let val =
-            scale_vec(&const_base_primes(&base)?, &c_rat).and_then(|s| vec_to_const_rat(&s))?;
-        if matches!(eff, RelOp::Lt | RelOp::Le)
-            && let Some((a2, b2)) = log_base_arg(arg)
-            && a2 == &Expr::Symbol(var.clone())
-            && eval_const_rat(&b2).is_some_and(|r| r > Rat::one())
-        {
-            lo = (false, Rat::one());
+        if last {
+            return Some((lo, hi, guards));
         }
-        cur_op = eff;
-        lhs = arg.clone();
-        rhs = rat_expr(&val);
+        lhs = arg;
     }
     None
 }
 
-fn rat_pow_root_expr(base: &Rat, exp: &Rat) -> Option<(Expr, f64)> {
-    let q = exp.denom().to_i64()?;
-    let p = exp.numer().to_i64()?;
-    if !(2..=6).contains(&q) || p.abs() > 6 {
-        return None;
-    }
-    let bp = base.checked_pow(i32::try_from(p).ok()?).ok()?;
-    let bf = base.numer().to_i64()? as f64 / base.denom().to_i64()? as f64;
-    let val = bf.powf(p as f64 / q as f64);
-    let expr = if q == 2 {
-        Expr::func(FuncKind::Sqrt, vec![rat_expr(&bp)])
-    } else {
-        Expr::func(FuncKind::Root, vec![Expr::int(q), rat_expr(&bp)])
+fn exponential_image(base: &Rat, bound: &Bound, last: bool) -> Option<Bound> {
+    use crate::ast::Endpoint;
+    let exponent = match bound.endpoint() {
+        Endpoint::Finite(e) => eval_const_rat(e)?,
+        end => {
+            return Some(if matches!(end, Endpoint::PosInf) == (base > &Rat::one()) {
+                Bound::pos_inf()
+            } else {
+                Bound::open(Expr::int(0))
+            });
+        }
     };
-    Some((expr, val))
+    let value = if exponent.is_integer() {
+        let p = i32::try_from(exponent.numer().to_i64()?).ok()?;
+        rat_expr(&base.checked_pow(p).ok()?)
+    } else if last {
+        let q = exponent.denom().to_i64()?;
+        let p = i32::try_from(exponent.numer().to_i64()?).ok()?;
+        let power = rat_expr(&base.checked_pow(p).ok()?);
+        match q {
+            2 => Expr::func(FuncKind::Sqrt, vec![power]),
+            3..=6 => Expr::func(FuncKind::Root, vec![Expr::int(q), power]),
+            _ => return None,
+        }
+    } else {
+        let factors = const_base_primes(&rat_expr(base))?;
+        rat_expr(&vec_to_const_rat(&scale_vec(&factors, &exponent)?)?)
+    };
+    Some(mk_bound(bound.is_inclusive(), value))
 }
 
-/// Solves `c1*log_{b1}(x) + c2*log_{b2}(x) op rhs` (`sk_8_165`).
+/// Solves `c1*log_{b1}(x) + c2*log_{b2}(x) op rhs`.
 fn solve_two_base_log_x(
     current: &Expr,
     op: RelOp,

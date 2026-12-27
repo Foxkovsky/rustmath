@@ -221,3 +221,102 @@ fn positive_log_axes_cover_square_roots_and_constant_signs() {
         &[interval(open(0), Bound::pos_inf())],
     );
 }
+
+fn root(q: i64, v: Expr) -> Expr {
+    Expr::func(math_core::ast::FuncKind::Root, vec![Expr::int(q), v])
+}
+
+#[test]
+fn iterated_inverse_logs_carry_both_ends_and_every_guard() {
+    use math_core::ast::Constraint;
+    let input = "log({log({log({x},{2})},{frac({4},{3})})},{2})";
+    let hi = Expr::pow(Expr::int(2), Expr::rat(4, 3));
+    let want = interval(open(2), Bound::open(hi.clone()));
+    let result = intervals(&format!("{input}<0"), std::slice::from_ref(&want));
+    intervals(&format!("0>{input}"), &[want]);
+    intervals(
+        &format!("{input}>=0"),
+        &[interval(Bound::closed(hi.clone()), Bound::pos_inf())],
+    );
+    for (n, valid) in [(16, true), (17, false)] {
+        let mut candidate = result.clone();
+        let Answer::IntervalSet { intervals: iv, .. } = &mut candidate.answer else {
+            panic!()
+        };
+        *iv = vec![interval(open(2), Bound::open(root(3, Expr::int(n))))];
+        assert_eq!(verify(&candidate).passed(), valid);
+    }
+    for lower in [open(1), Bound::closed(Expr::int(2)), open(0)] {
+        let mut bad = result.clone();
+        let Answer::IntervalSet { intervals: iv, .. } = &mut bad.answer else {
+            panic!()
+        };
+        *iv = vec![interval(lower, Bound::open(hi.clone()))];
+        assert!(!verify(&bad).passed());
+    }
+    let mut bad = result.clone();
+    bad.domain.insert(Constraint::positive(Expr::add(vec![
+        Expr::sym("x"),
+        Expr::int(-3),
+    ])));
+    assert!(!verify(&bad).passed());
+    bad.domain.constraints.clear();
+    assert!(!verify(&bad).passed());
+}
+
+#[test]
+fn decreasing_log_layers_reverse_both_open_and_closed_ends() {
+    intervals(
+        "log({log({log({x},{5})},{frac({2},{3})})},{frac({1},{3})})>=0",
+        &[interval(
+            Bound::closed(Expr::pow(Expr::int(5), Expr::rat(2, 3))),
+            open(5),
+        )],
+    );
+    intervals(
+        "log({log({log({log({x},{0.4})},{frac({1},{36})})},{0.5})},{3})>=0",
+        &[interval(
+            Bound::open(Expr::rat(2, 5)),
+            Bound::closed(Expr::pow(Expr::rat(2, 5), Expr::rat(1, 6))),
+        )],
+    );
+    intervals(
+        "log({log({x},{0.5})},{3})<-1",
+        &[interval(
+            Bound::open(Expr::pow(Expr::rat(1, 2), Expr::rat(1, 3))),
+            open(1),
+        )],
+    );
+}
+
+#[test]
+fn a_base_indistinguishable_from_one_in_binary64_still_has_an_open_image() {
+    let source = "log({log({x},{frac({9007199254740993},{9007199254740992})})},{3})<-1";
+    let end = root(3, Expr::rat(9_007_199_254_740_993, 9_007_199_254_740_992));
+    let mut result = intervals(source, &[interval(open(1), Bound::open(end))]);
+    result.answer = Answer::NoSolution {
+        base_set: math_core::ast::BaseSet::Real,
+    };
+    result.steps.last_mut().unwrap().obligation = math_core::ast::Obligation::NoSolutionProof;
+    assert!(!verify(&result).passed());
+    intervals(
+        "log({log({x},{2})},{3})<-1",
+        &[interval(
+            open(1),
+            Bound::open(Expr::pow(Expr::int(2), Expr::rat(1, 3))),
+        )],
+    );
+    intervals(
+        "log({log({x},{2})},{3})>=-1",
+        &[interval(
+            Bound::closed(Expr::pow(Expr::int(2), Expr::rat(1, 3))),
+            Bound::pos_inf(),
+        )],
+    );
+}
+
+#[test]
+fn single_affine_logs_keep_their_general_power_endpoint() {
+    solved("log({x},{5})<=frac({1},{3})").unwrap();
+    solved("log({x},{5})>=frac({1},{7})").unwrap();
+}
