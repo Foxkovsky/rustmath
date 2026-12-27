@@ -167,10 +167,15 @@ pub fn answer_json(answer: &Answer) -> Value {
                 "param": interval.param.as_str(),
             })).collect::<Vec<_>>(),
         }),
-        Answer::SolutionTuples { vars, tuples, .. } => json!({
+        Answer::SolutionTuples {
+            vars,
+            tuples,
+            completeness,
+        } => json!({
             "kind": "solution_tuples",
             "vars": vars.iter().map(SymbolId::as_str).collect::<Vec<_>>(),
             "tuples": tuples.iter().map(assignment_json).collect::<Vec<_>>(),
+            "completeness": crate::json_out::completeness_name(*completeness),
         }),
         other => crate::json_out_m4::answer_json_m4(other).unwrap_or(json!({ "kind": "unknown" })),
     }

@@ -197,6 +197,38 @@ pub fn answer_text(answer: &Answer) -> String {
             free_vars,
             ..
         } => system_text(assignments, free_vars),
+        Answer::SolutionTuples {
+            vars,
+            tuples,
+            completeness,
+        } => {
+            let names = vars
+                .iter()
+                .map(SymbolId::as_str)
+                .collect::<Vec<_>>()
+                .join(", ");
+            let rows = tuples
+                .iter()
+                .map(|row| {
+                    if row.len() != vars.len() {
+                        return None;
+                    }
+                    let values = vars
+                        .iter()
+                        .map(|v| row.get(v).map(ToString::to_string))
+                        .collect::<Option<Vec<_>>>();
+                    Some(format!("({})", values?.join(", ")))
+                })
+                .collect::<Option<Vec<_>>>();
+            let Some(rows) = rows else {
+                return "invalid solution tuple".to_owned();
+            };
+            let rows = rows.join(", ");
+            format!(
+                "({names}) ∈ {{{rows}}} (completeness: {})",
+                completeness_name(*completeness)
+            )
+        }
         Answer::Conditional { branches } => branches
             .iter()
             .map(branch_text)

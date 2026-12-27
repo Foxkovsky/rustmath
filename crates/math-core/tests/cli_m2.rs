@@ -337,3 +337,25 @@ fn help_mentions_vars_and_methods() {
     assert!(text.contains("--vars x,y"), "{text}");
     assert!(text.contains("all 69 built-in method ids"), "{text}");
 }
+
+#[test]
+fn nonlinear_pairs_are_visible_in_text_and_report_completeness_in_json() {
+    let q = "{system({=({x+y},{3})},{=({x*y},{2})})}";
+    let text = solve_text(q);
+    assert!(
+        text.contains("(x, y) ∈ {(1, 2), (2, 1)} (completeness: complete)"),
+        "{text}"
+    );
+    let payload = solve_json(q);
+    assert_eq!(payload["answer"]["kind"], "solution_tuples");
+    assert_eq!(payload["answer"]["completeness"], "complete");
+    assert_eq!(payload["answer"]["vars"], serde_json::json!(["x", "y"]));
+    assert_eq!(payload["answer"]["tuples"][1][0]["value"]["int"], "2");
+}
+
+#[test]
+fn conditional_systems_include_the_solutions_of_each_branch_in_text() {
+    let text = solve_text("{system({=({x^2+y^2},{1})},{=({x+y},{a})})}");
+    assert!(text.contains("(x, y) ∈"), "{text}");
+    assert!(!text.contains("unknown"), "{text}");
+}
