@@ -1,11 +1,11 @@
 //! End-to-end v4.6 slices: LU/nullspace, polynomial ODE, Taylor expansion, vector algebra,
 //! and polynomial Laplace solved by `math-core`, rendered across all 8 locales, and replayed
-//! through `math-cert`.
+//! through `math-cert-legacy`.
 
 #![forbid(unsafe_code)]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use math_cert::{
+use math_cert_legacy::{
     BaseSet, Budget, CERT_VERSION, CertExpr, CertRat, CertificateEnvelope, Claim, Completeness,
     Conclusion, Verdict, Witness, verify_certificate_json,
 };

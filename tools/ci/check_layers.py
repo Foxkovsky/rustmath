@@ -17,6 +17,7 @@ ALLOWED = {
     "math-parse": {"math-kernel"},
     "math-algebra": {"math-kernel"},
     "math-cert": set(),
+    "math-cert-legacy": {"math-cert"},
     "rustmath": {"math-kernel", "math-parse", "math-algebra", "math-cert"},
     "math-mcp": {"rustmath"},
     "math-tutor": {"rustmath"},
@@ -26,13 +27,14 @@ ALLOWED = {
     "math-oracle": {"rustmath", "math-core", "seedgen"},
     "seedgen": {"math-core", "math-steps"},
 }
-LEGACY_MODULES = {"math-core": 595, "math-cert": 10, "math-ffi": 11, "math-oracle": 1}
+CHECKERS = {"math-cert", "math-cert-legacy"}
+LEGACY_MODULES = {"math-core": 595, "math-cert-legacy": 10, "math-ffi": 11, "math-oracle": 1}
 PRODUCTS = {"math-kernel", "math-parse", "math-algebra", "rustmath", "math-tutor", "math-mcp"}
 REGISTRY = "registry+https://github.com/rust-lang/crates.io-index"
-CERT_DIRECT = {"malachite", "serde", "serde_json"}
+CERT_DIRECT = {"malachite-base", "malachite-nz", "serde", "serde_json"}
 CERT_CLOSURE = set("""
-    bytemuck either foldhash hashbrown itertools itoa libm malachite malachite-base
-    malachite-float malachite-nz malachite-q memchr proc-macro2 quote ryu safe_arch
+    bytemuck either foldhash hashbrown itertools itoa libm malachite-base
+    malachite-nz memchr proc-macro2 quote ryu safe_arch
     serde serde_core serde_derive serde_json syn unicode-ident wide zmij
 """.split())
 # Exercise identifiers and release-specific modules have no role in a method.
@@ -53,36 +55,40 @@ def check_graph(packages):
         if name not in ALLOWED:
             errors.append(f"{name} has no declared layer")
             continue
-        if name in PRODUCTS | {"math-cert"}:
+        if name in PRODUCTS | CHECKERS:
             for target in package["targets"]:
+                if name in CHECKERS and "lib" in target["kind"]:
+                    entry = ROOT / "crates" / name / "src/lib.rs"
+                    if Path(target.get("src_path", "")).resolve() != entry:
+                        errors.append(f"{name} must build its own checker sources")
                 if "custom-build" in target["kind"]:
                     errors.append(f"{name} cannot import generated code through a build script")
                 if "bin" in target["kind"] and name != "math-mcp":
                     errors.append(f"{name} cannot publish command line tools")
         for dep in package["dependencies"]:
             other = dep["name"]  # Cargo resolves aliases to original package names here.
-            if name == "math-steps" and dep["kind"] == "dev" and other == "math-cert":
-                continue
+            historical_test = (name == "math-steps" and dep["kind"] == "dev"
+                               and other == "math-cert-legacy")
             if dep.get("path") or other in ALLOWED:
-                if other not in ALLOWED[name]:
+                if not historical_test and other not in ALLOWED[name]:
                     errors.append(f"forbidden {dep['kind'] or 'normal'} dependency {name} -> {other}")
                 base = "tools" if other == "seedgen" else "crates"
                 if Path(dep.get("path", "")).resolve() != ROOT / base / other:
                     errors.append(f"unexpected source for {other} used by {name}")
-            elif name == "math-cert" and (other not in CERT_DIRECT or dep["source"] != REGISTRY):
+            elif name in CHECKERS and (other not in CERT_DIRECT or dep["source"] != REGISTRY):
                 errors.append(f"unreviewed checker dependency {other}")
             elif name == "math-kernel":
                 errors.append(f"unexpected external kernel dependency {other}")
     return errors
 
 
-def trusted_closure(lock):
+def trusted_closure(lock, root="math-cert"):
     """Include optional and platform-specific edges in the lock, even on a different host."""
     packages = lock["package"]
     names = Counter(p["name"] for p in packages)
     by_key = {p["name"] + " " + p["version"]: p for p in packages}
     by_key.update({p["name"]: p for p in packages if names[p["name"]] == 1})
-    pending = ["math-cert"]
+    pending = [root]
     seen = set()
     errors = []
     while pending:
@@ -94,7 +100,7 @@ def trusted_closure(lock):
         if not package:
             errors.append(f"unresolved checker dependency {key}")
             continue
-        if key != "math-cert" and (
+        if key not in {"math-cert", root} and (
             package["name"] not in CERT_CLOSURE
             or package.get("source") != REGISTRY
             or not package.get("checksum")
@@ -135,7 +141,8 @@ def solver_reference(text):
 
 def check_text(name, text, trusted=False):
     errors = []
-    if not trusted and (SPECIAL.search(name) or SPECIAL.search(text)):
+    historical = name.startswith("crates/math-cert-legacy/")
+    if (not trusted or not historical) and (SPECIAL.search(name) or SPECIAL.search(text)):
         errors.append(f"{name} references a release or exercise identifier")
     if re.search(r"\binclude\s*!\s*[\[({]", text):
         errors.append(f"{name} contains an unreviewed source inclusion")
@@ -183,7 +190,10 @@ def check():
     metadata = json.loads(run("cargo", "metadata", "--locked", "--format-version", "1",
                               "--all-features", "--no-deps"))
     errors = check_graph(metadata["packages"])
-    trusted, violations = trusted_closure(tomllib.loads((ROOT / "Cargo.lock").read_text()))
+    lock = tomllib.loads((ROOT / "Cargo.lock").read_text())
+    trusted, violations = trusted_closure(lock)
+    errors.extend(violations)
+    historical, violations = trusted_closure(lock, "math-cert-legacy")
     errors.extend(violations)
     files, products = {}, []
     counts = Counter()
@@ -212,7 +222,7 @@ def check():
             if name in PRODUCTS:
                 errors.extend(check_text(filename, text))
                 products.append((filename, text))
-            elif name == "math-cert":
+            elif name in CHECKERS:
                 errors.extend(check_text(filename, text, trusted=True))
     for name, count in versioned.items():
         if count > LEGACY_MODULES.get(name, 0):
@@ -222,7 +232,8 @@ def check():
     errors.extend(clones(products))
     print("Production Rust lines", dict(counts))
     print("Versioned modules", dict(versioned))
-    print("Checker packages including transitive dependencies", len(trusted))
+    print("Checker packages including transitive dependencies", len(trusted),
+          "historical checker", len(historical))
     return errors
 
 

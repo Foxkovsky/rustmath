@@ -1,10 +1,10 @@
 //! End-to-end v4.5/v4.7 slices: complex arithmetic, combinatorics, number theory, and conics
-//! solved by `math-core`, rendered across all 8 locales, and replayed through `math-cert`.
+//! solved by `math-core`, rendered across all 8 locales, and replayed through `math-cert-legacy`.
 
 #![forbid(unsafe_code)]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use math_cert::{
+use math_cert_legacy::{
     BaseSet, Budget, CERT_VERSION, CertComplex, CertComplexExpr, CertExpr, CertRat,
     CertificateEnvelope, Claim, CombOp, Completeness, Conclusion, ConicCoeffs, ConicFamily,
     Verdict, Witness, verify_certificate_json,

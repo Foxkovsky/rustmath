@@ -1,11 +1,11 @@
 //! End-to-end v4.9 slices: equation/inequality steps, domain filter, polynomial outcome,
 //! differentiation/integration steps, FTC evaluation bar, trig bounds, and L'Hopital step
-//! solved by `math-core`, rendered across all 8 locales, and replayed through `math-cert`.
+//! solved by `math-core`, rendered across all 8 locales, and replayed through `math-cert-legacy`.
 
 #![forbid(unsafe_code)]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use math_cert::{
+use math_cert_legacy::{
     BaseSet, Budget, CERT_VERSION, CertExpr, CertRat, CertRelOp, CertificateEnvelope, Claim,
     Completeness, Conclusion, DerivStepKind, EqStepOpSpec, IneqStepOpSpec, PolyOutcomeKind,
     RatLimitTarget, Verdict, Witness, verify_certificate_json,

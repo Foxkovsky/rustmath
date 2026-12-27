@@ -1,11 +1,11 @@
 //! End-to-end v4.7/v4.8 slices: nonlinear polynomial systems, signed-partition geometric area,
 //! matrix RREF row steps, cubic function analysis, and rational limits solved by `math-core`,
-//! rendered across all 8 locales, and replayed through `math-cert`.
+//! rendered across all 8 locales, and replayed through `math-cert-legacy`.
 
 #![forbid(unsafe_code)]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use math_cert::{
+use math_cert_legacy::{
     BaseSet, Budget, CERT_VERSION, CertExpr, CertRat, CertificateEnvelope, Claim, Completeness,
     Conclusion, FuncFeatureKind, MvTerm, RatLimitTarget, RowOpSpec, Verdict, Witness,
     verify_certificate_json,

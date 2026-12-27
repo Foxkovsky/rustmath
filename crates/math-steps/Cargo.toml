@@ -13,7 +13,7 @@ serde_json = { workspace = true }
 
 [dev-dependencies]
 insta.workspace = true
-math-cert = { path = "../math-cert" }
+math-cert-legacy = { path = "../math-cert-legacy" }
 
 [lints]
 workspace = true

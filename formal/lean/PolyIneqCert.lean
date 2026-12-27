@@ -808,7 +808,7 @@ theorem buildCells_wellOrdered (op : RelOp) (lead : RatQ) :
 def expectedIntervals (op : RelOp) (lead : RatQ) (factors : List RootFactor) : List RatInterval :=
   coalesceList (buildCells op lead none factors)
 
-/-- Executable checker mirroring `math_cert::ineq_q::check_poly_ineq_q`. -/
+/-- Executable checker mirroring `math_cert_legacy::ineq_q::check_poly_ineq_q`. -/
 def checkPolyIneq
     (op : RelOp) (lhs rhs : PolyExpr) (lead : RatQ)
     (factors : List RootFactor) (claimed : List RatInterval) : Bool :=

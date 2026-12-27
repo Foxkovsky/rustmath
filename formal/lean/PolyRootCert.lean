@@ -68,7 +68,7 @@ theorem pow_equiv_zero_iff (a : RatQ) : ∀ m, m > 0 → (Equiv (pow a m) zero �
 
 end RatQ
 
-/-- Linear factor `(x - root)^mult` mirroring `math_cert::schema::RootFactor`. -/
+/-- Linear factor `(x - root)^mult` mirroring `math_cert_legacy::schema::RootFactor`. -/
 structure RootFactor where
   root : RatQ
   mult : Nat
@@ -133,7 +133,7 @@ theorem polyEval_fromFactors_zero_iff (lead : RatQ) (hlead : ¬ RatQ.Equiv lead 
         | inl hgf => subst hgf; exact Or.inl hgx
         | inr hgs => exact Or.inr ⟨g, hgs, hgx⟩
 
-/-- Micro-TCB root-set checker mirroring `math_cert::poly_q::check_poly_root_set_q`. -/
+/-- Micro-TCB root-set checker mirroring `math_cert_legacy::poly_q::check_poly_root_set_q`. -/
 def checkPolyRootSet (lhs rhs : PolyExpr) (lead : RatQ) (fs : List RootFactor) (claimed : List RatQ) : Bool :=
   exprCanonical lhs &&
   exprCanonical rhs &&

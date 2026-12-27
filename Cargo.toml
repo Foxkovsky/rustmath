@@ -8,6 +8,7 @@ members = [
     "crates/math-parse",
     "crates/math-kernel",
     "crates/math-cert",
+    "crates/math-cert-legacy",
     "crates/math-core",
     "crates/math-steps",
     "crates/math-ffi",

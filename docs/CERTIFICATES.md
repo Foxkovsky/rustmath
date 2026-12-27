@@ -5,6 +5,23 @@ A request determines a claim. A producer proposes evidence. The independent
 the evidence from the producer. Equality with a claim reconstructed solely
 from the received certificate would let the producer change the question.
 
+## Checker isolation
+
+Current certificate programs are checked by `math-cert`. The Rust API
+retains a private constructor for replayed results. The historical
+envelope decoders, topic-specific verifiers and their Lean exporter
+live in `math-cert-legacy`. That crate imports exact arithmetic and the
+duplicate-key guard from the current checker. The reverse dependency
+is forbidden. No historical certificate is accepted at a v2 endpoint.
+
+`make layers` checks the source roots, dependency directions, external
+dependency allowlist, source inclusion and exact arithmetic boundaries.
+`make replay-isolation` copies only `math-cert` to a fresh temporary
+workspace, verifies locked package identities and builds and runs its
+tests offline. Populate the usual Cargo dependency cache first.
+Run `cargo test --locked -p math-cert-legacy` for historical conformance.
+The application trace verifier remains a separate trust boundary.
+
 ## Results and coverage
 
 | Result | Meaning |
@@ -343,12 +360,12 @@ rational arithmetic, interval containment and polynomial evaluation.
 
 ## Existing v1 format
 
-The standalone entry point is `math_cert::verify_certificate`. The envelope
+The standalone entry point is `math_cert_legacy::verify_certificate`. The envelope
 has `version`, `claim` and `witness`. Version 1 binds problem, targets,
 base set, domain restrictions, assumptions, conclusion and completeness.
 Canonical rational values have coprime numerator and positive denominator.
 The representation of zero is `0/1`. Polynomial vectors use ascending degree.
-Tests under [math-cert](../crates/math-cert/tests) exercise accepted claims,
+Tests under [math-cert-legacy](../crates/math-cert-legacy/tests) exercise accepted claims,
 altered evidence and conformance with selected [Lean models](../formal/lean).
 
 The following tables index historical obligations and their exact subclasses.
@@ -393,7 +410,7 @@ targets, conclusion, alternatives, branch reports and confidence.
 
 ## Existing route index
 
-| Obligation family | `Obligation` variants | Rust Micro-TCB route (`crates/math-cert`) | Lean 4 model (`formal/lean/`) | Completeness boundary | Lean exporter |
+| Obligation family | `Obligation` variants | Historical route (`crates/math-cert-legacy`) | Lean 4 model (`formal/lean/`) | Completeness boundary | Lean exporter |
 |---|---|---|---|---|---|
 | Identities & equations | `ExprIdentity` | `PolyIdentityQ`, `RationalCancelQ`, `PolyDivQ` | `PolyIdentity`, `RationalCancelCert`, `PolyDivCert`, `PolyRemainderFactorCert` | `Complete` over `Q[x]`/`Q(x)` | Yes |
 | Identities & equations | `EqAddSub`, `EqScale` | `EqStepQ` (`step_alg_q`) | `EqEquivCert` (`checkEqStep_equiv`) | `Complete` bidirectional step | Yes |

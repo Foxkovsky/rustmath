@@ -3,7 +3,7 @@
 #![forbid(unsafe_code)]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use math_cert::{
+use math_cert_legacy::{
     BaseSet, Budget, CERT_VERSION, CertExpr, CertRat, CertificateEnvelope, Claim, Completeness,
     Conclusion, ParamDegenerateOutcome, ParamExceptionalBranch, RootFactor, Verdict, Witness,
     verify_certificate_json,
@@ -171,7 +171,7 @@ fn verify_denominator(claim: &Claim, mut env: CertificateEnvelope, input: &str) 
     let tampered = serde_json::to_string(&env).unwrap();
     assert_eq!(
         verify_certificate_json(&tampered, claim, &Budget::default()),
-        Err(math_cert::CertError::ConclusionMismatch),
+        Err(math_cert_legacy::CertError::ConclusionMismatch),
         "{input}"
     );
 }

@@ -421,7 +421,7 @@ theorem polyDeriv_normalize_sound (e : PolyExpr) (x : RatQ) :
         (RatQ.mul_congr (RatQ.equiv_refl _) (RatQ.pow_congr (normalize_sound b x) k))
         ihb
 
-/-- Executable checker mirroring `math_cert::deriv_q::check_poly_deriv_q`. -/
+/-- Executable checker mirroring `math_cert_legacy::deriv_q::check_poly_deriv_q`. -/
 def checkPolyDeriv (order : Nat) (input deriv : PolyExpr) (inW outW : Poly) : Bool :=
   (order > 0) &&
   exprCanonical input &&

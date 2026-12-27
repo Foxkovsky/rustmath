@@ -13,6 +13,11 @@ and 565 to trace verification. The independent `math-cert/src` contains
 and tests inside those directories. The two verification counts measure
 different trust boundaries.
 
+The current [independent checker](CERTIFICATES.md#checker-isolation)
+now builds without the historical schema and route implementations.
+Those remain in `math-cert-legacy` for the older certificate fixtures.
+See the [source inventory](MEASUREMENTS.md#checker-isolation) for counts.
+
 ## Implemented library layers
 
 - `math-kernel` stores immutable interned expressions, separate occurrence paths,
@@ -60,6 +65,11 @@ different trust boundaries.
   nonalgebraic functions and general operations on radicals remain outside it.
   The checked calculus route handles derivatives of univariate rational
   expressions, including cancellations, poles and negative exponents.
+  [Exact substitution](RUST_API.md#exact-values-by-substitution) takes
+  a rational or a selected algebraic point. [Rational analysis](RUST_API.md#rational-function-analysis)
+  gives a joint table with derivative signs, holes, poles and polynomial
+  behavior at infinity. The library projects local extrema and connected
+  variation intervals from it.
 - The [program interpreter](LATEX.md) supports captured and delayed
   definitions, lexical closures, local bindings, strict lists, composition,
   mapping, first-order structural replacement and bounded recursion. Branches require closed rational

@@ -36,12 +36,12 @@ if [[ -d crates ]]; then
   fi
 
   # 3. Strict crate dependency boundaries (matches both inline and [dependencies.<name>] tables)
-  if [[ -f crates/math-cert/Cargo.toml ]]; then
-    if grep -qE '(^\s*|\[dependencies\.)(math-core|math-steps|math-ffi|math-oracle|flutter_rust_bridge|reqwest|tokio)\b' crates/math-cert/Cargo.toml; then
-      echo "ERROR: Boundary violation in crates/math-cert/Cargo.toml (Micro-TCB must not depend on solver crates)" >&2
+  for checker in crates/math-cert crates/math-cert-legacy; do
+    if [[ -f "$checker/Cargo.toml" ]] && grep -qE '(^\s*|\[dependencies\.)(math-core|math-steps|math-ffi|math-oracle|flutter_rust_bridge|reqwest|tokio)\b' "$checker/Cargo.toml"; then
+      echo "ERROR: Boundary violation in $checker/Cargo.toml (independent replay cannot depend on solver crates)" >&2
       FAIL=1
     fi
-  fi
+  done
   if [[ -f crates/math-core/Cargo.toml ]]; then
     if grep -qE '(^\s*|\[dependencies\.)(math-steps|math-ffi|math-oracle|flutter_rust_bridge|reqwest|tokio)\b' crates/math-core/Cargo.toml; then
       echo "ERROR: Boundary violation in crates/math-core/Cargo.toml" >&2

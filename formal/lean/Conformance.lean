@@ -1,5 +1,5 @@
 /-
-  Shared positive and mutation conformance suite mirroring `crates/math-cert/tests/conformance.rs`.
+  Shared positive and mutation conformance suite mirroring `crates/math-cert-legacy/tests/conformance.rs`.
   Every case is checked by kernel reduction (`decide`) with zero `sorry`.
 -/
 import PolyIdentity

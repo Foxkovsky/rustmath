@@ -35,7 +35,7 @@ def iterMatVec (n : Nat) (A : Nat → Nat → RatQ) (v : Nat → RatQ) : Nat →
   | 0 => v
   | k + 1 => matVecEntry n A (iterMatVec n A v k)
 
-/-- Executable checker mirroring `math_cert::eigen_q::check_matrix_eigen_q`. -/
+/-- Executable checker mirroring `math_cert_legacy::eigen_q::check_matrix_eigen_q`. -/
 def checkMatrixEigen (A : MatQ) (lam : RatQ) (v : VecQ) : Bool :=
   let n := v.length
   (n > 0) &&

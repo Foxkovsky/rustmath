@@ -1,67 +1,14 @@
-//! Canonical arbitrary-precision rational numbers for v1 proof certificates.
+//! Canonical arbitrary-precision rationals for exact proof replay.
 
 use core::str::FromStr;
 
-use malachite::Integer;
-use malachite::Natural;
-use malachite::base::num::arithmetic::traits::{Gcd, Sign, UnsignedAbs};
-use malachite::base::num::basic::traits::{One, Zero};
-use malachite::base::num::logic::traits::SignificantBits;
-use serde::{Deserialize, Serialize};
+use malachite_base::num::arithmetic::traits::{Gcd, Sign, UnsignedAbs};
+use malachite_base::num::basic::traits::{One, Zero};
+use malachite_base::num::logic::traits::SignificantBits;
+use malachite_nz::integer::Integer;
+use malachite_nz::natural::Natural;
 
 use crate::CertError;
-
-/// Exact reduced rational wire form `num / den` (`den > 0`, `gcd(|num|, den) == 1`, zero = `0/1`).
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct CertRat {
-    /// Exact decimal integer numerator.
-    pub num: i64,
-    /// Exact positive decimal integer denominator.
-    pub den: i64,
-}
-
-impl CertRat {
-    /// Constructs a canonical rational from small integers (caller validates or uses `from_int`).
-    #[must_use]
-    pub const fn new(num: i64, den: i64) -> Self {
-        Self { num, den }
-    }
-
-    /// Constructs a canonical integer rational `n / 1`.
-    #[must_use]
-    pub const fn from_int(num: i64) -> Self {
-        Self { num, den: 1 }
-    }
-
-    /// Validates canonical representation and converts into a bounded exact `ExactRat`.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`CertError::NonCanonicalRational`] if `den <= 0`, `num == 0 && den != 1`,
-    /// or `gcd(|num|, den) != 1`, or [`CertError::BudgetExceeded`] if bit limits are exceeded.
-    pub fn to_exact(&self, max_bits: u64) -> Result<ExactRat, CertError> {
-        if self.den <= 0 {
-            return Err(CertError::NonCanonicalRational);
-        }
-        if self.num == 0 {
-            return if self.den == 1 {
-                Ok(ExactRat::zero())
-            } else {
-                Err(CertError::NonCanonicalRational)
-            };
-        }
-        let num = Integer::from(self.num);
-        let den = Natural::from(self.den.unsigned_abs());
-        let g = (&num).unsigned_abs().gcd(&den);
-        if g != Natural::ONE {
-            return Err(CertError::NonCanonicalRational);
-        }
-        let exact = ExactRat { num, den };
-        exact.check_bits(max_bits)?;
-        Ok(exact)
-    }
-}
 
 /// Internal canonical exact rational over arbitrary-precision `malachite` integers.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -227,37 +174,11 @@ impl ExactRat {
     }
 
     /// Canonical evidence encoding for arbitrary-precision coefficients.
-    pub(crate) fn canonical(&self) -> String {
+    pub fn canonical(&self) -> String {
         if self.den == Natural::ONE {
             self.num.to_string()
         } else {
             format!("{}/{}", self.num, self.den)
-        }
-    }
-
-    /// Formats this canonical rational for Lean 4 certificate export (`RatQ.ofInt` or `r n d`).
-    #[must_use]
-    pub fn to_lean_literal(&self) -> String {
-        if self.den == Natural::ONE {
-            format!("RatQ.ofInt ({})", self.num)
-        } else {
-            format!("r ({}) {}", self.num, self.den)
-        }
-    }
-
-    /// Formats this canonical rational for Lean 4 certificate export.
-    #[must_use]
-    pub(crate) fn fmt_lean(&self) -> String {
-        self.to_lean_literal()
-    }
-
-    /// Returns the sign (`-1`, `0`, or `+1`) for diagnostics.
-    #[must_use]
-    pub fn signum(&self) -> i8 {
-        match self.num.sign() {
-            core::cmp::Ordering::Less => -1,
-            core::cmp::Ordering::Equal => 0,
-            core::cmp::Ordering::Greater => 1,
         }
     }
 
@@ -269,6 +190,15 @@ impl ExactRat {
     ) -> Result<Self, CertError> {
         let num = Integer::from_str(num_str).map_err(|_| CertError::NonCanonicalRational)?;
         let den_int = Integer::from_str(den_str).map_err(|_| CertError::NonCanonicalRational)?;
+        Self::canonical_pair(num, den_int, max_bits)
+    }
+
+    /// Reject a non-reduced pair instead of normalizing a wire value.
+    pub fn from_pair(num: i64, den: i64, max_bits: u64) -> Result<Self, CertError> {
+        Self::canonical_pair(Integer::from(num), Integer::from(den), max_bits)
+    }
+
+    fn canonical_pair(num: Integer, den_int: Integer, max_bits: u64) -> Result<Self, CertError> {
         if den_int <= Integer::ZERO {
             return Err(CertError::NonCanonicalRational);
         }

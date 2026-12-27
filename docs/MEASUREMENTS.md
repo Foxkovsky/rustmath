@@ -146,6 +146,31 @@ the specified test families. They are separate from book coverage.
   local minima, 189 strict local maxima and 122 isolated points.
   Replay rejected 3,338 alterations of cells or root coverage.
 
+## Checker isolation
+
+At `74e60777`, before separating historical replay, the `math-cert`
+source tree had 15,465 lines. The release Rust library archive was
+27,751,592 bytes on the measurement host. Immediately after separation
+the corresponding measurements were 2,814 lines and 3,749,078 bytes.
+The conservative dependency count including the checker itself dropped
+from 26 packages to 23. The checker now uses the integer and base
+libraries of Malachite directly. The historical crate contains a further
+12,640 lines and imports the current arithmetic primitives.
+
+These are compilation boundaries. They do not measure how many branches
+a particular proof executes, the size of an installed application or a
+complete end-to-end trust boundary. The parser, binding logic and linked
+arithmetic dependencies have separate costs. All 233 named checker tests
+across 43 integration targets matched before and after separation, with
+zero ignored in either inventory. All passed, as did 28 tests in the
+12 teaching suites which consume historical certificates.
+
+Reproduce current counts using `make layers` and archive size with
+`cargo build --release --locked -p math-cert` followed by the byte count
+of `release/libmath_cert.rlib` under the Cargo target directory. Use the
+same toolchain, profile and target for comparisons. `make replay-isolation`
+exercises the current checker in a temporary workspace.
+
 ## Process and transport
 
 The `497d6de7` stdio executable measured 4,736,120 bytes in release mode.

@@ -29,12 +29,33 @@ class Layers(unittest.TestCase):
                               ("math-core","rustmath"),("math-core","math-cert")]:
             self.assertTrue(check_graph([self.package(source, [edge(target)])]))
 
+    def test_historical_certificates_are_isolated(self):
+        old = {"name": "math-cert-legacy", "kind": "dev", "rename": "proof",
+               "path": str(ROOT / "crates/math-cert-legacy")}
+        self.assertFalse(check_graph([self.package("math-steps", [old])]))
+        for source in ("rustmath", "math-cert", "math-mcp", "math-tutor"):
+            self.assertTrue(check_graph([self.package(source, [old])]))
+        self.assertTrue(check_graph([self.package("math-steps", [dict(old, kind=None)])]))
+        self.assertTrue(check_graph([self.package("math-steps", [dict(old, path="/elsewhere")])]))
+        new = self.package("math-cert", [])
+        new["targets"] = [{"kind": ["lib"], "src_path": old["path"] + "/src/lib.rs"}]
+        self.assertTrue(check_graph([new]))
+        self.assertTrue(check_text("crates/math-cert/src/lib.rs", "mod v43_route;", trusted=True))
+        self.assertTrue(check_text("crates/math-cert/src/lib.rs",
+                                   '#[path="../../math-cert-legacy/src/lib.rs"]', trusted=True))
+
     def test_checker_closure(self):
         lock = {"package": [
             {"name": "math-cert", "version": "1", "dependencies": ["serde"]},
             {"name": "serde", "version": "1", "source": REGISTRY, "checksum": "fixture"},
         ]}
         self.assertFalse(trusted_closure(lock)[1])
+        historical = {"name": "math-cert-legacy", "version": "1", "dependencies": ["math-cert"]}
+        lock["package"].append(historical)
+        self.assertFalse(trusted_closure(lock, "math-cert-legacy")[1])
+        lock["package"][0]["dependencies"].append("math-cert-legacy")
+        self.assertTrue(trusted_closure(lock)[1])
+        lock["package"][0]["dependencies"].pop()
         lock["package"][1]["dependencies"] = ["other 1"]
         self.assertTrue(trusted_closure(lock)[1])
         lock["package"].append({"name": "other", "version": "1", "source": REGISTRY, "checksum": "fixture"})

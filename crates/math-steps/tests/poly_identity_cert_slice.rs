@@ -3,7 +3,7 @@
 #![forbid(unsafe_code)]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use math_cert::{
+use math_cert_legacy::{
     BaseSet, Budget, CERT_VERSION, CertBound, CertError, CertExpr, CertInterval, CertRat,
     CertRelOp, CertificateEnvelope, Claim, Completeness, Conclusion, RootFactor, Verdict, Witness,
     verify_certificate_json,

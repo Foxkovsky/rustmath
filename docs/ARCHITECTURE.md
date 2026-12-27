@@ -26,7 +26,8 @@ and presentation data. Mathematical decisions stay in Rust.
 | `math-kernel` | Immutable terms, symbols, occurrence locations, contexts and budgets | None |
 | `math-parse` | LaTeX syntax, diagnostics, canonical printing | Kernel |
 | `math-algebra` | Exact arithmetic, reductions, sets, root isolation and evidence construction | Kernel |
-| `math-cert` | Bounded independent replay and formal export | None |
+| `math-cert` | Independent replay of current claims, exact rationals and polynomial arithmetic | None |
+| `math-cert-legacy` | Historical envelopes, topic routes and corresponding Lean export | Certificate primitives |
 | `rustmath` | Public Rust operations, interpretation, binding evidence to the requested claim, sessions | Kernel, parser, algebra, certificate checker |
 | `math-mcp` | Transport, tool discovery, validation and resource accounting | Rust API |
 | `math-tutor` | Educational routes, explanations and graph specifications | Rust API |
@@ -41,6 +42,12 @@ dispatcher. During the transition the old polynomial adapter may call
 requests rational factors, square-free components and polynomial square
 roots. This one-way edge lets existing lessons share new algorithms before
 their presentation migrates. `math-cert` has no such dependency.
+
+The current checker builds in a [standalone workspace](CERTIFICATES.md#checker-isolation).
+Historical replay uses its exact arithmetic. Only development tests in
+`math-steps` need the historical checker. No production dependency from
+the Rust API, server, application or current checker leads to that library.
+The native ordered-field proof generator stays in `rustmath`.
 The checker cannot call the solver, parser, a presentation layer
 or an oracle. A build dependency has the same review requirements as a
 runtime dependency. Keep the independent side of an oracle separate from

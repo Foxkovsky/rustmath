@@ -1,16 +1,17 @@
 SHELL := /usr/bin/bash
 
 V5_CRATES := math-tutor math-mcp rustmath math-algebra math-parse math-kernel math-cert
-LEGACY_CRATES := math-core math-steps math-ffi seedgen
+LEGACY_CRATES := math-cert-legacy math-core math-steps math-ffi seedgen
 V5_ARGS := $(addprefix -p ,$(V5_CRATES))
 LEGACY_ARGS := $(addprefix -p ,$(LEGACY_CRATES))
 
 .NOTPARALLEL: ci ci-v5 ci-legacy
-.PHONY: ci-v5 ci-legacy layers
+.PHONY: ci-v5 ci-legacy layers replay-isolation
 .DEFAULT_GOAL := help
 .PHONY: help fmt lint modularity ui-check test matrix-check oracle gap-finder bench deny ci kani seedgen seedgen-audit clean
 
 help:
+	@echo "make replay-isolation - build and test just the checker in a fresh offline workspace"
 	@echo "make ci-v5      - check the library, independent replay and protocol layers"
 	@echo "make ci-legacy  - check the application and existing solver during transfer"
 	@echo "make layers     - check dependencies, replay footprint and source structure"
@@ -47,6 +48,9 @@ lint:
 layers:
 	python3 tools/ci/test_layers.py
 	python3 tools/ci/check_layers.py
+
+replay-isolation: layers
+	python3 tools/ci/check_replay_isolation.py
 
 ci-v5: layers
 	cargo fmt $(V5_ARGS) -- --check

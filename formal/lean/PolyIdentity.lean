@@ -439,7 +439,7 @@ theorem polyEval_pow (p : Poly) (n : Nat) (x : RatQ) :
     exact RatQ.equiv_trans (polyEval_mul (polyPow p k) p x)
       (RatQ.mul_congr ih (RatQ.equiv_refl _))
 
-/-- Univariate polynomial expression AST matching `math-cert::schema::CertExpr`. -/
+/-- Univariate polynomial expression AST matching `math-cert-legacy::schema::CertExpr`. -/
 inductive PolyExpr where
   | const (r : RatQ)
   | var

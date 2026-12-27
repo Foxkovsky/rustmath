@@ -18,7 +18,7 @@ def geoPartialSum (a r : RatQ) : Nat → RatQ
 def absLtOne (r : RatQ) : Bool :=
   r.num.natAbs < r.den
 
-/-- Executable checker mirroring `math_cert::series_q::check_geo_series_q`. -/
+/-- Executable checker mirroring `math_cert_legacy::series_q::check_geo_series_q`. -/
 def checkGeoSeries (a r sum : RatQ) : Bool :=
   a.isCanonical &&
   r.isCanonical &&

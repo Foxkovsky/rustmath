@@ -65,7 +65,7 @@ theorem div_equiv_of_mul {n d q : RatQ}
 
 end RatQ
 
-/-- Executable checker mirroring `math_cert::poly_q::check_rational_cancel_q`. -/
+/-- Executable checker mirroring `math_cert_legacy::poly_q::check_rational_cancel_q`. -/
 def checkRationalCancel (num den rhs : PolyExpr) (dW qW : Poly) : Bool :=
   (!dW.isEmpty) &&
   witnessCanonical dW &&

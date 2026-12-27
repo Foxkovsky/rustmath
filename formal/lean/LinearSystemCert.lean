@@ -171,7 +171,7 @@ theorem allFin_true {n : Nat} {p : Nat → Bool} (h : allFin n p = true) :
       · subst heq; exact h2
       · exact ih h1 i (by omega)
 
-/-- Executable checker mirroring `math_cert::linear_q::check_linear_system_q`. -/
+/-- Executable checker mirroring `math_cert_legacy::linear_q::check_linear_system_q`. -/
 def checkLinearSystem (A : MatQ) (b x : VecQ) (B : MatQ) : Bool :=
   let n := b.length
   (n > 0) &&

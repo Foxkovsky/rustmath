@@ -1,0 +1,17 @@
+[package]
+name = "math-cert-legacy"
+publish = false
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+math-cert = { path = "../math-cert" }
+malachite-base = "0.9.2"
+malachite-nz = "0.9.2"
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

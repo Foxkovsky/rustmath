@@ -433,7 +433,7 @@ theorem polyTrim_eq_nil_of_eval_zero (p : Poly)
     have hpos : eps.num.natAbs > 0 := Int.natAbs_pos.mpr (by omega)
     omega
 
-/-- Executable checker mirroring `math_cert::poly_q::check_poly_div_q`. -/
+/-- Executable checker mirroring `math_cert_legacy::poly_q::check_poly_div_q`. -/
 def checkPolyDiv (dividend divisor quotient remainder : PolyExpr) (bW qW rW : Poly) : Bool :=
   (!bW.isEmpty) &&
   (rW.length < bW.length) &&

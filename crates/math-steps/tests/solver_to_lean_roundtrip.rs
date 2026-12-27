@@ -1,10 +1,10 @@
-//! End-to-end 8-locale pipeline: `math-core` solver -> `math-steps` (8 locales) -> `math-cert`
+//! End-to-end 8-locale pipeline: `math-core` solver -> `math-steps` (8 locales) -> `math-cert-legacy`
 //! independent Micro-TCB replay -> deterministic Lean 4 export -> live Lean 4 kernel check.
 
 #![forbid(unsafe_code)]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use math_cert::{
+use math_cert_legacy::{
     BaseSet, Budget, CERT_VERSION, CertExpr, CertRat, CertificateEnvelope, Claim, Completeness,
     Conclusion, RootFactor, Verdict, Witness, export_certificate_lean, verify_certificate,
 };

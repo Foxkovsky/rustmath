@@ -630,9 +630,21 @@ dependencies = [
 
 [[package]]
 name = "math-cert"
+version = "5.0.0-alpha.1"
+dependencies = [
+ "malachite-base",
+ "malachite-nz",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "math-cert-legacy"
 version = "4.2.0"
 dependencies = [
- "malachite",
+ "malachite-base",
+ "malachite-nz",
+ "math-cert",
  "serde",
  "serde_json",
 ]
@@ -705,7 +717,7 @@ name = "math-steps"
 version = "4.2.0"
 dependencies = [
  "insta",
- "math-cert",
+ "math-cert-legacy",
  "math-core",
  "math-tutor",
  "serde",

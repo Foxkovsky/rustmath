@@ -314,7 +314,7 @@ def expectedExceptional (bPoly : Poly) : List RootFactor → List ExceptionalBra
           DegenerateOutcome.noSolution
       ⟨f.root, out⟩ :: expectedExceptional bPoly fs
 
-/-- Executable Micro-TCB checker mirroring `math_cert::param_q::check_parametric_linear_q`. -/
+/-- Executable Micro-TCB checker mirroring `math_cert_legacy::param_q::check_parametric_linear_q`. -/
 def checkParametricLinear
     (lhs rhs : BivarExpr)
     (genNum genDen : PolyExpr)
