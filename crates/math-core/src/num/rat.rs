@@ -15,6 +15,18 @@ use super::{Int, MAX_INT_BITS, NumError};
 pub struct Rat(pub(super) Rational);
 
 impl Rat {
+    /// Least positive common denominator, rejecting an oversized intermediate.
+    pub(crate) fn common_denominator<'a>(
+        values: impl IntoIterator<Item = &'a Self>,
+    ) -> Option<Int> {
+        values.into_iter().try_fold(Int::one(), |total, value| {
+            let denom = value.denom();
+            let gcd = total.gcd(&denom);
+            let reduced = total.checked_div_exact(&gcd).ok().flatten()?;
+            reduced.checked_mul(&denom).ok()
+        })
+    }
+
     /// Returns zero.
     #[must_use]
     pub fn zero() -> Self {

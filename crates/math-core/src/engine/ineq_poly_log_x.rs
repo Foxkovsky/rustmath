@@ -13,7 +13,7 @@ use crate::num::{Int, Rat};
 use crate::poly::unipoly::UniPoly;
 
 use super::exp_subst_common::{const_base_primes, eval_const_rat, rat_prime_vec, vec_ratio};
-use super::ineq_extra::{finish, flip_op, holds, intervals_from_checks, roots_of, sorted_roots};
+use super::ineq_extra::{finish, flip_op, holds, intervals_from_checks, sorted_roots};
 use super::kernels::KernelOutcome;
 use super::m2_sign_chart::{self, ChartPoint};
 
@@ -81,7 +81,7 @@ fn poly_in_log_x(expr: &Expr, var: &SymbolId, base_primes: &BTreeMap<i64, Rat>) 
             let k = eval_const_rat(e)
                 .and_then(|r| r.is_integer().then(|| r.numer().to_i64()).flatten())
                 .and_then(|v| u32::try_from(v).ok())
-                .filter(|&k| k <= 4)?;
+                .filter(|&k| (1..=4).contains(&k))?;
             let base_p = poly_in_log_x(b, var, base_primes)?;
             (0..k).try_fold(UniPoly::from_coeffs(vec![Rat::one()]).ok()?, |acc, _| {
                 acc.checked_mul(&base_p).ok()
@@ -197,17 +197,16 @@ fn build_poly_log_x(
     if e0.degree().is_none_or(|d| d == 0 || d > 4) {
         return None;
     }
-    let mut base_val = p0 as f64;
+    let mut powers = BTreeMap::from([(p0, Rat::one())]);
     for (p, ep) in non_zero.iter().skip(1) {
-        let ratio = poly_const_ratio(ep, &e0)?;
-        base_val *=
-            (*p as f64).powf((ratio.numer().to_i64()? as f64) / (ratio.denom().to_i64()? as f64));
+        powers.insert(*p, poly_const_ratio(ep, &e0)?);
     }
-    ((base_val - 1.0).abs() > 1e-9).then_some((
-        if base_val > 1.0 { op } else { flip_op(op) },
-        e0,
-        base_r,
-    ))
+    let effective = match crate::num::power_product::compare_to_one(&powers)? {
+        core::cmp::Ordering::Greater => op,
+        core::cmp::Ordering::Less => flip_op(op),
+        core::cmp::Ordering::Equal => return None,
+    };
+    Some((effective, e0, base_r))
 }
 
 fn map_t_to_x(base_r: &Rat, t: &QuadSurd) -> Option<QuadSurd> {
@@ -258,7 +257,9 @@ pub(super) fn solve_poly_log_x(
     let Some((eff_op, poly, base_r)) = build_poly_log_x(orig_op, left, right, var) else {
         return Ok(None);
     };
-    let t_crit = sorted_roots(roots_of(&poly)?)?;
+    let Some(t_crit) = super::param_cells::certified_roots(&poly) else {
+        return Ok(None);
+    };
     let t_intervals = intervals_from_checks(
         &t_crit,
         |s| Ok(holds(eff_op, poly.eval_surd(s)?.sign_real()?)),

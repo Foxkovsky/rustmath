@@ -345,9 +345,13 @@ fn check_step(ctx: &VerificationContext<'_>, step: &Step) -> Option<VerifyFailur
     if matches!(
         step.obligation,
         Obligation::IntervalSignProof | Obligation::NoSolutionProof
-    ) && super::ineq_chart::required(ctx, step)
-    {
-        return super::ineq_chart::check(ctx, step);
+    ) {
+        if let Some(result) = super::ineq_poly_log_x_verify::check(ctx, step) {
+            return result;
+        }
+        if super::ineq_chart::required(ctx, step) {
+            return super::ineq_chart::check(ctx, step);
+        }
     }
     if super::lin_elim_ineq_verify::handles(step) {
         return super::lin_elim_ineq_verify::check(ctx, step);

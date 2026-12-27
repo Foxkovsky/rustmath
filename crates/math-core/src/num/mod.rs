@@ -6,6 +6,7 @@ mod combinatorics;
 pub(crate) mod cyclotomic;
 pub(crate) mod harmonic;
 mod int;
+pub(crate) mod power_product;
 pub(crate) mod radical;
 pub(crate) mod radical_sum;
 mod rat;

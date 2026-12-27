@@ -12,7 +12,7 @@ use crate::poly::unipoly::{
 };
 use core::cmp::Ordering::{self, Equal, Greater, Less};
 
-fn map(base: &Rat, v: &Q) -> Option<Q> {
+pub(super) fn map(base: &Rat, v: &Q) -> Option<Q> {
     if !v.b().is_zero() {
         return None;
     }
@@ -278,22 +278,34 @@ pub(super) fn critical_lines(ctx: &VerificationContext<'_>, step: &Step) -> Opti
         };
         return (!valid).then_some(VerifyFailure::InvalidStepDetail("absolute_chart_mismatch"));
     }
-    let (_, c) = coordinates(ctx.original_problem, var)?;
-    let valid = critical(&c).is_some_and(|roots| {
-        step.rule.as_str() == "ineq_find_critical_points"
-            && lines.len() == roots.len().min(6)
-            && lines.iter().zip(roots).enumerate().all(|(i, (line, x))| {
-                let name = Expr::Symbol(SymbolId::new(format!("{var}_{}", i + 1)));
-                line.lhs.as_ref() == Some(&name)
-                    && line.kind == crate::ast::CalcKind::ExprChain
-                    && line.var.is_none()
-                    && line.formula.is_none()
-                    && line.chain == [x.to_expr()]
-            })
-    });
+    let roots = if let Some((_, c)) = coordinates(ctx.original_problem, var) {
+        critical(&c)
+    } else {
+        let (op, left, right) = scan::rel_parts(ctx.original_problem)?;
+        Some(super::ineq_poly_log_x_verify::LogGrid::build(op, left, right, var)?.cuts)
+    };
+    let valid = roots.is_some_and(|roots| recorded_cuts(step.rule.as_str(), var, lines, roots));
     (!valid).then_some(VerifyFailure::InvalidStepDetail(
         "sign_chart_partition_mismatch",
     ))
+}
+
+fn recorded_cuts(
+    rule: &str,
+    var: &SymbolId,
+    lines: &[crate::ast::CalcLine],
+    roots: Vec<Q>,
+) -> bool {
+    rule == "ineq_find_critical_points"
+        && lines.len() == roots.len().min(6)
+        && lines.iter().zip(roots).enumerate().all(|(i, (line, x))| {
+            let name = Expr::Symbol(SymbolId::new(format!("{var}_{}", i + 1)));
+            line.lhs.as_ref() == Some(&name)
+                && line.kind == crate::ast::CalcKind::ExprChain
+                && line.var.is_none()
+                && line.formula.is_none()
+                && line.chain == [x.to_expr()]
+        })
 }
 
 fn absolute_boundaries(problem: &Expr, var: &SymbolId) -> Option<Vec<Q>> {
@@ -413,6 +425,11 @@ pub(super) fn detail(
     let Expr::Rel(op, left, right) = problem else {
         return None;
     };
+    if let Some(grid) = super::ineq_poly_log_x_verify::LogGrid::build(*op, left, right, var) {
+        return Some(
+            check_points(grid.cuts.clone(), |x| grid.at(x), *op, points, intervals).is_some(),
+        );
+    }
     if ![left, right]
         .iter()
         .any(|e| matches!(e.as_ref(),Expr::Pow(_,n) if n.free_symbols().contains(var)))

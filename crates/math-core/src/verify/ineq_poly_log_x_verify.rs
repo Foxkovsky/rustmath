@@ -5,16 +5,15 @@ use core::cmp::Ordering;
 use std::collections::BTreeMap;
 
 use crate::ast::{
-    Bound, Condition, Endpoint, Expr, FuncKind, Interval, MathConst, RelOp, SymbolId,
+    BaseSet, Constraint, Domain, Expr, FuncKind, MathConst, RelOp, Step, SymbolId, VerifyFailure,
 };
-use crate::canon::interval::coalesce_intervals;
 use crate::canon::surd::QuadSurd;
 use crate::num::{Int, Rat};
 use crate::poly::unipoly::UniPoly;
 
 use super::exp_subst_eval::{const_base_primes, eval_const_exp_rat, rat_prime_vec, vec_ratio};
-use super::ineq_varbase_verify::assemble_intervals;
 use super::interval_scan::{cell_samples, sorted_critical};
+use super::{domain_check, obligations::VerificationContext};
 
 fn flip_op(op: RelOp) -> RelOp {
     match op {
@@ -23,17 +22,6 @@ fn flip_op(op: RelOp) -> RelOp {
         RelOp::Le => RelOp::Ge,
         RelOp::Ge => RelOp::Le,
         _ => op,
-    }
-}
-
-fn holds_op(op: RelOp, s: Ordering) -> bool {
-    match op {
-        RelOp::Lt => s == Ordering::Less,
-        RelOp::Le => s != Ordering::Greater,
-        RelOp::Gt => s == Ordering::Greater,
-        RelOp::Ge => s != Ordering::Less,
-        RelOp::Neq => s != Ordering::Equal,
-        RelOp::Eq => s == Ordering::Equal,
     }
 }
 
@@ -103,7 +91,7 @@ fn poly_in_log_x(expr: &Expr, var: &SymbolId, log_bp: &BTreeMap<i64, Rat>) -> Op
             let k = eval_const_exp_rat(e, 0)
                 .and_then(|r| r.is_integer().then(|| r.numer().to_i64()).flatten())
                 .and_then(|v| u32::try_from(v).ok())
-                .filter(|&k| k <= 4)?;
+                .filter(|&k| (1..=4).contains(&k))?;
             let bp = poly_in_log_x(b, var, log_bp)?;
             (0..k).try_fold(UniPoly::from_coeffs(vec![Rat::one()]).ok()?, |acc, _| {
                 acc.checked_mul(&bp).ok()
@@ -219,77 +207,97 @@ fn parse_poly_log(
     if e0.degree().is_none_or(|d| d == 0 || d > 4) {
         return None;
     }
-    let mut bval = p0 as f64;
+    let mut powers = BTreeMap::from([(p0, Rat::one())]);
     for (p, ep) in nz.iter().skip(1) {
-        let r = poly_ratio(ep, &e0)?;
-        bval *= (*p as f64).powf((r.numer().to_i64()? as f64) / (r.denom().to_i64()? as f64));
+        powers.insert(*p, poly_ratio(ep, &e0)?);
     }
-    ((bval - 1.0).abs() > 1e-9).then_some((if bval > 1.0 { op } else { flip_op(op) }, e0, base_r))
+    let effective = match crate::num::power_product::compare_to_one(&powers)? {
+        core::cmp::Ordering::Greater => op,
+        core::cmp::Ordering::Less => flip_op(op),
+        core::cmp::Ordering::Equal => return None,
+    };
+    Some((effective, e0, base_r))
 }
 
-fn map_bound_tcb(b: &Bound, base_r: &Rat, inc: bool) -> Option<Bound> {
-    match b.endpoint() {
-        Endpoint::NegInf => Some(if inc {
-            Bound::open(Expr::int(0))
-        } else {
-            Bound::pos_inf()
-        }),
-        Endpoint::PosInf => Some(if inc {
-            Bound::pos_inf()
-        } else {
-            Bound::open(Expr::int(0))
-        }),
-        Endpoint::Finite(e) => {
-            let q = QuadSurd::try_from_expr(e).ok()??;
-            if !q.b().is_zero() {
-                return None;
-            }
-            let k2 = q.a().checked_mul(&Rat::from_i64(2)).ok()?;
-            let ki = i32::try_from(k2.is_integer().then(|| k2.numer().to_i64()).flatten()?)
-                .ok()
-                .filter(|v| (-24..=24).contains(v))?;
-            let val = QuadSurd::from_sqrt_rat(&base_r.checked_pow(ki).ok()?)
-                .ok()?
-                .to_expr();
-            Some(if b.is_inclusive() {
-                Bound::closed(val)
-            } else {
-                Bound::open(val)
-            })
+/// The sign is constant between consecutive images of the roots of P.
+/// Keep x=0 as an excluded boundary. Evaluate a polynomial in each t-cell,
+/// never a floating-point exponential at a sample chosen in x.
+pub(super) struct LogGrid {
+    pub(super) cuts: Vec<QuadSurd>,
+    signs: Vec<Ordering>,
+}
+
+impl LogGrid {
+    pub(super) fn build(op: RelOp, left: &Expr, right: &Expr, var: &SymbolId) -> Option<Self> {
+        if matches!(op, RelOp::Eq | RelOp::Neq) {
+            return None;
         }
+        let (effective, poly, base) = parse_poly_log(op, left, right, var)?;
+        let roots = sorted_critical(certified_roots(&poly)?)?;
+        let mut signs = cell_samples(&roots)?
+            .iter()
+            .map(|t| {
+                let sign = poly.eval_surd(t).ok()?.sign_real().ok()?;
+                Some(if effective == op {
+                    sign
+                } else {
+                    sign.reverse()
+                })
+            })
+            .collect::<Option<Vec<_>>>()?;
+        let mut images = roots
+            .iter()
+            .map(|t| super::ineq_chart::map(&base, t))
+            .collect::<Option<Vec<_>>>()?;
+        if base < Rat::one() {
+            signs.reverse();
+            images.reverse();
+        }
+        let mut cuts = vec![QuadSurd::from_rat(&Rat::zero())];
+        cuts.extend(images);
+        Some(Self { cuts, signs })
+    }
+
+    pub(super) fn at(&self, x: &QuadSurd) -> Option<Option<Ordering>> {
+        if x.sign_real().ok()? != Ordering::Greater {
+            return Some(None);
+        }
+        for (i, bound) in self.cuts.iter().skip(1).enumerate() {
+            match x.cmp_real(bound).ok()? {
+                Ordering::Less => return Some(Some(*self.signs.get(i)?)),
+                Ordering::Equal => return Some(Some(Ordering::Equal)),
+                Ordering::Greater => {}
+            }
+        }
+        Some(Some(*self.signs.last()?))
     }
 }
 
-pub(super) fn expected_poly_log_x(
-    op: RelOp,
-    left: &Expr,
-    right: &Expr,
-    var: &SymbolId,
-) -> Option<Vec<Interval>> {
-    let (eff_op, poly, base_r) = parse_poly_log(op, left, right, var)?;
-    let t_crit = sorted_critical(certified_roots(&poly)?)?;
-    let samples = cell_samples(&t_crit)?;
-    let cell_ok: Vec<bool> = samples
-        .iter()
-        .map(|t| Some(holds_op(eff_op, poly.eval_surd(t).ok()?.sign_real().ok()?)))
-        .collect::<Option<_>>()?;
-    let pt_ok: Vec<bool> = t_crit
-        .iter()
-        .map(|t| Some(holds_op(eff_op, poly.eval_surd(t).ok()?.sign_real().ok()?)))
-        .collect::<Option<_>>()?;
-    let t_ivs = assemble_intervals(&t_crit, &cell_ok, &pt_ok)?;
-    let inc = base_r > Rat::one();
-    let mut x_ivs = Vec::new();
-    for iv in t_ivs {
-        let (b1, b2) = (
-            map_bound_tcb(iv.lower(), &base_r, inc)?,
-            map_bound_tcb(iv.upper(), &base_r, inc)?,
-        );
-        x_ivs.push(if inc {
-            Interval::new(b1, b2).ok()?
-        } else {
-            Interval::new(b2, b1).ok()?
-        });
-    }
-    coalesce_intervals(x_ivs, &Condition::empty()).ok()
+/// An empty answer has exactly the same domain obligations as a nonempty one.
+/// The reduction requires a literal log(x) or log(sqrt(x)), so the x-axis
+/// starts strictly above zero even when the latter guard is not normalized.
+pub(super) fn check(ctx: &VerificationContext<'_>, step: &Step) -> Option<Option<VerifyFailure>> {
+    let Expr::Rel(op, left, right) = ctx.original_problem else {
+        return None;
+    };
+    let var = super::obligations::target_symbol(ctx, ctx.original_problem)?;
+    let grid = LogGrid::build(*op, left, right, &var)?;
+    let mut intrinsic = Domain::real();
+    domain_check::collect_required(
+        ctx.original_problem,
+        BaseSet::Real,
+        &mut intrinsic.constraints,
+    );
+    intrinsic.insert(Constraint::positive(Expr::Symbol(var.clone())));
+    let ok = step.before == step.after
+        && domain_check::entails_domain(&intrinsic, ctx.active_domain)
+        && domain_check::entails_domain(ctx.active_domain, &intrinsic)
+        && super::ineq_chart::valid_set(ctx, &var, grid.cuts.clone(), |x| {
+            Some(
+                grid.at(x)?
+                    .is_some_and(|s| super::ineq_verify::holds(*op, s)),
+            )
+        })
+        .is_some();
+    Some((!ok).then_some(VerifyFailure::IntervalSignMismatch))
 }

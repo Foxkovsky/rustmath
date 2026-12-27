@@ -4,25 +4,15 @@
 
 #![forbid(unsafe_code)]
 
-use std::collections::BTreeMap;
-
 use crate::ast::{Expr, FuncKind, SymbolId};
 use crate::num::{Int, Rat};
 use crate::poly::unipoly::UniPoly;
 
 use super::super::exp_subst_eval::{
-    const_base_primes, eval_const_exp_rat, rat_expr, rat_prime_vec, scale_vec, vec_ratio,
-    vec_to_const_rat,
+    const_base_primes, eval_const_exp_rat, rat_expr, rat_prime_vec, vec_ratio, vec_to_const_rat,
 };
 use super::super::rational_eval;
 use super::{PrimeVec, log_parts};
-
-fn gcd_i64(mut a: i64, mut b: i64) -> i64 {
-    while b != 0 {
-        (a, b) = (b, a % b);
-    }
-    a
-}
 
 fn is_commensurate(r: &Rat, unit_pv: &PrimeVec) -> bool {
     r.is_positive()
@@ -33,40 +23,7 @@ fn is_commensurate(r: &Rat, unit_pv: &PrimeVec) -> bool {
 }
 
 pub(super) fn unit_base_gt_one(base: &Expr) -> Option<(Rat, PrimeVec)> {
-    let pv = const_base_primes(base)?;
-    if pv.is_empty() {
-        return None;
-    }
-    let mut lcm_den = 1i64;
-    for r in pv.values() {
-        let d = r.denom().to_i64()?;
-        lcm_den = (lcm_den / gcd_i64(lcm_den, d)).checked_mul(d)?;
-    }
-    let (mut ints, mut g) = (Vec::with_capacity(pv.len()), 0i64);
-    for (&p, r) in &pv {
-        let v = r
-            .checked_mul(&Rat::from_i64(lcm_den))
-            .ok()?
-            .numer()
-            .to_i64()?;
-        g = gcd_i64(g, v.abs());
-        ints.push((p, v));
-    }
-    if g <= 0 {
-        return None;
-    }
-    let (mut unit, mut log_val) = (BTreeMap::new(), 0.0f64);
-    for (p, v) in ints {
-        let e = v / g;
-        log_val += (e as f64) * (p as f64).ln();
-        unit.insert(p, Rat::from_i64(e));
-    }
-    if log_val.abs() < 1e-12 {
-        return None;
-    }
-    if log_val < 0.0 {
-        unit = scale_vec(&unit, &Rat::from_i64(-1))?;
-    }
+    let unit = crate::num::power_product::increasing_unit(&const_base_primes(base)?)?;
     let unit_rat = vec_to_const_rat(&unit)?;
     (unit_rat > Rat::one()).then_some((unit_rat, unit))
 }
@@ -212,15 +169,6 @@ fn collect_lin_spec_logs(
     Some((lin, others))
 }
 
-fn compute_lin_lcm_den(lin: &[(Rat, Expr)]) -> Option<i64> {
-    let mut lcm_den = 1i64;
-    for (w, _) in lin {
-        let d = w.denom().to_i64()?;
-        lcm_den = (lcm_den / gcd_i64(lcm_den, d)).checked_mul(d)?;
-    }
-    (lcm_den <= 4).then_some(lcm_den)
-}
-
 fn accum_lin_logs(
     lin: &[(Rat, Expr)],
     var: &SymbolId,
@@ -269,7 +217,9 @@ pub(super) fn merge_linear_logs(
     if lin.len() < 2 {
         return None;
     }
-    let lcm_den = compute_lin_lcm_den(&lin)?;
+    let lcm_den = Rat::common_denominator(lin.iter().map(|(weight, _)| weight))
+        .and_then(|n| n.to_i64())
+        .filter(|&n| n <= 4)?;
     let (num_acc, den_acc) = accum_lin_logs(&lin, var, lcm_den, req_pos, extra_pos)?;
     let g = poly_gcd(num_acc.clone(), den_acc.clone())?;
     let (mut rn, _) = num_acc.checked_div_rem(&g).ok()?;

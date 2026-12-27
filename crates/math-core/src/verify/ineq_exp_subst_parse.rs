@@ -92,48 +92,7 @@ fn assemble_poly(parsed: Vec<(Rat, PrimeVec)>, unit_vec: &PrimeVec) -> Option<Un
     UniPoly::from_coeffs(coeffs).ok()
 }
 
-pub(super) fn norm_unit_gt_one(pv: &PrimeVec) -> Option<PrimeVec> {
-    let mut lcm_den = 1i64;
-    for r in pv.values() {
-        let den = r.denom().to_i64()?;
-        lcm_den = (lcm_den / gcd_i64(lcm_den, den)).checked_mul(den)?;
-    }
-    let (mut ints, mut g) = (Vec::new(), 0i64);
-    for (&p, r) in pv {
-        let v = r
-            .checked_mul(&Rat::from_i64(lcm_den))
-            .ok()?
-            .numer()
-            .to_i64()?;
-        g = gcd_i64(g, v);
-        ints.push((p, v));
-    }
-    if g <= 0 {
-        return None;
-    }
-    let (mut out, mut log_v) = (BTreeMap::new(), 0.0f64);
-    for (p, v) in ints {
-        let e = v / g;
-        log_v += (e as f64) * (p as f64).ln();
-        out.insert(p, Rat::from_i64(e));
-    }
-    if log_v.abs() < 1e-12 {
-        return None;
-    }
-    if log_v < 0.0 {
-        out = scale_vec(&out, &Rat::from_i64(-1))?;
-    }
-    Some(out)
-}
-
-fn gcd_i64(mut a: i64, mut b: i64) -> i64 {
-    a = a.abs();
-    b = b.abs();
-    while b != 0 {
-        (a, b) = (b, a % b);
-    }
-    a
-}
+pub(super) use crate::num::power_product::increasing_unit as norm_unit_gt_one;
 
 pub(super) fn parse_term(
     term: &Expr,

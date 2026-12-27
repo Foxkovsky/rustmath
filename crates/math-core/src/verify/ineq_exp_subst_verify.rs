@@ -259,14 +259,11 @@ fn add_prime_vecs(a: &PrimeVec, b: &PrimeVec) -> Option<PrimeVec> {
 
 fn factor_lin(a: &Rat, b: &Rat, base_vec: &PrimeVec) -> Option<UniPoly> {
     let target = b.neg_val().checked_div(a).ok()?;
-    let mut log_v = 0.0f64;
-    for (&p, e) in base_vec {
-        log_v += (e.numer().to_i64()? as f64 / e.denom().to_i64()? as f64) * (p as f64).ln();
-    }
-    if log_v.abs() < 1e-12 {
-        return None;
-    }
-    let inc = log_v > 0.0;
+    let inc = match crate::num::power_product::compare_to_one(base_vec)? {
+        core::cmp::Ordering::Equal => return None,
+        core::cmp::Ordering::Less => false,
+        core::cmp::Ordering::Greater => true,
+    };
     let lead = if a.is_positive() {
         Rat::one()
     } else {

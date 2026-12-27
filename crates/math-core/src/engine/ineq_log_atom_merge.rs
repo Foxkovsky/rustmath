@@ -2,8 +2,6 @@
 
 #![forbid(unsafe_code)]
 
-use std::collections::BTreeMap;
-
 use crate::ast::{Constraint, Expr, FuncKind, SymbolId, Unsupported};
 use crate::canon::canon;
 use crate::num::{Int, Rat};
@@ -11,18 +9,11 @@ use crate::poly::rational::extract_rational;
 use crate::poly::unipoly::UniPoly;
 
 use super::super::exp_subst_common::{
-    const_base_primes, eval_const_rat, rat_prime_vec, scale_vec, vec_ratio, vec_to_const_rat,
+    const_base_primes, eval_const_rat, rat_prime_vec, vec_ratio, vec_to_const_rat,
 };
 use super::super::ineq_log_sum_parse::push_unique;
 use super::super::poly_extract::{num_error, rat_expr};
 use super::{PrimeVec, log_parts};
-
-fn gcd_i64(mut a: i64, mut b: i64) -> i64 {
-    while b != 0 {
-        (a, b) = (b, a % b);
-    }
-    a
-}
 
 fn is_commensurate(r: &Rat, unit_pv: &PrimeVec) -> bool {
     r.is_positive()
@@ -33,40 +24,7 @@ fn is_commensurate(r: &Rat, unit_pv: &PrimeVec) -> bool {
 }
 
 pub(super) fn unit_base_gt_one(base: &Expr) -> Option<(Rat, PrimeVec)> {
-    let pv = const_base_primes(base)?;
-    if pv.is_empty() {
-        return None;
-    }
-    let mut lcm_den = 1i64;
-    for r in pv.values() {
-        let d = r.denom().to_i64()?;
-        lcm_den = (lcm_den / gcd_i64(lcm_den, d)).checked_mul(d)?;
-    }
-    let (mut ints, mut g) = (Vec::with_capacity(pv.len()), 0i64);
-    for (&p, r) in &pv {
-        let v = r
-            .checked_mul(&Rat::from_i64(lcm_den))
-            .ok()?
-            .numer()
-            .to_i64()?;
-        g = gcd_i64(g, v.abs());
-        ints.push((p, v));
-    }
-    if g <= 0 {
-        return None;
-    }
-    let (mut unit, mut log_val) = (BTreeMap::new(), 0.0f64);
-    for (p, v) in ints {
-        let e = v / g;
-        log_val += (e as f64) * (p as f64).ln();
-        unit.insert(p, Rat::from_i64(e));
-    }
-    if log_val.abs() < 1e-12 {
-        return None;
-    }
-    if log_val < 0.0 {
-        unit = scale_vec(&unit, &Rat::from_i64(-1))?;
-    }
+    let unit = crate::num::power_product::increasing_unit(&const_base_primes(base)?)?;
     let unit_rat = vec_to_const_rat(&unit)?;
     (unit_rat > Rat::one()).then_some((unit_rat, unit))
 }
@@ -235,19 +193,6 @@ fn poly_gcd(mut a: UniPoly, mut b: UniPoly) -> Result<UniPoly, Unsupported> {
     Ok(UniPoly::one())
 }
 
-fn compute_lin_lcm_den(lin: &[(Rat, Expr)]) -> Result<Option<i64>, Unsupported> {
-    let mut lcm_den = 1i64;
-    for (w, _) in lin {
-        let Some(d) = w.denom().to_i64() else {
-            return Ok(None);
-        };
-        lcm_den = (lcm_den / gcd_i64(lcm_den, d))
-            .checked_mul(d)
-            .ok_or(Unsupported::OutOfScope("overflow"))?;
-    }
-    Ok((lcm_den <= 4).then_some(lcm_den))
-}
-
 fn accumulate_lin_logs(
     lin: &[(Rat, Expr)],
     var: &SymbolId,
@@ -300,7 +245,10 @@ pub(super) fn simplify_linear_log_diff(
     if lin.len() < 2 {
         return Ok(None);
     }
-    let Some(lcm_den) = compute_lin_lcm_den(&lin)? else {
+    let Some(lcm_den) = Rat::common_denominator(lin.iter().map(|(weight, _)| weight))
+        .and_then(|n| n.to_i64())
+        .filter(|&n| n <= 4)
+    else {
         return Ok(None);
     };
     let Some((num_acc, den_acc)) = accumulate_lin_logs(&lin, var, lcm_den, guards, extra_pos)?

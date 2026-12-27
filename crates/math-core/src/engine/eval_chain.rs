@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use crate::ast::{CalcKind, CalcLine, Confidence, Expr, FuncKind, MathConst, StepDetail, SymbolId};
-use crate::num::{Int, Rat};
+use crate::num::Rat;
 
 use super::poly_extract::rat_expr;
 
@@ -168,7 +168,7 @@ fn rational_sum(items: &[Expr]) -> Option<Expr> {
     if values.len() != items.len() {
         return None;
     }
-    let denominator = common_denominator(&values)?;
+    let denominator = Rat::common_denominator(&values)?;
     let denominator_value = Rat::from_int(denominator.clone());
     let numerator = values.iter().try_fold(Rat::zero(), |total, value| {
         let scaled = value.checked_mul(&denominator_value).ok()?;
@@ -181,15 +181,6 @@ fn rational_sum(items: &[Expr]) -> Option<Expr> {
         rat_expr(&numerator),
         Expr::pow(rat_expr(&denominator_value), Expr::int(-1)),
     ]))
-}
-
-fn common_denominator(values: &[Rat]) -> Option<Int> {
-    values.iter().try_fold(Int::one(), |total, value| {
-        let denom = value.denom();
-        let gcd = total.gcd(&denom);
-        let reduced = total.checked_div_exact(&gcd).ok().flatten()?;
-        reduced.checked_mul(&denom).ok()
-    })
 }
 
 /// Keep the scaled numerators visible when a closed sum collapses to a single value.
@@ -211,7 +202,7 @@ pub(super) fn fraction_sum(before: &Expr, after: &Expr) -> Option<StepDetail> {
             true,
         ),
     };
-    let denominator = common_denominator(&values)?;
+    let denominator = Rat::common_denominator(&values)?;
     if denominator.is_one() || values.iter().all(|v| v.denom() == denominator) {
         return None;
     }

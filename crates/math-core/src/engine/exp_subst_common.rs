@@ -217,13 +217,14 @@ fn decompose_exp_product(
     }
 }
 
-fn normalize_log_power_arg(expr: &Expr, has_bare_log: bool) -> Expr {
-    if !has_bare_log {
+fn normalize_log_power_arg(expr: &Expr, positive_var: Option<&SymbolId>) -> Expr {
+    let Some(var) = positive_var else {
         return expr.clone();
-    }
+    };
     match expr {
         Expr::Func(kind @ (FuncKind::Log | FuncKind::Log10 | FuncKind::Ln), args) => {
             if let Some(Expr::Pow(base, exp)) = args.first()
+                && matches!(base.as_ref(),Expr::Symbol(x) if x==var)
                 && let Some(k) = eval_const_rat(exp)
                     .and_then(|r| r.is_integer().then(|| r.numer().to_i64()).flatten())
                     .filter(|&k| (2..=4).contains(&k))
@@ -236,12 +237,12 @@ fn normalize_log_power_arg(expr: &Expr, has_bare_log: bool) -> Expr {
         }
         Expr::Add(xs) => Expr::add(
             xs.iter()
-                .map(|x| normalize_log_power_arg(x, true))
+                .map(|x| normalize_log_power_arg(x, positive_var))
                 .collect(),
         ),
         Expr::Mul(xs) => Expr::mul(
             xs.iter()
-                .map(|x| normalize_log_power_arg(x, true))
+                .map(|x| normalize_log_power_arg(x, positive_var))
                 .collect(),
         ),
         _ => expr.clone(),
@@ -299,7 +300,7 @@ pub(super) fn try_common_base_nonpoly(left: &Expr, right: &Expr, var: &SymbolId)
         } else {
             Expr::add(terms)
         };
-        let c = canon(&normalize_log_power_arg(&sum, bare_log)).ok()?;
+        let c = canon(&normalize_log_power_arg(&sum, bare_log.then_some(var))).ok()?;
         if !matches!(c, Expr::Int(ref v) if v.is_zero()) {
             non_zero.push((p, c));
         }
@@ -308,11 +309,10 @@ pub(super) fn try_common_base_nonpoly(left: &Expr, right: &Expr, var: &SymbolId)
     if !e0.free_symbols().contains(var) {
         return None;
     }
-    let mut base_num = p0 as f64;
+    let mut powers = BTreeMap::from([(p0, Rat::one())]);
     for (p, ep) in non_zero.iter().skip(1) {
-        let r = expr_const_ratio(ep, &e0)?;
-        let exp_f = (r.numer().to_i64()? as f64) / (r.denom().to_i64()? as f64);
-        base_num *= (*p as f64).powf(exp_f);
+        powers.insert(*p, expr_const_ratio(ep, &e0)?);
     }
-    ((base_num - 1.0).abs() > 1e-9).then(|| Expr::rel(RelOp::Eq, e0, Expr::int(0)))
+    (crate::num::power_product::compare_to_one(&powers)? != core::cmp::Ordering::Equal)
+        .then(|| Expr::rel(RelOp::Eq, e0, Expr::int(0)))
 }

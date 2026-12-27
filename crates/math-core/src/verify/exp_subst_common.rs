@@ -205,7 +205,7 @@ pub(super) fn verify_common_base_nonpoly(
         } else {
             Expr::add(terms)
         };
-        let sum = norm_log_pow(&raw_sum, bare_log);
+        let sum = norm_log_pow(&raw_sum, bare_log.then_some(var));
         if !opaque_diff_is_zero(&sum, &Expr::int(0)) {
             non_zero.push((p, sum));
         }
@@ -216,17 +216,16 @@ pub(super) fn verify_common_base_nonpoly(
     if !e0.free_symbols().contains(var) {
         return false;
     }
-    let mut base_num = *p0 as f64;
+    let mut powers = BTreeMap::from([(*p0, Rat::one())]);
     for (p, ep) in non_zero.iter().skip(1) {
         let Some(r) = find_const_ratio(ep, e0) else {
             return false;
         };
-        let (Some(n), Some(d)) = (r.numer().to_i64(), r.denom().to_i64()) else {
-            return false;
-        };
-        base_num *= (*p as f64).powf((n as f64) / (d as f64));
+        powers.insert(*p, r);
     }
-    (base_num - 1.0).abs() > 1e-9 && eq_matches_zero(after_l, after_r, e0)
+    crate::num::power_product::compare_to_one(&powers)
+        .is_some_and(|s| s != core::cmp::Ordering::Equal)
+        && eq_matches_zero(after_l, after_r, e0)
 }
 
 fn has_bare_var_log(expr: &Expr, var: &SymbolId) -> bool {
@@ -238,13 +237,14 @@ fn has_bare_var_log(expr: &Expr, var: &SymbolId) -> bool {
     }
 }
 
-fn norm_log_pow(expr: &Expr, active: bool) -> Expr {
-    if !active {
+fn norm_log_pow(expr: &Expr, positive_var: Option<&SymbolId>) -> Expr {
+    let Some(var) = positive_var else {
         return expr.clone();
-    }
+    };
     match expr {
         Expr::Func(kind @ (FuncKind::Log | FuncKind::Log10 | FuncKind::Ln), args) => {
             if let Some(Expr::Pow(b, e)) = args.first()
+                && matches!(b.as_ref(),Expr::Symbol(x) if x==var)
                 && let Some(k) = eval_const_exp_rat(e, 0)
                     .and_then(|r| r.is_integer().then(|| r.numer().to_i64()).flatten())
                     .filter(|&k| (2..=4).contains(&k))
@@ -255,8 +255,8 @@ fn norm_log_pow(expr: &Expr, active: bool) -> Expr {
             }
             expr.clone()
         }
-        Expr::Add(xs) => Expr::add(xs.iter().map(|x| norm_log_pow(x, true)).collect()),
-        Expr::Mul(xs) => Expr::mul(xs.iter().map(|x| norm_log_pow(x, true)).collect()),
+        Expr::Add(xs) => Expr::add(xs.iter().map(|x| norm_log_pow(x, positive_var)).collect()),
+        Expr::Mul(xs) => Expr::mul(xs.iter().map(|x| norm_log_pow(x, positive_var)).collect()),
         _ => expr.clone(),
     }
 }

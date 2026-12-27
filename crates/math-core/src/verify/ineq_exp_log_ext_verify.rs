@@ -15,7 +15,6 @@ use super::exp_subst_eval::{
     vec_to_const_rat,
 };
 use super::ineq_log_sum_verify::{self, LogSignModel};
-use super::ineq_poly_log_x_verify::expected_poly_log_x;
 use super::ineq_varbase_verify::{assemble_intervals, intervals_match};
 use super::interval_scan::{cell_samples, rel_parts, sorted_critical};
 use super::obligations::VerificationContext;
@@ -362,7 +361,7 @@ fn has_pos_guard(ctx: &VerificationContext<'_>, target: &Expr) -> bool {
     })
 }
 
-/// Independently verifies extended nested log/exp and `P(log_B(x))` inequalities.
+/// Independently verifies extended nested log/exp inequalities.
 pub(super) fn check_exp_log_ext_ineq(
     ctx: &VerificationContext<'_>,
     var: &SymbolId,
@@ -371,17 +370,6 @@ pub(super) fn check_exp_log_ext_ineq(
     let (op, left, right) = rel_parts(ctx.original_problem)?;
     if op == RelOp::Eq {
         return None;
-    }
-    if let Some(expected) = expected_poly_log_x(op, left, right, var) {
-        if !has_pos_guard(ctx, &Expr::Symbol(var.clone())) {
-            return Some(Some(VerifyFailure::IntervalSignMismatch));
-        }
-        let ok = expected.len() == claimed.len()
-            && expected
-                .iter()
-                .zip(claimed)
-                .all(|(e, g)| intervals_match(e, g));
-        return Some((!ok).then_some(VerifyFailure::IntervalSignMismatch));
     }
     let mut req_pos = Vec::new();
     if let Some(expected) = expected_peeled(op, left, right, var, &mut req_pos) {
@@ -398,16 +386,13 @@ pub(super) fn check_exp_log_ext_ineq(
     super::ineq_diff_base_verify::check_diff_base(ctx, op, left, right, var, claimed)
 }
 
-/// Independently certifies that a nested log/exp or `P(log_B(x))` inequality has no solutions.
+/// Independently certifies that a nested log/exp inequality has no solutions.
 pub(crate) fn check_exp_log_ext_no_solution(problem: &Expr, var: &SymbolId) -> bool {
     let Some((op, left, right)) = rel_parts(problem) else {
         return false;
     };
     if op == RelOp::Eq {
         return false;
-    }
-    if let Some(iv) = expected_poly_log_x(op, left, right, var) {
-        return iv.is_empty();
     }
     let mut req_pos = Vec::new();
     expected_peeled(op, left, right, var, &mut req_pos).is_some_and(|iv| iv.is_empty())

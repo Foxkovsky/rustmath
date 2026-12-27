@@ -166,52 +166,7 @@ fn flatten_log_terms(
 }
 
 fn unit_base_gt_one(base: &Expr) -> Option<PrimeVec> {
-    let pv = const_base_primes(base)?;
-    if pv.is_empty() {
-        return None;
-    }
-    let mut lcm_den = 1i64;
-    for r in pv.values() {
-        lcm_den = lcm_i64(lcm_den, r.denom().to_i64()?)?;
-    }
-    let (mut ints, mut g) = (Vec::with_capacity(pv.len()), 0i64);
-    for (&p, r) in &pv {
-        let v = r
-            .checked_mul(&Rat::from_i64(lcm_den))
-            .ok()?
-            .numer()
-            .to_i64()?;
-        g = gcd_i64(g, v.abs());
-        ints.push((p, v));
-    }
-    if g <= 0 {
-        return None;
-    }
-    let (mut unit, mut log_val) = (BTreeMap::new(), 0.0f64);
-    for (p, v) in ints {
-        let e = v / g;
-        log_val += (e as f64) * (p as f64).ln();
-        unit.insert(p, Rat::from_i64(e));
-    }
-    if log_val.abs() < 1e-12 {
-        return None;
-    }
-    if log_val < 0.0 {
-        unit = scale_vec(&unit, &Rat::from_i64(-1))?;
-    }
-    Some(unit)
-}
-
-fn gcd_i64(mut a: i64, mut b: i64) -> i64 {
-    while b != 0 {
-        (a, b) = (b, a % b);
-    }
-    a
-}
-
-fn lcm_i64(a: i64, b: i64) -> Option<i64> {
-    let g = gcd_i64(a.abs(), b.abs());
-    (g > 0).then(|| (a / g).checked_mul(b)).flatten()
+    crate::num::power_product::increasing_unit(&const_base_primes(base)?)
 }
 
 fn unwrap_sqrt_arg(expr: &Expr) -> (Expr, Rat) {
@@ -236,7 +191,7 @@ pub(super) fn rationalize_log_sum(
     let Some(unit) = unit_base_gt_one(&logs[0].base) else {
         return Ok(None);
     };
-    let (mut weights, mut lcm_den, mut guards) = (Vec::with_capacity(logs.len()), 1i64, Vec::new());
+    let (mut weights, mut guards) = (Vec::with_capacity(logs.len()), Vec::new());
     for lt in &logs {
         let Some(r_b) = const_base_primes(&lt.base).and_then(|bp| vec_ratio(&bp, &unit)) else {
             return Ok(None);
@@ -257,12 +212,13 @@ pub(super) fn rationalize_log_sum(
             .map_err(num_error)?
             .checked_div(&r_b)
             .map_err(num_error)?;
-        let Some(den) = w.denom().to_i64().and_then(|d| lcm_i64(lcm_den, d)) else {
-            return Ok(None);
-        };
-        lcm_den = den;
         weights.push((w, inner));
     }
+    let Some(lcm_den) =
+        Rat::common_denominator(weights.iter().map(|(weight, _)| weight)).and_then(|n| n.to_i64())
+    else {
+        return Ok(None);
+    };
     let scaled_const = const_sum
         .neg_val()
         .checked_mul(&Rat::from_i64(lcm_den))
