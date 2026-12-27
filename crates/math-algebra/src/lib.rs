@@ -14,6 +14,7 @@ pub use linear::{LinearSolution, Minor, Rref, determinant, rref, solve_linear};
 mod enclosure;
 pub use enclosure::Enclosure;
 mod factor;
+mod image;
 pub use factor::RationalFactors;
 mod lower;
 mod to_expr;

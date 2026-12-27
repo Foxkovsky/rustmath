@@ -95,3 +95,31 @@ the last fraction-free pivot gives the determinant of the scaled matrix
 in pivot row order. Divide out every column scale and correct the sign
 using the cycle parity of the row permutation. The empty determinant
 is one. A resource error leaves the value unknown.
+
+## Exact images in a quotient algebra
+
+`Fraction::value_at` evaluates a partial rational function `A/B` at an
+`ExactReal`. The excluded factors of the original expression and the
+current denominator are tested at that value first. For example, a
+removable hole at the chosen point still gives `None`.
+
+An irrational input is specified by a square-free polynomial `p` and a
+strict isolating interval. The polynomial may be reducible. At every root
+of `F = p / gcd(p,B)` the denominator is invertible, and the selected
+root remains a root of `F`. Compute the residue `T = A B⁻¹ mod F` using
+extended Euclidean division in `Q[x]`.
+
+Successive powers `1,T,T²,…` in the quotient give vectors of length
+`deg F`. Their first dependence yields an annihilating polynomial `H`
+for the image. See the incremental algorithm in
+[Computing and Using Minimal Polynomials](https://arxiv.org/abs/1702.07262).
+This polynomial may have roots from other components. Even a pair of
+non-real conjugates can produce an additional real value. Isolate the
+real roots of `H` and use the exact sign of `T-q` at the original root
+to decide which side of a rational separator `q` contains the answer.
+
+The [Lean model](../formal/lean/RationalImage.lean) proves denominator
+clearing for any monic polynomial expressed in Horner form. It proves
+that the cleared identity and the two correctly oriented inequalities
+identify the isolated result. The model assumes the arithmetic identities
+at the input and the uniqueness of the output root.
