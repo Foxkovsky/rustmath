@@ -173,7 +173,6 @@ fn constraint_truth(constraint: &Constraint) -> Option<bool> {
 /// folding any exact rational square factor of `|scale|` into `q` so `|scale| = 1`
 /// whenever `p` is a rational square (or its negative).
 pub(super) fn perfect_square_poly(poly: &MultiPoly) -> Option<(MultiPoly, crate::num::Rat)> {
-    use crate::num::Rat;
     let expr = poly.to_expr();
     let vars = expr.free_symbols();
     if vars.len() != 1 {
@@ -189,41 +188,9 @@ pub(super) fn perfect_square_poly(poly: &MultiPoly) -> Option<(MultiPoly, crate:
     }
     let lead = uni.coeff(deg);
     let monic = uni.monic().ok()?;
-    let half = deg / 2;
-    let mut root = vec![Rat::zero(); half + 1];
-    root[half] = Rat::one();
-    let two = Rat::from_i64(2);
-    for k in (0..half).rev() {
-        let mut sum = Rat::zero();
-        for i in (k + 1)..half {
-            sum = sum
-                .checked_add(&root[i].checked_mul(&root[half + k - i]).ok()?)
-                .ok()?;
-        }
-        root[k] = monic
-            .coeff(half + k)
-            .checked_sub(&sum)
-            .ok()?
-            .checked_div(&two)
-            .ok()?;
-    }
-    let q = crate::poly::unipoly::UniPoly::from_coeffs(root).ok()?;
-    if q.checked_mul(&q).ok()? != monic {
-        return None;
-    }
-    let abs_lead = lead.abs();
-    let (q_scaled, scale) = if let Ok(Some(r)) = abs_lead.checked_exact_sqrt() {
-        let sign = if lead.is_negative() {
-            Rat::from_i64(-1)
-        } else {
-            Rat::one()
-        };
-        (q.checked_scale(&r).ok()?, sign)
-    } else {
-        (q, lead)
-    };
-    let q_multi = MultiPoly::from_expr(&q_scaled.to_expr(var)).ok()??;
-    Some((q_multi, scale))
+    let q = crate::poly::parameter::perfect_square_unipoly(&monic)?;
+    let q_multi = MultiPoly::from_expr(&q.to_expr(var)).ok()??;
+    fold_square_scale(q_multi, &lead)
 }
 
 fn perfect_square_multivar(poly: &MultiPoly) -> Option<(MultiPoly, crate::num::Rat)> {

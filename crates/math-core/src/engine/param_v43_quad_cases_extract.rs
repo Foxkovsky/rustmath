@@ -90,46 +90,18 @@ fn split_quadratic_factor(
     var: &SymbolId,
     fp: &mut FactoredParam,
 ) -> Option<()> {
-    let c = mp.coeffs_in(var);
-    let a = c.get(&2)?.clone();
-    let b = c.get(&1).cloned().unwrap_or_else(MultiPoly::zero);
-    let c0 = c.get(&0).cloned().unwrap_or_else(MultiPoly::zero);
-    let disc = b
-        .checked_mul(&b)
-        .ok()?
-        .checked_sub(
-            &a.checked_mul(&c0)
-                .ok()?
-                .checked_scale(&Rat::from_i64(4))
-                .ok()?,
-        )
-        .ok()?;
-    let (q_sq, scale) = super::super::parametric_guards::perfect_square_poly(&disc)?;
-    if !scale.is_positive() {
-        return None;
+    let factors = crate::poly::parameter::quadratic_divisors(mp, var, |disc| {
+        if disc.is_zero() {
+            return Some(MultiPoly::zero());
+        }
+        if let Some(value) = disc.as_constant() {
+            return Some(MultiPoly::constant(value.checked_exact_sqrt().ok()??));
+        }
+        let (q, scale) = super::super::parametric_guards::perfect_square_poly(disc)?;
+        q.checked_scale(&scale.checked_exact_sqrt().ok()??).ok()
+    })?;
+    for [c0, c1] in factors {
+        fp.factors.push(LinFactor { c0, c1, mult });
     }
-    let s_rt = scale.checked_exact_sqrt().ok()??;
-    let q = q_sq.checked_scale(&s_rt).ok()?;
-    let two_a = a.checked_scale(&Rat::from_i64(2)).ok()?;
-    let f1_c0 = b.checked_sub(&q).ok()?;
-    let f2_c0 = b.checked_add(&q).ok()?;
-    let four_pow = Rat::from_i64(4).checked_pow(mult).ok()?;
-    fp.lead_scale = fp.lead_scale.checked_div(&four_pow).ok()?;
-    if let Some(ac) = a.as_constant() {
-        let a_pow = ac.checked_pow(mult).ok()?;
-        fp.lead_scale = fp.lead_scale.checked_div(&a_pow).ok()?;
-    } else {
-        fp.lead_factors.push((a, -mult));
-    }
-    fp.factors.push(LinFactor {
-        c1: two_a.clone(),
-        c0: f1_c0,
-        mult,
-    });
-    fp.factors.push(LinFactor {
-        c1: two_a,
-        c0: f2_c0,
-        mult,
-    });
     Some(())
 }

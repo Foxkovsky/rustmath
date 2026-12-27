@@ -232,57 +232,17 @@ fn decompose_tcb(mp: &MultiPoly, mult: i32, var: &SymbolId, vf: &mut VFactored) 
 }
 
 fn split_quad_tcb(mp: &MultiPoly, mult: i32, var: &SymbolId, vf: &mut VFactored) -> Option<()> {
-    let cs = mp.coeffs_in(var);
-    let a = cs.get(&2)?.clone();
-    let b = cs.get(&1).cloned().unwrap_or_else(MultiPoly::zero);
-    let c0 = cs.get(&0).cloned().unwrap_or_else(MultiPoly::zero);
-    let disc = b
-        .checked_mul(&b)
-        .ok()?
-        .checked_sub(
-            &a.checked_mul(&c0)
-                .ok()?
-                .checked_scale(&Rat::from_i64(4))
-                .ok()?,
-        )
-        .ok()?;
-    let q = exact_poly_sqrt_tcb(&disc)?;
-    let two_a = a.checked_scale(&Rat::from_i64(2)).ok()?;
-    let f1_c0 = b.checked_sub(&q).ok()?;
-    let f2_c0 = b.checked_add(&q).ok()?;
-    let x_mp = MultiPoly::var(var.clone());
-    let f1 = two_a.checked_mul(&x_mp).ok()?.checked_add(&f1_c0).ok()?;
-    let f2 = two_a.checked_mul(&x_mp).ok()?.checked_add(&f2_c0).ok()?;
-    let expected = a
-        .checked_scale(&Rat::from_i64(4))
-        .ok()?
-        .checked_mul(mp)
-        .ok()?;
-    if f1.checked_mul(&f2).ok()? != expected {
+    let lines = crate::poly::parameter::quadratic_divisors(mp, var, exact_poly_sqrt_tcb)?;
+    // Verify the identity against the original input, even on the
+    // degree-drop locus. No parameter-dependent denominator is allowed.
+    let x = MultiPoly::var(var.clone());
+    let expand = |[c0, c1]: &[MultiPoly; 2]| c1.checked_mul(&x).ok()?.checked_add(c0).ok();
+    if expand(&lines[0])?.checked_mul(&expand(&lines[1])?).ok()? != *mp {
         return None;
     }
-    vf.lead_scale = vf
-        .lead_scale
-        .checked_div(&Rat::from_i64(4).checked_pow(mult).ok()?)
-        .ok()?;
-    if let Some(ac) = a.as_constant() {
-        vf.lead_scale = vf
-            .lead_scale
-            .checked_div(&ac.checked_pow(mult).ok()?)
-            .ok()?;
-    } else {
-        vf.lead_factors.push((a, -mult));
+    for [c0, c1] in lines {
+        vf.factors.push(VLinFactor { c0, c1, mult });
     }
-    vf.factors.push(VLinFactor {
-        c1: two_a.clone(),
-        c0: f1_c0,
-        mult,
-    });
-    vf.factors.push(VLinFactor {
-        c1: two_a,
-        c0: f2_c0,
-        mult,
-    });
     Some(())
 }
 

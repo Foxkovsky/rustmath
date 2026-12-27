@@ -1,5 +1,6 @@
 //! Polynomial primitives for algebraic boundaries with a real parameter.
-use super::UniPoly;
+use super::{MultiPoly, UniPoly};
+use crate::ast::SymbolId;
 use crate::num::Rat;
 
 /// Checks if a univariate polynomial `p(a)` equals `q(a)^2` (with rational sqrt lead).
@@ -83,4 +84,54 @@ pub(crate) fn linear_factors(coeffs: &[UniPoly]) -> Option<Vec<[UniPoly; 2]>> {
         }
         _ => None,
     }
+}
+
+/// Split in Q[t][x], without adding a spurious pole where A(t) vanishes.
+/// For D=q² a candidate linear divisor is 2Ax+B-q. Strip its content
+/// in x before *exact* division of the input, rather than dividing by A
+/// at evaluation time. Both factors are polynomials, including at A=0.
+pub(crate) fn quadratic_divisors(
+    p: &MultiPoly,
+    x: &SymbolId,
+    exact_sqrt: impl FnOnce(&MultiPoly) -> Option<MultiPoly>,
+) -> Option<[[MultiPoly; 2]; 2]> {
+    let parts = p.coeffs_in(x);
+    let a = parts.get(&2)?;
+    let zero = MultiPoly::zero();
+    let b = parts.get(&1).unwrap_or(&zero);
+    let c = parts.get(&0).unwrap_or(&zero);
+    let four_ac = a
+        .checked_mul(c)
+        .ok()?
+        .checked_scale(&Rat::from_i64(4))
+        .ok()?;
+    let disc = b.checked_mul(b).ok()?.checked_sub(&four_ac).ok()?;
+    let q = exact_sqrt(&disc)?;
+    let slope = a.checked_scale(&Rat::from_i64(2)).ok()?;
+    let intercept = b.checked_sub(&q).ok()?;
+    let common = super::mgcd::poly_gcd_pair(
+        &slope.primitive_canonical().ok()?.1,
+        &intercept.primitive_canonical().ok()?.1,
+    )
+    .ok()?;
+    let linear = slope
+        .checked_mul(&MultiPoly::var(x.clone()))
+        .ok()?
+        .checked_add(&intercept)
+        .ok()?;
+    let first = linear
+        .exact_div(&common)
+        .ok()??
+        .primitive_canonical()
+        .ok()?
+        .1;
+    let second = p.exact_div(&first).ok()??;
+    let terms = |f: MultiPoly| {
+        if f.degree_in(x) != 1 {
+            return None;
+        }
+        let mut v = f.coeffs_in(x);
+        Some([v.remove(&0).unwrap_or_else(MultiPoly::zero), v.remove(&1)?])
+    };
+    Some([terms(first)?, terms(second)?])
 }

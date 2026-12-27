@@ -399,3 +399,57 @@ fn parameter_headers_leave_other_proofs_for_the_same_operators_intact() {
         assert!(report.passed() && verify(&sol).passed(), "{raw}");
     }
 }
+
+#[test]
+fn expanding_a_product_preserves_degree_drops_and_poles() {
+    let opts = Opts::new().with_target_var(SymbolId::new("x"));
+    for (expanded, factored) in [
+        ("(a^2-9)*x^2+2*a*x+1", "((a-3)*x+1)*((a+3)*x+1)"),
+        ("(a^2-9)*x^2+6*x-1", "((a-3)*x+1)*((a+3)*x-1)"),
+        ("((a^2-9)*x^2+6*x-1)*(x+2)", "((a-3)*x+1)*((a+3)*x-1)*(x+2)"),
+        ("(a*x^2+(a+1)*x+1)/(x+1)", "(a*x+1)*(x+1)/(x+1)"),
+    ] {
+        for op in [">", ">=", "<", "<=", "!="] {
+            let resolve = |text| solve(&format!("{{{text}{op}0}}"), &opts);
+            let actual = resolve(expanded);
+            let expected = resolve(factored);
+            let extract = |sol: Solution| {
+                let Answer::Conditional { branches } = sol.answer else {
+                    panic!("expected a partition")
+                };
+                branches
+                    .into_iter()
+                    .map(|b| (b.condition, b.answer))
+                    .collect::<Vec<_>>()
+            };
+            assert_eq!(extract(actual), extract(expected), "{expanded}{op}0");
+        }
+    }
+}
+
+#[test]
+fn cancellation_must_not_erase_a_pole_on_the_degree_drop() {
+    let opts = Opts::new().with_target_var(SymbolId::new("x"));
+    let sol = solve("{(a*x^2+(a+1)*x+1)/(x+1)>0}", &opts);
+    reject(&sol, |bad| {
+        let Answer::Conditional { branches } = &mut bad.answer else {
+            panic!("expected cases")
+        };
+        let at_zero = branches
+            .iter_mut()
+            .find(|branch| {
+                branch
+                    .condition
+                    .guards()
+                    .contains(&Guard::zero(Expr::sym("a")))
+            })
+            .expect("degree drop");
+        let Answer::IntervalSet { intervals, .. } = at_zero.answer.as_mut() else {
+            panic!("real line without -1")
+        };
+        assert_eq!(intervals.len(), 2);
+        // The quotient equals 1 when a=0, but its denominator still vanishes at -1.
+        intervals[0] = Interval::new(intervals[0].lower().clone(), Bound::closed(Expr::int(-1)))
+            .expect("interval");
+    });
+}
