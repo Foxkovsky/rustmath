@@ -117,6 +117,13 @@ impl Q {
             .significant_bits()
             .max(self.0.denominator_ref().significant_bits()) as usize
     }
+    /// For nonzero q, |q| < 2^e. Use a signed difference so that tiny
+    /// rationals retain a negative exponent even on narrow platforms.
+    pub(crate) fn upper_exponent(&self) -> i128 {
+        i128::from(self.0.numerator_ref().significant_bits())
+            - i128::from(self.0.denominator_ref().significant_bits())
+            + 1
+    }
     pub fn neg(&self) -> Self {
         Self(-&self.0)
     }

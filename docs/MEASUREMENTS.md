@@ -119,6 +119,28 @@ and a separate replay including decoding took 408 ms. The producing
 request charged 7,433,971 operations and 171,555,437 bytes. These figures
 describe one sample and depend strongly on coefficient sizes.
 
+## Real root isolation
+
+Seed `0x15A5D3C` covered 1,356 lists of polynomials. These included
+96 sparse binomials of degrees 4 through 48 with positive and negative
+dyadic exponents, 60 clusters with repeated factors and spacings down
+to `2^−256`, and 1,200 mixed inputs. SymPy checked the square-free basis,
+root counts, exact rational roots and strict, separated isolators. The
+run found 1,253 rational and 3,685 other real roots. A hundred lists
+had none. The 95th percentile was 1,874 µs per list in a release build.
+
+On a translated pair of parabolas, checking and repairing a cancellation
+that lost two points used 185,849 charged operations, down from 2,270,601.
+Cumulative allocation charges fell from 69,151,351 to 4,602,460 bytes.
+The largest integer fell from 3,421 to 457 bits. The regression and
+`x^24 = 2^−1511` now fit the interactive budget.
+
+Rerunning the archive changed 60 of 485 proofs and 14 displayed
+isolators. All 970 old and new proofs replayed. The 14 pairs of sets
+agreed on all 450 cells of their joint refinements. Independent comparison
+with the inputs agreed on 8,775 cells for the new outputs. The legacy
+engine returned unchanged results on all 7,941 records.
+
 ## Rational functions at algebraic points
 
 Two generated comparisons used the release Rust library, independent

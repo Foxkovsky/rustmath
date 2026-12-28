@@ -8,10 +8,35 @@ algorithms operate on exact rationals with caller-supplied budgets. See the
 ## Real algebraic values
 
 A value consists of a rational number or a square-free defining polynomial
-and a strict rational isolator. Rational reconstruction uses the leading
-coefficient bound after clearing denominators. A representation need not
-be unique. [Comparison](CERTIFICATES.md#comparing-exact-real-values) and
+and a strict rational isolator. Rational reconstruction uses integer grids derived
+from the leading and trailing coefficients. A representation need not be
+unique. [Comparison](CERTIFICATES.md#comparing-exact-real-values) and
 sign evaluation use polynomial gcds and exact interval refinement.
+
+## Isolating real roots
+
+For each monic square-free input factor use a dyadic version of
+[Fujiwara's bound (1916)](https://www.jstage.jst.go.jp/article/tmj1911/10/0/10_0_167/_pdf#page=1).
+For a nonzero coefficient `c = N/D` at distance `k` below the lead, set
+`E = bits(|N|) − bits(D) + 1`. Let `e` be the maximum of `ceil(E/k)`,
+including negative exponents. At `|x| ≥ 2^(1+e)`, the absolute values of
+the lower terms divided by the leading term sum to at most
+`1/2 + 1/4 + … + 1/2^n < 1`. The maximum radius over the factors encloses
+the entire basis strictly. The monomial case uses radius one if needed.
+
+Sturm variations at non-root endpoints count the roots in each interval.
+Reuse both endpoint counts when bisecting. Once the count is one, the
+square-free basis changes sign at its only root. Sign bisection then
+suffices to move both endpoints inward or find an exact root.
+
+After testing zero, clear denominators and remove powers of `x`. Write
+`B` for the positive integer leading coefficient and `C` for the absolute
+constant term. Both `B r` and `−C/r` are integers at any nonzero rational
+root `r`. On either side of zero both maps increase. A bound on the
+reversed polynomial separates the interval from zero when necessary.
+Use the reciprocal grid when bit lengths prove it has smaller width,
+and evaluate only candidates strictly inside the isolator. The checker
+counts roots independently of all producer search choices.
 
 ## Complete linear splitting over a rational parameter
 

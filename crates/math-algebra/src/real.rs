@@ -66,7 +66,7 @@ impl Partition {
             vec![]
         } else {
             let chain = Sturm::new(&basis, b)?;
-            let bound = cauchy_bound(&basis, b)?;
+            let bound = root_bound(&factors, b)?;
             let mut roots = chain.separate(bound, &mut rational, &factors, b)?;
             reduce_definitions(&mut roots, b)?;
             roots
@@ -93,13 +93,34 @@ pub(crate) fn known_roots(p: &Poly, out: &mut BTreeSet<Q>, b: &mut Budget) -> Re
     Ok(())
 }
 
-fn cauchy_bound(monic: &Poly, b: &mut Budget) -> Result<Q> {
-    let mut largest = Q::zero();
-    for x in monic.coefficients() {
-        b.work(1)?;
-        largest = largest.max(x.abs());
+/// Dyadic form of the Fujiwara bound. Coefficients arrive in descending
+/// degree, excluding the lead. The shift bounds division by the lead.
+/// With |a_(n-k)/a_n| <= 2^(k*e), at |x| >= 2^(e+1) the lower terms
+/// divided by the leading term sum in magnitude to at most 1/2+...+1/2^n < 1.
+fn radius<'a>(terms: impl Iterator<Item = &'a Q>, shift: i128) -> Option<i128> {
+    terms
+        .enumerate()
+        .filter(|(_, c)| !c.is_zero())
+        .map(|(i, c)| {
+            let power = c.upper_exponent() + shift;
+            1 - (-power).div_euclid(i as i128 + 1)
+        })
+        .max()
+}
+
+fn dyadic(power: i128, b: &mut Budget) -> Result<Q> {
+    let power = i64::try_from(power).map_err(|_| math_kernel::Resource::IntegerBits)?;
+    Q::from(2).pow(power, b)
+}
+
+/// Each root of the basis belongs to at least one monic factor.
+fn root_bound(factors: &BTreeSet<Poly>, b: &mut Budget) -> Result<Q> {
+    let mut exponent = None;
+    for p in factors {
+        b.work(p.coefficients().len() as u64)?;
+        exponent = exponent.max(radius(p.coefficients().iter().rev().skip(1), 0));
     }
-    largest.add(&Q::from(2), b)
+    dyadic(exponent.unwrap_or(0), b)
 }
 
 struct Sturm {
@@ -189,35 +210,37 @@ impl Sturm {
         &self,
         mut lo: End,
         mut hi: End,
-        known: &mut BTreeSet<Q>,
+        known: &BTreeSet<Q>,
         factors: &BTreeSet<Poly>,
         b: &mut Budget,
     ) -> Result<Boundary> {
         use std::ops::Bound::Excluded;
         // Move both sides inwards. Strict gaps leave a rational sample
         // between any two neighboring boxes, even at very close roots.
-        let (mut moved_left, mut moved_right) = (false, false);
-        while !moved_left || !moved_right {
-            if let Some(q) = known
-                .range((Excluded(&lo.value), Excluded(&hi.value)))
-                .next()
-            {
-                return Ok(Boundary::Exact(q.clone()));
-            }
-            let mid = self.split(&lo, &hi, known, b)?;
-            if lo.changes == mid.changes {
-                lo = mid;
-                moved_left = true;
-            } else {
-                hi = mid;
-                moved_right = true;
-            }
-        }
         if let Some(q) = known
             .range((Excluded(&lo.value), Excluded(&hi.value)))
             .next()
         {
             return Ok(Boundary::Exact(q.clone()));
+        }
+        // Sturm already proved there is exactly one root. It is simple
+        // because the basis is square-free, so a sign test now suffices.
+        let basis = &self.chain[0];
+        let before = basis.eval(&lo.value, b)?.sign();
+        let (mut moved_left, mut moved_right) = (false, false);
+        while !moved_left || !moved_right {
+            let mid = lo.value.midpoint(&hi.value, b)?;
+            match basis.eval(&mid, b)?.sign() {
+                Ordering::Equal => return Ok(Boundary::Exact(mid)),
+                s if s == before => {
+                    lo.value = mid;
+                    moved_left = true;
+                }
+                _ => {
+                    hi.value = mid;
+                    moved_right = true;
+                }
+            }
         }
         let mut polynomial = &self.chain[0];
         for factor in factors {
@@ -264,28 +287,86 @@ pub(crate) fn unique_sign(p: &Poly, range: &crate::Enclosure, b: &mut Budget) ->
     Ok(before)
 }
 
-/// A monic square-free polynomial has one root in (lo, hi). Multiplying
-/// by the least common denominator B of its coefficients gives an integer
-/// polynomial with leading coefficient B. Thus each rational root is k/B.
-/// For negative numbers the left index must round toward minus infinity.
+/// Clearing denominators gives leading coefficient B. The first
+/// nonzero coefficient at the low end becomes ±C after removing powers
+/// of x. For a nonzero rational root r, both B*r and -C/r are integers.
+/// Both maps increase on an interval strictly to one side of zero.
+enum Grid {
+    Direct(Q),
+    Reciprocal(Q),
+}
+
+impl Grid {
+    fn index(&self, x: &Q, b: &mut Budget) -> Result<Q> {
+        match self {
+            Self::Direct(scale) => x.mul(scale, b),
+            Self::Reciprocal(scale) => scale.div(x, b),
+        }
+    }
+
+    fn value(&self, index: &Q, b: &mut Budget) -> Result<Q> {
+        match self {
+            Self::Direct(scale) => index.div(scale, b),
+            Self::Reciprocal(scale) => scale.div(index, b),
+        }
+    }
+
+    fn choose(p: &Poly, lo: &mut Q, hi: &mut Q, before: Ordering, b: &mut Budget) -> Result<Self> {
+        let scale = Q::common_denominator(p.coefficients(), b)?;
+        if scale.is_one() {
+            return Ok(Self::Direct(scale));
+        }
+        let c = p
+            .coefficients()
+            .iter()
+            .find(|q| !q.is_zero())
+            .ok_or(Error::Invariant("empty grid polynomial"))?;
+        if lo.sign() != hi.sign() {
+            // Zero itself has already been tested. Bound 1/|r| by
+            // reversing the polynomial. Since |c| >= 2^(e-2), the
+            // reciprocal leading coefficient is at most 2^(2-e).
+            let e = radius(p.coefficients().iter().skip(1), 2 - c.upper_exponent())
+                .ok_or(Error::Invariant("no nonzero root"))?;
+            let gap = dyadic(-e, b)?;
+            if c.sign() == before {
+                *lo = gap;
+            } else {
+                *hi = gap.neg();
+            }
+        }
+        // The ratio of grid widths is |c| / |lo*hi|. Prefer the
+        // reciprocal only when the bit lengths prove a gain.
+        if c.upper_exponent() <= lo.upper_exponent() + hi.upper_exponent() - 4 {
+            return Ok(Self::Reciprocal(c.abs().mul(&scale, b)?.neg()));
+        }
+        Ok(Self::Direct(scale))
+    }
+}
+
+/// A monic square-free polynomial has one root in (lo, hi). Use
+/// floor even at a negative left index and test only interior points.
 pub(crate) fn on_grid(p: &Poly, lo: &Q, hi: &Q, b: &mut Budget) -> Result<Option<Q>> {
+    if lo.sign().is_lt() && hi.sign().is_gt() && p.coefficient(0).is_zero() {
+        return Ok(Some(Q::zero()));
+    }
     if let Some(q) = lo.simplest_inside(hi, b)?
         && p.eval(&q, b)?.is_zero()
     {
         return Ok(Some(q));
     }
-    let grid = Q::common_denominator(p.coefficients(), b)?;
-    let mut left = lo.mul(&grid, b)?.floor(b)?;
-    let mut right = hi.mul(&grid, b)?.ceil(b)?;
-    // The outer indices can lie beyond the isolator or on a neighboring
-    // root. Evaluate only interior indices and use the original left sign.
     let before = p.eval(lo, b)?.sign();
+    let (mut lo, mut hi) = (lo.clone(), hi.clone());
+    let grid = Grid::choose(p, &mut lo, &mut hi, before, b)?;
+    let mut left = grid.index(&lo, b)?.floor(b)?;
+    let mut right = grid.index(&hi, b)?.ceil(b)?;
+    // Rounded endpoints may be outside the isolator. Preserve the
+    // original polynomial's left sign throughout the search.
     loop {
         let mid = left.midpoint(&right, b)?.floor(b)?;
         if mid <= left {
             return Ok(None);
         }
-        let candidate = mid.div(&grid, b)?;
+        let candidate = grid.value(&mid, b)?;
         match p.eval(&candidate, b)?.sign() {
             Ordering::Equal => return Ok(Some(candidate)),
             s if s == before => left = mid,

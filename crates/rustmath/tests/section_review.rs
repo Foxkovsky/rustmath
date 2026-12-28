@@ -219,3 +219,26 @@ fn one_edit_is_withheld_if_a_later_obligation_would_fail() -> Result<()> {
     assert_eq!(repair.proposed.steps[1], c.steps[1]);
     Ok(())
 }
+
+#[test]
+fn translated_graphs_with_fourth_roots_fit_the_interactive_budget() -> Result<()> {
+    // In coordinates u=x+4 and v=y-4 these are v=u² and u=v².
+    // The second component loses both signs of the fourth root of 7.
+    let b = &mut Budget::new(Limits::INTERACTIVE);
+    let s =
+        Session::default()
+            .assuming("x>-4", b)?
+            .restrict("(-x^2-8x+y-20)(x-y^2+8y-12)=0", XY, b)?;
+    let q = Query::compare(
+        Goal::Solutions,
+        "(x^2+8x+9)/(x+1)=0",
+        "((x^2+8x+9)(x-y^2+8y-12))/((x+1)(x-y^2+8y-12))=0",
+    );
+    let r = s.review_step(q, None, ReviewMode::Repair, b)?;
+    let Some(StepRepair::Replacement { change, check, .. }) = r.repair else {
+        return Err(Error::Invariant("no algebraic tuple repair"));
+    };
+    assert_eq!(change, Change::AddMissingSolutions);
+    assert!(check.accepted());
+    Ok(())
+}
