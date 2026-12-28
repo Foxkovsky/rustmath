@@ -2,10 +2,19 @@ use super::{Diagnostic, Kind, Mark, Parser, Result, Span};
 use math_kernel::op;
 
 impl Parser<'_, '_> {
+    // A plain bar after a factor closes only the current plain-bar group.
+    // Inside any other delimiter it can start a new implicit factor.
+    pub(super) fn enclosed(&mut self, bar_closes: bool) -> Result<Mark> {
+        let outer = std::mem::replace(&mut self.bar_closes, bar_closes);
+        let expr = self.expression(0);
+        self.bar_closes = outer;
+        expr
+    }
+
     pub(super) fn group(&mut self, open: &str, close: &str) -> Result<Mark> {
         let start = self.token().span.start;
         self.require(open, "expected a grouped expression")?;
-        let expr = self.expression(0)?;
+        let expr = self.enclosed(false)?;
         self.require(close, "missing or mismatched closing delimiter")?;
         Ok(Mark {
             grouped: true,
@@ -16,9 +25,7 @@ impl Parser<'_, '_> {
 
     pub(super) fn absolute(&mut self) -> Result<Mark> {
         let token = self.bump();
-        self.bars += 1;
-        let arg = self.expression(0)?;
-        self.bars -= 1;
+        let arg = self.enclosed(token.raw == "|")?;
         self.require(
             if token.raw == "|" { "|" } else { r"\rvert" },
             "unclosed absolute value",
@@ -34,7 +41,7 @@ impl Parser<'_, '_> {
         }
         loop {
             self.budget.reserve(2 * size_of::<Mark>())?;
-            args.push(self.expression(0)?);
+            args.push(self.enclosed(false)?);
             if self.eat(close) {
                 return Ok(args);
             }
@@ -60,12 +67,12 @@ impl Parser<'_, '_> {
         let mut width = None;
         while self.peek() != r"\end" {
             let at = self.token().span.start;
-            let mut cells = vec![self.expression(0)?];
+            let mut cells = vec![self.enclosed(false)?];
             while self.eat("&") {
                 if name == "System" {
                     return Err(self.syntax("piecewise conditions need an explicit predicate"));
                 }
-                cells.push(self.expression(0)?);
+                cells.push(self.enclosed(false)?);
             }
             if width.replace(cells.len()).is_some_and(|w| w != cells.len()) {
                 return Err(self.syntax("matrix rows have different lengths"));

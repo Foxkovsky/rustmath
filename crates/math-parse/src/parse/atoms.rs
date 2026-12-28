@@ -138,7 +138,7 @@ impl Parser<'_, '_> {
             (r"\mathrm", "e") => self.constant(op::E, t.span.start),
             (r"\operatorname", "Root") => {
                 self.require("(", "expected a polynomial and an open interval")?;
-                let p = self.expression(0)?;
+                let p = self.enclosed(false)?;
                 self.require(",", "expected an isolating interval")?;
                 let endpoints = self.arguments("(", ")")?;
                 let [lo, hi] = endpoints.as_slice() else {

@@ -47,7 +47,7 @@ impl Parser<'_, '_> {
                 | r"\begin"
                 | r"\mathbb"
                 | r"\square"
-        ) || (raw == "|" && self.bars == 0)
+        ) || (raw == "|" && !self.bar_closes)
             || symbols::letter(raw).is_some()
             || symbols::constant(raw).is_some()
             || symbols::function(raw).is_some()

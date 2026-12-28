@@ -31,7 +31,7 @@ struct Parser<'s, 'b> {
     origins: Vec<Occurrence>,
     mode: Interpretation,
     depth: usize,
-    bars: usize,
+    bar_closes: bool,
 }
 
 /// Parse a whole formula. Delimiters, if present, must enclose all input.
@@ -46,7 +46,7 @@ pub fn parse(input: &str, mode: Interpretation, budget: &mut Budget) -> Result<P
         origins: Vec::new(),
         mode,
         depth: 0,
-        bars: 0,
+        bar_closes: false,
     };
     let mark = p.expression(0)?;
     if !p.peek().is_empty() {

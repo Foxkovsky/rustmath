@@ -269,3 +269,25 @@ fn algebraic_points_keep_the_polynomial_and_open_interval() -> Result<(), Diagno
     }
     Ok(())
 }
+
+#[test]
+fn directional_bars_keep_the_inner_product_inside_the_outer_absolute_value()
+-> Result<(), Diagnostic> {
+    for mode in [School, Programmable] {
+        let expected = roundtrip(r"\lvert x^2-3\cdot\lvert x\rvert+1\rvert", mode)?;
+        for source in [
+            r"\left|x^2-3\left|x\right|+1\right|",
+            r"\Bigl|x^2-3\bigl|x\bigr|+1\Bigr|",
+            r"\lvert x^2-3|x|+1\rvert",
+            r"|x^2-3\left|x\right|+1|",
+            r"|x^2-(3|x|)+1|",
+            r"\left\lvert x^2-3\left|x\right\rvert+1\right|",
+        ] {
+            assert_eq!(roundtrip(source, mode)?, expected, "{source}");
+        }
+        let adjacent = roundtrip(r"\left|a\right|\left|b\right|", mode)?;
+        assert_eq!(adjacent, roundtrip(r"|a|\cdot|b|", mode)?);
+        assert!(parse(r"\left|x\left|x\right|", mode, &mut Budget::default()).is_err());
+    }
+    Ok(())
+}

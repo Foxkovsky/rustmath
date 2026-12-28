@@ -82,7 +82,13 @@ fn pair<'s>(
     size: Token<'s>,
     raw: &'s str,
     span: &mut Span,
-) -> Result<(), Diagnostic> {
+) -> Result<&'s str, Diagnostic> {
+    // The direction carries meaning for bars even after sizing is discarded.
+    let raw = match (size.raw, raw) {
+        (r"\left" | r"\bigl" | r"\Bigl", "|") => r"\lvert",
+        (r"\right" | r"\bigr" | r"\Bigr", "|") => r"\rvert",
+        _ => raw,
+    };
     let expected = match raw {
         "(" => Some(")"),
         "[" => Some("]"),
@@ -106,7 +112,7 @@ fn pair<'s>(
         ));
     }
     span.start = size.span.start;
-    Ok(())
+    Ok(raw)
 }
 
 pub(super) fn tokens<'s>(
@@ -124,13 +130,13 @@ pub(super) fn tokens<'s>(
         let rest = &input[index..region.end];
         let first = index;
         index += take(rest);
-        let raw = &input[first..index];
+        let mut raw = &input[first..index];
         let mut span = Span::new(first, index);
         if space(raw) {
             continue;
         }
         if let Some(size) = sizing.take() {
-            pair(&mut fences, size, raw, &mut span)?;
+            raw = pair(&mut fences, size, raw, &mut span)?;
         } else if sizing_command(raw) {
             sizing = Some(Token { raw, span });
             continue;
