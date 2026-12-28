@@ -403,7 +403,7 @@ impl Value {
         match self {
             Value::Scalar(s) => s.signs(line, m),
             Value::SameBase(x) => x.signs(line, m),
-            Value::Log(x) => x.signs(m),
+            Value::Log(x) => x.signs(line, m),
             Value::Radical(x) => Ok(x
                 .signed(line, m)?
                 .into_iter()

@@ -133,6 +133,35 @@ fn logic(op: Op, l: State, r: State) -> State {
     }
 }
 
+fn restrict_dep(
+    valid: &mut [bool],
+    dependency: &Value,
+    line: &dyn SignDomain,
+    m: &mut Meter<'_>,
+) -> Result<()> {
+    match dependency {
+        Value::Log(x) => {
+            for (v, ok) in valid.iter_mut().zip(x.defined_mask(line, m)?) {
+                *v &= ok;
+            }
+        }
+        Value::SameBase(x) => {
+            for (v, ok) in valid.iter_mut().zip(x.defined_mask(line, m)?) {
+                *v &= ok;
+            }
+        }
+        Value::Radical(x) => restrict(valid, &x.scale),
+        Value::Scalar(arg) => {
+            for (v, ok) in valid.iter_mut().zip(&arg.valid) {
+                *v &= *ok;
+            }
+            restrict(valid, &line.signs(&arg.q, m)?);
+        }
+        _ => return Err(CertError::UnsupportedOperator),
+    }
+    Ok(())
+}
+
 fn require(
     value: &Value,
     operands: &[&Value],
@@ -143,25 +172,14 @@ fn require(
     let mut valid = vec![true; line.len()];
     for dependency in operands {
         m.pay(line.len(), 0)?;
-        if let Value::SameBase(x) = dependency {
-            for (v, ok) in valid.iter_mut().zip(x.defined_mask(line, m)?) {
-                *v &= ok;
-            }
-            continue;
-        }
-        if let Value::Radical(x) = dependency {
-            restrict(&mut valid, &x.scale);
-            continue;
-        }
-        let Value::Scalar(arg) = dependency else {
-            return Err(CertError::UnsupportedOperator);
-        };
-        for (v, ok) in valid.iter_mut().zip(&arg.valid) {
-            *v &= *ok;
-        }
-        restrict(&mut valid, &line.signs(&arg.q, m)?);
+        restrict_dep(&mut valid, dependency, line, m)?;
     }
     Ok(match value {
+        Value::Log(x) => {
+            let mut out = x.duplicate(m)?;
+            out.restrict_valid(&valid);
+            Value::Log(Box::new(out))
+        }
         Value::SameBase(x) => {
             let mut out = x.duplicate(m)?;
             for (v, ok) in out.valid.iter_mut().zip(valid) {
@@ -195,23 +213,43 @@ fn require(
     })
 }
 
-fn apply(op: Op, args: &[&Value], line: &dyn SignDomain, m: &mut Meter<'_>) -> Result<Value> {
-    use Value::{Predicate as B, Reals, Scalar as S};
-    let result = match (op, args) {
+fn apply_log(
+    op: Op,
+    args: &[&Value],
+    line: &dyn SignDomain,
+    m: &mut Meter<'_>,
+) -> Result<Option<Value>> {
+    let out = match (op, args) {
         (Op::Ln, [x]) => Value::Log(Box::new(logarithm::Log::read(x, None, line, m)?)),
         (Op::Log, [b, x]) => Value::Log(Box::new(logarithm::Log::read(x, Some(b), line, m)?)),
-        (Op::Multiply | Op::Divide, [a, d])
+        (Op::Add | Op::Subtract | Op::Multiply | Op::Divide, [a, d])
             if matches!(a, Value::Log(_)) || matches!(d, Value::Log(_)) =>
         {
-            Value::Log(Box::new(logarithm::Log::product(op, a, Some(d), line, m)?))
+            Value::Log(Box::new(logarithm::Log::binary(op, a, d, line, m)?))
         }
-        (Op::Negate, [a @ Value::Log(_)]) => {
-            Value::Log(Box::new(logarithm::Log::product(op, a, None, line, m)?))
+        (Op::Negate | Op::Abs, [Value::Log(a)]) => {
+            Value::Log(Box::new(logarithm::Log::unary(op, a, line, m)?))
         }
-        (Op::Element, [Value::Log(x), Reals]) => B(x
-            .domain()
-            .map(|valid| if valid { True } else { Undefined })
-            .collect()),
+        (Op::Power, [Value::Log(a), Value::Scalar(n)]) => {
+            Value::Log(Box::new(logarithm::Log::power(a, n, line, m)?))
+        }
+        (Op::Element, [Value::Log(x), Value::Reals]) => Value::Predicate(
+            x.defined_mask(line, m)?
+                .into_iter()
+                .map(|ok| if ok { True } else { Undefined })
+                .collect(),
+        ),
+        _ => return Ok(None),
+    };
+    Ok(Some(out))
+}
+
+fn apply(op: Op, args: &[&Value], line: &dyn SignDomain, m: &mut Meter<'_>) -> Result<Value> {
+    use Value::{Predicate as B, Reals, Scalar as S};
+    if let Some(value) = apply_log(op, args, line, m)? {
+        return Ok(value);
+    }
+    let result = match (op, args) {
         (Op::Element, [Value::SameBase(x), Reals]) => B(x
             .defined_mask(line, m)?
             .into_iter()

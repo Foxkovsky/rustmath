@@ -1119,6 +1119,27 @@ The isolated checker now contains 8,859 production Rust lines in the
 same 23 transitive packages and passes `make replay-isolation` with 11
 linear and 71 real-line tests.
 
+### Logarithmic rational arithmetic and nested towers in the native library
+
+Checked real logarithmic order now extends beyond products and quotients
+to cover commensurate-base linear combinations preserving each argument's
+domain, algebraic-logarithmic products, same-base logarithmic rational
+functions and absolute values (degree at most 16, including reciprocal
+bases such as `\log_4(x) + \log_x(4)`) with exact Sturm + rational-grid
+root extraction, and nested logarithmic towers up to depth 8 (certifying
+the `\log_2(\log_{4/3}(\log_2 x)) < 0` regression on `(2, \sqrt[3]{16})`).
+An independent SymPy 1.14 check agreed on all 34 test cases across nested,
+polynomial, rational, reciprocal-base, absolute-value, sum and
+algebraic-product forms, and `math-mcp` end-to-end checks confirmed
+certified solve, certificate replay and fail-closed rejection of
+irrational logarithmic roots.
+
+The isolated checker contains 10,944 production Rust lines in the same
+23 transitive packages with 75 real-line tests (4 new direct replay
+tests covering omitted nested boundaries, tampered verdicts, cancelled
+logarithmic holes, zero powers, domain-preserving sums and fail-closed
+guards).
+
 ### Finite intersections on a separating coordinate
 
 After `0ba8be53` two sets of 120 systems (`0xC5C4952`, `0x5E492AC`)

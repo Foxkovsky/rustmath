@@ -395,10 +395,12 @@ function on a supported domain.
 
 Use `\log_{b}(u)` for an explicit base and `\ln(u)` for a natural
 logarithm. The arguments and bases can depend on the real coordinate.
-Products, quotients and rational multiples are supported when
-[signs and cancellation](CERTIFICATES.md#order-of-real-logarithms)
-reduce the comparison to algebraic order. This includes a change of
-base, proportional constant bases and variable bases crossing 1.
+Supported forms include products and quotients with algebraic factors,
+commensurate-base sums that retain individual argument domains,
+same-base logarithmic rational functions and absolute values (degree at
+most 16, including reciprocal bases such as `\log_4(x) + \log_x(4)`),
+and nested logarithmic towers up to depth 8. See
+[order of real logarithms](CERTIFICATES.md#order-of-real-logarithms).
 
 ```rust
 use rustmath::{Session, Status};
@@ -407,13 +409,19 @@ let b = &mut s.budget();
 let c = s.solve(r"\log_x(2)>\log_x(3)", b)?;
 assert_eq!(c.conclusion().domain, r"(0,1) \cup (1,\infty)");
 assert_eq!(c.conclusion().solutions.as_deref(), Some("(0,1)"));
+let poly = s.solve(r"\log_4(x)+\log_x(4)\le \frac{5}{2}", b)?;
+assert_eq!(poly.conclusion().solutions.as_deref(), Some(r"(0,1) \cup [2,16]"));
+let nest = s.solve(r"\log_2(\log_3(\log_2(x)))<0", b)?;
+assert_eq!(nest.conclusion().domain, r"(2,\infty)");
+assert_eq!(nest.conclusion().solutions.as_deref(), Some("(2,8)"));
 let e = s.check_equivalence(r"\frac{\ln(x)}{\ln(x)}", "1", b)?;
 assert_eq!(e.conclusion().status, Status::Disproved);
 # Ok::<(), rustmath::Error>(())
 ```
 
-An independent real cover needs algebraic boundaries. A nonzero
-rational level of `\ln(x)` alone is outside this fragment.
+An independent real cover needs algebraic boundaries. Nonzero rational
+levels of `\ln(x)` alone, irrational polynomial roots in `\log_b(u)`
+(such as `(\log_2 x)^2 = 2`) and sums with unrelated bases fail closed.
 
 ## Exact values by substitution
 

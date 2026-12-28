@@ -189,3 +189,6 @@ mod tower;
 
 #[path = "real_power/logarithm.rs"]
 mod logarithm;
+
+#[path = "real_power/log_arithmetic.rs"]
+mod log_arithmetic;

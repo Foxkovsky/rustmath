@@ -92,6 +92,9 @@ impl Cover {
     }
 
     fn power(&mut self, a: &Item, exponent: &Item, b: &mut Budget) -> Result<Item> {
+        if matches!(a, Item::Log(_)) {
+            return self.log_power(a, exponent, b);
+        }
         let e = exponent
             .plain()?
             .as_scalar(b)?
@@ -102,13 +105,18 @@ impl Cover {
     fn require(&mut self, value: &Item, operands: &[&Item], b: &mut Budget) -> Result<Item> {
         let mut result = match value {
             Item::Value(form, f) => Item::Value(*form, f.duplicate(b)?),
+            Item::Log(x) => Item::Log(Box::new(x.duplicate(b)?)),
             Item::SameBase(x) => Item::SameBase(Box::new(x.duplicate(b)?)),
             Item::Quadratic(x) => Item::Quadratic(Box::new(x.duplicate(b)?)),
             Item::Predicate => Item::Predicate,
             Item::Reals => Item::Reals,
-            Item::Log(_) => return Err(Error::Unsupported("logarithmic restriction")),
         };
         for operand in operands {
+            if let Item::Log(log) = operand {
+                log.domain_cuts(self, b)?;
+                self.needs_sign_domain = true;
+                continue;
+            }
             if let Item::SameBase(sb) = operand {
                 sb.domain_cuts(self, b)?;
                 self.needs_sign_domain = true;
@@ -170,18 +178,30 @@ impl Cover {
         }
     }
 
-    fn call(&mut self, name: &str, args: &[&Item], b: &mut Budget) -> Result<Item> {
-        use Item::{Predicate, Reals, Value};
-        let fraction = match (name, args) {
-            (op::LN, [x]) => return self.logarithm(x, None, b),
-            (op::LOG, [base, x]) => return self.logarithm(x, Some(base), b),
-            (op::DIV | op::MUL, [a, d])
+    fn call_log(&mut self, name: &str, args: &[&Item], b: &mut Budget) -> Result<Option<Item>> {
+        match (name, args) {
+            (op::LN, [x]) => self.logarithm(x, None, b).map(Some),
+            (op::LOG, [base, x]) => self.logarithm(x, Some(base), b).map(Some),
+            (op::ADD | op::SUB | op::DIV | op::MUL, [a, d])
                 if matches!(a, Item::Log(_)) || matches!(d, Item::Log(_)) =>
             {
-                return Self::log_product(name, a, Some(d), b);
+                self.log_binary(name, a, d, b).map(Some)
             }
-            (op::NEG, [a @ Item::Log(_)]) => return Self::log_product(name, a, None, b),
-            (op::IN, [Item::Log(_), Reals]) => return Ok(Predicate),
+            (op::NEG | op::ABS, [a @ Item::Log(_)]) => self.log_unary(name, a, b).map(Some),
+            (op::IN, [Item::Log(x), Item::Reals]) => {
+                x.domain_cuts(self, b)?;
+                Ok(Some(Item::Predicate))
+            }
+            _ => Ok(None),
+        }
+    }
+
+    fn call(&mut self, name: &str, args: &[&Item], b: &mut Budget) -> Result<Item> {
+        use Item::{Predicate, Reals, Value};
+        if let Some(item) = self.call_log(name, args, b)? {
+            return Ok(item);
+        }
+        let fraction = match (name, args) {
             (op::ADD | op::SUB | op::MUL | op::DIV, [a, d])
                 if a.plain().is_err() || d.plain().is_err() =>
             {
@@ -367,7 +387,8 @@ fn finish(
                 set.domain(&f, b)?;
                 set.add(f.numerator(), b)?;
             }
-            Item::Log(_) | Item::Predicate => {}
+            Item::Log(log) => log.compare_with_rat(&Q::zero(), &mut set, b)?,
+            Item::Predicate => {}
             Item::Reals => return Err(Error::Unsupported("a set alone has no scalar sign")),
         },
     }

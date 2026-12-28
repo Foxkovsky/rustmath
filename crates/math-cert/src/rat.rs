@@ -248,4 +248,83 @@ impl ExactRat {
         out.check_bits(max_bits)?;
         Ok(out)
     }
+
+    pub(crate) fn checked_pow_i64(&self, exp: i64, max_bits: u64) -> Result<Self, CertError> {
+        let mag =
+            u32::try_from(exp.unsigned_abs()).map_err(|_| CertError::BudgetExceeded("exponent"))?;
+        let p = self.checked_pow(mag, max_bits)?;
+        if exp < 0 {
+            Self::one().checked_div(&p, max_bits)
+        } else {
+            Ok(p)
+        }
+    }
+
+    /// Primitive integer leading coefficient `L >= 1` after clearing denominators
+    /// of `poly`; every rational root of `poly` has the form `k / L` (`k in Z`).
+    pub(crate) fn integer_lead_scale(poly: &[Self], max_bits: u64) -> Result<Natural, CertError> {
+        use malachite_base::num::arithmetic::traits::Lcm;
+        if poly.len() < 2 {
+            return Ok(Natural::ONE);
+        }
+        let mut lcm = Natural::ONE;
+        for c in poly {
+            lcm = lcm.lcm(&c.den);
+            if lcm.significant_bits() > max_bits {
+                return Err(CertError::BudgetExceeded("rational_bits"));
+            }
+        }
+        let mut content = Natural::ZERO;
+        let mut lead = Natural::ZERO;
+        for (idx, c) in poly.iter().enumerate() {
+            if c.is_zero() {
+                continue;
+            }
+            let scaled = c.num.unsigned_abs_ref() * (&lcm / &c.den);
+            if scaled.significant_bits() > max_bits {
+                return Err(CertError::BudgetExceeded("rational_bits"));
+            }
+            if idx + 1 == poly.len() {
+                lead = scaled.clone();
+            }
+            content = if content == Natural::ZERO {
+                scaled
+            } else {
+                content.gcd(scaled)
+            };
+        }
+        if content > Natural::ONE {
+            lead /= &content;
+        }
+        Ok(if lead == Natural::ZERO {
+            Natural::ONE
+        } else {
+            lead
+        })
+    }
+
+    /// Strict interior integer bounds `(k_min, k_max)` for grid points `k / scale` in `(lo, hi)`.
+    pub(crate) fn strict_grid_bounds(lo: &Self, hi: &Self, scale: &Natural) -> (Integer, Integer) {
+        use malachite_base::num::arithmetic::traits::{CeilingDivMod, DivMod};
+        let s = Integer::from(scale);
+        let k_min = (&lo.num * &s).div_mod(Integer::from(&lo.den)).0 + Integer::ONE;
+        let k_max = (&hi.num * &s).ceiling_div_mod(Integer::from(&hi.den)).0 - Integer::ONE;
+        (k_min, k_max)
+    }
+
+    pub(crate) fn from_grid_point(
+        k: &Integer,
+        scale: &Natural,
+        max_bits: u64,
+    ) -> Result<Self, CertError> {
+        if *k == Integer::ZERO {
+            return Ok(Self::zero());
+        }
+        let g = k.unsigned_abs_ref().gcd(scale);
+        let num = k / Integer::from(&g);
+        let den = scale / g;
+        let out = Self { num, den };
+        out.check_bits(max_bits)?;
+        Ok(out)
+    }
 }

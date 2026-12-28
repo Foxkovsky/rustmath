@@ -295,3 +295,26 @@ fn derivative_domain_and_value_can_be_replayed_independently() -> Result {
     )?;
     Ok(())
 }
+
+#[test]
+fn logarithmic_arithmetic_and_nesting_solve_and_replay_over_mcp() -> Result {
+    let mut c = Client::new()?;
+    let data = c.call(
+        "solve",
+        json!({"expression": r"(\log_2(x))^2 - 3\log_2(x) + 2 \ge 0", "detail": "proof"}),
+    )?;
+    assert_eq!(data["status"], "certified");
+    assert_eq!(data["solutions"], r"(0,2] \cup [4,\infty)");
+    let mut args = data["claim"].clone();
+    args["certificate"] = data["certificate"].clone();
+    assert_eq!(c.call("verify_certificate", args)?["status"], "certified");
+    let nested = c.call(
+        "solve",
+        json!({"expression": r"\log_2(\log_3(\log_2(x))) < 0", "detail": "proof"}),
+    )?;
+    assert_eq!(nested["status"], "certified");
+    assert_eq!(nested["domain"], r"(2,\infty)");
+    assert_eq!(nested["solutions"], "(2,8)");
+    c.invoke("solve", json!({"expression": r"(\log_2(x))^2 = 2"}), true)?;
+    Ok(())
+}

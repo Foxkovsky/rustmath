@@ -37,11 +37,16 @@ lifted when the threshold has an exact legacy representation.
 Substitution and recovery of that level still rely on the legacy
 trace verifier.
 
-Real order also includes [products and quotients of logarithms](RUST_API.md#logarithmic-comparisons)
-with algebraic arguments and variable bases. Comparison after cancellation
-requires at most one logarithmic factor on each side with a rational
-relative coefficient. Unrelated bases with unrelated arguments and
-general transcendental levels remain open.
+Real order also includes [logarithmic comparisons and arithmetic](RUST_API.md#logarithmic-comparisons)
+with algebraic arguments, algebraic factors and variable bases:
+products and quotients, commensurate-base sums preserving each
+original argument domain, same-base logarithmic rational functions and
+absolute values (degree at most 16, including reciprocal-base changes
+such as `\log_4(x) + \log_x(4)`), and nested logarithmic towers up to
+depth 8 (including the `\log_2(\log_{4/3}(\log_2 x)) < 0` regression).
+Unrelated bases with unrelated arguments, irrational roots in
+logarithmic polynomials (such as `(\log_2 x)^2 = 2`) and nonzero
+rational levels of `\ln` fail closed and remain open.
 
 ## Implemented library layers
 

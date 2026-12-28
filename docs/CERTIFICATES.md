@@ -323,8 +323,39 @@ Then `L/R − 1` has the sign of `(U^p − V^q) ln V`. For `p < 0` the
 first factor can be replaced by `1 − U^|p| V^q`. Replay compares the
 powers on the same algebraic cover and retains the original signs
 and domains. The rule does not require approximate logarithms or a
-numerical tolerance. A general sum of logarithms may still require
-another rule.
+numerical tolerance.
+
+The same version 2 witness format also supports three extensions:
+
+1. **Commensurate-base sums and algebraic products**: products
+   `c(x) \prod \ln u_i / \prod \ln v_j` preserve the algebraic factor's
+   sign and denominator exclusions (reducing comparisons when
+   `c_L / c_R` is a rational constant or one side is zero), while linear
+   combinations `r_1 \log_{B_1}(A_1) \pm r_2 \log_{B_2}(A_2) + c` with
+   commensurate bases fold into `\frac{1}{D}\log_B(B^{Dc} A_1^{n_1} A_2^{n_2})`
+   (`D, |n_i| \le 16`) only after intersecting every original argument
+   and base domain.
+2. **Same-base logarithmic rational functions**: rational functions
+   `P(\ell) / Q(\ell)` and `|P(\ell) / Q(\ell)|` (degree at most 16) in
+   one atom `\ell = \log_B(A(x))`, including power-related arguments
+   `c A^m` (`|m| \le 8`), commensurate bases and reciprocal-base terms
+   `\log_{c A^m}(B^k) = k / (m\ell + \log_B c)`. Cancelled factors stay
+   in explicit guards before cancellation and zero powers retain `0^0`
+   holes. To sign `P(\ell)` without numerical tolerances, replay counts
+   all real roots of `sqfree(P)` by Sturm variations, isolates each root
+   and runs exact binary search on the rational-root grid `k / L`; any
+   irrational real root fails closed. Comparisons of `|A|` against `B`
+   use `(A - B)(A + B)` when `B > 0` so irrational zeros inside the
+   modulus do not block exact rational bounds such as
+   `|(\log_2 x)^2 - 2| \le 2`.
+3. **Nested logarithmic towers**: `\log_B(L)` (and `|\cdot|`) up to
+   depth 8 enforces `L > 0`, `B > 0` and `B \ne 1` at every layer,
+   reducing rational levels recursively via
+   `\log_B(L) \gtrless r \iff \operatorname{sgn}(B - 1)(L - B^r) \gtrless 0`
+   whenever `B^r` is rational (or `r = 0` for `\ln` or variable `B`),
+   and comparing nested towers with commensurate outer bases recursively.
+   Logarithms remain outside the rational `derivative` and `analysis`
+   rules.
 
 ### Rational points in an isolator
 
