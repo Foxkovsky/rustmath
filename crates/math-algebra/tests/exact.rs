@@ -212,3 +212,22 @@ fn signed_rational_roots_agree_with_exact_powers_and_reject_neighbors() -> Resul
     }
     Ok(())
 }
+
+#[test]
+fn many_interleaved_quadratics_fit_an_interactive_cover() -> Result<()> {
+    let inputs: Vec<_> = (1..=28).map(|k| p(&[-k * k - 1, -k, 1])).collect();
+    let line = Partition::isolate(&inputs, &mut Budget::new(Limits::INTERACTIVE))?;
+    assert_eq!(line.basis.degree(), Some(56));
+    assert_eq!(line.roots.len(), 56);
+    assert!(line.roots.windows(2).all(|w| w[0].upper() < w[1].lower()));
+    // Both branches move away from the origin with increasing k.
+    let mut b = Budget::default();
+    for (i, factor) in inputs.iter().enumerate() {
+        for cut in [&line.roots[27 - i], &line.roots[28 + i]] {
+            let lo = factor.eval(cut.lower(), &mut b)?;
+            let hi = factor.eval(cut.upper(), &mut b)?;
+            assert!(lo.is_zero() && hi.is_zero() || lo.sign() != hi.sign());
+        }
+    }
+    Ok(())
+}

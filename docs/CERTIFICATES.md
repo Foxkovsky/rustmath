@@ -186,6 +186,24 @@ This route uses a common square-free cover and rational sign tests.
 Version 2 replay is implemented in Rust. The following Lean models justify
 the semantic translation used by the exporter at the mathematical level.
 
+### The global root count
+
+Replay starts with the entire proposed basis. For a rational point
+`q` take `x - q`. For a box take its submitted defining polynomial.
+When this is a proper divisor of the remaining polynomial, divide
+exactly, require a constant gcd with the quotient and count the
+divisor's real roots by Sturm variations. Continue on the quotient.
+Otherwise leave the remainder intact. In either case check the point
+or box against the original basis.
+
+Finally count every real root of the remaining polynomial. Each
+count checks square-freeness by the last nonzero remainder of the
+polynomial and its derivative. Together with the gcd checks this
+also excludes repeated factors without real roots. The sum counts all
+distinct real roots of the original basis. Each disjoint point or
+box contains at least one root, so equality with the number of
+points and boxes proves uniqueness and coverage.
+
 ### Magnitudes of real powers
 
 Keep the rational bases and the effect of each operation on their

@@ -464,3 +464,6 @@ fn comparing_huge_powers_requires_the_base_identity_and_both_unit_levels() -> Re
 
 #[path = "real/tower.rs"]
 mod tower;
+
+#[path = "real/basis.rs"]
+mod basis;

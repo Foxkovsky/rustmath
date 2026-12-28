@@ -18,6 +18,27 @@ pub(super) struct Line {
     cells: Vec<Position>,
 }
 
+/// Count a whole divisor once. Box polynomials are only hints for this
+/// decomposition. An overlap with an earlier divisor can leave no exact
+/// quotient, in which case every remaining root stays in the final count.
+fn count_factor(rest: &mut P, factor: &[Q], m: &mut Meter<'_>) -> Result<usize> {
+    if factor.len() <= 1 || factor.len() >= rest.len() {
+        return Ok(0);
+    }
+    let (other, r) = m.divide(rest, factor)?;
+    if !r.is_empty() {
+        return Ok(0);
+    }
+    // Even a repeated non-real factor would violate square-freeness.
+    m.coefficients(other.len())?;
+    m.coefficients(factor.len())?;
+    if m.gcd(other.clone(), factor.to_vec())?.len() != 1 {
+        return Err(CertError::NonCanonicalWitness);
+    }
+    *rest = other;
+    root_count(factor, m)
+}
+
 impl Line {
     /// Locate every simultaneous zero before elimination. A factor outside
     /// the submitted cover must have no real roots. A free fiber over an
@@ -62,11 +83,14 @@ impl Line {
 
     pub(super) fn check(witness: &Witness, m: &mut Meter<'_>) -> Result<Self> {
         let basis = polynomial(&witness.basis, m)?;
-        let n = root_count(&basis, m)?;
-        if n != witness.points.len() {
+        let n = witness.points.len();
+        if n >= basis.len() {
             return Err(CertError::CompletenessUnproved);
         }
         m.pay(n + 1, (2 * n + 1).saturating_mul(size_of::<Position>()))?;
+        m.coefficients(basis.len())?;
+        let mut rest = basis.clone();
+        let mut count = 0;
         let mut cells = Vec::with_capacity(2 * n + 1);
         let mut prev: Option<Q> = None;
         for point in &witness.points {
@@ -76,6 +100,7 @@ impl Line {
                     if m.eval(&basis, &q)? != 0 {
                         return Err(CertError::ConclusionMismatch);
                     }
+                    count += count_factor(&mut rest, &[q.neg(), Q::one()], m)?;
                     (q.clone(), q.clone(), Position::Rational(q))
                 }
                 Point::Isolated {
@@ -92,6 +117,7 @@ impl Line {
                     {
                         return Err(CertError::CompletenessUnproved);
                     }
+                    count += count_factor(&mut rest, &factor, m)?;
                     (lo.clone(), hi.clone(), Position::Root(lo, hi))
                 }
             };
@@ -102,6 +128,9 @@ impl Line {
             cells.push(Position::Rational(sample));
             cells.push(position);
             prev = Some(hi);
+        }
+        if count + root_count(&rest, m)? != n {
+            return Err(CertError::CompletenessUnproved);
         }
         cells.push(Position::Rational(interior(prev.as_ref(), None, m)?));
         Ok(Self { basis, cells })

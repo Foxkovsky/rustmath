@@ -299,6 +299,39 @@ agreed on all 450 cells of their joint refinements. Independent comparison
 with the inputs agreed on 8,775 cells for the new outputs. The legacy
 engine returned unchanged results on all 7,941 records.
 
+### Counting with coprime factors
+
+At `9e2e2e30` the producer built one Sturm sequence on the entire
+square-free basis. When adding a polynomial it already knew the
+factor coprime to the previous product. Counting by these factors
+eliminates the large sequence. The sum of their variation drops
+counts the same distinct roots. Replay reconstructs an independent
+[count from the submitted definitions](CERTIFICATES.md#the-global-root-count).
+The certificate format and arithmetic limits stayed fixed.
+
+For two covers with product degrees 59 and 67, measuring the search
+alone required a separate run with a larger allocation budget on
+the old revision. The following numbers are cumulative allocation
+charges in bytes, independent of physical memory use.
+
+| Degree | Previous search | Factored search | Full solve including replay |
+| ---: | ---: | ---: | ---: |
+| 59 | 1,150,958,378 | 8,441,906 | 9,565,111 |
+| 67 | 868,530,043 | 6,174,487 | 7,369,756 |
+
+Both now fit the original batch budget. In a release run on the
+7,941 historical inputs, the native library produced 759 certificates,
+up from 757. Every earlier proof was byte-identical. An independent
+check of the original LaTeX agreed on 18,453 refined cells and
+detected all six changes. The 95th percentile among certified solves
+went from 1,189 µs to 726 µs. The median allocation charge rose from
+55,168 to 56,293 bytes. The two samples of certified inputs differ by
+two cases. Timing includes local noise.
+
+A separate run of the first 1,156 lists at seed `0x15A5D3C` confirmed
+1,106 rational and 3,097 other real roots against SymPy. The test
+suite also checks an interactive cover with 28 interleaved quadratics.
+
 ## Rational functions at algebraic points
 
 Two generated comparisons used the release Rust library, independent

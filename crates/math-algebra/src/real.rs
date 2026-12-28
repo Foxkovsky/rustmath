@@ -1,8 +1,7 @@
 //! Root isolation for the union of all sign boundaries.
 //!
-//! The signed remainder chain is adapted from the earlier univariate
-//! implementation. Only roots proposed by the search are emitted. Replay
-//! independently checks the global count and every isolating interval.
+//! Each coprime part contributes its own Sturm variations. Replay independently
+//! checks the global count on the product and every isolating interval.
 
 use crate::{Error, Poly, Q, Result};
 use math_kernel::Budget;
@@ -42,6 +41,7 @@ impl Partition {
     /// Build a square-free multiple by successive least common multiples.
     pub fn isolate<'a>(polys: impl IntoIterator<Item = &'a Poly>, b: &mut Budget) -> Result<Self> {
         let mut basis = Poly::one();
+        let mut chains = Vec::new();
         let mut factors = BTreeSet::new();
         let mut rational = BTreeSet::new();
         for p in polys {
@@ -55,7 +55,12 @@ impl Partition {
             }
             let common = basis.gcd(&reduced, b)?;
             let fresh = reduced.exact_div(&common, b)?;
-            basis = basis.mul(&fresh, b)?;
+            // The input is square-free here. Removing the gcd leaves
+            // exactly the roots absent from the previous product.
+            if !fresh.is_constant() {
+                chains.push(Sturm::sequence(&fresh, b)?);
+                basis = basis.mul(&fresh, b)?;
+            }
             known_roots(&reduced, &mut rational, b)?;
             known_roots(&common, &mut rational, b)?;
             known_roots(&fresh, &mut rational, b)?;
@@ -65,7 +70,10 @@ impl Partition {
         let roots = if basis.is_constant() {
             vec![]
         } else {
-            let chain = Sturm::new(&basis, b)?;
+            let chain = Sturm {
+                basis: &basis,
+                chains,
+            };
             let bound = root_bound(&factors, b)?;
             let mut roots = chain.separate(bound, &mut rational, &factors, b)?;
             reduce_definitions(&mut roots, b)?;
@@ -123,8 +131,9 @@ fn root_bound(factors: &BTreeSet<Poly>, b: &mut Budget) -> Result<Q> {
     dyadic(exponent.unwrap_or(0), b)
 }
 
-struct Sturm {
-    chain: Vec<Poly>,
+struct Sturm<'a> {
+    basis: &'a Poly,
+    chains: Vec<Vec<Poly>>,
 }
 
 #[derive(Clone)]
@@ -133,8 +142,9 @@ struct End {
     changes: usize,
 }
 
-impl Sturm {
-    fn new(p: &Poly, b: &mut Budget) -> Result<Self> {
+impl Sturm<'_> {
+    fn sequence(p: &Poly, b: &mut Budget) -> Result<Vec<Poly>> {
+        b.reserve(2 * size_of::<Vec<Poly>>())?;
         let mut a = p.clone();
         let mut d = p.derivative(b)?;
         let mut chain = vec![a.clone()];
@@ -148,19 +158,23 @@ impl Sturm {
                 d = d.scale(&Q::one().div(&lead.abs(), b)?, b)?;
             }
         }
-        Ok(Self { chain })
+        Ok(chain)
     }
 
     fn endpoint(&self, value: Q, b: &mut Budget) -> Result<End> {
-        let mut last = Ordering::Equal;
+        // A drop in the sum counts each distinct root once. No variation
+        // crosses a chain boundary, including when a remainder vanishes.
         let mut changes = 0;
-        for p in &self.chain {
-            let sign = p.eval(&value, b)?.sign();
-            if sign != Ordering::Equal {
-                if last != Ordering::Equal && last != sign {
-                    changes += 1;
+        for chain in &self.chains {
+            let mut last = Ordering::Equal;
+            for p in chain {
+                let sign = p.eval(&value, b)?.sign();
+                if sign != Ordering::Equal {
+                    if last != Ordering::Equal && last != sign {
+                        changes += 1;
+                    }
+                    last = sign;
                 }
-                last = sign;
             }
         }
         Ok(End { value, changes })
@@ -168,7 +182,7 @@ impl Sturm {
     fn split(&self, lo: &End, hi: &End, known: &mut BTreeSet<Q>, b: &mut Budget) -> Result<End> {
         let mut mid = lo.value.midpoint(&hi.value, b)?;
         // Never feed a root as an endpoint to the variation count.
-        while self.chain[0].eval(&mid, b)?.is_zero() {
+        while self.basis.eval(&mid, b)?.is_zero() {
             b.reserve(128)?;
             known.insert(mid.clone());
             mid = lo.value.midpoint(&mid, b)?;
@@ -225,7 +239,7 @@ impl Sturm {
         }
         // Sturm already proved there is exactly one root. It is simple
         // because the basis is square-free, so a sign test now suffices.
-        let basis = &self.chain[0];
+        let basis = self.basis;
         let before = basis.eval(&lo.value, b)?.sign();
         let (mut moved_left, mut moved_right) = (false, false);
         while !moved_left || !moved_right {
@@ -242,7 +256,7 @@ impl Sturm {
                 }
             }
         }
-        let mut polynomial = &self.chain[0];
+        let mut polynomial = self.basis;
         for factor in factors {
             if factor.degree() < polynomial.degree()
                 && factor.eval(&lo.value, b)?.sign() != factor.eval(&hi.value, b)?.sign()
@@ -278,7 +292,10 @@ pub(crate) fn unique_sign(p: &Poly, range: &crate::Enclosure, b: &mut Budget) ->
     if before.is_eq() || after != before.reverse() {
         return Err(invalid);
     }
-    let chain = Sturm::new(p, b)?;
+    let chain = Sturm {
+        basis: p,
+        chains: vec![Sturm::sequence(p, b)?],
+    };
     let left = chain.endpoint(lo.clone(), b)?;
     let right = chain.endpoint(hi.clone(), b)?;
     if left.changes.checked_sub(right.changes) != Some(1) {
