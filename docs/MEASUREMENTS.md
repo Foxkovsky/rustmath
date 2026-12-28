@@ -258,6 +258,24 @@ Checks included 804 endpoint results and 472 exact vectors. All 9,058
 mutations of the question or branch record were rejected. The permanent
 tests exercise the same failure modes without an external reference.
 
+## Bivariate linear factors
+
+A release run with seed `0x5d1a7663` compared `split_linear_in_y` on
+1,555 expanded inputs with independent factorization in `SymPy` over
+`Q`. Random cases used products of up to five affine forms in `y` with
+rational polynomial coefficients of degree up to two, extra powers
+and polynomial content. Other cases included a nonlinear residual,
+an additive perturbation, high contact and repeated poles.
+
+Both sides found 1,044 complete splits and 511 residual cases. All
+2,953 distinct factors agreed in monic-denominator form, with 3,288
+factors counting multiplicity. Of the complete cases, 776 had nonconstant
+vertical content. Median search time was 294 µs and the 95th percentile
+was 6,855 µs on this run. Timings exclude transport and the reference.
+Removing content before search reduced the work counter for
+`x^120 (y-1) (y+2-x) y` from 330,825 to under 7,000 units. The regression
+test allows headroom for accounting changes.
+
 ## Parameter extrema in the legacy engine
 
 Replacing four paths for quadratic constraints reduced `math-core` from

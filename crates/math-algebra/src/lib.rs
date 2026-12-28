@@ -7,6 +7,8 @@ mod affine_input;
 pub use affine_input::LinearSystem;
 mod algebraic;
 pub use algebraic::ExactReal;
+mod bivariate;
+pub use bivariate::{LinearFactor, LinearFactors, split_linear_in_y};
 mod columns;
 mod linear;
 pub use columns::{ColumnBasis, Reduction, SpanTest};

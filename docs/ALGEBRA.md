@@ -13,6 +13,51 @@ coefficient bound after clearing denominators. A representation need not
 be unique. [Comparison](CERTIFICATES.md#comparing-exact-real-values) and
 sign evaluation use polynomial gcds and exact interval refinement.
 
+## Complete linear splitting over a rational parameter
+
+`split_linear_in_y` in `math-algebra` takes ascending coefficients of
+`F(x,y)` in `y`, each in `Q[x]`. It looks for the exact identity
+
+```text
+F(x,y) = C(x) ∏ (vᵢ(x)y - uᵢ(x))^(mᵢ)
+```
+
+with coprime pairs and monic `vᵢ`. At a real root of `C` the entire
+vertical line satisfies the polynomial. A zero of one `vᵢ` removes a
+point from just that graph. A failed split leaves the real zero set
+unresolved. For example, `y²=x` cannot split in this direction.
+
+Remove polynomial content by a coefficient GCD to limit the cost of
+search. Use the exact discriminant for degree two. For higher degrees let
+`a` be the leading coefficient in `y` of the primitive part and `D` its
+degree in `x`. Choose an integer `s` with `a(s)≠0`. If a split exists, each
+root has a Taylor expansion with rational coefficients at `x=s`.
+
+1. With `t=x-s`, specialize at `t=0` and split the univariate polynomial
+   over the rationals. A factor outside this field rules out a full split.
+2. For a root `r` of multiplicity `m` substitute `y=r+t z` and divide the
+   equation by `tᵐ`. If all branches are rational, exactly the `m` factors
+   meeting this root each contribute one power of `t`. The next
+   specialization in `z` must have degree `m`. Repeat until the constant
+   and the next `D` coefficients of every root are known. Roots can stay
+   together for many iterations.
+3. For each root `y=u/v` the product `a y` is polynomial. Its degree in
+   `x` is at most `D` because it replaces one leading coefficient `v`
+   by `u` in a product whose factor degrees in `x` add to `D`. Thus
+   `a y` is recovered exactly modulo `t^(D+1)`. Translate back, divide
+   by `a` and reduce.
+4. Divide the original coefficient array by every proposed linear factor
+   with its multiplicity. Require polynomial quotients and no remainder.
+   The final coefficient is the full `C` including its rational scale.
+
+The series search uses only integral powers and rational coefficients.
+[Newton polygons](https://www.math.ubc.ca/~cass/research/pdf/Newton.pdf)
+discusses more general local branches, including fractional powers.
+[Joint lifting and recombination](https://www.lix.polytechnique.fr/~lecerf/publications/Lecerf%3A2007%3Anrabpfbhl.pdf)
+addresses irreducible factors of higher degree. The linear case here
+needs no subset recombination. This computation proposes factors only.
+Original domains and coverage require independent replay.
+
 ## Column elimination
 
 `ColumnBasis` accepts vectors over the rationals one at a time. It keeps
