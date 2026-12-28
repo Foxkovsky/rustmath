@@ -53,14 +53,8 @@ mod opt;
 mod opt_bound;
 #[path = "v43_sysopt_opt_cs.rs"]
 mod opt_cs;
-#[path = "v43_sysopt_opt_ext.rs"]
-mod opt_ext;
-#[path = "v43_sysopt_opt_poly.rs"]
-mod opt_poly;
 #[path = "v43_sysopt_opt_univar.rs"]
 mod opt_univar;
-#[path = "v43_sysopt_opt_vieta.rs"]
-mod opt_vieta;
 #[path = "v43_sysopt_radabs.rs"]
 mod radabs;
 #[path = "v43_sysopt_radabs_3sqrt.rs"]

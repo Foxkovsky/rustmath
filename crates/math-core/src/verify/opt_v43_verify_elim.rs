@@ -1,19 +1,16 @@
-//! Independent TCB verifier for direct-substitution and linear-`y` elimination
-//! constrained optimization.
+//! Verify triangular substitutions and nonzero progression ratios.
 
 #![forbid(unsafe_code)]
 
 use std::collections::BTreeMap;
 
 use crate::ast::{Expr, RelOp, SymbolId};
-use crate::num::Rat;
-use crate::poly::unipoly::UniPoly;
+use crate::poly::MultiPoly;
 
-use super::super::{diff, domain_check, eval, exact_eval, interval_roots};
-use super::elim_ext::{verify_arith_geom_elim, verify_branch_factor_elim};
+use super::super::{diff, domain_check};
+
 use super::multivar_cert::{decode_multivar_claim, witness_feasible};
 use super::parse::{MultivarOpt, OptBounds, OptDomain, UnivarOpt};
-use super::parse_mv::rat_to_expr;
 
 /// Verifies elimination-based constrained multivariable optimization problems.
 pub(super) fn verify_multivar_elim(mv: &MultivarOpt, claimed: &Expr, step_args: &[Expr]) -> bool {
@@ -24,10 +21,7 @@ pub(super) fn verify_multivar_elim(mv: &MultivarOpt, claimed: &Expr, step_args: 
     if !witness_feasible(&expanded, &env, &val) {
         return false;
     }
-    verify_direct_subst_elim(&expanded, &val, &env)
-        || verify_linear_y_elim(&expanded, &val, &env)
-        || verify_branch_factor_elim(&expanded, &val, &env)
-        || verify_arith_geom_elim(&expanded, &val, &env)
+    verify_direct_subst_elim(&expanded, &val, &env) || verify_arith_geom_elim(&expanded, &val, &env)
 }
 
 fn expand_eval_where_derivs_mv(mv: &MultivarOpt) -> MultivarOpt {
@@ -62,13 +56,20 @@ fn is_unused_tuple_label(
     if !is_tuple_assignment(eq) {
         return false;
     }
-    let Expr::Rel(RelOp::Eq, l, _) = eq else {
+    let Expr::Rel(RelOp::Eq, l, r) = eq else {
         return false;
     };
     let Expr::Symbol(sym) = l.as_ref() else {
         return false;
     };
-    !obj.free_symbols().contains(sym)
+    let Some(pair) = crate::ast::binders::call_args(r, "tuple_expr", 2) else {
+        return false;
+    };
+    !r.free_symbols().contains(sym)
+        && pair
+            .iter()
+            .all(|v| matches!(MultiPoly::from_expr(v), Ok(Some(_))))
+        && !obj.free_symbols().contains(sym)
         && ineqs.iter().all(|e| !e.free_symbols().contains(sym))
         && neqs.iter().all(|e| !e.free_symbols().contains(sym))
         && eqs
@@ -110,12 +111,7 @@ fn expand_derivs_in(expr: &Expr) -> Expr {
 
 /// Eliminates triangular equations `v = expr(...)` down to 1 variable, then calls `verify_univar_any`.
 fn verify_direct_subst_elim(mv: &MultivarOpt, val: &Expr, env: &BTreeMap<SymbolId, Expr>) -> bool {
-    let mut eqs: Vec<Expr> = mv
-        .eqs
-        .iter()
-        .filter(|e| !is_tuple_assignment(e))
-        .cloned()
-        .collect();
+    let mut eqs = mv.eqs.clone();
     if eqs.is_empty() {
         return false;
     }
@@ -169,7 +165,7 @@ fn eliminate_triangular(
     }
 }
 
-pub(super) fn is_tuple_assignment(rel: &Expr) -> bool {
+fn is_tuple_assignment(rel: &Expr) -> bool {
     matches!(
         rel,
         Expr::Rel(RelOp::Eq, l, r)
@@ -178,7 +174,7 @@ pub(super) fn is_tuple_assignment(rel: &Expr) -> bool {
     )
 }
 
-pub(super) fn extract_linear_def(eq: &Expr, opt_vars: &[SymbolId]) -> Option<(SymbolId, Expr)> {
+fn extract_linear_def(eq: &Expr, opt_vars: &[SymbolId]) -> Option<(SymbolId, Expr)> {
     let Expr::Rel(RelOp::Eq, l, r) = eq else {
         return None;
     };
@@ -208,121 +204,33 @@ pub(super) fn extract_linear_def(eq: &Expr, opt_vars: &[SymbolId]) -> Option<(Sy
     None
 }
 
-pub(super) fn solve_affine_for(res: &Expr, sym: &SymbolId) -> Option<Expr> {
-    let f0 = domain_check::substitute_expr(res, sym, &Expr::int(0));
-    let f1 = domain_check::substitute_expr(res, sym, &Expr::int(1));
-    let slope = Expr::add(vec![f1, Expr::mul(vec![Expr::int(-1), f0.clone()])]);
-    let check = Expr::add(vec![
-        f0.clone(),
-        Expr::mul(vec![slope.clone(), Expr::Symbol(sym.clone())]),
-    ]);
-    if !eval::eval_diff_is_zero(res, &check) || eval::eval_diff_is_zero(&slope, &Expr::int(0)) {
+// Only divide by a constant nonzero slope. A nonzero polynomial
+// can vanish on a whole component of the original system.
+fn solve_affine_for(res: &Expr, sym: &SymbolId) -> Option<Expr> {
+    let source = MultiPoly::from_expr(res).ok()??;
+    let at = |n| {
+        source
+            .substitute_var(sym, &MultiPoly::constant(crate::num::Rat::from_i64(n)))
+            .ok()
+    };
+    let offset = at(0)?;
+    let delta = at(1)?.checked_sub(&offset).ok()?;
+    let slope = delta.as_constant()?;
+    let rebuilt = delta
+        .checked_mul(&MultiPoly::var(sym.clone()))
+        .ok()?
+        .checked_add(&offset)
+        .ok()?;
+    if rebuilt != source {
         return None;
     }
-    Some(Expr::mul(vec![
-        Expr::int(-1),
-        f0,
-        Expr::pow(slope, Expr::int(-1)),
-    ]))
+    let value = offset
+        .checked_scale(&slope.checked_recip().ok()?.neg_val())
+        .ok()?;
+    Some(value.to_expr())
 }
 
-/// Verifies `max/min {g(x) + c*y | y <= u(x), y >= l(x)}` via exact elimination of `y`.
-fn verify_linear_y_elim(mv: &MultivarOpt, val: &Expr, env: &BTreeMap<SymbolId, Expr>) -> bool {
-    if mv.vars.len() != 2 || !mv.eqs.is_empty() || mv.ineqs.len() != 2 || !mv.neqs.is_empty() {
-        return false;
-    }
-    for (elim, keep) in [(&mv.vars[1], &mv.vars[0]), (&mv.vars[0], &mv.vars[1])] {
-        let Some(c_elim) = linear_coeff_independent(&mv.obj, elim).filter(|c| !c.is_zero()) else {
-            continue;
-        };
-        let Some((lo_fn, hi_fn)) = extract_y_sandwich(&mv.ineqs, elim) else {
-            continue;
-        };
-        let Some(bounds) = feasible_interval_from_le(&lo_fn, &hi_fn, keep) else {
-            continue;
-        };
-        let chosen_y = if mv.kind.is_min() != c_elim.is_positive() {
-            hi_fn
-        } else {
-            lo_fn
-        };
-        let reduced = domain_check::substitute_expr(&mv.obj, elim, &chosen_y);
-        let Some(w_pt) = env.get(keep) else {
-            continue;
-        };
-        let opt = UnivarOpt {
-            kind: mv.kind,
-            var: keep.clone(),
-            domain: OptDomain::Interval(bounds),
-            obj: reduced,
-        };
-        if super::verify_univar_any(&opt, val, w_pt, None) {
-            return true;
-        }
-    }
-    false
-}
-
-fn linear_coeff_independent(expr: &Expr, var: &SymbolId) -> Option<Rat> {
-    let f0 = domain_check::substitute_expr(expr, var, &Expr::int(0));
-    let f1 = domain_check::substitute_expr(expr, var, &Expr::int(1));
-    let diff = Expr::add(vec![f1, Expr::mul(vec![Expr::int(-1), f0.clone()])]);
-    let c = exact_eval::constant_rational(&diff)?;
-    let rebuilt = Expr::add(vec![
-        f0,
-        Expr::mul(vec![rat_to_expr(&c), Expr::Symbol(var.clone())]),
-    ]);
-    eval::eval_diff_is_zero(expr, &rebuilt).then_some(c)
-}
-
-fn extract_y_sandwich(ineqs: &[Expr], y: &SymbolId) -> Option<(Expr, Expr)> {
-    let (mut lo, mut hi) = (None, None);
-    for r in ineqs {
-        let Expr::Rel(op, l, rhs) = r else {
-            return None;
-        };
-        let diff = Expr::add(vec![
-            l.as_ref().clone(),
-            Expr::mul(vec![Expr::int(-1), rhs.as_ref().clone()]),
-        ]);
-        let c = linear_coeff_independent(&diff, y).filter(|v| !v.is_zero())?;
-        let d0 = domain_check::substitute_expr(&diff, y, &Expr::int(0));
-        let bound = Expr::mul(vec![rat_to_expr(&c.neg_val().checked_recip().ok()?), d0]);
-        if matches!(op, RelOp::Le | RelOp::Lt) == c.is_positive() {
-            hi = Some(bound);
-        } else {
-            lo = Some(bound);
-        }
-    }
-    Some((lo?, hi?))
-}
-
-/// Extracts exact closed `[r1, r2]` where quadratic `hi_fn - lo_fn >= 0`.
-pub(super) fn feasible_interval_from_le(
-    lo_fn: &Expr,
-    hi_fn: &Expr,
-    x: &SymbolId,
-) -> Option<OptBounds> {
-    let gap = Expr::add(vec![
-        hi_fn.clone(),
-        Expr::mul(vec![Expr::int(-1), lo_fn.clone()]),
-    ]);
-    let poly = UniPoly::from_expr(&gap, x).ok()??;
-    if poly.degree() != Some(2) || !poly.leading_coeff()?.is_negative() {
-        return None;
-    }
-    let mut roots = interval_roots::roots_of(&poly)?;
-    if roots.len() != 2 {
-        return None;
-    }
-    roots.sort_by(|a, b| a.cmp_real(b).unwrap_or(core::cmp::Ordering::Equal));
-    Some(OptBounds {
-        lo: Some((roots[0].to_expr(), true)),
-        hi: Some((roots[1].to_expr(), true)),
-    })
-}
-
-pub(super) fn collect_1d_bounds(ineqs: &[Expr], var: &SymbolId) -> Option<OptBounds> {
+fn collect_1d_bounds(ineqs: &[Expr], var: &SymbolId) -> Option<OptBounds> {
     let mut bounds = OptBounds::default();
     for rel in ineqs {
         let Expr::Rel(op, l, r) = rel else {
@@ -341,4 +249,74 @@ pub(super) fn collect_1d_bounds(ineqs: &[Expr], var: &SymbolId) -> Option<OptBou
         }
     }
     Some(bounds)
+}
+
+/// Verifies linear-ratio elimination under non-zero side guard.
+fn verify_arith_geom_elim(mv: &MultivarOpt, val: &Expr, env: &BTreeMap<SymbolId, Expr>) -> bool {
+    if mv.vars.len() != 3 || mv.eqs.len() != 2 || mv.neqs.len() != 1 {
+        return false;
+    }
+    let Some((mid_v, mid_repl)) = extract_linear_def(&mv.eqs[0], &[]) else {
+        return false;
+    };
+    let Some((u, v, rem_lin)) = factor_prog_quadratic(&mv.eqs[1], &mv.neqs[0], &mid_v, &mid_repl)
+    else {
+        return false;
+    };
+    let Some(v_repl) = solve_affine_for(&rem_lin, &v) else {
+        return false;
+    };
+    let obj_2 = domain_check::substitute_expr(
+        &domain_check::substitute_expr(&mv.obj, &mid_v, &mid_repl),
+        &v,
+        &v_repl,
+    );
+    let Some(w_pt) = env.get(&u) else {
+        return false;
+    };
+    let opt = UnivarOpt {
+        kind: mv.kind,
+        var: u,
+        domain: OptDomain::Interval(OptBounds::default()),
+        obj: obj_2,
+    };
+    super::verify_univar_any(&opt, val, w_pt, None)
+}
+
+fn factor_prog_quadratic(
+    quad_eq: &Expr,
+    neq_guard: &Expr,
+    mid_v: &SymbolId,
+    mid_repl: &Expr,
+) -> Option<(SymbolId, SymbolId, Expr)> {
+    let Expr::Rel(RelOp::Eq, ql, qr) = domain_check::substitute_expr(quad_eq, mid_v, mid_repl)
+    else {
+        return None;
+    };
+    let q_res = Expr::add(vec![
+        ql.as_ref().clone(),
+        Expr::mul(vec![Expr::int(-1), qr.as_ref().clone()]),
+    ]);
+    let syms: Vec<SymbolId> = q_res.free_symbols().into_iter().collect();
+    if syms.len() != 2 {
+        return None;
+    }
+    let (u, v) = (syms[0].clone(), syms[1].clone());
+    let qp = MultiPoly::from_expr(&q_res).ok()??;
+    let factor = MultiPoly::var(u.clone())
+        .checked_sub(&MultiPoly::var(v.clone()))
+        .ok()?;
+    let rem_lin = qp.exact_div(&factor).ok()??;
+    let Expr::Rel(RelOp::Neq, nl, nr) = neq_guard else {
+        return None;
+    };
+    if **nr != Expr::int(0) {
+        return None;
+    }
+    let n_sub = domain_check::substitute_expr(nl, mid_v, mid_repl);
+    let np = MultiPoly::from_expr(&n_sub).ok()??;
+    np.exact_div(&factor)
+        .ok()
+        .flatten()
+        .map(|_| (u, v, rem_lin.to_expr()))
 }

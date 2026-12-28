@@ -257,6 +257,32 @@ It checked minima, maxima and their complete optimizer sets. All 312
 attained results agreed. The other 156 inputs, including 36 perturbations
 that distinguish the two branches, produced no verified answer.
 
+## Planar extrema
+
+Against `68ecd912`, replacing separate polygon, strip, product and
+sampled elimination paths reduced production `math-core` from 419,093 to
+417,512 lines. The versioned module count fell from 593 to 586. Of the
+same 7,941 historical inputs, 6,757 passed the legacy verifier. All 6,756
+previously accepted answers survived. In the additional result the
+objective is `|(2−c)(2b−b²)|/2` with `0≤c≤2` and `(2−c)(b−c)=0`.
+When `c=2` the value is zero for every `b`. When `b=c` the derivative of
+`c(2−c)²/2` is `(2−c)(2−3c)/2`. The maximum is `16/27` at `c=2/3`.
+
+An independent rational oracle with seed `0xE2DAD083` generated 78
+groups of 26 cases. Five families used invertible affine changes of
+coordinates on rectangles and triangles. The others included unbounded
+vertical components, strict endpoints, removed lines, flat restrictions,
+ties across components, absolute values and quadratic sides. All 1,794
+attained extrema agreed exactly. All 234 unbounded or unattained
+requests for an extremum were declined.
+
+Regression tests include a previously accepted upper bound for `y²`
+on `(x−1)(y−x)=0` with `0≤x≤2`. On `x=1` the value is unbounded.
+A separate mutation changes the attaining point while preserving a
+correct value. For the 63 triangles `x,y≥0`, `kx+y≤h` with `1≤k≤7`,
+`1≤h≤9`, the tests check equality in `4kxy≤(kx+y)²≤h²` and reject
+both a wrong witness and a feasible point with a suboptimal value.
+
 ## Exclusion and candidate coverage in the legacy engine
 
 Against `e85931dc` the internal protocol rerun went from 6,752 to 6,755

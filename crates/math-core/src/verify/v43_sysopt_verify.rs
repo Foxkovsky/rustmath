@@ -41,16 +41,10 @@ mod logexp_vbase_v;
 mod opt_bound_v;
 #[path = "v43_sysopt_verify_opt_cs.rs"]
 mod opt_cs_v;
-#[path = "v43_sysopt_verify_opt_ext.rs"]
-mod opt_ext_v;
-#[path = "v43_sysopt_verify_opt_poly.rs"]
-mod opt_poly_v;
 #[path = "v43_sysopt_verify_opt_univar.rs"]
 mod opt_univar_v;
 #[path = "v43_sysopt_verify_opt.rs"]
 mod opt_v;
-#[path = "v43_sysopt_verify_opt_vieta.rs"]
-mod opt_vieta_v;
 #[path = "v43_sysopt_verify_radabs_3sqrt.rs"]
 mod radabs_3sqrt_v;
 #[path = "v43_sysopt_verify_radabs_abs2.rs"]
@@ -88,9 +82,6 @@ pub(crate) fn check_interval(
         return None;
     }
     if let Some(Ok(c)) = opt_v::check(ctx, step) {
-        return Some(Ok(c));
-    }
-    if let Some(Ok(c)) = opt_ext_v::check(ctx, step) {
         return Some(Ok(c));
     }
     if let Some(Ok(c)) = deriv_v::check_interval(ctx, step) {

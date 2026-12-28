@@ -17,8 +17,6 @@
 //! Independently verified by `verify::v43_param_ext_verify`.
 #![forbid(unsafe_code)]
 
-#[path = "fiber_extrema.rs"]
-mod fiber_extrema;
 #[path = "v43_param_ext_build.rs"]
 mod v43_param_ext_build;
 #[path = "v43_param_ext_dom.rs"]

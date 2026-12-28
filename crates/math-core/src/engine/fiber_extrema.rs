@@ -13,7 +13,10 @@ use crate::poly::{
 };
 use core::cmp::Ordering;
 
-use super::v43_param_ext_util::clean_expr;
+use crate::poly::planar::Guards;
+fn clean_expr(expr: Expr) -> Expr {
+    crate::canon::canon(&expr).unwrap_or(expr)
+}
 
 pub(super) fn solve(input: &Expr) -> Option<Expr> {
     let mut task = Task::read(input)?;
@@ -49,8 +52,16 @@ fn project(f: &Fiber, task: &Task<'_>, goal: &Target<'_>) -> Option<UniPoly> {
     f.parameter(&a, goal.parameter)
 }
 
-fn allowed(f: &Fiber, r: &Q) -> Option<bool> {
-    for (op, p) in &f.guards {
+pub(super) struct Extreme {
+    /// None denotes an empty feasible set. An empty list of arguments
+    /// with a value denotes a finite unattained limit.
+    pub value: Option<Q>,
+    pub points: Vec<Q>,
+    flat: bool,
+}
+
+fn allowed(guards: &Guards, r: &Q) -> Option<bool> {
+    for (op, p) in guards {
         if !op.accepts(p.eval_surd(r).ok()?.sign_real().ok()?) {
             return Some(false);
         }
@@ -59,63 +70,81 @@ fn allowed(f: &Fiber, r: &Q) -> Option<bool> {
 }
 
 fn optimize(f: &Fiber, goal: &Target<'_>, p: &UniPoly) -> Option<Expr> {
+    let mut best = search(p, &f.guards, goal.minimum)?;
+    if best.points.is_empty() {
+        return None;
+    }
+    if !goal.arguments {
+        return Some(clean_expr(best.value?.to_expr()));
+    }
+    if best.flat {
+        return Some(f.domain(goal.parameter));
+    }
+    if best.points.len() == 1 {
+        return Some(clean_expr(best.points.pop()?.to_expr()));
+    }
+    let args = best
+        .points
+        .into_iter()
+        .map(|x| clean_expr(x.to_expr()))
+        .collect();
+    Some(Expr::func_call(SymbolId::new("set_list"), 0, args))
+}
+
+pub(super) fn search(p: &UniPoly, guards: &Guards, minimum: bool) -> Option<Extreme> {
     let mut pts = Vec::new();
     let slope = p.derivative().ok()?;
-    for q in f.guards.iter().map(|(_, q)| q).chain([&slope]) {
+    for q in guards.iter().map(|(_, q)| q).chain([&slope]) {
         if q.degree().is_some_and(|d| d > 0) {
             pts.extend(real_cuts(q)?);
         }
     }
     let pts = sort_dedup_surds(pts)?;
-    let open = open_cells(&pts)?
+    let samples = open_cells(&pts)?;
+    let open = samples
         .iter()
-        .map(|r| allowed(f, r))
+        .map(|r| allowed(guards, r))
         .collect::<Option<Vec<_>>>()?;
-    if slope.is_zero() && open.contains(&true) {
-        return Some(if goal.arguments {
-            f.domain(goal.parameter)
-        } else {
-            p.to_expr(goal.parameter)
+    if slope.is_zero()
+        && let Some(i) = open.iter().position(|v| *v)
+    {
+        let v = p.eval_surd(&samples[i]).ok()?;
+        return Some(Extreme {
+            value: Some(v),
+            points: vec![samples[i].clone()],
+            flat: true,
         });
     }
     if let Some(degree) = p.degree().filter(|d| *d > 0) {
         let positive = p.leading_coeff()?.is_positive();
         let lower = positive ^ (degree % 2 == 1);
-        if (open[0] && lower != goal.minimum) || (*open.last()? && positive != goal.minimum) {
+        if (open[0] && lower != minimum) || (*open.last()? && positive != minimum) {
             return None;
         }
     }
-    let mut best = None;
-    let mut winners = Vec::new();
+    let mut best = Extreme {
+        value: None,
+        points: vec![],
+        flat: false,
+    };
     for (i, x) in pts.iter().enumerate() {
-        let included = allowed(f, x)?;
+        let included = allowed(guards, x)?;
         if !included && !open[i] && !open[i + 1] {
             continue;
         }
         let y = p.eval_surd(x).ok()?;
-        let order = match &best {
+        let order = match &best.value {
             None => Ordering::Less,
-            Some(b) if goal.minimum => y.cmp_real(b).ok()?,
+            Some(b) if minimum => y.cmp_real(b).ok()?,
             Some(b) => b.cmp_real(&y).ok()?,
         };
         if order == Ordering::Less {
-            best = Some(y);
-            winners.clear();
+            best.value = Some(y);
+            best.points.clear();
         }
         if included && order != Ordering::Greater {
-            winners.push(clean_expr(x.to_expr()));
+            best.points.push(x.clone());
         }
     }
-    // A best limiting value need not be attained.
-    if winners.is_empty() {
-        return None;
-    }
-    if !goal.arguments {
-        return Some(clean_expr(best?.to_expr()));
-    }
-    if winners.len() == 1 {
-        winners.pop()
-    } else {
-        Some(Expr::func_call(SymbolId::new("set_list"), 0, winners))
-    }
+    Some(best)
 }

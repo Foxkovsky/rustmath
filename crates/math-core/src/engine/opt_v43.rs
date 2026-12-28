@@ -57,8 +57,21 @@ pub(crate) fn try_solve(
         || opts.area_mode()
         || opts.analysis_mode().is_some()
         || opts.method().is_some()
-        || !is_opt_expr(input)
     {
+        return Ok(None);
+    }
+    if let Some((value, point)) = super::planar_extrema::solve(input) {
+        let step = Step::conclusion(
+            RuleId::new("opt_extremum_cert"),
+            input.clone(),
+            value.clone(),
+            Obligation::FunctionAnalysisCheck,
+            Confidence::Proved,
+            point,
+        );
+        return Ok(finalize_step(input, value, step));
+    }
+    if !is_opt_expr(input) {
         return Ok(None);
     }
     if let Some(res) = solve_minmax_ineq(input, opts)? {
@@ -307,9 +320,6 @@ fn finalize_expr(
     step_args: Vec<Expr>,
     sub: Option<SubProof>,
 ) -> Option<(Solution, Report)> {
-    let mut domain = Domain::real();
-    collect_opt_domain(input, &mut domain);
-    collect_opt_domain(&claimed, &mut domain);
     let mut step = Step::transform(
         RuleId::new("opt_extremum_cert"),
         input.clone(),
@@ -321,6 +331,13 @@ fn finalize_expr(
     if let Some(proof) = sub {
         step = step.with_detail(StepDetail::SubProof(Box::new(proof)));
     }
+    finalize_step(input, claimed, step)
+}
+
+fn finalize_step(input: &Expr, claimed: Expr, step: Step) -> Option<(Solution, Report)> {
+    let mut domain = Domain::real();
+    collect_opt_domain(input, &mut domain);
+    collect_opt_domain(&claimed, &mut domain);
     let sol = Solution {
         problem: input.clone(),
         method: MethodId::FunctionAnalyze,

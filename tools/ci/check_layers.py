@@ -28,7 +28,7 @@ ALLOWED = {
     "seedgen": {"math-core", "math-steps"},
 }
 CHECKERS = {"math-cert", "math-cert-legacy"}
-LEGACY_MODULES = {"math-core": 593, "math-cert-legacy": 10, "math-ffi": 11, "math-oracle": 1}
+LEGACY_MODULES = {"math-core": 586, "math-cert-legacy": 10, "math-ffi": 11, "math-oracle": 1}
 PRODUCTS = {"math-kernel", "math-parse", "math-algebra", "rustmath", "math-tutor", "math-mcp"}
 REGISTRY = "registry+https://github.com/rust-lang/crates.io-index"
 CERT_DIRECT = {"malachite-base", "malachite-nz", "serde", "serde_json"}

@@ -29,7 +29,9 @@ pub(super) fn try_solve_opt(
     if let Some(res) = try_bare_opt_or_tuple(input, opts.target_var()) {
         return Ok(Some(res));
     }
-    if let Some(val) = try_chebyshev_minimax(input).or_else(|| super::fiber_extrema::solve(input)) {
+    if let Some(val) =
+        try_chebyshev_minimax(input).or_else(|| super::super::fiber_extrema::solve(input))
+    {
         return Ok(finalize_expr_ans(input, val));
     }
     Ok(None)

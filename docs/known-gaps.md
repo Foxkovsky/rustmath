@@ -148,6 +148,26 @@ blocks this method. An optimizer set includes all ties and preserves
 excluded points. A missing extremum does not become an attained value
 just because a finite one-sided limit exists.
 
+A second group of legacy extrema now shares the same one-dimensional
+search and bound checks. For a polynomial over two coordinates, a
+factored equality is a union of components. Every factor must admit a
+global polynomial graph over one of the axes. All other relations are
+checked on every graph, including strict restrictions and excluded
+points. A positive multiple of an absolute polynomial is supported on
+these graphs. A second route covers intervals between polynomial bounds
+and a quadratic objective in the eliminated coordinate, with constant
+quadratic coefficient. Endpoint and vertex checks must also exclude
+adverse unbounded rays. The returned point establishes attainment.
+The point alone cannot establish global optimality. This scalar result
+does not enumerate all optimizers.
+
+Both routes require the original polynomials to be total and the
+univariate cuts to be representable and complete. A failed component
+or an unattained best limit cannot justify a maximum or minimum.
+Unrestricted auxiliary substitutions and numerical sampling of tangent
+objectives no longer establish a proof. These historical traces use
+`Verified`. See the [measurements](MEASUREMENTS.md#planar-extrema).
+
 For legacy `gcd` and `lcm`, a bare variable and an integer such as
 `gcd(x, 6)` leave the ring ambiguous. Choose `PolyStandard` explicitly
 for the polynomial ring over the integers. Automatic dispatch requires

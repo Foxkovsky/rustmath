@@ -177,3 +177,6 @@ fn a_constant_optimum_has_an_entire_domain_of_arguments() -> Result {
     assert!(!verify(&sol).passed());
     Ok(())
 }
+
+#[path = "parameter_optimization/planar.rs"]
+mod planar;

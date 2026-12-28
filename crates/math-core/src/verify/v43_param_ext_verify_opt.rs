@@ -76,7 +76,7 @@ fn verify_expr_opt(
     ctx: &VerificationContext<'_>,
     claimed: &Expr,
 ) -> Option<Result<Confidence, VerifyFailure>> {
-    if let Some(valid) = super::fiber_extrema::check(ctx.original_problem, claimed) {
+    if let Some(valid) = super::super::fiber_extrema::check(ctx.original_problem, claimed) {
         return Some(if valid {
             Ok(Confidence::Proved)
         } else {

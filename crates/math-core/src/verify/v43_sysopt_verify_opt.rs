@@ -68,6 +68,7 @@ pub(super) fn check(
         return None;
     }
     if check_set_list_argopt(ctx.original_problem, ans)
+        || super::opt_cs_v::check_two_circle_cs(ctx.original_problem, ans)
         || super::opt_univar_v::check_trig_linear_opt(ctx.original_problem, ans, &step.args)
         || super::opt_univar_v::check_convex_sqrt_opt(ctx.original_problem, ans, &step.args)
         || super::opt_bound_v::check_amgm_pow_opt(ctx.original_problem, ans, &step.args)

@@ -14,6 +14,13 @@ pub(super) fn check_interval(
     // The step role and the original AST select the parameter verifier.
     // None may delegate an unrecognized input. An Err is always final.
     let selected = match step.rule.as_str() {
+        _ if super::planar_extrema::applies(step) => {
+            return Some(
+                super::planar_extrema::check(ctx, step)
+                    .map(|()| Confidence::Proved)
+                    .ok_or(VerifyFailure::FunctionAnalysisMismatch),
+            );
+        }
         "param_v43_quad_solve" => super::param_v43_quad_verify::check(ctx, step),
         "param_rad_abs_query"
         | "param_rad_abs_branch"

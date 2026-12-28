@@ -2,10 +2,11 @@
 //! w² to the discriminant. An odd residual would distinguish the roots.
 //! Each monotone open cell requires only its adverse one-sided limit.
 
-use super::super::{
+use super::{
     exact_eval::constant_expr_value,
     interval_roots::{certified_cuts, compare_surds, sorted_critical},
 };
+use crate::poly::planar::Guards;
 
 use crate::ast::{
     Expr,
@@ -51,16 +52,6 @@ pub(super) fn check(input: &Expr, claimed: &Expr) -> Option<bool> {
     Some(true)
 }
 
-fn admissible(f: &Fiber, point: &Q) -> Option<bool> {
-    for (op, q) in &f.guards {
-        let s = q.eval_surd(point).ok()?.sign_real().ok()?;
-        if !op.accepts(s) {
-            return Some(false);
-        }
-    }
-    Some(true)
-}
-
 fn arguments(claimed: &Expr) -> Option<Vec<Q>> {
     if let Expr::FuncCall {
         name,
@@ -80,17 +71,42 @@ fn arguments(claimed: &Expr) -> Option<Vec<Q>> {
     Some(vec![constant_expr_value(claimed)?])
 }
 
-fn prove(f: &Fiber, goal: &Target<'_>, p: &UniPoly, answer: &Expr) -> Option<bool> {
+pub(super) struct Contact {
+    flat: bool,
+    points: Vec<Q>,
+}
+
+/// Verify a weak bound on every admissible cell. Empty branches are
+/// neutral. Attainment may be proved by a different branch.
+pub(super) fn bound(p: &UniPoly, guards: &Guards, minimum: bool, value: &Q) -> Option<Contact> {
     let dp = p.derivative().ok()?;
     let mut pts = certified_cuts(&dp)?;
-    for (_, q) in &f.guards {
+    for (_, q) in guards {
         pts.extend(certified_cuts(q)?);
     }
     let pts = sorted_critical(pts)?;
-    let probes = open_cells(&pts)?;
-    let mut limits = Vec::new();
-    for (i, u) in probes.iter().enumerate() {
-        if !admissible(f, u)? {
+    let mut hit = Contact {
+        flat: false,
+        points: Vec::new(),
+    };
+    let allowed = |x: &Q| -> Option<bool> {
+        for (op, q) in guards {
+            let sign = q.eval_surd(x).ok()?.sign_real().ok()?;
+            if !op.accepts(sign) {
+                return Some(false);
+            }
+        }
+        Some(true)
+    };
+    let check = |x: &Q| -> Option<bool> {
+        let ord = compare_surds(&p.eval_surd(x).ok()?, value)?;
+        if ord == Ordering::Equal {
+            return Some(true);
+        }
+        ((ord == Ordering::Greater) == minimum).then_some(false)
+    };
+    for (i, u) in open_cells(&pts)?.iter().enumerate() {
+        if !allowed(u)? {
             continue;
         }
         let sign = dp.eval_surd(u).ok()?.sign_real().ok()?;
@@ -98,65 +114,51 @@ fn prove(f: &Fiber, goal: &Target<'_>, p: &UniPoly, answer: &Expr) -> Option<boo
             if !dp.is_zero() {
                 return None;
             }
-            return Some(if goal.arguments {
-                *answer == f.domain(goal.parameter)
-            } else {
-                let got = constant_expr_value(answer)?;
-                compare_surds(&p.eval_surd(u).ok()?, &got)? == Ordering::Equal
-            });
+            hit.flat = check(u)?;
+            return Some(hit);
         }
-        // A nonconstant polynomial has no finite limit at infinity.
-        let j = if (sign == Ordering::Greater) == goal.minimum {
+        // On a strictly monotone component check its adverse limit.
+        // A missing finite endpoint means unbounded growth.
+        let j = if (sign == Ordering::Greater) == minimum {
             i.checked_sub(1)?
         } else {
             i
         };
-        limits.push(pts.get(j)?);
+        check(pts.get(j)?)?;
     }
-    compare_claim(f, goal, p, answer, &pts, limits)
+    for x in pts {
+        if allowed(&x)? && check(&x)? {
+            hit.points.push(x);
+        }
+    }
+    Some(hit)
 }
 
-fn compare_claim(
-    f: &Fiber,
-    goal: &Target<'_>,
-    p: &UniPoly,
-    answer: &Expr,
-    pts: &[Q],
-    limits: Vec<&Q>,
-) -> Option<bool> {
-    let mut args = Vec::new();
-    let value = if goal.arguments {
-        args = arguments(answer)?;
-        p.eval_surd(args.first()?).ok()?
-    } else {
+fn prove(f: &Fiber, goal: &Target<'_>, p: &UniPoly, answer: &Expr) -> Option<bool> {
+    let value = if !goal.arguments {
         constant_expr_value(answer)?
-    };
-    let violates = if goal.minimum {
-        Ordering::Less
+    } else if p.degree().is_none_or(|d| d == 0) {
+        Q::from_rat(&p.coeff(0))
     } else {
-        Ordering::Greater
+        p.eval_surd(arguments(answer)?.first()?).ok()?
     };
-    let order = |x: &Q| compare_surds(&p.eval_surd(x).ok()?, &value);
-    for x in limits {
-        if order(x)? == violates {
+    let Some(hit) = bound(p, &f.guards, goal.minimum, &value) else {
+        return Some(false);
+    };
+    if !goal.arguments {
+        return Some(hit.flat || !hit.points.is_empty());
+    }
+    if hit.flat {
+        return Some(*answer == f.domain(goal.parameter));
+    }
+    let args = arguments(answer)?;
+    if args.len() != hit.points.len() {
+        return Some(false);
+    }
+    for (a, b) in args.iter().zip(hit.points) {
+        if compare_surds(a, &b)? != Ordering::Equal {
             return Some(false);
         }
     }
-    let mut count = 0;
-    for x in pts {
-        if !admissible(f, x)? {
-            continue;
-        }
-        let cmp = order(x)?;
-        if cmp == violates {
-            return Some(false);
-        }
-        if cmp == Ordering::Equal {
-            if goal.arguments && compare_surds(args.get(count)?, x)? != Ordering::Equal {
-                return Some(false);
-            }
-            count += 1;
-        }
-    }
-    Some(count > 0 && (!goal.arguments || count == args.len()))
+    Some(!args.is_empty())
 }

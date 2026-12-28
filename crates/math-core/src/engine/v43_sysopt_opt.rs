@@ -15,7 +15,7 @@ use super::common::{
     const_rat, diff_expr, exact_cmp, func_args, intersect_intervals, solve_poly_ineq,
     union_intervals,
 };
-use super::opt_ext;
+
 use super::{build_expr_sol, build_interval_sol};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -67,7 +67,7 @@ pub(super) fn try_solve(
     if let Some(res) = super::opt_bound::try_solve_abs_2d_opt(input) {
         return Ok(Some(res));
     }
-    opt_ext::try_solve_ext(input, opts)
+    Ok(super::opt_cs::try_solve_two_circle_cs(input))
 }
 
 /// O9: `min2(A, B) op min2(C, D)` and `max2(A, B) op max2(C, D)`.

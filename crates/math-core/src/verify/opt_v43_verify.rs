@@ -8,8 +8,6 @@
 
 #[path = "opt_v43_verify_elim.rs"]
 mod elim_cert;
-#[path = "opt_v43_verify_elim_ext.rs"]
-mod elim_ext;
 #[path = "opt_v43_verify_eval_where.rs"]
 mod eval_where_cert;
 #[path = "opt_v43_verify_lift.rs"]

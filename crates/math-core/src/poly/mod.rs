@@ -13,6 +13,7 @@ pub mod mfactor;
 pub mod mgcd;
 pub mod multivar;
 pub(crate) mod parameter;
+pub(crate) mod planar;
 pub(crate) mod quadratic_fiber;
 pub(crate) mod radical;
 pub mod rational;

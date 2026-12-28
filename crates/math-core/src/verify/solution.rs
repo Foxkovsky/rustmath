@@ -277,6 +277,10 @@ pub(crate) fn check_answer(
             Answer::Conic(_) => None,
             _ => Some(VerifyFailure::ConicMismatch),
         },
+        Obligation::FunctionAnalysisCheck if super::planar_extrema::applies(last) => {
+            (!matches!(answer, Answer::Expr(e) if *e == last.after))
+                .then_some(VerifyFailure::FunctionAnalysisMismatch)
+        }
         Obligation::FunctionAnalysisCheck => match answer {
             Answer::FunctionAnalysis(_) => None,
             _ => Some(VerifyFailure::FunctionAnalysisMismatch),
