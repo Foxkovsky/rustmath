@@ -89,6 +89,35 @@ reviewer constructs the obligations and checks the graph structure.
 Each individual section certificate independently proves its bound
 claim. Checking just the endpoint cannot establish the intervening rules.
 
+## Whole derivation replay
+
+The version 1 **derivation envelope** contains the expanded `submission` and
+an ordered array of mathematical `leaves`. Each leaf has its own certificate
+format and version. Supply the expected submission and context separately.
+The decoder rejects duplicate keys, unexpected or missing fields, wrong
+versions and differences in the declared graph. No stored verdict grants
+permission to follow an edge.
+
+1. Rebuild the graph from the expected input. Bind the operands, rule
+   arguments, guards and answer to one ambient space.
+2. Check root coverage if required. Visit links in submission order. A
+   step consumes its comparison then the obligations demanded by its
+   rule. A filter consumes candidate inclusion then agreement with the
+   original solutions. An exclusion consumes its parent implication.
+3. Recompute blocked descendants and consume no evidence for them.
+   Check each successful parent's case coverage before its children.
+4. Check assembly against any supplied answer. Always compare the original
+   with the final answer independently, even after an earlier failure.
+   Require exact exhaustion of the evidence under a shared budget.
+
+The Rust graph interpreter constructs the obligations and composes their
+results. This part of the trust boundary is shared by production and replay.
+`math-cert` checks each real-line or section leaf against the reconstructed
+request without invoking the producer. The envelope certifies the verdict
+about the expanded mathematics. Program expansion, a natural-language
+interpretation and the choice of a suggested repair are outside that claim.
+A repair must carry its own verified derivation.
+
 ## Version 2 real-line replay
 
 `math_cert::real::verify_json` takes a separately constructed `Request`,

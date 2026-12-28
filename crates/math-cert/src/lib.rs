@@ -14,6 +14,7 @@ mod rat;
 pub mod real;
 
 pub use json_guard::reject_duplicate_json_keys;
+pub use program::decode as decode_envelope;
 pub use rat::ExactRat;
 
 /// Explicit resource limits enforced during certificate replay.

@@ -1,12 +1,14 @@
 //! Proof graphs with backward edges, branch-local contexts and independent
 //! endpoint checks. Rebuild the graph and its evidence on every request.
 
+mod snapshot;
 use crate::{
     Budget, Checked, CheckedSection, Error, Expr, Goal, Reason, Result, Section, Session, Status,
     StepCheck, Verdict,
     bind::predicate,
     compose::{call, fold},
     space::Space,
+    step::Rule,
 };
 use math_kernel::op;
 use serde::{Deserialize, Serialize};
@@ -51,6 +53,13 @@ impl Link {
             Self::Step { from, .. } | Self::Filter { from, .. } | Self::Exclude { from, .. } => {
                 *from
             }
+        }
+    }
+
+    fn reason(&self) -> Option<&Reason> {
+        match self {
+            Self::Step { reason, .. } => reason.as_ref(),
+            _ => None,
         }
     }
 
@@ -112,6 +121,7 @@ pub enum ChainIssue {
 /// failed. A correct answer cannot repair a broken proof.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ChainCheck<P = Checked> {
+    submitted: Box<crate::Submission>,
     links: Vec<LinkCheck<P>>,
     cases: Vec<CaseCheck<P>>,
     endpoint: P,
@@ -120,6 +130,11 @@ pub struct ChainCheck<P = Checked> {
 }
 
 impl<P> ChainCheck<P> {
+    /// The expanded input graph, including unreachable links and their guards.
+    pub fn submission(&self) -> &crate::Submission {
+        &self.submitted
+    }
+
     pub fn links(&self) -> &[LinkCheck<P>] {
         &self.links
     }
@@ -143,6 +158,7 @@ impl<P> ChainCheck<P> {
 }
 
 struct Node {
+    rule: Option<Rule>,
     value: Expr,
     guard: Option<Expr>,
     children: Vec<usize>,
@@ -203,13 +219,14 @@ impl<'a, D: Space> Graph<'a, D> {
         }
         let count = chain.steps.len().saturating_add(1);
         b.reserve(count.saturating_mul(size_of::<Node>() + size_of::<LinkCheck<D::Proof>>() + 64))?;
-        let start = session.interpret(&chain.start, b)?;
+        let start = space.read(session, &chain.start, b)?;
         let pred = predicate(&start);
         let goal = chain
             .goal
             .unwrap_or(if pred { Goal::Solutions } else { Goal::Strict });
         validate_goal(goal, pred)?;
         let root = Node {
+            rule: None,
             value: start,
             guard: None,
             children: Vec::new(),
@@ -220,7 +237,7 @@ impl<'a, D: Space> Graph<'a, D> {
         let answer = chain
             .answer
             .as_deref()
-            .map(|text| session.interpret(text, b))
+            .map(|text| space.read(session, text, b))
             .transpose()?;
         let mut graph = Self {
             space,
@@ -232,10 +249,11 @@ impl<'a, D: Space> Graph<'a, D> {
         for link in &chain.steps {
             graph.add(link, b)?;
         }
-        let mut all = Vec::with_capacity(count * 2);
+        let mut all = Vec::with_capacity(count * 3);
         for n in &graph.nodes {
             all.push(n.value.clone());
             all.extend(n.guard.iter().cloned());
+            all.extend(n.rule.as_ref().and_then(|r| r.argument.clone()));
         }
         all.extend(graph.answer.iter().cloned());
         let target = space.target_for(&all, b)?;
@@ -263,7 +281,7 @@ impl<'a, D: Space> Graph<'a, D> {
         }
         let guard = link
             .guard()
-            .map(|s| parent.scope.interpret(s, b))
+            .map(|s| self.space.read(&parent.scope, s, b))
             .transpose()?;
         let scope = if let Some(g) = &guard {
             parent.scope.assuming_expr(g.clone(), b)?
@@ -290,12 +308,14 @@ impl<'a, D: Space> Graph<'a, D> {
             }
             Link::Exclude { .. } => "0=1",
         };
-        let value = scope.interpret(to, b)?;
+        let value = self.space.read(&scope, to, b)?;
+        let rule = Rule::read(self.space, &scope, link.reason(), b)?;
         if predicate(&parent.value) != predicate(&value) {
             return Err(Error::Invalid("a step must preserve the expression kind"));
         }
         parent.children.push(index);
         self.nodes.push(Node {
+            rule,
             value,
             scope,
             guard,
@@ -339,14 +359,14 @@ impl<'a, D: Space> Graph<'a, D> {
         let dest = &self.nodes[index];
         let scope = &dest.scope;
         Ok(match link {
-            Link::Step { goal, reason, .. } => {
+            Link::Step { goal, .. } => {
                 let xs = [source.value.clone(), dest.value.clone()];
                 LinkCheck::Step(Box::new(crate::step::step(
                     self.space,
                     scope,
                     goal.unwrap_or(self.goal),
                     &xs,
-                    reason.as_ref(),
+                    dest.rule.as_ref(),
                     b,
                 )?))
             }
@@ -451,6 +471,7 @@ impl<'a, D: Space> Graph<'a, D> {
             issue.get_or_insert(ChainIssue::IncompleteDerivation {});
         }
         Ok(ChainCheck {
+            submitted: self.snapshot(b)?,
             links,
             cases,
             endpoint,

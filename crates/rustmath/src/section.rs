@@ -167,7 +167,14 @@ impl Session {
             inputs.push(read(y, b)?);
         }
         let system = self.affine_request(&equation, variables, json.is_some(), b)?;
-        self.answer_on(system, &equation, task, &inputs, json, b)
+        let proof = json
+            .map(|s| -> Result<_> {
+                b.input(s.len())?;
+                b.reserve(s.len().saturating_mul(16))?;
+                Ok(section::decode(s)?)
+            })
+            .transpose()?;
+        self.answer_on(system, &equation, task, &inputs, proof, b)
     }
 
     pub(crate) fn prove_on(
@@ -175,6 +182,7 @@ impl Session {
         section: &crate::Section,
         goal: Goal,
         inputs: &[Expr],
+        proof: Option<Certificate>,
         b: &mut Budget,
     ) -> Result<CheckedSection> {
         b.reserve(section.names.len().saturating_mul(size_of::<String>()))?;
@@ -191,7 +199,7 @@ impl Session {
             &section.equation,
             Task::Real { goal },
             inputs,
-            None,
+            proof,
             b,
         )
     }
@@ -202,7 +210,7 @@ impl Session {
         equation: &Expr,
         task: Task,
         inputs: &[Expr],
-        json: Option<&str>,
+        proof: Option<Certificate>,
         b: &mut Budget,
     ) -> Result<CheckedSection> {
         let goal = match task {
@@ -215,10 +223,7 @@ impl Session {
             task,
             inputs: bind::inputs(goal, inputs, b)?,
         };
-        let (certificate, report) = if let Some(json) = json {
-            b.input(json.len())?;
-            b.reserve(json.len().saturating_mul(16))?;
-            let proof = section::decode(json)?;
+        let (certificate, report) = if let Some(proof) = proof {
             let report = replay(&expected, &proof, b)?;
             (proof, report)
         } else {

@@ -102,7 +102,7 @@ impl<S, C, E: Serialize> Replayed<S, C, E> {
 
 pub type Checked = Replayed<Statement, Conclusion, Certificate>;
 
-fn export(value: &impl Serialize, b: &mut Budget) -> Result<String> {
+pub(crate) fn export(value: &impl Serialize, b: &mut Budget) -> Result<String> {
     b.check()?;
     let text = serde_json::to_string(value)
         .map_err(|_| Error::Invariant("could not encode certificate"))?;
@@ -183,9 +183,19 @@ impl Session {
         if let Some(second) = query.right {
             inputs.push(self.parse(second, b)?);
         }
-        let expected = bind::request(self, query.goal, &inputs, b)?;
+        self.recheck(query.goal, &inputs, certificate, b)
+    }
+
+    pub(crate) fn recheck(
+        &self,
+        goal: Goal,
+        inputs: &[Expr],
+        certificate: Certificate,
+        b: &mut Budget,
+    ) -> Result<Checked> {
+        let expected = bind::request(self, goal, inputs, b)?;
         replay(&expected, Some(&certificate), &certificate.witness, b)?;
-        self.finish(&inputs, certificate, b)
+        self.finish(inputs, certificate, b)
     }
 
     pub(crate) fn prove(&self, goal: Goal, inputs: &[Expr], b: &mut Budget) -> Result<Checked> {

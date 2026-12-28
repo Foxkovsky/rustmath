@@ -27,6 +27,7 @@ mod bind;
 mod bounds;
 mod chain;
 mod compose;
+mod derivation;
 mod error;
 mod evaluate;
 mod image;
@@ -53,6 +54,7 @@ pub use analysis::{
 };
 pub use bounds::{Bound, Bounds, BoundsConclusion, CheckedBounds};
 pub use chain::{CaseCheck, Chain, ChainCheck, ChainIssue, Link, LinkCheck};
+pub use derivation::{DerivationCheck, Submission};
 pub use error::{Error, Result};
 pub use evaluate::{Computation, Evaluation};
 pub use image::{CheckedValue, PointInput, PointResult, ValueConclusion, ValueStatement};

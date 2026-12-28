@@ -547,6 +547,39 @@ step. Use `Exclude` to prove that the case contributes no solutions.
 All coordinates, including those in blocked descendants, must occur in
 the coordinate list.
 
+## Replaying a whole derivation
+
+`StepCheck` and `ChainCheck` expose the expanded LaTeX `submission()` and
+`export(budget)`. Keep the question, interpretation, coordinate names,
+system and premises independently of the proof. A successful replay can
+reproduce a **rejection**. Inspect `accepted()` and the individual checks.
+
+```rust
+use rustmath::{DerivationCheck, Goal, Query, Reason, ReasonStatus, Session};
+
+let s = Session::default();
+let b = &mut s.budget();
+let q = Query::compare(Goal::Solutions, "x^2=0", "x=0");
+let step = s.verify_step(q, Some(&Reason::Divide { divisor: "x".into() }), b)?;
+let expected = step.submission().clone();
+let proof = step.export(b)?;
+
+let reader = Session::default();
+let copy = reader.verify_derivation_certificate(&expected, &proof, &mut reader.budget())?;
+assert!(!copy.accepted());
+assert!(matches!(copy, DerivationCheck::Step(s)
+    if s.reason() == ReasonStatus::UnmetCondition));
+# Ok::<(), rustmath::Error>(())
+```
+
+Use `Session::assuming_claim` for expanded premises. On a section use
+`Session::restrict_claim` with the expanded system and ordered variables,
+then `Section::verify_derivation_certificate`. The decoder compares the
+entire submitted graph, including the argument to each rule. Preserve
+its exact expanded spelling. Local definitions and functions are never
+invoked during replay. A corrected step or chain has its own submission
+and its own export. See the [proof boundary](CERTIFICATES.md#whole-derivation-replay).
+
 ## Resources and snapshots
 
 Clone `Session` to fork it. `assuming` and `for_variable` return new

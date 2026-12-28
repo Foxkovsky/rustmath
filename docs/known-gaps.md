@@ -100,7 +100,9 @@ See the [source inventory](MEASUREMENTS.md#checker-isolation) for counts.
   individual boundary points by their full coordinates. An entire lost
   interval may have a witness without a proposed edit. A guarded scalar
   rewrite checks the domain across all components before using the guards.
-  Replay of one leaf establishes only its own mathematical verdict.
+  [Whole derivation replay](CERTIFICATES.md#whole-derivation-replay)
+  composes independently checked leaves using the Rust graph interpreter.
+  There is no separate formal proof of this composition yet.
 
 - The [program interpreter](LATEX.md) supports captured and delayed
   definitions, lexical closures, local bindings, strict lists, composition,

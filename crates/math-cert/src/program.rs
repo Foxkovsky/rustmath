@@ -153,7 +153,10 @@ pub(crate) fn decimal(text: &str, m: &mut Meter<'_>) -> Result<Q> {
     numerator.checked_div(&denominator, m.bits())
 }
 
-pub(crate) fn decode<T: serde::de::DeserializeOwned + Serialize>(
+/// Decode an untrusted JSON envelope with the same strict field and
+/// duplicate-key checks as the built-in formats. This checks only the
+/// encoding. The caller must still check each mathematical claim.
+pub fn decode<T: serde::de::DeserializeOwned + Serialize>(
     json: &str,
     error: &'static str,
 ) -> Result<T> {

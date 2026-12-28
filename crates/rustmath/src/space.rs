@@ -8,10 +8,20 @@ use crate::{ExactReal, Query, ReviewWitness, SectionResult, SectionTask};
 use math_cert::real::Cell;
 use std::sync::Arc;
 
+pub(crate) use sealed::Replayed as LeafProof;
 mod sealed {
-    pub trait Replayed {}
-    impl Replayed for crate::Checked {}
-    impl Replayed for crate::CheckedSection {}
+    use serde::{Serialize, de::DeserializeOwned};
+
+    pub trait Replayed {
+        type Leaf: Serialize + DeserializeOwned;
+        fn leaf(&self) -> &Self::Leaf;
+    }
+    impl<S, C, E: Serialize + DeserializeOwned> Replayed for crate::Replayed<S, C, E> {
+        type Leaf = E;
+        fn leaf(&self) -> &E {
+            self.certificate()
+        }
+    }
 }
 
 /// Status of a replayed claim, including conclusions over several charts.
@@ -169,7 +179,21 @@ impl Session {
     /// derivations. Only a successful query establishes a usable projection.
     pub fn restrict(&self, section: &str, variables: &[&str], b: &mut Budget) -> Result<Section> {
         let names = self.coordinate_names(variables, false, b)?;
-        let equation = self.interpret(section, b)?;
+        self.bind_section(self.interpret(section, b)?, names, b)
+    }
+
+    /// Reconstruct an already expanded system without running the session's program.
+    pub fn restrict_claim(
+        &self,
+        section: &str,
+        variables: &[&str],
+        b: &mut Budget,
+    ) -> Result<Section> {
+        let names = self.coordinate_names(variables, true, b)?;
+        self.bind_section(self.parse(section, b)?, names, b)
+    }
+
+    fn bind_section(&self, equation: Expr, names: Vec<String>, b: &mut Budget) -> Result<Section> {
         let section = Section {
             session: self.clone(),
             equation,
@@ -183,6 +207,9 @@ impl Session {
 pub(crate) trait Space {
     type Proof: Evidence;
     fn session(&self) -> &Session;
+    fn read(&self, scope: &Session, text: &str, b: &mut Budget) -> Result<Expr> {
+        scope.interpret(text, b)
+    }
     fn target_for(&self, inputs: &[Expr], b: &mut Budget) -> Result<Option<Arc<str>>>;
     fn establish(
         &self,
@@ -236,6 +263,6 @@ impl Space for Section {
         b: &mut Budget,
     ) -> Result<Self::Proof> {
         self.target_for(xs, b)?;
-        scope.prove_on(self, goal, xs, b)
+        scope.prove_on(self, goal, xs, None, b)
     }
 }

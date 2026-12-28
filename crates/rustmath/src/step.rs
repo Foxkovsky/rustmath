@@ -1,5 +1,6 @@
 //! Check a mathematical statement independently of a named justification.
 
+mod rule;
 use crate::{
     Budget, Checked, CheckedSection, Error, Expr, Goal, Query, Result, Section, Session, Status,
     Verdict,
@@ -7,6 +8,7 @@ use crate::{
     space::{Evidence, Space},
 };
 use math_kernel::op;
+pub(crate) use rule::Rule;
 use serde::{Deserialize, Serialize};
 
 /// A precise claim about the transformation. Terms are LaTeX.
@@ -52,6 +54,7 @@ pub struct Obligation<P = Checked> {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct StepCheck<P = Checked> {
+    submitted: Box<crate::Submission>,
     statement: P,
     reverse: bool,
     reason: ReasonStatus,
@@ -59,6 +62,11 @@ pub struct StepCheck<P = Checked> {
 }
 
 impl<P: Verdict> StepCheck<P> {
+    /// The expanded transformation and named reason bound by `export`.
+    pub fn submission(&self) -> &crate::Submission {
+        &self.submitted
+    }
+
     pub fn statement(&self) -> &P {
         &self.statement
     }
@@ -110,8 +118,25 @@ pub(crate) fn verify<D: Space>(
     reason: Option<&Reason>,
     b: &mut Budget,
 ) -> Result<StepCheck<D::Proof>> {
-    let inputs = query.parse(space.session(), b)?;
-    step(space, space.session(), query.goal, &inputs, reason, b)
+    let scope = space.session();
+    let mut inputs = vec![space.read(scope, query.left, b)?];
+    if let Some(s) = query.right {
+        inputs.push(space.read(scope, s, b)?);
+    }
+    let rule = Rule::read(space, scope, reason, b)?;
+    // A named rule can supply the only free symbol of a constant comparison.
+    let operands = inputs.len();
+    inputs.extend(rule.as_ref().and_then(|r| r.argument.clone()));
+    let mut local = scope.clone();
+    local.variable = space.target_for(&inputs, b)?;
+    step(
+        space,
+        &local,
+        query.goal,
+        &inputs[..operands],
+        rule.as_ref(),
+        b,
+    )
 }
 
 pub(crate) fn step<D: Space>(
@@ -119,7 +144,7 @@ pub(crate) fn step<D: Space>(
     session: &Session,
     goal: Goal,
     xs: &[Expr],
-    reason: Option<&Reason>,
+    reason: Option<&Rule>,
     b: &mut Budget,
 ) -> Result<StepCheck<D::Proof>> {
     if goal == Goal::Derivative {
@@ -149,6 +174,7 @@ pub(crate) fn step<D: Space>(
         outcome = ReasonStatus::NotEstablished;
     }
     Ok(StepCheck {
+        submitted: rule::submission(&statement, reason, b)?,
         statement,
         reverse,
         reason: outcome,
@@ -203,12 +229,13 @@ fn form(ok: bool) -> ReasonStatus {
 impl<D: Space> Audit<'_, D> {
     fn check(
         &mut self,
-        rule: &Reason,
+        resolved: &Rule,
         from: &Expr,
         to: &Expr,
         b: &mut Budget,
     ) -> Result<ReasonStatus> {
         use Reason::*;
+        let rule = &resolved.name;
         let a = match rule {
             SignTable {} => return Ok(ReasonStatus::Accepted),
             Identity {} => return Ok(form(from.structural_eq(to, b)?)),
@@ -240,7 +267,7 @@ impl<D: Space> Audit<'_, D> {
             return self.check_sides(&a, &d, &Action::Keep, self.session, b);
         }
         let domain = a.domain(b)?;
-        let operation = self.operation(rule, &a, reversed, b)?;
+        let operation = self.operation(resolved, &a, reversed, b)?;
         if let Some((label, test)) = operation.obligation {
             let proof =
                 self.space
@@ -286,23 +313,24 @@ impl<D: Space> Audit<'_, D> {
 
     fn operation(
         &self,
-        rule: &Reason,
+        resolved: &Rule,
         a: &Sides<'_>,
         reversed: bool,
         b: &mut Budget,
     ) -> Result<Operation> {
         let forward = self.goal == Goal::Implies && a.op == op::EQ;
+        let rule = &resolved.name;
         match rule {
-            Reason::Add { term } => {
-                let t = self.session.interpret(term, b)?;
+            Reason::Add { .. } => {
+                let t = resolved.argument()?;
                 let obligation = Some(("defined_addend", defined(&t, b)?));
                 Ok(Operation {
                     action: Action::Binary(op::ADD, t),
                     obligation,
                 })
             }
-            Reason::Multiply { factor } | Reason::Divide { divisor: factor } => {
-                let t = self.session.interpret(factor, b)?;
+            Reason::Multiply { .. } | Reason::Divide { .. } => {
+                let t = resolved.argument()?;
                 let div = matches!(rule, Reason::Divide { .. });
                 let test = if !a.equation() {
                     if reversed {
