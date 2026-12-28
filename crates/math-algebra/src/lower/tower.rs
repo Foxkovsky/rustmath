@@ -149,6 +149,22 @@ pub(super) struct Quotient {
 }
 
 impl Quotient {
+    pub(super) fn constant_rational(&self, b: &mut Budget) -> Result<Option<Q>> {
+        if self.num.0.is_empty() {
+            return Ok(Some(Q::zero()));
+        }
+        if self.num.0.len() == 1
+            && self.den.0.len() == 1
+            && let (Some(p), Some(q)) = (self.num.0.get(&0), self.den.0.get(&0))
+            && p.is_constant()
+            && q.is_constant()
+            && !q.is_zero()
+        {
+            return Ok(Some(p.coefficient(0).div(&q.coefficient(0), b)?));
+        }
+        Ok(None)
+    }
+
     pub(super) fn duplicate(&self, b: &mut Budget) -> Result<Self> {
         b.reserve(128 + self.squares.len() * size_of::<Generator>())?;
         let mut squares = Vec::with_capacity(self.squares.len());

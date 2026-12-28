@@ -1,6 +1,7 @@
 //! Independent evaluation of the submitted program. Numerators stay
 //! unreduced. Definedness travels alongside them even for zero powers.
 
+mod exp;
 mod logarithm;
 mod radical;
 mod same_base;
@@ -97,6 +98,8 @@ pub(super) enum Value {
     Scalar(Scalar),
     SameBase(Box<same_base::SameBase>),
     Radical(Box<radical::Radical>),
+    Exp(Box<exp::Exp>),
+    Factored(Box<exp::Factored>),
     Log(Box<logarithm::Log>),
     Predicate(Vec<State>),
     Reals,
@@ -133,6 +136,41 @@ fn logic(op: Op, l: State, r: State) -> State {
     }
 }
 
+pub(super) fn mask_from_dependency(
+    dependency: &Value,
+    valid: &mut [bool],
+    line: &dyn SignDomain,
+    m: &mut Meter<'_>,
+) -> Result<()> {
+    let intersect = |valid: &mut [bool], mask: Vec<bool>| {
+        for (v, ok) in valid.iter_mut().zip(mask) {
+            *v &= ok;
+        }
+    };
+    match dependency {
+        Value::SameBase(x) => intersect(valid, x.defined_mask(line, m)?),
+        Value::Exp(x) => intersect(valid, x.defined_mask(line, m)?),
+        Value::Factored(x) => intersect(valid, x.defined_mask(line, m)?),
+        Value::Radical(x) => restrict(valid, &x.scale),
+        Value::Scalar(arg) if arg.form == Form::PLAIN => {
+            for (v, ok) in valid.iter_mut().zip(&arg.valid) {
+                *v &= *ok;
+            }
+            restrict(valid, &line.signs(&arg.q, m)?);
+        }
+        Value::Scalar(arg) => {
+            let mask = arg
+                .signs(line, m)?
+                .into_iter()
+                .map(|s| s.is_some())
+                .collect();
+            intersect(valid, mask);
+        }
+        _ => return Err(CertError::UnsupportedOperator),
+    }
+    Ok(())
+}
+
 fn require(
     value: &Value,
     operands: &[&Value],
@@ -143,31 +181,28 @@ fn require(
     let mut valid = vec![true; line.len()];
     for dependency in operands {
         m.pay(line.len(), 0)?;
-        if let Value::SameBase(x) = dependency {
-            for (v, ok) in valid.iter_mut().zip(x.defined_mask(line, m)?) {
-                *v &= ok;
-            }
-            continue;
-        }
-        if let Value::Radical(x) = dependency {
-            restrict(&mut valid, &x.scale);
-            continue;
-        }
-        let Value::Scalar(arg) = dependency else {
-            return Err(CertError::UnsupportedOperator);
-        };
-        for (v, ok) in valid.iter_mut().zip(&arg.valid) {
-            *v &= *ok;
-        }
-        restrict(&mut valid, &line.signs(&arg.q, m)?);
+        mask_from_dependency(dependency, &mut valid, line, m)?;
     }
+    let apply_mask = |dst: &mut [bool]| {
+        for (v, &ok) in dst.iter_mut().zip(&valid) {
+            *v &= ok;
+        }
+    };
     Ok(match value {
         Value::SameBase(x) => {
             let mut out = x.duplicate(m)?;
-            for (v, ok) in out.valid.iter_mut().zip(valid) {
-                *v &= ok;
-            }
+            apply_mask(&mut out.valid);
             Value::SameBase(Box::new(out))
+        }
+        Value::Exp(x) => {
+            let mut out = x.duplicate(m)?;
+            apply_mask(&mut out.valid);
+            Value::Exp(Box::new(out))
+        }
+        Value::Factored(x) => {
+            let mut out = x.duplicate(m)?;
+            apply_mask(&mut out.valid);
+            Value::Factored(Box::new(out))
         }
         Value::Radical(x) => {
             let mut out = x.duplicate(m)?;
@@ -180,9 +215,7 @@ fn require(
         }
         Value::Scalar(x) => {
             let mut out = x.duplicate(m)?;
-            for (v, ok) in out.valid.iter_mut().zip(valid) {
-                *v &= ok;
-            }
+            apply_mask(&mut out.valid);
             Value::Scalar(out)
         }
         Value::Predicate(test) => Value::Predicate(
@@ -195,8 +228,26 @@ fn require(
     })
 }
 
+fn element_reals(value: &Value, line: &dyn SignDomain, m: &mut Meter<'_>) -> Result<Value> {
+    let to_state = |ok: bool| if ok { True } else { Undefined };
+    let states = match value {
+        Value::Log(x) => x.domain().map(to_state).collect(),
+        Value::SameBase(x) => x.defined_mask(line, m)?.into_iter().map(to_state).collect(),
+        Value::Exp(x) => x.defined_mask(line, m)?.into_iter().map(to_state).collect(),
+        Value::Factored(x) => x.defined_mask(line, m)?.into_iter().map(to_state).collect(),
+        Value::Radical(x) => x.scale.iter().map(|&s| to_state(s != 0)).collect(),
+        Value::Scalar(x) => x
+            .signs(line, m)?
+            .iter()
+            .map(|v| to_state(v.is_some()))
+            .collect(),
+        _ => return Err(CertError::UnsupportedOperator),
+    };
+    Ok(Value::Predicate(states))
+}
+
 fn apply(op: Op, args: &[&Value], line: &dyn SignDomain, m: &mut Meter<'_>) -> Result<Value> {
-    use Value::{Predicate as B, Reals, Scalar as S};
+    use Value::{Predicate as B, Reals};
     let result = match (op, args) {
         (Op::Ln, [x]) => Value::Log(Box::new(logarithm::Log::read(x, None, line, m)?)),
         (Op::Log, [b, x]) => Value::Log(Box::new(logarithm::Log::read(x, Some(b), line, m)?)),
@@ -208,20 +259,7 @@ fn apply(op: Op, args: &[&Value], line: &dyn SignDomain, m: &mut Meter<'_>) -> R
         (Op::Negate, [a @ Value::Log(_)]) => {
             Value::Log(Box::new(logarithm::Log::product(op, a, None, line, m)?))
         }
-        (Op::Element, [Value::Log(x), Reals]) => B(x
-            .domain()
-            .map(|valid| if valid { True } else { Undefined })
-            .collect()),
-        (Op::Element, [Value::SameBase(x), Reals]) => B(x
-            .defined_mask(line, m)?
-            .into_iter()
-            .map(|ok| if ok { True } else { Undefined })
-            .collect()),
-        (Op::Element, [Value::Radical(x), Reals]) => B(x
-            .scale
-            .iter()
-            .map(|&s| if s == 0 { Undefined } else { True })
-            .collect()),
+        (Op::Element, [x, Reals]) => element_reals(x, line, m)?,
         (Op::Require, [value, rest @ ..]) if !rest.is_empty() => require(value, rest, line, m)?,
         (
             Op::Equal | Op::NotEqual | Op::Less | Op::LessEqual | Op::Greater | Op::GreaterEqual,
@@ -231,11 +269,6 @@ fn apply(op: Op, args: &[&Value], line: &dyn SignDomain, m: &mut Meter<'_>) -> R
             .into_iter()
             .map(|value| value.test(op))
             .collect::<Result<_>>()?),
-        (Op::Element, [S(x), Reals]) => B(x
-            .signs(line, m)?
-            .iter()
-            .map(|v| if v.is_some() { True } else { Undefined })
-            .collect()),
         (Op::Not, [B(v)]) => B(v.iter().copied().map(not).collect()),
         (Op::And | Op::Or | Op::Implies | Op::Equivalent, [B(a), B(d)]) => {
             B(a.iter().zip(d).map(|(x, y)| logic(op, *x, *y)).collect())
@@ -318,8 +351,14 @@ pub(super) fn node(
     // A squared radical could otherwise masquerade as an ordinary
     // quotient with a closed endpoint. This rule assumes an open domain.
     if open_domain
-        && (matches!(&v, Value::Radical(_) | Value::SameBase(_) | Value::Log(_))
-            || matches!(&v,Value::Scalar(s) if s.form.partial()))
+        && (matches!(
+            &v,
+            Value::Radical(_)
+                | Value::SameBase(_)
+                | Value::Exp(_)
+                | Value::Factored(_)
+                | Value::Log(_)
+        ) || matches!(&v,Value::Scalar(s) if s.form.partial()))
     {
         return Err(CertError::UnsupportedOperator);
     }

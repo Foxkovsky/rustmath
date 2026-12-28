@@ -56,6 +56,17 @@ impl Radical {
         Ok(out)
     }
 
+    pub(super) fn constant_rational(&self, m: &mut Meter<'_>) -> Result<Option<Q>> {
+        if self.p.is_empty() {
+            return Ok(Some(Q::zero()));
+        }
+        if self.p.len() == 1 && self.q.len() == 1 && self.p[0].len() <= 1 && self.q[0].len() == 1 {
+            let num = self.p[0].first().cloned().unwrap_or_else(Q::zero);
+            return Ok(Some(num.checked_div(&self.q[0][0], m.bits())?));
+        }
+        Ok(None)
+    }
+
     pub(super) fn duplicate(&self, m: &mut Meter<'_>) -> Result<Self> {
         let count = self.levels.len();
         m.pay(count + 1, 128 + count * size_of::<Level>())?;
@@ -343,6 +354,9 @@ impl Value {
         m: &mut Meter<'_>,
     ) -> Result<Self> {
         use Value::{Radical as R, SameBase as SB, Scalar as S};
+        if let Some(v) = super::exp::alg::try_arithmetic(op, args, line, m)? {
+            return Ok(v);
+        }
         let mut a = match (op, args) {
             (Op::Add | Op::Subtract | Op::Multiply | Op::Divide, [S(x), S(y)])
                 if x.form == Form::PLAIN && y.form == Form::PLAIN =>
@@ -403,6 +417,8 @@ impl Value {
         match self {
             Value::Scalar(s) => s.signs(line, m),
             Value::SameBase(x) => x.signs(line, m),
+            Value::Exp(x) => x.signs(line, m),
+            Value::Factored(x) => x.signs(line, m),
             Value::Log(x) => x.signs(m),
             Value::Radical(x) => Ok(x
                 .signed(line, m)?
@@ -422,6 +438,11 @@ impl Value {
     ) -> Result<Vec<OrderingCell>> {
         if matches!(self, Value::Log(_)) || matches!(r, Value::Log(_)) {
             return super::logarithm::Log::compare(self, r, line, m);
+        }
+        if matches!(self, Value::Exp(_) | Value::Factored(_))
+            || matches!(r, Value::Exp(_) | Value::Factored(_))
+        {
+            return super::exp::Exp::compare_values(self, r, line, m);
         }
         if let (Value::Scalar(a), Value::Scalar(b)) = (self, r) {
             return a.compare(b, line, m);

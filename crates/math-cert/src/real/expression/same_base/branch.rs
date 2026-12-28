@@ -12,7 +12,7 @@ pub(super) enum BranchOut {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct Branch {
+pub(in crate::real::expression) struct Branch {
     pub(super) num: P,
     pub(super) den: P,
     pub(super) guards: Vec<P>,
@@ -85,7 +85,11 @@ impl Branch {
         }))
     }
 
-    pub(super) fn push_guard(guards: &mut Vec<P>, p: &[Q], m: &mut Meter<'_>) -> Result<bool> {
+    pub(in crate::real::expression) fn push_guard(
+        guards: &mut Vec<P>,
+        p: &[Q],
+        m: &mut Meter<'_>,
+    ) -> Result<bool> {
         if p.is_empty() {
             return Ok(false);
         }
@@ -201,17 +205,17 @@ impl Branch {
     }
 }
 
-pub(super) fn poly_deg(p: &[Q]) -> usize {
+pub(in crate::real::expression) fn poly_deg(p: &[Q]) -> usize {
     p.len().saturating_sub(1)
 }
 
-pub(super) fn unit_monomial(deg: usize) -> P {
+pub(in crate::real::expression) fn unit_monomial(deg: usize) -> P {
     let mut cs = vec![Q::zero(); deg + 1];
     cs[deg] = Q::one();
     cs
 }
 
-fn monic(p: &[Q], m: &mut Meter<'_>) -> Result<P> {
+pub(in crate::real::expression) fn monic(p: &[Q], m: &mut Meter<'_>) -> Result<P> {
     let Some(lead) = p.last() else {
         return Ok(vec![]);
     };

@@ -33,7 +33,7 @@ impl RootBox {
     }
 }
 
-fn cauchy_bound(p: &[Q], m: &mut Meter<'_>) -> Result<Q> {
+pub(in crate::real::expression) fn cauchy_bound(p: &[Q], m: &mut Meter<'_>) -> Result<Q> {
     let lead = p
         .last()
         .filter(|c| !c.is_zero())
@@ -134,7 +134,7 @@ fn isolate_positive_roots(p: &[Q], m: &mut Meter<'_>) -> Result<Vec<RootBox>> {
     Ok(roots)
 }
 
-pub(super) fn has_positive_roots(p: &[Q], m: &mut Meter<'_>) -> Result<bool> {
+pub(in crate::real::expression) fn has_positive_roots(p: &[Q], m: &mut Meter<'_>) -> Result<bool> {
     let s = strip_zero_roots(p);
     if s.len() <= 1 {
         return Ok(false);

@@ -5,6 +5,7 @@ use crate::{Binary, Error, Fraction, Partition, Poly, Q, Result};
 use math_kernel::{Budget, Expr, Id, Namespace, Term, op};
 use std::collections::{BTreeSet, HashMap};
 
+mod exp;
 mod logarithm;
 mod power;
 mod same_base;
@@ -14,6 +15,8 @@ use power::Form;
 #[derive(Debug)]
 enum Item {
     Log(Box<logarithm::Log>),
+    Exp(Box<exp::Exp>),
+    Factored(Box<exp::Factored>),
     SameBase(Box<same_base::SameBase>),
     Quadratic(Box<tower::Quotient>),
     Value(Form, Fraction),
@@ -57,6 +60,11 @@ impl Cover {
         if matches!(a, Item::Log(_)) || matches!(d, Item::Log(_)) {
             return self.log_order(a, d, b);
         }
+        if matches!(a, Item::Exp(_) | Item::Factored(_))
+            || matches!(d, Item::Exp(_) | Item::Factored(_))
+        {
+            return exp::Exp::compare(self, a, d, b);
+        }
         if matches!(a, Item::SameBase(_)) || matches!(d, Item::SameBase(_)) {
             if let Item::SameBase(sb) = a {
                 sb.domain_cuts(self, b)?;
@@ -92,11 +100,15 @@ impl Cover {
     }
 
     fn power(&mut self, a: &Item, exponent: &Item, b: &mut Budget) -> Result<Item> {
-        let e = exponent
-            .plain()?
-            .as_scalar(b)?
-            .ok_or(Error::Unsupported("the exponent must be constant"))?;
-        self.raise(a, &e, b)
+        if matches!(a, Item::Exp(_) | Item::Factored(_)) {
+            return exp::Exp::from_power(self, a, exponent, b);
+        }
+        if let Ok(f) = exponent.plain()
+            && let Some(e) = f.as_scalar(b)?
+        {
+            return self.raise(a, &e, b);
+        }
+        exp::Exp::from_power(self, a, exponent, b)
     }
 
     fn require(&mut self, value: &Item, operands: &[&Item], b: &mut Budget) -> Result<Item> {
@@ -104,11 +116,21 @@ impl Cover {
             Item::Value(form, f) => Item::Value(*form, f.duplicate(b)?),
             Item::SameBase(x) => Item::SameBase(Box::new(x.duplicate(b)?)),
             Item::Quadratic(x) => Item::Quadratic(Box::new(x.duplicate(b)?)),
+            Item::Exp(x) => Item::Exp(Box::new(x.duplicate(b)?)),
+            Item::Factored(x) => Item::Factored(Box::new(x.duplicate(b)?)),
             Item::Predicate => Item::Predicate,
             Item::Reals => Item::Reals,
             Item::Log(_) => return Err(Error::Unsupported("logarithmic restriction")),
         };
         for operand in operands {
+            if let Item::Exp(e) = operand {
+                e.domain_cuts(self, b)?;
+                continue;
+            }
+            if let Item::Factored(f) = operand {
+                f.domain_cuts(self, b)?;
+                continue;
+            }
             if let Item::SameBase(sb) = operand {
                 sb.domain_cuts(self, b)?;
                 self.needs_sign_domain = true;
@@ -170,18 +192,61 @@ impl Cover {
         }
     }
 
-    fn call(&mut self, name: &str, args: &[&Item], b: &mut Budget) -> Result<Item> {
-        use Item::{Predicate, Reals, Value};
-        let fraction = match (name, args) {
-            (op::LN, [x]) => return self.logarithm(x, None, b),
-            (op::LOG, [base, x]) => return self.logarithm(x, Some(base), b),
+    fn try_call_transcendental(
+        &mut self,
+        name: &str,
+        args: &[&Item],
+        b: &mut Budget,
+    ) -> Result<Option<Item>> {
+        let is_exp = |x: &Item| matches!(x, Item::Exp(_) | Item::Factored(_));
+        let out = match (name, args) {
+            (op::LN, [x]) => self.logarithm(x, None, b)?,
+            (op::LOG, [base, x]) => self.logarithm(x, Some(base), b)?,
             (op::DIV | op::MUL, [a, d])
                 if matches!(a, Item::Log(_)) || matches!(d, Item::Log(_)) =>
             {
-                return Self::log_product(name, a, Some(d), b);
+                Self::log_product(name, a, Some(d), b)?
             }
-            (op::NEG, [a @ Item::Log(_)]) => return Self::log_product(name, a, None, b),
-            (op::IN, [Item::Log(_), Reals]) => return Ok(Predicate),
+            (op::NEG, [a @ Item::Log(_)]) => Self::log_product(name, a, None, b)?,
+            (op::IN, [Item::Log(_), Item::Reals]) => Item::Predicate,
+            (op::ADD | op::SUB | op::MUL | op::DIV, [a, d]) if is_exp(a) || is_exp(d) => {
+                exp::Exp::combine(self, name, a, d, b)?
+            }
+            (op::NEG, [Item::Exp(e)]) => Item::Exp(Box::new(e.duplicate(b)?.negate(b)?)),
+            (op::NEG, [Item::Factored(f)]) => Item::Factored(Box::new(f.duplicate(b)?.negate())),
+            (op::SQRT, [x]) if is_exp(x) => {
+                let half = Item::Value(Form::PLAIN, Fraction::constant(Q::ratio(1, 2)?));
+                exp::Exp::from_power(self, x, &half, b)?
+            }
+            (op::ROOT, [n, x]) if is_exp(x) => {
+                let Some(k) = n.plain()?.as_scalar(b)?.and_then(|q| q.integer()) else {
+                    return Err(Error::Unsupported("root degree must be positive integer"));
+                };
+                if k <= 0 {
+                    return Err(Error::Unsupported("root degree must be positive integer"));
+                }
+                let frac = Item::Value(Form::PLAIN, Fraction::constant(Q::ratio(1, k)?));
+                exp::Exp::from_power(self, x, &frac, b)?
+            }
+            (op::IN, [Item::Exp(e), Item::Reals]) => {
+                e.domain_cuts(self, b)?;
+                Item::Predicate
+            }
+            (op::IN, [Item::Factored(f), Item::Reals]) => {
+                f.domain_cuts(self, b)?;
+                Item::Predicate
+            }
+            _ => return Ok(None),
+        };
+        Ok(Some(out))
+    }
+
+    fn call(&mut self, name: &str, args: &[&Item], b: &mut Budget) -> Result<Item> {
+        use Item::{Predicate, Reals, Value};
+        if let Some(out) = self.try_call_transcendental(name, args, b)? {
+            return Ok(out);
+        }
+        let fraction = match (name, args) {
             (op::ADD | op::SUB | op::MUL | op::DIV, [a, d])
                 if a.plain().is_err() || d.plain().is_err() =>
             {
@@ -363,6 +428,8 @@ fn finish(
         None => match lhs {
             Item::SameBase(sb) => sb.cuts(&mut set, b)?,
             Item::Quadratic(x) => x.cuts(&mut set, b)?,
+            Item::Exp(e) => e.cuts(&mut set, b)?,
+            Item::Factored(f) => f.cuts(&mut set, b)?,
             Item::Value(_, f) => {
                 set.domain(&f, b)?;
                 set.add(f.numerator(), b)?;

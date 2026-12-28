@@ -1,0 +1,279 @@
+//! Independent ratio and scale alignment helpers for `Exp` in `math-cert`.
+use super::super::{CertError, Meter, Op, Q, Result, SignDomain};
+use super::Exp;
+use super::alg::{
+    affine_relation, alg_binary, alg_defined_mask, alg_scale, copy_alg, intersect_valid,
+    is_identically_zero, zero_alg,
+};
+use super::poly::{
+    MAX_ALIGN_SCALE, exact_log_int, parse_affine_align, rat_pow_checked, subst_monomial,
+    unit_monomial,
+};
+use crate::poly_q;
+
+pub(super) fn absorb_scale_into_ratio(
+    e: &mut Exp,
+    line: &dyn SignDomain,
+    m: &mut Meter<'_>,
+) -> Result<Option<u32>> {
+    if e.scale_base == Q::one() || is_identically_zero(&e.scale_exp, line, m)? {
+        let s_def = alg_defined_mask(&e.scale_exp, line, m)?;
+        e.valid = intersect_valid(&e.valid, &s_def, m)?;
+        e.scale_base = Q::one();
+        *e.scale_exp = zero_alg(line);
+        return Ok(Some(1));
+    }
+    if e.ratio_base == Q::one() {
+        return Ok(None);
+    }
+    let Some(k) = exact_log_int(&e.scale_base, &e.ratio_base, m)? else {
+        return Ok(None);
+    };
+    let Some((alpha, beta)) = affine_relation(&e.ratio_exp, &e.scale_exp, line, m)? else {
+        return Ok(None);
+    };
+    let bits = m.bits();
+    let kq = Q::from_pair(k, 1, bits)?;
+    let prod_alpha = alpha.checked_mul(&kq, bits)?;
+    let prod_beta = beta.checked_mul(&kq, bits)?;
+    let Some((u, v, beta_int)) = parse_affine_align(&prod_alpha, &prod_beta) else {
+        return Ok(None);
+    };
+    let Some(c_shift) = rat_pow_checked(&e.ratio_base, beta_int, m)? else {
+        return Ok(None);
+    };
+    let s_def = alg_defined_mask(&e.scale_exp, line, m)?;
+    e.valid = intersect_valid(&e.valid, &s_def, m)?;
+    if v > 1 {
+        rescale_ratio(e, v, line, m)?;
+    }
+    let mag = u.unsigned_abs() as usize;
+    if u > 0 {
+        e.num = poly_q::poly_scale(&c_shift, &m.product(&e.num, &unit_monomial(mag))?, bits)?;
+    } else {
+        e.num = poly_q::poly_scale(&c_shift, &e.num, bits)?;
+        e.den = m.product(&e.den, &unit_monomial(mag))?;
+    }
+    e.scale_base = Q::one();
+    *e.scale_exp = zero_alg(line);
+    Ok(Some(v))
+}
+
+pub(super) fn rescale_ratio(
+    e: &mut Exp,
+    v: u32,
+    line: &dyn SignDomain,
+    m: &mut Meter<'_>,
+) -> Result<()> {
+    let vi = v as i32;
+    let (Some((n, _)), Some((d, _))) = (
+        subst_monomial(&e.num, &Q::one(), vi, m)?,
+        subst_monomial(&e.den, &Q::one(), vi, m)?,
+    ) else {
+        return Err(CertError::UnsupportedOperator);
+    };
+    let mut gs = Vec::with_capacity(e.guards.len());
+    for g in &e.guards {
+        let Some((gp, _)) = subst_monomial(g, &Q::one(), vi, m)? else {
+            return Err(CertError::UnsupportedOperator);
+        };
+        gs.push(gp);
+    }
+    e.num = n;
+    e.den = d;
+    e.guards = gs;
+    let inv = Q::from_pair(1, i64::from(v), m.bits())?;
+    *e.ratio_exp = alg_scale(&e.ratio_exp, &inv, line, m)?;
+    Ok(())
+}
+
+pub(super) fn align_ratios(
+    lhs: &mut Exp,
+    rhs: &mut Exp,
+    line: &dyn SignDomain,
+    m: &mut Meter<'_>,
+) -> Result<bool> {
+    if lhs.ratio_base == Q::one() {
+        let def = alg_defined_mask(&lhs.ratio_exp, line, m)?;
+        lhs.valid = intersect_valid(&lhs.valid, &def, m)?;
+        lhs.ratio_base = rhs.ratio_base.clone();
+        *lhs.ratio_exp = copy_alg(&rhs.ratio_exp, m)?;
+        return Ok(true);
+    }
+    if rhs.ratio_base == Q::one() {
+        let def = alg_defined_mask(&rhs.ratio_exp, line, m)?;
+        rhs.valid = intersect_valid(&rhs.valid, &def, m)?;
+        rhs.ratio_base = lhs.ratio_base.clone();
+        *rhs.ratio_exp = copy_alg(&lhs.ratio_exp, m)?;
+        return Ok(true);
+    }
+    if lhs.ratio_base != rhs.ratio_base {
+        return Ok(false);
+    }
+    let Some((alpha, beta)) = affine_relation(&lhs.ratio_exp, &rhs.ratio_exp, line, m)? else {
+        return Ok(false);
+    };
+    let Some((u, v, beta_int)) = parse_affine_align(&alpha, &beta) else {
+        return Ok(false);
+    };
+    let Some(c_r) = rat_pow_checked(&rhs.ratio_base, beta_int, m)? else {
+        return Ok(false);
+    };
+    let r_def = alg_defined_mask(&rhs.ratio_exp, line, m)?;
+    rhs.valid = intersect_valid(&rhs.valid, &r_def, m)?;
+    if v > 1 {
+        rescale_ratio(lhs, v, line, m)?;
+    }
+    apply_ratio_subst(lhs, rhs, &c_r, u as i32, m)
+}
+
+fn apply_ratio_subst(
+    lhs: &Exp,
+    rhs: &mut Exp,
+    c_r: &Q,
+    ui: i32,
+    m: &mut Meter<'_>,
+) -> Result<bool> {
+    let (Some((rn, sn)), Some((rd, sd))) = (
+        subst_monomial(&rhs.num, c_r, ui, m)?,
+        subst_monomial(&rhs.den, c_r, ui, m)?,
+    ) else {
+        return Ok(false);
+    };
+    let mut gs = Vec::with_capacity(rhs.guards.len());
+    for g in &rhs.guards {
+        let Some((gp, _)) = subst_monomial(g, c_r, ui, m)? else {
+            return Ok(false);
+        };
+        gs.push(gp);
+    }
+    let diff = sn - sd;
+    rhs.num = if diff > 0 {
+        m.product(&rn, &unit_monomial(diff as usize))?
+    } else {
+        rn
+    };
+    rhs.den = if diff < 0 {
+        m.product(&rd, &unit_monomial((-diff) as usize))?
+    } else {
+        rd
+    };
+    rhs.guards = gs;
+    *rhs.ratio_exp = copy_alg(&lhs.ratio_exp, m)?;
+    Ok(true)
+}
+
+pub(super) fn align_scales_for_add(
+    lhs: &mut Exp,
+    rhs: &mut Exp,
+    line: &dyn SignDomain,
+    m: &mut Meter<'_>,
+) -> Result<bool> {
+    if lhs.num.is_empty() {
+        let def = alg_defined_mask(&lhs.scale_exp, line, m)?;
+        lhs.valid = intersect_valid(&lhs.valid, &def, m)?;
+        lhs.scale_base = rhs.scale_base.clone();
+        *lhs.scale_exp = copy_alg(&rhs.scale_exp, m)?;
+        return Ok(true);
+    }
+    if rhs.num.is_empty() {
+        let def = alg_defined_mask(&rhs.scale_exp, line, m)?;
+        rhs.valid = intersect_valid(&rhs.valid, &def, m)?;
+        rhs.scale_base = lhs.scale_base.clone();
+        *rhs.scale_exp = copy_alg(&lhs.scale_exp, m)?;
+        return Ok(true);
+    }
+    if lhs.scale_base == Q::one() && rhs.scale_base == Q::one() {
+        return Ok(true);
+    }
+    if lhs.scale_base == rhs.scale_base
+        && let Ok(diff) = alg_binary(Op::Subtract, &lhs.scale_exp, &rhs.scale_exp, line, m)
+        && is_identically_zero(&diff, line, m)?
+    {
+        let r_def = alg_defined_mask(&rhs.scale_exp, line, m)?;
+        rhs.valid = intersect_valid(&rhs.valid, &r_def, m)?;
+        return Ok(true);
+    }
+    if rhs.scale_base == Q::one()
+        && let Some(v) = absorb_scale_into_ratio(lhs, line, m)?
+    {
+        if v > 1 {
+            rescale_ratio(rhs, v, line, m)?;
+        }
+        return Ok(true);
+    }
+    if lhs.scale_base == Q::one()
+        && let Some(v) = absorb_scale_into_ratio(rhs, line, m)?
+    {
+        if v > 1 {
+            rescale_ratio(lhs, v, line, m)?;
+        }
+        return Ok(true);
+    }
+    if lhs.ratio_base == Q::one() || rhs.scale_base == Q::one() || lhs.scale_base == Q::one() {
+        return Ok(false);
+    }
+    align_homogeneous_scales(lhs, rhs, line, m)
+}
+
+fn align_homogeneous_scales(
+    lhs: &mut Exp,
+    rhs: &mut Exp,
+    line: &dyn SignDomain,
+    m: &mut Meter<'_>,
+) -> Result<bool> {
+    let (Some((a1, b1)), Some((a2, b2))) = (
+        affine_relation(&lhs.ratio_exp, &lhs.scale_exp, line, m)?,
+        affine_relation(&lhs.ratio_exp, &rhs.scale_exp, line, m)?,
+    ) else {
+        return Ok(false);
+    };
+    let (Ok((b1i, b1d)), Ok((b2i, b2d))) = (b1.exponent(), b2.exponent()) else {
+        return Ok(false);
+    };
+    if b1d != 1 || b2d != 1 {
+        return Ok(false);
+    }
+    let (Ok((u1, v1)), Ok((u2, v2))) = (a1.exponent(), a2.exponent()) else {
+        return Ok(false);
+    };
+    if v1 != 1 || v2 != 1 {
+        return Ok(false);
+    }
+    let (Some(s1), Some(s2), Some(c1), Some(c2)) = (
+        rat_pow_checked(&lhs.scale_base, u1, m)?,
+        rat_pow_checked(&rhs.scale_base, u2, m)?,
+        rat_pow_checked(&lhs.scale_base, b1i, m)?,
+        rat_pow_checked(&rhs.scale_base, b2i, m)?,
+    ) else {
+        return Ok(false);
+    };
+    let bits = m.bits();
+    lhs.num = poly_q::poly_scale(&c1, &lhs.num, bits)?;
+    rhs.num = poly_q::poly_scale(&c2, &rhs.num, bits)?;
+    let rho = s1.checked_div(&s2, bits)?;
+    let Some(k) = exact_log_int(&rho, &lhs.ratio_base, m)? else {
+        return Ok(false);
+    };
+    if k.unsigned_abs() > u64::from(MAX_ALIGN_SCALE) {
+        return Ok(false);
+    }
+    if k >= 0 {
+        lhs.num = m.product(&lhs.num, &unit_monomial(k as usize))?;
+        lhs.scale_base = s2;
+    } else {
+        rhs.num = m.product(&rhs.num, &unit_monomial(k.unsigned_abs() as usize))?;
+        lhs.scale_base = s1;
+    }
+    let l_def = alg_defined_mask(&lhs.scale_exp, line, m)?;
+    let r_def = alg_defined_mask(&rhs.scale_exp, line, m)?;
+    lhs.valid = intersect_valid(&lhs.valid, &l_def, m)?;
+    rhs.valid = intersect_valid(&rhs.valid, &r_def, m)?;
+    *lhs.scale_exp = copy_alg(&lhs.ratio_exp, m)?;
+    if !lhs.normalize_scale(line, m)? {
+        return Ok(false);
+    }
+    rhs.scale_base = lhs.scale_base.clone();
+    *rhs.scale_exp = copy_alg(&lhs.scale_exp, m)?;
+    Ok(true)
+}

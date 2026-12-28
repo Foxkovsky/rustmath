@@ -16,7 +16,7 @@ pub(super) fn strip_zero_roots(p: &Poly) -> Poly {
 
 /// Exact number of real roots of a square-free polynomial `p` with `p(0) != 0`
 /// on the open ray `(0, +infinity)` via Sturm sign variations `V(0) - V(+inf)`.
-pub(super) fn positive_root_count(p: &Poly, b: &mut Budget) -> Result<usize> {
+pub(in crate::lower) fn positive_root_count(p: &Poly, b: &mut Budget) -> Result<usize> {
     if p.is_constant() {
         return Ok(0);
     }

@@ -14,7 +14,9 @@ mod eval;
 mod power;
 
 pub(super) use align::try_binary;
-use branch::{Branch, BranchOut, poly_deg};
+use branch::BranchOut;
+pub(super) use branch::{Branch, monic, poly_deg, unit_monomial};
+pub(super) use eval::{cauchy_bound, has_positive_roots};
 
 pub(super) const MAX_INDEX: u32 = 16;
 pub(super) const MAX_DEGREE: usize = 16;
@@ -31,6 +33,27 @@ pub(in crate::real) struct SameBase {
 }
 
 impl SameBase {
+    pub(super) fn constant_rational(&self, m: &mut Meter<'_>) -> Result<Option<Q>> {
+        let mut val: Option<Q> = None;
+        for br in [&self.pos, &self.neg].into_iter().flatten() {
+            if br.num.len() > 1 || br.den.len() != 1 {
+                return Ok(None);
+            }
+            let num = br.num.first().cloned().unwrap_or_else(Q::zero);
+            let c = num.checked_div(&br.den[0], m.bits())?;
+            if val.as_ref().is_some_and(|v| v != &c) {
+                return Ok(None);
+            }
+            val = Some(c);
+        }
+        if let Some(z) = &self.zero
+            && val.as_ref().is_some_and(|v| v != z)
+        {
+            return Ok(None);
+        }
+        Ok(val.or_else(|| self.zero.clone()))
+    }
+
     pub(super) fn duplicate(&self, m: &mut Meter<'_>) -> Result<Self> {
         Scalar::charge_copy(&self.base_num, m)?;
         Scalar::charge_copy(&self.base_den, m)?;

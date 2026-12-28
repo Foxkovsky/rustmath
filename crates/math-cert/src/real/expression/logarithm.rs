@@ -13,7 +13,7 @@ pub(in crate::real) struct Log {
     signs: Vec<Option<i8>>,
 }
 
-fn copy_algebraic(x: &Value, m: &mut Meter<'_>) -> Result<Value> {
+pub(super) fn copy_algebraic(x: &Value, m: &mut Meter<'_>) -> Result<Value> {
     match x {
         Value::Scalar(s) => Ok(Value::Scalar(s.duplicate(m)?)),
         Value::SameBase(sb) => Ok(Value::SameBase(Box::new(sb.duplicate(m)?))),
@@ -44,7 +44,7 @@ fn factor_signs(x: &Value, line: &dyn SignDomain, m: &mut Meter<'_>) -> Result<V
 /// For positive rationals, ln a / ln b is rational exactly when a
 /// and b have the same primitive rational root up to reciprocation.
 /// Extract exact roots of both coprime integers independently.
-fn primitive(q: &Q, m: &mut Meter<'_>) -> Result<(Q, i64)> {
+pub(super) fn primitive(q: &Q, m: &mut Meter<'_>) -> Result<(Q, i64)> {
     let reverse = q.cmp_exact(&Q::one()).is_lt();
     let mut x = if reverse {
         Q::one().checked_div(q, m.bits())?
