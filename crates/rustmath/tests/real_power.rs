@@ -156,3 +156,30 @@ fn constant_levels_reduce_before_expanding_and_keep_the_sign_of_a_quotient() -> 
         (r"x^{-7/5}=\frac{1}{-128}", PUNCTURED, r"\{-32\}"),
     ])
 }
+
+#[test]
+fn shared_and_inverse_bases_compare_at_unit_magnitude_with_holes_intact() -> Result<()> {
+    solves(&[
+        (
+            r"(\frac{x+4}{x+2}\frac{x-6}{x-6})^{-14/9}=(\frac{x+4}{x+2})^{4/5}",
+            r"(-\infty,-4) \cup (-4,-2) \cup (-2,6) \cup (6,\infty)",
+            r"\{-3\}",
+        ),
+        (
+            r"x^{1000000007/3}<x^{1000000009/5}",
+            REAL,
+            r"(-\infty,-1) \cup (0,1)",
+        ),
+        (
+            r"(-x)^{2000000014/3}>x^{2000000018/5}",
+            REAL,
+            r"(-\infty,-1) \cup (1,\infty)",
+        ),
+        (
+            r"(\frac{2}{3x})^{4/3}<(3x/2)^{1000000007/5}",
+            PUNCTURED,
+            r"(\frac{2}{3},\infty)",
+        ),
+        (r"(\sqrt{x})^{7/5}>x^{9/7}", r"[0,\infty)", r"(0,1)"),
+    ])
+}

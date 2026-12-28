@@ -61,19 +61,21 @@ impl Form {
         }
         [1_i8, -1].into_iter().find(|&unit| {
             self.above.is_none_or(|x| x == unit)
-                && self.below.is_none_or(|x| x == unit * parity(-1, self.num))
+                && self
+                    .below
+                    .is_none_or(|x| x == unit * parity(-1, u64::from(self.num)))
         })
     }
-    fn exponents(self, r: Self) -> Result<(u32, u32)> {
+    fn exponents(self, r: Self) -> (u64, u64) {
         let a = self.num.gcd(r.num);
         let b = self.den.gcd(r.den);
-        Ok((
-            (self.num / a).checked_mul(r.den / b).ok_or(LIMIT)?,
-            (r.num / a).checked_mul(self.den / b).ok_or(LIMIT)?,
-        ))
+        (
+            u64::from(self.num / a) * u64::from(r.den / b),
+            u64::from(r.num / a) * u64::from(self.den / b),
+        )
     }
 }
-fn parity(value: i8, n: u32) -> i8 {
+fn parity(value: i8, n: u64) -> i8 {
     if n % 2 == 1 { value } else { 1 }
 }
 
@@ -166,6 +168,44 @@ impl Scalar {
         }
     }
 
+    // Use polynomial identities on the unreduced fractions. For equal
+    // magnitudes compare exponent orders. For inverse magnitudes the
+    // effective exponent is their sum, which is positive.
+    fn aligned(&self, r: &Self, a: u64, b: u64, m: &mut Meter<'_>) -> Result<Option<i8>> {
+        if a != b {
+            let order = if a > b { 1 } else { -1 };
+            for (p, q, weight) in [(&r.p, &r.q, order), (&r.q, &r.p, 1)] {
+                if self.p.len() + q.len() != self.q.len() + p.len() {
+                    continue;
+                }
+                let l = m.product(&self.p, q)?;
+                let h = m.product(&self.q, p)?;
+                if l == h || m.combine(&l, &h, false)?.is_empty() {
+                    return Ok(Some(weight));
+                }
+            }
+        }
+        Ok(None)
+    }
+
+    fn unit_comparison(
+        &self,
+        weight: i8,
+        factors: &[(i8, i8, i8)],
+        cells: &mut [OrderingCell],
+        line: &dyn SignDomain,
+        m: &mut Meter<'_>,
+    ) -> Result<()> {
+        let lo = line.signs(&m.combine(&self.p, &self.q, true)?, m)?;
+        let hi = line.signs(&m.combine(&self.p, &self.q, false)?, m)?;
+        for (i, cell) in cells.iter_mut().enumerate() {
+            if factors[i].0 != 0 {
+                cell.difference = factors[i].1 * weight * lo[i] * hi[i];
+            }
+        }
+        Ok(())
+    }
+
     /// Compare the signs first. On equal nonzero signs raise the
     /// magnitudes by a common positive exponent, preserving their order.
     /// For signed cross-products U,V and ε = sign(UV), the magnitude
@@ -176,13 +216,13 @@ impl Scalar {
         line: &dyn SignDomain,
         m: &mut Meter<'_>,
     ) -> Result<Vec<OrderingCell>> {
-        let (mut a, mut b) = self.form.exponents(r.form)?;
+        let (a, b) = self.form.exponents(r.form);
         let p = line.signs(&self.p, m)?;
         let q = line.signs(&self.q, m)?;
         let h = line.signs(&r.p, m)?;
         let k = line.signs(&r.q, m)?;
         let mut out = Vec::with_capacity(line.len());
-        let mut factors = vec![(0, 0); line.len()];
+        let mut factors = vec![(0, 0, 0); line.len()];
         for i in 0..line.len() {
             let x = self.sign(i, p[i], q[i]);
             let y = r.sign(i, h[i], k[i]);
@@ -190,7 +230,7 @@ impl Scalar {
                 (Some(l), Some(v)) if l == v && l != 0 => {
                     let u = parity(p[i], a) * parity(k[i], b);
                     let w = parity(h[i], b) * parity(q[i], a);
-                    factors[i] = (u * w, l * u);
+                    factors[i] = (u * w, l, u);
                     0
                 }
                 (Some(l), Some(v)) => (l - v).signum(),
@@ -202,7 +242,13 @@ impl Scalar {
                 difference,
             });
         }
-        if factors.iter().any(|(s, _)| *s != 0) {
+        if factors.iter().any(|&(s, ..)| s != 0) {
+            if let Some(weight) = self.aligned(r, a, b, m)? {
+                self.unit_comparison(weight, &factors, &mut out, line, m)?;
+                return Ok(out);
+            }
+            let mut a = u32::try_from(a).map_err(|_| LIMIT)?;
+            let mut b = u32::try_from(b).map_err(|_| LIMIT)?;
             let l = self.level(&mut b, m)?;
             let h = r.level(&mut a, m)?;
             let (lp, lq) = self.powered(l, a, m)?;
@@ -210,11 +256,11 @@ impl Scalar {
             let u = m.product(&lp, &rq)?;
             let v = m.product(&rp, &lq)?;
             for e in [-1, 1] {
-                if factors.iter().any(|(s, _)| *s == e) {
+                if factors.iter().any(|&(s, ..)| s == e) {
                     let signs = line.signs(&m.combine(&u, &v, e == 1)?, m)?;
-                    for ((cell, &(s, f)), sign) in out.iter_mut().zip(&factors).zip(signs) {
+                    for ((cell, &(s, l, u)), sign) in out.iter_mut().zip(&factors).zip(signs) {
                         if s == e {
-                            cell.difference = f * sign;
+                            cell.difference = l * u * sign;
                         }
                     }
                 }

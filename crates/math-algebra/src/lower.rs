@@ -70,7 +70,10 @@ impl Cover {
     }
 
     fn require(&mut self, value: &Item, operands: &[&Item], b: &mut Budget) -> Result<Item> {
-        let mut result = value.clone();
+        let mut result = match value {
+            Item::Value(form, f) => Item::Value(*form, f.duplicate(b)?),
+            other => other.clone(),
+        };
         for operand in operands {
             let Item::Value(_, f) = operand else {
                 return Err(Error::Unsupported("expected a scalar dependency"));
@@ -89,7 +92,7 @@ impl Cover {
             (op::ADD, [a, d]) => a.plain()?.combine(Binary::Add, d.plain()?, b)?,
             (op::SUB, [a, d]) => a.plain()?.combine(Binary::Subtract, d.plain()?, b)?,
             (op::NEG, [Value(form, f)]) if *form != Form::PLAIN => {
-                return Ok(Value(form.neg(), f.clone()));
+                return Ok(Value(form.neg(), f.duplicate(b)?));
             }
             (op::NEG, [a]) => a.plain()?.neg(b)?,
             (op::MUL, [a, d]) => a.plain()?.combine(Binary::Multiply, d.plain()?, b)?,
@@ -107,7 +110,7 @@ impl Cover {
                     ))?;
                 return self.raise(a, &Q::ratio(1, d)?, b);
             }
-            (op::ABS, [Value(form, f)]) => return Ok(Value(form.abs(), f.clone())),
+            (op::ABS, [Value(form, f)]) => return Ok(Value(form.abs(), f.duplicate(b)?)),
             (op::SQRT, [a]) => return self.raise(a, &Q::ratio(1, 2)?, b),
             (op::IN, [Value(_, f), Reals]) => {
                 self.domain(f, b)?;

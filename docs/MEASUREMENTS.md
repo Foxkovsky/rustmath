@@ -830,6 +830,18 @@ independent check read the original LaTeX and all 486 displayed
 answers, including domains, and confirmed 8,798 cells. It detected
 six deliberate alterations.
 
+Two further groups of 350 (`0xAB15A9` and `0x52EE662`) compared a
+signed power of `u` against a signed constant power or a different
+power of `u`. The constant magnitude was `z^m` for an exponent
+`m/n` on the left. The reference split at `|u| = z^n` or `|u| = 1`,
+as well as zeros and exclusions. At `74c6829f`, three of the
+700 reached operation or replay limits. Testing the original
+fractions for equal or inverse magnitudes restored all three.
+The resulting 700 solutions and certificates agreed on 12,730
+independently checked cells. All 100 changes to reports or
+coordinates were rejected. The earlier series of 700 and the
+historical set of 7,941 retained their outcomes.
+
 ### Finite intersections on a separating coordinate
 
 After `0ba8be53` two sets of 120 systems (`0xC5C4952`, `0x5E492AC`)

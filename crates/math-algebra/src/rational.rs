@@ -133,9 +133,14 @@ impl Fraction {
         out.normalize(b)
     }
 
-    pub fn pow(&self, exponent: i64, b: &mut Budget) -> Result<Self> {
+    pub(super) fn duplicate(&self, b: &mut Budget) -> Result<Self> {
         b.reserve(self.nonzero.len().saturating_mul(96))?;
-        let mut f = self.clone();
+        b.work(self.nonzero.len() as u64)?;
+        Ok(self.clone())
+    }
+
+    pub fn pow(&self, exponent: i64, b: &mut Budget) -> Result<Self> {
+        let mut f = self.duplicate(b)?;
         if exponent <= 0 {
             f.exclude(&self.numerator, b)?;
         }
@@ -151,10 +156,9 @@ impl Fraction {
     }
 
     pub fn neg(&self, b: &mut Budget) -> Result<Self> {
-        b.reserve(self.nonzero.len().saturating_mul(96))?;
         Ok(Self {
             numerator: self.numerator.neg(b)?,
-            ..self.clone()
+            ..self.duplicate(b)?
         })
     }
 

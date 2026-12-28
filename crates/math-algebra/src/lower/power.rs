@@ -101,6 +101,28 @@ fn level(f: &Fraction, across: &mut u64, b: &mut Budget) -> Result<Option<Fracti
     })))
 }
 
+/// On the original domain, powers of the same or reciprocal magnitude
+/// can only exchange order at |x| = 1 or at a zero of a base. The reduced
+/// denominators are monic, so a reciprocal is determined up to one unit.
+fn shared_magnitude(x: &Fraction, y: &Fraction, b: &mut Budget) -> Result<bool> {
+    let (p, q) = (x.numerator(), x.denominator());
+    let (r, s) = (y.numerator(), y.denominator());
+    if q == s && (p == r || *p == r.neg(b)?) {
+        return Ok(true);
+    }
+    if p.degree() != s.degree() || q.degree() != r.degree() {
+        return Ok(false);
+    }
+    let Some(c) = p.leading() else {
+        return Ok(false);
+    };
+    if *p != s.scale(c, b)? {
+        return Ok(false);
+    }
+    let scaled = r.scale(c, b)?;
+    Ok(scaled == *q || scaled == q.neg(b)?)
+}
+
 impl Cover {
     pub(super) fn raise(&mut self, base: &Item, power: &Q, b: &mut Budget) -> Result<Item> {
         let Item::Value(form, f) = base else {
@@ -127,7 +149,11 @@ impl Cover {
                 if sign < 0 { f.neg(b)? } else { f },
             ));
         }
-        let value = if inverse { f.pow(-1, b)? } else { f.clone() };
+        let value = if inverse {
+            f.pow(-1, b)?
+        } else {
+            f.duplicate(b)?
+        };
         Ok(Item::Value(next, value))
     }
 
@@ -156,6 +182,10 @@ impl Cover {
         }
         if !(sum || difference) || x.numerator().is_zero() || y.numerator().is_zero() {
             return Ok(());
+        }
+        if a != d && shared_magnitude(x, y, b)? {
+            self.add(&x.numerator().sub(x.denominator(), b)?, b)?;
+            return self.add(&x.numerator().add(x.denominator(), b)?, b);
         }
         let l = level(x, &mut d, b)?;
         let r = level(y, &mut a, b)?;

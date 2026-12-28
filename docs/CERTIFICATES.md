@@ -203,6 +203,14 @@ A cover can need both the sum and the difference. The checker
 chooses the necessary signs on each cell with the original,
 unreduced denominators.
 
+For unequal powers of a shared magnitude, the sign of the difference
+of the magnitudes is the product of the signs of `a-b`, `P-Q` and
+`P+Q`. With inverse magnitudes the exponent difference becomes the
+positive sum `a+b`. Replay checks `PS = ±RQ` or `PR = ±QS` as
+a polynomial identity before applying the corresponding rule.
+This avoids expanding large coprime powers. Both original domains
+and the tests at zero still apply.
+
 For a nonzero constant base opposite exponent `a`, let `k = gcd(a,2)`.
 If the constant magnitude has a rational `(a/k)`-th root, replacing it
 by that root and `a` by `k` preserves order and parity. Replay checks
