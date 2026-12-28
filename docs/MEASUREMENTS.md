@@ -171,6 +171,35 @@ locus together on 956 inputs. Release construction time was 2.08 ms
 at the 95th percentile and at most 17.56 ms in this run. The largest
 request charged 4,919,645 bytes.
 
+### Finite projection in the plane
+
+Two runs with seeds `0x7c64b82` and `0xc641709` used 1,200 systems each.
+The second run changed the coefficient variable or reversed powers in
+the other coordinate. The suites mix dense rational rows, vanishing
+leading terms, common components, repeated roots, parameter-only
+constraints and polynomial combinations. Compare the eliminant with
+the square-free generator of the elimination ideal from a separate
+lexicographic Gröbner basis in SymPy. Factor each reported modulus and
+compute the specialized gcd by Euclidean division over each resulting
+field. Every projection and all 2,074 local gcd checks agreed.
+The 2,400 inputs included 478 infinite projections and 454 empty sets.
+There were 322 vertical components. The largest eliminant degree was 26.
+
+The first version computed the full determinantal divisor and reduced
+the whole matrix at its roots. The second stopped at the penultimate
+column, used its linear relation on the regular part and normalized
+Euclidean remainders. Each time below covers the Rust projection only
+in a release binary using the batch budget. Bytes denote charged work
+space accumulated during the call. Peak resident memory is a different
+measurement.
+
+| Suite | Method | p95 | Slowest | Maximum bytes charged |
+|---|---|---:|---:|---:|
+| First | Full reduction | 14.391 ms | 1,628.960 ms | 291,516,072 |
+| First | Penultimate column | 8.895 ms | 181.233 ms | 43,990,432 |
+| Second | Full reduction | 16.268 ms | 765.990 ms | 193,791,168 |
+| Second | Penultimate column | 8.824 ms | 76.907 ms | 22,665,744 |
+
 ## Real root isolation
 
 Seed `0x15A5D3C` covered 1,356 lists of polynomials. These included

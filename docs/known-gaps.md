@@ -47,6 +47,13 @@ See the [source inventory](MEASUREMENTS.md#checker-isolation) for counts.
   Search alone gives no verdict. Parameters, nested radicals and arbitrary
   powers need other methods.
 
+- [Finite plane projection](ALGEBRA.md#finite-projection-of-plane-systems)
+  handles any number of rational polynomial rows with a finite set of
+  first coordinates over the complex numbers. Each specialized gcd can
+  have several or no real roots. A common curve can have finitely many
+  real points even when this complex projection is infinite. This
+  producer result alone carries no certification.
+
 - [Polynomial matrix reduction](ALGEBRA.md#polynomial-matrices-over-a-parameter)
   computes rank changes over one parameter and solves for pivot columns
   outside a selected minor's zeros. The legacy linear system and matrix

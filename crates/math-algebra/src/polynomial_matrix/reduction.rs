@@ -66,7 +66,7 @@ pub(super) fn reduce(a: Matrix, n: usize, b: &mut Budget) -> Result<PolynomialRe
 // Fraction-free Bareiss elimination, including every extra column.
 // The pivot and divisor are successive signed minors. Row exchanges move
 // the whole augmented row. Every division must be exact over Q[t].
-fn forward(mut rows: Matrix, n: usize, b: &mut Budget) -> Result<PolynomialReduction> {
+pub(super) fn forward(mut rows: Matrix, n: usize, b: &mut Budget) -> Result<PolynomialReduction> {
     let height = rows.len();
     b.reserve(
         height

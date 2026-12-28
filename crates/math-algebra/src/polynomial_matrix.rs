@@ -15,6 +15,8 @@ type Matrix = Vec<Vec<Poly>>;
 mod basis;
 mod fibers;
 pub use fibers::{PolynomialFiber, polynomial_fibers};
+mod projection;
+pub use projection::{FiberProjection, VerticalFiber, project_y};
 mod reduction;
 pub use reduction::{PolynomialRank, PolynomialReduction, polynomial_rank, polynomial_reduce};
 

@@ -211,27 +211,35 @@ impl Poly {
     pub(crate) fn inverse_mod(&self, f: &Poly, b: &mut Budget) -> Result<Poly> {
         let (mut prev, mut r) = (f.clone(), self.div_rem(f, b)?.1);
         let (mut prev_c, mut c) = (Poly::zero(), Poly::one());
-        while !r.is_zero() {
+        // A monic remainder controls coefficient growth. Scale the
+        // corresponding multiplier by the same unit to preserve the identity.
+        while !r.is_constant() {
             let (q, next) = prev.div_rem(&r, b)?;
-            prev = r;
-            r = next;
+            let Some(lead) = next.leading() else {
+                return Err(Error::Invariant("expected an invertible denominator"));
+            };
+            let k = Q::one().div(lead, b)?;
             let next_c = prev_c.sub(&q.mul(&c, b)?, b)?;
-            prev_c = c;
-            c = next_c;
+            (prev, r) = (r, next.scale(&k, b)?);
+            (prev_c, c) = (c, next_c.scale(&k, b)?);
         }
-        if !prev.is_constant() || prev.is_zero() {
-            return Err(Error::Invariant("expected an invertible denominator"));
-        }
-        prev_c.scale(&Q::one().div(&prev.coefficient(0), b)?, b)
+        let d = r
+            .leading()
+            .ok_or(Error::Invariant("expected an invertible denominator"))?;
+        c.scale(&Q::one().div(d, b)?, b)
     }
     pub fn gcd(&self, rhs: &Self, b: &mut Budget) -> Result<Self> {
         let (mut a, mut d) = (self.clone(), rhs.clone());
-        while !d.is_zero() {
+        while !d.is_constant() {
             let (_, r) = a.div_rem(&d, b)?;
             a = d;
-            d = r;
+            d = r.monic(b)?;
         }
-        a.monic(b)
+        if d.is_zero() {
+            a.monic(b)
+        } else {
+            Ok(Self::one())
+        }
     }
     pub fn derivative(&self, b: &mut Budget) -> Result<Self> {
         storage(self.0.len(), b)?;

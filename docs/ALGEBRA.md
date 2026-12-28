@@ -358,6 +358,53 @@ complement needs every corresponding nonzero guard and each group
 must still cover its remaining conditions. In several variables a
 constant polynomial gcd does not exclude a common zero.
 
+## Finite projection of plane systems
+
+`project_y` takes any number of rows in `Q[t][y]` with coefficients
+in ascending powers of `y`. It returns `None` for an infinite projection
+onto `t` over the complex numbers. A finite projection has a monic
+square-free `eliminant`, equal to one for the empty set. Each coprime
+factor comes with the specialized monic gcd in `y`, or an empty list
+when the entire vertical line is possible. For real problems intersect
+both coordinates with the reals and retain every original restriction.
+
+The starting point is the [shifted-row construction for several
+univariate polynomials](https://www3.risc.jku.at/publications/download/risc_4337/Thms%20univariate_technical%20report_V2.pdf)
+of Wiesinger-Widi. We use a bound that also handles vanishing leading
+coefficients. Choose a row `F` of largest formal degree `d`. Let `p`
+be the larger of one and the second degree. Use the coefficient rows
+of `y^j F` for `0 ≤ j < p` and of `y^j G` for each other row `G` and
+`0 ≤ j < d`. Order the `d+p` columns by descending powers of `y`.
+When every equation involves only `t`, use a univariate gcd directly.
+
+At a specialization where `F` has positive degree `e`, start with
+a Bézout expression for the gcd. Reduce the multipliers of the other
+rows modulo `F`. Their degrees are now below `e`. The corresponding
+multiplier of `F` has degree below `p` by the degree bound on the sum.
+If `F` vanishes entirely, use any surviving row instead. All remaining
+degrees are at most `p ≤ d`. A nonzero constant already gives the
+unit gcd. Thus the least-degree monic polynomial in the row space
+is exactly the specialized gcd. The zero row space represents a
+vertical line.
+
+Over `Q(t)`, `F` has degree `d`. When the gcd is one, the same argument
+applied to any target of degree below `d+p` gives a full row span.
+Conversely a common factor prevents full rank and gives infinitely
+many projected points.
+
+Apply fraction-free elimination to all columns except the constant.
+Write `a` for the leading minor of the chosen rows. Each remaining
+constant is a maximal minor extending those rows. If their gcd is
+zero the projection is infinite. Otherwise take its square-free
+part `g`. A common point must lie over a root of `g`. Where `a ≠ 0`
+and `g = 0` the rank is exactly `d+p−1`. The last pivot row `a y+c`
+therefore gives the gcd after division by `a`. Compute the inverse
+modulo `g/gcd(g,a)`. On `gcd(g,a)` use
+[dynamic specialization](#linear-systems-at-algebraic-parameters)
+on the original matrix. Discard components with a unit gcd. For
+example `ty+1=ty+1+t³=0` has no finite point, whereas `ty²+y=ty²+y+t=0`
+has `(0,0)` despite the same loss of leading coefficients.
+
 ## Row reduction and determinant
 
 The same column stream gives the unique reduced row echelon form.
