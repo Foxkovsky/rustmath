@@ -124,15 +124,18 @@ fn run(
         "verify_step" => {
             let mode = read(args, "review")?.unwrap_or_default();
             let result = s.review_step(relation(args)?, read(args, "reason")?.as_ref(), mode, b)?;
-            view.review_step(&result, mode)
+            view.review_step(&result, mode, b)?
         }
-        "verify_chain" => review_chain(&s, args, view, b)?,
+        "verify_chain" => {
+            let mode = read(args, "review")?.unwrap_or_default();
+            view.review_chain(&s.review_chain(&chain(args)?, mode, b)?, mode, b)?
+        }
         "solve" | "verify_certificate" if args.get("variables").is_some() => {
             system(&s, spec.name, args, view, b)?
         }
         "solve" => view.solved(&s.solve(expr()?, b)?, b)?,
-        "simplify" => view.rewrite(&s.simplify(expr()?, b)?),
-        "transform" | "differentiate" => view.rewrite(&transform(&s, spec.name, args, b)?),
+        "simplify" => view.rewrite(&s.simplify(expr()?, b)?, b)?,
+        "transform" | "differentiate" => view.rewrite(&transform(&s, spec.name, args, b)?, b)?,
         "analyze" => analyze(
             &s,
             expr()?,
@@ -165,15 +168,13 @@ fn relation(args: &Value) -> Result<Query<'_>> {
     ))
 }
 
-fn review_chain(s: &Session, args: &Value, view: &View, b: &mut Budget) -> Result<Value> {
-    let chain = Chain {
+fn chain(args: &Value) -> Result<Chain> {
+    Ok(Chain {
         start: field(args, "start")?.to_owned(),
         answer: read(args, "answer")?,
         goal: read(args, "goal")?,
         steps: read(args, "steps")?.ok_or(Error::Invalid("missing steps"))?,
-    };
-    let mode = read(args, "review")?.unwrap_or_default();
-    Ok(view.review_chain(&s.review_chain(&chain, mode, b)?, mode))
+    })
 }
 
 fn analyze(
@@ -241,6 +242,27 @@ fn section(s: &Session, name: &str, args: &Value, view: &View, b: &mut Budget) -
     let vars: Vec<String> = read(args, "variables")?.ok_or(Error::Invalid("missing variables"))?;
     let names = vars.iter().map(String::as_str).collect::<Vec<_>>();
     let system = field(args, "section")?;
+    if matches!(name, "verify_step" | "verify_chain" | "transform") {
+        let scope = s.restrict(system, &names, b)?;
+        let mode = read(args, "review")?.unwrap_or_default();
+        return match name {
+            "verify_step" => {
+                let check =
+                    scope.review_step(relation(args)?, read(args, "reason")?.as_ref(), mode, b)?;
+                view.review_step(&check, mode, b)
+            }
+            "verify_chain" => {
+                view.review_chain(&scope.review_chain(&chain(args)?, mode, b)?, mode, b)
+            }
+            _ => {
+                let conditions: Vec<String> = read(args, "guards")?.unwrap_or_default();
+                let guards = conditions.iter().map(String::as_str).collect::<Vec<_>>();
+                let checked =
+                    scope.check_rewrite(field(args, "left")?, field(args, "right")?, &guards, b)?;
+                view.rewrite(&checked, b)
+            }
+        };
+    }
     let query = match name {
         "solve" => SectionQuery::Real(Query::solve(field(args, "expression")?)),
         "check_equivalence" | "find_counterexample" => SectionQuery::Real(relation(args)?),

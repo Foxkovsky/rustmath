@@ -2,13 +2,10 @@
 //! mathematical statement are different outcomes.
 
 use crate::tools::read;
+mod review;
 use rustmath::{
-    Budget, ChainCheck, ChainIssue, Checked, Error, LinkCheck, Result, RewriteCheck, Status,
-    StepCheck,
-};
-use rustmath::{ChainReview, Diagnosis, ReviewMode, StepRepair, StepReview};
-use rustmath::{
-    CheckedSection, Computation, Evaluation, ExactReal, Goal, SectionOutcome, SectionTask, latex,
+    Budget, Checked, CheckedSection, Computation, Error, Evaluation, ExactReal, Goal, Result,
+    SectionOutcome, SectionTask, Status, latex,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -81,25 +78,28 @@ impl View {
             expansion["note"] = json!("Function previews depend on their original environment");
         }
         Ok(
-            json!({"status":"ok","expansion":expansion,"result":self.computation(&evaluation.result)}),
+            json!({"status":"ok","expansion":expansion,"result":self.computation(&evaluation.result,b)?}),
         )
     }
 
-    fn computation(&self, result: &Computation) -> Value {
+    fn computation(&self, result: &Computation, b: &mut Budget) -> Result<Value> {
         let (kind, mut data) = match result {
-            Computation::Scalar(proof) => ("scalar", self.rewrite(proof)),
+            Computation::Scalar(proof) => ("scalar", self.rewrite(proof, b)?),
             Computation::Signs(proof) => ("signs", self.checked(proof)),
             Computation::Predicate(proof) => ("predicate", self.checked(proof)),
             Computation::List(items) => {
-                let values: Vec<_> = items.iter().map(|x| self.computation(x)).collect();
-                return json!({"kind":"list","items":values,"domain_policy":"intersection"});
+                let values: Vec<_> = items
+                    .iter()
+                    .map(|x| self.computation(x, b))
+                    .collect::<Result<_>>()?;
+                return Ok(json!({"kind":"list","items":values,"domain_policy":"intersection"}));
             }
             Computation::Symbolic(value) => {
-                return json!({"kind":"symbolic","status":"not_checked","value":value});
+                return Ok(json!({"kind":"symbolic","status":"not_checked","value":value}));
             }
         };
         data["kind"] = json!(kind);
-        data
+        Ok(data)
     }
 
     pub fn bound<S: serde::Serialize, C: serde::Serialize, E: serde::Serialize>(
@@ -212,144 +212,6 @@ impl View {
         }
         v
     }
-
-    pub fn step(&self, s: &StepCheck) -> Value {
-        let mut out = self.checked(s.statement());
-        out["accepted"] = json!(s.accepted());
-        out["reason_status"] = json!(s.reason());
-        out["needs_reverse_check"] = json!(s.needs_reverse_check());
-        out["claim_status"] = json!(s.statement().conclusion().status);
-        if !s.accepted() && s.statement().conclusion().status == Status::Certified {
-            out["status"] = json!("rejected");
-        }
-        let obligations = s
-            .obligations()
-            .iter()
-            .filter(|o| {
-                self.show(Part::Obligations)
-                    || self.show(Part::Certificate)
-                    || o.proof.conclusion().status != Status::Certified
-            })
-            .map(|o| json!({"kind":o.kind,"check":self.checked(&o.proof)}))
-            .collect::<Vec<_>>();
-        if !obligations.is_empty() {
-            out["obligations"] = Value::Array(obligations)
-        }
-        out
-    }
-
-    pub fn review_step(&self, review: &StepReview, mode: ReviewMode) -> Value {
-        let out = self.step(&review.original);
-        let patch = review.repair.as_ref().map(|fix| match fix {
-            StepRepair::Replacement{change,right,reason,check} => json!({
-                "status":"certified","change":change,"right":right,"reason":reason,
-                "verification":self.step(check)
-            }),
-            StepRepair::Guarded(check) => json!({
-                "status":"certified","change":"restore_domain","value":check.value(),"guards":check.guards(),
-                "verification":self.rewrite(check)
-            })
-        });
-        reviewed(out, &review.diagnosis, mode, patch)
-    }
-
-    pub fn review_chain(&self, review: &ChainReview, mode: ReviewMode) -> Value {
-        let out = self.chain(&review.original);
-        let patch = review.repair.as_ref().map(|fix| {
-            json!({
-                "status":"certified","change":fix.change,"chain":fix.proposed,
-                "verification":self.chain(&fix.check)
-            })
-        });
-        reviewed(out, &review.diagnosis, mode, patch)
-    }
-
-    pub fn rewrite(&self, r: &RewriteCheck) -> Value {
-        let mut out = json!({"status":r.status(),"goal":r.goal(),"domain":r.domain(),"guards":r.guards(),
-            "value":r.value(),"domain_claim":r.domain_check().statement()});
-        let full =
-            self.show(Part::Obligations) || self.show(Part::Certificate) || self.show(Part::Cells);
-        if full || r.domain_check().conclusion().status != Status::Certified {
-            out["domain_check"] = self.checked(r.domain_check());
-        }
-        if let Some(eq) = r.equality_check() {
-            out["value_claim"] = json!(eq.statement());
-            if full || eq.conclusion().status != Status::Certified {
-                out["value_check"] = self.checked(eq)
-            }
-        } else if r.domain_check().conclusion().status == Status::Certified {
-            out["reason"] = json!("empty_domain")
-        }
-        out
-    }
-
-    fn link(&self, link: &LinkCheck) -> Value {
-        match link {
-            LinkCheck::Step(s) => self.step(s),
-            LinkCheck::Exclude(proof) => {
-                json!({"excluded":link.accepted(),"check":self.checked(proof)})
-            }
-            LinkCheck::Filter { subset, exact } => {
-                json!({"accepted":link.accepted(),"subset":self.checked(subset),"exact":self.checked(exact)})
-            }
-            LinkCheck::Blocked { ancestor } => json!({"blocked_by":ancestor}),
-        }
-    }
-
-    pub fn chain(&self, r: &ChainCheck) -> Value {
-        let outcome = if r.accepted() {
-            "certified"
-        } else if r.endpoint().conclusion().status == Status::Unknown {
-            "unknown"
-        } else {
-            "rejected"
-        };
-        let mut out = json!({"status":outcome,"accepted":r.accepted(),"first_issue":r.issue(),
-            "endpoint":self.checked(r.endpoint()),"step_count":r.links().len()});
-        if let Some(assembly) = r.assembly() {
-            out["assembly"] = self.checked(assembly);
-        }
-        let full = self.show(Part::Steps) || self.show(Part::Certificate) || self.show(Part::Cells);
-        if full || r.issue().is_some() || self.detail != Detail::Minimal {
-            let links=r.links().iter().enumerate().map(|(i,link)| {
-                let mut v=if full||!link.accepted() {self.link(link)}
-                else if let LinkCheck::Step(s)=link {
-                    json!({"accepted":true,"reason_status":s.reason(),"generated_candidates":s.needs_reverse_check()})
-                } else {json!({"accepted":true})};
-                v["node"]=json!(i+1);
-                v
-            }).collect::<Vec<_>>();
-            out["steps"] = Value::Array(links);
-        }
-        if !r.cases().is_empty()
-            && (full
-                || self.detail != Detail::Minimal
-                || matches!(r.issue(), Some(ChainIssue::MissingCase { .. })))
-        {
-            out["cases"] = Value::Array(
-                r.cases()
-                    .iter()
-                    .map(|c| json!({"parent":c.parent,"coverage":self.checked(&c.coverage)}))
-                    .collect(),
-            );
-        }
-        out
-    }
-}
-
-fn reviewed(
-    mut out: Value,
-    diagnosis: &Option<Diagnosis>,
-    mode: ReviewMode,
-    patch: Option<Value>,
-) -> Value {
-    if let Some(d) = diagnosis {
-        out["diagnosis"] = json!(d);
-        if mode == ReviewMode::Repair {
-            out["repair"] = patch.unwrap_or_else(|| json!({"status":"no_verified_repair"}));
-        }
-    }
-    out
 }
 
 pub(crate) fn wrap(result: Result<Value>) -> Value {

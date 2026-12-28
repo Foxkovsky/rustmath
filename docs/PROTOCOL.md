@@ -321,10 +321,10 @@ subsequent replay input. Use the native batch profile for larger systems.
 ## Questions on a section
 
 Supply `section` and `variables` together to `solve`, `analyze`,
-`check_equivalence` or `find_counterexample`. Use an affine system
+`check_equivalence`, `find_counterexample`, `verify_step`, `verify_chain`
+or `transform`. Use an affine system
 with at most one free coordinate or a system covered by rational graphs.
-Use `expression`
-or `left` and `right` for the separate question. Extra `assumptions`
+Keep the question or derivation in the usual fields for that tool. Extra `assumptions`
 constrain that question. Omit `variable` and `at`. For `analyze`
 choose `sign` (the default on a section) or `bounds`.
 
@@ -432,3 +432,31 @@ use the returned `value` and `guards` together. For a corrected chain pass
 `repair.chain` to `verify_chain` in the same context. See the [native
 review contract](RUST_API.md#diagnose-a-submission-and-request-a-correction)
 for the scope of each edit.
+
+### Checking branch coverage on a system
+
+```json
+{
+  "name": "verify_chain",
+  "arguments": {
+    "start": "x+y=1", "section": "xy=0", "variables": ["x","y"],
+    "answer": "x=1\\lor y=1",
+    "steps": [{"kind":"step","from":0,"when":"x=1","to":"y=0"}],
+    "review": "repair", "detail": "proof"
+  }
+}
+```
+
+The endpoint is correct. The proposed branch covers only `(1,0)`.
+The parent coverage check fails at `(0,1)` and the diagnosis reports
+`witness.chart`, `witness.variables` and `witness.coordinates`. The chart
+parameter alone may describe different points on different components.
+The proposed extra case has a new coverage check, assembly and endpoint.
+For each separate mathematical check, pass its own `claim` fields and
+`certificate` together to `verify_certificate`. Keep the local assumptions
+from that check when replaying it.
+
+`transform` accepts the same `section` and `variables`. For example, on
+`xy=0` the rewrite `x/x` to `1` needs `guards: ["x\\ne0"]`. Replacing
+the guard by `x>0` discards part of the domain. Inspect `domain_check`
+and `value_check` separately. Each chart has its own parameter domain.

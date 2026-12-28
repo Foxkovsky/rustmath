@@ -95,6 +95,13 @@ See the [source inventory](MEASUREMENTS.md#checker-isolation) for counts.
   variation intervals from it. [Global bounds](RUST_API.md#global-bounds)
   include exact infima, suprema and full sets of optimizers on the same
   rational fragment. General multivariate optimization remains open.
+- [Derivation review](PROTOCOL.md#checking-branch-coverage-on-a-system)
+  works on the same one-parameter sections. Corrections can add or remove
+  individual boundary points by their full coordinates. An entire lost
+  interval may have a witness without a proposed edit. A guarded scalar
+  rewrite checks the domain across all components before using the guards.
+  Replay of one leaf establishes only its own mathematical verdict.
+
 - The [program interpreter](LATEX.md) supports captured and delayed
   definitions, lexical closures, local bindings, strict lists, composition,
   mapping, first-order structural replacement and bounded recursion. Branches require closed rational

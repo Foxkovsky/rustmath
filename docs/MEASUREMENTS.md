@@ -390,6 +390,21 @@ order. After closing those paths at the first split with no direct graph,
 all 60 questions replayed with 276 charts, 216 vectors and 2,340 rejected
 mutations.
 
+## Reviewing derivations on sections
+
+Seed `0x5E4ECA5` generated 48 translated pairs of parabolas
+`(v−u²)(u−v²)=0` under `u>0` and 52 systems of the form
+`x+y=1, (z−a)(z−b)(x−y)=0`. The checks exercised cancellation in both
+directions, omitted cases, candidate filters, invalid division and domain
+guards. The release server handled 380 steps, 312 chains and 104 rewrites.
+It returned 400 checked edits and withheld 136 corrections as expected.
+
+An independent check parsed the proposed formulas and used SymPy over
+1,008 parameterizations to compare 15,736 cells. It also checked 600
+algebraic and 460 other coordinate labels. All 2,756 individual claim
+proofs replayed. Altering the coordinates, system, question or assumptions
+caused all 11,024 changed requests to fail.
+
 ## Parameter extrema in the legacy engine
 
 Replacing four paths for quadratic constraints reduced `math-core` from
