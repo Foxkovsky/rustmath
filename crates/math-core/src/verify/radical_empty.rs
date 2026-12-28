@@ -1,6 +1,6 @@
 //! Independent TCB emptiness certification and exact `QuadSurd` point evaluation
-//! for extended radical equations (including general two-sqrt, three-sqrt,
-//! sqrt-vs-cbrt, three-cbrt, and cleared sqrt-product equations).
+//! for extended radical equations (including general two-sqrt, sqrt-vs-cbrt,
+//! three-cbrt, and monomial cube-root equations).
 #![forbid(unsafe_code)]
 
 use core::cmp::Ordering;
@@ -11,43 +11,14 @@ use crate::num::Rat;
 
 use super::obligations::VerificationContext;
 use super::radical_imply::{collect_diff_terms, contains_radical, scaled_sqrt_rat, sum_expr};
-use super::radical_imply_ext::{
-    split_cleared_sqrt_prod, split_monomial_cbrt, split_sqrt_eq_cbrt, split_three_cbrts,
-    split_three_sqrts,
-};
-use super::{eval, exact_eval, interval_scan, radical_imply, rational_eval};
+use super::radical_imply_ext::{split_monomial_cbrt, split_sqrt_eq_cbrt, split_three_cbrts};
+use super::{exact_eval, interval_scan, radical_imply, rational_eval};
 
 fn consequence_poly(l1: &Expr, r1: &Expr) -> Option<Expr> {
-    if radical_imply::has_abs(l1) || radical_imply::has_abs(r1) {
-        let mut inners = Vec::new();
-        radical_imply::collect_abs(l1, &mut inners);
-        radical_imply::collect_abs(r1, &mut inners);
-        let first = inners.first()?;
-        if inners.iter().any(|e| !eval::eval_diff_is_zero(e, first)) {
-            return None;
-        }
-        let pp = radical_imply::branch_poly(
-            &radical_imply::replace_abs(l1, false),
-            &radical_imply::replace_abs(r1, false),
-        )?;
-        let np = radical_imply::branch_poly(
-            &radical_imply::replace_abs(l1, true),
-            &radical_imply::replace_abs(r1, true),
-        )?;
-        return Some(Expr::mul(vec![pp, np]));
-    }
     radical_imply::split_two_sqrts(l1, r1)
         .map(|(a, b, c)| interval_scan::sqrt_sum_square(&a, &b, &c))
         .or_else(|| radical_imply::product_sqrt_poly(l1, r1))
-        .or_else(|| radical_imply::quartic_quad_poly(l1, r1))
         .or_else(|| radical_imply::two_cbrt_poly(l1, r1))
-        .or_else(|| {
-            let (base, p, q, rhs) = radical_imply::split_frac_pow(l1, r1)?;
-            Some(super::solution::difference_expr(
-                &Expr::pow(base, Expr::int(p)),
-                &Expr::pow(rhs, Expr::int(q)),
-            ))
-        })
         .or_else(|| super::radical_imply_ext::consequence_poly(l1, r1))
 }
 
@@ -78,36 +49,14 @@ pub(super) fn satisfies_at_surd(
     var: &SymbolId,
     point: &QuadSurd,
 ) -> Option<bool> {
-    if radical_imply::has_abs(left) || radical_imply::has_abs(right) {
-        let mut inners = Vec::new();
-        radical_imply::collect_abs(left, &mut inners);
-        radical_imply::collect_abs(right, &mut inners);
-        let first = inners.first()?;
-        if inners.iter().any(|e| !eval::eval_diff_is_zero(e, first)) {
-            return None;
-        }
-        let neg = eval_rat(first, var, point)?.sign_real().ok()? == Ordering::Less;
-        return satisfies_at_surd(
-            &radical_imply::replace_abs(left, neg),
-            &radical_imply::replace_abs(right, neg),
-            var,
-            point,
-        );
-    }
     if let Some(res) = check_two_sqrt(left, right, var, point) {
         return Some(res);
-    }
-    if let Some((a, b, c, signs)) = split_three_sqrts(left, right) {
-        return check_three_sqrt(&a, &b, &c, signs, var, point);
     }
     if let Some((a, b, same_sign)) = split_sqrt_eq_cbrt(left, right) {
         return check_sqrt_eq_cbrt(&a, &b, same_sign, var, point);
     }
     if let Some((u, v, w)) = split_three_cbrts(left, right) {
         return check_three_cbrt(&u, &v, &w, var, point);
-    }
-    if let Some(sp) = split_cleared_sqrt_prod(left, right) {
-        return check_cleared_sqrt_prod(&sp, var, point);
     }
     if let Some((lc, rc)) = split_monomial_cbrt(left, right) {
         let vl = eval_rat(&lc, var, point)?;
@@ -183,49 +132,6 @@ fn check_two_sqrt(left: &Expr, right: &Expr, var: &SymbolId, point: &QuadSurd) -
     )
 }
 
-fn check_three_sqrt(
-    a: &Expr,
-    b: &Expr,
-    c: &Expr,
-    signs: [i8; 3],
-    var: &SymbolId,
-    point: &QuadSurd,
-) -> Option<bool> {
-    let vals = [
-        eval_rat(a, var, point)?,
-        eval_rat(b, var, point)?,
-        eval_rat(c, var, point)?,
-    ];
-    if vals
-        .iter()
-        .any(|v| v.sign_real().ok() == Some(Ordering::Less))
-    {
-        return Some(false);
-    }
-    let (mut pos, mut neg) = (Vec::new(), Vec::new());
-    for (v, s) in vals.into_iter().zip(signs) {
-        if s > 0 {
-            pos.push(v);
-        } else {
-            neg.push(v);
-        }
-    }
-    if pos.is_empty() || neg.is_empty() {
-        return Some(pos.iter().chain(neg.iter()).all(QuadSurd::is_zero));
-    }
-    let (pair, single) = if pos.len() == 2 {
-        ((&pos[0], &pos[1]), &neg[0])
-    } else {
-        ((&neg[0], &neg[1]), &pos[0])
-    };
-    let diff = single.checked_sub(pair.0).ok()?.checked_sub(pair.1).ok()?;
-    if diff.sign_real().ok()? == Ordering::Less {
-        return Some(false);
-    }
-    let four = QuadSurd::from_rat(&Rat::from_i64(4));
-    Some(diff.checked_pow(2).ok()? == four.checked_mul(pair.0).ok()?.checked_mul(pair.1).ok()?)
-}
-
 fn check_sqrt_eq_cbrt(
     a: &Expr,
     b: &Expr,
@@ -272,37 +178,4 @@ fn check_three_cbrt(
         return Some(false);
     }
     Some((vu.is_zero() && vv.is_zero() && vw.is_zero()) || !(vu == vv && vv == vw))
-}
-
-fn check_cleared_sqrt_prod(
-    sp: &super::radical_imply_ext::ClearedSqrtProd,
-    var: &SymbolId,
-    point: &QuadSurd,
-) -> Option<bool> {
-    if let Some(ref d) = sp.denom_guard
-        && eval_rat(d, var, point)?.sign_real().ok()? != Ordering::Greater
-    {
-        return Some(false);
-    }
-    let vf = eval_rat(&sp.factor, var, point)?;
-    let va = eval_rat(&sp.rad_a, var, point)?;
-    let vr = eval_rat(&sp.rhs, var, point)?;
-    if va.sign_real().ok()? == Ordering::Less {
-        return Some(false);
-    }
-    let mut prod_rad = va;
-    if let Some(ref rb) = sp.rad_b {
-        let vb = eval_rat(rb, var, point)?;
-        if vb.sign_real().ok()? == Ordering::Less {
-            return Some(false);
-        }
-        prod_rad = prod_rad.checked_mul(&vb).ok()?;
-    }
-    if vf.is_zero() || prod_rad.is_zero() {
-        return Some(vr.is_zero());
-    }
-    if vf.sign_real().ok()? != vr.sign_real().ok()? {
-        return Some(false);
-    }
-    Some(vf.checked_pow(2).ok()?.checked_mul(&prod_rad).ok()? == vr.checked_pow(2).ok()?)
 }

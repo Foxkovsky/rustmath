@@ -312,10 +312,19 @@ fn regression_soundness_and_symbolic_cases() {
     assert!(!verify(&full).passed());
     let abs_sqrt = solve(&expr("{abs({x})=root2({x})}"), &Opts::new()).unwrap();
     assert!(math_core::verify(&abs_sqrt).passed());
+    let pt0 = math_core::ast::Interval::new(
+        math_core::ast::Bound::closed(num(0)),
+        math_core::ast::Bound::closed(num(0)),
+    )
+    .unwrap();
+    let pt1 = math_core::ast::Interval::new(
+        math_core::ast::Bound::closed(num(1)),
+        math_core::ast::Bound::closed(num(1)),
+    )
+    .unwrap();
     assert!(matches!(
         &abs_sqrt.answer,
-        Answer::RootSet { roots, .. }
-            if roots.len() == 2 && roots[0].expr == num(0) && roots[1].expr == num(1)
+        Answer::IntervalSet { intervals, .. } if intervals.as_slice() == [pt0, pt1]
     ));
     assert_eq!(
         solve(&expr("{2^x=2^x}"), &Opts::new()).unwrap_err(),

@@ -68,24 +68,10 @@ pub(crate) fn expression_guards(expr: &Expr, var: &SymbolId) -> Vec<Constraint> 
 /// Parses `sqrt(A) = B`, `sqrt(A) + sqrt(B) = C`, or `root(n, A) = B`.
 fn parse(problem: &Expr) -> Option<Form> {
     let (left, right) = equation_parts(problem)?;
-    if super::radical_eq_ext::has_abs(left) || super::radical_eq_ext::has_abs(right) {
-        return super::radical_eq_ext::parse_extended(left, right);
-    }
     parse_side(left, right)
         .or_else(|| parse_side(right, left))
         .or_else(|| super::m2_radical_filter::parse_squared_sqrt(left, right))
         .or_else(|| super::radical_eq_ext::parse_extended(left, right))
-}
-
-pub(super) fn parse_branch(problem: &Expr) -> Option<Form> {
-    parse(problem)
-}
-
-pub(super) fn target_for_branch(problem: &Expr) -> Result<Option<Expr>, Unsupported> {
-    let Some(form) = parse(problem) else {
-        return Ok(None);
-    };
-    target_polynomial(&form)
 }
 
 use super::alg_eq::{self, difference, equation_parts};

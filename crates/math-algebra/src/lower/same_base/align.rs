@@ -1,7 +1,7 @@
 //! Base matching and binary combination for `SameBase`.
 use super::super::{Budget, Cover, Error, Form, Fraction, Item, Poly, Q, Result};
 use super::{Branch, BranchOut, MAX_DEGREE, MAX_INDEX, SameBase, unit_monomial};
-use malachite::base::num::arithmetic::traits::Lcm;
+use malachite::base::num::arithmetic::traits::{Gcd, Lcm};
 use math_kernel::op;
 
 #[derive(Clone, Copy)]
@@ -167,6 +167,30 @@ fn transform_branch(
 
 type Aligned = (u32, Option<Branch>, Option<Branch>, Option<Q>);
 
+fn aligned_index_exp(
+    self_index: u32,
+    form_num: u32,
+    form_den: u32,
+    power: u32,
+) -> Option<(u32, i32)> {
+    let raw_num = u64::from(form_num).checked_mul(u64::from(power))?;
+    let g = raw_num.gcd(u64::from(form_den));
+    let den_red_u64 = u64::from(form_den) / g;
+    if den_red_u64 > u64::from(MAX_INDEX) {
+        return None;
+    }
+    let den_red = den_red_u64 as u32;
+    let next_k = self_index.lcm(den_red);
+    if next_k > MAX_INDEX {
+        return None;
+    }
+    let raw_exp = (raw_num / g).checked_mul(u64::from(next_k / den_red))?;
+    if usize::try_from(raw_exp).unwrap_or(usize::MAX) > MAX_DEGREE {
+        return None;
+    }
+    Some((next_k, i32::try_from(raw_exp).ok()?))
+}
+
 impl SameBase {
     fn align_value(&self, form: Form, f: &Fraction, b: &mut Budget) -> Result<Option<Aligned>> {
         if f.nowhere() {
@@ -186,23 +210,13 @@ impl SameBase {
         let Some((c, rel, power)) = match_base(&self.base, f, b)? else {
             return Ok(None);
         };
+        let Some((next_k, exp_pos)) = aligned_index_exp(self.index, form.a, form.b, power) else {
+            return Ok(None);
+        };
         let Some(root) = c.abs().exact_root(u64::from(form.b), b)? else {
             return Ok(None);
         };
-        let next_k = self.index.lcm(form.b);
-        if next_k > MAX_INDEX {
-            return Ok(None);
-        }
         let scale = root.pow(i64::from(form.a), b)?;
-        let raw_exp = u64::from(form.a)
-            .saturating_mul(u64::from(power))
-            .saturating_mul(u64::from(next_k / form.b));
-        let Ok(exp_pos) = i32::try_from(raw_exp) else {
-            return Ok(None);
-        };
-        if usize::try_from(raw_exp).unwrap_or(usize::MAX) > MAX_DEGREE {
-            return Ok(None);
-        }
         let exp = match rel {
             BaseRelation::Direct => exp_pos,
             BaseRelation::Reciprocal => -exp_pos,
@@ -227,14 +241,21 @@ impl SameBase {
         let Some((c, rel, power)) = match_base(&self.base, &other.base, b)? else {
             return Ok(None);
         };
-        let Some(root) = c.abs().exact_root(u64::from(other.index), b)? else {
+        let g = power.gcd(other.index);
+        let eff_k = other.index / g;
+        if eff_k > MAX_INDEX {
             return Ok(None);
-        };
-        let next_k = self.index.lcm(other.index);
+        }
+        let next_k = self.index.lcm(eff_k);
         if next_k > MAX_INDEX {
             return Ok(None);
         }
-        let stretch = ((next_k / other.index) as usize).saturating_mul(power as usize);
+        let Some(stretch) = ((next_k / eff_k) as usize).checked_mul((power / g) as usize) else {
+            return Ok(None);
+        };
+        let Some(root) = c.abs().exact_root(u64::from(other.index), b)? else {
+            return Ok(None);
+        };
         let map_br = |slot: &Option<Branch>, b: &mut Budget| -> Result<Option<Option<Branch>>> {
             let Some(br) = slot else {
                 return Ok(Some(None));

@@ -1,16 +1,14 @@
-//! Independent TCB algebraic implication checks for additional radical shapes:
-//! three square roots, sqrt-vs-cbrt, three cube roots,
-//! cleared single `1/sqrt(D)` denominator + two-sqrt product, and monomial cube roots.
+//! Independent TCB algebraic implication checks for cube-root radical shapes:
+//! sqrt-vs-cbrt, three cube roots, and monomial cube roots.
 #![forbid(unsafe_code)]
 
 use crate::ast::{Expr, FuncKind};
 use crate::num::Int;
 
-use super::eval;
 use super::filter_cert::matches_expected;
 use super::numeric_eval::rat_expr;
 use super::radical_imply::{
-    collect_diff_terms, contains_radical, flatten_mul, scaled_root_rat, scaled_sqrt_rat, sum_expr,
+    collect_diff_terms, contains_radical, flatten_mul, scaled_root_rat, scaled_sqrt_rat,
 };
 use super::solution::difference_expr;
 
@@ -21,45 +19,9 @@ pub(super) fn check(l1: &Expr, r1: &Expr, target: &Expr) -> bool {
 
 /// Returns an independent algebraic consequence `P(x)` such that `l1 = r1 => P(x) = 0`.
 pub(super) fn consequence_poly(l1: &Expr, r1: &Expr) -> Option<Expr> {
-    three_sqrt_poly(l1, r1)
-        .or_else(|| sqrt_eq_cbrt_poly(l1, r1))
+    sqrt_eq_cbrt_poly(l1, r1)
         .or_else(|| three_cbrt_poly(l1, r1))
-        .or_else(|| cleared_sqrt_prod_poly(l1, r1))
         .or_else(|| monomial_cbrt_poly(l1, r1))
-}
-
-pub(super) fn split_three_sqrts(l1: &Expr, r1: &Expr) -> Option<(Expr, Expr, Expr, [i8; 3])> {
-    let mut sqrts = Vec::new();
-    for signed in collect_diff_terms(l1, r1) {
-        let (c, rad) = scaled_sqrt_rat(&signed)?;
-        let sq = c.checked_mul(&c).ok()?;
-        let eff = if sq.is_one() {
-            rad
-        } else {
-            Expr::mul(vec![rat_expr(&sq), rad])
-        };
-        sqrts.push((eff, if c.is_negative() { -1 } else { 1 }));
-    }
-    if sqrts.len() != 3 {
-        return None;
-    }
-    let (a, s0) = sqrts.remove(0);
-    let (b, s1) = sqrts.remove(0);
-    let (c, s2) = sqrts.remove(0);
-    Some((a, b, c, [s0, s1, s2]))
-}
-
-fn three_sqrt_poly(l1: &Expr, r1: &Expr) -> Option<Expr> {
-    let (a, b, c, _) = split_three_sqrts(l1, r1)?;
-    let sum = Expr::add(vec![
-        a.clone(),
-        b.clone(),
-        Expr::mul(vec![Expr::int(-1), c]),
-    ]);
-    Some(difference_expr(
-        &Expr::pow(sum, Expr::int(2)),
-        &Expr::mul(vec![Expr::int(4), a, b]),
-    ))
 }
 
 pub(super) fn split_sqrt_eq_cbrt(l1: &Expr, r1: &Expr) -> Option<(Expr, Expr, bool)> {
@@ -139,149 +101,6 @@ fn three_cbrt_poly(l1: &Expr, r1: &Expr) -> Option<Expr> {
         &Expr::pow(sum, Expr::int(3)),
         &Expr::mul(vec![Expr::int(27), u, v, w]),
     ))
-}
-
-pub(super) struct ClearedSqrtProd {
-    pub(super) factor: Expr,
-    pub(super) rad_a: Expr,
-    pub(super) rad_b: Option<Expr>,
-    pub(super) rhs: Expr,
-    pub(super) denom_guard: Option<Expr>,
-}
-
-pub(super) fn split_cleared_sqrt_prod(l1: &Expr, r1: &Expr) -> Option<ClearedSqrtProd> {
-    let raw_terms = collect_diff_terms(l1, r1);
-    let mut denom_rad: Option<Expr> = None;
-    for t in &raw_terms {
-        if let Some(d) = find_sqrt_denom(t) {
-            match &denom_rad {
-                None => denom_rad = Some(d),
-                Some(prev) if eval::eval_diff_is_zero(prev, &d) => {}
-                Some(_) => return None,
-            }
-        }
-    }
-    let cleared: Vec<Expr> = if let Some(ref d) = denom_rad {
-        raw_terms.iter().map(|t| mul_by_sqrt(t, d)).collect()
-    } else {
-        raw_terms
-    };
-    let (mut prod, mut rest) = (None, Vec::new());
-    for t in cleared {
-        if let Some(ps) = split_prod_sqrts(&t) {
-            if prod.is_some() {
-                return None;
-            }
-            prod = Some(ps);
-        } else if contains_radical(&t) {
-            return None;
-        } else {
-            rest.push(t);
-        }
-    }
-    let (factor, rad_a, rad_b) = prod?;
-    if denom_rad.is_none() && rad_b.is_none() {
-        return None;
-    }
-    Some(ClearedSqrtProd {
-        factor,
-        rad_a,
-        rad_b,
-        rhs: Expr::mul(vec![Expr::int(-1), sum_expr(rest)]),
-        denom_guard: denom_rad,
-    })
-}
-
-fn cleared_sqrt_prod_poly(l1: &Expr, r1: &Expr) -> Option<Expr> {
-    let sp = split_cleared_sqrt_prod(l1, r1)?;
-    let mut lhs = vec![Expr::pow(sp.factor, Expr::int(2)), sp.rad_a];
-    if let Some(rb) = sp.rad_b {
-        lhs.push(rb);
-    }
-    Some(difference_expr(
-        &Expr::mul(lhs),
-        &Expr::pow(sp.rhs, Expr::int(2)),
-    ))
-}
-
-fn find_sqrt_denom(expr: &Expr) -> Option<Expr> {
-    let mut items = Vec::new();
-    flatten_mul(expr, &mut items);
-    for f in items {
-        if let Expr::Pow(b, e) = f
-            && matches!(e.as_ref(), Expr::Int(v) if *v == Int::from_i64(-1))
-            && let Expr::Func(FuncKind::Sqrt, args) = b.as_ref()
-            && args.len() == 1
-        {
-            return Some(args[0].clone());
-        }
-    }
-    None
-}
-
-fn mul_by_sqrt(term: &Expr, d: &Expr) -> Expr {
-    let mut items = Vec::new();
-    flatten_mul(term, &mut items);
-    let mut out = Vec::new();
-    let mut consumed = false;
-    for f in items {
-        if !consumed
-            && let Expr::Pow(b, e) = f
-            && matches!(e.as_ref(), Expr::Int(v) if *v == Int::from_i64(-1))
-            && let Expr::Func(FuncKind::Sqrt, args) = b.as_ref()
-            && args.len() == 1
-            && eval::eval_diff_is_zero(&args[0], d)
-        {
-            consumed = true;
-            continue;
-        }
-        if !consumed
-            && let Expr::Func(FuncKind::Sqrt, args) = f
-            && args.len() == 1
-            && eval::eval_diff_is_zero(&args[0], d)
-        {
-            consumed = true;
-            out.push(d.clone());
-            continue;
-        }
-        out.push(f.clone());
-    }
-    if !consumed {
-        out.push(Expr::func(FuncKind::Sqrt, vec![d.clone()]));
-    }
-    match out.len() {
-        0 => Expr::int(1),
-        1 => out.remove(0),
-        _ => Expr::mul(out),
-    }
-}
-
-fn split_prod_sqrts(expr: &Expr) -> Option<(Expr, Expr, Option<Expr>)> {
-    let mut items = Vec::new();
-    flatten_mul(expr, &mut items);
-    let (mut sqrts, mut rest) = (Vec::new(), Vec::new());
-    for f in items {
-        if let Expr::Func(FuncKind::Sqrt, args) = f
-            && args.len() == 1
-        {
-            sqrts.push(args[0].clone());
-        } else if contains_radical(f) {
-            return None;
-        } else {
-            rest.push(f.clone());
-        }
-    }
-    if sqrts.is_empty() || sqrts.len() > 2 {
-        return None;
-    }
-    let rad_a = sqrts.remove(0);
-    let rad_b = sqrts.pop();
-    let factor = match rest.len() {
-        0 => Expr::int(1),
-        1 => rest.remove(0),
-        _ => Expr::mul(rest),
-    };
-    Some((factor, rad_a, rad_b))
 }
 
 pub(super) fn split_monomial_cbrt(l1: &Expr, r1: &Expr) -> Option<(Expr, Expr)> {

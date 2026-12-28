@@ -3,7 +3,170 @@ use super::super::super::arithmetic::P;
 use super::super::{Meter, Q, Result};
 use super::branch::{Branch, poly_deg, stretch_poly};
 use super::{MAX_DEGREE, MAX_INDEX, SameBase, rat_pow_signed};
+use crate::poly_q;
 use malachite_base::num::arithmetic::traits::{Gcd, Lcm};
+
+#[derive(Clone, Copy)]
+pub(super) enum BaseRelation {
+    Direct,
+    Reciprocal,
+}
+
+fn poly_pow_small(p: &[Q], k: usize, m: &mut Meter<'_>) -> Result<P> {
+    if k == 1 {
+        Ok(p.to_vec())
+    } else {
+        m.power(p, k as u32)
+    }
+}
+
+pub(super) fn match_base(
+    a1: &[Q],
+    b1: &[Q],
+    a2: &[Q],
+    b2: &[Q],
+    m: &mut Meter<'_>,
+) -> Result<Option<(Q, BaseRelation, u32)>> {
+    let (Some(l1), Some(l2)) = (a1.last(), a2.last()) else {
+        return Ok(None);
+    };
+    let bits = m.bits();
+    if a1.len() <= 1 && b1.len() <= 1 {
+        return (a2.len() <= 1 && b2.len() <= 1)
+            .then(|| Ok((l2.checked_div(l1, bits)?, BaseRelation::Direct, 1)))
+            .transpose();
+    }
+    let (da1, db1) = (poly_deg(a1), poly_deg(b1));
+    let (da2, db2) = (poly_deg(a2), poly_deg(b2));
+    let m_dir = da2
+        .checked_div(da1)
+        .or_else(|| db2.checked_div(db1))
+        .unwrap_or(0);
+    if (1..=MAX_DEGREE).contains(&m_dir)
+        && da2 == m_dir * da1
+        && db2 == m_dir * db1
+        && b2 == poly_pow_small(b1, m_dir, m)?.as_slice()
+    {
+        let c = l2.checked_div(&l1.checked_pow(m_dir as u32, bits)?, bits)?;
+        if poly_q::poly_scale(&c, &poly_pow_small(a1, m_dir, m)?, bits)? == a2 {
+            return Ok(Some((c, BaseRelation::Direct, m_dir as u32)));
+        }
+    }
+    let m_rec = db2
+        .checked_div(da1)
+        .or_else(|| da2.checked_div(db1))
+        .unwrap_or(0);
+    if (1..=MAX_DEGREE).contains(&m_rec) && db2 == m_rec * da1 && da2 == m_rec * db1 {
+        let l1_m = l1.checked_pow(m_rec as u32, bits)?;
+        if poly_q::poly_scale(&l1_m, b2, bits)? == poly_pow_small(a1, m_rec, m)?
+            && poly_q::poly_scale(l2, &poly_pow_small(b1, m_rec, m)?, bits)? == a2
+        {
+            return Ok(Some((
+                l1_m.checked_mul(l2, bits)?,
+                BaseRelation::Reciprocal,
+                m_rec as u32,
+            )));
+        }
+    }
+    Ok(None)
+}
+
+fn poly_monic_root(p: &[Q], k_pow: usize, m: &mut Meter<'_>) -> Result<Option<P>> {
+    let deg = poly_deg(p);
+    if k_pow < 2 || deg == 0 || !deg.is_multiple_of(k_pow) {
+        return Ok(None);
+    }
+    let d = deg / k_pow;
+    let bits = m.bits();
+    m.coefficients(d + 1)?;
+    let mut rev = Vec::with_capacity(d + 1);
+    rev.push(Q::one());
+    for k in 1..=d {
+        let mut acc = Q::zero();
+        for i in 1..=k {
+            m.pay(1, 0)?;
+            let w = (k_pow as i64 + 1) * (i as i64) - (k_pow as i64) * (k as i64);
+            if w != 0 {
+                let qw = Q::from_pair(w, 1, bits)?;
+                let term = qw
+                    .checked_mul(&p[deg - i], bits)?
+                    .checked_mul(&rev[k - i], bits)?;
+                acc = acc.checked_add(&term, bits)?;
+            }
+        }
+        let denom = Q::from_pair((k_pow * k) as i64, 1, bits)?;
+        rev.push(acc.checked_div(&denom, bits)?);
+    }
+    if rev[d].is_zero() != p[0].is_zero() {
+        return Ok(None);
+    }
+    let Ok(k_u32) = u32::try_from(k_pow) else {
+        return Ok(None);
+    };
+    let u: P = rev.into_iter().rev().collect();
+    Ok((m.power(&u, k_u32)? == p).then_some(u))
+}
+
+/// Extracts maximal `k >= 2` dividing `index` such that `num/den = sign * (u/v)^k`.
+pub(super) fn extract_base_root(
+    num: &[Q],
+    den: &[Q],
+    index: u32,
+    m: &mut Meter<'_>,
+) -> Result<Option<(P, P, u32, i8)>> {
+    let (da, db) = (poly_deg(num), poly_deg(den));
+    if da == 0 && db == 0 {
+        return Ok(None);
+    }
+    let deg_g = match (da, db) {
+        (0, y) => y,
+        (x, 0) => x,
+        (x, y) => x.gcd(y),
+    };
+    let g = deg_g.gcd(index as usize);
+    if g < 2 {
+        return Ok(None);
+    }
+    let Some(lc) = num.last() else {
+        return Ok(None);
+    };
+    let sign = lc.sign_i8();
+    let bits = m.bits();
+    let inv_lc = Q::one().checked_div(lc, bits)?;
+    let monic_num = poly_q::poly_scale(&inv_lc, num, bits)?;
+    for k in (2..=g).rev() {
+        let reduced = (index as usize) / k;
+        if !g.is_multiple_of(k) || !(2..=MAX_INDEX as usize).contains(&reduced) {
+            continue;
+        }
+        let Ok(k_u32) = u32::try_from(k) else {
+            continue;
+        };
+        let w = usize::try_from(lc.width()).unwrap_or(usize::MAX);
+        m.pay(1 + w / 32, w.saturating_mul(2))?;
+        let Some(r_lc) = lc.root_magnitude(k_u32) else {
+            continue;
+        };
+        let u = if da == 0 {
+            vec![Q::one()]
+        } else {
+            let Some(root) = poly_monic_root(&monic_num, k, m)? else {
+                continue;
+            };
+            root
+        };
+        let v = if db == 0 {
+            vec![Q::one()]
+        } else {
+            let Some(root) = poly_monic_root(den, k, m)? else {
+                continue;
+            };
+            root
+        };
+        return Ok(Some((poly_q::poly_scale(&r_lc, &u, bits)?, v, k_u32, sign)));
+    }
+    Ok(None)
+}
 
 struct FracTerm {
     coeff: Q,

@@ -300,19 +300,37 @@ impl SameBase {
     pub(super) fn from_value(form: Form, f: &Fraction, b: &mut Budget) -> Result<Option<Self>> {
         if f.nowhere()
             || f.numerator().is_zero()
-            || form.b > MAX_INDEX
             || usize::try_from(form.a).unwrap_or(usize::MAX) > MAX_DEGREE
         {
             return Ok(None);
         }
+        let (base, index, pos_sign, neg_sign) =
+            if let Some((h0, m, sign)) = power::extract_base_root(f, form.b, b)? {
+                let ps = if sign > 0 {
+                    form.signs[1]
+                } else {
+                    form.signs[0]
+                };
+                let ns = if (sign > 0) == m.is_multiple_of(2) {
+                    form.signs[1]
+                } else {
+                    form.signs[0]
+                };
+                (h0, form.b / m, ps, ns)
+            } else {
+                (f.duplicate(b)?, form.b, form.signs[1], form.signs[0])
+            };
+        if index > MAX_INDEX {
+            return Ok(None);
+        }
         let exp = i32::try_from(form.a).unwrap_or(i32::MAX);
         let one = Q::one();
-        let pos = align::branch_from_signed(form.signs[1], &one, exp, b)?;
-        let neg = align::branch_from_signed(form.signs[0], &one, exp, b)?;
-        let zero = (!f.numerator().is_constant()).then(Q::zero);
+        let pos = align::branch_from_signed(pos_sign, &one, exp, b)?;
+        let neg = align::branch_from_signed(neg_sign, &one, exp, b)?;
+        let zero = (!base.numerator().is_constant()).then(Q::zero);
         Ok(Some(Self {
-            base: f.duplicate(b)?,
-            index: form.b,
+            base,
+            index,
             pos,
             neg,
             zero,

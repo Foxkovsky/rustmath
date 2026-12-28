@@ -298,7 +298,6 @@ mod rad_eq_v43;
 mod radical_eq;
 mod radical_eq_ext;
 mod radical_eq_ext2;
-mod radical_eq_ext2_parse;
 mod rational_eq;
 mod real_domain;
 mod runner;

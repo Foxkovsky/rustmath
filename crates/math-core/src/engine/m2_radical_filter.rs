@@ -297,46 +297,6 @@ fn satisfies_extended_surd(
     if let super::radical_eq_ext::ExtForm::Ext2(f) = ext {
         return super::radical_eq_ext2::satisfies_surd(f, var, point);
     }
-    if let super::radical_eq_ext::ExtForm::SingleAbsRadical {
-        abs_inner,
-        pos_eq,
-        neg_eq,
-        ..
-    } = ext
-    {
-        let Some(inner_val) = eval_poly_surd(abs_inner, var, point)? else {
-            return Ok(false);
-        };
-        let branch = if inner_val.sign_real()? == Ordering::Less {
-            neg_eq
-        } else {
-            pos_eq
-        };
-        if let Some(branch_form) = super::radical_eq::parse_branch(branch) {
-            return satisfies_form(&branch_form, branch, var, &point.to_expr());
-        }
-    }
-    if let super::radical_eq_ext::ExtForm::FracPow { base, p, q, rhs } = ext {
-        let (Some(b), Some(r)) = (
-            eval_poly_surd(base, var, point)?,
-            eval_poly_surd(rhs, var, point)?,
-        ) else {
-            return Ok(false);
-        };
-        let (bs, rs) = (b.sign_real()?, r.sign_real()?);
-        if *q % 2 == 0 && (bs == Ordering::Less || rs == Ordering::Less) {
-            return Ok(false);
-        }
-        if *p % 2 == 0 && rs == Ordering::Less {
-            return Ok(false);
-        }
-        if *p % 2 != 0 && *q % 2 != 0 && bs != rs {
-            return Ok(false);
-        }
-        let pu = u32::try_from(*p).map_err(|_| Unsupported::OutOfScope("nested_radicals"))?;
-        let qu = u32::try_from(*q).map_err(|_| Unsupported::OutOfScope("nested_radicals"))?;
-        return Ok(b.checked_pow(pu)? == r.checked_pow(qu)?);
-    }
     let domain = crate::ast::Domain::real();
     if crate::verify::violated_constraint(&domain, problem, var, point).is_some() {
         return Ok(false);

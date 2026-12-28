@@ -1,7 +1,102 @@
 //! Fractional power lifting for monomial `SameBase` branches.
-use super::super::{Budget, Error, Poly, Q, Result};
+use super::super::{Budget, Error, Fraction, Poly, Q, Result};
 use super::{Branch, MAX_DEGREE, MAX_INDEX, SameBase, stretch_poly};
+use crate::Binary;
 use malachite::base::num::arithmetic::traits::{Gcd, Lcm};
+
+fn poly_monic_root(p: &Poly, m: usize, b: &mut Budget) -> Result<Option<Poly>> {
+    let deg = p.degree().unwrap_or(0);
+    if m < 2 || deg == 0 || !deg.is_multiple_of(m) {
+        return Ok(None);
+    }
+    let d = deg / m;
+    let cs = p.coefficients();
+    let mut rev = Vec::with_capacity(d + 1);
+    b.reserve((d + 1).saturating_mul(size_of::<Q>()))?;
+    rev.push(Q::one());
+    for k in 1..=d {
+        let mut acc = Q::zero();
+        for i in 1..=k {
+            b.work(1)?;
+            let w = (m as i64 + 1) * (i as i64) - (m as i64) * (k as i64);
+            if w != 0 {
+                let term = Q::from(w).mul(&cs[deg - i], b)?.mul(&rev[k - i], b)?;
+                acc = acc.add(&term, b)?;
+            }
+        }
+        let denom = Q::from((m * k) as i64);
+        rev.push(acc.div(&denom, b)?);
+    }
+    if rev[d].is_zero() != cs[0].is_zero() {
+        return Ok(None);
+    }
+    let u = Poly::from_coefficients(rev.into_iter().rev().collect());
+    Ok((u.pow(m as u64, b)? == *p).then_some(u))
+}
+
+/// Extracts maximal `m >= 2` dividing `index` such that `f = sign * H_0^m`,
+/// preserving all original domain guards of `f` on `H_0`.
+pub(super) fn extract_base_root(
+    f: &Fraction,
+    index: u32,
+    b: &mut Budget,
+) -> Result<Option<(Fraction, u32, i8)>> {
+    let (num, den) = (f.numerator(), f.denominator());
+    let (da, db) = (num.degree().unwrap_or(0), den.degree().unwrap_or(0));
+    if da == 0 && db == 0 {
+        return Ok(None);
+    }
+    let deg_g = match (da, db) {
+        (0, y) => y,
+        (x, 0) => x,
+        (x, y) => x.gcd(y),
+    };
+    let g = deg_g.gcd(index as usize);
+    if g < 2 {
+        return Ok(None);
+    }
+    let Some(lc) = num.leading() else {
+        return Ok(None);
+    };
+    let sign: i8 = if lc.sign().is_lt() { -1 } else { 1 };
+    let monic_num = num.monic(b)?;
+    for m in (2..=g).rev() {
+        let reduced = (index as usize) / m;
+        if !g.is_multiple_of(m) || !(2..=MAX_INDEX as usize).contains(&reduced) {
+            continue;
+        }
+        let Ok(m_u32) = u32::try_from(m) else {
+            continue;
+        };
+        let Some(r_lc) = lc.abs().exact_root(m as u64, b)? else {
+            continue;
+        };
+        let u = if da == 0 {
+            Poly::one()
+        } else {
+            let Some(root) = poly_monic_root(&monic_num, m, b)? else {
+                continue;
+            };
+            root
+        };
+        let v = if db == 0 {
+            Poly::one()
+        } else {
+            let Some(root) = poly_monic_root(den, m, b)? else {
+                continue;
+            };
+            root
+        };
+        let mut base = Fraction::polynomial(u.scale(&r_lc, b)?).combine(
+            Binary::Divide,
+            &Fraction::polynomial(v),
+            b,
+        )?;
+        base.require(f, b)?;
+        return Ok(Some((base, m_u32, sign)));
+    }
+    Ok(None)
+}
 
 struct FracTerm {
     coeff: Q,

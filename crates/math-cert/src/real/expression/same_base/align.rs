@@ -2,15 +2,10 @@
 use super::super::super::arithmetic::{P, reduce};
 use super::super::{CertError, Form, Meter, Op, Q, Result, Scalar, SignDomain, Value, restrict};
 use super::branch::{Branch, BranchOut, poly_deg, unit_monomial};
+use super::power::{BaseRelation, match_base};
 use super::{MAX_DEGREE, MAX_INDEX, SameBase, rat_pow_signed};
 use crate::poly_q;
-use malachite_base::num::arithmetic::traits::Lcm;
-
-#[derive(Clone, Copy)]
-enum BaseRelation {
-    Direct,
-    Reciprocal,
-}
+use malachite_base::num::arithmetic::traits::{Gcd, Lcm};
 
 pub(super) type Aligned = (u32, Option<Branch>, Option<Branch>, Option<Q>, Vec<bool>);
 
@@ -25,65 +20,6 @@ pub(super) fn branch_from_opt(
     };
     let coeff = if s < 0 { scale.neg() } else { scale.clone() };
     Branch::monomial(coeff, exp, m)
-}
-
-fn poly_pow_small(p: &[Q], k: usize, m: &mut Meter<'_>) -> Result<P> {
-    if k == 1 {
-        Ok(p.to_vec())
-    } else {
-        m.power(p, k as u32)
-    }
-}
-
-fn match_base(
-    a1: &[Q],
-    b1: &[Q],
-    a2: &[Q],
-    b2: &[Q],
-    m: &mut Meter<'_>,
-) -> Result<Option<(Q, BaseRelation, u32)>> {
-    let (Some(l1), Some(l2)) = (a1.last(), a2.last()) else {
-        return Ok(None);
-    };
-    let bits = m.bits();
-    if a1.len() <= 1 && b1.len() <= 1 {
-        return (a2.len() <= 1 && b2.len() <= 1)
-            .then(|| Ok((l2.checked_div(l1, bits)?, BaseRelation::Direct, 1)))
-            .transpose();
-    }
-    let (da1, db1) = (poly_deg(a1), poly_deg(b1));
-    let (da2, db2) = (poly_deg(a2), poly_deg(b2));
-    let m_dir = da2
-        .checked_div(da1)
-        .or_else(|| db2.checked_div(db1))
-        .unwrap_or(0);
-    if (1..=MAX_DEGREE).contains(&m_dir)
-        && da2 == m_dir * da1
-        && db2 == m_dir * db1
-        && b2 == poly_pow_small(b1, m_dir, m)?.as_slice()
-    {
-        let c = l2.checked_div(&l1.checked_pow(m_dir as u32, bits)?, bits)?;
-        if poly_q::poly_scale(&c, &poly_pow_small(a1, m_dir, m)?, bits)? == a2 {
-            return Ok(Some((c, BaseRelation::Direct, m_dir as u32)));
-        }
-    }
-    let m_rec = db2
-        .checked_div(da1)
-        .or_else(|| da2.checked_div(db1))
-        .unwrap_or(0);
-    if (1..=MAX_DEGREE).contains(&m_rec) && db2 == m_rec * da1 && da2 == m_rec * db1 {
-        let l1_m = l1.checked_pow(m_rec as u32, bits)?;
-        if poly_q::poly_scale(&l1_m, b2, bits)? == poly_pow_small(a1, m_rec, m)?
-            && poly_q::poly_scale(l2, &poly_pow_small(b1, m_rec, m)?, bits)? == a2
-        {
-            return Ok(Some((
-                l1_m.checked_mul(l2, bits)?,
-                BaseRelation::Reciprocal,
-                m_rec as u32,
-            )));
-        }
-    }
-    Ok(None)
 }
 
 fn apply_form_const(form: Form, c: &Q, m: &mut Meter<'_>) -> Result<Option<Option<Q>>> {
@@ -183,6 +119,30 @@ fn scalar_valid(s: &Scalar, line: &dyn SignDomain, m: &mut Meter<'_>) -> Result<
     Ok(valid)
 }
 
+fn aligned_index_exp(
+    self_index: u32,
+    form_num: u32,
+    form_den: u32,
+    power: u32,
+) -> Option<(u32, i32)> {
+    let raw_n = u64::from(form_num).checked_mul(u64::from(power))?;
+    let g = raw_n.gcd(u64::from(form_den));
+    let den_red_u64 = u64::from(form_den) / g;
+    if den_red_u64 > u64::from(MAX_INDEX) {
+        return None;
+    }
+    let den_red = den_red_u64 as u32;
+    let next_k = self_index.lcm(den_red);
+    if next_k > MAX_INDEX {
+        return None;
+    }
+    let raw_e = (raw_n / g).checked_mul(u64::from(next_k / den_red))?;
+    if raw_e > MAX_DEGREE as u64 {
+        return None;
+    }
+    Some((next_k, i32::try_from(raw_e).ok()?))
+}
+
 impl SameBase {
     fn align_scalar(
         &self,
@@ -216,18 +176,19 @@ impl SameBase {
         let Some((c, rel, power)) = match_base(&self.base_num, &self.base_den, &a2, &b2, m)? else {
             return Ok(None);
         };
-        let (Some(root), next_k) = (c.root_magnitude(s.form.den), self.index.lcm(s.form.den))
+        let Some((next_k, exp_pos)) = aligned_index_exp(self.index, s.form.num, s.form.den, power)
         else {
             return Ok(None);
         };
-        let raw_e = u64::from(s.form.num) * u64::from(power) * u64::from(next_k / s.form.den);
-        if next_k > MAX_INDEX || raw_e as usize > MAX_DEGREE {
+        let w = usize::try_from(c.width()).unwrap_or(usize::MAX);
+        m.pay(1 + w / 32, w.saturating_mul(2))?;
+        let Some(root) = c.root_magnitude(s.form.den) else {
             return Ok(None);
-        }
+        };
         let scale = rat_pow_signed(&root, i64::from(s.form.num), m)?;
         let exp = match rel {
-            BaseRelation::Direct => raw_e as i32,
-            BaseRelation::Reciprocal => -(raw_e as i32),
+            BaseRelation::Direct => exp_pos,
+            BaseRelation::Reciprocal => -exp_pos,
         };
         let (c_pos, even) = (c.sign_i8() > 0, power.is_multiple_of(2));
         let pick = |same: bool| if same { s.form.above } else { s.form.below };
@@ -248,14 +209,23 @@ impl SameBase {
         else {
             return Ok(None);
         };
-        let Some(root) = c.root_magnitude(other.index) else {
+        let g = power.gcd(other.index);
+        let eff_k = other.index / g;
+        if eff_k > MAX_INDEX {
             return Ok(None);
-        };
-        let next_k = self.index.lcm(other.index);
+        }
+        let next_k = self.index.lcm(eff_k);
         if next_k > MAX_INDEX {
             return Ok(None);
         }
-        let stretch = ((next_k / other.index) as usize).saturating_mul(power as usize);
+        let Some(stretch) = ((next_k / eff_k) as usize).checked_mul((power / g) as usize) else {
+            return Ok(None);
+        };
+        let w = usize::try_from(c.width()).unwrap_or(usize::MAX);
+        m.pay(1 + w / 32, w.saturating_mul(2))?;
+        let Some(root) = c.root_magnitude(other.index) else {
+            return Ok(None);
+        };
         let map_br = |slot: &Option<Branch>, m: &mut Meter<'_>| -> Result<Option<Option<Branch>>> {
             let Some(br) = slot else {
                 return Ok(Some(None));

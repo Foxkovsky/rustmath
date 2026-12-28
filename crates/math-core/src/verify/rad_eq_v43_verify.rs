@@ -1,9 +1,6 @@
-//! Independent TCB verifier for higher-root univariate equation fallback routes:
-//! 1. Complementary fourth-root sums: `root(4, A(x)) +/- root(4, B(x)) = c` (`A + B = S`).
-//! 2. Cube-root sums: `c1*root(3, A) + c2*root(3, B) = c` or `= c3*root(3, C)`.
+//! Independent TCB verifier for cube-root sum univariate equation fallback routes:
+//! `c1*root(3, A) + c2*root(3, B) = c` or `= c3*root(3, C)`.
 #![forbid(unsafe_code)]
-
-use core::cmp::Ordering;
 
 use crate::ast::{Answer, BaseSet, Completeness, Expr, FuncKind, RelOp, Step, SymbolId};
 use crate::canon::surd::QuadSurd;
@@ -27,9 +24,7 @@ pub(crate) fn check(ctx: &VerificationContext<'_>, _step: &Step) -> bool {
         return false;
     };
     let hints = claimed_hints(ctx);
-    expected_fourth_root_sum(left, right, &var, &hints)
-        .or_else(|| expected_cube_root_sum(left, right, &var, &hints))
-        .is_some_and(|exp| match_expected(ctx, exp))
+    expected_cube_root_sum(left, right, &var, &hints).is_some_and(|exp| match_expected(ctx, exp))
 }
 
 fn claimed_hints(ctx: &VerificationContext<'_>) -> Vec<QuadSurd> {
@@ -215,94 +210,6 @@ fn scaled_var_root(expr: &Expr, var: &SymbolId, deg: i64) -> Option<(Rat, Expr)>
         }
     }
     (!coeff.is_zero()).then_some((coeff, rad?))
-}
-
-fn parse_fourth_root_sum(
-    left: &Expr,
-    right: &Expr,
-    var: &SymbolId,
-) -> Option<(UniPoly, UniPoly, i64, Rat, Rat)> {
-    let (mut roots, mut c_sum) = (Vec::new(), Rat::zero());
-    for (sc, term) in collect_diff_terms(left, right)? {
-        if let Some((c, rad)) = scaled_var_root(&term, var, 4) {
-            roots.push((sc.checked_mul(&c).ok()?, rad));
-        } else if term.free_symbols().is_empty() {
-            c_sum = c_sum
-                .checked_add(
-                    &sc.checked_mul(&exact_eval::constant_rational(&term)?)
-                        .ok()?,
-                )
-                .ok()?;
-        } else {
-            return None;
-        }
-    }
-    if roots.len() != 2 {
-        return None;
-    }
-    let ((c2, b_e), (c1, a_e)) = (roots.pop()?, roots.pop()?);
-    let sign = if c1 == c2 {
-        1
-    } else if c1 == c2.neg_val() {
-        -1
-    } else {
-        return None;
-    };
-    let c = c_sum.neg_val().checked_div(&c1).ok()?;
-    let (pa, pb) = (
-        UniPoly::from_expr(&a_e, var).ok()??,
-        UniPoly::from_expr(&b_e, var).ok()??,
-    );
-    if pa.degree().is_none_or(|d| d == 0 || d > 2) || pb.degree().is_none_or(|d| d == 0 || d > 2) {
-        return None;
-    }
-    let sum_ab = pa.checked_add(&pb).ok()?;
-    sum_ab
-        .degree()
-        .is_none_or(|d| d == 0)
-        .then(|| (pa, pb, sign, c, sum_ab.coeff(0)))
-}
-
-fn expected_fourth_root_sum(
-    left: &Expr,
-    right: &Expr,
-    var: &SymbolId,
-    hints: &[QuadSurd],
-) -> Option<Vec<QuadSurd>> {
-    let (pa, pb, sign, c, s_const) = parse_fourth_root_sum(left, right, var)?;
-    if s_const.is_negative() || (sign == 1 && c.is_negative()) {
-        return Some(Vec::new());
-    }
-    let c2 = c.checked_mul(&c).ok()?;
-    let lin_y = Rat::from_i64(-4 * sign).checked_mul(&c2).ok()?;
-    let const_y = c2.checked_mul(&c2).ok()?.checked_sub(&s_const).ok()?;
-    let y_poly = UniPoly::from_coeffs(vec![const_y, lin_y, Rat::from_i64(2)]).ok()?;
-    let max_s = QuadSurd::from_rat(&c2.checked_div(&Rat::from_i64(4)).ok()?);
-    let (prod, mut kept) = (pa.checked_mul(&pb).ok()?, Vec::new());
-    for y in certified_roots(&y_poly, &[])? {
-        if y.sign_real().ok()? == Ordering::Less
-            || (sign == 1 && y.cmp_real(&max_s).ok()? == Ordering::Greater)
-        {
-            continue;
-        }
-        if !y.b().is_zero() {
-            return None;
-        }
-        let x_poly = prod
-            .checked_sub(&UniPoly::constant(y.a().checked_pow(4).ok()?))
-            .ok()?;
-        for pt in certified_roots(&x_poly, hints)? {
-            let (va, vb) = (pa.eval_surd(&pt).ok()?, pb.eval_surd(&pt).ok()?);
-            if va.sign_real().ok()? == Ordering::Less || vb.sign_real().ok()? == Ordering::Less {
-                continue;
-            }
-            if sign == -1 && va.checked_sub(&vb).ok()?.sign_real().ok()? != c.cmp(&Rat::zero()) {
-                continue;
-            }
-            kept.push(pt);
-        }
-    }
-    Some(kept)
 }
 
 fn parse_cube_root_sum(

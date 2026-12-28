@@ -74,8 +74,7 @@ impl SameBase {
         line: &dyn SignDomain,
         m: &mut Meter<'_>,
     ) -> Result<Option<Self>> {
-        if s.form.den > MAX_INDEX || usize::try_from(s.form.num).unwrap_or(usize::MAX) > MAX_DEGREE
-        {
+        if usize::try_from(s.form.num).unwrap_or(usize::MAX) > MAX_DEGREE {
             return Ok(None);
         }
         let mut valid = s.valid.clone();
@@ -83,19 +82,35 @@ impl SameBase {
         if s.p.is_empty() || s.q.is_empty() {
             return Ok(None);
         }
-        let (base_num, base_den) = reduce(&s.p, &s.q, m)?;
-        if base_num.is_empty() {
+        let (raw_num, raw_den) = reduce(&s.p, &s.q, m)?;
+        if raw_num.is_empty() {
+            return Ok(None);
+        }
+        let (base_num, base_den, index, pos_sign, neg_sign) = if let Some((u, v, k, sign)) =
+            power::extract_base_root(&raw_num, &raw_den, s.form.den, m)?
+        {
+            let ps = if sign > 0 { s.form.above } else { s.form.below };
+            let ns = if (sign > 0) == k.is_multiple_of(2) {
+                s.form.above
+            } else {
+                s.form.below
+            };
+            (u, v, s.form.den / k, ps, ns)
+        } else {
+            (raw_num, raw_den, s.form.den, s.form.above, s.form.below)
+        };
+        if index > MAX_INDEX {
             return Ok(None);
         }
         let exp = i32::try_from(s.form.num).unwrap_or(i32::MAX);
         let one = Q::one();
-        let pos = align::branch_from_opt(s.form.above, &one, exp, m)?;
-        let neg = align::branch_from_opt(s.form.below, &one, exp, m)?;
+        let pos = align::branch_from_opt(pos_sign, &one, exp, m)?;
+        let neg = align::branch_from_opt(neg_sign, &one, exp, m)?;
         let zero = (base_num.len() > 1).then(Q::zero);
         Ok(Some(Self {
             base_num,
             base_den,
-            index: s.form.den,
+            index,
             pos,
             neg,
             zero,

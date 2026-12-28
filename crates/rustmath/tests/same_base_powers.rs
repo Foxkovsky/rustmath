@@ -212,3 +212,31 @@ fn reviewer_counterexamples_preserve_denominators_domains_and_logs() -> Result<(
         ),
     ])
 }
+
+#[test]
+fn perfect_power_base_root_extraction_preserves_domains_and_signs() -> Result<()> {
+    solves(&[
+        (r"3\sqrt{x}=7-4\sqrt[28]{x^7}", r"[0,\infty)", r"\{1\}"),
+        (
+            r"5\sqrt{x+1}=6-\sqrt[12]{x^3+3x^2+3x+1}",
+            r"[-1,\infty)",
+            r"\{0\}",
+        ),
+        (r"\sqrt[4]{x^2}=\sqrt[6]{x^3}", r"[0,\infty)", r"[0,\infty)"),
+        (r"\sqrt[4]{x^2}=2", REAL, r"\{-4,4\}"),
+        (r"\sqrt[6]{-x^2}=0", r"\{0\}", r"\{0\}"),
+        (
+            r"\sqrt[4]{x^{-2}}=2",
+            r"(-\infty,0) \cup (0,\infty)",
+            r"\{-\frac{1}{4},\frac{1}{4}\}",
+        ),
+    ])?;
+    // Huge exponent denominator 2^30 + 1 must never wrap u32::lcm and bypass MAX_INDEX.
+    let s = Session::default();
+    let b = &mut s.budget();
+    assert!(
+        s.solve(r"x^{1/4}-x^{1/1073741825}=0", b).is_err(),
+        "den = 2^30 + 1 must not wrap lcm in SameBase alignment"
+    );
+    Ok(())
+}

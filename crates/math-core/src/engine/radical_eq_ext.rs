@@ -1,15 +1,14 @@
 //! Extended radical equation shapes: generalized two-sqrt, product-sqrt,
-//! quartic-quadratic (`a*sqrt(u) + b*root(4, u) + c = 0`), two cube roots,
-//! fractional powers, and single-abs radical equations.
+//! and cube-root equation reductions.
 #![forbid(unsafe_code)]
 
-use crate::ast::{Expr, FuncKind, RelOp, Unsupported};
+use crate::ast::{Expr, FuncKind, Unsupported};
+use crate::canon::canon;
 use crate::canon::eval::as_rat;
-use crate::canon::{canon, canon_expand};
 use crate::num::Rat;
 
 use super::alg_eq::difference;
-use super::poly_extract::{num_error, rat_expr};
+use super::poly_extract::rat_expr;
 use super::radical_eq::Form;
 
 /// Extended algebraic radical shapes reduced to a polynomial consequence.
@@ -19,52 +18,24 @@ pub(super) enum ExtForm {
         radicand: Expr,
         rhs: Expr,
     },
-    QuarticQuad {
-        a: Rat,
-        b: Rat,
-        c: Expr,
-        radicand: Expr,
-    },
     TwoCbrt {
         first: Expr,
         second: Expr,
         rhs: Expr,
         minus: bool,
     },
-    FracPow {
-        base: Expr,
-        p: i64,
-        q: i64,
-        rhs: Expr,
-    },
-    SingleAbsRadical {
-        abs_inner: Expr,
-        pos_eq: Expr,
-        neg_eq: Expr,
-        pos_poly: Expr,
-        neg_poly: Expr,
-    },
     Ext2(super::radical_eq_ext2::ExtForm2),
 }
 
 /// Attempts to parse extended radical equation forms from `left = right`.
 pub(super) fn parse_extended(left: &Expr, right: &Expr) -> Option<Form> {
-    if has_abs(left) || has_abs(right) {
-        return parse_single_abs_radical(left, right);
-    }
     if let Some(form) = parse_two_sqrt_any(left, right) {
         return Some(form);
     }
     if let Some(form) = parse_product_sqrt_eq(left, right) {
         return Some(Form::Extended(form));
     }
-    if let Some(form) = parse_quartic_quad(left, right) {
-        return Some(Form::Extended(form));
-    }
     if let Some(form) = parse_two_cbrt(left, right) {
-        return Some(Form::Extended(form));
-    }
-    if let Some(form) = parse_frac_pow(left, right) {
         return Some(Form::Extended(form));
     }
     super::radical_eq_ext2::parse(left, right).map(|f| Form::Extended(ExtForm::Ext2(f)))
@@ -84,7 +55,6 @@ pub(super) fn target_polynomial(form: &ExtForm) -> Result<Option<Expr>, Unsuppor
             ]),
             &Expr::pow(rhs.clone(), Expr::int(2)),
         ))),
-        ExtForm::QuarticQuad { a, b, c, radicand } => quartic_quad_target(a, b, c, radicand),
         ExtForm::TwoCbrt {
             first,
             second,
@@ -103,53 +73,8 @@ pub(super) fn target_polynomial(form: &ExtForm) -> Result<Option<Expr>, Unsuppor
                 &Expr::mul(vec![Expr::int(27 * s), c3, first.clone(), second.clone()]),
             )))
         }
-        ExtForm::FracPow { base, p, q, rhs } => frac_pow_target(base, *p, *q, rhs),
-        ExtForm::SingleAbsRadical {
-            pos_poly, neg_poly, ..
-        } => {
-            if super::radical_eq_ext2_parse::expr_eq(pos_poly, neg_poly) {
-                Ok(Some(pos_poly.clone()))
-            } else {
-                Ok(Some(Expr::mul(vec![pos_poly.clone(), neg_poly.clone()])))
-            }
-        }
         ExtForm::Ext2(f) => super::radical_eq_ext2::target_polynomial(f),
     }
-}
-
-fn quartic_quad_target(a: &Rat, b: &Rat, c: &Expr, u: &Expr) -> Result<Option<Expr>, Unsupported> {
-    let a2 = a.checked_mul(a).map_err(num_error)?;
-    let b2 = b.checked_mul(b).map_err(num_error)?;
-    let two_a = a.checked_mul(&Rat::from_i64(2)).map_err(num_error)?;
-    let lhs = Expr::pow(
-        Expr::add(vec![
-            Expr::mul(vec![rat_expr(&a2), u.clone()]),
-            Expr::pow(c.clone(), Expr::int(2)),
-        ]),
-        Expr::int(2),
-    );
-    let coef = Expr::add(vec![
-        rat_expr(&b2),
-        Expr::mul(vec![rat_expr(&two_a.neg_val()), c.clone()]),
-    ]);
-    let rhs = Expr::mul(vec![Expr::pow(coef, Expr::int(2)), u.clone()]);
-    Ok(Some(difference(&lhs, &rhs)))
-}
-
-fn frac_pow_target(base: &Expr, p: i64, q: i64, rhs: &Expr) -> Result<Option<Expr>, Unsupported> {
-    let compressed = canon(rhs).ok().and_then(|e| as_rat(&e)).and_then(|r| {
-        super::equation_coordinates::frac_power::target(&r, p, i32::try_from(q).ok()?)
-    });
-    let (degree, target) = match compressed {
-        Some((k, r)) => (i64::from(k), rat_expr(&r)),
-        None => (p, Expr::pow(rhs.clone(), Expr::int(q))),
-    };
-    let lhs = if degree == 1 {
-        base.clone()
-    } else {
-        Expr::pow(base.clone(), Expr::int(degree))
-    };
-    Ok(Some(difference(&lhs, &target)))
 }
 
 fn parse_two_sqrt_any(left: &Expr, right: &Expr) -> Option<Form> {
@@ -214,40 +139,6 @@ fn parse_product_sqrt_eq(left: &Expr, right: &Expr) -> Option<ExtForm> {
     })
 }
 
-fn parse_quartic_quad(left: &Expr, right: &Expr) -> Option<ExtForm> {
-    let (mut sq_term, mut q_term, mut rest) = (None, None, Vec::new());
-    for signed in collect_diff_terms(left, right) {
-        if let Some((c, rad)) = scaled_sqrt_flat(&signed) {
-            if sq_term.is_some() {
-                return None;
-            }
-            sq_term = Some((c, canon(&rad).ok()?));
-        } else if let Some((c, deg, rad)) = scaled_any_root(&signed) {
-            if q_term.is_some() || deg % 4 != 0 {
-                return None;
-            }
-            q_term = Some((c, deg, rad));
-        } else if super::classify_helpers::contains_any_radical(&signed) {
-            return None;
-        } else {
-            rest.push(signed);
-        }
-    }
-    let ((a, u), (b, deg, q_rad)) = (sq_term?, q_term?);
-    let k = deg / 4;
-    if !(1..=8).contains(&k)
-        || canon_expand(&Expr::pow(u.clone(), Expr::int(k))).ok()? != canon_expand(&q_rad).ok()?
-    {
-        return None;
-    }
-    Some(ExtForm::QuarticQuad {
-        a,
-        b,
-        c: canon(&sum_expr(rest)).ok()?,
-        radicand: u,
-    })
-}
-
 fn parse_two_cbrt(left: &Expr, right: &Expr) -> Option<ExtForm> {
     let (mut cbrts, mut rest) = (Vec::new(), Vec::new());
     for signed in collect_diff_terms(left, right) {
@@ -278,26 +169,6 @@ fn parse_two_cbrt(left: &Expr, right: &Expr) -> Option<ExtForm> {
         rhs: canon(&rhs).ok()?,
         minus,
     })
-}
-
-fn parse_frac_pow(left: &Expr, right: &Expr) -> Option<ExtForm> {
-    let (mut found, mut rest) = (None, Vec::new());
-    for signed in collect_diff_terms(left, right) {
-        if let Some(fp) = scaled_frac_pow(&signed) {
-            if found.is_some() {
-                return None;
-            }
-            found = Some(fp);
-        } else if super::classify_helpers::contains_any_radical(&signed) {
-            return None;
-        } else {
-            rest.push(signed);
-        }
-    }
-    let (c, base, p, q) = found?;
-    let inv_c = Rat::one().checked_div(&c).ok()?;
-    let rhs = canon(&Expr::mul(vec![rat_expr(&inv_c.neg_val()), sum_expr(rest)])).ok()?;
-    Some(ExtForm::FracPow { base, p, q, rhs })
 }
 
 pub(super) fn scaled_sqrt_flat(expr: &Expr) -> Option<(Rat, Expr)> {
@@ -339,97 +210,6 @@ pub(super) fn scaled_any_root(expr: &Expr) -> Option<(Rat, i64, Expr)> {
     }
     let (deg, rad) = found?;
     (!coeff.is_zero()).then_some((coeff, deg, rad))
-}
-
-fn scaled_frac_pow(expr: &Expr) -> Option<(Rat, Expr, i64, i64)> {
-    let mut factors = Vec::new();
-    flatten_mul(expr, &mut factors);
-    let (mut coeff, mut found) = (Rat::one(), None);
-    for f in factors {
-        if let Some(v) = as_rat(f) {
-            coeff = coeff.checked_mul(&v).ok()?;
-        } else if found.is_none()
-            && let Expr::Pow(b, e) = f
-            && let Some(r) = as_rat(e).or_else(|| canon(e).ok().and_then(|c| as_rat(&c)))
-            && let (Some(p), Some(q)) = (r.numer().to_i64(), r.denom().to_i64())
-            && (1..=6).contains(&p)
-            && (2..=6).contains(&q)
-            && !b.free_symbols().is_empty()
-        {
-            found = Some((b.as_ref().clone(), p, q));
-        } else {
-            return None;
-        }
-    }
-    let (base, p, q) = found?;
-    (!coeff.is_zero()).then_some((coeff, base, p, q))
-}
-
-fn parse_single_abs_radical(left: &Expr, right: &Expr) -> Option<Form> {
-    let mut inners = Vec::new();
-    collect_abs(left, &mut inners);
-    collect_abs(right, &mut inners);
-    let first = canon(inners.first()?).ok()?;
-    if inners
-        .iter()
-        .any(|e| canon(e).ok().as_ref() != Some(&first))
-    {
-        return None;
-    }
-    let pos_eq = Expr::rel(
-        RelOp::Eq,
-        replace_abs(left, false),
-        replace_abs(right, false),
-    );
-    let neg_eq = Expr::rel(RelOp::Eq, replace_abs(left, true), replace_abs(right, true));
-    let pos_poly = super::radical_eq::target_for_branch(&pos_eq).ok()??;
-    let neg_poly = super::radical_eq::target_for_branch(&neg_eq).ok()??;
-    Some(Form::Extended(ExtForm::SingleAbsRadical {
-        abs_inner: first,
-        pos_eq,
-        neg_eq,
-        pos_poly,
-        neg_poly,
-    }))
-}
-
-pub(super) fn has_abs(expr: &Expr) -> bool {
-    matches!(expr, Expr::Func(FuncKind::Abs, _)) || expr.any_child(has_abs)
-}
-
-fn collect_abs(expr: &Expr, out: &mut Vec<Expr>) {
-    match expr {
-        Expr::Func(FuncKind::Abs, args) if args.len() == 1 => {
-            out.push(args[0].clone());
-            collect_abs(&args[0], out);
-        }
-        Expr::Add(xs) | Expr::Mul(xs) | Expr::Func(_, xs) => {
-            xs.iter().for_each(|x| collect_abs(x, out));
-        }
-        Expr::Pow(a, b) | Expr::Rel(_, a, b) => {
-            collect_abs(a, out);
-            collect_abs(b, out);
-        }
-        _ => {}
-    }
-}
-
-fn replace_abs(expr: &Expr, negate: bool) -> Expr {
-    match expr {
-        Expr::Func(FuncKind::Abs, args) if args.len() == 1 => {
-            let inner = replace_abs(&args[0], negate);
-            if negate {
-                Expr::mul(vec![Expr::int(-1), inner])
-            } else {
-                inner
-            }
-        }
-        Expr::Add(xs) => Expr::add(xs.iter().map(|x| replace_abs(x, negate)).collect()),
-        Expr::Mul(xs) => Expr::mul(xs.iter().map(|x| replace_abs(x, negate)).collect()),
-        Expr::Pow(a, b) => Expr::pow(replace_abs(a, negate), replace_abs(b, negate)),
-        Expr::Func(k, xs) => Expr::func(*k, xs.iter().map(|x| replace_abs(x, negate)).collect()),
-        other => other.clone(),
-    }
 }
 
 pub(super) fn collect_diff_terms(left: &Expr, right: &Expr) -> Vec<Expr> {
