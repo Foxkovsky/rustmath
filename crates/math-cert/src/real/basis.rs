@@ -10,7 +10,7 @@ use crate::{CertError, ExactRat as Q};
 #[derive(Debug)]
 enum Position {
     Rational(Q),
-    Root(Q, Q),
+    Root(Q, Q, P),
 }
 #[derive(Debug)]
 pub(super) struct Line {
@@ -118,7 +118,7 @@ impl Line {
                         return Err(CertError::CompletenessUnproved);
                     }
                     count += count_factor(&mut rest, &factor, m)?;
-                    (lo.clone(), hi.clone(), Position::Root(lo, hi))
+                    (lo.clone(), hi.clone(), Position::Root(lo, hi, factor))
                 }
             };
             if prev.as_ref().is_some_and(|x| *x >= lo) {
@@ -149,6 +149,16 @@ impl Line {
 pub(super) trait SignDomain {
     fn len(&self) -> usize;
     fn signs(&self, p: &[Q], m: &mut Meter<'_>) -> Result<Vec<i8>>;
+    /// Exact sign of `num(x)/den(x) - value` at cell `index` where `den_sign = sign(den(x)) != 0`.
+    fn compare_rational_at(
+        &self,
+        index: usize,
+        num: &[Q],
+        den: &[Q],
+        den_sign: i8,
+        value: &Q,
+        m: &mut Meter<'_>,
+    ) -> Result<i8>;
 }
 
 impl SignDomain for Line {
@@ -169,12 +179,41 @@ impl SignDomain for Line {
             .iter()
             .map(|cell| match cell {
                 Position::Rational(q) => m.eval(p, q),
-                Position::Root(a, b) => {
+                Position::Root(a, b, _) => {
                     let crossing = m.eval(&distinct, a)? != m.eval(&distinct, b)?;
                     if crossing { Ok(0) } else { m.eval(p, a) }
                 }
             })
             .collect()
+    }
+
+    fn compare_rational_at(
+        &self,
+        index: usize,
+        num: &[Q],
+        den: &[Q],
+        den_sign: i8,
+        value: &Q,
+        m: &mut Meter<'_>,
+    ) -> Result<i8> {
+        if den_sign != -1 && den_sign != 1 {
+            return Err(CertError::CompletenessUnproved);
+        }
+        let scaled = m.product(den, &super::arithmetic::constant(value.clone()))?;
+        let diff = m.combine(num, &scaled, true)?;
+        if diff.len() <= 1 {
+            return Ok(diff.first().map_or(0, Q::sign_i8) * den_sign);
+        }
+        let cell = self.cells.get(index).ok_or(CertError::InvalidTargetArity)?;
+        match cell {
+            Position::Rational(q) => Ok(m.eval(&diff, q)? * den_sign),
+            Position::Root(lo, hi, factor) => {
+                match super::arithmetic::tarski(factor, Some(&diff), Some((lo, hi)), m)? {
+                    s @ -1..=1 => Ok((s as i8) * den_sign),
+                    _ => Err(CertError::CompletenessUnproved),
+                }
+            }
+        }
     }
 }
 

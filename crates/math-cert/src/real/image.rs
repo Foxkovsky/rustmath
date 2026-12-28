@@ -113,6 +113,22 @@ impl SignDomain for Selected {
         m.pay(1, 1)?;
         Ok(vec![self.sign(p, m)?])
     }
+    fn compare_rational_at(
+        &self,
+        index: usize,
+        num: &[Q],
+        den: &[Q],
+        den_sign: i8,
+        value: &Q,
+        m: &mut Meter<'_>,
+    ) -> Result<i8> {
+        if index != 0 {
+            return Err(CertError::InvalidTargetArity);
+        }
+        let scaled = m.product(den, &constant(value.clone()))?;
+        let diff = m.combine(num, &scaled, true)?;
+        Ok(self.sign(&diff, m)? * den_sign)
+    }
 }
 
 impl Selected {
@@ -304,6 +320,17 @@ impl SignDomain for Formal {
             [c] => Ok(vec![c.sign_i8()]),
             _ => Err(CertError::UnsupportedOperator),
         }
+    }
+    fn compare_rational_at(
+        &self,
+        _index: usize,
+        _num: &[Q],
+        _den: &[Q],
+        _den_sign: i8,
+        _value: &Q,
+        _m: &mut Meter<'_>,
+    ) -> Result<i8> {
+        Err(CertError::UnsupportedOperator)
     }
 }
 

@@ -149,7 +149,8 @@ independent of insertion order or unused nodes in a producer arena.
 
 Real comparisons accept rational functions and compositions of
 negation, absolute value and rational powers. Arithmetic can also
-combine [square roots](#arithmetic-with-square-roots). Write a constant
+combine [same-base fractional powers](#same-base-fractional-powers)
+and [square roots](#arithmetic-with-square-roots). Write a constant
 exponent as `p/q` in lowest terms with `q > 0`. For a negative base
 the denominator must be odd. In that case the numerator determines
 the sign. Zero is allowed only for `p > 0`. An indexed root requires
@@ -269,6 +270,34 @@ signs and selects the branches from the input. It can reject a cover
 for missing a sign change even when no solution endpoint was omitted.
 Arithmetic currently admits up to six generators per combined expression
 and is subject to the same resource limits as other real claims.
+
+### Same-base fractional powers
+
+Rational arithmetic on fractional powers of one rational base `H(x)` is
+represented separately on the three sign regions `H > 0`, `H < 0` and
+`H = 0` using `u = |H(x)|^(1/k) > 0`, with common root index `k ≤ 16`
+and branch polynomial degree at most 16. Cancelled denominator factors
+stay in explicit per-branch guards so domain holes and even-root
+exclusions survive algebraic cancellation.
+
+Bases related by `H₂ = c H₁^(±1)` align when `|c|^(1/q)` is rational.
+Plain rational terms embed through the Möbius inverse when
+`max(deg A, deg B) = 1` or by exact polynomial decomposition when `H`
+is a polynomial of degree at least 2. Expressions whose index is a power
+of two at least 2 promote into the quadratic radical tower when combined
+with unrelated square roots, and same-base expressions also serve as
+algebraic operands of logarithms.
+
+Replay uses the existing version 2 witness format without schema
+changes. For each square-free factor `f(u)` of a branch polynomial with
+positive roots, the checker computes the monic square-free eliminant
+`M(y) = Res_u(f(u), u^k − y)` via a prime-factor tower with structural
+GCD compression, checks `M(|H(x)|)` against the witness basis, isolates
+positive roots of `f` and `M` by Sturm variations and preclassifies the
+roots of `M` to separate true zeros of `f` from spurious eliminant roots
+and even multiplicities. Comparing `|H(x)|` against rational cutpoints
+at an algebraic root of the witness uses exact Tarski sign queries on
+the verified defining factor.
 
 ### Order of real logarithms
 

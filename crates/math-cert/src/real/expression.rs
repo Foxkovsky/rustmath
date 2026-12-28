@@ -3,6 +3,7 @@
 
 mod logarithm;
 mod radical;
+mod same_base;
 mod scalar;
 mod tower;
 
@@ -94,6 +95,7 @@ impl OrderingCell {
 #[derive(Debug)]
 pub(super) enum Value {
     Scalar(Scalar),
+    SameBase(Box<same_base::SameBase>),
     Radical(Box<radical::Radical>),
     Log(Box<logarithm::Log>),
     Predicate(Vec<State>),
@@ -141,6 +143,12 @@ fn require(
     let mut valid = vec![true; line.len()];
     for dependency in operands {
         m.pay(line.len(), 0)?;
+        if let Value::SameBase(x) = dependency {
+            for (v, ok) in valid.iter_mut().zip(x.defined_mask(line, m)?) {
+                *v &= ok;
+            }
+            continue;
+        }
         if let Value::Radical(x) = dependency {
             restrict(&mut valid, &x.scale);
             continue;
@@ -154,6 +162,13 @@ fn require(
         restrict(&mut valid, &line.signs(&arg.q, m)?);
     }
     Ok(match value {
+        Value::SameBase(x) => {
+            let mut out = x.duplicate(m)?;
+            for (v, ok) in out.valid.iter_mut().zip(valid) {
+                *v &= ok;
+            }
+            Value::SameBase(Box::new(out))
+        }
         Value::Radical(x) => {
             let mut out = x.duplicate(m)?;
             for (s, v) in out.scale.iter_mut().zip(valid) {
@@ -196,6 +211,11 @@ fn apply(op: Op, args: &[&Value], line: &dyn SignDomain, m: &mut Meter<'_>) -> R
         (Op::Element, [Value::Log(x), Reals]) => B(x
             .domain()
             .map(|valid| if valid { True } else { Undefined })
+            .collect()),
+        (Op::Element, [Value::SameBase(x), Reals]) => B(x
+            .defined_mask(line, m)?
+            .into_iter()
+            .map(|ok| if ok { True } else { Undefined })
             .collect()),
         (Op::Element, [Value::Radical(x), Reals]) => B(x
             .scale
@@ -298,7 +318,7 @@ pub(super) fn node(
     // A squared radical could otherwise masquerade as an ordinary
     // quotient with a closed endpoint. This rule assumes an open domain.
     if open_domain
-        && (matches!(&v, Value::Radical(_) | Value::Log(_))
+        && (matches!(&v, Value::Radical(_) | Value::SameBase(_) | Value::Log(_))
             || matches!(&v,Value::Scalar(s) if s.form.partial()))
     {
         return Err(CertError::UnsupportedOperator);

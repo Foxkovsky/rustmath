@@ -918,6 +918,14 @@ subproblems on substituted variables through the checked real-line
 partition. Production Rust in `math-core` fell from 410,419 to
 409,500 lines (−919) and versioned modules fell from 578 to 575.
 
+Adding [same-base fractional powers](CERTIFICATES.md#same-base-fractional-powers)
+to the native real-order layer resolved the remaining 3 and 4
+`sound_only` reciprocal-root held-out cases (both held-out batches now
+pass 280/280 with 0 `sound_only` and 0 wrong verified, debug batch times
+8.075 s to 7.437 s and 9.115 s to 7.699 s) and retired
+`try_affine_root_sub` from `v43_lograd_rad.rs`, bringing production Rust
+in `math-core` from 409,500 to 409,414 lines.
+
 ### Production size after the two parameter migrations
 
 From `1c396ae3` to `64057a71` production Rust in `math-core` fell
@@ -1076,6 +1084,25 @@ and factored the new comparisons over formal log symbols with SymPy
 1.14. Exact algebraic sign tests on each linear factor confirmed all
 2,967 cells for the 91 additions. The full audit confirmed 21,420
 cells and detected six deliberate alterations.
+
+### Same-base fractional powers in the native library
+
+Checked arithmetic on rational functions of fractional powers of a
+single rational base `H(x)` covers mixed indices, reciprocals,
+Möbius and polynomial plain-term embeddings, branch-preserving holes,
+zero-branch transitions, logarithmic operands and power-of-two promotion
+to quadratic towers. On the 7,941 historical inputs, native real
+certificates grew from 850 to 852 (+2 affine cube-root equations, 0
+lost, 0 claim or answer changes, 0 replay or invariant failures; 32
+existing proofs switched to equivalent same-base witnesses). End-to-end
+`rustmath-mcp` checks confirmed certified solve and independent replay
+across mixed-index, reciprocal, hole, negative-base and logarithmic
+cases, and unit/integration suites reject missing eliminant factors and
+tampered cell verdicts.
+
+The isolated checker now contains 8,859 production Rust lines in the
+same 23 transitive packages and passes `make replay-isolation` with 11
+linear and 71 real-line tests.
 
 ### Finite intersections on a separating coordinate
 

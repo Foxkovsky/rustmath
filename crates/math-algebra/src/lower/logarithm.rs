@@ -22,6 +22,7 @@ impl Item {
     fn scalar_copy(&self, b: &mut Budget) -> Result<Self> {
         match self {
             Self::Value(f, x) => Ok(Self::Value(*f, x.duplicate(b)?)),
+            Self::SameBase(x) => Ok(Self::SameBase(Box::new(x.duplicate(b)?))),
             Self::Quadratic(x) => Ok(Self::Quadratic(Box::new(x.duplicate(b)?))),
             _ => Err(Error::Unsupported("logarithms require algebraic operands")),
         }
@@ -30,6 +31,7 @@ impl Item {
     fn factor(&self, other: &Self, b: &mut Budget) -> Result<Option<Q>> {
         match (self, other) {
             (Self::Value(k, x), Self::Value(l, y)) if k == l && x == y => Ok(Some(Q::one())),
+            (Self::SameBase(x), Self::SameBase(y)) if x == y => Ok(Some(Q::one())),
             (Self::Quadratic(x), Self::Quadratic(y)) if x == y => Ok(Some(Q::one())),
             (Self::Value(Form::PLAIN, x), Self::Value(Form::PLAIN, y)) => {
                 match (x.as_scalar(b)?, y.as_scalar(b)?) {

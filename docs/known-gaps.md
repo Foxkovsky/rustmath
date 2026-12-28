@@ -19,9 +19,10 @@ Those remain in `math-cert-legacy` for the older certificate fixtures.
 See the [source inventory](MEASUREMENTS.md#checker-isolation) for counts.
 
 The legacy real-order adapter now uses the native real cover for
-both inequalities and univariate real equations with sums, quotients
-and nested square roots when the necessary answer boundaries are
-rational or quadratic. For equations, membership is reported via
+both inequalities and univariate real equations with sums, quotients,
+same-base fractional powers and nested square roots when the necessary
+answer boundaries are rational or quadratic. For equations, membership
+is reported via
 canonical `IntervalSet` unions (using closed point intervals `[r, r]`
 without claiming algebraic multiplicity) or `NoSolution`. Higher-degree
 algebraic cuts can occur internally; boundaries that require nested
@@ -54,9 +55,15 @@ general transcendental levels remain open.
 - `math-algebra` reduces univariate rational expressions with explicit holes,
   differentiates rational functions and constructs real sign partitions.
   It can propose the boundaries needed by rational comparisons, absolute
-  values and [rational powers](RUST_API.md#rational-powers) of rational
-  functions. [Arithmetic with square roots](RUST_API.md#arithmetic-with-square-roots)
-  can also combine up to six quadratic generators. The absolute
+  values, [rational powers](RUST_API.md#rational-powers) of rational
+  functions and [same-base fractional powers](CERTIFICATES.md#same-base-fractional-powers)
+  of a single rational base `H(x)` (including mixed indices up to common
+  index 16, branch degree up to 16, reciprocals, Möbius or polynomial
+  plain-term embedding and logarithmic operands). [Arithmetic with square roots](RUST_API.md#arithmetic-with-square-roots)
+  can also combine up to six quadratic generators, and power-of-two
+  same-base expressions promote into that tower when needed. General
+  rational composition for nonlinear bases with nonconstant denominators
+  and sums of unrelated higher-index roots remain outside this route. The absolute
   numerator and denominator of a reduced
   exponent and of its accumulated magnitude must fit `u32`. Materialized
   powers and comparisons must fit the polynomial and arithmetic limits.

@@ -125,6 +125,16 @@ fn shared_magnitude(x: &Fraction, y: &Fraction, b: &mut Budget) -> Result<bool> 
 
 impl Cover {
     pub(super) fn raise(&mut self, base: &Item, power: &Q, b: &mut Budget) -> Result<Item> {
+        if let Item::SameBase(sb) = base {
+            let (p, q) = power.exponent().ok_or(Error::Unsupported(
+                "exponent outside the rational power range",
+            ))?;
+            if let Some(next) = sb.duplicate(b)?.power(p, q, b)? {
+                return Ok(Item::SameBase(Box::new(next)));
+            }
+            let x = self.extend(base, b)?;
+            return self.raise_sum(&x, power, b);
+        }
         if let Item::Quadratic(x) = base {
             return self.raise_sum(x, power, b);
         }

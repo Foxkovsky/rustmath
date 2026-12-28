@@ -221,15 +221,119 @@ impl Radical {
         }
         Ok(out)
     }
+
+    pub(super) fn from_base_root(
+        base_num: &[Q],
+        base_den: &[Q],
+        valid: Vec<bool>,
+        k: u32,
+        mode: i8,
+        line: &dyn SignDomain,
+        m: &mut Meter<'_>,
+    ) -> Result<Self> {
+        let mut scale = line.signs(base_den, m)?;
+        for (s, &ok) in scale.iter_mut().zip(&valid) {
+            if !ok {
+                *s = 0;
+            }
+        }
+        let mut out = Self {
+            p: if base_num.is_empty() {
+                vec![]
+            } else {
+                vec![base_num.to_vec()]
+            },
+            q: vec![base_den.to_vec()],
+            scale,
+            levels: vec![],
+        };
+        if mode == 0 {
+            out.attach(true, line, m)?;
+        } else if mode < 0 {
+            out.negate(m)?;
+        }
+        out.raise(1, k, line, m)?;
+        Ok(out)
+    }
+
+    pub(super) fn eval_rational(
+        &self,
+        num: &[Q],
+        den: &[Q],
+        guards: &[super::P],
+        line: &dyn SignDomain,
+        m: &mut Meter<'_>,
+    ) -> Result<Self> {
+        let base_mask: Vec<i8> = self.scale.iter().map(|&s| i8::from(s != 0)).collect();
+        let eval_poly = |poly: &[Q], m: &mut Meter<'_>| -> Result<Self> {
+            let mut acc = Self {
+                p: vec![],
+                q: vec![vec![Q::one()]],
+                scale: base_mask.clone(),
+                levels: vec![],
+            };
+            for coeff in poly.iter().rev() {
+                acc.binary(Op::Multiply, self.duplicate(m)?, line, m)?;
+                if !coeff.is_zero() {
+                    let term = Self {
+                        p: vec![vec![coeff.clone()]],
+                        q: vec![vec![Q::one()]],
+                        scale: vec![1; line.len()],
+                        levels: vec![],
+                    };
+                    acc.binary(Op::Add, term, line, m)?;
+                }
+            }
+            Ok(acc)
+        };
+        let mut guard_ok = vec![true; line.len()];
+        for g in guards {
+            let gv = eval_poly(g, m)?;
+            let gs = gv.signed(line, m)?;
+            for (ok, (&s, &sc)) in guard_ok.iter_mut().zip(gs.iter().zip(&gv.scale)) {
+                *ok &= sc != 0 && s != 0;
+            }
+        }
+        let mut n = eval_poly(num, m)?;
+        let d = eval_poly(den, m)?;
+        n.binary(Op::Divide, d, line, m)?;
+        for (sc, ok) in n.scale.iter_mut().zip(guard_ok) {
+            if !ok {
+                *sc = 0;
+            }
+        }
+        Ok(n)
+    }
 }
 
 impl Value {
     fn extended(&self, line: &dyn SignDomain, m: &mut Meter<'_>) -> Result<Radical> {
         match self {
             Value::Scalar(s) => Radical::from_scalar(s, line, m),
+            Value::SameBase(x) => x.to_radical(line, m),
             Value::Radical(x) => x.duplicate(m),
             _ => Err(CertError::UnsupportedOperator),
         }
+    }
+
+    fn arithmetic_power(
+        x: &Self,
+        p: i64,
+        q: u32,
+        line: &dyn SignDomain,
+        m: &mut Meter<'_>,
+    ) -> Result<Self> {
+        if let Value::Scalar(s) = x {
+            return Ok(Value::Scalar(s.power(p, q, line, m)?));
+        }
+        if let Value::SameBase(sb) = x
+            && let Some(out) = sb.duplicate(m)?.power(p, q, m)?
+        {
+            return Ok(Value::SameBase(Box::new(out)));
+        }
+        let mut a = x.extended(line, m)?;
+        a.raise(p, q, line, m)?;
+        Ok(Value::Radical(Box::new(a)))
     }
 
     pub(super) fn arithmetic(
@@ -238,7 +342,7 @@ impl Value {
         line: &dyn SignDomain,
         m: &mut Meter<'_>,
     ) -> Result<Self> {
-        use Value::{Radical as R, Scalar as S};
+        use Value::{Radical as R, SameBase as SB, Scalar as S};
         let mut a = match (op, args) {
             (Op::Add | Op::Subtract | Op::Multiply | Op::Divide, [S(x), S(y)])
                 if x.form == Form::PLAIN && y.form == Form::PLAIN =>
@@ -246,31 +350,37 @@ impl Value {
                 return Ok(S(x.binary(op, y, line, m)?));
             }
             (Op::Negate | Op::Abs, [S(x)]) => return Ok(S(x.unary(op, m)?)),
+            (Op::Negate, [SB(x)]) => return Ok(SB(Box::new(x.duplicate(m)?.negate()))),
+            (Op::Abs, [SB(x)]) => {
+                if let Some(out) = x.duplicate(m)?.abs(m)? {
+                    return Ok(SB(Box::new(out)));
+                }
+                x.to_radical(line, m)?
+            }
             (Op::Sqrt, [S(x)]) => return Ok(S(x.power(1, 2, line, m)?)),
+            (Op::Sqrt, [SB(x)]) => {
+                if let Some(out) = x.duplicate(m)?.power(1, 2, m)? {
+                    return Ok(SB(Box::new(out)));
+                }
+                x.to_radical(line, m)?
+            }
             (Op::Root, [S(n), x]) => {
                 let (p, q) = n.constant(m)?.exponent()?;
                 if q != 1 || p <= 0 {
                     return Err(CertError::UnsupportedOperator);
                 }
                 let index = u32::try_from(p).map_err(|_| DEPTH)?;
-                if let S(s) = x {
-                    return Ok(S(s.power(1, index, line, m)?));
-                }
-                let mut a = x.extended(line, m)?;
-                a.raise(1, index, line, m)?;
-                a
+                return Self::arithmetic_power(x, 1, index, line, m);
             }
             (Op::Power, [x, S(n)]) => {
                 let (p, q) = n.constant(m)?.exponent()?;
-                if let S(s) = x {
-                    return Ok(S(s.power(p, q, line, m)?));
-                }
-                let mut a = x.extended(line, m)?;
-                a.raise(p, q, line, m)?;
-                a
+                return Self::arithmetic_power(x, p, q, line, m);
             }
             (Op::Negate | Op::Abs | Op::Sqrt, [R(x)]) => x.duplicate(m)?,
             (Op::Add | Op::Subtract | Op::Multiply | Op::Divide, [x, y]) => {
+                if let Some(out) = super::same_base::try_binary(op, x, y, line, m)? {
+                    return Ok(SB(Box::new(out)));
+                }
                 let mut a = x.extended(line, m)?;
                 a.binary(op, y.extended(line, m)?, line, m)?;
                 a
@@ -292,6 +402,7 @@ impl Value {
     ) -> Result<Vec<Option<i8>>> {
         match self {
             Value::Scalar(s) => s.signs(line, m),
+            Value::SameBase(x) => x.signs(line, m),
             Value::Log(x) => x.signs(m),
             Value::Radical(x) => Ok(x
                 .signed(line, m)?
@@ -314,6 +425,11 @@ impl Value {
         }
         if let (Value::Scalar(a), Value::Scalar(b)) = (self, r) {
             return a.compare(b, line, m);
+        }
+        if (matches!(self, Value::SameBase(_)) || matches!(r, Value::SameBase(_)))
+            && let Some(cells) = super::same_base::SameBase::compare_values(self, r, line, m)?
+        {
+            return Ok(cells);
         }
         let mut a = self.extended(line, m)?;
         let b = r.extended(line, m)?;

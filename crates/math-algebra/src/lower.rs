@@ -7,12 +7,14 @@ use std::collections::{BTreeSet, HashMap};
 
 mod logarithm;
 mod power;
+mod same_base;
 mod tower;
 use power::Form;
 
 #[derive(Debug)]
 enum Item {
     Log(Box<logarithm::Log>),
+    SameBase(Box<same_base::SameBase>),
     Quadratic(Box<tower::Quotient>),
     Value(Form, Fraction),
     Predicate,
@@ -55,6 +57,21 @@ impl Cover {
         if matches!(a, Item::Log(_)) || matches!(d, Item::Log(_)) {
             return self.log_order(a, d, b);
         }
+        if matches!(a, Item::SameBase(_)) || matches!(d, Item::SameBase(_)) {
+            if let Item::SameBase(sb) = a {
+                sb.domain_cuts(self, b)?;
+            }
+            if let Item::SameBase(sb) = d {
+                sb.domain_cuts(self, b)?;
+            }
+            if let Some(sb) = self.try_same_base(op::SUB, a, d, b)? {
+                return sb.cuts(self, b);
+            }
+            let Item::Quadratic(x) = self.quadratic(op::SUB, a, Some(d), b)? else {
+                return Err(Error::Invariant("quadratic comparison"));
+            };
+            return x.cuts(self, b);
+        }
         if matches!(a, Item::Quadratic(_)) || matches!(d, Item::Quadratic(_)) {
             let Item::Quadratic(x) = self.quadratic(op::SUB, a, Some(d), b)? else {
                 return Err(Error::Invariant("quadratic comparison"));
@@ -85,12 +102,18 @@ impl Cover {
     fn require(&mut self, value: &Item, operands: &[&Item], b: &mut Budget) -> Result<Item> {
         let mut result = match value {
             Item::Value(form, f) => Item::Value(*form, f.duplicate(b)?),
+            Item::SameBase(x) => Item::SameBase(Box::new(x.duplicate(b)?)),
             Item::Quadratic(x) => Item::Quadratic(Box::new(x.duplicate(b)?)),
             Item::Predicate => Item::Predicate,
             Item::Reals => Item::Reals,
             Item::Log(_) => return Err(Error::Unsupported("logarithmic restriction")),
         };
         for operand in operands {
+            if let Item::SameBase(sb) = operand {
+                sb.domain_cuts(self, b)?;
+                self.needs_sign_domain = true;
+                continue;
+            }
             if matches!(operand, Item::Quadratic(_)) {
                 self.needs_sign_domain = true;
                 continue;
@@ -118,6 +141,35 @@ impl Cover {
         self.raise(a, &Q::ratio(1, d)?, b)
     }
 
+    fn call_binary_extended(
+        &mut self,
+        name: &str,
+        a: &Item,
+        d: &Item,
+        b: &mut Budget,
+    ) -> Result<Item> {
+        if let Some(sb) = self.try_same_base(name, a, d, b)? {
+            return Ok(Item::SameBase(Box::new(sb)));
+        }
+        self.quadratic(name, a, Some(d), b)
+    }
+
+    fn call_same_base(&mut self, name: &str, a: &Item, b: &mut Budget) -> Result<Item> {
+        let Item::SameBase(sb) = a else {
+            return Err(Error::Invariant("same-base unary"));
+        };
+        match name {
+            op::NEG => Ok(Item::SameBase(Box::new(sb.duplicate(b)?.negate(b)?))),
+            op::ABS => {
+                if let Some(out) = sb.duplicate(b)?.abs(b)? {
+                    return Ok(Item::SameBase(Box::new(out)));
+                }
+                self.quadratic(op::ABS, a, None, b)
+            }
+            _ => Err(Error::Unsupported("unsupported same-base unary")),
+        }
+    }
+
     fn call(&mut self, name: &str, args: &[&Item], b: &mut Budget) -> Result<Item> {
         use Item::{Predicate, Reals, Value};
         let fraction = match (name, args) {
@@ -133,7 +185,12 @@ impl Cover {
             (op::ADD | op::SUB | op::MUL | op::DIV, [a, d])
                 if a.plain().is_err() || d.plain().is_err() =>
             {
-                return self.quadratic(name, a, Some(d), b);
+                return self.call_binary_extended(name, a, d, b);
+            }
+            (op::NEG | op::ABS, [a @ Item::SameBase(_)]) => return self.call_same_base(name, a, b),
+            (op::IN, [Item::SameBase(sb), Reals]) => {
+                sb.domain_cuts(self, b)?;
+                return Ok(Predicate);
             }
             (op::SQRT | op::NEG | op::ABS, [a @ Item::Quadratic(_)]) => {
                 return self.quadratic(name, a, None, b);
@@ -304,6 +361,7 @@ fn finish(
             }
         }
         None => match lhs {
+            Item::SameBase(sb) => sb.cuts(&mut set, b)?,
             Item::Quadratic(x) => x.cuts(&mut set, b)?,
             Item::Value(_, f) => {
                 set.domain(&f, b)?;

@@ -16,6 +16,7 @@ pub(in crate::real) struct Log {
 fn copy_algebraic(x: &Value, m: &mut Meter<'_>) -> Result<Value> {
     match x {
         Value::Scalar(s) => Ok(Value::Scalar(s.duplicate(m)?)),
+        Value::SameBase(sb) => Ok(Value::SameBase(Box::new(sb.duplicate(m)?))),
         Value::Radical(r) => Ok(Value::Radical(Box::new(r.duplicate(m)?))),
         _ => Err(CertError::UnsupportedOperator),
     }
@@ -98,6 +99,7 @@ fn ratio(x: &Value, y: &Value, m: &mut Meter<'_>) -> Result<Option<Q>> {
             let d = Q::from_pair(q, 1, m.bits())?;
             Ok(Some(a.checked_div(&d, m.bits())?))
         }
+        (Value::SameBase(a), Value::SameBase(b)) if a == b => Ok(Some(Q::one())),
         (Value::Radical(a), Value::Radical(b)) if a == b => Ok(Some(Q::one())),
         _ => Ok(None),
     }

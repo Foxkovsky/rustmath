@@ -467,3 +467,6 @@ mod tower;
 
 #[path = "real/basis.rs"]
 mod basis;
+
+#[path = "real/same_base.rs"]
+mod same_base;

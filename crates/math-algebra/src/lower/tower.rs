@@ -241,8 +241,77 @@ impl Quotient {
         Ok(self)
     }
 
-    fn combine(mut self, op: &str, rhs: &Item, c: &mut Cover, b: &mut Budget) -> Result<Self> {
-        let (mut r, mut s) = self.embed(c.extend(rhs, b)?, b)?;
+    fn combine(self, op: &str, rhs: &Item, c: &mut Cover, b: &mut Budget) -> Result<Self> {
+        let other = c.extend(rhs, b)?;
+        self.combine_quotient(op, other, c, b)
+    }
+
+    /// Build `|H|^(1/k)` (`mode == 0`), `H^(1/k)` (`mode > 0`), or `(-H)^(1/k)` (`mode < 0`)
+    /// for a power-of-two index `k` when promoting `SameBase` into the quadratic tower.
+    pub(super) fn from_base_root(
+        base: &super::Fraction,
+        k: u32,
+        mode: i8,
+        c: &mut Cover,
+        b: &mut Budget,
+    ) -> Result<Self> {
+        let mut out = Self {
+            squares: Vec::new(),
+            num: Sum::term(0, base.numerator().clone(), b)?,
+            den: Sum::term(0, base.denominator().clone(), b)?,
+        };
+        if mode == 0 {
+            out = out.root(true, c, b)?;
+        } else if mode < 0 {
+            out = out.negative(b)?;
+        }
+        out.power(1, k, c, b)
+    }
+
+    /// Evaluate `num(self) / den(self)` by Horner and emit cuts for every guard.
+    pub(super) fn eval_rational(
+        &self,
+        num: &Poly,
+        den: &Poly,
+        guards: &[Poly],
+        c: &mut Cover,
+        b: &mut Budget,
+    ) -> Result<Self> {
+        let eval_poly = |p: &Poly, c: &mut Cover, b: &mut Budget| -> Result<Self> {
+            let mut acc = Self {
+                squares: Vec::new(),
+                num: Sum::default(),
+                den: Sum::term(0, Poly::one(), b)?,
+            };
+            for coeff in p.coefficients().iter().rev() {
+                acc = acc.combine_quotient(op::MUL, self.duplicate(b)?, c, b)?;
+                if !coeff.is_zero() {
+                    let term = Self {
+                        squares: Vec::new(),
+                        num: Sum::term(0, Poly::constant(coeff.clone()), b)?,
+                        den: Sum::term(0, Poly::one(), b)?,
+                    };
+                    acc = acc.combine_quotient(op::ADD, term, c, b)?;
+                }
+            }
+            Ok(acc)
+        };
+        for g in guards {
+            eval_poly(g, c, b)?.cuts(c, b)?;
+        }
+        let n = eval_poly(num, c, b)?;
+        let d = eval_poly(den, c, b)?;
+        n.combine_quotient(op::DIV, d, c, b)
+    }
+
+    fn combine_quotient(
+        mut self,
+        op: &str,
+        rhs: Self,
+        c: &mut Cover,
+        b: &mut Budget,
+    ) -> Result<Self> {
+        let (mut r, mut s) = self.embed(rhs, b)?;
         let g = &self.squares;
         if op == op::DIV {
             r.cuts(g, c, b)?;
@@ -261,10 +330,13 @@ impl Quotient {
 }
 
 impl Cover {
-    fn extend(&mut self, a: &Item, b: &mut Budget) -> Result<Quotient> {
+    pub(super) fn extend(&mut self, a: &Item, b: &mut Budget) -> Result<Quotient> {
         let Item::Value(form, f) = a else {
             return match a {
                 Item::Quadratic(x) => x.duplicate(b),
+                Item::SameBase(sb) => sb
+                    .to_quadratic(self, b)?
+                    .ok_or(Error::Unsupported("non-dyadic same-base expression")),
                 _ => Err(Error::Unsupported("expected a scalar")),
             };
         };

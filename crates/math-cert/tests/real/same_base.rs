@@ -1,0 +1,146 @@
+//! Direct independent replay tests for `SameBase` rational functions of fractional powers.
+use super::*;
+
+fn pow(base: u32, p: &str, q: &str, terms: &mut Vec<Term>) -> u32 {
+    let np = terms.len() as u32;
+    terms.push(n(p));
+    let nq = terms.len() as u32;
+    terms.push(n(q));
+    let frac = terms.len() as u32;
+    terms.push(apply(Op::Divide, &[np, nq]));
+    let out = terms.len() as u32;
+    terms.push(apply(Op::Power, &[base, frac]));
+    out
+}
+
+#[test]
+fn same_base_mixed_roots_require_eliminant_in_basis_and_reject_tampering() -> Result {
+    // x^(1/2) + x^(1/3) = 2 => unique root x = 1 on [0, inf).
+    let mut t = vec![x()];
+    let p2 = pow(0, "1", "2", &mut t);
+    let p3 = pow(0, "1", "3", &mut t);
+    let sum = t.len() as u32;
+    t.push(apply(Op::Add, &[p2, p3]));
+    let two = t.len() as u32;
+    t.push(n("2"));
+    t.push(apply(Op::Equal, &[sum, two]));
+    let q = query(Goal::Solve, vec![program(t)]);
+
+    // Eliminant of u^3 + u^2 - 2 for u^6 = x is (x - 1)(x^2 + 64); basis = x(x - 1)(x^2 + 64).
+    let valid = witness(&["0", "-64", "64", "-1", "1"], &["0", "1"]);
+    use State::{False, True, Undefined};
+    assert_eq!(
+        signs(&run(&q, &valid)?),
+        [Undefined, False, False, True, False]
+    );
+    // Omitting the non-real eliminant factor (x^2 + 64) must fail completeness.
+    assert_eq!(
+        run(&q, &witness(&["0", "-1", "1"], &["0", "1"])),
+        Err(CertError::CompletenessUnproved)
+    );
+    // Dropping root x = 1 from basis must be rejected.
+    assert_eq!(
+        run(&q, &witness(&["0", "1"], &["0"])),
+        Err(CertError::CompletenessUnproved)
+    );
+    // Dropping x = 0 from basis must be rejected.
+    assert_eq!(
+        run(&q, &witness(&["-64", "64", "-1", "1"], &["1"])),
+        Err(CertError::CompletenessUnproved)
+    );
+    // Tampering a cell verdict in a certificate must be rejected by verify.
+    let mut cert = proof(q.clone(), valid)?;
+    cert.report.cells[3].left = False;
+    assert_eq!(
+        verify(&q, &cert, Limits::default()),
+        Err(CertError::ConclusionMismatch)
+    );
+    Ok(())
+}
+
+#[test]
+fn spurious_eliminant_root_and_even_multiplicity_are_distinguished() -> Result {
+    // x^(2/3) + x^(1/3) + 1 = 0 has M(y) = (y-1)^2 (spurious root y=1) but NO real root.
+    let mut t = vec![x()];
+    let p23 = pow(0, "2", "3", &mut t);
+    let p13 = pow(0, "1", "3", &mut t);
+    let s1 = t.len() as u32;
+    t.push(apply(Op::Add, &[p23, p13]));
+    let one = t.len() as u32;
+    t.push(n("1"));
+    let s2 = t.len() as u32;
+    t.push(apply(Op::Add, &[s1, one]));
+    let zero = t.len() as u32;
+    t.push(n("0"));
+    t.push(apply(Op::Equal, &[s2, zero]));
+    let q = query(Goal::Solve, vec![program(t)]);
+    // Even with only x = 0 in basis (since P(u) = u^2+u+1 has no positive roots and u^2-u+1 has no positive roots),
+    // every cell must be False.
+    let w = witness(&["0", "1"], &["0"]);
+    assert!(signs(&run(&q, &w)?).into_iter().all(|s| s == State::False));
+
+    // (x^(1/3) - 1)^2 = 0 has an even-multiplicity tangent root at x = 1.
+    let mut e = vec![x()];
+    let cbrt = pow(0, "1", "3", &mut e);
+    let one = e.len() as u32;
+    e.push(n("1"));
+    let diff = e.len() as u32;
+    e.push(apply(Op::Subtract, &[cbrt, one]));
+    let two = e.len() as u32;
+    e.push(n("2"));
+    let sq = e.len() as u32;
+    e.push(apply(Op::Power, &[diff, two]));
+    let zero = e.len() as u32;
+    e.push(n("0"));
+    e.push(apply(Op::Equal, &[sq, zero]));
+    let qe = query(Goal::Solve, vec![program(e)]);
+    let we = witness(&["0", "-1", "1"], &["0", "1"]);
+    assert_eq!(
+        signs(&run(&qe, &we)?),
+        [
+            State::False,
+            State::False,
+            State::False,
+            State::True,
+            State::False
+        ]
+    );
+    Ok(())
+}
+
+#[test]
+fn cancelled_same_base_hole_and_constant_irrational_root_replay_exactly() -> Result {
+    // (x^(1/3) - 1) / (x^(1/3) - 1) = 1 is Undefined at x = 1.
+    let mut t = vec![x()];
+    let cbrt = pow(0, "1", "3", &mut t);
+    let one = t.len() as u32;
+    t.push(n("1"));
+    let diff = t.len() as u32;
+    t.push(apply(Op::Subtract, &[cbrt, one]));
+    let quot = t.len() as u32;
+    t.push(apply(Op::Divide, &[diff, diff]));
+    t.push(apply(Op::Equal, &[quot, one]));
+    let q = query(Goal::Solve, vec![program(t)]);
+    let w = witness(&["0", "-1", "1"], &["0", "1"]);
+    assert_eq!(
+        signs(&run(&q, &w)?),
+        [
+            State::True,
+            State::True,
+            State::True,
+            State::Undefined,
+            State::True
+        ]
+    );
+    // Constant base irrational root: 2^(1/3) + 2^(1/3) = 2 * 2^(1/3) -> True everywhere.
+    let mut c = vec![n("2")];
+    let c1 = pow(0, "1", "3", &mut c);
+    let lhs = c.len() as u32;
+    c.push(apply(Op::Add, &[c1, c1]));
+    let rhs = c.len() as u32;
+    c.push(apply(Op::Multiply, &[0, c1]));
+    c.push(apply(Op::Equal, &[lhs, rhs]));
+    let qc = query(Goal::Solve, vec![program(c)]);
+    assert_eq!(signs(&run(&qc, &witness(&["1"], &[]))?), [State::True]);
+    Ok(())
+}
