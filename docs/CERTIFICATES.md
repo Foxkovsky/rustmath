@@ -79,6 +79,16 @@ coverage of cases. A discarded branch requires a proof of impossibility.
 Record the first invalid step and recheck all dependent conclusions after
 a change. A proposed repair must pass the same checks as a submitted step.
 
+On a section each mathematical obligation binds the full original
+system and coordinate order. The guard of an edge extends only the
+child's premises. Coverage and exclusion are checked in the parent's
+scope. A candidate is extraneous if any admitted cell on any chart
+satisfies the candidate but fails the source. Two points with the same
+value of one coordinate can differ on another component. The native
+reviewer constructs the obligations and checks the graph structure.
+Each individual section certificate independently proves its bound
+claim. Checking just the endpoint cannot establish the intervening rules.
+
 ## Version 2 real-line replay
 
 `math_cert::real::verify_json` takes a separately constructed `Request`,

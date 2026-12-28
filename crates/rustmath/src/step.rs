@@ -2,6 +2,10 @@
 
 use crate::compose::{call, defined, fold, number, relation, reverse, zero_test};
 use crate::{Budget, Checked, Error, Expr, Goal, Query, Result, Session, Status};
+use crate::{
+    CheckedSection, Section, Verdict,
+    space::{Evidence, Space},
+};
 use math_kernel::op;
 use serde::{Deserialize, Serialize};
 
@@ -41,49 +45,38 @@ pub enum ReasonStatus {
 
 /// Separately replayable facts justifying application of a rule.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct Obligation {
+pub struct Obligation<P = Checked> {
     pub kind: &'static str,
-    pub proof: Checked,
+    pub proof: P,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct StepCheck {
-    statement: Checked,
+pub struct StepCheck<P = Checked> {
+    statement: P,
+    reverse: bool,
     reason: ReasonStatus,
-    obligations: Vec<Obligation>,
+    obligations: Vec<Obligation<P>>,
 }
 
-impl StepCheck {
-    pub fn statement(&self) -> &Checked {
+impl<P: Verdict> StepCheck<P> {
+    pub fn statement(&self) -> &P {
         &self.statement
     }
     pub fn reason(&self) -> ReasonStatus {
         self.reason
     }
-    pub fn obligations(&self) -> &[Obligation] {
+    pub fn obligations(&self) -> &[Obligation<P>] {
         &self.obligations
     }
     pub fn accepted(&self) -> bool {
-        self.statement.conclusion().status == Status::Certified
+        self.statement.status() == Status::Certified
             && matches!(
                 self.reason,
                 ReasonStatus::NotClaimed | ReasonStatus::Accepted
             )
     }
     pub fn needs_reverse_check(&self) -> bool {
-        self.accepted()
-            && self.statement.statement().goal == Goal::Implies
-            && self
-                .statement
-                .certificate()
-                .report
-                .cells
-                .iter()
-                .any(|cell| {
-                    cell.admitted
-                        && cell.right == crate::State::True
-                        && cell.left != crate::State::True
-                })
+        self.accepted() && self.reverse
     }
 }
 
@@ -94,50 +87,80 @@ impl Session {
         reason: Option<&Reason>,
         b: &mut Budget,
     ) -> Result<StepCheck> {
-        let inputs = query.parse(self, b)?;
-        self.step(query.goal, &inputs, reason, b)
-    }
-
-    pub(crate) fn step(
-        &self,
-        goal: Goal,
-        xs: &[Expr],
-        reason: Option<&Reason>,
-        b: &mut Budget,
-    ) -> Result<StepCheck> {
-        if goal == Goal::Derivative {
-            return Err(Error::Invalid(
-                "use a derivative query for a calculus claim",
-            ));
-        }
-        let [from, to] = xs else {
-            return Err(Error::Invalid("a step needs two expressions"));
-        };
-        let statement = self.prove(goal, xs, b)?;
-        let mut audit = Audit {
-            session: self,
-            goal,
-            obligations: Vec::new(),
-        };
-        let mut outcome = match reason {
-            Some(rule) => audit.check(rule, from, to, b)?,
-            None => ReasonStatus::NotClaimed,
-        };
-        if outcome == ReasonStatus::Accepted && statement.conclusion().status != Status::Certified {
-            outcome = ReasonStatus::NotEstablished;
-        }
-        Ok(StepCheck {
-            statement,
-            reason: outcome,
-            obligations: audit.obligations,
-        })
+        verify(self, query, reason, b)
     }
 }
 
-struct Audit<'a> {
+impl Section {
+    /// Verify the proposed transition, then each named justification
+    /// on the same system and in the same coordinate order.
+    pub fn verify_step(
+        &self,
+        query: Query<'_>,
+        reason: Option<&Reason>,
+        b: &mut Budget,
+    ) -> Result<StepCheck<CheckedSection>> {
+        verify(self, query, reason, b)
+    }
+}
+
+pub(crate) fn verify<D: Space>(
+    space: &D,
+    query: Query<'_>,
+    reason: Option<&Reason>,
+    b: &mut Budget,
+) -> Result<StepCheck<D::Proof>> {
+    let inputs = query.parse(space.session(), b)?;
+    step(space, space.session(), query.goal, &inputs, reason, b)
+}
+
+pub(crate) fn step<D: Space>(
+    space: &D,
+    session: &Session,
+    goal: Goal,
+    xs: &[Expr],
+    reason: Option<&Reason>,
+    b: &mut Budget,
+) -> Result<StepCheck<D::Proof>> {
+    if goal == Goal::Derivative {
+        return Err(Error::Invalid(
+            "use a derivative query for a calculus claim",
+        ));
+    }
+    let [from, to] = xs else {
+        return Err(Error::Invalid("a step needs two expressions"));
+    };
+    let statement = space.establish(session, goal, xs, b)?;
+    let reverse = goal == Goal::Implies
+        && statement.cells().any(|(_, c)| {
+            c.admitted && c.right == crate::State::True && c.left != crate::State::True
+        });
+    let mut audit = Audit {
+        space,
+        session,
+        goal,
+        obligations: Vec::new(),
+    };
+    let mut outcome = match reason {
+        Some(rule) => audit.check(rule, from, to, b)?,
+        None => ReasonStatus::NotClaimed,
+    };
+    if outcome == ReasonStatus::Accepted && statement.status() != Status::Certified {
+        outcome = ReasonStatus::NotEstablished;
+    }
+    Ok(StepCheck {
+        statement,
+        reverse,
+        reason: outcome,
+        obligations: audit.obligations,
+    })
+}
+
+struct Audit<'a, D: Space> {
+    space: &'a D,
     session: &'a Session,
     goal: Goal,
-    obligations: Vec<Obligation>,
+    obligations: Vec<Obligation<D::Proof>>,
 }
 
 struct Sides<'a> {
@@ -177,7 +200,7 @@ fn form(ok: bool) -> ReasonStatus {
     }
 }
 
-impl Audit<'_> {
+impl<D: Space> Audit<'_, D> {
     fn check(
         &mut self,
         rule: &Reason,
@@ -219,10 +242,10 @@ impl Audit<'_> {
         let domain = a.domain(b)?;
         let operation = self.operation(rule, &a, reversed, b)?;
         if let Some((label, test)) = operation.obligation {
-            let proof = self
-                .session
-                .prove(Goal::Implies, &[domain.clone(), test], b)?;
-            let holds = proof.conclusion().status == Status::Certified;
+            let proof =
+                self.space
+                    .establish(self.session, Goal::Implies, &[domain.clone(), test], b)?;
+            let holds = proof.status() == Status::Certified;
             self.obligations.push(Obligation { kind: label, proof });
             if !holds {
                 return Ok(ReasonStatus::UnmetCondition);
@@ -247,8 +270,10 @@ impl Audit<'_> {
             ("right_side", &a.right, &d.right),
         ] {
             let expected = action.apply(old, b)?;
-            let proof = scope.prove(Goal::Strict, &[expected, new.clone()], b)?;
-            let outcome = proof.conclusion().status;
+            let proof = self
+                .space
+                .establish(scope, Goal::Strict, &[expected, new.clone()], b)?;
+            let outcome = proof.status();
             self.obligations.push(Obligation { kind, proof });
             match outcome {
                 Status::Disproved => return Ok(ReasonStatus::WrongForm),

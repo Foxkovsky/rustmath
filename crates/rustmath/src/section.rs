@@ -150,15 +150,15 @@ impl Session {
                 self.interpret(s, b)
             }
         };
-        let (task, goal, left, right) = match query {
-            SectionQuery::Bounds(s) => (Task::Bounds, Goal::Sign, s, None),
+        let (task, left, right) = match query {
+            SectionQuery::Bounds(s) => (Task::Bounds, s, None),
             SectionQuery::Real(q) => {
                 if q.goal == Goal::Derivative {
                     return Err(Error::Unsupported(
                         "specify the differentiation coordinate separately",
                     ));
                 }
-                (Task::Real { goal: q.goal }, q.goal, q.left, q.right)
+                (Task::Real { goal: q.goal }, q.left, q.right)
             }
         };
         let equation = read(section, b)?;
@@ -166,11 +166,54 @@ impl Session {
         if let Some(y) = right {
             inputs.push(read(y, b)?);
         }
+        let system = self.affine_request(&equation, variables, json.is_some(), b)?;
+        self.answer_on(system, &equation, task, &inputs, json, b)
+    }
+
+    pub(crate) fn prove_on(
+        &self,
+        section: &crate::Section,
+        goal: Goal,
+        inputs: &[Expr],
+        b: &mut Budget,
+    ) -> Result<CheckedSection> {
+        b.reserve(section.names.len().saturating_mul(size_of::<String>()))?;
+        for name in section.names.iter() {
+            b.reserve(name.len())?;
+        }
+        let system = math_cert::linear::Request {
+            mode: bind::mode(self),
+            variables: section.names.to_vec(),
+            input: bind::program(&section.equation, b)?,
+        };
+        self.answer_on(
+            system,
+            &section.equation,
+            Task::Real { goal },
+            inputs,
+            None,
+            b,
+        )
+    }
+
+    fn answer_on(
+        &self,
+        system: math_cert::linear::Request,
+        equation: &Expr,
+        task: Task,
+        inputs: &[Expr],
+        json: Option<&str>,
+        b: &mut Budget,
+    ) -> Result<CheckedSection> {
+        let goal = match task {
+            Task::Bounds => Goal::Sign,
+            Task::Real { goal } => goal,
+        };
         let expected = Request {
-            system: self.affine_request(&equation, variables, json.is_some(), b)?,
+            system,
             assumptions: bind::assumptions(self, b)?,
             task,
-            inputs: bind::inputs(goal, &inputs, b)?,
+            inputs: bind::inputs(goal, inputs, b)?,
         };
         let (certificate, report) = if let Some(json) = json {
             b.input(json.len())?;
@@ -179,9 +222,9 @@ impl Session {
             let report = replay(&expected, &proof, b)?;
             (proof, report)
         } else {
-            self.search_section(expected, &equation, &inputs, b)?
+            self.search_section(expected, equation, inputs, b)?
         };
-        self.finish_section(&equation, &inputs, certificate, report, b)
+        self.finish_section(equation, inputs, certificate, report, b)
     }
 
     fn search_section(

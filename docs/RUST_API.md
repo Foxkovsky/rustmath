@@ -507,6 +507,46 @@ and `accepted` before relying on the derivation. A failed link blocks its
 descendants. Its siblings can still provide diagnostics. A missing case
 or an unfiltered extra root blocks a complete proof.
 
+## Checking derivations on a section
+
+`Session::restrict` binds a snapshot of the session, a system and its
+ordered coordinates. A `Section` supports `verify_step` and `verify_chain`.
+The caller can inspect `StepCheck<CheckedSection>` and
+`ChainCheck<CheckedSection>` in the same way as ordinary derivations.
+Each obligation includes the system and all premises in its scope. Use
+`counterexample_point` on a failed check for a vector in the supplied
+coordinate order.
+
+```rust
+use rustmath::{Budget, Chain, ChainIssue, Goal, Link, Query, Reason, Session};
+
+let b = &mut Budget::default();
+let s = Session::default().restrict("xy=0", &["x", "y"], b)?;
+let q = Query::compare(Goal::Solutions, "xy=0", "y=0");
+let rule = Reason::Divide { divisor: "x".into() };
+let step = s.verify_step(q, Some(&rule), b)?;
+assert!(!step.accepted());
+assert!(step.statement().counterexample_point(b)?.is_some());
+
+let branch = |when: &str, to: &str| Link::Step {
+    from: 0, to: to.into(), goal: None, when: Some(when.into()), reason: None,
+};
+let mut chain = Chain {
+    start: "xy=0".into(), steps: vec![branch(r"x\ne0", "y=0")],
+    answer: Some(r"x=0\lor y=0".into()), goal: None,
+};
+let first = s.verify_chain(&chain, b)?;
+assert_eq!(first.issue(), Some(ChainIssue::MissingCase { parent: 0 }));
+chain.steps.push(branch("x=0", "x=0"));
+assert!(s.verify_chain(&chain, b)?.accepted());
+# Ok::<(), rustmath::Error>(())
+```
+
+An explicit case with inconsistent premises cannot justify a positive
+step. Use `Exclude` to prove that the case contributes no solutions.
+All coordinates, including those in blocked descendants, must occur in
+the coordinate list.
+
 ## Resources and snapshots
 
 Clone `Session` to fork it. `assuming` and `for_variable` return new

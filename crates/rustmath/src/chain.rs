@@ -6,6 +6,7 @@ use crate::{
     bind::predicate,
     compose::{call, fold},
 };
+use crate::{CheckedSection, Section, Verdict, space::Space};
 use math_kernel::op;
 use serde::{Deserialize, Serialize};
 
@@ -62,39 +63,39 @@ impl Link {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub enum LinkCheck {
-    Step(Box<StepCheck>),
+pub enum LinkCheck<P = Checked> {
+    Step(Box<StepCheck<P>>),
     Filter {
         /// Every retained point was a candidate.
-        subset: Box<Checked>,
+        subset: Box<P>,
         /// All and only original solutions in this branch were retained.
-        exact: Box<Checked>,
+        exact: Box<P>,
     },
-    Exclude(Box<Checked>),
+    Exclude(Box<P>),
     Blocked {
         ancestor: usize,
     },
 }
 
-fn holds(proof: &Checked) -> bool {
-    proof.conclusion().status == Status::Certified
+fn holds(proof: &impl Verdict) -> bool {
+    proof.status() == Status::Certified
 }
 
-impl LinkCheck {
+impl<P: Verdict> LinkCheck<P> {
     pub fn accepted(&self) -> bool {
         match self {
             Self::Step(proof) => proof.accepted(),
-            Self::Filter { subset, exact } => holds(subset) && holds(exact),
-            Self::Exclude(proof) => holds(proof),
+            Self::Filter { subset, exact } => holds(subset.as_ref()) && holds(exact.as_ref()),
+            Self::Exclude(proof) => holds(proof.as_ref()),
             Self::Blocked { .. } => false,
         }
     }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct CaseCheck {
+pub struct CaseCheck<P = Checked> {
     pub parent: usize,
-    pub coverage: Checked,
+    pub coverage: P,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
@@ -109,27 +110,27 @@ pub enum ChainIssue {
 /// Inspect the endpoint separately even when an intermediate justification
 /// failed. A correct answer cannot repair a broken proof.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct ChainCheck {
-    links: Vec<LinkCheck>,
-    cases: Vec<CaseCheck>,
-    endpoint: Checked,
-    assembly: Option<Checked>,
+pub struct ChainCheck<P = Checked> {
+    links: Vec<LinkCheck<P>>,
+    cases: Vec<CaseCheck<P>>,
+    endpoint: P,
+    assembly: Option<P>,
     issue: Option<ChainIssue>,
 }
 
-impl ChainCheck {
-    pub fn links(&self) -> &[LinkCheck] {
+impl<P> ChainCheck<P> {
+    pub fn links(&self) -> &[LinkCheck<P>] {
         &self.links
     }
-    pub fn cases(&self) -> &[CaseCheck] {
+    pub fn cases(&self) -> &[CaseCheck<P>] {
         &self.cases
     }
     /// Independently checked original versus final answer.
-    pub fn endpoint(&self) -> &Checked {
+    pub fn endpoint(&self) -> &P {
         &self.endpoint
     }
     /// Guarded union of terminal statements versus an explicit answer.
-    pub fn assembly(&self) -> Option<&Checked> {
+    pub fn assembly(&self) -> Option<&P> {
         self.assembly.as_ref()
     }
     pub fn issue(&self) -> Option<ChainIssue> {
@@ -149,7 +150,8 @@ struct Node {
     closed: bool,
 }
 
-struct Graph<'a> {
+struct Graph<'a, D> {
+    space: &'a D,
     nodes: Vec<Node>,
     goal: Goal,
     chain: &'a Chain,
@@ -168,17 +170,38 @@ fn validate_goal(goal: Goal, predicates: bool) -> Result<()> {
 
 impl Session {
     pub fn verify_chain(&self, chain: &Chain, b: &mut Budget) -> Result<ChainCheck> {
-        Graph::read(self, chain, b)?.check(b)
+        verify(self, chain, b)
     }
 }
 
-impl<'a> Graph<'a> {
-    fn read(session: &Session, chain: &'a Chain, b: &mut Budget) -> Result<Self> {
+impl Section {
+    /// Review all derivation edges, branch coverage and the final answer
+    /// in original coordinates, including every exceptional component.
+    pub fn verify_chain(
+        &self,
+        chain: &Chain,
+        b: &mut Budget,
+    ) -> Result<ChainCheck<CheckedSection>> {
+        verify(self, chain, b)
+    }
+}
+
+pub(crate) fn verify<D: Space>(
+    space: &D,
+    chain: &Chain,
+    b: &mut Budget,
+) -> Result<ChainCheck<D::Proof>> {
+    Graph::read(space, chain, b)?.check(b)
+}
+
+impl<'a, D: Space> Graph<'a, D> {
+    fn read(space: &'a D, chain: &'a Chain, b: &mut Budget) -> Result<Self> {
+        let session = space.session();
         if chain.steps.is_empty() {
             return Err(Error::Invalid("expected a nonempty derivation"));
         }
         let count = chain.steps.len().saturating_add(1);
-        b.reserve(count.saturating_mul(size_of::<Node>() + size_of::<LinkCheck>() + 64))?;
+        b.reserve(count.saturating_mul(size_of::<Node>() + size_of::<LinkCheck<D::Proof>>() + 64))?;
         let start = session.interpret(&chain.start, b)?;
         let pred = predicate(&start);
         let goal = chain
@@ -199,6 +222,7 @@ impl<'a> Graph<'a> {
             .map(|text| session.interpret(text, b))
             .transpose()?;
         let mut graph = Self {
+            space,
             nodes: vec![root],
             goal,
             chain,
@@ -213,9 +237,9 @@ impl<'a> Graph<'a> {
             all.extend(n.guard.iter().cloned());
         }
         all.extend(graph.answer.iter().cloned());
-        let target = session.target(&all, b)?;
+        let target = space.target_for(&all, b)?;
         for node in &mut graph.nodes {
-            node.scope.variable = Some(target.clone());
+            node.scope.variable = target.clone();
         }
         Ok(graph)
     }
@@ -281,7 +305,7 @@ impl<'a> Graph<'a> {
         Ok(())
     }
 
-    fn coverage(&self, index: usize, b: &mut Budget) -> Result<Option<CaseCheck>> {
+    fn coverage(&self, index: usize, b: &mut Budget) -> Result<Option<CaseCheck<D::Proof>>> {
         let n = &self.nodes[index];
         if n.children.is_empty()
             || (n.children.len() == 1 && self.nodes[n.children[0]].guard.is_none())
@@ -299,14 +323,16 @@ impl<'a> Graph<'a> {
             })
             .collect::<Result<Vec<_>>>()?;
         let union = fold(op::OR, &guards, b)?;
-        let coverage = n.scope.prove(Goal::Implies, &[n.value.clone(), union], b)?;
+        let coverage =
+            self.space
+                .establish(&n.scope, Goal::Implies, &[n.value.clone(), union], b)?;
         Ok(Some(CaseCheck {
             parent: index,
             coverage,
         }))
     }
 
-    fn link(&self, index: usize, b: &mut Budget) -> Result<LinkCheck> {
+    fn link(&self, index: usize, b: &mut Budget) -> Result<LinkCheck<D::Proof>> {
         let link = &self.chain.steps[index - 1];
         let source = &self.nodes[link.from()];
         let dest = &self.nodes[index];
@@ -314,7 +340,9 @@ impl<'a> Graph<'a> {
         Ok(match link {
             Link::Step { goal, reason, .. } => {
                 let xs = [source.value.clone(), dest.value.clone()];
-                LinkCheck::Step(Box::new(scope.step(
+                LinkCheck::Step(Box::new(crate::step::step(
+                    self.space,
+                    scope,
                     goal.unwrap_or(self.goal),
                     &xs,
                     reason.as_ref(),
@@ -324,8 +352,8 @@ impl<'a> Graph<'a> {
             Link::Filter { .. } => {
                 let retained = [dest.value.clone(), source.value.clone()];
                 let expected = [self.nodes[0].value.clone(), dest.value.clone()];
-                let subset = Box::new(scope.prove(Goal::Implies, &retained, b)?);
-                let exact = Box::new(scope.prove(Goal::Solutions, &expected, b)?);
+                let subset = Box::new(self.space.establish(scope, Goal::Implies, &retained, b)?);
+                let exact = Box::new(self.space.establish(scope, Goal::Solutions, &expected, b)?);
                 LinkCheck::Filter { subset, exact }
             }
             Link::Exclude { .. } => {
@@ -334,9 +362,12 @@ impl<'a> Graph<'a> {
                     .as_ref()
                     .ok_or(Error::Invariant("excluded branch needs a guard"))?;
                 let branch = call(op::AND, &[&source.value, guard], b)?;
-                let proof = source
-                    .scope
-                    .prove(Goal::Implies, &[branch, dest.value.clone()], b)?;
+                let proof = self.space.establish(
+                    &source.scope,
+                    Goal::Implies,
+                    &[branch, dest.value.clone()],
+                    b,
+                )?;
                 LinkCheck::Exclude(Box::new(proof))
             }
         })
@@ -370,7 +401,7 @@ impl<'a> Graph<'a> {
             .ok_or(Error::Invariant("missing terminal statement"))
     }
 
-    fn check(&self, b: &mut Budget) -> Result<ChainCheck> {
+    fn check(&self, b: &mut Budget) -> Result<ChainCheck<D::Proof>> {
         let mut links = Vec::new();
         let mut cases = Vec::new();
         let mut issue = None;
@@ -401,9 +432,9 @@ impl<'a> Graph<'a> {
         let root = &self.nodes[0];
         let tail = self.assemble(b)?;
         let assembly = if let Some(answer) = &self.answer {
-            let proof = root
-                .scope
-                .prove(self.goal, &[tail.clone(), answer.clone()], b)?;
+            let proof =
+                self.space
+                    .establish(&root.scope, self.goal, &[tail.clone(), answer.clone()], b)?;
             if !holds(&proof) {
                 issue.get_or_insert(ChainIssue::UnjustifiedAnswer {});
             }
@@ -412,9 +443,9 @@ impl<'a> Graph<'a> {
             None
         };
         let answer = self.answer.clone().unwrap_or(tail);
-        let endpoint = root
-            .scope
-            .prove(self.goal, &[root.value.clone(), answer], b)?;
+        let endpoint =
+            self.space
+                .establish(&root.scope, self.goal, &[root.value.clone(), answer], b)?;
         if !holds(&endpoint) {
             issue.get_or_insert(ChainIssue::IncompleteDerivation {});
         }

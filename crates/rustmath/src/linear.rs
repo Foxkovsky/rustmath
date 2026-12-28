@@ -135,6 +135,19 @@ impl Session {
         replay: bool,
         b: &mut Budget,
     ) -> Result<Request> {
+        Ok(Request {
+            mode: bind::mode(self),
+            variables: self.coordinate_names(variables, replay, b)?,
+            input: bind::program(expr, b)?,
+        })
+    }
+
+    pub(crate) fn coordinate_names(
+        &self,
+        variables: &[&str],
+        replay: bool,
+        b: &mut Budget,
+    ) -> Result<Vec<String>> {
         if self.variable().is_some() {
             return Err(Error::Invalid("use only the explicit coordinate list"));
         }
@@ -159,11 +172,7 @@ impl Session {
             }
             names.push(name.to_string());
         }
-        Ok(Request {
-            mode: bind::mode(self),
-            variables: names,
-            input: bind::program(expr, b)?,
-        })
+        Ok(names)
     }
 }
 

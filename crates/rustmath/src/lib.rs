@@ -40,7 +40,9 @@ mod review;
 mod rewrite;
 mod section;
 mod session;
+mod space;
 mod step;
+pub use space::{Section, Verdict};
 mod values;
 pub use values::{AtPoint, ExactReal};
 
