@@ -338,3 +338,6 @@ mod extrema;
 
 #[path = "real/section.rs"]
 mod composed;
+
+#[path = "real/graph.rs"]
+mod graph;

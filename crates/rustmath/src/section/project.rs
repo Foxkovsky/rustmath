@@ -4,12 +4,12 @@ use crate::{
     Budget, CheckedSection, Error, ExactReal, Expr, Goal, Rational, Result, Session, State, Status,
     present::coefficient,
 };
-use math_algebra::{Fraction, Poly};
+use math_algebra::{Binary, Fraction, Poly};
 use math_cert::{
     linear::{Report, Request, Witness},
     real::{
         Decision, Location,
-        section::{Outcome, Task},
+        section::{Coordinate, Outcome, Projection, Task},
     },
 };
 use math_kernel::{Builder, Id, op};
@@ -47,24 +47,49 @@ fn coordinate(space: &Report, i: usize, b: &mut Budget) -> Result<Poly> {
     Ok(Poly::from_coefficients(vec![c, slope]))
 }
 
-pub(super) fn substitute(
+pub(super) fn substitute<'a>(
     s: &Session,
-    request: &Request,
-    space: &Report,
-    rank: &Witness,
+    request: &'a Request,
+    equation: &'a Expr,
+    projection: &Projection,
     inputs: &[Expr],
     b: &mut Budget,
 ) -> Result<(Session, Vec<Expr>)> {
-    let j = axis(request, space, rank)?;
+    let j = match projection {
+        Projection::Affine { space, rank } => axis(request, space, rank)?,
+        Projection::Graph { coordinate, .. } => *coordinate,
+    };
     let name = &request.variables[j];
     let mut arena = Builder::new()?;
     let t = arena.user(name, b)?;
     let mut symbols = BTreeMap::new();
     b.reserve(request.variables.len().saturating_mul(96))?;
-    for (i, key) in request.variables.iter().enumerate() {
-        let p = coordinate(space, i, b)?.to_expr(name, b)?;
-        symbols.insert(key.as_str(), arena.import(&p, b)?);
-    }
+    let restriction = match projection {
+        Projection::Graph { bindings, .. } => {
+            symbols.insert(name.as_str(), t);
+            Some(super::graph::instantiate(
+                equation,
+                bindings,
+                &mut arena,
+                &mut symbols,
+                b,
+            )?)
+        }
+        Projection::Affine { space, .. } => {
+            for (i, key) in request.variables.iter().enumerate() {
+                let p = coordinate(space, i, b)?.to_expr(name, b)?;
+                symbols.insert(key.as_str(), arena.import(&p, b)?);
+            }
+            // Never substitute into the equation selecting a singleton.
+            match space {
+                Report::Empty => Some(arena.call(op::NE, &[t, t], b)?),
+                Report::Affine { directions, .. } if directions.is_empty() => {
+                    Some(arena.call(op::EQ, &[t, symbols[name.as_str()]], b)?)
+                }
+                _ => None,
+            }
+        }
+    };
     let mut projected = Session::new(s.context.mode(), s.context.profile());
     projected.variable = Some(Arc::from(name.as_str()));
     let premises = s.context.assumptions();
@@ -74,16 +99,6 @@ pub(super) fn substitute(
         .chain(premises)
         .map(|x| arena.import_with(x, &symbols, b))
         .collect::<std::result::Result<Vec<_>, _>>()?;
-    // The projected coordinate is a fresh occurrence. Never substitute
-    // into the equation selecting the sole point of a rank-full space.
-    let restriction = match space {
-        Report::Empty => Some(arena.call(op::NE, &[t, t], b)?),
-        Report::Affine { directions, .. } if directions.is_empty() => {
-            let c = symbols[name.as_str()];
-            Some(arena.call(op::EQ, &[t, c], b)?)
-        }
-        _ => None,
-    };
     let graph = arena.freeze(t)?;
     let (main, conditions) = roots.split_at(inputs.len());
     for id in conditions.iter().copied().chain(restriction) {
@@ -96,27 +111,48 @@ pub(super) fn substitute(
     Ok((projected, expressions))
 }
 
+fn graph_value(c: &Coordinate, b: &mut Budget) -> Result<Fraction> {
+    fn poly(xs: &[String], b: &mut Budget) -> Result<Poly> {
+        b.reserve(xs.len().saturating_mul(size_of::<Rational>()))?;
+        Ok(Poly::from_coefficients(
+            xs.iter()
+                .map(|x| coefficient(x, b))
+                .collect::<Result<_>>()?,
+        ))
+    }
+    let p = Fraction::polynomial(poly(&c.numerator, b)?);
+    let q = Fraction::polynomial(poly(&c.denominator, b)?);
+    Ok(p.combine(Binary::Divide, &q, b)?)
+}
+
 impl CheckedSection {
-    /// Recover the full affine point for an original projected coordinate,
-    /// before the extra assumptions and constraints. A point or empty space
-    /// has no lift for parameters outside its own projection.
+    /// Recover a point of the original system, including all its equations
+    /// and denominators, before the caller's extra premises or objective.
     pub fn lift(&self, t: &ExactReal, b: &mut Budget) -> Result<Option<Vec<ExactReal>>> {
-        b.check()?;
-        let space = &self.certificate().space;
-        let Report::Affine { origin, directions } = space else {
-            return Ok(None);
-        };
-        let j = self.conclusion().checked.coordinate;
-        if directions.is_empty() && !t.try_cmp(&coefficient(&origin[j], b)?.into(), b)?.is_eq() {
+        let c = self.certificate();
+        let report = &self.conclusion().checked;
+        let i = crate::values::cell_index(&c.witness.points, t, b)?;
+        if !*report
+            .domain
+            .get(i)
+            .ok_or(Error::Invariant("missing section cell"))?
+        {
             return Ok(None);
         }
-        b.reserve(origin.len().saturating_mul(size_of::<ExactReal>()))?;
-        let mut vector = Vec::with_capacity(origin.len());
-        for i in 0..origin.len() {
-            let p = coordinate(space, i, b)?;
-            let y = Fraction::polynomial(p)
+        let count = c.request.system.variables.len();
+        b.reserve(count.saturating_mul(size_of::<ExactReal>()))?;
+        let mut vector = Vec::with_capacity(count);
+        for j in 0..count {
+            let f = match (&c.projection, &report.graph) {
+                (Projection::Affine { space, .. }, None) => {
+                    Fraction::polynomial(coordinate(space, j, b)?)
+                }
+                (Projection::Graph { .. }, Some(values)) => graph_value(&values[j], b)?,
+                _ => return Err(Error::Invariant("missing section coefficients")),
+            };
+            let y = f
                 .value_at(&t.0, b)?
-                .ok_or(Error::Invariant("undefined affine coordinate"))?;
+                .ok_or(Error::Invariant("undefined coordinate on checked locus"))?;
             vector.push(ExactReal(y));
         }
         Ok(Some(vector))

@@ -135,7 +135,7 @@ pub(super) fn table(
         input,
         &request.assumptions,
         &Axis::Free(&request.variable),
-        witness,
+        &Line::check(witness, m)?,
         m,
     )
 }
@@ -144,13 +144,12 @@ pub(super) fn on_axis(
     input: &Program,
     premises: &[Program],
     axis: &Axis<'_>,
-    witness: &Witness,
+    line: &Line,
     m: &mut Meter<'_>,
 ) -> Result<(Vec<Cell>, Option<Reduced>)> {
-    let line = Line::check(witness, m)?;
     m.pay(line.len(), line.len().saturating_mul(size_of::<Cell>()))?;
-    let allowed = admitted(premises, axis, &line, m)?;
-    let (p, q, mut valid) = expression::rational_parts(input, axis, &line, m)?;
+    let allowed = admitted(premises, axis, line, m)?;
+    let (p, q, mut valid) = expression::rational_parts(input, axis, line, m)?;
     for (ok, s) in valid.iter_mut().zip(line.signs(&q, m)?) {
         *ok &= s != 0;
     }
@@ -168,7 +167,7 @@ pub(super) fn on_axis(
         if valid.iter().step_by(2).any(|&ok| !ok) {
             return Err(CertError::CompletenessUnproved);
         }
-        Some(derive(&p, &q, &line, &valid, &mut cells, m)?)
+        Some(derive(&p, &q, line, &valid, &mut cells, m)?)
     } else {
         None
     };
@@ -221,7 +220,7 @@ fn derive(
     Ok(Reduced { a, b: d, part })
 }
 
-fn encode(p: &[Q], m: &mut Meter<'_>) -> Result<Vec<String>> {
+pub(super) fn encode(p: &[Q], m: &mut Meter<'_>) -> Result<Vec<String>> {
     m.pay(p.len(), p.len().saturating_mul(size_of::<String>()))?;
     p.iter()
         .map(|q| {

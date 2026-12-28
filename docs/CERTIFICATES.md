@@ -382,12 +382,13 @@ and the separator argument. It assumes the checked matrix identities and
 the coordinate partition. The byte decoder, the coefficient extraction and
 their correspondence to these identities remain outside that proof.
 
-## Version 2 affine sections
+## Version 2 sections
 
-`math_cert::real::section` composes rank evidence and real-line evidence
-under one meter. Bind the mode, the original affine system, its ordered
+`math_cert::real::section` combines projection and real-line evidence
+under one meter. Bind the mode, the original system, its ordered
 names, the original premises and the question to the caller's request.
-The verifier first checks the entire affine space as above. It accepts a
+For an affine projection the verifier checks the entire space as above.
+It accepts a
 line, a point or a contradiction. A plane does not qualify even if the
 objective happens to mention a single variable.
 
@@ -406,10 +407,33 @@ counterexamples or sharp bounds with attainment. Projected sets refer
 to the identified coordinate. The client can recover full vectors by
 the inverse map. Rendering and lifting in the caller are outside replay.
 
+For a graph, the certificate specifies one column and an ordered list
+of `(row, target)` choices. The target must be an unbound variable on
+one side of a top-level equation. The other side is evaluated directly
+from the original program using only established coordinates. Even an
+occurrence multiplied by zero must be available. The checker validates
+references and reachability before traversing the directed acyclic graph.
+A computed node can be shared because a binding can never change. The
+number of distinct bindings must cover every remaining column.
+
+Each new coordinate is a partial rational function of the selected
+parameter. Track every denominator and the intersection of operand
+domains, including cancellation to zero. A missing value excludes that
+parameter throughout the graph. Finally, evaluate the full original
+system and retain exactly the cells on which all its rows hold.
+
+Every original solution recovers the same coordinates by induction on
+the definitions. Conversely every admitted parameter lifts to a solution
+by the full-system check. This gives both inverse laws, even for an
+isolated parameter or an empty locus. Exported numerator and denominator
+coefficients are reconstructed during replay. They are valid only on
+the reported projection domain.
+
 [Section.lean](../formal/lean/Section.lean) proves projection, transport
 of predicates, preservation of the range of a partial function and the
 optimizer correspondence given a pair of inverse laws. It also constructs
-the singleton and empty cases. The abstract result assumes that evaluating
+the free axis, adjunction of a partial coordinate, restriction by an extra
+predicate and the singleton and empty cases. The result assumes that evaluating
 a substituted expression agrees with its value at the lifted point.
 
 ## Formal assurance

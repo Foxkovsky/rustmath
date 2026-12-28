@@ -1,6 +1,6 @@
 import Std
 
-/-! Transport of a real-line result through a checked affine coordinate.
+/-! Transport of a real-line result through a checked coordinate.
 The two inverse identities are the interface with the rank proof. The
 filter is imposed outside the user formula, including under negation.
 The objective may be undefined. -/
@@ -34,6 +34,45 @@ def empty (x : X) (p : X → T) : Chart X T where
   inverse _ h := False.elim h
 
 variable (c : Chart X T)
+
+/-- A free parameter describes the entire line. -/
+def free : Chart T T where
+  feasible _ := True
+  axis _ := True
+  lift := id
+  project := id
+  forward _ _ := ⟨trivial, rfl⟩
+  inverse _ _ := ⟨trivial, rfl⟩
+
+/-- Adjoin a coordinate defined by a partial function. The fallback can
+only be read off the chart, including when a denominator vanishes. -/
+def adjoin {Y : Type} (f : X → Option Y) (fallback : Y) : Chart (X × Y) T where
+  feasible p := c.feasible p.1 ∧ f p.1 = some p.2
+  axis t := c.axis t ∧ ∃ y, f (c.lift t) = some y
+  lift t := (c.lift t, (f (c.lift t)).getD fallback)
+  project p := c.project p.1
+  forward t h := by
+    obtain ⟨ht, y, hy⟩ := h
+    exact ⟨⟨(c.forward t ht).1, by simp [hy]⟩, (c.forward t ht).2⟩
+  inverse p h := by
+    obtain ⟨ht, he⟩ := c.inverse p.1 h.1
+    refine ⟨⟨ht, p.2, by rw [he, h.2]⟩, ?_⟩
+    simp [he, h.2]
+
+/-- Every residual equation restricts both descriptions of the locus. -/
+def restrictTo (p : X → Prop) : Chart X T where
+  feasible x := c.feasible x ∧ p x
+  axis t := c.axis t ∧ p (c.lift t)
+  lift := c.lift
+  project := c.project
+  forward t h := ⟨⟨(c.forward t h.1).1, h.2⟩, (c.forward t h.1).2⟩
+  inverse x h := by
+    obtain ⟨ht, he⟩ := c.inverse x h.1
+    exact ⟨⟨ht, he.symm ▸ h.2⟩, he⟩
+
+#print axioms free
+#print axioms adjoin
+#print axioms restrictTo
 
 theorem projection (P : X → Prop) (t : T) :
     (c.axis t ∧ P (c.lift t)) ↔

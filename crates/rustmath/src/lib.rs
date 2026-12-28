@@ -77,7 +77,7 @@ pub use review::{
 };
 pub use rewrite::RewriteCheck;
 pub use section::{
-    CheckedSection, SectionConclusion, SectionQuery, SectionResult, SectionStatement,
+    CheckedSection, SectionConclusion, SectionQuery, SectionResult, SectionSpace, SectionStatement,
 };
 pub use session::Session;
 pub use step::{Obligation, Reason, ReasonStatus, StepCheck};

@@ -101,9 +101,9 @@ Choose the batch profile for large systems. Each certificate has a 1 MiB
 wire limit. A computation which fits in memory can still exceed the
 serialization or replay budget.
 
-## Nonlinear questions on a line
+## Projected questions
 
-Use `Session::on_affine` with a separate system and the ordered variable
+Use `Session::on_section` with a separate system and the ordered variable
 names. One question can compare expressions, find solutions or signs, or
 bound a rational function. All its premises have their original meaning.
 For example, `xy` on the unit segment has a maximum at the midpoint.
@@ -117,7 +117,7 @@ let s = Session::default().assuming(r"x\ge0", &mut b)?
     .assuming(r"y\ge0", &mut b)?.assuming(r"x\ne y", &mut b)?;
 let vars = &["x", "y"];
 let q = SectionQuery::Bounds("xy");
-let r = s.on_affine(q, "x+y=1", vars, &mut b)?;
+let r = s.on_section(q, "x+y=1", vars, &mut b)?;
 assert_eq!(r.conclusion().status(), Status::Certified);
 assert_eq!(r.conclusion().coordinate, "y");
 assert_eq!(r.finite_minimizers(&mut b)?.map(|v| v.len()), Some(2));
@@ -134,9 +134,48 @@ for the zeros. All printed sets refer to `conclusion().coordinate`.
 `counterexample_point` return full exact vectors in the supplied order.
 For finite-set methods `None` denotes infinitely many points. A finite
 set is sorted by increasing projected coordinate. `lift` recovers the
-point in the affine space before the extra premises and question.
+point in the system before the extra premises and question. It returns
+`None` for a coordinate outside the projection of the original system.
 
-[Replay](CERTIFICATES.md#version-2-affine-sections) accepts at most one
+The same call supports a rational graph. In this example `z` simplifies
+to `y+1` wherever it is defined. The original constraint removes two
+points where the simplified expression would have given `z=2`.
+
+```rust
+use rustmath::{Budget, Query, Session, Status};
+
+let mut b = Budget::default();
+let s = Session::default();
+let system = r"\begin{cases}y=x^2\\z=(y^2-1)/(y-1)\end{cases}";
+let vars = &["x", "y", "z"];
+let r = s.on_section(Query::solve("z=2"), system, vars, &mut b)?;
+assert_eq!(r.conclusion().status(), Status::Certified);
+assert_eq!(r.conclusion().coordinate, "x");
+assert_eq!(r.finite_solutions(&mut b)?, Some(vec![]));
+let q = Query::solve("z=3");
+let r = s.on_section(q, system, vars, &mut b)?;
+assert_eq!(r.finite_solutions(&mut b)?.map(|v| v.len()), Some(2));
+let proof = r.export(&mut b)?;
+assert_eq!(s.verify_section_certificate(q, system, vars, &proof, &mut b)?, r);
+# Ok::<(), rustmath::Error>(())
+```
+
+Read `projection_domain` for the system on its own. `admissible_domain`
+also applies the premises. The expression can introduce further holes.
+In particular, an exact witness to a domain mismatch must survive lifting
+even when one side of a comparison has no value there.
+
+The planner first tries an affine system. For rational graphs it tries
+a free coordinate in caller order, requiring each remaining coordinate
+to have a defining row with that name alone on one side. A definition
+can use any already bound names on its other side. Rows can appear in
+any order. All residual equations, competing definitions and unused
+coordinates restrict the graph. The returned `SectionSpace::Graph`
+lists definitions in evaluation order. The projection domain is essential
+to interpret them. Failure to find such a coordinate gives an unsupported
+problem. Resource limits apply to the entire search and verification.
+
+[Replay](CERTIFICATES.md#version-2-sections) accepts at most one
 free coordinate. A point or contradiction uses the first column as
 projection. An inconsistent system certifies empty solution and value
 sets. A comparison on that system, or mutually inconsistent additional

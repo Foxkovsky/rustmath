@@ -30,17 +30,17 @@ tools! {
     "capabilities": "List supported mathematics, input notation, limits and examples. All formulas are LaTeX.", [], [];
     "parse": "Inspect canonical LaTeX and syntactic names before relying on an interpretation.", ["expression"], [];
     "evaluate": "Evaluate a LaTeX program. Optionally supply at for a checked rational function value at a real point. Copy one of solution_points from solve. Proofs cover only the expanded claims.", ["expression"], ["at"];
-    "check_equivalence": "Compare two LaTeX values or predicates. Strict includes domains. Solutions compares true sets. Implies checks left to right. To compare on an affine line supply affine and variables.", ["left","right"], ["goal","affine","variables"];
+    "check_equivalence": "Compare two LaTeX values or predicates. Strict includes domains. Solutions compares true sets. Implies checks left to right. For an affine line, point or rational graph supply section and variables.", ["left","right"], ["goal","section","variables"];
     "verify_step": "Check a LaTeX transition and its optional typed justification separately. Inspect accepted and any pending reverse check. Use review=diagnose or repair to inspect a failure.", ["left","right"], ["goal","reason","review"];
     "verify_chain": "Check a derivation. Node 0 is start. Each step references an earlier node. Give when guards for all siblings and filter after generating candidates.", ["start","steps"], ["answer","goal","review"];
-    "find_counterexample": "Refute a claim with an exact real witness or provide the checked result over the requested domain. Default goal is strict. Use affine and variables for a line or point.", ["left","right"], ["goal","affine","variables"];
-    "solve": "Find all real solutions of a LaTeX predicate. Include solution_points for reusable finite roots. For a rational affine system give variables in order and an equality, cases or augmented matrix [A | b]. Give this system as affine to solve a separate predicate on its line or point.", ["expression"], ["variables","affine"];
+    "find_counterexample": "Refute a claim with an exact real witness or provide the checked result over the requested domain. Default goal is strict. Use section and variables for a line, point or rational graph.", ["left","right"], ["goal","section","variables"];
+    "solve": "Find all real solutions of a LaTeX predicate. Include solution_points for reusable finite roots. For a rational affine system give variables in order and an equality, cases or augmented matrix [A | b]. Use section and variables for a predicate on a line, point or explicit rational graph.", ["expression"], ["variables","section"];
     "simplify": "Normalize a rational expression and retain all nonzero conditions. Check domain and equality independently.", ["expression"], [];
     "transform": "Check a proposed guarded rewrite. Supply the original left, candidate right and optional guards in LaTeX.", ["left","right"], ["guards"];
     "differentiate": "Differentiate a rational function on its original real domain or verify a candidate with its guards. See both the domain and value obligations.", ["expression"], ["candidate","guards"];
-    "analyze": "Check the domain, derivative signs, variation intervals, poles, holes and strict local extrema of a rational function. Use goal=bounds for sharp global bounds and all optimizers. Set goal=sign for a scalar sign table. With no goal, fall back to signs for outer radicals. With affine and variables use bounds or sign (default).", ["expression"], ["goal","affine","variables"];
+    "analyze": "Check the domain, derivative signs, variation intervals, poles, holes and strict local extrema of a rational function. Use goal=bounds for sharp global bounds and all optimizers. Set goal=sign for a scalar sign table. With no goal, fall back to signs for outer radicals. With section and variables use bounds or sign (default).", ["expression"], ["goal","section","variables"];
     "export_lean": "Generate a standalone Lean 4 proof candidate from a checked ordered-field claim or replayed certificate. Generation does not run Lean. Specify goal and left, plus right for comparisons.", ["goal","left"], ["right","certificate"];
-    "verify_certificate": "Replay a certificate against a separately supplied LaTeX claim, intent and assumptions. Pass the returned claim fields and certificate. Use at for a value claim or variables for affine systems.", ["goal","left","certificate"], ["right","variables","at","affine"];
+    "verify_certificate": "Replay a certificate against a separately supplied LaTeX claim, intent and assumptions. Pass the returned claim fields and certificate. Use at for a value claim. Keep section and variables for a projected claim.", ["goal","left","certificate"], ["right","variables","at","section"];
     "session": "Manage explicit local contexts. Open a session, define a function such as f(x) with a LaTeX body in programmable mode, assume premises, snapshot, fork, restore, inspect or close. Stateless calls inherit nothing.", ["action"], ["snapshot","signature","body","timing"];
 }
 
@@ -87,15 +87,15 @@ impl Spec {
                 return Err(Error::Invalid("invalid or empty tool argument"));
             }
         }
-        let affine = map.contains_key("affine");
+        let section = map.contains_key("section");
         let vars = map.contains_key("variables");
-        if affine && (!vars || map.contains_key("at") || map.contains_key("variable")) {
+        if section && (!vars || map.contains_key("at") || map.contains_key("variable")) {
             return Err(Error::Invalid(
-                "affine requires variables and excludes at and variable",
+                "section requires variables and excludes at and variable",
             ));
         }
-        if vars && !affine && !matches!(self.name, "solve" | "verify_certificate") {
-            return Err(Error::Invalid("variables require an affine system"));
+        if vars && !section && !matches!(self.name, "solve" | "verify_certificate") {
+            return Err(Error::Invalid("variables require a section for this query"));
         }
         Ok(())
     }
@@ -219,12 +219,12 @@ fn property(key: &str, tool: &str) -> Value {
         }
         "session" => text("Explicit session handle issued by this process"),
         "snapshot" => text("Snapshot handle for fork, restore or close"),
-        "affine" => text(
-            "LaTeX equation, cases or augmented matrix of rational affine constraints. At most one free coordinate. All result sets refer to the displayed coordinate.",
+        "section" => text(
+            "LaTeX equality or cases defining a rational graph over one coordinate, or an affine system with at most one free coordinate (also accepts an augmented matrix). All rows restrict the projected domain. Read sets in the displayed coordinate.",
         ),
         "variables" => json!({"type":"array","minItems":1,"uniqueItems":true,
             "items":text("One free name in LaTeX"),
-            "description":"One real variable per column in order. Omit variable. Assumptions may restrict a separate question with affine."}),
+            "description":"Ordered names of real coordinates. Omit variable. With section, assumptions can restrict the projected question."}),
         "at" => {
             text(r"An exact LaTeX point such as -1, \sqrt{2} or \operatorname{Root}(t^3-2,(1,2))")
         }

@@ -1,7 +1,8 @@
-//! Solve or compare on an affine space of dimension at most one.
-//! Only search performs substitution. Replay evaluates the original
-//! variable-bearing graph in the checked affine environment.
+//! Solve or compare on a checked one-coordinate projection. The original
+//! equations, question and premises are replayed independently of the
+//! univariate programs used during search.
 
+mod graph;
 mod project;
 
 use crate::{
@@ -10,11 +11,11 @@ use crate::{
 };
 use math_cert::real::{
     self,
-    section::{self, Certificate, Claim, Outcome, Report, Request, Task},
+    section::{self, Certificate, Claim, Outcome, Projection, Report, Request, Task},
 };
 use serde::{Serialize, Serializer};
 
-/// Additional question on the affine locus specified by the caller.
+/// Additional question on the locus specified by the caller.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum SectionQuery<'a> {
     Real(Query<'a>),
@@ -32,8 +33,8 @@ pub struct SectionStatement {
     #[serde(rename = "interpretation")]
     pub mode: Mode,
     pub variables: Vec<String>,
-    /// Original affine equations or augmented matrix in these coordinates.
-    pub affine: String,
+    /// Original equations or augmented matrix in these coordinates.
+    pub section: String,
     #[serde(serialize_with = "serialize_goal")]
     pub goal: Task,
     pub left: String,
@@ -58,12 +59,25 @@ pub enum SectionResult {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum SectionSpace {
+    /// Ordered, unexpanded definitions in the original coordinates.
+    Graph { definitions: Vec<String> },
+    #[serde(untagged)]
+    Linear(LinearSpace),
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 pub struct SectionConclusion {
     /// Every region, root and counterexample below is expressed in
     /// this original coordinate. A point or empty space uses column zero.
     pub coordinate: String,
-    pub space: LinearSpace,
-    /// Parametrization before imposing assumptions and domain restrictions.
+    pub space: SectionSpace,
+    /// Projection of the original system, including all holes and residual rows.
+    pub projection_domain: String,
+    /// The projection after imposing all extra premises, before evaluating the question.
+    pub admissible_domain: String,
+    /// Coordinates on the projection domain, before extra assumptions.
     pub parametrization: String,
     #[serde(flatten)]
     pub result: SectionResult,
@@ -91,14 +105,14 @@ impl Session {
     /// Bind an explicit ordered coordinate list to a system and restrict the
     /// current assumptions and question to its solution space. The projection
     /// is bijective, including at a single solution or for an empty system.
-    pub fn on_affine<'a>(
+    pub fn on_section<'a>(
         &self,
         query: impl Into<SectionQuery<'a>>,
-        affine: &str,
+        section: &str,
         variables: &[&str],
         b: &mut Budget,
     ) -> Result<CheckedSection> {
-        self.section(query.into(), affine, variables, None, b)
+        self.section(query.into(), section, variables, None, b)
     }
 
     /// Check the full expanded question independently, without running
@@ -106,18 +120,18 @@ impl Session {
     pub fn verify_section_certificate<'a>(
         &self,
         query: impl Into<SectionQuery<'a>>,
-        affine: &str,
+        section: &str,
         variables: &[&str],
         json: &str,
         b: &mut Budget,
     ) -> Result<CheckedSection> {
-        self.section(query.into(), affine, variables, Some(json), b)
+        self.section(query.into(), section, variables, Some(json), b)
     }
 
     fn section(
         &self,
         query: SectionQuery<'_>,
-        affine: &str,
+        section: &str,
         variables: &[&str],
         json: Option<&str>,
         b: &mut Budget,
@@ -140,7 +154,7 @@ impl Session {
                 (Task::Real { goal: q.goal }, q.goal, q.left, q.right)
             }
         };
-        let equation = read(affine, b)?;
+        let equation = read(section, b)?;
         let mut inputs = vec![read(left, b)?];
         if let Some(y) = right {
             inputs.push(read(y, b)?);
@@ -172,9 +186,13 @@ impl Session {
         inputs: &[Expr],
         b: &mut Budget,
     ) -> Result<Certificate> {
-        let (space, rank) = linear::propose(equation, &request.system, b)?;
+        let projection = match linear::propose(equation, &request.system, b) {
+            Ok((space, rank)) => Projection::Affine { space, rank },
+            Err(Error::Unsupported(_)) => graph::propose(&request.system, b)?,
+            Err(e) => return Err(e),
+        };
         let (projected, terms) =
-            project::substitute(self, &request.system, &space, &rank, inputs, b)?;
+            project::substitute(self, &request.system, equation, &projection, inputs, b)?;
         let (witness, claim) = match request.task {
             Task::Bounds => {
                 let table = projected.variation_table(&terms[0], b)?;
@@ -194,8 +212,7 @@ impl Session {
         Ok(Certificate {
             version: real::VERSION,
             request,
-            space,
-            rank,
+            projection,
             witness,
             claim,
         })
@@ -212,12 +229,28 @@ impl Session {
         let request = &evidence.request;
         let variables = linear::labels(&request.system, b)?;
         let coordinate = variables[checked.coordinate].clone();
-        let (space, parametrization) =
-            linear::describe(&variables, &evidence.space, &evidence.rank, b)?;
+        let (space, parametrization) = match &evidence.projection {
+            Projection::Affine { space, rank } => {
+                let (space, text) = linear::describe(&variables, space, rank, b)?;
+                (SectionSpace::Linear(space), text)
+            }
+            Projection::Graph { bindings, .. } => {
+                graph::describe(equation, bindings, &coordinate, b)?
+            }
+        };
+        let line = present::Line::render(&checked.domain, &evidence.witness.points, b)?;
+        let projection_domain = line.region(|_, v| *v, b)?;
+        let admissible_domain = line.region(
+            |i, _| match &checked.outcome {
+                Outcome::Real(r) => r.cells[i].admitted,
+                Outcome::Bounds(r) => r.cells[i].admitted,
+            },
+            b,
+        )?;
         let statement = SectionStatement {
             mode: request.system.mode,
             variables,
-            affine: latex(equation, b)?,
+            section: latex(equation, b)?,
             goal: request.task,
             left: latex(&inputs[0], b)?,
             right: inputs.get(1).map(|x| latex(x, b)).transpose()?,
@@ -231,6 +264,8 @@ impl Session {
                 coordinate,
                 space,
                 parametrization,
+                projection_domain,
+                admissible_domain,
                 result,
                 checked,
             },
@@ -245,7 +280,7 @@ fn describe(
     predicate: bool,
     b: &mut Budget,
 ) -> Result<SectionResult> {
-    let empty = matches!(evidence.space, math_cert::linear::Report::Empty);
+    let empty = !report.domain.iter().any(|ok| *ok);
     match (evidence.request.task, &evidence.claim, &report.outcome) {
         (Task::Real { goal }, Claim::Real { .. }, Outcome::Real(r)) => {
             let mut answer = present::project(goal, r, &evidence.witness, predicate, b)?;

@@ -144,22 +144,8 @@ impl Checked {
     /// Locate an exact real on an independently replayed partition. A
     /// boundary belongs to its own cell, including a hole in the domain.
     pub fn at(&self, x: &ExactReal, b: &mut Budget) -> Result<AtPoint> {
-        b.work(1)?;
         let proof = self.certificate();
-        let points = &proof.witness.points;
-        let (mut lo, mut hi) = (0, points.len());
-        let index = loop {
-            if lo == hi {
-                break 2 * lo;
-            }
-            let mid = lo + (hi - lo) / 2;
-            let y = ExactReal::from_point(&points[mid], b)?;
-            match x.try_cmp(&y, b)? {
-                Ordering::Less => hi = mid,
-                Ordering::Greater => lo = mid + 1,
-                Ordering::Equal => break 2 * mid + 1,
-            }
-        };
+        let index = cell_index(&proof.witness.points, x, b)?;
         let cell = proof
             .report
             .cells
@@ -174,4 +160,23 @@ impl Checked {
             order: cell.order,
         })
     }
+}
+
+/// Index of the open interval or boundary containing an exact real.
+pub(crate) fn cell_index(points: &[Point], x: &ExactReal, b: &mut Budget) -> Result<usize> {
+    b.work(1)?;
+    let (mut lo, mut hi) = (0, points.len());
+    let index = loop {
+        if lo == hi {
+            break 2 * lo;
+        }
+        let mid = lo + (hi - lo) / 2;
+        let y = ExactReal::from_point(&points[mid], b)?;
+        match x.try_cmp(&y, b)? {
+            Ordering::Less => hi = mid,
+            Ordering::Greater => lo = mid + 1,
+            Ordering::Equal => break 2 * mid + 1,
+        }
+    };
+    Ok(index)
 }

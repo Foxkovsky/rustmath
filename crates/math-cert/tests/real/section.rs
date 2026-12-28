@@ -5,7 +5,7 @@ use math_cert::{
     real::{
         self, Decision, Goal, Limits, Mode, Op, Term,
         bounds::{Claim as Range, Limit},
-        section::{self, Certificate, Claim, Outcome, Request, Task},
+        section::{self, Certificate, Claim, Outcome, Projection, Request, Task},
     },
 };
 
@@ -37,14 +37,16 @@ fn line() -> Certificate {
     Certificate {
         version: real::VERSION,
         request,
-        space: linear::Report::Affine {
-            origin: vec!["1".into(), "0".into()],
-            directions: vec![vec!["-1".into(), "1".into()]],
-        },
-        rank: linear::Witness::PivotMinor {
-            rows: vec![0],
-            columns: vec![0],
-            lu: vec![vec!["1".into()]],
+        projection: Projection::Affine {
+            space: linear::Report::Affine {
+                origin: vec!["1".into(), "0".into()],
+                directions: vec![vec!["-1".into(), "1".into()]],
+            },
+            rank: linear::Witness::PivotMinor {
+                rows: vec![0],
+                columns: vec![0],
+                lu: vec![vec!["1".into()]],
+            },
         },
         witness: witness(&["0", "1/2", "-3/2", "1"], &["0", "1/2", "1"]),
         claim: Claim::Bounds {
@@ -57,6 +59,13 @@ fn line() -> Certificate {
                 },
             },
         },
+    }
+}
+
+fn affine(c: &mut Certificate) -> Result<(&mut linear::Report, &mut linear::Witness)> {
+    match &mut c.projection {
+        Projection::Affine { space, rank } => Ok((space, rank)),
+        Projection::Graph { .. } => Err(CertError::RouteMismatch),
     }
 }
 
@@ -113,7 +122,7 @@ fn the_rank_proof_and_original_objective_are_both_essential() -> Result {
     c.witness = witness(&["0", "-1", "1"], &["0", "1"]);
     assert!(replay(&c).is_err());
     c = line();
-    if let linear::Report::Affine { directions, .. } = &mut c.space {
+    if let linear::Report::Affine { directions, .. } = affine(&mut c)?.0 {
         directions[0][0] = "1".into();
     }
     assert!(replay(&c).is_err());
@@ -174,7 +183,7 @@ fn a_point_is_restricted_to_its_first_coordinate_and_no_others() -> Result {
     c.request.system.input = program(vec![x(), n("3"), apply(Op::Equal, &[0, 1])]);
     c.request.assumptions.clear();
     c.request.inputs = vec![program(vec![x(), apply(Op::Divide, &[0, 0])])];
-    c.space = linear::Report::Affine {
+    *affine(&mut c)?.0 = linear::Report::Affine {
         origin: vec!["3".into()],
         directions: vec![],
     };
@@ -202,8 +211,8 @@ fn a_point_is_restricted_to_its_first_coordinate_and_no_others() -> Result {
         n("1"),
         apply(Op::Equal, &[1, 2]),
     ]);
-    c.space = linear::Report::Empty;
-    c.rank = linear::Witness::Contradiction {
+    *affine(&mut c)?.0 = linear::Report::Empty;
+    *affine(&mut c)?.1 = linear::Witness::Contradiction {
         weights: vec!["1".into()],
     };
     assert!(replay(&c).is_err());
@@ -220,20 +229,20 @@ fn a_point_is_restricted_to_its_first_coordinate_and_no_others() -> Result {
 fn a_true_plane_cannot_be_projected_to_a_single_unchecked_line() -> Result {
     let mut c = line();
     c.request.system.input = program(vec![x(), apply(Op::Equal, &[0, 0])]);
-    c.rank = linear::Witness::PivotMinor {
+    *affine(&mut c)?.1 = linear::Witness::PivotMinor {
         rows: vec![],
         columns: vec![],
         lu: vec![],
     };
-    c.space = linear::Report::Affine {
+    *affine(&mut c)?.0 = linear::Report::Affine {
         origin: vec!["0".into(), "0".into()],
         directions: vec![vec!["1".into(), "0".into()], vec!["0".into(), "1".into()]],
     };
     let system = linear::Certificate {
         version: linear::VERSION,
         request: c.request.system.clone(),
-        report: c.space.clone(),
-        witness: c.rank.clone(),
+        report: affine(&mut c)?.0.clone(),
+        witness: affine(&mut c)?.1.clone(),
     };
     linear::verify(&system.request, &system, Limits::default())?;
     assert_eq!(replay(&c), Err(CertError::InvalidTargetArity));

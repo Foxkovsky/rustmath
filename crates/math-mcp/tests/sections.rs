@@ -3,7 +3,7 @@ use serde_json::{Value, json};
 use support::{Client, Result};
 
 fn with_line(mut args: Value) -> Value {
-    args["affine"] = json!("x+y=1");
+    args["section"] = json!("x+y=1");
     args["variables"] = json!(["x", "y"]);
     args["detail"] = json!("proof");
     args["include"] = json!(["cells"]);
@@ -67,7 +67,7 @@ fn an_affine_question_round_trips_as_one_expanded_claim() -> Result {
         ] {
             assert_eq!(checked[key], r[key], "{name} {key}");
         }
-        request["affine"] = json!("x+y=2");
+        request["section"] = json!("x+y=2");
         c.invoke("verify_certificate", request, true)?;
     }
     Ok(())
@@ -83,7 +83,7 @@ fn incomplete_or_ambiguous_envelopes_never_select_the_scalar_or_matrix_path() ->
     for (key, value) in [
         ("variable", json!("x")),
         ("variables", json!(["y", "x"])),
-        ("affine", json!("")),
+        ("section", json!("")),
         ("right", json!("1")),
         ("at", json!("0")),
         ("goal", json!("sign")),
@@ -94,10 +94,10 @@ fn incomplete_or_ambiguous_envelopes_never_select_the_scalar_or_matrix_path() ->
         bad[key] = value;
         c.invoke("verify_certificate", bad, true)?;
     }
-    req["certificate"]["space"]["directions"][0][0] = json!("0");
+    req["certificate"]["projection"]["space"]["directions"][0][0] = json!("0");
     c.invoke("verify_certificate", req, true)?;
     for (name, args) in [
-        ("solve", json!({"expression":"x=0","affine":"x=1"})),
+        ("solve", json!({"expression":"x=0","section":"x=1"})),
         ("analyze", json!({"expression":"x","variables":["x"]})),
         (
             "check_equivalence",
@@ -124,7 +124,7 @@ fn incomplete_or_ambiguous_envelopes_never_select_the_scalar_or_matrix_path() ->
 #[test]
 fn minimal_counterexample_retains_the_original_nonrational_point() -> Result {
     let mut c = Client::new()?;
-    let out=c.call("find_counterexample",json!({"left":"(x^3-2)/(x^3-2)","right":"1","variables":["x","y"],"affine":"x+y=0","detail":"minimal"}))?;
+    let out=c.call("find_counterexample",json!({"left":"(x^3-2)/(x^3-2)","right":"1","variables":["x","y"],"section":"x+y=0","detail":"minimal"}))?;
     assert_eq!(out["status"], "disproved");
     assert!(out.get("certificate").is_none());
     for (i, expected) in ["2", "-2"].into_iter().enumerate() {
@@ -132,5 +132,76 @@ fn minimal_counterexample_retains_the_original_nonrational_point() -> Result {
         let image = c.call("evaluate", json!({"expression":"x^3","at":x}))?;
         assert_eq!(image["value"], expected);
     }
+    Ok(())
+}
+
+#[test]
+fn graph_certificates_bind_each_original_row_and_lift_solutions() -> Result {
+    let mut c = Client::new()?;
+    let query = json!({
+        "section":r"\begin{cases}z=(y^2-1)/(y-1)\\x^2=y\end{cases}",
+        "variables":["y","x","z"], "expression":"z=5", "detail":"proof",
+        "assumptions":["x<2"]
+    });
+    let r = c.call("solve", query.clone())?;
+    assert_eq!(r["status"], "certified");
+    assert_eq!(r["coordinate"], "x");
+    assert_eq!(r["space"]["kind"], "graph");
+    assert_eq!(r["solution_points"], json!([["4", "-2", "5"]]));
+    assert_ne!(r["projection_domain"], r["admissible_domain"]);
+    let mut request = r["claim"].clone();
+    request["certificate"] = r["certificate"].clone();
+    request["include"] = json!(["solution_points"]);
+    let checked = c.call("verify_certificate", request.clone())?;
+    for key in [
+        "claim",
+        "space",
+        "coordinate",
+        "solutions",
+        "solution_points",
+        "projection_domain",
+        "admissible_domain",
+        "domain",
+    ] {
+        assert_eq!(checked[key], r[key], "{key}");
+    }
+    for (field, val) in [
+        ("coordinate", json!(0)),
+        ("bindings", json!([])),
+        ("untrusted_extra", json!("ignored")),
+    ] {
+        let mut bad = request.clone();
+        bad["certificate"]["projection"][field] = val;
+        c.invoke("verify_certificate", bad, true)?;
+    }
+    request["section"] = json!(r"\begin{cases}z=y+1\\x^2=y\end{cases}");
+    c.invoke("verify_certificate", request, true)?;
+    let mut no_root = query;
+    no_root["expression"] = json!("z=2");
+    assert_eq!(c.call("solve", no_root)?["solution_points"], json!([]));
+    Ok(())
+}
+
+#[test]
+fn a_rational_chart_can_have_a_sharp_bound_at_an_excluded_point() -> Result {
+    let mut c = Client::new()?;
+    let mut request = json!({
+        "section":r"\begin{cases}y=2x/(1+x^2)\\z=1-xy\end{cases}",
+        "variables":["x","y","z"],"assumptions":[r"y\ge0"],
+        "expression":"3y+4z","goal":"bounds","detail":"proof"
+    });
+    let r = c.call("analyze", request.clone())?;
+    assert_eq!(r["infimum"]["exact"], "-4");
+    assert_eq!(r["minimizer_points"], json!([]));
+    assert_eq!(r["supremum"]["exact"], "5");
+    assert_eq!(
+        r["maximizer_points"],
+        json!([[r"\frac{1}{3}", r"\frac{3}{5}", r"\frac{4}{5}"]])
+    );
+    request["assumptions"] = json!([r"y\ge0", r"3z\ne 4y"]);
+    let open = c.call("analyze", request)?;
+    assert_eq!(open["supremum"]["exact"], "5");
+    assert_eq!(open["supremum"]["attained"], false);
+    assert_eq!(open["maximizer_points"], json!([]));
     Ok(())
 }

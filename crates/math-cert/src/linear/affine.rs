@@ -2,7 +2,6 @@
 //! constant first. The last nonzero variable is the end of each vector.
 
 use super::{CertError, Meter, Op, Q, Request, Result, Row, Term, arithmetic, program, storage};
-use std::collections::BTreeMap;
 
 enum Value {
     Scalar(Vec<Q>),
@@ -13,17 +12,7 @@ enum Value {
 
 pub(super) fn rows(request: &Request, m: &mut Meter<'_>) -> Result<Vec<Row>> {
     let n = request.variables.len();
-    if n == 0 {
-        return Err(CertError::InvalidTargetArity);
-    }
-    m.pay(n, n.saturating_mul(64))?;
-    let mut names = BTreeMap::new();
-    for (i, s) in request.variables.iter().enumerate() {
-        m.pay(s.len(), 0)?;
-        if s.is_empty() || names.insert(s.as_str(), i + 1).is_some() {
-            return Err(CertError::InvalidTargetArity);
-        }
-    }
+    let names = request.indices(m)?;
     let augmented = matches!(
         request.input.terms.last(),
         Some(Term::Apply { op: Op::Matrix, .. })

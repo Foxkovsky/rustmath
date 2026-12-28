@@ -52,10 +52,13 @@ See the [source inventory](MEASUREMENTS.md#checker-isolation) for counts.
   separator. The [native API](RUST_API.md#rectangular-affine-systems) and
   [service](PROTOCOL.md#linear-systems) accept an ordered list of unknowns.
   This route excludes nonlinear intermediates, symbolic coefficients and
-  extra premises. A [separate question on a line](RUST_API.md#nonlinear-questions-on-a-line)
+  extra premises. A [projected question](RUST_API.md#projected-questions)
   can use a nonlinear predicate, a rational objective and extra premises
-  on a checked space of dimension at most one. That route does not yet
-  offer variation tables or derivatives. No standalone Lean export exists
+  on a line, point or explicit rational graph. The graph requires one
+  coordinate from which the remaining names can be bound by individual
+  equations. Implicit inversion, arbitrary cycles and higher-dimensional
+  parameter domains are unsupported. This route does not yet offer
+  variation tables or derivatives. No standalone Lean export exists
   for concrete systems.
 
 - `math-cert::real` independently replays sign tables for the supported

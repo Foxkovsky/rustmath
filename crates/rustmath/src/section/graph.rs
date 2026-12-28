@@ -1,0 +1,259 @@
+//! Search for a projection with a triangular sequence of definitions.
+//! A term needs every operand. A symbol needs just one available definition.
+//! Other equations remain in the projected system, even competing definitions.
+
+use crate::{Budget, Error, Expr, Result};
+use math_cert::{
+    linear::Request,
+    real::{
+        Op, Term,
+        section::{Binding, Projection, Side},
+    },
+};
+use math_kernel::{Builder, Id, op};
+use std::collections::{BTreeMap, VecDeque};
+
+const EQUALITIES: Error =
+    Error::Unsupported("expected equations on an affine space or a rational graph");
+const NO_GRAPH: Error = Error::Unsupported(
+    "no projection with a single free coordinate and explicit rational definitions",
+);
+
+#[derive(Default)]
+struct Column {
+    nodes: Vec<usize>,
+    defined_by_row: bool,
+}
+
+#[derive(Default)]
+struct Node {
+    users: Vec<usize>,
+    targets: Vec<(usize, Binding)>,
+    arity: usize,
+}
+
+struct Network {
+    nodes: Vec<Node>,
+    constants: Vec<usize>,
+    columns: Vec<Column>,
+}
+
+impl Network {
+    fn new(request: &Request, b: &mut Budget) -> Result<Self> {
+        let terms = &request.input.terms;
+        let n = terms.len();
+        let k = request.variables.len();
+        b.reserve(n.saturating_mul(176))?;
+        b.reserve(k.saturating_mul(144))?;
+        let names = request
+            .variables
+            .iter()
+            .enumerate()
+            .map(|(i, s)| (s.as_str(), i))
+            .collect::<BTreeMap<_, _>>();
+        let mut net = Self {
+            nodes: std::iter::repeat_with(Node::default).take(n).collect(),
+            constants: Vec::new(),
+            columns: std::iter::repeat_with(Column::default).take(k).collect(),
+        };
+        for (i, t) in terms.iter().enumerate() {
+            b.work(1)?;
+            match t {
+                Term::Variable { name } => {
+                    let j = names
+                        .get(name.as_str())
+                        .ok_or(Error::Invalid("undeclared coordinate in section"))?;
+                    net.columns[*j].nodes.push(i);
+                }
+                Term::Apply { args, .. } => {
+                    b.work(args.len() as u64)?;
+                    b.reserve(args.len().saturating_mul(2 * size_of::<usize>()))?;
+                    net.nodes[i].arity = args.len();
+                    for j in args {
+                        net.nodes[*j as usize].users.push(i);
+                    }
+                }
+                _ => net.constants.push(i),
+            }
+        }
+        net.index_rows(terms, &names, b)?;
+        Ok(net)
+    }
+
+    fn index_rows(
+        &mut self,
+        terms: &[Term],
+        names: &BTreeMap<&str, usize>,
+        b: &mut Budget,
+    ) -> Result<()> {
+        let root = terms.last().ok_or(EQUALITIES)?;
+        let one = [u32::try_from(terms.len() - 1).map_err(|_| EQUALITIES)?];
+        let rows = match root {
+            Term::Apply {
+                op: Op::System,
+                args,
+            } => args.as_slice(),
+            _ => &one,
+        };
+        b.reserve(rows.len().saturating_mul(4 * size_of::<(usize, Binding)>()))?;
+        for (row, &id) in rows.iter().enumerate() {
+            b.work(1)?;
+            let Term::Apply {
+                op: Op::Equal,
+                args,
+            } = &terms[id as usize]
+            else {
+                return Err(EQUALITIES);
+            };
+            let &[l, r] = args.as_slice() else {
+                return Err(EQUALITIES);
+            };
+            for (lhs, rhs, target) in [(l, r, Side::Left), (r, l, Side::Right)] {
+                if let Term::Variable { name } = &terms[lhs as usize] {
+                    let j = names[name.as_str()];
+                    self.nodes[rhs as usize]
+                        .targets
+                        .push((j, Binding { row, target }));
+                    self.columns[j].defined_by_row = true;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn plan(
+        &self,
+        coordinate: usize,
+        skip: &mut [bool],
+        b: &mut Budget,
+    ) -> Result<Option<Projection>> {
+        let n = self.nodes.len();
+        let k = self.columns.len();
+        b.reserve(n.saturating_mul(2 * size_of::<usize>()))?;
+        b.reserve(k.saturating_mul(size_of::<Binding>() + 1))?;
+        b.work(n as u64)?;
+        let mut remaining = self.nodes.iter().map(|p| p.arity).collect::<Vec<_>>();
+        let mut queue = VecDeque::with_capacity(n);
+        let mut bindings = Vec::with_capacity(k);
+        let mut known = vec![false; k];
+        known[coordinate] = true;
+        queue.extend(self.constants.iter().copied());
+        queue.extend(self.columns[coordinate].nodes.iter().copied());
+        while let Some(node) = queue.pop_front() {
+            let item = &self.nodes[node];
+            b.work((1 + item.targets.len() + item.users.len()) as u64)?;
+            for &(j, definition) in &item.targets {
+                if !known[j] {
+                    known[j] = true;
+                    bindings.push(definition);
+                    queue.extend(self.columns[j].nodes.iter().copied());
+                }
+            }
+            if bindings.len() + 1 == k {
+                return Ok(Some(Projection::Graph {
+                    coordinate,
+                    bindings,
+                }));
+            }
+            for &j in &item.users {
+                remaining[j] -= 1;
+                if remaining[j] == 0 {
+                    queue.push_back(j);
+                }
+            }
+        }
+        // Every coordinate reached from a failed start has a closure
+        // contained in the same set. It cannot reach the missing variables.
+        b.work(k as u64)?;
+        for (blocked, seen) in skip.iter_mut().zip(known) {
+            *blocked |= seen;
+        }
+        Ok(None)
+    }
+}
+
+pub(super) fn propose(request: &Request, b: &mut Budget) -> Result<Projection> {
+    let net = Network::new(request, b)?;
+    b.reserve(net.columns.len())?;
+    let mut skip = vec![false; net.columns.len()];
+    let mut required = net
+        .columns
+        .iter()
+        .enumerate()
+        .filter(|(_, col)| !col.defined_by_row);
+    if let Some((j, _)) = required.next() {
+        if required.next().is_some() {
+            return Err(NO_GRAPH);
+        }
+        return net.plan(j, &mut skip, b)?.ok_or(NO_GRAPH);
+    }
+    for j in 0..net.columns.len() {
+        if skip[j] {
+            continue;
+        }
+        if let Some(found) = net.plan(j, &mut skip, b)? {
+            return Ok(found);
+        }
+    }
+    Err(NO_GRAPH)
+}
+
+pub(super) fn equation(expr: &Expr, binding: Binding) -> Result<(Id, Id)> {
+    let root = expr.root();
+    let id = match expr.system_call(root) {
+        Some(("System", rows)) => *rows.get(binding.row).ok_or(EQUALITIES)?,
+        _ if binding.row == 0 => root,
+        _ => return Err(EQUALITIES),
+    };
+    let Some((op::EQ, [l, r])) = expr.system_call(id) else {
+        return Err(EQUALITIES);
+    };
+    Ok(match binding.target {
+        Side::Left => (*l, *r),
+        Side::Right => (*r, *l),
+    })
+}
+
+/// Each right side refers to the same arena. Its imported symbol leaves
+/// are IDs of existing expressions, so repeated use does not unroll a DAG.
+pub(super) fn instantiate<'a>(
+    expr: &'a Expr,
+    bindings: &[Binding],
+    arena: &mut Builder,
+    symbols: &mut BTreeMap<&'a str, Id>,
+    b: &mut Budget,
+) -> Result<Id> {
+    for &binding in bindings {
+        b.work(1)?;
+        let (lhs, rhs) = equation(expr, binding)?;
+        let name = expr.term(lhs)?.as_user().ok_or(EQUALITIES)?;
+        let value = arena.import_with(&expr.at(rhs)?, symbols, b)?;
+        symbols.insert(name, value);
+    }
+    Ok(arena.import_with(expr, symbols, b)?)
+}
+
+/// Format each original definition once, before substitution. The separate
+/// projection domain carries residual equations and undefined coordinates.
+pub(super) fn describe(
+    expr: &Expr,
+    bindings: &[Binding],
+    coordinate: &str,
+    b: &mut Budget,
+) -> Result<(super::SectionSpace, String)> {
+    b.reserve(bindings.len().saturating_mul(size_of::<String>()))?;
+    let mut definitions = Vec::with_capacity(bindings.len());
+    for &binding in bindings {
+        let (l, r) = equation(expr, binding)?;
+        let name = crate::latex(&expr.at(l)?, b)?;
+        let rhs = crate::latex(&expr.at(r)?, b)?;
+        b.reserve((name.len() + rhs.len() + 3).saturating_mul(3))?;
+        definitions.push(format!("{name}={rhs}"));
+    }
+    let text = match definitions.as_slice() {
+        [] => format!("{coordinate}={coordinate}"),
+        [row] => row.clone(),
+        _ => format!(r"\begin{{cases}}{}\end{{cases}}", definitions.join(r"\\")),
+    };
+    Ok((super::SectionSpace::Graph { definitions }, text))
+}

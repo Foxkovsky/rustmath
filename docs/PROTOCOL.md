@@ -318,24 +318,38 @@ Omit `variable`, `right` and `assumptions`. All entries use total affine
 arithmetic over rational constants. A proof response must also fit a
 subsequent replay input. Use the native batch profile for larger systems.
 
-## Questions on a line
+## Questions on a section
 
-Supply `affine` and `variables` together to `solve`, `analyze`,
-`check_equivalence` or `find_counterexample`. The system in `affine`
-uses the linear input convention above. Use `expression` or `left` and
-`right` for the separate question. Extra `assumptions` constrain that
-question. Omit `variable` and `at`. The system must have at most one
-free coordinate before imposing the extra assumptions. For `analyze`
-choose `sign` (the default on a line) or `bounds`.
+Supply `section` and `variables` together to `solve`, `analyze`,
+`check_equivalence` or `find_counterexample`. Use an affine system
+with at most one free coordinate or a rational graph. Use `expression`
+or `left` and `right` for the separate question. Extra `assumptions`
+constrain that question. Omit `variable` and `at`. For `analyze`
+choose `sign` (the default on a section) or `bounds`.
 
 ```json
-{"expression":"xy","affine":"x+y=1","variables":["x","y"],"assumptions":["x\\ge0","y\\ge0","x\\ne y"],"goal":"bounds","detail":"proof"}
+{"expression":"xy","section":"x+y=1","variables":["x","y"],"assumptions":["x\\ge0","y\\ge0","x\\ne y"],"goal":"bounds","detail":"proof"}
 ```
 
 For these `analyze` arguments, `coordinate="y"` indexes the reported
 sets and `space` maps them back to the full plane. The minimum of zero
 occurs at both `["1","0"]` and `["0","1"]`. The supremum is `1/4`
 and `attained=false` because the midpoint is excluded.
+
+For a graph, use a single equality or `cases`. Each dependent coordinate
+needs an explicit rational definition in terms of earlier coordinates.
+Either side of an equation can provide the name and row order is free.
+
+```json
+{"expression":"z=3","section":"\\begin{cases}y=x^2\\\\z=(y^2-1)/(y-1)\\end{cases}","variables":["x","y","z"],"detail":"proof"}
+```
+
+This `solve` call has two solutions with `x=±√2`, `y=2` and `z=3`.
+`space.kind="graph"` gives the ordered `definitions` for lifting the
+displayed coordinate. Use `projection_domain` as well. Here it excludes
+`x=±1`. Additional equations can also restrict this set. The
+`admissible_domain` applies any extra premises before the question.
+The question itself may have a smaller domain.
 
 `detailed`, `proof` or `include=["solution_points"]` requests full
 vectors for solutions or for `minimizer_points` and `maximizer_points`.

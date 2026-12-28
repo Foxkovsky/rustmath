@@ -180,6 +180,36 @@ to the variable order, premises, system, question or direction.
 The total of 13,590 requests includes the original calls, replays and
 rejected mutations. This measures the generated families only.
 
+## Rational graphs
+
+The independent run used seed `0x5c63a4d9`, SymPy exact arithmetic and
+the local stdio release. Row order and equality direction varied. The
+first family used four positive rational pairs `a,m`, offsets `b`,
+four choices of `h` and four coordinate orders.
+
+- `y=b−mx` and `x=(b−y)/m` allow either variable as the parameter.
+- `z=(x(b−y)−ma)/(x(b−y)+ma)` gives `z=(x²−a)/(x²+a)`.
+- `w=z²(z−h)/(z−h)` leaves a hole at `z=h` even for queries about `x`.
+- The independent inverse gives the range `[−1,1)` except `h`, with
+  `x=±√(a(1+z)/(1−z))`. The two branches coincide at `z=−1`.
+  Additional equations retained all four optimizers in tied cases,
+  or forced an empty set.
+
+For another family, `y=2x/(1+x²)` and `z=1−xy` with `y≥0` trace a
+semicircle without `(y,z)=(0,−1)`. The oracle used the direction of
+`(p,q)` and the two ends of the semicircle to bound `py+qz`. It also
+deleted the stationary point using the original denominator `pz−qy`.
+The checker had to distinguish attainment from an unchanged sharp bound.
+
+All 2,146 queries and independent replays agreed, including 1,400
+comparisons, 426 bounds and 320 solution sets. The run checked 2,686
+displayed sets over 14,566 refined cells, 2,082 full point vectors and
+714 counterexamples. All 19,314 changes to a request or proof were
+rejected. The affine run above also repeated without discrepancies.
+The permanent tests include competing definitions, malformed graphs,
+a chain of 56 definitions with shared terms and a projected domain
+where a denominator is identically zero.
+
 ## Parameter extrema in the legacy engine
 
 Replacing four paths for quadratic constraints reduced `math-core` from
@@ -285,6 +315,10 @@ checker has 3,323 production Rust lines and 23 packages. The release
 archive measured 4,706,900 bytes in the same profile. A fresh standalone
 build ran 11 linear and 34 real-line tests. The historical verifier is
 absent from that build.
+
+Rational graph replay brought the count to 3,701 production Rust
+lines with the same 23 packages. The release archive measured 5,190,370
+bytes. The standalone build ran 11 linear and 39 real-line tests.
 
 Reproduce current counts using `make layers` and archive size with
 `cargo build --release --locked -p math-cert` followed by the byte count

@@ -27,6 +27,29 @@ pub struct Request {
     /// An equation, a system of equations, or the augmented matrix [A | b].
     pub input: Program,
 }
+impl Request {
+    /// Positive column indices, with zero reserved for the constant.
+    pub(crate) fn indices(
+        &self,
+        m: &mut Meter<'_>,
+    ) -> Result<std::collections::BTreeMap<&str, usize>> {
+        use std::collections::BTreeMap;
+        let n = self.variables.len();
+        if n == 0 {
+            return Err(CertError::InvalidTargetArity);
+        }
+        m.pay(n, n.saturating_mul(64))?;
+        let mut names = BTreeMap::new();
+        for (i, s) in self.variables.iter().enumerate() {
+            m.pay(s.len(), 0)?;
+            if s.is_empty() || names.insert(s.as_str(), i + 1).is_some() {
+                return Err(CertError::InvalidTargetArity);
+            }
+        }
+
+        Ok(names)
+    }
+}
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
