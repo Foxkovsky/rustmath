@@ -719,6 +719,44 @@ with HTTP. That is an increase of 215,768 bytes since `0ba8be53`
 for standard I/O and 205,952 bytes since `ab4839ef` for HTTP.
 Neither executable links the legacy root implementation.
 
+### Signed rational powers in the legacy engine
+
+Starting from `ef7d0abf`, a single preimage handles isolated roots,
+fractional powers with positive and negative exponents and reciprocal
+levels. For a reduced nonzero exponent `m/n`, put `k = gcd(|m|,2)`.
+After checking the range and accounting for reciprocals, take the
+rational `(|m|/k)`-th root of the target `R` before raising it to `n`.
+The checker reads the claimed constant `K` from the polynomial step at
+zero and compares the exact rational roots of `K` and `R`. It checks
+the whole equation and all real preimages separately. This avoids
+expanding `R^n` or `P(x)^m` for large exponents.
+
+Two sets of 600 problems (`0x7C11F9`, `0x5E71DC`) fixed the desired
+levels of `x^j` or `(x-h)^2` first. Solving for the coefficients of
+the base polynomial forced those levels at `z^n` and, for even `m`,
+`-z^n`. Additional cases used unreachable targets and zero. The
+reference compared the complete rational sets including cardinalities.
+Verified matches went from 101 and 108 to 600 and 600. The new results
+include 216 empty sets and 1,814 distinct roots counted per problem.
+
+A second construction (`0xA32EDB`, `0xE2B012`) used 480 quadratic
+bases, including reciprocal levels. For each returned root `x` an
+independent symbolic check expanded `(A(x-h)^2+B)^2` and compared
+it to a prescribed nonsquare rational. The two signs of `x-h` and
+of the base identify every possible branch. All 480 matched, with
+70 empty sets, 314 pairs and 96 sets of four roots. A separate
+regression caught a spurious zero of the reciprocal of a negative
+power during development.
+
+The same 6,760 of 7,941 historical inputs passed legacy verification.
+Five answer strings changed as perfect powers became rational literals.
+Independent real root counts and 24 exact substitutions checked both
+versions. Eight production files in `math-core/src` lost a net one
+line. Single debug batches on the first two samples took 1.675 and
+1.880 seconds before the change, mostly returning early, and 7.777
+and 7.675 seconds after it. The earlier exact-root batches took 0.536
+and 0.540 seconds with all 1,200 answers preserved.
+
 ### Production size after the two parameter migrations
 
 From `1c396ae3` to `64057a71` production Rust in `math-core` fell

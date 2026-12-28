@@ -18,14 +18,6 @@ struct Certificate {
     poly: P,
     atom: Expr,
 }
-fn isolated(p: &P, n: i32, a: &Rat, c: &Rat) -> Option<P> {
-    let target = c.neg_val().checked_div(a).ok()?;
-    if n % 2 == 0 && target.is_negative() {
-        return None;
-    }
-    p.checked_sub(&P::constant(target.checked_pow(n).ok()?))
-        .ok()
-}
 
 fn triple_norm(a: &P, b: &P, c: &P) -> Option<P> {
     let sum = a.checked_add(b).ok()?.checked_add(c).ok()?;
@@ -40,7 +32,7 @@ fn triple_norm(a: &P, b: &P, c: &P) -> Option<P> {
     }
     Some(norm)
 }
-fn reduction(s: &S, x: &SymbolId) -> Option<(P, Expr)> {
+fn reduction(s: &S, x: &SymbolId, e: &Expr) -> Option<(P, Expr)> {
     let p = match s {
         S::Nested(p, c) => {
             return Some((
@@ -59,8 +51,8 @@ fn reduction(s: &S, x: &SymbolId) -> Option<(P, Expr)> {
                 Expr::pow(Expr::Symbol(x.clone()), Expr::int(*n)),
             ));
         }
-        S::Isolated(p, n, a, c) => isolated(p, *n, a, c)?,
-        S::FracPower { p, m, n, a, c } => return frac_power_reduction(p, *m, *n, a, c, x),
+
+        S::FracPower { p, m, n, rhs } => return power::reduction(p, *m, *n, rhs.as_ref()?, x, e),
         S::Variable(p, k, d) => {
             let m = k.checked_sub(&Rat::one()).ok()?;
             p.checked_mul(p)
@@ -102,7 +94,7 @@ fn reduction(s: &S, x: &SymbolId) -> Option<(P, Expr)> {
 fn certificate(ctx: &VerificationContext<'_>, e: &Expr) -> Option<Certificate> {
     let x = ctx.target_var?;
     let shape = coordinate::parse(ctx.original_problem, x)?;
-    let (poly, atom) = reduction(&shape, x)?;
+    let (poly, atom) = reduction(&shape, x, e)?;
     if !(1..=2).contains(&poly.degree()?) && !matches!(shape, S::Common(_) | S::Nested(..)) {
         return None;
     }
@@ -142,13 +134,20 @@ pub(super) fn proof(ctx: &VerificationContext<'_>, step: &Step) -> Option<bool> 
             && ctx.active_domain.base_set == BaseSet::Real
             && p.problem == Expr::rel(RelOp::Eq, c.poly.to_expr(t), Expr::int(0))
             && domain_check::intrinsic_only(&p.domain, &p.problem)
-            && matches!(
-                p.answer,
-                Answer::RootSet {
-                    completeness: Completeness::Complete,
-                    ..
-                }
-            )
+            && ((matches!(c.shape, S::FracPower { .. })
+                && matches!(
+                    p.answer,
+                    Answer::NoSolution {
+                        base_set: BaseSet::Real
+                    }
+                ))
+                || matches!(
+                    p.answer,
+                    Answer::RootSet {
+                        completeness: Completeness::Complete,
+                        ..
+                    }
+                ))
             && step.args == [Expr::Symbol(t.clone())]
             && (c.atom == Expr::Symbol(t.clone())
                 || (ctx.prior_bindings.get(t) == Some(&c.atom)
@@ -158,23 +157,6 @@ pub(super) fn proof(ctx: &VerificationContext<'_>, step: &Step) -> Option<bool> 
 fn direct(s: &S, x: &Q) -> Option<bool> {
     let at = |p: &P| p.eval_surd(x).ok();
     match s {
-        S::Isolated(p, n, a, c) => {
-            let t = Q::from_rat(&c.neg_val().checked_div(a).ok()?);
-            Some(at(p)? == t.checked_pow(*n as u32).ok()?)
-        }
-        S::FracPower { p, m, n, a, c } => {
-            let rhs = c.neg_val().checked_div(a).ok()?;
-            if rhs.is_negative() && (m.is_multiple_of(2) || n.is_multiple_of(2)) {
-                return Some(false);
-            }
-            let pv = at(p)?;
-            if n.is_multiple_of(2) && pv.sign_real().ok()?.is_lt() {
-                return Some(false);
-            }
-            let lhs_pow = pv.checked_pow(*m).ok()?;
-            let rhs_pow = Q::from_rat(&rhs.checked_pow(i32::try_from(*n).ok()?).ok()?);
-            Some(lhs_pow == rhs_pow)
-        }
         S::Triple(a, b, c) => {
             let (u, v, w) = (at(a)?, at(b)?, at(c)?);
             for q in [&u, &v, &w] {
@@ -264,7 +246,7 @@ fn sets(
                 continue;
             }
             S::Common(coord) => common::preimage(coord, &t)?,
-            S::Power(n, ..) => power_preimage(*n, &t)?,
+            S::Power(n, ..) => power::power_preimage(*n, &t, &Rat::zero())?,
             S::Reciprocal { p, q, n, .. } if !t.is_zero() => inverse(p, q, *n, &t)?,
             S::Offset { p, q, .. } => inverse(p, q, 2, &t)?,
             S::Log { base, argument, .. } => {
@@ -277,11 +259,7 @@ fn sets(
                 };
                 vec![(x, valid)]
             }
-            S::FracPower { p, m, n, a, c }
-                if p.degree()? > 1 && !(m % 2 == 1 && p.degree()? <= 2) =>
-            {
-                frac_power_preimage(p, *m, *n, a, c, &t)?
-            }
+            S::FracPower { p, .. } => power::back(p, &c.atom, &t)?,
             _ => vec![(t.to_expr(), direct(&c.shape, &t)?)],
         };
         for (x, valid) in candidates {
@@ -295,25 +273,52 @@ fn sets(
     rejected.retain(|v| !keep.contains(v));
     Some((keep, rejected))
 }
+// A direct range contradiction holds wherever a principal root exists.
+// Its sign restriction can stay implicit. Reciprocal holes cannot.
+fn range_domain(ctx: &VerificationContext<'_>) -> bool {
+    domain(ctx, ctx.original_problem)
+        || (ctx.active_domain.base_set == BaseSet::Real
+            && ctx.active_domain.constraints.is_empty()
+            && super::root_poles::required(ctx.original_problem, BaseSet::Real)
+                .iter()
+                .all(|g| matches!(g, crate::ast::Constraint::NonNegative(_))))
+}
+
 pub(super) fn empty(ctx: &VerificationContext<'_>, step: &Step) -> Option<bool> {
-    let c = certificate(ctx, &step.before)?;
-    let S::Log { excluded, .. } = &c.shape else {
-        return None;
-    };
-    if excluded.is_empty() {
-        return None;
-    }
-    let valid = matches!(
+    let no_solution = matches!(
         ctx.answer,
         Some(Answer::NoSolution {
             base_set: BaseSet::Real
         })
-    ) && step.before == step.after
-        && domain(ctx, &step.before)
-        && sets(ctx, &c).is_some_and(|(kept, rejected)| {
-            kept.is_empty() && !rejected.is_empty() && step.args.iter().eq(rejected.iter())
-        });
-    Some(valid)
+    );
+    if step.after == *ctx.original_problem
+        && let S::FracPower { m, n, rhs, .. } =
+            coordinate::parse(ctx.original_problem, ctx.target_var?)?
+    {
+        // The runner may flatten nested products inside the signed exponent.
+        return Some(
+            no_solution
+                && step.args.is_empty()
+                && super::chain_equiv::is_no_op(ctx.original_problem, &step.before)
+                && range_domain(ctx)
+                && rhs.as_ref().is_none_or(|r| power::outside_range(m, n, r)),
+        );
+    }
+    let c = certificate(ctx, &step.before)?;
+    let fractional = matches!(c.shape, S::FracPower { .. });
+    if !fractional && !matches!(&c.shape,S::Log{excluded,..} if !excluded.is_empty()) {
+        return None;
+    }
+    Some(
+        no_solution
+            && step.before == step.after
+            && domain(ctx, &step.before)
+            && sets(ctx, &c).is_some_and(|(kept, rejected)| {
+                kept.is_empty()
+                    && (fractional || !rejected.is_empty())
+                    && step.args.iter().eq(rejected.iter())
+            }),
+    )
 }
 
 pub(super) fn filter(
@@ -369,4 +374,3 @@ mod mixed;
 
 #[path = "equation_power_preimage.rs"]
 mod power;
-use power::{frac_power_preimage, frac_power_reduction, power_preimage};

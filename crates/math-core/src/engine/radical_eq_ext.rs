@@ -137,30 +137,19 @@ fn quartic_quad_target(a: &Rat, b: &Rat, c: &Expr, u: &Expr) -> Result<Option<Ex
 }
 
 fn frac_pow_target(base: &Expr, p: i64, q: i64, rhs: &Expr) -> Result<Option<Expr>, Unsupported> {
-    if let Some(m) = exact_const_power_root(rhs, q, p) {
-        if p % 2 != 0 {
-            return Ok(Some(difference(base, &rat_expr(&m))));
-        }
-        let m2 = m.checked_mul(&m).map_err(num_error)?;
-        return Ok(Some(difference(
-            &Expr::pow(base.clone(), Expr::int(2)),
-            &rat_expr(&m2),
-        )));
-    }
-    Ok(Some(difference(
-        &Expr::pow(base.clone(), Expr::int(p)),
-        &Expr::pow(rhs.clone(), Expr::int(q)),
-    )))
-}
-
-fn exact_const_power_root(rhs: &Expr, q: i64, p: i64) -> Option<Rat> {
-    let val = as_rat(&canon(rhs).ok()?)?;
-    if val.is_negative() || p <= 0 || q <= 0 {
-        return None;
-    }
-    let pow_q = val.checked_pow(i32::try_from(q).ok()?).ok()?;
-    let m = u32::try_from(p).ok()?;
-    pow_q.exact_nth_root(m)
+    let compressed = canon(rhs).ok().and_then(|e| as_rat(&e)).and_then(|r| {
+        super::equation_coordinates::frac_power::target(&r, p, i32::try_from(q).ok()?)
+    });
+    let (degree, target) = match compressed {
+        Some((k, r)) => (i64::from(k), rat_expr(&r)),
+        None => (p, Expr::pow(rhs.clone(), Expr::int(q))),
+    };
+    let lhs = if degree == 1 {
+        base.clone()
+    } else {
+        Expr::pow(base.clone(), Expr::int(degree))
+    };
+    Ok(Some(difference(&lhs, &target)))
 }
 
 fn parse_two_sqrt_any(left: &Expr, right: &Expr) -> Option<Form> {

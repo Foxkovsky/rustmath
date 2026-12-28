@@ -46,11 +46,7 @@ fn reduction(shape: &S, x: &SymbolId) -> Option<(P, Expr)> {
                 Expr::pow(Expr::Symbol(x.clone()), Expr::int(*n)),
             ));
         }
-        S::Isolated(p, n, a, c) => {
-            let target = c.neg_val().checked_div(a).ok()?.checked_pow(*n).ok()?;
-            p.checked_sub(&P::constant(target)).ok()?
-        }
-        S::FracPower { p, m, n, a, c } => return frac_power::reduction(p, *m, *n, a, c, x),
+        S::FracPower { p, m, n, rhs } => return frac_power::reduction(p, *m, *n, rhs.as_ref()?, x),
         S::Variable(p, k, d) => {
             let weight = Rat::one().checked_sub(k).ok()?.checked_pow(2).ok()?;
             square(p)?
@@ -153,28 +149,8 @@ fn back(shape: &S, t: &Q) -> Option<Vec<(Expr, bool)>> {
                 && base != Q::from_rat(&Rat::one())
                 && p.eval_surd(t).ok()?.sign_real().ok()? == Rat::one().cmp(k)
         }
-        S::Isolated(..) => true,
-        S::FracPower { p, m, n, .. } => return frac_power::back(p, *m, *n, t),
-        S::Power(n, ..) => {
-            let negative = t.sign_real().ok()?.is_lt();
-            if n % 2 == 0 && negative {
-                return Some(vec![]);
-            }
-            let arg = if negative {
-                t.checked_mul(&Q::from_rat(&Rat::from_i64(-1)))
-                    .ok()?
-                    .to_expr()
-            } else {
-                t.to_expr()
-            };
-            let root = Expr::func(crate::ast::FuncKind::Root, vec![Expr::int(*n), arg]);
-            let minus = Expr::mul(vec![Expr::int(-1), root.clone()]);
-            return Some(if n % 2 == 0 {
-                vec![(root, true), (minus, true)]
-            } else {
-                vec![(if negative { minus } else { root }, true)]
-            });
-        }
+        S::FracPower { p, m, .. } => return frac_power::back(p, *m, t),
+        S::Power(n, ..) => return frac_power::preimage(*n, t, &Rat::zero()),
         S::Reciprocal { p, q, n, .. } => return inverse(p, q, *n, t, !t.is_zero()),
         S::Offset { p, q, .. } => return inverse(p, q, 2, t, true),
     };
@@ -218,7 +194,10 @@ fn candidates(shape: &S, p: &P) -> Option<(Answer, Vec<Expr>)> {
         }
     }
     if keep.is_empty() {
-        if matches!(shape, S::Log { excluded, .. } if !excluded.is_empty()) && !reject.is_empty() {
+        if matches!(shape, S::FracPower { .. })
+            || (matches!(shape, S::Log { excluded, .. } if !excluded.is_empty())
+                && !reject.is_empty())
+        {
             return Some((
                 Answer::NoSolution {
                     base_set: crate::ast::BaseSet::Real,
@@ -285,7 +264,15 @@ fn cubic(c: &coordinate::common::Coordinate) -> Option<(Answer, Vec<Expr>)> {
 fn proof(p: &P, var: &SymbolId) -> Option<StepDetail> {
     let equation = Expr::rel(RelOp::Eq, p.to_expr(var), Expr::int(0));
     let s = super::solve(&equation, &Opts::new().with_target_var(var.clone())).ok()?;
-    if s.confidence != Confidence::Proved || !matches!(s.answer, Answer::RootSet { .. }) {
+    if s.confidence != Confidence::Proved
+        || !matches!(
+            s.answer,
+            Answer::RootSet { .. }
+                | Answer::NoSolution {
+                    base_set: crate::ast::BaseSet::Real
+                }
+        )
+    {
         return None;
     }
     Some(StepDetail::SubProof(Box::new(SubProof {
@@ -310,7 +297,7 @@ fn applicable(method: MethodId) -> bool {
     )
 }
 #[path = "equation_frac_power.rs"]
-mod frac_power;
+pub(super) mod frac_power;
 #[path = "equation_mixed.rs"]
 mod mixed;
 pub(super) fn solve(problem: &Expr, var: &SymbolId, method: MethodId) -> Option<KernelOutcome> {
@@ -330,9 +317,7 @@ fn reduction_rule(method: MethodId, shape: &S) -> &'static str {
         _ if method == MethodId::LogarithmicEqStandard => "kernel_apply_log_rules",
         S::Power(..) => "kernel_normalize_standard_form",
         S::Common(c) if c.denominator == P::one() => "kernel_normalize_standard_form",
-        S::Isolated(..) | S::FracPower { .. } | S::Triple(..) | S::Nested(..) => {
-            "kernel_raise_both_sides"
-        }
+        S::FracPower { .. } | S::Triple(..) | S::Nested(..) => "kernel_raise_both_sides",
         _ => "kernel_clear_denominators",
     }
 }
@@ -442,21 +427,16 @@ fn offset_reduction(atom: &Expr, p: &P, q: &P, u: &P, c: &Rat) -> Option<(P, Exp
 }
 
 fn frac_power_no_solution(problem: &Expr, shape: &S) -> Option<KernelOutcome> {
-    let S::FracPower { m, n, a, c, .. } = shape else {
+    let S::FracPower { m, n, rhs, .. } = shape else {
         return None;
     };
-    let rhs = c.neg_val().checked_div(a).ok()?;
-    if !rhs.is_negative() || (!m.is_multiple_of(2) && !n.is_multiple_of(2)) {
+    if rhs
+        .as_ref()
+        .is_some_and(|r| !frac_power::impossible(r, *m, *n))
+    {
         return None;
     }
-    let mut out = kernels::outcome(
-        problem.clone(),
-        Obligation::NoSolutionProof,
-        Some(Answer::NoSolution {
-            base_set: crate::ast::BaseSet::Real,
-        }),
-        vec![],
-    );
+    let mut out = kernels::no_solution(problem);
     let mut guards = BTreeSet::new();
     functions_domain::collect_domain(problem, &mut guards);
     out.guards = guards.into_iter().collect();

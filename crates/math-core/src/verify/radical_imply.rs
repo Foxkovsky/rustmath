@@ -203,19 +203,8 @@ fn check_frac_pow(l1: &Expr, r1: &Expr, target: &Expr) -> bool {
         &Expr::pow(base.clone(), Expr::int(p)),
         &Expr::pow(rhs.clone(), Expr::int(q)),
     );
-    if matches_expected(target, &full) {
-        return true;
-    }
-    exact_const_root(&rhs, q, p).is_some_and(|m| {
-        let reduced = if p % 2 != 0 {
-            difference_expr(&base, &rat_expr(&m))
-        } else if let Ok(m2) = m.checked_mul(&m) {
-            difference_expr(&Expr::pow(base, Expr::int(2)), &rat_expr(&m2))
-        } else {
-            return false;
-        };
-        matches_expected(target, &reduced)
-    })
+    matches_expected(target, &full)
+        || compressed(&base, p, q, &rhs).is_some_and(|v| matches_expected(target, &v))
 }
 
 pub(super) fn split_frac_pow(l1: &Expr, r1: &Expr) -> Option<(Expr, i64, i64, Expr)> {
@@ -285,15 +274,8 @@ pub(super) fn branch_poly(l: &Expr, r: &Expr) -> Option<Expr> {
         return Some(p);
     }
     if let Some((base, p, q, rhs)) = split_frac_pow(l, r) {
-        if let Some(m) = exact_const_root(&rhs, q, p) {
-            return Some(if p % 2 != 0 {
-                difference_expr(&base, &rat_expr(&m))
-            } else {
-                difference_expr(
-                    &Expr::pow(base, Expr::int(2)),
-                    &rat_expr(&m.checked_mul(&m).ok()?),
-                )
-            });
+        if let Some(poly) = compressed(&base, p, q, &rhs) {
+            return Some(poly);
         }
         return Some(difference_expr(
             &Expr::pow(base, Expr::int(p)),
@@ -303,14 +285,19 @@ pub(super) fn branch_poly(l: &Expr, r: &Expr) -> Option<Expr> {
     super::radical_imply_ext::consequence_poly(l, r)
 }
 
-fn exact_const_root(rhs: &Expr, q: i64, p: i64) -> Option<Rat> {
-    let val = exact_eval::constant_rational(rhs)?;
-    if val.is_negative() || p <= 0 || q <= 0 {
+fn compressed(base: &Expr, p: i64, q: i64, rhs: &Expr) -> Option<Expr> {
+    let value = exact_eval::constant_rational(rhs)?;
+    if value.is_negative() && (p % 2 == 0 || q % 2 == 0) {
         return None;
     }
-    let pow_q = val.checked_pow(i32::try_from(q).ok()?).ok()?;
-    let m = u32::try_from(p).ok()?;
-    super::exact_nth_root_rat(&pow_q, m)
+    let (d, lhs) = if p % 2 == 0 {
+        (p / 2, Expr::pow(base.clone(), Expr::int(2)))
+    } else {
+        (p, base.clone())
+    };
+    let r = super::exact_nth_root_rat(&value, u32::try_from(d).ok()?)?;
+    let target = r.checked_pow(i32::try_from(q).ok()?).ok()?;
+    Some(difference_expr(&lhs, &rat_expr(&target)))
 }
 
 pub(super) fn scaled_sqrt_rat(expr: &Expr) -> Option<(Rat, Expr)> {

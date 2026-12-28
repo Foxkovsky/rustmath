@@ -1,114 +1,132 @@
-//! Reduction and preimage helpers for fractional-power equations `a * P(x)^(m/n) + c = 0`.
-#![forbid(unsafe_code)]
+//! Compress a signed rational power before solving a polynomial equation.
+use super::{Expr, P, Q, Rat, SymbolId, ineq_roots, rat_expr};
+use crate::ast::FuncKind;
 
-use super::super::poly_extract::rat_expr;
-use crate::ast::{Expr, SymbolId};
-use crate::canon::surd::QuadSurd as Q;
-use crate::num::Rat;
-use crate::poly::unipoly::UniPoly as P;
-
-pub(super) fn monomial_affine_degree(p: &P) -> Option<(u32, Rat, Rat)> {
-    let deg = p.degree()?;
-    if deg == 0 || (1..deg).any(|k| !p.coeff(k).is_zero()) {
+/// For reduced m/n put k = gcd(m,2). A rational value of P^k
+/// requires a rational (|m|/k)-th root of the normalized right side,
+/// since |m|/k and n are coprime. Extract it before raising to n.
+pub(in crate::engine) fn target(rhs: &Rat, m: i64, n: i32) -> Option<(u32, Rat)> {
+    if impossible(rhs, m, n) {
         return None;
     }
-    Some((u32::try_from(deg).ok()?, p.coeff(deg), p.coeff(0)))
+    let value = if m < 0 {
+        rhs.checked_recip().ok()?
+    } else {
+        rhs.clone()
+    };
+    let k = if m % 2 == 0 { 2 } else { 1 };
+    let d = u32::try_from(m.unsigned_abs()).ok()? / k;
+    Some((k, value.exact_nth_root(d)?.checked_pow(n).ok()?))
 }
 
-pub(super) fn reduction(
-    p: &P,
-    m: u32,
-    n: u32,
-    a: &Rat,
-    c: &Rat,
-    x: &SymbolId,
-) -> Option<(P, Expr)> {
-    let rhs = c.neg_val().checked_div(a).ok()?;
-    if rhs.is_negative() && (m.is_multiple_of(2) || n.is_multiple_of(2)) {
-        return None;
-    }
-    let rhs_pow_n = rhs.checked_pow(i32::try_from(n).ok()?).ok()?;
-    let atom_for = |d: u32| {
-        if d == 1 {
-            Expr::Symbol(x.clone())
-        } else {
-            Expr::pow(Expr::Symbol(x.clone()), Expr::int(i64::from(d)))
-        }
+pub(super) fn impossible(rhs: &Rat, m: i64, n: i32) -> bool {
+    (rhs.is_zero() && m < 0) || (rhs.is_negative() && (m % 2 == 0 || n % 2 == 0))
+}
+
+pub(super) fn reduction(p: &P, m: i64, n: i32, rhs: &Rat, x: &SymbolId) -> Option<(P, Expr)> {
+    let (k, value) = target(rhs, m, n)?;
+    let (base, atom) = if p.degree()? * k as usize <= 2 {
+        (p.clone(), Expr::Symbol(x.clone()))
+    } else {
+        (
+            P::from_coeffs(vec![Rat::zero(), Rat::one()]).ok()?,
+            p.to_expr(x),
+        )
     };
-    if m == 2 {
-        let (d, pd, p0) = monomial_affine_degree(p)?;
-        let lin = P::from_coeffs(vec![p0, pd]).ok()?;
-        let poly = lin
-            .checked_mul(&lin)
+    let lhs = if k == 1 {
+        base
+    } else {
+        base.checked_mul(&base).ok()?
+    };
+    Some((lhs.checked_sub(&P::constant(value)).ok()?, atom))
+}
+
+/// Invert P(x)=t. Complete the square in the quadratic case. Sparse
+/// powers have exact symbolic preimages even outside quadratic fields.
+pub(super) fn back(p: &P, m: i64, t: &Q) -> Option<Vec<(Expr, bool)>> {
+    let d = p.degree()?;
+    if d == 1 || (d == 2 && m % 2 != 0) {
+        return Some(vec![(t.to_expr(), true)]);
+    }
+    if d > 2 && (1..d).any(|j| !p.coeff(j).is_zero()) {
+        if !t.b().is_zero() {
+            return None;
+        }
+        let equation = p.checked_sub(&P::constant(t.a().clone())).ok()?;
+        return Some(
+            ineq_roots::roots_of(&equation)
+                .ok()?
+                .into_iter()
+                .map(|x| (x.to_expr(), true))
+                .collect(),
+        );
+    }
+    let a = p.coeff(d);
+    let center = if d == 2 {
+        p.coeff(1)
+            .neg_val()
+            .checked_div(&a.checked_mul(&Rat::from_i64(2)).ok()?)
             .ok()?
-            .checked_sub(&P::constant(rhs_pow_n))
-            .ok()?;
-        return Some((poly, atom_for(d)));
-    }
-    let k = rhs_pow_n.exact_nth_root(m)?;
-    if m % 2 == 1 {
-        if p.degree()? <= 2 {
-            return Some((
-                p.checked_sub(&P::constant(k)).ok()?,
-                Expr::Symbol(x.clone()),
-            ));
-        }
-        let (d, pd, p0) = monomial_affine_degree(p)?;
-        let poly = P::from_coeffs(vec![p0.checked_sub(&k).ok()?, pd]).ok()?;
-        return Some((poly, atom_for(d)));
-    }
-    let (d, pd, p0) = monomial_affine_degree(p)?;
-    let lin = P::from_coeffs(vec![p0, pd]).ok()?;
-    let k2 = k.checked_pow(2).ok()?;
-    let poly = lin
-        .checked_mul(&lin)
+    } else {
+        Rat::zero()
+    };
+    let level = t
+        .checked_sub(&Q::from_rat(&p.eval_rat(&center).ok()?))
         .ok()?
-        .checked_sub(&P::constant(k2))
+        .checked_div(&Q::from_rat(&a))
         .ok()?;
-    Some((poly, atom_for(d)))
+    preimage(i64::try_from(d).ok()?, &level, &center)
 }
 
-pub(super) fn back(p: &P, m: u32, n: u32, t: &Q) -> Option<Vec<(Expr, bool)>> {
-    if p.degree()? == 1 || (m % 2 == 1 && p.degree()? <= 2) {
-        let ok = n % 2 == 1 || !p.eval_surd(t).ok()?.sign_real().ok()?.is_lt();
-        return Some(vec![(t.to_expr(), ok)]);
+pub(super) fn preimage(n: i64, t: &Q, h: &Rat) -> Option<Vec<(Expr, bool)>> {
+    if t.is_zero() {
+        return Some(vec![(rat_expr(h), true)]);
     }
-    let (d, pd, p0) = monomial_affine_degree(p)?;
-    if !t.b().is_zero() {
-        return None;
-    }
-    let tv = t.a();
-    let p_val = pd.checked_mul(tv).ok()?.checked_add(&p0).ok()?;
-    if n.is_multiple_of(2) && p_val.is_negative() {
+    let negative = t.sign_real().ok()?.is_lt();
+    if negative && n % 2 == 0 {
         return Some(vec![]);
     }
-    if tv.is_zero() {
-        return Some(vec![(Expr::int(0), true)]);
+    if n == 2
+        && let Some(s) = t.principal_sqrt()
+    {
+        let c = Q::from_rat(h);
+        return Some(vec![
+            (c.checked_sub(&s).ok()?.to_expr(), true),
+            (c.checked_add(&s).ok()?.to_expr(), true),
+        ]);
     }
-    if d.is_multiple_of(2) && tv.is_negative() {
-        return Some(vec![]);
+    if t.b().is_zero()
+        && let Some(z) = t.a().exact_nth_root(u32::try_from(n).ok()?)
+    {
+        let mut roots = vec![(rat_expr(&h.checked_add(&z).ok()?), true)];
+        if n % 2 == 0 {
+            roots.push((rat_expr(&h.checked_sub(&z).ok()?), true));
+        }
+        return Some(roots);
     }
-    if d == 2 {
-        let pos = Q::from_sqrt_rat(tv).ok()?;
-        let neg = pos.checked_mul(&Q::from_rat(&Rat::from_i64(-1))).ok()?;
-        return Some(vec![(pos.to_expr(), true), (neg.to_expr(), true)]);
-    }
-    let root = if let Some(exact) = tv.exact_nth_root(d) {
-        rat_expr(&exact)
-    } else if tv.is_negative() {
-        Expr::mul(vec![
-            Expr::int(-1),
-            Expr::root(Expr::int(i64::from(d)), rat_expr(&tv.neg_val())),
-        ])
+    let mag = if negative {
+        Q::from_rat(&Rat::zero()).checked_sub(t).ok()?
     } else {
-        Expr::root(Expr::int(i64::from(d)), rat_expr(tv))
+        t.clone()
     };
-    Some(if d.is_multiple_of(2) {
-        vec![
-            (root.clone(), true),
-            (Expr::mul(vec![Expr::int(-1), root]), true),
-        ]
+    let root = if n == 2 {
+        Expr::func(FuncKind::Sqrt, vec![mag.to_expr()])
     } else {
-        vec![(root, true)]
-    })
+        Expr::root(Expr::int(n), mag.to_expr())
+    };
+    let shift = |v| {
+        if h.is_zero() {
+            v
+        } else {
+            Expr::add(vec![rat_expr(h), v])
+        }
+    };
+    let mut out = vec![];
+    if !negative {
+        out.push((shift(root.clone()), true));
+    }
+    if negative || n % 2 == 0 {
+        out.push((shift(Expr::mul(vec![Expr::int(-1), root])), true));
+    }
+    Some(out)
 }

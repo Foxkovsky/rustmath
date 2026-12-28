@@ -244,6 +244,16 @@ base after scaling and must fit the legacy polynomial degree limit.
 Unknown domains, missing witnesses and unresolved root filters can
 prevent a result. See the [regressions and generated checks](MEASUREMENTS.md#analytic-extrema-in-the-legacy-engine).
 
+The legacy [signed power reduction](MEASUREMENTS.md#signed-rational-powers-in-the-legacy-engine)
+requires a nonconstant polynomial base and a rational level. It can
+lift a quadratic level through a shifted quadratic or a scaled power
+plus a constant. For more general polynomials a rational level and
+complete real root extraction are required. If the reduced level is
+irrational, other methods may still apply. A failed extraction cannot
+certify emptiness. Direct contradictions from the range of a principal
+root allow its sign restriction to be implicit. Reciprocal exclusions
+must be retained.
+
 For legacy `gcd` and `lcm`, a bare variable and an integer such as
 `gcd(x, 6)` leave the ring ambiguous. Choose `PolyStandard` explicitly
 for the polynomial ring over the integers. Automatic dispatch requires

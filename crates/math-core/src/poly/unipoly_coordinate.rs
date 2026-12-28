@@ -11,15 +11,13 @@ mod logs;
 pub(crate) mod zero;
 
 pub(crate) enum Shape {
-    /// a root_n(P) + c = 0.
-    Isolated(P, i32, Rat, Rat),
-    /// a * P(x)^(m/n) + c = 0 with m >= 2, n >= 2, gcd(m, n) = 1.
+    /// P(x)^(m/n) = rhs, with m nonzero and the fraction reduced.
     FracPower {
         p: P,
-        m: u32,
-        n: u32,
-        a: Rat,
-        c: Rat,
+        m: i64,
+        n: i32,
+        /// A reciprocal equated to zero has no possible finite level.
+        rhs: Option<Rat>,
     },
     /// a x^(2n) + b x^n + c = 0.
     Power(i64, Rat, Rat, Rat),
@@ -79,14 +77,25 @@ fn fraction(e: &Expr, x: &SymbolId) -> Option<(P, P)> {
     (!b.is_zero()).then_some((a, b))
 }
 
-fn frac_power(e: &Expr) -> Option<(u32, u32, &Expr)> {
-    let Expr::Pow(base, exponent) = e else {
-        return None;
+fn frac_power(e: &Expr) -> Option<(i64, i32, &Expr)> {
+    let (m, n, base) = match e {
+        Expr::Pow(base, exponent) => {
+            let r = rational(exponent)?;
+            (r.numer().to_i64()?, r.denom().to_i64()?, base.as_ref())
+        }
+        Expr::Func(FuncKind::Root, args) => {
+            let [Expr::Int(i), base] = args.as_slice() else {
+                return None;
+            };
+            (1, i.to_i64()?, base)
+        }
+        _ => return None,
     };
-    let r = rational(exponent)?;
-    let m = u32::try_from(r.numer().to_i64()?).ok()?;
-    let n = u32::try_from(r.denom().to_i64()?).ok()?;
-    ((2..=8).contains(&m) && (2..=15).contains(&n)).then_some((m, n, base.as_ref()))
+    (m != 0 && u32::try_from(m.unsigned_abs()).is_ok() && n >= 2 && (m != 1 || n > 2)).then_some((
+        m,
+        i32::try_from(n).ok()?,
+        base,
+    ))
 }
 
 fn root(e: &Expr) -> Option<(u32, &Expr)> {
@@ -141,7 +150,7 @@ fn collect<'a>(
             return None;
         }
         if let Expr::Pow(base, exp) = t
-            && **exp == Expr::int(-1)
+            && rational(exp) == Some(Rat::from_i64(-1))
         {
             v.push((k, base.as_ref(), true));
         } else {
@@ -215,6 +224,21 @@ fn radical(l: &Expr, r: &Expr, x: &SymbolId) -> Option<Shape> {
         return triple(&terms, x);
     }
     terms.sort_by_key(|t| t.2);
+    if let [(a, atom, inverse)] = terms.as_slice()
+        && let Some((m, n, base)) = frac_power(atom)
+        && let Some((p, q)) = fraction(base, x)
+        && q == P::one()
+        && p.degree()? > 0
+    {
+        // Invert the requested value, never the original exponent.
+        // In particular 1/(P^(-m/n)) cannot be zero at P=0.
+        let rhs = match (*inverse, c.is_zero()) {
+            (true, true) => None,
+            (true, false) => Some(a.neg_val().checked_div(&c).ok()?),
+            (false, _) => Some(c.neg_val().checked_div(a).ok()?),
+        };
+        return Some(Shape::FracPower { p, m, n, rhs });
+    }
     let (a, atom, false) = terms.first()?.clone() else {
         return None;
     };
@@ -227,22 +251,8 @@ fn radical(l: &Expr, r: &Expr, x: &SymbolId) -> Option<Shape> {
     {
         return power_pair(m.to_i64()?, n.to_i64()?, a, b, c);
     }
-    if terms.len() == 1
-        && let Some((m, n, base)) = frac_power(atom)
-        && let Some((p, q)) = fraction(base, x)
-        && q == P::one()
-        && p.degree().is_some_and(|d| d >= 1)
-    {
-        return Some(Shape::FracPower { p, m, n, a, c });
-    }
     let (n, rad) = root(atom)?;
     let (p, q) = fraction(rad, x)?;
-    if terms.len() == 1
-        && q == P::one()
-        && (n % 2 == 1 || (n > 2 && !c.neg_val().checked_div(&a).ok()?.is_negative()))
-    {
-        return Some(Shape::Isolated(p, n as i32, a, c));
-    }
     let [_, (b, other, true)] = terms.as_slice() else {
         return None;
     };
