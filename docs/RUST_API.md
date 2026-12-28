@@ -171,9 +171,27 @@ even when one side of a comparison has no value there.
 
 The planner first tries an affine system, then direct rational assignments
 in any row order. For an implicit graph it can also solve groups of rows
-linear in the next coordinate. Coefficients may depend rationally on
-already bound coordinates. It tries the caller's coordinate order under
+linear in the next coordinate or a final block jointly linear in all
+remaining coordinates. Coefficients may depend rationally on already
+bound coordinates. It tries the caller's coordinate order under
 one budget. A free fiber obstructing one orientation can allow another.
+
+In a simultaneous block, even a removable singularity in the generic
+solution may conceal additional points. Here the ordinary solution
+`x=y=1/(t+1)` gives `(0,1,1)` for `x=1`. At `t=1` a whole line
+survives and gives `(1,1,0)`. The system has no point at `t=−1`.
+
+```rust
+use rustmath::{Budget, Query, Session};
+
+let mut b = Budget::default();
+let sys = r"\begin{cases}t x+y=1\\x+t y=1\end{cases}";
+let q = Query::solve("x=1");
+let r = Session::default().on_section(q, sys, &["t", "x", "y"], &mut b)?;
+assert_eq!(r.conclusion().charts().len(), 2);
+assert_eq!(r.finite_solutions(&mut b)?.map(|v| v.len()), Some(2));
+# Ok::<(), rustmath::Error>(())
+```
 
 For example, `s.on_section(Query::solve("x=2y"), "xy=1", &["x","y"], &mut b)`
 uses `y=1/x` and excludes zero. The two solutions lift to

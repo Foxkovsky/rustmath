@@ -456,8 +456,8 @@ the inverse map. Rendering and lifting in the caller are outside replay.
 For a graph, the certificate specifies one column and an ordered list
 of bindings. Each original row can be used for at most one binding.
 References and reachability are validated before traversal. A computed
-node can be shared because a binding can never change. The number of
-distinct bindings must cover every remaining column.
+node can be shared because a binding can never change. Together the bindings
+and an optional final block must cover every remaining column.
 
 - `explicit` specifies a row and a side naming an unbound variable.
   The other side may use only established coordinates. Even an occurrence
@@ -494,6 +494,31 @@ incompatible equations. Replay checks every original equality after
 substitution. The ordered-field theorems `eliminate`, `partition` and
 `singularNorm` in [Section.lean](../formal/lean/Section.lean) establish
 these alternatives given coefficient extraction and domain checks.
+
+A chart may end with a simultaneous `block`. Its `rows` select
+distinct unused system rows. Its `left` matrix has one row per
+remaining variable in caller order and one column per selected row
+in the indicated order. Entries are polynomials in the chart
+coordinate, with rational strings in ascending degree order. The
+empty list denotes zero. Replay checks each selected row is affine
+jointly in the remaining variables, then extracts `A Y − b` directly
+from the expression graph. Products of two dependent forms and
+division by a dependent form are outside this rule. Even a row
+multiplied by zero contributes its original exclusions.
+
+Replay multiplies the forms by `W = left`. It requires the off-diagonal
+entries of `W A` to vanish identically and all diagonal entries to be
+the same nonzero rational function `d`. It derives `v = W b` itself.
+The regular candidate `Y=v/d` includes the guard `d ≠ 0`. All original
+rows still have to hold. The checker counts and identifies every
+admissible common zero of the numerators of `d` and `v` before division.
+For each such zero, `free` identifies one previously unbound column
+for a new fiber. Its `binding` equals the length of the scalar prefix.
+The child freezes that prefix and must account for the remaining
+columns under the same rules. No assumption on the question can hide
+a missing fiber. The `blockCover` lemma in `Section.lean` proves
+the underlying case split given the multiplier identity and the
+equivalence on the exceptional fibers.
 
 For a polynomial binding, replay recovers every coefficient of the
 original residual `F(t,Y)` by structural arithmetic. Trailing zero

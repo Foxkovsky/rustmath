@@ -1,5 +1,6 @@
-//! Structural degree in a designated coordinate. No coefficient depending
-//! on that coordinate may appear under division or a partial operation.
+//! Structural degree in a single coordinate or joint affine coefficients
+//! in a list of coordinates. Divisors and partial operations may only
+//! use coordinates that are already known.
 //! Trailing zeros persist until all their domain restrictions are checked.
 use super::{
     Axis, CertError, Evaluator, Line, Meter, Op, Q, Result, Scalar, SignDomain, Term, Value,
@@ -8,6 +9,23 @@ use super::{
 pub(super) struct Form(pub Vec<Scalar>);
 
 impl Form {
+    fn variable(
+        name: &str,
+        names: &[&str],
+        line: &Line,
+        m: &mut Meter<'_>,
+    ) -> Result<Option<Self>> {
+        m.pay(names.len().saturating_mul(name.len() + 1), 0)?;
+        let Some(i) = names.iter().position(|v| *v == name) else {
+            return Ok(None);
+        };
+        m.pay(i, i.saturating_mul(size_of::<Scalar>() + line.len()))?;
+        let mut terms = Vec::with_capacity(i + 2);
+        terms.resize_with(i + 1, || Scalar::new(vec![], line));
+        terms.push(Scalar::new(vec![Q::one()], line));
+        Ok(Some(Self(terms)))
+    }
+
     fn dependent(&self) -> bool {
         self.0.len() > 1
     }
@@ -132,7 +150,7 @@ impl Evaluator<'_> {
     pub(super) fn forms(
         &mut self,
         roots: &[[usize; 2]],
-        name: &str,
+        names: &[&str],
         axis: &Axis<'_>,
         m: &mut Meter<'_>,
     ) -> Result<Vec<Option<Form>>> {
@@ -154,11 +172,13 @@ impl Evaluator<'_> {
                 line.len(),
                 line.len().saturating_mul(2) + 2 * size_of::<Scalar>(),
             )?;
+            if let Term::Variable { name } = t
+                && let Some(v) = Form::variable(name, names, line, m)?
+            {
+                table[i] = Some(v);
+                continue;
+            }
             let form = match t {
-                Term::Variable { name: v } if v == name => Form(vec![
-                    Scalar::new(vec![], line),
-                    Scalar::new(vec![Q::one()], line),
-                ]),
                 Term::Apply { op, args }
                     if args
                         .iter()
@@ -166,7 +186,19 @@ impl Evaluator<'_> {
                 {
                     match (*op, args.as_slice()) {
                         (Op::Negate, [id]) => entry(*id)?.neg(m)?,
-                        (_, [l, r]) => entry(*l)?.combine(*op, entry(*r)?, line, m)?,
+                        (_, [l, r]) => {
+                            let (a, d) = (entry(*l)?, entry(*r)?);
+                            // Index j is the j-th variable in a joint form.
+                            // Only scalar multiplication preserves that meaning.
+                            if names.len() > 1
+                                && ((*op == Op::Multiply && a.dependent() && d.dependent())
+                                    || (*op == Op::Power
+                                        && (d.dependent() || d.0[0].constant(m)? != Q::one())))
+                            {
+                                return Err(CertError::UnsupportedOperator);
+                            }
+                            a.combine(*op, d, line, m)?
+                        }
                         _ => return Err(CertError::UnsupportedOperator),
                     }
                 }

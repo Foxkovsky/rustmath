@@ -272,6 +272,30 @@ equations there. Canceling a factor of `d` and `W b` alone can lose an
 entire line of solutions. A rank-deficient matrix over `Q(t)` yields no
 left multiplier. It may still define a consistent system.
 
+### Simultaneous linear equations on a graph
+
+A prefix of a section may leave several coordinates `Y` to find
+together. Collect rows `A(t)Y=b(t)` affine in the entire remaining
+tuple. Coefficients and right sides are rational functions on the
+prefix with their original holes. Sample the residuals at zero and the
+coordinate unit vectors. Use `polynomial_left_inverse` to obtain
+`W A = d I` and form `v = W b`. This requires full column rank
+over `Q(t)`.
+
+On `d ≠ 0` the only candidate is `Y=v/d`. Intersect with every
+original row, including those outside the block. Before simplifying,
+find the common real zeros of `d` and all of `v` on the domain of
+the prefix and selected rows. At each such rational point specialize
+the matrix and choose a free coordinate by exact row reduction. Fix
+the earlier coordinates and solve the remaining block on that line.
+The same construction can finish a branch of a split graph. An
+inconsistent specialization can yield an empty chart.
+
+For example, `t x + y = x + t y = 1` gives `d=t²−1` and both entries
+of `v` equal `t−1`. At `t=−1` the system is inconsistent. At `t=1`
+the ordinary formula extends to just one point on `x+y=1`. Including
+the whole line is essential for questions such as `x=1`.
+
 ### Linear systems at algebraic parameters
 
 `polynomial_fibers` specializes rectangular matrices at all roots of

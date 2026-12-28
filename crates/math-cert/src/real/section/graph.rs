@@ -2,6 +2,7 @@
 //! binding names a row or a group of rows. All equations still constrain
 //! the domain, including rows which become identities with holes.
 
+mod block;
 mod form;
 mod pivot;
 mod product;
@@ -242,24 +243,29 @@ pub(super) struct ProjectionResult<'a> {
     pub children: Vec<Start<'a>>,
 }
 
+pub(super) struct Evidence<'a> {
+    pub splits: &'a [super::Split],
+    pub block: Option<&'a super::Block>,
+}
+
 pub(super) fn check<'a>(
     system: &'a linear::Request,
     coordinate: usize,
     bindings: &[Binding],
     start: Option<Start<'a>>,
-    splits: &'a [super::Split],
+    evidence: Evidence<'a>,
     line: &Line,
     m: &mut Meter<'_>,
 ) -> Result<ProjectionResult<'a>> {
     let names = system.indices(m)?;
-    let mut walk = start::Walk::new(coordinate, start, splits);
+    let mut walk = start::Walk::new(coordinate, start, evidence.splits);
     m.pay(line.len(), line.len().saturating_mul(2))?;
     let (origin, t, valid) = walk.rewind(line, m)?;
     let free = system
         .variables
         .get(origin)
         .ok_or(CertError::InvalidTargetArity)?;
-    if bindings.len() != names.len() - 1 {
+    if bindings.len() >= names.len() {
         return Err(CertError::InvalidTargetArity);
     }
     let rows = equations(&system.input, m)?;
@@ -295,6 +301,7 @@ pub(super) fn check<'a>(
             return Err(CertError::InvalidTargetArity);
         }
     }
+    plan.complete(&mut eval, &mut axis, bindings.len(), evidence.block, m)?;
     let values = finish(&mut eval, &mut axis, &system.variables, m)?;
     Ok(ProjectionResult {
         axis,

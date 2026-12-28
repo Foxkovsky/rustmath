@@ -1,6 +1,6 @@
 //! Prove that a projection of the original system is exact. Affine
-//! spaces use a checked rank witness. Rational graphs bind one coordinate
-//! at a time and impose all equations on the full real line.
+//! spaces use a checked rank witness. Rational graphs bind individual
+//! coordinates or a final affine block and impose every equation.
 
 mod cover;
 mod graph;
@@ -112,6 +112,19 @@ pub struct Coordinate {
     pub denominator: Vec<String>,
 }
 
+/// A polynomial left multiplier for the last jointly affine rows.
+/// Columns to solve follow the original order of all unbound variables.
+/// Each entry is an ascending list of rational coefficients. The empty
+/// list is zero. At each exceptional parameter, `free` chooses the
+/// original variable that parametrizes the next chart.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Block {
+    pub rows: Vec<usize>,
+    pub left: Vec<Vec<Vec<String>>>,
+    pub free: Vec<usize>,
+}
+
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Certificate {
@@ -120,6 +133,8 @@ pub struct Certificate {
     pub projection: Projection,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub splits: Vec<Split>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub block: Option<Block>,
     pub witness: Witness,
     pub claim: Claim,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -132,12 +147,14 @@ pub struct Certificate {
 #[serde(deny_unknown_fields)]
 pub struct Branch {
     pub parent: usize,
-    /// Position in the common ordered list of bindings.
+    /// Binding index, or the length of the list for a terminal block.
     pub binding: usize,
     pub choice: Choice,
     /// Product witnesses for the new suffix only.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub splits: Vec<Split>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub block: Option<Block>,
     pub witness: Witness,
     pub claim: Claim,
 }

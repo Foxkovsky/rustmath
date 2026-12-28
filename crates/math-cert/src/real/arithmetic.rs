@@ -8,6 +8,14 @@ pub(super) type P = Vec<Q>;
 
 pub(super) use crate::program::{decimal, rational};
 
+pub(super) fn coefficients(xs: &[String], m: &mut Meter<'_>) -> Result<P> {
+    m.coefficients(xs.len())?;
+    if xs.last().is_some_and(|s| s == "0") {
+        return Err(CertError::NonCanonicalWitness);
+    }
+    xs.iter().map(|q| rational(q, m)).collect()
+}
+
 pub(super) fn polynomial(xs: &[String], m: &mut Meter<'_>) -> Result<P> {
     m.coefficients(xs.len())?;
     if xs.last().is_none_or(|s| s != "1") {

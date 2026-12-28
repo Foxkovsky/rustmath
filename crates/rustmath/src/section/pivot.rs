@@ -148,9 +148,32 @@ fn choose(
         }))
 }
 
+/// Treat all remaining coordinates as a single group. Total degree
+/// one excludes products of two unknowns, even when their names differ.
+pub(super) fn affine_rows(
+    request: &Request,
+    known: impl Fn(&str) -> bool,
+    b: &mut Budget,
+) -> Result<Vec<usize>> {
+    let terms = &request.input.terms;
+    let table = dependencies(
+        terms,
+        |name| Ok(if known(name) { Bound } else { Polynomial(0, 1) }),
+        b,
+    )?;
+    let choices = rows(terms)?;
+    b.work(choices.len() as u64)?;
+    b.reserve(choices.len().saturating_mul(size_of::<usize>()))?;
+    Ok(choices
+        .enumerate()
+        .filter_map(|(i, j)| (table[j] == Polynomial(0, 1)).then_some(i))
+        .collect())
+}
+
 pub(super) fn plan(
     request: &Request,
     coordinate: usize,
+    blocks: &mut Vec<Projection>,
     b: &mut Budget,
 ) -> Result<Option<(Projection, usize)>> {
     let k = request.variables.len();
@@ -167,7 +190,26 @@ pub(super) fn plan(
     known[coordinate] = true;
     let mut width = 1;
     while bindings.len() + 1 < k {
-        let Some((j, bind, degree)) = choose(request, &columns, &known, b)? else {
+        let choice = choose(request, &columns, &known, b)?;
+        let remaining = k - bindings.len() - 1;
+        // A joint inverse can avoid a spurious singularity of one
+        // scalar pivot. Keep these alternatives after simpler plans.
+        if remaining >= 2
+            && !matches!(&choice, Some((_, Binding::Explicit { .. }, _)))
+            && affine_rows(request, |s| columns.get(s).is_some_and(|&j| known[j]), b)?.len()
+                >= remaining
+        {
+            b.reserve(
+                2 * size_of::<Projection>()
+                    + k.saturating_mul(size_of::<Binding>())
+                    + request.input.terms.len().saturating_mul(size_of::<usize>()),
+            )?;
+            blocks.push(Projection::Graph {
+                coordinate,
+                bindings: bindings.clone(),
+            });
+        }
+        let Some((j, bind, degree)) = choice else {
             return Ok(None);
         };
         width = width.max(degree);

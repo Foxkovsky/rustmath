@@ -19,6 +19,7 @@ fn left(row: usize) -> Binding {
 }
 fn proof(names: &[&str], input: Program, bindings: Vec<Binding>, witness: Witness) -> Certificate {
     Certificate {
+        block: None,
         splits: Vec::new(),
         branches: Vec::new(),
         version: VERSION,

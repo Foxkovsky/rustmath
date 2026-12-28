@@ -2,7 +2,7 @@
 //! A vanishing v removes only its own root because gcd(u,v) is a unit.
 use super::{Axis, CertError, Evaluator, Line, Meter, Op, Q, Result, Scalar, SignDomain};
 use crate::real::{
-    arithmetic::{P, constant, polynomial, rational},
+    arithmetic::{P, coefficients, constant, polynomial},
     section::{Factor, Split},
 };
 
@@ -21,11 +21,7 @@ pub(super) struct Pair {
 
 impl Pair {
     fn read(n: &[String], d: &[String], m: &mut Meter<'_>) -> Result<Self> {
-        m.coefficients(n.len())?;
-        if n.last().is_some_and(|s| s == "0") {
-            return Err(CertError::NonCanonicalWitness);
-        }
-        let u = n.iter().map(|q| rational(q, m)).collect::<Result<P>>()?;
+        let u = coefficients(n, m)?;
         let v = polynomial(d, m)?;
         m.coefficients(u.len())?;
         m.coefficients(v.len())?;
@@ -189,7 +185,7 @@ pub(super) fn solve(
 ) -> Result<(Scalar, Vec<Q>)> {
     let line = eval.line;
     let [l, r] = row;
-    let table = eval.forms(&[row], name, axis, m)?;
+    let table = eval.forms(&[row], &[name], axis, m)?;
     let get = |j: usize| table[j].as_ref().ok_or(CertError::InvalidTargetArity);
     let coeff = get(l)?.combine(Op::Subtract, get(r)?, line, m)?.0;
     if coeff.len() < 2 {

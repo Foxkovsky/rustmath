@@ -24,6 +24,7 @@ fn branch(parent: usize, binding: usize, value: &str, witness: Witness) -> Branc
         choice: Choice::Fiber {
             value: value.into(),
         },
+        block: None,
         splits: vec![],
         witness,
         claim: Claim::Real {
@@ -242,3 +243,6 @@ fn a_common_infimum_is_attained_only_on_the_second_line() -> Result {
     }
     Ok(())
 }
+
+#[path = "block.rs"]
+mod block;

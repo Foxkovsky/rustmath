@@ -397,6 +397,41 @@ theorem uniqueMixed (a b : List (Factor R)) (x y : R) (i j : Sum Nat Nat)
 #print axioms uniqueOwner
 #print axioms productCover
 
+/-- A joint pivot. The original equations include the rows used to
+construct a left multiplier. Division is justified on the regular chart.
+Every exceptional point must be covered by an independently verified
+child, even when the displayed fractions have a removable singularity. -/
+theorem blockCover {n m : Nat}
+    (A : (Fin n → R) → Fin m → R) (W : (Fin m → R) → Fin n → R)
+    (b : Fin m → R) (d : R) (ok child : (Fin n → R) → Prop)
+    (left : ∀ y i, W (A y) i = d * y i)
+    (rows : ∀ y, ok y → A y = b)
+    (singularCase : d = 0 → (∀ i, W b i = 0) → ∀ y, child y ↔ ok y)
+    (y : Fin n → R) :
+    ok y ↔
+      (d ≠ 0 ∧ y = (fun i => W b i / d) ∧ ok (fun i => W b i / d)) ∨
+      (d = 0 ∧ (∀ i, W b i = 0) ∧ child y) := by
+  constructor
+  · intro h
+    have mul (i : Fin n) : W b i = d * y i := by
+      rw [← rows y h]
+      exact left y i
+    by_cases hz : d = 0
+    · have hzero (i : Fin n) : W b i = 0 := by
+        rw [mul, hz, Semiring.zero_mul]
+      exact Or.inr ⟨hz, hzero, (singularCase hz hzero y).mpr h⟩
+    · have eq : y = (fun i => W b i / d) := by
+        funext i
+        rw [mul, Field.div_eq_mul_inv]
+        have := Field.mul_inv_cancel hz
+        grind
+      exact Or.inl ⟨hz, eq, eq ▸ h⟩
+  · rintro (⟨_, rfl, h⟩ | ⟨hz, hzero, h⟩)
+    · exact h
+    · exact (singularCase hz hzero y).mp h
+
+#print axioms blockCover
+
 end Elimination
 
 end RustMath.Section

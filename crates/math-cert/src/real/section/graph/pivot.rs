@@ -30,7 +30,7 @@ pub(super) fn solve(
     fibers: bool,
     m: &mut Meter<'_>,
 ) -> Result<(Scalar, Vec<Q>)> {
-    let forms = eval.forms(roots, name, axis, m)?;
+    let forms = eval.forms(roots, &[name], axis, m)?;
     let get = |i: usize| forms[i].as_ref().ok_or(CertError::InvalidTargetArity);
     let line = eval.line;
     let mut valid = eval.known_domain(axis, m)?;

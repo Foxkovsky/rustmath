@@ -7,6 +7,26 @@ use super::{
 use crate::real::image::Selected;
 use std::collections::VecDeque;
 
+fn continuation<'a>(
+    c: &'a Certificate,
+    index: usize,
+    pending: &mut VecDeque<(usize, graph::Start<'a>)>,
+) -> Result<(Option<graph::Start<'a>>, graph::Evidence<'a>)> {
+    let (start, splits, block) = if index == 0 {
+        (None, &c.splits, c.block.as_ref())
+    } else {
+        let turn = &c.branches[index - 1];
+        let (parent, seed) = pending
+            .pop_front()
+            .ok_or(CertError::IncompleteCasePartition)?;
+        if turn.parent != parent || turn.binding != seed.binding || turn.choice != seed.choice {
+            return Err(CertError::IncompleteCasePartition);
+        }
+        (Some(seed), &turn.splits, turn.block.as_ref())
+    };
+    Ok((start, graph::Evidence { splits, block }))
+}
+
 pub(super) fn verify(c: &Certificate, m: &mut Meter<'_>) -> Result<Report> {
     let n = c.branches.len().saturating_add(1);
     m.pay(n, n.saturating_mul(size_of::<Chart>()))?;
@@ -14,23 +34,12 @@ pub(super) fn verify(c: &Certificate, m: &mut Meter<'_>) -> Result<Report> {
     let system = &c.request.system;
     let mut pending = VecDeque::<(usize, graph::Start<'_>)>::new();
     for index in 0..n {
-        let (start, splits) = if index == 0 {
-            (None, &c.splits)
-        } else {
-            let turn = &c.branches[index - 1];
-            let (parent, seed) = pending
-                .pop_front()
-                .ok_or(CertError::IncompleteCasePartition)?;
-            if turn.parent != parent || turn.binding != seed.binding || turn.choice != seed.choice {
-                return Err(CertError::IncompleteCasePartition);
-            }
-            (Some(seed), &turn.splits)
-        };
+        let (start, evidence) = continuation(c, index, &mut pending)?;
         let (witness, claim) = c.chart(index).ok_or(CertError::InvalidTargetArity)?;
         let line = Line::check(witness, m)?;
         let (coordinate, axis, graph) = match &c.projection {
             Projection::Affine { space, rank } => {
-                if !splits.is_empty() {
+                if !evidence.splits.is_empty() || evidence.block.is_some() {
                     return Err(CertError::RouteMismatch);
                 }
                 let (j, axis) = affine(system, space, rank, m)?;
@@ -41,7 +50,7 @@ pub(super) fn verify(c: &Certificate, m: &mut Meter<'_>) -> Result<Report> {
                 bindings,
             } => {
                 let j = start.as_ref().map_or(*coordinate, |s| s.coordinate);
-                let projection = graph::check(system, j, bindings, start, splits, &line, m)?;
+                let projection = graph::check(system, j, bindings, start, evidence, &line, m)?;
                 if pending.len().saturating_add(projection.children.len()) > n - index - 1 {
                     return Err(CertError::IncompleteCasePartition);
                 }

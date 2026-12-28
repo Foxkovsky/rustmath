@@ -35,6 +35,7 @@ fn line() -> Certificate {
         inputs: vec![program(vec![x(), y(), apply(Op::Multiply, &[0, 1])])],
     };
     Certificate {
+        block: None,
         splits: Vec::new(),
         branches: Vec::new(),
         version: real::VERSION,

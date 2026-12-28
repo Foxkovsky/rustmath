@@ -10,7 +10,7 @@ use math_cert::{
     linear::Request,
     real::{
         Point, Term, Witness,
-        section::{Binding, Choice, Projection, Side, Split},
+        section::{Binding, Block, Choice, Projection, Side, Split},
     },
 };
 use std::collections::{BTreeMap, VecDeque};
@@ -28,6 +28,21 @@ pub(super) struct Search {
     /// Each row becomes a restriction as soon as its last variable is bound.
     ready: Vec<usize>,
     pub pending: VecDeque<Start>,
+}
+
+fn rational_points<'a>(
+    witness: &'a Witness,
+    b: &mut Budget,
+) -> Result<Vec<(&'a String, Rational)>> {
+    let candidates = witness.points.iter().filter_map(|p| match p {
+        Point::Rational { value } => Some(value),
+        Point::Isolated { .. } => None,
+    });
+    b.work(witness.points.len() as u64)?;
+    b.reserve(witness.points.len().saturating_mul(96))?;
+    candidates
+        .map(|text| Ok((text, coefficient(text, b)?)))
+        .collect()
 }
 
 impl Search {
@@ -65,7 +80,11 @@ impl Search {
         for t in terms {
             b.work(1)?;
             let stage = match t {
-                Term::Variable { name } => *order.get(name.as_str()).ok_or(graph::EQUALITIES)?,
+                // A terminal block binds the remaining names simultaneously.
+                Term::Variable { name } => order
+                    .get(name.as_str())
+                    .copied()
+                    .unwrap_or(bindings.len() + 1),
                 Term::Apply { args, .. } => {
                     b.work(args.len() as u64)?;
                     args.iter().map(|j| stages[*j as usize]).max().unwrap_or(0)
@@ -159,15 +178,15 @@ impl Search {
         &mut self,
         chart: usize,
         plan: &Prepared,
-        p: &Probe,
+        (binding, column): (usize, usize),
         text: &str,
         q: &Rational,
         b: &mut Budget,
     ) -> Result<()> {
         let system = plan.system.as_ref().ok_or(graph::EQUALITIES)?;
-        b.reserve((p.binding + 1).saturating_mul(192) + text.len() + 2 * size_of::<Start>())?;
-        let mut fixed = Vec::with_capacity(p.binding + 1);
-        for &(col, id) in &plan.trail.columns[..=p.binding] {
+        b.reserve((binding + 1).saturating_mul(192) + text.len() + 2 * size_of::<Start>())?;
+        let mut fixed = Vec::with_capacity(binding + 1);
+        for &(col, id) in &plan.trail.columns[..=binding] {
             let v = reduce(&system.at(id)?, &plan.variable, b)?
                 .value(q, b)?
                 .ok_or(Error::Invariant(
@@ -177,8 +196,8 @@ impl Search {
         }
         self.pending.push_back(Start {
             parent: chart,
-            binding: p.binding,
-            coordinate: p.column,
+            binding,
+            coordinate: column,
             choice: Choice::Fiber {
                 value: text.to_owned(),
             },
@@ -192,21 +211,13 @@ impl Search {
         &mut self,
         chart: usize,
         start: Option<&Start>,
-        plan: &Prepared,
+        plan: &mut Prepared,
         witness: &Witness,
         b: &mut Budget,
     ) -> Result<()> {
         let system = plan.system.as_ref().ok_or(graph::EQUALITIES)?;
         let name = plan.variable.as_str();
-        let candidates = witness.points.iter().filter_map(|p| match p {
-            Point::Rational { value } => Some(value),
-            Point::Isolated { .. } => None,
-        });
-        b.work(witness.points.len() as u64)?;
-        b.reserve(witness.points.len().saturating_mul(96))?;
-        let mut roots = candidates
-            .map(|text| Ok((text, coefficient(text, b)?)))
-            .collect::<Result<Vec<_>>>()?;
+        let mut roots = rational_points(witness, b)?;
         let resume = start.map_or(0, |s| s.binding + 1);
         let mut seen = 0;
         let mut prefix = Vec::new();
@@ -228,7 +239,7 @@ impl Search {
                 &mut roots,
                 |(text, q), b| {
                     if p.binding >= resume && p.free(&tests, q, b)? {
-                        self.fiber(chart, plan, p, text, q, b)?;
+                        self.fiber(chart, plan, (p.binding, p.column), text, q, b)?;
                         return Ok(false);
                     }
                     if matches!(&p.kind, ProbeKind::Product { .. }) {
@@ -242,6 +253,20 @@ impl Search {
                 },
                 b,
             )?;
+        }
+        if let Some(mut block) = plan.trail.block.take() {
+            let i = block.binding;
+            if i >= resume && !roots.is_empty() {
+                self.restrict(&mut roots, system, name, seen..=i, b)?;
+                b.reserve(roots.len().saturating_mul(2 * size_of::<usize>()))?;
+                for (text, q) in roots {
+                    if let Some(column) = block.free(&q, b)? {
+                        self.fiber(chart, plan, (i, column), text, &q, b)?;
+                        block.evidence.free.push(column);
+                    }
+                }
+            }
+            plan.trail.block = Some(block);
         }
         Ok(())
     }
@@ -304,6 +329,7 @@ pub(super) struct Evidence {
     claim: super::Claim,
     branches: Vec<math_cert::real::section::Branch>,
     splits: Vec<Split>,
+    block: Option<Block>,
 }
 impl Evidence {
     pub fn bind(self, request: super::Request) -> super::Certificate {
@@ -315,6 +341,7 @@ impl Evidence {
             claim: self.claim,
             branches: self.branches,
             splits: self.splits,
+            block: self.block,
         }
     }
 }
@@ -327,7 +354,7 @@ impl Proposal<'_> {
         multi: bool,
         b: &mut Budget,
     ) -> Result<Evidence> {
-        let root = super::project::substitute(
+        let mut root = super::project::substitute(
             self.source,
             &request.system,
             self.equation,
@@ -340,9 +367,9 @@ impl Proposal<'_> {
         let mut branches = Vec::new();
         if multi {
             let mut search = Search::new(&request.system, self.equation, &projection, b)?;
-            search.extend(0, None, &root, &witness, b)?;
+            search.extend(0, None, &mut root, &witness, b)?;
             while let Some(seed) = search.pending.pop_front() {
-                let plan = super::project::substitute(
+                let mut plan = super::project::substitute(
                     self.source,
                     &request.system,
                     self.equation,
@@ -352,13 +379,14 @@ impl Proposal<'_> {
                     b,
                 )?;
                 let (evidence, result) = plan.evidence(request.task, b)?;
-                search.extend(branches.len() + 1, Some(&seed), &plan, &evidence, b)?;
+                search.extend(branches.len() + 1, Some(&seed), &mut plan, &evidence, b)?;
                 b.reserve(2 * size_of::<math_cert::real::section::Branch>())?;
                 branches.push(math_cert::real::section::Branch {
                     parent: seed.parent,
                     binding: seed.binding,
                     choice: seed.choice,
                     splits: plan.trail.splits,
+                    block: plan.trail.block.map(|p| p.evidence),
                     witness: evidence,
                     claim: result,
                 });
@@ -366,6 +394,7 @@ impl Proposal<'_> {
         }
         Ok(Evidence {
             splits: root.trail.splits,
+            block: root.trail.block.map(|p| p.evidence),
             projection,
             witness,
             claim,

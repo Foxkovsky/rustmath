@@ -2,6 +2,7 @@
 //! equations, question and premises are replayed independently of the
 //! univariate programs used during search.
 
+mod block;
 mod build;
 mod cover;
 mod graph;
@@ -259,8 +260,9 @@ impl Session {
         // one. A remaining common zero needs its own proved chart.
         let mut candidates = Vec::new();
         let mut products = Vec::new();
+        let mut blocks = Vec::new();
         for j in 0..request.system.variables.len() {
-            let Some((projection, width)) = pivot::plan(&request.system, j, b)? else {
+            let Some((projection, width)) = pivot::plan(&request.system, j, &mut blocks, b)? else {
                 continue;
             };
             if width > 1 {
@@ -281,7 +283,11 @@ impl Session {
                 Err(e) => return Err(e),
             }
         }
-        for projection in candidates.into_iter().chain(pivot::ranked(products, b)?) {
+        for projection in candidates
+            .into_iter()
+            .chain(pivot::ranked(products, b)?)
+            .chain(blocks)
+        {
             let proof = match builder.evidence(&request, projection, true, b) {
                 Ok(data) => data.bind(request),
                 Err(Error::Unsupported(_)) => continue,
@@ -362,7 +368,11 @@ fn render_chart(
         }
         Projection::Graph { bindings, .. } => graph::describe(
             equation,
-            if i == 0 { Some(bindings) } else { None },
+            if i == 0 && bindings.len() + 1 == variables.len() {
+                Some(bindings)
+            } else {
+                None
+            },
             &request.system,
             &chart,
             variables,

@@ -402,6 +402,18 @@ A counterexample always includes its original `coordinates`. To replay,
 pass the expanded `claim` fields with `certificate` to `verify_certificate`.
 The checker binds both the original system and the separate question.
 
+A system may also determine a final group of coordinates together.
+For this `solve` request the equations give `x=y=1/(t+1)` away from
+`t=±1`. The singular line at `t=1` supplies a second solution.
+
+```json
+{"expression":"x=1","section":"\\begin{cases}t x+y=1\\\\x+t y=1\\end{cases}","variables":["t","x","y"],"detail":"proof"}
+```
+
+Read `solution_points` for the two vectors `["0","1","1"]` and
+`["1","1","0"]`. Replay checks the simultaneous elimination, the
+singular line and the original equations.
+
 ### Multiple charts
 
 ```json

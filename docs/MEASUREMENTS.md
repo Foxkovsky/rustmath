@@ -578,6 +578,51 @@ debug batches fell from 24.90 s to 1.36 s in total, including process
 start and verification. Every returned record matched. These are local
 single-run times.
 
+### Production size after the two parameter migrations
+
+From `1c396ae3` to `64057a71` production Rust in `math-core` fell
+from 416,179 to 415,294 lines. The versioned module count fell from
+580 to 578. The rank and linear system routes now share polynomial
+matrix algorithms. The same 6,758 of 7,941 historical questions still
+passed the legacy verification flag. The three changed formula
+presentations were equivalent over rational functions.
+
+The following observations use locked release builds from separate
+source archives on the same x86-64 Linux host with a shared dependency
+cache. The bridge column measures the host shared library. It does
+not measure an Android package or WebAssembly output.
+
+| Revision | Bridge bytes | Bridge wall time | Standard I/O server bytes |
+|---|---:|---:|---:|
+| `1c396ae3` first run | 23,455,200 | 188.978 s | 7,509,096 |
+| `1c396ae3` repeat | 23,463,200 | 176.654 s | 7,509,096 |
+| `64057a71` | 23,475,432 | 183.237 s | 7,515,720 |
+
+The comparable bridge delta from the repeat is +12,232 bytes
+and +6.583 s. The two baselines differ by 8,000 bytes and 12.324 s,
+so these runs alone cannot establish a build time trend. The server
+grew by 6,624 bytes. Release builds took 6.660 s and 7.578 s on the
+two revisions, excluding a cached no-op repeat.
+
+### Simultaneous linear equations on real sections
+
+Two generated sets of 80 systems each used seeds `0x7eef002` and
+`0xecaa944`. Start with `(t−aᵢ)((U X)ᵢ−fᵢ(t))=0` for two or three
+distinct breaks, quadratic or lower `fᵢ` and an invertible triangular
+matrix `U`. Mix the rows by a full column rank Vandermonde matrix,
+sometimes with a redundant equation or a pole. The held-out set also
+transposed the triangular change and reversed the mixing columns.
+
+Determine points directly from the diagonal equations. For the bounds
+checks constrain each residual `(U X)ᵢ−fᵢ(t)` to the unit interval
+`[−1,1]` and optimize their weighted sum. A regular point has value
+zero. At most one residual is free at any singular parameter. The last
+one has the greatest weight and reaches both extrema. An independent
+SymPy calculation checked 2,812 row substitutions. Across both sets
+the server returned 320 certified solution sets, 160 certified ranges
+and 160 disproofs. All 640 original proofs replayed. All 1,440 mutations
+of the block, branch list or request were rejected.
+
 ## Parameter extrema in the legacy engine
 
 Replacing four paths for quadratic constraints reduced `math-core` from

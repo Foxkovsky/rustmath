@@ -39,6 +39,7 @@ pub(super) struct Trail {
     pub columns: Vec<(usize, Id)>,
     pub guards: Vec<Id>,
     pub splits: Vec<Split>,
+    pub block: Option<super::block::Reduction>,
 }
 
 fn encode(g: &GraphProduct, b: &mut Budget) -> Result<Split> {
@@ -173,7 +174,12 @@ impl<'a> BuilderState<'a, '_> {
         Ok((y, exclude))
     }
 
-    fn guard(&mut self, exclude: &[Id], trail: &mut Trail, b: &mut Budget) -> Result<()> {
+    pub(super) fn guard(
+        &mut self,
+        exclude: &[Id],
+        trail: &mut Trail,
+        b: &mut Budget,
+    ) -> Result<()> {
         b.reserve(exclude.len().saturating_mul(2 * size_of::<Id>()))?;
         let zero = self.arena.number("0", b)?;
         for &id in exclude {
@@ -244,6 +250,20 @@ impl<'a> BuilderState<'a, '_> {
         Ok(())
     }
 
+    fn assignment(
+        &mut self,
+        row: usize,
+        target: Side,
+        indices: &BTreeMap<&str, usize>,
+        b: &mut Budget,
+    ) -> Result<(usize, Id)> {
+        let (l, r) = equation(self.expr, row, target)?;
+        let key = self.expr.term(l)?.as_user().ok_or(EQUALITIES)?;
+        let column = *indices.get(key).ok_or(EQUALITIES)?;
+        let rhs = self.arena.import_with(&self.expr.at(r)?, self.symbols, b)?;
+        Ok((column, rhs))
+    }
+
     pub fn instantiate(
         &mut self,
         bindings: &[Binding],
@@ -268,15 +288,7 @@ impl<'a> BuilderState<'a, '_> {
         for (binding, kind) in bindings.iter().enumerate().skip(first) {
             b.work(1)?;
             let (column, id) = match kind {
-                Binding::Explicit { row, target } => {
-                    let (l, r) = equation(self.expr, *row, *target)?;
-                    let key = self.expr.term(l)?.as_user().ok_or(EQUALITIES)?;
-                    let column = *indices.get(key).ok_or(EQUALITIES)?;
-                    (
-                        column,
-                        self.arena.import_with(&self.expr.at(r)?, self.symbols, b)?,
-                    )
-                }
+                Binding::Explicit { row, target } => self.assignment(*row, *target, &indices, b)?,
                 Binding::Linear { column, rows } => {
                     let (id, tests) = pivot::eliminate(
                         self.expr,
@@ -307,6 +319,9 @@ impl<'a> BuilderState<'a, '_> {
         }
         if !self.turns.is_empty() || prefix.next().is_some() {
             return Err(Error::Invariant("unconsumed graph choices"));
+        }
+        if self.symbols.len() < names.len() {
+            self.block(bindings.len(), &mut trail, b)?;
         }
         Ok((self.arena.import_with(self.expr, self.symbols, b)?, trail))
     }

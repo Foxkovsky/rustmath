@@ -321,3 +321,6 @@ mod products;
 
 #[path = "section/reverse.rs"]
 mod reverse;
+
+#[path = "section/block.rs"]
+mod block;

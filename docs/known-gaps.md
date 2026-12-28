@@ -69,8 +69,11 @@ See the [source inventory](MEASUREMENTS.md#checker-isolation) for counts.
   on a line, point or union of rational graphs. Bindings may use direct
   assignments, groups of equations linear in the next coordinate or a
   polynomial that splits into [rational graphs in either orientation](ALGEBRA.md#products-in-two-orientations).
-  A repeated factor contributes
-  one graph. Shared intersections are assigned to one chart. At an
+  A [final block](ALGEBRA.md#simultaneous-linear-equations-on-a-graph)
+  can bind several unknowns simultaneously. This requires full column
+  rank over the rational function field. At a compatible exceptional
+  parameter the current planner handles rank loss of at most one.
+  A repeated factor contributes one graph. Shared intersections are assigned to one chart. At an
   isolated rational parameter where all selected coefficients vanish,
   a new chart can use the next variable as its free coordinate. These
   splits may nest. The planner prefers a single chart and uses a greedy
