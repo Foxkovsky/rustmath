@@ -206,6 +206,24 @@ impl Poly {
         };
         self.scale(&Q::one().div(d, b)?, b)
     }
+    /// Extended Euclidean algorithm for a known unit modulo f.
+    /// Each coefficient satisfies c self ≡ r mod f.
+    pub(crate) fn inverse_mod(&self, f: &Poly, b: &mut Budget) -> Result<Poly> {
+        let (mut prev, mut r) = (f.clone(), self.div_rem(f, b)?.1);
+        let (mut prev_c, mut c) = (Poly::zero(), Poly::one());
+        while !r.is_zero() {
+            let (q, next) = prev.div_rem(&r, b)?;
+            prev = r;
+            r = next;
+            let next_c = prev_c.sub(&q.mul(&c, b)?, b)?;
+            prev_c = c;
+            c = next_c;
+        }
+        if !prev.is_constant() || prev.is_zero() {
+            return Err(Error::Invariant("expected an invertible denominator"));
+        }
+        prev_c.scale(&Q::one().div(&prev.coefficient(0), b)?, b)
+    }
     pub fn gcd(&self, rhs: &Self, b: &mut Budget) -> Result<Self> {
         let (mut a, mut d) = (self.clone(), rhs.clone());
         while !d.is_zero() {

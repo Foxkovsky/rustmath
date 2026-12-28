@@ -30,8 +30,8 @@ mod number;
 mod poly;
 mod polynomial_matrix;
 pub use polynomial_matrix::{
-    PolynomialRank, PolynomialReduction, ScaledLeft, polynomial_left_inverse, polynomial_rank,
-    polynomial_reduce,
+    PolynomialFiber, PolynomialRank, PolynomialReduction, ScaledLeft, polynomial_fibers,
+    polynomial_left_inverse, polynomial_rank, polynomial_reduce,
 };
 mod rational;
 mod real;

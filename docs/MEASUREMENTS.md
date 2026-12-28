@@ -154,6 +154,23 @@ dense polynomial multiples, or an identity with redundant dense rows.
 Trying shorter rows first and checking columns for units cut 13 budget
 failures to zero. The largest required inverse degree was 105.
 
+### Specialization on algebraic loci
+
+Seed `0x56A074A` produced 1,800 rectangular polynomial matrices with
+zero to three extra columns. Each defining polynomial had one to four
+distinct irreducible factors over the rationals, with multiplicities one
+or two and total degree up to 24. A SymPy oracle eliminated **without
+division** on each of 4,499 irreducible components. It compared pivot
+positions and 6,786 consistency decisions, including 4,143 inconsistent
+right-hand sides. The returned moduli multiplied to the original monic
+square-free part. All 44,893 coefficient and consistent right-hand-side
+identities held modulo their respective factors.
+
+Dynamic evaluation used 2,840 components altogether. It kept the entire
+locus together on 956 inputs. Release construction time was 2.08 ms
+at the 95th percentile and at most 17.56 ms in this run. The largest
+request charged 4,919,645 bytes.
+
 ## Real root isolation
 
 Seed `0x15A5D3C` covered 1,356 lists of polynomials. These included
@@ -501,8 +518,8 @@ divisor through `math-algebra`. An input over a single parameter can
 have constant rank despite having no single maximal minor that stays
 nonzero. The independent proof still uses original minors. Combining
 them by gcd over a single variable checks that they cannot all vanish
-on the claimed branch. This removed 51 more production lines from
-`math-core/src`, bringing the count to 415,777.
+on the claimed branch. This removed 47 more production lines from
+`math-core/src`, bringing the count to 415,781.
 
 Seed `0x9374512` produced 480 matrices of sizes two through five with
 known rank profiles. Constant and polynomial row and column additions

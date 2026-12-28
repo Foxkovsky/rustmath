@@ -272,6 +272,33 @@ equations there. Canceling a factor of `d` and `W b` alone can lose an
 entire line of solutions. A rank-deficient matrix over `Q(t)` yields no
 left multiplier. It may still define a consistent system.
 
+### Linear systems at algebraic parameters
+
+`polynomial_fibers` specializes rectangular matrices at all roots of
+a nonzero polynomial. It returns a disjoint list of monic square-free
+factors. On each component the pivot positions, coefficient RREF and
+consistency of each right-hand side are known exactly. Polynomial entries
+represent values at the roots. No root isolation is required for this
+operation. A real consumer can exclude components without real points.
+
+The algorithm uses [dynamic evaluation](https://www.csd.uwo.ca/~mmorenom/Publications/JNCF05.pdf)
+in the sense of [Della Dora, Dicrescenzo and Duval](https://membres-ljk.imag.fr/Dominique.Duval/Publications/publis.html).
+Reduce entries modulo the square-free part `f` of the input. A pivot
+`u` has an inverse exactly when `gcd(u, f) = 1`. Search all remaining
+rows for such an entry. Skip a zero column. If only nonzero zero
+divisors remain, split on a proper factor `g = gcd(u, f)` and its
+coprime complement `f/g`. The earlier pivot identities hold modulo
+either factor. Continue from the same column on both components.
+Each split strictly decreases degree.
+
+Once reduced, a right-hand side is consistent at the common zeros of
+its residuals. Use their joint gcd with the current modulus to split
+only where this truth value changes. A single vanishing residual cannot
+establish consistency. The same extended Euclidean inverse is used
+for [rational images](#exact-images-in-a-quotient-algebra) and for pivot
+normalization. For example, on `t²−2=0` the inverse of `t+1` is `t−1`.
+On `(t+1)(t²−2)=0` it is necessary to separate `t=−1`.
+
 ### Rectangular systems in the legacy engine
 
 The one-parameter path now calls `polynomial_reduce` for the full

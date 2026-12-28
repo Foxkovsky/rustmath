@@ -24,7 +24,7 @@ pub struct PolynomialRank {
     pub divisor: Poly,
 }
 
-fn shape(a: &[Vec<Poly>], b: &mut Budget) -> Result<usize> {
+pub(super) fn shape(a: &[Vec<Poly>], b: &mut Budget) -> Result<usize> {
     b.work(a.len() as u64)?;
     let width = a.first().map_or(0, Vec::len);
     if a.iter().any(|r| r.len() != width) {
@@ -33,7 +33,7 @@ fn shape(a: &[Vec<Poly>], b: &mut Budget) -> Result<usize> {
     Ok(width)
 }
 
-fn storage(rows: usize, width: usize, b: &mut Budget) -> Result<()> {
+pub(super) fn storage(rows: usize, width: usize, b: &mut Budget) -> Result<()> {
     b.work(rows.saturating_mul(width) as u64)?;
     b.reserve(rows.saturating_mul(
         size_of::<Vec<Poly>>().saturating_add(width.saturating_mul(size_of::<Poly>())),

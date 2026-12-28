@@ -13,6 +13,8 @@ pub struct ScaledLeft {
 
 type Matrix = Vec<Vec<Poly>>;
 mod basis;
+mod fibers;
+pub use fibers::{PolynomialFiber, polynomial_fibers};
 mod reduction;
 pub use reduction::{PolynomialRank, PolynomialReduction, polynomial_rank, polynomial_reduce};
 

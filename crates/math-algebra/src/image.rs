@@ -56,7 +56,7 @@ impl Fraction {
         let t = if d.is_one() {
             num
         } else {
-            num.mul(&inverse(d, &f, b)?, b)?.div_rem(&f, b)?.1
+            num.mul(&d.inverse_mod(&f, b)?, b)?.div_rem(&f, b)?.1
         };
         if t.is_constant() {
             return Ok(Some(ExactReal::rational(t.coefficient(0))));
@@ -64,24 +64,6 @@ impl Fraction {
         let h = relation(&t, &f, b)?;
         choose(r, &t, &h, b).map(Some)
     }
-}
-
-/// Extended Euclidean algorithm. Each coefficient satisfies c d ≡ r mod f.
-fn inverse(d: &Poly, f: &Poly, b: &mut Budget) -> Result<Poly> {
-    let (mut prev, mut r) = (f.clone(), d.div_rem(f, b)?.1);
-    let (mut prev_c, mut c) = (Poly::zero(), Poly::one());
-    while !r.is_zero() {
-        let (q, next) = prev.div_rem(&r, b)?;
-        prev = r;
-        r = next;
-        let next_c = prev_c.sub(&q.mul(&c, b)?, b)?;
-        prev_c = c;
-        c = next_c;
-    }
-    if !prev.is_constant() || prev.is_zero() {
-        return Err(Error::Invariant("expected an invertible denominator"));
-    }
-    prev_c.scale(&Q::one().div(&prev.coefficient(0), b)?, b)
 }
 
 /// The first dependence of 1,t,...,t^k gives y^k - sum c_i y^i.
