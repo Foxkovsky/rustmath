@@ -176,6 +176,114 @@ pub(in crate::verify) fn submitted_points<'a>(
     }
 }
 
+fn point_bounds(point: &Point) -> Option<(Rat, Rat)> {
+    match point {
+        Point::Rational { value } => {
+            let r = rational(value)?;
+            Some((r.clone(), r))
+        }
+        Point::Isolated { lower, upper, .. } => Some((rational(lower)?, rational(upper)?)),
+    }
+}
+
+fn point_to_surd(point: &Point) -> Option<QuadSurd> {
+    match point {
+        Point::Rational { value } => exact(value),
+        Point::Isolated {
+            lower,
+            upper,
+            polynomial,
+        } => {
+            if polynomial.len() != 3 {
+                return None;
+            }
+            let (c, b, a) = (
+                rational(&polynomial[0])?,
+                rational(&polynomial[1])?,
+                rational(&polynomial[2])?,
+            );
+            let lo = QuadSurd::from_rat(&rational(lower)?);
+            let hi = QuadSurd::from_rat(&rational(upper)?);
+            let four = Rat::from_i64(4);
+            let two = Rat::from_i64(2);
+            let disc = b
+                .checked_mul(&b)
+                .ok()?
+                .checked_sub(&four.checked_mul(&a).ok()?.checked_mul(&c).ok()?)
+                .ok()?;
+            let two_a = two.checked_mul(&a).ok()?;
+            let neg_b_over_2a = Rat::zero().checked_sub(&b).ok()?.checked_div(&two_a).ok()?;
+            let sqrt_d = QuadSurd::from_sqrt_rat(&disc).ok()?;
+            let delta = sqrt_d.checked_div(&QuadSurd::from_rat(&two_a)).ok()?;
+            let mut found = None;
+            for cand in [
+                QuadSurd::from_rat(&neg_b_over_2a)
+                    .checked_sub(&delta)
+                    .ok()?,
+                QuadSurd::from_rat(&neg_b_over_2a)
+                    .checked_add(&delta)
+                    .ok()?,
+            ] {
+                if lo.cmp_real(&cand).ok()?.is_lt() && cand.cmp_real(&hi).ok()?.is_lt() {
+                    if found.as_ref().is_some_and(|prev| prev != &cand) {
+                        return None;
+                    }
+                    found = Some(cand);
+                }
+            }
+            found
+        }
+    }
+}
+
+fn open_cell_sample(w: &Witness, cell_index: usize) -> Option<Rat> {
+    let j = cell_index / 2;
+    if w.points.is_empty() {
+        return Some(Rat::zero());
+    }
+    if j == 0 {
+        let (lo, _) = point_bounds(w.points.first()?)?;
+        return lo.checked_sub(&Rat::one()).ok();
+    }
+    if j == w.points.len() {
+        let (_, hi) = point_bounds(w.points.last()?)?;
+        return hi.checked_add(&Rat::one()).ok();
+    }
+    let prev = w.points.get(j - 1)?;
+    let next = w.points.get(j)?;
+    let (_, prev_hi) = point_bounds(prev)?;
+    let (next_lo, _) = point_bounds(next)?;
+    if prev_hi == next_lo {
+        let both_open =
+            matches!(prev, Point::Isolated { .. }) && matches!(next, Point::Isolated { .. });
+        return both_open.then_some(prev_hi);
+    }
+    if prev_hi > next_lo {
+        return None;
+    }
+    prev_hi
+        .checked_add(&next_lo)
+        .ok()?
+        .checked_div(&Rat::from_i64(2))
+        .ok()
+}
+
+fn unavailable_justified(
+    ctx: &VerificationContext<'_>,
+    var: &SymbolId,
+    w: &Witness,
+    cell_index: usize,
+) -> Option<()> {
+    let intrinsic = Domain::real();
+    let probe = if cell_index.is_multiple_of(2) {
+        QuadSurd::from_rat(&open_cell_sample(w, cell_index)?)
+    } else {
+        point_to_surd(w.points.get(cell_index / 2)?)?
+    };
+    (domain_check::domain_holds_at(&intrinsic, ctx.original_problem, var, &probe) == Some(false))
+        .then_some(())
+}
+
 fn valid_filtered(
     ctx: &VerificationContext<'_>,
     step: &Step,
@@ -189,10 +297,11 @@ fn valid_filtered(
         || step.detail.is_some()
         || !domain_check::intrinsic_only(ctx.active_domain, ctx.original_problem)
         || !domain_check::records_zero_powers(ctx.active_domain, ctx.original_problem)
+        || !domain_check::records_zero_powers(ctx.active_domain, &step.before)
     {
         return None;
     }
-    domain_check::check_domain(ctx.active_domain, ctx.original_problem, &Expr::int(0)).ok()?;
+    domain_check::check_domain(ctx.active_domain, ctx.original_problem, &step.before).ok()?;
     let submitted = submitted_points(ctx.answer?, &var)?;
     let (op, query) = request(&step.before, &var)?;
     if op != RelOp::Eq {
@@ -202,6 +311,10 @@ fn valid_filtered(
     let intrinsic = Domain::real();
     let (mut kept_idx, mut disc_idx) = (0usize, 0usize);
     for (i, cell) in report.cells.iter().enumerate() {
+        if cell.order == Order::Unavailable {
+            unavailable_justified(ctx, &var, w, i)?;
+            continue;
+        }
         if !selected(op, cell.order) {
             continue;
         }
@@ -284,7 +397,10 @@ fn valid(ctx: &VerificationContext<'_>, step: &Step, proof: &RealOrderProof) -> 
     chart(step, &var, op, &report.cells, w)
 }
 
-pub(super) fn check_filtered_chain(steps: &[Step]) -> Option<VerifyFailure> {
+pub(super) fn check_filtered_chain(
+    ctx: &VerificationContext<'_>,
+    steps: &[Step],
+) -> Option<VerifyFailure> {
     use crate::ast::Obligation;
     for (index, step) in steps.iter().enumerate() {
         let Obligation::RealOrder(proof) = &step.obligation else {
@@ -293,12 +409,23 @@ pub(super) fn check_filtered_chain(steps: &[Step]) -> Option<VerifyFailure> {
         if !matches!(proof.as_ref(), RealOrderProof::Filtered { .. }) {
             continue;
         }
-        let valid_chain = index >= 1
+        let valid_structure = index >= 1
             && index + 1 == steps.len()
+            && steps[0].before == *ctx.original_problem
+            && steps.windows(2).all(|pair| pair[0].after == pair[1].before)
             && steps[..index]
                 .iter()
                 .all(|prev| matches!(prev.obligation, Obligation::ApplyInjective { .. }));
-        if !valid_chain {
+        let valid_domains = domain_check::intrinsic_only(ctx.active_domain, ctx.original_problem)
+            && steps.iter().all(|s| {
+                domain_check::check_domain(ctx.active_domain, ctx.original_problem, &s.before)
+                    .is_ok()
+                    && domain_check::check_domain(ctx.active_domain, ctx.original_problem, &s.after)
+                        .is_ok()
+                    && domain_check::records_zero_powers(ctx.active_domain, &s.before)
+                    && domain_check::records_zero_powers(ctx.active_domain, &s.after)
+            });
+        if !valid_structure || !valid_domains {
             return Some(VerifyFailure::IntervalSignMismatch);
         }
     }

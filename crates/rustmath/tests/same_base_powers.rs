@@ -231,12 +231,20 @@ fn perfect_power_base_root_extraction_preserves_domains_and_signs() -> Result<()
             r"\{-\frac{1}{4},\frac{1}{4}\}",
         ),
     ])?;
-    // Huge exponent denominator 2^30 + 1 must never wrap u32::lcm and bypass MAX_INDEX.
+    // Huge exponent denominators must never overflow or panic in SameBase align or power.
     let s = Session::default();
-    let b = &mut s.budget();
-    assert!(
-        s.solve(r"x^{1/4}-x^{1/1073741825}=0", b).is_err(),
-        "den = 2^30 + 1 must not wrap lcm in SameBase alignment"
-    );
+    for expr in [
+        r"x^{1/4}-x^{1/1073741825}=0",
+        r"(x^{1/4}\cdot x^{3/4})^{1/1073741825}=1",
+        r"(x^{1/4})^{1/1073741825}=1",
+        r"(x^{1/4}\cdot x^{3/4})^{3/1073741825}=1",
+        r"(x^{1/3}\cdot x^{2/3})^{1/1431655766}=1",
+    ] {
+        let b = &mut s.budget();
+        assert!(
+            s.solve(expr, b).is_err(),
+            "huge denominator must fail closed without panicking: {expr}"
+        );
+    }
     Ok(())
 }

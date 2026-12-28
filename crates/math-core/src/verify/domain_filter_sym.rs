@@ -8,11 +8,28 @@ use super::obligations::VerificationContext;
 use crate::ast::{Expr, FuncKind, InjectiveKind, RelOp, VerifyFailure};
 use crate::num::Int;
 
+fn contains_sign(expr: &Expr) -> bool {
+    matches!(expr, Expr::Func(FuncKind::Sign, _)) || expr.any_child(contains_sign)
+}
+
 pub(crate) fn check_apply_injective(
     ctx: &VerificationContext<'_>,
     step: &crate::ast::Step,
     kind: InjectiveKind,
 ) -> Option<VerifyFailure> {
+    if !contains_sign(&step.before) && contains_sign(&step.after) {
+        return Some(VerifyFailure::NonZeroResidual);
+    }
+    let mut allowed = ctx.active_domain.clone();
+    domain_check::collect_required(&step.before, allowed.base_set, &mut allowed.constraints);
+    if let Err(failure) = domain_check::check_domain(&allowed, &step.before, &step.after) {
+        return Some(failure);
+    }
+    if !domain_check::records_zero_powers(&allowed, &step.after) {
+        return Some(VerifyFailure::MissingDomainGuard(
+            crate::ast::Constraint::NonZero(step.after.clone()),
+        ));
+    }
     match kind {
         InjectiveKind::ExpSameBase => exp_same_base(ctx, step),
         InjectiveKind::ExpTakeLog => exp_take_log(ctx, step),

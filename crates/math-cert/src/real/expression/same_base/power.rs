@@ -4,7 +4,7 @@ use super::super::{Meter, Q, Result};
 use super::branch::{Branch, poly_deg, stretch_poly};
 use super::{MAX_DEGREE, MAX_INDEX, SameBase, rat_pow_signed};
 use crate::poly_q;
-use malachite_base::num::arithmetic::traits::{Gcd, Lcm};
+use malachite_base::num::arithmetic::traits::Gcd;
 
 #[derive(Clone, Copy)]
 pub(super) enum BaseRelation {
@@ -189,27 +189,48 @@ fn parse_frac_branch(
     let Some((c, exp_m)) = br.as_monomial() else {
         return Ok(None);
     };
+    if index == 0 || q == 0 || c.is_zero() {
+        return Ok(None);
+    }
     if c.sign_i8() < 0 && q.is_multiple_of(2) {
         return Ok(Some(None));
     }
+    let Some(num_e) = i64::from(exp_m)
+        .unsigned_abs()
+        .checked_mul(p.unsigned_abs())
+    else {
+        return Ok(None);
+    };
+    let Some(den_e) = u64::from(index).checked_mul(u64::from(q)) else {
+        return Ok(None);
+    };
+    let g = num_e.gcd(den_e);
+    let k_need_u64 = den_e / g;
+    if k_need_u64 > u64::from(MAX_INDEX) {
+        return Ok(None);
+    }
+    let g2 = u64::from(*new_k).gcd(k_need_u64);
+    let Some(next_k_u64) = (u64::from(*new_k) / g2).checked_mul(k_need_u64) else {
+        return Ok(None);
+    };
+    if next_k_u64 > u64::from(MAX_INDEX) {
+        return Ok(None);
+    }
+    let k_need = k_need_u64 as u32;
+    let next_k = next_k_u64 as u32;
+    let Ok(e) = i64::try_from(num_e / g) else {
+        return Ok(None);
+    };
+    let w = usize::try_from(c.width()).unwrap_or(usize::MAX);
+    m.pay(1 + w / 32, w.saturating_mul(2))?;
     let Some(root) = c.root_magnitude(q) else {
         return Ok(None);
     };
-    let num_e = i64::from(exp_m)
-        .unsigned_abs()
-        .saturating_mul(p.unsigned_abs());
-    let den_e = u64::from(index).saturating_mul(u64::from(q));
-    let g = num_e.gcd(den_e);
-    let k_need = u32::try_from(den_e / g).unwrap_or(u32::MAX);
-    *new_k = (*new_k).lcm(k_need);
-    if *new_k > MAX_INDEX {
-        return Ok(None);
-    }
     let mut coeff = rat_pow_signed(&root, p, m)?;
     if c.sign_i8() < 0 && p % 2 != 0 {
         coeff = coeff.neg();
     }
-    let e = i64::try_from(num_e / g).unwrap_or(i64::MAX);
+    *new_k = next_k;
     let exp = if (exp_m < 0) ^ (p < 0) { -e } else { e };
     Ok(Some(Some(FracTerm {
         coeff,

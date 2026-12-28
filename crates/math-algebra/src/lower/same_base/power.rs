@@ -2,7 +2,7 @@
 use super::super::{Budget, Error, Fraction, Poly, Q, Result};
 use super::{Branch, MAX_DEGREE, MAX_INDEX, SameBase, stretch_poly};
 use crate::Binary;
-use malachite::base::num::arithmetic::traits::{Gcd, Lcm};
+use malachite::base::num::arithmetic::traits::Gcd;
 
 fn poly_monic_root(p: &Poly, m: usize, b: &mut Budget) -> Result<Option<Poly>> {
     let deg = p.degree().unwrap_or(0);
@@ -119,25 +119,43 @@ fn parse_frac_branch(
     let Some((c, m)) = br.as_monomial() else {
         return Ok(None);
     };
+    if index == 0 || q == 0 || c.is_zero() {
+        return Ok(None);
+    }
     if c.sign().is_lt() && q.is_multiple_of(2) {
         return Ok(Some(None));
     }
+    let Some(num_exp) = i64::from(m).unsigned_abs().checked_mul(p.unsigned_abs()) else {
+        return Ok(None);
+    };
+    let Some(den_exp) = u64::from(index).checked_mul(u64::from(q)) else {
+        return Ok(None);
+    };
+    let g = num_exp.gcd(den_exp);
+    let k_need_u64 = den_exp / g;
+    if k_need_u64 > u64::from(MAX_INDEX) {
+        return Ok(None);
+    }
+    let g2 = u64::from(*new_k).gcd(k_need_u64);
+    let Some(next_k_u64) = (u64::from(*new_k) / g2).checked_mul(k_need_u64) else {
+        return Ok(None);
+    };
+    if next_k_u64 > u64::from(MAX_INDEX) {
+        return Ok(None);
+    }
+    let k_need = k_need_u64 as u32;
+    let next_k = next_k_u64 as u32;
+    let Ok(e) = i64::try_from(num_exp / g) else {
+        return Ok(None);
+    };
     let Some(root) = c.abs().exact_root(u64::from(q), b)? else {
         return Ok(None);
     };
-    let num_exp = i64::from(m).unsigned_abs().saturating_mul(p.unsigned_abs());
-    let den_exp = u64::from(index).saturating_mul(u64::from(q));
-    let g = num_exp.gcd(den_exp);
-    let k_need = u32::try_from(den_exp / g).unwrap_or(u32::MAX);
-    *new_k = (*new_k).lcm(k_need);
-    if *new_k > MAX_INDEX {
-        return Ok(None);
-    }
     let mut coeff = root.pow(p, b)?;
     if c.sign().is_lt() && p % 2 != 0 {
         coeff = coeff.neg();
     }
-    let e = i64::try_from(num_exp / g).unwrap_or(i64::MAX);
+    *new_k = next_k;
     let exp = if (m < 0) ^ (p < 0) { -e } else { e };
     Ok(Some(Some(FracTerm {
         coeff,

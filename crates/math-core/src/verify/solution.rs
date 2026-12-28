@@ -35,7 +35,6 @@ pub fn verify(solution: &Solution) -> Report {
     let mut branch_reports = Vec::new();
     let extra = [
         check_answer(&solution.steps, &solution.answer, solution.domain.base_set),
-        super::ineq_real::check_filtered_chain(&solution.steps),
         super::ode_step_linear::missing_singular_failure(solution),
     ];
     cross_step_failures.extend(extra.into_iter().flatten());
@@ -140,6 +139,7 @@ pub(crate) fn verify_steps_at_depth(
     }) {
         failures.push(VerifyFailure::StepChainBroken { index: 0 });
     }
+    failures.extend(super::ineq_real::check_filtered_chain(ctx, steps));
     (reports, failures)
 }
 fn closure_slice<'a>(

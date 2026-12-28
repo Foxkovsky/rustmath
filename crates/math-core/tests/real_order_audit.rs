@@ -1,0 +1,274 @@
+//! Audit regressions for RealOrderProof::Filtered domain preservation and RelOp::Neq.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use math_cert::real::{Point, Witness};
+use math_core::{
+    ast::{
+        Answer, BaseSet, Confidence, Domain, Expr, InjectiveKind, MethodId, Obligation, Opts,
+        RealOrderProof, RelOp, RuleId, Solution, Step, SymbolId,
+    },
+    engine::solve_with_report,
+    parse_protocol, to_expr,
+    verify::verify,
+};
+
+fn x() -> SymbolId {
+    SymbolId::new("x")
+}
+
+fn hole_equation() -> Expr {
+    // x = (x - 1) / (x - 1): undefined at x = 1, hence empty solution set.
+    let xm1 = Expr::add(vec![Expr::sym("x"), Expr::int(-1)]);
+    let rhs = Expr::mul(vec![xm1.clone(), Expr::pow(xm1, Expr::int(-1))]);
+    Expr::rel(RelOp::Eq, Expr::sym("x"), rhs)
+}
+
+fn zero_power_hole_equation() -> Expr {
+    // x = (x - 1)^0: undefined at x = 1.
+    let xm1 = Expr::add(vec![Expr::sym("x"), Expr::int(-1)]);
+    Expr::rel(RelOp::Eq, Expr::sym("x"), Expr::pow(xm1, Expr::int(0)))
+}
+
+fn sign_puncture_equation() -> Expr {
+    // x = sign((x - 1)^2): equals 1 for x != 1 and 0 at x = 1.
+    let xm1 = Expr::add(vec![Expr::sym("x"), Expr::int(-1)]);
+    let sq = Expr::pow(xm1, Expr::int(2));
+    Expr::rel(
+        RelOp::Eq,
+        Expr::sym("x"),
+        Expr::func(math_core::ast::FuncKind::Sign, vec![sq]),
+    )
+}
+
+fn basis_x_minus_1() -> Witness {
+    Witness {
+        basis: vec!["-1".into(), "1".into()],
+        points: vec![Point::Rational { value: "1".into() }],
+    }
+}
+
+fn problem_2_pow_x_eq_2() -> Expr {
+    Expr::rel(
+        RelOp::Eq,
+        Expr::pow(Expr::int(2), Expr::sym("x")),
+        Expr::pow(Expr::int(2), Expr::int(1)),
+    )
+}
+
+fn base_solution(problem: &Expr) -> Solution {
+    let (sol, rep) = solve_with_report(problem, &Opts::default()).unwrap();
+    assert!(rep.passed());
+    sol
+}
+
+#[test]
+fn filtered_rejects_hole_substitution_between_steps() {
+    let problem = problem_2_pow_x_eq_2();
+    let honest = Expr::rel(RelOp::Eq, Expr::sym("x"), Expr::int(1));
+    let forged_before = hole_equation();
+    let mut sol = base_solution(&problem);
+    sol.method = MethodId::ExponentialEqStandard;
+    sol.target_vars = vec![x()];
+    sol.domain = Domain::real();
+    sol.confidence = Confidence::Proved;
+    sol.alternatives.clear();
+    sol.answer = Answer::NoSolution {
+        base_set: BaseSet::Real,
+    };
+    sol.steps = vec![
+        Step::transform(
+            RuleId::new("exp_eq_same_base"),
+            problem,
+            honest,
+            Obligation::ApplyInjective {
+                kind: InjectiveKind::ExpSameBase,
+            },
+            Confidence::Proved,
+            Vec::new(),
+        ),
+        Step::conclusion(
+            RuleId::new("ineq_find_critical_points"),
+            forged_before.clone(),
+            forged_before,
+            Obligation::RealOrder(Box::new(RealOrderProof::Filtered {
+                witness: basis_x_minus_1(),
+                discarded: Vec::new(),
+            })),
+            Confidence::Proved,
+            Vec::new(),
+        ),
+    ];
+    assert!(
+        !verify(&sol).passed(),
+        "substituting x = (x-1)/(x-1) between steps must be rejected"
+    );
+}
+
+#[test]
+fn filtered_rejects_hole_substitution_inside_apply_injective() {
+    let problem = problem_2_pow_x_eq_2();
+    for forged_after in [
+        hole_equation(),
+        zero_power_hole_equation(),
+        sign_puncture_equation(),
+    ] {
+        let mut sol = base_solution(&problem);
+        sol.method = MethodId::ExponentialEqStandard;
+        sol.target_vars = vec![x()];
+        sol.domain = Domain::real();
+        sol.confidence = Confidence::Proved;
+        sol.alternatives.clear();
+        sol.answer = Answer::NoSolution {
+            base_set: BaseSet::Real,
+        };
+        sol.steps = vec![
+            Step::transform(
+                RuleId::new("exp_eq_same_base"),
+                problem.clone(),
+                forged_after.clone(),
+                Obligation::ApplyInjective {
+                    kind: InjectiveKind::ExpSameBase,
+                },
+                Confidence::Proved,
+                Vec::new(),
+            ),
+            Step::conclusion(
+                RuleId::new("ineq_find_critical_points"),
+                forged_after.clone(),
+                forged_after,
+                Obligation::RealOrder(Box::new(RealOrderProof::Filtered {
+                    witness: basis_x_minus_1(),
+                    discarded: Vec::new(),
+                })),
+                Confidence::Proved,
+                Vec::new(),
+            ),
+        ];
+        assert!(
+            !verify(&sol).passed(),
+            "forged ApplyInjective introducing a hidden hole must be rejected"
+        );
+    }
+}
+
+fn harvest_alt_template() -> math_core::ast::AlternativeSolution {
+    let quad = to_expr(&parse_protocol("{x^2-5*x+6=0}").unwrap()).unwrap();
+    let (quad_sol, _) = solve_with_report(&quad, &Opts::default()).unwrap();
+    quad_sol
+        .alternatives
+        .into_iter()
+        .next()
+        .expect("quadratic must provide at least one alternative")
+}
+
+#[test]
+fn filtered_rejects_single_step_forged_alternative() {
+    let problem = problem_2_pow_x_eq_2();
+    let mut base = base_solution(&problem);
+    let forged = hole_equation();
+    let mut alt = harvest_alt_template();
+    alt.method = MethodId::ExponentialEqStandard;
+    alt.target_vars = vec![x()];
+    alt.domain = Domain::real();
+    alt.confidence = Confidence::Proved;
+    alt.answer = Answer::NoSolution {
+        base_set: BaseSet::Real,
+    };
+    alt.steps = vec![Step::conclusion(
+        RuleId::new("ineq_find_critical_points"),
+        forged.clone(),
+        forged,
+        Obligation::RealOrder(Box::new(RealOrderProof::Filtered {
+            witness: basis_x_minus_1(),
+            discarded: Vec::new(),
+        })),
+        Confidence::Proved,
+        Vec::new(),
+    )];
+    base.alternatives = vec![alt];
+    assert!(
+        !verify(&base).passed(),
+        "forged single-step Filtered alternative must fail report.passed()"
+    );
+}
+
+#[test]
+fn filtered_rejects_two_step_forged_alternative() {
+    let problem = problem_2_pow_x_eq_2();
+    let mut base = base_solution(&problem);
+    let forged = hole_equation();
+    let mut alt = harvest_alt_template();
+    alt.method = MethodId::ExponentialEqStandard;
+    alt.target_vars = vec![x()];
+    alt.domain = Domain::real();
+    alt.confidence = Confidence::Proved;
+    alt.answer = Answer::NoSolution {
+        base_set: BaseSet::Real,
+    };
+    alt.steps = vec![
+        Step::transform(
+            RuleId::new("exp_eq_same_base"),
+            problem,
+            forged.clone(),
+            Obligation::ApplyInjective {
+                kind: InjectiveKind::ExpSameBase,
+            },
+            Confidence::Proved,
+            Vec::new(),
+        ),
+        Step::conclusion(
+            RuleId::new("ineq_find_critical_points"),
+            forged.clone(),
+            forged,
+            Obligation::RealOrder(Box::new(RealOrderProof::Filtered {
+                witness: basis_x_minus_1(),
+                discarded: Vec::new(),
+            })),
+            Confidence::Proved,
+            Vec::new(),
+        ),
+    ];
+    base.alternatives = vec![alt];
+    assert!(
+        !verify(&base).passed(),
+        "forged two-step Filtered alternative must fail report.passed()"
+    );
+}
+
+#[test]
+fn neq_real_order_inequalities_solve_and_verify() {
+    let cases = [
+        ("{root2({x})+root2({x+3})!=3}", "[0, 1) ∪ (1, +inf)"),
+        ("{root2({x+1})!=2}", "[-1, 3) ∪ (3, +inf)"),
+        ("{abs({x-2})!=3}", "(-inf, -1) ∪ (-1, 5) ∪ (5, +inf)"),
+        ("{frac({1},{x-1})!=1}", "(-inf, 1) ∪ (1, 2) ∪ (2, +inf)"),
+        ("{root2({x})+abs({x-2})!=4}", "[0, 4) ∪ (4, +inf)"),
+        (
+            "{frac({root2({x+1})},{x-1})!=1}",
+            "[-1, 1) ∪ (1, 3) ∪ (3, +inf)",
+        ),
+        ("{log({x},{2})!=3}", "(0, 8) ∪ (8, +inf)"),
+        ("{root2({x})+1!=0}", "[0, +inf)"),
+        ("{root2({x})-root2({x})!=0}", "NoSolution"),
+    ];
+    for (src, expected) in cases {
+        let node = parse_protocol(src).unwrap_or_else(|e| panic!("parse {src}: {e:?}"));
+        let expr = to_expr(&node).unwrap_or_else(|e| panic!("convert {src}: {e:?}"));
+        let (sol, rep) = solve_with_report(&expr, &Opts::default())
+            .unwrap_or_else(|e| panic!("solve {src}: {e:?}"));
+        assert!(rep.passed(), "verify failed for {src}: {rep:?}");
+        assert_eq!(sol.confidence, Confidence::Proved, "{src}");
+        match (&sol.answer, expected) {
+            (Answer::NoSolution { .. }, "NoSolution") => {}
+            (Answer::IntervalSet { intervals, .. }, exp) => {
+                let got = intervals
+                    .iter()
+                    .map(ToString::to_string)
+                    .collect::<Vec<_>>()
+                    .join(" ∪ ");
+                assert_eq!(got, exp, "{src}");
+            }
+            (other, exp) => panic!("{src}: expected {exp}, got {other:?}"),
+        }
+    }
+}

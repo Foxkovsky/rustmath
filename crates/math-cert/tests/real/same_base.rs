@@ -144,3 +144,33 @@ fn cancelled_same_base_hole_and_constant_irrational_root_replay_exactly() -> Res
     assert_eq!(signs(&run(&qc, &witness(&["1"], &[]))?), [State::True]);
     Ok(())
 }
+
+#[test]
+fn huge_fractional_power_denominator_never_panics_in_replay() {
+    // (x^(1/4) * x^(3/4))^(1/1073741825) = 1 must decline cleanly without u32::lcm overflow.
+    let mut t = vec![x()];
+    let p1 = pow(0, "1", "4", &mut t);
+    let p2 = pow(0, "3", "4", &mut t);
+    let prod = t.len() as u32;
+    t.push(apply(Op::Multiply, &[p1, p2]));
+    let big = pow(prod, "1", "1073741825", &mut t);
+    let one = t.len() as u32;
+    t.push(n("1"));
+    t.push(apply(Op::Equal, &[big, one]));
+    let q = query(Goal::Solve, vec![program(t)]);
+    let w = witness(&["0", "-1", "1"], &["0", "1"]);
+    assert_eq!(run(&q, &w), Err(CertError::UnsupportedOperator));
+
+    // Direct power on a SameBase monomial with huge denominator.
+    let mut t2 = vec![x()];
+    let q1 = pow(0, "1", "4", &mut t2);
+    let q2 = pow(q1, "1", "1073741825", &mut t2);
+    let one2 = t2.len() as u32;
+    t2.push(n("1"));
+    t2.push(apply(Op::Equal, &[q2, one2]));
+    let q_direct = query(Goal::Solve, vec![program(t2)]);
+    assert_eq!(
+        run(&q_direct, &w),
+        Err(CertError::BudgetExceeded("exponent"))
+    );
+}

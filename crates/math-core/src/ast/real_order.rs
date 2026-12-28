@@ -9,9 +9,6 @@ pub(crate) fn request(problem: &Expr, var: &SymbolId) -> Option<(RelOp, Request)
     let Expr::Rel(op, left, right) = problem else {
         return None;
     };
-    if *op == RelOp::Neq {
-        return None;
-    }
     // Strict records the order of the two operands and where each exists.
     // The caller applies the original relation to that order, independently
     // of whether or not the two partial functions agree.
