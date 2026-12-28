@@ -200,6 +200,30 @@ measurement.
 | Second | Full reduction | 16.268 ms | 765.990 ms | 193,791,168 |
 | Second | Penultimate column | 8.824 ms | 76.907 ms | 22,665,744 |
 
+### Separating coordinates in the plane
+
+After `111c68ee`, two independent seeds (`0x7DFCA41`, `0x4562AC7`)
+gave 1,200 systems each. They included rational coefficients, mixed
+and redundant rows, shared components, grids and multiple points.
+SymPy over the rationals determined dimension and the square-free
+elimination polynomial by lexicographic Gröbner bases after the
+reported linear change of coordinates. It separately expanded both
+polynomial identities and substituted the proposed point into
+every row modulo the eliminant. There were no mismatches.
+
+| Sample | Infinite | Empty | Complex points | Nonzero shear | Power above one | Extra roots filtered |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| First | 318 | 232 | 1,886 | 794 | 161 | 213 |
+| Second | 301 | 254 | 1,892 | 800 | 173 | 219 |
+
+Points count distinct roots per system. All other columns count
+systems. The 1,781 finite results gave 3,562 identity checks and
+5,089 row substitutions. Maximum eliminant degree was 24. With
+the batch budget and a release build, p95 construction time was
+3.81 and 5.31 ms respectively, maxima 141 and 200 ms. Peak cumulative
+allocation charges were 40,281,324 and 76,583,299 bytes. The timings
+exclude input decoding, checking and conversion to real solution sets.
+
 ### Homogeneous plane systems
 
 Three independent seeds `0x170DEC9`, `0x40B91A` and `0x17ED31` gave

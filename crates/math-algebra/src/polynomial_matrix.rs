@@ -16,7 +16,9 @@ mod basis;
 mod fibers;
 pub use fibers::{PolynomialFiber, polynomial_fibers};
 mod projection;
+mod shape;
 pub use projection::{FiberProjection, VerticalFiber, project_y};
+pub use shape::{PlaneShape, separate_plane};
 mod reduction;
 pub use reduction::{PolynomialRank, PolynomialReduction, polynomial_rank, polynomial_reduce};
 

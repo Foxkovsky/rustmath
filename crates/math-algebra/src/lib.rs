@@ -30,9 +30,9 @@ mod number;
 mod poly;
 mod polynomial_matrix;
 pub use polynomial_matrix::{
-    FiberProjection, PolynomialFiber, PolynomialRank, PolynomialReduction, ScaledLeft,
+    FiberProjection, PlaneShape, PolynomialFiber, PolynomialRank, PolynomialReduction, ScaledLeft,
     VerticalFiber, polynomial_fibers, polynomial_left_inverse, polynomial_rank, polynomial_reduce,
-    project_y,
+    project_y, separate_plane,
 };
 mod rational;
 mod real;

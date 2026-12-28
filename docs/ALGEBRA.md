@@ -405,6 +405,51 @@ on the original matrix. Discard components with a unit gcd. For
 example `ty+1=ty+1+t³=0` has no finite point, whereas `ty²+y=ty²+y+t=0`
 has `(0,0)` despite the same loss of leading coefficients.
 
+### Separating linear coordinates
+
+A finite set of points can have several ordinates over one abscissa.
+`separate_plane` parametrizes the entire set using `t=x+s y` for an
+integer `s`. This is the separating linear form idea used in [rational
+univariate representations of plane systems](https://arxiv.org/abs/1303.5042).
+Here the output includes polynomial identities for independent replay.
+
+For each nonzero equation form `Hᵢ(t,y)=Fᵢ(t−s y,y)` by exact Taylor
+expansion. Skip directions making any highest homogeneous part vanish
+at `(−s,1)`. Every remaining row has a constant nonzero leading
+coefficient in `y`. This rules out vertical components, so a rank
+deficiency over `Q(t)` detects an infinite complex zero set. A finite
+set excludes only finitely many more directions, at most one for
+each pair of distinct points. Resource exhaustion aborts the search.
+
+Carry an identity matrix alongside the shifted rows above. Choose a
+nonzero residual constant row, retaining its Bézout coefficients.
+With `S` the monic square-free part of that constant `R`, the two
+witnesses have the following meanings. All coefficients are in `Q`.
+
+```text
+sum Aᵢ(t,y) Hᵢ(t,y) = R(t)
+sum Bᵢ(t,y) Hᵢ(t,y) = (y-u(t))^D  modulo S(t),  D ≥ 1
+```
+
+Where the last linear pivot has invertible leading coefficient, it
+already supplies the second witness after scaling. On each remaining
+component take the monic gcd in `y`. A gcd of degree `m>0` must equal
+`(y−u)^m` for a separating direction. Recover `u` from the coefficient
+of `y^(m−1)` divided by `−m`, then test the full polynomial. A unit gcd
+allows `m=0` and `u=0`. Raise the power to a common `D` by multiplying
+the witnesses by `(y−u)^(D−m)` and join the components by the Chinese
+remainder theorem. For example, `x²=y²=0` needs a square in the
+lifting identity despite having a single point.
+
+The first identity forces every point over a root of `S`. The second
+forces its ordinate to equal `u`. A single residual row can have extra
+zeros, especially for more than two equations. The monic eliminant
+`G=gcd(S,H₁(t,u),…,Hₙ(t,u))` removes them. Each root of `G` lifts to
+`(t−s u(t),u(t))` and the inverse expression `x+s y` ensures a bijection.
+`G=1` describes the empty set. Multiplicities are discarded. Since the
+coordinate map has rational coefficients, restriction to real roots
+preserves exactly the real solutions.
+
 ### Real scales of binary forms
 
 The legacy plane solver reduces `A(x,y)=c, B(x,y)=k` for two homogeneous

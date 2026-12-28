@@ -157,7 +157,7 @@ fn gcd(mut part: PolynomialFiber, b: &mut Budget) -> Result<VerticalFiber> {
 // If F vanishes, use any surviving row instead. All remaining degrees
 // are bounded by p <= d. Thus the gcd belongs to the row space even
 // at a simultaneous leading coefficient drop.
-fn shifted(rows: &[&[Poly]], d: usize, p: usize, b: &mut Budget) -> Result<Matrix> {
+pub(super) fn shifted(rows: &[&[Poly]], d: usize, p: usize, b: &mut Budget) -> Result<Matrix> {
     let n = (rows.len() - 1).saturating_mul(d).saturating_add(p);
     let width = d.saturating_add(p);
     storage(n, width, b)?;
