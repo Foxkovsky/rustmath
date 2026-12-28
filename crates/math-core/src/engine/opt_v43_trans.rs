@@ -5,8 +5,8 @@
 
 use crate::ast::{Expr, FuncKind, SymbolId};
 use crate::num::Rat;
+use crate::poly::elementary::{extract_scaled_sqrt, split_single_sqrt};
 use crate::poly::rational::extract_rational;
-use crate::poly::unipoly::UniPoly;
 
 use super::super::deriv_rules::differentiate;
 use super::helpers::{
@@ -104,62 +104,6 @@ fn solve_single_sqrt(opt: &UnivarOpt) -> Option<UnivarSolve> {
     let mut cands = poly_roots_in_bounds(&eq_poly, bounds)?;
     push_closed_endpoints(bounds, &mut cands);
     best_of_candidates(&opt.obj, &opt.var, opt.kind, bounds, &cands)
-}
-
-fn split_single_sqrt(expr: &Expr, var: &SymbolId) -> Option<(Rat, UniPoly, UniPoly)> {
-    let mut terms = Vec::new();
-    flatten_add(expr, &mut terms);
-    let mut sq: Option<(Rat, UniPoly)> = None;
-    let mut rest = Vec::new();
-    for t in terms {
-        if let Some((c, p)) = extract_scaled_sqrt(t, var) {
-            if sq.is_some() {
-                return None;
-            }
-            sq = Some((c, p));
-        } else {
-            rest.push(t.clone());
-        }
-    }
-    let (k, a_poly) = sq?;
-    let b_expr = match rest.len() {
-        0 => Expr::int(0),
-        1 => rest.remove(0),
-        _ => Expr::add(rest),
-    };
-    Some((k, a_poly, UniPoly::from_expr(&b_expr, var).ok()??))
-}
-
-fn extract_scaled_sqrt(expr: &Expr, var: &SymbolId) -> Option<(Rat, UniPoly)> {
-    if let Expr::Func(FuncKind::Sqrt, a) = expr
-        && let [rad] = a.as_slice()
-    {
-        return Some((Rat::one(), UniPoly::from_expr(rad, var).ok()??));
-    }
-    let Expr::Mul(xs) = expr else {
-        return None;
-    };
-    let (mut coeff, mut rad_p) = (Rat::one(), None);
-    for x in xs {
-        if let Some(r) = const_rat(x) {
-            coeff = coeff.checked_mul(&r).ok()?;
-        } else if let Expr::Func(FuncKind::Sqrt, a) = x
-            && let [rad] = a.as_slice()
-            && rad_p.is_none()
-        {
-            rad_p = Some(UniPoly::from_expr(rad, var).ok()??);
-        } else {
-            return None;
-        }
-    }
-    (!coeff.is_zero()).then_some((coeff, rad_p?))
-}
-
-fn flatten_add<'a>(expr: &'a Expr, out: &mut Vec<&'a Expr>) {
-    match expr {
-        Expr::Add(xs) => xs.iter().for_each(|x| flatten_add(x, out)),
-        other => out.push(other),
-    }
 }
 
 fn solve_sqrt_diff(opt: &UnivarOpt) -> Option<UnivarSolve> {

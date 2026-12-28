@@ -14,8 +14,8 @@ use super::super::deriv_rules::differentiate;
 use super::super::eval_point::substitute_many;
 use super::helpers::eval_clean;
 use super::parse::{MultivarOpt, OptBounds, OptDomain, UnivarOpt};
-use super::parse_mv::encode_mv_result;
 use super::univar::solve_univar;
+use super::witness::encode_mv_result;
 
 /// Solves elimination-reduced multivariable optimization problems.
 pub(super) fn solve_multivar_elim(mv: &MultivarOpt) -> Option<(Expr, Vec<Expr>)> {

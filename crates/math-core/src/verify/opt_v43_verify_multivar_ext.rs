@@ -16,8 +16,8 @@ use super::super::{domain_check, eval, exact_eval, interval_roots, sturm};
 use super::multivar_cert::{poly_cross_coeff, poly_lin_coeff, poly_quad_coeff};
 use super::multivar_rad::verify_multivar_rad;
 use super::parse::MultivarOpt;
-use super::parse_mv::{eval_closed_matches, rat_to_expr};
 use super::sturm_cert::{poly_nonneg_on, root_count_open};
+use super::witness::{eval_closed_matches, rat_to_expr};
 
 /// Dispatches geometric and structured multivariable certificates.
 pub(super) fn verify_multivar_ext(

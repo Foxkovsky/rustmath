@@ -6,6 +6,8 @@
 
 pub(crate) mod algebra_bridge;
 pub(crate) mod bivariate;
+pub(crate) mod elementary;
+pub(crate) mod exponential;
 pub mod factor;
 mod factor_split;
 pub(crate) mod linear_reduction;

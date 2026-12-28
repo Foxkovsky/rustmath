@@ -3,10 +3,10 @@
 
 #![forbid(unsafe_code)]
 
+use crate::poly::exponential::Axis;
 use core::cmp::Ordering;
-use std::collections::BTreeMap;
 
-use crate::ast::{Expr, FuncKind, MathConst, SymbolId};
+use crate::ast::{Expr, FuncKind, SymbolId};
 use crate::num::{Int, Rat};
 use crate::poly::rational::extract_rational;
 use crate::poly::unipoly::UniPoly;
@@ -62,7 +62,11 @@ fn solve_exp_subst(opt: &UnivarOpt) -> Option<UnivarSolve> {
     if bounds.lo.is_some() || bounds.hi.is_some() {
         return None;
     }
-    let (base_r, n, d) = extract_exp_rational(&opt.obj, &opt.var)?;
+    let Axis {
+        base: base_r,
+        numerator: n,
+        denominator: d,
+    } = Axis::read(&opt.obj, &opt.var)?;
     let t_sym = SymbolId::new("t");
     let t_opt = UnivarOpt {
         kind: opt.kind,
@@ -87,110 +91,6 @@ fn solve_exp_subst(opt: &UnivarOpt) -> Option<UnivarSolve> {
         pts: x_pts,
         periodic: None,
     })
-}
-
-fn extract_exp_rational(expr: &Expr, var: &SymbolId) -> Option<(Rat, UniPoly, UniPoly)> {
-    let mut bases = BTreeMap::new();
-    collect_exp_bases(expr, var, &mut bases)?;
-    let primes = distinct_primes(&bases);
-    if primes.len() != 2 {
-        return None;
-    }
-    let (p1, p2) = (primes[0], primes[1]);
-    let base_r = Rat::new(Int::from_i64(p1), Int::from_i64(p2)).ok()?;
-    let (t, u, v) = (SymbolId::new("t"), SymbolId::new("u"), SymbolId::new("v"));
-    let hom = replace_exp_bases(expr, var, p1, p2, &u, &v)?;
-    let at_t = domain_check_substitute(
-        &domain_check_substitute(&hom, &u, &Expr::Symbol(t.clone())),
-        &v,
-        &Expr::int(1),
-    );
-    let form = extract_rational(&at_t, &t).ok()??;
-    Some((base_r, form.numer, form.denom))
-}
-
-fn distinct_primes(bases: &BTreeMap<i64, ()>) -> Vec<i64> {
-    let mut primes = Vec::new();
-    for &b in bases.keys() {
-        let (mut n, mut p) = (b, 2i64);
-        while p * p <= n {
-            while n % p == 0 {
-                if !primes.contains(&p) {
-                    primes.push(p);
-                }
-                n /= p;
-            }
-            p += 1;
-        }
-        if n > 1 && !primes.contains(&n) {
-            primes.push(n);
-        }
-    }
-    primes
-}
-
-fn collect_exp_bases(expr: &Expr, var: &SymbolId, out: &mut BTreeMap<i64, ()>) -> Option<()> {
-    match expr {
-        Expr::Pow(b, e) if **e == Expr::Symbol(var.clone()) => {
-            let n = exact_int_i64(b).filter(|&v| (2..=64).contains(&v))?;
-            out.insert(n, ());
-            Some(())
-        }
-        Expr::Symbol(s) if s == var => None,
-        Expr::Add(xs) | Expr::Mul(xs) => xs.iter().try_for_each(|x| collect_exp_bases(x, var, out)),
-        Expr::Pow(b, e) if e.free_symbols().is_empty() => collect_exp_bases(b, var, out),
-        Expr::Int(_) | Expr::Rat(_) | Expr::Const(MathConst::E | MathConst::Pi) => Some(()),
-        _ => None,
-    }
-}
-
-fn replace_exp_bases(
-    expr: &Expr,
-    var: &SymbolId,
-    p1: i64,
-    p2: i64,
-    u: &SymbolId,
-    v: &SymbolId,
-) -> Option<Expr> {
-    match expr {
-        Expr::Pow(b, e) if **e == Expr::Symbol(var.clone()) => {
-            let (mut n, mut e1, mut e2) = (exact_int_i64(b)?, 0i64, 0i64);
-            while n % p1 == 0 {
-                e1 += 1;
-                n /= p1;
-            }
-            while n % p2 == 0 {
-                e2 += 1;
-                n /= p2;
-            }
-            if n != 1 {
-                return None;
-            }
-            let mut fs = Vec::new();
-            if e1 > 0 {
-                fs.push(Expr::pow(Expr::Symbol(u.clone()), Expr::int(e1)));
-            }
-            if e2 > 0 {
-                fs.push(Expr::pow(Expr::Symbol(v.clone()), Expr::int(e2)));
-            }
-            Some(Expr::mul(fs))
-        }
-        Expr::Add(xs) => xs
-            .iter()
-            .map(|x| replace_exp_bases(x, var, p1, p2, u, v))
-            .collect::<Option<Vec<_>>>()
-            .map(Expr::add),
-        Expr::Mul(xs) => xs
-            .iter()
-            .map(|x| replace_exp_bases(x, var, p1, p2, u, v))
-            .collect::<Option<Vec<_>>>()
-            .map(Expr::mul),
-        Expr::Pow(b, e) => Some(Expr::pow(
-            replace_exp_bases(b, var, p1, p2, u, v)?,
-            e.as_ref().clone(),
-        )),
-        other => Some(other.clone()),
-    }
 }
 
 /// Solves positive cube-root functions on `x >= lo > 0` by lifting `f(x)^3` to `Q(x)`.

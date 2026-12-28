@@ -4,18 +4,17 @@
 
 #![forbid(unsafe_code)]
 
+use crate::poly::exponential::Axis;
 use core::cmp::Ordering;
-use std::collections::BTreeMap;
 
-use crate::ast::{Constraint, Domain, Expr, FuncKind, MathConst, SymbolId};
+use crate::ast::{Constraint, Domain, Expr, FuncKind, SymbolId};
 use crate::canon::surd::QuadSurd;
-use crate::num::{Int, Rat};
-use crate::poly::unipoly::UniPoly;
+use crate::num::Rat;
 
-use super::super::{calc_deriv_equiv, domain_check, eval, exact_eval, rat_interval, rational_eval};
+use super::super::{calc_deriv_equiv, domain_check, exact_eval, rat_interval, rational_eval};
 use super::parse::{OptBounds, OptDomain, UnivarOpt};
-use super::parse_mv::{eval_closed_matches, eval_matches, point_in_opt_bounds, rat_to_expr};
 use super::sturm_cert::{rational_bound_surd_on, rational_bounds, rational_eq_count};
+use super::witness::{eval_closed_matches, eval_matches, point_in_opt_bounds, rat_to_expr};
 
 /// Tries transcendental 1-variable TCB certificates.
 pub(super) fn verify_univar_trans(
@@ -211,7 +210,12 @@ fn verify_exp_subst_opt(
     let Some(v_surd) = exact_eval::constant_expr_value(val) else {
         return false;
     };
-    let Some((base_r, numer, denom)) = extract_exp_rational(&opt.obj, &opt.var) else {
+    let Some(Axis {
+        base: base_r,
+        numerator: numer,
+        denominator: denom,
+    }) = Axis::read(&opt.obj, &opt.var)
+    else {
         return false;
     };
     let zero_rat = Rat::zero();
@@ -262,135 +266,5 @@ fn eval_exp_base_at(base: &Rat, x_pt: &Expr) -> Option<QuadSurd> {
     {
         return exact_eval::constant_expr_value(arg);
     }
-    let lhs = Expr::mul(vec![x_pt.clone(), Expr::ln(rat_to_expr(base))]);
-    for num in 1..=16i64 {
-        for den in 1..=16i64 {
-            let cand = Rat::new(Int::from_i64(num), Int::from_i64(den)).ok()?;
-            let rhs = Expr::ln(rat_to_expr(&cand));
-            if eval::eval_diff_is_zero(&lhs, &rhs)
-                || calc_deriv_equiv::equivalent_in_domain(&lhs, &rhs, &Domain::real())
-            {
-                return Some(QuadSurd::from_rat(&cand));
-            }
-        }
-    }
     None
-}
-
-fn extract_exp_rational(expr: &Expr, var: &SymbolId) -> Option<(Rat, UniPoly, UniPoly)> {
-    let mut bases = BTreeMap::new();
-    collect_int_exp_bases(expr, var, &mut bases)?;
-    let primes = distinct_prime_factors(&bases);
-    if primes.len() != 2 {
-        return None;
-    }
-    let (p1, p2) = (primes[0], primes[1]);
-    let base_r = Rat::new(Int::from_i64(p1), Int::from_i64(p2)).ok()?;
-    let (t_sym, u_sym, v_sym) = (SymbolId::new("t"), SymbolId::new("u"), SymbolId::new("v"));
-    let hom = replace_exp_bases(expr, var, p1, p2, &u_sym, &v_sym)?;
-    let at_t = domain_check::substitute_expr(
-        &domain_check::substitute_expr(&hom, &u_sym, &Expr::Symbol(t_sym.clone())),
-        &v_sym,
-        &Expr::int(1),
-    );
-    let (n, d) = rational_eval::univariate_fraction(&at_t, &Expr::int(0), &t_sym)?;
-    let ratio = Expr::mul(vec![
-        Expr::Symbol(u_sym),
-        Expr::pow(Expr::Symbol(v_sym), Expr::int(-1)),
-    ]);
-    let rebuilt = Expr::mul(vec![
-        n.to_expr(&t_sym),
-        Expr::pow(d.to_expr(&t_sym), Expr::int(-1)),
-    ]);
-    let sub_back = domain_check::substitute_expr(&rebuilt, &t_sym, &ratio);
-    eval::eval_diff_is_zero(&hom, &sub_back).then_some((base_r, n, d))
-}
-
-fn distinct_prime_factors(bases: &BTreeMap<i64, ()>) -> Vec<i64> {
-    let mut primes = Vec::new();
-    for &b in bases.keys() {
-        let (mut n, mut p) = (b, 2i64);
-        while p * p <= n {
-            while n % p == 0 {
-                if !primes.contains(&p) {
-                    primes.push(p);
-                }
-                n /= p;
-            }
-            p += 1;
-        }
-        if n > 1 && !primes.contains(&n) {
-            primes.push(n);
-        }
-    }
-    primes
-}
-
-fn collect_int_exp_bases(expr: &Expr, var: &SymbolId, out: &mut BTreeMap<i64, ()>) -> Option<()> {
-    match expr {
-        Expr::Pow(b, e) if **e == Expr::Symbol(var.clone()) => {
-            let n = exact_eval::as_int(b)?
-                .to_i64()
-                .filter(|&v| (2..=64).contains(&v))?;
-            out.insert(n, ());
-            Some(())
-        }
-        Expr::Symbol(s) if s == var => None,
-        Expr::Add(xs) | Expr::Mul(xs) => xs
-            .iter()
-            .try_for_each(|x| collect_int_exp_bases(x, var, out)),
-        Expr::Pow(b, e) if e.free_symbols().is_empty() => collect_int_exp_bases(b, var, out),
-        Expr::Int(_) | Expr::Rat(_) | Expr::Const(MathConst::E | MathConst::Pi) => Some(()),
-        _ => None,
-    }
-}
-
-fn replace_exp_bases(
-    expr: &Expr,
-    var: &SymbolId,
-    p1: i64,
-    p2: i64,
-    u: &SymbolId,
-    v: &SymbolId,
-) -> Option<Expr> {
-    match expr {
-        Expr::Pow(b, e) if **e == Expr::Symbol(var.clone()) => {
-            let mut n = exact_eval::as_int(b)?.to_i64()?;
-            let (mut e1, mut e2) = (0i64, 0i64);
-            while n % p1 == 0 {
-                e1 += 1;
-                n /= p1;
-            }
-            while n % p2 == 0 {
-                e2 += 1;
-                n /= p2;
-            }
-            if n != 1 {
-                return None;
-            }
-            let mut fs = Vec::new();
-            if e1 > 0 {
-                fs.push(Expr::pow(Expr::Symbol(u.clone()), Expr::int(e1)));
-            }
-            if e2 > 0 {
-                fs.push(Expr::pow(Expr::Symbol(v.clone()), Expr::int(e2)));
-            }
-            Some(Expr::mul(fs))
-        }
-        Expr::Add(xs) => xs
-            .iter()
-            .map(|x| replace_exp_bases(x, var, p1, p2, u, v))
-            .collect::<Option<Vec<_>>>()
-            .map(Expr::add),
-        Expr::Mul(xs) => xs
-            .iter()
-            .map(|x| replace_exp_bases(x, var, p1, p2, u, v))
-            .collect::<Option<Vec<_>>>()
-            .map(Expr::mul),
-        Expr::Pow(b, e) => Some(Expr::pow(
-            replace_exp_bases(b, var, p1, p2, u, v)?,
-            e.as_ref().clone(),
-        )),
-        other => Some(other.clone()),
-    }
 }

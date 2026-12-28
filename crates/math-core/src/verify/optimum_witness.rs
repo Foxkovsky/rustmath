@@ -1,11 +1,8 @@
-//! Independent multivariable optimization parser, witness evaluation, and
-//! domain/relation helpers for `opt_v43_verify`.
-
-#![forbid(unsafe_code)]
+//! Exact evaluation of witnesses and domain restrictions.
 
 pub(super) use crate::ast::literal::rational as rat_to_expr;
 use core::cmp::Ordering;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use crate::ast::{BaseSet, Domain, Expr, FuncKind, RelOp, SymbolId};
 
@@ -13,230 +10,7 @@ use super::super::{
     calc_deriv_equiv, domain_check, domain_check_const, eval, exact_eval, multisurd,
     trig_v43_interval_verify,
 };
-use super::parse::{MultivarOpt, OptBounds, OptKind};
-
-/// Parses multivariable or constrained optimization from any supported protocol shape.
-pub(super) fn parse_multivar_opt(expr: &Expr) -> Option<MultivarOpt> {
-    if let Expr::Rel(RelOp::Eq, lhs, rhs) = expr
-        && let Some(lhs_vars) = parse_tuple_vars(lhs)
-        && let Some(mut mv) = parse_multivar_opt(rhs)
-        && mv.kind.is_arg()
-        && lhs_vars.len() == mv.vars.len()
-    {
-        mv.vars = lhs_vars;
-        return Some(mv);
-    }
-    if let Expr::System(items) = expr
-        && items.len() >= 2
-        && let Some(last) = items.last()
-        && let Some((kind, vars, obj)) = parse_bare_opt_call(last)
-    {
-        let mut mv = MultivarOpt {
-            kind,
-            vars,
-            eqs: Vec::new(),
-            ineqs: Vec::new(),
-            neqs: Vec::new(),
-            obj,
-        };
-        for item in &items[..items.len() - 1] {
-            push_constraint(item, &mut mv)?;
-        }
-        return Some(mv);
-    }
-    parse_multivar_opt_call(expr)
-}
-
-fn parse_multivar_opt_call(expr: &Expr) -> Option<MultivarOpt> {
-    let Expr::FuncCall {
-        name,
-        order: 0,
-        args,
-    } = expr
-    else {
-        return None;
-    };
-    let kind = OptKind::from_name(name.as_str())?;
-    match args.as_slice() {
-        [
-            Expr::FuncCall {
-                name: sb,
-                order: 0,
-                args: sb_args,
-            },
-        ] if sb.as_str() == "set_builder" && sb_args.len() == 2 => {
-            build_set_builder_mv(kind, None, &sb_args[0], &sb_args[1])
-        }
-        [
-            dom,
-            Expr::FuncCall {
-                name: sb,
-                order: 0,
-                args: sb_args,
-            },
-        ] if sb.as_str() == "set_builder" && sb_args.len() == 2 => {
-            let vars = parse_tuple_vars(dom)?;
-            build_set_builder_mv(kind, Some(vars), &sb_args[0], &sb_args[1])
-        }
-        [dom, obj] => build_dom_mv(kind, dom, obj),
-        _ => None,
-    }
-}
-
-fn build_set_builder_mv(
-    kind: OptKind,
-    explicit_vars: Option<Vec<SymbolId>>,
-    obj: &Expr,
-    cond: &Expr,
-) -> Option<MultivarOpt> {
-    if matches!(
-        obj,
-        Expr::FuncCall { name, .. } if name.as_str() == "set_in"
-    ) {
-        return None;
-    }
-    let vars = explicit_vars.unwrap_or_else(|| {
-        let mut s: BTreeSet<SymbolId> = obj.free_symbols();
-        s.extend(cond.free_symbols());
-        s.into_iter().collect()
-    });
-    let mut mv = MultivarOpt {
-        kind,
-        vars,
-        eqs: Vec::new(),
-        ineqs: Vec::new(),
-        neqs: Vec::new(),
-        obj: obj.clone(),
-    };
-    push_constraint(cond, &mut mv)?;
-    Some(mv)
-}
-
-fn build_dom_mv(kind: OptKind, dom: &Expr, obj: &Expr) -> Option<MultivarOpt> {
-    let mut vars = BTreeSet::new();
-    let mut mv = MultivarOpt {
-        kind,
-        vars: Vec::new(),
-        eqs: Vec::new(),
-        ineqs: Vec::new(),
-        neqs: Vec::new(),
-        obj: obj.clone(),
-    };
-    if let Some(tuple_vars) = parse_tuple_vars(dom) {
-        mv.vars = tuple_vars;
-        return Some(mv);
-    }
-    match dom {
-        Expr::System(items) => {
-            for item in items {
-                if !collect_membership_vars(item, &mut vars) {
-                    push_constraint(item, &mut mv)?;
-                }
-            }
-        }
-        Expr::Rel(RelOp::Eq, _, _) => {
-            push_constraint(dom, &mut mv)?;
-        }
-        _ => return None,
-    }
-    if vars.is_empty() {
-        vars.extend(obj.free_symbols());
-        for c in mv.eqs.iter().chain(&mv.ineqs).chain(&mv.neqs) {
-            vars.extend(c.free_symbols());
-        }
-    }
-    mv.vars = vars.into_iter().collect();
-    (!mv.vars.is_empty()).then_some(mv)
-}
-
-fn parse_bare_opt_call(expr: &Expr) -> Option<(OptKind, Vec<SymbolId>, Expr)> {
-    let Expr::FuncCall {
-        name,
-        order: 0,
-        args,
-    } = expr
-    else {
-        return None;
-    };
-    let kind = OptKind::from_name(name.as_str())?;
-    let [dom, obj] = args.as_slice() else {
-        return None;
-    };
-    let vars = match dom {
-        Expr::Symbol(s) => vec![s.clone()],
-        other => parse_tuple_vars(other)?,
-    };
-    Some((kind, vars, obj.clone()))
-}
-
-fn collect_membership_vars(item: &Expr, vars: &mut BTreeSet<SymbolId>) -> bool {
-    let Expr::FuncCall {
-        name,
-        order: 0,
-        args,
-    } = item
-    else {
-        return false;
-    };
-    if name.as_str() != "set_in" || args.len() != 2 {
-        return false;
-    }
-    match &args[0] {
-        Expr::Symbol(s) => {
-            vars.insert(s.clone());
-            true
-        }
-        other => parse_tuple_vars(other).is_some_and(|vs| {
-            vars.extend(vs);
-            true
-        }),
-    }
-}
-
-fn push_constraint(item: &Expr, mv: &mut MultivarOpt) -> Option<()> {
-    match item {
-        Expr::System(rows) => {
-            for r in rows {
-                push_constraint(r, mv)?;
-            }
-            Some(())
-        }
-        Expr::Rel(RelOp::Eq, _, _) => {
-            mv.eqs.push(item.clone());
-            Some(())
-        }
-        Expr::Rel(RelOp::Neq, _, _) => {
-            mv.neqs.push(item.clone());
-            Some(())
-        }
-        Expr::Rel(RelOp::Lt | RelOp::Le | RelOp::Gt | RelOp::Ge, _, _) => {
-            mv.ineqs.push(item.clone());
-            Some(())
-        }
-        _ => None,
-    }
-}
-
-/// Extracts ordered variable names from `tuple_expr(x, y, ...)`.
-pub(super) fn parse_tuple_vars(expr: &Expr) -> Option<Vec<SymbolId>> {
-    let Expr::FuncCall {
-        name,
-        order: 0,
-        args,
-    } = expr
-    else {
-        return None;
-    };
-    if name.as_str() != "tuple_expr" || args.len() < 2 {
-        return None;
-    }
-    args.iter()
-        .map(|a| match a {
-            Expr::Symbol(s) => Some(s.clone()),
-            _ => None,
-        })
-        .collect()
-}
+use super::parse::OptBounds;
 
 /// Parses a witness map `System([v1 = val1, v2 = val2, ...])` or single `v = val`.
 pub(super) fn parse_witness_map(expr: &Expr) -> Option<BTreeMap<SymbolId, Expr>> {
@@ -326,6 +100,13 @@ pub(super) fn eval_closed_matches(raw: &Expr, target: &Expr) -> bool {
     if !raw.free_symbols().is_empty() || !target.free_symbols().is_empty() {
         return false;
     }
+    if !valid_powers(raw, None)
+        || !valid_powers(target, None)
+        || domain_check_const::reject_unsatisfiable_const(raw, BaseSet::Real).is_err()
+        || domain_check_const::reject_unsatisfiable_const(target, BaseSet::Real).is_err()
+    {
+        return false;
+    }
     let simplified = simplify_abs_prime_powers(&trig_v43_interval_verify::simplify_const(raw, 0));
     let target_s = simplify_abs_prime_powers(&trig_v43_interval_verify::simplify_const(target, 0));
     if domain_check_const::reject_unsatisfiable_const(&simplified, BaseSet::Real).is_err()
@@ -396,4 +177,77 @@ pub(super) fn exact_pos_int(expr: &Expr) -> Option<i64> {
         .then(|| r.numer().to_i64())
         .flatten()
         .filter(|&v| v >= 1)
+}
+
+/// A zero or negative power in the original syntax still requires its base
+/// to be nonzero at the point, even when a surrounding product is zero.
+fn valid_powers(e: &Expr, at: Option<(&SymbolId, &Expr)>) -> bool {
+    if let Expr::Pow(base, exponent) = e {
+        let q = match at {
+            Some((x, t)) => {
+                exact_eval::constant_rational(&domain_check::substitute_expr(exponent, x, t))
+            }
+            None => exact_eval::constant_rational(exponent),
+        };
+        if q.is_some_and(|n| !n.is_positive()) {
+            let sign = match at {
+                Some((x, t)) => guard_sign(base, x, t),
+                None => trig_v43_interval_verify::cmp_const_real(base, &Expr::int(0)),
+            };
+            if sign.is_none_or(|s| s == Ordering::Equal) {
+                return false;
+            }
+        }
+    }
+    !e.any_child(|child| !valid_powers(child, at))
+}
+
+pub(super) fn admissible(domain: &Domain, var: &SymbolId, point: &Expr) -> bool {
+    if !point.free_symbols().is_empty()
+        || !valid_powers(point, None)
+        || domain_check_const::reject_unsatisfiable_const(point, BaseSet::Real).is_err()
+    {
+        return false;
+    }
+    domain.constraints.iter().all(|guard| {
+        if !valid_powers(guard.expr(), Some((var, point))) {
+            return false;
+        }
+        if let Some(t) = exact_eval::constant_expr_value(point)
+            && let Some(ok) = domain_check::constraint_holds(guard, var, &t)
+        {
+            return ok;
+        }
+        guard_sign(guard.expr(), var, point).is_some_and(|s| guard.accepts(s))
+    })
+}
+
+pub(super) fn defined_at(opt: &super::parse::UnivarOpt, point: &Expr) -> bool {
+    let raw = domain_check::substitute_expr(&opt.obj, &opt.var, point);
+    domain_check_const::reject_unsatisfiable_const(&raw, BaseSet::Real).is_ok()
+        && valid_powers(&opt.obj, Some((&opt.var, point)))
+}
+
+fn guard_sign(e: &Expr, var: &SymbolId, point: &Expr) -> Option<Ordering> {
+    let raw = domain_check::substitute_expr(e, var, point);
+    if !raw.free_symbols().is_empty()
+        || domain_check_const::reject_unsatisfiable_const(&raw, BaseSet::Real).is_err()
+    {
+        return None;
+    }
+    if let Some(sign) = trig_v43_interval_verify::cmp_const_real(&raw, &Expr::int(0)) {
+        return Some(sign);
+    }
+    let Expr::Func(FuncKind::Log, args) = point else {
+        return None;
+    };
+    let [t, base] = args.as_slice() else {
+        return None;
+    };
+    crate::poly::exponential::guard_sign(
+        e,
+        var,
+        &exact_eval::constant_rational(base)?,
+        &exact_eval::constant_expr_value(t)?,
+    )
 }

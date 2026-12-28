@@ -174,6 +174,17 @@ Unrestricted auxiliary substitutions and numerical sampling of tangent
 objectives no longer establish a proof. These historical traces use
 `Verified`. See the [measurements](MEASUREMENTS.md#planar-extrema).
 
+For legacy analytic extrema, the harmonic route covers one frequency
+with a linear drift on closed intervals with rational multiples of π
+as endpoints. It needs exact phase values and decidable comparisons.
+A finite optimizer list is limited to 128 terms per progression.
+The radical tangent check requires a strictly positive quadratic with
+positive leading coefficient under the square root and an affine
+remainder. The exponential route needs a common positive rational
+base after scaling and must fit the legacy polynomial degree limit.
+Unknown domains, missing witnesses and unresolved root filters can
+prevent a result. See the [regressions and generated checks](MEASUREMENTS.md#analytic-extrema-in-the-legacy-engine).
+
 For legacy `gcd` and `lcm`, a bare variable and an integer such as
 `gcd(x, 6)` leave the ring ambiguous. Choose `PolyStandard` explicitly
 for the polynomial ring over the integers. Automatic dispatch requires

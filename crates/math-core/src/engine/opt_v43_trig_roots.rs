@@ -10,6 +10,7 @@ use crate::ast::{
     SubProof, SubProofRole, SymbolId, Unsupported,
 };
 use crate::canon::surd::QuadSurd;
+pub(super) use crate::canon::surd::angles::trig_eq_families;
 use crate::num::{Int, Rat};
 use crate::verify::{constant_expr_surd, domain_check_substitute, trig_v43_interval_verify};
 
@@ -148,75 +149,6 @@ pub(super) fn extremize_surd_poly_on_unit(
     best
 }
 
-fn special_inv_pi(kind: FuncKind, u: &QuadSurd) -> Option<Rat> {
-    let half = Rat::new(Int::one(), Int::from_i64(2)).ok()?;
-    let third = Rat::new(Int::one(), Int::from_i64(3)).ok()?;
-    let quarter = Rat::new(Int::one(), Int::from_i64(4)).ok()?;
-    let sixth = Rat::new(Int::one(), Int::from_i64(6)).ok()?;
-    let s2 = QuadSurd::from_sqrt_rat(&Rat::from_i64(2)).ok()?;
-    let s3 = QuadSurd::from_sqrt_rat(&Rat::from_i64(3)).ok()?;
-    let hs = QuadSurd::from_rat(&half);
-    let (h2, h3) = (hs.checked_mul(&s2).ok()?, hs.checked_mul(&s3).ok()?);
-    let neg = |v: &QuadSurd| QuadSurd::from_rat(&Rat::zero()).checked_sub(v).ok();
-    let sin_a = if u.is_zero() {
-        Some(Rat::zero())
-    } else if *u == QuadSurd::from_rat(&Rat::one()) {
-        Some(half.clone())
-    } else if Some(u.clone()) == neg(&QuadSurd::from_rat(&Rat::one())) {
-        Some(half.neg_val())
-    } else if *u == hs {
-        Some(sixth)
-    } else if Some(u.clone()) == neg(&hs) {
-        Some(sixth.neg_val())
-    } else if *u == h2 {
-        Some(quarter)
-    } else if Some(u.clone()) == neg(&h2) {
-        Some(quarter.neg_val())
-    } else if *u == h3 {
-        Some(third)
-    } else if Some(u.clone()) == neg(&h3) {
-        Some(third.neg_val())
-    } else {
-        None
-    }?;
-    if kind == FuncKind::Sin {
-        Some(sin_a)
-    } else {
-        half.checked_sub(&sin_a).ok()
-    }
-}
-
-pub(super) fn trig_eq_families(
-    kind: FuncKind,
-    freq: &Rat,
-    u: &QuadSurd,
-) -> Option<Vec<(Expr, Rat)>> {
-    let base = special_inv_pi(kind, u)?;
-    let per_2 = Rat::from_i64(2).checked_div(freq).ok()?;
-    let inv_f = Rat::one().checked_div(freq).ok()?;
-    let raw = match kind {
-        FuncKind::Sin => vec![base.clone(), Rat::one().checked_sub(&base).ok()?],
-        FuncKind::Cos => vec![base.clone(), base.neg_val()],
-        _ => return None,
-    };
-    let mut angles = Vec::new();
-    for a in raw {
-        let per = a.denom().checked_mul(&Int::from_i64(2)).ok()?;
-        let rem = Rat::new(a.numer().checked_rem_euclid(&per).ok()?, a.denom()).ok()?;
-        if !angles.contains(&rem) {
-            angles.push(rem);
-        }
-    }
-    let mut out = Vec::with_capacity(angles.len());
-    for a in angles {
-        out.push((
-            trig_v43_interval_verify::pi_mul(a.checked_mul(&inv_f).ok()?),
-            per_2.clone(),
-        ));
-    }
-    Some(out)
-}
-
 pub(super) fn enumerate_trig_in_closed(
     kind: FuncKind,
     freq: &Rat,
@@ -228,14 +160,10 @@ pub(super) fn enumerate_trig_in_closed(
     for u in u_roots {
         for (base, per_pi) in trig_eq_families(kind, freq, u)? {
             let per = trig_v43_interval_verify::pi_mul(per_pi);
-            for k in -24..=24i64 {
+            let (first, last) = trig_v43_interval_verify::point_shifts(&base, &per, lo, true, hi)?;
+            for k in first..=last {
                 let p = eval_clean(&trig_v43_interval_verify::shift_raw(&base, &per, k));
-                if trig_v43_interval_verify::cmp_const_real(&p, lo)
-                    .is_some_and(|o| o != Ordering::Less)
-                    && trig_v43_interval_verify::cmp_const_real(&p, hi)
-                        .is_some_and(|o| o != Ordering::Greater)
-                    && !contains_const(&out, &p)
-                {
+                if !contains_const(&out, &p) {
                     out.push(p);
                 }
             }
@@ -327,7 +255,7 @@ fn pick_finite_root(
 ) -> Option<Expr> {
     let mut best: Option<&Expr> = None;
     for r in roots {
-        if trig_v43_interval_verify::all_rels_hold(filters, var, &r.expr) != Some(true) {
+        if !trig_v43_interval_verify::all_rels_hold(filters, var, &r.expr)? {
             continue;
         }
         best = Some(match best {
@@ -349,18 +277,11 @@ fn pick_finite_root(
 
 fn pick_smallest_pos_family(families: &[PeriodicFamily]) -> Option<Expr> {
     let mut best: Option<Expr> = None;
+    let zero = Expr::int(0);
     for f in families {
-        let mut found = None;
-        for k in -12..=12i64 {
-            let pt = eval_clean(&trig_v43_interval_verify::shift_raw(&f.base, &f.period, k));
-            if trig_v43_interval_verify::cmp_const_real(&pt, &Expr::int(0))
-                == Some(Ordering::Greater)
-            {
-                found = Some(pt);
-                break;
-            }
-        }
-        let cand = found?;
+        let (k, _) =
+            trig_v43_interval_verify::point_shifts(&f.base, &f.period, &zero, false, &zero)?;
+        let cand = eval_clean(&trig_v43_interval_verify::shift_raw(&f.base, &f.period, k));
         best = Some(match best {
             None => cand,
             Some(prev) => {
@@ -378,7 +299,9 @@ fn pick_smallest_pos_family(families: &[PeriodicFamily]) -> Option<Expr> {
 fn pick_closest_family(families: &[PeriodicFamily], center: &Expr) -> Option<Expr> {
     let mut best: Option<(Expr, Expr)> = None;
     for f in families {
-        for k in -16..=16i64 {
+        let (right, left) =
+            trig_v43_interval_verify::point_shifts(&f.base, &f.period, center, true, center)?;
+        for k in left..=right {
             let pt = eval_clean(&trig_v43_interval_verify::shift_raw(&f.base, &f.period, k));
             let d = Expr::func(
                 FuncKind::Abs,

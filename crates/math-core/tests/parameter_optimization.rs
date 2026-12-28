@@ -180,3 +180,6 @@ fn a_constant_optimum_has_an_entire_domain_of_arguments() -> Result {
 
 #[path = "parameter_optimization/planar.rs"]
 mod planar;
+
+#[path = "parameter_optimization/analytic.rs"]
+mod analytic;

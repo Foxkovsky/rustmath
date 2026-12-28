@@ -8,11 +8,15 @@
 use core::cmp::Ordering;
 
 use crate::ast::{Expr, FuncKind, MathConst, Unsupported};
-use crate::num::{Int, Rat};
+use crate::num::Rat;
 
-use super::eval::{as_rat, rat_to_expr, to_unsupported};
+use super::eval::{as_rat, rat_to_expr};
 use super::powers_logs;
 use super::surd::QuadSurd;
+use super::surd::angles::{
+    angle, is_radical, is_rational, reduce_mod_two, sin_cos, special_inv_pi, twelfth,
+};
+use crate::ast::literal::pi as pi_mul;
 
 /// Canonicalizes one function application.
 ///
@@ -63,29 +67,6 @@ fn pi_multiple(arg: &Expr) -> Option<Rat> {
     }
 }
 
-/// Reduces `value` modulo `2` into `[0, 2)` without floating point.
-fn reduce_mod_two(value: &Rat) -> Result<Rat, Unsupported> {
-    let period = value
-        .denom()
-        .checked_mul(&Int::from_u64(2))
-        .map_err(to_unsupported)?;
-    let remainder = value
-        .numer()
-        .checked_rem_euclid(&period)
-        .map_err(to_unsupported)?;
-    Rat::new(remainder, value.denom()).map_err(to_unsupported)
-}
-
-/// Returns the index of `value` on the `pi/12` grid, when it lies on it.
-fn twelfth(value: &Rat) -> Option<usize> {
-    if !matches!(value.denom().to_i64()?, 1 | 2 | 3 | 4 | 6 | 12) {
-        return None;
-    }
-    let scaled = value.numer().checked_mul(&Int::from_i64(12)).ok()?;
-    let index = scaled.checked_div_exact(&value.denom()).ok()??.to_i64()?;
-    (0..24).contains(&index).then_some(index as usize)
-}
-
 /// Exact `sin`/`cos` on the odd `pi/12` grid, where the value is a sum of two
 /// quadratic surds and does not fit `QuadSurd`.
 fn twelfth_expr(kind: FuncKind, index: usize) -> Option<Expr> {
@@ -129,7 +110,7 @@ fn special_angle(kind: FuncKind, r: &Rat) -> Result<Option<Expr>, Unsupported> {
     let Some(index) = twelfth(&reduced) else {
         return Ok(None);
     };
-    let Some((sin, cos)) = super::trig_special::sin_cos(index)? else {
+    let Some((sin, cos)) = sin_cos(index)? else {
         return Ok(twelfth_expr(kind, index));
     };
     let one = QuadSurd::from_rat(&Rat::one());
@@ -143,37 +124,6 @@ fn special_angle(kind: FuncKind, r: &Rat) -> Result<Option<Expr>, Unsupported> {
         _ => return Ok(None),
     };
     Ok(Some(value.to_expr()))
-}
-
-/// Builds the canonical expression `angle * pi`.
-fn pi_mul(angle: &Rat) -> Expr {
-    let pi = Expr::constant(MathConst::Pi);
-    if angle.is_zero() {
-        Expr::int(0)
-    } else if angle.is_one() {
-        pi
-    } else if angle.neg_val().is_one() {
-        Expr::mul(vec![Expr::int(-1), pi])
-    } else {
-        Expr::mul(vec![rat_to_expr(angle), pi])
-    }
-}
-
-fn is_rational(value: &QuadSurd, num: i64, den: i64) -> bool {
-    value.b().is_zero()
-        && value.a().numer().to_i64() == Some(num)
-        && value.a().denom().to_i64() == Some(den)
-}
-
-fn is_radical(value: &QuadSurd, num: i64, den: i64, radicand: i64) -> bool {
-    value.a().is_zero()
-        && value.b().numer().to_i64() == Some(num)
-        && value.b().denom().to_i64() == Some(den)
-        && value.d().to_i64() == Some(radicand)
-}
-
-fn angle(num: i64, den: i64) -> Option<Rat> {
-    Rat::new(Int::from_i64(num), Int::from_i64(den)).ok()
 }
 
 fn inverse_angle(kind: FuncKind, arg: &Expr) -> Result<Option<Rat>, Unsupported> {
@@ -192,8 +142,8 @@ fn inverse_angle(kind: FuncKind, arg: &Expr) -> Result<Option<Rat>, Unsupported>
         return Ok(None);
     };
     let result = match kind {
-        FuncKind::Asin => asin_angle(&value),
-        FuncKind::Acos => acos_angle(&value),
+        FuncKind::Asin => special_inv_pi(FuncKind::Sin, &value),
+        FuncKind::Acos => special_inv_pi(FuncKind::Cos, &value),
         FuncKind::Atan => atan_angle(&value),
         FuncKind::Acot => atan_angle(&value).and_then(|a| angle(1, 2)?.checked_sub(&a).ok()),
         FuncKind::Asec if is_rational(&value, 1, 1) => angle(0, 1),
@@ -201,54 +151,6 @@ fn inverse_angle(kind: FuncKind, arg: &Expr) -> Result<Option<Rat>, Unsupported>
         _ => None,
     };
     Ok(result)
-}
-
-fn asin_angle(value: &QuadSurd) -> Option<Rat> {
-    if is_rational(value, 0, 1) {
-        angle(0, 1)
-    } else if is_rational(value, 1, 2) {
-        angle(1, 6)
-    } else if is_radical(value, 1, 2, 2) {
-        angle(1, 4)
-    } else if is_radical(value, 1, 2, 3) {
-        angle(1, 3)
-    } else if is_rational(value, 1, 1) {
-        angle(1, 2)
-    } else if is_rational(value, -1, 2) {
-        angle(-1, 6)
-    } else if is_radical(value, -1, 2, 2) {
-        angle(-1, 4)
-    } else if is_radical(value, -1, 2, 3) {
-        angle(-1, 3)
-    } else if is_rational(value, -1, 1) {
-        angle(-1, 2)
-    } else {
-        None
-    }
-}
-
-fn acos_angle(value: &QuadSurd) -> Option<Rat> {
-    if is_rational(value, 1, 1) {
-        angle(0, 1)
-    } else if is_radical(value, 1, 2, 3) {
-        angle(1, 6)
-    } else if is_radical(value, 1, 2, 2) {
-        angle(1, 4)
-    } else if is_rational(value, 1, 2) {
-        angle(1, 3)
-    } else if is_rational(value, 0, 1) {
-        angle(1, 2)
-    } else if is_rational(value, -1, 2) {
-        angle(2, 3)
-    } else if is_radical(value, -1, 2, 2) {
-        angle(3, 4)
-    } else if is_radical(value, -1, 2, 3) {
-        angle(5, 6)
-    } else if is_rational(value, -1, 1) {
-        angle(1, 1)
-    } else {
-        None
-    }
 }
 
 fn atan_angle(value: &QuadSurd) -> Option<Rat> {

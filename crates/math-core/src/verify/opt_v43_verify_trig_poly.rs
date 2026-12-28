@@ -14,9 +14,9 @@ use super::super::{
     domain_check, exact_eval, interval_roots, rational_eval, sturm, trig_equiv,
     trig_v43_interval_verify,
 };
-use super::parse_mv::rat_to_expr;
-use super::roots_cert::special_inv_pi;
 use super::sturm_cert::rational_bound_surd_on;
+use super::witness::rat_to_expr;
+pub(super) use crate::canon::surd::angles::trig_eq_families;
 
 /// Collects candidate `(sin/cos, freq)` base atoms appearing in `expr`.
 pub(super) fn candidate_trig_atoms(expr: &Expr, var: &SymbolId) -> Vec<(FuncKind, Rat)> {
@@ -343,43 +343,4 @@ fn quad_surd_roots(
     let r1 = nb.checked_add(&sqrt_d).ok()?.checked_div(&two_a).ok()?;
     let r2 = nb.checked_sub(&sqrt_d).ok()?.checked_div(&two_a).ok()?;
     Some([r1, r2].into_iter().filter(in_unit).collect())
-}
-
-/// Converts `kind(freq * x) = u` into `(base, period_pi_mult)` periodic families.
-pub(super) fn trig_eq_families(
-    kind: FuncKind,
-    freq: &Rat,
-    u: &QuadSurd,
-) -> Option<Vec<(Expr, Rat)>> {
-    let base_angle = special_inv_pi(kind, u)?;
-    let per_2 = Rat::from_i64(2).checked_div(freq).ok()?;
-    let one_over_f = Rat::one().checked_div(freq).ok()?;
-    let angles = match kind {
-        FuncKind::Sin => {
-            let second = Rat::one().checked_sub(&base_angle).ok()?;
-            dedup_mod_two(vec![base_angle, second])?
-        }
-        FuncKind::Cos => dedup_mod_two(vec![base_angle.clone(), base_angle.neg_val()])?,
-        _ => return None,
-    };
-    let mut out = Vec::with_capacity(angles.len());
-    for a in angles {
-        out.push((
-            trig_v43_interval_verify::pi_mul(a.checked_mul(&one_over_f).ok()?),
-            per_2.clone(),
-        ));
-    }
-    Some(out)
-}
-
-fn dedup_mod_two(angles: Vec<Rat>) -> Option<Vec<Rat>> {
-    let mut out: Vec<Rat> = Vec::new();
-    for a in angles {
-        let per = a.denom().checked_mul(&Int::from_i64(2)).ok()?;
-        let rem = Rat::new(a.numer().checked_rem_euclid(&per).ok()?, a.denom()).ok()?;
-        if !out.contains(&rem) {
-            out.push(rem);
-        }
-    }
-    Some(out)
 }

@@ -19,7 +19,7 @@ use super::helpers::{
 };
 use super::multivar_ext::solve_multivar_ext;
 use super::parse::MultivarOpt;
-use super::parse_mv::encode_mv_result;
+use super::witness::encode_mv_result;
 
 /// Dispatches all direct algebraic and geometric multivariable solvers.
 pub(super) fn solve_multivar(mv: &MultivarOpt) -> Option<(Expr, Vec<Expr>)> {

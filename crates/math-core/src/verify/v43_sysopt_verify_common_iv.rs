@@ -1,13 +1,12 @@
-//! Independent TCB interval algebra, quadratic inequality solver, and numeric probe.
+//! Independent TCB interval algebra, quadratic inequality solver.
 #![forbid(unsafe_code)]
 
 use core::cmp::Ordering;
 
-use crate::ast::{Bound, Endpoint, Expr, Interval, RelOp, SymbolId};
+use crate::ast::{Bound, Endpoint, Expr, Interval, RelOp};
 use crate::num::Rat;
 use crate::poly::unipoly::UniPoly;
 
-use super::super::numeric_eval;
 use super::common::{v_cmp, v_quad_roots_rat};
 
 pub(super) fn v_cmp_ep(a: &Endpoint, b: &Endpoint) -> Option<Ordering> {
@@ -209,33 +208,4 @@ fn v_sign_chart_ivs(
         }
     }
     v_union_ivs(out)
-}
-
-/// Deterministic numeric adversarial probe on `[lo, hi]`: returns `false` if any point beats `val`.
-pub(super) fn v_probe_1d_opt(
-    obj: &Expr,
-    var: &SymbolId,
-    lo: f64,
-    hi: f64,
-    is_min: bool,
-    val_f64: f64,
-) -> bool {
-    if !lo.is_finite() || !hi.is_finite() || !val_f64.is_finite() || hi < lo {
-        return false;
-    }
-    let tol = 1e-7 * (1.0 + val_f64.abs());
-    let steps = 40usize;
-    for i in 0..=steps {
-        let t = (i as f64) / (steps as f64);
-        let x = lo + t * (hi - lo);
-        if let Some(y) = numeric_eval::eval_at(obj, var, x) {
-            if is_min && y < val_f64 - tol {
-                return false;
-            }
-            if !is_min && y > val_f64 + tol {
-                return false;
-            }
-        }
-    }
-    true
 }

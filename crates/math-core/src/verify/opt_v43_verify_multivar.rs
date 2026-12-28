@@ -14,7 +14,7 @@ use crate::poly::multivar::MultiPoly;
 use super::super::{eval, exact_eval, rat_interval, trig_v43_interval_verify};
 use super::multivar_ext::verify_multivar_ext;
 use super::parse::MultivarOpt;
-use super::parse_mv::{
+use super::witness::{
     eval_closed_matches, parse_witness_map, rat_to_expr, rel_holds_at_env, subst_many,
 };
 

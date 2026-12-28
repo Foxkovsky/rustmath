@@ -18,10 +18,9 @@ mod multivar_cert;
 mod multivar_ext;
 #[path = "opt_v43_verify_multivar_rad.rs"]
 mod multivar_rad;
-#[path = "opt_v43_verify_parse.rs"]
-mod parse;
-#[path = "opt_v43_verify_parse_mv.rs"]
-mod parse_mv;
+use crate::ast::optimization as parse;
+#[path = "harmonic_extrema.rs"]
+mod harmonic;
 #[path = "opt_v43_verify_poly.rs"]
 mod poly_cert;
 #[path = "opt_v43_verify_roots.rs"]
@@ -36,6 +35,8 @@ mod trig_cert;
 mod trig_poly;
 #[path = "opt_v43_verify_univar.rs"]
 mod univar_cert;
+#[path = "optimum_witness.rs"]
+mod witness;
 
 use core::cmp::Ordering;
 
@@ -47,10 +48,10 @@ use crate::ast::{
 use super::obligations::VerificationContext;
 use super::{domain_check_const, trig_v43_interval_verify};
 
+use parse::parse_multivar_opt;
 use parse::{
     OptDomain, UnivarOpt, is_opt_expr, parse_minmax_rel, parse_set_list_opt, parse_univar_opt,
 };
-use parse_mv::parse_multivar_opt;
 
 /// Verifies an optimization/extrema step, returning `None` for non-optimization problems.
 pub(super) fn check(
@@ -183,7 +184,10 @@ fn check_compare_with_opt(
 }
 
 fn check_expr_opt(ctx: &VerificationContext<'_>, step: &Step) -> bool {
-    if step.before != *ctx.original_problem {
+    if step.rule.as_str() != "opt_extremum_cert"
+        || step.kind != StepKind::Transform
+        || step.before != *ctx.original_problem
+    {
         return false;
     }
     let Some(Answer::Expr(ans)) = ctx.answer else {
@@ -191,6 +195,15 @@ fn check_expr_opt(ctx: &VerificationContext<'_>, step: &Step) -> bool {
     };
     if ans != &step.after {
         return false;
+    }
+    if let Some(opt) = parse_univar_opt(ctx.original_problem) {
+        let [w] = step.args.as_slice() else {
+            return false;
+        };
+        let pt = if opt.kind.is_arg() { ans } else { w };
+        if !witness::admissible(ctx.active_domain, &opt.var, pt) {
+            return false;
+        }
     }
     verify_inner_opt(
         ctx.original_problem,
@@ -273,10 +286,13 @@ fn verify_tuple_opt(prob_items: &[Expr], claimed: &Expr, step_args: &[Expr]) -> 
 }
 
 fn verify_set_list_const(kind: parse::OptKind, items: &[Expr], claimed: &Expr) -> bool {
-    if items.iter().any(|e| {
-        !e.free_symbols().is_empty()
-            || domain_check_const::reject_unsatisfiable_const(e, BaseSet::Real).is_err()
-    }) {
+    if !claimed.free_symbols().is_empty()
+        || domain_check_const::reject_unsatisfiable_const(claimed, BaseSet::Real).is_err()
+        || items.iter().any(|e| {
+            !e.free_symbols().is_empty()
+                || domain_check_const::reject_unsatisfiable_const(e, BaseSet::Real).is_err()
+        })
+    {
         return false;
     }
     let mut best = &items[0];
@@ -293,7 +309,12 @@ fn verify_set_list_const(kind: parse::OptKind, items: &[Expr], claimed: &Expr) -
 }
 
 fn check_periodic_argmin(ctx: &VerificationContext<'_>, step: &Step) -> bool {
-    if step.kind != StepKind::Conclusion || step.before != step.after {
+    if step.rule.as_str() != "opt_trig_periodic_argmin"
+        || step.args.len() != 1
+        || step.before != *ctx.original_problem
+        || step.kind != StepKind::Conclusion
+        || step.before != step.after
+    {
         return false;
     }
     let Some(Answer::PeriodicSet {
@@ -316,7 +337,11 @@ fn check_periodic_argmin(ctx: &VerificationContext<'_>, step: &Step) -> bool {
 }
 
 fn check_rootset_argmin(ctx: &VerificationContext<'_>, step: &Step) -> bool {
-    if step.kind != StepKind::Conclusion || step.before != step.after {
+    if step.rule.as_str() != "opt_univar_argmin_set"
+        || step.args.len() != 1
+        || step.kind != StepKind::Conclusion
+        || step.before != step.after
+    {
         return false;
     }
     let Some(Answer::RootSet {
@@ -326,7 +351,10 @@ fn check_rootset_argmin(ctx: &VerificationContext<'_>, step: &Step) -> bool {
     else {
         return false;
     };
-    if roots.is_empty() || roots.iter().any(|r| r.multiplicity != 1) {
+    if step.before != *ctx.original_problem
+        || roots.is_empty()
+        || roots.iter().any(|r| r.multiplicity != 1)
+    {
         return false;
     }
     let Some(opt) = parse_univar_opt(ctx.original_problem) else {
@@ -336,7 +364,11 @@ fn check_rootset_argmin(ctx: &VerificationContext<'_>, step: &Step) -> bool {
         return false;
     };
     let pts: Vec<Expr> = roots.iter().map(|r| r.expr.clone()).collect();
-    opt.kind.is_arg() && verify_univar_any(&opt, val, &pts[0], Some(&pts))
+    opt.kind.is_arg()
+        && pts
+            .iter()
+            .all(|p| witness::admissible(ctx.active_domain, &opt.var, p))
+        && verify_univar_any(&opt, val, &pts[0], Some(&pts))
 }
 
 /// Tries every independent 1-variable verifier certificate in deterministic order.
@@ -346,15 +378,33 @@ fn verify_univar_any(
     witness: &Expr,
     arg_pts: Option<&[Expr]>,
 ) -> bool {
+    if !witness::defined_at(opt, witness)
+        || arg_pts.is_some_and(|pts| pts.iter().any(|p| !witness::defined_at(opt, p)))
+    {
+        return false;
+    }
     if opt.domain == OptDomain::Nat {
         return arg_pts.is_none() && poly_cert::verify_discrete_nat_opt(opt, val, witness);
     }
-    if opt.domain == OptDomain::RealExclPoles {
+    if matches!(opt.domain, OptDomain::RealsExcept(_)) {
         return arg_pts.is_none() && trig_cert::verify_abs_trig(opt, val, witness);
+    }
+    if let Some(ok) = harmonic::check(opt, val, witness, arg_pts) {
+        return ok;
+    }
+    if let Some(pts) = arg_pts
+        && pts.iter().enumerate().any(|(i, r)| {
+            pts[..i].iter().any(|p| {
+                !trig_v43_interval_verify::cmp_const_real(r, p)
+                    .is_some_and(|ord| ord != Ordering::Equal)
+            })
+        })
+    {
+        return false;
     }
     poly_cert::verify_rational_opt(opt, val, witness, arg_pts)
         || poly_cert::verify_piecewise_abs_opt(opt, val, witness, arg_pts)
-        || trig_cert::verify_trig_poly_global(opt, val, Some(witness), None)
+        || (arg_pts.is_none() && trig_cert::verify_trig_poly_global(opt, val, Some(witness), None))
         || trig_cert::verify_trig_interval(opt, val, witness, arg_pts)
         || (arg_pts.is_none() && trig_cert::verify_abs_trig(opt, val, witness))
         || univar_cert::verify_univar_extra(opt, val, witness, arg_pts)

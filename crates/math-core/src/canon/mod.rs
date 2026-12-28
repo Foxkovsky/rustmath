@@ -18,7 +18,6 @@ mod normalize_m4;
 mod powers_logs;
 mod sqrt_fold;
 mod trig;
-mod trig_special;
 
 pub mod interval;
 pub mod surd;

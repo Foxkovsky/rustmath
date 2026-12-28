@@ -12,12 +12,11 @@ use crate::poly::unipoly::UniPoly;
 
 use super::super::{diff, domain_check, eval, exact_eval, rat_interval, trig_v43_interval_verify};
 use super::parse::{OptBounds, OptDomain, UnivarOpt};
-use super::parse_mv::{eval_matches, point_in_opt_bounds};
-use super::roots_cert::enum_family_in_closed;
 use super::trig_poly::{
     candidate_trig_atoms, check_surd_poly_on_unit, extract_trig_poly, roots_of_surd_poly_in_unit,
     trig_eq_families,
 };
+use super::witness::{eval_matches, point_in_opt_bounds};
 
 /// Verifies `P(sin(kx))` or `P(cos(kx))` global extrema on `R` (value or `PeriodicSet`).
 pub(super) fn verify_trig_poly_global(
@@ -230,8 +229,53 @@ fn check_interval_candidates(
         })
 }
 
+/// Prove non-membership in an explicit finite set or a rational π lattice.
+/// Unknown exclusion sets cannot justify an attaining point.
+fn outside(excluded: &Expr, witness: &Expr) -> Option<bool> {
+    if let Expr::FuncCall {
+        name,
+        order: 0,
+        args,
+    } = excluded
+        && name.as_str() == "set_list"
+    {
+        for x in args {
+            if trig_v43_interval_verify::cmp_const_real(witness, x)? == Ordering::Equal {
+                return Some(false);
+            }
+        }
+        return Some(true);
+    }
+    let Expr::Mul(xs) = excluded else { return None };
+    let (mut integer, mut factors) = (false, Vec::new());
+    for x in xs {
+        if !integer && crate::ast::binders::call_args(x, "set_Z", 1) == Some(&[Expr::int(0)][..]) {
+            integer = true
+        } else {
+            factors.push(x.clone());
+        }
+    }
+    integer.then_some(())?;
+    let multiple = crate::verify::exact_eval_trig::pi_multiple;
+    let rate = multiple(&Expr::mul(factors))?;
+    let t = multiple(witness)?;
+    if rate.is_zero() {
+        return Some(!t.is_zero());
+    }
+    Some(!t.checked_div(&rate).ok()?.is_integer())
+}
+
 /// Verifies `|sin(ax+b)| + |cos(ax+b)|` and `c1*|tan(ax+b)| + c2*|cot(ax+b)|`.
 pub(super) fn verify_abs_trig(opt: &UnivarOpt, val: &Expr, witness: &Expr) -> bool {
+    let allowed = match &opt.domain {
+        OptDomain::Interval(bounds) => point_in_opt_bounds(witness, bounds),
+        OptDomain::RealsExcept(set) => outside(set, witness),
+        OptDomain::Nat => None,
+    };
+    if allowed != Some(true) {
+        return false;
+    }
+
     if !eval_matches(&opt.obj, &opt.var, witness, val) {
         return false;
     }
@@ -398,7 +442,9 @@ fn enumerate_trig_candidates(
     for u in u_roots {
         for (base, per_pi) in trig_eq_families(kind, freq, u)? {
             let per = trig_v43_interval_verify::pi_mul(per_pi);
-            for p in enum_family_in_closed(&base, &per, lo, hi)? {
+            let (first, last) = trig_v43_interval_verify::point_shifts(&base, &per, lo, true, hi)?;
+            for k in first..=last {
+                let p = trig_v43_interval_verify::shift_raw(&base, &per, k);
                 if !out
                     .iter()
                     .any(|prev| trig_v43_interval_verify::const_eq(prev, &p))

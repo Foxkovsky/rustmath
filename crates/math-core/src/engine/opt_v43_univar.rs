@@ -26,7 +26,7 @@ pub(super) fn solve_univar(opt: &UnivarOpt) -> Option<UnivarSolve> {
     if opt.domain == OptDomain::Nat {
         return solve_discrete_nat(opt);
     }
-    if opt.domain == OptDomain::RealExclPoles {
+    if matches!(opt.domain, OptDomain::RealsExcept(_)) {
         return solve_univar_trig(opt);
     }
     solve_rational_opt(opt)

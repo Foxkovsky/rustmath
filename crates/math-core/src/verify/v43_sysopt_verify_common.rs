@@ -305,7 +305,7 @@ pub(super) fn v_poly_total_deg(p: &MultiPoly) -> u32 {
 }
 
 pub(super) use super::common_iv::{
-    v_intersect_ivs, v_intervals_equal, v_probe_1d_opt, v_solve_quad_ineq, v_union_ivs,
+    v_intersect_ivs, v_intervals_equal, v_solve_quad_ineq, v_union_ivs,
 };
 
 /// Independently verifies that `roots` are ALL distinct real roots of `poly` using Sturm.

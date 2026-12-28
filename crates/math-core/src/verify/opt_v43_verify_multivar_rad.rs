@@ -13,8 +13,8 @@ use crate::poly::unipoly::UniPoly;
 use super::super::{domain_check, eval, exact_eval};
 use super::multivar_cert::poly_lin_coeff;
 use super::parse::MultivarOpt;
-use super::parse_mv::{eval_closed_matches, rat_to_expr};
 use super::sturm_cert::rational_bound_surd_on;
+use super::witness::{eval_closed_matches, rat_to_expr};
 
 /// Dispatches Minkowski log-trig and zero-product 3-radical certificates.
 pub(super) fn verify_multivar_rad(mv: &MultivarOpt, val: &Expr) -> bool {

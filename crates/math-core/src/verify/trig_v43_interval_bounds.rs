@@ -194,6 +194,24 @@ pub(crate) fn k_range_exact(
     certified.then_some((k_min, k_max))
 }
 
+/// First admissible shift at the left endpoint and last at the right.
+/// With lo = hi these indices bracket a target, including an exact hit.
+pub(crate) fn point_shifts(
+    base: &Expr,
+    per: &Expr,
+    lo: &Expr,
+    closed: bool,
+    hi: &Expr,
+) -> Option<(i64, i64)> {
+    k_range_exact(
+        (base, true),
+        (base, true),
+        per,
+        &(lo.clone(), closed),
+        &(hi.clone(), true),
+    )
+}
+
 /// Validates periodic families and folds their `pi`-periods into `lcm`.
 pub(crate) fn parse_fams(
     fams: &[PeriodicFamily],

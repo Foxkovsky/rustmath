@@ -15,8 +15,8 @@ use crate::verify::{domain_check_substitute, trig_v43_interval_verify};
 use super::super::eval_point::substitute_many;
 use super::helpers::{const_rat, eval_clean, poly_const, poly_lin_coeff, rat_to_expr};
 use super::parse::{MultivarOpt, OptBounds, OptDomain, OptKind, UnivarOpt};
-use super::parse_mv::encode_mv_result;
 use super::univar::solve_rational_opt;
+use super::witness::encode_mv_result;
 
 /// Dispatches Minkowski log-trig and zero-product 3-radical solvers.
 pub(super) fn solve_multivar_rad(mv: &MultivarOpt) -> Option<(Expr, Vec<Expr>)> {

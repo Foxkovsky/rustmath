@@ -4,6 +4,7 @@
 //! square-free positive integer (or `1` when `b == 0`). This is enough to
 //! normalize every irrational root of a real quadratic equation exactly.
 
+pub(crate) mod angles;
 use core::cmp::Ordering;
 
 use crate::ast::{Expr, FuncKind, Unsupported};

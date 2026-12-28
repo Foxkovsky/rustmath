@@ -1,51 +1,24 @@
-//! Independent TCB verifier for Family C1 (part 1): O1 (trig+linear on `[a,b]`),
-//! O2 (convex radical), O3 (weighted AM-GM power), O4 (2D `abs` LP dual),
-//! O9 (`min2`/`max2` ineq), and O10 (`set_list` argopt).
+//! Independent TCB verifier for Family C1 (part 1): O3 (weighted AM-GM power), O4 (2D `abs` LP dual),
+//! and O9 (`min2`/`max2` inequalities).
 #![forbid(unsafe_code)]
 
 use core::cmp::Ordering;
 
 use crate::ast::{
-    Answer, BaseSet, Confidence, Endpoint, Expr, FuncKind, Interval, Obligation, RelOp, Step,
-    StepKind, SymbolId, VerifyFailure,
+    Answer, BaseSet, Confidence, Endpoint, Expr, Interval, Obligation, RelOp, Step, StepKind,
+    SymbolId, VerifyFailure,
 };
-
-use crate::num::Rat;
 
 use crate::poly::unipoly::UniPoly;
 
 use super::super::obligations::VerificationContext;
 use super::super::sturm;
 use super::common::{
-    v_cmp, v_const_eq, v_const_rat, v_diff, v_func_args, v_intersect_ivs, v_intervals_equal,
-    v_sub_one, v_union_ivs,
+    v_cmp, v_const_eq, v_diff, v_func_args, v_intersect_ivs, v_intervals_equal, v_sub_one,
+    v_union_ivs,
 };
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum VOptKind {
-    Min,
-    Max,
-    ArgMin,
-    ArgMax,
-}
-
-impl VOptKind {
-    pub(super) fn from_name(s: &str) -> Option<Self> {
-        match s {
-            "opt_min" => Some(Self::Min),
-            "opt_max" => Some(Self::Max),
-            "opt_argmin" => Some(Self::ArgMin),
-            "opt_argmax" => Some(Self::ArgMax),
-            _ => None,
-        }
-    }
-    pub(super) fn is_min(self) -> bool {
-        matches!(self, Self::Min | Self::ArgMin)
-    }
-    pub(super) fn is_arg(self) -> bool {
-        matches!(self, Self::ArgMin | Self::ArgMax)
-    }
-}
+pub(super) use crate::ast::optimization::OptKind as VOptKind;
 
 /// Checks Family C1 (part 1) optimization and `min2`/`max2` inequality steps.
 pub(super) fn check(
@@ -67,10 +40,7 @@ pub(super) fn check(
     if ans != &step.after {
         return None;
     }
-    if check_set_list_argopt(ctx.original_problem, ans)
-        || super::opt_cs_v::check_two_circle_cs(ctx.original_problem, ans)
-        || super::opt_univar_v::check_trig_linear_opt(ctx.original_problem, ans, &step.args)
-        || super::opt_univar_v::check_convex_sqrt_opt(ctx.original_problem, ans, &step.args)
+    if super::opt_cs_v::check_two_circle_cs(ctx.original_problem, ans)
         || super::opt_bound_v::check_amgm_pow_opt(ctx.original_problem, ans, &step.args)
         || super::opt_bound_v::check_abs_2d_opt(ctx.original_problem, ans, &step.args)
     {
@@ -294,67 +264,4 @@ fn chart_sample_pt(idx: usize, all_pts: &[Expr]) -> Expr {
             Expr::add(vec![all_pts[idx - 1].clone(), all_pts[idx].clone()]),
         ])
     }
-}
-
-fn check_set_list_argopt(problem: &Expr, claimed: &Expr) -> bool {
-    let Expr::FuncCall {
-        name,
-        order: 0,
-        args,
-    } = problem
-    else {
-        return false;
-    };
-    let Some(kind) = VOptKind::from_name(name.as_str()) else {
-        return false;
-    };
-    let [
-        Expr::FuncCall {
-            name: sn,
-            order: 0,
-            args: items,
-        },
-    ] = args.as_slice()
-    else {
-        return false;
-    };
-    if sn.as_str() != "set_list" || items.len() < 2 {
-        return false;
-    }
-    if items.iter().any(|e| !e.free_symbols().is_empty()) {
-        return false;
-    }
-    let mut best = &items[0];
-    for it in &items[1..] {
-        let Some(ord) = v_cmp_ext(it, best) else {
-            return false;
-        };
-        if (kind.is_min() && ord == Ordering::Less) || (!kind.is_min() && ord == Ordering::Greater)
-        {
-            best = it;
-        }
-    }
-    best == claimed || v_const_eq(best, claimed)
-}
-
-pub(super) fn v_cmp_ext(lhs: &Expr, rhs: &Expr) -> Option<Ordering> {
-    if let Some(ord) = v_cmp(lhs, rhs) {
-        return Some(ord);
-    }
-    if let (Some(a), Some(b)) = (v_as_log_n_plus_1(lhs), v_as_log_n_plus_1(rhs)) {
-        return Some(b.cmp(&a));
-    }
-    None
-}
-
-fn v_as_log_n_plus_1(e: &Expr) -> Option<Rat> {
-    let Expr::Func(FuncKind::Log, args) = e else {
-        return None;
-    };
-    let [arg, base] = args.as_slice() else {
-        return None;
-    };
-    let b = v_const_rat(base)?;
-    let a = v_const_rat(arg)?;
-    (b > Rat::one() && a == b.checked_add(&Rat::one()).ok()?).then_some(b)
 }

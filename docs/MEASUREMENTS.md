@@ -343,6 +343,44 @@ correct value. For the 63 triangles `x,y≥0`, `kx+y≤h` with `1≤k≤7`,
 `1≤h≤9`, the tests check equality in `4kxy≤(kx+y)²≤h²` and reject
 both a wrong witness and a feasible point with a suboptimal value.
 
+## Analytic extrema in the legacy engine
+
+Against `3b07f8d0` the common binder, angle table and extremum
+checks reduced production `math-core` from 417,512 to 416,147 lines.
+The versioned module count fell from 586 to 580. Of 7,941 historical
+inputs the legacy verifier accepted 6,758 answers. All 6,757 previous
+results survived unchanged. The additional result is
+`max(x/2+sin²(x)) = π/4+1` on `[−π/2,π/2]`. Both summands reach their
+upper bounds at the right endpoint.
+
+On `[10π,50π]` a grid of 41 equidistant samples of `sin²(x)` consists
+entirely of zeros. The old check accepted zero as an upper bound.
+Other regression tests cover omitted minimizers on a shifted interval
+and on the real line, an optimizer outside the interval, a removed
+point under a zero power, substitution of a different bound variable
+and an unresolved parameter in a filter on the candidate roots.
+
+For a linear drift plus a single harmonic the derivative has one
+weak sign or two distinct stationary phases per turn. The checker
+verifies the phase count and the integer range of each progression.
+Objective values at successive occurrences of a phase form an
+arithmetic progression. Its first and last terms suffice for the
+value. With zero drift a request for all optimizers needs every
+occurrence of a winning phase.
+
+Independent checks used the following generated inputs.
+
+- Seed `0x5ECAE3A1` gave 1,248 harmonic questions with translated
+  intervals, changed frequency, phase and drift, and 468 radical
+  questions. For `c√(u²+d)+bu` with `d>0` and `c>|b|` the minimum
+  is `√(d(c²−b²))` at `u=−b√(d/(c²−b²))`. The oracle applied
+  affine substitutions and sign reversal. All 1,716 answers agreed.
+- Seed `0x1C03E88` gave 80 groups for `w/((bt−a)²+c)` where
+  `t=(p/q)^x`, `0<p<q` and `a,b,c>0`. All 160 requested extrema and
+  optimizers agreed with `w/c` and `log_(p/q)(a/b)`. In all 80
+  variants with an extra quotient undefined at `bt=a` the engine
+  declined to report an attained extremum.
+
 ## Exclusion and candidate coverage in the legacy engine
 
 Against `e85931dc` the internal protocol rerun went from 6,752 to 6,755

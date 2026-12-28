@@ -21,7 +21,7 @@ use super::trig_roots::{
 
 /// Solves global trig polynomial, closed-interval trig, and `|sin|+|cos|` / `|tan|+|cot|` extrema.
 pub(super) fn solve_univar_trig(opt: &UnivarOpt) -> Option<UnivarSolve> {
-    if opt.domain == OptDomain::RealExclPoles {
+    if matches!(opt.domain, OptDomain::RealsExcept(_)) {
         return solve_abs_trig(opt);
     }
     solve_trig_poly_global(opt)
@@ -94,6 +94,9 @@ fn solve_trig_interval(opt: &UnivarOpt) -> Option<UnivarSolve> {
     let (Some((lo, true)), Some((hi, true))) = (&bounds.lo, &bounds.hi) else {
         return None;
     };
+    if let Some(result) = harmonic_extrema(opt, lo, hi) {
+        return Some(result);
+    }
     let target = peel_pos_abs_inner(&opt.obj).unwrap_or(&opt.obj);
     let (df, _) = differentiate(target, &opt.var).ok()?;
     for (kind, freq) in candidate_trig_atoms(&df, &opt.var) {
@@ -306,4 +309,66 @@ fn rat_gcd(a: &Rat, b: &Rat) -> Option<Rat> {
         .checked_mul(&b.denom())
         .ok()?;
     Rat::new(g_num, lcm_den).ok()
+}
+
+/// A complete turn changes the objective by d·2π/k. For a nonzero
+/// drift only the extreme representatives of a stationary phase can win.
+fn harmonic_extrema(opt: &UnivarOpt, lo: &Expr, hi: &Expr) -> Option<UnivarSolve> {
+    use crate::{
+        ast::literal::pi,
+        canon::surd::{QuadSurd as Q, angles::special_inv_pi},
+        engine::poly_extract::pi_multiple,
+        poly::elementary::{Harmonic, progression},
+    };
+    use core::cmp::Ordering::*;
+    let h = Harmonic::read(&opt.obj, &opt.var)?;
+    let (a, b) = (pi_multiple(lo)?, pi_multiple(hi)?);
+    if b < a {
+        return None;
+    }
+    let mut points = vec![a.clone(), b.clone()];
+    if !h.amplitude.is_zero() && a != b {
+        let gain = h.amplitude.checked_mul(&Q::from_rat(&h.rate)).ok()?;
+        let rhs = h.drift.checked_div(&gain).ok()?;
+        let q = |n| Q::from_rat(&Rat::from_i64(n));
+        if rhs.cmp_real(&q(-1)).ok()? == Greater && rhs.cmp_real(&q(1)).ok()? == Less {
+            let theta = special_inv_pi(FuncKind::Sin, &rhs)?;
+            let period = Rat::from_i64(2).checked_div(&h.rate).ok()?;
+            for phase in [theta.clone(), Rat::one().checked_sub(&theta).ok()?] {
+                let base = phase
+                    .checked_sub(&h.phase)
+                    .ok()?
+                    .checked_div(&h.rate)
+                    .ok()?;
+                points.extend(progression(
+                    &base,
+                    &period,
+                    &a,
+                    &b,
+                    opt.kind.is_arg() && h.drift.is_zero(),
+                )?);
+            }
+        }
+    }
+    points.sort();
+    points.dedup();
+    let mut selected = a;
+    let mut pts = Vec::new();
+    for t in points {
+        let delta = h.difference(&t, &selected)?;
+        let ord = trig_v43_interval_verify::cmp_const_real(&delta, &Expr::int(0))?;
+        if ord != Equal {
+            if (ord == Less) != opt.kind.is_min() {
+                continue;
+            }
+            selected = t.clone();
+            pts.clear();
+        }
+        pts.push(pi(&t));
+    }
+    Some(UnivarSolve {
+        val: h.at(&selected)?,
+        pts,
+        periodic: None,
+    })
 }

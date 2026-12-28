@@ -41,8 +41,6 @@ mod logexp_vbase_v;
 mod opt_bound_v;
 #[path = "v43_sysopt_verify_opt_cs.rs"]
 mod opt_cs_v;
-#[path = "v43_sysopt_verify_opt_univar.rs"]
-mod opt_univar_v;
 #[path = "v43_sysopt_verify_opt.rs"]
 mod opt_v;
 #[path = "v43_sysopt_verify_radabs_3sqrt.rs"]

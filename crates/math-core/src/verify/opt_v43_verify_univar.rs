@@ -5,19 +5,20 @@
 
 use core::cmp::Ordering;
 
-use crate::ast::{Expr, FuncKind, SymbolId};
+use crate::ast::Expr;
 use crate::canon::surd::QuadSurd;
 use crate::num::{Int, Rat};
+use crate::poly::elementary::split_single_sqrt;
 use crate::poly::unipoly::UniPoly;
 
 use super::super::{
     diff, domain_check, exact_eval, interval_roots, rational_eval, sturm, trig_v43_interval_verify,
 };
 use super::parse::{OptBounds, OptDomain, UnivarOpt};
-use super::parse_mv::{eval_matches, point_in_opt_bounds, rat_to_expr};
 use super::sturm_cert::{
     poly_nonneg_on, rational_bounds, rational_eq_count, root_count_open, sample_in_open,
 };
+use super::witness::{eval_matches, point_in_opt_bounds, rat_to_expr};
 
 /// Tries algebraic non-polynomial 1-variable TCB certificates.
 pub(super) fn verify_univar_extra(
@@ -225,12 +226,15 @@ fn verify_single_sqrt_opt(
     {
         return false;
     }
+    let Some((k, a_poly, b_poly)) = split_single_sqrt(&opt.obj, &opt.var) else {
+        return false;
+    };
+    if supporting_tangent(opt, &k, &a_poly, &b_poly, witness, val).is_some() {
+        return arg_pts.is_none_or(|pts| pts.len() == 1);
+    }
     let (Some(v_rat), Some((lo, hi))) =
         (exact_eval::constant_rational(val), rational_bounds(bounds))
     else {
-        return false;
-    };
-    let Some((k, a_poly, b_poly)) = split_single_sqrt_poly(&opt.obj, &opt.var) else {
         return false;
     };
     if !poly_nonneg_on(&a_poly, lo.as_ref(), hi.as_ref()) {
@@ -302,64 +306,56 @@ fn verify_single_sqrt_arg_pts(
         })
 }
 
-fn split_single_sqrt_poly(expr: &Expr, var: &SymbolId) -> Option<(Rat, UniPoly, UniPoly)> {
-    let mut terms = Vec::new();
-    flatten_add(expr, &mut terms);
-    let mut sqrt_part: Option<(Rat, UniPoly)> = None;
-    let mut poly_terms = Vec::new();
-    for term in terms {
-        if let Some((c, rad)) = extract_scaled_sqrt(term, var) {
-            if sqrt_part.is_some() {
-                return None;
-            }
-            sqrt_part = Some((c, rad));
-        } else {
-            poly_terms.push(term.clone());
-        }
-    }
-    let (k, a_poly) = sqrt_part?;
-    let b_expr = match poly_terms.len() {
-        0 => Expr::int(0),
-        1 => poly_terms.remove(0),
-        _ => Expr::add(poly_terms),
-    };
-    let b_poly = UniPoly::from_expr(&b_expr, var).ok()??;
-    Some((k, a_poly, b_poly))
-}
-
-pub(super) fn extract_scaled_sqrt(expr: &Expr, var: &SymbolId) -> Option<(Rat, UniPoly)> {
-    if let Expr::Func(FuncKind::Sqrt, a) = expr
-        && let [rad] = a.as_slice()
-    {
-        return Some((Rat::one(), UniPoly::from_expr(rad, var).ok()??));
-    }
-    let Expr::Mul(xs) = expr else {
+/// Strict convexity (or concavity for negative k) proves a unique optimizer.
+/// r=v−B(w) has the sign of k and r²=k² A(w). Multiplying f'(w)
+/// by 2r gives k² A'(w) + 2r B'(w), also valid for an endpoint test.
+fn supporting_tangent(
+    opt: &UnivarOpt,
+    k: &Rat,
+    a: &UniPoly,
+    b: &UniPoly,
+    w: &Expr,
+    v: &Expr,
+) -> Option<()> {
+    let OptDomain::Interval(bounds) = &opt.domain else {
         return None;
     };
-    let mut coeff = Rat::one();
-    let mut rad_poly = None;
-    for x in xs {
-        if let Some(r) = exact_eval::constant_rational(x) {
-            coeff = coeff.checked_mul(&r).ok()?;
-        } else if let Expr::Func(FuncKind::Sqrt, a) = x
-            && let [rad] = a.as_slice()
-            && rad_poly.is_none()
-        {
-            rad_poly = Some(UniPoly::from_expr(rad, var).ok()??);
-        } else {
-            return None;
-        }
+    if k.is_zero()
+        || opt.kind.is_min() != k.is_positive()
+        || a.degree() != Some(2)
+        || !a.coeff(2).is_positive()
+        || b.degree().is_some_and(|d| d > 1)
+    {
+        return None;
     }
-    (!coeff.is_zero()).then_some((coeff, rad_poly?))
-}
-
-fn flatten_add<'a>(expr: &'a Expr, out: &mut Vec<&'a Expr>) {
-    match expr {
-        Expr::Add(xs) => {
-            for x in xs {
-                flatten_add(x, out);
-            }
-        }
-        other => out.push(other),
+    let z = a
+        .coeff(2)
+        .checked_mul(&a.coeff(0))
+        .ok()?
+        .checked_mul(&Rat::from_i64(4))
+        .ok()?;
+    if z <= a.coeff(1).checked_mul(&a.coeff(1)).ok()? {
+        return None;
     }
+    let x = exact_eval::constant_expr_value(w)?;
+    let v = exact_eval::constant_expr_value(v)?;
+    let r = v.checked_sub(&b.eval_surd(&x).ok()?).ok()?;
+    let k2 = QuadSurd::from_rat(&k.checked_mul(k).ok()?);
+    if r.sign_real().ok()? != k.cmp(&Rat::zero())
+        || r.checked_mul(&r).ok()? != k2.checked_mul(&a.eval_surd(&x).ok()?).ok()?
+    {
+        return None;
+    }
+    let m = QuadSurd::from_rat(&b.coeff(1).checked_mul(&Rat::from_i64(2)).ok()?);
+    let s = k2
+        .checked_mul(&a.derivative().ok()?.eval_surd(&x).ok()?)
+        .ok()?
+        .checked_add(&r.checked_mul(&m).ok()?)
+        .ok()?;
+    let edge = match s.sign_real().ok()? {
+        Ordering::Equal => return Some(()),
+        Ordering::Greater => bounds.lo.as_ref()?,
+        Ordering::Less => bounds.hi.as_ref()?,
+    };
+    (edge.1 && x == exact_eval::constant_expr_value(&edge.0)?).then_some(())
 }

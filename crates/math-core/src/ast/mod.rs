@@ -24,6 +24,7 @@ mod m4_types;
 mod method_names;
 mod node_type;
 mod obligation;
+pub(crate) mod optimization;
 mod ord;
 pub(crate) mod parameter_opt;
 mod phase;

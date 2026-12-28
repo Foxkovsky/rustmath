@@ -12,11 +12,11 @@ use super::super::{
     trig_v43_interval_verify,
 };
 use super::parse::{OptDomain, UnivarOpt};
-use super::parse_mv::{eval_matches, point_in_opt_bounds};
 use super::sturm_cert::{
     poly_nonneg_on, poly_strictly_pos_open, rational_bound_surd_on, rational_bounds,
 };
-use super::univar_cert::extract_scaled_sqrt;
+use super::witness::{eval_matches, point_in_opt_bounds};
+use crate::poly::elementary::extract_scaled_sqrt;
 
 /// Dispatches monotone sqrt-diff and cube-root power-lift certificates.
 pub(super) fn verify_univar_lift(

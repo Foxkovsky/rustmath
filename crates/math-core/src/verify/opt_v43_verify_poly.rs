@@ -12,11 +12,11 @@ use crate::poly::unipoly::UniPoly;
 
 use super::super::{exact_eval, interval_roots, rational_eval, sturm, trig_v43_interval_verify};
 use super::parse::{OptBounds, OptDomain, UnivarOpt};
-use super::parse_mv::{eval_matches, exact_pos_int, point_in_opt_bounds, rat_to_expr};
 use super::sturm_cert::{
     build_piece_intervals, rational_bound_surd_on, rational_bounds, rational_eq_count,
     sample_in_open,
 };
+use super::witness::{eval_matches, exact_pos_int, point_in_opt_bounds, rat_to_expr};
 
 const MAX_NAT_WINDOW: i64 = 64;
 

@@ -18,7 +18,7 @@ use super::helpers::{
 };
 use super::multivar_rad::solve_multivar_rad;
 use super::parse::{MultivarOpt, OptBounds};
-use super::parse_mv::encode_mv_result;
+use super::witness::encode_mv_result;
 
 /// Dispatches geometric and structured multivariable solvers.
 pub(super) fn solve_multivar_ext(mv: &MultivarOpt) -> Option<(Expr, Vec<Expr>)> {

@@ -20,7 +20,7 @@ use super::{domain_check, domain_check_const};
 
 pub(crate) use bounds::{
     BoundVal, Bounds, RawIv, bounds_contradictory, clamp_pair, expand_fams, extract_bound,
-    k_range_exact, parse_fams, point_in_bounds,
+    k_range_exact, parse_fams, point_in_bounds, point_shifts,
 };
 pub(crate) use eval_helpers::{
     all_rels_hold, as_pi_linear, cmp_const_real, congruent_mod, const_eq, fold_periods, pi_mul,

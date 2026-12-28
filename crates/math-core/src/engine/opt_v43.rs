@@ -19,10 +19,7 @@ mod multivar;
 mod multivar_ext;
 #[path = "opt_v43_multivar_rad.rs"]
 mod multivar_rad;
-#[path = "opt_v43_parse.rs"]
-mod parse;
-#[path = "opt_v43_parse_mv.rs"]
-mod parse_mv;
+use crate::ast::optimization as parse;
 #[path = "opt_v43_trans.rs"]
 mod trans;
 #[path = "opt_v43_trans_ext.rs"]
@@ -33,6 +30,8 @@ mod trig;
 mod trig_roots;
 #[path = "opt_v43_univar.rs"]
 mod univar;
+#[path = "optimum_witness.rs"]
+mod witness;
 
 use core::cmp::Ordering;
 
@@ -44,8 +43,8 @@ use crate::ast::{
 use crate::verify::{domain_check_const, trig_v43_interval_verify, verify};
 
 use helpers::{UnivarSolve, collect_opt_domain, eval_clean};
+use parse::parse_multivar_opt;
 use parse::{is_opt_expr, parse_minmax_rel, parse_set_list_opt, parse_univar_opt};
-use parse_mv::parse_multivar_opt;
 
 /// Attempts to solve any supported optimization or extrema problem over `R`.
 pub(crate) fn try_solve(

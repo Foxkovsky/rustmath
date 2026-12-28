@@ -21,6 +21,9 @@ pub(super) fn check_interval(
                     .ok_or(VerifyFailure::FunctionAnalysisMismatch),
             );
         }
+        "opt_extremum_cert" | "opt_univar_argmin_set" | "opt_trig_periodic_argmin" => {
+            super::opt_v43_verify::check(ctx, step)
+        }
         "param_v43_quad_solve" => super::param_v43_quad_verify::check(ctx, step),
         "param_rad_abs_query"
         | "param_rad_abs_branch"

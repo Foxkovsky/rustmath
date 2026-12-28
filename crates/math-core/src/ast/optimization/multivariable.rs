@@ -1,17 +1,16 @@
-//! Multivariable optimization AST parser and witness encoders for `opt_v43`.
+//! Structural views of simultaneous objectives, constraints and variables.
 
-#![forbid(unsafe_code)]
-
-use std::collections::{BTreeMap, BTreeSet};
-
-use crate::ast::{Expr, RelOp, SymbolId};
-
-use super::parse::{MultivarOpt, OptKind};
+use super::{MultivarOpt, OptKind};
+use crate::ast::{
+    Expr, RelOp, SymbolId,
+    binders::{call_args, real_tuple, tuple_vars},
+};
+use std::collections::BTreeSet;
 
 /// Parses multivariable or constrained optimization from any supported protocol shape.
-pub(super) fn parse_multivar_opt(expr: &Expr) -> Option<MultivarOpt> {
+pub(crate) fn parse_multivar_opt(expr: &Expr) -> Option<MultivarOpt> {
     if let Expr::Rel(RelOp::Eq, lhs, rhs) = expr
-        && let Some(lhs_vars) = parse_tuple_vars(lhs)
+        && let Some(lhs_vars) = tuple_vars(lhs)
         && let Some(mut mv) = parse_multivar_opt(rhs)
         && mv.kind.is_arg()
         && lhs_vars.len() == mv.vars.len()
@@ -67,7 +66,7 @@ fn parse_multivar_opt_call(expr: &Expr) -> Option<MultivarOpt> {
                 args: sb_args,
             },
         ] if sb.as_str() == "set_builder" && sb_args.len() == 2 => {
-            build_set_builder_mv(kind, Some(parse_tuple_vars(dom)?), &sb_args[0], &sb_args[1])
+            build_set_builder_mv(kind, Some(tuple_vars(dom)?), &sb_args[0], &sb_args[1])
         }
         [dom, obj] => build_dom_mv(kind, dom, obj),
         _ => None,
@@ -110,7 +109,7 @@ fn build_dom_mv(kind: OptKind, dom: &Expr, obj: &Expr) -> Option<MultivarOpt> {
         neqs: Vec::new(),
         obj: obj.clone(),
     };
-    if let Some(tuple_vars) = parse_tuple_vars(dom) {
+    if let Some(tuple_vars) = tuple_vars(dom) {
         mv.vars = tuple_vars;
         return Some(mv);
     }
@@ -150,33 +149,25 @@ fn parse_bare_opt_call(expr: &Expr) -> Option<(OptKind, Vec<SymbolId>, Expr)> {
     };
     let vars = match dom {
         Expr::Symbol(s) => vec![s.clone()],
-        other => parse_tuple_vars(other)?,
+        other => tuple_vars(other)?,
     };
     Some((kind, vars, obj.clone()))
 }
 
 fn collect_membership_vars(item: &Expr, vars: &mut BTreeSet<SymbolId>) -> bool {
-    let Expr::FuncCall {
-        name,
-        order: 0,
-        args,
-    } = item
-    else {
-        return false;
-    };
-    if name.as_str() != "set_in" || args.len() != 2 {
-        return false;
+    if let Some([Expr::Symbol(x), set]) = call_args(item, "set_in", 2)
+        && call_args(set, "set_R", 1) == Some(&[Expr::int(0)][..])
+    {
+        vars.insert(x.clone());
+        return true;
     }
-    match &args[0] {
-        Expr::Symbol(s) => {
-            vars.insert(s.clone());
-            true
-        }
-        other => parse_tuple_vars(other).is_some_and(|vs| {
-            vars.extend(vs);
-            true
-        }),
+    if call_args(item, "set_in", 2).is_some()
+        && let Some(xs) = real_tuple(item)
+    {
+        vars.extend(xs);
+        return true;
     }
+    false
 }
 
 fn push_constraint(item: &Expr, mv: &mut MultivarOpt) -> Option<()> {
@@ -195,62 +186,5 @@ fn push_constraint(item: &Expr, mv: &mut MultivarOpt) -> Option<()> {
             Some(())
         }
         _ => None,
-    }
-}
-
-/// Extracts ordered variable names from `tuple_expr(x, y, ...)`.
-pub(super) fn parse_tuple_vars(expr: &Expr) -> Option<Vec<SymbolId>> {
-    let Expr::FuncCall {
-        name,
-        order: 0,
-        args,
-    } = expr
-    else {
-        return None;
-    };
-    if name.as_str() != "tuple_expr" || args.len() < 2 {
-        return None;
-    }
-    args.iter()
-        .map(|a| match a {
-            Expr::Symbol(s) => Some(s.clone()),
-            _ => None,
-        })
-        .collect()
-}
-
-/// Formats a multivariable witness assignment map into `System([v = val, ...])`.
-pub(super) fn encode_witness_map(env: &BTreeMap<SymbolId, Expr>) -> Expr {
-    let rows: Vec<Expr> = env
-        .iter()
-        .map(|(k, v)| Expr::rel(RelOp::Eq, Expr::Symbol(k.clone()), v.clone()))
-        .collect();
-    Expr::system(rows)
-}
-
-/// Formats a multivariable optimization output `(claimed, step_args)`.
-pub(super) fn encode_mv_result(
-    mv: &MultivarOpt,
-    val: Expr,
-    env: &BTreeMap<SymbolId, Expr>,
-    extra: Vec<Expr>,
-) -> Option<(Expr, Vec<Expr>)> {
-    if mv.kind.is_arg() {
-        let claimed = if mv.vars.len() == 1 {
-            env.get(&mv.vars[0])?.clone()
-        } else {
-            let mut coords = Vec::with_capacity(mv.vars.len());
-            for v in &mv.vars {
-                coords.push(env.get(v)?.clone());
-            }
-            Expr::func_call(SymbolId::new("tuple_expr"), 0, coords)
-        };
-        let mut args = vec![val];
-        args.extend(extra);
-        Some((claimed, args))
-    } else {
-        let mut args = vec![encode_witness_map(env)];
-        args.extend(extra);
-        Some((val, args))
     }
 }

@@ -67,6 +67,27 @@ pub(super) fn eq_holds(eq: &Expr, var: &SymbolId, pt: &Expr, exact: &mut bool) -
     ok
 }
 
+/// For b>1 and u>b, log_b(u) = 1 + ln(u/b)/ln(b). The second
+/// term increases with the ratio and decreases with the base.
+fn log_order(left: &Expr, right: &Expr) -> Option<Ordering> {
+    let pair = |e: &Expr| {
+        let Expr::Func(FuncKind::Log, args) = e else {
+            return None;
+        };
+        let [u, b] = args.as_slice() else { return None };
+        let b = exact_eval::constant_rational(b)?;
+        let r = exact_eval::constant_rational(u)?.checked_div(&b).ok()?;
+        (b > Rat::one() && r > Rat::one()).then_some((r, b))
+    };
+    let ((u, a), (v, b)) = (pair(left)?, pair(right)?);
+    let direction = u.cmp(&v);
+    let base = b.cmp(&a);
+    if direction == Ordering::Equal {
+        return Some(base);
+    }
+    (base == Ordering::Equal || base == direction).then_some(direction)
+}
+
 /// Certified comparison of two closed real expressions via `pi`-linear math and `rat_interval`.
 pub(crate) fn cmp_const_real(lhs: &Expr, rhs: &Expr) -> Option<Ordering> {
     if lhs == rhs {
@@ -82,6 +103,9 @@ pub(crate) fn cmp_const_real(lhs: &Expr, rhs: &Expr) -> Option<Ordering> {
         }
         let e = Expr::add(vec![Expr::Rat(d0), pi_mul(d1)]);
         return interval_sign(rat_interval::rat_interval(&e, 0)?);
+    }
+    if let Some(ord) = log_order(lhs, rhs) {
+        return Some(ord);
     }
     if let Some(ord) = compare_verify::prove_real_ordering(lhs, rhs, 0) {
         return Some(ord);

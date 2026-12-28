@@ -1,14 +1,15 @@
-//! Independent 1-variable, min/max, and root-set AST parsers for `opt_v43_verify`.
-//!
-//! Strictly self-contained TCB module (independent of solver, canonicalizer, and factorizer).
+//! AST parsers for 1-variable, min/max, set-list, and root-set optimization forms.
 
 #![forbid(unsafe_code)]
 
-use crate::ast::{Expr, FuncKind, RelOp, SymbolId};
+mod multivariable;
+pub(crate) use multivariable::parse_multivar_opt;
+
+use super::{Expr, FuncKind, RelOp, SymbolId, binders::invalid_set_marker};
 
 /// Optimization objective flavor.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum OptKind {
+pub(crate) enum OptKind {
     Min,
     Max,
     ArgMin,
@@ -16,15 +17,15 @@ pub(super) enum OptKind {
 }
 
 impl OptKind {
-    pub(super) fn is_min(self) -> bool {
+    pub(crate) fn is_min(self) -> bool {
         matches!(self, Self::Min | Self::ArgMin)
     }
 
-    pub(super) fn is_arg(self) -> bool {
+    pub(crate) fn is_arg(self) -> bool {
         matches!(self, Self::ArgMin | Self::ArgMax)
     }
 
-    pub(super) fn from_name(name: &str) -> Option<Self> {
+    pub(crate) fn from_name(name: &str) -> Option<Self> {
         match name {
             "opt_min" => Some(Self::Min),
             "opt_max" => Some(Self::Max),
@@ -37,41 +38,41 @@ impl OptKind {
 
 /// 1-variable interval endpoints `(expr, is_closed)`.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(super) struct OptBounds {
-    pub(super) lo: Option<(Expr, bool)>,
-    pub(super) hi: Option<(Expr, bool)>,
+pub(crate) struct OptBounds {
+    pub(crate) lo: Option<(Expr, bool)>,
+    pub(crate) hi: Option<(Expr, bool)>,
 }
 
 /// 1-variable optimization domain.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) enum OptDomain {
+pub(crate) enum OptDomain {
     Interval(OptBounds),
     Nat,
-    RealExclPoles,
+    RealsExcept(Expr),
 }
 
 /// Parsed 1-variable optimization problem.
 #[derive(Clone, Debug)]
-pub(super) struct UnivarOpt {
-    pub(super) kind: OptKind,
-    pub(super) var: SymbolId,
-    pub(super) domain: OptDomain,
-    pub(super) obj: Expr,
+pub(crate) struct UnivarOpt {
+    pub(crate) kind: OptKind,
+    pub(crate) var: SymbolId,
+    pub(crate) domain: OptDomain,
+    pub(crate) obj: Expr,
 }
 
 /// Parsed multivariable or constrained optimization problem.
 #[derive(Clone, Debug)]
-pub(super) struct MultivarOpt {
-    pub(super) kind: OptKind,
-    pub(super) vars: Vec<SymbolId>,
-    pub(super) eqs: Vec<Expr>,
-    pub(super) ineqs: Vec<Expr>,
-    pub(super) neqs: Vec<Expr>,
-    pub(super) obj: Expr,
+pub(crate) struct MultivarOpt {
+    pub(crate) kind: OptKind,
+    pub(crate) vars: Vec<SymbolId>,
+    pub(crate) eqs: Vec<Expr>,
+    pub(crate) ineqs: Vec<Expr>,
+    pub(crate) neqs: Vec<Expr>,
+    pub(crate) obj: Expr,
 }
 
 /// Fast structural predicate detecting any optimization operator in `expr`.
-pub(super) fn is_opt_expr(expr: &Expr) -> bool {
+pub(crate) fn is_opt_expr(expr: &Expr) -> bool {
     if let Expr::FuncCall { name, order: 0, .. } = expr
         && matches!(
             name.as_str(),
@@ -84,7 +85,7 @@ pub(super) fn is_opt_expr(expr: &Expr) -> bool {
 }
 
 /// Parses a 1-variable optimization call `opt_*(dom_spec, obj)`.
-pub(super) fn parse_univar_opt(expr: &Expr) -> Option<UnivarOpt> {
+pub(crate) fn parse_univar_opt(expr: &Expr) -> Option<UnivarOpt> {
     let Expr::FuncCall {
         name,
         order: 0,
@@ -97,10 +98,7 @@ pub(super) fn parse_univar_opt(expr: &Expr) -> Option<UnivarOpt> {
     let [spec, obj] = args.as_slice() else {
         return None;
     };
-    if matches!(
-        obj,
-        Expr::FuncCall { name, .. } if name.as_str() == "set_builder"
-    ) {
+    if matches!(obj, Expr::FuncCall { name, .. } if name.as_str() == "set_builder") {
         return None;
     }
     let (var, domain) = parse_univar_domain(spec)?;
@@ -116,8 +114,7 @@ pub(super) fn parse_univar_opt(expr: &Expr) -> Option<UnivarOpt> {
     })
 }
 
-/// Parses a 1-variable domain specification (`x`, `set_in(x, ...)`, `a < x < b`, `x > c`).
-pub(super) fn parse_univar_domain(spec: &Expr) -> Option<(SymbolId, OptDomain)> {
+pub(crate) fn parse_univar_domain(spec: &Expr) -> Option<(SymbolId, OptDomain)> {
     if let Expr::Symbol(var) = spec {
         return Some((var.clone(), OptDomain::Interval(OptBounds::default())));
     }
@@ -137,8 +134,7 @@ pub(super) fn parse_univar_domain(spec: &Expr) -> Option<(SymbolId, OptDomain)> 
         && args.len() == 2
         && let Expr::Symbol(var) = &args[0]
     {
-        let domain = parse_set_expr(&args[1])?;
-        return Some((var.clone(), domain));
+        return Some((var.clone(), parse_set_expr(&args[1])?));
     }
     None
 }
@@ -152,6 +148,9 @@ fn parse_set_expr(set_expr: &Expr) -> Option<OptDomain> {
     else {
         return None;
     };
+    if invalid_set_marker(set_expr) {
+        return None;
+    }
     match (name.as_str(), args.as_slice()) {
         ("set_R", _) => Some(OptDomain::Interval(OptBounds::default())),
         ("set_N", _) => Some(OptDomain::Nat),
@@ -171,15 +170,16 @@ fn parse_set_expr(set_expr: &Expr) -> Option<OptDomain> {
             lo: Some((a.clone(), false)),
             hi: Some((b.clone(), true)),
         })),
-        ("set_diff", [Expr::FuncCall { name, .. }, _]) if name.as_str() == "set_R" => {
-            Some(OptDomain::RealExclPoles)
+        ("set_diff", [base @ Expr::FuncCall { name, .. }, excluded])
+            if name.as_str() == "set_R" && !invalid_set_marker(base) =>
+        {
+            Some(OptDomain::RealsExcept(excluded.clone()))
         }
         _ => None,
     }
 }
 
-/// Parses a left-associative chained inequality `a < x < b` or `a <= x <= b`.
-pub(super) fn parse_chained_rel(expr: &Expr) -> Option<(SymbolId, OptBounds)> {
+pub(crate) fn parse_chained_rel(expr: &Expr) -> Option<(SymbolId, OptBounds)> {
     let Expr::Rel(op2, left, hi) = expr else {
         return None;
     };
@@ -235,18 +235,14 @@ fn parse_single_bound(op: RelOp, l: &Expr, r: &Expr) -> Option<(SymbolId, OptBou
     Some((var.clone(), bounds))
 }
 
-/// Parses `opt_min/opt_max(set_list(...)) op rhs` or `min2/max2(a, b) op rhs`.
-pub(super) fn parse_minmax_rel(expr: &Expr) -> Option<(bool, RelOp, Vec<Expr>, Expr)> {
+pub(crate) fn parse_minmax_rel(expr: &Expr) -> Option<(bool, RelOp, Vec<Expr>, Expr)> {
     let Expr::Rel(op, l, r) = expr else {
         return None;
     };
     if let Some((is_min, items)) = as_minmax_list(l) {
         return Some((is_min, *op, items, r.as_ref().clone()));
     }
-    if let Some((is_min, items)) = as_minmax_list(r) {
-        return Some((is_min, op.converse(), items, l.as_ref().clone()));
-    }
-    None
+    as_minmax_list(r).map(|(is_min, items)| (is_min, op.converse(), items, l.as_ref().clone()))
 }
 
 fn as_minmax_list(expr: &Expr) -> Option<(bool, Vec<Expr>)> {
@@ -267,8 +263,7 @@ fn as_minmax_list(expr: &Expr) -> Option<(bool, Vec<Expr>)> {
     }
 }
 
-/// Parses `opt_*(set_list(e1, e2, ...))`.
-pub(super) fn parse_set_list_opt(expr: &Expr) -> Option<(OptKind, Vec<Expr>)> {
+pub(crate) fn parse_set_list_opt(expr: &Expr) -> Option<(OptKind, Vec<Expr>)> {
     let Expr::FuncCall {
         name,
         order: 0,
@@ -296,12 +291,21 @@ fn as_set_list(expr: &Expr) -> Option<Vec<Expr>> {
     (name.as_str() == "set_list" && args.len() >= 2).then(|| args.clone())
 }
 
-/// Parses root-set optimization:
-/// - `opt_min/opt_max(set_builder(set_in(x, set_R(0)), cond))`
-/// - `opt_argmin(eq, |x - c|)`
-pub(super) type RootSetOptSpec = (OptKind, SymbolId, Expr, Option<Expr>, Vec<Expr>);
+pub(crate) type RootSetOptSpec = (OptKind, SymbolId, Expr, Option<Expr>, Vec<Expr>);
 
-pub(super) fn parse_root_set_opt(expr: &Expr) -> Option<RootSetOptSpec> {
+pub(crate) fn parse_root_set_opt(expr: &Expr) -> Option<RootSetOptSpec> {
+    let spec = read_root_set(expr)?;
+    let names = spec.2.free_symbols();
+    if names.len() != 1
+        || !names.contains(&spec.1)
+        || spec.4.iter().any(|f| !f.free_symbols().is_subset(&names))
+    {
+        return None;
+    }
+    Some(spec)
+}
+
+fn read_root_set(expr: &Expr) -> Option<RootSetOptSpec> {
     let Expr::FuncCall {
         name,
         order: 0,
@@ -341,8 +345,7 @@ fn split_root_set_cond(kind: OptKind, var: SymbolId, cond: &Expr) -> Option<Root
     match cond {
         Expr::Rel(RelOp::Eq, _, _) => Some((kind, var, cond.clone(), None, Vec::new())),
         Expr::System(rows) if rows.len() >= 2 => {
-            let mut eq = None;
-            let mut filters = Vec::new();
+            let (mut eq, mut filters) = (None, Vec::new());
             for row in rows {
                 if matches!(row, Expr::Rel(RelOp::Eq, _, _)) && eq.is_none() {
                     eq = Some(row.clone());
