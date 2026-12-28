@@ -159,6 +159,25 @@ cosine. When an exact exclusion is unavailable, the search can decline
 the problem. A numerical witness may still be inaccurate near poles
 and multiple roots. It carries `Numeric` evidence.
 
+An exact coverage test also applies to polynomial relations in `x`
+and one strictly monotone graph `u = f(x)`. It currently recognizes a
+logarithm of an affine argument or a constant base raised to an affine
+power. Both graph coordinates of each candidate must be rational.
+At `(r,f(r))` the checker extracts the lowest homogeneous part `H` of
+the translated polynomial. It requires exact division by `H` and one
+coefficient sign after orienting the second variable by the sign `s`
+of the derivative. Along the graph the factor is
+`(x−r)^d H(1,s k)`, where `k` is the positive absolute secant slope.
+Its limit at the candidate is `|f′(r)| > 0`. This proves one zero of
+order `d`. A final nonzero constant quotient proves completeness.
+Translation has a separate expansion guard. Failure to factor this
+way gives no conclusion.
+
+For initial values involving closed circular angles, the verifier
+uses its own exact angle table. The original equation in the integration
+constant remains in the proof. The differential equation still carries
+its restrictions away from the initial point.
+
 `SoundOnly` restricts the claim to the listed values. Its confidence
 describes how those values were checked. Intersecting such a set with
 bounds or evaluating a function on its elements preserves the restriction.

@@ -3,12 +3,11 @@
 //! `opt_min`/`opt_max` root expressions.
 #![forbid(unsafe_code)]
 
+use crate::verify::exact_eval_trig::pi_multiple as pi_multiple_flat;
 use core::cmp::Ordering;
 use std::collections::BTreeMap;
 
-use crate::ast::{
-    Answer, Confidence, Expr, FuncKind, MathConst, RelOp, Step, SymbolId, VerifyFailure,
-};
+use crate::ast::{Answer, Confidence, Expr, FuncKind, RelOp, Step, SymbolId, VerifyFailure};
 use crate::canon::surd::QuadSurd;
 use crate::num::{Int, Rat};
 use crate::poly::unipoly::UniPoly;
@@ -134,44 +133,6 @@ fn fold_func(kind: FuncKind, args: &[Expr], depth: usize) -> Option<Expr> {
             vec![fold_exact_const(arg, depth)?],
         )),
         _ => None,
-    }
-}
-
-fn pi_multiple_flat(expr: &Expr) -> Option<Rat> {
-    match expr {
-        Expr::Const(MathConst::Pi) => Some(Rat::one()),
-        Expr::Add(xs) => {
-            let mut acc = Rat::zero();
-            for x in xs {
-                acc = acc.checked_add(&pi_multiple_flat(x)?).ok()?;
-            }
-            Some(acc)
-        }
-        Expr::Mul(xs) => {
-            let mut flat = Vec::new();
-            flatten_mul(xs, &mut flat);
-            let mut coeff = Rat::one();
-            let mut pi_count = 0usize;
-            for item in flat {
-                if matches!(item, Expr::Const(MathConst::Pi)) {
-                    pi_count += 1;
-                } else {
-                    coeff = coeff.checked_mul(&const_rat(item)?).ok()?;
-                }
-            }
-            (pi_count == 1).then_some(coeff)
-        }
-        other => const_rat(other).filter(Rat::is_zero),
-    }
-}
-
-fn flatten_mul<'a>(items: &'a [Expr], out: &mut Vec<&'a Expr>) {
-    for it in items {
-        if let Expr::Mul(sub) = it {
-            flatten_mul(sub, out);
-        } else {
-            out.push(it);
-        }
     }
 }
 

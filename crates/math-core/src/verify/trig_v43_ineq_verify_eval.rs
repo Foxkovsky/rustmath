@@ -124,44 +124,11 @@ pub(super) fn lcm_period(a: &PeriodKind, b: &PeriodKind) -> Option<PeriodKind> {
     }
 }
 
-/// Extracts exact rational multiple `r` when `expr == r * pi` (supports nested Add/Mul).
-pub(super) fn pi_multiple_deep(expr: &Expr, depth: usize) -> Option<Rat> {
-    if depth > 24 || !expr.free_symbols().is_empty() {
-        return None;
-    }
-    if matches!(expr, Expr::Const(MathConst::Pi)) {
-        return Some(Rat::one());
-    }
-    if exact_eval::constant_rational(expr).is_some_and(|r| r.is_zero()) {
-        return Some(Rat::zero());
-    }
-    match expr {
-        Expr::Add(xs) => xs.iter().try_fold(Rat::zero(), |acc, x| {
-            acc.checked_add(&pi_multiple_deep(x, depth + 1)?).ok()
-        }),
-        Expr::Mul(xs) => {
-            let (mut coeff, mut pi_seen) = (Rat::one(), false);
-            for x in xs {
-                if let Some(r) = exact_eval::constant_rational(x) {
-                    coeff = coeff.checked_mul(&r).ok()?;
-                } else if !pi_seen && let Some(p) = pi_multiple_deep(x, depth + 1) {
-                    pi_seen = true;
-                    coeff = coeff.checked_mul(&p).ok()?;
-                } else {
-                    return None;
-                }
-            }
-            (pi_seen || coeff.is_zero()).then_some(coeff)
-        }
-        _ => None,
-    }
-}
-
 pub(super) fn parse_period(expr: &Expr) -> Option<PeriodKind> {
     if !expr.free_symbols().is_empty() {
         return None;
     }
-    if let Some(p) = pi_multiple_deep(expr, 0)
+    if let Some(p) = trig_equiv_angles::pi_multiple(expr)
         && p.is_positive()
     {
         return Some(PeriodKind::Pi(p));
@@ -220,7 +187,7 @@ fn lin_parts_mul(xs: &[Expr], var: &SymbolId, depth: usize) -> Option<(Rat, Rat,
         if !x.free_symbols().contains(var) {
             if let Some(r) = exact_eval::constant_rational(x) {
                 c_r = c_r.checked_mul(&r).ok()?;
-            } else if !c_pi && let Some(p) = pi_multiple_deep(x, 0) {
+            } else if !c_pi && let Some(p) = trig_equiv_angles::pi_multiple(x) {
                 c_pi = true;
                 c_r = c_r.checked_mul(&p).ok()?;
             } else {
@@ -261,39 +228,8 @@ pub(super) fn tcb_special_trig(k: FuncKind, arg: &Expr) -> Option<Expr> {
     if !is_circ(k) {
         return None;
     }
-    let pa = pi_expr(&pi_multiple_deep(arg, 0)?);
-    match k {
-        FuncKind::Sin | FuncKind::Cos => trig_equiv_angles::special_value(k, &pa),
-        FuncKind::Tan => ratio_const(
-            trig_equiv_angles::special_value(FuncKind::Sin, &pa)?,
-            trig_equiv_angles::special_value(FuncKind::Cos, &pa)?,
-        ),
-        FuncKind::Cot => ratio_const(
-            trig_equiv_angles::special_value(FuncKind::Cos, &pa)?,
-            trig_equiv_angles::special_value(FuncKind::Sin, &pa)?,
-        ),
-        FuncKind::Sec => ratio_const(
-            Expr::int(1),
-            trig_equiv_angles::special_value(FuncKind::Cos, &pa)?,
-        ),
-        FuncKind::Csc => ratio_const(
-            Expr::int(1),
-            trig_equiv_angles::special_value(FuncKind::Sin, &pa)?,
-        ),
-        _ => None,
-    }
-}
-
-fn ratio_const(num: Expr, den: Expr) -> Option<Expr> {
-    if eval::constant_value(&den).is_some_and(|v| v.is_zero()) {
-        return None;
-    }
-    if let (Some(nv), Some(dv)) = (eval::constant_value(&num), eval::constant_value(&den))
-        && let Ok(q) = nv.checked_div(&dv)
-    {
-        return Some(q.to_expr());
-    }
-    Some(Expr::mul(vec![num, Expr::pow(den, Expr::int(-1))]))
+    let pa = pi_expr(&trig_equiv_angles::pi_multiple(arg)?);
+    super::super::exact_eval_trig::circular_value(k, &pa)
 }
 
 /// Pure TCB closed-expression simplifier (special angles, `inv_trig`, `abs`).

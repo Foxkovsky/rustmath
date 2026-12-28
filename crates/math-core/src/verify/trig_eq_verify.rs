@@ -8,6 +8,7 @@
 use crate::ast::{Answer, BaseSet, Confidence, Expr, FuncKind, RelOp, SymbolId, VerifyFailure};
 use crate::canon::surd::QuadSurd;
 use crate::num::Rat;
+use crate::verify::exact_eval_trig::pi_multiple;
 
 use super::obligations::VerificationContext;
 use super::tcb_gates_v3::periodic_family_gate_ok;
@@ -289,53 +290,6 @@ fn flatten(expr: &Expr) -> Vec<&Expr> {
 pub(super) fn surd(expr: &Expr) -> Option<QuadSurd> {
     super::exact_eval::constant_expr_value(expr)
         .or_else(|| QuadSurd::try_from_expr(expr).ok().flatten())
-}
-
-fn pi_parts(expr: &Expr) -> Option<(Rat, bool)> {
-    match expr {
-        Expr::Const(crate::ast::MathConst::Pi) => Some((Rat::one(), true)),
-        Expr::Int(_) | Expr::Rat(_) => {
-            let value = super::exact_eval::constant_rational(expr)?;
-            Some((value.clone(), value.is_zero()))
-        }
-        Expr::Add(items) => {
-            let mut total = Rat::zero();
-            for item in items {
-                let (value, pi) = pi_parts(item)?;
-                if value.is_zero() {
-                    continue;
-                }
-                if !pi {
-                    return None;
-                }
-                total = total.checked_add(&value).ok()?;
-            }
-            Some((total, true))
-        }
-        Expr::Mul(items) => {
-            let mut coefficient = Rat::one();
-            let mut seen = false;
-            for item in items {
-                let (value, pi) = pi_parts(item)?;
-                if value.is_zero() {
-                    return Some((Rat::zero(), false));
-                }
-                if pi {
-                    if seen {
-                        return None;
-                    }
-                    seen = true;
-                }
-                coefficient = coefficient.checked_mul(&value).ok()?;
-            }
-            Some((coefficient, seen))
-        }
-        _ => None,
-    }
-}
-
-fn pi_multiple(expr: &Expr) -> Option<Rat> {
-    pi_parts(expr).filter(|(_, pi)| *pi).map(|(value, _)| value)
 }
 
 fn pi_expr(multiple: &Rat) -> Expr {

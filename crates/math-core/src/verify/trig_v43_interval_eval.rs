@@ -3,6 +3,8 @@
 
 #![forbid(unsafe_code)]
 
+pub(crate) use crate::verify::exact_eval_trig::as_pi_linear;
+pub(super) use crate::verify::exact_eval_trig::pi_multiple as pi_only;
 use core::cmp::Ordering;
 
 use crate::ast::{BaseSet, Domain, Expr, FuncKind, MathConst, RelOp, SymbolId};
@@ -108,31 +110,6 @@ pub(crate) fn const_eq(a: &Expr, b: &Expr) -> bool {
         || trig_equiv::equivalent(&sa, &sb)
         || trig_equiv_radicals::equivalent_with_radicals(&sa, &sb, &Domain::real(), BaseSet::Real)
         || trans_const_eq_holds(&sa, &sb)
-}
-
-/// Extracts `(a, b)` from a `pi`-linear closed expression `a + b*pi` (`a, b` rational).
-pub(crate) fn as_pi_linear(expr: &Expr) -> Option<(Rat, Rat)> {
-    match expr {
-        Expr::Const(MathConst::Pi) => Some((Rat::zero(), Rat::one())),
-        Expr::Add(xs) => xs.iter().try_fold((Rat::zero(), Rat::zero()), |(a, b), x| {
-            let (xa, xb) = as_pi_linear(x)?;
-            Some((a.checked_add(&xa).ok()?, b.checked_add(&xb).ok()?))
-        }),
-        Expr::Mul(xs) => xs.iter().try_fold((Rat::one(), Rat::zero()), |(a, b), x| {
-            let (xa, xb) = as_pi_linear(x)?;
-            if !b.is_zero() && !xb.is_zero() {
-                return None;
-            }
-            let c0 = a.checked_mul(&xa).ok()?;
-            let c1 = a
-                .checked_mul(&xb)
-                .ok()?
-                .checked_add(&b.checked_mul(&xa).ok()?)
-                .ok()?;
-            Some((c0, c1))
-        }),
-        _ => Some((exact_eval::constant_rational(expr)?, Rat::zero())),
-    }
 }
 
 /// Returns `p` such that `expr` is periodic in `var` with period `p * pi`.
@@ -431,10 +408,6 @@ pub(crate) fn shift_raw(b: &Expr, p: &Expr, k: i64) -> Expr {
 /// Builds `r * pi` cleanly.
 pub(crate) fn pi_mul(r: Rat) -> Expr {
     Expr::mul(vec![Expr::Rat(r), Expr::Const(MathConst::Pi)])
-}
-
-pub(super) fn pi_only(e: &Expr) -> Option<Rat> {
-    as_pi_linear(e).and_then(|(a, b)| a.is_zero().then_some(b))
 }
 
 fn is_circ(k: FuncKind) -> bool {

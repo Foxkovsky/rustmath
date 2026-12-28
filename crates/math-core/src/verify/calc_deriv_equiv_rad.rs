@@ -2,9 +2,10 @@
 
 #![forbid(unsafe_code)]
 
+use crate::verify::exact_eval_trig::pi_multiple as pi_coeff;
 use std::collections::BTreeMap;
 
-use crate::ast::{Domain, Expr, FuncKind, MathConst, SymbolId};
+use crate::ast::{Domain, Expr, FuncKind, SymbolId};
 use crate::num::{Int, Rat};
 use crate::poly::multivar::{Monomial, MultiPoly};
 
@@ -423,26 +424,6 @@ pub(super) fn phase_shift_half_pi(kind: FuncKind, arg: &Expr) -> Option<Expr> {
     } else {
         res
     })
-}
-
-fn pi_coeff(expr: &Expr) -> Option<Rat> {
-    if matches!(expr, Expr::Const(MathConst::Pi)) {
-        return Some(Rat::one());
-    }
-    let Expr::Mul(items) = expr else {
-        return None;
-    };
-    let mut coeff = Rat::one();
-    let mut saw_pi = false;
-    for item in items {
-        if matches!(item, Expr::Const(MathConst::Pi)) && !saw_pi {
-            saw_pi = true;
-        } else {
-            let r = exact_eval::constant_rational(item)?;
-            coeff = coeff.checked_mul(&r).ok()?;
-        }
-    }
-    saw_pi.then_some(coeff)
 }
 
 pub(super) fn guarded_power(

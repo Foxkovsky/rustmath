@@ -123,6 +123,9 @@ pub(super) fn classify(input: &Expr, opts: &Opts) -> Result<Option<Classificatio
             return Ok(Some(classification));
         }
         return match input {
+            // Closed trigonometric values can be exact algebraic coefficients.
+            // Keep the original relation so replay still sees the angles.
+            Expr::Rel(crate::ast::RelOp::Eq, _, _) if linear_with_closed_angles(input) => Ok(None),
             Expr::Rel(_, _, _) => Err(Unsupported::OutOfScope("mixed_transcendental_equation")),
             Expr::System(_) => Err(Unsupported::OutOfScope("calculus_pending_m3")),
             _ => Ok(Some(Classification {
@@ -423,39 +426,47 @@ fn resolve_var(
     })
 }
 
+// Keep binders and matrix entries opaque in the scalar classifier.
+fn contains_scalar(e: &Expr, hit: fn(&Expr) -> bool) -> bool {
+    hit(e)
+        || match e {
+            Expr::Add(_)
+            | Expr::Mul(_)
+            | Expr::Pow(..)
+            | Expr::Rel(..)
+            | Expr::System(_)
+            | Expr::Func(..) => e.any_child(|child| contains_scalar(child, hit)),
+            _ => false,
+        }
+}
+
 fn contains_calculus(expr: &Expr) -> bool {
-    match expr {
-        Expr::Deriv { .. } | Expr::Limit { .. } | Expr::Integral { .. } | Expr::EvalBar { .. } => {
-            true
-        }
-        Expr::Pow(base, exponent) => contains_calculus(base) || contains_calculus(exponent),
-        Expr::Mul(items) | Expr::Add(items) | Expr::System(items) => {
-            items.iter().any(contains_calculus)
-        }
-        Expr::Func(_, args) => args.iter().any(contains_calculus),
-        Expr::Rel(_, left, right) => contains_calculus(left) || contains_calculus(right),
-        _ => false,
-    }
+    contains_scalar(expr, |e| {
+        matches!(
+            e,
+            Expr::Deriv { .. } | Expr::Limit { .. } | Expr::Integral { .. } | Expr::EvalBar { .. }
+        )
+    })
+}
+
+fn linear_with_closed_angles(input: &Expr) -> bool {
+    let names = input.free_symbols();
+    let Some(x) = names.first() else {
+        return false;
+    };
+    names.len() == 1
+        && !contains_scalar(input, |e| transcendental(e) && !e.free_symbols().is_empty())
+        && matches!(super::m1_linear::surd_linear_degree(input, x), Ok(Some(_)))
 }
 
 pub(super) fn contains_transcendental(expr: &Expr) -> bool {
-    match expr {
-        Expr::Func(kind, _) if is_transcendental(*kind) => true,
-        Expr::Pow(base, exponent) => {
-            contains_transcendental(base) || contains_transcendental(exponent)
-        }
-        Expr::Mul(items) | Expr::Add(items) | Expr::System(items) => {
-            items.iter().any(contains_transcendental)
-        }
-        Expr::Func(_, args) => args.iter().any(contains_transcendental),
-        Expr::Rel(_, left, right) => {
-            contains_transcendental(left) || contains_transcendental(right)
-        }
-        _ => false,
-    }
+    contains_scalar(expr, transcendental)
 }
 
-fn is_transcendental(kind: FuncKind) -> bool {
+fn transcendental(e: &Expr) -> bool {
+    let Expr::Func(kind, _) = e else {
+        return false;
+    };
     matches!(
         kind,
         FuncKind::Sin

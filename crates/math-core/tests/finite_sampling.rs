@@ -377,3 +377,59 @@ fn exact_linear_relaxation_does_not_conflate_angles_or_divide_equations() {
         assert!(!inconsistent(s), "{s}");
     }
 }
+
+#[test]
+fn monotone_graph_factors_are_exhaustive_with_exact_contact_orders() {
+    for (atom, first, second) in [("log({x},{2})", 1, 2), ("2^x", 0, 1)] {
+        let term = if first == 1 {
+            format!("({atom})^2+({atom})*(x-3)")
+        } else {
+            format!("({atom})^2+({atom})*(x-4)+3-x")
+        };
+        let roots = vec![root(Expr::int(first), 1), root(Expr::int(second), 1)];
+        let equation = format!("{term}=0");
+        assert!(
+            log_answer(&equation, root_set(roots.clone()), Confidence::Proved),
+            "{equation}"
+        );
+        assert!(!log_answer(
+            &equation,
+            root_set(roots[1..].to_vec()),
+            Confidence::Proved
+        ));
+        let mut bad = roots;
+        bad[0].multiplicity = 2;
+        assert!(!log_answer(&equation, root_set(bad), Confidence::Proved));
+    }
+    let double = "(log({x},{2}))^2+2*(x-1)*log({x},{2})+(x-1)^2=0";
+    for k in [1, 2, 3] {
+        assert_eq!(
+            log_answer(
+                double,
+                root_set(vec![root(Expr::int(1), k)]),
+                Confidence::Proved
+            ),
+            k == 2
+        );
+    }
+}
+
+#[test]
+fn decreasing_curves_and_residual_factors_cannot_lose_solutions() {
+    // x+2^(-x)-1 vanishes at -1 and 0, and x-log_2(x)-1 at 1 and 2.
+    for (text, pt) in [
+        ("x+2^(-x)-1=0", 0),
+        ("x-log({x},{2})-1=0", 1),
+        ("(x+log({x},{2})-1)*(x-3)=0", 1),
+        ("(log({x},{2})+x-1)*(x-1)^2=0", 1),
+    ] {
+        assert!(
+            !log_answer(
+                text,
+                root_set(vec![root(Expr::int(pt), 1)]),
+                Confidence::Proved
+            ),
+            "{text}"
+        );
+    }
+}

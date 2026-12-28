@@ -10,6 +10,7 @@
 
 #![forbid(unsafe_code)]
 
+pub(super) use crate::verify::exact_eval_trig::pi_multiple as pi_coeff;
 use std::collections::BTreeSet;
 
 use crate::ast::{Answer, BaseSet, Completeness, Expr, FuncKind, MathConst, Root, VerifyFailure};
@@ -308,29 +309,6 @@ pub(super) fn extract_root_problem(expr: &Expr) -> Option<(i64, &Expr)> {
         }
         _ => None,
     }
-}
-
-pub(super) fn pi_coeff(expr: &Expr) -> Option<Rat> {
-    if super::exact_eval::constant_rational(expr).is_some_and(|r| r.is_zero()) {
-        return Some(Rat::zero());
-    }
-    if matches!(expr, Expr::Const(MathConst::Pi)) {
-        return Some(Rat::one());
-    }
-    let Expr::Mul(items) = expr else {
-        return None;
-    };
-    let mut coeff = Rat::one();
-    let mut saw_pi = false;
-    for item in items {
-        if matches!(item, Expr::Const(MathConst::Pi)) && !saw_pi {
-            saw_pi = true;
-        } else {
-            let r = super::exact_eval::constant_rational(item)?;
-            coeff = coeff.checked_mul(&r).ok()?;
-        }
-    }
-    saw_pi.then_some(coeff)
 }
 
 pub(super) fn pi_mul_expr(r: &Rat) -> Expr {

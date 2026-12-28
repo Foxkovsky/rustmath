@@ -7,6 +7,7 @@ use super::super::{
 };
 use super::{Ctx, Expr, Step};
 use crate::ast::{BaseSet, Domain, FuncKind, MAX_DERIV_ORDER, MathConst};
+use crate::verify::exact_eval_trig::pi_multiple as pi_coeff;
 
 fn reduce_pi_angle(e: &Expr) -> Expr {
     if let Some(r) = pi_coeff(e) {
@@ -26,46 +27,6 @@ fn reduce_pi_angle(e: &Expr) -> Expr {
         return Expr::mul(vec![Expr::Rat(r), pi]);
     }
     e.clone()
-}
-
-fn pi_coeff(e: &Expr) -> Option<crate::num::Rat> {
-    use crate::num::Rat;
-    match e {
-        Expr::Const(MathConst::Pi) => Some(Rat::one()),
-        Expr::Mul(items) => {
-            let mut pi_seen = false;
-            let mut coeff = Rat::one();
-            for item in items {
-                if matches!(item, Expr::Const(MathConst::Pi)) {
-                    if pi_seen {
-                        return None;
-                    }
-                    pi_seen = true;
-                } else if let Some(sub) = pi_coeff(item) {
-                    if pi_seen {
-                        return None;
-                    }
-                    pi_seen = true;
-                    coeff = coeff.checked_mul(&sub).ok()?;
-                } else {
-                    let v = value(item)?;
-                    if !v.b().is_zero() {
-                        return None;
-                    }
-                    coeff = coeff.checked_mul(v.a()).ok()?;
-                }
-            }
-            pi_seen.then_some(coeff)
-        }
-        Expr::Add(items) => {
-            let mut acc = Rat::zero();
-            for item in items {
-                acc = acc.checked_add(&pi_coeff(item)?).ok()?;
-            }
-            Some(acc)
-        }
-        _ => None,
-    }
 }
 
 fn eval_trig_reduced(e: &Expr) -> Expr {

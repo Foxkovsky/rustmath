@@ -3,6 +3,7 @@
 
 #![forbid(unsafe_code)]
 
+pub(crate) use crate::verify::exact_eval_trig::pi_multiple as pi_multiple_rat_tcb;
 use core::cmp::Ordering;
 use std::collections::BTreeMap;
 
@@ -187,40 +188,6 @@ fn norm_pi_angle_tcb(arg: &Expr) -> Expr {
         return Expr::constant(MathConst::Pi);
     }
     Expr::mul(vec![rat_to_expr_tcb(&r), Expr::constant(MathConst::Pi)])
-}
-
-pub(crate) fn pi_multiple_rat_tcb(expr: &Expr) -> Option<Rat> {
-    match expr {
-        Expr::Int(i) if i.is_zero() => Some(Rat::zero()),
-        Expr::Const(MathConst::Pi) => Some(Rat::one()),
-        Expr::Add(xs) => {
-            let mut acc = Rat::zero();
-            for x in xs {
-                acc = acc.checked_add(&pi_multiple_rat_tcb(x)?).ok()?;
-            }
-            Some(acc)
-        }
-        Expr::Mul(xs) => {
-            let mut seen = false;
-            let mut coeff = Rat::one();
-            for x in xs {
-                if let Some(sub) = pi_multiple_rat_tcb(x) {
-                    if sub.is_zero() {
-                        return Some(Rat::zero());
-                    }
-                    if seen {
-                        return None;
-                    }
-                    seen = true;
-                    coeff = coeff.checked_mul(&sub).ok()?;
-                } else {
-                    coeff = coeff.checked_mul(&exact_eval::constant_rational(x)?).ok()?;
-                }
-            }
-            seen.then_some(coeff)
-        }
-        _ => None,
-    }
 }
 
 pub(crate) fn guard_holds_tcb(guard: &Expr, env: &BTreeMap<SymbolId, Expr>) -> Option<bool> {

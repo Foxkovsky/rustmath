@@ -25,6 +25,9 @@ pub(super) fn try_verify_exact(
     right: &Expr,
     var: &SymbolId,
 ) -> Option<bool> {
+    if let Some(ok) = super::super::monotone_factors::check(ctx, var) {
+        return Some(ok);
+    }
     if let Some(ok) = verify_piecewise_abs(ctx, op, left, right, var) {
         return Some(ok);
     }

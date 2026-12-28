@@ -3,6 +3,7 @@
 //! comparison, special-angle table, and mixed periodic-family matching.
 #![forbid(unsafe_code)]
 
+pub(super) use crate::verify::exact_eval_trig::pi_multiple as tcb_pi_multiple;
 use core::cmp::Ordering;
 use std::collections::BTreeSet;
 
@@ -125,35 +126,6 @@ fn expand_mul_terms(xs: &[Expr], depth: usize) -> Option<Vec<Expr>> {
         acc = next;
     }
     Some(acc)
-}
-
-/// Parses an uncanonicalized rational multiple of `pi` (flattening nested `Mul`/`Add`).
-pub(super) fn tcb_pi_multiple(expr: &Expr) -> Option<Rat> {
-    if let Some(r) = trig_equiv_angles::pi_multiple(expr) {
-        return Some(r);
-    }
-    let terms = tcb_expand_sum(expr, 0)?;
-    let mut total = Rat::zero();
-    for term in terms {
-        if exact_eval::constant_rational(&term).is_some_and(|r| r.is_zero()) {
-            continue;
-        }
-        let mut fs = Vec::new();
-        flatten_mul(&term, &mut fs);
-        let (mut c, mut seen_pi) = (Rat::one(), false);
-        for f in fs {
-            if matches!(f, Expr::Const(MathConst::Pi)) && !seen_pi {
-                seen_pi = true;
-            } else {
-                c = c.checked_mul(&exact_eval::constant_rational(&f)?).ok()?;
-            }
-        }
-        if !seen_pi {
-            return None;
-        }
-        total = total.checked_add(&c).ok()?;
-    }
-    Some(total)
 }
 
 /// Folds constant special-angle trig calls inside `expr` using TCB tables only.

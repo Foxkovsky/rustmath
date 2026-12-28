@@ -6,7 +6,7 @@ problem: abs(x/sqrt(3) - 13/sqrt(3)) = 1/sqrt(3)
 method: Решим уравнение с модулем разбором случаев
 answer: 12, 14
 domain: ℝ
-status: Символически доказано
+status: Верность найденных решений доказана. Возможны и другие.
 step 0 [Transform]: Разобьём на случаи | abs(x/sqrt(3) - 13/sqrt(3)) = 1/sqrt(3) -> (x/sqrt(3) - 13/sqrt(3) - 1/sqrt(3))(x/sqrt(3) + 1/sqrt(3) - 13/sqrt(3)) = 0
   text: Разобьём на случаи
   case split:

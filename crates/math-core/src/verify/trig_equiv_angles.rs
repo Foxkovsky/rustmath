@@ -6,6 +6,7 @@
 
 use crate::ast::{Expr, FuncKind, MathConst, SymbolId};
 use crate::num::{Int, Rat};
+pub(super) use crate::verify::exact_eval_trig::pi_multiple;
 
 use super::eval;
 
@@ -117,51 +118,6 @@ pub(super) fn fold_pi_quadrant(kind: FuncKind, argument: &Expr) -> Option<(Rat, 
     }
     let reduced = reduce_mod_two(&pi_multiple(argument)?)?;
     fold_to_first_quadrant(kind, &reduced)
-}
-
-pub(super) fn pi_multiple(expr: &Expr) -> Option<Rat> {
-    pi_multiple_depth(expr, 0)
-}
-
-fn pi_multiple_depth(expr: &Expr, depth: usize) -> Option<Rat> {
-    if depth > 16 {
-        return None;
-    }
-    if matches!(expr, Expr::Const(MathConst::Pi)) {
-        return Some(Rat::one());
-    }
-    if is_zero(expr) {
-        return Some(Rat::zero());
-    }
-    if let Expr::Add(items) = expr {
-        let mut total = Rat::zero();
-        for item in items {
-            total = total
-                .checked_add(&pi_multiple_depth(item, depth + 1)?)
-                .ok()?;
-        }
-        return Some(total);
-    }
-    let Expr::Mul(items) = expr else {
-        return None;
-    };
-    let mut coefficient = Rat::one();
-    let mut seen = false;
-    for item in items {
-        if matches!(item, Expr::Const(MathConst::Pi)) {
-            if seen {
-                return None;
-            }
-            seen = true;
-            continue;
-        }
-        let value = eval::constant_value(item)?;
-        if !value.b().is_zero() {
-            return None;
-        }
-        coefficient = coefficient.checked_mul(value.a()).ok()?;
-    }
-    seen.then_some(coefficient)
 }
 
 fn ratio(num: i64, den: i64) -> Option<Rat> {

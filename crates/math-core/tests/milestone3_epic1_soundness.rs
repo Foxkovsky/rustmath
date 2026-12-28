@@ -94,6 +94,13 @@ fn tangent_initial_values_must_avoid_poles() {
         panic!()
     };
     assert!(sub.domain.constraints.is_empty());
+    assert!(matches!(
+        sub.answer,
+        Answer::RootSet {
+            completeness: math_core::ast::Completeness::Complete,
+            ..
+        }
+    ));
     assert!(
         s.domain
             .constraints
@@ -262,4 +269,38 @@ fn even_powers_preserve_corners_and_intercepts() {
         a.critical_points.pop();
         assert!(!verify(&s).passed());
     }
+}
+
+#[test]
+fn closed_special_angles_are_coefficients_of_the_original_equation() {
+    for (input, x) in [
+        (r"{frac({root2({2})},{2})=x*sin({frac({\pi},{4})})}", 1),
+        (r"{sin({frac({\pi},{6})})*x=3}", 6),
+        (r"{x*cos({frac({\pi},{3})})+1=0}", -2),
+        (r"{x*tan({frac({\pi},{4})})=7}", 7),
+        (r"{cos({frac({2*\pi},{3})})*(x+1)=-3}", 5),
+        (r"{sec({frac({4*\pi},{4})})*(x+1)=-3}", 2),
+        (r"{csc({frac({(-1)*\pi},{3})})*(x+1)=(-2)*root2({3})}", 2),
+        (r"{cot({frac({5*\pi},{4})})*x=2}", 2),
+    ] {
+        let p = to_expr_for_solve(&parse_protocol(input).unwrap()).unwrap();
+        let mut sol = solve(&p, &Opts::new()).unwrap_or_else(|e| panic!("{input}: {e:?}"));
+        assert_eq!(sol.problem, p);
+        assert!(verify(&sol).passed(), "{input}");
+        assert_eq!(sol.confidence, Confidence::Proved);
+        let Answer::RootSet {
+            roots,
+            completeness,
+        } = &mut sol.answer
+        else {
+            panic!()
+        };
+        assert_eq!(*completeness, math_core::ast::Completeness::Complete);
+        assert_eq!(roots.len(), 1);
+        assert_eq!(roots[0].expr, Expr::int(x));
+        roots[0].expr = Expr::int(x + 1);
+        assert!(!verify(&sol).passed());
+    }
+    let p = to_expr_for_solve(&parse_protocol(r"{x*tan({frac({\pi},{2})})=7}").unwrap()).unwrap();
+    assert!(solve(&p, &Opts::new()).is_err());
 }

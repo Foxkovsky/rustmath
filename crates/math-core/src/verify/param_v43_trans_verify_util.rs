@@ -7,6 +7,7 @@ use crate::num::{Int, Rat};
 use crate::poly::multivar::MultiPoly;
 use crate::poly::rational::extract_multivar_rational;
 use crate::poly::unipoly::UniPoly;
+pub(super) use crate::verify::exact_eval_trig::pi_multiple as pi_multiple_rat_tcb;
 
 use super::super::{eval, exact_eval, trig_equiv};
 
@@ -43,19 +44,6 @@ pub(super) fn pi_expr_tcb(q: &Rat) -> Expr {
         return Expr::constant(MathConst::Pi);
     }
     Expr::mul(vec![rat_expr_tcb(q), Expr::constant(MathConst::Pi)])
-}
-
-pub(super) fn pi_multiple_rat_tcb(expr: &Expr) -> Option<Rat> {
-    if !expr.free_symbols().is_empty() {
-        return None;
-    }
-    if let Some(r) = as_rat_tcb(expr) {
-        return r.is_zero().then(Rat::zero);
-    }
-    let sym = SymbolId::new("__v_pi");
-    let rw = expr.formal_pi(&sym)?;
-    let u = UniPoly::from_expr(&rw, &sym).ok()??;
-    (u.degree() == Some(1) && u.coeff(0).is_zero()).then(|| u.coeff(1))
 }
 
 pub(super) fn trig_pi_rat_tcb(kind: FuncKind, q: &Rat) -> Option<QuadSurd> {

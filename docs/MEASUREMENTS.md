@@ -236,6 +236,31 @@ regression examples are in `math-core/tests/finite_sampling.rs`.
 These numbers concern the legacy checker. Version 2 certificates have
 a separate acceptance path.
 
+A separate exact factor test generated products of affine expressions in
+`x` and a strictly monotone logarithm or exponential (seed `0x34f9503e`).
+Rational coordinates were chosen first. Orienting each pair of slopes
+to agree on the graph gives a unique simple root for each factor. The
+test expanded the products and retained the original factors only in
+the oracle. All 512 correct claims passed, including repeated roots and
+reordered lists. All 960 claims with a missing root, wrong multiplicity,
+small perturbation or extra unaccounted factor failed.
+
+The closed-angle check used exact symbolic references for sine, cosine,
+tangent, cotangent, secant and cosecant at `aπ/n`, with `n` in 3, 4 and 6
+and `−n ≤ a < 2n`. A rational target and the angle value determine the
+right side of a linear equation. Zero slopes and literal zero angles were
+excluded. All 336 finite nonzero slopes produced the correct single root
+and all 48 poles were declined. The checker reads rational coefficients
+of `π` independently of the solver. It examines every factor even when
+an earlier one vanishes.
+
+In the 7,941-question run the newly covered equation
+`√(sin(3x)) tan(2x−π/6) = 0` has four families. The sine zeros exclude
+the tangent poles, leaving `0` and `2π/3` modulo `π`. The tangent zeros
+with nonnegative radicand have residues `π/12` and `19π/12` modulo `2π`.
+Eight finite sets gained completeness without changing any listed root.
+These include two renderings of the same logarithmic equation.
+
 ## Checker isolation
 
 At `74e60777`, before separating historical replay, the `math-cert`

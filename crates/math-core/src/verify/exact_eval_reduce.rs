@@ -33,7 +33,7 @@ pub(super) fn reduction_body(expr: &Expr) -> Option<Expr> {
             FuncKind::Gcd => super::exact_eval_int::gcd_reduction(args),
             FuncKind::Lcm => super::exact_eval_int::lcm_reduction(args),
             FuncKind::Mod => super::exact_eval_int::mod_reduction(args),
-            _ => super::exact_eval_trig::origin_reduction(*kind, args),
+            _ => super::exact_eval_trig::reduction(*kind, args),
         },
         _ => None,
     }
