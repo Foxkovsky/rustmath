@@ -25,6 +25,7 @@ enum Part {
     Cells,
     SolutionPoints,
     Certificate,
+    Derivation,
     Usage,
     Steps,
     Obligations,
@@ -46,7 +47,10 @@ impl View {
     fn show(&self, item: Part) -> bool {
         self.include.contains(&item)
             || match item {
-                Part::Certificate => self.detail == Detail::Proof,
+                Part::Certificate => {
+                    self.detail == Detail::Proof && !self.include.contains(&Part::Derivation)
+                }
+                Part::Derivation => false,
                 Part::Cells => false,
                 _ => matches!(self.detail, Detail::Detailed | Detail::Proof),
             }

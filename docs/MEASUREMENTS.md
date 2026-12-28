@@ -405,6 +405,22 @@ algebraic and 460 other coordinate labels. All 2,756 individual claim
 proofs replayed. Altering the coordinates, system, question or assumptions
 caused all 11,024 changed requests to fail.
 
+## Whole derivation replay
+
+Replaying the 692 steps and chains from the section review and their
+400 corrected submissions consumed 2,600 independent mathematical leaves.
+All verdicts and proof details agreed. All 9,412 altered requests failed.
+The median replay request was 5,552 bytes and p95 was 20,759 bytes.
+
+Seed `0x40B413F` tested 765 additional graphs with correct final answers.
+The cases used squaring with candidate filters, conditional division on
+the coordinate axes and chained operations on intersecting parabolas.
+They included missing branches, impossible exclusions and incorrect
+named operations. The checker accepted the 255 valid graphs and rejected
+the other 510. All 765 decisions replayed using 8,364 leaves. All 7,089
+changes to the evidence, premises, coordinate order, graph or mode were
+rejected. The largest replay request in this sample was 48,355 bytes.
+
 ## Parameter extrema in the legacy engine
 
 Replacing four paths for quadratic constraints reduced `math-core` from

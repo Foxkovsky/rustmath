@@ -68,13 +68,73 @@ impl View {
         Ok(out)
     }
 
+    /// Expose one complete replay request for the top-level check. Keep the
+    /// mathematical verdict even if a future request could not carry the packet.
+    fn attach(
+        &self,
+        out: &mut Value,
+        mut claim: Value,
+        input: &rustmath::Submission,
+        packet: impl serde::Serialize,
+        b: &mut Budget,
+    ) -> Result<()> {
+        let map = claim
+            .as_object_mut()
+            .ok_or(rustmath::Error::Invariant("claim has no scope"))?;
+        map.remove("left");
+        map.remove("right");
+        claim["goal"] = json!("derivation");
+        claim["submission"] = json!(input);
+        let limits = b.limits();
+        let size = claim.to_string().len();
+        let cap = limits
+            .input_bytes
+            .min(limits.output_bytes.saturating_sub(b.usage().output_bytes))
+            .saturating_sub(size);
+        let Some(data) = crate::wire::bounded(&packet, cap) else {
+            out["replay_omitted"] = json!("size_limit");
+            return Ok(());
+        };
+        b.output(data.len() + size)?;
+        b.reserve(data.len().saturating_mul(16))?;
+        let certificate: Value = serde_json::from_slice(&data)
+            .map_err(|_| rustmath::Error::Invariant("malformed derivation output"))?;
+        out["replay"] = json!({"claim":claim,"certificate":certificate});
+        Ok(())
+    }
+
+    fn whole_step<P: Render>(&self, s: &StepCheck<P>, b: &mut Budget) -> Result<Value> {
+        let mut out = self.step(s, b)?;
+        if self.show(Part::Derivation) {
+            self.attach(
+                &mut out,
+                s.statement().claim(),
+                s.submission(),
+                s.envelope(b)?,
+                b,
+            )?;
+        }
+        Ok(out)
+    }
+
+    pub fn derivation<P: Render>(
+        &self,
+        r: &rustmath::DerivationCheck<P>,
+        b: &mut Budget,
+    ) -> Result<Value> {
+        match r {
+            rustmath::DerivationCheck::Step(s) => self.step(s, b),
+            rustmath::DerivationCheck::Chain(c) => self.chain(c, b),
+        }
+    }
+
     pub fn review_step<P: Render>(
         &self,
         review: &StepReview<P>,
         mode: ReviewMode,
         b: &mut Budget,
     ) -> Result<Value> {
-        let out = self.step(&review.original, b)?;
+        let out = self.whole_step(&review.original, b)?;
         let patch = match &review.repair {
             Some(StepRepair::Replacement {
                 change,
@@ -83,7 +143,7 @@ impl View {
                 check,
             }) => Some(json!({
                 "status":"certified","change":change,"right":right,"reason":reason,
-                "verification":self.step(check,b)?
+                "verification":self.whole_step(check,b)?
             })),
             Some(StepRepair::Guarded(check)) => Some(json!({
                 "status":"certified","change":"restore_domain","value":check.value(),"guards":check.guards(),
@@ -157,6 +217,15 @@ impl View {
         };
         let mut out = json!({"status":outcome,"accepted":r.accepted(),"first_issue":r.issue(),
             "endpoint":r.endpoint().render(self,b)?,"step_count":r.links().len()});
+        if self.show(Part::Derivation) {
+            self.attach(
+                &mut out,
+                r.endpoint().claim(),
+                r.submission(),
+                r.envelope(b)?,
+                b,
+            )?;
+        }
         if let Some(assembly) = r.assembly() {
             out["assembly"] = assembly.render(self, b)?;
         }

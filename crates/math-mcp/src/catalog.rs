@@ -31,8 +31,8 @@ tools! {
     "parse": "Inspect canonical LaTeX and syntactic names before relying on an interpretation.", ["expression"], [];
     "evaluate": "Evaluate a LaTeX program. Optionally supply at for a checked rational function value at a real point. Copy one of solution_points from solve. Proofs cover only the expanded claims.", ["expression"], ["at"];
     "check_equivalence": "Compare two LaTeX values or predicates. Strict includes domains. Solutions compares true sets. Implies checks left to right. Supply section and variables to compare on a point, a line or a union of rational graphs.", ["left","right"], ["goal","section","variables"];
-    "verify_step": "Check a LaTeX transition and its optional typed justification separately. Inspect accepted and any pending reverse check. Use review=diagnose or repair to inspect a failure. With section and variables verify every obligation on that system.", ["left","right"], ["goal","reason","review","section","variables"];
-    "verify_chain": "Check a derivation. Node 0 is start. Each step references an earlier node. Give when guards for all siblings and filter after generating candidates. With section and variables check all branches in the original coordinates.", ["start","steps"], ["answer","goal","review","section","variables"];
+    "verify_step": "Check a LaTeX transition and its optional typed justification separately. Inspect accepted and any pending reverse check. Use review=diagnose or repair to inspect a failure. With section and variables verify every obligation on that system. Include derivation for whole-step replay.", ["left","right"], ["goal","reason","review","section","variables"];
+    "verify_chain": "Check a derivation. Node 0 is start. Each step references an earlier node. Give when guards for all siblings and filter after generating candidates. With section and variables check all branches in the original coordinates. Include derivation for whole-graph replay.", ["start","steps"], ["answer","goal","review","section","variables"];
     "find_counterexample": "Refute a claim with an exact real witness or provide the checked result over the requested domain. Default goal is strict. Use section and variables for a line, point or union of rational graphs.", ["left","right"], ["goal","section","variables"];
     "solve": "Find all real solutions of a LaTeX predicate. Include solution_points for reusable finite roots. For a rational affine system give variables in order and an equality, cases or augmented matrix [A | b]. Use section and variables for a predicate on a line, point or union of rational graphs.", ["expression"], ["variables","section"];
     "simplify": "Normalize a rational expression and retain all nonzero conditions. Check domain and equality independently.", ["expression"], [];
@@ -40,7 +40,7 @@ tools! {
     "differentiate": "Differentiate a rational function on its original real domain or verify a candidate with its guards. See both the domain and value obligations.", ["expression"], ["candidate","guards"];
     "analyze": "Check the domain, derivative signs, variation intervals, poles, holes and strict local extrema of a rational function. Use goal=bounds for sharp global bounds and all optimizers. Set goal=sign for a scalar sign table. With no goal, fall back to signs for outer radicals. With section and variables use bounds or sign (default).", ["expression"], ["goal","section","variables"];
     "export_lean": "Generate a standalone Lean 4 proof candidate from a checked ordered-field claim or replayed certificate. Generation does not run Lean. Specify goal and left, plus right for comparisons.", ["goal","left"], ["right","certificate"];
-    "verify_certificate": "Replay a certificate against a separately supplied LaTeX claim, intent and assumptions. Pass the returned claim fields and certificate. Use at for a value claim. Keep section and variables for a projected claim.", ["goal","left","certificate"], ["right","variables","at","section"];
+    "verify_certificate": "Replay a certificate against a separately supplied LaTeX claim, intent and assumptions. Pass the returned claim fields and certificate. Use at for a value claim. Keep section and variables for a projected claim. For goal=derivation supply replay.claim fields and replay.certificate, then inspect accepted separately from certificate_valid. Other goals require left.", ["goal","certificate"], ["left","right","variables","at","section","submission"];
     "session": "Manage explicit local contexts. Open a session, define a function such as f(x) with a LaTeX body in programmable mode, assume premises, snapshot, fork, restore, inspect or close. Stateless calls inherit nothing.", ["action"], ["snapshot","signature","body","timing"];
 }
 
@@ -78,7 +78,7 @@ impl Spec {
             }
             let valid = match key.as_str() {
                 "steps" | "assumptions" | "guards" | "include" | "variables" => value.is_array(),
-                "certificate" | "reason" => value.is_object(),
+                "certificate" | "reason" | "submission" => value.is_object(),
                 "if_revision" => value.as_u64().is_some(),
                 "operations" | "timeout_ms" => value.as_u64().is_some_and(|n| n > 0),
                 _ => value.as_str().is_some_and(|s| !s.trim().is_empty()),
@@ -86,6 +86,27 @@ impl Spec {
             if !valid {
                 return Err(Error::Invalid("invalid or empty tool argument"));
             }
+        }
+        if self.name == "verify_certificate" {
+            let graph = args["goal"] == "derivation";
+            if graph != map.contains_key("submission")
+                || graph == map.contains_key("left")
+                || graph
+                    && (map.contains_key("right")
+                        || map.contains_key("at")
+                        || map.contains_key("variables") && !map.contains_key("section"))
+            {
+                return Err(Error::Invalid(
+                    "supply submission only for derivations, left for other claims",
+                ));
+            }
+        }
+        if !matches!(self.name, "verify_step" | "verify_chain")
+            && args["include"]
+                .as_array()
+                .is_some_and(|v| v.iter().any(|x| x == "derivation"))
+        {
+            return Err(Error::Invalid("derivation output requires a step or chain"));
         }
         let section = map.contains_key("section");
         let vars = map.contains_key("variables");
@@ -169,12 +190,32 @@ fn link() -> Value {
     )
 }
 
+fn submission() -> Value {
+    let step = object(
+        json!({
+            "kind":strings(&["step"]),"goal":relation(),
+            "left":text("Expanded source"),"right":text("Expanded target"),"reason":reason()
+        }),
+        &["kind", "left", "right", "goal"],
+    );
+    let chain = object(
+        json!({
+            "kind":strings(&["chain"]),"goal":goals_for("verify_chain"),
+            "start":text("Expanded source"),"answer":text("Expanded answer"),
+            "steps":{"type":"array","minItems":1,"items":link()}
+        }),
+        &["kind", "start", "steps"],
+    );
+    json!({"type":"object","oneOf":[step,chain],"description":"Exact expanded input from replay.claim.submission, including every rule and dependency"})
+}
+
 fn goals_for(tool: &str) -> Value {
     match tool {
         "analyze" => strings(&["sign", "analysis", "bounds"]),
         "verify_chain" => strings(&["strict", "solutions"]),
         "export_lean" => strings(&["sign", "solve", "strict", "common", "solutions", "implies"]),
         "verify_certificate" => strings(&[
+            "derivation",
             "sign",
             "solve",
             "derivative",
@@ -197,17 +238,24 @@ fn property(key: &str, tool: &str) -> Value {
         "candidate" => text("A proposed derivative in LaTeX"),
         "steps" => json!({"type":"array","minItems":1,"items":link()}),
         "reason" => reason(),
+        "submission" => submission(),
         "assumptions" | "guards" => array(text("LaTeX predicate")),
         "interpretation" => strings(&["school", "programmable"]),
         "detail" => strings(&["minimal", "standard", "detailed", "proof"]),
-        "include" => array(strings(&[
-            "cells",
-            "solution_points",
-            "certificate",
-            "usage",
-            "steps",
-            "obligations",
-        ])),
+        "include" => {
+            let mut parts = vec![
+                "cells",
+                "solution_points",
+                "certificate",
+                "usage",
+                "steps",
+                "obligations",
+            ];
+            if matches!(tool, "verify_step" | "verify_chain") {
+                parts.push("derivation");
+            }
+            array(strings(&parts))
+        }
         "action" => strings(&[
             "open", "assume", "define", "inspect", "snapshot", "fork", "restore", "close",
         ]),

@@ -37,7 +37,7 @@ fn info() -> Value {
         "domain":"one real variable, rational affine systems, or unions of rational graphs from assignments, joint elimination or complete linear factorization",
         "supported":["solve, compare and bound functions on affine lines, points and rational graphs from assignments, joint elimination or complete linear factorization","disjoint charts for rational exceptional fibers with one parameter per chart","sharp global bounds and attaining sets of rational functions","rational variation and sign tables","rational evaluation at exact algebraic points","exact rectangular linear systems with checked free coordinates","integer powers","outer absolute value or principal square root of a rational function",
             "standalone ordered-field Lean 4 proof candidates","single-pass first-order structural replacement","scoped definitions and lexical closures","strict lists, map and composition","bounded recursion",
-            "comparisons and three-valued logic","exact real solutions","scoped proof graphs","verified step and chain repairs","rational simplification","rational derivatives with domain checks"],
+            "comparisons and three-valued logic","exact real solutions","scoped proof graphs","whole-derivation replay including rejected steps","verified step and chain repairs","rational simplification","rational derivatives with domain checks"],
         "limits":{"frame_bytes":crate::wire::MAX_LINE,"response_bytes":crate::wire::MAX_OUTPUT,
             "json_tokens":crate::wire::MAX_TOKENS,"id_bytes":crate::wire::MAX_ID,
             "input_bytes":l.input_bytes,"output_bytes":l.output_bytes,"operations":l.operations,"timeout_ms":l.timeout.as_millis(),
@@ -45,7 +45,7 @@ fn info() -> Value {
         "examples":[
             {"name":"solve","arguments":{"expression":r"\begin{cases}2x+y=5\\x-y=1\end{cases}","variables":["x","y"],"detail":"proof"}},
             {"name":"verify_step","arguments":{"left":"x^2=x","right":"x=1","goal":"solutions","reason":{"rule":"divide","divisor":"x"}}},
-            {"name":"verify_chain","arguments":{"start":r"\sqrt{x+2}=x","steps":[
+            {"name":"verify_chain","arguments":{"include":["derivation"],"start":r"\sqrt{x+2}=x","steps":[
                 {"kind":"step","from":0,"to":"x+2=x^2","goal":"implies","reason":{"rule":"square"}},
                 {"kind":"filter","from":1,"to":"x=2"}]}},
             {"name":"evaluate","arguments":{"interpretation":"programmable","expression":r"\operatorname{map}(x\mapsto x^2,\operatorname{list}(1,2,3))"}},
@@ -114,6 +114,9 @@ fn run(
     let s = sessions.scope(args, replay, b)?;
     let expr = || field(args, "expression");
     let mut response = match spec.name {
+        "verify_certificate" if args["goal"] == "derivation" => {
+            replay_derivation(&s, args, view, b)?
+        }
         name if args.get("section").is_some() => section(&s, name, args, view, b)?,
         "parse" => parse_info(&s, expr()?, b)?,
         "evaluate" | "verify_certificate" if args.get("at").is_some() => {
@@ -291,6 +294,25 @@ fn section(s: &Session, name: &str, args: &Value, view: &View, b: &mut Budget) -
         s.on_section(query, system, &names, b)?
     };
     view.section(&answer, b)
+}
+
+fn replay_derivation(s: &Session, args: &Value, view: &View, b: &mut Budget) -> Result<Value> {
+    let input = read(args, "submission")?.ok_or(Error::Invalid("missing submission"))?;
+    if json!(input) != args["submission"] {
+        return Err(Error::Invalid("expected the exact submission fields"));
+    }
+    let proof = args["certificate"].to_string();
+    let mut out = if let Some(system) = args.get("section").and_then(Value::as_str) {
+        let vars: Vec<String> =
+            read(args, "variables")?.ok_or(Error::Invalid("missing coordinates"))?;
+        let names = vars.iter().map(String::as_str).collect::<Vec<_>>();
+        let scope = s.restrict_claim(system, &names, b)?;
+        view.derivation(&scope.verify_derivation_certificate(&input, &proof, b)?, b)?
+    } else {
+        view.derivation(&s.verify_derivation_certificate(&input, &proof, b)?, b)?
+    };
+    out["certificate_valid"] = json!(true);
+    Ok(out)
 }
 
 fn evidence(s: &Session, name: &str, args: &Value, view: &View, b: &mut Budget) -> Result<Value> {

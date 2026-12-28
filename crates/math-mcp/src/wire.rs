@@ -55,7 +55,7 @@ impl Write for Capped {
     }
 }
 
-fn bounded(value: &Value, limit: usize) -> Option<Vec<u8>> {
+pub(crate) fn bounded(value: &impl serde::Serialize, limit: usize) -> Option<Vec<u8>> {
     let mut writer = Capped {
         data: vec![],
         limit,

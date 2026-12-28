@@ -67,24 +67,27 @@ impl<P: Verdict> StepCheck<P> {
     }
 
     /// Export the comparison together with all of its rule obligations.
-    pub fn export(&self, b: &mut Budget) -> Result<String> {
+    pub fn envelope<'a>(&'a self, b: &mut Budget) -> Result<impl Serialize + use<'a, P>> {
         let mut leaves = Vec::new();
         self.collect(&mut leaves);
-        proof::export(
-            &Packet {
-                version: VERSION,
-                submission: self.submission(),
-                leaves,
-            },
-            b,
-        )
+        b.reserve(leaves.capacity().saturating_mul(size_of::<usize>()))?;
+        Ok(Packet {
+            version: VERSION,
+            submission: self.submission(),
+            leaves,
+        })
+    }
+
+    /// Encode the envelope using the caller's output budget.
+    pub fn export(&self, b: &mut Budget) -> Result<String> {
+        proof::export(&self.envelope(b)?, b)
     }
 }
 
 impl<P: Verdict> ChainCheck<P> {
     /// Emit evidence in the graph interpreter's order. Coverage follows
     /// its parent. Assembly precedes the independent endpoint comparison.
-    pub fn export(&self, b: &mut Budget) -> Result<String> {
+    pub fn envelope<'a>(&'a self, b: &mut Budget) -> Result<impl Serialize + use<'a, P>> {
         let mut leaves = Vec::new();
         let mut cases = self.cases().iter().peekable();
         for i in 0..=self.links().len() {
@@ -110,14 +113,17 @@ impl<P: Verdict> ChainCheck<P> {
             leaves.push(a.leaf());
         }
         leaves.push(self.endpoint().leaf());
-        proof::export(
-            &Packet {
-                version: VERSION,
-                submission: self.submission(),
-                leaves,
-            },
-            b,
-        )
+        b.reserve(leaves.capacity().saturating_mul(size_of::<usize>()))?;
+        Ok(Packet {
+            version: VERSION,
+            submission: self.submission(),
+            leaves,
+        })
+    }
+
+    /// Encode the envelope using the caller's output budget.
+    pub fn export(&self, b: &mut Budget) -> Result<String> {
+        proof::export(&self.envelope(b)?, b)
     }
 }
 

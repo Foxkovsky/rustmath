@@ -192,11 +192,45 @@ and `reason_status` for steps, then `first_issue` and `endpoint` for chains.
 Numbers in display formulas and counterexamples are exact.
 
 `detail` selects `minimal`, `standard` (default), `detailed` or `proof`.
-`include` can request `cells`, `solution_points`, `certificate`, `steps`, `obligations` or
-`usage`. Proof output includes individual [certificates](CERTIFICATES.md)
-for checked comparisons. A graph is checked again by submitting the
-complete graph. A certificate for the endpoint alone does not establish
-the intermediate reasoning.
+`include` can request `cells`, `solution_points`, `certificate`, `steps`,
+`obligations`, `usage` or a whole `derivation`. Proof output normally
+includes individual [certificates](CERTIFICATES.md) for checked comparisons.
+A certificate for the endpoint alone cannot establish intermediate steps.
+
+## Replaying a whole derivation
+
+Request `include: ["derivation"]` with `verify_step` or `verify_chain`.
+The response contains one `replay` object for the submission. A verified
+replacement step or corrected chain has a separate
+`repair.verification.replay`. For example, submit the following comparison.
+
+```json
+{
+  "name": "verify_step",
+  "arguments": {
+    "left": "x^2=0", "right": "x=0", "goal": "solutions",
+    "reason": {"rule":"divide","divisor":"x"},
+    "review": "repair", "include": ["derivation"]
+  }
+}
+```
+
+The solution sets agree. The named division is invalid at zero.
+Compare `replay.claim` with the expected expanded input, including
+the declared reasons, premises, coordinate order and any system.
+Call `verify_certificate` with all fields of that claim and the separate
+`certificate` field from the same package. Use a fresh call without a
+session handle. For `goal="derivation"` the inputs are in `submission`.
+The replay returns `certificate_valid=true` and `accepted=false` in this
+example. The checked replacement reason yields `accepted=true` in its own
+replay. A malformed or mismatched proof is a tool error.
+
+With `derivation` selected, even `detail="proof"` omits the separate
+leaf certificates unless `include` also lists `certificate`. Large graphs
+can exceed the input limit for a subsequent call. In that case the result
+retains its verdict and reports `replay_omitted="size_limit"`. Recheck
+the original graph directly or request individual proofs. See the
+[proof boundary](CERTIFICATES.md#whole-derivation-replay).
 
 ## Context and resource ownership
 
