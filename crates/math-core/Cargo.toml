@@ -8,6 +8,8 @@ autobins = false
 
 [dependencies]
 math-algebra = { path = "../math-algebra" }
+math-cert = { path = "../math-cert" }
+math-kernel = { path = "../math-kernel" }
 malachite = "0.9.2"
 serde.workspace = true
 serde_json.workspace = true

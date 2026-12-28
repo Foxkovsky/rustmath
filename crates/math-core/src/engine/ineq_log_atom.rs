@@ -10,7 +10,8 @@
 use core::cmp::Ordering;
 
 use crate::ast::{
-    Answer, Bound, Condition, Endpoint, Expr, Interval, Opts, RelOp, SymbolId, Unsupported,
+    Answer, Bound, Condition, Endpoint, Expr, Interval, Obligation, Opts, RealOrderProof, RelOp,
+    SymbolId, Unsupported,
 };
 use crate::canon::canon;
 use crate::canon::interval::coalesce_intervals;
@@ -44,7 +45,7 @@ pub(super) fn solve_log_atom(
         return Ok(None);
     };
     let t_opts = Opts::new().with_target_var(model.t_sym.clone());
-    let Ok((t_sol, t_rep)) = super::api::solve_inner(&model.t_ineq, &t_opts) else {
+    let Ok((mut t_sol, t_rep)) = super::api::solve_inner(&model.t_ineq, &t_opts) else {
         return Ok(None);
     };
     if !t_rep.passed() {
@@ -58,7 +59,21 @@ pub(super) fn solve_log_atom(
     let Some(x_ivs) = lift_intervals(&model, &t_ivs, var)? else {
         return Ok(None);
     };
-    finish(current, var, x_ivs, model.guards)
+    let Some(Obligation::RealOrder(proof)) = t_sol.steps.pop().map(|s| s.obligation) else {
+        return finish(current, var, x_ivs, model.guards);
+    };
+    let RealOrderProof::Direct(witness) = *proof else {
+        return Ok(None);
+    };
+    let guards = super::radical_eq::expression_guards(problem, var);
+    let Some(mut out) = finish(current, var, x_ivs, guards)? else {
+        return Ok(None);
+    };
+    out.step.obligation = Obligation::RealOrder(Box::new(RealOrderProof::Logarithm {
+        witness,
+        intervals: t_ivs,
+    }));
+    Ok(Some(out))
 }
 
 fn pow_unit_surd(unit_pv: &PrimeVec, t_expr: &Expr) -> Option<QuadSurd> {

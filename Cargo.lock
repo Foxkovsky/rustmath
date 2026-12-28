@@ -657,6 +657,8 @@ dependencies = [
  "insta",
  "malachite",
  "math-algebra",
+ "math-cert",
+ "math-kernel",
  "proptest",
  "serde",
  "serde_json",

@@ -23,7 +23,7 @@ ALLOWED = {
     "math-tutor": {"rustmath"},
     "math-steps": {"math-tutor", "rustmath", "math-core"},
     "math-ffi": {"math-tutor", "rustmath", "math-steps", "math-core"},
-    "math-core": {"math-algebra"},
+    "math-core": {"math-algebra", "math-kernel", "math-cert"},
     "math-oracle": {"rustmath", "math-core", "seedgen"},
     "seedgen": {"math-core", "math-steps"},
 }
@@ -137,14 +137,14 @@ def independent_core_path(path):
     if path.parts[0] in {"verify", "ast"}:
         return True
     search = {"mod.rs", "surd_poly.rs", "mfactor.rs", "factor_split.rs",
-              "algebra_bridge.rs", "factor.rs"}
+              "algebra_bridge.rs", "algebra_order.rs", "factor.rs"}
     return path.parts[0] == "poly" and path.relative_to("poly").as_posix() not in search
 
 
 def solver_reference(text):
     """Block direct and grouped references to the legacy search adapters."""
     code = re.sub(r"(?s)/\*.*?\*/|//[^\n]*", " ", text)
-    if re.search(r"\b(?:math_algebra|algebra_bridge|engine)\b|\bfactor\s*::", code):
+    if re.search(r"\b(?:math_algebra|math_kernel|algebra_bridge|algebra_order|engine)\b|\bfactor\s*::", code):
         return True
     return any(re.search(r"\bpoly\b", path) and re.search(r"\bfactor\b|\bpoly\s*::\s*\*", path)
                for path in re.findall(r"(?s)\buse\s+([^;]+);", code))
@@ -226,7 +226,7 @@ def check():
             counts[name] += files[filename]
             if re.search(r"v\d{2,}", path.name):
                 versioned[name] += 1
-            if name == "math-core" and re.search(r"\bmath_algebra\b",text) and path.parent != directory / "src/poly":
+            if name == "math-core" and re.search(r"\b(?:math_algebra|math_kernel)\b",text) and path.parent != directory / "src/poly":
                 errors.append(f"{filename} bypasses the polynomial migration adapter")
             if name == "math-core" and independent_core_path(path.relative_to(directory / "src")):
                 if solver_reference(text.split("#[cfg(test)]", 1)[0]):

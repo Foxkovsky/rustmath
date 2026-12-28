@@ -22,12 +22,13 @@ class Layers(unittest.TestCase):
         dep["path"] = "/unrelated"
         self.assertTrue(check_graph([self.package("math-parse", [dep])]))
 
-    def test_legacy_dispatch_can_consume_algebra_only_in_one_direction(self):
+    def test_legacy_dispatch_has_one_way_access_to_the_new_libraries(self):
         def edge(name):
             return {"name": name, "kind": None, "path": str(ROOT / "crates" / name)}
-        self.assertFalse(check_graph([self.package("math-core", [edge("math-algebra")])]))
+        self.assertFalse(check_graph([self.package("math-core", [edge(target) for target in ("math-algebra","math-kernel","math-cert")])]))
         for source,target in [("math-algebra","math-core"),("math-cert","math-algebra"),
-                              ("math-core","rustmath"),("math-core","math-cert")]:
+                              ("math-core","rustmath"),("math-cert","math-core"),
+                              ("math-core","math-parse"),("math-kernel","math-core")]:
             self.assertTrue(check_graph([self.package(source, [edge(target)])]))
 
     def test_historical_certificates_are_isolated(self):
@@ -75,7 +76,7 @@ class Layers(unittest.TestCase):
         for name in ("ast/input.rs", "verify/foo.rs", "poly/new.rs",
                      "poly/nested/mod.rs", "poly/quadratic_fiber.rs"):
             self.assertTrue(independent_core_path(Path(name)))
-        for name in ("engine/solve.rs", "poly/factor.rs", "poly/algebra_bridge.rs"):
+        for name in ("engine/solve.rs", "poly/factor.rs", "poly/algebra_bridge.rs","poly/algebra_order.rs"):
             self.assertFalse(independent_core_path(Path(name)))
 
     def test_search_adapter_boundary(self):
@@ -84,7 +85,8 @@ class Layers(unittest.TestCase):
                        "crate::poly::factor::split(x)", "use crate::poly::factor as x;",
                        "use crate::poly::*;", "use crate::{poly::{factor as x, UniPoly}};",
                        "use crate::{engine as e, ast};", "crate::engine::solve(x)",
-                       "math_algebra::rref(a, b)"]:
+                       "math_algebra::rref(a, b)", "math_kernel::Builder::new()",
+                       "crate::poly::algebra_order::propose(r)"]:
             self.assertTrue(solver_reference(source), source)
         self.assertFalse(solver_reference("// no poly::factor::split\nuse crate::poly::UniPoly;"))
         self.assertFalse(solver_reference("match x { EqScale { factor } => foo(factor) }"))

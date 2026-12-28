@@ -1,0 +1,189 @@
+//! Match the submitted intervals and optional chart to every replayed cell.
+//! No root search, candidate factorization or numerical sampling is needed.
+
+use super::{VerificationContext, domain_check, obligations::target_symbol};
+use crate::ast::{
+    Answer, BaseSet, Bound, Endpoint, Expr, Interval, RealOrderProof, RelOp, Step, StepDetail,
+    SymbolId, VerifyFailure,
+    real_order::{rational, request, selected, sign},
+};
+use crate::canon::surd::QuadSurd;
+use crate::num::Rat;
+use math_cert::real::{self, Cell, Order, Point, Witness};
+
+fn exact(text: &str) -> Option<QuadSurd> {
+    Some(QuadSurd::from_rat(&rational(text)?))
+}
+
+/// A zero of the defining polynomial is the named real value only if
+/// it lies strictly inside the certified box. This excludes its conjugate.
+fn same(expr: &Expr, point: &Point) -> Option<()> {
+    let q = QuadSurd::try_from_expr(expr).ok()??;
+    match point {
+        Point::Rational { value } => q.cmp_real(&exact(value)?).ok()?.is_eq().then_some(()),
+        Point::Isolated {
+            lower,
+            upper,
+            polynomial,
+        } => {
+            if !q.cmp_real(&exact(lower)?).ok()?.is_gt()
+                || !q.cmp_real(&exact(upper)?).ok()?.is_lt()
+            {
+                return None;
+            }
+            let mut value = QuadSurd::from_rat(&Rat::zero());
+            for c in polynomial.iter().rev() {
+                value = value.checked_mul(&q).ok()?.checked_add(&exact(c)?).ok()?;
+            }
+            value.is_zero().then_some(())
+        }
+    }
+}
+
+fn bound(actual: &Bound, expected: Option<&Point>, closed: bool, left: bool) -> Option<()> {
+    if closed != actual.is_inclusive() {
+        return None;
+    }
+    match (actual.endpoint(), expected) {
+        (Endpoint::Finite(expr), Some(point)) => same(expr, point),
+        (Endpoint::NegInf, None) if left => Some(()),
+        (Endpoint::PosInf, None) if !left => Some(()),
+        _ => None,
+    }
+}
+
+/// Each maximal true run must have exactly one interval and vice versa.
+/// Odd positions are single points, even positions are open intervals.
+fn answer(op: RelOp, cells: &[Cell], w: &Witness, submitted: &[Interval]) -> Option<()> {
+    let mut claims = submitted.iter();
+    let mut i = 0;
+    while i < cells.len() {
+        if !selected(op, cells.get(i)?.order) {
+            i += 1;
+            continue;
+        }
+        let start = i;
+        while cells.get(i).is_some_and(|c| selected(op, c.order)) {
+            i += 1;
+        }
+        let end = i - 1;
+        let iv = claims.next()?;
+        let lo = if start == 0 {
+            None
+        } else {
+            Some(w.points.get((start - 1) / 2)?)
+        };
+        let hi = if i == cells.len() {
+            None
+        } else {
+            Some(w.points.get(end / 2)?)
+        };
+        bound(iv.lower(), lo, start % 2 == 1, true)?;
+        bound(iv.upper(), hi, end % 2 == 1, false)?;
+    }
+    claims.next().is_none().then_some(())
+}
+
+fn chart(step: &Step, var: &SymbolId, op: RelOp, cells: &[Cell], w: &Witness) -> Option<()> {
+    let Some(detail) = &step.detail else {
+        return Some(());
+    };
+    let StepDetail::SignChart {
+        var: name,
+        points,
+        intervals,
+    } = detail
+    else {
+        return None;
+    };
+    if name != var || intervals.len() != points.len() + 1 {
+        return None;
+    }
+    let mut gap = 0;
+    for (i, c) in cells.iter().enumerate() {
+        if i % 2 == 1 && (cells.get(i - 1)?.order != c.order || cells.get(i + 1)?.order != c.order)
+        {
+            let at = points.get(gap)?;
+            same(&at.value, w.points.get(i / 2)?)?;
+            if at.included != selected(op, c.order)
+                || at.is_pole != (c.order == Order::Unavailable)
+                || at.multiplicity != 1
+            {
+                return None;
+            }
+            gap += 1;
+        } else {
+            let part = intervals.get(gap)?;
+            if part.sign != sign(c.order)
+                || part.selected != selected(op, c.order)
+                || part.test_point.is_some()
+                || part.test_value.is_some()
+            {
+                return None;
+            }
+        }
+    }
+    // The ordinary sign-chart detail check also verifies both gap endpoints.
+    (gap == points.len()).then_some(())
+}
+
+pub(super) fn check_coordinate(
+    problem: &Expr,
+    var: &SymbolId,
+    witness: &Witness,
+    intervals: &[Interval],
+) -> Option<()> {
+    let (op, query) = request(problem, var)?;
+    let report = real::replay(&query, witness, real::Limits::default()).ok()?;
+    answer(op, &report.cells, witness, intervals)
+}
+
+fn valid(ctx: &VerificationContext<'_>, step: &Step, proof: &RealOrderProof) -> Option<()> {
+    let var = target_symbol(ctx, ctx.original_problem)?;
+    if step.before != step.after
+        || !step.args.is_empty()
+        || !domain_check::intrinsic_only(ctx.active_domain, ctx.original_problem)
+        || !domain_check::records_zero_powers(ctx.active_domain, ctx.original_problem)
+    {
+        return None;
+    }
+    domain_check::check_domain(ctx.active_domain, ctx.original_problem, &Expr::int(0)).ok()?;
+    let submitted: &[Interval] = match ctx.answer? {
+        Answer::IntervalSet { var: x, intervals } if *x == var && !intervals.is_empty() => {
+            intervals
+        }
+        Answer::NoSolution {
+            base_set: BaseSet::Real,
+        } => &[],
+        _ => return None,
+    };
+    let w = match proof {
+        RealOrderProof::Direct(w) => w,
+        RealOrderProof::Logarithm { witness, intervals } => {
+            if step.detail.is_some() {
+                return None;
+            }
+            return super::ineq_log_atom_verify::check_cover(
+                ctx.original_problem,
+                &var,
+                submitted,
+                witness,
+                intervals,
+            );
+        }
+    };
+    let (op, query) = request(ctx.original_problem, &var)?;
+    let report = real::replay(&query, w, real::Limits::default()).ok()?;
+    answer(op, &report.cells, w, submitted)?;
+    chart(step, &var, op, &report.cells, w)
+}
+
+pub(super) fn check(
+    ctx: &VerificationContext<'_>,
+    step: &Step,
+    proof: &RealOrderProof,
+) -> Option<VerifyFailure> {
+    valid(ctx, step, proof)
+        .is_none()
+        .then_some(VerifyFailure::IntervalSignMismatch)
+}

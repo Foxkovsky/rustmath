@@ -821,6 +821,35 @@ newly verified systems were split between conjugates and mixed
 Laurent terms. The reduced-system step builder now serves the
 polynomial, radical and transcendental paths.
 
+### Real order in the legacy engine
+
+Two batches of 720 inequalities each (`0x9a76bb` and `0x9e7119`)
+used 24 families with known sign tables. Affine substitutions,
+reversal of the two operands and four order relations varied the
+answers. The reference transported the tables, including all
+undefined entries, and compared the exact interval boundaries and
+inclusivity. It included nested radicals, cancellation at holes,
+absolute values and identities with restricted domains.
+
+| Batch | Verified at `e9e0e98a` | After transfer | Debug batch time before and after |
+|---|---:|---:|---:|
+| First | 473 | 720 | 2.727 s to 4.602 s |
+| Second | 489 | 720 | 2.697 s to 4.540 s |
+
+All earlier successes were retained. These timings include the
+extra completed answers and replay. They measure whole batches
+and cannot isolate the cost of one comparison. On the separate
+archive, 6,771 of 7,941 traces passed the legacy checks, up from
+6,760. Two radical endpoints simplified and a trigonometric
+interval union used the shorter period π. Two inputs with a
+logarithmic substitution retained their answer and gained a
+checked cover in the auxiliary variable. The archive count
+includes numerical verdicts on other routes.
+
+The transfer deleted three paired-radical solvers and their three
+matching verifier modules. The legacy source tree went from 413,664
+to 412,190 lines including the adapters and the lift.
+
 ### Production size after the two parameter migrations
 
 From `1c396ae3` to `64057a71` production Rust in `math-core` fell
@@ -844,6 +873,7 @@ not measure an Android package or WebAssembly output.
 | `0ba8be53` | 23,434,608 | 176.479 s | 7,683,648 |
 | `aa4740e4` | 23,429,360 | 174.680 s | 7,899,416 |
 | `59f8b584` | 23,444,728 | 175.320 s | 7,953,200 |
+| `e9e0e98a` | 23,513,880 | 175.557 s | 8,070,928 |
 
 The bridge delta at `64057a71` from the repeat is +12,232 bytes
 and +6.583 s. The two baselines differ by 8,000 bytes and 12.324 s,
@@ -872,6 +902,11 @@ At `59f8b584` the bridge grew by 15,368 bytes and took 0.640 s more
 to build. The standard I/O executable grew by 53,784 bytes and took
 6.948 s. This interval includes native rational powers and the legacy
 migration of monomial systems.
+
+At `e9e0e98a` the bridge grew by 69,152 bytes and took 0.237 s more.
+The standard I/O executable grew by 117,728 bytes and took 7.051 s.
+This interval includes radical towers, the parser correction for
+nested absolute values and factored Sturm chains.
 
 ### Real powers and indexed roots in the native library
 

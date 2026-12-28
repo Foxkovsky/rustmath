@@ -7,8 +7,27 @@
 use crate::ast::{
     BaseSet, CalcLine, CaseItem, Confidence, Constraint, Endpoint, Expr, Guard, IntegralSubst,
     LimitStepKind, Obligation, OdeStepKind, RootCheckItem, SignInterval, Step, StepDetail,
-    SubProof, VerifyFailure,
+    SubProof, SymbolId, VerifyFailure,
 };
+
+// Internal polynomial atoms deliberately use control-character prefixes.
+// Public ASTs may also be constructed without going through the parser.
+fn reserved_name(name: &SymbolId) -> bool {
+    name.as_str().chars().any(char::is_control)
+}
+pub(super) fn reserved_symbol(expr: &Expr) -> bool {
+    let own = match expr {
+        Expr::Symbol(name) | Expr::FuncCall { name, .. } | Expr::Sum { var: name, .. } => {
+            reserved_name(name)
+        }
+        Expr::Deriv { var, .. }
+        | Expr::Integral { var, .. }
+        | Expr::Limit { var, .. }
+        | Expr::EvalBar { var, .. } => var.as_ref().is_some_and(reserved_name),
+        _ => false,
+    };
+    own || crate::ast::binders::invalid_set_marker(expr) || expr.any_child(reserved_symbol)
+}
 
 /// Rejects any step when either side contains an unverifiable `Opaque` node.
 pub(crate) fn opaque_guard_verdict(
@@ -209,6 +228,7 @@ pub(crate) fn is_conclusion_obligation(obligation: &Obligation) -> bool {
             | Obligation::IdentityProof
             | Obligation::DomainFilter { .. }
             | Obligation::IntervalSignProof
+            | Obligation::RealOrder(_)
             | Obligation::ParametricCaseSplit
             | Obligation::SystemSubstitution
             | Obligation::NonlinearSystemProof

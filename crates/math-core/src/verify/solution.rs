@@ -245,7 +245,8 @@ pub(crate) fn check_answer(
             Answer::Identity(_) => None,
             _ => Some(VerifyFailure::IdentityUnproved),
         },
-        Obligation::IntervalSignProof => match answer {
+        Obligation::RealOrder(_) if matches!(answer, Answer::NoSolution { .. }) => None,
+        Obligation::IntervalSignProof | Obligation::RealOrder(_) => match answer {
             Answer::IntervalSet { .. } => None,
             _ => Some(VerifyFailure::IntervalSignMismatch),
         },
@@ -346,6 +347,7 @@ fn is_answer_step(step: &Step) -> bool {
                 | Obligation::IdentityProof
                 | Obligation::DomainFilter { .. }
                 | Obligation::IntervalSignProof
+                | Obligation::RealOrder(_)
                 | Obligation::ParametricCaseSplit
                 | Obligation::SystemSubstitution
                 | Obligation::NonlinearSystemProof
@@ -395,7 +397,9 @@ pub(crate) fn implication_closure(problem: &Expr, steps: &[Step]) -> Option<Veri
         let closed = steps[index + 1..]
             .iter()
             .any(|later| match &later.obligation {
-                Obligation::NoSolutionProof | Obligation::IntervalSignProof => true,
+                Obligation::NoSolutionProof
+                | Obligation::IntervalSignProof
+                | Obligation::RealOrder(_) => true,
                 Obligation::DomainFilter { .. } => !inequality,
                 _ => false,
             });

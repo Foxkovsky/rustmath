@@ -752,6 +752,29 @@ name does not acquire a certificate automatically. The transfer aims to
 compose smaller common primitives and retain only routes with distinct
 mathematical hypotheses.
 
+## Real covers in legacy traces
+
+`RealOrder` supplies the partition witness. The verifier rebuilds both
+operands in source order, checks the original domain, and replays the
+partition in `math-cert`. It obtains intervals from maximal runs of
+accepted cells, including individual points. A finite endpoint must
+equal the rational cut or annihilate its defining polynomial strictly
+inside the isolating interval. Conjugate roots cannot be exchanged.
+
+A chart can merge adjacent gaps only when their orders and the order
+at the intervening point all agree. A zero or hole may remain essential
+to the chart even when the answer includes the whole line. Each cut
+represents one distinct root on the square-free axis. The replay checks
+its sign, membership and availability without test samples.
+
+The logarithmic variant also carries intervals in an auxiliary
+coordinate. The verifier derives the substitution from the source,
+checks those intervals against the witness, and checks their full
+preimage with the log argument and base restrictions. This lift
+remains part of legacy verification. The checker certifies the real
+cover in that coordinate. The proof of the substitution belongs to
+the trace verifier.
+
 ## Legacy route inventory
 
 Source of truth: [`Obligation`](../crates/math-core/src/ast/obligation.rs).
@@ -763,7 +786,7 @@ targets, conclusion, alternatives, branch reports and confidence.
 | Family | Current obligations |
 |---|---|
 | Identities and equations | `ExprIdentity`, `EqAddSub`, `EqScale`, `Substitution`, `RootIsolation`, `NoSolutionProof`, `IdentityProof` |
-| Domains and order | `InequalityPreserved`, `ImplicationStep`, `ApplyInjective`, `DomainFilter`, `IntervalSignProof`, `ParametricCaseSplit` |
+| Domains and order | `InequalityPreserved`, `ImplicationStep`, `ApplyInjective`, `DomainFilter`, `IntervalSignProof`, `RealOrder`, `ParametricCaseSplit` |
 | Systems | `SystemEquivStep`, `SystemSubstitution`, `NonlinearSystemProof` |
 | Trigonometry | `TrigIdentity`, `TrigEquationProof`, `TrigInequalityProof` |
 | Calculus | `DerivativeCheck`, `DerivStep`, `ImplicitDerivCheck`, `GradientCheck`, `TaylorCheck`, `LimitCheck`, `LimitStep`, `IntegralStep`, `AntiderivativeCheck`, `AntiderivativeBackSubst`, `DefiniteIntegralCheck`, `FtcEvalBar`, `AreaCheck` |

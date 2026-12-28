@@ -5,6 +5,7 @@
 //! small structural budgets so untrusted input cannot exhaust memory.
 
 pub(crate) mod algebra_bridge;
+pub(crate) mod algebra_order;
 pub(crate) mod bivariate;
 pub(crate) mod elementary;
 pub(crate) mod exponential;

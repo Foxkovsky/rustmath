@@ -18,6 +18,14 @@ now builds without the historical schema and route implementations.
 Those remain in `math-cert-legacy` for the older certificate fixtures.
 See the [source inventory](MEASUREMENTS.md#checker-isolation) for counts.
 
+The legacy interval adapter now uses the native real cover for
+sums, quotients and nested square roots when the necessary answer
+boundaries are rational or quadratic. Higher-degree algebraic cuts
+can occur internally. A chart that would need an unrepresentable
+point may be absent. The native interface retains its exact root
+isolators. A logarithmic substitution in a legacy trace can carry
+the cover for its inner inequality.
+
 ## Implemented library layers
 
 - `math-kernel` stores immutable interned expressions, separate occurrence paths,

@@ -111,6 +111,21 @@ impl OdeStepKind {
     }
 }
 
+/// Complete real-line decomposition for an inequality or its log coordinate.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum RealOrderProof {
+    /// Compare the original operands.
+    Direct(math_cert::real::Witness),
+    /// Recover the logarithmic substitution from the original expressions.
+    Logarithm {
+        /// Cover of the inequality in the logarithmic coordinate.
+        witness: math_cert::real::Witness,
+        /// Checked interval boundaries used for the inverse image.
+        intervals: Vec<super::Interval>,
+    },
+}
+
 /// What `verify` must prove for a step.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
@@ -158,6 +173,8 @@ pub enum Obligation {
     },
     /// Interval sign proof on critical points.
     IntervalSignProof,
+    /// Order of the original operands on an independently checked real cover.
+    RealOrder(Box<RealOrderProof>),
     /// Complete parametric case split.
     ParametricCaseSplit,
     /// Row/substitution equivalence on a system.

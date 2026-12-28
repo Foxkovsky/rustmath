@@ -1,7 +1,10 @@
 //! End-to-end verification of odd and even nth-root radical inequalities.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use math_core::ast::{Answer, Bound, Confidence, Expr, Interval, MethodId, Opts};
+use math_core::ast::{
+    Answer, BaseSet, Bound, Confidence, Endpoint, Expr, Interval, MethodId, Obligation, Opts,
+    RealOrderProof, StepDetail,
+};
 use math_core::{parse_protocol, solve, to_expr, verify};
 
 fn solve_proved(input: &str) -> Vec<Interval> {
@@ -95,4 +98,173 @@ fn verifier_rejects_forged_intervals_on_odd_and_even_nth_root_inequalities() {
         *intervals = vec![Interval::new(Bound::neg_inf(), Bound::closed(Expr::int(79))).unwrap()];
     }
     assert!(!verify(&forged_even).passed());
+}
+
+#[test]
+fn arithmetic_with_several_radicals_respects_order_and_original_holes() {
+    let edge = |n| Bound::closed(Expr::int(n));
+    let open = |n| Bound::open(Expr::int(n));
+    for (input, lo, hi) in [
+        (
+            "{root({2},{x})+root({2},{x+3})<root({2},{2*x+7})}",
+            edge(0),
+            open(1),
+        ),
+        (
+            "{root({2},{2+root({2},{x})})>root({2},{x})}",
+            edge(0),
+            open(4),
+        ),
+        (
+            "{frac({1},{root({2},{x^2})-x})>0}",
+            Bound::neg_inf(),
+            open(0),
+        ),
+        (
+            "{frac({root({2},{x})},{root({2},{x})+root({2},{x+3})})>=frac({1},{3})}",
+            edge(1),
+            Bound::pos_inf(),
+        ),
+    ] {
+        assert_eq!(
+            solve_proved(input),
+            [Interval::new(lo, hi).unwrap()],
+            "{input}"
+        );
+    }
+}
+
+#[test]
+fn logarithmic_lift_keeps_the_order_proof_and_excluded_base() {
+    // t = log_2(x+1) gives 3/2 (t + 1/t) >= sqrt(3), exactly t > 0.
+    let input = "{log({8},{(x+1)^2})+3 log({x+1},{4})>=9^(frac({1},{4}))}";
+    assert_eq!(
+        solve_proved(input),
+        [Interval::new(Bound::open(Expr::int(0)), Bound::pos_inf()).unwrap()]
+    );
+}
+
+fn order_solution(input: &str) -> math_core::ast::Solution {
+    let source = to_expr(&parse_protocol(input).unwrap()).unwrap();
+    let result = solve(&source, &Opts::default()).unwrap();
+    assert!(verify(&result).passed(), "{input}");
+    assert_eq!(result.confidence, Confidence::Proved);
+    result
+}
+
+#[test]
+fn log_substitution_binds_every_coordinate_and_the_final_endpoint() {
+    let original = order_solution("{log({8},{(x+1)^2})+3 log({x+1},{4})>=9^(frac({1},{4}))}");
+    let nonnegative = Interval::new(Bound::closed(Expr::int(0)), Bound::pos_inf()).unwrap();
+    for change in 0..4 {
+        let mut forged = original.clone();
+        let step = forged.steps.last_mut().unwrap();
+        let Obligation::RealOrder(proof) = &mut step.obligation else {
+            panic!()
+        };
+        let RealOrderProof::Logarithm { witness, intervals } = proof.as_mut() else {
+            panic!()
+        };
+        match change {
+            0 => witness.points.clear(),
+            1 => intervals[0] = nonnegative.clone(),
+            2 => {
+                let Answer::IntervalSet {
+                    intervals: outer, ..
+                } = &mut forged.answer
+                else {
+                    panic!()
+                };
+                outer[0] = nonnegative.clone();
+            }
+            _ => forged.domain.constraints.clear(),
+        }
+        assert!(!verify(&forged).passed(), "accepted change {change}");
+    }
+}
+
+#[test]
+fn order_certificate_rejects_an_incomplete_cover_or_misleading_chart() {
+    let source = "{root({2},{x})+root({2},{x+3})<root({2},{2*x+7})}";
+    let original = order_solution(source);
+    for change in 0..9 {
+        let mut forged = original.clone();
+        let step = forged.steps.last_mut().unwrap();
+        let Obligation::RealOrder(proof) = &mut step.obligation else {
+            panic!()
+        };
+        let RealOrderProof::Direct(w) = proof.as_mut() else {
+            panic!()
+        };
+        let Some(StepDetail::SignChart {
+            points, intervals, ..
+        }) = &mut step.detail
+        else {
+            panic!()
+        };
+        match change {
+            0 => w.points.clear(),
+            1 => w.basis[0] = "5".to_owned(),
+            2 => points[0].is_pole ^= true,
+            3 => points[0].included ^= true,
+            4 => intervals[0].selected ^= true,
+            5 => intervals[0].test_point = Some(Expr::int(99)),
+            6 => intervals[0].upper = Endpoint::Finite(Expr::int(41)),
+            7 => {
+                forged.answer = Answer::NoSolution {
+                    base_set: BaseSet::Real,
+                }
+            }
+            _ => forged.domain.constraints.clear(),
+        }
+        assert!(!verify(&forged).passed(), "accepted change {change}");
+    }
+}
+
+#[test]
+fn logarithmic_inverse_rejects_an_unrelated_power_and_a_negative_endpoint() {
+    // The internal expression format puts the log argument first.
+    for rhs in ["3", "root2({5})"] {
+        let input = format!("{{log({{2}},{{x}})+log({{x}},{{2}})>={rhs}}}");
+        let sol = order_solution(&input);
+        for fake in [Expr::int(-1), Expr::int(3)] {
+            let mut forged = sol.clone();
+            let Answer::IntervalSet { intervals, .. } = &mut forged.answer else {
+                panic!()
+            };
+            // 3 cannot be inverted as a rational power of 2.
+            intervals[1] = Interval::new(Bound::closed(fake), Bound::pos_inf()).unwrap();
+            assert!(!verify(&forged).passed(), "{input}");
+        }
+    }
+}
+
+#[test]
+fn radical_order_checks_the_root_box_and_empty_set() {
+    let mut sol = order_solution("{root2({x})+root2({x+3})>root2({2*x+4})}");
+    // The two roots of 4x² + 12x - 1 are conjugates. Only one is in x >= 0.
+    let Answer::IntervalSet { intervals, .. } = &mut sol.answer else {
+        panic!()
+    };
+    let wrong = Expr::mul(vec![
+        Expr::int(-1),
+        Expr::add(vec![
+            Expr::int(3),
+            Expr::func(math_core::ast::FuncKind::Sqrt, vec![Expr::int(10)]),
+        ]),
+        Expr::pow(Expr::int(2), Expr::int(-1)),
+    ]);
+    intervals[0] = Interval::new(Bound::open(wrong), Bound::pos_inf()).unwrap();
+    assert!(!verify(&sol).passed());
+    let mut empty = order_solution("{root2({x})+root2({x+3})<root2({2*x+2})}");
+    assert!(matches!(empty.answer, Answer::NoSolution { .. }));
+    assert!(matches!(
+        empty.steps.last().unwrap().obligation,
+        Obligation::RealOrder(_)
+    ));
+    empty.answer = Answer::IntervalSet {
+        var: math_core::ast::SymbolId::new("x"),
+        intervals: vec![Interval::all_reals()],
+    };
+    assert!(!verify(&empty).passed());
 }

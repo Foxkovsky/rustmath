@@ -28,6 +28,7 @@ pub(crate) mod optimization;
 mod ord;
 pub(crate) mod parameter_opt;
 mod phase;
+pub(crate) mod real_order;
 pub(crate) mod reflection;
 mod report;
 mod step;
@@ -57,7 +58,7 @@ pub use m4_types::{
     SeriesCheckKind, SeriesConvergence, SeriesTestKind,
 };
 pub use node_type::{ALL_NODE_TYPES, CoreNodeType};
-pub use obligation::OdeStepKind;
+pub use obligation::{OdeStepKind, RealOrderProof};
 #[cfg(kani)]
 pub(crate) use ord::rank;
 pub use phase::PhaseId;

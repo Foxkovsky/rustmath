@@ -31,7 +31,7 @@ pub fn obligation_name(obligation: &Obligation) -> &'static str {
         Obligation::ImplicationStep => "implication_step",
         Obligation::ApplyInjective { .. } => "apply_injective",
         Obligation::DomainFilter { .. } => "domain_filter",
-        Obligation::IntervalSignProof => "interval_sign_proof",
+        Obligation::IntervalSignProof | Obligation::RealOrder(_) => "interval_sign_proof",
         Obligation::ParametricCaseSplit => "parametric_case_split",
         Obligation::SystemEquivStep => "system_equiv_step",
         Obligation::SystemSubstitution => "system_substitution",

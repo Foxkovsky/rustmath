@@ -13,6 +13,7 @@ use super::obligations_check::{
 };
 use super::tcb_gates::{
     calc_gate, check_opaque_guard, conclusion_obligation_allowed, detail_substeps_combo_allowed,
+    reserved_symbol,
 };
 use super::{
     calc_verify, comb_verify, complex_verify, conic_verify, diagnostics::dump_failure,
@@ -176,6 +177,7 @@ fn self_guarding(obligation: &Obligation) -> bool {
             | Obligation::ApplyInjective { .. }
             | Obligation::DomainFilter { .. }
             | Obligation::IntervalSignProof
+            | Obligation::RealOrder(_)
             | Obligation::NoSolutionProof
             | Obligation::NonlinearSystemProof
             | Obligation::DerivativeCheck
@@ -229,25 +231,6 @@ fn domain_violation(ctx: &VerificationContext<'_>, step: &Step) -> Option<Verify
         return None;
     }
     domain_check::check_domain(ctx.active_domain, &step.before, &step.after).err()
-}
-
-// Internal polynomial atoms deliberately use control-character prefixes.
-// Public ASTs may also be constructed without going through the parser.
-fn reserved_name(name: &SymbolId) -> bool {
-    name.as_str().chars().any(char::is_control)
-}
-fn reserved_symbol(expr: &Expr) -> bool {
-    let own = match expr {
-        Expr::Symbol(name) | Expr::FuncCall { name, .. } | Expr::Sum { var: name, .. } => {
-            reserved_name(name)
-        }
-        Expr::Deriv { var, .. }
-        | Expr::Integral { var, .. }
-        | Expr::Limit { var, .. }
-        | Expr::EvalBar { var, .. } => var.as_ref().is_some_and(reserved_name),
-        _ => false,
-    };
-    own || crate::ast::binders::invalid_set_marker(expr) || expr.any_child(reserved_symbol)
 }
 
 fn precheck_step(ctx: &VerificationContext<'_>, step: &Step) -> Option<VerifyFailure> {
@@ -436,6 +419,7 @@ fn check_step(ctx: &VerificationContext<'_>, step: &Step) -> Option<VerifyFailur
             }
             super::ineq_sys_verify::check_interval_sign_proof(ctx, Some(step))
         }
+        Obligation::RealOrder(w) => super::ineq_real::check(ctx, step, w),
         Obligation::IntervalSignProof => super::ineq_chart::check(ctx, step),
         Obligation::ParametricCaseSplit => param_verify::check_partition_ctx(ctx),
         Obligation::SystemEquivStep => system_verify::check_system_equiv_step(ctx, step),

@@ -37,11 +37,12 @@ and presentation data. Mathematical decisions stay in Rust.
 
 During transfer, the application and development tools also depend on
 `math-core`. No new library or protocol dependency may lead back to that
-dispatcher. During the transition the old polynomial adapter may call
-`math-algebra`. It converts exact numerator and denominator values and
-requests rational factors, square-free components and polynomial square
-roots. This one-way edge lets existing lessons share new algorithms before
-their presentation migrates. `math-cert` has no such dependency.
+dispatcher. The old polynomial adapter may call `math-algebra` and
+`math-kernel` for exact polynomial operations, elimination, and real
+covers. The validator rebuilds the operands from the original question,
+in the small program language of `math-cert`. It calls that checker
+directly. The legacy verifier cannot import the search adapter, and
+none of the new libraries depend on the legacy representation.
 
 The current checker builds in a [standalone workspace](CERTIFICATES.md#checker-isolation).
 Historical replay uses its exact arithmetic. Only development tests in

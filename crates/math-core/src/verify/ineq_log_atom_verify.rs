@@ -32,6 +32,42 @@ use super::obligations::VerificationContext;
 #[path = "ineq_log_atom_verify_rat.rs"]
 mod rat;
 
+/// The logarithm is reconstructed from the source. First check every
+/// submitted t-boundary. Then recompute the full preimage including holes.
+pub(super) fn check_cover(
+    problem: &Expr,
+    var: &SymbolId,
+    submitted: &[Interval],
+    witness: &math_cert::real::Witness,
+    intervals: &[Interval],
+) -> Option<()> {
+    let (op, l, r) = rel_parts(problem)?;
+    if op == RelOp::Eq || !has_var_log(problem, var) {
+        return None;
+    }
+    let spec = extract_spec(op, l, r, var)?;
+    super::ineq_real::check_coordinate(&spec.t_ineq, &spec.t_sym, witness, intervals)?;
+    if let Some(expected) = rat::expected_x_rational(&spec, intervals, var) {
+        return (expected == submitted).then_some(());
+    }
+    // A power of the unit need not be a quadratic surd. For x and x²
+    // we can instead invert the displayed powers exactly.
+    if !spec.extra_pos_exprs.is_empty() {
+        return None;
+    }
+    let x = Expr::Symbol(var.clone());
+    let square = spec.atom_u == Expr::pow(x.clone(), Expr::int(2));
+    let positive = if square {
+        positive_half(submitted)?
+    } else if spec.atom_u == x {
+        submitted
+    } else {
+        return None;
+    };
+    let inverse = inverse_intervals(&spec, positive, square)?;
+    super::ineq_real::check_coordinate(&spec.t_ineq, &spec.t_sym, witness, &inverse)
+}
+
 /// Independently verifies a single-atom log-substitution inequality.
 pub(super) fn check_log_atom_ineq(
     ctx: &VerificationContext<'_>,
@@ -126,8 +162,15 @@ fn collect_sqrt_guards(expr: &Expr, domain: &mut Domain) {
 }
 
 fn verify_direct_x_sq(spec: &LogAtomSpec, claimed: &[Interval]) -> Option<VerifyFailure> {
-    if !claimed.len().is_multiple_of(2) {
+    let Some(pos_half) = positive_half(claimed) else {
         return Some(VerifyFailure::IntervalSignMismatch);
+    };
+    verify_direct_x(spec, pos_half, true)
+}
+
+fn positive_half(claimed: &[Interval]) -> Option<&[Interval]> {
+    if !claimed.len().is_multiple_of(2) {
+        return None;
     }
     let half = claimed.len() / 2;
     let (neg_half, pos_half) = claimed.split_at(half);
@@ -135,10 +178,10 @@ fn verify_direct_x_sq(spec: &LogAtomSpec, claimed: &[Interval]) -> Option<Verify
         if !bounds_negated_match(neg_iv.lower(), pos_iv.upper())
             || !bounds_negated_match(neg_iv.upper(), pos_iv.lower())
         {
-            return Some(VerifyFailure::IntervalSignMismatch);
+            return None;
         }
     }
-    verify_direct_x(spec, pos_half, true)
+    Some(pos_half)
 }
 
 fn bounds_negated_match(neg_b: &Bound, pos_b: &Bound) -> bool {
@@ -156,24 +199,35 @@ fn bounds_negated_match(neg_b: &Bound, pos_b: &Bound) -> bool {
     }
 }
 
-fn verify_direct_x(
+fn inverse_intervals(
     spec: &LogAtomSpec,
     claimed: &[Interval],
     double_t: bool,
-) -> Option<VerifyFailure> {
+) -> Option<Vec<Interval>> {
     let mut t_raw = Vec::with_capacity(claimed.len());
     for iv in claimed {
         let lo = map_x_bound_to_t(iv.lower(), &spec.unit_rat, &spec.unit_pv, true, double_t)?;
         let hi = map_x_bound_to_t(iv.upper(), &spec.unit_rat, &spec.unit_pv, false, double_t)?;
         let Ok(t_iv) = Interval::new(lo, hi) else {
-            return Some(VerifyFailure::IntervalSignMismatch);
+            return None;
         };
         t_raw.push(t_iv);
     }
     if spec.need_u_neq_one && intervals_contain_zero(&t_raw) {
-        return Some(VerifyFailure::IntervalSignMismatch);
+        return None;
     }
     let Ok(t_ivs) = coalesce_intervals(t_raw, &Condition::empty()) else {
+        return None;
+    };
+    Some(t_ivs)
+}
+
+fn verify_direct_x(
+    spec: &LogAtomSpec,
+    claimed: &[Interval],
+    double_t: bool,
+) -> Option<VerifyFailure> {
+    let Some(t_ivs) = inverse_intervals(spec, claimed, double_t) else {
         return Some(VerifyFailure::IntervalSignMismatch);
     };
     let mut t_domain = Domain::real();
