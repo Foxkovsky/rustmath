@@ -228,8 +228,9 @@ pub(super) fn instantiate<'a>(
     arena: &mut Builder,
     symbols: &mut BTreeMap<&'a str, Id>,
     b: &mut Budget,
-) -> Result<Id> {
-    for binding in bindings {
+) -> Result<(Id, Vec<super::cover::Probe>)> {
+    let mut probes = Vec::new();
+    for (i, binding) in bindings.iter().enumerate() {
         b.work(1)?;
         let (name, value) = match binding {
             Binding::Explicit { row, target } => {
@@ -239,48 +240,60 @@ pub(super) fn instantiate<'a>(
             }
             Binding::Linear { column, rows } => {
                 let name = names[*column].as_str();
-                (
-                    name,
-                    super::pivot::eliminate(expr, name, rows, arena, symbols, b)?,
-                )
+                // A turn fixes the former parameter and makes this
+                // coordinate free, or constant on a deeper continuation.
+                if symbols.contains_key(name) {
+                    continue;
+                }
+                let (value, tests) = super::pivot::eliminate(expr, name, rows, arena, symbols, b)?;
+                b.reserve(2 * size_of::<super::cover::Probe>())?;
+                probes.push(super::cover::Probe {
+                    binding: i,
+                    column: *column,
+                    tests,
+                });
+                (name, value)
             }
         };
         symbols.insert(name, value);
     }
-    Ok(arena.import_with(expr, symbols, b)?)
+    Ok((arena.import_with(expr, symbols, b)?, probes))
 }
 
 /// Print explicit definitions in source form. For a joint binding the
 /// recomputed quotient is valid only on the separate projection domain.
 pub(super) fn describe(
     expr: &Expr,
-    bindings: &[Binding],
+    bindings: Option<&[Binding]>,
     request: &Request,
-    report: &math_cert::real::section::Report,
+    report: &math_cert::real::section::Chart,
     labels: &[String],
     b: &mut Budget,
 ) -> Result<(super::SectionSpace, String)> {
     let coordinate = &labels[report.coordinate];
-    b.reserve(bindings.len().saturating_mul(size_of::<String>()))?;
-    let mut definitions = Vec::with_capacity(bindings.len());
-    for binding in bindings {
-        let (name, rhs) = match binding {
-            Binding::Explicit { row, target } => {
+    let n = labels.len() - 1;
+    b.reserve(n.saturating_mul(size_of::<String>()))?;
+    let mut definitions = Vec::with_capacity(n);
+    let quotient = |column: usize, b: &mut Budget| -> Result<_> {
+        let values = report
+            .graph
+            .as_ref()
+            .ok_or(Error::Invariant("no graph coordinates"))?;
+        let x = &request.variables[report.coordinate];
+        let value = super::project::graph_value(&values[column], b)?.value_expr(x, b)?;
+        Ok((labels[column].clone(), crate::latex(&value, b)?))
+    };
+    for i in 0..n {
+        let (name, rhs) = match bindings.map(|v| &v[i]) {
+            Some(Binding::Explicit { row, target }) => {
                 let (l, r) = equation(expr, *row, *target)?;
                 (
                     crate::latex(&expr.at(l)?, b)?,
                     crate::latex(&expr.at(r)?, b)?,
                 )
             }
-            Binding::Linear { column, .. } => {
-                let values = report
-                    .graph
-                    .as_ref()
-                    .ok_or(Error::Invariant("no graph coordinates"))?;
-                let x = &request.variables[report.coordinate];
-                let value = super::project::graph_value(&values[*column], b)?.value_expr(x, b)?;
-                (labels[*column].clone(), crate::latex(&value, b)?)
-            }
+            Some(Binding::Linear { column, .. }) => quotient(*column, b)?,
+            None => quotient(if i >= report.coordinate { i + 1 } else { i }, b)?,
         };
         b.reserve((name.len() + rhs.len() + 3).saturating_mul(3))?;
         definitions.push(format!("{name}={rhs}"));

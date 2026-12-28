@@ -135,7 +135,9 @@ pub(super) fn eliminate<'a>(
     arena: &mut Builder,
     symbols: &mut BTreeMap<&'a str, Id>,
     b: &mut Budget,
-) -> Result<Id> {
+) -> Result<(Id, Vec<Id>)> {
+    b.reserve(rows.len().saturating_mul(2 * size_of::<Id>()))?;
+    let mut tests = Vec::with_capacity(rows.len() * 2);
     let mut sum = None;
     for &row in rows {
         let (l, r) = equation(expr, row, Side::Left)?;
@@ -147,6 +149,7 @@ pub(super) fn eliminate<'a>(
         };
         let constant = at("0")?;
         let next = at("1")?;
+        tests.extend([constant, next]);
         let slope = arena.call(op::SUB, &[next, constant], b)?;
         if rows.len() == 1 {
             sum = Some((slope, constant));
@@ -164,5 +167,5 @@ pub(super) fn eliminate<'a>(
     }
     let (s, t) = sum.ok_or(Error::Invariant("empty elimination group"))?;
     let num = arena.call(op::NEG, &[t], b)?;
-    Ok(arena.call(op::DIV, &[num, s], b)?)
+    Ok((arena.call(op::DIV, &[num, s], b)?, tests))
 }

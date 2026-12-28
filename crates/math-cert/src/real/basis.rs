@@ -19,32 +19,45 @@ pub(super) struct Line {
 }
 
 impl Line {
-    /// Exclude simultaneous zeros on the domain *before* elimination.
-    /// A factor absent from the submitted basis must have no real roots.
-    /// This also handles a zero slope and an inconsistent constant term.
-    pub(super) fn exclude_common(&self, p: &[Q], valid: &[bool], m: &mut Meter<'_>) -> Result<()> {
+    /// Locate every simultaneous zero before elimination. A factor outside
+    /// the submitted cover must have no real roots. A free fiber over an
+    /// interval or a non-rational point has no certificate in this route.
+    pub(super) fn common_points(
+        &self,
+        p: &[Q],
+        valid: &[bool],
+        m: &mut Meter<'_>,
+    ) -> Result<Vec<Q>> {
         m.pay(valid.len(), 0)?;
         if p.len() == 1 || !valid.iter().any(|ok| *ok) {
-            return Ok(());
+            return Ok(vec![]);
         }
-        if p.is_empty() {
-            return Err(CertError::IncompleteCasePartition);
+        let signs = if p.is_empty() {
+            m.pay(valid.len(), valid.len())?;
+            vec![0; valid.len()]
+        } else {
+            let roots = m.square_free(p)?;
+            m.coefficients(self.basis.len())?;
+            m.coefficients(roots.len())?;
+            let covered = m.gcd(self.basis.clone(), roots.clone())?;
+            let rest = m.divide(&roots, &covered)?.0;
+            if rest.len() > 1 && root_count(&rest, m)? != 0 {
+                return Err(CertError::IncompleteCasePartition);
+            }
+            self.signs(&covered, m)?
+        };
+        let mut points = Vec::new();
+        for (i, (s, ok)) in signs.into_iter().zip(valid).enumerate() {
+            if s != 0 || !ok {
+                continue;
+            }
+            let Some(Position::Rational(r)) = self.cells.get(i).filter(|_| i % 2 == 1) else {
+                return Err(CertError::IncompleteCasePartition);
+            };
+            m.pay(1, 2 * size_of::<Q>())?;
+            points.push(r.clone());
         }
-        let roots = m.square_free(p)?;
-        m.coefficients(self.basis.len())?;
-        m.coefficients(roots.len())?;
-        let covered = m.gcd(self.basis.clone(), roots.clone())?;
-        let rest = m.divide(&roots, &covered)?.0;
-        if (rest.len() > 1 && root_count(&rest, m)? != 0)
-            || self
-                .signs(&covered, m)?
-                .into_iter()
-                .zip(valid)
-                .any(|(s, ok)| *ok && s == 0)
-        {
-            return Err(CertError::IncompleteCasePartition);
-        }
-        Ok(())
+        Ok(points)
     }
 
     pub(super) fn check(witness: &Witness, m: &mut Meter<'_>) -> Result<Self> {

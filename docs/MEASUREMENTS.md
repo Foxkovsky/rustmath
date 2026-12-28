@@ -235,6 +235,29 @@ sets and 3,102 refined cells. All 7,680 mutations were rejected. A further
 also repeated without discrepancies. These measurements apply to the
 generated families, with no claim about arbitrary nonlinear systems.
 
+## Disjoint charts at exceptional parameters
+
+The three preceding release runs repeated with 2,146 explicit, 1,950
+affine and 630 joint questions. The 60 formerly refused single rows
+`(x-h)(y-L)/(x-q)=0` now include the entire vertical line at `h`. The
+75 cases requiring an irrational split still returned errors. Replaying
+the new 60 proofs after deleting their branches failed in every case.
+
+A separate run with seed `0x5e97611` used 35 rational tuples in
+`(x-p)^m (x-q)^n (y-ax-b)/(x-r)=0`. The reference projected out `p,q,r`
+on the regular graph and kept two independent verticals. It compared
+the printed sets on a SymPy-refined axis, checked exact vectors and tested
+both directions of implications with holes. For bounds on
+`(x²-h²)(y-x)=0` under `x²≤z` and `(y-x)²≤d`, the reference compared
+`√z` with `h+√d`. It also checked the corresponding open limits.
+
+Other families tied algebraic extrema on two different parameter axes,
+deleted each optimizer separately and used three nested splits in four
+variables. In total, all 647 new questions replayed across 2,021 charts.
+Checks included 804 endpoint results and 472 exact vectors. All 9,058
+mutations of the question or branch record were rejected. The permanent
+tests exercise the same failure modes without an external reference.
+
 ## Parameter extrema in the legacy engine
 
 Replacing four paths for quadratic constraints reduced `math-core` from
@@ -374,6 +397,10 @@ bytes. The standalone build ran 11 linear and 39 real-line tests.
 Joint elimination raised this to 4,002 production lines and 5,387,266
 bytes. The same 23 packages sufficed. The standalone build ran 11
 linear and 42 real-line tests.
+
+Disjoint charts raised this to 4,309 production lines and 5,625,018
+bytes. The standalone build ran 11 linear and 48 real-line tests,
+with the same 23 packages.
 
 Reproduce current counts using `make layers` and archive size with
 `cargo build --release --locked -p math-cert` followed by the byte count

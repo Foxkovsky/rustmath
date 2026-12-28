@@ -30,11 +30,11 @@ tools! {
     "capabilities": "List supported mathematics, input notation, limits and examples. All formulas are LaTeX.", [], [];
     "parse": "Inspect canonical LaTeX and syntactic names before relying on an interpretation.", ["expression"], [];
     "evaluate": "Evaluate a LaTeX program. Optionally supply at for a checked rational function value at a real point. Copy one of solution_points from solve. Proofs cover only the expanded claims.", ["expression"], ["at"];
-    "check_equivalence": "Compare two LaTeX values or predicates. Strict includes domains. Solutions compares true sets. Implies checks left to right. For an affine line, point or rational graph supply section and variables.", ["left","right"], ["goal","section","variables"];
+    "check_equivalence": "Compare two LaTeX values or predicates. Strict includes domains. Solutions compares true sets. Implies checks left to right. Supply section and variables to compare on a point, a line or a union of rational graphs.", ["left","right"], ["goal","section","variables"];
     "verify_step": "Check a LaTeX transition and its optional typed justification separately. Inspect accepted and any pending reverse check. Use review=diagnose or repair to inspect a failure.", ["left","right"], ["goal","reason","review"];
     "verify_chain": "Check a derivation. Node 0 is start. Each step references an earlier node. Give when guards for all siblings and filter after generating candidates.", ["start","steps"], ["answer","goal","review"];
-    "find_counterexample": "Refute a claim with an exact real witness or provide the checked result over the requested domain. Default goal is strict. Use section and variables for a line, point or rational graph.", ["left","right"], ["goal","section","variables"];
-    "solve": "Find all real solutions of a LaTeX predicate. Include solution_points for reusable finite roots. For a rational affine system give variables in order and an equality, cases or augmented matrix [A | b]. Use section and variables for a predicate on a line, point or rational graph.", ["expression"], ["variables","section"];
+    "find_counterexample": "Refute a claim with an exact real witness or provide the checked result over the requested domain. Default goal is strict. Use section and variables for a line, point or union of rational graphs.", ["left","right"], ["goal","section","variables"];
+    "solve": "Find all real solutions of a LaTeX predicate. Include solution_points for reusable finite roots. For a rational affine system give variables in order and an equality, cases or augmented matrix [A | b]. Use section and variables for a predicate on a line, point or union of rational graphs.", ["expression"], ["variables","section"];
     "simplify": "Normalize a rational expression and retain all nonzero conditions. Check domain and equality independently.", ["expression"], [];
     "transform": "Check a proposed guarded rewrite. Supply the original left, candidate right and optional guards in LaTeX.", ["left","right"], ["guards"];
     "differentiate": "Differentiate a rational function on its original real domain or verify a candidate with its guards. See both the domain and value obligations.", ["expression"], ["candidate","guards"];
@@ -220,7 +220,7 @@ fn property(key: &str, tool: &str) -> Value {
         "session" => text("Explicit session handle issued by this process"),
         "snapshot" => text("Snapshot handle for fork, restore or close"),
         "section" => text(
-            "LaTeX equality or cases defining a rational graph over one coordinate by assignments or jointly linear equations in each next variable, or an affine system with at most one free coordinate (also accepts an augmented matrix). All rows restrict the projected domain. Read sets in the displayed coordinate.",
+            "LaTeX equality, cases or an affine augmented matrix. Assignments and jointly linear rows can define one or more disjoint rational graphs. At a rational exceptional point the next variable becomes free. Each chart has its own coordinate and domain. Global decisions and bounds use every chart.",
         ),
         "variables" => json!({"type":"array","minItems":1,"uniqueItems":true,
             "items":text("One free name in LaTeX"),

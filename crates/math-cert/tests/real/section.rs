@@ -35,6 +35,7 @@ fn line() -> Certificate {
         inputs: vec![program(vec![x(), y(), apply(Op::Multiply, &[0, 1])])],
     };
     Certificate {
+        branches: Vec::new(),
         version: real::VERSION,
         request,
         projection: Projection::Affine {
@@ -69,8 +70,10 @@ fn affine(c: &mut Certificate) -> Result<(&mut linear::Report, &mut linear::Witn
     }
 }
 
-fn replay(c: &Certificate) -> Result<section::Report> {
-    section::verify(&c.request, c, Limits::default())
+fn replay(c: &Certificate) -> Result<section::Chart> {
+    let mut result = section::verify(&c.request, c, Limits::default())?;
+    assert_eq!(result.charts.len(), 1);
+    result.charts.pop().ok_or(CertError::InvalidTargetArity)
 }
 
 #[test]

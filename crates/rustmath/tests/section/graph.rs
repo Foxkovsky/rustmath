@@ -15,16 +15,19 @@ fn the_system_premises_and_objective_have_distinct_domains() -> Result<()> {
     let q = Query::sign("1/(y-3)");
     let locus = "y=(x^2-1)/(x-1)";
     let r = s.on_section(q, locus, XY, b)?;
-    assert_eq!(r.conclusion().coordinate, "x");
-    assert!(matches!(r.conclusion().space, SectionSpace::Graph { .. }));
-    let SectionResult::Real(a) = &r.conclusion().result else {
+    assert_eq!(r.conclusion().single()?.coordinate, "x");
+    assert!(matches!(
+        r.conclusion().single()?.space,
+        SectionSpace::Graph { .. }
+    ));
+    let SectionResult::Real(a) = &r.conclusion().single()?.result else {
         return Err(Error::Invariant("expected signs"));
     };
     assert_ne!(
-        r.conclusion().projection_domain,
-        r.conclusion().admissible_domain
+        r.conclusion().single()?.projection_domain,
+        r.conclusion().single()?.admissible_domain
     );
-    assert_ne!(a.domain, r.conclusion().admissible_domain);
+    assert_ne!(a.domain, r.conclusion().single()?.admissible_domain);
     for (x, y) in [(-1, Some(0)), (1, None), (2, Some(3))] {
         let p = r.lift(&Rational::from(x).into(), b)?;
         assert_eq!(p.is_some(), y.is_some());
@@ -72,7 +75,7 @@ fn deleted_values_and_all_ties_are_reported_in_original_coordinates() -> Result<
             let b = &mut Budget::new(Limits::BATCH);
             let s = Session::default().assuming(r"y\le 4", b)?;
             let r = s.on_section(q, curve, &order, b)?;
-            assert_eq!(r.conclusion().coordinate, "x");
+            assert_eq!(r.conclusion().single()?.coordinate, "x");
             let point = |x: i64| {
                 order
                     .map(|n| match n {
@@ -158,8 +161,8 @@ fn the_deleted_vertex_is_an_unattained_bound() -> Result<()> {
     let section = r"\begin{cases}y=(2-x)/(x+1)\\x=(2-y)/(y+1)\\z=(x-y)^4/(x-y)^2\end{cases}";
     for order in [["x", "y", "z"], ["y", "x", "z"]] {
         let r = s.on_section(SectionQuery::Bounds("z"), section, &order, b)?;
-        assert_eq!(r.conclusion().coordinate, order[0]);
-        let SectionResult::Bounds(a) = &r.conclusion().result else {
+        assert_eq!(r.conclusion().single()?.coordinate, order[0]);
+        let SectionResult::Bounds(a) = &r.conclusion().single()?.result else {
             return Err(Error::Invariant("missing range"));
         };
         let Bounds::Nonempty {
@@ -191,10 +194,9 @@ fn the_agenda_retries_a_different_coordinate_and_keeps_every_row() -> Result<()>
     let system = r"\begin{cases}x=yz\\y=x^2\\z=x+1\end{cases}";
     // Starting from y cannot bind z. The residual x=x²(x+1) has three zeros.
     let r = s.on_section(Query::solve("1=1"), system, &["y", "x", "z"], b)?;
-    assert_eq!(r.conclusion().coordinate, "x");
+    assert_eq!(r.conclusion().single()?.coordinate, "x");
     assert_eq!(r.finite_solutions(b)?.map(|v| v.len()), Some(3));
     for (sys, variables) in [
-        ("xy=x", XY),
         (r"\begin{cases}y=1/z\\z=1/y\end{cases}", XYZ),
         ("y^2=x^2", XY),
     ] {

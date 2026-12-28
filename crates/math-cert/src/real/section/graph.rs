@@ -3,6 +3,8 @@
 //! the domain, including rows which become identities with holes.
 
 mod pivot;
+mod start;
+pub(super) use start::Start;
 
 use super::super::{
     Op, Program, State, Term,
@@ -161,15 +163,15 @@ fn binding<'a>(
     bind: &Binding,
     used: &mut [bool],
     m: &mut Meter<'_>,
-) -> Result<(&'a str, Scalar)> {
+) -> Result<(&'a str, Scalar, Vec<Q>)> {
     match bind {
         Binding::Linear {
             column,
             rows: selected,
         } => {
             let name = names.get(*column).ok_or(CertError::InvalidTargetArity)?;
-            let s = pivot::solve(eval, axis, name, rows, selected, used, m)?;
-            Ok((name, s))
+            let (s, roots) = pivot::solve(eval, axis, name, rows, selected, used, m)?;
+            Ok((name, s, roots))
         }
         Binding::Explicit { row, target } => {
             let [l, r] = take_row(rows, *row, used)?;
@@ -183,18 +185,25 @@ fn binding<'a>(
             let Value::Scalar(s) = eval.read(rhs, axis, m)? else {
                 return Err(CertError::UnsupportedOperator);
             };
-            Ok((name, s.duplicate(m)?))
+            Ok((name, s.duplicate(m)?, vec![]))
         }
     }
+}
+
+pub(super) struct ProjectionResult<'a> {
+    pub axis: Axis<'a>,
+    pub values: Vec<Coordinate>,
+    pub children: Vec<Start<'a>>,
 }
 
 pub(super) fn check<'a>(
     system: &'a linear::Request,
     coordinate: usize,
     bindings: &[Binding],
+    start: Option<Start<'a>>,
     line: &Line,
     m: &mut Meter<'_>,
-) -> Result<(Axis<'a>, Vec<Coordinate>)> {
+) -> Result<ProjectionResult<'a>> {
     let names = system.indices(m)?;
     let free = system
         .variables
@@ -211,12 +220,17 @@ pub(super) fn check<'a>(
         values: BTreeMap::from([(free.as_str(), t)]),
         valid: vec![true; line.len()],
     };
-    let terms = &system.input.terms;
-    let mut eval = Evaluator::new(terms, line, m)?;
-    m.pay(rows.len(), rows.len())?;
-    let mut used = vec![false; rows.len()];
-    for bind in bindings {
-        let (name, s) = binding(
+    let mut eval = Evaluator::new(&system.input.terms, line, m)?;
+    let (begin, mut used) = match start {
+        Some(s) => s.specialize(&mut axis, line, m)?,
+        None => {
+            m.pay(rows.len(), rows.len())?;
+            (0, vec![false; rows.len()])
+        }
+    };
+    let mut children = Vec::new();
+    for (i, bind) in bindings.iter().enumerate().skip(begin) {
+        let (name, s, roots) = binding(
             &mut eval,
             &axis,
             &system.variables,
@@ -226,9 +240,15 @@ pub(super) fn check<'a>(
             m,
         )?;
         m.pay(name.len(), 0)?;
-        let (&name, _) = names
+        // The linear request reserves index zero for its constant.
+        let (&name, &column) = names
             .get_key_value(name)
             .ok_or(CertError::InvalidTargetArity)?;
+        // Freeze the prefix before inserting this quotient. Its poles
+        // include the points where another coordinate is free.
+        for r in roots {
+            children.push(Start::new(&axis, i, column - 1, r, &used, m)?);
+        }
         let Axis::Graph { values, valid } = &mut axis else {
             return Err(CertError::RouteMismatch);
         };
@@ -237,8 +257,12 @@ pub(super) fn check<'a>(
             return Err(CertError::InvalidTargetArity);
         }
     }
-    let coordinates = finish(&mut eval, &mut axis, &system.variables, m)?;
-    Ok((axis, coordinates))
+    let values = finish(&mut eval, &mut axis, &system.variables, m)?;
+    Ok(ProjectionResult {
+        axis,
+        values,
+        children,
+    })
 }
 
 fn intersect(valid: &mut [bool], value: &Value, m: &mut Meter<'_>) -> Result<()> {

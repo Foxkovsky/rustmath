@@ -2,9 +2,14 @@
 //! equations, question and premises are replayed independently of the
 //! univariate programs used during search.
 
+mod cover;
 mod graph;
 mod pivot;
 mod project;
+mod union;
+pub use union::{
+    SectionBound, SectionBounds, SectionConclusion, SectionCounterexample, SectionUnion,
+};
 
 use crate::{
     BoundsConclusion, Budget, Conclusion, Error, Expr, Goal, LinearSpace, Mode, Query, Result,
@@ -69,7 +74,7 @@ pub enum SectionSpace {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
-pub struct SectionConclusion {
+pub struct SectionChart {
     /// Every region, root and counterexample below is expressed in
     /// this original coordinate. A point or empty space uses column zero.
     pub coordinate: String,
@@ -83,10 +88,10 @@ pub struct SectionConclusion {
     #[serde(flatten)]
     pub result: SectionResult,
     #[serde(skip)]
-    checked: Report,
+    checked: section::Chart,
 }
 
-impl SectionConclusion {
+impl SectionChart {
     /// Recomputed cell table in the projected coordinate.
     pub fn outcome(&self) -> &Outcome {
         &self.checked.outcome
@@ -104,8 +109,8 @@ pub type CheckedSection = proof::Replayed<SectionStatement, SectionConclusion, C
 
 impl Session {
     /// Bind an explicit ordered coordinate list to a system and restrict the
-    /// current assumptions and question to its solution space. The projection
-    /// is bijective, including at a single solution or for an empty system.
+    /// current assumptions and question to its solution space. Disjoint charts each
+    /// use a single original coordinate to identify every point exactly once.
     pub fn on_section<'a>(
         &self,
         query: impl Into<SectionQuery<'a>>,
@@ -185,6 +190,11 @@ impl Session {
         inputs: &[Expr],
         b: &mut Budget,
     ) -> Result<(Certificate, Report)> {
+        let builder = cover::Proposal {
+            source: self,
+            equation,
+            inputs,
+        };
         let proposal = match linear::propose(equation, &request.system, b) {
             Ok((space, rank)) => Ok(Projection::Affine { space, rank }),
             Err(Error::Unsupported(_)) => graph::propose(&request.system, b),
@@ -192,64 +202,42 @@ impl Session {
         };
         match proposal {
             Ok(projection) => {
-                let proof = self.section_evidence(request, equation, inputs, projection, b)?;
+                let proof = builder.evidence(request, projection, false, b)?;
                 let report = replay(&proof.request, &proof, b)?;
                 return Ok((proof, report));
             }
             Err(Error::Unsupported(_)) => {}
             Err(e) => return Err(e),
         }
-        // A non-unique fiber can obstruct just one orientation. All
-        // attempts spend the same budget, including rejected witnesses.
+        // Prefer a single free coordinate when another orientation permits
+        // one. A remaining common zero needs its own proved chart.
+        let mut candidates = Vec::new();
         for j in 0..request.system.variables.len() {
             let Some(projection) = pivot::plan(&request.system, j, b)? else {
                 continue;
             };
-            let proof = self.section_evidence(request, equation, inputs, projection, b)?;
+            let proof = builder.evidence(request, projection, false, b)?;
             match replay(&proof.request, &proof, b) {
                 Ok(report) => return Ok((proof, report)),
                 Err(Error::Evidence(crate::CertError::IncompleteCasePartition)) => {
-                    request = proof.request
+                    request = proof.request;
+                    b.reserve(2 * size_of::<Projection>())?;
+                    candidates.push(proof.projection);
+                }
+                Err(e) => return Err(e),
+            }
+        }
+        for projection in candidates {
+            let proof = builder.evidence(request, projection, true, b)?;
+            match replay(&proof.request, &proof, b) {
+                Ok(report) => return Ok((proof, report)),
+                Err(Error::Evidence(crate::CertError::IncompleteCasePartition)) => {
+                    request = proof.request;
                 }
                 Err(e) => return Err(e),
             }
         }
         Err(graph::NO_GRAPH)
-    }
-
-    fn section_evidence(
-        &self,
-        request: Request,
-        equation: &Expr,
-        inputs: &[Expr],
-        projection: Projection,
-        b: &mut Budget,
-    ) -> Result<Certificate> {
-        let (projected, terms) =
-            project::substitute(self, &request.system, equation, &projection, inputs, b)?;
-        let (witness, claim) = match request.task {
-            Task::Bounds => {
-                let table = projected.variation_table(&terms[0], b)?;
-                let range = bounds::propose(&terms[0], &table, b)?;
-                (table.witness, Claim::Bounds { range })
-            }
-            Task::Real { goal } => {
-                let c = projected.real_evidence(goal, &terms, b)?;
-                (
-                    c.witness,
-                    Claim::Real {
-                        decision: c.report.decision,
-                    },
-                )
-            }
-        };
-        Ok(Certificate {
-            version: real::VERSION,
-            request,
-            projection,
-            witness,
-            claim,
-        })
     }
 
     fn finish_section(
@@ -262,25 +250,24 @@ impl Session {
     ) -> Result<CheckedSection> {
         let request = &evidence.request;
         let variables = linear::labels(&request.system, b)?;
-        let coordinate = variables[checked.coordinate].clone();
-        let (space, parametrization) = match &evidence.projection {
-            Projection::Affine { space, rank } => {
-                let (space, text) = linear::describe(&variables, space, rank, b)?;
-                (SectionSpace::Linear(space), text)
-            }
-            Projection::Graph { bindings, .. } => {
-                graph::describe(equation, bindings, &request.system, &checked, &variables, b)?
-            }
-        };
-        let line = present::Line::render(&checked.domain, &evidence.witness.points, b)?;
-        let projection_domain = line.region(|_, v| *v, b)?;
-        let admissible_domain = line.region(
-            |i, _| match &checked.outcome {
-                Outcome::Real(r) => r.cells[i].admitted,
-                Outcome::Bounds(r) => r.cells[i].admitted,
-            },
-            b,
+        b.reserve(
+            checked
+                .charts
+                .len()
+                .saturating_mul(size_of::<SectionChart>()),
         )?;
+        let mut charts = Vec::with_capacity(checked.charts.len());
+        for (i, chart) in checked.charts.into_iter().enumerate() {
+            charts.push(render_chart(
+                equation,
+                &evidence,
+                &variables,
+                i,
+                chart,
+                bind::predicate(&inputs[0]),
+                b,
+            )?);
+        }
         let statement = SectionStatement {
             mode: request.system.mode,
             variables,
@@ -290,34 +277,73 @@ impl Session {
             right: inputs.get(1).map(|x| latex(x, b)).transpose()?,
             assumptions: self.premises_latex(b)?,
         };
-        let result = describe(&evidence, &checked, bind::predicate(&inputs[0]), b)?;
+        let result = union::conclude(&evidence, charts, checked.summary, b)?;
         b.check()?;
-        Ok(CheckedSection::from_replay(
-            statement,
-            SectionConclusion {
-                coordinate,
-                space,
-                parametrization,
-                projection_domain,
-                admissible_domain,
-                result,
-                checked,
-            },
-            evidence,
-        ))
+        Ok(CheckedSection::from_replay(statement, result, evidence))
     }
 }
 
-fn describe(
+fn render_chart(
+    equation: &Expr,
     evidence: &Certificate,
-    report: &Report,
+    variables: &[String],
+    i: usize,
+    chart: section::Chart,
+    predicate: bool,
+    b: &mut Budget,
+) -> Result<SectionChart> {
+    let request = &evidence.request;
+    let (witness, claim) = evidence
+        .chart(i)
+        .ok_or(Error::Invariant("missing chart evidence"))?;
+    let coordinate = variables[chart.coordinate].clone();
+    let (space, parametrization) = match &evidence.projection {
+        Projection::Affine { space, rank } => {
+            let (space, text) = linear::describe(variables, space, rank, b)?;
+            (SectionSpace::Linear(space), text)
+        }
+        Projection::Graph { bindings, .. } => graph::describe(
+            equation,
+            if i == 0 { Some(bindings) } else { None },
+            &request.system,
+            &chart,
+            variables,
+            b,
+        )?,
+    };
+    let line = present::Line::render(&chart.domain, &witness.points, b)?;
+    let projection_domain = line.region(|_, v| *v, b)?;
+    let admissible_domain = line.region(
+        |j, _| match &chart.outcome {
+            Outcome::Real(r) => r.cells[j].admitted,
+            Outcome::Bounds(r) => r.cells[j].admitted,
+        },
+        b,
+    )?;
+    let result = describe(request.task, claim, witness, &chart, predicate, b)?;
+    Ok(SectionChart {
+        coordinate,
+        space,
+        parametrization,
+        projection_domain,
+        admissible_domain,
+        result,
+        checked: chart,
+    })
+}
+
+fn describe(
+    task: Task,
+    claim: &Claim,
+    witness: &real::Witness,
+    report: &section::Chart,
     predicate: bool,
     b: &mut Budget,
 ) -> Result<SectionResult> {
     let empty = !report.domain.iter().any(|ok| *ok);
-    match (evidence.request.task, &evidence.claim, &report.outcome) {
+    match (task, claim, &report.outcome) {
         (Task::Real { goal }, Claim::Real { .. }, Outcome::Real(r)) => {
-            let mut answer = present::project(goal, r, &evidence.witness, predicate, b)?;
+            let mut answer = present::project(goal, r, witness, predicate, b)?;
             if empty {
                 if matches!(goal, Goal::Solve | Goal::Sign) {
                     answer.status = Status::Certified;
@@ -327,7 +353,7 @@ fn describe(
             Ok(SectionResult::Real(answer))
         }
         (Task::Bounds, Claim::Bounds { range }, Outcome::Bounds(r)) => {
-            let mut answer = bounds::conclude(range, &evidence.witness, r, b)?;
+            let mut answer = bounds::conclude(range, witness, r, b)?;
             if empty {
                 answer.status = Status::Certified;
                 answer.reason = Some("inconsistent_system");

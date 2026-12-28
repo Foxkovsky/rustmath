@@ -430,20 +430,46 @@ original equalities in already established coordinates. Extra assumptions
 and the question must stay outside this step. On this domain, all
 coefficients vanish together exactly at the real zeros of the GCD of
 their numerators. A zero polynomial GCD leaves the entire domain free.
-Replay rejects a free fiber before dividing. Real roots missing from the
-submitted grid cannot be hidden by choosing only favorable samples.
-Replay checks the GCD against the grid basis and counts real roots of the
-remaining square-free factor with Sturm's theorem.
+Replay intersects the GCD with the grid basis and counts real roots
+of the remaining square-free factor by Sturm's theorem. No such root
+can be omitted. On the allowed mask, each simultaneous zero must be an
+explicit rational point. A free fiber over an interval or a required
+split at an isolated irrational parameter fails this route.
 
 Every solution satisfies `S y = -T` for `S = Σ A_i²` and `T = Σ A_i B_i`.
-At a zero of `S` every slope vanishes. The common-zero check then gives
-a nonzero intercept, so this parameter is impossible. Else use `-T/S`,
-or `-B/A` for a single row. The normal equation alone would admit a
-spurious midpoint for two incompatible equations. Replay therefore
-checks every original equality after substitution. The ordered-field
-theorem `eliminate` in [Section.lean](../formal/lean/Section.lean) proves
-the local equivalence for a list of coefficient pairs under the common-zero
-precondition. It assumes coefficient extraction and domain checks.
+At a zero of `S` every slope vanishes. A nonzero intercept rules out
+the parameter. If all intercepts also vanish, the entire fiber survives
+this binding. For `S≠0` use `-T/S`, or `-B/A` for a single row. The
+normal equation alone would allow a spurious midpoint for two
+incompatible equations. Replay checks every original equality after
+substitution. The ordered-field theorems `eliminate`, `partition` and
+`singularNorm` in [Section.lean](../formal/lean/Section.lean) establish
+these alternatives given coefficient extraction and domain checks.
+
+Each free fiber creates a chart with the newly bound variable as
+coordinate. Before division, evaluate the entire prefix at that rational
+point. Carry forward those exact values, the used rows and the position
+of the next binding. Begin a fresh line with empty expression caches.
+The parent omits that parameter, including the point where a simplified
+quotient might have met the fiber. Theorems `cover` and `disjointFibers`
+justify the local split using the inverse laws of the prefix chart.
+
+Replay reconstructs the queue breadth first in binding order and then
+in increasing parameter order. The original chart has index zero.
+Each entry of `branches` identifies the expected `parent`, zero-based
+`binding` and canonical rational `value` and supplies its own `witness`
+and `claim`. The queue and list must end together. Every chart, including
+its pending continuations, consumes the same budget.
+
+A single local counterexample refutes the global comparison. Otherwise
+a comparison established on a nonempty part can coexist with other
+parts where the premises or the common domain are empty. If none are
+established, report the missing common domain if any chart has that
+outcome, then inconsistent premises. Each empty chart must itself pass
+replay. For bounds, compare the checked algebraic endpoints exactly
+across nonempty ranges and keep every tied chart. A bound is attained
+if any of these charts attains it. No finite endpoint can beat an
+unbounded side.
 
 Each new coordinate is a partial rational function of the selected
 parameter. Track every denominator and the intersection of operand

@@ -2,6 +2,7 @@
 //! spaces use a checked rank witness. Rational graphs bind one coordinate
 //! at a time and impose all equations on the full real line.
 
+mod cover;
 mod graph;
 
 use super::{
@@ -86,6 +87,52 @@ pub struct Certificate {
     pub projection: Projection,
     pub witness: Witness,
     pub claim: Claim,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub branches: Vec<Branch>,
+}
+
+/// One required change of parameter in breadth-first order. The root
+/// chart is zero. Every additional chart has a unique earlier parent.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Branch {
+    pub parent: usize,
+    /// Position in the common ordered list of bindings.
+    pub binding: usize,
+    /// Canonical rational in the parent's original coordinate.
+    pub value: String,
+    pub witness: Witness,
+    pub claim: Claim,
+}
+
+impl Certificate {
+    pub fn chart(&self, index: usize) -> Option<(&Witness, &Claim)> {
+        if index == 0 {
+            return Some((&self.witness, &self.claim));
+        }
+        self.branches.get(index - 1).map(|p| (&p.witness, &p.claim))
+    }
+}
+
+/// A checked union of disjoint charts. A sign or solution set is indexed by
+/// chart. The global decision and extreme sides are derived by replay.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Report {
+    pub charts: Vec<Chart>,
+    pub summary: Summary,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Summary {
+    /// A counterexample cell belongs to this chart. Otherwise the chart
+    /// provides a representative decision of the indicated kind.
+    Real { decision: Decision, chart: usize },
+    /// Indices of every chart tied for each global bound, including limits.
+    /// Both lists are empty precisely when the objective domain is empty.
+    Bounds {
+        infimum: Vec<usize>,
+        supremum: Vec<usize>,
+    },
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -95,7 +142,7 @@ pub enum Outcome {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct Report {
+pub struct Chart {
     /// Projected original coordinate. A singleton or empty set uses column zero.
     pub coordinate: usize,
     /// Points of the original system, before the caller's extra premises.
@@ -131,50 +178,36 @@ pub fn verify_with(
         limit: limits,
         external: charge,
     };
-    let line = Line::check(&proof.witness, &mut m)?;
-    let system = &expected.system;
-    let (coordinate, axis, graph) = match &proof.projection {
-        Projection::Affine { space, rank } => {
-            let free = linear::verify_components(system, space, rank, &mut m)?;
-            let coordinate = match free.as_slice() {
-                [] => 0,
-                [j] => *j,
-                _ => return Err(CertError::InvalidTargetArity),
-            };
-            (
-                coordinate,
-                Axis::checked(&system.variables, space, &mut m)?,
-                None,
-            )
-        }
-        Projection::Graph {
-            coordinate,
-            bindings,
-        } => {
-            let (axis, values) = graph::check(system, *coordinate, bindings, &line, &mut m)?;
-            (*coordinate, axis, Some(values))
-        }
+    cover::verify(proof, &mut m)
+}
+
+/// Recover the free coordinate and the original affine space from the rank proof.
+fn affine<'a>(
+    system: &'a linear::Request,
+    space: &linear::Report,
+    rank: &linear::Witness,
+    m: &mut Meter<'_>,
+) -> Result<(usize, Axis<'a>)> {
+    let free = linear::verify_components(system, space, rank, m)?;
+    let coordinate = match free.as_slice() {
+        [] => 0,
+        [j] => *j,
+        _ => return Err(CertError::InvalidTargetArity),
     };
-    let domain = axis.mask(&line, &mut m)?;
-    let outcome = check_goal(proof, &axis, &line, &mut m)?;
-    Ok(Report {
-        coordinate,
-        domain,
-        graph,
-        outcome,
-    })
+    Ok((coordinate, Axis::checked(&system.variables, space, m)?))
 }
 
 fn check_goal(
-    proof: &Certificate,
+    expected: &Request,
+    witness: &Witness,
+    claim: &Claim,
     axis: &Axis<'_>,
     line: &Line,
     m: &mut Meter<'_>,
 ) -> Result<Outcome> {
-    let expected = &proof.request;
     let inputs = expected.inputs.as_slice();
     let premises = &expected.assumptions;
-    let outcome = match (expected.task, &proof.claim) {
+    let outcome = match (expected.task, claim) {
         (Task::Real { goal }, Claim::Real { decision }) => {
             if goal == Goal::Derivative {
                 return Err(CertError::UnsupportedRoute);
@@ -190,7 +223,7 @@ fn check_goal(
                 return Err(CertError::InvalidTargetArity);
             };
             let table = analysis::on_axis(input, premises, axis, line, m)?;
-            Outcome::Bounds(bounds::check(table, &proof.witness, range, m)?)
+            Outcome::Bounds(bounds::check(table, witness, range, m)?)
         }
         _ => return Err(CertError::RouteMismatch),
     };

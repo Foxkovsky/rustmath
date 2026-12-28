@@ -119,7 +119,7 @@ let vars = &["x", "y"];
 let q = SectionQuery::Bounds("xy");
 let r = s.on_section(q, "x+y=1", vars, &mut b)?;
 assert_eq!(r.conclusion().status(), Status::Certified);
-assert_eq!(r.conclusion().coordinate, "y");
+assert_eq!(r.conclusion().single()?.coordinate, "y");
 assert_eq!(r.finite_minimizers(&mut b)?.map(|v| v.len()), Some(2));
 assert_eq!(r.finite_maximizers(&mut b)?, Some(vec![]));
 let wire = r.export(&mut b)?;
@@ -129,13 +129,15 @@ assert_eq!(r, verified);
 ```
 
 Pass `Query::solve("xy=0")` instead of `SectionQuery::Bounds("xy")`
-for the zeros. All printed sets refer to `conclusion().coordinate`.
+for the zeros. Read `conclusion().charts()` to get each coordinate and
+its sets. Use `conclusion().single()?` when you expect one chart.
 `finite_solutions`, `finite_minimizers`, `finite_maximizers` and
 `counterexample_point` return full exact vectors in the supplied order.
 For finite-set methods `None` denotes infinitely many points. A finite
-set is sorted by increasing projected coordinate. `lift` recovers the
-point in the system before the extra premises and question. It returns
-`None` for a coordinate outside the projection of the original system.
+set is in chart order, then increasing local coordinate. `lift` requires
+one chart. `lift_on(index, &t, &mut b)` recovers the original point on
+a particular chart before the extra premises and question. It returns
+`None` for a value outside that chart's projection domain.
 
 The same call supports a rational graph. In this example `z` simplifies
 to `y+1` wherever it is defined. The original constraint removes two
@@ -150,7 +152,7 @@ let system = r"\begin{cases}y=x^2\\z=(y^2-1)/(y-1)\end{cases}";
 let vars = &["x", "y", "z"];
 let r = s.on_section(Query::solve("z=2"), system, vars, &mut b)?;
 assert_eq!(r.conclusion().status(), Status::Certified);
-assert_eq!(r.conclusion().coordinate, "x");
+assert_eq!(r.conclusion().single()?.coordinate, "x");
 assert_eq!(r.finite_solutions(&mut b)?, Some(vec![]));
 let q = Query::solve("z=3");
 let r = s.on_section(q, system, vars, &mut b)?;
@@ -174,8 +176,30 @@ one budget. A free fiber obstructing one orientation can allow another.
 For example, `s.on_section(Query::solve("x=2y"), "xy=1", &["x","y"], &mut b)`
 uses `y=1/x` and excludes zero. The two solutions lift to
 `(√2,√2/2)` and `(-√2,-√2/2)`. For `xy=x` alone, division would lose the
-line `x=0`. This request is unsupported even with `x>0` as an extra premise
-because the projection also describes the original system before premises.
+line `x=0`. Here the answer has two disjoint charts. The first uses `x`
+with `y=1` and `x≠0`. The second uses `y` with `x=0`, including the
+intersection. Extra premises such as `x>0` restrict the question after
+both charts have been constructed.
+
+```rust
+use rustmath::{Budget, Query, Rational, SectionConclusion, Session};
+
+let mut b = Budget::default();
+let q = Query::solve("x+y=1");
+let r = Session::default().on_section(q, "xy=x", &["x","y"], &mut b)?;
+assert!(matches!(r.conclusion(), SectionConclusion::Union(_)));
+let t = Rational::zero().into();
+assert!(r.lift_on(0, &t, &mut b)?.is_none());
+assert!(r.lift_on(1, &t, &mut b)?.is_some());
+assert_eq!(r.finite_solutions(&mut b)?.map(|v| v.len()), Some(1));
+# Ok::<(), rustmath::Error>(())
+```
+
+`SectionUnion` exposes the overall status and, when present, the
+counterexample with its chart index or the global bounds. A finite
+`SectionBound` lists all tied `charts` and the subset `attaining_charts`.
+For example, the infimum of `x²+y²` on the same system under `y≥1` is
+one on both charts. Only the second contains a minimizer, `(0,1)`.
 
 All residual equations, competing definitions and unused coordinates
 restrict the graph. `SectionSpace::Graph` lists definitions in evaluation
@@ -184,7 +208,7 @@ bindings display a reduced quotient in the selected coordinate. Use
 the projection domain alongside these definitions.
 
 [Replay](CERTIFICATES.md#version-2-sections) accepts at most one
-free coordinate. A point or contradiction uses the first column as
+free coordinate per chart. A point or contradiction uses the first column as
 projection. An inconsistent system certifies empty solution and value
 sets. A comparison on that system, or mutually inconsistent additional
 premises, gives `Unknown`. A function undefined everywhere on a feasible

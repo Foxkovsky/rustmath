@@ -120,7 +120,7 @@ impl Evaluator<'_> {
 
 /// Any solution obeys S*y = -T for S = sum A², T = sum A*B.
 /// If S vanishes, either some B is nonzero (inconsistent) or every
-/// y is possible. Reject the latter *before* excluding the zeros of S.
+/// y is possible. Locate these fibers before excluding the zeros of S.
 /// The caller still rechecks the full system to establish consistency.
 pub(super) fn solve(
     eval: &mut Evaluator<'_>,
@@ -130,7 +130,7 @@ pub(super) fn solve(
     selected: &[usize],
     used: &mut [bool],
     m: &mut Meter<'_>,
-) -> Result<Scalar> {
+) -> Result<(Scalar, Vec<Q>)> {
     if selected.is_empty() || selected.len() > rows.len() {
         return Err(CertError::InvalidTargetArity);
     }
@@ -160,9 +160,10 @@ pub(super) fn solve(
         }
         sum = Some(accumulate(sum, a, b, selected.len() == 1, line, m)?);
     }
-    line.exclude_common(&common, &valid, m)?;
+    let points = line.common_points(&common, &valid, m)?;
     let (s, t) = sum.ok_or(CertError::InvalidTargetArity)?;
-    t.unary(Op::Negate, m)?.binary(Op::Divide, &s, line, m)
+    let value = t.unary(Op::Negate, m)?.binary(Op::Divide, &s, line, m)?;
+    Ok((value, points))
 }
 
 fn accumulate(

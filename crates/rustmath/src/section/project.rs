@@ -47,48 +47,55 @@ fn coordinate(space: &Report, i: usize, b: &mut Budget) -> Result<Poly> {
     Ok(Poly::from_coefficients(vec![c, slope]))
 }
 
+pub(super) struct Prepared {
+    pub projected: Session,
+    pub terms: Vec<Expr>,
+    pub coordinate: usize,
+    pub variable: String,
+    pub system: Option<Expr>,
+    pub probes: Vec<super::cover::Probe>,
+}
+
 pub(super) fn substitute<'a>(
     s: &Session,
     request: &'a Request,
     equation: &'a Expr,
     projection: &Projection,
     inputs: &[Expr],
+    start: Option<&super::cover::Start>,
     b: &mut Budget,
-) -> Result<(Session, Vec<Expr>)> {
+) -> Result<Prepared> {
     let j = match projection {
         Projection::Affine { space, rank } => axis(request, space, rank)?,
-        Projection::Graph { coordinate, .. } => *coordinate,
+        Projection::Graph { coordinate, .. } => start.map_or(*coordinate, |s| s.coordinate),
     };
     let name = &request.variables[j];
     let mut arena = Builder::new()?;
     let t = arena.user(name, b)?;
     let mut symbols = BTreeMap::new();
     b.reserve(request.variables.len().saturating_mul(96))?;
-    let restriction = match projection {
+    let (restriction, probes) = match projection {
         Projection::Graph { bindings, .. } => {
             symbols.insert(name.as_str(), t);
-            Some(super::graph::instantiate(
+            if let Some(start) = start {
+                for (col, q) in &start.fixed {
+                    let v = Poly::constant(q.clone()).to_expr(name, b)?;
+                    symbols.insert(request.variables[*col].as_str(), arena.import(&v, b)?);
+                }
+            }
+            let (id, probes) = super::graph::instantiate(
                 equation,
                 &request.variables,
                 bindings,
                 &mut arena,
                 &mut symbols,
                 b,
-            )?)
+            )?;
+            (Some(id), probes)
         }
         Projection::Affine { space, .. } => {
-            for (i, key) in request.variables.iter().enumerate() {
-                let p = coordinate(space, i, b)?.to_expr(name, b)?;
-                symbols.insert(key.as_str(), arena.import(&p, b)?);
-            }
-            // Never substitute into the equation selecting a singleton.
-            match space {
-                Report::Empty => Some(arena.call(op::NE, &[t, t], b)?),
-                Report::Affine { directions, .. } if directions.is_empty() => {
-                    Some(arena.call(op::EQ, &[t, symbols[name.as_str()]], b)?)
-                }
-                _ => None,
-            }
+            let restriction = affine_chart(space, request, name, t, &mut arena, &mut symbols, b)?;
+            (restriction, Vec::new())
         }
     };
     let mut projected = Session::new(s.context.mode(), s.context.profile());
@@ -109,9 +116,39 @@ pub(super) fn substitute<'a>(
         .iter()
         .map(|id| graph.at(*id))
         .collect::<std::result::Result<_, _>>()?;
-    Ok((projected, expressions))
+    b.reserve(name.len())?;
+    Ok(Prepared {
+        projected,
+        terms: expressions,
+        coordinate: j,
+        variable: name.clone(),
+        system: restriction.map(|id| graph.at(id)).transpose()?,
+        probes,
+    })
 }
 
+fn affine_chart<'a>(
+    space: &Report,
+    request: &'a Request,
+    name: &str,
+    t: Id,
+    arena: &mut Builder,
+    symbols: &mut BTreeMap<&'a str, Id>,
+    b: &mut Budget,
+) -> Result<Option<Id>> {
+    for (i, key) in request.variables.iter().enumerate() {
+        let p = coordinate(space, i, b)?.to_expr(name, b)?;
+        symbols.insert(key.as_str(), arena.import(&p, b)?);
+    }
+    // Never substitute into the equation selecting a singleton.
+    Ok(match space {
+        Report::Empty => Some(arena.call(op::NE, &[t, t], b)?),
+        Report::Affine { directions, .. } if directions.is_empty() => {
+            Some(arena.call(op::EQ, &[t, symbols[name]], b)?)
+        }
+        _ => None,
+    })
+}
 pub(super) fn graph_value(c: &Coordinate, b: &mut Budget) -> Result<Fraction> {
     fn poly(xs: &[String], b: &mut Budget) -> Result<Poly> {
         b.reserve(xs.len().saturating_mul(size_of::<Rational>()))?;
@@ -130,9 +167,25 @@ impl CheckedSection {
     /// Recover a point of the original system, including all its equations
     /// and denominators, before the caller's extra premises or objective.
     pub fn lift(&self, t: &ExactReal, b: &mut Budget) -> Result<Option<Vec<ExactReal>>> {
+        self.conclusion().single()?;
+        self.lift_on(0, t, b)
+    }
+
+    /// Lift a value of the parameter of one selected chart. Indices start at zero.
+    pub fn lift_on(
+        &self,
+        chart: usize,
+        t: &ExactReal,
+        b: &mut Budget,
+    ) -> Result<Option<Vec<ExactReal>>> {
         let c = self.certificate();
-        let report = &self.conclusion().checked;
-        let i = crate::values::cell_index(&c.witness.points, t, b)?;
+        let report = &self
+            .conclusion()
+            .charts()
+            .get(chart)
+            .ok_or(Error::Invalid("unknown section chart"))?
+            .checked;
+        let i = crate::values::cell_index(&self.grid(chart)?.points, t, b)?;
         if !*report
             .domain
             .get(i)
@@ -159,85 +212,113 @@ impl CheckedSection {
         Ok(Some(vector))
     }
 
-    /// The original-coordinate counterexample, including irrational coordinates.
+    /// One verified counterexample in the original coordinates.
     pub fn counterexample_point(&self, b: &mut Budget) -> Result<Option<Vec<ExactReal>>> {
         b.check()?;
-        let Outcome::Real(r) = &self.conclusion().checked.outcome else {
-            return Ok(None);
-        };
-        let Decision::Counterexample { cell } = r.decision else {
-            return Ok(None);
-        };
-        let t = match &r.cells[cell].location {
-            Location::Interior { sample } => coefficient(sample, b)?.into(),
-            Location::Boundary { index } => self.parameter(*index, b)?,
-        };
-        Ok(Some(self.vector(&t, b)?))
+        for (i, c) in self.conclusion().charts().iter().enumerate() {
+            b.work(1)?;
+            let Outcome::Real(r) = c.outcome() else {
+                continue;
+            };
+            let Decision::Counterexample { cell } = r.decision else {
+                continue;
+            };
+            let t = match &r.cells[cell].location {
+                Location::Interior { sample } => coefficient(sample, b)?.into(),
+                Location::Boundary { index } => self.parameter(i, *index, b)?,
+            };
+            return Ok(Some(self.vector(i, &t, b)?));
+        }
+        Ok(None)
     }
 
-    /// All original-coordinate solutions in increasing projected order.
+    /// All original-coordinate solutions, in chart and parameter order.
     /// An interval of solutions returns `None`. An empty set returns `Some([])`.
     pub fn finite_solutions(&self, b: &mut Budget) -> Result<Option<Vec<Vec<ExactReal>>>> {
         let c = self.conclusion();
-        if let (Task::Real { goal: Goal::Solve }, Outcome::Real(r), Status::Certified) =
-            (self.statement().goal, &c.checked.outcome, c.status())
+        if self.statement().goal != (Task::Real { goal: Goal::Solve })
+            || c.status() != Status::Certified
         {
+            return Err(Error::Invalid("requires a certified solve result"));
+        }
+        let mut points = Vec::new();
+        for (i, chart) in c.charts().iter().enumerate() {
+            let Outcome::Real(r) = chart.outcome() else {
+                return Err(Error::Invariant("no truth set"));
+            };
             b.work(r.cells.len() as u64)?;
             let hits =
-                r.cells.iter().enumerate().filter_map(|(i, cell)| {
-                    (cell.admitted && cell.left == State::True).then_some(i)
+                r.cells.iter().enumerate().filter_map(|(j, cell)| {
+                    (cell.admitted && cell.left == State::True).then_some(j)
                 });
-            return self.finite(hits, b);
+            if !self.extend(i, hits, &mut points, b)? {
+                return Ok(None);
+            }
         }
-        Err(Error::Invalid("requires a certified solve result"))
+        Ok(Some(points))
     }
 
     pub fn finite_minimizers(&self, b: &mut Budget) -> Result<Option<Vec<Vec<ExactReal>>>> {
         self.winners(true, b)
     }
+
     pub fn finite_maximizers(&self, b: &mut Budget) -> Result<Option<Vec<Vec<ExactReal>>>> {
         self.winners(false, b)
     }
 
     fn winners(&self, minimum: bool, b: &mut Budget) -> Result<Option<Vec<Vec<ExactReal>>>> {
         let c = self.conclusion();
-        if let (Outcome::Bounds(r), Status::Certified) = (&c.checked.outcome, c.status()) {
+        b.check()?;
+        let mut points = Vec::new();
+        for &i in c.winners(minimum)? {
+            let Outcome::Bounds(r) = c.charts()[i].outcome() else {
+                return Err(Error::Invariant("no range"));
+            };
             let hits = if minimum { &r.minima } else { &r.maxima };
-            return self.finite(hits.iter().copied(), b);
+            if !self.extend(i, hits.iter().copied(), &mut points, b)? {
+                return Ok(None);
+            }
         }
-        Err(Error::Invalid("requires certified bounds"))
+        Ok(Some(points))
     }
 
-    fn parameter(&self, index: usize, b: &mut Budget) -> Result<ExactReal> {
+    fn grid(&self, i: usize) -> Result<&math_cert::real::Witness> {
+        self.certificate()
+            .chart(i)
+            .map(|p| p.0)
+            .ok_or(Error::Invalid("unknown section chart"))
+    }
+
+    fn parameter(&self, chart: usize, index: usize, b: &mut Budget) -> Result<ExactReal> {
         let point = self
-            .certificate()
-            .witness
+            .grid(chart)?
             .points
             .get(index)
             .ok_or(Error::Invariant("missing coordinate witness"))?;
         ExactReal::from_point(point, b)
     }
 
-    fn vector(&self, t: &ExactReal, b: &mut Budget) -> Result<Vec<ExactReal>> {
-        self.lift(t, b)?
+    fn vector(&self, chart: usize, t: &ExactReal, b: &mut Budget) -> Result<Vec<ExactReal>> {
+        self.lift_on(chart, t, b)?
             .ok_or(Error::Invariant("no lift for a checked point"))
     }
 
-    fn finite(
+    fn extend(
         &self,
+        chart: usize,
         cells: impl Iterator<Item = usize> + Clone,
+        points: &mut Vec<Vec<ExactReal>>,
         b: &mut Budget,
-    ) -> Result<Option<Vec<Vec<ExactReal>>>> {
+    ) -> Result<bool> {
         b.check()?;
         if cells.clone().any(|i| i % 2 == 0) {
-            return Ok(None);
+            return Ok(false);
         }
-        let mut result = Vec::new();
         for i in cells {
             b.reserve(size_of::<Vec<ExactReal>>())?;
-            let t = self.parameter(i / 2, b)?;
-            result.push(self.vector(&t, b)?);
+            let t = self.parameter(chart, i / 2, b)?;
+            points.push(self.vector(chart, &t, b)?);
         }
-        Ok(Some(result))
+        Ok(true)
     }
 }

@@ -322,7 +322,8 @@ subsequent replay input. Use the native batch profile for larger systems.
 
 Supply `section` and `variables` together to `solve`, `analyze`,
 `check_equivalence` or `find_counterexample`. Use an affine system
-with at most one free coordinate or a rational graph. Use `expression`
+with at most one free coordinate or a system covered by rational graphs.
+Use `expression`
 or `left` and `right` for the separate question. Extra `assumptions`
 constrain that question. Omit `variable` and `at`. For `analyze`
 choose `sign` (the default on a section) or `bounds`.
@@ -359,6 +360,26 @@ An empty array means no such points, `null` means infinitely many.
 A counterexample always includes its original `coordinates`. To replay,
 pass the expanded `claim` fields with `certificate` to `verify_certificate`.
 The checker binds both the original system and the separate question.
+
+### Multiple charts
+
+```json
+{"expression":"x^2+y^2","section":"xy=x","variables":["x","y"],"assumptions":["y\\ge1"],"goal":"bounds","detail":"proof"}
+```
+
+Here `analyze` returns `charts`. Chart 0 uses `x` and omits zero.
+Chart 1 uses `y` on the line `x=0`. Read `space`, `coordinate`, all
+projected sets and requested `cells` inside each chart. Chart indices
+start at zero. The top-level status covers the entire original question.
+A counterexample names its `chart` and full `coordinates`. A missing
+common domain on just one chart does not rule out a comparison elsewhere.
+
+Here the global `infimum` has `exact="1"`, `charts=[0,1]` and
+`attaining_charts=[1]`. Only `["0","1"]` attains it. The supremum is
+unbounded. The top-level vectors collect all contributing charts. A
+finite list follows chart order and increasing local coordinate within
+each chart. Preserve the entire `certificate`, including `branches`, for
+replay. A missing branch invalidates the proof.
 
 ## Reviewing mistakes
 

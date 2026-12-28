@@ -70,6 +70,29 @@ def restrictTo (p : X → Prop) : Chart X T where
     obtain ⟨ht, he⟩ := c.inverse x h.1
     exact ⟨⟨ht, he.symm ▸ h.2⟩, he⟩
 
+
+/-- Over an exceptional parameter the new coordinate is arbitrary. -/
+def fiber {Y : Type} (t : T) : Chart (X × Y) Y where
+  feasible p := c.axis t ∧ c.lift t = p.1
+  axis _ := c.axis t
+  lift y := (c.lift t, y)
+  project p := p.2
+  forward _ h := ⟨⟨h, rfl⟩, rfl⟩
+  inverse p h := ⟨h.1, by rw [h.2]⟩
+
+theorem fiberParameter {Y : Type} {t : T} {p : X × Y}
+    (h : (fiber c t).feasible p) : c.feasible p.1 ∧ c.project p.1 = t := by
+  rw [← h.2]
+  exact c.forward t h.1
+
+theorem disjointFibers {Y : Type} {t u : T} {p : X × Y}
+    (a : (fiber c t).feasible p) (b : (fiber c u).feasible p) : t = u :=
+  (fiberParameter c a).2.symm.trans (fiberParameter c b).2
+
+#print axioms fiber
+#print axioms fiberParameter
+#print axioms disjointFibers
+
 #print axioms free
 #print axioms adjoin
 #print axioms restrictTo
@@ -118,7 +141,7 @@ theorem optimizers (guard : X → Prop) (f : X → Option V) (v : V)
 #print axioms optimizers
 
 /-! At a parameter in the intersection of all coefficient domains,
-a joint pivot is complete exactly when the free-fiber case is excluded.
+a joint pivot without a split requires exclusion of the free fiber.
 Consistency still requires evaluating every original equation. -/
 section Elimination
 open Std Lean.Grind
@@ -185,6 +208,64 @@ theorem eliminate (rs : List (R × R)) (y : R)
     exact h
 
 #print axioms eliminate
+
+def singular (rs : List (R × R)) : Prop :=
+  ∀ r ∈ rs, r.1 = 0 ∧ r.2 = 0
+
+/-- Only simultaneous zeros give free fibers. A zero norm alone can
+also describe an inconsistent system. -/
+theorem partition (rs : List (R × R)) (y : R) :
+    satisfies rs y ↔
+      (norm rs ≠ 0 ∧ y = -dot rs / norm rs ∧ satisfies rs (-dot rs / norm rs)) ∨
+      singular rs := by
+  by_cases h : ∃ r ∈ rs, r.1 ≠ 0 ∨ r.2 ≠ 0
+  · have hs : ¬singular rs := by
+      intro s
+      obtain ⟨r, hr, hne⟩ := h
+      exact hne.elim (fun hn => hn (s r hr).1) (fun hn => hn (s r hr).2)
+    rw [or_iff_left hs, eliminate rs y h]
+  · have s : singular rs := by
+      intro r hr
+      have hn : ¬(r.1 ≠ 0 ∨ r.2 ≠ 0) := fun he => h ⟨r, hr, he⟩
+      grind
+    refine ⟨fun _ => Or.inr s, fun _ r hr => ?_⟩
+    rw [(s r hr).1, (s r hr).2, Semiring.zero_mul]
+    grind
+
+theorem singularNorm (rs : List (R × R)) (h : singular rs) : norm rs = 0 := by
+  induction rs with
+  | nil => rfl
+  | cons r rs ih =>
+    have head := (h r List.mem_cons_self).1
+    have tail := ih (fun q hq => h q (List.mem_cons_of_mem _ hq))
+    cases r
+    simp only [norm, tail]
+    grind
+
+/-- A prefix carries all domain and residual restrictions from earlier
+bindings. Each surviving input belongs to the regular graph or to the
+unique fiber over its own prefix parameter. -/
+theorem cover (rows : X → List (R × R)) (p : X × R) :
+    (c.feasible p.1 ∧ satisfies (rows p.1) p.2) ↔
+      (c.feasible p.1 ∧ norm (rows p.1) ≠ 0 ∧
+        p.2 = -dot (rows p.1) / norm (rows p.1) ∧
+        satisfies (rows p.1) (-dot (rows p.1) / norm (rows p.1))) ∨
+      (∃ t, (fiber c t).feasible p ∧ singular (rows (c.lift t))) := by
+  rw [partition]
+  constructor
+  · rintro ⟨ha, he | hs⟩
+    · exact Or.inl ⟨ha, he⟩
+    · obtain ⟨ht,hl⟩ := c.inverse p.1 ha
+      exact Or.inr ⟨_, ⟨ht,hl⟩, by rw [hl]; exact hs⟩
+  · rintro (⟨ha, he⟩ | ⟨t, ht, hs⟩)
+    · exact ⟨ha, Or.inl he⟩
+    · rw [ht.2] at hs
+      exact ⟨(fiberParameter c ht).1, Or.inr hs⟩
+
+#print axioms partition
+#print axioms singularNorm
+#print axioms cover
+
 end Elimination
 
 end RustMath.Section

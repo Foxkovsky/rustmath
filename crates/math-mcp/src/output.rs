@@ -150,11 +150,23 @@ impl View {
             v["counterexample"]["coordinates"] = json!(point(p, b)?);
         }
         if self.show(Part::Cells) {
-            v["points"] = json!(c.certificate().witness.points);
-            v["cells"] = match c.conclusion().outcome() {
-                SectionOutcome::Real(r) => json!(r.cells),
-                SectionOutcome::Bounds(r) => json!(r.cells),
-            };
+            let charts = c.conclusion().charts();
+            for (i, chart) in charts.iter().enumerate() {
+                let (grid, _) = c
+                    .certificate()
+                    .chart(i)
+                    .ok_or(Error::Invariant("no section grid"))?;
+                let data = if charts.len() == 1 {
+                    &mut v
+                } else {
+                    &mut v["charts"][i]
+                };
+                data["points"] = json!(grid.points);
+                data["cells"] = match chart.outcome() {
+                    SectionOutcome::Real(r) => json!(r.cells),
+                    SectionOutcome::Bounds(r) => json!(r.cells),
+                };
+            }
         }
         if self.show(Part::SolutionPoints) && c.conclusion().status() == Status::Certified {
             match c.statement().goal {

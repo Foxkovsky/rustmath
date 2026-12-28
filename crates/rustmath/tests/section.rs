@@ -31,10 +31,10 @@ fn the_extrema_of_a_segment_are_original_points_and_a_deleted_vertex_is_a_limit(
     let q = SectionQuery::Bounds("xy");
     let r = s.on_section(q, LINE, XY, b)?;
     assert_eq!(r.conclusion().status(), Status::Certified);
-    assert_eq!(r.conclusion().coordinate, "y");
+    assert_eq!(r.conclusion().single()?.coordinate, "y");
     assert_eq!(integers(r.finite_minimizers(b)?)?, [vec![1, 0], vec![0, 1]]);
     assert!(integers(r.finite_maximizers(b)?)?.is_empty());
-    let SectionResult::Bounds(bounds) = &r.conclusion().result else {
+    let SectionResult::Bounds(bounds) = &r.conclusion().single()?.result else {
         return Err(Error::Invariant("expected bounds"));
     };
     let Bounds::Nonempty {
@@ -192,7 +192,7 @@ fn a_point_a_contradiction_and_an_empty_expression_have_distinct_meanings() -> R
     let impossible = r"\begin{cases}x+y=1\\x+y=2\end{cases}";
     let r = s.on_section(Query::solve("x=y"), impossible, XY, b)?;
     assert_eq!(
-        r.conclusion().space,
+        r.conclusion().single()?.space,
         rustmath::SectionSpace::Linear(LinearSpace::Empty)
     );
     assert!(integers(r.finite_solutions(b)?)?.is_empty());
@@ -204,7 +204,7 @@ fn a_point_a_contradiction_and_an_empty_expression_have_distinct_meanings() -> R
     );
     let r = s.on_section(SectionQuery::Bounds("1/(x+y-1)"), LINE, XY, b)?;
     assert_eq!(r.conclusion().status(), Status::Certified);
-    let SectionResult::Bounds(bound) = &r.conclusion().result else {
+    let SectionResult::Bounds(bound) = &r.conclusion().single()?.result else {
         return Err(Error::Invariant("missing bounds"));
     };
     assert_eq!(bound.result, Bounds::Empty);
@@ -220,7 +220,7 @@ fn strict_arguments_survive_projection_and_expanded_claims_need_no_session_progr
     let b = &mut s.budget();
     let f = s.define("f(z)", "3", Timing::Captured, b)?;
     let r = f.on_section(Query::solve("f(1/x)=3"), LINE, XY, b)?;
-    let SectionResult::Real(a) = &r.conclusion().result else {
+    let SectionResult::Real(a) = &r.conclusion().single()?.result else {
         return Err(Error::Invariant("missing solution"));
     };
     assert_eq!(a.solutions.as_ref(), Some(&a.domain));
@@ -312,3 +312,6 @@ mod graph;
 
 #[path = "section/pivot.rs"]
 mod pivot;
+
+#[path = "section/cover.rs"]
+mod cover;

@@ -29,8 +29,12 @@ impl Meter<'_> {
     }
 
     pub(super) fn eval(&mut self, p: &[Q], q: &Q) -> Result<i8> {
+        Ok(self.value_at(p, q)?.sign_i8())
+    }
+
+    pub(super) fn value_at(&mut self, p: &[Q], q: &Q) -> Result<Q> {
         self.pay(p.len().saturating_mul(2), 0)?;
-        Ok(poly_q::poly_eval(p, q, self.bits())?.sign_i8())
+        poly_q::poly_eval(p, q, self.bits())
     }
 
     pub(super) fn derivative(&mut self, p: &[Q]) -> Result<P> {

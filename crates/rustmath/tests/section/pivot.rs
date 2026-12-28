@@ -14,8 +14,8 @@ fn two_singular_equations_together_determine_the_whole_line() -> Result<()> {
         let q = Query::compare(Goal::Strict, "y", "1");
         let r = s.on_section(q, sys, XY, b)?;
         assert_eq!(r.conclusion().status(), Status::Certified);
-        assert_eq!(r.conclusion().parametrization, "y=1");
-        assert_eq!(r.conclusion().coordinate, "x");
+        assert_eq!(r.conclusion().single()?.parametrization, "y=1");
+        assert_eq!(r.conclusion().single()?.coordinate, "x");
         assert_eq!(
             s.verify_section_certificate(q, sys, XY, &r.export(b)?, b)?,
             r
@@ -36,7 +36,7 @@ fn one_row_keeps_a_pole_and_both_algebraic_solutions() -> Result<()> {
     let s = Session::default();
     let q = Query::solve("x=2y");
     let r = s.on_section(q, "xy=1", XY, b)?;
-    assert_eq!(r.conclusion().coordinate, "x");
+    assert_eq!(r.conclusion().single()?.coordinate, "x");
     let points = r
         .finite_solutions(b)?
         .ok_or(Error::Invariant("expected isolated solutions"))?;
@@ -66,7 +66,7 @@ fn change_the_axis_if_the_first_projection_loses_an_entire_fiber() -> Result<()>
         XY,
         b,
     )?;
-    assert_eq!(r.conclusion().coordinate, "y");
+    assert_eq!(r.conclusion().single()?.coordinate, "y");
     assert_eq!(integers(r.finite_solutions(b)?)?, [vec![0, -1], vec![0, 1]]);
     let mixed = r"\begin{cases}xy=x\\zy=z\\z=x^2+1\end{cases}";
     let r = s.on_section(Query::solve("z=1"), mixed, &["x", "y", "z"], b)?;
@@ -78,7 +78,11 @@ fn change_the_axis_if_the_first_projection_loses_an_entire_fiber() -> Result<()>
 fn an_assumption_cannot_cover_up_a_missing_original_branch() -> Result<()> {
     let b = &mut Budget::new(Limits::BATCH);
     let s = Session::default().assuming("x^2>2", b)?;
-    for sys in ["xy=x", "(x^2-2)y=x^2-2", "(x^2-2)^2(y-2)=0"] {
+    let covered = s.on_section(Query::solve("1=1"), "xy=x", XY, b)?;
+    assert_eq!(covered.conclusion().charts().len(), 2);
+    assert_eq!(covered.conclusion().charts()[1].status(), Status::Unknown);
+    assert_eq!(covered.conclusion().status(), Status::Certified);
+    for sys in ["(x^2-2)y=x^2-2", "(x^2-2)^2(y-2)=0"] {
         assert!(
             matches!(
                 s.on_section(Query::solve("1=1"), sys, XY, b),
@@ -129,7 +133,7 @@ fn prior_rows_and_prior_holes_restrict_later_elimination() -> Result<()> {
     ] {
         let q = Query::solve("x^2=x");
         let r = s.on_section(q, sys, vars, b)?;
-        assert_eq!(r.conclusion().coordinate, "x");
+        assert_eq!(r.conclusion().single()?.coordinate, "x");
         assert_eq!(integers(r.finite_solutions(b)?)?, [expected]);
         assert!(r.lift(&Rational::zero().into(), b)?.is_none());
         assert_eq!(

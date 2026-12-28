@@ -234,7 +234,81 @@ fn joint_elimination_replays_and_cannot_drop_a_singular_row() -> Result {
         c.invoke("verify_certificate", request.clone(), true)?;
     }
     query["section"] = json!("xy=x");
-    let err = c.invoke("solve", query, true)?;
-    assert_eq!(err["code"], "unsupported");
+    let union = c.call("solve", query)?;
+    assert_eq!(union["status"], "certified");
+    assert_eq!(union["charts"][1]["coordinate"], "y");
+    assert_eq!(union["solution_points"], Value::Null);
+    Ok(())
+}
+
+#[test]
+fn the_expanded_claim_includes_the_exceptional_line() -> Result {
+    let mut c = Client::new()?;
+    for (name, args, want) in [
+        (
+            "find_counterexample",
+            json!({"left":"x/x","right":"1"}),
+            "disproved",
+        ),
+        (
+            "check_equivalence",
+            json!({"left":"x/x","right":"1","goal":"common"}),
+            "certified",
+        ),
+        ("solve", json!({"expression":"x+y=1"}), "certified"),
+        ("analyze", json!({"expression":"y-1"}), "certified"),
+        (
+            "analyze",
+            json!({"goal":"bounds","expression":"x^2+y^2","assumptions":[r"y\ge1"]}),
+            "certified",
+        ),
+    ] {
+        let mut input = with_line(args);
+        input["section"] = json!("xy=x");
+        let r = c.call(name, input)?;
+        assert_eq!(r["status"], want, "{r}");
+        let charts = r["charts"].as_array().ok_or("no charts")?;
+        assert_eq!(charts.len(), 2);
+        for (local, key) in charts.iter().zip(["x", "y"]) {
+            assert_eq!(local["coordinate"], key);
+            assert!(local["points"].is_array());
+            assert!(local["cells"].is_array());
+        }
+        assert!(r.get("coordinate").is_none());
+        assert!(r.get("cells").is_none());
+        match name {
+            "solve" => assert_eq!(r["solution_points"], json!([["0", "1"]])),
+            "find_counterexample" => {
+                assert_eq!(r["counterexample"]["chart"], 1);
+                assert_eq!(r["counterexample"]["coordinates"][0], "0");
+            }
+            "analyze" if r["claim"]["goal"] == "bounds" => {
+                assert_eq!(r["infimum"]["attaining_charts"], json!([1]));
+                assert_eq!(r["minimizer_points"], json!([["0", "1"]]));
+            }
+            _ => {}
+        }
+        replay_branches(&mut c, &r)?;
+    }
+    Ok(())
+}
+
+fn replay_branches(c: &mut Client, r: &Value) -> Result {
+    let mut replay = r["claim"].clone();
+    replay["certificate"] = r["certificate"].clone();
+    replay["include"] = json!(["cells", "solution_points"]);
+    let checked = c.call("verify_certificate", replay.clone())?;
+    for key in [
+        "charts",
+        "status",
+        "counterexample",
+        "infimum",
+        "solution_points",
+        "minimizer_points",
+    ] {
+        assert_eq!(checked[key], r[key], "{key}");
+    }
+    replay["certificate"]["branches"] = json!([]);
+    c.invoke("verify_certificate", replay, true)?;
     Ok(())
 }

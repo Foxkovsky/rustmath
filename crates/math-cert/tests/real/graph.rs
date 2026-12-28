@@ -19,6 +19,7 @@ fn left(row: usize) -> Binding {
 }
 fn proof(names: &[&str], input: Program, bindings: Vec<Binding>, witness: Witness) -> Certificate {
     Certificate {
+        branches: Vec::new(),
         version: VERSION,
         request: Request {
             system: linear::Request {
@@ -40,8 +41,10 @@ fn proof(names: &[&str], input: Program, bindings: Vec<Binding>, witness: Witnes
         },
     }
 }
-fn check(c: &Certificate) -> Result<section::Report> {
-    section::verify(&c.request, c, Limits::default())
+fn check(c: &Certificate) -> Result<section::Chart> {
+    let mut result = section::verify(&c.request, c, Limits::default())?;
+    assert_eq!(result.charts.len(), 1);
+    result.charts.pop().ok_or(CertError::InvalidTargetArity)
 }
 
 // y = 1/(x-1), z = x/(x-1), w = y/z, v = 1/w. The order of rows,
@@ -333,3 +336,34 @@ fn a_zero_slope_does_not_turn_an_identity_into_a_contradiction() -> Result {
     assert_eq!(check(&c), Err(CertError::IncompleteCasePartition));
     Ok(())
 }
+
+#[test]
+fn the_vertical_line_is_mandatory_even_if_the_question_does_not_read_y() -> Result {
+    let c = proof(
+        &["x", "y"],
+        program(vec![
+            x(),
+            var("y"),
+            apply(Op::Multiply, &[0, 1]),
+            apply(Op::Equal, &[2, 0]),
+        ]),
+        vec![Binding::Linear {
+            column: 1,
+            rows: vec![0],
+        }],
+        witness(&["0", "1"], &["0"]),
+    );
+    assert_eq!(check(&c), Err(CertError::IncompleteCasePartition));
+    let mut json = serde_json::json!(c);
+    json["branches"] = serde_json::json!([{
+        "parent":0,"binding":0,"value":"0",
+        "witness":witness(&["1"],&[]),
+        "claim":Claim::Real{decision:Decision::Established}
+    }]);
+    let expanded = section::decode(&json.to_string())?;
+    section::verify(&c.request, &expanded, Limits::default())?;
+    Ok(())
+}
+
+#[path = "cover.rs"]
+mod cover;

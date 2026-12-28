@@ -55,11 +55,14 @@ See the [source inventory](MEASUREMENTS.md#checker-isolation) for counts.
   extra premises. A [projected question](RUST_API.md#projected-questions)
   can use a nonlinear predicate, a rational objective and extra premises
   on a line, point or rational graph. A graph may use direct assignments
-  and groups of equations linear in one remaining coordinate. A divisor
-  depending on that coordinate, nonlinear inversion, an unresolved free
-  fiber or several free parameters can prevent projection. The planner
-  tries other axes after detecting a free fiber, with a greedy binding
-  order on each axis. It cannot certify a union of several charts.
+  and groups of equations linear in one remaining coordinate. At an
+  isolated rational parameter where all selected coefficients vanish,
+  a new chart can use the next variable as its free coordinate. These
+  splits may nest. The planner prefers a single chart and uses a greedy
+  binding order on each axis. A divisor depending on the new coordinate,
+  nonlinear inversion, an irrational split point or more than one free
+  parameter in a chart can prevent projection. Splits require rational
+  point witnesses on the cut grid. The planner can miss a valid order.
   This route does not yet offer
   variation tables or derivatives. No standalone Lean export exists
   for concrete systems.
