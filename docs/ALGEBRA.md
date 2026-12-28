@@ -27,28 +27,44 @@ vertical line satisfies the polynomial. A zero of one `vᵢ` removes a
 point from just that graph. A failed split leaves the real zero set
 unresolved. For example, `y²=x` cannot split in this direction.
 
-Remove polynomial content by a coefficient GCD to limit the cost of
-search. Use the exact discriminant for degree two. For higher degrees let
-`a` be the leading coefficient in `y` of the primitive part and `D` its
-degree in `x`. Choose an integer `s` with `a(s)≠0`. If a split exists, each
-root has a Taylor expansion with rational coefficients at `x=s`.
+`extract_linear_in_y` also recovers the linear factors when part of
+the polynomial remains nonlinear. The residual contains all polynomial
+content and has no further linear factor in `y` over `Q(x)`. For the zero
+input the residual is empty and the factor list is empty by convention.
+The presence of a residual gives no general information on its real
+points. For example, `y(y²−x)` has a horizontal line and a parabola.
 
-1. With `t=x-s`, specialize at `t=0` and split the univariate polynomial
-   over the rationals. A factor outside this field rules out a full split.
-2. For a root `r` of multiplicity `m` substitute `y=r+t z` and divide the
-   equation by `tᵐ`. If all branches are rational, exactly the `m` factors
-   meeting this root each contribute one power of `t`. The next
-   specialization in `z` must have degree `m`. Repeat until the constant
-   and the next `D` coefficients of every root are known. Roots can stay
-   together for many iterations.
-3. For each root `y=u/v` the product `a y` is polynomial. Its degree in
-   `x` is at most `D` because it replaces one leading coefficient `v`
-   by `u` in a product whose factor degrees in `x` add to `D`. Thus
-   `a y` is recovered exactly modulo `t^(D+1)`. Translate back, divide
-   by `a` and reduce.
-4. Divide the original coefficient array by every proposed linear factor
-   with its multiplicity. Require polynomial quotients and no remainder.
-   The final coefficient is the full `C` including its rational scale.
+Remove polynomial content by a coefficient GCD before search. Use the
+exact discriminant for degree two. For higher degrees let `a` be the
+leading coefficient in `y` of the primitive part `G`, and let `D=deg_x G`.
+Choose an integer `s` with `a(s)≠0`. For a primitive factor `v y−u`,
+write `G=(v y−u)H`. Since `a=v lc_y H`, the root `u/v` has a Taylor
+expansion with rational coefficients at `x=s`.
+
+1. With `t=x−s`, specialize at `t=0` and find every rational root of the
+   resulting univariate polynomial. Only these roots can begin a
+   rational branch. A remaining factor of positive degree already
+   rules out a complete split.
+2. For each root `r` of multiplicity `m` substitute `y=r+t z`. If the
+   equation in `y−r` had coefficients `cᵢ(t)`, divide out exactly
+   `t^δ` with `δ=min(i+ord_t cᵢ)` over the nonzero coefficients.
+   The coefficient `cₘ(0)` is nonzero and `c₀(0)=0`, so `1≤δ≤m`.
+   The next specialization is nonzero with degree at most `δ`. It
+   contains every possible rational continuation with at least its
+   actual multiplicity. For `y(y²−x)` at `s=0`, `m=3` and `δ=2`.
+   The new equation `t z³−z=0` retains just one rational initial
+   coefficient at `t=0`. Iterate through order `D` inclusive. The
+   sum of multiplicities at a level stays at most `deg_y G`.
+3. On a rational branch, `a y=u lc_y H` is polynomial of degree at most
+   `D` by additivity of degree in `x` in `G=(v y−u)H`. Multiply the
+   series by `a`, truncate that product modulo `t^(D+1)`, translate back,
+   divide by `a` and reduce.
+4. Divide the original coefficient array by each candidate until
+   division fails or its local multiplicity is exhausted. A finite
+   series can match a spurious factor. In `(y−x)(y³+y−x)` both branches
+   through the origin agree through order two, yet only one copy of
+   `y−x` divides. Only successful exact divisions change the residual.
+   A complete split leaves the full `C` including its rational scale.
 
 The series search uses only integral powers and rational coefficients.
 [Newton polygons](https://www.math.ubc.ca/~cass/research/pdf/Newton.pdf)

@@ -41,6 +41,9 @@ See the [source inventory](MEASUREMENTS.md#checker-isolation) for counts.
   can contain reducible factors of higher degree. The operation rejects
   the zero polynomial and fails on resource exhaustion. Large intermediate
   coefficients can exhaust a budget even when an answer is small.
+  Over `Q(x)`, [linear extraction](ALGEBRA.md#complete-linear-splitting-over-a-rational-parameter)
+  recovers all rational graph factors and the exact bivariate residual.
+  That residual can have real points and split in the other coordinate.
   Search alone gives no verdict. Parameters, nested radicals and arbitrary
   powers need other methods.
 

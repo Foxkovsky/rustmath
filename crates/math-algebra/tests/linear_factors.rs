@@ -1,6 +1,8 @@
 //! Factor recovery from coefficient arrays. Expected factors come from
 //! independent products and include the whole vertical content.
-use math_algebra::{Budget, Error, Limits, LinearFactor, Poly, Q, Result, split_linear_in_y};
+use math_algebra::{
+    Budget, Error, Limits, LinearFactor, Poly, Q, Result, extract_linear_in_y, split_linear_in_y,
+};
 use math_kernel::Resource;
 
 fn p(a: &[i64]) -> Poly {
@@ -16,7 +18,10 @@ fn root(numerator: Poly, denominator: Poly, multiplicity: usize) -> LinearFactor
 }
 
 fn expand(content: Poly, roots: &[LinearFactor], b: &mut Budget) -> Result<Vec<Poly>> {
-    let mut f = vec![content];
+    multiply(vec![content], roots, b)
+}
+
+fn multiply(mut f: Vec<Poly>, roots: &[LinearFactor], b: &mut Budget) -> Result<Vec<Poly>> {
     for r in roots {
         for _ in 0..r.multiplicity {
             let mut next = vec![Poly::zero(); f.len() + 1];
@@ -188,6 +193,109 @@ fn interpolation_preserves_canceled_holes_and_zero_samples() -> Result<()> {
     assert_eq!(
         product.coefficient.value(&Q::from(2), b)?,
         Some(Q::ratio(1, 2)?)
+    );
+    Ok(())
+}
+
+fn partial(mut residual: Vec<Poly>, factors: &[LinearFactor]) -> Result<()> {
+    let b = &mut Budget::new(Limits::BATCH);
+    let mut f = multiply(residual.clone(), factors, b)?;
+    f.extend([Poly::zero(), Poly::zero()]);
+    while residual.last().is_some_and(Poly::is_zero) {
+        residual.pop();
+    }
+    let parts = extract_linear_in_y(&f, b)?;
+    assert_eq!(parts.residual, residual);
+    assert_eq!(parts.factors.len(), factors.len());
+    for r in factors {
+        assert!(parts.factors.contains(r), "missing {r:?} in {parts:?}");
+    }
+    assert_eq!(split_linear_in_y(&f, b)?.is_some(), residual.len() <= 1);
+    Ok(())
+}
+
+#[test]
+fn branches_with_fractional_or_irrational_coefficients_stay_in_the_residual() -> Result<()> {
+    let x = Poly::variable();
+    // In y(y²-x) all three roots coalesce at zero. Only one survives
+    // the first Taylor substitution y=x z.
+    for a in [p(&[0, -1]), p(&[0, 0, -2]), p(&[-2])] {
+        let residual = vec![a, Poly::zero(), Poly::one()];
+        partial(residual.clone(), &[root(Poly::zero(), Poly::one(), 1)])?;
+        partial(residual, &[root(x.clone(), Poly::one(), 2)])?;
+    }
+    partial(vec![Poly::zero()], &[])?;
+    partial(vec![p(&[-3, 1])], &[])?;
+    Ok(())
+}
+
+#[test]
+fn a_rational_jet_can_overestimate_multiplicity_or_suggest_a_spurious_factor() -> Result<()> {
+    // At x=0 the local branches of y²−(1+x^m) have rational jets
+    // through every order. The only global graph is the planted one.
+    for m in 1..=6 {
+        let mut d = vec![0; m + 1];
+        d[0] = -1;
+        d[m] = -1;
+        let residual = vec![p(&d), Poly::zero(), Poly::one()];
+        partial(residual.clone(), &[])?;
+        partial(residual, &[root(Poly::one(), Poly::one(), 2)])?;
+    }
+    // The local solution of y³+y=x agrees with y=x through degree
+    // two in x. The candidate y=x occurs twice, but divides only once.
+    partial(
+        vec![p(&[0, -1]), Poly::one(), Poly::zero(), Poly::one()],
+        &[root(Poly::variable(), Poly::one(), 1)],
+    )?;
+    // The primitive leading coefficient has two zeros before the center.
+    let c = p(&[0, 0, -5, 5]);
+    let b = &mut Budget::default();
+    let residual = vec![p(&[-1, -1]).mul(&c, b)?, Poly::zero(), c];
+    partial(residual, &[root(p(&[1, 2]), p(&[0, -1, 1]), 2)])
+}
+
+#[test]
+fn a_failed_division_cannot_damage_a_later_exact_factor() -> Result<()> {
+    // At the last Taylor order, ±sqrt(1+x) still yield two candidates.
+    // The failed candidate with a negative constant precedes y=2.
+    partial(
+        vec![p(&[-1, -1]), Poly::zero(), Poly::one()],
+        &[root(p(&[2]), Poly::one(), 1)],
+    )?;
+    let b = &mut Budget::new(Limits::BATCH);
+    let x = Poly::variable();
+    partial(
+        vec![Poly::one()],
+        &[
+            root(Poly::zero(), Poly::one(), 1),
+            root(x.pow(14, b)?, Poly::one(), 1),
+        ],
+    )
+}
+
+#[test]
+fn the_partial_search_reports_exhaustion_instead_of_a_truncated_factor_list() -> Result<()> {
+    let x = Poly::variable();
+    let f = vec![p(&[-257]), x, Poly::zero(), Poly::one()];
+    let mut b = Budget::new(Limits {
+        integer_bits: 8,
+        ..Limits::BATCH
+    });
+    assert_eq!(
+        extract_linear_in_y(&f, &mut b),
+        Err(Error::Resource(Resource::IntegerBits))
+    );
+    let f = vec![Poly::zero(), p(&[-1, -1]), Poly::zero(), Poly::one()];
+    let mut b = Budget::new(Limits::BATCH);
+    let r = extract_linear_in_y(&f, &mut b)?;
+    assert_eq!(r.factors.len(), 1);
+    let mut limited = Budget::new(Limits {
+        operations: b.usage().operations - 1,
+        ..Limits::BATCH
+    });
+    assert_eq!(
+        extract_linear_in_y(&f, &mut limited),
+        Err(Error::Resource(Resource::Operations))
     );
     Ok(())
 }

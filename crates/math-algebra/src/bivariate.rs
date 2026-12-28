@@ -1,4 +1,4 @@
-//! Complete linear splitting in Q(x)[y]. Lift the coefficients of each
+//! Rational graph factors in Q(x)[y]. Lift the coefficients of each
 //! root at a rational point where the leading coefficient is nonzero.
 //! The last check is exact division in Q[x][y], including the content.
 use crate::{Budget, Error, Poly, Q, Result};
@@ -9,6 +9,15 @@ pub struct LinearFactors {
     /// F(x,y) = content(x) times the product of the powered factors.
     /// This includes the original scalar and every vertical component.
     pub content: Poly,
+    pub factors: Vec<LinearFactor>,
+}
+
+/// All primitive rational graph factors of a nonzero polynomial.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PartialLinearFactors {
+    /// Coefficients in ascending powers of y, including the vertical content.
+    /// The zero polynomial has an empty residual and no factors.
+    pub residual: Vec<Poly>,
     pub factors: Vec<LinearFactor>,
 }
 
@@ -33,36 +42,56 @@ impl LinearFactor {
         })
     }
 
-    /// Divide from highest degree down. If any coefficient would require
-    /// a denominator, the proposed primitive factor cannot be correct.
-    fn remove(&self, f: &mut Vec<Poly>, b: &mut Budget) -> Result<bool> {
-        let mut carry = f.pop().ok_or(Error::Invariant("too many factors"))?;
-        for slot in f.iter_mut().rev() {
+    /// A finite Taylor prefix can suggest a spurious root. Commit each
+    /// quotient only after the constant remainder has vanished as well.
+    fn divide(&self, f: &[Poly], b: &mut Budget) -> Result<Option<Vec<Poly>>> {
+        let (leading, rest) = f.split_last().ok_or(Error::Invariant("zero dividend"))?;
+        if rest.is_empty() {
+            return Ok(None);
+        }
+        b.reserve(rest.len().saturating_mul(size_of::<Poly>()))?;
+        let mut quotient = Vec::with_capacity(rest.len());
+        let mut carry = leading.clone();
+        for p in rest.iter().rev() {
             b.work(1)?;
             let (q, r) = carry.div_rem(&self.denominator, b)?;
             if !r.is_zero() {
-                return Ok(false);
+                return Ok(None);
             }
-            carry = slot.add(&q.mul(&self.numerator, b)?, b)?;
-            *slot = q;
+            carry = p.add(&q.mul(&self.numerator, b)?, b)?;
+            quotient.push(q);
         }
-        Ok(carry.is_zero())
+        if !carry.is_zero() {
+            return Ok(None);
+        }
+        quotient.reverse();
+        Ok(Some(quotient))
     }
 }
 
-/// Input is in increasing powers of y. A missing split does not establish
-/// the absence of real solutions. Even a single nonlinear residual factor
-/// prevents returning a list of graphs.
-pub fn split_linear_in_y(mut f: &[Poly], b: &mut Budget) -> Result<Option<LinearFactors>> {
+/// Recover every distinct primitive linear factor over Q(x), including
+/// its multiplicity. Multiply the remaining polynomial by these factors
+/// to recover the input exactly, with no assumptions about its zero set.
+pub fn extract_linear_in_y(f: &[Poly], b: &mut Budget) -> Result<PartialLinearFactors> {
+    extract(f, Search::AllLinear, b)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Search {
+    AllLinear,
+    RequireSplit,
+}
+
+fn extract(mut f: &[Poly], search: Search, b: &mut Budget) -> Result<PartialLinearFactors> {
     b.work(f.len() as u64)?;
     while f.last().is_some_and(Poly::is_zero) {
         f = &f[..f.len() - 1];
     }
     let Some(a) = f.last() else {
-        return Ok(Some(LinearFactors {
-            content: Poly::zero(),
+        return Ok(PartialLinearFactors {
+            residual: vec![],
             factors: vec![],
-        }));
+        });
     };
     b.reserve(
         f.len()
@@ -70,21 +99,35 @@ pub fn split_linear_in_y(mut f: &[Poly], b: &mut Budget) -> Result<Option<Linear
     )?;
     let mut residual = f.to_vec();
     let primitive = primitive(f, a, b)?;
-    let Some(factors) = candidates(primitive.as_deref().unwrap_or(f), b)? else {
-        return Ok(None);
-    };
-    for factor in &factors {
-        for _ in 0..factor.multiplicity {
-            if !factor.remove(&mut residual, b)? {
-                return Ok(None);
-            }
+    let mut factors = candidates(primitive.as_deref().unwrap_or(f), search, b)?;
+    for factor in &mut factors {
+        let upper = factor.multiplicity;
+        factor.multiplicity = 0;
+        for _ in 0..upper {
+            let Some(q) = factor.divide(&residual, b)? else {
+                break;
+            };
+            residual = q;
+            factor.multiplicity += 1;
         }
     }
-    let [content] = residual.as_slice() else {
-        return Err(Error::Invariant("incomplete lift"));
-    };
+    factors.retain(|r| r.multiplicity != 0);
+    Ok(PartialLinearFactors { residual, factors })
+}
+
+/// Input is in increasing powers of y. A missing split does not establish
+/// the absence of real solutions. Even a single nonlinear residual factor
+/// prevents returning a list of graphs.
+pub fn split_linear_in_y(f: &[Poly], b: &mut Budget) -> Result<Option<LinearFactors>> {
+    let PartialLinearFactors {
+        mut residual,
+        factors,
+    } = extract(f, Search::RequireSplit, b)?;
+    if residual.len() > 1 {
+        return Ok(None);
+    }
     Ok(Some(LinearFactors {
-        content: content.clone(),
+        content: residual.pop().unwrap_or_else(Poly::zero),
         factors,
     }))
 }
@@ -111,15 +154,15 @@ fn primitive(f: &[Poly], a: &Poly, b: &mut Budget) -> Result<Option<Vec<Poly>>> 
         .map(Some)
 }
 
-fn candidates(f: &[Poly], b: &mut Budget) -> Result<Option<Vec<LinearFactor>>> {
+fn candidates(f: &[Poly], search: Search, b: &mut Budget) -> Result<Vec<LinearFactor>> {
     let a = f.last().ok_or(Error::Invariant("no leading coefficient"))?;
-    Ok(Some(match f {
+    Ok(match f {
         [_] => vec![],
         [p, _] => vec![LinearFactor::new(&p.neg(b)?, a, 1, b)?],
         [p, q, _] => {
             let disc = q.mul(q, b)?.sub(&a.mul(p, b)?.scale(&Q::from(4), b)?, b)?;
             let Some(root) = disc.exact_sqrt(b)? else {
-                return Ok(None);
+                return Ok(vec![]);
             };
             let v = a.scale(&Q::from(2), b)?;
             if root.is_zero() {
@@ -131,13 +174,8 @@ fn candidates(f: &[Poly], b: &mut Budget) -> Result<Option<Vec<LinearFactor>>> {
                 ]
             }
         }
-        _ => {
-            let Some(all) = lift(f, a, b)? else {
-                return Ok(None);
-            };
-            all
-        }
-    }))
+        _ => return lift(f, a, search, b),
+    })
 }
 
 fn copied(values: &[Q], b: &mut Budget) -> Result<()> {
@@ -164,10 +202,10 @@ fn translate(p: &Poly, s: &Q, b: &mut Budget) -> Result<Poly> {
     Ok(Poly::from_coefficients(a))
 }
 
-/// Substitute x=s+u, y=r+u z in a local equation. Multiplicity m at
-/// u=0 means exactly m branches must follow this root if a split exists.
-/// Each gives a factor u. Divide it out before the next specialization.
-fn descend(f: &[Poly], r: &Q, m: usize, b: &mut Budget) -> Result<Option<Vec<Poly>>> {
+/// Substitute y=r+u z into a local equation in u=x−s. If r has
+/// multiplicity m at u=0, the coefficient of z^m has order m. Lower
+/// powers can have smaller order when some branches fail to lift.
+fn descend(f: &[Poly], r: &Q, m: usize, b: &mut Budget) -> Result<Vec<Poly>> {
     b.reserve(f.len().saturating_mul(size_of::<Poly>()))?;
     let mut a = f.to_vec();
     if !r.is_zero() {
@@ -178,16 +216,37 @@ fn descend(f: &[Poly], r: &Q, m: usize, b: &mut Budget) -> Result<Option<Vec<Pol
             }
         }
     }
+    // Remove exactly the common power of u so the specialization is
+    // nonzero. Its degree and total surviving multiplicity are at most m.
+    let mut order = m;
+    for (i, p) in a.iter().take(m).enumerate() {
+        if i >= order {
+            break;
+        }
+        if p.is_zero() {
+            continue;
+        }
+        for (k, c) in p.coefficients().iter().take(order - i).enumerate() {
+            b.work(1)?;
+            if !c.is_zero() {
+                order = i + k;
+                break;
+            }
+        }
+    }
+    if order == 0 {
+        return Err(Error::Invariant("nonroot in Taylor lift"));
+    }
     for (i, p) in a.iter_mut().enumerate() {
         b.work(1)?;
-        if p.is_zero() || i == m {
+        if p.is_zero() || i == order {
             continue;
         }
         let c = p.coefficients();
-        let remove = m.saturating_sub(i);
-        let pad = i.saturating_sub(m);
-        if c.len() <= remove || c[..remove].iter().any(|q| !q.is_zero()) {
-            return Ok(None);
+        let remove = order.saturating_sub(i);
+        let pad = i.saturating_sub(order);
+        if c.len() <= remove {
+            return Err(Error::Invariant("invalid Taylor valuation"));
         }
         let len = (c.len() - remove)
             .checked_add(pad)
@@ -200,7 +259,7 @@ fn descend(f: &[Poly], r: &Q, m: usize, b: &mut Budget) -> Result<Option<Vec<Pol
         coeff.extend_from_slice(&c[remove..]);
         *p = Poly::from_coefficients(coeff);
     }
-    Ok(Some(a))
+    Ok(a)
 }
 
 struct Node {
@@ -213,9 +272,16 @@ impl Node {
     fn specialized(&self, b: &mut Budget) -> Result<Poly> {
         b.work(self.equation.len() as u64)?;
         b.reserve(self.equation.len().saturating_mul(2 * size_of::<Q>()))?;
-        Ok(Poly::from_coefficients(
-            self.equation.iter().map(|p| p.coefficient(0)).collect(),
-        ))
+        let mut values = Vec::with_capacity(self.equation.len());
+        for p in &self.equation {
+            if let Some(q) = p.coefficients().first() {
+                copied(std::slice::from_ref(q), b)?;
+                values.push(q.clone());
+            } else {
+                values.push(Q::zero());
+            }
+        }
+        Ok(Poly::from_coefficients(values))
     }
 }
 
@@ -232,7 +298,7 @@ fn center(p: &Poly, b: &mut Budget) -> Result<Q> {
 /// If v y - u divides F, v divides the leading coefficient a. Thus a y
 /// is polynomial on this branch, of degree at most deg_x(F) by additivity
 /// of x-degrees. That many Taylor coefficients plus the constant suffice.
-fn lift(f: &[Poly], a: &Poly, b: &mut Budget) -> Result<Option<Vec<LinearFactor>>> {
+fn lift(f: &[Poly], a: &Poly, search: Search, b: &mut Budget) -> Result<Vec<LinearFactor>> {
     let n = f.len();
     let d = f.iter().filter_map(Poly::degree).max().unwrap_or(0);
     let s = center(a, b)?;
@@ -251,12 +317,16 @@ fn lift(f: &[Poly], a: &Poly, b: &mut Budget) -> Result<Option<Vec<LinearFactor>
     let mut roots = Vec::with_capacity(n - 1);
     while let Some(node) = pending.pop() {
         let g = node.specialized(b)?;
-        if g.degree() != Some(node.count) {
-            return Ok(None);
+        if g.is_zero() || g.degree() > Some(node.count) {
+            return Err(Error::Invariant("invalid root multiplicity"));
         }
         let split = g.split_rational(b)?;
-        if !split.cofactor.is_constant() {
-            return Ok(None);
+        // In a complete split every pole is away from the center, so
+        // all m root occurrences have a rational next coefficient.
+        if search == Search::RequireSplit
+            && (g.degree() != Some(node.count) || !split.cofactor.is_constant())
+        {
+            return Ok(vec![]);
         }
         for (r, m) in split.roots {
             let k = node.prefix.len();
@@ -265,17 +335,16 @@ fn lift(f: &[Poly], a: &Poly, b: &mut Budget) -> Result<Option<Vec<LinearFactor>
             copied(&node.prefix, b)?;
             let mut prefix = Vec::with_capacity(k + 1);
             prefix.extend_from_slice(&node.prefix);
-            prefix.push(r.clone());
             if k < d {
-                let Some(equation) = descend(&node.equation, &r, m, b)? else {
-                    return Ok(None);
-                };
+                let equation = descend(&node.equation, &r, m, b)?;
+                prefix.push(r);
                 pending.push(Node {
                     equation,
                     prefix,
                     count: m,
                 });
             } else {
+                prefix.push(r);
                 let series = leading.mul(&Poly::from_coefficients(prefix), b)?;
                 let co = series.coefficients();
                 b.reserve((d + 1).saturating_mul(2 * size_of::<Q>()))?;
@@ -291,5 +360,5 @@ fn lift(f: &[Poly], a: &Poly, b: &mut Budget) -> Result<Option<Vec<LinearFactor>
             }
         }
     }
-    Ok(Some(roots))
+    Ok(roots)
 }

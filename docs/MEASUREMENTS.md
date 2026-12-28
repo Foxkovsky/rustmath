@@ -276,6 +276,24 @@ Removing content before search reduced the work counter for
 `x^120 (y-1) (y+2-x) y` from 330,825 to under 7,000 units. The regression
 test allows headroom for accounting changes.
 
+## Partial extraction of rational graphs
+
+The same 1,555 inputs plus 1,033 further products exercised
+`extract_linear_in_y`. The extension used seed `0xda74547`. Its
+rational graph factors can pass through the same point as a branch of
+`v²−u^(2j+1)`, `v²−u^(2j)(1+u)` or `v²−(1+u^j)` after translations
+`u=x−s` and `v=y−P(x)`. The local rational coefficients of a root need
+not extend to a rational function. Deterministic cases included
+`(y−x)(y^(d+1)+y−x)` for `d=2,…,12`.
+
+The independent factorization and the release build agreed on all
+2,588 residual polynomials, 5,982 distinct factors and their 6,560
+occurrences. There were 1,055 full splits, 1,356 partial splits and
+177 cases with a nonlinear residual and no rational graph factor.
+Median extraction time was 679 µs and the 95th percentile was 11,295 µs.
+A separate regression exhausts the operation budget one unit before
+completion and requires an explicit resource error.
+
 ## Questions on products of graphs
 
 A release run with seed `0xe66106a` compared 54 products of two to four
