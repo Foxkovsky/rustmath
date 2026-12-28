@@ -51,7 +51,7 @@ fn the_compatible_singular_point_needs_one_more_chart() -> Result {
         return Err(CertError::IncompleteCasePartition);
     };
     assert_eq!(base.domain, [true, false, true, false, true]);
-    assert_eq!(line.coordinate, 2);
+    assert_eq!(line.coordinate, Some(2));
     assert_eq!(line.domain, [true]);
     let data = serde_json::json!(&c).to_string();
     let parsed = section::decode(&data)?;
@@ -178,7 +178,7 @@ fn an_empty_regular_chart_does_not_make_the_singular_proof_optional() -> Result 
     let r = replay(&c)?;
     assert_eq!(r.charts.len(), 2);
     assert!(r.charts[0].domain.iter().all(|v| !*v));
-    assert_eq!(r.charts[1].coordinate, 1);
+    assert_eq!(r.charts[1].coordinate, Some(1));
     assert_eq!(r.charts[1].domain, [true]);
     c.branches.clear();
     assert_eq!(replay(&c), Err(CertError::IncompleteCasePartition));

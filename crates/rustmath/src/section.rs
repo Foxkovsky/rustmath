@@ -7,6 +7,7 @@ mod build;
 mod cover;
 mod graph;
 mod pivot;
+mod plane;
 mod project;
 mod union;
 pub use union::{
@@ -71,6 +72,11 @@ pub enum SectionResult {
 pub enum SectionSpace {
     /// Ordered definitions on the projection domain.
     Graph { definitions: Vec<String> },
+    /// A separating coordinate t=x+s y and both coordinates in terms of t.
+    Plane {
+        projection: String,
+        definitions: Vec<String>,
+    },
     #[serde(untagged)]
     Linear(LinearSpace),
 }
@@ -78,7 +84,7 @@ pub enum SectionSpace {
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 pub struct SectionChart {
     /// Every region, root and counterexample below is expressed in
-    /// this original coordinate. A point or empty space uses column zero.
+    /// this coordinate. Plane sections may use a fresh linear projection.
     pub coordinate: String,
     pub space: SectionSpace,
     /// Projection of the original system, including all holes and residual rows.
@@ -246,13 +252,7 @@ impl Session {
             inputs,
         };
         match basic(equation, &request.system, b) {
-            Ok(projection) => {
-                let proof = builder
-                    .evidence(&request, projection, false, b)?
-                    .bind(request);
-                let report = replay(&proof.request, &proof, b)?;
-                return Ok((proof, report));
-            }
+            Ok(projection) => return builder.single(request, projection, b),
             Err(Error::Unsupported(_)) => {}
             Err(e) => return Err(e),
         }
@@ -301,7 +301,8 @@ impl Session {
                 Err(e) => return Err(e),
             }
         }
-        Err(graph::NO_GRAPH)
+        let projection = plane::propose(&request.system, equation, b)?;
+        builder.single(request, projection, b)
     }
 
     fn finish_section(
@@ -360,19 +361,26 @@ fn render_chart(
     let (witness, claim) = evidence
         .chart(i)
         .ok_or(Error::Invariant("missing chart evidence"))?;
-    let coordinate = variables[chart.coordinate].clone();
+    let coordinate = match chart.coordinate {
+        Some(j) => variables[j].clone(),
+        None => plane::parameter(&request.system)?.to_owned(),
+    };
     let (space, parametrization) = match &evidence.projection {
         Projection::Affine { space, rank } => {
             let (space, text) = linear::describe(variables, space, rank, b)?;
             (SectionSpace::Linear(space), text)
         }
-        Projection::Graph { bindings, .. } => graph::describe(
+        other => graph::describe(
             equation,
-            if i == 0 && bindings.len() + 1 == variables.len() {
-                Some(bindings)
-            } else {
-                None
+            match other {
+                Projection::Graph { bindings, .. }
+                    if i == 0 && bindings.len() + 1 == variables.len() =>
+                {
+                    Some(bindings)
+                }
+                _ => None,
             },
+            other,
             &request.system,
             &chart,
             variables,

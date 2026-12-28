@@ -79,7 +79,12 @@ pub(super) struct BuilderState<'a, 'b> {
 impl<'a> BuilderState<'a, '_> {
     /// Sample the original residual on a grid large enough for its
     /// syntactic degree. Replay will instead use coefficient arithmetic.
-    fn product(&mut self, row: usize, name: &'a str, b: &mut Budget) -> Result<Pick> {
+    pub(super) fn ordinate_samples(
+        &mut self,
+        row: usize,
+        name: &'a str,
+        b: &mut Budget,
+    ) -> Result<Vec<math_algebra::Fraction>> {
         let target = &self.request.variables[self.parameter];
         let (l, r) = equation(self.expr, row, Side::Left)?;
         let d = pivot::degree(&self.request.input.terms, name, row, b)?;
@@ -99,6 +104,11 @@ impl<'a> BuilderState<'a, '_> {
             let sample = self.arena.snapshot(id, b)?;
             samples.push(reduce(&sample, target, b)?);
         }
+        Ok(samples)
+    }
+
+    fn product(&mut self, row: usize, name: &'a str, b: &mut Budget) -> Result<Pick> {
+        let samples = self.ordinate_samples(row, name, b)?;
         let product = split_samples(&samples, b)?.ok_or(Error::Unsupported(
             "the equation does not split into rational graphs on this axis",
         ))?;

@@ -43,6 +43,19 @@ impl Scalar {
         Ok(())
     }
 
+    pub(super) fn into_polynomial(self, m: &mut Meter<'_>) -> Result<P> {
+        self.plain()?;
+        m.pay(self.valid.len(), 0)?;
+        if self.q.len() != 1 || self.valid.iter().any(|v| !*v) {
+            return Err(CertError::UnsupportedOperator);
+        }
+        if self.q[0] == Q::one() {
+            Ok(self.p)
+        } else {
+            Ok(m.divide(&self.p, &self.q)?.0)
+        }
+    }
+
     pub(super) fn parts(&self) -> (&P, &P) {
         (&self.p, &self.q)
     }

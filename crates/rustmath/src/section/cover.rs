@@ -161,6 +161,7 @@ impl Search {
                     probe.column
                 } else {
                     plan.coordinate
+                        .ok_or(Error::Invariant("no variable for chart continuation"))?
                 },
                 choice: if reverse {
                     Choice::Reverse { index }
@@ -347,6 +348,17 @@ impl Evidence {
 }
 
 impl Proposal<'_> {
+    pub fn single(
+        &self,
+        request: super::Request,
+        projection: Projection,
+        b: &mut Budget,
+    ) -> Result<(super::Certificate, super::Report)> {
+        let proof = self.evidence(&request, projection, false, b)?.bind(request);
+        let report = super::replay(&proof.request, &proof, b)?;
+        Ok((proof, report))
+    }
+
     pub fn evidence(
         &self,
         request: &super::Request,

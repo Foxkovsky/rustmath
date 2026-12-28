@@ -79,7 +79,7 @@ fn nested_branches_restore_distinct_prefixes_and_masks() -> Result {
     assert_eq!(z1.domain, [true]);
     assert_eq!(
         [base.coordinate, y.coordinate, z0.coordinate, z1.coordinate],
-        [0, 1, 2, 2]
+        [Some(0), Some(1), Some(2), Some(2)]
     );
     for (chart, x, y) in [(z0, "1", "0"), (z1, "0", "1")] {
         let v = chart.graph.as_ref().ok_or(CertError::RouteMismatch)?;

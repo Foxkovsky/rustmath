@@ -152,3 +152,12 @@ fn a_contradiction_witness_retains_the_original_row_indices() -> Test {
     assert!(separate_plane(&[vec![]], &mut Budget::default())?.is_none());
     Ok(())
 }
+
+#[test]
+fn interpolation_returns_coefficients_in_increasing_y_degree() -> Test {
+    // At y=0,1,2,3 evaluate x² + (1-x)y + x y².
+    let mut samples = row(&[&[0, 0, 1], &[1, 0, 1], &[2, 2, 1], &[3, 6, 1]]);
+    math_algebra::interpolate_consecutive(&mut samples, &mut Budget::default())?;
+    assert_eq!(samples, row(&[&[0, 0, 1], &[1, -1], &[0, 1], &[]]));
+    Ok(())
+}

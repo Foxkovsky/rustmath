@@ -265,12 +265,39 @@ bindings display a reduced quotient in the selected coordinate. Use
 the projection domain alongside these definitions.
 
 [Replay](CERTIFICATES.md#version-2-sections) accepts at most one
-free coordinate per chart. A point or contradiction uses the first column as
+free coordinate per chart. An affine point or contradiction uses the first column as
 projection. An inconsistent system certifies empty solution and value
 sets. A comparison on that system, or mutually inconsistent additional
 premises, gives `Unknown`. A function undefined everywhere on a feasible
 set has an empty domain. For an expanded program, pass the mathematical
 inputs returned by `statement()` and its premises to replay.
+
+### Finite intersections in the plane
+
+For systems of two variables with finitely many complex solutions,
+the planner can use a [separating linear form](ALGEBRA.md#separating-linear-coordinates).
+A single chart then has `SectionSpace::Plane`, an equation such as
+`t=x+2y` and two ordered definitions in terms of `t`. The chart chooses
+a fresh name if the system already uses `t`. Read sets on that axis.
+`finite_solutions` and the bound winners use the original coordinates.
+
+```rust
+use rustmath::{Budget, Query, SectionSpace, Session};
+let mut b = Budget::default();
+let system = r"\begin{cases}x^2+y^2=2\\x^2+2y^2=3\end{cases}";
+let r = Session::default().on_section(Query::solve("xy>0"), system,
+    &["x","y"], &mut b)?;
+let chart = r.conclusion().single()?;
+assert!(matches!(chart.space, SectionSpace::Plane { .. }));
+assert_eq!(r.finite_solutions(&mut b)?.map(|p| p.len()), Some(2));
+# Ok::<(), rustmath::Error>(())
+```
+
+The system has all four combinations of `±1`. The query keeps the
+two points with equal signs. A predicate such as `x=x` selects the
+entire real intersection. Additional assumptions may still exclude
+points. The input equations for this route must be polynomials with
+rational coefficients. The query can have its own denominators.
 
 ## Exact real solutions
 

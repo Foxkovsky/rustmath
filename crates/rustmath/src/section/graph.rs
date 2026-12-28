@@ -224,13 +224,22 @@ pub(super) fn equation(expr: &Expr, row: usize, target: Side) -> Result<(Id, Id)
 pub(super) fn describe(
     expr: &Expr,
     bindings: Option<&[Binding]>,
+    projection: &Projection,
     request: &Request,
     report: &math_cert::real::section::Chart,
     labels: &[String],
     b: &mut Budget,
 ) -> Result<(super::SectionSpace, String)> {
-    let coordinate = &labels[report.coordinate];
-    let n = labels.len() - 1;
+    let (coordinate, x, n) = if let Some(i) = report.coordinate {
+        (
+            labels[i].as_str(),
+            request.variables[i].as_str(),
+            labels.len() - 1,
+        )
+    } else {
+        let t = super::plane::parameter(request)?;
+        (t, t, labels.len())
+    };
     b.reserve(n.saturating_mul(size_of::<String>()))?;
     let mut definitions = Vec::with_capacity(n);
     let quotient = |column: usize, b: &mut Budget| -> Result<_> {
@@ -238,7 +247,6 @@ pub(super) fn describe(
             .graph
             .as_ref()
             .ok_or(Error::Invariant("no graph coordinates"))?;
-        let x = &request.variables[report.coordinate];
         let value = super::project::graph_value(&values[column], b)?.value_expr(x, b)?;
         Ok((labels[column].clone(), crate::latex(&value, b)?))
     };
@@ -254,7 +262,14 @@ pub(super) fn describe(
             Some(Binding::Linear { column, .. } | Binding::Polynomial { column, .. }) => {
                 quotient(*column, b)?
             }
-            None => quotient(if i >= report.coordinate { i + 1 } else { i }, b)?,
+            None => quotient(
+                if report.coordinate.is_some_and(|j| i >= j) {
+                    i + 1
+                } else {
+                    i
+                },
+                b,
+            )?,
         };
         b.reserve((name.len() + rhs.len() + 3).saturating_mul(3))?;
         definitions.push(format!("{name}={rhs}"));
@@ -264,5 +279,10 @@ pub(super) fn describe(
         [row] => row.clone(),
         _ => format!(r"\begin{{cases}}{}\end{{cases}}", definitions.join(r"\\")),
     };
-    Ok((super::SectionSpace::Graph { definitions }, text))
+    let space = if let Projection::Plane { proof } = projection {
+        super::plane::describe(labels, coordinate, proof.shear, definitions, b)?
+    } else {
+        super::SectionSpace::Graph { definitions }
+    };
+    Ok((space, text))
 }

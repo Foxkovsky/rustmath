@@ -50,10 +50,23 @@ fn coordinate(space: &Report, i: usize, b: &mut Budget) -> Result<Poly> {
 pub(super) struct Prepared {
     pub projected: Session,
     pub terms: Vec<Expr>,
-    pub coordinate: usize,
+    pub coordinate: Option<usize>,
     pub variable: String,
     pub system: Option<Expr>,
     pub trail: super::build::Trail,
+}
+
+fn parameter<'a>(
+    request: &'a Request,
+    projection: &Projection,
+    start: Option<&super::cover::Start>,
+) -> Result<(Option<usize>, &'a str)> {
+    let j = match projection {
+        Projection::Affine { space, rank } => axis(request, space, rank)?,
+        Projection::Graph { coordinate, .. } => start.map_or(*coordinate, |s| s.coordinate),
+        Projection::Plane { .. } => return Ok((None, super::plane::parameter(request)?)),
+    };
+    Ok((Some(j), &request.variables[j]))
 }
 
 pub(super) fn substitute<'a>(
@@ -65,22 +78,18 @@ pub(super) fn substitute<'a>(
     start: Option<&super::cover::Start>,
     b: &mut Budget,
 ) -> Result<Prepared> {
-    let j = match projection {
-        Projection::Affine { space, rank } => axis(request, space, rank)?,
-        Projection::Graph { coordinate, .. } => start.map_or(*coordinate, |s| s.coordinate),
-    };
-    let name = &request.variables[j];
+    let (j, name) = parameter(request, projection, start)?;
     let mut arena = Builder::new()?;
     let t = arena.user(name, b)?;
     let mut symbols = BTreeMap::new();
     b.reserve(request.variables.len().saturating_mul(96))?;
     let (restriction, trail) = match projection {
         Projection::Graph { bindings, .. } => {
-            symbols.insert(name.as_str(), t);
+            symbols.insert(name, t);
             let mut state = super::build::BuilderState {
                 expr: equation,
                 request,
-                parameter: j,
+                parameter: j.ok_or(Error::Invariant("missing graph parameter"))?,
                 arena: &mut arena,
                 symbols: &mut symbols,
                 turns: vec![],
@@ -88,13 +97,17 @@ pub(super) fn substitute<'a>(
             let (id, trail) = state.instantiate(bindings, start, b)?;
             (Some(id), trail)
         }
+        Projection::Plane { proof } => {
+            let id = super::plane::chart(request, proof, name, &mut arena, &mut symbols, b)?;
+            (Some(id), super::build::Trail::default())
+        }
         Projection::Affine { space, .. } => {
             let restriction = affine_chart(space, request, name, t, &mut arena, &mut symbols, b)?;
             (restriction, super::build::Trail::default())
         }
     };
     let mut projected = Session::new(s.context.mode(), s.context.profile());
-    projected.variable = Some(Arc::from(name.as_str()));
+    projected.variable = Some(Arc::from(name));
     let premises = s.context.assumptions();
     b.reserve((inputs.len() + premises.len()).saturating_mul(size_of::<Id>() + size_of::<Expr>()))?;
     let roots = inputs
@@ -121,7 +134,7 @@ pub(super) fn substitute<'a>(
         projected,
         terms: expressions,
         coordinate: j,
-        variable: name.clone(),
+        variable: name.to_owned(),
         system: restriction.map(|id| graph.at(id)).transpose()?,
         trail,
     })
@@ -149,15 +162,17 @@ fn affine_chart<'a>(
         _ => None,
     })
 }
+
+pub(super) fn poly(xs: &[String], b: &mut Budget) -> Result<Poly> {
+    b.reserve(xs.len().saturating_mul(size_of::<Rational>()))?;
+    Ok(Poly::from_coefficients(
+        xs.iter()
+            .map(|x| coefficient(x, b))
+            .collect::<Result<_>>()?,
+    ))
+}
+
 pub(super) fn graph_value(c: &Coordinate, b: &mut Budget) -> Result<Fraction> {
-    fn poly(xs: &[String], b: &mut Budget) -> Result<Poly> {
-        b.reserve(xs.len().saturating_mul(size_of::<Rational>()))?;
-        Ok(Poly::from_coefficients(
-            xs.iter()
-                .map(|x| coefficient(x, b))
-                .collect::<Result<_>>()?,
-        ))
-    }
     let p = Fraction::polynomial(poly(&c.numerator, b)?);
     let q = Fraction::polynomial(poly(&c.denominator, b)?);
     Ok(p.combine(Binary::Divide, &q, b)?)
@@ -201,7 +216,9 @@ impl CheckedSection {
                 (Projection::Affine { space, .. }, None) => {
                     Fraction::polynomial(coordinate(space, j, b)?)
                 }
-                (Projection::Graph { .. }, Some(values)) => graph_value(&values[j], b)?,
+                (Projection::Graph { .. } | Projection::Plane { .. }, Some(values)) => {
+                    graph_value(&values[j], b)?
+                }
                 _ => return Err(Error::Invariant("missing section coefficients")),
             };
             let y = f

@@ -252,3 +252,30 @@ fn a_section_requires_distinct_unbound_coordinates_and_a_nonvacuous_claim() -> R
     }
     Ok(())
 }
+
+#[test]
+fn chain_branches_must_cover_both_ordinates_on_a_finite_intersection() -> Result<()> {
+    let section = r"\begin{cases}x^2+y^2=2\\x^2+2y^2=3\end{cases}";
+    let b = &mut Budget::new(Limits::BATCH);
+    let s = Session::default().restrict(section, XY, b)?;
+    // Coverage concerns solutions of the parent. The diagonal is
+    // sufficient for xy=1 and misses two solutions of x²=1.
+    let diagonal = chain("xy=1", vec![case("x=y", "x^2=1")]);
+    assert!(s.verify_chain(&diagonal, b)?.accepted());
+    let mut c = chain("x^2=1", vec![case("x=y", "xy=1")]);
+    let r = s.verify_chain(&c, b)?;
+    assert_eq!(r.issue(), Some(ChainIssue::MissingCase { parent: 0 }));
+    c.steps.push(case(r"x\ne y", "xy=-1"));
+    assert!(s.verify_chain(&c, b)?.accepted());
+    for (goal, status) in [
+        (Goal::Strict, Status::Disproved),
+        (Goal::Common, Status::Certified),
+    ] {
+        let q = Query::compare(goal, "(x+y)/(x+y)", "1");
+        assert_eq!(
+            s.verify_step(q, None, b)?.statement().conclusion().status(),
+            status
+        );
+    }
+    Ok(())
+}

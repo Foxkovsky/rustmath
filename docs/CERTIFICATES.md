@@ -453,6 +453,27 @@ counterexamples or sharp bounds with attainment. Projected sets refer
 to the identified coordinate. The client can recover full vectors by
 the inverse map. Rendering and lifting in the caller are outside replay.
 
+A `plane` projection takes exactly two ordered variables. Its
+[polynomial identities](ALGEBRA.md#separating-linear-coordinates)
+carry an integer shear, a positive power, `ordinate`, `eliminant` and
+two arrays `eliminate` and `recover`. Each array has one entry per
+equation, followed by ascending powers of `y` and then of `t`.
+A zero polynomial is an empty array. Splits, blocks and additional
+charts are forbidden here.
+
+The checker builds the original rows in `Q[t][y]` from the source
+instructions with `x=t−s y` and `y=y`. Structural dependence on
+either variable survives zero coefficients. Variable divisors and
+partial powers of the variables cannot enter the polynomial proof.
+All scalar coefficients must be everywhere defined. The checker
+recomputes the first combination and requires a nonzero constant
+in `y`. It takes its square-free part in `t`, checks the second
+combination modulo this polynomial and verifies the monic gcd after
+substitution in every row. The line witness must cover the roots
+of this gcd. Their mask is the entire system domain. The question
+and premises are evaluated separately, under the reconstructed map.
+`Chart.coordinate` is absent for this synthetic axis.
+
 For a graph, the certificate specifies one column and an ordered list
 of bindings. Each original row can be used for at most one binding.
 References and reachability are validated before traversal. A computed

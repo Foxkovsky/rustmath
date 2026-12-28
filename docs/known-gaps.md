@@ -73,7 +73,13 @@ See the [source inventory](MEASUREMENTS.md#checker-isolation) for counts.
   This route excludes nonlinear intermediates, symbolic coefficients and
   extra premises. A [projected question](RUST_API.md#projected-questions)
   can use a nonlinear predicate, a rational objective and extra premises
-  on a line, point or union of rational graphs. Bindings may use direct
+  on a line, a point, a union of rational graphs or a
+  [finite plane intersection](ALGEBRA.md#separating-linear-coordinates).
+  The last route takes polynomial equations and requires a finite
+  complex zero set. A curve with only finitely many real points
+  may still require a different proof. Projection and substitution
+  can increase degrees and exhaust the caller's budget.
+  Graph bindings may use direct
   assignments, groups of equations linear in the next coordinate or a
   polynomial that splits into [rational graphs in either orientation](ALGEBRA.md#products-in-two-orientations).
   A [final block](ALGEBRA.md#simultaneous-linear-equations-on-a-graph)

@@ -5,6 +5,7 @@
 mod block;
 mod form;
 mod pivot;
+pub(super) mod plane;
 mod product;
 mod start;
 pub(super) use start::Start;
@@ -333,6 +334,18 @@ fn finish(
         return Err(CertError::RouteMismatch);
     };
     intersect(valid, test, m)?;
+    coordinates(values, names, m)
+}
+
+fn coordinates(
+    values: &BTreeMap<&str, Scalar>,
+    names: &[String],
+    m: &mut Meter<'_>,
+) -> Result<Vec<Coordinate>> {
+    m.pay(
+        names.len(),
+        names.len().saturating_mul(size_of::<Coordinate>()),
+    )?;
     let mut coordinates = Vec::with_capacity(names.len());
     for name in names {
         let (p, q) = values

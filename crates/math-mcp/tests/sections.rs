@@ -349,3 +349,41 @@ fn product_evidence_recovers_all_lines_and_rejects_relabelled_siblings() -> Resu
     c.invoke("verify_certificate", check, true)?;
     Ok(())
 }
+
+#[test]
+fn a_separating_parameter_and_both_lifted_coordinates_survive_replay() -> Result {
+    let mut c = Client::new()?;
+    let r = c.call(
+        "solve",
+        json!({
+            "section":r"\begin{cases}x^2+y^2=2\\x^2+2y^2=3\end{cases}",
+            "variables":["x","y"],"expression":"xy>0","detail":"proof"
+        }),
+    )?;
+    assert_eq!(r["space"]["kind"], "plane");
+    assert_eq!(r["coordinate"], "t");
+    assert_eq!(r["space"]["projection"], "t=x+2y");
+    assert_eq!(r["solution_points"], json!([["-1", "-1"], ["1", "1"]]));
+    let mut q = r["claim"].clone();
+    q["certificate"] = r["certificate"].clone();
+    q["include"] = json!(["solution_points"]);
+    let checked = c.call("verify_certificate", q.clone())?;
+    for key in [
+        "space",
+        "coordinate",
+        "projection_domain",
+        "solution_points",
+    ] {
+        assert_eq!(r[key], checked[key]);
+    }
+    for (k, v) in [
+        ("eliminant", json!(["1"])),
+        ("power", json!(0)),
+        ("shear", json!(1)),
+    ] {
+        let mut bad = q.clone();
+        bad["certificate"]["projection"]["proof"][k] = v;
+        c.invoke("verify_certificate", bad, true)?;
+    }
+    Ok(())
+}

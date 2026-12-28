@@ -364,7 +364,8 @@ subsequent replay input. Use the native batch profile for larger systems.
 Supply `section` and `variables` together to `solve`, `analyze`,
 `check_equivalence`, `find_counterexample`, `verify_step`, `verify_chain`
 or `transform`. Use an affine system
-with at most one free coordinate or a system covered by rational graphs.
+with at most one free coordinate, a system covered by rational graphs
+or a polynomial system in two variables with a finite complex intersection.
 Keep the question or derivation in the usual fields for that tool. Extra `assumptions`
 constrain that question. Omit `variable` and `at`. For `analyze`
 choose `sign` (the default on a section) or `bounds`.
@@ -394,6 +395,20 @@ displayed coordinate. Use `projection_domain` as well. Here it excludes
 `x=±1`. Additional equations can also restrict this set. The
 `admissible_domain` applies any extra premises before the question.
 The question itself may have a smaller domain.
+
+For a finite intersection of two-variable polynomial equations,
+`space.kind="plane"` gives a separating linear coordinate and two
+definitions. The `coordinate` field can be a new name. Read
+`projection_domain` and all other sets in that coordinate.
+
+```json
+{"expression":"xy>0","section":"\\begin{cases}x^2+y^2=2\\\\x^2+2y^2=3\\end{cases}","variables":["x","y"],"detail":"proof"}
+```
+
+This `solve` example uses `space.projection="t=x+2y"`. The four
+points of the system have distinct parameters `−3,−1,1,3`. The answer
+contains `["-1","-1"]` and `["1","1"]` in `solution_points`.
+Use `expression="x=x"` to select all four points.
 
 `detailed`, `proof` or `include=["solution_points"]` requests full
 vectors for solutions or for `minimizer_points` and `maximizer_points`.

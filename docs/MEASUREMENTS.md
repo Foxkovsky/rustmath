@@ -704,6 +704,7 @@ not measure an Android package or WebAssembly output.
 | `1c396ae3` repeat | 23,463,200 | 176.654 s | 7,509,096 |
 | `64057a71` | 23,475,432 | 183.237 s | 7,515,720 |
 | `fbb78d54` | 23,429,488 | 175.297 s | 7,690,608 |
+| `0ba8be53` | 23,434,608 | 176.479 s | 7,683,648 |
 
 The bridge delta at `64057a71` from the repeat is +12,232 bytes
 and +6.583 s. The two baselines differ by 8,000 bytes and 12.324 s,
@@ -717,6 +718,34 @@ and took 7.940 s less to build in this run. The server grew by
 simultaneous linear equations on sections, plane projection and
 the legacy direction migration. The standard I/O executable uses
 the native library and has no dependency on the legacy engine.
+
+At `0ba8be53` the bridge grew by 5,120 bytes and took 1.182 s more
+to build. The standard I/O executable shrank by 6,960 bytes and took
+6.903 s. This measurement includes the migration of the rational
+plane solver. The executable did not yet use a separating coordinate.
+
+### Finite intersections on a separating coordinate
+
+After `0ba8be53` two sets of 120 systems (`0xC5C4952`, `0x5E492AC`)
+used two independent linear coordinates with integer slopes. Each
+coordinate satisfied a polynomial with two or three prescribed roots,
+including repeats. The equation rows mixed both polynomials by an
+invertible matrix, sometimes with redundant or additional equations.
+Exact inversion, filtering and 2,036 substitutions gave 868 real
+points across the 240 systems. The sample targets systems outside
+the earlier graph planner. All 960 requests were unsupported by
+the server from `ab4839ef`.
+
+The same requests on the new implementation produced 480 solution
+sets, including exclusions and extra premises, 240 sharp bound pairs
+with all winners and 240 counterexamples. All 960 certificates
+replayed. Independent checks of 2,320 original-coordinate vectors
+and both bounds gave 5,120 matching scalar labels. All 2,400 altered
+requests or certificates were rejected. In the full-set queries
+61 projections used a nonzero shear and 24 needed a lifting power
+above one. With proof detail over an already running standard I/O
+connection, the two samples had p95 round-trip times of 8.60 and 9.62 ms.
+These times include rendering the point vectors and exclude replay.
 
 ### Simultaneous linear equations on real sections
 

@@ -22,7 +22,7 @@ mod factor;
 mod image;
 mod interpolation;
 pub use factor::RationalFactors;
-pub use interpolation::{GraphProduct, split_samples};
+pub use interpolation::{GraphProduct, interpolate_consecutive, split_samples};
 mod lower;
 mod to_expr;
 pub use lower::{cover, cover_derivative, cover_variation, reduce};

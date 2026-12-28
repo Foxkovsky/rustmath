@@ -68,7 +68,7 @@ fn line() -> Certificate {
 fn affine(c: &mut Certificate) -> Result<(&mut linear::Report, &mut linear::Witness)> {
     match &mut c.projection {
         Projection::Affine { space, rank } => Ok((space, rank)),
-        Projection::Graph { .. } => Err(CertError::RouteMismatch),
+        Projection::Graph { .. } | Projection::Plane { .. } => Err(CertError::RouteMismatch),
     }
 }
 
@@ -82,7 +82,7 @@ fn replay(c: &Certificate) -> Result<section::Chart> {
 fn the_two_endpoints_are_minimizers_and_a_deleted_vertex_is_only_a_limit() -> Result {
     let mut c = line();
     let result = replay(&c)?;
-    assert_eq!(result.coordinate, 1);
+    assert_eq!(result.coordinate, Some(1));
     let Outcome::Bounds(first) = result.outcome else {
         return Err(CertError::RouteMismatch);
     };

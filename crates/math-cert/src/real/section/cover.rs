@@ -43,7 +43,7 @@ pub(super) fn verify(c: &Certificate, m: &mut Meter<'_>) -> Result<Report> {
                     return Err(CertError::RouteMismatch);
                 }
                 let (j, axis) = affine(system, space, rank, m)?;
-                (j, axis, None)
+                (Some(j), axis, None)
             }
             Projection::Graph {
                 coordinate,
@@ -55,7 +55,14 @@ pub(super) fn verify(c: &Certificate, m: &mut Meter<'_>) -> Result<Report> {
                     return Err(CertError::IncompleteCasePartition);
                 }
                 pending.extend(projection.children.into_iter().map(|seed| (index, seed)));
-                (j, projection.axis, Some(projection.values))
+                (Some(j), projection.axis, Some(projection.values))
+            }
+            Projection::Plane { proof } => {
+                if !evidence.splits.is_empty() || evidence.block.is_some() {
+                    return Err(CertError::RouteMismatch);
+                }
+                let (axis, values) = graph::plane::check(system, proof, &line, m)?;
+                (None, axis, Some(values))
             }
         };
         let domain = axis.mask(&line, m)?;

@@ -86,8 +86,16 @@ pub(super) fn degree(terms: &[Term], name: &str, row: usize, b: &mut Budget) -> 
     let id = rows(terms)?.nth(row).ok_or(EQUALITIES)?;
     match table[id] {
         Polynomial(_, n) => Ok(n),
+        Bound => Ok(0),
         _ => Err(EQUALITIES),
     }
+}
+
+/// Bind both variables to the same formal degree marker. This rejects
+/// division by expressions involving either one, including cancellations.
+pub(super) fn polynomial_system(terms: &[Term], b: &mut Budget) -> Result<bool> {
+    let table = dependencies(terms, |_| Ok(Polynomial(0, 1)), b)?;
+    Ok(rows(terms)?.all(|i| table[i] != Other))
 }
 
 fn choose(

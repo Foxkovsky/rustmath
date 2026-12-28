@@ -71,6 +71,25 @@ pub enum Projection {
         coordinate: usize,
         bindings: Vec<Binding>,
     },
+    Plane {
+        proof: Box<Plane>,
+    },
+}
+
+/// In the order of the two source variables, t = x + shear*y.
+/// The first combination produces a nonzero polynomial in t. Modulo
+/// its square-free part, the second is (y-ordinate(t))^power. The
+/// monic eliminant describes exactly the reduced image of the system.
+/// Each combination is indexed by row, y power, then t power.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Plane {
+    pub shear: i64,
+    pub ordinate: Vec<String>,
+    pub eliminant: Vec<String>,
+    pub power: usize,
+    pub eliminate: Vec<Vec<Vec<String>>>,
+    pub recover: Vec<Vec<Vec<String>>>,
 }
 
 /// The two polynomials of one rational graph must be coprime. A pole
@@ -197,8 +216,9 @@ pub enum Outcome {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Chart {
-    /// Projected original coordinate. A singleton or empty set uses column zero.
-    pub coordinate: usize,
+    /// Index of the projected coordinate. A separating linear form
+    /// uses both original variables and therefore carries no index.
+    pub coordinate: Option<usize>,
     /// Points of the original system, before the caller's extra premises.
     pub domain: Vec<bool>,
     /// Coordinates in caller order for a rational graph. Affine coefficients

@@ -121,6 +121,12 @@ including intersections, poles and residual equations. Only then can it
 combine decisions or extrema across the charts. This keeps factor search
 outside the trusted code.
 
+When neither axis separates the points of a finite plane system,
+the planner can use a [linear combination](ALGEBRA.md#separating-linear-coordinates).
+Polynomial identities let the checker prove the coordinate map
+and exact support without reproducing the matrix elimination. The
+ordinary real-line verifier then handles the projected question.
+
 ## Transport and testing
 
 Standard input and output are the first local transport. An optional HTTP

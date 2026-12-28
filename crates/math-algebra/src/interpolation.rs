@@ -21,7 +21,7 @@ pub fn split_samples(values: &[Fraction], b: &mut Budget) -> Result<Option<Graph
         return Err(Error::Unsupported("missing interpolation samples"));
     }
     let (mut f, denominator) = crate::rational::clear_denominators(values, b)?;
-    interpolate(&mut f, b)?;
+    interpolate_consecutive(&mut f, b)?;
     let Some(split) = split_graphs(&f, b)? else {
         return Ok(None);
     };
@@ -40,9 +40,11 @@ pub fn split_samples(values: &[Fraction], b: &mut Budget) -> Result<Option<Graph
     }))
 }
 
+/// Replace values at y = 0,1,...,n by coefficients in ascending
+/// powers of y. Callers must justify the degree bound separately.
 /// First compute Newton divided differences in-place. Then expand the
 /// nested basis (y-k) from the innermost term back to the constant.
-fn interpolate(a: &mut [Poly], b: &mut Budget) -> Result<()> {
+pub fn interpolate_consecutive(a: &mut [Poly], b: &mut Budget) -> Result<()> {
     for k in 1..a.len() {
         let scale = Q::ratio(1, i64::try_from(k).map_err(|_| Resource::Operations)?)?;
         for i in (k..a.len()).rev() {

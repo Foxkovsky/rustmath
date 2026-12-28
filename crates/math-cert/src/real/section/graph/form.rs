@@ -12,10 +12,20 @@ impl Form {
     fn variable(
         name: &str,
         names: &[&str],
+        shear: Option<(&str, &Q)>,
         line: &Line,
         m: &mut Meter<'_>,
     ) -> Result<Option<Self>> {
         m.pay(names.len().saturating_mul(name.len() + 1), 0)?;
+        if let Some((x, s)) = shear
+            && name == x
+        {
+            // Keep the y slot even for a zero shear. A denominator
+            // depending on either input cannot become a scalar.
+            let t = Scalar::new(vec![Q::zero(), Q::one()], line);
+            let slope = Scalar::new(crate::real::arithmetic::constant(s.neg()), line);
+            return Ok(Some(Form(vec![t, slope])));
+        }
         let Some(i) = names.iter().position(|v| *v == name) else {
             return Ok(None);
         };
@@ -154,6 +164,17 @@ impl Evaluator<'_> {
         axis: &Axis<'_>,
         m: &mut Meter<'_>,
     ) -> Result<Vec<Option<Form>>> {
+        self.collect_forms(roots, names, axis, None, m)
+    }
+
+    pub(super) fn collect_forms(
+        &mut self,
+        roots: &[[usize; 2]],
+        names: &[&str],
+        axis: &Axis<'_>,
+        shear: Option<(&str, &Q)>,
+        m: &mut Meter<'_>,
+    ) -> Result<Vec<Option<Form>>> {
         let n = self.terms.len();
         let needed = ancestors(self.terms, roots, m)?;
         m.pay(n, n.saturating_mul(size_of::<Option<Form>>()))?;
@@ -173,7 +194,7 @@ impl Evaluator<'_> {
                 line.len().saturating_mul(2) + 2 * size_of::<Scalar>(),
             )?;
             if let Term::Variable { name } = t
-                && let Some(v) = Form::variable(name, names, line, m)?
+                && let Some(v) = Form::variable(name, names, shear, line, m)?
             {
                 table[i] = Some(v);
                 continue;

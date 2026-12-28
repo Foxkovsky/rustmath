@@ -50,10 +50,10 @@ fn the_complete_product_is_independent_of_the_original_expression_shape() -> Res
     for (i, c) in r.charts.iter().enumerate() {
         if i == 2 {
             assert_eq!(c.domain, [true]);
-            assert_eq!(c.coordinate, 1);
+            assert_eq!(c.coordinate, Some(1));
         } else {
             assert_eq!(c.domain, [true, false, true]);
-            assert_eq!(c.coordinate, 0);
+            assert_eq!(c.coordinate, Some(0));
         }
     }
     Ok(())
@@ -164,8 +164,8 @@ fn the_reverse_chart_is_derived_from_the_parent_and_excludes_both_intersections(
     let proof = parabolas();
     let r = replay(&proof)?;
     assert_eq!(r.charts.len(), 2);
-    assert_eq!(r.charts[0].coordinate, 0);
-    assert_eq!(r.charts[1].coordinate, 1);
+    assert_eq!(r.charts[0].coordinate, Some(0));
+    assert_eq!(r.charts[1].coordinate, Some(1));
     assert_eq!(r.charts[0].domain, [true]);
     assert_eq!(r.charts[1].domain, [true, false, true, false, true]);
     for i in 0..14 {
