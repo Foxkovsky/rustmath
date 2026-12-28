@@ -14,6 +14,8 @@ fn head(op: Op) -> Option<&'static str> {
         Op::Power => op::POW,
         Op::Sqrt => op::SQRT,
         Op::Root => op::ROOT,
+        Op::Ln => op::LN,
+        Op::Log => op::LOG,
         Op::Abs => op::ABS,
         _ => return None,
     })

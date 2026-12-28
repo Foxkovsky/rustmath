@@ -135,6 +135,29 @@ fn detail(
     })
 }
 
+/// Choose one exact example in each open gap for the presentation.
+pub(super) fn chart_ranges<'a>(
+    values: impl Iterator<Item = &'a QuadSurd>,
+) -> Result<Vec<(Endpoint, Endpoint, QuadSurd)>, Unsupported> {
+    let mut lower: Option<&QuadSurd> = None;
+    let mut gaps = Vec::new();
+    for upper in values.map(Some).chain(std::iter::once(None)) {
+        let sample = match (lower, upper) {
+            (Some(l), Some(r)) => sample_between(l, r)?,
+            (None, Some(r)) => r.checked_sub(&one())?,
+            (Some(l), None) => l.checked_add(&one())?,
+            (None, None) => QuadSurd::from_rat(&Rat::zero()),
+        };
+        gaps.push((
+            lower.map_or(Endpoint::NegInf, |x| Endpoint::Finite(x.to_expr())),
+            upper.map_or(Endpoint::PosInf, |x| Endpoint::Finite(x.to_expr())),
+            sample,
+        ));
+        lower = upper;
+    }
+    Ok(gaps)
+}
+
 fn chart_intervals(
     points: &[ChartPoint],
     op: RelOp,
@@ -143,34 +166,7 @@ fn chart_intervals(
     answer: &[Interval],
     guards: &[Constraint],
 ) -> Result<Vec<SignInterval>, Unsupported> {
-    let mut bounds = Vec::with_capacity(points.len() + 1);
-    if let (Some(first), Some(last)) = (points.first(), points.last()) {
-        bounds.push((
-            Endpoint::NegInf,
-            Endpoint::Finite(first.value.to_expr()),
-            first.value.checked_sub(&one())?,
-        ));
-        for pair in points.windows(2) {
-            let [low, high] = pair else { continue };
-            bounds.push((
-                Endpoint::Finite(low.value.to_expr()),
-                Endpoint::Finite(high.value.to_expr()),
-                sample_between(&low.value, &high.value)?,
-            ));
-        }
-        bounds.push((
-            Endpoint::Finite(last.value.to_expr()),
-            Endpoint::PosInf,
-            last.value.checked_add(&one())?,
-        ));
-    } else {
-        bounds.push((
-            Endpoint::NegInf,
-            Endpoint::PosInf,
-            QuadSurd::from_rat(&Rat::zero()),
-        ));
-    }
-    bounds
+    chart_ranges(points.iter().map(|p| &p.value))?
         .iter()
         .map(|(lower, upper, sample)| {
             Ok(interval_entry(

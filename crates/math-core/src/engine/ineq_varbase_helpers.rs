@@ -36,13 +36,6 @@ pub(in super::super) fn const_rat(expr: &Expr) -> Option<Rat> {
     }
 }
 
-pub(super) fn const_int_i32(expr: &Expr) -> Option<i32> {
-    let r = const_rat(expr)?;
-    r.is_integer()
-        .then(|| i32::try_from(r.numer().to_i64()?).ok())
-        .flatten()
-}
-
 pub(in super::super) fn poly_pow(base: &UniPoly, exp: u32) -> Result<UniPoly, Unsupported> {
     let mut acc = UniPoly::one();
     for _ in 0..exp {
@@ -101,59 +94,4 @@ pub(in super::super) fn push_base_guards(
     };
     push_unique(guards, Constraint::non_zero(neq_expr));
     Ok(b_m1)
-}
-
-fn try_even_pow_minus_one(
-    arg_e: &Expr,
-    var: &SymbolId,
-) -> Result<Option<Vec<UniPoly>>, Unsupported> {
-    let Expr::Pow(inner, exp) = arg_e else {
-        return Ok(None);
-    };
-    let Some(k) = const_int_i32(exp) else {
-        return Ok(None);
-    };
-    if k != 2 && k != 4 {
-        return Ok(None);
-    }
-    let Some((un, ud)) = rat_parts(inner, var)? else {
-        return Ok(None);
-    };
-    if un.degree().unwrap_or(0) > 2 || ud.degree().unwrap_or(0) > 1 {
-        return Ok(None);
-    }
-    let f_sub = un.checked_sub(&ud)?;
-    let f_add = un.checked_add(&ud)?;
-    Ok(Some(vec![f_sub, f_add]))
-}
-
-pub(super) fn log_const_factors(
-    arg_e: &Expr,
-    bn: &UniPoly,
-    bd: &UniPoly,
-    an: &UniPoly,
-    ad: &UniPoly,
-    c: i32,
-    var: &SymbolId,
-) -> Result<Vec<UniPoly>, Unsupported> {
-    if c == 0 {
-        if let Some(split) = try_even_pow_minus_one(arg_e, var)? {
-            return Ok(split);
-        }
-        return Ok(vec![an.checked_sub(ad)?, ad.clone()]);
-    }
-    let cu = c.unsigned_abs();
-    let (lhs_p, rhs_p, odd_f) = if c > 0 {
-        (poly_pow(bd, cu)?, poly_pow(bn, cu)?, bd)
-    } else {
-        (poly_pow(bn, cu)?, poly_pow(bd, cu)?, bn)
-    };
-    let diff = an
-        .checked_mul(&lhs_p)?
-        .checked_sub(&ad.checked_mul(&rhs_p)?)?;
-    let mut out = vec![diff, ad.clone()];
-    if cu % 2 == 1 {
-        out.push(odd_f.clone());
-    }
-    Ok(out)
 }

@@ -2,7 +2,7 @@
 
 use super::{alg_eq, ineq_roots::finish, kernels::KernelOutcome, radical_eq::expression_guards};
 use crate::ast::{
-    Bound, CriticalPoint, Endpoint, Expr, Interval, Obligation, RealOrderProof, RelOp,
+    Bound, Constraint, CriticalPoint, Expr, FuncKind, Interval, Obligation, RealOrderProof, RelOp,
     SignInterval, StepDetail, SymbolId, Unsupported,
     real_order::{rational, request, selected, sign},
 };
@@ -12,9 +12,9 @@ use math_cert::real::{self, Cell, Order, Point, Witness};
 
 /// Only actual boundaries need to fit the presentation vocabulary. The
 /// defining polynomial can have unrelated factors and additional roots.
-fn display(point: &Point) -> Option<Expr> {
+fn display(point: &Point) -> Option<QuadSurd> {
     match point {
-        Point::Rational { value } => Some(crate::ast::literal::rational(&rational(value)?)),
+        Point::Rational { value } => Some(QuadSurd::from_rat(&rational(value)?)),
         Point::Isolated {
             lower,
             upper,
@@ -35,8 +35,7 @@ fn display(point: &Point) -> Option<Expr> {
                 .into_iter()
                 .find_map(|(expr, _)| {
                     let q = QuadSurd::try_from_expr(&expr).ok()??;
-                    (lo.cmp_real(&q).ok()?.is_lt() && q.cmp_real(&hi).ok()?.is_lt())
-                        .then(|| q.to_expr())
+                    (lo.cmp_real(&q).ok()?.is_lt() && q.cmp_real(&hi).ok()?.is_lt()).then_some(q)
                 })
         }
     }
@@ -51,7 +50,7 @@ fn intervals(op: RelOp, cells: &[Cell], w: &Witness) -> Option<Vec<Interval>> {
         if left == right {
             continue;
         }
-        let x = display(w.points.get(i / 2)?)?;
+        let x = display(w.points.get(i / 2)?)?.to_expr();
         let include = if i % 2 == 0 { right } else { left };
         let end = if include {
             Bound::closed(x)
@@ -70,38 +69,42 @@ fn intervals(op: RelOp, cells: &[Cell], w: &Witness) -> Option<Vec<Interval>> {
     Some(output)
 }
 
-/// Merge only triples of equal orders. A zero or a hole is displayed even
-/// when both of its adjacent intervals and the point have the same verdict.
+/// Only redundant cuts between cells of the same order can disappear.
+/// The displayed samples illustrate a gap. Replay proves its entire sign.
 fn chart(var: &SymbolId, op: RelOp, cells: &[Cell], w: &Witness) -> Option<StepDetail> {
     let mut points = Vec::new();
-    let mut intervals = Vec::new();
-    let mut start = Endpoint::NegInf;
-    let mut append = |end: Endpoint, order| {
-        intervals.push(SignInterval {
-            lower: std::mem::replace(&mut start, end.clone()),
-            upper: end,
-            test_point: None,
-            test_value: None,
-            sign: sign(order),
-            selected: selected(op, order),
-        });
-    };
+    let mut values = Vec::new();
+    let mut orders = Vec::new();
     for (i, triple) in cells.windows(3).step_by(2).enumerate() {
         let at = triple[1].order;
         if triple[0].order == at && triple[2].order == at {
             continue;
         }
         let value = display(w.points.get(i)?)?;
-        append(Endpoint::Finite(value.clone()), triple[0].order);
+        orders.push(triple[0].order);
         points.push(CriticalPoint {
-            value,
+            value: value.to_expr(),
             is_pole: at == Order::Unavailable,
             included: selected(op, at),
             // Each distinct point occurs once on the square-free axis.
             multiplicity: 1,
         });
+        values.push(value);
     }
-    append(Endpoint::PosInf, cells.last()?.order);
+    orders.push(cells.last()?.order);
+    let intervals = super::m2_sign_chart::chart_ranges(values.iter())
+        .ok()?
+        .into_iter()
+        .zip(orders)
+        .map(|((lower, upper, sample), order)| SignInterval {
+            lower,
+            upper,
+            test_point: Some(sample.to_expr()),
+            test_value: None,
+            sign: sign(order),
+            selected: selected(op, order),
+        })
+        .collect();
     Some(StepDetail::SignChart {
         var: var.clone(),
         points,
@@ -109,27 +112,79 @@ fn chart(var: &SymbolId, op: RelOp, cells: &[Cell], w: &Witness) -> Option<StepD
     })
 }
 
+pub(super) struct Partition {
+    pub(super) intervals: Vec<Interval>,
+    pub(super) witness: Witness,
+    op: RelOp,
+    cells: Vec<Cell>,
+}
+
+pub(super) fn partition(problem: &Expr, var: &SymbolId) -> Option<Partition> {
+    let (op, query) = request(problem, var)?;
+    let witness = algebra_order::propose(&query)?;
+    let report = real::replay(&query, &witness, real::Limits::default()).ok()?;
+    let intervals = intervals(op, &report.cells, &witness)?;
+    Some(Partition {
+        intervals,
+        witness,
+        op,
+        cells: report.cells,
+    })
+}
+
+// Some valid constants lie outside the quadratic field used by the
+// legacy domain checker. Record the original guards in that case too.
+fn constant_bases(expr: &Expr, guards: &mut Vec<Constraint>) {
+    if let Expr::Func(FuncKind::Log, args) = expr
+        && let [_, base] = args.as_slice()
+        && base.free_symbols().is_empty()
+        && QuadSurd::try_from_expr(base).ok().flatten().is_none()
+    {
+        guards.push(Constraint::positive(base.clone()));
+        guards.push(Constraint::non_zero(Expr::add(vec![
+            base.clone(),
+            Expr::int(-1),
+        ])));
+    }
+    let _ = expr.any_child(|child| {
+        constant_bases(child, guards);
+        false
+    });
+}
+
+pub(super) fn finish_order(
+    current: &Expr,
+    problem: &Expr,
+    var: &SymbolId,
+    answer: Vec<Interval>,
+    proof: RealOrderProof,
+    detail: Option<StepDetail>,
+) -> Result<Option<KernelOutcome>, Unsupported> {
+    let mut guards = expression_guards(problem, var);
+    constant_bases(problem, &mut guards);
+    let Some(mut out) = finish(current, var, answer, guards)? else {
+        return Ok(None);
+    };
+    out.step.obligation = Obligation::RealOrder(Box::new(proof));
+    out.step.detail = detail;
+    Ok(Some(out))
+}
+
 pub(super) fn solve(
     current: &Expr,
     problem: &Expr,
     var: &SymbolId,
 ) -> Result<Option<KernelOutcome>, Unsupported> {
-    let Some((op, query)) = request(problem, var) else {
+    let Some(p) = partition(problem, var) else {
         return Ok(None);
     };
-    let Some(w) = algebra_order::propose(&query) else {
-        return Ok(None);
-    };
-    let Ok(report) = real::replay(&query, &w, real::Limits::default()) else {
-        return Ok(None);
-    };
-    let Some(answer) = intervals(op, &report.cells, &w) else {
-        return Ok(None);
-    };
-    let Some(mut out) = finish(current, var, answer, expression_guards(problem, var))? else {
-        return Ok(None);
-    };
-    out.step.detail = chart(var, op, &report.cells, &w);
-    out.step.obligation = Obligation::RealOrder(Box::new(RealOrderProof::Direct(w)));
-    Ok(Some(out))
+    let detail = chart(var, p.op, &p.cells, &p.witness);
+    finish_order(
+        current,
+        problem,
+        var,
+        p.intervals,
+        RealOrderProof::Direct(p.witness),
+        detail,
+    )
 }

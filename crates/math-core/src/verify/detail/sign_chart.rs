@@ -31,6 +31,24 @@ pub(super) fn verify(
             "sign_chart_partition_mismatch",
         ));
     }
+    // RealOrder has already checked every sign, cut and selection from
+    // the replayed cover. Check the example points against those gaps.
+    if matches!(step.obligation, crate::ast::Obligation::RealOrder(_)) {
+        if intervals.iter().any(|iv| {
+            iv.test_point
+                .as_ref()
+                .is_none_or(|t| !test_point_inside(iv, t))
+        }) {
+            failures.push(VerifyFailure::InvalidStepDetail(
+                "sign_chart_test_point_outside",
+            ));
+        }
+        return (
+            failures.is_empty().then_some(Confidence::Proved),
+            failures,
+            BTreeMap::new(),
+        );
+    }
     if let Some(ok) = super::super::ineq_chart::detail(ctx.original_problem, var, points, intervals)
     {
         if !ok {

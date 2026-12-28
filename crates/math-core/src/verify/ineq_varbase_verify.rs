@@ -14,7 +14,6 @@ use crate::canon::surd::QuadSurd;
 use crate::num::Rat;
 use crate::poly::unipoly::UniPoly;
 
-use super::exact_eval;
 use super::interval_scan::{cell_samples, rel_parts, roots_of, sorted_critical};
 use super::obligations::VerificationContext;
 use super::sturm;
@@ -25,7 +24,7 @@ mod helpers;
 pub(super) use helpers::{
     assemble_intervals, intervals_match, log_const_base, poly_pow, rat_parts,
 };
-use helpers::{has_nonzero_guard, has_positive_guard, try_even_pow_m1};
+use helpers::{has_nonzero_guard, has_positive_guard};
 
 pub(super) struct VarBaseModel {
     pub(super) op: RelOp,
@@ -46,7 +45,7 @@ pub(super) fn check_varbase(
     if op == RelOp::Eq {
         return None;
     }
-    let model = parse_model(op, left, right, var)?;
+    let model = super::ineq_varbase_verify_ext::parse_extended(op, left, right, var)?;
     for pos in &model.req_pos_exprs {
         if !has_positive_guard(ctx, pos) {
             return Some(Some(VerifyFailure::IntervalSignMismatch));
@@ -74,7 +73,7 @@ pub(crate) fn check_varbase_no_solution(problem: &Expr, var: &SymbolId) -> bool 
     if op == RelOp::Eq {
         return false;
     }
-    parse_model(op, left, right, var)
+    super::ineq_varbase_verify_ext::parse_extended(op, left, right, var)
         .and_then(|model| build_expected_intervals(&model))
         .is_some_and(|intervals| intervals.is_empty())
 }
@@ -147,13 +146,6 @@ fn build_expected_intervals(model: &VarBaseModel) -> Option<Vec<Interval>> {
     assemble_intervals(&critical, &cell_ok, &root_ok)
 }
 
-fn parse_model(op: RelOp, left: &Expr, right: &Expr, var: &SymbolId) -> Option<VarBaseModel> {
-    parse_log_const(op, left, right, var)
-        .or_else(|| parse_log_const(op.converse(), right, left, var))
-        .or_else(|| parse_log_log(op, left, right, var))
-        .or_else(|| super::ineq_varbase_verify_ext::parse_extended(op, left, right, var))
-}
-
 pub(super) fn log_pair(expr: &Expr) -> Option<(&Expr, &Expr)> {
     match expr {
         Expr::Func(FuncKind::Log, args) if args.len() == 2 => Some((&args[0], &args[1])),
@@ -214,178 +206,4 @@ pub(super) fn push_base_req(
     };
     req_neq.push(neq_e);
     Some(b_m1)
-}
-
-fn log_const_factors(
-    arg_e: &Expr,
-    bn: &UniPoly,
-    bd: &UniPoly,
-    an: &UniPoly,
-    ad: &UniPoly,
-    c: i32,
-    var: &SymbolId,
-) -> Option<Vec<UniPoly>> {
-    if c == 0 {
-        if let Some(split) = try_even_pow_m1(arg_e, var) {
-            return Some(split);
-        }
-        return Some(vec![an.checked_sub(ad).ok()?, ad.clone()]);
-    }
-    let cu = c.unsigned_abs();
-    let (lhs_p, rhs_p, odd_f) = if c > 0 {
-        (poly_pow(bd, cu)?, poly_pow(bn, cu)?, bd)
-    } else {
-        (poly_pow(bn, cu)?, poly_pow(bd, cu)?, bn)
-    };
-    let diff = an
-        .checked_mul(&lhs_p)
-        .ok()?
-        .checked_sub(&ad.checked_mul(&rhs_p).ok()?)
-        .ok()?;
-    let mut out = vec![diff, ad.clone()];
-    if cu % 2 == 1 {
-        out.push(odd_f.clone());
-    }
-    Some(out)
-}
-
-fn parse_log_const(op: RelOp, left: &Expr, right: &Expr, var: &SymbolId) -> Option<VarBaseModel> {
-    let (arg_e, base_e) = log_pair(left)?;
-    if !base_e.free_symbols().contains(var) || !right.free_symbols().is_empty() {
-        return None;
-    }
-    let c_rat = exact_eval::constant_rational(right)?;
-    if !c_rat.is_integer() {
-        return None;
-    }
-    let c = i32::try_from(c_rat.numer().to_i64()?).ok()?;
-    if c.abs() > 4 {
-        return None;
-    }
-    let ((bn, bd), (an, ad)) = (rat_parts(base_e, var)?, rat_parts(arg_e, var)?);
-    if bn.degree().unwrap_or(0) == 0 && bd.degree().unwrap_or(0) == 0 {
-        return None;
-    }
-    let (mut pos, mut neq, mut req_pos, mut req_neq) =
-        (Vec::new(), Vec::new(), Vec::new(), Vec::new());
-    let b_m1 = push_base_req(
-        &bn,
-        &bd,
-        base_e,
-        var,
-        &mut pos,
-        &mut neq,
-        &mut req_pos,
-        &mut req_neq,
-    )?;
-    push_rat_pos(
-        &an,
-        &ad,
-        arg_e,
-        var,
-        &mut pos,
-        &mut neq,
-        &mut req_pos,
-        &mut req_neq,
-    );
-    let mut factors = vec![b_m1, bd.clone()];
-    factors.extend(log_const_factors(arg_e, &bn, &bd, &an, &ad, c, var)?);
-    Some(VarBaseModel {
-        op,
-        equiv_factors: factors,
-        pos_clauses: pos,
-        neq_polys: neq,
-        req_pos_exprs: req_pos,
-        req_neq_exprs: req_neq,
-    })
-}
-
-type LogLogReq = (
-    UniPoly,
-    Vec<Vec<UniPoly>>,
-    Vec<UniPoly>,
-    Vec<Expr>,
-    Vec<Expr>,
-);
-
-fn push_log_log_req(
-    bn1: &UniPoly,
-    bd1: &UniPoly,
-    base_l: &Expr,
-    al: (&UniPoly, &UniPoly, &Expr),
-    ar: (&UniPoly, &UniPoly, &Expr),
-    var: &SymbolId,
-) -> Option<LogLogReq> {
-    let (mut pos, mut neq, mut req_pos, mut req_neq) =
-        (Vec::new(), Vec::new(), Vec::new(), Vec::new());
-    let b_m1 = push_base_req(
-        bn1,
-        bd1,
-        base_l,
-        var,
-        &mut pos,
-        &mut neq,
-        &mut req_pos,
-        &mut req_neq,
-    )?;
-    push_rat_pos(
-        al.0,
-        al.1,
-        al.2,
-        var,
-        &mut pos,
-        &mut neq,
-        &mut req_pos,
-        &mut req_neq,
-    );
-    push_rat_pos(
-        ar.0,
-        ar.1,
-        ar.2,
-        var,
-        &mut pos,
-        &mut neq,
-        &mut req_pos,
-        &mut req_neq,
-    );
-    Some((b_m1, pos, neq, req_pos, req_neq))
-}
-
-fn parse_log_log(op: RelOp, left: &Expr, right: &Expr, var: &SymbolId) -> Option<VarBaseModel> {
-    let ((arg_l, base_l), (arg_r, base_r)) = (log_pair(left)?, log_pair(right)?);
-    if !base_l.free_symbols().contains(var) {
-        return None;
-    }
-    let ((bn1, bd1), (bn2, bd2), (al_n, al_d), (ar_n, ar_d)) = (
-        rat_parts(base_l, var)?,
-        rat_parts(base_r, var)?,
-        rat_parts(arg_l, var)?,
-        rat_parts(arg_r, var)?,
-    );
-    if bn1.checked_mul(&bd2).ok()? != bn2.checked_mul(&bd1).ok()?
-        || (bn1.degree().unwrap_or(0) == 0 && bd1.degree().unwrap_or(0) == 0)
-    {
-        return None;
-    }
-    let (b_m1, pos, neq, req_pos, req_neq) = push_log_log_req(
-        &bn1,
-        &bd1,
-        base_l,
-        (&al_n, &al_d, arg_l),
-        (&ar_n, &ar_d, arg_r),
-        var,
-    )?;
-    let diff = al_n
-        .checked_mul(&ar_d)
-        .ok()?
-        .checked_sub(&ar_n.checked_mul(&al_d).ok()?)
-        .ok()?;
-    Some(VarBaseModel {
-        op,
-        equiv_factors: vec![b_m1, bd1, diff, al_d, ar_d],
-        pos_clauses: pos,
-        neq_polys: neq,
-        req_pos_exprs: req_pos,
-        req_neq_exprs: req_neq,
-    })
 }

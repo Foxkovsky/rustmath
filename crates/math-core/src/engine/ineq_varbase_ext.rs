@@ -1,6 +1,5 @@
 //! Extended variable-base logarithmic and exponential inequality shapes:
 //! - `log_{B(x)}(a^{P(x)}) op 0` (constant base `a > 0, a != 1`)
-//! - `log_{B_1(x)}(c) op log_{B_2(x)}(c)` (same constant arg `c > 0, c != 1`)
 //! - Nested `log_{B_1(x)}(log_{B_2(x)}(A(x))) op 0` (including `sqrt` arg & log outer base)
 //! - `B(x)^{E(x)} op 1` and `|B(x)|^{E(x)} op 1` (rational or log-sum `E(x)`).
 
@@ -35,7 +34,7 @@ pub(super) fn parse_extended(
             return Ok(Some(p));
         }
     }
-    try_same_const_arg_logs(op, left, right, var)
+    Ok(None)
 }
 
 fn is_zero_const(expr: &Expr) -> bool {
@@ -88,60 +87,6 @@ fn try_varbase_log_exp_zero(
     Ok(Some(Rationalized {
         op: eff_op,
         equiv_factors: vec![b_m1, bd, pn, pd],
-        pos_clauses,
-        neq_polys,
-        guards,
-    }))
-}
-
-fn try_same_const_arg_logs(
-    op: RelOp,
-    left: &Expr,
-    right: &Expr,
-    var: &SymbolId,
-) -> Result<Option<Rationalized>, Unsupported> {
-    let (Some((al, bl)), Some((ar, br))) = (log_pair(left), log_pair(right)) else {
-        return Ok(None);
-    };
-    if !al.free_symbols().is_empty() || !ar.free_symbols().is_empty() {
-        return Ok(None);
-    }
-    let (Some(cl), Some(cr)) = (const_rat(al), const_rat(ar)) else {
-        return Ok(None);
-    };
-    if cl != cr || !cl.is_positive() || cl.is_one() {
-        return Ok(None);
-    }
-    let (Some((bn1, bd1)), Some((bn2, bd2))) = (rat_parts(bl, var)?, rat_parts(br, var)?) else {
-        return Ok(None);
-    };
-    let (mut pos_clauses, mut neq_polys, mut guards) = (Vec::new(), Vec::new(), Vec::new());
-    let b1_m1 = push_base_guards(
-        &bn1,
-        &bd1,
-        bl,
-        var,
-        &mut pos_clauses,
-        &mut neq_polys,
-        &mut guards,
-    )?;
-    let b2_m1 = push_base_guards(
-        &bn2,
-        &bd2,
-        br,
-        var,
-        &mut pos_clauses,
-        &mut neq_polys,
-        &mut guards,
-    )?;
-    // sign(log_{B1}(c) - log_{B2}(c)) == sign((c - 1)(B2 - B1)(B1 - 1)(B2 - 1)).
-    let b2_sub_b1 = bn2
-        .checked_mul(&bd1)?
-        .checked_sub(&bn1.checked_mul(&bd2)?)?;
-    let eff_op = op.converse_if(cl < Rat::one());
-    Ok(Some(Rationalized {
-        op: eff_op,
-        equiv_factors: vec![b2_sub_b1, b1_m1, b2_m1],
         pos_clauses,
         neq_polys,
         guards,

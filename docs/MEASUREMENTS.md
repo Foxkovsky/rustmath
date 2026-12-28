@@ -850,6 +850,31 @@ The transfer deleted three paired-radical solvers and their three
 matching verifier modules. The legacy source tree went from 413,664
 to 412,190 lines including the adapters and the lift.
 
+### Logarithmic order in the legacy engine
+
+Two batches of 640 inequalities (`0x7ab05` and `0xe71953`) used
+32 sign tables with rational affine changes of variable and random
+orientations. The checks compared every endpoint and its inclusion.
+A wrong result here means an answer that passed the legacy checks
+and disagreed with the analytic reference.
+
+| Batch | Correct at `e2057c0b` | Wrong at `e2057c0b` | Correct after transfer | Debug batch time before and after |
+|---|---:|---:|---:|---:|
+| First | 400 | 3 | 640 | 3.637 s to 4.880 s |
+| Second | 404 | 11 | 640 | 3.663 s to 4.838 s |
+
+All 14 incorrect answers involved logarithmic quotients. For
+example, cancelling `ln(u)/ln(u)` without retaining the divisor
+admits `u = 1`. The two radical batches retained all 1,440 correct
+results. On the separate archive, 6,774 of 7,941 questions passed
+the legacy checks, up from 6,771, with all earlier answer strings
+preserved. These counts include numerical verdicts on other routes.
+
+The transfer removes four solver and checker modules for radicals
+and the separate fixed-argument, fixed-level and common-base paths
+for variable-base logarithms. Production Rust in `math-core` fell
+from 412,190 to 410,419 lines.
+
 ### Production size after the two parameter migrations
 
 From `1c396ae3` to `64057a71` production Rust in `math-core` fell

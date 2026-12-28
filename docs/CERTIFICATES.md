@@ -791,7 +791,10 @@ A chart can merge adjacent gaps only when their orders and the order
 at the intervening point all agree. A zero or hole may remain essential
 to the chart even when the answer includes the whole line. Each cut
 represents one distinct root on the square-free axis. The replay checks
-its sign, membership and availability without test samples.
+its sign, membership and availability over the whole cell. A chart
+also supplies an illustrative point in each displayed gap. The trace
+verifier checks its position against both ends of the gap. These
+points play no part in proving the order.
 
 The logarithmic variant also carries intervals in an auxiliary
 coordinate. The verifier derives the substitution from the source,
@@ -800,6 +803,15 @@ preimage with the log argument and base restrictions. This lift
 remains part of legacy verification. The checker certifies the real
 cover in that coordinate. The proof of the substitution belongs to
 the trace verifier.
+
+A `LogLevel` lift handles a logarithm with a constant coefficient
+and constant terms. The trace verifier recovers a positive exact
+threshold `T` and the direction of comparison, including the effect
+of a base below one. It reconstructs the comparison of `ln(A)` and
+`ln(T)` before replay. Keeping `ln(A)` enforces `A > 0` even when
+the unguarded comparison would allow zero or negative arguments.
+Direct products and quotients retain each denominator and each
+base restriction in the source program.
 
 ## Legacy route inventory
 

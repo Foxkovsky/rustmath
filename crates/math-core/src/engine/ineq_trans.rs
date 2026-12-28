@@ -376,7 +376,12 @@ pub(crate) fn transcendental_solve(
     if crate::poly::unipoly::coordinate::needs_zero_power_guard(problem) {
         return Err(Unsupported::OutOfScope("inequality_zero_power_domain"));
     }
+    // Prefer a complete didactic derivation of the critical values.
     if let Some(out) = super::ineq_chart::solve(current, problem, var) {
+        return Ok(Some(out));
+    }
+    let log = has_log(problem);
+    if log && let Some(out) = super::ineq_real::solve(current, problem, var)? {
         return Ok(Some(out));
     }
     if let Some(out) = super::ineq_varbase::solve_varbase(current, problem, var)? {
@@ -418,13 +423,17 @@ pub(crate) fn transcendental_solve(
     if let Some(out) = super::ineq_surd_linear::solve_surd_ineq(current, problem, var)? {
         return Ok(Some(out));
     }
-    if let Some(out) = super::ineq_real::solve(current, problem, var)? {
-        return Ok(Some(out));
-    }
-    if let Some(out) = super::ineq_rad_ext::solve_rad_ext(current, problem, var)? {
+    if !log && let Some(out) = super::ineq_real::solve(current, problem, var)? {
         return Ok(Some(out));
     }
     super::ineq_exp_log_ext::solve_exp_log_ext(current, problem, var)
+}
+
+fn has_log(e: &Expr) -> bool {
+    matches!(
+        e,
+        Expr::Func(FuncKind::Ln | FuncKind::Log10 | FuncKind::Log, _)
+    ) || e.any_child(has_log)
 }
 
 fn dispatch_form(

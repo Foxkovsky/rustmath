@@ -154,20 +154,3 @@ pub(in super::super) fn poly_pow(base: &UniPoly, exp: u32) -> Option<UniPoly> {
 pub(in super::super) fn rat_parts(expr: &Expr, var: &SymbolId) -> Option<(UniPoly, UniPoly)> {
     rational_eval::univariate_fraction(expr, &Expr::int(0), var)
 }
-
-pub(super) fn try_even_pow_m1(arg_e: &Expr, var: &SymbolId) -> Option<Vec<UniPoly>> {
-    let Expr::Pow(inner, exp) = arg_e else {
-        return None;
-    };
-    let k = exact_eval::constant_rational(exp)
-        .filter(|r| r.is_integer())
-        .and_then(|r| r.numer().to_i64())?;
-    if k != 2 && k != 4 {
-        return None;
-    }
-    let (un, ud) = rat_parts(inner, var)?;
-    if un.degree().unwrap_or(0) > 2 || ud.degree().unwrap_or(0) > 1 {
-        return None;
-    }
-    Some(vec![un.checked_sub(&ud).ok()?, un.checked_add(&ud).ok()?])
-}

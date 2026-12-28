@@ -86,7 +86,17 @@ fn answer(op: RelOp, cells: &[Cell], w: &Witness, submitted: &[Interval]) -> Opt
 
 fn chart(step: &Step, var: &SymbolId, op: RelOp, cells: &[Cell], w: &Witness) -> Option<()> {
     let Some(detail) = &step.detail else {
-        return Some(());
+        // The legacy vocabulary cannot always display algebraic cuts
+        // above degree two. A representable chart remains mandatory.
+        return cells
+            .windows(3)
+            .step_by(2)
+            .zip(&w.points)
+            .any(|(t, point)| {
+                (t[0].order != t[1].order || t[2].order != t[1].order)
+                    && matches!(point, Point::Isolated { polynomial, .. } if polynomial.len() > 3)
+            })
+            .then_some(());
     };
     let StepDetail::SignChart {
         var: name,
@@ -116,7 +126,7 @@ fn chart(step: &Step, var: &SymbolId, op: RelOp, cells: &[Cell], w: &Witness) ->
             let part = intervals.get(gap)?;
             if part.sign != sign(c.order)
                 || part.selected != selected(op, c.order)
-                || part.test_point.is_some()
+                || part.test_point.is_none()
                 || part.test_value.is_some()
             {
                 return None;
@@ -159,6 +169,13 @@ fn valid(ctx: &VerificationContext<'_>, step: &Step, proof: &RealOrderProof) -> 
     };
     let w = match proof {
         RealOrderProof::Direct(w) => w,
+        RealOrderProof::LogLevel(w) => {
+            if step.detail.is_some() {
+                return None;
+            }
+            let level = super::ineq_outer_log_verify::level(ctx.original_problem, &var)?;
+            return check_coordinate(&level, &var, w, submitted);
+        }
         RealOrderProof::Logarithm { witness, intervals } => {
             if step.detail.is_some() {
                 return None;

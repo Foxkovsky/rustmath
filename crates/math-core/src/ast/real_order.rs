@@ -27,6 +27,13 @@ pub(crate) fn request(problem: &Expr, var: &SymbolId) -> Option<(RelOp, Request)
     ))
 }
 
+/// An order-preserving comparison on the positive part of the argument.
+/// Reading both natural logs also records the original zero exclusion.
+pub(crate) fn log_level(op: RelOp, arg: Expr, level: Expr) -> Expr {
+    let ln = |x| Expr::func(FuncKind::Ln, vec![x]);
+    Expr::rel(op, ln(arg), ln(level))
+}
+
 struct Writer<'a> {
     var: &'a SymbolId,
     terms: Vec<Term>,
@@ -97,11 +104,24 @@ impl Writer<'_> {
             }
             Expr::Add(parts) => return self.fold(Op::Add, parts, d),
             Expr::Mul(parts) => return self.fold(Op::Multiply, parts, d),
+            // The legacy syntax spells a quotient as a product by an
+            // inverse. Keep the divisor in the replay program.
+            Expr::Pow(base, exponent) if exponent.as_ref() == &Expr::int(-1) => (
+                Op::Divide,
+                vec![self.integer(&Int::from_i64(1))?, self.scalar(base, d)?],
+            ),
             Expr::Pow(base, exponent) => (
                 Op::Power,
                 vec![self.scalar(base, d)?, self.scalar(exponent, d)?],
             ),
             Expr::Func(kind, args) => match (kind, args.as_slice()) {
+                (FuncKind::Ln, [a]) => (Op::Ln, vec![self.scalar(a, d)?]),
+                (FuncKind::Log10, [a]) => (
+                    Op::Log,
+                    vec![self.integer(&Int::from_i64(10))?, self.scalar(a, d)?],
+                ),
+                // The old application stores the argument before the base.
+                (FuncKind::Log, [a, b]) => (Op::Log, vec![self.scalar(b, d)?, self.scalar(a, d)?]),
                 (FuncKind::Abs, [a]) => (Op::Abs, vec![self.scalar(a, d)?]),
                 (FuncKind::Sqrt, [a]) => (Op::Sqrt, vec![self.scalar(a, d)?]),
                 (FuncKind::Root, [n, a]) => {

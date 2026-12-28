@@ -65,8 +65,7 @@ pub(super) fn expected_t_poly_rat(spec: &LogAtomSpec) -> Option<Vec<Interval>> {
         let root_ok: Option<Vec<bool>> = critical.iter().map(holds_pt).collect();
         return assemble_intervals(&critical, &cell_ok?, &root_ok?);
     }
-    super::super::ineq_rad_ext_verify::expected_single_sqrt_intervals(&spec.t_ineq, &spec.t_sym)
-        .or_else(|| expected_t_abs_rat(spec, op, l, r))
+    expected_t_abs_rat(spec, op, l, r)
 }
 
 fn expected_t_abs_rat(spec: &LogAtomSpec, op: RelOp, l: &Expr, r: &Expr) -> Option<Vec<Interval>> {

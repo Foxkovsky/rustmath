@@ -26,6 +26,19 @@ use super::interval_scan::{cell_samples, rel_parts, roots_of, sorted_critical};
 use super::obligations::VerificationContext;
 use super::{eval, exact_eval, rational_eval, sturm, trig_equiv};
 
+pub(super) fn level(problem: &Expr, var: &SymbolId) -> Option<Expr> {
+    let (op, left, right) = rel_parts(problem)?;
+    if op == RelOp::Eq {
+        return None;
+    }
+    let model = parse_model(op, left, right, var, false)?;
+    Some(crate::ast::real_order::log_level(
+        model.eff_op,
+        model.arg,
+        model.target.to_expr(),
+    ))
+}
+
 /// Independently verifies a single outer-logarithm inequality against `claimed`.
 pub(super) fn check_outer_log_ineq(
     ctx: &VerificationContext<'_>,
@@ -123,10 +136,7 @@ fn expected_sub_intervals(
     {
         return expected_outer_intervals(&inner, var, depth + 1);
     }
-    super::ineq_rad_ext_verify::expected_single_sqrt_intervals(
-        &Expr::rel(op, lhs.clone(), rhs_e),
-        var,
-    )
+    None
 }
 
 fn has_neg_pow_var(e: &Expr, var: &SymbolId) -> bool {

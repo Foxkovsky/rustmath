@@ -48,6 +48,18 @@ pub(super) fn solve_outer_log(
     if simple {
         return Ok(None);
     }
+    let level =
+        crate::ast::real_order::log_level(plan.eff_op, plan.arg.clone(), plan.target.to_expr());
+    if let Some(p) = super::ineq_real::partition(&level, var) {
+        return super::ineq_real::finish_order(
+            current,
+            problem,
+            var,
+            p.intervals,
+            crate::ast::RealOrderProof::LogLevel(p.witness),
+            None,
+        );
+    }
     let Some((rel_ivs, mut guards)) =
         solve_sub_ineq(plan.eff_op, &plan.arg, Some(&plan.target), var)?
     else {

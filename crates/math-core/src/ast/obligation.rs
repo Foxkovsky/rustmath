@@ -117,6 +117,8 @@ impl OdeStepKind {
 pub enum RealOrderProof {
     /// Compare the original operands.
     Direct(math_cert::real::Witness),
+    /// Compare a positive logarithmic argument with its reconstructed level.
+    LogLevel(math_cert::real::Witness),
     /// Recover the logarithmic substitution from the original expressions.
     Logarithm {
         /// Cover of the inequality in the logarithmic coordinate.

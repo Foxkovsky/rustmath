@@ -43,7 +43,7 @@ pub(super) fn parse_extended(
             return Some(m);
         }
     }
-    parse_same_const_arg_logs(op, left, right, var)
+    None
 }
 
 fn parse_exp_exp(op: RelOp, left: &Expr, right: &Expr, var: &SymbolId) -> Option<VarBaseModel> {
@@ -185,62 +185,6 @@ fn parse_log_exp_zero(
     Some(VarBaseModel {
         op: eff_op,
         equiv_factors: vec![b_m1, bd, pn, pd],
-        pos_clauses: pos,
-        neq_polys: neq,
-        req_pos_exprs: req_pos,
-        req_neq_exprs: req_neq,
-    })
-}
-
-fn parse_same_const_arg_logs(
-    op: RelOp,
-    left: &Expr,
-    right: &Expr,
-    var: &SymbolId,
-) -> Option<VarBaseModel> {
-    let ((al, bl), (ar, br)) = (log_pair(left)?, log_pair(right)?);
-    if !al.free_symbols().is_empty() || !ar.free_symbols().is_empty() {
-        return None;
-    }
-    let (cl, cr) = (
-        exact_eval::constant_rational(al)?,
-        exact_eval::constant_rational(ar)?,
-    );
-    if cl != cr || !cl.is_positive() || cl.is_one() {
-        return None;
-    }
-    let ((bn1, bd1), (bn2, bd2)) = (rat_parts(bl, var)?, rat_parts(br, var)?);
-    let (mut pos, mut neq, mut req_pos, mut req_neq) =
-        (Vec::new(), Vec::new(), Vec::new(), Vec::new());
-    let b1_m1 = push_base_req(
-        &bn1,
-        &bd1,
-        bl,
-        var,
-        &mut pos,
-        &mut neq,
-        &mut req_pos,
-        &mut req_neq,
-    )?;
-    let b2_m1 = push_base_req(
-        &bn2,
-        &bd2,
-        br,
-        var,
-        &mut pos,
-        &mut neq,
-        &mut req_pos,
-        &mut req_neq,
-    )?;
-    let b2_sub_b1 = bn2
-        .checked_mul(&bd1)
-        .ok()?
-        .checked_sub(&bn1.checked_mul(&bd2).ok()?)
-        .ok()?;
-    let eff_op = op.converse_if(cl < Rat::one());
-    Some(VarBaseModel {
-        op: eff_op,
-        equiv_factors: vec![b2_sub_b1, b1_m1, b2_m1],
         pos_clauses: pos,
         neq_polys: neq,
         req_pos_exprs: req_pos,

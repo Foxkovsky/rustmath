@@ -98,8 +98,6 @@ mod ineq_param_quad;
 mod ineq_param_quad_gen;
 mod ineq_poly_log_x;
 mod ineq_power;
-mod ineq_rad_ext;
-mod ineq_rad_val;
 mod ineq_real;
 mod ineq_roots;
 mod ineq_steps;

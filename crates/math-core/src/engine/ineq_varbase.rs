@@ -1,15 +1,6 @@
-//! Variable-base logarithmic and exponential inequality solver via exact
-//! factored polynomial rationalization on the admissible domain.
-//!
-//! Supported shapes (with variable rational base/arg/exponent):
-//! - `log_{B(x)}(A(x)) op c` (`c` integer in `-4..=4`, rational `B, A`, factored `U^2`/`U^4` for `c=0`)
-//! - `log_{B(x)}(A(x)) op log_{B(x)}(C(x))`
-//! - `B(x)^{P(x)} op B(x)^{Q(x)}`
-//! - `log_a(B(x)) op log_{B(x)}(a^k)`
-//! - Plus extended shapes in `ineq_varbase_ext`: `log_B(a^P) op 0`,
-//!   `log_{B_1}(c) op log_{B_2}(c)`, nested `log_{B_1}(log_{B_2}(A)) op 0`,
-//!   and `B(x)^{E(x)} op 1` / `|B(x)|^{E(x)} op 1`.
-
+//! Variable bases with polynomial exponents, reciprocal logarithms and
+//! nested comparisons. Algebraic log levels and equal bases use the
+//! real order cover.
 #![forbid(unsafe_code)]
 
 use core::cmp::Ordering;
@@ -28,12 +19,9 @@ use super::poly_extract::num_error;
 #[path = "ineq_varbase_helpers.rs"]
 mod helpers;
 
-use helpers::{const_int_i32, log_const_factors};
 pub(super) use helpers::{
     const_rat, log_const_base, log_pair, poly_pow, push_base_guards, push_rat_pos, rat_parts,
 };
-
-const MAX_LOG_CONST_ABS: i32 = 4;
 
 pub(super) struct Rationalized {
     pub(super) op: RelOp,
@@ -117,15 +105,6 @@ fn parse_varbase(
     right: &Expr,
     var: &SymbolId,
 ) -> Result<Option<Rationalized>, Unsupported> {
-    if let Some(r) = try_varbase_log_const(op, left, right, var)? {
-        return Ok(Some(r));
-    }
-    if let Some(r) = try_varbase_log_const(op.converse(), right, left, var)? {
-        return Ok(Some(r));
-    }
-    if let Some(r) = try_varbase_log_log(op, left, right, var)? {
-        return Ok(Some(r));
-    }
     if let Some(r) = try_recip_log_base(op, left, right, var)? {
         return Ok(Some(r));
     }
@@ -136,120 +115,6 @@ fn parse_varbase(
         return Ok(Some(r));
     }
     super::ineq_varbase_ext::parse_extended(op, left, right, var)
-}
-
-fn try_varbase_log_const(
-    op: RelOp,
-    left: &Expr,
-    right: &Expr,
-    var: &SymbolId,
-) -> Result<Option<Rationalized>, Unsupported> {
-    let Some((arg_e, base_e)) = log_pair(left) else {
-        return Ok(None);
-    };
-    if !base_e.free_symbols().contains(var) || !right.free_symbols().is_empty() {
-        return Ok(None);
-    }
-    let Some(c) = const_int_i32(right).filter(|c| c.abs() <= MAX_LOG_CONST_ABS) else {
-        return Ok(None);
-    };
-    let (Some((bn, bd)), Some((an, ad))) = (rat_parts(base_e, var)?, rat_parts(arg_e, var)?) else {
-        return Ok(None);
-    };
-    if bn.degree().unwrap_or(0) == 0 && bd.degree().unwrap_or(0) == 0 {
-        return Ok(None);
-    }
-    let (mut pos_clauses, mut neq_polys, mut guards) = (Vec::new(), Vec::new(), Vec::new());
-    let b_m1 = push_base_guards(
-        &bn,
-        &bd,
-        base_e,
-        var,
-        &mut pos_clauses,
-        &mut neq_polys,
-        &mut guards,
-    )?;
-    push_rat_pos(
-        &an,
-        &ad,
-        arg_e,
-        var,
-        &mut pos_clauses,
-        &mut neq_polys,
-        &mut guards,
-    );
-    let mut equiv_factors = vec![b_m1, bd.clone()];
-    equiv_factors.extend(log_const_factors(arg_e, &bn, &bd, &an, &ad, c, var)?);
-    Ok(Some(Rationalized {
-        op,
-        equiv_factors,
-        pos_clauses,
-        neq_polys,
-        guards,
-    }))
-}
-
-type LogLogGuards = (UniPoly, Vec<Vec<UniPoly>>, Vec<UniPoly>, Vec<Constraint>);
-
-#[allow(clippy::too_many_arguments)]
-fn push_log_log_guards(
-    bn1: &UniPoly,
-    bd1: &UniPoly,
-    base_l: &Expr,
-    al: (&UniPoly, &UniPoly, &Expr),
-    ar: (&UniPoly, &UniPoly, &Expr),
-    var: &SymbolId,
-) -> Result<LogLogGuards, Unsupported> {
-    let (mut pos, mut neq, mut guards) = (Vec::new(), Vec::new(), Vec::new());
-    let b_m1 = push_base_guards(bn1, bd1, base_l, var, &mut pos, &mut neq, &mut guards)?;
-    push_rat_pos(al.0, al.1, al.2, var, &mut pos, &mut neq, &mut guards);
-    push_rat_pos(ar.0, ar.1, ar.2, var, &mut pos, &mut neq, &mut guards);
-    Ok((b_m1, pos, neq, guards))
-}
-
-fn try_varbase_log_log(
-    op: RelOp,
-    left: &Expr,
-    right: &Expr,
-    var: &SymbolId,
-) -> Result<Option<Rationalized>, Unsupported> {
-    let (Some((arg_l, base_l)), Some((arg_r, base_r))) = (log_pair(left), log_pair(right)) else {
-        return Ok(None);
-    };
-    if !base_l.free_symbols().contains(var) {
-        return Ok(None);
-    }
-    let (Some((bn1, bd1)), Some((bn2, bd2)), Some((al_n, al_d)), Some((ar_n, ar_d))) = (
-        rat_parts(base_l, var)?,
-        rat_parts(base_r, var)?,
-        rat_parts(arg_l, var)?,
-        rat_parts(arg_r, var)?,
-    ) else {
-        return Ok(None);
-    };
-    if bn1.checked_mul(&bd2)? != bn2.checked_mul(&bd1)?
-        || (bn1.degree().unwrap_or(0) == 0 && bd1.degree().unwrap_or(0) == 0)
-    {
-        return Ok(None);
-    }
-    let (b_m1, pos_clauses, neq_polys, guards) = push_log_log_guards(
-        &bn1,
-        &bd1,
-        base_l,
-        (&al_n, &al_d, arg_l),
-        (&ar_n, &ar_d, arg_r),
-        var,
-    )?;
-    let diff = al_n
-        .checked_mul(&ar_d)?
-        .checked_sub(&ar_n.checked_mul(&al_d)?)?;
-    Ok(Some(Rationalized {
-        op,
-        equiv_factors: vec![b_m1, bd1, diff, al_d, ar_d],
-        pos_clauses,
-        neq_polys,
-        guards,
-    }))
 }
 
 fn try_varbase_exp_exp(

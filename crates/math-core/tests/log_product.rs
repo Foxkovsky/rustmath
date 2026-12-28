@@ -292,8 +292,17 @@ fn decreasing_log_layers_reverse_both_open_and_closed_ends() {
 #[test]
 fn a_base_indistinguishable_from_one_in_binary64_still_has_an_open_image() {
     let source = "log({log({x},{frac({9007199254740993},{9007199254740992})})},{3})<-1";
-    let end = root(3, Expr::rat(9_007_199_254_740_993, 9_007_199_254_740_992));
+    let base = Expr::rat(9_007_199_254_740_993, 9_007_199_254_740_992);
+    let end = Expr::pow(base.clone(), Expr::rat(1, 3));
     let mut result = intervals(source, &[interval(open(1), Bound::open(end))]);
+    for (q, valid) in [(3, true), (4, false)] {
+        let mut changed = result.clone();
+        let Answer::IntervalSet { intervals, .. } = &mut changed.answer else {
+            panic!()
+        };
+        *intervals = vec![interval(open(1), Bound::open(root(q, base.clone())))];
+        assert_eq!(verify(&changed).passed(), valid);
+    }
     result.answer = Answer::NoSolution {
         base_set: math_core::ast::BaseSet::Real,
     };
