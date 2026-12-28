@@ -22,6 +22,8 @@ fn check() -> Result<()> {
     assert_eq!(child.run(claim, &mut budget)?.conclusion().status, Status::Certified);
     Ok(())
 }
+# check()?;
+# Ok::<(), rustmath::Error>(())
 ```
 
 ## Choosing a question
@@ -121,7 +123,7 @@ let r = s.on_section(q, "x+y=1", vars, &mut b)?;
 assert_eq!(r.conclusion().status(), Status::Certified);
 assert_eq!(r.conclusion().single()?.coordinate, "y");
 assert_eq!(r.finite_minimizers(&mut b)?.map(|v| v.len()), Some(2));
-assert_eq!(r.finite_maximizers(&mut b)?, Some(vec![]));
+assert_eq!(r.finite_maximizers(&mut b)?.map(|v| v.len()), Some(0));
 let wire = r.export(&mut b)?;
 let verified = s.verify_section_certificate(q, "x+y=1", vars, &wire, &mut b)?;
 assert_eq!(r, verified);
@@ -153,7 +155,7 @@ let vars = &["x", "y", "z"];
 let r = s.on_section(Query::solve("z=2"), system, vars, &mut b)?;
 assert_eq!(r.conclusion().status(), Status::Certified);
 assert_eq!(r.conclusion().single()?.coordinate, "x");
-assert_eq!(r.finite_solutions(&mut b)?, Some(vec![]));
+assert_eq!(r.finite_solutions(&mut b)?.map(|v| v.len()), Some(0));
 let q = Query::solve("z=3");
 let r = s.on_section(q, system, vars, &mut b)?;
 assert_eq!(r.finite_solutions(&mut b)?.map(|v| v.len()), Some(2));

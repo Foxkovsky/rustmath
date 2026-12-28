@@ -16,6 +16,11 @@
 
 #![forbid(unsafe_code)]
 
+// Keep the public examples executable without copying them into this crate.
+#[cfg(doctest)]
+#[doc = include_str!("../../../docs/RUST_API.md")]
+struct Guide;
+
 mod affine;
 mod analysis;
 mod bind;
