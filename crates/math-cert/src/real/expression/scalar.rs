@@ -22,7 +22,7 @@ impl Scalar {
         Ok(self.p.clone())
     }
 
-    fn charge_copy(p: &[Q], m: &mut Meter<'_>) -> Result<()> {
+    pub(super) fn charge_copy(p: &[Q], m: &mut Meter<'_>) -> Result<()> {
         m.coefficients(p.len())?;
         for q in p {
             let bytes = usize::try_from(q.width().div_ceil(8)).unwrap_or(usize::MAX);

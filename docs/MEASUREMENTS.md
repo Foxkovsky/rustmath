@@ -810,6 +810,7 @@ not measure an Android package or WebAssembly output.
 | `fbb78d54` | 23,429,488 | 175.297 s | 7,690,608 |
 | `0ba8be53` | 23,434,608 | 176.479 s | 7,683,648 |
 | `aa4740e4` | 23,429,360 | 174.680 s | 7,899,416 |
+| `59f8b584` | 23,444,728 | 175.320 s | 7,953,200 |
 
 The bridge delta at `64057a71` from the repeat is +12,232 bytes
 and +6.583 s. The two baselines differ by 8,000 bytes and 12.324 s,
@@ -833,6 +834,11 @@ At `aa4740e4` the bridge shrank by 5,248 bytes. The build took 1.799 s
 less in this run. The server grew by 215,768 bytes and took 7.091 s
 to build. This interval includes finite plane sections and both
 legacy root migrations. The server size matches `8c289961`.
+
+At `59f8b584` the bridge grew by 15,368 bytes and took 0.640 s more
+to build. The standard I/O executable grew by 53,784 bytes and took
+6.948 s. This interval includes native rational powers and the legacy
+migration of monomial systems.
 
 ### Real powers and indexed roots in the native library
 
@@ -872,6 +878,38 @@ The resulting 700 solutions and certificates agreed on 12,730
 independently checked cells. All 100 changes to reports or
 coordinates were rejected. The earlier series of 700 and the
 historical set of 7,941 retained their outcomes.
+
+### Arithmetic with square roots in the native library
+
+Two sets of 480 comparisons (`0xAA758` and `0x721B95`) covered 24
+families of nested roots, absolute values, deleted factors and signed
+quotients. The argument was affine in `x` or `x²`, including 384
+queries on `y = x²`. Each family had a separate polynomial sign test
+for its original domain and residual. At `423f9903` all 960 exceeded
+the supported fragment. All 960 now solve and replay. Independent
+checks agreed on 14,140 refined cells and detected 138 deliberate
+changes to reports or coordinates.
+
+On the same 7,941 historical inputs, native real certificates grew
+from 486 to 757. All 486 previous statements, answers and proofs
+were unchanged. Sharing generators with the same square and orientation
+recovered seven cases in this run. Two further comparisons exhausted
+the batch allocation budget.
+
+A separate reader parsed the original inputs and checked the reported
+domains, solutions and truth cells. For the new cases it introduced
+one indeterminate per distinct radical and eliminated them by resultants.
+For a continuous branch the first nonzero polynomial coefficient in
+ascending value degree contains all transitions to or from zero.
+The check isolated these cuts together with source restrictions and
+output endpoints. Rational interval arithmetic distinguished strict
+signs. To confirm zero within a small enclosure it bounded the first
+nonvanishing coefficient away from the sum of all higher terms after
+factoring out the lowest power. This exposed a parsing error in nested
+sized absolute values before publication. After `4125720f` the check
+agreed on all 757 answers over 17,987 refined cells and caught six
+deliberate alterations. These are counts of native certificates. The
+legacy solver uses different methods and verification criteria.
 
 ### Finite intersections on a separating coordinate
 

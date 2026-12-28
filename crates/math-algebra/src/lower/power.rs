@@ -6,10 +6,10 @@ use malachite::base::num::arithmetic::traits::Gcd;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct Form {
-    a: u32,
-    b: u32,
+    pub(super) a: u32,
+    pub(super) b: u32,
     // Output on negative and positive arguments. Zero means excluded.
-    signs: [i8; 2],
+    pub(super) signs: [i8; 2],
 }
 
 fn reduced(a: u64, b: u64) -> (u64, u64) {
@@ -125,6 +125,9 @@ fn shared_magnitude(x: &Fraction, y: &Fraction, b: &mut Budget) -> Result<bool> 
 
 impl Cover {
     pub(super) fn raise(&mut self, base: &Item, power: &Q, b: &mut Budget) -> Result<Item> {
+        if let Item::Quadratic(x) = base {
+            return self.raise_sum(x, power, b);
+        }
         let Item::Value(form, f) = base else {
             return Err(Error::Unsupported("expected a scalar base"));
         };

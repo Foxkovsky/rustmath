@@ -276,7 +276,9 @@ The only strict local minimum is at 1. Extrema fields contain input
 points, so use `evaluate` for the corresponding function values.
 
 `goal="analysis"` requires a rational function. `goal="sign"` asks only for
-domain, zeros and signs, including [rational powers](RUST_API.md#rational-powers). Omitting
+domain, zeros and signs, including [rational powers](RUST_API.md#rational-powers)
+and [arithmetic with square roots](RUST_API.md#arithmetic-with-square-roots).
+Omitting
 the goal selects rational analysis where available and otherwise tries
 signs for unsupported operations. Inspect `claim.goal` before using
 any conclusion. Replay an analysis via `verify_certificate` with the

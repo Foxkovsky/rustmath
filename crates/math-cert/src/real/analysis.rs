@@ -12,7 +12,7 @@ use super::{
     section::Axis,
     table::{admitted, order},
 };
-use crate::{CertError, ExactRat as Q, poly_q};
+use crate::{CertError, ExactRat as Q};
 use serde::{Deserialize, Serialize};
 
 /// Increasing degree order. The zero polynomial is the empty array.
@@ -174,24 +174,6 @@ pub(super) fn on_axis(
     Ok((cells, extension))
 }
 
-fn reduce(p: &[Q], q: &[Q], m: &mut Meter<'_>) -> Result<(P, P)> {
-    m.coefficients(p.len())?;
-    m.coefficients(q.len())?;
-    let g = m.gcd(p.to_vec(), q.to_vec())?;
-    let (a, r) = m.divide(p, &g)?;
-    let (d, s) = m.divide(q, &g)?;
-    if !r.is_empty() || !s.is_empty() {
-        return Err(CertError::CompletenessUnproved);
-    }
-    let scale = Q::one().checked_div(d.last().ok_or(CertError::NonCanonicalWitness)?, m.bits())?;
-    m.coefficients(a.len())?;
-    m.coefficients(d.len())?;
-    Ok((
-        poly_q::poly_scale(&scale, &a, m.bits())?,
-        poly_q::poly_scale(&scale, &d, m.bits())?,
-    ))
-}
-
 fn derive(
     p: &[Q],
     q: &[Q],
@@ -200,7 +182,7 @@ fn derive(
     cells: &mut [Cell],
     m: &mut Meter<'_>,
 ) -> Result<Reduced> {
-    let (a, d) = reduce(p, q, m)?;
+    let (a, d) = super::arithmetic::reduce(p, q, m)?;
     let (part, _) = m.divide(&a, &d)?;
     // The squared denominator is strictly positive wherever defined.
     let u = m.quotient_numerator(&a, &d)?;

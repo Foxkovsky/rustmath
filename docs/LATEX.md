@@ -38,7 +38,10 @@ It can be negative, whereas `\sqrt[6]{x^2}` is always nonnegative.
 Use a positive integral index for `\sqrt[n]{x}` and a constant rational
 exponent for powers. Negative exponents require a nonzero base.
 The [real power rules](CERTIFICATES.md#magnitudes-of-real-powers)
-retain the domain of every inner expression.
+retain the domain of every inner expression. For example
+`\frac{x-1}{\sqrt{x}-1}=\sqrt{x}+1` excludes `x = 1`. See
+[arithmetic with square roots](RUST_API.md#arithmetic-with-square-roots)
+for comparisons of sums, quotients and nested radicals.
 
 In school mode an unsigned positive integer followed by a proper positive
 numeric fraction forms one mixed numeral. For example `-2\frac{1}{3}`
@@ -49,6 +52,12 @@ In either mode use an explicit operation for a zero whole part, a zero
 numerator or an improper numeric fraction. Symbolic coefficients like
 `2\frac{x}{3}` remain products. A digit serving as a TeX argument or
 exponent is separate, as in `x^2\frac{1}{3}`.
+
+For nested absolute values use `\left| … \right|` or `\lvert … \rvert`
+to make the direction of each delimiter explicit. For example
+`\left|x^2-3\left|x\right|+1\right|` has a product inside the outer
+absolute value. A plain `|` after a factor closes a plain-bar group
+at the same nesting level.
 
 The parser accepts absolute values, indexed roots, comparisons, chains,
 logical connectives, number sets, finite sets, matrices and systems in

@@ -461,3 +461,6 @@ fn comparing_huge_powers_requires_the_base_identity_and_both_unit_levels() -> Re
     assert!(run(&claim("1"), &witness(&["0", "1", "1"], &["-1", "0"])).is_err());
     Ok(())
 }
+
+#[path = "real/tower.rs"]
+mod tower;

@@ -24,11 +24,11 @@ fn states(
     line: &Line,
     m: &mut Meter<'_>,
 ) -> Result<Vec<(State, State, Order)>> {
-    use Value::{Predicate, Scalar};
+    use Value::Predicate;
     let none = Order::Unavailable;
     let states = match (goal, inputs) {
         (Goal::Solve, [Predicate(p)]) => p.iter().map(|x| (*x, Absent, none)).collect(),
-        (Goal::Sign, [Scalar(x)]) => x
+        (Goal::Sign, [x]) => x
             .signs(line, m)?
             .into_iter()
             .map(|s| {
@@ -39,7 +39,7 @@ fn states(
                 )
             })
             .collect(),
-        (Goal::Strict | Goal::Common | Goal::Derivative, [Scalar(a), Scalar(b)]) => a
+        (Goal::Strict | Goal::Common | Goal::Derivative, [a, b]) if !matches!(a, Predicate(_)) => a
             .compare(b, line, m)?
             .into_iter()
             .map(|s| {

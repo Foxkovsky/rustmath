@@ -6,10 +6,12 @@ use math_kernel::{Budget, Expr, Id, Namespace, Term, op};
 use std::collections::{BTreeSet, HashMap};
 
 mod power;
+mod tower;
 use power::Form;
 
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 enum Item {
+    Quadratic(Box<tower::Quotient>),
     Value(Form, Fraction),
     Predicate,
     Reals,
@@ -48,6 +50,12 @@ impl Cover {
         Ok(())
     }
     fn compare(&mut self, a: &Item, d: &Item, b: &mut Budget) -> Result<()> {
+        if matches!(a, Item::Quadratic(_)) || matches!(d, Item::Quadratic(_)) {
+            let Item::Quadratic(x) = self.quadratic(op::SUB, a, Some(d), b)? else {
+                return Err(Error::Invariant("quadratic comparison"));
+            };
+            return x.cuts(self, b);
+        }
         let (Item::Value(ka, a), Item::Value(kd, d)) = (a, d) else {
             return Err(Error::Unsupported("compare expressions of the same kind"));
         };
@@ -72,9 +80,15 @@ impl Cover {
     fn require(&mut self, value: &Item, operands: &[&Item], b: &mut Budget) -> Result<Item> {
         let mut result = match value {
             Item::Value(form, f) => Item::Value(*form, f.duplicate(b)?),
-            other => other.clone(),
+            Item::Quadratic(x) => Item::Quadratic(Box::new(x.duplicate(b)?)),
+            Item::Predicate => Item::Predicate,
+            Item::Reals => Item::Reals,
         };
         for operand in operands {
+            if matches!(operand, Item::Quadratic(_)) {
+                self.needs_sign_domain = true;
+                continue;
+            }
             let Item::Value(_, f) = operand else {
                 return Err(Error::Unsupported("expected a scalar dependency"));
             };
@@ -89,6 +103,15 @@ impl Cover {
     fn call(&mut self, name: &str, args: &[&Item], b: &mut Budget) -> Result<Item> {
         use Item::{Predicate, Reals, Value};
         let fraction = match (name, args) {
+            (op::ADD | op::SUB | op::MUL | op::DIV, [a, d])
+                if a.plain().is_err() || d.plain().is_err() =>
+            {
+                return self.quadratic(name, a, Some(d), b);
+            }
+            (op::SQRT | op::NEG | op::ABS, [a @ Item::Quadratic(_)]) => {
+                return self.quadratic(name, a, None, b);
+            }
+            (op::IN, [Item::Quadratic(_), Reals]) => return Ok(Predicate),
             (op::ADD, [a, d]) => a.plain()?.combine(Binary::Add, d.plain()?, b)?,
             (op::SUB, [a, d]) => a.plain()?.combine(Binary::Subtract, d.plain()?, b)?,
             (op::NEG, [Value(form, f)]) if *form != Form::PLAIN => {
@@ -264,6 +287,7 @@ fn finish(
             }
         }
         None => match lhs {
+            Item::Quadratic(x) => x.cuts(&mut set, b)?,
             Item::Value(_, f) => {
                 set.domain(&f, b)?;
                 set.add(f.numerator(), b)?;

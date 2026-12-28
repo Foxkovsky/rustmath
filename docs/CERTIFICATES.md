@@ -148,7 +148,8 @@ The producer numbers instructions in head-first, left-to-right postorder,
 independent of insertion order or unused nodes in a producer arena.
 
 Real comparisons accept rational functions and compositions of
-negation, absolute value and rational powers. Write a constant
+negation, absolute value and rational powers. Arithmetic can also
+combine [square roots](#arithmetic-with-square-roots). Write a constant
 exponent as `p/q` in lowest terms with `q > 0`. For a negative base
 the denominator must be odd. In that case the numerator determines
 the sign. Zero is allowed only for `p > 0`. An indexed root requires
@@ -218,6 +219,38 @@ the powers of integer floor roots of the reduced numerator and
 denominator. For example `x^(4/3) = 4` needs the quadratic boundary
 `x² - 8` instead of a quartic. Failure to find such a root leaves
 the full comparison subject to the arithmetic limits.
+
+### Arithmetic with square roots
+
+A quotient `A/B` can use previously constructed real radicals. Introduce
+`z² = AB` for `sqrt(A/B)` and `z² = A²` for `|A/B|`, with result `z/B`.
+Reject a zero denominator and require `A/B ≥ 0` for the square root.
+Choose the sign of a nonzero `z` to match `B`. Only generators with
+equal formal squares **and** equal formal denominators can share this
+orientation. The original domain conditions of both uses still apply.
+
+Products reduce using each square relation, in descending order of
+the generators. Keep explicit denominators through division. Conjugate
+factors can vanish on the chosen branch, so multiplying both parts of
+a quotient by such a factor could lose valid points.
+
+To sign `U + Vz` first sign `U` and `Vz` in each cell. With opposite
+nonzero signs the result is
+
+`sign(U) sign(U² - G V²)`, where `G = z²`.
+
+This follows from comparing the two absolute values. The difference
+of squares uses only earlier generators, so recursion ends at rational
+polynomials. A zero difference then gives exact cancellation, including
+on open cells. The argument does not require the generators to be
+algebraically independent or each formal extension to be a field.
+
+The producer multiplies sparse coefficient maps and proposes cuts.
+Replay uses dense coefficient blocks, checks the necessary polynomial
+signs and selects the branches from the input. It can reject a cover
+for missing a sign change even when no solution endpoint was omitted.
+Arithmetic currently admits up to six generators per combined expression
+and is subject to the same resource limits as other real claims.
 
 ### Rational points in an isolator
 

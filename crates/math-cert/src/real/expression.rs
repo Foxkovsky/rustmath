@@ -1,7 +1,9 @@
 //! Independent evaluation of the submitted program. Numerators stay
 //! unreduced. Definedness travels alongside them even for zero powers.
 
+mod radical;
 mod scalar;
+mod tower;
 
 use super::{
     Meter, Op, Program, Result, State, Term,
@@ -91,6 +93,7 @@ impl OrderingCell {
 #[derive(Debug)]
 pub(super) enum Value {
     Scalar(Scalar),
+    Radical(Box<radical::Radical>),
     Predicate(Vec<State>),
     Reals,
 }
@@ -136,6 +139,10 @@ fn require(
     let mut valid = vec![true; line.len()];
     for dependency in operands {
         m.pay(line.len(), 0)?;
+        if let Value::Radical(x) = dependency {
+            restrict(&mut valid, &x.scale);
+            continue;
+        }
         let Value::Scalar(arg) = dependency else {
             return Err(CertError::UnsupportedOperator);
         };
@@ -145,6 +152,15 @@ fn require(
         restrict(&mut valid, &line.signs(&arg.q, m)?);
     }
     Ok(match value {
+        Value::Radical(x) => {
+            let mut out = x.duplicate(m)?;
+            for (s, v) in out.scale.iter_mut().zip(valid) {
+                if !v {
+                    *s = 0;
+                }
+            }
+            Value::Radical(Box::new(out))
+        }
         Value::Scalar(x) => {
             let mut out = x.duplicate(m)?;
             for (v, ok) in out.valid.iter_mut().zip(valid) {
@@ -165,31 +181,15 @@ fn require(
 fn apply(op: Op, args: &[&Value], line: &dyn SignDomain, m: &mut Meter<'_>) -> Result<Value> {
     use Value::{Predicate as B, Reals, Scalar as S};
     let result = match (op, args) {
-        (Op::Negate | Op::Abs, [S(x)]) => S(x.unary(op, m)?),
-        (Op::Sqrt, [S(x)]) => S(x.power(1, 2, line, m)?),
-        (Op::Root, [S(n), S(x)]) => {
-            let (p, q) = n.constant(m)?.exponent()?;
-            if q != 1 || p <= 0 {
-                return Err(CertError::UnsupportedOperator);
-            }
-            S(x.power(
-                1,
-                u32::try_from(p).map_err(|_| CertError::UnsupportedOperator)?,
-                line,
-                m,
-            )?)
-        }
-        (Op::Power, [S(x), S(y)]) => {
-            let (p, q) = y.constant(m)?.exponent()?;
-            S(x.power(p, q, line, m)?)
-        }
+        (Op::Element, [Value::Radical(x), Reals]) => B(x
+            .scale
+            .iter()
+            .map(|&s| if s == 0 { Undefined } else { True })
+            .collect()),
         (Op::Require, [value, rest @ ..]) if !rest.is_empty() => require(value, rest, line, m)?,
-        (Op::Add | Op::Subtract | Op::Multiply | Op::Divide, [S(x), S(y)]) => {
-            S(x.binary(op, y, line, m)?)
-        }
         (
             Op::Equal | Op::NotEqual | Op::Less | Op::LessEqual | Op::Greater | Op::GreaterEqual,
-            [S(x), S(y)],
+            [x, y],
         ) => B(x
             .compare(y, line, m)?
             .into_iter()
@@ -217,7 +217,7 @@ fn apply(op: Op, args: &[&Value], line: &dyn SignDomain, m: &mut Meter<'_>) -> R
             }
             B(cells)
         }
-        _ => return Err(CertError::UnsupportedOperator),
+        _ => return Value::arithmetic(op, args, line, m),
     };
     Ok(result)
 }
@@ -281,7 +281,9 @@ pub(super) fn node(
     };
     // A squared radical could otherwise masquerade as an ordinary
     // quotient with a closed endpoint. This rule assumes an open domain.
-    if open_domain && matches!(&v,Value::Scalar(s) if s.form.partial()) {
+    if open_domain
+        && (matches!(&v, Value::Radical(_)) || matches!(&v,Value::Scalar(s) if s.form.partial()))
+    {
         return Err(CertError::UnsupportedOperator);
     }
     Ok(v)

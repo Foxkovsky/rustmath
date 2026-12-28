@@ -359,9 +359,37 @@ assert_eq!(same.conclusion().status, Status::Certified);
 ```
 
 The same operations work on a parameter after a section substitution.
-Arithmetic between two independent radical expressions generally
-requires another algorithm. The source of a derivative or a global
-bound must reduce to a rational function on a supported domain.
+
+### Arithmetic with square roots
+
+Sums, differences, products and quotients can include nested square
+roots, absolute values and powers with a power of two in the reduced
+denominator. All operations keep their original domains. Negative
+exponents and division exclude zeros on the selected real branch.
+A combined expression can use up to six distinct
+[quadratic generators](CERTIFICATES.md#arithmetic-with-square-roots)
+within the arithmetic budget.
+
+```rust
+use rustmath::{Query, Session};
+let s = Session::default();
+let b = &mut s.budget();
+let expr = r"\sqrt{x}+\sqrt{x+3}<\sqrt{2x+7}";
+let c = s.solve(expr, b)?;
+assert_eq!(c.conclusion().domain, r"[0,\infty)");
+assert_eq!(c.conclusion().solutions.as_deref(), Some("[0,1)"));
+let wire = c.export(b)?;
+assert_eq!(s.verify_certificate(Query::solve(expr), &wire, b)?, c);
+
+let p = s.solve(r"\frac{x-1}{\sqrt{x}-1}=\sqrt{x}+1", b)?;
+assert_eq!(p.conclusion().solutions.as_deref(),
+           Some(r"[0,1) \cup (1,\infty)"));
+# Ok::<(),rustmath::Error>(())
+```
+
+Sums of unrelated cube roots generally exceed this fragment. The
+source of a derivative or a global bound must reduce to a rational
+function on a supported domain.
 
 ## Exact values by substitution
 

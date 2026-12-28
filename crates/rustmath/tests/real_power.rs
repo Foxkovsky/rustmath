@@ -183,3 +183,6 @@ fn shared_and_inverse_bases_compare_at_unit_magnitude_with_holes_intact() -> Res
         (r"(\sqrt{x})^{7/5}>x^{9/7}", r"[0,\infty)", r"(0,1)"),
     ])
 }
+
+#[path = "real_power/tower.rs"]
+mod tower;

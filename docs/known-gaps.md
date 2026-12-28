@@ -31,7 +31,9 @@ See the [source inventory](MEASUREMENTS.md#checker-isolation) for counts.
   differentiates rational functions and constructs real sign partitions.
   It can propose the boundaries needed by rational comparisons, absolute
   values and [rational powers](RUST_API.md#rational-powers) of rational
-  functions. The absolute numerator and denominator of a reduced
+  functions. [Arithmetic with square roots](RUST_API.md#arithmetic-with-square-roots)
+  can also combine up to six quadratic generators. The absolute
+  numerator and denominator of a reduced
   exponent and of its accumulated magnitude must fit `u32`. Materialized
   powers and comparisons must fit the polynomial and arithmetic limits.
   An isolated
@@ -48,8 +50,8 @@ See the [source inventory](MEASUREMENTS.md#checker-isolation) for counts.
   Over `Q(x)`, [linear extraction](ALGEBRA.md#complete-linear-splitting-over-a-rational-parameter)
   recovers all rational graph factors and the exact bivariate residual.
   That residual can have real points and split in the other coordinate.
-  Search alone gives no verdict. Free parameters, sums of distinct
-  radicals and variable exponents generally need other methods.
+  Search alone gives no verdict. Free parameters, sums of unrelated
+  cube roots and variable exponents generally need other methods.
 
 - [Finite plane projection](ALGEBRA.md#finite-projection-of-plane-systems)
   handles any number of rational polynomial rows with a finite set of

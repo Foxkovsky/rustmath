@@ -8,10 +8,10 @@ const LIMIT: CertError = CertError::BudgetExceeded("exponent");
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct Form {
-    num: u32,
-    den: u32,
-    below: Option<i8>,
-    above: Option<i8>,
+    pub(super) num: u32,
+    pub(super) den: u32,
+    pub(super) below: Option<i8>,
+    pub(super) above: Option<i8>,
 }
 
 impl Form {

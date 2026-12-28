@@ -205,3 +205,22 @@ pub(super) fn tarski(
         };
     }
 }
+
+/// Reduce only after recording the original denominator and all source masks.
+pub(super) fn reduce(p: &[Q], q: &[Q], m: &mut Meter<'_>) -> Result<(P, P)> {
+    m.coefficients(p.len())?;
+    m.coefficients(q.len())?;
+    let g = m.gcd(p.to_vec(), q.to_vec())?;
+    let (a, r) = m.divide(p, &g)?;
+    let (d, s) = m.divide(q, &g)?;
+    if !r.is_empty() || !s.is_empty() {
+        return Err(CertError::CompletenessUnproved);
+    }
+    let scale = Q::one().checked_div(d.last().ok_or(CertError::NonCanonicalWitness)?, m.bits())?;
+    m.coefficients(a.len())?;
+    m.coefficients(d.len())?;
+    Ok((
+        poly_q::poly_scale(&scale, &a, m.bits())?,
+        poly_q::poly_scale(&scale, &d, m.bits())?,
+    ))
+}
