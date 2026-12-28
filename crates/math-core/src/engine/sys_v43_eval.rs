@@ -8,10 +8,7 @@ use core::cmp::Ordering;
 use crate::ast::{Constraint, Domain, Expr, FuncKind, RelOp};
 use crate::canon::canon;
 use crate::num::Rat;
-use crate::verify::{
-    compare_verify, constant_expr_surd, exact_log_sum_sign, exact_nth_root_rat,
-    trans_const_eq_holds,
-};
+use crate::verify::{compare_verify, constant_expr_surd, exact_log_sum_sign, trans_const_eq_holds};
 
 use super::helpers::{Tuple, diff_expr, gcd_i64, mul_or_one, sub_expr};
 
@@ -78,7 +75,7 @@ pub(super) fn pow_expr_exact(base: &Rat, exp: &Rat) -> Option<Expr> {
     let num = i32::try_from(exp.numer().to_i64()?).ok()?;
     if (2..=12).contains(&den)
         && (-12..=12).contains(&num)
-        && let Some(root) = exact_nth_root_rat(base, den)
+        && let Some(root) = base.exact_nth_root(den)
     {
         return Some(expr_from_rat(&root.checked_pow(num).ok()?));
     }

@@ -6,7 +6,7 @@ use core::hash::{Hash, Hasher};
 
 use malachite::Integer;
 use malachite::base::num::arithmetic::traits::{
-    CheckedSqrt, DivEuclidean, DivExact, FloorSqrt, Gcd, Pow, Sign,
+    CheckedRoot, CheckedSqrt, DivEuclidean, DivExact, FloorRoot, FloorSqrt, Gcd, Pow, Sign,
 };
 use malachite::base::num::logic::traits::SignificantBits;
 
@@ -198,6 +198,39 @@ impl Int {
     pub fn gcd(&self, other: &Self) -> Self {
         let gcd = self.0.unsigned_abs_ref().gcd(other.0.unsigned_abs_ref());
         Self(Integer::from(gcd))
+    }
+
+    /// Exact real integer root. Even roots are nonnegative. Degree zero
+    /// and nonintegral or nonreal results have no representation.
+    #[must_use]
+    pub fn exact_nth_root(&self, degree: u32) -> Option<Self> {
+        if degree == 0 || (self.is_negative() && degree.is_multiple_of(2)) {
+            return None;
+        }
+        let bits = self.bit_len();
+        if degree == 1 || bits <= 1 {
+            return Some(self.clone());
+        }
+        // Any root of magnitude at least two needs at least degree+1
+        // bits in the original power. Bound the exponent before extraction.
+        if u64::from(degree) >= bits {
+            return None;
+        }
+        (&self.0).checked_root(u64::from(degree)).map(Self)
+    }
+
+    /// Integer lower bound used in independent exact-power checks.
+    pub(crate) fn floor_nth_root(&self, degree: u32) -> Option<Self> {
+        if degree == 0 || self.is_negative() {
+            return None;
+        }
+        if degree == 1 || self.is_zero() {
+            return Some(self.clone());
+        }
+        if u64::from(degree) >= self.bit_len() {
+            return Some(Self::one());
+        }
+        Some(Self((&self.0).floor_root(u64::from(degree))))
     }
 
     /// Largest integer whose square is at most the nonnegative input.

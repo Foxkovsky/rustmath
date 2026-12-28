@@ -4,10 +4,7 @@ use super::algebra_bridge::{algebra_error, lift_poly, lower_number, lower_poly};
 use super::factor_split::split_special;
 use super::unipoly::UniPoly;
 use crate::ast::{Expr, SymbolId, Unsupported};
-use crate::canon::{
-    QuadSurd,
-    eval::{exact_nth_root_rat, rat_to_expr},
-};
+use crate::canon::{QuadSurd, eval::rat_to_expr};
 use crate::num::Rat;
 use math_algebra::Budget;
 /// One monic factor and its multiplicity.
@@ -175,7 +172,7 @@ pub(crate) fn real_power_roots(q: &QuadSurd, n: u32) -> Option<Vec<QuadSurd>> {
     let root = if m == 1 {
         a
     } else if a.b().is_zero() {
-        QuadSurd::from_rat(&exact_nth_root_rat(a.a(), m).ok()??)
+        QuadSurd::from_rat(&a.a().exact_nth_root(m)?)
     } else {
         odd_root(&a, m)?
     };
@@ -202,7 +199,7 @@ fn odd_root(q: &QuadSurd, n: u32) -> Option<QuadSurd> {
         .ok()?
         .checked_sub(&q.b().checked_pow(2).ok()?.checked_mul(&d).ok()?)
         .ok()?;
-    let p = exact_nth_root_rat(&norm, n).ok()??;
+    let p = norm.exact_nth_root(n)?;
     let two = Rat::from_i64(2);
     let var = UniPoly::from_coeffs(vec![Rat::zero(), Rat::one()]).ok()?;
     let (mut prev, mut cur) = (UniPoly::constant(two.clone()), var.clone());

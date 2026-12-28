@@ -304,7 +304,7 @@ fn real_nth_roots(val: &QuadSurd, k: u32) -> Option<Vec<QuadSurd>> {
         return Some(vec![neg, s]);
     }
     if k == 3 && val.b().is_zero() {
-        let r = crate::verify::exact_nth_root_rat(val.a(), 3)?;
+        let r = val.a().exact_nth_root(3)?;
         return Some(vec![QuadSurd::from_rat(&r)]);
     }
     None

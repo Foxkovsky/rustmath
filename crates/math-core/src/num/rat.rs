@@ -249,6 +249,19 @@ impl Rat {
         Self::bounded((&self.0).pow(i64::from(exp)))
     }
 
+    /// The signed real nth root if it is rational. A reduced fraction
+    /// is an nth power precisely when both of its parts are nth powers.
+    /// Even roots take the nonnegative branch. Degree zero returns None.
+    #[must_use]
+    pub fn exact_nth_root(&self, degree: u32) -> Option<Self> {
+        let p = self.numer().exact_nth_root(degree)?;
+        if self.is_integer() {
+            return Some(Self::from_int(p));
+        }
+        let q = self.denom().exact_nth_root(degree)?;
+        Self::new(p, q).ok()
+    }
+
     /// Exact square root: `Err` for negatives, `Ok(None)` when not a perfect square.
     pub fn checked_exact_sqrt(&self) -> Result<Option<Self>, NumError> {
         if self.is_negative() {

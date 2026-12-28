@@ -4,7 +4,7 @@
 
 use crate::ast::{Expr, FuncKind, SymbolId};
 use crate::canon::surd::QuadSurd;
-use crate::num::{Int, Rat};
+use crate::num::Rat;
 use crate::poly::unipoly::UniPoly;
 
 use super::interval_scan::roots_of;
@@ -144,38 +144,6 @@ fn rewrite_to_u(expr: &Expr, var: &SymbolId, u: &SymbolId, step: &Rat) -> Option
     }
 }
 
-fn exact_rat_nth_root(r: &Rat, n: u32) -> Option<Rat> {
-    if n == 1 {
-        return Some(r.clone());
-    }
-    if r.is_zero() {
-        return Some(Rat::zero());
-    }
-    if r.is_negative() && n.is_multiple_of(2) {
-        return None;
-    }
-    let sign = r.is_negative();
-    let abs = if sign { r.neg_val() } else { r.clone() };
-    let num = exact_int_nth_root(&abs.numer(), n)?;
-    let den = exact_int_nth_root(&abs.denom(), n)?;
-    let out = Rat::from_int(num).checked_div(&Rat::from_int(den)).ok()?;
-    Some(if sign { out.neg_val() } else { out })
-}
-
-fn exact_int_nth_root(val: &Int, n: u32) -> Option<Int> {
-    let target = val.to_i64()?;
-    if target < 0 {
-        return None;
-    }
-    let approx = (target as f64).powf(1.0 / f64::from(n)).round() as i64;
-    for cand in approx.saturating_sub(2)..=approx.saturating_add(2) {
-        if cand >= 0 && cand.checked_pow(n) == Some(target) {
-            return Some(Int::from_i64(cand));
-        }
-    }
-    None
-}
-
 fn poly_from_rat_map(
     map: &std::collections::BTreeMap<std::collections::BTreeMap<SymbolId, i32>, QuadSurd>,
     var: &SymbolId,
@@ -278,7 +246,7 @@ pub(super) fn consequence_poly(l1: &Expr, r1: &Expr) -> Option<Expr> {
 fn factor_for_u_root(u: &QuadSurd, a: u32, l: u32) -> Option<UniPoly> {
     if u.b().is_zero() {
         let r = u.a();
-        if let Some(root_a) = exact_rat_nth_root(r, a) {
+        if let Some(root_a) = super::exact_nth_root_rat(r, a) {
             let x_val = root_a.checked_pow(i32::try_from(l).ok()?).ok()?;
             return if a.is_multiple_of(2) {
                 let x2 = x_val.checked_mul(&x_val).ok()?;

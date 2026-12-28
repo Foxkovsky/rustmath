@@ -7,7 +7,7 @@ use super::{
 };
 use crate::{
     ast::{Expr, SymbolId},
-    canon::{eval::exact_nth_root_rat, surd::QuadSurd},
+    canon::surd::QuadSurd,
     num::Rat,
 };
 
@@ -109,7 +109,7 @@ impl Axis {
         }
         let ratio = lo.checked_div(hi).ok()?;
         for degree in 1..=MAX_POLY_DEGREE {
-            let Some(r) = exact_nth_root_rat(&ratio, degree as u32).ok()? else {
+            let Some(r) = ratio.exact_nth_root(degree as u32) else {
                 continue;
             };
             let powers = basis(hi, &r, degree)?;

@@ -63,7 +63,7 @@ pub(super) fn frac_power_reduction(
             .ok()?;
         return Some((poly, atom_for(d)));
     }
-    let k = crate::verify::ineq_power_verify::exact_nth_root_rat(&rhs_pow_n, m)?;
+    let k = crate::verify::exact_nth_root_rat(&rhs_pow_n, m)?;
     if m % 2 == 1 {
         if p.degree()? <= 2 {
             return Some((
@@ -119,7 +119,7 @@ pub(super) fn frac_power_preimage(
         let neg = pos.checked_mul(&Q::from_rat(&Rat::from_i64(-1))).ok()?;
         return Some(vec![(pos.to_expr(), true), (neg.to_expr(), true)]);
     }
-    let root = if let Some(exact) = crate::verify::ineq_power_verify::exact_nth_root_rat(tv, d) {
+    let root = if let Some(exact) = crate::verify::exact_nth_root_rat(tv, d) {
         rat_to_expr(&exact)
     } else if tv.is_negative() {
         Expr::mul(vec![

@@ -18,7 +18,7 @@ use crate::poly::MultiPoly;
 use crate::verify::verify;
 
 use super::alg_systems_v43_recip;
-use super::eval_point::exact_rat_nth_root;
+
 use super::poly_extract::rat_expr;
 
 /// True when `input` is a reciprocal 2x2/3x3 system or a geometric-progression
@@ -96,7 +96,7 @@ pub(crate) fn try_solve_geom_chain(
 }
 
 fn real_nth_roots(val: &Rat, n: u32) -> Option<Vec<Rat>> {
-    if let Some(r) = exact_rat_nth_root(val, n) {
+    if let Some(r) = val.exact_nth_root(n) {
         if r.is_zero() {
             return None;
         }

@@ -93,54 +93,8 @@ fn exact_rat_pow_tcb(base: &Rat, exp: &Rat) -> Option<Rat> {
     if !(2..=12).contains(&den) || num.unsigned_abs() > 24 {
         return None;
     }
-    let neg = base.is_negative();
-    if neg && den.is_multiple_of(2) {
-        return None;
-    }
-    let rn = int_nth_root_tcb(base.numer().abs().to_i64()?, den)?;
-    let rd = int_nth_root_tcb(base.denom().to_i64()?, den)?;
-    let signed = if neg {
-        Int::from_i64(-rn)
-    } else {
-        Int::from_i64(rn)
-    };
-    let root = Rat::new(signed, Int::from_i64(rd)).ok()?;
+    let root = super::exact_nth_root_rat(base, den)?;
     root.checked_pow(num).ok()
-}
-
-fn int_nth_root_tcb(val: i64, n: u32) -> Option<i64> {
-    if val < 0 {
-        return None;
-    }
-    if val <= 1 {
-        return Some(val);
-    }
-    let target = i128::from(val);
-    let mut lo: i128 = 1;
-    let mut hi: i128 = (val as f64).powf(1.0 / f64::from(n)).ceil() as i128 + 2;
-    while lo <= hi {
-        let mid = lo + (hi - lo) / 2;
-        let mut acc: i128 = 1;
-        let mut ok = true;
-        for _ in 0..n {
-            match acc.checked_mul(mid) {
-                Some(p) if p <= target => acc = p,
-                _ => {
-                    ok = false;
-                    break;
-                }
-            }
-        }
-        if ok && acc == target {
-            return i64::try_from(mid).ok();
-        }
-        if ok && acc < target {
-            lo = mid + 1;
-        } else {
-            hi = mid - 1;
-        }
-    }
-    None
 }
 
 use crate::ast::substitution::substitute as substitute_many_tcb;

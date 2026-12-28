@@ -7,8 +7,9 @@ use core::cmp::Ordering;
 use std::collections::BTreeMap;
 
 use crate::ast::{Bound, Endpoint, Expr, Interval, RelOp, SymbolId, VerifyFailure};
-use crate::num::{Int, Rat};
+use crate::num::Rat;
 
+use super::exact_nth_root_rat;
 use super::interval_scan::rel_parts;
 use super::obligations::VerificationContext;
 use super::trig_equiv;
@@ -171,36 +172,6 @@ fn classify_expr(left: &Expr, right: &Expr, var: &SymbolId) -> Option<(u32, Powe
     };
     let deg = nonzero.last().map(|(d, _)| *d)?;
     Some((deg, form))
-}
-
-fn exact_nth_root_int(value: &Int, degree: u32) -> Option<Int> {
-    if value.is_zero() || value.is_one() {
-        return Some(value.clone());
-    }
-    let two = Int::from_i64(2);
-    let mut lo = Int::one();
-    let mut hi = value.clone();
-    while lo <= hi {
-        let mid = lo.checked_add(&hi).ok()?.checked_div_euclid(&two).ok()?;
-        let pow = mid.checked_pow(degree).ok()?;
-        match pow.cmp(value) {
-            Ordering::Equal => return Some(mid),
-            Ordering::Less => lo = mid.checked_add(&Int::one()).ok()?,
-            Ordering::Greater => hi = mid.checked_sub(&Int::one()).ok()?,
-        }
-    }
-    None
-}
-
-pub(super) fn exact_nth_root_rat(value: &Rat, degree: u32) -> Option<Rat> {
-    let neg = value.is_negative();
-    if neg && degree.is_multiple_of(2) {
-        return None;
-    }
-    let rn = exact_nth_root_int(&value.numer().abs(), degree)?;
-    let rd = exact_nth_root_int(&value.denom(), degree)?;
-    let root = Rat::new(rn, rd).ok()?;
-    Some(if neg { root.neg_val() } else { root })
 }
 
 fn root_expr(n: u32, r: &Rat) -> Option<Expr> {

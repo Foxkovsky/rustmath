@@ -340,3 +340,57 @@ proptest! {
         prop_assert_eq!(left, right);
     }
 }
+
+#[test]
+fn signed_integer_and_reduced_rational_roots() {
+    for degree in 1_u32..=15 {
+        for v in -9..=9 {
+            let source = rat(v, 7);
+            let power = source.checked_pow(i32::try_from(degree).unwrap()).unwrap();
+            let expected = if degree.is_multiple_of(2) {
+                source.abs()
+            } else {
+                source
+            };
+            assert_eq!(power.exact_nth_root(degree), Some(expected));
+            let integer = i(v).checked_pow(degree).unwrap();
+            assert_eq!(
+                integer.exact_nth_root(degree),
+                Some(if degree.is_multiple_of(2) {
+                    i(v).abs()
+                } else {
+                    i(v)
+                })
+            );
+        }
+    }
+    assert_eq!(rat(4, 27).exact_nth_root(2), None);
+    assert_eq!(rat(-8, 27).exact_nth_root(3), Some(rat(-2, 3)));
+    assert_eq!(rat(-16, 81).exact_nth_root(4), None);
+    for v in [-1, 0, 1] {
+        assert_eq!(i(v).exact_nth_root(0), None);
+        assert_eq!(rat(v, 1).exact_nth_root(0), None);
+        assert_eq!(i(v).exact_nth_root(u32::MAX), Some(i(v)));
+        assert_eq!(rat(v, 1).exact_nth_root(u32::MAX), Some(rat(v, 1)));
+    }
+    assert_eq!(i(2).exact_nth_root(u32::MAX), None);
+    assert_eq!(rat(1, 2).exact_nth_root(u32::MAX), None);
+}
+
+#[test]
+fn integer_roots_near_the_bit_limit_distinguish_neighbors() {
+    let v = i(2).checked_pow(21_845).unwrap();
+    let power = v.checked_pow(3).unwrap();
+    assert_eq!(power.bit_len(), MAX_INT_BITS);
+    assert_eq!(power.exact_nth_root(3), Some(v));
+    for d in [-1, 1] {
+        assert!(
+            power
+                .checked_add(&i(d))
+                .unwrap()
+                .exact_nth_root(3)
+                .is_none()
+        );
+    }
+    assert_eq!(i(i64::MIN).exact_nth_root(3), Some(i(-2_097_152)));
+}

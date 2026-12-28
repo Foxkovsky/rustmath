@@ -75,12 +75,7 @@ fn compare(op: RelOp, parts: [(Rat, i64, Expr); 2]) -> Option<(Expr, Expr)> {
     } else {
         raw
     };
-    let root = if k.unsigned_abs() == 1 {
-        base
-    } else {
-        crate::canon::eval::exact_nth_root_rat(&base, u32::try_from(k.unsigned_abs()).ok()?)
-            .ok()??
-    };
+    let root = base.exact_nth_root(u32::try_from(k.unsigned_abs()).ok()?)?;
     let scaled = |k, t: Expr| match k {
         0 => Expr::int(0),
         1 => t,

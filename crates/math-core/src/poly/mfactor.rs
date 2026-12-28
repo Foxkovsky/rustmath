@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use super::multivar::{Monomial, MultiPoly};
 use super::unipoly::{MAX_POLY_DEGREE, UniPoly};
 use crate::ast::{Expr, SymbolId, Unsupported};
-use crate::canon::eval::exact_nth_root_rat;
+
 use crate::num::Rat;
 
 /// Structural recursion cap for nested pattern splits.
@@ -307,7 +307,7 @@ fn term_root(
     coeff: &Rat,
     degree: u32,
 ) -> Result<Option<MultiPoly>, Unsupported> {
-    let Some(root_coeff) = exact_nth_root_rat(coeff, degree)? else {
+    let Some(root_coeff) = coeff.exact_nth_root(degree) else {
         return Ok(None);
     };
     let mut root = Monomial::new();

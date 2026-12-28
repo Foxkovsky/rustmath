@@ -72,19 +72,10 @@ pub(crate) fn nth_root_value(value: &QuadSurd, degree: u32) -> Option<QuadSurd> 
     if !value.b().is_zero() {
         return odd_pure_surd_root(value, degree);
     }
-    let rational = value.a();
-    let negative = rational.is_negative();
-    if negative && degree.is_multiple_of(2) {
-        return None;
-    }
     if degree == 2 {
-        return QuadSurd::from_sqrt_rat(rational).ok();
+        return QuadSurd::from_sqrt_rat(value.a()).ok();
     }
-    let numer = exact_root_int(&rational.numer().abs(), degree)?;
-    let denom = exact_root_int(&rational.denom(), degree)?;
-    let root = Rat::new(numer, denom).ok()?;
-    let signed = if negative { root.neg_val() } else { root };
-    Some(QuadSurd::from_rat(&signed))
+    super::exact_nth_root_rat(value.a(), degree).map(|r| QuadSurd::from_rat(&r))
 }
 
 /// Computes the exact odd `n`-th root of a pure surd `b * sqrt(d)` when `b / d^((n-1)/2) = q^n`.
@@ -97,38 +88,11 @@ fn odd_pure_surd_root(value: &QuadSurd, degree: u32) -> Option<QuadSurd> {
         .checked_pow(half as i32)
         .ok()?;
     let target = value.b().checked_div(&dk).ok()?;
-    let negative = target.is_negative();
-    let numer = exact_root_int(&target.numer().abs(), degree)?;
-    let denom = exact_root_int(&target.denom(), degree)?;
-    let root = Rat::new(numer, denom).ok()?;
-    let q = if negative { root.neg_val() } else { root };
+    let q = super::exact_nth_root_rat(&target, degree)?;
     let cand = QuadSurd::from_rat(&q)
         .checked_mul(&QuadSurd::from_sqrt_rat(&Rat::from_int(value.d().clone())).ok()?)
         .ok()?;
     (cand.checked_pow(degree).ok()? == *value).then_some(cand)
-}
-
-fn exact_root_int(value: &Int, degree: u32) -> Option<Int> {
-    if value.is_zero() || value.is_one() {
-        return Some(value.clone());
-    }
-    let bits = value.bit_len() / u64::from(degree) + 1;
-    let mut high = Int::one();
-    for _ in 0..bits {
-        high = high.checked_mul(&Int::from_i64(2)).ok()?;
-    }
-    let mut low = Int::zero();
-    let one = Int::one();
-    let two = Int::from_i64(2);
-    while low.checked_add(&one).ok()? < high {
-        let mid = low.checked_add(&high).ok()?.checked_div_euclid(&two).ok()?;
-        if mid.checked_pow(degree).ok()? <= *value {
-            low = mid;
-        } else {
-            high = mid;
-        }
-    }
-    (low.checked_pow(degree).ok()? == *value).then_some(low)
 }
 
 /// Splits an expression into `(numerator, denominator)` polynomials.

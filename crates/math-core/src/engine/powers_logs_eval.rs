@@ -158,7 +158,7 @@ fn reduce_const_pow(base: &Expr, exp: &Expr) -> Option<Expr> {
         return None;
     }
     let base_rat = const_rat(base)?;
-    let root = exact_rat_root(&base_rat, deg)?;
+    let root = base_rat.exact_nth_root(deg)?;
     let power = i32::try_from(exp_rat.numer().to_i64()?).ok()?;
     if root.is_zero() && power <= 0 {
         return None;
@@ -233,40 +233,6 @@ fn pi_e_interval(expr: &Expr, depth: usize) -> Option<(Rat, Rat)> {
         }
         _ => None,
     }
-}
-
-fn exact_rat_root(value: &Rat, degree: u32) -> Option<Rat> {
-    let neg = value.is_negative();
-    if neg && degree.is_multiple_of(2) {
-        return None;
-    }
-    let num = exact_int_root(&value.numer().abs(), degree)?;
-    let den = exact_int_root(&value.denom(), degree)?;
-    let root = Rat::new(num, den).ok()?;
-    Some(if neg { root.neg_val() } else { root })
-}
-
-fn exact_int_root(value: &Int, degree: u32) -> Option<Int> {
-    if value.is_zero() || value.is_one() {
-        return Some(value.clone());
-    }
-    let bits = value.bit_len() / u64::from(degree) + 1;
-    let two = Int::from_i64(2);
-    let mut high = Int::one();
-    for _ in 0..bits {
-        high = high.checked_mul(&two).ok()?;
-    }
-    let mut low = Int::zero();
-    let one = Int::one();
-    while low.checked_add(&one).ok()? < high {
-        let mid = low.checked_add(&high).ok()?.checked_div_euclid(&two).ok()?;
-        if mid.checked_pow(degree).ok()? <= *value {
-            low = mid;
-        } else {
-            high = mid;
-        }
-    }
-    (low.checked_pow(degree).ok()? == *value).then_some(low)
 }
 
 fn const_rat(expr: &Expr) -> Option<Rat> {

@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::ast::{Answer, Expr, FuncKind, Obligation, SymbolId, Unsupported};
 use crate::canon::canon;
-use crate::num::{Int, Rat};
+use crate::num::Rat;
 
 use super::kernels::KernelOutcome;
 use super::m4_complex_steps::assemble;
@@ -157,7 +157,7 @@ fn eval_pow_real(base: &Expr, exp: &Expr) -> Result<Expr, Unsupported> {
         if br.is_negative() && den.is_multiple_of(2) {
             return Err(Unsupported::OutOfScope("even_root_of_negative"));
         }
-        if let Some(root_val) = exact_rat_nth_root(&br, den) {
+        if let Some(root_val) = br.exact_nth_root(den) {
             let powered = root_val
                 .checked_pow(num)
                 .map_err(|_| Unsupported::OutOfScope("arithmetic_overflow"))?;
@@ -172,7 +172,7 @@ fn eval_nth_root_real(inner: &Expr, n: u32) -> Result<Expr, Unsupported> {
         if br.is_negative() && n.is_multiple_of(2) {
             return Err(Unsupported::OutOfScope("even_root_of_negative"));
         }
-        if let Some(root_val) = exact_rat_nth_root(&br, n) {
+        if let Some(root_val) = br.exact_nth_root(n) {
             return Ok(rat_expr(&root_val));
         }
         if n == 2 {
@@ -187,67 +187,6 @@ fn eval_nth_root_real(inner: &Expr, n: u32) -> Result<Expr, Unsupported> {
             vec![Expr::int(i64::from(n)), inner.clone()],
         ))
     }
-}
-
-/// Computes the exact rational `n`-th root of `r` if one exists.
-pub(crate) fn exact_rat_nth_root(r: &Rat, n: u32) -> Option<Rat> {
-    if n == 0 {
-        return None;
-    }
-    if r.is_zero() {
-        return Some(Rat::zero());
-    }
-    let neg = r.is_negative();
-    if neg && n.is_multiple_of(2) {
-        return None;
-    }
-    let num_abs = r.numer().abs();
-    let den = r.denom();
-    let rn = exact_int_nth_root(&num_abs, n)?;
-    let rd = exact_int_nth_root(&den, n)?;
-    let signed_n = if neg { rn.neg_val() } else { rn };
-    Rat::new(signed_n, rd).ok()
-}
-
-fn exact_int_nth_root(val: &Int, n: u32) -> Option<Int> {
-    let v = val.to_i64()?;
-    if v < 0 {
-        return None;
-    }
-    if v <= 1 {
-        return Some(Int::from_i64(v));
-    }
-    let target = i128::from(v);
-    let mut lo: i128 = 1;
-    let mut hi: i128 = if n == 1 {
-        target
-    } else {
-        (v as f64).powf(1.0 / f64::from(n)).ceil() as i128 + 2
-    };
-    while lo <= hi {
-        let mid = lo + (hi - lo) / 2;
-        let pow = checked_pow_i128(mid, n);
-        match pow {
-            Some(p) if p == target => return Some(Int::from_i64(i64::try_from(mid).ok()?)),
-            Some(p) if p < target => lo = mid + 1,
-            _ => hi = mid - 1,
-        }
-    }
-    None
-}
-
-fn checked_pow_i128(mut base: i128, mut exp: u32) -> Option<i128> {
-    let mut acc: i128 = 1;
-    while exp > 0 {
-        if exp & 1 == 1 {
-            acc = acc.checked_mul(base)?;
-        }
-        exp >>= 1;
-        if exp > 0 {
-            base = base.checked_mul(base)?;
-        }
-    }
-    Some(acc)
 }
 
 fn as_rat(expr: &Expr) -> Option<Rat> {

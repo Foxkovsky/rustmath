@@ -8,7 +8,7 @@ use crate::ast::{
     Bound, CalcKind, CalcLine, Confidence, Expr, Interval, Obligation, RelOp, StepDetail, StepKind,
     SymbolId, Unsupported,
 };
-use crate::canon::eval::exact_nth_root_rat;
+
 use crate::num::Rat;
 
 use super::ineq_roots::finish;
@@ -163,7 +163,7 @@ fn root_expr(n: u32, r: &Rat) -> Result<Expr, Unsupported> {
     if r.is_zero() {
         return Ok(Expr::int(0));
     }
-    if let Some(exact) = exact_nth_root_rat(r, n)? {
+    if let Some(exact) = r.exact_nth_root(n) {
         return Ok(rat_expr(&exact));
     }
     if r.is_negative() {
@@ -245,7 +245,7 @@ fn extract_roots(form: &PowerPoly) -> Result<Option<ExtractedRoots>, Unsupported
             if disc.is_negative() {
                 return Ok(Some((a.is_positive(), Vec::new(), Some(Vec::new()))));
             }
-            let Some(sqrt_d) = exact_nth_root_rat(&disc, 2)? else {
+            let Some(sqrt_d) = disc.exact_nth_root(2) else {
                 return Ok(None);
             };
             let two_a = Rat::from_i64(2).checked_mul(a).map_err(num_error)?;

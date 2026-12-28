@@ -87,7 +87,9 @@ fn verify_finite_radius(
     else {
         return Some(false);
     };
-    if let Some(root) = exact_nth_root_rat(ru, pp.stride) {
+    if ru.is_positive()
+        && let Some(root) = crate::verify::exact_nth_root_rat(ru, u32::try_from(pp.stride).ok()?)
+    {
         let r_x = root.checked_div(&pp.scale.abs()).ok()?;
         if !same(radius_claimed, &rat_expr(&r_x)) {
             return Some(false);
@@ -364,31 +366,4 @@ fn apply_poly_pow(num: &mut UniPoly, den: &mut UniPoly, step: &UniPoly, p: i64) 
         *target = target.checked_mul(step).ok()?;
     }
     Some(())
-}
-
-fn exact_nth_root_rat(r: &Rat, m: i64) -> Option<Rat> {
-    if !r.is_positive() {
-        return None;
-    }
-    if m == 1 {
-        return Some(r.clone());
-    }
-    let m_u32 = u32::try_from(m).ok()?;
-    let n_root = exact_nth_root_i64(r.numer().to_i64()?, m_u32)?;
-    let d_root = exact_nth_root_i64(r.denom().to_i64()?, m_u32)?;
-    Rat::from_i64(n_root)
-        .checked_div(&Rat::from_i64(d_root))
-        .ok()
-}
-
-fn exact_nth_root_i64(v: i64, m: u32) -> Option<i64> {
-    if v <= 0 {
-        return None;
-    }
-    if v == 1 {
-        return Some(1);
-    }
-    let est = (v as f64).powf(1.0 / f64::from(m)).round() as i64;
-    ((est.saturating_sub(2).max(1))..=(est.saturating_add(2)))
-        .find(|&cand| cand.checked_pow(m) == Some(v))
 }

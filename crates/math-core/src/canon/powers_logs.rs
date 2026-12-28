@@ -10,8 +10,8 @@ use crate::ast::{Expr, FuncKind, MathConst, Unsupported};
 use crate::num::{Int, Rat};
 
 use super::eval::{
-    as_int, as_rat, exact_log, exact_nth_root, exact_nth_root_rat, exact_power, is_positive_const,
-    rat_to_expr, to_unsupported, try_sqrt,
+    as_int, as_rat, exact_log, exact_power, is_positive_const, rat_to_expr, to_unsupported,
+    try_sqrt,
 };
 use super::surd::QuadSurd;
 
@@ -200,7 +200,7 @@ fn canon_root(args: &[Expr]) -> Result<Option<Expr>, Unsupported> {
     }
     match radicand {
         Expr::Int(radicand) => integer_root(radicand, integer_degree),
-        Expr::Rat(radicand) => rational_root(radicand, integer_degree),
+        Expr::Rat(q) => Ok(q.exact_nth_root(integer_degree).map(|r| rat_to_expr(&r))),
         _ => Ok(None),
     }
 }
@@ -228,43 +228,20 @@ fn sqrt_of(radicand: &Expr) -> Result<Expr, Unsupported> {
 }
 
 fn integer_root(value: &Int, degree: u32) -> Result<Option<Expr>, Unsupported> {
-    if value.is_zero() {
-        return Ok(Some(Expr::int(0)));
-    }
-    if value.is_one() {
-        return Ok(Some(Expr::int(1)));
+    if let Some(root) = value.exact_nth_root(degree) {
+        return Ok(Some(Expr::Int(root)));
     }
     if value.is_negative() {
         if degree.is_multiple_of(2) {
             return Ok(None);
         }
-        let magnitude = value.abs();
-        if magnitude.is_one() {
-            return Ok(Some(Expr::int(-1)));
-        }
-        if let Some(root) = exact_nth_root(&magnitude, degree)? {
-            return Ok(Some(Expr::Int(root.neg_val())));
-        }
         let positive = Expr::func(
             FuncKind::Root,
-            vec![degree_expr(degree), Expr::Int(magnitude)],
+            vec![degree_expr(degree), Expr::Int(value.abs())],
         );
         return Ok(Some(Expr::mul(vec![Expr::int(-1), positive])));
     }
-    if let Some(root) = exact_nth_root(value, degree)? {
-        return Ok(Some(Expr::Int(root)));
-    }
     extract_nth_factor(value, degree)
-}
-
-fn rational_root(value: &Rat, degree: u32) -> Result<Option<Expr>, Unsupported> {
-    if value.is_negative() && degree.is_multiple_of(2) {
-        return Ok(None);
-    }
-    match exact_nth_root_rat(value, degree)? {
-        Some(root) => Ok(Some(rat_to_expr(&root))),
-        None => Ok(None),
-    }
 }
 
 fn extract_nth_factor(value: &Int, degree: u32) -> Result<Option<Expr>, Unsupported> {
@@ -287,7 +264,7 @@ fn extract_nth_factor(value: &Int, degree: u32) -> Result<Option<Expr>, Unsuppor
             factor = factor.checked_mul(&power).map_err(to_unsupported)?;
         }
     }
-    if let Some(root) = exact_nth_root(&core, degree)? {
+    if let Some(root) = core.exact_nth_root(degree) {
         factor = factor.checked_mul(&root).map_err(to_unsupported)?;
         return Ok(Some(Expr::Int(factor)));
     }

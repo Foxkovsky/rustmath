@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::multivar::MultiPoly;
 use crate::ast::{Expr, MathConst, SymbolId, Unsupported};
-use crate::canon::eval::{exact_nth_root_rat, rat_to_expr, to_unsupported};
+use crate::canon::eval::{rat_to_expr, to_unsupported};
 use crate::num::Rat;
 
 pub(super) const MAX_TERMS: usize = 256;
@@ -376,7 +376,7 @@ fn sub_monomials(a: &SymMonomial, b: &SymMonomial) -> Result<SymMonomial, Unsupp
 }
 
 fn monomial_sqrt(m: &SymMonomial, c: &Rat) -> Result<Option<SymExpPoly>, Unsupported> {
-    let Some(root_c) = exact_nth_root_rat(c, 2)? else {
+    let Some(root_c) = c.exact_nth_root(2) else {
         return Ok(None);
     };
     let half = Rat::new(crate::num::Int::from_i64(1), crate::num::Int::from_i64(2))

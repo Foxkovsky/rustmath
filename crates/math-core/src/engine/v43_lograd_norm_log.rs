@@ -5,7 +5,7 @@
 use core::cmp::Ordering;
 
 use crate::ast::{Expr, FuncKind, MathConst, SymbolId};
-use crate::canon::eval::{as_rat, exact_log, exact_nth_root_rat};
+use crate::canon::eval::{as_rat, exact_log};
 use crate::canon::surd::QuadSurd;
 use crate::num::{Int, Rat};
 use crate::poly::factor::factor_unipoly;
@@ -295,7 +295,7 @@ pub(super) fn rational_primitive_base(r: &Rat) -> Option<(Rat, Rat)> {
     };
     let sign = if flipped { -1i64 } else { 1i64 };
     for deg in (2u32..=8).rev() {
-        if let Ok(Some(root)) = exact_nth_root_rat(&val, deg) {
+        if let Some(root) = val.exact_nth_root(deg) {
             return Some((root, Rat::from_i64(sign * i64::from(deg))));
         }
     }

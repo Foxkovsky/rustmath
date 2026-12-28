@@ -126,23 +126,5 @@ fn exact_positive_rat_root(value: &Rat, k: u32) -> Option<Rat> {
     if !value.is_positive() || k <= 1 {
         return None;
     }
-    let exp_i32 = i32::try_from(k).ok()?;
-    let n = exact_u64_root(value.numer().to_i64()?.try_into().ok()?, k)?;
-    let d = exact_u64_root(value.denom().to_i64()?.try_into().ok()?, k)?;
-    let root = Rat::new(crate::num::Int::from_u64(n), crate::num::Int::from_u64(d)).ok()?;
-    (root.checked_pow(exp_i32).ok().as_ref() == Some(value)).then_some(root)
-}
-
-fn exact_u64_root(value: u64, exp: u32) -> Option<u64> {
-    let mut lo = 1u64;
-    let mut hi = value.min(1_000_000);
-    while lo <= hi {
-        let mid = lo + (hi - lo) / 2;
-        match mid.checked_pow(exp) {
-            Some(p) if p == value => return Some(mid),
-            Some(p) if p < value => lo = mid + 1,
-            _ => hi = mid.checked_sub(1)?,
-        }
-    }
-    None
+    crate::verify::exact_nth_root_rat(value, k)
 }

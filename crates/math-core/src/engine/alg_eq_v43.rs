@@ -21,7 +21,7 @@ use crate::verify::verify;
 
 use super::alg_eq::difference;
 use super::alg_eq_v43_rad::{try_nested_sqrt, try_sqrt_quotient};
-use super::eval_point::exact_rat_nth_root;
+
 use super::poly_extract::rat_expr;
 
 /// Attempts all v4.3.0 univariate equation fallback routes.
@@ -159,7 +159,7 @@ fn solve_t_roots(t_roots: &[Rat], k: i64) -> Result<Option<BTreeSet<Expr>>, Unsu
         if abs_k.is_multiple_of(2) && target.is_negative() {
             continue;
         }
-        let Some(r) = exact_rat_nth_root(&target, abs_k) else {
+        let Some(r) = target.exact_nth_root(abs_k) else {
             return Ok(None);
         };
         x_roots.insert(rat_expr(&r));

@@ -45,7 +45,7 @@ pub(super) fn reduction(
             .ok()?;
         return Some((poly, atom_for(d)));
     }
-    let k = crate::canon::eval::exact_nth_root_rat(&rhs_pow_n, m).ok()??;
+    let k = rhs_pow_n.exact_nth_root(m)?;
     if m % 2 == 1 {
         if p.degree()? <= 2 {
             return Some((
@@ -93,7 +93,7 @@ pub(super) fn back(p: &P, m: u32, n: u32, t: &Q) -> Option<Vec<(Expr, bool)>> {
         let neg = pos.checked_mul(&Q::from_rat(&Rat::from_i64(-1))).ok()?;
         return Some(vec![(pos.to_expr(), true), (neg.to_expr(), true)]);
     }
-    let root = if let Some(exact) = crate::canon::eval::exact_nth_root_rat(tv, d).ok()? {
+    let root = if let Some(exact) = tv.exact_nth_root(d) {
         rat_expr(&exact)
     } else if tv.is_negative() {
         Expr::mul(vec![

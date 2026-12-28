@@ -11,7 +11,7 @@ use crate::ast::{
 use crate::canon::surd::QuadSurd;
 use crate::num::Rat;
 use crate::poly::multivar::MultiPoly;
-use crate::verify::{eval, exact_eval, exact_eval_root};
+use crate::verify::{eval, exact_eval, exact_nth_root_rat};
 
 use super::ext2::{
     Tuple, eq_equiv, verify_answer_exact, verify_answer_soundness, verify_back_sub_gate,
@@ -386,10 +386,7 @@ fn nth_roots(v: &QuadSurd, k: u32) -> Option<Vec<QuadSurd>> {
         return Some(vec![neg, s]);
     }
     if k == 3 && v.b().is_zero() {
-        return Some(vec![QuadSurd::from_rat(&exact_eval_root::exact_rat_root(
-            v.a(),
-            3,
-        )?)]);
+        return Some(vec![QuadSurd::from_rat(&exact_nth_root_rat(v.a(), 3)?)]);
     }
     None
 }

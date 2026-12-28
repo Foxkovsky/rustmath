@@ -684,6 +684,41 @@ debug batches fell from 24.90 s to 1.36 s in total, including process
 start and verification. Every returned record matched. These are local
 single-run times.
 
+### Exact real roots in the legacy engine
+
+Starting at `8c289961` a single checked integer root and its
+rational extension replace local searches, approximations and
+copies scattered across evaluation, factoring, series, equations
+and inequalities. Replay takes integer floor roots of the absolute
+numerator and denominator and raises both candidates back to the
+requested power. The source count in `math-core/src` fell from
+414,351 to 413,924 lines including tests in these modules.
+
+Two samples of 600 problems (seeds `0x92CD42` and `0x9E07CB`)
+used bases with 18 to 331 numerator bits before reduction. In each
+sample 400 exact roots used degrees 3 to 9, 11 or 13 and 200 equations
+had the form `x^(m/2) = a^m` for positive rational `a` and odd
+`m` from 3 to 11. The reference was the original signed base for
+direct roots and `a²` for the equations. Every direct root already
+passed. Verified exact answers to the equations rose from 222 to
+400 of 400. All 178 previous failures had `m = 9` or `11`. The
+general substitution route recovered them without changing the
+degree limits of the polynomial solver.
+
+Single debug batches including process start and verification went
+from 76.175 to 0.919 seconds and from 139.995 to 1.074 seconds.
+These constructed inputs exercise expensive fallback paths. They
+are not a general throughput estimate. Across the historical corpus
+the legacy verification flag still passed for 6,760 of 7,941 problems
+with no changed answers. These checks do not imply certification by
+`math-cert`.
+
+The separate native plane release at `8c289961` measured 7,899,416
+bytes for the installed standard I/O executable and 8,634,328 bytes
+with HTTP. That is an increase of 215,768 bytes since `0ba8be53`
+for standard I/O and 205,952 bytes since `ab4839ef` for HTTP.
+Neither executable links the legacy root implementation.
+
 ### Production size after the two parameter migrations
 
 From `1c396ae3` to `64057a71` production Rust in `math-core` fell

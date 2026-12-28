@@ -116,60 +116,6 @@ const MAX_LOG_EXPONENT: u32 = 64;
 /// Largest degree tried when matching `base == p^m` for rational logarithms.
 const MAX_LOG_ROOT_DEGREE: u32 = 16;
 
-/// Exact non-negative integer `degree`-th root, or `None` when it is irrational.
-pub(crate) fn exact_nth_root(value: &Int, degree: u32) -> Result<Option<Int>, Unsupported> {
-    if degree < 2 || value.is_negative() {
-        return Ok(None);
-    }
-    if value.is_zero() || value.is_one() {
-        return Ok(Some(value.clone()));
-    }
-    let steps = value.bit_len() / u64::from(degree) + 1;
-    let mut high = Int::one();
-    for _ in 0..steps {
-        high = high
-            .checked_mul(&Int::from_u64(2))
-            .map_err(to_unsupported)?;
-    }
-    let mut low = Int::zero();
-    let one = Int::one();
-    let two = Int::from_i64(2);
-    while low.checked_add(&one).map_err(to_unsupported)? < high {
-        let mid = low
-            .checked_add(&high)
-            .map_err(to_unsupported)?
-            .checked_div_euclid(&two)
-            .map_err(to_unsupported)?;
-        if mid.checked_pow(degree).map_err(to_unsupported)? <= *value {
-            low = mid;
-        } else {
-            high = mid;
-        }
-    }
-    if low.checked_pow(degree).map_err(to_unsupported)? == *value {
-        Ok(Some(low))
-    } else {
-        Ok(None)
-    }
-}
-
-/// Exact rational `degree`-th root, preserving the sign for odd degrees.
-pub(crate) fn exact_nth_root_rat(value: &Rat, degree: u32) -> Result<Option<Rat>, Unsupported> {
-    let numer = value.numer();
-    let negative = numer.is_negative();
-    if negative && degree.is_multiple_of(2) {
-        return Ok(None);
-    }
-    let Some(root_numer) = exact_nth_root(&numer.abs(), degree)? else {
-        return Ok(None);
-    };
-    let Some(root_denom) = exact_nth_root(&value.denom(), degree)? else {
-        return Ok(None);
-    };
-    let root = Rat::new(root_numer, root_denom).map_err(to_unsupported)?;
-    Ok(Some(if negative { root.neg_val() } else { root }))
-}
-
 /// Exact integer exponent `k` with `base^k == value`, searched in `[-64, 64]`.
 pub(crate) fn exact_power(base: &Rat, value: &Rat) -> Result<Option<i32>, Unsupported> {
     if !base.is_positive() || base.is_one() || !value.is_positive() {
@@ -202,7 +148,7 @@ pub(crate) fn exact_log(base: &Rat, arg: &Rat) -> Result<Option<Rat>, Unsupporte
         return Ok(Some(Rat::from_i64(i64::from(power))));
     }
     for degree in 2..=MAX_LOG_ROOT_DEGREE {
-        let Some(root) = exact_nth_root_rat(base, degree)? else {
+        let Some(root) = base.exact_nth_root(degree) else {
             continue;
         };
         if root.is_one() || !root.is_positive() {
@@ -314,7 +260,7 @@ fn fold_pow_rat(base: &Expr, exponent: &Rat) -> Result<Option<Expr>, Unsupported
     else {
         return Ok(None);
     };
-    let Some(root) = exact_nth_root_rat(&value, degree)? else {
+    let Some(root) = value.exact_nth_root(degree) else {
         return Ok(None);
     };
     let mag = power.unsigned_abs();

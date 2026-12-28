@@ -7,7 +7,6 @@ use std::collections::BTreeMap;
 use crate::ast::{Domain, Expr, RelOp, Solution, SymbolId, Unsupported};
 use crate::canon::canon;
 use crate::num::Rat;
-use crate::verify::exact_nth_root_rat;
 
 use super::eval::{exact_rel_holds, expr_from_rat, rat_from_expr, tuple_satisfies_all};
 use super::helpers::{Tuple, build_tuple_solution, sub_expr};
@@ -166,7 +165,7 @@ fn exact_pos_root(val: &Rat, det: i64) -> Option<Rat> {
     } else {
         val.clone()
     };
-    let root = exact_nth_root_rat(&base, u32::try_from(det.unsigned_abs()).ok()?)?;
+    let root = base.exact_nth_root(u32::try_from(det.unsigned_abs()).ok()?)?;
     root.is_positive().then_some(root)
 }
 

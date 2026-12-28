@@ -328,8 +328,20 @@ pub(crate) fn constant_expr_surd(expr: &crate::ast::Expr) -> Option<crate::canon
     exact_eval::constant_expr_value(expr)
 }
 
-pub(crate) fn exact_nth_root_rat(value: &crate::num::Rat, degree: u32) -> Option<crate::num::Rat> {
-    exact_eval_root::exact_rat_root(value, degree)
+/// Obtain a floor bound on each magnitude and independently recompose
+/// the reduced fraction. No power exceeds the original operand.
+fn exact_nth_root_rat(value: &crate::num::Rat, degree: u32) -> Option<crate::num::Rat> {
+    use crate::num::{Int, Rat};
+    fn part(q: &Int, degree: u32) -> Option<Int> {
+        let floor = q.floor_nth_root(degree)?;
+        (floor.checked_pow(degree).ok()? == *q).then_some(floor)
+    }
+    if degree == 0 || value.is_negative() && degree.is_multiple_of(2) {
+        return None;
+    }
+    let n = part(&value.numer().abs(), degree)?;
+    let d = part(&value.denom(), degree)?;
+    Rat::new(if value.is_negative() { n.neg_val() } else { n }, d).ok()
 }
 
 pub(crate) fn trans_const_eq_holds(left: &crate::ast::Expr, right: &crate::ast::Expr) -> bool {

@@ -7,7 +7,6 @@ use std::collections::BTreeMap;
 use crate::ast::{Domain, Expr, Opts, RelOp, Solution, SymbolId, Unsupported};
 use crate::num::{Int, Rat};
 use crate::poly::multivar::MultiPoly;
-use crate::verify::exact_nth_root_rat;
 
 use super::eval::{expr_from_rat, rat_from_expr};
 use super::gp_chain::{parse_isolated_var, parse_monomial_expr, try_gp_chain_pos};
@@ -90,7 +89,7 @@ fn eval_gp_target_roots(
     if !(-16..=16).contains(&exp_k) {
         return None;
     }
-    let Some(m) = exact_nth_root_rat(&rhs, u32::try_from(g).ok()?) else {
+    let Some(m) = rhs.exact_nth_root(u32::try_from(g).ok()?) else {
         return (g % 2 == 0 && rhs.is_negative()).then(Vec::new);
     };
     let v1 = c2.checked_mul(&m.checked_pow(exp_k).ok()?).ok()?;

@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 
 use crate::ast::{Expr, RelOp, RuleId, SymbolId};
-use crate::num::{Int, Rat};
+use crate::num::Rat;
 use crate::poly::multivar::MultiPoly;
 use crate::poly::rational::extract_multivar_rational;
 use crate::poly::unipoly::UniPoly;
@@ -371,29 +371,14 @@ fn rat_signed_pow(r: &Rat, k: i64) -> Option<Rat> {
 }
 
 fn exact_pos_root(val: &Rat, deg: i64) -> Option<Rat> {
-    let (v, d) = if deg < 0 {
-        (Rat::one().checked_div(val).ok()?, -deg)
-    } else {
-        (val.clone(), deg)
-    };
-    let du = u32::try_from(d).ok()?;
-    if !v.is_positive() || du == 0 || du > 12 {
+    let d = u32::try_from(deg.unsigned_abs()).ok()?;
+    if !val.is_positive() || d > 12 {
         return None;
     }
-    let nr = exact_u64_root(u64::try_from(v.numer().to_i64()?).ok()?, du)?;
-    let dr = exact_u64_root(u64::try_from(v.denom().to_i64()?).ok()?, du)?;
-    Rat::new(
-        Int::from_i64(i64::try_from(nr).ok()?),
-        Int::from_i64(i64::try_from(dr).ok()?),
-    )
-    .ok()
-}
-
-fn exact_u64_root(n: u64, d: u32) -> Option<u64> {
-    if n <= 1 || d == 1 {
-        return Some(n);
+    let v = val.exact_nth_root(d)?;
+    if deg < 0 {
+        v.checked_recip().ok()
+    } else {
+        Some(v)
     }
-    let approx = (n as f64).powf(1.0 / f64::from(d)).round() as u64;
-    (approx.saturating_sub(2)..=approx.saturating_add(2))
-        .find(|&cand| cand.checked_pow(d) == Some(n))
 }

@@ -10,7 +10,7 @@ use crate::ast::{Expr, FuncKind, SymbolId};
 use crate::num::{Int, Rat};
 use crate::poly::rational::extract_rational;
 use crate::poly::unipoly::UniPoly;
-use crate::verify::{domain_check_substitute, exact_nth_root_rat};
+use crate::verify::domain_check_substitute;
 
 use super::helpers::{
     UnivarSolve, best_of_candidates, const_rat, eval_clean, poly_roots_in_bounds,
@@ -128,7 +128,8 @@ fn solve_cube_lift(opt: &UnivarOpt) -> Option<UnivarSolve> {
     ]);
     let best = best_of_candidates(&lifted_obj, &opt.var, opt.kind, bounds, &cands)?;
     let val_rat = const_rat(&best.val)?;
-    let val = exact_nth_root_rat(&val_rat, 3)
+    let val = val_rat
+        .exact_nth_root(3)
         .map(|rt| rat_to_expr(&rt))
         .unwrap_or_else(|| simplify_cube_root_rat(&val_rat));
     Some(UnivarSolve {

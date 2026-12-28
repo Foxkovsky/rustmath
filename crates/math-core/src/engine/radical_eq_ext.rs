@@ -160,21 +160,7 @@ fn exact_const_power_root(rhs: &Expr, q: i64, p: i64) -> Option<Rat> {
     }
     let pow_q = val.checked_pow(i32::try_from(q).ok()?).ok()?;
     let m = u32::try_from(p).ok()?;
-    let nr = exact_root_i64(pow_q.numer().to_i64()?, m)?;
-    let dr = exact_root_i64(pow_q.denom().to_i64()?, m)?;
-    Rat::from_i64(nr).checked_div(&Rat::from_i64(dr)).ok()
-}
-
-fn exact_root_i64(v: i64, m: u32) -> Option<i64> {
-    if v < 0 {
-        return None;
-    }
-    if v <= 1 {
-        return Some(v);
-    }
-    let est = (v as f64).powf(1.0 / f64::from(m)).round() as i64;
-    ((est.saturating_sub(2).max(1))..=(est.saturating_add(2)))
-        .find(|&cand| cand.checked_pow(m) == Some(v))
+    pow_q.exact_nth_root(m)
 }
 
 fn parse_two_sqrt_any(left: &Expr, right: &Expr) -> Option<Form> {

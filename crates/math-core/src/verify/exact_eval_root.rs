@@ -87,18 +87,11 @@ pub(crate) fn root_reduction(args: &[Expr]) -> Option<Expr> {
             base.as_ref().clone()
         });
     }
-    if let Some(value) = radicand_value(radicand) {
-        return exact_i64_root(value, degree).map(Expr::int);
-    }
-    literal_rat(radicand)
-        .and_then(|r| exact_rat_root(&r, degree))
-        .map(|r| {
-            if r.is_integer() {
-                Expr::Int(r.numer())
-            } else {
-                Expr::Rat(r)
-            }
-        })
+    let q = literal_rat(radicand).or_else(|| {
+        let v = QuadSurd::try_from_expr(radicand).ok().flatten()?;
+        v.b().is_zero().then(|| v.a().clone())
+    })?;
+    super::exact_nth_root_rat(&q, degree).map(|r| rat_to_expr(&r))
 }
 
 /// Reduces `sqrt(u^(2k))`, `sqrt(prod)` and perfect-square polynomial radicands.
@@ -431,49 +424,45 @@ fn as_i64(expr: &Expr) -> Option<i64> {
     }
 }
 
-fn radicand_value(expr: &Expr) -> Option<i64> {
-    if let Some(value) = as_i64(expr) {
-        return Some(value);
-    }
-    let value = QuadSurd::try_from_expr(expr).ok().flatten()?;
-    if !value.b().is_zero() || !value.a().is_integer() {
-        return None;
-    }
-    value.a().numer().to_i64()
-}
+#[cfg(test)]
+mod tests {
+    use super::root_reduction;
+    use crate::{
+        ast::Expr,
+        num::{Int, NumError, Rat},
+        verify::exact_nth_root_rat,
+    };
 
-/// Exact rational `degree`-th root of a rational number, when both numerator
-/// and denominator are exact `degree`-th powers.
-pub(crate) fn exact_rat_root(value: &Rat, degree: u32) -> Option<Rat> {
-    let n = exact_i64_root(value.numer().to_i64()?, degree)?;
-    let d = exact_i64_root(value.denom().to_i64()?, degree)?;
-    Rat::new(crate::num::Int::from_i64(n), crate::num::Int::from_i64(d)).ok()
-}
+    #[test]
+    fn large_signed_roots_are_checked_without_narrowing() -> Result<(), NumError> {
+        let p = Int::from_i64(2).checked_pow(87)?.checked_add(&Int::one())?;
+        let root = Rat::new(p.neg_val(), Int::from_i64(7))?;
+        let power = root.checked_pow(5)?;
+        assert_eq!(exact_nth_root_rat(&power, 5), Some(root.clone()));
+        assert_eq!(
+            root_reduction(&[Expr::int(5), Expr::Rat(power.clone())]),
+            Some(Expr::Rat(root))
+        );
+        let neighbor = Rat::new(power.numer().checked_add(&Int::one())?, power.denom())?;
+        assert_eq!(exact_nth_root_rat(&neighbor, 5), None);
+        assert_eq!(exact_nth_root_rat(&power, 2), None);
+        Ok(())
+    }
 
-fn exact_i64_root(value: i64, degree: u32) -> Option<i64> {
-    if degree == 0 || (value < 0 && degree.is_multiple_of(2)) {
-        return None;
-    }
-    let magnitude = integer_nth_root(value.unsigned_abs(), degree)?;
-    let root = i64::try_from(magnitude).ok()?;
-    Some(if value < 0 { -root } else { root })
-}
-
-fn integer_nth_root(value: u64, degree: u32) -> Option<u64> {
-    if degree == 0 {
-        return None;
-    }
-    if degree == 1 || value <= 1 {
-        return Some(value);
-    }
-    let (mut low, mut high) = (1u64, value);
-    while low <= high {
-        let mid = low + (high - low) / 2;
-        match mid.checked_pow(degree) {
-            Some(power) if power == value => return Some(mid),
-            Some(power) if power < value => low = mid + 1,
-            _ => high = mid.checked_sub(1)?,
+    #[test]
+    fn exact_replay_handles_extreme_exponents_and_the_bit_ceiling() -> Result<(), NumError> {
+        let p = Int::from_i64(2).checked_pow(65_535)?;
+        let r = Int::from_i64(2).checked_pow(21_845)?;
+        assert_eq!(
+            exact_nth_root_rat(&Rat::from_int(p), 3),
+            Some(Rat::from_int(r))
+        );
+        for i in [-1, 0, 1] {
+            let value = Rat::from_i64(i);
+            assert_eq!(exact_nth_root_rat(&value, 0), None);
+            assert_eq!(exact_nth_root_rat(&value, u32::MAX), Some(value));
         }
+        assert_eq!(exact_nth_root_rat(&Rat::from_i64(2), u32::MAX), None);
+        Ok(())
     }
-    None
 }
