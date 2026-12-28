@@ -28,7 +28,18 @@ pub(super) fn check(ctx: &VerificationContext<'_>, step: &Step) -> Option<()> {
     if ctx.active_domain.base_set != BaseSet::Real {
         return None;
     }
-    if super::homog::check(ctx, step, rows, vars).is_some() {
+    if rows.iter().all(crate::poly::bivariate::bounded_row)
+        && crate::verify::domain_check::intrinsic_only(ctx.active_domain, ctx.original_problem)
+        && crate::verify::domain_check::check_domain(
+            ctx.active_domain,
+            ctx.original_problem,
+            &step.after,
+        )
+        .is_ok()
+        && super::homog::check(ctx, step, rows, vars)
+            .or_else(|| super::resultant::check(ctx, step, rows, vars))
+            .is_some()
+    {
         return Some(());
     }
     if ctx.original_problem.depth() > 24 || ctx.original_problem.node_count() > 160 {
@@ -43,7 +54,6 @@ pub(super) fn check(ctx: &VerificationContext<'_>, step: &Step) -> Option<()> {
             .or_else(|| super::trans::check_trans(ctx, step, rows, uv_rows, vars));
     }
     check_isolated_subst(ctx, step, rows, vars)
-        .or_else(|| super::resultant::check(ctx, step, rows, vars))
 }
 
 fn check_surd_linear(

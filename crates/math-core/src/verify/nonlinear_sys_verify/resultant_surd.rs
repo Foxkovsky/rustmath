@@ -1,187 +1,99 @@
-//! `QuadSurd` univariate polynomial arithmetic and exact real root solver for
-//! `verify::nonlinear_sys_verify::resultant`.
-#![forbid(unsafe_code)]
-
-use crate::ast::{Expr, SymbolId};
-use crate::canon::surd::QuadSurd;
+//! Independent real-root counts on a specialized fiber. All coefficients
+//! lie in the same ordered quadratic field, even when roots lie outside it.
+use crate::canon::surd::QuadSurd as Q;
 use crate::num::Rat;
-use crate::poly::multivar::MultiPoly;
-use crate::poly::unipoly::UniPoly;
-use crate::verify::exact_eval;
+use crate::poly::MAX_POLY_DEGREE;
+use crate::poly::bivariate::BiPoly;
 
-pub(super) fn surd_coeffs(e: &Expr, var: &SymbolId) -> Option<Vec<QuadSurd>> {
-    let mp = MultiPoly::from_expr(e).ok()?;
-    if let Some(poly) = mp {
-        let d = usize::try_from(poly.degree_in(var)).ok()?;
-        let map = poly.coeffs_in(var);
-        let mut out = Vec::with_capacity(d + 1);
-        for i in 0..=d {
-            let c = map
-                .get(&(i as u32))
-                .and_then(MultiPoly::as_constant)
-                .cloned()
-                .unwrap_or_else(Rat::zero);
-            out.push(QuadSurd::from_rat(&c));
-        }
-        return Some(trim_surd(out));
-    }
-    eval_surd_poly(e, var).map(trim_surd)
-}
+pub(super) type Row = BiPoly<MAX_POLY_DEGREE>;
 
-fn eval_surd_poly(e: &Expr, var: &SymbolId) -> Option<Vec<QuadSurd>> {
-    if !e.free_symbols().contains(var) {
-        return Some(vec![exact_eval::constant_expr_value(e)?]);
-    }
-    match e {
-        Expr::Symbol(s) if s == var => Some(vec![
-            QuadSurd::from_rat(&Rat::zero()),
-            QuadSurd::from_rat(&Rat::one()),
-        ]),
-        Expr::Add(xs) => {
-            let mut acc = Vec::new();
-            for x in xs {
-                acc = surd_add(&acc, &eval_surd_poly(x, var)?)?;
-            }
-            Some(acc)
+pub(super) fn count(rows: &[Row; 2], poles: &[Row], x: &Q) -> Option<usize> {
+    let mut h = gcd(rows[0].eval_param(x)?, rows[1].eval_param(x)?)?;
+    for pole in poles {
+        let d = pole.eval_param(x)?;
+        if d.is_empty() {
+            return Some(0);
         }
-        Expr::Mul(xs) => {
-            let mut acc = vec![QuadSurd::from_rat(&Rat::one())];
-            for x in xs {
-                acc = surd_mul(&acc, &eval_surd_poly(x, var)?)?;
-            }
-            Some(acc)
+        if h.is_empty() {
+            continue;
         }
-        Expr::Pow(b, exp) => {
-            let Expr::Int(k) = exp.as_ref() else {
-                return None;
-            };
-            let ki = usize::try_from(k.to_i64()?).ok()?;
-            if ki > 6 {
+        // Strip every power of a forbidden factor. A root can have
+        // higher multiplicity in the equations than in its guard.
+        while h.len() > 1 {
+            let common = gcd(h.clone(), d.clone())?;
+            if common.len() == 1 {
+                break;
+            }
+            let (q, r) = divide(h, &common)?;
+            if !r.is_empty() {
                 return None;
             }
-            let base = eval_surd_poly(b, var)?;
-            let mut acc = vec![QuadSurd::from_rat(&Rat::one())];
-            for _ in 0..ki {
-                acc = surd_mul(&acc, &base)?;
-            }
-            Some(acc)
-        }
-        _ => None,
-    }
-}
-
-fn trim_surd(mut v: Vec<QuadSurd>) -> Vec<QuadSurd> {
-    while v.last().is_some_and(QuadSurd::is_zero) {
-        v.pop();
-    }
-    v
-}
-
-fn surd_add(a: &[QuadSurd], b: &[QuadSurd]) -> Option<Vec<QuadSurd>> {
-    let n = a.len().max(b.len());
-    let z = QuadSurd::from_rat(&Rat::zero());
-    let mut out = Vec::with_capacity(n);
-    for i in 0..n {
-        out.push(
-            a.get(i)
-                .unwrap_or(&z)
-                .checked_add(b.get(i).unwrap_or(&z))
-                .ok()?,
-        );
-    }
-    Some(trim_surd(out))
-}
-
-fn surd_mul(a: &[QuadSurd], b: &[QuadSurd]) -> Option<Vec<QuadSurd>> {
-    if a.is_empty() || b.is_empty() {
-        return Some(Vec::new());
-    }
-    let z = QuadSurd::from_rat(&Rat::zero());
-    let mut out = vec![z; a.len() + b.len() - 1];
-    for (i, ai) in a.iter().enumerate() {
-        for (j, bj) in b.iter().enumerate() {
-            let p = ai.checked_mul(bj).ok()?;
-            out[i + j] = out[i + j].checked_add(&p).ok()?;
+            h = q;
         }
     }
-    Some(trim_surd(out))
+    sturm(h)
 }
 
-fn surd_rem(mut a: Vec<QuadSurd>, b: &[QuadSurd]) -> Option<Vec<QuadSurd>> {
-    let b = trim_surd(b.to_vec());
-    let bd = b.len().checked_sub(1)?;
-    let blc = b.last()?;
-    for _ in 0..16 {
-        if a.len() < b.len() {
-            return Some(a);
-        }
-        let shift = a.len() - b.len();
-        let factor = a.last()?.checked_div(blc).ok()?;
-        for i in 0..=bd {
-            let sub = factor.checked_mul(&b[i]).ok()?;
-            a[shift + i] = a[shift + i].checked_sub(&sub).ok()?;
-        }
-        a = trim_surd(a);
+fn trim(mut p: Vec<Q>) -> Vec<Q> {
+    while p.last().is_some_and(Q::is_zero) {
+        p.pop();
     }
-    None
+    p
 }
 
-pub(super) fn surd_poly_gcd(mut a: Vec<QuadSurd>, mut b: Vec<QuadSurd>) -> Option<Vec<QuadSurd>> {
-    for _ in 0..16 {
-        if b.is_empty() {
-            return (!a.is_empty()).then_some(a);
+fn divide(mut a: Vec<Q>, b: &[Q]) -> Option<(Vec<Q>, Vec<Q>)> {
+    let lead = b.last()?;
+    let mut q = vec![Q::from_rat(&Rat::zero()); (a.len() + 1).saturating_sub(b.len())];
+    while let Some(k) = a.len().checked_sub(b.len()) {
+        q[k] = a.last()?.checked_div(lead).ok()?;
+        for (c, d) in a[k..].iter_mut().zip(b) {
+            *c = c.checked_sub(&q[k].checked_mul(d).ok()?).ok()?;
         }
-        let r = surd_rem(a, &b)?;
+        if !a.last()?.is_zero() {
+            return None;
+        }
+        a = trim(a);
+    }
+    Some((q, a))
+}
+
+fn gcd(mut a: Vec<Q>, mut b: Vec<Q>) -> Option<Vec<Q>> {
+    while !b.is_empty() {
+        let rem = divide(a, &b)?.1;
+        a = b;
+        b = rem;
+    }
+    Some(a)
+}
+
+// The difference of variations at the two infinities receives a
+// contribution only when consecutive degrees have opposite parity.
+// A common factor of h and h' multiplies all signs at an endpoint by
+// the same sign, so repeated roots count once.
+fn sturm(mut a: Vec<Q>) -> Option<usize> {
+    let mut sign = a.last()?.sign_real().ok()?;
+    let mut b = a
+        .iter()
+        .enumerate()
+        .skip(1)
+        .map(|(i, c)| {
+            let k = Q::from_rat(&Rat::from_i64(i64::try_from(i).ok()?));
+            c.checked_mul(&k).ok()
+        })
+        .collect::<Option<Vec<_>>>()?;
+    let mut n = 0i32;
+    while let Some(lead) = b.last() {
+        let next = lead.sign_real().ok()?;
+        if a.len() % 2 != b.len() % 2 {
+            n += if sign == next { 1 } else { -1 };
+        }
+        sign = next;
+        let mut r = divide(a, &b)?.1;
+        for c in &mut r {
+            *c = Q::from_rat(&Rat::zero()).checked_sub(c).ok()?;
+        }
         a = b;
         b = r;
     }
-    None
-}
-
-pub(super) fn surd_poly_real_roots(p: &[QuadSurd]) -> Option<Vec<QuadSurd>> {
-    let deg = p.len().checked_sub(1)?;
-    let zero = QuadSurd::from_rat(&Rat::zero());
-    match deg {
-        0 => Some(Vec::new()),
-        1 => Some(vec![zero.checked_sub(&p[0]).ok()?.checked_div(&p[1]).ok()?]),
-        2 => quad_surd_roots(&p[2], &p[1], &p[0]),
-        3 | 4 => rat_deflate_real_roots(p),
-        _ => None,
-    }
-}
-
-fn rat_deflate_real_roots(p: &[QuadSurd]) -> Option<Vec<QuadSurd>> {
-    if p.iter().any(|c| !c.b().is_zero()) {
-        return None;
-    }
-    let coeffs: Vec<Rat> = p.iter().map(|c| c.a().clone()).collect();
-    let up = UniPoly::from_coeffs(coeffs).ok()?;
-    crate::verify::interval_roots::certified_cuts(&up)
-}
-
-fn quad_surd_roots(a: &QuadSurd, b: &QuadSurd, c: &QuadSurd) -> Option<Vec<QuadSurd>> {
-    let zero = QuadSurd::from_rat(&Rat::zero());
-    let two = QuadSurd::from_rat(&Rat::from_i64(2));
-    let four = QuadSurd::from_rat(&Rat::from_i64(4));
-    let disc = b
-        .checked_mul(b)
-        .ok()?
-        .checked_sub(&four.checked_mul(a).ok()?.checked_mul(c).ok()?)
-        .ok()?;
-    let ord = disc.sign_real().ok()?;
-    if ord.is_lt() {
-        return Some(Vec::new());
-    }
-    let denom = two.checked_mul(a).ok()?;
-    let neg_b = zero.checked_sub(b).ok()?;
-    if ord.is_eq() {
-        return Some(vec![neg_b.checked_div(&denom).ok()?]);
-    }
-    if !disc.b().is_zero() {
-        return None;
-    }
-    let sqrt_d = QuadSurd::from_sqrt_rat(disc.a()).ok()?;
-    let r1 = neg_b.checked_sub(&sqrt_d).ok()?.checked_div(&denom).ok()?;
-    let r2 = neg_b.checked_add(&sqrt_d).ok()?.checked_div(&denom).ok()?;
-    Some(vec![r1, r2])
+    usize::try_from(n).ok()
 }

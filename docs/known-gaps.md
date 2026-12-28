@@ -184,6 +184,14 @@ projection and exact representable slopes and real coordinates. Failure
 to extract a real scale leaves this route undecided. Two zero right
 sides and a common curve require other methods.
 
+[Real fibers of two rational equations](ALGEBRA.md#real-fibers-of-two-rational-equations)
+replace a second determinant producer and the attempt to solve just
+one specialized equation. The legacy output still needs all admissible
+points in its quadratic-radical vocabulary. The projection, the common
+rational factor and the square-free norm must fit its polynomial
+bounds. A missing representation, budget exhaustion or a vertical
+component with admissible points can leave the question open.
+
 Four legacy paths for parameter extrema now share a polynomial projection.
 A system can determine one coordinate by a linear pivot and leave a
 quadratic in the other. Both pivot coefficients must be nonzero constants.

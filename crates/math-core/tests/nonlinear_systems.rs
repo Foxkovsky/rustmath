@@ -414,3 +414,6 @@ fn symbolic_vieta_requires_the_actual_pair_and_both_calculations() {
 
 #[path = "nonlinear_systems/directions.rs"]
 mod directions;
+
+#[path = "nonlinear_systems/plane.rs"]
+mod plane;

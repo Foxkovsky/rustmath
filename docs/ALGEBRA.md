@@ -431,6 +431,44 @@ substitution and a Sturm count. Count real lifts by parity and the sign
 of the scale, including the omitted axis. The submitted tuples must be
 distinct, satisfy both original equations and exhaust this count.
 
+### Real fibers of two rational equations
+
+The legacy route tries both coordinate orders under one projection
+budget. Clearing a fraction retains every original pole. Equal
+denominators need only one copy. At a real first coordinate the
+specialized gcd `H(y)` has coefficients in `Q(√d)`. A zero polynomial
+indicates a vertical component. A nonzero constant gives no points.
+
+Write `H=A+√d B` with rational polynomials `A,B`. Remove their gcd
+`G` and let `U=A/G`, `V=B/G`. Include all distinct real roots of `G`.
+These can belong to unrelated quadratic fields. For the other roots
+take the square-free part of `U²−dV²` before applying the legacy degree
+bound. Coprimality rules out simultaneous zeros of `U,V`. Opposite
+signs select exactly the original embedding. Deduplicate the union.
+For a binomial the real scale algorithm also handles higher powers.
+
+Evaluation at `y=a+b√k` uses Horner's rule on two coefficients. The
+result has the form `u+v√d` with `u,v` in the field of `y`. When `v≠0`
+it vanishes exactly when `u²=dv²` and the signs are opposite. This test
+does not require adjoining both radicals to the expression language.
+
+The checker clears the original equations independently. Exact row
+subtractions reduce the degrees without changing any specialized
+solution set. A Sylvester determinant computed by fraction-free
+elimination can have degree higher than the claimed projection. Reduce
+it by Horner's rule modulo the claim and strip their gcd repeatedly.
+Every remaining factor must divide a power of the common leading
+coefficient gcd. For these omitted directions, split by vanishing
+coefficients until each specialized degree is fixed. A nonzero constant
+row or a resultant coprime to that component excludes finite solutions.
+Dropping all common leading zeros would miss valid points.
+
+Over each admitted real first coordinate, compute the polynomial gcd
+again and divide out all powers of every forbidden factor. A Sturm
+sequence over the ordered quadratic field counts distinct real zeros
+of the remainder. The submitted tuples must satisfy the original rows,
+avoid every pole, be distinct and match the total count.
+
 ## Row reduction and determinant
 
 The same column stream gives the unique reduced row echelon form.

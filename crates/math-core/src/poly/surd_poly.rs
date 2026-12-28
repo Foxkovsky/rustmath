@@ -215,6 +215,81 @@ pub(crate) fn polys_same_real_roots(p: &UniPoly, q: &UniPoly) -> Option<bool> {
     Some(real_root_count(&dp).ok()? == 0 && real_root_count(&dq).ok()? == 0)
 }
 
+/// All representable real zeros of a univariate polynomial in a single
+/// quadratic field. A failed extraction is distinct from an empty set.
+pub(crate) fn real_fiber_roots(
+    coeffs: &[QuadSurd],
+    search: &mut super::algebra_bridge::GraphSearch,
+) -> Option<Vec<QuadSurd>> {
+    let n = coeffs.iter().rposition(|c| !c.is_zero())?;
+    if n == 0 {
+        return Some(Vec::new());
+    }
+    let h = &coeffs[..=n];
+    if h[1..n].iter().all(QuadSurd::is_zero) {
+        let q = QuadSurd::from_rat(&Rat::zero())
+            .checked_sub(&h[0])
+            .ok()?
+            .checked_div(&h[n])
+            .ok()?;
+        return super::factor::real_power_roots(&q, u32::try_from(n).ok()?);
+    }
+    let a = UniPoly::from_coeffs(h.iter().map(|q| q.a().clone()).collect()).ok()?;
+    let Some(rad) = h.iter().find(|q| !q.b().is_zero()) else {
+        return real_cuts(&a);
+    };
+    if h.iter().any(|q| !q.b().is_zero() && q.d() != rad.d()) {
+        return None;
+    }
+    let b = UniPoly::from_coeffs(h.iter().map(|q| q.b().clone()).collect()).ok()?;
+    // Split off the rational polynomial first. Its zeros may belong
+    // to unrelated fields and need appear only once.
+    let g = a.checked_gcd(&b).ok()?;
+    let mut roots = real_cuts(&g)?;
+    let u = a.checked_div_rem(&g).ok()?.0;
+    let v = b.checked_div_rem(&g).ok()?.0;
+    let norm = search.radical_norm(&u, &v, &Rat::from_int(rad.d().clone()))?;
+    for y in real_cuts(&norm)? {
+        // At a zero of the norm, coprimality rules out u=v=0.
+        // Equal signs identify the conjugate branch.
+        if u.eval_surd(&y).ok()?.sign_real().ok()? != v.eval_surd(&y).ok()?.sign_real().ok()? {
+            roots.push(y);
+        }
+    }
+    sort_dedup_surds(roots)
+}
+
+/// Test a polynomial from one quadratic field at a point from another.
+/// Horner's rule yields u + v sqrt(d) with u,v in the point's field.
+pub(crate) fn fiber_zero(h: &[QuadSurd], y: &QuadSurd) -> Option<bool> {
+    let mut u = QuadSurd::from_rat(&Rat::zero());
+    let mut v = u.clone();
+    let mut d = None;
+    for c in h.iter().rev() {
+        if !c.b().is_zero() && d.replace(c.d()).is_some_and(|e| e != c.d()) {
+            return None;
+        }
+        u = u
+            .checked_mul(y)
+            .ok()?
+            .checked_add(&QuadSurd::from_rat(c.a()))
+            .ok()?;
+        v = v
+            .checked_mul(y)
+            .ok()?
+            .checked_add(&QuadSurd::from_rat(c.b()))
+            .ok()?;
+    }
+    if v.is_zero() {
+        return Some(u.is_zero());
+    }
+    if u.sign_real().ok()? == v.sign_real().ok()? {
+        return Some(false);
+    }
+    let scale = QuadSurd::from_rat(&Rat::from_int(d?.clone()));
+    Some(u.checked_pow(2).ok()? == v.checked_pow(2).ok()?.checked_mul(&scale).ok()?)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

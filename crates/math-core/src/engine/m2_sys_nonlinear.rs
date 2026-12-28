@@ -36,7 +36,12 @@ pub(crate) fn phase(
     let reduction = match m2_sys_nonlinear_forms::reduce(problem, vars) {
         Ok(Some(reduction)) => reduction,
         result => {
-            if let Some(out) = super::m2_sys_homog::solve(problem, vars) {
+            if let Expr::System(rows) = problem
+                && let Ok(pair) = vars.try_into()
+                && rows.iter().all(crate::poly::bivariate::bounded_row)
+                && let Some(out) = super::m2_sys_homog::solve(problem, vars)
+                    .or_else(|| super::m2_sys_resultant::solve(rows, pair))
+            {
                 return Ok(Some(out));
             }
             if let Some(expanded) = branches::solve(problem, vars) {

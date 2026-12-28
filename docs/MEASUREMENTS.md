@@ -226,6 +226,33 @@ point satisfies both equations. The legacy source tree, including
 local unit tests, went from 415,294 to 414,493 lines. The independent
 7,941-input comparison retained all 6,758 verified answers.
 
+### Finite fibers in the legacy solver
+
+The reference systems start from known real points, then apply an
+invertible integer combination of both rows and permute the coordinates.
+Tests alternate between inferred and explicit variables. Each comparison
+requires equality of the entire set of ordered pairs in exact arithmetic
+and no duplicates. Counts below are generated trials.
+
+| Seed | Previous verified | Shared projection | Ordered pairs |
+| --- | ---: | ---: | ---: |
+| `0xD57A0F` | 250/450 | 450/450 | 1,219 |
+| `0x5E051F` | 251/450 | 450/450 | 1,226 |
+| `0x91E150` | 52/300 | 300/300 | 950 |
+
+The first two seeds include degree drops with and without a surviving
+point, independent quadratic fields, repeated factors, rectangular
+grids, real and empty quadratic fibers, mixed fields in one fiber and
+denominator exclusions. The third combines irrational leading loci,
+empty projections, repeated poles, translated circles, independent
+radicals and factors of higher multiplicity. Thirteen previous passes
+were lost in the first prototype because a repeated denominator added
+an excluded component to the checker. The final comparison has no
+losses. The two newly accepted results from the 7,941-input comparison
+also passed an independent lexicographic Gröbner calculation and exact
+substitution of all ten points. The source count in `math-core/src`
+fell from 414,493 to 414,351 lines.
+
 ## Real root isolation
 
 Seed `0x15A5D3C` covered 1,356 lists of polynomials. These included
@@ -652,12 +679,20 @@ not measure an Android package or WebAssembly output.
 | `1c396ae3` first run | 23,455,200 | 188.978 s | 7,509,096 |
 | `1c396ae3` repeat | 23,463,200 | 176.654 s | 7,509,096 |
 | `64057a71` | 23,475,432 | 183.237 s | 7,515,720 |
+| `fbb78d54` | 23,429,488 | 175.297 s | 7,690,608 |
 
-The comparable bridge delta from the repeat is +12,232 bytes
+The bridge delta at `64057a71` from the repeat is +12,232 bytes
 and +6.583 s. The two baselines differ by 8,000 bytes and 12.324 s,
 so these runs alone cannot establish a build time trend. The server
 grew by 6,624 bytes. Release builds took 6.660 s and 7.578 s on the
-two revisions, excluding a cached no-op repeat.
+first two revisions, excluding a cached no-op repeat.
+
+From `64057a71` to `fbb78d54` the bridge shrank by 45,944 bytes
+and took 7.940 s less to build in this run. The server grew by
+174,888 bytes and took 7.041 s to build. This interval includes
+simultaneous linear equations on sections, plane projection and
+the legacy direction migration. The standard I/O executable uses
+the native library and has no dependency on the legacy engine.
 
 ### Simultaneous linear equations on real sections
 

@@ -5,6 +5,53 @@ use crate::ast::SymbolId;
 use crate::canon::surd::QuadSurd;
 use crate::num::Rat;
 
+/// Bound intermediate expansion before multiplying sparse polynomials.
+/// Track an upper bound on the total degrees of numerator and denominator
+/// independently. Two degree-eight coordinates need at most sixteen.
+pub(crate) fn bounded_row(row: &crate::ast::Expr) -> bool {
+    use crate::ast::{Expr, RelOp};
+    fn degrees(e: &Expr) -> Option<(usize, usize)> {
+        let (n, d) = match e {
+            Expr::Int(_) | Expr::Rat(_) => (0, 0),
+            Expr::Symbol(_) => (1, 0),
+            Expr::Add(xs) | Expr::Mul(xs) => {
+                let mut n = 0;
+                let mut d = 0;
+                for child in xs {
+                    let (u, v) = degrees(child)?;
+                    n = if matches!(e, Expr::Mul(_)) {
+                        n + u
+                    } else {
+                        (n + v).max(d + u)
+                    };
+                    d += v;
+                }
+                (n, d)
+            }
+            Expr::Pow(base, exponent) => {
+                let Expr::Int(k) = exponent.as_ref() else {
+                    return None;
+                };
+                let m = usize::try_from(k.to_i64()?.unsigned_abs()).ok()?;
+                if m > MAX_POLY_DEGREE {
+                    return None;
+                }
+                let (u, v) = degrees(base)?;
+                if m == 0 {
+                    (u + v, u + v)
+                } else if k.is_negative() {
+                    (v * (m + 1), u * m + v)
+                } else {
+                    (u * m, v * m)
+                }
+            }
+            _ => return None,
+        };
+        (n.max(d) <= 2 * MAX_POLY_DEGREE).then_some((n, d))
+    }
+    matches!(row,Expr::Rel(RelOp::Eq,a,b) if degrees(a).is_some() && degrees(b).is_some())
+}
+
 /// Coefficients in ascending powers of x. The zero polynomial has no terms.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct BiPoly<const MAX_X: usize> {

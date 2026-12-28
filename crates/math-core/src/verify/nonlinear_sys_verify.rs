@@ -142,6 +142,11 @@ fn check_tuples(
     if vars.is_empty() || tuples.is_empty() {
         return Err(VerifyFailure::NonlinearTupleMismatch);
     }
+    let rows = equations(ctx.original_problem)?;
+    let checked = resultant::check_points(rows, vars, tuples);
+    if checked == Some(false) {
+        return Err(VerifyFailure::NonlinearTupleMismatch);
+    }
     let expected: BTreeSet<&SymbolId> = vars.iter().collect();
     let mut seen: Vec<&BTreeMap<SymbolId, Expr>> = Vec::with_capacity(tuples.len());
     for tuple in tuples {
@@ -160,10 +165,8 @@ fn check_tuples(
         }
         seen.push(tuple);
         check_guards(ctx, tuple)?;
-        for equation in equations(ctx.original_problem)? {
-            if !satisfies(equation, tuple) {
-                return Err(VerifyFailure::NonlinearTupleMismatch);
-            }
+        if checked.is_none() && rows.iter().any(|e| !satisfies(e, tuple)) {
+            return Err(VerifyFailure::NonlinearTupleMismatch);
         }
     }
     Ok(())

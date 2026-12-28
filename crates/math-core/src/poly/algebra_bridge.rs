@@ -287,6 +287,20 @@ impl PlaneProjection {
 }
 
 impl GraphSearch {
+    /// Keep a potentially degree-doubled norm in the unbounded producer
+    /// until all its repeated factors have been removed.
+    pub(super) fn radical_norm(&mut self, u: &U, v: &U, d: &Rat) -> Option<U> {
+        let b = &mut self.0;
+        let (u, v, k) = (
+            lift_poly(u, b).ok()?,
+            lift_poly(v, b).ok()?,
+            lift_number(d, b).ok()?,
+        );
+        let square = v.mul(&v, b).ok()?.scale(&k, b).ok()?;
+        let norm = u.mul(&u, b).ok()?.sub(&square, b).ok()?;
+        lower_poly(&norm.square_free(b).ok()?).ok()
+    }
+
     pub(crate) fn project(&mut self, rows: &[Dense]) -> Option<PlaneProjection> {
         let b = &mut self.0;
         let f = rows

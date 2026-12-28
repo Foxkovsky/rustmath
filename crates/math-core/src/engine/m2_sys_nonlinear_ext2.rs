@@ -43,10 +43,7 @@ pub(super) fn solve(problem: &Expr, vars: &[SymbolId]) -> Option<KernelOutcome> 
     if let Some(out) = super::m2_sys_trans::solve(problem, vars) {
         return Some(out);
     }
-    if let Some(out) = solve_two_atom(problem, rows, vars) {
-        return Some(out);
-    }
-    super::m2_sys_resultant::solve(rows, vars)
+    solve_two_atom(problem, rows, vars)
 }
 
 /// Solves a 2x2 linear system with irrational `QuadSurd` coefficients via exact Cramer's rule.
