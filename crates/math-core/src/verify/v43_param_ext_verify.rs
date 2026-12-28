@@ -48,8 +48,6 @@ mod v43_param_ext_verify_quant_trig_bnd;
 mod v43_param_ext_verify_quant_trig_card;
 #[path = "v43_param_ext_verify_quant_trig_lin.rs"]
 mod v43_param_ext_verify_quant_trig_lin;
-#[path = "v43_param_ext_verify_sys.rs"]
-mod v43_param_ext_verify_sys;
 #[path = "v43_param_ext_verify_sys_quad.rs"]
 mod v43_param_ext_verify_sys_quad;
 #[path = "v43_param_ext_verify_util.rs"]
@@ -75,7 +73,7 @@ pub(crate) fn check(
     if !EXT_RULES.contains(&step.rule.as_str()) {
         return None;
     }
-    v43_param_ext_verify_sys::check_step(ctx, step)
+    v43_param_ext_verify_sys_quad::check_step(ctx, step)
         .or_else(|| v43_param_ext_verify_opt::check_step(ctx, step))
         .or_else(|| v43_param_ext_verify_quant::check_step(ctx, step))
         .or_else(|| v43_param_ext_verify_parta::check_step(ctx, step))
@@ -86,7 +84,7 @@ pub(crate) fn check_branch_answer(
     ctx: &VerificationContext<'_>,
     branch: &ConditionalBranch,
 ) -> Option<Option<VerifyFailure>> {
-    v43_param_ext_verify_sys::check_branch_answer(ctx, branch)
+    v43_param_ext_verify_sys_quad::check_branch_answer(ctx, branch)
         .or_else(|| v43_param_ext_verify_opt::check_branch_answer(ctx, branch))
         .or_else(|| v43_param_ext_verify_parta::check_branch_answer(ctx, branch))
 }

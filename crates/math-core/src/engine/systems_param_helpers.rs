@@ -1,40 +1,14 @@
-//! Rational-root and expression helpers for parametric systems.
+//! Guard and expression helpers for parametric systems.
 
 use crate::ast::{Expr, Guard, MAX_EXPR_NODES, RelOp, SymbolId, Unsupported};
 use crate::canon::canon;
 use crate::canon::interval::canonical_guard;
 use crate::num::Rat;
-use crate::poly::factor::{factor_unipoly, rational_roots};
+use crate::poly::factor::factor_unipoly;
 use crate::poly::rational::extract_rational;
 use crate::poly::unipoly::UniPoly;
 
 use super::poly_extract::rat_expr;
-
-/// Extracts sorted distinct rational roots and verifies the remaining factor has no real roots.
-pub(super) fn split_rational_roots(determinant: &UniPoly) -> Result<Vec<Rat>, Unsupported> {
-    let rational = rational_roots(determinant)?;
-    let mut residual = determinant.clone();
-    let mut roots = Vec::with_capacity(rational.len());
-    for (root, mult) in rational {
-        let linear = UniPoly::from_coeffs(vec![root.neg_val(), Rat::one()])?;
-        for _ in 0..mult {
-            let (quotient, remainder) = residual.checked_div_rem(&linear)?;
-            if !remainder.is_zero() {
-                return Err(Unsupported::OutOfScope("det_irreducible_over_q"));
-            }
-            residual = quotient;
-        }
-        roots.push(root);
-    }
-    if residual.degree().is_some_and(|degree| degree >= 1)
-        && crate::poly::sturm::real_root_count(&residual)? > 0
-    {
-        return Err(Unsupported::OutOfScope("det_irreducible_over_q"));
-    }
-    roots.sort();
-    roots.dedup();
-    Ok(roots)
-}
 
 pub(super) fn ratio(
     numerator: &UniPoly,

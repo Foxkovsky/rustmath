@@ -18,10 +18,12 @@ pub(super) fn applies(ctx: &VerificationContext<'_>, method: MethodId, steps: &[
     // A changed rule name must not let a single-step parameter theorem
     // masquerade as an ordinary substitution or trig conclusion.
     match (method, ctx.answer, steps) {
-        (MethodId::InequalityParametric, Some(Answer::Expr(_)), _) => true,
-        (MethodId::SystemParametric, Some(Answer::SystemSolution { .. }), [s]) => {
-            s.before == s.after
-        }
+        (MethodId::InequalityParametric, Some(Answer::Expr(_)), _)
+        | (
+            MethodId::SystemParametric,
+            Some(Answer::SystemSolution { .. } | Answer::NoSolution { .. }),
+            [_],
+        ) => true,
         (_, Some(Answer::PeriodicSet { .. } | Answer::PeriodicIntervalSet { .. }), [s])
             if s.before == s.after =>
         {
@@ -73,7 +75,6 @@ pub(super) fn valid(ctx: &VerificationContext<'_>, method: MethodId, steps: &[St
     }
     let family = match (s.rule.as_str(), problem) {
         ("param_rad_abs_branch", _) => Split::Radical,
-        ("param_v43_trans_uniform", Expr::System(_)) => Split::System,
         ("param_v43_trans_uniform", Expr::Rel(..)) => Split::Transcendental,
         _ => return false,
     };

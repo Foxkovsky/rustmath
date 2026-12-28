@@ -308,18 +308,31 @@ per-column cofactor expansions, separate singular elimination and local
 polynomial gcd are gone. Render pivot assignments with the same free
 coordinate convention as rational row reduction.
 
-For the rational cuts, split on the final pivot and the gcd of nonzero
-residuals. At each cut, substitute in all original rows before numerical
-row reduction over the rationals. A vanishing residual on a zero pivot
-cannot establish consistency. For example, `a x + y = 1, x + y = 3,
-x − y = 0` is consistent only at `a = −1/3`.
+Split on the final pivot and the gcd of nonzero residuals. Pass the
+original rows to `polynomial_fibers` on these loci, including the
+irrational points. Keep rational roots separate for numeric substitution
+traces. For a higher degree cofactor the conditions are polynomial
+equalities, with components lacking real roots discarded by Sturm.
+The unrelated fallback for two linear equations and its special verifier
+have been removed. The same specialization handles rank queries, starting
+from the maximal determinantal divisor.
+
+For example, write `p=a²−2` and `q=a³−2`. The equations `x+y=a`,
+`p q (x−y)=p` usually give `x−y=1/q`. At the two zeros of `p`, only
+the sum is fixed. At the real zero of `q`, the rows are inconsistent.
+Cancelling `p` before constructing the exceptional set loses solutions.
 
 The independent checker substitutes into every original row, then
 proves independence of the assigned columns. This makes the assignment
 unique for each free input. To prove inconsistency, find an order where
 all coefficient minors vanish but augmented minors cannot vanish
-simultaneously. Over one parameter their gcd suffices. In several
-variables a constant polynomial gcd does not exclude a common zero.
+simultaneously. Over one parameter, include the branch equations in
+the gcd of these minors. For an upper bound each larger minor must
+vanish modulo the equations. Distinct exceptional guards can be
+grouped when their defining polynomials are pairwise coprime. The
+complement needs every corresponding nonzero guard and each group
+must still cover its remaining conditions. In several variables a
+constant polynomial gcd does not exclude a common zero.
 
 ## Row reduction and determinant
 

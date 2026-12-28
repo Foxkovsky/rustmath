@@ -16,29 +16,33 @@ pub(super) fn some_nonzero(domain: &Domain, minors: impl IntoIterator<Item = Mul
         if p.is_zero() {
             continue;
         }
-        if nonzero(domain, &p) {
-            return true;
-        }
-        let vars = p.to_expr().free_symbols();
-        if vars.len() != 1 {
-            continue;
-        }
-        let Some(x) = vars.into_iter().next() else {
-            continue;
-        };
-        if param.get_or_insert_with(|| x.clone()) != &x {
-            continue;
-        }
-        if let Ok(Some(poly)) = UniPoly::from_expr(&p.to_expr(), &x)
+        let expr = p.to_expr();
+        let vars = expr.free_symbols();
+        if vars.len() == 1
+            && let Some(x) = vars.into_iter().next()
+            && param.as_ref().is_none_or(|t| t == &x)
+            && let Ok(Some(poly)) = UniPoly::from_expr(&expr, &x)
             && let Ok(next) = gcd.checked_gcd(&poly)
         {
+            param = Some(x);
             gcd = next;
             if gcd.degree() == Some(0) {
                 return true;
             }
+        } else if nonzero(domain, &p) {
+            return true;
         }
     }
     param.is_some_and(|x| {
+        // A common zero of the minors must satisfy the parameter
+        // equations too. Never take a multivariate gcd for this test.
+        for z in super::sym_surd::zero_constraints(domain) {
+            if let Ok(Some(poly)) = UniPoly::from_expr(&z.to_expr(), &x)
+                && let Ok(next) = gcd.checked_gcd(&poly)
+            {
+                gcd = next;
+            }
+        }
         MultiPoly::from_expr(&gcd.to_expr(&x))
             .ok()
             .flatten()

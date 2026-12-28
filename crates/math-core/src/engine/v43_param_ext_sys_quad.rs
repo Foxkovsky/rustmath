@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use crate::ast::{
-    Answer, BaseSet, Completeness, Condition, Expr, FuncKind, Guard, MethodId, RelOp, Report,
+    Answer, BaseSet, Completeness, Condition, Expr, FuncKind, Guard, MethodId, Opts, RelOp, Report,
     Solution, SymbolId,
 };
 use crate::num::Rat;
@@ -27,8 +27,20 @@ struct QuadSysData<'a> {
     disc: UniPoly,
 }
 
+pub(super) fn try_solve_sys(problem: &Expr, opts: &Opts) -> Option<(Solution, Report)> {
+    let Expr::System(eqs) = problem else {
+        return None;
+    };
+    if eqs.len() != 2 {
+        return None;
+    }
+    let (vars, param) =
+        super::super::systems_param_cramer::parameter_pair(&problem.free_symbols(), opts)?;
+    try_solve_quad_sys2(problem, eqs, &vars, &param)
+}
+
 /// Solves 2x2 linear+quadratic or two-circle parametric systems into `SolutionTuples`.
-pub(super) fn try_solve_quad_sys2(
+fn try_solve_quad_sys2(
     problem: &Expr,
     eqs: &[Expr],
     vars: &[SymbolId; 2],

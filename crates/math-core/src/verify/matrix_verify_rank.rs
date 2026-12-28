@@ -19,7 +19,21 @@ pub(super) fn check_rank(matrix: &Matrix, expected: usize, domain: &Domain) -> b
     if matrix.iter().any(|row| row.len() != width) || expected > rows.min(width) {
         return false;
     }
-    lower_bound(matrix, expected, domain) && upper_bound(matrix, expected, width, domain.base_set)
+    lower_bound(matrix, expected, domain) && upper_bound(matrix, expected, width, domain)
+}
+
+/// Expand in the polynomial ring directly. Building a symbolic determinant
+/// first repeats each entry many times and can exceed the expression limit.
+fn polynomial_minor(matrix: &Matrix) -> Option<MultiPoly> {
+    let rows = matrix
+        .iter()
+        .map(|r| {
+            r.iter()
+                .map(|e| MultiPoly::from_expr(e).ok().flatten())
+                .collect::<Option<Vec<_>>>()
+        })
+        .collect::<Option<Vec<_>>>()?;
+    super::system_verify::determinant(&rows)
 }
 
 fn lower_bound(matrix: &Matrix, rank: usize, domain: &Domain) -> bool {
@@ -28,6 +42,10 @@ fn lower_bound(matrix: &Matrix, rank: usize, domain: &Domain) -> bool {
     }
     let mut polynomials = Vec::new();
     for minor in submatrices(matrix, rank) {
+        if let Some(p) = polynomial_minor(&minor) {
+            polynomials.push(p);
+            continue;
+        }
         let Some(value) = determinant(&minor) else {
             continue;
         };
@@ -41,14 +59,19 @@ fn lower_bound(matrix: &Matrix, rank: usize, domain: &Domain) -> bool {
     super::system_verify_param::some_nonzero(domain, polynomials)
 }
 
-fn upper_bound(matrix: &Matrix, rank: usize, width: usize, base_set: crate::ast::BaseSet) -> bool {
+fn upper_bound(matrix: &Matrix, rank: usize, width: usize, domain: &Domain) -> bool {
     let next = rank + 1;
     if next > matrix.len().min(width) {
         return true;
     }
-    submatrices(matrix, next)
-        .iter()
-        .all(|minor| determinant(minor).is_some_and(|value| proven_zero(&value, base_set)))
+    let zeros = super::sym_surd::zero_constraints(domain);
+    submatrices(matrix, next).iter().all(|minor| {
+        if let Some(p) = polynomial_minor(minor) {
+            super::zero_simplify::poly_zero_mod(&p, &zeros)
+        } else {
+            determinant(minor).is_some_and(|value| proven_zero(&value, domain.base_set, &zeros))
+        }
+    })
 }
 
 /// A minor certifies rank only when it is positively proven nonzero under `domain`.
@@ -66,9 +89,9 @@ pub(super) fn proven_nonzero(expr: &Expr, domain: &Domain) -> bool {
         || super::domain_filter_log_ext::is_interval_nonzero(expr)
 }
 
-fn proven_zero(expr: &Expr, base_set: crate::ast::BaseSet) -> bool {
+fn proven_zero(expr: &Expr, base_set: BaseSet, zeros: &[MultiPoly]) -> bool {
     match MultiPoly::from_expr(expr) {
-        Ok(Some(poly)) => poly.is_zero(),
+        Ok(Some(poly)) => super::zero_simplify::poly_zero_mod(&poly, zeros),
         _ if base_set == crate::ast::BaseSet::Complex => {
             super::eval::eval_diff_is_zero_in(expr, &Expr::int(0), base_set)
         }

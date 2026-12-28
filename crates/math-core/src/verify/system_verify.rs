@@ -225,7 +225,8 @@ pub(crate) fn determinant(matrix: &[Vec<MultiPoly>]) -> Option<MultiPoly> {
     }
     let mut total = MultiPoly::zero();
     for column in 0..size {
-        let entry = matrix.first()?.get(column)?.clone();
+        let entry = &matrix[0][column];
+        if entry.is_zero() { continue; }
         let minor = matrix[1..]
             .iter()
             .map(|row| {
@@ -236,10 +237,12 @@ pub(crate) fn determinant(matrix: &[Vec<MultiPoly>]) -> Option<MultiPoly> {
                     .collect::<Vec<_>>()
             })
             .collect::<Vec<_>>();
-        let sign = if column.is_multiple_of(2) { 1 } else { -1 };
-        let scale = MultiPoly::constant(Rat::from_i64(sign));
-        let term = entry.checked_mul(&determinant(&minor)?).ok()?.checked_mul(&scale).ok()?;
-        total = total.checked_add(&term).ok()?;
+        let term = entry.checked_mul(&determinant(&minor)?).ok()?;
+        total = if column.is_multiple_of(2) {
+            total.checked_add(&term)
+        } else {
+            total.checked_sub(&term)
+        }.ok()?;
     }
     Some(total)
 }

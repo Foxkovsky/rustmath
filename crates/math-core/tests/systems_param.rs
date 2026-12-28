@@ -297,3 +297,6 @@ mod shifted;
 
 #[path = "systems_param/rectangular.rs"]
 mod rectangular;
+
+#[path = "systems_param/algebraic.rs"]
+mod algebraic;

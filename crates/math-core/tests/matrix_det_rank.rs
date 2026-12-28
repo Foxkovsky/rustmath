@@ -413,3 +413,6 @@ fn coprime_multivariate_minors_can_still_vanish_together() {
     q.steps[0].args = vec![wrong];
     assert!(!verify(&q).passed());
 }
+
+#[path = "matrix_det_rank/algebraic.rs"]
+mod algebraic;

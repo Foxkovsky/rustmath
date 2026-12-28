@@ -1,8 +1,7 @@
 //! Extended v4.3.0 parametric solver (`v43_param_ext`).
 //!
 //! Covers four independently verified parametric families:
-//! - D1 (`v43_param_ext_sys`, `v43_param_ext_sys_quad`): parametric 2x2 linear systems
-//!   and linear+quadratic / two-circle systems (`Answer::Conditional` / uniform).
+//! - D1 covers linear+quadratic and two-circle systems.
 //! - D2 (`v43_param_ext_opt*`): compact-interval & coercive `abs`-sum optimization
 //!   thresholds, bare parametric `opt_min`/`opt_max`/`tuple_expr` case splits,
 //!   Chebyshev minimax, and extended Vieta.
@@ -61,8 +60,6 @@ mod v43_param_ext_quant_trig_bnd;
 mod v43_param_ext_quant_trig_card;
 #[path = "v43_param_ext_quant_trig_lin.rs"]
 mod v43_param_ext_quant_trig_lin;
-#[path = "v43_param_ext_sys.rs"]
-mod v43_param_ext_sys;
 #[path = "v43_param_ext_sys_quad.rs"]
 mod v43_param_ext_sys_quad;
 #[path = "v43_param_ext_util.rs"]
@@ -100,7 +97,7 @@ pub(crate) fn try_solve_parametric(
     if opts_blocked(opts) {
         return Ok(None);
     }
-    if let Some(res) = v43_param_ext_sys::try_solve_sys(input, opts)? {
+    if let Some(res) = v43_param_ext_sys_quad::try_solve_sys(input, opts) {
         return Ok(Some(res));
     }
     v43_param_ext_parta::try_solve_parta(input, opts)

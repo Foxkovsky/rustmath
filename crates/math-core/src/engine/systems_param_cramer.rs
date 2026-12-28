@@ -96,8 +96,13 @@ pub(super) fn param_rational_linear(equation: &Expr, unknowns: &[SymbolId]) -> b
     rational_residual(equation, unknowns).is_some_and(|p| affine_in(&p, unknowns))
 }
 
+/// Keep rational coefficients exactly as written. Clearing a constant
+/// denominator would rescale a row and change every displayed minor.
 fn rational_residual(equation: &Expr, unknowns: &[SymbolId]) -> Option<MultiPoly> {
     let residual = super::poly_extract::equation_residual(equation)?;
+    if let Ok(Some(poly)) = MultiPoly::from_expr(&residual) {
+        return Some(poly);
+    }
     let (num, den) = crate::poly::rational::extract_multivar_rational(&residual).ok()??;
     den.terms()
         .keys()
@@ -145,15 +150,56 @@ fn affine_in(num: &MultiPoly, unknowns: &[SymbolId]) -> bool {
     })
 }
 
-/// Infers standard textbook unknowns `{x, y}` or `{x, y, z}` when a square system
-/// has multiple literal parameters or a parameter in a coefficient denominator.
-pub(super) fn multi_param_unknowns(
+/// With no explicit targets, reserve z and w for possible extra
+/// unknowns and infer x and y only in a two-equation problem.
+pub(super) fn parameter_pair(
+    syms: &BTreeSet<SymbolId>,
+    opts: &crate::ast::Opts,
+) -> Option<([SymbolId; 2], SymbolId)> {
+    if syms.len() != 3 {
+        return None;
+    }
+    if let Some(sv) = opts.system_vars() {
+        if sv.len() != 2 || sv[0] == sv[1] || !syms.contains(&sv[0]) || !syms.contains(&sv[1]) {
+            return None;
+        }
+        let mut vars = [sv[0].clone(), sv[1].clone()];
+        vars.sort();
+        let param = syms
+            .iter()
+            .find(|s| *s != &vars[0] && *s != &vars[1])?
+            .clone();
+        return Some((vars, param));
+    }
+    if opts.target_var().is_some() {
+        return None;
+    }
+    let (x, y) = (SymbolId::new("x"), SymbolId::new("y"));
+    if !syms.contains(&x) || !syms.contains(&y) {
+        return None;
+    }
+    let param = syms.iter().find(|s| *s != &x && *s != &y)?.clone();
+    if matches!(param.as_str(), "z" | "w") {
+        return None;
+    }
+    Some(([x, y], param))
+}
+
+/// Infer coordinates only after checking the equation family.
+pub(super) fn parameter_unknowns(
+    opts: &crate::ast::Opts,
     problem: &Expr,
     symbols: &BTreeSet<SymbolId>,
 ) -> Option<Vec<SymbolId>> {
     let Expr::System(eqs) = problem else {
         return None;
     };
+    if eqs.len() == 2
+        && let Some((vars, _)) = parameter_pair(symbols, opts)
+        && eqs.iter().all(|eq| param_rational_linear(eq, &vars))
+    {
+        return Some(Vec::from(vars));
+    }
     let rational_pair = eqs.len() == 2
         && symbols.len() == 3
         && !super::real_domain::intrinsic_domain(problem)
@@ -184,20 +230,13 @@ pub(super) fn multi_param_unknowns(
     .then_some(unknowns)
 }
 
-/// Evaluate an affine residual at zero and the coordinate unit vectors.
+/// Extract polynomial coordinates directly. For trigonometric
+/// coefficients, evaluate at zero and the coordinate unit vectors.
 pub(super) fn row(e: &Expr, vars: &[SymbolId]) -> Result<(Vec<Expr>, Expr), Unsupported> {
-    let raw_res = super::poly_extract::equation_residual(e).ok_or(UNSUPPORTED)?;
-    let residual = match crate::poly::rational::extract_multivar_rational(&raw_res)? {
-        Some((num, den))
-            if den
-                .terms()
-                .keys()
-                .all(|m| m.keys().all(|v| !vars.contains(v))) =>
-        {
-            num.to_expr()
-        }
-        _ => raw_res,
-    };
+    if let Some((a, c)) = rational_row(e, vars) {
+        return Ok((a.iter().map(MultiPoly::to_expr).collect(), c.to_expr()));
+    }
+    let residual = super::poly_extract::equation_residual(e).ok_or(UNSUPPORTED)?;
     let mut point: BTreeMap<_, _> = vars.iter().cloned().map(|v| (v, Expr::int(0))).collect();
     let rhs = canon_expand(&Expr::mul(vec![
         Expr::int(-1),

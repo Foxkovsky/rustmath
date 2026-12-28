@@ -49,10 +49,12 @@ See the [source inventory](MEASUREMENTS.md#checker-isolation) for counts.
 
 - [Polynomial matrix reduction](ALGEBRA.md#polynomial-matrices-over-a-parameter)
   computes rank changes over one parameter and solves for pivot columns
-  outside a selected minor's zeros. Special fibers require separate
-  reasoning. Row compression and left inversion supply candidates for
-  checking. Neither a rank profile nor a generic solution alone certifies
-  a complete case split.
+  outside a selected minor's zeros. The legacy linear system and matrix
+  rank paths use exact polynomial specialization at exceptional values,
+  including irrational ones. A component can describe several roots.
+  Only the one-parameter polynomial route has this generalization.
+  The legacy limits on polynomial expressions, minors and branches still
+  apply. The trace checker must confirm every branch independently.
 
 - [Column elimination](ALGEBRA.md#column-elimination) in `math-algebra`
   builds candidate affine solutions and contradiction witnesses for

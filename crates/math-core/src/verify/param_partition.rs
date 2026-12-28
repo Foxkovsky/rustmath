@@ -327,23 +327,37 @@ fn split_order(conditions: &[BTreeSet<Guard>], expr: &Expr) -> Option<Vec<Vec<BT
     }
     None
 }
+/// Disjoint polynomial zero sets and their joint complement. Check
+/// every remaining guard recursively, including those common to all cases.
 fn finite_splits(conditions: &[BTreeSet<Guard>], budget: &mut usize) -> bool {
-    let mut by_symbol: BTreeMap<SymbolId, Vec<Expr>> = BTreeMap::new();
-    for condition in conditions {
-        for guard in condition {
-            if matches!(guard.op(), RelOp::Eq | RelOp::Neq)
-                && let Some(symbol) = constant_root(guard.lhs()).map(|(symbol, _)| symbol)
-            {
-                let guards = by_symbol.entry(symbol).or_default();
-                if !guards.contains(guard.lhs()) {
-                    guards.push(guard.lhs().clone());
-                }
-            }
+    use crate::poly::unipoly::{UniPoly, total_polynomial};
+    let mut by_symbol: BTreeMap<SymbolId, Vec<(Expr, UniPoly)>> = BTreeMap::new();
+    let candidates = conditions
+        .iter()
+        .flatten()
+        .filter(|g| matches!(g.op(), RelOp::Eq | RelOp::Neq))
+        .map(Guard::lhs)
+        .collect::<BTreeSet<_>>();
+    for expr in candidates {
+        if total_polynomial(expr)
+            && let Some(x) = expr.free_symbols().into_iter().next()
+            && let Ok(Some(p)) = UniPoly::from_expr(expr, &x)
+            && p.degree().is_some_and(|d| d > 0)
+        {
+            by_symbol.entry(x).or_default().push((expr.clone(), p));
         }
     }
-    by_symbol
-        .values()
-        .any(|guards| finite_split(conditions, guards, budget))
+    by_symbol.into_values().any(|items| {
+        if items.len() >= conditions.len() {
+            return false;
+        }
+        let (guards, polys): (Vec<_>, Vec<_>) = items.into_iter().unzip();
+        polys.iter().enumerate().all(|(i, p)| {
+            polys[..i]
+                .iter()
+                .all(|q| p.checked_gcd(q).is_ok_and(|g| g.degree() == Some(0)))
+        }) && finite_split(conditions, &guards, budget)
+    })
 }
 fn finite_split(conditions: &[BTreeSet<Guard>], guards: &[Expr], budget: &mut usize) -> bool {
     if guards.is_empty() {
@@ -426,5 +440,30 @@ mod tests {
             Guard::non_zero(Expr::mul(vec![b.clone(), reciprocal(a.clone())])),
             Guard::non_zero(Expr::mul(vec![a, reciprocal(b)]))
         ]));
+    }
+    #[test]
+    fn coprime_zero_sets_still_require_a_complete_complement() {
+        let x = Expr::sym("t");
+        let p = Expr::add(vec![Expr::pow(x.clone(), Expr::int(2)), Expr::int(-2)]);
+        let q = Expr::add(vec![Expr::pow(x.clone(), Expr::int(3)), Expr::int(-2)]);
+        let cases = |r: Expr| {
+            [
+                BTreeSet::from([Guard::zero(p.clone())]),
+                BTreeSet::from([Guard::zero(r.clone())]),
+                BTreeSet::from([Guard::non_zero(p.clone()), Guard::non_zero(r)]),
+            ]
+        };
+        let complete = |groups: &[BTreeSet<Guard>]| {
+            let mut budget = MAX_PARTITION_STEPS;
+            partition_complete(groups, &mut budget)
+        };
+        assert!(complete(&cases(q.clone())));
+        assert!(!complete(&cases(Expr::mul(vec![p.clone(), q.clone()]))));
+        let mut restricted = cases(q.clone());
+        restricted[0].insert(Guard::positive(x));
+        assert!(!complete(&restricted));
+        let mut missing = cases(q.clone());
+        missing[2].remove(&Guard::non_zero(q));
+        assert!(!complete(&missing));
     }
 }

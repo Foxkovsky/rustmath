@@ -530,6 +530,54 @@ and real roots of the reported conditions. The previous version returned
 version returned 480, covering 1,167 cases with no extra branches. All
 7,941 outcomes in the separate historical archive were unchanged.
 
+### Algebraic exceptional parameters
+
+The shared polynomial specialization replaces the dedicated two-equation
+linear solver and its separate checker. This removed two versioned
+modules. With the new proof checks included, `math-core/src` went
+from 415,781 to 415,294 lines.
+
+Two synthetic suites exercise rank changes and compatibility over
+irrational parameters. Start from known polynomial diagonals, adjoin
+zero rows or columns and apply invertible row and column additions.
+In the systems suite, transform the right-hand side with the rows.
+The held-out inputs add parameter-dependent row operations. These
+suites deliberately concentrate on an old rejection condition. The
+rates describe these generated families only.
+
+| Family | Seed | Verified before | Verified after |
+|---|---|---:|---:|
+| Linear systems of sizes 2 through 4 | `0xe42f3db` | 5 / 900 | 900 / 900 |
+| Linear systems, held out | `0xa182987` | 10 / 900 | 900 / 900 |
+| Matrix ranks of sizes 2 through 5 | `0x214765` | 0 / 480 | 480 / 480 |
+| Matrix ranks, held out | `0xa98cb7` | 0 / 480 | 480 / 480 |
+
+Independently factor all reported guards, assignment denominators and
+input diagonal and residual conditions over the rationals using SymPy.
+Retain each irreducible factor with real roots. Require exactly one
+applicable answer over the rational function field and on each such
+factor. Use polynomial remainders for zero tests. Check rank and
+consistency against the original diagonal. For a solution, require
+the expected number of unrestricted coordinates and substitute the
+displayed assignments back into every row. Across both builds this
+covered 4,747 system cases, 10,975 row identities and 2,529 rank cases.
+
+A separate regression family used `(ax+y)/c=r` and `ax/d−vy=s` with
+four nonzero choices of `c`, seven of `d`, three of `v` and three
+right-hand sides. For each of the 252 systems try explicit and inferred
+unknowns. Previously one path scaled the row by a constant denominator
+while the trace expected the original coefficients. Sharing coefficient
+extraction brought the number of verified results from 252 to 504.
+The same diagonal and substitution tests checked all displayed cases.
+
+A dense five by five example failed trace replay when its determinant
+was first expanded as an expression. Direct polynomial minors fixed
+the rejection. For a separate timing check, take the first 96 matrices
+from the rank suite in two batches of 48. With the same producer, the
+debug batches fell from 24.90 s to 1.36 s in total, including process
+start and verification. Every returned record matched. These are local
+single-run times.
+
 ## Parameter extrema in the legacy engine
 
 Replacing four paths for quadratic constraints reduced `math-core` from

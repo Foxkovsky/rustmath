@@ -156,7 +156,7 @@ pub(crate) struct Parametric {
     pub(crate) rows: Vec<Vec<U>>,
     pub(crate) pivots: Vec<usize>,
     pub(crate) scale: U,
-    pub(crate) residual: U,
+    pub(crate) inconsistent: bool,
 }
 
 fn polynomial_entries(a: &[Vec<U>], b: &mut Budget) -> Result<Vec<Vec<Poly>>, Unsupported> {
@@ -165,7 +165,51 @@ fn polynomial_entries(a: &[Vec<U>], b: &mut Budget) -> Result<Vec<Vec<Poly>>, Un
         .collect()
 }
 
-pub(crate) fn reduce_system(a: &[Vec<U>], rhs: &[U]) -> Result<Parametric, Unsupported> {
+pub(crate) struct Family<T> {
+    pub(crate) regular: T,
+    pub(crate) exceptions: Vec<(U, T)>,
+}
+
+/// Keep individual rational points for substitution traces. A remaining
+/// polynomial may describe several real roots, separated whenever the
+/// pivot columns or consistency change.
+fn specialize<T>(
+    m: &[Vec<Poly>],
+    n: usize,
+    critical: &Poly,
+    b: &mut Budget,
+    value: impl Fn(math_algebra::PolynomialFiber) -> Result<T, Unsupported>,
+) -> Result<Vec<(U, T)>, Unsupported> {
+    if critical.is_constant() {
+        return Ok(Vec::new());
+    }
+    let roots = critical
+        .square_free(b)
+        .and_then(|p| p.split_rational(b))
+        .map_err(matrix_error)?;
+    let rational = roots
+        .roots
+        .into_iter()
+        .map(|(r, _)| Poly::from_coefficients(vec![r.neg(), Q::one()]));
+    let mut out = Vec::new();
+    for p in rational.chain([roots.cofactor]) {
+        for f in math_algebra::polynomial_fibers(m, n, &p, b).map_err(matrix_error)? {
+            let locus = lower_poly(&f.modulus)?;
+            if locus.degree() == Some(1) || super::sturm::real_root_count(&locus)? > 0 {
+                out.push((locus, value(f)?));
+            }
+        }
+    }
+    Ok(out)
+}
+
+fn lower_rows(rows: &[Vec<Poly>]) -> Result<Vec<Vec<U>>, Unsupported> {
+    rows.iter()
+        .map(|r| r.iter().map(lower_poly).collect())
+        .collect()
+}
+
+pub(crate) fn reduce_system(a: &[Vec<U>], rhs: &[U]) -> Result<Family<Parametric>, Unsupported> {
     let n = a.first().map_or(0, Vec::len);
     if n == 0 || a.len() != rhs.len() {
         return Err(Unsupported::OutOfScope("invalid_system_matrix"));
@@ -183,22 +227,43 @@ pub(crate) fn reduce_system(a: &[Vec<U>], rhs: &[U]) -> Result<Parametric, Unsup
             break;
         }
     }
-    Ok(Parametric {
-        rows: t
-            .rows
-            .iter()
-            .map(|r| r.iter().map(lower_poly).collect())
-            .collect::<Result<_, _>>()?,
+    // A residual can vanish at an isolated consistent parameter even
+    // when the coefficient rank stays constant.
+    let inconsistent = !residual.is_zero();
+    let critical = if inconsistent {
+        t.scale.mul(&residual, b).map_err(matrix_error)?
+    } else {
+        t.scale.clone()
+    };
+    let regular = Parametric {
+        rows: lower_rows(&t.rows)?,
         pivots: t.pivots,
         scale: lower_poly(&t.scale)?,
-        residual: lower_poly(&residual)?,
+        inconsistent,
+    };
+    let exceptions = specialize(&m, n, &critical, b, |f| {
+        Ok(Parametric {
+            rows: lower_rows(&f.rows)?,
+            pivots: f.pivots,
+            scale: U::one(),
+            inconsistent: !f.consistent[0],
+        })
+    })?;
+    Ok(Family {
+        regular,
+        exceptions,
     })
 }
 
-/// Common vanishing factor of all minors of generic size.
-pub(crate) fn rank_profile(a: &[Vec<U>]) -> Result<(usize, U), Unsupported> {
+/// Only zeros shared by all maximal minors can drop the rank.
+pub(crate) fn rank_profile(a: &[Vec<U>]) -> Result<Family<usize>, Unsupported> {
     let b = &mut Budget::default();
     let m = polynomial_entries(a, b)?;
     let profile = math_algebra::polynomial_rank(&m, b).map_err(matrix_error)?;
-    Ok((profile.generic, lower_poly(&profile.divisor)?))
+    let n = m.first().map_or(0, Vec::len);
+    let exceptions = specialize(&m, n, &profile.divisor, b, |f| Ok(f.pivots.len()))?;
+    Ok(Family {
+        regular: profile.generic,
+        exceptions,
+    })
 }

@@ -7,10 +7,15 @@ use math_core::{
     solve_with_report, to_expr, verify,
 };
 
-fn solve(raw: &str, opts: &Opts) -> Solution {
+fn solved(raw: &str, opts: &Opts) -> Solution {
     let expr = to_expr(&parse_protocol(raw).expect("protocol")).expect("expression");
     let (sol, report) = solve_with_report(&expr, opts).expect("solution");
     assert!(report.passed() && verify(&sol).passed(), "{raw}");
+    sol
+}
+
+fn solve(raw: &str, opts: &Opts) -> Solution {
+    let sol = solved(raw, opts);
     assert_eq!(sol.steps.len(), 1);
     sol
 }
@@ -83,7 +88,7 @@ fn reject_tree_mutations(sol: &Solution) {
             let Answer::Conditional { branches } = &mut bad.answer else {
                 panic!("conditional")
             };
-            let step = &mut bad.steps[0];
+            let step = bad.steps.last_mut().expect("conclusion");
             let Some(StepDetail::CaseSplit {
                 items, connector, ..
             }) = &mut step.detail
@@ -112,10 +117,30 @@ fn reject_tree_mutations(sol: &Solution) {
 }
 
 #[test]
+fn inferred_linear_targets_bind_the_minors_and_split_to_the_original_rows() {
+    for input in [
+        "{system({=({a*x+y},{1})},{=({x+a*y},{1})})}",
+        "{system({=({a*x+y},{1})},{=({x+a*y},{2})})}",
+    ] {
+        let sol = solved(input, &Opts::new());
+        assert_eq!(sol.target_vars, [SymbolId::new("x"), SymbolId::new("y")]);
+        assert_eq!(sol.steps.len(), 2);
+        assert_eq!(sol.steps[0].rule.as_str(), "system_parameter_minors");
+        assert_eq!(sol.steps[1].rule.as_str(), "system_parametric_split");
+        reject_tree_mutations(&sol);
+        reject(&sol, |bad| bad.target_vars = vec![SymbolId::new("x")]);
+        reject(&sol, |bad| bad.method = MethodId::QuadraticFormula);
+        reject(&sol, |bad| bad.steps.push(bad.steps[0].clone()));
+        reject(&sol, |bad| {
+            bad.steps[1].rule = RuleId::new("param_v43_quad_split")
+        });
+    }
+}
+
+#[test]
 fn shared_split_rule_respects_system_and_optimization_targets() {
     for (input, targets) in [
-        ("{system({=({a*x+y},{1})},{=({x+a*y},{1})})}", 2),
-        ("{system({=({a*x+y},{1})},{=({x+a*y},{2})})}", 2),
+        ("{system({x+y=1},{x^2+y^2=a})}", 2),
         (
             "{function({opt_min},{function({set_in},{x},{function({interval_cc},{0},{1})})},{x^2+a*x})}",
             0,
@@ -321,7 +346,12 @@ fn standalone_parameter_claims_bind_the_entire_header() {
         ("{tan({x})>=a}", "param_v43_trans_uniform", &opts),
         (
             "{system({=({2x-y},{3a})},{=({x-2y},{0})})}",
-            "param_v43_trans_uniform",
+            "system_parametric_split",
+            &Opts::new(),
+        ),
+        (
+            "{system({x+y=a},{2*x+2*y=2*a+1})}",
+            "system_parametric_split",
             &Opts::new(),
         ),
         (

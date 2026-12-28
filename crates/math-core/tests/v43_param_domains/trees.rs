@@ -20,7 +20,9 @@ fn exchange_leaves(items: &mut [CaseItem]) {
 #[test]
 fn different_guards_cannot_exchange_their_leaf_indices() {
     let mut sol = solve("{system({=({a*x+y},{1})},{=({x+a*y},{2})})}");
-    let Some(StepDetail::CaseSplit { items, .. }) = &mut sol.steps[0].detail else {
+    let Some(StepDetail::CaseSplit { items, .. }) =
+        &mut sol.steps.last_mut().expect("conclusion").detail
+    else {
         unreachable!()
     };
     let original = items.clone();

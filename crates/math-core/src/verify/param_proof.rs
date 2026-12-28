@@ -433,7 +433,6 @@ fn conclusion_matches(
             },
             Obligation::TrigEquationProof,
         ) => vars == core::slice::from_ref(var) && !families.is_empty(),
-        (Answer::SystemSolution { .. }, Obligation::SystemSubstitution) => kind == Split::System,
         (
             Answer::SolutionTuples {
                 completeness: Completeness::Complete,

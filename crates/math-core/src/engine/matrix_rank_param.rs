@@ -14,7 +14,7 @@ use crate::canon::canon;
 use crate::poly::unipoly::UniPoly;
 
 use super::kernels::{KernelOutcome, KernelStep};
-use super::matrix_ops::{self, Matrix};
+use super::matrix_ops::Matrix;
 
 /// Return a uniform rank when the divisor has no real zeros.
 pub(super) fn parametric_rank(
@@ -39,19 +39,14 @@ pub(super) fn parametric_rank(
     else {
         return Ok(None);
     };
-    let (generic_rank, divisor) = crate::poly::algebra_bridge::rank_profile(&rows)?;
-    let roots = super::systems_param_helpers::split_rational_roots(&divisor)?;
-    if roots.is_empty() {
-        return uniform(matrix, generic_rank);
+    let family = crate::poly::algebra_bridge::rank_profile(&rows)?;
+    if family.exceptions.is_empty() {
+        return uniform(matrix, family.regular);
     }
-    if roots.len() + 1 > crate::ast::MAX_CONDITIONAL_BRANCHES {
+    if family.exceptions.len() + 1 > crate::ast::MAX_CONDITIONAL_BRANCHES {
         return Err(Unsupported::OutOfScope("conditional_branch_budget"));
     }
-    let crit_values = roots
-        .iter()
-        .map(super::poly_extract::rat_expr)
-        .collect::<Vec<_>>();
-    let branches = build_rank_branches(problem, matrix, &param, &crit_values, generic_rank)?;
+    let branches = build_rank_branches(problem, matrix, &param, family)?;
     let step = KernelStep {
         after: problem.clone(),
         obligation: Obligation::ParametricCaseSplit,
@@ -69,11 +64,14 @@ pub(super) fn parametric_rank(
     }))
 }
 
+fn rank_expr(generic_rank: usize) -> Result<Expr, Unsupported> {
+    Ok(Expr::int(i64::try_from(generic_rank).map_err(|_| {
+        Unsupported::OutOfScope("matrix_rank_out_of_range")
+    })?))
+}
+
 fn uniform(matrix: &Matrix, generic_rank: usize) -> Result<Option<KernelOutcome>, Unsupported> {
-    let rank = Expr::int(
-        i64::try_from(generic_rank)
-            .map_err(|_| Unsupported::OutOfScope("matrix_rank_out_of_range"))?,
-    );
+    let rank = rank_expr(generic_rank)?;
     let mut step = super::m4_matrix_steps::step(
         rank.clone(),
         Obligation::MatrixCheck {
@@ -89,57 +87,56 @@ fn uniform(matrix: &Matrix, generic_rank: usize) -> Result<Option<KernelOutcome>
     ))
 }
 
-fn build_rank_branches(
-    problem: &Expr,
-    matrix: &Matrix,
-    param: &SymbolId,
-    crit_values: &[Expr],
-    generic_rank: usize,
-) -> Result<Vec<ConditionalBranch>, Unsupported> {
-    let mut branches = Vec::with_capacity(crit_values.len() + 1);
-    let mut generic_guards = Vec::with_capacity(crit_values.len());
-    let mut generic_domain = Domain::real();
-    for val in crit_values {
-        let factor = canon(&Expr::add(vec![
-            Expr::Symbol(param.clone()),
-            Expr::mul(vec![Expr::int(-1), val.clone()]),
-        ]))?;
-        generic_guards.push(Guard::non_zero(factor.clone()));
-        generic_domain.insert(crate::ast::Constraint::non_zero(factor.clone()));
-        let mut bindings = BTreeMap::new();
-        bindings.insert(param.clone(), val.clone());
-        let sub_matrix = substitute_matrix(matrix, &bindings)?;
-        let sub_expr = Expr::matrix(sub_matrix.clone());
-        let sub_rank = matrix_ops::rank(&sub_matrix)?;
-        let sub_rank_i64 = i64::try_from(sub_rank)
-            .map_err(|_| Unsupported::OutOfScope("matrix_rank_out_of_range"))?;
-        let mut eq_domain = Domain::real();
-        eq_domain.insert(crate::ast::Constraint::zero(factor.clone()));
-        let branch_steps = concrete_branch_steps(&sub_expr, &sub_matrix, sub_rank, sub_rank_i64)?;
-        branches.push(ConditionalBranch::new(
-            Condition::from_guards(vec![Guard::zero(factor)]),
-            branch_steps,
-            Answer::Expr(Expr::int(sub_rank_i64)),
-            eq_domain,
-            Confidence::Proved,
-        ));
-    }
-    let generic_rank_i64 = i64::try_from(generic_rank)
-        .map_err(|_| Unsupported::OutOfScope("matrix_rank_out_of_range"))?;
-    let generic_step = Step::conclusion(
+fn rank_step(problem: &Expr, rank: &Expr) -> Step {
+    Step::conclusion(
         RuleId::new("matrix_rank_eval"),
         problem.clone(),
-        Expr::int(generic_rank_i64),
+        rank.clone(),
         Obligation::MatrixCheck {
             kind: MatrixCheckKind::Rank,
         },
         Confidence::Proved,
         Vec::new(),
-    );
+    )
+}
+
+fn build_rank_branches(
+    problem: &Expr,
+    matrix: &Matrix,
+    param: &SymbolId,
+    family: crate::poly::algebra_bridge::Family<usize>,
+) -> Result<Vec<ConditionalBranch>, Unsupported> {
+    let mut branches = Vec::with_capacity(family.exceptions.len() + 1);
+    let mut generic_guards = Vec::with_capacity(family.exceptions.len());
+    let mut generic_domain = Domain::real();
+    for (p, value) in family.exceptions {
+        let factor = canon(&p.to_expr(param))?;
+        generic_guards.push(Guard::non_zero(factor.clone()));
+        generic_domain.insert(crate::ast::Constraint::non_zero(factor.clone()));
+        let mut eq_domain = Domain::real();
+        eq_domain.insert(crate::ast::Constraint::zero(factor.clone()));
+        let rank = rank_expr(value)?;
+        let steps = if p.degree() == Some(1) {
+            // The defining polynomial is monic.
+            let root = super::poly_extract::rat_expr(&p.coeff(0).neg_val());
+            let sub = substitute_matrix(matrix, &BTreeMap::from([(param.clone(), root)]))?;
+            concrete_branch_steps(&sub, value, &rank)?
+        } else {
+            vec![rank_step(problem, &rank)]
+        };
+        branches.push(ConditionalBranch::new(
+            Condition::from_guards([Guard::zero(factor)]),
+            steps,
+            Answer::Expr(rank),
+            eq_domain,
+            Confidence::Proved,
+        ));
+    }
+    let rank = rank_expr(family.regular)?;
     branches.push(ConditionalBranch::new(
         Condition::from_guards(generic_guards),
-        vec![generic_step],
-        Answer::Expr(Expr::int(generic_rank_i64)),
+        vec![rank_step(problem, &rank)],
+        Answer::Expr(rank),
         generic_domain,
         Confidence::Proved,
     ));
@@ -147,13 +144,12 @@ fn build_rank_branches(
 }
 
 fn concrete_branch_steps(
-    sub_expr: &Expr,
     sub_matrix: &Matrix,
     rank: usize,
-    rank_i64: i64,
+    answer: &Expr,
 ) -> Result<Vec<Step>, Unsupported> {
     let ksteps = super::m4_matrix_steps::rank_steps(sub_matrix, rank)?;
-    let mut cur = sub_expr.clone();
+    let mut cur = Expr::matrix(sub_matrix.clone());
     let mut out = Vec::with_capacity(ksteps.len());
     for ks in ksteps {
         let step = Step {
@@ -171,16 +167,7 @@ fn concrete_branch_steps(
         out.push(step);
     }
     if out.is_empty() {
-        out.push(Step::conclusion(
-            RuleId::new("matrix_rank_eval"),
-            sub_expr.clone(),
-            Expr::int(rank_i64),
-            Obligation::MatrixCheck {
-                kind: MatrixCheckKind::Rank,
-            },
-            Confidence::Proved,
-            Vec::new(),
-        ));
+        out.push(rank_step(&cur, answer));
     }
     Ok(out)
 }

@@ -247,3 +247,31 @@ fn a_bare_solution_cannot_pass_as_a_case_of_another_system() {
         assert!(!verify(&bad).passed(), "{name}");
     }
 }
+
+#[test]
+fn determinant_trace_preserves_constant_denominators_in_original_rows() {
+    for d in [2, 3, 5, 7] {
+        let input = format!("{{system({{a*x+2*y=2}},{{frac({{a*x}},{{{d}}})-3*y=-1}})}}");
+        for options in [Opts::default(), opts(&["x", "y"])] {
+            let s = solve(&expr(&input), &options).unwrap();
+            assert!(verify(&s).passed(), "{input}");
+            let Expr::Matrix(rows) = &s.steps[0].after else {
+                panic!("missing matrix")
+            };
+            let expected = expr(&format!("{{frac({{a}},{{{d}}})}}"));
+            assert_eq!(
+                MultiPoly::from_expr(&rows[1][0]).unwrap(),
+                MultiPoly::from_expr(&expected).unwrap()
+            );
+            for n in [-2, 0, 1] {
+                let b = BTreeMap::from([(SymbolId::new("a"), Rat::from_i64(n))]);
+                assert_branch_matches_numeric(
+                    matching(branches(&s), &b),
+                    &s.problem,
+                    &b,
+                    &["x", "y"],
+                );
+            }
+        }
+    }
+}

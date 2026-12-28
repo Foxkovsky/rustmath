@@ -248,69 +248,54 @@ pub(crate) fn classify_system(
     {
         return Err(Unsupported::OutOfScope("invalid_system"));
     }
-    let (unknowns, params) = match opts.system_vars() {
-        Some(vars) => {
-            let mut unknowns = vars.to_vec();
-            unknowns.sort();
-            unknowns.dedup();
-            if unknowns.iter().any(|var| !symbols.contains(var)) {
-                return Err(Unsupported::OutOfScope("invalid_system"));
-            }
-            let params = symbols
-                .iter()
-                .filter(|symbol| !unknowns.contains(symbol))
-                .cloned()
-                .collect::<Vec<_>>();
-            (unknowns, params)
+    let unknowns = if let Some(vars) = opts.system_vars() {
+        let mut unknowns = vars.to_vec();
+        unknowns.sort();
+        unknowns.dedup();
+        if unknowns.iter().any(|var| !symbols.contains(var)) {
+            return Err(Unsupported::OutOfScope("invalid_system"));
         }
-        None if symbols.len() <= equations.len() || all_indexed_unknowns(&symbols) => {
-            (symbols.iter().cloned().collect::<Vec<_>>(), Vec::new())
-        }
-        None if indexed_unknown_subset(&symbols)
-            .or_else(|| super::systems_param_cramer::trig_linear_unknowns(input))
-            .or_else(|| super::systems_param_cramer::multi_param_unknowns(input, &symbols))
-            .is_some() =>
-        {
-            let unknowns = indexed_unknown_subset(&symbols)
-                .or_else(|| super::systems_param_cramer::trig_linear_unknowns(input))
-                .or_else(|| super::systems_param_cramer::multi_param_unknowns(input, &symbols))
-                .unwrap_or_default();
-            let params = symbols
-                .iter()
-                .filter(|symbol| !unknowns.contains(symbol))
-                .cloned()
-                .collect::<Vec<_>>();
-            (unknowns, params)
-        }
-        None if opts.target_var().is_some_and(|tv| symbols.contains(tv)) => {
-            let Some(tv) = opts.target_var() else {
-                return Err(Unsupported::OutOfScope("invalid_system"));
-            };
-            let others: Vec<SymbolId> = symbols.iter().filter(|s| *s != tv).cloned().collect();
-            if others.len() == equations.len()
-                && equations.iter().all(|e| linear_in_unknowns(e, &others))
-            {
-                (others, vec![tv.clone()])
-            } else if equations.len() == 2
-                && equations
-                    .iter()
-                    .all(|e| linear_in_unknowns(e, core::slice::from_ref(tv)))
-            {
-                (vec![tv.clone()], others)
-            } else {
-                return Err(Unsupported::NeedsAssumption {
-                    reason: "parametric_system_specify_unknowns",
-                    symbols: symbols.into_iter().collect(),
-                });
-            }
-        }
-        None => {
+        unknowns
+    } else if symbols.len() <= equations.len() || all_indexed_unknowns(&symbols) {
+        symbols.iter().cloned().collect()
+    } else if let Some(vars) = indexed_unknown_subset(&symbols)
+        .or_else(|| super::systems_param_cramer::trig_linear_unknowns(input))
+        .or_else(|| super::systems_param_cramer::parameter_unknowns(opts, input, &symbols))
+    {
+        vars
+    } else {
+        let inferred = opts
+            .target_var()
+            .filter(|tv| symbols.contains(*tv))
+            .and_then(|tv| {
+                let others: Vec<SymbolId> = symbols.iter().filter(|s| *s != tv).cloned().collect();
+                if others.len() == equations.len()
+                    && equations.iter().all(|e| linear_in_unknowns(e, &others))
+                {
+                    Some(others)
+                } else if equations.len() == 2
+                    && equations
+                        .iter()
+                        .all(|e| linear_in_unknowns(e, core::slice::from_ref(tv)))
+                {
+                    Some(vec![tv.clone()])
+                } else {
+                    None
+                }
+            });
+        let Some(vars) = inferred else {
             return Err(Unsupported::NeedsAssumption {
                 reason: "parametric_system_specify_unknowns",
                 symbols: symbols.into_iter().collect(),
             });
-        }
+        };
+        vars
     };
+    let params = symbols
+        .iter()
+        .filter(|symbol| !unknowns.contains(symbol))
+        .cloned()
+        .collect::<Vec<_>>();
     if equations.len() > 5 || unknowns.len() > 5 || unknowns.is_empty() {
         return Err(Unsupported::OutOfScope("systems_over_5x5"));
     }

@@ -1,16 +1,13 @@
 //! Parametric elimination and exact specialization of the original rows.
 use super::kernels::{KernelOutcome, KernelStep};
 use super::parametric_helpers::{split_detail, substitute_parameters};
-use super::systems::{Rref, rref, solution_answer};
-use super::systems_param_helpers::{ratio, root_guard, split_rational_roots};
+use super::systems_param_helpers::{ratio, root_guard};
 use crate::ast::{
-    Answer, BaseSet, Condition, Confidence, Constraint, Domain, Expr, MAX_CONDITIONAL_BRANCHES,
-    Obligation, RelOp, RuleId, Step, SymbolId, Unsupported,
+    Answer, BaseSet, Condition, Confidence, Constraint, Domain, Expr, Guard,
+    MAX_CONDITIONAL_BRANCHES, Obligation, RelOp, RuleId, Step, SymbolId, Unsupported,
 };
-use crate::num::Rat;
 use crate::poly::algebra_bridge::{Parametric, reduce_system};
-use crate::poly::multivar::{Monomial, MultiPoly};
-use crate::poly::unipoly::{MAX_POLY_DEGREE, UniPoly};
+use crate::poly::{MultiPoly, UniPoly};
 type Matrix = Vec<Vec<UniPoly>>;
 #[path = "systems_rank.rs"]
 pub(super) mod rank;
@@ -115,33 +112,30 @@ fn single_parameter(
         }
         _ => e,
     })?;
-    let answer = symbolic_answer(vars, &reduced, param)?;
-    // A residual can vanish at an isolated consistent parameter even
-    // when the coefficient rank stays constant.
-    let mut roots = Vec::new();
-    for p in [&reduced.scale, &reduced.residual] {
-        if p.degree().is_some_and(|d| d > 0) {
-            roots.extend(split_rational_roots(p)?);
-        }
-    }
-    roots.sort();
-    roots.dedup();
-    if roots.is_empty() {
+    let answer = symbolic_answer(vars, &reduced.regular, param)?;
+    let exceptions = reduced.exceptions;
+    if exceptions.is_empty() {
         return Ok(Some(conclusion(current, answer)));
     }
-    if roots.len().saturating_add(1) > MAX_CONDITIONAL_BRANCHES {
+    if exceptions.len() + 1 > MAX_CONDITIONAL_BRANCHES {
         return Err(Unsupported::OutOfScope("conditional_branch_budget"));
     }
-    let mut branches = Vec::with_capacity(roots.len() + 1);
-    let mut guards = Vec::with_capacity(roots.len());
+    let mut branches = Vec::with_capacity(exceptions.len() + 1);
+    let mut guards = Vec::with_capacity(exceptions.len());
     let mut domain = Domain::real();
-    for root in &roots {
-        branches.push(exceptional_branch(
-            problem, vars, &matrix, &rhs, param, root,
-        )?);
-        let guard = root_guard(RelOp::Neq, param, root)?;
-        domain.insert(Constraint::non_zero(guard.lhs().clone()));
-        guards.push(guard);
+    for (p, fiber) in exceptions {
+        let factor = crate::canon::canon(&p.to_expr(param))?;
+        let mut point = Domain::real();
+        point.insert(Constraint::zero(factor.clone()));
+        let condition = Condition::from_guards([Guard::zero(factor.clone())]);
+        branches.push(branch(
+            problem,
+            condition,
+            symbolic_answer(vars, &fiber, param)?,
+            point,
+        ));
+        domain.insert(Constraint::non_zero(factor.clone()));
+        guards.push(Guard::non_zero(factor));
     }
     branches.push(branch(
         problem,
@@ -213,68 +207,34 @@ fn extract(
     let Expr::System(equations) = problem else {
         return Ok(None);
     };
-    let mut matrix = vec![vec![UniPoly::zero(); vars.len()]; equations.len()];
+    let univariate = |p: &MultiPoly| {
+        UniPoly::from_expr(&p.to_expr(), param)?
+            .ok_or(Unsupported::OutOfScope("expected_univariate_coefficient"))
+    };
+    let mut matrix = Vec::with_capacity(equations.len());
     let mut rhs = Vec::with_capacity(equations.len());
-    for (row, equation) in equations.iter().enumerate() {
-        let Expr::Rel(RelOp::Eq, left, right) = equation else {
+    for eq in equations {
+        let Some(residual) = super::poly_extract::equation_residual(eq) else {
             return Ok(None);
         };
-        let residual = Expr::add(vec![
-            left.as_ref().clone(),
-            Expr::mul(vec![Expr::int(-1), right.as_ref().clone()]),
-        ]);
-        let Some(poly) = MultiPoly::from_expr(&residual)? else {
+        let Some(p) = MultiPoly::from_expr(&residual)? else {
             return Ok(None);
         };
-        let mut constant = UniPoly::zero();
-        for (monomial, coefficient) in poly.terms() {
-            let mut selected = None;
-            for (var, exponent) in monomial {
-                let Some(index) = vars.iter().position(|candidate| candidate == var) else {
-                    continue;
-                };
-                if *exponent != 1 || selected.replace(index).is_some() {
-                    return Ok(None);
-                }
-            }
-            let mut reduced = monomial.clone();
-            let term = match selected {
-                Some(index) => {
-                    reduced.remove(&vars[index]);
-                    &mut matrix[row][index]
-                }
-                None => &mut constant,
-            };
-            *term = term.checked_add(&monomial_unipoly(&reduced, coefficient, param)?)?;
-        }
-        rhs.push(constant.checked_neg()?);
+        let Some((row, c)) = super::systems_param_cramer::affine_row(p, vars) else {
+            return Ok(None);
+        };
+        matrix.push(row.iter().map(univariate).collect::<Result<_, _>>()?);
+        rhs.push(univariate(&c)?);
     }
     Ok(Some((matrix, rhs)))
 }
-fn monomial_unipoly(
-    monomial: &Monomial,
-    coefficient: &Rat,
-    param: &SymbolId,
-) -> Result<UniPoly, Unsupported> {
-    let exponent = monomial.get(param).copied().unwrap_or(0);
-    if monomial.keys().any(|var| var != param) {
-        return Err(Unsupported::OutOfScope("multi_param_system"));
-    }
-    let degree = usize::try_from(exponent)
-        .map_err(|_| Unsupported::OutOfScope("poly_degree_budget_exceeded"))?;
-    if degree > MAX_POLY_DEGREE {
-        return Err(Unsupported::OutOfScope("poly_degree_budget_exceeded"));
-    }
-    let mut coeffs = vec![Rat::zero(); degree + 1];
-    coeffs[degree] = coefficient.clone();
-    UniPoly::from_coeffs(coeffs)
-}
+
 fn symbolic_answer(
     vars: &[SymbolId],
     reduced: &Parametric,
     param: &SymbolId,
 ) -> Result<Answer, Unsupported> {
-    if !reduced.residual.is_zero() {
+    if reduced.inconsistent {
         return Ok(Answer::NoSolution {
             base_set: BaseSet::Real,
         });
@@ -291,38 +251,6 @@ fn symbolic_answer(
         };
         ratio(&numerator, &reduced.scale, param).map(Some)
     })
-}
-fn exceptional_branch(
-    problem: &Expr,
-    vars: &[SymbolId],
-    matrix: &Matrix,
-    rhs: &[UniPoly],
-    param: &SymbolId,
-    root: &Rat,
-) -> Result<crate::ast::ConditionalBranch, Unsupported> {
-    let count = vars.len();
-    let mut rows = Vec::with_capacity(matrix.len());
-    for row in 0..matrix.len() {
-        let mut values = Vec::with_capacity(count + 1);
-        for entry in &matrix[row] {
-            values.push(entry.eval_rat(root)?);
-        }
-        values.push(rhs[row].eval_rat(root)?);
-        rows.push(values);
-    }
-    let reduced: Rref = rref(rows, count)?;
-    let answer = if reduced.inconsistent {
-        Answer::NoSolution {
-            base_set: BaseSet::Real,
-        }
-    } else {
-        solution_answer(vars, &reduced)?
-    };
-    let guard = root_guard(RelOp::Eq, param, root)?;
-    let condition = Condition::from_guards([guard.clone()]);
-    let mut domain = Domain::real();
-    domain.insert(Constraint::zero(guard.lhs().clone()));
-    Ok(branch(problem, condition, answer, domain))
 }
 
 pub(super) fn branch(
