@@ -1,9 +1,9 @@
 //! Check a mathematical statement independently of a named justification.
 
-use crate::compose::{call, defined, fold, number, relation, reverse, zero_test};
-use crate::{Budget, Checked, Error, Expr, Goal, Query, Result, Session, Status};
 use crate::{
-    CheckedSection, Section, Verdict,
+    Budget, Checked, CheckedSection, Error, Expr, Goal, Query, Result, Section, Session, Status,
+    Verdict,
+    compose::{call, defined, fold, number, relation, reverse, zero_test},
     space::{Evidence, Space},
 };
 use math_kernel::op;

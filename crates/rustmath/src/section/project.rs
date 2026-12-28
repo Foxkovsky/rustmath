@@ -214,6 +214,13 @@ impl CheckedSection {
 
     /// One verified counterexample in the original coordinates.
     pub fn counterexample_point(&self, b: &mut Budget) -> Result<Option<Vec<ExactReal>>> {
+        Ok(self.counterexample_on(b)?.map(|(_, p)| p))
+    }
+
+    pub(crate) fn counterexample_on(
+        &self,
+        b: &mut Budget,
+    ) -> Result<Option<(usize, Vec<ExactReal>)>> {
         b.check()?;
         for (i, c) in self.conclusion().charts().iter().enumerate() {
             b.work(1)?;
@@ -227,7 +234,7 @@ impl CheckedSection {
                 Location::Interior { sample } => coefficient(sample, b)?.into(),
                 Location::Boundary { index } => self.parameter(i, *index, b)?,
             };
-            return Ok(Some(self.vector(i, &t, b)?));
+            return Ok(Some((i, self.vector(i, &t, b)?)));
         }
         Ok(None)
     }
@@ -289,7 +296,12 @@ impl CheckedSection {
             .ok_or(Error::Invalid("unknown section chart"))
     }
 
-    fn parameter(&self, chart: usize, index: usize, b: &mut Budget) -> Result<ExactReal> {
+    pub(crate) fn parameter(
+        &self,
+        chart: usize,
+        index: usize,
+        b: &mut Budget,
+    ) -> Result<ExactReal> {
         let point = self
             .grid(chart)?
             .points
@@ -298,7 +310,12 @@ impl CheckedSection {
         ExactReal::from_point(point, b)
     }
 
-    fn vector(&self, chart: usize, t: &ExactReal, b: &mut Budget) -> Result<Vec<ExactReal>> {
+    pub(crate) fn vector(
+        &self,
+        chart: usize,
+        t: &ExactReal,
+        b: &mut Budget,
+    ) -> Result<Vec<ExactReal>> {
         self.lift_on(chart, t, b)?
             .ok_or(Error::Invariant("no lift for a checked point"))
     }

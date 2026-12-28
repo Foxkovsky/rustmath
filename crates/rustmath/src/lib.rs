@@ -80,7 +80,8 @@ pub use present::{Conclusion, Counterexample, SignSets, Status};
 pub use program::{Expansion, Timing};
 pub use proof::{Checked, Query, Replayed, Statement};
 pub use review::{
-    ChainRepair, ChainReview, Change, Diagnosis, Issue, Review, ReviewMode, StepRepair, StepReview,
+    ChainRepair, ChainReview, Change, Diagnosis, Issue, Review, ReviewMode, ReviewWitness,
+    StepRepair, StepReview,
 };
 pub use rewrite::RewriteCheck;
 pub use section::{

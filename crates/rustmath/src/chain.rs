@@ -2,11 +2,12 @@
 //! endpoint checks. Rebuild the graph and its evidence on every request.
 
 use crate::{
-    Budget, Checked, Error, Expr, Goal, Reason, Result, Session, Status, StepCheck,
+    Budget, Checked, CheckedSection, Error, Expr, Goal, Reason, Result, Section, Session, Status,
+    StepCheck, Verdict,
     bind::predicate,
     compose::{call, fold},
+    space::Space,
 };
-use crate::{CheckedSection, Section, Verdict, space::Space};
 use math_kernel::op;
 use serde::{Deserialize, Serialize};
 

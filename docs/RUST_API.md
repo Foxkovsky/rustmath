@@ -587,6 +587,38 @@ The search is intentionally incomplete. An interval of missing solutions
 cannot be replaced by a single sample. A change that would need a second
 repair downstream is withheld. A resource failure still ends the call.
 
+`Section::review_step` and `Section::review_chain` support the same
+modes. On a section, a `ReviewWitness` carries a chart index and an exact
+vector alongside the sample in that chart. Point repairs fix every
+coordinate at once. For example, on `xy=0` the two points satisfying
+`x+y=1` are `(1,0)` and `(0,1)`. Combining separate lists of possible
+coordinates would incorrectly accept `(0,0)`.
+
+```rust
+use rustmath::{Budget, Goal, Query, ReviewMode, Session, StepRepair};
+
+let b = &mut Budget::default();
+let s = Session::default().restrict("xy=0", &["x", "y"], b)?;
+let q = Query::compare(Goal::Solutions, "x+y=1", "x=1");
+let review = s.review_step(q, None, ReviewMode::Repair, b)?;
+assert!(!review.original.accepted());
+let witness = review.diagnosis.and_then(|d| d.witness);
+assert_eq!(witness.map(|w| w.coordinates), Some(vec!["0".into(), "1".into()]));
+if let Some(StepRepair::Replacement { right, reason, check, .. }) = review.repair {
+    assert!(check.accepted());
+    let corrected = Query::compare(q.goal, q.left, &right);
+    assert!(s.verify_step(corrected, Some(&reason), b)?.accepted());
+} else {
+    return Err(rustmath::Error::Invariant("expected a point repair"));
+}
+# Ok::<(), rustmath::Error>(())
+```
+
+For scalar rewrites `Section::check_rewrite` first proves equality of
+the source domain and the guarded target domain on the given system.
+Only then can the value check assume the guards. Inspect
+`domain_check().conclusion().charts()` for the separate domains.
+
 ## Export a theorem
 
 Call `checked.export_lean(&mut budget)?` after `run` or
