@@ -3,7 +3,7 @@
 //! obligation in order and never accepts stored verdicts or control flow.
 use crate::{
     Budget, CertError, Chain, ChainCheck, Checked, CheckedSection, Error, Expr, Goal, LinkCheck,
-    Query, Reason, Result, Section, Session, StepCheck, Verdict, proof,
+    Query, Reason, Result, RewriteCheck, Section, Session, StepCheck, Verdict, proof,
     space::{LeafProof, Space},
 };
 use serde::{Deserialize, Serialize};
@@ -25,6 +25,23 @@ pub enum Submission {
         reason: Option<Reason>,
     },
     Chain(Chain),
+    Rewrite {
+        goal: Goal,
+        left: String,
+        right: String,
+        guards: Vec<String>,
+    },
+}
+
+impl Submission {
+    /// Extra restrictions on the output of a conditional rewrite.
+    /// Case guards on graph edges belong to their own local contexts.
+    pub fn guards(&self) -> &[String] {
+        match self {
+            Self::Rewrite { guards, .. } => guards,
+            _ => &[],
+        }
+    }
 }
 
 /// Successful replay can establish an error in the submitted reasoning.
@@ -32,6 +49,7 @@ pub enum Submission {
 pub enum DerivationCheck<P = Checked> {
     Step(StepCheck<P>),
     Chain(ChainCheck<P>),
+    Rewrite(RewriteCheck<P>),
 }
 
 impl<P: Verdict> DerivationCheck<P> {
@@ -39,6 +57,7 @@ impl<P: Verdict> DerivationCheck<P> {
         match self {
             Self::Step(s) => s.accepted(),
             Self::Chain(c) => c.accepted(),
+            Self::Rewrite(r) => r.value().is_some(),
         }
     }
 
@@ -46,6 +65,7 @@ impl<P: Verdict> DerivationCheck<P> {
         match self {
             Self::Step(s) => s.submission(),
             Self::Chain(c) => c.submission(),
+            Self::Rewrite(r) => r.submission(),
         }
     }
 }
@@ -60,6 +80,33 @@ struct Packet<S, L> {
     leaves: Vec<L>,
 }
 
+fn packet<'a, L>(
+    submission: &'a Submission,
+    leaves: Vec<&'a L>,
+    b: &mut Budget,
+) -> Result<Packet<&'a Submission, &'a L>> {
+    b.reserve(leaves.capacity().saturating_mul(size_of::<usize>()))?;
+    Ok(Packet {
+        version: VERSION,
+        submission,
+        leaves,
+    })
+}
+
+impl<P: Verdict> RewriteCheck<P> {
+    /// Domain preservation precedes value or derivative equality.
+    pub fn envelope<'a>(&'a self, b: &mut Budget) -> Result<impl Serialize + use<'a, P>> {
+        let mut leaves = vec![self.domain_check().leaf()];
+        leaves.extend(self.equality_check().map(|x| x.leaf()));
+        packet(self.submission(), leaves, b)
+    }
+
+    /// Encode the envelope using the caller's output budget.
+    pub fn export(&self, b: &mut Budget) -> Result<String> {
+        proof::export(&self.envelope(b)?, b)
+    }
+}
+
 impl<P: Verdict> StepCheck<P> {
     fn collect<'a>(&'a self, out: &mut Vec<&'a P::Leaf>) {
         out.push(self.statement().leaf());
@@ -70,12 +117,7 @@ impl<P: Verdict> StepCheck<P> {
     pub fn envelope<'a>(&'a self, b: &mut Budget) -> Result<impl Serialize + use<'a, P>> {
         let mut leaves = Vec::new();
         self.collect(&mut leaves);
-        b.reserve(leaves.capacity().saturating_mul(size_of::<usize>()))?;
-        Ok(Packet {
-            version: VERSION,
-            submission: self.submission(),
-            leaves,
-        })
+        packet(self.submission(), leaves, b)
     }
 
     /// Encode the envelope using the caller's output budget.
@@ -113,12 +155,7 @@ impl<P: Verdict> ChainCheck<P> {
             leaves.push(a.leaf());
         }
         leaves.push(self.endpoint().leaf());
-        b.reserve(leaves.capacity().saturating_mul(size_of::<usize>()))?;
-        Ok(Packet {
-            version: VERSION,
-            submission: self.submission(),
-            leaves,
-        })
+        packet(self.submission(), leaves, b)
     }
 
     /// Encode the envelope using the caller's output budget.
@@ -233,6 +270,17 @@ fn verify<D: Restore>(
         )?),
         Submission::Chain(chain) => {
             DerivationCheck::Chain(crate::chain::verify(&replay, chain, b)?)
+        }
+        Submission::Rewrite {
+            goal,
+            left,
+            right,
+            guards,
+        } => {
+            let guards = guards.iter().map(String::as_str).collect::<Vec<_>>();
+            DerivationCheck::Rewrite(crate::rewrite::guarded(
+                &replay, *goal, left, right, &guards, b,
+            )?)
         }
     };
     if replay.remaining.into_inner().len() != 0 {

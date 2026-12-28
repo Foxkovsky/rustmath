@@ -421,6 +421,18 @@ the other 510. All 765 decisions replayed using 8,364 leaves. All 7,089
 changes to the evidence, premises, coordinate order, graph or mode were
 rejected. The largest replay request in this sample was 48,355 bytes.
 
+### Guarded rewrite replay
+
+Seed `0x5ED8D3A` gave 1,512 requests with cancellations at irrational
+points, nested quotients, wrong values, missing guards and guards that
+are themselves undefined at poles. All replays agreed, including 840
+usable results and 560 refutations. Under premises forcing the source
+to be undefined, 56 strict rewrites agreed on the empty domain and 56
+derivative requests remained unknown. None exposed a value in those
+112 cases. SymPy independently checked 560 normalized formulas and
+derivatives and compared the retained domains on 3,024 cells.
+All 14,784 changes to claims, guards and evidence were rejected.
+
 ## Parameter extrema in the legacy engine
 
 Replacing four paths for quadratic constraints reduced `math-core` from

@@ -35,9 +35,9 @@ tools! {
     "verify_chain": "Check a derivation. Node 0 is start. Each step references an earlier node. Give when guards for all siblings and filter after generating candidates. With section and variables check all branches in the original coordinates. Include derivation for whole-graph replay.", ["start","steps"], ["answer","goal","review","section","variables"];
     "find_counterexample": "Refute a claim with an exact real witness or provide the checked result over the requested domain. Default goal is strict. Use section and variables for a line, point or union of rational graphs.", ["left","right"], ["goal","section","variables"];
     "solve": "Find all real solutions of a LaTeX predicate. Include solution_points for reusable finite roots. For a rational affine system give variables in order and an equality, cases or augmented matrix [A | b]. Use section and variables for a predicate on a line, point or union of rational graphs.", ["expression"], ["variables","section"];
-    "simplify": "Normalize a rational expression and retain all nonzero conditions. Check domain and equality independently.", ["expression"], [];
-    "transform": "Check a proposed guarded rewrite. Supply the original left, candidate right and optional guards in LaTeX. With section and variables compare both domains before assuming the guards.", ["left","right"], ["guards","section","variables"];
-    "differentiate": "Differentiate a rational function on its original real domain or verify a candidate with its guards. See both the domain and value obligations.", ["expression"], ["candidate","guards"];
+    "simplify": "Normalize a rational expression and retain all nonzero conditions. Check domain and equality independently. Include derivation for replay.", ["expression"], [];
+    "transform": "Check a proposed guarded rewrite. Supply the original left, candidate right and optional guards in LaTeX. With section and variables compare both domains before assuming the guards. Include derivation for replay of the domain and value checks.", ["left","right"], ["guards","section","variables"];
+    "differentiate": "Differentiate a rational function on its original real domain or verify a candidate with its guards. See both the domain and value obligations. Include derivation for replay.", ["expression"], ["candidate","guards"];
     "analyze": "Check the domain, derivative signs, variation intervals, poles, holes and strict local extrema of a rational function. Use goal=bounds for sharp global bounds and all optimizers. Set goal=sign for a scalar sign table. With no goal, fall back to signs for outer radicals. With section and variables use bounds or sign (default).", ["expression"], ["goal","section","variables"];
     "export_lean": "Generate a standalone Lean 4 proof candidate from a checked ordered-field claim or replayed certificate. Generation does not run Lean. Specify goal and left, plus right for comparisons.", ["goal","left"], ["right","certificate"];
     "verify_certificate": "Replay a certificate against a separately supplied LaTeX claim, intent and assumptions. Pass the returned claim fields and certificate. Use at for a value claim. Keep section and variables for a projected claim. For goal=derivation supply replay.claim fields and replay.certificate, then inspect accepted separately from certificate_valid. Other goals require left.", ["goal","certificate"], ["left","right","variables","at","section","submission"];
@@ -101,12 +101,14 @@ impl Spec {
                 ));
             }
         }
-        if !matches!(self.name, "verify_step" | "verify_chain")
+        if !can_export_derivation(self.name)
             && args["include"]
                 .as_array()
                 .is_some_and(|v| v.iter().any(|x| x == "derivation"))
         {
-            return Err(Error::Invalid("derivation output requires a step or chain"));
+            return Err(Error::Invalid(
+                "derivation output requires a step, chain or rewrite",
+            ));
         }
         let section = map.contains_key("section");
         let vars = map.contains_key("variables");
@@ -190,6 +192,13 @@ fn link() -> Value {
     )
 }
 
+fn can_export_derivation(tool: &str) -> bool {
+    matches!(
+        tool,
+        "verify_step" | "verify_chain" | "simplify" | "transform" | "differentiate"
+    )
+}
+
 fn submission() -> Value {
     let step = object(
         json!({
@@ -206,7 +215,15 @@ fn submission() -> Value {
         }),
         &["kind", "start", "steps"],
     );
-    json!({"type":"object","oneOf":[step,chain],"description":"Exact expanded input from replay.claim.submission, including every rule and dependency"})
+    let rewrite = object(
+        json!({
+            "kind":strings(&["rewrite"]),"goal":strings(&["strict","derivative"]),
+            "left":text("Expanded source"),"right":text("Expanded candidate"),
+            "guards":array(text("LaTeX predicate")),
+        }),
+        &["kind", "left", "right", "goal", "guards"],
+    );
+    json!({"type":"object","oneOf":[step,chain,rewrite],"description":"Exact expanded input from replay.claim.submission, including every rule and dependency"})
 }
 
 fn goals_for(tool: &str) -> Value {
@@ -251,7 +268,7 @@ fn property(key: &str, tool: &str) -> Value {
                 "steps",
                 "obligations",
             ];
-            if matches!(tool, "verify_step" | "verify_chain") {
+            if can_export_derivation(tool) {
                 parts.push("derivation");
             }
             array(strings(&parts))

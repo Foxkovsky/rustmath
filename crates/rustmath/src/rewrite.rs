@@ -17,7 +17,7 @@ pub struct RewriteCheck<P = Checked> {
     goal: Goal,
     domain: P,
     equality: Option<P>,
-    guards: Vec<String>,
+    submitted: Box<crate::Submission>,
 }
 
 impl<P: Verdict> RewriteCheck<P> {
@@ -51,7 +51,12 @@ impl<P: Verdict> RewriteCheck<P> {
             .and_then(|p| p.right())
     }
     pub fn guards(&self) -> &[String] {
-        &self.guards
+        self.submission().guards()
+    }
+
+    /// The original source, proposed value, operation and domain restrictions.
+    pub fn submission(&self) -> &crate::Submission {
+        &self.submitted
     }
 }
 
@@ -149,11 +154,11 @@ pub(crate) fn guarded<D: Space>(
     guards: &[&str],
     b: &mut Budget,
 ) -> Result<RewriteCheck<D::Proof>> {
-    let input = space.session().interpret(source, b)?;
-    let candidate = space.session().interpret(value, b)?;
+    let input = space.read(space.session(), source, b)?;
+    let candidate = space.read(space.session(), value, b)?;
     let guards = guards
         .iter()
-        .map(|s| space.session().interpret(s, b))
+        .map(|s| space.read(space.session(), s, b))
         .collect::<Result<Vec<_>>>()?;
     rewrite(space, goal, input, candidate, guards, b)
 }
@@ -166,16 +171,33 @@ fn rewrite<D: Space>(
     guards: Vec<Expr>,
     b: &mut Budget,
 ) -> Result<RewriteCheck<D::Proof>> {
+    if !matches!(goal, Goal::Strict | Goal::Derivative) {
+        return Err(Error::Invalid("expected a strict or derivative rewrite"));
+    }
     let before = defined(&input, b)?;
     let mut after = vec![defined(&candidate, b)?];
     after.extend(guards.iter().cloned());
     let restricted = fold(op::AND, &after, b)?;
-    let domain = space.establish(space.session(), Goal::Solutions, &[before, restricted], b)?;
+    let domains = [before, restricted];
+    let mut scoped = space.session().clone();
+    scoped.variable = space.target_for(&domains, b)?;
+    if goal == Goal::Derivative && scoped.variable.is_none() {
+        return Err(Error::Unsupported("derivative on a section"));
+    }
+    let domain = space.establish(&scoped, Goal::Solutions, &domains, b)?;
+    let submitted = Box::new(crate::Submission::Rewrite {
+        goal,
+        left: latex(&input, b)?,
+        right: latex(&candidate, b)?,
+        guards: guards
+            .iter()
+            .map(|x| latex(x, b))
+            .collect::<std::result::Result<_, _>>()?,
+    });
     let inhabited = domain
         .cells()
         .any(|(_, c)| c.admitted && c.left == State::True);
     let equality = if domain.status() == Status::Certified && inhabited {
-        let mut scoped = space.session().clone();
         for guard in &guards {
             scoped = scoped.assuming_expr(guard.clone(), b)?;
         }
@@ -183,14 +205,10 @@ fn rewrite<D: Space>(
     } else {
         None
     };
-    let guards = guards
-        .iter()
-        .map(|x| latex(x, b))
-        .collect::<std::result::Result<_, _>>()?;
     Ok(RewriteCheck {
         goal,
         domain,
         equality,
-        guards,
+        submitted,
     })
 }

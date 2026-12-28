@@ -110,6 +110,13 @@ permission to follow an edge.
    with the final answer independently, even after an earlier failure.
    Require exact exhaustion of the evidence under a shared budget.
 
+For a guarded rewrite or rational derivative, first compare the domain
+of the source with the domain of the proposed value restricted by all
+guards. This comparison uses only the original premises. If the domains
+agree and are inhabited, consume a second leaf under the guards for strict
+equality or the rational derivative. Otherwise a second leaf is surplus.
+A derivative on an empty source domain remains unresolved.
+
 The Rust graph interpreter constructs the obligations and composes their
 results. This part of the trust boundary is shared by production and replay.
 `math-cert` checks each real-line or section leaf against the reconstructed

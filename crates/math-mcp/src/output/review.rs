@@ -125,6 +125,7 @@ impl View {
         match r {
             rustmath::DerivationCheck::Step(s) => self.step(s, b),
             rustmath::DerivationCheck::Chain(c) => self.chain(c, b),
+            rustmath::DerivationCheck::Rewrite(r) => self.rewrite(r, b),
         }
     }
 
@@ -175,7 +176,10 @@ impl View {
     pub fn rewrite<P: Render>(&self, r: &RewriteCheck<P>, b: &mut Budget) -> Result<Value> {
         let domain = r.domain_check();
         let mut out = json!({"status":r.status(),"goal":r.goal(),"guards":r.guards(),
-            "value":r.value(),"domain_claim":domain.claim()});
+            "value":r.value(),"accepted":r.value().is_some(),"domain_claim":domain.claim()});
+        if self.show(Part::Derivation) {
+            self.attach(&mut out, domain.claim(), r.submission(), r.envelope(b)?, b)?;
+        }
         let full =
             self.show(Part::Obligations) || self.show(Part::Certificate) || self.show(Part::Cells);
         if let Some(region) = domain.region() {

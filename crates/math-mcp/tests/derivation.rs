@@ -127,3 +127,94 @@ fn omit_an_oversized_packet_without_losing_the_verdict() -> Result {
     assert!(r.get("replay").is_none());
     Ok(())
 }
+
+#[test]
+fn guarded_correction_carries_its_own_complete_domain() -> Result {
+    let mut c = Client::new()?;
+    let q = json!({"left":"x/x","right":"1","section":"xy=0","variables":["x","y"],
+       "review":"repair","include":["derivation"]});
+    let r = c.call("verify_step", q)?;
+    let repair = &r["repair"]["verification"];
+    let actual = packet(repair)?;
+    assert_eq!(actual["submission"]["kind"], "rewrite");
+    assert_eq!(actual["submission"]["guards"], repair["guards"]);
+    assert_eq!(
+        actual["certificate"]["leaves"]
+            .as_array()
+            .ok_or("no leaves")?
+            .len(),
+        2
+    );
+    let item = c.call("verify_certificate", actual.clone())?;
+    assert_eq!(item["accepted"], true);
+    assert_eq!(item["value"], "1");
+    assert_eq!(item["guards"], repair["guards"]);
+    let mut erased = actual;
+    erased["submission"]["guards"] = json!([]);
+    erased["certificate"]["submission"] = erased["submission"].clone();
+    c.invoke("verify_certificate", erased, true)?;
+    Ok(())
+}
+
+#[test]
+fn equality_refutation_and_empty_derivative_are_portable() -> Result {
+    let mut c = Client::new()?;
+    for (name, mut q, status, accepted) in [
+        (
+            "differentiate",
+            json!({"expression":"1/(1/x)"}),
+            "certified",
+            true,
+        ),
+        (
+            "simplify",
+            json!({"expression":"(x^2-2)/(x^2-2)"}),
+            "certified",
+            true,
+        ),
+        (
+            "differentiate",
+            json!({"expression":"1/(1/x)","candidate":"2","guards":[r"x\ne0"]}),
+            "disproved",
+            false,
+        ),
+        (
+            "differentiate",
+            json!({"expression":"1/(1/x)","candidate":"1","guards":["x>0"]}),
+            "disproved",
+            false,
+        ),
+        (
+            "differentiate",
+            json!({"expression":"1/(1/x)","assumptions":["x=0"]}),
+            "unknown",
+            false,
+        ),
+        (
+            "transform",
+            json!({"left":"x/x","right":"1","guards":["x>0"]}),
+            "disproved",
+            false,
+        ),
+    ] {
+        q["include"] = json!(["derivation"]);
+        let r = c.call(name, q)?;
+        assert_eq!(r["status"], status);
+        let call = packet(&r)?;
+        let copy = c.call("verify_certificate", call)?;
+        assert_eq!(copy["certificate_valid"], true);
+        assert_eq!(copy["accepted"], accepted);
+        for k in [
+            "value",
+            "status",
+            "goal",
+            "guards",
+            "domain_claim",
+            "reason",
+            "value_claim",
+        ] {
+            assert_eq!(copy[k], r[k], "{k}");
+        }
+    }
+    Ok(())
+}

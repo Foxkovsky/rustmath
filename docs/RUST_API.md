@@ -549,7 +549,8 @@ the coordinate list.
 
 ## Replaying a whole derivation
 
-`StepCheck` and `ChainCheck` expose the expanded LaTeX `submission()` and
+`StepCheck`, `ChainCheck` and `RewriteCheck` expose the expanded LaTeX
+`submission()` and
 `export(budget)`. Keep the question, interpretation, coordinate names,
 system and premises independently of the proof. A successful replay can
 reproduce a **rejection**. Inspect `accepted()` and the individual checks.
@@ -578,7 +579,26 @@ then `Section::verify_derivation_certificate`. The decoder compares the
 entire submitted graph, including the argument to each rule. Preserve
 its exact expanded spelling. Local definitions and functions are never
 invoked during replay. A corrected step or chain has its own submission
-and its own export. See the [proof boundary](CERTIFICATES.md#whole-derivation-replay).
+and its own export. A `Rewrite` submission retains both operands, the
+goal and all domain guards, even when the proposed replacement failed.
+For a rewrite `accepted()` requires a usable value. The empty partial
+function has no such value even when its domain comparison succeeded.
+
+```rust
+use rustmath::{DerivationCheck, Session};
+
+let s = Session::default();
+let b = &mut s.budget();
+let proposed = s.differentiate("1/(1/x)", b)?;
+let proof = proposed.export(b)?;
+let result = s.verify_derivation_certificate(proposed.submission(), &proof, b)?;
+assert!(result.accepted());
+assert!(matches!(result, DerivationCheck::Rewrite(r)
+    if r.value() == Some("1") && !r.guards().is_empty()));
+# Ok::<(), rustmath::Error>(())
+```
+
+See the [proof boundary](CERTIFICATES.md#whole-derivation-replay).
 
 ## Resources and snapshots
 

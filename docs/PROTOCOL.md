@@ -199,7 +199,8 @@ A certificate for the endpoint alone cannot establish intermediate steps.
 
 ## Replaying a whole derivation
 
-Request `include: ["derivation"]` with `verify_step` or `verify_chain`.
+Request `include: ["derivation"]` with `verify_step`, `verify_chain`,
+`simplify`, `transform` or `differentiate`.
 The response contains one `replay` object for the submission. A verified
 replacement step or corrected chain has a separate
 `repair.verification.replay`. For example, submit the following comparison.
@@ -224,6 +225,12 @@ session handle. For `goal="derivation"` the inputs are in `submission`.
 The replay returns `certificate_valid=true` and `accepted=false` in this
 example. The checked replacement reason yields `accepted=true` in its own
 replay. A malformed or mismatched proof is a tool error.
+
+For a transformation the submission has `kind="rewrite"` and contains
+the expanded source, candidate, goal and all guards. A certificate can
+establish a failed domain comparison by itself. A usable value requires
+a second check of equality or the derivative. The field `accepted` is
+false whenever the value is absent. Keep `guards` with any usable value.
 
 With `derivation` selected, even `detail="proof"` omits the separate
 leaf certificates unless `include` also lists `certificate`. Large graphs
