@@ -257,6 +257,9 @@ pub(crate) fn check_answer(
             Answer::SystemSolution { .. } => None,
             _ => Some(VerifyFailure::SystemRankMismatch),
         },
+        Obligation::NonlinearSystemProof if last.kind != crate::ast::StepKind::Conclusion => {
+            Some(VerifyFailure::NonlinearTupleMismatch)
+        }
         Obligation::NonlinearSystemProof => match answer {
             Answer::SolutionTuples { .. } | Answer::NoSolution { .. } => None,
             _ => Some(VerifyFailure::NonlinearTupleMismatch),

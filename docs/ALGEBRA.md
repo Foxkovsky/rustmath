@@ -405,6 +405,32 @@ on the original matrix. Discard components with a unit gcd. For
 example `ty+1=ty+1+t³=0` has no finite point, whereas `ty²+y=ty²+y+t=0`
 has `(0,0)` despite the same loss of leading coefficients.
 
+### Real scales of binary forms
+
+The legacy plane solver reduces `A(x,y)=c, B(x,y)=k` for two homogeneous
+forms of the same degree `d` and `(c,k)≠(0,0)`. For `x≠0` put `t=y/x` and
+`z=x^d`. Project the two rows `A(1,t)z−c` and `B(1,t)z−k`. Each surviving
+direction determines one nonzero `z`. For `x=0` solve the two scalar
+conditions on `y^d` from the coefficients of `y^d`. This axis can contain
+all the solutions even when the projection polynomial is constant.
+
+To take a real root in a quadratic field, extract principal square roots
+until the remaining exponent `m` is odd. For an irrational value `q`,
+any quadratic `r` with `r^m=q` must generate the field of `q`. Write `s`
+for its conjugate and `p=rs`. Then `p^m=Norm(q)`. The rational trace
+`u=r+s` is a root of `T_m(u)−Tr(q)` where `T_0=2`, `T_1=u` and
+`T_j=u T_{j−1}−p T_{j−2}`. Recover the radical coefficient from
+`u²−4p` and its sign from the order of the conjugates. Check the power
+exactly. A positive even power admits both signs.
+
+The independent checker chooses `c≠0` by interchanging rows when necessary.
+It computes `D=k A(1,t)−c B(1,t)`. For nonzero `D`, delete the common
+factor with `A(1,t)` from the square-free part of `D`. The result describes
+exactly the finite slopes with a scale. Check the proposed slopes by
+substitution and a Sturm count. Count real lifts by parity and the sign
+of the scale, including the omitted axis. The submitted tuples must be
+distinct, satisfy both original equations and exhaust this count.
+
 ## Row reduction and determinant
 
 The same column stream gives the unique reduced row echelon form.

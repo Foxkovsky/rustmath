@@ -176,6 +176,14 @@ linear factors by substitution and exact division, and retains unresolved
 cofactors. This is a separate algorithm from version 2 independent replay
 in `math-cert`. A successful old trace keeps the `Verified` designation.
 
+Two homogeneous forms of equal degree 2 through 8 with a nonzero
+right side now share [one direction reduction](ALGEBRA.md#real-scales-of-binary-forms).
+It replaces the separate symmetric cubic, quartic difference and
+paired monomial rules and their matching verifiers. It requires a finite
+projection and exact representable slopes and real coordinates. Failure
+to extract a real scale leaves this route undecided. Two zero right
+sides and a common curve require other methods.
+
 Four legacy paths for parameter extrema now share a polynomial projection.
 A system can determine one coordinate by a linear pivot and leave a
 quadratic in the other. Both pivot coefficients must be nonzero constants.

@@ -8,10 +8,14 @@ use crate::ast::{
     Answer, BaseSet, Completeness, Confidence, Constraint, Expr, Obligation, Opts, RelOp,
     StepDetail, StepKind, SubProof, SubProofRole, SymbolId,
 };
-use crate::canon::canon;
+use crate::canon::{QuadSurd, canon};
 use crate::num::Rat;
 use crate::poly::multivar::MultiPoly;
 use crate::poly::unipoly::UniPoly;
+use crate::poly::{
+    algebra_bridge::{GraphSearch, PlaneProjection},
+    planar::Dense,
+};
 
 use super::kernels::{KernelOutcome, outcome};
 use super::m2_sys_nonlinear_ext2::{Tuple, tuple_satisfies};
@@ -135,7 +139,7 @@ fn guards_ok(guards: &[Constraint], t: &Tuple) -> bool {
     })
 }
 
-fn build_outcome(
+pub(super) fn build_outcome(
     sub_sol: crate::ast::Solution,
     keep: &SymbolId,
     guards: Vec<Constraint>,
@@ -380,4 +384,41 @@ fn unipoly_gcd(mut a: UniPoly, mut b: UniPoly) -> Option<UniPoly> {
         b = r;
     }
     Some(a)
+}
+
+pub(super) fn project(
+    search: &mut GraphSearch,
+    rows: &[Dense],
+    coordinate: &SymbolId,
+) -> Option<(PlaneProjection, crate::ast::Solution, Vec<QuadSurd>)> {
+    let proj = search.project(rows)?;
+    let eq = canon(&Expr::rel(
+        RelOp::Eq,
+        proj.polynomial.to_expr(coordinate),
+        Expr::int(0),
+    ))
+    .ok()?;
+    let opts = if eq.free_symbols().is_empty() {
+        Opts::new()
+    } else {
+        Opts::new().with_target_var(coordinate.clone())
+    };
+    let proof = crate::solve(&eq, &opts).ok()?;
+    if proof.confidence != Confidence::Proved {
+        return None;
+    }
+    let values = match &proof.answer {
+        Answer::RootSet {
+            roots,
+            completeness: Completeness::Complete,
+        } => roots
+            .iter()
+            .map(|r| QuadSurd::try_from_expr(&r.expr).ok().flatten())
+            .collect::<Option<Vec<_>>>()?,
+        Answer::NoSolution {
+            base_set: BaseSet::Real,
+        } => vec![],
+        _ => return None,
+    };
+    Some((proj, proof, values))
 }

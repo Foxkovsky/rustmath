@@ -200,6 +200,32 @@ measurement.
 | Second | Full reduction | 16.268 ms | 765.990 ms | 193,791,168 |
 | Second | Penultimate column | 8.824 ms | 76.907 ms | 22,665,744 |
 
+### Homogeneous plane systems
+
+Three independent seeds `0x170DEC9`, `0x40B91A` and `0x17ED31` gave
+350 trials each of symmetric cubics, quartic differences, paired
+monomials, rational directions and quadratic directions. For the last
+two groups, prescribe `X^d` and factors in `Y/X`, then mix both the
+coordinates and the equations by invertible integer matrices. Invert
+the coordinate matrix on the known points for the exact reference.
+The final seed changes both the matrices and the possible radicals.
+Each comparison checks the full set of ordered pairs, including empty
+answers and duplicate rejection. Trials can repeat a system.
+
+| Input group | Previous verified | Shared directions | Ordered pairs |
+| --- | ---: | ---: | ---: |
+| Development | 515/700 | 700/700 | 1,403 |
+| Held out | 517/700 | 700/700 | 1,425 |
+| Additional matrices | 250/350 | 350/350 | 698 |
+
+A first cut lost two systems where all solutions have `x=0`. Both
+now exercise a constant affine projection in the regression suite.
+Truncating the proof after elimination used to admit a false empty
+answer. A conclusion must establish the count, even if every submitted
+point satisfies both equations. The legacy source tree, including
+local unit tests, went from 415,294 to 414,493 lines. The independent
+7,941-input comparison retained all 6,758 verified answers.
+
 ## Real root isolation
 
 Seed `0x15A5D3C` covered 1,356 lists of polynomials. These included

@@ -192,7 +192,6 @@ mod m2_sys_homog;
 mod m2_sys_nonlinear;
 mod m2_sys_nonlinear_atoms;
 mod m2_sys_nonlinear_atoms_rw;
-mod m2_sys_nonlinear_ext;
 mod m2_sys_nonlinear_ext2;
 mod m2_sys_nonlinear_forms;
 mod m2_sys_nonlinear_steps;

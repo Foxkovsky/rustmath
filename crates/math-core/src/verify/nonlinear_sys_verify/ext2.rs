@@ -25,10 +25,13 @@ pub(super) type Tuple = BTreeMap<SymbolId, Expr>;
 pub(super) fn check(ctx: &VerificationContext<'_>, step: &Step) -> Option<()> {
     let vars: &[SymbolId; 2] = ctx.target_vars.try_into().ok()?;
     let rows = equations(ctx.original_problem).ok()?;
-    if ctx.active_domain.base_set != BaseSet::Real
-        || ctx.original_problem.depth() > 24
-        || ctx.original_problem.node_count() > 160
-    {
+    if ctx.active_domain.base_set != BaseSet::Real {
+        return None;
+    }
+    if super::homog::check(ctx, step, rows, vars).is_some() {
+        return Some(());
+    }
+    if ctx.original_problem.depth() > 24 || ctx.original_problem.node_count() > 160 {
         return None;
     }
     if step.after == *ctx.original_problem {
@@ -40,7 +43,6 @@ pub(super) fn check(ctx: &VerificationContext<'_>, step: &Step) -> Option<()> {
             .or_else(|| super::trans::check_trans(ctx, step, rows, uv_rows, vars));
     }
     check_isolated_subst(ctx, step, rows, vars)
-        .or_else(|| super::homog::check(ctx, step, rows, vars))
         .or_else(|| super::resultant::check(ctx, step, rows, vars))
 }
 

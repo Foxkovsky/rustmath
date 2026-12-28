@@ -6,6 +6,7 @@ use crate::ast::{
     Answer, BaseSet, Completeness, Confidence, Expr, RelOp, Step, StepDetail, SubProofRole,
     SymbolId,
 };
+use crate::canon::surd::QuadSurd;
 use crate::num::Rat;
 use crate::poly::multivar::MultiPoly;
 use crate::poly::unipoly::UniPoly;
@@ -114,7 +115,7 @@ fn verify_y_fibers(
     Some(out)
 }
 
-fn eq_unipoly(e: &Expr, var: &SymbolId) -> Option<UniPoly> {
+pub(super) fn eq_unipoly(e: &Expr, var: &SymbolId) -> Option<UniPoly> {
     let Expr::Rel(RelOp::Eq, l, r) = e else {
         return None;
     };
@@ -297,4 +298,31 @@ fn unipoly_gcd(mut a: UniPoly, mut b: UniPoly) -> Option<UniPoly> {
         b = r;
     }
     None
+}
+
+pub(super) fn checked_roots(step: &Step, x: &SymbolId, p: &UniPoly) -> Option<Vec<QuadSurd>> {
+    let Some(StepDetail::SubProof(proof)) = &step.detail else {
+        return None;
+    };
+    if step.before != step.after
+        || step.args != [Expr::Symbol(x.clone())]
+        || proof.problem != step.after
+        || proof.role != SubProofRole::SystemEliminated
+        || proof.confidence != Confidence::Proved
+        || proof.domain.base_set != BaseSet::Real
+        || !proof.domain.constraints.is_empty()
+        || (proof.target_vars != std::slice::from_ref(x)
+            && !(proof.target_vars.is_empty() && p.degree() == Some(0)))
+    {
+        return None;
+    }
+    super::projection::check_roots(&proof.answer, p)?;
+    match &proof.answer {
+        Answer::RootSet { roots, .. } => roots
+            .iter()
+            .map(|r| crate::verify::exact_eval::constant_expr_value(&r.expr))
+            .collect(),
+        Answer::NoSolution { .. } => Some(Vec::new()),
+        _ => None,
+    }
 }

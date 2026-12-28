@@ -411,3 +411,6 @@ fn symbolic_vieta_requires_the_actual_pair_and_both_calculations() {
     tuples.push(tuples[0].clone());
     assert!(!verify(&repeated).passed());
 }
+
+#[path = "nonlinear_systems/directions.rs"]
+mod directions;

@@ -33,11 +33,30 @@ use super::obligations::VerificationContext;
 use super::tcb_gates_v3::nonlinear_tuple_gate_ok;
 use super::{eval, exact_eval};
 
+// These rules determine necessary equations. Only the subsequent
+// solve or back substitution can establish completeness.
+fn is_reduction(step: &Step) -> bool {
+    matches!(
+        step.rule.as_str(),
+        "kernel_eliminate_variable"
+            | "sys_nonlinear_subst"
+            | "sys_nonlinear_symmetric"
+            | "sys_nonlinear_elim"
+            | "sys_nonlinear_no_solution"
+    )
+}
+
 /// Checks a `NonlinearSystemProof` obligation.
 pub(crate) fn check(
     ctx: &VerificationContext<'_>,
     step: &Step,
 ) -> Result<Confidence, VerifyFailure> {
+    if is_reduction(step)
+        && (step.kind != crate::ast::StepKind::Transform
+            || matches!(step.detail, Some(crate::ast::StepDetail::SubProof(_))))
+    {
+        return Err(VerifyFailure::NonlinearTupleMismatch);
+    }
     if ctx
         .original_problem
         .free_symbols()

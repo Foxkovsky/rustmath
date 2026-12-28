@@ -3,7 +3,7 @@
 
 use super::{UniPoly as U, planar::Dense};
 use crate::ast::Unsupported;
-use crate::canon::eval::to_unsupported;
+use crate::canon::{QuadSurd, eval::to_unsupported};
 use crate::num::{Int, Rat};
 use math_algebra::{Budget, Poly, Q};
 
@@ -266,4 +266,51 @@ pub(crate) fn rank_profile(a: &[Vec<U>]) -> Result<Family<usize>, Unsupported> {
         regular: profile.generic,
         exceptions,
     })
+}
+
+/// Eliminate the first indeterminate and retain the equation of every
+/// specialized fiber, including zero on a vertical component.
+pub(crate) struct PlaneProjection {
+    pub polynomial: U,
+    fibers: Vec<(U, Dense)>,
+}
+
+impl PlaneProjection {
+    pub(crate) fn at(&self, t: &QuadSurd) -> Option<Vec<QuadSurd>> {
+        for (f, g) in &self.fibers {
+            if f.eval_surd(t).ok()?.is_zero() {
+                return g.eval_param(t);
+            }
+        }
+        None
+    }
+}
+
+impl GraphSearch {
+    pub(crate) fn project(&mut self, rows: &[Dense]) -> Option<PlaneProjection> {
+        let b = &mut self.0;
+        let f = rows
+            .iter()
+            .map(|r| {
+                r.coeffs
+                    .iter()
+                    .map(|c| lift_poly(c, b))
+                    .collect::<Result<Vec<_>, _>>()
+            })
+            .collect::<Result<Vec<_>, _>>()
+            .ok()?;
+        let result = math_algebra::project_y(&f, b).ok()??;
+        let polynomial = lower_poly(&result.eliminant).ok()?;
+        let mut fibers = Vec::new();
+        for part in result.fibers {
+            let values = part
+                .equation
+                .iter()
+                .map(lower_poly)
+                .collect::<Result<Vec<_>, _>>()
+                .ok()?;
+            fibers.push((lower_poly(&part.modulus).ok()?, Dense::from_coeffs(values)));
+        }
+        Some(PlaneProjection { polynomial, fibers })
+    }
 }
