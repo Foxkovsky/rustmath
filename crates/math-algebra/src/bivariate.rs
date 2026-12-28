@@ -99,7 +99,7 @@ fn extract(mut f: &[Poly], search: Search, b: &mut Budget) -> Result<PartialLine
     )?;
     let mut residual = f.to_vec();
     let primitive = primitive(f, a, b)?;
-    let mut factors = candidates(primitive.as_deref().unwrap_or(f), search, b)?;
+    let mut factors = candidates(primitive.as_ref().map_or(f, |(_, g)| g), search, b)?;
     for factor in &mut factors {
         let upper = factor.multiplicity;
         factor.multiplicity = 0;
@@ -135,7 +135,7 @@ pub fn split_linear_in_y(f: &[Poly], b: &mut Budget) -> Result<Option<LinearFact
 /// Remove vertical content before determining a Taylor order. The
 /// division check still uses the original coefficients and returns the
 /// full residual including the scalar and multiplicities.
-fn primitive(f: &[Poly], a: &Poly, b: &mut Budget) -> Result<Option<Vec<Poly>>> {
+fn primitive(f: &[Poly], a: &Poly, b: &mut Budget) -> Result<Option<(Poly, Vec<Poly>)>> {
     if f.len() <= 2 || a.is_constant() {
         return Ok(None);
     }
@@ -151,7 +151,7 @@ fn primitive(f: &[Poly], a: &Poly, b: &mut Budget) -> Result<Option<Vec<Poly>>> 
     f.iter()
         .map(|p| p.exact_div(&common, b))
         .collect::<Result<Vec<_>>>()
-        .map(Some)
+        .map(|g| Some((common, g)))
 }
 
 fn candidates(f: &[Poly], search: Search, b: &mut Budget) -> Result<Vec<LinearFactor>> {
@@ -361,4 +361,57 @@ fn lift(f: &[Poly], a: &Poly, search: Search, b: &mut Budget) -> Result<Vec<Line
         }
     }
     Ok(roots)
+}
+
+/// Return one product across both orientations. Keep the vertical
+/// content in x before swapping the variables of the residual. Factors
+/// linear in both coordinates always belong to the first pass.
+pub fn split_graphs(f: &[Poly], b: &mut Budget) -> Result<Option<crate::GraphProduct<Poly>>> {
+    let PartialLinearFactors {
+        mut residual,
+        factors,
+    } = extract_linear_in_y(f, b)?;
+    let (coefficient, reverse) = if residual.len() <= 1 {
+        (residual.pop().unwrap_or_else(Poly::zero), vec![])
+    } else {
+        let a = residual.last().ok_or(Error::Invariant("no residual"))?;
+        let (c, r) = primitive(&residual, a, b)?.unwrap_or_else(|| (Poly::one(), residual));
+        let Some(inverse) = split_linear_in_y(&transpose(&r, b)?, b)? else {
+            return Ok(None);
+        };
+        // Any remaining content in y would describe extra horizontal
+        // components. Only a nonzero scalar can be folded back into C(x).
+        let [scale] = inverse.content.coefficients() else {
+            return Ok(None);
+        };
+        (c.scale(scale, b)?, inverse.factors)
+    };
+    Ok(Some(crate::GraphProduct {
+        coefficient,
+        factors,
+        reverse,
+    }))
+}
+
+fn transpose(f: &[Poly], b: &mut Budget) -> Result<Vec<Poly>> {
+    let n = f
+        .iter()
+        .map(|p| p.coefficients().len())
+        .max()
+        .unwrap_or_default();
+    let cells = n.checked_mul(f.len()).ok_or(Resource::Memory)?;
+    b.work(u64::try_from(cells).map_err(|_| Resource::Operations)?)?;
+    b.reserve(n.saturating_mul(size_of::<Poly>()))?;
+    b.reserve(cells.saturating_mul(2 * size_of::<Q>()))?;
+    for p in f {
+        copied(p.coefficients(), b)?;
+    }
+    let mut columns = Vec::with_capacity(n);
+    for i in 0..n {
+        b.check()?;
+        columns.push(Poly::from_coefficients(
+            f.iter().map(|p| p.coefficient(i)).collect(),
+        ));
+    }
+    Ok(columns)
 }

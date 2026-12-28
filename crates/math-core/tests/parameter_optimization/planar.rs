@@ -79,7 +79,7 @@ fn exact(q: &str, want: Expr) -> Result<Solution> {
     assert_eq!(trace.answer, Answer::Expr(want), "{q}");
     assert_eq!(trace.steps.len(), 1);
     let step = &trace.steps[0];
-    assert_eq!(step.args.len(), 2, "{q}");
+    assert!(step.args.len() == 2 || step.args.len() >= 4, "{q}");
     assert_eq!(step.rule.as_str(), "opt_extremum_cert");
     assert_eq!(trace.confidence, math_core::Confidence::Proved);
     Ok(trace)
@@ -113,7 +113,7 @@ fn a_vertical_component_can_win_tie_or_be_cut_away() -> Result {
     ] {
         let q = curves("max", factors, "y", "{<=({y},{3})},");
         let s = exact(&q, Expr::int(3))?;
-        assert_eq!(s.steps[0].args, [Expr::int(1), Expr::int(3)]);
+        assert_eq!(&s.steps[0].args[..2], &[Expr::int(1), Expr::int(3)]);
         exact(&curves("max", factors, "y", "{!=({x},{1})},"), Expr::int(2))?;
         exact(&curves("max", factors, "(x-1)y", ""), Expr::int(2))?;
         exact(
@@ -155,7 +155,7 @@ fn irrational_extremum_and_its_conjugate_are_different() -> Result {
     let q = curves("min", "y", "x^3-6*x", "");
     let r = Expr::func(math_core::FuncKind::Sqrt, vec![Expr::int(2)]);
     let mut trace = exact(&q, Expr::mul(vec![Expr::int(-4), r.clone()]))?;
-    assert_eq!(trace.steps[0].args, [r.clone(), Expr::int(0)]);
+    assert_eq!(&trace.steps[0].args[..2], &[r.clone(), Expr::int(0)]);
     trace.steps[0].args[0] = Expr::mul(vec![Expr::int(-1), r]);
     assert!(!verify(&trace).passed());
     Ok(())
@@ -265,5 +265,92 @@ fn a_new_pole_or_coordinate_cannot_be_cancelled_before_checking() -> Result {
     let piece = curves("max", "(x-1)(y-x)", "y", "{!=({x},{1})},");
     let proof = exact(&piece, Expr::int(2))?;
     super::reject_substitution(&proof, &curves("max", "(x-1)(y-x)", "y", ""))?;
+    Ok(())
+}
+
+const SQUARE: &str = "{<=({x},{1})},{>=({y},{0})},{<=({y},{1})},";
+const PAIR: &str = "x*y-y^3-x^3+x^2*y^2";
+
+#[test]
+fn expanded_branches_can_require_opposite_coordinates() -> Result {
+    // On y=x² the difference x−y ranges from zero to 1/4. The
+    // other component exchanges x and y, even after reordering terms.
+    for p in [
+        PAIR,
+        "(y-x^2)*(x-y^2)",
+        "2*x^3+2*y^3-2*x*y-2*x^2*y^2",
+        "(x^2+1)*(y-x^2)^2*(x-y^2)",
+    ] {
+        for (m, v, a, b) in [("max", 1, 2, 4), ("min", -1, 4, 2)] {
+            let q = curves(m, p, "x-y", SQUARE);
+            let trace = solve(&q).map_err(|why| format!("{q}: {why}"))?;
+            assert_eq!(trace.answer, Answer::Expr(Expr::rat(v, 4)));
+            assert_eq!(
+                &trace.steps[0].args[..2],
+                &[Expr::rat(1, a), Expr::rat(1, b)]
+            );
+        }
+        let q = curves("max", p, "(x-y)^2", SQUARE);
+        assert_eq!(solve(&q)?.answer, Answer::Expr(Expr::rat(1, 16)));
+    }
+    Ok(())
+}
+
+#[test]
+fn the_equation_must_be_exhausted_and_its_witness_admissible() -> Result {
+    let q = curves("max", PAIR, "x-y", SQUARE);
+    let s = solve(&q)?;
+    let args = &s.steps[0].args;
+    // Two coordinates, the source row and two distinct factors.
+    assert_eq!(args.len(), 5);
+    for i in 2..5 {
+        let mut bad = s.clone();
+        bad.steps[0].args.remove(i);
+        assert!(!verify(&bad).passed());
+    }
+    for p in ["0", "1", "z+1", "y+x^2", "x^2+y^2", "x-1", "y-1"] {
+        let mut bad = s.clone();
+        bad.steps[0].args[3] = parse(&format!("{{{p}}}"))?;
+        assert!(!verify(&bad).passed());
+    }
+    for eq in ["y=-x^2", "x=y^2+y", "z=x^2", "x=x", "x=y^2*z^0"] {
+        let mut bad = s.clone();
+        bad.steps[0].args[3] = parse(&format!("{{{eq}}}"))?;
+        assert!(!verify(&bad).passed());
+    }
+    let mut wrong_row = s.clone();
+    wrong_row.steps[0].args[2] = Expr::int(0);
+    assert!(!verify(&wrong_row).passed());
+    let mut repeated = s.clone();
+    repeated.steps[0].args[3] = args[4].clone();
+    assert!(!verify(&repeated).passed());
+    for tail in ["(x^2-2)", "(y-3)^2", "(x*y-1)", "0"] {
+        // The extra component can have roots outside the region.
+        // Even then it needs to be covered in this factor certificate.
+        super::reject_substitution(
+            &s,
+            &curves("max", &format!("({PAIR})*{tail}"), "x-y", SQUARE),
+        )?;
+    }
+    let cut = curves(
+        "max",
+        PAIR,
+        "x-y",
+        &format!("{SQUARE}{{!=({{2*x}},{{1}})}},"),
+    );
+    super::reject_substitution(&s, &cut)?;
+    assert!(solve_with_report(&parse(&cut)?, &Opts::default()).is_err());
+    Ok(())
+}
+
+#[test]
+fn an_expanded_vertical_component_can_carry_the_unique_optimizer() -> Result {
+    let p = "x*y-x^3-y+x^2";
+    let q = curves("max", p, "y", "{<=({y},{6})},");
+    let s = solve(&q)?;
+    assert_eq!(s.answer, Answer::Expr(Expr::int(6)));
+    assert_eq!(&s.steps[0].args[..2], &[Expr::int(1), Expr::int(6)]);
+    let cut = curves("max", p, "y", "{!=({x},{1})},");
+    assert_eq!(solve(&cut)?.answer, Answer::Expr(Expr::int(4)));
     Ok(())
 }

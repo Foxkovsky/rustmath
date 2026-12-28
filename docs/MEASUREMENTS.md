@@ -294,6 +294,32 @@ Median extraction time was 679 µs and the 95th percentile was 11,295 µs.
 A separate regression exhausts the operation budget one unit before
 completion and requires an explicit resource error.
 
+## Products with both graph orientations
+
+Seed `0x1b6807ca` produced 1,211 expanded polynomials with optional
+powers, vertical lines, shared poles, added terms and nonlinear
+residuals. Independent rational factorization in `SymPy` agreed on
+all 965 complete products and 246 refusals. Of the complete products,
+923 required both orientations. The 1,691 direct and 1,332 reverse
+factors all matched, including their multiplicities and the residual
+coefficient. The median time was 906 µs and the 95th percentile was
+7,973 µs for the release build.
+
+A second generator with seed `0x70d8e041` used
+`(v−u²)^m(u−v²)^n=0` in `[0,1]²`. It applied affine translations
+and independent positive scales `h,k`, permuted the bounds, moved
+terms across the equality and expanded the products. On one arc
+`u−v=u(1−u)`, on the other `u−v=−v(1−v)`. Hence the largest absolute
+difference is `1/4` at `(1/2,1/4)` and `(1/4,1/2)`. The objective
+`hk(u−v)` tests the sign and scale. Squaring it tests ties and the
+effect of deleting one or both optimizers. Other cases included
+removing the endpoints and adding horizontal or vertical components.
+
+The legacy engine matched all 1,001 attained values and declined
+all 429 unattained extrema. The earlier 2,028 planar cases also
+passed. The 7,941 historical outcomes were unchanged, including
+6,758 accepted by the legacy verifier.
+
 ## Questions on products of graphs
 
 A release run with seed `0xe66106a` compared 54 products of two to four

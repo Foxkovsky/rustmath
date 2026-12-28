@@ -14,7 +14,6 @@ pub(crate) struct Problem {
     /// Absolute value of a polynomial is supported on equality graphs.
     pub absolute: bool,
     pub conditions: Vec<(RelOp, M)>,
-    pub factors: Vec<M>,
 }
 
 fn diff(l: &Expr, r: &Expr) -> Option<M> {
@@ -22,33 +21,6 @@ fn diff(l: &Expr, r: &Expr) -> Option<M> {
         .ok()??
         .checked_sub(&M::from_expr(r).ok()??)
         .ok()
-}
-
-fn factors(e: &Expr) -> Option<Vec<M>> {
-    if !matches!(e, Expr::Mul(_) | Expr::Pow(..)) {
-        return None;
-    }
-    // An identically zero product is a tautology. Removing zero factors
-    // would incorrectly restrict the original domain.
-    let mut polys = Vec::new();
-    let mut terms = e.product_factors();
-    while let Some(t) = terms.pop() {
-        // Totality was checked on the complete equation before splitting.
-        if let Expr::Pow(base, n) = t
-            && matches!(n.as_ref(), Expr::Int(k) if k.is_positive())
-        {
-            terms.extend(base.product_factors());
-            continue;
-        }
-        let p = M::from_expr(t).ok()??;
-        if p.is_zero() {
-            return None;
-        }
-        if p.as_constant().is_none() && !polys.contains(&p) {
-            polys.push(p);
-        }
-    }
-    (!polys.is_empty()).then_some(polys)
 }
 
 fn objective(e: &Expr) -> Option<(M, bool)> {
@@ -225,7 +197,6 @@ impl Problem {
         }
         let (objective, absolute) = objective(target)?;
         let mut conditions = Vec::new();
-        let mut split = None;
         for row in rows {
             let Expr::Rel(op, l, r) = row else {
                 return None;
@@ -233,34 +204,7 @@ impl Problem {
             if !row.free_symbols().iter().all(in_plane) {
                 return None;
             }
-            let p = diff(l, r)?;
-            if *op == RelOp::Eq && split.is_none() && !p.is_zero() {
-                let parts = if M::from_expr(r).ok()??.is_zero() {
-                    factors(l)
-                } else if M::from_expr(l).ok()??.is_zero() {
-                    factors(r)
-                } else {
-                    None
-                };
-                if let Some(fs) = parts {
-                    split = Some(fs);
-                    continue;
-                }
-            }
-            conditions.push((*op, p));
-        }
-        // A single linear pivot covers the equation globally, even if
-        // another condition is nonlinear or strict.
-        if split.is_none()
-            && let Some(i) = conditions.iter().position(|(op, p)| {
-                *op == RelOp::Eq
-                    && vars.iter().any(|s| {
-                        p.degree_in(s) == 1
-                            && p.coeffs_in(s).get(&1).and_then(M::as_constant).is_some()
-                    })
-            })
-        {
-            split = Some(vec![conditions.remove(i).1]);
+            conditions.push((*op, diff(l, r)?));
         }
         Some(Self {
             vars,
@@ -268,7 +212,6 @@ impl Problem {
             objective,
             absolute,
             conditions,
-            factors: split.unwrap_or_default(),
         })
     }
 

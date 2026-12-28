@@ -74,6 +74,33 @@ addresses irreducible factors of higher degree. The linear case here
 needs no subset recombination. This computation proposes factors only.
 Original domains and coverage require independent replay.
 
+## Products in two orientations
+
+`split_graphs` accepts either orientation in a single identity
+
+```text
+F(x,y) = C(x) ∏ (vᵢ(x)y − uᵢ(x))^(mᵢ) ∏ (pⱼ(y)x − qⱼ(y))^(nⱼ).
+```
+
+Extract all linear factors in `y`. Separate the content in `x` of the
+remaining array before transposing it. A full split of the primitive
+remainder in `x` must have constant content in `y`. Multiply that scalar
+into `C`. This keeps vertical lines in `C` and assigns every bilinear
+factor to the first group. For example, `(xy−1)(x−y²)` has the graphs
+`y=1/x` and `x=y²`. The pole of the first graph leaves `(0,0)` on
+the second. An extra `y²−2` would leave two horizontal lines requiring
+a different argument.
+
+The legacy planar optimizer accepts polynomial graphs in either direction
+and rational vertical lines. It stores the chosen equality index and
+one equation per distinct graph after the two witness coordinates.
+The verifier independently checks the point against every original row,
+then divides the chosen polynomial by each proposed factor as many times
+as possible in sparse graded lexicographic order. Each factor must divide
+at least once. A nonzero univariate remainder must have zero real roots
+by Sturm's theorem. Each graph retains every other condition. The
+verification path imports no search adapter.
+
 ## Column elimination
 
 `ColumnBasis` accepts vectors over the rationals one at a time. It keeps

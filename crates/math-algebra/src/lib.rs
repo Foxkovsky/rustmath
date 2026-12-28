@@ -9,7 +9,8 @@ mod algebraic;
 pub use algebraic::ExactReal;
 mod bivariate;
 pub use bivariate::{
-    LinearFactor, LinearFactors, PartialLinearFactors, extract_linear_in_y, split_linear_in_y,
+    LinearFactor, LinearFactors, PartialLinearFactors, extract_linear_in_y, split_graphs,
+    split_linear_in_y,
 };
 mod columns;
 mod linear;

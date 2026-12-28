@@ -4,9 +4,13 @@ use crate::{Binary, Budget, Error, Fraction, LinearFactor, Poly, Q, Result, spli
 use math_kernel::Resource;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct GraphProduct {
-    pub coefficient: Fraction,
+pub struct GraphProduct<T = Fraction> {
+    /// Scalar or rational function of the original parameter x.
+    pub coefficient: T,
+    /// Factors A(x)y − B(x).
     pub factors: Vec<LinearFactor>,
+    /// Factors P(y)x − Q(y) of degree at least two in y.
+    pub reverse: Vec<LinearFactor>,
 }
 
 /// Recover a candidate graph product from values at successive integers.
@@ -46,6 +50,7 @@ pub fn split_samples(values: &[Fraction], b: &mut Budget) -> Result<Option<Graph
     Ok(Some(GraphProduct {
         coefficient,
         factors: split.factors,
+        reverse: vec![],
     }))
 }
 

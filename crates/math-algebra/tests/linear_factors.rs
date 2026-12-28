@@ -299,3 +299,60 @@ fn the_partial_search_reports_exhaustion_instead_of_a_truncated_factor_list() ->
     );
     Ok(())
 }
+
+#[test]
+fn the_two_orientations_have_a_single_vertical_content() -> Result<()> {
+    use math_algebra::split_graphs;
+    let x = Poly::variable();
+    for c in [
+        p(&[-3]),
+        p(&[1, 0, 1]),
+        p(&[-12, 12, -3]),
+        p(&[0, 0, 0, -4]),
+    ] {
+        let b = &mut Budget::new(Limits::BATCH);
+        // F=C(x)(xy−1)²(y−x²)((y²+1)x−(y−1)).
+        let direct = [
+            root(Poly::one(), x.clone(), 2),
+            root(p(&[0, 0, 1]), Poly::one(), 1),
+        ];
+        let g = vec![p(&[1, 1]).mul(&c, b)?, c.neg(b)?, x.mul(&c, b)?];
+        let f = multiply(g, &direct, b)?;
+        let mixed = split_graphs(&f, b)?.ok_or(Error::Invariant("no mixed split"))?;
+        assert_eq!(mixed.coefficient, c);
+        assert!(direct.into_iter().all(|r| mixed.factors.contains(&r)));
+        assert_eq!(mixed.factors.len(), 2);
+        assert_eq!(mixed.reverse, vec![root(p(&[-1, 1]), p(&[1, 0, 1]), 1)]);
+    }
+    Ok(())
+}
+
+#[test]
+fn a_reverse_split_must_preserve_multiplicity_and_any_residual() -> Result<()> {
+    use math_algebra::split_graphs;
+    let mut budget = Budget::new(Limits::BATCH);
+    let b = &mut budget;
+    let (x, o, z) = (Poly::variable(), Poly::one(), Poly::zero());
+    let f = [
+        x.mul(&x, b)?,
+        z.clone(),
+        x.scale(&Q::from(-2), b)?,
+        z.clone(),
+        o.clone(),
+    ];
+    let m = split_graphs(&f, b)?.ok_or(Error::Invariant("missing square"))?;
+    assert_eq!(m.reverse, vec![root(p(&[0, 0, 1]), Poly::one(), 2)]);
+    assert!(m.factors.is_empty() && m.coefficient.is_one());
+    // (y²−2)(x−y²) has two extra real horizontal lines.
+    let g = [
+        x.scale(&Q::from(-2), b)?,
+        z.clone(),
+        p(&[2, 1]),
+        z.clone(),
+        p(&[-1]),
+    ];
+    for input in [&g[..], &[p(&[1, 0, 1]), z, o]] {
+        assert_eq!(split_graphs(input, b)?, None);
+    }
+    Ok(())
+}

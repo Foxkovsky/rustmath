@@ -1,10 +1,11 @@
 //! Conversion at the rational boundary of the legacy solver.
 //! Search algorithms stay in math-algebra. Verifiers must not use this module.
 
+use super::{UniPoly as U, planar::Dense};
 use crate::ast::Unsupported;
 use crate::canon::eval::to_unsupported;
 use crate::num::{Int, Rat};
-use math_algebra::{Budget, Q};
+use math_algebra::{Budget, Poly, Q};
 
 pub(crate) type Rows = Vec<Vec<Rat>>;
 
@@ -84,4 +85,67 @@ pub(crate) fn rref(matrix: Rows, columns: usize) -> Result<Rref, Unsupported> {
         pivots,
         inconsistent,
     })
+}
+
+/// One budget for all possible source equations and both orientations.
+#[derive(Default)]
+pub(crate) struct GraphSearch(Budget);
+
+// Conversion at the old expression boundary preserves arbitrary precision.
+// The common polynomial implementation owns search and multiplicities.
+pub(super) fn lift_poly(p: &U, b: &mut Budget) -> Result<Poly, Unsupported> {
+    let values = p
+        .coeffs()
+        .iter()
+        .map(|q| lift_number(q, b).map_err(algebra_error))
+        .collect::<Result<_, _>>()?;
+    Ok(Poly::from_coefficients(values))
+}
+
+pub(super) fn lower_poly(p: &Poly) -> Result<U, Unsupported> {
+    U::from_coeffs(
+        p.coefficients()
+            .iter()
+            .map(lower_number)
+            .collect::<Result<_, _>>()?,
+    )
+}
+
+pub(super) fn algebra_error(e: math_algebra::Error) -> Unsupported {
+    match e {
+        math_algebra::Error::Resource(_) => Unsupported::OutOfScope("factor_budget_exceeded"),
+        _ => Unsupported::OutOfScope("factor_internal_error"),
+    }
+}
+
+impl GraphSearch {
+    /// Each pair identifies the free coordinate and the polynomial
+    /// defining the other one. Vertical components need rational roots.
+    pub(crate) fn curves(&mut self, p: &Dense) -> Option<Vec<(usize, U)>> {
+        let b = &mut self.0;
+        let f = p
+            .coeffs
+            .iter()
+            .map(|p| lift_poly(p, b))
+            .collect::<Result<Vec<_>, _>>()
+            .ok()?;
+        let split = math_algebra::split_graphs(&f, b).ok()??;
+        let mut result = Vec::new();
+        for (axis, fs) in [(0, split.factors), (1, split.reverse)] {
+            for factor in fs {
+                if !factor.denominator.is_one() {
+                    return None;
+                }
+                result.push((axis, lower_poly(&factor.numerator).ok()?));
+            }
+        }
+        let vertical = split.coefficient.split_rational(b).ok()?;
+        if super::sturm::real_root_count(&lower_poly(&vertical.cofactor).ok()?).ok()? != 0 {
+            return None;
+        }
+        for (q, _) in vertical.roots {
+            result.push((1, U::constant(lower_number(&q).ok()?)));
+        }
+        (!result.is_empty()).then_some(result)
+    }
 }

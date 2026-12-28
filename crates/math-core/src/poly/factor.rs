@@ -1,12 +1,12 @@
 //! Exact univariate factorization over `Q` with budgeted rational-root search
 //! and exact biquadratic/cube-pattern splittings.
-use super::algebra_bridge::{lift_number, lower_number};
+use super::algebra_bridge::{algebra_error, lift_poly, lower_number, lower_poly};
 use super::factor_split::split_special;
 use super::unipoly::UniPoly;
 use crate::ast::{Expr, SymbolId, Unsupported};
 use crate::canon::eval::rat_to_expr;
 use crate::num::Rat;
-use math_algebra::{Budget, Poly};
+use math_algebra::Budget;
 /// One monic factor and its multiplicity.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Factor {
@@ -22,41 +22,14 @@ pub struct Factorization {
     /// Deterministically sorted monic factors.
     pub factors: Vec<Factor>,
 }
-// Conversion at the old expression boundary preserves arbitrary precision.
-// The common polynomial implementation owns search and multiplicities.
-fn lift(p: &UniPoly, b: &mut Budget) -> Result<Poly, Unsupported> {
-    let values = p
-        .coeffs()
-        .iter()
-        .map(|q| lift_number(q, b).map_err(algebra_error))
-        .collect::<Result<_, _>>()?;
-    Ok(Poly::from_coefficients(values))
-}
-
-fn lower(p: &Poly) -> Result<UniPoly, Unsupported> {
-    UniPoly::from_coeffs(
-        p.coefficients()
-            .iter()
-            .map(lower_number)
-            .collect::<Result<_, _>>()?,
-    )
-}
-
-fn algebra_error(e: math_algebra::Error) -> Unsupported {
-    match e {
-        math_algebra::Error::Resource(_) => Unsupported::OutOfScope("factor_budget_exceeded"),
-        _ => Unsupported::OutOfScope("factor_internal_error"),
-    }
-}
-
 fn count(value: usize) -> Result<u32, Unsupported> {
     u32::try_from(value).map_err(|_| Unsupported::OutOfScope("factor_budget_exceeded"))
 }
 
 pub(crate) fn exact_poly_sqrt(p: &UniPoly) -> Option<UniPoly> {
     let b = &mut Budget::default();
-    let root = lift(p, b).ok()?.exact_sqrt(b).ok()??;
-    lower(&root).ok()
+    let root = lift_poly(p, b).ok()?.exact_sqrt(b).ok()??;
+    lower_poly(&root).ok()
 }
 
 /// Monic square-free components sorted by degree and coefficients.
@@ -66,9 +39,12 @@ pub fn square_free_decomposition(p: &UniPoly) -> Result<Vec<Factor>, Unsupported
     }
     let b = &mut Budget::default();
     let mut factors = Vec::new();
-    for (layer, power) in lift(p, b)?.square_free_layers(b).map_err(algebra_error)? {
+    for (layer, power) in lift_poly(p, b)?
+        .square_free_layers(b)
+        .map_err(algebra_error)?
+    {
         factors.push(Factor {
-            poly: lower(&layer)?,
+            poly: lower_poly(&layer)?,
             multiplicity: count(power)?,
         });
     }
@@ -146,12 +122,12 @@ fn rational_roots_and_quotient(p: &UniPoly) -> Result<(Vec<(Rat, u32)>, UniPoly)
         return Ok((vec![], p.clone()));
     }
     let b = &mut Budget::default();
-    let split = lift(p, b)?.split_rational(b).map_err(algebra_error)?;
+    let split = lift_poly(p, b)?.split_rational(b).map_err(algebra_error)?;
     let mut roots = Vec::with_capacity(split.roots.len());
     for (q, n) in split.roots {
         roots.push((lower_number(&q)?, count(n)?));
     }
-    Ok((roots, lower(&split.cofactor)?))
+    Ok((roots, lower_poly(&split.cofactor)?))
 }
 fn linear_factor(root: &Rat) -> Result<UniPoly, Unsupported> {
     UniPoly::from_coeffs(vec![root.neg_val(), Rat::one()])

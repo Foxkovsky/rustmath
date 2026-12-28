@@ -8,7 +8,7 @@ use super::{
     obligations::VerificationContext,
 };
 use crate::{
-    ast::{Answer, BaseSet, Obligation, RelOp, Step, StepKind, SymbolId},
+    ast::{Answer, BaseSet, Expr, Obligation, RelOp, Step, StepKind, SymbolId},
     canon::surd::QuadSurd as Q,
     num::Rat,
     poly::{MultiPoly as M, UniPoly as U, planar::Problem},
@@ -19,15 +19,6 @@ fn attained(problem: &Problem, point: &Values, claimed: &Q) -> Option<()> {
     let at = |p: &M| eval_with(&p.to_expr(), point);
     for (op, q) in &problem.conditions {
         if !op.accepts(at(q)?.sign_real().ok()?) {
-            return None;
-        }
-    }
-    if !problem.factors.is_empty() {
-        let mut zero = false;
-        for q in &problem.factors {
-            zero |= at(q)?.is_zero();
-        }
-        if !zero {
             return None;
         }
     }
@@ -130,6 +121,43 @@ fn strip(task: &Problem, axis: usize, claim: &Q) -> Option<()> {
     }
 }
 
+/// Remove a selected equality only after testing the original witness.
+/// Each graph must divide that row. A remaining univariate factor may
+/// be discarded only when Sturm counts no real zeros on the whole line.
+fn graphs(mut task: Problem, proof: &[Expr], claim: &Q) -> Option<()> {
+    let [Expr::Int(i), branches @ ..] = proof else {
+        return None;
+    };
+    let row = usize::try_from(i.to_i64()?).ok()?;
+    if branches.is_empty() || task.conditions.get(row)?.0 != RelOp::Eq {
+        return None;
+    }
+    let mut residual = task.conditions.remove(row).1;
+    if residual.is_zero() {
+        return None;
+    }
+    for branch in branches {
+        let Expr::Rel(RelOp::Eq, left, right) = branch else {
+            return None;
+        };
+        let Expr::Symbol(name) = left.as_ref() else {
+            return None;
+        };
+        let axis = 1 - task.vars.iter().position(|v| v == name)?;
+        if right.free_symbols().iter().any(|v| v != &task.vars[axis]) {
+            return None;
+        }
+        let h = M::from_expr(right).ok()??;
+        let factor = M::var(name.clone()).checked_sub(&h).ok()?;
+        residual = residual.exact_div_by(&factor).ok()??;
+        while let Some(q) = residual.exact_div_by(&factor).ok()? {
+            residual = q;
+        }
+        section(&task, axis, &h, claim)?;
+    }
+    crate::poly::sturm::poly_has_no_real_roots(&residual).then_some(())
+}
+
 pub(super) fn applies(step: &Step) -> bool {
     step.rule.as_str() == "opt_extremum_cert" && step.kind == StepKind::Conclusion
 }
@@ -147,7 +175,7 @@ pub(super) fn check(ctx: &VerificationContext<'_>, step: &Step) -> Option<()> {
     }
     let task = Problem::read(ctx.original_problem)?;
     let claim = constant_expr_value(answer)?;
-    let [x, y] = step.args.as_slice() else {
+    let [x, y, proof @ ..] = step.args.as_slice() else {
         return None;
     };
     let point = Values::from([
@@ -155,14 +183,9 @@ pub(super) fn check(ctx: &VerificationContext<'_>, step: &Step) -> Option<()> {
         (task.vars[1].clone(), constant_expr_value(y)?),
     ]);
     attained(&task, &point, &claim)?;
-    if task.factors.is_empty() {
-        return (0..2).find_map(|axis| strip(&task, axis, &claim));
+    if proof.is_empty() {
+        (0..2).find_map(|axis| strip(&task, axis, &claim))
+    } else {
+        graphs(task, proof, &claim)
     }
-    for p in &task.factors {
-        (0..2).find_map(|axis| {
-            let (y, _) = line(p, &task.vars[1 - axis])?;
-            section(&task, axis, &y, &claim)
-        })?;
-    }
-    Some(())
 }

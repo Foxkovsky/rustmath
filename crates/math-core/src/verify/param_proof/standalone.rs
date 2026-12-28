@@ -50,7 +50,7 @@ pub(super) fn valid(ctx: &VerificationContext<'_>, method: MethodId, steps: &[St
         return method == MethodId::FunctionAnalyze
             && ctx.target_vars.is_empty()
             && s.obligation == Obligation::FunctionAnalysisCheck
-            && s.args.len() == 2;
+            && matches!(s.args.as_slice(), [_, _] | [_, _, Expr::Int(_), _, ..]);
     }
     if s.rule.as_str() == "param_v43_sys_deriv_expr" {
         return expr_role(ctx, s, answer, method);

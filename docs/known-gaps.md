@@ -159,8 +159,10 @@ just because a finite one-sided limit exists.
 
 A second group of legacy extrema now shares the same one-dimensional
 search and bound checks. For a polynomial over two coordinates, a
-factored equality is a union of components. Every factor must admit a
-global polynomial graph over one of the axes. All other relations are
+single equality can define a union of polynomial graphs in
+[either orientation](ALGEBRA.md#products-in-two-orientations).
+Expanded products are supported. Any remaining factor must be a nonzero
+constant or univariate with no real roots. All other relations are
 checked on every graph, including strict restrictions and excluded
 points. A positive multiple of an absolute polynomial is supported on
 these graphs. A second route covers intervals between polynomial bounds

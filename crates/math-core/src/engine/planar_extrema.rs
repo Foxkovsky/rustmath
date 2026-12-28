@@ -1,10 +1,11 @@
 //! Project polynomial curves and sides of vertical intervals onto the
 //! univariate search. Retain the best limit even across disjoint pieces.
-use crate::ast::Expr;
+use crate::ast::{Expr, RelOp};
 use crate::canon::surd::QuadSurd as Q;
 use crate::num::Rat;
 use crate::poly::{
     MultiPoly as M, UniPoly as U,
+    algebra_bridge::GraphSearch,
     planar::{Dense, Problem},
 };
 use core::cmp::Ordering;
@@ -88,10 +89,28 @@ fn root(p: &Dense) -> Option<U> {
         .ok()
 }
 
-fn curve(task: &Problem, factor: &M, best: &mut Option<Candidate>) -> Option<()> {
-    for axis in 0..2 {
-        if let Some(height) = root(&task.dense(factor, axis)?) {
-            return visit(task, axis, &height, best);
+fn components(task: &Problem) -> Option<(usize, Vec<(usize, U)>)> {
+    let mut search = GraphSearch::default();
+    for (row, (relation, p)) in task.conditions.iter().enumerate() {
+        if *relation != RelOp::Eq || p.is_zero() || p.as_constant().is_some() {
+            continue;
+        }
+        for axis in 0..2 {
+            if let Some(q) = task.dense(p, axis)
+                && let Some(h) = root(&q)
+            {
+                return Some((row, vec![(axis, h)]));
+            }
+        }
+        for axis in 0..2 {
+            if let Some(q) = task.dense(p, axis)
+                && let Some(mut curves) = search.curves(&q)
+            {
+                for (i, _) in &mut curves {
+                    *i ^= axis;
+                }
+                return Some((row, curves));
+            }
         }
     }
     None
@@ -126,18 +145,25 @@ fn slices(task: &Problem, axis: usize) -> Option<Candidate> {
 }
 
 pub(super) fn solve(input: &Expr) -> Option<(Expr, Vec<Expr>)> {
-    let task = Problem::read(input)?;
-    let best = if task.factors.is_empty() {
-        (0..2).find_map(|i| slices(&task, i))?
-    } else {
+    let mut task = Problem::read(input)?;
+    let mut proof = Vec::new();
+    let best = if let Some((row, curves)) = components(&task) {
+        proof.push(Expr::int(i64::try_from(row).ok()?));
+        task.conditions.remove(row);
         let mut best = None;
-        for factor in &task.factors {
-            curve(&task, factor, &mut best)?;
+        for (axis, height) in curves {
+            proof.push(Expr::rel(
+                RelOp::Eq,
+                Expr::Symbol(task.vars[1 - axis].clone()),
+                height.to_expr(&task.vars[axis]),
+            ));
+            visit(&task, axis, &height, &mut best)?;
         }
         best?
+    } else {
+        (0..2).find_map(|i| slices(&task, i))?
     };
-    Some((
-        best.value.to_expr(),
-        best.point?.iter().map(Q::to_expr).collect(),
-    ))
+    let mut args = best.point?.iter().map(Q::to_expr).collect::<Vec<_>>();
+    args.extend(proof);
+    Some((best.value.to_expr(), args))
 }
