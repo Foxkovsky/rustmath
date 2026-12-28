@@ -1,22 +1,18 @@
 //! Core radical equation and inequality solver for `v43_lograd`:
-//! direct `sqrt`/`root` comparison, affine-root substitution, and single-sqrt
-//! elimination (rational, `QuadSurd`, and nested depth-2).
+//! direct `sqrt`/`root` comparison, affine-root substitution, and checked
+//! real-line partition for substituted or nested radical subproblems.
 #![forbid(unsafe_code)]
 
-use crate::ast::{Expr, FuncKind, MethodId, RelOp, SymbolId};
+use crate::ast::{Endpoint, Expr, FuncKind, MethodId, RelOp, SymbolId};
 use crate::canon::canon;
 use crate::canon::eval::as_rat;
 use crate::num::Rat;
 
 use super::super::poly_extract::rat_expr;
-use super::dom::{RawSet, build_cells_from_crits, crit_from_expr, eval_const_f64};
+use super::dom::{RawSet, Span, build_cells_from_crits, crit_from_expr, eval_const_f64};
 use super::log::collect_endpoints;
-use super::norm::{expr_same, presimplify};
-use super::poly::{
-    diff_expr, extract_rat_poly, flatten_add, flatten_mul, int_from_expr, mul_expr,
-    poly_all_real_crits, substitute, sum_expr, surd_or_vieta_roots,
-};
-use super::rad_multi::{try_bilinear_two_sqrt, try_multi_sqrt_reduce};
+use super::norm::presimplify;
+use super::poly::{diff_expr, extract_rat_poly, int_from_expr, substitute};
 use super::solve_sub;
 
 pub(super) fn has_var_rad(expr: &Expr, var: &SymbolId) -> bool {
@@ -58,13 +54,7 @@ pub(super) fn try_solve_rad(
     if let Some(set) = try_affine_root_sub(raw_input, op, left, right, var, depth) {
         return Some((set, rule, method));
     }
-    if let Some(set) = try_single_sqrt_elim(raw_input, op, left, right, var, depth) {
-        return Some((set, rule, method));
-    }
-    if let Some(set) = try_bilinear_two_sqrt(raw_input, op, left, right, var) {
-        return Some((set, rule, method));
-    }
-    if let Some(set) = try_multi_sqrt_reduce(raw_input, op, left, right, var, depth) {
+    if let Some(set) = try_real_order_raw_set(op, left, right, var) {
         return Some((set, rule, method));
     }
     None
@@ -196,102 +186,22 @@ fn linear_rat(expr: &Expr, var: &SymbolId) -> Option<(Rat, Rat)> {
     ))
 }
 
-fn try_single_sqrt_elim(
-    raw_input: &Expr,
-    op: RelOp,
-    left: &Expr,
-    right: &Expr,
-    var: &SymbolId,
-    depth: usize,
-) -> Option<RawSet> {
-    let diff = rationalize_sqrt_denoms(&diff_expr(left, right), var);
-    let mut rads = Vec::new();
-    collect_top_sqrts(&diff, var, &mut rads);
-    if rads.len() != 1 {
-        return None;
+fn try_real_order_raw_set(op: RelOp, left: &Expr, right: &Expr, var: &SymbolId) -> Option<RawSet> {
+    let rel = Expr::rel(op, left.clone(), right.clone());
+    let p = super::super::ineq_real::partition(&rel, var)?;
+    let mut spans = Vec::with_capacity(p.intervals.len());
+    for iv in p.intervals {
+        let lo = match iv.lower().endpoint() {
+            Endpoint::NegInf => None,
+            Endpoint::PosInf => return None,
+            Endpoint::Finite(e) => Some((crit_from_expr(e.clone())?, iv.lower().is_inclusive())),
+        };
+        let hi = match iv.upper().endpoint() {
+            Endpoint::PosInf => None,
+            Endpoint::NegInf => return None,
+            Endpoint::Finite(e) => Some((crit_from_expr(e.clone())?, iv.upper().is_inclusive())),
+        };
+        spans.push(Span { lo, hi });
     }
-    let rad = rads.remove(0);
-    let (a, b) = split_linear_in_sqrt(&diff, &rad, var)?;
-    let lhs_sq = Expr::pow(a, Expr::int(2));
-    let rhs_sq = Expr::mul(vec![Expr::pow(b, Expr::int(2)), rad]);
-    let elim = presimplify(&diff_expr(&lhs_sq, &rhs_sq), var);
-    let crits = if let Some((num, den)) = extract_rat_poly(&elim, var) {
-        let mut cs = poly_all_real_crits(&num)?;
-        cs.extend(poly_all_real_crits(&den)?);
-        cs
-    } else if let Some(rs) = surd_or_vieta_roots(&elim, var) {
-        rs
-    } else if has_var_rad(&elim, var) {
-        let (sub, _, _) = solve_sub(raw_input, RelOp::Eq, &elim, &Expr::int(0), var, depth + 1)?;
-        collect_endpoints(&sub)
-    } else {
-        return None;
-    };
-    build_cells_from_crits(raw_input, op, left, right, var, crits)
-}
-
-pub(super) fn rationalize_sqrt_denoms(expr: &Expr, var: &SymbolId) -> Expr {
-    match expr {
-        Expr::Pow(b, e) if int_from_expr(e) == Some(-1) => {
-            if let Expr::Func(FuncKind::Sqrt, a) = b.as_ref()
-                && a.len() == 1
-                && a[0].free_symbols().contains(var)
-            {
-                return Expr::mul(vec![
-                    Expr::func(FuncKind::Sqrt, vec![a[0].clone()]),
-                    Expr::pow(a[0].clone(), Expr::int(-1)),
-                ]);
-            }
-            Expr::pow(rationalize_sqrt_denoms(b, var), e.as_ref().clone())
-        }
-        Expr::Add(xs) => Expr::add(xs.iter().map(|c| rationalize_sqrt_denoms(c, var)).collect()),
-        Expr::Mul(xs) => Expr::mul(xs.iter().map(|c| rationalize_sqrt_denoms(c, var)).collect()),
-        _ => expr.clone(),
-    }
-}
-
-pub(super) fn collect_top_sqrts(expr: &Expr, var: &SymbolId, out: &mut Vec<Expr>) {
-    if let Expr::Func(FuncKind::Sqrt, a) = expr
-        && a.len() == 1
-        && a[0].free_symbols().contains(var)
-    {
-        if !out.iter().any(|prev| expr_same(prev, &a[0], var)) {
-            out.push(a[0].clone());
-        }
-        return;
-    }
-    let _ = expr.any_child(|c| {
-        collect_top_sqrts(c, var, out);
-        false
-    });
-}
-
-fn split_linear_in_sqrt(expr: &Expr, rad: &Expr, var: &SymbolId) -> Option<(Expr, Expr)> {
-    let mut terms = Vec::new();
-    flatten_add(expr, &mut terms);
-    let (mut a_ts, mut b_ts) = (Vec::new(), Vec::new());
-    for t in terms {
-        let mut fs = Vec::new();
-        flatten_mul(t, &mut fs);
-        let (mut saw, mut rest) = (false, Vec::new());
-        for f in fs {
-            if !saw
-                && let Expr::Func(FuncKind::Sqrt, a) = f
-                && a.len() == 1
-                && expr_same(&a[0], rad, var)
-            {
-                saw = true;
-            } else if !has_var_rad(f, var) {
-                rest.push(f.clone());
-            } else {
-                return None;
-            }
-        }
-        if saw {
-            b_ts.push(mul_expr(rest));
-        } else {
-            a_ts.push(mul_expr(rest));
-        }
-    }
-    (!b_ts.is_empty()).then(|| (sum_expr(a_ts), sum_expr(b_ts)))
+    RawSet::coalesce(spans)
 }

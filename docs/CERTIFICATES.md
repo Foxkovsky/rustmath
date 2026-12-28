@@ -813,6 +813,15 @@ the unguarded comparison would allow zero or negative arguments.
 Direct products and quotients retain each denominator and each
 base restriction in the source program.
 
+Direct `RealOrder` replay also applies to univariate real equations.
+Selection accepts only cells with `Order::Zero` and rejects undefined
+cells. Because a real-line partition certifies membership rather than
+algebraic multiplicity, finite roots are emitted as closed point
+intervals `[r, r]`, empty solution sets as `NoSolution` over the reals,
+and mixed or restricted-domain sets as canonical `IntervalSet` unions.
+`RootSet`, `Identity`, complex `NoSolution`, and extra domain guards
+outside the original expression are rejected under `RealOrder`.
+
 ## Legacy route inventory
 
 Source of truth: [`Obligation`](../crates/math-core/src/ast/obligation.rs).

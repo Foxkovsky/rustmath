@@ -18,17 +18,23 @@ now builds without the historical schema and route implementations.
 Those remain in `math-cert-legacy` for the older certificate fixtures.
 See the [source inventory](MEASUREMENTS.md#checker-isolation) for counts.
 
-The legacy interval adapter now uses the native real cover for
-sums, quotients and nested square roots when the necessary answer
-boundaries are rational or quadratic. Higher-degree algebraic cuts
-can occur internally. A chart that would need an unrepresentable
-point may be absent. The native interface retains its exact root
-isolators. A logarithmic substitution in a legacy trace can carry
-the cover for its inner inequality. Direct comparisons of logarithms
-preserve zero divisors and unit-base exclusions. A constant logarithmic
-level can also be lifted when the threshold has an exact legacy
-representation. Substitution and recovery of that level still rely
-on the legacy trace verifier.
+The legacy real-order adapter now uses the native real cover for
+both inequalities and univariate real equations with sums, quotients
+and nested square roots when the necessary answer boundaries are
+rational or quadratic. For equations, membership is reported via
+canonical `IntervalSet` unions (using closed point intervals `[r, r]`
+without claiming algebraic multiplicity) or `NoSolution`. Higher-degree
+algebraic cuts can occur internally; boundaries that require nested
+degree-4 surds or unsplit quartics remain outside the legacy
+quadratic-surd formatter even when the native cover isolates them.
+A chart that would need an unrepresentable point may be absent. The
+native interface retains its exact root isolators. A logarithmic
+substitution in a legacy trace can carry the cover for its inner
+inequality. Direct comparisons of logarithms preserve zero divisors
+and unit-base exclusions. A constant logarithmic level can also be
+lifted when the threshold has an exact legacy representation.
+Substitution and recovery of that level still rely on the legacy
+trace verifier.
 
 Real order also includes [products and quotients of logarithms](RUST_API.md#logarithmic-comparisons)
 with algebraic arguments and variable bases. Comparison after cancellation

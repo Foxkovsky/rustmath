@@ -5,8 +5,8 @@ use super::solution_area::calc_answer;
 pub(crate) use super::solution_area::exact_area;
 use super::{eval, param_verify, solution_alt, system_verify};
 use crate::ast::{
-    Answer, BranchReport, Confidence, Expr, Obligation, RelOp, Report, Root, SeriesCheckKind,
-    Solution, Step, StepReport, SymbolId, VerifyFailure,
+    Answer, BaseSet, BranchReport, Confidence, Expr, Obligation, RelOp, Report, Root,
+    SeriesCheckKind, Solution, Step, StepReport, SymbolId, VerifyFailure,
 };
 use crate::canon::surd::QuadSurd;
 use crate::num::{Int, Rat};
@@ -225,28 +225,24 @@ pub(crate) fn check_answer(
                 _ => Some(VerifyFailure::NonZeroResidual),
             }
         }
-        Obligation::RootIsolation { .. } | Obligation::DomainFilter { .. } => match answer {
-            Answer::RootSet { .. } => None,
-            _ => Some(VerifyFailure::VietaMismatch),
-        },
-        Obligation::NoSolutionProof => match answer {
-            Answer::NoSolution { .. } => None,
-            _ => Some(VerifyFailure::NoSolutionUnproved),
-        },
-        Obligation::TrigEquationProof => match answer {
-            Answer::PeriodicSet { .. } => None,
-            _ => Some(VerifyFailure::NonZeroResidual),
-        },
-        Obligation::TrigInequalityProof => match answer {
-            Answer::PeriodicIntervalSet { .. } => None,
+        Obligation::RootIsolation { .. } | Obligation::DomainFilter { .. } => {
+            (!matches!(answer, Answer::RootSet { .. })).then_some(VerifyFailure::VietaMismatch)
+        }
+        Obligation::NoSolutionProof => (!matches!(answer, Answer::NoSolution { .. }))
+            .then_some(VerifyFailure::NoSolutionUnproved),
+        Obligation::TrigEquationProof => (!matches!(answer, Answer::PeriodicSet { .. }))
+            .then_some(VerifyFailure::NonZeroResidual),
+        Obligation::TrigInequalityProof => (!matches!(answer, Answer::PeriodicIntervalSet { .. }))
+            .then_some(VerifyFailure::IntervalSignMismatch),
+        Obligation::IdentityProof => {
+            (!matches!(answer, Answer::Identity(_))).then_some(VerifyFailure::IdentityUnproved)
+        }
+        Obligation::RealOrder(_) => match answer {
+            Answer::IntervalSet { .. } => None,
+            Answer::NoSolution { base_set: b } if *b == BaseSet::Real => None,
             _ => Some(VerifyFailure::IntervalSignMismatch),
         },
-        Obligation::IdentityProof => match answer {
-            Answer::Identity(_) => None,
-            _ => Some(VerifyFailure::IdentityUnproved),
-        },
-        Obligation::RealOrder(_) if matches!(answer, Answer::NoSolution { .. }) => None,
-        Obligation::IntervalSignProof | Obligation::RealOrder(_) => match answer {
+        Obligation::IntervalSignProof => match answer {
             Answer::IntervalSet { .. } => None,
             _ => Some(VerifyFailure::IntervalSignMismatch),
         },

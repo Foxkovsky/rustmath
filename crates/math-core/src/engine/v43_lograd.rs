@@ -46,8 +46,6 @@ mod norm_log;
 mod poly;
 #[path = "v43_lograd_rad.rs"]
 mod rad;
-#[path = "v43_lograd_rad_multi.rs"]
-mod rad_multi;
 #[path = "v43_lograd_surd.rs"]
 mod surd;
 

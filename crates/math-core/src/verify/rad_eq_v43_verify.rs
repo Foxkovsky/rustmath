@@ -1,12 +1,7 @@
-//! Independent TCB verifier for v4.3.0 univariate radical equation fallback routes:
+//! Independent TCB verifier for higher-root univariate equation fallback routes:
 //! 1. Complementary fourth-root sums: `root(4, A(x)) +/- root(4, B(x)) = c` (`A + B = S`).
 //! 2. Cube-root sums: `c1*root(3, A) + c2*root(3, B) = c` or `= c3*root(3, C)`.
-//! 3. Quadratic radical substitution: `P(x) + c*sqrt(Q(x)) = d` (`P = alpha*Q + beta`).
-//! 4. Nested conjugate radical sums: `sqrt(A + B*sqrt(C)) +/- sqrt(A - B*sqrt(C)) = d`.
 #![forbid(unsafe_code)]
-
-#[path = "rad_eq_v43_verify_routes.rs"]
-mod routes;
 
 use core::cmp::Ordering;
 
@@ -15,7 +10,6 @@ use crate::canon::surd::QuadSurd;
 use crate::num::Rat;
 use crate::poly::unipoly::UniPoly;
 
-use self::routes::{expected_cube_root_sum, expected_nested_conj_sum, expected_quad_rad_subst};
 use super::interval_scan::{roots_of, sorted_critical};
 use super::obligations::VerificationContext;
 use super::{exact_eval, sturm};
@@ -35,8 +29,6 @@ pub(crate) fn check(ctx: &VerificationContext<'_>, _step: &Step) -> bool {
     let hints = claimed_hints(ctx);
     expected_fourth_root_sum(left, right, &var, &hints)
         .or_else(|| expected_cube_root_sum(left, right, &var, &hints))
-        .or_else(|| expected_quad_rad_subst(left, right, &var, &hints))
-        .or_else(|| expected_nested_conj_sum(left, right, &var, &hints))
         .is_some_and(|exp| match_expected(ctx, exp))
 }
 
@@ -76,7 +68,7 @@ fn hint_min_poly(h: &QuadSurd) -> Option<UniPoly> {
     UniPoly::from_coeffs(vec![a2.checked_sub(&b2d).ok()?, c1, Rat::one()]).ok()
 }
 
-pub(super) fn certified_roots(poly: &UniPoly, hints: &[QuadSurd]) -> Option<Vec<QuadSurd>> {
+fn certified_roots(poly: &UniPoly, hints: &[QuadSurd]) -> Option<Vec<QuadSurd>> {
     if poly.is_zero() {
         return None;
     }
@@ -140,12 +132,7 @@ fn match_expected(ctx: &VerificationContext<'_>, expected: Vec<QuadSurd>) -> boo
     }
 }
 
-pub(super) fn flatten_signed(
-    e: &Expr,
-    sc: &Rat,
-    depth: usize,
-    out: &mut Vec<(Rat, Expr)>,
-) -> Option<()> {
+fn flatten_signed(e: &Expr, sc: &Rat, depth: usize, out: &mut Vec<(Rat, Expr)>) -> Option<()> {
     if depth > 32 {
         return None;
     }
@@ -179,21 +166,21 @@ pub(super) fn flatten_signed(
     Some(())
 }
 
-pub(super) fn collect_diff_terms(left: &Expr, right: &Expr) -> Option<Vec<(Rat, Expr)>> {
+fn collect_diff_terms(left: &Expr, right: &Expr) -> Option<Vec<(Rat, Expr)>> {
     let mut out = Vec::new();
     flatten_signed(left, &Rat::one(), 0, &mut out)?;
     flatten_signed(right, &Rat::from_i64(-1), 0, &mut out)?;
     Some(out)
 }
 
-pub(super) fn flatten_mul<'a>(expr: &'a Expr, out: &mut Vec<&'a Expr>) {
+fn flatten_mul<'a>(expr: &'a Expr, out: &mut Vec<&'a Expr>) {
     match expr {
         Expr::Mul(xs) => xs.iter().for_each(|x| flatten_mul(x, out)),
         other => out.push(other),
     }
 }
 
-pub(super) fn nth_root_node(expr: &Expr, deg: i64) -> Option<Expr> {
+fn nth_root_node(expr: &Expr, deg: i64) -> Option<Expr> {
     match expr {
         Expr::Func(FuncKind::Sqrt, a) if deg == 2 && a.len() == 1 => Some(a[0].clone()),
         Expr::Func(FuncKind::Root, a)
@@ -211,7 +198,7 @@ pub(super) fn nth_root_node(expr: &Expr, deg: i64) -> Option<Expr> {
     }
 }
 
-pub(super) fn scaled_var_root(expr: &Expr, var: &SymbolId, deg: i64) -> Option<(Rat, Expr)> {
+fn scaled_var_root(expr: &Expr, var: &SymbolId, deg: i64) -> Option<(Rat, Expr)> {
     let mut factors = Vec::new();
     flatten_mul(expr, &mut factors);
     let (mut coeff, mut rad) = (Rat::one(), None);
@@ -312,6 +299,114 @@ fn expected_fourth_root_sum(
             if sign == -1 && va.checked_sub(&vb).ok()?.sign_real().ok()? != c.cmp(&Rat::zero()) {
                 continue;
             }
+            kept.push(pt);
+        }
+    }
+    Some(kept)
+}
+
+fn parse_cube_root_sum(
+    left: &Expr,
+    right: &Expr,
+    var: &SymbolId,
+) -> Option<(UniPoly, UniPoly, UniPoly)> {
+    let (mut cbrts, mut rem) = (Vec::new(), UniPoly::zero());
+    for (sc, term) in collect_diff_terms(left, right)? {
+        if let Some((k, rad)) = scaled_var_root(&term, var, 3) {
+            let p = UniPoly::from_expr(&rad, var).ok()??;
+            cbrts.push(
+                p.checked_scale(&sc.checked_mul(&k).ok()?.checked_pow(3).ok()?)
+                    .ok()?,
+            );
+        } else {
+            let p = UniPoly::from_expr(&term, var).ok()??;
+            rem = rem.checked_add(&p.checked_scale(&sc).ok()?).ok()?;
+        }
+    }
+    let (u, v, w) = match cbrts.len() {
+        3 if rem.is_zero() => (cbrts.remove(0), cbrts.remove(0), cbrts.remove(0)),
+        2 if rem.degree().is_none_or(|d| d == 0) => (
+            cbrts.remove(0),
+            cbrts.remove(0),
+            UniPoly::constant(rem.coeff(0).checked_pow(3).ok()?),
+        ),
+        _ => return None,
+    };
+    [u.degree(), v.degree(), w.degree()]
+        .into_iter()
+        .all(|d| d.is_none_or(|n| n <= 2))
+        .then_some((u, v, w))
+}
+
+fn cube_root_candidates(
+    u: &UniPoly,
+    v: &UniPoly,
+    w: &UniPoly,
+    hints: &[QuadSurd],
+) -> Option<Vec<QuadSurd>> {
+    let sum = u.checked_add(v).ok()?.checked_add(w).ok()?;
+    if sum.is_zero() {
+        if u.is_zero() || v.is_zero() || w.is_zero() {
+            return None;
+        }
+        return Some(
+            [
+                certified_roots(u, hints)?,
+                certified_roots(v, hints)?,
+                certified_roots(w, hints)?,
+            ]
+            .concat(),
+        );
+    }
+    if w.is_zero() {
+        return certified_roots(&sum, hints);
+    }
+    let cube = sum.checked_mul(&sum).ok()?.checked_mul(&sum).ok()?;
+    let prod = u
+        .checked_mul(v)
+        .ok()?
+        .checked_mul(w)
+        .ok()?
+        .checked_scale(&Rat::from_i64(27))
+        .ok()?;
+    let conseq = cube.checked_sub(&prod).ok()?;
+    if conseq.is_zero() || conseq.degree().is_some_and(|d| d > 6) {
+        return None;
+    }
+    certified_roots(&conseq, hints)
+}
+
+fn expected_cube_root_sum(
+    left: &Expr,
+    right: &Expr,
+    var: &SymbolId,
+    hints: &[QuadSurd],
+) -> Option<Vec<QuadSurd>> {
+    let (u, v, w) = parse_cube_root_sum(left, right, var)?;
+    let cands = cube_root_candidates(&u, &v, &w, hints)?;
+    let (k27, mut kept) = (QuadSurd::from_rat(&Rat::from_i64(27)), Vec::new());
+    for pt in cands {
+        let (vu, vv, vw) = (
+            u.eval_surd(&pt).ok()?,
+            v.eval_surd(&pt).ok()?,
+            w.eval_surd(&pt).ok()?,
+        );
+        let lhs = vu
+            .checked_add(&vv)
+            .ok()?
+            .checked_add(&vw)
+            .ok()?
+            .checked_pow(3)
+            .ok()?;
+        let rhs = k27
+            .checked_mul(&vu)
+            .ok()?
+            .checked_mul(&vv)
+            .ok()?
+            .checked_mul(&vw)
+            .ok()?;
+        if lhs == rhs && ((vu.is_zero() && vv.is_zero() && vw.is_zero()) || !(vu == vv && vv == vw))
+        {
             kept.push(pt);
         }
     }

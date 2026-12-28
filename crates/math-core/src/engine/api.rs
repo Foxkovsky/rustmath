@@ -149,12 +149,20 @@ fn fallback_solve(
         if let Ok(Some(res)) = super::alg_eq_v43::try_solve(input, opts) {
             return Ok(res);
         }
+        if let Ok(Some(res)) = super::ineq_real::solve_equation(input, opts) {
+            return Ok(res);
+        }
         if let Ok(Some(res)) = super::rad_eq_v43::try_solve(input, opts) {
             return Ok(res);
         }
         if let Ok(Some(res)) = super::sym_exp_solve::try_solve_radical(input, opts) {
             return Ok(res);
         }
+    }
+    if matches!(err, Unsupported::VerificationFailed { .. })
+        && let Ok(Some(res)) = super::ineq_real::solve_equation(input, opts)
+    {
+        return Ok(res);
     }
     if matches!(
         err,

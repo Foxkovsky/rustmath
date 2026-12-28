@@ -2,8 +2,9 @@
 
 use super::{alg_eq, ineq_roots::finish, kernels::KernelOutcome, radical_eq::expression_guards};
 use crate::ast::{
-    Bound, Constraint, CriticalPoint, Expr, FuncKind, Interval, Obligation, RealOrderProof, RelOp,
-    SignInterval, StepDetail, SymbolId, Unsupported,
+    Answer, BaseSet, Bound, Confidence, Constraint, CriticalPoint, Domain, Expr, FuncKind,
+    Interval, MethodId, Obligation, Opts, RealOrderProof, RelOp, Report, RuleId, SignInterval,
+    Solution, Step, StepDetail, SymbolId, Unsupported,
     real_order::{rational, request, selected, sign},
 };
 use crate::canon::surd::QuadSurd;
@@ -187,4 +188,86 @@ pub(super) fn solve(
         RealOrderProof::Direct(p.witness),
         detail,
     )
+}
+
+fn equation_target(input: &Expr, opts: &Opts) -> Option<SymbolId> {
+    if opts.allow_complex()
+        || opts.deriv_order().is_some()
+        || opts.area_mode()
+        || opts.analysis_mode().is_some()
+        || opts.method().is_some()
+        || !matches!(input, Expr::Rel(RelOp::Eq, _, _))
+    {
+        return None;
+    }
+    let syms = input.free_symbols();
+    let var = (syms.len() == 1)
+        .then(|| syms.into_iter().next())
+        .flatten()?;
+    (!opts.target_var().is_some_and(|t| t != &var)).then_some(var)
+}
+
+fn equation_domain(input: &Expr, var: &SymbolId) -> Domain {
+    let mut guards = expression_guards(input, var);
+    constant_bases(input, &mut guards);
+    let mut domain = Domain::real();
+    for g in guards {
+        domain.insert(g);
+    }
+    domain
+}
+
+/// Solves a one-variable real equation via an independently replayed real-line partition.
+///
+/// The partition certifies set membership rather than algebraic multiplicity, so finite
+/// solution sets are represented as closed point intervals `[r, r]` and empty sets as
+/// `Answer::NoSolution { base_set: BaseSet::Real }`.
+pub(super) fn solve_equation(
+    input: &Expr,
+    opts: &Opts,
+) -> Result<Option<(Solution, Report)>, Unsupported> {
+    let Some(var) = equation_target(input, opts) else {
+        return Ok(None);
+    };
+    let Some(p) = partition(input, &var) else {
+        return Ok(None);
+    };
+    let detail = chart(&var, p.op, &p.cells, &p.witness);
+    let answer = if p.intervals.is_empty() {
+        Answer::NoSolution {
+            base_set: BaseSet::Real,
+        }
+    } else {
+        Answer::IntervalSet {
+            var: var.clone(),
+            intervals: p.intervals,
+        }
+    };
+    let method = if super::classify_helpers::contains_any_radical(input) {
+        MethodId::RadicalEqIsolateSquare
+    } else {
+        MethodId::InequalitySignChart
+    };
+    let mut step = Step::conclusion(
+        RuleId::new("ineq_find_critical_points"),
+        input.clone(),
+        input.clone(),
+        Obligation::RealOrder(Box::new(RealOrderProof::Direct(p.witness))),
+        Confidence::Proved,
+        Vec::new(),
+    );
+    step.detail = detail;
+    let solution = Solution {
+        problem: input.clone(),
+        method,
+        target_vars: vec![var.clone()],
+        steps: vec![step],
+        answer,
+        alternatives: Vec::new(),
+        domain: equation_domain(input, &var),
+        confidence: Confidence::Proved,
+        alternative_eligible_count: 1,
+    };
+    let report = crate::verify::verify(&solution);
+    Ok(report.passed().then_some((solution, report)))
 }

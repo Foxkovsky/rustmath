@@ -1,12 +1,7 @@
-//! Exact v4.3.0 univariate radical equation fallback routes:
+//! Exact univariate higher-root equation fallback routes:
 //! 1. Complementary fourth-root sums: `root(4, A(x)) +/- root(4, B(x)) = c` (`A + B = S`).
 //! 2. Cube-root sums: `c1*root(3, A) + c2*root(3, B) = c` or `= c3*root(3, C)`.
-//! 3. Quadratic radical substitution: `P(x) + c*sqrt(Q(x)) = d` (`P = alpha*Q + beta`).
-//! 4. Nested conjugate radical sums: `sqrt(A + B*sqrt(C)) +/- sqrt(A - B*sqrt(C)) = d`.
 #![forbid(unsafe_code)]
-
-#[path = "rad_eq_v43_routes.rs"]
-mod routes;
 
 use core::cmp::Ordering;
 
@@ -21,14 +16,13 @@ use crate::num::Rat;
 use crate::poly::unipoly::UniPoly;
 use crate::verify::verify;
 
-use self::routes::{try_cube_root_sum, try_nested_conj_sum, try_quad_rad_subst};
 use super::alg_eq::real_roots;
 use super::alg_eq_v43::build_eq_solution;
 use super::ineq_extra::sorted_roots;
 use super::radical_eq::expression_guards;
 use super::radical_eq_ext::flatten_mul;
 
-/// Attempts all v4.3.0 univariate radical equation routes.
+/// Attempts exact fourth-root and cube-root univariate equation fallback routes.
 pub(crate) fn try_solve(
     input: &Expr,
     opts: &Opts,
@@ -47,9 +41,7 @@ pub(crate) fn try_solve(
         return Ok(None);
     }
     let cand = try_fourth_root_sum(input, left, right, &var)?
-        .or(try_cube_root_sum(input, left, right, &var)?)
-        .or(try_quad_rad_subst(input, left, right, &var)?)
-        .or(try_nested_conj_sum(input, left, right, &var)?);
+        .or(try_cube_root_sum(input, left, right, &var)?);
     let Some(solution) = cand else {
         return Ok(None);
     };
@@ -57,7 +49,7 @@ pub(crate) fn try_solve(
     Ok(report.passed().then_some((solution, report)))
 }
 
-pub(super) fn finish_roots(
+fn finish_roots(
     input: &Expr,
     var: &SymbolId,
     raw: Vec<QuadSurd>,
@@ -98,7 +90,7 @@ pub(super) fn finish_roots(
     )))
 }
 
-pub(super) fn poly_surd_roots(poly: &UniPoly) -> Result<Option<Vec<QuadSurd>>, Unsupported> {
+fn poly_surd_roots(poly: &UniPoly) -> Result<Option<Vec<QuadSurd>>, Unsupported> {
     if poly.is_zero() {
         return Ok(None);
     }
@@ -116,12 +108,7 @@ pub(super) fn poly_surd_roots(poly: &UniPoly) -> Result<Option<Vec<QuadSurd>>, U
     Ok(Some(out))
 }
 
-pub(super) fn flatten_signed(
-    e: &Expr,
-    sc: &Rat,
-    depth: usize,
-    out: &mut Vec<(Rat, Expr)>,
-) -> Option<()> {
+fn flatten_signed(e: &Expr, sc: &Rat, depth: usize, out: &mut Vec<(Rat, Expr)>) -> Option<()> {
     if depth > 32 {
         return None;
     }
@@ -155,14 +142,14 @@ pub(super) fn flatten_signed(
     Some(())
 }
 
-pub(super) fn collect_diff_terms(left: &Expr, right: &Expr) -> Option<Vec<(Rat, Expr)>> {
+fn collect_diff_terms(left: &Expr, right: &Expr) -> Option<Vec<(Rat, Expr)>> {
     let mut out = Vec::new();
     flatten_signed(left, &Rat::one(), 0, &mut out)?;
     flatten_signed(right, &Rat::from_i64(-1), 0, &mut out)?;
     Some(out)
 }
 
-pub(super) fn nth_root_node(expr: &Expr, deg: i64) -> Option<Expr> {
+fn nth_root_node(expr: &Expr, deg: i64) -> Option<Expr> {
     match expr {
         Expr::Func(FuncKind::Sqrt, a) if deg == 2 && a.len() == 1 => Some(a[0].clone()),
         Expr::Func(FuncKind::Root, a)
@@ -179,7 +166,7 @@ pub(super) fn nth_root_node(expr: &Expr, deg: i64) -> Option<Expr> {
     }
 }
 
-pub(super) fn scaled_var_root(expr: &Expr, var: &SymbolId, deg: i64) -> Option<(Rat, Expr)> {
+fn scaled_var_root(expr: &Expr, var: &SymbolId, deg: i64) -> Option<(Rat, Expr)> {
     let mut factors = Vec::new();
     flatten_mul(expr, &mut factors);
     let (mut coeff, mut rad) = (Rat::one(), None);
@@ -312,4 +299,92 @@ fn try_fourth_root_sum(
         }
     }
     finish_roots(input, var, kept, 2)
+}
+
+fn parse_cube_root_sum(
+    left: &Expr,
+    right: &Expr,
+    var: &SymbolId,
+) -> Option<(UniPoly, UniPoly, UniPoly)> {
+    let (mut cbrts, mut rem) = (Vec::new(), UniPoly::zero());
+    for (sc, term) in collect_diff_terms(left, right)? {
+        if let Some((k, rad)) = scaled_var_root(&term, var, 3) {
+            let p = UniPoly::from_expr(&rad, var).ok()??;
+            cbrts.push(
+                p.checked_scale(&sc.checked_mul(&k).ok()?.checked_pow(3).ok()?)
+                    .ok()?,
+            );
+        } else {
+            let p = UniPoly::from_expr(&term, var).ok()??;
+            rem = rem.checked_add(&p.checked_scale(&sc).ok()?).ok()?;
+        }
+    }
+    let (u, v, w) = match cbrts.len() {
+        3 if rem.is_zero() => (cbrts.remove(0), cbrts.remove(0), cbrts.remove(0)),
+        2 if rem.degree().is_none_or(|d| d == 0) => (
+            cbrts.remove(0),
+            cbrts.remove(0),
+            UniPoly::constant(rem.coeff(0).checked_pow(3).ok()?),
+        ),
+        _ => return None,
+    };
+    [u.degree(), v.degree(), w.degree()]
+        .into_iter()
+        .all(|d| d.is_none_or(|n| n <= 2))
+        .then_some((u, v, w))
+}
+
+fn try_cube_root_sum(
+    input: &Expr,
+    left: &Expr,
+    right: &Expr,
+    var: &SymbolId,
+) -> Result<Option<Solution>, Unsupported> {
+    let Some((u, v, w)) = parse_cube_root_sum(left, right, var) else {
+        return Ok(None);
+    };
+    let sum = u.checked_add(&v)?.checked_add(&w)?;
+    let cands = if sum.is_zero() {
+        if u.is_zero() || v.is_zero() || w.is_zero() {
+            return Ok(None);
+        }
+        let (Some(a), Some(b), Some(c)) = (
+            poly_surd_roots(&u)?,
+            poly_surd_roots(&v)?,
+            poly_surd_roots(&w)?,
+        ) else {
+            return Ok(None);
+        };
+        [a, b, c].concat()
+    } else if w.is_zero() {
+        let Some(rs) = poly_surd_roots(&sum)? else {
+            return Ok(None);
+        };
+        rs
+    } else {
+        let cube = sum.checked_mul(&sum)?.checked_mul(&sum)?;
+        let prod = u
+            .checked_mul(&v)?
+            .checked_mul(&w)?
+            .checked_scale(&Rat::from_i64(27))?;
+        let conseq = cube.checked_sub(&prod)?;
+        if conseq.is_zero() || conseq.degree().is_some_and(|d| d > 6) {
+            return Ok(None);
+        }
+        let Some(rs) = poly_surd_roots(&conseq)? else {
+            return Ok(None);
+        };
+        rs
+    };
+    let (k27, mut kept) = (QuadSurd::from_rat(&Rat::from_i64(27)), Vec::new());
+    for pt in cands {
+        let (vu, vv, vw) = (u.eval_surd(&pt)?, v.eval_surd(&pt)?, w.eval_surd(&pt)?);
+        let lhs = vu.checked_add(&vv)?.checked_add(&vw)?.checked_pow(3)?;
+        let rhs = k27.checked_mul(&vu)?.checked_mul(&vv)?.checked_mul(&vw)?;
+        if lhs == rhs && ((vu.is_zero() && vv.is_zero() && vw.is_zero()) || !(vu == vv && vv == vw))
+        {
+            kept.push(pt);
+        }
+    }
+    finish_roots(input, var, kept, 3)
 }

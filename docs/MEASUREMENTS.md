@@ -875,6 +875,49 @@ and the separate fixed-argument, fixed-level and common-base paths
 for variable-base logarithms. Production Rust in `math-core` fell
 from 412,190 to 410,419 lines.
 
+### Real-order radical equations in the legacy engine
+
+Two batches of 720 equations (`0xe076bb` and `0xe07119`) reused the
+24 radical sign tables with equality selection, rational affine
+changes of variable and random orientations. Two separate held-out
+batches of 280 parametric equations (`0xe096bb` and `0xe09119`)
+covered tangent squares, point-plus-ray unions, intervals with
+interior or endpoint holes, nested conjugate sums, two-root and
+four-root sums, reciprocal square roots, quadratic radical
+substitutions and disconnected domains. A correct verdict requires
+a complete proved set matching the analytic reference without
+degrading to `sound_only`.
+
+| Batch | Complete at `40f127c7` | `sound_only` at `40f127c7` | Complete after transfer | Wrong verified | Debug batch time before and after |
+|---|---:|---:|---:|---:|---:|
+| Core first (720) | 213 | 388 | 720 | 0 | 18.780 s to 12.292 s |
+| Core second (720) | 212 | 388 | 720 | 0 | 18.612 s to 12.358 s |
+| Held-out first (280) | 148 | 65 | 277 | 0 | 11.236 s to 8.075 s |
+| Held-out second (280) | 148 | 66 | 276 | 0 | 11.766 s to 9.115 s |
+
+The remaining 3 and 4 `sound_only` held-out cases are reciprocal
+square-root equations whose eliminating polynomial is an unsplit
+degree-4 product of two irreducible quadratics, outside the legacy
+quadratic-surd boundary formatter. All 1,440 radical inequality
+checks and all 1,280 logarithmic inequality checks remained green.
+
+On the separate 7,941-problem archive, 6,782 questions passed the
+legacy checks, up from 6,774 (+10 new proved equation solutions,
+0 verification failures, 17 mathematically equivalent presentation
+changes including 8 upgrades from `sound_only` to proved
+`RealOrder`, and 2 dropped numerical-only radical inequalities whose
+boundaries are degree-4 nested square roots unrepresentable in the
+legacy quadratic-surd field).
+
+The transfer removed `try_quad_rad_subst`, `try_nested_conj_sum`,
+their paired verifiers, `try_single_sqrt_elim`,
+`try_bilinear_two_sqrt`, `try_multi_sqrt_reduce` and three source
+modules (`rad_eq_v43_routes.rs`, `rad_eq_v43_verify_routes.rs` and
+`v43_lograd_rad_multi.rs`), while routing recursive radical
+subproblems on substituted variables through the checked real-line
+partition. Production Rust in `math-core` fell from 410,419 to
+409,500 lines (−919) and versioned modules fell from 578 to 575.
+
 ### Production size after the two parameter migrations
 
 From `1c396ae3` to `64057a71` production Rust in `math-core` fell
