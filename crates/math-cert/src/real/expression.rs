@@ -1,6 +1,7 @@
 //! Independent evaluation of the submitted program. Numerators stay
 //! unreduced. Definedness travels alongside them even for zero powers.
 
+mod logarithm;
 mod radical;
 mod scalar;
 mod tower;
@@ -94,6 +95,7 @@ impl OrderingCell {
 pub(super) enum Value {
     Scalar(Scalar),
     Radical(Box<radical::Radical>),
+    Log(Box<logarithm::Log>),
     Predicate(Vec<State>),
     Reals,
 }
@@ -181,6 +183,20 @@ fn require(
 fn apply(op: Op, args: &[&Value], line: &dyn SignDomain, m: &mut Meter<'_>) -> Result<Value> {
     use Value::{Predicate as B, Reals, Scalar as S};
     let result = match (op, args) {
+        (Op::Ln, [x]) => Value::Log(Box::new(logarithm::Log::read(x, None, line, m)?)),
+        (Op::Log, [b, x]) => Value::Log(Box::new(logarithm::Log::read(x, Some(b), line, m)?)),
+        (Op::Multiply | Op::Divide, [a, d])
+            if matches!(a, Value::Log(_)) || matches!(d, Value::Log(_)) =>
+        {
+            Value::Log(Box::new(logarithm::Log::product(op, a, Some(d), line, m)?))
+        }
+        (Op::Negate, [a @ Value::Log(_)]) => {
+            Value::Log(Box::new(logarithm::Log::product(op, a, None, line, m)?))
+        }
+        (Op::Element, [Value::Log(x), Reals]) => B(x
+            .domain()
+            .map(|valid| if valid { True } else { Undefined })
+            .collect()),
         (Op::Element, [Value::Radical(x), Reals]) => B(x
             .scale
             .iter()
@@ -282,7 +298,8 @@ pub(super) fn node(
     // A squared radical could otherwise masquerade as an ordinary
     // quotient with a closed endpoint. This rule assumes an open domain.
     if open_domain
-        && (matches!(&v, Value::Radical(_)) || matches!(&v,Value::Scalar(s) if s.form.partial()))
+        && (matches!(&v, Value::Radical(_) | Value::Log(_))
+            || matches!(&v,Value::Scalar(s) if s.form.partial()))
     {
         return Err(CertError::UnsupportedOperator);
     }

@@ -24,6 +24,8 @@ pub enum Op {
     Power,
     Sqrt,
     Root,
+    Ln,
+    Log,
     Abs,
     Equal,
     NotEqual,

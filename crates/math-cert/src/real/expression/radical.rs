@@ -2,7 +2,7 @@
 use super::tower::{self, DEPTH, Element, HEIGHT, Level, product, signs, sum};
 use super::{CertError, Form, Meter, Op, OrderingCell, Q, Result, Scalar, SignDomain, Value};
 
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub(in crate::real) struct Radical {
     levels: Vec<Level>,
     p: Element,
@@ -292,6 +292,7 @@ impl Value {
     ) -> Result<Vec<Option<i8>>> {
         match self {
             Value::Scalar(s) => s.signs(line, m),
+            Value::Log(x) => x.signs(m),
             Value::Radical(x) => Ok(x
                 .signed(line, m)?
                 .into_iter()
@@ -308,6 +309,9 @@ impl Value {
         line: &dyn SignDomain,
         m: &mut Meter<'_>,
     ) -> Result<Vec<OrderingCell>> {
+        if matches!(self, Value::Log(_)) || matches!(r, Value::Log(_)) {
+            return super::logarithm::Log::compare(self, r, line, m);
+        }
         if let (Value::Scalar(a), Value::Scalar(b)) = (self, r) {
             return a.compare(b, line, m);
         }

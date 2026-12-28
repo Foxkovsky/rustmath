@@ -391,6 +391,30 @@ Sums of unrelated cube roots generally exceed this fragment. The
 source of a derivative or a global bound must reduce to a rational
 function on a supported domain.
 
+### Logarithmic comparisons
+
+Use `\log_{b}(u)` for an explicit base and `\ln(u)` for a natural
+logarithm. The arguments and bases can depend on the real coordinate.
+Products, quotients and rational multiples are supported when
+[signs and cancellation](CERTIFICATES.md#order-of-real-logarithms)
+reduce the comparison to algebraic order. This includes a change of
+base, proportional constant bases and variable bases crossing 1.
+
+```rust
+use rustmath::{Session, Status};
+let s = Session::default();
+let b = &mut s.budget();
+let c = s.solve(r"\log_x(2)>\log_x(3)", b)?;
+assert_eq!(c.conclusion().domain, r"(0,1) \cup (1,\infty)");
+assert_eq!(c.conclusion().solutions.as_deref(), Some("(0,1)"));
+let e = s.check_equivalence(r"\frac{\ln(x)}{\ln(x)}", "1", b)?;
+assert_eq!(e.conclusion().status, Status::Disproved);
+# Ok::<(), rustmath::Error>(())
+```
+
+An independent real cover needs algebraic boundaries. A nonzero
+rational level of `\ln(x)` alone is outside this fragment.
+
 ## Exact values by substitution
 
 `Session::evaluate_at` takes a rational function and an argument supplied

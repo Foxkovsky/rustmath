@@ -141,7 +141,7 @@ struct Generator {
     denominator: Sum,
 }
 
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub(super) struct Quotient {
     squares: Vec<Generator>,
     num: Sum,

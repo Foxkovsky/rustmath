@@ -186,3 +186,6 @@ fn shared_and_inverse_bases_compare_at_unit_magnitude_with_holes_intact() -> Res
 
 #[path = "real_power/tower.rs"]
 mod tower;
+
+#[path = "real_power/logarithm.rs"]
+mod logarithm;

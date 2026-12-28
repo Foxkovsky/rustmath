@@ -7,7 +7,7 @@ pub(super) type Element = Vec<P>;
 pub(super) const HEIGHT: usize = 6;
 pub(super) const DEPTH: CertError = CertError::BudgetExceeded("quadratic_depth");
 
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub(super) struct Level {
     pub(super) square: Element,
     pub(super) scale: Element,

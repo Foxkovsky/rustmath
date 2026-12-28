@@ -17,6 +17,8 @@ fn operator(name: &str) -> Result<Op> {
         op::POW => Op::Power,
         op::SQRT => Op::Sqrt,
         op::ROOT => Op::Root,
+        op::LN => Op::Ln,
+        op::LOG => Op::Log,
         op::ABS => Op::Abs,
         op::EQ => Op::Equal,
         op::NE => Op::NotEqual,

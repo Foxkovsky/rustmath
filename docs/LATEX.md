@@ -43,6 +43,11 @@ retain the domain of every inner expression. For example
 [arithmetic with square roots](RUST_API.md#arithmetic-with-square-roots)
 for comparisons of sums, quotients and nested radicals.
 
+For [logarithmic comparisons](RUST_API.md#logarithmic-comparisons)
+group the base with braces. In `\log_{x+1}(2)` the variable occurs
+in the base, so `x = 0` is excluded. In `\ln(x+1)` it occurs in the
+argument, so the value at zero is defined and equals zero.
+
 In school mode an unsigned positive integer followed by a proper positive
 numeric fraction forms one mixed numeral. For example `-2\frac{1}{3}`
 means `-(2+\frac{1}{3})`. Canonical LaTeX always spells out the addition.

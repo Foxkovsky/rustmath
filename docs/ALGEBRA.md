@@ -38,6 +38,23 @@ Use the reciprocal grid when bit lengths prove it has smaller width,
 and evaluate only candidates strictly inside the isolator. The checker
 counts roots independently of all producer search choices.
 
+## Rationally related logarithms
+
+To decide whether `ln A / ln B` is rational for positive rationals
+other than one, invert the arguments below one and keep the sign.
+If the ratio is `m/n` in lowest terms, the two magnitudes are
+`h^m` and `h^n` for the same rational `h > 1`. Indeed
+`A^n = B^m` and a Bézout identity for `m,n` express `h` as an
+integer product of powers of `A,B`.
+
+The producer runs the subtractive Euclidean algorithm on the
+exponents implicitly, dividing the larger value by the smaller.
+Each division of related inputs strictly decreases the bit length
+of the larger numerator. Equality yields the exponent ratio from
+the accumulated integer rows. Original numerator widths bound both
+exponents. The checker uses [exact root extraction](CERTIFICATES.md#order-of-real-logarithms)
+independently. Neither path factors the integer arguments.
+
 ## Complete linear splitting over a rational parameter
 
 `split_linear_in_y` in `math-algebra` takes ascending coefficients of

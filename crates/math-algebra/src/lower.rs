@@ -5,12 +5,14 @@ use crate::{Binary, Error, Fraction, Partition, Poly, Q, Result};
 use math_kernel::{Budget, Expr, Id, Namespace, Term, op};
 use std::collections::{BTreeSet, HashMap};
 
+mod logarithm;
 mod power;
 mod tower;
 use power::Form;
 
 #[derive(Debug)]
 enum Item {
+    Log(Box<logarithm::Log>),
     Quadratic(Box<tower::Quotient>),
     Value(Form, Fraction),
     Predicate,
@@ -50,6 +52,9 @@ impl Cover {
         Ok(())
     }
     fn compare(&mut self, a: &Item, d: &Item, b: &mut Budget) -> Result<()> {
+        if matches!(a, Item::Log(_)) || matches!(d, Item::Log(_)) {
+            return self.log_order(a, d, b);
+        }
         if matches!(a, Item::Quadratic(_)) || matches!(d, Item::Quadratic(_)) {
             let Item::Quadratic(x) = self.quadratic(op::SUB, a, Some(d), b)? else {
                 return Err(Error::Invariant("quadratic comparison"));
@@ -83,6 +88,7 @@ impl Cover {
             Item::Quadratic(x) => Item::Quadratic(Box::new(x.duplicate(b)?)),
             Item::Predicate => Item::Predicate,
             Item::Reals => Item::Reals,
+            Item::Log(_) => return Err(Error::Unsupported("logarithmic restriction")),
         };
         for operand in operands {
             if matches!(operand, Item::Quadratic(_)) {
@@ -100,9 +106,30 @@ impl Cover {
         Ok(result)
     }
 
+    fn indexed_root(&mut self, degree: &Item, a: &Item, b: &mut Budget) -> Result<Item> {
+        let d = degree
+            .plain()?
+            .as_scalar(b)?
+            .and_then(|v| v.integer())
+            .filter(|k| *k > 0)
+            .ok_or(Error::Unsupported(
+                "a root requires a positive integer index",
+            ))?;
+        self.raise(a, &Q::ratio(1, d)?, b)
+    }
+
     fn call(&mut self, name: &str, args: &[&Item], b: &mut Budget) -> Result<Item> {
         use Item::{Predicate, Reals, Value};
         let fraction = match (name, args) {
+            (op::LN, [x]) => return self.logarithm(x, None, b),
+            (op::LOG, [base, x]) => return self.logarithm(x, Some(base), b),
+            (op::DIV | op::MUL, [a, d])
+                if matches!(a, Item::Log(_)) || matches!(d, Item::Log(_)) =>
+            {
+                return Self::log_product(name, a, Some(d), b);
+            }
+            (op::NEG, [a @ Item::Log(_)]) => return Self::log_product(name, a, None, b),
+            (op::IN, [Item::Log(_), Reals]) => return Ok(Predicate),
             (op::ADD | op::SUB | op::MUL | op::DIV, [a, d])
                 if a.plain().is_err() || d.plain().is_err() =>
             {
@@ -122,17 +149,7 @@ impl Cover {
             (op::DIV, [a, d]) => a.plain()?.combine(Binary::Divide, d.plain()?, b)?,
             (op::POW, [a, d]) => return self.power(a, d, b),
             (op::REQUIRE, [a, rest @ ..]) if !rest.is_empty() => return self.require(a, rest, b),
-            (op::ROOT, [degree, a]) => {
-                let d = degree
-                    .plain()?
-                    .as_scalar(b)?
-                    .and_then(|v| v.integer())
-                    .filter(|k| *k > 0)
-                    .ok_or(Error::Unsupported(
-                        "a root requires a positive integer index",
-                    ))?;
-                return self.raise(a, &Q::ratio(1, d)?, b);
-            }
+            (op::ROOT, [degree, a]) => return self.indexed_root(degree, a, b),
             (op::ABS, [Value(form, f)]) => return Ok(Value(form.abs(), f.duplicate(b)?)),
             (op::SQRT, [a]) => return self.raise(a, &Q::ratio(1, 2)?, b),
             (op::IN, [Value(_, f), Reals]) => {
@@ -292,7 +309,7 @@ fn finish(
                 set.domain(&f, b)?;
                 set.add(f.numerator(), b)?;
             }
-            Item::Predicate => {}
+            Item::Log(_) | Item::Predicate => {}
             Item::Reals => return Err(Error::Unsupported("a set alone has no scalar sign")),
         },
     }

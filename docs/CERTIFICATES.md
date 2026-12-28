@@ -270,6 +270,32 @@ for missing a sign change even when no solution endpoint was omitted.
 Arithmetic currently admits up to six generators per combined expression
 and is subject to the same resource limits as other real claims.
 
+### Order of real logarithms
+
+A logarithm contributes one factor `ln A` above the fraction bar and,
+for an explicit base, one `ln B` below it. On each cell replay checks
+`A > 0`, `B > 0`, `B ≠ 1` and the original algebraic domains. A quotient
+also requires its entire divisor to be defined and nonzero. The sign of
+`ln A` is the sign of `A − 1` when `A > 0`. These tests run before
+cancelling any factor. For example, `ln(x) / ln(x)` has a hole at 1.
+
+When two defined values have different signs, that decides the order.
+When both vanish, they agree. For a common nonzero sign `s` the sign of
+`L − R` is `s` times the sign of `L/R − 1`. In this last case all
+logarithmic factors are nonzero. Matching arguments cancel. Positive
+rational constants with a common primitive rational root also cancel,
+leaving an exact rational scale. Replay obtains that root by repeated
+exact extraction on the numerator and denominator. Reciprocation
+changes the sign of the associated exponent.
+
+Suppose the remaining ratio is `(p/q) ln U / ln V` with `q > 0`.
+Then `L/R − 1` has the sign of `(U^p − V^q) ln V`. For `p < 0` the
+first factor can be replaced by `1 − U^|p| V^q`. Replay compares the
+powers on the same algebraic cover and retains the original signs
+and domains. The rule does not require approximate logarithms or a
+numerical tolerance. A general sum of logarithms may still require
+another rule.
+
 ### Rational points in an isolator
 
 For a square-free monic polynomial let `B` be the least common denominator

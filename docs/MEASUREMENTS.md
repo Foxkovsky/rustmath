@@ -874,6 +874,7 @@ not measure an Android package or WebAssembly output.
 | `aa4740e4` | 23,429,360 | 174.680 s | 7,899,416 |
 | `59f8b584` | 23,444,728 | 175.320 s | 7,953,200 |
 | `e9e0e98a` | 23,513,880 | 175.557 s | 8,070,928 |
+| `e2057c0b` | 23,419,208 | 175.344 s | 8,070,928 |
 
 The bridge delta at `64057a71` from the repeat is +12,232 bytes
 and +6.583 s. The two baselines differ by 8,000 bytes and 12.324 s,
@@ -907,6 +908,10 @@ At `e9e0e98a` the bridge grew by 69,152 bytes and took 0.237 s more.
 The standard I/O executable grew by 117,728 bytes and took 7.051 s.
 This interval includes radical towers, the parser correction for
 nested absolute values and factored Sturm chains.
+
+At `e2057c0b` replacing the paired-radical routes reduced the bridge
+by 94,672 bytes. The build took 0.213 s less. The standard I/O executable
+was unchanged in size and took 7.425 s.
 
 ### Real powers and indexed roots in the native library
 
@@ -978,6 +983,31 @@ sized absolute values before publication. After `4125720f` the check
 agreed on all 757 answers over 17,987 refined cells and caught six
 deliberate alterations. These are counts of native certificates. The
 legacy solver uses different methods and verification criteria.
+
+### Real logarithms in the native library
+
+Two groups of 640 queries (`0x7ab05` and `0xe71953`) used 32 families
+with analytic sign tables, random affine and quadratic substitutions,
+operand reversal and all six order relations. Half used the graph
+`y = x²`. All 1,280 were previously outside the native fragment.
+The new library solved and replayed all 1,280. An independent reference
+checked the domain and solution on 16,094 cells. Changes to 184 proofs
+were rejected.
+
+Another two groups of 360 used the same seeds with bases `s^p,s^q`
+for signed nonzero exponents and six rational choices of `s`. Comparing
+`log_(s^p)(z²)` with `log_(s^q)(v^(2q-p) z)` on `z > 0` has the sign
+of `(s−1)(2q−p)pq(z−v^p)`. The solver returned 719 exact answers, all
+confirmed on 8,997 cells. One degree-34 comparison on a graph reached
+the operation limit. The checker rejected 104 altered proofs.
+
+The separate native archive grew from 759 to 850 certificates on
+7,941 inputs. The previous 759 proofs, answers and statements were
+byte-identical. An independent reader parsed the original inputs
+and factored the new comparisons over formal log symbols with SymPy
+1.14. Exact algebraic sign tests on each linear factor confirmed all
+2,967 cells for the 91 additions. The full audit confirmed 21,420
+cells and detected six deliberate alterations.
 
 ### Finite intersections on a separating coordinate
 

@@ -26,6 +26,12 @@ point may be absent. The native interface retains its exact root
 isolators. A logarithmic substitution in a legacy trace can carry
 the cover for its inner inequality.
 
+Real order also includes [products and quotients of logarithms](RUST_API.md#logarithmic-comparisons)
+with algebraic arguments and variable bases. Comparison after cancellation
+requires at most one logarithmic factor on each side with a rational
+relative coefficient. Unrelated bases with unrelated arguments and
+general transcendental levels remain open.
+
 ## Implemented library layers
 
 - `math-kernel` stores immutable interned expressions, separate occurrence paths,
