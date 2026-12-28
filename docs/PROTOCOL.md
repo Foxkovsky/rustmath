@@ -392,8 +392,20 @@ two ordinary lines and `(0,1)` from the vertical line.
 Read all charts, even those with the same `coordinate`. The server
 assigns an intersection to one chart only. In the proof each `splits`
 entry describes the whole product for a new binding. A branch choice
-identifies a sibling factor or a free fiber. Do not remove an empty
-chart from the proof. Its emptiness can be essential to coverage.
+identifies a direct factor, a reverse factor or a free fiber. Keep every empty
+chart in the proof. Its emptiness can be essential to coverage.
+
+A reverse factor changes the coordinate. The following `solve` call has
+one chart with `y=x²` and one with `x=y²`.
+
+```json
+{"expression":"x=y","section":"(y-x^2)(x-y^2)=0","variables":["x","y"],"detail":"proof"}
+```
+
+Both `(0,0)` and `(1,1)` appear exactly once. The second chart excludes
+the crossings assigned to the first. Its `choice` names an index in
+`reverse`, separate from the direct `factors` list. Original holes
+continue to restrict both charts.
 
 ## Reviewing mistakes
 

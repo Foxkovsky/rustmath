@@ -1,6 +1,6 @@
 //! Interpolate over Q(x) on the grid y=0,1,...,n. Clear only the
 //! denominators and preserve every inherited exclusion separately.
-use crate::{Binary, Budget, Error, Fraction, LinearFactor, Poly, Q, Result, split_linear_in_y};
+use crate::{Binary, Budget, Error, Fraction, LinearFactor, Poly, Q, Result, split_graphs};
 use math_kernel::Resource;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -36,10 +36,10 @@ pub fn split_samples(values: &[Fraction], b: &mut Budget) -> Result<Option<Graph
         f.push(sample.numerator().mul(&q, b)?);
     }
     interpolate(&mut f, b)?;
-    let Some(split) = split_linear_in_y(&f, b)? else {
+    let Some(split) = split_graphs(&f, b)? else {
         return Ok(None);
     };
-    let mut coefficient = Fraction::polynomial(split.content).combine(
+    let mut coefficient = Fraction::polynomial(split.coefficient).combine(
         Binary::Divide,
         &Fraction::polynomial(denominator),
         b,
@@ -50,7 +50,7 @@ pub fn split_samples(values: &[Fraction], b: &mut Budget) -> Result<Option<Graph
     Ok(Some(GraphProduct {
         coefficient,
         factors: split.factors,
-        reverse: vec![],
+        reverse: split.reverse,
     }))
 }
 

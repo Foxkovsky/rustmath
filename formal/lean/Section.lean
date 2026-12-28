@@ -59,6 +59,23 @@ def adjoin {Y : Type} (f : X → Option Y) (fallback : Y) : Chart (X × Y) T whe
     refine ⟨⟨ht, p.2, by rw [he, h.2]⟩, ?_⟩
     simp [he, h.2]
 
+/-- On a reversed factor the new variable determines the old parameter.
+The preceding chart supplies all earlier coordinates and restrictions. -/
+def changeAxis {Y : Type} (f : Y → Option T) (fallback : T) : Chart (X × Y) Y where
+  feasible p := c.feasible p.1 ∧ f p.2 = some (c.project p.1)
+  axis y := ∃ t, f y = some t ∧ c.axis t
+  lift y := (c.lift ((f y).getD fallback), y)
+  project p := p.2
+  forward y h := by
+    obtain ⟨t, hy, ht⟩ := h
+    obtain ⟨ok, eq⟩ := c.forward t ht
+    simp [hy, ok, eq]
+  inverse p h := by
+    obtain ⟨ok, eq⟩ := c.inverse p.1 h.1
+    exact ⟨⟨c.project p.1, h.2, ok⟩, by simp [h.2, eq]⟩
+
+#print axioms changeAxis
+
 /-- Every residual equation restricts both descriptions of the locus. -/
 def restrictTo (p : X → Prop) : Chart X T where
   feasible x := c.feasible x ∧ p x
@@ -343,6 +360,39 @@ theorem productCover (fs : List (Factor R)) (y c : R)
     grind
   · rintro (hc | ⟨_, hz⟩) <;> grind
 
+/-- A direct root owns an intersection. An earlier pole has nonzero
+residual and so cannot prevent a later factor from owning the point. -/
+def mixed (a b : List (Factor R)) (x y : R) : Sum Nat Nat → Prop
+  | .inl i => owns y a i
+  | .inr j => product y a ≠ 0 ∧ owns x b j
+
+theorem mixedCover (a b : List (Factor R)) (x y : R)
+    (ha : ∀ f ∈ a, f.1.1 ≠ 0 ∨ f.1.2 ≠ 0)
+    (hb : ∀ f ∈ b, f.1.1 ≠ 0 ∨ f.1.2 ≠ 0) :
+    product y a * product x b = 0 ↔ ∃ k, mixed a b x y k := by
+  constructor
+  · intro h
+    by_cases hz : product y a = 0
+    · obtain ⟨i, hi⟩ := (productZero a y ha).mp hz
+      exact ⟨.inl i, hi⟩
+    · obtain ⟨i, hi⟩ := (productZero b x hb).mp ((Field.of_mul_eq_zero h).resolve_left hz)
+      exact ⟨.inr i, hz, hi⟩
+  · rintro (⟨i | j, h⟩)
+    · rw [(productZero a y ha).mpr ⟨i, h⟩, Semiring.zero_mul]
+    · rw [(productZero b x hb).mpr ⟨j, h.2⟩, Semiring.mul_zero]
+
+theorem uniqueMixed (a b : List (Factor R)) (x y : R) (i j : Sum Nat Nat)
+    (ha : ∀ f ∈ a, f.1.1 ≠ 0 ∨ f.1.2 ≠ 0)
+    (hb : ∀ f ∈ b, f.1.1 ≠ 0 ∨ f.1.2 ≠ 0)
+    (u : mixed a b x y i) (v : mixed a b x y j) : i = j := by
+  cases i <;> cases j
+  · exact congrArg Sum.inl (uniqueOwner a y _ _ ha u v)
+  · exact False.elim (v.1 ((productZero a y ha).mpr ⟨_, u⟩))
+  · exact False.elim (u.1 ((productZero a y ha).mpr ⟨_, v⟩))
+  · exact congrArg Sum.inr (uniqueOwner b x _ _ hb u.2 v.2)
+
+#print axioms mixedCover
+#print axioms uniqueMixed
 #print axioms productZero
 #print axioms uniqueOwner
 #print axioms productCover

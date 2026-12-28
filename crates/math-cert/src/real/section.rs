@@ -73,8 +73,8 @@ pub enum Projection {
     },
 }
 
-/// One factor is denominator(t) y - numerator(t). Its two polynomials
-/// must be coprime. A zero denominator therefore excludes this graph at t.
+/// The two polynomials of one rational graph must be coprime. A pole
+/// excludes only this graph at the indicated parameter.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Factor {
@@ -88,7 +88,11 @@ pub struct Factor {
 #[serde(deny_unknown_fields)]
 pub struct Split {
     pub coefficient: Coordinate,
+    /// Factors v(t)y − u(t).
     pub factors: Vec<Factor>,
+    /// Factors P(y)t − Q(y), each of degree at least two in y.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub reverse: Vec<Factor>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -96,6 +100,7 @@ pub struct Split {
 pub enum Choice {
     Fiber { value: String },
     Factor { index: usize },
+    Reverse { index: usize },
 }
 
 /// Rational coefficients, constant first. Only the joint domain licenses

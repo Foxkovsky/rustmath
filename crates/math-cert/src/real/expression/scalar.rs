@@ -227,16 +227,23 @@ impl Scalar {
     ) -> Result<Vec<OrderingCell>> {
         m.pay(line.len(), line.len().saturating_mul(16))?;
         let both_plain = self.form == Form::Plain && r.form == Form::Plain;
-        let (left, right) = if both_plain {
-            (m.product(&self.p, &r.q)?, m.product(&r.p, &self.q)?)
+        // A value undefined everywhere may carry a canonical zero
+        // placeholder. Its difference with the other side has no sign
+        // to prove. Still report each side's own domain below.
+        let cmp = if self.valid.iter().zip(&r.valid).any(|(x, y)| *x && *y) {
+            let (left, right) = if both_plain {
+                (m.product(&self.p, &r.q)?, m.product(&r.p, &self.q)?)
+            } else {
+                let l = self.squared(m)?;
+                let h = r.squared(m)?;
+                let a = m.product(&r.q, &r.q)?;
+                let b = m.product(&self.q, &self.q)?;
+                (m.product(&l, &a)?, m.product(&h, &b)?)
+            };
+            line.signs(&m.combine(&left, &right, true)?, m)?
         } else {
-            let l = self.squared(m)?;
-            let h = r.squared(m)?;
-            let a = m.product(&r.q, &r.q)?;
-            let b = m.product(&self.q, &self.q)?;
-            (m.product(&l, &a)?, m.product(&h, &b)?)
+            vec![0; line.len()]
         };
-        let cmp = line.signs(&m.combine(&left, &right, true)?, m)?;
         if both_plain {
             let a = line.signs(&self.q, m)?;
             let b = line.signs(&r.q, m)?;

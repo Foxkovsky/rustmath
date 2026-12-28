@@ -115,13 +115,17 @@ impl Search {
         chart: usize,
         parent: Option<&Start>,
         plan: &Prepared,
-        binding: usize,
+        probe: &Probe,
         prefix: &[Pick],
         b: &mut Budget,
     ) -> Result<()> {
         let k = prefix.len() - 1;
         let old = parent.map_or(&[][..], |s| s.fixed.as_slice());
-        for index in 1..prefix[k].product.factors.len() {
+        let g = &prefix[k].product;
+        let choices = (1..g.factors.len())
+            .map(|i| (false, i))
+            .chain((0..g.reverse.len()).map(|i| (true, i)));
+        for (reverse, index) in choices {
             b.work((old.len() + prefix.len()) as u64)?;
             b.reserve(
                 prefix.len().saturating_mul(size_of::<Pick>())
@@ -130,11 +134,20 @@ impl Search {
             )?;
             let mut path = prefix.to_vec();
             path[k].index = index;
+            path[k].reverse = reverse;
             self.pending.push_back(Start {
                 parent: chart,
-                binding,
-                coordinate: plan.coordinate,
-                choice: Choice::Factor { index },
+                binding: probe.binding,
+                coordinate: if reverse {
+                    probe.column
+                } else {
+                    plan.coordinate
+                },
+                choice: if reverse {
+                    Choice::Reverse { index }
+                } else {
+                    Choice::Factor { index }
+                },
                 fixed: old.to_vec(),
                 prefix: path,
             });
@@ -202,7 +215,7 @@ impl Search {
                 b.reserve(2 * size_of::<Pick>())?;
                 prefix.push(pick.clone());
                 if p.binding >= resume {
-                    self.siblings(chart, start, plan, p.binding, &prefix, b)?;
+                    self.siblings(chart, start, plan, p, &prefix, b)?;
                 }
             }
             if roots.is_empty() {
@@ -218,9 +231,9 @@ impl Search {
                         self.fiber(chart, plan, p, text, q, b)?;
                         return Ok(false);
                     }
-                    if let ProbeKind::Product { exclude, .. } = &p.kind {
-                        for poly in exclude {
-                            if poly.eval(q, b)?.is_zero() {
+                    if matches!(&p.kind, ProbeKind::Product { .. }) {
+                        for f in &tests {
+                            if f.value(q, b)?.is_none_or(|v| v.is_zero()) {
                                 return Ok(false);
                             }
                         }
@@ -236,8 +249,9 @@ impl Search {
 
 impl Probe {
     fn components(&self, system: &Expr, name: &str, b: &mut Budget) -> Result<Vec<Fraction>> {
-        let ProbeKind::Linear(tests) = &self.kind else {
-            return Ok(vec![]);
+        let tests = match &self.kind {
+            ProbeKind::Linear(tests) => tests,
+            ProbeKind::Product { exclude, .. } => exclude,
         };
         b.reserve(tests.len().saturating_mul(size_of::<Fraction>()))?;
         tests

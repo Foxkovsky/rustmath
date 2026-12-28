@@ -212,12 +212,12 @@ impl Session {
         let mut candidates = Vec::new();
         let mut products = Vec::new();
         for j in 0..request.system.variables.len() {
-            let Some(projection) = pivot::plan(&request.system, j, b)? else {
+            let Some((projection, width)) = pivot::plan(&request.system, j, b)? else {
                 continue;
             };
-            if needs_product(&projection) {
-                b.reserve(2 * size_of::<Projection>())?;
-                products.push(projection);
+            if width > 1 {
+                b.reserve(2 * size_of::<(usize, usize, Projection)>())?;
+                products.push((width, j, projection));
                 continue;
             }
             let proof = builder
@@ -233,7 +233,7 @@ impl Session {
                 Err(e) => return Err(e),
             }
         }
-        for projection in candidates.into_iter().chain(products) {
+        for projection in candidates.into_iter().chain(pivot::ranked(products, b)?) {
             let proof = match builder.evidence(&request, projection, true, b) {
                 Ok(data) => data.bind(request),
                 Err(Error::Unsupported(_)) => continue,
@@ -393,13 +393,4 @@ fn basic(
         Err(Error::Unsupported(_)) => graph::propose(system, b),
         Err(e) => Err(e),
     }
-}
-
-fn needs_product(p: &Projection) -> bool {
-    let Projection::Graph { bindings, .. } = p else {
-        return false;
-    };
-    bindings
-        .iter()
-        .any(|binding| matches!(binding, section::Binding::Polynomial { .. }))
 }

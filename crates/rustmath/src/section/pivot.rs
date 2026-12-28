@@ -95,7 +95,7 @@ fn choose(
     columns: &BTreeMap<&str, usize>,
     known: &[bool],
     b: &mut Budget,
-) -> Result<Option<(usize, Binding)>> {
+) -> Result<Option<(usize, Binding, usize)>> {
     let terms = &request.input.terms;
     let table = dependencies(
         terms,
@@ -130,7 +130,7 @@ fn choose(
         for (lhs, rhs, target) in [(l, r, Side::Left), (r, l, Side::Right)] {
             if matches!(terms[lhs as usize], Term::Variable { .. }) && table[rhs as usize] == Bound
             {
-                return Ok(Some((j, Binding::Explicit { row, target })));
+                return Ok(Some((j, Binding::Explicit { row, target }, 1)));
             }
         }
         b.reserve(96)?;
@@ -141,9 +141,10 @@ fn choose(
     Ok(groups
         .into_iter()
         .max_by_key(|(j, rs)| (rs.len(), std::cmp::Reverse(*j)))
-        .map(|(column, rows)| (column, Binding::Linear { column, rows }))
+        .map(|(column, rows)| (column, Binding::Linear { column, rows }, 1))
         .or_else(|| {
-            candidate.map(|(_, column, row)| (column, Binding::Polynomial { column, row }))
+            candidate
+                .map(|(degree, column, row)| (column, Binding::Polynomial { column, row }, degree))
         }))
 }
 
@@ -151,7 +152,7 @@ pub(super) fn plan(
     request: &Request,
     coordinate: usize,
     b: &mut Budget,
-) -> Result<Option<Projection>> {
+) -> Result<Option<(Projection, usize)>> {
     let k = request.variables.len();
     b.reserve(k.saturating_mul(144))?;
     b.work(k as u64)?;
@@ -164,17 +165,22 @@ pub(super) fn plan(
     let mut bindings = Vec::with_capacity(k);
     let mut known = vec![false; k];
     known[coordinate] = true;
+    let mut width = 1;
     while bindings.len() + 1 < k {
-        let Some((j, bind)) = choose(request, &columns, &known, b)? else {
+        let Some((j, bind, degree)) = choose(request, &columns, &known, b)? else {
             return Ok(None);
         };
+        width = width.max(degree);
         known[j] = true;
         bindings.push(bind);
     }
-    Ok(Some(Projection::Graph {
-        coordinate,
-        bindings,
-    }))
+    Ok(Some((
+        Projection::Graph {
+            coordinate,
+            bindings,
+        },
+        width,
+    )))
 }
 
 /// For each selected affine equation F=0, recover B=F(0) and A=F(1)-B.
@@ -220,4 +226,15 @@ pub(super) fn eliminate<'a>(
     let (s, t) = sum.ok_or(Error::Invariant("empty elimination group"))?;
     let num = arena.call(op::NEG, &[t], b)?;
     Ok((arena.call(op::DIV, &[num, s], b)?, tests))
+}
+
+pub(super) fn ranked(
+    mut products: Vec<(usize, usize, Projection)>,
+    b: &mut Budget,
+) -> Result<impl Iterator<Item = Projection> + use<>> {
+    // Prefer the smallest interpolation grid, preserving coordinate
+    // order for ties. This often avoids an unnecessary change of axis.
+    b.work((products.len() as u64).saturating_mul(1 + u64::from(products.len().max(1).ilog2())))?;
+    products.sort_unstable_by_key(|(width, col, _)| (*width, *col));
+    Ok(products.into_iter().map(|(_, _, p)| p))
 }

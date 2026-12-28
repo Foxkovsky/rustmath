@@ -204,7 +204,7 @@ For example, the infimum of `x²+y²` on the same system under `y≥1` is
 one on both charts. Only the second contains a minimizer, `(0,1)`.
 
 For a row polynomial in one new coordinate the planner can also try
-a [complete linear split](ALGEBRA.md#complete-linear-splitting-over-a-rational-parameter).
+a [complete graph product](ALGEBRA.md#products-in-two-orientations).
 The same projection works for expanded equations. The following system
 gives three lines. At `x=0` the entire vertical line is required, so
 dividing away a power of `x` would lose a solution.
@@ -223,6 +223,22 @@ Multiple factors can meet at a point. Only the earliest eligible
 graph owns that point. A zero denominator on another graph has no
 effect there. Products and free fibers can nest. Unresolved factors
 prevent a complete answer along that orientation.
+
+Graphs can run in opposite directions. Here `y=x²` uses `x` as its
+coordinate, and `x=y²` uses `y`. The two crossings appear once each.
+
+```rust
+use rustmath::{Budget, Query, Session};
+let mut b = Budget::default();
+let r = Session::default().on_section(Query::solve("x=y"),
+    "(y-x^2)(x-y^2)=0", &["x","y"], &mut b)?;
+let charts = r.conclusion().charts();
+assert_eq!(charts.len(), 2);
+assert_eq!(charts[0].coordinate, "x");
+assert_eq!(charts[1].coordinate, "y");
+assert_eq!(r.finite_solutions(&mut b)?.map(|v| v.len()), Some(2));
+# Ok::<(), rustmath::Error>(())
+```
 
 All residual equations, competing definitions and unused coordinates
 restrict the graph. `SectionSpace::Graph` lists definitions in evaluation

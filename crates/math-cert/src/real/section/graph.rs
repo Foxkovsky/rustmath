@@ -176,6 +176,14 @@ impl<'a> Plan<'a> {
     where
         'a: 'e,
     {
+        // A product with no direct component closes this path. Check
+        // all remaining row and column references, using placeholders
+        // only after the current axis mask has become empty.
+        let closed = self.walk.closed();
+        let empty = |name: &'e str| Ok((name, Scalar::new(vec![], eval.line), vec![]));
+        if closed {
+            m.pay(eval.line.len(), eval.line.len())?;
+        }
         let names = self.names;
         let used = &mut self.used;
         let rows = &self.rows;
@@ -183,7 +191,14 @@ impl<'a> Plan<'a> {
             Binding::Polynomial { column, row } => {
                 let name = names.get(*column).ok_or(CertError::InvalidTargetArity)?;
                 let pair = take_row(rows, *row, used)?;
-                let pick = self.walk.pick(index, m)?;
+                if closed {
+                    return empty(name);
+                }
+                let pick = self.walk.pick(index, *column, m)?;
+                if self.walk.inherited(index) {
+                    let y = self.walk.follow(names, pick, axis, eval.line, m)?;
+                    return Ok((name, y, vec![]));
+                }
                 let (s, roots) = product::solve(eval, axis, name, pair, pick, m)?;
                 Ok((name, s, roots))
             }
@@ -192,7 +207,12 @@ impl<'a> Plan<'a> {
                 rows: selected,
             } => {
                 let name = names.get(*column).ok_or(CertError::InvalidTargetArity)?;
-                let (s, roots) = pivot::solve(eval, axis, name, rows, selected, used, m)?;
+                let chosen = pivot::select(selected, rows, used, m)?;
+                if closed {
+                    return empty(name);
+                }
+                let (s, roots) =
+                    pivot::solve(eval, axis, name, &chosen, !self.walk.inherited(index), m)?;
                 Ok((name, s, roots))
             }
             Binding::Explicit { row, target } => {
@@ -204,6 +224,9 @@ impl<'a> Plan<'a> {
                 let Term::Variable { name } = &eval.terms[lhs] else {
                     return Err(CertError::InvalidTargetArity);
                 };
+                if closed {
+                    return empty(name);
+                }
                 let Value::Scalar(s) = eval.read(rhs, axis, m)? else {
                     return Err(CertError::UnsupportedOperator);
                 };
@@ -229,23 +252,23 @@ pub(super) fn check<'a>(
     m: &mut Meter<'_>,
 ) -> Result<ProjectionResult<'a>> {
     let names = system.indices(m)?;
+    let mut walk = start::Walk::new(coordinate, start, splits);
+    m.pay(line.len(), line.len().saturating_mul(2))?;
+    let (origin, t, valid) = walk.rewind(line, m)?;
     let free = system
         .variables
-        .get(coordinate)
+        .get(origin)
         .ok_or(CertError::InvalidTargetArity)?;
     if bindings.len() != names.len() - 1 {
         return Err(CertError::InvalidTargetArity);
     }
     let rows = equations(&system.input, m)?;
     m.pay(names.len(), names.len().saturating_mul(256))?;
-    m.pay(line.len(), line.len().saturating_mul(2))?;
-    let t = Scalar::new(vec![Q::zero(), Q::one()], line);
     let mut axis = Axis::Graph {
         values: BTreeMap::from([(free.as_str(), t)]),
-        valid: vec![true; line.len()],
+        valid,
     };
     let mut eval = Evaluator::new(&system.input.terms, line, m)?;
-    let walk = start::Walk::new(coordinate, start, splits);
     let (begin, used) = walk.restore(&mut axis, line, rows.len(), m)?;
     let mut plan = Plan {
         names: &system.variables,

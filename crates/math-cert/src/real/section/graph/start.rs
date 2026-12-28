@@ -1,6 +1,9 @@
 //! Each sibling reconstructs its prefix on a fresh line. A vertical turn
 //! fixes the current prefix to exact values and discards all local masks.
-use super::{Axis, CertError, Meter, Q, Result, Scalar, SignDomain, product::Pick};
+use super::{
+    Axis, CertError, Line, Meter, Q, Result, Scalar, SignDomain,
+    product::{Pair, Pick},
+};
 use crate::real::{
     arithmetic::constant,
     section::{Choice, Split},
@@ -50,6 +53,7 @@ pub(super) struct Walk<'a> {
     anchor: Option<Rc<Anchor<'a>>>,
     resume: usize,
     picks: Vec<Pick<'a>>,
+    turns: Vec<Pair>,
     next: usize,
     splits: std::slice::Iter<'a, Split>,
     children: Vec<Start<'a>>,
@@ -64,10 +68,73 @@ impl<'a> Walk<'a> {
             anchor,
             resume,
             picks,
+            turns: vec![],
             next: 0,
             splits: splits.iter(),
             children: vec![],
         }
+    }
+
+    /// Reconstruct earlier local parameters from this chart's axis
+    /// before replaying the old bindings in their original order.
+    pub fn rewind(&mut self, line: &Line, m: &mut Meter<'_>) -> Result<(usize, Scalar, Vec<bool>)> {
+        let mut valid = vec![true; line.len()];
+        let mut column = self.coordinate;
+        let mut t = Pair::variable();
+        for p in self.picks.iter().rev() {
+            m.pay(1, 0)?;
+            if p.reverse {
+                let x = p.rewind(&t, &mut valid, line, m)?;
+                m.pay(1, 2 * size_of::<Pair>())?;
+                self.turns.push(t);
+                column = p.source;
+                t = x;
+            }
+        }
+        Ok((column, t.scalar(valid.clone()), valid))
+    }
+
+    /// The current path ends at a product without a direct graph.
+    /// Its reverse graphs and exceptional fibers have their own starts.
+    pub fn closed(&self) -> bool {
+        self.picks
+            .last()
+            .is_some_and(|p| !p.reverse && p.split.factors.is_empty())
+    }
+
+    pub fn inherited(&self, index: usize) -> bool {
+        index < self.resume
+    }
+
+    pub fn follow(
+        &mut self,
+        names: &[String],
+        pick: Pick<'a>,
+        axis: &Axis<'_>,
+        line: &Line,
+        m: &mut Meter<'_>,
+    ) -> Result<Scalar> {
+        let Axis::Graph { values, .. } = axis else {
+            return Err(CertError::RouteMismatch);
+        };
+        let source = names
+            .get(pick.source)
+            .ok_or(CertError::InvalidTargetArity)?;
+        let x = values
+            .get(source.as_str())
+            .ok_or(CertError::InvalidTargetArity)?;
+        pick.project(x, self.turn(pick)?, line, m)
+    }
+
+    fn turn(&mut self, pick: Pick<'a>) -> Result<Option<Pair>> {
+        if pick.reverse {
+            return self
+                .turns
+                .pop()
+                .map(Some)
+                .ok_or(CertError::IncompleteCasePartition);
+        }
+        Ok(None)
     }
 
     pub fn restore(
@@ -96,7 +163,7 @@ impl<'a> Walk<'a> {
         Ok((a.fixed.len(), a.used.clone()))
     }
 
-    pub fn pick(&mut self, binding: usize, m: &mut Meter<'_>) -> Result<Pick<'a>> {
+    pub fn pick(&mut self, binding: usize, column: usize, m: &mut Meter<'_>) -> Result<Pick<'a>> {
         if binding < self.resume {
             let item = self
                 .picks
@@ -110,25 +177,42 @@ impl<'a> Walk<'a> {
             .next()
             .ok_or(CertError::IncompleteCasePartition)?;
         m.pay(1, 2 * size_of::<Pick>())?;
-        self.picks.push(Pick { split, index: 0 });
+        let first = Pick {
+            split,
+            index: 0,
+            source: self.coordinate,
+            reverse: false,
+        };
+        self.picks.push(first);
         self.next += 1;
-        for index in 1..split.factors.len() {
+        let choices = (1..split.factors.len())
+            .map(|i| (false, i))
+            .chain((0..split.reverse.len()).map(|i| (true, i)));
+        for (reverse, index) in choices {
             let n = self.picks.len();
             m.pay(
                 n,
                 2 * size_of::<Start>() + n.saturating_mul(size_of::<Pick>()),
             )?;
             let mut prefix = self.picks.clone();
-            prefix[n - 1].index = index;
+            prefix[n - 1] = Pick {
+                reverse,
+                index,
+                ..first
+            };
             self.children.push(Start {
                 binding,
-                coordinate: self.coordinate,
-                choice: Choice::Factor { index },
+                coordinate: if reverse { column } else { self.coordinate },
+                choice: if reverse {
+                    Choice::Reverse { index }
+                } else {
+                    Choice::Factor { index }
+                },
                 anchor: self.anchor.clone(),
                 prefix,
             });
         }
-        Ok(Pick { split, index: 0 })
+        Ok(first)
     }
 
     pub fn fibers(
@@ -161,7 +245,7 @@ impl<'a> Walk<'a> {
     }
 
     pub fn finish(self) -> Result<Vec<Start<'a>>> {
-        if self.splits.len() != 0 || self.next != self.picks.len() {
+        if self.splits.len() != 0 || self.next != self.picks.len() || !self.turns.is_empty() {
             return Err(CertError::IncompleteCasePartition);
         }
         Ok(self.children)

@@ -452,26 +452,45 @@ these alternatives given coefficient extraction and domain checks.
 For a polynomial binding, replay recovers every coefficient of the
 original residual `F(t,Y)` by structural arithmetic. Trailing zero
 coefficients retain their domains. The producer uses integer samples and
-[interpolation](ALGEBRA.md#complete-linear-splitting-over-a-rational-parameter)
-instead. Replay expands the proposed product
-`c(t) ∏ (vᵢ(t)Y - uᵢ(t))^(mᵢ)` and checks every coefficient against
-`F` by polynomial identities after cross multiplication. The checker
-requires positive multiplicities, coprime numerator and denominator,
-monic denominators and no extra pole of the overall coefficient `c` on
+[interpolation](ALGEBRA.md#products-in-two-orientations).
+Replay expands the proposed product
+
+```text
+c(t) ∏ (vᵢ(t)Y − uᵢ(t))^(mᵢ) ∏ (Pⱼ(Y)t − Qⱼ(Y))^(nⱼ)
+```
+
+and checks every coefficient against `F` after cross multiplication.
+The coefficient of `Y^k` in a reverse factor is `Pⱼₖ t − Qⱼₖ`.
+Every multiplicity is positive, each pair is coprime and each denominator
+is monic. Reverse factors must have degree at least two in `Y`.
+The checker rejects an extra pole of the overall coefficient `c` on
 the allowed mask. The source domain remains authoritative even if the
 witness has a smaller denominator.
 
-A zero of `c` requires a free fiber. At other points each factor
-contributes a graph `Y=uᵢ/vᵢ` when `vᵢ≠0`. Coprimality rules out a
-simultaneous zero of that pair. For each earlier factor `j`, exclude the
-zeros of `uᵢvⱼ−uⱼvᵢ` from graph `i`. This keeps a crossing only once
-without removing points because of a pole on a different graph. An
-earlier identical graph is a malformed witness. A repeated factor uses
-its multiplicity. For example, `(tY−1)(Y−2)` has a single solution at
-`t=0` and another single solution at `t=1/2` for different reasons.
-`productZero`, `uniqueOwner` and `productCover` in
-[Section.lean](../formal/lean/Section.lean) prove the pointwise graph
-partition given the product identity and nonvanishing of each pair.
+A zero of `c` requires a free fiber. At other points each direct factor
+yields `Y=uᵢ(t)/vᵢ(t)`, and each reverse factor yields `t=Qⱼ(Y)/Pⱼ(Y)`
+where its denominator is nonzero. Coprimality rules out simultaneous
+zeros within each pair. A point belongs to the first vanishing factor
+in the concatenated order. Test each earlier polynomial residual at
+the new coordinates. For example, `(tY−1)(t−Y²)` retains `(0,0)`
+on the second graph even though the first has a pole there. Repeated
+factors use multiplicity. Identical sibling graphs are rejected.
+
+A reverse choice makes `Y` the new coordinate. The checker works
+backwards from it through the selected changes of parameter, keeping
+all poles. It then evaluates the bindings forwards from the last
+fixed fiber or the original axis. Earlier products use the immutable
+identity checked in the parent and evaluate both polynomials of each
+ratio at the same homogeneous degree. Earlier regular linear pivots
+remain regular. Their free fibers were already required in the parent.
+Original equations and the question are checked again on the new
+partition. No witness can supply alternative prefix definitions.
+
+`productZero`, `uniqueOwner`, `productCover`, `mixedCover` and
+`uniqueMixed` in [Section.lean](../formal/lean/Section.lean) prove the
+pointwise partition given the product identity and nonvanishing of each
+pair. `changeAxis` proves the two inverse laws for the new coordinate
+through a partial map into the preceding chart.
 
 Each free fiber creates a chart with the newly bound variable as
 coordinate. Before division, evaluate the entire prefix at that rational
@@ -482,12 +501,16 @@ quotient might have met the fiber. Theorems `cover` and `disjointFibers`
 justify the local split using the inverse laws of the prefix chart.
 
 Replay reconstructs the queue breadth first in binding order. For a
-product the parent follows factor zero and queues the remaining factors
-in order. Then it queues all required free fibers in increasing parameter
-order. The original chart has index zero. Each entry of `branches`
+product the parent follows direct factor zero, with an empty regular
+domain if no direct factor exists. In this case the parent checks
+the remaining binding references without requesting further splits.
+Its zero placeholders belong only to the empty domain. The children
+continue from the actual prefix. The queue receives the remaining
+direct factors, then the reverse factors, then the required free fibers
+in increasing parameter order. The original chart has index zero. Each entry of `branches`
 identifies its `parent`, zero-based `binding` and `choice`. A choice has
-either `kind="factor"` with a zero-based `index` or `kind="fiber"` with
-a canonical rational `value`. Siblings reconstruct all earlier choices
+`kind="factor"` or `kind="reverse"` with a zero-based `index` within
+its group, or `kind="fiber"` with a canonical rational `value`. Siblings reconstruct all earlier choices
 on their own cut grids. Each chart supplies a `witness`, its `claim`
 and only the `splits` introduced in its new suffix. The queue and all
 witness lists must end together. All charts, including the pending

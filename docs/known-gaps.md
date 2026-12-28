@@ -59,17 +59,21 @@ See the [source inventory](MEASUREMENTS.md#checker-isolation) for counts.
   can use a nonlinear predicate, a rational objective and extra premises
   on a line, point or union of rational graphs. Bindings may use direct
   assignments, groups of equations linear in the next coordinate or a
-  polynomial that splits completely into linear factors over rational
-  functions of the current parameter. A repeated factor contributes
+  polynomial that splits into [rational graphs in either orientation](ALGEBRA.md#products-in-two-orientations).
+  A repeated factor contributes
   one graph. Shared intersections are assigned to one chart. At an
   isolated rational parameter where all selected coefficients vanish,
   a new chart can use the next variable as its free coordinate. These
   splits may nest. The planner prefers a single chart and uses a greedy
-  binding order on each axis. A divisor depending on the new coordinate,
+  binding order on each axis. Among polynomial plans it tries smaller
+  interpolation grids first. A divisor depending on the new coordinate,
   a remaining nonlinear factor, an irrational free fiber or several
   free parameters in one chart can prevent projection. Free fibers require
   rational point witnesses on the cut grid. Intersections of regular
-  graphs can be irrational. The planner can miss a valid order.
+  graphs can be irrational. A line with a free parameter and an
+  irrational constant coordinate may lie outside this representation.
+  For example, `(x−2)(u−1)=0` and `(y−x²)(x−y²)=0` allow arbitrary
+  `u` at `x=2` and `y=±√2`. The planner can miss a valid order.
   This route does not yet offer variation tables or derivatives. No standalone Lean export exists
   for concrete systems.
 

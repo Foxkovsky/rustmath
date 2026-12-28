@@ -339,6 +339,35 @@ maximum of 17. Another family checked ties at algebraic parameters,
 poles on one graph and poles in the entire system. All 160 additional
 questions replayed with 854 full vectors and 4,160 rejected mutations.
 
+## Changing the parameter within a product
+
+A release run with seed `0x923805A` checked 65 shifted and rescaled pairs
+of parabolas. In normalized coordinates the locus was the union of
+`v=u²` and `u=v²` in the unit square. Both components contain both
+endpoints. The signed difference `u-v` ranges from `−1/4` to `1/4`,
+attained on opposite graphs. The squared difference has two maximizers.
+Deleting one or both optima and then the intersections tests attainment,
+ties and open endpoints. The run checked 325 questions.
+
+Another 144 questions used pairs of rational graphs `y=f_a(x)` and
+`x=f_b(y)` on `[1,2]` with `f_a(t)=t+a(t−1)(2−t)/t` and `0<a,b<1`.
+Differentiating `3−t−2/t` gives a maximum at `√2`. Thus `y−x` has extrema
+`−b(3−2√2)` and `a(3−2√2)`. For `(x−y)/(x−1)` the limits `−a` and
+`b/(1+b)` occur only in the excluded limit at `(1,1)`.
+Together these families checked 938 charts, 712 bounds and 907 full
+vectors. All 469 results replayed and all 18,291 mutations failed.
+
+A separate run with seed `0x94D281A` varied all six coordinate orders and
+shuffled equations and sides. For `F(a,b)=(b−a²)(a−b²)` and
+`F(x,y)=F(y,z)=0`, fixing `y=t` allows independent choices for `x` and
+`z` from `{t²}` and, for `t≥0`, `{±√t}`. At `t=1` the result has four
+distinct points. At `t=4` it has nine. A second family first bound `z=x²`
+and then exposed only reverse components. Initially, processing a second
+split on an empty continuation rejected a valid proof in one variable
+order. After closing those paths at the first split with no direct graph,
+all 60 questions replayed with 276 charts, 216 vectors and 2,340 rejected
+mutations.
+
 ## Parameter extrema in the legacy engine
 
 Replacing four paths for quadratic constraints reduced `math-core` from
@@ -524,6 +553,11 @@ with the same 23 packages.
 Product checks brought independent replay to 4,665 production lines in
 the same 23 packages. The release archive measured 6,258,938 bytes.
 The standalone build ran 11 linear and 51 real-line tests.
+
+Checking reverse graphs and their ownership conditions increased the
+checker to 4,933 production lines. Its release archive measured 6,317,846
+bytes. The standalone build ran 11 linear and 52 real-line tests, with
+the same 23 packages.
 
 Reproduce current counts using `make layers` and archive size with
 `cargo build --release --locked -p math-cert` followed by the byte count

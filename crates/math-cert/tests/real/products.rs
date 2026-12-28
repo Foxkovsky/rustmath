@@ -126,3 +126,69 @@ fn a_zero_leading_coefficient_can_leave_a_root_on_another_graph() -> Result {
     assert_eq!(r.charts[0].coordinate, r.charts[1].coordinate);
     Ok(())
 }
+
+fn parabolas() -> Value {
+    let c = proof(
+        &["x", "y"],
+        program(vec![
+            x(),
+            var("y"),
+            n("2"),
+            n("0"),
+            apply(Op::Power, &[0, 2]),
+            apply(Op::Power, &[1, 2]),
+            apply(Op::Subtract, &[1, 4]),
+            apply(Op::Subtract, &[0, 5]),
+            apply(Op::Multiply, &[6, 7]),
+            apply(Op::Equal, &[8, 3]),
+        ]),
+        vec![],
+        witness(&["1"], &[]),
+    );
+    let mut pipe = json!(c);
+    pipe["projection"]["bindings"] = json!([{"kind":"polynomial","column":1,"row":0}]);
+    let square = json!({"numerator":["0","0","1"],"denominator":["1"],"multiplicity":1});
+    pipe["splits"] = json!([{
+        "coefficient":{"numerator":["1"],"denominator":["1"]},
+        "factors":[square],"reverse":[square]
+    }]);
+    pipe["branches"] = json!([{
+        "parent":0,"binding":0,"choice":{"kind":"reverse","index":0},
+        "witness":witness(&["0","-1","0","0","1"],&["0","1"]),"claim":c.claim
+    }]);
+    pipe
+}
+
+#[test]
+fn the_reverse_chart_is_derived_from_the_parent_and_excludes_both_intersections() -> Result {
+    let proof = parabolas();
+    let r = replay(&proof)?;
+    assert_eq!(r.charts.len(), 2);
+    assert_eq!(r.charts[0].coordinate, 0);
+    assert_eq!(r.charts[1].coordinate, 1);
+    assert_eq!(r.charts[0].domain, [true]);
+    assert_eq!(r.charts[1].domain, [true, false, true, false, true]);
+    for i in 0..14 {
+        let mut bad = proof.clone();
+        let split = &mut bad["splits"][0];
+        let f = &mut split["reverse"][0];
+        match i {
+            0 => f["numerator"] = json!(["0", "1"]),
+            1 => f["denominator"] = json!(["0", "1"]),
+            2 => f["multiplicity"] = json!(0),
+            3 => f["multiplicity"] = json!(usize::MAX),
+            4 => f["numerator"] = json!(["0", "0", "1", "0"]),
+            5 => f["denominator"] = json!(["2"]),
+            6 => split["reverse"] = json!([]),
+            7 => split["factors"] = json!([]),
+            8 => bad["branches"] = json!([]),
+            9 => bad["branches"][0]["choice"]["kind"] = json!("factor"),
+            10 => bad["branches"][0]["choice"]["index"] = json!(1),
+            11 => bad["branches"][0]["witness"] = json!(witness(&["0", "1"], &["0"])),
+            12 => bad["branches"][0]["splits"] = proof["splits"].clone(),
+            _ => bad["request"]["system"]["input"]["terms"][7]["args"] = json!([5, 0]),
+        }
+        assert!(replay(&bad).is_err(), "mutation {i}");
+    }
+    Ok(())
+}

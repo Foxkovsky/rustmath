@@ -83,6 +83,7 @@ pub(super) fn substitute<'a>(
                 parameter: j,
                 arena: &mut arena,
                 symbols: &mut symbols,
+                turns: vec![],
             };
             let (id, trail) = state.instantiate(bindings, start, b)?;
             (Some(id), trail)
