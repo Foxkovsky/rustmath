@@ -1,0 +1,168 @@
+//! Search for a triangular elimination order when direct assignments
+//! alone do not reach all coordinates. Search may fail. Only replay on
+//! the original graph can establish that no exceptional fiber was lost.
+
+use super::graph::{EQUALITIES, equation, rows};
+use crate::{Budget, Error, Expr, Result};
+use math_cert::{
+    linear::Request,
+    real::{
+        Op, Term,
+        section::{Binding, Projection, Side},
+    },
+};
+use math_kernel::{Builder, Id, op};
+use std::collections::BTreeMap;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Dependency {
+    Bound,
+    Linear(usize),
+    Other,
+}
+use Dependency::{Bound, Linear, Other};
+
+fn application(op: Op, args: &[u32], known: &[Dependency]) -> Dependency {
+    let get = |i: u32| known[i as usize];
+    if args.iter().all(|i| get(*i) == Bound) {
+        return Bound;
+    }
+    match (op, args) {
+        (Op::Negate, [i]) => get(*i),
+        (Op::Add | Op::Subtract | Op::Equal, [l, r]) => match (get(*l), get(*r)) {
+            (Bound, d) | (d, Bound) => d,
+            (d, f) if d == f => d,
+            _ => Other,
+        },
+        (Op::Multiply, [l, r]) if get(*l) == Bound => get(*r),
+        (Op::Multiply | Op::Divide, [l, r]) if get(*r) == Bound => get(*l),
+        _ => Other,
+    }
+}
+
+fn choose(
+    request: &Request,
+    columns: &BTreeMap<&str, usize>,
+    known: &[bool],
+    b: &mut Budget,
+) -> Result<Option<(usize, Binding)>> {
+    let terms = &request.input.terms;
+    b.reserve(terms.len().saturating_mul(size_of::<Dependency>()))?;
+    let mut table = Vec::with_capacity(terms.len());
+    for term in terms {
+        b.work(1)?;
+        let dep = match term {
+            Term::Variable { name } => {
+                let j = *columns.get(name.as_str()).ok_or(EQUALITIES)?;
+                if known[j] { Bound } else { Linear(j) }
+            }
+            Term::Apply { op, args } => {
+                b.work(args.len() as u64)?;
+                application(*op, args, &table)
+            }
+            _ => Bound,
+        };
+        table.push(dep);
+    }
+    let mut groups = BTreeMap::<usize, Vec<usize>>::new();
+    for (row, i) in rows(terms)?.enumerate() {
+        b.work(1)?;
+        let Linear(j) = table[i] else { continue };
+        let Term::Apply {
+            op: Op::Equal,
+            args,
+        } = &terms[i]
+        else {
+            return Err(EQUALITIES);
+        };
+        let &[l, r] = args.as_slice() else {
+            return Err(EQUALITIES);
+        };
+        for (lhs, rhs, target) in [(l, r, Side::Left), (r, l, Side::Right)] {
+            if matches!(terms[lhs as usize], Term::Variable { .. }) && table[rhs as usize] == Bound
+            {
+                return Ok(Some((j, Binding::Explicit { row, target })));
+            }
+        }
+        b.reserve(96)?;
+        groups.entry(j).or_default().push(row);
+    }
+    // More rows can remove a common zero. Preserve the caller's coordinate
+    // order on ties, independent of equation order.
+    Ok(groups
+        .into_iter()
+        .max_by_key(|(j, rs)| (rs.len(), std::cmp::Reverse(*j)))
+        .map(|(column, rows)| (column, Binding::Linear { column, rows })))
+}
+
+pub(super) fn plan(
+    request: &Request,
+    coordinate: usize,
+    b: &mut Budget,
+) -> Result<Option<Projection>> {
+    let k = request.variables.len();
+    b.reserve(k.saturating_mul(144))?;
+    b.work(k as u64)?;
+    let columns = request
+        .variables
+        .iter()
+        .enumerate()
+        .map(|(j, n)| (n.as_str(), j))
+        .collect();
+    let mut bindings = Vec::with_capacity(k);
+    let mut known = vec![false; k];
+    known[coordinate] = true;
+    while bindings.len() + 1 < k {
+        let Some((j, bind)) = choose(request, &columns, &known, b)? else {
+            return Ok(None);
+        };
+        known[j] = true;
+        bindings.push(bind);
+    }
+    Ok(Some(Projection::Graph {
+        coordinate,
+        bindings,
+    }))
+}
+
+/// For each selected affine equation F=0, recover B=F(0) and A=F(1)-B.
+/// Import each branch into the shared arena. The checker instead computes
+/// both coefficients structurally, before any division or cancellation.
+pub(super) fn eliminate<'a>(
+    expr: &Expr,
+    name: &'a str,
+    rows: &[usize],
+    arena: &mut Builder,
+    symbols: &mut BTreeMap<&'a str, Id>,
+    b: &mut Budget,
+) -> Result<Id> {
+    let mut sum = None;
+    for &row in rows {
+        let (l, r) = equation(expr, row, Side::Left)?;
+        let mut at = |v: &str| -> Result<Id> {
+            symbols.insert(name, arena.number(v, b)?);
+            let lhs = arena.import_with(&expr.at(l)?, symbols, b)?;
+            let rhs = arena.import_with(&expr.at(r)?, symbols, b)?;
+            Ok(arena.call(op::SUB, &[lhs, rhs], b)?)
+        };
+        let constant = at("0")?;
+        let next = at("1")?;
+        let slope = arena.call(op::SUB, &[next, constant], b)?;
+        if rows.len() == 1 {
+            sum = Some((slope, constant));
+            break;
+        }
+        let norm = arena.call(op::MUL, &[slope, slope], b)?;
+        let dot = arena.call(op::MUL, &[slope, constant], b)?;
+        sum = Some(match sum {
+            None => (norm, dot),
+            Some((s, t)) => (
+                arena.call(op::ADD, &[s, norm], b)?,
+                arena.call(op::ADD, &[t, dot], b)?,
+            ),
+        });
+    }
+    let (s, t) = sum.ok_or(Error::Invariant("empty elimination group"))?;
+    let num = arena.call(op::NEG, &[t], b)?;
+    Ok(arena.call(op::DIV, &[num, s], b)?)
+}

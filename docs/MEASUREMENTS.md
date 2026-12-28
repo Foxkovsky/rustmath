@@ -210,6 +210,31 @@ The permanent tests include competing definitions, malformed graphs,
 a chain of 56 definitions with shared terms and a projected domain
 where a denominator is identically zero.
 
+## Joint elimination
+
+A release run with seed `0x5949a557` and a separate SymPy reference
+sampled 60 ordered tuples of distinct nonzero integers in `[-11,11]`.
+With `L=(ux+v)/(x-p)` the two equations
+`(x-h)(y-L)/(x-q)=0` and `(x-k)(y-L)/(x-q)=0` force `y=L`
+even at `h` and `k`. Both poles stay excluded. The oracle checked
+the two exceptional points, agreement with `L`, a removed point and
+bounds of `(x-p)y` on intervals with and without their lower endpoint.
+The transposed family `(x-h)(y-k)=(x-h)(y-u)=0` instead requires the
+parameter `y`.
+
+Another 25 pairs of integer parameters used `L=(x+1)/(x-d)`,
+`Q=x+d+1` and rows `(xP(y-L)-H)/Q=0` and `((x-1)P(y-L)-H)/Q=0`.
+Subtraction forces `P(y-L)=0` and then `H=0`. Choices of `P,H`
+included shared irrational roots, empty intersections, repeated roots
+and zeros only at the two excluded points. Each free vertical line
+required a refusal to return a single graph.
+
+All 570 checked questions replayed, with 705 full vectors, 840 displayed
+sets and 3,102 refined cells. All 7,680 mutations were rejected. A further
+135 requests with free fibers returned errors. Both prior projection runs
+also repeated without discrepancies. These measurements apply to the
+generated families, with no claim about arbitrary nonlinear systems.
+
 ## Parameter extrema in the legacy engine
 
 Replacing four paths for quadratic constraints reduced `math-core` from
@@ -319,6 +344,10 @@ absent from that build.
 Rational graph replay brought the count to 3,701 production Rust
 lines with the same 23 packages. The release archive measured 5,190,370
 bytes. The standalone build ran 11 linear and 39 real-line tests.
+
+Joint elimination raised this to 4,002 production lines and 5,387,266
+bytes. The same 23 packages sufficed. The standalone build ran 11
+linear and 42 real-line tests.
 
 Reproduce current counts using `make layers` and archive size with
 `cargo build --release --locked -p math-cert` followed by the byte count

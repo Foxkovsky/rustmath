@@ -336,9 +336,11 @@ sets and `space` maps them back to the full plane. The minimum of zero
 occurs at both `["1","0"]` and `["0","1"]`. The supremum is `1/4`
 and `attained=false` because the midpoint is excluded.
 
-For a graph, use a single equality or `cases`. Each dependent coordinate
-needs an explicit rational definition in terms of earlier coordinates.
-Either side of an equation can provide the name and row order is free.
+For a graph, use a single equality or `cases`. A row can give a direct
+assignment or be linear in one remaining coordinate. Several rows can
+jointly determine that coordinate. For example, `xy=x` together with
+`(x-1)y=x-1` gives `y=1` even at `x=0` and `x=1`. Either row alone leaves
+a whole line of other solutions and cannot justify that assignment.
 
 ```json
 {"expression":"z=3","section":"\\begin{cases}y=x^2\\\\z=(y^2-1)/(y-1)\\end{cases}","variables":["x","y","z"],"detail":"proof"}

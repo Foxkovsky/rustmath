@@ -47,12 +47,14 @@ pub enum Side {
     Right,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Binding {
+/// A projection recipe identifies original rows, never computed coefficients.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum Binding {
     /// Zero-based row of the root system. A single equality has row zero.
-    pub row: usize,
-    pub target: Side,
+    Explicit { row: usize, target: Side },
+    /// Eliminate one coordinate using jointly affine rows.
+    Linear { column: usize, rows: Vec<usize> },
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]

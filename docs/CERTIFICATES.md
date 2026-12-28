@@ -408,13 +408,42 @@ to the identified coordinate. The client can recover full vectors by
 the inverse map. Rendering and lifting in the caller are outside replay.
 
 For a graph, the certificate specifies one column and an ordered list
-of `(row, target)` choices. The target must be an unbound variable on
-one side of a top-level equation. The other side is evaluated directly
-from the original program using only established coordinates. Even an
-occurrence multiplied by zero must be available. The checker validates
-references and reachability before traversing the directed acyclic graph.
-A computed node can be shared because a binding can never change. The
-number of distinct bindings must cover every remaining column.
+of bindings. Each original row can be used for at most one binding.
+References and reachability are validated before traversal. A computed
+node can be shared because a binding can never change. The number of
+distinct bindings must cover every remaining column.
+
+- `explicit` specifies a row and a side naming an unbound variable.
+  The other side may use only established coordinates. Even an occurrence
+  multiplied by zero must be available.
+- `linear` specifies a column and a nonempty list of rows. For the new
+  variable `y`, recover each residual `A_i y + B_i` by induction on the
+  original expression. Sums, differences and negation preserve this
+  form. At most one factor of a product may depend on `y` and no divisor
+  may depend on it. All other coordinates must already be bound.
+  The producer independently obtains the intercept and slope by evaluating
+  each side at zero and one.
+
+For a linear binding, first intersect the domains of the earlier
+coordinates and both coefficients of every selected row. Impose all
+original equalities in already established coordinates. Extra assumptions
+and the question must stay outside this step. On this domain, all
+coefficients vanish together exactly at the real zeros of the GCD of
+their numerators. A zero polynomial GCD leaves the entire domain free.
+Replay rejects a free fiber before dividing. Real roots missing from the
+submitted grid cannot be hidden by choosing only favorable samples.
+Replay checks the GCD against the grid basis and counts real roots of the
+remaining square-free factor with Sturm's theorem.
+
+Every solution satisfies `S y = -T` for `S = Σ A_i²` and `T = Σ A_i B_i`.
+At a zero of `S` every slope vanishes. The common-zero check then gives
+a nonzero intercept, so this parameter is impossible. Else use `-T/S`,
+or `-B/A` for a single row. The normal equation alone would admit a
+spurious midpoint for two incompatible equations. Replay therefore
+checks every original equality after substitution. The ordered-field
+theorem `eliminate` in [Section.lean](../formal/lean/Section.lean) proves
+the local equivalence for a list of coefficient pairs under the common-zero
+precondition. It assumes coefficient extraction and domain checks.
 
 Each new coordinate is a partial rational function of the selected
 parameter. Track every denominator and the intersection of operand

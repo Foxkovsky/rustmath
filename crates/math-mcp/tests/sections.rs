@@ -205,3 +205,36 @@ fn a_rational_chart_can_have_a_sharp_bound_at_an_excluded_point() -> Result {
     assert_eq!(open["maximizer_points"], json!([]));
     Ok(())
 }
+
+#[test]
+fn joint_elimination_replays_and_cannot_drop_a_singular_row() -> Result {
+    let mut c = Client::new()?;
+    let mut query = json!({
+        "section":r"\begin{cases}xy=x\\(x-1)y=x-1\end{cases}",
+        "variables":["x","y"], "expression":r"x\cdot(x-1)=0", "detail":"proof"
+    });
+    let r = c.call("solve", query.clone())?;
+    assert_eq!(r["solution_points"], json!([["0", "1"], ["1", "1"]]));
+    assert_eq!(r["space"]["definitions"], json!(["y=1"]));
+    let mut request = r["claim"].clone();
+    request["certificate"] = r["certificate"].clone();
+    request["include"] = json!(["solution_points"]);
+    assert_eq!(
+        c.call("verify_certificate", request.clone())?["solution_points"],
+        r["solution_points"]
+    );
+    for binding in [
+        json!({"kind":"linear","column":1,"rows":[0]}),
+        json!({"kind":"linear","column":1,"rows":[1]}),
+        json!({"kind":"linear","column":1,"rows":[0,0]}),
+        json!({"kind":"linear","column":0,"rows":[0,1]}),
+        json!({"kind":"linear","column":1,"rows":[0,1],"solution":"1"}),
+    ] {
+        request["certificate"]["projection"]["bindings"][0] = binding;
+        c.invoke("verify_certificate", request.clone(), true)?;
+    }
+    query["section"] = json!("xy=x");
+    let err = c.invoke("solve", query, true)?;
+    assert_eq!(err["code"], "unsupported");
+    Ok(())
+}

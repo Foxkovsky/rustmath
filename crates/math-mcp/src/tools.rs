@@ -34,8 +34,8 @@ fn info() -> Value {
     json!({
         "status":"ok","input":"latex","default_interpretation":"school","interpretations":["school","programmable"],
         "tools":catalog::list().iter().map(|t|t["name"].clone()).collect::<Vec<_>>(),
-        "domain":"one real variable, rational affine systems, or explicit rational graphs over a single coordinate",
-        "supported":["solve, compare and bound functions on affine lines, points and explicit rational graphs","sharp global bounds and attaining sets of rational functions","rational variation and sign tables","rational evaluation at exact algebraic points","exact rectangular linear systems with checked free coordinates","integer powers","outer absolute value or principal square root of a rational function",
+        "domain":"one real variable, rational affine systems, or rational graphs from assignments or joint linear elimination over a single coordinate",
+        "supported":["solve, compare and bound functions on affine lines, points and rational graphs from assignments or joint linear elimination","sharp global bounds and attaining sets of rational functions","rational variation and sign tables","rational evaluation at exact algebraic points","exact rectangular linear systems with checked free coordinates","integer powers","outer absolute value or principal square root of a rational function",
             "standalone ordered-field Lean 4 proof candidates","single-pass first-order structural replacement","scoped definitions and lexical closures","strict lists, map and composition","bounded recursion",
             "comparisons and three-valued logic","exact real solutions","scoped proof graphs","verified step and chain repairs","rational simplification","rational derivatives with domain checks"],
         "limits":{"frame_bytes":crate::wire::MAX_LINE,"response_bytes":crate::wire::MAX_OUTPUT,

@@ -19,6 +19,34 @@ pub(super) struct Line {
 }
 
 impl Line {
+    /// Exclude simultaneous zeros on the domain *before* elimination.
+    /// A factor absent from the submitted basis must have no real roots.
+    /// This also handles a zero slope and an inconsistent constant term.
+    pub(super) fn exclude_common(&self, p: &[Q], valid: &[bool], m: &mut Meter<'_>) -> Result<()> {
+        m.pay(valid.len(), 0)?;
+        if p.len() == 1 || !valid.iter().any(|ok| *ok) {
+            return Ok(());
+        }
+        if p.is_empty() {
+            return Err(CertError::IncompleteCasePartition);
+        }
+        let roots = m.square_free(p)?;
+        m.coefficients(self.basis.len())?;
+        m.coefficients(roots.len())?;
+        let covered = m.gcd(self.basis.clone(), roots.clone())?;
+        let rest = m.divide(&roots, &covered)?.0;
+        if (rest.len() > 1 && root_count(&rest, m)? != 0)
+            || self
+                .signs(&covered, m)?
+                .into_iter()
+                .zip(valid)
+                .any(|(s, ok)| *ok && s == 0)
+        {
+            return Err(CertError::IncompleteCasePartition);
+        }
+        Ok(())
+    }
+
     pub(super) fn check(witness: &Witness, m: &mut Meter<'_>) -> Result<Self> {
         let basis = polynomial(&witness.basis, m)?;
         let n = root_count(&basis, m)?;

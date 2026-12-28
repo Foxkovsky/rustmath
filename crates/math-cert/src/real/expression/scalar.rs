@@ -17,6 +17,11 @@ impl Scalar {
         Ok(self.clone())
     }
 
+    pub(in crate::real) fn numerator_copy(&self, m: &mut Meter<'_>) -> Result<P> {
+        Self::charge_copy(&self.p, m)?;
+        Ok(self.p.clone())
+    }
+
     fn charge_copy(p: &[Q], m: &mut Meter<'_>) -> Result<()> {
         m.coefficients(p.len())?;
         for q in p {
@@ -171,7 +176,12 @@ impl Scalar {
             Op::Multiply => (m.product(&self.p, &r.p)?, m.product(&self.q, &r.q)?),
             Op::Divide => {
                 restrict(&mut valid, &line.signs(&r.p, m)?);
-                (m.product(&self.p, &r.q)?, m.product(&self.q, &r.p)?)
+                if self.q == r.q {
+                    // Both operands still contribute their original domain.
+                    (self.numerator_copy(m)?, r.numerator_copy(m)?)
+                } else {
+                    (m.product(&self.p, &r.q)?, m.product(&self.q, &r.p)?)
+                }
             }
             _ => return Err(CertError::UnsupportedOperator),
         };

@@ -34,7 +34,7 @@ tools! {
     "verify_step": "Check a LaTeX transition and its optional typed justification separately. Inspect accepted and any pending reverse check. Use review=diagnose or repair to inspect a failure.", ["left","right"], ["goal","reason","review"];
     "verify_chain": "Check a derivation. Node 0 is start. Each step references an earlier node. Give when guards for all siblings and filter after generating candidates.", ["start","steps"], ["answer","goal","review"];
     "find_counterexample": "Refute a claim with an exact real witness or provide the checked result over the requested domain. Default goal is strict. Use section and variables for a line, point or rational graph.", ["left","right"], ["goal","section","variables"];
-    "solve": "Find all real solutions of a LaTeX predicate. Include solution_points for reusable finite roots. For a rational affine system give variables in order and an equality, cases or augmented matrix [A | b]. Use section and variables for a predicate on a line, point or explicit rational graph.", ["expression"], ["variables","section"];
+    "solve": "Find all real solutions of a LaTeX predicate. Include solution_points for reusable finite roots. For a rational affine system give variables in order and an equality, cases or augmented matrix [A | b]. Use section and variables for a predicate on a line, point or rational graph.", ["expression"], ["variables","section"];
     "simplify": "Normalize a rational expression and retain all nonzero conditions. Check domain and equality independently.", ["expression"], [];
     "transform": "Check a proposed guarded rewrite. Supply the original left, candidate right and optional guards in LaTeX.", ["left","right"], ["guards"];
     "differentiate": "Differentiate a rational function on its original real domain or verify a candidate with its guards. See both the domain and value obligations.", ["expression"], ["candidate","guards"];
@@ -220,7 +220,7 @@ fn property(key: &str, tool: &str) -> Value {
         "session" => text("Explicit session handle issued by this process"),
         "snapshot" => text("Snapshot handle for fork, restore or close"),
         "section" => text(
-            "LaTeX equality or cases defining a rational graph over one coordinate, or an affine system with at most one free coordinate (also accepts an augmented matrix). All rows restrict the projected domain. Read sets in the displayed coordinate.",
+            "LaTeX equality or cases defining a rational graph over one coordinate by assignments or jointly linear equations in each next variable, or an affine system with at most one free coordinate (also accepts an augmented matrix). All rows restrict the projected domain. Read sets in the displayed coordinate.",
         ),
         "variables" => json!({"type":"array","minItems":1,"uniqueItems":true,
             "items":text("One free name in LaTeX"),

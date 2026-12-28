@@ -1,6 +1,8 @@
 //! Independent replay of an ordered set of rational definitions. Every
-//! definition names a side of an original row. Unused rows still constrain
+//! binding names a row or a group of rows. All equations still constrain
 //! the domain, including rows which become identities with holes.
+
+mod pivot;
 
 use super::super::{
     Op, Program, State, Term,
@@ -66,6 +68,44 @@ impl<'a> Evaluator<'a> {
         })
     }
 
+    /// Only original equalities in already established coordinates may
+    /// prune the domain before elimination. Neither extra assumptions nor
+    /// a term involving the next unknown can conceal an exceptional fiber.
+    fn known_domain(&mut self, axis: &Axis<'_>, m: &mut Meter<'_>) -> Result<Vec<bool>> {
+        let mut valid = axis.mask(self.line, m)?;
+        let Some(Term::Apply {
+            op: Op::System,
+            args: rows,
+        }) = self.terms.last()
+        else {
+            return Ok(valid);
+        };
+        let Axis::Graph { values, .. } = axis else {
+            return Err(CertError::RouteMismatch);
+        };
+        m.pay(self.terms.len(), self.terms.len())?;
+        let mut ready = Vec::with_capacity(self.terms.len());
+        for t in self.terms {
+            ready.push(match t {
+                Term::Variable { name } => {
+                    m.pay(name.len(), 0)?;
+                    values.contains_key(name.as_str())
+                }
+                Term::Apply { args, .. } => {
+                    m.pay(args.len(), 0)?;
+                    args.iter().all(|i| ready[*i as usize])
+                }
+                _ => true,
+            });
+        }
+        for &i in rows {
+            if ready[i as usize] {
+                intersect(&mut valid, self.read(i as usize, axis, m)?, m)?;
+            }
+        }
+        Ok(valid)
+    }
+
     fn result(&self, i: usize) -> Result<&Value> {
         self.cache
             .get(i)
@@ -105,25 +145,47 @@ impl<'a> Evaluator<'a> {
     }
 }
 
-fn definition<'a>(
-    terms: &'a [Term],
-    rows: &[[usize; 2]],
-    Binding { row, target }: Binding,
-    used: &mut [bool],
-) -> Result<(&'a str, usize)> {
-    let &[l, r] = rows.get(row).ok_or(CertError::InvalidTargetArity)?;
+fn take_row(rows: &[[usize; 2]], row: usize, used: &mut [bool]) -> Result<[usize; 2]> {
+    let pair = rows.get(row).ok_or(CertError::InvalidTargetArity)?;
     if std::mem::replace(&mut used[row], true) {
         return Err(CertError::InvalidTargetArity);
     }
-    let (lhs, rhs) = match target {
-        Side::Left => (l, r),
-        Side::Right => (r, l),
-    };
-    let Term::Variable { name } = &terms[lhs] else {
-        return Err(CertError::InvalidTargetArity);
-    };
+    Ok(*pair)
+}
 
-    Ok((name.as_str(), rhs))
+fn binding<'a>(
+    eval: &mut Evaluator<'a>,
+    axis: &Axis<'_>,
+    names: &'a [String],
+    rows: &[[usize; 2]],
+    bind: &Binding,
+    used: &mut [bool],
+    m: &mut Meter<'_>,
+) -> Result<(&'a str, Scalar)> {
+    match bind {
+        Binding::Linear {
+            column,
+            rows: selected,
+        } => {
+            let name = names.get(*column).ok_or(CertError::InvalidTargetArity)?;
+            let s = pivot::solve(eval, axis, name, rows, selected, used, m)?;
+            Ok((name, s))
+        }
+        Binding::Explicit { row, target } => {
+            let [l, r] = take_row(rows, *row, used)?;
+            let (lhs, rhs) = match target {
+                Side::Left => (l, r),
+                Side::Right => (r, l),
+            };
+            let Term::Variable { name } = &eval.terms[lhs] else {
+                return Err(CertError::InvalidTargetArity);
+            };
+            let Value::Scalar(s) = eval.read(rhs, axis, m)? else {
+                return Err(CertError::UnsupportedOperator);
+            };
+            Ok((name, s.duplicate(m)?))
+        }
+    }
 }
 
 pub(super) fn check<'a>(
@@ -153,25 +215,41 @@ pub(super) fn check<'a>(
     let mut eval = Evaluator::new(terms, line, m)?;
     m.pay(rows.len(), rows.len())?;
     let mut used = vec![false; rows.len()];
-    for &binding in bindings {
-        let (name, rhs) = definition(terms, &rows, binding, &mut used)?;
+    for bind in bindings {
+        let (name, s) = binding(
+            &mut eval,
+            &axis,
+            &system.variables,
+            &rows,
+            bind,
+            &mut used,
+            m,
+        )?;
         m.pay(name.len(), 0)?;
-        if !names.contains_key(name) {
-            return Err(CertError::InvalidTargetArity);
-        }
-        let Value::Scalar(s) = eval.read(rhs, &axis, m)? else {
-            return Err(CertError::UnsupportedOperator);
-        };
+        let (&name, _) = names
+            .get_key_value(name)
+            .ok_or(CertError::InvalidTargetArity)?;
         let Axis::Graph { values, valid } = &mut axis else {
             return Err(CertError::RouteMismatch);
         };
         s.require_defined(valid, line, m)?;
-        if values.insert(name, s.duplicate(m)?).is_some() {
+        if values.insert(name, s).is_some() {
             return Err(CertError::InvalidTargetArity);
         }
     }
     let coordinates = finish(&mut eval, &mut axis, &system.variables, m)?;
     Ok((axis, coordinates))
+}
+
+fn intersect(valid: &mut [bool], value: &Value, m: &mut Meter<'_>) -> Result<()> {
+    let Value::Predicate(test) = value else {
+        return Err(CertError::ProblemConclusionMismatch);
+    };
+    m.pay(valid.len(), 0)?;
+    for (ok, state) in valid.iter_mut().zip(test) {
+        *ok &= *state == State::True;
+    }
+    Ok(())
 }
 
 fn finish(
@@ -181,17 +259,11 @@ fn finish(
     m: &mut Meter<'_>,
 ) -> Result<Vec<Coordinate>> {
     let root = eval.terms.len() - 1;
-    let len = eval.line.len();
-    let Value::Predicate(test) = eval.read(root, axis, m)? else {
-        return Err(CertError::ProblemConclusionMismatch);
-    };
+    let test = eval.read(root, axis, m)?;
     let Axis::Graph { values, valid } = axis else {
         return Err(CertError::RouteMismatch);
     };
-    m.pay(len, 0)?;
-    for (ok, state) in valid.iter_mut().zip(test) {
-        *ok &= *state == State::True;
-    }
+    intersect(valid, test, m)?;
     let mut coordinates = Vec::with_capacity(names.len());
     for name in names {
         let (p, q) = values

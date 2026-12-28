@@ -242,7 +242,7 @@ fn no_coordinate_is_inferred_or_arbitrarily_fixed_in_a_higher_dimensional_space(
     assert!(s.on_section(q, "x+y+z=1", &["x", "y", "z"], b).is_err());
     assert!(s.on_section(q, "x+y+z=1", XY, b).is_err());
     assert!(s.on_section(q, LINE, &["x", "x"], b).is_err());
-    assert!(s.on_section(q, "xy=1", XY, b).is_err());
+    assert!(s.on_section(q, "xy=1", &["x", "y", "z"], b).is_err());
     assert!(
         s.on_section(Query::derivative("xy", "y"), LINE, XY, b)
             .is_err()
@@ -309,3 +309,6 @@ fn the_negative_slope_of_a_small_coordinate_preserves_the_correct_branch() -> Re
 
 #[path = "section/graph.rs"]
 mod graph;
+
+#[path = "section/pivot.rs"]
+mod pivot;

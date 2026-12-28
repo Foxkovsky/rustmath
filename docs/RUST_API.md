@@ -165,15 +165,23 @@ also applies the premises. The expression can introduce further holes.
 In particular, an exact witness to a domain mismatch must survive lifting
 even when one side of a comparison has no value there.
 
-The planner first tries an affine system. For rational graphs it tries
-a free coordinate in caller order, requiring each remaining coordinate
-to have a defining row with that name alone on one side. A definition
-can use any already bound names on its other side. Rows can appear in
-any order. All residual equations, competing definitions and unused
-coordinates restrict the graph. The returned `SectionSpace::Graph`
-lists definitions in evaluation order. The projection domain is essential
-to interpret them. Failure to find such a coordinate gives an unsupported
-problem. Resource limits apply to the entire search and verification.
+The planner first tries an affine system, then direct rational assignments
+in any row order. For an implicit graph it can also solve groups of rows
+linear in the next coordinate. Coefficients may depend rationally on
+already bound coordinates. It tries the caller's coordinate order under
+one budget. A free fiber obstructing one orientation can allow another.
+
+For example, `s.on_section(Query::solve("x=2y"), "xy=1", &["x","y"], &mut b)`
+uses `y=1/x` and excludes zero. The two solutions lift to
+`(√2,√2/2)` and `(-√2,-√2/2)`. For `xy=x` alone, division would lose the
+line `x=0`. This request is unsupported even with `x>0` as an extra premise
+because the projection also describes the original system before premises.
+
+All residual equations, competing definitions and unused coordinates
+restrict the graph. `SectionSpace::Graph` lists definitions in evaluation
+order. Direct assignments retain their original expression. Implicit
+bindings display a reduced quotient in the selected coordinate. Use
+the projection domain alongside these definitions.
 
 [Replay](CERTIFICATES.md#version-2-sections) accepts at most one
 free coordinate. A point or contradiction uses the first column as

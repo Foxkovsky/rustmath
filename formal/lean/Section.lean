@@ -117,4 +117,74 @@ theorem optimizers (guard : X → Prop) (f : X → Option V) (v : V)
 #print axioms rangeEq
 #print axioms optimizers
 
+/-! At a parameter in the intersection of all coefficient domains,
+a joint pivot is complete exactly when the free-fiber case is excluded.
+Consistency still requires evaluating every original equation. -/
+section Elimination
+open Std Lean.Grind
+set_option maxHeartbeats 600000
+variable {R : Type} [Field R] [LE R] [LT R] [LawfulOrderLT R]
+  [IsLinearOrder R] [OrderedRing R]
+
+def norm : List (R × R) → R
+  | [] => 0
+  | (a, _) :: rest => a * a + norm rest
+
+def dot : List (R × R) → R
+  | [] => 0
+  | (a, b) :: rest => a * b + dot rest
+
+def satisfies (rs : List (R × R)) (y : R) : Prop :=
+  ∀ r ∈ rs, r.1 * y + r.2 = 0
+
+private theorem squares (rs : List (R × R)) :
+    0 ≤ norm rs ∧ (norm rs = 0 → ∀ r ∈ rs, r.1 = 0) := by
+  induction rs with
+  | nil => simp [norm] <;> grind
+  | cons r rs ih =>
+    obtain ⟨a, b⟩ := r
+    have sq : 0 ≤ a * a := OrderedRing.mul_nonneg_iff.mpr (by grind)
+    simp only [norm, List.mem_cons]
+    refine ⟨by grind, ?_⟩
+    intro hz q hq
+    have ha : a * a = 0 := by grind
+    rcases hq with rfl | h
+    · exact (Field.of_mul_eq_zero ha).elim id id
+    · exact ih.2 (by grind) _ h
+
+private theorem weighted (rs : List (R × R)) (y : R) (h : satisfies rs y) :
+    norm rs * y + dot rs = 0 := by
+  induction rs with
+  | nil => simp [dot, norm, Semiring.zero_mul] <;> grind
+  | cons r rs ih =>
+    obtain ⟨a, b⟩ := r
+    have lead : a * y + b = 0 := h _ List.mem_cons_self
+    have rem := ih (fun q hq => h q (List.mem_cons_of_mem _ hq))
+    simp only [norm, dot]
+    grind
+
+theorem eliminate (rs : List (R × R)) (y : R)
+    (determinate : ∃ r ∈ rs, r.1 ≠ 0 ∨ r.2 ≠ 0) :
+    satisfies rs y ↔
+      norm rs ≠ 0 ∧ y = -dot rs / norm rs ∧ satisfies rs (-dot rs / norm rs) := by
+  constructor
+  · intro h
+    have nonzero : norm rs ≠ 0 := by
+      intro hz
+      obtain ⟨r, hr, hne⟩ := determinate
+      have := (squares rs).2 hz r hr
+      have := h r hr
+      grind
+    have e : y = -dot rs / norm rs := by
+      rw [Field.div_eq_mul_inv]
+      have := Field.mul_inv_cancel nonzero
+      have := weighted rs y h
+      grind
+    exact ⟨nonzero, e, e ▸ h⟩
+  · rintro ⟨_, rfl, h⟩
+    exact h
+
+#print axioms eliminate
+end Elimination
+
 end RustMath.Section

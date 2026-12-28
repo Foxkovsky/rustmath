@@ -12,7 +12,7 @@ fn var(name: &str) -> Term {
     Term::Variable { name: name.into() }
 }
 fn left(row: usize) -> Binding {
-    Binding {
+    Binding::Explicit {
         row,
         target: Side::Left,
     }
@@ -72,7 +72,7 @@ fn inverses() -> Certificate {
             left(2),
             left(3),
             left(1),
-            Binding {
+            Binding::Explicit {
                 row: 0,
                 target: Side::Right,
             },
@@ -144,15 +144,15 @@ fn reject_tampered_bindings_and_invalid_programs() -> Result {
             return Err(CertError::RouteMismatch);
         };
         match mutate {
-            0 => bindings[0].row = usize::MAX,
-            1 => bindings[3].target = Side::Left,
+            0 => bindings[0] = left(usize::MAX),
+            1 => bindings[3] = left(3),
             2 => bindings.swap(0, 2),
             3 => {
                 bindings.pop();
             }
             4 => *coordinate = usize::MAX,
             5 => *coordinate = 1,
-            6 => bindings[1] = bindings[0],
+            6 => bindings[1] = bindings[0].clone(),
             7 => c.request.system.variables[0] = "w".into(),
             8 => c.request.system.input.terms[10] = apply(Op::Subtract, &[11, 0]),
             9 => c.request.system.input.terms[15] = apply(Op::System, &[7, 9, 12]),
@@ -209,4 +209,127 @@ fn budget_exhaustion_cannot_be_used_as_an_empty_domain() {
             Err(CertError::BudgetExceeded(_))
         ));
     }
+}
+
+// The individual projections x(y-1)=0 and (x-1)(y-1)=0 are both
+// insufficient. Their joint leading norm is 2x²-2x+1.
+fn joint() -> Certificate {
+    let input = program(vec![
+        x(),
+        var("y"),
+        n("1"),
+        n("0"),
+        apply(Op::Subtract, &[1, 2]),
+        apply(Op::Subtract, &[0, 2]),
+        apply(Op::Multiply, &[0, 4]),
+        apply(Op::Multiply, &[5, 4]),
+        apply(Op::Equal, &[6, 3]),
+        apply(Op::Equal, &[7, 3]),
+        apply(Op::System, &[8, 9]),
+    ]);
+    proof(
+        &["x", "y"],
+        input,
+        vec![Binding::Linear {
+            column: 1,
+            rows: vec![0, 1],
+        }],
+        witness(&["1/2", "-1", "1"], &[]),
+    )
+}
+
+#[test]
+fn no_free_fiber_can_be_hidden_by_the_proposed_basis_or_by_division() -> Result {
+    let c = joint();
+    assert_eq!(check(&c)?.domain, [true]);
+    for (column, rows) in [
+        (1, vec![]),
+        (0, vec![0, 1]),
+        (2, vec![0, 1]),
+        (1, vec![0, 0]),
+        (1, vec![1, usize::MAX]),
+        (1, vec![0, 1, 1]),
+    ] {
+        let mut bad = c.clone();
+        bad.projection = Projection::Graph {
+            coordinate: 0,
+            bindings: vec![Binding::Linear { column, rows }],
+        };
+        assert!(check(&bad).is_err());
+    }
+    for (i, p, z) in [(0, "0", "0"), (1, "-1", "1")] {
+        let mut bad = c.clone();
+        bad.projection = Projection::Graph {
+            coordinate: 0,
+            bindings: vec![Binding::Linear {
+                column: 1,
+                rows: vec![i],
+            }],
+        };
+        for grid in [witness(&["1"], &[]), witness(&[p, "1"], &[z])] {
+            bad.witness = grid;
+            assert_eq!(check(&bad), Err(CertError::IncompleteCasePartition));
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn interpolation_cannot_turn_products_or_missing_domain_points_into_affine_rows() {
+    // At 0 and 1, y(y-1) looks like zero. Including y=0 as the second row
+    // must not let a nonlinear or partial first row pass as a linear pivot.
+    for op in [Op::Multiply, Op::Divide, Op::Power] {
+        let input = program(vec![
+            var("y"),
+            n("1"),
+            n("0"),
+            apply(Op::Subtract, &[0, 1]),
+            apply(op, &[0, 3]),
+            apply(Op::Equal, &[4, 2]),
+            apply(Op::Equal, &[0, 2]),
+            apply(Op::System, &[5, 6]),
+        ]);
+        let c = proof(
+            &["x", "y"],
+            input,
+            vec![Binding::Linear {
+                column: 1,
+                rows: vec![0, 1],
+            }],
+            witness(&["1"], &[]),
+        );
+        assert_eq!(check(&c), Err(CertError::UnsupportedOperator));
+    }
+}
+
+#[test]
+fn a_zero_slope_does_not_turn_an_identity_into_a_contradiction() -> Result {
+    // (y-y) = x²+1 has no solutions. Its complex zeros need no grid cuts.
+    let input = program(vec![
+        var("y"),
+        x(),
+        n("1"),
+        apply(Op::Subtract, &[0, 0]),
+        apply(Op::Multiply, &[1, 1]),
+        apply(Op::Add, &[4, 2]),
+        apply(Op::Equal, &[3, 5]),
+    ]);
+    let mut c = proof(
+        &["x", "y"],
+        input,
+        vec![Binding::Linear {
+            column: 1,
+            rows: vec![0],
+        }],
+        witness(&["1", "0", "1"], &[]),
+    );
+    c.claim = Claim::Real {
+        decision: Decision::InconsistentAssumptions,
+    };
+    assert_eq!(check(&c)?.domain, [false]);
+    c.request.system.input.terms[5] = apply(Op::Subtract, &[4, 2]);
+    assert_eq!(check(&c), Err(CertError::IncompleteCasePartition));
+    c.request.system.input = program(vec![var("y"), apply(Op::Equal, &[0, 0])]);
+    assert_eq!(check(&c), Err(CertError::IncompleteCasePartition));
+    Ok(())
 }

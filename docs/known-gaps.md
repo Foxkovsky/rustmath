@@ -54,10 +54,13 @@ See the [source inventory](MEASUREMENTS.md#checker-isolation) for counts.
   This route excludes nonlinear intermediates, symbolic coefficients and
   extra premises. A [projected question](RUST_API.md#projected-questions)
   can use a nonlinear predicate, a rational objective and extra premises
-  on a line, point or explicit rational graph. The graph requires one
-  coordinate from which the remaining names can be bound by individual
-  equations. Implicit inversion, arbitrary cycles and higher-dimensional
-  parameter domains are unsupported. This route does not yet offer
+  on a line, point or rational graph. A graph may use direct assignments
+  and groups of equations linear in one remaining coordinate. A divisor
+  depending on that coordinate, nonlinear inversion, an unresolved free
+  fiber or several free parameters can prevent projection. The planner
+  tries other axes after detecting a free fiber, with a greedy binding
+  order on each axis. It cannot certify a union of several charts.
+  This route does not yet offer
   variation tables or derivatives. No standalone Lean export exists
   for concrete systems.
 

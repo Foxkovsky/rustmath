@@ -3,6 +3,7 @@
 //! univariate programs used during search.
 
 mod graph;
+mod pivot;
 mod project;
 
 use crate::{
@@ -61,7 +62,7 @@ pub enum SectionResult {
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum SectionSpace {
-    /// Ordered, unexpanded definitions in the original coordinates.
+    /// Ordered definitions on the projection domain.
     Graph { definitions: Vec<String> },
     #[serde(untagged)]
     Linear(LinearSpace),
@@ -172,25 +173,58 @@ impl Session {
             let report = replay(&expected, &proof, b)?;
             (proof, report)
         } else {
-            let proof = self.search_section(expected, &equation, &inputs, b)?;
-            let report = replay(&proof.request, &proof, b)?;
-            (proof, report)
+            self.search_section(expected, &equation, &inputs, b)?
         };
         self.finish_section(&equation, &inputs, certificate, report, b)
     }
 
     fn search_section(
         &self,
-        request: Request,
+        mut request: Request,
         equation: &Expr,
         inputs: &[Expr],
         b: &mut Budget,
-    ) -> Result<Certificate> {
-        let projection = match linear::propose(equation, &request.system, b) {
-            Ok((space, rank)) => Projection::Affine { space, rank },
-            Err(Error::Unsupported(_)) => graph::propose(&request.system, b)?,
+    ) -> Result<(Certificate, Report)> {
+        let proposal = match linear::propose(equation, &request.system, b) {
+            Ok((space, rank)) => Ok(Projection::Affine { space, rank }),
+            Err(Error::Unsupported(_)) => graph::propose(&request.system, b),
             Err(e) => return Err(e),
         };
+        match proposal {
+            Ok(projection) => {
+                let proof = self.section_evidence(request, equation, inputs, projection, b)?;
+                let report = replay(&proof.request, &proof, b)?;
+                return Ok((proof, report));
+            }
+            Err(Error::Unsupported(_)) => {}
+            Err(e) => return Err(e),
+        }
+        // A non-unique fiber can obstruct just one orientation. All
+        // attempts spend the same budget, including rejected witnesses.
+        for j in 0..request.system.variables.len() {
+            let Some(projection) = pivot::plan(&request.system, j, b)? else {
+                continue;
+            };
+            let proof = self.section_evidence(request, equation, inputs, projection, b)?;
+            match replay(&proof.request, &proof, b) {
+                Ok(report) => return Ok((proof, report)),
+                Err(Error::Evidence(crate::CertError::IncompleteCasePartition)) => {
+                    request = proof.request
+                }
+                Err(e) => return Err(e),
+            }
+        }
+        Err(graph::NO_GRAPH)
+    }
+
+    fn section_evidence(
+        &self,
+        request: Request,
+        equation: &Expr,
+        inputs: &[Expr],
+        projection: Projection,
+        b: &mut Budget,
+    ) -> Result<Certificate> {
         let (projected, terms) =
             project::substitute(self, &request.system, equation, &projection, inputs, b)?;
         let (witness, claim) = match request.task {
@@ -235,7 +269,7 @@ impl Session {
                 (SectionSpace::Linear(space), text)
             }
             Projection::Graph { bindings, .. } => {
-                graph::describe(equation, bindings, &coordinate, b)?
+                graph::describe(equation, bindings, &request.system, &checked, &variables, b)?
             }
         };
         let line = present::Line::render(&checked.domain, &evidence.witness.points, b)?;

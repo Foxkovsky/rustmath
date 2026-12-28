@@ -13,10 +13,10 @@ use math_cert::{
 use math_kernel::{Builder, Id, op};
 use std::collections::{BTreeMap, VecDeque};
 
-const EQUALITIES: Error =
+pub(super) const EQUALITIES: Error =
     Error::Unsupported("expected equations on an affine space or a rational graph");
-const NO_GRAPH: Error = Error::Unsupported(
-    "no projection with a single free coordinate and explicit rational definitions",
+pub(super) const NO_GRAPH: Error = Error::Unsupported(
+    "no projection with a single free coordinate and verified rational definitions",
 );
 
 #[derive(Default)]
@@ -36,6 +36,18 @@ struct Network {
     nodes: Vec<Node>,
     constants: Vec<usize>,
     columns: Vec<Column>,
+}
+
+pub(super) fn rows(terms: &[Term]) -> Result<impl ExactSizeIterator<Item = usize> + '_> {
+    let ids = match terms.last().ok_or(EQUALITIES)? {
+        Term::Apply {
+            op: Op::System,
+            args,
+        } => Some(args.as_slice()),
+        _ => None,
+    };
+    Ok((0..ids.map_or(1, <[u32]>::len))
+        .map(move |i| ids.map_or(terms.len() - 1, |v| v[i] as usize)))
 }
 
 impl Network {
@@ -86,22 +98,14 @@ impl Network {
         names: &BTreeMap<&str, usize>,
         b: &mut Budget,
     ) -> Result<()> {
-        let root = terms.last().ok_or(EQUALITIES)?;
-        let one = [u32::try_from(terms.len() - 1).map_err(|_| EQUALITIES)?];
-        let rows = match root {
-            Term::Apply {
-                op: Op::System,
-                args,
-            } => args.as_slice(),
-            _ => &one,
-        };
+        let rows = rows(terms)?;
         b.reserve(rows.len().saturating_mul(4 * size_of::<(usize, Binding)>()))?;
-        for (row, &id) in rows.iter().enumerate() {
+        for (row, id) in rows.enumerate() {
             b.work(1)?;
             let Term::Apply {
                 op: Op::Equal,
                 args,
-            } = &terms[id as usize]
+            } = &terms[id]
             else {
                 return Err(EQUALITIES);
             };
@@ -113,7 +117,7 @@ impl Network {
                     let j = names[name.as_str()];
                     self.nodes[rhs as usize]
                         .targets
-                        .push((j, Binding { row, target }));
+                        .push((j, Binding::Explicit { row, target }));
                     self.columns[j].defined_by_row = true;
                 }
             }
@@ -142,10 +146,11 @@ impl Network {
         while let Some(node) = queue.pop_front() {
             let item = &self.nodes[node];
             b.work((1 + item.targets.len() + item.users.len()) as u64)?;
-            for &(j, definition) in &item.targets {
+            for (j, definition) in &item.targets {
+                let j = *j;
                 if !known[j] {
                     known[j] = true;
-                    bindings.push(definition);
+                    bindings.push(definition.clone());
                     queue.extend(self.columns[j].nodes.iter().copied());
                 }
             }
@@ -198,17 +203,17 @@ pub(super) fn propose(request: &Request, b: &mut Budget) -> Result<Projection> {
     Err(NO_GRAPH)
 }
 
-pub(super) fn equation(expr: &Expr, binding: Binding) -> Result<(Id, Id)> {
+pub(super) fn equation(expr: &Expr, row: usize, target: Side) -> Result<(Id, Id)> {
     let root = expr.root();
     let id = match expr.system_call(root) {
-        Some(("System", rows)) => *rows.get(binding.row).ok_or(EQUALITIES)?,
-        _ if binding.row == 0 => root,
+        Some(("System", rows)) => *rows.get(row).ok_or(EQUALITIES)?,
+        _ if row == 0 => root,
         _ => return Err(EQUALITIES),
     };
     let Some((op::EQ, [l, r])) = expr.system_call(id) else {
         return Err(EQUALITIES);
     };
-    Ok(match binding.target {
+    Ok(match target {
         Side::Left => (*l, *r),
         Side::Right => (*r, *l),
     })
@@ -218,35 +223,65 @@ pub(super) fn equation(expr: &Expr, binding: Binding) -> Result<(Id, Id)> {
 /// are IDs of existing expressions, so repeated use does not unroll a DAG.
 pub(super) fn instantiate<'a>(
     expr: &'a Expr,
+    names: &'a [String],
     bindings: &[Binding],
     arena: &mut Builder,
     symbols: &mut BTreeMap<&'a str, Id>,
     b: &mut Budget,
 ) -> Result<Id> {
-    for &binding in bindings {
+    for binding in bindings {
         b.work(1)?;
-        let (lhs, rhs) = equation(expr, binding)?;
-        let name = expr.term(lhs)?.as_user().ok_or(EQUALITIES)?;
-        let value = arena.import_with(&expr.at(rhs)?, symbols, b)?;
+        let (name, value) = match binding {
+            Binding::Explicit { row, target } => {
+                let (lhs, rhs) = equation(expr, *row, *target)?;
+                let name = expr.term(lhs)?.as_user().ok_or(EQUALITIES)?;
+                (name, arena.import_with(&expr.at(rhs)?, symbols, b)?)
+            }
+            Binding::Linear { column, rows } => {
+                let name = names[*column].as_str();
+                (
+                    name,
+                    super::pivot::eliminate(expr, name, rows, arena, symbols, b)?,
+                )
+            }
+        };
         symbols.insert(name, value);
     }
     Ok(arena.import_with(expr, symbols, b)?)
 }
 
-/// Format each original definition once, before substitution. The separate
-/// projection domain carries residual equations and undefined coordinates.
+/// Print explicit definitions in source form. For a joint binding the
+/// recomputed quotient is valid only on the separate projection domain.
 pub(super) fn describe(
     expr: &Expr,
     bindings: &[Binding],
-    coordinate: &str,
+    request: &Request,
+    report: &math_cert::real::section::Report,
+    labels: &[String],
     b: &mut Budget,
 ) -> Result<(super::SectionSpace, String)> {
+    let coordinate = &labels[report.coordinate];
     b.reserve(bindings.len().saturating_mul(size_of::<String>()))?;
     let mut definitions = Vec::with_capacity(bindings.len());
-    for &binding in bindings {
-        let (l, r) = equation(expr, binding)?;
-        let name = crate::latex(&expr.at(l)?, b)?;
-        let rhs = crate::latex(&expr.at(r)?, b)?;
+    for binding in bindings {
+        let (name, rhs) = match binding {
+            Binding::Explicit { row, target } => {
+                let (l, r) = equation(expr, *row, *target)?;
+                (
+                    crate::latex(&expr.at(l)?, b)?,
+                    crate::latex(&expr.at(r)?, b)?,
+                )
+            }
+            Binding::Linear { column, .. } => {
+                let values = report
+                    .graph
+                    .as_ref()
+                    .ok_or(Error::Invariant("no graph coordinates"))?;
+                let x = &request.variables[report.coordinate];
+                let value = super::project::graph_value(&values[*column], b)?.value_expr(x, b)?;
+                (labels[*column].clone(), crate::latex(&value, b)?)
+            }
+        };
         b.reserve((name.len() + rhs.len() + 3).saturating_mul(3))?;
         definitions.push(format!("{name}={rhs}"));
     }

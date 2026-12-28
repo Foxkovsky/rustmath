@@ -189,7 +189,7 @@ fn semantic_models_have_no_unchecked_axioms() -> Result {
         (include_str!("../../../formal/lean/RootGrid.lean"), 2),
         (include_str!("../../../formal/lean/SqrtGrid.lean"), 2),
         (include_str!("../../../formal/lean/AffineCert.lean"), 4),
-        (include_str!("../../../formal/lean/Section.lean"), 7),
+        (include_str!("../../../formal/lean/Section.lean"), 8),
         (include_str!("../../../formal/lean/RationalImage.lean"), 3),
     ] {
         for marker in ["sorry", "admit", "axiom ", "native_decide", "unsafe"] {

@@ -69,6 +69,7 @@ pub(super) fn substitute<'a>(
             symbols.insert(name.as_str(), t);
             Some(super::graph::instantiate(
                 equation,
+                &request.variables,
                 bindings,
                 &mut arena,
                 &mut symbols,
@@ -111,7 +112,7 @@ pub(super) fn substitute<'a>(
     Ok((projected, expressions))
 }
 
-fn graph_value(c: &Coordinate, b: &mut Budget) -> Result<Fraction> {
+pub(super) fn graph_value(c: &Coordinate, b: &mut Budget) -> Result<Fraction> {
     fn poly(xs: &[String], b: &mut Budget) -> Result<Poly> {
         b.reserve(xs.len().saturating_mul(size_of::<Rational>()))?;
         Ok(Poly::from_coefficients(
