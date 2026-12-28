@@ -27,35 +27,61 @@ pub(super) fn branch_from_opt(
     Branch::monomial(coeff, exp, m)
 }
 
+fn poly_pow_small(p: &[Q], k: usize, m: &mut Meter<'_>) -> Result<P> {
+    if k == 1 {
+        Ok(p.to_vec())
+    } else {
+        m.power(p, k as u32)
+    }
+}
+
 fn match_base(
     a1: &[Q],
     b1: &[Q],
     a2: &[Q],
     b2: &[Q],
     m: &mut Meter<'_>,
-) -> Result<Option<(Q, BaseRelation)>> {
+) -> Result<Option<(Q, BaseRelation, u32)>> {
     let (Some(l1), Some(l2)) = (a1.last(), a2.last()) else {
         return Ok(None);
     };
     let bits = m.bits();
-    if a1.len() <= 1 && b1.len() <= 1 && a2.len() <= 1 && b2.len() <= 1 {
-        return Ok(Some((l2.checked_div(l1, bits)?, BaseRelation::Direct)));
-    }
     if a1.len() <= 1 && b1.len() <= 1 {
-        return Ok(None);
+        return (a2.len() <= 1 && b2.len() <= 1)
+            .then(|| Ok((l2.checked_div(l1, bits)?, BaseRelation::Direct, 1)))
+            .transpose();
     }
-    if b1 == b2 && a1.len() == a2.len() {
-        let c = l2.checked_div(l1, bits)?;
-        if poly_q::poly_scale(&c, a1, bits)? == a2 {
-            return Ok(Some((c, BaseRelation::Direct)));
+    let (da1, db1) = (poly_deg(a1), poly_deg(b1));
+    let (da2, db2) = (poly_deg(a2), poly_deg(b2));
+    let m_dir = da2
+        .checked_div(da1)
+        .or_else(|| db2.checked_div(db1))
+        .unwrap_or(0);
+    if (1..=MAX_DEGREE).contains(&m_dir)
+        && da2 == m_dir * da1
+        && db2 == m_dir * db1
+        && b2 == poly_pow_small(b1, m_dir, m)?.as_slice()
+    {
+        let c = l2.checked_div(&l1.checked_pow(m_dir as u32, bits)?, bits)?;
+        if poly_q::poly_scale(&c, &poly_pow_small(a1, m_dir, m)?, bits)? == a2 {
+            return Ok(Some((c, BaseRelation::Direct, m_dir as u32)));
         }
     }
-    if a1.len() == b2.len()
-        && a2.len() == b1.len()
-        && poly_q::poly_scale(l1, b2, bits)? == a1
-        && poly_q::poly_scale(l2, b1, bits)? == a2
-    {
-        return Ok(Some((l1.checked_mul(l2, bits)?, BaseRelation::Reciprocal)));
+    let m_rec = db2
+        .checked_div(da1)
+        .or_else(|| da2.checked_div(db1))
+        .unwrap_or(0);
+    if (1..=MAX_DEGREE).contains(&m_rec) && db2 == m_rec * da1 && da2 == m_rec * db1 {
+        let l1_m = l1.checked_pow(m_rec as u32, bits)?;
+        if poly_q::poly_scale(&l1_m, b2, bits)? == poly_pow_small(a1, m_rec, m)?
+            && poly_q::poly_scale(l2, &poly_pow_small(b1, m_rec, m)?, bits)? == a2
+        {
+            return Ok(Some((
+                l1_m.checked_mul(l2, bits)?,
+                BaseRelation::Reciprocal,
+                m_rec as u32,
+            )));
+        }
     }
     Ok(None)
 }
@@ -187,41 +213,32 @@ impl SameBase {
                 return Ok(Some((self.index, br.clone(), br, val, valid)));
             }
         }
-        let Some((c, rel)) = match_base(&self.base_num, &self.base_den, &a2, &b2, m)? else {
+        let Some((c, rel, power)) = match_base(&self.base_num, &self.base_den, &a2, &b2, m)? else {
             return Ok(None);
         };
-        let Some(root) = c.root_magnitude(s.form.den) else {
+        let (Some(root), next_k) = (c.root_magnitude(s.form.den), self.index.lcm(s.form.den))
+        else {
             return Ok(None);
         };
-        let next_k = self.index.lcm(s.form.den);
-        if next_k > MAX_INDEX {
+        let raw_e = u64::from(s.form.num) * u64::from(power) * u64::from(next_k / s.form.den);
+        if next_k > MAX_INDEX || raw_e as usize > MAX_DEGREE {
             return Ok(None);
         }
         let scale = rat_pow_signed(&root, i64::from(s.form.num), m)?;
-        let raw_e = u64::from(s.form.num) * u64::from(next_k / s.form.den);
-        let Ok(exp_pos) = i32::try_from(raw_e) else {
-            return Ok(None);
-        };
-        if usize::try_from(raw_e).unwrap_or(usize::MAX) > MAX_DEGREE {
-            return Ok(None);
-        }
         let exp = match rel {
-            BaseRelation::Direct => exp_pos,
-            BaseRelation::Reciprocal => -exp_pos,
+            BaseRelation::Direct => raw_e as i32,
+            BaseRelation::Reciprocal => -(raw_e as i32),
         };
-        let (pos_s, neg_s) = if c.sign_i8() > 0 {
-            (s.form.above, s.form.below)
-        } else {
-            (s.form.below, s.form.above)
-        };
-        let pos = branch_from_opt(pos_s, &scale, exp, m)?;
-        let neg = branch_from_opt(neg_s, &scale, exp, m)?;
+        let (c_pos, even) = (c.sign_i8() > 0, power.is_multiple_of(2));
+        let pick = |same: bool| if same { s.form.above } else { s.form.below };
+        let pos = branch_from_opt(pick(c_pos), &scale, exp, m)?;
+        let neg = branch_from_opt(pick(c_pos == even), &scale, exp, m)?;
         let zero = matches!(rel, BaseRelation::Direct).then(Q::zero);
         Ok(Some((next_k, pos, neg, zero, valid)))
     }
 
     fn align_other(&self, other: &Self, m: &mut Meter<'_>) -> Result<Option<Aligned>> {
-        let Some((c, rel)) = match_base(
+        let Some((c, rel, power)) = match_base(
             &self.base_num,
             &self.base_den,
             &other.base_num,
@@ -238,7 +255,7 @@ impl SameBase {
         if next_k > MAX_INDEX {
             return Ok(None);
         }
-        let stretch = (next_k / other.index) as usize;
+        let stretch = ((next_k / other.index) as usize).saturating_mul(power as usize);
         let map_br = |slot: &Option<Branch>, m: &mut Meter<'_>| -> Result<Option<Option<Branch>>> {
             let Some(br) = slot else {
                 return Ok(Some(None));
@@ -249,10 +266,15 @@ impl SameBase {
                 BranchOut::TooComplex => Ok(None),
             }
         };
-        let (src_p, src_n) = if c.sign_i8() > 0 {
-            (&other.pos, &other.neg)
+        let src_p = if c.sign_i8() > 0 {
+            &other.pos
         } else {
-            (&other.neg, &other.pos)
+            &other.neg
+        };
+        let src_n = if (c.sign_i8() > 0) == power.is_multiple_of(2) {
+            &other.pos
+        } else {
+            &other.neg
         };
         let (Some(pos), Some(neg)) = (map_br(src_p, m)?, map_br(src_n, m)?) else {
             return Ok(None);
@@ -378,25 +400,31 @@ fn try_binary_scalars(
     if x.form.den == 1 && y.form.den == 1 {
         return Ok(None);
     }
+    let try_primary = |left_first: bool, m: &mut Meter<'_>| -> Result<Option<SameBase>> {
+        if left_first {
+            let Some(sb) = SameBase::from_scalar(x, line, m)? else {
+                return Ok(None);
+            };
+            let Some((k, p, n, z, v)) = sb.align_scalar(y, line, m)? else {
+                return Ok(None);
+            };
+            sb.merge_with(op, k, p, n, z, v, m)
+        } else {
+            let Some(sb) = SameBase::from_scalar(y, line, m)? else {
+                return Ok(None);
+            };
+            let Some((k, lp, ln, lz, lv)) = sb.align_scalar(x, line, m)? else {
+                return Ok(None);
+            };
+            sb.merge_from_left(op, k, lp, ln, lz, lv, m)
+        }
+    };
     let x_const = x.p.len() <= 1 && x.q.len() <= 1;
     let left_primary = x.form.den > 1 && (y.form.den == 1 || !x_const);
-    let out = if left_primary {
-        let Some(sb) = SameBase::from_scalar(x, line, m)? else {
-            return Ok(None);
-        };
-        let Some((k, p, n, z, v)) = sb.align_scalar(y, line, m)? else {
-            return Ok(None);
-        };
-        sb.merge_with(op, k, p, n, z, v, m)?
-    } else {
-        let Some(sb) = SameBase::from_scalar(y, line, m)? else {
-            return Ok(None);
-        };
-        let Some((k, lp, ln, lz, lv)) = sb.align_scalar(x, line, m)? else {
-            return Ok(None);
-        };
-        sb.merge_from_left(op, k, lp, ln, lz, lv, m)?
-    };
+    let mut out = try_primary(left_primary, m)?;
+    if out.is_none() && x.form.den > 1 && y.form.den > 1 {
+        out = try_primary(!left_primary, m)?;
+    }
     if let Some(ref sb) = out
         && sb.index.is_power_of_two()
         && x.form.den.is_power_of_two()
@@ -419,22 +447,37 @@ pub(in super::super) fn try_binary(
 ) -> Result<Option<SameBase>> {
     match (a, d) {
         (Value::SameBase(l), Value::SameBase(r)) => {
-            let Some((k, p, n, z, v)) = l.align_other(r, m)? else {
-                return Ok(None);
-            };
-            l.duplicate(m)?.merge_with(op, k, p, n, z, v, m)
-        }
-        (Value::SameBase(l), Value::Scalar(s)) => {
-            let Some((k, p, n, z, v)) = l.align_scalar(s, line, m)? else {
-                return Ok(None);
-            };
-            l.duplicate(m)?.merge_with(op, k, p, n, z, v, m)
-        }
-        (Value::Scalar(s), Value::SameBase(r)) => {
-            let Some((k, lp, ln, lz, lv)) = r.align_scalar(s, line, m)? else {
+            if let Some((k, p, n, z, v)) = l.align_other(r, m)? {
+                return l.duplicate(m)?.merge_with(op, k, p, n, z, v, m);
+            }
+            let Some((k, lp, ln, lz, lv)) = r.align_other(l, m)? else {
                 return Ok(None);
             };
             r.merge_from_left(op, k, lp, ln, lz, lv, m)
+        }
+        (Value::SameBase(l), Value::Scalar(s)) => {
+            if let Some((k, p, n, z, v)) = l.align_scalar(s, line, m)? {
+                return l.duplicate(m)?.merge_with(op, k, p, n, z, v, m);
+            }
+            if s.form.den > 1
+                && let Some(r) = SameBase::from_scalar(s, line, m)?
+                && let Some((k, lp, ln, lz, lv)) = r.align_other(l, m)?
+            {
+                return r.merge_from_left(op, k, lp, ln, lz, lv, m);
+            }
+            Ok(None)
+        }
+        (Value::Scalar(s), Value::SameBase(r)) => {
+            if let Some((k, lp, ln, lz, lv)) = r.align_scalar(s, line, m)? {
+                return r.merge_from_left(op, k, lp, ln, lz, lv, m);
+            }
+            if s.form.den > 1
+                && let Some(l) = SameBase::from_scalar(s, line, m)?
+                && let Some((k, p, n, z, v)) = l.align_other(r, m)?
+            {
+                return l.merge_with(op, k, p, n, z, v, m);
+            }
+            Ok(None)
         }
         (Value::Scalar(x), Value::Scalar(y)) => try_binary_scalars(op, x, y, line, m),
         _ => Ok(None),

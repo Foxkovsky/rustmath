@@ -152,6 +152,36 @@ fn extract_inner_roots(inner: &Solution) -> Option<(Vec<Root>, Vec<Expr>, Comple
     }
 }
 
+fn finish_single_real_order(
+    input: &Expr,
+    reduced: Expr,
+    var: SymbolId,
+    inner: &Solution,
+    guards: Vec<Constraint>,
+) -> Option<(Solution, Report)> {
+    let mut domain = Domain::real();
+    domain.constraints.extend(guards);
+    let prefix = vec![make_step(
+        "exp_eq_same_base",
+        input.clone(),
+        reduced.clone(),
+        Obligation::ApplyInjective {
+            kind: InjectiveKind::ExpSameBase,
+        },
+        Vec::new(),
+        StepKind::Transform,
+    )];
+    super::ineq_real::finish_filtered_real_order(
+        input,
+        reduced,
+        var,
+        inner,
+        domain,
+        prefix,
+        MethodId::ExponentialEqStandard,
+    )
+}
+
 fn solve_single_reduced(
     input: &Expr,
     reduced: Expr,
@@ -161,6 +191,12 @@ fn solve_single_reduced(
 ) -> Option<(Solution, Report)> {
     collect_neg_pow_guards(input, &var, &mut guards);
     let (inner, _) = super::api::solve_with_report(&reduced, opts).ok()?;
+    if matches!(
+        inner.steps.last().map(|s| &s.obligation),
+        Some(Obligation::RealOrder(_))
+    ) {
+        return finish_single_real_order(input, reduced, var, &inner, guards);
+    }
     let (candidates, mut discarded, inner_comp) = extract_inner_roots(&inner)?;
     let mut domain = Domain::real();
     domain.constraints.extend(guards);

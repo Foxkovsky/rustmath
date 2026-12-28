@@ -280,7 +280,8 @@ and branch polynomial degree at most 16. Cancelled denominator factors
 stay in explicit per-branch guards so domain holes and even-root
 exclusions survive algebraic cancellation.
 
-Bases related by `H₂ = c H₁^(±1)` align when `|c|^(1/q)` is rational.
+Bases related by `H₂ = c H₁^(±m)` (`1 ≤ m ≤ 16`) align symmetrically when
+`|c|^(1/q)` is rational, preserving even/odd sign parity on `H₁ < 0`.
 Plain rational terms embed through the Möbius inverse when
 `max(deg A, deg B) = 1` or by exact polynomial decomposition when `H`
 is a polynomial of degree at least 2. Expressions whose index is a power

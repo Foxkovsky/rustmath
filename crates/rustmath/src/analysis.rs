@@ -276,7 +276,7 @@ enum Turn {
 }
 
 fn turn(cells: &[Cell], i: usize) -> Option<Turn> {
-    if i % 2 == 0 || !cells[i].in_domain() {
+    if i.is_multiple_of(2) || !cells[i].in_domain() {
         return None;
     }
     let slope = |c: Cell| c.in_domain().then_some(c.derivative);

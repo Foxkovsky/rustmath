@@ -23,34 +23,60 @@ pub(super) fn branch_from_signed(
     Ok(Some(Branch::monomial(coeff, exp, b)?))
 }
 
+fn poly_pow_small(p: &Poly, m: usize, b: &mut Budget) -> Result<Poly> {
+    if m == 1 {
+        Ok(p.clone())
+    } else {
+        p.pow(m as u64, b)
+    }
+}
+
 fn match_base(
     base: &Fraction,
     other: &Fraction,
     b: &mut Budget,
-) -> Result<Option<(Q, BaseRelation)>> {
+) -> Result<Option<(Q, BaseRelation, u32)>> {
     let (a1, b1) = (base.numerator(), base.denominator());
     let (a2, b2) = (other.numerator(), other.denominator());
     let (Some(l1), Some(l2)) = (a1.leading(), a2.leading()) else {
         return Ok(None);
     };
-    if a1.is_constant() && b1.is_constant() && a2.is_constant() && b2.is_constant() {
-        return Ok(Some((l2.div(l1, b)?, BaseRelation::Direct)));
-    }
     if a1.is_constant() && b1.is_constant() {
-        return Ok(None);
+        return (a2.is_constant() && b2.is_constant())
+            .then(|| Ok((l2.div(l1, b)?, BaseRelation::Direct, 1)))
+            .transpose();
     }
-    if b1 == b2 && a1.degree() == a2.degree() {
-        let c = l2.div(l1, b)?;
-        if *a2 == a1.scale(&c, b)? {
-            return Ok(Some((c, BaseRelation::Direct)));
+    let (da1, db1) = (a1.degree().unwrap_or(0), b1.degree().unwrap_or(0));
+    let (da2, db2) = (a2.degree().unwrap_or(0), b2.degree().unwrap_or(0));
+    let m_dir = da2
+        .checked_div(da1)
+        .or_else(|| db2.checked_div(db1))
+        .unwrap_or(0);
+    if (1..=MAX_DEGREE).contains(&m_dir)
+        && da2 == m_dir * da1
+        && db2 == m_dir * db1
+        && *b2 == poly_pow_small(b1, m_dir, b)?
+    {
+        let c = l2.div(&l1.pow(m_dir as i64, b)?, b)?;
+        if *a2 == poly_pow_small(a1, m_dir, b)?.scale(&c, b)? {
+            return Ok(Some((c, BaseRelation::Direct, m_dir as u32)));
         }
     }
-    if a1.degree() == b2.degree()
-        && a2.degree() == b1.degree()
-        && *a1 == b2.scale(l1, b)?
-        && *a2 == b1.scale(l2, b)?
-    {
-        return Ok(Some((l1.mul(l2, b)?, BaseRelation::Reciprocal)));
+    let m_rec = db2
+        .checked_div(da1)
+        .or_else(|| da2.checked_div(db1))
+        .unwrap_or(0);
+    if (1..=MAX_DEGREE).contains(&m_rec) && db2 == m_rec * da1 && da2 == m_rec * db1 {
+        let l1_m = l1.pow(m_rec as i64, b)?;
+        if poly_pow_small(a1, m_rec, b)? == b2.scale(&l1_m, b)?
+            && *a2 == poly_pow_small(b1, m_rec, b)?.scale(l2, b)?
+        {
+            return Ok(Some((
+                l1_m.mul(l2, b)?,
+                BaseRelation::Reciprocal,
+                m_rec as u32,
+            )));
+        }
     }
     Ok(None)
 }
@@ -157,7 +183,7 @@ impl SameBase {
             let br = val.clone().map(Branch::constant);
             return Ok(Some((self.index, br.clone(), br, val)));
         }
-        let Some((c, rel)) = match_base(&self.base, f, b)? else {
+        let Some((c, rel, power)) = match_base(&self.base, f, b)? else {
             return Ok(None);
         };
         let Some(root) = c.abs().exact_root(u64::from(form.b), b)? else {
@@ -168,7 +194,9 @@ impl SameBase {
             return Ok(None);
         }
         let scale = root.pow(i64::from(form.a), b)?;
-        let raw_exp = u64::from(form.a) * u64::from(next_k / form.b);
+        let raw_exp = u64::from(form.a)
+            .saturating_mul(u64::from(power))
+            .saturating_mul(u64::from(next_k / form.b));
         let Ok(exp_pos) = i32::try_from(raw_exp) else {
             return Ok(None);
         };
@@ -179,10 +207,15 @@ impl SameBase {
             BaseRelation::Direct => exp_pos,
             BaseRelation::Reciprocal => -exp_pos,
         };
-        let (pos_sign, neg_sign) = if c.sign().is_gt() {
-            (form.signs[1], form.signs[0])
+        let pos_sign = if c.sign().is_gt() {
+            form.signs[1]
         } else {
-            (form.signs[0], form.signs[1])
+            form.signs[0]
+        };
+        let neg_sign = if c.sign().is_gt() == power.is_multiple_of(2) {
+            form.signs[1]
+        } else {
+            form.signs[0]
         };
         let pos = branch_from_signed(pos_sign, &scale, exp, b)?;
         let neg = branch_from_signed(neg_sign, &scale, exp, b)?;
@@ -191,7 +224,7 @@ impl SameBase {
     }
 
     fn align_other(&self, other: &Self, b: &mut Budget) -> Result<Option<Aligned>> {
-        let Some((c, rel)) = match_base(&self.base, &other.base, b)? else {
+        let Some((c, rel, power)) = match_base(&self.base, &other.base, b)? else {
             return Ok(None);
         };
         let Some(root) = c.abs().exact_root(u64::from(other.index), b)? else {
@@ -201,7 +234,7 @@ impl SameBase {
         if next_k > MAX_INDEX {
             return Ok(None);
         }
-        let stretch = (next_k / other.index) as usize;
+        let stretch = ((next_k / other.index) as usize).saturating_mul(power as usize);
         let map_br = |slot: &Option<Branch>, b: &mut Budget| -> Result<Option<Option<Branch>>> {
             let Some(br) = slot else {
                 return Ok(Some(None));
@@ -212,10 +245,15 @@ impl SameBase {
                 BranchOut::TooComplex => Ok(None),
             }
         };
-        let (src_pos, src_neg) = if c.sign().is_gt() {
-            (&other.pos, &other.neg)
+        let src_pos = if c.sign().is_gt() {
+            &other.pos
         } else {
-            (&other.neg, &other.pos)
+            &other.neg
+        };
+        let src_neg = if c.sign().is_gt() == power.is_multiple_of(2) {
+            &other.pos
+        } else {
+            &other.neg
         };
         let (Some(pos), Some(neg)) = (map_br(src_pos, b)?, map_br(src_neg, b)?) else {
             return Ok(None);
@@ -327,25 +365,31 @@ impl Cover {
         }
         self.domain(ha, b)?;
         self.domain(hd, b)?;
+        let try_primary = |left_first: bool, b: &mut Budget| -> Result<Option<SameBase>> {
+            if left_first {
+                let Some(sb) = SameBase::from_value(fa, ha, b)? else {
+                    return Ok(None);
+                };
+                let Some((k, p, n, z)) = sb.align_value(fd, hd, b)? else {
+                    return Ok(None);
+                };
+                sb.merge_with(op, k, p, n, z, b)
+            } else {
+                let Some(sb) = SameBase::from_value(fd, hd, b)? else {
+                    return Ok(None);
+                };
+                let Some((k, lp, ln, lz)) = sb.align_value(fa, ha, b)? else {
+                    return Ok(None);
+                };
+                sb.merge_from_left(op, k, lp, ln, lz, b)
+            }
+        };
         let left_primary = fa.b > 1
             && (fd.b == 1 || !(ha.numerator().is_constant() && ha.denominator().is_constant()));
-        let out = if left_primary {
-            let Some(sb) = SameBase::from_value(fa, ha, b)? else {
-                return Ok(None);
-            };
-            let Some((k, p, n, z)) = sb.align_value(fd, hd, b)? else {
-                return Ok(None);
-            };
-            sb.merge_with(op, k, p, n, z, b)?
-        } else {
-            let Some(sb) = SameBase::from_value(fd, hd, b)? else {
-                return Ok(None);
-            };
-            let Some((k, lp, ln, lz)) = sb.align_value(fa, ha, b)? else {
-                return Ok(None);
-            };
-            sb.merge_from_left(op, k, lp, ln, lz, b)?
-        };
+        let mut out = try_primary(left_primary, b)?;
+        if out.is_none() && fa.b > 1 && fd.b > 1 {
+            out = try_primary(!left_primary, b)?;
+        }
         if let Some(ref sb) = out
             && sb.index.is_power_of_two()
             && fa.b.is_power_of_two()
@@ -368,24 +412,39 @@ impl Cover {
     ) -> Result<Option<SameBase>> {
         match (a, d) {
             (Item::SameBase(l), Item::SameBase(r)) => {
-                let Some((k, p, n, z)) = l.align_other(r, b)? else {
-                    return Ok(None);
-                };
-                l.duplicate(b)?.merge_with(op, k, p, n, z, b)
-            }
-            (Item::SameBase(l), Item::Value(form, f)) => {
-                self.domain(f, b)?;
-                let Some((k, p, n, z)) = l.align_value(*form, f, b)? else {
-                    return Ok(None);
-                };
-                l.duplicate(b)?.merge_with(op, k, p, n, z, b)
-            }
-            (Item::Value(form, f), Item::SameBase(r)) => {
-                self.domain(f, b)?;
-                let Some((k, lp, ln, lz)) = r.align_value(*form, f, b)? else {
+                if let Some((k, p, n, z)) = l.align_other(r, b)? {
+                    return l.duplicate(b)?.merge_with(op, k, p, n, z, b);
+                }
+                let Some((k, lp, ln, lz)) = r.align_other(l, b)? else {
                     return Ok(None);
                 };
                 r.merge_from_left(op, k, lp, ln, lz, b)
+            }
+            (Item::SameBase(l), Item::Value(form, f)) => {
+                self.domain(f, b)?;
+                if let Some((k, p, n, z)) = l.align_value(*form, f, b)? {
+                    return l.duplicate(b)?.merge_with(op, k, p, n, z, b);
+                }
+                if form.b > 1
+                    && let Some(r) = SameBase::from_value(*form, f, b)?
+                    && let Some((k, lp, ln, lz)) = r.align_other(l, b)?
+                {
+                    return r.merge_from_left(op, k, lp, ln, lz, b);
+                }
+                Ok(None)
+            }
+            (Item::Value(form, f), Item::SameBase(r)) => {
+                self.domain(f, b)?;
+                if let Some((k, lp, ln, lz)) = r.align_value(*form, f, b)? {
+                    return r.merge_from_left(op, k, lp, ln, lz, b);
+                }
+                if form.b > 1
+                    && let Some(l) = SameBase::from_value(*form, f, b)?
+                    && let Some((k, p, n, z)) = l.align_other(r, b)?
+                {
+                    return l.merge_with(op, k, p, n, z, b);
+                }
+                Ok(None)
             }
             (Item::Value(fa, ha), Item::Value(fd, hd)) => {
                 self.try_same_base_values(op, *fa, ha, *fd, hd, b)

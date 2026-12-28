@@ -51,7 +51,7 @@ fn mobius_and_polynomial_plain_terms_combine_with_roots() -> Result<()> {
     let cubic = s.solve(r"x+\sqrt[3]{2x+1}=2", b)?;
     assert_eq!(cubic.conclusion().status, Status::Certified);
     assert_eq!(cubic.conclusion().domain, REAL);
-    let pts = cubic.finite_solutions(b)?.expect("finite root");
+    let pts = cubic.finite_solutions(b)?.unwrap_or_default();
     assert_eq!(pts.len(), 1);
     let wire = cubic.export(b)?;
     assert_eq!(
@@ -185,6 +185,30 @@ fn reviewer_counterexamples_preserve_denominators_domains_and_logs() -> Result<(
             r"5\sqrt{1-\frac{1}{x}}>\frac{7x-1}{x}",
             r"(-\infty,0) \cup [1,\infty)",
             r"(-\frac{1}{3},-\frac{1}{8})",
+        ),
+        // Power-related bases H_2 = c H_1^m (both operand orders, even & odd m).
+        (
+            r"x\sqrt[3]{x}-4\sqrt[3]{x^2}+4=0",
+            REAL,
+            r"\{-\sqrt{8},\sqrt{8}\}",
+        ),
+        (
+            r"4\sqrt[3]{x^2}-x\sqrt[3]{x}=4",
+            REAL,
+            r"\{-\sqrt{8},\sqrt{8}\}",
+        ),
+        (
+            r"\frac{1}{\sqrt[4]{x}+2}+\frac{1}{\sqrt{x}-2\sqrt[4]{x}}=\frac{8}{\sqrt[4]{x^3}-4\sqrt[4]{x}}",
+            r"(0,16) \cup (16,\infty)",
+            r"\{81\}",
+        ),
+        // Negative scale c < 0 with even/odd m and negative-power reciprocal pole at x = 0.
+        (r"\sqrt[3]{-x^2}+\sqrt[3]{x}=0", REAL, r"\{0,1\}"),
+        (r"\sqrt[3]{-x^3}+\sqrt[3]{x}=0", REAL, r"\{-1,0,1\}"),
+        (
+            r"(x^{-2})^{-1/2}-x^{1/3}=0",
+            r"(-\infty,0) \cup (0,\infty)",
+            r"\{1\}",
         ),
     ])
 }

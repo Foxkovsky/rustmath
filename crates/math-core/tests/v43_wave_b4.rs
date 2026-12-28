@@ -8,9 +8,29 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use math_core::{
-    Answer, Domain, Expr, Opts, RelOp, Solution, SymbolId, parse_protocol, solve_with_report,
-    to_expr, verify,
+    Answer, Bound, Domain, Endpoint, Expr, Interval, Opts, RelOp, Solution, SymbolId,
+    parse_protocol, solve_with_report, to_expr, verify,
 };
+
+fn single_point_root(ans: &Answer) -> Option<Expr> {
+    match ans {
+        Answer::RootSet { roots, .. } if roots.len() == 1 => Some(roots[0].expr.clone()),
+        Answer::IntervalSet { intervals, .. } if intervals.len() == 1 => {
+            let iv = &intervals[0];
+            if iv.lower().is_inclusive()
+                && iv.upper().is_inclusive()
+                && let (Endpoint::Finite(lo), Endpoint::Finite(hi)) =
+                    (iv.lower().endpoint(), iv.upper().endpoint())
+                && lo == hi
+            {
+                Some(lo.clone())
+            } else {
+                None
+            }
+        }
+        _ => None,
+    }
+}
 
 fn solve_proto(proto: &str, opts: &Opts) -> Solution {
     let raw = parse_protocol(proto).expect("parse protocol");
@@ -91,21 +111,19 @@ fn v43_systems_and_equations_verify() {
         "{frac({root2({x+4})},{root2({x-2})})=frac({root2({x+11})},{root2({x-1})})}",
         &opts,
     );
-    match rq.answer {
-        Answer::RootSet { roots, .. } => {
-            assert_eq!(roots.len(), 1);
-            assert_eq!(roots[0].expr, Expr::int(3));
-        }
-        other => panic!("expected x=3, got {other:?}"),
-    }
+    assert_eq!(
+        single_point_root(&rq.answer),
+        Some(Expr::int(3)),
+        "expected x=3, got {:?}",
+        rq.answer
+    );
     let ns = solve_proto("{root2({x+root2({x+8})})=2*root2({x})}", &opts);
-    match ns.answer {
-        Answer::RootSet { roots, .. } => {
-            assert_eq!(roots.len(), 1);
-            assert_eq!(roots[0].expr, Expr::int(1));
-        }
-        other => panic!("expected x=1, got {other:?}"),
-    }
+    assert_eq!(
+        single_point_root(&ns.answer),
+        Some(Expr::int(1)),
+        "expected x=1, got {:?}",
+        ns.answer
+    );
 
     let sb = solve_proto("{800*(1+r)^4=1048.63}", &opts);
     match sb.answer {
@@ -147,10 +165,20 @@ fn tcb_rejects_forged_vieta_tuple_and_extraneous_nested_sqrt_root() {
     );
 
     let mut ns = solve_proto("{root2({x+root2({x+8})})=2*root2({x})}", &Opts::default());
-    if let Answer::RootSet { roots, .. } = &mut ns.answer {
-        let mut extra = roots[0].clone();
-        extra.expr = Expr::rat(-8, 9);
-        roots.push(extra);
+    match &mut ns.answer {
+        Answer::RootSet { roots, .. } => {
+            let mut extra = roots[0].clone();
+            extra.expr = Expr::rat(-8, 9);
+            roots.push(extra);
+        }
+        Answer::IntervalSet { intervals, .. } => {
+            let bad = Expr::rat(-8, 9);
+            intervals.insert(
+                0,
+                Interval::new(Bound::closed(bad.clone()), Bound::closed(bad)).unwrap(),
+            );
+        }
+        other => panic!("unexpected answer shape: {other:?}"),
     }
     assert!(
         !verify(&ns).passed(),

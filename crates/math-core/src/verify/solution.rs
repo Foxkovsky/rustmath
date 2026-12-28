@@ -35,6 +35,7 @@ pub fn verify(solution: &Solution) -> Report {
     let mut branch_reports = Vec::new();
     let extra = [
         check_answer(&solution.steps, &solution.answer, solution.domain.base_set),
+        super::ineq_real::check_filtered_chain(&solution.steps),
         super::ode_step_linear::missing_singular_failure(solution),
     ];
     cross_step_failures.extend(extra.into_iter().flatten());
@@ -393,9 +394,10 @@ pub(crate) fn implication_closure(problem: &Expr, steps: &[Step]) -> Option<Veri
         let closed = steps[index + 1..]
             .iter()
             .any(|later| match &later.obligation {
-                Obligation::NoSolutionProof
-                | Obligation::IntervalSignProof
-                | Obligation::RealOrder(_) => true,
+                Obligation::NoSolutionProof | Obligation::IntervalSignProof => true,
+                Obligation::RealOrder(proof) => {
+                    !matches!(proof.as_ref(), crate::ast::RealOrderProof::Filtered { .. })
+                }
                 Obligation::DomainFilter { .. } => !inequality,
                 _ => false,
             });

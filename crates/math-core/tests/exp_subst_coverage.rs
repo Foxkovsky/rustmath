@@ -2,7 +2,7 @@
 #![forbid(unsafe_code)]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use math_core::ast::{Answer, Completeness, Confidence, Expr, Opts, SymbolId, to_expr};
+use math_core::ast::{Answer, Completeness, Confidence, Endpoint, Expr, Opts, SymbolId, to_expr};
 use math_core::canon::surd::QuadSurd;
 use math_core::engine::solve;
 use math_core::parser::parse_protocol;
@@ -25,12 +25,29 @@ fn assert_proved_roots(proto: &str, expected: &[&str], require_complete: bool) {
         sol.answer
     );
     assert_eq!(sol.confidence, Confidence::Proved, "not proved: {proto}");
-    let Answer::RootSet {
-        roots,
-        completeness,
-    } = sol.answer
-    else {
-        panic!("expected RootSet for {proto}, got {:?}", sol.answer);
+    let (root_exprs, completeness): (Vec<Expr>, Completeness) = match &sol.answer {
+        Answer::RootSet {
+            roots,
+            completeness,
+        } => (
+            roots.iter().map(|r| r.expr.clone()).collect(),
+            *completeness,
+        ),
+        Answer::IntervalSet { intervals, .. } => (
+            intervals
+                .iter()
+                .map(|iv| match (iv.lower().endpoint(), iv.upper().endpoint()) {
+                    (Endpoint::Finite(lo), Endpoint::Finite(hi))
+                        if iv.lower().is_inclusive() && iv.upper().is_inclusive() && lo == hi =>
+                    {
+                        lo.clone()
+                    }
+                    _ => panic!("expected point intervals for {proto}, got {:?}", sol.answer),
+                })
+                .collect(),
+            Completeness::Complete,
+        ),
+        other => panic!("expected RootSet or point IntervalSet for {proto}, got {other:?}"),
     };
     if require_complete {
         assert_eq!(
@@ -40,19 +57,19 @@ fn assert_proved_roots(proto: &str, expected: &[&str], require_complete: bool) {
         );
     }
     assert_eq!(
-        roots.len(),
+        root_exprs.len(),
         expected.len(),
-        "root count mismatch for {proto}: got {roots:?}"
+        "root count mismatch for {proto}: got {root_exprs:?}"
     );
     for exp_str in expected {
         let exp_surd = QuadSurd::try_from_expr(&parse_p(exp_str))
             .expect("expected surd")
             .expect("some surd");
         assert!(
-            roots.iter().any(|r| {
-                QuadSurd::try_from_expr(&r.expr).ok().flatten().as_ref() == Some(&exp_surd)
+            root_exprs.iter().any(|expr| {
+                QuadSurd::try_from_expr(expr).ok().flatten().as_ref() == Some(&exp_surd)
             }),
-            "missing expected root {exp_str} in {roots:?} for {proto}"
+            "missing expected root {exp_str} in {root_exprs:?} for {proto}"
         );
     }
 }

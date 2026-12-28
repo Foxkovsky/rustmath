@@ -134,6 +134,24 @@ pub(super) fn wrap_reduced_solution(
     injective: InjectiveKind,
     method: MethodId,
 ) -> Option<(Solution, Report)> {
+    if matches!(
+        inner.steps.last().map(|s| &s.obligation),
+        Some(Obligation::RealOrder(_))
+    ) {
+        let mut domain = Domain::real();
+        domain.constraints.extend(guards);
+        let prefix = vec![Step::transform(
+            RuleId::new(rule),
+            input.clone(),
+            reduced.clone(),
+            Obligation::ApplyInjective { kind: injective },
+            Confidence::Proved,
+            Vec::new(),
+        )];
+        return super::ineq_real::finish_filtered_real_order(
+            input, reduced, var, &inner, domain, prefix, method,
+        );
+    }
     let (cands, inner_disc, comp) = match &inner.answer {
         Answer::RootSet {
             roots,

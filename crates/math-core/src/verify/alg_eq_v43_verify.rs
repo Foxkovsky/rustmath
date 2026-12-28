@@ -1,8 +1,6 @@
 //! Independent TCB verifier for v4.3.0 univariate equation fallback routes:
 //! 1. Negative / high-power quadratic trinomials (`a*x^(2k) + b*x^k + c = 0`).
-//! 2. Square-root quotient (`sqrt(A)/sqrt(B) = sqrt(C)/sqrt(D)`) and
-//!    nested square-root (`sqrt(P + c*sqrt(Q)) = k*sqrt(R)` or `= R`).
-//! 3. Isolated real constant linear equations (`x = C`).
+//! 2. Isolated real constant linear equations (`x = C`).
 //!
 //! Zero solver imports: independently re-derives every algebraic consequence,
 //! checks every claimed root, and certifies exact real-root completeness.
@@ -11,10 +9,8 @@
 
 use std::collections::BTreeMap;
 
-use crate::ast::{Answer, BaseSet, Completeness, Expr, FuncKind, RelOp, Root, Step, SymbolId};
-use crate::canon::surd::QuadSurd;
+use crate::ast::{Answer, BaseSet, Completeness, Expr, RelOp, Root, Step, SymbolId};
 use crate::num::Rat;
-use crate::poly::unipoly::UniPoly;
 
 use super::obligations::VerificationContext;
 
@@ -34,8 +30,6 @@ pub(super) fn check(ctx: &VerificationContext<'_>, _step: &Step) -> bool {
         return false;
     };
     check_power_trinomial(ctx, left, right, &var)
-        || check_sqrt_quotient(ctx, left, right, &var)
-        || check_nested_sqrt(ctx, left, right, &var)
         || check_isolated_const_linear(ctx, left, right, &var)
 }
 
@@ -225,223 +219,6 @@ fn mono_pow_tcb(expr: &Expr, var: &SymbolId) -> Option<(Rat, i64)> {
             Some((coeff, exp))
         }
         _ => None,
-    }
-}
-
-fn check_sqrt_quotient(
-    ctx: &VerificationContext<'_>,
-    left: &Expr,
-    right: &Expr,
-    var: &SymbolId,
-) -> bool {
-    let (Some((a, b)), Some((c, d))) = (parse_sqrt_ratio_tcb(left), parse_sqrt_ratio_tcb(right))
-    else {
-        return false;
-    };
-    let poly_expr = Expr::add(vec![
-        Expr::mul(vec![a.clone(), d.clone()]),
-        Expr::mul(vec![Expr::int(-1), b.clone(), c.clone()]),
-    ]);
-    verify_poly_filtered_roots(ctx, var, &poly_expr, |pt| {
-        let eval = |e: &Expr| super::exact_eval::eval_at_point(e, var, pt);
-        let (Some(va), Some(vb), Some(vc), Some(vd)) = (eval(&a), eval(&b), eval(&c), eval(&d))
-        else {
-            return false;
-        };
-        let nn = |v: &QuadSurd| v.sign_real().is_ok_and(|o| o != core::cmp::Ordering::Less);
-        let pos = |v: &QuadSurd| {
-            v.sign_real()
-                .is_ok_and(|o| o == core::cmp::Ordering::Greater)
-        };
-        nn(&va)
-            && pos(&vb)
-            && nn(&vc)
-            && pos(&vd)
-            && va
-                .checked_mul(&vd)
-                .ok()
-                .zip(vb.checked_mul(&vc).ok())
-                .is_some_and(|(x, y)| x == y)
-    })
-}
-
-fn parse_sqrt_ratio_tcb(expr: &Expr) -> Option<(Expr, Expr)> {
-    let Expr::Mul(items) = expr else {
-        return None;
-    };
-    let (mut num, mut den) = (None, None);
-    for item in items {
-        match item {
-            Expr::Func(FuncKind::Sqrt, a) if a.len() == 1 && num.is_none() => {
-                num = Some(a[0].clone());
-            }
-            Expr::Pow(b, e)
-                if super::exact_eval::constant_rational(e)
-                    .is_some_and(|r| r == Rat::from_i64(-1))
-                    && matches!(b.as_ref(), Expr::Func(FuncKind::Sqrt, a) if a.len() == 1)
-                    && den.is_none() =>
-            {
-                if let Expr::Func(FuncKind::Sqrt, a) = b.as_ref() {
-                    den = Some(a[0].clone());
-                }
-            }
-            _ => return None,
-        }
-    }
-    num.zip(den)
-}
-
-fn check_nested_sqrt(
-    ctx: &VerificationContext<'_>,
-    left: &Expr,
-    right: &Expr,
-    var: &SymbolId,
-) -> bool {
-    let parsed = parse_nested_tcb(left, right).or_else(|| parse_nested_tcb(right, left));
-    let Some((p, c, q, k, r, rhs_is_sqrt)) = parsed else {
-        return false;
-    };
-    let Ok(k2) = k.checked_mul(&k) else {
-        return false;
-    };
-    let Ok(c2) = c.checked_mul(&c) else {
-        return false;
-    };
-    let rhs_sq = if rhs_is_sqrt {
-        Expr::mul(vec![Expr::Rat(k2.clone()), r.clone()])
-    } else {
-        Expr::pow(r.clone(), Expr::int(2))
-    };
-    let shifted = Expr::add(vec![rhs_sq, Expr::mul(vec![Expr::int(-1), p.clone()])]);
-    let poly_expr = Expr::add(vec![
-        Expr::pow(shifted, Expr::int(2)),
-        Expr::mul(vec![Expr::int(-1), Expr::Rat(c2.clone()), q.clone()]),
-    ]);
-    verify_poly_filtered_roots(ctx, var, &poly_expr, |pt| {
-        let eval = |e: &Expr| super::exact_eval::eval_at_point(e, var, pt);
-        let (Some(vp), Some(vq), Some(vr)) = (eval(&p), eval(&q), eval(&r)) else {
-            return false;
-        };
-        if vq.sign_real().ok() == Some(core::cmp::Ordering::Less)
-            || vr.sign_real().ok() == Some(core::cmp::Ordering::Less)
-            || (rhs_is_sqrt && k.is_negative())
-        {
-            return false;
-        }
-        let rhs_sq_v = if rhs_is_sqrt {
-            QuadSurd::from_rat(&k2).checked_mul(&vr).ok()
-        } else {
-            vr.checked_mul(&vr).ok()
-        };
-        let Some(lhs_inner) = rhs_sq_v.and_then(|v| v.checked_sub(&vp).ok()) else {
-            return false;
-        };
-        if lhs_inner
-            .checked_mul(&QuadSurd::from_rat(&c))
-            .ok()
-            .and_then(|x| x.sign_real().ok())
-            == Some(core::cmp::Ordering::Less)
-        {
-            return false;
-        }
-        lhs_inner
-            .checked_mul(&lhs_inner)
-            .ok()
-            .zip(QuadSurd::from_rat(&c2).checked_mul(&vq).ok())
-            .is_some_and(|(a, b)| a == b)
-    })
-}
-
-fn parse_nested_tcb(left: &Expr, right: &Expr) -> Option<(Expr, Rat, Expr, Rat, Expr, bool)> {
-    let Expr::Func(FuncKind::Sqrt, outer) = left else {
-        return None;
-    };
-    if outer.len() != 1 {
-        return None;
-    }
-    let Expr::Add(terms) = &outer[0] else {
-        return None;
-    };
-    let (mut inner_sqrt, mut rest) = (None, Vec::new());
-    for t in terms {
-        if let Some((c, q)) = scaled_sqrt_tcb(t) {
-            if inner_sqrt.is_some() {
-                return None;
-            }
-            inner_sqrt = Some((c, q));
-        } else {
-            rest.push(t.clone());
-        }
-    }
-    let (c, q) = inner_sqrt?;
-    let p = match rest.len() {
-        0 => Expr::int(0),
-        1 => rest.remove(0),
-        _ => Expr::add(rest),
-    };
-    if let Some((k, r)) = scaled_sqrt_tcb(right) {
-        Some((p, c, q, k, r, true))
-    } else {
-        Some((p, c, q, Rat::one(), right.clone(), false))
-    }
-}
-
-fn scaled_sqrt_tcb(expr: &Expr) -> Option<(Rat, Expr)> {
-    match expr {
-        Expr::Func(FuncKind::Sqrt, a) if a.len() == 1 => Some((Rat::one(), a[0].clone())),
-        Expr::Mul(xs) => {
-            let (mut coeff, mut rad) = (Rat::one(), None);
-            for x in xs {
-                if let Some(r) = super::exact_eval::constant_rational(x) {
-                    coeff = coeff.checked_mul(&r).ok()?;
-                } else if let Expr::Func(FuncKind::Sqrt, a) = x
-                    && a.len() == 1
-                    && rad.is_none()
-                {
-                    rad = Some(a[0].clone());
-                } else {
-                    return None;
-                }
-            }
-            rad.map(|r| (coeff, r))
-        }
-        _ => None,
-    }
-}
-
-fn verify_poly_filtered_roots<F: Fn(&QuadSurd) -> bool>(
-    ctx: &VerificationContext<'_>,
-    var: &SymbolId,
-    poly_expr: &Expr,
-    holds: F,
-) -> bool {
-    let Ok(Some(uni)) = UniPoly::from_expr(poly_expr, var) else {
-        return false;
-    };
-    if uni.is_zero() || uni.degree().is_none_or(|d| d == 0 || d > 4) {
-        return false;
-    }
-    let Some(all_roots) = super::interval_scan::roots_of(&uni) else {
-        return false;
-    };
-    let expected: Vec<QuadSurd> = all_roots.into_iter().filter(|r| holds(r)).collect();
-    match ctx.answer {
-        Some(Answer::NoSolution {
-            base_set: BaseSet::Real,
-        }) => expected.is_empty(),
-        Some(Answer::RootSet {
-            roots,
-            completeness: Completeness::Complete,
-        }) if roots.len() == expected.len() => {
-            if roots.iter().any(|r| r.multiplicity != 1) || !distinct_roots(roots) {
-                return false;
-            }
-            roots.iter().all(|r| {
-                super::exact_eval::constant_expr_value(&r.expr)
-                    .is_some_and(|v| expected.contains(&v))
-            })
-        }
-        _ => false,
     }
 }
 

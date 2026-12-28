@@ -126,6 +126,14 @@ pub enum RealOrderProof {
         /// Checked interval boundaries used for the inverse image.
         intervals: Vec<super::Interval>,
     },
+    /// Checked real-line partition of a reduced equation (`step.before`) after
+    /// injective reduction steps, filtering out domain-violating points.
+    Filtered {
+        /// Cover of the reduced equation in `step.before`.
+        witness: math_cert::real::Witness,
+        /// Solutions of `step.before` excluded by the original problem's domain.
+        discarded: Vec<Expr>,
+    },
 }
 
 /// What `verify` must prove for a step.

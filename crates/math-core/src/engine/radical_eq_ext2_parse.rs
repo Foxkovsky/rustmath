@@ -2,9 +2,8 @@
 #![forbid(unsafe_code)]
 
 use crate::ast::{Expr, FuncKind};
-use crate::canon::eval::as_rat;
 use crate::canon::{canon, canon_expand};
-use crate::num::{Int, Rat};
+use crate::num::Int;
 
 use super::poly_extract::rat_expr;
 use super::radical_eq_ext::{
@@ -17,27 +16,8 @@ pub(super) fn parse(left: &Expr, right: &Expr) -> Option<ExtForm2> {
     parse_three_sqrt(left, right)
         .or_else(|| parse_sqrt_eq_cbrt(left, right))
         .or_else(|| parse_three_cbrt(left, right))
-        .or_else(|| parse_reciprocal_root(left, right))
         .or_else(|| parse_cleared_sqrt_prod(left, right))
         .or_else(|| parse_monomial_cbrt(left, right))
-        .or_else(|| {
-            super::single_sqrt_rat::single_sqrt_rational_poly(left, right).map(|poly| {
-                ExtForm2::SingleSqrtRational {
-                    left: left.clone(),
-                    right: right.clone(),
-                    poly,
-                }
-            })
-        })
-        .or_else(|| {
-            super::radical_power_subst::power_subst_poly(left, right).map(|poly| {
-                ExtForm2::PowerSubst {
-                    left: left.clone(),
-                    right: right.clone(),
-                    poly,
-                }
-            })
-        })
 }
 
 fn parse_three_sqrt(left: &Expr, right: &Expr) -> Option<ExtForm2> {
@@ -134,149 +114,6 @@ fn parse_three_cbrt(left: &Expr, right: &Expr) -> Option<ExtForm2> {
     })
 }
 
-pub(super) fn parse_reciprocal_root(left: &Expr, right: &Expr) -> Option<ExtForm2> {
-    let mut rad_terms: Vec<(Rat, Expr, i64, i64)> = Vec::new();
-    let mut const_sum = Rat::zero();
-    for signed in collect_diff_terms(left, right) {
-        if let Some(r) = as_rat(&signed).or_else(|| canon(&signed).ok().and_then(|c| as_rat(&c))) {
-            const_sum = const_sum.checked_add(&r).ok()?;
-        } else {
-            rad_terms.push(scaled_signed_root_pow(&signed)?);
-        }
-    }
-    if rad_terms.len() != 2 {
-        return None;
-    }
-    let (c1, b1, p1, q1) = rad_terms.remove(0);
-    let (c2, b2, p2, q2) = rad_terms.remove(0);
-    if q1 != q2 {
-        return None;
-    }
-    let (a, b, base, p, deg) = if p1 == -p2 && p1 > 0 && expr_eq(&b1, &b2) {
-        (c1, c2, b1, p1, q1)
-    } else if p1 == -p2 && p2 > 0 && expr_eq(&b1, &b2) {
-        (c2, c1, b2, p2, q1)
-    } else if p1 == p2 && p1 > 0 && is_reciprocal_expr(&b1, &b2) {
-        (c1, c2, b1, p1, q1)
-    } else {
-        return None;
-    };
-    let roots = solve_quad_rat(&a, &const_sum, &b, deg % 2 == 0 || p % 2 == 0)?;
-    Some(ExtForm2::ReciprocalRoot {
-        base,
-        deg,
-        p,
-        roots,
-    })
-}
-
-fn scaled_signed_root_pow(expr: &Expr) -> Option<(Rat, Expr, i64, i64)> {
-    let mut factors = Vec::new();
-    flatten_mul(expr, &mut factors);
-    let (mut coeff, mut found) = (Rat::one(), None);
-    for f in factors {
-        if let Some(v) = as_rat(f) {
-            coeff = coeff.checked_mul(&v).ok()?;
-        } else if found.is_none()
-            && let Some(rp) = extract_root_pow(f)
-        {
-            found = Some(rp);
-        } else {
-            return None;
-        }
-    }
-    let (base, p, q) = found?;
-    (!coeff.is_zero() && !base.free_symbols().is_empty()).then_some((coeff, base, p, q))
-}
-
-fn extract_root_pow(expr: &Expr) -> Option<(Expr, i64, i64)> {
-    match expr {
-        Expr::Func(FuncKind::Sqrt, args) if args.len() == 1 => Some((args[0].clone(), 1, 2)),
-        Expr::Func(FuncKind::Root, args)
-            if args.len() == 2
-                && let Expr::Int(v) = &args[0]
-                && let Some(q) = v.to_i64().filter(|d| (3..=12).contains(d)) =>
-        {
-            if let Expr::Pow(b, e) = &args[1]
-                && let Expr::Int(ev) = e.as_ref()
-                && let Some(p) = ev.to_i64().filter(|p| (-6..=6).contains(p) && *p != 0)
-            {
-                return Some((b.as_ref().clone(), p, q));
-            }
-            Some((args[1].clone(), 1, q))
-        }
-        Expr::Pow(b, e) => {
-            if let Expr::Int(ev) = e.as_ref()
-                && *ev == Int::from_i64(-1)
-                && let Some((base, p, q)) = extract_root_pow(b)
-            {
-                return Some((base, -p, q));
-            }
-            let r = as_rat(e).or_else(|| canon(e).ok().and_then(|c| as_rat(&c)))?;
-            let (p, q) = (r.numer().to_i64()?, r.denom().to_i64()?);
-            ((-6..=6).contains(&p) && p != 0 && (2..=12).contains(&q))
-                .then(|| (b.as_ref().clone(), p, q))
-        }
-        _ => None,
-    }
-}
-
-fn solve_quad_rat(a: &Rat, b: &Rat, c: &Rat, positive_only: bool) -> Option<Vec<Rat>> {
-    if a.is_zero() {
-        return None;
-    }
-    let disc = b
-        .checked_mul(b)
-        .ok()?
-        .checked_sub(&Rat::from_i64(4).checked_mul(a).ok()?.checked_mul(c).ok()?)
-        .ok()?;
-    if disc.is_negative() {
-        return Some(Vec::new());
-    }
-    let sr = exact_rat_sqrt(&disc)?;
-    let two_a = Rat::from_i64(2).checked_mul(a).ok()?;
-    let r1 = b
-        .neg_val()
-        .checked_add(&sr)
-        .ok()?
-        .checked_div(&two_a)
-        .ok()?;
-    let r2 = b
-        .neg_val()
-        .checked_sub(&sr)
-        .ok()?
-        .checked_div(&two_a)
-        .ok()?;
-    let mut out = Vec::new();
-    for r in [r1, r2] {
-        if r.is_zero() || (positive_only && !r.is_positive()) {
-            continue;
-        }
-        if !out.contains(&r) {
-            out.push(r);
-        }
-    }
-    Some(out)
-}
-
-fn exact_rat_sqrt(r: &Rat) -> Option<Rat> {
-    if r.is_zero() {
-        return Some(Rat::zero());
-    }
-    if r.is_negative() {
-        return None;
-    }
-    let n = r.numer().to_i64()?;
-    let d = r.denom().to_i64()?;
-    let sn = (n as f64).sqrt().round() as i64;
-    let sd = (d as f64).sqrt().round() as i64;
-    if sn.checked_mul(sn) == Some(n) && sd.checked_mul(sd) == Some(d) && sd > 0 {
-        Rat::from_i64(sn).checked_div(&Rat::from_i64(sd)).ok()
-    } else {
-        None
-    }
-}
-
 pub(super) fn expr_eq(a: &Expr, b: &Expr) -> bool {
     if canon_expand(a).ok() == canon_expand(b).ok() {
         return true;
@@ -286,23 +123,6 @@ pub(super) fn expr_eq(a: &Expr, b: &Expr) -> bool {
         && let Some(var) = syms.iter().next()
         && let Ok(Some(form)) = crate::poly::rational::extract_rational(
             &Expr::add(vec![a.clone(), Expr::mul(vec![Expr::int(-1), b.clone()])]),
-            var,
-        )
-    {
-        return form.numer.is_zero();
-    }
-    false
-}
-
-fn is_reciprocal_expr(a: &Expr, b: &Expr) -> bool {
-    if canon_expand(&Expr::mul(vec![a.clone(), b.clone()])).ok() == Some(Expr::int(1)) {
-        return true;
-    }
-    let syms = a.free_symbols();
-    if syms.len() == 1
-        && let Some(var) = syms.iter().next()
-        && let Ok(Some(form)) = crate::poly::rational::extract_rational(
-            &Expr::add(vec![Expr::mul(vec![a.clone(), b.clone()]), Expr::int(-1)]),
             var,
         )
     {

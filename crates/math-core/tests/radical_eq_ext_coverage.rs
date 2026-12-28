@@ -3,7 +3,7 @@
 #![forbid(unsafe_code)]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use math_core::ast::{Answer, Confidence, Expr, Opts, SymbolId, to_expr};
+use math_core::ast::{Answer, Confidence, Endpoint, Expr, Opts, SymbolId, to_expr};
 use math_core::canon::canon;
 use math_core::engine::solve;
 use math_core::parser::parse_protocol;
@@ -27,13 +27,27 @@ fn assert_proved_roots(proto: &str, expected: &[&str]) {
         sol.answer
     );
     assert_eq!(sol.confidence, Confidence::Proved, "not proved: `{proto}`");
-    let Answer::RootSet { roots, .. } = sol.answer else {
-        panic!("expected RootSet for `{proto}`, got {:?}", sol.answer);
+    let mut got: Vec<String> = match &sol.answer {
+        Answer::RootSet { roots, .. } => roots
+            .iter()
+            .map(|r| format!("{}", canon(&r.expr).unwrap()))
+            .collect(),
+        Answer::IntervalSet { intervals, .. } => intervals
+            .iter()
+            .map(|iv| match (iv.lower().endpoint(), iv.upper().endpoint()) {
+                (Endpoint::Finite(lo), Endpoint::Finite(hi))
+                    if iv.lower().is_inclusive() && iv.upper().is_inclusive() && lo == hi =>
+                {
+                    format!("{}", canon(lo).unwrap())
+                }
+                _ => panic!(
+                    "expected point intervals for `{proto}`, got {:?}",
+                    sol.answer
+                ),
+            })
+            .collect(),
+        other => panic!("expected RootSet or point IntervalSet for `{proto}`, got {other:?}"),
     };
-    let mut got: Vec<String> = roots
-        .iter()
-        .map(|r| format!("{}", canon(&r.expr).unwrap()))
-        .collect();
     got.sort();
     let mut exp: Vec<String> = expected
         .iter()

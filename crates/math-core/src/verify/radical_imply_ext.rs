@@ -1,18 +1,18 @@
 //! Independent TCB algebraic implication checks for additional radical shapes:
-//! three square roots, sqrt-vs-cbrt, three cube roots, reciprocal roots,
+//! three square roots, sqrt-vs-cbrt, three cube roots,
 //! cleared single `1/sqrt(D)` denominator + two-sqrt product, and monomial cube roots.
 #![forbid(unsafe_code)]
 
 use crate::ast::{Expr, FuncKind};
-use crate::num::{Int, Rat};
+use crate::num::Int;
 
+use super::eval;
 use super::filter_cert::matches_expected;
 use super::numeric_eval::rat_expr;
 use super::radical_imply::{
     collect_diff_terms, contains_radical, flatten_mul, scaled_root_rat, scaled_sqrt_rat, sum_expr,
 };
 use super::solution::difference_expr;
-use super::{eval, exact_eval};
 
 /// Returns true when `target = 0` is an algebraically certified consequence of `l1 = r1`.
 pub(super) fn check(l1: &Expr, r1: &Expr, target: &Expr) -> bool {
@@ -24,11 +24,8 @@ pub(super) fn consequence_poly(l1: &Expr, r1: &Expr) -> Option<Expr> {
     three_sqrt_poly(l1, r1)
         .or_else(|| sqrt_eq_cbrt_poly(l1, r1))
         .or_else(|| three_cbrt_poly(l1, r1))
-        .or_else(|| reciprocal_root_poly(l1, r1))
         .or_else(|| cleared_sqrt_prod_poly(l1, r1))
         .or_else(|| monomial_cbrt_poly(l1, r1))
-        .or_else(|| super::single_sqrt_rat_verify::consequence_poly(l1, r1))
-        .or_else(|| super::radical_power_subst_verify::consequence_poly(l1, r1))
 }
 
 pub(super) fn split_three_sqrts(l1: &Expr, r1: &Expr) -> Option<(Expr, Expr, Expr, [i8; 3])> {
@@ -142,170 +139,6 @@ fn three_cbrt_poly(l1: &Expr, r1: &Expr) -> Option<Expr> {
         &Expr::pow(sum, Expr::int(3)),
         &Expr::mul(vec![Expr::int(27), u, v, w]),
     ))
-}
-
-pub(super) fn split_reciprocal_root(l1: &Expr, r1: &Expr) -> Option<(Expr, i64, i64, Vec<Rat>)> {
-    let mut rad_terms = Vec::new();
-    let mut const_sum = Rat::zero();
-    for signed in collect_diff_terms(l1, r1) {
-        if let Some(r) = exact_eval::constant_rational(&signed) {
-            const_sum = const_sum.checked_add(&r).ok()?;
-        } else {
-            rad_terms.push(scaled_signed_root_pow(&signed)?);
-        }
-    }
-    if rad_terms.len() != 2 {
-        return None;
-    }
-    let (c1, b1, p1, q1) = rad_terms.remove(0);
-    let (c2, b2, p2, q2) = rad_terms.remove(0);
-    if q1 != q2 {
-        return None;
-    }
-    let (a, b, base, p, deg) = if p1 == -p2 && p1 > 0 && eval::eval_diff_is_zero(&b1, &b2) {
-        (c1, c2, b1, p1, q1)
-    } else if p1 == -p2 && p2 > 0 && eval::eval_diff_is_zero(&b1, &b2) {
-        (c2, c1, b2, p2, q1)
-    } else if p1 == p2
-        && p1 > 0
-        && eval::eval_diff_is_zero(&Expr::mul(vec![b1.clone(), b2]), &Expr::int(1))
-    {
-        (c1, c2, b1, p1, q1)
-    } else {
-        return None;
-    };
-    let roots = solve_quad_rat(&a, &const_sum, &b, deg % 2 == 0 || p % 2 == 0)?;
-    Some((base, deg, p, roots))
-}
-
-fn reciprocal_root_poly(l1: &Expr, r1: &Expr) -> Option<Expr> {
-    let (base, deg, p, roots) = split_reciprocal_root(l1, r1)?;
-    if roots.is_empty() {
-        return Some(Expr::int(1));
-    }
-    let d = i32::try_from(deg).ok()?;
-    let bp = if p == 1 {
-        base
-    } else {
-        Expr::pow(base, Expr::int(p))
-    };
-    let mut factors = Vec::with_capacity(roots.len());
-    for t in roots {
-        let td = t.checked_pow(d).ok()?;
-        factors.push(difference_expr(&bp, &rat_expr(&td)));
-    }
-    Some(if factors.len() == 1 {
-        factors.remove(0)
-    } else {
-        Expr::mul(factors)
-    })
-}
-
-fn scaled_signed_root_pow(expr: &Expr) -> Option<(Rat, Expr, i64, i64)> {
-    let mut factors = Vec::new();
-    flatten_mul(expr, &mut factors);
-    let (mut coeff, mut found) = (Rat::one(), None);
-    for f in factors {
-        if let Some(v) = exact_eval::constant_rational(f) {
-            coeff = coeff.checked_mul(&v).ok()?;
-        } else if found.is_none()
-            && let Some(rp) = extract_root_pow(f)
-        {
-            found = Some(rp);
-        } else {
-            return None;
-        }
-    }
-    let (base, p, q) = found?;
-    (!coeff.is_zero() && !base.free_symbols().is_empty()).then_some((coeff, base, p, q))
-}
-
-fn extract_root_pow(expr: &Expr) -> Option<(Expr, i64, i64)> {
-    match expr {
-        Expr::Func(FuncKind::Sqrt, args) if args.len() == 1 => Some((args[0].clone(), 1, 2)),
-        Expr::Func(FuncKind::Root, args)
-            if args.len() == 2
-                && let Expr::Int(v) = &args[0]
-                && let Some(q) = v.to_i64().filter(|d| (3..=12).contains(d)) =>
-        {
-            if let Expr::Pow(b, e) = &args[1]
-                && let Expr::Int(ev) = e.as_ref()
-                && let Some(p) = ev.to_i64().filter(|p| (-6..=6).contains(p) && *p != 0)
-            {
-                return Some((b.as_ref().clone(), p, q));
-            }
-            Some((args[1].clone(), 1, q))
-        }
-        Expr::Pow(b, e) => {
-            if let Expr::Int(ev) = e.as_ref()
-                && *ev == Int::from_i64(-1)
-                && let Some((base, p, q)) = extract_root_pow(b)
-            {
-                return Some((base, -p, q));
-            }
-            let r = exact_eval::constant_rational(e)?;
-            let (p, q) = (r.numer().to_i64()?, r.denom().to_i64()?);
-            ((-6..=6).contains(&p) && p != 0 && (2..=12).contains(&q))
-                .then(|| (b.as_ref().clone(), p, q))
-        }
-        _ => None,
-    }
-}
-
-fn solve_quad_rat(a: &Rat, b: &Rat, c: &Rat, positive_only: bool) -> Option<Vec<Rat>> {
-    if a.is_zero() {
-        return None;
-    }
-    let disc = b
-        .checked_mul(b)
-        .ok()?
-        .checked_sub(&Rat::from_i64(4).checked_mul(a).ok()?.checked_mul(c).ok()?)
-        .ok()?;
-    if disc.is_negative() {
-        return Some(Vec::new());
-    }
-    let sr = exact_rat_sqrt(&disc)?;
-    let two_a = Rat::from_i64(2).checked_mul(a).ok()?;
-    let r1 = b
-        .neg_val()
-        .checked_add(&sr)
-        .ok()?
-        .checked_div(&two_a)
-        .ok()?;
-    let r2 = b
-        .neg_val()
-        .checked_sub(&sr)
-        .ok()?
-        .checked_div(&two_a)
-        .ok()?;
-    let mut out = Vec::new();
-    for r in [r1, r2] {
-        if r.is_zero() || (positive_only && !r.is_positive()) {
-            continue;
-        }
-        if !out.contains(&r) {
-            out.push(r);
-        }
-    }
-    Some(out)
-}
-
-fn exact_rat_sqrt(r: &Rat) -> Option<Rat> {
-    if r.is_zero() {
-        return Some(Rat::zero());
-    }
-    if r.is_negative() {
-        return None;
-    }
-    let n = r.numer().to_i64()?;
-    let d = r.denom().to_i64()?;
-    let sn = (n as f64).sqrt().round() as i64;
-    let sd = (d as f64).sqrt().round() as i64;
-    if sn.checked_mul(sn) == Some(n) && sd.checked_mul(sd) == Some(d) && sd > 0 {
-        Rat::from_i64(sn).checked_div(&Rat::from_i64(sd)).ok()
-    } else {
-        None
-    }
 }
 
 pub(super) struct ClearedSqrtProd {

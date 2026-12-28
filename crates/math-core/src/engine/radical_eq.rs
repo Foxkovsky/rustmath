@@ -71,9 +71,6 @@ fn parse(problem: &Expr) -> Option<Form> {
     if super::radical_eq_ext::has_abs(left) || super::radical_eq_ext::has_abs(right) {
         return super::radical_eq_ext::parse_extended(left, right);
     }
-    if let Some(form) = super::radical_eq_ext2_parse::parse_reciprocal_root(left, right) {
-        return Some(Form::Extended(super::radical_eq_ext::ExtForm::Ext2(form)));
-    }
     parse_side(left, right)
         .or_else(|| parse_side(right, left))
         .or_else(|| super::m2_radical_filter::parse_squared_sqrt(left, right))

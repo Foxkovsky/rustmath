@@ -2,9 +2,9 @@
 
 use super::{alg_eq, ineq_roots::finish, kernels::KernelOutcome, radical_eq::expression_guards};
 use crate::ast::{
-    Answer, BaseSet, Bound, Confidence, Constraint, CriticalPoint, Domain, Expr, FuncKind,
-    Interval, MethodId, Obligation, Opts, RealOrderProof, RelOp, Report, RuleId, SignInterval,
-    Solution, Step, StepDetail, SymbolId, Unsupported,
+    Answer, BaseSet, Bound, Confidence, Constraint, CriticalPoint, Domain, Endpoint, Expr,
+    FuncKind, Interval, MethodId, Obligation, Opts, RealOrderProof, RelOp, Report, RuleId,
+    SignInterval, Solution, Step, StepDetail, SymbolId, Unsupported,
     real_order::{rational, request, selected, sign},
 };
 use crate::canon::surd::QuadSurd;
@@ -270,4 +270,111 @@ pub(super) fn solve_equation(
     };
     let report = crate::verify::verify(&solution);
     Ok(report.passed().then_some((solution, report)))
+}
+
+/// Extracts exact finite points from an `Answer::IntervalSet` of closed point intervals `[r, r]`.
+pub(in crate::engine) fn point_intervals(ans: &Answer) -> Option<Vec<Expr>> {
+    match ans {
+        Answer::NoSolution {
+            base_set: BaseSet::Real,
+        } => Some(Vec::new()),
+        Answer::IntervalSet { intervals, .. } => {
+            let mut out = Vec::with_capacity(intervals.len());
+            for iv in intervals {
+                if !iv.lower().is_inclusive() || !iv.upper().is_inclusive() {
+                    return None;
+                }
+                match (iv.lower().endpoint(), iv.upper().endpoint()) {
+                    (Endpoint::Finite(lo), Endpoint::Finite(hi)) if lo == hi => {
+                        out.push(lo.clone());
+                    }
+                    _ => return None,
+                }
+            }
+            Some(out)
+        }
+        _ => None,
+    }
+}
+
+fn extract_inner_real_order(inner: &Solution) -> Option<(Witness, Vec<Expr>, Expr)> {
+    let last = inner.steps.last()?;
+    let Obligation::RealOrder(ref proof) = last.obligation else {
+        return None;
+    };
+    let (w, mut pts) = match proof.as_ref() {
+        RealOrderProof::Direct(w) => (w.clone(), point_intervals(&inner.answer)?),
+        RealOrderProof::Filtered { witness, discarded } => {
+            let mut all = point_intervals(&inner.answer)?;
+            all.extend(discarded.iter().cloned());
+            let mut pairs: Vec<(QuadSurd, Expr)> = all
+                .into_iter()
+                .map(|e| Some((QuadSurd::try_from_expr(&e).ok()??, e)))
+                .collect::<Option<Vec<_>>>()?;
+            pairs.sort_by(|(a, _), (b, _)| a.cmp_real(b).unwrap_or(core::cmp::Ordering::Equal));
+            (witness.clone(), pairs.into_iter().map(|(_, e)| e).collect())
+        }
+        _ => return None,
+    };
+    pts.dedup();
+    Some((w, pts, last.before.clone()))
+}
+
+/// Wraps injective reduction step(s) whose inner equation was proved by `RealOrder`.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn finish_filtered_real_order(
+    input: &Expr,
+    _reduced: Expr,
+    var: SymbolId,
+    inner: &Solution,
+    _domain: Domain,
+    mut prefix_steps: Vec<Step>,
+    method: MethodId,
+) -> Option<(Solution, Report)> {
+    let (witness, points, leaf_eq) = extract_inner_real_order(inner)?;
+    if inner.steps.len() > 1 {
+        prefix_steps.extend(inner.steps[..inner.steps.len() - 1].iter().cloned());
+    }
+    let domain = equation_domain(input, &var);
+    let mut kept = Vec::new();
+    let mut discarded = Vec::new();
+    for expr in points {
+        let pt = QuadSurd::try_from_expr(&expr).ok()??;
+        if crate::verify::violated_constraint(&domain, input, &var, &pt).is_some() {
+            discarded.push(expr);
+        } else {
+            kept.push(Interval::new(Bound::closed(expr.clone()), Bound::closed(expr)).ok()?);
+        }
+    }
+    let answer = if kept.is_empty() {
+        Answer::NoSolution {
+            base_set: BaseSet::Real,
+        }
+    } else {
+        Answer::IntervalSet {
+            var: var.clone(),
+            intervals: kept,
+        }
+    };
+    prefix_steps.push(Step::conclusion(
+        RuleId::new("kernel_filter_domain_roots"),
+        leaf_eq.clone(),
+        leaf_eq,
+        Obligation::RealOrder(Box::new(RealOrderProof::Filtered { witness, discarded })),
+        Confidence::Proved,
+        Vec::new(),
+    ));
+    let sol = Solution {
+        problem: input.clone(),
+        method,
+        steps: prefix_steps,
+        answer,
+        domain,
+        confidence: Confidence::Proved,
+        alternatives: Vec::new(),
+        alternative_eligible_count: 0,
+        target_vars: vec![var],
+    };
+    let rep = crate::verify::verify(&sol);
+    rep.passed().then_some((sol, rep))
 }

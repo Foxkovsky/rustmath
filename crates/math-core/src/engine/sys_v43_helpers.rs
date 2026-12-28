@@ -78,6 +78,14 @@ pub(super) fn extract_tuples(ans: &Answer, vars: &[SymbolId]) -> Option<Vec<Tupl
                 .map(|r| BTreeMap::from([(vars[0].clone(), r.expr.clone())]))
                 .collect(),
         ),
+        Answer::IntervalSet { .. } if vars.len() == 1 => {
+            let pts = crate::engine::ineq_real::point_intervals(ans)?;
+            Some(
+                pts.into_iter()
+                    .map(|e| BTreeMap::from([(vars[0].clone(), e)]))
+                    .collect(),
+            )
+        }
         Answer::SystemSolution {
             assignments,
             free_vars,

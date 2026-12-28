@@ -3,8 +3,8 @@
 
 use super::{VerificationContext, domain_check, obligations::target_symbol};
 use crate::ast::{
-    Answer, BaseSet, Bound, Endpoint, Expr, Interval, RealOrderProof, RelOp, Step, StepDetail,
-    SymbolId, VerifyFailure,
+    Answer, BaseSet, Bound, Domain, Endpoint, Expr, Interval, RealOrderProof, RelOp, Step,
+    StepDetail, SymbolId, VerifyFailure,
     real_order::{rational, request, selected, sign},
 };
 use crate::canon::surd::QuadSurd;
@@ -148,7 +148,95 @@ pub(super) fn check_coordinate(
     answer(op, &report.cells, witness, intervals)
 }
 
+fn point_interval_expr(iv: &Interval) -> Option<&Expr> {
+    if !iv.lower().is_inclusive() || !iv.upper().is_inclusive() {
+        return None;
+    }
+    match (iv.lower().endpoint(), iv.upper().endpoint()) {
+        (Endpoint::Finite(lo), Endpoint::Finite(hi)) if lo == hi => Some(lo),
+        _ => None,
+    }
+}
+
+pub(in crate::verify) fn submitted_points<'a>(
+    ans: &'a Answer,
+    var: &SymbolId,
+) -> Option<Vec<&'a Expr>> {
+    match ans {
+        Answer::IntervalSet { var: x, intervals } if *x == *var && !intervals.is_empty() => {
+            intervals
+                .iter()
+                .map(point_interval_expr)
+                .collect::<Option<Vec<_>>>()
+        }
+        Answer::NoSolution {
+            base_set: BaseSet::Real,
+        } => Some(Vec::new()),
+        _ => None,
+    }
+}
+
+fn valid_filtered(
+    ctx: &VerificationContext<'_>,
+    step: &Step,
+    w: &Witness,
+    discarded: &[Expr],
+) -> Option<()> {
+    let var = target_symbol(ctx, ctx.original_problem)?;
+    if step.before != step.after
+        || step.before == *ctx.original_problem
+        || !step.args.is_empty()
+        || step.detail.is_some()
+        || !domain_check::intrinsic_only(ctx.active_domain, ctx.original_problem)
+        || !domain_check::records_zero_powers(ctx.active_domain, ctx.original_problem)
+    {
+        return None;
+    }
+    domain_check::check_domain(ctx.active_domain, ctx.original_problem, &Expr::int(0)).ok()?;
+    let submitted = submitted_points(ctx.answer?, &var)?;
+    let (op, query) = request(&step.before, &var)?;
+    if op != RelOp::Eq {
+        return None;
+    }
+    let report = real::replay(&query, w, real::Limits::default()).ok()?;
+    let intrinsic = Domain::real();
+    let (mut kept_idx, mut disc_idx) = (0usize, 0usize);
+    for (i, cell) in report.cells.iter().enumerate() {
+        if !selected(op, cell.order) {
+            continue;
+        }
+        if i.is_multiple_of(2) {
+            return None;
+        }
+        let point = w.points.get(i / 2)?;
+        if let Some(&expr) = submitted.get(kept_idx)
+            && same(expr, point).is_some()
+        {
+            let q = QuadSurd::try_from_expr(expr).ok()??;
+            if domain_check::domain_holds_at(ctx.active_domain, ctx.original_problem, &var, &q)
+                != Some(true)
+            {
+                return None;
+            }
+            kept_idx += 1;
+            continue;
+        }
+        let d = discarded.get(disc_idx)?;
+        same(d, point)?;
+        let q = QuadSurd::try_from_expr(d).ok()??;
+        if domain_check::domain_holds_at(&intrinsic, ctx.original_problem, &var, &q) != Some(false)
+        {
+            return None;
+        }
+        disc_idx += 1;
+    }
+    (kept_idx == submitted.len() && disc_idx == discarded.len()).then_some(())
+}
+
 fn valid(ctx: &VerificationContext<'_>, step: &Step, proof: &RealOrderProof) -> Option<()> {
+    if let RealOrderProof::Filtered { witness, discarded } = proof {
+        return valid_filtered(ctx, step, witness, discarded);
+    }
     let var = target_symbol(ctx, ctx.original_problem)?;
     if step.before != step.after
         || !step.args.is_empty()
@@ -188,11 +276,33 @@ fn valid(ctx: &VerificationContext<'_>, step: &Step, proof: &RealOrderProof) -> 
                 intervals,
             );
         }
+        RealOrderProof::Filtered { .. } => return None,
     };
     let (op, query) = request(ctx.original_problem, &var)?;
     let report = real::replay(&query, w, real::Limits::default()).ok()?;
     answer(op, &report.cells, w, submitted)?;
     chart(step, &var, op, &report.cells, w)
+}
+
+pub(super) fn check_filtered_chain(steps: &[Step]) -> Option<VerifyFailure> {
+    use crate::ast::Obligation;
+    for (index, step) in steps.iter().enumerate() {
+        let Obligation::RealOrder(proof) = &step.obligation else {
+            continue;
+        };
+        if !matches!(proof.as_ref(), RealOrderProof::Filtered { .. }) {
+            continue;
+        }
+        let valid_chain = index >= 1
+            && index + 1 == steps.len()
+            && steps[..index]
+                .iter()
+                .all(|prev| matches!(prev.obligation, Obligation::ApplyInjective { .. }));
+        if !valid_chain {
+            return Some(VerifyFailure::IntervalSignMismatch);
+        }
+    }
+    None
 }
 
 pub(super) fn check(

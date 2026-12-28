@@ -109,6 +109,19 @@ fn changes_of_constants_and_variables() {
     }
 }
 
+fn has_hole_detail(s: &Solution) -> bool {
+    s.steps.iter().any(|step| {
+        matches!(
+            &step.detail,
+            Some(StepDetail::RootChecks(items))
+                if items.iter().any(|i| i.verdict == math_core::ast::RootVerdict::DomainViolation)
+        ) || matches!(
+            &step.detail,
+            Some(StepDetail::SignChart { points, .. }) if points.iter().any(|p| p.is_pole)
+        )
+    })
+}
+
 #[test]
 fn zeroth_powers_cannot_hide_undefined_points() {
     for (text, root) in [
@@ -121,9 +134,7 @@ fn zeroth_powers_cannot_hide_undefined_points() {
     ] {
         let s = proved(text);
         if text.contains("root(") {
-            assert!(s.steps.iter().any(|step| matches!(&step.detail,
-                Some(StepDetail::RootChecks(items)) if items.iter().any(|item|
-                    item.verdict == math_core::ast::RootVerdict::DomainViolation))));
+            assert!(has_hole_detail(&s));
         }
         match (&s.answer, root) {
             (

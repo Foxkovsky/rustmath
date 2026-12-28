@@ -2,8 +2,26 @@
 //! and extended 2x2 nonlinear systems (cubic symmetric, biquadratic diff, monomial sum/diff).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use math_core::ast::{Answer, Confidence, Expr, FuncKind, Opts, RelOp, Solution};
+use math_core::ast::{Answer, Confidence, Endpoint, Expr, FuncKind, Opts, RelOp, Solution};
 use math_core::{solve, verify};
+
+fn finite_root_count(ans: &Answer) -> Option<usize> {
+    match ans {
+        Answer::RootSet { roots, .. } => Some(roots.len()),
+        Answer::IntervalSet { intervals, .. } => intervals
+            .iter()
+            .all(|iv| {
+                iv.lower().is_inclusive()
+                    && iv.upper().is_inclusive()
+                    && matches!(
+                        (iv.lower().endpoint(), iv.upper().endpoint()),
+                        (Endpoint::Finite(lo), Endpoint::Finite(hi)) if lo == hi
+                    )
+            })
+            .then_some(intervals.len()),
+        _ => None,
+    }
+}
 
 fn solve_verified(expr: &Expr) -> Solution {
     let sol = solve(expr, &Opts::new()).unwrap_or_else(|e| panic!("failed on {expr}: {e:?}"));
@@ -38,7 +56,7 @@ fn fractional_power_substitution_nested_and_cube() {
         Expr::int(56),
     );
     let s1 = solve_verified(&e1);
-    assert!(matches!(s1.answer, Answer::RootSet { ref roots, .. } if roots.len() == 1));
+    assert_eq!(finite_root_count(&s1.answer), Some(1));
 
     // sk_2_055: 3*root(3, x) - 5*root(3, x^(-1)) = 2*x^(-1)  => x = +-2*sqrt(2)
     let e2 = Expr::rel(
@@ -53,7 +71,7 @@ fn fractional_power_substitution_nested_and_cube() {
         Expr::mul(vec![Expr::int(2), Expr::pow(x, Expr::int(-1))]),
     );
     let s2 = solve_verified(&e2);
-    assert!(matches!(s2.answer, Answer::RootSet { ref roots, .. } if roots.len() == 2));
+    assert_eq!(finite_root_count(&s2.answer), Some(2));
 }
 
 #[test]
@@ -74,7 +92,7 @@ fn fractional_power_substitution_rational() {
         Expr::int(0),
     );
     let s3 = solve_verified(&e3);
-    assert!(matches!(s3.answer, Answer::RootSet { ref roots, .. } if roots.len() == 2));
+    assert_eq!(finite_root_count(&s3.answer), Some(2));
 
     // gal_11_51_b: 1/(root(4,x)+2) + 1/(sqrt(x)-2*root(4,x)) = 8/(root(4,x^3)-4*root(4,x)) => x = 81
     let r4 = root(4, x.clone());
@@ -102,7 +120,7 @@ fn fractional_power_substitution_rational() {
         ]),
     );
     let s4 = solve_verified(&e4);
-    assert!(matches!(s4.answer, Answer::RootSet { ref roots, .. } if roots.len() == 1));
+    assert_eq!(finite_root_count(&s4.answer), Some(1));
 }
 
 #[test]

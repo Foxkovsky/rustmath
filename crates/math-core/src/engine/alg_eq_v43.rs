@@ -1,7 +1,6 @@
 //! Exact v4.3.0 univariate equation fallback routes:
 //! 1. Negative / high-power quadratic trinomials (`a*x^(2k) + b*x^k + c = 0`).
-//! 2. Square-root quotient and nested square-root equations (via `alg_eq_v43_rad`).
-//! 3. Isolated real constant linear equations (`x = C`, `C` ground real expr).
+//! 2. Isolated real constant linear equations (`x = C`, `C` ground real expr).
 //!
 //! Independently verified by `verify::alg_eq_v43_verify`.
 
@@ -20,7 +19,6 @@ use crate::num::Rat;
 use crate::verify::verify;
 
 use super::alg_eq::difference;
-use super::alg_eq_v43_rad::{try_nested_sqrt, try_sqrt_quotient};
 
 use super::poly_extract::rat_expr;
 
@@ -48,8 +46,6 @@ pub(crate) fn try_solve(
         return Ok(None);
     }
     let candidate = try_power_trinomial(input, left, right, &var)?
-        .or(try_sqrt_quotient(input, left, right, &var)?)
-        .or(try_nested_sqrt(input, left, right, &var)?)
         .or(try_isolated_const_linear(input, left, right, &var)?);
     let Some(solution) = candidate else {
         return Ok(None);

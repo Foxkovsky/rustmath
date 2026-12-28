@@ -372,23 +372,24 @@ fn expected_isolated_tuples(
     g: &Expr,
     rows: &[Expr],
 ) -> Option<Vec<Tuple>> {
-    let roots = match answer {
+    let root_exprs: Vec<&Expr> = match answer {
         Answer::NoSolution {
             base_set: BaseSet::Real,
         } => return Some(Vec::new()),
         Answer::RootSet {
             roots,
             completeness: Completeness::Complete,
-        } => roots,
+        } => roots.iter().map(|r| &r.expr).collect(),
+        Answer::IntervalSet { .. } => super::super::ineq_real::submitted_points(answer, other)?,
         _ => return None,
     };
     let mut out: Vec<Tuple> = Vec::new();
-    for root in roots {
-        let p_val = substitute_one(g, other, &root.expr);
+    for root_expr in root_exprs {
+        let p_val = substitute_one(g, other, root_expr);
         let p_eval = exact_eval::constant_expr_value(&p_val)?.to_expr();
         let mut tuple = Tuple::new();
         tuple.insert(pivot.clone(), p_eval);
-        tuple.insert(other.clone(), root.expr.clone());
+        tuple.insert(other.clone(), root_expr.clone());
         if rows.iter().all(|r| satisfies(r, &tuple))
             && !out
                 .iter()

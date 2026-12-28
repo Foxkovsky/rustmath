@@ -1,5 +1,5 @@
 //! Additional extended radical equation shapes:
-//! three square roots, sqrt-vs-cbrt, three cube roots, reciprocal roots,
+//! three square roots, sqrt-vs-cbrt, three cube roots,
 //! cleared single `1/sqrt(D)` denominator + two-sqrt product, and monomial cube roots.
 #![forbid(unsafe_code)]
 
@@ -11,7 +11,6 @@ use crate::num::Rat;
 
 use super::alg_eq::difference;
 use super::m2_radical_filter::eval_rat_surd;
-use super::poly_extract::{num_error, rat_expr};
 
 /// Additional radical equation shapes reduced to a rational/polynomial consequence.
 pub(super) enum ExtForm2 {
@@ -31,12 +30,6 @@ pub(super) enum ExtForm2 {
         v: Expr,
         w: Expr,
     },
-    ReciprocalRoot {
-        base: Expr,
-        deg: i64,
-        p: i64,
-        roots: Vec<Rat>,
-    },
     ProdTwoSqrt {
         factor: Expr,
         rad_a: Expr,
@@ -47,16 +40,6 @@ pub(super) enum ExtForm2 {
     MonomialCbrt {
         lhs_cube: Expr,
         rhs_cube: Expr,
-    },
-    SingleSqrtRational {
-        left: Expr,
-        right: Expr,
-        poly: Expr,
-    },
-    PowerSubst {
-        left: Expr,
-        right: Expr,
-        poly: Expr,
     },
 }
 
@@ -90,12 +73,6 @@ pub(super) fn target_polynomial(form: &ExtForm2) -> Result<Option<Expr>, Unsuppo
                 &Expr::mul(vec![Expr::int(27), u.clone(), v.clone(), w.clone()]),
             )))
         }
-        ExtForm2::ReciprocalRoot {
-            base,
-            deg,
-            p,
-            roots,
-        } => reciprocal_root_target(base, *deg, *p, roots),
         ExtForm2::ProdTwoSqrt {
             factor,
             rad_a,
@@ -113,9 +90,6 @@ pub(super) fn target_polynomial(form: &ExtForm2) -> Result<Option<Expr>, Unsuppo
             )))
         }
         ExtForm2::MonomialCbrt { lhs_cube, rhs_cube } => Ok(Some(difference(lhs_cube, rhs_cube))),
-        ExtForm2::SingleSqrtRational { poly, .. } | ExtForm2::PowerSubst { poly, .. } => {
-            Ok(Some(poly.clone()))
-        }
     }
 }
 
@@ -131,12 +105,6 @@ pub(super) fn satisfies_surd(
             check_sqrt_eq_cbrt(a, b, *same_sign, var, point)
         }
         ExtForm2::ThreeCbrt { u, v, w } => check_three_cbrt(u, v, w, var, point),
-        ExtForm2::ReciprocalRoot {
-            base,
-            deg,
-            p,
-            roots,
-        } => check_reciprocal_root(base, *deg, *p, roots, var, point),
         ExtForm2::ProdTwoSqrt {
             factor,
             rad_a,
@@ -161,46 +129,7 @@ pub(super) fn satisfies_surd(
             };
             Ok(l == r)
         }
-        ExtForm2::SingleSqrtRational { left, right, .. } => {
-            let (Some(l), Some(r)) = (
-                crate::verify::eval_at_point(left, var, point),
-                crate::verify::eval_at_point(right, var, point),
-            ) else {
-                return Ok(false);
-            };
-            Ok(l == r)
-        }
-        ExtForm2::PowerSubst { left, right, .. } => {
-            super::radical_power_subst::check_power_subst_surd(left, right, var, point)
-        }
     }
-}
-
-fn reciprocal_root_target(
-    base: &Expr,
-    deg: i64,
-    p: i64,
-    roots: &[Rat],
-) -> Result<Option<Expr>, Unsupported> {
-    if roots.is_empty() {
-        return Ok(Some(Expr::int(1)));
-    }
-    let d = i32::try_from(deg).map_err(|_| Unsupported::OutOfScope("nested_radicals"))?;
-    let bp = if p == 1 {
-        base.clone()
-    } else {
-        Expr::pow(base.clone(), Expr::int(p))
-    };
-    let mut factors = Vec::with_capacity(roots.len());
-    for t in roots {
-        let td = t.checked_pow(d).map_err(num_error)?;
-        factors.push(difference(&bp, &rat_expr(&td)));
-    }
-    Ok(Some(if factors.len() == 1 {
-        factors.remove(0)
-    } else {
-        Expr::mul(factors)
-    }))
 }
 
 fn check_sqrt_eq_cbrt(
@@ -298,41 +227,6 @@ fn check_three_sqrt(
     }
     let four = QuadSurd::from_rat(&Rat::from_i64(4));
     Ok(diff.checked_pow(2)? == four.checked_mul(pair.0)?.checked_mul(pair.1)?)
-}
-
-fn check_reciprocal_root(
-    base: &Expr,
-    deg: i64,
-    p: i64,
-    roots: &[Rat],
-    var: &SymbolId,
-    point: &QuadSurd,
-) -> Result<bool, Unsupported> {
-    let Some(val) = eval_rat_surd(base, var, point)? else {
-        return Ok(false);
-    };
-    let s = val.sign_real()?;
-    if s == Ordering::Equal || (deg % 2 == 0 && s == Ordering::Less) {
-        return Ok(false);
-    }
-    let pu = u32::try_from(p).map_err(|_| Unsupported::OutOfScope("nested_radicals"))?;
-    let di = i32::try_from(deg).map_err(|_| Unsupported::OutOfScope("nested_radicals"))?;
-    let vp = val.checked_pow(pu)?;
-    for t in roots {
-        let sign_ok = if deg % 2 == 0 || p % 2 == 0 {
-            t.is_positive()
-        } else {
-            (s == Ordering::Greater && t.is_positive()) || (s == Ordering::Less && t.is_negative())
-        };
-        if !sign_ok {
-            continue;
-        }
-        let td = QuadSurd::from_rat(&t.checked_pow(di).map_err(num_error)?);
-        if vp == td {
-            return Ok(true);
-        }
-    }
-    Ok(false)
 }
 
 fn check_prod_two_sqrt(

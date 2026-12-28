@@ -926,6 +926,21 @@ pass 280/280 with 0 `sound_only` and 0 wrong verified, debug batch times
 `try_affine_root_sub` from `v43_lograd_rad.rs`, bringing production Rust
 in `math-core` from 409,500 to 409,414 lines.
 
+Extending same-base alignment to integer powers `H₂ = c H₁^(±m)` and
+adding `RealOrderProof::Filtered` (requiring a chain of verified
+injective steps, three-valued domain checks and strict 1-to-1 ordered
+discard matching) retired five further legacy modules
+(`alg_eq_v43_rad.rs`, `radical_power_subst.rs`,
+`radical_power_subst_verify.rs`, `single_sqrt_rat.rs`,
+`single_sqrt_rat_verify.rs`) along with `ReciprocalRoot` and paired
+verifiers. Production Rust in `math-core` fell from 409,414 to 407,315
+lines (−2,099) and versioned modules fell from 575 to 574. On the
+7,941-problem archive, legacy verified answers rose from 6,782 to 6,784
+(+2, 0 lost, 0 verification failures), all eight parametric radical and
+logarithmic batches remained 100% green, and native archive certificates
+remained 852/7,941 (`math-cert`: 8,902 production lines in the same 23
+transitive packages).
+
 ### Production size after the two parameter migrations
 
 From `1c396ae3` to `64057a71` production Rust in `math-core` fell

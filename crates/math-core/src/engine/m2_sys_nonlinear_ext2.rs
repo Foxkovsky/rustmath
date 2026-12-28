@@ -283,23 +283,24 @@ fn recover_isolated_tuples(
     g: &Expr,
     rows: &[Expr],
 ) -> Option<Vec<Tuple>> {
-    let roots = match answer {
+    let root_exprs: Vec<Expr> = match answer {
         Answer::NoSolution {
             base_set: BaseSet::Real,
         } => return Some(Vec::new()),
         Answer::RootSet {
             roots,
             completeness: Completeness::Complete,
-        } => roots,
+        } => roots.iter().map(|r| r.expr.clone()).collect(),
+        Answer::IntervalSet { .. } => super::ineq_real::point_intervals(answer)?,
         _ => return None,
     };
     let mut set = BTreeSet::new();
-    for root in roots {
-        let p_raw = substitute(g, other, &root.expr);
+    for root_expr in root_exprs {
+        let p_raw = substitute(g, other, &root_expr);
         let p_val = canon(&p_raw).ok()?;
         let mut tuple = Tuple::new();
         tuple.insert(pivot.clone(), p_val);
-        tuple.insert(other.clone(), root.expr.clone());
+        tuple.insert(other.clone(), root_expr);
         if rows.iter().all(|row| tuple_satisfies(row, &tuple)) {
             set.insert(tuple);
         }

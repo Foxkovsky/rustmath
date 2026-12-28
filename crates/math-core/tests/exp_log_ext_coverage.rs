@@ -111,17 +111,116 @@ fn exp_log_negative_tamper_rejected() {
     }
     assert!(!verify(&sol2).passed(), "dropping x=-3 must fail verify");
 
-    // 3. Dropping a valid root from SingleSqrtRational must fail Sturm completeness.
+    // 3. Dropping a valid root from checked real-order reduction must fail completeness.
     let eq3 = parse_p("{root({3},{27^(root2({x}))}) = 3^(x*(root2({x})-4))}");
-    let mut sol3 = solve(&eq3, &Opts::new().with_target_var(SymbolId::new("x"))).unwrap();
-    assert!(verify(&sol3).passed());
-    if let Answer::RootSet { roots, .. } = &mut sol3.answer {
-        assert_eq!(roots.len(), 2);
-        roots.pop();
+    let sol3_orig = solve(&eq3, &Opts::new().with_target_var(SymbolId::new("x"))).unwrap();
+    assert!(verify(&sol3_orig).passed());
+    let mut sol3 = sol3_orig.clone();
+    match &mut sol3.answer {
+        Answer::RootSet { roots, .. } => {
+            assert_eq!(roots.len(), 2);
+            roots.pop();
+        }
+        Answer::IntervalSet { intervals, .. } => {
+            assert_eq!(intervals.len(), 2);
+            intervals.pop();
+        }
+        other => panic!("expected 2 roots, got {other:?}"),
     }
     assert!(
         !verify(&sol3).passed(),
         "dropping second root must fail verify"
+    );
+}
+
+#[test]
+fn filtered_real_order_forged_domain_guard_rejected() {
+    use math_core::ast::{Answer, Constraint, Endpoint, Obligation, RealOrderProof};
+    let eq3 = parse_p("{root({3},{27^(root2({x}))}) = 3^(x*(root2({x})-4))}");
+    let sol3_orig = solve(&eq3, &Opts::new().with_target_var(SymbolId::new("x"))).unwrap();
+    assert!(verify(&sol3_orig).passed());
+    let Answer::IntervalSet { intervals, .. } = &sol3_orig.answer else {
+        panic!("expected IntervalSet, got {:?}", sol3_orig.answer);
+    };
+    assert_eq!(intervals.len(), 2);
+    let mut forged = sol3_orig.clone();
+    if let Answer::IntervalSet {
+        intervals: ref mut ivs,
+        ..
+    } = forged.answer
+    {
+        let dropped = ivs.pop().unwrap();
+        let Endpoint::Finite(pt) = dropped.lower().endpoint().clone() else {
+            panic!("expected finite point");
+        };
+        forged.domain.insert(Constraint::non_zero(Expr::add(vec![
+            Expr::sym("x"),
+            Expr::mul(vec![Expr::int(-1), pt.clone()]),
+        ])));
+        if let Some(last) = forged.steps.last_mut()
+            && let Obligation::RealOrder(ref mut proof) = last.obligation
+            && let RealOrderProof::Filtered { discarded, .. } = proof.as_mut()
+        {
+            discarded.push(pt);
+        }
+    }
+    assert!(
+        !verify(&forged).passed(),
+        "forged active_domain guard cannot hide a valid root in Filtered"
+    );
+}
+
+#[test]
+fn filtered_real_order_rejects_implication_and_bogus_discarded() {
+    use math_core::ast::{Answer, Bound, Constraint, Interval, Obligation, RealOrderProof};
+    let eq3 = parse_p("{root({3},{27^(root2({x}))}) = 3^(x*(root2({x})-4))}");
+    let sol3_orig = solve(&eq3, &Opts::new().with_target_var(SymbolId::new("x"))).unwrap();
+    assert!(verify(&sol3_orig).passed());
+
+    let mut bogus_disc = sol3_orig.clone();
+    if let Some(last) = bogus_disc.steps.last_mut()
+        && let Obligation::RealOrder(ref mut proof) = last.obligation
+        && let RealOrderProof::Filtered { discarded, .. } = proof.as_mut()
+    {
+        discarded.push(Expr::int(42));
+    }
+    assert!(!verify(&bogus_disc).passed());
+
+    let orig = parse_p("{root2({x})=-1}");
+    let reduced = parse_p("{x=1}");
+    let witness = match &sol3_orig.steps.last().unwrap().obligation {
+        Obligation::RealOrder(p) => match p.as_ref() {
+            RealOrderProof::Filtered { witness, .. } => witness.clone(),
+            _ => panic!("expected Filtered witness"),
+        },
+        _ => panic!("expected RealOrder"),
+    };
+    let mut imp_forged = sol3_orig;
+    imp_forged.problem = orig.clone();
+    imp_forged.domain = math_core::ast::Domain::real();
+    imp_forged
+        .domain
+        .insert(Constraint::non_negative(Expr::sym("x")));
+    imp_forged.answer = Answer::IntervalSet {
+        var: SymbolId::new("x"),
+        intervals: vec![
+            Interval::new(Bound::closed(Expr::int(1)), Bound::closed(Expr::int(1))).unwrap(),
+        ],
+    };
+    imp_forged.steps[0].before = orig;
+    imp_forged.steps[0].after = reduced.clone();
+    imp_forged.steps[0].obligation = Obligation::ImplicationStep;
+    let last = imp_forged.steps.last_mut().unwrap();
+    last.before = reduced.clone();
+    last.after = reduced;
+    last.obligation = Obligation::RealOrder(Box::new(RealOrderProof::Filtered {
+        witness,
+        discarded: Vec::new(),
+    }));
+    let rep = verify(&imp_forged);
+    assert!(
+        !rep.passed() && !rep.cross_step_failures.is_empty(),
+        "ImplicationStep before RealOrderProof::Filtered must fail cross-step audit: {rep:?}"
     );
 }
 

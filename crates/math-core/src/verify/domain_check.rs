@@ -414,8 +414,8 @@ fn substitute(expr: &Expr, var: &crate::ast::SymbolId, root: &Expr, depth: usize
 }
 #[path = "domain_check_point.rs"]
 mod point;
-pub(super) use point::constraint_holds;
 pub(crate) use point::violated_constraint;
+pub(super) use point::{constraint_holds, domain_holds_at};
 
 /// A formula that still contains u^0 cannot itself witness u != 0.
 /// Keep the restriction visible even when the surrounding formula is positive.

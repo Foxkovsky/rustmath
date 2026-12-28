@@ -187,7 +187,40 @@ fn solve_reduced(reduced: &Expr, opts: &Opts) -> Result<Option<Solution>, Unsupp
     if let Some((sol, _)) = super::exp_log_ext::try_solve(reduced, opts)? {
         return Ok(Some(sol));
     }
-    Ok(super::quad_surd_eq::try_solve(reduced, opts)?.map(|(s, _)| s))
+    if let Some((sol, _)) = super::quad_surd_eq::try_solve(reduced, opts)? {
+        return Ok(Some(sol));
+    }
+    Ok(super::ineq_real::solve_equation(reduced, opts)?.map(|(s, _)| s))
+}
+
+fn finish_log_real_order(
+    input: &Expr,
+    reduced: Expr,
+    var: SymbolId,
+    inner: &Solution,
+    guards: Vec<Constraint>,
+) -> Option<(Solution, Report)> {
+    let mut domain = Domain::real();
+    domain.constraints.extend(guards);
+    let prefix = vec![make_step(
+        "log_eq_exponentiate",
+        input.clone(),
+        reduced.clone(),
+        Obligation::ApplyInjective {
+            kind: InjectiveKind::LogSameBase,
+        },
+        Vec::new(),
+        StepKind::Transform,
+    )];
+    super::ineq_real::finish_filtered_real_order(
+        input,
+        reduced,
+        var,
+        inner,
+        domain,
+        prefix,
+        crate::ast::MethodId::LogarithmicEqStandard,
+    )
 }
 
 /// Fallback solver for general same-base / quotient logarithmic equations whose
@@ -217,6 +250,12 @@ pub(crate) fn try_solve(
     let Some(inner) = solve_reduced(&reduced, opts)? else {
         return Ok(None);
     };
+    if matches!(
+        inner.steps.last().map(|s| &s.obligation),
+        Some(Obligation::RealOrder(_))
+    ) {
+        return Ok(finish_log_real_order(input, reduced, var, &inner, guards));
+    }
     let (candidates, inner_discarded, inner_comp) = match &inner.answer {
         Answer::RootSet {
             roots,

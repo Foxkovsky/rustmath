@@ -154,10 +154,12 @@ fn role_shape_ok(parent: Option<&Step>, proof: &SubProof) -> bool {
         }
         SubProofRole::ReducedEquation => {
             equation
-                && matches!(
+                && (matches!(
                     answer,
                     Answer::RootSet { .. } | Answer::NoSolution { .. } | Answer::Expr(_)
-                )
+                ) || proof.target_vars.first().is_some_and(|v| {
+                    super::super::ineq_real::submitted_points(answer, v).is_some()
+                }))
         }
         SubProofRole::HigherOrderDeriv => {
             parent.is_some_and(|step| derivative_matches(step, problem, answer))

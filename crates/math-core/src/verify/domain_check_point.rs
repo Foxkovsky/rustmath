@@ -26,6 +26,35 @@ pub(crate) fn violated_constraint(
     }
     None
 }
+/// Three-valued domain membership at `point`:
+/// `Some(true)` iff all constraints are provably satisfied,
+/// `Some(false)` iff at least one constraint is provably violated,
+/// `None` if an unevaluable constraint prevents a definite decision.
+pub(in crate::verify) fn domain_holds_at(
+    domain: &Domain,
+    problem: &Expr,
+    var: &crate::ast::SymbolId,
+    point: &QuadSurd,
+) -> Option<bool> {
+    let mut required = BTreeSet::new();
+    collect_required(problem, domain.base_set, &mut required);
+    let mut saw_unknown = false;
+    for constraint in domain.constraints.iter().chain(required.iter()) {
+        let symbols = constraint.expr().free_symbols();
+        if !symbols.is_empty() && !symbols.contains(var) {
+            if required.contains(constraint) && !covers(domain, constraint) {
+                return Some(false);
+            }
+            continue;
+        }
+        match constraint_holds(constraint, var, point) {
+            Some(true) => {}
+            Some(false) => return Some(false),
+            None => saw_unknown = true,
+        }
+    }
+    (!saw_unknown).then_some(true)
+}
 pub(in crate::verify) fn constraint_holds(
     constraint: &Constraint,
     var: &crate::ast::SymbolId,
