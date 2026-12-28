@@ -1,5 +1,6 @@
 //! Exact inverse reductions for logarithms, exponentials and absolute values.
 
+use crate::ast::literal::rational as rat_to_expr;
 use std::collections::BTreeMap;
 
 use crate::ast::{Expr, FuncKind, MathConst};
@@ -282,14 +283,6 @@ fn mul_affine(items: &[Expr], depth: usize) -> Option<(Rat, BTreeMap<Expr, Rat>)
         }
     }
     Some((constant, terms))
-}
-
-fn rat_to_expr(value: &Rat) -> Expr {
-    if value.is_integer() {
-        Expr::Int(value.numer())
-    } else {
-        Expr::Rat(value.clone())
-    }
 }
 
 fn is_positive_arg(argument: &Expr) -> bool {

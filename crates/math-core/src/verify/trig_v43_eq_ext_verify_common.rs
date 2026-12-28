@@ -3,11 +3,13 @@
 //! comparison, special-angle table, and mixed periodic-family matching.
 #![forbid(unsafe_code)]
 
+pub(super) use crate::ast::literal::pi as pi_expr;
+pub(super) use crate::ast::literal::rational as rat_to_ast;
 pub(super) use crate::verify::exact_eval_trig::pi_multiple as tcb_pi_multiple;
 use core::cmp::Ordering;
 use std::collections::BTreeSet;
 
-use crate::ast::{Expr, FuncKind, MathConst, PeriodicFamily, SymbolId};
+use crate::ast::{Expr, FuncKind, PeriodicFamily, SymbolId};
 use crate::canon::surd::QuadSurd;
 use crate::num::{Int, Rat};
 
@@ -42,24 +44,6 @@ pub(super) fn within_unit(v: &QuadSurd) -> bool {
     let ok = |x: Option<Ordering>| matches!(x, Some(Ordering::Greater | Ordering::Equal));
     ok(one.checked_sub(v).ok().and_then(|d| d.sign_real().ok()))
         && ok(one.checked_add(v).ok().and_then(|d| d.sign_real().ok()))
-}
-
-pub(super) fn rat_to_ast(r: &Rat) -> Expr {
-    if r.is_integer() {
-        Expr::Int(r.numer())
-    } else {
-        Expr::Rat(r.clone())
-    }
-}
-
-pub(super) fn pi_expr(r: &Rat) -> Expr {
-    if r.is_zero() {
-        Expr::int(0)
-    } else if r.is_one() {
-        Expr::constant(MathConst::Pi)
-    } else {
-        Expr::mul(vec![rat_to_ast(r), Expr::constant(MathConst::Pi)])
-    }
 }
 
 pub(super) fn diff_expr(left: &Expr, right: &Expr) -> Expr {

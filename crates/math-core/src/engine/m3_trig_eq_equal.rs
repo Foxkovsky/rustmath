@@ -7,6 +7,7 @@
 
 use crate::ast::{Expr, FuncKind, MathConst, SymbolId};
 use crate::canon::canon;
+pub(super) use crate::engine::poly_extract::pi_multiple;
 use crate::num::Rat;
 
 use super::m3_trig_eq_forms::{
@@ -306,35 +307,6 @@ fn family_subset(sub: &(Expr, Expr), sup: &(Expr, Expr)) -> bool {
     b1.checked_sub(&b2)
         .and_then(|diff| diff.checked_div(&p2))
         .is_ok_and(|shift| shift.is_integer())
-}
-
-pub(super) fn pi_multiple(expr: &Expr) -> Option<Rat> {
-    match expr {
-        Expr::Int(v) if v.is_zero() => Some(Rat::zero()),
-        Expr::Rat(v) if v.is_zero() => Some(Rat::zero()),
-        Expr::Const(MathConst::Pi) => Some(Rat::one()),
-        Expr::Add(items) => {
-            let mut total = Rat::zero();
-            for item in items {
-                total = total.checked_add(&pi_multiple(item)?).ok()?;
-            }
-            Some(total)
-        }
-        Expr::Mul(items) => {
-            let mut coeff = Rat::one();
-            let mut seen_pi = false;
-            for item in items {
-                match item {
-                    Expr::Const(MathConst::Pi) if !seen_pi => seen_pi = true,
-                    Expr::Int(v) => coeff = coeff.checked_mul(&Rat::from_int(v.clone())).ok()?,
-                    Expr::Rat(v) => coeff = coeff.checked_mul(v).ok()?,
-                    _ => return None,
-                }
-            }
-            (seen_pi || coeff.is_zero()).then_some(coeff)
-        }
-        _ => None,
-    }
 }
 
 /// Drops roots where `cot(u)=0` (pole of `1/tan(u)`) or `tan(u)=0` (pole of `1/cot(u)`).

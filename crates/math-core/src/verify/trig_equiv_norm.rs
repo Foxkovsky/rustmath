@@ -5,6 +5,7 @@
 //! atoms, radicands, half-angle targets, and fractional-power sums without
 //! calling the engine or canonicalizer.
 
+use crate::ast::literal::rational as rat_to_expr;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::ast::{Expr, FuncKind, SymbolId};
@@ -239,14 +240,6 @@ fn const_nonneg_sqrt_radicand(expr: &Expr) -> Option<Rat> {
     };
     let val = eval::constant_value(arg)?;
     (val.b().is_zero() && !val.a().is_negative()).then(|| val.a().clone())
-}
-
-fn rat_to_expr(value: &Rat) -> Expr {
-    if value.is_integer() {
-        Expr::Int(value.numer())
-    } else {
-        Expr::Rat(value.clone())
-    }
 }
 
 fn abstract_opaque(expr: &Expr, table: &mut BTreeMap<SymbolId, Expr>) -> Option<Expr> {

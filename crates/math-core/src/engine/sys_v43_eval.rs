@@ -2,6 +2,7 @@
 //! and relation/domain-guard checking for v4.3.0 system routes.
 #![forbid(unsafe_code)]
 
+pub(super) use crate::ast::literal::rational as expr_from_rat;
 use core::cmp::Ordering;
 
 use crate::ast::{Constraint, Domain, Expr, FuncKind, RelOp};
@@ -23,14 +24,6 @@ pub(super) fn rat_from_expr(expr: &Expr) -> Option<Rat> {
             let s = constant_expr_surd(expr)?;
             s.b().is_zero().then(|| s.a().clone())
         }
-    }
-}
-
-pub(super) fn expr_from_rat(r: &Rat) -> Expr {
-    if r.is_integer() {
-        Expr::Int(r.numer())
-    } else {
-        Expr::Rat(r.clone())
     }
 }
 

@@ -1,5 +1,6 @@
 //! Exact logarithm-product and power normal forms used by `verify`.
 
+use crate::ast::literal::rational as rat_to_expr;
 use crate::ast::{Expr, FuncKind, MathConst};
 use crate::canon::surd::QuadSurd;
 use crate::num::Rat;
@@ -427,12 +428,4 @@ fn positive_integer_gt_one(expr: &Expr) -> Option<i64> {
         _ => return None,
     };
     (value > 1).then_some(value)
-}
-
-fn rat_to_expr(value: &Rat) -> Expr {
-    if value.is_integer() {
-        Expr::Int(value.numer())
-    } else {
-        Expr::Rat(value.clone())
-    }
 }

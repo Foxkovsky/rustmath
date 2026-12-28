@@ -1,6 +1,7 @@
 //! Exact prime-factorized constant exponential evaluation and sign checks for TCB verification.
 #![forbid(unsafe_code)]
 
+pub(super) use crate::ast::literal::rational as rat_expr;
 use std::collections::BTreeMap;
 
 use crate::ast::{Expr, FuncKind};
@@ -241,14 +242,6 @@ fn surd_prime_exponents(expr: &Expr, scale: &QuadSurd, out: &mut BTreeMap<i64, Q
             surd_prime_exponents(&args[1], &next, out)
         }
         _ => false,
-    }
-}
-
-pub(super) fn rat_expr(r: &Rat) -> Expr {
-    if r.is_integer() {
-        Expr::Int(r.numer())
-    } else {
-        Expr::Rat(r.clone())
     }
 }
 

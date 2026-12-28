@@ -5,6 +5,7 @@
 
 #![forbid(unsafe_code)]
 
+pub(super) use crate::ast::literal::rational as rat_to_expr;
 use std::collections::BTreeMap;
 
 use crate::ast::{Expr, FuncKind, MathConst, Unsupported};
@@ -262,14 +263,6 @@ impl ComplexMS {
             Expr::add(vec![re_expr, im_expr])
         };
         canon(&raw)
-    }
-}
-
-pub(super) fn rat_to_expr(r: &Rat) -> Expr {
-    if r.is_integer() {
-        Expr::Int(r.numer().clone())
-    } else {
-        Expr::Rat(r.clone())
     }
 }
 

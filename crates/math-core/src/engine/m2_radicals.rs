@@ -2,6 +2,7 @@
 
 #![forbid(unsafe_code)]
 
+use crate::ast::literal::rational as rat_expr;
 use crate::ast::{CalcKind, CalcLine, Confidence, Expr, FuncKind, StepDetail};
 use crate::canon::surd::QuadSurd;
 use crate::num::{Int, Rat};
@@ -141,13 +142,7 @@ fn sqrt_of_rat(value: &Rat) -> Option<Expr> {
         None => Some(Expr::func(FuncKind::Sqrt, vec![rat_expr(value)])),
     }
 }
-fn rat_expr(value: &Rat) -> Expr {
-    if value.is_integer() {
-        Expr::Int(value.numer())
-    } else {
-        Expr::Rat(value.clone())
-    }
-}
+
 fn negate(expr: Expr) -> Expr {
     Expr::mul(vec![Expr::int(-1), expr])
 }

@@ -1,6 +1,7 @@
 //! Deterministic real-valued evaluator used only by independent numerical
 //! checks. Every non-finite intermediate value is rejected.
 
+pub(crate) use crate::ast::literal::rational as rat_expr;
 use std::collections::BTreeMap;
 
 use crate::ast::{DivergenceKind, Expr, FuncKind, MathConst, SymbolId};
@@ -41,15 +42,6 @@ pub(crate) fn constant_rat(expr: &Expr) -> Option<Rat> {
         Expr::Int(value) => Some(Rat::from_int(value.clone())),
         Expr::Rat(value) => Some(value.clone()),
         _ => None,
-    }
-}
-
-/// Builds the canonical literal for an exact rational.
-pub(crate) fn rat_expr(value: &Rat) -> Expr {
-    if value.is_integer() {
-        Expr::Int(value.numer())
-    } else {
-        Expr::Rat(value.clone())
     }
 }
 

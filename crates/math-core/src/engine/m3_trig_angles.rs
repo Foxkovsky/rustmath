@@ -1,9 +1,8 @@
 //! Special `pi/12` trig table, rational-`pi` folding, and symbolic angle-sum/phase shifts.
 
+pub(super) use crate::ast::literal::pi as pi_expr;
 use crate::ast::{Expr, FuncKind, MathConst};
 use crate::num::{Int, Rat};
-
-use super::poly_extract::rat_expr;
 
 /// Applies symbolic phase-shift and 2-term angle-sum/difference identities.
 pub(crate) fn symbolic_rewrite(expr: &Expr) -> Option<Expr> {
@@ -250,16 +249,6 @@ pub(super) fn pi_rat(expr: &Expr) -> Option<Rat> {
         }
     }
     seen_pi.then_some(coeff)
-}
-
-pub(super) fn pi_expr(r: &Rat) -> Expr {
-    if r.is_zero() {
-        Expr::int(0)
-    } else if r.is_one() {
-        Expr::constant(MathConst::Pi)
-    } else {
-        Expr::mul(vec![rat_expr(r), Expr::constant(MathConst::Pi)])
-    }
 }
 
 pub(super) fn const_rat(expr: &Expr) -> Option<Rat> {

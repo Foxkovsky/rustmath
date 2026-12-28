@@ -1,7 +1,9 @@
 //! Independent TCB algebraic, rational, square-root, and equivalence helpers.
 #![forbid(unsafe_code)]
 
-use crate::ast::{Expr, FuncKind, MathConst, SymbolId};
+pub(super) use crate::ast::literal::pi as pi_expr_tcb;
+pub(super) use crate::ast::literal::rational as rat_expr_tcb;
+use crate::ast::{Expr, FuncKind, SymbolId};
 use crate::canon::surd::QuadSurd;
 use crate::num::{Int, Rat};
 use crate::poly::multivar::MultiPoly;
@@ -20,30 +22,12 @@ pub(super) fn as_i64_tcb(expr: &Expr) -> Option<i64> {
     r.is_integer().then(|| r.numer().to_i64())?
 }
 
-pub(super) fn rat_expr_tcb(r: &Rat) -> Expr {
-    if r.is_integer() {
-        Expr::Int(r.numer())
-    } else {
-        Expr::Rat(r.clone())
-    }
-}
-
 pub(super) fn diff_expr_tcb(l: &Expr, r: &Expr) -> Expr {
     Expr::add(vec![l.clone(), Expr::mul(vec![Expr::int(-1), r.clone()])])
 }
 
 pub(super) fn neg_expr_tcb(e: Expr) -> Expr {
     Expr::mul(vec![Expr::int(-1), e])
-}
-
-pub(super) fn pi_expr_tcb(q: &Rat) -> Expr {
-    if q.is_zero() {
-        return Expr::int(0);
-    }
-    if q.is_one() {
-        return Expr::constant(MathConst::Pi);
-    }
-    Expr::mul(vec![rat_expr_tcb(q), Expr::constant(MathConst::Pi)])
 }
 
 pub(super) fn trig_pi_rat_tcb(kind: FuncKind, q: &Rat) -> Option<QuadSurd> {

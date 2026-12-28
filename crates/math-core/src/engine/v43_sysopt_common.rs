@@ -2,6 +2,7 @@
 //! for `v43_sysopt` solvers.
 #![forbid(unsafe_code)]
 
+pub(super) use crate::ast::literal::rational as rat_expr;
 use core::cmp::Ordering;
 use std::collections::BTreeMap;
 
@@ -15,14 +16,6 @@ use crate::verify::{domain_check_const, trig_v43_interval_verify};
 use super::super::eval_point::substitute_many;
 
 pub(super) type Tuple = BTreeMap<SymbolId, Expr>;
-
-pub(super) fn rat_expr(r: &Rat) -> Expr {
-    if r.is_integer() {
-        Expr::Int(r.numer())
-    } else {
-        Expr::Rat(r.clone())
-    }
-}
 
 pub(super) fn const_rat(e: &Expr) -> Option<Rat> {
     match e {

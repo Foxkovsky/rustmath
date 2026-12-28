@@ -1,5 +1,6 @@
 //! Limit extraction, substitution and the `1^inf` exponential form.
 
+pub(crate) use crate::ast::literal::rational as rat_expr;
 use crate::ast::{Answer, Expr, FuncKind, LimitDir, MathConst, SymbolId};
 use crate::canon::canon;
 use crate::canon::eval::as_rat;
@@ -129,15 +130,6 @@ pub(crate) fn value_at(expr: &Expr, var: &SymbolId, x0: &Rat) -> Option<Rat> {
     let substituted = substitute(expr, var, &rat_expr(x0));
     let value = canon(&substituted).ok()?;
     as_rat(&value)
-}
-
-/// Builds an exact expression from a rational.
-pub(crate) fn rat_expr(value: &Rat) -> Expr {
-    if value.is_integer() {
-        Expr::Int(value.numer())
-    } else {
-        Expr::Rat(value.clone())
-    }
 }
 
 pub(super) fn is_even_int(v: &crate::num::Int) -> bool {

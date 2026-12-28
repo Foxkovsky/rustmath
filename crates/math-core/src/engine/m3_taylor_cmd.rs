@@ -1,5 +1,6 @@
 //! Standalone Taylor and Maclaurin polynomial expansion.
 
+use crate::ast::literal::rational as rat_expr;
 use crate::ast::{
     Answer, CalcKind, CalcLine, Confidence, Expr, FuncKind, Obligation, Step, StepDetail, SymbolId,
     Unsupported,
@@ -155,12 +156,4 @@ fn coefficient_rows(var: &SymbolId, coefficients: &[Expr]) -> Vec<CalcLine> {
             }
         })
         .collect()
-}
-
-fn rat_expr(value: &Rat) -> Expr {
-    if value.is_integer() {
-        Expr::Int(value.numer())
-    } else {
-        Expr::Rat(value.clone())
-    }
 }

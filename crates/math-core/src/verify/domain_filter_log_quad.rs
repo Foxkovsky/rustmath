@@ -1,6 +1,7 @@
 //! Exact verification for single-logarithm equations with quadratic arguments
 //! whose roots involve radicals of exponential constants (e.g. `ln(x^2+4x-5)=1`).
 
+use crate::ast::literal::rational as rat_expr;
 use crate::ast::{Expr, FuncKind, MathConst, RelOp, SymbolId};
 use crate::num::Rat;
 
@@ -181,13 +182,5 @@ fn affine_sqrt_parts(expr: &Expr, depth: usize) -> Option<(Rat, Rat, Expr)> {
             Some((p, q, rad?))
         }
         _ => None,
-    }
-}
-
-fn rat_expr(value: &Rat) -> Expr {
-    if value.is_integer() {
-        Expr::Int(value.numer())
-    } else {
-        Expr::Rat(value.clone())
     }
 }

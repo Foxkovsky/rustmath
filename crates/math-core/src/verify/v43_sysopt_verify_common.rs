@@ -4,6 +4,7 @@
 //! or polynomial factorizers.
 #![forbid(unsafe_code)]
 
+pub(super) use crate::ast::literal::rational as v_rat_expr;
 use core::cmp::Ordering;
 use std::collections::BTreeMap;
 
@@ -16,14 +17,6 @@ use crate::poly::unipoly::UniPoly;
 use super::super::{domain_check_const, sturm, trig_v43_interval_verify};
 
 pub(super) type VTuple = BTreeMap<SymbolId, Expr>;
-
-pub(super) fn v_rat_expr(r: &Rat) -> Expr {
-    if r.is_integer() {
-        Expr::Int(r.numer())
-    } else {
-        Expr::Rat(r.clone())
-    }
-}
 
 pub(super) fn v_const_rat(e: &Expr) -> Option<Rat> {
     match e {

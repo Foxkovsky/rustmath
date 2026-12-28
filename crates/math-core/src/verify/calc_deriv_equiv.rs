@@ -11,6 +11,7 @@
 
 #![forbid(unsafe_code)]
 
+use crate::ast::literal::rational as rat_to_expr;
 use std::collections::BTreeSet;
 
 use crate::ast::{BaseSet, Constraint, Domain, Expr, FuncKind, MathConst};
@@ -484,12 +485,4 @@ fn is_odd_int(value: &Int) -> bool {
     value
         .checked_rem_euclid(&Int::from_i64(2))
         .is_ok_and(|rem| !rem.is_zero())
-}
-
-fn rat_to_expr(value: &Rat) -> Expr {
-    if value.is_integer() {
-        Expr::Int(value.numer())
-    } else {
-        Expr::Rat(value.clone())
-    }
 }

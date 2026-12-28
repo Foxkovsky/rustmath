@@ -6,20 +6,18 @@
 #[path = "trig_v43_guarded_forms.rs"]
 mod forms;
 
+pub(super) use crate::ast::literal::pi as pi_mul_expr;
 use std::collections::BTreeSet;
 
 use crate::ast::{
-    Answer, BaseSet, Completeness, Confidence, Domain, Expr, FuncKind, MathConst, MethodId,
-    Obligation, Opts, PeriodicFamily, RelOp, Report, RuleId, Solution, Step, StepKind, SymbolId,
-    Unsupported,
+    Answer, BaseSet, Completeness, Confidence, Domain, Expr, FuncKind, MethodId, Obligation, Opts,
+    PeriodicFamily, RelOp, Report, RuleId, Solution, Step, StepKind, SymbolId, Unsupported,
 };
 use crate::canon::{canon, canon_expand};
-use crate::num::Rat;
 
 use super::alg_eq::difference;
 use super::exp_subst_common::{eval_const_rat, has_var_exp};
 use super::log_eq_reduce_parse::contains_log;
-use super::poly_extract::rat_expr;
 use super::trig_v43_guarded_log::{
     collect_intrinsic_guards, compute_period_pi, split_and_filter, try_exp_log_sub_branches,
     try_solve_exp_log,
@@ -230,17 +228,6 @@ fn build_sol(spec: &SolSpec<'_>, domain: Domain) -> Solution {
         confidence,
         alternatives: Vec::new(),
         alternative_eligible_count: 1,
-    }
-}
-
-/// Builds `r * pi` in canonical form.
-pub(super) fn pi_mul_expr(r: &Rat) -> Expr {
-    if r.is_zero() {
-        Expr::int(0)
-    } else if r.is_one() {
-        Expr::constant(MathConst::Pi)
-    } else {
-        Expr::mul(vec![rat_expr(r), Expr::constant(MathConst::Pi)])
     }
 }
 

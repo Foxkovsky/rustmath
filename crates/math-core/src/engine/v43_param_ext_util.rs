@@ -1,6 +1,7 @@
 //! Shared exact algebra, AST inspection, and polynomial helpers for `v43_param_ext`.
 #![forbid(unsafe_code)]
 
+pub(super) use crate::ast::literal::rational as rat_expr;
 use std::collections::BTreeSet;
 
 use crate::ast::{Expr, SymbolId};
@@ -16,14 +17,6 @@ pub(super) use crate::poly::surd_poly::{
     extract_known_roots, polys_same_real_roots, real_cuts as certified_uni_roots,
     sort_dedup_surds as sort_surds, sturm_roots_in_open,
 };
-
-pub(super) fn rat_expr(r: &Rat) -> Expr {
-    if r.is_integer() {
-        Expr::Int(r.numer())
-    } else {
-        Expr::Rat(r.clone())
-    }
-}
 
 pub(super) fn as_rat(expr: &Expr) -> Option<Rat> {
     match expr {

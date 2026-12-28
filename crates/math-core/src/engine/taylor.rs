@@ -1,5 +1,6 @@
 //! Truncated formal Taylor series around a finite point.
 
+use crate::ast::literal::rational as rat_expr;
 use crate::ast::{Expr, FuncKind, MathConst, SymbolId};
 use crate::canon::canon;
 use crate::canon::eval::as_rat;
@@ -140,14 +141,6 @@ fn sqrt_series(inner: &Series, count: usize) -> Option<Series> {
         .scale(&inverse)?;
     let series = sqrt_one_series(count)?.compose(&rest)?.scale(&root)?;
     Some(series)
-}
-
-fn rat_expr(value: &Rat) -> Expr {
-    if value.is_integer() {
-        Expr::Int(value.numer())
-    } else {
-        Expr::Rat(value.clone())
-    }
 }
 
 pub(crate) fn series_of(expr: &Expr, var: &SymbolId, x0: &Rat, order: usize) -> Option<Series> {

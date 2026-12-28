@@ -2,6 +2,7 @@
 
 use crate::ast::{Expr, FuncKind, MathConst, SymbolId, Unsupported};
 use crate::canon::canon;
+use crate::canon::eval::sqrt_rational as sqrt_rat;
 use crate::canon::eval::{as_rat, rat_to_expr};
 use crate::num::{Int, NumError, Rat};
 use crate::poly::unipoly::UniPoly;
@@ -450,13 +451,6 @@ fn power_antiderivative(x: Expr, power: &Rat) -> Result<Expr, Unsupported> {
         rat_to_expr(&reciprocal),
         Expr::pow(x, rat_to_expr(&next)),
     ]))
-}
-
-fn sqrt_rat(value: &Rat) -> Expr {
-    match value.checked_exact_sqrt().ok().flatten() {
-        Some(root) => rat_to_expr(&root),
-        None => Expr::func(FuncKind::Sqrt, vec![rat_to_expr(value)]),
-    }
 }
 
 fn negative_half() -> Result<Rat, Unsupported> {

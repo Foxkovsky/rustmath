@@ -2,6 +2,7 @@
 //! inequality branches (`c * |p*x + q| + R(a) op 0` and `L(a) * |p*x + q| + c op 0`).
 #![forbid(unsafe_code)]
 
+use crate::ast::literal::rational as rat_e;
 use crate::ast::{Domain, Endpoint, Expr, FuncKind, Interval, RelOp, SymbolId, VerifyFailure};
 use crate::num::Rat;
 use crate::poly::multivar::MultiPoly;
@@ -87,14 +88,6 @@ enum AbsExpected {
     TwoOpenAt(Expr),
     Segment { lo: Expr, hi: Expr, inclusive: bool },
     TwoRays { lo: Expr, hi: Expr, inclusive: bool },
-}
-
-fn rat_e(r: &Rat) -> Expr {
-    if r.is_integer() {
-        Expr::Int(r.numer().clone())
-    } else {
-        Expr::Rat(r.clone())
-    }
 }
 
 fn lin_endpoint(p: &Rat, q: &Rat, radius: &Expr, neg_r: bool) -> Option<Expr> {

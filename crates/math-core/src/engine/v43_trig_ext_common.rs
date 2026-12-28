@@ -2,6 +2,8 @@
 
 #![forbid(unsafe_code)]
 
+pub(super) use crate::ast::literal::pi as pi_expr;
+pub(super) use crate::engine::poly_extract::pi_multiple;
 use std::collections::BTreeMap;
 
 use crate::ast::{Expr, FuncKind, MathConst, SymbolId};
@@ -57,16 +59,6 @@ pub(super) fn eval_const_rat(expr: &Expr) -> Option<Rat> {
                 .flatten()
         }
         _ => None,
-    }
-}
-
-pub(super) fn pi_expr(r: &Rat) -> Expr {
-    if r.is_zero() {
-        Expr::int(0)
-    } else if r.is_one() {
-        Expr::constant(MathConst::Pi)
-    } else {
-        Expr::mul(vec![rat_expr(r), Expr::constant(MathConst::Pi)])
     }
 }
 
@@ -202,29 +194,6 @@ pub(super) fn fresh_params(problem: &Expr, count: usize) -> Vec<SymbolId> {
         .filter(|sym| !used.contains(sym))
         .take(count)
         .collect()
-}
-
-/// Parses `r * pi` for rational `r`.
-pub(super) fn pi_multiple(expr: &Expr) -> Option<Rat> {
-    let norm = canon(expr).ok()?;
-    if matches!(norm, Expr::Const(MathConst::Pi)) {
-        return Some(Rat::one());
-    }
-    if let Some(r) = eval_const_rat(&norm) {
-        return r.is_zero().then_some(Rat::zero());
-    }
-    let Expr::Mul(items) = norm else {
-        return None;
-    };
-    let (mut coeff, mut seen_pi) = (Rat::one(), false);
-    for item in items {
-        if matches!(item, Expr::Const(MathConst::Pi)) && !seen_pi {
-            seen_pi = true;
-        } else {
-            coeff = coeff.checked_mul(&eval_const_rat(&item)?).ok()?;
-        }
-    }
-    seen_pi.then_some(coeff)
 }
 
 /// Parses `(k or k*pi) * var + shift` with nonzero rational `k`.

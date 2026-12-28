@@ -6,6 +6,7 @@
 
 #![forbid(unsafe_code)]
 
+use crate::ast::literal::rational as rat_expr;
 use crate::ast::{Expr, FuncKind, MathConst, SymbolId};
 use crate::num::{Int, Rat};
 
@@ -468,12 +469,4 @@ fn atan_mac() -> Option<Vec<Rat>> {
         }
     }
     Some(out)
-}
-
-fn rat_expr(value: &Rat) -> Expr {
-    if value.is_integer() {
-        Expr::Int(value.numer())
-    } else {
-        Expr::Rat(value.clone())
-    }
 }

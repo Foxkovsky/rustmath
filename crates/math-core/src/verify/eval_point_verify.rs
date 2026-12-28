@@ -3,6 +3,7 @@
 
 #![forbid(unsafe_code)]
 
+use crate::ast::literal::rational as rat_to_expr;
 use std::collections::BTreeMap;
 
 use crate::ast::{BaseSet, Domain, Expr, FuncKind, MathConst, Step};
@@ -73,14 +74,6 @@ fn eval_exact_nth(inner: &Expr, n: u32) -> Expr {
         Expr::func(FuncKind::Sqrt, vec![inner.clone()])
     } else {
         Expr::func(FuncKind::Root, vec![Expr::int(i64::from(n)), inner.clone()])
-    }
-}
-
-fn rat_to_expr(r: &Rat) -> Expr {
-    if r.is_integer() {
-        Expr::Int(r.numer())
-    } else {
-        Expr::Rat(r.clone())
     }
 }
 

@@ -1,5 +1,6 @@
 //! Exact integer roots of constant radicands.
 
+use crate::ast::literal::rational as rat_to_expr;
 use crate::ast::{Expr, FuncKind, MathConst};
 use crate::canon::surd::QuadSurd;
 use crate::num::Rat;
@@ -227,14 +228,6 @@ fn sqrt_of_product(factors: &[Expr]) -> Option<Expr> {
     }
     outside.sort();
     Some(Expr::mul(outside))
-}
-
-fn rat_to_expr(value: &Rat) -> Expr {
-    if value.is_integer() {
-        Expr::Int(value.numer())
-    } else {
-        Expr::Rat(value.clone())
-    }
 }
 
 fn product(mut factors: Vec<Expr>) -> Expr {

@@ -1,6 +1,7 @@
 //! Independent TCB verifier for quadratic-in-`b^(m*x)` exponential inequalities.
 #![forbid(unsafe_code)]
 
+use crate::ast::literal::rational as rat_expr;
 use crate::ast::{Bound, Endpoint, Expr, Interval, MathConst, RelOp, SymbolId, VerifyFailure};
 use crate::canon::surd::QuadSurd;
 use crate::num::Rat;
@@ -439,12 +440,4 @@ fn parse_exp_factor(term: &Expr, cand: &Expr, var: &SymbolId) -> Option<(Rat, Ra
         coeff = coeff.checked_mul(&br.checked_pow(si32).ok()?).ok()?;
     }
     Some((coeff, slope))
-}
-
-fn rat_expr(value: &Rat) -> Expr {
-    if value.is_integer() {
-        Expr::Int(value.numer())
-    } else {
-        Expr::Rat(value.clone())
-    }
 }

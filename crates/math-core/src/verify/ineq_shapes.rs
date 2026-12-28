@@ -1,5 +1,6 @@
 //! Critical-point completeness for supported non-rational inequalities.
 
+use crate::ast::literal::rational as rat_to_expr;
 use crate::ast::{Expr, FuncKind, MathConst, RelOp, SymbolId};
 use crate::canon::surd::QuadSurd;
 use crate::num::Rat;
@@ -152,14 +153,6 @@ fn abs_offset(argument: &Expr) -> Option<(&Expr, Rat)> {
         }
     }
     None
-}
-
-fn rat_to_expr(value: &Rat) -> Expr {
-    if value.is_integer() {
-        Expr::Int(value.numer())
-    } else {
-        Expr::Rat(value.clone())
-    }
 }
 
 fn log_form(expr: &Expr) -> Option<(&Expr, Expr)> {

@@ -1,5 +1,6 @@
 //! Extended logarithmic equation solvers: linear log-difference and quadratic-in-log forms.
 
+use crate::ast::literal::rational as rat_expr;
 use core::cmp::Ordering;
 
 use crate::ast::{Expr, FuncKind, MathConst, Root, SymbolId, Unsupported};
@@ -400,14 +401,6 @@ fn shifted_sign(p1: &Rat, p2: &Rat, t_lo: &Rat, t_hi: &Rat) -> Option<Ordering> 
         Some(Ordering::Equal)
     } else {
         None
-    }
-}
-
-fn rat_expr(value: &Rat) -> Expr {
-    if value.is_integer() {
-        Expr::Int(value.numer())
-    } else {
-        Expr::Rat(value.clone())
     }
 }
 

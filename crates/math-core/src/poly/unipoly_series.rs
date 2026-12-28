@@ -1,5 +1,6 @@
 //! Bounded syntax of series terms, before cancellations or exponent rewrites.
 use super::{UniPoly as P, total_polynomial};
+use crate::ast::literal::rational as num;
 use crate::ast::{Expr, FuncKind as F, MathConst, SymbolId};
 type Rows = Vec<(&'static str, Expr)>;
 pub(crate) enum Modulus {
@@ -77,13 +78,7 @@ pub(crate) enum Tail {
     Exponential,
     Pair(Rat, Rat),
 }
-fn num(a: &Rat) -> Expr {
-    if a.is_integer() {
-        Expr::Int(a.numer().clone())
-    } else {
-        Expr::Rat(a.clone())
-    }
-}
+
 impl Tail {
     pub(crate) fn rows(&self, v: &SymbolId, m: i64, sum: Option<&Expr>) -> Option<(Rows, Rows)> {
         let n = Expr::Symbol(v.clone());

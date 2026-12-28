@@ -1,6 +1,7 @@
 //! Independent TCB verification for linear logarithmic inequalities with
 //! transcendental/non-surd bounds (such as `ln(a*x + b) <= c`).
 
+use crate::ast::literal::rational as rat_expr;
 use crate::ast::{
     Bound, Constraint, Endpoint, Expr, FuncKind, Interval, MathConst, RelOp, SymbolId,
     VerifyFailure,
@@ -261,14 +262,6 @@ fn bounds_match(expected: &Bound, got: &Bound) -> bool {
         (Endpoint::NegInf, Endpoint::NegInf) | (Endpoint::PosInf, Endpoint::PosInf) => true,
         (Endpoint::Finite(a), Endpoint::Finite(b)) => trig_equiv::equivalent(a, b),
         _ => false,
-    }
-}
-
-fn rat_expr(value: &Rat) -> Expr {
-    if value.is_integer() {
-        Expr::Int(value.numer())
-    } else {
-        Expr::Rat(value.clone())
     }
 }
 

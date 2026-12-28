@@ -3,6 +3,7 @@ use super::systems::{rref, system_expr};
 use crate::ast::{Answer, Completeness, Expr, FuncKind, SymbolId, Unsupported};
 use crate::canon::canon;
 use crate::canon::eval::rat_to_expr;
+use crate::canon::eval::sqrt_rational as sqrt_expr;
 use crate::num::{NumError, Rat};
 use crate::poly::factor::factor_unipoly;
 use crate::poly::rational::extract_rational;
@@ -408,12 +409,7 @@ fn scaled(value: Expr, scale: &Rat) -> Expr {
 fn ln_abs(value: Expr) -> Expr {
     Expr::ln(Expr::func(FuncKind::Abs, vec![value]))
 }
-fn sqrt_expr(value: &Rat) -> Expr {
-    match value.checked_exact_sqrt().ok().flatten() {
-        Some(root) => rat_to_expr(&root),
-        None => Expr::func(FuncKind::Sqrt, vec![rat_to_expr(value)]),
-    }
-}
+
 fn factor_denom_with_hints(
     body: &Expr,
     denom: &UniPoly,

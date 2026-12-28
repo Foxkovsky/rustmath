@@ -1,5 +1,6 @@
 //! Extended exact log-difference verification and rational-interval positivity proofs.
 
+use crate::ast::literal::rational as rat_expr;
 use core::cmp::Ordering;
 
 use crate::ast::{Expr, FuncKind, MathConst, RelOp, SymbolId};
@@ -336,14 +337,6 @@ fn linear_rat(expr: &Expr, var: &SymbolId) -> Option<(Rat, Rat)> {
         }
     }
     (!p.is_zero()).then_some((p, q))
-}
-
-fn rat_expr(value: &Rat) -> Expr {
-    if value.is_integer() {
-        Expr::Int(value.numer())
-    } else {
-        Expr::Rat(value.clone())
-    }
 }
 
 fn flatten_add<'a>(expr: &'a Expr, out: &mut Vec<&'a Expr>) {

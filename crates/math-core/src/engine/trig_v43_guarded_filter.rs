@@ -3,6 +3,7 @@
 
 #![forbid(unsafe_code)]
 
+use crate::engine::poly_extract::pi_multiple as expr_pi_multiple;
 use std::collections::BTreeSet;
 
 use crate::ast::{Constraint, Expr, FuncKind, MathConst, RelOp, SymbolId};
@@ -301,32 +302,6 @@ fn residue_ok(input: &Expr, var: &SymbolId, x: f64, guards: &BTreeSet<Constraint
     matches!(input, Expr::Rel(RelOp::Eq, l, r) if g_ok && eval_f64(l, var, x)
         .zip(eval_f64(r, var, x))
         .is_some_and(|(a, b)| (a - b).abs() <= EVAL_TOL))
-}
-
-fn expr_pi_multiple(expr: &Expr) -> Option<Rat> {
-    if matches!(expr, Expr::Const(MathConst::Pi)) {
-        return Some(Rat::one());
-    }
-    if let Some(r) = eval_const_rat(expr) {
-        return r.is_zero().then(Rat::zero);
-    }
-    match expr {
-        Expr::Add(xs) => xs.iter().try_fold(Rat::zero(), |a, x| {
-            a.checked_add(&expr_pi_multiple(x)?).ok()
-        }),
-        Expr::Mul(xs) => {
-            let (mut c, mut seen) = (Rat::one(), false);
-            for x in xs {
-                if matches!(x, Expr::Const(MathConst::Pi)) && !seen {
-                    seen = true;
-                } else {
-                    c = c.checked_mul(&eval_const_rat(x)?).ok()?;
-                }
-            }
-            seen.then_some(c)
-        }
-        _ => None,
-    }
 }
 
 fn rat_f64(r: &Rat) -> Option<f64> {

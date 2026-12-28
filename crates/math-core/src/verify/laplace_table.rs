@@ -1,5 +1,6 @@
 //! Independent closed Laplace table used by the certificate checker.
 
+use crate::ast::literal::rational as number;
 use crate::ast::{Expr, FuncKind, MathConst, SymbolId};
 use crate::num::Rat;
 
@@ -268,14 +269,6 @@ fn partition_shifted(kind: FuncKind, w: &Expr, phi: &Expr, s: &SymbolId) -> Opti
         numerator,
         Expr::pow(denominator, Expr::int(-1)),
     ]))
-}
-
-fn number(value: &Rat) -> Expr {
-    if value.is_integer() {
-        Expr::Int(value.numer())
-    } else {
-        Expr::Rat(value.clone())
-    }
 }
 
 pub(super) fn substitute(expr: &Expr, target: &Expr, value: &Expr) -> Expr {

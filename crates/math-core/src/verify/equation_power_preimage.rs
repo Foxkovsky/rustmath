@@ -1,5 +1,6 @@
 //! Exact inverse images for integer and fractional power substitutions.
 use super::{Expr, P, Q, Rat, SymbolId};
+use crate::ast::literal::rational as rat_to_expr;
 pub(super) fn power_preimage(n: i64, t: &Q) -> Option<Vec<(Expr, bool)>> {
     let negative = t.sign_real().ok()?.is_lt();
     if n % 2 == 0 && negative {
@@ -83,14 +84,6 @@ pub(super) fn frac_power_reduction(
         .checked_sub(&P::constant(k2))
         .ok()?;
     Some((poly, atom_for(d)))
-}
-
-fn rat_to_expr(v: &Rat) -> Expr {
-    if v.is_integer() {
-        Expr::Int(v.numer())
-    } else {
-        Expr::Rat(v.clone())
-    }
 }
 
 pub(super) fn frac_power_preimage(

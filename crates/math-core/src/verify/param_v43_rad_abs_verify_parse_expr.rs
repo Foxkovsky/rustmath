@@ -1,8 +1,8 @@
 //! Independent TCB predicate and `RadAbsExpr` parsers plus variable substitution.
 #![forbid(unsafe_code)]
 
+pub(super) use crate::ast::literal::rational as rat_to_expr;
 use crate::ast::{Expr, FuncKind, RelOp, SymbolId};
-use crate::num::Rat;
 use crate::poly::multivar::MultiPoly;
 
 use super::ir::{BiPoly, Pred, RadAbsExpr, RelAtom};
@@ -288,13 +288,5 @@ pub(super) fn substitute_var(expr: &Expr, var: &SymbolId, repl: &Expr, depth: us
         ),
         Expr::System(v) => Expr::system(map_vec(v)),
         _ => expr.clone(),
-    }
-}
-
-pub(super) fn rat_to_expr(value: &Rat) -> Expr {
-    if value.is_integer() {
-        Expr::Int(value.numer())
-    } else {
-        Expr::Rat(value.clone())
     }
 }

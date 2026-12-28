@@ -4,6 +4,7 @@
 //! Strict TCB boundary: independent polynomial, surd, and exact-eval verification only.
 #![forbid(unsafe_code)]
 
+pub(super) use crate::ast::literal::rational as v_rat_to_expr;
 use core::cmp::Ordering;
 
 use crate::ast::Expr;
@@ -120,14 +121,6 @@ pub(super) fn v_const_rat(expr: &Expr) -> Option<Rat> {
 
 pub(super) fn v_int_to_rat(n: i64) -> Rat {
     Rat::from_int(Int::from_i64(n))
-}
-
-pub(super) fn v_rat_to_expr(r: &Rat) -> Expr {
-    if r.is_integer() {
-        Expr::Int(r.numer())
-    } else {
-        Expr::Rat(r.clone())
-    }
 }
 
 pub(super) use crate::poly::parameter::add_cut as push_crit;

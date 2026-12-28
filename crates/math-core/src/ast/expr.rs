@@ -461,3 +461,26 @@ impl Expr {
         Self::Opaque(node)
     }
 }
+
+/// Literal construction performs no reduction or domain inference.
+pub(crate) mod literal {
+    use super::{Expr, MathConst, Rat};
+
+    pub(crate) fn rational(r: &Rat) -> Expr {
+        if r.is_integer() {
+            Expr::Int(r.numer())
+        } else {
+            Expr::Rat(r.clone())
+        }
+    }
+
+    pub(crate) fn pi(r: &Rat) -> Expr {
+        if r.is_zero() {
+            Expr::int(0)
+        } else if r.is_one() {
+            Expr::Const(MathConst::Pi)
+        } else {
+            Expr::mul(vec![rational(r), Expr::Const(MathConst::Pi)])
+        }
+    }
+}

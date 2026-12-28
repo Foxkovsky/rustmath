@@ -9,6 +9,7 @@
 use crate::ast::{Expr, FuncKind, SymbolId, Unsupported};
 use crate::canon::canon;
 use crate::canon::eval::rat_to_expr;
+use crate::canon::eval::sqrt_rational as sqrt_expr;
 use crate::num::{Int, NumError, Rat};
 use crate::poly::unipoly::UniPoly;
 
@@ -437,13 +438,6 @@ fn shape_of(form: &Form) -> Option<Shape> {
         Some(Shape::InverseSquare)
     } else {
         None
-    }
-}
-
-fn sqrt_expr(value: &Rat) -> Expr {
-    match value.checked_exact_sqrt().ok().flatten() {
-        Some(root) => rat_to_expr(&root),
-        None => Expr::func(FuncKind::Sqrt, vec![rat_to_expr(value)]),
     }
 }
 

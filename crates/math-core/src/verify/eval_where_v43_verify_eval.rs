@@ -3,6 +3,7 @@
 
 #![forbid(unsafe_code)]
 
+pub(crate) use crate::ast::literal::rational as rat_to_expr_tcb;
 pub(crate) use crate::verify::exact_eval_trig::pi_multiple as pi_multiple_rat_tcb;
 use core::cmp::Ordering;
 use std::collections::BTreeMap;
@@ -285,14 +286,6 @@ pub(crate) fn sub_map_tcb(expr: &Expr, map: &BTreeMap<SymbolId, Expr>) -> Expr {
         ),
         Expr::Rel(op, l, r) => Expr::rel(*op, sub_map_tcb(l, map), sub_map_tcb(r, map)),
         other => other.clone(),
-    }
-}
-
-pub(crate) fn rat_to_expr_tcb(r: &Rat) -> Expr {
-    if r.is_integer() {
-        Expr::Int(r.numer())
-    } else {
-        Expr::Rat(r.clone())
     }
 }
 

@@ -10,6 +10,7 @@
 
 #![forbid(unsafe_code)]
 
+pub(super) use crate::ast::literal::pi as pi_mul_expr;
 pub(super) use crate::verify::exact_eval_trig::pi_multiple as pi_coeff;
 use std::collections::BTreeSet;
 
@@ -308,21 +309,6 @@ pub(super) fn extract_root_problem(expr: &Expr) -> Option<(i64, &Expr)> {
             Some((degree.numer().to_i64()?, &args[1]))
         }
         _ => None,
-    }
-}
-
-pub(super) fn pi_mul_expr(r: &Rat) -> Expr {
-    if r.is_zero() {
-        Expr::int(0)
-    } else if r.is_one() {
-        Expr::constant(MathConst::Pi)
-    } else {
-        let c = if r.is_integer() {
-            Expr::Int(r.numer())
-        } else {
-            Expr::Rat(r.clone())
-        };
-        Expr::mul(vec![c, Expr::constant(MathConst::Pi)])
     }
 }
 

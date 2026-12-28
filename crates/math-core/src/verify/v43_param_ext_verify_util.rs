@@ -2,6 +2,7 @@
 //! root certification, Sturm root-set equality, and rational cell probing.
 #![forbid(unsafe_code)]
 
+pub(super) use crate::ast::literal::rational as v_rat_expr;
 use std::collections::BTreeSet;
 
 use crate::ast::{Expr, RelOp, SymbolId};
@@ -23,14 +24,6 @@ pub(super) use crate::verify::interval_roots::{
 pub(super) struct VParamConstraints {
     pub(super) poly_guards: Vec<(RelOp, UniPoly)>,
     pub(super) eq_pt: Option<Rat>,
-}
-
-pub(super) fn v_rat_expr(r: &Rat) -> Expr {
-    if r.is_integer() {
-        Expr::Int(r.numer())
-    } else {
-        Expr::Rat(r.clone())
-    }
 }
 
 pub(super) fn v_as_rat(expr: &Expr) -> Option<Rat> {

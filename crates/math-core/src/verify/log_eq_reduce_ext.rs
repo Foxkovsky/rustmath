@@ -2,6 +2,7 @@
 //! algebraic terms `g(x)` and variable-exponent constant logs `g(x) * log_b(c)`.
 #![forbid(unsafe_code)]
 
+use crate::ast::literal::rational as rat_expr;
 use crate::ast::{Expr, FuncKind, MathConst, SymbolId};
 use crate::num::{Int, Rat};
 
@@ -104,14 +105,6 @@ struct Collected {
     var_pows: Vec<(Expr, Expr, bool)>,
     alg_pos: Vec<Expr>,
     alg_neg: Vec<Expr>,
-}
-
-fn rat_expr(r: &Rat) -> Expr {
-    if r.is_integer() {
-        Expr::Int(r.numer().clone())
-    } else {
-        Expr::Rat(r.clone())
-    }
 }
 
 fn flatten_mul<'a>(expr: &'a Expr, out: &mut Vec<&'a Expr>) {

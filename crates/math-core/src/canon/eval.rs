@@ -1,18 +1,10 @@
 //! Exact constant evaluation shared by canonicalization and surd arithmetic.
 
+pub(crate) use crate::ast::literal::rational as rat_to_expr;
 use crate::ast::{Expr, FuncKind, MathConst, Unsupported};
 use crate::num::{Int, NumError, Rat};
 
 use super::surd::QuadSurd;
-
-/// Converts an exact number into its canonical expression form.
-pub(crate) fn rat_to_expr(value: &Rat) -> Expr {
-    if value.is_integer() {
-        Expr::Int(value.numer())
-    } else {
-        Expr::Rat(value.clone())
-    }
-}
 
 /// Maps numeric budget and domain failures onto the public error type.
 pub(crate) fn to_unsupported(error: NumError) -> Unsupported {
@@ -343,4 +335,13 @@ fn fold_pow_rat(base: &Expr, exponent: &Rat) -> Result<Option<Expr>, Unsupported
 
 fn bounded_u32(value: Int) -> Option<u32> {
     value.to_i64().and_then(|n| u32::try_from(n).ok())
+}
+
+/// Display a rational square root exactly even when it stays irrational.
+pub(crate) fn sqrt_rational(r: &Rat) -> Expr {
+    if let Ok(Some(v)) = r.checked_exact_sqrt() {
+        rat_to_expr(&v)
+    } else {
+        Expr::func(FuncKind::Sqrt, vec![rat_to_expr(r)])
+    }
 }

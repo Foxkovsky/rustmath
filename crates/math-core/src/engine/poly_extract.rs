@@ -1,5 +1,6 @@
 //! Exact polynomial and rational extraction shared by the expression plans.
 
+pub(crate) use crate::ast::literal::rational as rat_expr;
 use std::collections::BTreeMap;
 
 use crate::ast::{Constraint, Expr, SymbolId, Unsupported};
@@ -211,15 +212,6 @@ pub(crate) fn coefficient(coefficients: &BTreeMap<u32, Rat>, degree: u32) -> Rat
     coefficients.get(&degree).cloned().unwrap_or_else(Rat::zero)
 }
 
-/// Renders an exact rational as an expression.
-pub(crate) fn rat_expr(value: &Rat) -> Expr {
-    if value.is_integer() {
-        Expr::Int(value.numer())
-    } else {
-        Expr::Rat(value.clone())
-    }
-}
-
 /// Maps a numeric budget failure onto the public error type.
 pub(crate) fn num_error(_error: NumError) -> Unsupported {
     Unsupported::OutOfScope("integer_bit_budget_exceeded")
@@ -306,3 +298,22 @@ pub(crate) fn rational_rewrite(
 const MAX_POLY_DEGREE: u32 = 8;
 /// Maximum structural recursion depth for coefficient extraction.
 const MAX_POLY_DEPTH: usize = 8;
+
+/// Interpret a closed expression as a+bπ after canonicalizing constants.
+/// Use a formal polynomial variable only after excluding all free names.
+pub(super) fn pi_linear(e: &Expr) -> Option<(Rat, Rat)> {
+    if !e.free_symbols().is_empty() {
+        return None;
+    }
+    let normalized = crate::canon::canon(e).ok()?;
+    let marker = SymbolId::new("__angle");
+    let p = UniPoly::from_expr(&normalized.formal_pi(&marker)?, &marker).ok()??;
+    p.degree()
+        .is_none_or(|d| d <= 1)
+        .then(|| (p.coeff(0), p.coeff(1)))
+}
+
+pub(super) fn pi_multiple(e: &Expr) -> Option<Rat> {
+    let (a, b) = pi_linear(e)?;
+    a.is_zero().then_some(b)
+}

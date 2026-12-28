@@ -3,6 +3,8 @@
 
 #![forbid(unsafe_code)]
 
+pub(super) use crate::ast::literal::pi as pi_expr;
+pub(super) use crate::engine::poly_extract::pi_multiple;
 use core::cmp::Ordering;
 use std::collections::BTreeMap;
 
@@ -13,7 +15,6 @@ use crate::num::{Int, Rat};
 
 use super::super::m3_trig_eq_forms::{flatten_add, split_coefficient};
 use super::super::m3_trig_eq_values;
-use super::super::poly_extract::rat_expr;
 
 pub(super) type Tuple = BTreeMap<SymbolId, Expr>;
 
@@ -76,39 +77,6 @@ pub(super) fn replace_expr(expr: &Expr, target: &Expr, with: &Expr) -> Expr {
         ),
         other => other.clone(),
     }
-}
-
-pub(super) fn pi_expr(r: &Rat) -> Expr {
-    if r.is_zero() {
-        Expr::int(0)
-    } else if r.is_one() {
-        Expr::constant(MathConst::Pi)
-    } else {
-        Expr::mul(vec![rat_expr(r), Expr::constant(MathConst::Pi)])
-    }
-}
-
-pub(super) fn pi_multiple(expr: &Expr) -> Option<Rat> {
-    let norm = canon(expr).ok()?;
-    if matches!(norm, Expr::Const(MathConst::Pi)) {
-        return Some(Rat::one());
-    }
-    if let Some(r) = crate::canon::eval::as_rat(&norm) {
-        return r.is_zero().then_some(Rat::zero());
-    }
-    let Expr::Mul(items) = norm else {
-        return None;
-    };
-    let (mut coeff, mut has_pi) = (Rat::one(), false);
-    for item in items {
-        if matches!(item, Expr::Const(MathConst::Pi)) && !has_pi {
-            has_pi = true;
-        } else {
-            let r = crate::canon::eval::as_rat(&item)?;
-            coeff = coeff.checked_mul(&r).ok()?;
-        }
-    }
-    has_pi.then_some(coeff)
 }
 
 pub(super) fn linear_2var(expr: &Expr, x: &SymbolId, y: &SymbolId) -> Option<(Rat, Rat, Expr)> {

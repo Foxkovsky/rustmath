@@ -3,11 +3,11 @@
 
 #![forbid(unsafe_code)]
 
+pub(super) use crate::ast::literal::rational as rat_to_expr;
 use core::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::ast::{BaseSet, Domain, Expr, FuncKind, RelOp, SymbolId};
-use crate::num::Rat;
 
 use super::super::{
     calc_deriv_equiv, domain_check, domain_check_const, eval, exact_eval, multisurd,
@@ -386,15 +386,6 @@ pub(super) fn rel_holds_at_env(rel: &Expr, env: &BTreeMap<SymbolId, Expr>) -> bo
         RelOp::Gt => ord == Ordering::Greater,
         RelOp::Ge => ord != Ordering::Less,
         RelOp::Eq => ord == Ordering::Equal,
-    }
-}
-
-/// Converts a rational to its canonical `Expr` form.
-pub(super) fn rat_to_expr(r: &Rat) -> Expr {
-    if r.is_integer() {
-        Expr::Int(r.numer())
-    } else {
-        Expr::Rat(r.clone())
     }
 }
 

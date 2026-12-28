@@ -1,15 +1,17 @@
 //! 1-var optimization solvers: trig+linear on closed intervals (O1) and convex radical (O2).
 #![forbid(unsafe_code)]
 
+use crate::ast::literal::pi as pi_mul_opt;
+use crate::engine::poly_extract::pi_linear as as_pi_linear_opt;
 use core::cmp::Ordering;
 
-use crate::ast::{Expr, FuncKind, MathConst, MethodId, RelOp, Report, Solution, SymbolId};
+use crate::ast::{Expr, FuncKind, MethodId, RelOp, Report, Solution, SymbolId};
 use crate::canon::surd::QuadSurd;
 use crate::num::{Int, Rat};
 use crate::poly::unipoly::UniPoly;
 
 use super::build_expr_sol;
-use super::common::{clean, const_rat, exact_cmp, exact_eq, func_args, rat_expr, sub_one};
+use super::common::{clean, const_rat, exact_cmp, exact_eq, func_args, sub_one};
 use super::opt::OptKind;
 
 /// O1: 1-var `alpha*x + c0 + c1*sin^2(kx) + c2*cos^2(kx)` on `[lo, hi]`.
@@ -219,33 +221,6 @@ fn sin_roots_in_closed(freq: &Rat, rhs: &QuadSurd, lo: &Expr, hi: &Expr) -> Opti
         }
     }
     Some(out)
-}
-
-fn as_pi_linear_opt(e: &Expr) -> Option<(Rat, Rat)> {
-    let pi_s = SymbolId::new("__pi_opt");
-    fn repl_pi(e: &Expr, s: &SymbolId) -> Expr {
-        match e {
-            Expr::Const(MathConst::Pi) => Expr::Symbol(s.clone()),
-            Expr::Add(xs) => Expr::add(xs.iter().map(|c| repl_pi(c, s)).collect()),
-            Expr::Mul(xs) => Expr::mul(xs.iter().map(|c| repl_pi(c, s)).collect()),
-            Expr::Pow(b, ex) => Expr::pow(repl_pi(b, s), repl_pi(ex, s)),
-            _ => e.clone(),
-        }
-    }
-    let up = UniPoly::from_expr(&repl_pi(e, &pi_s), &pi_s).ok()??;
-    up.degree()
-        .is_none_or(|d| d <= 1)
-        .then(|| (up.coeff(0), up.coeff(1)))
-}
-
-fn pi_mul_opt(c: &Rat) -> Expr {
-    if c.is_zero() {
-        Expr::int(0)
-    } else if c.is_one() {
-        Expr::Const(MathConst::Pi)
-    } else {
-        Expr::mul(vec![rat_expr(c), Expr::Const(MathConst::Pi)])
-    }
 }
 
 fn pick_best_1d(

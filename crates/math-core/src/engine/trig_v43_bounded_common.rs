@@ -2,7 +2,8 @@
 //! extended trigonometric equation solving.
 #![forbid(unsafe_code)]
 
-use crate::ast::{Expr, MathConst, SymbolId};
+pub(crate) use crate::ast::literal::pi as pi_expr;
+use crate::ast::{Expr, SymbolId};
 use crate::canon::canon;
 use crate::canon::surd::QuadSurd;
 use crate::num::{Int, Rat};
@@ -44,17 +45,6 @@ pub(crate) fn linear_pi_arg(expr: &Expr, var: &SymbolId) -> Option<(Rat, Rat)> {
 pub(crate) fn linear_rat_poly(expr: &Expr, var: &SymbolId) -> Option<(Rat, Rat)> {
     let p = UniPoly::from_expr(expr, var).ok()??;
     (p.degree() == Some(1)).then(|| (p.coeff(1), p.coeff(0)))
-}
-
-/// Renders `r * pi` cleanly.
-pub(crate) fn pi_expr(r: &Rat) -> Expr {
-    if r.is_zero() {
-        Expr::int(0)
-    } else if r.is_one() {
-        Expr::constant(MathConst::Pi)
-    } else {
-        Expr::mul(vec![rat_expr(r), Expr::constant(MathConst::Pi)])
-    }
 }
 
 /// Builds `k * var + b_pi * pi`.

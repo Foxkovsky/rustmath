@@ -1,5 +1,6 @@
 //! Independent reductions for nested powers and repeated products.
 
+use crate::ast::literal::rational as rat_to_expr;
 use crate::ast::{Expr, MathConst};
 use crate::num::Rat;
 
@@ -170,14 +171,6 @@ fn rat_power(base: &Expr, power: &Rat) -> Expr {
         base.clone()
     } else {
         Expr::pow(base.clone(), rat_to_expr(power))
-    }
-}
-
-fn rat_to_expr(value: &Rat) -> Expr {
-    if value.is_integer() {
-        Expr::Int(value.numer())
-    } else {
-        Expr::Rat(value.clone())
     }
 }
 

@@ -2,6 +2,8 @@
 
 #![forbid(unsafe_code)]
 
+pub(super) use crate::ast::literal::pi as pi_expr;
+pub(super) use crate::ast::literal::rational as rat_expr;
 use crate::ast::{
     Answer, BaseSet, Confidence, Expr, FuncKind, MathConst, MethodId, Obligation, PeriodicInterval,
     Report, RuleId, Solution, Step, StepDetail, SubProof, SubProofRole, SymbolId,
@@ -25,24 +27,6 @@ pub(super) enum PeriodKind {
 pub(super) struct AngleLin {
     pub(super) slope: PeriodKind,
     pub(super) shift: Expr,
-}
-
-pub(super) fn rat_expr(r: &Rat) -> Expr {
-    if r.is_integer() {
-        Expr::Int(r.numer())
-    } else {
-        Expr::Rat(r.clone())
-    }
-}
-
-pub(super) fn pi_expr(r: &Rat) -> Expr {
-    if r.is_zero() {
-        Expr::int(0)
-    } else if r.is_one() {
-        Expr::constant(MathConst::Pi)
-    } else {
-        Expr::mul(vec![rat_expr(r), Expr::constant(MathConst::Pi)])
-    }
 }
 
 pub(super) fn period_expr(p: &PeriodKind) -> Expr {

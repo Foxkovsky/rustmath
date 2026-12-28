@@ -1,6 +1,7 @@
 //! Exact radical arithmetic and bivariate polynomials for `param_v43_sys_deriv`.
 #![forbid(unsafe_code)]
 
+pub(super) use crate::ast::literal::rational as rat_to_expr;
 use core::cmp::Ordering;
 
 use crate::ast::Expr;
@@ -162,14 +163,6 @@ pub(super) fn cmp_rad(lhs: &RadNum, rhs: &RadNum) -> Option<Ordering> {
 pub(super) fn const_rat(expr: &Expr) -> Option<Rat> {
     let s = QuadSurd::try_from_expr(expr).ok().flatten()?;
     s.b().is_zero().then(|| s.a().clone())
-}
-
-pub(super) fn rat_to_expr(r: &Rat) -> Expr {
-    if r.is_integer() {
-        Expr::Int(r.numer())
-    } else {
-        Expr::Rat(r.clone())
-    }
 }
 
 pub(super) fn clean_expr(expr: Expr) -> Expr {

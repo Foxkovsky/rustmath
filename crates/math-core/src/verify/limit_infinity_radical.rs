@@ -1,5 +1,6 @@
 //! Independent exact quadratic-radical conjugate limit checks at `±inf`.
 
+pub(crate) use crate::ast::literal::rational as rat_expr;
 use crate::ast::{DivergenceKind, Expr, FuncKind, SymbolId};
 use crate::num::Rat;
 
@@ -298,14 +299,6 @@ fn signed_inf(point: &Expr) -> Option<bool> {
         Some(false)
     } else {
         None
-    }
-}
-
-pub(crate) fn rat_expr(value: &Rat) -> Expr {
-    if value.is_integer() {
-        Expr::Int(value.numer().clone())
-    } else {
-        Expr::Rat(value.clone())
     }
 }
 

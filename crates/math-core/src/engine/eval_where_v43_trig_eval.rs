@@ -3,6 +3,7 @@
 
 #![forbid(unsafe_code)]
 
+pub(super) use crate::engine::poly_extract::pi_multiple as pi_multiple_rat;
 use core::cmp::Ordering;
 
 use crate::ast::{Expr, FuncKind, MathConst, RelOp, SymbolId, Unsupported};
@@ -332,34 +333,6 @@ fn accumulate_pi_linear(expr: &Expr, var: &SymbolId, off: &mut Rat, coeff: &mut 
     }
     *off = off.checked_add(&pi_multiple_rat(expr)?).ok()?;
     Some(())
-}
-
-/// Extracts rational `r` from `r * pi` (or `0`, supporting nested products).
-pub(super) fn pi_multiple_rat(expr: &Expr) -> Option<Rat> {
-    match expr {
-        Expr::Int(i) if i.is_zero() => Some(Rat::zero()),
-        Expr::Const(MathConst::Pi) => Some(Rat::one()),
-        Expr::Mul(xs) => {
-            let mut seen_pi = false;
-            let mut k = Rat::one();
-            for x in xs {
-                if let Some(sub_pi) = pi_multiple_rat(x) {
-                    if sub_pi.is_zero() {
-                        return Some(Rat::zero());
-                    }
-                    if seen_pi {
-                        return None;
-                    }
-                    seen_pi = true;
-                    k = k.checked_mul(&sub_pi).ok()?;
-                } else {
-                    k = k.checked_mul(&as_exact_rat(x)?).ok()?;
-                }
-            }
-            seen_pi.then_some(k)
-        }
-        _ => None,
-    }
 }
 
 fn is_circular_trig(kind: FuncKind) -> bool {

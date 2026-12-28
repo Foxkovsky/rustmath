@@ -12,15 +12,15 @@ mod eval;
 #[path = "trig_v43_guarded_verify_log.rs"]
 mod log_exp;
 
+use crate::ast::literal::pi as pi_expr;
 use std::collections::BTreeSet;
 
 use crate::ast::{
-    Answer, BaseSet, Completeness, Confidence, Constraint, Domain, Expr, FuncKind, MathConst,
-    RelOp, Step, StepKind, SymbolId, VerifyFailure,
+    Answer, BaseSet, Completeness, Confidence, Constraint, Domain, Expr, FuncKind, RelOp, Step,
+    StepKind, SymbolId, VerifyFailure,
 };
 use crate::num::{Int, Rat};
 
-use super::exp_subst_eval::rat_expr;
 use super::log_eq_reduce_ext::gcd_i64;
 use super::numeric_eval::rat_to_f64_opt;
 use super::obligations::VerificationContext;
@@ -345,16 +345,6 @@ fn flatten_mul_refs<'a>(e: &'a Expr, out: &mut Vec<&'a Expr>) {
     match e {
         Expr::Mul(xs) => xs.iter().for_each(|x| flatten_mul_refs(x, out)),
         o => out.push(o),
-    }
-}
-
-fn pi_expr(r: &Rat) -> Expr {
-    if r.is_zero() {
-        Expr::int(0)
-    } else if r.is_one() {
-        Expr::Const(MathConst::Pi)
-    } else {
-        Expr::mul(vec![rat_expr(r), Expr::Const(MathConst::Pi)])
     }
 }
 

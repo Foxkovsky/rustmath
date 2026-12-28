@@ -6,6 +6,7 @@
 
 use crate::ast::{Expr, FuncKind, SymbolId, Unsupported};
 use crate::canon::canon;
+use crate::canon::eval::sqrt_rational as sqrt_rat;
 use crate::canon::eval::{as_rat, rat_to_expr};
 use crate::num::{Int, NumError, Rat};
 use crate::poly::unipoly::UniPoly;
@@ -19,14 +20,6 @@ fn scaled(expr: Expr, factor: &Rat) -> Expr {
         expr
     } else {
         Expr::mul(vec![rat_to_expr(factor), expr])
-    }
-}
-
-fn sqrt_rat(r: &Rat) -> Expr {
-    if let Ok(Some(exact)) = r.checked_exact_sqrt() {
-        rat_to_expr(&exact)
-    } else {
-        Expr::func(FuncKind::Sqrt, vec![rat_to_expr(r)])
     }
 }
 

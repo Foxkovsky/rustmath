@@ -1,21 +1,14 @@
 //! Core algebraic, trigonometric, and logarithmic expression utilities for `param_v43_trans`.
 #![forbid(unsafe_code)]
 
+pub(super) use crate::ast::literal::rational as rat_to_expr;
 use crate::ast::{Expr, FuncKind, MathConst, SymbolId};
 use crate::canon::canon;
 use crate::canon::surd::QuadSurd;
+pub(super) use crate::engine::poly_extract::pi_multiple as pi_multiple_rat;
 use crate::num::{Int, Rat};
 use crate::poly::multivar::MultiPoly;
 use crate::poly::unipoly::UniPoly;
-
-/// Builds a canonical `Expr` from an exact `Rat`.
-pub(super) fn rat_to_expr(r: &Rat) -> Expr {
-    if r.is_integer() {
-        Expr::Int(r.numer())
-    } else {
-        Expr::Rat(r.clone())
-    }
-}
 
 /// Builds `lhs - rhs`.
 pub(super) fn diff_expr(lhs: &Expr, rhs: &Expr) -> Expr {
@@ -49,35 +42,6 @@ pub(super) fn as_exact_rat(expr: &Expr) -> Option<Rat> {
 pub(super) fn as_exact_i64(expr: &Expr) -> Option<i64> {
     let r = as_exact_rat(expr)?;
     r.is_integer().then(|| r.numer().to_i64())?
-}
-
-/// Extracts `q` when `expr == q * pi` for rational `q` (including `0`).
-pub(super) fn pi_multiple_rat(expr: &Expr) -> Option<Rat> {
-    if !expr.free_symbols().is_empty() {
-        return None;
-    }
-    if let Some(r) = as_exact_rat(expr) {
-        return r.is_zero().then(Rat::zero);
-    }
-    let pi_sym = SymbolId::new("__pi_unit");
-    let replaced = replace_pi(expr, &pi_sym);
-    let uni = UniPoly::from_expr(&replaced, &pi_sym).ok()??;
-    if uni.degree() == Some(1) && uni.coeff(0).is_zero() {
-        Some(uni.coeff(1))
-    } else {
-        None
-    }
-}
-
-fn replace_pi(expr: &Expr, sym: &SymbolId) -> Expr {
-    match expr {
-        Expr::Const(MathConst::Pi) => Expr::Symbol(sym.clone()),
-        Expr::Add(xs) => Expr::add(xs.iter().map(|c| replace_pi(c, sym)).collect()),
-        Expr::Mul(xs) => Expr::mul(xs.iter().map(|c| replace_pi(c, sym)).collect()),
-        Expr::Pow(b, e) => Expr::pow(replace_pi(b, sym), replace_pi(e, sym)),
-        Expr::Func(k, xs) => Expr::func(*k, xs.iter().map(|c| replace_pi(c, sym)).collect()),
-        _ => expr.clone(),
-    }
 }
 
 /// Builds canonical `q * pi`.

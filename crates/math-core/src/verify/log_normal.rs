@@ -5,6 +5,7 @@
 //! are equal on the shared positive domain; the step-level domain check still
 //! requires every `ln` argument to be guarded positive.
 
+use crate::ast::literal::rational as rat_expr;
 use std::collections::BTreeMap;
 
 use crate::ast::{Constraint, Domain, Expr, FuncKind, MathConst};
@@ -13,14 +14,6 @@ use crate::num::Rat;
 use super::exact_eval::as_rat;
 
 const MAX_DEPTH: usize = 64;
-
-fn rat_expr(value: &Rat) -> Expr {
-    if value.is_integer() {
-        Expr::Int(value.numer().clone())
-    } else {
-        Expr::Rat(value.clone())
-    }
-}
 
 type Coeffs = BTreeMap<Expr, Rat>;
 type Pair = (Rat, Coeffs);

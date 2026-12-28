@@ -1,5 +1,6 @@
 //! Second-order linear-ODE algebra and singular-solution extraction.
 
+use crate::ast::literal::rational as rat_to_expr;
 use crate::ast::{
     Answer, Expr, MAX_FINITE_SUM_DIRECT, OdeSolution, Solution, Step, SymbolId, VerifyFailure,
 };
@@ -357,14 +358,6 @@ fn linear_exp_term(
             Some((coeff.checked_mul(&a).ok()?, k, c))
         }
         _ => None,
-    }
-}
-
-fn rat_to_expr(value: &crate::num::Rat) -> Expr {
-    if value.is_integer() {
-        Expr::Int(value.numer())
-    } else {
-        Expr::Rat(value.clone())
     }
 }
 

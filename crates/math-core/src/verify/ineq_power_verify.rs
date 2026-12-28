@@ -2,6 +2,7 @@
 //! (`a*x^(2n) + b*x^n + c op 0`) higher-degree power polynomial inequalities.
 #![forbid(unsafe_code)]
 
+use crate::ast::literal::rational as rat_expr;
 use core::cmp::Ordering;
 use std::collections::BTreeMap;
 
@@ -170,14 +171,6 @@ fn classify_expr(left: &Expr, right: &Expr, var: &SymbolId) -> Option<(u32, Powe
     };
     let deg = nonzero.last().map(|(d, _)| *d)?;
     Some((deg, form))
-}
-
-fn rat_expr(value: &Rat) -> Expr {
-    if value.is_integer() {
-        Expr::Int(value.numer())
-    } else {
-        Expr::Rat(value.clone())
-    }
 }
 
 fn exact_nth_root_int(value: &Int, degree: u32) -> Option<Int> {

@@ -3,9 +3,11 @@
 
 #![forbid(unsafe_code)]
 
+pub(super) use crate::ast::literal::pi as pi_expr;
+pub(super) use crate::ast::literal::rational as rat_expr;
 use core::cmp::Ordering;
 
-use crate::ast::{BaseSet, Domain, Expr, FuncKind, MathConst, SymbolId};
+use crate::ast::{BaseSet, Domain, Expr, FuncKind, SymbolId};
 use crate::num::Rat;
 
 use super::super::{
@@ -75,24 +77,6 @@ pub(super) fn flatten_mul<'a>(e: &'a Expr, out: &mut Vec<&'a Expr>) {
     match e {
         Expr::Mul(xs) => xs.iter().for_each(|x| flatten_mul(x, out)),
         other => out.push(other),
-    }
-}
-
-pub(super) fn rat_expr(r: &Rat) -> Expr {
-    if r.is_integer() {
-        Expr::Int(r.numer())
-    } else {
-        Expr::Rat(r.clone())
-    }
-}
-
-pub(super) fn pi_expr(r: &Rat) -> Expr {
-    if r.is_zero() {
-        Expr::int(0)
-    } else if r.is_one() {
-        Expr::Const(MathConst::Pi)
-    } else {
-        Expr::mul(vec![rat_expr(r), Expr::Const(MathConst::Pi)])
     }
 }
 

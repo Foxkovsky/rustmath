@@ -43,6 +43,7 @@ pub use detail::{
 };
 pub use domain::{BaseSet, Constraint, Domain, Opts};
 pub use error::ParseError;
+pub(crate) use expr::literal;
 pub use expr::{Expr, FuncKind, LimitDir, MAX_EXPR_NODES, MathConst, RelOp};
 pub use expr_m3::MAX_DERIV_ORDER;
 pub use ids::{InjectiveKind, MethodId, RuleId, SymbolId, TopicId};

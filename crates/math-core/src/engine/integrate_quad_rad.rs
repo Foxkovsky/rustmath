@@ -5,6 +5,7 @@
 
 use crate::ast::{Expr, FuncKind, SymbolId, Unsupported};
 use crate::canon::canon;
+use crate::canon::eval::sqrt_rational as sqrt_rat;
 use crate::canon::eval::{as_rat, rat_to_expr};
 use crate::num::{Int, NumError, Rat};
 use crate::poly::unipoly::UniPoly;
@@ -353,13 +354,6 @@ fn pos_sqrt_radicand(expr: &Expr) -> Option<Expr> {
 
 fn const_rat(expr: &Expr) -> Option<Rat> {
     as_rat(expr).or_else(|| canon(expr).ok().and_then(|e| as_rat(&e)))
-}
-
-fn sqrt_rat(value: &Rat) -> Expr {
-    match value.checked_exact_sqrt().ok().flatten() {
-        Some(root) => rat_to_expr(&root),
-        None => Expr::func(FuncKind::Sqrt, vec![rat_to_expr(value)]),
-    }
 }
 
 fn binom(n: i64, k: i64) -> Result<Rat, Unsupported> {

@@ -2,6 +2,7 @@
 //! guard validation for `sys_v43_trans_verify`.
 #![forbid(unsafe_code)]
 
+pub(super) use crate::ast::literal::rational as rat_expr;
 use core::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -40,14 +41,6 @@ pub(super) fn sub_one(expr: &Expr, var: &SymbolId, val: &Expr) -> Expr {
 
 pub(super) fn diff_expr(l: &Expr, r: &Expr) -> Expr {
     Expr::add(vec![l.clone(), Expr::mul(vec![Expr::int(-1), r.clone()])])
-}
-
-pub(super) fn rat_expr(r: &Rat) -> Expr {
-    if r.is_integer() {
-        Expr::Int(r.numer())
-    } else {
-        Expr::Rat(r.clone())
-    }
 }
 
 pub(super) fn rat_log_tcb(val: &Rat, base: &Rat) -> Option<Rat> {
