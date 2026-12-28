@@ -2,7 +2,9 @@
 //! binding names a row or a group of rows. All equations still constrain
 //! the domain, including rows which become identities with holes.
 
+mod form;
 mod pivot;
+mod product;
 mod start;
 pub(super) use start::Start;
 
@@ -155,37 +157,58 @@ fn take_row(rows: &[[usize; 2]], row: usize, used: &mut [bool]) -> Result<[usize
     Ok(*pair)
 }
 
-fn binding<'a>(
-    eval: &mut Evaluator<'a>,
-    axis: &Axis<'_>,
+struct Plan<'a> {
     names: &'a [String],
-    rows: &[[usize; 2]],
-    bind: &Binding,
-    used: &mut [bool],
-    m: &mut Meter<'_>,
-) -> Result<(&'a str, Scalar, Vec<Q>)> {
-    match bind {
-        Binding::Linear {
-            column,
-            rows: selected,
-        } => {
-            let name = names.get(*column).ok_or(CertError::InvalidTargetArity)?;
-            let (s, roots) = pivot::solve(eval, axis, name, rows, selected, used, m)?;
-            Ok((name, s, roots))
-        }
-        Binding::Explicit { row, target } => {
-            let [l, r] = take_row(rows, *row, used)?;
-            let (lhs, rhs) = match target {
-                Side::Left => (l, r),
-                Side::Right => (r, l),
-            };
-            let Term::Variable { name } = &eval.terms[lhs] else {
-                return Err(CertError::InvalidTargetArity);
-            };
-            let Value::Scalar(s) = eval.read(rhs, axis, m)? else {
-                return Err(CertError::UnsupportedOperator);
-            };
-            Ok((name, s.duplicate(m)?, vec![]))
+    rows: Vec<[usize; 2]>,
+    used: Vec<bool>,
+    walk: start::Walk<'a>,
+}
+
+impl<'a> Plan<'a> {
+    fn binding<'e>(
+        &mut self,
+        eval: &mut Evaluator<'e>,
+        axis: &Axis<'a>,
+        index: usize,
+        bind: &Binding,
+        m: &mut Meter<'_>,
+    ) -> Result<(&'e str, Scalar, Vec<Q>)>
+    where
+        'a: 'e,
+    {
+        let names = self.names;
+        let used = &mut self.used;
+        let rows = &self.rows;
+        match bind {
+            Binding::Polynomial { column, row } => {
+                let name = names.get(*column).ok_or(CertError::InvalidTargetArity)?;
+                let pair = take_row(rows, *row, used)?;
+                let pick = self.walk.pick(index, m)?;
+                let (s, roots) = product::solve(eval, axis, name, pair, pick, m)?;
+                Ok((name, s, roots))
+            }
+            Binding::Linear {
+                column,
+                rows: selected,
+            } => {
+                let name = names.get(*column).ok_or(CertError::InvalidTargetArity)?;
+                let (s, roots) = pivot::solve(eval, axis, name, rows, selected, used, m)?;
+                Ok((name, s, roots))
+            }
+            Binding::Explicit { row, target } => {
+                let [l, r] = take_row(rows, *row, used)?;
+                let (lhs, rhs) = match target {
+                    Side::Left => (l, r),
+                    Side::Right => (r, l),
+                };
+                let Term::Variable { name } = &eval.terms[lhs] else {
+                    return Err(CertError::InvalidTargetArity);
+                };
+                let Value::Scalar(s) = eval.read(rhs, axis, m)? else {
+                    return Err(CertError::UnsupportedOperator);
+                };
+                Ok((name, s.duplicate(m)?, vec![]))
+            }
         }
     }
 }
@@ -201,6 +224,7 @@ pub(super) fn check<'a>(
     coordinate: usize,
     bindings: &[Binding],
     start: Option<Start<'a>>,
+    splits: &'a [super::Split],
     line: &Line,
     m: &mut Meter<'_>,
 ) -> Result<ProjectionResult<'a>> {
@@ -221,24 +245,16 @@ pub(super) fn check<'a>(
         valid: vec![true; line.len()],
     };
     let mut eval = Evaluator::new(&system.input.terms, line, m)?;
-    let (begin, mut used) = match start {
-        Some(s) => s.specialize(&mut axis, line, m)?,
-        None => {
-            m.pay(rows.len(), rows.len())?;
-            (0, vec![false; rows.len()])
-        }
+    let walk = start::Walk::new(coordinate, start, splits);
+    let (begin, used) = walk.restore(&mut axis, line, rows.len(), m)?;
+    let mut plan = Plan {
+        names: &system.variables,
+        rows,
+        used,
+        walk,
     };
-    let mut children = Vec::new();
     for (i, bind) in bindings.iter().enumerate().skip(begin) {
-        let (name, s, roots) = binding(
-            &mut eval,
-            &axis,
-            &system.variables,
-            &rows,
-            bind,
-            &mut used,
-            m,
-        )?;
+        let (name, s, roots) = plan.binding(&mut eval, &axis, i, bind, m)?;
         m.pay(name.len(), 0)?;
         // The linear request reserves index zero for its constant.
         let (&name, &column) = names
@@ -246,9 +262,8 @@ pub(super) fn check<'a>(
             .ok_or(CertError::InvalidTargetArity)?;
         // Freeze the prefix before inserting this quotient. Its poles
         // include the points where another coordinate is free.
-        for r in roots {
-            children.push(Start::new(&axis, i, column - 1, r, &used, m)?);
-        }
+        plan.walk
+            .fibers(i, column - 1, &axis, &plan.used, roots, m)?;
         let Axis::Graph { values, valid } = &mut axis else {
             return Err(CertError::RouteMismatch);
         };
@@ -261,7 +276,7 @@ pub(super) fn check<'a>(
     Ok(ProjectionResult {
         axis,
         values,
-        children,
+        children: plan.walk.finish()?,
     })
 }
 

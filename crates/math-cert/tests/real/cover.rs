@@ -7,7 +7,7 @@ use super::{
 use math_cert::real::{
     Point,
     bounds::{Claim as Range, Limit},
-    section::{Branch, Report, Summary},
+    section::{Branch, Choice, Report, Summary},
 };
 
 fn linear(row: usize) -> Binding {
@@ -21,7 +21,10 @@ fn branch(parent: usize, binding: usize, value: &str, witness: Witness) -> Branc
     Branch {
         parent,
         binding,
-        value: value.into(),
+        choice: Choice::Fiber {
+            value: value.into(),
+        },
+        splits: vec![],
         witness,
         claim: Claim::Real {
             decision: Decision::Established,
@@ -99,8 +102,12 @@ fn every_continuation_is_consumed_exactly_once() {
             2 => c.branches[2].parent = 0,
             3 => c.branches[0].parent = 1,
             4 => c.branches[0].binding = 1,
-            5 => c.branches[0].value = "1".into(),
-            6 => c.branches[0].value = "0/2".into(),
+            5 => c.branches[0].choice = Choice::Fiber { value: "1".into() },
+            6 => {
+                c.branches[0].choice = Choice::Fiber {
+                    value: "0/2".into(),
+                }
+            }
             7 => c.branches.push(c.branches[0].clone()),
             8 => c.branches[0].witness = witness(&["1"], &[]),
             _ => {

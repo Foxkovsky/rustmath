@@ -423,6 +423,9 @@ distinct bindings must cover every remaining column.
   may depend on it. All other coordinates must already be bound.
   The producer independently obtains the intercept and slope by evaluating
   each side at zero and one.
+- `polynomial` names a column and one row. The next coordinate may enter
+  through arithmetic and positive integer powers. Divisors can use only
+  earlier coordinates. A local `splits` entry supplies the full product.
 
 For a linear binding, first intersect the domains of the earlier
 coordinates and both coefficients of every selected row. Impose all
@@ -446,6 +449,30 @@ substitution. The ordered-field theorems `eliminate`, `partition` and
 `singularNorm` in [Section.lean](../formal/lean/Section.lean) establish
 these alternatives given coefficient extraction and domain checks.
 
+For a polynomial binding, replay recovers every coefficient of the
+original residual `F(t,Y)` by structural arithmetic. Trailing zero
+coefficients retain their domains. The producer uses integer samples and
+[interpolation](ALGEBRA.md#complete-linear-splitting-over-a-rational-parameter)
+instead. Replay expands the proposed product
+`c(t) ∏ (vᵢ(t)Y - uᵢ(t))^(mᵢ)` and checks every coefficient against
+`F` by polynomial identities after cross multiplication. The checker
+requires positive multiplicities, coprime numerator and denominator,
+monic denominators and no extra pole of the overall coefficient `c` on
+the allowed mask. The source domain remains authoritative even if the
+witness has a smaller denominator.
+
+A zero of `c` requires a free fiber. At other points each factor
+contributes a graph `Y=uᵢ/vᵢ` when `vᵢ≠0`. Coprimality rules out a
+simultaneous zero of that pair. For each earlier factor `j`, exclude the
+zeros of `uᵢvⱼ−uⱼvᵢ` from graph `i`. This keeps a crossing only once
+without removing points because of a pole on a different graph. An
+earlier identical graph is a malformed witness. A repeated factor uses
+its multiplicity. For example, `(tY−1)(Y−2)` has a single solution at
+`t=0` and another single solution at `t=1/2` for different reasons.
+`productZero`, `uniqueOwner` and `productCover` in
+[Section.lean](../formal/lean/Section.lean) prove the pointwise graph
+partition given the product identity and nonvanishing of each pair.
+
 Each free fiber creates a chart with the newly bound variable as
 coordinate. Before division, evaluate the entire prefix at that rational
 point. Carry forward those exact values, the used rows and the position
@@ -454,12 +481,17 @@ The parent omits that parameter, including the point where a simplified
 quotient might have met the fiber. Theorems `cover` and `disjointFibers`
 justify the local split using the inverse laws of the prefix chart.
 
-Replay reconstructs the queue breadth first in binding order and then
-in increasing parameter order. The original chart has index zero.
-Each entry of `branches` identifies the expected `parent`, zero-based
-`binding` and canonical rational `value` and supplies its own `witness`
-and `claim`. The queue and list must end together. Every chart, including
-its pending continuations, consumes the same budget.
+Replay reconstructs the queue breadth first in binding order. For a
+product the parent follows factor zero and queues the remaining factors
+in order. Then it queues all required free fibers in increasing parameter
+order. The original chart has index zero. Each entry of `branches`
+identifies its `parent`, zero-based `binding` and `choice`. A choice has
+either `kind="factor"` with a zero-based `index` or `kind="fiber"` with
+a canonical rational `value`. Siblings reconstruct all earlier choices
+on their own cut grids. Each chart supplies a `witness`, its `claim`
+and only the `splits` introduced in its new suffix. The queue and all
+witness lists must end together. All charts, including the pending
+continuations, consume the same budget.
 
 A single local counterexample refutes the global comparison. Otherwise
 a comparison established on a nonempty part can coexist with other

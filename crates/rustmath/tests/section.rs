@@ -315,3 +315,6 @@ mod pivot;
 
 #[path = "section/cover.rs"]
 mod cover;
+
+#[path = "section/products.rs"]
+mod products;

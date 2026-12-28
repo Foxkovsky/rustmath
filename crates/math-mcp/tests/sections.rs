@@ -312,3 +312,40 @@ fn replay_branches(c: &mut Client, r: &Value) -> Result {
     c.invoke("verify_certificate", replay, true)?;
     Ok(())
 }
+
+#[test]
+fn product_evidence_recovers_all_lines_and_rejects_relabelled_siblings() -> Result {
+    let mut c = Client::new()?;
+    let request = json!({
+        "section":"x y^2=x^3", "expression":"y=1", "variables":["x","y"],
+        "detail":"proof", "include":["cells"]
+    });
+    let r = c.call("solve", request)?;
+    let mut points = r["solution_points"]
+        .as_array()
+        .ok_or("missing points")?
+        .clone();
+    points.sort_by_key(Value::to_string);
+    assert_eq!(
+        Value::Array(points),
+        json!([["-1", "1"], ["0", "1"], ["1", "1"]])
+    );
+    assert_eq!(r["charts"].as_array().map(Vec::len), Some(3));
+    assert_eq!(
+        r["certificate"]["branches"][0]["choice"],
+        json!({"kind":"factor","index":1})
+    );
+    assert_eq!(
+        r["certificate"]["branches"][1]["choice"],
+        json!({"kind":"fiber","value":"0"})
+    );
+    replay_branches(&mut c, &r)?;
+    let mut check = r["claim"].clone();
+    check["certificate"] = r["certificate"].clone();
+    check["certificate"]["branches"][0]["choice"]["index"] = json!(0);
+    c.invoke("verify_certificate", check.clone(), true)?;
+    check["certificate"] = r["certificate"].clone();
+    check["certificate"]["splits"][0]["coefficient"]["numerator"] = json!(["1"]);
+    c.invoke("verify_certificate", check, true)?;
+    Ok(())
+}

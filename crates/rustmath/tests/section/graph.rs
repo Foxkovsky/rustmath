@@ -198,7 +198,7 @@ fn the_agenda_retries_a_different_coordinate_and_keeps_every_row() -> Result<()>
     assert_eq!(r.finite_solutions(b)?.map(|v| v.len()), Some(3));
     for (sys, variables) in [
         (r"\begin{cases}y=1/z\\z=1/y\end{cases}", XYZ),
-        ("y^2=x^2", XY),
+        ("y^2+x^2=1", XY),
     ] {
         assert!(matches!(
             s.on_section(Query::solve("x=0"), sys, variables, b),

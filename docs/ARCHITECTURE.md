@@ -110,6 +110,15 @@ matrix size or polynomial degree are absent from this representation.
    must follow from that derivation. A proof of the final identity alone
    cannot justify a misleading intermediate step.
 
+For [questions on systems](RUST_API.md#projected-questions), binding
+one more coordinate may create several rational graphs or leave a line
+over an exceptional parameter. The library interpolates polynomial
+coefficients and proposes factors. The checker independently evaluates
+the original syntax in a polynomial ring and proves the partition,
+including intersections, poles and residual equations. Only then can it
+combine decisions or extrema across the charts. This keeps factor search
+outside the trusted code.
+
 ## Transport and testing
 
 Standard input and output are the first local transport. An optional HTTP

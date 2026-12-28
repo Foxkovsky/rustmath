@@ -2,6 +2,7 @@
 //! equations, question and premises are replayed independently of the
 //! univariate programs used during search.
 
+mod build;
 mod cover;
 mod graph;
 mod pivot;
@@ -195,14 +196,11 @@ impl Session {
             equation,
             inputs,
         };
-        let proposal = match linear::propose(equation, &request.system, b) {
-            Ok((space, rank)) => Ok(Projection::Affine { space, rank }),
-            Err(Error::Unsupported(_)) => graph::propose(&request.system, b),
-            Err(e) => return Err(e),
-        };
-        match proposal {
+        match basic(equation, &request.system, b) {
             Ok(projection) => {
-                let proof = builder.evidence(request, projection, false, b)?;
+                let proof = builder
+                    .evidence(&request, projection, false, b)?
+                    .bind(request);
                 let report = replay(&proof.request, &proof, b)?;
                 return Ok((proof, report));
             }
@@ -212,11 +210,19 @@ impl Session {
         // Prefer a single free coordinate when another orientation permits
         // one. A remaining common zero needs its own proved chart.
         let mut candidates = Vec::new();
+        let mut products = Vec::new();
         for j in 0..request.system.variables.len() {
             let Some(projection) = pivot::plan(&request.system, j, b)? else {
                 continue;
             };
-            let proof = builder.evidence(request, projection, false, b)?;
+            if needs_product(&projection) {
+                b.reserve(2 * size_of::<Projection>())?;
+                products.push(projection);
+                continue;
+            }
+            let proof = builder
+                .evidence(&request, projection, false, b)?
+                .bind(request);
             match replay(&proof.request, &proof, b) {
                 Ok(report) => return Ok((proof, report)),
                 Err(Error::Evidence(crate::CertError::IncompleteCasePartition)) => {
@@ -227,8 +233,12 @@ impl Session {
                 Err(e) => return Err(e),
             }
         }
-        for projection in candidates {
-            let proof = builder.evidence(request, projection, true, b)?;
+        for projection in candidates.into_iter().chain(products) {
+            let proof = match builder.evidence(&request, projection, true, b) {
+                Ok(data) => data.bind(request),
+                Err(Error::Unsupported(_)) => continue,
+                Err(e) => return Err(e),
+            };
             match replay(&proof.request, &proof, b) {
                 Ok(report) => return Ok((proof, report)),
                 Err(Error::Evidence(crate::CertError::IncompleteCasePartition)) => {
@@ -371,4 +381,25 @@ fn replay(expected: &Request, c: &Certificate, b: &mut Budget) -> Result<Report>
         limits.bytes = host.bytes;
         section::verify_with(expected, c, limits, charge)
     })
+}
+
+fn basic(
+    equation: &Expr,
+    system: &math_cert::linear::Request,
+    b: &mut Budget,
+) -> Result<Projection> {
+    match linear::propose(equation, system, b) {
+        Ok((space, rank)) => Ok(Projection::Affine { space, rank }),
+        Err(Error::Unsupported(_)) => graph::propose(system, b),
+        Err(e) => Err(e),
+    }
+}
+
+fn needs_product(p: &Projection) -> bool {
+    let Projection::Graph { bindings, .. } = p else {
+        return false;
+    };
+    bindings
+        .iter()
+        .any(|binding| matches!(binding, section::Binding::Polynomial { .. }))
 }

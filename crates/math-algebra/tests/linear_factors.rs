@@ -151,3 +151,43 @@ fn vertical_content_does_not_inflate_the_series_order() -> Result<()> {
     assert!(budget.usage().operations < 40_000, "{:?}", budget.usage());
     Ok(())
 }
+
+#[test]
+fn interpolation_preserves_canceled_holes_and_zero_samples() -> Result<()> {
+    use math_algebra::{Binary, Fraction, split_samples};
+    let b = &mut Budget::default();
+    let x = Fraction::polynomial(Poly::variable());
+    let hole = Fraction::polynomial(p(&[-1, 1]));
+    let scale = hole
+        .combine(Binary::Divide, &hole, b)?
+        .combine(Binary::Divide, &x, b)?;
+    // F=(y-x)^3*y/x, originally undefined at both 0 and 1.
+    let mut values = Vec::new();
+    for k in 0..=6 {
+        let v = Fraction::constant(Q::from(k));
+        let z = v.combine(Binary::Subtract, &x, b)?.pow(3, b)?;
+        values.push(
+            z.combine(Binary::Multiply, &v, b)?
+                .combine(Binary::Multiply, &scale, b)?,
+        );
+    }
+    let product = split_samples(&values, b)?.ok_or(Error::Invariant("no interpolation"))?;
+    assert_eq!(product.factors.len(), 2);
+    assert!(
+        product
+            .factors
+            .contains(&root(Poly::variable(), Poly::one(), 3))
+    );
+    assert!(
+        product
+            .factors
+            .contains(&root(Poly::zero(), Poly::one(), 1))
+    );
+    assert_eq!(product.coefficient.value(&Q::zero(), b)?, None);
+    assert_eq!(product.coefficient.value(&Q::one(), b)?, None);
+    assert_eq!(
+        product.coefficient.value(&Q::from(2), b)?,
+        Some(Q::ratio(1, 2)?)
+    );
+    Ok(())
+}

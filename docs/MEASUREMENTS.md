@@ -276,6 +276,25 @@ Removing content before search reduced the work counter for
 `x^120 (y-1) (y+2-x) y` from 330,825 to under 7,000 units. The regression
 test allows headroom for accounting changes.
 
+## Questions on products of graphs
+
+A release run with seed `0xe66106a` compared 54 products of two to four
+affine graphs with one vertical component and an independent hole.
+Each system was also expanded. The reference calculated the exact domain
+of each graph by removing its intersections with earlier graphs. It
+compared the printed sets on a SymPy-refined axis with 7,832 cells.
+All 432 questions replayed and all 11,232 mutations failed.
+
+A second run included 36 permutations of factors in a four-variable
+system with 18 charts. With `s=x+y` the three equations were
+`x(y-x-1)(y-x-2)=0`, `(s-3)(z-s)(z-s-1)=0` and `(s+z-9)w=0`,
+on nonnegative coordinates bounded above by `(3,5,9,10)`. The maximum
+of `s+z+w` was 19 at nine points. Excluding `s=4`, then `s=3`, left six
+and then three maximizers. Excluding `s=9/2` as well gave a unique
+maximum of 17. Another family checked ties at algebraic parameters,
+poles on one graph and poles in the entire system. All 160 additional
+questions replayed with 854 full vectors and 4,160 rejected mutations.
+
 ## Parameter extrema in the legacy engine
 
 Replacing four paths for quadratic constraints reduced `math-core` from
@@ -419,6 +438,10 @@ linear and 42 real-line tests.
 Disjoint charts raised this to 4,309 production lines and 5,625,018
 bytes. The standalone build ran 11 linear and 48 real-line tests,
 with the same 23 packages.
+
+Product checks brought independent replay to 4,665 production lines in
+the same 23 packages. The release archive measured 6,258,938 bytes.
+The standalone build ran 11 linear and 51 real-line tests.
 
 Reproduce current counts using `make layers` and archive size with
 `cargo build --release --locked -p math-cert` followed by the byte count

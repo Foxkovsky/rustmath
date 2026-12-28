@@ -53,7 +53,7 @@ pub(super) struct Prepared {
     pub coordinate: usize,
     pub variable: String,
     pub system: Option<Expr>,
-    pub probes: Vec<super::cover::Probe>,
+    pub trail: super::build::Trail,
 }
 
 pub(super) fn substitute<'a>(
@@ -74,28 +74,22 @@ pub(super) fn substitute<'a>(
     let t = arena.user(name, b)?;
     let mut symbols = BTreeMap::new();
     b.reserve(request.variables.len().saturating_mul(96))?;
-    let (restriction, probes) = match projection {
+    let (restriction, trail) = match projection {
         Projection::Graph { bindings, .. } => {
             symbols.insert(name.as_str(), t);
-            if let Some(start) = start {
-                for (col, q) in &start.fixed {
-                    let v = Poly::constant(q.clone()).to_expr(name, b)?;
-                    symbols.insert(request.variables[*col].as_str(), arena.import(&v, b)?);
-                }
-            }
-            let (id, probes) = super::graph::instantiate(
-                equation,
-                &request.variables,
-                bindings,
-                &mut arena,
-                &mut symbols,
-                b,
-            )?;
-            (Some(id), probes)
+            let mut state = super::build::BuilderState {
+                expr: equation,
+                request,
+                parameter: j,
+                arena: &mut arena,
+                symbols: &mut symbols,
+            };
+            let (id, trail) = state.instantiate(bindings, start, b)?;
+            (Some(id), trail)
         }
         Projection::Affine { space, .. } => {
             let restriction = affine_chart(space, request, name, t, &mut arena, &mut symbols, b)?;
-            (restriction, Vec::new())
+            (restriction, super::build::Trail::default())
         }
     };
     let mut projected = Session::new(s.context.mode(), s.context.profile());
@@ -109,7 +103,12 @@ pub(super) fn substitute<'a>(
         .collect::<std::result::Result<Vec<_>, _>>()?;
     let graph = arena.freeze(t)?;
     let (main, conditions) = roots.split_at(inputs.len());
-    for id in conditions.iter().copied().chain(restriction) {
+    for id in conditions
+        .iter()
+        .copied()
+        .chain(restriction)
+        .chain(trail.guards.iter().copied())
+    {
         projected = projected.assuming_expr(graph.at(id)?, b)?;
     }
     let expressions = main
@@ -123,7 +122,7 @@ pub(super) fn substitute<'a>(
         coordinate: j,
         variable: name.clone(),
         system: restriction.map(|id| graph.at(id)).transpose()?,
-        probes,
+        trail,
     })
 }
 

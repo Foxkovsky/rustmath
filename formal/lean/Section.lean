@@ -266,6 +266,87 @@ theorem cover (rows : X → List (R × R)) (p : X × R) :
 #print axioms singularNorm
 #print axioms cover
 
+/-! At a fixed parameter use the product identity after checking every
+coefficient domain. Each pair is (denominator, numerator), followed by
+the multiplicity minus one. Coprimality rules out simultaneous zeros. -/
+
+abbrev Factor (K : Type) := (K × K) × Nat
+
+def residual (f : Factor R) (y : R) : R := f.1.1 * y - f.1.2
+
+def product (y : R) : List (Factor R) → R
+  | [] => 1
+  | f :: fs => residual f y ^ (f.2 + 1) * product y fs
+
+def owns (y : R) : List (Factor R) → Nat → Prop
+  | [], _ => False
+  | f :: _, 0 => f.1.1 ≠ 0 ∧ y = f.1.2 / f.1.1
+  | f :: fs, k + 1 => residual f y ≠ 0 ∧ owns y fs k
+
+private theorem current (f : Factor R) (y : R) (hs : List (Factor R))
+    (h : f.1.1 ≠ 0 ∨ f.1.2 ≠ 0) :
+    residual f y = 0 ↔ owns y (f :: hs) 0 := by
+  simp only [residual, owns, Field.div_eq_mul_inv]
+  constructor
+  · intro hz
+    have d : f.1.1 ≠ 0 := by grind
+    have := Field.mul_inv_cancel d
+    exact ⟨d, by grind⟩
+  · rintro ⟨d, e⟩
+    have := Field.mul_inv_cancel d
+    grind
+
+theorem productZero (fs : List (Factor R)) (y : R)
+    (h : ∀ f ∈ fs, f.1.1 ≠ 0 ∨ f.1.2 ≠ 0) :
+    product y fs = 0 ↔ ∃ k, owns y fs k := by
+  induction fs with
+  | nil =>
+    simp only [product, owns]
+    grind
+  | cons f fs ih =>
+    have root := current f y fs (h _ List.mem_cons_self)
+    have tail := ih (fun q hq => h q (List.mem_cons_of_mem _ hq))
+    simp only [product]
+    constructor
+    · intro hz
+      by_cases e : residual f y = 0
+      · exact ⟨0, root.mp e⟩
+      · have pn : residual f y ^ (f.2 + 1) ≠ 0 :=
+          fun hp => e (Field.of_pow_eq_zero _ _ hp)
+        obtain ⟨k, hk⟩ := tail.mp ((Field.of_mul_eq_zero hz).resolve_left pn)
+        exact ⟨k+1, e, hk⟩
+    · rintro ⟨_ | k, hk⟩
+      · rw [root.mpr hk, Semiring.pow_succ, Semiring.mul_zero, Semiring.zero_mul]
+      · rw [tail.mpr ⟨k, hk.2⟩, Semiring.mul_zero]
+
+theorem uniqueOwner (fs : List (Factor R)) (y : R) (i j : Nat)
+    (h : ∀ f ∈ fs, f.1.1 ≠ 0 ∨ f.1.2 ≠ 0)
+    (a : owns y fs i) (b : owns y fs j) : i = j := by
+  induction fs generalizing i j with
+  | nil => exact False.elim a
+  | cons f fs ih =>
+    have root := current f y fs (h _ List.mem_cons_self)
+    cases i <;> cases j
+    · rfl
+    · exact False.elim (b.1 (root.mpr a))
+    · exact False.elim (a.1 (root.mpr b))
+    · exact congrArg Nat.succ
+        (ih _ _ (fun q hq => h q (List.mem_cons_of_mem _ hq)) a.2 b.2)
+
+theorem productCover (fs : List (Factor R)) (y c : R)
+    (h : ∀ f ∈ fs, f.1.1 ≠ 0 ∨ f.1.2 ≠ 0) :
+    c * product y fs = 0 ↔ c = 0 ∨ (c ≠ 0 ∧ ∃ k, owns y fs k) := by
+  rw [← productZero fs y h]
+  constructor
+  · intro he
+    have := Field.of_mul_eq_zero he
+    grind
+  · rintro (hc | ⟨_, hz⟩) <;> grind
+
+#print axioms productZero
+#print axioms uniqueOwner
+#print axioms productCover
+
 end Elimination
 
 end RustMath.Section

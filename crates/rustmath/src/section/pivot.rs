@@ -17,26 +17,76 @@ use std::collections::BTreeMap;
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Dependency {
     Bound,
-    Linear(usize),
+    Polynomial(usize, usize),
     Other,
 }
-use Dependency::{Bound, Linear, Other};
+use Dependency::{Bound, Other, Polynomial};
 
-fn application(op: Op, args: &[u32], known: &[Dependency]) -> Dependency {
+fn application(op: Op, args: &[u32], known: &[Dependency], terms: &[Term]) -> Dependency {
     let get = |i: u32| known[i as usize];
     if args.iter().all(|i| get(*i) == Bound) {
         return Bound;
     }
-    match (op, args) {
-        (Op::Negate, [i]) => get(*i),
-        (Op::Add | Op::Subtract | Op::Equal, [l, r]) => match (get(*l), get(*r)) {
-            (Bound, d) | (d, Bound) => d,
-            (d, f) if d == f => d,
-            _ => Other,
-        },
-        (Op::Multiply, [l, r]) if get(*l) == Bound => get(*r),
-        (Op::Multiply | Op::Divide, [l, r]) if get(*r) == Bound => get(*l),
+    let [l, r] = args else {
+        return if let (Op::Negate, [id]) = (op, args) {
+            get(*id)
+        } else {
+            Other
+        };
+    };
+    match (op, get(*l), get(*r)) {
+        (Op::Add | Op::Subtract | Op::Equal | Op::Multiply, Bound, d)
+        | (Op::Add | Op::Subtract | Op::Equal | Op::Multiply | Op::Divide, d, Bound) => d,
+        (Op::Add | Op::Subtract | Op::Equal, Polynomial(j, n), Polynomial(k, m)) if j == k => {
+            Polynomial(j, n.max(m))
+        }
+        (Op::Multiply, Polynomial(j, n), Polynomial(k, m)) if j == k => {
+            Polynomial(j, n.saturating_add(m))
+        }
+        (Op::Power, Polynomial(j, n), Bound) => {
+            if let Term::Number { decimal } = &terms[*r as usize]
+                && let Ok(p) = decimal.parse::<usize>()
+                && p > 0
+            {
+                return Polynomial(j, n.saturating_mul(p));
+            }
+            Other
+        }
         _ => Other,
+    }
+}
+
+fn dependencies(
+    terms: &[Term],
+    mut variable: impl FnMut(&str) -> Result<Dependency>,
+    b: &mut Budget,
+) -> Result<Vec<Dependency>> {
+    b.reserve(terms.len().saturating_mul(size_of::<Dependency>()))?;
+    let mut table = Vec::with_capacity(terms.len());
+    for term in terms {
+        b.work(1)?;
+        table.push(match term {
+            Term::Variable { name } => variable(name)?,
+            Term::Apply { op, args } => {
+                b.work(args.len() as u64)?;
+                application(*op, args, &table, terms)
+            }
+            _ => Bound,
+        });
+    }
+    Ok(table)
+}
+
+pub(super) fn degree(terms: &[Term], name: &str, row: usize, b: &mut Budget) -> Result<usize> {
+    let table = dependencies(
+        terms,
+        |v| Ok(if name == v { Polynomial(0, 1) } else { Bound }),
+        b,
+    )?;
+    let id = rows(terms)?.nth(row).ok_or(EQUALITIES)?;
+    match table[id] {
+        Polynomial(_, n) => Ok(n),
+        _ => Err(EQUALITIES),
     }
 }
 
@@ -47,27 +97,26 @@ fn choose(
     b: &mut Budget,
 ) -> Result<Option<(usize, Binding)>> {
     let terms = &request.input.terms;
-    b.reserve(terms.len().saturating_mul(size_of::<Dependency>()))?;
-    let mut table = Vec::with_capacity(terms.len());
-    for term in terms {
-        b.work(1)?;
-        let dep = match term {
-            Term::Variable { name } => {
-                let j = *columns.get(name.as_str()).ok_or(EQUALITIES)?;
-                if known[j] { Bound } else { Linear(j) }
-            }
-            Term::Apply { op, args } => {
-                b.work(args.len() as u64)?;
-                application(*op, args, &table)
-            }
-            _ => Bound,
-        };
-        table.push(dep);
-    }
+    let table = dependencies(
+        terms,
+        |name| {
+            let j = *columns.get(name).ok_or(EQUALITIES)?;
+            Ok(if known[j] { Bound } else { Polynomial(j, 1) })
+        },
+        b,
+    )?;
+    let mut candidate = None;
     let mut groups = BTreeMap::<usize, Vec<usize>>::new();
     for (row, i) in rows(terms)?.enumerate() {
         b.work(1)?;
-        let Linear(j) = table[i] else { continue };
+        let Polynomial(j, n) = table[i] else { continue };
+        if n > 1 {
+            let key = (n, j, row);
+            if candidate.is_none_or(|old| key < old) {
+                candidate = Some(key);
+            }
+            continue;
+        }
         let Term::Apply {
             op: Op::Equal,
             args,
@@ -92,7 +141,10 @@ fn choose(
     Ok(groups
         .into_iter()
         .max_by_key(|(j, rs)| (rs.len(), std::cmp::Reverse(*j)))
-        .map(|(column, rows)| (column, Binding::Linear { column, rows })))
+        .map(|(column, rows)| (column, Binding::Linear { column, rows }))
+        .or_else(|| {
+            candidate.map(|(_, column, row)| (column, Binding::Polynomial { column, row }))
+        }))
 }
 
 pub(super) fn plan(

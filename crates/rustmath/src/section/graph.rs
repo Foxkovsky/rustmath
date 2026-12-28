@@ -10,7 +10,7 @@ use math_cert::{
         section::{Binding, Projection, Side},
     },
 };
-use math_kernel::{Builder, Id, op};
+use math_kernel::{Id, op};
 use std::collections::{BTreeMap, VecDeque};
 
 pub(super) const EQUALITIES: Error =
@@ -219,47 +219,6 @@ pub(super) fn equation(expr: &Expr, row: usize, target: Side) -> Result<(Id, Id)
     })
 }
 
-/// Each right side refers to the same arena. Its imported symbol leaves
-/// are IDs of existing expressions, so repeated use does not unroll a DAG.
-pub(super) fn instantiate<'a>(
-    expr: &'a Expr,
-    names: &'a [String],
-    bindings: &[Binding],
-    arena: &mut Builder,
-    symbols: &mut BTreeMap<&'a str, Id>,
-    b: &mut Budget,
-) -> Result<(Id, Vec<super::cover::Probe>)> {
-    let mut probes = Vec::new();
-    for (i, binding) in bindings.iter().enumerate() {
-        b.work(1)?;
-        let (name, value) = match binding {
-            Binding::Explicit { row, target } => {
-                let (lhs, rhs) = equation(expr, *row, *target)?;
-                let name = expr.term(lhs)?.as_user().ok_or(EQUALITIES)?;
-                (name, arena.import_with(&expr.at(rhs)?, symbols, b)?)
-            }
-            Binding::Linear { column, rows } => {
-                let name = names[*column].as_str();
-                // A turn fixes the former parameter and makes this
-                // coordinate free, or constant on a deeper continuation.
-                if symbols.contains_key(name) {
-                    continue;
-                }
-                let (value, tests) = super::pivot::eliminate(expr, name, rows, arena, symbols, b)?;
-                b.reserve(2 * size_of::<super::cover::Probe>())?;
-                probes.push(super::cover::Probe {
-                    binding: i,
-                    column: *column,
-                    tests,
-                });
-                (name, value)
-            }
-        };
-        symbols.insert(name, value);
-    }
-    Ok((arena.import_with(expr, symbols, b)?, probes))
-}
-
 /// Print explicit definitions in source form. For a joint binding the
 /// recomputed quotient is valid only on the separate projection domain.
 pub(super) fn describe(
@@ -292,7 +251,9 @@ pub(super) fn describe(
                     crate::latex(&expr.at(r)?, b)?,
                 )
             }
-            Some(Binding::Linear { column, .. }) => quotient(*column, b)?,
+            Some(Binding::Linear { column, .. } | Binding::Polynomial { column, .. }) => {
+                quotient(*column, b)?
+            }
             None => quotient(if i >= report.coordinate { i + 1 } else { i }, b)?,
         };
         b.reserve((name.len() + rhs.len() + 3).saturating_mul(3))?;

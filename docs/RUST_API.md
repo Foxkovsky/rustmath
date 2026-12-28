@@ -203,6 +203,27 @@ counterexample with its chart index or the global bounds. A finite
 For example, the infimum of `x²+y²` on the same system under `y≥1` is
 one on both charts. Only the second contains a minimizer, `(0,1)`.
 
+For a row polynomial in one new coordinate the planner can also try
+a [complete linear split](ALGEBRA.md#complete-linear-splitting-over-a-rational-parameter).
+The same projection works for expanded equations. The following system
+gives three lines. At `x=0` the entire vertical line is required, so
+dividing away a power of `x` would lose a solution.
+
+```rust
+use rustmath::{Budget, Query, Session};
+let mut b = Budget::default();
+let r = Session::default().on_section(Query::solve("y=1"),
+    "x y^2=x^3", &["x","y"], &mut b)?;
+assert_eq!(r.conclusion().charts().len(), 3);
+assert_eq!(r.finite_solutions(&mut b)?.map(|v| v.len()), Some(3));
+# Ok::<(), rustmath::Error>(())
+```
+
+Multiple factors can meet at a point. Only the earliest eligible
+graph owns that point. A zero denominator on another graph has no
+effect there. Products and free fibers can nest. Unresolved factors
+prevent a complete answer along that orientation.
+
 All residual equations, competing definitions and unused coordinates
 restrict the graph. `SectionSpace::Graph` lists definitions in evaluation
 order. Direct assignments retain their original expression. Implicit

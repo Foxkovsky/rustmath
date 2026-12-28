@@ -31,7 +31,7 @@ impl Scalar {
         Ok(())
     }
 
-    fn checked(p: P, q: P, valid: Vec<bool>) -> Self {
+    pub(in crate::real) fn checked(p: P, q: P, valid: Vec<bool>) -> Self {
         if q.is_empty() || valid.iter().all(|v| !*v) {
             return Self {
                 p: vec![],

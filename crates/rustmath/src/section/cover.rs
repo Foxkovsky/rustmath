@@ -1,29 +1,26 @@
-//! Search for exceptional fibers on a checked cut grid. Test each row
-//! at zero and one independently of structural coefficient recovery.
-use super::{graph, project::Prepared};
+//! Enumerate siblings and freeze the prefix at each rational free fiber.
+use super::{
+    build::{Pick, Probe, ProbeKind},
+    graph,
+    project::Prepared,
+};
 use crate::{Budget, Error, Expr, Rational, Result, present::coefficient};
-use math_algebra::reduce;
+use math_algebra::{Fraction, reduce};
 use math_cert::{
     linear::Request,
     real::{
         Point, Term, Witness,
-        section::{Binding, Projection, Side},
+        section::{Binding, Choice, Projection, Side, Split},
     },
 };
-use math_kernel::Id;
 use std::collections::{BTreeMap, VecDeque};
-
-pub(super) struct Probe {
-    pub binding: usize,
-    pub column: usize,
-    pub tests: Vec<Id>,
-}
 
 pub(super) struct Start {
     pub parent: usize,
     pub binding: usize,
     pub coordinate: usize,
-    pub value: String,
+    pub choice: Choice,
+    pub prefix: Vec<Pick>,
     pub fixed: Vec<(usize, Rational)>,
 }
 
@@ -52,7 +49,9 @@ impl Search {
         for (i, binding) in bindings.iter().enumerate() {
             b.work(1)?;
             let name = match binding {
-                Binding::Linear { column, .. } => request.variables[*column].as_str(),
+                Binding::Linear { column, .. } | Binding::Polynomial { column, .. } => {
+                    request.variables[*column].as_str()
+                }
                 Binding::Explicit { row, target } => {
                     let (key, _) = graph::equation(equation, *row, *target)?;
                     equation.term(key)?.as_user().ok_or(graph::EQUALITIES)?
@@ -111,6 +110,71 @@ impl Search {
         Ok(())
     }
 
+    fn siblings(
+        &mut self,
+        chart: usize,
+        parent: Option<&Start>,
+        plan: &Prepared,
+        binding: usize,
+        prefix: &[Pick],
+        b: &mut Budget,
+    ) -> Result<()> {
+        let k = prefix.len() - 1;
+        let old = parent.map_or(&[][..], |s| s.fixed.as_slice());
+        for index in 1..prefix[k].product.factors.len() {
+            b.work((old.len() + prefix.len()) as u64)?;
+            b.reserve(
+                prefix.len().saturating_mul(size_of::<Pick>())
+                    + old.len().saturating_mul(192)
+                    + 2 * size_of::<Start>(),
+            )?;
+            let mut path = prefix.to_vec();
+            path[k].index = index;
+            self.pending.push_back(Start {
+                parent: chart,
+                binding,
+                coordinate: plan.coordinate,
+                choice: Choice::Factor { index },
+                fixed: old.to_vec(),
+                prefix: path,
+            });
+        }
+        Ok(())
+    }
+
+    fn fiber(
+        &mut self,
+        chart: usize,
+        plan: &Prepared,
+        p: &Probe,
+        text: &str,
+        q: &Rational,
+        b: &mut Budget,
+    ) -> Result<()> {
+        let system = plan.system.as_ref().ok_or(graph::EQUALITIES)?;
+        b.reserve((p.binding + 1).saturating_mul(192) + text.len() + 2 * size_of::<Start>())?;
+        let mut fixed = Vec::with_capacity(p.binding + 1);
+        for &(col, id) in &plan.trail.columns[..=p.binding] {
+            let v = reduce(&system.at(id)?, &plan.variable, b)?
+                .value(q, b)?
+                .ok_or(Error::Invariant(
+                    "undefined prefix at an exceptional parameter",
+                ))?;
+            fixed.push((col, v));
+        }
+        self.pending.push_back(Start {
+            parent: chart,
+            binding: p.binding,
+            coordinate: p.column,
+            choice: Choice::Fiber {
+                value: text.to_owned(),
+            },
+            fixed,
+            prefix: vec![],
+        });
+        Ok(())
+    }
+
     pub fn extend(
         &mut self,
         chart: usize,
@@ -119,9 +183,7 @@ impl Search {
         witness: &Witness,
         b: &mut Budget,
     ) -> Result<()> {
-        let Some(system) = &plan.system else {
-            return Err(graph::EQUALITIES);
-        };
+        let system = plan.system.as_ref().ok_or(graph::EQUALITIES)?;
         let name = plan.variable.as_str();
         let candidates = witness.points.iter().filter_map(|p| match p {
             Point::Rational { value } => Some(value),
@@ -132,49 +194,38 @@ impl Search {
         let mut roots = candidates
             .map(|text| Ok((text, coefficient(text, b)?)))
             .collect::<Result<Vec<_>>>()?;
-        let mut seen = start.map_or(0, |s| s.binding + 1);
-        for p in &plan.probes {
-            if p.binding < seen || roots.is_empty() {
-                continue;
+        let resume = start.map_or(0, |s| s.binding + 1);
+        let mut seen = 0;
+        let mut prefix = Vec::new();
+        for p in &plan.trail.probes {
+            if let ProbeKind::Product { pick, .. } = &p.kind {
+                b.reserve(2 * size_of::<Pick>())?;
+                prefix.push(pick.clone());
+                if p.binding >= resume {
+                    self.siblings(chart, start, plan, p.binding, &prefix, b)?;
+                }
             }
-
-            b.reserve(
-                p.tests
-                    .len()
-                    .saturating_mul(size_of::<math_algebra::Fraction>()),
-            )?;
-            let mut tests = Vec::with_capacity(p.tests.len());
-            for &id in &p.tests {
-                tests.push(reduce(&system.at(id)?, name, b)?);
+            if roots.is_empty() {
+                continue;
             }
             self.restrict(&mut roots, system, name, seen..=p.binding, b)?;
             seen = p.binding + 1;
+            let tests = p.components(system, name, b)?;
             retain(
                 &mut roots,
                 |(text, q), b| {
-                    for t in &tests {
-                        if !t.value(q, b)?.is_some_and(|v| v.is_zero()) {
-                            return Ok(true);
+                    if p.binding >= resume && p.free(&tests, q, b)? {
+                        self.fiber(chart, plan, p, text, q, b)?;
+                        return Ok(false);
+                    }
+                    if let ProbeKind::Product { exclude, .. } = &p.kind {
+                        for poly in exclude {
+                            if poly.eval(q, b)?.is_zero() {
+                                return Ok(false);
+                            }
                         }
                     }
-                    let previous = start.map_or(&[][..], |s| s.fixed.as_slice());
-                    b.reserve(
-                        (previous.len() + 1)
-                            .saturating_mul(192)
-                            .saturating_add(text.len()),
-                    )?;
-                    b.work(previous.len() as u64)?;
-                    let mut fixed = Vec::with_capacity(previous.len() + 1);
-                    fixed.extend_from_slice(previous);
-                    fixed.push((plan.coordinate, q.clone()));
-                    self.pending.push_back(Start {
-                        parent: chart,
-                        binding: p.binding,
-                        coordinate: p.column,
-                        value: (*text).clone(),
-                        fixed,
-                    });
-                    Ok(false)
+                    Ok(true)
                 },
                 b,
             )?;
@@ -183,6 +234,33 @@ impl Search {
     }
 }
 
+impl Probe {
+    fn components(&self, system: &Expr, name: &str, b: &mut Budget) -> Result<Vec<Fraction>> {
+        let ProbeKind::Linear(tests) = &self.kind else {
+            return Ok(vec![]);
+        };
+        b.reserve(tests.len().saturating_mul(size_of::<Fraction>()))?;
+        tests
+            .iter()
+            .map(|&id| Ok(reduce(&system.at(id)?, name, b)?))
+            .collect()
+    }
+    fn free(&self, tests: &[Fraction], q: &Rational, b: &mut Budget) -> Result<bool> {
+        if let ProbeKind::Product { pick, .. } = &self.kind {
+            return Ok(pick
+                .product
+                .coefficient
+                .value(q, b)?
+                .is_some_and(|v| v.is_zero()));
+        }
+        for f in tests {
+            if !f.value(q, b)?.is_some_and(|v| v.is_zero()) {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+}
 fn retain<T>(
     items: &mut Vec<T>,
     mut test: impl FnMut(&T, &mut Budget) -> Result<bool>,
@@ -206,14 +284,35 @@ pub(super) struct Proposal<'a> {
     pub inputs: &'a [Expr],
 }
 
+pub(super) struct Evidence {
+    projection: Projection,
+    witness: Witness,
+    claim: super::Claim,
+    branches: Vec<math_cert::real::section::Branch>,
+    splits: Vec<Split>,
+}
+impl Evidence {
+    pub fn bind(self, request: super::Request) -> super::Certificate {
+        super::Certificate {
+            version: math_cert::real::VERSION,
+            request,
+            projection: self.projection,
+            witness: self.witness,
+            claim: self.claim,
+            branches: self.branches,
+            splits: self.splits,
+        }
+    }
+}
+
 impl Proposal<'_> {
     pub fn evidence(
         &self,
-        request: super::Request,
+        request: &super::Request,
         projection: Projection,
         multi: bool,
         b: &mut Budget,
-    ) -> Result<super::Certificate> {
+    ) -> Result<Evidence> {
         let root = super::project::substitute(
             self.source,
             &request.system,
@@ -244,15 +343,15 @@ impl Proposal<'_> {
                 branches.push(math_cert::real::section::Branch {
                     parent: seed.parent,
                     binding: seed.binding,
-                    value: seed.value,
+                    choice: seed.choice,
+                    splits: plan.trail.splits,
                     witness: evidence,
                     claim: result,
                 });
             }
         }
-        Ok(super::Certificate {
-            version: math_cert::real::VERSION,
-            request,
+        Ok(Evidence {
+            splits: root.trail.splits,
             projection,
             witness,
             claim,

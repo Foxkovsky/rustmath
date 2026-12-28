@@ -220,7 +220,7 @@ fn property(key: &str, tool: &str) -> Value {
         "session" => text("Explicit session handle issued by this process"),
         "snapshot" => text("Snapshot handle for fork, restore or close"),
         "section" => text(
-            "LaTeX equality, cases or an affine augmented matrix. Assignments and jointly linear rows can define one or more disjoint rational graphs. At a rational exceptional point the next variable becomes free. Each chart has its own coordinate and domain. Global decisions and bounds use every chart.",
+            "LaTeX equality, cases or an affine augmented matrix. Use assignments, jointly linear rows or complete polynomial splits into rational graphs. At a rational exceptional point the next variable becomes free. Each chart has its own coordinate and domain. Global decisions and bounds use every chart.",
         ),
         "variables" => json!({"type":"array","minItems":1,"uniqueItems":true,
             "items":text("One free name in LaTeX"),

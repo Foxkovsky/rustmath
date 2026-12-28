@@ -48,7 +48,7 @@ pub enum Side {
     Right,
 }
 
-/// A projection recipe identifies original rows, never computed coefficients.
+/// A projection recipe identifies original rows. Product evidence is local to each chart.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Binding {
@@ -56,6 +56,8 @@ pub enum Binding {
     Explicit { row: usize, target: Side },
     /// Eliminate one coordinate using jointly affine rows.
     Linear { column: usize, rows: Vec<usize> },
+    /// Use a complete product identity in one new coordinate.
+    Polynomial { column: usize, row: usize },
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -71,9 +73,35 @@ pub enum Projection {
     },
 }
 
-/// Recomputed coefficients, constant first. Only the joint domain licenses
+/// One factor is denominator(t) y - numerator(t). Its two polynomials
+/// must be coprime. A zero denominator therefore excludes this graph at t.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Factor {
+    pub numerator: Vec<String>,
+    pub denominator: Vec<String>,
+    pub multiplicity: usize,
+}
+
+/// A candidate identity. The coefficient includes any vertical content.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Split {
+    pub coefficient: Coordinate,
+    pub factors: Vec<Factor>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum Choice {
+    Fiber { value: String },
+    Factor { index: usize },
+}
+
+/// Rational coefficients, constant first. Only the joint domain licenses
 /// evaluation. A component can have holes invisible in this quotient.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Coordinate {
     pub numerator: Vec<String>,
     pub denominator: Vec<String>,
@@ -85,13 +113,15 @@ pub struct Certificate {
     pub version: u32,
     pub request: Request,
     pub projection: Projection,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub splits: Vec<Split>,
     pub witness: Witness,
     pub claim: Claim,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub branches: Vec<Branch>,
 }
 
-/// One required change of parameter in breadth-first order. The root
+/// One required continuation in breadth-first order. The root
 /// chart is zero. Every additional chart has a unique earlier parent.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -99,8 +129,10 @@ pub struct Branch {
     pub parent: usize,
     /// Position in the common ordered list of bindings.
     pub binding: usize,
-    /// Canonical rational in the parent's original coordinate.
-    pub value: String,
+    pub choice: Choice,
+    /// Product witnesses for the new suffix only.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub splits: Vec<Split>,
     pub witness: Witness,
     pub claim: Claim,
 }

@@ -381,6 +381,20 @@ finite list follows chart order and increasing local coordinate within
 each chart. Preserve the entire `certificate`, including `branches`, for
 replay. A missing branch invalidates the proof.
 
+A polynomial can split into several graphs on the **same** coordinate.
+For instance, this `solve` call returns `(-1,1)` and `(1,1)` from the
+two ordinary lines and `(0,1)` from the vertical line.
+
+```json
+{"expression":"y=1","section":"x y^2=x^3","variables":["x","y"],"detail":"proof"}
+```
+
+Read all charts, even those with the same `coordinate`. The server
+assigns an intersection to one chart only. In the proof each `splits`
+entry describes the whole product for a new binding. A branch choice
+identifies a sibling factor or a free fiber. Do not remove an empty
+chart from the proof. Its emptiness can be essential to coverage.
+
 ## Reviewing mistakes
 
 For `verify_step` and `verify_chain`, `review` accepts `validate` (default),

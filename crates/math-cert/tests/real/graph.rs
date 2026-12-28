@@ -19,6 +19,7 @@ fn left(row: usize) -> Binding {
 }
 fn proof(names: &[&str], input: Program, bindings: Vec<Binding>, witness: Witness) -> Certificate {
     Certificate {
+        splits: Vec::new(),
         branches: Vec::new(),
         version: VERSION,
         request: Request {
@@ -356,7 +357,7 @@ fn the_vertical_line_is_mandatory_even_if_the_question_does_not_read_y() -> Resu
     assert_eq!(check(&c), Err(CertError::IncompleteCasePartition));
     let mut json = serde_json::json!(c);
     json["branches"] = serde_json::json!([{
-        "parent":0,"binding":0,"value":"0",
+        "parent":0,"binding":0,"choice":{"kind":"fiber","value":"0"},
         "witness":witness(&["1"],&[]),
         "claim":Claim::Real{decision:Decision::Established}
     }]);
@@ -367,3 +368,6 @@ fn the_vertical_line_is_mandatory_even_if_the_question_does_not_read_y() -> Resu
 
 #[path = "cover.rs"]
 mod cover;
+
+#[path = "products.rs"]
+mod products;

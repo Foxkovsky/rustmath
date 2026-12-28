@@ -1,8 +1,8 @@
-//! Each branch is the unique continuation at a simultaneous zero on
-//! the parent chart. Enqueue all of them before reading any child proof.
+//! The parent generates every required continuation before the checker
+//! reads the child witnesses. Branch identifiers follow this exact order.
 use super::{
     CertError, Certificate, Chart, Claim, Decision, Line, Meter, Projection, Q, Report, Result,
-    Summary, Task, affine, bounds, check_goal, graph, rational,
+    Summary, Task, affine, bounds, check_goal, graph,
 };
 use crate::real::image::Selected;
 use std::collections::VecDeque;
@@ -14,25 +14,25 @@ pub(super) fn verify(c: &Certificate, m: &mut Meter<'_>) -> Result<Report> {
     let system = &c.request.system;
     let mut pending = VecDeque::<(usize, graph::Start<'_>)>::new();
     for index in 0..n {
-        let start = if index == 0 {
-            None
+        let (start, splits) = if index == 0 {
+            (None, &c.splits)
         } else {
+            let turn = &c.branches[index - 1];
             let (parent, seed) = pending
                 .pop_front()
                 .ok_or(CertError::IncompleteCasePartition)?;
-            let turn = &c.branches[index - 1];
-            if turn.parent != parent
-                || turn.binding != seed.binding
-                || rational(&turn.value, m)? != seed.value
-            {
+            if turn.parent != parent || turn.binding != seed.binding || turn.choice != seed.choice {
                 return Err(CertError::IncompleteCasePartition);
             }
-            Some(seed)
+            (Some(seed), &turn.splits)
         };
         let (witness, claim) = c.chart(index).ok_or(CertError::InvalidTargetArity)?;
         let line = Line::check(witness, m)?;
         let (coordinate, axis, graph) = match &c.projection {
             Projection::Affine { space, rank } => {
+                if !splits.is_empty() {
+                    return Err(CertError::RouteMismatch);
+                }
                 let (j, axis) = affine(system, space, rank, m)?;
                 (j, axis, None)
             }
@@ -41,7 +41,7 @@ pub(super) fn verify(c: &Certificate, m: &mut Meter<'_>) -> Result<Report> {
                 bindings,
             } => {
                 let j = start.as_ref().map_or(*coordinate, |s| s.coordinate);
-                let projection = graph::check(system, j, bindings, start, &line, m)?;
+                let projection = graph::check(system, j, bindings, start, splits, &line, m)?;
                 if pending.len().saturating_add(projection.children.len()) > n - index - 1 {
                     return Err(CertError::IncompleteCasePartition);
                 }
