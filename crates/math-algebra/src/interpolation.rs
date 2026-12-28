@@ -20,21 +20,7 @@ pub fn split_samples(values: &[Fraction], b: &mut Budget) -> Result<Option<Graph
     if values.is_empty() {
         return Err(Error::Unsupported("missing interpolation samples"));
     }
-    b.work(values.len() as u64)?;
-    b.reserve(values.len().saturating_mul(size_of::<Poly>()))?;
-    let mut denominator = Poly::one();
-    for sample in values {
-        let d = sample.denominator();
-        if *d != denominator && !d.is_one() {
-            let g = d.gcd(&denominator, b)?;
-            denominator = denominator.mul(&d.exact_div(&g, b)?, b)?;
-        }
-    }
-    let mut f = Vec::with_capacity(values.len());
-    for sample in values {
-        let q = denominator.exact_div(sample.denominator(), b)?;
-        f.push(sample.numerator().mul(&q, b)?);
-    }
+    let (mut f, denominator) = crate::rational::clear_denominators(values, b)?;
     interpolate(&mut f, b)?;
     let Some(split) = split_graphs(&f, b)? else {
         return Ok(None);

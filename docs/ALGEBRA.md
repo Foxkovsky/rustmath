@@ -193,6 +193,85 @@ consumer of a subexpression can reuse its map. The original form of
 each input is independently checked using dense coefficient vectors in
 [the affine replay kernel](CERTIFICATES.md#version-2-affine-spaces).
 
+## Polynomial matrices over a parameter
+
+`polynomial_reduce` accepts any rectangular polynomial matrix with a
+designated coefficient width. Extra columns are right-hand sides. Sweep
+the coefficient columns in order, skipping those that have no remaining
+pivot. After exchanging whole rows, update each entry strictly below and
+to the right of pivot `k` by the
+[fraction-free elimination recurrence](https://arxiv.org/abs/1603.03565)
+
+```text
+(pivot × entry[i,j] − entry[i,k] × entry[k,j]) / previous_pivot
+```
+
+Start the previous pivot at one. Check every polynomial division for
+zero remainder. Let `I` be the selected original row indices in pivot
+order, `J` the pivot columns, `M = A[I,J]`, and `D = det M` the final
+pivot. The empty minor equals one. Back substitution in the upper
+triangular block, with right-hand sides multiplied by `D`, produces
+polynomials by the adjugate identity. In the first `r = |J|` rows the
+result `[R | T]` satisfies
+
+```text
+M R = D A[I,:]     M T = D B[I,:]     R[:,J] = D Iᵣ
+A[:,J] R = D A     E = D B[L,:] − A[L,J] T
+```
+
+Here `L` denotes the remaining rows in elimination order and `E` is
+their block of residuals. Off the zeros of `D` this gives rank `r`,
+an exact consistency test per right-hand side and all values of the
+pivot variables in terms of the free columns. Zeros of intermediate
+pivots impose no restriction on these final identities. At zeros of `D`
+respecialize the **original** equations, even if all residuals vanish.
+
+### Exact rank changes
+
+`polynomial_rank` returns the generic rank and the monic gcd of all
+maximal nonzero minors. A single such minor can have extra roots.
+To find the gcd without listing minors, use
+[weak Popov reduction](https://doi.org/10.1016/S0747-7171(02)00139-6).
+If two rows attain their maximum degree in the same rightmost position,
+subtract a monomial multiple of the shorter from the longer to cancel
+that leading term. Each step strictly decreases the pair of degree and
+position in the modified row. Nonzero rows with distinct final positions
+are independent, as the largest leading pair in any polynomial combination
+cannot cancel.
+
+Each operation is invertible over `Q[t]` and preserves the ideal generated
+by all minors of a fixed size. Remove zero rows, transpose and compress
+again if needed. The determinant of the resulting square matrix generates
+the ideal of maximal minors. Its monic associate vanishes precisely where
+the rank drops. For instance `[t, t−1]` has rank one everywhere.
+
+### Polynomial left multipliers
+
+For a rectangular `A(t)` with full column rank over `Q(t)`,
+`polynomial_left_inverse` produces a polynomial matrix `W` and a nonzero
+monic polynomial `d` satisfying `W A = d I`. Specialization requires the
+common domain of all original entries.
+
+Clear denominators by a diagonal row scale `L`. Factor each column's
+content to obtain `L A = P diag(c)`. For a tall matrix, compress `P` to
+a square row basis `S P` as above. Invert this basis by reducing it
+with an appended identity, giving `U S P = D I`. Apply the saved row
+operations in reverse as column operations on `U` to obtain `U S` without
+storing a square transformation of the original height. With `C` the
+lcm of the column contents, return
+
+```text
+W = diag(C / c) U S L          d = C D
+```
+
+Divide the scale and **all** multiplier entries by their joint polynomial
+gcd, then rescale them by the same rational constant. For `A x = b` every
+solution satisfies `d x = W b`. At a zero of `d` a nonzero component of
+`W b` rules out any solution. If all vanish, inspect the original
+equations there. Canceling a factor of `d` and `W b` alone can lose an
+entire line of solutions. A rank-deficient matrix over `Q(t)` yields no
+left multiplier. It may still define a consistent system.
+
 ## Row reduction and determinant
 
 The same column stream gives the unique reduced row echelon form.

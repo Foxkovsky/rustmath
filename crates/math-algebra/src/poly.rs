@@ -142,6 +142,32 @@ impl Poly {
         }
         Ok(out)
     }
+    /// Subtract a monomial multiple without materializing its zero prefix.
+    pub(crate) fn sub_multiple(
+        &self,
+        rhs: &Self,
+        factor: &Q,
+        shift: usize,
+        b: &mut Budget,
+    ) -> Result<Self> {
+        if rhs.is_zero() || factor.is_zero() {
+            return Ok(self.clone());
+        }
+        let n = self
+            .0
+            .len()
+            .max(shift.checked_add(rhs.0.len()).ok_or(Resource::Memory)?);
+        storage(n, b)?;
+        let mut v = Vec::with_capacity(n);
+        v.extend_from_slice(&self.0);
+        v.resize(n, Q::zero());
+        for (z, r) in v[shift..].iter_mut().zip(rhs.0.iter()) {
+            if !r.is_zero() {
+                *z = z.sub(&factor.mul(r, b)?, b)?;
+            }
+        }
+        Ok(Self::from_coefficients(v))
+    }
     pub fn div_rem(&self, other: &Self, b: &mut Budget) -> Result<(Self, Self)> {
         let d = other.leading().ok_or(Error::DivisionByZero)?;
         if self.0.len() < other.0.len() {

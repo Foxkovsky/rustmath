@@ -177,3 +177,28 @@ impl Fraction {
         .normalize(b)
     }
 }
+
+/// Lift values with one common polynomial denominator. The caller must
+/// preserve restrictions at all original holes and poles separately.
+pub(crate) fn clear_denominators(values: &[Fraction], b: &mut Budget) -> Result<(Vec<Poly>, Poly)> {
+    b.work(values.len() as u64)?;
+    b.reserve(values.len().saturating_mul(size_of::<Poly>()))?;
+    let mut denominator = Poly::one();
+    for sample in values {
+        let d = sample.denominator();
+        if *d != denominator && !d.is_one() {
+            let g = d.gcd(&denominator, b)?;
+            denominator = denominator.mul(&d.exact_div(&g, b)?, b)?;
+        }
+    }
+    let mut f = Vec::with_capacity(values.len());
+    for sample in values {
+        if &denominator == sample.denominator() {
+            f.push(sample.numerator().clone());
+        } else {
+            let q = denominator.exact_div(sample.denominator(), b)?;
+            f.push(sample.numerator().mul(&q, b)?);
+        }
+    }
+    Ok((f, denominator))
+}

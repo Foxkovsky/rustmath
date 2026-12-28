@@ -119,6 +119,41 @@ and a separate replay including decoding took 408 ms. The producing
 request charged 7,433,971 operations and 171,555,437 bytes. These figures
 describe one sample and depend strongly on coefficient sizes.
 
+## Polynomial matrices over a parameter
+
+An exact SymPy comparison over `Q[t]` used seed `0x4413D93` for 2,400
+systems with one to seven rows and columns, and zero to three extra
+right-hand sides. The set included 1,256 deficient matrices, 1,013
+wide matrices and 1,250 cases with row permutations. Compare the selected
+minor in pivot order, pivot columns and all 51,321 entries of the
+[row identities](ALGEBRA.md#polynomial-matrices-over-a-parameter).
+The rank divisor was checked against diagonal matrices mixed by elementary
+polynomial row and column additions, or by enumerating maximal minors
+with independent cofactor expansion. In 554 cases the selected minor
+had higher degree than the divisor. All checks passed.
+
+For `polynomial_left_inverse`, seed `0x1630C15` produced 1,600 matrices
+with one to five columns and up to ten rows. Of these, 943 were tall,
+1,071 used varying denominators and 273 lacked full column rank. For
+346 unstructured cases use the determinant of the cleared matrix or
+its Gram matrix. For the others use the known diagonal before polynomial
+row and column mixing. Check the multiplier identity in 12,864 positions,
+joint primitivity and the real zero sets after removing input poles by
+square-free gcd and exact root counting. All matched, including 2,711
+exceptional values counted across cases.
+
+On the same release profile, replacing fraction-free Gauss–Jordan on
+the Gram matrix with row compression and triangular solves changed the
+95th percentile of construction time from 20.13 ms to 1.31 ms. Peak
+charged bytes fell from 102,007,484 to 4,577,842. These are cumulative
+budget charges, separate from resident memory. A further 36 matrices
+of sizes up to 24 by 12 went from five budget failures to none, with
+43,888,872 peak charged bytes. Another 45 cases used a unit triangular
+matrix with `−(1+t)^k` directly above the diagonal, its tall extension by
+dense polynomial multiples, or an identity with redundant dense rows.
+Trying shorter rows first and checking columns for units cut 13 budget
+failures to zero. The largest required inverse degree was 105.
+
 ## Real root isolation
 
 Seed `0x15A5D3C` covered 1,356 lists of polynomials. These included
