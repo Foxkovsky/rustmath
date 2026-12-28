@@ -1,4 +1,4 @@
-//! Determinant, rational-root and expression helpers for parametric systems.
+//! Rational-root and expression helpers for parametric systems.
 
 use crate::ast::{Expr, Guard, MAX_EXPR_NODES, RelOp, SymbolId, Unsupported};
 use crate::canon::canon;
@@ -9,38 +9,6 @@ use crate::poly::rational::extract_rational;
 use crate::poly::unipoly::UniPoly;
 
 use super::poly_extract::rat_expr;
-
-pub(super) fn det_matrix(matrix: &[Vec<UniPoly>]) -> Result<UniPoly, Unsupported> {
-    let size = matrix.len();
-    if size == 0 {
-        return Ok(UniPoly::one());
-    }
-    if matrix.iter().any(|row| row.len() != size) {
-        return Err(Unsupported::OutOfScope("invalid_system_matrix"));
-    }
-    if size == 1 {
-        return Ok(matrix[0][0].clone());
-    }
-    let mut total = UniPoly::zero();
-    for column in 0..size {
-        let minor = matrix[1..]
-            .iter()
-            .map(|row| {
-                row.iter()
-                    .enumerate()
-                    .filter(|(index, _)| *index != column)
-                    .map(|(_, value)| value.clone())
-                    .collect::<Vec<_>>()
-            })
-            .collect::<Vec<_>>();
-        let sign = if column.is_multiple_of(2) { 1 } else { -1 };
-        let term = matrix[0][column]
-            .checked_mul(&det_matrix(&minor)?)?
-            .checked_scale(&Rat::from_i64(sign))?;
-        total = total.checked_add(&term)?;
-    }
-    Ok(total)
-}
 
 /// Extracts sorted distinct rational roots and verifies the remaining factor has no real roots.
 pub(super) fn split_rational_roots(determinant: &UniPoly) -> Result<Vec<Rat>, Unsupported> {
@@ -129,16 +97,4 @@ pub(super) fn root_guard(op: RelOp, param: &SymbolId, root: &Rat) -> Result<Guar
         rat_expr(&root.neg_val()),
     ]))?;
     Ok(Guard::new(op, lhs))
-}
-
-pub(super) fn replaced(
-    matrix: &[Vec<UniPoly>],
-    rhs: &[UniPoly],
-    column: usize,
-) -> Vec<Vec<UniPoly>> {
-    let mut replaced = matrix.to_vec();
-    for (row, value) in rhs.iter().enumerate() {
-        replaced[row][column] = value.clone();
-    }
-    replaced
 }

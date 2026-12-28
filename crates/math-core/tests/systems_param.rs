@@ -294,3 +294,6 @@ mod trace;
 
 #[path = "systems_param/shifted.rs"]
 mod shifted;
+
+#[path = "systems_param/rectangular.rs"]
+mod rectangular;

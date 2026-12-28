@@ -468,6 +468,32 @@ derivative requests remained unknown. None exposed a value in those
 derivatives and compared the retained domains on 3,024 cells.
 All 14,784 changes to claims, guards and evidence were rejected.
 
+## Rectangular systems in the legacy engine
+
+Starting from `b333bd9c`, replacing repeated determinant expansion,
+a separate singular solver and redundant verification paths reduced
+`math-core/src` from 416,179 to 415,828 lines. The reference archive
+retained all 7,941 outcomes, including 6,758 accepted by the historical
+verifier. Those checks use the historical confidence policy.
+
+An independent family started with a rectangular diagonal and exact
+right-hand sides. Polynomial factors vanish at known parameter values.
+Invertible row and column additions hide the diagonal. Shapes range from
+two to four equations and two to four unknowns, with equal counts of
+square, tall and wide systems. Seed `0x5C0C7DE` gave 237 verified answers
+before migration and 720 after, out of 720. A second seed `0x2796C10`
+with parameter-dependent row additions gave 347 before and 1,080 after,
+out of 1,080. All earlier successes were retained.
+
+Interpret every displayed answer over a rational function field in
+SymPy. Collect all real zeros of guards, denominators, diagonal entries
+and residual conditions. Check the unique active answer at each root
+and symbolically elsewhere. Compare the number of free coordinates and
+consistency with the known diagonal, then substitute all assignments back
+into the mixed equations. Across both builds the comparison covered 6,690
+cases and 16,357 row identities. This family deliberately uses rational
+exceptional parameters.
+
 ## Parameter extrema in the legacy engine
 
 Replacing four paths for quadratic constraints reduced `math-core` from

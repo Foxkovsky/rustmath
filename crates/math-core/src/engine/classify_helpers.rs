@@ -338,7 +338,7 @@ pub(crate) fn classify_system(
         return Err(Unsupported::OutOfScope("systems_over_3x3: M4"));
     }
     match params.len() {
-        1.. if equations.len() != unknowns.len()
+        2.. if equations.len() != unknowns.len()
             && !(params.len() == 2 && equations.len() == 2 && unknowns.len() == 1) =>
         {
             Err(Unsupported::OutOfScope("non_square_parametric_system"))

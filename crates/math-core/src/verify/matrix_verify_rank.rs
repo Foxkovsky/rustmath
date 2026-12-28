@@ -89,7 +89,7 @@ fn submatrices(matrix: &Matrix, size: usize) -> Vec<Matrix> {
     out
 }
 
-fn combinations(total: usize, size: usize) -> Vec<Vec<usize>> {
+pub(super) fn combinations(total: usize, size: usize) -> Vec<Vec<usize>> {
     if size == 0 {
         return vec![Vec::new()];
     }

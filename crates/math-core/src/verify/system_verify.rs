@@ -110,8 +110,7 @@ fn no_solution_inner(ctx: &VerificationContext<'_>) -> Result<(), VerifyFailure>
         return super::super::system_recip::check(ctx).ok_or(VerifyFailure::NoSolutionUnproved);
     };
     if system.symbolic {
-        if super::super::system_verify_param::inconsistent_pair(ctx.active_domain, &system.rows)
-            || super::super::system_verify_param::symbolic_inconsistent_const_matrix(ctx.active_domain, &system.rows)
+        if super::super::system_verify_param::inconsistent(ctx.active_domain, &system.rows)
         {
             return Ok(());
         }
@@ -204,32 +203,11 @@ fn symbolic_rank(
     system: &System,
     free_vars: &[SymbolId],
 ) -> Result<(), VerifyFailure> {
-    // The verified graph over all free variables provides the matching upper bound on rank.
-    if system.vars.len()==free_vars.len() {
-        // With no assignments, the residuals were zero identically in all unknowns.
-        return Ok(());
-    }
-    if system.vars.len()==free_vars.len()+1 {
-        let pivot=system.vars.iter().position(|v|!free_vars.contains(v)).ok_or(VerifyFailure::SystemRankMismatch)?;
-        return system.rows.iter().any(|(row,_)|nonzero(domain, &row[pivot])).then_some(()).ok_or(VerifyFailure::SystemRankMismatch)
-    }
-    if !free_vars.is_empty() {
-        let pivot_cols: Vec<usize> = system.vars.iter().enumerate()
-            .filter(|(_, v)| !free_vars.contains(v))
-            .map(|(i, _)| i)
-            .collect();
-        return super::super::system_verify_param::symbolic_rank_general(
-            domain, &system.rows, &pivot_cols, determinant,
-        ).then_some(()).ok_or(VerifyFailure::SystemRankMismatch);
-    }
-    if system.rows.len() != system.vars.len() || system.vars.len() > 4 {
-        return Err(VerifyFailure::SystemRankMismatch);
-    }
-    let matrix = system.rows.iter().map(|(coeffs, _)| coeffs.clone()).collect::<Vec<_>>();
-    let determinant = determinant(&matrix).ok_or(VerifyFailure::SystemRankMismatch)?;
-    nonzero(domain, &determinant)
-        .then_some(())
-        .ok_or(VerifyFailure::SystemRankMismatch)
+    let pivots: Vec<_> = system.vars.iter().enumerate()
+        .filter_map(|(i, v)| (!free_vars.contains(v)).then_some(i))
+        .collect();
+    super::super::system_verify_param::independent(domain, &system.rows, &pivots)
+        .then_some(()).ok_or(VerifyFailure::SystemRankMismatch)
 }
 pub(crate) fn linear_determinant(problem: &Expr, vars: &[SymbolId]) -> Option<MultiPoly> {
     if !(2..=4).contains(&vars.len()) {return None;}

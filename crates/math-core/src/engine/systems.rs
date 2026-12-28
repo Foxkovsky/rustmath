@@ -4,7 +4,7 @@
 //! reduction and renders intermediate systems as `Expr::System`
 //! values. Every emitted step is re-checked independently by `verify`.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use crate::ast::{
     Answer, BaseSet, Completeness, Expr, MethodId, Obligation, PhaseId, RelOp, SymbolId,
@@ -237,42 +237,48 @@ pub(crate) fn solved_system(vars: &[SymbolId], values: &[Rat]) -> Expr {
 
 /// Builds the canonical `SystemSolution` answer from a reduced system.
 pub(crate) fn solution_answer(vars: &[SymbolId], reduced: &Rref) -> Result<Answer, Unsupported> {
-    let count = vars.len();
-    let pivots = reduced.pivots.iter().copied().collect::<BTreeSet<_>>();
-    let free_vars = vars
-        .iter()
-        .enumerate()
-        .filter(|(index, _)| !pivots.contains(index))
-        .map(|(_, var)| var.clone())
-        .collect::<Vec<_>>();
-    let mut assignments = BTreeMap::new();
-    for (row, &column) in reduced.pivots.iter().enumerate() {
-        let rhs = &reduced.matrix[row][count];
-        let mut terms = Vec::new();
-        if !rhs.is_zero() {
-            terms.push(rat_expr(rhs));
-        }
-        for index in 0..count {
-            if pivots.contains(&index) {
-                continue;
-            }
-            let coefficient = reduced.matrix[row][index].neg_val();
-            if coefficient.is_zero() {
-                continue;
-            }
-            let term = Expr::Symbol(vars[index].clone());
-            terms.push(if coefficient.is_one() {
-                term
+    render_solution(vars, &reduced.pivots, |row, col| {
+        let v = &reduced.matrix[row][col];
+        Ok((!v.is_zero()).then(|| {
+            if col == vars.len() {
+                rat_expr(v)
             } else {
-                Expr::mul(vec![rat_expr(&coefficient), term])
-            });
+                rat_expr(&v.neg_val())
+            }
+        }))
+    })
+}
+
+/// The callback supplies the constant and the signed coefficients of
+/// free variables, with missing terms representing exact zeros.
+pub(super) fn render_solution(
+    vars: &[SymbolId],
+    pivots: &[usize],
+    mut term: impl FnMut(usize, usize) -> Result<Option<Expr>, Unsupported>,
+) -> Result<Answer, Unsupported> {
+    let free: Vec<_> = (0..vars.len()).filter(|i| !pivots.contains(i)).collect();
+    let mut assignments = BTreeMap::new();
+    for (row, &column) in pivots.iter().enumerate() {
+        let mut terms = Vec::new();
+        if let Some(value) = term(row, vars.len())? {
+            terms.push(value);
+        }
+        for &i in &free {
+            if let Some(coefficient) = term(row, i)? {
+                let var = Expr::Symbol(vars[i].clone());
+                terms.push(if coefficient == Expr::int(1) {
+                    var
+                } else {
+                    Expr::mul(vec![coefficient, var])
+                });
+            }
         }
         let value = crate::canon::canon(&sum_expr(terms))?;
         assignments.insert(vars[column].clone(), value);
     }
     Ok(Answer::SystemSolution {
         assignments,
-        free_vars,
+        free_vars: free.into_iter().map(|i| vars[i].clone()).collect(),
         completeness: Completeness::Complete,
     })
 }

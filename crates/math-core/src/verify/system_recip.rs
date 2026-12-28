@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use super::alg_systems_v43_verify::{extract_recip_matrix_tcb, minors};
 use super::obligations::VerificationContext;
 use super::sym_surd::{nonzero, sym_expr, zero_constraints};
-use super::system_verify_param::{implied_row, inconsistent_pair};
+use super::system_verify_param::{implied_row, inconsistent};
 use super::zero_simplify::poly_zero_mod;
 use super::{answer_domain, domain_check_imply, param_partition, param_verify};
 use crate::ast::{
@@ -76,7 +76,7 @@ impl<'a> Pair<'a> {
     }
 
     fn impossible(&self) -> bool {
-        inconsistent_pair(self.domain, &self.rows) || self.forces_zero()
+        inconsistent(self.domain, &self.rows) || self.forces_zero()
     }
 
     fn forces_zero(&self) -> bool {
@@ -201,7 +201,7 @@ pub(super) fn exclusion(
     };
     match rule {
         "system_reciprocal_zero" => pair.forces_zero(),
-        "system_parametric_split" => inconsistent_pair(&domain, &pair.rows),
+        "system_parametric_split" => inconsistent(&domain, &pair.rows),
         _ => false,
     }
 }

@@ -272,6 +272,28 @@ equations there. Canceling a factor of `d` and `W b` alone can lose an
 entire line of solutions. A rank-deficient matrix over `Q(t)` yields no
 left multiplier. It may still define a consistent system.
 
+### Rectangular systems in the legacy engine
+
+The one-parameter path now calls `polynomial_reduce` for the full
+augmented matrix. A single pass supplies pivot columns, a denominator
+and residual conditions for square, tall and wide systems. The earlier
+per-column cofactor expansions, separate singular elimination and local
+polynomial gcd are gone. Render pivot assignments with the same free
+coordinate convention as rational row reduction.
+
+For the rational cuts, split on the final pivot and the gcd of nonzero
+residuals. At each cut, substitute in all original rows before numerical
+row reduction over the rationals. A vanishing residual on a zero pivot
+cannot establish consistency. For example, `a x + y = 1, x + y = 3,
+x − y = 0` is consistent only at `a = −1/3`.
+
+The independent checker substitutes into every original row, then
+proves independence of the assigned columns. This makes the assignment
+unique for each free input. To prove inconsistency, find an order where
+all coefficient minors vanish but augmented minors cannot vanish
+simultaneously. Over one parameter their gcd suffices. In several
+variables a constant polynomial gcd does not exclude a common zero.
+
 ## Row reduction and determinant
 
 The same column stream gives the unique reduced row echelon form.

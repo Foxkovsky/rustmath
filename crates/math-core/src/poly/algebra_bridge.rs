@@ -149,3 +149,48 @@ impl GraphSearch {
         (!result.is_empty()).then_some(result)
     }
 }
+
+/// A single elimination for the generic solution, the pivot minor
+/// and the remaining conditions on the right-hand side.
+pub(crate) struct Parametric {
+    pub(crate) rows: Vec<Vec<U>>,
+    pub(crate) pivots: Vec<usize>,
+    pub(crate) scale: U,
+    pub(crate) residual: U,
+}
+
+fn polynomial_entries(a: &[Vec<U>], b: &mut Budget) -> Result<Vec<Vec<Poly>>, Unsupported> {
+    a.iter()
+        .map(|r| r.iter().map(|p| lift_poly(p, b)).collect())
+        .collect()
+}
+
+pub(crate) fn reduce_system(a: &[Vec<U>], rhs: &[U]) -> Result<Parametric, Unsupported> {
+    let n = a.first().map_or(0, Vec::len);
+    if n == 0 || a.len() != rhs.len() {
+        return Err(Unsupported::OutOfScope("invalid_system_matrix"));
+    }
+    let b = &mut Budget::default();
+    let mut m = polynomial_entries(a, b)?;
+    for (r, p) in m.iter_mut().zip(rhs) {
+        r.push(lift_poly(p, b)?);
+    }
+    let mut t = math_algebra::polynomial_reduce(&m, n, b).map_err(matrix_error)?;
+    let mut residual = Poly::zero();
+    for row in t.rows.drain(t.pivots.len()..) {
+        residual = residual.gcd(&row[n], b).map_err(matrix_error)?;
+        if residual.is_one() {
+            break;
+        }
+    }
+    Ok(Parametric {
+        rows: t
+            .rows
+            .iter()
+            .map(|r| r.iter().map(lower_poly).collect())
+            .collect::<Result<_, _>>()?,
+        pivots: t.pivots,
+        scale: lower_poly(&t.scale)?,
+        residual: lower_poly(&residual)?,
+    })
+}

@@ -6,10 +6,12 @@ use super::super::{
     systems_param_cramer::rational_row,
 };
 use super::{
-    Answer, BaseSet, Completeness, Condition, Expr, KernelStep, MultiPoly as P, Obligation, RelOp,
-    SymbolId, case_with_rule, substitute_parameters,
+    Answer, BaseSet, Condition, Expr, KernelStep, MultiPoly as P, Obligation, RelOp, SymbolId,
+    case_with_rule, substitute_parameters,
 };
-use crate::ast::{ConditionalBranch, Constraint, Domain, MatrixStepKind, StepDetail, StepKind};
+use crate::ast::{
+    Completeness, ConditionalBranch, Constraint, Domain, MatrixStepKind, StepDetail, StepKind,
+};
 
 #[path = "systems_rank_facts.rs"]
 mod facts;

@@ -249,7 +249,10 @@ fn split_input<'a>(
         }
         _ => (ctx.original_problem, prefix),
     };
-    if kind == Split::LinearSystem && ctx.target_vars.len() == 2 {
+    if kind == Split::LinearSystem
+        && ctx.target_vars.len() == 2
+        && matches!(ctx.original_problem,Expr::System(rows) if rows.len()==2)
+    {
         let [matrix] = rest else { return None };
         super::system_minors::connects(input, matrix).then_some(&matrix.after)
     } else {

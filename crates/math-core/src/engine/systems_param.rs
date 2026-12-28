@@ -1,16 +1,16 @@
-//! Parametric systems by minors or by exact RREF at each rational determinant root.
+//! Parametric elimination and exact specialization of the original rows.
 use super::kernels::{KernelOutcome, KernelStep};
 use super::parametric_helpers::{split_detail, substitute_parameters};
 use super::systems::{Rref, rref, solution_answer};
-use super::systems_param_helpers::{det_matrix, ratio, replaced, root_guard, split_rational_roots};
+use super::systems_param_helpers::{ratio, root_guard, split_rational_roots};
 use crate::ast::{
-    Answer, BaseSet, Completeness, Condition, Confidence, Constraint, Domain, Expr,
-    MAX_CONDITIONAL_BRANCHES, Obligation, RelOp, RuleId, Step, SymbolId, Unsupported,
+    Answer, BaseSet, Condition, Confidence, Constraint, Domain, Expr, MAX_CONDITIONAL_BRANCHES,
+    Obligation, RelOp, RuleId, Step, SymbolId, Unsupported,
 };
 use crate::num::Rat;
+use crate::poly::algebra_bridge::{Parametric, reduce_system};
 use crate::poly::multivar::{Monomial, MultiPoly};
 use crate::poly::unipoly::{MAX_POLY_DEGREE, UniPoly};
-use std::collections::BTreeMap;
 type Matrix = Vec<Vec<UniPoly>>;
 #[path = "systems_rank.rs"]
 pub(super) mod rank;
@@ -23,7 +23,10 @@ pub(crate) fn solve(
     let Some(mut out) = solve_cases(current, problem, vars)? else {
         return Ok(None);
     };
-    if vars.len() == 2 && matches!(out.answer, Some(Answer::Conditional { .. })) {
+    if vars.len() == 2
+        && matches!(problem,Expr::System(rows) if rows.len()==2)
+        && matches!(out.answer, Some(Answer::Conditional { .. }))
+    {
         let Some(matrix) = rank::preparation(current, vars) else {
             return Ok(None);
         };
@@ -106,29 +109,47 @@ fn single_parameter(
     let Some((matrix, rhs)) = extract(problem, vars, param)? else {
         return Ok(None);
     };
-    if matrix.len() != vars.len() {
-        return Ok(None);
-    }
-    let determinant =
-        det_matrix(&matrix).map_err(|_| Unsupported::OutOfScope("det_irreducible_over_q"))?;
-    if determinant.is_zero() {
-        if let Some(outcome) =
-            super::systems_param_singular::solve(current, problem, vars, &matrix, &rhs, param)?
-        {
-            return Ok(Some(outcome));
+    let reduced = reduce_system(&matrix, &rhs).map_err(|e| match e {
+        Unsupported::OutOfScope("polynomial_degree_exceeded") => {
+            Unsupported::OutOfScope("det_irreducible_over_q")
         }
-        return Err(Unsupported::OutOfScope("det_irreducible_over_q"));
+        _ => e,
+    })?;
+    let answer = symbolic_answer(vars, &reduced, param)?;
+    // A residual can vanish at an isolated consistent parameter even
+    // when the coefficient rank stays constant.
+    let mut roots = Vec::new();
+    for p in [&reduced.scale, &reduced.residual] {
+        if p.degree().is_some_and(|d| d > 0) {
+            roots.extend(split_rational_roots(p)?);
+        }
     }
-    let roots = if determinant.degree() == Some(0) {
-        Vec::new()
-    } else {
-        split_rational_roots(&determinant)?
-    };
+    roots.sort();
+    roots.dedup();
     if roots.is_empty() {
-        let answer = symbolic_answer(vars, &matrix, &rhs, &determinant, param)?;
         return Ok(Some(conclusion(current, answer)));
     }
-    let branches = build_branches(problem, vars, &matrix, &rhs, &determinant, param, &roots)?;
+    if roots.len().saturating_add(1) > MAX_CONDITIONAL_BRANCHES {
+        return Err(Unsupported::OutOfScope("conditional_branch_budget"));
+    }
+    let mut branches = Vec::with_capacity(roots.len() + 1);
+    let mut guards = Vec::with_capacity(roots.len());
+    let mut domain = Domain::real();
+    for root in &roots {
+        branches.push(exceptional_branch(
+            problem, vars, &matrix, &rhs, param, root,
+        )?);
+        let guard = root_guard(RelOp::Neq, param, root)?;
+        domain.insert(Constraint::non_zero(guard.lhs().clone()));
+        guards.push(guard);
+    }
+    branches.push(branch(
+        problem,
+        Condition::from_guards(guards),
+        answer,
+        domain,
+    ));
+    branches.sort_by(|a, b| a.condition.cmp(&b.condition));
     Ok(Some(cases(current, branches)))
 }
 pub(super) fn cases(current: &Expr, branches: Vec<crate::ast::ConditionalBranch>) -> KernelOutcome {
@@ -183,34 +204,7 @@ pub(super) fn answer_system(answer: &Answer) -> Option<Expr> {
             .collect(),
     ))
 }
-fn build_branches(
-    problem: &Expr,
-    vars: &[SymbolId],
-    matrix: &Matrix,
-    rhs: &[UniPoly],
-    determinant: &UniPoly,
-    param: &SymbolId,
-    roots: &[Rat],
-) -> Result<Vec<crate::ast::ConditionalBranch>, Unsupported> {
-    if roots.len().saturating_add(1) > MAX_CONDITIONAL_BRANCHES {
-        return Err(Unsupported::OutOfScope("conditional_branch_budget"));
-    }
-    let mut branches = Vec::with_capacity(roots.len().saturating_add(1));
-    for root in roots {
-        branches.push(exceptional_branch(problem, vars, matrix, rhs, param, root)?);
-    }
-    branches.push(generic_branch(
-        problem,
-        vars,
-        matrix,
-        rhs,
-        determinant,
-        param,
-        roots,
-    )?);
-    branches.sort_by(|left, right| left.condition.cmp(&right.condition));
-    Ok(branches)
-}
+
 fn extract(
     problem: &Expr,
     vars: &[SymbolId],
@@ -277,23 +271,28 @@ fn monomial_unipoly(
 }
 fn symbolic_answer(
     vars: &[SymbolId],
-    matrix: &Matrix,
-    rhs: &[UniPoly],
-    determinant: &UniPoly,
+    reduced: &Parametric,
     param: &SymbolId,
 ) -> Result<Answer, Unsupported> {
-    let mut assignments = BTreeMap::new();
-    for (column, var) in vars.iter().enumerate() {
-        let numerator = det_matrix(&replaced(matrix, rhs, column))?;
-        assignments.insert(var.clone(), ratio(&numerator, determinant, param)?);
+    if !reduced.residual.is_zero() {
+        return Ok(Answer::NoSolution {
+            base_set: BaseSet::Real,
+        });
     }
-    Ok(Answer::SystemSolution {
-        assignments,
-        free_vars: Vec::new(),
-        completeness: Completeness::Complete,
+    super::systems::render_solution(vars, &reduced.pivots, |r, c| {
+        let p = &reduced.rows[r][c];
+        if p.is_zero() {
+            return Ok(None);
+        }
+        let numerator = if c == vars.len() {
+            p.clone()
+        } else {
+            p.checked_neg()?
+        };
+        ratio(&numerator, &reduced.scale, param).map(Some)
     })
 }
-pub(super) fn exceptional_branch(
+fn exceptional_branch(
     problem: &Expr,
     vars: &[SymbolId],
     matrix: &Matrix,
@@ -302,8 +301,8 @@ pub(super) fn exceptional_branch(
     root: &Rat,
 ) -> Result<crate::ast::ConditionalBranch, Unsupported> {
     let count = vars.len();
-    let mut rows = Vec::with_capacity(count);
-    for row in 0..count {
+    let mut rows = Vec::with_capacity(matrix.len());
+    for row in 0..matrix.len() {
         let mut values = Vec::with_capacity(count + 1);
         for entry in &matrix[row] {
             values.push(entry.eval_rat(root)?);
@@ -325,26 +324,7 @@ pub(super) fn exceptional_branch(
     domain.insert(Constraint::zero(guard.lhs().clone()));
     Ok(branch(problem, condition, answer, domain))
 }
-fn generic_branch(
-    problem: &Expr,
-    vars: &[SymbolId],
-    matrix: &Matrix,
-    rhs: &[UniPoly],
-    determinant: &UniPoly,
-    param: &SymbolId,
-    roots: &[Rat],
-) -> Result<crate::ast::ConditionalBranch, Unsupported> {
-    let answer = symbolic_answer(vars, matrix, rhs, determinant, param)?;
-    let mut guards = Vec::with_capacity(roots.len());
-    let mut domain = Domain::real();
-    for root in roots {
-        let guard = root_guard(RelOp::Neq, param, root)?;
-        domain.insert(Constraint::non_zero(guard.lhs().clone()));
-        guards.push(guard);
-    }
-    let condition = Condition::from_guards(guards);
-    Ok(branch(problem, condition, answer, domain))
-}
+
 pub(super) fn branch(
     problem: &Expr,
     condition: Condition,
