@@ -40,7 +40,7 @@ fmt:
 
 lint:
 	@if [ -f Cargo.toml ]; then \
-		cargo clippy --workspace --features math-mcp/streamable-http --all-targets -- -D warnings; \
+		cargo clippy --locked --workspace --features math-mcp/streamable-http --all-targets -- -D warnings; \
 	else \
 		echo "[skip] Cargo.toml not yet initialized"; \
 	fi
@@ -67,13 +67,13 @@ modularity:
 
 test:
 	@if [ -f Cargo.toml ]; then \
-		cargo test --workspace --exclude math-oracle --features math-mcp/streamable-http; \
+		cargo test --locked --workspace --exclude math-oracle --features math-mcp/streamable-http --no-fail-fast; \
 	else \
 		echo "[skip] Cargo.toml not yet initialized"; \
 	fi
 
 matrix-check:
-	@cargo run -q -p seedgen -- --matrix --stage v2.0.0 --check-docs
+	@cargo run --locked -q -p seedgen -- --matrix --stage v2.0.0 --check-docs
 
 oracle:
 	@if [ -d crates/math-oracle ]; then \
