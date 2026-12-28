@@ -143,16 +143,20 @@ pair `P,Q` and its original exclusions. It computes the polynomials
 `P'Q−PQ'` and `Q²` independently, then compares this quotient to the
 candidate on every admitted cell. The domains must agree. Restricting
 the comparison to an isolated point does not make the variable constant.
-A radical in the source is rejected even if squaring would eliminate it.
+A sign guard from an even root in the source precludes this open-domain rule.
 The producer numbers instructions in head-first, left-to-right postorder,
 independent of insertion order or unused nodes in a producer arena.
 
-The current fragment covers rational arithmetic with integer powers,
-a square root or absolute value around a rational function, even integral
-powers of those forms with their original domains, comparisons,
-membership in the reals and three-valued logical combinations. Both
-`0^0` and division by zero are undefined. A negative radicand is
-undefined. A point enters the context only if every premise is true.
+Real comparisons accept rational functions and compositions of
+negation, absolute value and rational powers. Write a constant
+exponent as `p/q` in lowest terms with `q > 0`. For a negative base
+the denominator must be odd. In that case the numerator determines
+the sign. Zero is allowed only for `p > 0`. An indexed root requires
+a positive integer degree. The domain of each intermediate result
+survives composition. In particular `(x^(2/3))^(3/2)` equals `|x|`
+and `(sqrt(x))^2` still excludes negative inputs. Membership,
+comparisons and logical combinations use three-valued logic.
+A point enters the context only if every premise is true.
 
 1. Check that the supplied monic polynomial is square-free. Count its
    real roots by the change in Sturm variations from negative to positive
@@ -166,7 +170,7 @@ undefined. A point enters the context only if every premise is true.
    A change of sign of that part across an isolator detects zeros even at
    repeated roots of the original polynomial.
 3. Compute signs at boundaries and in every open cell. Compare signs
-   before comparing squared magnitudes. Recompute the entire report,
+   before comparing [magnitudes of powers](#magnitudes-of-real-powers). Recompute the entire report,
    including the first counterexample. An inconsistent context or an
    empty common domain gets a separate decision.
 4. `sign` and `solve` cover one scalar or predicate. `strict` includes
@@ -180,6 +184,32 @@ arithmetic, see [Li, Passmore and Paulson](https://arxiv.org/abs/1506.08238).
 This route uses a common square-free cover and rational sign tests.
 Version 2 replay is implemented in Rust. The following Lean models justify
 the semantic translation used by the exporter at the mathematical level.
+
+### Magnitudes of real powers
+
+Keep the rational bases and the effect of each operation on their
+signs. Multiply exponents only on the absolute values, moving a
+negative exponent to the reciprocal after excluding zero. When an
+integral exponent gives the signs of a rational power or its negation
+on every allowed branch, arithmetic can continue on that rational
+expression with all previous exclusions intact.
+
+If both outputs have the same nonzero sign, reduce the ratio of
+their positive magnitude exponents to `a/b`. For bases `P/Q` and
+`R/S` compare the magnitudes of `U = P^a S^b` and `V = R^b Q^a`.
+With `e = sign(UV)`, the difference of those magnitudes has sign
+`sign(U) sign(U - e V)`. Reverse it for two negative outputs.
+A cover can need both the sum and the difference. The checker
+chooses the necessary signs on each cell with the original,
+unreduced denominators.
+
+For a nonzero constant base opposite exponent `a`, let `k = gcd(a,2)`.
+If the constant magnitude has a rational `(a/k)`-th root, replacing it
+by that root and `a` by `k` preserves order and parity. Replay checks
+the powers of integer floor roots of the reduced numerator and
+denominator. For example `x^(4/3) = 4` needs the quadratic boundary
+`x² - 8` instead of a quartic. Failure to find such a root leaves
+the full comparison subject to the arithmetic limits.
 
 ### Rational points in an isolator
 

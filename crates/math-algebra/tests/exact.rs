@@ -187,3 +187,28 @@ fn a_second_symbol_does_not_disappear_before_target_validation() -> Result<()> {
     ));
     Ok(())
 }
+
+#[test]
+fn signed_rational_roots_agree_with_exact_powers_and_reject_neighbors() -> Result<()> {
+    let b = &mut Budget::default();
+    for x in [
+        Q::ratio(-7, 3)?,
+        Q::ratio(2, 5)?,
+        Q::decimal("1099511627777.125", b)?,
+    ] {
+        for n in 1..=31 {
+            let value = x.pow(n, b)?;
+            let root = value.exact_root(n as u64, b)?;
+            assert_eq!(root, Some(if n % 2 == 0 { x.abs() } else { x.clone() }));
+        }
+    }
+    assert_eq!(Q::one().exact_root(0, b)?, None);
+    assert_eq!(Q::from(-1).exact_root(u64::MAX, b)?, Some(Q::from(-1)));
+    assert_eq!(Q::from(2).exact_root(u64::MAX, b)?, None);
+    assert_eq!(Q::from(-16).exact_root(4, b)?, None);
+    assert_eq!(Q::ratio(27, 8)?.exact_root(3, b)?, Some(Q::ratio(3, 2)?));
+    for n in [26, 28] {
+        assert_eq!(Q::ratio(n, 8)?.exact_root(3, b)?, None);
+    }
+    Ok(())
+}

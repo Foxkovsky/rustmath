@@ -33,6 +33,13 @@ different trees. Group multi-token exponents in braces. Prefer
 Decimal literals denote exact decimal values. Fraction and root operations
 stay in the graph even when their arguments can be reduced immediately.
 
+For real comparisons `x^{2/6}` uses the reduced exponent `1/3`.
+It can be negative, whereas `\sqrt[6]{x^2}` is always nonnegative.
+Use a positive integral index for `\sqrt[n]{x}` and a constant rational
+exponent for powers. Negative exponents require a nonzero base.
+The [real power rules](CERTIFICATES.md#magnitudes-of-real-powers)
+retain the domain of every inner expression.
+
 In school mode an unsigned positive integer followed by a proper positive
 numeric fraction forms one mixed numeral. For example `-2\frac{1}{3}`
 means `-(2+\frac{1}{3})`. Canonical LaTeX always spells out the addition.

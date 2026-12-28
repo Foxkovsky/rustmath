@@ -2,7 +2,7 @@
 
 use crate::{Error, Result};
 use malachite::base::num::{
-    arithmetic::traits::{Abs, Ceiling, CheckedSqrt, Floor, FloorSqrt, Lcm, Pow, Sign},
+    arithmetic::traits::{Abs, Ceiling, CheckedRoot, Floor, FloorSqrt, Lcm, Pow, Sign},
     logic::traits::SignificantBits,
 };
 use malachite::rational::arithmetic::traits::SimplestRationalInInterval;
@@ -105,6 +105,11 @@ impl Q {
         }
         Ok(Some(i64::rounding_from(&self.0, Nearest).0))
     }
+    pub(super) fn exponent(&self) -> Option<(i64, u32)> {
+        let p = i64::from(u32::try_from(self.0.numerator_ref()).ok()?);
+        let q = u32::try_from(self.0.denominator_ref()).ok()?;
+        Some((if self.sign().is_lt() { -p } else { p }, q))
+    }
     pub fn integer(&self) -> Option<i64> {
         i64::try_from(&self.0).ok()
     }
@@ -185,11 +190,24 @@ impl Q {
         }
     }
     pub fn exact_sqrt(&self, b: &mut Budget) -> Result<Option<Self>> {
-        if self.sign() == Ordering::Less {
+        self.exact_root(2, b)
+    }
+
+    /// The unique rational real root, taking the principal value for
+    /// even degrees. Non-perfect powers have no rational result.
+    pub fn exact_root(&self, degree: u64, b: &mut Budget) -> Result<Option<Self>> {
+        self.charge(self, b)?;
+        if degree == 0 || (degree.is_multiple_of(2) && self.sign().is_lt()) {
             return Ok(None);
         }
-        self.charge(self, b)?;
-        Ok((&self.0).checked_sqrt().map(Self))
+        let bits = self.bits();
+        if degree == 1 || bits <= 1 {
+            return Ok(Some(self.clone()));
+        }
+        if degree >= bits as u64 {
+            return Ok(None);
+        }
+        Ok((&self.0).checked_root(degree).map(Self))
     }
     pub(crate) fn floor_sqrt(&self, b: &mut Budget) -> Result<Self> {
         if self.sign().is_lt() {

@@ -72,6 +72,37 @@ impl ExactRat {
         lhs_cross.cmp(&rhs_cross)
     }
 
+    pub(crate) fn exponent(&self) -> Result<(i64, u32), CertError> {
+        let over = |_| CertError::BudgetExceeded("exponent");
+        let p = u32::try_from(self.num.unsigned_abs_ref()).map_err(over)?;
+        let q = u32::try_from(&self.den).map_err(over)?;
+        Ok((i64::from(p) * i64::from(self.sign_i8()), q))
+    }
+
+    /// Reconstruct and check a root of the magnitude on each coprime
+    /// integer. The recomposed powers are bounded by the input width.
+    pub(crate) fn root_magnitude(&self, n: u32) -> Option<Self> {
+        use malachite_base::num::arithmetic::traits::{FloorRoot, Pow};
+        fn exact(z: &Natural, n: u64) -> Option<Natural> {
+            if z.significant_bits() <= 1 {
+                return Some(z.clone());
+            }
+            if n >= z.significant_bits() {
+                return None;
+            }
+            let r = z.floor_root(n);
+            ((&r).pow(n) == *z).then_some(r)
+        }
+        if n == 0 {
+            return None;
+        }
+        let n = u64::from(n);
+        Some(Self {
+            num: Integer::from(exact(self.num.unsigned_abs_ref(), n)?),
+            den: exact(&self.den, n)?,
+        })
+    }
+
     pub(crate) fn width(&self) -> u64 {
         self.num.significant_bits().max(self.den.significant_bits())
     }

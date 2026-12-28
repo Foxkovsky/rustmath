@@ -7,7 +7,7 @@ impl Scalar {
             p,
             q: vec![Q::one()],
             valid: vec![true; line.len()],
-            form: Form::Plain,
+            form: Form::PLAIN,
         }
     }
     pub(in crate::real) fn duplicate(&self, m: &mut Meter<'_>) -> Result<Self> {
@@ -37,14 +37,14 @@ impl Scalar {
                 p: vec![],
                 q: vec![Q::one()],
                 valid: vec![false; valid.len()],
-                form: Form::Plain,
+                form: Form::PLAIN,
             };
         }
         Self {
             p,
             q,
             valid,
-            form: Form::Plain,
+            form: Form::PLAIN,
         }
     }
 
@@ -67,7 +67,7 @@ impl Scalar {
     }
 
     pub(in crate::real) fn plain(&self) -> Result<()> {
-        if self.form != Form::Plain {
+        if self.form != Form::PLAIN {
             return Err(CertError::UnsupportedOperator);
         }
         Ok(())
@@ -86,60 +86,16 @@ impl Scalar {
     }
 
     pub(in crate::real) fn unary(&self, op: Op, m: &mut Meter<'_>) -> Result<Self> {
-        self.plain()?;
         let mut result = self.duplicate(m)?;
         match op {
-            Op::Negate => result.p.iter_mut().for_each(|x| *x = x.neg()),
-            Op::Sqrt => result.form = Form::Sqrt,
-            Op::Abs => result.form = Form::Abs,
+            Op::Negate if self.form == Form::PLAIN => {
+                result.p.iter_mut().for_each(|x| *x = x.neg())
+            }
+            Op::Negate => result.form = self.form.neg(),
+            Op::Abs => result.form = self.form.abs(),
             _ => return Err(CertError::UnsupportedOperator),
         }
         Ok(result)
-    }
-
-    pub(in crate::real) fn pow(
-        &self,
-        exponent: &Self,
-        line: &dyn SignDomain,
-        m: &mut Meter<'_>,
-    ) -> Result<Self> {
-        let exponent = exponent.constant(m)?.canonical();
-        if exponent == "1/2" {
-            return self.unary(Op::Sqrt, m);
-        }
-        let n = exponent
-            .parse::<i64>()
-            .map_err(|_| CertError::UnsupportedOperator)?;
-        let mut valid = self.valid.clone();
-        let n = match self.form {
-            Form::Sqrt if n % 2 == 0 => {
-                // Check the unsquared radical on every cell, including
-                // the boundary and any poles inherited from its operand.
-                m.pay(line.len(), line.len())?;
-                for (v, sign) in valid.iter_mut().zip(self.signs(line, m)?) {
-                    *v = sign.is_some();
-                }
-                n / 2
-            }
-            Form::Abs if n % 2 == 0 => n,
-            Form::Plain => n,
-            _ => return Err(CertError::UnsupportedOperator),
-        };
-        let magnitude =
-            u32::try_from(n.unsigned_abs()).map_err(|_| CertError::BudgetExceeded("exponent"))?;
-        if n <= 0 {
-            restrict(&mut valid, &line.signs(&self.p, m)?);
-        }
-        let (p, q) = if n < 0 {
-            (&self.q, &self.p)
-        } else {
-            (&self.p, &self.q)
-        };
-        Ok(Self::checked(
-            m.power(p, magnitude)?,
-            m.power(q, magnitude)?,
-            valid,
-        ))
     }
 
     pub(in crate::real) fn binary(
@@ -188,37 +144,6 @@ impl Scalar {
         Ok(Self::checked(p, q, valid))
     }
 
-    fn squared(&self, m: &mut Meter<'_>) -> Result<P> {
-        let second = if self.form == Form::Sqrt {
-            &self.q
-        } else {
-            &self.p
-        };
-        m.product(&self.p, second)
-    }
-
-    pub(in crate::real) fn signs(
-        &self,
-        line: &dyn SignDomain,
-        m: &mut Meter<'_>,
-    ) -> Result<Vec<Option<i8>>> {
-        let p = line.signs(&self.p, m)?;
-        let q = line.signs(&self.q, m)?;
-        Ok((0..line.len())
-            .map(|i| {
-                if !self.valid[i] || q[i] == 0 {
-                    return None;
-                }
-                let sign = p[i] * q[i];
-                match self.form {
-                    Form::Plain => Some(sign),
-                    Form::Sqrt => (sign >= 0).then_some(sign),
-                    Form::Abs => Some(sign.abs()),
-                }
-            })
-            .collect())
-    }
-
     pub(in crate::real) fn compare(
         &self,
         r: &Self,
@@ -226,49 +151,23 @@ impl Scalar {
         m: &mut Meter<'_>,
     ) -> Result<Vec<OrderingCell>> {
         m.pay(line.len(), line.len().saturating_mul(16))?;
-        let both_plain = self.form == Form::Plain && r.form == Form::Plain;
-        // A value undefined everywhere may carry a canonical zero
-        // placeholder. Its difference with the other side has no sign
-        // to prove. Still report each side's own domain below.
+        if self.form != Form::PLAIN || r.form != Form::PLAIN {
+            return self.compare_powers(r, line, m);
+        }
         let cmp = if self.valid.iter().zip(&r.valid).any(|(x, y)| *x && *y) {
-            let (left, right) = if both_plain {
-                (m.product(&self.p, &r.q)?, m.product(&r.p, &self.q)?)
-            } else {
-                let l = self.squared(m)?;
-                let h = r.squared(m)?;
-                let a = m.product(&r.q, &r.q)?;
-                let b = m.product(&self.q, &self.q)?;
-                (m.product(&l, &a)?, m.product(&h, &b)?)
-            };
+            let left = m.product(&self.p, &r.q)?;
+            let right = m.product(&r.p, &self.q)?;
             line.signs(&m.combine(&left, &right, true)?, m)?
         } else {
             vec![0; line.len()]
         };
-        if both_plain {
-            let a = line.signs(&self.q, m)?;
-            let b = line.signs(&r.q, m)?;
-            return Ok((0..line.len())
-                .map(|i| OrderingCell {
-                    left: self.valid[i] && a[i] != 0,
-                    right: r.valid[i] && b[i] != 0,
-                    difference: cmp[i] * a[i] * b[i],
-                })
-                .collect());
-        }
-        let lhs = self.signs(line, m)?;
-        let rhs = r.signs(line, m)?;
+        let a = line.signs(&self.q, m)?;
+        let b = line.signs(&r.q, m)?;
         Ok((0..line.len())
-            .map(|i| {
-                let difference = match (lhs[i], rhs[i]) {
-                    (Some(a), Some(b)) if a == b => a * cmp[i],
-                    (Some(a), Some(b)) => (a - b).signum(),
-                    _ => 0,
-                };
-                OrderingCell {
-                    left: lhs[i].is_some(),
-                    right: rhs[i].is_some(),
-                    difference,
-                }
+            .map(|i| OrderingCell {
+                left: self.valid[i] && a[i] != 0,
+                right: r.valid[i] && b[i] != 0,
+                difference: cmp[i] * a[i] * b[i],
             })
             .collect())
     }

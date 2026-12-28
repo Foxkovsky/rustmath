@@ -30,7 +30,11 @@ See the [source inventory](MEASUREMENTS.md#checker-isolation) for counts.
 - `math-algebra` reduces univariate rational expressions with explicit holes,
   differentiates rational functions and constructs real sign partitions.
   It can propose the boundaries needed by rational comparisons, absolute
-  values and principal square roots of rational functions. An isolated
+  values and [rational powers](RUST_API.md#rational-powers) of rational
+  functions. The absolute numerator and denominator of a reduced
+  exponent and of its accumulated magnitude must fit `u32`. Materialized
+  powers and comparisons must fit the polynomial and arithmetic limits.
+  An isolated
   real root is described by a square-free polynomial and rational bracket.
   The [native API](RUST_API.md#exact-real-solutions) compares exact real
   algebraic values, refines bounds and locates them on checked partitions.
@@ -44,8 +48,8 @@ See the [source inventory](MEASUREMENTS.md#checker-isolation) for counts.
   Over `Q(x)`, [linear extraction](ALGEBRA.md#complete-linear-splitting-over-a-rational-parameter)
   recovers all rational graph factors and the exact bivariate residual.
   That residual can have real points and split in the other coordinate.
-  Search alone gives no verdict. Parameters, nested radicals and arbitrary
-  powers need other methods.
+  Search alone gives no verdict. Free parameters, sums of distinct
+  radicals and variable exponents generally need other methods.
 
 - [Finite plane projection](ALGEBRA.md#finite-projection-of-plane-systems)
   handles any number of rational polynomial rows with a finite set of

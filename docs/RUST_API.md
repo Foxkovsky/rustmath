@@ -333,6 +333,36 @@ the domain still gives `State::Undefined`. The certificate establishes
 the cells. [Point lookup](CERTIFICATES.md#comparing-exact-real-values)
 and refinement are separate computations, charged to the caller's budget.
 
+### Rational powers
+
+Use a constant rational exponent or an indexed root in a comparison.
+Negative bases work for reduced odd denominators. Each intermediate
+operation retains its domain, including holes from cancellation.
+
+```rust
+use rustmath::{Query, Session, Status};
+let s = Session::default();
+let b = &mut s.budget();
+let expr = r"\sqrt[3]{x} < \sqrt[5]{x}";
+let c = s.solve(expr, b)?;
+assert_eq!(c.conclusion().solutions.as_deref(),
+           Some(r"(-\infty,-1) \cup (0,1)"));
+let wire = c.export(b)?;
+assert_eq!(s.verify_certificate(Query::solve(expr), &wire, b)?, c);
+
+let p = s.solve("x^{-2/3}=1", b)?;
+assert_eq!(p.conclusion().domain, r"(-\infty,0) \cup (0,\infty)");
+assert_eq!(p.conclusion().solutions.as_deref(), Some(r"\{-1,1\}"));
+let same = s.check_equivalence("(x^{2/3})^{3/2}", "|x|", b)?;
+assert_eq!(same.conclusion().status, Status::Certified);
+# Ok::<(),rustmath::Error>(())
+```
+
+The same operations work on a parameter after a section substitution.
+Arithmetic between two independent radical expressions generally
+requires another algorithm. The source of a derivative or a global
+bound must reduce to a rational function on a supported domain.
+
 ## Exact values by substitution
 
 `Session::evaluate_at` takes a rational function and an argument supplied
@@ -375,7 +405,7 @@ an exact number. All three are independently checked outcomes. See the
 
 `Session::analyze` studies a univariate rational expression over the
 reals. It preserves all exclusions in the original input. For the
-larger sign fragment, including an outer radical or absolute value,
+larger sign fragment, including rational powers and absolute values,
 use `Session::run(Query::sign(...), budget)`.
 
 ```rust

@@ -341,3 +341,89 @@ mod composed;
 
 #[path = "real/graph.rs"]
 mod graph;
+
+#[test]
+fn losing_either_sign_branch_invalidates_a_power_comparison() -> Result {
+    let q = query(
+        Goal::Solve,
+        vec![program(vec![
+            x(),
+            n("2"),
+            n("3"),
+            apply(Op::Divide, &[1, 2]),
+            apply(Op::Power, &[0, 3]),
+            n("1"),
+            apply(Op::Equal, &[4, 5]),
+        ])],
+    );
+    let w = witness(&["0", "-1", "0", "1"], &["-1", "0", "1"]);
+    use State::{False, True};
+    assert_eq!(
+        signs(&run(&q, &w)?),
+        [False, True, False, False, False, True, False]
+    );
+    for missing in [
+        witness(&["0", "-1", "1"], &["0", "1"]),
+        witness(&["0", "1", "1"], &["-1", "0"]),
+    ] {
+        assert!(run(&q, &missing).is_err());
+    }
+    Ok(())
+}
+
+#[test]
+fn signs_are_checked_before_composition_at_zero_and_negative_bases() -> Result {
+    let q = |power| {
+        query(
+            Goal::Solve,
+            vec![program(vec![
+                n("4"),
+                x(),
+                apply(Op::Root, &[0, 1]),
+                n(power),
+                apply(Op::Power, &[2, 3]),
+                n("1"),
+                apply(Op::Equal, &[4, 5]),
+            ])],
+        )
+    };
+    let w = witness(&["0", "-1", "1"], &["0", "1"]);
+    use State::{False, True, Undefined};
+    assert_eq!(
+        signs(&run(&q("4"), &w)?),
+        [Undefined, False, False, True, False]
+    );
+    assert_eq!(
+        signs(&run(&q("0"), &w)?),
+        [Undefined, Undefined, True, True, True]
+    );
+    assert!(run(&q("0"), &witness(&["1"], &[])).is_err());
+    Ok(())
+}
+
+#[test]
+fn compressed_boundary_requires_an_exact_root_of_the_claimed_constant() -> Result {
+    let q = |c| {
+        query(
+            Goal::Solve,
+            vec![program(vec![
+                x(),
+                n("7"),
+                n("20"),
+                apply(Op::Divide, &[1, 2]),
+                apply(Op::Power, &[0, 3]),
+                n(c),
+                apply(Op::Equal, &[4, 5]),
+            ])],
+        )
+    };
+    let w = witness(&["0", "-1048576", "1"], &["0", "1048576"]);
+    use State::{False, True, Undefined};
+    assert_eq!(
+        signs(&run(&q("128"), &w)?),
+        [Undefined, False, False, True, False]
+    );
+    assert!(run(&q("127"), &w).is_err());
+    assert!(run(&q("129"), &w).is_err());
+    Ok(())
+}

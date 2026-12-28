@@ -12,12 +12,8 @@ use super::{
 use crate::{CertError, ExactRat as Q};
 use State::{False, True, Undefined};
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum Form {
-    Plain,
-    Abs,
-    Sqrt,
-}
+mod power;
+use power::Form;
 
 #[derive(Clone, Debug)]
 pub(super) struct Scalar {
@@ -143,16 +139,10 @@ fn require(
         let Value::Scalar(arg) = dependency else {
             return Err(CertError::UnsupportedOperator);
         };
-        if arg.form == Form::Sqrt {
-            for (v, s) in valid.iter_mut().zip(arg.signs(line, m)?) {
-                *v &= s.is_some();
-            }
-        } else {
-            for (v, ok) in valid.iter_mut().zip(&arg.valid) {
-                *v &= *ok;
-            }
-            restrict(&mut valid, &line.signs(&arg.q, m)?);
+        for (v, ok) in valid.iter_mut().zip(&arg.valid) {
+            *v &= *ok;
         }
+        restrict(&mut valid, &line.signs(&arg.q, m)?);
     }
     Ok(match value {
         Value::Scalar(x) => {
@@ -175,9 +165,24 @@ fn require(
 fn apply(op: Op, args: &[&Value], line: &dyn SignDomain, m: &mut Meter<'_>) -> Result<Value> {
     use Value::{Predicate as B, Reals, Scalar as S};
     let result = match (op, args) {
-        (Op::Negate | Op::Abs | Op::Sqrt, [S(x)]) => S(x.unary(op, m)?),
-        (Op::Root, [S(n), S(x)]) if n.constant(m)?.canonical() == "2" => S(x.unary(Op::Sqrt, m)?),
-        (Op::Power, [S(x), S(y)]) => S(x.pow(y, line, m)?),
+        (Op::Negate | Op::Abs, [S(x)]) => S(x.unary(op, m)?),
+        (Op::Sqrt, [S(x)]) => S(x.power(1, 2, line, m)?),
+        (Op::Root, [S(n), S(x)]) => {
+            let (p, q) = n.constant(m)?.exponent()?;
+            if q != 1 || p <= 0 {
+                return Err(CertError::UnsupportedOperator);
+            }
+            S(x.power(
+                1,
+                u32::try_from(p).map_err(|_| CertError::UnsupportedOperator)?,
+                line,
+                m,
+            )?)
+        }
+        (Op::Power, [S(x), S(y)]) => {
+            let (p, q) = y.constant(m)?.exponent()?;
+            S(x.power(p, q, line, m)?)
+        }
         (Op::Require, [value, rest @ ..]) if !rest.is_empty() => require(value, rest, line, m)?,
         (Op::Add | Op::Subtract | Op::Multiply | Op::Divide, [S(x), S(y)]) => {
             S(x.binary(op, y, line, m)?)
@@ -276,15 +281,7 @@ pub(super) fn node(
     };
     // A squared radical could otherwise masquerade as an ordinary
     // quotient with a closed endpoint. This rule assumes an open domain.
-    if open_domain
-        && matches!(
-            v,
-            Value::Scalar(Scalar {
-                form: Form::Sqrt,
-                ..
-            })
-        )
-    {
+    if open_domain && matches!(&v,Value::Scalar(s) if s.form.partial()) {
         return Err(CertError::UnsupportedOperator);
     }
     Ok(v)

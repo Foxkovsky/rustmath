@@ -5,12 +5,8 @@ use crate::{Binary, Error, Fraction, Partition, Poly, Q, Result};
 use math_kernel::{Budget, Expr, Id, Namespace, Term, op};
 use std::collections::{BTreeSet, HashMap};
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum Form {
-    Plain,
-    Abs,
-    Sqrt,
-}
+mod power;
+use power::Form;
 
 #[derive(Clone, Debug)]
 enum Item {
@@ -21,7 +17,7 @@ enum Item {
 impl Item {
     fn plain(&self) -> Result<&Fraction> {
         match self {
-            Self::Value(Form::Plain, f) => Ok(f),
+            Self::Value(Form::PLAIN, f) => Ok(f),
             _ => Err(Error::Unsupported("a rational function is required here")),
         }
     }
@@ -57,56 +53,29 @@ impl Cover {
         };
         self.domain(a, b)?;
         self.domain(d, b)?;
-        let (p, q) = (a.numerator(), a.denominator());
-        let (r, s) = (d.numerator(), d.denominator());
-        let diff = if *ka == Form::Plain && *kd == Form::Plain {
-            p.mul(s, b)?.sub(&r.mul(q, b)?, b)?
-        } else {
-            // Signs decide the order before squared magnitudes are compared.
-            // For a square root the squared value is p*q / q^2.
-            self.add(p, b)?;
-            self.add(r, b)?;
-            let h = p.mul(if *ka == Form::Sqrt { q } else { p }, b)?;
-            let k = r.mul(if *kd == Form::Sqrt { s } else { r }, b)?;
-            h.mul(&s.mul(s, b)?, b)?.sub(&k.mul(&q.mul(q, b)?, b)?, b)?
-        };
-        self.add(&diff, b)
+        if *ka != Form::PLAIN || *kd != Form::PLAIN {
+            return self.magnitudes((*ka, a), (*kd, d), b);
+        }
+        let left = a.numerator().mul(d.denominator(), b)?;
+        let right = d.numerator().mul(a.denominator(), b)?;
+        self.add(&left.sub(&right, b)?, b)
     }
 
     fn power(&mut self, a: &Item, exponent: &Item, b: &mut Budget) -> Result<Item> {
-        let Some(e) = exponent.plain()?.as_scalar(b)? else {
-            return Err(Error::Unsupported("the exponent must be constant"));
-        };
-        if e == Q::ratio(1, 2)? {
-            return Ok(Item::Value(Form::Sqrt, a.plain()?.clone()));
-        }
-        let n = e.integer().ok_or(Error::Unsupported(
-            "expected an integral power or a square root",
-        ))?;
-        let f = match a {
-            Item::Value(Form::Sqrt, f) if n % 2 == 0 => {
-                self.needs_sign_domain = true;
-                self.domain(f, b)?;
-                self.add(f.numerator(), b)?;
-                f.pow(n / 2, b)?
-            }
-            Item::Value(Form::Abs, f) if n % 2 == 0 => f.pow(n, b)?,
-            _ => a.plain()?.pow(n, b)?,
-        };
-        Ok(Item::Value(Form::Plain, f))
+        let e = exponent
+            .plain()?
+            .as_scalar(b)?
+            .ok_or(Error::Unsupported("the exponent must be constant"))?;
+        self.raise(a, &e, b)
     }
 
     fn require(&mut self, value: &Item, operands: &[&Item], b: &mut Budget) -> Result<Item> {
         let mut result = value.clone();
         for operand in operands {
-            let Item::Value(form, f) = operand else {
+            let Item::Value(_, f) = operand else {
                 return Err(Error::Unsupported("expected a scalar dependency"));
             };
             self.domain(f, b)?;
-            if *form == Form::Sqrt {
-                self.needs_sign_domain = true;
-                self.add(f.numerator(), b)?;
-            }
             if let Item::Value(_, v) = &mut result {
                 v.require(f, b)?;
             }
@@ -119,16 +88,27 @@ impl Cover {
         let fraction = match (name, args) {
             (op::ADD, [a, d]) => a.plain()?.combine(Binary::Add, d.plain()?, b)?,
             (op::SUB, [a, d]) => a.plain()?.combine(Binary::Subtract, d.plain()?, b)?,
+            (op::NEG, [Value(form, f)]) if *form != Form::PLAIN => {
+                return Ok(Value(form.neg(), f.clone()));
+            }
             (op::NEG, [a]) => a.plain()?.neg(b)?,
             (op::MUL, [a, d]) => a.plain()?.combine(Binary::Multiply, d.plain()?, b)?,
             (op::DIV, [a, d]) => a.plain()?.combine(Binary::Divide, d.plain()?, b)?,
             (op::POW, [a, d]) => return self.power(a, d, b),
             (op::REQUIRE, [a, rest @ ..]) if !rest.is_empty() => return self.require(a, rest, b),
-            (op::ROOT, [degree, a]) if degree.plain()?.as_scalar(b)? == Some(Q::from(2)) => {
-                return Ok(Value(Form::Sqrt, a.plain()?.clone()));
+            (op::ROOT, [degree, a]) => {
+                let d = degree
+                    .plain()?
+                    .as_scalar(b)?
+                    .and_then(|v| v.integer())
+                    .filter(|k| *k > 0)
+                    .ok_or(Error::Unsupported(
+                        "a root requires a positive integer index",
+                    ))?;
+                return self.raise(a, &Q::ratio(1, d)?, b);
             }
-            (op::ABS, [a]) => return Ok(Value(Form::Abs, a.plain()?.clone())),
-            (op::SQRT, [a]) => return Ok(Value(Form::Sqrt, a.plain()?.clone())),
+            (op::ABS, [Value(form, f)]) => return Ok(Value(form.abs(), f.clone())),
+            (op::SQRT, [a]) => return self.raise(a, &Q::ratio(1, 2)?, b),
             (op::IN, [Value(_, f), Reals]) => {
                 self.domain(f, b)?;
                 self.add(f.numerator(), b)?;
@@ -149,7 +129,7 @@ impl Cover {
                 ));
             }
         };
-        Ok(Value(Form::Plain, fraction))
+        Ok(Value(Form::PLAIN, fraction))
     }
 
     fn read(&mut self, expr: &Expr, target: &str, b: &mut Budget) -> Result<Item> {
@@ -160,10 +140,10 @@ impl Cover {
             b.work(1)?;
             let value = match expr.term(id)? {
                 Term::Number(text) => {
-                    Item::Value(Form::Plain, Fraction::constant(Q::decimal(text, b)?))
+                    Item::Value(Form::PLAIN, Fraction::constant(Q::decimal(text, b)?))
                 }
                 Term::Symbol(Namespace::User, x) if x.as_ref() == target => {
-                    Item::Value(Form::Plain, Fraction::polynomial(Poly::variable()))
+                    Item::Value(Form::PLAIN, Fraction::polynomial(Poly::variable()))
                 }
                 Term::Symbol(Namespace::User, _) => {
                     return Err(Error::Unsupported(
@@ -202,7 +182,7 @@ pub fn reduce(expr: &Expr, target: &str, b: &mut Budget) -> Result<Fraction> {
     let mut cover = Cover::default();
     let value = cover.read(expr, target, b)?;
     match value {
-        Item::Value(Form::Plain, f) if !cover.needs_sign_domain => Ok(f),
+        Item::Value(Form::PLAIN, f) if !cover.needs_sign_domain => Ok(f),
         _ => Err(Error::Unsupported(
             "only rational functions can be reduced by this operation",
         )),
@@ -235,7 +215,7 @@ pub fn cover_variation(
     set.add(f.derivative(b)?.numerator(), b)?;
     finish(
         set,
-        Item::Value(Form::Plain, f),
+        Item::Value(Form::PLAIN, f),
         None,
         assumptions,
         target,
@@ -256,7 +236,7 @@ pub fn cover_derivative(
     let original = reduce(source, target, b)?;
     let mut set = Cover::default();
     set.domain(&original, b)?;
-    let lhs = Item::Value(Form::Plain, original.derivative(b)?);
+    let lhs = Item::Value(Form::PLAIN, original.derivative(b)?);
     finish(set, lhs, Some(candidate), assumptions, target, b)
 }
 

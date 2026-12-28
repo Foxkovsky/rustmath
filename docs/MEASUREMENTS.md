@@ -778,6 +778,7 @@ not measure an Android package or WebAssembly output.
 | `64057a71` | 23,475,432 | 183.237 s | 7,515,720 |
 | `fbb78d54` | 23,429,488 | 175.297 s | 7,690,608 |
 | `0ba8be53` | 23,434,608 | 176.479 s | 7,683,648 |
+| `aa4740e4` | 23,429,360 | 174.680 s | 7,899,416 |
 
 The bridge delta at `64057a71` from the repeat is +12,232 bytes
 and +6.583 s. The two baselines differ by 8,000 bytes and 12.324 s,
@@ -796,6 +797,38 @@ At `0ba8be53` the bridge grew by 5,120 bytes and took 1.182 s more
 to build. The standard I/O executable shrank by 6,960 bytes and took
 6.903 s. This measurement includes the migration of the rational
 plane solver. The executable did not yet use a separating coordinate.
+
+At `aa4740e4` the bridge shrank by 5,248 bytes. The build took 1.799 s
+less in this run. The server grew by 215,768 bytes and took 7.091 s
+to build. This interval includes finite plane sections and both
+legacy root migrations. The server size matches `8c289961`.
+
+### Real powers and indexed roots in the native library
+
+Starting from `aa4740e4` two groups of 350 comparisons used
+`u = (t-a)/(t-p)` and `v = d(t-b)/(t-p)` for positive integral
+`d > 1`. The seeds were `0xD12A7B` and `0x5D2864`. Each group
+included 117 queries on `y = x²`. Other cases included deleted
+factors, negative exponents, unreduced exponents, absolute values,
+nested roots and equal exponents with numerator one million.
+
+The possible boundaries in `t` were the zeros of the two arguments,
+the pole, deleted points and the two linear equations `u = ±v`.
+An independent check in SymPy 1.14 refined these boundaries with
+all endpoints in the returned domain and solution set. Comparing
+signs and magnitudes required only rational polynomial signs in
+each of 16,656 cells. The previous executable declined all 700.
+The new one solved and replayed all 700 and rejected 100 altered
+reports or section coordinates. These comparisons target this
+specific extension.
+
+On the same historical input set as before, 486 of 7,941 queries
+now have a native real certificate, up from 485. No former
+certification was lost. Two solutions to absolute value inequalities
+changed from quartic isolators to equivalent square roots. An
+independent check read the original LaTeX and all 486 displayed
+answers, including domains, and confirmed 8,798 cells. It detected
+six deliberate alterations.
 
 ### Finite intersections on a separating coordinate
 
