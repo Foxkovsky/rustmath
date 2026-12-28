@@ -22,6 +22,15 @@ fn fourth_root_sum(expr: &Expr) -> bool {
         matches!(term, Expr::Func(FuncKind::Root, args) if args.first() == Some(&Expr::int(4)))))
 }
 
+fn no_selected_sign_chart(step: &Step) -> bool {
+    matches!(
+        &step.detail,
+        Some(StepDetail::SignChart {
+            points, intervals, ..
+        }) if points.iter().all(|p| !p.included) && intervals.iter().all(|i| !i.selected)
+    )
+}
+
 fn trig_caption(expr: &Expr, guarded: bool) -> Option<&'static str> {
     use FuncKind::{Acos, Acot, Asin, Atan, Cos, Cot, Sin, Tan};
     if matches!(expr, Expr::System(_)) && has(expr, &[Sin, Cos, Tan, Cot]) {
@@ -98,6 +107,9 @@ fn school_caption(step: &Step, first: bool) -> Option<&'static str> {
         }
         "exp_quad_roots" if has(expr, &[FuncKind::Log]) => Some("log_substitution"),
         "rel_linear_no_solution" if fourth_root_sum(expr) => Some("radical_sum_bound"),
+        "ineq_find_critical_points" if fourth_root_sum(expr) && no_selected_sign_chart(step) => {
+            Some("radical_sum_bound")
+        }
         "linear_isolate" | "rel_linear_no_solution"
             if expr.any_child(|part| {
                 matches!(part,

@@ -209,7 +209,10 @@ fn obligation_matches(obligation: &Obligation, selector: ObligationSelector) -> 
         ObligationSelector::EqScale => matches!(obligation, Obligation::EqScale { .. }),
         ObligationSelector::DomainFilter => matches!(obligation, Obligation::DomainFilter { .. }),
         ObligationSelector::IntervalSignProof => {
-            matches!(obligation, Obligation::IntervalSignProof)
+            matches!(
+                obligation,
+                Obligation::IntervalSignProof | Obligation::RealOrder(_)
+            )
         }
         ObligationSelector::SystemSubstitution => {
             matches!(obligation, Obligation::SystemSubstitution)

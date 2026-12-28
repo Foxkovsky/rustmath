@@ -26,3 +26,10 @@ step 2 [Conclusion]: Решим неравенство с модулем раз�
   text: Решим неравенство с модулем разбором случаев
   summary: x∈(Neg(3) (out), 2 (out))
   sign_chart(x): points=[Neg(3) (root, mult 1, excluded), Neg(2) (root, mult 1, included), 1 (root, mult 1, included), 2 (root, mult 1, excluded)], intervals=[(-inf, Neg(3) (out)) + test=Neg(4), (Neg(3) (out), Neg(2) (out)) - selected test=Neg(5/2), (Neg(2) (out), 1 (out)) - selected test=Neg(1/2), (1 (out), 2 (out)) - selected test=3/2, (2 (out), +inf) + test=3]
+
+alternative: Решим трансцендентное неравенство
+answer: x ∈ (-3, 2)
+step 0 [Conclusion]: Построим знаковую диаграмму | abs(x + 2) + abs(x - 1) < 5 -> abs(x + 2) + abs(x - 1) < 5
+  text: Построим знаковую диаграмму
+  summary: x∈(Neg(3) (out), 2 (out))
+  sign_chart(x): points=[Neg(3) (root, mult 1, excluded), 2 (root, mult 1, excluded)], intervals=[(-inf, Neg(3) (out)) + test=Neg(4), (Neg(3) (out), 2 (out)) - selected test=Neg(1/2), (2 (out), +inf) + test=3]
