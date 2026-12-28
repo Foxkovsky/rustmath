@@ -194,3 +194,11 @@ pub(crate) fn reduce_system(a: &[Vec<U>], rhs: &[U]) -> Result<Parametric, Unsup
         residual: lower_poly(&residual)?,
     })
 }
+
+/// Common vanishing factor of all minors of generic size.
+pub(crate) fn rank_profile(a: &[Vec<U>]) -> Result<(usize, U), Unsupported> {
+    let b = &mut Budget::default();
+    let m = polynomial_entries(a, b)?;
+    let profile = math_algebra::polynomial_rank(&m, b).map_err(matrix_error)?;
+    Ok((profile.generic, lower_poly(&profile.divisor)?))
+}

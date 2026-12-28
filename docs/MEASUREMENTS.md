@@ -494,6 +494,25 @@ into the mixed equations. Across both builds the comparison covered 6,690
 cases and 16,357 row identities. This family deliberately uses rational
 exceptional parameters.
 
+### Parameter-dependent matrix rank
+
+The legacy rank producer now computes the maximal determinantal
+divisor through `math-algebra`. An input over a single parameter can
+have constant rank despite having no single maximal minor that stays
+nonzero. The independent proof still uses original minors. Combining
+them by gcd over a single variable checks that they cannot all vanish
+on the claimed branch. This removed 51 more production lines from
+`math-core/src`, bringing the count to 415,777.
+
+Seed `0x9374512` produced 480 matrices of sizes two through five with
+known rank profiles. Constant and polynomial row and column additions
+preserved the diagonal rank, including at repeated roots. A SymPy check
+of each displayed branch used the union of the original exceptional set
+and real roots of the reported conditions. The previous version returned
+432 verified answers and included extra branches in 22 of them. The new
+version returned 480, covering 1,167 cases with no extra branches. All
+7,941 outcomes in the separate historical archive were unchanged.
+
 ## Parameter extrema in the legacy engine
 
 Replacing four paths for quadratic constraints reduced `math-core` from

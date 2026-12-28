@@ -1,4 +1,4 @@
-//! Exact symbolic rank certificate: a nonzero `r`-minor and vanishing `(r+1)`-minors.
+//! Rank r requires non-simultaneous vanishing at size r and zero minors at size r+1.
 
 #![forbid(unsafe_code)]
 
@@ -26,10 +26,19 @@ fn lower_bound(matrix: &Matrix, rank: usize, domain: &Domain) -> bool {
     if rank == 0 {
         return true;
     }
-    submatrices(matrix, rank)
-        .iter()
-        .filter_map(determinant)
-        .any(|value| proven_nonzero(&value, domain))
+    let mut polynomials = Vec::new();
+    for minor in submatrices(matrix, rank) {
+        let Some(value) = determinant(&minor) else {
+            continue;
+        };
+        if proven_nonzero(&value, domain) {
+            return true;
+        }
+        if let Ok(Some(poly)) = MultiPoly::from_expr(&value) {
+            polynomials.push(poly);
+        }
+    }
+    super::system_verify_param::some_nonzero(domain, polynomials)
 }
 
 fn upper_bound(matrix: &Matrix, rank: usize, width: usize, base_set: crate::ast::BaseSet) -> bool {

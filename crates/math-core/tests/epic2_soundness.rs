@@ -140,22 +140,18 @@ fn epic_2d_complex_matrices_parametric_rank_and_roots() {
     assert_eq!(rank_ans, Answer::Expr(Expr::int(2)));
 
     let rank_opts = Opts::new().with_method(MethodId::MatrixRank);
-    for (input, expected_branches) in [
-        (
-            "{mat({mat_row({3},{1},{1},{4})},{mat_row({λ},{4},{10},{1})},{mat_row({1},{7},{17},{3})},{mat_row({2},{2},{4},{3})})}",
-            2usize,
-        ),
-        (
-            "{mat({mat_row({1},{λ},{-1},{2})},{mat_row({2},{-1},{λ},{5})},{mat_row({1},{10},{-6},{λ})})}",
-            3usize,
-        ),
-    ] {
-        let ans = assert_verified_solve(input, &rank_opts);
-        let Answer::Conditional { branches } = ans else {
-            panic!("expected Conditional rank for {input}, got {ans:?}");
-        };
-        assert_eq!(branches.len(), expected_branches);
-    }
+    let rank_answer = assert_verified_solve(
+        "{mat({mat_row({3},{1},{1},{4})},{mat_row({λ},{4},{10},{1})},{mat_row({1},{7},{17},{3})},{mat_row({2},{2},{4},{3})})}",
+        &rank_opts,
+    );
+    assert!(matches!(rank_answer,Answer::Conditional{branches} if branches.len()==2));
+    // The minor of columns 1,3,4 is λ²+1. The roots -5 and 3 of
+    // columns 1,2,3 do not lower the rank anywhere on the real line.
+    let constant = assert_verified_solve(
+        "{mat({mat_row({1},{λ},{-1},{2})},{mat_row({2},{-1},{λ},{5})},{mat_row({1},{10},{-6},{λ})})}",
+        &rank_opts,
+    );
+    assert_eq!(constant, Answer::Expr(Expr::int(3)));
 
     let root_ans = assert_verified_solve("{root({4},{-1})}", &complex_opts);
     let Answer::RootSet {

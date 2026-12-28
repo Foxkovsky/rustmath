@@ -324,3 +324,92 @@ fn three_by_three_trig_determinants_simplify_to_zero_with_multistep_trace() {
         assert_eq!(sol.steps[0].rule.as_str(), "matrix_det_expand");
     }
 }
+
+fn solve_rank(rows: Vec<Vec<Expr>>) -> math_core::ast::Solution {
+    let solution = solve(
+        &Expr::matrix(rows),
+        &Opts::new().with_method(MethodId::MatrixRank),
+    )
+    .unwrap();
+    assert!(verify(&solution).passed());
+    solution
+}
+
+#[test]
+fn rank_is_uniform_even_if_no_single_maximal_minor_is_everywhere_nonzero() {
+    let t = sym("t");
+    let adjacent = Expr::add(vec![t.clone(), i(-1)]);
+    for rows in [
+        vec![vec![t.clone(), adjacent.clone()], vec![i(0), i(0)]],
+        vec![vec![t.clone(), i(0)], vec![adjacent.clone(), i(0)]],
+    ] {
+        let q = solve_rank(rows);
+        assert!(q.domain.constraints.is_empty());
+        assert_eq!(q.answer, Answer::Expr(i(1)));
+    }
+}
+
+#[test]
+fn only_common_zeros_of_the_maximal_minors_change_the_rank() {
+    let t = sym("t");
+    let adjacent = Expr::add(vec![t.clone(), i(-1)]);
+    let factor = Expr::add(vec![t.clone(), i(-2)]);
+    let mut q = solve_rank(vec![
+        vec![t, i(0)],
+        vec![adjacent, i(0)],
+        vec![i(0), factor],
+    ]);
+    let Answer::Conditional { branches } = &mut q.answer else {
+        panic!("missing exceptional fiber")
+    };
+    assert_eq!(branches.len(), 2);
+    for branch in branches.iter() {
+        assert_eq!(branch.condition.guards().len(), 1);
+        let guard = branch.condition.guards().first().unwrap();
+        let expected = match guard.op() {
+            math_core::ast::RelOp::Eq => 1,
+            math_core::ast::RelOp::Neq => 2,
+            _ => panic!("expected a zero test"),
+        };
+        assert_eq!(*branch.answer, Answer::Expr(i(expected)));
+    }
+    branches.pop();
+    assert!(!verify(&q).passed());
+}
+#[test]
+fn a_variable_pivot_does_not_require_a_guard_for_constant_rank() {
+    let a = sym("a");
+    let q = solve_rank(vec![
+        vec![a.clone(), Expr::add(vec![a, i(-1)])],
+        vec![i(1), i(1)],
+    ]);
+    assert!(q.domain.constraints.is_empty());
+    assert_eq!(q.answer, Answer::Expr(i(2)));
+}
+
+#[test]
+fn hiding_a_shared_zero_behind_different_minors_does_not_prove_a_uniform_rank() {
+    let a = sym("a");
+    let plain = vec![
+        vec![a.clone(), i(0)],
+        vec![Expr::add(vec![a.clone(), i(-1)]), i(0)],
+    ];
+    let mut q = solve_rank(plain);
+    assert_eq!(q.answer, Answer::Expr(i(1)));
+    let wrong = Expr::matrix(vec![vec![a.clone(), i(0)], vec![Expr::pow(a, i(2)), i(0)]]);
+    q.problem = wrong.clone();
+    q.steps[0].before = wrong.clone();
+    q.steps[0].args = vec![wrong];
+    assert!(!verify(&q).passed());
+}
+
+#[test]
+fn coprime_multivariate_minors_can_still_vanish_together() {
+    let mut q = solve_rank(vec![vec![sym("a"), i(0)], vec![i(1), i(0)]]);
+    assert_eq!(q.answer, Answer::Expr(i(1)));
+    let wrong = Expr::matrix(vec![vec![sym("a"), i(0)], vec![sym("b"), i(0)]]);
+    q.problem = wrong.clone();
+    q.steps[0].before = wrong.clone();
+    q.steps[0].args = vec![wrong];
+    assert!(!verify(&q).passed());
+}

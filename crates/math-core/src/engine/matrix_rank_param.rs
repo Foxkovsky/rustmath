@@ -1,9 +1,6 @@
-//! Piecewise conditional rank analysis for single-parameter matrices.
-//!
-//! Splits on the exact real roots of a maximal-size non-vanishing minor `M(p)`
-//! so that on the generic branch (`M(p) != 0`) the rank is certified by that
-//! exact minor, and on each equality branch (`p = c_k`) the concrete substituted
-//! matrix is solved and certified directly.
+//! Single-parameter matrix rank changes precisely at the real zeros
+//! of the maximal determinantal divisor. At a rational zero reuse the
+//! original matrix and the ordinary numeric row-operation trace.
 
 #![forbid(unsafe_code)]
 
@@ -16,11 +13,10 @@ use crate::ast::{
 use crate::canon::canon;
 use crate::poly::unipoly::UniPoly;
 
-use super::ineq_roots::roots_of;
 use super::kernels::{KernelOutcome, KernelStep};
 use super::matrix_ops::{self, Matrix};
 
-/// Solves parametric matrix rank for a single-symbol matrix via `Answer::Conditional`.
+/// Return a uniform rank when the divisor has no real zeros.
 pub(super) fn parametric_rank(
     problem: &Expr,
     matrix: &Matrix,
@@ -32,20 +28,29 @@ pub(super) fn parametric_rank(
     let Some(param) = symbols.into_iter().next() else {
         return Ok(None);
     };
-    let max_dim = matrix.len().min(matrix.first().map_or(0, Vec::len));
-    if max_dim == 0 || max_dim > 5 {
-        return Ok(None);
-    }
-    let Some((generic_rank, witness_minor)) = find_generic_rank_minor(matrix, &param, max_dim)?
+    let Some(rows) = matrix
+        .iter()
+        .map(|r| {
+            r.iter()
+                .map(|x| UniPoly::from_expr(x, &param).ok().flatten())
+                .collect::<Option<Vec<_>>>()
+        })
+        .collect::<Option<Vec<_>>>()
     else {
         return Ok(None);
     };
-    if witness_minor.degree().is_none_or(|d| d == 0) {
-        return Ok(None);
+    let (generic_rank, divisor) = crate::poly::algebra_bridge::rank_profile(&rows)?;
+    let roots = super::systems_param_helpers::split_rational_roots(&divisor)?;
+    if roots.is_empty() {
+        return uniform(matrix, generic_rank);
     }
-    let Some(crit_values) = rational_critical_values(&witness_minor)? else {
-        return Ok(None);
-    };
+    if roots.len() + 1 > crate::ast::MAX_CONDITIONAL_BRANCHES {
+        return Err(Unsupported::OutOfScope("conditional_branch_budget"));
+    }
+    let crit_values = roots
+        .iter()
+        .map(super::poly_extract::rat_expr)
+        .collect::<Vec<_>>();
     let branches = build_rank_branches(problem, matrix, &param, &crit_values, generic_rank)?;
     let step = KernelStep {
         after: problem.clone(),
@@ -64,18 +69,24 @@ pub(super) fn parametric_rank(
     }))
 }
 
-fn rational_critical_values(minor: &UniPoly) -> Result<Option<Vec<Expr>>, Unsupported> {
-    let mut crit_values = Vec::new();
-    for root in roots_of(minor)? {
-        if !root.b().is_zero() {
-            return Ok(None);
-        }
-        let expr = root.to_expr();
-        if !crit_values.contains(&expr) {
-            crit_values.push(expr);
-        }
-    }
-    Ok((!crit_values.is_empty() && crit_values.len() <= 4).then_some(crit_values))
+fn uniform(matrix: &Matrix, generic_rank: usize) -> Result<Option<KernelOutcome>, Unsupported> {
+    let rank = Expr::int(
+        i64::try_from(generic_rank)
+            .map_err(|_| Unsupported::OutOfScope("matrix_rank_out_of_range"))?,
+    );
+    let mut step = super::m4_matrix_steps::step(
+        rank.clone(),
+        Obligation::MatrixCheck {
+            kind: MatrixCheckKind::Rank,
+        },
+        StepKind::Conclusion,
+        "matrix_rank_eval",
+    );
+    step.args.push(Expr::Matrix(matrix.clone()));
+    Ok(super::m4_matrix_steps::assemble(
+        vec![step],
+        Some(Answer::Expr(rank)),
+    ))
 }
 
 fn build_rank_branches(
@@ -174,38 +185,6 @@ fn concrete_branch_steps(
     Ok(out)
 }
 
-fn find_generic_rank_minor(
-    matrix: &Matrix,
-    param: &SymbolId,
-    max_dim: usize,
-) -> Result<Option<(usize, UniPoly)>, Unsupported> {
-    for size in (1..=max_dim).rev() {
-        let mut best: Option<UniPoly> = None;
-        for minor in submatrices(matrix, size) {
-            let det = matrix_ops::determinant(&minor)?;
-            let Ok(Some(poly)) = UniPoly::from_expr(&det, param) else {
-                continue;
-            };
-            if poly.is_zero() {
-                continue;
-            }
-            let better = match &best {
-                None => true,
-                Some(prev) => {
-                    poly.degree().unwrap_or(usize::MAX) < prev.degree().unwrap_or(usize::MAX)
-                }
-            };
-            if better {
-                best = Some(poly);
-            }
-        }
-        if let Some(poly) = best {
-            return Ok(Some((size, poly)));
-        }
-    }
-    Ok(None)
-}
-
 fn substitute_matrix(
     matrix: &Matrix,
     bindings: &BTreeMap<SymbolId, Expr>,
@@ -218,47 +197,4 @@ fn substitute_matrix(
                 .collect::<Result<Vec<_>, _>>()
         })
         .collect()
-}
-
-fn submatrices(matrix: &Matrix, size: usize) -> Vec<Matrix> {
-    let cols = matrix.first().map_or(0, Vec::len);
-    let rsets = combos(matrix.len(), size);
-    let csets = combos(cols, size);
-    let mut out = Vec::new();
-    for rs in &rsets {
-        for cs in &csets {
-            out.push(
-                rs.iter()
-                    .map(|&r| cs.iter().map(|&c| matrix[r][c].clone()).collect())
-                    .collect(),
-            );
-        }
-    }
-    out
-}
-
-fn combos(total: usize, size: usize) -> Vec<Vec<usize>> {
-    let mut out = Vec::new();
-    let mut cur = Vec::with_capacity(size);
-    collect_combos(total, size, 0, &mut cur, &mut out);
-    out
-}
-
-fn collect_combos(
-    total: usize,
-    size: usize,
-    start: usize,
-    cur: &mut Vec<usize>,
-    out: &mut Vec<Vec<usize>>,
-) {
-    if cur.len() == size {
-        out.push(cur.clone());
-        return;
-    }
-    let rem = size - cur.len();
-    for i in start..=total.saturating_sub(rem) {
-        cur.push(i);
-        collect_combos(total, size, i + 1, cur, out);
-        cur.pop();
-    }
 }
