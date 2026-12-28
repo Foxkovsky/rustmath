@@ -476,6 +476,38 @@ substitution and a Sturm count. Count real lifts by parity and the sign
 of the scale, including the omitted axis. The submitted tuples must be
 distinct, satisfy both original equations and exhaust this count.
 
+### Signed monomial coordinates
+
+For two rational equations with monomial denominators the legacy
+engine first tries to compress both polynomial supports. Record which
+of `x = 0` and `y = 0` were excluded before any cancellation. In
+each residual subtract the minimum exponent on each excluded axis.
+Keep the original exponents along every other axis. The gcd `k` of
+the remaining exponents of `x` across both rows is the largest
+common stride of the supports. Compute `l` for `y` in the same way.
+
+The new variables are `u = x^(±k)` and `v = y^(±l)`. An inversion
+is allowed only on an excluded axis. It replaces each exponent `e`
+by `(max - e)/k` in its row, corresponding to multiplication by a
+unit on that domain. Choose the orientation with least maximum total
+degree, then least sum of total degrees and fewest inversions. For
+example `x^7 + x^(-7) + y^5 = c` reduces to `u² + 1 + uv = cu`
+with `u = x^7` and `v = y^5`. The transformed polynomial system
+goes to the ordinary solver for a complete real proof.
+
+The checker clears the original equations independently. It infers
+the absolute exponents from the degree spans of the source and the
+claimed reduction. For one simultaneous orientation it checks the
+support bijection and each coefficient up to a nonzero row scalar.
+The only permitted monomial shifts use excluded axes. For each
+distinct real solution of the reduced system, multiply the two
+coordinate counts. Zero has one preimage on an unrestricted axis
+and none on a punctured axis. A nonzero value has one preimage for
+odd degree. Even degree gives two for a positive value and none for
+a negative one. The fibers are disjoint. The sum of their sizes,
+exact substitution and distinctness establish completeness without
+a second root extractor.
+
 ### Real fibers of two rational equations
 
 The legacy route tries both coordinate orders under one projection

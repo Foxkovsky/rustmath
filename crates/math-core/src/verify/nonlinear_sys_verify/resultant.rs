@@ -13,13 +13,13 @@ use super::ext2::{verify_answer_soundness, verify_back_sub_gate};
 use super::resultant_surd::{Row, count};
 use super::{VerificationContext, substitution::check_count};
 
-struct Problem {
-    equations: [MultiPoly; 2],
-    poles: Vec<MultiPoly>,
+pub(super) struct Problem {
+    pub(super) equations: [MultiPoly; 2],
+    pub(super) poles: Vec<MultiPoly>,
 }
 
 impl Problem {
-    fn read(rows: &[Expr]) -> Option<Self> {
+    pub(super) fn read(rows: &[Expr]) -> Option<Self> {
         let [a, b] = rows else { return None };
         let mut poles = Vec::new();
         let equations = [row_to_poly(a, &mut poles)?, row_to_poly(b, &mut poles)?];

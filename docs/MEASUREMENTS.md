@@ -757,6 +757,37 @@ line. Single debug batches on the first two samples took 1.675 and
 and 7.675 seconds after it. The earlier exact-root batches took 0.536
 and 0.540 seconds with all 1,200 answers preserved.
 
+### Signed monomial systems in the legacy engine
+
+Two batches of 360 systems (`0x503A74` and `0x9E7117`) varied the
+coordinate powers from 1 to 8. Each contained 30 cases for each
+of twelve constructions. They included dense linear mixtures in
+the two coordinates, one or two reciprocals, excluded zero values,
+sums and products with repeated or conjugate coordinate values,
+different common strides and mixed positive and negative powers.
+
+For conjugates `z` and `z'` in a real quadratic field let `L` be
+the least common multiple of the two absolute exponents. The sum
+and product of `z^L` and `z'^L` are rational. Independent expansion
+in SymPy supplied both permutations and every real lift from the
+powers `L/k` and `L/l`, including the inverse cases. The mixed
+Laurent construction fixed `x^k + x^(-k)` and the other coordinate
+by a dense invertible system. Its two possible levels for `x^k`
+are reciprocals. The comparison checked the full distinct set of
+displayed pairs as well as the legacy verification flag.
+
+| Batch | Before | After | Points after | Time before | Time after |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Development | 327 | 360 | 849 | 14.24 s | 6.05 s |
+| Held out | 319 | 360 | 833 | 12.76 s | 6.21 s |
+
+The earlier executable used `aa4740e4`. Each duration covers a
+single local run of the debug solver, verification and independent
+output comparison. These times describe only this sample. The 74
+newly verified systems were split between conjugates and mixed
+Laurent terms. The reduced-system step builder now serves the
+polynomial, radical and transcendental paths.
+
 ### Production size after the two parameter migrations
 
 From `1c396ae3` to `64057a71` production Rust in `math-core` fell

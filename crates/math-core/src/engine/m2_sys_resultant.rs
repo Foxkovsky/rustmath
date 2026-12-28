@@ -2,8 +2,7 @@
 #![forbid(unsafe_code)]
 
 use crate::ast::{
-    Answer, BaseSet, Completeness, Confidence, Constraint, Expr, Obligation, Opts, RelOp,
-    StepDetail, StepKind, SubProof, SubProofRole, SymbolId,
+    Answer, BaseSet, Completeness, Confidence, Expr, Opts, RelOp, SubProof, SymbolId,
 };
 use crate::canon::{QuadSurd, canon};
 
@@ -14,10 +13,10 @@ use crate::poly::{
     planar::Dense,
 };
 
-use super::kernels::{KernelOutcome, outcome};
+use super::kernels::KernelOutcome;
 use super::m2_sys_nonlinear_ext2::Tuple;
 
-use super::m2_sys_nonlinear_steps::{BACK_SUB, SOLVE_REDUCED, tuple_lines};
+use super::m2_sys_nonlinear_steps::lift;
 
 /// Project either orientation within a single algebra budget.
 pub(super) fn solve(rows: &[Expr], vars: &[SymbolId; 2]) -> Option<KernelOutcome> {
@@ -33,10 +32,13 @@ pub(super) fn solve(rows: &[Expr], vars: &[SymbolId; 2]) -> Option<KernelOutcome
         crate::poly::rational::extract_multivar_rational(&diff).ok()?
     };
     let rows = [read(p)?, read(q)?];
+    if let Some(lifted) = super::m2_sys_nonlinear_atoms::solve_powers(&rows, vars, &guards) {
+        return Some(lifted);
+    }
     let mut search = GraphSearch::default();
     for [x, y] in [[&vars[0], &vars[1]], [&vars[1], &vars[0]]] {
         if let Some((proof, tuples)) = oriented(&mut search, &rows, x, y) {
-            return Some(build_outcome(proof, x, guards, vars, tuples));
+            return Some(lift(SubProof::eliminated(proof), x, guards, vars, tuples));
         }
     }
     None
@@ -71,63 +73,6 @@ fn oriented(
     }
     tuples.sort();
     Some((proof, tuples))
-}
-
-pub(super) fn build_outcome(
-    sub_sol: crate::ast::Solution,
-    keep: &SymbolId,
-    guards: Vec<Constraint>,
-    vars: &[SymbolId; 2],
-    tuples: Vec<Tuple>,
-) -> KernelOutcome {
-    let red_prob = sub_sol.problem.clone();
-    let subproof = SubProof {
-        role: SubProofRole::SystemEliminated,
-        problem: sub_sol.problem,
-        method: sub_sol.method,
-        target_vars: sub_sol.target_vars,
-        domain: sub_sol.domain,
-        steps: sub_sol.steps,
-        answer: sub_sol.answer,
-        confidence: sub_sol.confidence,
-    };
-    let mut main = outcome(
-        red_prob.clone(),
-        Obligation::NonlinearSystemProof,
-        None,
-        Vec::new(),
-    );
-    main.guards = guards;
-    main.step.kind = StepKind::Transform;
-    main.step.rule = Some("kernel_eliminate_variable");
-
-    let mut solve_step = outcome(
-        red_prob.clone(),
-        Obligation::NonlinearSystemProof,
-        None,
-        vec![Expr::Symbol(keep.clone())],
-    )
-    .step;
-    solve_step.kind = StepKind::Conclusion;
-    solve_step.detail = Some(StepDetail::SubProof(Box::new(subproof)));
-    main.extra_steps.push((Some(SOLVE_REDUCED), solve_step));
-
-    if tuples.is_empty() {
-        main.answer = Some(Answer::NoSolution {
-            base_set: BaseSet::Real,
-        });
-    } else {
-        let mut back = outcome(red_prob, Obligation::NonlinearSystemProof, None, Vec::new()).step;
-        back.kind = StepKind::Conclusion;
-        back.detail = Some(StepDetail::Calculations(tuple_lines(&tuples)));
-        main.extra_steps.push((Some(BACK_SUB), back));
-        main.answer = Some(Answer::SolutionTuples {
-            vars: vars.to_vec(),
-            tuples,
-            completeness: Completeness::Complete,
-        });
-    }
-    main
 }
 
 pub(super) fn project(

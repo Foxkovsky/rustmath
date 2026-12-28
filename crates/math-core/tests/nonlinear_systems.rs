@@ -417,3 +417,6 @@ mod directions;
 
 #[path = "nonlinear_systems/plane.rs"]
 mod plane;
+
+#[path = "nonlinear_systems/coordinates.rs"]
+mod coordinates;

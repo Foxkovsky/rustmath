@@ -1,8 +1,7 @@
 //! Extended 2x2 nonlinear system solver:
 //! 1. 2x2 linear systems with `QuadSurd` coefficients (`gal_9_92_b`).
 //! 2. Isolated-variable substitution into general 1-variable equations (`gal_9_84_a`, `gal_9_97..99`).
-//! 3. Bijective 2-atom change of variables `(u, v) = (A(x,y), B(x,y))` (reciprocal, pure powers,
-//!    and radical-of-linear atoms, covering `sk_2_077..114` and `gal_9_89_b`).
+//! 3. Pairs of radicals of affine functions.
 #![forbid(unsafe_code)]
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -18,7 +17,7 @@ use crate::num::Rat;
 use super::kernels::{KernelOutcome, outcome};
 use super::m2_sys_nonlinear_atoms::solve_two_atom;
 use super::m2_sys_nonlinear_forms::substitute;
-use super::m2_sys_nonlinear_steps::{BACK_SUB, SOLVE_REDUCED, tuple_lines};
+use super::m2_sys_nonlinear_steps::{BACK_SUB, lift, tuple_lines};
 
 pub(super) type Tuple = BTreeMap<SymbolId, Expr>;
 
@@ -191,26 +190,12 @@ fn solve_isolated_subst(rows: &[Expr], vars: &[SymbolId; 2]) -> Option<KernelOut
             else {
                 continue;
             };
-            let reduced_prob = sub_sol.problem.clone();
             let guards = sub_sol.domain.constraints.iter().cloned().collect();
-            let subproof = SubProof {
+            let proof = SubProof {
                 role: SubProofRole::ReducedEquation,
-                problem: sub_sol.problem,
-                method: sub_sol.method,
-                target_vars: sub_sol.target_vars,
-                domain: sub_sol.domain,
-                steps: sub_sol.steps,
-                answer: sub_sol.answer,
-                confidence: sub_sol.confidence,
+                ..SubProof::eliminated(sub_sol)
             };
-            return Some(build_subst_outcome(
-                reduced_prob,
-                other,
-                subproof,
-                guards,
-                vars,
-                tuples,
-            ));
+            return Some(lift(proof, other, guards, vars, tuples));
         }
     }
     None
@@ -335,51 +320,4 @@ pub(super) fn tuple_satisfies(row: &Expr, tuple: &Tuple) -> bool {
     let lv = crate::verify::constant_expr_surd(&ls);
     let rv = crate::verify::constant_expr_surd(&rs);
     lv.zip(rv).is_some_and(|(a, b)| a == b)
-}
-
-fn build_subst_outcome(
-    reduced: Expr,
-    other: &SymbolId,
-    subproof: SubProof,
-    guards: Vec<crate::ast::Constraint>,
-    vars: &[SymbolId; 2],
-    tuples: Vec<Tuple>,
-) -> KernelOutcome {
-    let mut main = outcome(
-        reduced.clone(),
-        Obligation::NonlinearSystemProof,
-        None,
-        Vec::new(),
-    );
-    main.guards = guards;
-    main.step.kind = StepKind::Transform;
-    main.step.rule = Some("sys_nonlinear_subst");
-
-    let mut solve_step = outcome(
-        reduced.clone(),
-        Obligation::NonlinearSystemProof,
-        None,
-        vec![Expr::Symbol(other.clone())],
-    )
-    .step;
-    solve_step.kind = StepKind::Conclusion;
-    solve_step.detail = Some(StepDetail::SubProof(Box::new(subproof)));
-    main.extra_steps.push((Some(SOLVE_REDUCED), solve_step));
-
-    if tuples.is_empty() {
-        main.answer = Some(Answer::NoSolution {
-            base_set: BaseSet::Real,
-        });
-    } else {
-        let mut back = outcome(reduced, Obligation::NonlinearSystemProof, None, Vec::new()).step;
-        back.kind = StepKind::Conclusion;
-        back.detail = Some(StepDetail::Calculations(tuple_lines(&tuples)));
-        main.extra_steps.push((Some(BACK_SUB), back));
-        main.answer = Some(Answer::SolutionTuples {
-            vars: vars.to_vec(),
-            tuples,
-            completeness: Completeness::Complete,
-        });
-    }
-    main
 }

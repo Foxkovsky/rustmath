@@ -52,8 +52,8 @@ pub(super) fn solve(problem: &Expr, vars: &[SymbolId]) -> Option<KernelOutcome> 
         }
     }
     tuples.sort();
-    Some(m2_sys_resultant::build_outcome(
-        proof,
+    Some(super::m2_sys_nonlinear_steps::lift(
+        crate::ast::SubProof::eliminated(proof),
         &t,
         vec![],
         vars,

@@ -4,18 +4,15 @@
 
 use std::collections::BTreeSet;
 
-use crate::ast::{
-    Answer, BaseSet, Completeness, Confidence, Constraint, Expr, FuncKind, Obligation, Opts, RelOp,
-    StepDetail, StepKind, SubProof, SubProofRole, SymbolId,
-};
+use crate::ast::{Confidence, Constraint, Expr, FuncKind, Opts, RelOp, SubProof, SymbolId};
 use crate::canon::canon;
 use crate::num::Rat;
 
 use super::exp_subst_common::{const_base_primes, eval_const_rat, vec_ratio};
-use super::kernels::{KernelOutcome, outcome};
+use super::kernels::KernelOutcome;
 use super::m2_sys_nonlinear_ext2::Tuple;
 use super::m2_sys_nonlinear_forms::substitute;
-use super::m2_sys_nonlinear_steps::{BACK_SUB, SOLVE_REDUCED, tuple_lines};
+use super::m2_sys_nonlinear_steps::{extract_tuples, lift};
 use super::m2_sys_trans_rows::{has_trans_in_vars, reduce_row};
 use super::poly_extract::rat_expr;
 
@@ -58,19 +55,12 @@ fn solve_rowwise(rows: &[Expr], vars: &[SymbolId; 2]) -> Option<KernelOutcome> {
     if tuples.len() > 8 {
         return None;
     }
-    let alg_prob = sub_sol.problem.clone();
-    let subproof = SubProof {
-        role: SubProofRole::SystemEliminated,
-        problem: sub_sol.problem,
-        method: sub_sol.method,
-        target_vars: sub_sol.target_vars,
-        domain: sub_sol.domain,
-        steps: sub_sol.steps,
-        answer: sub_sol.answer,
-        confidence: sub_sol.confidence,
-    };
-    Some(build_outcome(
-        alg_prob, &vars[0], subproof, guards, vars, tuples,
+    Some(lift(
+        SubProof::eliminated(sub_sol),
+        &vars[0],
+        guards,
+        vars,
+        tuples,
     ))
 }
 
@@ -114,21 +104,9 @@ fn solve_log_or_exp_atoms(rows: &[Expr], vars: &[SymbolId; 2]) -> Option<KernelO
             Constraint::positive(Expr::Symbol(vars[0].clone())),
             Constraint::positive(Expr::Symbol(vars[1].clone())),
         ];
-        let uv_prob = sub_sol.problem.clone();
-        let subproof = SubProof {
-            role: SubProofRole::SystemEliminated,
-            problem: sub_sol.problem,
-            method: sub_sol.method,
-            target_vars: sub_sol.target_vars,
-            domain: sub_sol.domain,
-            steps: sub_sol.steps,
-            answer: sub_sol.answer,
-            confidence: sub_sol.confidence,
-        };
-        return Some(build_outcome(
-            uv_prob,
+        return Some(lift(
+            SubProof::eliminated(sub_sol),
             &u,
-            subproof,
             guards,
             vars,
             kept.into_iter().collect(),
@@ -232,30 +210,6 @@ fn pow_rat_to_expr(base: &Rat, exp: &Rat) -> Option<Expr> {
     None
 }
 
-pub(super) fn extract_tuples(answer: &Answer, vars: &[SymbolId; 2]) -> Option<Vec<Tuple>> {
-    match answer {
-        Answer::NoSolution {
-            base_set: BaseSet::Real,
-        } => Some(Vec::new()),
-        Answer::SystemSolution {
-            assignments,
-            free_vars,
-            ..
-        } if free_vars.is_empty() => {
-            let mut t = Tuple::new();
-            t.insert(vars[0].clone(), assignments.get(&vars[0])?.clone());
-            t.insert(vars[1].clone(), assignments.get(&vars[1])?.clone());
-            Some(vec![t])
-        }
-        Answer::SolutionTuples {
-            tuples,
-            completeness: Completeness::Complete,
-            ..
-        } => Some(tuples.clone()),
-        _ => None,
-    }
-}
-
 fn guard_holds(guard: &Constraint, tuple: &Tuple) -> bool {
     let expr = match guard {
         Constraint::Positive(e)
@@ -293,57 +247,4 @@ pub(super) fn trans_row_holds(row: &Expr, tuple: &Tuple) -> bool {
         rs = substitute(&rs, k, v);
     }
     crate::verify::trans_const_eq_holds(&ls, &rs)
-}
-
-pub(super) fn build_outcome(
-    reduced_sys: Expr,
-    solve_var: &SymbolId,
-    subproof: SubProof,
-    guards: Vec<Constraint>,
-    vars: &[SymbolId; 2],
-    tuples: Vec<Tuple>,
-) -> KernelOutcome {
-    let mut main = outcome(
-        reduced_sys.clone(),
-        Obligation::NonlinearSystemProof,
-        None,
-        Vec::new(),
-    );
-    main.guards = guards;
-    main.step.kind = StepKind::Transform;
-    main.step.rule = Some("kernel_eliminate_variable");
-
-    let mut solve_step = outcome(
-        reduced_sys.clone(),
-        Obligation::NonlinearSystemProof,
-        None,
-        vec![Expr::Symbol(solve_var.clone())],
-    )
-    .step;
-    solve_step.kind = StepKind::Conclusion;
-    solve_step.detail = Some(StepDetail::SubProof(Box::new(subproof)));
-    main.extra_steps.push((Some(SOLVE_REDUCED), solve_step));
-
-    if tuples.is_empty() {
-        main.answer = Some(Answer::NoSolution {
-            base_set: BaseSet::Real,
-        });
-    } else {
-        let mut back = outcome(
-            reduced_sys,
-            Obligation::NonlinearSystemProof,
-            None,
-            Vec::new(),
-        )
-        .step;
-        back.kind = StepKind::Conclusion;
-        back.detail = Some(StepDetail::Calculations(tuple_lines(&tuples)));
-        main.extra_steps.push((Some(BACK_SUB), back));
-        main.answer = Some(Answer::SolutionTuples {
-            vars: vars.to_vec(),
-            tuples,
-            completeness: Completeness::Complete,
-        });
-    }
-    main
 }

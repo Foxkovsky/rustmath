@@ -194,6 +194,15 @@ projection and exact representable slopes and real coordinates. Failure
 to extract a real scale leaves this route undecided. Two zero right
 sides and a common curve require other methods.
 
+For [signed monomial systems](ALGEBRA.md#signed-monomial-coordinates)
+the legacy engine can compress the full polynomial supports before
+projection. The reduction needs monomial denominators, two active
+coordinates and a proved finite real solution of the smaller system.
+It retains each original zero exclusion. Every admissible lift must
+be representable as a rational or quadratic radical, with at most
+eight distinct pairs on this route. A missing radical representation
+does not prove an empty fiber.
+
 [Real fibers of two rational equations](ALGEBRA.md#real-fibers-of-two-rational-equations)
 replace a second determinant producer and the attempt to solve just
 one specialized equation. The legacy output still needs all admissible

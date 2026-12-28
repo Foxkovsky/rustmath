@@ -1,5 +1,4 @@
-//! Independent TCB verification for bijective 2-atom nonlinear systems
-//! (`Recip`, `Power`, `Radicals`) backed by a proved 2x2 `SubProof`.
+//! Verify finite monomial and radical substitutions of two-variable systems.
 #![forbid(unsafe_code)]
 
 use std::collections::BTreeMap;
@@ -11,7 +10,7 @@ use crate::ast::{
 use crate::canon::surd::QuadSurd;
 use crate::num::Rat;
 use crate::poly::multivar::MultiPoly;
-use crate::verify::{eval, exact_eval, exact_nth_root_rat};
+use crate::verify::{domain_check, eval, exact_eval};
 
 use super::ext2::{
     Tuple, eq_equiv, verify_answer_exact, verify_answer_soundness, verify_back_sub_gate,
@@ -30,7 +29,14 @@ pub(super) fn check_two_atom(
     if uv_rows.len() != 2 || vars.contains(&u) || vars.contains(&v) {
         return None;
     }
-    let map = infer_matching_map(rows, uv_rows, vars, &u, &v)?;
+    let uv = [u.clone(), v.clone()];
+    let map = infer_matching_map(rows, uv_rows, vars, &uv)?;
+    if matches!(map, MapKind::Powers(_)) {
+        if !domain_check::intrinsic_only(ctx.active_domain, ctx.original_problem) {
+            return None;
+        }
+        domain_check::check_domain(ctx.active_domain, ctx.original_problem, &step.after).ok()?;
+    }
     match step.rule.as_str() {
         "kernel_eliminate_variable" => {
             if !crate::verify::is_no_op(&step.before, ctx.original_problem) || !step.args.is_empty()
@@ -52,6 +58,25 @@ pub(super) fn check_two_atom(
                 return None;
             }
             let uv_tuples = extract_uv_pairs(&proof.answer, &u, &v)?;
+            if let MapKind::Powers([x, y]) = map {
+                if proof.target_vars != uv
+                    || !domain_check::intrinsic_only(&proof.domain, &proof.problem)
+                {
+                    return None;
+                }
+                // The checked reduced rows and the original domain give
+                // disjoint fibers. Count them, then verify every actual
+                // tuple and its distinctness on the original input.
+                let mut count = 0usize;
+                for (i, (a, b)) in uv_tuples.iter().enumerate() {
+                    if uv_tuples[..i].contains(&(a.clone(), b.clone())) {
+                        return None;
+                    }
+                    count = count.checked_add(x.weight(a)? * y.weight(b)?)?;
+                }
+                verify_answer_soundness(ctx, vars)?;
+                return super::substitution::check_count(ctx, count);
+            }
             let expected = invert_uv_pairs(&uv_tuples, vars, &map, rows)?;
             verify_answer_exact(ctx, vars, &expected)
         }
@@ -62,8 +87,7 @@ pub(super) fn check_two_atom(
 
 #[derive(Clone)]
 enum MapKind {
-    Recip,
-    Power(u32, u32),
+    Powers([Axis; 2]),
     Radicals {
         k1: u32,
         l1: Expr,
@@ -74,47 +98,28 @@ enum MapKind {
 
 fn infer_matching_map(
     rows: &[Expr],
-    uv_rows: &[Expr],
+    reduced: &[Expr],
     vars: &[SymbolId; 2],
-    u: &SymbolId,
-    v: &SymbolId,
+    uv: &[SymbolId; 2],
 ) -> Option<MapKind> {
-    let mut cands = vec![MapKind::Recip];
-    if let Some(r) = collect_two_radicals(rows, vars) {
-        cands.push(r);
+    if let Some(axes) = power_map(rows, reduced, vars, uv) {
+        return Some(MapKind::Powers(axes));
     }
-    for &(k, m) in &[(3, 3), (2, 2), (1, 2), (2, 1), (1, 3), (3, 1)] {
-        cands.push(MapKind::Power(k, m));
-    }
-    for map in cands {
-        let (a_expr, b_expr) = forward_atoms(vars, &map);
-        let mut bind = BTreeMap::new();
-        bind.insert(u.clone(), a_expr);
-        bind.insert(v.clone(), b_expr);
-        let ok = rows.iter().zip(uv_rows).all(|(orig, uvr)| {
-            let back = normalize_back(&substitute(uvr, &bind), &map);
-            let orig_n = normalize_back(orig, &map);
-            eq_equiv(&orig_n, &back)
-        });
-        if ok {
-            return Some(map);
-        }
-    }
-    None
-}
-
-fn forward_atoms(vars: &[SymbolId; 2], map: &MapKind) -> (Expr, Expr) {
-    match map {
-        MapKind::Recip => (
-            Expr::pow(Expr::Symbol(vars[0].clone()), Expr::int(-1)),
-            Expr::pow(Expr::Symbol(vars[1].clone()), Expr::int(-1)),
-        ),
-        MapKind::Power(k, m) => (
-            Expr::pow(Expr::Symbol(vars[0].clone()), Expr::int(i64::from(*k))),
-            Expr::pow(Expr::Symbol(vars[1].clone()), Expr::int(i64::from(*m))),
-        ),
-        MapKind::Radicals { k1, l1, k2, l2 } => (make_root(*k1, l1), make_root(*k2, l2)),
-    }
+    let map = collect_two_radicals(rows, vars)?;
+    let MapKind::Radicals { k1, l1, k2, l2 } = &map else {
+        return None;
+    };
+    let bind = BTreeMap::from([
+        (uv[0].clone(), make_root(*k1, l1)),
+        (uv[1].clone(), make_root(*k2, l2)),
+    ]);
+    rows.iter()
+        .zip(reduced)
+        .all(|(orig, target)| {
+            let back = normalize_back(&substitute(target, &bind), &map);
+            eq_equiv(&normalize_back(orig, &map), &back)
+        })
+        .then_some(map)
 }
 
 fn make_root(k: u32, rad: &Expr) -> Expr {
@@ -307,30 +312,8 @@ fn invert_one(
     vars: &[SymbolId; 2],
     map: &MapKind,
 ) -> Option<Vec<(QuadSurd, QuadSurd)>> {
-    let one = QuadSurd::from_rat(&Rat::one());
     match map {
-        MapKind::Recip => {
-            if uv.is_zero() || vv.is_zero() {
-                return Some(Vec::new());
-            }
-            Some(vec![(one.checked_div(uv).ok()?, one.checked_div(vv).ok()?)])
-        }
-        MapKind::Power(k, m) => {
-            if (k.is_multiple_of(2) && uv.sign_real().ok()?.is_lt())
-                || (m.is_multiple_of(2) && vv.sign_real().ok()?.is_lt())
-            {
-                return Some(Vec::new());
-            }
-            let xs = nth_roots(uv, *k)?;
-            let ys = nth_roots(vv, *m)?;
-            let mut res = Vec::new();
-            for x in &xs {
-                for y in &ys {
-                    res.push((x.clone(), y.clone()));
-                }
-            }
-            Some(res)
-        }
+        MapKind::Powers(_) => None,
         MapKind::Radicals { k1, l1, k2, l2 } => {
             if (k1.is_multiple_of(2) && uv.sign_real().ok()?.is_lt())
                 || (k2.is_multiple_of(2) && vv.sign_real().ok()?.is_lt())
@@ -367,26 +350,140 @@ fn invert_one(
     }
 }
 
-fn nth_roots(v: &QuadSurd, k: u32) -> Option<Vec<QuadSurd>> {
-    if k == 1 {
-        return Some(vec![v.clone()]);
+/// A nonzero integer power has either one real antecedent, or two
+/// opposite ones for a positive value and an even power. This count
+/// depends only on parity and on whether the original axis excludes zero.
+#[derive(Clone, Copy)]
+struct Axis {
+    power: u32,
+    punctured: bool,
+}
+
+impl Axis {
+    fn weight(self, x: &QuadSurd) -> Option<usize> {
+        if x.is_zero() {
+            return Some(usize::from(!self.punctured));
+        }
+        if self.power % 2 == 1 {
+            return Some(1);
+        }
+        Some(if x.sign_real().ok()?.is_gt() { 2 } else { 0 })
     }
-    if k == 2 {
-        if v.sign_real().ok()?.is_lt() {
-            return Some(Vec::new());
+
+    fn minimum(self, p: &MultiPoly, v: &SymbolId) -> u32 {
+        if !self.punctured {
+            return 0;
         }
-        if v.is_zero() {
-            return Some(vec![QuadSurd::from_rat(&Rat::zero())]);
-        }
-        if !v.b().is_zero() {
+        p.terms()
+            .keys()
+            .map(|m| m.get(v).copied().unwrap_or(0))
+            .min()
+            .unwrap_or(0)
+    }
+}
+
+/// Recover absolute powers from degree spans. A common monomial can
+/// move between the two equations' representations only on axes whose
+/// zero is already excluded. No search for divisors is needed.
+fn power_map(
+    rows: &[Expr],
+    reduced: &[Expr],
+    vars: &[SymbolId; 2],
+    uv: &[SymbolId; 2],
+) -> Option<[Axis; 2]> {
+    if !rows
+        .iter()
+        .chain(reduced)
+        .all(crate::poly::bivariate::bounded_row)
+    {
+        return None;
+    }
+    let src = super::resultant::Problem::read(rows)?;
+    let target = super::resultant::Problem::read(reduced)?;
+    if !target.poles.is_empty()
+        || src.poles.iter().any(|d| d.terms().len() != 1)
+        || reduced
+            .iter()
+            .any(|p| p.free_symbols().iter().any(|v| !uv.contains(v)))
+    {
+        return None;
+    }
+    let mut axes = [Axis {
+        power: 0,
+        punctured: false,
+    }; 2];
+    for i in 0..2 {
+        let v = &vars[i];
+        axes[i].punctured = src.poles.iter().any(|p| p.degree_in(v) > 0);
+        let width = src
+            .equations
+            .iter()
+            .map(|p| p.degree_in(v) - axes[i].minimum(p, v))
+            .max()?;
+        let degree = target.equations.iter().map(|p| p.degree_in(&uv[i])).max()?;
+        axes[i].power = width.checked_div(degree)?;
+        if axes[i].power == 0 {
             return None;
         }
-        let s = QuadSurd::from_sqrt_rat(v.a()).ok()?;
-        let neg = QuadSurd::from_rat(&Rat::zero()).checked_sub(&s).ok()?;
-        return Some(vec![neg, s]);
     }
-    if k == 3 && v.b().is_zero() {
-        return Some(vec![QuadSurd::from_rat(&exact_nth_root_rat(v.a(), 3)?)]);
+    (0u8..4).find_map(|mask| {
+        let inverse = [0, 1].map(|i| mask & (1 << i) != 0);
+        if (0..2).any(|i| inverse[i] && !axes[i].punctured) {
+            return None;
+        }
+        for (f, g) in src.equations.iter().zip(&target.equations) {
+            matches_power_row(f, g, vars, uv, axes, inverse)?;
+        }
+        Some(axes)
+    })
+}
+
+/// Check every transformed coefficient against the original residual.
+/// The exponent map is injective and both supports must have equal size.
+fn matches_power_row(
+    f: &MultiPoly,
+    g: &MultiPoly,
+    vars: &[SymbolId; 2],
+    uv: &[SymbolId; 2],
+    axes: [Axis; 2],
+    inverse: [bool; 2],
+) -> Option<()> {
+    if f.terms().len() != g.terms().len() {
+        return None;
     }
-    None
+    let shift = [0, 1].map(|i| {
+        if inverse[i] {
+            f.degree_in(&vars[i])
+        } else {
+            axes[i].minimum(f, &vars[i])
+        }
+    });
+    let mut scale = None;
+    for (m, c) in g.terms() {
+        let mut key = crate::poly::multivar::Monomial::new();
+        for i in 0..2 {
+            let t = m
+                .get(&uv[i])
+                .copied()
+                .unwrap_or(0)
+                .checked_mul(axes[i].power)?;
+            let n = if inverse[i] {
+                shift[i].checked_sub(t)?
+            } else {
+                shift[i].checked_add(t)?
+            };
+            if n > 0 {
+                key.insert(vars[i].clone(), n);
+            }
+        }
+        let a = f.terms().get(&key)?;
+        if let Some(q) = &scale {
+            if c.checked_mul(q).ok()? != *a {
+                return None;
+            }
+        } else {
+            scale = Some(a.checked_div(c).ok()?);
+        }
+    }
+    Some(())
 }

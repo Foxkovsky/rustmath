@@ -1,12 +1,11 @@
 //! Single-linear-combination row reduction and 2-atom exponential change of variables
-//! for 2x2 transcendental systems (e.g. `sk_7_145`, `sk_7_149`, `sk_7_154`, `sk_7_280`).
+//! for two-variable transcendental systems.
 #![forbid(unsafe_code)]
 
 use std::collections::BTreeSet;
 
 use crate::ast::{
-    Answer, Completeness, Confidence, Constraint, Expr, Opts, RelOp, SubProof, SubProofRole,
-    SymbolId,
+    Answer, Completeness, Confidence, Constraint, Expr, Opts, RelOp, SubProof, SymbolId,
 };
 use crate::canon::canon;
 use crate::num::{Int, Rat};
@@ -14,7 +13,8 @@ use crate::num::{Int, Rat};
 use super::exp_subst_common::{const_base_primes, vec_ratio};
 use super::kernels::KernelOutcome;
 use super::m2_sys_nonlinear_ext2::Tuple;
-use super::m2_sys_trans::{build_outcome, extract_tuples, trans_row_holds};
+use super::m2_sys_nonlinear_steps::{extract_tuples, lift};
+use super::m2_sys_trans::trans_row_holds;
 use super::poly_extract::rat_expr;
 
 /// If a transcendental row depends only on a single linear form `a*x + b*y` (up to scalar
@@ -199,21 +199,9 @@ pub(super) fn solve_exp_atoms(
             kept.insert(xy);
         }
     }
-    let uv_prob = sub_sol.problem.clone();
-    let subproof = SubProof {
-        role: SubProofRole::SystemEliminated,
-        problem: sub_sol.problem,
-        method: sub_sol.method,
-        target_vars: sub_sol.target_vars,
-        domain: sub_sol.domain,
-        steps: sub_sol.steps,
-        answer: sub_sol.answer,
-        confidence: sub_sol.confidence,
-    };
-    Some(build_outcome(
-        uv_prob,
+    Some(lift(
+        SubProof::eliminated(sub_sol),
         u,
-        subproof,
         Vec::new(),
         vars,
         kept.into_iter().collect(),

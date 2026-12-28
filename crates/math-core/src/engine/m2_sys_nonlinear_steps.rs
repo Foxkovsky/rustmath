@@ -7,12 +7,13 @@
 #![forbid(unsafe_code)]
 
 use crate::ast::{
-    Answer, CalcKind, CalcLine, Completeness, Confidence, Expr, FuncKind, MethodId, Obligation,
-    RelOp, Root, StepDetail, StepKind, SubProof, SubProofRole, SymbolId,
+    Answer, BaseSet, CalcKind, CalcLine, Completeness, Confidence, Constraint, Expr, FuncKind,
+    MethodId, Obligation, RelOp, Root, StepDetail, StepKind, SubProof, SubProofRole, SymbolId,
 };
 
 use super::eval_chain::equality_line;
-use super::kernels::{KernelStep, outcome};
+use super::kernels::{KernelOutcome, KernelStep, outcome};
+use super::m2_sys_nonlinear_ext2::Tuple;
 use super::m2_sys_nonlinear_forms::{Reduction, substitute};
 
 pub(crate) const SOLVE_REDUCED: &str = "system_nonlinear_solve_reduced";
@@ -244,4 +245,76 @@ fn fallback_proof(reduction: &Reduction) -> Option<SubProof> {
         answer,
         confidence: Confidence::Proved,
     })
+}
+
+pub(super) fn extract_tuples(answer: &Answer, vars: &[SymbolId; 2]) -> Option<Vec<Tuple>> {
+    match answer {
+        Answer::NoSolution {
+            base_set: BaseSet::Real,
+        } => Some(Vec::new()),
+        Answer::SystemSolution {
+            assignments,
+            free_vars,
+            ..
+        } if free_vars.is_empty() => {
+            let mut t = Tuple::new();
+            t.insert(vars[0].clone(), assignments.get(&vars[0])?.clone());
+            t.insert(vars[1].clone(), assignments.get(&vars[1])?.clone());
+            Some(vec![t])
+        }
+        Answer::SolutionTuples {
+            tuples,
+            completeness: Completeness::Complete,
+            ..
+        } => Some(tuples.clone()),
+        _ => None,
+    }
+}
+
+/// Record the proved reduction, then all original coordinate values.
+pub(super) fn lift(
+    subproof: SubProof,
+    keep: &SymbolId,
+    guards: Vec<Constraint>,
+    vars: &[SymbolId; 2],
+    tuples: Vec<Tuple>,
+) -> KernelOutcome {
+    let rule = if subproof.role == SubProofRole::ReducedEquation {
+        "sys_nonlinear_subst"
+    } else {
+        "kernel_eliminate_variable"
+    };
+    let red_prob = subproof.problem.clone();
+    let mut main = outcome(
+        red_prob.clone(),
+        Obligation::NonlinearSystemProof,
+        None,
+        Vec::new(),
+    );
+    main.guards = guards;
+    main.step.kind = StepKind::Transform;
+    main.step.rule = Some(rule);
+    let mut solve_step = conclusion(
+        red_prob.clone(),
+        SOLVE_REDUCED,
+        vec![Expr::Symbol(keep.clone())],
+    );
+    solve_step.detail = Some(StepDetail::SubProof(Box::new(subproof)));
+    main.extra_steps.push((Some(SOLVE_REDUCED), solve_step));
+
+    if tuples.is_empty() {
+        main.answer = Some(Answer::NoSolution {
+            base_set: BaseSet::Real,
+        });
+    } else {
+        let mut back = conclusion(red_prob, BACK_SUB, Vec::new());
+        back.detail = Some(StepDetail::Calculations(tuple_lines(&tuples)));
+        main.extra_steps.push((Some(BACK_SUB), back));
+        main.answer = Some(Answer::SolutionTuples {
+            vars: vars.to_vec(),
+            tuples,
+            completeness: Completeness::Complete,
+        });
+    }
+    main
 }
