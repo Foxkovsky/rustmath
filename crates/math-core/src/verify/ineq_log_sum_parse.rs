@@ -18,11 +18,7 @@ type PrimeVec = BTreeMap<i64, Rat>;
 pub(super) struct FactorSign {
     pub(super) sign_poly: UniPoly,
     pub(super) pos_polys: Vec<UniPoly>,
-    pub(super) nonneg_polys: Vec<UniPoly>,
     pub(super) neq_polys: Vec<UniPoly>,
-    pub(super) req_pos: Vec<Expr>,
-    pub(super) req_nonneg: Vec<Expr>,
-    pub(super) req_neq: Vec<Expr>,
 }
 
 pub(super) fn has_var_log(expr: &Expr, var: &SymbolId) -> bool {
@@ -92,7 +88,7 @@ pub(super) fn rat_log_sum(expr: &Expr, var: &SymbolId) -> Option<FactorSign> {
         return None;
     }
     let unit = unit_base_gt_one(&logs[0].2)?;
-    let (mut weights, mut req_pos) = (Vec::with_capacity(logs.len()), Vec::new());
+    let mut weights = Vec::with_capacity(logs.len());
     for (c, arg, base) in &logs {
         let r_b = vec_ratio(&const_base_primes(base)?, &unit)?;
         if r_b.is_zero() {
@@ -105,9 +101,6 @@ pub(super) fn rat_log_sum(expr: &Expr, var: &SymbolId) -> Option<FactorSign> {
         } else {
             (arg.clone(), Rat::one())
         };
-        if arg.free_symbols().contains(var) {
-            req_pos.push(arg.clone());
-        }
         let w = c.checked_mul(&mult).ok()?.checked_div(&r_b).ok()?;
         weights.push((w, inner));
     }
@@ -120,14 +113,13 @@ pub(super) fn rat_log_sum(expr: &Expr, var: &SymbolId) -> Option<FactorSign> {
             .checked_mul(&Rat::from_i64(lcm_den))
             .ok()?,
     )?)?;
-    build_log_sign_poly(&weights, lcm_den, &rhs_const, req_pos, var)
+    build_log_sign_poly(&weights, lcm_den, &rhs_const, var)
 }
 
 fn build_log_sign_poly(
     weights: &[(Rat, Expr)],
     lcm_den: i64,
     rhs_const: &Rat,
-    req_pos: Vec<Expr>,
     var: &SymbolId,
 ) -> Option<FactorSign> {
     let one = UniPoly::from_coeffs(vec![Rat::one()]).ok()?;
@@ -163,11 +155,7 @@ fn build_log_sign_poly(
     (sign_poly.degree().unwrap_or(0) <= MAX_DEG).then_some(FactorSign {
         sign_poly,
         pos_polys,
-        nonneg_polys: Vec::new(),
         neq_polys,
-        req_pos,
-        req_nonneg: Vec::new(),
-        req_neq: Vec::new(),
     })
 }
 

@@ -64,6 +64,13 @@ fn retired_varbase_and_exp_log_cases_verify_via_real_order() {
             "{frac({2},{5})^(log({x^2-5*x+8},{frac({1},{4})}))<=frac({5},{2})}",
             "[1, 4]",
         ),
+        ("{root2({1-log({x+2},{2})})<1+log({x+2},{2})}", "(-1, 0]"),
+        ("{abs({log({x},{2})-1})<=2}", "[1/2, 8]"),
+        ("{4^x-5*2^x+4<=0}", "[0, 2]"),
+        ("{log({x},{2})+log({x-2},{2})<=3}", "(2, 4]"),
+        ("{4^x+2^x+1<=0}", "NoSolution"),
+        ("{log({x},{2})+log({1-x},{2})>=1}", "NoSolution"),
+        ("{log({2^x-1},{2})<=x-1}", "(0, 1]"),
     ] {
         assert_real_order_case(src, expected);
     }

@@ -398,9 +398,6 @@ pub(crate) fn transcendental_solve(
     if let Some(out) = super::ineq_trans_rat::log_sum_ineq(current, problem, var)? {
         return Ok(Some(out));
     }
-    if let Some(out) = super::ineq_log_sum::solve_log_rationalized(current, problem, var)? {
-        return Ok(Some(out));
-    }
     if let Some(out) = super::ineq_log_atom::solve_log_atom(current, problem, var)? {
         return Ok(Some(out));
     }
@@ -416,10 +413,7 @@ pub(crate) fn transcendental_solve(
     if let Some(out) = super::ineq_exp_subst::solve_exp_subst(current, problem, var)? {
         return Ok(Some(out));
     }
-    if let Some(out) = super::ineq_exp_v43::solve_exp_v43(current, problem, var)? {
-        return Ok(Some(out));
-    }
-    super::ineq_exp_log_ext::solve_exp_log_ext(current, problem, var)
+    super::ineq_exp_v43::solve_exp_v43(current, problem, var)
 }
 
 fn has_log(e: &Expr) -> bool {

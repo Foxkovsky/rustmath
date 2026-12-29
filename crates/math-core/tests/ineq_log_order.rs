@@ -86,8 +86,8 @@ fn the_lift_is_bound_to_the_argument_and_the_threshold() {
         &[Interval::new(Bound::closed(Expr::int(0)), open(25)).unwrap()],
     );
     let mut lifted = checked(
-        "{root2({1-log({x+2},{2})})<1+log({x+2},{2})}",
-        &[Interval::new(open(-1), Bound::closed(Expr::int(0))).unwrap()],
+        "{log({2*x^2-x},{3})-1<=log({6*x-3},{3})-log({x},{3})^2}",
+        &[Interval::new(Bound::open(Expr::rat(1, 2)), Bound::closed(Expr::int(3))).unwrap()],
     );
     let step = original.steps.last().unwrap();
     let Obligation::RealOrder(cert) = &step.obligation else {
@@ -101,6 +101,18 @@ fn the_lift_is_bound_to_the_argument_and_the_threshold() {
     assert!(matches!(cert.as_ref(), RealOrderProof::Logarithm { .. }));
     last.obligation = step.obligation.clone();
     assert!(!verify(&lifted).passed());
+
+    let mut direct_rad = checked(
+        "{root2({1-log({x+2},{2})})<1+log({x+2},{2})}",
+        &[Interval::new(open(-1), Bound::closed(Expr::int(0))).unwrap()],
+    );
+    let last_rad = direct_rad.steps.last_mut().unwrap();
+    assert!(matches!(
+        &last_rad.obligation,
+        Obligation::RealOrder(cert) if matches!(cert.as_ref(), RealOrderProof::Direct(_))
+    ));
+    last_rad.obligation = step.obligation.clone();
+    assert!(!verify(&direct_rad).passed());
 }
 
 #[test]

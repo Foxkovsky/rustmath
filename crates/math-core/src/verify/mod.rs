@@ -87,7 +87,6 @@ mod harmonic;
 mod harmonic_affine;
 mod ineq_chart;
 mod ineq_diff_base_verify;
-mod ineq_exp_log_ext_verify;
 mod ineq_exp_subst_parse;
 mod ineq_exp_subst_verify;
 mod ineq_exp_v43_verify;

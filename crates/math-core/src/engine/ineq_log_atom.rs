@@ -10,8 +10,8 @@
 use core::cmp::Ordering;
 
 use crate::ast::{
-    Answer, Bound, Condition, Endpoint, Expr, Interval, Opts, RealOrderProof, RelOp, SymbolId,
-    Unsupported,
+    Answer, Bound, Condition, Endpoint, Expr, FuncKind, Interval, Opts, RealOrderProof, RelOp,
+    SymbolId, Unsupported,
 };
 use crate::canon::canon;
 use crate::canon::interval::coalesce_intervals;
@@ -23,11 +23,28 @@ use crate::poly::unipoly::UniPoly;
 use super::exp_subst_common::{eval_const_rat, scale_vec, vec_to_const_rat};
 use super::ineq_extra::{finish, intervals_from_checks, relation, roots_of, sorted_roots};
 use super::ineq_log_atom_parse::{LogAtomModel, PrimeVec, extract_model};
-use super::ineq_log_sum_parse::has_var_log;
 use super::kernels::KernelOutcome;
 use super::poly_extract::rat_expr;
 
 type YSpan = (Option<QuadSurd>, bool, Option<QuadSurd>, bool);
+
+pub(super) fn has_var_log(expr: &Expr, var: &SymbolId) -> bool {
+    match expr {
+        Expr::Func(FuncKind::Log | FuncKind::Log10, args) => {
+            args.iter().any(|a| a.free_symbols().contains(var))
+        }
+        Expr::Add(xs) | Expr::Mul(xs) | Expr::Func(_, xs) => xs.iter().any(|x| has_var_log(x, var)),
+        Expr::Pow(b, e) => has_var_log(b, var) || has_var_log(e, var),
+        Expr::Rel(_, a, b) => has_var_log(a, var) || has_var_log(b, var),
+        _ => false,
+    }
+}
+
+pub(super) fn push_unique<T: PartialEq>(vec: &mut Vec<T>, item: T) {
+    if !vec.contains(&item) {
+        vec.push(item);
+    }
+}
 
 /// Solves a single-atom logarithmic inequality `F(log_B(u(x))) op 0`.
 pub(super) fn solve_log_atom(

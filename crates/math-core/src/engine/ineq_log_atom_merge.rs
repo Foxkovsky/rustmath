@@ -11,7 +11,7 @@ use crate::poly::unipoly::UniPoly;
 use super::super::exp_subst_common::{
     const_base_primes, eval_const_rat, rat_prime_vec, vec_ratio, vec_to_const_rat,
 };
-use super::super::ineq_log_sum_parse::push_unique;
+use super::super::ineq_log_atom::push_unique;
 use super::super::poly_extract::{num_error, rat_expr};
 use super::{PrimeVec, log_parts};
 

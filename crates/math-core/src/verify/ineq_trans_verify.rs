@@ -18,12 +18,10 @@ pub(crate) fn proves_ineq_empty(problem: &Expr, var: &SymbolId) -> bool {
     super::ineq_verify::abs_sum_intervals(problem, var)
         .is_some_and(|intervals| intervals.is_empty())
         || super::ineq_factored_verify::check_factored_no_solution(problem, var) == Some(true)
-        || super::ineq_log_sum_verify::check_log_sum_no_solution(problem, var)
         || super::ineq_log_atom_verify::check_log_atom_no_solution(problem, var)
         || super::ineq_outer_log_verify::check_outer_log_no_solution(problem, var)
         || super::ineq_exp_subst_verify::check_exp_subst_no_solution(problem, var)
         || super::ineq_exp_v43_verify::check_exp_v43_no_solution(problem, var)
-        || super::ineq_exp_log_ext_verify::check_exp_log_ext_no_solution(problem, var)
 }
 
 fn check_trans_sub_verifiers(
@@ -33,13 +31,11 @@ fn check_trans_sub_verifiers(
 ) -> Option<Option<VerifyFailure>> {
     super::ineq_power_verify::check_power_poly(ctx, var, claimed)
         .or_else(|| super::ineq_factored_verify::check_factored_ineq(ctx, var, claimed))
-        .or_else(|| super::ineq_log_sum_verify::check_log_sum_ineq(ctx, var, claimed))
         .or_else(|| super::ineq_log_atom_verify::check_log_atom_ineq(ctx, var, claimed))
         .or_else(|| super::ineq_outer_log_verify::check_outer_log_ineq(ctx, var, claimed))
         .or_else(|| super::ineq_exp_subst_verify::check_exp_subst_ineq(ctx, var, claimed))
         .or_else(|| super::ineq_exp_v43_verify::check_exp_v43_ineq(ctx, var, claimed))
         .or_else(|| super::ineq_surd_verify::check_surd_linear(ctx, var, claimed))
-        .or_else(|| super::ineq_exp_log_ext_verify::check_exp_log_ext_ineq(ctx, var, claimed))
 }
 
 /// Independently verifies `log_b(a*x + c) op k` when `b^k` is a positive non-surd

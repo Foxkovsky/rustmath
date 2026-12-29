@@ -9,7 +9,7 @@ use crate::canon::canon;
 use crate::num::Rat;
 
 use super::exp_subst_common::{const_base_primes, rat_prime_vec, vec_ratio};
-use super::ineq_log_sum_parse::push_unique;
+use super::ineq_log_atom::push_unique;
 use super::poly_extract::rat_expr;
 
 #[path = "ineq_log_atom_merge.rs"]

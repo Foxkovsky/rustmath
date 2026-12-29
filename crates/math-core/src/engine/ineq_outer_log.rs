@@ -21,7 +21,7 @@ use crate::poly::unipoly::UniPoly;
 use self::parse::{parse_outer_log, rat_to_i32};
 use super::exp_subst_common::eval_const_rat;
 use super::ineq_extra::{finish, intervals_from_checks, relation, roots_of, sorted_roots};
-use super::ineq_log_sum_parse::push_unique;
+use super::ineq_log_atom::push_unique;
 use super::kernels::KernelOutcome;
 
 /// Solves `sum(const_logs) + c * log_B(A(x)) op const` by monotone reduction and
