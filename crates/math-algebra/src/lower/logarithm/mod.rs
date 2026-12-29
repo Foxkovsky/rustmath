@@ -11,13 +11,17 @@ mod combine;
 mod laws;
 pub(in crate::lower) mod poly;
 mod prod;
+mod quotient;
 mod rat;
 mod reduce_var;
 
 pub(super) use combine::try_const_base_power;
 use prod::LogProd;
+pub(in crate::lower) use quotient::try_log_quotient_sum;
 pub(in crate::lower) use rat::{LogBase, LogRat};
-pub(in crate::lower) use reduce_var::{match_varexp_power_pair, try_var_log_collapse};
+pub(in crate::lower) use reduce_var::{
+    match_varexp_power_pair, try_var_log_base_swap, try_var_log_collapse,
+};
 
 #[derive(Debug)]
 pub(in crate::lower) enum Log {
@@ -109,7 +113,7 @@ impl Cover {
             )?)));
         }
         if matches!(name, op::ADD | op::SUB) {
-            if let Some(v) = laws::try_reciprocal_sum(self, name, a, d, b)? {
+            if let Some(v) = quotient::try_log_quotient_sum(self, name, a, d, b)? {
                 return Ok(v);
             }
             return super::exp::LinCombo::combine(self, name, a, d, b);
@@ -145,20 +149,27 @@ impl Cover {
             let c = rr.num.coefficient(0).div(&rr.den.coefficient(0), b)?;
             return self.compare(left, &const_alg(c), b);
         }
-        if let Some(diff) = laws::try_reciprocal_sum(self, op::SUB, left, right, b)? {
+        if let (Some(lhs), Some(rhs)) = (LogProd::read(left, b)?, LogProd::read(right, b)?) {
+            let mut probe = Cover::default();
+            if lhs
+                .duplicate(b)?
+                .order_against(&mut probe, rhs.duplicate(b)?, b)
+                .is_ok()
+            {
+                if !matches!(left, Item::Log(_)) && plain_const_value(left, b)?.is_some() {
+                    alg_domain_cuts(self, left, b)?;
+                }
+                if !matches!(right, Item::Log(_)) && plain_const_value(right, b)?.is_some() {
+                    alg_domain_cuts(self, right, b)?;
+                }
+                return lhs.order_against(self, rhs, b);
+            }
+        }
+        if let Some(diff) = quotient::try_log_quotient_sum(self, op::SUB, left, right, b)? {
             return match diff {
                 Item::Factored(f) => f.cuts(self, b),
                 _ => Ok(()),
             };
-        }
-        if let (Some(lhs), Some(rhs)) = (LogProd::read(left, b)?, LogProd::read(right, b)?) {
-            if !matches!(left, Item::Log(_)) && plain_const_value(left, b)?.is_some() {
-                alg_domain_cuts(self, left, b)?;
-            }
-            if !matches!(right, Item::Log(_)) && plain_const_value(right, b)?.is_some() {
-                alg_domain_cuts(self, right, b)?;
-            }
-            return lhs.order_against(self, rhs, b);
         }
         let _ = LEVEL;
         super::exp::LinCombo::compare(self, left, right, b)

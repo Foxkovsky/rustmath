@@ -6,12 +6,12 @@ pub(super) const MAX_FACTORED_LEN: usize = 64;
 
 #[derive(Debug)]
 pub(in crate::real) struct Factored {
-    pub(super) sign: i8,
-    pub(super) num: Vec<(Value, bool)>,
-    pub(super) den: Vec<(Value, bool)>,
-    pub(super) guards: Vec<Value>,
+    pub(in crate::real::expression) sign: i8,
+    pub(in crate::real::expression) num: Vec<(Value, bool)>,
+    pub(in crate::real::expression) den: Vec<(Value, bool)>,
+    pub(in crate::real::expression) guards: Vec<Value>,
     pub(in crate::real::expression) valid: Vec<bool>,
-    pub(super) exact: bool,
+    pub(in crate::real::expression) exact: bool,
 }
 
 fn copy_factor(v: &Value, m: &mut Meter<'_>) -> Result<Value> {
@@ -21,6 +21,7 @@ fn copy_factor(v: &Value, m: &mut Meter<'_>) -> Result<Value> {
         Value::SurdExp(s) => Ok(Value::SurdExp(Box::new(s.duplicate(m)?))),
         Value::VarExp(v) => Ok(Value::VarExp(Box::new(v.duplicate(m)?))),
         Value::Log(l) => Ok(Value::Log(Box::new(l.duplicate(m)?))),
+        Value::LinCombo(lc) => Ok(Value::LinCombo(Box::new(lc.duplicate(m)?))),
         Value::TransRad(tr) => Ok(Value::TransRad(Box::new(tr.duplicate(m)?))),
         _ => Err(CertError::UnsupportedOperator),
     }
@@ -250,7 +251,10 @@ impl Factored {
             && is_zero(a, m)?
         {
             (f, true)
-        } else if let Some(diff) = Self::try_add_sub(Op::Subtract, a, b, line, m)? {
+        } else if let Some(diff) = match Self::try_add_sub(Op::Subtract, a, b, line, m)? {
+            Some(f) => Some(Value::Factored(Box::new(f))),
+            None => super::super::logarithm::try_log_quotient_sum(Op::Subtract, a, b, line, m)?,
+        } {
             let l_def = value_defined(a, line, m)?;
             let r_def = value_defined(b, line, m)?;
             let d_signs = diff.signs(line, m)?;

@@ -18,7 +18,7 @@ pub(in crate::lower) struct VarExp {
     pub(super) exp: Box<Item>,
 }
 
-fn is_same_item(cover: &mut Cover, a: &Item, d: &Item, b: &mut Budget) -> Result<bool> {
+pub(super) fn is_same_item(cover: &mut Cover, a: &Item, d: &Item, b: &mut Budget) -> Result<bool> {
     let Ok(diff) = alg_binary(cover, op::SUB, a, d, b) else {
         return Ok(false);
     };
@@ -220,6 +220,10 @@ impl VarExp {
         {
             return Ok(res);
         }
+        if let Some(res) = super::super::logarithm::try_var_log_base_swap(cover, base, exponent, b)?
+        {
+            return Ok(res);
+        }
         cover.needs_sign_domain = true;
         cover.compare(base, &const_alg(Q::zero()), b)?;
         alg_domain_cuts(cover, base, b)?;
@@ -290,6 +294,9 @@ impl VarExp {
             return Ok(Item::Factored(Box::new(Factored::combine(
                 name, lhs, rhs, b,
             )?)));
+        }
+        if matches!(name, op::ADD | op::SUB) {
+            return super::LinCombo::combine(cover, name, lhs, rhs, b);
         }
         Err(Error::Unsupported("incompatible variable-base exponential"))
     }

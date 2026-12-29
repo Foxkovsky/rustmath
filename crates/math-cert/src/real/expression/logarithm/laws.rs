@@ -4,7 +4,6 @@ use super::super::super::arithmetic::constant;
 use super::super::exp::alg::{
     alg_binary, alg_constant_value, alg_scale, const_alg, copy_alg, intersect_valid,
 };
-use super::super::exp::factored::Factored;
 use super::super::exp::poly::{primitive_base, rat_pow_checked};
 use super::super::exp::surd_base::QuadBase;
 use super::super::exp::surd_extract::{BaseExtract, extract_base, extract_const_in_field};
@@ -311,7 +310,7 @@ fn scaled_unit_log(lr: &LogRat, coeff: Q, m: &mut Meter<'_>) -> Result<LogRat> {
     })
 }
 
-fn as_recip_log(
+pub(super) fn as_recip_log(
     lr: &LogRat,
     line: &dyn SignDomain,
     m: &mut Meter<'_>,
@@ -346,53 +345,4 @@ fn as_recip_log(
         valid: lr.valid.clone(),
     };
     Ok(Some((unit, coeff)))
-}
-
-/// Combines `c1/L1 +/- c2/L2 = (c1*L2 +/- c2*L1) / (L1*L2)` for same-base
-/// reciprocal logarithms (including `c * log_A(r^{p/q}) = (c*p/q)/log_r(A)`)
-/// while keeping both denominator poles `L1 != 0, L2 != 0`.
-pub(super) fn try_reciprocal_sum(
-    op: Op,
-    l: &Value,
-    r: &Value,
-    line: &dyn SignDomain,
-    m: &mut Meter<'_>,
-) -> Result<Option<Value>> {
-    if !matches!(op, Op::Add | Op::Subtract) {
-        return Ok(None);
-    }
-    let (Value::Log(la), Value::Log(ld)) = (l, r) else {
-        return Ok(None);
-    };
-    let (super::Log::Rat(ra), super::Log::Rat(rd)) = (la.as_ref(), ld.as_ref()) else {
-        return Ok(None);
-    };
-    let (Some((u1, c1)), Some((u2, c2))) = (as_recip_log(ra, line, m)?, as_recip_log(rd, line, m)?)
-    else {
-        return Ok(None);
-    };
-    if !u1.base.same(&u2.base, line, m)? {
-        return Ok(None);
-    }
-    let (c1_l2, c2_l1) = (scaled_unit_log(&u2, c1, m)?, scaled_unit_log(&u1, c2, m)?);
-    let Some(num_log) = LogRat::combine_two(op, &c1_l2, &c2_l1, line, m)? else {
-        return Ok(None);
-    };
-    let l1_val = Value::Log(Box::new(super::Log::Rat(u1)));
-    let l2_val = Value::Log(Box::new(super::Log::Rat(u2)));
-    let num_val = Value::Log(Box::new(super::Log::Rat(num_log)));
-    let step1 = Value::Factored(Box::new(Factored::combine(
-        Op::Divide,
-        &num_val,
-        &l1_val,
-        line,
-        m,
-    )?));
-    Ok(Some(Value::Factored(Box::new(Factored::combine(
-        Op::Divide,
-        &step1,
-        &l2_val,
-        line,
-        m,
-    )?))))
 }

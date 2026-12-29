@@ -10,7 +10,7 @@ pub(super) mod factored;
 pub(super) mod factored_add;
 pub(super) mod lin_combo;
 mod lin_factor;
-mod lin_lift;
+pub(super) mod lin_lift;
 mod lin_quad;
 pub(super) mod poly;
 pub(super) mod surd;

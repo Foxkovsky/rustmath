@@ -1,10 +1,11 @@
 //! Lifting, `Exp` sum expansion, and like-term proportionality matching for
 //! `LinCombo` in `math-algebra`.
 use super::super::logarithm::{Log, LogBase, LogRat};
-use super::super::{Budget, Cover, Error, Item, Poly, Q, Result};
+use super::super::{Budget, Cover, Error, Form, Item, Poly, Q, Result};
 use super::Exp;
 use super::alg::{
-    alg_add_const, alg_binary, alg_scale, const_alg, copy_alg, is_algebraic, strict_const, zero_alg,
+    alg_add_const, alg_binary, alg_constant_value, alg_scale, const_alg, copy_alg, is_algebraic,
+    strict_const, zero_alg,
 };
 use super::combine::combine_monomial_mul_div;
 use super::factored::Factored;
@@ -18,6 +19,7 @@ pub(super) fn copy_trans(item: &Item, b: &mut Budget) -> Result<Item> {
     match item {
         Item::Exp(e) => Ok(Item::Exp(Box::new(e.duplicate(b)?))),
         Item::SurdExp(s) => Ok(Item::SurdExp(Box::new(s.duplicate(b)?))),
+        Item::VarExp(ve) => Ok(Item::VarExp(Box::new(ve.duplicate(b)?))),
         Item::Log(l) => Ok(Item::Log(Box::new(l.duplicate(b)?))),
         Item::Factored(f) => Ok(Item::Factored(Box::new(f.duplicate(b)?))),
         _ => Err(Error::Unsupported("unsupported linear-combination term")),
@@ -314,51 +316,19 @@ fn merge_exp_mono(
     }
 }
 
-pub(super) fn lift_factored(
+fn finish_factored_lift(
     cover: &mut Cover,
-    f: &Factored,
+    mut alg: Item,
+    mut exp_mono: Option<Exp>,
+    extra: (Option<&Item>, Option<&Item>),
+    den: &[(Item, bool)],
+    mut invalid: bool,
     b: &mut Budget,
 ) -> Result<Option<LinCombo>> {
-    if !f.exact || !f.den.is_empty() || !f.guards.is_empty() || f.num.iter().any(|(_, even)| *even)
-    {
-        return Ok(None);
+    for (d, _) in den {
+        alg = alg_binary(cover, op::DIV, &alg, d, b)?;
     }
-    f.domain_cuts(cover, b)?;
-    if f.sign == 0 {
-        return Ok(Some(LinCombo {
-            terms: Vec::new(),
-            invalid: f.invalid,
-        }));
-    }
-    let mut alg = const_alg(Q::from(i64::from(f.sign)));
-    let (mut exp_mono, mut extra_trans, mut second_log) = (None::<Exp>, None, None);
-    let mut invalid = f.invalid;
-    for (part, _) in &f.num {
-        if is_algebraic(part) {
-            alg = alg_binary(cover, op::MUL, &alg, part, b)?;
-        } else if let Item::Exp(e) = part
-            && e.is_monomial()
-        {
-            invalid |= e.invalid;
-            let Some(next) = merge_exp_mono(cover, exp_mono, e, b)? else {
-                return Ok(None);
-            };
-            exp_mono = Some(next);
-        } else if extra_trans.is_none()
-            && (matches!(part, Item::Exp(_) | Item::SurdExp(_)) || is_log_rat(part))
-        {
-            extra_trans = Some(part);
-        } else if second_log.is_none()
-            && exp_mono.is_none()
-            && extra_trans.is_some_and(is_log_rat)
-            && is_log_rat(part)
-        {
-            second_log = Some(part);
-        } else {
-            return Ok(None);
-        }
-    }
-    if let (Some(l1), Some(l2)) = (extra_trans, second_log) {
+    if let (Some(l1), Some(l2)) = extra {
         return exp_mono
             .is_none()
             .then(|| finish_factored_pair(alg, l1, l2, invalid, b))
@@ -371,8 +341,7 @@ pub(super) fn lift_factored(
             em.num = Poly::one();
         }
     }
-    let Some(terms) = build_factored_terms(cover, alg, exp_mono, extra_trans, &mut invalid, b)?
-    else {
+    let Some(terms) = build_factored_terms(cover, alg, exp_mono, extra.0, &mut invalid, b)? else {
         return Ok(None);
     };
     let mut out = LinCombo { terms, invalid };
@@ -380,7 +349,72 @@ pub(super) fn lift_factored(
     Ok(Some(out))
 }
 
-pub(super) fn trans_proportional_ratio(
+pub(super) fn lift_factored(
+    cover: &mut Cover,
+    f: &Factored,
+    b: &mut Budget,
+) -> Result<Option<LinCombo>> {
+    let den_ok = f
+        .den
+        .iter()
+        .all(|(d, even)| !*even && matches!(d, Item::Value(Form::PLAIN, _)));
+    if !f.exact || !f.guards.is_empty() || f.num.iter().any(|(_, even)| *even) || !den_ok {
+        return Ok(None);
+    }
+    f.domain_cuts(cover, b)?;
+    let zero_den = f.den.iter().any(|(d, _)| {
+        alg_constant_value(d, b)
+            .ok()
+            .flatten()
+            .is_some_and(|c| c.is_zero())
+    });
+    if f.sign == 0 || zero_den {
+        return Ok(Some(LinCombo {
+            terms: Vec::new(),
+            invalid: f.invalid || zero_den,
+        }));
+    }
+    let mut alg = const_alg(Q::from(i64::from(f.sign)));
+    let (mut exp_mono, mut extra_trans, mut second_log, mut invalid) =
+        (None::<Exp>, None, None, f.invalid);
+    for (part, _) in &f.num {
+        if is_algebraic(part) {
+            alg = alg_binary(cover, op::MUL, &alg, part, b)?;
+        } else if let Item::Exp(e) = part
+            && e.is_monomial()
+        {
+            invalid |= e.invalid;
+            let Some(next) = merge_exp_mono(cover, exp_mono, e, b)? else {
+                return Ok(None);
+            };
+            exp_mono = Some(next);
+        } else if extra_trans.is_none()
+            && (matches!(part, Item::Exp(_) | Item::SurdExp(_) | Item::VarExp(_))
+                || is_log_rat(part))
+        {
+            extra_trans = Some(part);
+        } else if second_log.is_none()
+            && exp_mono.is_none()
+            && extra_trans.is_some_and(is_log_rat)
+            && is_log_rat(part)
+        {
+            second_log = Some(part);
+        } else {
+            return Ok(None);
+        }
+    }
+    finish_factored_lift(
+        cover,
+        alg,
+        exp_mono,
+        (extra_trans, second_log),
+        &f.den,
+        invalid,
+        b,
+    )
+}
+
+pub(in crate::lower) fn trans_proportional_ratio(
     cover: &mut Cover,
     t1: &Option<Item>,
     t2: &Option<Item>,
@@ -418,6 +452,12 @@ pub(super) fn trans_proportional_ratio(
             if matches!(l1.as_ref(), Log::Rat(_)) && matches!(l2.as_ref(), Log::Rat(_)) =>
         {
             log_proportional_ratio(cover, l1, l2, b)
+        }
+        (Some(Item::VarExp(v1)), Some(Item::VarExp(v2))) => {
+            let mut probe = Cover::default();
+            let same = super::varexp::is_same_item(&mut probe, &v1.base, &v2.base, b)?
+                && super::varexp::is_same_item(&mut probe, &v1.exp, &v2.exp, b)?;
+            Ok(same.then(Q::one))
         }
         _ => Ok(None),
     }

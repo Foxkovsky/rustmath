@@ -8,7 +8,7 @@ use super::alg::{
     is_algebraic,
 };
 use super::factored::Factored;
-use super::lin_factor::{try_factor_four_term, try_factor_rank1};
+use super::lin_factor::{emit_varexp_lin_pair_cuts, try_factor_four_term, try_factor_rank1};
 use super::lin_lift::{
     copy_trans, expand_exp_terms, expand_log_rat_terms, lift_factored, mul_term_exp,
     trans_proportional_ratio,
@@ -138,6 +138,15 @@ impl LinCombo {
                     trans: Some(copy_trans(item, b)?),
                 }],
                 s.invalid,
+            )
+        } else if let Item::VarExp(v) = item {
+            v.domain_cuts(cover, b)?;
+            (
+                vec![LinTerm {
+                    alg: const_alg(Q::one()),
+                    trans: Some(copy_trans(item, b)?),
+                }],
+                false,
             )
         } else if let Item::Log(l) = item {
             let Some(res) = Self::lift_log_item(cover, l, b)? else {
@@ -389,6 +398,9 @@ impl LinCombo {
         if emit_definite_homog_quad_cuts(cover, self, b)? {
             return Ok(());
         }
+        if emit_varexp_lin_pair_cuts(cover, self, b)? {
+            return Ok(());
+        }
         Err(Error::Unsupported("unfactorable transcendental linear sum"))
     }
 
@@ -409,6 +421,7 @@ fn emit_item_cuts(cover: &mut Cover, item: &Item, b: &mut Budget) -> Result<()> 
         Item::Factored(f) => f.cuts(cover, b),
         Item::Exp(e) => e.cuts(cover, b),
         Item::SurdExp(s) => s.cuts(cover, b),
+        Item::VarExp(v) => v.domain_cuts(cover, b),
         Item::Log(l) => l.cuts(cover, b),
         Item::SameBase(sb) => sb.cuts(cover, b),
         Item::Quadratic(q) => q.cuts(cover, b),

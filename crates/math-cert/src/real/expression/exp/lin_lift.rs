@@ -1,10 +1,11 @@
 //! Lifting, `Exp` sum expansion, and like-term proportionality matching for
 //! `LinCombo` in `math-cert`.
 use super::super::logarithm::{Log, LogBase, LogRat};
-use super::super::{CertError, Meter, Op, Q, Result, SignDomain, Value};
+use super::super::{CertError, Form, Meter, Op, Q, Result, SignDomain, Value};
 use super::Exp;
 use super::alg::{
-    alg_add_const, alg_binary, alg_scale, const_alg, copy_alg, is_algebraic, strict_const, zero_alg,
+    alg_add_const, alg_binary, alg_scale, const_alg, copy_alg, is_algebraic, is_same_value,
+    strict_const, zero_alg,
 };
 use super::combine::combine_monomial_mul_div;
 use super::factored::Factored;
@@ -17,6 +18,7 @@ pub(super) fn copy_trans(v: &Value, m: &mut Meter<'_>) -> Result<Value> {
     match v {
         Value::Exp(e) => Ok(Value::Exp(Box::new(e.duplicate(m)?))),
         Value::SurdExp(s) => Ok(Value::SurdExp(Box::new(s.duplicate(m)?))),
+        Value::VarExp(ve) => Ok(Value::VarExp(Box::new(ve.duplicate(m)?))),
         Value::Log(l) => Ok(Value::Log(Box::new(l.duplicate(m)?))),
         Value::Factored(f) => Ok(Value::Factored(Box::new(f.duplicate(m)?))),
         _ => Err(CertError::UnsupportedOperator),
@@ -313,17 +315,53 @@ fn is_log_rat(v: &Value) -> bool {
     matches!(v, Value::Log(l) if matches!(l.as_ref(), Log::Rat(_)))
 }
 
+fn finish_factored_lift(
+    mut alg: Value,
+    mut exp_mono: Option<Exp>,
+    extra: (Option<&Value>, Option<&Value>),
+    den: &[(Value, bool)],
+    valid: Vec<bool>,
+    line: &dyn SignDomain,
+    m: &mut Meter<'_>,
+) -> Result<Option<LinCombo>> {
+    for (d, _) in den {
+        alg = alg_binary(Op::Divide, &alg, d, line, m)?;
+    }
+    if let (Some(l1), Some(l2)) = extra {
+        return exp_mono
+            .is_none()
+            .then(|| finish_factored_pair(alg, l1, l2, valid, line, m))
+            .transpose();
+    }
+    if let Some(em) = &mut exp_mono {
+        let c = em.num.first().cloned().unwrap_or_else(Q::zero);
+        if c != Q::one() {
+            alg = alg_scale(&alg, &c, line, m)?;
+            em.num = vec![Q::one()];
+        }
+    }
+    let Some(terms) = build_factored_terms(alg, exp_mono, extra.0, line, m)? else {
+        return Ok(None);
+    };
+    let mut out = LinCombo { terms, valid };
+    out.drop_zero_terms(line, m)?;
+    Ok(Some(out))
+}
+
 pub(super) fn lift_factored(
     f: &Factored,
     line: &dyn SignDomain,
     m: &mut Meter<'_>,
 ) -> Result<Option<LinCombo>> {
-    if !f.exact || !f.den.is_empty() || !f.guards.is_empty() || f.num.iter().any(|(_, even)| *even)
-    {
+    let den_ok = f
+        .den
+        .iter()
+        .all(|(d, even)| !*even && matches!(d, Value::Scalar(s) if s.form == Form::PLAIN));
+    if !f.exact || !f.guards.is_empty() || f.num.iter().any(|(_, even)| *even) || !den_ok {
         return Ok(None);
     }
     let valid = f.defined_mask(line, m)?;
-    if f.sign == 0 {
+    if f.sign == 0 || valid.iter().all(|v| !*v) {
         return Ok(Some(LinCombo {
             terms: Vec::new(),
             valid,
@@ -342,7 +380,8 @@ pub(super) fn lift_factored(
             };
             exp_mono = Some(next);
         } else if extra_trans.is_none()
-            && (matches!(part, Value::Exp(_) | Value::SurdExp(_)) || is_log_rat(part))
+            && (matches!(part, Value::Exp(_) | Value::SurdExp(_) | Value::VarExp(_))
+                || is_log_rat(part))
         {
             extra_trans = Some(part);
         } else if second_log.is_none()
@@ -355,28 +394,18 @@ pub(super) fn lift_factored(
             return Ok(None);
         }
     }
-    if let (Some(l1), Some(l2)) = (extra_trans, second_log) {
-        return exp_mono
-            .is_none()
-            .then(|| finish_factored_pair(alg, l1, l2, valid, line, m))
-            .transpose();
-    }
-    if let Some(em) = &mut exp_mono {
-        let c = em.num.first().cloned().unwrap_or_else(Q::zero);
-        if c != Q::one() {
-            alg = alg_scale(&alg, &c, line, m)?;
-            em.num = vec![Q::one()];
-        }
-    }
-    let Some(terms) = build_factored_terms(alg, exp_mono, extra_trans, line, m)? else {
-        return Ok(None);
-    };
-    let mut out = LinCombo { terms, valid };
-    out.drop_zero_terms(line, m)?;
-    Ok(Some(out))
+    finish_factored_lift(
+        alg,
+        exp_mono,
+        (extra_trans, second_log),
+        &f.den,
+        valid,
+        line,
+        m,
+    )
 }
 
-pub(super) fn trans_proportional_ratio(
+pub(in crate::real::expression) fn trans_proportional_ratio(
     t1: &Option<Value>,
     t2: &Option<Value>,
     valid: &[bool],
@@ -408,6 +437,13 @@ pub(super) fn trans_proportional_ratio(
             if matches!(l1.as_ref(), Log::Rat(_)) && matches!(l2.as_ref(), Log::Rat(_)) =>
         {
             log_proportional_ratio(l1, l2, valid, line, m)
+        }
+        (Some(Value::VarExp(v1)), Some(Value::VarExp(v2))) => {
+            let same = is_same_value(&v1.base, &v2.base, line, m)?
+                && is_same_value(&v1.exp, &v2.exp, line, m)?
+                && mask_covers(valid, &v1.valid)
+                && mask_covers(valid, &v2.valid);
+            Ok(same.then(Q::one))
         }
         _ => Ok(None),
     }

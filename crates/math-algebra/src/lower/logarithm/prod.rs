@@ -1,6 +1,6 @@
 //! Legacy multiplicative `LogProd` fallback in `math-algebra` for unaligned
 //! logarithmic products and quotients (e.g. `log_2(x) = log_3(x)`).
-use super::super::exp::alg::{copy_alg, is_algebraic, plain_const_value};
+use super::super::exp::alg::{const_alg, copy_alg, is_algebraic, plain_const_value, strict_const};
 use super::super::{Budget, Cover, Form, Fraction, Item, Q, Result};
 use super::{LEVEL, Log, LogBase, LogRat};
 use math_kernel::op;
@@ -221,6 +221,48 @@ impl LogProd {
         } else {
             Ok(None)
         }
+    }
+
+    pub(in crate::lower) fn try_as_log_rat_quotient(
+        &self,
+        cover: &mut Cover,
+        b: &mut Budget,
+    ) -> Result<Option<(Item, LogRat)>> {
+        let pair = match (self.top.as_slice(), self.bottom.as_slice()) {
+            ([u], [v]) => Some(((u, None), (v, None))),
+            ([u0, u1], [v0, v1]) => {
+                let c = |x: &Item, b: &mut Budget| strict_const(x, b).map(|o| o.is_some());
+                if c(v0, b)? && c(u1, b)? {
+                    Some(((u0, Some(v0)), (v1, Some(u1))))
+                } else if c(v1, b)? && c(u0, b)? {
+                    Some(((u1, Some(v1)), (v0, Some(u0))))
+                } else {
+                    None
+                }
+            }
+            _ => None,
+        };
+        let Some(((ua, ub), (va, vb))) = pair else {
+            return Ok(None);
+        };
+        self.cuts(cover, b)?;
+        let (Ok(num_v), Ok(den_v)) = (
+            LogRat::read_item(cover, ua, ub, b),
+            LogRat::read_item(cover, va, vb, b),
+        ) else {
+            return Ok(None);
+        };
+        let Item::Log(dl) = den_v else {
+            return Ok(None);
+        };
+        let Log::Rat(den_lr) = *dl else {
+            return Ok(None);
+        };
+        if !matches!(&num_v, Item::Log(l) if matches!(l.as_ref(), Log::Rat(_))) {
+            return Ok(None);
+        }
+        let scaled = cover.log_binary(op::MUL, &const_alg(self.scale.clone()), &num_v, b)?;
+        Ok(Some((scaled, den_lr)))
     }
 
     pub(super) fn order_against(self, cover: &mut Cover, rhs: Self, b: &mut Budget) -> Result<()> {

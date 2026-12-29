@@ -201,6 +201,53 @@ impl LogProd {
         }
     }
 
+    pub(in crate::real::expression) fn try_as_log_rat_quotient(
+        &self,
+        line: &dyn SignDomain,
+        m: &mut Meter<'_>,
+    ) -> Result<Option<(Value, LogRat, Vec<bool>)>> {
+        let pair = match (self.upper.as_slice(), self.lower.as_slice()) {
+            ([u], [v]) => Some(((u, None), (v, None))),
+            ([u0, u1], [v0, v1]) => {
+                let c = |x: &Value, m: &mut Meter<'_>| strict_const(x, m).map(|o| o.is_some());
+                if c(v0, m)? && c(u1, m)? {
+                    Some(((u0, Some(v0)), (v1, Some(u1))))
+                } else if c(v1, m)? && c(u0, m)? {
+                    Some(((u1, Some(v1)), (v0, Some(u0))))
+                } else {
+                    None
+                }
+            }
+            _ => None,
+        };
+        let Some(((ua, ub), (va, vb))) = pair else {
+            return Ok(None);
+        };
+        let (Ok(num_v), Ok(den_v)) = (
+            LogRat::read_value(ua, ub, line, m),
+            LogRat::read_value(va, vb, line, m),
+        ) else {
+            return Ok(None);
+        };
+        let Value::Log(dl) = den_v else {
+            return Ok(None);
+        };
+        let Log::Rat(den_lr) = *dl else {
+            return Ok(None);
+        };
+        if !matches!(&num_v, Value::Log(l) if matches!(l.as_ref(), Log::Rat(_))) {
+            return Ok(None);
+        }
+        let scaled = Log::binary(
+            Op::Multiply,
+            &Value::Scalar(Scalar::new(constant(self.scale.clone()), line)),
+            Some(&num_v),
+            line,
+            m,
+        )?;
+        Ok(Some((scaled, den_lr, self.domain())))
+    }
+
     pub(super) fn signs(&self, m: &mut Meter<'_>) -> Result<Vec<Option<i8>>> {
         m.pay(self.signs.len(), 2 * self.signs.len())?;
         Ok(self.signs.clone())

@@ -28,6 +28,11 @@ pub(super) fn combine(
             if let Some(f) = Factored::try_add_sub(cover, name, lhs, rhs, b)? {
                 return Ok(Item::Factored(Box::new(f)));
             }
+            if let Some(v) =
+                super::super::logarithm::try_log_quotient_sum(cover, name, lhs, rhs, b)?
+            {
+                return Ok(v);
+            }
             return super::LinCombo::combine(cover, name, lhs, rhs, b);
         }
         return Err(Error::Unsupported("cannot add factored exponential terms"));

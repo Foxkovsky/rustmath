@@ -9,7 +9,7 @@ use super::alg::{
     intersect_valid, is_algebraic, value_defined,
 };
 use super::factored::Factored;
-use super::lin_factor::{try_factor_four_term, try_factor_rank1};
+use super::lin_factor::{eval_varexp_lin_pair, try_factor_four_term, try_factor_rank1};
 use super::lin_lift::{
     copy_trans, expand_exp_terms, expand_log_rat_terms, lift_factored, mul_term_exp,
     trans_proportional_ratio,
@@ -116,7 +116,7 @@ impl LinCombo {
                     }]
                 }
             }
-        } else if matches!(v, Value::SurdExp(_)) {
+        } else if matches!(v, Value::SurdExp(_) | Value::VarExp(_)) {
             vec![LinTerm {
                 alg: const_alg(Q::one(), line),
                 trans: Some(copy_trans(v, m)?),
@@ -401,6 +401,9 @@ impl LinCombo {
             return v.signs(line, m);
         }
         if let Some(s) = eval_definite_homog_quad(self, line, m)? {
+            return Ok(s);
+        }
+        if let Some(s) = eval_varexp_lin_pair(self, line, m)? {
             return Ok(s);
         }
         Err(CertError::UnsupportedOperator)

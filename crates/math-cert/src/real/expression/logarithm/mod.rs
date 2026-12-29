@@ -9,6 +9,7 @@ mod eval;
 mod laws;
 mod poly;
 mod prod;
+mod quotient;
 mod rat;
 mod reduce_var;
 
@@ -16,8 +17,11 @@ pub(super) use eval::try_const_base_power;
 pub(in crate::real::expression) use poly::subst_affine;
 use prod::LogProd;
 pub(super) use prod::{copy_algebraic, primitive};
+pub(in crate::real::expression) use quotient::try_log_quotient_sum;
 pub(in crate::real::expression) use rat::{LogBase, LogRat};
-pub(in crate::real::expression) use reduce_var::{match_varexp_power_pair, try_var_log_collapse};
+pub(in crate::real::expression) use reduce_var::{
+    match_varexp_power_pair, try_var_log_base_swap, try_var_log_collapse,
+};
 
 #[derive(Debug)]
 pub(in crate::real) enum Log {
@@ -57,6 +61,33 @@ fn mask_cells(cells: &mut [OrderingCell], mask: &[bool], is_left: bool) {
             cell.difference = 0;
         }
     }
+}
+
+fn cells_from_diff(
+    l: &Value,
+    r: &Value,
+    d_signs: &[Option<i8>],
+    line: &dyn SignDomain,
+    m: &mut Meter<'_>,
+) -> Result<Vec<OrderingCell>> {
+    let l_def = value_defined(l, line, m)?;
+    let r_def = value_defined(r, line, m)?;
+    m.pay(line.len(), line.len().saturating_mul(8))?;
+    (0..line.len())
+        .map(|i| {
+            let (ld, rd) = (l_def[i], r_def[i]);
+            let difference = if ld && rd {
+                d_signs[i].ok_or(CertError::CompletenessUnproved)?
+            } else {
+                0
+            };
+            Ok(OrderingCell {
+                left: ld,
+                right: rd,
+                difference,
+            })
+        })
+        .collect()
 }
 
 impl Log {
@@ -113,7 +144,7 @@ impl Log {
             )?)));
         }
         if matches!(op, Op::Add | Op::Subtract) {
-            if let Some(v) = laws::try_reciprocal_sum(op, l, r, line, m)? {
+            if let Some(v) = quotient::try_log_quotient_sum(op, l, r, line, m)? {
                 return Ok(v);
             }
             return super::exp::LinCombo::combine(op, l, r, line, m);
@@ -166,25 +197,8 @@ impl Log {
         m: &mut Meter<'_>,
     ) -> Result<Vec<OrderingCell>> {
         if let Some(diff) = LogRat::combine_value(Op::Subtract, l, r, line, m)? {
-            let l_def = value_defined(l, line, m)?;
-            let r_def = value_defined(r, line, m)?;
             let d_signs = diff.eval_signs(line, m)?;
-            m.pay(line.len(), line.len().saturating_mul(8))?;
-            let mut out = Vec::with_capacity(line.len());
-            for i in 0..line.len() {
-                let (ld, rd) = (l_def[i], r_def[i]);
-                let difference = if ld && rd {
-                    d_signs[i].ok_or(CertError::CompletenessUnproved)?
-                } else {
-                    0
-                };
-                out.push(OrderingCell {
-                    left: ld,
-                    right: rd,
-                    difference,
-                });
-            }
-            return Ok(out);
+            return cells_from_diff(l, r, &d_signs, line, m);
         }
         if let Some((c, l_def)) = const_log_rat(l, line, m)? {
             let mut cells = const_alg(c, line).compare(r, line, m)?;
@@ -196,33 +210,17 @@ impl Log {
             mask_cells(&mut cells, &r_def, false);
             return Ok(cells);
         }
-        if let Some(diff) = laws::try_reciprocal_sum(Op::Subtract, l, r, line, m)? {
-            let l_def = value_defined(l, line, m)?;
-            let r_def = value_defined(r, line, m)?;
-            let d_signs = diff.signs(line, m)?;
-            m.pay(line.len(), line.len().saturating_mul(8))?;
-            return (0..line.len())
-                .map(|i| {
-                    let (ld, rd) = (l_def[i], r_def[i]);
-                    let difference = if ld && rd {
-                        d_signs[i].ok_or(CertError::CompletenessUnproved)?
-                    } else {
-                        0
-                    };
-                    Ok(OrderingCell {
-                        left: ld,
-                        right: rd,
-                        difference,
-                    })
-                })
-                .collect();
-        }
         if LogProd::can_lift(l, line, m)?
             && LogProd::can_lift(r, line, m)?
             && let Some(a) = LogProd::from_value(l, line, m)?
             && let Some(b) = LogProd::from_value(r, line, m)?
+            && let Ok(cells) = LogProd::compare_two(&a, &b, line, m)
         {
-            return LogProd::compare_two(&a, &b, line, m);
+            return Ok(cells);
+        }
+        if let Some(diff) = quotient::try_log_quotient_sum(Op::Subtract, l, r, line, m)? {
+            let d_signs = diff.signs(line, m)?;
+            return cells_from_diff(l, r, &d_signs, line, m);
         }
         super::exp::LinCombo::compare_values(l, r, line, m)
     }

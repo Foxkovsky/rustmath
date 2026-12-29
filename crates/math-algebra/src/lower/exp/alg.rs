@@ -84,7 +84,7 @@ pub(in crate::lower) fn plain_const_value(item: &Item, b: &mut Budget) -> Result
 }
 
 /// Returns `Some(c)` only when `item` is a strict constant with NO domain guards.
-pub(super) fn strict_const(item: &Item, b: &mut Budget) -> Result<Option<Q>> {
+pub(in crate::lower) fn strict_const(item: &Item, b: &mut Budget) -> Result<Option<Q>> {
     let Item::Value(Form::PLAIN, f) = item else {
         return Ok(None);
     };

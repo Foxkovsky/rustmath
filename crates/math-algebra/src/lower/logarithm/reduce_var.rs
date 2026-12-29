@@ -2,9 +2,10 @@
 //! `log_b(b^k * rem) = k + log_b(rem)`) and `VarExp` power-aligned RHS /
 //! power-log collapse in `math-algebra`.
 use super::super::exp::alg::{
-    alg_binary, alg_constant_value, alg_domain_cuts, const_alg, copy_alg, is_algebraic,
+    alg_binary, alg_constant_value, alg_domain_cuts, alg_scale, const_alg, copy_alg, is_algebraic,
     is_exp_operand,
 };
+use super::super::exp::factored::Factored;
 use super::super::{Budget, Cover, Form, Item, Poly, Q, Result};
 use super::align_base::{POWER_PAIRS, alg_quotient, check_power_pair, match_power_pair};
 use super::rat::{ConstBaseKind, LogBase, LogRat, alg_int_pow, classify_const_base};
@@ -198,6 +199,71 @@ pub(in crate::lower) fn try_var_log_collapse(
     alg_domain_cuts(cover, base, b)?;
     lr.domain_cuts(cover, b)?;
     Ok(Some(cover.require(&raw, &[base, exponent], b)?))
+}
+
+/// Base-swap power-log reduction: `B^{c0 + k * log_r(r2^{p2/q2})} = B^{c0} * r2^{(k*p2/q2)*log_r(B)}`,
+/// preserving `B > 0`, `B` domain, and `exponent` domain.
+pub(in crate::lower) fn try_var_log_base_swap(
+    cover: &mut Cover,
+    base: &Item,
+    exponent: &Item,
+    b: &mut Budget,
+) -> Result<Option<Item>> {
+    let Item::Log(lg) = exponent else {
+        return Ok(None);
+    };
+    let super::Log::Rat(lr) = lg.as_ref() else {
+        return Ok(None);
+    };
+    let (LogBase::Prim(r), Some((k, c0))) = (&lr.base, lr.linear_parts()) else {
+        return Ok(None);
+    };
+    if lr.invalid || !lr.guards.is_empty() || k.is_zero() {
+        return Ok(None);
+    }
+    let Some(arg) = alg_quotient(cover, &lr.arg_num, &lr.arg_den, b)? else {
+        return Ok(None);
+    };
+    let ConstBaseKind::PrimPower(r2, p2, q2) = classify_const_base(&arg, b)? else {
+        return Ok(None);
+    };
+    if p2 == 0 {
+        return Ok(None);
+    }
+    let eff_k = k.mul(&Q::ratio(p2, i64::from(q2))?, b)?;
+    let Ok(log_b) = cover.logarithm(base, Some(&const_alg(r.clone())), b) else {
+        return Ok(None);
+    };
+    let scaled_log = if is_algebraic(&log_b) {
+        alg_scale(cover, &log_b, &eff_k, b)?
+    } else {
+        cover.log_binary(op::MUL, &const_alg(eff_k), &log_b, b)?
+    };
+    let Ok(exp_val) = cover.power(&const_alg(r2), &scaled_log, b) else {
+        return Ok(None);
+    };
+    let raw = if c0.is_zero() {
+        exp_val
+    } else {
+        let Some((cn, cd)) = c0.exponent() else {
+            return Ok(None);
+        };
+        if cn.unsigned_abs() > 8 || cd > 4 {
+            return Ok(None);
+        }
+        let Ok(b_pow) = cover.power(base, &const_alg(c0), b) else {
+            return Ok(None);
+        };
+        if !is_algebraic(&b_pow) {
+            return Ok(None);
+        }
+        Item::Factored(Box::new(Factored::combine(op::MUL, &b_pow, &exp_val, b)?))
+    };
+    cover.needs_sign_domain = true;
+    cover.compare(base, &const_alg(Q::zero()), b)?;
+    alg_domain_cuts(cover, base, b)?;
+    lr.domain_cuts(cover, b)?;
+    Ok(Some(raw))
 }
 
 pub(super) fn read_var_base_log(

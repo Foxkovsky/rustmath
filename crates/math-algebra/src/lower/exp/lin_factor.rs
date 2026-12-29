@@ -9,7 +9,7 @@ use super::lin_combo::{LinCombo, LinTerm};
 use super::lin_lift::unit_exp_one;
 use super::poly::primitive_base;
 use super::surd_extract::extract_const_in_field;
-use super::{Exp, SurdExp};
+use super::{Exp, SurdExp, VarExp};
 use math_kernel::op;
 
 fn probe_alg_ratio(a_i: &Item, a0: &Item, b: &mut Budget) -> Result<Option<Q>> {
@@ -267,4 +267,29 @@ pub(super) fn try_factor_four_term(
         )?))));
     }
     Ok(None)
+}
+
+pub(super) fn emit_varexp_lin_pair_cuts(
+    cover: &mut Cover,
+    combo: &LinCombo,
+    b: &mut Budget,
+) -> Result<bool> {
+    let [t0, t1] = combo.terms.as_slice() else {
+        return Ok(false);
+    };
+    let (alg1, ve_item, alg2) = match (&t0.trans, &t1.trans) {
+        (Some(v @ Item::VarExp(_)), None) => (&t0.alg, v, &t1.alg),
+        (None, Some(v @ Item::VarExp(_))) => (&t1.alg, v, &t0.alg),
+        _ => return Ok(false),
+    };
+    let zero = const_alg(Q::zero());
+    cover.compare(alg1, &zero, b)?;
+    cover.compare(alg2, &zero, b)?;
+    if alg_constant_value(alg1, b)?.is_some_and(|c| c.is_zero()) {
+        return Ok(true);
+    }
+    let neg_a2 = alg_scale(cover, alg2, &Q::from(-1), b)?;
+    let ratio = alg_binary(cover, op::DIV, &neg_a2, alg1, b)?;
+    let _ = VarExp::try_compare(cover, ve_item, &ratio, b);
+    Ok(true)
 }

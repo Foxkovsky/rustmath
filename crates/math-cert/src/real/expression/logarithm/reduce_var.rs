@@ -2,8 +2,9 @@
 //! or `r^{pg/qg}`, `log_b(b^k * rem) = k + log_b(rem)`) and `VarExp` power-aligned
 //! RHS / power-log collapse in `math-cert`.
 use super::super::exp::alg::{
-    alg_binary, alg_constant_value, const_alg, copy_alg, is_algebraic, is_exp_operand,
+    alg_binary, alg_constant_value, alg_scale, const_alg, copy_alg, is_algebraic, is_exp_operand,
 };
+use super::super::exp::factored::Factored;
 use super::super::exp::poly::poly_deg;
 use super::super::{Form, Meter, Op, Q, Result, Scalar, SignDomain, Value};
 use super::align_base::{POWER_PAIRS, alg_quotient, check_power_pair, match_power_pair};
@@ -221,4 +222,74 @@ pub(in crate::real::expression) fn try_var_log_collapse(
         return Ok(None);
     }
     Ok(Some(super::eval::apply_valid_mask_alg(raw, valid, m)?))
+}
+
+/// Base-swap power-log reduction: `B^{c0 + k * log_r(r2^{p2/q2})} = B^{c0} * r2^{(k*p2/q2)*log_r(B)}`,
+/// preserving `valid` (`B > 0`, `B` defined, `exponent` defined).
+pub(in crate::real::expression) fn try_var_log_base_swap(
+    base: &Value,
+    exponent: &Value,
+    valid: &[bool],
+    line: &dyn SignDomain,
+    m: &mut Meter<'_>,
+) -> Result<Option<Value>> {
+    let Value::Log(lg) = exponent else {
+        return Ok(None);
+    };
+    let super::Log::Rat(lr) = lg.as_ref() else {
+        return Ok(None);
+    };
+    let (LogBase::Prim(r), Some((k, c0))) = (&lr.base, lr.linear_parts()) else {
+        return Ok(None);
+    };
+    if !lr.guards.is_empty() || k.is_zero() {
+        return Ok(None);
+    }
+    let Some(arg) = alg_quotient(&lr.arg_num, &lr.arg_den, line, m)? else {
+        return Ok(None);
+    };
+    let ConstBaseKind::PrimPower(r2, p2, q2) = classify_const_base(&arg, m)? else {
+        return Ok(None);
+    };
+    if p2 == 0 {
+        return Ok(None);
+    }
+    let bits = m.bits();
+    let eff_k = k.checked_mul(&reduced_rat(p2, i64::from(q2), bits)?, bits)?;
+    let Ok(log_b) = LogRat::read_value(base, Some(&const_alg(r.clone(), line)), line, m) else {
+        return Ok(None);
+    };
+    let scaled_log = if is_algebraic(&log_b) {
+        alg_scale(&log_b, &eff_k, line, m)?
+    } else {
+        super::Log::binary(Op::Multiply, &const_alg(eff_k, line), Some(&log_b), line, m)?
+    };
+    let Ok(exp_val) = Value::arithmetic(Op::Power, &[&const_alg(r2, line), &scaled_log], line, m)
+    else {
+        return Ok(None);
+    };
+    let raw = if c0.is_zero() {
+        exp_val
+    } else {
+        let Ok((cn, cd)) = c0.exponent() else {
+            return Ok(None);
+        };
+        if cn.unsigned_abs() > 8 || cd > 4 {
+            return Ok(None);
+        }
+        let Ok(b_pow) = Value::arithmetic(Op::Power, &[base, &const_alg(c0, line)], line, m) else {
+            return Ok(None);
+        };
+        if !is_algebraic(&b_pow) {
+            return Ok(None);
+        }
+        Value::Factored(Box::new(Factored::combine(
+            Op::Multiply,
+            &b_pow,
+            &exp_val,
+            line,
+            m,
+        )?))
+    };
+    Ok(Some(super::super::domain::mask_value(&raw, valid, m)?))
 }

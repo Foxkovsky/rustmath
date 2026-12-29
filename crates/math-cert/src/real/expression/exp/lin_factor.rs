@@ -1,7 +1,7 @@
 //! Independent rank-1 proportional-algebraic and 4-term bilinear-exponential
 //! factoring for `LinCombo` in `math-cert`.
 use super::super::logarithm::{Log, LogRat};
-use super::super::{Meter, Op, Q, Result, SignDomain, Value};
+use super::super::{CertError, Meter, Op, Q, Result, SignDomain, Value};
 use super::alg::{
     alg_binary, alg_constant_value, alg_defined_mask, alg_scale, const_alg, copy_alg, value_defined,
 };
@@ -11,7 +11,7 @@ use super::lin_combo::{LinCombo, LinTerm, mask_covers};
 use super::lin_lift::unit_exp_one;
 use super::poly::primitive_base;
 use super::surd_extract::extract_const_in_field;
-use super::{Exp, SurdExp};
+use super::{Exp, SurdExp, VarExp};
 use crate::poly_q;
 
 fn probe_alg_ratio(
@@ -306,4 +306,60 @@ pub(super) fn try_factor_four_term(
         )?))));
     }
     Ok(None)
+}
+
+/// Evaluates signs of a 2-term linear combination `alg_1 * V + alg_2` where `V`
+/// is a strictly positive `VarExp`, using cell-by-cell sign dispatch (never
+/// globally dividing by `alg_1` where `alg_1 == 0`).
+pub(super) fn eval_varexp_lin_pair(
+    combo: &LinCombo,
+    line: &dyn SignDomain,
+    m: &mut Meter<'_>,
+) -> Result<Option<Vec<Option<i8>>>> {
+    let [t0, t1] = combo.terms.as_slice() else {
+        return Ok(None);
+    };
+    let (alg1, ve_val, alg2) = match (&t0.trans, &t1.trans) {
+        (Some(v @ Value::VarExp(_)), None) => (&t0.alg, v, &t1.alg),
+        (None, Some(v @ Value::VarExp(_))) => (&t1.alg, v, &t0.alg),
+        _ => return Ok(None),
+    };
+    let (s1, s2) = (alg1.signs(line, m)?, alg2.signs(line, m)?);
+    let need_cmp =
+        combo.valid.iter().enumerate().any(|(i, &ok)| {
+            ok && matches!((s1[i], s2[i]), (Some(a), Some(b)) if a != 0 && a == -b)
+        });
+    let cmp = if need_cmp {
+        let neg_a2 = alg_scale(alg2, &Q::from_pair(-1, 1, m.bits())?, line, m)?;
+        let ratio = alg_binary(Op::Divide, &neg_a2, alg1, line, m)?;
+        let Some(cells) = VarExp::try_compare(ve_val, &ratio, line, m)? else {
+            return Ok(None);
+        };
+        Some(cells)
+    } else {
+        None
+    };
+    m.pay(line.len(), line.len().saturating_mul(2))?;
+    let mut out = Vec::with_capacity(line.len());
+    for i in 0..line.len() {
+        if !combo.valid[i] {
+            out.push(None);
+            continue;
+        }
+        let s = match (s1[i], s2[i]) {
+            (Some(0), Some(b)) => b,
+            (Some(a), Some(0)) => a,
+            (Some(a), Some(b)) if a == b => a,
+            (Some(a), Some(b)) if a == -b => {
+                let c = cmp.as_ref().ok_or(CertError::CompletenessUnproved)?[i];
+                if !c.left || !c.right {
+                    return Err(CertError::CompletenessUnproved);
+                }
+                a * c.difference
+            }
+            _ => return Err(CertError::CompletenessUnproved),
+        };
+        out.push(Some(s));
+    }
+    Ok(Some(out))
 }

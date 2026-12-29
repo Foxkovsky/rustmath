@@ -301,6 +301,11 @@ impl VarExp {
         {
             return Ok(res);
         }
+        if let Some(res) =
+            super::super::logarithm::try_var_log_base_swap(base, exponent, &valid, line, m)?
+        {
+            return Ok(res);
+        }
         Ok(Value::VarExp(Box::new(Self {
             base: Box::new(copy_alg(base, m)?),
             exp: Box::new(copy_alg(exponent, m)?),
@@ -380,6 +385,9 @@ impl VarExp {
             return Ok(Value::Factored(Box::new(Factored::combine(
                 op, lhs, rhs, line, m,
             )?)));
+        }
+        if matches!(op, Op::Add | Op::Subtract) {
+            return super::LinCombo::combine(op, lhs, rhs, line, m);
         }
         Err(CertError::UnsupportedOperator)
     }

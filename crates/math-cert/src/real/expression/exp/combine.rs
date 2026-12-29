@@ -43,6 +43,9 @@ pub(super) fn combine(
             if let Some(f) = Factored::try_add_sub(op, lhs, rhs, line, m)? {
                 return Ok(Value::Factored(Box::new(f)));
             }
+            if let Some(v) = super::super::logarithm::try_log_quotient_sum(op, lhs, rhs, line, m)? {
+                return Ok(v);
+            }
             return super::LinCombo::combine(op, lhs, rhs, line, m);
         }
         return Err(CertError::UnsupportedOperator);

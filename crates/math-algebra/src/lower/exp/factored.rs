@@ -9,12 +9,12 @@ pub(super) const MAX_FACTORED_LEN: usize = 64;
 
 #[derive(Debug)]
 pub(in crate::lower) struct Factored {
-    pub(super) sign: i8,
-    pub(super) num: Vec<(Item, bool)>,
-    pub(super) den: Vec<(Item, bool)>,
-    pub(super) guards: Vec<Item>,
-    pub(super) invalid: bool,
-    pub(super) exact: bool,
+    pub(in crate::lower) sign: i8,
+    pub(in crate::lower) num: Vec<(Item, bool)>,
+    pub(in crate::lower) den: Vec<(Item, bool)>,
+    pub(in crate::lower) guards: Vec<Item>,
+    pub(in crate::lower) invalid: bool,
+    pub(in crate::lower) exact: bool,
 }
 
 fn copy_factor(item: &Item, b: &mut Budget) -> Result<Item> {
@@ -24,6 +24,7 @@ fn copy_factor(item: &Item, b: &mut Budget) -> Result<Item> {
         Item::SurdExp(s) => Ok(Item::SurdExp(Box::new(s.duplicate(b)?))),
         Item::VarExp(v) => Ok(Item::VarExp(Box::new(v.duplicate(b)?))),
         Item::Log(l) => Ok(Item::Log(Box::new(l.duplicate(b)?))),
+        Item::LinCombo(lc) => Ok(Item::LinCombo(Box::new(lc.duplicate(b)?))),
         Item::TransRad(tr) => Ok(Item::TransRad(Box::new(tr.duplicate(b)?))),
         _ => Err(Error::Unsupported("unsupported factored operand")),
     }
@@ -45,6 +46,7 @@ fn factor_domain_cuts(cover: &mut Cover, item: &Item, b: &mut Budget) -> Result<
         Item::SurdExp(s) => s.domain_cuts(cover, b),
         Item::VarExp(v) => v.domain_cuts(cover, b),
         Item::Log(l) => l.domain_cuts(cover, b),
+        Item::LinCombo(lc) => lc.domain_cuts(cover, b),
         Item::TransRad(tr) => tr.domain_cuts(cover, b),
         _ => Err(Error::Unsupported("unsupported factored operand")),
     }
@@ -62,6 +64,7 @@ fn factor_cuts(cover: &mut Cover, item: &Item, b: &mut Budget) -> Result<()> {
         Item::SurdExp(s) => s.cuts(cover, b),
         Item::VarExp(v) => v.domain_cuts(cover, b),
         Item::Log(l) => l.cuts(cover, b),
+        Item::LinCombo(lc) => lc.cuts(cover, b),
         Item::TransRad(tr) => tr.cuts(cover, b),
         _ => Err(Error::Unsupported("unsupported factored operand")),
     }
@@ -254,6 +257,13 @@ impl Factored {
         }
         if let Some(diff) = Self::try_add_sub(cover, op::SUB, a, d, b)? {
             return diff.cuts(cover, b);
+        }
+        if let Some(diff) = super::super::logarithm::try_log_quotient_sum(cover, op::SUB, a, d, b)?
+        {
+            return match diff {
+                Item::Factored(f) => f.cuts(cover, b),
+                _ => Ok(()),
+            };
         }
         let _ = (Fraction::constant(Q::zero()), op::MUL);
         super::LinCombo::compare(cover, a, d, b)
