@@ -312,6 +312,26 @@ fn checked_transcendental_families_roundtrip_over_stdio() -> Result {
             r"\{8\}",
         ),
         (r"|2^x - 3| \le 1", r"\mathbb{R}", r"[1,2]"),
+        (
+            r"(2+\sqrt{3})^x + (2-\sqrt{3})^x = 4",
+            r"\mathbb{R}",
+            r"\{-1,1\}",
+        ),
+        (
+            r"6^x - 4 \cdot 3^x - 3 \cdot 2^x + 12 = 0",
+            r"\mathbb{R}",
+            r"\{1,2\}",
+        ),
+        (
+            r"\log_{2-\sqrt{3}} x \ge 1",
+            r"(0,\infty)",
+            r"(0,2-\sqrt{3}]",
+        ),
+        (
+            r"2(\log_2 x)^2 - 3\log_2 x \cdot \log_2(3x-2) + (\log_2(3x-2))^2 = 0",
+            r"(\frac{2}{3},\infty)",
+            r"\{1,2\}",
+        ),
     ] {
         let solved = c.call("solve", json!({"expression": expr, "detail": "proof"}))?;
         assert_eq!(solved["status"], "certified", "{expr}");
