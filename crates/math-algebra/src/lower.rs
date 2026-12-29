@@ -3,7 +3,7 @@
 
 use crate::{Binary, Error, Fraction, Partition, Poly, Q, Result};
 use math_kernel::{Budget, Expr, Id, Namespace, Term, op};
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 mod exp;
 mod logarithm;
@@ -41,6 +41,7 @@ impl Item {
 #[derive(Default)]
 struct Cover {
     polys: BTreeSet<Poly>,
+    power_images: BTreeMap<(u32, Poly), crate::PowerImage>,
     // A nonnegativity condition cannot be stored as a nonzero guard in
     // a rational function. Cell replay can represent it independently.
     needs_sign_domain: bool,
@@ -480,5 +481,7 @@ fn finish(
             Item::Reals => return Err(Error::Unsupported("a set alone has no scalar sign")),
         },
     }
-    Partition::isolate(&set.polys, b)
+    let mut partition = Partition::isolate(&set.polys, b)?;
+    partition.power_images = set.power_images.into_values().collect();
+    Ok(partition)
 }

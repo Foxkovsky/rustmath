@@ -12,7 +12,7 @@ retains a private constructor for replayed results. The historical
 envelope decoders, topic-specific verifiers and their Lean exporter
 live in `math-cert-legacy`. That crate imports exact arithmetic and the
 duplicate-key guard from the current checker. The reverse dependency
-is forbidden. No historical certificate is accepted at a v2 endpoint.
+is forbidden. Current endpoints reject historical certificates.
 
 `make layers` checks the source roots, dependency directions, external
 dependency allowlist, source inclusion and exact arithmetic boundaries.
@@ -21,6 +21,23 @@ workspace, verifies locked package identities and builds and runs its
 tests offline. Populate the usual Cargo dependency cache first.
 Run `cargo test --locked -p math-cert-legacy` for historical conformance.
 The application trace verifier remains a separate trust boundary.
+
+### Keeping the checker small
+
+The producer selects substitutions, constructs projections and searches
+for separating intervals. New reductions should carry enough evidence
+for a local check against the original program. State the identity, its
+side conditions, the coverage argument and the behavior at excluded
+inputs. Reuse an existing rule whenever possible. A missing premise is
+a failed proof, never an undefined mathematical value. Do not retry an
+older decision procedure after a failed check.
+
+Track production Rust lines in the complete checker and its dependency
+closure alongside accepted claims, witness bytes and verification work.
+Count linked or generated checking logic wherever it lives. Retire the
+superseded acceptance path once adversarial, independent and regression
+tests cover the replacement. The current checker still reconstructs a
+number of logarithmic and exponential reductions. These remain trusted.
 
 ## Results and coverage
 
@@ -125,7 +142,7 @@ about the expanded mathematics. Program expansion, a natural-language
 interpretation and the choice of a suggested repair are outside that claim.
 A repair must carry its own verified derivation.
 
-## Version 2 real-line replay
+## Version 3 real-line replay
 
 `math_cert::real::verify_json` takes a separately constructed `Request`,
 the certificate JSON and replay limits. `verify_with` accepts a decoded
@@ -137,6 +154,12 @@ request fixes the interpretation, real variable, goal, original programs
 and assumptions. Programs are flat with backward edges, a single final
 root and no unreachable instructions. Coefficients use reduced rationals
 in ascending power order.
+
+All envelopes using `math_cert::real::VERSION` require version 3, including
+point evaluation, rational function analysis, bounds and sections. Reissue
+older envelopes from the original question. Affine-space certificates
+use their own version number. The optional `witness.power_images` array
+is omitted when empty. A proof that needs a projection must supply it.
 
 For `derivative` the checker first reconstructs an unreduced rational
 pair `P,Q` and its original exclusions. It computes the polynomials
@@ -184,7 +207,7 @@ A point enters the context only if every premise is true.
 For background on separating untrusted root search from checked real
 arithmetic, see [Li, Passmore and Paulson](https://arxiv.org/abs/1506.08238).
 This route uses a common square-free cover and rational sign tests.
-Version 2 replay is implemented in Rust. The following Lean models justify
+Real-line replay is implemented in Rust. The following Lean models justify
 the semantic translation used by the exporter at the mathematical level.
 
 ### The global root count
@@ -289,16 +312,38 @@ of two at least 2 promote into the quadratic radical tower when combined
 with unrelated square roots, and same-base expressions also serve as
 algebraic operands of logarithms.
 
-Replay uses the existing version 2 witness format without schema
-changes. For each square-free factor `f(u)` of a branch polynomial with
-positive roots, the checker computes the monic square-free eliminant
-`M(y) = Res_u(f(u), u^k − y)` via a prime-factor tower with structural
-GCD compression, checks `M(|H(x)|)` against the witness basis, isolates
-positive roots of `f` and `M` by Sturm variations and preclassifies the
-roots of `M` to separate true zeros of `f` from spurious eliminant roots
-and even multiplicities. Comparing `|H(x)|` against rational cutpoints
-at an algebraic root of the witness uses exact Tarski sign queries on
-the verified defining factor.
+For a nonzero polynomial `P(u)` on an active branch, remove powers of
+`u` and let `S` be its monic square-free part. If there are no positive
+roots, the sign at zero of the stripped polynomial suffices. For constant
+`|H| > 0` a Sturm–Tarski query evaluates the sign directly at the unique
+positive root of `u^k − |H|`.
+
+Otherwise the producer proposes a power image. For example, the roots
+of `(u−1)(u−2)` map to 1 and 8 under cubing. A valid entry is
+
+```json
+{"index":3,"source":["2","-3","1"],"image":["8","-9","1"],"separators":["3/2"]}
+```
+
+Replay binds the key `(index, source)` to the independently reconstructed
+`(k, S)` and rejects duplicate keys. It checks divisibility
+`S(u) | M(u^k)` for the supplied monic square-free image `M`. This permits
+extra image roots, for example from the negative or complex branches.
+The positive rational separators `s` must be strictly increasing. Signs
+of `M` must alternate at zero, successive `s^k` and positive infinity.
+The Sturm count of distinct positive roots must equal the number of
+intervals. Each interval consequently contains exactly one image root
+and its preimage contains at most one positive root of `S`.
+
+The checker verifies coverage of the homogeneous substitution for
+`M(|H(x)|)` and accounts for the denominator sign at odd degree. Exact
+comparisons with `s^k` locate the sample, including at algebraic boundaries.
+A zero of the image is a true zero only when `S` changes sign between
+the corresponding endpoints. Otherwise the matching image sign selects
+the side of the root. The original polynomial supplies the sign there,
+preserving even multiplicities. On a connected open cell the sign persists
+by continuity and coverage. If the image vanishes throughout the cell,
+`|H|` is continuous with finite range and hence constant.
 
 ### Order of real logarithms
 
@@ -445,7 +490,7 @@ Inputs use true, false and undefined constant equations. Cases with empty
 overlap must remain unresolved. The models leave atom interpretation and
 correspondence with the running Rust implementation as obligations.
 
-## Version 2 point evaluation
+## Version 3 point evaluation
 
 `math_cert::real::image::verify` binds one scalar program, its premises and
 a chosen argument. The report itself supplies the witness. It states either
@@ -480,7 +525,7 @@ claim. Evaluating at a supplied point establishes no assertion about
 where that point came from. Retain the original solve certificate when
 membership in an earlier solution set matters.
 
-## Version 2 rational function analysis
+## Version 3 rational function analysis
 
 `math_cert::real::analysis` replays a single scalar sign question on one
 joint cover. The producer adds derivative boundaries to the original
@@ -512,7 +557,7 @@ intervals and extrema applies the
 to that table. The checker does not attest to arbitrary natural-language
 claims about a graph or to monotonicity across disconnected intervals.
 
-## Version 2 global bounds
+## Version 3 global bounds
 
 `math_cert::real::bounds` checks an empty-domain claim or the exact
 infimum and supremum. An infinite bound has its direction fixed by its
@@ -573,7 +618,7 @@ and the separator argument. It assumes the checked matrix identities and
 the coordinate partition. The byte decoder, the coefficient extraction and
 their correspondence to these identities remain outside that proof.
 
-## Version 2 sections
+## Version 3 sections
 
 `math_cert::real::section` combines projection and real-line evidence
 under one meter. Bind the mode, the original system, its ordered

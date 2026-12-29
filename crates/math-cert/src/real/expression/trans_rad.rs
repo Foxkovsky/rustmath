@@ -128,6 +128,9 @@ pub(super) struct TransDomain<'a> {
 }
 
 impl SignDomain for TransDomain<'_> {
+    fn power_images(&self) -> Option<&super::Images> {
+        self.line.power_images()
+    }
     fn len(&self) -> usize {
         self.line.len()
     }

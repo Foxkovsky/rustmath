@@ -197,7 +197,7 @@ fn replay_binds_argument_program_budget_and_wire() -> Result {
     );
     let wire = serde_json::to_string(&c).map_err(|_| CertError::RouteMismatch)?;
     assert_eq!(image::decode(&wire)?, c);
-    assert!(image::decode(&wire.replace("\"version\":2", "\"version\":2,\"other\":true")).is_err());
+    assert!(image::decode(&wire.replacen('{', r#"{"other":0,"#, 1)).is_err());
     Ok(())
 }
 

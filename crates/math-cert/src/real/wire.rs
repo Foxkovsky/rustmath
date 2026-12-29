@@ -56,6 +56,19 @@ pub enum Point {
 pub struct Witness {
     pub basis: Vec<String>,
     pub points: Vec<Point>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub power_images: Vec<PowerImage>,
+}
+
+/// A proposed projection S(t) | M(t^index) and cuts in the t coordinate.
+/// Neither the projection nor the ordering of its roots is trusted.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PowerImage {
+    pub index: u32,
+    pub source: Vec<String>,
+    pub image: Vec<String>,
+    pub separators: Vec<String>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]

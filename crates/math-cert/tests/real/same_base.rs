@@ -1,6 +1,23 @@
 //! Direct independent replay tests for `SameBase` rational functions of fractional powers.
 use super::*;
 
+pub(super) fn with_image(
+    mut w: Witness,
+    index: u32,
+    source: &[&str],
+    image: &[&str],
+    separators: &[&str],
+) -> Witness {
+    let strings = |v: &[&str]| v.iter().map(|s| s.to_string()).collect();
+    w.power_images.push(PowerImage {
+        index,
+        source: strings(source),
+        image: strings(image),
+        separators: strings(separators),
+    });
+    w
+}
+
 fn pow(base: u32, p: &str, q: &str, terms: &mut Vec<Term>) -> u32 {
     let np = terms.len() as u32;
     terms.push(n(p));
@@ -13,9 +30,7 @@ fn pow(base: u32, p: &str, q: &str, terms: &mut Vec<Term>) -> u32 {
     out
 }
 
-#[test]
-fn same_base_mixed_roots_require_eliminant_in_basis_and_reject_tampering() -> Result {
-    // x^(1/2) + x^(1/3) = 2 => unique root x = 1 on [0, inf).
+fn mixed_query() -> Request {
     let mut t = vec![x()];
     let p2 = pow(0, "1", "2", &mut t);
     let p3 = pow(0, "1", "3", &mut t);
@@ -24,32 +39,69 @@ fn same_base_mixed_roots_require_eliminant_in_basis_and_reject_tampering() -> Re
     let two = t.len() as u32;
     t.push(n("2"));
     t.push(apply(Op::Equal, &[sum, two]));
-    let q = query(Goal::Solve, vec![program(t)]);
+    query(Goal::Solve, vec![program(t)])
+}
+
+#[test]
+fn same_base_mixed_roots_require_eliminant_in_basis_and_reject_tampering() -> Result {
+    // x^(1/2) + x^(1/3) = 2 => unique root x = 1 on [0, inf).
+    let q = mixed_query();
 
     // Eliminant of u^3 + u^2 - 2 for u^6 = x is (x - 1)(x^2 + 64); basis = x(x - 1)(x^2 + 64).
-    let valid = witness(&["0", "-64", "64", "-1", "1"], &["0", "1"]);
+    let projected = |p: &[&str], roots: &[&str]| {
+        with_image(
+            witness(p, roots),
+            6,
+            &["-2", "0", "1", "1"],
+            &["-64", "64", "-1", "1"],
+            &[],
+        )
+    };
+    let valid = projected(&["0", "-64", "64", "-1", "1"], &["0", "1"]);
+    assert_eq!(
+        run(&q, &witness(&["0", "-64", "64", "-1", "1"], &["0", "1"])),
+        Err(CertError::CompletenessUnproved)
+    );
     use State::{False, True, Undefined};
     assert_eq!(
         signs(&run(&q, &valid)?),
         [Undefined, False, False, True, False]
     );
+    let mut duplicate = valid.clone();
+    duplicate
+        .power_images
+        .extend(valid.power_images.iter().cloned());
+    assert_eq!(run(&q, &duplicate), Err(CertError::NonCanonicalWitness));
+    // The true image has degree 3, but M(t^6) has degree 18.
+    let mut limits = Limits::default();
+    limits.arithmetic.max_degree = 17;
+    assert_eq!(
+        replay(&q, &valid, limits),
+        Err(CertError::BudgetExceeded("polynomial_degree"))
+    );
     // Omitting the non-real eliminant factor (x^2 + 64) must fail completeness.
     assert_eq!(
-        run(&q, &witness(&["0", "-1", "1"], &["0", "1"])),
+        run(&q, &projected(&["0", "-1", "1"], &["0", "1"])),
         Err(CertError::CompletenessUnproved)
     );
     // Dropping root x = 1 from basis must be rejected.
     assert_eq!(
-        run(&q, &witness(&["0", "1"], &["0"])),
+        run(&q, &projected(&["0", "1"], &["0"])),
         Err(CertError::CompletenessUnproved)
     );
     // Dropping x = 0 from basis must be rejected.
     assert_eq!(
-        run(&q, &witness(&["-64", "64", "-1", "1"], &["1"])),
+        run(&q, &projected(&["-64", "64", "-1", "1"], &["1"])),
         Err(CertError::CompletenessUnproved)
     );
     // Tampering a cell verdict in a certificate must be rejected by verify.
     let mut cert = proof(q.clone(), valid)?;
+    cert.version = 2;
+    assert_eq!(
+        verify(&q, &cert, Limits::default()),
+        Err(CertError::UnsupportedVersion(2))
+    );
+    cert.version = VERSION;
     cert.report.cells[3].left = False;
     assert_eq!(
         verify(&q, &cert, Limits::default()),
@@ -94,7 +146,13 @@ fn spurious_eliminant_root_and_even_multiplicity_are_distinguished() -> Result {
     e.push(n("0"));
     e.push(apply(Op::Equal, &[sq, zero]));
     let qe = query(Goal::Solve, vec![program(e)]);
-    let we = witness(&["0", "-1", "1"], &["0", "1"]);
+    let we = with_image(
+        witness(&["0", "-1", "1"], &["0", "1"]),
+        3,
+        &["-1", "1"],
+        &["-1", "1"],
+        &[],
+    );
     assert_eq!(
         signs(&run(&qe, &we)?),
         [
@@ -121,7 +179,13 @@ fn cancelled_same_base_hole_and_constant_irrational_root_replay_exactly() -> Res
     t.push(apply(Op::Divide, &[diff, diff]));
     t.push(apply(Op::Equal, &[quot, one]));
     let q = query(Goal::Solve, vec![program(t)]);
-    let w = witness(&["0", "-1", "1"], &["0", "1"]);
+    let w = with_image(
+        witness(&["0", "-1", "1"], &["0", "1"]),
+        3,
+        &["-1", "1"],
+        &["-1", "1"],
+        &[],
+    );
     assert_eq!(
         signs(&run(&q, &w)?),
         [
@@ -173,4 +237,51 @@ fn huge_fractional_power_denominator_never_panics_in_replay() {
         run(&q_direct, &w),
         Err(CertError::BudgetExceeded("exponent"))
     );
+}
+
+#[test]
+fn unused_evidence_is_checked_and_charged() -> Result {
+    let q = query(
+        Goal::Solve,
+        vec![program(vec![x(), n("0"), apply(Op::Greater, &[0, 1])])],
+    );
+    let plain = witness(&["0", "1"], &["0"]);
+    let identity = with_image(
+        plain.clone(),
+        1,
+        &["2", "-3", "1"],
+        &["2", "-3", "1"],
+        &["3/2"],
+    );
+    assert_eq!(run(&q, &plain)?, run(&q, &identity)?);
+    let mut extra = with_image(
+        plain.clone(),
+        2,
+        &["2", "-3", "1"],
+        &["4", "-5", "1"],
+        &["3/2"],
+    );
+    let work = |w: &Witness| -> Result<u64> {
+        let mut used = 0;
+        replay_with(&q, w, Limits::default(), &mut |ops, _| {
+            used += ops;
+            Ok(())
+        })?;
+        Ok(used)
+    };
+    let limit = work(&plain)?;
+    assert!(work(&extra)? > limit);
+    let limited = Limits {
+        operations: limit,
+        ..Limits::default()
+    };
+    assert_eq!(
+        replay(&q, &extra, limited),
+        Err(CertError::BudgetExceeded("operations"))
+    );
+    extra.power_images[0].separators[0] = "6/4".into();
+    assert_eq!(run(&q, &extra), Err(CertError::NonCanonicalRational));
+    extra.power_images[0].separators.clear();
+    assert!(run(&q, &extra).is_err());
+    Ok(())
 }

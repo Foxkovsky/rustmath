@@ -72,7 +72,18 @@ pub(crate) fn propose(request: &Request) -> Option<Witness> {
             },
         })
         .collect();
+    let power_images = axis
+        .power_images
+        .into_iter()
+        .map(|p| math_cert::real::PowerImage {
+            index: p.index,
+            source: coefficients(&p.source),
+            image: coefficients(&p.image),
+            separators: p.separators.iter().map(ToString::to_string).collect(),
+        })
+        .collect();
     Some(Witness {
+        power_images,
         basis: coefficients(&axis.basis),
         points,
     })

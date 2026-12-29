@@ -303,7 +303,7 @@ The result has a finite `infimum` of 2 with `attained=false`, an empty
 makes the lower bound a minimum at 1. Each finite bound has a readable
 `value` and a reusable `exact` LaTeX argument for `evaluate`. The result
 `kind="empty"` has neither bound. Always check `status` first. The proof
-covers [both bounds and attainment](CERTIFICATES.md#version-2-global-bounds).
+covers [both bounds and attainment](CERTIFICATES.md#version-3-global-bounds).
 Pass the fields of `claim` with `certificate` to `verify_certificate`.
 
 ## Exact substitution

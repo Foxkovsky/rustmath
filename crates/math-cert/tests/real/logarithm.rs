@@ -1,5 +1,6 @@
 //! Direct independent replay and adversarial tampering tests for `LogRat`
 //! and `Factored(Log)` in `math-cert`.
+use super::same_base::with_image;
 use super::*;
 
 fn log_base(base: u32, arg: u32, t: &mut Vec<Term>) -> u32 {
@@ -175,17 +176,27 @@ fn scale_diff_exp_alignment_replays_and_rejects_dropped_root() -> Result {
     let q = query(Goal::Solve, vec![program(t)]);
 
     use State::{False, True, Undefined};
+    // With t=sqrt(x), t^2-t-2=(t-2)(t+1) projects to 1 and 4.
+    let projected = |p: &[&str], roots: &[&str]| {
+        with_image(
+            witness(p, roots),
+            2,
+            &["-2", "-1", "1"],
+            &["4", "-5", "1"],
+            &["3/2"],
+        )
+    };
     // Basis x(x - 1)(x - 2)(x - 4) = x^4 - 7x^3 + 14x^2 - 8x with points 0, 1, 2, 4.
     assert_eq!(
         signs(&run(
             &q,
-            &witness(&["0", "-8", "14", "-7", "1"], &["0", "1", "2", "4"])
+            &projected(&["0", "-8", "14", "-7", "1"], &["0", "1", "2", "4"])
         )?),
         [Undefined, True, True, True, True, True, True, True, False]
     );
     // Dropping root x = 4 must fail closed.
     assert_eq!(
-        run(&q, &witness(&["0", "2", "-3", "1"], &["0", "1", "2"])),
+        run(&q, &projected(&["0", "2", "-3", "1"], &["0", "1", "2"])),
         Err(CertError::CompletenessUnproved)
     );
     Ok(())

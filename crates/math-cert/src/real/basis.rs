@@ -4,6 +4,7 @@
 use super::{
     Location, Meter, Point, Result, Witness,
     arithmetic::{P, polynomial, rational, root_count},
+    expression::Images,
 };
 use crate::{CertError, ExactRat as Q};
 
@@ -16,6 +17,7 @@ enum Position {
 pub(super) struct Line {
     basis: P,
     cells: Vec<Position>,
+    images: Images,
 }
 
 /// Count a whole divisor once. Box polynomials are only hints for this
@@ -133,7 +135,12 @@ impl Line {
             return Err(CertError::CompletenessUnproved);
         }
         cells.push(Position::Rational(interior(prev.as_ref(), None, m)?));
-        Ok(Self { basis, cells })
+        let images = Images::check(&witness.power_images, m)?;
+        Ok(Self {
+            basis,
+            cells,
+            images,
+        })
     }
 
     pub(super) fn locations(&self) -> impl Iterator<Item = Location> + '_ {
@@ -147,6 +154,9 @@ impl Line {
 }
 
 pub(super) trait SignDomain {
+    fn power_images(&self) -> Option<&Images> {
+        None
+    }
     fn len(&self) -> usize;
     fn signs(&self, p: &[Q], m: &mut Meter<'_>) -> Result<Vec<i8>>;
     /// Exact sign of `num(x)/den(x) - value` at cell `index` where `den_sign = sign(den(x)) != 0`.
@@ -162,6 +172,9 @@ pub(super) trait SignDomain {
 }
 
 impl SignDomain for Line {
+    fn power_images(&self) -> Option<&Images> {
+        Some(&self.images)
+    }
     fn len(&self) -> usize {
         self.cells.len()
     }

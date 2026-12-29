@@ -31,8 +31,19 @@ impl Boundary {
     }
 }
 
+/// Evidence for the image of the nonzero roots of a square-free polynomial
+/// under t -> t^index. Separators live on the positive t axis.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PowerImage {
+    pub index: u32,
+    pub source: Poly,
+    pub image: Poly,
+    pub separators: Vec<Q>,
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Partition {
+    pub power_images: Vec<PowerImage>,
     pub basis: Poly,
     pub roots: Vec<Boundary>,
 }
@@ -79,7 +90,11 @@ impl Partition {
             reduce_definitions(&mut roots, b)?;
             roots
         };
-        Ok(Self { basis, roots })
+        Ok(Self {
+            basis,
+            roots,
+            power_images: Vec::new(),
+        })
     }
 }
 

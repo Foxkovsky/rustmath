@@ -17,12 +17,13 @@ mod wire;
 pub use crate::program::{Limits, Mode, Op, Program, Term};
 use crate::{CertError, program::Meter};
 pub use wire::{
-    Cell, Certificate, Decision, Goal, Location, Order, Point, Report, Request, State, Witness,
+    Cell, Certificate, Decision, Goal, Location, Order, Point, PowerImage, Report, Request, State,
+    Witness,
 };
 type Result<T> = std::result::Result<T, CertError>;
 
 /// This schema is separate from the earlier topic-specific v1 format.
-pub const VERSION: u32 = 2;
+pub const VERSION: u32 = 3;
 
 /// Compute the sole report justified by the caller's question and an untrusted
 /// witness. The callback charges a hosting request and can cancel the replay.

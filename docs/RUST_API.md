@@ -264,7 +264,7 @@ order. Direct assignments retain their original expression. Implicit
 bindings display a reduced quotient in the selected coordinate. Use
 the projection domain alongside these definitions.
 
-[Replay](CERTIFICATES.md#version-2-sections) accepts at most one
+[Replay](CERTIFICATES.md#version-3-sections) accepts at most one
 free coordinate per chart. An affine point or contradiction uses the first column as
 projection. An inconsistent system certifies empty solution and value
 sets. A comparison on that system, or mutually inconsistent additional
@@ -451,7 +451,7 @@ isolator can require a new certificate. `OutsideAssumptions` takes priority
 if any premise is false or undefined. `Undefined` then accounts for all
 holes and poles, including canceled denominators. Only `Value` supplies
 an exact number. All three are independently checked outcomes. See the
-[point evaluation contract](CERTIFICATES.md#version-2-point-evaluation).
+[point evaluation contract](CERTIFICATES.md#version-3-point-evaluation).
 
 ## Rational function analysis
 
@@ -475,7 +475,7 @@ assert_eq!(same, v);
 # Ok::<(), rustmath::Error>(())
 ```
 
-The [independent certificate](CERTIFICATES.md#version-2-rational-function-analysis)
+The [independent certificate](CERTIFICATES.md#version-3-rational-function-analysis)
 covers the joint sign table and reduced extension. The library uses the
 first derivative test to present their consequences. Read `proof_scope`
 when displaying or reusing this result.
@@ -533,7 +533,7 @@ assert_eq!(same, v);
 assumptions give `Unknown`. For a finite bound `infimum(b)?` or
 `supremum(b)?` returns a reusable `Some(ExactReal)` regardless of attainment.
 Both an infinite bound and an empty domain return `None`. The
-[checker](CERTIFICATES.md#version-2-global-bounds) derives every attaining
+[checker](CERTIFICATES.md#version-3-global-bounds) derives every attaining
 cell from the original question, so no search for images is needed
 during external replay.
 

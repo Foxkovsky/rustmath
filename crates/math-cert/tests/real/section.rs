@@ -111,9 +111,7 @@ fn the_rank_proof_and_original_objective_are_both_essential() -> Result {
     let mut c = line();
     let json = serde_json::to_string(&c).map_err(|_| CertError::RouteMismatch)?;
     assert_eq!(section::decode(&json)?, c);
-    assert!(
-        section::decode(&json.replace("\"version\":2", "\"version\":2,\"version\":2")).is_err()
-    );
+    assert!(section::decode(&json.replacen('{', r#"{"version":3,"#, 1)).is_err());
     let original = c.request.clone();
     c.request.system.variables.reverse();
     assert_eq!(

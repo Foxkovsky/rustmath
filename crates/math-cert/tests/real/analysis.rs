@@ -105,9 +105,7 @@ fn the_cover_must_include_the_derivative_even_if_the_source_has_no_zero() -> Res
     verify(&c)?;
     let wire = serde_json::to_string(&c).map_err(|_| CertError::RouteMismatch)?;
     assert_eq!(analysis::decode(&wire)?, c);
-    assert!(
-        analysis::decode(&wire.replace("\"version\":2", "\"version\":2,\"unknown\":0")).is_err()
-    );
+    assert!(analysis::decode(&wire.replacen('{', r#"{"unknown":0,"#, 1)).is_err());
     c.report.cells[1].derivative = P;
     assert_eq!(verify(&c), Err(CertError::ConclusionMismatch));
     c.report.cells[1].derivative = Z;

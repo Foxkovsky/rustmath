@@ -40,7 +40,7 @@ mod real;
 pub use number::Q;
 pub use poly::Poly;
 pub use rational::{Binary, Fraction};
-pub use real::{Boundary, Partition};
+pub use real::{Boundary, Partition, PowerImage};
 
 pub use math_kernel::{Budget, Limits};
 use math_kernel::{Error as GraphError, Resource};

@@ -59,7 +59,11 @@ general transcendental levels remain open.
   functions and [same-base fractional powers](CERTIFICATES.md#same-base-fractional-powers)
   of a single rational base `H(x)` (including mixed indices up to common
   index 16, branch degree up to 16, reciprocals, Möbius or polynomial
-  plain-term embedding and logarithmic operands). [Arithmetic with square roots](RUST_API.md#arithmetic-with-square-roots)
+  plain-term embedding and logarithmic operands). The real certificate
+  format is version 3. Projections carry exact divisibility and root
+  separation evidence. High-degree substitutions and close image roots
+  can exhaust the arithmetic budget. A rejected or incomplete witness
+  cannot establish a solution. [Arithmetic with square roots](RUST_API.md#arithmetic-with-square-roots)
   can also combine up to six quadratic generators, and power-of-two
   same-base expressions promote into that tower when needed. General
   rational composition for nonlinear bases with nonconstant denominators

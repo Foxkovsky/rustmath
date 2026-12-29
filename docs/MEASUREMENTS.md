@@ -5,6 +5,31 @@ the native solver, editor and protocol service. No coverage percentage or
 wall time is a release gate. New measurements should retain the original
 questions, resource policies and unsuccessful outcomes.
 
+## Checked projections of positive roots
+
+Starting at `ed63c666`, real replay switched to explicit power images.
+The producer constructs the projection and separates its positive roots.
+The checker verifies divisibility, sign alternation and the global root
+count. The independent resultant and isolation routines were deleted.
+Production Rust lines under `math-cert/src` fell from 20,487 to 20,056
+(602 deleted, 171 added). The dependency closure stayed at 23 packages.
+The producer grew by 80 lines and the two adapters by 33. These counts
+include comments and blank lines. They measure audit surface, without
+establishing soundness or formal verification of the Rust implementation.
+
+On 7,941 unchanged inputs the native library kept all 1,106 certified
+answers and the application solver kept all 6,821 verified answers.
+The two samples overlap. All native requests, conclusions and full
+cell reports agreed. Apart from the envelope version, 67 certificates
+changed. Their combined encoded size grew from 119,702 to 127,818 bytes.
+
+An independent check generated 681 expanded and factored polynomials
+in roots of orders 2 through 16 of linear and fractional-linear functions.
+For each factor `t−c` it used the sign of `H(x)−c^k` on monotone branches
+and direct positivity when the root is even and `c < 0`. All 5,489 cell
+verdicts agreed, including poles, repeated roots and spurious images.
+Both revisions certified every generated case.
+
 ## Original questions
 
 At `497d6de7` the evaluation used the original LaTeX of 7,941 eligible

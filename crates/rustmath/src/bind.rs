@@ -200,5 +200,27 @@ pub(crate) fn witness(partition: Partition, b: &mut Budget) -> Result<Witness> {
             })
         })
         .collect::<Result<_>>()?;
-    Ok(Witness { basis, points })
+    b.reserve(
+        partition
+            .power_images
+            .len()
+            .saturating_mul(size_of::<real::PowerImage>()),
+    )?;
+    let power_images = partition
+        .power_images
+        .into_iter()
+        .map(|p| {
+            Ok(real::PowerImage {
+                index: p.index,
+                source: coefficients(p.source.coefficients(), b)?,
+                image: coefficients(p.image.coefficients(), b)?,
+                separators: coefficients(&p.separators, b)?,
+            })
+        })
+        .collect::<Result<_>>()?;
+    Ok(Witness {
+        basis,
+        points,
+        power_images,
+    })
 }

@@ -305,6 +305,52 @@ pub(super) fn homogeneous_sub(m_y: &Poly, num: &Poly, den: &Poly, b: &mut Budget
 
 /// Emit real-line cut polynomials for `sb` into `cover`. When `include_num` is false,
 /// emits only domain cuts (`base`, `den`, `guards`) without numerator zeros.
+/// Choose rational t values with t^k strictly between successive positive
+/// image roots. Isolating once on the Y axis also separates spurious images
+/// (e.g. those of negative roots for even k).
+fn separators(image: &Poly, k: u32, b: &mut Budget) -> Result<Vec<Q>> {
+    let count = positive_root_count(image, b)?;
+    if count <= 1 {
+        return Ok(Vec::new());
+    }
+    let partition = crate::Partition::isolate([image], b)?;
+    let start = partition
+        .roots
+        .len()
+        .checked_sub(count)
+        .ok_or(Error::Invariant("inconsistent image root count"))?;
+    b.reserve((count - 1) * size_of::<Q>())?;
+    partition.roots[start..]
+        .windows(2)
+        .map(|pair| {
+            let (a, z) = (pair[0].upper(), pair[1].lower());
+            if a <= &Q::zero() || z <= a {
+                return Err(Error::Invariant("overlapping positive image roots"));
+            }
+            let mut lo = Q::zero();
+            let mut hi = Q::one();
+            while hi.pow(i64::from(k), b)? <= *a {
+                lo = hi;
+                hi = lo.add(&lo, b)?;
+            }
+            if hi.pow(i64::from(k), b)? < *z {
+                return Ok(hi);
+            }
+            loop {
+                let t = lo.midpoint(&hi, b)?;
+                let y = t.pow(i64::from(k), b)?;
+                if y <= *a {
+                    lo = t;
+                } else if y >= *z {
+                    hi = t;
+                } else {
+                    return Ok(t);
+                }
+            }
+        })
+        .collect()
+}
+
 pub(super) fn cuts(
     sb: &SameBase,
     include_num: bool,
@@ -340,8 +386,24 @@ pub(super) fn cuts(
             if positive_root_count(&sf, b)? == 0 {
                 continue;
             }
-            let m_y = eliminate_power(&sf, sb.index, b)?;
-            let m_x = homogeneous_sub(&m_y, &signed_num, den, b)?;
+            use std::collections::btree_map::Entry;
+            let evidence = match cover.power_images.entry((sb.index, sf)) {
+                Entry::Occupied(slot) => slot.into_mut(),
+                Entry::Vacant(slot) => {
+                    let source = slot.key().1.clone();
+                    let image = eliminate_power(&source, sb.index, b)?;
+                    let separators = separators(&image, sb.index, b)?;
+                    b.reserve(2 * size_of::<crate::PowerImage>())?;
+                    slot.insert(crate::PowerImage {
+                        index: sb.index,
+                        source,
+                        image,
+                        separators,
+                    })
+                }
+            };
+            let m_y = &evidence.image;
+            let m_x = homogeneous_sub(m_y, &signed_num, den, b)?;
             cover.add(&m_x, b)?;
         }
     }

@@ -6,6 +6,7 @@ mod exp;
 mod logarithm;
 mod radical;
 mod same_base;
+pub(super) use same_base::Images;
 mod scalar;
 mod tower;
 mod trans_rad;
