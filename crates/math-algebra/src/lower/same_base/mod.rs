@@ -11,7 +11,7 @@ mod eliminate;
 mod embed;
 mod power;
 
-pub(super) use eliminate::positive_root_count;
+pub(super) use eliminate::{positive_root_count, real_root_count};
 
 pub(super) const MAX_INDEX: u32 = 16;
 pub(super) const MAX_DEGREE: usize = 16;

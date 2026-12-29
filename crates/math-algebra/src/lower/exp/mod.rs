@@ -7,7 +7,7 @@ pub(super) mod alg;
 mod align;
 mod combine;
 pub(super) mod factored;
-mod factored_add;
+pub(super) mod factored_add;
 pub(super) mod poly;
 
 use alg::{
@@ -83,6 +83,9 @@ impl Exp {
                 .ok_or(Error::Unsupported("factored power needs integer exponent"))?;
             return Ok(Item::Factored(Box::new(f.duplicate(b)?.int_power(k, b)?)));
         }
+        if let Some(v) = super::logarithm::try_const_base_power(cover, base, exponent, b)? {
+            return Ok(v);
+        }
         if !is_algebraic(base) || !is_algebraic(exponent) {
             return Err(Error::Unsupported(
                 "exponential requires algebraic operands",
@@ -94,7 +97,12 @@ impl Exp {
         Self::from_const_base(cover, &q, exponent, b)
     }
 
-    fn from_const_base(cover: &mut Cover, q: &Q, exponent: &Item, b: &mut Budget) -> Result<Item> {
+    pub(in crate::lower) fn from_const_base(
+        cover: &mut Cover,
+        q: &Q,
+        exponent: &Item,
+        b: &mut Budget,
+    ) -> Result<Item> {
         if !q.sign().is_gt() {
             return Err(Error::Unsupported("non-positive exponential base"));
         }

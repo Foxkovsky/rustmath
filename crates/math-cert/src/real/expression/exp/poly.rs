@@ -3,7 +3,7 @@
 use super::super::super::arithmetic::P;
 use super::super::logarithm::primitive;
 use super::super::same_base::{Branch, cauchy_bound, has_positive_roots};
-pub(super) use super::super::same_base::{monic, poly_deg, unit_monomial};
+pub(in crate::real::expression) use super::super::same_base::{monic, poly_deg, unit_monomial};
 use super::super::{CertError, Meter, Q, Result, SignDomain, Value};
 use super::alg::const_alg;
 use crate::poly_q;
@@ -12,7 +12,7 @@ use malachite_base::num::arithmetic::traits::Gcd;
 pub(super) const MAX_EXP_DEG: usize = 16;
 pub(super) const MAX_ALIGN_SCALE: u32 = 16;
 pub(super) const MAX_SHIFT: i64 = 32;
-pub(super) const MAX_EXP_BITS: u64 = 256;
+pub(in crate::real::expression) const MAX_EXP_BITS: u64 = 256;
 pub(super) const MAX_POWER_ROOT_STEPS: usize = 128;
 
 pub(super) fn parse_affine_align(alpha: &Q, beta: &Q) -> Option<(i64, u32, i64)> {
@@ -22,14 +22,21 @@ pub(super) fn parse_affine_align(alpha: &Q, beta: &Q) -> Option<(i64, u32, i64)>
         .then_some((u, v, beta_int))
 }
 
-pub(super) fn primitive_base(q: &Q, m: &mut Meter<'_>) -> Result<Option<(Q, i64)>> {
+pub(in crate::real::expression) fn primitive_base(
+    q: &Q,
+    m: &mut Meter<'_>,
+) -> Result<Option<(Q, i64)>> {
     if q.sign_i8() <= 0 || *q == Q::one() {
         return Ok(None);
     }
     Ok(Some(primitive(q, m)?))
 }
 
-pub(super) fn exact_log_int(q: &Q, r: &Q, m: &mut Meter<'_>) -> Result<Option<i64>> {
+pub(in crate::real::expression) fn exact_log_int(
+    q: &Q,
+    r: &Q,
+    m: &mut Meter<'_>,
+) -> Result<Option<i64>> {
     if q.sign_i8() <= 0 {
         return Ok(None);
     }
@@ -40,7 +47,11 @@ pub(super) fn exact_log_int(q: &Q, r: &Q, m: &mut Meter<'_>) -> Result<Option<i6
     Ok((p == *r).then_some(k))
 }
 
-pub(super) fn rat_pow_checked(q: &Q, exp: i64, m: &mut Meter<'_>) -> Result<Option<Q>> {
+pub(in crate::real::expression) fn rat_pow_checked(
+    q: &Q,
+    exp: i64,
+    m: &mut Meter<'_>,
+) -> Result<Option<Q>> {
     if exp == 0 || *q == Q::one() {
         return Ok(Some(Q::one()));
     }
@@ -70,12 +81,12 @@ pub(super) fn rat_pow_checked(q: &Q, exp: i64, m: &mut Meter<'_>) -> Result<Opti
     Ok((val.width() <= MAX_EXP_BITS).then_some(val))
 }
 
-pub(super) fn strip_zero_roots(p: &[Q]) -> (usize, P) {
+pub(in crate::real::expression) fn strip_zero_roots(p: &[Q]) -> (usize, P) {
     let shift = p.iter().take_while(|c| c.is_zero()).count();
     (shift, p[shift..].to_vec())
 }
 
-fn inv_cauchy_bound(p: &[Q], m: &mut Meter<'_>) -> Result<Q> {
+pub(in crate::real::expression) fn inv_cauchy_bound(p: &[Q], m: &mut Meter<'_>) -> Result<Q> {
     let c0 = p
         .first()
         .filter(|c| !c.is_zero())
@@ -92,7 +103,11 @@ fn inv_cauchy_bound(p: &[Q], m: &mut Meter<'_>) -> Result<Q> {
     Q::one().checked_div(&max_r.checked_add(&Q::one(), bits)?, bits)
 }
 
-fn divide_root(mut p: P, root: &Q, m: &mut Meter<'_>) -> Result<(P, usize)> {
+pub(in crate::real::expression) fn divide_root(
+    mut p: P,
+    root: &Q,
+    m: &mut Meter<'_>,
+) -> Result<(P, usize)> {
     let lin = vec![root.neg(), Q::one()];
     let mut mult = 0usize;
     while p.len() > 1 && m.eval(&p, root)? == 0 {

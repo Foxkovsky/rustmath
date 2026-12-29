@@ -151,6 +151,7 @@ pub(super) fn mask_from_dependency(
         Value::SameBase(x) => intersect(valid, x.defined_mask(line, m)?),
         Value::Exp(x) => intersect(valid, x.defined_mask(line, m)?),
         Value::Factored(x) => intersect(valid, x.defined_mask(line, m)?),
+        Value::Log(x) => intersect(valid, x.defined_mask(line, m)?),
         Value::Radical(x) => restrict(valid, &x.scale),
         Value::Scalar(arg) if arg.form == Form::PLAIN => {
             for (v, ok) in valid.iter_mut().zip(&arg.valid) {
@@ -204,6 +205,11 @@ fn require(
             apply_mask(&mut out.valid);
             Value::Factored(Box::new(out))
         }
+        Value::Log(x) => {
+            let mut out = x.duplicate(m)?;
+            out.apply_mask(&valid, m)?;
+            Value::Log(Box::new(out))
+        }
         Value::Radical(x) => {
             let mut out = x.duplicate(m)?;
             for (s, v) in out.scale.iter_mut().zip(valid) {
@@ -231,7 +237,7 @@ fn require(
 fn element_reals(value: &Value, line: &dyn SignDomain, m: &mut Meter<'_>) -> Result<Value> {
     let to_state = |ok: bool| if ok { True } else { Undefined };
     let states = match value {
-        Value::Log(x) => x.domain().map(to_state).collect(),
+        Value::Log(x) => x.defined_mask(line, m)?.into_iter().map(to_state).collect(),
         Value::SameBase(x) => x.defined_mask(line, m)?.into_iter().map(to_state).collect(),
         Value::Exp(x) => x.defined_mask(line, m)?.into_iter().map(to_state).collect(),
         Value::Factored(x) => x.defined_mask(line, m)?.into_iter().map(to_state).collect(),
@@ -249,16 +255,14 @@ fn element_reals(value: &Value, line: &dyn SignDomain, m: &mut Meter<'_>) -> Res
 fn apply(op: Op, args: &[&Value], line: &dyn SignDomain, m: &mut Meter<'_>) -> Result<Value> {
     use Value::{Predicate as B, Reals};
     let result = match (op, args) {
-        (Op::Ln, [x]) => Value::Log(Box::new(logarithm::Log::read(x, None, line, m)?)),
-        (Op::Log, [b, x]) => Value::Log(Box::new(logarithm::Log::read(x, Some(b), line, m)?)),
-        (Op::Multiply | Op::Divide, [a, d])
+        (Op::Ln, [x]) => logarithm::Log::read(x, None, line, m)?,
+        (Op::Log, [b, x]) => logarithm::Log::read(x, Some(b), line, m)?,
+        (Op::Add | Op::Subtract | Op::Multiply | Op::Divide, [a, d])
             if matches!(a, Value::Log(_)) || matches!(d, Value::Log(_)) =>
         {
-            Value::Log(Box::new(logarithm::Log::product(op, a, Some(d), line, m)?))
+            logarithm::Log::binary(op, a, Some(d), line, m)?
         }
-        (Op::Negate, [a @ Value::Log(_)]) => {
-            Value::Log(Box::new(logarithm::Log::product(op, a, None, line, m)?))
-        }
+        (Op::Negate, [a @ Value::Log(_)]) => logarithm::Log::binary(op, a, None, line, m)?,
         (Op::Element, [x, Reals]) => element_reals(x, line, m)?,
         (Op::Require, [value, rest @ ..]) if !rest.is_empty() => require(value, rest, line, m)?,
         (

@@ -1,12 +1,12 @@
 //! Independent algebraic-operand helpers shared by `Exp` and `Factored`
 //! replay in `math-cert`.
 use super::super::super::arithmetic::{P, constant, reduce};
-pub(super) use super::super::logarithm::copy_algebraic as copy_alg;
+pub(in crate::real::expression) use super::super::logarithm::copy_algebraic as copy_alg;
 use super::super::{CertError, Form, Meter, Op, Q, Result, Scalar, SignDomain, Value, restrict};
 use super::poly::{MAX_ALIGN_SCALE, MAX_SHIFT, poly_deg};
 use crate::poly_q;
 
-pub(super) fn is_algebraic(v: &Value) -> bool {
+pub(in crate::real::expression) fn is_algebraic(v: &Value) -> bool {
     matches!(v, Value::Scalar(_) | Value::SameBase(_) | Value::Radical(_))
 }
 
@@ -18,7 +18,7 @@ pub(super) fn zero_alg(line: &dyn SignDomain) -> Value {
     const_alg(Q::zero(), line)
 }
 
-pub(super) fn alg_defined_mask(
+pub(in crate::real::expression) fn alg_defined_mask(
     v: &Value,
     line: &dyn SignDomain,
     m: &mut Meter<'_>,
@@ -37,7 +37,11 @@ pub(super) fn alg_defined_mask(
     }
 }
 
-pub(super) fn intersect_valid(a: &[bool], b: &[bool], m: &mut Meter<'_>) -> Result<Vec<bool>> {
+pub(in crate::real::expression) fn intersect_valid(
+    a: &[bool],
+    b: &[bool],
+    m: &mut Meter<'_>,
+) -> Result<Vec<bool>> {
     m.pay(a.len(), a.len())?;
     Ok(a.iter().zip(b).map(|(&x, &y)| x && y).collect())
 }
@@ -52,7 +56,7 @@ pub(in crate::real::expression) fn strict_const(v: &Value, m: &mut Meter<'_>) ->
     Ok(Some(s.constant(m)?))
 }
 
-pub(super) fn plain_const_with_mask(
+pub(in crate::real::expression) fn plain_const_with_mask(
     v: &Value,
     line: &dyn SignDomain,
     m: &mut Meter<'_>,
@@ -80,7 +84,7 @@ pub(super) fn plain_const_with_mask(
     Ok(Some((val, valid)))
 }
 
-pub(super) fn alg_binary(
+pub(in crate::real::expression) fn alg_binary(
     op: Op,
     a: &Value,
     b: &Value,
@@ -90,7 +94,7 @@ pub(super) fn alg_binary(
     Value::arithmetic(op, &[a, b], line, m)
 }
 
-pub(super) fn alg_scale(
+pub(in crate::real::expression) fn alg_scale(
     v: &Value,
     k: &Q,
     line: &dyn SignDomain,
@@ -249,7 +253,7 @@ pub(super) fn affine_relation(
 
 /// Independently checks structurally whether `v` equals a single constant rational `c`
 /// on its defined domain without requiring auxiliary cuts in `line`.
-pub(super) fn alg_constant_value(
+pub(in crate::real::expression) fn alg_constant_value(
     v: &Value,
     line: &dyn SignDomain,
     m: &mut Meter<'_>,
@@ -270,7 +274,7 @@ pub(super) fn is_identically_zero(
     Ok(alg_constant_value(v, line, m)?.is_some_and(|c| c.is_zero()))
 }
 
-pub(super) fn value_defined(
+pub(in crate::real::expression) fn value_defined(
     v: &Value,
     line: &dyn SignDomain,
     m: &mut Meter<'_>,
@@ -278,6 +282,7 @@ pub(super) fn value_defined(
     match v {
         Value::Exp(e) => e.defined_mask(line, m),
         Value::Factored(f) => f.defined_mask(line, m),
+        Value::Log(l) => l.defined_mask(line, m),
         _ if is_algebraic(v) => alg_defined_mask(v, line, m),
         _ => Ok(v.signs(line, m)?.into_iter().map(|s| s.is_some()).collect()),
     }
@@ -306,6 +311,17 @@ pub(in crate::real::expression) fn try_arithmetic(
             }
             let frac = const_alg(Q::from_pair(1, p, m.bits())?, line);
             super::Exp::from_power(x, &frac, line, m)?
+        }
+        (Op::Power, [Value::Log(l), n]) => {
+            let (c, n_mask) =
+                plain_const_with_mask(n, line, m)?.ok_or(CertError::UnsupportedOperator)?;
+            let (p, q) = c.exponent()?;
+            if q != 1 {
+                return Err(CertError::UnsupportedOperator);
+            }
+            let mut out = l.int_power(p, m)?;
+            out.apply_mask(&n_mask, m)?;
+            Value::Log(Box::new(out))
         }
         (Op::Power, [x, n]) if is_exp(x) || strict_const(n, m)?.is_none() => {
             super::Exp::from_power(x, n, line, m)?

@@ -57,12 +57,13 @@ impl Cover {
         Ok(())
     }
     fn compare(&mut self, a: &Item, d: &Item, b: &mut Budget) -> Result<()> {
+        if matches!(a, Item::Factored(_)) || matches!(d, Item::Factored(_)) {
+            return exp::Factored::compare(self, a, d, b);
+        }
         if matches!(a, Item::Log(_)) || matches!(d, Item::Log(_)) {
             return self.log_order(a, d, b);
         }
-        if matches!(a, Item::Exp(_) | Item::Factored(_))
-            || matches!(d, Item::Exp(_) | Item::Factored(_))
-        {
+        if matches!(a, Item::Exp(_)) || matches!(d, Item::Exp(_)) {
             return exp::Exp::compare(self, a, d, b);
         }
         if matches!(a, Item::SameBase(_)) || matches!(d, Item::SameBase(_)) {
@@ -100,6 +101,15 @@ impl Cover {
     }
 
     fn power(&mut self, a: &Item, exponent: &Item, b: &mut Budget) -> Result<Item> {
+        if let Item::Log(l) = a {
+            let k = exp::alg::plain_const_value(exponent, b)?
+                .and_then(|q| q.integer())
+                .ok_or(Error::Unsupported(
+                    "logarithmic power needs integer exponent",
+                ))?;
+            exp::alg::alg_domain_cuts(self, exponent, b)?;
+            return Ok(Item::Log(Box::new(l.int_power(k, b)?)));
+        }
         if matches!(a, Item::Exp(_) | Item::Factored(_)) {
             return exp::Exp::from_power(self, a, exponent, b);
         }
@@ -118,11 +128,15 @@ impl Cover {
             Item::Quadratic(x) => Item::Quadratic(Box::new(x.duplicate(b)?)),
             Item::Exp(x) => Item::Exp(Box::new(x.duplicate(b)?)),
             Item::Factored(x) => Item::Factored(Box::new(x.duplicate(b)?)),
+            Item::Log(x) => Item::Log(Box::new(x.duplicate(b)?)),
             Item::Predicate => Item::Predicate,
             Item::Reals => Item::Reals,
-            Item::Log(_) => return Err(Error::Unsupported("logarithmic restriction")),
         };
         for operand in operands {
+            if let Item::Log(l) = operand {
+                l.domain_cuts(self, b)?;
+                continue;
+            }
             if let Item::Exp(e) = operand {
                 e.domain_cuts(self, b)?;
                 continue;
@@ -202,13 +216,16 @@ impl Cover {
         let out = match (name, args) {
             (op::LN, [x]) => self.logarithm(x, None, b)?,
             (op::LOG, [base, x]) => self.logarithm(x, Some(base), b)?,
-            (op::DIV | op::MUL, [a, d])
+            (op::ADD | op::SUB | op::MUL | op::DIV, [a, d])
                 if matches!(a, Item::Log(_)) || matches!(d, Item::Log(_)) =>
             {
-                Self::log_product(name, a, Some(d), b)?
+                self.log_binary(name, a, d, b)?
             }
-            (op::NEG, [a @ Item::Log(_)]) => Self::log_product(name, a, None, b)?,
-            (op::IN, [Item::Log(_), Item::Reals]) => Item::Predicate,
+            (op::NEG, [Item::Log(l)]) => Item::Log(Box::new(l.duplicate(b)?.negate(b)?)),
+            (op::IN, [Item::Log(l), Item::Reals]) => {
+                l.domain_cuts(self, b)?;
+                Item::Predicate
+            }
             (op::ADD | op::SUB | op::MUL | op::DIV, [a, d]) if is_exp(a) || is_exp(d) => {
                 exp::Exp::combine(self, name, a, d, b)?
             }
@@ -434,7 +451,8 @@ fn finish(
                 set.domain(&f, b)?;
                 set.add(f.numerator(), b)?;
             }
-            Item::Log(_) | Item::Predicate => {}
+            Item::Log(l) => l.cuts(&mut set, b)?,
+            Item::Predicate => {}
             Item::Reals => return Err(Error::Unsupported("a set alone has no scalar sign")),
         },
     }

@@ -18,6 +18,7 @@ fn copy_factor(v: &Value, m: &mut Meter<'_>) -> Result<Value> {
     match v {
         _ if is_algebraic(v) => copy_alg(v, m),
         Value::Exp(e) => Ok(Value::Exp(Box::new(e.duplicate(m)?))),
+        Value::Log(l) => Ok(Value::Log(Box::new(l.duplicate(m)?))),
         _ => Err(CertError::UnsupportedOperator),
     }
 }
@@ -73,11 +74,11 @@ impl Factored {
             den: Vec::new(),
             guards: Vec::new(),
             valid: vec![true; line.len()],
-            exact: true,
+            exact: !matches!(v, Value::Log(_)),
         })
     }
 
-    pub(super) fn combine(
+    pub(in crate::real::expression) fn combine(
         op: Op,
         lhs: &Value,
         rhs: &Value,
@@ -226,7 +227,7 @@ impl Factored {
         Ok(valid)
     }
 
-    pub(super) fn compare_values(
+    pub(in crate::real::expression) fn compare_values(
         a: &Value,
         b: &Value,
         line: &dyn SignDomain,

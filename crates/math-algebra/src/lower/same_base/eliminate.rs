@@ -57,6 +57,51 @@ pub(in crate::lower) fn positive_root_count(p: &Poly, b: &mut Budget) -> Result<
     usize::try_from(v0 - vinf).map_err(|_| Error::Invariant("negative Sturm count"))
 }
 
+/// Exact number of real roots of a square-free polynomial `p` on `(-infinity, +infinity)`
+/// via Sturm sign variations `V(-inf) - V(+inf)`.
+pub(in crate::lower) fn real_root_count(p: &Poly, b: &mut Budget) -> Result<usize> {
+    if p.is_constant() {
+        return Ok(0);
+    }
+    let mut a = p.clone();
+    let mut d = p.derivative(b)?;
+    let (mut vneg, mut vinf) = (0isize, 0isize);
+    let (mut prevneg, mut previnf) = (0i8, 0i8);
+    loop {
+        b.work(1)?;
+        let sinf = a.leading().map_or(0, sign_i8);
+        let sneg = if a.degree().unwrap_or(0) % 2 == 1 {
+            -sinf
+        } else {
+            sinf
+        };
+        if sneg != 0 {
+            if prevneg * sneg < 0 {
+                vneg += 1;
+            }
+            prevneg = sneg;
+        }
+        if sinf != 0 {
+            if previnf * sinf < 0 {
+                vinf += 1;
+            }
+            previnf = sinf;
+        }
+        if d.is_zero() {
+            break;
+        }
+        let (_, r) = a.div_rem(&d, b)?;
+        a = d;
+        d = if let Some(lead) = r.leading() {
+            let scale = Q::one().neg().div(&lead.abs(), b)?;
+            r.scale(&scale, b)?
+        } else {
+            Poly::zero()
+        };
+    }
+    usize::try_from(vneg - vinf).map_err(|_| Error::Invariant("negative Sturm count"))
+}
+
 fn sign_i8(q: &Q) -> i8 {
     match q.sign() {
         std::cmp::Ordering::Less => -1,

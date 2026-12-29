@@ -229,7 +229,10 @@ fn same_base_const_power(
     Ok(Some((coeff.sign_i8(), rad, 1, sb.index)))
 }
 
-fn scalar_const_power(v: &Value, m: &mut Meter<'_>) -> Result<Option<ScalarPower>> {
+pub(in crate::real::expression) fn scalar_const_power(
+    v: &Value,
+    m: &mut Meter<'_>,
+) -> Result<Option<ScalarPower>> {
     if let Value::SameBase(sb) = v {
         return same_base_const_power(sb, m);
     }

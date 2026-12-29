@@ -4,14 +4,14 @@ use super::poly::{MAX_ALIGN_SCALE, MAX_SHIFT};
 use crate::Binary;
 use math_kernel::op;
 
-pub(super) fn is_algebraic(item: &Item) -> bool {
+pub(in crate::lower) fn is_algebraic(item: &Item) -> bool {
     matches!(
         item,
         Item::Value(_, _) | Item::SameBase(_) | Item::Quadratic(_)
     )
 }
 
-pub(super) fn copy_alg(item: &Item, b: &mut Budget) -> Result<Item> {
+pub(in crate::lower) fn copy_alg(item: &Item, b: &mut Budget) -> Result<Item> {
     match item {
         Item::Value(f, x) => Ok(Item::Value(*f, x.duplicate(b)?)),
         Item::SameBase(x) => Ok(Item::SameBase(Box::new(x.duplicate(b)?))),
@@ -20,7 +20,7 @@ pub(super) fn copy_alg(item: &Item, b: &mut Budget) -> Result<Item> {
     }
 }
 
-pub(super) fn const_alg(q: Q) -> Item {
+pub(in crate::lower) fn const_alg(q: Q) -> Item {
     Item::Value(Form::PLAIN, Fraction::constant(q))
 }
 
@@ -30,7 +30,7 @@ pub(super) fn zero_alg() -> Item {
 
 /// Returns `Some(c)` when `item` is a globally constant plain rational `c`
 /// (ignoring nonconstant guards, which stay tracked in `Cover`).
-pub(super) fn plain_const_value(item: &Item, b: &mut Budget) -> Result<Option<Q>> {
+pub(in crate::lower) fn plain_const_value(item: &Item, b: &mut Budget) -> Result<Option<Q>> {
     let Item::Value(Form::PLAIN, f) = item else {
         return Ok(None);
     };
@@ -53,7 +53,11 @@ pub(super) fn strict_const(item: &Item, b: &mut Budget) -> Result<Option<Q>> {
     f.as_scalar(b)
 }
 
-pub(super) fn alg_domain_cuts(cover: &mut Cover, item: &Item, b: &mut Budget) -> Result<()> {
+pub(in crate::lower) fn alg_domain_cuts(
+    cover: &mut Cover,
+    item: &Item,
+    b: &mut Budget,
+) -> Result<()> {
     match item {
         Item::Value(_, f) => {
             cover.domain(f, b)?;
@@ -75,7 +79,7 @@ pub(super) fn alg_domain_cuts(cover: &mut Cover, item: &Item, b: &mut Budget) ->
     }
 }
 
-pub(super) fn alg_binary(
+pub(in crate::lower) fn alg_binary(
     cover: &mut Cover,
     name: &str,
     a: &Item,
@@ -95,7 +99,12 @@ pub(super) fn alg_binary(
     cover.call_binary_extended(name, a, d, b)
 }
 
-pub(super) fn alg_scale(cover: &mut Cover, item: &Item, k: &Q, b: &mut Budget) -> Result<Item> {
+pub(in crate::lower) fn alg_scale(
+    cover: &mut Cover,
+    item: &Item,
+    k: &Q,
+    b: &mut Budget,
+) -> Result<Item> {
     if k.is_one() {
         return copy_alg(item, b);
     }
@@ -230,7 +239,7 @@ pub(super) fn affine_relation(
 }
 
 /// Returns `Some(c)` if `item` simplifies identically to constant `c` on its branches.
-pub(super) fn alg_constant_value(item: &Item, b: &mut Budget) -> Result<Option<Q>> {
+pub(in crate::lower) fn alg_constant_value(item: &Item, b: &mut Budget) -> Result<Option<Q>> {
     if let Some(c) = plain_const_value(item, b)? {
         return Ok(Some(c));
     }

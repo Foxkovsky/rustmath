@@ -470,3 +470,6 @@ mod basis;
 
 #[path = "real/same_base.rs"]
 mod same_base;
+
+#[path = "real/logarithm.rs"]
+mod logarithm;

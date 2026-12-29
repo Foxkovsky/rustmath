@@ -19,7 +19,7 @@ pub(super) fn parse_affine_align(alpha: &Q, beta: &Q) -> Option<(i64, u32, i64)>
 
 /// Decomposes positive rational `q != 1` into `q = r^k` with primitive `r > 1`
 /// and nonzero integer `k` (`r` has no exact integer root of order >= 2).
-pub(super) fn primitive_base(q: &Q, b: &mut Budget) -> Result<Option<(Q, i64)>> {
+pub(in crate::lower) fn primitive_base(q: &Q, b: &mut Budget) -> Result<Option<(Q, i64)>> {
     if !q.sign().is_gt() || q.is_one() {
         return Ok(None);
     }
@@ -46,7 +46,7 @@ pub(super) fn primitive_base(q: &Q, b: &mut Budget) -> Result<Option<(Q, i64)>> 
 }
 
 /// If `q > 0` equals `r^m` for primitive `r > 1` and integer `m`, returns `Some(m)`.
-pub(super) fn exact_log_int(q: &Q, r: &Q, b: &mut Budget) -> Result<Option<i64>> {
+pub(in crate::lower) fn exact_log_int(q: &Q, r: &Q, b: &mut Budget) -> Result<Option<i64>> {
     if !q.sign().is_gt() {
         return Ok(None);
     }
@@ -60,7 +60,7 @@ pub(super) fn exact_log_int(q: &Q, r: &Q, b: &mut Budget) -> Result<Option<i64>>
 }
 
 /// Computes `q^exp` enforcing `MAX_EXP_BITS` before returning.
-pub(super) fn rat_pow_checked(q: &Q, exp: i64, b: &mut Budget) -> Result<Option<Q>> {
+pub(in crate::lower) fn rat_pow_checked(q: &Q, exp: i64, b: &mut Budget) -> Result<Option<Q>> {
     if exp == 0 || q.is_one() {
         return Ok(Some(Q::one()));
     }
@@ -95,7 +95,7 @@ pub(super) fn unit_monomial(deg: usize) -> Poly {
     Poly::from_coefficients(cs)
 }
 
-fn cauchy_bound(p: &Poly, b: &mut Budget) -> Result<Q> {
+pub(in crate::lower) fn cauchy_bound(p: &Poly, b: &mut Budget) -> Result<Q> {
     let lead = p.leading().ok_or(Error::Invariant("zero poly"))?.abs();
     let cs = p.coefficients();
     let mut max_r = Q::zero();
@@ -108,7 +108,7 @@ fn cauchy_bound(p: &Poly, b: &mut Budget) -> Result<Q> {
     max_r.add(&Q::one(), b)
 }
 
-fn inv_cauchy_bound(p: &Poly, b: &mut Budget) -> Result<Q> {
+pub(in crate::lower) fn inv_cauchy_bound(p: &Poly, b: &mut Budget) -> Result<Q> {
     let c0 = p.coefficient(0).abs();
     let cs = p.coefficients();
     let mut max_r = Q::zero();
@@ -121,7 +121,11 @@ fn inv_cauchy_bound(p: &Poly, b: &mut Budget) -> Result<Q> {
     Q::one().div(&max_r.add(&Q::one(), b)?, b)
 }
 
-fn divide_root(mut p: Poly, root: &Q, b: &mut Budget) -> Result<(Poly, usize)> {
+pub(in crate::lower) fn divide_root(
+    mut p: Poly,
+    root: &Q,
+    b: &mut Budget,
+) -> Result<(Poly, usize)> {
     let lin = Poly::from_coefficients(vec![root.neg(), Q::one()]);
     let mut mult = 0usize;
     while !p.is_constant() && p.eval(root, b)?.is_zero() {

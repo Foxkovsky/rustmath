@@ -1,19 +1,20 @@
-//! Order of real products of logarithms. A factor can be cancelled for
-//! comparison only after computing the original signs and definedness.
-//! On a cell where both sides have the same nonzero sign s, compare
-//! L/R with 1 and multiply by s.
-
-use super::{CertError, Meter, Op, OrderingCell, Q, Result, Scalar, SignDomain, Value, constant};
+//! Legacy multiplicative `LogProd` fallback and primitive rational root
+//! decomposition in `math-cert`.
+use super::super::exp::alg::{plain_const_with_mask, strict_const};
+use super::super::{
+    CertError, Meter, Op, OrderingCell, Q, Result, Scalar, SignDomain, Value, constant,
+};
+use super::{Log, LogBase, LogRat};
 
 #[derive(Debug)]
-pub(in crate::real) struct Log {
+pub(in crate::real) struct LogProd {
     scale: Q,
     upper: Vec<Value>,
     lower: Vec<Value>,
     signs: Vec<Option<i8>>,
 }
 
-pub(super) fn copy_algebraic(x: &Value, m: &mut Meter<'_>) -> Result<Value> {
+pub(in crate::real::expression) fn copy_algebraic(x: &Value, m: &mut Meter<'_>) -> Result<Value> {
     match x {
         Value::Scalar(s) => Ok(Value::Scalar(s.duplicate(m)?)),
         Value::SameBase(sb) => Ok(Value::SameBase(Box::new(sb.duplicate(m)?))),
@@ -41,10 +42,9 @@ fn factor_signs(x: &Value, line: &dyn SignDomain, m: &mut Meter<'_>) -> Result<V
         .collect())
 }
 
-/// For positive rationals, ln a / ln b is rational exactly when a
-/// and b have the same primitive rational root up to reciprocation.
-/// Extract exact roots of both coprime integers independently.
-pub(super) fn primitive(q: &Q, m: &mut Meter<'_>) -> Result<(Q, i64)> {
+/// For positive rationals, ln a / ln b is rational iff a and b share the same
+/// primitive rational root up to reciprocation.
+pub(in crate::real::expression) fn primitive(q: &Q, m: &mut Meter<'_>) -> Result<(Q, i64)> {
     let reverse = q.cmp_exact(&Q::one()).is_lt();
     let mut x = if reverse {
         Q::one().checked_div(q, m.bits())?
@@ -76,8 +76,8 @@ fn ratio(x: &Value, y: &Value, m: &mut Meter<'_>) -> Result<Option<Q>> {
             if a.form == b.form && m.product(&a.p, &b.q)? == m.product(&a.q, &b.p)? {
                 return Ok(Some(Q::one()));
             }
-            if a.form != super::Form::PLAIN
-                || b.form != super::Form::PLAIN
+            if a.form != super::super::Form::PLAIN
+                || b.form != super::super::Form::PLAIN
                 || a.p.len() > 1
                 || b.p.len() > 1
                 || a.q.len() != 1
@@ -105,7 +105,7 @@ fn ratio(x: &Value, y: &Value, m: &mut Meter<'_>) -> Result<Option<Q>> {
     }
 }
 
-fn reduce<'a>(
+fn reduce_prod<'a>(
     mut num: Vec<&'a Value>,
     mut den: Vec<&'a Value>,
     mut scale: Q,
@@ -136,102 +136,41 @@ fn reduce<'a>(
     Ok((scale, num.pop().zip(den.pop())))
 }
 
-impl Log {
-    pub(super) fn read(
-        argument: &Value,
-        base: Option<&Value>,
-        line: &dyn SignDomain,
-        m: &mut Meter<'_>,
-    ) -> Result<Self> {
-        m.pay(1, size_of::<Self>() + 2 * size_of::<Value>())?;
-        let a = copy_algebraic(argument, m)?;
-        let mut signs = factor_signs(&a, line, m)?;
-        let mut lower = vec![];
-        if let Some(d) = base {
-            let d = copy_algebraic(d, m)?;
-            for (s, r) in signs.iter_mut().zip(factor_signs(&d, line, m)?) {
-                *s = s.zip(r.filter(|v| *v != 0)).map(|(x, y)| x * y);
-            }
-            lower.push(d);
-        }
+impl LogProd {
+    pub(super) fn duplicate(&self, m: &mut Meter<'_>) -> Result<Self> {
+        let copy = |xs: &[Value], m: &mut Meter<'_>| {
+            m.pay(xs.len(), xs.len().saturating_mul(size_of::<Value>()))?;
+            xs.iter()
+                .map(|x| copy_algebraic(x, m))
+                .collect::<Result<_>>()
+        };
+        m.pay(self.signs.len(), self.signs.len())?;
         Ok(Self {
-            scale: Q::one(),
-            upper: vec![a],
-            lower,
-            signs,
+            scale: self.scale.clone(),
+            upper: copy(&self.upper, m)?,
+            lower: copy(&self.lower, m)?,
+            signs: self.signs.clone(),
         })
     }
 
-    fn from(x: &Value, line: &dyn SignDomain, m: &mut Meter<'_>) -> Result<Self> {
-        m.pay(
-            line.len(),
-            size_of::<Self>().saturating_add(line.len().saturating_mul(2)),
-        )?;
-        match x {
-            Value::Scalar(s) => {
-                let scale = s.constant(m)?;
-                Ok(Self {
-                    signs: vec![Some(scale.sign_i8()); line.len()],
-                    scale,
-                    upper: vec![],
-                    lower: vec![],
-                })
+    pub(super) fn negate(mut self) -> Self {
+        self.scale = self.scale.neg();
+        for s in self.signs.iter_mut().flatten() {
+            *s = -*s;
+        }
+        self
+    }
+
+    pub(super) fn apply_mask(&mut self, mask: &[bool]) {
+        for (s, &ok) in self.signs.iter_mut().zip(mask) {
+            if !ok {
+                *s = None;
             }
-            Value::Log(v) => {
-                let copy = |xs: &[Value], m: &mut Meter<'_>| {
-                    m.pay(xs.len(), xs.len().saturating_mul(size_of::<Value>()))?;
-                    xs.iter()
-                        .map(|x| copy_algebraic(x, m))
-                        .collect::<Result<_>>()
-                };
-                Ok(Self {
-                    scale: v.scale.clone(),
-                    upper: copy(&v.upper, m)?,
-                    lower: copy(&v.lower, m)?,
-                    signs: v.signs.clone(),
-                })
-            }
-            _ => Err(CertError::UnsupportedOperator),
         }
     }
 
-    pub(super) fn product(
-        op: Op,
-        l: &Value,
-        r: Option<&Value>,
-        line: &dyn SignDomain,
-        m: &mut Meter<'_>,
-    ) -> Result<Self> {
-        let mut lhs = Self::from(l, line, m)?;
-        let Some(r) = r else {
-            lhs.scale = lhs.scale.neg();
-            for s in lhs.signs.iter_mut().flatten() {
-                *s = -*s;
-            }
-            return Ok(lhs);
-        };
-        let mut rhs = Self::from(r, line, m)?;
-        let div = op == Op::Divide;
-        lhs.scale = if div {
-            std::mem::swap(&mut rhs.upper, &mut rhs.lower);
-            lhs.scale.checked_div(&rhs.scale, m.bits())?
-        } else {
-            lhs.scale.checked_mul(&rhs.scale, m.bits())?
-        };
-        for (s, t) in lhs.signs.iter_mut().zip(rhs.signs) {
-            *s = s.zip(t.filter(|v| !div || *v != 0)).map(|(x, y)| x * y);
-        }
-        m.pay(
-            line.len(),
-            (rhs.upper.len() + rhs.lower.len()).saturating_mul(size_of::<Value>()),
-        )?;
-        lhs.upper.extend(rhs.upper);
-        lhs.lower.extend(rhs.lower);
-        Ok(lhs)
-    }
-
-    pub(super) fn domain(&self) -> impl Iterator<Item = bool> + '_ {
-        self.signs.iter().map(Option::is_some)
+    pub(super) fn domain(&self) -> Vec<bool> {
+        self.signs.iter().map(Option::is_some).collect()
     }
 
     pub(super) fn signs(&self, m: &mut Meter<'_>) -> Result<Vec<Option<i8>>> {
@@ -239,8 +178,102 @@ impl Log {
         Ok(self.signs.clone())
     }
 
-    /// The remaining ratio has the form (p/q) ln U / ln V. Its
-    /// displacement from one has the sign of (U^p - V^q) ln V.
+    fn from_rat(r: &LogRat, line: &dyn SignDomain, m: &mut Meter<'_>) -> Result<Option<Self>> {
+        if !strict_const(&r.arg_den, m)?.is_some_and(|q| q == Q::one()) {
+            return Ok(None);
+        }
+        let base_val = match &r.base {
+            LogBase::Natural => None,
+            LogBase::Prim(q) => Some(Value::Scalar(Scalar::new(constant(q.clone()), line))),
+            LogBase::Alg(x) => Some(copy_algebraic(x, m)?),
+        };
+        if r.den.len() == 1
+            && r.den[0] == Q::one()
+            && r.guards.is_empty()
+            && r.num.len() == 2
+            && r.num[0].is_zero()
+        {
+            return Ok(Some(Self {
+                scale: r.num[1].clone(),
+                upper: vec![copy_algebraic(&r.arg_num, m)?],
+                lower: base_val.into_iter().collect(),
+                signs: r.eval_signs(line, m)?,
+            }));
+        }
+        if r.num.len() == 1 && r.den.len() == 2 && r.den[0].is_zero() && r.guards.len() <= 1 {
+            return Ok(Some(Self {
+                scale: r.num[0].checked_div(&r.den[1], m.bits())?,
+                upper: base_val.into_iter().collect(),
+                lower: vec![copy_algebraic(&r.arg_num, m)?],
+                signs: r.eval_signs(line, m)?,
+            }));
+        }
+        if r.num.is_empty() && r.den.len() == 1 && r.guards.is_empty() {
+            return Ok(Some(Self {
+                scale: Q::zero(),
+                upper: vec![],
+                lower: vec![],
+                signs: r.valid.iter().map(|&ok| ok.then_some(0)).collect(),
+            }));
+        }
+        Ok(None)
+    }
+
+    pub(super) fn from_value(
+        x: &Value,
+        line: &dyn SignDomain,
+        m: &mut Meter<'_>,
+    ) -> Result<Option<Self>> {
+        m.pay(
+            line.len(),
+            size_of::<Self>().saturating_add(line.len().saturating_mul(2)),
+        )?;
+        match x {
+            Value::Scalar(_) => {
+                let Some((scale, mask)) = plain_const_with_mask(x, line, m)? else {
+                    return Ok(None);
+                };
+                let sg = scale.sign_i8();
+                Ok(Some(Self {
+                    signs: mask.into_iter().map(|ok| ok.then_some(sg)).collect(),
+                    scale,
+                    upper: vec![],
+                    lower: vec![],
+                }))
+            }
+            Value::Log(v) => match v.as_ref() {
+                Log::Prod(p) => p.duplicate(m).map(Some),
+                Log::Rat(r) => Self::from_rat(r, line, m),
+            },
+            _ => Ok(None),
+        }
+    }
+
+    pub(super) fn combine(
+        mut self,
+        mut rhs: Self,
+        div: bool,
+        line: &dyn SignDomain,
+        m: &mut Meter<'_>,
+    ) -> Result<Self> {
+        self.scale = if div {
+            std::mem::swap(&mut rhs.upper, &mut rhs.lower);
+            self.scale.checked_div(&rhs.scale, m.bits())?
+        } else {
+            self.scale.checked_mul(&rhs.scale, m.bits())?
+        };
+        for (s, t) in self.signs.iter_mut().zip(rhs.signs) {
+            *s = s.zip(t.filter(|v| !div || *v != 0)).map(|(x, y)| x * y);
+        }
+        m.pay(
+            line.len(),
+            (rhs.upper.len() + rhs.lower.len()).saturating_mul(size_of::<Value>()),
+        )?;
+        self.upper.extend(rhs.upper);
+        self.lower.extend(rhs.lower);
+        Ok(self)
+    }
+
     fn delta(
         &self,
         other: &Self,
@@ -252,7 +285,7 @@ impl Log {
         let u = self.upper.iter().chain(&other.lower).collect();
         let v = self.lower.iter().chain(&other.upper).collect();
         let k = self.scale.checked_div(&other.scale, m.bits())?;
-        let (k, pair) = reduce(u, v, k, m)?;
+        let (k, pair) = reduce_prod(u, v, k, m)?;
         let Some((x, y)) = pair else {
             let s = k.checked_sub(&Q::one(), m.bits())?.sign_i8();
             return Ok(vec![Some(s); line.len()]);
@@ -273,14 +306,12 @@ impl Log {
             .collect())
     }
 
-    pub(super) fn compare(
-        l: &Value,
-        r: &Value,
+    pub(super) fn compare_two(
+        a: &Self,
+        b: &Self,
         line: &dyn SignDomain,
         m: &mut Meter<'_>,
     ) -> Result<Vec<OrderingCell>> {
-        let a = Self::from(l, line, m)?;
-        let b = Self::from(r, line, m)?;
         m.pay(line.len(), line.len().saturating_mul(8))?;
         let mut delta = None;
         let mut out = Vec::with_capacity(line.len());
@@ -288,7 +319,7 @@ impl Log {
             let difference = match (x, y) {
                 (Some(u), Some(v)) if u == v && u != 0 => {
                     if delta.is_none() {
-                        delta = Some(a.delta(&b, line, m)?);
+                        delta = Some(a.delta(b, line, m)?);
                     }
                     u * delta
                         .as_ref()

@@ -219,7 +219,10 @@ fn same_base_const_power(
     Ok(Some((sign, rad, 1, sb.index)))
 }
 
-fn scalar_const_power(item: &Item, b: &mut Budget) -> Result<Option<ScalarPower>> {
+pub(in crate::lower) fn scalar_const_power(
+    item: &Item,
+    b: &mut Budget,
+) -> Result<Option<ScalarPower>> {
     if let Item::SameBase(sb) = item {
         return same_base_const_power(sb, b);
     }

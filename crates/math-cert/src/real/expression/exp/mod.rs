@@ -7,7 +7,7 @@ pub(super) mod alg;
 mod align;
 mod combine;
 pub(super) mod factored;
-mod factored_add;
+pub(super) mod factored_add;
 pub(super) mod poly;
 
 use crate::poly_q;
@@ -105,6 +105,9 @@ impl Exp {
             }
             return Ok(Value::Factored(Box::new(f.duplicate(m)?.int_power(p, m)?)));
         }
+        if let Some(v) = super::logarithm::try_const_base_power(base, exponent, line, m)? {
+            return Ok(v);
+        }
         if !is_algebraic(base) || !is_algebraic(exponent) {
             return Err(CertError::UnsupportedOperator);
         }
@@ -114,7 +117,7 @@ impl Exp {
         Self::from_const_base(&q, exponent, line, m)
     }
 
-    fn from_const_base(
+    pub(in crate::real::expression) fn from_const_base(
         q: &Q,
         exponent: &Value,
         line: &dyn SignDomain,

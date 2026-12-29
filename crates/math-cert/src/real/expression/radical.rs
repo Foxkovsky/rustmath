@@ -419,7 +419,7 @@ impl Value {
             Value::SameBase(x) => x.signs(line, m),
             Value::Exp(x) => x.signs(line, m),
             Value::Factored(x) => x.signs(line, m),
-            Value::Log(x) => x.signs(m),
+            Value::Log(x) => x.signs(line, m),
             Value::Radical(x) => Ok(x
                 .signed(line, m)?
                 .into_iter()
@@ -436,12 +436,13 @@ impl Value {
         line: &dyn SignDomain,
         m: &mut Meter<'_>,
     ) -> Result<Vec<OrderingCell>> {
+        if matches!(self, Value::Factored(_)) || matches!(r, Value::Factored(_)) {
+            return super::exp::Factored::compare_values(self, r, line, m);
+        }
         if matches!(self, Value::Log(_)) || matches!(r, Value::Log(_)) {
             return super::logarithm::Log::compare(self, r, line, m);
         }
-        if matches!(self, Value::Exp(_) | Value::Factored(_))
-            || matches!(r, Value::Exp(_) | Value::Factored(_))
-        {
+        if matches!(self, Value::Exp(_)) || matches!(r, Value::Exp(_)) {
             return super::exp::Exp::compare_values(self, r, line, m);
         }
         if let (Value::Scalar(a), Value::Scalar(b)) = (self, r) {

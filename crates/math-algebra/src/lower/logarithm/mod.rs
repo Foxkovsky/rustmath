@@ -1,0 +1,128 @@
+//! Unified checked logarithms in `math-algebra`: `LogRat` with `LogProd` fallback.
+use super::exp::alg::{alg_domain_cuts, is_algebraic, plain_const_value};
+use super::{Budget, Cover, Error, Item, Result};
+use math_kernel::op;
+
+mod combine;
+mod poly;
+mod prod;
+mod rat;
+
+pub(super) use combine::try_const_base_power;
+use prod::LogProd;
+use rat::{LogBase, LogRat};
+
+#[derive(Debug)]
+pub(super) enum Log {
+    Rat(LogRat),
+    Prod(LogProd),
+}
+
+const LEVEL: Error =
+    Error::Unsupported("logarithmic comparison needs a rational level or matching factors");
+
+impl Log {
+    pub(super) fn duplicate(&self, b: &mut Budget) -> Result<Self> {
+        match self {
+            Self::Rat(r) => Ok(Self::Rat(r.duplicate(b)?)),
+            Self::Prod(p) => Ok(Self::Prod(p.duplicate(b)?)),
+        }
+    }
+
+    pub(super) fn domain_cuts(&self, cover: &mut Cover, b: &mut Budget) -> Result<()> {
+        match self {
+            Self::Rat(r) => r.domain_cuts(cover, b),
+            Self::Prod(p) => p.cuts(cover, b),
+        }
+    }
+
+    pub(super) fn cuts(&self, cover: &mut Cover, b: &mut Budget) -> Result<()> {
+        match self {
+            Self::Rat(r) => r.cuts(cover, b),
+            Self::Prod(p) => p.cuts(cover, b),
+        }
+    }
+
+    pub(super) fn negate(self, b: &mut Budget) -> Result<Self> {
+        match self {
+            Self::Rat(r) => Ok(Self::Rat(r.negate(b)?)),
+            Self::Prod(mut p) => {
+                p.scale = p.scale.neg();
+                Ok(Self::Prod(p))
+            }
+        }
+    }
+
+    pub(super) fn int_power(&self, k: i64, b: &mut Budget) -> Result<Self> {
+        match self {
+            Self::Rat(r) => Ok(Self::Rat(r.duplicate(b)?.int_power(k, b)?)),
+            Self::Prod(_) => Err(Error::Unsupported(
+                "logarithmic power requires rational log",
+            )),
+        }
+    }
+}
+
+impl Cover {
+    pub(super) fn logarithm(
+        &mut self,
+        argument: &Item,
+        base: Option<&Item>,
+        b: &mut Budget,
+    ) -> Result<Item> {
+        LogRat::read_item(self, argument, base, b)
+    }
+
+    pub(super) fn log_binary(
+        &mut self,
+        name: &str,
+        a: &Item,
+        d: &Item,
+        b: &mut Budget,
+    ) -> Result<Item> {
+        if let Some(r) = LogRat::combine_item(self, name, a, d, b)? {
+            return Ok(Item::Log(Box::new(Log::Rat(r))));
+        }
+        if matches!(name, op::MUL | op::DIV) {
+            if let (Some(la), Some(ld)) = (LogProd::read(a, b)?, LogProd::read(d, b)?) {
+                if !matches!(a, Item::Log(_)) && is_algebraic(a) {
+                    alg_domain_cuts(self, a, b)?;
+                }
+                if !matches!(d, Item::Log(_)) && is_algebraic(d) {
+                    alg_domain_cuts(self, d, b)?;
+                }
+                return Ok(Item::Log(Box::new(Log::Prod(la.combine(
+                    ld,
+                    name == op::DIV,
+                    b,
+                )?))));
+            }
+            return Ok(Item::Factored(Box::new(super::exp::Factored::combine(
+                name, a, d, b,
+            )?)));
+        }
+        Err(Error::Unsupported("incompatible logarithmic operands"))
+    }
+
+    pub(super) fn log_order(&mut self, left: &Item, right: &Item, b: &mut Budget) -> Result<()> {
+        if let Item::Log(l) = left {
+            l.domain_cuts(self, b)?;
+        }
+        if let Item::Log(r) = right {
+            r.domain_cuts(self, b)?;
+        }
+        if let Some(diff) = LogRat::combine_item(self, op::SUB, left, right, b)? {
+            return diff.cuts(self, b);
+        }
+        let (Some(lhs), Some(rhs)) = (LogProd::read(left, b)?, LogProd::read(right, b)?) else {
+            return Err(LEVEL);
+        };
+        if !matches!(left, Item::Log(_)) && plain_const_value(left, b)?.is_some() {
+            alg_domain_cuts(self, left, b)?;
+        }
+        if !matches!(right, Item::Log(_)) && plain_const_value(right, b)?.is_some() {
+            alg_domain_cuts(self, right, b)?;
+        }
+        lhs.order_against(self, rhs, b)
+    }
+}
