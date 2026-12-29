@@ -9,7 +9,7 @@ use crate::canon::surd::QuadSurd;
 use crate::num::{Int, Rat};
 
 use super::exact_eval;
-use super::exp_common_verify::factor_int;
+use super::exp_subst_common::factor_rational;
 
 /// Proves a substituted constant exponential sum `left - right == 0` by grouping
 /// every term by its fractional prime-exponent signature, or proving equal
@@ -253,27 +253,12 @@ pub(super) fn flatten_mul_expr(expr: &Expr, out: &mut Vec<Expr>) {
 }
 
 pub(super) fn rat_prime_vec(r: &Rat) -> Option<BTreeMap<i64, Rat>> {
-    if !r.is_positive() {
-        return None;
-    }
-    let (n, d) = (r.numer().to_i64()?, r.denom().to_i64()?);
-    if n <= 0 || d <= 0 || n > 10_000_000 || d > 10_000_000 {
-        return None;
-    }
-    let mut out = BTreeMap::new();
-    for (p, m) in factor_int(n) {
-        out.insert(p, Rat::from_i64(m));
-    }
-    for (p, m) in factor_int(d) {
-        let cur = out.get(&p).cloned().unwrap_or_else(Rat::zero);
-        let next = cur.checked_sub(&Rat::from_i64(m)).ok()?;
-        if next.is_zero() {
-            out.remove(&p);
-        } else {
-            out.insert(p, next);
-        }
-    }
-    Some(out)
+    Some(
+        factor_rational(r)?
+            .into_iter()
+            .map(|(p, e)| (p, Rat::from_i64(e)))
+            .collect(),
+    )
 }
 
 pub(super) fn scale_vec(vec: &BTreeMap<i64, Rat>, factor: &Rat) -> Option<BTreeMap<i64, Rat>> {

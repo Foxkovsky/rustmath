@@ -102,15 +102,15 @@ fn wave_t2_log_and_exp_equations_verify() {
         "{(root2({2-root2({3})}))^x+(root2({2+root2({3})}))^x=4}",
         "x",
     );
-    match &e2.answer {
-        Answer::RootSet { roots, .. } => assert_eq!(roots.len(), 2),
-        other => panic!("expected roots ±2, got {other:?}"),
-    }
+    assert_eq!(
+        e2.answer.as_finite_real_roots(),
+        Some(vec![Expr::int(-2), Expr::int(2)])
+    );
     let e3 = solve_proto("{x^2*3^(x-2)+3^(root2({x})+2)=3^x+x^2*3^(root2({x}))}", "x");
-    match &e3.answer {
-        Answer::RootSet { roots, .. } => assert_eq!(roots.len(), 2),
-        other => panic!("expected roots 3, 4, got {other:?}"),
-    }
+    assert_eq!(
+        e3.answer.as_finite_real_roots(),
+        Some(vec![Expr::int(3), Expr::int(4)])
+    );
 }
 
 #[test]

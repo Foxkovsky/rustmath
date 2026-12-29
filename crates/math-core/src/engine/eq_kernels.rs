@@ -119,7 +119,9 @@ pub(crate) fn filter_domain_roots(
 
 fn final_guards(method: MethodId, problem: &Expr, var: &SymbolId) -> Vec<Constraint> {
     match method {
-        MethodId::RadicalEqIsolateSquare => radical_eq::expression_guards(problem, var),
+        MethodId::RadicalEqIsolateSquare | MethodId::ExponentialEqStandard => {
+            radical_eq::expression_guards(problem, var)
+        }
         MethodId::LogarithmicEqStandard => log_eq::log_guards(problem, var),
         _ => Vec::new(),
     }
@@ -176,6 +178,9 @@ pub(super) fn filter_completeness(current: &Expr, var: &SymbolId) -> Completenes
                 .flatten()
                 .is_some_and(|p| p.degree() == Some(1))
         {
+            return Completeness::Complete;
+        }
+        if super::ineq_poly_log_x::linear_in_log(left, right, var).is_some() {
             return Completeness::Complete;
         }
         let (a, b) = log_sum_product_args(left, right, var)

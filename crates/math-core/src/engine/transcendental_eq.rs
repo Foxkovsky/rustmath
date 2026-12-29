@@ -229,6 +229,7 @@ fn const_sign(expr: &Expr) -> Option<core::cmp::Ordering> {
     const_surd(expr)?.sign_real().ok()
 }
 pub(crate) fn exp_apply(problem: &Expr, var: &SymbolId) -> Result<Option<ExpStep>, Unsupported> {
+    let original = problem;
     let canonical = canon(problem)?;
     let problem = &canonical;
     if let Some((base, exponent, constant)) = single_exp(problem) {
@@ -250,19 +251,17 @@ pub(crate) fn exp_apply(problem: &Expr, var: &SymbolId) -> Result<Option<ExpStep
         } else {
             canon(&log_target(&b2, &b1))?
         };
-        let Some(k) = const_rational(&ratio) else {
-            return Ok(None);
-        };
-        let rhs = Expr::mul(vec![rat_expr(&k), e2]);
-        return Ok(Some(ExpStep::SameBase(canon(&Expr::rel(
-            RelOp::Eq,
-            e1,
-            rhs,
-        ))?)));
+        if let Some(k) = const_rational(&ratio) {
+            let rhs = Expr::mul(vec![rat_expr(&k), e2]);
+            return Ok(Some(ExpStep::SameBase(canon(&Expr::rel(
+                RelOp::Eq,
+                e1,
+                rhs,
+            ))?)));
+        }
     }
-    if let Some((left, right)) = equation_parts(problem)
-        && let Some((reduced, _)) =
-            super::exp_common_base::common_base_eq_reduction(left, right, var)?
+    if let Some((left, right)) = equation_parts(original)
+        && let Some(reduced) = super::exp_common_base::common_base_eq_reduction(left, right, var)?
     {
         return Ok(Some(ExpStep::SameBase(canon(&reduced)?)));
     }
@@ -312,6 +311,12 @@ fn aligned_solution(
     )
 }
 pub(crate) fn exp_solution(problem: &Expr, var: &SymbolId) -> Result<TransSolution, Unsupported> {
+    let result = solve_powers(problem, var)?;
+    super::exp_common_base::filter_poles(result, problem, var)
+}
+
+fn solve_powers(problem: &Expr, var: &SymbolId) -> Result<TransSolution, Unsupported> {
+    let original = problem;
     let canonical = canon(problem)?;
     let problem = &canonical;
     if let Some((base, exponent, constant)) = single_exp(problem) {
@@ -320,21 +325,8 @@ pub(crate) fn exp_solution(problem: &Expr, var: &SymbolId) -> Result<TransSoluti
     if let Some((_coefficient, base, exponent, value)) = scaled_single_exp(problem) {
         return form_solution(&base, &exponent, &value, var);
     }
-    if let Some((b1, e1, b2, e2)) = both_exp(problem) {
-        if let Some(root) = different_base_root(&b1, &e1, &b2, &e2, var)? {
-            return Ok(TransSolution::Roots {
-                kept: vec![Root {
-                    expr: root,
-                    multiplicity: 1,
-                }],
-                discarded: Vec::new(),
-            });
-        }
-        return aligned_solution((&b1, &e1), (&b2, &e2), var);
-    }
-    if let Some((left, right)) = equation_parts(problem)
-        && let Some((reduced, _)) =
-            super::exp_common_base::common_base_eq_reduction(left, right, var)?
+    if let Some((left, right)) = equation_parts(original)
+        && let Some(reduced) = super::exp_common_base::common_base_eq_reduction(left, right, var)?
         && let Some((rl, rr)) = equation_parts(&reduced)
     {
         if let Ok(sol) = roots_or_none(&difference(rl, rr), var) {
@@ -355,6 +347,18 @@ pub(crate) fn exp_solution(problem: &Expr, var: &SymbolId) -> Result<TransSoluti
                 _ => {}
             }
         }
+    }
+    if let Some((b1, e1, b2, e2)) = both_exp(problem) {
+        if let Some(root) = different_base_root(&b1, &e1, &b2, &e2, var)? {
+            return Ok(TransSolution::Roots {
+                kept: vec![Root {
+                    expr: root,
+                    multiplicity: 1,
+                }],
+                discarded: Vec::new(),
+            });
+        }
+        return aligned_solution((&b1, &e1), (&b2, &e2), var);
     }
     match super::eq_kernels::quadratic_exp_solution(problem, var)? {
         Some(solution) => Ok(solution),

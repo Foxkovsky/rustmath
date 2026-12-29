@@ -60,12 +60,7 @@ fn canon_add(items: &[Expr], depth: usize) -> Result<Expr, Unsupported> {
     if let Some(result) = super::normalize_m3::canon_add_infinity(&flat, depth)? {
         return Ok(result);
     }
-    let mut coefficients: BTreeMap<Expr, Rat> = BTreeMap::new();
-    for term in flat {
-        let (coefficient, core) = split_coefficient(term)?;
-        let slot = coefficients.entry(core).or_insert_with(Rat::zero);
-        *slot = slot.checked_add(&coefficient).map_err(to_unsupported)?;
-    }
+    let coefficients = sum_coefficients(flat)?;
     let mut terms = Vec::new();
     for (core, coefficient) in coefficients {
         if !coefficient.is_zero() {
@@ -75,6 +70,16 @@ fn canon_add(items: &[Expr], depth: usize) -> Result<Expr, Unsupported> {
     terms.sort();
     Ok(collect_sum(terms))
 }
+pub(crate) fn sum_coefficients(flat: Vec<Expr>) -> Result<BTreeMap<Expr, Rat>, Unsupported> {
+    let mut coefficients: BTreeMap<Expr, Rat> = BTreeMap::new();
+    for term in flat {
+        let (coefficient, core) = split_coefficient(term)?;
+        let slot = coefficients.entry(core).or_insert_with(Rat::zero);
+        *slot = slot.checked_add(&coefficient).map_err(to_unsupported)?;
+    }
+    Ok(coefficients)
+}
+
 fn split_coefficient(term: Expr) -> Result<(Rat, Expr), Unsupported> {
     match term {
         Expr::Int(value) => Ok((Rat::from_int(value), Expr::int(1))),

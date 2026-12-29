@@ -129,7 +129,7 @@ fn solves_sqrt_base_and_algebraic_term_log_equations() {
         ]),
     );
     let ans2 = solve_ok(&eq2, &Opts::default());
-    assert!(matches!(ans2, Answer::RootSet { roots, .. } if roots.len() == 1));
+    assert_eq!(ans2.as_finite_real_roots(), Some(vec![Expr::int(2)]));
 }
 
 #[test]
@@ -148,7 +148,10 @@ fn solves_factored_log_exponent_exp_subst() {
         Expr::int(0),
     );
     let ans3 = solve_ok(&eq3, &Opts::default());
-    assert!(matches!(ans3, Answer::RootSet { roots, .. } if roots.len() == 2));
+    assert_eq!(
+        ans3.as_finite_real_roots(),
+        Some(vec![Expr::int(1), Expr::int(100)])
+    );
 }
 
 #[test]

@@ -66,6 +66,14 @@ pub(crate) fn completeness_failure(
     if completeness != Completeness::Complete {
         return None;
     }
+    if let Some(p) = super::root_poles::power_numerator(ctx, var) {
+        let complete = sturm::real_root_count(&p).ok() == Some(roots.len())
+            && roots
+                .iter()
+                .all(|r| super::root_check::valid_multiplicity(&p, r) == Some(true))
+            && distinct_root_count(ctx, var, &p, roots.iter().map(|r| &r.expr)) == roots.len();
+        return (!complete).then_some(VerifyFailure::VietaMismatch);
+    }
     if let Some(numer) = completeness_numerator(ctx, step, var) {
         let Ok(count) = sturm::real_root_count(&numer) else {
             return Some(VerifyFailure::VietaMismatch);
@@ -91,6 +99,10 @@ pub(crate) fn completeness_failure(
     }
     if let Some(ok) = super::v43_lograd_verify::log_preimage(ctx, var) {
         return (!ok).then_some(VerifyFailure::VietaMismatch);
+    }
+    if super::ineq_poly_log_x_verify::injective_reduction(ctx.original_problem, &step.before, var) {
+        return (roots.len() != 1 || roots[0].multiplicity != 1)
+            .then_some(VerifyFailure::VietaMismatch);
     }
     if let Some(expected) = super::ineq_poly_log_x_verify::equation_roots(ctx.original_problem, var)
     {

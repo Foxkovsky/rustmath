@@ -382,18 +382,12 @@ fn prime_pow_expr(r: &Rat, exp: &Expr) -> Expr {
     }
     let sign = if neg_exp { -1_i64 } else { 1_i64 };
     let mut factors = Vec::new();
-    for (p, mult) in super::exp_common_verify::factor_int(n) {
+    let Some(powers) = super::exp_subst_common::factor_rational(r) else {
+        return Expr::pow(Expr::Rat(r.clone()), exp.clone());
+    };
+    for (p, mult) in powers {
         let base_pow = Expr::pow(Expr::int(p), inner_exp.clone());
         let total = sign * mult;
-        factors.push(if total == 1 {
-            base_pow
-        } else {
-            Expr::pow(base_pow, Expr::int(total))
-        });
-    }
-    for (p, mult) in super::exp_common_verify::factor_int(d) {
-        let base_pow = Expr::pow(Expr::int(p), inner_exp.clone());
-        let total = -sign * mult;
         factors.push(if total == 1 {
             base_pow
         } else {

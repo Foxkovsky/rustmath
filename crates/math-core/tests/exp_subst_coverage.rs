@@ -131,6 +131,17 @@ fn logarithmic_substitutions_keep_every_polynomial_preimage() {
         let text = format!("{{log({{3^({p})+frac({{2}},{{9}})}},{{3}})=log({{0.2}},{{5}})}}");
         assert_proved_roots(&text, &roots, true);
     }
+    assert_proved_roots("{2^log({x^2},{2})=4}", &["{-2}", "{2}"], true);
+    assert_proved_roots(
+        "{2^log({x^2},{2})*5^log({x},{3})=4*5^log({x},{3})}",
+        &["{2}"],
+        true,
+    );
+    assert_proved_roots(
+        "{2^log({x^2},{3})*5^(7*log({x},{3}))=312500}",
+        &["{3}"],
+        true,
+    );
     for (base, rhs, root) in [(2, 20, "{2}"), (3, 400, "{9}"), (5, 8000, "{125}")] {
         let text = format!("{{2^log({{x^2}},{{{base}}})*5^log({{x}},{{{base}}})={rhs}}}");
         assert_proved_roots(&text, &[root], true);
@@ -156,6 +167,19 @@ fn a_true_witness_is_insufficient_for_a_logarithmic_change_of_variable() {
         step.after = parse_p(wrong);
         assert!(!verify_step(&ctx, &step, 0).passed(), "accepted {wrong}");
     }
+}
+
+#[test]
+fn logarithm_of_a_square_alone_keeps_the_negative_preimage() {
+    let source = "{2^log({x^2},{3})=4}";
+    assert_proved_roots(source, &["{-3}", "{3}"], true);
+    let mut sol = solve(&parse_p(source), &Opts::default()).unwrap();
+    let Answer::RootSet { roots, .. } = &mut sol.answer else {
+        panic!("expected both preimages");
+    };
+    roots.retain(|r| r.expr == Expr::int(3));
+    assert_eq!(roots.len(), 1);
+    assert!(!verify(&sol).passed());
 }
 
 #[test]
@@ -205,5 +229,139 @@ fn injective_logarithms_leave_one_root_for_nonconstant_linear_exponents() {
             !math_core::verify(&sol).passed(),
             "forged root for {source}"
         );
+    }
+}
+
+#[test]
+fn collecting_products_before_prime_reduction_preserves_multiplicity() {
+    for (f, expected, multiplicity) in [
+        ("x^2-1", vec![0], 2),
+        ("x^3-1", vec![0], 3),
+        ("(x^2-1)^2-1", vec![-1, 1], 2),
+    ] {
+        // After collection the two sides are 3^(f+1) and 2^(f+1).
+        for src in [
+            format!("{{4*3^({f})-2*2^({f})=3^({f})}}"),
+            format!("{{3^({f})=4*3^({f})-2*2^({f})}}"),
+            format!("{{2*3^({f})-2^({f})=2^({f})-3^({f})}}"),
+        ] {
+            let input = parse_p(&src);
+            let mut sol =
+                solve(&input, &Opts::default()).unwrap_or_else(|e| panic!("{src}: {e:?}"));
+            assert!(verify(&sol).passed(), "{src}");
+            let Answer::RootSet {
+                roots,
+                completeness: Completeness::Complete,
+            } = &sol.answer
+            else {
+                panic!("{src}: {:?}", sol.answer);
+            };
+            assert_eq!(roots.len(), expected.len(), "{src}");
+            for x in &expected {
+                assert!(
+                    roots
+                        .iter()
+                        .any(|r| r.expr == Expr::int(*x) && r.multiplicity == multiplicity),
+                    "{src}: {roots:?}"
+                );
+            }
+            let mut forged = sol.clone();
+            if let Answer::RootSet { roots, .. } = &mut forged.answer {
+                roots[0].multiplicity = 1;
+            }
+            assert!(
+                !verify(&forged).passed(),
+                "accepted a simple root for {src}"
+            );
+            let step = sol
+                .steps
+                .iter_mut()
+                .find(|step| {
+                    matches!(
+                        step.obligation,
+                        math_core::ast::Obligation::ApplyInjective { .. }
+                    )
+                })
+                .expect("checked exponential reduction");
+            step.after = parse_p("{x=10}");
+            assert!(!verify(&sol).passed(), "{src}");
+        }
+    }
+}
+
+#[test]
+fn proportional_exponents_need_no_expanded_base() {
+    for (input, expected) in [
+        ("{129140163*2^x=131072*3^x}", "{17}"),
+        ("{2^log({x},{2})*4^x=2*2^(2*x)}", "{2}"),
+        ("{2^(x-1)*3^(frac({-37*(x-1)},{29}))=1}", "{1}"),
+        ("{2^(x^2-6*x+9)=5^(137*(x^2-6*x+9))}", "{3}"),
+        ("{2^x*3^(frac({1},{x-1}))=4*3^(frac({1},{x-1}))}", "{2}"),
+        (
+            "{2^x*3^(frac({1},{x-1}))=2^(x^2)*3^(frac({1},{x-1}))}",
+            "{0}",
+        ),
+    ] {
+        assert_proved_roots(input, &[expected], true);
+    }
+}
+
+#[test]
+fn cancelled_exponents_do_not_authorize_a_root_at_a_pole() {
+    for input in [
+        "{2^(x-1)*3^(frac({1},{x-1}))=3^(frac({1},{x-1}))}",
+        "{2^x*3^(frac({1},{x-1}))=2*3^(frac({1},{x-1}))}",
+        "{2^x*3^(frac({1},{x-1}))=2*9^(frac({1},{2*x-2}))}",
+        "{2^(frac({(x-1)^5},{x-1}))*3^((x-1)^4)=1}",
+    ] {
+        let problem = parse_p(input);
+        let sol = solve(&problem, &Opts::default()).unwrap_or_else(|e| panic!("{input}: {e:?}"));
+        assert!(verify(&sol).passed(), "{input}");
+        assert!(matches!(sol.answer, Answer::NoSolution { .. }), "{input}");
+        let mut forged = sol;
+        forged.problem = parse_p("{2^x*3^(frac({1},{x-1}))=4*3^(frac({1},{x-1}))}");
+        assert!(!verify(&forged).passed(), "{input}");
+    }
+}
+
+#[test]
+fn empty_power_claims_only_exclude_intrinsic_poles() {
+    use math_core::ast::{Constraint, Domain, Obligation};
+    use math_core::verify::{VerificationContext, verify_step};
+    let text = "{2^(x-1)*3^(frac({1},{x-1}))=3^(frac({1},{x-1}))}";
+    let sol = solve(&parse_p(text), &Opts::default()).unwrap();
+    let mut step = sol
+        .steps
+        .iter()
+        .find(|s| matches!(s.obligation, Obligation::NoSolutionProof))
+        .expect("empty set proof")
+        .clone();
+    let x = SymbolId::new("x");
+    for (input, valid) in [
+        (text, true),
+        ("{2^(frac({(x-1)^4},{x-1}))=1}", true),
+        ("{2^(frac({(x-1)^4*(x-2)},{x-1}))=1}", false),
+        ("{2*3^x=1}", false),
+        ("{4^x=2^(2*x)}", false),
+        ("{2^x-2^x+3^x-1=0}", false),
+        ("{2^x=1}", false),
+    ] {
+        let problem = parse_p(input);
+        let mut domain = Domain::real();
+        if !valid {
+            domain
+                .constraints
+                .insert(Constraint::NonZero(Expr::Symbol(x.clone())));
+        }
+        let ctx = VerificationContext::new(
+            &problem,
+            Some(&x),
+            std::slice::from_ref(&x),
+            &domain,
+            Some(&sol.answer),
+        );
+        step.before = problem.clone();
+        step.after = problem.clone();
+        assert_eq!(verify_step(&ctx, &step, 0).passed(), valid, "{input}");
     }
 }

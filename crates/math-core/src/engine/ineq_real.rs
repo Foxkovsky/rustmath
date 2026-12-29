@@ -263,7 +263,7 @@ fn simplified_guard(constraint: &Constraint, var: &SymbolId) -> Vec<Expr> {
     }
 }
 
-fn equation_domain_step(input: &Expr, var: &SymbolId, domain: &Domain) -> Option<Step> {
+pub(super) fn domain_step(input: &Expr, var: &SymbolId, domain: &Domain) -> Option<Step> {
     let items: Vec<DomainGuardItem> = domain
         .constraints
         .iter()
@@ -276,11 +276,16 @@ fn equation_domain_step(input: &Expr, var: &SymbolId, domain: &Domain) -> Option
     if items.is_empty() {
         return None;
     }
+    let obligation = if matches!(input, Expr::Rel(RelOp::Eq, _, _)) {
+        Obligation::EqAddSub
+    } else {
+        super::ineq_steps_build::preserved()
+    };
     let mut step = Step::conclusion(
         RuleId::new("kernel_collect_domain"),
         input.clone(),
         input.clone(),
-        Obligation::EqAddSub,
+        obligation,
         Confidence::Proved,
         Vec::new(),
     );
@@ -323,7 +328,7 @@ pub(super) fn solve_equation(
     };
     let domain = equation_domain(input, &var);
     let mut steps = Vec::with_capacity(2);
-    if let Some(guard_step) = equation_domain_step(input, &var, &domain) {
+    if let Some(guard_step) = domain_step(input, &var, &domain) {
         steps.push(guard_step);
     }
     let mut step = Step::conclusion(

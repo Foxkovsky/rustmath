@@ -232,7 +232,12 @@ pub(super) fn finalize_solution(
             problem: input.clone(),
             method,
             target_vars: vec![var.clone()],
-            steps: vec![step],
+            steps: (conf == Confidence::Proved)
+                .then(|| super::super::ineq_real::domain_step(input, var, &domain))
+                .flatten()
+                .into_iter()
+                .chain([step])
+                .collect(),
             answer: answer.clone(),
             alternatives: Vec::new(),
             domain: domain.clone(),

@@ -174,6 +174,20 @@ fn parse_poly_log(
 }
 
 /// Pull every isolated level back to the original positive half-line.
+/// A verified product reduction to an affine function of log_b(x) is
+/// injective on its domain. The filter has already checked root membership.
+pub(super) fn injective_reduction(problem: &Expr, reduced: &Expr, var: &SymbolId) -> bool {
+    let (Expr::Rel(RelOp::Eq, l, r), Expr::Rel(RelOp::Eq, a, b)) = (problem, reduced) else {
+        return false;
+    };
+    // Positivity of x is needed on the original domain, even if the
+    // reduced equation introduces a bare log in place of log(x^2).
+    find_log_x_base(problem, var).is_some()
+        && parse_poly_log(RelOp::Eq, a, b, var).is_some_and(|(_, p, _)| p.degree() == Some(1))
+        && (problem == reduced
+            || super::exp_subst_common::verify_common_base_nonpoly(l, r, a, b, var))
+}
+
 pub(super) fn equation_roots(problem: &Expr, var: &SymbolId) -> Option<Vec<QuadSurd>> {
     let Expr::Rel(RelOp::Eq, l, r) = problem else {
         return None;

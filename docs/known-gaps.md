@@ -243,6 +243,21 @@ linear factors by substitution and exact division, and retains unresolved
 cofactors. This is a separate algorithm from version 2 independent replay
 in `math-cert`. A successful old trace keeps the `Verified` designation.
 
+In real equations with products of positive rational powers, the trace
+solver collects like products and compares the exponents of each prime.
+If they are rational multiples of one nonzero reference function `f`,
+the equation reduces to `f = 0` on its original domain. Clearing the
+multipliers' denominators leaves a nonzero valuation at the reference
+prime, so the resulting common base cannot equal one. This argument
+does not determine the direction of an inequality. The trace checker
+groups the original signed terms independently and checks polynomial
+cross products. Completeness requires all real roots and multiplicities
+after excluding intrinsic poles. The route can decline unsupported
+factorizations, nonproportional exponents and identities. The separate
+linear logarithm reduction requires a logarithm of the variable itself
+before using its positivity. A logarithm of a square alone allows
+negative inputs.
+
 Two homogeneous forms of equal degree 2 through 8 with a nonzero
 right side now share [one direction reduction](ALGEBRA.md#real-scales-of-binary-forms).
 It replaces the separate symmetric cubic, quartic difference and

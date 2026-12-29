@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use crate::ast::{Expr, FuncKind, RelOp, SymbolId};
 use crate::canon::canon;
 use crate::num::{Int, Rat};
+use crate::poly::unipoly::UniPoly;
 
 use super::log_eq_ext::normalized_log_parts;
 use super::poly_extract::rat_expr;
@@ -53,6 +54,9 @@ fn factor_pos_int(mut n: i64) -> Option<Vec<(i64, i64)>> {
     if n <= 0 {
         return None;
     }
+    // Retain every prime factor of constants in the independent
+    // verifier's range, including a large prime remaining after trial division.
+    let max_tail = if n <= 10_000_000 { n } else { 10_000 };
     let mut out = Vec::new();
     let mut d = 2i64;
     while d * d <= n && d <= 10_000 {
@@ -67,7 +71,7 @@ fn factor_pos_int(mut n: i64) -> Option<Vec<(i64, i64)>> {
         d += if d == 2 { 1 } else { 2 };
     }
     if n > 1 {
-        if n > 10_000 {
+        if n > max_tail {
             return None;
         }
         out.push((n, 1));
@@ -178,6 +182,29 @@ pub(super) fn const_base_primes(expr: &Expr) -> Option<BTreeMap<i64, Rat>> {
     }
 }
 
+pub(super) fn poly_const_ratio(a: &UniPoly, b: &UniPoly) -> Option<Rat> {
+    let deg = b.degree()?;
+    if a.degree() != Some(deg) {
+        return None;
+    }
+    let ratio = a.coeff(deg).checked_div(&b.coeff(deg)).ok()?;
+    (0..=deg)
+        .all(|k| {
+            b.coeff(k)
+                .checked_mul(&ratio)
+                .ok()
+                .is_some_and(|v| v == a.coeff(k))
+        })
+        .then_some(ratio)
+}
+
+pub(super) fn prime_terms(left: &Expr, right: &Expr) -> Option<BTreeMap<i64, Vec<Expr>>> {
+    let mut map = BTreeMap::new();
+    decompose_exp_product(left, &Expr::int(1), &mut map)?;
+    decompose_exp_product(right, &Expr::int(-1), &mut map)?;
+    Some(map)
+}
+
 fn decompose_exp_product(
     expr: &Expr,
     scale: &Expr,
@@ -249,7 +276,7 @@ fn normalize_log_power_arg(expr: &Expr, positive_var: Option<&SymbolId>) -> Expr
     }
 }
 
-fn has_bare_var_log(expr: &Expr, var: &SymbolId) -> bool {
+pub(super) fn has_bare_var_log(expr: &Expr, var: &SymbolId) -> bool {
     if let Some((arg, _)) = normalized_log_parts(expr)
         && matches!(arg, Expr::Symbol(s) if s == var)
     {
@@ -258,61 +285,46 @@ fn has_bare_var_log(expr: &Expr, var: &SymbolId) -> bool {
     expr.any_child(|c| has_bare_var_log(c, var))
 }
 
-fn scale_add_expr(r: &Rat, expr: &Expr) -> Expr {
-    match expr {
-        Expr::Add(xs) => Expr::add(xs.iter().map(|x| scale_add_expr(r, x)).collect()),
-        _ => Expr::mul(vec![rat_expr(r), expr.clone()]),
-    }
-}
-
-fn expr_const_ratio(a: &Expr, b: &Expr) -> Option<Rat> {
-    if a == b {
-        return Some(Rat::one());
-    }
-    for n in -6i64..=6 {
-        if n == 0 {
-            continue;
-        }
-        for d in 1i64..=4 {
-            let r = Rat::new(Int::from_i64(n), Int::from_i64(d)).ok()?;
-            let scaled = crate::canon::canon_expand(&scale_add_expr(&r, b)).ok()?;
-            let neg_scaled =
-                crate::canon::canon_expand(&scale_add_expr(&Rat::from_i64(-1), &scaled)).ok()?;
-            let a_exp = crate::canon::canon_expand(a).ok()?;
-            let diff = canon(&Expr::add(vec![a_exp, neg_scaled])).ok()?;
-            if matches!(diff, Expr::Int(v) if v.is_zero()) {
-                return Some(r);
-            }
-        }
-    }
-    None
+fn proportional(a: &Expr, b: &Expr) -> Option<()> {
+    let coefficients = |expr| {
+        let terms = match crate::canon::canon_expand(expr).ok()? {
+            Expr::Add(xs) => xs,
+            single => vec![single],
+        };
+        let mut terms = crate::canon::sum_coefficients(terms).ok()?;
+        terms.retain(|_, v| !v.is_zero());
+        Some(terms)
+    };
+    let (a, b) = (coefficients(a)?, coefficients(b)?);
+    let (term, divisor) = b.first_key_value()?;
+    let ratio = a.get(term)?.checked_div(divisor).ok()?;
+    (a.len() == b.len()
+        && b.iter().all(|(term, coeff)| {
+            coeff
+                .checked_mul(&ratio)
+                .is_ok_and(|v| a.get(term) == Some(&v))
+        }))
+    .then_some(())
 }
 
 pub(super) fn try_common_base_nonpoly(left: &Expr, right: &Expr, var: &SymbolId) -> Option<Expr> {
-    let mut map = BTreeMap::new();
-    decompose_exp_product(left, &Expr::int(1), &mut map)?;
-    decompose_exp_product(right, &Expr::int(-1), &mut map)?;
     let bare_log = has_bare_var_log(left, var) || has_bare_var_log(right, var);
-    let mut non_zero = Vec::new();
-    for (p, terms) in map {
-        let sum = if terms.len() == 1 {
-            terms.into_iter().next()?
-        } else {
-            Expr::add(terms)
-        };
+    let mut first = None;
+    for terms in prime_terms(left, right)?.into_values() {
+        let sum = Expr::add(terms);
         let c = canon(&normalize_log_power_arg(&sum, bare_log.then_some(var))).ok()?;
-        if !matches!(c, Expr::Int(ref v) if v.is_zero()) {
-            non_zero.push((p, c));
+        if matches!(c, Expr::Int(ref v) if v.is_zero()) {
+            continue;
+        }
+        if let Some(ref pivot) = first {
+            proportional(&c, pivot)?;
+        } else {
+            first = Some(c);
         }
     }
-    let (p0, e0) = non_zero.first()?.clone();
-    if !e0.free_symbols().contains(var) {
-        return None;
-    }
-    let mut powers = BTreeMap::from([(p0, Rat::one())]);
-    for (p, ep) in non_zero.iter().skip(1) {
-        powers.insert(*p, expr_const_ratio(ep, &e0)?);
-    }
-    (crate::num::power_product::compare_to_one(&powers)? != core::cmp::Ordering::Equal)
-        .then(|| Expr::rel(RelOp::Eq, e0, Expr::int(0)))
+    let exponent = first?;
+    exponent
+        .free_symbols()
+        .contains(var)
+        .then(|| Expr::rel(RelOp::Eq, exponent, Expr::int(0)))
 }

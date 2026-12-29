@@ -10,7 +10,9 @@ use crate::poly::unipoly::{
     sign::{Comparison, Coordinates, LogTest},
 };
 
-use super::exp_subst_common::{const_base_primes, eval_const_rat, rat_prime_vec, vec_ratio};
+use super::exp_subst_common::{
+    const_base_primes, eval_const_rat, poly_const_ratio, prime_terms, rat_prime_vec, vec_ratio,
+};
 
 fn log_parts(expr: &Expr) -> Option<(&Expr, Expr)> {
     match expr {
@@ -86,46 +88,13 @@ fn poly_in_log_x(expr: &Expr, var: &SymbolId, base_primes: &BTreeMap<i64, Rat>) 
     }
 }
 
-fn decompose_exp_poly_log(
-    expr: &Expr,
-    scale: &UniPoly,
-    var: &SymbolId,
-    log_bp: &BTreeMap<i64, Rat>,
-    out: &mut BTreeMap<i64, UniPoly>,
-) -> Option<()> {
-    if let Some(r) = eval_const_rat(expr) {
-        for (p, m) in rat_prime_vec(&r)? {
-            let prev = out.remove(&p).unwrap_or_else(UniPoly::zero);
-            out.insert(p, prev.checked_add(&scale.checked_scale(&m).ok()?).ok()?);
-        }
-        return Some(());
-    }
-    match expr {
-        Expr::Mul(xs) => xs
-            .iter()
-            .try_for_each(|x| decompose_exp_poly_log(x, scale, var, log_bp, out)),
-        Expr::Pow(b, e) => {
-            let next = scale.checked_mul(&poly_in_log_x(e, var, log_bp)?).ok()?;
-            decompose_exp_poly_log(b, &next, var, log_bp, out)
-        }
-        _ => None,
-    }
-}
-
-fn poly_const_ratio(a: &UniPoly, b: &UniPoly) -> Option<Rat> {
-    let deg = b.degree()?;
-    if a.degree() != Some(deg) {
-        return None;
-    }
-    let ratio = a.coeff(deg).checked_div(&b.coeff(deg)).ok()?;
-    (0..=deg)
-        .all(|k| {
-            b.coeff(k)
-                .checked_mul(&ratio)
-                .ok()
-                .is_some_and(|v| v == a.coeff(k))
-        })
-        .then_some(ratio)
+pub(super) fn linear_in_log(left: &Expr, right: &Expr, var: &SymbolId) -> Option<()> {
+    let base = find_log_x_base(left, var).or_else(|| find_log_x_base(right, var))?;
+    let primes = rat_prime_vec(&base)?;
+    let residual = poly_in_log_x(left, var, &primes)?
+        .checked_sub(&poly_in_log_x(right, var, &primes)?)
+        .ok()?;
+    (residual.degree()? == 1).then_some(())
 }
 
 fn try_power_log_x(
@@ -182,20 +151,25 @@ fn build_poly_log_x(
     {
         return Some((eff_op, poly, base_r));
     }
-    let mut map = BTreeMap::new();
-    let one = UniPoly::from_coeffs(vec![Rat::one()]).ok()?;
-    let neg1 = UniPoly::from_coeffs(vec![Rat::from_i64(-1)]).ok()?;
-    decompose_exp_poly_log(left, &one, var, &log_bp, &mut map)?;
-    decompose_exp_poly_log(right, &neg1, var, &log_bp, &mut map)?;
-    let non_zero: Vec<(i64, UniPoly)> = map.into_iter().filter(|(_, p)| !p.is_zero()).collect();
-    let (p0, e0) = non_zero.first()?.clone();
-    if e0.degree().is_none_or(|d| d == 0 || d > 4) {
-        return None;
+    let mut common = None;
+    let mut powers = BTreeMap::new();
+    for (p, terms) in prime_terms(left, right)? {
+        let poly = poly_in_log_x(&Expr::add(terms), var, &log_bp)?;
+        if poly.is_zero() {
+            continue;
+        }
+        let ratio = if let Some(ref pivot) = common {
+            poly_const_ratio(&poly, pivot)?
+        } else {
+            if !(1..=4).contains(&poly.degree()?) {
+                return None;
+            }
+            common = Some(poly);
+            Rat::one()
+        };
+        powers.insert(p, ratio);
     }
-    let mut powers = BTreeMap::from([(p0, Rat::one())]);
-    for (p, ep) in non_zero.iter().skip(1) {
-        powers.insert(*p, poly_const_ratio(ep, &e0)?);
-    }
+    let e0 = common?;
     let effective = match crate::num::power_product::compare_to_one(&powers)? {
         core::cmp::Ordering::Greater => op,
         core::cmp::Ordering::Less => op.converse(),

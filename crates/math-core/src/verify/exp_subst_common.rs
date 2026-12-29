@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use crate::ast::{Expr, FuncKind, SymbolId};
-use crate::num::{Int, Rat};
+use crate::num::Rat;
 use crate::poly::unipoly::UniPoly;
 
 use super::exp_subst_eval::{eval_const_exp_rat, rat_expr, rat_prime_vec};
@@ -190,7 +190,7 @@ fn decompose_exp_product(
     }
 }
 
-fn prime_terms(
+pub(super) fn prime_terms(
     left: &Expr,
     right: &Expr,
     exponent: impl Fn(&Expr) -> bool,
@@ -201,7 +201,7 @@ fn prime_terms(
     Some(terms)
 }
 
-fn poly_ratio(a: &UniPoly, b: &UniPoly) -> Option<Rat> {
+pub(super) fn poly_ratio(a: &UniPoly, b: &UniPoly) -> Option<Rat> {
     let deg = b.degree()?;
     if a.degree() != Some(deg) {
         return None;
@@ -261,34 +261,23 @@ pub(super) fn verify_common_base_nonpoly(
         return false;
     };
     let bare_log = has_bare_var_log(left, var) || has_bare_var_log(right, var);
-    let mut non_zero = Vec::new();
-    for (p, terms) in map {
-        let raw_sum = if terms.len() == 1 {
-            terms.into_iter().next().unwrap_or_else(|| Expr::int(0))
+    let mut pivot = None;
+    for terms in map.into_values() {
+        let sum = norm_log_pow(&Expr::add(terms), bare_log.then_some(var));
+        if opaque_diff_is_zero(&sum, &Expr::int(0)) {
+            continue;
+        }
+        if let Some(ref first) = pivot {
+            if find_const_ratio(&sum, first).is_none() {
+                return false;
+            }
         } else {
-            Expr::add(terms)
-        };
-        let sum = norm_log_pow(&raw_sum, bare_log.then_some(var));
-        if !opaque_diff_is_zero(&sum, &Expr::int(0)) {
-            non_zero.push((p, sum));
+            pivot = Some(sum);
         }
     }
-    let Some((p0, e0)) = non_zero.first() else {
-        return false;
-    };
-    if !e0.free_symbols().contains(var) {
-        return false;
-    }
-    let mut powers = BTreeMap::from([(*p0, Rat::one())]);
-    for (p, ep) in non_zero.iter().skip(1) {
-        let Some(r) = find_const_ratio(ep, e0) else {
-            return false;
-        };
-        powers.insert(*p, r);
-    }
-    crate::num::power_product::compare_to_one(&powers)
-        .is_some_and(|s| s != core::cmp::Ordering::Equal)
-        && eq_matches_zero(after_l, after_r, e0)
+    // Clearing all rational weights leaves the pivot prime with nonzero
+    // exponent. Unique factorization rules out a combined base of one.
+    pivot.is_some_and(|e| e.free_symbols().contains(var) && eq_matches_zero(after_l, after_r, &e))
 }
 
 fn has_bare_var_log(expr: &Expr, var: &SymbolId) -> bool {
@@ -328,18 +317,21 @@ fn find_const_ratio(a: &Expr, b: &Expr) -> Option<Rat> {
     if opaque_diff_is_zero(a, b) {
         return Some(Rat::one());
     }
-    for n in -6i64..=6 {
-        if n == 0 {
-            continue;
-        }
-        for d in 1i64..=4 {
-            let r = Rat::new(Int::from_i64(n), Int::from_i64(d)).ok()?;
-            if opaque_diff_is_zero(a, &Expr::mul(vec![rat_expr(&r), b.clone()])) {
-                return Some(r);
-            }
-        }
+    let mut atoms = Vec::new();
+    let pa = eval::polynomial(&abstract_func_atoms(a, &mut atoms)).ok()??;
+    let pb = eval::polynomial(&abstract_func_atoms(b, &mut atoms)).ok()??;
+    let (key, divisor) = pb.first_key_value()?;
+    let ratio = pa.get(key)?.checked_div(divisor).ok()?;
+    if !ratio.b().is_zero() || ratio.is_zero() || pa.len() != pb.len() {
+        return None;
     }
-    None
+    pb.iter()
+        .all(|(key, value)| {
+            value
+                .checked_mul(&ratio)
+                .is_ok_and(|v| pa.get(key) == Some(&v))
+        })
+        .then(|| ratio.a().clone())
 }
 
 fn abstract_func_atoms(expr: &Expr, atoms: &mut Vec<Expr>) -> Expr {
@@ -399,4 +391,44 @@ pub(super) fn eq_matches_zero(after_l: &Expr, after_r: &Expr, expected: &Expr) -
     opaque_diff_is_zero(&diff, expected)
         || opaque_diff_is_zero(&diff, &Expr::mul(vec![Expr::int(-1), expected.clone()]))
         || rational_eval::numerators_equal((expected, &Expr::int(0)), (after_l, after_r))
+}
+
+/// Signed prime exponents of a positive reduced fraction. Large inputs must
+/// factor over small primes. Never treat a residual composite as a prime.
+pub(super) fn factor_rational(r: &Rat) -> Option<Vec<(i64, i64)>> {
+    let mut out = Vec::new();
+    for (part, sign) in [(r.numer(), 1), (r.denom(), -1)] {
+        let mut n = part.to_i64()?;
+        if n <= 0 {
+            return None;
+        }
+        let large = n > 10_000_000;
+        for p in std::iter::once(2).chain((3..=10_000).step_by(2)) {
+            if p * p > n {
+                break;
+            }
+            if n % p == 0 {
+                let mut multiplicity = 0;
+                while n % p == 0 {
+                    n /= p;
+                    multiplicity += sign;
+                }
+                out.push((p, multiplicity));
+            }
+        }
+        if large && n > 10_000 {
+            return None;
+        }
+        if n > 1 {
+            out.push((n, sign));
+        }
+    }
+    Some(out)
+}
+
+pub(crate) fn flatten_signed<'a>(expr: &'a Expr, sign: i8, out: &mut Vec<(i8, &'a Expr)>) {
+    match expr {
+        Expr::Add(items) => items.iter().for_each(|i| flatten_signed(i, sign, out)),
+        other => out.push((sign, other)),
+    }
 }

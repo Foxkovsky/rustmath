@@ -8,7 +8,7 @@ use crate::canon::surd::QuadSurd;
 use crate::num::Rat;
 use crate::poly::unipoly::UniPoly;
 
-use super::exp_common_verify::flatten_signed;
+use super::exp_subst_common::flatten_signed;
 use super::solution::difference_expr;
 use super::{eval, exact_eval, interval_scan, rational_eval, sturm};
 

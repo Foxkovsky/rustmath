@@ -22,6 +22,7 @@ mod trig;
 pub mod interval;
 pub mod surd;
 
+pub(crate) use normalize::sum_coefficients;
 pub use surd::{QuadSurd, Surd};
 pub(crate) use trig::rewrite_reciprocals;
 

@@ -5,6 +5,25 @@ the native solver, editor and protocol service. No coverage percentage or
 wall time is a release gate. New measurements should retain the original
 questions, resource policies and unsuccessful outcomes.
 
+## Product equations in the trace solver
+
+One prime-exponent reduction replaces separate homogeneous two-base
+and single-prime routes. Relative to `6892d3b4`, `math-core/src` shrank
+from 395,705 to 395,139 lines. This includes a net reduction of 249
+lines in trace verification. The independent `math-cert` checker stayed
+at 19,485 lines and 23 packages. Trace verification and standalone
+certification are counted separately.
+
+For `u = (x−z)^k−1`, six pairs of distinct bases, three shifts and
+four multiplicities generated 432 rearrangements of `a^(u+1)=b^(u+1)`.
+Another 54 equations used proportional exponents with weights 33 to
+137. Against `41ec5e92`, complete answers with the expected root and
+multiplicity rose from 288 to 486 out of 486. On a separate set of
+741 product equations, one more answer verified, 39 gained completeness
+and eight singleton intervals became equivalent complete root sets.
+In the fixed set of 7,941 requests, all 6,822 verified answers retained
+their solution sets. One gained completeness.
+
 ## Proportional radicals in exponents
 
 Against `41ec5e92`, two runs with seeds 291231 and 301291 each covered

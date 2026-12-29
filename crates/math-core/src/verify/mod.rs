@@ -66,7 +66,6 @@ mod exact_eval_power;
 mod exact_eval_reduce;
 mod exact_eval_root;
 mod exact_eval_trig;
-mod exp_common_verify;
 mod exp_eq_v43_verify;
 mod exp_eq_verify;
 mod exp_log_ext_verify;

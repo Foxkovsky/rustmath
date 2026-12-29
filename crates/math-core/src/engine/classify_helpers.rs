@@ -120,6 +120,11 @@ pub(crate) fn transcendental_kind(
             && coordinate::parse(input, var).is_none()
             && crate::poly::unipoly::mixed::parse(input, var).is_none()
         {
+            if let Some((left, right)) = super::alg_eq::equation_parts(input)
+                && super::exp_common_base::log_product(left, right, var).is_some()
+            {
+                return Ok(Some(ProblemKind::ExponentialEq { var: var.clone() }));
+            }
             return Err(Unsupported::OutOfScope("mixed_transcendental_equation"));
         }
         return Ok(Some(ProblemKind::LogarithmicEq { var: var.clone() }));

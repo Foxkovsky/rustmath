@@ -95,7 +95,32 @@ fn covered(requested: &[UniPoly], known: &[UniPoly]) -> bool {
 
 /// Over either field only intrinsic exclusions may eliminate roots.
 pub(super) fn reduced_unipoly(ctx: &VerificationContext<'_>, var: &SymbolId) -> Option<UniPoly> {
-    let (mut p, d) = fraction(ctx, var)?;
+    if let Some((p, d)) = fraction(ctx, var) {
+        without_poles(ctx, var, p, d)
+    } else {
+        power_numerator(ctx, var)
+    }
+}
+
+/// On the original domain a nonzero analytic factor relates the power
+/// residual to this exponent. Both have the same zeros and orders.
+pub(super) fn power_numerator(ctx: &VerificationContext<'_>, var: &SymbolId) -> Option<UniPoly> {
+    let Expr::Rel(RelOp::Eq, left, right) = ctx.original_problem else {
+        return None;
+    };
+    if ctx.active_domain.base_set != BaseSet::Real {
+        return None;
+    }
+    let (p, d) = super::exp_eq_verify::exponent_fraction(left, right, var)?;
+    without_poles(ctx, var, p, d)
+}
+
+fn without_poles(
+    ctx: &VerificationContext<'_>,
+    var: &SymbolId,
+    mut p: UniPoly,
+    d: UniPoly,
+) -> Option<UniPoly> {
     if p.is_zero() {
         return None;
     }
