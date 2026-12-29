@@ -65,27 +65,19 @@ pub(super) fn solve_sub_var(prob: &Expr, var: &SymbolId, opts: &Opts) -> Option<
 
 /// Extracts complete solution tuples for `vars` from a proved sub-solution answer.
 pub(super) fn extract_tuples(ans: &Answer, vars: &[SymbolId]) -> Option<Vec<Tuple>> {
+    if vars.len() == 1
+        && let Some(pts) = ans.as_finite_real_roots()
+    {
+        return Some(
+            pts.into_iter()
+                .map(|e| BTreeMap::from([(vars[0].clone(), e)]))
+                .collect(),
+        );
+    }
     match ans {
         Answer::NoSolution {
             base_set: BaseSet::Real,
         } => Some(Vec::new()),
-        Answer::RootSet {
-            roots,
-            completeness: Completeness::Complete,
-        } if vars.len() == 1 => Some(
-            roots
-                .iter()
-                .map(|r| BTreeMap::from([(vars[0].clone(), r.expr.clone())]))
-                .collect(),
-        ),
-        Answer::IntervalSet { .. } if vars.len() == 1 => {
-            let pts = crate::engine::ineq_real::point_intervals(ans)?;
-            Some(
-                pts.into_iter()
-                    .map(|e| BTreeMap::from([(vars[0].clone(), e)]))
-                    .collect(),
-            )
-        }
         Answer::SystemSolution {
             assignments,
             free_vars,

@@ -2,9 +2,9 @@
 
 use super::{alg_eq, ineq_roots::finish, kernels::KernelOutcome, radical_eq::expression_guards};
 use crate::ast::{
-    Answer, BaseSet, Bound, Confidence, Constraint, CriticalPoint, Domain, DomainGuardItem,
-    Endpoint, Expr, FuncKind, Interval, MethodId, Obligation, Opts, RealOrderProof, RelOp, Report,
-    RuleId, SignInterval, Solution, Step, StepDetail, SymbolId, Unsupported,
+    Answer, BaseSet, Bound, Confidence, Constraint, CriticalPoint, Domain, DomainGuardItem, Expr,
+    FuncKind, Interval, MethodId, Obligation, Opts, RealOrderProof, RelOp, Report, RuleId,
+    SignInterval, Solution, Step, StepDetail, SymbolId, Unsupported,
     real_order::{rational, request, selected, sign},
 };
 use crate::canon::surd::QuadSurd;
@@ -344,40 +344,15 @@ pub(super) fn solve_equation(
     Ok(report.passed().then_some((solution, report)))
 }
 
-/// Extracts exact finite points from an `Answer::IntervalSet` of closed point intervals `[r, r]`.
-pub(in crate::engine) fn point_intervals(ans: &Answer) -> Option<Vec<Expr>> {
-    match ans {
-        Answer::NoSolution {
-            base_set: BaseSet::Real,
-        } => Some(Vec::new()),
-        Answer::IntervalSet { intervals, .. } => {
-            let mut out = Vec::with_capacity(intervals.len());
-            for iv in intervals {
-                if !iv.lower().is_inclusive() || !iv.upper().is_inclusive() {
-                    return None;
-                }
-                match (iv.lower().endpoint(), iv.upper().endpoint()) {
-                    (Endpoint::Finite(lo), Endpoint::Finite(hi)) if lo == hi => {
-                        out.push(lo.clone());
-                    }
-                    _ => return None,
-                }
-            }
-            Some(out)
-        }
-        _ => None,
-    }
-}
-
 fn extract_inner_real_order(inner: &Solution) -> Option<(Witness, Vec<Expr>, Expr)> {
     let last = inner.steps.last()?;
     let Obligation::RealOrder(ref proof) = last.obligation else {
         return None;
     };
     let (w, mut pts) = match proof.as_ref() {
-        RealOrderProof::Direct(w) => (w.clone(), point_intervals(&inner.answer)?),
+        RealOrderProof::Direct(w) => (w.clone(), inner.answer.as_finite_real_roots()?),
         RealOrderProof::Filtered { witness, discarded } => {
-            let mut all = point_intervals(&inner.answer)?;
+            let mut all = inner.answer.as_finite_real_roots()?;
             all.extend(discarded.iter().cloned());
             let mut pairs: Vec<(QuadSurd, Expr)> = all
                 .into_iter()

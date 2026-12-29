@@ -385,3 +385,46 @@ fn equation_domain_step_verifies_negative_and_fractional_linear_guards() {
         Obligation::RealOrder(_)
     ));
 }
+
+#[test]
+fn retired_exp_subst_and_rational_sqrt_edge_cases_verify_via_real_order() {
+    let cases = [
+        // Retired ineq_exp_subst cases: rational u(x) with poles, sqrt(P), 0<B<1, mult roots, recip diff.
+        (
+            "{4^(frac({1},{x}))-3*2^(frac({1},{x}))+2>=0}",
+            "(-inf, 0) ∪ (0, 1]",
+        ),
+        (
+            "{4^(root2({x^2-1}))-5*2^(root2({x^2-1}))+4<=0}",
+            "[-sqrt(5), -1] ∪ [1, sqrt(5)]",
+        ),
+        (
+            "{frac({1},{4})^x-3*frac({1},{2})^x+2>=0}",
+            "(-inf, -1] ∪ [0, +inf)",
+        ),
+        ("{(2^x-2)^2*(2^x-4)>=0}", "[1, 1] ∪ [2, +inf)"),
+        ("{frac({1},{2^x-1})-frac({1},{2^x-2})>=0}", "(0, 1)"),
+        ("{2^(x+1)+2^(-x)-3>=0}", "(-inf, -1] ∪ [0, +inf)"),
+        (
+            "{4^(frac({1},{x}))+2^(frac({1},{x}))+1>0}",
+            "(-inf, 0) ∪ (0, +inf)",
+        ),
+        // Retired solve_rational_sqrt cases: isolated Q=0, 0/0 hole, sqrt((x-2)^2), !=, deg>=3, sqrt(Q)/P.
+        ("{(x-5)*root2({x-2})>=0}", "[2, 2] ∪ [5, +inf)"),
+        ("{frac({x-2},{root2({x-2})})>0}", "(2, +inf)"),
+        ("{frac({x-2},{root2({x-2})})>=0}", "(2, +inf)"),
+        ("{frac({root2({x-2})},{x-5})>=0}", "[2, 2] ∪ (5, +inf)"),
+        ("{frac({root2({x-2})},{x-2})>=0}", "(2, +inf)"),
+        ("{frac({x-1},{x-3})*root2({x-2})>=0}", "[2, 2] ∪ (3, +inf)"),
+        ("{(x-5)*root2({(x-2)^2})>=0}", "[2, 2] ∪ [5, +inf)"),
+        ("{(x-5)*root2({-(x-2)^2})>=0}", "[2, 2]"),
+        ("{(x-1)*root2({x-2})!=0}", "(2, +inf)"),
+        (
+            "{(x-3)*root2({x^3-x})>=0}",
+            "[-1, -1] ∪ [0, 0] ∪ [1, 1] ∪ [3, +inf)",
+        ),
+    ];
+    for (src, expected) in cases {
+        assert_real_order_case(src, expected, false);
+    }
+}

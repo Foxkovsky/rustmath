@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::ast::{Answer, Constraint, Expr, Opts, RelOp, SymbolId};
+use crate::ast::{Constraint, Expr, Opts, RelOp, SymbolId};
 use crate::canon::canon;
 use crate::num::Rat;
 use crate::poly::multivar::MultiPoly;
@@ -120,11 +120,7 @@ fn solve_two_term_exp(exp_pairs: &[(Rat, BTreeMap<i64, Expr>)], opts: &Opts) -> 
 
 fn solve_alg_eq(eq: &Expr, opts: &Opts) -> Option<Vec<Expr>> {
     let (sol, _) = super::super::api::solve_with_report(eq, opts).ok()?;
-    match sol.answer {
-        Answer::RootSet { roots, .. } => Some(roots.into_iter().map(|r| r.expr).collect()),
-        Answer::NoSolution { .. } => Some(Vec::new()),
-        _ => None,
-    }
+    sol.answer.as_finite_real_roots()
 }
 
 fn split_pow_factor(

@@ -4,7 +4,7 @@
 use core::cmp::Ordering;
 use std::collections::BTreeMap;
 
-use crate::ast::{Answer, Expr, FuncKind, Opts, RelOp, SymbolId};
+use crate::ast::{Expr, FuncKind, Opts, RelOp, SymbolId};
 use crate::canon::canon;
 use crate::canon::surd::QuadSurd;
 use crate::num::Rat;
@@ -425,9 +425,5 @@ pub(crate) fn solve_u_exact_rat(
 ) -> Option<Vec<Expr>> {
     let eq = Expr::rel(RelOp::Eq, slot.to_expr(var), rat_expr(val));
     let (inner, _) = super::super::api::solve_with_report(&eq, opts).ok()?;
-    match inner.answer {
-        Answer::RootSet { roots, .. } => Some(roots.into_iter().map(|r| r.expr).collect()),
-        Answer::NoSolution { .. } => Some(Vec::new()),
-        _ => None,
-    }
+    inner.answer.as_finite_real_roots()
 }

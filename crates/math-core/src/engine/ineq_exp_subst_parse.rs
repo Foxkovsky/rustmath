@@ -6,84 +6,14 @@ use std::collections::BTreeMap;
 use crate::ast::{Expr, SymbolId, Unsupported};
 use crate::canon::canon;
 use crate::num::Rat;
-use crate::poly::unipoly::UniPoly;
 
-use super::exp_subst_common::{
-    const_base_primes, eval_const_rat, scale_vec, vec_ratio, vec_to_const_rat,
-};
+use super::exp_subst_common::{const_base_primes, eval_const_rat, scale_vec, vec_to_const_rat};
 use super::log_eq_ext::flatten_add;
 use super::poly_extract::num_error;
 
 pub(super) type PrimeVec = BTreeMap<i64, Rat>;
 
-pub(super) fn root_multiplicity(poly: &UniPoly, root: &Rat) -> Result<usize, Unsupported> {
-    let lin = UniPoly::from_coeffs(vec![root.neg_val(), Rat::one()])?;
-    let (mut cur, mut m) = (poly.clone(), 0usize);
-    while m < 6 {
-        let (q, rem) = cur.checked_div_rem(&lin)?;
-        if !rem.is_zero() {
-            break;
-        }
-        cur = q;
-        m += 1;
-    }
-    Ok(m.max(1))
-}
-
-pub(super) fn poly_of_exp_expr(
-    expr: &Expr,
-    var: &SymbolId,
-    shared_u: &mut Option<Expr>,
-    unit: &mut Option<PrimeVec>,
-) -> Option<UniPoly> {
-    let mut raw = Vec::new();
-    flatten_signed(expr, &Rat::one(), &mut raw).ok()?;
-    let mut parsed = Vec::new();
-    for (s, term) in raw {
-        if matches!(term, Expr::Int(ref v) if v.is_zero()) {
-            continue;
-        }
-        parsed.push(parse_exp_term(&term, &s, var, shared_u)?);
-    }
-    if parsed.is_empty() {
-        return None;
-    }
-    let unit_vec = match unit {
-        Some(prev) => prev.clone(),
-        None => {
-            let first = parsed.iter().find(|(_, v)| !v.is_empty())?.1.clone();
-            let u_gt_one = normalize_unit_gt_one(&first)?;
-            *unit = Some(u_gt_one.clone());
-            u_gt_one
-        }
-    };
-    assemble_poly_t(parsed, &unit_vec)
-}
-
-fn assemble_poly_t(parsed: Vec<(Rat, PrimeVec)>, unit_vec: &PrimeVec) -> Option<UniPoly> {
-    let (mut min_d, mut max_d, mut entries) = (0i64, 0i64, Vec::new());
-    for (c, v) in parsed {
-        let r = vec_ratio(&v, unit_vec)?;
-        let d = r.is_integer().then(|| r.numer().to_i64()).flatten()?;
-        min_d = min_d.min(d);
-        max_d = max_d.max(d);
-        entries.push((d, c));
-    }
-    let span = usize::try_from(max_d - min_d).ok()?;
-    if span == 0 || span > 4 {
-        return None;
-    }
-    let mut coeffs = vec![Rat::zero(); span + 1];
-    for (d, c) in entries {
-        let idx = usize::try_from(d - min_d).ok()?;
-        coeffs[idx] = coeffs[idx].checked_add(&c).ok()?;
-    }
-    UniPoly::from_coeffs(coeffs).ok()
-}
-
-pub(super) use crate::num::power_product::increasing_unit as normalize_unit_gt_one;
-
-pub(super) fn parse_exp_term(
+fn parse_exp_term(
     term: &Expr,
     scale: &Rat,
     var: &SymbolId,
@@ -233,34 +163,4 @@ pub(super) fn flatten_signed(
             Ok(())
         }
     }
-}
-
-pub(super) fn split_frac(expr: &Expr) -> Option<(Expr, Expr)> {
-    let Expr::Mul(xs) = expr else {
-        if let Expr::Pow(b, e) = expr
-            && eval_const_rat(e).is_some_and(|r| r == Rat::from_i64(-1))
-        {
-            return Some((Expr::int(1), b.as_ref().clone()));
-        }
-        return None;
-    };
-    let (mut nums, mut dens) = (Vec::new(), Vec::new());
-    for x in xs {
-        if let Expr::Pow(b, e) = x
-            && eval_const_rat(e).is_some_and(|r| r == Rat::from_i64(-1))
-        {
-            dens.push(b.as_ref().clone());
-        } else {
-            nums.push(x.clone());
-        }
-    }
-    if dens.len() != 1 {
-        return None;
-    }
-    let num = match nums.len() {
-        0 => Expr::int(1),
-        1 => nums.remove(0),
-        _ => Expr::mul(nums),
-    };
-    Some((num, dens.remove(0)))
 }

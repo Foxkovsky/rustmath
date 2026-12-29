@@ -393,9 +393,6 @@ pub(crate) fn transcendental_solve(
     {
         return Ok(Some(out));
     }
-    if let Some(out) = super::ineq_trans_rad::solve_rational_sqrt(current, problem, var)? {
-        return Ok(Some(out));
-    }
     if let Some(out) = super::ineq_trans_rat::log_sum_ineq(current, problem, var)? {
         return Ok(Some(out));
     }

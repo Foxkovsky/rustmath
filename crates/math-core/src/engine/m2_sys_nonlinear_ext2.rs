@@ -7,7 +7,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::ast::{
-    Answer, BaseSet, Completeness, Confidence, Expr, FuncKind, Obligation, Opts, RelOp, StepDetail,
+    Answer, Completeness, Confidence, Expr, FuncKind, Obligation, Opts, RelOp, StepDetail,
     StepKind, SubProof, SubProofRole, SymbolId,
 };
 use crate::canon::canon;
@@ -283,17 +283,10 @@ fn recover_isolated_tuples(
     g: &Expr,
     rows: &[Expr],
 ) -> Option<Vec<Tuple>> {
-    let root_exprs: Vec<Expr> = match answer {
-        Answer::NoSolution {
-            base_set: BaseSet::Real,
-        } => return Some(Vec::new()),
-        Answer::RootSet {
-            roots,
-            completeness: Completeness::Complete,
-        } => roots.iter().map(|r| r.expr.clone()).collect(),
-        Answer::IntervalSet { .. } => super::ineq_real::point_intervals(answer)?,
-        _ => return None,
-    };
+    let root_exprs = answer.as_finite_real_roots()?;
+    if root_exprs.is_empty() {
+        return Some(Vec::new());
+    }
     let mut set = BTreeSet::new();
     for root_expr in root_exprs {
         let p_raw = substitute(g, other, &root_expr);

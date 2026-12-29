@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use super::{
-    BaseSet, ComplexForm, ConditionalBranch, ConicProperties, Domain, EigenResult, Expr,
+    BaseSet, ComplexForm, ConditionalBranch, ConicProperties, Domain, EigenResult, Endpoint, Expr,
     FunctionAnalysis, Interval, MethodId, OdeSolution, ParseError, RuleId, SeriesConvergence, Step,
     SymbolId, VerifyFailure,
 };
@@ -310,6 +310,39 @@ impl Answer {
         }
     }
 
+    /// Extracts exact finite real roots from a complete `NoSolution`, `RootSet`, or point-only `IntervalSet`.
+    ///
+    /// Returns `None` for `SoundOnly` root sets, non-real `NoSolution`, non-point intervals,
+    /// or other answer shapes.
+    #[must_use]
+    pub fn as_finite_real_roots(&self) -> Option<Vec<Expr>> {
+        match self {
+            Self::NoSolution {
+                base_set: BaseSet::Real,
+            } => Some(Vec::new()),
+            Self::RootSet {
+                roots,
+                completeness: Completeness::Complete,
+            } => Some(roots.iter().map(|r| r.expr.clone()).collect()),
+            Self::IntervalSet { var: _, intervals } => {
+                let mut out = Vec::with_capacity(intervals.len());
+                for iv in intervals {
+                    if !iv.lower().is_inclusive() || !iv.upper().is_inclusive() {
+                        return None;
+                    }
+                    match (iv.lower().endpoint(), iv.upper().endpoint()) {
+                        (Endpoint::Finite(lo), Endpoint::Finite(hi)) if lo == hi => {
+                            out.push(lo.clone());
+                        }
+                        _ => return None,
+                    }
+                }
+                Some(out)
+            }
+            _ => None,
+        }
+    }
+
     /// Keep a nonempty collection of candidates without claiming exhaustiveness.
     pub(crate) fn restrict_to_witnesses(&mut self) -> Option<()> {
         let marker = match self {
@@ -331,5 +364,74 @@ impl Answer {
         };
         *marker = Completeness::SoundOnly;
         Some(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ast::Bound;
+
+    #[test]
+    fn as_finite_real_roots_enforces_complete_real_points() {
+        let x = SymbolId::new("x");
+        assert_eq!(
+            Answer::NoSolution {
+                base_set: BaseSet::Real,
+            }
+            .as_finite_real_roots(),
+            Some(Vec::new())
+        );
+        assert_eq!(
+            Answer::NoSolution {
+                base_set: BaseSet::Complex,
+            }
+            .as_finite_real_roots(),
+            None
+        );
+        assert_eq!(
+            Answer::RootSet {
+                roots: vec![Root {
+                    expr: Expr::int(2),
+                    multiplicity: 1,
+                }],
+                completeness: Completeness::Complete,
+            }
+            .as_finite_real_roots(),
+            Some(vec![Expr::int(2)])
+        );
+        assert_eq!(
+            Answer::RootSet {
+                roots: vec![Root {
+                    expr: Expr::int(2),
+                    multiplicity: 1,
+                }],
+                completeness: Completeness::SoundOnly,
+            }
+            .as_finite_real_roots(),
+            None
+        );
+        let pt = Interval::new(Bound::closed(Expr::int(3)), Bound::closed(Expr::int(3)))
+            .ok()
+            .unwrap_or_else(|| unreachable!());
+        assert_eq!(
+            Answer::IntervalSet {
+                var: x.clone(),
+                intervals: vec![pt],
+            }
+            .as_finite_real_roots(),
+            Some(vec![Expr::int(3)])
+        );
+        let span = Interval::new(Bound::closed(Expr::int(1)), Bound::closed(Expr::int(3)))
+            .ok()
+            .unwrap_or_else(|| unreachable!());
+        assert_eq!(
+            Answer::IntervalSet {
+                var: x,
+                intervals: vec![span],
+            }
+            .as_finite_real_roots(),
+            None
+        );
     }
 }

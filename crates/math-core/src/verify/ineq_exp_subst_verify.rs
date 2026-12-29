@@ -4,7 +4,7 @@
 use core::cmp::Ordering;
 use std::collections::BTreeMap;
 
-use crate::ast::{Constraint, Expr, FuncKind, Interval, RelOp, SymbolId, VerifyFailure};
+use crate::ast::{Constraint, Expr, Interval, RelOp, SymbolId, VerifyFailure};
 use crate::canon::surd::QuadSurd;
 use crate::num::Rat;
 use crate::poly::unipoly::UniPoly;
@@ -13,15 +13,11 @@ use super::exp_subst_common::opaque_diff_is_zero;
 use super::exp_subst_eval::{
     const_base_primes, eval_const_exp_rat, flatten_scaled, rat_expr, rat_prime_vec, vec_ratio,
 };
-use super::ineq_exp_subst_parse::{
-    PrimeVec, has_var_exp, parse_term, poly_of_exp, root_mult, split_frac,
-};
+use super::ineq_exp_subst_parse::{PrimeVec, has_var_exp, parse_term};
 use super::ineq_varbase_verify::{assemble_intervals, intervals_match};
 use super::interval_scan::{cell_samples, rel_parts, roots_of, sorted_critical};
 use super::obligations::VerificationContext;
-use super::{rational_eval, sturm};
-
-const MAX_DEG: usize = 8;
+use super::sturm;
 
 struct ExpIneqModel {
     op: RelOp,
@@ -114,13 +110,7 @@ fn build_model(op: RelOp, left: &Expr, right: &Expr, var: &SymbolId) -> Option<E
     if let Some(m) = try_log_exp(op.converse(), right, left, var) {
         return Some(m);
     }
-    if let Some(m) = try_recip_diff(op, left, right, var) {
-        return Some(m);
-    }
-    if let Some(m) = try_two_base(op, left, right, var) {
-        return Some(m);
-    }
-    try_poly_exp(op, left, right, var)
+    try_two_base(op, left, right, var)
 }
 
 fn try_log_exp(op: RelOp, left: &Expr, right: &Expr, var: &SymbolId) -> Option<ExpIneqModel> {
@@ -153,31 +143,6 @@ fn try_log_exp(op: RelOp, left: &Expr, right: &Expr, var: &SymbolId) -> Option<E
         req_nonneg: lm.req_nonneg,
         req_neq: lm.req_neq,
     })
-}
-
-fn try_recip_diff(op: RelOp, left: &Expr, right: &Expr, var: &SymbolId) -> Option<ExpIneqModel> {
-    let ((n1, d1), (n2, d2)) = (split_frac(left)?, split_frac(right)?);
-    let (c1, c2) = (eval_const_exp_rat(&n1, 0)?, eval_const_exp_rat(&n2, 0)?);
-    let (mut shared_u, mut unit) = (None, None);
-    let p1 = poly_of_exp(&d1, var, &mut shared_u, &mut unit)?;
-    let p2 = poly_of_exp(&d2, var, &mut shared_u, &mut unit)?;
-    let (u, unit_vec) = (shared_u?, unit?);
-    let num_t = p2
-        .checked_mul(&UniPoly::constant(c1))
-        .ok()?
-        .checked_sub(&p1.checked_mul(&UniPoly::constant(c2)).ok()?)
-        .ok()?;
-    let den_t = p1.checked_mul(&p2).ok()?;
-    let mut model = rat_t_poly(op, &num_t.checked_mul(&den_t).ok()?, &u, &unit_vec, var)?;
-    if let Some(dm) = rat_t_poly(op, &den_t, &u, &unit_vec, var) {
-        model.neq_polys.push(dm.equiv);
-    }
-    for d in [d1, d2] {
-        if d.free_symbols().contains(var) {
-            model.req_neq.push(d);
-        }
-    }
-    Some(model)
 }
 
 fn try_two_base(op: RelOp, left: &Expr, right: &Expr, var: &SymbolId) -> Option<ExpIneqModel> {
@@ -273,132 +238,6 @@ fn factor_lin(a: &Rat, b: &Rat, base_vec: &PrimeVec) -> Option<UniPoly> {
         UniPoly::from_coeffs(vec![k, Rat::from_i64(-1)]).ok()?
     };
     lin.checked_mul(&UniPoly::constant(lead)).ok()
-}
-
-fn try_poly_exp(op: RelOp, left: &Expr, right: &Expr, var: &SymbolId) -> Option<ExpIneqModel> {
-    let diff = Expr::add(vec![
-        left.clone(),
-        Expr::mul(vec![Expr::int(-1), right.clone()]),
-    ]);
-    let (mut shared_u, mut unit) = (None, None);
-    let poly_t = poly_of_exp(&diff, var, &mut shared_u, &mut unit)?;
-    rat_t_poly(op, &poly_t, &shared_u?, &unit?, var)
-}
-
-struct ExpShape {
-    is_sqrt: bool,
-    num: UniPoly,
-    den: UniPoly,
-    nonneg_polys: Vec<UniPoly>,
-    neq_polys: Vec<UniPoly>,
-    req_nonneg: Vec<Expr>,
-}
-
-fn extract_exp_shape(u: &Expr, var: &SymbolId) -> Option<ExpShape> {
-    let (mut nonneg_polys, mut neq_polys, mut req_nonneg) = (Vec::new(), Vec::new(), Vec::new());
-    if let Expr::Func(FuncKind::Sqrt, args) = u
-        && args.len() == 1
-    {
-        let (n, d) = rational_eval::univariate_fraction(&args[0], &Expr::int(0), var)?;
-        if d.degree().unwrap_or(0) > 0 {
-            return None;
-        }
-        let (num, den) = if d.leading_coeff()?.is_negative() {
-            let neg = UniPoly::constant(Rat::from_i64(-1));
-            (n.checked_mul(&neg).ok()?, d.checked_mul(&neg).ok()?)
-        } else {
-            (n, d)
-        };
-        nonneg_polys.push(num.clone());
-        req_nonneg.push(args[0].clone());
-        return Some(ExpShape {
-            is_sqrt: true,
-            num,
-            den,
-            nonneg_polys,
-            neq_polys,
-            req_nonneg,
-        });
-    }
-    let (num, den) = rational_eval::univariate_fraction(u, &Expr::int(0), var)?;
-    if den.degree().unwrap_or(0) > 0 {
-        neq_polys.push(den.clone());
-    }
-    Some(ExpShape {
-        is_sqrt: false,
-        num,
-        den,
-        nonneg_polys,
-        neq_polys,
-        req_nonneg,
-    })
-}
-
-fn rat_t_poly(
-    op: RelOp,
-    poly_t: &UniPoly,
-    u: &Expr,
-    unit: &PrimeVec,
-    var: &SymbolId,
-) -> Option<ExpIneqModel> {
-    let sign_lead = if poly_t.leading_coeff()?.is_positive() {
-        Rat::one()
-    } else {
-        Rat::from_i64(-1)
-    };
-    let shape = extract_exp_shape(u, var)?;
-    let t_roots = roots_of(poly_t)?;
-    if sturm::real_root_count(poly_t) != Ok(t_roots.len()) {
-        return None;
-    }
-    let mut equiv = UniPoly::constant(sign_lead);
-    let mut odd_den = 0usize;
-    for r in t_roots {
-        if r.sign_real().ok()? != Ordering::Greater {
-            continue;
-        }
-        if !r.b().is_zero() {
-            return None;
-        }
-        let k = vec_ratio(&rat_prime_vec(r.a())?, unit)?;
-        let mult = root_mult(poly_t, r.a())?;
-        if shape.is_sqrt {
-            if !k.is_negative() {
-                let k2 = k.checked_mul(&k).ok()?;
-                let f = shape
-                    .num
-                    .checked_sub(&shape.den.checked_mul(&UniPoly::constant(k2)).ok()?)
-                    .ok()?;
-                for _ in 0..mult {
-                    equiv = equiv.checked_mul(&f).ok()?;
-                }
-            }
-        } else {
-            let f = shape
-                .num
-                .checked_sub(&shape.den.checked_mul(&UniPoly::constant(k)).ok()?)
-                .ok()?;
-            for _ in 0..mult {
-                equiv = equiv.checked_mul(&f).ok()?;
-            }
-            if mult % 2 == 1 {
-                odd_den += 1;
-            }
-        }
-    }
-    if !shape.is_sqrt && odd_den % 2 == 1 {
-        equiv = equiv.checked_mul(&shape.den).ok()?;
-    }
-    (equiv.degree().unwrap_or(0) <= MAX_DEG).then_some(ExpIneqModel {
-        op,
-        equiv,
-        pos_polys: Vec::new(),
-        nonneg_polys: shape.nonneg_polys,
-        neq_polys: shape.neq_polys,
-        req_pos: Vec::new(),
-        req_nonneg: shape.req_nonneg,
-        req_neq: Vec::new(),
-    })
 }
 
 fn build_expected_intervals(model: &ExpIneqModel) -> Option<Vec<Interval>> {
