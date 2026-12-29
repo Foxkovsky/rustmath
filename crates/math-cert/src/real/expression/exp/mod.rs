@@ -8,6 +8,9 @@ mod align;
 mod combine;
 pub(super) mod factored;
 pub(super) mod factored_add;
+pub(super) mod lin_combo;
+mod lin_factor;
+mod lin_lift;
 pub(super) mod poly;
 pub(super) mod surd;
 mod surd_base;
@@ -21,6 +24,7 @@ use alg::{
     is_algebraic, is_exp_operand, split_floor_shift, strict_const, zero_alg,
 };
 pub(in crate::real) use factored::Factored;
+pub(in crate::real) use lin_combo::LinCombo;
 use poly::{
     MAX_ALIGN_SCALE, eval_exp_poly, exact_log_int, gcd_compress, monic, poly_bits_ok,
     primitive_base, push_guard, rat_poly_int_power, rat_pow_checked, strip_zero_roots,

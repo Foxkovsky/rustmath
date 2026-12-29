@@ -223,12 +223,18 @@ fn reviewer_domain_hole_counterexamples() -> Result<()> {
             r"\varnothing",
             r"\varnothing",
         ),
+        // Cancelled log guard preserved across LinCombo x-cancellation: hole at x = 2 excludes root x = 2.
+        (
+            r"\frac{\log_2 x\cdot(\log_2 x-1)}{\log_2 x-1}+x=x+1",
+            r"(0,2) \cup (2,\infty)",
+            r"\varnothing",
+        ),
     ])?;
     let s = Session::default();
     let b = &mut s.budget();
-    // lift_alg_add fails closed on non-empty cancelled guards (never shifts stale guards)
+    // Unfactorable guarded log + x must still fail closed (lift_alg_add never shifts stale guards).
     assert!(
-        s.solve(r"\frac{\log_2 x\cdot(\log_2 x-1)}{\log_2 x-1}+x=x+1", b)
+        s.solve(r"\frac{\log_2 x\cdot(\log_2 x-1)}{\log_2 x-1}+x=2", b)
             .is_err()
     );
     Ok(())

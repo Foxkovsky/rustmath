@@ -113,7 +113,7 @@ impl SurdExp {
         }
     }
 
-    fn normalize(mut self, cover: &mut Cover, b: &mut Budget) -> Result<Self> {
+    pub(super) fn normalize(mut self, cover: &mut Cover, b: &mut Budget) -> Result<Self> {
         if self.invalid || self.den.is_zero() || self.guards.iter().any(Poly::is_zero) {
             self.invalid = true;
             return Ok(self);

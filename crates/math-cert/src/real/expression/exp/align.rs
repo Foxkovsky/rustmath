@@ -353,3 +353,99 @@ fn align_homogeneous_scales(
     *rhs.scale_exp = copy_alg(&lhs.scale_exp, m)?;
     Ok(true)
 }
+
+fn parse_rat_shift_params(alpha: &Q, beta: &Q) -> Option<(i64, u32, i64, u32)> {
+    let ((u, v), (p, q)) = (alpha.exponent().ok()?, beta.exponent().ok()?);
+    (q > 1
+        && v > 0
+        && q <= MAX_ALIGN_SCALE
+        && v <= MAX_ALIGN_SCALE
+        && u.unsigned_abs() <= u64::from(MAX_ALIGN_SCALE)
+        && p.unsigned_abs() <= (MAX_SHIFT as u64).saturating_mul(u64::from(q)))
+    .then_some((u, v, p, q))
+}
+
+fn is_simple_mono(e: &Exp) -> bool {
+    e.guards.is_empty() && e.num.len() == 1 && e.den.len() == 1 && !e.den[0].is_zero()
+}
+
+fn reduced_rat_shift(k_r: i64, q: u32, bits: u64) -> Result<Q> {
+    let g = i64::try_from(malachite_base::num::arithmetic::traits::Gcd::gcd(
+        k_r.unsigned_abs(),
+        u64::from(q),
+    ))
+    .unwrap_or(1);
+    Q::from_pair(k_r / g, i64::from(q) / g, bits)
+}
+
+/// Combines `c1 * s1^{f1} + c2 * s2^{f2}` when `f2 = (u/v) f1 + p/q` with `q > 1`
+/// and `|c2/c1|^q * s2^p` is an exact integer power of `primitive(s2^u / s1^v)`.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn add_diff_base_rat_shift(
+    c1: Q,
+    c2: Q,
+    lhs: Exp,
+    rhs: Exp,
+    alpha: &Q,
+    beta: &Q,
+    valid: Vec<bool>,
+    line: &dyn SignDomain,
+    m: &mut Meter<'_>,
+) -> Result<Option<Exp>> {
+    if c1.is_zero() || c2.is_zero() || !is_simple_mono(&lhs) || !is_simple_mono(&rhs) {
+        return Ok(None);
+    }
+    let Some((u, v, p, q)) = parse_rat_shift_params(alpha, beta) else {
+        return Ok(None);
+    };
+    let (Some(s1), Some(s2), Some(s2p)) = (
+        rat_pow_checked(&lhs.scale_base, i64::from(v), m)?,
+        rat_pow_checked(&rhs.scale_base, u, m)?,
+        rat_pow_checked(&rhs.scale_base, p, m)?,
+    ) else {
+        return Ok(None);
+    };
+    let bits = m.bits();
+    let Some((prim_rho, k_rho)) = super::poly::primitive_base(&s2.checked_div(&s1, bits)?, m)?
+    else {
+        return Ok(None);
+    };
+    if k_rho.unsigned_abs() > u64::from(MAX_ALIGN_SCALE) {
+        return Ok(None);
+    }
+    let Some(rc_q) = rat_pow_checked(&c2.checked_div(&c1, bits)?.abs(), i64::from(q), m)? else {
+        return Ok(None);
+    };
+    let Some(k_r) = exact_log_int(&rc_q.checked_mul(&s2p, bits)?, &prim_rho, m)? else {
+        return Ok(None);
+    };
+    let valid = intersect_valid(&valid, &alg_defined_mask(&rhs.scale_exp, line, m)?, m)?;
+    let e_val = alg_scale(
+        &lhs.scale_exp,
+        &Q::from_pair(1, i64::from(v), bits)?,
+        line,
+        m,
+    )?;
+    let scaled_e = alg_scale(&e_val, &Q::from_pair(k_rho, 1, bits)?, line, m)?;
+    let ratio_exp =
+        super::alg::alg_add_const(&scaled_e, &reduced_rat_shift(k_r, q, bits)?, line, m)?;
+    let coeff_t = if c2.sign_i8() > 0 {
+        c1.abs()
+    } else {
+        c1.abs().neg()
+    };
+    let mut out = Exp {
+        scale_base: s1,
+        scale_exp: Box::new(e_val),
+        ratio_base: prim_rho,
+        ratio_exp: Box::new(ratio_exp),
+        num: vec![c1, coeff_t],
+        den: vec![Q::one()],
+        guards: Vec::new(),
+        valid,
+    };
+    if !out.normalize_scale(line, m)? {
+        return Ok(None);
+    }
+    Ok(Some(out.normalize(line, m)?))
+}

@@ -94,10 +94,11 @@ impl Log {
             return Ok(Value::Log(Box::new(Self::Rat(rat))));
         }
         if matches!(op, Op::Multiply | Op::Divide) {
-            if let (Some(a), Some(d)) = (
-                LogProd::from_value(l, line, m)?,
-                LogProd::from_value(r, line, m)?,
-            ) {
+            if LogProd::can_lift(l, line, m)?
+                && LogProd::can_lift(r, line, m)?
+                && let Some(a) = LogProd::from_value(l, line, m)?
+                && let Some(d) = LogProd::from_value(r, line, m)?
+            {
                 return Ok(Value::Log(Box::new(Self::Prod(a.combine(
                     d,
                     op == Op::Divide,
@@ -108,6 +109,9 @@ impl Log {
             return Ok(Value::Factored(Box::new(super::exp::Factored::combine(
                 op, l, r, line, m,
             )?)));
+        }
+        if matches!(op, Op::Add | Op::Subtract) {
+            return super::exp::LinCombo::combine(op, l, r, line, m);
         }
         Err(CertError::UnsupportedOperator)
     }
@@ -187,8 +191,13 @@ impl Log {
             mask_cells(&mut cells, &r_def, false);
             return Ok(cells);
         }
-        let a = LogProd::from_value(l, line, m)?.ok_or(CertError::UnsupportedOperator)?;
-        let b = LogProd::from_value(r, line, m)?.ok_or(CertError::UnsupportedOperator)?;
-        LogProd::compare_two(&a, &b, line, m)
+        if LogProd::can_lift(l, line, m)?
+            && LogProd::can_lift(r, line, m)?
+            && let Some(a) = LogProd::from_value(l, line, m)?
+            && let Some(b) = LogProd::from_value(r, line, m)?
+        {
+            return LogProd::compare_two(&a, &b, line, m);
+        }
+        super::exp::LinCombo::compare_values(l, r, line, m)
     }
 }

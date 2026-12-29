@@ -368,7 +368,7 @@ impl LogRat {
         ))
     }
 
-    pub(super) fn combine_value(
+    pub(in crate::real::expression) fn combine_value(
         op: Op,
         a: &Value,
         d: &Value,

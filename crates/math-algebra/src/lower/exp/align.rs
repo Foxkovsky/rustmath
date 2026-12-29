@@ -322,3 +322,85 @@ fn align_homogeneous_scales(
     *rhs.scale_exp = copy_alg(&lhs.scale_exp, b)?;
     Ok(true)
 }
+
+fn parse_rat_shift_params(alpha: &Q, beta: &Q) -> Option<(i64, u32, i64, u32)> {
+    let ((u, v), (p, q)) = (alpha.exponent()?, beta.exponent()?);
+    (q > 1
+        && v > 0
+        && q <= MAX_ALIGN_SCALE
+        && v <= MAX_ALIGN_SCALE
+        && u.unsigned_abs() <= u64::from(MAX_ALIGN_SCALE)
+        && p.unsigned_abs() <= (MAX_SHIFT as u64).saturating_mul(u64::from(q)))
+    .then_some((u, v, p, q))
+}
+
+fn is_simple_mono(e: &Exp) -> bool {
+    e.guards.is_empty()
+        && e.num.is_constant()
+        && e.den.is_constant()
+        && !e.den.coefficient(0).is_zero()
+}
+
+/// Combines `c1 * s1^{f1} + c2 * s2^{f2}` when `f2 = (u/v) f1 + p/q` with `q > 1`
+/// and `|c2/c1|^q * s2^p` is an exact integer power of `primitive(s2^u / s1^v)`.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn add_diff_base_rat_shift(
+    cover: &mut Cover,
+    c1: Q,
+    c2: Q,
+    lhs: Exp,
+    rhs: Exp,
+    alpha: &Q,
+    beta: &Q,
+    invalid: bool,
+    b: &mut Budget,
+) -> Result<Option<Exp>> {
+    if c1.is_zero() || c2.is_zero() || !is_simple_mono(&lhs) || !is_simple_mono(&rhs) {
+        return Ok(None);
+    }
+    let Some((u, v, p, q)) = parse_rat_shift_params(alpha, beta) else {
+        return Ok(None);
+    };
+    let (Some(s1), Some(s2), Some(s2p)) = (
+        rat_pow_checked(&lhs.scale_base, i64::from(v), b)?,
+        rat_pow_checked(&rhs.scale_base, u, b)?,
+        rat_pow_checked(&rhs.scale_base, p, b)?,
+    ) else {
+        return Ok(None);
+    };
+    let Some((prim_rho, k_rho)) = super::poly::primitive_base(&s2.div(&s1, b)?, b)? else {
+        return Ok(None);
+    };
+    if k_rho.unsigned_abs() > u64::from(MAX_ALIGN_SCALE) {
+        return Ok(None);
+    }
+    let Some(rc_q) = rat_pow_checked(&c2.div(&c1, b)?.abs(), i64::from(q), b)? else {
+        return Ok(None);
+    };
+    let Some(k_r) = exact_log_int(&rc_q.mul(&s2p, b)?, &prim_rho, b)? else {
+        return Ok(None);
+    };
+    alg_domain_cuts(cover, &rhs.scale_exp, b)?;
+    let e_val = alg_scale(cover, &lhs.scale_exp, &Q::ratio(1, i64::from(v))?, b)?;
+    let scaled_e = alg_scale(cover, &e_val, &Q::from(k_rho), b)?;
+    let ratio_exp = super::alg::alg_add_const(cover, &scaled_e, &Q::ratio(k_r, i64::from(q))?, b)?;
+    let coeff_t = if c2.sign().is_gt() {
+        c1.abs()
+    } else {
+        c1.abs().neg()
+    };
+    let mut out = Exp {
+        scale_base: s1,
+        scale_exp: Box::new(e_val),
+        ratio_base: prim_rho,
+        ratio_exp: Box::new(ratio_exp),
+        num: Poly::from_coefficients(vec![c1, coeff_t]),
+        den: Poly::one(),
+        guards: Vec::new(),
+        invalid,
+    };
+    if !out.normalize_scale(cover, b)? {
+        return Ok(None);
+    }
+    Ok(Some(out.normalize(cover, b)?))
+}

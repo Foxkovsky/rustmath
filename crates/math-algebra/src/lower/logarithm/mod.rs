@@ -107,6 +107,9 @@ impl Cover {
                 name, a, d, b,
             )?)));
         }
+        if matches!(name, op::ADD | op::SUB) {
+            return super::exp::LinCombo::combine(self, name, a, d, b);
+        }
         Err(Error::Unsupported("incompatible logarithmic operands"))
     }
 
@@ -138,16 +141,17 @@ impl Cover {
             let c = rr.num.coefficient(0).div(&rr.den.coefficient(0), b)?;
             return self.compare(left, &const_alg(c), b);
         }
-        let (Some(lhs), Some(rhs)) = (LogProd::read(left, b)?, LogProd::read(right, b)?) else {
-            return Err(LEVEL);
-        };
-        if !matches!(left, Item::Log(_)) && plain_const_value(left, b)?.is_some() {
-            alg_domain_cuts(self, left, b)?;
+        if let (Some(lhs), Some(rhs)) = (LogProd::read(left, b)?, LogProd::read(right, b)?) {
+            if !matches!(left, Item::Log(_)) && plain_const_value(left, b)?.is_some() {
+                alg_domain_cuts(self, left, b)?;
+            }
+            if !matches!(right, Item::Log(_)) && plain_const_value(right, b)?.is_some() {
+                alg_domain_cuts(self, right, b)?;
+            }
+            return lhs.order_against(self, rhs, b);
         }
-        if !matches!(right, Item::Log(_)) && plain_const_value(right, b)?.is_some() {
-            alg_domain_cuts(self, right, b)?;
-        }
-        lhs.order_against(self, rhs, b)
+        let _ = LEVEL;
+        super::exp::LinCombo::compare(self, left, right, b)
     }
 }
 

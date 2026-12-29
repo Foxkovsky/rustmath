@@ -54,7 +54,7 @@ pub(in crate::real) struct LogRat {
     pub(in crate::real::expression) arg_den: Box<Value>,
     pub(in crate::real::expression) num: P,
     pub(in crate::real::expression) den: P,
-    pub(super) guards: Vec<P>,
+    pub(in crate::real::expression) guards: Vec<P>,
     pub(in crate::real::expression) valid: Vec<bool>,
 }
 

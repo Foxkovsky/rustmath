@@ -56,7 +56,7 @@ pub(in crate::lower) struct LogRat {
     pub(in crate::lower) arg_den: Box<Item>,
     pub(in crate::lower) num: Poly,
     pub(in crate::lower) den: Poly,
-    pub(super) guards: Vec<Poly>,
+    pub(in crate::lower) guards: Vec<Poly>,
     pub(in crate::lower) invalid: bool,
 }
 

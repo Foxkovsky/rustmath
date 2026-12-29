@@ -8,6 +8,9 @@ mod align;
 mod combine;
 pub(super) mod factored;
 pub(super) mod factored_add;
+pub(super) mod lin_combo;
+mod lin_factor;
+mod lin_lift;
 pub(super) mod poly;
 pub(super) mod surd;
 mod surd_base;
@@ -19,6 +22,7 @@ use alg::{
     is_exp_operand, split_floor_shift, strict_const, zero_alg,
 };
 pub(super) use factored::Factored;
+pub(super) use lin_combo::LinCombo;
 use poly::{
     MAX_ALIGN_SCALE, exact_log_int, factor_exp_poly, gcd_compress, poly_bits_ok, primitive_base,
     push_guard, rat_poly_int_power, rat_pow_checked, strip_zero_roots, unit_monomial,
@@ -429,6 +433,7 @@ impl Exp {
         match diff {
             Item::Exp(e) => e.cuts(cover, b),
             Item::Factored(f) => f.cuts(cover, b),
+            Item::LinCombo(lc) => lc.cuts(cover, b),
             _ => Err(Error::Unsupported("unexpected exponential compare result")),
         }
     }

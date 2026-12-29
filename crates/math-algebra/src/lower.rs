@@ -21,6 +21,7 @@ enum Item {
     SurdExp(Box<exp::SurdExp>),
     VarExp(Box<exp::VarExp>),
     Factored(Box<exp::Factored>),
+    LinCombo(Box<exp::LinCombo>),
     TransRad(Box<trans_rad::TransRad>),
     SameBase(Box<same_base::SameBase>),
     Quadratic(Box<tower::Quotient>),
@@ -64,6 +65,9 @@ impl Cover {
     fn compare(&mut self, a: &Item, d: &Item, b: &mut Budget) -> Result<()> {
         if exp::VarExp::try_compare(self, a, d, b)?.is_some() {
             return Ok(());
+        }
+        if matches!(a, Item::LinCombo(_)) || matches!(d, Item::LinCombo(_)) {
+            return exp::LinCombo::compare(self, a, d, b);
         }
         if matches!(a, Item::Factored(_)) || matches!(d, Item::Factored(_)) {
             return exp::Factored::compare(self, a, d, b);
@@ -141,6 +145,7 @@ impl Cover {
             Item::SurdExp(x) => Item::SurdExp(Box::new(x.duplicate(b)?)),
             Item::VarExp(x) => Item::VarExp(Box::new(x.duplicate(b)?)),
             Item::Factored(x) => Item::Factored(Box::new(x.duplicate(b)?)),
+            Item::LinCombo(x) => Item::LinCombo(Box::new(x.duplicate(b)?)),
             Item::TransRad(x) => Item::TransRad(Box::new(x.duplicate(b)?)),
             Item::Log(x) => Item::Log(Box::new(x.duplicate(b)?)),
             Item::Predicate => Item::Predicate,
@@ -153,6 +158,7 @@ impl Cover {
                 | Item::SurdExp(_)
                 | Item::VarExp(_)
                 | Item::Factored(_)
+                | Item::LinCombo(_)
                 | Item::TransRad(_) => exp::alg::domain_trans(self, operand, b)?,
                 Item::SameBase(sb) => {
                     sb.domain_cuts(self, b)?;
@@ -231,6 +237,11 @@ impl Cover {
             (op::LN, [x]) => self.logarithm(x, None, b)?,
             (op::LOG, [base, x]) => self.logarithm(x, Some(base), b)?,
             (op::ADD | op::SUB | op::MUL | op::DIV, [a, d])
+                if matches!(a, Item::LinCombo(_)) || matches!(d, Item::LinCombo(_)) =>
+            {
+                exp::LinCombo::combine(self, name, a, d, b)?
+            }
+            (op::ADD | op::SUB | op::MUL | op::DIV, [a, d])
                 if matches!(a, Item::VarExp(_)) || matches!(d, Item::VarExp(_)) =>
             {
                 exp::VarExp::combine(self, name, a, d, b)?
@@ -248,13 +259,17 @@ impl Cover {
             (op::ADD | op::SUB | op::MUL | op::DIV, [a, d]) if is_exp(a) || is_exp(d) => {
                 exp::Exp::combine(self, name, a, d, b)?
             }
-            (op::NEG, [x]) if matches!(x, Item::Log(_)) || is_exp(x) => exp::alg::neg_trans(x, b)?,
+            (op::NEG, [x]) if matches!(x, Item::Log(_) | Item::LinCombo(_)) || is_exp(x) => {
+                exp::alg::neg_trans(self, x, b)?
+            }
             (op::SQRT, [x]) if is_exp(x) => {
                 let half = Item::Value(Form::PLAIN, Fraction::constant(Q::ratio(1, 2)?));
                 exp::Exp::from_power(self, x, &half, b)?
             }
             (op::ROOT, [n, x]) if is_exp(x) => exp::alg::root_exp(self, n, x, b)?,
-            (op::IN, [x, Item::Reals]) if matches!(x, Item::Log(_)) || is_exp(x) => {
+            (op::IN, [x, Item::Reals])
+                if matches!(x, Item::Log(_) | Item::LinCombo(_)) || is_exp(x) =>
+            {
                 exp::alg::domain_trans(self, x, b)?;
                 Item::Predicate
             }
@@ -454,6 +469,7 @@ fn finish(
             Item::SurdExp(s) => s.cuts(&mut set, b)?,
             Item::VarExp(v) => v.domain_cuts(&mut set, b)?,
             Item::Factored(f) => f.cuts(&mut set, b)?,
+            Item::LinCombo(lc) => lc.cuts(&mut set, b)?,
             Item::TransRad(tr) => tr.cuts(&mut set, b)?,
             Item::Value(_, f) => {
                 set.domain(&f, b)?;

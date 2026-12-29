@@ -355,7 +355,7 @@ impl LogRat {
         ))
     }
 
-    pub(super) fn combine_item(
+    pub(in crate::lower) fn combine_item(
         cover: &mut Cover,
         op_name: &str,
         a: &Item,

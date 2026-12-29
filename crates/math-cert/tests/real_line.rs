@@ -473,3 +473,6 @@ mod same_base;
 
 #[path = "real/logarithm.rs"]
 mod logarithm;
+
+#[path = "real/lin_combo.rs"]
+mod lin_combo;

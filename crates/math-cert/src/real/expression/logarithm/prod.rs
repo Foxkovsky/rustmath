@@ -181,6 +181,19 @@ impl LogProd {
         Ok(self.signs.clone())
     }
 
+    pub(super) fn can_lift(v: &Value, line: &dyn SignDomain, m: &mut Meter<'_>) -> Result<bool> {
+        match v {
+            Value::Log(l) => match l.as_ref() {
+                Log::Prod(_) => Ok(true),
+                Log::Rat(r) => Ok(is_algebraic(&r.arg_num)
+                    && is_algebraic(&r.arg_den)
+                    && !matches!(&r.base, LogBase::Alg(x) if !is_algebraic(x))
+                    && strict_const(&r.arg_den, m)?.is_some_and(|q| q == Q::one())),
+            },
+            _ => Ok(plain_const_with_mask(v, line, m)?.is_some()),
+        }
+    }
+
     fn from_rat(r: &LogRat, line: &dyn SignDomain, m: &mut Meter<'_>) -> Result<Option<Self>> {
         if !is_algebraic(&r.arg_num)
             || !is_algebraic(&r.arg_den)

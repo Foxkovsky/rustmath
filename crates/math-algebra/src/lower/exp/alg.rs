@@ -382,13 +382,14 @@ pub(super) fn poly_is_const_zero_item(item: &Item, b: &mut Budget) -> Result<boo
     Ok(alg_constant_value(item, b)?.is_some_and(|c| c.is_zero()))
 }
 
-pub(in crate::lower) fn neg_trans(x: &Item, b: &mut Budget) -> Result<Item> {
+pub(in crate::lower) fn neg_trans(cover: &mut Cover, x: &Item, b: &mut Budget) -> Result<Item> {
     Ok(match x {
         Item::Log(l) => Item::Log(Box::new(l.duplicate(b)?.negate(b)?)),
         Item::Exp(e) => Item::Exp(Box::new(e.duplicate(b)?.negate(b)?)),
         Item::SurdExp(s) => Item::SurdExp(Box::new(s.duplicate(b)?.negate(b)?)),
         Item::VarExp(_) => Item::Factored(Box::new(super::Factored::from_item(x, b)?.negate())),
         Item::Factored(f) => Item::Factored(Box::new(f.duplicate(b)?.negate())),
+        Item::LinCombo(lc) => Item::LinCombo(Box::new(lc.duplicate(b)?.negate(cover, b)?)),
         _ => return Err(Error::Invariant("neg_trans")),
     })
 }
@@ -422,6 +423,7 @@ pub(in crate::lower) fn domain_trans(cover: &mut Cover, x: &Item, b: &mut Budget
         Item::SurdExp(s) => s.domain_cuts(cover, b),
         Item::VarExp(v) => v.domain_cuts(cover, b),
         Item::Factored(f) => f.domain_cuts(cover, b),
+        Item::LinCombo(lc) => lc.domain_cuts(cover, b),
         Item::TransRad(tr) => tr.domain_cuts(cover, b),
         _ => Err(Error::Invariant("domain_trans")),
     }

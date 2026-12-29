@@ -402,6 +402,7 @@ pub(in crate::real::expression) fn value_defined(
         Value::SurdExp(s) => s.defined_mask(line, m),
         Value::VarExp(v) => v.defined_mask(m),
         Value::Factored(f) => f.defined_mask(line, m),
+        Value::LinCombo(lc) => lc.defined_mask(m),
         Value::TransRad(tr) => tr.defined_mask(m),
         Value::Log(l) => l.defined_mask(line, m),
         _ if is_algebraic(v) => alg_defined_mask(v, line, m),
@@ -431,6 +432,9 @@ pub(in crate::real::expression) fn try_arithmetic(
             Value::Factored(Box::new(super::Factored::from_value(x, line, m)?.negate()))
         }
         (Op::Negate, [Value::Factored(x)]) => Value::Factored(Box::new(x.duplicate(m)?.negate())),
+        (Op::Negate, [Value::LinCombo(x)]) => {
+            Value::LinCombo(Box::new(x.duplicate(m)?.negate(line, m)?))
+        }
         (Op::Sqrt, [x]) if is_exp(x) => {
             let half = const_alg(Q::from_pair(1, 2, m.bits())?, line);
             super::Exp::from_power(x, &half, line, m)?
@@ -448,6 +452,11 @@ pub(in crate::real::expression) fn try_arithmetic(
         (Op::Power, [Value::Log(l), n]) => log_power(l, n, line, m)?,
         (Op::Power, [x, n]) if is_exp(x) || strict_const(n, m)?.is_none() => {
             super::Exp::from_power(x, n, line, m)?
+        }
+        (Op::Add | Op::Subtract | Op::Multiply | Op::Divide, [x, y])
+            if matches!(x, Value::LinCombo(_)) || matches!(y, Value::LinCombo(_)) =>
+        {
+            super::LinCombo::combine(op, x, y, line, m)?
         }
         (Op::Add | Op::Subtract | Op::Multiply | Op::Divide, [x, y])
             if matches!(x, Value::VarExp(_)) || matches!(y, Value::VarExp(_)) =>

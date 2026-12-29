@@ -116,7 +116,10 @@ impl Factored {
             den: Vec::new(),
             guards: Vec::new(),
             invalid: false,
-            exact: !matches!(item, Item::Log(_)),
+            exact: !matches!(
+                item,
+                Item::Log(l) if matches!(l.as_ref(), super::super::logarithm::Log::Prod(_))
+            ),
         })
     }
 
@@ -252,10 +255,7 @@ impl Factored {
         if let Some(diff) = Self::try_add_sub(cover, op::SUB, a, d, b)? {
             return diff.cuts(cover, b);
         }
-        // Comparing two non-zero items involving Factored: only exact constant-zero RHS supported.
         let _ = (Fraction::constant(Q::zero()), op::MUL);
-        Err(Error::Unsupported(
-            "factored exponential comparison requires a zero side",
-        ))
+        super::LinCombo::compare(cover, a, d, b)
     }
 }

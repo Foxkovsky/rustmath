@@ -5,7 +5,7 @@ use super::alg::{
     affine_relation, alg_binary, alg_constant_value, alg_defined_mask, alg_scale, copy_alg,
     intersect_valid, is_exp_operand, strict_const, zero_alg,
 };
-use super::align::{align_ratios, align_scales_for_add};
+use super::align::{add_diff_base_rat_shift, align_ratios, align_scales_for_add};
 use super::poly::{
     MAX_ALIGN_SCALE, MAX_EXP_DEG, parse_affine_align, poly_deg, primitive_base, push_guard,
     rat_pow_checked,
@@ -39,10 +39,11 @@ pub(super) fn combine(
                 op, lhs, rhs, line, m,
             )?)));
         }
-        if matches!(op, Op::Add | Op::Subtract)
-            && let Some(f) = Factored::try_add_sub(op, lhs, rhs, line, m)?
-        {
-            return Ok(Value::Factored(Box::new(f)));
+        if matches!(op, Op::Add | Op::Subtract) {
+            if let Some(f) = Factored::try_add_sub(op, lhs, rhs, line, m)? {
+                return Ok(Value::Factored(Box::new(f)));
+            }
+            return super::LinCombo::combine(op, lhs, rhs, line, m);
         }
         return Err(CertError::UnsupportedOperator);
     }
@@ -74,10 +75,11 @@ pub(super) fn combine(
             op, lhs, rhs, line, m,
         )?)));
     }
-    if matches!(op, Op::Add | Op::Subtract)
-        && let Some(f) = Factored::try_add_sub(op, lhs, rhs, line, m)?
-    {
-        return Ok(Value::Factored(Box::new(f)));
+    if matches!(op, Op::Add | Op::Subtract) {
+        if let Some(f) = Factored::try_add_sub(op, lhs, rhs, line, m)? {
+            return Ok(Value::Factored(Box::new(f)));
+        }
+        return super::LinCombo::combine(op, lhs, rhs, line, m);
     }
     Err(CertError::UnsupportedOperator)
 }
@@ -322,7 +324,7 @@ fn add_diff_base_monomials(
         return Ok(None);
     };
     let Some((u, v, beta_int)) = parse_affine_align(&alpha, &beta) else {
-        return Ok(None);
+        return add_diff_base_rat_shift(c1, c2, lhs, rhs, &alpha, &beta, valid, line, m);
     };
     let (Some(s1), Some(s2), Some(cb)) = (
         rat_pow_checked(&lhs.scale_base, i64::from(v), m)?,

@@ -77,7 +77,10 @@ impl Factored {
             den: Vec::new(),
             guards: Vec::new(),
             valid: vec![true; line.len()],
-            exact: !matches!(v, Value::Log(_)),
+            exact: !matches!(
+                v,
+                Value::Log(l) if matches!(l.as_ref(), super::super::logarithm::Log::Prod(_))
+            ),
         })
     }
 
@@ -268,7 +271,7 @@ impl Factored {
             }
             return Ok(out);
         } else {
-            return Err(CertError::UnsupportedOperator);
+            return super::LinCombo::compare_values(a, b, line, m);
         };
         let signs = f.signs(line, m)?;
         m.pay(line.len(), line.len().saturating_mul(8))?;

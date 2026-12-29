@@ -4,7 +4,7 @@ use super::alg::{
     affine_relation, alg_binary, alg_constant_value, alg_domain_cuts, alg_scale, copy_alg,
     is_exp_operand, strict_const, zero_alg,
 };
-use super::align::{align_ratios, align_scales_for_add};
+use super::align::{add_diff_base_rat_shift, align_ratios, align_scales_for_add};
 use super::poly::{
     MAX_ALIGN_SCALE, MAX_EXP_DEG, parse_affine_align, primitive_base, push_guard, rat_pow_checked,
 };
@@ -24,10 +24,11 @@ pub(super) fn combine(
                 name, lhs, rhs, b,
             )?)));
         }
-        if matches!(name, op::ADD | op::SUB)
-            && let Some(f) = Factored::try_add_sub(cover, name, lhs, rhs, b)?
-        {
-            return Ok(Item::Factored(Box::new(f)));
+        if matches!(name, op::ADD | op::SUB) {
+            if let Some(f) = Factored::try_add_sub(cover, name, lhs, rhs, b)? {
+                return Ok(Item::Factored(Box::new(f)));
+            }
+            return super::LinCombo::combine(cover, name, lhs, rhs, b);
         }
         return Err(Error::Unsupported("cannot add factored exponential terms"));
     }
@@ -59,10 +60,11 @@ pub(super) fn combine(
             name, lhs, rhs, b,
         )?)));
     }
-    if matches!(name, op::ADD | op::SUB)
-        && let Some(f) = Factored::try_add_sub(cover, name, lhs, rhs, b)?
-    {
-        return Ok(Item::Factored(Box::new(f)));
+    if matches!(name, op::ADD | op::SUB) {
+        if let Some(f) = Factored::try_add_sub(cover, name, lhs, rhs, b)? {
+            return Ok(Item::Factored(Box::new(f)));
+        }
+        return super::LinCombo::combine(cover, name, lhs, rhs, b);
     }
     Err(Error::Unsupported("incompatible exponential operands"))
 }
@@ -316,7 +318,7 @@ fn add_diff_base_monomials(
         return Ok(None);
     };
     let Some((u, v, beta_int)) = parse_affine_align(&alpha, &beta) else {
-        return Ok(None);
+        return add_diff_base_rat_shift(cover, c1, c2, lhs, rhs, &alpha, &beta, invalid, b);
     };
     let (Some(s1), Some(s2), Some(cb)) = (
         rat_pow_checked(&lhs.scale_base, i64::from(v), b)?,
