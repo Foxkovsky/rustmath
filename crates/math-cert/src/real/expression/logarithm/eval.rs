@@ -2,7 +2,7 @@
 //! collapse for `LogRat` in `math-cert`.
 use super::super::exp::alg::{
     alg_binary, alg_defined_mask, alg_scale, const_alg, intersect_valid, is_algebraic,
-    value_defined,
+    is_exp_operand, value_defined,
 };
 use super::super::{CertError, Meter, Op, Q, Result, Scalar, SignDomain, Value};
 use super::poly::{MAX_LOG_MERGE_EXP, base_pow_checked, factor_log_poly, reduced_rat};
@@ -41,7 +41,9 @@ impl LogRat {
         let Some(lcm_d) = (u64::from(ed) / u64::from(ed.gcd(sd))).checked_mul(u64::from(sd)) else {
             return Ok(None);
         };
-        if en.unsigned_abs() > MAX_LOG_MERGE_EXP as u64
+        let nested = !is_algebraic(&self.arg_num) || !is_algebraic(&self.arg_den);
+        if (nested && (ed > 1 || sd > 1))
+            || en.unsigned_abs() > MAX_LOG_MERGE_EXP as u64
             || ed > MAX_LOG_MERGE_EXP as u32
             || sn.unsigned_abs() > MAX_LOG_MERGE_EXP as u64
             || sd > 8
@@ -254,7 +256,7 @@ impl LogRat {
     }
 }
 
-fn apply_valid_mask_alg(val: Value, mask: &[bool], m: &mut Meter<'_>) -> Result<Value> {
+pub(super) fn apply_valid_mask_alg(val: Value, mask: &[bool], m: &mut Meter<'_>) -> Result<Value> {
     m.pay(mask.len(), 0)?;
     let apply = |dst: &mut [bool]| {
         for (v, &ok) in dst.iter_mut().zip(mask) {
@@ -282,6 +284,10 @@ fn apply_valid_mask_alg(val: Value, mask: &[bool], m: &mut Meter<'_>) -> Result<
             apply(&mut e.valid);
             Value::Exp(e)
         }
+        Value::Log(mut l) => {
+            l.apply_mask(mask, m)?;
+            Value::Log(l)
+        }
         _ => return Err(CertError::UnsupportedOperator),
     })
 }
@@ -298,7 +304,7 @@ pub(in crate::real::expression) fn try_const_base_power(
     match classify_const_base(base, m)? {
         ConstBaseKind::Invalid => Err(CertError::UnsupportedOperator),
         ConstBaseKind::One => {
-            if is_algebraic(exponent) || matches!(exponent, Value::Log(_)) {
+            if is_exp_operand(exponent) || matches!(exponent, Value::Log(_)) {
                 let b_def = alg_defined_mask(base, line, m)?;
                 let e_def = value_defined(exponent, line, m)?;
                 let valid = intersect_valid(&b_def, &e_def, m)?;
@@ -311,13 +317,13 @@ pub(in crate::real::expression) fn try_const_base_power(
             Ok(None)
         }
         ConstBaseKind::PrimPower(r, p, q) => {
-            if let Value::Log(lg) = exponent {
-                return match lg.as_ref() {
-                    super::Log::Rat(lr) => lr.try_exp_collapse(base, &r, p, q, line, m),
-                    super::Log::Prod(_) => Ok(None),
-                };
+            if let Value::Log(lg) = exponent
+                && let super::Log::Rat(lr) = lg.as_ref()
+                && let Some(res) = lr.try_exp_collapse(base, &r, p, q, line, m)?
+            {
+                return Ok(Some(res));
             }
-            if !is_algebraic(exponent) {
+            if !is_exp_operand(exponent) {
                 return Ok(None);
             }
             let b_def = alg_defined_mask(base, line, m)?;

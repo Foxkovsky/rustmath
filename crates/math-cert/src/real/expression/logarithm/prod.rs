@@ -1,6 +1,6 @@
 //! Legacy multiplicative `LogProd` fallback and primitive rational root
 //! decomposition in `math-cert`.
-use super::super::exp::alg::{plain_const_with_mask, strict_const};
+use super::super::exp::alg::{is_algebraic, plain_const_with_mask, strict_const};
 use super::super::{
     CertError, Meter, Op, OrderingCell, Q, Result, Scalar, SignDomain, Value, constant,
 };
@@ -19,6 +19,8 @@ pub(in crate::real::expression) fn copy_algebraic(x: &Value, m: &mut Meter<'_>) 
         Value::Scalar(s) => Ok(Value::Scalar(s.duplicate(m)?)),
         Value::SameBase(sb) => Ok(Value::SameBase(Box::new(sb.duplicate(m)?))),
         Value::Radical(r) => Ok(Value::Radical(Box::new(r.duplicate(m)?))),
+        Value::Exp(e) => Ok(Value::Exp(Box::new(e.duplicate(m)?))),
+        Value::Log(l) => Ok(Value::Log(Box::new(l.duplicate(m)?))),
         _ => Err(CertError::UnsupportedOperator),
     }
 }
@@ -179,7 +181,11 @@ impl LogProd {
     }
 
     fn from_rat(r: &LogRat, line: &dyn SignDomain, m: &mut Meter<'_>) -> Result<Option<Self>> {
-        if !strict_const(&r.arg_den, m)?.is_some_and(|q| q == Q::one()) {
+        if !is_algebraic(&r.arg_num)
+            || !is_algebraic(&r.arg_den)
+            || matches!(&r.base, LogBase::Alg(x) if !is_algebraic(x))
+            || !strict_const(&r.arg_den, m)?.is_some_and(|q| q == Q::one())
+        {
             return Ok(None);
         }
         let base_val = match &r.base {

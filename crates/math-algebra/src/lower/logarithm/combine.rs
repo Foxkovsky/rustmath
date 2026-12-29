@@ -1,8 +1,8 @@
 //! Affine argument alignment, linear sum merging, and rational binary
 //! combination for `LogRat` in `math-algebra`.
 use super::super::exp::alg::{
-    alg_binary, alg_constant_value, alg_domain_cuts, alg_scale, const_alg, is_algebraic,
-    plain_const_value,
+    MAX_NEST_DEPTH, alg_binary, alg_constant_value, alg_domain_cuts, alg_scale, const_alg,
+    copy_alg, is_algebraic, is_exp_operand, is_log_operand, nest_depth, plain_const_value,
 };
 use super::super::exp::poly::exact_log_int;
 use super::super::{Budget, Cover, Error, Form, Item, Poly, Q, Result};
@@ -18,6 +18,57 @@ fn plain_deg_diff(n: &Item, d: &Item) -> Option<i64> {
     let dn = fn_.numerator().degree()? as i64 - fn_.denominator().degree()? as i64;
     let dd = fd.numerator().degree()? as i64 - fd.denominator().degree()? as i64;
     Some(dn - dd)
+}
+
+fn match_align_gamma(
+    cover: &mut Cover,
+    ratio: &Item,
+    p: i64,
+    q: u32,
+    prim: Option<&Q>,
+    b: &mut Budget,
+) -> Result<Option<(i64, i64, u32)>> {
+    if let Some(gamma) = alg_constant_value(ratio, b)? {
+        if !gamma.sign().is_gt() {
+            return Ok(None);
+        }
+        if gamma.is_one() {
+            return Ok(Some((p, 0, q)));
+        }
+        if let Some(r) = prim
+            && let Some(k) = exact_log_int(&gamma, r, b)?
+            && k.unsigned_abs() <= MAX_LOG_MERGE_EXP as u64
+        {
+            return Ok(Some((p, k, q)));
+        }
+        return Ok(None);
+    }
+    if let Some(r) = prim
+        && let ConstBaseKind::PrimPower(rg, pg, qg) = classify_const_base(ratio, b)?
+        && rg == *r
+        && pg.unsigned_abs() <= MAX_LOG_MERGE_EXP as u64
+        && let Some(q_new) = q.checked_mul(qg)
+        && let Some(p_new) = p.checked_mul(i64::from(qg))
+        && q_new <= MAX_LOG_MERGE_EXP as u32
+        && p_new.unsigned_abs() <= MAX_LOG_MERGE_EXP as u64
+    {
+        return Ok(Some((p_new, pg, q_new)));
+    }
+    if let Some(r) = prim
+        && matches!(ratio, Item::Quadratic(_))
+        && let Ok(sq) = alg_binary(cover, op::MUL, ratio, ratio, b)
+        && let Some(gamma_sq) = alg_constant_value(&sq, b)?
+        && gamma_sq.sign().is_gt()
+        && let Some(k_sq) = exact_log_int(&gamma_sq, r, b)?
+        && k_sq.unsigned_abs() <= MAX_LOG_MERGE_EXP as u64
+        && let Some(q_new) = q.checked_mul(2)
+        && let Some(p_new) = p.checked_mul(2)
+        && q_new <= MAX_LOG_MERGE_EXP as u32
+        && p_new.unsigned_abs() <= MAX_LOG_MERGE_EXP as u64
+    {
+        return Ok(Some((p_new, k_sq, q_new)));
+    }
+    Ok(None)
 }
 
 fn check_align_ratio(
@@ -38,31 +89,33 @@ fn check_align_ratio(
     ) else {
         return Ok(None);
     };
-    let (Ok(num_side), Ok(den_side)) = (
-        alg_binary(cover, op::MUL, &n1q, if p > 0 { &d2p } else { &n2p }, b),
-        alg_binary(cover, op::MUL, &d1q, if p > 0 { &n2p } else { &d2p }, b),
-    ) else {
-        return Ok(None);
-    };
-    let Ok(ratio) = alg_binary(cover, op::DIV, &num_side, &den_side, b) else {
-        return Ok(None);
-    };
-    let Some(gamma) = alg_constant_value(&ratio, b)? else {
-        return Ok(None);
-    };
-    if !gamma.sign().is_gt() {
-        return Ok(None);
-    }
-    if gamma.is_one() {
-        return Ok(Some((p, 0, q)));
-    }
-    if let Some(r) = prim
-        && let Some(k) = exact_log_int(&gamma, r, b)?
-        && k.unsigned_abs() <= MAX_LOG_MERGE_EXP as u64
+    let ratio = if p > 0
+        && let Ok(r1) = alg_binary(cover, op::DIV, &n1q, &n2p, b)
+        && let Ok(r2) = alg_binary(cover, op::DIV, &d2p, &d1q, b)
+        && let Ok(prod) = alg_binary(cover, op::MUL, &r1, &r2, b)
+        && alg_constant_value(&prod, b)?.is_some()
     {
-        return Ok(Some((p, k, q)));
-    }
-    Ok(None)
+        prod
+    } else if p < 0
+        && let Ok(r1) = alg_binary(cover, op::DIV, &n1q, &d2p, b)
+        && let Ok(r2) = alg_binary(cover, op::DIV, &n2p, &d1q, b)
+        && let Ok(prod) = alg_binary(cover, op::MUL, &r1, &r2, b)
+        && alg_constant_value(&prod, b)?.is_some()
+    {
+        prod
+    } else {
+        let (Ok(num_side), Ok(den_side)) = (
+            alg_binary(cover, op::MUL, &n1q, if p > 0 { &d2p } else { &n2p }, b),
+            alg_binary(cover, op::MUL, &d1q, if p > 0 { &n2p } else { &d2p }, b),
+        ) else {
+            return Ok(None);
+        };
+        let Ok(r) = alg_binary(cover, op::DIV, &num_side, &den_side, b) else {
+            return Ok(None);
+        };
+        r
+    };
+    match_align_gamma(cover, &ratio, p, q, prim, b)
 }
 
 fn linear_merge_exponents(a1: &Q, a2: &Q) -> Option<(i64, i64, i64, u64)> {
@@ -90,12 +143,16 @@ impl LogRat {
     ) -> Result<Option<(i64, i64, u32)>> {
         let deg1 = plain_deg_diff(&lhs.arg_num, &lhs.arg_den);
         let deg2 = plain_deg_diff(&rhs.arg_num, &rhs.arg_den);
-        let has_quad = [&lhs.arg_num, &lhs.arg_den, &rhs.arg_num, &rhs.arg_den]
+        let tight = [&lhs.arg_num, &lhs.arg_den, &rhs.arg_num, &rhs.arg_den]
             .into_iter()
-            .any(|x| matches!(x.as_ref(), Item::Quadratic(_)));
+            .any(|x| match x.as_ref() {
+                Item::Quadratic(_) | Item::Log(_) => true,
+                Item::Exp(e) => e.num.degree().unwrap_or(0) > 2 || e.den.degree().unwrap_or(0) > 2,
+                _ => false,
+            });
         let max_exp = if deg1.is_some() && deg2.is_some() {
             MAX_LOG_ALIGN_EXP
-        } else if has_quad {
+        } else if tight {
             1
         } else {
             2
@@ -168,6 +225,9 @@ impl LogRat {
         let (r_num, r_den) = raise_pair(cover, rhs, e2, b)?;
         let arg_num = alg_binary(cover, op::MUL, &l_num, &r_num, b)?;
         let arg_den = alg_binary(cover, op::MUL, &l_den, &r_den, b)?;
+        if !is_log_operand(&arg_num) || !is_log_operand(&arg_den) {
+            return Ok(None);
+        }
         let scale = Q::ratio(g_i64, lcm_d as i64)?;
         Ok(Some(
             Self {
@@ -304,16 +364,17 @@ impl LogRat {
                 let super::Log::Rat(ra) = la.as_ref() else {
                     return Ok(None);
                 };
-                let Some(c) = plain_const_value(other, b)? else {
-                    return Ok(None);
-                };
-                alg_domain_cuts(cover, other, b)?;
-                let rc = ra.constant_like(c, b)?;
-                if matches!(a, Item::Log(_)) {
-                    Self::combine_two(cover, op_name, ra, &rc, b)
-                } else {
-                    Self::combine_two(cover, op_name, &rc, ra, b)
+                let log_on_left = matches!(a, Item::Log(_));
+                if let Some(c) = plain_const_value(other, b)? {
+                    alg_domain_cuts(cover, other, b)?;
+                    let rc = ra.constant_like(c, b)?;
+                    return if log_on_left {
+                        Self::combine_two(cover, op_name, ra, &rc, b)
+                    } else {
+                        Self::combine_two(cover, op_name, &rc, ra, b)
+                    };
                 }
+                lift_alg_add(cover, op_name, ra, other, log_on_left, b)
             }
             _ => Ok(None),
         }
@@ -332,20 +393,20 @@ pub(in crate::lower) fn try_const_base_power(
     match classify_const_base(base, b)? {
         ConstBaseKind::Invalid => Err(Error::Unsupported("non-positive exponential base")),
         ConstBaseKind::One => {
-            if is_algebraic(exponent) || matches!(exponent, Item::Log(_)) {
+            if is_exp_operand(exponent) || matches!(exponent, Item::Log(_)) {
                 let one = const_alg(Q::one());
                 return Ok(Some(cover.require(&one, &[base, exponent], b)?));
             }
             Ok(None)
         }
         ConstBaseKind::PrimPower(r, p, q) => {
-            if let Item::Log(lg) = exponent {
-                return match lg.as_ref() {
-                    super::Log::Rat(lr) => lr.try_exp_collapse(cover, base, &r, p, q, b),
-                    super::Log::Prod(_) => Ok(None),
-                };
+            if let Item::Log(lg) = exponent
+                && let super::Log::Rat(lr) = lg.as_ref()
+                && let Some(res) = lr.try_exp_collapse(cover, base, &r, p, q, b)?
+            {
+                return Ok(Some(res));
             }
-            if !is_algebraic(exponent) {
+            if !is_exp_operand(exponent) {
                 return Ok(None);
             }
             alg_domain_cuts(cover, base, b)?;
@@ -357,4 +418,73 @@ pub(in crate::lower) fn try_const_base_power(
         }
         ConstBaseKind::Other => Ok(None),
     }
+}
+
+fn lift_alg_add(
+    cover: &mut Cover,
+    op_name: &str,
+    ra: &LogRat,
+    other: &Item,
+    log_on_left: bool,
+    b: &mut Budget,
+) -> Result<Option<LogRat>> {
+    if !matches!(op_name, op::ADD | op::SUB) || ra.invalid || !is_algebraic(other) {
+        return Ok(None);
+    }
+    let LogBase::Prim(r) = &ra.base else {
+        return Ok(None);
+    };
+    let Some((mut a1, mut c1)) = ra.linear_parts() else {
+        return Ok(None);
+    };
+    if a1.is_zero()
+        || nest_depth(&ra.arg_num) >= MAX_NEST_DEPTH - 1
+        || nest_depth(&ra.arg_den) >= MAX_NEST_DEPTH - 1
+    {
+        return Ok(None);
+    }
+    let other_sign = if log_on_left && op_name == op::SUB {
+        -1i64
+    } else {
+        1i64
+    };
+    if !log_on_left && op_name == op::SUB {
+        a1 = a1.neg();
+        c1 = c1.neg();
+    }
+    let eff_scale = Q::from(other_sign).div(&a1, b)?;
+    let num_exp = alg_scale(cover, other, &eff_scale, b)?;
+    let Ok(e_num) = super::super::exp::Exp::from_const_base(cover, r, &num_exp, b) else {
+        return Ok(None);
+    };
+    let (arg_num, arg_den) = if let Ok(prod) = alg_binary(cover, op::MUL, &ra.arg_num, &e_num, b)
+        && is_log_operand(&prod)
+    {
+        (prod, copy_alg(&ra.arg_den, b)?)
+    } else {
+        let den_exp = alg_scale(cover, other, &eff_scale.neg(), b)?;
+        let Ok(e_den) = super::super::exp::Exp::from_const_base(cover, r, &den_exp, b) else {
+            return Ok(None);
+        };
+        let Ok(prod) = alg_binary(cover, op::MUL, &ra.arg_den, &e_den, b) else {
+            return Ok(None);
+        };
+        if !is_log_operand(&prod) {
+            return Ok(None);
+        }
+        (copy_alg(&ra.arg_num, b)?, prod)
+    };
+    alg_domain_cuts(cover, other, b)?;
+    Ok(Some(
+        LogRat {
+            base: ra.base.duplicate(b)?,
+            arg_num: Box::new(arg_num),
+            arg_den: Box::new(arg_den),
+            num: Poly::from_coefficients(vec![c1, a1]),
+            den: Poly::one(),
+            guards: Vec::new(),
+            invalid: false,
+        }
+        .normalize(b)?,
+    ))
 }

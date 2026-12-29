@@ -6,8 +6,8 @@ use super::alg::{
     is_identically_zero, zero_alg,
 };
 use super::poly::{
-    MAX_ALIGN_SCALE, exact_log_int, parse_affine_align, rat_pow_checked, subst_monomial,
-    unit_monomial,
+    MAX_ALIGN_SCALE, MAX_EXP_DEG, MAX_SHIFT, exact_log_int, parse_affine_align, poly_deg,
+    rat_pow_checked, subst_monomial, unit_monomial,
 };
 use crate::poly_q;
 
@@ -213,7 +213,83 @@ pub(super) fn align_scales_for_add(
     if lhs.ratio_base == Q::one() || rhs.scale_base == Q::one() || lhs.scale_base == Q::one() {
         return Ok(false);
     }
+    if align_scale_diff(lhs, rhs, line, m)? {
+        return Ok(true);
+    }
     align_homogeneous_scales(lhs, rhs, line, m)
+}
+
+fn scale_diff_fits(lhs: &Exp, rhs: &Exp, v: usize, mag: usize, u_pos: bool) -> bool {
+    let fits_scaled = |p: &[Q], extra: usize| {
+        poly_deg(p)
+            .checked_mul(v)
+            .and_then(|d| d.checked_add(extra))
+            .is_some_and(|d| d <= MAX_EXP_DEG)
+    };
+    let check_all = |e: &Exp, num_extra: usize, den_extra: usize| {
+        fits_scaled(&e.num, num_extra)
+            && fits_scaled(&e.den, den_extra)
+            && e.guards.iter().all(|g| fits_scaled(g, 0))
+    };
+    check_all(lhs, 0, 0)
+        && check_all(
+            rhs,
+            if u_pos { mag } else { 0 },
+            if u_pos { 0 } else { mag },
+        )
+}
+
+fn align_scale_diff(
+    lhs: &mut Exp,
+    rhs: &mut Exp,
+    line: &dyn SignDomain,
+    m: &mut Meter<'_>,
+) -> Result<bool> {
+    if lhs.scale_base != rhs.scale_base || lhs.ratio_base != rhs.ratio_base {
+        return Ok(false);
+    }
+    let Some(k) = exact_log_int(&lhs.scale_base, &lhs.ratio_base, m)? else {
+        return Ok(false);
+    };
+    let Ok(diff) = alg_binary(Op::Subtract, &rhs.scale_exp, &lhs.scale_exp, line, m) else {
+        return Ok(false);
+    };
+    let Some((alpha, beta)) = affine_relation(&lhs.ratio_exp, &diff, line, m)? else {
+        return Ok(false);
+    };
+    let bits = m.bits();
+    let kq = Q::from_pair(k, 1, bits)?;
+    let prod_alpha = alpha.checked_mul(&kq, bits)?;
+    let prod_beta = beta.checked_mul(&kq, bits)?;
+    let Some((u, v, beta_int)) = parse_affine_align(&prod_alpha, &prod_beta) else {
+        return Ok(false);
+    };
+    if u == 0 || beta_int.unsigned_abs() > MAX_SHIFT as u64 {
+        return Ok(false);
+    }
+    let mag = u.unsigned_abs() as usize;
+    if !scale_diff_fits(lhs, rhs, v as usize, mag, u > 0) {
+        return Ok(false);
+    }
+    let Some(c_shift) = rat_pow_checked(&lhs.ratio_base, beta_int, m)? else {
+        return Ok(false);
+    };
+    let l_def = alg_defined_mask(&lhs.scale_exp, line, m)?;
+    let r_def = alg_defined_mask(&rhs.scale_exp, line, m)?;
+    lhs.valid = intersect_valid(&lhs.valid, &l_def, m)?;
+    rhs.valid = intersect_valid(&rhs.valid, &r_def, m)?;
+    if v > 1 {
+        rescale_ratio(lhs, v, line, m)?;
+        rescale_ratio(rhs, v, line, m)?;
+    }
+    rhs.num = poly_q::poly_scale(&c_shift, &rhs.num, bits)?;
+    if u > 0 {
+        rhs.num = m.product(&rhs.num, &unit_monomial(mag))?;
+    } else {
+        rhs.den = m.product(&rhs.den, &unit_monomial(mag))?;
+    }
+    *rhs.scale_exp = copy_alg(&lhs.scale_exp, m)?;
+    Ok(true)
 }
 
 fn align_homogeneous_scales(

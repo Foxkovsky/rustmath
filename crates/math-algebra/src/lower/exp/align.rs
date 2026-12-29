@@ -1,13 +1,13 @@
 //! Ratio and scale alignment helpers for `Exp` in `math-algebra`.
-use super::super::{Budget, Cover, Error, Q, Result};
+use super::super::{Budget, Cover, Error, Poly, Q, Result};
 use super::Exp;
 use super::alg::{
     affine_relation, alg_binary, alg_domain_cuts, alg_scale, copy_alg, poly_is_const_zero_item,
     zero_alg,
 };
 use super::poly::{
-    MAX_ALIGN_SCALE, exact_log_int, parse_affine_align, rat_pow_checked, subst_monomial,
-    unit_monomial,
+    MAX_ALIGN_SCALE, MAX_EXP_DEG, MAX_SHIFT, exact_log_int, parse_affine_align, rat_pow_checked,
+    subst_monomial, unit_monomial,
 };
 use math_kernel::op;
 
@@ -191,7 +191,80 @@ pub(super) fn align_scales_for_add(
     if lhs.ratio_base.is_one() || rhs.scale_base.is_one() || lhs.scale_base.is_one() {
         return Ok(false);
     }
+    if align_scale_diff(cover, lhs, rhs, b)? {
+        return Ok(true);
+    }
     align_homogeneous_scales(cover, lhs, rhs, b)
+}
+
+fn scale_diff_fits(lhs: &Exp, rhs: &Exp, v: usize, mag: usize, u_pos: bool) -> bool {
+    let fits_scaled = |p: &Poly, extra: usize| {
+        p.degree()
+            .unwrap_or(0)
+            .checked_mul(v)
+            .and_then(|d| d.checked_add(extra))
+            .is_some_and(|d| d <= MAX_EXP_DEG)
+    };
+    let check_all = |e: &Exp, num_extra: usize, den_extra: usize| {
+        fits_scaled(&e.num, num_extra)
+            && fits_scaled(&e.den, den_extra)
+            && e.guards.iter().all(|g| fits_scaled(g, 0))
+    };
+    check_all(lhs, 0, 0)
+        && check_all(
+            rhs,
+            if u_pos { mag } else { 0 },
+            if u_pos { 0 } else { mag },
+        )
+}
+
+fn align_scale_diff(
+    cover: &mut Cover,
+    lhs: &mut Exp,
+    rhs: &mut Exp,
+    b: &mut Budget,
+) -> Result<bool> {
+    if lhs.scale_base != rhs.scale_base || lhs.ratio_base != rhs.ratio_base {
+        return Ok(false);
+    }
+    let Some(k) = exact_log_int(&lhs.scale_base, &lhs.ratio_base, b)? else {
+        return Ok(false);
+    };
+    let Ok(diff) = alg_binary(cover, op::SUB, &rhs.scale_exp, &lhs.scale_exp, b) else {
+        return Ok(false);
+    };
+    let Some((alpha, beta)) = affine_relation(cover, &lhs.ratio_exp, &diff, b)? else {
+        return Ok(false);
+    };
+    let prod_alpha = alpha.mul(&Q::from(k), b)?;
+    let prod_beta = beta.mul(&Q::from(k), b)?;
+    let Some((u, v, beta_int)) = parse_affine_align(&prod_alpha, &prod_beta) else {
+        return Ok(false);
+    };
+    if u == 0 || beta_int.unsigned_abs() > MAX_SHIFT as u64 {
+        return Ok(false);
+    }
+    let mag = u.unsigned_abs() as usize;
+    if !scale_diff_fits(lhs, rhs, v as usize, mag, u > 0) {
+        return Ok(false);
+    }
+    let Some(c_shift) = rat_pow_checked(&lhs.ratio_base, beta_int, b)? else {
+        return Ok(false);
+    };
+    alg_domain_cuts(cover, &lhs.scale_exp, b)?;
+    alg_domain_cuts(cover, &rhs.scale_exp, b)?;
+    if v > 1 {
+        rescale_ratio(cover, lhs, v, b)?;
+        rescale_ratio(cover, rhs, v, b)?;
+    }
+    rhs.num = rhs.num.scale(&c_shift, b)?;
+    if u > 0 {
+        rhs.num = rhs.num.mul(&unit_monomial(mag), b)?;
+    } else {
+        rhs.den = rhs.den.mul(&unit_monomial(mag), b)?;
+    }
+    *rhs.scale_exp = copy_alg(&lhs.scale_exp, b)?;
+    Ok(true)
 }
 
 fn align_homogeneous_scales(

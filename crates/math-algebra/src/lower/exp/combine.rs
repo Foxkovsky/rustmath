@@ -2,7 +2,7 @@
 use super::super::{Budget, Cover, Error, Item, Poly, Q, Result};
 use super::alg::{
     affine_relation, alg_binary, alg_constant_value, alg_domain_cuts, alg_scale, copy_alg,
-    strict_const, zero_alg,
+    is_exp_operand, strict_const, zero_alg,
 };
 use super::align::{align_ratios, align_scales_for_add};
 use super::poly::{
@@ -133,6 +133,9 @@ pub(super) fn combine_monomial_mul_div(
             lhs.scale_exp = Box::new(zero_alg());
             lhs.num = Poly::constant(coeff.mul(&shift, b)?);
             return Ok(Some(lhs.normalize(cover, b)?));
+        }
+        if !is_exp_operand(&next_exp) {
+            return Ok(None);
         }
         lhs.scale_exp = Box::new(next_exp);
         lhs.num = Poly::constant(coeff);
@@ -281,6 +284,9 @@ fn add_same_base_monomials(
             }
             .normalize(cover, b)?,
         ));
+    }
+    if !is_exp_operand(&delta) {
+        return Ok(None);
     }
     Ok(Some(
         Exp {

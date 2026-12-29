@@ -2,6 +2,7 @@
 //! commensurable `a^{c_0 + k*log_r(N/D)}` collapse in `math-algebra`.
 use super::super::exp::alg::{
     alg_binary, alg_constant_value, alg_domain_cuts, alg_scale, const_alg, copy_alg, is_algebraic,
+    is_log_operand,
 };
 use super::super::exp::factored_add::scalar_const_power;
 use super::super::exp::poly::{primitive_base, rat_pow_checked};
@@ -45,13 +46,13 @@ impl LogBase {
 
 #[derive(Debug)]
 pub(in crate::lower) struct LogRat {
-    pub(super) base: LogBase,
-    pub(super) arg_num: Box<Item>,
-    pub(super) arg_den: Box<Item>,
-    pub(super) num: Poly,
-    pub(super) den: Poly,
+    pub(in crate::lower) base: LogBase,
+    pub(in crate::lower) arg_num: Box<Item>,
+    pub(in crate::lower) arg_den: Box<Item>,
+    pub(in crate::lower) num: Poly,
+    pub(in crate::lower) den: Poly,
     pub(super) guards: Vec<Poly>,
-    pub(super) invalid: bool,
+    pub(in crate::lower) invalid: bool,
 }
 
 pub(in crate::lower) enum ConstBaseKind {
@@ -90,7 +91,7 @@ pub(super) fn alg_int_pow(cover: &mut Cover, x: &Item, exp: u32, b: &mut Budget)
     if exp == 1 {
         return copy_alg(x, b);
     }
-    cover.raise(x, &Q::from(i64::from(exp)), b)
+    cover.power(x, &const_alg(Q::from(i64::from(exp))), b)
 }
 
 fn one_alg() -> Item {
@@ -129,7 +130,7 @@ impl LogRat {
         base: Option<&Item>,
         b: &mut Budget,
     ) -> Result<Item> {
-        if !is_algebraic(arg) || base.is_some_and(|x| !is_algebraic(x)) {
+        if !is_log_operand(arg) || base.is_some_and(|x| !is_log_operand(x)) {
             return Err(Error::Unsupported("logarithms require algebraic operands"));
         }
         cover.needs_sign_domain = true;
@@ -207,6 +208,11 @@ impl LogRat {
                 cover.require(&c, &[arg, base_item], b)
             }
             (ConstBaseKind::PrimPower(r, pb, qb), _) => {
+                if let Some(res) =
+                    super::try_collapse_exp_arg(cover, arg, base_item, r, *pb, *qb, b)?
+                {
+                    return Ok(res);
+                }
                 let scale = Q::ratio(i64::from(*qb), *pb)?;
                 Ok(Self::atom(
                     LogBase::Prim(r.clone()),
@@ -387,7 +393,9 @@ impl LogRat {
         let Some(lcm_d) = (u64::from(ed) / u64::from(ed.gcd(sd))).checked_mul(u64::from(sd)) else {
             return Ok(None);
         };
-        if en.unsigned_abs() > MAX_LOG_MERGE_EXP as u64
+        let nested = !is_algebraic(&self.arg_num) || !is_algebraic(&self.arg_den);
+        if (nested && (ed > 1 || sd > 1))
+            || en.unsigned_abs() > MAX_LOG_MERGE_EXP as u64
             || ed > MAX_LOG_MERGE_EXP as u32
             || sn.unsigned_abs() > MAX_LOG_MERGE_EXP as u64
             || sd > 8
@@ -409,7 +417,7 @@ impl LogRat {
             return Ok(Some(coeff_item));
         }
         let u = alg_binary(cover, op::DIV, &self.arg_num, &self.arg_den, b)?;
-        let u_pow = cover.raise(&u, &eff_k, b)?;
+        let u_pow = cover.power(&u, &const_alg(eff_k), b)?;
         let prod = alg_binary(cover, op::MUL, &coeff_item, &u_pow, b)?;
         Ok(Some(prod))
     }

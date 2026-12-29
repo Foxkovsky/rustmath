@@ -11,7 +11,7 @@ mod rat;
 pub(super) use eval::try_const_base_power;
 use prod::LogProd;
 pub(super) use prod::{copy_algebraic, primitive};
-use rat::{LogBase, LogRat};
+pub(super) use rat::{LogBase, LogRat};
 
 #[derive(Debug)]
 pub(in crate::real) enum Log {

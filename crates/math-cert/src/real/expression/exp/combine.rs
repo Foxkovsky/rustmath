@@ -3,7 +3,7 @@ use super::super::super::arithmetic::constant;
 use super::super::{CertError, Meter, Op, Q, Result, SignDomain, Value};
 use super::alg::{
     affine_relation, alg_binary, alg_constant_value, alg_defined_mask, alg_scale, copy_alg,
-    intersect_valid, strict_const, zero_alg,
+    intersect_valid, is_exp_operand, strict_const, zero_alg,
 };
 use super::align::{align_ratios, align_scales_for_add};
 use super::poly::{
@@ -153,6 +153,9 @@ pub(super) fn combine_monomial_mul_div(
             lhs.num = constant(coeff.checked_mul(&shift, m.bits())?);
             return Ok(Some(lhs.normalize(line, m)?));
         }
+        if !is_exp_operand(&next_exp) {
+            return Ok(None);
+        }
         lhs.scale_exp = Box::new(next_exp);
         lhs.num = constant(coeff);
         return Ok(Some(lhs.normalize(line, m)?));
@@ -291,6 +294,9 @@ fn add_same_base_monomials(
             )
             .normalize(line, m)?,
         ));
+    }
+    if !is_exp_operand(&delta) {
+        return Ok(None);
     }
     Ok(Some(
         make_exp(

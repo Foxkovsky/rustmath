@@ -13,7 +13,7 @@ pub(super) mod poly;
 use crate::poly_q;
 use alg::{
     alg_add_const, alg_binary, alg_defined_mask, alg_scale, copy_alg, intersect_valid,
-    is_algebraic, split_floor_shift, strict_const, value_defined, zero_alg,
+    is_algebraic, is_exp_operand, split_floor_shift, strict_const, value_defined, zero_alg,
 };
 pub(in crate::real) use factored::Factored;
 use poly::{
@@ -108,7 +108,7 @@ impl Exp {
         if let Some(v) = super::logarithm::try_const_base_power(base, exponent, line, m)? {
             return Ok(v);
         }
-        if !is_algebraic(base) || !is_algebraic(exponent) {
+        if !is_algebraic(base) || !is_exp_operand(exponent) {
             return Err(CertError::UnsupportedOperator);
         }
         let Some(q) = strict_const(base, m)? else {
@@ -123,7 +123,7 @@ impl Exp {
         line: &dyn SignDomain,
         m: &mut Meter<'_>,
     ) -> Result<Value> {
-        if q.sign_i8() <= 0 {
+        if q.sign_i8() <= 0 || !is_exp_operand(exponent) {
             return Err(CertError::UnsupportedOperator);
         }
         let exp_def = alg_defined_mask(exponent, line, m)?;
@@ -245,7 +245,7 @@ impl Exp {
             }
             return Err(CertError::UnsupportedOperator);
         }
-        if self.is_monomial() && is_algebraic(exponent) {
+        if self.is_monomial() && is_exp_operand(exponent) {
             return self.monomial_var_power(exponent, line, m);
         }
         Err(CertError::UnsupportedOperator)
@@ -286,6 +286,9 @@ impl Exp {
         let kq = Q::from_pair(k, 1, m.bits())?;
         let shifted = alg_add_const(&self.scale_exp, &kq, line, m)?;
         let prod = alg_binary(Op::Multiply, &shifted, exponent, line, m)?;
+        if !is_exp_operand(&prod) {
+            return Err(CertError::UnsupportedOperator);
+        }
         Ok(Self {
             scale_base: self.scale_base.clone(),
             scale_exp: Box::new(prod),
@@ -410,16 +413,22 @@ impl Exp {
             }
             return Ok((valid, None));
         }
+        let check_nz = |valid: &mut [bool], signs: &[Option<i8>]| -> Result<()> {
+            for (v, &s) in valid.iter_mut().zip(signs) {
+                match (*v, s) {
+                    (true, Some(0)) => *v = false,
+                    (true, None) => return Err(CertError::CompletenessUnproved),
+                    _ => {}
+                }
+            }
+            Ok(())
+        };
         for g in &self.guards {
             let gs = eval_exp_poly(g, &self.ratio_base, &self.ratio_exp, line, m)?;
-            for (v, s) in valid.iter_mut().zip(gs) {
-                *v &= matches!(s, Some(x) if x != 0);
-            }
+            check_nz(&mut valid, &gs)?;
         }
         let ds = eval_exp_poly(&self.den, &self.ratio_base, &self.ratio_exp, line, m)?;
-        for (v, s) in valid.iter_mut().zip(&ds) {
-            *v &= matches!(s, Some(x) if *x != 0);
-        }
+        check_nz(&mut valid, &ds)?;
         Ok((valid, Some(ds)))
     }
 
@@ -467,21 +476,20 @@ impl Exp {
             return Factored::compare_values(a, b, line, m);
         }
         let diff = Self::combine(Op::Subtract, a, b, line, m)?;
-        let l_def = value_defined(a, line, m)?;
-        let r_def = value_defined(b, line, m)?;
+        let (l_def, r_def) = (value_defined(a, line, m)?, value_defined(b, line, m)?);
         let d_signs = diff.signs(line, m)?;
         m.pay(line.len(), line.len().saturating_mul(8))?;
         let mut out = Vec::with_capacity(line.len());
         for i in 0..line.len() {
-            let (l, r) = (l_def[i], r_def[i]);
-            let difference = if l && r {
+            let (left, right) = (l_def[i], r_def[i]);
+            let difference = if left && right {
                 d_signs[i].ok_or(CertError::CompletenessUnproved)?
             } else {
                 0
             };
             out.push(OrderingCell {
-                left: l,
-                right: r,
+                left,
+                right,
                 difference,
             });
         }

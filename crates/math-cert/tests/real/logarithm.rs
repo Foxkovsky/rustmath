@@ -109,3 +109,84 @@ fn log_rat_rejects_multiple_irrational_roots_and_large_levels_fail_closed() {
         Err(CertError::UnsupportedOperator)
     );
 }
+
+#[test]
+fn exp_of_log_and_log_of_exp_reject_missing_domain_and_base_cuts() -> Result {
+    let mut t = vec![x(), n("1"), n("2"), n("3"), n("5")];
+    let neg5 = t.len() as u32;
+    t.push(apply(Op::Negate, &[4]));
+    let half = t.len() as u32;
+    t.push(apply(Op::Divide, &[1, 2]));
+    let xm1 = t.len() as u32;
+    t.push(apply(Op::Subtract, &[0, 1]));
+    let lg = log_base(3, xm1, &mut t);
+    let pw = t.len() as u32;
+    t.push(apply(Op::Power, &[half, lg]));
+    t.push(apply(Op::Greater, &[pw, neg5]));
+    let q = query(Goal::Solve, vec![program(t)]);
+
+    use State::{True, Undefined};
+    assert_eq!(
+        signs(&run(&q, &witness(&["-1", "1"], &["1"]))?),
+        [Undefined, Undefined, True]
+    );
+    assert_eq!(
+        run(&q, &witness(&["1"], &[])),
+        Err(CertError::CompletenessUnproved)
+    );
+
+    let mut t3 = vec![x(), n("2"), n("0")];
+    let l1 = log_base(1, 0, &mut t3);
+    let l2 = log_base(1, l1, &mut t3);
+    let l3 = log_base(1, l2, &mut t3);
+    let l4 = log_base(1, l3, &mut t3);
+    t3.push(apply(Op::Greater, &[l4, 2]));
+    let q3 = query(Goal::Solve, vec![program(t3)]);
+    assert_eq!(
+        run(
+            &q3,
+            &witness(&["0", "-8", "14", "-7", "1"], &["0", "1", "2", "4"])
+        ),
+        Err(CertError::UnsupportedOperator)
+    );
+    Ok(())
+}
+
+#[test]
+fn scale_diff_exp_alignment_replays_and_rejects_dropped_root() -> Result {
+    let mut t = vec![x(), n("4"), n("3"), n("2"), n("1")];
+    let sx = t.len() as u32;
+    t.push(apply(Op::Sqrt, &[0]));
+    let lhs = t.len() as u32;
+    t.push(apply(Op::Power, &[1, 0]));
+    let sxx = t.len() as u32;
+    t.push(apply(Op::Add, &[sx, 0]));
+    let p2 = t.len() as u32;
+    t.push(apply(Op::Power, &[3, sxx]));
+    let m2 = t.len() as u32;
+    t.push(apply(Op::Multiply, &[2, p2]));
+    let op_sx = t.len() as u32;
+    t.push(apply(Op::Add, &[4, sx]));
+    let p4 = t.len() as u32;
+    t.push(apply(Op::Power, &[1, op_sx]));
+    let rhs = t.len() as u32;
+    t.push(apply(Op::Add, &[m2, p4]));
+    t.push(apply(Op::LessEqual, &[lhs, rhs]));
+    let q = query(Goal::Solve, vec![program(t)]);
+
+    use State::{False, True, Undefined};
+    // Basis x(x - 1)(x - 2)(x - 4) = x^4 - 7x^3 + 14x^2 - 8x with points 0, 1, 2, 4.
+    assert_eq!(
+        signs(&run(
+            &q,
+            &witness(&["0", "-8", "14", "-7", "1"], &["0", "1", "2", "4"])
+        )?),
+        [Undefined, True, True, True, True, True, True, True, False]
+    );
+    // Dropping root x = 4 must fail closed.
+    assert_eq!(
+        run(&q, &witness(&["0", "2", "-3", "1"], &["0", "1", "2"])),
+        Err(CertError::CompletenessUnproved)
+    );
+    Ok(())
+}

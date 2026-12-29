@@ -2,12 +2,46 @@
 //! replay in `math-cert`.
 use super::super::super::arithmetic::{P, constant, reduce};
 pub(in crate::real::expression) use super::super::logarithm::copy_algebraic as copy_alg;
+use super::super::logarithm::{Log, LogBase};
 use super::super::{CertError, Form, Meter, Op, Q, Result, Scalar, SignDomain, Value, restrict};
 use super::poly::{MAX_ALIGN_SCALE, MAX_SHIFT, poly_deg};
 use crate::poly_q;
 
+pub(in crate::real::expression) const MAX_NEST_DEPTH: u8 = 3;
+
 pub(in crate::real::expression) fn is_algebraic(v: &Value) -> bool {
     matches!(v, Value::Scalar(_) | Value::SameBase(_) | Value::Radical(_))
+}
+
+pub(in crate::real::expression) fn nest_depth(v: &Value) -> u8 {
+    match v {
+        Value::Scalar(_) | Value::SameBase(_) | Value::Radical(_) => 0,
+        Value::Exp(e) => 1 + nest_depth(&e.scale_exp).max(nest_depth(&e.ratio_exp)),
+        Value::Log(l) => match l.as_ref() {
+            Log::Rat(r) => {
+                let base_d = match &r.base {
+                    LogBase::Alg(x) => nest_depth(x),
+                    _ => 0,
+                };
+                1 + nest_depth(&r.arg_num)
+                    .max(nest_depth(&r.arg_den))
+                    .max(base_d)
+            }
+            Log::Prod(_) => MAX_NEST_DEPTH + 1,
+        },
+        _ => MAX_NEST_DEPTH + 1,
+    }
+}
+
+pub(in crate::real::expression) fn is_exp_operand(v: &Value) -> bool {
+    is_algebraic(v)
+        || (matches!(v, Value::Exp(_))
+            || matches!(v, Value::Log(l) if matches!(l.as_ref(), Log::Rat(_))))
+            && nest_depth(v) < MAX_NEST_DEPTH
+}
+
+pub(in crate::real::expression) fn is_log_operand(v: &Value) -> bool {
+    is_exp_operand(v)
 }
 
 pub(in crate::real::expression) fn const_alg(q: Q, line: &dyn SignDomain) -> Value {
@@ -33,6 +67,8 @@ pub(in crate::real::expression) fn alg_defined_mask(
         Value::Scalar(s) => Ok(s.signs(line, m)?.into_iter().map(|x| x.is_some()).collect()),
         Value::SameBase(sb) => sb.defined_mask(line, m),
         Value::Radical(r) => Ok(r.scale.iter().map(|&s| s != 0).collect()),
+        Value::Exp(e) => e.defined_mask(line, m),
+        Value::Log(l) => l.defined_mask(line, m),
         _ => Err(CertError::UnsupportedOperator),
     }
 }
@@ -91,6 +127,9 @@ pub(in crate::real::expression) fn alg_binary(
     line: &dyn SignDomain,
     m: &mut Meter<'_>,
 ) -> Result<Value> {
+    if matches!(a, Value::Log(_)) || matches!(b, Value::Log(_)) {
+        return super::super::logarithm::Log::binary(op, a, Some(b), line, m);
+    }
     Value::arithmetic(op, &[a, b], line, m)
 }
 
@@ -131,12 +170,34 @@ fn floor_i64(q: &Q, bits: u64) -> Result<Option<i64>> {
     Ok((*q >= lo && *q < hi).then_some(n))
 }
 
-/// Splits integer floor shift `n = floor(p_0)` from a nonconstant polynomial `Scalar`.
+/// Splits integer floor shift `n = floor(c_0)` from a nonconstant polynomial `Scalar`
+/// or a `SameBase` with constant zero-branch value.
 pub(super) fn split_floor_shift(
     v: &Value,
     line: &dyn SignDomain,
     m: &mut Meter<'_>,
 ) -> Result<(Value, i64)> {
+    if let Value::SameBase(sb) = v
+        && let Some(z) = &sb.zero
+        && let Some(n) = floor_i64(z, m.bits())?
+        && n != 0
+        && n.unsigned_abs() <= MAX_SHIFT as u64
+    {
+        let shift = Q::from_pair(-n, 1, m.bits())?;
+        return Ok((alg_add_const(v, &shift, line, m)?, n));
+    }
+    if let Value::Exp(e) = v
+        && e.scale_base == Q::one()
+        && e.den.len() == 1
+        && e.den[0] == Q::one()
+        && e.num.len() > 1
+        && let Some(n) = floor_i64(&e.num[0], m.bits())?
+        && n != 0
+        && n.unsigned_abs() <= MAX_SHIFT as u64
+    {
+        let shift = Q::from_pair(-n, 1, m.bits())?;
+        return Ok((alg_add_const(v, &shift, line, m)?, n));
+    }
     let Value::Scalar(s) = v else {
         return Ok((copy_alg(v, m)?, 0));
     };
@@ -236,7 +297,18 @@ pub(super) fn affine_relation(
         return Ok(Some((a, beta)));
     }
     let bits = m.bits();
-    for (num, den) in [(1, 1), (-1, 1), (2, 1), (-2, 1), (1, 2), (-1, 2)] {
+    for (num, den) in [
+        (1, 1),
+        (-1, 1),
+        (2, 1),
+        (-2, 1),
+        (1, 2),
+        (-1, 2),
+        (3, 1),
+        (-3, 1),
+        (1, 3),
+        (-1, 3),
+    ] {
         let alpha = Q::from_pair(num, den, bits)?;
         let Ok(scaled) = alg_scale(f1, &alpha, line, m) else {
             continue;
@@ -262,6 +334,22 @@ pub(in crate::real::expression) fn alg_constant_value(
         Value::Scalar(_) => Ok(plain_const_with_mask(v, line, m)?.map(|(c, _)| c)),
         Value::SameBase(sb) => sb.constant_rational(m),
         Value::Radical(r) => r.constant_rational(m),
+        Value::Exp(e)
+            if e.scale_base == Q::one()
+                && e.num.len() <= 1
+                && e.den.len() == 1
+                && !e.den[0].is_zero() =>
+        {
+            let num = e.num.first().cloned().unwrap_or_else(Q::zero);
+            Ok(Some(num.checked_div(&e.den[0], m.bits())?))
+        }
+        Value::Log(l) => match l.as_ref() {
+            Log::Rat(r) if r.num.len() <= 1 && r.den.len() == 1 && !r.den[0].is_zero() => {
+                let num = r.num.first().cloned().unwrap_or_else(Q::zero);
+                Ok(Some(num.checked_div(&r.den[0], m.bits())?))
+            }
+            _ => Ok(None),
+        },
         _ => Ok(None),
     }
 }

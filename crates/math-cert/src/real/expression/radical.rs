@@ -1,4 +1,5 @@
 //! Recover signs and partial domains in a tower of real square roots.
+use super::super::arithmetic::reduce;
 use super::tower::{self, DEPTH, Element, HEIGHT, Level, product, signs, sum};
 use super::{CertError, Form, Meter, Op, OrderingCell, Q, Result, Scalar, SignDomain, Value};
 
@@ -60,9 +61,15 @@ impl Radical {
         if self.p.is_empty() {
             return Ok(Some(Q::zero()));
         }
-        if self.p.len() == 1 && self.q.len() == 1 && self.p[0].len() <= 1 && self.q[0].len() == 1 {
-            let num = self.p[0].first().cloned().unwrap_or_else(Q::zero);
-            return Ok(Some(num.checked_div(&self.q[0][0], m.bits())?));
+        if self.p.len() == 1 && self.q.len() == 1 && !self.q[0].is_empty() {
+            if self.p[0].is_empty() {
+                return Ok(Some(Q::zero()));
+            }
+            let (rp, rq) = reduce(&self.p[0], &self.q[0], m)?;
+            if rp.len() <= 1 && rq.len() == 1 {
+                let num = rp.first().cloned().unwrap_or_else(Q::zero);
+                return Ok(Some(num.checked_div(&rq[0], m.bits())?));
+            }
         }
         Ok(None)
     }

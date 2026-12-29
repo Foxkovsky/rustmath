@@ -1,6 +1,6 @@
 //! Legacy multiplicative `LogProd` fallback in `math-algebra` for unaligned
 //! logarithmic products and quotients (e.g. `log_2(x) = log_3(x)`).
-use super::super::exp::alg::{copy_alg, plain_const_value};
+use super::super::exp::alg::{copy_alg, is_algebraic, plain_const_value};
 use super::super::{Budget, Cover, Form, Fraction, Item, Q, Result};
 use super::{LEVEL, Log, LogBase, LogRat};
 use math_kernel::op;
@@ -83,7 +83,11 @@ impl LogProd {
     }
 
     fn from_rat(r: &LogRat, b: &mut Budget) -> Result<Option<Self>> {
-        if r.invalid {
+        if r.invalid
+            || !is_algebraic(&r.arg_num)
+            || !is_algebraic(&r.arg_den)
+            || matches!(&r.base, LogBase::Alg(x) if !is_algebraic(x))
+        {
             return Ok(None);
         }
         let one_den = matches!(&*r.arg_den, Item::Value(Form::PLAIN, f) if f.as_scalar(b)?.is_some_and(|q| q.is_one()));

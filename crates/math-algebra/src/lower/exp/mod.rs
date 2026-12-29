@@ -12,7 +12,7 @@ pub(super) mod poly;
 
 use alg::{
     alg_add_const, alg_binary, alg_domain_cuts, alg_scale, const_alg, copy_alg, is_algebraic,
-    split_floor_shift, strict_const, zero_alg,
+    is_exp_operand, split_floor_shift, strict_const, zero_alg,
 };
 pub(super) use factored::Factored;
 use poly::{
@@ -86,7 +86,7 @@ impl Exp {
         if let Some(v) = super::logarithm::try_const_base_power(cover, base, exponent, b)? {
             return Ok(v);
         }
-        if !is_algebraic(base) || !is_algebraic(exponent) {
+        if !is_algebraic(base) || !is_exp_operand(exponent) {
             return Err(Error::Unsupported(
                 "exponential requires algebraic operands",
             ));
@@ -106,6 +106,9 @@ impl Exp {
         if !q.sign().is_gt() {
             return Err(Error::Unsupported("non-positive exponential base"));
         }
+        if !is_exp_operand(exponent) {
+            return Err(Error::Unsupported("exponential nesting depth exceeded"));
+        }
         if q.is_one() {
             let one = const_alg(Q::one());
             return cover.require(&one, &[exponent], b);
@@ -114,7 +117,7 @@ impl Exp {
             return Err(Error::Unsupported("exponential base"));
         };
         let scaled = alg_scale(cover, exponent, &Q::from(k), b)?;
-        let (shifted, n) = split_floor_shift(&scaled, b)?;
+        let (shifted, n) = split_floor_shift(cover, &scaled, b)?;
         let coeff = rat_pow_checked(&prim, n, b)?
             .ok_or(Error::Unsupported("exponential shift bit budget"))?;
         Ok(Item::Exp(Box::new(Self {
@@ -230,7 +233,7 @@ impl Exp {
             }
             return Err(Error::Unsupported("fractional power of exponential sum"));
         }
-        if self.is_monomial() && is_algebraic(exponent) {
+        if self.is_monomial() && is_exp_operand(exponent) {
             return self.monomial_var_power(cover, exponent, b);
         }
         Err(Error::Unsupported("unsupported exponential power"))
@@ -267,6 +270,9 @@ impl Exp {
         };
         let shifted = alg_add_const(cover, &self.scale_exp, &Q::from(m), b)?;
         let prod = alg_binary(cover, op::MUL, &shifted, exponent, b)?;
+        if !is_exp_operand(&prod) {
+            return Err(Error::Unsupported("exponential nesting depth exceeded"));
+        }
         Ok(Self {
             scale_base: self.scale_base.clone(),
             scale_exp: Box::new(prod),

@@ -1,8 +1,11 @@
 //! Algebraic-operand helpers shared by `Exp`, `VarExp`, and `Factored` in `math-algebra`.
+use super::super::logarithm::{Log, LogBase};
 use super::super::{Budget, Cover, Error, Form, Fraction, Item, Q, Result};
 use super::poly::{MAX_ALIGN_SCALE, MAX_SHIFT};
 use crate::Binary;
 use math_kernel::op;
+
+pub(in crate::lower) const MAX_NEST_DEPTH: u8 = 3;
 
 pub(in crate::lower) fn is_algebraic(item: &Item) -> bool {
     matches!(
@@ -11,11 +14,44 @@ pub(in crate::lower) fn is_algebraic(item: &Item) -> bool {
     )
 }
 
+pub(in crate::lower) fn nest_depth(item: &Item) -> u8 {
+    match item {
+        Item::Value(_, _) | Item::SameBase(_) | Item::Quadratic(_) => 0,
+        Item::Exp(e) => 1 + nest_depth(&e.scale_exp).max(nest_depth(&e.ratio_exp)),
+        Item::Log(l) => match l.as_ref() {
+            Log::Rat(r) => {
+                let base_d = match &r.base {
+                    LogBase::Alg(x) => nest_depth(x),
+                    _ => 0,
+                };
+                1 + nest_depth(&r.arg_num)
+                    .max(nest_depth(&r.arg_den))
+                    .max(base_d)
+            }
+            Log::Prod(_) => MAX_NEST_DEPTH + 1,
+        },
+        _ => MAX_NEST_DEPTH + 1,
+    }
+}
+
+pub(in crate::lower) fn is_exp_operand(item: &Item) -> bool {
+    is_algebraic(item)
+        || (matches!(item, Item::Exp(_))
+            || matches!(item, Item::Log(l) if matches!(l.as_ref(), Log::Rat(_))))
+            && nest_depth(item) < MAX_NEST_DEPTH
+}
+
+pub(in crate::lower) fn is_log_operand(item: &Item) -> bool {
+    is_exp_operand(item)
+}
+
 pub(in crate::lower) fn copy_alg(item: &Item, b: &mut Budget) -> Result<Item> {
     match item {
         Item::Value(f, x) => Ok(Item::Value(*f, x.duplicate(b)?)),
         Item::SameBase(x) => Ok(Item::SameBase(Box::new(x.duplicate(b)?))),
         Item::Quadratic(x) => Ok(Item::Quadratic(Box::new(x.duplicate(b)?))),
+        Item::Exp(e) => Ok(Item::Exp(Box::new(e.duplicate(b)?))),
+        Item::Log(l) => Ok(Item::Log(Box::new(l.duplicate(b)?))),
         _ => Err(Error::Unsupported("expected an algebraic operand")),
     }
 }
@@ -75,6 +111,8 @@ pub(in crate::lower) fn alg_domain_cuts(
             cover.needs_sign_domain = true;
             q.cuts(cover, b)
         }
+        Item::Exp(e) => e.domain_cuts(cover, b),
+        Item::Log(l) => l.domain_cuts(cover, b),
         _ => Err(Error::Unsupported("expected an algebraic operand")),
     }
 }
@@ -86,6 +124,12 @@ pub(in crate::lower) fn alg_binary(
     d: &Item,
     b: &mut Budget,
 ) -> Result<Item> {
+    if matches!(a, Item::Log(_)) || matches!(d, Item::Log(_)) {
+        return cover.log_binary(name, a, d, b);
+    }
+    if matches!(a, Item::Exp(_)) || matches!(d, Item::Exp(_)) {
+        return super::Exp::combine(cover, name, a, d, b);
+    }
     if let (Item::Value(Form::PLAIN, x), Item::Value(Form::PLAIN, y)) = (a, d) {
         let bin = match name {
             op::ADD => Binary::Add,
@@ -120,9 +164,32 @@ pub(super) fn alg_add_const(cover: &mut Cover, item: &Item, c: &Q, b: &mut Budge
     alg_binary(cover, op::ADD, item, &k, b)
 }
 
-/// For a polynomial `p(x) = p_0 + ...` (monic denominator 1), splits off `n = floor(p_0)`
-/// when `n != 0` and `|n| <= MAX_SHIFT`, keeping all original guards of `f`.
-pub(super) fn split_floor_shift(item: &Item, b: &mut Budget) -> Result<(Item, i64)> {
+/// For a polynomial `p(x) = p_0 + ...` or a `SameBase` with constant zero-branch value,
+/// splits off `n = floor(c_0)` when `n != 0` and `|n| <= MAX_SHIFT`, keeping all guards.
+pub(super) fn split_floor_shift(
+    cover: &mut Cover,
+    item: &Item,
+    b: &mut Budget,
+) -> Result<(Item, i64)> {
+    if let Item::SameBase(sb) = item
+        && let Some(z) = &sb.zero
+        && let Some(n) = floor_i64(z, b)?
+        && n != 0
+        && n.unsigned_abs() <= MAX_SHIFT as u64
+    {
+        return Ok((alg_add_const(cover, item, &Q::from(-n), b)?, n));
+    }
+    if let Item::Exp(e) = item
+        && !e.invalid
+        && e.scale_base.is_one()
+        && e.den.is_one()
+        && !e.num.is_constant()
+        && let Some(n) = floor_i64(&e.num.coefficient(0), b)?
+        && n != 0
+        && n.unsigned_abs() <= MAX_SHIFT as u64
+    {
+        return Ok((alg_add_const(cover, item, &Q::from(-n), b)?, n));
+    }
     let Item::Value(Form::PLAIN, f) = item else {
         return Ok((copy_alg(item, b)?, 0));
     };
@@ -223,7 +290,18 @@ pub(super) fn affine_relation(
         }
         return Ok(Some((a, beta)));
     }
-    for (num, den) in [(1, 1), (-1, 1), (2, 1), (-2, 1), (1, 2), (-1, 2)] {
+    for (num, den) in [
+        (1, 1),
+        (-1, 1),
+        (2, 1),
+        (-2, 1),
+        (1, 2),
+        (-1, 2),
+        (3, 1),
+        (-3, 1),
+        (1, 3),
+        (-1, 3),
+    ] {
         let alpha = Q::ratio(num, den)?;
         let Ok(scaled) = alg_scale(cover, f1, &alpha, b) else {
             continue;
@@ -264,6 +342,24 @@ pub(in crate::lower) fn alg_constant_value(item: &Item, b: &mut Budget) -> Resul
     }
     if let Item::Quadratic(q) = item {
         return q.constant_rational(b);
+    }
+    if let Item::Exp(e) = item
+        && !e.invalid
+        && e.scale_base.is_one()
+        && e.num.is_constant()
+        && e.den.is_constant()
+        && !e.den.is_zero()
+    {
+        return Ok(Some(e.num.coefficient(0).div(&e.den.coefficient(0), b)?));
+    }
+    if let Item::Log(l) = item
+        && let Log::Rat(r) = l.as_ref()
+        && !r.invalid
+        && r.num.is_constant()
+        && r.den.is_constant()
+        && !r.den.is_zero()
+    {
+        return Ok(Some(r.num.coefficient(0).div(&r.den.coefficient(0), b)?));
     }
     Ok(None)
 }

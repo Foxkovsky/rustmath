@@ -1,6 +1,9 @@
 //! Unified checked logarithms in `math-algebra`: `LogRat` with `LogProd` fallback.
-use super::exp::alg::{alg_domain_cuts, is_algebraic, plain_const_value};
-use super::{Budget, Cover, Error, Item, Result};
+use super::exp::alg::{
+    alg_binary, alg_domain_cuts, alg_scale, const_alg, is_algebraic, plain_const_value,
+};
+use super::exp::poly::exact_log_int;
+use super::{Budget, Cover, Error, Item, Q, Result};
 use math_kernel::op;
 
 mod combine;
@@ -10,7 +13,7 @@ mod rat;
 
 pub(super) use combine::try_const_base_power;
 use prod::LogProd;
-use rat::{LogBase, LogRat};
+pub(in crate::lower) use rat::{LogBase, LogRat};
 
 #[derive(Debug)]
 pub(super) enum Log {
@@ -125,4 +128,44 @@ impl Cover {
         }
         lhs.order_against(self, rhs, b)
     }
+}
+
+pub(super) fn try_collapse_exp_arg(
+    cover: &mut Cover,
+    arg: &Item,
+    base_item: &Item,
+    rb: &Q,
+    pb: i64,
+    qb: u32,
+    b: &mut Budget,
+) -> Result<Option<Item>> {
+    let Item::Exp(e) = arg else {
+        return Ok(None);
+    };
+    if e.invalid || !e.is_monomial() {
+        return Ok(None);
+    }
+    let c = e.num.coefficient(0).div(&e.den.coefficient(0), b)?;
+    if !c.sign().is_gt() {
+        return Ok(None);
+    }
+    let Some(m_c) = exact_log_int(&c, rb, b)? else {
+        return Ok(None);
+    };
+    let scale = Q::ratio(i64::from(qb), pb)?;
+    let raw = if e.scale_base.is_one() {
+        const_alg(Q::from(m_c).mul(&scale, b)?)
+    } else {
+        let Some(m_s) = exact_log_int(&e.scale_base, rb, b)? else {
+            return Ok(None);
+        };
+        let term = alg_scale(cover, &e.scale_exp, &Q::from(m_s), b)?;
+        let shifted = if m_c == 0 {
+            term
+        } else {
+            alg_binary(cover, op::ADD, &term, &const_alg(Q::from(m_c)), b)?
+        };
+        alg_scale(cover, &shifted, &scale, b)?
+    };
+    Ok(Some(cover.require(&raw, &[arg, base_item], b)?))
 }

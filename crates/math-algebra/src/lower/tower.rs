@@ -156,11 +156,13 @@ impl Quotient {
         if self.num.0.len() == 1
             && self.den.0.len() == 1
             && let (Some(p), Some(q)) = (self.num.0.get(&0), self.den.0.get(&0))
-            && p.is_constant()
-            && q.is_constant()
-            && !q.is_zero()
+            && let (Some(lp), Some(lq)) = (p.leading(), q.leading())
+            && !lq.is_zero()
         {
-            return Ok(Some(p.coefficient(0).div(&q.coefficient(0), b)?));
+            let ratio = lp.div(lq, b)?;
+            if q.scale(&ratio, b)? == *p {
+                return Ok(Some(ratio));
+            }
         }
         Ok(None)
     }
