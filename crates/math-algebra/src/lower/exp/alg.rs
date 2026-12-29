@@ -277,38 +277,78 @@ fn rational_affine(f1: &Fraction, f2: &Fraction, b: &mut Budget) -> Result<Optio
     Ok((expected == *p2).then_some((alpha, beta)))
 }
 
-/// Checks if `f2 == alpha * f1 + beta` (`alpha != 0`, bounded rational numerator/denominator).
+// A leading coefficient gives a candidate even at a zero of the
+// exponent. Different coordinates may have unrelated leading terms, so
+// the caller always verifies the affine identity in the original algebra.
+fn weight(item: &Item, b: &mut Budget) -> Result<Option<Q>> {
+    let mut leading = |n: &crate::Poly, d: &crate::Poly| -> Result<Option<Q>> {
+        match (n.leading(), d.leading()) {
+            (Some(p), Some(q)) => p.div(q, b).map(Some),
+            _ => Ok(None),
+        }
+    };
+    Ok(match item {
+        Item::SameBase(s) => {
+            let Some(br) = s.pos.as_ref().or(s.neg.as_ref()) else {
+                return Ok(None);
+            };
+            leading(&br.num, &br.den)?
+        }
+        Item::Exp(e) => leading(&e.num, &e.den)?,
+        Item::SurdExp(e) => leading(&e.num, &e.den)?,
+        Item::Log(l) => match l.as_ref() {
+            Log::Rat(r) => r.linear_parts().map(|(a, _)| a),
+            _ => None,
+        },
+        Item::Quadratic(q) => {
+            let Some((_, p)) = q.num.0.iter().find(|(k, _)| **k != 0) else {
+                return Ok(None);
+            };
+            let (Some(a), Some(d)) = (p.leading(), q.den.0.get(&0).and_then(|v| v.leading()))
+            else {
+                return Ok(None);
+            };
+            Some(a.div(d, b)?)
+        }
+        Item::Value(_, _) => Some(Q::one()),
+        _ => None,
+    })
+}
+
 pub(super) fn affine_relation(
     cover: &mut Cover,
     f1: &Item,
     f2: &Item,
     b: &mut Budget,
 ) -> Result<Option<(Q, Q)>> {
+    let bounded = |a: &Q| {
+        a.exponent().is_some_and(|(n, d)| {
+            n != 0 && n.unsigned_abs() <= u64::from(MAX_ALIGN_SCALE) && d <= MAX_ALIGN_SCALE
+        })
+    };
     if let (Item::Value(Form::PLAIN, x), Item::Value(Form::PLAIN, y)) = (f1, f2) {
         let Some((a, beta)) = rational_affine(x, y, b)? else {
             return Ok(None);
         };
-        let Some((u, v)) = a.exponent() else {
-            return Ok(None);
-        };
-        if u.unsigned_abs() > u64::from(MAX_ALIGN_SCALE) || v > MAX_ALIGN_SCALE {
+        if !bounded(&a) {
             return Ok(None);
         }
+        cover.scale(a.clone(), b)?;
         return Ok(Some((a, beta)));
     }
-    for (num, den) in [
-        (1, 1),
-        (-1, 1),
-        (2, 1),
-        (-2, 1),
-        (1, 2),
-        (-1, 2),
-        (3, 1),
-        (-3, 1),
-        (1, 3),
-        (-1, 3),
-    ] {
-        let alpha = Q::ratio(num, den)?;
+    let scale = match (weight(f1, b)?, weight(f2, b)?) {
+        (Some(a), Some(d)) if !a.is_zero() => Some(d.div(&a, b)?),
+        _ => None,
+    };
+    for alpha in scale
+        .filter(|a| !a.abs().is_one())
+        .into_iter()
+        .chain([Q::one()])
+        .flat_map(|x| [x.clone(), x.neg()])
+    {
+        if !bounded(&alpha) {
+            continue;
+        }
         let Ok(scaled) = alg_scale(cover, f1, &alpha, b) else {
             continue;
         };
@@ -316,6 +356,7 @@ pub(super) fn affine_relation(
             continue;
         };
         if let Some(beta) = alg_constant_value(&diff, b)? {
+            cover.scale(alpha.clone(), b)?;
             return Ok(Some((alpha, beta)));
         }
     }

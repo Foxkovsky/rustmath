@@ -1,0 +1,110 @@
+//! Exact replay of affine relations between exponents.
+use rustmath::{Query, Session};
+use serde_json::{Value, json};
+type Result = std::result::Result<(), Box<dyn std::error::Error>>;
+
+#[test]
+fn proportional_exponents_can_vanish_and_have_poles() -> Result {
+    let s = Session::default();
+    for (input, domain, answer) in [
+        (r"16^{\sqrt{x}}=3^{\sqrt{x}}", r"[0,\infty)", r"\{0\}"),
+        (
+            r"\frac{2^{4\sqrt{x}}}{3^{5\sqrt{x}}}=\frac{16}{243}",
+            r"[0,\infty)",
+            r"\{1\}",
+        ),
+        (
+            r"2^{4/\sqrt{x}}/3^{1/\sqrt{x}}=\frac{16}{3}",
+            r"(0,\infty)",
+            r"\{1\}",
+        ),
+        (
+            r"5^{4(\sqrt{x}-1)}=7^{3(\sqrt{x}-1)}",
+            r"[0,\infty)",
+            r"\{1\}",
+        ),
+        (r"2^{4\log_5(x)}3^{3\log_5(x)}=432", r"(0,\infty)", r"\{5\}"),
+        (
+            r"\frac{2^{4/(x-2)}}{3^{3/(x-2)}}=\frac{16}{27}",
+            r"(-\infty,2) \cup (2,\infty)",
+            r"\{3\}",
+        ),
+        (r"3^{3^x}+(\frac{1}{3})^{3^x-1}=4", r"\mathbb{R}", r"\{0\}"),
+        (
+            r"(16^{\sqrt{x}}-3^{\sqrt{x}})/(16^{\sqrt{x}}-3^{\sqrt{x}})=1",
+            r"(0,\infty)",
+            r"(0,\infty)",
+        ),
+    ] {
+        let b = &mut s.budget();
+        let c = s
+            .solve(input, b)
+            .inspect_err(|e| eprintln!("{input}: {e}"))?;
+        assert_eq!(c.conclusion().domain, domain, "{input}");
+        assert_eq!(c.conclusion().solutions.as_deref(), Some(answer), "{input}");
+        assert_eq!(
+            s.verify_certificate(Query::solve(&c.statement().left), &c.export(b)?, b)?,
+            c
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn exponent_scale_must_satisfy_the_original_identity() -> Result {
+    let s = Session::default();
+    let b = &mut s.budget();
+    let c = s.solve(r"16^{\sqrt{x}}3^{\sqrt{x}}=48", b)?;
+    let mut wire: Value = serde_json::from_str(&c.export(b)?)?;
+    assert_eq!(wire["witness"]["scales"], json!(["1/4"]));
+    for scales in [
+        json!([]),
+        json!(["1/3"]),
+        json!(["-1/4"]),
+        json!(["1/4", "1/4"]),
+        json!(["0", "1/4"]),
+        json!(["1/4", "17"]),
+        json!(["1/17", "1/4"]),
+        json!(["1", "1/4"]),
+        json!(["2/8"]),
+    ] {
+        wire["witness"]["scales"] = scales;
+        let got = s.verify_certificate(
+            Query::solve(&c.statement().left),
+            &wire.to_string(),
+            &mut s.budget(),
+        );
+        assert!(got.is_err(), "{wire}");
+    }
+    Ok(())
+}
+
+#[test]
+fn shifted_exponents_keep_both_original_holes() -> Result {
+    let s = Session::default();
+    let domain = r"(-\infty,1) \cup (1,2) \cup (2,\infty)";
+    // The first product is (8/81)(8/9)^x where both exponents exist.
+    let product = r"2^{3\frac{x^2-1}{x-1}}3^{-2\frac{x^2-4}{x-2}}";
+    for (input, expected) in [
+        (format!(r"{product}=\frac{{8}}{{81}}"), r"\{0\}"),
+        (format!(r"{product}=\frac{{64}}{{729}}"), r"\varnothing"),
+        (format!(r"{product}>\frac{{8}}{{81}}"), r"(-\infty,0)"),
+        (
+            r"2^{3\frac{x^2-1}{x-1}}2^{-3\frac{x^2-4}{x-2}}=\frac{1}{8}".to_owned(),
+            domain,
+        ),
+    ] {
+        let b = &mut s.budget();
+        let c = s
+            .solve(&input, b)
+            .inspect_err(|e| eprintln!("{input}: {e}"))?;
+        assert_eq!(c.conclusion().domain, domain, "{input}");
+        assert_eq!(
+            c.conclusion().solutions.as_deref(),
+            Some(expected),
+            "{input}"
+        );
+        s.verify_certificate(Query::solve(&c.statement().left), &c.export(b)?, b)?;
+    }
+    Ok(())
+}

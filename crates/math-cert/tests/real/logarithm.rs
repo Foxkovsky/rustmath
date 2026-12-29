@@ -183,7 +183,7 @@ fn scale_diff_exp_alignment_replays_and_rejects_dropped_root() -> Result {
     // With t=sqrt(x), t^2-t-2=(t-2)(t+1) projects to 1 and 4.
     let projected = |p: &[&str], roots: &[&str]| {
         with_image(
-            with_levels(&["2"], p, roots),
+            with_scales(&["-2"], with_levels(&["2"], p, roots)),
             2,
             &["-2", "-1", "1"],
             &["4", "-5", "1"],
@@ -431,10 +431,19 @@ fn surd_exp_rejects_missing_cut_and_negative_base_trap() -> Result {
     ];
     let q = query(Goal::Solve, vec![program(p)]);
     assert_eq!(
-        signs(&run(&q, &witness(&["0", "1"], &["0"]))?),
+        signs(&run(
+            &q,
+            &with_scales(&["-1", "1"], witness(&["0", "1"], &["0"]))
+        )?),
         [True, False, False]
     );
-    assert!(run(&q, &witness(&["-1", "1"], &["1"])).is_err());
+    assert!(
+        run(
+            &q,
+            &with_scales(&["-1", "1"], witness(&["-1", "1"], &["1"]))
+        )
+        .is_err()
+    );
 
     // Negative two-radical base trap: (sqrt(2) - sqrt(3))^x = 1 MUST NEVER square to a valid base!
     // On the strict school real domain (base > 0), every cell is Undefined (never True at x = 0).

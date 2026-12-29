@@ -1,11 +1,10 @@
 //! Independent algebraic-operand helpers shared by `Exp` and `Factored`
 //! replay in `math-cert`.
-use super::super::super::arithmetic::{P, constant, reduce};
+use super::super::super::arithmetic::{constant, reduce};
 pub(in crate::real::expression) use super::super::logarithm::copy_algebraic as copy_alg;
 use super::super::logarithm::{Log, LogBase};
 use super::super::{CertError, Form, Meter, Op, Q, Result, Scalar, SignDomain, Value, restrict};
-use super::poly::{MAX_ALIGN_SCALE, MAX_SHIFT, poly_deg};
-use crate::poly_q;
+use super::poly::MAX_SHIFT;
 
 pub(in crate::real::expression) const MAX_NEST_DEPTH: u8 = 3;
 
@@ -225,104 +224,34 @@ pub(super) fn split_floor_shift(
     Ok((shifted, n))
 }
 
-fn coeff(p: &[Q], i: usize) -> Q {
-    p.get(i).cloned().unwrap_or_else(Q::zero)
-}
-
-fn rational_affine(s1: &Scalar, s2: &Scalar, m: &mut Meter<'_>) -> Result<Option<(Q, Q)>> {
-    if s1.form != Form::PLAIN || s2.form != Form::PLAIN || s1.q.is_empty() || s2.q.is_empty() {
-        return Ok(None);
-    }
-    let (p1, q1) = if s1.p.is_empty() {
-        (vec![], vec![Q::one()])
-    } else {
-        reduce(&s1.p, &s1.q, m)?
-    };
-    let (p2, q2) = if s2.p.is_empty() {
-        (vec![], vec![Q::one()])
-    } else {
-        reduce(&s2.p, &s2.q, m)?
-    };
-    if q1 != q2 {
-        return Ok(None);
-    }
-    let bits = m.bits();
-    let max_d = poly_deg(&p1).max(poly_deg(&q1)).max(poly_deg(&p2));
-    let i0 = poly_deg(&q1);
-    let (p1_0, p2_0) = (coeff(&p1, i0), coeff(&p2, i0));
-    let mut pivot = None;
-    for j in 0..=max_d {
-        if j == i0 {
-            continue;
-        }
-        m.pay(1, 0)?;
-        let qj = coeff(&q1, j);
-        let delta = coeff(&p1, j).checked_sub(&p1_0.checked_mul(&qj, bits)?, bits)?;
-        if !delta.is_zero() {
-            pivot = Some((j, qj, delta));
-            break;
-        }
-    }
-    let Some((j, qj, delta)) = pivot else {
-        return Ok(None);
-    };
-    let alpha = coeff(&p2, j)
-        .checked_sub(&p2_0.checked_mul(&qj, bits)?, bits)?
-        .checked_div(&delta, bits)?;
-    if alpha.is_zero() {
-        return Ok(None);
-    }
-    let beta = p2_0.checked_sub(&alpha.checked_mul(&p1_0, bits)?, bits)?;
-    let lhs = poly_q::poly_scale(&alpha, &p1, bits)?;
-    let rhs = poly_q::poly_scale(&beta, &q1, bits)?;
-    let expected: P = m.combine(&lhs, &rhs, false)?;
-    Ok((expected == p2).then_some((alpha, beta)))
-}
-
-/// Checks and independently proves `f2 == alpha * f1 + beta` on their common domain.
+/// Prove f2 = a*f1 + b on the full joint domain. A suggested slope
+/// supplies no intercept or sign information. Subtraction avoids dividing
+/// by an exponent, which could exclude one of its zeros.
 pub(super) fn affine_relation(
     f1: &Value,
     f2: &Value,
     line: &dyn SignDomain,
     m: &mut Meter<'_>,
 ) -> Result<Option<(Q, Q)>> {
-    if let (Value::Scalar(s1), Value::Scalar(s2)) = (f1, f2)
-        && s1.form == Form::PLAIN
-        && s2.form == Form::PLAIN
-    {
-        let Some((a, beta)) = rational_affine(s1, s2, m)? else {
-            return Ok(None);
+    for a in line.scales() {
+        m.pay(1, 0)?;
+        let diff = match alg_scale(f1, a, line, m)
+            .and_then(|v| alg_binary(Op::Subtract, f2, &v, line, m))
+        {
+            Ok(v) => v,
+            Err(CertError::UnsupportedOperator) => continue,
+            Err(e) => return Err(e),
         };
-        let Ok((u, v)) = a.exponent() else {
-            return Ok(None);
-        };
-        if u.unsigned_abs() > u64::from(MAX_ALIGN_SCALE) || v > MAX_ALIGN_SCALE {
-            return Ok(None);
-        }
-        return Ok(Some((a, beta)));
-    }
-    let bits = m.bits();
-    for (num, den) in [
-        (1, 1),
-        (-1, 1),
-        (2, 1),
-        (-2, 1),
-        (1, 2),
-        (-1, 2),
-        (3, 1),
-        (-3, 1),
-        (1, 3),
-        (-1, 3),
-    ] {
-        let alpha = Q::from_pair(num, den, bits)?;
-        let Ok(scaled) = alg_scale(f1, &alpha, line, m) else {
+        let Some(b) = alg_constant_value(&diff, line, m)? else {
             continue;
         };
-        let Ok(diff) = alg_binary(Op::Subtract, f2, &scaled, line, m) else {
-            continue;
-        };
-        if let Some(beta) = alg_constant_value(&diff, line, m)? {
-            return Ok(Some((alpha, beta)));
+        let joint = intersect_valid(
+            &alg_defined_mask(f1, line, m)?,
+            &alg_defined_mask(f2, line, m)?,
+            m,
+        )?;
+        if super::lin_combo::mask_covers(&joint, &alg_defined_mask(&diff, line, m)?) {
+            return Ok(Some((a.clone(), b)));
         }
     }
     Ok(None)

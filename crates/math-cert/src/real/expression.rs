@@ -6,7 +6,7 @@ mod exp;
 mod fraction;
 mod levels;
 mod logarithm;
-pub(super) use levels::check_levels;
+pub(super) use levels::coordinates;
 mod radical;
 mod same_base;
 pub(super) use same_base::Images;

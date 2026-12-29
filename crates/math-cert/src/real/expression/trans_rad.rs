@@ -131,6 +131,9 @@ impl SignDomain for TransDomain<'_> {
     fn levels(&self) -> &[Q] {
         self.line.levels()
     }
+    fn scales(&self) -> &[Q] {
+        self.line.scales()
+    }
     fn power_images(&self) -> Option<&super::Images> {
         self.line.power_images()
     }

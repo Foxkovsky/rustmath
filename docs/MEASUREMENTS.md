@@ -5,6 +5,32 @@ the native solver, editor and protocol service. No coverage percentage or
 wall time is a release gate. New measurements should retain the original
 questions, resource policies and unsuccessful outcomes.
 
+## Proposing exponent multipliers
+
+Starting at `668831a4` the producer proposes rational multipliers
+between exponents. The checker derives the intercept and verifies the
+identity on the original domain. Removing the duplicate slope solver
+and the list of guesses reduced `math-cert/src` from 19,418 to 19,363
+lines. The producer grew by 60 lines. The checker closure remained at
+23 packages.
+
+Across 7,941 unchanged requests all 1,106 certified statements, answers
+and cell reports agreed. The 60 changed certificates grew from 84,505
+to 85,551 bytes in total. Metered work across all native certificates
+went from 8,566,803 to 8,577,996 operations.
+
+Two generated runs compared `2^(m f) 3^(n f)` or an equivalent quotient
+with `2^m 3^n`, with signed nonzero integers of magnitude up to 16. An
+independent calculation used the exact ordering of `2^m 3^n` and 1 and
+the signs of `f−1` in twelve families, including poles and cancelled
+factors. The previous revision certified 561 and 545 of the 1,080
+instances per run. All 2,160 instances now replayed, with 10,080 cell
+verdicts checked and no changed answers on the intersection. Another
+576 instances with different denominator exclusions and nonzero shifts
+kept all their answers, including 144 products that became constant.
+All 3,430 cell verdicts agreed. The application solver retained 6,821
+verified answers across the 7,941 unchanged requests.
+
 ## Guarded fraction replay
 
 After `f9db12a2` four families of polynomial fractions began sharing

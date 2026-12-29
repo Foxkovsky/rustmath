@@ -1,6 +1,6 @@
 //! Fail-closed TCB tests for `LinCombo` domain-hole preservation, missing-cut
 //! rejection, and unfactorable linear-sum refusal in `math-cert`.
-use super::{Result, apply, n, program, query, run, signs, with_levels, witness, x};
+use super::{Result, apply, n, program, query, run, signs, with_levels, with_scales, witness, x};
 use math_cert::{CertError, real::*};
 
 #[test]
@@ -44,12 +44,15 @@ fn lin_combo_preserves_cancelled_hole_and_rejects_missing_cut() -> Result {
     assert_eq!(
         signs(&run(
             &q_four,
-            &with_levels(&["2"], &["0", "-2", "1"], &["0", "2"])
+            &with_scales(&["1"], with_levels(&["2"], &["0", "-2", "1"], &["0", "2"]))
         )?),
         [False, False, True, False, False]
     );
     assert_eq!(
-        run(&q_four, &with_levels(&["2"], &["0", "1"], &["0"])),
+        run(
+            &q_four,
+            &with_scales(&["1"], with_levels(&["2"], &["0", "1"], &["0"]))
+        ),
         Err(CertError::CompletenessUnproved)
     );
     Ok(())

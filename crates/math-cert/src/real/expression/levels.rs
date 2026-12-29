@@ -3,14 +3,18 @@
 use super::super::arithmetic::{Interval, rational, root_count, tarski};
 use super::{CertError, Meter, Q, Result, SignDomain, Value, exp::alg::const_alg};
 
-pub(in crate::real) fn check_levels(texts: &[String], m: &mut Meter<'_>) -> Result<Vec<Q>> {
+pub(in crate::real) fn coordinates(
+    texts: &[String],
+    max: u64,
+    m: &mut Meter<'_>,
+) -> Result<Vec<Q>> {
     m.pay(texts.len(), texts.len().saturating_mul(size_of::<Q>()))?;
     let mut levels = Vec::with_capacity(texts.len());
     for text in texts {
         let q = rational(text, m)?;
         let (num, den) = q.exponent()?;
         if num == 0
-            || num.unsigned_abs() > 256
+            || num.unsigned_abs() > max
             || den > 16
             || levels.last().is_some_and(|p| p >= &q)
         {

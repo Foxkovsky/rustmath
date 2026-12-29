@@ -220,6 +220,7 @@ pub(crate) fn witness(partition: Partition, b: &mut Budget) -> Result<Witness> {
         .collect::<Result<_>>()?;
     Ok(Witness {
         levels: coefficients(&partition.levels, b)?,
+        scales: coefficients(&partition.scales, b)?,
         basis,
         points,
         power_images,

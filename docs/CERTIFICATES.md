@@ -161,7 +161,8 @@ older envelopes from the original question. Affine-space certificates
 use their own version number. The optional `witness.power_images` array
 is omitted when empty. A proof that needs a projection must supply it.
 The optional `witness.levels` array supplies [root coordinates](#checked-root-coordinates).
-Reissue proofs that used implicit nonzero levels.
+The optional `witness.scales` array supplies [exponent multipliers](#affine-relations-between-exponents).
+Reissue proofs that used implicit nonzero levels or exponent multipliers.
 
 For `derivative` the checker first reconstructs an unreduced rational
 pair `P,Q` and its original exclusions. It computes the polynomials
@@ -394,6 +395,23 @@ exponential coordinate by `t^k` requires the support of every guard
 as well as the numerator and denominator to lie in multiples of `k`.
 Check guards, then the denominator, then the numerator. An unproved
 sign on an active cell stops replay. A proved pole excludes that cell.
+
+### Affine relations between exponents
+
+To align positive bases, the producer can propose nonzero rational
+multipliers in `scales`. They are canonical, strictly increasing and
+have numerator magnitude and denominator at most 16. The checker
+reuses these proposals across relations. For each pair `f,g` it needs
+an identity `g=a f+b`. Given `a` it computes `g−a f` using its own
+arithmetic and requires a rational constant `b`. The difference must
+be defined on the entire intersection of the original domains.
+
+For instance, `16^√x` and `3^√x` can be written using exponents
+`f=4√x` and `g=√x`. With `a=1/4` the difference is identically zero
+on `x ≥ 0`. Division by `f` would miss the equality at `x=0`. The
+proposed multiplier cannot declare an intercept, remove a pole or
+supply any cell sign. Each use retains the original domain and
+separately checks the base and exponent arithmetic.
 
 ### Checked root coordinates
 

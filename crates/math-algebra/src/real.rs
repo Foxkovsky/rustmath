@@ -46,6 +46,8 @@ pub struct Partition {
     pub power_images: Vec<PowerImage>,
     /// Distinct proposed preimages of real logarithmic and exponential roots.
     pub levels: Vec<Q>,
+    /// Proposed nonzero multipliers between exponents.
+    pub scales: Vec<Q>,
     pub basis: Poly,
     pub roots: Vec<Boundary>,
 }
@@ -97,6 +99,7 @@ impl Partition {
             roots,
             power_images: Vec::new(),
             levels: Vec::new(),
+            scales: Vec::new(),
         })
     }
 }

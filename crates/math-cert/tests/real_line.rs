@@ -38,10 +38,15 @@ fn rational(value: &str) -> Point {
 fn witness(basis: &[&str], roots: &[&str]) -> Witness {
     Witness {
         levels: vec![],
+        scales: vec![],
         power_images: vec![],
         basis: basis.iter().map(|s| s.to_string()).collect(),
         points: roots.iter().map(|s| rational(s)).collect(),
     }
+}
+fn with_scales(scales: &[&str], mut w: Witness) -> Witness {
+    w.scales = scales.iter().map(|s| s.to_string()).collect();
+    w
 }
 fn with_levels(levels: &[&str], basis: &[&str], points: &[&str]) -> Witness {
     Witness {

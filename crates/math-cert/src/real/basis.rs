@@ -19,6 +19,7 @@ pub(super) struct Line {
     cells: Vec<Position>,
     images: Images,
     levels: Vec<Q>,
+    scales: Vec<Q>,
 }
 
 /// Count a whole divisor once. Box polynomials are only hints for this
@@ -136,13 +137,12 @@ impl Line {
             return Err(CertError::CompletenessUnproved);
         }
         cells.push(Position::Rational(interior(prev.as_ref(), None, m)?));
-        let images = Images::check(&witness.power_images, m)?;
-        let levels = super::expression::check_levels(&witness.levels, m)?;
         Ok(Self {
             basis,
             cells,
-            levels,
-            images,
+            images: Images::check(&witness.power_images, m)?,
+            levels: super::expression::coordinates(&witness.levels, 256, m)?,
+            scales: super::expression::coordinates(&witness.scales, 16, m)?,
         })
     }
 
@@ -158,6 +158,9 @@ impl Line {
 
 pub(super) trait SignDomain {
     fn levels(&self) -> &[Q] {
+        &[]
+    }
+    fn scales(&self) -> &[Q] {
         &[]
     }
     fn power_images(&self) -> Option<&Images> {
@@ -180,6 +183,9 @@ pub(super) trait SignDomain {
 impl SignDomain for Line {
     fn levels(&self) -> &[Q] {
         &self.levels
+    }
+    fn scales(&self) -> &[Q] {
+        &self.scales
     }
     fn power_images(&self) -> Option<&Images> {
         Some(&self.images)

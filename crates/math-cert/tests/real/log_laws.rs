@@ -115,6 +115,7 @@ fn surd_base_decreasing_and_shared_arg_refusal_fail_closed() -> Result {
     // Exact basis x*(x-2)*(x^2 - 4x + 1) = x^4 - 6x^3 + 9x^2 - 2x: roots 0, 2-sqrt(3), 2, 2+sqrt(3).
     let w_surd = Witness {
         levels: vec!["-1".into()],
+        scales: vec![],
         power_images: vec![],
         basis: vec!["0".into(), "-2".into(), "9".into(), "-6".into(), "1".into()],
         points: vec![
