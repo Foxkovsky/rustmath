@@ -8,7 +8,7 @@ use math_kernel::op;
 
 mod align_base;
 mod combine;
-mod poly;
+pub(in crate::lower) mod poly;
 mod prod;
 mod rat;
 mod reduce_var;
@@ -19,7 +19,7 @@ pub(in crate::lower) use rat::{LogBase, LogRat};
 pub(in crate::lower) use reduce_var::{match_varexp_power_pair, try_var_log_collapse};
 
 #[derive(Debug)]
-pub(super) enum Log {
+pub(in crate::lower) enum Log {
     Rat(LogRat),
     Prod(LogProd),
 }

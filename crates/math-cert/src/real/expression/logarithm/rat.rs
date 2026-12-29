@@ -19,7 +19,7 @@ pub(in crate::real::expression) enum LogBase {
 }
 
 impl LogBase {
-    pub(super) fn duplicate(&self, m: &mut Meter<'_>) -> Result<Self> {
+    pub(in crate::real::expression) fn duplicate(&self, m: &mut Meter<'_>) -> Result<Self> {
         match self {
             Self::Natural => Ok(Self::Natural),
             Self::Prim(r) => Ok(Self::Prim(r.clone())),
@@ -27,7 +27,7 @@ impl LogBase {
         }
     }
 
-    pub(super) fn same(
+    pub(in crate::real::expression) fn same(
         &self,
         other: &Self,
         line: &dyn SignDomain,
@@ -126,7 +126,7 @@ fn base_valid_mask(v: &Value, line: &dyn SignDomain, m: &mut Meter<'_>) -> Resul
 }
 
 impl LogRat {
-    pub(super) fn duplicate(&self, m: &mut Meter<'_>) -> Result<Self> {
+    pub(in crate::real::expression) fn duplicate(&self, m: &mut Meter<'_>) -> Result<Self> {
         Scalar::charge_copy(&self.num, m)?;
         Scalar::charge_copy(&self.den, m)?;
         for g in &self.guards {

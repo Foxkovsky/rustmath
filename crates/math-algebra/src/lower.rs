@@ -10,6 +10,8 @@ mod logarithm;
 mod power;
 mod same_base;
 mod tower;
+mod trans_rad;
+mod trans_rad_ops;
 use power::Form;
 
 #[derive(Debug)]
@@ -18,6 +20,7 @@ enum Item {
     Exp(Box<exp::Exp>),
     VarExp(Box<exp::VarExp>),
     Factored(Box<exp::Factored>),
+    TransRad(Box<trans_rad::TransRad>),
     SameBase(Box<same_base::SameBase>),
     Quadratic(Box<tower::Quotient>),
     Value(Form, Fraction),
@@ -64,6 +67,9 @@ impl Cover {
         if matches!(a, Item::Factored(_)) || matches!(d, Item::Factored(_)) {
             return exp::Factored::compare(self, a, d, b);
         }
+        if trans_rad::TransRad::try_compare(self, a, d, b)?.is_some() {
+            return Ok(());
+        }
         if matches!(a, Item::Log(_)) || matches!(d, Item::Log(_)) {
             return self.log_order(a, d, b);
         }
@@ -105,14 +111,8 @@ impl Cover {
     }
 
     fn power(&mut self, a: &Item, exponent: &Item, b: &mut Budget) -> Result<Item> {
-        if let Item::Log(l) = a {
-            let k = exp::alg::plain_const_value(exponent, b)?
-                .and_then(|q| q.integer())
-                .ok_or(Error::Unsupported(
-                    "logarithmic power needs integer exponent",
-                ))?;
-            exp::alg::alg_domain_cuts(self, exponent, b)?;
-            return Ok(Item::Log(Box::new(l.int_power(k, b)?)));
+        if let Some(out) = trans_rad::try_power(self, a, exponent, b)? {
+            return Ok(out);
         }
         if matches!(a, Item::Exp(_) | Item::VarExp(_) | Item::Factored(_)) {
             return exp::Exp::from_power(self, a, exponent, b);
@@ -133,42 +133,30 @@ impl Cover {
             Item::Exp(x) => Item::Exp(Box::new(x.duplicate(b)?)),
             Item::VarExp(x) => Item::VarExp(Box::new(x.duplicate(b)?)),
             Item::Factored(x) => Item::Factored(Box::new(x.duplicate(b)?)),
+            Item::TransRad(x) => Item::TransRad(Box::new(x.duplicate(b)?)),
             Item::Log(x) => Item::Log(Box::new(x.duplicate(b)?)),
             Item::Predicate => Item::Predicate,
             Item::Reals => Item::Reals,
         };
         for operand in operands {
-            if let Item::Log(l) = operand {
-                l.domain_cuts(self, b)?;
-                continue;
-            }
-            if let Item::Exp(e) = operand {
-                e.domain_cuts(self, b)?;
-                continue;
-            }
-            if let Item::VarExp(v) = operand {
-                v.domain_cuts(self, b)?;
-                continue;
-            }
-            if let Item::Factored(f) = operand {
-                f.domain_cuts(self, b)?;
-                continue;
-            }
-            if let Item::SameBase(sb) = operand {
-                sb.domain_cuts(self, b)?;
-                self.needs_sign_domain = true;
-                continue;
-            }
-            if matches!(operand, Item::Quadratic(_)) {
-                self.needs_sign_domain = true;
-                continue;
-            }
-            let Item::Value(_, f) = operand else {
-                return Err(Error::Unsupported("expected a scalar dependency"));
-            };
-            self.domain(f, b)?;
-            if let Item::Value(_, v) = &mut result {
-                v.require(f, b)?;
+            match operand {
+                Item::Log(l) => l.domain_cuts(self, b)?,
+                Item::Exp(e) => e.domain_cuts(self, b)?,
+                Item::VarExp(v) => v.domain_cuts(self, b)?,
+                Item::Factored(f) => f.domain_cuts(self, b)?,
+                Item::TransRad(tr) => tr.domain_cuts(self, b)?,
+                Item::SameBase(sb) => {
+                    sb.domain_cuts(self, b)?;
+                    self.needs_sign_domain = true;
+                }
+                Item::Quadratic(_) => self.needs_sign_domain = true,
+                Item::Value(_, f) => {
+                    self.domain(f, b)?;
+                    if let Item::Value(_, v) = &mut result {
+                        v.require(f, b)?;
+                    }
+                }
+                _ => return Err(Error::Unsupported("expected a scalar dependency")),
             }
         }
         Ok(result)
@@ -221,6 +209,9 @@ impl Cover {
         args: &[&Item],
         b: &mut Budget,
     ) -> Result<Option<Item>> {
+        if let Some(out) = trans_rad::try_call(self, name, args, b)? {
+            return Ok(Some(out));
+        }
         let is_exp = |x: &Item| matches!(x, Item::Exp(_) | Item::VarExp(_) | Item::Factored(_));
         let out = match (name, args) {
             (op::LN, [x]) => self.logarithm(x, None, b)?,
@@ -469,6 +460,7 @@ fn finish(
             Item::Exp(e) => e.cuts(&mut set, b)?,
             Item::VarExp(v) => v.domain_cuts(&mut set, b)?,
             Item::Factored(f) => f.cuts(&mut set, b)?,
+            Item::TransRad(tr) => tr.cuts(&mut set, b)?,
             Item::Value(_, f) => {
                 set.domain(&f, b)?;
                 set.add(f.numerator(), b)?;

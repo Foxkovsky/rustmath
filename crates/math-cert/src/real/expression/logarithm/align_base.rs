@@ -364,3 +364,48 @@ pub(super) fn try_chain_product(
     }
     chain_product_dir(d, a, line, m)
 }
+
+impl LogRat {
+    pub(in crate::real::expression) fn align_to_coord(
+        &self,
+        base: &LogBase,
+        arg_num: &Value,
+        arg_den: &Value,
+        line: &dyn SignDomain,
+        m: &mut Meter<'_>,
+    ) -> Result<Option<Self>> {
+        let mut moved = self.duplicate(m)?;
+        if !moved.base.same(base, line, m)? {
+            let mut target = Self {
+                base: base.duplicate(m)?,
+                arg_num: Box::new(copy_alg(arg_num, m)?),
+                arg_den: Box::new(copy_alg(arg_den, m)?),
+                num: vec![Q::zero(), Q::one()],
+                den: vec![Q::one()],
+                guards: Vec::new(),
+                valid: vec![true; line.len()],
+            };
+            if !try_align_bases(&mut target, &mut moved, line, m)?
+                || !moved.base.same(base, line, m)?
+            {
+                return Ok(None);
+            }
+        }
+        let Some((p, k, q)) = Self::align_raw_args(
+            base,
+            (&moved.arg_num, &moved.arg_den),
+            (arg_num, arg_den),
+            line,
+            m,
+        )?
+        else {
+            return Ok(None);
+        };
+        if !moved.apply_affine_subst(p, k, q, m)? {
+            return Ok(None);
+        }
+        *moved.arg_num = copy_alg(arg_num, m)?;
+        *moved.arg_den = copy_alg(arg_den, m)?;
+        Ok(Some(moved))
+    }
+}

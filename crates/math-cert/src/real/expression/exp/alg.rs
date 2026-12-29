@@ -395,6 +395,7 @@ pub(in crate::real::expression) fn value_defined(
         Value::Exp(e) => e.defined_mask(line, m),
         Value::VarExp(v) => v.defined_mask(m),
         Value::Factored(f) => f.defined_mask(line, m),
+        Value::TransRad(tr) => tr.defined_mask(m),
         Value::Log(l) => l.defined_mask(line, m),
         _ if is_algebraic(v) => alg_defined_mask(v, line, m),
         _ => Ok(v.signs(line, m)?.into_iter().map(|s| s.is_some()).collect()),
@@ -407,6 +408,9 @@ pub(in crate::real::expression) fn try_arithmetic(
     line: &dyn SignDomain,
     m: &mut Meter<'_>,
 ) -> Result<Option<Value>> {
+    if let Some(out) = super::super::trans_rad::try_arithmetic(op, args, line, m)? {
+        return Ok(Some(out));
+    }
     let is_exp = |v: &Value| matches!(v, Value::Exp(_) | Value::VarExp(_) | Value::Factored(_));
     let out = match (op, args) {
         (Op::Negate, [Value::Exp(x)]) => Value::Exp(Box::new(x.duplicate(m)?.negate())),
@@ -432,12 +436,17 @@ pub(in crate::real::expression) fn try_arithmetic(
             let (c, n_mask) =
                 plain_const_with_mask(n, line, m)?.ok_or(CertError::UnsupportedOperator)?;
             let (p, q) = c.exponent()?;
-            if q != 1 {
+            if q == 1 {
+                let mut out = l.int_power(p, m)?;
+                out.apply_mask(&n_mask, m)?;
+                Value::Log(Box::new(out))
+            } else if let Log::Rat(lr) = l.as_ref() {
+                let mut out = super::super::trans_rad::TransRad::from_log_power(lr, p, q, line, m)?;
+                out.apply_mask(&n_mask);
+                Value::TransRad(Box::new(out))
+            } else {
                 return Err(CertError::UnsupportedOperator);
             }
-            let mut out = l.int_power(p, m)?;
-            out.apply_mask(&n_mask, m)?;
-            Value::Log(Box::new(out))
         }
         (Op::Power, [x, n]) if is_exp(x) || strict_const(n, m)?.is_none() => {
             super::Exp::from_power(x, n, line, m)?

@@ -317,7 +317,7 @@ pub(super) fn rat_poly_int_power(
     Ok(true)
 }
 
-pub(super) fn eval_exp_poly(
+pub(in crate::real::expression) fn eval_exp_poly(
     p: &[Q],
     r: &Q,
     ratio_exp: &Value,

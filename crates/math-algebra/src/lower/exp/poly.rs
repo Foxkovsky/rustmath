@@ -174,7 +174,11 @@ fn scan_power_roots(
 /// Factors a nonzero polynomial `p(t)` with respect to primitive `r > 1`:
 /// extracts every root `t = r^m` (`m in Z`) with multiplicity, and succeeds
 /// iff the remaining cofactor has zero roots on `(0, +inf)`.
-pub(super) fn factor_exp_poly(p: &Poly, r: &Q, b: &mut Budget) -> Result<Option<ExpFactor>> {
+pub(in crate::lower) fn factor_exp_poly(
+    p: &Poly,
+    r: &Q,
+    b: &mut Budget,
+) -> Result<Option<ExpFactor>> {
     if p.is_zero() || *r <= Q::one() {
         return Ok(None);
     }

@@ -20,6 +20,7 @@ fn copy_factor(v: &Value, m: &mut Meter<'_>) -> Result<Value> {
         Value::Exp(e) => Ok(Value::Exp(Box::new(e.duplicate(m)?))),
         Value::VarExp(v) => Ok(Value::VarExp(Box::new(v.duplicate(m)?))),
         Value::Log(l) => Ok(Value::Log(Box::new(l.duplicate(m)?))),
+        Value::TransRad(tr) => Ok(Value::TransRad(Box::new(tr.duplicate(m)?))),
         _ => Err(CertError::UnsupportedOperator),
     }
 }

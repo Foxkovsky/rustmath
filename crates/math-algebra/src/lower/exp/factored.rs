@@ -23,6 +23,7 @@ fn copy_factor(item: &Item, b: &mut Budget) -> Result<Item> {
         Item::Exp(e) => Ok(Item::Exp(Box::new(e.duplicate(b)?))),
         Item::VarExp(v) => Ok(Item::VarExp(Box::new(v.duplicate(b)?))),
         Item::Log(l) => Ok(Item::Log(Box::new(l.duplicate(b)?))),
+        Item::TransRad(tr) => Ok(Item::TransRad(Box::new(tr.duplicate(b)?))),
         _ => Err(Error::Unsupported("unsupported factored operand")),
     }
 }
@@ -42,6 +43,7 @@ fn factor_domain_cuts(cover: &mut Cover, item: &Item, b: &mut Budget) -> Result<
         Item::Exp(e) => e.domain_cuts(cover, b),
         Item::VarExp(v) => v.domain_cuts(cover, b),
         Item::Log(l) => l.domain_cuts(cover, b),
+        Item::TransRad(tr) => tr.domain_cuts(cover, b),
         _ => Err(Error::Unsupported("unsupported factored operand")),
     }
 }
@@ -57,6 +59,7 @@ fn factor_cuts(cover: &mut Cover, item: &Item, b: &mut Budget) -> Result<()> {
         Item::Exp(e) => e.cuts(cover, b),
         Item::VarExp(v) => v.domain_cuts(cover, b),
         Item::Log(l) => l.cuts(cover, b),
+        Item::TransRad(tr) => tr.cuts(cover, b),
         _ => Err(Error::Unsupported("unsupported factored operand")),
     }
 }

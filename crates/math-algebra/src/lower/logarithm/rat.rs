@@ -1,7 +1,7 @@
 //! Core `LogRat` representation, base canonicalization, powers, cuts, and
 //! commensurable `a^{c_0 + k*log_r(N/D)}` collapse in `math-algebra`.
 use super::super::exp::alg::{
-    alg_binary, alg_constant_value, alg_domain_cuts, alg_scale, const_alg, copy_alg, is_algebraic,
+    alg_binary, alg_constant_value, alg_domain_cuts, const_alg, copy_alg, is_algebraic,
     is_log_operand,
 };
 use super::super::exp::factored_add::scalar_const_power;
@@ -21,7 +21,7 @@ pub(in crate::lower) enum LogBase {
 }
 
 impl LogBase {
-    pub(super) fn duplicate(&self, b: &mut Budget) -> Result<Self> {
+    pub(in crate::lower) fn duplicate(&self, b: &mut Budget) -> Result<Self> {
         match self {
             Self::Natural => Ok(Self::Natural),
             Self::Prim(r) => Ok(Self::Prim(r.clone())),
@@ -29,7 +29,12 @@ impl LogBase {
         }
     }
 
-    pub(super) fn same(&self, other: &Self, cover: &mut Cover, b: &mut Budget) -> Result<bool> {
+    pub(in crate::lower) fn same(
+        &self,
+        other: &Self,
+        cover: &mut Cover,
+        b: &mut Budget,
+    ) -> Result<bool> {
         match (self, other) {
             (Self::Natural, Self::Natural) => Ok(true),
             (Self::Prim(a), Self::Prim(d)) => Ok(a == d),
@@ -99,7 +104,7 @@ fn one_alg() -> Item {
 }
 
 impl LogRat {
-    pub(super) fn duplicate(&self, b: &mut Budget) -> Result<Self> {
+    pub(in crate::lower) fn duplicate(&self, b: &mut Budget) -> Result<Self> {
         b.reserve(size_of::<Self>())?;
         Ok(Self {
             base: self.base.duplicate(b)?,
@@ -439,37 +444,10 @@ impl LogRat {
     }
 
     fn emit_root_cut(&self, cover: &mut Cover, p: i64, q: u32, b: &mut Budget) -> Result<()> {
-        let lhs = alg_int_pow(cover, &self.arg_num, q, b)?;
-        let den_q = alg_int_pow(cover, &self.arg_den, q, b)?;
-        if p == 0 {
-            return cover.compare(&lhs, &den_q, b);
-        }
-        match &self.base {
-            LogBase::Natural => Err(Error::Unsupported("transcendental natural log level")),
-            LogBase::Prim(r) => {
-                let Some(c) = rat_pow_checked(r, p, b)? else {
-                    return Err(Error::Unsupported("logarithmic level bit budget"));
-                };
-                let rhs = alg_scale(cover, &den_q, &c, b)?;
-                cover.compare(&lhs, &rhs, b)
-            }
-            LogBase::Alg(base_item) => {
-                if p.unsigned_abs() > MAX_LOG_MERGE_EXP as u64 {
-                    return Err(Error::Unsupported("variable-base log level limit"));
-                }
-                let bp = alg_int_pow(cover, base_item, p.unsigned_abs() as u32, b)?;
-                if p > 0 {
-                    let rhs = alg_binary(cover, op::MUL, &den_q, &bp, b)?;
-                    cover.compare(&lhs, &rhs, b)
-                } else {
-                    let l_scaled = alg_binary(cover, op::MUL, &lhs, &bp, b)?;
-                    cover.compare(&l_scaled, &den_q, b)
-                }
-            }
-        }
+        Self::emit_root_cut_on(cover, &self.base, &self.arg_num, &self.arg_den, p, q, b)
     }
 
-    pub(super) fn domain_cuts(&self, cover: &mut Cover, b: &mut Budget) -> Result<()> {
+    pub(in crate::lower) fn domain_cuts(&self, cover: &mut Cover, b: &mut Budget) -> Result<()> {
         cover.needs_sign_domain = true;
         if self.invalid {
             return Ok(());

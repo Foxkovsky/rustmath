@@ -102,14 +102,29 @@ impl Sum {
         Ok(acc)
     }
 
+    fn subst_affine(&mut self, p: i64, k: i64, q: u32, b: &mut Budget) -> Result<bool> {
+        let mut out = Self::default();
+        for (&mask, poly) in &self.0 {
+            let Some(next) = super::logarithm::poly::subst_affine(poly, p, k, q, b)? else {
+                return Ok(false);
+            };
+            out.insert(mask, next, b)?;
+        }
+        *self = out;
+        Ok(true)
+    }
+
     /// To order U + V z it suffices to separate U, V and U² - G V².
     /// The sign of z was separated when the generator was created.
-    fn cuts(&self, squares: &[Generator], cover: &mut Cover, b: &mut Budget) -> Result<()> {
+    fn cuts_with<F>(&self, squares: &[Generator], emit: &mut F, b: &mut Budget) -> Result<()>
+    where
+        F: FnMut(&Poly, &mut Budget) -> Result<()>,
+    {
         let Some((&top, p)) = self.0.last_key_value() else {
             return Ok(());
         };
         if top == 0 {
-            return cover.add(p, b);
+            return emit(p, b);
         }
         let k = top.ilog2() as usize;
         let bit = 1 << k;
@@ -122,22 +137,25 @@ impl Sum {
             }
         }
         let lower = &squares[..k];
-        v.cuts(lower, cover, b)?;
+        v.cuts_with(lower, emit, b)?;
         if u.0.is_empty() {
             return Ok(());
         }
-        u.cuts(lower, cover, b)?;
+        u.cuts_with(lower, emit, b)?;
         let vv = v.mul(&v, lower, b)?.mul(&squares[k].square, lower, b)?;
         u.mul(&u, lower, b)?
             .combine(vv, true, b)?
-            .cuts(lower, cover, b)
+            .cuts_with(lower, emit, b)
+    }
+
+    fn cuts(&self, squares: &[Generator], cover: &mut Cover, b: &mut Budget) -> Result<()> {
+        self.cuts_with(squares, &mut |p, b| cover.add(p, b), b)
     }
 }
 
 #[derive(Debug, PartialEq, Eq)]
 struct Generator {
     square: Sum,
-    // Opposite denominators select opposite roots even if the squares agree.
     denominator: Sum,
 }
 
@@ -213,11 +231,45 @@ impl Quotient {
         Ok((other.num.remap(&images, b)?, other.den.remap(&images, b)?))
     }
 
+    pub(super) fn from_polys(num: Poly, den: Poly, b: &mut Budget) -> Result<Self> {
+        Ok(Self {
+            squares: Vec::new(),
+            num: Sum::term(0, num, b)?,
+            den: Sum::term(0, den, b)?,
+        })
+    }
+
+    pub(super) fn subst_affine(&mut self, p: i64, k: i64, q: u32, b: &mut Budget) -> Result<bool> {
+        if !self.num.subst_affine(p, k, q, b)? || !self.den.subst_affine(p, k, q, b)? {
+            return Ok(false);
+        }
+        for g in &mut self.squares {
+            if !g.square.subst_affine(p, k, q, b)? || !g.denominator.subst_affine(p, k, q, b)? {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
+    pub(super) fn cuts_with<F>(&self, emit: &mut F, b: &mut Budget) -> Result<()>
+    where
+        F: FnMut(&Poly, &mut Budget) -> Result<()>,
+    {
+        self.num.cuts_with(&self.squares, emit, b)
+    }
+
+    pub(super) fn den_cuts_with<F>(&self, emit: &mut F, b: &mut Budget) -> Result<()>
+    where
+        F: FnMut(&Poly, &mut Budget) -> Result<()>,
+    {
+        self.den.cuts_with(&self.squares, emit, b)
+    }
+
     pub(super) fn cuts(&self, c: &mut Cover, b: &mut Budget) -> Result<()> {
         self.num.cuts(&self.squares, c, b)
     }
 
-    fn negative(mut self, b: &mut Budget) -> Result<Self> {
+    pub(super) fn negative(mut self, b: &mut Budget) -> Result<Self> {
         self.num = Sum::default().combine(self.num, true, b)?;
         Ok(self)
     }
@@ -225,9 +277,15 @@ impl Quotient {
     /// For sqrt(A/B) take z = B sqrt(A/B), with z² = AB and
     /// sign(z) = sign(B) at positive arguments. For |A/B| use z² = A².
     /// Both operations keep the denominator and all original guards.
-    fn root(mut self, abs: bool, c: &mut Cover, b: &mut Budget) -> Result<Self> {
-        self.cuts(c, b)?;
-        c.needs_sign_domain = true;
+    pub(super) fn root_with<F>(mut self, abs: bool, emit: &mut F, b: &mut Budget) -> Result<Self>
+    where
+        F: FnMut(&Poly, &mut Budget) -> Result<()>,
+    {
+        match self.cuts_with(emit, b) {
+            Ok(()) => {}
+            Err(Error::Unsupported(_)) if abs => {}
+            Err(e) => return Err(e),
+        }
         let rhs = if abs { &self.num } else { &self.den };
         let g = self.num.mul(rhs, &self.squares, b)?;
         let bit = self.adjoin(
@@ -241,22 +299,43 @@ impl Quotient {
         Ok(self)
     }
 
-    fn power(mut self, p: i64, q: u32, c: &mut Cover, b: &mut Budget) -> Result<Self> {
+    fn root(self, abs: bool, c: &mut Cover, b: &mut Budget) -> Result<Self> {
+        c.needs_sign_domain = true;
+        self.root_with(abs, &mut |p, b| c.add(p, b), b)
+    }
+
+    pub(super) fn power_with<F>(
+        mut self,
+        p: i64,
+        q: u32,
+        emit: &mut F,
+        b: &mut Budget,
+    ) -> Result<Self>
+    where
+        F: FnMut(&Poly, &mut Budget) -> Result<()>,
+    {
         if !q.is_power_of_two() {
             return Err(Error::Unsupported("expected a dyadic exponent"));
         }
         if p <= 0 {
-            self.cuts(c, b)?;
+            self.cuts_with(emit, b)?;
             std::mem::swap(&mut self.num, &mut self.den);
         }
         for _ in 0..q.trailing_zeros() {
-            self = self.root(false, c, b)?;
+            self = self.root_with(false, emit, b)?;
         }
         if p.unsigned_abs() != 1 {
             self.num = self.num.power(p.unsigned_abs(), &self.squares, b)?;
             self.den = self.den.power(p.unsigned_abs(), &self.squares, b)?;
         }
         Ok(self)
+    }
+
+    fn power(self, p: i64, q: u32, c: &mut Cover, b: &mut Budget) -> Result<Self> {
+        if q > 1 {
+            c.needs_sign_domain = true;
+        }
+        self.power_with(p, q, &mut |poly, b| c.add(poly, b), b)
     }
 
     fn combine(self, op: &str, rhs: &Item, c: &mut Cover, b: &mut Budget) -> Result<Self> {
@@ -322,17 +401,20 @@ impl Quotient {
         n.combine_quotient(op::DIV, d, c, b)
     }
 
-    fn combine_quotient(
+    pub(super) fn combine_quotient_with<F>(
         mut self,
         op: &str,
         rhs: Self,
-        c: &mut Cover,
+        emit: &mut F,
         b: &mut Budget,
-    ) -> Result<Self> {
+    ) -> Result<Self>
+    where
+        F: FnMut(&Poly, &mut Budget) -> Result<()>,
+    {
         let (mut r, mut s) = self.embed(rhs, b)?;
         let g = &self.squares;
         if op == op::DIV {
-            r.cuts(g, c, b)?;
+            r.cuts_with(g, emit, b)?;
             std::mem::swap(&mut r, &mut s);
         }
         self.num = if op == op::MUL || op == op::DIV {
@@ -344,6 +426,10 @@ impl Quotient {
         };
         self.den = self.den.mul(&s, g, b)?;
         Ok(self)
+    }
+
+    fn combine_quotient(self, op: &str, rhs: Self, c: &mut Cover, b: &mut Budget) -> Result<Self> {
+        self.combine_quotient_with(op, rhs, &mut |p, b| c.add(p, b), b)
     }
 }
 

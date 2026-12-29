@@ -7,6 +7,8 @@ mod radical;
 mod same_base;
 mod scalar;
 mod tower;
+mod trans_rad;
+mod trans_rad_ops;
 
 use super::{
     Meter, Op, Program, Result, State, Term,
@@ -101,6 +103,7 @@ pub(super) enum Value {
     Exp(Box<exp::Exp>),
     VarExp(Box<exp::VarExp>),
     Factored(Box<exp::Factored>),
+    TransRad(Box<trans_rad::TransRad>),
     Log(Box<logarithm::Log>),
     Predicate(Vec<State>),
     Reals,
@@ -153,6 +156,7 @@ pub(super) fn mask_from_dependency(
         Value::Exp(x) => intersect(valid, x.defined_mask(line, m)?),
         Value::VarExp(x) => intersect(valid, x.defined_mask(m)?),
         Value::Factored(x) => intersect(valid, x.defined_mask(line, m)?),
+        Value::TransRad(x) => intersect(valid, x.defined_mask(m)?),
         Value::Log(x) => intersect(valid, x.defined_mask(line, m)?),
         Value::Radical(x) => restrict(valid, &x.scale),
         Value::Scalar(arg) if arg.form == Form::PLAIN => {
@@ -187,9 +191,7 @@ fn require(
         mask_from_dependency(dependency, &mut valid, line, m)?;
     }
     let apply_mask = |dst: &mut [bool]| {
-        for (v, &ok) in dst.iter_mut().zip(&valid) {
-            *v &= ok;
-        }
+        dst.iter_mut().zip(&valid).for_each(|(v, &ok)| *v &= ok);
     };
     Ok(match value {
         Value::SameBase(x) => {
@@ -212,6 +214,11 @@ fn require(
             apply_mask(&mut out.valid);
             Value::Factored(Box::new(out))
         }
+        Value::TransRad(x) => {
+            let mut out = x.duplicate(m)?;
+            out.apply_mask(&valid);
+            Value::TransRad(Box::new(out))
+        }
         Value::Log(x) => {
             let mut out = x.duplicate(m)?;
             out.apply_mask(&valid, m)?;
@@ -219,11 +226,7 @@ fn require(
         }
         Value::Radical(x) => {
             let mut out = x.duplicate(m)?;
-            for (s, v) in out.scale.iter_mut().zip(valid) {
-                if !v {
-                    *s = 0;
-                }
-            }
+            out.mask_all(&valid);
             Value::Radical(Box::new(out))
         }
         Value::Scalar(x) => {
@@ -249,6 +252,7 @@ fn element_reals(value: &Value, line: &dyn SignDomain, m: &mut Meter<'_>) -> Res
         Value::Exp(x) => x.defined_mask(line, m)?.into_iter().map(to_state).collect(),
         Value::VarExp(x) => x.defined_mask(m)?.into_iter().map(to_state).collect(),
         Value::Factored(x) => x.defined_mask(line, m)?.into_iter().map(to_state).collect(),
+        Value::TransRad(x) => x.defined_mask(m)?.into_iter().map(to_state).collect(),
         Value::Radical(x) => x.scale.iter().map(|&s| to_state(s != 0)).collect(),
         Value::Scalar(x) => x
             .signs(line, m)?
@@ -265,6 +269,11 @@ fn apply(op: Op, args: &[&Value], line: &dyn SignDomain, m: &mut Meter<'_>) -> R
     let result = match (op, args) {
         (Op::Ln, [x]) => logarithm::Log::read(x, None, line, m)?,
         (Op::Log, [b, x]) => logarithm::Log::read(x, Some(b), line, m)?,
+        (Op::Add | Op::Subtract | Op::Multiply | Op::Divide, [a, d])
+            if matches!(a, Value::TransRad(_)) || matches!(d, Value::TransRad(_)) =>
+        {
+            trans_rad::TransRad::combine(op, a, d, line, m)?
+        }
         (Op::Add | Op::Subtract | Op::Multiply | Op::Divide, [a, d])
             if matches!(a, Value::VarExp(_)) || matches!(d, Value::VarExp(_)) =>
         {
@@ -375,6 +384,7 @@ pub(super) fn node(
                 | Value::Exp(_)
                 | Value::VarExp(_)
                 | Value::Factored(_)
+                | Value::TransRad(_)
                 | Value::Log(_)
         ) || matches!(&v,Value::Scalar(s) if s.form.partial()))
     {
@@ -391,4 +401,79 @@ fn finish_program(root: Value, differentiate: bool, m: &mut Meter<'_>) -> Result
         return Err(CertError::ProblemConclusionMismatch);
     };
     Ok(Value::Scalar(x.derivative(m)?))
+}
+
+impl Value {
+    pub(in crate::real) fn signs(
+        &self,
+        line: &dyn SignDomain,
+        m: &mut Meter<'_>,
+    ) -> Result<Vec<Option<i8>>> {
+        match self {
+            Value::Scalar(s) => s.signs(line, m),
+            Value::SameBase(x) => x.signs(line, m),
+            Value::Exp(x) => x.signs(line, m),
+            Value::VarExp(x) => x.signs(m),
+            Value::Factored(x) => x.signs(line, m),
+            Value::TransRad(x) => x.signs(line, m),
+            Value::Log(x) => x.signs(line, m),
+            Value::Radical(x) => Ok(x
+                .signed(line, m)?
+                .into_iter()
+                .zip(&x.scale)
+                .map(|(s, &d)| (d != 0).then_some(s))
+                .collect()),
+            _ => Err(CertError::ProblemConclusionMismatch),
+        }
+    }
+
+    pub(in crate::real) fn compare(
+        &self,
+        r: &Self,
+        line: &dyn SignDomain,
+        m: &mut Meter<'_>,
+    ) -> Result<Vec<OrderingCell>> {
+        if let Some(cells) = exp::VarExp::try_compare(self, r, line, m)? {
+            return Ok(cells);
+        }
+        if matches!(self, Value::Factored(_)) || matches!(r, Value::Factored(_)) {
+            return exp::Factored::compare_values(self, r, line, m);
+        }
+        if let Some(cells) = trans_rad::TransRad::try_compare(self, r, line, m)? {
+            return Ok(cells);
+        }
+        if matches!(self, Value::Log(_)) || matches!(r, Value::Log(_)) {
+            return logarithm::Log::compare(self, r, line, m);
+        }
+        if matches!(self, Value::Exp(_)) || matches!(r, Value::Exp(_)) {
+            return exp::Exp::compare_values(self, r, line, m);
+        }
+        if let (Value::Scalar(a), Value::Scalar(b)) = (self, r) {
+            return a.compare(b, line, m);
+        }
+        if (matches!(self, Value::SameBase(_)) || matches!(r, Value::SameBase(_)))
+            && let Some(cells) = same_base::SameBase::compare_values(self, r, line, m)?
+        {
+            return Ok(cells);
+        }
+        let (mut a, b) = (self.extended(line, m)?, r.extended(line, m)?);
+        m.pay(line.len(), line.len().saturating_mul(16))?;
+        let mut out: Vec<_> = a
+            .scale
+            .iter()
+            .zip(&b.scale)
+            .map(|(&l, &r)| OrderingCell {
+                left: l != 0,
+                right: r != 0,
+                difference: 0,
+            })
+            .collect();
+        if out.iter().any(|c| c.left && c.right) {
+            a.binary(Op::Subtract, b, line, m)?;
+            for (cell, diff) in out.iter_mut().zip(a.signed(line, m)?) {
+                cell.difference = diff;
+            }
+        }
+        Ok(out)
+    }
 }

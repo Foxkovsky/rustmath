@@ -1,7 +1,7 @@
 //! Recover signs and partial domains in a tower of real square roots.
 use super::super::arithmetic::reduce;
 use super::tower::{self, DEPTH, Element, HEIGHT, Level, product, signs, sum};
-use super::{CertError, Form, Meter, Op, OrderingCell, Q, Result, Scalar, SignDomain, Value};
+use super::{CertError, Form, Meter, Op, Q, Result, Scalar, SignDomain, Value};
 
 #[derive(Debug, PartialEq, Eq)]
 pub(in crate::real) struct Radical {
@@ -13,7 +13,11 @@ pub(in crate::real) struct Radical {
 }
 
 impl Radical {
-    fn from_scalar(x: &Scalar, line: &dyn SignDomain, m: &mut Meter<'_>) -> Result<Self> {
+    pub(super) fn from_scalar(
+        x: &Scalar,
+        line: &dyn SignDomain,
+        m: &mut Meter<'_>,
+    ) -> Result<Self> {
         let source = line.signs(&x.q, m)?;
         let (p, q) = if x.q.is_empty() {
             (vec![], vec![Q::one()])
@@ -57,6 +61,28 @@ impl Radical {
         Ok(out)
     }
 
+    pub(super) fn subst_affine(
+        &mut self,
+        p: i64,
+        k: i64,
+        q: u32,
+        m: &mut Meter<'_>,
+    ) -> Result<bool> {
+        if !tower::subst_affine(&mut self.p, p, k, q, m)?
+            || !tower::subst_affine(&mut self.q, p, k, q, m)?
+        {
+            return Ok(false);
+        }
+        for l in &mut self.levels {
+            if !tower::subst_affine(&mut l.square, p, k, q, m)?
+                || !tower::subst_affine(&mut l.scale, p, k, q, m)?
+            {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
     pub(super) fn mask_all(&mut self, mask: &[bool]) {
         for (s, &ok) in self.scale.iter_mut().zip(mask) {
             *s *= i8::from(ok);
@@ -95,6 +121,7 @@ impl Radical {
                 square: tower::copy(&l.square, m)?,
                 scale: tower::copy(&l.scale, m)?,
                 branch: l.branch.clone(),
+                zero_possible: l.zero_possible,
             });
         }
         m.pay(self.scale.len(), self.scale.len())?;
@@ -109,11 +136,11 @@ impl Radical {
     fn bind(&mut self, level: Level, m: &mut Meter<'_>) -> Result<usize> {
         let k = self.levels.len();
         m.pay((k + 1) * (level.square.len() + level.scale.len()), 0)?;
-        if let Some(i) = self
-            .levels
-            .iter()
-            .position(|v| v.square == level.square && v.scale == level.scale)
-        {
+        if let Some(i) = self.levels.iter().position(|v| {
+            v.square == level.square
+                && v.scale == level.scale
+                && v.zero_possible == level.zero_possible
+        }) {
             return Ok(i);
         }
         if k >= HEIGHT {
@@ -124,23 +151,48 @@ impl Radical {
         Ok(k)
     }
 
-    fn negate(&mut self, m: &mut Meter<'_>) -> Result<()> {
+    pub(super) fn negate(&mut self, m: &mut Meter<'_>) -> Result<()> {
         self.p = sum(&[], &self.p, true, m)?;
         Ok(())
     }
 
     /// The numerator of a principal root of P/Q has the denominator's
     /// sign when P/Q is positive. Retain the zero branch separately.
-    fn attach(&mut self, abs: bool, line: &dyn SignDomain, m: &mut Meter<'_>) -> Result<()> {
-        let mut branch = signs(&self.p, &self.levels, line, m)?;
-        for (s, d) in branch.iter_mut().zip(&mut self.scale) {
-            if !abs && *s * *d < 0 {
-                *d = 0;
+    pub(super) fn attach(
+        &mut self,
+        abs: bool,
+        line: &dyn SignDomain,
+        m: &mut Meter<'_>,
+    ) -> Result<()> {
+        self.attach_with_mode(abs, false, line, m)
+    }
+
+    pub(super) fn attach_with_mode(
+        &mut self,
+        abs: bool,
+        relaxed_abs: bool,
+        line: &dyn SignDomain,
+        m: &mut Meter<'_>,
+    ) -> Result<()> {
+        let (branch, zero_possible) = match signs(&self.p, &self.levels, line, m) {
+            Ok(mut branch) => {
+                for (s, d) in branch.iter_mut().zip(&mut self.scale) {
+                    if !abs && *s * *d < 0 {
+                        *d = 0;
+                    }
+                    if *s != 0 {
+                        *s = *d;
+                    }
+                }
+                (branch, false)
             }
-            if *s != 0 {
-                *s = *d;
+            Err(CertError::UnsupportedOperator | CertError::CompletenessUnproved)
+                if abs && relaxed_abs =>
+            {
+                (self.scale.clone(), true)
             }
-        }
+            Err(e) => return Err(e),
+        };
         let square = product(
             &self.p,
             if abs { &self.p } else { &self.q },
@@ -153,6 +205,7 @@ impl Radical {
                 square,
                 scale,
                 branch,
+                zero_possible,
             },
             m,
         )?;
@@ -174,7 +227,13 @@ impl Radical {
         Ok(())
     }
 
-    fn raise(&mut self, p: i64, q: u32, line: &dyn SignDomain, m: &mut Meter<'_>) -> Result<()> {
+    pub(super) fn raise(
+        &mut self,
+        p: i64,
+        q: u32,
+        line: &dyn SignDomain,
+        m: &mut Meter<'_>,
+    ) -> Result<()> {
         if !q.is_power_of_two() {
             return Err(CertError::UnsupportedOperator);
         }
@@ -197,7 +256,7 @@ impl Radical {
 
     /// Shared squares alone do not ensure the same sign. The defining
     /// denominator must agree as well.
-    fn binary(
+    pub(super) fn binary(
         &mut self,
         op: Op,
         mut r: Self,
@@ -217,6 +276,7 @@ impl Radical {
                     square,
                     scale,
                     branch: level.branch,
+                    zero_possible: level.zero_possible,
                 },
                 m,
             )?;
@@ -243,7 +303,7 @@ impl Radical {
         Ok(())
     }
 
-    fn signed(&self, line: &dyn SignDomain, m: &mut Meter<'_>) -> Result<Vec<i8>> {
+    pub(super) fn signed(&self, line: &dyn SignDomain, m: &mut Meter<'_>) -> Result<Vec<i8>> {
         let mut out = signs(&self.p, &self.levels, line, m)?;
         for (s, d) in out.iter_mut().zip(&self.scale) {
             *s *= d;
@@ -330,7 +390,7 @@ impl Radical {
 }
 
 impl Value {
-    fn extended(&self, line: &dyn SignDomain, m: &mut Meter<'_>) -> Result<Radical> {
+    pub(super) fn extended(&self, line: &dyn SignDomain, m: &mut Meter<'_>) -> Result<Radical> {
         match self {
             Value::Scalar(s) => Radical::from_scalar(s, line, m),
             Value::SameBase(x) => x.to_radical(line, m),
@@ -419,75 +479,5 @@ impl Value {
             _ => {}
         }
         Ok(R(Box::new(a)))
-    }
-
-    pub(in crate::real) fn signs(
-        &self,
-        line: &dyn SignDomain,
-        m: &mut Meter<'_>,
-    ) -> Result<Vec<Option<i8>>> {
-        match self {
-            Value::Scalar(s) => s.signs(line, m),
-            Value::SameBase(x) => x.signs(line, m),
-            Value::Exp(x) => x.signs(line, m),
-            Value::VarExp(x) => x.signs(m),
-            Value::Factored(x) => x.signs(line, m),
-            Value::Log(x) => x.signs(line, m),
-            Value::Radical(x) => Ok(x
-                .signed(line, m)?
-                .into_iter()
-                .zip(&x.scale)
-                .map(|(s, &d)| (d != 0).then_some(s))
-                .collect()),
-            _ => Err(CertError::ProblemConclusionMismatch),
-        }
-    }
-
-    pub(in crate::real) fn compare(
-        &self,
-        r: &Self,
-        line: &dyn SignDomain,
-        m: &mut Meter<'_>,
-    ) -> Result<Vec<OrderingCell>> {
-        if let Some(cells) = super::exp::VarExp::try_compare(self, r, line, m)? {
-            return Ok(cells);
-        }
-        if matches!(self, Value::Factored(_)) || matches!(r, Value::Factored(_)) {
-            return super::exp::Factored::compare_values(self, r, line, m);
-        }
-        if matches!(self, Value::Log(_)) || matches!(r, Value::Log(_)) {
-            return super::logarithm::Log::compare(self, r, line, m);
-        }
-        if matches!(self, Value::Exp(_)) || matches!(r, Value::Exp(_)) {
-            return super::exp::Exp::compare_values(self, r, line, m);
-        }
-        if let (Value::Scalar(a), Value::Scalar(b)) = (self, r) {
-            return a.compare(b, line, m);
-        }
-        if (matches!(self, Value::SameBase(_)) || matches!(r, Value::SameBase(_)))
-            && let Some(cells) = super::same_base::SameBase::compare_values(self, r, line, m)?
-        {
-            return Ok(cells);
-        }
-        let mut a = self.extended(line, m)?;
-        let b = r.extended(line, m)?;
-        m.pay(line.len(), line.len().saturating_mul(16))?;
-        let mut out = a
-            .scale
-            .iter()
-            .zip(&b.scale)
-            .map(|(&l, &r)| OrderingCell {
-                left: l != 0,
-                right: r != 0,
-                difference: 0,
-            })
-            .collect::<Vec<_>>();
-        if out.iter().any(|c| c.left && c.right) {
-            a.binary(Op::Subtract, b, line, m)?;
-            for (cell, diff) in out.iter_mut().zip(a.signed(line, m)?) {
-                cell.difference = diff;
-            }
-        }
-        Ok(out)
     }
 }

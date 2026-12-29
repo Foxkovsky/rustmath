@@ -12,6 +12,7 @@ pub(super) struct Level {
     pub(super) square: Element,
     pub(super) scale: Element,
     pub(super) branch: Vec<i8>,
+    pub(super) zero_possible: bool,
 }
 
 fn allocate(n: usize, m: &mut Meter<'_>) -> Result<Element> {
@@ -27,6 +28,25 @@ fn trim(mut z: Element) -> Element {
         z.pop();
     }
     z
+}
+
+pub(super) fn subst_affine(
+    el: &mut Element,
+    p: i64,
+    k: i64,
+    q: u32,
+    m: &mut Meter<'_>,
+) -> Result<bool> {
+    for poly in el.iter_mut() {
+        let Some(next) = super::logarithm::subst_affine(poly, p, k, q, m)? else {
+            return Ok(false);
+        };
+        *poly = next;
+    }
+    while el.last().is_some_and(Vec::is_empty) {
+        el.pop();
+    }
+    Ok(true)
 }
 
 pub(super) fn copy(a: &[P], m: &mut Meter<'_>) -> Result<Element> {
@@ -169,12 +189,18 @@ pub(super) fn signs(
             if *s * t < 0 {
                 *s *= c;
             } else if *s == 0 {
+                if t != 0 && layer.zero_possible {
+                    return Err(CertError::CompletenessUnproved);
+                }
                 *s = t;
             }
         }
     } else {
         for (s, t) in left.iter_mut().zip(right) {
             if *s == 0 {
+                if t != 0 && layer.zero_possible {
+                    return Err(CertError::CompletenessUnproved);
+                }
                 *s = t;
             }
         }

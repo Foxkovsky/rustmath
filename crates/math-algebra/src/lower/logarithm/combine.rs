@@ -73,8 +73,8 @@ fn match_align_gamma(
 
 fn check_align_ratio(
     cover: &mut Cover,
-    lhs: &LogRat,
-    rhs: &LogRat,
+    a1: (&Item, &Item),
+    a2: (&Item, &Item),
     p: i64,
     q: u32,
     prim: Option<&Q>,
@@ -82,10 +82,10 @@ fn check_align_ratio(
 ) -> Result<Option<(i64, i64, u32)>> {
     let p_abs = p.unsigned_abs() as u32;
     let (Ok(n1q), Ok(d1q), Ok(n2p), Ok(d2p)) = (
-        alg_int_pow(cover, &lhs.arg_num, q, b),
-        alg_int_pow(cover, &lhs.arg_den, q, b),
-        alg_int_pow(cover, &rhs.arg_num, p_abs, b),
-        alg_int_pow(cover, &rhs.arg_den, p_abs, b),
+        alg_int_pow(cover, a1.0, q, b),
+        alg_int_pow(cover, a1.1, q, b),
+        alg_int_pow(cover, a2.0, p_abs, b),
+        alg_int_pow(cover, a2.1, p_abs, b),
     ) else {
         return Ok(None);
     };
@@ -135,21 +135,20 @@ fn linear_merge_exponents(a1: &Q, a2: &Q) -> Option<(i64, i64, i64, u64)> {
 }
 
 impl LogRat {
-    fn align_args(
+    pub(in crate::lower) fn align_raw_args(
         cover: &mut Cover,
-        lhs: &Self,
-        rhs: &Self,
+        base: &LogBase,
+        a1: (&Item, &Item),
+        a2: (&Item, &Item),
         b: &mut Budget,
     ) -> Result<Option<(i64, i64, u32)>> {
-        let deg1 = plain_deg_diff(&lhs.arg_num, &lhs.arg_den);
-        let deg2 = plain_deg_diff(&rhs.arg_num, &rhs.arg_den);
-        let tight = [&lhs.arg_num, &lhs.arg_den, &rhs.arg_num, &rhs.arg_den]
-            .into_iter()
-            .any(|x| match x.as_ref() {
-                Item::Quadratic(_) | Item::Log(_) => true,
-                Item::Exp(e) => e.num.degree().unwrap_or(0) > 2 || e.den.degree().unwrap_or(0) > 2,
-                _ => false,
-            });
+        let deg1 = plain_deg_diff(a1.0, a1.1);
+        let deg2 = plain_deg_diff(a2.0, a2.1);
+        let tight = [a1.0, a1.1, a2.0, a2.1].into_iter().any(|x| match x {
+            Item::Quadratic(_) | Item::Log(_) => true,
+            Item::Exp(e) => e.num.degree().unwrap_or(0) > 2 || e.den.degree().unwrap_or(0) > 2,
+            _ => false,
+        });
         let max_exp = if deg1.is_some() && deg2.is_some() {
             MAX_LOG_ALIGN_EXP
         } else if tight {
@@ -157,7 +156,7 @@ impl LogRat {
         } else {
             2
         };
-        let prim = match &lhs.base {
+        let prim = match base {
             LogBase::Prim(r) => Some(r),
             _ => None,
         };
@@ -174,13 +173,24 @@ impl LogRat {
                         continue;
                     }
                     b.work(1)?;
-                    if let Some(hit) = check_align_ratio(cover, lhs, rhs, p, q, prim, b)? {
+                    if let Some(hit) = check_align_ratio(cover, a1, a2, p, q, prim, b)? {
                         return Ok(Some(hit));
                     }
                 }
             }
         }
         Ok(None)
+    }
+
+    fn align_args(
+        cover: &mut Cover,
+        lhs: &Self,
+        rhs: &Self,
+        b: &mut Budget,
+    ) -> Result<Option<(i64, i64, u32)>> {
+        let a1 = (lhs.arg_num.as_ref(), lhs.arg_den.as_ref());
+        let a2 = (rhs.arg_num.as_ref(), rhs.arg_den.as_ref());
+        Self::align_raw_args(cover, &lhs.base, a1, a2, b)
     }
 
     fn merge_linear(

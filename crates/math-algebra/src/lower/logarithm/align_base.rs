@@ -355,3 +355,96 @@ pub(super) fn try_chain_product(
     }
     chain_product_dir(cover, d, a, b)
 }
+
+impl LogRat {
+    pub(in crate::lower) fn emit_root_cut_on(
+        cover: &mut Cover,
+        base: &LogBase,
+        arg_num: &Item,
+        arg_den: &Item,
+        p: i64,
+        q: u32,
+        b: &mut Budget,
+    ) -> Result<()> {
+        use super::super::exp::alg::alg_scale;
+        use super::super::exp::poly::rat_pow_checked;
+        use super::poly::MAX_LOG_MERGE_EXP;
+        let lhs = alg_int_pow(cover, arg_num, q, b)?;
+        let den_q = alg_int_pow(cover, arg_den, q, b)?;
+        if p == 0 {
+            return cover.compare(&lhs, &den_q, b);
+        }
+        match base {
+            LogBase::Natural => Err(super::super::Error::Unsupported(
+                "transcendental natural log level",
+            )),
+            LogBase::Prim(r) => {
+                let Some(c) = rat_pow_checked(r, p, b)? else {
+                    return Err(super::super::Error::Unsupported(
+                        "logarithmic level bit budget",
+                    ));
+                };
+                let rhs = alg_scale(cover, &den_q, &c, b)?;
+                cover.compare(&lhs, &rhs, b)
+            }
+            LogBase::Alg(base_item) => {
+                if p.unsigned_abs() > MAX_LOG_MERGE_EXP as u64 {
+                    return Err(super::super::Error::Unsupported(
+                        "variable-base log level limit",
+                    ));
+                }
+                let bp = alg_int_pow(cover, base_item, p.unsigned_abs() as u32, b)?;
+                if p > 0 {
+                    let rhs = alg_binary(cover, op::MUL, &den_q, &bp, b)?;
+                    cover.compare(&lhs, &rhs, b)
+                } else {
+                    let l_scaled = alg_binary(cover, op::MUL, &lhs, &bp, b)?;
+                    cover.compare(&l_scaled, &den_q, b)
+                }
+            }
+        }
+    }
+
+    pub(in crate::lower) fn align_to_coord(
+        &self,
+        cover: &mut Cover,
+        base: &LogBase,
+        arg_num: &Item,
+        arg_den: &Item,
+        b: &mut Budget,
+    ) -> Result<Option<Self>> {
+        let mut moved = self.duplicate(b)?;
+        if !moved.base.same(base, cover, b)? {
+            let mut target = Self {
+                base: base.duplicate(b)?,
+                arg_num: Box::new(copy_alg(arg_num, b)?),
+                arg_den: Box::new(copy_alg(arg_den, b)?),
+                num: Poly::variable(),
+                den: Poly::one(),
+                guards: Vec::new(),
+                invalid: false,
+            };
+            if !try_align_bases(cover, &mut target, &mut moved, b)?
+                || !moved.base.same(base, cover, b)?
+            {
+                return Ok(None);
+            }
+        }
+        let Some((p, k, q)) = Self::align_raw_args(
+            cover,
+            base,
+            (&moved.arg_num, &moved.arg_den),
+            (arg_num, arg_den),
+            b,
+        )?
+        else {
+            return Ok(None);
+        };
+        if !moved.apply_affine_subst(p, k, q, b)? {
+            return Ok(None);
+        }
+        *moved.arg_num = copy_alg(arg_num, b)?;
+        *moved.arg_den = copy_alg(arg_den, b)?;
+        Ok(Some(moved))
+    }
+}

@@ -11,9 +11,10 @@ mod rat;
 mod reduce_var;
 
 pub(super) use eval::try_const_base_power;
+pub(in crate::real::expression) use poly::subst_affine;
 use prod::LogProd;
 pub(super) use prod::{copy_algebraic, primitive};
-pub(super) use rat::{LogBase, LogRat};
+pub(in crate::real::expression) use rat::{LogBase, LogRat};
 pub(in crate::real::expression) use reduce_var::{match_varexp_power_pair, try_var_log_collapse};
 
 #[derive(Debug)]

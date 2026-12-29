@@ -313,3 +313,80 @@ fn varexp_power_log_collapse_fails_closed_on_missing_base_cut() -> Result {
     );
     Ok(())
 }
+
+#[test]
+fn trans_rad_rejects_missing_domain_cut_and_zero_times_undefined() -> Result {
+    // sqrt(log_2 x - 1) = 1 => domain [2, inf), solution {4}.
+    let t = vec![
+        x(),
+        n("2"),
+        n("1"),
+        apply(Op::Log, &[1, 0]),      // 3: log_2 x
+        apply(Op::Subtract, &[3, 2]), // 4: log_2 x - 1
+        apply(Op::Sqrt, &[4]),        // 5: sqrt(log_2 x - 1)
+        apply(Op::Equal, &[5, 2]),    // 6: ... = 1
+    ];
+    let q = query(Goal::Solve, vec![program(t)]);
+    use State::{False, True, Undefined};
+    // Basis x(x - 2)(x - 4) = x^3 - 6x^2 + 8x; roots 0, 2, 4.
+    assert_eq!(
+        signs(&run(
+            &q,
+            &witness(&["0", "8", "-6", "1"], &["0", "2", "4"])
+        )?),
+        [Undefined, Undefined, Undefined, False, False, True, False]
+    );
+    // Dropping x = 2 domain cut must fail closed.
+    assert_eq!(
+        run(&q, &witness(&["0", "-4", "1"], &["0", "4"])),
+        Err(CertError::CompletenessUnproved)
+    );
+    Ok(())
+}
+
+#[test]
+fn trans_rad_factored_trap_and_abs_zero_possible_fail_closed() -> Result {
+    use State::{False, True, Undefined};
+    // Factored 0 * undefined trap: sqrt(2^{x^2 - 4} - 1) * (x - 1) <= 0 => x = 1 MUST be Undefined!
+    let f = vec![
+        x(),
+        n("2"),
+        n("4"),
+        n("1"),
+        n("0"),
+        apply(Op::Power, &[0, 1]),     // 5: x^2
+        apply(Op::Subtract, &[5, 2]),  // 6: x^2 - 4
+        apply(Op::Power, &[1, 6]),     // 7: 2^{x^2 - 4}
+        apply(Op::Subtract, &[7, 3]),  // 8: 2^{x^2 - 4} - 1
+        apply(Op::Sqrt, &[8]),         // 9: sqrt(...)
+        apply(Op::Subtract, &[0, 3]),  // 10: x - 1
+        apply(Op::Multiply, &[9, 10]), // 11: prod
+        apply(Op::LessEqual, &[11, 4]),
+    ];
+    let qf = query(Goal::Solve, vec![program(f)]);
+    // Basis (x + 2)(x - 1)(x - 2) = x^3 - x^2 - 4x + 4; roots -2, 1, 2.
+    assert_eq!(
+        signs(&run(
+            &qf,
+            &witness(&["4", "-4", "-1", "1"], &["-2", "1", "2"])
+        )?),
+        [True, True, Undefined, Undefined, Undefined, True, False]
+    );
+    // |2^x - 3| > 0 must fail closed (cannot omit x = log_2 3 when U == 0).
+    let g = vec![
+        x(),
+        n("2"),
+        n("3"),
+        n("0"),
+        apply(Op::Power, &[1, 0]),
+        apply(Op::Subtract, &[4, 2]),
+        apply(Op::Abs, &[5]),
+        apply(Op::Greater, &[6, 3]),
+    ];
+    let qg = query(Goal::Solve, vec![program(g)]);
+    assert_eq!(
+        run(&qg, &witness(&["2", "-3", "1"], &["1", "2"])),
+        Err(CertError::CompletenessUnproved)
+    );
+    Ok(())
+}

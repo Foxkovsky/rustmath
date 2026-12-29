@@ -72,8 +72,8 @@ impl LogRat {
         Ok(Some(out))
     }
 
-    fn root_level_compare(
-        &self,
+    fn root_level_compare_on(
+        base: &LogBase,
         lhs: &Value,
         den_q: &Value,
         p: i64,
@@ -85,13 +85,13 @@ impl LogRat {
     )> {
         if p == 0 {
             let c = lhs.compare(den_q, line, m)?;
-            let flip = match &self.base {
+            let flip = match base {
                 LogBase::Natural | LogBase::Prim(_) => None,
                 LogBase::Alg(b) => Some(b.compare(&const_alg(Q::one(), line), line, m)?),
             };
             return Ok((c, flip));
         }
-        match &self.base {
+        match base {
             LogBase::Natural => Err(CertError::UnsupportedOperator),
             LogBase::Prim(r) => {
                 let Some(c) = base_pow_checked(r, p, m)? else {
@@ -118,16 +118,18 @@ impl LogRat {
         }
     }
 
-    fn eval_root_sign(
-        &self,
+    fn eval_root_sign_on(
+        base: &LogBase,
+        arg_num: &Value,
+        arg_den: &Value,
         p: i64,
         q: u32,
         line: &dyn SignDomain,
         m: &mut Meter<'_>,
     ) -> Result<Vec<Option<i8>>> {
-        let lhs = alg_int_pow(&self.arg_num, q, line, m)?;
-        let den_q = alg_int_pow(&self.arg_den, q, line, m)?;
-        let (cmp, base_flip) = self.root_level_compare(&lhs, &den_q, p, line, m)?;
+        let lhs = alg_int_pow(arg_num, q, line, m)?;
+        let den_q = alg_int_pow(arg_den, q, line, m)?;
+        let (cmp, base_flip) = Self::root_level_compare_on(base, &lhs, &den_q, p, line, m)?;
         m.pay(line.len(), line.len())?;
         Ok((0..line.len())
             .map(|i| {
@@ -149,8 +151,10 @@ impl LogRat {
             .collect())
     }
 
-    fn eval_poly_signs(
-        &self,
+    pub(in crate::real::expression) fn eval_poly_on(
+        base: &LogBase,
+        arg_num: &Value,
+        arg_den: &Value,
         poly: &[Q],
         line: &dyn SignDomain,
         m: &mut Meter<'_>,
@@ -161,7 +165,7 @@ impl LogRat {
         m.pay(line.len(), line.len().saturating_mul(2))?;
         let mut acc = vec![Some(rem_sign); line.len()];
         for ((p, q), mult) in roots {
-            let rs = self.eval_root_sign(p, q, line, m)?;
+            let rs = Self::eval_root_sign_on(base, arg_num, arg_den, p, q, line, m)?;
             let odd = mult % 2 == 1;
             for (slot, s) in acc.iter_mut().zip(rs) {
                 *slot = match (*slot, s) {
@@ -172,6 +176,15 @@ impl LogRat {
             }
         }
         Ok(acc)
+    }
+
+    fn eval_poly_signs(
+        &self,
+        poly: &[Q],
+        line: &dyn SignDomain,
+        m: &mut Meter<'_>,
+    ) -> Result<Vec<Option<i8>>> {
+        Self::eval_poly_on(&self.base, &self.arg_num, &self.arg_den, poly, line, m)
     }
 
     fn den_and_guards_signs(
@@ -226,7 +239,7 @@ impl LogRat {
         Ok((valid, acc))
     }
 
-    pub(super) fn defined_mask(
+    pub(in crate::real::expression) fn defined_mask(
         &self,
         line: &dyn SignDomain,
         m: &mut Meter<'_>,

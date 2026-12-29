@@ -44,10 +44,108 @@ pub(super) fn push_guard(guards: &mut Vec<Poly>, p: &Poly, b: &mut Budget) -> Re
     Ok(true)
 }
 
+const MAX_EXACT_LOG_ROOT_NUM: i64 = 256;
+
+fn push_exact_root(roots: &mut Vec<((i64, u32), usize)>, r: &Q, mult: usize) -> bool {
+    let Some((p, q)) = r.exponent() else {
+        return false;
+    };
+    if q == 0 || q > MAX_LOG_ROOT_DEN || p.unsigned_abs() > MAX_EXACT_LOG_ROOT_NUM as u64 {
+        return false;
+    }
+    roots.push(((p, q), mult));
+    true
+}
+
+fn factor_low_deg(
+    rem: &mut Poly,
+    roots: &mut Vec<((i64, u32), usize)>,
+    b: &mut Budget,
+) -> Result<bool> {
+    let deg = rem.degree().unwrap_or(0);
+    if deg == 1 {
+        let a = rem.coefficient(1);
+        let r = rem.coefficient(0).neg().div(&a, b)?;
+        if !push_exact_root(roots, &r, 1) {
+            return Ok(false);
+        }
+        *rem = Poly::constant(a);
+        return Ok(true);
+    }
+    if deg == 2 {
+        let (c, lin, a) = (rem.coefficient(0), rem.coefficient(1), rem.coefficient(2));
+        let four_ac = Q::from(4).mul(&a, b)?.mul(&c, b)?;
+        let disc = lin.mul(&lin, b)?.sub(&four_ac, b)?;
+        if disc.sign().is_lt() {
+            return Ok(true);
+        }
+        let two_a = a.mul(&Q::from(2), b)?;
+        if disc.is_zero() {
+            let r = lin.neg().div(&two_a, b)?;
+            if !push_exact_root(roots, &r, 2) {
+                return Ok(false);
+            }
+            *rem = Poly::constant(a);
+            return Ok(true);
+        }
+        let Some(s) = disc.exact_root(2, b)? else {
+            return Ok(false);
+        };
+        let r1 = lin.neg().add(&s, b)?.div(&two_a, b)?;
+        let r2 = lin.neg().sub(&s, b)?.div(&two_a, b)?;
+        if !push_exact_root(roots, &r1, 1) || !push_exact_root(roots, &r2, 1) {
+            return Ok(false);
+        }
+        *rem = Poly::constant(a);
+    }
+    Ok(true)
+}
+
+fn scan_high_deg_roots(
+    rem: &mut Poly,
+    roots: &mut Vec<((i64, u32), usize)>,
+    b: &mut Budget,
+) -> Result<()> {
+    let upper = cauchy_bound(rem, b)?;
+    let lower = inv_cauchy_bound(rem, b)?;
+    for q in 1..=MAX_LOG_ROOT_DEN {
+        if rem.degree().unwrap_or(0) <= 2 {
+            break;
+        }
+        for p_abs in 1..=MAX_LOG_ROOT_NUM {
+            if rem.degree().unwrap_or(0) <= 2 {
+                break;
+            }
+            if p_abs.unsigned_abs().gcd(u64::from(q)) != 1 {
+                continue;
+            }
+            let r_pos = Q::ratio(p_abs, i64::from(q))?;
+            if r_pos > upper || r_pos < lower {
+                continue;
+            }
+            b.work(1)?;
+            let (next, mp) = divide_root(std::mem::replace(rem, Poly::zero()), &r_pos, b)?;
+            *rem = next;
+            if mp > 0 {
+                roots.push(((p_abs, q), mp));
+            }
+            if rem.degree().unwrap_or(0) > 2 {
+                let r_neg = r_pos.neg();
+                let (next, mn) = divide_root(std::mem::replace(rem, Poly::zero()), &r_neg, b)?;
+                *rem = next;
+                if mn > 0 {
+                    roots.push(((-p_abs, q), mn));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Extracts all rational roots `p/q` with `1 <= q <= MAX_LOG_ROOT_DEN` and
-/// `|p| <= MAX_LOG_ROOT_NUM`, then verifies via Sturm on `(-inf, +inf)` that
-/// the remaining cofactor has zero real roots.
-pub(super) fn factor_log_poly(p: &Poly, b: &mut Budget) -> Result<Option<LogFactor>> {
+/// `|p| <= MAX_LOG_ROOT_NUM` (or exact linear/quadratic roots with `|p| <= 256`),
+/// then verifies via Sturm on `(-inf, +inf)` that the cofactor has zero real roots.
+pub(in crate::lower) fn factor_log_poly(p: &Poly, b: &mut Budget) -> Result<Option<LogFactor>> {
     if p.is_zero() {
         return Ok(None);
     }
@@ -56,42 +154,13 @@ pub(super) fn factor_log_poly(p: &Poly, b: &mut Budget) -> Result<Option<LogFact
     if m0 > 0 {
         roots.push(((0, 1), m0));
     }
-    if !rem.is_constant() {
-        let upper = cauchy_bound(&rem, b)?;
-        let lower = inv_cauchy_bound(&rem, b)?;
-        for q in 1..=MAX_LOG_ROOT_DEN {
-            if rem.is_constant() {
-                break;
-            }
-            for p_abs in 1..=MAX_LOG_ROOT_NUM {
-                if rem.is_constant() {
-                    break;
-                }
-                if p_abs.unsigned_abs().gcd(u64::from(q)) != 1 {
-                    continue;
-                }
-                let r_pos = Q::ratio(p_abs, i64::from(q))?;
-                if r_pos > upper || r_pos < lower {
-                    continue;
-                }
-                b.work(1)?;
-                let (next, mp) = divide_root(rem, &r_pos, b)?;
-                rem = next;
-                if mp > 0 {
-                    roots.push(((p_abs, q), mp));
-                }
-                if !rem.is_constant() {
-                    let r_neg = r_pos.neg();
-                    let (next, mn) = divide_root(rem, &r_neg, b)?;
-                    rem = next;
-                    if mn > 0 {
-                        roots.push(((-p_abs, q), mn));
-                    }
-                }
-            }
-        }
+    if rem.degree().unwrap_or(0) > 2 {
+        scan_high_deg_roots(&mut rem, &mut roots, b)?;
     }
-    if !rem.is_constant() {
+    if !factor_low_deg(&mut rem, &mut roots, b)? {
+        return Ok(None);
+    }
+    if rem.degree().unwrap_or(0) > 2 {
         if rem.degree().unwrap_or(0) % 2 == 1 {
             return Ok(None);
         }
@@ -109,7 +178,7 @@ pub(super) fn factor_log_poly(p: &Poly, b: &mut Budget) -> Result<Option<LogFact
 }
 
 /// Evaluates `P((p * t + k) / q)` as `Q(t)` in `Q[t]` (degree unchanged, exact).
-pub(super) fn subst_affine(
+pub(in crate::lower) fn subst_affine(
     poly: &Poly,
     p: i64,
     k: i64,
