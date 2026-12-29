@@ -4,8 +4,8 @@ use super::super::logarithm::{Log, LogBase};
 use super::super::{CertError, Meter, Op, OrderingCell, Q, Result, Scalar, SignDomain, Value};
 use super::alg::{
     alg_binary, alg_constant_value, alg_defined_mask, alg_scale, const_alg, copy_alg,
-    intersect_valid, is_algebraic, is_exp_operand, plain_const_with_mask, strict_const,
-    value_defined,
+    intersect_valid, is_algebraic, is_exp_operand, is_same_value, plain_const_with_mask,
+    positive_mask, strict_const, value_defined,
 };
 use super::poly::{exact_log_int, primitive_base};
 use super::{Exp, Factored};
@@ -15,21 +15,6 @@ pub(in crate::real) struct VarExp {
     pub(super) base: Box<Value>,
     pub(super) exp: Box<Value>,
     pub(in crate::real::expression) valid: Vec<bool>,
-}
-
-fn positive_mask(v: &Value, line: &dyn SignDomain, m: &mut Meter<'_>) -> Result<Vec<bool>> {
-    m.pay(line.len(), line.len())?;
-    Ok(v.signs(line, m)?
-        .into_iter()
-        .map(|s| s == Some(1))
-        .collect())
-}
-
-fn is_same_value(a: &Value, b: &Value, line: &dyn SignDomain, m: &mut Meter<'_>) -> Result<bool> {
-    let Ok(diff) = alg_binary(Op::Subtract, a, b, line, m) else {
-        return Ok(false);
-    };
-    Ok(alg_constant_value(&diff, line, m)?.is_some_and(|c| c.is_zero()))
 }
 
 fn ordering_const_sign(
@@ -52,6 +37,7 @@ fn ordering_const_sign(
 fn ordering_product(
     l: &[bool],
     r: &[bool],
+    r_pos: Option<&[bool]>,
     c1: &[OrderingCell],
     c2: &[OrderingCell],
     flip: i8,
@@ -61,13 +47,15 @@ fn ordering_product(
     (0..l.len())
         .map(|i| {
             let (left, right) = (l[i], r[i]);
-            let difference = if left && right {
+            let difference = if !left || !right {
+                0
+            } else if r_pos.is_some_and(|p| !p[i]) {
+                flip
+            } else {
                 if !c1[i].left || !c1[i].right || !c2[i].left || !c2[i].right {
                     return Err(CertError::CompletenessUnproved);
                 }
                 flip * c1[i].difference * c2[i].difference
-            } else {
-                0
             };
             Ok(OrderingCell {
                 left,
@@ -150,16 +138,12 @@ fn extract_scaled_exp(
     line: &dyn SignDomain,
     m: &mut Meter<'_>,
 ) -> Result<Option<(Q, Exp, Vec<bool>)>> {
-    extract_scaled_factor(v, line, m, |part, line, m| {
-        if let Value::Exp(e) = part
-            && e.is_monomial()
-            && !e.num.is_empty()
-            && !e.den.is_empty()
-        {
+    extract_scaled_factor(v, line, m, |part, line, m| match part {
+        Value::Exp(e) if e.is_monomial() && !e.num.is_empty() && !e.den.is_empty() => {
             let c = e.num[0].checked_div(&e.den[0], m.bits())?;
-            return Ok(Some((c, e.duplicate(m)?, e.defined_mask(line, m)?)));
+            Ok(Some((c, e.duplicate(m)?, e.defined_mask(line, m)?)))
         }
-        Ok(None)
+        _ => Ok(None),
     })
 }
 
@@ -284,7 +268,7 @@ fn compare_against_const(
     if *k == Q::one() {
         let c1 = v1.base.compare(&const_alg(Q::one(), line), line, m)?;
         let c2 = v1.exp.compare(&const_alg(Q::zero(), line), line, m)?;
-        return ordering_product(defs.0, defs.1, &c1, &c2, flip, m);
+        return ordering_product(defs.0, defs.1, None, &c1, &c2, flip, m);
     }
     compare_via_log(v1, k, None, LogCmp::plain(defs.0, defs.1, flip), line, m)
 }
@@ -312,6 +296,11 @@ impl VarExp {
         let b_def = alg_defined_mask(base, line, m)?;
         let e_def = alg_defined_mask(exponent, line, m)?;
         let valid = intersect_valid(&intersect_valid(&b_pos, &b_def, m)?, &e_def, m)?;
+        if let Some(res) =
+            super::super::logarithm::try_var_log_collapse(base, exponent, &valid, line, m)?
+        {
+            return Ok(res);
+        }
         Ok(Value::VarExp(Box::new(Self {
             base: Box::new(copy_alg(base, m)?),
             exp: Box::new(copy_alg(exponent, m)?),
@@ -405,9 +394,8 @@ impl VarExp {
             return Ok(Some(Self::compare_scaled(&s1, &v1, &l_def, b, line, m)?));
         }
         if let Some((s2, v2, r_def)) = extract_scaled_varexp(b, line, m)? {
-            let cells = Self::compare_scaled(&s2, &v2, &r_def, a, line, m)?;
             return Ok(Some(
-                cells
+                Self::compare_scaled(&s2, &v2, &r_def, a, line, m)?
                     .into_iter()
                     .map(|c| OrderingCell {
                         left: c.right,
@@ -437,12 +425,12 @@ impl VarExp {
         if k == Q::one() && is_same_value(&v1.base, &v2.base, line, m)? {
             let c1 = v1.base.compare(&const_alg(Q::one(), line), line, m)?;
             let c2 = v1.exp.compare(&v2.exp, line, m)?;
-            return ordering_product(l_def, &r_def, &c1, &c2, flip, m);
+            return ordering_product(l_def, &r_def, None, &c1, &c2, flip, m);
         }
         if k == Q::one() && is_same_value(&v1.exp, &v2.exp, line, m)? {
             let c1 = v1.exp.compare(&const_alg(Q::zero(), line), line, m)?;
             let c2 = v1.base.compare(&v2.base, line, m)?;
-            return ordering_product(l_def, &r_def, &c1, &c2, flip, m);
+            return ordering_product(l_def, &r_def, None, &c1, &c2, flip, m);
         }
         let cfg = LogCmp::plain(l_def, &r_def, flip);
         compare_via_log(v1, &k, Some((&v2.base, &v2.exp)), cfg, line, m)
@@ -480,10 +468,13 @@ impl VarExp {
             let r_def = value_defined(rhs, line, m)?;
             let rhs_norm = alg_scale(rhs, &Q::one().checked_div(s1, bits)?, line, m)?;
             let r_pos = positive_mask(&rhs_norm, line, m)?;
-            if is_same_value(&v1.base, &rhs_norm, line, m)? {
+            if let Some((p, q)) =
+                super::super::logarithm::match_varexp_power_pair(&v1.base, &rhs_norm, line, m)?
+            {
                 let c1 = v1.base.compare(&const_alg(Q::one(), line), line, m)?;
-                let c2 = v1.exp.compare(&const_alg(Q::one(), line), line, m)?;
-                return ordering_product(l_def, &r_def, &c1, &c2, flip, m);
+                let target = Q::from_pair(p, i64::from(q), bits)?;
+                let c2 = v1.exp.compare(&const_alg(target, line), line, m)?;
+                return ordering_product(l_def, &r_def, Some(&r_pos), &c1, &c2, flip, m);
             }
             let one = const_alg(Q::one(), line);
             let cfg = LogCmp {

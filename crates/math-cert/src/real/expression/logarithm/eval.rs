@@ -273,11 +273,7 @@ pub(super) fn apply_valid_mask_alg(val: Value, mask: &[bool], m: &mut Meter<'_>)
             Value::SameBase(sb)
         }
         Value::Radical(mut r) => {
-            for (s, &ok) in r.scale.iter_mut().zip(mask) {
-                if !ok {
-                    *s = 0;
-                }
-            }
+            r.mask_all(mask);
             Value::Radical(r)
         }
         Value::Exp(mut e) => {

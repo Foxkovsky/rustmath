@@ -57,6 +57,17 @@ impl Radical {
         Ok(out)
     }
 
+    pub(super) fn mask_all(&mut self, mask: &[bool]) {
+        for (s, &ok) in self.scale.iter_mut().zip(mask) {
+            *s *= i8::from(ok);
+        }
+        for level in &mut self.levels {
+            for (b, &ok) in level.branch.iter_mut().zip(mask) {
+                *b *= i8::from(ok);
+            }
+        }
+    }
+
     pub(super) fn constant_rational(&self, m: &mut Meter<'_>) -> Result<Option<Q>> {
         if self.p.is_empty() {
             return Ok(Some(Q::zero()));
@@ -251,9 +262,7 @@ impl Radical {
     ) -> Result<Self> {
         let mut scale = line.signs(base_den, m)?;
         for (s, &ok) in scale.iter_mut().zip(&valid) {
-            if !ok {
-                *s = 0;
-            }
+            *s *= i8::from(ok);
         }
         let mut out = Self {
             p: if base_num.is_empty() {
@@ -315,11 +324,7 @@ impl Radical {
         let mut n = eval_poly(num, m)?;
         let d = eval_poly(den, m)?;
         n.binary(Op::Divide, d, line, m)?;
-        for (sc, ok) in n.scale.iter_mut().zip(guard_ok) {
-            if !ok {
-                *sc = 0;
-            }
-        }
+        n.mask_all(&guard_ok);
         Ok(n)
     }
 }

@@ -37,7 +37,7 @@ fn match_align_gamma(
         }
         if let Some(r) = prim
             && let Some(k) = exact_log_int(&gamma, r, b)?
-            && k.unsigned_abs() <= MAX_LOG_MERGE_EXP as u64
+            && k.unsigned_abs() <= 64
         {
             return Ok(Some((p, k, q)));
         }
@@ -46,7 +46,7 @@ fn match_align_gamma(
     if let Some(r) = prim
         && let ConstBaseKind::PrimPower(rg, pg, qg) = classify_const_base(ratio, b)?
         && rg == *r
-        && pg.unsigned_abs() <= MAX_LOG_MERGE_EXP as u64
+        && pg.unsigned_abs() <= 64
         && let Some(q_new) = q.checked_mul(qg)
         && let Some(p_new) = p.checked_mul(i64::from(qg))
         && q_new <= MAX_LOG_MERGE_EXP as u32
@@ -60,7 +60,7 @@ fn match_align_gamma(
         && let Some(gamma_sq) = alg_constant_value(&sq, b)?
         && gamma_sq.sign().is_gt()
         && let Some(k_sq) = exact_log_int(&gamma_sq, r, b)?
-        && k_sq.unsigned_abs() <= MAX_LOG_MERGE_EXP as u64
+        && k_sq.unsigned_abs() <= 64
         && let Some(q_new) = q.checked_mul(2)
         && let Some(p_new) = p.checked_mul(2)
         && q_new <= MAX_LOG_MERGE_EXP as u32
@@ -291,22 +291,25 @@ impl LogRat {
             d.domain_cuts(cover, b)?;
             return Ok(Some(Self::invalid_atom()));
         }
-        if !a.base.same(&d.base, cover, b)? {
-            return Ok(None);
+        let (mut lhs, mut rhs) = (a.duplicate(b)?, d.duplicate(b)?);
+        match super::align_base::align_or_chain(cover, op_name, a, d, &mut lhs, &mut rhs, b)? {
+            super::align_base::BaseAlign::Aligned => {}
+            super::align_base::BaseAlign::Chained(res) => return Ok(Some(res)),
+            super::align_base::BaseAlign::Incompatible => return Ok(None),
         }
-        let mut lhs = a.duplicate(b)?;
-        let mut rhs = d.duplicate(b)?;
         let (base_out, arg_num_out, arg_den_out) =
             if let Some((p, k, q)) = Self::align_args(cover, &lhs, &rhs, b)? {
+                let ok = if p.unsigned_abs() == 1 && q > 1 {
+                    rhs.apply_affine_subst(p * i64::from(q), -p * k, 1, b)?
+                } else {
+                    lhs.apply_affine_subst(p, k, q, b)?
+                };
+                if !ok {
+                    return Ok(None);
+                }
                 if p.unsigned_abs() == 1 && q > 1 {
-                    if !rhs.apply_affine_subst(p * i64::from(q), -p * k, 1, b)? {
-                        return Ok(None);
-                    }
                     (lhs.base, lhs.arg_num, lhs.arg_den)
                 } else {
-                    if !lhs.apply_affine_subst(p, k, q, b)? {
-                        return Ok(None);
-                    }
                     (rhs.base, rhs.arg_num, rhs.arg_den)
                 }
             } else if matches!(op_name, op::ADD | op::SUB) {
@@ -314,21 +317,17 @@ impl LogRat {
             } else {
                 return Ok(None);
             };
-        let mut guards = std::mem::take(&mut lhs.guards);
-        for g in std::mem::take(&mut rhs.guards) {
+        let mut guards = lhs.guards;
+        for g in rhs.guards {
             if !push_guard(&mut guards, &g, b)? {
                 return Ok(None);
             }
         }
         let mut invalid = lhs.invalid || rhs.invalid;
-        let Some((num, den)) = Self::combine_aligned_polys(
-            op_name,
-            (&lhs.num, &lhs.den),
-            (&rhs.num, &rhs.den),
-            &mut guards,
-            &mut invalid,
-            b,
-        )?
+        let l = (&lhs.num, &lhs.den);
+        let r = (&rhs.num, &rhs.den);
+        let Some((num, den)) =
+            Self::combine_aligned_polys(op_name, l, r, &mut guards, &mut invalid, b)?
         else {
             return Ok(None);
         };

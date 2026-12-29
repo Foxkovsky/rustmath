@@ -216,6 +216,10 @@ impl VarExp {
         if !is_algebraic(base) || !is_exp_operand(exponent) {
             return Err(Error::Unsupported("variable-base exponential"));
         }
+        if let Some(res) = super::super::logarithm::try_var_log_collapse(cover, base, exponent, b)?
+        {
+            return Ok(res);
+        }
         cover.needs_sign_domain = true;
         cover.compare(base, &const_alg(Q::zero()), b)?;
         alg_domain_cuts(cover, base, b)?;
@@ -364,9 +368,11 @@ impl VarExp {
             let inv = Q::one().div(s1, b)?;
             let rhs_norm = alg_scale(cover, rhs, &inv, b)?;
             cover.compare(&rhs_norm, &const_alg(Q::zero()), b)?;
-            if is_same_item(cover, &v1.base, &rhs_norm, b)? {
+            if let Some((p, q)) =
+                super::super::logarithm::match_varexp_power_pair(cover, &v1.base, &rhs_norm, b)?
+            {
                 cover.compare(&v1.base, &const_alg(Q::one()), b)?;
-                return cover.compare(&v1.exp, &const_alg(Q::one()), b);
+                return cover.compare(&v1.exp, &const_alg(Q::ratio(p, i64::from(q))?), b);
             }
             let one = const_alg(Q::one());
             return compare_via_log(cover, v1, &Q::one(), Some((&rhs_norm, &one)), b);

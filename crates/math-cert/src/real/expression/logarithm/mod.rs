@@ -2,16 +2,19 @@
 use super::exp::alg::{const_alg, intersect_valid, value_defined};
 use super::{CertError, Meter, Op, OrderingCell, Q, Result, SignDomain, Value};
 
+mod align_base;
 mod combine;
 mod eval;
 mod poly;
 mod prod;
 mod rat;
+mod reduce_var;
 
 pub(super) use eval::try_const_base_power;
 use prod::LogProd;
 pub(super) use prod::{copy_algebraic, primitive};
 pub(super) use rat::{LogBase, LogRat};
+pub(in crate::real::expression) use reduce_var::{match_varexp_power_pair, try_var_log_collapse};
 
 #[derive(Debug)]
 pub(in crate::real) enum Log {

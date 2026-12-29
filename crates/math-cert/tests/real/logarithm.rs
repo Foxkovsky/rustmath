@@ -230,3 +230,86 @@ fn varexp_replays_tangent_unit_and_rejects_missing_cuts() -> Result {
     );
     Ok(())
 }
+#[test]
+fn log_base_align_fails_closed_on_missing_hole() -> Result {
+    // log_{x^2}(4) + log_x(4) = 3 => 3 log_x(2) = 3 => x = 2 on (0,1) U (1,inf).
+    let t = vec![
+        x(),
+        n("2"),
+        n("4"),
+        n("3"),
+        apply(Op::Power, &[0, 1]), // 4: x^2
+        apply(Op::Log, &[4, 2]),   // 5: log_{x^2}(4)
+        apply(Op::Log, &[0, 2]),   // 6: log_x(4)
+        apply(Op::Add, &[5, 6]),   // 7: sum
+        apply(Op::Equal, &[7, 3]), // 8: sum = 3
+    ];
+    let q = query(Goal::Solve, vec![program(t)]);
+    use State::{False, True, Undefined};
+    // Basis x(x + 1)(x - 1)(x - 2) = x^4 - 2x^3 - x^2 + 2x; roots -1, 0, 1, 2.
+    assert_eq!(
+        signs(&run(
+            &q,
+            &witness(&["0", "2", "-1", "-2", "1"], &["-1", "0", "1", "2"])
+        )?),
+        [
+            Undefined, Undefined, Undefined, Undefined, False, Undefined, False, True, False
+        ]
+    );
+    // Dropping x = 1 hole must fail closed.
+    assert_eq!(
+        run(&q, &witness(&["0", "-2", "-1", "1"], &["-1", "0", "2"])),
+        Err(CertError::CompletenessUnproved)
+    );
+    Ok(())
+}
+
+#[test]
+fn varexp_power_log_collapse_fails_closed_on_missing_base_cut() -> Result {
+    // (x - 2)^{2 log_{(x-2)^2}(x + 1)} = 5 => x = 4 on (2,3) U (3,inf).
+    let t = vec![
+        x(),
+        n("2"),
+        n("1"),
+        n("5"),
+        apply(Op::Subtract, &[0, 1]), // 4: x - 2
+        apply(Op::Power, &[4, 1]),    // 5: (x - 2)^2
+        apply(Op::Add, &[0, 2]),      // 6: x + 1
+        apply(Op::Log, &[5, 6]),      // 7: log_{(x-2)^2}(x + 1)
+        apply(Op::Multiply, &[1, 7]), // 8: 2 * log_{(x-2)^2}(x + 1)
+        apply(Op::Power, &[4, 8]),    // 9: (x - 2)^{...}
+        apply(Op::Equal, &[9, 3]),    // 10: ... = 5
+    ];
+    let q = query(Goal::Solve, vec![program(t)]);
+    use State::{False, True, Undefined};
+    // Full basis (x+1)(x-1)(x-2)(x-3)(x-4) = x^5 - 9x^4 + 25x^3 - 15x^2 - 26x + 24.
+    assert_eq!(
+        signs(&run(
+            &q,
+            &witness(
+                &["24", "-26", "-15", "25", "-9", "1"],
+                &["-1", "1", "2", "3", "4"],
+            )
+        )?),
+        [
+            Undefined, Undefined, Undefined, Undefined, Undefined, Undefined, False, Undefined,
+            False, True, False,
+        ]
+    );
+    // Dropping x = 2 or x = 3 must fail closed.
+    assert_eq!(
+        run(
+            &q,
+            &witness(&["-12", "7", "11", "-7", "1"], &["-1", "1", "3", "4"])
+        ),
+        Err(CertError::CompletenessUnproved)
+    );
+    assert_eq!(
+        run(
+            &q,
+            &witness(&["-8", "6", "7", "-6", "1"], &["-1", "1", "2", "4"])
+        ),
+        Err(CertError::CompletenessUnproved)
+    );
+    Ok(())
+}

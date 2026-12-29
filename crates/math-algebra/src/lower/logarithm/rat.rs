@@ -162,7 +162,13 @@ impl LogRat {
         Self::read_with_base(cover, arg, base_item, &base_kind, &arg_kind, b)
     }
 
-    fn atom(base: LogBase, arg_num: Item, num: Poly, den: Poly, guards: Vec<Poly>) -> Item {
+    pub(super) fn atom(
+        base: LogBase,
+        arg_num: Item,
+        num: Poly,
+        den: Poly,
+        guards: Vec<Poly>,
+    ) -> Item {
         Item::Log(Box::new(super::Log::Rat(Self {
             base,
             arg_num: Box::new(arg_num),
@@ -182,60 +188,54 @@ impl LogRat {
         arg_kind: &ConstBaseKind,
         b: &mut Budget,
     ) -> Result<Item> {
-        if matches!(base_kind, ConstBaseKind::Other)
+        use ConstBaseKind::{Invalid, One, Other, PrimPower};
+        if matches!(base_kind, Other)
             && let Ok(diff) = alg_binary(cover, op::SUB, arg, base_item, b)
             && alg_constant_value(&diff, b)?.is_some_and(|c| c.is_zero())
         {
             return cover.require(&one_alg(), &[arg, base_item], b);
         }
         match (base_kind, arg_kind) {
-            (ConstBaseKind::Invalid | ConstBaseKind::One, _) | (_, ConstBaseKind::Invalid) => {
+            (Invalid | One, _) | (_, Invalid) => {
                 Ok(Item::Log(Box::new(super::Log::Rat(Self::invalid_atom()))))
             }
-            (ConstBaseKind::PrimPower(..) | ConstBaseKind::Other, ConstBaseKind::One) => {
+            (PrimPower(..) | Other, One) => {
                 cover.require(&const_alg(Q::zero()), &[arg, base_item], b)
             }
-            (ConstBaseKind::PrimPower(rb, pb, qb), ConstBaseKind::PrimPower(ru, pu, qu))
-                if rb == ru =>
-            {
-                let num = pu
-                    .checked_mul(i64::from(*qb))
-                    .ok_or(Error::Unsupported("log constant overflow"))?;
-                let den = pb
-                    .checked_mul(i64::from(*qu))
-                    .ok_or(Error::Unsupported("log constant overflow"))?;
+            (PrimPower(rb, pb, qb), PrimPower(ru, pu, qu)) if rb == ru => {
+                let (Some(num), Some(den)) = (
+                    pu.checked_mul(i64::from(*qb)),
+                    pb.checked_mul(i64::from(*qu)),
+                ) else {
+                    return Err(Error::Unsupported("log constant overflow"));
+                };
                 let c = Item::Value(Form::PLAIN, Fraction::constant(Q::ratio(num, den)?));
                 cover.require(&c, &[arg, base_item], b)
             }
-            (ConstBaseKind::PrimPower(r, pb, qb), _) => {
+            (PrimPower(r, pb, qb), _) => {
                 if let Some(res) =
                     super::try_collapse_exp_arg(cover, arg, base_item, r, *pb, *qb, b)?
                 {
                     return Ok(res);
                 }
                 let scale = Q::ratio(i64::from(*qb), *pb)?;
+                let poly = Poly::from_coefficients(vec![Q::zero(), scale]);
                 Ok(Self::atom(
                     LogBase::Prim(r.clone()),
                     copy_alg(arg, b)?,
-                    Poly::from_coefficients(vec![Q::zero(), scale]),
+                    poly,
                     Poly::one(),
                     Vec::new(),
                 ))
             }
-            (ConstBaseKind::Other, ConstBaseKind::PrimPower(r, pu, qu)) => Ok(Self::atom(
+            (Other, PrimPower(r, pu, qu)) => Ok(Self::atom(
                 LogBase::Prim(r.clone()),
                 copy_alg(base_item, b)?,
                 Poly::constant(Q::ratio(*pu, i64::from(*qu))?),
                 Poly::variable(),
                 vec![Poly::variable()],
             )),
-            _ => Ok(Self::atom(
-                LogBase::Alg(Box::new(copy_alg(base_item, b)?)),
-                copy_alg(arg, b)?,
-                Poly::variable(),
-                Poly::one(),
-                Vec::new(),
-            )),
+            (Other, Other) => super::reduce_var::read_var_base_log(cover, arg, base_item, b),
         }
     }
 
@@ -355,10 +355,14 @@ impl LogRat {
                 return Ok(false);
             }
         }
-        self.num = num;
-        self.den = den;
+        let Some(lead) = den.leading().cloned().filter(|c| !c.is_zero()) else {
+            return Ok(false);
+        };
+        let inv = Q::one().div(&lead, b)?;
+        self.num = num.scale(&inv, b)?;
+        self.den = den.scale(&inv, b)?;
         self.guards = guards;
-        Ok(true)
+        Ok(poly_bits_ok(&self.num) && poly_bits_ok(&self.den))
     }
 
     /// Collapses `a^{c_0 + k * log_r(N/D)} = r^{(p_a/q_a) c_0} * (N/D)^{(p_a/q_a) k}`
@@ -375,15 +379,12 @@ impl LogRat {
         if self.invalid {
             return Ok(None);
         }
-        let LogBase::Prim(r_l) = &self.base else {
+        let (LogBase::Prim(r_l), Some((k, c0))) = (&self.base, self.linear_parts()) else {
             return Ok(None);
         };
         if r_l != r_a {
             return Ok(None);
         }
-        let Some((k, c0)) = self.linear_parts() else {
-            return Ok(None);
-        };
         let scale_a = Q::ratio(p_a, i64::from(q_a))?;
         let eff_k = k.mul(&scale_a, b)?;
         let eff_c = c0.mul(&scale_a, b)?;

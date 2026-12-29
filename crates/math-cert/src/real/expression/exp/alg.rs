@@ -354,6 +354,30 @@ pub(in crate::real::expression) fn alg_constant_value(
     }
 }
 
+pub(super) fn positive_mask(
+    v: &Value,
+    line: &dyn SignDomain,
+    m: &mut Meter<'_>,
+) -> Result<Vec<bool>> {
+    m.pay(line.len(), line.len())?;
+    Ok(v.signs(line, m)?
+        .into_iter()
+        .map(|s| s == Some(1))
+        .collect())
+}
+
+pub(in crate::real::expression) fn is_same_value(
+    a: &Value,
+    b: &Value,
+    line: &dyn SignDomain,
+    m: &mut Meter<'_>,
+) -> Result<bool> {
+    let Ok(diff) = alg_binary(Op::Subtract, a, b, line, m) else {
+        return Ok(false);
+    };
+    Ok(alg_constant_value(&diff, line, m)?.is_some_and(|c| c.is_zero()))
+}
+
 pub(super) fn is_identically_zero(
     v: &Value,
     line: &dyn SignDomain,

@@ -6,14 +6,17 @@ use super::exp::poly::exact_log_int;
 use super::{Budget, Cover, Error, Item, Q, Result};
 use math_kernel::op;
 
+mod align_base;
 mod combine;
 mod poly;
 mod prod;
 mod rat;
+mod reduce_var;
 
 pub(super) use combine::try_const_base_power;
 use prod::LogProd;
 pub(in crate::lower) use rat::{LogBase, LogRat};
+pub(in crate::lower) use reduce_var::{match_varexp_power_pair, try_var_log_collapse};
 
 #[derive(Debug)]
 pub(super) enum Log {

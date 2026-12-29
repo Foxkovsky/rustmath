@@ -295,7 +295,12 @@ impl LogRat {
                     line,
                 ))
             }
-            _ => {
+            (Other, Other) => {
+                if let Some(res) =
+                    super::reduce_var::try_reduce_var_base_log(arg, base_val, &valid, line, m)?
+                {
+                    return Ok(res);
+                }
                 let base = LogBase::Alg(Box::new(copy_alg(base_val, m)?));
                 Ok(Self::atom(
                     base,
@@ -427,8 +432,17 @@ impl LogRat {
                 return Ok(false);
             }
         }
-        self.num = num;
-        self.den = den;
+        let Some(lead) = den.last().cloned().filter(|c| !c.is_zero()) else {
+            return Ok(false);
+        };
+        let inv = Q::one().checked_div(&lead, m.bits())?;
+        let num_s = crate::poly_q::poly_scale(&inv, &num, m.bits())?;
+        let den_s = crate::poly_q::poly_scale(&inv, &den, m.bits())?;
+        if !super::poly::poly_bits_ok(&num_s) || !super::poly::poly_bits_ok(&den_s) {
+            return Ok(false);
+        }
+        self.num = num_s;
+        self.den = den_s;
         self.guards = guards;
         Ok(true)
     }

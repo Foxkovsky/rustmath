@@ -46,7 +46,7 @@ fn match_align_gamma(
         }
         if let Some(r) = prim
             && let Some(k) = exact_log_int(&gamma, r, m)?
-            && k.unsigned_abs() <= MAX_LOG_MERGE_EXP as u64
+            && k.unsigned_abs() <= 64
         {
             return Ok(Some((p, k, q)));
         }
@@ -55,7 +55,7 @@ fn match_align_gamma(
     if let Some(r) = prim
         && let ConstBaseKind::PrimPower(rg, pg, qg) = classify_const_base(ratio, m)?
         && rg == *r
-        && pg.unsigned_abs() <= MAX_LOG_MERGE_EXP as u64
+        && pg.unsigned_abs() <= 64
         && let Some(q_new) = q.checked_mul(qg)
         && let Some(p_new) = p.checked_mul(i64::from(qg))
         && q_new <= MAX_LOG_MERGE_EXP as u32
@@ -69,7 +69,7 @@ fn match_align_gamma(
         && let Some(gamma_sq) = alg_constant_value(&sq, line, m)?
         && gamma_sq.sign_i8() > 0
         && let Some(k_sq) = exact_log_int(&gamma_sq, r, m)?
-        && k_sq.unsigned_abs() <= MAX_LOG_MERGE_EXP as u64
+        && k_sq.unsigned_abs() <= 64
         && let Some(q_new) = q.checked_mul(2)
         && let Some(p_new) = p.checked_mul(2)
         && q_new <= MAX_LOG_MERGE_EXP as u32
@@ -302,11 +302,12 @@ impl LogRat {
         if valid.iter().all(|v| !*v) {
             return Ok(Some(Self::invalid_atom(line)));
         }
-        if !a.base.same(&d.base, line, m)? {
-            return Ok(None);
+        let (mut lhs, mut rhs) = (a.duplicate(m)?, d.duplicate(m)?);
+        match super::align_base::align_or_chain(op, a, d, &mut lhs, &mut rhs, line, m)? {
+            super::align_base::BaseAlign::Aligned => {}
+            super::align_base::BaseAlign::Chained(res) => return Ok(Some(res)),
+            super::align_base::BaseAlign::Incompatible => return Ok(None),
         }
-        let mut lhs = a.duplicate(m)?;
-        let mut rhs = d.duplicate(m)?;
         let (base_out, arg_num_out, arg_den_out) =
             if let Some((p, k, q)) = Self::align_args(&lhs, &rhs, line, m)? {
                 if p.unsigned_abs() == 1 && q > 1 {
@@ -325,20 +326,17 @@ impl LogRat {
             } else {
                 return Ok(None);
             };
-        let mut guards = std::mem::take(&mut lhs.guards);
-        for g in std::mem::take(&mut rhs.guards) {
+        let mut guards = lhs.guards;
+        for g in rhs.guards {
             if !push_guard(&mut guards, &g, m)? {
                 return Ok(None);
             }
         }
-        let Some((num, den)) = Self::combine_aligned_polys(
-            op,
-            (&lhs.num, &lhs.den),
-            (&rhs.num, &rhs.den),
-            &mut guards,
-            &mut valid,
-            m,
-        )?
+        let (l, r) = (
+            (lhs.num.as_slice(), lhs.den.as_slice()),
+            (rhs.num.as_slice(), rhs.den.as_slice()),
+        );
+        let Some((num, den)) = Self::combine_aligned_polys(op, l, r, &mut guards, &mut valid, m)?
         else {
             return Ok(None);
         };
