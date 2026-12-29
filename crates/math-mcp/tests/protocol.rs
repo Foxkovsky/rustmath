@@ -295,3 +295,34 @@ fn derivative_domain_and_value_can_be_replayed_independently() -> Result {
     )?;
     Ok(())
 }
+
+#[test]
+fn checked_transcendental_families_roundtrip_over_stdio() -> Result {
+    let mut c = Client::new()?;
+    for (expr, domain, solutions) in [
+        (r"x^{x^2-4}=1", r"(0,\infty)", r"\{1,2\}"),
+        (
+            r"\log_{x^2} 2 + \log_x 2 = 3",
+            r"(0,1) \cup (1,\infty)",
+            r"\{\sqrt{2}\}",
+        ),
+        (
+            r"\sqrt{1 + \log_2 x} + \sqrt{4\log_4 x - 2} = 4",
+            r"[2,\infty)",
+            r"\{8\}",
+        ),
+        (r"|2^x - 3| \le 1", r"\mathbb{R}", r"[1,2]"),
+    ] {
+        let solved = c.call("solve", json!({"expression": expr, "detail": "proof"}))?;
+        assert_eq!(solved["status"], "certified", "{expr}");
+        assert_eq!(solved["domain"], domain, "{expr}");
+        assert_eq!(solved["solutions"], solutions, "{expr}");
+        let replay = c.call(
+            "verify_certificate",
+            json!({"left": expr, "goal": "solve", "certificate": solved["certificate"]}),
+        )?;
+        assert_eq!(replay["status"], "certified", "{expr}");
+        assert_eq!(replay["solutions"], solutions, "{expr}");
+    }
+    Ok(())
+}
