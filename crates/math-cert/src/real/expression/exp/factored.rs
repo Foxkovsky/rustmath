@@ -18,6 +18,7 @@ fn copy_factor(v: &Value, m: &mut Meter<'_>) -> Result<Value> {
     match v {
         _ if is_algebraic(v) => copy_alg(v, m),
         Value::Exp(e) => Ok(Value::Exp(Box::new(e.duplicate(m)?))),
+        Value::VarExp(v) => Ok(Value::VarExp(Box::new(v.duplicate(m)?))),
         Value::Log(l) => Ok(Value::Log(Box::new(l.duplicate(m)?))),
         _ => Err(CertError::UnsupportedOperator),
     }
@@ -284,5 +285,37 @@ impl Factored {
                 },
             })
             .collect())
+    }
+}
+
+impl super::Exp {
+    pub(in crate::real::expression) fn compare_values(
+        a: &Value,
+        b: &Value,
+        line: &dyn SignDomain,
+        m: &mut Meter<'_>,
+    ) -> Result<Vec<OrderingCell>> {
+        if matches!(a, Value::Factored(_)) || matches!(b, Value::Factored(_)) {
+            return Factored::compare_values(a, b, line, m);
+        }
+        let diff = Self::combine(Op::Subtract, a, b, line, m)?;
+        let (l_def, r_def) = (value_defined(a, line, m)?, value_defined(b, line, m)?);
+        let d_signs = diff.signs(line, m)?;
+        m.pay(line.len(), line.len().saturating_mul(8))?;
+        (0..line.len())
+            .map(|i| {
+                let (left, right) = (l_def[i], r_def[i]);
+                let difference = if left && right {
+                    d_signs[i].ok_or(CertError::CompletenessUnproved)?
+                } else {
+                    0
+                };
+                Ok(OrderingCell {
+                    left,
+                    right,
+                    difference,
+                })
+            })
+            .collect()
     }
 }

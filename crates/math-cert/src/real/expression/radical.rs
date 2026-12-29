@@ -425,6 +425,7 @@ impl Value {
             Value::Scalar(s) => s.signs(line, m),
             Value::SameBase(x) => x.signs(line, m),
             Value::Exp(x) => x.signs(line, m),
+            Value::VarExp(x) => x.signs(m),
             Value::Factored(x) => x.signs(line, m),
             Value::Log(x) => x.signs(line, m),
             Value::Radical(x) => Ok(x
@@ -443,6 +444,9 @@ impl Value {
         line: &dyn SignDomain,
         m: &mut Meter<'_>,
     ) -> Result<Vec<OrderingCell>> {
+        if let Some(cells) = super::exp::VarExp::try_compare(self, r, line, m)? {
+            return Ok(cells);
+        }
         if matches!(self, Value::Factored(_)) || matches!(r, Value::Factored(_)) {
             return super::exp::Factored::compare_values(self, r, line, m);
         }

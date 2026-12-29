@@ -9,6 +9,7 @@ mod combine;
 pub(super) mod factored;
 pub(super) mod factored_add;
 pub(super) mod poly;
+pub(super) mod varexp;
 
 use alg::{
     alg_add_const, alg_binary, alg_domain_cuts, alg_scale, const_alg, copy_alg, is_algebraic,
@@ -19,6 +20,7 @@ use poly::{
     MAX_ALIGN_SCALE, exact_log_int, factor_exp_poly, gcd_compress, poly_bits_ok, primitive_base,
     push_guard, rat_poly_int_power, rat_pow_checked, strip_zero_roots, unit_monomial,
 };
+pub(super) use varexp::VarExp;
 
 #[derive(Debug)]
 pub(super) struct Exp {
@@ -77,6 +79,9 @@ impl Exp {
         if let Item::Exp(e) = base {
             return Ok(Item::Exp(Box::new(e.power_item(cover, exponent, b)?)));
         }
+        if let Item::VarExp(ve) = base {
+            return ve.power_item(cover, exponent, b);
+        }
         if let Item::Factored(f) = base {
             let k = strict_const(exponent, b)?
                 .and_then(|q| q.integer())
@@ -92,7 +97,7 @@ impl Exp {
             ));
         }
         let Some(q) = strict_const(base, b)? else {
-            return Err(Error::Unsupported("variable-base exponential"));
+            return VarExp::from_power(cover, base, exponent, b);
         };
         Self::from_const_base(cover, &q, exponent, b)
     }

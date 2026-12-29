@@ -134,13 +134,15 @@ fn roots_of_exponentials_and_domain_counterexamples() -> Result<()> {
             REAL,
             r"(-\infty,1) \cup (1,2) \cup (2,\infty)",
         ),
+        (r"x^x=1", r"(0,\infty)", r"\{1\}"),
+        (r"x^{2x}=1", r"(0,\infty)", r"\{1\}"),
     ])?;
     let s = Session::default();
-    for unsupported in [r"(-2)^x=4", r"(-2)^{2x}=4", r"0^x=0", r"x^x=1", r"x^{2x}=1"] {
+    for unsupported in [r"(-2)^x=4", r"(-2)^{2x}=4", r"0^x=0"] {
         let b = &mut s.budget();
         assert!(
             s.solve(unsupported, b).is_err(),
-            "ambiguous non-positive or variable-base power must decline fail-closed: {unsupported}"
+            "ambiguous non-positive base power must decline fail-closed: {unsupported}"
         );
     }
     Ok(())

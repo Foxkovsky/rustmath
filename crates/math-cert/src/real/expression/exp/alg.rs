@@ -369,6 +369,7 @@ pub(in crate::real::expression) fn value_defined(
 ) -> Result<Vec<bool>> {
     match v {
         Value::Exp(e) => e.defined_mask(line, m),
+        Value::VarExp(v) => v.defined_mask(m),
         Value::Factored(f) => f.defined_mask(line, m),
         Value::Log(l) => l.defined_mask(line, m),
         _ if is_algebraic(v) => alg_defined_mask(v, line, m),
@@ -382,9 +383,12 @@ pub(in crate::real::expression) fn try_arithmetic(
     line: &dyn SignDomain,
     m: &mut Meter<'_>,
 ) -> Result<Option<Value>> {
-    let is_exp = |v: &Value| matches!(v, Value::Exp(_) | Value::Factored(_));
+    let is_exp = |v: &Value| matches!(v, Value::Exp(_) | Value::VarExp(_) | Value::Factored(_));
     let out = match (op, args) {
         (Op::Negate, [Value::Exp(x)]) => Value::Exp(Box::new(x.duplicate(m)?.negate())),
+        (Op::Negate, [x @ Value::VarExp(_)]) => {
+            Value::Factored(Box::new(super::Factored::from_value(x, line, m)?.negate()))
+        }
         (Op::Negate, [Value::Factored(x)]) => Value::Factored(Box::new(x.duplicate(m)?.negate())),
         (Op::Sqrt, [x]) if is_exp(x) => {
             let half = const_alg(Q::from_pair(1, 2, m.bits())?, line);
@@ -413,6 +417,11 @@ pub(in crate::real::expression) fn try_arithmetic(
         }
         (Op::Power, [x, n]) if is_exp(x) || strict_const(n, m)?.is_none() => {
             super::Exp::from_power(x, n, line, m)?
+        }
+        (Op::Add | Op::Subtract | Op::Multiply | Op::Divide, [x, y])
+            if matches!(x, Value::VarExp(_)) || matches!(y, Value::VarExp(_)) =>
+        {
+            super::VarExp::combine(op, x, y, line, m)?
         }
         (Op::Add | Op::Subtract | Op::Multiply | Op::Divide, [x, y]) if is_exp(x) || is_exp(y) => {
             super::Exp::combine(op, x, y, line, m)?

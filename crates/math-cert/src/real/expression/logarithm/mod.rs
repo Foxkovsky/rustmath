@@ -1,6 +1,6 @@
 //! Unified checked logarithms in `math-cert`: `LogRat` with `LogProd` fallback.
-use super::exp::alg::{intersect_valid, value_defined};
-use super::{CertError, Meter, Op, OrderingCell, Result, SignDomain, Value};
+use super::exp::alg::{const_alg, intersect_valid, value_defined};
+use super::{CertError, Meter, Op, OrderingCell, Q, Result, SignDomain, Value};
 
 mod combine;
 mod eval;
@@ -17,6 +17,40 @@ pub(super) use rat::{LogBase, LogRat};
 pub(in crate::real) enum Log {
     Rat(LogRat),
     Prod(LogProd),
+}
+
+fn const_log_rat(
+    v: &Value,
+    line: &dyn SignDomain,
+    m: &mut Meter<'_>,
+) -> Result<Option<(Q, Vec<bool>)>> {
+    let Value::Log(lg) = v else { return Ok(None) };
+    let Log::Rat(lr) = lg.as_ref() else {
+        return Ok(None);
+    };
+    if lr.num.len() > 1 || lr.den.len() != 1 {
+        return Ok(None);
+    }
+    let c = lr
+        .num
+        .first()
+        .cloned()
+        .unwrap_or_else(Q::zero)
+        .checked_div(&lr.den[0], m.bits())?;
+    Ok(Some((c, lr.defined_mask(line, m)?)))
+}
+
+fn mask_cells(cells: &mut [OrderingCell], mask: &[bool], is_left: bool) {
+    for (cell, &ok) in cells.iter_mut().zip(mask) {
+        if !ok {
+            if is_left {
+                cell.left = false;
+            } else {
+                cell.right = false;
+            }
+            cell.difference = 0;
+        }
+    }
 }
 
 impl Log {
@@ -138,6 +172,16 @@ impl Log {
                 });
             }
             return Ok(out);
+        }
+        if let Some((c, l_def)) = const_log_rat(l, line, m)? {
+            let mut cells = const_alg(c, line).compare(r, line, m)?;
+            mask_cells(&mut cells, &l_def, true);
+            return Ok(cells);
+        }
+        if let Some((c, r_def)) = const_log_rat(r, line, m)? {
+            let mut cells = l.compare(&const_alg(c, line), line, m)?;
+            mask_cells(&mut cells, &r_def, false);
+            return Ok(cells);
         }
         let a = LogProd::from_value(l, line, m)?.ok_or(CertError::UnsupportedOperator)?;
         let b = LogProd::from_value(r, line, m)?.ok_or(CertError::UnsupportedOperator)?;

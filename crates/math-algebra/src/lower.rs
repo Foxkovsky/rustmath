@@ -16,6 +16,7 @@ use power::Form;
 enum Item {
     Log(Box<logarithm::Log>),
     Exp(Box<exp::Exp>),
+    VarExp(Box<exp::VarExp>),
     Factored(Box<exp::Factored>),
     SameBase(Box<same_base::SameBase>),
     Quadratic(Box<tower::Quotient>),
@@ -57,6 +58,9 @@ impl Cover {
         Ok(())
     }
     fn compare(&mut self, a: &Item, d: &Item, b: &mut Budget) -> Result<()> {
+        if exp::VarExp::try_compare(self, a, d, b)?.is_some() {
+            return Ok(());
+        }
         if matches!(a, Item::Factored(_)) || matches!(d, Item::Factored(_)) {
             return exp::Factored::compare(self, a, d, b);
         }
@@ -110,7 +114,7 @@ impl Cover {
             exp::alg::alg_domain_cuts(self, exponent, b)?;
             return Ok(Item::Log(Box::new(l.int_power(k, b)?)));
         }
-        if matches!(a, Item::Exp(_) | Item::Factored(_)) {
+        if matches!(a, Item::Exp(_) | Item::VarExp(_) | Item::Factored(_)) {
             return exp::Exp::from_power(self, a, exponent, b);
         }
         if let Ok(f) = exponent.plain()
@@ -127,6 +131,7 @@ impl Cover {
             Item::SameBase(x) => Item::SameBase(Box::new(x.duplicate(b)?)),
             Item::Quadratic(x) => Item::Quadratic(Box::new(x.duplicate(b)?)),
             Item::Exp(x) => Item::Exp(Box::new(x.duplicate(b)?)),
+            Item::VarExp(x) => Item::VarExp(Box::new(x.duplicate(b)?)),
             Item::Factored(x) => Item::Factored(Box::new(x.duplicate(b)?)),
             Item::Log(x) => Item::Log(Box::new(x.duplicate(b)?)),
             Item::Predicate => Item::Predicate,
@@ -139,6 +144,10 @@ impl Cover {
             }
             if let Item::Exp(e) = operand {
                 e.domain_cuts(self, b)?;
+                continue;
+            }
+            if let Item::VarExp(v) = operand {
+                v.domain_cuts(self, b)?;
                 continue;
             }
             if let Item::Factored(f) = operand {
@@ -212,18 +221,30 @@ impl Cover {
         args: &[&Item],
         b: &mut Budget,
     ) -> Result<Option<Item>> {
-        let is_exp = |x: &Item| matches!(x, Item::Exp(_) | Item::Factored(_));
+        let is_exp = |x: &Item| matches!(x, Item::Exp(_) | Item::VarExp(_) | Item::Factored(_));
         let out = match (name, args) {
             (op::LN, [x]) => self.logarithm(x, None, b)?,
             (op::LOG, [base, x]) => self.logarithm(x, Some(base), b)?,
+            (op::ADD | op::SUB | op::MUL | op::DIV, [a, d])
+                if matches!(a, Item::VarExp(_)) || matches!(d, Item::VarExp(_)) =>
+            {
+                exp::VarExp::combine(self, name, a, d, b)?
+            }
             (op::ADD | op::SUB | op::MUL | op::DIV, [a, d])
                 if matches!(a, Item::Log(_)) || matches!(d, Item::Log(_)) =>
             {
                 self.log_binary(name, a, d, b)?
             }
             (op::NEG, [Item::Log(l)]) => Item::Log(Box::new(l.duplicate(b)?.negate(b)?)),
+            (op::NEG, [a @ Item::VarExp(_)]) => {
+                Item::Factored(Box::new(exp::Factored::from_item(a, b)?.negate()))
+            }
             (op::IN, [Item::Log(l), Item::Reals]) => {
                 l.domain_cuts(self, b)?;
+                Item::Predicate
+            }
+            (op::IN, [Item::VarExp(v), Item::Reals]) => {
+                v.domain_cuts(self, b)?;
                 Item::Predicate
             }
             (op::ADD | op::SUB | op::MUL | op::DIV, [a, d]) if is_exp(a) || is_exp(d) => {
@@ -446,6 +467,7 @@ fn finish(
             Item::SameBase(sb) => sb.cuts(&mut set, b)?,
             Item::Quadratic(x) => x.cuts(&mut set, b)?,
             Item::Exp(e) => e.cuts(&mut set, b)?,
+            Item::VarExp(v) => v.domain_cuts(&mut set, b)?,
             Item::Factored(f) => f.cuts(&mut set, b)?,
             Item::Value(_, f) => {
                 set.domain(&f, b)?;

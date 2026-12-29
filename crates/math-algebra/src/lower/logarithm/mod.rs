@@ -117,6 +117,24 @@ impl Cover {
         if let Some(diff) = LogRat::combine_item(self, op::SUB, left, right, b)? {
             return diff.cuts(self, b);
         }
+        if let Item::Log(l) = left
+            && let Log::Rat(lr) = l.as_ref()
+            && lr.num.is_constant()
+            && lr.den.is_constant()
+            && !lr.den.coefficient(0).is_zero()
+        {
+            let c = lr.num.coefficient(0).div(&lr.den.coefficient(0), b)?;
+            return self.compare(&const_alg(c), right, b);
+        }
+        if let Item::Log(r) = right
+            && let Log::Rat(rr) = r.as_ref()
+            && rr.num.is_constant()
+            && rr.den.is_constant()
+            && !rr.den.coefficient(0).is_zero()
+        {
+            let c = rr.num.coefficient(0).div(&rr.den.coefficient(0), b)?;
+            return self.compare(left, &const_alg(c), b);
+        }
         let (Some(lhs), Some(rhs)) = (LogProd::read(left, b)?, LogProd::read(right, b)?) else {
             return Err(LEVEL);
         };

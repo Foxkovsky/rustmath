@@ -190,3 +190,43 @@ fn scale_diff_exp_alignment_replays_and_rejects_dropped_root() -> Result {
     );
     Ok(())
 }
+
+#[test]
+fn varexp_replays_tangent_unit_and_rejects_missing_cuts() -> Result {
+    // (x^2 - 2x + 2)^{x - 5} >= 1 => domain R, True on {1} U [5, inf).
+    let mut t = vec![x(), n("2"), n("5"), n("1")];
+    let x2 = t.len() as u32;
+    t.push(apply(Op::Power, &[0, 1]));
+    let two_x = t.len() as u32;
+    t.push(apply(Op::Multiply, &[1, 0]));
+    let sub = t.len() as u32;
+    t.push(apply(Op::Subtract, &[x2, two_x]));
+    let base = t.len() as u32;
+    t.push(apply(Op::Add, &[sub, 1]));
+    let exp = t.len() as u32;
+    t.push(apply(Op::Subtract, &[0, 2]));
+    let pw = t.len() as u32;
+    t.push(apply(Op::Power, &[base, exp]));
+    t.push(apply(Op::GreaterEqual, &[pw, 3]));
+    let q = query(Goal::Solve, vec![program(t)]);
+
+    use State::{False, True};
+    // Basis (x^2 - 2x + 2)(x - 1)(x - 5) = x^4 - 8x^3 + 19x^2 - 22x + 10; roots 1, 5.
+    assert_eq!(
+        signs(&run(
+            &q,
+            &witness(&["10", "-22", "19", "-8", "1"], &["1", "5"])
+        )?),
+        [False, True, False, True, True]
+    );
+    // Dropping tangent point x = 1 or irreducible base factor must fail closed.
+    assert_eq!(
+        run(&q, &witness(&["-10", "12", "-7", "1"], &["5"])),
+        Err(CertError::CompletenessUnproved)
+    );
+    assert_eq!(
+        run(&q, &witness(&["5", "-6", "1"], &["1", "5"])),
+        Err(CertError::CompletenessUnproved)
+    );
+    Ok(())
+}

@@ -99,6 +99,7 @@ pub(super) enum Value {
     SameBase(Box<same_base::SameBase>),
     Radical(Box<radical::Radical>),
     Exp(Box<exp::Exp>),
+    VarExp(Box<exp::VarExp>),
     Factored(Box<exp::Factored>),
     Log(Box<logarithm::Log>),
     Predicate(Vec<State>),
@@ -150,6 +151,7 @@ pub(super) fn mask_from_dependency(
     match dependency {
         Value::SameBase(x) => intersect(valid, x.defined_mask(line, m)?),
         Value::Exp(x) => intersect(valid, x.defined_mask(line, m)?),
+        Value::VarExp(x) => intersect(valid, x.defined_mask(m)?),
         Value::Factored(x) => intersect(valid, x.defined_mask(line, m)?),
         Value::Log(x) => intersect(valid, x.defined_mask(line, m)?),
         Value::Radical(x) => restrict(valid, &x.scale),
@@ -200,6 +202,11 @@ fn require(
             apply_mask(&mut out.valid);
             Value::Exp(Box::new(out))
         }
+        Value::VarExp(x) => {
+            let mut out = x.duplicate(m)?;
+            apply_mask(&mut out.valid);
+            Value::VarExp(Box::new(out))
+        }
         Value::Factored(x) => {
             let mut out = x.duplicate(m)?;
             apply_mask(&mut out.valid);
@@ -240,6 +247,7 @@ fn element_reals(value: &Value, line: &dyn SignDomain, m: &mut Meter<'_>) -> Res
         Value::Log(x) => x.defined_mask(line, m)?.into_iter().map(to_state).collect(),
         Value::SameBase(x) => x.defined_mask(line, m)?.into_iter().map(to_state).collect(),
         Value::Exp(x) => x.defined_mask(line, m)?.into_iter().map(to_state).collect(),
+        Value::VarExp(x) => x.defined_mask(m)?.into_iter().map(to_state).collect(),
         Value::Factored(x) => x.defined_mask(line, m)?.into_iter().map(to_state).collect(),
         Value::Radical(x) => x.scale.iter().map(|&s| to_state(s != 0)).collect(),
         Value::Scalar(x) => x
@@ -257,6 +265,11 @@ fn apply(op: Op, args: &[&Value], line: &dyn SignDomain, m: &mut Meter<'_>) -> R
     let result = match (op, args) {
         (Op::Ln, [x]) => logarithm::Log::read(x, None, line, m)?,
         (Op::Log, [b, x]) => logarithm::Log::read(x, Some(b), line, m)?,
+        (Op::Add | Op::Subtract | Op::Multiply | Op::Divide, [a, d])
+            if matches!(a, Value::VarExp(_)) || matches!(d, Value::VarExp(_)) =>
+        {
+            exp::VarExp::combine(op, a, d, line, m)?
+        }
         (Op::Add | Op::Subtract | Op::Multiply | Op::Divide, [a, d])
             if matches!(a, Value::Log(_)) || matches!(d, Value::Log(_)) =>
         {
@@ -360,6 +373,7 @@ pub(super) fn node(
             Value::Radical(_)
                 | Value::SameBase(_)
                 | Value::Exp(_)
+                | Value::VarExp(_)
                 | Value::Factored(_)
                 | Value::Log(_)
         ) || matches!(&v,Value::Scalar(s) if s.form.partial()))

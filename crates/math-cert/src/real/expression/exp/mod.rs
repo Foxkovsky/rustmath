@@ -1,7 +1,7 @@
 //! Independent checked exponential replay `s^{g(x)} * P(r^{f(x)}) / Q(r^{f(x)})`
 //! with explicit cancelled denominator guards in `math-cert`.
 use super::super::arithmetic::{P, constant};
-use super::{CertError, Meter, Op, OrderingCell, Q, Result, SignDomain, Value};
+use super::{CertError, Meter, Op, Q, Result, SignDomain, Value};
 
 pub(super) mod alg;
 mod align;
@@ -9,17 +9,19 @@ mod combine;
 pub(super) mod factored;
 pub(super) mod factored_add;
 pub(super) mod poly;
+pub(super) mod varexp;
 
 use crate::poly_q;
 use alg::{
     alg_add_const, alg_binary, alg_defined_mask, alg_scale, copy_alg, intersect_valid,
-    is_algebraic, is_exp_operand, split_floor_shift, strict_const, value_defined, zero_alg,
+    is_algebraic, is_exp_operand, split_floor_shift, strict_const, zero_alg,
 };
 pub(in crate::real) use factored::Factored;
 use poly::{
     MAX_ALIGN_SCALE, eval_exp_poly, exact_log_int, gcd_compress, monic, poly_bits_ok,
     primitive_base, push_guard, rat_poly_int_power, rat_pow_checked, strip_zero_roots,
 };
+pub(in crate::real) use varexp::VarExp;
 
 type DenSigns = (Vec<bool>, Option<Vec<Option<i8>>>);
 
@@ -96,13 +98,16 @@ impl Exp {
         if let Value::Exp(e) = base {
             return Ok(Value::Exp(Box::new(e.power_value(exponent, line, m)?)));
         }
+        if let Value::VarExp(ve) = base {
+            return ve.power_value(exponent, line, m);
+        }
         if let Value::Factored(f) = base {
-            let (p, q) = strict_const(exponent, m)?
+            let (p, 1) = strict_const(exponent, m)?
                 .ok_or(CertError::UnsupportedOperator)?
-                .exponent()?;
-            if q != 1 {
+                .exponent()?
+            else {
                 return Err(CertError::UnsupportedOperator);
-            }
+            };
             return Ok(Value::Factored(Box::new(f.duplicate(m)?.int_power(p, m)?)));
         }
         if let Some(v) = super::logarithm::try_const_base_power(base, exponent, line, m)? {
@@ -112,7 +117,7 @@ impl Exp {
             return Err(CertError::UnsupportedOperator);
         }
         let Some(q) = strict_const(base, m)? else {
-            return Err(CertError::UnsupportedOperator);
+            return VarExp::from_power(base, exponent, line, m);
         };
         Self::from_const_base(&q, exponent, line, m)
     }
@@ -253,10 +258,10 @@ impl Exp {
 
     fn zero_power(&self, line: &dyn SignDomain, m: &mut Meter<'_>) -> Result<Self> {
         let mut out = self.duplicate(m)?;
-        if out.num.is_empty() || !push_guard(&mut out.guards, &out.num, m)? {
-            out.invalidate();
-        }
-        if !push_guard(&mut out.guards, &out.den, m)? {
+        if out.num.is_empty()
+            || !push_guard(&mut out.guards, &out.num, m)?
+            || !push_guard(&mut out.guards, &out.den, m)?
+        {
             out.invalidate();
         }
         let s_def = alg_defined_mask(&out.scale_exp, line, m)?;
@@ -464,35 +469,5 @@ impl Exp {
         m: &mut Meter<'_>,
     ) -> Result<Vec<bool>> {
         Ok(self.den_signs_and_valid(line, m)?.0)
-    }
-
-    pub(super) fn compare_values(
-        a: &Value,
-        b: &Value,
-        line: &dyn SignDomain,
-        m: &mut Meter<'_>,
-    ) -> Result<Vec<OrderingCell>> {
-        if matches!(a, Value::Factored(_)) || matches!(b, Value::Factored(_)) {
-            return Factored::compare_values(a, b, line, m);
-        }
-        let diff = Self::combine(Op::Subtract, a, b, line, m)?;
-        let (l_def, r_def) = (value_defined(a, line, m)?, value_defined(b, line, m)?);
-        let d_signs = diff.signs(line, m)?;
-        m.pay(line.len(), line.len().saturating_mul(8))?;
-        let mut out = Vec::with_capacity(line.len());
-        for i in 0..line.len() {
-            let (left, right) = (l_def[i], r_def[i]);
-            let difference = if left && right {
-                d_signs[i].ok_or(CertError::CompletenessUnproved)?
-            } else {
-                0
-            };
-            out.push(OrderingCell {
-                left,
-                right,
-                difference,
-            });
-        }
-        Ok(out)
     }
 }
