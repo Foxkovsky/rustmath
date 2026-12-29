@@ -13,7 +13,6 @@ use super::super::exp_subst_common::{
     add_scaled_vec, has_var_exp, scale_vec, vec_ratio, vec_to_const_rat,
 };
 use super::super::ineq_extra::{finish, roots_of, sorted_roots};
-use super::super::ineq_varbase::poly_pow;
 use super::super::kernels::KernelOutcome;
 use super::super::poly_extract::{num_error, rat_expr};
 use super::{
@@ -24,6 +23,14 @@ use crate::ast::{Constraint, Expr, Interval, RelOp, SymbolId, Unsupported};
 use crate::canon::{canon, surd::QuadSurd};
 use crate::num::Rat;
 use crate::poly::unipoly::UniPoly;
+
+fn poly_pow(base: &UniPoly, exp: u32) -> Result<UniPoly, Unsupported> {
+    let mut acc = UniPoly::one();
+    for _ in 0..exp {
+        acc = acc.checked_mul(base)?;
+    }
+    Ok(acc)
+}
 
 struct MulAcc {
     p_num: UniPoly,

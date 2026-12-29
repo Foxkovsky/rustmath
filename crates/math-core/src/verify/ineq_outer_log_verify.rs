@@ -20,7 +20,7 @@ use crate::poly::unipoly::UniPoly;
 use self::parse::{OuterLogModel, expected_exp_sub, parse_model};
 use super::exp_subst_eval::{const_base_primes, eval_const_exp_rat, vec_ratio};
 use super::ineq_exp_subst_parse::has_var_exp;
-use super::ineq_varbase_verify::assemble_intervals;
+use super::ineq_interval_util::assemble_intervals;
 
 use super::interval_scan::{cell_samples, rel_parts, roots_of, sorted_critical};
 use super::obligations::VerificationContext;

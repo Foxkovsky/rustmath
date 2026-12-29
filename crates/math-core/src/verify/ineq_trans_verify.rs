@@ -18,7 +18,6 @@ pub(crate) fn proves_ineq_empty(problem: &Expr, var: &SymbolId) -> bool {
     super::ineq_verify::abs_sum_intervals(problem, var)
         .is_some_and(|intervals| intervals.is_empty())
         || super::ineq_factored_verify::check_factored_no_solution(problem, var) == Some(true)
-        || super::ineq_varbase_verify::check_varbase_no_solution(problem, var)
         || super::ineq_log_sum_verify::check_log_sum_no_solution(problem, var)
         || super::ineq_log_atom_verify::check_log_atom_no_solution(problem, var)
         || super::ineq_outer_log_verify::check_outer_log_no_solution(problem, var)
@@ -34,7 +33,6 @@ fn check_trans_sub_verifiers(
 ) -> Option<Option<VerifyFailure>> {
     super::ineq_power_verify::check_power_poly(ctx, var, claimed)
         .or_else(|| super::ineq_factored_verify::check_factored_ineq(ctx, var, claimed))
-        .or_else(|| super::ineq_varbase_verify::check_varbase(ctx, var, claimed))
         .or_else(|| super::ineq_log_sum_verify::check_log_sum_ineq(ctx, var, claimed))
         .or_else(|| super::ineq_log_atom_verify::check_log_atom_ineq(ctx, var, claimed))
         .or_else(|| super::ineq_outer_log_verify::check_outer_log_ineq(ctx, var, claimed))

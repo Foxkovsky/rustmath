@@ -56,7 +56,13 @@ fn collect_pow_domain(base: &Expr, exp: &Expr, domain: &mut Domain) {
             domain.insert(Constraint::non_negative(base.clone()));
         }
     } else if !base.free_symbols().is_empty() {
-        domain.insert(Constraint::positive(base.clone()));
+        if let Expr::Func(FuncKind::Abs, args) = base
+            && let [inner] = args.as_slice()
+        {
+            domain.insert(Constraint::non_zero(inner.clone()));
+        } else {
+            domain.insert(Constraint::positive(base.clone()));
+        }
     }
 }
 

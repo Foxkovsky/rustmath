@@ -10,8 +10,8 @@ use crate::num::Rat;
 use crate::poly::unipoly::UniPoly;
 
 use super::exp_subst_eval::{eval_const_exp_rat, rat_expr};
+use super::ineq_interval_util::{assemble_intervals, intervals_match};
 use super::ineq_log_sum_parse::{FactorSign, MAX_DEG, has_var_log, rat_log_sum};
-use super::ineq_varbase_verify::{assemble_intervals, intervals_match};
 
 use super::interval_scan::{cell_samples, rel_parts, roots_of, sorted_critical};
 use super::obligations::VerificationContext;
@@ -45,17 +45,6 @@ impl LogSignModel {
             collect_certified_roots(p, &mut crit)?;
         }
         sorted_critical(crit)
-    }
-
-    pub(super) fn combined_equiv(&self) -> Option<UniPoly> {
-        let mut acc = UniPoly::from_coeffs(vec![Rat::one()]).ok()?;
-        for f in &self.equiv_factors {
-            acc = acc.checked_mul(f).ok()?;
-            if acc.degree().unwrap_or(0) > MAX_DEG {
-                return None;
-            }
-        }
-        Some(acc)
     }
 }
 

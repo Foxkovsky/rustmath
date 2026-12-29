@@ -389,9 +389,6 @@ pub(crate) fn transcendental_solve(
     if log && let Some(out) = super::ineq_real::solve(current, problem, var)? {
         return Ok(Some(out));
     }
-    if let Some(out) = super::ineq_varbase::solve_varbase(current, problem, var)? {
-        return Ok(Some(out));
-    }
     if let Some((op, form)) = parse_form(problem, var)
         && let Some((original_op, _, _)) = relation(problem)
         && let Some(out) = dispatch_form(current, problem, op, original_op, form, var)?

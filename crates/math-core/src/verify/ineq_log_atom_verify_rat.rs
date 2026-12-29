@@ -13,8 +13,8 @@ use crate::num::Rat;
 use crate::poly::unipoly::UniPoly;
 
 use super::super::exp_subst_eval::{scale_vec, vec_to_const_rat};
+use super::super::ineq_interval_util::{assemble_intervals, intervals_match};
 use super::super::ineq_log_atom_verify_parse::{LogAtomSpec, PrimeVec};
-use super::super::ineq_varbase_verify::{assemble_intervals, intervals_match};
 use super::super::interval_scan::{cell_samples, rel_parts, roots_of, sorted_critical};
 use super::super::{exact_eval, rational_eval, sturm};
 

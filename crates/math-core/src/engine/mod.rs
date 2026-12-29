@@ -106,8 +106,6 @@ mod ineq_trans_cmp;
 mod ineq_trans_rad;
 mod ineq_trans_rat;
 mod ineq_union;
-mod ineq_varbase;
-mod ineq_varbase_ext;
 mod inequality;
 mod integrate;
 mod integrate_cyclic;

@@ -14,8 +14,8 @@ use super::exp_subst_eval::{
     const_base_primes, eval_const_exp_rat, rat_expr, rat_prime_vec, scale_vec, vec_ratio,
     vec_to_const_rat,
 };
+use super::ineq_interval_util::{assemble_intervals, intervals_match};
 use super::ineq_log_sum_verify::{self, LogSignModel};
-use super::ineq_varbase_verify::{assemble_intervals, intervals_match};
 use super::interval_scan::{cell_samples, rel_parts, sorted_critical};
 use super::obligations::VerificationContext;
 use super::{eval, rational_eval};

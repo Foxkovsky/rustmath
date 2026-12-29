@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use super::super::exp_subst_eval::{eval_const_exp_rat, flatten_scaled, vec_ratio};
 use super::super::ineq_exp_subst_parse::{PrimeVec, parse_term};
-use super::super::ineq_varbase_verify::assemble_intervals;
+use super::super::ineq_interval_util::assemble_intervals;
 
 use super::super::interval_scan::{cell_samples, roots_of, sorted_critical};
 use super::super::rational_eval;

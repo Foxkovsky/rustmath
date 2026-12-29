@@ -1,35 +1,22 @@
-//! Exponential log-exponent and two-base factorable inequality solver via exact rationalization:
-//! 1. `B^{E(x)} op C` (`C = B^k`, `E(x)` logarithmic sum/product -> delegates to `ineq_log_sum`).
-//! 2. Two-base factorable sums `c11*(pq)^x + c10*p^x + c01*q^x + c00 op 0`.
+//! Two-base factorable exponential inequality solver via exact rationalization:
+//! `c11*(pq)^x + c10*p^x + c01*q^x + c00 op 0`.
 #![forbid(unsafe_code)]
 
-use core::cmp::Ordering;
 use std::collections::BTreeMap;
 
-use crate::ast::{Constraint, Expr, RelOp, SymbolId, Unsupported};
+use crate::ast::{Expr, RelOp, SymbolId, Unsupported};
 use crate::canon::surd::QuadSurd;
 use crate::num::Rat;
 use crate::poly::unipoly::UniPoly;
 
-use super::exp_subst_common::{
-    const_base_primes, eval_const_rat, has_var_exp, rat_prime_vec, vec_ratio,
-};
+use super::exp_subst_common::{has_var_exp, rat_prime_vec, vec_ratio};
 use super::ineq_exp_subst_parse::{PrimeVec, flatten_signed, parse_simple_x_exp};
 use super::ineq_extra::{finish, intervals_from_checks, relation, roots_of, sorted_roots};
 use super::kernels::KernelOutcome;
-use super::m2_sign_chart::{self, ChartPoint};
-use super::poly_extract::{num_error, rat_expr};
+use super::m2_sign_chart;
+use super::poly_extract::num_error;
 
-struct ExpIneqPlan {
-    op: RelOp,
-    equiv: UniPoly,
-    pos_polys: Vec<UniPoly>,
-    nonneg_polys: Vec<UniPoly>,
-    neq_polys: Vec<UniPoly>,
-    guards: Vec<Constraint>,
-}
-
-/// Solves generalized exponential substitution and log-exponent inequalities.
+/// Solves two-base factorable exponential inequalities.
 pub(super) fn solve_exp_subst(
     current: &Expr,
     problem: &Expr,
@@ -41,130 +28,28 @@ pub(super) fn solve_exp_subst(
     if op == RelOp::Eq || !has_var_exp(problem, var) {
         return Ok(None);
     }
-    let Some(plan) = build_exp_plan(op, left, right, var)? else {
+    let Some(equiv) = try_two_base_factored(left, right, var)? else {
         return Ok(None);
     };
-    finish_exp_plan(current, problem, op, plan, var)
-}
-
-fn finish_exp_plan(
-    current: &Expr,
-    problem: &Expr,
-    op: RelOp,
-    plan: ExpIneqPlan,
-    var: &SymbolId,
-) -> Result<Option<KernelOutcome>, Unsupported> {
-    let mut critical = roots_of(&plan.equiv)?;
-    let mut chart_points: Vec<ChartPoint> = m2_sign_chart::poly_points(&plan.equiv, false)?;
-    for p in plan
-        .pos_polys
-        .iter()
-        .chain(&plan.nonneg_polys)
-        .chain(&plan.neq_polys)
-    {
-        critical.extend(roots_of(p)?);
-        chart_points.extend(m2_sign_chart::poly_points(p, true)?);
-    }
-    let critical = sorted_roots(critical)?;
+    let critical = sorted_roots(roots_of(&equiv)?)?;
+    let chart_points = m2_sign_chart::poly_points(&equiv, false)?;
     let intervals = intervals_from_checks(
         &critical,
-        |s| Ok(in_domain(&plan, s)? && plan.op.accepts(plan.equiv.eval_surd(s)?.sign_real()?)),
-        |r| Ok(in_domain(&plan, r)? && plan.op.accepts(plan.equiv.eval_surd(r)?.sign_real()?)),
+        |s| Ok(op.accepts(equiv.eval_surd(s)?.sign_real()?)),
+        |r| Ok(op.accepts(equiv.eval_surd(r)?.sign_real()?)),
     )?;
-    let chart_guards = plan.guards.clone();
-    let mut result = finish(current, var, intervals, plan.guards)?;
+    let mut result = finish(current, var, intervals, Vec::new())?;
     if let Some(out) = &mut result {
         out.step.args.extend(critical.iter().map(QuadSurd::to_expr));
     }
-    m2_sign_chart::attach(result, problem, var, op, chart_points, &chart_guards)
-}
-
-fn in_domain(plan: &ExpIneqPlan, pt: &QuadSurd) -> Result<bool, Unsupported> {
-    for p in &plan.pos_polys {
-        if p.eval_surd(pt)?.sign_real()? != Ordering::Greater {
-            return Ok(false);
-        }
-    }
-    for p in &plan.nonneg_polys {
-        if p.eval_surd(pt)?.sign_real()? == Ordering::Less {
-            return Ok(false);
-        }
-    }
-    for p in &plan.neq_polys {
-        if p.eval_surd(pt)?.sign_real()? == Ordering::Equal {
-            return Ok(false);
-        }
-    }
-    Ok(true)
-}
-
-fn build_exp_plan(
-    op: RelOp,
-    left: &Expr,
-    right: &Expr,
-    var: &SymbolId,
-) -> Result<Option<ExpIneqPlan>, Unsupported> {
-    if let Some(p) = try_log_exponent(op, left, right, var)? {
-        return Ok(Some(p));
-    }
-    if let Some(p) = try_log_exponent(op.converse(), right, left, var)? {
-        return Ok(Some(p));
-    }
-    try_two_base_factored(op, left, right, var)
-}
-
-fn try_log_exponent(
-    op: RelOp,
-    left: &Expr,
-    right: &Expr,
-    var: &SymbolId,
-) -> Result<Option<ExpIneqPlan>, Unsupported> {
-    let Expr::Pow(base, exp) = left else {
-        return Ok(None);
-    };
-    if !exp.free_symbols().contains(var) || !right.free_symbols().is_empty() {
-        return Ok(None);
-    }
-    let (Some(bp), Some(rp)) = (const_base_primes(base), const_base_primes(right)) else {
-        return Ok(None);
-    };
-    let Some(k) = vec_ratio(&rp, &bp) else {
-        return Ok(None);
-    };
-    let Some(b_rat) = eval_const_rat(base) else {
-        return Ok(None);
-    };
-    if !b_rat.is_positive() || b_rat.is_one() {
-        return Ok(None);
-    }
-    let eff_op = if b_rat > Rat::one() {
-        op
-    } else {
-        op.converse()
-    };
-    let k_expr = rat_expr(&k);
-    let Some(log_plan) = super::ineq_log_sum::build_plan(eff_op, exp, &k_expr, var)? else {
-        return Ok(None);
-    };
-    let Some(equiv) = log_plan.combined_equiv()? else {
-        return Ok(None);
-    };
-    Ok(Some(ExpIneqPlan {
-        op: log_plan.op,
-        equiv,
-        pos_polys: log_plan.pos_polys,
-        nonneg_polys: log_plan.nonneg_polys,
-        neq_polys: log_plan.neq_polys,
-        guards: log_plan.guards,
-    }))
+    m2_sign_chart::attach(result, problem, var, op, chart_points, &[])
 }
 
 fn try_two_base_factored(
-    op: RelOp,
     left: &Expr,
     right: &Expr,
     var: &SymbolId,
-) -> Result<Option<ExpIneqPlan>, Unsupported> {
+) -> Result<Option<UniPoly>, Unsupported> {
     let mut raw = Vec::new();
     flatten_signed(left, &Rat::one(), &mut raw)?;
     flatten_signed(right, &Rat::from_i64(-1), &mut raw)?;
@@ -187,14 +72,13 @@ fn try_two_base_factored(
     if non_empty.len() != 3 {
         return Ok(None);
     }
-    match_two_base_product(op, &c00, &non_empty)
+    match_two_base_product(&c00, &non_empty)
 }
 
 fn match_two_base_product(
-    op: RelOp,
     c00: &Rat,
     ne: &[(PrimeVec, Rat)],
-) -> Result<Option<ExpIneqPlan>, Unsupported> {
+) -> Result<Option<UniPoly>, Unsupported> {
     for i in 0..3 {
         let ((p_vec, c10), (q_vec, c01), (pq_vec, c11)) =
             (&ne[i], &ne[(i + 1) % 3], &ne[(i + 2) % 3]);
@@ -214,14 +98,7 @@ fn match_two_base_product(
         if c11.is_negative() {
             equiv = equiv.checked_mul(&UniPoly::constant(Rat::from_i64(-1)))?;
         }
-        return Ok(Some(ExpIneqPlan {
-            op,
-            equiv,
-            pos_polys: Vec::new(),
-            nonneg_polys: Vec::new(),
-            neq_polys: Vec::new(),
-            guards: Vec::new(),
-        }));
+        return Ok(Some(equiv));
     }
     Ok(None)
 }

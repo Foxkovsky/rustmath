@@ -14,7 +14,7 @@ use super::exact_log_sum_sign;
 use super::exp_subst_eval::{
     const_base_primes, eval_const_exp_rat, rat_expr, scale_vec, vec_to_const_rat,
 };
-use super::ineq_varbase_verify::intervals_match;
+use super::ineq_interval_util::intervals_match;
 use super::obligations::VerificationContext;
 
 pub(super) fn check_diff_base(

@@ -1,0 +1,117 @@
+//! Regression tests confirming retired variable-base and exp-log handlers
+//! are completely covered by checked `RealOrder` replay with exact domain guards.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use math_core::{
+    ast::{Answer, Confidence, Constraint, Obligation, Opts, StepDetail},
+    engine::solve_with_report,
+    parse_protocol, to_expr,
+};
+
+fn assert_real_order_case(src: &str, expected: &str) {
+    let node = parse_protocol(src).unwrap_or_else(|e| panic!("parse {src}: {e:?}"));
+    let expr = to_expr(&node).unwrap_or_else(|e| panic!("convert {src}: {e:?}"));
+    let (sol, rep) =
+        solve_with_report(&expr, &Opts::default()).unwrap_or_else(|e| panic!("solve {src}: {e:?}"));
+    assert!(rep.passed(), "verify failed for {src}: {rep:?}");
+    assert_eq!(sol.confidence, Confidence::Proved, "{src}");
+    assert!(
+        sol.steps
+            .iter()
+            .any(|s| matches!(s.obligation, Obligation::RealOrder(_))),
+        "expected RealOrder obligation for {src}: {:?}",
+        sol.steps
+    );
+    let got = match &sol.answer {
+        Answer::NoSolution { .. } => "NoSolution".to_owned(),
+        Answer::IntervalSet { intervals, .. } => intervals
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>()
+            .join(" ∪ "),
+        other => panic!("{src}: unexpected answer {other:?}"),
+    };
+    assert_eq!(got, expected, "{src}");
+}
+
+#[test]
+fn retired_varbase_and_exp_log_cases_verify_via_real_order() {
+    for (src, expected) in [
+        ("{(x^2-2*x+2)^(x-5)>=1}", "[1, 1] ∪ [5, +inf)"),
+        ("{(x^2-2*x+2)^(x^2+1)<=1}", "[1, 1]"),
+        ("{(x^2+1)^(x^2+1)<1}", "NoSolution"),
+        ("{abs({x})^(x^2-x-2)<1}", "(1, 2)"),
+        ("{abs({x-2})^(x-5)>1}", "(1, 2) ∪ (2, 3) ∪ (5, +inf)"),
+        (
+            "{abs({x-1})^(frac({1},{x-2}))>=1}",
+            "[0, 1) ∪ (1, 2) ∪ (2, +inf)",
+        ),
+        ("{x^(log({x-1},{2}))<=x}", "(1, 3]"),
+        (
+            "{log({x+1},{2})+1>=log({4},{x+1})}",
+            "[-3/4, 0) ∪ [1, +inf)",
+        ),
+        ("{log({2^(x-3)},{x-1})>=0}", "(1, 2) ∪ [3, +inf)"),
+        ("{log({log({x},{2})},{x})>=0}", "[2, +inf)"),
+        ("{log({x-1},{x})^2>0}", "(1, 2) ∪ (2, +inf)"),
+        ("{2^(log({x-1},{3}))>-5}", "(1, +inf)"),
+        ("{5^(log({frac({x-2},{x})},{3}))<1}", "(2, +inf)"),
+        (
+            "{2^(log({x},{frac({2},{5})})*log({frac({5*x},{2})},{frac({2},{5})}))>1}",
+            "(0, 2/5) ∪ (1, +inf)",
+        ),
+        (
+            "{frac({2},{5})^(log({x^2-5*x+8},{frac({1},{4})}))<=frac({5},{2})}",
+            "[1, 4]",
+        ),
+    ] {
+        assert_real_order_case(src, expected);
+    }
+}
+
+#[test]
+fn retired_varbase_guards_and_sign_chart() {
+    for (src, expected, need_nonzero) in [
+        ("{abs({x-2})^(x-5)>1}", "(1, 2) ∪ (2, 3) ∪ (5, +inf)", true),
+        ("{x^(2*x-1)>=x^(x+2)}", "(0, 1] ∪ [3, +inf)", false),
+        (
+            "{log({x},{2})>=log({16},{x})}",
+            "[1/4, 1) ∪ [4, +inf)",
+            false,
+        ),
+    ] {
+        let node = parse_protocol(src).unwrap_or_else(|e| panic!("parse {src}: {e:?}"));
+        let expr = to_expr(&node).unwrap_or_else(|e| panic!("convert {src}: {e:?}"));
+        let (sol, rep) = solve_with_report(&expr, &Opts::default())
+            .unwrap_or_else(|e| panic!("solve {src}: {e:?}"));
+        assert!(rep.passed(), "verify failed for {src}: {rep:?}");
+        assert_eq!(sol.confidence, Confidence::Proved, "{src}");
+        assert!(
+            matches!(
+                sol.steps.last().map(|s| &s.detail),
+                Some(Some(StepDetail::SignChart { .. }))
+            ),
+            "expected SignChart for {src}: {:?}",
+            sol.steps
+        );
+        if need_nonzero {
+            assert!(
+                sol.domain
+                    .constraints
+                    .iter()
+                    .any(|c| matches!(c, Constraint::NonZero(_))),
+                "expected canonical NonZero guard for {src}: {:?}",
+                sol.domain
+            );
+        }
+        let Answer::IntervalSet { intervals, .. } = &sol.answer else {
+            panic!("{src}: expected IntervalSet");
+        };
+        let got = intervals
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>()
+            .join(" ∪ ");
+        assert_eq!(got, expected, "{src}");
+    }
+}

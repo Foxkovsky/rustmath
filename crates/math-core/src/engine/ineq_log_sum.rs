@@ -71,17 +71,6 @@ impl RationalizedIneq {
         }
         Ok(())
     }
-
-    pub(super) fn combined_equiv(&self) -> Result<Option<UniPoly>, Unsupported> {
-        let mut acc = UniPoly::from_coeffs(vec![Rat::one()])?;
-        for f in &self.equiv_factors {
-            acc = acc.checked_mul(f)?;
-            if acc.degree().unwrap_or(0) > MAX_DEG {
-                return Ok(None);
-            }
-        }
-        Ok(Some(acc))
-    }
 }
 
 fn product_sign(polys: &[UniPoly], pt: &QuadSurd) -> Result<Ordering, Unsupported> {

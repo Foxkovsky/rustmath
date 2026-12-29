@@ -8,7 +8,7 @@ use super::super::exp_subst_eval::{
     add_scaled_vec, eval_const_exp_rat, flatten_mul_expr, rat_expr, vec_ratio,
 };
 use super::super::ineq_exp_subst_parse::{PrimeVec, has_var_exp};
-use super::super::ineq_varbase_verify::poly_pow;
+use super::super::ineq_interval_util::poly_pow;
 
 use super::super::interval_scan::{cell_samples, sorted_critical};
 use super::{

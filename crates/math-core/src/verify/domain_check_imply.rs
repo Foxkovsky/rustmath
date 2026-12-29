@@ -55,6 +55,28 @@ fn implies(active: &Domain, needed: &Constraint, depth: usize) -> bool {
     }
 }
 
+fn active_implies_nonzero(active: &Domain, expr: &Expr) -> bool {
+    active.constraints.iter().any(|constraint| {
+        let present = match constraint {
+            Constraint::NonZero(Expr::Func(FuncKind::Abs, a))
+            | Constraint::Positive(Expr::Func(FuncKind::Abs, a))
+                if a.len() == 1 =>
+            {
+                &a[0]
+            }
+            Constraint::NonZero(e) => e,
+            _ => return false,
+        };
+        let same = if active.base_set == BaseSet::Complex {
+            eval::eval_diff_is_zero_in(present, expr, active.base_set)
+        } else {
+            super::trig_equiv::equivalent(present, expr)
+        };
+        same || product_factors(present)
+            .is_some_and(|fs| fs.iter().any(|factor| eval::equivalent(factor, expr)))
+    })
+}
+
 fn implies_nonzero(active: &Domain, expr: &Expr, depth: usize) -> bool {
     if let Expr::Mul(items) = expr {
         return items
@@ -66,28 +88,11 @@ fn implies_nonzero(active: &Domain, expr: &Expr, depth: usize) -> bool {
     {
         return implies(active, &Constraint::NonZero(base.as_ref().clone()), depth);
     }
-    if let Some(inner) = negated(expr)
-        && implies(active, &Constraint::NonZero(inner.clone()), depth)
+    if (negated(expr)
+        .is_some_and(|inner| implies(active, &Constraint::NonZero(inner.clone()), depth)))
+        || active_implies_nonzero(active, expr)
     {
         return true;
-    }
-    for constraint in &active.constraints {
-        let Constraint::NonZero(present) = constraint else {
-            continue;
-        };
-        let same = if active.base_set == crate::ast::BaseSet::Complex {
-            eval::eval_diff_is_zero_in(present, expr, active.base_set)
-        } else {
-            super::trig_equiv::equivalent(present, expr)
-        };
-        if same {
-            return true;
-        }
-        if let Some(factors) = product_factors(present)
-            && factors.iter().any(|factor| eval::equivalent(factor, expr))
-        {
-            return true;
-        }
     }
     if let Expr::Func(FuncKind::Ln, args) = expr
         && let [argument] = args.as_slice()

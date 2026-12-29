@@ -14,7 +14,7 @@ use super::super::exp_subst_eval::{
     rat_expr, rat_prime_vec, scale_vec, vec_ratio, vec_to_const_rat,
 };
 use super::super::ineq_exp_subst_parse::{PrimeVec, norm_unit_gt_one, poly_of_exp, root_mult};
-use super::super::ineq_varbase_verify::assemble_intervals;
+use super::super::ineq_interval_util::assemble_intervals;
 
 use super::super::interval_scan::{cell_samples, sorted_critical};
 use super::super::{exact_eval, rational_eval};

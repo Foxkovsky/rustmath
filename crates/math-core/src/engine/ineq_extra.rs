@@ -152,10 +152,7 @@ pub(crate) fn abs_solve(
     } else if let Some(argument) = abs_argument(right) {
         (original_op.converse(), argument, left)
     } else {
-        if let Some(out) = super::ineq_abs_piecewise::solve(current, problem, var)? {
-            return Ok(Some(out));
-        }
-        return super::ineq_real::solve(current, problem, var);
+        return abs_fallback(current, problem, var);
     };
     if UniPoly::from_expr(argument, var)?.is_none()
         && let Some(intervals) = nested_abs_intervals(problem, var)?
@@ -201,4 +198,23 @@ pub(crate) fn abs_solve(
         super::ineq_steps_build::abs_boundaries(step, var, &first, &second.coeff(0));
     }
     super::ineq_steps::attach_chart(result, problem, var, original_op, chart_points, &[], steps)
+}
+
+fn abs_fallback(
+    current: &Expr,
+    problem: &Expr,
+    var: &SymbolId,
+) -> Result<Option<KernelOutcome>, Unsupported> {
+    if let Some(out) = super::ineq_abs_piecewise::solve(current, problem, var)? {
+        return Ok(Some(out));
+    }
+    if has_var_exp(problem, var) {
+        return Ok(None);
+    }
+    super::ineq_real::solve(current, problem, var)
+}
+
+fn has_var_exp(expr: &Expr, var: &SymbolId) -> bool {
+    matches!(expr, Expr::Pow(_, e) if e.free_symbols().contains(var))
+        || expr.any_child(|child| has_var_exp(child, var))
 }

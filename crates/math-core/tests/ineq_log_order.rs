@@ -73,8 +73,16 @@ fn base_direction_and_argument_domains_constrain_each_comparison() {
 #[test]
 fn the_lift_is_bound_to_the_argument_and_the_threshold() {
     use math_core::ast::RealOrderProof;
-    let original = checked(
+    let direct = checked(
         "{log({root2({x})+1},{2})<1+log({3},{2})}",
+        &[Interval::new(Bound::closed(Expr::int(0)), open(25)).unwrap()],
+    );
+    assert!(matches!(
+        &direct.steps.last().unwrap().obligation,
+        Obligation::RealOrder(cert) if matches!(cert.as_ref(), RealOrderProof::Direct(_))
+    ));
+    let original = checked(
+        "{log({root2({x})+1},{root2({2})+root2({3})})<log({3},{root2({2})+root2({3})})+log({2},{root2({2})+root2({3})})}",
         &[Interval::new(Bound::closed(Expr::int(0)), open(25)).unwrap()],
     );
     let mut lifted = checked(

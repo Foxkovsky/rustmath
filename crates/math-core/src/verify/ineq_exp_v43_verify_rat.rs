@@ -9,7 +9,7 @@ use super::super::exp_subst_eval::{
     vec_to_const_rat,
 };
 use super::super::ineq_exp_subst_parse::{PrimeVec, norm_unit_gt_one};
-use super::super::ineq_varbase_verify::poly_pow;
+use super::super::ineq_interval_util::poly_pow;
 use super::{
     FactoredModel, MixedPt, RatFrac, ReqGuards, gcd_i64, int_exp, lcm_i64, parse_affine_pow, pv,
 };
