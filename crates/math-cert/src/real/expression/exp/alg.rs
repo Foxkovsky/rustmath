@@ -80,6 +80,9 @@ pub(in crate::real::expression) fn intersect_valid(
     b: &[bool],
     m: &mut Meter<'_>,
 ) -> Result<Vec<bool>> {
+    if a.len() != b.len() {
+        return Err(CertError::CompletenessUnproved);
+    }
     m.pay(a.len(), a.len())?;
     Ok(a.iter().zip(b).map(|(&x, &y)| x && y).collect())
 }

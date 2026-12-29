@@ -19,7 +19,7 @@ pub(super) use branch::{Branch, monic, poly_deg, unit_monomial};
 pub(in crate::real) use eval::Images;
 
 pub(super) const MAX_INDEX: u32 = 16;
-pub(super) const MAX_DEGREE: usize = 16;
+pub(super) use super::fraction::MAX_DEGREE;
 
 #[derive(Debug, PartialEq, Eq)]
 pub(in crate::real) struct SameBase {
@@ -142,57 +142,25 @@ impl SameBase {
     }
 
     pub(super) fn power(mut self, p: i64, q: u32, m: &mut Meter<'_>) -> Result<Option<Self>> {
-        if p == 0 {
-            for slot in [&mut self.pos, &mut self.neg] {
-                if let Some(br) = slot.take() {
-                    let mut guards = br.guards;
-                    if Branch::push_guard(&mut guards, &br.den, m)?
-                        && Branch::push_guard(&mut guards, &br.num, m)?
-                    {
-                        *slot = Some(Branch {
-                            num: vec![Q::one()],
-                            den: vec![Q::one()],
-                            guards,
-                        });
-                    }
-                }
-            }
-            self.zero = self.zero.filter(|z| !z.is_zero()).map(|_| Q::one());
-            return Ok(Some(self));
+        if q != 1 && p != 0 {
+            return self.frac_power(p, q, m);
         }
-        if q == 1 {
-            return self.int_power(p, m);
-        }
-        self.frac_power(p, q, m)
-    }
-
-    fn int_power(mut self, p: i64, m: &mut Meter<'_>) -> Result<Option<Self>> {
-        let Ok(n) = u32::try_from(p.unsigned_abs()) else {
-            return Ok(None);
-        };
         for slot in [&mut self.pos, &mut self.neg] {
-            if let Some(br) = slot.take() {
-                let mut guards = br.guards;
-                let (bn, bd) = if p < 0 {
-                    if !Branch::push_guard(&mut guards, &br.den, m)?
-                        || !Branch::push_guard(&mut guards, &br.num, m)?
-                    {
-                        continue;
-                    }
-                    (br.den, br.num)
-                } else {
-                    (br.num, br.den)
-                };
-                if poly_deg(&bn).saturating_mul(n as usize) > MAX_DEGREE
-                    || poly_deg(&bd).saturating_mul(n as usize) > MAX_DEGREE
-                {
-                    return Ok(None);
-                }
-                match Branch::normalize(m.power(&bn, n)?, m.power(&bd, n)?, guards, m)? {
-                    BranchOut::Ok(v) => *slot = Some(v),
-                    BranchOut::Undefined => *slot = None,
-                    BranchOut::TooComplex => return Ok(None),
-                }
+            let Some(mut br) = slot.take() else { continue };
+            if !super::fraction::Axis::Positive.power(
+                &mut br.num,
+                &mut br.den,
+                &mut br.guards,
+                p,
+                MAX_DEGREE,
+                m,
+            )? {
+                continue;
+            }
+            match Branch::normalize(br.num, br.den, br.guards, m)? {
+                BranchOut::Ok(v) => *slot = Some(v),
+                BranchOut::Undefined => *slot = None,
+                BranchOut::TooComplex => return Ok(None),
             }
         }
         self.zero = match self.zero {

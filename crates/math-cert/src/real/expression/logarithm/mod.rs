@@ -14,7 +14,7 @@ mod rat;
 mod reduce_var;
 
 pub(super) use eval::try_const_base_power;
-pub(in crate::real::expression) use poly::subst_affine;
+pub(in crate::real::expression) use poly::{push_guard, subst_affine};
 use prod::LogProd;
 pub(super) use prod::{copy_algebraic, primitive};
 pub(in crate::real::expression) use quotient::try_log_quotient_sum;

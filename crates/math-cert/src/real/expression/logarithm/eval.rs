@@ -178,65 +178,15 @@ impl LogRat {
         )
     }
 
-    fn eval_poly_signs(
+    fn checked_signs(
         &self,
-        poly: &[Q],
+        n: Option<&[Q]>,
         line: &dyn SignDomain,
         m: &mut Meter<'_>,
     ) -> Result<Vec<Option<i8>>> {
-        Self::eval_poly_on(&self.base, &self.arg_num, &self.arg_den, poly, line, m)
-    }
-
-    fn den_and_guards_signs(
-        &self,
-        line: &dyn SignDomain,
-        m: &mut Meter<'_>,
-    ) -> Result<(Vec<bool>, Vec<i8>)> {
-        let mut valid = self.valid.clone();
-        let mut acc = vec![1i8; line.len()];
-        if valid.iter().all(|v| !*v) {
-            return Ok((valid, acc));
-        }
-        if self.den.is_empty() || self.guards.iter().any(Vec::is_empty) {
-            valid.fill(false);
-            return Ok((valid, acc));
-        }
-        for g in &self.guards {
-            if g.len() > 1 {
-                let gs = self.eval_poly_signs(g, line, m)?;
-                for (v, s) in valid.iter_mut().zip(gs) {
-                    if *v {
-                        match s {
-                            Some(0) => *v = false,
-                            Some(_) => {}
-                            None => return Err(CertError::CompletenessUnproved),
-                        }
-                    }
-                }
-            }
-        }
-        if self.den.len() > 1 {
-            let ds = self.eval_poly_signs(&self.den, line, m)?;
-            for ((v, a), s) in valid.iter_mut().zip(&mut acc).zip(ds) {
-                if *v {
-                    match s {
-                        Some(0) => *v = false,
-                        Some(x) => *a *= x,
-                        None => return Err(CertError::CompletenessUnproved),
-                    }
-                }
-            }
-        } else if let Some(d0) = self.den.first() {
-            let ds = d0.sign_i8();
-            if ds == 0 {
-                valid.fill(false);
-            } else {
-                for a in &mut acc {
-                    *a *= ds;
-                }
-            }
-        }
-        Ok((valid, acc))
+        super::super::fraction::signs(self.valid.clone(), &self.guards, &self.den, n, m, |p, m| {
+            Self::eval_poly_on(&self.base, &self.arg_num, &self.arg_den, p, line, m)
+        })
     }
 
     pub(in crate::real::expression) fn defined_mask(
@@ -244,7 +194,11 @@ impl LogRat {
         line: &dyn SignDomain,
         m: &mut Meter<'_>,
     ) -> Result<Vec<bool>> {
-        Ok(self.den_and_guards_signs(line, m)?.0)
+        Ok(self
+            .checked_signs(None, line, m)?
+            .iter()
+            .map(Option::is_some)
+            .collect())
     }
 
     pub(in crate::real::expression) fn eval_signs(
@@ -252,20 +206,7 @@ impl LogRat {
         line: &dyn SignDomain,
         m: &mut Meter<'_>,
     ) -> Result<Vec<Option<i8>>> {
-        let (valid, acc) = self.den_and_guards_signs(line, m)?;
-        if valid.iter().all(|v| !*v) {
-            return Ok(vec![None; line.len()]);
-        }
-        if self.num.is_empty() {
-            return Ok(valid.into_iter().map(|ok| ok.then_some(0)).collect());
-        }
-        let ns = self.eval_poly_signs(&self.num, line, m)?;
-        Ok(valid
-            .into_iter()
-            .zip(acc)
-            .zip(ns)
-            .map(|((ok, a), s)| if !ok { None } else { s.map(|x| a * x) })
-            .collect())
+        self.checked_signs(Some(&self.num), line, m)
     }
 }
 

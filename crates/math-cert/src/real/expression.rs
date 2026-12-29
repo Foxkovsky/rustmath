@@ -3,6 +3,7 @@
 
 mod domain;
 mod exp;
+mod fraction;
 mod levels;
 mod logarithm;
 pub(super) use levels::check_levels;

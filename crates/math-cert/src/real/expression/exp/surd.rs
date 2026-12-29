@@ -1,20 +1,21 @@
 //! Checked exponentials `N(t) / D(t)` in `t = B^{exp(x)} > 0` for constant
 //! positive quadratic irrational base `B = a + b*sqrt(d) > 1` in `math-cert`.
 use super::super::super::arithmetic::{P, constant};
-use super::super::same_base::{monic, poly_deg};
+use super::super::fraction::Axis;
+use super::super::same_base::poly_deg;
 use super::super::{CertError, Meter, Op, Q, Result, SignDomain, Value};
 use super::alg::{
     affine_relation, alg_binary, alg_defined_mask, alg_scale, copy_alg, intersect_valid,
     is_exp_operand, plain_const_with_mask, strict_const,
 };
 use super::poly::{
-    MAX_ALIGN_SCALE, MAX_EXP_DEG, gcd_compress, poly_bits_ok, push_guard, rat_poly_int_power,
-    strip_zero_roots, subst_monomial, unit_monomial,
+    MAX_ALIGN_SCALE, MAX_EXP_DEG, normalize_power, push_guard, rat_poly_int_power, subst_monomial,
+    unit_monomial,
 };
 use super::surd_base::{QuadBase, reduced_q};
 use super::surd_extract::{BaseExtract, extract_base};
 use super::{Exp, Factored};
-use crate::poly_q;
+
 use malachite_base::num::arithmetic::traits::Gcd;
 
 #[derive(Debug)]
@@ -25,37 +26,6 @@ pub(in crate::real) struct SurdExp {
     pub(super) den: P,
     pub(super) guards: Vec<P>,
     pub(in crate::real::expression) valid: Vec<bool>,
-}
-
-fn combine_poly_frac(
-    op: Op,
-    a: &SurdExp,
-    d: &SurdExp,
-    guards: &mut Vec<P>,
-    m: &mut Meter<'_>,
-) -> Result<Option<(P, P)>> {
-    let (num, den) = match op {
-        Op::Add | Op::Subtract => {
-            let t1 = m.product(&a.num, &d.den)?;
-            let t2 = m.product(&d.num, &a.den)?;
-            (
-                m.combine(&t1, &t2, op == Op::Subtract)?,
-                m.product(&a.den, &d.den)?,
-            )
-        }
-        Op::Multiply => (m.product(&a.num, &d.num)?, m.product(&a.den, &d.den)?),
-        Op::Divide => {
-            if !push_guard(guards, &d.den, m)? {
-                return Ok(None);
-            }
-            (m.product(&a.num, &d.den)?, m.product(&a.den, &d.num)?)
-        }
-        _ => return Err(CertError::UnsupportedOperator),
-    };
-    if poly_deg(&num) > MAX_EXP_DEG || poly_deg(&den) > MAX_EXP_DEG {
-        return Err(CertError::UnsupportedOperator);
-    }
-    Ok(Some((num, den)))
 }
 
 impl SurdExp {
@@ -128,45 +98,15 @@ impl SurdExp {
     }
 
     pub(super) fn normalize(mut self, line: &dyn SignDomain, m: &mut Meter<'_>) -> Result<Self> {
-        if self.den.is_empty() || self.guards.iter().any(Vec::is_empty) {
+        if !normalize_power(
+            &mut self.num,
+            &mut self.den,
+            &mut self.guards,
+            &mut self.exp,
+            line,
+            m,
+        )? {
             self.invalidate();
-            return Ok(self);
-        }
-        if self.num.is_empty() {
-            if !push_guard(&mut self.guards, &self.den, m)? {
-                self.invalidate();
-            }
-            self.den = vec![Q::one()];
-            return Ok(self);
-        }
-        let common = m.gcd(self.num.clone(), self.den.clone())?;
-        if common.len() > 1 && !push_guard(&mut self.guards, &common, m)? {
-            self.invalidate();
-            return Ok(self);
-        }
-        self.num = m.divide(&self.num, &common)?.0;
-        self.den = m.divide(&self.den, &common)?.0;
-        let k = strip_zero_roots(&self.num)
-            .0
-            .min(strip_zero_roots(&self.den).0);
-        if k > 0 {
-            self.num.drain(..k);
-            self.den.drain(..k);
-        }
-        let (g, n, dp, gs) = gcd_compress(&self.num, &self.den, &self.guards, m)?;
-        if g > 1 {
-            self.num = n;
-            self.den = dp;
-            self.guards = gs;
-            let gq = Q::from_pair(i64::from(g), 1, m.bits())?;
-            *self.exp = alg_scale(&self.exp, &gq, line, m)?;
-        }
-        let lead = self.den.last().ok_or(CertError::NonCanonicalWitness)?;
-        let inv = Q::one().checked_div(lead, m.bits())?;
-        self.num = poly_q::poly_scale(&inv, &self.num, m.bits())?;
-        self.den = monic(&self.den, m)?;
-        if !poly_bits_ok(&self.num) || !poly_bits_ok(&self.den) {
-            return Err(CertError::UnsupportedOperator);
         }
         Ok(self)
     }
@@ -186,18 +126,6 @@ impl SurdExp {
         m: &mut Meter<'_>,
     ) -> Result<Self> {
         if let Some(c) = strict_const(exponent, m)? {
-            if c.is_zero() {
-                let mut out = self.duplicate(m)?;
-                if out.num.is_empty()
-                    || !push_guard(&mut out.guards, &out.num, m)?
-                    || !push_guard(&mut out.guards, &out.den, m)?
-                {
-                    out.invalidate();
-                }
-                out.num = vec![Q::one()];
-                out.den = vec![Q::one()];
-                return out.normalize(line, m);
-            }
             let (p, q) = c.exponent()?;
             if q == 1 {
                 return self.int_power(p, line, m);
@@ -379,10 +307,11 @@ impl SurdExp {
                 return Ok(Value::SurdExp(Box::new(a)));
             }
         }
-        let Some((num, den)) = combine_poly_frac(op, &a, &d, &mut guards, m)? else {
-            a.invalidate();
-            return Ok(Value::SurdExp(Box::new(a)));
-        };
+        let (num, den) =
+            Axis::Positive.combine(op, (&a.num, &a.den), (&d.num, &d.den), &mut guards, m)?;
+        if poly_deg(&num) > MAX_EXP_DEG || poly_deg(&den) > MAX_EXP_DEG {
+            return Err(CertError::UnsupportedOperator);
+        }
         let out = Self {
             base: a.base,
             exp: a.exp,

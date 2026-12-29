@@ -224,6 +224,10 @@ pub(super) fn tarski(
 
 /// Reduce only after recording the original denominator and all source masks.
 pub(super) fn reduce(p: &[Q], q: &[Q], m: &mut Meter<'_>) -> Result<(P, P)> {
+    reduce_with_gcd(p, q, m).map(|(n, d, _)| (n, d))
+}
+
+pub(super) fn reduce_with_gcd(p: &[Q], q: &[Q], m: &mut Meter<'_>) -> Result<(P, P, P)> {
     m.coefficients(p.len())?;
     m.coefficients(q.len())?;
     let g = m.gcd(p.to_vec(), q.to_vec())?;
@@ -238,5 +242,6 @@ pub(super) fn reduce(p: &[Q], q: &[Q], m: &mut Meter<'_>) -> Result<(P, P)> {
     Ok((
         poly_q::poly_scale(&scale, &a, m.bits())?,
         poly_q::poly_scale(&scale, &d, m.bits())?,
+        g,
     ))
 }

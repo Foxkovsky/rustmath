@@ -76,31 +76,16 @@ impl SurdExp {
         )
     }
 
-    fn den_signs_and_valid(
+    fn checked_signs(
         &self,
+        num: Option<&[Q]>,
         line: &dyn SignDomain,
         m: &mut Meter<'_>,
-    ) -> Result<(Vec<bool>, Vec<Option<i8>>)> {
-        let mut valid = intersect_valid(&self.valid, &alg_defined_mask(&self.exp, line, m)?, m)?;
-        if valid.iter().all(|v| !*v) {
-            return Ok((valid, vec![None; line.len()]));
-        }
-        let check_nz = |valid: &mut [bool], signs: &[Option<i8>]| -> Result<()> {
-            for (v, &s) in valid.iter_mut().zip(signs) {
-                match (*v, s) {
-                    (true, Some(0)) => *v = false,
-                    (true, None) => return Err(CertError::CompletenessUnproved),
-                    _ => {}
-                }
-            }
-            Ok(())
-        };
-        for g in &self.guards {
-            check_nz(&mut valid, &self.eval_poly(g, line, m)?)?;
-        }
-        let ds = self.eval_poly(&self.den, line, m)?;
-        check_nz(&mut valid, &ds)?;
-        Ok((valid, ds))
+    ) -> Result<Vec<Option<i8>>> {
+        let valid = intersect_valid(&self.valid, &alg_defined_mask(&self.exp, line, m)?, m)?;
+        super::super::fraction::signs(valid, &self.guards, &self.den, num, m, |p, m| {
+            self.eval_poly(p, line, m)
+        })
     }
 
     pub(in crate::real) fn signs(
@@ -108,21 +93,7 @@ impl SurdExp {
         line: &dyn SignDomain,
         m: &mut Meter<'_>,
     ) -> Result<Vec<Option<i8>>> {
-        let (valid, ds) = self.den_signs_and_valid(line, m)?;
-        if valid.iter().all(|v| !*v) {
-            return Ok(vec![None; line.len()]);
-        }
-        let ns = if self.num.is_empty() {
-            vec![Some(0); line.len()]
-        } else {
-            self.eval_poly(&self.num, line, m)?
-        };
-        Ok(valid
-            .into_iter()
-            .zip(ns)
-            .zip(ds)
-            .map(|((ok, n), d)| ok.then(|| n.zip(d).map(|(a, b)| a * b)).flatten())
-            .collect())
+        self.checked_signs(Some(&self.num), line, m)
     }
 
     pub(in crate::real) fn defined_mask(
@@ -130,7 +101,11 @@ impl SurdExp {
         line: &dyn SignDomain,
         m: &mut Meter<'_>,
     ) -> Result<Vec<bool>> {
-        Ok(self.den_signs_and_valid(line, m)?.0)
+        Ok(self
+            .checked_signs(None, line, m)?
+            .iter()
+            .map(Option::is_some)
+            .collect())
     }
 
     fn compare_quad_const(
@@ -141,8 +116,8 @@ impl SurdExp {
         line: &dyn SignDomain,
         m: &mut Meter<'_>,
     ) -> Result<Vec<OrderingCell>> {
-        let (valid, ds) = self.den_signs_and_valid(line, m)?;
-        if valid.iter().all(|v| !*v) {
+        let ds = self.checked_signs(None, line, m)?;
+        if ds.iter().all(Option::is_none) {
             return Ok(vec![
                 OrderingCell {
                     left: flip < 0,
@@ -165,21 +140,16 @@ impl SurdExp {
         let h = m.product(&a_poly, &c_poly)?;
         let count = levels::selected_count(&norm, &h, m)?;
         let num = self.field_signs(count, &a_poly, &c_poly, line, m)?;
-        valid
-            .into_iter()
-            .zip(ds)
+        ds.into_iter()
             .zip(num)
-            .map(|((ok, den), n)| {
-                if !ok {
+            .map(|(den, n)| {
+                let Some(d) = den else {
                     return Ok(OrderingCell {
                         left: flip < 0,
                         right: flip > 0,
                         difference: 0,
                     });
-                }
-                let d = den
-                    .filter(|&s| s != 0)
-                    .ok_or(CertError::CompletenessUnproved)?;
+                };
                 let sign = n.ok_or(CertError::CompletenessUnproved)?;
                 Ok(OrderingCell {
                     left: true,

@@ -35,7 +35,11 @@ pub(super) fn poly_bits_ok(p: &[Q]) -> bool {
     poly_deg(p) <= MAX_LOG_DEG && p.iter().all(|c| c.width() <= MAX_EXP_BITS)
 }
 
-pub(super) fn push_guard(guards: &mut Vec<P>, p: &[Q], m: &mut Meter<'_>) -> Result<bool> {
+pub(in crate::real::expression) fn push_guard(
+    guards: &mut Vec<P>,
+    p: &[Q],
+    m: &mut Meter<'_>,
+) -> Result<bool> {
     if p.is_empty() {
         return Ok(false);
     }

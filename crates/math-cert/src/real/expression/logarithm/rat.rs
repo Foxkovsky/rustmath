@@ -1,13 +1,14 @@
 //! Independent checked replay core for `LogRat`: base canonicalization,
 //! normalization, and integer powers in `math-cert`.
-use super::super::super::arithmetic::{P, constant, reduce};
+use super::super::super::arithmetic::{P, constant};
 use super::super::exp::alg::{
     alg_binary, alg_constant_value, alg_defined_mask, const_alg, copy_alg, intersect_valid,
     is_log_operand,
 };
 use super::super::exp::factored_add::scalar_const_power;
-use super::super::exp::poly::{poly_deg, primitive_base};
+use super::super::exp::poly::primitive_base;
 use super::super::exp::surd_base::QuadBase;
+use super::super::fraction::Axis;
 use super::super::{CertError, Meter, Op, Q, Result, Scalar, SignDomain, Value};
 use super::poly::{MAX_LOG_DEG, poly_bits_ok, push_guard, reduced_rat, subst_affine};
 use malachite_base::num::arithmetic::traits::Gcd;
@@ -351,25 +352,10 @@ impl LogRat {
     }
 
     pub(super) fn normalize(mut self, m: &mut Meter<'_>) -> Result<Self> {
-        if self.den.is_empty() || self.guards.iter().any(Vec::is_empty) {
+        if !Axis::Logarithm.normalize(&mut self.num, &mut self.den, &mut self.guards, m)? {
             self.valid.fill(false);
             return Ok(self);
         }
-        if self.num.is_empty() {
-            if !push_guard(&mut self.guards, &self.den, m)? {
-                self.valid.fill(false);
-            }
-            self.den = vec![Q::one()];
-            return Ok(self);
-        }
-        let g = m.gcd(self.num.clone(), self.den.clone())?;
-        if g.len() > 1 && !push_guard(&mut self.guards, &g, m)? {
-            self.valid.fill(false);
-            return Ok(self);
-        }
-        let (num, den) = reduce(&self.num, &self.den, m)?;
-        self.num = num;
-        self.den = den;
         if !poly_bits_ok(&self.num) || !poly_bits_ok(&self.den) {
             return Err(CertError::UnsupportedOperator);
         }
@@ -387,35 +373,17 @@ impl LogRat {
         if self.valid.iter().all(|v| !*v) {
             return Ok(self);
         }
-        if k == 0 {
-            if self.num.is_empty()
-                || !push_guard(&mut self.guards, &self.num, m)?
-                || !push_guard(&mut self.guards, &self.den, m)?
-            {
-                self.valid.fill(false);
-                return Ok(self);
-            }
-            self.num = vec![Q::one()];
-            self.den = vec![Q::one()];
+        if !Axis::Logarithm.power(
+            &mut self.num,
+            &mut self.den,
+            &mut self.guards,
+            k,
+            MAX_LOG_DEG,
+            m,
+        )? {
+            self.valid.fill(false);
             return Ok(self);
         }
-        let mag = u32::try_from(k.unsigned_abs()).map_err(|_| CertError::UnsupportedOperator)?;
-        let max_d = poly_deg(&self.num).max(poly_deg(&self.den));
-        if max_d.saturating_mul(mag as usize) > MAX_LOG_DEG {
-            return Err(CertError::UnsupportedOperator);
-        }
-        if k < 0 {
-            if self.num.is_empty()
-                || !push_guard(&mut self.guards, &self.num, m)?
-                || !push_guard(&mut self.guards, &self.den, m)?
-            {
-                self.valid.fill(false);
-                return Ok(self);
-            }
-            std::mem::swap(&mut self.num, &mut self.den);
-        }
-        self.num = m.power(&self.num, mag)?;
-        self.den = m.power(&self.den, mag)?;
         self.normalize(m)
     }
 

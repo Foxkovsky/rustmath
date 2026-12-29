@@ -19,7 +19,7 @@ mod surd_eval;
 pub(super) mod surd_extract;
 pub(super) mod varexp;
 
-use crate::poly_q;
+use super::fraction;
 use alg::{
     alg_add_const, alg_binary, alg_defined_mask, alg_scale, copy_alg, intersect_valid,
     is_algebraic, is_exp_operand, split_floor_shift, strict_const, zero_alg,
@@ -27,13 +27,11 @@ use alg::{
 pub(in crate::real) use factored::Factored;
 pub(in crate::real) use lin_combo::LinCombo;
 use poly::{
-    MAX_ALIGN_SCALE, eval_exp_poly, exact_log_int, gcd_compress, monic, poly_bits_ok,
-    primitive_base, push_guard, rat_poly_int_power, rat_pow_checked, strip_zero_roots,
+    MAX_ALIGN_SCALE, eval_exp_poly, exact_log_int, normalize_power, primitive_base,
+    rat_poly_int_power, rat_pow_checked,
 };
 pub(in crate::real) use surd::SurdExp;
 pub(in crate::real) use varexp::VarExp;
-
-type DenSigns = (Vec<bool>, Option<Vec<Option<i8>>>);
 
 #[derive(Debug)]
 pub(in crate::real) struct Exp {
@@ -175,70 +173,37 @@ impl Exp {
     }
 
     pub(super) fn normalize(mut self, line: &dyn SignDomain, m: &mut Meter<'_>) -> Result<Self> {
-        if self.den.is_empty() || self.guards.iter().any(Vec::is_empty) {
+        if !normalize_power(
+            &mut self.num,
+            &mut self.den,
+            &mut self.guards,
+            &mut self.ratio_exp,
+            line,
+            m,
+        )? {
             self.invalidate();
             return Ok(self);
         }
         if self.num.is_empty() {
-            let s_def = alg_defined_mask(&self.scale_exp, line, m)?;
-            self.valid = intersect_valid(&self.valid, &s_def, m)?;
-            if !push_guard(&mut self.guards, &self.den, m)? {
-                self.invalidate();
-            }
-            self.den = vec![Q::one()];
-            self.scale_base = Q::one();
-            *self.scale_exp = zero_alg(line);
-            if self.guards.is_empty() {
-                let r_def = alg_defined_mask(&self.ratio_exp, line, m)?;
-                self.valid = intersect_valid(&self.valid, &r_def, m)?;
-                self.ratio_base = Q::one();
-                *self.ratio_exp = zero_alg(line);
-            }
-            return Ok(self);
+            self.clear_scale(line, m)?;
         }
-        let common = m.gcd(self.num.clone(), self.den.clone())?;
-        if common.len() > 1 && !push_guard(&mut self.guards, &common, m)? {
-            self.invalidate();
-            return Ok(self);
-        }
-        self.num = m.divide(&self.num, &common)?.0;
-        self.den = m.divide(&self.den, &common)?.0;
-        let k = strip_zero_roots(&self.num)
-            .0
-            .min(strip_zero_roots(&self.den).0);
-        if k > 0 {
-            self.num.drain(..k);
-            self.den.drain(..k);
-        }
-        self.compress_ratio(line, m)?;
-        let lead = self.den.last().ok_or(CertError::NonCanonicalWitness)?;
-        let inv = Q::one().checked_div(lead, m.bits())?;
-        self.num = poly_q::poly_scale(&inv, &self.num, m.bits())?;
-        self.den = monic(&self.den, m)?;
-        if !poly_bits_ok(&self.num) || !poly_bits_ok(&self.den) {
-            return Err(CertError::UnsupportedOperator);
-        }
-        Ok(self)
-    }
-
-    fn compress_ratio(&mut self, line: &dyn SignDomain, m: &mut Meter<'_>) -> Result<()> {
-        if self.ratio_base == Q::one() {
-            return Ok(());
-        }
-        let (g, n, dp, gs) = gcd_compress(&self.num, &self.den, &self.guards, m)?;
-        if g > 1 {
-            self.num = n;
-            self.den = dp;
-            self.guards = gs;
-            let gq = Q::from_pair(i64::from(g), 1, m.bits())?;
-            *self.ratio_exp = alg_scale(&self.ratio_exp, &gq, line, m)?;
-        }
-        if self.num.len() <= 1 && self.den.len() <= 1 && self.guards.is_empty() {
+        if self.num.len() <= 1
+            && self.den.len() <= 1
+            && self.guards.is_empty()
+            && self.ratio_base != Q::one()
+        {
             let r_def = alg_defined_mask(&self.ratio_exp, line, m)?;
             self.valid = intersect_valid(&self.valid, &r_def, m)?;
             self.ratio_base = Q::one();
             *self.ratio_exp = zero_alg(line);
         }
+        Ok(self)
+    }
+
+    fn clear_scale(&mut self, line: &dyn SignDomain, m: &mut Meter<'_>) -> Result<()> {
+        self.valid = intersect_valid(&self.valid, &alg_defined_mask(&self.scale_exp, line, m)?, m)?;
+        self.scale_base = Q::one();
+        *self.scale_exp = zero_alg(line);
         Ok(())
     }
 
@@ -255,7 +220,7 @@ impl Exp {
     ) -> Result<Self> {
         if let Some(c) = strict_const(exponent, m)? {
             if c.is_zero() {
-                return self.zero_power(line, m);
+                return self.int_power(0, line, m);
             }
             if self.is_monomial() {
                 return self.monomial_rat_power(&c, line, m);
@@ -270,23 +235,6 @@ impl Exp {
             return self.monomial_var_power(exponent, line, m);
         }
         Err(CertError::UnsupportedOperator)
-    }
-
-    fn zero_power(&self, line: &dyn SignDomain, m: &mut Meter<'_>) -> Result<Self> {
-        let mut out = self.duplicate(m)?;
-        if out.num.is_empty()
-            || !push_guard(&mut out.guards, &out.num, m)?
-            || !push_guard(&mut out.guards, &out.den, m)?
-        {
-            out.invalidate();
-        }
-        let s_def = alg_defined_mask(&out.scale_exp, line, m)?;
-        out.valid = intersect_valid(&out.valid, &s_def, m)?;
-        out.num = vec![Q::one()];
-        out.den = vec![Q::one()];
-        out.scale_base = Q::one();
-        *out.scale_exp = zero_alg(line);
-        out.normalize(line, m)
     }
 
     fn monomial_var_power(
@@ -382,7 +330,9 @@ impl Exp {
             out.invalidate();
             return Ok(out);
         }
-        if out.scale_base != Q::one() {
+        if k == 0 {
+            out.clear_scale(line, m)?;
+        } else if out.scale_base != Q::one() {
             let kq = Q::from_pair(k, 1, m.bits())?;
             out.scale_exp = Box::new(alg_scale(&out.scale_exp, &kq, line, m)?);
         }
@@ -417,73 +367,43 @@ impl Exp {
         })
     }
 
-    fn den_signs_and_valid(&self, line: &dyn SignDomain, m: &mut Meter<'_>) -> Result<DenSigns> {
-        let mut valid = self.valid.clone();
-        valid = intersect_valid(&valid, &alg_defined_mask(&self.scale_exp, line, m)?, m)?;
-        valid = intersect_valid(&valid, &alg_defined_mask(&self.ratio_exp, line, m)?, m)?;
-        if valid.iter().all(|v| !*v) {
-            return Ok((valid, None));
-        }
-        if self.ratio_base == Q::one() {
-            if !self.guards.is_empty()
+    fn checked_signs(
+        &self,
+        num: Option<&[Q]>,
+        line: &dyn SignDomain,
+        m: &mut Meter<'_>,
+    ) -> Result<Vec<Option<i8>>> {
+        let valid = intersect_valid(&self.valid, &alg_defined_mask(&self.scale_exp, line, m)?, m)?;
+        let valid = intersect_valid(&valid, &alg_defined_mask(&self.ratio_exp, line, m)?, m)?;
+        if self.ratio_base == Q::one()
+            && valid.iter().any(|&v| v)
+            && (!self.guards.is_empty()
                 || self.den.len() != 1
                 || self.den[0].is_zero()
-                || self.num.len() > 1
-            {
-                return Err(CertError::NonCanonicalWitness);
-            }
-            return Ok((valid, None));
+                || self.num.len() > 1)
+        {
+            return Err(CertError::NonCanonicalWitness);
         }
-        let check_nz = |valid: &mut [bool], signs: &[Option<i8>]| -> Result<()> {
-            for (v, &s) in valid.iter_mut().zip(signs) {
-                match (*v, s) {
-                    (true, Some(0)) => *v = false,
-                    (true, None) => return Err(CertError::CompletenessUnproved),
-                    _ => {}
-                }
-            }
-            Ok(())
-        };
-        for g in &self.guards {
-            let gs = eval_exp_poly(g, &self.ratio_base, &self.ratio_exp, line, m)?;
-            check_nz(&mut valid, &gs)?;
-        }
-        let ds = eval_exp_poly(&self.den, &self.ratio_base, &self.ratio_exp, line, m)?;
-        check_nz(&mut valid, &ds)?;
-        Ok((valid, Some(ds)))
+        fraction::signs(valid, &self.guards, &self.den, num, m, |p, m| {
+            eval_exp_poly(p, &self.ratio_base, &self.ratio_exp, line, m)
+        })
     }
-
     pub(in crate::real) fn signs(
         &self,
         line: &dyn SignDomain,
         m: &mut Meter<'_>,
     ) -> Result<Vec<Option<i8>>> {
-        let (valid, ds_opt) = self.den_signs_and_valid(line, m)?;
-        if valid.iter().all(|v| !*v) {
-            return Ok(vec![None; line.len()]);
-        }
-        let Some(ds) = ds_opt else {
-            let s = self.num.first().map_or(0, Q::sign_i8) * self.den[0].sign_i8();
-            return Ok(valid.into_iter().map(|ok| ok.then_some(s)).collect());
-        };
-        let ns = if self.num.is_empty() {
-            vec![Some(0); line.len()]
-        } else {
-            eval_exp_poly(&self.num, &self.ratio_base, &self.ratio_exp, line, m)?
-        };
-        Ok(valid
-            .into_iter()
-            .zip(ns)
-            .zip(ds)
-            .map(|((ok, n), d)| ok.then(|| n.zip(d).map(|(a, b)| a * b)).flatten())
-            .collect())
+        self.checked_signs(Some(&self.num), line, m)
     }
-
     pub(in crate::real) fn defined_mask(
         &self,
         line: &dyn SignDomain,
         m: &mut Meter<'_>,
     ) -> Result<Vec<bool>> {
-        Ok(self.den_signs_and_valid(line, m)?.0)
+        Ok(self
+            .checked_signs(None, line, m)?
+            .iter()
+            .map(Option::is_some)
+            .collect())
     }
 }

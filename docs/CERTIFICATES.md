@@ -373,6 +373,28 @@ and domains. The rule does not require approximate logarithms or a
 numerical tolerance. A general sum of logarithms may still require
 another rule.
 
+### Guarded polynomial fractions
+
+Fractional powers on nonzero branches, rational and quadratic
+exponentials, and logarithms share one set of fraction rules. In a
+coordinate `t` write a value as `n(t)/d(t)`. Keep the original domain
+of the coordinate and both operands. Every guard is a polynomial
+required to be nonzero. A denominator or guard that vanishes identically
+excludes the branch.
+
+On division `(a/b)/(c/d)=ad/(bc)` keep `d` as a guard. The new
+denominator enforces `c ≠ 0`. Before cancelling, retain the gcd as
+a guard, including `gcd(0,d)`. This also covers a negative power
+after inversion. A zeroth power requires the original numerator and
+denominator to be nonzero. The residual denominator is monic.
+
+A factor `t` can be dropped from a guard on a strictly positive branch.
+For `t=log_b s` it excludes `s=1` and must remain. Replacing a positive
+exponential coordinate by `t^k` requires the support of every guard
+as well as the numerator and denominator to lie in multiples of `k`.
+Check guards, then the denominator, then the numerator. An unproved
+sign on an active cell stops replay. A proved pole excludes that cell.
+
 ### Checked root coordinates
 
 The producer lists candidate nonzero rational levels `q` as canonical

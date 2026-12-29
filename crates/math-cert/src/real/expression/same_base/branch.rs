@@ -1,6 +1,7 @@
 //! Reduced rational branch in `u = |H(x)|^(1/k)` with explicit cancelled guards.
 use super::super::super::arithmetic::{P, constant};
-use super::super::{CertError, Meter, Op, Q, Result, Scalar};
+use super::super::fraction::Axis;
+use super::super::{Meter, Op, Q, Result, Scalar};
 use super::{MAX_DEGREE, eliminate};
 use crate::poly_q;
 
@@ -106,37 +107,14 @@ impl Branch {
     }
 
     pub(super) fn normalize(
-        num: P,
-        den: P,
+        mut num: P,
+        mut den: P,
         mut guards: Vec<P>,
         m: &mut Meter<'_>,
     ) -> Result<BranchOut> {
-        if den.is_empty() {
+        if !Axis::Positive.normalize(&mut num, &mut den, &mut guards, m)? {
             return Ok(BranchOut::Undefined);
         }
-        if num.is_empty() {
-            if !Self::push_guard(&mut guards, &den, m)? {
-                return Ok(BranchOut::Undefined);
-            }
-            return Ok(BranchOut::Ok(Self {
-                num: vec![],
-                den: vec![Q::one()],
-                guards,
-            }));
-        }
-        let g = m.gcd(num.clone(), den.clone())?;
-        let (num, den) = if g.len() <= 1 {
-            (num, den)
-        } else {
-            if !Self::push_guard(&mut guards, &g, m)? {
-                return Ok(BranchOut::Undefined);
-            }
-            (m.divide(&num, &g)?.0, m.divide(&den, &g)?.0)
-        };
-        let lead = den.last().ok_or(CertError::NonCanonicalWitness)?;
-        let inv = Q::one().checked_div(lead, m.bits())?;
-        let num = poly_q::poly_scale(&inv, &num, m.bits())?;
-        let den = poly_q::poly_scale(&inv, &den, m.bits())?;
         if poly_deg(&num) > MAX_DEGREE || poly_deg(&den) > MAX_DEGREE {
             return Ok(BranchOut::TooComplex);
         }
@@ -150,46 +128,13 @@ impl Branch {
                 return Ok(BranchOut::Undefined);
             }
         }
-        let (dn1, dd1) = (poly_deg(&self.num), poly_deg(&self.den));
-        let (dn2, dd2) = (poly_deg(&rhs.num), poly_deg(&rhs.den));
-        let cap = MAX_DEGREE.saturating_mul(2);
-        let (num, den) = match op {
-            Op::Add | Op::Subtract => {
-                if (dn1 + dd2).max(dn2 + dd1) > cap || dd1 + dd2 > cap {
-                    return Ok(BranchOut::TooComplex);
-                }
-                let a = m.product(&self.num, &rhs.den)?;
-                let b = m.product(&rhs.num, &self.den)?;
-                (
-                    m.combine(&a, &b, op == Op::Subtract)?,
-                    m.product(&self.den, &rhs.den)?,
-                )
-            }
-            Op::Multiply => {
-                if dn1 + dn2 > cap || dd1 + dd2 > cap {
-                    return Ok(BranchOut::TooComplex);
-                }
-                (
-                    m.product(&self.num, &rhs.num)?,
-                    m.product(&self.den, &rhs.den)?,
-                )
-            }
-            Op::Divide => {
-                if !Self::push_guard(&mut guards, &rhs.den, m)?
-                    || !Self::push_guard(&mut guards, &rhs.num, m)?
-                {
-                    return Ok(BranchOut::Undefined);
-                }
-                if dn1 + dd2 > cap || dd1 + dn2 > cap {
-                    return Ok(BranchOut::TooComplex);
-                }
-                (
-                    m.product(&self.num, &rhs.den)?,
-                    m.product(&self.den, &rhs.num)?,
-                )
-            }
-            _ => return Err(CertError::UnsupportedOperator),
-        };
+        let (num, den) = Axis::Positive.combine(
+            op,
+            (&self.num, &self.den),
+            (&rhs.num, &rhs.den),
+            &mut guards,
+            m,
+        )?;
         Self::normalize(num, den, guards, m)
     }
 

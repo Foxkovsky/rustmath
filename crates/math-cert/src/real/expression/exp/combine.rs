@@ -1,5 +1,6 @@
 //! Independent alignment and binary combination (`+`, `-`, `*`, `/`) for `Exp` in `math-cert`.
 use super::super::super::arithmetic::constant;
+use super::super::fraction::Axis;
 use super::super::{CertError, Meter, Op, Q, Result, SignDomain, Value};
 use super::alg::{
     affine_relation, alg_binary, alg_constant_value, alg_defined_mask, alg_scale, copy_alg,
@@ -7,8 +8,7 @@ use super::alg::{
 };
 use super::align::{add_diff_base_rat_shift, align_ratios, align_scales_for_add};
 use super::poly::{
-    MAX_ALIGN_SCALE, MAX_EXP_DEG, parse_affine_align, poly_deg, primitive_base, push_guard,
-    rat_pow_checked,
+    MAX_ALIGN_SCALE, parse_affine_align, primitive_base, push_guard, rat_pow_checked,
 };
 use super::{Exp, Factored};
 use crate::poly_q;
@@ -435,25 +435,15 @@ fn combine_general_mul_div(
     }
     let c_scale = scale_out.num.first().cloned().unwrap_or_else(Q::zero);
     let bits = m.bits();
-    let cap = MAX_EXP_DEG.saturating_mul(2);
-    let (dn1, dd1) = (poly_deg(&lhs.num), poly_deg(&lhs.den));
-    let (dn2, dd2) = (poly_deg(&rhs.num), poly_deg(&rhs.den));
-    if op == Op::Divide {
-        if dn1 + dd2 > cap || dd1 + dn2 > cap {
-            return Ok(None);
-        }
-        if rhs.num.is_empty() || !push_guard(&mut lhs.guards, &rhs.den, m)? {
-            lhs.invalidate();
-        }
-        lhs.num = poly_q::poly_scale(&c_scale, &m.product(&lhs.num, &rhs.den)?, bits)?;
-        lhs.den = m.product(&lhs.den, &rhs.num)?;
-    } else {
-        if dn1 + dn2 > cap || dd1 + dd2 > cap {
-            return Ok(None);
-        }
-        lhs.num = poly_q::poly_scale(&c_scale, &m.product(&lhs.num, &rhs.num)?, bits)?;
-        lhs.den = m.product(&lhs.den, &rhs.den)?;
-    }
+    let (num, den) = Axis::Positive.combine(
+        op,
+        (&lhs.num, &lhs.den),
+        (&rhs.num, &rhs.den),
+        &mut lhs.guards,
+        m,
+    )?;
+    lhs.num = poly_q::poly_scale(&c_scale, &num, bits)?;
+    lhs.den = den;
     Ok(Some(lhs.normalize(line, m)?))
 }
 
@@ -476,15 +466,12 @@ fn combine_general_add_sub(
             lhs.invalidate();
         }
     }
-    let cap = MAX_EXP_DEG.saturating_mul(2);
-    let (dn1, dd1) = (poly_deg(&lhs.num), poly_deg(&lhs.den));
-    let (dn2, dd2) = (poly_deg(&rhs.num), poly_deg(&rhs.den));
-    if (dn1 + dd2).max(dn2 + dd1) > cap || dd1 + dd2 > cap {
-        return Ok(None);
-    }
-    let ad = m.product(&lhs.num, &rhs.den)?;
-    let bc = m.product(&rhs.num, &lhs.den)?;
-    lhs.num = m.combine(&ad, &bc, op == Op::Subtract)?;
-    lhs.den = m.product(&lhs.den, &rhs.den)?;
+    (lhs.num, lhs.den) = Axis::Positive.combine(
+        op,
+        (&lhs.num, &lhs.den),
+        (&rhs.num, &rhs.den),
+        &mut lhs.guards,
+        m,
+    )?;
     Ok(Some(lhs.duplicate(m)?.normalize(line, m)?))
 }

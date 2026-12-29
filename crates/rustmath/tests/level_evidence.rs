@@ -102,3 +102,74 @@ fn the_other_positive_conjugate_need_not_be_a_power() -> Result {
     );
     Ok(())
 }
+
+#[test]
+fn guarded_quotients_keep_excluded_points_after_cancellation() -> Result {
+    let s = Session::default();
+    for (input, domain) in [
+        (r"\frac{1}{\frac{1}{2^x-2^x}}=1", r"\varnothing"),
+        (r"(\frac{1}{\log_2(x)-\log_2(x)})^0=1", r"\varnothing"),
+        (
+            r"(\frac{\log_{1/2}(x)}{\log_{1/2}(x)})^0=1",
+            r"(0,1) \cup (1,\infty)",
+        ),
+        (r"\frac{\log_2(x)}{\log_2(x)}=1", r"(0,1) \cup (1,\infty)"),
+        (r"(\log_2(x))^0=1", r"(0,1) \cup (1,\infty)"),
+        (r"\frac{0}{\log_2(x)}=0", r"(0,1) \cup (1,\infty)"),
+        (
+            r"\frac{1}{\frac{1}{2^x-2}}=2^x-2",
+            r"(-\infty,1) \cup (1,\infty)",
+        ),
+        (
+            r"\left(\frac{2^x-2}{2^x-4}\right)^0=1",
+            r"(-\infty,1) \cup (1,2) \cup (2,\infty)",
+        ),
+        (r"((2+\sqrt{3})^x-1)^0=1", r"(-\infty,0) \cup (0,\infty)"),
+        (r"\frac{\sqrt{x}-1}{\sqrt{x}-1}=1", r"[0,1) \cup (1,\infty)"),
+        (r"(\sqrt{x})^0=1", r"(0,\infty)"),
+        (
+            r"\frac{0}{\frac{2^x-2}{2^x-4}}=0",
+            r"(-\infty,1) \cup (1,2) \cup (2,\infty)",
+        ),
+        (
+            r"\frac{(2^x-2)(4^x-1)}{2^x-2}=4^x-1",
+            r"(-\infty,1) \cup (1,\infty)",
+        ),
+    ] {
+        let b = &mut s.budget();
+        let c = s
+            .solve(input, b)
+            .inspect_err(|e| eprintln!("{input}: {e}"))?;
+        assert_eq!(c.conclusion().domain, domain, "{input}");
+        assert_eq!(c.conclusion().solutions.as_deref(), Some(domain), "{input}");
+        s.verify_certificate(Query::solve(&c.statement().left), &c.export(b)?, b)?;
+    }
+    Ok(())
+}
+
+#[test]
+fn a_cancelled_pole_still_needs_its_level() -> Result {
+    let s = Session::default();
+    for input in [r"\frac{0}{2^x-4}=0", r"\frac{0}{\log_2(x)-2}=0"] {
+        let b = &mut s.budget();
+        let c = s.solve(input, b)?;
+        let mut wire: Value = serde_json::from_str(&c.export(b)?)?;
+        assert!(
+            wire["witness"]["levels"]
+                .as_array()
+                .is_some_and(|v| !v.is_empty()),
+            "{input}"
+        );
+        wire["witness"]["levels"] = json!([]);
+        assert!(
+            s.verify_certificate(
+                Query::solve(&c.statement().left),
+                &wire.to_string(),
+                &mut s.budget()
+            )
+            .is_err(),
+            "{input}"
+        );
+    }
+    Ok(())
+}

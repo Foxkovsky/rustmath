@@ -1,14 +1,15 @@
-//! Independent polynomial arithmetic and positive-root factoring on `(0, +inf)`
+//! Independent polynomial arithmetic and positive-root checks on `(0, +inf)`
 //! for `Exp` replay in `math-cert`.
 use super::super::super::arithmetic::P;
 use super::super::logarithm::primitive;
-pub(in crate::real::expression) use super::super::same_base::{monic, poly_deg, unit_monomial};
+pub(in crate::real::expression) use super::super::same_base::{poly_deg, unit_monomial};
 use super::super::{CertError, Meter, Q, Result, SignDomain, Value};
-use super::super::{levels, same_base::Branch};
+use super::super::{fraction::Axis, levels, same_base::Branch};
+use super::alg::alg_scale;
 use crate::poly_q;
 use malachite_base::num::arithmetic::traits::Gcd;
 
-pub(super) const MAX_EXP_DEG: usize = 16;
+pub(super) use super::super::fraction::MAX_DEGREE as MAX_EXP_DEG;
 pub(super) const MAX_ALIGN_SCALE: u32 = 16;
 pub(super) const MAX_SHIFT: i64 = 32;
 pub(in crate::real::expression) const MAX_EXP_BITS: u64 = 256;
@@ -79,11 +80,6 @@ pub(in crate::real::expression) fn rat_pow_checked(
     Ok((val.width() <= MAX_EXP_BITS).then_some(val))
 }
 
-pub(in crate::real::expression) fn strip_zero_roots(p: &[Q]) -> (usize, P) {
-    let shift = p.iter().take_while(|c| c.is_zero()).count();
-    (shift, p[shift..].to_vec())
-}
-
 pub(super) fn subst_monomial(
     p: &[Q],
     c: &Q,
@@ -123,47 +119,47 @@ pub(super) fn subst_monomial(
     Ok(Some((poly_q::trim_zeros(cs), shift)))
 }
 
-pub(super) fn gcd_compress(
-    num: &[Q],
-    den: &[Q],
-    guards: &[P],
+/// The numerator, denominator and guards use the same positive coordinate. A
+/// substitution t -> t^g is allowed only if it preserves every guard.
+pub(super) fn normalize_power(
+    num: &mut P,
+    den: &mut P,
+    guards: &mut Vec<P>,
+    exp: &mut Value,
+    line: &dyn SignDomain,
     m: &mut Meter<'_>,
-) -> Result<(u32, P, P, Vec<P>)> {
+) -> Result<bool> {
+    if !Axis::Positive.normalize(num, den, guards, m)? {
+        return Ok(false);
+    }
+    if num.is_empty() {
+        return Ok(true);
+    }
     let mut g = 0usize;
-    for poly in [num, den]
-        .into_iter()
-        .chain(guards.iter().map(Vec::as_slice))
-    {
-        for (i, c) in poly.iter().enumerate() {
-            if i > 0 && !c.is_zero() {
-                g = if g == 0 { i } else { g.gcd(i) };
-                if g == 1 {
-                    return Ok((1, num.to_vec(), den.to_vec(), guards.to_vec()));
-                }
-            }
-        }
-    }
-    if g <= 1 {
-        return Ok((1, num.to_vec(), den.to_vec(), guards.to_vec()));
-    }
-    let shrink = |p: &[Q], m: &mut Meter<'_>| -> Result<P> {
-        let len = poly_deg(p) / g + 1;
-        m.coefficients(len)?;
-        let mut cs = vec![Q::zero(); len];
-        for (i, c) in p.iter().enumerate() {
+    for p in [&*num, &*den].into_iter().chain(guards.iter()) {
+        m.pay(p.len(), 0)?;
+        for (i, c) in p.iter().enumerate().skip(1) {
             if !c.is_zero() {
-                cs[i / g] = c.clone();
+                g = g.gcd(i);
             }
         }
-        Ok(poly_q::trim_zeros(cs))
-    };
-    let n = shrink(num, m)?;
-    let d = shrink(den, m)?;
-    let mut gs = Vec::with_capacity(guards.len());
-    for gp in guards {
-        gs.push(shrink(gp, m)?);
     }
-    Ok((g as u32, n, d, gs))
+    if g > 1 {
+        for p in [&mut *num, &mut *den].into_iter().chain(guards.iter_mut()) {
+            let mut i = 0_usize;
+            p.retain(|_| {
+                let keep = i.is_multiple_of(g);
+                i += 1;
+                keep
+            });
+        }
+        let k = i64::try_from(g).map_err(|_| CertError::UnsupportedOperator)?;
+        *exp = alg_scale(exp, &Q::from_pair(k, 1, m.bits())?, line, m)?;
+    }
+    if !poly_bits_ok(num) || !poly_bits_ok(den) {
+        return Err(CertError::UnsupportedOperator);
+    }
+    Ok(true)
 }
 
 pub(super) fn push_guard(guards: &mut Vec<P>, p: &[Q], m: &mut Meter<'_>) -> Result<bool> {
@@ -181,21 +177,7 @@ pub(super) fn rat_poly_int_power(
     k: i64,
     m: &mut Meter<'_>,
 ) -> Result<bool> {
-    if k < 0 {
-        if num.is_empty() || !push_guard(guards, den, m)? {
-            return Ok(false);
-        }
-        std::mem::swap(num, den);
-    }
-    let mag = u32::try_from(k.unsigned_abs()).map_err(|_| CertError::UnsupportedOperator)?;
-    if poly_deg(num).saturating_mul(mag as usize) > MAX_EXP_DEG
-        || poly_deg(den).saturating_mul(mag as usize) > MAX_EXP_DEG
-    {
-        return Err(CertError::UnsupportedOperator);
-    }
-    *num = m.power(num, mag)?;
-    *den = m.power(den, mag)?;
-    Ok(true)
+    Axis::Positive.power(num, den, guards, k, MAX_EXP_DEG, m)
 }
 
 pub(in crate::real::expression) fn eval_exp_poly(

@@ -5,6 +5,37 @@ the native solver, editor and protocol service. No coverage percentage or
 wall time is a release gate. New measurements should retain the original
 questions, resource policies and unsuccessful outcomes.
 
+## Guarded fraction replay
+
+After `f9db12a2` four families of polynomial fractions began sharing
+one cancellation, arithmetic and guard policy. Three now also share
+the same pass for domain and sign evaluation. Production Rust under
+`math-cert/src` fell from 19,672 to 19,418 lines. The dependency
+closure stayed at 23 packages. Across 7,941 unchanged requests all
+1,106 native certificates were byte-identical. The application solver
+kept all 6,821 verified results. The native requests' combined metered
+work fell from 8,591,302 to 8,566,803 operations and estimated allocation
+volume fell from 195,650,829 to 194,495,090 bytes.
+
+Two generated runs of 3,024 instances each exercised cancellation,
+reciprocals, products, zero and negative powers on seven kinds of
+coordinates. An independent sign calculation tracked zeros with
+multiplicity and excluded input points separately. Both implementations
+certified every instance. All 33,670 cell verdicts agreed with the
+calculation.
+
+### Release builds across the first two evidence changes
+
+The following Linux builds used the same release profile and lockfiles,
+rebuilding local packages with cached dependencies. The bridge was
+built first. Background load varied, so the times are individual
+observations.
+
+| Revision | Shared library bytes | Server bytes | Library build | Server build |
+| --- | ---: | ---: | ---: | ---: |
+| `ed63c666` | 23,886,632 | 10,680,592 | 329.4 s | 39.5 s |
+| `f9db12a2` | 23,849,208 | 10,733,816 | 219.6 s | 16.1 s |
+
 ## Checking supplied root coordinates
 
 Starting at `d66876d5`, a shared root count and multiplicity check

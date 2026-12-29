@@ -265,45 +265,6 @@ impl LogRat {
         Ok(Some(super::laws::try_collapse_surd_merge(merged, line, m)?))
     }
 
-    fn combine_aligned_polys(
-        op: Op,
-        lhs: (&[Q], &[Q]),
-        rhs: (&[Q], &[Q]),
-        guards: &mut Vec<super::super::super::arithmetic::P>,
-        valid: &mut [bool],
-        m: &mut Meter<'_>,
-    ) -> Result<
-        Option<(
-            super::super::super::arithmetic::P,
-            super::super::super::arithmetic::P,
-        )>,
-    > {
-        let ((ln, ld), (rn, rd)) = (lhs, rhs);
-        Ok(Some(match op {
-            Op::Add | Op::Subtract => {
-                let left = m.product(ln, rd)?;
-                let right = m.product(rn, ld)?;
-                (
-                    m.combine(&left, &right, op == Op::Subtract)?,
-                    m.product(ld, rd)?,
-                )
-            }
-            Op::Multiply => (m.product(ln, rn)?, m.product(ld, rd)?),
-            Op::Divide => {
-                if rn.is_empty() {
-                    valid.fill(false);
-                    (vec![], vec![Q::one()])
-                } else {
-                    if !push_guard(guards, rn, m)? || !push_guard(guards, rd, m)? {
-                        return Ok(None);
-                    }
-                    (m.product(ln, rd)?, m.product(ld, rn)?)
-                }
-            }
-            _ => return Ok(None),
-        }))
-    }
-
     pub(super) fn combine_two(
         op: Op,
         a: &Self,
@@ -311,7 +272,7 @@ impl LogRat {
         line: &dyn SignDomain,
         m: &mut Meter<'_>,
     ) -> Result<Option<Self>> {
-        let mut valid = intersect_valid(&a.valid, &d.valid, m)?;
+        let valid = intersect_valid(&a.valid, &d.valid, m)?;
         if valid.iter().all(|v| !*v) {
             return Ok(Some(Self::invalid_atom(line)));
         }
@@ -351,10 +312,8 @@ impl LogRat {
             (lhs.num.as_slice(), lhs.den.as_slice()),
             (rhs.num.as_slice(), rhs.den.as_slice()),
         );
-        let Some((num, den)) = Self::combine_aligned_polys(op, l, r, &mut guards, &mut valid, m)?
-        else {
-            return Ok(None);
-        };
+        let (num, den) =
+            super::super::fraction::Axis::Logarithm.combine(op, l, r, &mut guards, m)?;
         Ok(Some(
             Self {
                 base: base_out,
