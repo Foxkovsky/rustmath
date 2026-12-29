@@ -1,7 +1,7 @@
 //! Algebraic-operand helpers shared by `Exp`, `VarExp`, and `Factored` in `math-algebra`.
 use super::super::logarithm::{Log, LogBase};
 use super::super::{Budget, Cover, Error, Form, Fraction, Item, Q, Result};
-use super::poly::{MAX_ALIGN_SCALE, MAX_SHIFT};
+use super::poly::MAX_ALIGN_SCALE;
 use crate::Binary;
 use math_kernel::op;
 
@@ -168,69 +168,6 @@ pub(super) fn alg_add_const(cover: &mut Cover, item: &Item, c: &Q, b: &mut Budge
     }
     let k = const_alg(c.clone());
     alg_binary(cover, op::ADD, item, &k, b)
-}
-
-/// For a polynomial `p(x) = p_0 + ...` or a `SameBase` with constant zero-branch value,
-/// splits off `n = floor(c_0)` when `n != 0` and `|n| <= MAX_SHIFT`, keeping all guards.
-pub(super) fn split_floor_shift(
-    cover: &mut Cover,
-    item: &Item,
-    b: &mut Budget,
-) -> Result<(Item, i64)> {
-    if let Item::SameBase(sb) = item
-        && let Some(z) = &sb.zero
-        && let Some(n) = floor_i64(z, b)?
-        && n != 0
-        && n.unsigned_abs() <= MAX_SHIFT as u64
-    {
-        return Ok((alg_add_const(cover, item, &Q::from(-n), b)?, n));
-    }
-    if let Item::Exp(e) = item
-        && !e.invalid
-        && e.scale_base.is_one()
-        && e.den.is_one()
-        && !e.num.is_constant()
-        && let Some(n) = floor_i64(&e.num.coefficient(0), b)?
-        && n != 0
-        && n.unsigned_abs() <= MAX_SHIFT as u64
-    {
-        return Ok((alg_add_const(cover, item, &Q::from(-n), b)?, n));
-    }
-    let Item::Value(Form::PLAIN, f) = item else {
-        return Ok((copy_alg(item, b)?, 0));
-    };
-    if f.nowhere() || !f.denominator().is_one() || f.numerator().is_constant() {
-        return Ok((copy_alg(item, b)?, 0));
-    }
-    let c0 = f.numerator().coefficient(0);
-    let Some(n) = floor_i64(&c0, b)? else {
-        return Ok((copy_alg(item, b)?, 0));
-    };
-    if n == 0 || n.unsigned_abs() > MAX_SHIFT as u64 {
-        return Ok((copy_alg(item, b)?, 0));
-    }
-    let shifted = f.combine(Binary::Subtract, &Fraction::constant(Q::from(n)), b)?;
-    Ok((Item::Value(Form::PLAIN, shifted), n))
-}
-
-fn floor_i64(q: &Q, b: &mut Budget) -> Result<Option<i64>> {
-    if let Some(n) = q.integer() {
-        return Ok(Some(n));
-    }
-    let Some(near) = q.nearest_i64(b)? else {
-        return Ok(None);
-    };
-    let candidate = if *q < Q::from(near) {
-        near.checked_sub(1)
-    } else {
-        Some(near)
-    };
-    let Some(n) = candidate else {
-        return Ok(None);
-    };
-    let lo = Q::from(n);
-    let hi = Q::from(n.saturating_add(1));
-    Ok((*q >= lo && *q < hi).then_some(n))
 }
 
 fn rational_affine(f1: &Fraction, f2: &Fraction, b: &mut Budget) -> Result<Option<(Q, Q)>> {

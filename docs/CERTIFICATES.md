@@ -413,6 +413,54 @@ proposed multiplier cannot declare an intercept, remove a pole or
 supply any cell sign. Each use retains the original domain and
 separately checks the base and exponent arithmetic.
 
+### Sums of positive powers
+
+After collecting like terms, keep every original domain restriction,
+including those of terms with zero net weight. For rational bases
+`r_i > 0` first prove `e_i = a_i f + b_i` as above. Write `d` for the
+least common multiple of the slope denominators. For an integer `h`
+with `j_i = b_i − h a_i` integral, set
+
+```text
+t = (f+h)/d
+R_i = r_i^(d a_i)
+w_i = c_i r_i^j_i
+sum c_i r_i^e_i = sum w_i R_i^t.
+```
+
+An algebraic constant uses `R_i = 1`. The checker verifies each
+relation before raising a base to the resulting integral powers.
+It keeps the origin of each input exponent until the joint change of
+variable. Moving individual offsets into the coefficients earlier can
+obscure a common zero.
+
+If the base ratios to the smallest base `L` are integral powers of a
+single primitive `r > 1`, check all those indices exactly. Divide the
+indices by their common divisor `g` and add coefficients of equal
+index. This gives `L^t P(r^(g t))`. The positive factor remains part
+of the value for subsequent operations. The polynomial uses the
+existing level and root count checks. If all bases agree the
+polynomial is constant.
+
+Otherwise, group equal bases and order them increasingly. At `t < 0`
+the partial sums `S_k = w_1 + ... + w_k` give the identity
+
+```text
+sum w_i R_i^t = S_n R_n^t + sum_{k<n} S_k (R_k^t − R_(k+1)^t).
+```
+
+Each factor of a partial sum is strictly positive. If all nonzero
+partial sums have one sign it determines the sign of the sum. All
+zero gives zero. At `t > 0` reverse the order. At `t = 0` use the
+total weight. For example, `7^t − 5^t + 3^t − 2^t` has the sign of
+`t`. A mixed sum outside this family can still be checked cell by cell
+when all its nonzero terms have the same sign.
+
+An inconclusive sign test returns `SumSignUnproved`. The solver
+reports this as unsupported when trying its own partition. Verification
+of external evidence rejects it. A missing sign boundary, malformed
+witness or exhausted budget remains a separate failure.
+
 ### Checked root coordinates
 
 The producer lists candidate nonzero rational levels `q` as canonical

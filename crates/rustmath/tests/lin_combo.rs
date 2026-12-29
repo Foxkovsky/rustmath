@@ -143,9 +143,104 @@ fn cancelled_term_domain_holes_and_unfactorable_refusal() -> Result<()> {
             r"\varnothing",
         ),
     ])?;
-    // Unfactorable 4-term exponential sum must fail closed (never fabricate roots).
+    // A one-sided sign test cannot settle a sum on the entire real line.
     let s = Session::default();
     let b = &mut s.budget();
-    assert!(s.solve(r"10^x + 5^x + 2^x = 4", b).is_err());
+    for expr in [
+        r"10^x + 5^x + 2^x = 4",
+        r"\log_2 x + \log_3 x = 1",
+        r"2^x + 3^x = 7",
+        // Nonnegative prefix sums for x < 0, yet zero at x = 1.
+        r"1+2^x-3^x=0",
+    ] {
+        assert!(
+            matches!(s.solve(expr, b), Err(rustmath::Error::Unsupported(_))),
+            "{expr}"
+        );
+    }
     Ok(())
+}
+
+const REAL: &str = r"\mathbb{R}";
+const EMPTY: &str = r"\varnothing";
+const PUNCTURED: &str = r"(-\infty,0) \cup (0,\infty)";
+
+#[test]
+fn positive_scale_times_a_polynomial_on_a_geometric_progression() -> Result<()> {
+    solves(&[
+        (r"9^x+4^x-2\cdot6^x=0", REAL, r"\{0\}"),
+        (r"8^x-27^x+3\cdot18^x-3\cdot12^x=0", REAL, r"\{0\}"),
+        (
+            r"6\cdot36^x+81^x+16^x-4\cdot54^x-4\cdot24^x=0",
+            REAL,
+            r"\{0\}",
+        ),
+        (r"3\cdot9^x-2\cdot6^x-4^x=0", REAL, r"\{0\}"),
+        (r"8^x-3\cdot12^x+3\cdot18^x-27^x=0", REAL, r"\{0\}"),
+        (r"9^x-2\cdot6^x+4^x\ge0", REAL, REAL),
+        (r"4^x-2\cdot6^x+9^x>0", REAL, PUNCTURED),
+        (
+            r"27^{-x}-3\cdot18^{-x}+3\cdot12^{-x}-8^{-x}>0",
+            REAL,
+            r"(-\infty,0)",
+        ),
+        (
+            r"10^{x-1}-2\cdot15^{x-1}+(\frac{45}{2})^{x-1}=0",
+            REAL,
+            r"\{1\}",
+        ),
+        (r"3\cdot9^{1/x}-2\cdot6^{1/x}-4^{1/x}=0", PUNCTURED, EMPTY),
+    ])
+}
+
+#[test]
+fn ordered_powers_and_definite_sums() -> Result<()> {
+    solves(&[
+        (r"2^x+3^x+x^2>0", REAL, REAL),
+        (r"6^x-9^x-5<0", REAL, REAL),
+        (
+            r"2^{\sqrt{x}}+3^{\sqrt{x}}+x>0",
+            r"[0,\infty)",
+            r"[0,\infty)",
+        ),
+    ])
+}
+
+#[test]
+fn ordered_differences_preserve_the_origin_and_every_pole() -> Result<()> {
+    // (7^t-5^t) + (3^t-2^t) has the sign of t, without a common base.
+    let f = r"\frac{x^2-1}{x+1}";
+    let with_hole = format!(r"3^{{{f}}}+7^{{{f}}}-2^{{{f}}}-5^{{{f}}}>0");
+    solves(&[
+        (&with_hole, r"(-\infty,-1) \cup (-1,\infty)", r"(1,\infty)"),
+        (
+            r"7^{1-x^2}-2^{1-x^2}+3^{1-x^2}-5^{1-x^2}\ge 0",
+            REAL,
+            r"[-1,1]",
+        ),
+        (
+            r"7^{1/x}-5^{1/x}+3^{1/x}-2^{1/x}<0",
+            PUNCTURED,
+            r"(-\infty,0)",
+        ),
+        (r"2^{(x-1)/2}-7^{(x-1)/2}+11^{(x-1)/2}>0", REAL, REAL),
+        (r"2^x-2^x+5^x-7^x=0", REAL, r"\{0\}"),
+        (r"2^{x+4/3}+3^x-2\cdot 2^{x+1/3}>0", REAL, REAL),
+        (
+            r"4^{(x^2-1)/(2(x-1))}-2^x-2=0",
+            r"(-\infty,1) \cup (1,\infty)",
+            EMPTY,
+        ),
+        (
+            r"2\cdot4^{x+1/4}-2\cdot(\frac{2}{3})^{x+3/4}+(\frac{1}{9})^{x+3/4}\le0",
+            REAL,
+            r"\{-\frac{3}{4}\}",
+        ),
+        // 3^x (2^x - 1)^2 (2^x - 2).
+        (
+            r"24^x+5\cdot 6^x-4\cdot 12^x-2\cdot 3^x\ge 0",
+            REAL,
+            r"\{0\} \cup [1,\infty)",
+        ),
+    ])
 }

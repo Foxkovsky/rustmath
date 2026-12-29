@@ -66,7 +66,7 @@ fn reciprocal_and_change_of_base_preserve_base_holes() -> Result {
 #[test]
 fn non_pole_reciprocal_sum_fails_closed() -> Result {
     // 1/(1-log_2(x)) + 1/(1-log_3(x)) = 2: x = 1 IS a valid solution (NOT a pole!);
-    // must fail closed (UnsupportedOperator), NEVER falsely punch out x = 1!
+    // must fail closed (SumSignUnproved), NEVER falsely punch out x = 1!
     // Basis x*(x-1)*(x-2)*(x-3) = x^4 - 6x^3 + 11x^2 - 6x; roots 0, 1, 2, 3.
     let non_pole_recip = vec![
         x(),
@@ -87,7 +87,7 @@ fn non_pole_reciprocal_sum_fails_closed() -> Result {
             &query(Goal::Solve, vec![program(non_pole_recip)]),
             &with_levels(&["1"], &["0", "-6", "11", "-6", "1"], &["0", "1", "2", "3"])
         ),
-        Err(CertError::UnsupportedOperator)
+        Err(CertError::SumSignUnproved)
     );
     Ok(())
 }
@@ -142,12 +142,16 @@ fn surd_base_decreasing_and_shared_arg_refusal_fail_closed() -> Result {
         apply(Op::Add, &[4, 5]),
         apply(Op::Equal, &[6, 3]),
     ];
+    let q = query(Goal::Solve, vec![program(bad_shared)]);
+    // The narrower partition omits the sign boundary of both logs.
     assert_eq!(
-        run(
-            &query(Goal::Solve, vec![program(bad_shared)]),
-            &witness(&["0", "1"], &["0"])
-        ),
-        Err(CertError::UnsupportedOperator)
+        run(&q, &witness(&["0", "1"], &["0"])),
+        Err(CertError::CompletenessUnproved)
+    );
+    // Even with the boundary, positive logarithms and -1 have mixed signs.
+    assert_eq!(
+        run(&q, &witness(&["0", "-1", "1"], &["0", "1"])),
+        Err(CertError::SumSignUnproved)
     );
     Ok(())
 }

@@ -2,14 +2,17 @@
 //! Domain restrictions of every ingested operand are accumulated eagerly in
 //! `valid` and preserved even when terms merge or cancel to zero.
 use super::super::domain::mask_value;
-use super::super::logarithm::{Log, LogRat};
+use super::super::logarithm::Log;
 use super::super::{CertError, Meter, Op, OrderingCell, Q, Result, Scalar, SignDomain, Value};
 use super::alg::{
     alg_binary, alg_constant_value, alg_defined_mask, alg_scale, const_alg, copy_alg,
     intersect_valid, is_algebraic, value_defined,
 };
 use super::factored::Factored;
-use super::lin_factor::{eval_varexp_lin_pair, try_factor_four_term, try_factor_rank1};
+use super::lin_factor::{
+    eval_varexp_lin_pair, fold_trans_sum, scaled_trans_value, try_factor_four_term,
+    try_factor_rank1,
+};
 use super::lin_lift::{
     copy_trans, expand_exp_terms, expand_log_rat_terms, lift_factored, mul_term_exp,
     trans_proportional_ratio,
@@ -17,11 +20,9 @@ use super::lin_lift::{
 use super::lin_quad::{
     eval_definite_homog_quad, try_factor_homog_quad, try_reduce_shared_arg_logs,
 };
-use super::{Exp, SurdExp};
-use crate::poly_q;
 
 const MAX_LIN_RAW: usize = 16;
-const MAX_LIN_TERMS: usize = 8;
+const MAX_LIN_TERMS: usize = 9;
 
 #[derive(Debug)]
 pub(super) struct LinTerm {
@@ -328,20 +329,10 @@ impl LinCombo {
         let Some(tr) = &t.trans else {
             return copy_alg(&t.alg, m);
         };
-        if let Some(c) = alg_constant_value(&t.alg, line, m)? {
-            if let Value::Exp(e) = tr {
-                let mut out = e.duplicate(m)?;
-                out.num = poly_q::poly_scale(&c, &out.num, m.bits())?;
-                return Ok(Value::Exp(Box::new(out.normalize(line, m)?)));
-            }
-            if let Value::SurdExp(s) = tr {
-                let mut out = s.duplicate(m)?;
-                out.num = poly_q::poly_scale(&c, &out.num, m.bits())?;
-                return Ok(Value::SurdExp(Box::new(out.normalize(line, m)?)));
-            }
-            if matches!(tr, Value::Log(_)) {
-                return Log::binary(Op::Multiply, &const_alg(c, line), Some(tr), line, m);
-            }
+        if let Some(c) = alg_constant_value(&t.alg, line, m)?
+            && let Some(v) = scaled_trans_value(&c, &t.trans, line, m)?
+        {
+            return Ok(v);
         }
         Ok(Value::Factored(Box::new(Factored::combine(
             Op::Multiply,
@@ -365,18 +356,10 @@ impl LinCombo {
             )))
         } else if self.terms.len() == 1 {
             Some(Self::term_to_value(&self.terms[0], line, m)?)
-        } else if self.terms.len() == 2 {
-            if let Some(v) = try_combine_two_terms(&self.terms[0], &self.terms[1], line, m)? {
-                Some(v)
-            } else if let Some(v) = try_reduce_shared_arg_logs(self, line, m)? {
-                Some(v)
-            } else if let Some(v) = try_factor_homog_quad(self, line, m)? {
-                Some(v)
-            } else if let Some(v) = try_factor_rank1(self, line, m)? {
-                Some(v)
-            } else {
-                try_factor_four_term(self, line, m)?
-            }
+        } else if let [a, b] = &self.terms[..]
+            && let Some(v) = try_combine_two_terms(a, b, line, m)?
+        {
+            Some(v)
         } else if let Some(v) = try_reduce_shared_arg_logs(self, line, m)? {
             Some(v)
         } else if let Some(v) = try_factor_homog_quad(self, line, m)? {
@@ -406,7 +389,7 @@ impl LinCombo {
         if let Some(s) = eval_varexp_lin_pair(self, line, m)? {
             return Ok(s);
         }
-        Err(CertError::UnsupportedOperator)
+        super::family::signs(self, line, m)
     }
 
     pub(in crate::real::expression) fn compare_values(
@@ -445,26 +428,5 @@ fn try_combine_two_terms(
 ) -> Result<Option<Value>> {
     let v0 = LinCombo::term_to_value(t0, line, m)?;
     let v1 = LinCombo::term_to_value(t1, line, m)?;
-    if matches!((&v0, &v1), (Value::Log(_), _) | (_, Value::Log(_))) {
-        if let Ok(Some(r)) = LogRat::combine_value(Op::Add, &v0, &v1, line, m) {
-            return Ok(Some(Value::Log(Box::new(Log::Rat(r)))));
-        }
-        return Ok(None);
-    }
-    if let Ok(Some(f)) = Factored::try_add_sub(Op::Add, &v0, &v1, line, m) {
-        return Ok(Some(Value::Factored(Box::new(f))));
-    }
-    if matches!((&v0, &v1), (Value::Exp(_), _) | (_, Value::Exp(_)))
-        && let Ok(out) = Exp::combine(Op::Add, &v0, &v1, line, m)
-        && !matches!(out, Value::LinCombo(_))
-    {
-        return Ok(Some(out));
-    }
-    if matches!((&v0, &v1), (Value::SurdExp(_), _) | (_, Value::SurdExp(_)))
-        && let Ok(out) = SurdExp::combine(Op::Add, &v0, &v1, line, m)
-        && !matches!(out, Value::LinCombo(_))
-    {
-        return Ok(Some(out));
-    }
-    Ok(None)
+    fold_trans_sum(v0, v1, line, m)
 }

@@ -5,6 +5,33 @@ the native solver, editor and protocol service. No coverage percentage or
 wall time is a release gate. New measurements should retain the original
 questions, resource policies and unsuccessful outcomes.
 
+## Ordered sums of powers
+
+Against `b632d817`, [one change of variable](CERTIFICATES.md#sums-of-positive-powers)
+now covers products, binary sums and longer sums. It replaces early
+floor extraction from an exponent and the separate two-base polynomial
+builder. The new sign rules increased `math-cert/src` by 105 lines to
+19,468. The producer grew by 30 lines to 17,418. The transitive checker
+closure stayed at 23 packages.
+
+Of 7,941 unchanged requests, 1,108 obtained native certificates, up
+from 1,106. All prior statements, domains and answers agreed. Three
+of the common reports required fewer rational cuts, 11 instead of 18.
+Across all common proofs, size went from 2,218,485 to 2,216,294 bytes
+and metered work from 8,577,996 to 8,579,962 operations. The older
+application route verified 6,822 requests, up from 6,821, with all
+previous answers retained.
+
+A permutation test expanded `b^f (1−q^f)^k` with `k` between 2 and 8.
+The initial ordering produced 114 correct certified results out of
+245 in the previous solver. All 245 now pass in that ordering and
+three other shuffles. A separate generated suite included differences
+of ordered powers, positive sums and polynomials with multiple roots.
+For seed 291231 the certified count went from 188 to 692 out of 714.
+All 3,426 reported cells agreed with the independent factored signs,
+including poles, zero sets and repeated factors. The remaining 22
+cases involve a logarithmic exponent simplified in only part of a sum.
+
 ## Proposing exponent multipliers
 
 Starting at `668831a4` the producer proposes rational multipliers

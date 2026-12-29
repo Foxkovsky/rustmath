@@ -41,7 +41,7 @@ fn probe_alg_ratio(
     Ok(mask_covers(valid, &d_def).then_some(k))
 }
 
-fn scaled_trans_value(
+pub(super) fn scaled_trans_value(
     k: &Q,
     trans: &Option<Value>,
     line: &dyn SignDomain,
@@ -72,32 +72,29 @@ fn scaled_trans_value(
     }
 }
 
-fn fold_trans_sum(
+pub(super) fn fold_trans_sum(
     acc: Value,
     next: Value,
     line: &dyn SignDomain,
     m: &mut Meter<'_>,
 ) -> Result<Option<Value>> {
-    if matches!((&acc, &next), (Value::Log(_), _) | (_, Value::Log(_))) {
-        return Ok(LogRat::combine_value(Op::Add, &acc, &next, line, m)?
-            .map(|r| Value::Log(Box::new(Log::Rat(r)))));
+    let out = match (&acc, &next) {
+        (Value::Log(_), _) | (_, Value::Log(_)) => {
+            return Ok(LogRat::combine_value(Op::Add, &acc, &next, line, m)?
+                .map(|r| Value::Log(Box::new(Log::Rat(r)))));
+        }
+        (Value::SurdExp(_), _) | (_, Value::SurdExp(_)) => {
+            SurdExp::combine(Op::Add, &acc, &next, line, m)
+        }
+        (Value::Exp(_) | Value::Factored(_), _) | (_, Value::Exp(_) | Value::Factored(_)) => {
+            Exp::combine(Op::Add, &acc, &next, line, m)
+        }
+        _ => return Ok(None),
+    };
+    match out {
+        Ok(Value::LinCombo(_)) | Err(CertError::UnsupportedOperator) => Ok(None),
+        result => result.map(Some),
     }
-    if matches!(
-        (&acc, &next),
-        (Value::SurdExp(_), _) | (_, Value::SurdExp(_))
-    ) {
-        let Ok(v) = SurdExp::combine(Op::Add, &acc, &next, line, m) else {
-            return Ok(None);
-        };
-        return Ok((!matches!(v, Value::LinCombo(_))).then_some(v));
-    }
-    if matches!((&acc, &next), (Value::Exp(_), _) | (_, Value::Exp(_))) {
-        let Ok(v) = Exp::combine(Op::Add, &acc, &next, line, m) else {
-            return Ok(None);
-        };
-        return Ok((!matches!(v, Value::LinCombo(_))).then_some(v));
-    }
-    Ok(None)
 }
 
 pub(super) fn try_factor_rank1(
@@ -229,17 +226,7 @@ fn fold_two_monomials(
     line: &dyn SignDomain,
     m: &mut Meter<'_>,
 ) -> Result<Option<Value>> {
-    let va = Value::Exp(Box::new(a));
-    let vb = Value::Exp(Box::new(b));
-    if let Ok(out) = Exp::combine(Op::Add, &va, &vb, line, m)
-        && !matches!(out, Value::LinCombo(_))
-    {
-        return Ok(Some(out));
-    }
-    if let Ok(Some(f)) = Factored::try_add_sub(Op::Add, &va, &vb, line, m) {
-        return Ok(Some(Value::Factored(Box::new(f))));
-    }
-    Ok(None)
+    fold_trans_sum(Value::Exp(Box::new(a)), Value::Exp(Box::new(b)), line, m)
 }
 
 pub(super) fn try_factor_four_term(

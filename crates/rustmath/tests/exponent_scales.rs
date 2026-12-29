@@ -108,3 +108,30 @@ fn shifted_exponents_keep_both_original_holes() -> Result {
     }
     Ok(())
 }
+
+#[test]
+fn ordered_sum_requires_its_sign_boundary_and_cannot_relabel_a_cell() -> Result {
+    let s = Session::default();
+    let b = &mut s.budget();
+    let c = s.solve(r"7^x+3^x-5^x-2^x>0", b)?;
+    let wire: Value = serde_json::from_str(&c.export(b)?)?;
+    assert_eq!(wire["report"]["cells"][1]["left"], json!("false"));
+    let mut missing = wire.clone();
+    missing["witness"]["basis"] = json!(["1"]);
+    missing["witness"]["points"] = json!([]);
+    let mut forged = wire.clone();
+    forged["report"]["cells"][1]["left"] = json!("true");
+    let mut wrong_scale = wire;
+    wrong_scale["witness"]["scales"] = json!(["2"]);
+    for bad in [missing, forged, wrong_scale] {
+        assert!(
+            s.verify_certificate(
+                Query::solve(&c.statement().left),
+                &bad.to_string(),
+                &mut s.budget()
+            )
+            .is_err()
+        );
+    }
+    Ok(())
+}

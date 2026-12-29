@@ -12,7 +12,7 @@ use super::factored::Factored;
 use super::lin_combo::{LinCombo, LinTerm, mask_covers};
 use super::poly::exact_log_int;
 
-const MAX_EXPAND_EXP_DEG: usize = 4;
+const MAX_EXPAND_EXP_DEG: usize = 8;
 
 pub(super) fn copy_trans(v: &Value, m: &mut Meter<'_>) -> Result<Value> {
     match v {

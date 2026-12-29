@@ -1,7 +1,7 @@
 //! Rank-1 proportional-algebraic and 4-term bilinear-exponential factoring
 //! for `LinCombo` in `math-algebra`.
 use super::super::logarithm::{Log, LogRat};
-use super::super::{Budget, Cover, Item, Poly, Q, Result};
+use super::super::{Budget, Cover, Error, Item, Poly, Q, Result};
 use super::alg::{alg_binary, alg_constant_value, alg_scale, const_alg, copy_alg};
 use super::combine::combine_monomial_mul_div;
 use super::factored::Factored;
@@ -32,7 +32,7 @@ fn probe_alg_ratio(a_i: &Item, a0: &Item, b: &mut Budget) -> Result<Option<Q>> {
         .then_some(k))
 }
 
-fn scaled_trans_item(
+pub(super) fn scaled_trans_item(
     cover: &mut Cover,
     k: &Q,
     trans: &Option<Item>,
@@ -62,29 +62,29 @@ fn scaled_trans_item(
     }
 }
 
-fn fold_trans_sum(
+pub(super) fn fold_trans_sum(
     cover: &mut Cover,
     acc: Item,
     next: Item,
     b: &mut Budget,
 ) -> Result<Option<Item>> {
-    if matches!((&acc, &next), (Item::Log(_), _) | (_, Item::Log(_))) {
-        return Ok(LogRat::combine_item(cover, op::ADD, &acc, &next, b)?
-            .map(|r| Item::Log(Box::new(Log::Rat(r)))));
+    let out = match (&acc, &next) {
+        (Item::Log(_), _) | (_, Item::Log(_)) => {
+            return Ok(LogRat::combine_item(cover, op::ADD, &acc, &next, b)?
+                .map(|r| Item::Log(Box::new(Log::Rat(r)))));
+        }
+        (Item::SurdExp(_), _) | (_, Item::SurdExp(_)) => {
+            SurdExp::combine(cover, op::ADD, &acc, &next, b)
+        }
+        (Item::Exp(_) | Item::Factored(_), _) | (_, Item::Exp(_) | Item::Factored(_)) => {
+            Exp::combine(cover, op::ADD, &acc, &next, b)
+        }
+        _ => return Ok(None),
+    };
+    match out {
+        Ok(Item::LinCombo(_)) | Err(Error::Unsupported(_)) => Ok(None),
+        result => result.map(Some),
     }
-    if matches!((&acc, &next), (Item::SurdExp(_), _) | (_, Item::SurdExp(_))) {
-        let Ok(v) = SurdExp::combine(cover, op::ADD, &acc, &next, b) else {
-            return Ok(None);
-        };
-        return Ok((!matches!(v, Item::LinCombo(_))).then_some(v));
-    }
-    if matches!((&acc, &next), (Item::Exp(_), _) | (_, Item::Exp(_))) {
-        let Ok(v) = Exp::combine(cover, op::ADD, &acc, &next, b) else {
-            return Ok(None);
-        };
-        return Ok((!matches!(v, Item::LinCombo(_))).then_some(v));
-    }
-    Ok(None)
 }
 
 pub(super) fn try_factor_rank1(
@@ -194,17 +194,7 @@ fn exp_monomials_equal(a: &Exp, d: &Exp, b: &mut Budget) -> Result<bool> {
 }
 
 fn fold_two_monomials(cover: &mut Cover, a: Exp, d: Exp, b: &mut Budget) -> Result<Option<Item>> {
-    let va = Item::Exp(Box::new(a));
-    let vd = Item::Exp(Box::new(d));
-    if let Ok(out) = Exp::combine(cover, op::ADD, &va, &vd, b)
-        && !matches!(out, Item::LinCombo(_))
-    {
-        return Ok(Some(out));
-    }
-    if let Ok(Some(f)) = Factored::try_add_sub(cover, op::ADD, &va, &vd, b) {
-        return Ok(Some(Item::Factored(Box::new(f))));
-    }
-    Ok(None)
+    fold_trans_sum(cover, Item::Exp(Box::new(a)), Item::Exp(Box::new(d)), b)
 }
 
 pub(super) fn try_factor_four_term(

@@ -7,9 +7,8 @@ use super::alg::{
     intersect_valid, is_exp_operand, strict_const, zero_alg,
 };
 use super::align::{add_diff_base_rat_shift, align_ratios, align_scales_for_add};
-use super::poly::{
-    MAX_ALIGN_SCALE, parse_affine_align, primitive_base, push_guard, rat_pow_checked,
-};
+use super::family::Family;
+use super::poly::{primitive_base, push_guard, rat_pow_checked};
 use super::{Exp, Factored};
 use crate::poly_q;
 
@@ -176,26 +175,25 @@ fn combine_diff_base_monomial_mul_div(
     line: &dyn SignDomain,
     m: &mut Meter<'_>,
 ) -> Result<Option<Exp>> {
-    let Some((alpha, beta)) = affine_relation(&lhs.scale_exp, &rhs.scale_exp, line, m)? else {
+    let Some(group) = Family::align(&[(coeff, Some(&lhs)), (Q::one(), Some(&rhs))], line, m)?
+    else {
         return Ok(None);
     };
-    let Some((u, v, beta_int)) = parse_affine_align(&alpha, &beta) else {
-        return Ok(None);
-    };
-    let eff_u = if div { -u } else { u };
-    let eff_beta = if div { -beta_int } else { beta_int };
-    let (Some(b1), Some(b2), Some(cb)) = (
-        rat_pow_checked(&lhs.scale_base, i64::from(v), m)?,
-        rat_pow_checked(&rhs.scale_base, eff_u, m)?,
-        rat_pow_checked(&rhs.scale_base, eff_beta, m)?,
-    ) else {
-        return Ok(None);
+    let [(a, u), (d, v)] = group.terms.as_slice() else {
+        return Err(CertError::CompletenessUnproved);
     };
     let bits = m.bits();
-    let combined_base = b1.checked_mul(&b2, bits)?;
-    let next_c = coeff.checked_mul(&cb, bits)?;
-    let inv_v = Q::from_pair(1, i64::from(v), bits)?;
-    let base_exp = alg_scale(&lhs.scale_exp, &inv_v, line, m)?;
+    let combined_base = if div {
+        a.checked_div(d, bits)?
+    } else {
+        a.checked_mul(d, bits)?
+    };
+    let next_c = if div {
+        u.checked_div(v, bits)?
+    } else {
+        u.checked_mul(v, bits)?
+    };
+    let base_exp = group.t;
     let r_def = alg_defined_mask(&rhs.scale_exp, line, m)?;
     lhs.valid = intersect_valid(&lhs.valid, &r_def, m)?;
     if combined_base == Q::one() {
@@ -323,84 +321,18 @@ fn add_diff_base_monomials(
     line: &dyn SignDomain,
     m: &mut Meter<'_>,
 ) -> Result<Option<Exp>> {
+    if let Some(group) = Family::align(
+        &[(c1.clone(), Some(&lhs)), (c2.clone(), Some(&rhs))],
+        line,
+        m,
+    )? {
+        let valid = intersect_valid(&valid, &alg_defined_mask(&rhs.scale_exp, line, m)?, m)?;
+        return group.polynomial(valid, line, m);
+    }
     let Some((alpha, beta)) = affine_relation(&lhs.scale_exp, &rhs.scale_exp, line, m)? else {
         return Ok(None);
     };
-    let Some((u, v, beta_int)) = parse_affine_align(&alpha, &beta) else {
-        return add_diff_base_rat_shift(c1, c2, lhs, rhs, &alpha, &beta, valid, line, m);
-    };
-    let (Some(s1), Some(s2), Some(cb)) = (
-        rat_pow_checked(&lhs.scale_base, i64::from(v), m)?,
-        rat_pow_checked(&rhs.scale_base, u, m)?,
-        rat_pow_checked(&rhs.scale_base, beta_int, m)?,
-    ) else {
-        return Ok(None);
-    };
-    let r_def = alg_defined_mask(&rhs.scale_exp, line, m)?;
-    let valid = intersect_valid(&valid, &r_def, m)?;
-    let bits = m.bits();
-    let inv_v = Q::from_pair(1, i64::from(v), bits)?;
-    let common_exp = alg_scale(&lhs.scale_exp, &inv_v, line, m)?;
-    let c2_eff = c2.checked_mul(&cb, bits)?;
-    build_diff_base_sum(c1, c2_eff, s1, s2, common_exp, valid, line, m)
-}
-
-#[allow(clippy::too_many_arguments)]
-fn build_diff_base_sum(
-    c1: Q,
-    c2_eff: Q,
-    s1: Q,
-    s2: Q,
-    common_exp: Value,
-    valid: Vec<bool>,
-    line: &dyn SignDomain,
-    m: &mut Meter<'_>,
-) -> Result<Option<Exp>> {
-    let bits = m.bits();
-    let rho = s1.checked_div(&s2, bits)?;
-    if rho == Q::one() {
-        let Some((prim, k)) = primitive_base(&s2, m)? else {
-            return Ok(None);
-        };
-        let kq = Q::from_pair(k, 1, bits)?;
-        return Ok(Some(
-            make_exp(
-                (prim, alg_scale(&common_exp, &kq, line, m)?),
-                (Q::one(), zero_alg(line)),
-                constant(c1.checked_add(&c2_eff, bits)?),
-                valid,
-            )
-            .normalize(line, m)?,
-        ));
-    }
-    let Some((prim_rho, k_rho)) = primitive_base(&rho, m)? else {
-        return Ok(None);
-    };
-    if k_rho.unsigned_abs() > u64::from(MAX_ALIGN_SCALE) {
-        return Ok(None);
-    }
-    let (out_scale, num) = if k_rho > 0 {
-        let mut cs = vec![Q::zero(); k_rho as usize + 1];
-        cs[0] = c2_eff;
-        cs[k_rho as usize] = c1;
-        (s2, poly_q::trim_zeros(cs))
-    } else {
-        let mag = k_rho.unsigned_abs() as usize;
-        let mut cs = vec![Q::zero(); mag + 1];
-        cs[0] = c1;
-        cs[mag] = c2_eff;
-        (s1, poly_q::trim_zeros(cs))
-    };
-    let mut out = make_exp(
-        (out_scale, copy_alg(&common_exp, m)?),
-        (prim_rho, common_exp),
-        num,
-        valid,
-    );
-    if !out.normalize_scale(line, m)? {
-        return Ok(None);
-    }
-    Ok(Some(out.normalize(line, m)?))
+    add_diff_base_rat_shift(c1, c2, lhs, rhs, &alpha, &beta, valid, line, m)
 }
 
 fn combine_general_mul_div(

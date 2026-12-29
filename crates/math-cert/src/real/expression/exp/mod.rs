@@ -8,6 +8,7 @@ mod align;
 mod combine;
 pub(super) mod factored;
 pub(super) mod factored_add;
+mod family;
 pub(super) mod lin_combo;
 mod lin_factor;
 pub(super) mod lin_lift;
@@ -22,7 +23,7 @@ pub(super) mod varexp;
 use super::fraction;
 use alg::{
     alg_add_const, alg_binary, alg_defined_mask, alg_scale, copy_alg, intersect_valid,
-    is_algebraic, is_exp_operand, split_floor_shift, strict_const, zero_alg,
+    is_algebraic, is_exp_operand, strict_const, zero_alg,
 };
 pub(in crate::real) use factored::Factored;
 pub(in crate::real) use lin_combo::LinCombo;
@@ -158,14 +159,14 @@ impl Exp {
         };
         let kq = Q::from_pair(k, 1, m.bits())?;
         let scaled = alg_scale(exponent, &kq, line, m)?;
-        let (shifted, n) = split_floor_shift(&scaled, line, m)?;
-        let coeff = rat_pow_checked(&prim, n, m)?.ok_or(CertError::UnsupportedOperator)?;
+        // Preserve the exponent's origin across the entire sum. Integer
+        // offsets are absorbed only after proving the affine relations.
         Ok(Value::Exp(Box::new(Self {
             scale_base: prim,
-            scale_exp: Box::new(shifted),
+            scale_exp: Box::new(scaled),
             ratio_base: Q::one(),
             ratio_exp: Box::new(zero_alg(line)),
-            num: constant(coeff),
+            num: vec![Q::one()],
             den: vec![Q::one()],
             guards: Vec::new(),
             valid: exp_def,

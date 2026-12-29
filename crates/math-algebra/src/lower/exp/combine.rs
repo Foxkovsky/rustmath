@@ -5,9 +5,8 @@ use super::alg::{
     is_exp_operand, strict_const, zero_alg,
 };
 use super::align::{add_diff_base_rat_shift, align_ratios, align_scales_for_add};
-use super::poly::{
-    MAX_ALIGN_SCALE, MAX_EXP_DEG, parse_affine_align, primitive_base, push_guard, rat_pow_checked,
-};
+use super::family::Family;
+use super::poly::{MAX_EXP_DEG, primitive_base, push_guard, rat_pow_checked};
 use super::{Exp, Factored};
 use math_kernel::op;
 
@@ -159,24 +158,16 @@ fn combine_diff_base_monomial_mul_div(
     rhs: Exp,
     b: &mut Budget,
 ) -> Result<Option<Exp>> {
-    let Some((alpha, beta)) = affine_relation(cover, &lhs.scale_exp, &rhs.scale_exp, b)? else {
+    let Some(group) = Family::align(cover, &[(coeff, Some(&lhs)), (Q::one(), Some(&rhs))], b)?
+    else {
         return Ok(None);
     };
-    let Some((u, v, beta_int)) = parse_affine_align(&alpha, &beta) else {
+    let [(a, u), (d, v)] = group.terms.as_slice() else {
         return Ok(None);
     };
-    let eff_u = if div { -u } else { u };
-    let eff_beta = if div { -beta_int } else { beta_int };
-    let (Some(b1), Some(b2), Some(cb)) = (
-        rat_pow_checked(&lhs.scale_base, i64::from(v), b)?,
-        rat_pow_checked(&rhs.scale_base, eff_u, b)?,
-        rat_pow_checked(&rhs.scale_base, eff_beta, b)?,
-    ) else {
-        return Ok(None);
-    };
-    let combined_base = b1.mul(&b2, b)?;
-    let next_c = coeff.mul(&cb, b)?;
-    let base_exp = alg_scale(cover, &lhs.scale_exp, &Q::ratio(1, i64::from(v))?, b)?;
+    let combined_base = if div { a.div(d, b)? } else { a.mul(d, b)? };
+    let next_c = if div { u.div(v, b)? } else { u.mul(v, b)? };
+    let base_exp = group.t;
     alg_domain_cuts(cover, &rhs.scale_exp, b)?;
     if combined_base.is_one() {
         alg_domain_cuts(cover, &base_exp, b)?;
@@ -319,87 +310,18 @@ fn add_diff_base_monomials(
     invalid: bool,
     b: &mut Budget,
 ) -> Result<Option<Exp>> {
+    if let Some(group) = Family::align(
+        cover,
+        &[(c1.clone(), Some(&lhs)), (c2.clone(), Some(&rhs))],
+        b,
+    )? {
+        alg_domain_cuts(cover, &rhs.scale_exp, b)?;
+        return group.polynomial(cover, invalid, b);
+    }
     let Some((alpha, beta)) = affine_relation(cover, &lhs.scale_exp, &rhs.scale_exp, b)? else {
         return Ok(None);
     };
-    let Some((u, v, beta_int)) = parse_affine_align(&alpha, &beta) else {
-        return add_diff_base_rat_shift(cover, c1, c2, lhs, rhs, &alpha, &beta, invalid, b);
-    };
-    let (Some(s1), Some(s2), Some(cb)) = (
-        rat_pow_checked(&lhs.scale_base, i64::from(v), b)?,
-        rat_pow_checked(&rhs.scale_base, u, b)?,
-        rat_pow_checked(&rhs.scale_base, beta_int, b)?,
-    ) else {
-        return Ok(None);
-    };
-    alg_domain_cuts(cover, &rhs.scale_exp, b)?;
-    let common_exp = alg_scale(cover, &lhs.scale_exp, &Q::ratio(1, i64::from(v))?, b)?;
-    let c2_eff = c2.mul(&cb, b)?;
-    build_diff_base_sum(cover, c1, c2_eff, s1, s2, common_exp, invalid, b)
-}
-
-#[allow(clippy::too_many_arguments)]
-fn build_diff_base_sum(
-    cover: &mut Cover,
-    c1: Q,
-    c2_eff: Q,
-    s1: Q,
-    s2: Q,
-    common_exp: Item,
-    invalid: bool,
-    b: &mut Budget,
-) -> Result<Option<Exp>> {
-    let rho = s1.div(&s2, b)?;
-    if rho.is_one() {
-        let Some((prim, k)) = primitive_base(&s2, b)? else {
-            return Ok(None);
-        };
-        return Ok(Some(
-            Exp {
-                scale_base: prim,
-                scale_exp: Box::new(alg_scale(cover, &common_exp, &Q::from(k), b)?),
-                ratio_base: Q::one(),
-                ratio_exp: Box::new(zero_alg()),
-                num: Poly::constant(c1.add(&c2_eff, b)?),
-                den: Poly::one(),
-                guards: Vec::new(),
-                invalid,
-            }
-            .normalize(cover, b)?,
-        ));
-    }
-    let Some((prim_rho, k_rho)) = primitive_base(&rho, b)? else {
-        return Ok(None);
-    };
-    if k_rho.unsigned_abs() > u64::from(MAX_ALIGN_SCALE) {
-        return Ok(None);
-    }
-    let (out_scale, num) = if k_rho > 0 {
-        let mut cs = vec![Q::zero(); k_rho as usize + 1];
-        cs[0] = c2_eff;
-        cs[k_rho as usize] = c1;
-        (s2, Poly::from_coefficients(cs))
-    } else {
-        let mag = k_rho.unsigned_abs() as usize;
-        let mut cs = vec![Q::zero(); mag + 1];
-        cs[0] = c1;
-        cs[mag] = c2_eff;
-        (s1, Poly::from_coefficients(cs))
-    };
-    let mut out = Exp {
-        scale_base: out_scale,
-        scale_exp: Box::new(copy_alg(&common_exp, b)?),
-        ratio_base: prim_rho,
-        ratio_exp: Box::new(common_exp),
-        num,
-        den: Poly::one(),
-        guards: Vec::new(),
-        invalid,
-    };
-    if !out.normalize_scale(cover, b)? {
-        return Ok(None);
-    }
-    Ok(Some(out.normalize(cover, b)?))
+    add_diff_base_rat_shift(cover, c1, c2, lhs, rhs, &alpha, &beta, invalid, b)
 }
 
 fn combine_general_mul_div(

@@ -8,6 +8,7 @@ mod align;
 mod combine;
 pub(super) mod factored;
 pub(super) mod factored_add;
+mod family;
 pub(super) mod lin_combo;
 mod lin_factor;
 pub(super) mod lin_lift;
@@ -20,7 +21,7 @@ pub(super) mod varexp;
 
 use alg::{
     alg_add_const, alg_binary, alg_domain_cuts, alg_scale, const_alg, copy_alg, is_algebraic,
-    is_exp_operand, split_floor_shift, strict_const, zero_alg,
+    is_exp_operand, strict_const, zero_alg,
 };
 pub(super) use factored::Factored;
 pub(super) use lin_combo::LinCombo;
@@ -137,15 +138,14 @@ impl Exp {
             return Err(Error::Unsupported("exponential base"));
         };
         let scaled = alg_scale(cover, exponent, &Q::from(k), b)?;
-        let (shifted, n) = split_floor_shift(cover, &scaled, b)?;
-        let coeff = rat_pow_checked(&prim, n, b)?
-            .ok_or(Error::Unsupported("exponential shift bit budget"))?;
+        // Preserve the exponent's origin across the entire sum. Integer
+        // offsets are absorbed only after proving the affine relations.
         Ok(Item::Exp(Box::new(Self {
             scale_base: prim,
-            scale_exp: Box::new(shifted),
+            scale_exp: Box::new(scaled),
             ratio_base: Q::one(),
             ratio_exp: Box::new(zero_alg()),
-            num: Poly::constant(coeff),
+            num: Poly::one(),
             den: Poly::one(),
             guards: Vec::new(),
             invalid: false,

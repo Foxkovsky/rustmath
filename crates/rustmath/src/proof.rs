@@ -223,7 +223,16 @@ impl Session {
             math_algebra::cover(&inputs[0], inputs.get(1), assumptions, &request.variable, b)?
         };
         let witness = bind::witness(partition, b)?;
-        let report = replay(&request, None, &witness, b)?;
+        // Sign rules on a proposed partition can be inconclusive. This is
+        // a search failure only here. External replay rejects such a proof.
+        let report = match replay(&request, None, &witness, b) {
+            Err(Error::Evidence(CertError::SumSignUnproved)) => {
+                return Err(Error::Unsupported(
+                    "undetermined sign of a transcendental sum",
+                ));
+            }
+            result => result?,
+        };
         Ok(Certificate {
             version: real::VERSION,
             request,

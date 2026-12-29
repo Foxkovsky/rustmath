@@ -51,6 +51,18 @@ that conjugate as the target instead would require a nonintegral
 exponent outside this rule. The integer search for quadratic powers
 extends to magnitude 16 in the normalized base.
 
+For [sums of positive powers](CERTIFICATES.md#sums-of-positive-powers)
+the common-coordinate rule handles up to nine collected terms,
+a slope denominator LCM up to 16, integral shifts of magnitude at
+most 32 and a compressed polynomial degree up to 16. Partial sums
+give a sufficient sign test. Mixed signs can require a different
+origin or a separate argument. Simplifying `2^(log_2 x)` to `x` can
+also hide a joint exponent. A positive root of the reduced polynomial
+may correspond to an unrepresentable logarithmic cut. For example
+`2^x + 6^x − 18^x = 0` has the real solution
+`log_3((1 + √5)/2)`. An incomplete level list cannot certify absence
+of solutions.
+
 ## Implemented library layers
 
 - `math-kernel` stores immutable interned expressions, separate occurrence paths,

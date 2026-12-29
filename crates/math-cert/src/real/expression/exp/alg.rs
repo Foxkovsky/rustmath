@@ -4,7 +4,6 @@ use super::super::super::arithmetic::{constant, reduce};
 pub(in crate::real::expression) use super::super::logarithm::copy_algebraic as copy_alg;
 use super::super::logarithm::{Log, LogBase};
 use super::super::{CertError, Form, Meter, Op, Q, Result, Scalar, SignDomain, Value, restrict};
-use super::poly::MAX_SHIFT;
 
 pub(in crate::real::expression) const MAX_NEST_DEPTH: u8 = 3;
 
@@ -161,67 +160,6 @@ pub(super) fn alg_add_const(
     }
     let k = const_alg(c.clone(), line);
     alg_binary(Op::Add, v, &k, line, m)
-}
-
-fn floor_i64(q: &Q, bits: u64) -> Result<Option<i64>> {
-    let Ok((p, d)) = q.exponent() else {
-        return Ok(None);
-    };
-    let d_i64 = i64::from(d);
-    let n = p.div_euclid(d_i64);
-    let lo = Q::from_pair(n, 1, bits)?;
-    let hi = Q::from_pair(n.saturating_add(1), 1, bits)?;
-    Ok((*q >= lo && *q < hi).then_some(n))
-}
-
-/// Splits integer floor shift `n = floor(c_0)` from a nonconstant polynomial `Scalar`
-/// or a `SameBase` with constant zero-branch value.
-pub(super) fn split_floor_shift(
-    v: &Value,
-    line: &dyn SignDomain,
-    m: &mut Meter<'_>,
-) -> Result<(Value, i64)> {
-    if let Value::SameBase(sb) = v
-        && let Some(z) = &sb.zero
-        && let Some(n) = floor_i64(z, m.bits())?
-        && n != 0
-        && n.unsigned_abs() <= MAX_SHIFT as u64
-    {
-        let shift = Q::from_pair(-n, 1, m.bits())?;
-        return Ok((alg_add_const(v, &shift, line, m)?, n));
-    }
-    if let Value::Exp(e) = v
-        && e.scale_base == Q::one()
-        && e.den.len() == 1
-        && e.den[0] == Q::one()
-        && e.num.len() > 1
-        && let Some(n) = floor_i64(&e.num[0], m.bits())?
-        && n != 0
-        && n.unsigned_abs() <= MAX_SHIFT as u64
-    {
-        let shift = Q::from_pair(-n, 1, m.bits())?;
-        return Ok((alg_add_const(v, &shift, line, m)?, n));
-    }
-    let Value::Scalar(s) = v else {
-        return Ok((copy_alg(v, m)?, 0));
-    };
-    if s.form != Form::PLAIN || s.p.is_empty() || s.q.is_empty() {
-        return Ok((copy_alg(v, m)?, 0));
-    }
-    let (p, q) = reduce(&s.p, &s.q, m)?;
-    if q.len() != 1 || p.len() <= 1 {
-        return Ok((copy_alg(v, m)?, 0));
-    }
-    let c0 = p[0].checked_div(&q[0], m.bits())?;
-    let Some(n) = floor_i64(&c0, m.bits())? else {
-        return Ok((copy_alg(v, m)?, 0));
-    };
-    if n == 0 || n.unsigned_abs() > MAX_SHIFT as u64 {
-        return Ok((copy_alg(v, m)?, 0));
-    }
-    let shift = Q::from_pair(-n, 1, m.bits())?;
-    let shifted = alg_add_const(v, &shift, line, m)?;
-    Ok((shifted, n))
 }
 
 /// Prove f2 = a*f1 + b on the full joint domain. A suggested slope

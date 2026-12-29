@@ -13,7 +13,7 @@ use super::lin_combo::{LinCombo, LinTerm};
 use super::poly::exact_log_int;
 use math_kernel::op;
 
-const MAX_EXPAND_EXP_DEG: usize = 4;
+const MAX_EXPAND_EXP_DEG: usize = 8;
 
 pub(super) fn copy_trans(item: &Item, b: &mut Budget) -> Result<Item> {
     match item {

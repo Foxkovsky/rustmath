@@ -1,14 +1,17 @@
 //! Finite linear combinations `sum_i alg_i * trans_i` in `math-algebra`.
 //! Emits domain cuts eagerly on ingestion so cancelled or merged terms never
 //! drop boundary points from the partition.
-use super::super::logarithm::{Log, LogRat};
+use super::super::logarithm::Log;
 use super::super::{Budget, Cover, Error, Form, Fraction, Item, Q, Result};
 use super::alg::{
     alg_binary, alg_constant_value, alg_domain_cuts, alg_scale, const_alg, copy_alg, domain_trans,
     is_algebraic,
 };
 use super::factored::Factored;
-use super::lin_factor::{emit_varexp_lin_pair_cuts, try_factor_four_term, try_factor_rank1};
+use super::lin_factor::{
+    emit_varexp_lin_pair_cuts, fold_trans_sum, scaled_trans_item, try_factor_four_term,
+    try_factor_rank1,
+};
 use super::lin_lift::{
     copy_trans, expand_exp_terms, expand_log_rat_terms, lift_factored, mul_term_exp,
     trans_proportional_ratio,
@@ -16,11 +19,10 @@ use super::lin_lift::{
 use super::lin_quad::{
     emit_definite_homog_quad_cuts, try_factor_homog_quad, try_reduce_shared_arg_logs,
 };
-use super::{Exp, SurdExp};
 use math_kernel::op;
 
 const MAX_LIN_RAW: usize = 16;
-const MAX_LIN_TERMS: usize = 8;
+const MAX_LIN_TERMS: usize = 9;
 
 #[derive(Debug)]
 pub(super) struct LinTerm {
@@ -335,20 +337,10 @@ impl LinCombo {
         let Some(tr) = &t.trans else {
             return copy_alg(&t.alg, b);
         };
-        if let Some(c) = alg_constant_value(&t.alg, b)? {
-            if let Item::Exp(e) = tr {
-                let mut out = e.duplicate(b)?;
-                out.num = out.num.scale(&c, b)?;
-                return Ok(Item::Exp(Box::new(out.normalize(cover, b)?)));
-            }
-            if let Item::SurdExp(s) = tr {
-                let mut out = s.duplicate(b)?;
-                out.num = out.num.scale(&c, b)?;
-                return Ok(Item::SurdExp(Box::new(out.normalize(cover, b)?)));
-            }
-            if matches!(tr, Item::Log(_)) {
-                return cover.log_binary(op::MUL, &const_alg(c), tr, b);
-            }
+        if let Some(c) = alg_constant_value(&t.alg, b)?
+            && let Some(v) = scaled_trans_item(cover, &c, &t.trans, b)?
+        {
+            return Ok(v);
         }
         Ok(Item::Factored(Box::new(Factored::combine(
             op::MUL,
@@ -401,7 +393,17 @@ impl LinCombo {
         if emit_varexp_lin_pair_cuts(cover, self, b)? {
             return Ok(());
         }
-        Err(Error::Unsupported("unfactorable transcendental linear sum"))
+        if super::family::sum_cuts(self, cover, b)? {
+            return Ok(());
+        }
+        // The checker can still prove a sum of terms with matching signs.
+        for term in &self.terms {
+            emit_item_cuts(cover, &term.alg, b)?;
+            if let Some(v) = &term.trans {
+                emit_item_cuts(cover, v, b)?;
+            }
+        }
+        Ok(())
     }
 
     pub(in crate::lower) fn compare(
@@ -441,24 +443,5 @@ fn try_combine_two_terms(
 ) -> Result<Option<Item>> {
     let v0 = LinCombo::term_to_item(cover, t0, b)?;
     let v1 = LinCombo::term_to_item(cover, t1, b)?;
-    if matches!((&v0, &v1), (Item::Log(_), _) | (_, Item::Log(_))) {
-        return Ok(LogRat::combine_item(cover, op::ADD, &v0, &v1, b)?
-            .map(|r| Item::Log(Box::new(Log::Rat(r)))));
-    }
-    if let Ok(Some(f)) = Factored::try_add_sub(cover, op::ADD, &v0, &v1, b) {
-        return Ok(Some(Item::Factored(Box::new(f))));
-    }
-    if matches!((&v0, &v1), (Item::Exp(_), _) | (_, Item::Exp(_)))
-        && let Ok(out) = Exp::combine(cover, op::ADD, &v0, &v1, b)
-        && !matches!(out, Item::LinCombo(_))
-    {
-        return Ok(Some(out));
-    }
-    if matches!((&v0, &v1), (Item::SurdExp(_), _) | (_, Item::SurdExp(_)))
-        && let Ok(out) = SurdExp::combine(cover, op::ADD, &v0, &v1, b)
-        && !matches!(out, Item::LinCombo(_))
-    {
-        return Ok(Some(out));
-    }
-    Ok(None)
+    fold_trans_sum(cover, v0, v1, b)
 }
