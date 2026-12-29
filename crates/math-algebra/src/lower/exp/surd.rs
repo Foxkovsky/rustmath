@@ -9,8 +9,8 @@ use super::poly::{
     MAX_ALIGN_SCALE, MAX_EXP_DEG, gcd_compress, poly_bits_ok, push_guard, rat_poly_int_power,
     strip_zero_roots, subst_monomial, unit_monomial,
 };
-use super::surd_base::{QuadBase, factor_surd_poly};
-use super::surd_extract::{BaseExtract, eval_poly_at_quad, extract_base, extract_const_in_field};
+use super::surd_base::QuadBase;
+use super::surd_extract::{BaseExtract, extract_base, extract_const_in_field};
 use super::{Exp, Factored};
 use malachite::base::num::arithmetic::traits::Gcd;
 use math_kernel::op;
@@ -387,6 +387,14 @@ impl SurdExp {
         })
     }
 
+    fn emit(&self, cover: &mut Cover, a: &Poly, c: &Poly, b: &mut Budget) -> Result<()> {
+        for k in self.base.root_levels(a, c, b)? {
+            cover.level(Q::from(k), b)?;
+            cover.compare(&self.exp, &const_alg(Q::from(k)), b)?;
+        }
+        Ok(())
+    }
+
     pub(in crate::lower) fn domain_cuts(&self, cover: &mut Cover, b: &mut Budget) -> Result<()> {
         cover.needs_sign_domain = true;
         alg_domain_cuts(cover, &self.exp, b)?;
@@ -394,12 +402,7 @@ impl SurdExp {
             return Ok(());
         }
         for p in std::iter::once(&self.den).chain(&self.guards) {
-            let Some((roots, _)) = factor_surd_poly(p, &self.base, b)? else {
-                return Err(Error::Unsupported("surd exponential hole not algebraic"));
-            };
-            for (m, _) in roots {
-                cover.compare(&self.exp, &const_alg(Q::from(m)), b)?;
-            }
+            self.emit(cover, p, &Poly::zero(), b)?;
         }
         Ok(())
     }
@@ -409,13 +412,7 @@ impl SurdExp {
         if self.invalid || self.num.is_zero() {
             return Ok(());
         }
-        let Some((roots, _)) = factor_surd_poly(&self.num, &self.base, b)? else {
-            return Err(Error::Unsupported("surd exponential root not algebraic"));
-        };
-        for (m, _) in roots {
-            cover.compare(&self.exp, &const_alg(Q::from(m)), b)?;
-        }
-        Ok(())
+        self.emit(cover, &self.num, &Poly::zero(), b)
     }
 
     fn compare_quad_const(
@@ -439,26 +436,7 @@ impl SurdExp {
         {
             return Err(Error::Unsupported("surd exponential norm degree limit"));
         }
-        let norm = a_poly
-            .mul(&a_poly, b)?
-            .sub(&c_poly.mul(&c_poly, b)?.scale(&Q::from(self.base.d), b)?, b)?;
-        let Some((roots, _)) = factor_surd_poly(&norm, &self.base, b)? else {
-            return Err(Error::Unsupported("surd exponential root not algebraic"));
-        };
-        let dq = Q::from(self.base.d);
-        for (m, _) in roots {
-            let Some((ax, bx)) = self.base.pow_int(m, b)? else {
-                continue;
-            };
-            let (va, vb) = eval_poly_at_quad(a_poly.coefficients(), (&ax, &bx), self.base.d, b)?;
-            let (ca, cb) = eval_poly_at_quad(c_poly.coefficients(), (&ax, &bx), self.base.d, b)?;
-            let tot_a = va.add(&cb.mul(&dq, b)?, b)?;
-            let tot_b = vb.add(&ca, b)?;
-            if tot_a.is_zero() && tot_b.is_zero() {
-                cover.compare(&self.exp, &const_alg(Q::from(m)), b)?;
-            }
-        }
-        Ok(())
+        self.emit(cover, &a_poly, &c_poly, b)
     }
 
     pub(in crate::lower) fn compare(

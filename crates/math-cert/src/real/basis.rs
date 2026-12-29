@@ -3,7 +3,7 @@
 
 use super::{
     Location, Meter, Point, Result, Witness,
-    arithmetic::{P, polynomial, rational, root_count},
+    arithmetic::{Interval, P, polynomial, rational, root_count},
     expression::Images,
 };
 use crate::{CertError, ExactRat as Q};
@@ -18,6 +18,7 @@ pub(super) struct Line {
     basis: P,
     cells: Vec<Position>,
     images: Images,
+    levels: Vec<Q>,
 }
 
 /// Count a whole divisor once. Box polynomials are only hints for this
@@ -38,7 +39,7 @@ fn count_factor(rest: &mut P, factor: &[Q], m: &mut Meter<'_>) -> Result<usize> 
         return Err(CertError::NonCanonicalWitness);
     }
     *rest = other;
-    root_count(factor, m)
+    root_count(factor, Interval::Real, m)
 }
 
 impl Line {
@@ -64,7 +65,7 @@ impl Line {
             m.coefficients(roots.len())?;
             let covered = m.gcd(self.basis.clone(), roots.clone())?;
             let rest = m.divide(&roots, &covered)?.0;
-            if rest.len() > 1 && root_count(&rest, m)? != 0 {
+            if rest.len() > 1 && root_count(&rest, Interval::Real, m)? != 0 {
                 return Err(CertError::IncompleteCasePartition);
             }
             self.signs(&covered, m)?
@@ -131,14 +132,16 @@ impl Line {
             cells.push(position);
             prev = Some(hi);
         }
-        if count + root_count(&rest, m)? != n {
+        if count + root_count(&rest, Interval::Real, m)? != n {
             return Err(CertError::CompletenessUnproved);
         }
         cells.push(Position::Rational(interior(prev.as_ref(), None, m)?));
         let images = Images::check(&witness.power_images, m)?;
+        let levels = super::expression::check_levels(&witness.levels, m)?;
         Ok(Self {
             basis,
             cells,
+            levels,
             images,
         })
     }
@@ -154,6 +157,9 @@ impl Line {
 }
 
 pub(super) trait SignDomain {
+    fn levels(&self) -> &[Q] {
+        &[]
+    }
     fn power_images(&self) -> Option<&Images> {
         None
     }
@@ -172,6 +178,9 @@ pub(super) trait SignDomain {
 }
 
 impl SignDomain for Line {
+    fn levels(&self) -> &[Q] {
+        &self.levels
+    }
     fn power_images(&self) -> Option<&Images> {
         Some(&self.images)
     }
@@ -221,7 +230,7 @@ impl SignDomain for Line {
         match cell {
             Position::Rational(q) => Ok(m.eval(&diff, q)? * den_sign),
             Position::Root(lo, hi, factor) => {
-                match super::arithmetic::tarski(factor, Some(&diff), Some((lo, hi)), m)? {
+                match super::arithmetic::tarski(factor, Some(&diff), Interval::Open(lo, hi), m)? {
                     s @ -1..=1 => Ok((s as i8) * den_sign),
                     _ => Err(CertError::CompletenessUnproved),
                 }

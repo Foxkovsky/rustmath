@@ -41,6 +41,7 @@ impl Item {
 #[derive(Default)]
 struct Cover {
     polys: BTreeSet<Poly>,
+    levels: BTreeSet<Q>,
     power_images: BTreeMap<(u32, Poly), crate::PowerImage>,
     // A nonnegativity condition cannot be stored as a nonzero guard in
     // a rational function. Cell replay can represent it independently.
@@ -48,6 +49,16 @@ struct Cover {
 }
 
 impl Cover {
+    fn level(&mut self, q: Q, b: &mut Budget) -> Result<()> {
+        if q.is_zero() {
+            return Ok(());
+        }
+        b.work(1)?;
+        b.reserve(size_of::<Q>())?;
+        self.levels.insert(q);
+        Ok(())
+    }
+
     fn add(&mut self, p: &Poly, b: &mut Budget) -> Result<()> {
         if !p.is_constant() {
             b.reserve(96)?;
@@ -483,5 +494,6 @@ fn finish(
     }
     let mut partition = Partition::isolate(&set.polys, b)?;
     partition.power_images = set.power_images.into_values().collect();
+    partition.levels = set.levels.into_iter().collect();
     Ok(partition)
 }

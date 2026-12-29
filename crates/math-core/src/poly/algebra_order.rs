@@ -83,6 +83,7 @@ pub(crate) fn propose(request: &Request) -> Option<Witness> {
         })
         .collect();
     Some(Witness {
+        levels: axis.levels.iter().map(ToString::to_string).collect(),
         power_images,
         basis: coefficients(&axis.basis),
         points,

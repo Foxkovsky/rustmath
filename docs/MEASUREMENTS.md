@@ -5,6 +5,27 @@ the native solver, editor and protocol service. No coverage percentage or
 wall time is a release gate. New measurements should retain the original
 questions, resource policies and unsuccessful outcomes.
 
+## Checking supplied root coordinates
+
+Starting at `d66876d5`, a shared root count and multiplicity check
+replaced three searches in the real verifier. Production Rust lines
+fell from 20,056 to 19,672 in `math-cert` and from 17,354 to 17,328
+in `math-algebra`. The checker still has 23 packages in its dependency
+closure. Across 7,941 unchanged inputs the native library kept all 1,106
+certified answers with identical statements, conclusions and cell reports.
+The application solver retained all 6,821 verified results on that set.
+The 228 certificates carrying levels grew from 447,083 to 451,002 bytes
+combined. Total metered work for the 1,106 requests rose from 8,583,777
+to 8,591,302 operations.
+
+A separate set used 296 logarithmic, 296 rational exponential and
+468 quadratic exponential comparisons. Known factors, exact arithmetic
+in quadratic fields, monotonicity and explicit poles gave an independent
+check of 5,240 cell verdicts. The original implementation certified 832
+cases. The new implementation certified all 1,060, with no changed
+answers on their intersection. Filtering conjugate roots accounted for
+216 gains. Another 12 required levels beyond six after base normalization.
+
 ## Checked projections of positive roots
 
 Starting at `ed63c666`, real replay switched to explicit power images.

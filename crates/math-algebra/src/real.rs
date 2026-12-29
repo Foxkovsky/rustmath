@@ -44,6 +44,8 @@ pub struct PowerImage {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Partition {
     pub power_images: Vec<PowerImage>,
+    /// Distinct proposed preimages of real logarithmic and exponential roots.
+    pub levels: Vec<Q>,
     pub basis: Poly,
     pub roots: Vec<Boundary>,
 }
@@ -94,6 +96,7 @@ impl Partition {
             basis,
             roots,
             power_images: Vec::new(),
+            levels: Vec::new(),
         })
     }
 }

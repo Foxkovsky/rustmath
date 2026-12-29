@@ -58,6 +58,9 @@ pub struct Witness {
     pub points: Vec<Point>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub power_images: Vec<PowerImage>,
+    /// Strictly increasing candidates for log values and exponential exponents.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub levels: Vec<String>,
 }
 
 /// A proposed projection S(t) | M(t^index) and cuts in the t coordinate.

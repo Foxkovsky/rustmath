@@ -17,7 +17,6 @@ pub(super) use align::try_binary;
 use branch::BranchOut;
 pub(super) use branch::{Branch, monic, poly_deg, unit_monomial};
 pub(in crate::real) use eval::Images;
-pub(super) use eval::{cauchy_bound, has_positive_roots};
 
 pub(super) const MAX_INDEX: u32 = 16;
 pub(super) const MAX_DEGREE: usize = 16;

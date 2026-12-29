@@ -3,7 +3,7 @@
 //! Law A2 (base-swap `a^{log_c b} = b^{log_c a}`),
 //! Law B (algebraic-denominator `Factored` lifting in `LinCombo`),
 //! Law C (homogeneous degree-2 logarithmic quotients).
-use super::{Result, apply, n, program, query, run, signs, witness, x};
+use super::{Result, apply, n, program, query, run, signs, with_levels, witness, x};
 use math_cert::{CertError, real::*};
 
 #[test]
@@ -27,7 +27,11 @@ fn varexp_lin_combo_preserves_zero_of_coeff_and_rejects_missing_cut() -> Result 
             apply(Op::Equal, &[8, 9]),
         ])],
     );
-    let w = witness(&["0", "-3", "17/2", "-11/2", "1"], &["0", "1/2", "2", "3"]);
+    let w = with_levels(
+        &["-1", "1"],
+        &["0", "-3", "17/2", "-11/2", "1"],
+        &["0", "1/2", "2", "3"],
+    );
     assert_eq!(
         signs(&run(&q, &w)?),
         [
@@ -35,13 +39,17 @@ fn varexp_lin_combo_preserves_zero_of_coeff_and_rejects_missing_cut() -> Result 
         ]
     );
     // Forgery: dropping x = 3 (zero of alg_1) MUST fail closed.
-    let bad_missing_3 = witness(&["0", "1", "-5/2", "1"], &["0", "1/2", "2"]);
+    let bad_missing_3 = with_levels(&["-1", "1"], &["0", "1", "-5/2", "1"], &["0", "1/2", "2"]);
     assert!(matches!(
         run(&q, &bad_missing_3),
         Err(CertError::CompletenessUnproved)
     ));
     // Forgery: dropping x = 0 (domain boundary of VarExp) MUST fail closed.
-    let bad_missing_0 = witness(&["-3", "17/2", "-11/2", "1"], &["1/2", "2", "3"]);
+    let bad_missing_0 = with_levels(
+        &["-1", "1"],
+        &["-3", "17/2", "-11/2", "1"],
+        &["1/2", "2", "3"],
+    );
     assert!(matches!(
         run(&q, &bad_missing_0),
         Err(CertError::CompletenessUnproved)
@@ -117,11 +125,14 @@ fn factored_plain_den_zero_numerator_still_excludes_pole() -> Result {
         ])],
     );
     assert_eq!(
-        signs(&run(&q, &witness(&["2", "-3", "1"], &["1", "2"]))?),
+        signs(&run(
+            &q,
+            &with_levels(&["1"], &["2", "-3", "1"], &["1", "2"])
+        )?),
         [False, True, False, Undefined, False]
     );
     assert!(matches!(
-        run(&q, &witness(&["-1", "1"], &["1"])),
+        run(&q, &with_levels(&["1"], &["-1", "1"], &["1"])),
         Err(CertError::CompletenessUnproved)
     ));
     Ok(())
@@ -187,13 +198,16 @@ fn log_of_same_base_power_preserves_domain_and_parity() -> Result {
     assert_eq!(
         signs(&run(
             &q_even,
-            &witness(&["0", "-4", "0", "1"], &["-2", "0", "2"])
+            &with_levels(&["2"], &["0", "-4", "0", "1"], &["-2", "0", "2"])
         )?),
         [False, True, False, Undefined, False, True, False]
     );
     // Forgery: dropping negative root x = -2 MUST fail closed.
     assert!(matches!(
-        run(&q_even, &witness(&["0", "-2", "1"], &["0", "2"])),
+        run(
+            &q_even,
+            &with_levels(&["2"], &["0", "-2", "1"], &["0", "2"])
+        ),
         Err(CertError::CompletenessUnproved)
     ));
     // Odd numerator: 2 * x^{5/3} is SameBase with neg = -2*u^5; log_2(2*x^{5/3}) = 8/3 => x = 2.
@@ -214,7 +228,10 @@ fn log_of_same_base_power_preserves_domain_and_parity() -> Result {
         ])],
     );
     assert_eq!(
-        signs(&run(&q_odd, &witness(&["0", "-2", "1"], &["0", "2"]))?),
+        signs(&run(
+            &q_odd,
+            &with_levels(&["1"], &["0", "-2", "1"], &["0", "2"])
+        )?),
         [Undefined, Undefined, False, True, False]
     );
     Ok(())

@@ -1,6 +1,6 @@
 //! Fail-closed TCB tests for `LinCombo` domain-hole preservation, missing-cut
 //! rejection, and unfactorable linear-sum refusal in `math-cert`.
-use super::{Result, apply, n, program, query, run, signs, witness, x};
+use super::{Result, apply, n, program, query, run, signs, with_levels, witness, x};
 use math_cert::{CertError, real::*};
 
 #[test]
@@ -42,11 +42,14 @@ fn lin_combo_preserves_cancelled_hole_and_rejects_missing_cut() -> Result {
     ];
     let q_four = query(Goal::Solve, vec![program(four)]);
     assert_eq!(
-        signs(&run(&q_four, &witness(&["0", "-2", "1"], &["0", "2"]))?),
+        signs(&run(
+            &q_four,
+            &with_levels(&["2"], &["0", "-2", "1"], &["0", "2"])
+        )?),
         [False, False, True, False, False]
     );
     assert_eq!(
-        run(&q_four, &witness(&["0", "1"], &["0"])),
+        run(&q_four, &with_levels(&["2"], &["0", "1"], &["0"])),
         Err(CertError::CompletenessUnproved)
     );
     Ok(())
@@ -123,7 +126,11 @@ fn lin_combo_div_missing_cut_and_log_merge_basis_fail_closed() -> Result {
     // Monic basis (x+2)*x*(x-1/2)*(x-2) = x^4 - 0.5x^3 - 4x^2 + 2x; roots -2, 0, 1/2, 2.
     let lg_res = run(
         &q_lg,
-        &witness(&["0", "2", "-4", "-1/2", "1"], &["-2", "0", "1/2", "2"]),
+        &with_levels(
+            &["2"],
+            &["0", "2", "-4", "-1/2", "1"],
+            &["-2", "0", "1/2", "2"],
+        ),
     );
     assert!(lg_res.is_ok(), "q_lg failed: {lg_res:?}");
     assert_eq!(

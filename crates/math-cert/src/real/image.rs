@@ -5,7 +5,7 @@
 
 use super::{
     Goal, Limits, Meter, Point, Result, VERSION,
-    arithmetic::{P, constant, polynomial, rational, tarski},
+    arithmetic::{Interval, P, constant, polynomial, rational, tarski},
     basis::SignDomain,
     expression::{Value, read},
     section::Axis,
@@ -145,7 +145,7 @@ impl Selected {
                 if p.len() < 2
                     || lo >= hi
                     || m.eval(&p, &lo)? * m.eval(&p, &hi)? != -1
-                    || tarski(&p, None, Some((&lo, &hi)), m)? != 1
+                    || tarski(&p, None, Interval::Open(&lo, &hi), m)? != 1
                 {
                     return Err(CertError::CompletenessUnproved);
                 }
@@ -160,7 +160,7 @@ impl Selected {
         }
         match self {
             Self::Rational(q) => m.eval(h, q),
-            Self::Root { p, lo, hi } => match tarski(p, Some(h), Some((lo, hi)), m)? {
+            Self::Root { p, lo, hi } => match tarski(p, Some(h), Interval::Open(lo, hi), m)? {
                 s @ -1..=1 => Ok(s as i8),
                 _ => Err(CertError::CompletenessUnproved),
             },

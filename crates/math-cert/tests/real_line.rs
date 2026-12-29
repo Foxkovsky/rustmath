@@ -37,9 +37,16 @@ fn rational(value: &str) -> Point {
 }
 fn witness(basis: &[&str], roots: &[&str]) -> Witness {
     Witness {
+        levels: vec![],
         power_images: vec![],
         basis: basis.iter().map(|s| s.to_string()).collect(),
         points: roots.iter().map(|s| rational(s)).collect(),
+    }
+}
+fn with_levels(levels: &[&str], basis: &[&str], points: &[&str]) -> Witness {
+    Witness {
+        levels: levels.iter().map(|s| s.to_string()).collect(),
+        ..witness(basis, points)
     }
 }
 fn bracket(a: &str, b: &str, p: &[&str]) -> Point {

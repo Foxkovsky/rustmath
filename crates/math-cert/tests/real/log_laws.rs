@@ -2,7 +2,9 @@
 //! reciprocal base-argument holes, change-of-base base holes, shared-argument
 //! non-zero constant refusal, surd-base level sign and monotonicity, and
 //! homogeneous degree-2 common-zero detection.
-use super::{Result, apply, bracket, n, program, query, rational, run, signs, witness, x};
+use super::{
+    Result, apply, bracket, n, program, query, rational, run, signs, with_levels, witness, x,
+};
 use math_cert::{CertError, real::*};
 
 #[test]
@@ -47,7 +49,11 @@ fn reciprocal_and_change_of_base_preserve_base_holes() -> Result {
     assert_eq!(
         signs(&run(
             &q_cob,
-            &witness(&["0", "-120", "74", "-15", "1"], &["0", "4", "5", "6"])
+            &with_levels(
+                &["2"],
+                &["0", "-120", "74", "-15", "1"],
+                &["0", "4", "5", "6"]
+            )
         )?),
         [
             Undefined, Undefined, Undefined, Undefined, Undefined, Undefined, False, Undefined,
@@ -79,7 +85,7 @@ fn non_pole_reciprocal_sum_fails_closed() -> Result {
     assert_eq!(
         run(
             &query(Goal::Solve, vec![program(non_pole_recip)]),
-            &witness(&["0", "-6", "11", "-6", "1"], &["0", "1", "2", "3"])
+            &with_levels(&["1"], &["0", "-6", "11", "-6", "1"], &["0", "1", "2", "3"])
         ),
         Err(CertError::UnsupportedOperator)
     );
@@ -103,11 +109,12 @@ fn surd_base_decreasing_and_shared_arg_refusal_fail_closed() -> Result {
     let q_surd = query(Goal::Solve, vec![program(surd_dec)]);
     // Missing root 2 - sqrt(3) MUST fail closed!
     assert_eq!(
-        run(&q_surd, &witness(&["0", "1"], &["0"])),
+        run(&q_surd, &with_levels(&["-1"], &["0", "1"], &["0"])),
         Err(CertError::CompletenessUnproved)
     );
     // Exact basis x*(x-2)*(x^2 - 4x + 1) = x^4 - 6x^3 + 9x^2 - 2x: roots 0, 2-sqrt(3), 2, 2+sqrt(3).
     let w_surd = Witness {
+        levels: vec!["-1".into()],
         power_images: vec![],
         basis: vec!["0".into(), "-2".into(), "9".into(), "-6".into(), "1".into()],
         points: vec![

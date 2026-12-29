@@ -404,6 +404,7 @@ impl Exp {
                 return Err(Error::Unsupported("exponential hole not algebraic"));
             };
             for (m, _) in roots {
+                cover.level(Q::from(m), b)?;
                 let target = const_alg(Q::from(m));
                 cover.compare(&self.ratio_exp, &target, b)?;
             }
@@ -420,6 +421,7 @@ impl Exp {
             return Err(Error::Unsupported("exponential root not algebraic"));
         };
         for (m, _) in roots {
+            cover.level(Q::from(m), b)?;
             let target = const_alg(Q::from(m));
             cover.compare(&self.ratio_exp, &target, b)?;
         }

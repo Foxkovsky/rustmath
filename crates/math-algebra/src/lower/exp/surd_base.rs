@@ -1,11 +1,12 @@
 //! Exact quadratic irrational base `B = a + b*sqrt(d) > 1` (`d > 1` square-free,
-//! `a != 0, b != 0`), Bezout base alignment, and positive-root factoring with
-//! square-free Sturm in `math-algebra`.
+//! `a != 0, b != 0`), base alignment, and exact root levels in the selected embedding.
 use super::super::same_base::positive_root_count;
 use super::super::{Budget, Poly, Q, Result};
-use super::poly::{divide_root, strip_zero_roots};
+use super::poly::strip_zero_roots;
+use super::surd_extract::eval_poly_at_quad;
+use crate::{Boundary, Error, Partition};
 
-pub(super) const MAX_SURD_POW: i64 = 6;
+const MAX_SURD_POW: i64 = 16;
 const MAX_SURD_RADICAND: i64 = 10_000;
 const MAX_ALIGN_P: i64 = 4;
 
@@ -233,95 +234,70 @@ impl QuadBase {
     }
 }
 
-pub(super) type SurdFactor = (Vec<(i64, usize)>, i8);
-
-fn try_divide_min_poly(
-    rem: &mut Poly,
-    (k, ak, bk): &(i64, Q, Q),
-    pows: &[(i64, Q, Q)],
-    d: i64,
-    roots: &mut Vec<(i64, usize)>,
-    b: &mut Budget,
-) -> Result<()> {
-    let k = *k;
-    let dq = Q::from(d);
-    let norm = ak.mul(ak, b)?.sub(&bk.mul(bk, b)?.mul(&dq, b)?, b)?;
-    let neg_2a = ak.mul(&Q::from(-2), b)?;
-    let min_poly = Poly::from_coefficients(vec![norm, neg_2a, Q::one()]);
-    let (q_try, r_try) = rem.div_rem(&min_poly, b)?;
-    if !r_try.is_zero() {
-        return Ok(());
-    }
-    let conj_b = bk.neg();
-    let conj_k = if QuadBase::sign_q(ak, &conj_b, d, b)? <= 0 {
-        None
-    } else {
-        let Some(&(ck, _, _)) = pows
-            .iter()
-            .find(|&&(j, ref aj, ref bj)| j != k && aj == ak && bj == &conj_b)
-        else {
-            return Ok(());
-        };
-        Some(ck)
-    };
-    let mut mult = 1usize;
-    *rem = q_try;
-    while rem.degree().unwrap_or(0) >= 2 {
-        let (q2, r2) = rem.div_rem(&min_poly, b)?;
-        if !r2.is_zero() {
-            break;
+/// Count positive roots of A + sqrt(d) C. A joint partition isolates
+/// every zero of the norm, the sign test and the coordinate. In each
+/// isolator a crossing of a square-free part detects the same unique
+/// boundary, even when the norm has multiple roots there.
+fn count_roots(a: &Poly, c: &Poly, d: i64, b: &mut Budget) -> Result<usize> {
+    if c.is_zero() {
+        let (_, p) = strip_zero_roots(a);
+        if p.is_constant() {
+            return Ok(0);
         }
-        *rem = q2;
-        mult += 1;
+        return positive_root_count(&p.square_free(b)?, b);
     }
-    roots.push((k, mult));
-    if let Some(ck) = conj_k {
-        roots.push((ck, mult));
+    let g = a
+        .mul(a, b)?
+        .sub(&c.mul(c, b)?.scale(&Q::from(d), b)?, b)?
+        .square_free(b)?;
+    let h = a.mul(c, b)?;
+    let hs = h.square_free(b)?;
+    let mut count = 0;
+    for root in Partition::isolate([&g, &h, &Poly::variable()], b)?.roots {
+        let selected = match root {
+            Boundary::Exact(z) => {
+                z.sign().is_gt() && g.eval(&z, b)?.is_zero() && !h.eval(&z, b)?.sign().is_gt()
+            }
+            Boundary::Isolated { lower, upper, .. } => {
+                let crosses = |p: &Poly, b: &mut Budget| -> Result<bool> {
+                    Ok(p.eval(&lower, b)?.sign() != p.eval(&upper, b)?.sign())
+                };
+                lower.sign().is_gt()
+                    && crosses(&g, b)?
+                    && (crosses(&hs, b)? || !h.eval(&lower, b)?.sign().is_gt())
+            }
+        };
+        count += usize::from(selected);
     }
-    Ok(())
+    Ok(count)
 }
 
-pub(super) fn factor_surd_poly(
-    p: &Poly,
-    base: &QuadBase,
-    b: &mut Budget,
-) -> Result<Option<SurdFactor>> {
-    if p.is_zero() {
-        return Ok(None);
-    }
-    let (_, mut rem) = strip_zero_roots(p);
-    if rem.is_constant() {
-        return Ok(Some((Vec::new(), q_sign(&rem.coefficient(0)))));
-    }
-    let mut roots = Vec::new();
-    let (next, m0) = divide_root(rem, &Q::one(), b)?;
-    rem = next;
-    if m0 > 0 {
-        roots.push((0, m0));
-    }
-    let mut pows = Vec::new();
-    for k in -MAX_SURD_POW..=MAX_SURD_POW {
-        if k != 0
-            && let Some((ak, bk)) = base.pow_int(k, b)?
-        {
-            pows.push((k, ak, bk));
+impl QuadBase {
+    pub(super) fn root_levels(&self, a: &Poly, c: &Poly, b: &mut Budget) -> Result<Vec<i64>> {
+        let count = count_roots(a, c, self.d, b)?;
+        b.reserve(count * size_of::<i64>())?;
+        let mut roots = Vec::with_capacity(count);
+        let dq = Q::from(self.d);
+        // Short certificates should not pay for, or overflow on, the largest powers.
+        for k in std::iter::once(0).chain((1..=MAX_SURD_POW).flat_map(|k| [k, -k])) {
+            if roots.len() == count {
+                break;
+            }
+            let Some((x, y)) = self.pow_int(k, b)? else {
+                continue;
+            };
+            let z = (&x, &y);
+            let (va, vb) = eval_poly_at_quad(a.coefficients(), z, self.d, b)?;
+            let (ca, cb) = eval_poly_at_quad(c.coefficients(), z, self.d, b)?;
+            if va.add(&cb.mul(&dq, b)?, b)?.is_zero() && vb.add(&ca, b)?.is_zero() {
+                roots.push(k);
+            }
         }
-    }
-    for entry in &pows {
-        if rem.is_constant() {
-            break;
+        if roots.len() != count {
+            return Err(Error::Unsupported(
+                "quadratic exponential root has no supported power level",
+            ));
         }
-        if !entry.2.is_zero() {
-            try_divide_min_poly(&mut rem, entry, &pows, base.d, &mut roots, b)?;
-        }
+        Ok(roots)
     }
-    if !rem.is_constant() {
-        let sf = rem.square_free(b)?;
-        if positive_root_count(&sf, b)? > 0 {
-            return Ok(None);
-        }
-    }
-    roots.sort_by_key(|&(k, _)| k);
-    let rem_sign = q_sign(&rem.eval(&Q::one(), b)?);
-    Ok((rem_sign != 0).then_some((roots, rem_sign)))
 }

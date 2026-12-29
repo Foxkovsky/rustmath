@@ -43,6 +43,14 @@ requires at most one logarithmic factor on each side with a rational
 relative coefficient. Unrelated bases with unrelated arguments and
 general transcendental levels remain open.
 
+For [polynomials of a logarithm or an exponential](CERTIFICATES.md#checked-root-coordinates)
+the level rule needs every relevant root in the supported coordinates.
+For example `(2+√2)^x = 2+√2` now has the single solution `1`. The
+positive conjugate `2−√2` does not require a separate level. Using
+that conjugate as the target instead would require a nonintegral
+exponent outside this rule. The integer search for quadratic powers
+extends to magnitude 16 in the normalized base.
+
 ## Implemented library layers
 
 - `math-kernel` stores immutable interned expressions, separate occurrence paths,

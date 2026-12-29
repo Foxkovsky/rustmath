@@ -5,7 +5,7 @@ use super::super::exp::alg::{
     is_exp_operand, value_defined,
 };
 use super::super::{CertError, Meter, Op, Q, Result, Scalar, SignDomain, Value};
-use super::poly::{MAX_LOG_MERGE_EXP, base_pow_checked, factor_log_poly, reduced_rat};
+use super::poly::{MAX_LOG_MERGE_EXP, base_pow_checked, reduced_rat};
 use super::rat::{ConstBaseKind, LogBase, LogRat, alg_int_pow, classify_const_base};
 use malachite_base::num::arithmetic::traits::Gcd;
 
@@ -164,23 +164,18 @@ impl LogRat {
         line: &dyn SignDomain,
         m: &mut Meter<'_>,
     ) -> Result<Vec<Option<i8>>> {
-        let Some((roots, rem_sign)) = factor_log_poly(poly, m)? else {
-            return Err(CertError::UnsupportedOperator);
-        };
-        m.pay(line.len(), line.len().saturating_mul(2))?;
-        let mut acc = vec![Some(rem_sign); line.len()];
-        for ((p, q), mult) in roots {
-            let rs = Self::eval_root_sign_on(base, arg_num, arg_den, p, q, line, m)?;
-            let odd = mult % 2 == 1;
-            for (slot, s) in acc.iter_mut().zip(rs) {
-                *slot = match (*slot, s) {
-                    (Some(_), Some(0)) => Some(0),
-                    (Some(a), Some(b)) => Some(if odd { a * b } else { a }),
-                    _ => None,
-                };
-            }
-        }
-        Ok(acc)
+        use super::super::levels;
+        levels::signs(
+            levels::count(poly, false, m)?,
+            poly.last().map_or(0, Q::sign_i8),
+            line,
+            m,
+            |q, m| levels::rational_order(poly, q, m),
+            |level, m| {
+                let (p, q) = level.exponent()?;
+                Self::eval_root_sign_on(base, arg_num, arg_den, p, q, line, m)
+            },
+        )
     }
 
     fn eval_poly_signs(

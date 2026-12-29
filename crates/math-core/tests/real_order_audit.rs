@@ -42,6 +42,7 @@ fn sign_puncture_equation() -> Expr {
 
 fn basis_x_minus_1() -> Witness {
     Witness {
+        levels: vec![],
         power_images: vec![],
         basis: vec!["-1".into(), "1".into()],
         points: vec![Point::Rational { value: "1".into() }],

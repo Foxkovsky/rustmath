@@ -160,6 +160,8 @@ point evaluation, rational function analysis, bounds and sections. Reissue
 older envelopes from the original question. Affine-space certificates
 use their own version number. The optional `witness.power_images` array
 is omitted when empty. A proof that needs a projection must supply it.
+The optional `witness.levels` array supplies [root coordinates](#checked-root-coordinates).
+Reissue proofs that used implicit nonzero levels.
 
 For `derivative` the checker first reconstructs an unreduced rational
 pair `P,Q` and its original exclusions. It computes the polynomials
@@ -370,6 +372,43 @@ powers on the same algebraic cover and retains the original signs
 and domains. The rule does not require approximate logarithms or a
 numerical tolerance. A general sum of logarithms may still require
 another rule.
+
+### Checked root coordinates
+
+The producer lists candidate nonzero rational levels `q` as canonical
+strings in strictly increasing order. The numerator has magnitude at
+most 256 and the denominator is at most 16. Zero is implicit. Different
+polynomials can use the same list. Replay checks each polynomial
+independently, including denominators and pre-cancellation guards.
+
+For a polynomial `P(z)` of a logarithm, test `z=q`. For an exponential
+`z=r^f` with normalized base `r>1`, test `z=r^q` at integer levels.
+Replay uses `|q| ≤ 128` for rational bases and `|q| ≤ 16` for quadratic
+irrational bases, subject to arithmetic limits. These maps are injective.
+A candidate contributes a root only after exact substitution. Its
+multiplicity is the order of the first nonzero derivative of `P` there.
+
+For nonzero rational polynomials the checker counts distinct roots by
+Sturm on the real line for a logarithm and on the positive half-line
+for an exponential. At `0+` use the first nonzero coefficient of each
+chain member. For `P=A+√d C` over a real quadratic field, take the
+square-free part `G` of `A²−dC²` and set `H=AC`. At each positive
+root of `G` the required factor vanishes exactly when `H ≤ 0`.
+The number of roots belonging only to the conjugate is
+
+`(TaQ(H,G) + TaQ(H²,G)) / 2`,
+
+where the queries sum signs over distinct positive roots of `G`.
+Subtract that number from `TaQ(1,G)`. For example, when `r=2+√2`
+and `P=z−r`, the other positive root `2−√2` needs no power level.
+
+The number of distinct hits must reach this independent count. Start
+with the sign of the leading coefficient and multiply by the sign of
+each difference from a root raised to its multiplicity. For powers
+this uses the comparison of `f` with `q`. For logarithms it accounts
+for the direction of the base. This gives zero at roots of either
+parity and preserves the original domain. A missing root or a failed
+comparison prevents certification. No factor search runs in this rule.
 
 ### Rational points in an isolator
 

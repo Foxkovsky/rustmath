@@ -1,47 +1,14 @@
 //! Sign evaluation, domain masking, and exact `Q(sqrt(d))` comparison
 //! for `SurdExp` in `math-cert`.
+use super::super::levels;
 use super::super::same_base::poly_deg;
 use super::super::{CertError, Meter, Op, OrderingCell, Q, Result, SignDomain, Value};
-use super::alg::{alg_defined_mask, const_alg, intersect_valid};
+use super::alg::{alg_defined_mask, intersect_valid};
 use super::poly::MAX_EXP_DEG;
 use super::surd::SurdExp;
-use super::surd_base::{QuadBase, factor_surd_poly};
+use super::surd_base::QuadBase;
 use super::surd_extract::extract_const_in_field;
 use crate::poly_q;
-
-fn eval_quad_cell_sign(
-    i: usize,
-    cmps: &[Vec<OrderingCell>],
-    root_signs: &[i8],
-    int_signs: &[i8],
-) -> Result<i8> {
-    let mut at_root: Option<usize> = None;
-    let mut seg = cmps.len();
-    let mut seen_nonpos = false;
-    for (j, cmp) in cmps.iter().enumerate() {
-        if !cmp[i].left || !cmp[i].right {
-            return Err(CertError::CompletenessUnproved);
-        }
-        match cmp[i].difference {
-            1 if !seen_nonpos => {}
-            0 if !seen_nonpos && at_root.is_none() => {
-                at_root = Some(j);
-                seen_nonpos = true;
-            }
-            -1 => {
-                if !seen_nonpos {
-                    seg = j;
-                    seen_nonpos = true;
-                }
-            }
-            _ => return Err(CertError::NonCanonicalWitness),
-        }
-    }
-    Ok(match at_root {
-        Some(j) => root_signs[j],
-        None => int_signs[seg],
-    })
-}
 
 impl SurdExp {
     fn eval_poly(
@@ -50,30 +17,63 @@ impl SurdExp {
         line: &dyn SignDomain,
         m: &mut Meter<'_>,
     ) -> Result<Vec<Option<i8>>> {
-        let Some((roots, rem_sign)) = factor_surd_poly(p, &self.base, m)? else {
-            return Err(CertError::UnsupportedOperator);
-        };
-        let mut out = vec![Some(rem_sign); line.len()];
-        let bits = m.bits();
-        for (root_m, mult) in roots {
-            let target = const_alg(Q::from_pair(root_m, 1, bits)?, line);
-            let cmp = self.exp.compare(&target, line, m)?;
-            let even = mult.is_multiple_of(2);
-            for (slot, c) in out.iter_mut().zip(cmp) {
-                *slot = if c.left && c.right {
-                    slot.map(|acc| {
-                        acc * if even {
-                            c.difference.abs()
-                        } else {
-                            c.difference
-                        }
-                    })
-                } else {
-                    None
-                };
+        self.field_signs(levels::count(p, true, m)?, p, &[], line, m)
+    }
+
+    /// The norm can vanish solely on the conjugate branch. Determine the
+    /// order directly in A + sqrt(d) C at this exact field element.
+    fn order(&self, a: &[Q], c: &[Q], z: (&Q, &Q), m: &mut Meter<'_>) -> Result<usize> {
+        let d = Q::from_pair(self.base.d, 1, m.bits())?;
+        m.coefficients(a.len())?;
+        m.coefficients(c.len())?;
+        let (mut aa, mut cc) = (a.to_vec(), c.to_vec());
+        for n in 0..a.len().max(c.len()) {
+            let (va, vb) = self.base.eval_poly(&aa, z, m)?;
+            let (ca, cb) = self.base.eval_poly(&cc, z, m)?;
+            let x = va.checked_add(&cb.checked_mul(&d, m.bits())?, m.bits())?;
+            if !x.is_zero() || !vb.checked_add(&ca, m.bits())?.is_zero() {
+                return Ok(n);
             }
+            aa = m.derivative(&aa)?;
+            cc = m.derivative(&cc)?;
         }
-        Ok(out)
+        Err(CertError::CompletenessUnproved)
+    }
+
+    fn field_signs(
+        &self,
+        count: usize,
+        a: &[Q],
+        c: &[Q],
+        line: &dyn SignDomain,
+        m: &mut Meter<'_>,
+    ) -> Result<Vec<Option<i8>>> {
+        let delta = self.base.a.checked_sub(&Q::one(), m.bits())?;
+        if QuadBase::sign_q(&delta, &self.base.b, self.base.d, m.bits())? != 1 {
+            return Err(CertError::CompletenessUnproved);
+        }
+        let degree = poly_deg(a).max(poly_deg(c));
+        let lead = QuadBase::sign_q(
+            a.get(degree).unwrap_or(&Q::zero()),
+            c.get(degree).unwrap_or(&Q::zero()),
+            self.base.d,
+            m.bits(),
+        )?;
+        levels::signs(
+            count,
+            lead,
+            line,
+            m,
+            |level, m| {
+                let (n, d) = level.exponent()?;
+                if d != 1 || n.unsigned_abs() > 16 {
+                    return Ok(None);
+                }
+                let (u, v) = self.base.pow_int(n, m)?;
+                Ok(Some(self.order(a, c, (&u, &v), m)?))
+            },
+            |level, m| levels::compare_exponent(&self.exp, level, line, m),
+        )
     }
 
     fn den_signs_and_valid(
@@ -133,57 +133,6 @@ impl SurdExp {
         Ok(self.den_signs_and_valid(line, m)?.0)
     }
 
-    fn filter_true_quad_roots(
-        &self,
-        a_poly: &[Q],
-        c_poly: &[Q],
-        roots: &[(i64, usize)],
-        m: &mut Meter<'_>,
-    ) -> Result<Vec<(i64, Q, Q)>> {
-        let bits = m.bits();
-        let dq = Q::from_pair(self.base.d, 1, bits)?;
-        let mut true_roots = Vec::with_capacity(roots.len());
-        for &(mk, _) in roots {
-            let (ax, bx) = self.base.pow_int(mk, m)?;
-            let (va, vb) = self.base.eval_poly(a_poly, (&ax, &bx), m)?;
-            let (ca, cb) = self.base.eval_poly(c_poly, (&ax, &bx), m)?;
-            let tot_a = va.checked_add(&cb.checked_mul(&dq, bits)?, bits)?;
-            let tot_b = vb.checked_add(&ca, bits)?;
-            if tot_a.is_zero() && tot_b.is_zero() {
-                true_roots.push((mk, ax, bx));
-            }
-        }
-        Ok(true_roots)
-    }
-
-    fn build_quad_int_signs(
-        &self,
-        a_poly: &[Q],
-        c_poly: &[Q],
-        true_roots: &[(i64, Q, Q)],
-        m: &mut Meter<'_>,
-    ) -> Result<Vec<i8>> {
-        let bits = m.bits();
-        let mut int_signs = Vec::with_capacity(true_roots.len() + 1);
-        for seg in 0..=true_roots.len() {
-            let lo = seg
-                .checked_sub(1)
-                .map(|i| (&true_roots[i].1, &true_roots[i].2));
-            let hi = true_roots.get(seg).map(|(_, a, b)| (a, b));
-            let Some(q) = QuadBase::sample_between(lo, hi, self.base.d, m)? else {
-                return Err(CertError::CompletenessUnproved);
-            };
-            let aq = QuadBase::eval_poly_q(a_poly, &q, bits)?;
-            let cq = QuadBase::eval_poly_q(c_poly, &q, bits)?;
-            let s = QuadBase::sign_q(&aq, &cq, self.base.d, bits)?;
-            if s == 0 {
-                return Err(CertError::NonCanonicalWitness);
-            }
-            int_signs.push(s);
-        }
-        Ok(int_signs)
-    }
-
     fn compare_quad_const(
         &self,
         c_a: &Q,
@@ -213,20 +162,32 @@ impl SurdExp {
         let a2 = m.product(&a_poly, &a_poly)?;
         let c2 = m.product(&c_poly, &c_poly)?;
         let norm = m.combine(&a2, &poly_q::poly_scale(&dq, &c2, bits)?, true)?;
-        let Some((roots, _)) = factor_surd_poly(&norm, &self.base, m)? else {
-            return Err(CertError::UnsupportedOperator);
-        };
-        let true_roots = self.filter_true_quad_roots(&a_poly, &c_poly, &roots, m)?;
-        let int_signs = self.build_quad_int_signs(&a_poly, &c_poly, &true_roots, m)?;
-        let root_signs = vec![0i8; true_roots.len()];
-        let mut cmps = Vec::with_capacity(true_roots.len());
-        for &(mk, _, _) in &true_roots {
-            cmps.push(
-                self.exp
-                    .compare(&const_alg(Q::from_pair(mk, 1, bits)?, line), line, m)?,
-            );
-        }
-        assemble_quad_cells(&valid, &ds, &cmps, &root_signs, &int_signs, flip)
+        let h = m.product(&a_poly, &c_poly)?;
+        let count = levels::selected_count(&norm, &h, m)?;
+        let num = self.field_signs(count, &a_poly, &c_poly, line, m)?;
+        valid
+            .into_iter()
+            .zip(ds)
+            .zip(num)
+            .map(|((ok, den), n)| {
+                if !ok {
+                    return Ok(OrderingCell {
+                        left: flip < 0,
+                        right: flip > 0,
+                        difference: 0,
+                    });
+                }
+                let d = den
+                    .filter(|&s| s != 0)
+                    .ok_or(CertError::CompletenessUnproved)?;
+                let sign = n.ok_or(CertError::CompletenessUnproved)?;
+                Ok(OrderingCell {
+                    left: true,
+                    right: true,
+                    difference: flip * sign * d,
+                })
+            })
+            .collect()
     }
 
     pub(in crate::real) fn compare_values(
@@ -268,35 +229,4 @@ impl SurdExp {
             })
             .collect()
     }
-}
-
-fn assemble_quad_cells(
-    valid: &[bool],
-    ds: &[Option<i8>],
-    cmps: &[Vec<OrderingCell>],
-    root_signs: &[i8],
-    int_signs: &[i8],
-    flip: i8,
-) -> Result<Vec<OrderingCell>> {
-    (0..valid.len())
-        .map(|i| {
-            if !valid[i] {
-                return Ok(OrderingCell {
-                    left: flip < 0,
-                    right: flip > 0,
-                    difference: 0,
-                });
-            }
-            let d_sign = ds[i].ok_or(CertError::CompletenessUnproved)?;
-            if d_sign == 0 {
-                return Err(CertError::NonCanonicalWitness);
-            }
-            let num_s = eval_quad_cell_sign(i, cmps, root_signs, int_signs)?;
-            Ok(OrderingCell {
-                left: true,
-                right: true,
-                difference: flip * num_s * d_sign,
-            })
-        })
-        .collect()
 }

@@ -452,6 +452,7 @@ impl LogRat {
             ));
         };
         for ((p, q), _) in roots {
+            cover.level(Q::ratio(p, i64::from(q))?, b)?;
             self.emit_root_cut(cover, p, q, b)?;
         }
         Ok(())

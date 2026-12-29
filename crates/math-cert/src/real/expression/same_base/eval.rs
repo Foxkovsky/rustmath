@@ -4,38 +4,15 @@ use std::collections::BTreeMap;
 
 use super::super::super::{
     PowerImage,
-    arithmetic::{P, polynomial, rational, tarski},
+    arithmetic::{Interval, P, polynomial, rational, root_count, tarski},
 };
 use super::super::{CertError, Meter, Q, Result, SignDomain};
 use super::eliminate::{homogeneous_sub, strip_zero_roots};
 use super::{MAX_DEGREE, MAX_INDEX, branch::stretch_poly, monic, unit_monomial};
 
-pub(in crate::real::expression) fn cauchy_bound(p: &[Q], m: &mut Meter<'_>) -> Result<Q> {
-    let lead = p
-        .last()
-        .filter(|c| !c.is_zero())
-        .ok_or(CertError::NonCanonicalWitness)?
-        .abs();
-    let bits = m.bits();
-    let mut max_ratio = Q::zero();
-    for c in &p[..p.len() - 1] {
-        let ratio = c.abs().checked_div(&lead, bits)?;
-        if ratio > max_ratio {
-            max_ratio = ratio;
-        }
-    }
-    max_ratio.checked_add(&Q::one(), bits)
-}
-
-fn positive_count(sf: &[Q], m: &mut Meter<'_>) -> Result<usize> {
-    let hi = cauchy_bound(sf, m)?;
-    usize::try_from(tarski(sf, None, Some((&Q::zero(), &hi)), m)?)
-        .map_err(|_| CertError::CompletenessUnproved)
-}
-
-pub(in crate::real::expression) fn has_positive_roots(p: &[Q], m: &mut Meter<'_>) -> Result<bool> {
+pub(super) fn has_positive_roots(p: &[Q], m: &mut Meter<'_>) -> Result<bool> {
     let s = strip_zero_roots(p);
-    Ok(s.len() > 1 && positive_count(&m.square_free(&s)?, m)? != 0)
+    Ok(s.len() > 1 && root_count(&m.square_free(&s)?, Interval::Positive, m)? != 0)
 }
 
 #[derive(Debug)]
@@ -88,7 +65,10 @@ impl Images {
                 cuts.push((t, y));
             }
             let sf = m.square_free(&image)?;
-            if last != -1 || sf.len() != image.len() || positive_count(&sf, m)? != cuts.len() + 1 {
+            if last != -1
+                || sf.len() != image.len()
+                || root_count(&sf, Interval::Positive, m)? != cuts.len() + 1
+            {
                 return Err(CertError::CompletenessUnproved);
             }
             if table
@@ -103,15 +83,14 @@ impl Images {
 }
 
 fn constant_sign(p: &[Q], k: u32, y: Q, m: &mut Meter<'_>) -> Result<i8> {
-    // The unique positive root of t^k-y lies in (0,y+1).
+    // The Tarski sum has one summand, at the unique positive root of t^k-y.
     if !(1..=MAX_INDEX).contains(&k) || y.sign_i8() <= 0 {
         return Err(CertError::CompletenessUnproved);
     }
     m.coefficients(k as usize + 1)?;
     let mut f = unit_monomial(k as usize);
     f[0] = y.neg();
-    let hi = y.checked_add(&Q::one(), m.bits())?;
-    match tarski(&f, Some(p), Some((&Q::zero(), &hi)), m)? {
+    match tarski(&f, Some(p), Interval::Positive, m)? {
         s @ -1..=1 => Ok(s as i8),
         _ => Err(CertError::CompletenessUnproved),
     }
@@ -138,7 +117,7 @@ pub(super) fn eval_poly_signs(
         return Ok(fill(constant_sign(&p, k, n.checked_div(d, m.bits())?, m)?));
     }
     let sf = monic(&m.square_free(&p)?, m)?;
-    if positive_count(&sf, m)? == 0 {
+    if root_count(&sf, Interval::Positive, m)? == 0 {
         return Ok(fill(p[0].sign_i8()));
     }
     let key = (k, sf);

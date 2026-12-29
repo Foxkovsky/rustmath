@@ -148,19 +148,26 @@ impl Meter<'_> {
     }
 }
 
-/// Count roots over the whole line and require a square-free cover.
-pub(super) fn root_count(p: &[Q], m: &mut Meter<'_>) -> Result<usize> {
-    usize::try_from(tarski(p, None, None, m)?).map_err(|_| CertError::NonCanonicalWitness)
+#[derive(Clone, Copy)]
+pub(super) enum Interval<'a> {
+    Real,
+    Positive,
+    Open(&'a Q, &'a Q),
+}
+
+/// Count distinct roots of a square-free cover.
+pub(super) fn root_count(p: &[Q], interval: Interval<'_>, m: &mut Meter<'_>) -> Result<usize> {
+    usize::try_from(tarski(p, None, interval, m)?).map_err(|_| CertError::NonCanonicalWitness)
 }
 
 /// Signed sum of h over the roots of p. With no h, count roots and
-/// require gcd(p,p') = 1. Finite endpoints must not be roots of p.
+/// require gcd(p,p') = 1. Open interval bounds must not be roots of p.
 /// Subtracting a multiple of p from p' h preserves the Cauchy index.
 /// The two endpoint variations omit zeros independently.
 pub(super) fn tarski(
     p: &[Q],
     h: Option<&[Q]>,
-    bounds: Option<(&Q, &Q)>,
+    interval: Interval<'_>,
     m: &mut Meter<'_>,
 ) -> Result<isize> {
     m.coefficients(p.len())?;
@@ -173,11 +180,20 @@ pub(super) fn tarski(
     let mut total = 0isize;
     let mut prev = [0, 0];
     loop {
-        let pair = if let Some((lo, hi)) = bounds {
-            [m.eval(&a, lo)?, m.eval(&a, hi)?]
-        } else {
-            let high = a.last().ok_or(CertError::NonCanonicalWitness)?.sign_i8();
-            [if a.len() % 2 == 0 { -high } else { high }, high]
+        let high = a.last().ok_or(CertError::NonCanonicalWitness)?.sign_i8();
+        let pair = match interval {
+            Interval::Open(lo, hi) => [m.eval(&a, lo)?, m.eval(&a, hi)?],
+            Interval::Real => [
+                if a.len().is_multiple_of(2) {
+                    -high
+                } else {
+                    high
+                },
+                high,
+            ],
+            // At 0+ the first nonzero coefficient fixes the sign, including
+            // when zero itself is a root. No finite Cauchy bound is needed.
+            Interval::Positive => [a.iter().find(|q| !q.is_zero()).map_or(0, Q::sign_i8), high],
         };
         for ((last, sign), weight) in prev.iter_mut().zip(pair).zip([1, -1]) {
             if *last * sign < 0 {

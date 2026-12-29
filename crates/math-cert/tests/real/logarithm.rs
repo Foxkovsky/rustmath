@@ -22,7 +22,7 @@ fn log_rat_preserves_cancelled_poles_and_rejects_missing_cuts() -> Result {
     let q = query(Goal::Solve, vec![program(t)]);
 
     // Valid basis x(x - 2) = x^2 - 2x with points 0, 2.
-    let valid = witness(&["0", "-2", "1"], &["0", "2"]);
+    let valid = with_levels(&["1"], &["0", "-2", "1"], &["0", "2"]);
     use State::{True, Undefined};
     assert_eq!(
         signs(&run(&q, &valid)?),
@@ -30,12 +30,12 @@ fn log_rat_preserves_cancelled_poles_and_rejects_missing_cuts() -> Result {
     );
     // Dropping the cancelled pole x = 2 must be rejected.
     assert_eq!(
-        run(&q, &witness(&["0", "1"], &["0"])),
+        run(&q, &with_levels(&["1"], &["0", "1"], &["0"])),
         Err(CertError::CompletenessUnproved)
     );
     // Dropping the domain boundary x = 0 must be rejected.
     assert_eq!(
-        run(&q, &witness(&["-2", "1"], &["2"])),
+        run(&q, &with_levels(&["1"], &["-2", "1"], &["2"])),
         Err(CertError::CompletenessUnproved)
     );
     Ok(())
@@ -81,17 +81,17 @@ fn log_rat_rejects_multiple_irrational_roots_and_large_levels_fail_closed() {
     let q = query(Goal::Solve, vec![program(t)]);
     assert_eq!(
         run(&q, &witness(&["0", "1"], &["0"])),
-        Err(CertError::UnsupportedOperator)
+        Err(CertError::CompletenessUnproved)
     );
 
-    // log_2(x) = 10000 -> exceeds MAX_LOG_ROOT_NUM, must reject cleanly without panic.
+    // log_2(x) = 10000 -> has no level evidence within the accepted bounds, must reject cleanly without panic.
     let mut t2 = vec![x(), n("2"), n("10000")];
     let lx2 = log_base(1, 0, &mut t2);
     t2.push(apply(Op::Equal, &[lx2, 2]));
     let q2 = query(Goal::Solve, vec![program(t2)]);
     assert_eq!(
         run(&q2, &witness(&["0", "1"], &["0"])),
-        Err(CertError::UnsupportedOperator)
+        Err(CertError::CompletenessUnproved)
     );
 
     // (-sqrt(2))^{log_2(x)} = 1 -> negative constant radical base must reject cleanly.
@@ -146,7 +146,11 @@ fn exp_of_log_and_log_of_exp_reject_missing_domain_and_base_cuts() -> Result {
     assert_eq!(
         run(
             &q3,
-            &witness(&["0", "-8", "14", "-7", "1"], &["0", "1", "2", "4"])
+            &with_levels(
+                &["1", "2", "4"],
+                &["0", "-8", "14", "-7", "1"],
+                &["0", "1", "2", "4"]
+            )
         ),
         Err(CertError::UnsupportedOperator)
     );
@@ -179,7 +183,7 @@ fn scale_diff_exp_alignment_replays_and_rejects_dropped_root() -> Result {
     // With t=sqrt(x), t^2-t-2=(t-2)(t+1) projects to 1 and 4.
     let projected = |p: &[&str], roots: &[&str]| {
         with_image(
-            witness(p, roots),
+            with_levels(&["2"], p, roots),
             2,
             &["-2", "-1", "1"],
             &["4", "-5", "1"],
@@ -261,7 +265,7 @@ fn log_base_align_fails_closed_on_missing_hole() -> Result {
     assert_eq!(
         signs(&run(
             &q,
-            &witness(&["0", "2", "-1", "-2", "1"], &["-1", "0", "1", "2"])
+            &with_levels(&["1"], &["0", "2", "-1", "-2", "1"], &["-1", "0", "1", "2"])
         )?),
         [
             Undefined, Undefined, Undefined, Undefined, False, Undefined, False, True, False
@@ -269,7 +273,10 @@ fn log_base_align_fails_closed_on_missing_hole() -> Result {
     );
     // Dropping x = 1 hole must fail closed.
     assert_eq!(
-        run(&q, &witness(&["0", "-2", "-1", "1"], &["-1", "0", "2"])),
+        run(
+            &q,
+            &with_levels(&["1"], &["0", "-2", "-1", "1"], &["-1", "0", "2"])
+        ),
         Err(CertError::CompletenessUnproved)
     );
     Ok(())
@@ -343,13 +350,16 @@ fn trans_rad_rejects_missing_domain_cut_and_zero_times_undefined() -> Result {
     assert_eq!(
         signs(&run(
             &q,
-            &witness(&["0", "8", "-6", "1"], &["0", "2", "4"])
+            &with_levels(&["1", "2"], &["0", "8", "-6", "1"], &["0", "2", "4"])
         )?),
         [Undefined, Undefined, Undefined, False, False, True, False]
     );
     // Dropping x = 2 domain cut must fail closed.
     assert_eq!(
-        run(&q, &witness(&["0", "-4", "1"], &["0", "4"])),
+        run(
+            &q,
+            &with_levels(&["1", "2"], &["0", "-4", "1"], &["0", "4"])
+        ),
         Err(CertError::CompletenessUnproved)
     );
     Ok(())
@@ -379,7 +389,7 @@ fn trans_rad_factored_trap_and_abs_zero_possible_fail_closed() -> Result {
     assert_eq!(
         signs(&run(
             &qf,
-            &witness(&["4", "-4", "-1", "1"], &["-2", "1", "2"])
+            &with_levels(&["4"], &["4", "-4", "-1", "1"], &["-2", "1", "2"])
         )?),
         [True, True, Undefined, Undefined, Undefined, True, False]
     );
@@ -465,9 +475,9 @@ fn surd_exp_quad_rhs_rejects_missing_norm_cut() -> Result {
     ];
     let q = query(Goal::Solve, vec![program(p)]);
     assert_eq!(
-        signs(&run(&q, &witness(&["-2", "1"], &["2"]))?),
+        signs(&run(&q, &with_levels(&["-2", "2"], &["-2", "1"], &["2"]))?),
         [False, True, True]
     );
-    assert!(run(&q, &witness(&["-1", "1"], &["1"])).is_err());
+    assert!(run(&q, &with_levels(&["-2", "2"], &["-1", "1"], &["1"])).is_err());
     Ok(())
 }

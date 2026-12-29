@@ -3,7 +3,9 @@
 
 mod domain;
 mod exp;
+mod levels;
 mod logarithm;
+pub(super) use levels::check_levels;
 mod radical;
 mod same_base;
 pub(super) use same_base::Images;

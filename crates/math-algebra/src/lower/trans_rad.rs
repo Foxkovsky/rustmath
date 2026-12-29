@@ -134,6 +134,7 @@ impl TransCoord {
                     ));
                 };
                 for ((p, q), _) in roots {
+                    cover.level(Q::ratio(p, i64::from(q))?, b)?;
                     LogRat::emit_root_cut_on(cover, base, arg_num, arg_den, p, q, b)?;
                 }
                 Ok(())
@@ -152,6 +153,7 @@ impl TransCoord {
                     ));
                 };
                 for (m, _) in roots {
+                    cover.level(Q::from(m), b)?;
                     cover.compare(ratio_exp, &const_alg(Q::from(m)), b)?;
                 }
                 Ok(())
