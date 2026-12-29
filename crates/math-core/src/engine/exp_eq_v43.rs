@@ -50,8 +50,6 @@ pub(crate) fn try_solve(
     let Some((raw, args)) = try_top_fraction(left, right, &var, &mut guards, opts)
         .or_else(|| try_abs_exp(left, right, &var, &mut guards, opts))
         .or_else(|| try_pv_subst(left, right, &var, &mut guards, opts))
-        .or_else(|| routes::try_surd_base(left, right, &var, &mut guards, opts))
-        .or_else(|| routes_ext::try_factorable(left, right, &var, &mut guards, opts))
         .or_else(|| routes_ext::try_two_base_grouped(left, right, &var))
     else {
         return Ok(None);

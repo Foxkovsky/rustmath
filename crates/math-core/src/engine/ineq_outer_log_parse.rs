@@ -12,7 +12,6 @@ use crate::num::{Int, Rat};
 use super::super::exp_subst_common::{
     add_scaled_vec, eval_const_rat, rat_prime_vec, scale_vec, vec_ratio, vec_to_const_rat,
 };
-use super::super::ineq_exp_subst_parse::flatten_signed;
 
 use super::super::poly_extract::num_error;
 use super::scaled_log;
@@ -404,5 +403,39 @@ fn surd_pow_int(s: &QuadSurd, exp: i32) -> Option<QuadSurd> {
         Some(p)
     } else {
         QuadSurd::from_rat(&Rat::one()).checked_div(&p).ok()
+    }
+}
+
+fn flatten_signed(expr: &Expr, scale: &Rat, out: &mut Vec<(Rat, Expr)>) -> Result<(), Unsupported> {
+    match expr {
+        Expr::Add(xs) => {
+            for x in xs {
+                flatten_signed(x, scale, out)?;
+            }
+            Ok(())
+        }
+        Expr::Mul(fs) => {
+            let (mut r, mut add, mut others) = (scale.clone(), None, 0usize);
+            for f in fs {
+                if let Some(c) = eval_const_rat(f) {
+                    r = r.checked_mul(&c).map_err(num_error)?;
+                } else if matches!(f, Expr::Add(_)) && add.is_none() {
+                    add = Some(f);
+                } else {
+                    others += 1;
+                }
+            }
+            if let Some(a) = add
+                && others == 0
+            {
+                return flatten_signed(a, &r, out);
+            }
+            out.push((scale.clone(), expr.clone()));
+            Ok(())
+        }
+        _ => {
+            out.push((scale.clone(), expr.clone()));
+            Ok(())
+        }
     }
 }

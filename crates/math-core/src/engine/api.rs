@@ -128,9 +128,6 @@ fn fallback_solve(
         if let Ok(Some(res)) = super::log_eq_reduce::try_solve(input, opts) {
             return Ok(res);
         }
-        if let Ok(Some(res)) = super::exp_subst_eq::try_solve(input, opts) {
-            return Ok(res);
-        }
         if let Ok(Some(res)) = super::exp_eq_v43::try_solve(input, opts) {
             return Ok(res);
         }

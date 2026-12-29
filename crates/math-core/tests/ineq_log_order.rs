@@ -85,15 +85,27 @@ fn the_lift_is_bound_to_the_argument_and_the_threshold() {
         "{log({root2({x})+1},{root2({2})+root2({3})})<log({3},{root2({2})+root2({3})})+log({2},{root2({2})+root2({3})})}",
         &[Interval::new(Bound::closed(Expr::int(0)), open(25)).unwrap()],
     );
-    let mut lifted = checked(
+    let mut direct_lin = checked(
         "{log({2*x^2-x},{3})-1<=log({6*x-3},{3})-log({x},{3})^2}",
         &[Interval::new(Bound::open(Expr::rat(1, 2)), Bound::closed(Expr::int(3))).unwrap()],
+    );
+    let mut lifted = checked(
+        "{root({3},{log({2*x-1},{frac({1},{3})})})<=1}",
+        &[Interval::new(Bound::closed(Expr::rat(2, 3)), Bound::pos_inf()).unwrap()],
     );
     let step = original.steps.last().unwrap();
     let Obligation::RealOrder(cert) = &step.obligation else {
         panic!()
     };
     assert!(matches!(cert.as_ref(), RealOrderProof::LogLevel(_)));
+    let last_lin = direct_lin.steps.last_mut().unwrap();
+    assert!(matches!(
+        &last_lin.obligation,
+        Obligation::RealOrder(cert) if matches!(cert.as_ref(), RealOrderProof::Direct(_))
+    ));
+    last_lin.obligation = step.obligation.clone();
+    assert!(!verify(&direct_lin).passed());
+
     let last = lifted.steps.last_mut().unwrap();
     let Obligation::RealOrder(cert) = &last.obligation else {
         panic!()

@@ -112,9 +112,23 @@ fn exp_log_negative_tamper_rejected() {
     assert!(!verify(&sol2).passed(), "dropping x=-3 must fail verify");
 
     // 3. Dropping a valid root from checked real-order reduction must fail completeness.
-    let eq3 = parse_p("{root({3},{27^(root2({x}))}) = 3^(x*(root2({x})-4))}");
+    let eq_direct = parse_p("{root({3},{27^(root2({x}))}) = 3^(x*(root2({x})-4))}");
+    let sol_direct = solve(&eq_direct, &Opts::new().with_target_var(SymbolId::new("x"))).unwrap();
+    assert!(verify(&sol_direct).passed());
+    assert!(matches!(
+        &sol_direct.steps.last().unwrap().obligation,
+        math_core::ast::Obligation::RealOrder(p)
+            if matches!(p.as_ref(), math_core::ast::RealOrderProof::Direct(_))
+    ));
+
+    let eq3 = parse_p("{log({(x+2)*(root2({x^2+7})+root2({x^2+2})-5)+x+2},{2}) = log({x+2},{2})}");
     let sol3_orig = solve(&eq3, &Opts::new().with_target_var(SymbolId::new("x"))).unwrap();
     assert!(verify(&sol3_orig).passed());
+    assert!(matches!(
+        &sol3_orig.steps.last().unwrap().obligation,
+        math_core::ast::Obligation::RealOrder(p)
+            if matches!(p.as_ref(), math_core::ast::RealOrderProof::Filtered { .. })
+    ));
     let mut sol3 = sol3_orig.clone();
     match &mut sol3.answer {
         Answer::RootSet { roots, .. } => {
@@ -136,9 +150,13 @@ fn exp_log_negative_tamper_rejected() {
 #[test]
 fn filtered_real_order_forged_domain_guard_rejected() {
     use math_core::ast::{Answer, Constraint, Endpoint, Obligation, RealOrderProof};
-    let eq3 = parse_p("{root({3},{27^(root2({x}))}) = 3^(x*(root2({x})-4))}");
+    let eq3 = parse_p("{log({(x+2)*(root2({x^2+7})+root2({x^2+2})-5)+x+2},{2}) = log({x+2},{2})}");
     let sol3_orig = solve(&eq3, &Opts::new().with_target_var(SymbolId::new("x"))).unwrap();
     assert!(verify(&sol3_orig).passed());
+    assert!(matches!(
+        &sol3_orig.steps.last().unwrap().obligation,
+        Obligation::RealOrder(p) if matches!(p.as_ref(), RealOrderProof::Filtered { .. })
+    ));
     let Answer::IntervalSet { intervals, .. } = &sol3_orig.answer else {
         panic!("expected IntervalSet, got {:?}", sol3_orig.answer);
     };
@@ -173,9 +191,13 @@ fn filtered_real_order_forged_domain_guard_rejected() {
 #[test]
 fn filtered_real_order_rejects_implication_and_bogus_discarded() {
     use math_core::ast::{Answer, Bound, Constraint, Interval, Obligation, RealOrderProof};
-    let eq3 = parse_p("{root({3},{27^(root2({x}))}) = 3^(x*(root2({x})-4))}");
+    let eq3 = parse_p("{log({(x+2)*(root2({x^2+7})+root2({x^2+2})-5)+x+2},{2}) = log({x+2},{2})}");
     let sol3_orig = solve(&eq3, &Opts::new().with_target_var(SymbolId::new("x"))).unwrap();
     assert!(verify(&sol3_orig).passed());
+    assert!(matches!(
+        &sol3_orig.steps.last().unwrap().obligation,
+        Obligation::RealOrder(p) if matches!(p.as_ref(), RealOrderProof::Filtered { .. })
+    ));
 
     let mut bogus_disc = sol3_orig.clone();
     if let Some(last) = bogus_disc.steps.last_mut()

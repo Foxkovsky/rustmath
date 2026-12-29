@@ -410,9 +410,6 @@ pub(crate) fn transcendental_solve(
     if !log && let Some(out) = super::ineq_real::solve(current, problem, var)? {
         return Ok(Some(out));
     }
-    if let Some(out) = super::ineq_exp_subst::solve_exp_subst(current, problem, var)? {
-        return Ok(Some(out));
-    }
     super::ineq_exp_v43::solve_exp_v43(current, problem, var)
 }
 

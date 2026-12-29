@@ -1,9 +1,7 @@
-//! Extended TCB verification for v4.3.0 exponential equations: symbolic log-target solving
-//! and conjugate-surd base equations.
+//! Extended TCB verification for v4.3.0 exponential equations: symbolic log-target solving.
 #![forbid(unsafe_code)]
 
 use core::cmp::Ordering;
-use std::collections::BTreeMap;
 
 use crate::ast::{Expr, FuncKind, SymbolId};
 use crate::canon::surd::QuadSurd;
@@ -11,11 +9,11 @@ use crate::num::{Int, Rat};
 use crate::poly::unipoly::UniPoly;
 
 use super::super::exp_subst_eval::{
-    add_scaled_vec, const_base_primes, eval_const_exp_rat, flatten_mul_expr, rat_expr,
-    rat_prime_vec, scale_vec, vec_ratio, vec_to_const_rat,
+    add_scaled_vec, eval_const_exp_rat, flatten_mul_expr, rat_expr, rat_prime_vec, scale_vec,
+    vec_ratio, vec_to_const_rat,
 };
-use super::super::{eval, exact_eval, interval_roots};
-use super::{PrimeVec, Slot, affine_expr, align_exp, entries_to_unipoly, ext2, lcm_i64};
+use super::super::interval_roots;
+use super::{PrimeVec, Slot, affine_expr};
 
 pub(super) fn affine_log_sign(c0: &Rat, c1: &Rat, base: &Rat, t: &QuadSurd) -> Option<Ordering> {
     if c1.is_zero() {
@@ -246,152 +244,4 @@ pub(super) fn extract_scaled_pow(
         }
     }
     Some((c, pow))
-}
-
-fn surd_int_log(val: &QuadSurd, alpha: &QuadSurd) -> Option<i64> {
-    let (one, mut pw) = (eval::one_surd(), eval::one_surd());
-    for m in 0..=8i64 {
-        if *val == pw {
-            return Some(m);
-        }
-        if m > 0 && val.checked_mul(&pw).ok().as_ref() == Some(&one) {
-            return Some(-m);
-        }
-        pw = pw.checked_mul(alpha).ok()?;
-    }
-    None
-}
-
-fn parse_surd_term(
-    term: &Expr,
-    scale: Rat,
-    var: &SymbolId,
-    slot: &mut Option<Slot>,
-    one: &QuadSurd,
-) -> Option<(Rat, QuadSurd, PrimeVec, Rat)> {
-    let (c, pow) = extract_scaled_pow(term, scale, var)?;
-    let Some((base, exp)) = pow else {
-        return Some((c, one.clone(), BTreeMap::new(), Rat::zero()));
-    };
-    let (sl, sh) = align_exp(&exp, var, slot)?;
-    if !sh.is_zero() {
-        return None;
-    }
-    if let Some(bp) = const_base_primes(&base) {
-        return Some((c, one.clone(), scale_vec(&bp, &sl)?, Rat::zero()));
-    }
-    let (sv, bp) = match &base {
-        Expr::Func(FuncKind::Sqrt, a) if a.len() == 1 => (
-            exact_eval::constant_expr_value(&a[0])?,
-            Rat::new(Int::one(), Int::from_i64(2)).ok()?,
-        ),
-        _ => (exact_eval::constant_expr_value(&base)?, Rat::one()),
-    };
-    let norm = (sv.sign_real().ok() == Some(Ordering::Greater) && !sv.b().is_zero())
-        .then(|| {
-            sv.a()
-                .checked_mul(sv.a())
-                .ok()?
-                .checked_sub(
-                    &sv.b()
-                        .checked_mul(sv.b())
-                        .ok()?
-                        .checked_mul(&Rat::from_int(sv.d().clone()))
-                        .ok()?,
-                )
-                .ok()
-        })
-        .flatten()?;
-    let k = norm
-        .is_positive()
-        .then(|| norm.checked_exact_sqrt().ok().flatten())
-        .flatten()?;
-    let eff = sl.checked_mul(&bp).ok()?;
-    let kp = if k.is_one() {
-        BTreeMap::new()
-    } else {
-        scale_vec(&rat_prime_vec(&k)?, &eff)?
-    };
-    Some((c, sv.checked_div(&QuadSurd::from_rat(&k)).ok()?, kp, eff))
-}
-
-pub(super) fn derive_surd_base(
-    left: &Expr,
-    right: &Expr,
-    var: &SymbolId,
-    alpha_e: &Expr,
-) -> Option<Vec<Expr>> {
-    let (alpha, one) = (exact_eval::constant_expr_value(alpha_e)?, eval::one_surd());
-    if alpha.b().is_zero() || alpha.cmp_real(&one).ok()? != Ordering::Greater {
-        return None;
-    }
-    let mut raw = Vec::new();
-    ext2::flatten_add_signed(left, Rat::one(), &mut raw);
-    ext2::flatten_add_signed(right, Rat::from_i64(-1), &mut raw);
-    let (mut slot, mut ref_k, mut lcm, mut items) = (None, None::<PrimeVec>, 1i64, Vec::new());
-    for (s, term) in raw {
-        let (c, us, kp, ef) = parse_surd_term(&term, s, var, &mut slot, &one)?;
-        if ref_k.as_ref().is_some_and(|rk| *rk != kp) {
-            return None;
-        }
-        ref_k = Some(kp);
-        let r = ef
-            .checked_mul(&Rat::from_i64(if us == one {
-                0
-            } else {
-                surd_int_log(&us, &alpha)?
-            }))
-            .ok()?;
-        lcm = lcm_i64(lcm, r.denom().to_i64()?)?;
-        if lcm > 6 {
-            return None;
-        }
-        items.push((c, r));
-    }
-    eval_surd_roots(&slot?, &alpha, lcm, items, var)
-}
-
-fn eval_surd_roots(
-    slot: &Slot,
-    alpha: &QuadSurd,
-    lcm: i64,
-    items: Vec<(Rat, Rat)>,
-    var: &SymbolId,
-) -> Option<Vec<Expr>> {
-    let step = Rat::new(Int::one(), Int::from_i64(lcm)).ok()?;
-    let entries: Vec<(i64, Rat)> = items
-        .into_iter()
-        .map(|(c, r)| {
-            Some((
-                r.checked_mul(&Rat::from_i64(lcm)).ok()?.numer().to_i64()?,
-                c,
-            ))
-        })
-        .collect::<Option<_>>()?;
-    let mut out = Vec::new();
-    for t in interval_roots::roots_of(&entries_to_unipoly(&entries)?)? {
-        if t.sign_real().ok() != Some(Ordering::Greater) {
-            continue;
-        }
-        if let Some(m) = surd_int_log(&t, alpha).map(Rat::from_i64).or_else(|| {
-            Rat::new(
-                Int::from_i64(surd_int_log(&t.checked_pow(2).ok()?, alpha)?),
-                Int::from_i64(2),
-            )
-            .ok()
-        }) {
-            out.extend(solve_slot_rat(slot, &m.checked_div(&step).ok()?, var)?);
-        } else if let Slot::Poly(p) = slot
-            && p.degree() == Some(1)
-        {
-            out.push(affine_expr(
-                &p.coeff(0).neg_val().checked_div(&p.coeff(1)).ok()?,
-                &p.coeff(1).checked_mul(&step).ok()?.checked_recip().ok()?,
-                Expr::log(t.to_expr(), alpha.to_expr()),
-            ));
-        } else {
-            return None;
-        }
-    }
-    Some(out)
 }

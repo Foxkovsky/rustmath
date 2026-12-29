@@ -71,15 +71,6 @@ pub(crate) fn check(ctx: &VerificationContext<'_>, step: &Step) -> bool {
             routes::derive_top_frac(left, right, &var, &d)
                 .or_else(|| routes::derive_abs_or_pv(left, right, &var, &d))
         }
-        Some(2) => step
-            .args
-            .get(1)
-            .and_then(|a| ext::derive_surd_base(left, right, &var, a)),
-        Some(3) => step
-            .args
-            .get(1)
-            .zip(step.args.get(2))
-            .and_then(|(a, b)| ext2::derive_factorable(left, right, &var, a, b)),
         Some(4) => ext2::derive_two_base(left, right, &var),
         _ => None,
     };

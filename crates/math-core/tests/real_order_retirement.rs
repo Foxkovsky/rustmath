@@ -71,6 +71,29 @@ fn retired_varbase_and_exp_log_cases_verify_via_real_order() {
         ("{4^x+2^x+1<=0}", "NoSolution"),
         ("{log({x},{2})+log({1-x},{2})>=1}", "NoSolution"),
         ("{log({2^x-1},{2})<=x-1}", "(0, 1]"),
+        // Retired ineq_exp_subst*, exp_subst_eq, and exp_eq_v43 surd/factorable routes:
+        ("{25*2^x-10^x+5^x>25}", "(0, 2)"),
+        (
+            "{(frac({1},{6}))^x-4*(frac({1},{3}))^x-9*(frac({1},{2}))^x+36>0}",
+            "(-inf, -2) ∪ (-2, +inf)",
+        ),
+        (
+            "{(root2({2-root2({3})}))^x+(root2({2+root2({3})}))^x=4}",
+            "[-2, -2] ∪ [2, 2]",
+        ),
+        (
+            "{x^2*3^(x-2)+3^(root2({x})+2)=3^x+x^2*3^root2({x})}",
+            "[3, 3] ∪ [4, 4]",
+        ),
+        ("{3^(3^x)+(frac({1},{3}))^(3^x-1)=4}", "[0, 0]"),
+        (
+            "{log({25*2^x-10^x+5^x},{2})=log({25},{2})}",
+            "[0, 0] ∪ [2, 2]",
+        ),
+        (
+            "{log({(root2({2-root2({3})}))^x+(root2({2+root2({3})}))^x},{2})=2}",
+            "[-2, -2] ∪ [2, 2]",
+        ),
     ] {
         assert_real_order_case(src, expected);
     }
