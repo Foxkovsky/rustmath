@@ -18,9 +18,9 @@ const MAX_ALIGN_P: i64 = 4;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(in crate::real) struct QuadBase {
-    pub(super) a: Q,
-    pub(super) b: Q,
-    pub(super) d: i64,
+    pub(in crate::real::expression) a: Q,
+    pub(in crate::real::expression) b: Q,
+    pub(in crate::real::expression) d: i64,
 }
 
 pub(super) fn square_free_radicand(r: &Q, bits: u64) -> Result<Option<(Q, i64)>> {
@@ -110,7 +110,7 @@ impl QuadBase {
         Ok(Self { a, b, d: self.d })
     }
 
-    pub(super) fn pow_int(&self, k: i64, m: &mut Meter<'_>) -> Result<(Q, Q)> {
+    pub(in crate::real::expression) fn pow_int(&self, k: i64, m: &mut Meter<'_>) -> Result<(Q, Q)> {
         let bits = m.bits();
         if k == 0 {
             return Ok((Q::one(), Q::zero()));
@@ -163,7 +163,10 @@ impl QuadBase {
 
     /// Canonicalizes positive quadratic surd `B` to primitive `B_0 > 1` with `B = B_0^{exp_mult}`
     /// (inverting when `0 < B < 1` and taking exact square roots in `Q(sqrt(d))` up to twice).
-    pub(super) fn canonicalize(self, bits: u64) -> Result<Option<(Self, i64)>> {
+    pub(in crate::real::expression) fn canonicalize(
+        self,
+        bits: u64,
+    ) -> Result<Option<(Self, i64)>> {
         if self.d <= 1
             || self.a.is_zero()
             || self.b.is_zero()
@@ -204,7 +207,7 @@ impl QuadBase {
             .then_some(cand))
     }
 
-    pub(super) fn align_bases(
+    pub(in crate::real::expression) fn align_bases(
         &self,
         other: &Self,
         m: &mut Meter<'_>,

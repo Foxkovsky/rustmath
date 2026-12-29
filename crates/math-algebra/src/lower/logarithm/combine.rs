@@ -239,18 +239,19 @@ impl LogRat {
             return Ok(None);
         }
         let scale = Q::ratio(g_i64, lcm_d as i64)?;
-        Ok(Some(
-            Self {
-                base: lhs.base.duplicate(b)?,
-                arg_num: Box::new(arg_num),
-                arg_den: Box::new(arg_den),
-                num: Poly::from_coefficients(vec![c_sum, scale]),
-                den: Poly::one(),
-                guards: Vec::new(),
-                invalid: lhs.invalid || rhs.invalid,
-            }
-            .normalize(b)?,
-        ))
+        let merged = Self {
+            base: lhs.base.duplicate(b)?,
+            arg_num: Box::new(arg_num),
+            arg_den: Box::new(arg_den),
+            num: Poly::from_coefficients(vec![c_sum, scale]),
+            den: Poly::one(),
+            guards: Vec::new(),
+            invalid: lhs.invalid || rhs.invalid,
+        }
+        .normalize(b)?;
+        Ok(Some(super::laws::try_collapse_surd_merge(
+            cover, merged, b,
+        )?))
     }
 
     fn combine_aligned_polys(
@@ -324,6 +325,8 @@ impl LogRat {
                 }
             } else if matches!(op_name, op::ADD | op::SUB) {
                 return Self::merge_linear(cover, op_name, &lhs, &rhs, b);
+            } else if op_name == op::DIV {
+                return super::laws::try_change_of_base_div(cover, &lhs, &rhs, b);
             } else {
                 return Ok(None);
             };
@@ -458,8 +461,7 @@ fn lift_alg_add(
         1i64
     };
     if !log_on_left && op_name == op::SUB {
-        a1 = a1.neg();
-        c1 = c1.neg();
+        (a1, c1) = (a1.neg(), c1.neg());
     }
     let eff_scale = Q::from(other_sign).div(&a1, b)?;
     let num_exp = alg_scale(cover, other, &eff_scale, b)?;
@@ -484,16 +486,14 @@ fn lift_alg_add(
         (copy_alg(&ra.arg_num, b)?, prod)
     };
     alg_domain_cuts(cover, other, b)?;
-    Ok(Some(
-        LogRat {
-            base: ra.base.duplicate(b)?,
-            arg_num: Box::new(arg_num),
-            arg_den: Box::new(arg_den),
-            num: Poly::from_coefficients(vec![c1, a1]),
-            den: Poly::one(),
-            guards: Vec::new(),
-            invalid: false,
-        }
-        .normalize(b)?,
-    ))
+    let out = LogRat {
+        base: ra.base.duplicate(b)?,
+        arg_num: Box::new(arg_num),
+        arg_den: Box::new(arg_den),
+        num: Poly::from_coefficients(vec![c1, a1]),
+        den: Poly::one(),
+        guards: Vec::new(),
+        invalid: false,
+    };
+    Ok(Some(out.normalize(b)?))
 }

@@ -3,12 +3,14 @@
 //! variable-base logs, and logarithm chain-rule products.
 use super::super::super::arithmetic::P;
 use super::super::exp::alg::{
-    alg_binary, alg_constant_value, const_alg, copy_alg, intersect_valid,
+    alg_binary, alg_constant_value, const_alg, copy_alg, intersect_valid, is_same_value,
 };
 use super::super::exp::poly::poly_deg;
 use super::super::{Meter, Op, Q, Result, SignDomain, Value};
 use super::poly::{MAX_LOG_DEG, poly_bits_ok, push_guard, reduced_rat};
-use super::rat::{ConstBaseKind, LogBase, LogRat, alg_int_pow, classify_const_base};
+use super::rat::{
+    ConstBaseKind, LogBase, LogRat, alg_int_pow, base_valid_mask, classify_const_base,
+};
 use malachite_base::num::arithmetic::traits::Gcd;
 
 pub(super) const POWER_PAIRS: [(i64, u32); 14] = [
@@ -36,6 +38,9 @@ pub(super) fn check_power_pair(
     line: &dyn SignDomain,
     m: &mut Meter<'_>,
 ) -> Result<bool> {
+    if p == 1 && q == 1 && is_same_value(x, y, line, m)? {
+        return Ok(true);
+    }
     let p_abs = p.unsigned_abs() as u32;
     let (Ok(yq), Ok(xp)) = (alg_int_pow(y, q, line, m), alg_int_pow(x, p_abs, line, m)) else {
         return Ok(false);
@@ -122,7 +127,7 @@ fn subst_reciprocal(
     Ok(poly_bits_ok(&coeffs).then_some(coeffs))
 }
 
-fn apply_reciprocal_subst(
+pub(super) fn apply_reciprocal_subst(
     lr: &mut LogRat,
     c_n: i64,
     c_d: i64,
@@ -183,6 +188,8 @@ fn try_uninvert_prim(
     let Some((p, q)) = match_power_pair(alg_base, &arg, line, m)? else {
         return Ok(false);
     };
+    let base_ok = base_valid_mask(alg_base, line, m)?;
+    prim_lr.valid = intersect_valid(&prim_lr.valid, &base_ok, m)?;
     if !apply_reciprocal_subst(prim_lr, p, i64::from(q), false, m)? {
         return Ok(false);
     }
@@ -209,6 +216,9 @@ pub(super) fn try_align_bases(
         if try_uninvert_prim(&b2_copy, lhs, line, m)? {
             return Ok(true);
         }
+    }
+    if super::laws::try_align_surd_or_recip(lhs, rhs, line, m)? {
+        return Ok(true);
     }
     let (LogBase::Alg(b1), LogBase::Alg(b2)) = (&lhs.base, &rhs.base) else {
         return Ok(false);
@@ -272,7 +282,7 @@ fn try_chain_const(
             }
             Ok(None)
         }
-        LogBase::Natural => Ok(None),
+        LogBase::Natural | LogBase::Surd(_) => Ok(None),
     }
 }
 
@@ -325,7 +335,7 @@ fn chain_product_dir(
 
 pub(super) enum BaseAlign {
     Aligned,
-    Chained(LogRat),
+    Chained(Box<LogRat>),
     Incompatible,
 }
 
@@ -344,7 +354,7 @@ pub(super) fn align_or_chain(
     if op == Op::Multiply
         && let Some(res) = try_chain_product(a, d, line, m)?
     {
-        return Ok(BaseAlign::Chained(res));
+        return Ok(BaseAlign::Chained(Box::new(res)));
     }
     if try_align_bases(lhs, rhs, line, m)? {
         Ok(BaseAlign::Aligned)

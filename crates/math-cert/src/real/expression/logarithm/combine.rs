@@ -252,18 +252,17 @@ impl LogRat {
             return Ok(None);
         }
         let scale = reduced_rat(g_i64, lcm_d as i64, m.bits())?;
-        Ok(Some(
-            Self {
-                base: lhs.base.duplicate(m)?,
-                arg_num: Box::new(arg_num),
-                arg_den: Box::new(arg_den),
-                num: poly_q::trim_zeros(vec![c_sum, scale]),
-                den: vec![Q::one()],
-                guards: Vec::new(),
-                valid,
-            }
-            .normalize(m)?,
-        ))
+        let merged = Self {
+            base: lhs.base.duplicate(m)?,
+            arg_num: Box::new(arg_num),
+            arg_den: Box::new(arg_den),
+            num: poly_q::trim_zeros(vec![c_sum, scale]),
+            den: vec![Q::one()],
+            guards: Vec::new(),
+            valid,
+        }
+        .normalize(m)?;
+        Ok(Some(super::laws::try_collapse_surd_merge(merged, line, m)?))
     }
 
     fn combine_aligned_polys(
@@ -319,7 +318,7 @@ impl LogRat {
         let (mut lhs, mut rhs) = (a.duplicate(m)?, d.duplicate(m)?);
         match super::align_base::align_or_chain(op, a, d, &mut lhs, &mut rhs, line, m)? {
             super::align_base::BaseAlign::Aligned => {}
-            super::align_base::BaseAlign::Chained(res) => return Ok(Some(res)),
+            super::align_base::BaseAlign::Chained(res) => return Ok(Some(*res)),
             super::align_base::BaseAlign::Incompatible => return Ok(None),
         }
         let (base_out, arg_num_out, arg_den_out) =
@@ -337,6 +336,8 @@ impl LogRat {
                 }
             } else if matches!(op, Op::Add | Op::Subtract) {
                 return Self::merge_linear(op, &lhs, &rhs, valid, line, m);
+            } else if op == Op::Divide {
+                return super::laws::try_change_of_base_div(&lhs, &rhs, valid, line, m);
             } else {
                 return Ok(None);
             };

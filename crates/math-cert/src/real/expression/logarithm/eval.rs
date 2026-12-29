@@ -77,6 +77,7 @@ impl LogRat {
         lhs: &Value,
         den_q: &Value,
         p: i64,
+        q: u32,
         line: &dyn SignDomain,
         m: &mut Meter<'_>,
     ) -> Result<(
@@ -86,7 +87,7 @@ impl LogRat {
         if p == 0 {
             let c = lhs.compare(den_q, line, m)?;
             let flip = match base {
-                LogBase::Natural | LogBase::Prim(_) => None,
+                LogBase::Natural | LogBase::Prim(_) | LogBase::Surd(_) => None,
                 LogBase::Alg(b) => Some(b.compare(&const_alg(Q::one(), line), line, m)?),
             };
             return Ok((c, flip));
@@ -100,6 +101,10 @@ impl LogRat {
                 let rhs = alg_scale(den_q, &c, line, m)?;
                 Ok((lhs.compare(&rhs, line, m)?, None))
             }
+            LogBase::Surd(qb) => Ok((
+                super::laws::eval_surd_level_compare(qb, lhs, den_q, p, q, line, m)?,
+                None,
+            )),
             LogBase::Alg(base_val) => {
                 if p.unsigned_abs() > MAX_LOG_MERGE_EXP as u64 {
                     return Err(CertError::UnsupportedOperator);
@@ -129,7 +134,7 @@ impl LogRat {
     ) -> Result<Vec<Option<i8>>> {
         let lhs = alg_int_pow(arg_num, q, line, m)?;
         let den_q = alg_int_pow(arg_den, q, line, m)?;
-        let (cmp, base_flip) = Self::root_level_compare_on(base, &lhs, &den_q, p, line, m)?;
+        let (cmp, base_flip) = Self::root_level_compare_on(base, &lhs, &den_q, p, q, line, m)?;
         m.pay(line.len(), line.len())?;
         Ok((0..line.len())
             .map(|i| {
@@ -247,7 +252,7 @@ impl LogRat {
         Ok(self.den_and_guards_signs(line, m)?.0)
     }
 
-    pub(super) fn eval_signs(
+    pub(in crate::real::expression) fn eval_signs(
         &self,
         line: &dyn SignDomain,
         m: &mut Meter<'_>,

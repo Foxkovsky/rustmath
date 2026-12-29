@@ -6,6 +6,8 @@ use super::super::{
 };
 use super::{Log, LogBase, LogRat};
 
+pub(in crate::real::expression) type LogRatPair = (Q, Value, Value, Vec<bool>);
+
 #[derive(Debug)]
 pub(in crate::real) struct LogProd {
     scale: Q,
@@ -176,6 +178,29 @@ impl LogProd {
         self.signs.iter().map(Option::is_some).collect()
     }
 
+    pub(in crate::real::expression) fn try_as_log_rat_pair(
+        &self,
+        line: &dyn SignDomain,
+        m: &mut Meter<'_>,
+    ) -> Result<Option<LogRatPair>> {
+        if self.upper.len() != 2 || self.lower.len() > 2 {
+            return Ok(None);
+        }
+        let Ok(r0) = LogRat::read_value(&self.upper[0], self.lower.first(), line, m) else {
+            return Ok(None);
+        };
+        let Ok(r1) = LogRat::read_value(&self.upper[1], self.lower.get(1), line, m) else {
+            return Ok(None);
+        };
+        if matches!(&r0, Value::Log(l) if matches!(l.as_ref(), Log::Rat(_)))
+            && matches!(&r1, Value::Log(l) if matches!(l.as_ref(), Log::Rat(_)))
+        {
+            Ok(Some((self.scale.clone(), r0, r1, self.domain())))
+        } else {
+            Ok(None)
+        }
+    }
+
     pub(super) fn signs(&self, m: &mut Meter<'_>) -> Result<Vec<Option<i8>>> {
         m.pay(self.signs.len(), 2 * self.signs.len())?;
         Ok(self.signs.clone())
@@ -187,6 +212,7 @@ impl LogProd {
                 Log::Prod(_) => Ok(true),
                 Log::Rat(r) => Ok(is_algebraic(&r.arg_num)
                     && is_algebraic(&r.arg_den)
+                    && !matches!(&r.base, LogBase::Surd(_))
                     && !matches!(&r.base, LogBase::Alg(x) if !is_algebraic(x))
                     && strict_const(&r.arg_den, m)?.is_some_and(|q| q == Q::one())),
             },
@@ -197,13 +223,14 @@ impl LogProd {
     fn from_rat(r: &LogRat, line: &dyn SignDomain, m: &mut Meter<'_>) -> Result<Option<Self>> {
         if !is_algebraic(&r.arg_num)
             || !is_algebraic(&r.arg_den)
+            || matches!(&r.base, LogBase::Surd(_))
             || matches!(&r.base, LogBase::Alg(x) if !is_algebraic(x))
             || !strict_const(&r.arg_den, m)?.is_some_and(|q| q == Q::one())
         {
             return Ok(None);
         }
         let base_val = match &r.base {
-            LogBase::Natural => None,
+            LogBase::Natural | LogBase::Surd(_) => None,
             LogBase::Prim(q) => Some(Value::Scalar(Scalar::new(constant(q.clone()), line))),
             LogBase::Alg(x) => Some(copy_algebraic(x, m)?),
         };

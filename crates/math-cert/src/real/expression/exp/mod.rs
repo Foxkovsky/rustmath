@@ -11,11 +11,12 @@ pub(super) mod factored_add;
 pub(super) mod lin_combo;
 mod lin_factor;
 mod lin_lift;
+mod lin_quad;
 pub(super) mod poly;
 pub(super) mod surd;
-mod surd_base;
+pub(super) mod surd_base;
 mod surd_eval;
-mod surd_extract;
+pub(super) mod surd_extract;
 pub(super) mod varexp;
 
 use crate::poly_q;

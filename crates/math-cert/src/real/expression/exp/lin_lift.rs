@@ -18,6 +18,7 @@ pub(super) fn copy_trans(v: &Value, m: &mut Meter<'_>) -> Result<Value> {
         Value::Exp(e) => Ok(Value::Exp(Box::new(e.duplicate(m)?))),
         Value::SurdExp(s) => Ok(Value::SurdExp(Box::new(s.duplicate(m)?))),
         Value::Log(l) => Ok(Value::Log(Box::new(l.duplicate(m)?))),
+        Value::Factored(f) => Ok(Value::Factored(Box::new(f.duplicate(m)?))),
         _ => Err(CertError::UnsupportedOperator),
     }
 }
@@ -276,6 +277,42 @@ fn build_factored_terms(
     })
 }
 
+fn finish_factored_pair(
+    alg: Value,
+    l1: &Value,
+    l2: &Value,
+    valid: Vec<bool>,
+    line: &dyn SignDomain,
+    m: &mut Meter<'_>,
+) -> Result<LinCombo> {
+    let pair = Factored::combine(Op::Multiply, l1, l2, line, m)?;
+    let mut out = LinCombo {
+        terms: vec![LinTerm {
+            alg,
+            trans: Some(Value::Factored(Box::new(pair))),
+        }],
+        valid,
+    };
+    out.drop_zero_terms(line, m)?;
+    Ok(out)
+}
+
+fn merge_exp_mono(
+    prev: Option<Exp>,
+    e: &Exp,
+    line: &dyn SignDomain,
+    m: &mut Meter<'_>,
+) -> Result<Option<Exp>> {
+    match prev {
+        None => Ok(Some(e.duplicate(m)?)),
+        Some(p) => combine_monomial_mul_div(Op::Multiply, p, e.duplicate(m)?, line, m),
+    }
+}
+
+fn is_log_rat(v: &Value) -> bool {
+    matches!(v, Value::Log(l) if matches!(l.as_ref(), Log::Rat(_)))
+}
+
 pub(super) fn lift_factored(
     f: &Factored,
     line: &dyn SignDomain,
@@ -293,33 +330,36 @@ pub(super) fn lift_factored(
         }));
     }
     let mut alg = const_alg(Q::from_pair(i64::from(f.sign), 1, m.bits())?, line);
-    let mut exp_mono: Option<Exp> = None;
-    let mut extra_trans: Option<&Value> = None;
+    let (mut exp_mono, mut extra_trans, mut second_log) = (None::<Exp>, None, None);
     for (part, _) in &f.num {
         if is_algebraic(part) {
             alg = alg_binary(Op::Multiply, &alg, part, line, m)?;
         } else if let Value::Exp(e) = part
             && e.is_monomial()
         {
-            exp_mono = match exp_mono {
-                None => Some(e.duplicate(m)?),
-                Some(prev) => {
-                    let Some(p) =
-                        combine_monomial_mul_div(Op::Multiply, prev, e.duplicate(m)?, line, m)?
-                    else {
-                        return Ok(None);
-                    };
-                    Some(p)
-                }
+            let Some(next) = merge_exp_mono(exp_mono, e, line, m)? else {
+                return Ok(None);
             };
+            exp_mono = Some(next);
         } else if extra_trans.is_none()
-            && (matches!(part, Value::Exp(_) | Value::SurdExp(_))
-                || matches!(part, Value::Log(l) if matches!(l.as_ref(), Log::Rat(_))))
+            && (matches!(part, Value::Exp(_) | Value::SurdExp(_)) || is_log_rat(part))
         {
             extra_trans = Some(part);
+        } else if second_log.is_none()
+            && exp_mono.is_none()
+            && extra_trans.is_some_and(is_log_rat)
+            && is_log_rat(part)
+        {
+            second_log = Some(part);
         } else {
             return Ok(None);
         }
+    }
+    if let (Some(l1), Some(l2)) = (extra_trans, second_log) {
+        return exp_mono
+            .is_none()
+            .then(|| finish_factored_pair(alg, l1, l2, valid, line, m))
+            .transpose();
     }
     if let Some(em) = &mut exp_mono {
         let c = em.num.first().cloned().unwrap_or_else(Q::zero);

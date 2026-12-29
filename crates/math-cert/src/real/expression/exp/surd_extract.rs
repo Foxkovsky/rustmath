@@ -6,7 +6,7 @@ use super::super::same_base::SameBase;
 use super::super::{Form, Meter, Q, Result, Value};
 use super::surd_base::{QuadBase, square_free_radicand};
 
-pub(super) enum BaseExtract {
+pub(in crate::real::expression) enum BaseExtract {
     Surd(QuadBase, i64, u32),
     RatRoot(Q, u32),
 }
@@ -211,7 +211,10 @@ fn extract_same_base_in_field(sb: &SameBase, m: &mut Meter<'_>) -> Result<Option
     Ok((!b.is_zero()).then_some((a, b, d)))
 }
 
-pub(super) fn extract_const_in_field(v: &Value, m: &mut Meter<'_>) -> Result<Option<(Q, Q, i64)>> {
+pub(in crate::real::expression) fn extract_const_in_field(
+    v: &Value,
+    m: &mut Meter<'_>,
+) -> Result<Option<(Q, Q, i64)>> {
     match v {
         Value::Scalar(s) => extract_scalar_in_field(s, m),
         Value::SameBase(sb) => extract_same_base_in_field(sb, m),
@@ -363,7 +366,10 @@ fn classify_nested_square(a_sq: Q, b_sq: Q, d0: i64, bits: u64) -> Result<Option
     Ok(Some(BaseExtract::Surd(cand, 1, 2)))
 }
 
-pub(super) fn extract_base(v: &Value, m: &mut Meter<'_>) -> Result<Option<BaseExtract>> {
+pub(in crate::real::expression) fn extract_base(
+    v: &Value,
+    m: &mut Meter<'_>,
+) -> Result<Option<BaseExtract>> {
     let bits = m.bits();
     if let Some((a, b, d)) = extract_const_in_field(v, m)? {
         if QuadBase::sign_q(&a, &b, d, bits)? <= 0 {

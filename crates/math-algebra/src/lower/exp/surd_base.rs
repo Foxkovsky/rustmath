@@ -10,10 +10,10 @@ const MAX_SURD_RADICAND: i64 = 10_000;
 const MAX_ALIGN_P: i64 = 4;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct QuadBase {
-    pub(super) a: Q,
-    pub(super) b: Q,
-    pub(super) d: i64,
+pub(in crate::lower) struct QuadBase {
+    pub(in crate::lower) a: Q,
+    pub(in crate::lower) b: Q,
+    pub(in crate::lower) d: i64,
 }
 
 pub(super) fn q_sign(q: &Q) -> i8 {
@@ -101,7 +101,7 @@ impl QuadBase {
         Ok(Some(Self { a, b, d: self.d }))
     }
 
-    pub(super) fn pow_int(&self, k: i64, br: &mut Budget) -> Result<Option<(Q, Q)>> {
+    pub(in crate::lower) fn pow_int(&self, k: i64, br: &mut Budget) -> Result<Option<(Q, Q)>> {
         if k == 0 {
             return Ok(Some((Q::one(), Q::zero())));
         }
@@ -157,7 +157,7 @@ impl QuadBase {
         Ok(None)
     }
 
-    pub(super) fn canonicalize(self, br: &mut Budget) -> Result<Option<(Self, i64)>> {
+    pub(in crate::lower) fn canonicalize(self, br: &mut Budget) -> Result<Option<(Self, i64)>> {
         if self.d <= 1
             || self.a.is_zero()
             || self.b.is_zero()
@@ -204,7 +204,7 @@ impl QuadBase {
         .then_some(cand))
     }
 
-    pub(super) fn align_bases(
+    pub(in crate::lower) fn align_bases(
         &self,
         other: &Self,
         br: &mut Budget,

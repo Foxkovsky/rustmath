@@ -1,7 +1,7 @@
 //! Rank-1 proportional-algebraic and 4-term bilinear-exponential factoring
 //! for `LinCombo` in `math-algebra`.
 use super::super::logarithm::{Log, LogRat};
-use super::super::{Budget, Cover, Error, Item, Poly, Q, Result};
+use super::super::{Budget, Cover, Item, Poly, Q, Result};
 use super::alg::{alg_binary, alg_constant_value, alg_scale, const_alg, copy_alg};
 use super::combine::combine_monomial_mul_div;
 use super::factored::Factored;
@@ -37,23 +37,28 @@ fn scaled_trans_item(
     k: &Q,
     trans: &Option<Item>,
     b: &mut Budget,
-) -> Result<Item> {
+) -> Result<Option<Item>> {
     let Some(tr) = trans else {
-        return Ok(const_alg(k.clone()));
+        return Ok(Some(const_alg(k.clone())));
     };
     match tr {
         Item::Exp(e) => {
             let mut out = e.duplicate(b)?;
             out.num = out.num.scale(k, b)?;
-            Ok(Item::Exp(Box::new(out.normalize(cover, b)?)))
+            Ok(Some(Item::Exp(Box::new(out.normalize(cover, b)?))))
         }
         Item::SurdExp(s) => {
             let mut out = s.duplicate(b)?;
             out.num = out.num.scale(k, b)?;
-            Ok(Item::SurdExp(Box::new(out.normalize(cover, b)?)))
+            Ok(Some(Item::SurdExp(Box::new(out.normalize(cover, b)?))))
         }
-        Item::Log(_) => cover.log_binary(op::MUL, &const_alg(k.clone()), tr, b),
-        _ => Err(Error::Unsupported("unsupported rank-1 transcendental term")),
+        Item::Log(_) => Ok(Some(cover.log_binary(
+            op::MUL,
+            &const_alg(k.clone()),
+            tr,
+            b,
+        )?)),
+        _ => Ok(None),
     }
 }
 
@@ -99,9 +104,13 @@ pub(super) fn try_factor_rank1(
         };
         ratios.push(k);
     }
-    let mut acc = scaled_trans_item(cover, &ratios[0], &combo.terms[0].trans, b)?;
+    let Some(mut acc) = scaled_trans_item(cover, &ratios[0], &combo.terms[0].trans, b)? else {
+        return Ok(None);
+    };
     for (k, term) in ratios[1..].iter().zip(&combo.terms[1..]) {
-        let next = scaled_trans_item(cover, k, &term.trans, b)?;
+        let Some(next) = scaled_trans_item(cover, k, &term.trans, b)? else {
+            return Ok(None);
+        };
         let Some(sum) = fold_trans_sum(cover, acc, next, b)? else {
             return Ok(None);
         };

@@ -2,11 +2,12 @@
 //! normalization, and integer powers in `math-cert`.
 use super::super::super::arithmetic::{P, constant, reduce};
 use super::super::exp::alg::{
-    alg_binary, alg_constant_value, alg_defined_mask, alg_scale, const_alg, copy_alg,
-    intersect_valid, is_log_operand,
+    alg_binary, alg_constant_value, alg_defined_mask, const_alg, copy_alg, intersect_valid,
+    is_log_operand,
 };
 use super::super::exp::factored_add::scalar_const_power;
-use super::super::exp::poly::{exact_log_int, poly_deg, primitive_base};
+use super::super::exp::poly::{poly_deg, primitive_base};
+use super::super::exp::surd_base::QuadBase;
 use super::super::{CertError, Meter, Op, Q, Result, Scalar, SignDomain, Value};
 use super::poly::{MAX_LOG_DEG, poly_bits_ok, push_guard, reduced_rat, subst_affine};
 use malachite_base::num::arithmetic::traits::Gcd;
@@ -15,6 +16,7 @@ use malachite_base::num::arithmetic::traits::Gcd;
 pub(in crate::real::expression) enum LogBase {
     Natural,
     Prim(Q),
+    Surd(QuadBase),
     Alg(Box<Value>),
 }
 
@@ -23,6 +25,7 @@ impl LogBase {
         match self {
             Self::Natural => Ok(Self::Natural),
             Self::Prim(r) => Ok(Self::Prim(r.clone())),
+            Self::Surd(qb) => Ok(Self::Surd(qb.clone())),
             Self::Alg(x) => Ok(Self::Alg(Box::new(copy_alg(x, m)?))),
         }
     }
@@ -36,6 +39,7 @@ impl LogBase {
         match (self, other) {
             (Self::Natural, Self::Natural) => Ok(true),
             (Self::Prim(a), Self::Prim(d)) => Ok(a == d),
+            (Self::Surd(a), Self::Surd(d)) => Ok(a == d),
             (Self::Alg(a), Self::Alg(d)) => {
                 let Ok(diff) = alg_binary(Op::Subtract, a, d, line, m) else {
                     return Ok(false);
@@ -114,7 +118,11 @@ fn positive_mask(v: &Value, line: &dyn SignDomain, m: &mut Meter<'_>) -> Result<
         .collect())
 }
 
-fn base_valid_mask(v: &Value, line: &dyn SignDomain, m: &mut Meter<'_>) -> Result<Vec<bool>> {
+pub(super) fn base_valid_mask(
+    v: &Value,
+    line: &dyn SignDomain,
+    m: &mut Meter<'_>,
+) -> Result<Vec<bool>> {
     m.pay(line.len(), line.len().saturating_mul(2))?;
     let pos = positive_mask(v, line, m)?;
     let cmp = v.compare(&const_alg(Q::one(), line), line, m)?;
@@ -200,7 +208,7 @@ impl LogRat {
         Self::read_with_base(arg, base_val, &base_kind, &arg_kind, valid, line, m)
     }
 
-    fn atom(
+    pub(super) fn atom(
         base: LogBase,
         arg_num: Value,
         num: P,
@@ -220,7 +228,7 @@ impl LogRat {
         })))
     }
 
-    fn read_prim_base(
+    pub(super) fn read_prim_base(
         arg: &Value,
         r: &Q,
         pb: i64,
@@ -229,7 +237,7 @@ impl LogRat {
         line: &dyn SignDomain,
         m: &mut Meter<'_>,
     ) -> Result<Value> {
-        if let Some(res) = try_collapse_exp_arg(arg, r, pb, qb, &valid, line, m)? {
+        if let Some(res) = super::try_collapse_exp_arg(arg, r, pb, qb, &valid, line, m)? {
             return Ok(res);
         }
         let slope = reduced_rat(i64::from(qb), pb, m.bits())?;
@@ -239,6 +247,47 @@ impl LogRat {
             vec![Q::zero(), slope],
             vec![Q::one()],
             Vec::new(),
+            valid,
+            line,
+        ))
+    }
+
+    fn read_other_base(
+        arg: &Value,
+        base_val: &Value,
+        arg_kind: &ConstBaseKind,
+        valid: Vec<bool>,
+        line: &dyn SignDomain,
+        m: &mut Meter<'_>,
+    ) -> Result<Value> {
+        if let Some(res) = super::laws::read_surd_base(arg, base_val, valid.clone(), line, m)? {
+            return Ok(res);
+        }
+        let t = vec![Q::zero(), Q::one()];
+        if let ConstBaseKind::PrimPower(r, pu, qu) = arg_kind {
+            let num = constant(reduced_rat(*pu, i64::from(*qu), m.bits())?);
+            return Ok(Self::atom(
+                LogBase::Prim(r.clone()),
+                copy_alg(base_val, m)?,
+                num,
+                t.clone(),
+                vec![t],
+                valid,
+                line,
+            ));
+        }
+        if let Some(res) =
+            super::reduce_var::try_reduce_var_base_log(arg, base_val, &valid, line, m)?
+        {
+            return Ok(res);
+        }
+        let base = LogBase::Alg(Box::new(copy_alg(base_val, m)?));
+        Ok(Self::atom(
+            base,
+            copy_alg(arg, m)?,
+            t,
+            vec![Q::one()],
+            vec![],
             valid,
             line,
         ))
@@ -267,7 +316,6 @@ impl LogRat {
         {
             return scalar(vec![Q::one()]);
         }
-        let (one, t) = (vec![Q::one()], vec![Q::zero(), Q::one()]);
         match (base_kind, arg_kind) {
             (Invalid | One, _) | (_, Invalid) => Ok(Value::Log(Box::new(super::Log::Rat(
                 Self::invalid_atom(line),
@@ -283,35 +331,7 @@ impl LogRat {
                 scalar(constant(reduced_rat(n, d, m.bits())?))
             }
             (PrimPower(r, pb, qb), _) => Self::read_prim_base(arg, r, *pb, *qb, valid, line, m),
-            (Other, PrimPower(r, pu, qu)) => {
-                let num = constant(reduced_rat(*pu, i64::from(*qu), m.bits())?);
-                Ok(Self::atom(
-                    LogBase::Prim(r.clone()),
-                    copy_alg(base_val, m)?,
-                    num,
-                    t.clone(),
-                    vec![t],
-                    valid,
-                    line,
-                ))
-            }
-            (Other, Other) => {
-                if let Some(res) =
-                    super::reduce_var::try_reduce_var_base_log(arg, base_val, &valid, line, m)?
-                {
-                    return Ok(res);
-                }
-                let base = LogBase::Alg(Box::new(copy_alg(base_val, m)?));
-                Ok(Self::atom(
-                    base,
-                    copy_alg(arg, m)?,
-                    t,
-                    one,
-                    vec![],
-                    valid,
-                    line,
-                ))
-            }
+            (Other, _) => Self::read_other_base(arg, base_val, arg_kind, valid, line, m),
         }
     }
 
@@ -396,7 +416,7 @@ impl LogRat {
         self.normalize(m)
     }
 
-    pub(super) fn linear_parts(&self) -> Option<(Q, Q)> {
+    pub(in crate::real::expression) fn linear_parts(&self) -> Option<(Q, Q)> {
         if self.den.len() == 1
             && self.den[0] == Q::one()
             && self.guards.is_empty()
@@ -446,48 +466,4 @@ impl LogRat {
         self.guards = guards;
         Ok(true)
     }
-}
-
-fn try_collapse_exp_arg(
-    arg: &Value,
-    rb: &Q,
-    pb: i64,
-    qb: u32,
-    valid: &[bool],
-    line: &dyn SignDomain,
-    m: &mut Meter<'_>,
-) -> Result<Option<Value>> {
-    let Value::Exp(e) = arg else {
-        return Ok(None);
-    };
-    if !e.is_monomial() || e.num.is_empty() || e.den.is_empty() {
-        return Ok(None);
-    }
-    let bits = m.bits();
-    let c = e.num[0].checked_div(&e.den[0], bits)?;
-    if c.sign_i8() <= 0 {
-        return Ok(None);
-    }
-    let Some(m_c) = exact_log_int(&c, rb, m)? else {
-        return Ok(None);
-    };
-    let scale = reduced_rat(i64::from(qb), pb, bits)?;
-    let raw = if e.scale_base == Q::one() {
-        let mc = Q::from_pair(m_c, 1, bits)?;
-        const_alg(mc.checked_mul(&scale, bits)?, line)
-    } else {
-        let Some(m_s) = exact_log_int(&e.scale_base, rb, m)? else {
-            return Ok(None);
-        };
-        let ms = Q::from_pair(m_s, 1, bits)?;
-        let term = alg_scale(&e.scale_exp, &ms, line, m)?;
-        let shifted = if m_c == 0 {
-            term
-        } else {
-            let mc = Q::from_pair(m_c, 1, bits)?;
-            alg_binary(Op::Add, &term, &const_alg(mc, line), line, m)?
-        };
-        alg_scale(&shifted, &scale, line, m)?
-    };
-    Ok(Some(super::eval::apply_valid_mask_alg(raw, valid, m)?))
 }

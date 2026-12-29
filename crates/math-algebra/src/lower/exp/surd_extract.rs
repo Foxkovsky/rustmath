@@ -4,7 +4,7 @@ use super::super::same_base::SameBase;
 use super::super::{Budget, Form, Item, Q, Result};
 use super::surd_base::{QuadBase, q_sign, square_free_radicand};
 
-pub(super) enum BaseExtract {
+pub(in crate::lower) enum BaseExtract {
     Surd(QuadBase, i64, u32),
     RatRoot(Q, u32),
 }
@@ -210,7 +210,10 @@ fn extract_same_base_in_field(sb: &SameBase, b: &mut Budget) -> Result<Option<(Q
     Ok((!qb.is_zero()).then_some((qa, qb, d)))
 }
 
-pub(super) fn extract_const_in_field(item: &Item, b: &mut Budget) -> Result<Option<(Q, Q, i64)>> {
+pub(in crate::lower) fn extract_const_in_field(
+    item: &Item,
+    b: &mut Budget,
+) -> Result<Option<(Q, Q, i64)>> {
     match item {
         Item::Value(form, f) => extract_value_in_field(*form, f, b),
         Item::SameBase(sb) => extract_same_base_in_field(sb, b),
@@ -346,7 +349,7 @@ fn extract_nested_base(
     Ok(Some(BaseExtract::Surd(cand, 1, 2)))
 }
 
-pub(super) fn extract_base(item: &Item, b: &mut Budget) -> Result<Option<BaseExtract>> {
+pub(in crate::lower) fn extract_base(item: &Item, b: &mut Budget) -> Result<Option<BaseExtract>> {
     if let Some((a, qb, d)) = extract_const_in_field(item, b)? {
         if QuadBase::sign_q(&a, &qb, d, b)? <= 0 {
             return Ok(None);

@@ -6,6 +6,7 @@ use super::super::exp::alg::{
 };
 use super::super::exp::factored_add::scalar_const_power;
 use super::super::exp::poly::{primitive_base, rat_pow_checked};
+use super::super::exp::surd_base::QuadBase;
 use super::super::{Budget, Cover, Error, Form, Fraction, Item, Poly, Q, Result};
 use super::poly::{
     MAX_LOG_DEG, MAX_LOG_MERGE_EXP, factor_log_poly, poly_bits_ok, push_guard, subst_affine,
@@ -17,6 +18,7 @@ use math_kernel::op;
 pub(in crate::lower) enum LogBase {
     Natural,
     Prim(Q),
+    Surd(QuadBase),
     Alg(Box<Item>),
 }
 
@@ -25,6 +27,7 @@ impl LogBase {
         match self {
             Self::Natural => Ok(Self::Natural),
             Self::Prim(r) => Ok(Self::Prim(r.clone())),
+            Self::Surd(qb) => Ok(Self::Surd(qb.clone())),
             Self::Alg(x) => Ok(Self::Alg(Box::new(copy_alg(x, b)?))),
         }
     }
@@ -38,6 +41,7 @@ impl LogBase {
         match (self, other) {
             (Self::Natural, Self::Natural) => Ok(true),
             (Self::Prim(a), Self::Prim(d)) => Ok(a == d),
+            (Self::Surd(a), Self::Surd(d)) => Ok(a == d),
             (Self::Alg(a), Self::Alg(d)) => {
                 let Ok(diff) = alg_binary(cover, op::SUB, a, d, b) else {
                     return Ok(false);
@@ -233,14 +237,21 @@ impl LogRat {
                     Vec::new(),
                 ))
             }
-            (Other, PrimPower(r, pu, qu)) => Ok(Self::atom(
-                LogBase::Prim(r.clone()),
-                copy_alg(base_item, b)?,
-                Poly::constant(Q::ratio(*pu, i64::from(*qu))?),
-                Poly::variable(),
-                vec![Poly::variable()],
-            )),
-            (Other, Other) => super::reduce_var::read_var_base_log(cover, arg, base_item, b),
+            (Other, _) => {
+                if let Some(res) = super::laws::read_surd_base(cover, arg, base_item, b)? {
+                    return Ok(res);
+                }
+                if let PrimPower(r, pu, qu) = arg_kind {
+                    return Ok(Self::atom(
+                        LogBase::Prim(r.clone()),
+                        copy_alg(base_item, b)?,
+                        Poly::constant(Q::ratio(*pu, i64::from(*qu))?),
+                        Poly::variable(),
+                        vec![Poly::variable()],
+                    ));
+                }
+                super::reduce_var::read_var_base_log(cover, arg, base_item, b)
+            }
         }
     }
 
@@ -330,7 +341,7 @@ impl LogRat {
         self.normalize(b)
     }
 
-    pub(super) fn linear_parts(&self) -> Option<(Q, Q)> {
+    pub(in crate::lower) fn linear_parts(&self) -> Option<(Q, Q)> {
         if self.den.is_one() && self.guards.is_empty() && self.num.degree().unwrap_or(0) <= 1 {
             Some((self.num.coefficient(1), self.num.coefficient(0)))
         } else {
@@ -458,7 +469,7 @@ impl LogRat {
         self.emit_poly_cuts(cover, &self.den, b)
     }
 
-    pub(super) fn cuts(&self, cover: &mut Cover, b: &mut Budget) -> Result<()> {
+    pub(in crate::lower) fn cuts(&self, cover: &mut Cover, b: &mut Budget) -> Result<()> {
         self.domain_cuts(cover, b)?;
         if !self.invalid && !self.num.is_zero() {
             self.emit_poly_cuts(cover, &self.num, b)?;

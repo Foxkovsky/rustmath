@@ -14,6 +14,9 @@ use super::lin_lift::{
     copy_trans, expand_exp_terms, expand_log_rat_terms, lift_factored, mul_term_exp,
     trans_proportional_ratio,
 };
+use super::lin_quad::{
+    eval_definite_homog_quad, try_factor_homog_quad, try_reduce_shared_arg_logs,
+};
 use super::{Exp, SurdExp};
 use crate::poly_q;
 
@@ -83,7 +86,7 @@ impl LinCombo {
         if let Value::Factored(f) = v {
             return lift_factored(f, line, m);
         }
-        let valid = value_defined(v, line, m)?;
+        let mut valid = value_defined(v, line, m)?;
         let terms = if is_algebraic(v) {
             vec![LinTerm {
                 alg: copy_alg(v, m)?,
@@ -95,11 +98,24 @@ impl LinCombo {
                 return Ok(None);
             };
             ts
-        } else if let Value::Log(l) = v
-            && let Log::Rat(lr) = l.as_ref()
-        {
-            let one = const_alg(Q::one(), line);
-            expand_log_rat_terms(lr, &one, line, m)?
+        } else if let Value::Log(l) = v {
+            match l.as_ref() {
+                Log::Rat(lr) => {
+                    let one = const_alg(Q::one(), line);
+                    expand_log_rat_terms(lr, &one, line, m)?
+                }
+                Log::Prod(lp) => {
+                    let Some((scale, r0, r1, lp_dom)) = lp.try_as_log_rat_pair(line, m)? else {
+                        return Ok(None);
+                    };
+                    valid = intersect_valid(&valid, &lp_dom, m)?;
+                    let pair = Factored::combine(Op::Multiply, &r0, &r1, line, m)?;
+                    vec![LinTerm {
+                        alg: const_alg(scale, line),
+                        trans: Some(Value::Factored(Box::new(pair))),
+                    }]
+                }
+            }
         } else if matches!(v, Value::SurdExp(_)) {
             vec![LinTerm {
                 alg: const_alg(Q::one(), line),
@@ -352,11 +368,19 @@ impl LinCombo {
         } else if self.terms.len() == 2 {
             if let Some(v) = try_combine_two_terms(&self.terms[0], &self.terms[1], line, m)? {
                 Some(v)
+            } else if let Some(v) = try_reduce_shared_arg_logs(self, line, m)? {
+                Some(v)
+            } else if let Some(v) = try_factor_homog_quad(self, line, m)? {
+                Some(v)
             } else if let Some(v) = try_factor_rank1(self, line, m)? {
                 Some(v)
             } else {
                 try_factor_four_term(self, line, m)?
             }
+        } else if let Some(v) = try_reduce_shared_arg_logs(self, line, m)? {
+            Some(v)
+        } else if let Some(v) = try_factor_homog_quad(self, line, m)? {
+            Some(v)
         } else if let Some(v) = try_factor_rank1(self, line, m)? {
             Some(v)
         } else {
@@ -373,10 +397,13 @@ impl LinCombo {
         line: &dyn SignDomain,
         m: &mut Meter<'_>,
     ) -> Result<Vec<Option<i8>>> {
-        let Some(v) = self.try_reduce_to_value(line, m)? else {
-            return Err(CertError::UnsupportedOperator);
-        };
-        v.signs(line, m)
+        if let Some(v) = self.try_reduce_to_value(line, m)? {
+            return v.signs(line, m);
+        }
+        if let Some(s) = eval_definite_homog_quad(self, line, m)? {
+            return Ok(s);
+        }
+        Err(CertError::UnsupportedOperator)
     }
 
     pub(in crate::real::expression) fn compare_values(
@@ -386,14 +413,8 @@ impl LinCombo {
         m: &mut Meter<'_>,
     ) -> Result<Vec<OrderingCell>> {
         let diff = Self::combine_add_sub(Op::Subtract, a, b, line, m)?;
-        let reduced = match diff {
-            Value::LinCombo(lc) => lc
-                .try_reduce_to_value(line, m)?
-                .ok_or(CertError::UnsupportedOperator)?,
-            other => other,
-        };
         let (l_def, r_def) = (value_defined(a, line, m)?, value_defined(b, line, m)?);
-        let d_signs = reduced.signs(line, m)?;
+        let d_signs = diff.signs(line, m)?;
         m.pay(line.len(), line.len().saturating_mul(8))?;
         (0..line.len())
             .map(|i| {

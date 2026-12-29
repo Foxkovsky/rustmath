@@ -32,6 +32,13 @@ pub(super) fn check_power_pair(
     q: u32,
     b: &mut Budget,
 ) -> Result<bool> {
+    if p == 1
+        && q == 1
+        && let Ok(diff) = alg_binary(cover, op::SUB, y, x, b)
+        && alg_constant_value(&diff, b)?.is_some_and(|c| c.is_zero())
+    {
+        return Ok(true);
+    }
     let p_abs = p.unsigned_abs() as u32;
     let (Ok(yq), Ok(xp)) = (alg_int_pow(cover, y, q, b), alg_int_pow(cover, x, p_abs, b)) else {
         return Ok(false);
@@ -112,7 +119,7 @@ fn subst_reciprocal(
     Ok(poly_bits_ok(&out).then_some(out))
 }
 
-fn apply_reciprocal_subst(
+pub(super) fn apply_reciprocal_subst(
     lr: &mut LogRat,
     c_n: i64,
     c_d: i64,
@@ -171,6 +178,8 @@ fn try_uninvert_prim(
     let Some((p, q)) = match_power_pair(cover, alg_base, &arg, b)? else {
         return Ok(false);
     };
+    cover.compare(alg_base, &const_alg(Q::zero()), b)?;
+    cover.compare(alg_base, &const_alg(Q::one()), b)?;
     if !apply_reciprocal_subst(prim_lr, p, i64::from(q), false, b)? {
         return Ok(false);
     }
@@ -201,6 +210,9 @@ pub(super) fn try_align_bases(
         if try_uninvert_prim(cover, &b2_copy, lhs, b)? {
             return Ok(true);
         }
+    }
+    if super::laws::try_align_surd_or_recip(cover, lhs, rhs, b)? {
+        return Ok(true);
     }
     let (LogBase::Alg(b1), LogBase::Alg(b2)) = (&lhs.base, &rhs.base) else {
         return Ok(false);
@@ -262,7 +274,7 @@ fn try_chain_const(
             }
             Ok(None)
         }
-        LogBase::Natural => Ok(None),
+        LogBase::Natural | LogBase::Surd(_) => Ok(None),
     }
 }
 
@@ -387,6 +399,7 @@ impl LogRat {
                 let rhs = alg_scale(cover, &den_q, &c, b)?;
                 cover.compare(&lhs, &rhs, b)
             }
+            LogBase::Surd(qb) => super::laws::emit_surd_level_cut(cover, qb, &lhs, &den_q, p, q, b),
             LogBase::Alg(base_item) => {
                 if p.unsigned_abs() > MAX_LOG_MERGE_EXP as u64 {
                     return Err(super::super::Error::Unsupported(

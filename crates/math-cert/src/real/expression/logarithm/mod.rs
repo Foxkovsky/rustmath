@@ -1,10 +1,12 @@
 //! Unified checked logarithms in `math-cert`: `LogRat` with `LogProd` fallback.
-use super::exp::alg::{const_alg, intersect_valid, value_defined};
+use super::exp::alg::{alg_binary, alg_scale, const_alg, intersect_valid, value_defined};
+use super::exp::poly::exact_log_int;
 use super::{CertError, Meter, Op, OrderingCell, Q, Result, SignDomain, Value};
 
 mod align_base;
 mod combine;
 mod eval;
+mod laws;
 mod poly;
 mod prod;
 mod rat;
@@ -111,6 +113,9 @@ impl Log {
             )?)));
         }
         if matches!(op, Op::Add | Op::Subtract) {
+            if let Some(v) = laws::try_reciprocal_sum(op, l, r, line, m)? {
+                return Ok(v);
+            }
             return super::exp::LinCombo::combine(op, l, r, line, m);
         }
         Err(CertError::UnsupportedOperator)
@@ -191,6 +196,27 @@ impl Log {
             mask_cells(&mut cells, &r_def, false);
             return Ok(cells);
         }
+        if let Some(diff) = laws::try_reciprocal_sum(Op::Subtract, l, r, line, m)? {
+            let l_def = value_defined(l, line, m)?;
+            let r_def = value_defined(r, line, m)?;
+            let d_signs = diff.signs(line, m)?;
+            m.pay(line.len(), line.len().saturating_mul(8))?;
+            return (0..line.len())
+                .map(|i| {
+                    let (ld, rd) = (l_def[i], r_def[i]);
+                    let difference = if ld && rd {
+                        d_signs[i].ok_or(CertError::CompletenessUnproved)?
+                    } else {
+                        0
+                    };
+                    Ok(OrderingCell {
+                        left: ld,
+                        right: rd,
+                        difference,
+                    })
+                })
+                .collect();
+        }
         if LogProd::can_lift(l, line, m)?
             && LogProd::can_lift(r, line, m)?
             && let Some(a) = LogProd::from_value(l, line, m)?
@@ -200,4 +226,48 @@ impl Log {
         }
         super::exp::LinCombo::compare_values(l, r, line, m)
     }
+}
+
+pub(super) fn try_collapse_exp_arg(
+    arg: &Value,
+    rb: &Q,
+    pb: i64,
+    qb: u32,
+    valid: &[bool],
+    line: &dyn SignDomain,
+    m: &mut Meter<'_>,
+) -> Result<Option<Value>> {
+    let Value::Exp(e) = arg else {
+        return Ok(None);
+    };
+    if !e.is_monomial() || e.num.is_empty() || e.den.is_empty() {
+        return Ok(None);
+    }
+    let bits = m.bits();
+    let c = e.num[0].checked_div(&e.den[0], bits)?;
+    if c.sign_i8() <= 0 {
+        return Ok(None);
+    }
+    let Some(m_c) = exact_log_int(&c, rb, m)? else {
+        return Ok(None);
+    };
+    let scale = poly::reduced_rat(i64::from(qb), pb, bits)?;
+    let raw = if e.scale_base == Q::one() {
+        let mc = Q::from_pair(m_c, 1, bits)?;
+        const_alg(mc.checked_mul(&scale, bits)?, line)
+    } else {
+        let Some(m_s) = exact_log_int(&e.scale_base, rb, m)? else {
+            return Ok(None);
+        };
+        let ms = Q::from_pair(m_s, 1, bits)?;
+        let term = alg_scale(&e.scale_exp, &ms, line, m)?;
+        let shifted = if m_c == 0 {
+            term
+        } else {
+            let mc = Q::from_pair(m_c, 1, bits)?;
+            alg_binary(Op::Add, &term, &const_alg(mc, line), line, m)?
+        };
+        alg_scale(&shifted, &scale, line, m)?
+    };
+    Ok(Some(eval::apply_valid_mask_alg(raw, valid, m)?))
 }

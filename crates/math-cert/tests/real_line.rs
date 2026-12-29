@@ -476,3 +476,5 @@ mod logarithm;
 
 #[path = "real/lin_combo.rs"]
 mod lin_combo;
+#[path = "real/log_laws.rs"]
+mod log_laws;

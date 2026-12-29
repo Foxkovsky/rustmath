@@ -46,23 +46,29 @@ fn scaled_trans_value(
     trans: &Option<Value>,
     line: &dyn SignDomain,
     m: &mut Meter<'_>,
-) -> Result<Value> {
+) -> Result<Option<Value>> {
     let Some(tr) = trans else {
-        return Ok(const_alg(k.clone(), line));
+        return Ok(Some(const_alg(k.clone(), line)));
     };
     match tr {
         Value::Exp(e) => {
             let mut out = e.duplicate(m)?;
             out.num = poly_q::poly_scale(k, &out.num, m.bits())?;
-            Ok(Value::Exp(Box::new(out.normalize(line, m)?)))
+            Ok(Some(Value::Exp(Box::new(out.normalize(line, m)?))))
         }
         Value::SurdExp(s) => {
             let mut out = s.duplicate(m)?;
             out.num = poly_q::poly_scale(k, &out.num, m.bits())?;
-            Ok(Value::SurdExp(Box::new(out.normalize(line, m)?)))
+            Ok(Some(Value::SurdExp(Box::new(out.normalize(line, m)?))))
         }
-        Value::Log(_) => Log::binary(Op::Multiply, &const_alg(k.clone(), line), Some(tr), line, m),
-        _ => Err(super::super::CertError::UnsupportedOperator),
+        Value::Log(_) => Ok(Some(Log::binary(
+            Op::Multiply,
+            &const_alg(k.clone(), line),
+            Some(tr),
+            line,
+            m,
+        )?)),
+        _ => Ok(None),
     }
 }
 
@@ -111,9 +117,13 @@ pub(super) fn try_factor_rank1(
         };
         ratios.push(k);
     }
-    let mut acc = scaled_trans_value(&ratios[0], &combo.terms[0].trans, line, m)?;
+    let Some(mut acc) = scaled_trans_value(&ratios[0], &combo.terms[0].trans, line, m)? else {
+        return Ok(None);
+    };
     for (k, term) in ratios[1..].iter().zip(&combo.terms[1..]) {
-        let next = scaled_trans_value(k, &term.trans, line, m)?;
+        let Some(next) = scaled_trans_value(k, &term.trans, line, m)? else {
+            return Ok(None);
+        };
         let Some(sum) = fold_trans_sum(acc, next, line, m)? else {
             return Ok(None);
         };

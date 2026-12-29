@@ -8,6 +8,7 @@ use math_kernel::op;
 
 mod align_base;
 mod combine;
+mod laws;
 pub(in crate::lower) mod poly;
 mod prod;
 mod rat;
@@ -108,6 +109,9 @@ impl Cover {
             )?)));
         }
         if matches!(name, op::ADD | op::SUB) {
+            if let Some(v) = laws::try_reciprocal_sum(self, name, a, d, b)? {
+                return Ok(v);
+            }
             return super::exp::LinCombo::combine(self, name, a, d, b);
         }
         Err(Error::Unsupported("incompatible logarithmic operands"))
@@ -140,6 +144,12 @@ impl Cover {
         {
             let c = rr.num.coefficient(0).div(&rr.den.coefficient(0), b)?;
             return self.compare(left, &const_alg(c), b);
+        }
+        if let Some(diff) = laws::try_reciprocal_sum(self, op::SUB, left, right, b)? {
+            return match diff {
+                Item::Factored(f) => f.cuts(self, b),
+                _ => Ok(()),
+            };
         }
         if let (Some(lhs), Some(rhs)) = (LogProd::read(left, b)?, LogProd::read(right, b)?) {
             if !matches!(left, Item::Log(_)) && plain_const_value(left, b)?.is_some() {

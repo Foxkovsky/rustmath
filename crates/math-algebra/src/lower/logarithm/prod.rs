@@ -86,6 +86,7 @@ impl LogProd {
         if r.invalid
             || !is_algebraic(&r.arg_num)
             || !is_algebraic(&r.arg_den)
+            || matches!(&r.base, LogBase::Surd(_))
             || matches!(&r.base, LogBase::Alg(x) if !is_algebraic(x))
         {
             return Ok(None);
@@ -95,7 +96,7 @@ impl LogProd {
             return Ok(None);
         }
         let base_item = match &r.base {
-            LogBase::Natural => None,
+            LogBase::Natural | LogBase::Surd(_) => None,
             LogBase::Prim(q) => Some(Item::Value(Form::PLAIN, Fraction::constant(q.clone()))),
             LogBase::Alg(x) => Some(copy_alg(x, b)?),
         };
@@ -196,6 +197,30 @@ impl LogProd {
             cover.compare(x, &number(1), b)?;
         }
         Ok(())
+    }
+
+    pub(in crate::lower) fn try_as_log_rat_pair(
+        &self,
+        cover: &mut Cover,
+        b: &mut Budget,
+    ) -> Result<Option<(Q, Item, Item)>> {
+        if self.top.len() != 2 || self.bottom.len() > 2 {
+            return Ok(None);
+        }
+        self.cuts(cover, b)?;
+        let Ok(r0) = LogRat::read_item(cover, &self.top[0], self.bottom.first(), b) else {
+            return Ok(None);
+        };
+        let Ok(r1) = LogRat::read_item(cover, &self.top[1], self.bottom.get(1), b) else {
+            return Ok(None);
+        };
+        if matches!(&r0, Item::Log(l) if matches!(l.as_ref(), Log::Rat(_)))
+            && matches!(&r1, Item::Log(l) if matches!(l.as_ref(), Log::Rat(_)))
+        {
+            Ok(Some((self.scale.mul(&Q::one(), b)?, r0, r1)))
+        } else {
+            Ok(None)
+        }
     }
 
     pub(super) fn order_against(self, cover: &mut Cover, rhs: Self, b: &mut Budget) -> Result<()> {

@@ -13,6 +13,9 @@ use super::lin_lift::{
     copy_trans, expand_exp_terms, expand_log_rat_terms, lift_factored, mul_term_exp,
     trans_proportional_ratio,
 };
+use super::lin_quad::{
+    emit_definite_homog_quad_cuts, try_factor_homog_quad, try_reduce_shared_arg_logs,
+};
 use super::{Exp, SurdExp};
 use math_kernel::op;
 
@@ -69,6 +72,36 @@ impl LinCombo {
         Ok(())
     }
 
+    fn lift_log_item(
+        cover: &mut Cover,
+        log: &Log,
+        b: &mut Budget,
+    ) -> Result<Option<(Vec<LinTerm>, bool)>> {
+        match log {
+            Log::Rat(lr) => {
+                lr.domain_cuts(cover, b)?;
+                let one = const_alg(Q::one());
+                Ok(Some((
+                    expand_log_rat_terms(cover, lr, &one, b)?,
+                    lr.invalid,
+                )))
+            }
+            Log::Prod(lp) => {
+                let Some((scale, r0, r1)) = lp.try_as_log_rat_pair(cover, b)? else {
+                    return Ok(None);
+                };
+                let pair = Factored::combine(op::MUL, &r0, &r1, b)?;
+                Ok(Some((
+                    vec![LinTerm {
+                        alg: const_alg(scale),
+                        trans: Some(Item::Factored(Box::new(pair))),
+                    }],
+                    false,
+                )))
+            }
+        }
+    }
+
     pub(super) fn from_item(
         cover: &mut Cover,
         item: &Item,
@@ -106,12 +139,11 @@ impl LinCombo {
                 }],
                 s.invalid,
             )
-        } else if let Item::Log(l) = item
-            && let Log::Rat(lr) = l.as_ref()
-        {
-            lr.domain_cuts(cover, b)?;
-            let one = const_alg(Q::one());
-            (expand_log_rat_terms(cover, lr, &one, b)?, lr.invalid)
+        } else if let Item::Log(l) = item {
+            let Some(res) = Self::lift_log_item(cover, l, b)? else {
+                return Ok(None);
+            };
+            res
         } else {
             return Ok(None);
         };
@@ -336,6 +368,12 @@ impl LinCombo {
         {
             return Ok(Some(v));
         }
+        if let Some(v) = try_reduce_shared_arg_logs(cover, self, b)? {
+            return Ok(Some(v));
+        }
+        if let Some(v) = try_factor_homog_quad(cover, self, b)? {
+            return Ok(Some(v));
+        }
         if let Some(v) = try_factor_rank1(cover, self, b)? {
             return Ok(Some(v));
         }
@@ -345,10 +383,13 @@ impl LinCombo {
 
     pub(in crate::lower) fn cuts(&self, cover: &mut Cover, b: &mut Budget) -> Result<()> {
         self.domain_cuts(cover, b)?;
-        let Some(reduced) = self.try_reduce_to_item(cover, b)? else {
-            return Err(Error::Unsupported("unfactorable transcendental linear sum"));
-        };
-        emit_item_cuts(cover, &reduced, b)
+        if let Some(reduced) = self.try_reduce_to_item(cover, b)? {
+            return emit_item_cuts(cover, &reduced, b);
+        }
+        if emit_definite_homog_quad_cuts(cover, self, b)? {
+            return Ok(());
+        }
+        Err(Error::Unsupported("unfactorable transcendental linear sum"))
     }
 
     pub(in crate::lower) fn compare(
